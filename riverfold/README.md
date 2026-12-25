@@ -15,7 +15,7 @@ tools\build.cmd
 build\bin\riverfold.exe
 ```
 
-The first command downloads the engine at a fixed revision. The first build takes several minutes, and the first start does too, because the shaders are compiled then.
+The first command downloads the engine at a fixed revision. The first start takes longer than later ones, because the shaders are compiled then. Keep the folder path short: in a very long path, Windows refuses some file names of the engine.
 
 ## Controls
 
