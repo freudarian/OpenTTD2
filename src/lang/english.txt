@@ -5539,6 +5539,7 @@ STR_ERROR_CAN_T_SKIP_TO_ORDER                                   :Can't skip to s
 STR_ERROR_CAN_T_COPY_SHARE_ORDER                                :vehicle can't go to all stations
 STR_ERROR_CAN_T_ADD_ORDER                                       :vehicle can't go to that station
 STR_ERROR_CAN_T_ADD_ORDER_SHARED                                :a vehicle sharing this order can't go to that station
+STR_ERROR_CAN_T_COPY_ORDER_HAS_ORDERS                           :vehicle already has orders. Delete them first
 STR_ERROR_CAN_T_COPY_ORDER_VEHICLE_LIST                         :not all vehicles have the same orders
 STR_ERROR_CAN_T_SHARE_ORDER_VEHICLE_LIST                        :not all vehicles are sharing orders
 
