@@ -2256,8 +2256,8 @@ STR_VIDEO_DRIVER_ERROR_NO_HARDWARE_ACCELERATION                 :ingen kompatibe
 STR_VIDEO_DRIVER_ERROR_HARDWARE_ACCELERATION_CRASH              :GPU-driveren krasjet spillet. Maskinvareakselerasjon er deaktivert
 
 # Intro window
-STR_INTRO_CAPTION                                               :{WHITE}OpenTTD
-STR_INTRO_VERSION                                               :OpenTTD {REV}
+STR_INTRO_CAPTION                                               :{WHITE}OpenTTD2
+STR_INTRO_VERSION                                               :OpenTTD2 {REV}
 
 STR_INTRO_NEW_GAME                                              :{BLACK}Nytt spill
 STR_INTRO_LOAD_GAME                                             :{BLACK}Last inn spill

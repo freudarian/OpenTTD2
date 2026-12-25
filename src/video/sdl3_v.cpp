@@ -630,7 +630,7 @@ static std::optional<std::string_view> InitializeSDL()
 	if (SDL_WasInit(SDL_INIT_VIDEO)) return std::nullopt;
 
 #ifdef SDL_HINT_APP_NAME
-	SDL_SetHint(SDL_HINT_APP_NAME, "OpenTTD");
+	SDL_SetHint(SDL_HINT_APP_NAME, "OpenTTD2");
 #endif
 
 	if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) return SDL_GetError();

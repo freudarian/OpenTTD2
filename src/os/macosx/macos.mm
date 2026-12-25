@@ -63,7 +63,7 @@ void ShowOSErrorBox(std::string_view buf, bool system)
 {
 	/* Display the error in the best way possible. */
 	if (system) {
-		ShowMacDialog("OpenTTD has encountered an error", buf, "Quit");
+		ShowMacDialog("OpenTTD2 has encountered an error", buf, "Quit");
 	} else {
 		ShowMacDialog(buf, "See the readme for more info.", "Quit");
 	}

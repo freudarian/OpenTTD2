@@ -1,3 +1,11 @@
+# OpenTTD2
+
+OpenTTD2 is a modified version of [OpenTTD](https://github.com/OpenTTD/OpenTTD), changed since December 2026.
+It is not made or supported by the OpenTTD team, so please do not report problems with it to them.
+It keeps its settings and savegames in its own folders, separate from a normal OpenTTD installation; see [the directory structure guide](./docs/directory_structure.md).
+
+The rest of this file is the original OpenTTD readme.
+
 # OpenTTD
 
 ## Table of contents

@@ -13,7 +13,7 @@ set(CPACK_NSIS_MUI_WELCOMEFINISHPAGE_BITMAP "${CMAKE_SOURCE_DIR}/os/windows\\\\n
 set(CPACK_NSIS_MUI_UNWELCOMEFINISHPAGE_BITMAP "${CMAKE_SOURCE_DIR}/os/windows\\\\nsis-welcome.bmp")
 
 # Use the icon of the application
-set(CPACK_NSIS_INSTALLED_ICON_NAME "openttd.exe")
+set(CPACK_NSIS_INSTALLED_ICON_NAME "${BINARY_NAME}.exe")
 # Tell NSIS the binary will be in the root
 set(CPACK_NSIS_EXECUTABLES_DIRECTORY ".")
 
@@ -27,12 +27,12 @@ set(CPACK_NSIS_DEFINES "
 ; Version Info
 Var AddWinPrePopulate
 VIProductVersion \\\"0.0.0.0\\\"
-VIAddVersionKey \\\"ProductName\\\" \\\"OpenTTD Installer for Windows\\\"
-VIAddVersionKey \\\"Comments\\\" \\\"Installs OpenTTD \\\${VERSION}\\\"
+VIAddVersionKey \\\"ProductName\\\" \\\"OpenTTD2 Installer for Windows\\\"
+VIAddVersionKey \\\"Comments\\\" \\\"Installs OpenTTD2 \\\${VERSION}\\\"
 VIAddVersionKey \\\"CompanyName\\\" \\\"OpenTTD Developers\\\"
-VIAddVersionKey \\\"FileDescription\\\" \\\"Installs OpenTTD \\\${VERSION}\\\"
+VIAddVersionKey \\\"FileDescription\\\" \\\"Installs OpenTTD2 \\\${VERSION}\\\"
 VIAddVersionKey \\\"ProductVersion\\\" \\\"\\\${VERSION}\\\"
-VIAddVersionKey \\\"InternalName\\\" \\\"InstOpenTTD\\\"
+VIAddVersionKey \\\"InternalName\\\" \\\"InstOpenTTD2\\\"
 VIAddVersionKey \\\"FileVersion\\\" \\\"0.0.0.0\\\"
 VIAddVersionKey \\\"LegalCopyright\\\" \\\" \\\"
 "

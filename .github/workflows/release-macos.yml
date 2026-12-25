@@ -135,22 +135,22 @@ jobs:
       run: |
         cd build-x64
         mkdir dSYM
-        dsymutil ./openttd -o dSYM/openttd
-        dump_syms ./dSYM/openttd --inlines --store symbols
+        dsymutil ./openttd2 -o dSYM/openttd2
+        dump_syms ./dSYM/openttd2 --inlines --store symbols
 
         cd ../build-arm64
         mkdir dSYM
-        dsymutil ./openttd -o dSYM/openttd
-        dump_syms ./dSYM/openttd --inlines --store ../build-x64/symbols
+        dsymutil ./openttd2 -o dSYM/openttd2
+        dump_syms ./dSYM/openttd2 --inlines --store ../build-x64/symbols
 
     - name: Create bundles
       run: |
         cd build-x64
 
         echo "::group::Create universal binary"
-        # Combine the `openttd` binaries from each build into a single file
-        lipo -create -output openttd-universal ../build-*/openttd
-        mv openttd-universal openttd
+        # Combine the `openttd2` binaries from each build into a single file
+        lipo -create -output openttd2-universal ../build-*/openttd2
+        mv openttd2-universal openttd2
         echo "::endgroup::"
 
         echo "::group::Run CPack"
@@ -183,7 +183,7 @@ jobs:
       run: |
         cd build-x64
 
-        pushd _CPack_Packages/*/Bundle/openttd-*/
+        pushd _CPack_Packages/*/Bundle/openttd2-*/
 
         # Remove the Applications symlink from the staging folder
         rm -f Applications
@@ -192,15 +192,15 @@ jobs:
         # the zip_filename variable below
         rm -f ../*.dmg
 
-        zip_filename=(../openttd-*)
+        zip_filename=(../openttd2-*)
 
         # Package up the existing, notarised .app into a zip file
-        zip -r -9 ${zip_filename}.zip OpenTTD.app
+        zip -r -9 ${zip_filename}.zip OpenTTD2.app
 
         popd
 
         # Now move it into place to be uploaded
-        mv _CPack_Packages/*/Bundle/openttd-*.zip bundles/
+        mv _CPack_Packages/*/Bundle/openttd2-*.zip bundles/
 
     - name: Store bundles
       uses: actions/upload-artifact@v7

@@ -74,8 +74,8 @@ jobs:
 
     - name: Get OpenGFX
       run: |
-        mkdir -p ~/.local/share/openttd/baseset
-        cd ~/.local/share/openttd/baseset
+        mkdir -p ~/.local/share/openttd2/baseset
+        cd ~/.local/share/openttd2/baseset
 
         echo "::group::Download OpenGFX"
         curl -L https://cdn.openttd.org/opengfx-releases/0.6.0/opengfx-0.6.0-all.zip -o opengfx-all.zip

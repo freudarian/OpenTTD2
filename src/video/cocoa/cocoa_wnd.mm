@@ -261,7 +261,7 @@ static NSImage *NSImageFromSprite(SpriteID sprite_id, ZoomLevel zoom)
  */
 static void setApplicationMenu()
 {
-	NSString *appName = @"OpenTTD";
+	NSString *appName = @"OpenTTD2";
 	NSMenu *appleMenu = [ [ NSMenu alloc ] initWithTitle:appName ];
 
 	/* Add menu items */

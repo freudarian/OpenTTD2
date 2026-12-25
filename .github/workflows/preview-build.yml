@@ -74,10 +74,10 @@ jobs:
       run: |
         mkdir public
 
-        cp build/openttd.data public/
-        cp build/openttd.html public/
-        cp build/openttd.js public/
-        cp build/openttd.wasm public/
+        cp build/openttd2.data public/
+        cp build/openttd2.html public/
+        cp build/openttd2.js public/
+        cp build/openttd2.wasm public/
 
         mkdir pr
         echo ${{ github.event.pull_request.number }} > ./pr/number

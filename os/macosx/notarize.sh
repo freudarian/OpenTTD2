@@ -37,9 +37,9 @@ xcrun notarytool submit ${dmg_filename[0]} --keychain-profile "openttd" --wait
 # Staple the ticket to the .dmg
 xcrun stapler staple "${dmg_filename[0]}"
 
-app_filename=(_CPack_Packages/*/Bundle/openttd-*/OpenTTD.app)
+app_filename=(_CPack_Packages/*/Bundle/openttd2-*/OpenTTD2.app)
 
-if [ "${app_filename}" = "_CPack_Packages/*/Bundle/openttd-*/OpenTTD.app" ]; then
+if [ "${app_filename}" = "_CPack_Packages/*/Bundle/openttd2-*/OpenTTD2.app" ]; then
     echo "No .app found in the _CPack_Packages directory, skipping app stapling."
     exit 0
 fi;

@@ -40,8 +40,8 @@ jobs:
 
     - name: Install OpenGFX
       run: |
-        mkdir -p ~/Documents/OpenTTD/baseset
-        cd ~/Documents/OpenTTD/baseset
+        mkdir -p ~/Documents/OpenTTD2/baseset
+        cd ~/Documents/OpenTTD2/baseset
 
         echo "::group::Download OpenGFX"
         curl -L https://cdn.openttd.org/opengfx-releases/0.6.0/opengfx-0.6.0-all.zip -o opengfx-all.zip
