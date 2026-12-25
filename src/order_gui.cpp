@@ -1465,15 +1465,29 @@ public:
 		}
 	}
 
+	/**
+	 * Handle an attempt to copy orders from another vehicle while our vehicle already has orders.
+	 * If the click also points at a valid order destination, e.g. a station below the clicked vehicle, the player
+	 * most likely meant that destination, so leave the click to #OnPlaceObject. Otherwise tell why nothing is copied.
+	 * @return True iff the click is handled by showing an error message.
+	 */
+	bool RefuseCopyOrders() const
+	{
+		Point pt = GetTileBelowCursor(); // Only valid when a viewport was clicked, not for vehicles in lists or depots.
+		if (pt.x != -1 && !GetOrderCmdFromTile(this->vehicle, TileVirtXY(pt.x, pt.y)).IsType(OT_NOTHING)) return false;
+
+		ShowErrorMessage(GetEncodedString(STR_ERROR_CAN_T_COPY_ORDER_LIST), GetEncodedString(STR_ERROR_CAN_T_COPY_ORDER_HAS_ORDERS), WarningLevel::Info);
+		return true;
+	}
+
 	bool OnVehicleSelect(const Vehicle *v) override
 	{
 		/* v is vehicle getting orders. Only copy/clone orders if vehicle doesn't have any orders yet.
 		 * We disallow copying orders of other vehicles if we already have at least one order entry
 		 * ourself as it easily copies orders of vehicles within a station when we mean the station.
-		 * Obviously if you press CTRL on a non-empty orders vehicle you know what you are doing
-		 * TODO: give a warning message */
+		 * Obviously if you press CTRL on a non-empty orders vehicle you know what you are doing. */
 		bool share_order = IsCtrlPressed() || this->goto_type == OPOS_SHARE;
-		if (this->vehicle->GetNumOrders() != 0 && !share_order) return false;
+		if (this->vehicle->GetNumOrders() != 0 && !share_order) return this->RefuseCopyOrders();
 
 		if (Command<Commands::CloneOrder>::Post(share_order ? STR_ERROR_CAN_T_SHARE_ORDER_LIST : STR_ERROR_CAN_T_COPY_ORDER_LIST,
 				this->vehicle->tile, share_order ? CO_SHARE : CO_COPY, this->vehicle->index, v->index)) {
@@ -1494,7 +1508,7 @@ public:
 	bool OnVehicleSelect(VehicleList::const_iterator begin, VehicleList::const_iterator end) override
 	{
 		bool share_order = IsCtrlPressed() || this->goto_type == OPOS_SHARE;
-		if (this->vehicle->GetNumOrders() != 0 && !share_order) return false;
+		if (this->vehicle->GetNumOrders() != 0 && !share_order) return this->RefuseCopyOrders();
 
 		if (!share_order) {
 			/* If CTRL is not pressed: If all the vehicles in this list have the same orders, then copy orders */
