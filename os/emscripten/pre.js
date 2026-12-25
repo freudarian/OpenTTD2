@@ -21,7 +21,7 @@ Module['websocket'] = { url: function(host, port, proto) {
 } };
 
 Module.preRun.push(function() {
-    personal_dir = '/home/web_user/.openttd';
+    personal_dir = '/home/web_user/.openttd2';
     content_download_dir = personal_dir + '/content_download'
 
     /* Because of the "-c" above, all user-data is stored in /user_data. */

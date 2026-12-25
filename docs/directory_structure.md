@@ -17,23 +17,23 @@ your operating system:
 
 2. Your personal directory
     - Windows:
-        - `C:\My Documents\OpenTTD` (95, 98, ME)
-        - `C:\Documents and Settings\<username>\My Documents\OpenTTD` (2000, XP)
-        - `C:\Users\<username>\Documents\OpenTTD` (7, 8.1, 10, 11)
-    - macOS: `~/Documents/OpenTTD`
-    - Linux: `$XDG_DATA_HOME/openttd` which is usually `~/.local/share/openttd`
-       when built with XDG base directory support, otherwise `~/.openttd`
+        - `C:\My Documents\OpenTTD2` (95, 98, ME)
+        - `C:\Documents and Settings\<username>\My Documents\OpenTTD2` (2000, XP)
+        - `C:\Users\<username>\Documents\OpenTTD2` (7, 8.1, 10, 11)
+    - macOS: `~/Documents/OpenTTD2`
+    - Linux: `$XDG_DATA_HOME/openttd2` which is usually `~/.local/share/openttd2`
+       when built with XDG base directory support, otherwise `~/.openttd2`
 3. The shared directory
     - Windows:
-        - `C:\Documents and Settings\All Users\Shared Documents\OpenTTD` (2000, XP)
-        - `C:\Users\Public\Documents\OpenTTD` (7, 8.1, 10, 11)
-    - macOS: `/Library/Application Support/OpenTTD`
+        - `C:\Documents and Settings\All Users\Shared Documents\OpenTTD2` (2000, XP)
+        - `C:\Users\Public\Documents\OpenTTD2` (7, 8.1, 10, 11)
+    - macOS: `/Library/Application Support/OpenTTD2`
     - Linux: not available
 4. The binary directory (where the OpenTTD executable is)
-    - Windows: `C:\Program Files\OpenTTD`
+    - Windows: `C:\Program Files\OpenTTD2`
     - Linux: `/usr/games`
 5. The installation directory (Linux only)
-    - Linux: `/usr/share/games/openttd`
+    - Linux: `/usr/share/games/openttd2`
 6. The application bundle (macOS only)
 
     It includes the OpenTTD files (grf+lng) and it will work as long as they
@@ -75,17 +75,21 @@ use and no files should be added to it or its subdirectories manually.
 
 ## Notes:
 
+- OpenTTD2 uses its own directories, so it does not see the settings, savegames
+   or downloaded content of a normal OpenTTD installation. To carry something
+   over, copy it from the matching OpenTTD directory. The configuration file is
+   still named openttd.cfg.
 - Linux in the previous list means .deb, but most paths should be similar for
    others.
 - The previous search order is also used for NewGRFs and openttd.cfg.
 - If openttd.cfg is not found, then it will be created using the 2, 4, 1, 3,
    5 order. When built with XDG base directory support, openttd.cfg will be
-   created in $XDG_CONFIG_HOME/openttd which is usually ~/.config/openttd.
+   created in $XDG_CONFIG_HOME/openttd2 which is usually ~/.config/openttd2.
 - Savegames will be relative to the config file only if there is no save/
    directory in paths with higher priority than the config file path, but
    autosaves and screenshots will always be relative to the config file.
-   Unless the configuration file is in $XDG_CONFIG_HOME/openttd, then all
-   other files will be saved under $XDG_DATA_HOME/openttd.
+   Unless the configuration file is in $XDG_CONFIG_HOME/openttd2, then all
+   other files will be saved under $XDG_DATA_HOME/openttd2.
 
 ## The preferred setup:
 
@@ -99,7 +103,7 @@ screenshots).
 You can install OpenTTD on external media so you can take it with you, i.e.
 using a USB key, or a USB HDD, etc.
 Create a directory where you shall store the game in (i.e. OpenTTD/).
-Copy the binary (OpenTTD.exe, OpenTTD.app, openttd, etc), baseset/ and your
+Copy the binary (openttd2.exe, OpenTTD2.app, openttd2, etc), baseset/ and your
 openttd.cfg to this directory.
 You can copy binaries for any operating system into this directory, which will
 allow you to play the game on nearly any computer you can attach the external

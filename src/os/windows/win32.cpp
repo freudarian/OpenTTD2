@@ -236,7 +236,7 @@ void ShowInfoI(std::string_view str)
 			 * them anyway. */
 			DialogBoxParam(GetModuleHandle(nullptr), MAKEINTRESOURCE(101), nullptr, HelpDialogFunc, reinterpret_cast<LPARAM>(&native_str));
 		} else {
-			MessageBox(GetActiveWindow(), native_str.c_str(), L"OpenTTD", MB_ICONINFORMATION | MB_OK);
+			MessageBox(GetActiveWindow(), native_str.c_str(), L"OpenTTD2", MB_ICONINFORMATION | MB_OK);
 		}
 		MyShowCursor(old);
 	}

@@ -144,7 +144,7 @@ jobs:
     - name: Create breakpad symbols
       run: |
         cd build
-        dump_syms ./openttd --inlines --store symbols
+        dump_syms ./openttd2 --inlines --store symbols
 
     - name: Create bundles
       run: |

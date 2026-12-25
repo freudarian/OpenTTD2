@@ -26,7 +26,7 @@ Finally, we build the actual game:
   docker run -it --rm -v $(pwd):$(pwd) -u $(id -u):$(id -g) --workdir $(pwd)/build emsdk-openttd emmake make -j$(nproc)
 ```
 
-In the `build` folder you will now see `openttd.html`.
+In the `build` folder you will now see `openttd2.html`.
 
 To run it locally, you would have to start a local webserver; something like:
 
@@ -35,4 +35,4 @@ To run it locally, you would have to start a local webserver; something like:
   python3 -m http.server
 ````
 
-You can now play the game via http://127.0.0.1:8000/openttd.html .
+You can now play the game via http://127.0.0.1:8000/openttd2.html .
