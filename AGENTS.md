@@ -28,12 +28,14 @@ cmake --build build -j "$(nproc)"
 
 Leave out `-DOPTION_DEDICATED=ON` to get the playable game. That also needs the SDL, FreeType, Fontconfig, HarfBuzz and ICU development packages.
 
-Windows, with Visual Studio 2022 and [vcpkg](https://github.com/microsoft/vcpkg):
+Windows, with Visual Studio 2026 and [vcpkg](https://github.com/microsoft/vcpkg):
 
 ```powershell
-cmake -S . -B build -G "Visual Studio 17 2022" -DCMAKE_TOOLCHAIN_FILE="<vcpkg folder>\scripts\buildsystems\vcpkg.cmake" -DVCPKG_TARGET_TRIPLET="x64-windows-static"
+cmake -S . -B build -G "Visual Studio 18 2026" -DCMAKE_TOOLCHAIN_FILE="<vcpkg folder>\scripts\buildsystems\vcpkg.cmake" -DVCPKG_TARGET_TRIPLET="x64-windows-static"
 cmake --build build --config RelWithDebInfo
 ```
+
+The `-G` name must match the installed Visual Studio. For Visual Studio 2022, use `"Visual Studio 17 2022"`.
 
 Keep asserts on while developing. They catch problems early.
 
@@ -50,6 +52,7 @@ On Windows, add `-C RelWithDebInfo`.
 - Only change a `result.txt` when the new output is intended, and explain why in the pull request.
 - Add a unit test for new logic that can be tested without a running game.
 - Before a pull request, also run `python3 .github/unused-strings.py` and `python3 .github/script-missing-mode-enforcement.py`.
+  On Windows, use `py` or `python` if `python3` is not found. `unused-strings.py` reports false errors there, because it expects `/` in paths and needs `g++`. Rely on the "Unused strings" check on the pull request instead.
 - Report what you ran and what failed. Say so if you could not build or test.
 
 ## Coding style
