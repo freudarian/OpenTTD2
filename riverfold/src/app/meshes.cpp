@@ -1,0 +1,876 @@
+/*
+ * This file is part of Riverfold, a game derived from OpenTTD.
+ * Riverfold is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 2.
+ * Riverfold is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
+ */
+
+/** @file meshes.cpp Implementation of the triangle builders. */
+
+#include "meshes.h"
+
+namespace rf {
+
+static Vec3 Cross(Vec3 a, Vec3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+static Vec3 Normalise(Vec3 v)
+{
+	const double l = Length(v);
+	return l < 1e-12 ? Vec3{0, 1, 0} : v * (1 / l);
+}
+static Vec3 Up3(Vec2 p, double y) { return {p.x, y, p.z}; }
+
+/** Repeatable number from 0 to 1. */
+static double Hash01(uint32_t a, uint32_t b = 0)
+{
+	uint32_t h = a * 0x9E3779B1u ^ (b + 0x7F4A7C15u) * 0x85EBCA77u;
+	h = (h ^ (h >> 15)) * 0x2C1B3C6Du;
+	h = (h ^ (h >> 12)) * 0x297A2D39u;
+	return (h ^ (h >> 15)) / 4294967295.0;
+}
+
+uint32_t MeshData::AddVertex(Vec3 pos, Vec3 normal, Colour c, double u, double v)
+{
+	auto byte = [](float f) { return static_cast<uint32_t>(std::clamp(f, 0.0f, 1.0f) * 255 + 0.5f); };
+	this->vertices.push_back({
+		{static_cast<float>(pos.x), static_cast<float>(pos.y), static_cast<float>(pos.z)},
+		{static_cast<float>(normal.x), static_cast<float>(normal.y), static_cast<float>(normal.z)},
+		{static_cast<float>(u), static_cast<float>(v)},
+		byte(c.r) | byte(c.g) << 8 | byte(c.b) << 16 | byte(c.a) << 24,
+	});
+	return static_cast<uint32_t>(this->vertices.size() - 1);
+}
+
+void MeshData::AddTriangle(uint32_t a, uint32_t b, uint32_t c)
+{
+	auto pos = [this](uint32_t i) { const float *p = this->vertices[i].pos; return Vec3{p[0], p[1], p[2]}; };
+	const float *n = this->vertices[a].normal;
+	const Vec3 face = Cross(pos(b) - pos(a), pos(c) - pos(a));
+	/* The renderer uses a left-handed system, in which this order faces the viewer. */
+	if (Dot(face, {n[0], n[1], n[2]}) > 0) std::swap(b, c);
+	this->indices.insert(this->indices.end(), {a, b, c});
+}
+
+void MeshData::AddQuad(Vec3 a, Vec3 b, Vec3 c, Vec3 d, Vec3 normal, Colour colour)
+{
+	const uint32_t i = this->AddVertex(a, normal, colour, 0, 0);
+	this->AddVertex(b, normal, colour, 1, 0);
+	this->AddVertex(c, normal, colour, 1, 1);
+	this->AddVertex(d, normal, colour, 0, 1);
+	this->AddTriangle(i, i + 1, i + 2);
+	this->AddTriangle(i, i + 2, i + 3);
+}
+
+void MeshData::AddBeam(Vec3 from, Vec3 to, double width, double height, Colour colour)
+{
+	Frame f;
+	f.origin = from;
+	f.forward = Normalise(to - from);
+	f.right = std::abs(f.forward.y) > 0.99 ? Vec3{1, 0, 0} : Normalise(Cross({0, 1, 0}, f.forward));
+	f.up = Cross(f.forward, f.right);
+	AddBox(*this, f, {-width / 2, -height / 2, 0}, {width / 2, height / 2, Distance(from, to)}, colour);
+}
+
+Frame Frame::Upright(Vec3 origin, double heading)
+{
+	return {origin, {std::sin(heading), 0, -std::cos(heading)}, {0, 1, 0}, {std::cos(heading), 0, std::sin(heading)}};
+}
+
+Frame Frame::OnTrack(const TrackPose &pose)
+{
+	Frame f = Upright(pose.pos, pose.heading);
+	f.forward = pose.Forward();
+	f.up = Cross(f.forward, f.right);
+	return f;
+}
+
+void AddBox(MeshData &mesh, const Frame &f, Vec3 lo, Vec3 hi, Colour colour)
+{
+	const Vec3 p[8] = {
+		f.At(lo.x, lo.y, lo.z), f.At(hi.x, lo.y, lo.z), f.At(hi.x, hi.y, lo.z), f.At(lo.x, hi.y, lo.z),
+		f.At(lo.x, lo.y, hi.z), f.At(hi.x, lo.y, hi.z), f.At(hi.x, hi.y, hi.z), f.At(lo.x, hi.y, hi.z),
+	};
+	mesh.AddQuad(p[0], p[1], p[2], p[3], f.forward * -1, colour);
+	mesh.AddQuad(p[4], p[5], p[6], p[7], f.forward, colour);
+	mesh.AddQuad(p[0], p[3], p[7], p[4], f.right * -1, colour);
+	mesh.AddQuad(p[1], p[2], p[6], p[5], f.right, colour);
+	mesh.AddQuad(p[3], p[2], p[6], p[7], f.up, colour);
+	mesh.AddQuad(p[0], p[1], p[5], p[4], f.up * -1, colour);
+}
+
+void AddCylinder(MeshData &mesh, Vec3 from, Vec3 to, double radius, double end_radius, int sides, Colour colour, bool caps)
+{
+	const Vec3 axis = Normalise(to - from);
+	const Vec3 side = Normalise(Cross(std::abs(axis.y) > 0.9 ? Vec3{1, 0, 0} : Vec3{0, 1, 0}, axis));
+	const Vec3 other = Cross(axis, side);
+	const uint32_t first = static_cast<uint32_t>(mesh.vertices.size());
+	for (int i = 0; i <= sides; i++) {
+		const double a = 2 * PI * i / sides;
+		const Vec3 n = side * std::cos(a) + other * std::sin(a);
+		mesh.AddVertex(from + n * radius, n, colour, static_cast<double>(i) / sides, 0);
+		mesh.AddVertex(to + n * end_radius, n, colour, static_cast<double>(i) / sides, 1);
+	}
+	for (int i = 0; i < sides; i++) {
+		const uint32_t v = first + i * 2;
+		mesh.AddTriangle(v, v + 1, v + 3);
+		mesh.AddTriangle(v, v + 3, v + 2);
+	}
+	if (!caps) return;
+	for (int end = 0; end < 2; end++) {
+		const Vec3 c = end == 0 ? from : to;
+		const Vec3 n = axis * (end == 0 ? -1.0 : 1.0);
+		const double r = end == 0 ? radius : end_radius;
+		const uint32_t centre = mesh.AddVertex(c, n, colour);
+		for (int i = 0; i <= sides; i++) {
+			const double a = 2 * PI * i / sides;
+			mesh.AddVertex(c + (side * std::cos(a) + other * std::sin(a)) * r, n, colour);
+		}
+		for (int i = 0; i < sides; i++) mesh.AddTriangle(centre, centre + 1 + i, centre + 2 + i);
+	}
+}
+
+/** Point of a cross-section: distance to the right, height above the rails, and colour. */
+struct ProfilePoint {
+	double x, y;
+	Colour colour;
+};
+
+/** Pull a cross-section along a track. Each side of it is flat. */
+static void Extrude(MeshData &mesh, const Alignment &a, double from, double to, double step, const std::vector<ProfilePoint> &profile)
+{
+	const int count = std::max(1, static_cast<int>(std::ceil((to - from) / step)));
+	const size_t sides = profile.size() - 1;
+	const uint32_t first = static_cast<uint32_t>(mesh.vertices.size());
+	for (int i = 0; i <= count; i++) {
+		const double s = from + (to - from) * i / count;
+		const Frame f = Frame::OnTrack(a.AtStation(s));
+		for (size_t k = 0; k < sides; k++) {
+			const ProfilePoint &p = profile[k], &q = profile[k + 1];
+			const double l = std::hypot(q.x - p.x, q.y - p.y);
+			/* The cross-section goes from left to right over the top, so this points outward. */
+			const Vec3 n = f.right * (-(q.y - p.y) / l) + f.up * ((q.x - p.x) / l);
+			mesh.AddVertex(f.At(p.x, p.y, 0), n, p.colour, s, p.x);
+			mesh.AddVertex(f.At(q.x, q.y, 0), n, q.colour, s, q.x);
+		}
+	}
+	const uint32_t row = static_cast<uint32_t>(sides * 2);
+	for (int i = 0; i < count; i++) {
+		for (size_t k = 0; k < sides; k++) {
+			const uint32_t v = first + i * row + static_cast<uint32_t>(k) * 2;
+			mesh.AddTriangle(v, v + 1, v + row + 1);
+			mesh.AddTriangle(v, v + row + 1, v + row);
+		}
+	}
+}
+
+static constexpr Colour BALLAST{0.23f, 0.20f, 0.17f};
+static constexpr Colour SLEEPER{0.10f, 0.075f, 0.055f};
+static constexpr Colour RAIL_TOP{0.62f, 0.62f, 0.63f};
+static constexpr Colour RAIL_SIDE{0.17f, 0.085f, 0.05f};
+static constexpr Colour DARK_STEEL{0.045f, 0.06f, 0.062f};
+static constexpr Colour STONE{0.36f, 0.33f, 0.28f};
+static constexpr Colour STONE_DARK{0.22f, 0.20f, 0.17f};
+
+static constexpr double RAIL_OFFSET = 0.7175 + 0.035; ///< Centre of a rail head at standard gauge.
+
+/** Move a pier along the bridge until it stands clear of all tracks below. */
+static std::optional<double> ClearPierStation(const World &world, const TrackSection &bridge, double station, double reach)
+{
+	constexpr double CLEAR = 7.5; // Half a pier, half a train, and some air.
+	auto is_clear = [&](double s) {
+		const TrackPose pose = bridge.alignment.AtStation(s);
+		for (const auto &[id, other] : world.Sections()) {
+			if (&other == &bridge) continue;
+			const Alignment &a = other.alignment;
+			for (double t = 0; t <= a.HorizontalLength(); t += 3) {
+				const Vec3 p = a.AtStation(t).pos;
+				if (p.y < pose.pos.y && Distance(p.Flat(), pose.pos.Flat()) < CLEAR) return false;
+			}
+		}
+		return true;
+	};
+	for (double move = 0; move <= reach; move += 1) {
+		if (is_clear(station + move)) return station + move;
+		if (is_clear(station - move)) return station - move;
+	}
+	return {};
+}
+
+TrackMeshes BuildTrackMeshes(const World &world, const TrackSection &section, double from, double to)
+{
+	TrackMeshes out;
+	const Alignment &a = section.alignment;
+
+	/* Rails. */
+	for (double side : {-RAIL_OFFSET, RAIL_OFFSET}) {
+		Extrude(out.rails, a, from, to, 1.5, {{side - 0.035, -0.04, RAIL_SIDE}, {side - 0.035, 0, RAIL_TOP}, {side + 0.035, 0, RAIL_TOP}, {side + 0.035, -0.04, RAIL_SIDE}});
+		Extrude(out.matte, a, from, to, 1.5, {{side - 0.07, -0.17, RAIL_SIDE}, {side - 0.012, -0.14, RAIL_SIDE}, {side - 0.012, -0.04, RAIL_SIDE}});
+		Extrude(out.matte, a, from, to, 1.5, {{side + 0.012, -0.04, RAIL_SIDE}, {side + 0.012, -0.14, RAIL_SIDE}, {side + 0.07, -0.17, RAIL_SIDE}});
+	}
+
+	/* Sleepers at an even distance, counted from the start of the track so that stretches fit together. */
+	constexpr double SPACING = 0.65;
+	for (int i = static_cast<int>(std::ceil(from / SPACING)); i * SPACING < to; i++) {
+		const Frame f = Frame::OnTrack(a.AtStation(i * SPACING));
+		const float shade = static_cast<float>(0.75 + 0.5 * Hash01(static_cast<uint32_t>(i)));
+		AddBox(out.matte, f, {-1.3, -0.33, -0.12}, {1.3, -0.165, 0.12}, SLEEPER * shade);
+	}
+
+	for (const StructureSpan &span : section.spans) {
+		const double s0 = std::max(from, span.from), s1 = std::min(to, span.to);
+		if (s1 <= s0) continue;
+
+		if (span.type != StructureType::Bridge) {
+			const Colour edge = Mix(BALLAST, {0.12f, 0.12f, 0.06f}, 0.5);
+			Extrude(out.matte, a, s0, s1, 2, {{-3.1, -0.85, edge}, {-1.75, -0.22, BALLAST}, {1.75, -0.22, BALLAST}, {3.1, -0.85, edge}});
+		}
+
+		if (span.type == StructureType::Tunnel) {
+			/* Lining, seen from the inside, and a stone portal at each end. */
+			std::vector<ProfilePoint> arch;
+			for (int i = 0; i <= 12; i++) {
+				const double angle = PI * i / 12;
+				arch.push_back({3.0 * std::cos(angle), 2.6 + 3.0 * std::sin(angle), STONE_DARK * 0.5f});
+			}
+			arch.insert(arch.begin(), {3.0, -0.85, STONE_DARK * 0.5f});
+			arch.push_back({-3.0, -0.85, STONE_DARK * 0.5f});
+			Extrude(out.matte, a, s0, s1, 3, arch);
+			for (double end : {span.from, span.to}) {
+				if (end < from || end > to || end <= 0 || end >= a.HorizontalLength()) continue;
+				const Frame f = Frame::OnTrack(a.AtStation(end));
+				AddBox(out.matte, f, {-6.5, -1.5, -0.8}, {-3.0, 7.2, 0.8}, STONE);
+				AddBox(out.matte, f, {3.0, -1.5, -0.8}, {6.5, 7.2, 0.8}, STONE);
+				AddBox(out.matte, f, {-3.0, 5.6, -0.8}, {3.0, 7.2, 0.8}, STONE);
+				AddBox(out.matte, f, {-6.9, 7.2, -1.0}, {6.9, 7.7, 1.0}, STONE_DARK);
+			}
+		}
+
+		if (span.type != StructureType::Bridge) continue;
+
+		/* Deck between two plate girders. */
+		const double depth = 1.5;
+		Extrude(out.steel, a, s0, s1, 2, {{-2.5, -0.36, DARK_STEEL}, {2.5, -0.36, DARK_STEEL}});
+		Extrude(out.steel, a, s0, s1, 2, {{2.5, -0.7, DARK_STEEL}, {-2.5, -0.7, DARK_STEEL}});
+		for (double side : {-1.0, 1.0}) {
+			const double in = side * 2.5 - 0.06, outer = side * 2.5 + 0.06;
+			Extrude(out.steel, a, s0, s1, 2, {{in, -0.36 - depth, DARK_STEEL}, {in, 0.25, DARK_STEEL}, {outer, 0.25, DARK_STEEL}, {outer, -0.36 - depth, DARK_STEEL}, {in, -0.36 - depth, DARK_STEEL}});
+			Extrude(out.steel, a, s0, s1, 2, {{side * 2.5 - 0.22, -0.36 - depth, DARK_STEEL}, {side * 2.5 - 0.22, -0.3 - depth, DARK_STEEL}, {side * 2.5 + 0.22, -0.3 - depth, DARK_STEEL}, {side * 2.5 + 0.22, -0.36 - depth, DARK_STEEL}, {side * 2.5 - 0.22, -0.36 - depth, DARK_STEEL}});
+		}
+
+		/* Piers and trusses are placed from the start of the span, so stretches fit together. */
+		const double length = span.to - span.from;
+		const int bays = std::max(1, static_cast<int>(std::lround(length / 26)));
+		const double bay = length / bays;
+		for (int i = 0; i <= bays; i++) {
+			const double s = span.from + bay * i;
+			if (s < from || (s >= to && !(i == bays && s <= to))) continue;
+			const bool abutment = i == 0 || i == bays;
+			const std::optional<double> clear = abutment ? s : ClearPierStation(world, section, s, bay / 2 - 1);
+			if (!clear.has_value()) continue;
+			const TrackPose pose = a.AtStation(*clear);
+			const Frame f = Frame::Upright(pose.pos, pose.heading);
+			const double ground = world.Ground().HeightAt(pose.pos.Flat()) - pose.pos.y;
+			const double top = -0.36 - depth;
+			const double half = abutment ? 1.4 : 0.85;
+			const double base = std::min(ground - 2, top - 1.5);
+			AddBox(out.matte, f, {-3.0, base, -half}, {3.0, top - 0.5, half}, STONE);
+			AddBox(out.matte, f, {-3.3, top - 0.5, -half - 0.25}, {3.3, top, half + 0.25}, STONE_DARK);
+			if (!abutment) {
+				/* Pointed cutwaters split the stream. */
+				for (double side : {-1.0, 1.0}) {
+					const double foot = std::min(top - 0.6, World::WATER_LEVEL + 1.2 - pose.pos.y);
+					if (foot <= base) continue;
+					const Vec3 l0 = f.At(side * 3, base, -half), l1 = f.At(side * 3, base, half), l2 = f.At(side * 4.3, base, 0);
+					const Vec3 h0 = f.At(side * 3, foot, -half), h1 = f.At(side * 3, foot, half), h2 = f.At(side * 4.3, foot, 0);
+					out.matte.AddQuad(l0, l2, h2, h0, Normalise(f.right * side * half + f.forward * -1.3), STONE_DARK);
+					out.matte.AddQuad(l1, l2, h2, h1, Normalise(f.right * side * half + f.forward * 1.3), STONE_DARK);
+					const uint32_t v = out.matte.AddVertex(h0, {0, 1, 0}, STONE);
+					out.matte.AddVertex(h1, {0, 1, 0}, STONE);
+					out.matte.AddVertex(h2, {0, 1, 0}, STONE);
+					out.matte.AddTriangle(v, v + 1, v + 2);
+				}
+			}
+		}
+
+		/* Low lattice above each girder. */
+		const int panels = std::max(1, static_cast<int>(std::lround(bay / 3.25)));
+		const double panel = bay / panels;
+		for (int i = 0; i < bays * panels; i++) {
+			const double p0 = span.from + panel * i;
+			if (p0 < from || p0 >= to) continue;
+			const int in_bay = i % panels;
+			const Frame f0 = Frame::OnTrack(a.AtStation(p0)), f1 = Frame::OnTrack(a.AtStation(p0 + panel));
+			auto rise = [&](int k) { const double t = static_cast<double>(k) / panels; return 0.3 + 2.3 * std::min(1.0, 6 * t * (1 - t)); };
+			const double h0 = rise(in_bay), h1 = rise(in_bay + 1);
+			for (double side : {-2.62, 2.62}) {
+				const Vec3 top0 = f0.At(side, h0, 0), top1 = f1.At(side, h1, 0);
+				out.steel.AddBeam(top0, top1, 0.24, 0.2, DARK_STEEL);
+				if (in_bay > 0) out.steel.AddBeam(f0.At(side, 0.2, 0), top0, 0.16, 0.16, DARK_STEEL);
+				if (in_bay < panels / 2) {
+					out.steel.AddBeam(top0, f1.At(side, 0.2, 0), 0.1, 0.1, DARK_STEEL);
+				} else {
+					out.steel.AddBeam(f0.At(side, 0.2, 0), top1, 0.1, 0.1, DARK_STEEL);
+				}
+			}
+		}
+	}
+
+	/* Buffer stops where the track ends. */
+	for (bool at_end : {false, true}) {
+		const double s = at_end ? a.HorizontalLength() : 0;
+		if (s < from || s > to || (at_end && to < a.HorizontalLength()) || world.Nodes().at(at_end ? section.end : section.start).sections.size() > 1) continue;
+		const Frame f = Frame::OnTrack(a.AtStation(at_end ? s - 0.8 : 0.8));
+		const Colour red{0.42f, 0.045f, 0.03f};
+		for (double x : {-RAIL_OFFSET, RAIL_OFFSET}) {
+			AddBox(out.matte, f, {x - 0.08, -0.1, -0.1}, {x + 0.08, 1.2, 0.1}, DARK_STEEL);
+			out.matte.AddBeam(f.At(x, 0, at_end ? 0.7 : -0.7), f.At(x, 1.0, 0), 0.1, 0.1, DARK_STEEL);
+		}
+		AddBox(out.matte, f, {-1.25, 0.85, -0.16}, {1.25, 1.2, 0.16}, red);
+	}
+	return out;
+}
+
+static Colour GroundColour(const World &world, Vec2 p, double height, double slope)
+{
+	const double patch = ValueNoise(p * (1 / 46.0), 11) * 0.5 + ValueNoise(p * (1 / 13.0), 12) * 0.3 + ValueNoise(p * (1 / 4.1), 13) * 0.2;
+	const double broad = ValueNoise(p * (1 / 210.0), 14);
+	const Colour lush{0.105f, 0.165f, 0.035f}, dry{0.215f, 0.205f, 0.07f}, dark{0.055f, 0.095f, 0.025f};
+	Colour c = Mix(lush, dry, 0.32 + patch * 0.55 + broad * 0.22);
+	c = Mix(c, dark, std::clamp(-patch * 0.7 + 0.05, 0.0, 0.5));
+
+	/* Fields on the open valley floor, with slightly different crops. */
+	const double away = std::abs(p.z - World::RiverCentre(p.x));
+	if (away > 150 && away < 420 && slope < 0.12) {
+		const double angle = 0.32;
+		const double u = p.x * std::cos(angle) + p.z * std::sin(angle), v = -p.x * std::sin(angle) + p.z * std::cos(angle);
+		const int fu = static_cast<int>(std::floor(u / 145)), fv = static_cast<int>(std::floor(v / 95));
+		const double kind = Hash01(static_cast<uint32_t>(fu + 1000), static_cast<uint32_t>(fv + 1000));
+		const double eu = u / 145 - fu, ev = v / 95 - fv;
+		const double edge = std::min({eu * 145, (1 - eu) * 145, ev * 95, (1 - ev) * 95});
+		if (kind < 0.62 && edge > 3) {
+			const double row = 0.5 + 0.5 * std::sin(v * 1.55);
+			Colour crop = kind < 0.2 ? Colour{0.40f, 0.31f, 0.10f} : (kind < 0.4 ? Colour{0.17f, 0.22f, 0.045f} : Colour{0.21f, 0.145f, 0.085f});
+			const double fade = std::clamp((edge - 3) / 3, 0.0, 1.0) * std::clamp((away - 150) / 25, 0.0, 1.0) * std::clamp((420 - away) / 25, 0.0, 1.0);
+			c = Mix(c, crop * static_cast<float>(0.88 + 0.18 * row + patch * 0.12), fade * 0.9);
+		} else if (kind < 0.62) {
+			c = Mix(c, dark, 0.65);
+		}
+	}
+
+	/* Bare soil and rock on slopes, and mud and gravel by the water. */
+	const Colour soil{0.24f, 0.165f, 0.095f}, rock{0.30f, 0.275f, 0.235f}, gravel{0.30f, 0.26f, 0.19f}, mud{0.095f, 0.085f, 0.055f};
+	c = Mix(c, soil, std::clamp((slope - 0.42 + patch * 0.14) * 4, 0.0, 0.85));
+	c = Mix(c, rock, std::clamp((slope - 0.85) * 3, 0.0, 0.9));
+	const double above = height - World::WATER_LEVEL;
+	c = Mix(c, gravel, std::clamp((0.75 + patch * 0.5 - above) * 1.6, 0.0, 1.0));
+	c = Mix(c, mud, std::clamp((0.08 - above) * 2, 0.0, 1.0));
+	(void)world;
+	return c;
+}
+
+/** Colour of ground that was shaped for a track. */
+static bool IsFormation(const World &world, uint32_t index)
+{
+	return world.IsLocked(index);
+}
+
+MeshData BuildTerrainMesh(const World &world, int cx, int cz)
+{
+	MeshData mesh;
+	const Terrain &t = world.Ground();
+	constexpr int N = Terrain::CHUNK_CELLS;
+	mesh.vertices.reserve((N + 1) * (N + 1));
+	mesh.indices.reserve(N * N * 6);
+	auto height = [&t](int x, int z) { return t.SampleHeight(std::clamp(x, 0, Terrain::SAMPLES - 1), std::clamp(z, 0, Terrain::SAMPLES - 1)); };
+
+	for (int j = 0; j <= N; j++) {
+		for (int i = 0; i <= N; i++) {
+			const int x = cx * N + i, z = cz * N + j;
+			const double h = height(x, z);
+			const double dx = (height(x + 1, z) - height(x - 1, z)) / (2 * Terrain::SPACING);
+			const double dz = (height(x, z + 1) - height(x, z - 1)) / (2 * Terrain::SPACING);
+			const Vec2 p{x * Terrain::SPACING, z * Terrain::SPACING};
+			Colour c = GroundColour(world, p, h, std::sqrt(dx * dx + dz * dz));
+			if (IsFormation(world, Terrain::Index(x, z))) c = Mix(c, {0.20f, 0.17f, 0.125f}, 0.55);
+			mesh.AddVertex({p.x, h, p.z}, Normalise({-dx, 1, -dz}), c, p.x / 8, p.z / 8);
+		}
+	}
+	for (int j = 0; j < N; j++) {
+		for (int i = 0; i < N; i++) {
+			const uint32_t v = static_cast<uint32_t>(j * (N + 1) + i);
+			/* The same diagonal as Terrain::HeightAt(). */
+			mesh.indices.insert(mesh.indices.end(), {v, v + 1, v + N + 2, v, v + N + 2, v + N + 1});
+		}
+	}
+	return mesh;
+}
+
+MeshData BuildRiverMesh()
+{
+	MeshData mesh;
+	constexpr int ACROSS = 12;
+	constexpr double HALF = World::RIVER_HALF_WIDTH + 7;
+	double along = 0;
+	Vec2 last{0, World::RiverCentre(0)};
+	int rows = 0;
+	for (double x = 0; x <= Terrain::SIZE; x += 6, rows++) {
+		const Vec2 c{x, World::RiverCentre(x)};
+		along += Distance(c, last);
+		last = c;
+		const double slope = (World::RiverCentre(x + 1) - World::RiverCentre(x - 1)) / 2;
+		const Vec2 side = LeftOf(Vec2{1, slope} * (1 / std::sqrt(1 + slope * slope)));
+		for (int k = 0; k <= ACROSS; k++) {
+			Vec2 p = c + side * (HALF * (2.0 * k / ACROSS - 1));
+			p.x = std::clamp(p.x, 0.0, Terrain::SIZE);
+			mesh.AddVertex(Up3(p, World::WATER_LEVEL), {0, 1, 0}, {}, along / 14, k * (2 * HALF / 14) / ACROSS);
+		}
+	}
+	for (int r = 0; r + 1 < rows; r++) {
+		for (uint32_t k = 0; k < ACROSS; k++) {
+			const uint32_t v = static_cast<uint32_t>(r) * (ACROSS + 1) + k;
+			mesh.AddTriangle(v, v + 1, v + ACROSS + 2);
+			mesh.AddTriangle(v, v + ACROSS + 2, v + ACROSS + 1);
+		}
+	}
+	return mesh;
+}
+
+/** Point outside the map, along a straight line from its middle. */
+static Vec2 BeyondEdge(int k, double away)
+{
+	constexpr int SIDE = Terrain::SAMPLES - 1;
+	const int side = (k / SIDE) % 4, i = k % SIDE;
+	const double along = i * Terrain::SPACING;
+	const Vec2 edge = side == 0 ? Vec2{along, 0} : side == 1 ? Vec2{Terrain::SIZE, along} : side == 2 ? Vec2{Terrain::SIZE - along, Terrain::SIZE} : Vec2{0, Terrain::SIZE - along};
+	const Vec2 middle{Terrain::SIZE / 2, Terrain::SIZE / 2};
+	return middle + (edge - middle) * (1 + away / (Terrain::SIZE / 2));
+}
+
+MeshData BuildBackdropMesh(const World &world, bool water)
+{
+	MeshData mesh;
+	static constexpr double RINGS[] = {0, 12, 30, 60, 110, 190, 320, 520, 800, 1200, 1800, 2700, 4200, 7000, 15000};
+	const int rings = water ? 8 : static_cast<int>(std::size(RINGS));
+	constexpr int AROUND = 4 * (Terrain::SAMPLES - 1);
+	auto surface = [&](int k, double away) {
+		const Vec2 edge = BeyondEdge(k, 0), p = BeyondEdge(k, away);
+		const double own = world.Ground().HeightAt({std::clamp(edge.x, 0.0, Terrain::SIZE), std::clamp(edge.z, 0.0, Terrain::SIZE)});
+		const double hills = 44 + 26 * ValueNoise(p * (1 / 900.0), 31) + 13 * ValueNoise(p * (1 / 330.0), 32) + std::min(away, 5000.0) * 0.012;
+		const double t = std::clamp(away / 750, 0.0, 1.0);
+		return Vec3{p.x, own + (hills - own) * t * t * (3 - 2 * t), p.z};
+	};
+	for (int r = 0; r < rings; r++) {
+		for (int k = 0; k < AROUND; k++) {
+			const Vec3 p = surface(k, RINGS[r]);
+			if (water) {
+				mesh.AddVertex({p.x, World::WATER_LEVEL, p.z}, {0, 1, 0}, {}, p.x / 14, p.z / 14);
+				continue;
+			}
+			/* Across and outward, for the normal. */
+			const Vec3 side = surface((k + 4) % AROUND, RINGS[r]) - surface((k + AROUND - 4) % AROUND, RINGS[r]);
+			const Vec3 out = surface(k, RINGS[r] + 4) - surface(k, std::max(0.0, RINGS[r] - 4));
+			Vec3 normal = Normalise(Cross(side, out));
+			if (normal.y < 0) normal = normal * -1;
+			const Vec2 edge = BeyondEdge(k, 0);
+			Colour c = GroundColour(world, edge, p.y, std::sqrt(1 - normal.y * normal.y) / normal.y);
+			const double wood = std::clamp(ValueNoise(p.Flat() * (1 / 260.0), 33) * 3 + 0.4, 0.0, 1.0);
+			c = Mix(c, Mix(Colour{0.15f, 0.18f, 0.05f}, Colour{0.045f, 0.08f, 0.022f}, wood), RINGS[r] / 240);
+			mesh.AddVertex(p, normal, c, p.x / 8, p.z / 8);
+		}
+	}
+	for (int r = 0; r + 1 < rings; r++) {
+		for (int k = 0; k < AROUND; k++) {
+			const int next = (k + 1) % AROUND;
+			if (water && world.Ground().HeightAt(BeyondEdge(k, 0)) > World::WATER_LEVEL + 1.5) continue;
+			const uint32_t a = static_cast<uint32_t>(r * AROUND + k), b = static_cast<uint32_t>(r * AROUND + next);
+			mesh.AddTriangle(a, b, b + AROUND);
+			mesh.AddTriangle(a, b + AROUND, a + AROUND);
+		}
+	}
+	return mesh;
+}
+
+MeshData BuildPlanRibbon(const TrackPlan &plan)
+{
+	MeshData mesh;
+	const Alignment &a = plan.alignment;
+	if (!a.IsValid()) return mesh;
+	const double length = a.HorizontalLength();
+	const int count = std::max(1, static_cast<int>(length / 2));
+	for (int i = 0; i < count; i++) {
+		const double s0 = length * i / count, s1 = length * (i + 1) / count, mid = (s0 + s1) / 2;
+		Colour c{0.75f, 0.9f, 1.0f, 0.75f};
+		if (plan.StructureAt(mid) == StructureType::Bridge) c = {1.0f, 0.72f, 0.25f, 0.8f};
+		if (plan.StructureAt(mid) == StructureType::Tunnel) c = {0.72f, 0.5f, 1.0f, 0.8f};
+		for (const Issue &issue : plan.issues) {
+			if (issue.type != IssueType::Money && s1 >= issue.from - 2 && s0 <= issue.to + 2) c = {1.0f, 0.10f, 0.06f, 0.9f};
+		}
+		const Frame f0 = Frame::OnTrack(a.AtStation(s0)), f1 = Frame::OnTrack(a.AtStation(s1));
+		for (double side : {-1.0, 1.0}) {
+			const double in = side * 0.55, out = side * 1.9;
+			mesh.AddQuad(f0.At(in, 0.35, 0), f0.At(out, 0.35, 0), f1.At(out, 0.35, 0), f1.At(in, 0.35, 0), {0, 1, 0}, c);
+		}
+	}
+	return mesh;
+}
+
+MeshData BuildEarthworkOverlay(const World &world, const std::vector<TerrainChange> &changes)
+{
+	MeshData mesh;
+	const Terrain &t = world.Ground();
+	auto find = [&changes](uint32_t index) -> const TerrainChange * {
+		auto it = std::lower_bound(changes.begin(), changes.end(), index, [](const TerrainChange &c, uint32_t i) { return c.index < i; });
+		return it != changes.end() && it->index == index ? &*it : nullptr;
+	};
+	for (const TerrainChange &c : changes) {
+		const uint32_t x = c.index % Terrain::SAMPLES, z = c.index / Terrain::SAMPLES;
+		if (x + 1 >= Terrain::SAMPLES || z + 1 >= Terrain::SAMPLES || std::abs(c.after - c.before) < 60) continue;
+		Vec3 p[4];
+		double top[4];
+		for (uint32_t k = 0; k < 4; k++) {
+			const uint32_t index = c.index + (k == 1 || k == 2 ? 1 : 0) + (k >= 2 ? Terrain::SAMPLES : 0);
+			const TerrainChange *change = find(index);
+			const double now = t.RawHeight(index) / 1000.0;
+			const double after = change == nullptr ? now : change->after / 1000.0;
+			top[k] = std::max(now, after) + 0.12;
+			p[k] = Up3(Terrain::SamplePos(index), top[k]);
+		}
+		const Colour colour = c.after > c.before ? Colour{0.95f, 0.6f, 0.2f, 0.38f} : Colour{0.25f, 0.6f, 0.95f, 0.38f};
+		mesh.AddQuad(p[0], p[1], p[2], p[3], {0, 1, 0}, colour);
+	}
+	return mesh;
+}
+
+VehicleModel BuildVehicleBody(VehicleKind kind)
+{
+	VehicleModel m;
+	const Frame f;
+	const VehicleSpec &spec = GetVehicleSpec(kind);
+	const double half = spec.length / 2 - 0.55;
+	const Colour black{0.03f, 0.03f, 0.032f};
+
+	/* Buffers and couplings reach the full length, so the vehicles touch. */
+	for (double end : {-1.0, 1.0}) {
+		for (double x : {-0.87, 0.87}) {
+			AddCylinder(m.metal, {x, 1.05, end * half}, {x, 1.05, end * (half + 0.45)}, 0.09, 0.09, 8, black);
+			AddCylinder(m.metal, {x, 1.05, end * (half + 0.45)}, {x, 1.05, end * (half + 0.53)}, 0.23, 0.23, 12, black);
+		}
+		AddBox(m.metal, f, {-0.07, 0.93, std::min(end * half, end * (half + 0.55))}, {0.07, 1.05, std::max(end * half, end * (half + 0.55))}, black);
+	}
+
+	if (kind == VehicleKind::Locomotive) {
+		const Colour green{0.020f, 0.085f, 0.060f}, cream{0.60f, 0.52f, 0.36f}, grey{0.12f, 0.125f, 0.13f}, glass{0.02f, 0.03f, 0.035f}, red{0.38f, 0.03f, 0.02f};
+		AddBox(m.metal, f, {-1.45, 0.85, -half}, {1.45, 1.2, half}, black);
+		AddBox(m.metal, f, {-1.1, 0.35, -2.2}, {1.1, 0.9, 2.2}, black);
+		/* Long hood, cab and short hood. */
+		AddBox(m.paint, f, {-0.95, 1.2, -half + 0.7}, {0.95, 3.35, 1.7}, green);
+		AddBox(m.paint, f, {-0.96, 2.05, -half + 0.69}, {0.96, 2.25, 1.7}, cream);
+		AddBox(m.paint, f, {-0.95, 1.2, 4.3}, {0.95, 2.75, half - 0.5}, green);
+		AddBox(m.paint, f, {-0.96, 2.05, 4.3}, {0.96, 2.25, half - 0.49}, cream);
+		AddBox(m.paint, f, {-1.45, 1.2, 1.7}, {1.45, 3.65, 4.3}, green);
+		AddBox(m.paint, f, {-1.46, 2.05, 1.69}, {1.46, 2.25, 4.31}, cream);
+		AddBox(m.paint, f, {-1.55, 3.65, 1.5}, {1.55, 3.85, 4.5}, grey);
+		AddBox(m.paint, f, {-1.0, 3.35, -half + 0.6}, {1.0, 3.45, 1.7}, grey);
+		for (double x : {-1.0, 1.0}) {
+			AddBox(m.metal, f, {x * 1.2 - 0.22, 2.8, 1.68}, {x * 1.2 + 0.22, 3.45, 1.70}, glass);
+			AddBox(m.metal, f, {x * 0.72 - 0.55, 2.85, 4.29}, {x * 0.72 + 0.55, 3.45, 4.32}, glass);
+			AddBox(m.metal, f, {std::min(x * 1.44, x * 1.47), 2.6, 2.0}, {std::max(x * 1.44, x * 1.47), 3.4, 2.9}, glass);
+			AddBox(m.metal, f, {std::min(x * 1.44, x * 1.47), 2.6, 3.1}, {std::max(x * 1.44, x * 1.47), 3.4, 4.0}, glass);
+			/* Grilles, handrails and lamps. */
+			for (int i = 0; i < 9; i++) AddBox(m.metal, f, {std::min(x * 0.95, x * 0.98), 2.45, -5.4 + i * 0.6}, {std::max(x * 0.95, x * 0.98), 3.15, -5.0 + i * 0.6}, black);
+			AddCylinder(m.metal, {x * 1.38, 2.2, -half + 0.3}, {x * 1.38, 2.2, 1.7}, 0.025, 0.025, 6, cream, false);
+			AddCylinder(m.metal, {x * 1.38, 2.2, 4.3}, {x * 1.38, 2.2, half - 0.2}, 0.025, 0.025, 6, cream, false);
+			for (double z = -half + 0.3; z < half; z += 1.65) {
+				if (z > 1.4 && z < 4.5) continue;
+				AddCylinder(m.metal, {x * 1.38, 1.2, z}, {x * 1.38, 2.2, z}, 0.022, 0.022, 6, cream, false);
+			}
+			for (double z : {-half + 0.69, half - 0.48}) AddCylinder(m.metal, {x * 0.65, 1.55, z - 0.04}, {x * 0.65, 1.55, z + 0.04}, 0.13, 0.13, 12, {0.9f, 0.88f, 0.75f});
+		}
+		AddBox(m.paint, f, {-1.45, 0.75, half - 0.05}, {1.45, 1.25, half + 0.02}, red);
+		AddBox(m.paint, f, {-1.45, 0.75, -half - 0.02}, {1.45, 1.25, -half + 0.05}, red);
+		AddCylinder(m.metal, {0, 3.4, -1.5}, {0, 3.75, -1.5}, 0.2, 0.18, 12, black);
+		AddCylinder(m.metal, {0, 3.45, -4.6}, {0, 3.53, -4.6}, 0.62, 0.62, 20, black);
+	} else {
+		const Colour brown{0.21f, 0.062f, 0.033f}, rib{0.165f, 0.046f, 0.026f}, grain{0.55f, 0.37f, 0.12f};
+		AddBox(m.metal, f, {-1.35, 0.85, -half}, {1.35, 1.15, half}, black);
+		const double z0 = -half + 0.35, z1 = half - 0.35, top = 3.3, floor = 1.35, inset = 1.5;
+		/* Open hopper with sloping ends. */
+		for (double x : {-1.42, 1.42}) {
+			const Vec3 out{x > 0 ? 1.0 : -1.0, 0, 0};
+			m.paint.AddQuad({x, top, z0}, {x, top, z1}, {x, floor, z1 - inset}, {x, floor, z0 + inset}, out, brown);
+			m.paint.AddQuad({x * 0.95, top, z0}, {x * 0.95, top, z1}, {x * 0.95, floor, z1 - inset}, {x * 0.95, floor, z0 + inset}, out * -1, brown);
+			AddBox(m.paint, f, {x - 0.09, top - 0.1, z0}, {x + 0.09, top + 0.05, z1}, rib);
+			for (int i = 0; i < 7; i++) {
+				const double z = z0 + inset + 0.15 + (z1 - z0 - 2 * inset - 0.3) * i / 6;
+				AddBox(m.paint, f, {x - 0.08, 1.1, z - 0.06}, {x + 0.08, top - 0.1, z + 0.06}, rib);
+			}
+		}
+		for (double end : {-1.0, 1.0}) {
+			const double zt = end > 0 ? z1 : z0, zb = zt - end * inset;
+			const Vec3 n = Normalise({0, -inset, end * (top - floor)});
+			m.paint.AddQuad({-1.42, top, zt}, {1.42, top, zt}, {1.42, floor, zb}, {-1.42, floor, zb}, n, brown);
+			AddBox(m.paint, f, {-1.5, top - 0.1, zt - 0.08}, {1.5, top + 0.05, zt + 0.08}, rib);
+			for (double x : {-1.2, 1.2}) m.metal.AddBeam({x, 1.15, zt - end * 0.1}, {x, top - 0.1, zt - end * 0.02}, 0.09, 0.09, black);
+		}
+		AddBox(m.paint, f, {-0.9, 0.7, -2.2}, {0.9, 1.35, 2.2}, rib);
+		/* A load that is heaped along the middle. */
+		const int steps = 14;
+		for (int i = 0; i < steps; i++) {
+			const double a0 = z0 + 0.1 + (z1 - z0 - 0.2) * i / steps, a1 = z0 + 0.1 + (z1 - z0 - 0.2) * (i + 1) / steps;
+			auto crown = [&](int k) { return 3.05 + 0.42 * std::sin(PI * k / steps) + 0.05 * Hash01(static_cast<uint32_t>(k)); };
+			for (double x : {-1.33, 1.33}) {
+				m.paint.AddQuad({0, crown(i), a0}, {0, crown(i + 1), a1}, {x, 3.0, a1}, {x, 3.0, a0}, Normalise({x * 0.25, 1, 0}), grain);
+			}
+		}
+	}
+	return m;
+}
+
+MeshData BuildBogie()
+{
+	MeshData m;
+	const Frame f;
+	const Colour black{0.035f, 0.035f, 0.037f}, dust{0.09f, 0.07f, 0.055f};
+	for (double x : {-1.0, 1.0}) {
+		AddBox(m, f, {x - 0.08, 0.42, -WHEELBASE / 2 - 0.35}, {x + 0.08, 0.68, WHEELBASE / 2 + 0.35}, black);
+		for (double z : {-WHEELBASE / 2, WHEELBASE / 2}) AddBox(m, f, {x - 0.14, 0.3, z - 0.17}, {x + 0.14, 0.62, z + 0.17}, dust);
+		for (double z : {-0.25, 0.0, 0.25}) AddCylinder(m, {x, 0.3, z}, {x, 0.62, z}, 0.09, 0.09, 8, dust);
+		AddBox(m, f, {x - 0.12, 0.2, -0.4}, {x + 0.12, 0.31, 0.4}, black);
+	}
+	AddBox(m, f, {-1.0, 0.5, -0.25}, {1.0, 0.85, 0.25}, black);
+	return m;
+}
+
+MeshData BuildWheelset()
+{
+	MeshData m;
+	const Colour face{0.10f, 0.075f, 0.06f}, tread{0.55f, 0.55f, 0.56f};
+	AddCylinder(m, {-0.75, 0, 0}, {0.75, 0, 0}, 0.08, 0.08, 10, face);
+	for (double x : {-1.0, 1.0}) {
+		/* The tread runs on the rail head, and the flange hangs inside it. */
+		AddCylinder(m, {x * 0.70, 0, 0}, {x * 0.81, 0, 0}, WHEEL_RADIUS, WHEEL_RADIUS, 24, tread, false);
+		AddCylinder(m, {x * 0.67, 0, 0}, {x * 0.70, 0, 0}, WHEEL_RADIUS + 0.03, WHEEL_RADIUS + 0.03, 24, face);
+		AddCylinder(m, {x * 0.70, 0, 0}, {x * 0.80, 0, 0}, WHEEL_RADIUS - 0.05, WHEEL_RADIUS - 0.05, 24, face);
+		/* Spokes make the rotation visible. */
+		for (int i = 0; i < 3; i++) {
+			const double a = PI * i / 3;
+			const Vec3 d{0, std::cos(a) * 0.38, std::sin(a) * 0.38};
+			m.AddBeam(Vec3{x * 0.805, 0, 0} - d, Vec3{x * 0.805, 0, 0} + d, 0.02, 0.07, {0.16f, 0.13f, 0.11f});
+		}
+	}
+	return m;
+}
+
+/** Add a window with a frame that sticks out a little from the wall. */
+static void AddWindow(BuildingModel &m, Vec3 centre, Vec3 out, double width, double height)
+{
+	const Vec3 side = Cross({0, 1, 0}, out);
+	const Colour frame{0.62f, 0.58f, 0.50f}, glass{0.025f, 0.035f, 0.045f};
+	auto quad = [&](MeshData &mesh, double w, double h, double depth, Colour c) {
+		const Vec3 o = centre + out * depth;
+		mesh.AddQuad(o + side * -w + Vec3{0, -h, 0}, o + side * w + Vec3{0, -h, 0}, o + side * w + Vec3{0, h, 0}, o + side * -w + Vec3{0, h, 0}, out, c);
+	};
+	quad(m.walls, width / 2 + 0.1, height / 2 + 0.1, 0.03, frame);
+	quad(m.glass, width / 2, height / 2, 0.05, glass);
+	Frame f;
+	f.origin = centre + Vec3{0, -height / 2 - 0.12, 0};
+	f.right = side;
+	f.forward = out;
+	AddBox(m.walls, f, {-width / 2 - 0.15, -0.08, 0}, {width / 2 + 0.15, 0.04, 0.16}, frame);
+}
+
+/** Add walls and a pitched roof with the ridge along z. */
+static void AddGabled(BuildingModel &m, double hx, double hz, double eaves, double ridge, Colour wall, Colour roof)
+{
+	const Frame f;
+	const Colour plinth = wall * 0.6f;
+	AddBox(m.walls, f, {-hx, -1.5, -hz}, {hx, eaves, hz}, wall);
+	AddBox(m.walls, f, {-hx - 0.08, -1.5, -hz - 0.08}, {hx + 0.08, 0.5, hz + 0.08}, plinth);
+	for (double z : {-hz, hz}) {
+		const Vec3 n{0, 0, z > 0 ? 1.0 : -1.0};
+		const uint32_t v = m.walls.AddVertex({-hx, eaves, z}, n, wall);
+		m.walls.AddVertex({hx, eaves, z}, n, wall);
+		m.walls.AddVertex({0, ridge, z}, n, wall);
+		m.walls.AddTriangle(v, v + 1, v + 2);
+	}
+	const double over = 0.45;
+	const double drop = (ridge - eaves) / hx * over;
+	for (double x : {-1.0, 1.0}) {
+		const Vec3 n = Normalise({x * (ridge - eaves), hx, 0});
+		const Vec3 a{0, ridge + 0.16, -hz - over}, b{0, ridge + 0.16, hz + over}, c{x * (hx + over), eaves - drop + 0.16, hz + over}, d{x * (hx + over), eaves - drop + 0.16, -hz - over};
+		m.roof.AddQuad(a, b, c, d, n, roof);
+		const Vec3 down{0, -0.18, 0};
+		m.roof.AddQuad(a + down, b + down, c + down, d + down, n * -1, roof * 0.5f);
+		m.roof.AddQuad(c, d, d + down, c + down, {x, 0, 0}, roof * 0.7f);
+		m.roof.AddQuad(b, c, c + down, b + down, {0, 0, 1}, roof * 0.7f);
+		m.roof.AddQuad(a, d, d + down, a + down, {0, 0, -1}, roof * 0.7f);
+	}
+	AddBox(m.roof, f, {-0.14, ridge + 0.08, -hz - over}, {0.14, ridge + 0.28, hz + over}, roof * 0.75f);
+}
+
+BuildingModel BuildBuilding(const Building &b, uint32_t variant)
+{
+	BuildingModel m;
+	const Frame f;
+	/* Along the heading is z in the model. */
+	const double hx = b.half_size.z, hz = b.half_size.x;
+	const float shade = static_cast<float>(0.88 + 0.24 * Hash01(variant, 3));
+	const Colour brick = Mix({0.42f, 0.265f, 0.175f}, {0.50f, 0.38f, 0.27f}, Hash01(variant, 4)) * shade;
+	const Colour copper{0.17f, 0.36f, 0.30f}, tile{0.21f, 0.085f, 0.055f}, slate{0.085f, 0.095f, 0.11f};
+
+	switch (b.kind) {
+		case BuildingKind::House: {
+			AddGabled(m, hx, hz, b.height, b.height + 3.3, brick, Hash01(variant, 5) < 0.6 ? tile : slate);
+			for (double x : {-1.0, 1.0}) {
+				for (double y : {1.75, 4.2}) {
+					for (double z : {-0.62, 0.62}) AddWindow(m, {x * hx, y, z * hz}, {x, 0, 0}, 1.1, 1.35);
+				}
+			}
+			for (double z : {-1.0, 1.0}) {
+				for (double x : {-0.5, 0.5}) AddWindow(m, {x * hx, 4.2, z * hz}, {0, 0, z}, 0.95, 1.3);
+				AddWindow(m, {0, 6.6, z * hz}, {0, 0, z}, 0.7, 0.9);
+			}
+			const double door = Hash01(variant, 6) < 0.5 ? 1 : -1;
+			AddBox(m.walls, f, {std::min(door * hx, door * (hx + 0.08)), 0.1, -0.5}, {std::max(door * hx, door * (hx + 0.08)), 2.3, 0.5}, Mix({0.03f, 0.09f, 0.10f}, {0.20f, 0.03f, 0.02f}, Hash01(variant, 7)));
+			AddBox(m.walls, f, {-0.35, b.height + 1.5, hz * 0.55}, {0.35, b.height + 4.5, hz * 0.55 + 0.7}, brick * 0.8f);
+			break;
+		}
+
+		case BuildingKind::Mill: {
+			const Colour mill = Colour{0.40f, 0.235f, 0.155f};
+			AddGabled(m, hx, hz, b.height, b.height + 6, mill, copper);
+			for (int floor = 0; floor < 4; floor++) {
+				const double y = 2.6 + floor * 3.9;
+				for (int i = 0; i < 8; i++) {
+					for (double x : {-1.0, 1.0}) AddWindow(m, {x * hx, y, -hz + hz * 2 * (i + 0.5) / 8}, {x, 0, 0}, 1.5, 2.1);
+				}
+				for (int i = 0; i < 4; i++) {
+					for (double z : {-1.0, 1.0}) AddWindow(m, {-hx + hx * 2 * (i + 0.5) / 4, y, z * hz}, {0, 0, z}, 1.4, 2.1);
+				}
+				AddBox(m.walls, f, {-hx - 0.12, y + 1.75, -hz - 0.12}, {hx + 0.12, y + 2.0, hz + 0.12}, mill * 0.8f);
+			}
+			/* Hoist house on the ridge, and a tall chimney. */
+			AddBox(m.walls, f, {-2.2, b.height + 2, -3}, {2.2, b.height + 8.2, 3}, mill * 1.05f);
+			AddBox(m.roof, f, {-2.6, b.height + 8.2, -3.4}, {2.6, b.height + 8.6, 3.4}, copper);
+			AddWindow(m, {2.2, b.height + 6.6, 0}, {1, 0, 0}, 1.4, 1.6);
+			AddWindow(m, {-2.2, b.height + 6.6, 0}, {-1, 0, 0}, 1.4, 1.6);
+			AddBox(m.walls, f, {hx - 3.2, -1.5, hz - 0.2}, {hx, 5, hz + 3.6}, mill * 0.85f);
+			AddCylinder(m.walls, {hx - 1.6, 5, hz + 1.7}, {hx - 1.6, 33, hz + 1.7}, 1.35, 0.85, 20, mill * 0.9f);
+			AddCylinder(m.walls, {hx - 1.6, 31.6, hz + 1.7}, {hx - 1.6, 32.4, hz + 1.7}, 1.15, 1.15, 20, mill * 0.65f);
+			break;
+		}
+
+		case BuildingKind::Warehouse:
+			AddGabled(m, hx, hz, b.height, b.height + 4.2, Colour{0.36f, 0.20f, 0.135f}, slate);
+			for (int i = 0; i < 5; i++) {
+				const double z = -hz + hz * 2 * (i + 0.5) / 5;
+				for (double x : {-1.0, 1.0}) {
+					if (i % 2 == 0) {
+						AddWindow(m, {x * hx, 5.6, z}, {x, 0, 0}, 1.8, 1.7);
+					} else {
+						AddBox(m.walls, f, {std::min(x * hx, x * (hx + 0.1)), 0, z - 1.5}, {std::max(x * hx, x * (hx + 0.1)), 3.6, z + 1.5}, {0.03f, 0.085f, 0.075f});
+					}
+				}
+			}
+			break;
+
+		case BuildingKind::Barn:
+			AddGabled(m, hx, hz, b.height, b.height + 4.8, {0.15f, 0.085f, 0.05f}, tile);
+			for (double z : {-1.0, 1.0}) AddBox(m.walls, f, {-2.1, 0, std::min(z * hz, z * (hz + 0.1))}, {2.1, 4.4, std::max(z * hz, z * (hz + 0.1))}, {0.07f, 0.04f, 0.025f});
+			break;
+
+		case BuildingKind::Silo:
+			AddCylinder(m.roof, {0, -1.5, 0}, {0, b.height, 0}, 3.3, 3.3, 28, {0.50f, 0.52f, 0.52f}, false);
+			for (int i = 1; i < 8; i++) AddCylinder(m.roof, {0, b.height * i / 8, 0}, {0, b.height * i / 8 + 0.14, 0}, 3.37, 3.37, 28, {0.34f, 0.35f, 0.35f}, true);
+			AddCylinder(m.roof, {0, b.height, 0}, {0, b.height + 2.1, 0}, 3.45, 0.35, 28, {0.42f, 0.44f, 0.44f});
+			break;
+	}
+	return m;
+}
+
+/** Add an uneven ball of leaves. */
+static void AddLeaves(MeshData &mesh, Vec3 centre, Vec3 size, Colour colour, uint32_t seed, int detail)
+{
+	const int rings = detail, sides = detail * 2;
+	const uint32_t first = static_cast<uint32_t>(mesh.vertices.size());
+	for (int r = 0; r <= rings; r++) {
+		const double v = PI * r / rings;
+		for (int s = 0; s <= sides; s++) {
+			const double u = 2 * PI * s / sides;
+			const Vec3 d{std::sin(v) * std::cos(u), std::cos(v), std::sin(v) * std::sin(u)};
+			const double bump = ValueNoise({std::cos(u) * std::sin(v) * 2.3 + d.y * 1.7 + 20, std::sin(u) * std::sin(v) * 2.3 + d.y + 20}, seed) * 0.17
+					+ ValueNoise({std::cos(u) * std::sin(v) * 6 + d.y * 4 + 60, std::sin(u) * std::sin(v) * 6 + d.y * 3 + 60}, seed + 1) * 0.12;
+			const Vec3 p{d.x * size.x * (1 + bump), d.y * size.y * (1 + bump), d.z * size.z * (1 + bump)};
+			/* Darker below and in the hollows, which reads as depth. */
+			const float light = static_cast<float>(std::clamp(0.72 + d.y * 0.28 + bump * 1.5, 0.35, 1.3));
+			mesh.AddVertex(centre + p, Normalise({d.x / size.x, d.y / size.y + 0.05, d.z / size.z}), colour * light);
+		}
+	}
+	for (int r = 0; r < rings; r++) {
+		for (int s = 0; s < sides; s++) {
+			const uint32_t v = first + r * (sides + 1) + s;
+			mesh.AddTriangle(v, v + 1, v + sides + 2);
+			mesh.AddTriangle(v, v + sides + 2, v + sides + 1);
+		}
+	}
+}
+
+MeshData BuildTree(int kind, int variant)
+{
+	MeshData m;
+	const uint32_t seed = static_cast<uint32_t>(kind * 10 + variant + 1);
+	const Colour bark{0.095f, 0.068f, 0.045f};
+	auto random = [seed, i = 0u]() mutable { return Hash01(seed * 131, i++); };
+
+	if (kind == 0) {
+		/* Pollarded willow: a thick short trunk with a round head. */
+		const Colour leaf = Mix({0.165f, 0.215f, 0.075f}, {0.20f, 0.225f, 0.10f}, random());
+		AddCylinder(m, {0, -0.6, 0}, {0.1, 2.7, 0}, 0.48, 0.42, 10, bark, false);
+		AddLeaves(m, {0.1, 2.7, 0}, {0.7, 0.5, 0.7}, bark, seed, 6);
+		for (int i = 0; i < 7; i++) {
+			const double a = 2 * PI * (i + random() * 0.5) / 7;
+			AddLeaves(m, {std::cos(a) * 1.15, 4.2 + random() * 0.8, std::sin(a) * 1.15}, {1.15, 1.7 + random() * 0.5, 1.15}, leaf, seed + i, 7);
+		}
+		AddLeaves(m, {0, 5.3, 0}, {1.4, 1.5, 1.4}, leaf, seed + 9, 8);
+	} else if (kind == 1) {
+		/* Broadleaf tree with a wide crown. */
+		const Colour leaf = Mix({0.065f, 0.115f, 0.026f}, {0.125f, 0.145f, 0.035f}, random());
+		AddCylinder(m, {0, -0.6, 0}, {0, 4.5, 0}, 0.34, 0.2, 8, bark, false);
+		for (int i = 0; i < 6; i++) {
+			const double a = 2 * PI * (i + random() * 0.6) / 6;
+			const double r = 1.5 + random() * 0.6;
+			AddLeaves(m, {std::cos(a) * r, 5 + random() * 1.6, std::sin(a) * r}, {1.9, 1.6 + random() * 0.4, 1.9}, leaf * static_cast<float>(0.88 + random() * 0.24), seed + i, 7);
+		}
+		AddLeaves(m, {0.2, 7.4, 0}, {2.1, 2.0, 2.1}, leaf * 1.08f, seed + 8, 8);
+	} else {
+		/* Slim poplar. */
+		const Colour leaf = Mix({0.075f, 0.125f, 0.030f}, {0.105f, 0.150f, 0.045f}, random());
+		AddCylinder(m, {0, -0.6, 0}, {0, 4, 0}, 0.25, 0.16, 8, bark, false);
+		for (int i = 0; i < 4; i++) {
+			AddLeaves(m, {(random() - 0.5) * 0.5, 3.6 + i * 2.6, (random() - 0.5) * 0.5}, {1.35 - i * 0.17, 2.4, 1.35 - i * 0.17}, leaf, seed + i, 8);
+		}
+	}
+	return m;
+}
+
+MeshData BuildMarker()
+{
+	MeshData m;
+	const int rings = 10, sides = 20;
+	for (int r = 0; r <= rings; r++) {
+		for (int s = 0; s <= sides; s++) {
+			const double v = PI * r / rings, u = 2 * PI * s / sides;
+			const Vec3 d{std::sin(v) * std::cos(u), std::cos(v), std::sin(v) * std::sin(u)};
+			m.AddVertex(d, d, {});
+		}
+	}
+	for (int r = 0; r < rings; r++) {
+		for (int s = 0; s < sides; s++) {
+			const uint32_t v = static_cast<uint32_t>(r * (sides + 1) + s);
+			m.AddTriangle(v, v + 1, v + sides + 2);
+			m.AddTriangle(v, v + sides + 2, v + sides + 1);
+		}
+	}
+	return m;
+}
+
+} // namespace rf

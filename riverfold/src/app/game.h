@@ -1,0 +1,188 @@
+/*
+ * This file is part of Riverfold, a game derived from OpenTTD.
+ * Riverfold is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 2.
+ * Riverfold is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
+ */
+
+/** @file game.h The playable game: camera, tools and panels around a World. */
+
+#ifndef RIVERFOLD_APP_GAME_H
+#define RIVERFOLD_APP_GAME_H
+
+#include "scenery.h"
+#include "sim/save.h"
+
+#include <functional>
+#include <set>
+#include <string>
+
+namespace rf {
+
+/** Mouse and keyboard during one frame. The playthrough test makes these itself, so it uses the same controls as a player. */
+struct Input {
+	double x = 0, y = 0; ///< Cursor in canvas units.
+	bool left = false, right = false, middle = false;
+	double wheel = 0;
+	std::set<int> held;    ///< Keys that are down, as wi::input::BUTTON.
+	std::set<int> pressed; ///< Keys that went down in this frame.
+
+	bool IsHeld(int key) const { return this->held.contains(key); }
+	bool IsPressed(int key) const { return this->pressed.contains(key); }
+};
+
+enum class Tool { Select, Track, Raise, Lower, Smooth, Flatten, Slope, Demolish, Count };
+
+enum class FollowMode { Free, Ride, Trackside };
+
+struct Camera {
+	Vec3 target{1000, 14, 980};
+	double yaw = 0.35;   ///< Direction of view, 0 is north, positive is east.
+	double pitch = 0.55; ///< Down from the horizon.
+	double distance = 520;
+};
+
+class Game : public wi::RenderPath3D {
+public:
+	explicit Game(std::filesystem::path save_folder);
+
+	void Load() override;
+	void Update(float dt) override;
+	void ResizeLayout() override;
+	void Compose(wi::graphics::CommandList cmd) const override;
+
+	/** Replaces the mouse and keyboard while it is set. Returns false when it is done. */
+	std::function<bool(Input &, float)> script;
+
+	/* For the playthrough test. */
+	const World &GetWorld() const { return *this->world; }
+	const TrackDraft &GetDraft() const { return this->draft; }
+	const TrackPlan &GetPlan() const { return this->plan; }
+	Camera &GetCamera() { return this->view; }
+	Tool GetTool() const { return this->tool; }
+	bool IsPaused() const { return this->paused; }
+	FollowMode GetFollowMode() const { return this->follow; }
+	const std::string &GetMessage() const { return this->message; }
+	std::optional<Vec2> ToScreen(Vec3 pos) const;
+	/** Middle of the last drawn button with this label. */
+	std::optional<Vec2> FindButton(const std::string &label) const;
+	/** Largest distance in metres between the drawn wheels and the rails. */
+	double WheelOffset() const { return this->scenery.LargestWheelOffset(*this->world); }
+	double GetFrameTime() const { return this->frame_ms; }
+	const std::filesystem::path &GetSavePath() const { return this->save_path; }
+
+private:
+	struct Rect {
+		double x, y, w, h;
+		bool Contains(double px, double py) const { return px >= this->x && py >= this->y && px < this->x + this->w && py < this->y + this->h; }
+	};
+	struct DrawRect { Rect rect; wi::Color colour; double rounding; };
+	struct DrawText { double x, y; std::string text; int size; wi::Color colour; wi::font::Alignment align; double wrap; };
+	struct ButtonArea { std::string label; Rect rect; };
+
+	std::unique_ptr<World> world;
+	WorldView scenery;
+	std::filesystem::path save_path;
+
+	Input input, last_input;
+	bool left_pressed = false, right_clicked = false;
+	bool point_held = false;
+	double right_moved = 0;
+	bool mouse_on_ui = false;
+	std::vector<Rect> panels, next_panels;
+
+	Camera view, shown_view;
+	FollowMode follow = FollowMode::Free;
+	double trackside_at = -1; ///< Route distance of the trackside camera.
+	Vec3 eye;
+	Daylight daylight = Daylight::Noon;
+
+	bool paused = true;
+	int speed = 1;
+	double tick_time = 0;
+	double last_position = 0; ///< Train position before the last step, for smooth movement.
+
+	Tool tool = Tool::Select;
+	TrackDraft draft;
+	TrackPlan plan;
+	bool plan_shown = false;
+	bool placing = false;
+	int selected = -1;
+	bool dragging = false;
+	double height_offset = 0;
+	std::vector<TrackDraft> alternatives;
+	std::vector<Money> alternative_costs;
+	TrackDraft last_planned;
+	uint64_t last_planned_state = 0;
+	SectionID selected_section = INVALID_ID;
+
+	double brush_radius = 22;
+	double brush_strength = 0.5;
+	double brush_time = 0;
+	bool stroke_active = false;
+	double flatten_height = 0;
+	std::optional<Vec3> slope_start;
+
+	std::string field; ///< Name of the number that is being typed.
+	std::string field_text;
+
+	std::optional<Vec3> cursor; ///< Ground under the mouse.
+	std::string message;
+	double message_time = 0;
+	bool message_bad = false;
+	bool show_performance = false;
+	bool hide_ui = false;
+	double frame_ms = 16;
+
+	std::vector<DrawRect> rects;
+	std::vector<DrawText> texts;
+	std::vector<ButtonArea> buttons;
+
+	void ReadInput();
+	void Say(const std::string &text, bool bad = false);
+	void Report(const CommandResult &result, const std::string &success);
+	void SetWorld(std::unique_ptr<World> next);
+
+	void UpdateShortcuts();
+	void UpdateCamera(float dt);
+	void UpdateSimulation(float dt);
+	void UpdateTools(float dt);
+	void UpdateTrackTool();
+	void UpdateBrush(float dt);
+	void UpdatePlan();
+	void UpdateMarkers();
+
+	std::optional<Vec3> PickGround() const;
+	void Ray(Vec3 &origin, Vec3 &direction) const;
+	NodeID FindOpenNode(Vec3 pos) const;
+	SectionID FindSection(Vec3 pos) const;
+	double DefaultHeight(Vec2 pos) const;
+	TrackDraft DraftWithCursor() const;
+	void SnapToTangent(TrackDraft &d, size_t handle) const;
+	int HandleUnderMouse() const;
+	void BuildDraft();
+	void ClearDraft();
+	void PlaceTestTrain();
+	void Save();
+	void Load_();
+	Train ShownTrain() const;
+
+	void UpdatePanels();
+	void Panel(const Rect &rect);
+	void Text(double x, double y, const std::string &text, int size, wi::Color colour, wi::font::Alignment align = wi::font::WIFALIGN_LEFT, double wrap = -1);
+	bool Button(const Rect &rect, const std::string &label, bool active = false, bool enabled = true, const std::string &key = {});
+	/** Number that can be stepped with buttons or typed. */
+	bool NumberField(double x, double y, double width, const std::string &label, double &value, double step, const char *format);
+	void TrackPanel();
+	void TrainPanel(double x, double &y, double width);
+};
+
+/**
+ * Commands of the playthrough test, which plays the first milestone and writes a report.
+ * @param part "draw" for the S-curve and the train, "limits" for the crossing and the tightest bend, or "speed" for the frame time.
+ */
+std::function<bool(Input &, float)> MakePlaythrough(Game &game, wi::Application &application, const std::string &part, const std::filesystem::path &folder, bool &failed);
+
+} // namespace rf
+
+#endif /* RIVERFOLD_APP_GAME_H */

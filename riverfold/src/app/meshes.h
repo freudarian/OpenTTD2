@@ -1,0 +1,126 @@
+/*
+ * This file is part of Riverfold, a game derived from OpenTTD.
+ * Riverfold is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 2.
+ * Riverfold is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
+ */
+
+/** @file meshes.h Turns simulation geometry into triangles. Nothing here changes the simulation. */
+
+#ifndef RIVERFOLD_APP_MESHES_H
+#define RIVERFOLD_APP_MESHES_H
+
+#include "sim/world.h"
+
+#include <array>
+#include <vector>
+
+namespace rf {
+
+/** Colour in linear light, from 0 to 1. */
+struct Colour {
+	float r = 1, g = 1, b = 1, a = 1;
+
+	constexpr Colour operator*(float f) const { return {r * f, g * f, b * f, a}; }
+};
+
+inline Colour Mix(Colour a, Colour b, double t)
+{
+	const float f = static_cast<float>(std::clamp(t, 0.0, 1.0));
+	return {a.r + (b.r - a.r) * f, a.g + (b.g - a.g) * f, a.b + (b.b - a.b) * f, a.a + (b.a - a.a) * f};
+}
+
+/** Triangles with a colour for each corner. */
+struct MeshData {
+	struct Vertex {
+		float pos[3];
+		float normal[3];
+		float uv[2];
+		uint32_t colour;
+	};
+	std::vector<Vertex> vertices;
+	std::vector<uint32_t> indices;
+
+	bool IsEmpty() const { return this->indices.empty(); }
+	uint32_t AddVertex(Vec3 pos, Vec3 normal, Colour colour, double u = 0, double v = 0);
+	/** Add a triangle that faces the side its normals point to. */
+	void AddTriangle(uint32_t a, uint32_t b, uint32_t c);
+	/** Add a flat quad. The corners go around the edge. */
+	void AddQuad(Vec3 a, Vec3 b, Vec3 c, Vec3 d, Vec3 normal, Colour colour);
+	/** Add a beam between two points, with a given width and height. */
+	void AddBeam(Vec3 from, Vec3 to, double width, double height, Colour colour);
+};
+
+/** Local axes to build things in. */
+struct Frame {
+	Vec3 origin;
+	Vec3 right{1, 0, 0};
+	Vec3 up{0, 1, 0};
+	Vec3 forward{0, 0, 1};
+
+	Vec3 At(double x, double y, double z) const { return this->origin + this->right * x + this->up * y + this->forward * z; }
+	/** Axes that stand upright and look along a heading. */
+	static Frame Upright(Vec3 origin, double heading);
+	/** Axes on the track. The origin is the top of the rails. */
+	static Frame OnTrack(const TrackPose &pose);
+};
+
+void AddBox(MeshData &mesh, const Frame &frame, Vec3 low, Vec3 high, Colour colour);
+/** Add a cylinder between two points in the frame. */
+void AddCylinder(MeshData &mesh, Vec3 from, Vec3 to, double radius, double end_radius, int sides, Colour colour, bool caps = true);
+
+/** Triangles of a track, split by material. */
+struct TrackMeshes {
+	MeshData matte;
+	MeshData steel;
+	MeshData rails;
+};
+
+/** Build a stretch of a track. All parts follow the alignment that the trains use. */
+TrackMeshes BuildTrackMeshes(const World &world, const TrackSection &section, double from, double to);
+
+/** Build one chunk of the ground. */
+MeshData BuildTerrainMesh(const World &world, int cx, int cz);
+
+/** Build the surface of the river. */
+MeshData BuildRiverMesh();
+
+/** Hills around the map that nobody can build on, or the water between them. */
+MeshData BuildBackdropMesh(const World &world, bool water);
+
+/** Build a ribbon that shows a planned track. Stretches with a problem are red. */
+MeshData BuildPlanRibbon(const TrackPlan &plan);
+
+/** Build an overlay that shows where the ground will be raised or lowered. */
+MeshData BuildEarthworkOverlay(const World &world, const std::vector<TerrainChange> &changes);
+
+/** Models of vehicles. The origin is on top of the rails, between the bogies, with z forward. */
+struct VehicleModel {
+	MeshData paint;
+	MeshData metal;
+};
+VehicleModel BuildVehicleBody(VehicleKind kind);
+MeshData BuildBogie();    ///< Origin on top of the rails below the pivot.
+MeshData BuildWheelset(); ///< Origin in the middle of the axle, which lies along x.
+constexpr double WHEEL_RADIUS = 0.46;
+constexpr double WHEELBASE = 2.4;
+
+struct BuildingModel {
+	MeshData walls;
+	MeshData roof;
+	MeshData glass;
+};
+/** Model of a building, with its origin on the ground and z along the heading. */
+BuildingModel BuildBuilding(const Building &building, uint32_t variant);
+
+/** Model of a tree of about 10 m. The origin is on the ground. */
+MeshData BuildTree(int kind, int variant);
+constexpr int TREE_KINDS = 3;
+constexpr int TREE_VARIANTS = 3;
+
+/** Round marker for a handle. */
+MeshData BuildMarker();
+
+} // namespace rf
+
+#endif /* RIVERFOLD_APP_MESHES_H */

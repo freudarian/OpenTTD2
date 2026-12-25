@@ -1,0 +1,173 @@
+/*
+ * This file is part of Riverfold, a game derived from OpenTTD.
+ * Riverfold is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 2.
+ * Riverfold is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
+ */
+
+/** @file train.cpp Train movement. The force balance is adapted from GroundVehicle::GetAcceleration() in OpenTTD's src/ground_vehicle.cpp. */
+
+#include "train.h"
+#include "world.h"
+
+namespace rf {
+
+static constexpr double TICK_SECONDS = 1.0 / TICKS_PER_SECOND;
+static constexpr double GRAVITY = 9.81;
+static constexpr double PLANNED_BRAKING = 0.5; ///< m/s2 used to approach a slower stretch.
+static constexpr double FULL_BRAKING = 0.9;    ///< m/s2 the brakes can reach.
+static constexpr double END_MARGIN = 5;        ///< Metres of track left free at a stop.
+static constexpr uint32_t WAIT_AT_END = 5 * TICKS_PER_SECOND;
+
+const VehicleSpec &GetVehicleSpec(VehicleKind kind)
+{
+	static const VehicleSpec specs[] = {
+		{"Kestrel locomotive", 15.4, 8.6, 78000, 1200000, 230000},
+		{"Grain wagon", 12.6, 8.0, 62000, 0, 0},
+	};
+	return specs[static_cast<size_t>(kind)];
+}
+
+double Train::Length() const
+{
+	double length = 0;
+	for (VehicleKind kind : this->vehicles) length += GetVehicleSpec(kind).length;
+	return length;
+}
+
+static const RouteLeg &FindLeg(const Train &train, double distance)
+{
+	for (const RouteLeg &leg : train.route) {
+		if (distance < leg.start + leg.length) return leg;
+	}
+	return train.route.back();
+}
+
+TrackPose RoutePose(const World &world, const Train &train, double distance)
+{
+	const RouteLeg &leg = FindLeg(train, distance);
+	const Alignment &a = world.GetSection(leg.section)->alignment;
+	const double into = distance - leg.start;
+	if (!leg.reversed) return a.AtDistance(into);
+
+	TrackPose pose = a.AtDistance(leg.length - into);
+	pose.heading = WrapAngle(pose.heading + PI);
+	pose.grade = -pose.grade;
+	pose.curvature = -pose.curvature;
+	return pose;
+}
+
+std::vector<VehiclePose> TrainPoses(const World &world, const Train &train)
+{
+	std::vector<VehiclePose> poses;
+	double coupling = train.position;
+	for (VehicleKind kind : train.vehicles) {
+		const VehicleSpec &spec = GetVehicleSpec(kind);
+		const double overhang = (spec.length - spec.bogie_spacing) / 2;
+		VehiclePose pose{kind};
+		pose.front_distance = coupling - overhang;
+		pose.front = RoutePose(world, train, pose.front_distance);
+
+		/* The body is rigid, so in a bend the bogies are slightly further apart along the rail. */
+		pose.rear_distance = pose.front_distance - spec.bogie_spacing;
+		for (int i = 0; i < 4; i++) {
+			pose.rear = RoutePose(world, train, pose.rear_distance);
+			pose.rear_distance -= spec.bogie_spacing - Distance(pose.front.pos, pose.rear.pos);
+		}
+		pose.rear = RoutePose(world, train, pose.rear_distance);
+		coupling = pose.rear_distance - overhang;
+		poses.push_back(pose);
+	}
+	return poses;
+}
+
+std::vector<SectionID> OccupiedSections(const Train &train)
+{
+	std::vector<SectionID> sections;
+	const double tail = train.position - train.Length() - 0.5;
+	for (const RouteLeg &leg : train.route) {
+		if (leg.start < train.position + 0.5 && leg.start + leg.length > tail) sections.push_back(leg.section);
+	}
+	return sections;
+}
+
+std::vector<RouteLeg> TraceRoute(const World &world, SectionID section, bool reversed)
+{
+	std::vector<RouteLeg> route{{section, reversed}};
+	auto next = [&world, &route](const RouteLeg &leg, bool forward) -> std::optional<RouteLeg> {
+		const TrackSection *s = world.GetSection(leg.section);
+		const NodeID node = leg.reversed == forward ? s->start : s->end;
+		for (SectionID id : world.Nodes().at(node).sections) {
+			if (std::any_of(route.begin(), route.end(), [id](const RouteLeg &l) { return l.section == id; })) continue;
+			const TrackSection *other = world.GetSection(id);
+			return RouteLeg{id, (forward ? other->end : other->start) == node};
+		}
+		return {};
+	};
+	while (auto leg = next(route.back(), true)) route.push_back(*leg);
+	while (auto leg = next(route.front(), false)) route.insert(route.begin(), *leg);
+
+	double start = 0;
+	for (RouteLeg &leg : route) {
+		leg.start = start;
+		leg.length = world.GetSection(leg.section)->alignment.Length();
+		start += leg.length;
+	}
+	return route;
+}
+
+void TickTrain(const World &world, Train &train)
+{
+	const double length = train.Length();
+	const double remaining = train.direction > 0 ? train.RouteLength() - END_MARGIN - train.position : train.position - length - END_MARGIN;
+
+	if (train.status == TrainStatus::WaitingAtEnd) {
+		if (!train.running || --train.wait_ticks > 0) return;
+		train.direction = -train.direction;
+		train.status = TrainStatus::Running;
+		return;
+	}
+
+	/* Every bend under the train limits its speed, and a bend ahead limits it once it is within braking distance. */
+	double limit = rules::LINE_SPEED;
+	const double leading = train.direction > 0 ? train.position : train.position - length;
+	const double sight = train.speed * train.speed / (2 * PLANNED_BRAKING) + 10;
+	for (double d = -length; d <= std::min(sight, remaining); d += 5) {
+		const double curve = CurveSpeed(RoutePose(world, train, leading + train.direction * d).curvature);
+		limit = std::min(limit, d <= 0 ? curve : std::sqrt(curve * curve + 2 * PLANNED_BRAKING * d));
+	}
+	limit = std::min(limit, std::max(0.3, std::sqrt(2 * PLANNED_BRAKING * std::max(0.0, remaining))));
+	if (!train.running) limit = 0;
+
+	double mass = 0, power = 0, tractive_effort = 0, resistance = 6.5 * train.speed * train.speed;
+	double at = train.position;
+	for (VehicleKind kind : train.vehicles) {
+		const VehicleSpec &spec = GetVehicleSpec(kind);
+		const TrackPose pose = RoutePose(world, train, at - spec.length / 2);
+		at -= spec.length;
+		mass += spec.mass;
+		power += spec.power;
+		tractive_effort += spec.tractive_effort;
+		/* Rolling, bend and slope resistance. */
+		resistance += spec.mass * GRAVITY * (0.0018 + 0.65 * std::abs(pose.curvature) + pose.grade * train.direction);
+	}
+
+	if (train.speed > limit) {
+		train.speed = std::max(limit, train.speed - FULL_BRAKING * TICK_SECONDS);
+		train.status = train.running ? TrainStatus::Braking : TrainStatus::Stopped;
+	} else if (limit > 0) {
+		const double force = std::min(tractive_effort, power / std::max(train.speed, 1.0));
+		train.speed = std::clamp(train.speed + (force - resistance) / mass * TICK_SECONDS, 0.0, limit);
+		train.status = TrainStatus::Running;
+	}
+
+	const double step = std::min(train.speed * TICK_SECONDS, std::max(0.0, remaining));
+	train.position += train.direction * step;
+	if (train.running && remaining - step < 0.02) {
+		train.speed = 0;
+		train.status = TrainStatus::WaitingAtEnd;
+		train.wait_ticks = WAIT_AT_END;
+	}
+}
+
+} // namespace rf

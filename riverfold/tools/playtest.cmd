@@ -1,0 +1,9 @@
+@echo off
+rem Plays the acceptance tests in the real game. Reports and pictures go to the screenshots folder.
+cd /d "%~dp0.."
+start "" build\bin\riverfold.exe playthrough limits screenshots\limits
+start "" /wait build\bin\riverfold.exe playthrough draw screenshots\draw
+:wait
+findstr /b /c:"All checks" /c:"FAIL" screenshots\limits\report-limits.txt >nul 2>&1 || (ping -n 2 127.0.0.1 >nul & goto wait)
+start "" /wait build\bin\riverfold.exe playthrough speed screenshots\speed
+type screenshots\draw\report-draw.txt screenshots\limits\report-limits.txt screenshots\speed\report-speed.txt

@@ -1,0 +1,97 @@
+diff --git a/WickedEngine/Utility/CMakeLists.txt b/WickedEngine/Utility/CMakeLists.txt
+index 1d559ca..2a1844a 100644
+--- a/WickedEngine/Utility/CMakeLists.txt
++++ b/WickedEngine/Utility/CMakeLists.txt
+@@ -49,6 +49,7 @@ set_property(
+ # it directly in wiGraphicsDevice_DX12.cpp
+ list(REMOVE_ITEM SOURCE_FILES
+ 	${CMAKE_CURRENT_SOURCE_DIR}/D3D12MemAlloc.cpp
++	${CMAKE_CURRENT_SOURCE_DIR}/spirv_reflect.c # Riverfold: Apache-2.0, Vulkan only
+ )
+ add_library(Utility STATIC
+ 	${SOURCE_FILES}
+diff --git a/WickedEngine/offlineshadercompiler.cpp b/WickedEngine/offlineshadercompiler.cpp
+index 8a62c2e..5f2d7d5 100644
+--- a/WickedEngine/offlineshadercompiler.cpp
++++ b/WickedEngine/offlineshadercompiler.cpp
+@@ -228,8 +228,8 @@ wi::vector<ShaderEntry> shaders = {
+ 	{"depth_pyramidCS", wi::graphics::ShaderStage::CS },
+ 	{"lightmap_expandCS", wi::graphics::ShaderStage::CS },
+ 	{"meshlet_debugCS", wi::graphics::ShaderStage::CS },
+-	{"gaussian_splatCS", wi::graphics::ShaderStage::CS },
+-	{"gaussian_splat_indirectCS", wi::graphics::ShaderStage::CS },
++	//{"gaussian_splatCS", wi::graphics::ShaderStage::CS },
++	//{"gaussian_splat_indirectCS", wi::graphics::ShaderStage::CS },
+ 
+ 
+ 	{"imagePS", wi::graphics::ShaderStage::PS },
+@@ -289,7 +289,7 @@ wi::vector<ShaderEntry> shaders = {
+ 	{"extractStencilBitPS", wi::graphics::ShaderStage::PS },
+ 	{"trailPS", wi::graphics::ShaderStage::PS },
+ 	{"waveeffectPS", wi::graphics::ShaderStage::PS },
+-	{"gaussian_splatPS", wi::graphics::ShaderStage::PS },
++	//{"gaussian_splatPS", wi::graphics::ShaderStage::PS },
+ 	{"voidPS", wi::graphics::ShaderStage::PS },
+ 
+ 
+@@ -338,7 +338,7 @@ wi::vector<ShaderEntry> shaders = {
+ 	{"screenVS", wi::graphics::ShaderStage::VS },
+ 	{"voxelgridVS", wi::graphics::ShaderStage::VS },
+ 	{"trailVS", wi::graphics::ShaderStage::VS },
+-	{"gaussian_splatVS", wi::graphics::ShaderStage::VS },
++	//{"gaussian_splatVS", wi::graphics::ShaderStage::VS },
+ 
+ 
+ 
+diff --git a/WickedEngine/wiGraphicsDevice_Vulkan.h b/WickedEngine/wiGraphicsDevice_Vulkan.h
+index e7a9747..85312d4 100644
+--- a/WickedEngine/wiGraphicsDevice_Vulkan.h
++++ b/WickedEngine/wiGraphicsDevice_Vulkan.h
+@@ -2,7 +2,7 @@
+ #include "CommonInclude.h"
+ #include "wiPlatform.h"
+ 
+-#if defined(PLATFORM_WINDOWS_DESKTOP) || defined(PLATFORM_LINUX) || defined(PLATFORM_APPLE)
++#if 0 // Riverfold: Vulkan needs Apache-2.0 headers, which cannot be combined with GPLv2-only code.
+ #define WICKEDENGINE_BUILD_VULKAN
+ #endif // PLATFORM_WINDOWS_DESKTOP || PLATFORM_LINUX
+ 
+diff --git a/WickedEngine/wiShaderCompiler.cpp b/WickedEngine/wiShaderCompiler.cpp
+index 6c49f0e..53969ae 100644
+--- a/WickedEngine/wiShaderCompiler.cpp
++++ b/WickedEngine/wiShaderCompiler.cpp
+@@ -184,34 +184,6 @@ namespace wi::shadercompiler
+ 				args.push_back(L"-Qstrip_reflect"); // only valid in HLSL6 compiler
+ 			}
+ 			args.push_back(L"-Wno-ignored-attributes"); // silence vulkan attribute warnings
+-			break;
+-		case ShaderFormat::SPIRV:
+-			args.push_back(L"-spirv");
+-			args.push_back(L"-fspv-target-env=vulkan1.3");
+-			args.push_back(L"-fvk-use-dx-layout");
+-			args.push_back(L"-fvk-use-dx-position-w");
+-			args.push_back(L"-fspv-use-unknown-image-format");
+-			args.push_back(L"-fspv-reduce-load-size");
+-			args.push_back(L"-fvk-b-shift"); args.push_back(std::to_wstring((int)wi::graphics::GraphicsDevice_Vulkan::VULKAN_BINDING_SHIFT_B)); args.push_back(L"0");
+-			args.push_back(L"-fvk-t-shift"); args.push_back(std::to_wstring((int)wi::graphics::GraphicsDevice_Vulkan::VULKAN_BINDING_SHIFT_T)); args.push_back(L"0");
+-			args.push_back(L"-fvk-u-shift"); args.push_back(std::to_wstring((int)wi::graphics::GraphicsDevice_Vulkan::VULKAN_BINDING_SHIFT_U)); args.push_back(L"0");
+-			args.push_back(L"-fvk-s-shift"); args.push_back(std::to_wstring((int)wi::graphics::GraphicsDevice_Vulkan::VULKAN_BINDING_SHIFT_S)); args.push_back(L"0");
+-
+-			// These require mutable descriptor extension which have issues on linux so it's not used:
+-			//args.push_back(L"-fvk-bind-sampler-heap"); args.push_back(L"0"); args.push_back(std::to_wstring((int)wi::graphics::GraphicsDevice_Vulkan::DESCRIPTOR_SET_BINDLESS_SAMPLER));
+-			//args.push_back(L"-fvk-bind-resource-heap"); args.push_back(L"0"); args.push_back(std::to_wstring((int)wi::graphics::GraphicsDevice_Vulkan::DESCRIPTOR_SET_BINDLESS_RESOURCE));
+-
+-			// Non-mutable bindless descriptor heap bind points:
+-			args.push_back(L"-D"); args.push_back(L"DESCRIPTOR_SET_BINDLESS_SAMPLER=" + std::to_wstring((int)wi::graphics::GraphicsDevice_Vulkan::DESCRIPTOR_SET_BINDLESS_SAMPLER));
+-			args.push_back(L"-D"); args.push_back(L"DESCRIPTOR_SET_BINDLESS_STORAGE_BUFFER=" + std::to_wstring((int)wi::graphics::GraphicsDevice_Vulkan::DESCRIPTOR_SET_BINDLESS_STORAGE_BUFFER));
+-			args.push_back(L"-D"); args.push_back(L"DESCRIPTOR_SET_BINDLESS_UNIFORM_TEXEL_BUFFER=" + std::to_wstring((int)wi::graphics::GraphicsDevice_Vulkan::DESCRIPTOR_SET_BINDLESS_UNIFORM_TEXEL_BUFFER));
+-			args.push_back(L"-D"); args.push_back(L"DESCRIPTOR_SET_BINDLESS_SAMPLED_IMAGE=" + std::to_wstring((int)wi::graphics::GraphicsDevice_Vulkan::DESCRIPTOR_SET_BINDLESS_SAMPLED_IMAGE));
+-			args.push_back(L"-D"); args.push_back(L"DESCRIPTOR_SET_BINDLESS_STORAGE_IMAGE=" + std::to_wstring((int)wi::graphics::GraphicsDevice_Vulkan::DESCRIPTOR_SET_BINDLESS_STORAGE_IMAGE));
+-			args.push_back(L"-D"); args.push_back(L"DESCRIPTOR_SET_BINDLESS_STORAGE_TEXEL_BUFFER=" + std::to_wstring((int)wi::graphics::GraphicsDevice_Vulkan::DESCRIPTOR_SET_BINDLESS_STORAGE_TEXEL_BUFFER));
+-			args.push_back(L"-D"); args.push_back(L"DESCRIPTOR_SET_BINDLESS_ACCELERATION_STRUCTURE=" + std::to_wstring((int)wi::graphics::GraphicsDevice_Vulkan::DESCRIPTOR_SET_BINDLESS_ACCELERATION_STRUCTURE));
+-
+-			args.push_back(L"-Vd"); // compiler issue
+-
+ 			break;
+ 		case ShaderFormat::METAL:
+ 			args.push_back(L"-D"); args.push_back(L"__metal__");

@@ -1,0 +1,84 @@
+cmake_minimum_required(VERSION 3.24)
+project(Riverfold LANGUAGES C CXX)
+
+option(RIVERFOLD_APP "Build the 3D game. Needs Windows and tools/setup.ps1" ON)
+
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+
+# The simulation has no graphics dependency, so tests run without a GPU.
+add_library(riverfold_sim STATIC
+    src/sim/alignment.cpp
+    src/sim/alignment.h
+    src/sim/cargo_income.cpp
+    src/sim/cargo_income.h
+    src/sim/planner.cpp
+    src/sim/planner.h
+    src/sim/save.cpp
+    src/sim/save.h
+    src/sim/terrain.cpp
+    src/sim/terrain.h
+    src/sim/train.cpp
+    src/sim/train.h
+    src/sim/vec.h
+    src/sim/world.cpp
+    src/sim/world.h
+)
+target_include_directories(riverfold_sim PUBLIC src)
+target_compile_features(riverfold_sim PUBLIC cxx_std_20)
+if(MSVC)
+    # /fp:precise keeps the simulation repeatable; /EHsc- matches the engine build.
+    target_compile_options(riverfold_sim PRIVATE /W4 /fp:precise /utf-8)
+else()
+    target_compile_options(riverfold_sim PRIVATE -Wall -Wextra -ffp-contract=off)
+endif()
+
+enable_testing()
+add_executable(riverfold_tests tests/main.cpp tests/test.h tests/geometry_tests.cpp tests/world_tests.cpp tests/income_tests.cpp)
+target_link_libraries(riverfold_tests PRIVATE riverfold_sim)
+
+# The income test runs the original function, taken from the OpenTTD source in this repository.
+set(economy_source "${CMAKE_CURRENT_SOURCE_DIR}/../src/economy.cpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${economy_source}")
+file(READ "${economy_source}" economy_text)
+string(REPLACE "\r\n" "\n" economy_text "${economy_text}")
+string(FIND "${economy_text}" "\nMoney GetTransportedGoodsIncome(" income_start)
+if(income_start EQUAL -1)
+    message(FATAL_ERROR "GetTransportedGoodsIncome() was not found in ${economy_source}")
+endif()
+string(SUBSTRING "${economy_text}" ${income_start} -1 economy_text)
+string(FIND "${economy_text}" "\n}\n" income_end)
+math(EXPR income_end "${income_end} + 3")
+string(SUBSTRING "${economy_text}" 0 ${income_end} economy_text)
+file(CONFIGURE OUTPUT generated/openttd_income.inc CONTENT "${economy_text}" @ONLY)
+target_include_directories(riverfold_tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+foreach(suite geometry world income)
+    add_test(NAME riverfold_${suite} COMMAND riverfold_tests ${suite})
+endforeach()
+
+if(RIVERFOLD_APP AND WIN32)
+    set(engine_dir "${CMAKE_CURRENT_SOURCE_DIR}/external/WickedEngine")
+    if(NOT EXISTS "${engine_dir}/WickedEngine/WickedEngine.h")
+        message(FATAL_ERROR "Run tools/setup.ps1 first to fetch Wicked Engine, or configure with -DRIVERFOLD_APP=OFF.")
+    endif()
+    foreach(part EDITOR TESTS IMGUI_EXAMPLE WINDOWS_TEMPLATE)
+        set(WICKED_${part} OFF CACHE BOOL "" FORCE)
+    endforeach()
+    add_subdirectory(external/WickedEngine EXCLUDE_FROM_ALL)
+
+    add_executable(riverfold WIN32
+        src/app/main.cpp
+        src/app/playthrough.cpp
+        src/app/game.cpp
+        src/app/game.h
+        src/app/meshes.cpp
+        src/app/meshes.h
+        src/app/scenery.cpp
+        src/app/scenery.h
+    )
+    target_link_libraries(riverfold PRIVATE riverfold_sim WickedEngine)
+    target_compile_definitions(riverfold PRIVATE WIN32=1 _HAS_EXCEPTIONS=0 NOMINMAX
+        RIVERFOLD_SHADER_SOURCE="${engine_dir}/WickedEngine/shaders/")
+    target_compile_options(riverfold PRIVATE /W3 /utf-8 /bigobj)
+    add_custom_command(TARGET riverfold POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${engine_dir}/WickedEngine/dxcompiler.dll" $<TARGET_FILE_DIR:riverfold>)
+endif()

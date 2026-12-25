@@ -1,0 +1,47 @@
+/*
+ * This file is part of Riverfold, a game derived from OpenTTD.
+ * Riverfold is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 2.
+ * Riverfold is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
+ */
+
+/** @file save.h Saving and loading. */
+
+#ifndef RIVERFOLD_SIM_SAVE_H
+#define RIVERFOLD_SIM_SAVE_H
+
+#include "world.h"
+
+#include <filesystem>
+#include <memory>
+
+namespace rf {
+
+/** Oldest and newest save version that can be loaded. Add a version for each change of the format. */
+constexpr uint32_t OLDEST_SAVE_VERSION = 1;
+constexpr uint32_t SAVE_VERSION = 1;
+
+/** Pack the world in the save format. */
+std::vector<uint8_t> PackWorld(const World &world);
+
+/**
+ * Unpack a world.
+ * @param data Contents of a save.
+ * @param[out] error Reason when it fails.
+ * @return The world, or nullptr when the data is damaged or not a Riverfold save.
+ */
+std::unique_ptr<World> UnpackWorld(const std::vector<uint8_t> &data, std::string &error);
+
+/**
+ * Write a save. The new file is complete on disk before it takes the place of the old one,
+ * and the old one is kept with ".bak" added to its name.
+ * @return Reason when it fails, empty when it succeeds.
+ */
+std::string SaveWorld(const World &world, const std::filesystem::path &path);
+
+/** Read a save, or its backup when the save itself is damaged. In that case error holds a warning. */
+std::unique_ptr<World> LoadWorld(const std::filesystem::path &path, std::string &error);
+
+} // namespace rf
+
+#endif /* RIVERFOLD_SIM_SAVE_H */

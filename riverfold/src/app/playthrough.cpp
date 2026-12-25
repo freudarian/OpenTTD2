@@ -1,0 +1,540 @@
+/*
+ * This file is part of Riverfold, a game derived from OpenTTD.
+ * Riverfold is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 2.
+ * Riverfold is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
+ */
+
+
+/**
+ * @file playthrough.cpp Plays the first milestone through the normal controls.
+ * The mouse and keyboard are replaced, and nothing else: every change to the world goes through the same
+ * clicks, keys and panels that a player uses. Only the camera is put in place directly.
+ */
+
+#include "game.h"
+
+#include <deque>
+#include <fstream>
+
+namespace rf {
+
+namespace {
+
+class Playthrough {
+public:
+	Playthrough(Game &game, wi::Application &application, const std::string &part, const std::filesystem::path &folder, bool &failed) :
+		game(game), application(application), folder(folder), failed(failed)
+	{
+		std::filesystem::create_directories(folder);
+		this->log.open(folder / ("report-" + part + ".txt"), std::ios::trunc);
+		if (part == "limits") {
+			this->Limits();
+		} else if (part == "speed") {
+			this->Speed();
+		} else {
+			this->Draw();
+		}
+	}
+
+	bool Step(Input &in, float dt)
+	{
+		this->time += dt;
+		this->total += dt;
+		if (this->total > 170) {
+			this->Check("finishes in time", false, "stopped at step " + std::to_string(this->done));
+			return false;
+		}
+		if (this->steps.empty()) {
+			this->log << (this->failures == 0 ? "All checks passed.\n" : std::to_string(this->failures) + " checks failed.\n");
+			this->log.flush();
+			this->failed = this->failures != 0;
+			return false;
+		}
+		/* A step may add steps after itself, so take it out of the list while it runs. */
+		Action action = std::move(this->steps.front());
+		this->steps.pop_front();
+		if (action(in)) {
+			this->time = 0;
+			this->done++;
+		} else {
+			this->steps.push_front(std::move(action));
+		}
+		return true;
+	}
+
+private:
+	using Action = std::function<bool(Input &)>;
+
+	Game &game;
+	wi::Application &application;
+	std::filesystem::path folder;
+	bool &failed;
+	std::ofstream log;
+	std::deque<Action> steps;
+	double time = 0; ///< Seconds in the current step.
+	double total = 0;
+	int done = 0;
+	int failures = 0;
+
+	/* Notes between steps. */
+	uint64_t hash = 0;
+	Money balance = 0;
+	double height = 0;
+	uint64_t last_tick = 0;
+	double last_position = 0;
+	double worst_wheel = 0, worst_jump = 0, travelled = 0;
+	double top_speed = 0;
+	int frames = 0;
+
+	void Check(const std::string &name, bool good, const std::string &detail = {})
+	{
+		if (!good) this->failures++;
+		this->log << (good ? "ok    " : "FAIL  ") << name << (detail.empty() ? "" : "  (" + detail + ")") << "\n";
+		this->log.flush();
+	}
+
+	static std::string Number(double value, const char *format = "%.2f")
+	{
+		char buffer[64];
+		std::snprintf(buffer, sizeof(buffer), format, value);
+		return buffer;
+	}
+
+	/* ---- Building blocks. ---- */
+
+	void Do(std::function<void()> f) { this->steps.push_back([f = std::move(f)](Input &) { f(); return true; }); }
+	void Wait(double seconds) { this->steps.push_back([this, seconds](Input &) { return this->time >= seconds; }); }
+	void WaitUntil(std::function<bool()> f, double limit) { this->steps.push_back([this, f = std::move(f), limit](Input &) { return f() || this->time > limit; }); }
+
+	void Key(int key, std::initializer_list<int> with = {})
+	{
+		const std::vector<int> modifiers = with;
+		this->steps.push_back([key, modifiers](Input &in) {
+			in.held.insert(modifiers.begin(), modifiers.end());
+			in.held.insert(key);
+			in.pressed.insert(key);
+			return true;
+		});
+		this->steps.push_back([](Input &in) { in.held.clear(); return true; });
+	}
+
+	void Look(std::function<Vec3()> at, double yaw, double pitch, double distance)
+	{
+		this->steps.push_back([this, at, yaw, pitch, distance](Input &) {
+			Camera &c = this->game.GetCamera();
+			c.target = at();
+			c.yaw = yaw;
+			c.pitch = pitch;
+			c.distance = distance;
+			return this->time > 0.5;
+		});
+	}
+
+	/** Click on a place in the world, wherever it is on the screen. */
+	void ClickWorld(std::function<Vec3()> at)
+	{
+		this->steps.push_back([this, at](Input &in) {
+			const auto s = this->game.ToScreen(at());
+			if (s.has_value()) {
+				in.x = s->x;
+				in.y = s->z;
+			}
+			return this->time > 0.05;
+		});
+		this->steps.push_back([](Input &in) { in.left = true; return true; });
+		this->steps.push_back([](Input &in) { in.left = false; return true; });
+	}
+
+	Vec3 Ground(Vec2 p) const { return {p.x, std::max(this->game.GetWorld().Ground().HeightAt(p), World::WATER_LEVEL), p.z}; }
+
+	void ClickGround(Vec2 p)
+	{
+		this->Look([this, p] { return this->Ground(p); }, 0, 1.2, 260);
+		this->ClickWorld([this, p] { return this->Ground(p); });
+	}
+
+	void ClickHandle(size_t i)
+	{
+		auto at = [this, i] {
+			const auto &points = this->game.GetDraft().points;
+			if (i >= points.size()) return Vec3{};
+			return Vec3{points[i].pos.x, points[i].height, points[i].pos.z};
+		};
+		this->Look(at, 0, 1.2, 260);
+		this->ClickWorld(at);
+	}
+
+	void ClickButton(const std::string &label)
+	{
+		this->steps.push_back([this, label](Input &in) {
+			const auto s = this->game.FindButton(label);
+			if (!s.has_value()) {
+				if (this->time > 1) this->Check("button " + label + " is on the screen", false);
+				return this->time > 1;
+			}
+			in.x = s->x;
+			in.y = s->z;
+			return true;
+		});
+		this->steps.push_back([](Input &in) { in.left = true; return true; });
+		this->steps.push_back([](Input &in) { in.left = false; return true; });
+	}
+
+	void Type(const std::string &label, std::function<double()> value)
+	{
+		this->ClickButton(label);
+		this->steps.push_back([this, value](Input &) {
+			const std::string text = Number(value(), "%.1f");
+			std::deque<Action> keys;
+			for (char c : text) {
+				const int key = c == '.' ? static_cast<int>(wi::input::KEYBOARD_BUTTON_DECIMAL) : c;
+				keys.push_back([key](Input &in) { in.pressed.insert(key); return true; });
+			}
+			keys.push_back([](Input &in) { in.pressed.insert(wi::input::KEYBOARD_BUTTON_ENTER); return true; });
+			this->steps.insert(this->steps.begin(), keys.begin(), keys.end());
+			return true;
+		});
+	}
+	void Type(const std::string &label, double value) { this->Type(label, [value] { return value; }); }
+
+	void Shot(const std::string &name)
+	{
+		this->steps.push_back([this, name](Input &) {
+			const auto picture = wi::graphics::GetDevice()->GetBackBuffer(&this->application.swapChain);
+			const bool saved = wi::helper::saveTextureToFile(picture, (this->folder / (name + ".png")).string());
+			if (!saved) this->Check("picture " + name, false);
+			return true;
+		});
+	}
+
+	void DescribePlan(const char *name)
+	{
+		this->Do([this, name] {
+			const TrackPlan &p = this->game.GetPlan();
+			this->log << "      " << name << ": " << Number(p.alignment.Length(), "%.0f") << " m, radius " << Number(p.alignment.TightestRadius(), "%.0f")
+				<< " m, grade " << Number(p.alignment.SteepestGrade() * 100) << "%, cost " << p.total;
+			for (const StructureSpan &s : p.spans) this->log << ", " << (s.type == StructureType::Bridge ? "bridge " : s.type == StructureType::Tunnel ? "tunnel " : "earth ") << Number(s.from, "%.0f") << "-" << Number(s.to, "%.0f");
+			this->log << "\n";
+			for (const Issue &i : p.issues) this->log << "      issue: " << i.message << " " << i.fix << "\n";
+		});
+	}
+
+	bool HasIssue(IssueType type) const
+	{
+		const auto &issues = this->game.GetPlan().issues;
+		return std::any_of(issues.begin(), issues.end(), [type](const Issue &i) { return i.type == type; });
+	}
+
+	/** Look at the train in every frame until it has covered a distance. */
+	void WatchTrain(const std::string &name, double distance, double limit)
+	{
+		this->Do([this] {
+			this->worst_wheel = this->worst_jump = this->travelled = this->top_speed = 0;
+			this->frames = 0;
+			this->last_tick = this->game.GetWorld().TickCount();
+			if (this->game.GetWorld().GetTrain().has_value()) this->last_position = this->game.GetWorld().GetTrain()->position;
+		});
+		this->WaitUntil([this, distance] {
+			const auto &train = this->game.GetWorld().GetTrain();
+			if (!train.has_value()) return false;
+			const uint64_t ticks = this->game.GetWorld().TickCount() - this->last_tick;
+			const double moved = std::abs(train->position - this->last_position);
+			this->top_speed = std::max(this->top_speed, train->speed);
+			this->worst_jump = std::max(this->worst_jump, moved - static_cast<double>(ticks) / TICKS_PER_SECOND * (this->top_speed + 0.1));
+			this->travelled += moved;
+			this->last_tick += ticks;
+			this->last_position = train->position;
+			this->worst_wheel = std::max(this->worst_wheel, this->game.WheelOffset());
+			this->frames++;
+			return this->travelled >= distance;
+		}, limit);
+		this->Do([this, name, distance] {
+			this->Check(name + ": the train covers the distance", this->travelled >= distance, Number(this->travelled, "%.0f") + " m in " + std::to_string(this->frames) + " frames, top speed " + Number(this->top_speed * 3.6, "%.0f") + " km/h");
+			this->Check(name + ": every drawn wheel stays on the rails", this->worst_wheel < 0.01, "largest offset " + Number(this->worst_wheel * 1000, "%.1f") + " mm");
+			this->Check(name + ": the train never jumps", this->worst_jump < 0.01);
+		});
+	}
+
+	void Draw();
+	void Limits();
+	void Speed();
+
+	/* Places for the first track. It leaves at 17 degrees and bends over the river and back. */
+	static constexpr double APPROACH = 17 * PI / 180;
+	static Vec2 River(double x, double off) { return {x, World::RiverCentre(x) + off}; }
+	static Vec2 Second() { return River(760, -110); }
+};
+
+void Playthrough::Draw()
+{
+	auto w = [this]() -> const World & { return this->game.GetWorld(); };
+	constexpr int CTRL = wi::input::KEYBOARD_BUTTON_LCONTROL;
+	constexpr int ENTER = wi::input::KEYBOARD_BUTTON_ENTER;
+
+	const Vec2 second = Second();
+	const double approach = APPROACH;
+	const Vec2 handles[] = {second - FromHeading(approach) * 200, second, River(960, 130), River(1290, 200)};
+
+	this->Wait(2);
+	this->Look([] { return Vec3{950, 12, 960}; }, 0.35, 0.5, 900);
+	this->Wait(1);
+	this->Shot("01-river-bend");
+
+	/* Turn the view with the right mouse button. */
+	this->Do([this] { this->height = this->game.GetCamera().yaw; });
+	this->steps.push_back([](Input &in) { in.x = 1200; in.y = 600; in.right = true; return true; });
+	this->steps.push_back([this](Input &in) { in.x += 4; return this->time > 0.3; });
+	this->steps.push_back([](Input &in) { in.right = false; return true; });
+	this->Do([this] { this->Check("the right mouse button turns the view", std::abs(this->game.GetCamera().yaw - this->height) > 0.05); });
+
+	/* Sculpt an embankment, over the border of a terrain chunk at x = 640. */
+	const Vec2 from{610, 560}, to{680, 575};
+	this->Look([this, from] { return this->Ground(from); }, 0.3, 0.8, 200);
+	this->Do([this, w] { this->hash = w().Hash(); this->height = w().Ground().HeightAt({640, 566}); this->balance = w().Balance(); });
+	this->ClickButton("Raise");
+	this->steps.push_back([this, from](Input &in) {
+		const auto s = this->game.ToScreen(this->Ground(from));
+		if (s) { in.x = s->x; in.y = s->z; }
+		return this->time > 0.1;
+	});
+	this->steps.push_back([this, from, to](Input &in) {
+		in.left = true;
+		const auto s = this->game.ToScreen(this->Ground(from + (to - from) * std::min(1.0, this->time / 1.2)));
+		if (s) { in.x = s->x; in.y = s->z; }
+		return this->time > 1.3;
+	});
+	this->Shot("02-embankment");
+	this->steps.push_back([](Input &in) { in.left = false; return true; });
+	this->Do([this, w] {
+		const double now = w().Ground().HeightAt({640, 566});
+		this->Check("the raise brush makes an embankment", now > this->height + 1, Number(now - this->height) + " m higher at the chunk border");
+		this->Check("moving earth costs money", w().Balance() < this->balance);
+		const double left = w().Ground().HeightAt({639.99, 566}), right = w().Ground().HeightAt({640.01, 566});
+		this->Check("no step at the chunk border", std::abs(left - right) < 0.05);
+	});
+	this->Key('Z', {CTRL});
+	this->Wait(0.1);
+	this->Do([this, w] { this->Check("one undo removes the whole stroke", w().Hash() == this->hash); });
+
+	/* Draw an S-curve over the river. */
+	this->Key('2');
+	for (Vec2 p : handles) this->ClickGround(p);
+	this->Key(ENTER);
+	this->Wait(0.1);
+	this->Do([this, approach] {
+		this->Check("four clicks place four handles", this->game.GetDraft().points.size() == 4, std::to_string(this->game.GetDraft().points.size()));
+		const auto &a = this->game.GetPlan().alignment;
+		if (a.IsValid()) this->Check("the track sets off at 17 degrees", std::abs(a.AtStation(1).heading - approach) < 0.02, Number(a.AtStation(1).heading * 180 / PI) + " degrees");
+	});
+	this->DescribePlan("first drawing");
+
+	/* Too high in the middle. */
+	this->ClickHandle(1);
+	this->Type("Height", 17);
+	this->ClickHandle(2);
+	this->Type("Height", 32);
+	this->Wait(0.1);
+	this->Do([this, w] { this->balance = w().Balance(); this->hash = w().Hash(); });
+	this->DescribePlan("too high");
+	this->Do([this] { this->Check("the steep stretch is found", this->HasIssue(IssueType::Grade)); });
+	this->Look([this, second] { return this->Ground(second); }, 0.5, 0.6, 480);
+	this->Wait(0.5);
+	this->Shot("03-too-steep");
+	this->ClickButton("Build");
+	this->Wait(0.1);
+	this->Do([this, w] { this->Check("the rejected track costs nothing and changes nothing", w().Balance() == this->balance && w().Hash() == this->hash, this->game.GetMessage()); });
+
+	/* Correct it, and lift the middle into a bridge. */
+	this->ClickHandle(2);
+	this->Type("Height", 17);
+	this->ClickHandle(0);
+	this->Type("Height", 15);
+	this->ClickHandle(3);
+	this->Type("Height", 16);
+	this->Wait(0.1);
+	this->DescribePlan("corrected");
+	this->Do([this] {
+		const TrackPlan &p = this->game.GetPlan();
+		this->Check("the corrected track can be built", p.CanBuild());
+		this->Check("it crosses the river on a bridge", std::any_of(p.spans.begin(), p.spans.end(), [](const StructureSpan &s) { return s.type == StructureType::Bridge; }));
+		this->Check("it is an S-curve", p.alignment.Corners().size() == 4 && p.alignment.Corners()[1].deflection * p.alignment.Corners()[2].deflection < 0);
+	});
+	this->Look([this] { return this->Ground({900, World::RiverCentre(900)}); }, 0.3, 0.6, 620);
+	this->Wait(0.5);
+	this->Shot("04-plan");
+	this->Do([this, w] { this->balance = w().Balance(); this->height = static_cast<double>(this->game.GetPlan().total); });
+	this->Key(ENTER);
+	this->Wait(0.2);
+	this->Do([this, w] {
+		this->Check("the track is built", w().Sections().size() == 1, this->game.GetMessage());
+		this->Check("the bill is the price of the plan", this->balance - w().Balance() == static_cast<Money>(this->height));
+	});
+
+	/* Undo and redo while planning. */
+	this->Do([this, w] { this->hash = w().Hash(); });
+	this->Key('Z', {CTRL});
+	this->Wait(0.1);
+	this->Do([this, w] { this->Check("undo removes the track", w().Sections().empty() && w().Balance() == this->balance); });
+	this->Key('Y', {CTRL});
+	this->Wait(0.1);
+	this->Do([this, w] { this->Check("redo builds the same track", w().Hash() == this->hash); });
+
+	/* Run the test train. */
+	this->Key('1');
+	this->Key('T');
+	this->Wait(0.1);
+	this->Do([this, w] { this->Check("a locomotive and three wagons are on the track", w().GetTrain().has_value() && w().GetTrain()->vehicles.size() == 4, this->game.GetMessage()); });
+	this->Key('F');
+	this->Do([this] { this->Check("F follows the train", this->game.GetFollowMode() == FollowMode::Ride); });
+	this->Key(wi::input::KEYBOARD_BUTTON_SPACE);
+	this->WatchTrain("first metres", 60, 30);
+	this->Shot("05-follow");
+	this->ClickButton("4x");
+	this->WatchTrain("to the bridge", 300, 30);
+	this->ClickButton("1x");
+	this->Key('F');
+	this->Key(wi::input::KEYBOARD_BUTTON_F2);
+	this->WatchTrain("on the bridge", 55, 20);
+	this->Shot("06-trackside");
+	this->Key('F');
+	this->Look([this, w] { const Train &t = *w().GetTrain(); return RoutePose(w(), t, t.position - t.Length() / 2).pos; }, 0.45, 0.42, 330);
+	this->Wait(0.5);
+	this->Shot("07-overview");
+	this->Key(wi::input::KEYBOARD_BUTTON_F2);
+	this->ClickButton("8x");
+	this->WatchTrain("there and back", 1500, 45);
+
+	/* The place where two stretches of the drawn track meet. */
+	this->Look([w] { return w().Sections().begin()->second.alignment.AtStation(200).pos; }, 1.2, 0.6, 45);
+	this->Shot("07-track-detail");
+
+	/* Pause, save, change, and load. */
+	this->Key(wi::input::KEYBOARD_BUTTON_SPACE);
+	this->Wait(0.1);
+	this->Do([this, w] { this->last_tick = w().TickCount(); });
+	this->Wait(0.5);
+	this->Do([this, w] { this->Check("pause stops time", this->game.IsPaused() && w().TickCount() == this->last_tick); });
+	this->Key(wi::input::KEYBOARD_BUTTON_F5);
+	this->Do([this, w] { this->hash = w().Hash(); });
+	this->Key(wi::input::KEYBOARD_BUTTON_SPACE);
+	this->Wait(1);
+	this->Do([this, w] { this->Check("the game goes on after saving", w().Hash() != this->hash); });
+	this->Key(wi::input::KEYBOARD_BUTTON_F9);
+	this->Wait(0.3);
+	this->Do([this, w] { this->Check("loading brings back the same game", w().Hash() == this->hash, this->game.GetMessage()); });
+
+}
+
+void Playthrough::Limits()
+{
+	auto w = [this]() -> const World & { return this->game.GetWorld(); };
+	constexpr int ENTER = wi::input::KEYBOARD_BUTTON_ENTER;
+	const Vec2 second = Second();
+	const double approach = APPROACH;
+
+	/* A straight track, and a second track over it. */
+	this->Wait(2);
+	this->Key('2');
+	this->ClickGround(second - FromHeading(approach) * 200);
+	this->ClickGround(second + FromHeading(approach) * 60);
+	this->Key(ENTER);
+	this->Wait(0.1);
+	this->Key(ENTER);
+	this->Wait(0.1);
+	this->Do([this, w] { this->Check("the lower track is built", w().Sections().size() == 1, this->game.GetMessage()); });
+	auto over = [this, w]() -> TrackPose { return w().Sections().begin()->second.alignment.AtStation(120); };
+	this->Key('2');
+	auto across = [second, approach](double off) { return second - FromHeading(approach) * 80 + FromHeading(approach + PI / 2) * off; };
+	this->ClickGround(across(-130));
+	this->ClickGround(across(110));
+	this->Key(ENTER);
+	for (size_t i : {0, 1}) {
+		this->ClickHandle(i);
+		this->Type("Height", [over] { return over().pos.y + 3; });
+	}
+	this->Wait(0.1);
+	this->DescribePlan("low crossing");
+	this->Do([this] { this->Check("too little clearance is found", this->HasIssue(IssueType::TrackClearance)); });
+	for (size_t i : {0, 1}) {
+		this->ClickHandle(i);
+		this->Type("Height", [over] { return over().pos.y + 7.6; });
+	}
+	this->Wait(0.1);
+	this->DescribePlan("high crossing");
+	this->Look([this, across] { return this->Ground(across(0)); }, 0.9, 0.35, 260);
+	this->Do([this] { this->Check("with enough clearance it can be built", this->game.GetPlan().CanBuild()); });
+	this->Key(ENTER);
+	this->Wait(0.8);
+	this->Do([this, w] { this->Check("the crossing is built", w().Sections().size() == 2, this->game.GetMessage()); });
+	this->Key('1');
+	this->Wait(0.3);
+	this->Shot("08-crossing");
+	this->Look([over] { return over().pos; }, 0.4, 0.5, 60);
+	this->Wait(0.2);
+	this->Shot("08-crossing-close");
+
+	/* The tightest bend that is allowed. */
+	const Vec2 bend[] = {{560, 330}, {760, 330}, {760, 530}};
+	this->Key('2');
+	for (Vec2 p : bend) this->ClickGround(p);
+	this->Key(ENTER);
+	this->ClickHandle(1);
+	this->Type("Radius", 90);
+	this->Wait(0.1);
+	this->DescribePlan("too tight");
+	this->Do([this] { this->Check("the tight bend is found", this->HasIssue(IssueType::Radius)); });
+	this->Type("Radius", rules::MIN_RADIUS);
+	this->Wait(0.1);
+	this->DescribePlan("tightest bend");
+	this->Do([this] { this->Check("the smallest allowed radius can be built", this->game.GetPlan().CanBuild() && std::abs(this->game.GetPlan().alignment.TightestRadius() - rules::MIN_RADIUS) < 0.5); });
+	this->Key(ENTER);
+	this->Wait(0.2);
+	this->Do([this, w] { this->Check("the bend is built", w().Sections().size() == 3, this->game.GetMessage()); });
+	this->Key('1');
+	this->Key('T');
+	this->Key('F');
+	this->Key(wi::input::KEYBOARD_BUTTON_SPACE);
+	this->ClickButton("2x");
+	this->WatchTrain("tightest bend", 120, 30);
+	this->Shot("09-tight-bend");
+	this->Key('F');
+	this->Key('F');
+	this->Key('L');
+	this->Look([this] { return this->Ground({900, World::RiverCentre(900)}); }, 0.9, 0.3, 700);
+	this->Wait(1);
+	this->Shot("10-evening");
+}
+
+void Playthrough::Speed()
+{
+	auto measure = [this](const std::string &name) {
+		this->Wait(1);
+		this->Do([this] { this->frames = 0; });
+		this->steps.push_back([this, name](Input &) {
+			this->frames++;
+			if (this->time < 2) return false;
+			const double ms = this->time * 1000 / this->frames;
+			this->Check(name + " runs at 30 frames per second or more", ms < 33.4, Number(ms) + " ms for each frame");
+			return true;
+		});
+	};
+	this->Wait(2);
+	this->Look([] { return Vec3{950, 12, 960}; }, 0.35, 0.5, 900);
+	measure("the overview");
+	this->Look([this] { return this->Ground({1070, World::RiverCentre(1070)}); }, 0.5, 0.15, 180);
+	measure("the mill by the river");
+	this->Key(wi::input::KEYBOARD_BUTTON_F3);
+	this->Wait(1.5);
+	this->Shot("11-performance");
+}
+
+} // namespace
+
+std::function<bool(Input &, float)> MakePlaythrough(Game &game, wi::Application &application, const std::string &part, const std::filesystem::path &folder, bool &failed)
+{
+	auto play = std::make_shared<Playthrough>(game, application, part, folder, failed);
+	return [play](Input &in, float dt) { return play->Step(in, dt); };
+}
+
+} // namespace rf
