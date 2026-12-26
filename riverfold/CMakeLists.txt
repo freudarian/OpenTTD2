@@ -96,13 +96,42 @@ else()
     target_compile_options(riverfold_sim PRIVATE -Wall -Wextra -ffp-contract=off)
 endif()
 
+# Games with several players. This has no graphics either.
+add_library(riverfold_net STATIC
+    src/net/bytes.h
+    src/net/client.cpp
+    src/net/client.h
+    src/net/crypto.cpp
+    src/net/crypto.h
+    src/net/link.cpp
+    src/net/link.h
+    src/net/protocol.h
+    src/net/server.cpp
+    src/net/server.h
+    src/net/tcp.cpp
+    ../src/3rdparty/monocypher/monocypher.cpp
+)
+target_link_libraries(riverfold_net PUBLIC riverfold_sim)
+if(MSVC)
+    target_compile_options(riverfold_net PRIVATE /W4 /wd4458 /utf-8)
+else()
+    target_compile_options(riverfold_net PRIVATE -Wall -Wextra)
+endif()
+if(WIN32)
+    target_link_libraries(riverfold_net PUBLIC ws2_32)
+endif()
+
+# A server without a screen: riverfold_server port=3969 width=8 password=secret
+add_executable(riverfold_server tools/server.cpp)
+target_link_libraries(riverfold_server PRIVATE riverfold_net)
+
 # Draws new maps as pictures: riverfold_map FILE.ppm seed=5 width=8
 add_executable(riverfold_map tools/map_picture.cpp)
 target_link_libraries(riverfold_map PRIVATE riverfold_sim)
 
 enable_testing()
-add_executable(riverfold_tests tests/main.cpp tests/test.h tests/geometry_tests.cpp tests/map_tests.cpp tests/generation_tests.cpp tests/world_tests.cpp tests/income_tests.cpp tests/economy_tests.cpp tests/mechanics_tests.cpp tests/town_tests.cpp tests/traffic_tests.cpp tests/rail_tests.cpp)
-target_link_libraries(riverfold_tests PRIVATE riverfold_sim)
+add_executable(riverfold_tests tests/main.cpp tests/test.h tests/geometry_tests.cpp tests/map_tests.cpp tests/generation_tests.cpp tests/world_tests.cpp tests/income_tests.cpp tests/economy_tests.cpp tests/mechanics_tests.cpp tests/town_tests.cpp tests/traffic_tests.cpp tests/rail_tests.cpp tests/net_tests.cpp)
+target_link_libraries(riverfold_tests PRIVATE riverfold_net)
 target_compile_definitions(riverfold_tests PRIVATE TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/")
 
 # The income test runs the original function, taken from the OpenTTD source in this repository.
@@ -120,7 +149,7 @@ math(EXPR income_end "${income_end} + 3")
 string(SUBSTRING "${economy_text}" 0 ${income_end} economy_text)
 file(CONFIGURE OUTPUT generated/openttd_income.inc CONTENT "${economy_text}" @ONLY)
 target_include_directories(riverfold_tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
-foreach(suite geometry map generation world income economy level mechanics road town rail traffic)
+foreach(suite geometry map generation world income economy level mechanics road town rail traffic net)
     add_test(NAME riverfold_${suite} COMMAND riverfold_tests ${suite})
 endforeach()
 
@@ -155,7 +184,7 @@ if(RIVERFOLD_APP AND WIN32)
         src/app/tiles.h
         src/app/scenery.h
     )
-    target_link_libraries(riverfold PRIVATE riverfold_sim WickedEngine dbghelp)
+    target_link_libraries(riverfold PRIVATE riverfold_net WickedEngine dbghelp)
     target_compile_definitions(riverfold PRIVATE WIN32=1 _HAS_EXCEPTIONS=0 NOMINMAX
         RIVERFOLD_SHADER_SOURCE="${engine_dir}/WickedEngine/shaders/")
     target_compile_options(riverfold PRIVATE /W3 /utf-8 /bigobj)

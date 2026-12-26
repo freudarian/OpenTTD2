@@ -51,6 +51,9 @@ enum class VehicleKind : uint8_t {
 	BatteryTruck1, BatteryTruck2, BatteryTruck3, FizzyDrinkTruck1, FizzyDrinkTruck2, FizzyDrinkTruck3, PlasticTruck1, PlasticTruck2, PlasticTruck3,
 	BubbleTruck1, BubbleTruck2, BubbleTruck3,
 	WagtailTram, KingfisherTram, AvocetTram,
+	/* Locomotives and wagons of toyland. */
+	Dodo, Toucan, Flamingo, Cockatoo, Parakeet,
+	SugarWagon, CandyflossWagon, ToffeeWagon, BubbleVan, ColaTanker, CandyVan, ToyVan, BatteryWagon, FizzyDrinkWagon, PlasticWagon,
 	End
 };
 
@@ -58,6 +61,7 @@ constexpr size_t VEHICLE_KINDS = static_cast<size_t>(VehicleKind::End);
 constexpr VehicleKind FIRST_ROAD_KIND = VehicleKind::RobinBus;
 constexpr VehicleKind AFTER_ROAD_KINDS = VehicleKind::Raven; ///< Trains again.
 constexpr VehicleKind FIRST_LATER_TRUCK = VehicleKind::GoldTruck1, LAST_LATER_TRUCK = VehicleKind::AvocetTram;
+constexpr VehicleKind FIRST_LAST_TRAIN = VehicleKind::Dodo; ///< Trains once more.
 
 constexpr uint8_t ClimateBit(Climate climate) { return static_cast<uint8_t>(1 << static_cast<uint8_t>(climate)); }
 

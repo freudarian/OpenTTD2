@@ -431,6 +431,10 @@ public:
 
 	/** Fingerprint of the complete state. Computers in the same game compare it to know that they agree. */
 	uint64_t Hash() const;
+	/** A quick one, of what changes often. A difference anywhere else shows up here soon after. */
+	uint64_t QuickHash() const;
+	/** Nobody can undo anything after this. Saved games don't have edits either, so this comes before somebody joins. */
+	void ForgetEdits();
 
 private:
 	World(uint32_t seed, GameMode mode, std::shared_ptr<const Land> land);
