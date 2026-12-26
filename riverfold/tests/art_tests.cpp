@@ -224,6 +224,31 @@ TEST(art, IndustriesOnRealGround)
 	CHECK(w.Hash() == before);
 }
 
+TEST(art, SitesGrow)
+{
+	World w(1, GameMode::Creative);
+	size_t most[3]{};
+	for (uint32_t i = 0; i < w.Buildings().size(); i++) {
+		const Building &b = w.Buildings()[i];
+		size_t anchors = 0;
+		for (int d = 0; d < 3; d++) {
+			for (int step = 0; step <= 12; step++) {
+				const art::Place place = art::PlaceOf(w, b);
+				const art::Model model = art::BuildSite(b, art::SeedOf(b), place, step / 12.0, static_cast<art::Detail>(d));
+				most[d] = std::max(most[d], model.Triangles());
+				bool inside = true;
+				for (const art::Part &p : model.parts) for (const art::Part::Vertex &v : p.vertices) inside &= std::abs(v.pos[2]) < place.half_x + 2 && std::abs(v.pos[0]) < place.half_y + 2;
+				CHECK(inside && model.Triangles() > 0);
+				if (d == 0 && step == 0) anchors = model.anchors.size();
+				CHECK(model.anchors.size() == anchors);
+			}
+		}
+		CHECK(art::BuildSite(w, i, art::Detail::Near).Triangles() > 0);
+	}
+	std::printf("    at most %zu, %zu and %zu triangles\n", most[0], most[1], most[2]);
+	CHECK(most[0] < 7000 && most[1] < 4000 && most[2] < 1300);
+}
+
 TEST(art, EveryTreeHasLightModels)
 {
 	for (int kind = 0; kind < LAND_TREE_KINDS; kind++) {

@@ -37,7 +37,7 @@ private:
 	int Round(int near, int middle, int far) const { return b.Near() ? near : b.Far() ? far : middle; }
 
 	void Lump(const Clump &c, int sides, int rows, Finish f, P3 middle, double bumps = .1);
-	void Leaves(const Clump &c, int count, double size, Tint tint, P3 middle);
+	void Leaves(const Clump &c, int count, double size, Tint tint, P3 middle, double loose);
 	void Crown(const std::vector<Clump> &clumps, const Clump &whole, Tint tint, int leaves = 16, double size = 1.25);
 	void Trunk(P3 top, double low, double high, Finish f = {Bark, BARK});
 	void Skirt(double z, double drop, double radius, int points, Tint tint);
@@ -83,19 +83,24 @@ void Grower::Lump(const Clump &c, int sides, int rows, Finish f, P3 middle, doub
 	}
 }
 
-void Grower::Leaves(const Clump &c, int count, double size, Tint tint, P3 middle)
+void Grower::Leaves(const Clump &c, int count, double size, Tint tint, P3 middle, double loose)
 {
 	static constexpr Vec2 UV[] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
 	for (int i = 0; i < count; i++) {
-		const P3 d = Unit(P3{b.Bell(1), b.Bell(1), b.Bell(1) + .2});
+		/* Spread evenly over the clump, so that no bare place is left. */
+		const double up = .98 - 1.92 * (i + .5) / count, turn = i * 2.39996 + c.at.x * 5, flat = std::sqrt(1 - up * up);
+		P3 d{flat * std::cos(turn), flat * std::sin(turn), up};
+		d = d + P3{0, 0, b.Bell(.12)};
+		d = d + P3{0, b.Bell(.12), 0};
+		d = Unit(d + P3{b.Bell(.12), 0, 0});
 		if (b.snow && d.z > .2) continue; // Snow covers them.
 		const P3 at = c.at + P3{d.x * c.radius.x, d.y * c.radius.y, d.z * c.radius.z} * b.dice.Between(.96, 1.08);
-		const P3 w = Unit(d * .7 + P3{b.Bell(.32), b.Bell(.32), b.Bell(.32)}), u = Unit(Cross(w, P3{b.Bell(1), b.Bell(1), b.Bell(1) + .01})), v = Cross(w, u);
+		const P3 w = Unit(d * .7 + P3{b.Bell(loose), b.Bell(loose), b.Bell(loose)}), u = Unit(Cross(w, P3{b.Bell(1), b.Bell(1), b.Bell(1) + .01})), v = Cross(w, u);
 		const double e = size * b.dice.Between(.50, .68);
 		const P3 p[] = {at - u * e - v * e, at + u * e - v * e, at + u * e + v * e, at - u * e + v * e};
 		P3 n[4];
 		for (int k = 0; k < 4; k++) n[k] = Unit(Unit(p[k] - middle) * .8 + d * .4);
-		b.Polygon(p, {Material::Leaves, tint * (.80 + .20 * std::clamp(d.z + .4, 0.0, 1.0)) }, UV, n);
+		b.Polygon(p, {Material::Leaves, tint * (.88 + .20 * std::clamp(d.z + .4, 0.0, 1.0)) }, UV, n);
 	}
 }
 
@@ -107,9 +112,12 @@ void Grower::Crown(const std::vector<Clump> &clumps, const Clump &whole, Tint ti
 		return;
 	}
 	for (const Clump &c : clumps) {
-		const Clump core{c.at, c.radius * (b.Near() ? .84 : 1.04)};
-		this->Lump(core, b.Near() ? 7 : 5, b.Near() ? 4 : 3, {Foliage, tint * (b.Near() ? .90 : 1)}, whole.at, b.Near() ? .04 : .1);
-		if (b.Near()) this->Leaves(c, leaves * 8 / 5, size, tint, whole.at);
+		const Clump core{c.at, c.radius * (b.Near() ? .70 : 1.04)};
+		this->Lump(core, b.Near() ? 7 : 5, b.Near() ? 4 : 3, {Foliage, tint * (b.Near() ? .74 : 1)}, whole.at, .1);
+		if (!b.Near()) continue;
+		/* A dark layer flat against the core hides it from close by, also from below. */
+		this->Leaves({c.at, c.radius * .80}, leaves, size * 1.35, tint * .92, whole.at, .10);
+		this->Leaves(c, leaves * 5 / 4, size, tint, whole.at, .32);
 	}
 }
 

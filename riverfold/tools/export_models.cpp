@@ -5,7 +5,7 @@
  * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
  */
 
-/** @file export_models.cpp Writes models for art/preview.py, which draws them. Usage: riverfold_models FILE DETAIL MODEL ..., where MODEL is TYPE:SEED[:SLOPE] for a house, iKIND:SEED[:SLOPE] for a whole industry, tKIND:SHAPE[:1 for snow] for a tree, or sKIND:SEED[:SIZE.REGION] for a station or stop. */
+/** @file export_models.cpp Writes models for art/preview.py, which draws them. Usage: riverfold_models FILE DETAIL MODEL ..., where MODEL is TYPE:SEED[:SLOPE] for a house, iKIND:SEED[:SLOPE] for a whole industry, tKIND:SHAPE[:1 for snow] for a tree, sKIND:SEED[:SIZE.REGION] for a station or stop, or cSIZE:SEED:DONE for a building site. */
 
 #include "art/houses.h"
 #include "art/industries.h"
@@ -62,12 +62,21 @@ int main(int argc, char **argv)
 	const auto detail = static_cast<art::Detail>(std::atoi(argv[2]));
 	number(static_cast<uint32_t>(argc - 3));
 	for (int i = 3; i < argc; i++) {
-		const bool site = argv[i][0] == 'i', tree = argv[i][0] == 't', stop = argv[i][0] == 's';
+		const bool site = argv[i][0] == 'i', tree = argv[i][0] == 't', stop = argv[i][0] == 's', building = argv[i][0] == 'c';
 		unsigned type = 0, seed = 0;
 		double slope = 0;
-		if (std::sscanf(argv[i] + (site || tree || stop), "%u:%u:%lf", &type, &seed, &slope) < 2 || type >= (site ? INDUSTRY_KINDS : tree ? LAND_TREE_KINDS : stop ? 6 : CountHouseSpecs())) return 1;
+		if (std::sscanf(argv[i] + (site || tree || stop || building), "%u:%u:%lf", &type, &seed, &slope) < 2 || type >= (site ? INDUSTRY_KINDS : tree ? LAND_TREE_KINDS : stop ? 6 : building ? 3 : CountHouseSpecs())) return 1;
 		art::Model model;
-		if (stop) {
+		if (building) {
+			Building b;
+			b.kind = type == 2 ? BuildingKind::RigPlatform : BuildingKind::Hall;
+			b.height = 8;
+			art::Place place;
+			place.half_x = type == 1 ? 5 : 13;
+			place.half_y = type == 1 ? 4 : 9;
+			model = art::BuildSite(b, seed, place, slope, detail);
+			model.Freeze(0);
+		} else if (stop) {
 			static constexpr art::Tint PAINTS[] = {{.16, .42, .50}, {.78, .24, .20}, {.25, .42, .68}, {.32, .55, .36}};
 			art::StopStyle style;
 			style.size = static_cast<int>(slope);
