@@ -81,6 +81,8 @@ struct Order {
 	uint32_t travel = 0;    ///< Steps to get here. Measured, unless travel_fixed is set.
 	bool wait_fixed = false;   ///< Is this in the timetable?
 	bool travel_fixed = false; ///< Is this in the timetable?
+	bool via = false;       ///< Only pass this station, without stopping if possible.
+	bool calls = false;     ///< Stop at every station of the company on the way here.
 	uint32_t top_speed = 0; ///< km/h on the way here, or 0 for no limit.
 
 	bool operator==(const Order &) const = default;

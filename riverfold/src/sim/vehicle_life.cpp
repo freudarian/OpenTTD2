@@ -83,7 +83,7 @@ void World::StartModels()
 {
 	this->models.clear();
 	const int32_t month = static_cast<int32_t>(this->tick / calendar::MONTH);
-	for (size_t i = 0; i < VEHICLE_KINDS; i++) this->models.push_back(MakeModel(static_cast<VehicleKind>(i), this->seed, this->settings.start_year, month, this->settings.never_expire));
+	for (size_t i = 0; i < VEHICLE_KINDS; i++) this->models.push_back(MakeModel(static_cast<VehicleKind>(i), this->seed, this->settings.start_year, month, this->settings.never_expire, this->land->GetClimate()));
 }
 
 std::string World::ModelName(VehicleKind kind) const
@@ -94,7 +94,7 @@ std::string World::ModelName(VehicleKind kind) const
 
 bool World::CanBuyModel(VehicleKind kind, CompanyID company) const
 {
-	if (kind >= VehicleKind::End) return false;
+	if (kind >= VehicleKind::End || !GetVehicleSpec(kind).IsSoldIn(this->land->GetClimate())) return false;
 	const VehicleModel &m = this->Model(kind);
 	return m.stage == ModelStage::ForSale || (m.stage == ModelStage::Preview && (m.preview_for & Bit(company)) != 0);
 }
@@ -167,7 +167,7 @@ void World::TickModelsMonth()
 			m.Update(this->settings.never_expire || spec.sold_for == 0);
 			continue;
 		}
-		if (m.stage == ModelStage::Retired || !spec.HasTrack()) continue;
+		if (m.stage == ModelStage::Retired || !spec.IsSoldIn(this->land->GetClimate())) continue;
 		if (month >= m.appears + rules::PREVIEW_MONTHS) {
 			if (m.stage == ModelStage::Preview) {
 				for (size_t c = 0; c < this->companies.size(); c++) {
@@ -401,20 +401,24 @@ bool World::NeedsService(const Carrier &train) const
 	});
 }
 
-/** Send a train that leaves a station to a depot, when it needs a service and there is one on its way or near it. */
-void World::PlanService(TrainID train_id, Train &train)
+/** Send a train to a depot, when it needs a service and there is one on its way or near it. */
+void World::PlanService(TrainID train_id, Train &train, bool only_ahead)
 {
 	/* Whoever gives a depot order wants to decide about it. */
 	if (train.to_depot || !train.HasGoals() || train.HasDepotOrder() || !this->NeedsService(train)) return;
 	auto next = this->facilities.find(train.orders[train.current_order].station);
 	if (next == this->facilities.end()) return;
-	const std::optional<double> goal = this->WayTo(train_id, next->first);
+	std::optional<double> goal;
+	for (FacilityID platform : this->PlatformsOf(next->first)) {
+		const std::optional<double> way = this->WayTo(train_id, platform);
+		if (way.has_value() && (!goal.has_value() || *way < *goal)) goal = way;
+	}
 	if (!goal.has_value()) return;
 	const uint64_t late = (this->tick - train.life.serviced) / (uint64_t{train.life.service_days} * calendar::DAY);
 	for (const auto &[id, f] : this->facilities) {
 		if (f.kind != FacilityKind::Depot || f.owner != train.owner) continue;
 		const std::optional<double> way = this->WayTo(train_id, id);
-		if (!way.has_value()) continue;
+		if (!way.has_value() || (only_ahead && !this->CanGoOn(train_id, train, {id}))) continue;
 		const double detour = *way + Distance(f.pos, next->second.pos) - *goal;
 		if (detour > 2 * SERVICE_DETOUR * static_cast<double>(late)) continue;
 		train.to_depot = train.life.to_service = true;
@@ -461,6 +465,9 @@ void World::TickVehiclesDay()
 			this->AddTrainNews(NewsType::TrainOld, id, t, past < 0 ? 0 : past == 0 ? 1 : 2);
 		}
 		t.UpdateValue();
+	}
+	for (auto &[id, t] : this->trains) {
+		if (!t.test && t.at_station == INVALID_ID && t.depot == INVALID_ID) this->PlanService(id, t, true);
 	}
 }
 

@@ -385,6 +385,9 @@ struct SaveAccess {
 		io(v.side);
 		for (bool *b : {&v.lost, &v.turn_back, &v.overtaking, &v.entering}) io(*b);
 		for (uint32_t *n : {&v.door, &v.overtake_ticks, &v.blocked_ticks, &v.wreck_ticks}) io(*n);
+		if (io.version < PLATFORMS_SAVE_VERSION) return;
+		MechanicsAccess::OnTheWay(io, v);
+		io(v.last_stop);
 	}
 
 	static bool IsSane(const World &w, const RoadVehicle &v)
@@ -967,6 +970,7 @@ struct SaveAccess {
 			for (auto &[id, f] : w->facilities) f.town = TownNear(*w, f.pos, 1e9);
 		}
 		if (!io.Succeeded() || !IsSane(*w) || !MechanicsAccess::IsSane(*w)) return nullptr;
+		w->UpdatePlaces();
 		w->UpdateNetwork();
 		if (!HasSignals(io)) {
 			for (auto &[id, t] : w->trains) OldTrain(*w, t);

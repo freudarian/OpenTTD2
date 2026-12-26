@@ -187,6 +187,10 @@ bool IsServed(const World &world, uint32_t station);
 
 /** How much of a cargo the houses around a place accept, in eighths. A station accepts it from 8 on. */
 uint32_t AcceptanceAround(const World &world, Vec2 pos, double reach, CargoType cargo);
+uint32_t AcceptanceAround(const World &world, const Facility &station, CargoType cargo);
+
+/** Houses that a station reaches, from any of its platforms. */
+std::vector<HouseID> HousesAround(const World &world, const Facility &station);
 
 } // namespace rf
 

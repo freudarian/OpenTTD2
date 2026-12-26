@@ -144,7 +144,7 @@ The icons in `src/app/icons.cpp` are new drawings, made by the game for the pixe
 
 ## Vehicles
 
-- `vehicle_models.h` has the table of everything that can be bought, and `VehicleModel`: how far a model is in this game, and how reliable. The numbers follow `src/table/engines.h` and `src/engine.cpp` of OpenTTD. The Kestrel and all wagons are always for sale. Electric locomotives wait for overhead wires (`VehicleSpec::HasTrack`).
+- `vehicle_models.h` has the table of everything that can be bought, and `VehicleModel`: how far a model is in this game, and how reliable. The numbers follow `src/table/engines.h` and `src/engine.cpp` of OpenTTD. The Kestrel and all wagons are always for sale. Electric locomotives wait for overhead wires (`VehicleSpec::HasTrack`). Each climate has its own locomotives, and wagons and trucks for the cargo that it has (`VehicleSpec::IsSoldIn`, `ClimatesWith`).
 - `vehicle_life.h` has the rules for one vehicle: ageing, wear, breakdowns and services. Trains and road vehicles share them.
 - A train is changed in a depot, where it also gets its service, renewal and replacement (`World::EnterDepot`). A train that needs a service goes to a depot when it leaves a station, if that is not far out of its way. The later the service is, the further it goes.
 
@@ -153,7 +153,14 @@ The icons in `src/app/icons.cpp` are new drawings, made by the game for the pixe
 - `orders.h` has all kinds of orders. The numbers and rules follow `src/order_cmd.cpp`, `src/timetable_cmd.cpp` and `src/group_cmd.cpp` of OpenTTD. Every train has its own copy of its list. Trains with the same `Train::sharing` get every change at the same time, which `World::SharersOf` takes care of.
 - `World::ProcessOrders` follows conditions, and skips a depot that is not needed. `World::UpdateTimetable` runs at each arrival and departure.
 - Cargo that a train leaves for another one keeps its origin and age. The company is paid at the end. `CargoPacket::earned` is the part that earlier trains count as theirs.
-- Trains do not stop at stations on their way. Orders to pass a certain place, and where to stop along a platform, are not there yet.
+- `Order::via` lets a train pass a station. It only stops there when it has to turn around. With `Order::calls`, it stops at every station of its company on the way. Both follow the flags in `OrderNonStopFlag` of OpenTTD.
+- Not there yet: where to stop along a platform, waypoints without a platform, and changing what a wagon carries.
+
+## Stations
+
+- A platform that touches a station of the same company joins it, up to a box of 192 m. `FacilityDraft` can also name a station to join, or keep a platform alone. Every platform is a `Facility` with its own number. The first one stands for the station: it has the name, the cargo and the orders, and `Facility::main` of the others points to it.
+- When the first platform is demolished, another one takes its number, so orders and cargo stay.
+- A train takes the platform that costs the least to reach, and a free one is cheaper. Cargo first goes to the train that waited longest for a full load (`World::ReservedCargo`).
 
 ## Buses and trucks
 

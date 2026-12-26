@@ -112,7 +112,7 @@ math(EXPR income_end "${income_end} + 3")
 string(SUBSTRING "${economy_text}" 0 ${income_end} economy_text)
 file(CONFIGURE OUTPUT generated/openttd_income.inc CONTENT "${economy_text}" @ONLY)
 target_include_directories(riverfold_tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
-foreach(suite geometry map generation world income economy level mechanics road town rail)
+foreach(suite geometry map generation world income economy level mechanics road town rail traffic)
     add_test(NAME riverfold_${suite} COMMAND riverfold_tests ${suite})
 endforeach()
 

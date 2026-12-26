@@ -73,6 +73,7 @@ struct RoadVehicle : Carrier {
 	uint32_t overtake_ticks = 0;
 	uint32_t blocked_ticks = 0;   ///< Time in a jam.
 	uint32_t wreck_ticks = 0;     ///< Time since it was hit by a train, or 0.
+	FacilityID last_stop = INVALID_ID; ///< Where it stopped last. It does not call there again on its way.
 
 	bool IsBus() const { return this->vehicles[0].cargo_type == CargoType::Passengers; }
 	bool InDepot() const { return this->depot != INVALID_ID && this->door == rules::DEPOT_DOOR_TICKS; }
