@@ -53,6 +53,7 @@ bool Facility::IsWithin(Vec2 p, double reach, double space) const
 bool Facility::Blocks(Vec2 p, double space) const
 {
 	if (this->kind == FacilityKind::RoadDepot) return DistanceToBox(p, this->pos, this->heading, ROAD_DEPOT_HALF_SIZE) <= space;
+	if (this->IsAirport()) return DistanceToBox(p, this->pos, this->heading, this->AsAirport().HalfSize()) <= space;
 	if (this->IsOnRoad()) return false; // It is part of the road.
 	if (this->kind == FacilityKind::Waypoint) return Distance(p, this->pos) <= 1.5 + space;
 	const Vec2 along = FromHeading(this->heading), rel = p - this->pos;
@@ -60,7 +61,7 @@ bool Facility::Blocks(Vec2 p, double space) const
 }
 
 /** Name after the closest place, with a number if it is taken. */
-static std::string FacilityName(const World &world, const Facility &f)
+std::string FacilityName(const World &world, const Facility &f)
 {
 	std::string base = "River Bend";
 	double nearest = 350;
@@ -72,6 +73,7 @@ static std::string FacilityName(const World &world, const Facility &f)
 	}
 	if (f.kind == FacilityKind::Depot) base += " Depot";
 	if (f.kind == FacilityKind::Waypoint) base += " Waypoint";
+	if (f.IsAirport()) base += f.AsAirport().planes ? " Airport" : " Heliport";
 	auto taken = [&world](const std::string &name) {
 		return std::any_of(world.Facilities().begin(), world.Facilities().end(), [&name](const auto &p) { return p.second.name == name; });
 	};
@@ -91,8 +93,10 @@ static double SpreadWith(const Facility &station, const Facility &f)
 			high = {std::max(high.x, p.x), std::max(high.z, p.z)};
 		}
 	};
-	add(f.pos, f.heading, f.to - f.from);
-	add(station.pos, station.heading, station.to - station.from);
+	for (const Facility *part : {&f, &station}) {
+		add(part->pos, part->heading, part->to - part->from);
+		if (part->IsAirport()) add(part->pos, part->heading + PI / 2, 2 * part->AsAirport().HalfSize().z);
+	}
 	/* The direction of the other platforms does not matter much. */
 	for (Vec2 p : station.places) {
 		low = {std::min(low.x, p.x), std::min(low.z, p.z)};
@@ -105,6 +109,17 @@ static double SpreadWith(const Facility &station, const Facility &f)
 static bool Touch(const Facility &a, const Facility &b)
 {
 	constexpr double SPACE = 24; // Two tracks with a platform at both outer sides.
+	if (a.IsAirport() || b.IsAirport()) {
+		const Facility &airport = a.IsAirport() ? a : b, &other = a.IsAirport() ? b : a;
+		const double half = (other.to - other.from) / 2, across = other.IsAirport() ? other.AsAirport().HalfSize().z : 0;
+		const Vec2 along = FromHeading(other.heading), left = LeftOf(along);
+		for (int i = -4; i <= 4; i++) {
+			for (int k = -4; k <= 4; k++) {
+				if (DistanceToBox(other.pos + along * (half * i / 4) + left * (across * k / 4), airport.pos, airport.heading, airport.AsAirport().HalfSize()) <= SPACE) return true;
+			}
+		}
+		return false;
+	}
 	if (a.IsOnRoad() || b.IsOnRoad()) {
 		/* Roads and tracks can lie in any direction. */
 		for (int i = 0; i <= 8; i++) {
@@ -141,7 +156,14 @@ void JoinStation(const World &world, const FacilityDraft &draft, FacilityPlan &p
 		plan.error = waypoint ? "Choose one of your own waypoints to join." : "Choose one of your own stations to join.";
 		return;
 	}
-	if (SpreadWith(station->second, f) > world.Settings().station_spread * scale::METRES_PER_TILE) {
+	if (f.IsAirport() && station->second.Has(FacilityKind::Airport)) {
+		if (draft.join == INVALID_ID) return;
+		plan.error = station->second.name + " has an airport already.";
+		return;
+	}
+	/* The tiles of airports are larger here, so a station with one may be larger too. */
+	const bool airport = f.IsAirport() || station->second.Has(FacilityKind::Airport);
+	if (SpreadWith(station->second, f) > world.Settings().station_spread * (airport ? AirportSpec::TILE : scale::METRES_PER_TILE)) {
 		if (draft.join == INVALID_ID) return; // It is a station of its own then.
 		plan.error = station->second.name + " would get too large.";
 		plan.fix = "Build closer to it.";
@@ -153,6 +175,7 @@ void JoinStation(const World &world, const FacilityDraft &draft, FacilityPlan &p
 
 FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, CompanyID company)
 {
+	if (draft.kind == FacilityKind::Airport) return PlanAirport(world, draft, company);
 	if (Facility{draft.kind}.IsOnRoad()) return PlanRoadFacility(world, draft, company);
 	FacilityPlan plan;
 	const TrackSection *section = world.GetSection(draft.section);

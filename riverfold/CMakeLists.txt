@@ -7,6 +7,12 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
 # The simulation has no graphics dependency, so tests run without a GPU.
 add_library(riverfold_sim STATIC
+    src/sim/aircraft.cpp
+    src/sim/aircraft.h
+    src/sim/aircraft_models.cpp
+    src/sim/airport.cpp
+    src/sim/airport.h
+    src/sim/airport_layouts.cpp
     src/sim/alignment.cpp
     src/sim/alignment.h
     src/sim/calendar.h

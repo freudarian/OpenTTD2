@@ -273,6 +273,7 @@ CommandResult World::Run(const BuyVehicles &command, CompanyID company)
 	if (depot == INVALID_ID) return {"Vehicles can only be added in a depot."};
 	if (!this->CanBuyModel(command.kind, company)) return {"This model is not for sale."};
 	if (IsRoadVehicle(command.kind)) return {"Buses and trucks cannot run on rails."};
+	if (IsAircraft(command.kind)) return {"Aircraft do not run on rails."};
 	if (command.count < 1 || command.count > 100) return {"Choose how many to buy."};
 	std::vector<Vehicle> vehicles = t->vehicles;
 	const Vehicle bought = this->MakeVehicle(command.kind);
@@ -457,7 +458,7 @@ void World::EnterDepot(TrainID id, Train &train, FacilityID depot)
 void World::AddTrainNews(NewsType type, TrainID id, const Carrier &train, int32_t value)
 {
 	NewsItem item{this->tick, type, train.owner, train.name};
-	item.link = {this->road_vehicles.contains(id) ? NewsLinkKind::RoadVehicle : NewsLinkKind::Train, id, {}};
+	item.link = {this->LinkKindOf(id), id, {}};
 	item.value = value;
 	this->AddNews(std::move(item));
 }
@@ -491,11 +492,11 @@ CommandResult World::Run(const SetServiceDays &command, CompanyID company)
 	if (command.own && command.percent && !IsServicePercent(command.days)) return {"Choose 5 to 90 per cent."};
 	if (command.own && !command.percent && !IsServiceTime(command.days)) return {"Choose 5 to 800 days, or 0 for never."};
 	const Company &c = this->Owner(company);
-	const bool road = this->road_vehicles.contains(command.train);
+	const bool road = this->road_vehicles.contains(command.train), plane = this->aircraft.contains(command.train);
 	t->life.own_service_days = command.own;
 	if (!command.own) {
-		t->life.service_days = road ? c.road_service_days : c.train_service_days;
-		t->life.service_percent = road ? c.road_service_percent : c.train_service_percent;
+		t->life.service_days = plane ? c.aircraft_service_days : road ? c.road_service_days : c.train_service_days;
+		t->life.service_percent = plane ? c.aircraft_service_percent : road ? c.road_service_percent : c.train_service_percent;
 	} else if (command.percent) {
 		t->life.service_percent = static_cast<uint8_t>(command.days);
 	} else {
@@ -589,8 +590,10 @@ CommandResult World::Run(const ReplaceModel &command, CompanyID company)
 	/* The same model in both places only ends the rule. */
 	if (command.rule.from == command.rule.to) return {};
 	if (IsRoadVehicle(command.rule.from) != IsRoadVehicle(command.rule.to)) return {"A road vehicle cannot take the place of a train."};
+	if (IsAircraft(command.rule.from) != IsAircraft(command.rule.to)) return {"Only aircraft can take the place of aircraft."};
 	const VehicleSpec &from = GetVehicleSpec(command.rule.from), &to = GetVehicleSpec(command.rule.to);
 	if (from.tram != to.tram) return {"Only a tram can take the place of a tram."};
+	if (from.helicopter != to.helicopter) return {"Only a helicopter can take the place of a helicopter."};
 	if (from.IsEngine() != to.IsEngine()) return {"A locomotive cannot take the place of a wagon."};
 	if (from.capacity > 0 && (to.capacity == 0 || from.cargo != to.cargo)) return {"The new model does not carry the same cargo."};
 	if (!this->CanBuyModel(command.rule.to, company)) return {"This model is not for sale."};

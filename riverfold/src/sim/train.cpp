@@ -85,7 +85,7 @@ std::string Carrier::CargoText() const
 		for (const Vehicle &v : this->vehicles) {
 			if (v.cargo_type != static_cast<CargoType>(c)) continue;
 			amount += v.Amount();
-			capacity += GetVehicleSpec(v.kind).capacity;
+			capacity += v.Capacity();
 		}
 		if (capacity > 0) text += (text.empty() ? "" : ", ") + std::to_string(amount) + " of " + rf::CargoText(static_cast<CargoType>(c), capacity);
 	}
@@ -102,7 +102,7 @@ uint32_t Carrier::Amount() const
 uint32_t Carrier::Capacity() const
 {
 	uint32_t tonnes = 0;
-	for (const Vehicle &v : this->vehicles) tonnes += GetVehicleSpec(v.kind).capacity;
+	for (const Vehicle &v : this->vehicles) tonnes += v.Capacity();
 	return tonnes;
 }
 

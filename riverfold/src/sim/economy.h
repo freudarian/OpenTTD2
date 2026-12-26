@@ -11,6 +11,7 @@
 #ifndef RIVERFOLD_SIM_ECONOMY_H
 #define RIVERFOLD_SIM_ECONOMY_H
 
+#include "airport.h"
 #include "cargo.h"
 #include "finance.h"
 #include "industry.h"
@@ -18,6 +19,7 @@
 #include "planner.h"
 #include "vehicle_models.h"
 
+#include <algorithm>
 #include <optional>
 #include <array>
 
@@ -90,7 +92,7 @@ struct Delivery {
 };
 
 /** Kinds of vehicles that can have colours of their own, like LiveryScheme in OpenTTD. Saved games hold these numbers, so add new kinds at the end. */
-enum class PaintScheme : uint8_t { Steam, Diesel, Electric, SteamCarriage, DieselCarriage, ElectricCarriage, FreightWagon, Bus, Truck, End };
+enum class PaintScheme : uint8_t { Steam, Diesel, Electric, SteamCarriage, DieselCarriage, ElectricCarriage, FreightWagon, Bus, Truck, Helicopter, SmallPlane, LargePlane, End };
 
 /** Two colours of a vehicle. */
 struct Paint {
@@ -117,6 +119,7 @@ struct Company {
 	CargoAmounts delivered;           ///< Since the start.
 	uint32_t trains_bought = 0;       ///< To number the trains.
 	uint32_t road_vehicles_bought = 0; ///< To number the buses and trucks.
+	uint32_t aircraft_bought = 0;     ///< To number the aircraft.
 
 	std::string president = {};
 	uint8_t colour = 0;               ///< One of 16.
@@ -142,6 +145,8 @@ struct Company {
 	uint32_t road_service_days = 150;
 	uint8_t train_service_percent = 0; ///< Or a service after losing this much of the reliability, instead of after a time. 0: after a time.
 	uint8_t road_service_percent = 0;
+	uint32_t aircraft_service_days = 150;
+	uint8_t aircraft_service_percent = 0;
 	ManagerFace face = {};
 	std::array<Paint, static_cast<size_t>(PaintScheme::End)> paint{};
 
@@ -152,6 +157,7 @@ struct Company {
 enum class FacilityKind : uint8_t {
 	Station, Depot, BusStop, TruckStop, RoadDepot,
 	Waypoint, ///< A place on a track that trains can be sent past.
+	Airport,  ///< Stands on the ground by itself.
 	End
 };
 
@@ -174,6 +180,8 @@ struct Facility {
 	FacilityID main = INVALID_ID; ///< For one more platform of a station: the first platform, which has the name, the cargo and the orders.
 	std::vector<Vec2> places = {}; ///< Middles of all platforms, at the first platform of a station with several. World keeps this up to date.
 	std::vector<double> shares = {}; ///< How far each of these places reaches, as a part of Catchment().
+	AirportKind airport = AirportKind::Country; ///< When it is an airport.
+	uint64_t blocks = 0;             ///< Parts of the airport that aircraft use now. See the namespace block.
 	uint8_t parts = 0;               ///< A bit for each kind among the platforms of a station with several.
 
 	/**
@@ -194,15 +202,23 @@ struct Facility {
 	/** The same for a place that vehicles only pass. */
 	bool IsWaypoint() const { return this->main == INVALID_ID && this->kind == FacilityKind::Waypoint; }
 	/** Can vehicles load and unload here? Also for the other platforms of a station. */
-	bool TakesCargo() const { return this->kind == FacilityKind::Station || this->kind == FacilityKind::BusStop || this->kind == FacilityKind::TruckStop; }
+	bool TakesCargo() const { return this->kind == FacilityKind::Station || this->kind == FacilityKind::BusStop || this->kind == FacilityKind::TruckStop || this->IsAirport(); }
+	bool IsAirport() const { return this->kind == FacilityKind::Airport; }
+	const AirportSpec &AsAirport() const { return GetAirportSpec(this->airport); }
+	/** Can aircraft be bought and serviced here? */
+	bool HasHangar() const { return this->IsAirport() && this->AsAirport().hangars > 0; }
 	bool IsDepot() const { return this->kind == FacilityKind::Depot || this->kind == FacilityKind::RoadDepot; }
 	bool IsOnRoad() const { return this->kind == FacilityKind::BusStop || this->kind == FacilityKind::TruckStop || this->kind == FacilityKind::RoadDepot; }
-	/** How far it reaches: four tiles for a railway station and three for a stop, as in OpenTTD. */
-	double OwnCatchment() const { return this->IsOnRoad() ? rules::CATCHMENT * 3 / 4 : rules::CATCHMENT; }
+	/** How far it reaches: four tiles for a railway station and three for a stop, as in OpenTTD. For an airport it depends on the kind, and starts at its sides. */
+	double OwnCatchment() const
+	{
+		if (this->IsAirport()) return rules::CATCHMENT * this->AsAirport().reach / 4 + std::min(this->AsAirport().HalfSize().x, this->AsAirport().HalfSize().z);
+		return this->IsOnRoad() ? rules::CATCHMENT * 3 / 4 : rules::CATCHMENT;
+	}
 	double Catchment() const { return this->Has(FacilityKind::Station) ? rules::CATCHMENT : this->OwnCatchment(); }
 	double HouseCatchment() const { return this->Catchment() / 2; }
-	/** Passengers never wait at a truck stop, and other cargo never at a bus stop. A station with both, or with trains, takes everything. */
-	bool Handles(CargoType type) const { return this->Has(FacilityKind::Station) || this->Has(type == CargoType::Passengers ? FacilityKind::BusStop : FacilityKind::TruckStop); }
+	/** Passengers never wait at a truck stop, and other cargo never at a bus stop. A station with both, with trains or with aircraft takes everything. */
+	bool Handles(CargoType type) const { return this->Has(FacilityKind::Station) || this->Has(FacilityKind::Airport) || this->Has(type == CargoType::Passengers ? FacilityKind::BusStop : FacilityKind::TruckStop); }
 	/** Can a bus or truck with this cargo use this stop itself? */
 	bool Fits(CargoType type) const { return this->kind == (type == CargoType::Passengers ? FacilityKind::BusStop : FacilityKind::TruckStop); }
 
@@ -219,6 +235,10 @@ struct FacilityDraft {
 	uint32_t road = INVALID_ID;   ///< For stops and road depots.
 	FacilityID join = INVALID_ID; ///< Station to join. INVALID_ID: one that touches the new platform, if there is any.
 	bool alone = false;           ///< Never join.
+	/* An airport does not need a track or road. */
+	AirportKind airport = AirportKind::Country;
+	Vec2 pos = {};
+	double heading = 0;
 
 	bool operator==(const FacilityDraft &) const = default;
 };
@@ -239,6 +259,9 @@ void JoinStation(const World &world, const FacilityDraft &draft, FacilityPlan &p
 
 /** Check a station or depot, and work out its price. */
 FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, CompanyID company = FIRST_COMPANY);
+
+/** Name for a new station or depot, that nobody has yet. */
+std::string FacilityName(const World &world, const Facility &f);
 
 /** Name of a farm or mill in a sentence. */
 std::string IndustryName(const World &world, const Industry &industry);

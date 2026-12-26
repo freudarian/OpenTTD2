@@ -450,7 +450,7 @@ CompanyMask World::ServedBy(const Industry &industry) const
 	for (const auto &[id, carrier] : this->Carriers()) {
 		const Carrier &t = *carrier;
 		if ((companies >> (t.owner - 1) & 1) != 0) continue;
-		if (std::none_of(t.vehicles.begin(), t.vehicles.end(), [&](const Vehicle &v) { return GetVehicleSpec(v.kind).capacity > 0 && (industry.Input(v.cargo_type) != nullptr || industry.Output(v.cargo_type) != nullptr); })) continue;
+		if (std::none_of(t.vehicles.begin(), t.vehicles.end(), [&](const Vehicle &v) { return v.Capacity() > 0 && (industry.Input(v.cargo_type) != nullptr || industry.Output(v.cargo_type) != nullptr); })) continue;
 		if (std::any_of(t.orders.begin(), t.orders.end(), [&](const Order &o) { return std::find(stations.begin(), stations.end(), o.station) != stations.end(); })) companies |= static_cast<CompanyMask>(1 << (t.owner - 1));
 	}
 	return companies;

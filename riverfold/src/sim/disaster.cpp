@@ -333,6 +333,41 @@ void World::LandUfo(uint32_t id, Visitor &ufo)
 	this->visitors.emplace(this->next_id++, hunter);
 }
 
+/** Above an airport, the airship starts to burn. It flies a little further, and then it falls. */
+void World::BurnAirship(Visitor &v)
+{
+	constexpr uint32_t BURNS = 41;
+	if (v.stage == VisitorStage::Burning) {
+		if (++v.age < BURNS) return;
+		v.stage = VisitorStage::Landed;
+		v.age = 0;
+		return;
+	}
+	for (const auto &[id, f] : this->facilities) {
+		if (!f.IsAirport() || DistanceToBox(v.pos, f.pos, f.heading, f.AsAirport().HalfSize()) > 0) continue;
+		v.stage = VisitorStage::Burning;
+		v.age = 0;
+		v.target = id;
+		this->AddDisasterNews(NewsType::AirshipCrash, f.name, f.pos);
+		return;
+	}
+}
+
+/** Its wreck closes the runway for half a year. @return False when it is gone. */
+bool World::TickLostAirship(Visitor &v)
+{
+	constexpr uint32_t LIES = 7390;
+	auto airport = this->facilities.find(v.target);
+	const bool there = airport != this->facilities.end() && airport->second.IsAirport();
+	v.height = std::max(this->terrain.HeightAt(v.pos), v.height - 0.5);
+	if (++v.age <= LIES) {
+		if (there) airport->second.blocks |= block::Airship | block::RunwayIn;
+		return true;
+	}
+	if (there) airport->second.blocks &= ~(block::Airship | block::RunwayIn);
+	return false;
+}
+
 /** The small UFO follows a bus or a truck, stops it, and comes down on it. @return False when it is gone. */
 bool World::ChaseVehicle(Visitor &ufo)
 {
@@ -358,8 +393,10 @@ bool World::TickVisitor(uint32_t id, Visitor &v)
 	const double size_x = this->terrain.SizeX(), size_z = this->terrain.SizeZ();
 	switch (v.kind) {
 		case VisitorKind::Airship:
-			/* It is half as fast as the others. An airport would be its end, but there are none yet. */
+			/* It is half as fast as the others. An airport is its end. */
+			if (v.stage == VisitorStage::Landed) return this->TickLostAirship(v);
 			if (this->tick % 2 == 0) Fly(*this, v);
+			this->BurnAirship(v);
 			return v.pos.z <= size_z + OUTSIDE;
 
 		case VisitorKind::SmallUfo:

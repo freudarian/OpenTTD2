@@ -54,6 +54,12 @@ enum class VehicleKind : uint8_t {
 	/* Locomotives and wagons of toyland. */
 	Dodo, Toucan, Flamingo, Cockatoo, Parakeet,
 	SugarWagon, CandyflossWagon, ToffeeWagon, BubbleVan, ColaTanker, CandyVan, ToyVan, BatteryWagon, FizzyDrinkWagon, PlasticWagon,
+	/* Aircraft. See aircraft_models.cpp. */
+	Lapwing, Stork, Hobby, Frigatebird, Pipit, Chough, Curlew, Sandpiper, Pelican, Condor, Jackdaw, Dunlin, Redshank, Crane, Gannet, Fulmar, Cormorant,
+	Bittern, Shearwater, Spoonbill, Turnstone, Egret, Fieldfare, Redwing, Waxwing, Nightjar, BeeEater, Hoopoe, Ibis, Lammergeier, Needletail, Bustard, Tropicbird,
+	Budgerigar, Canary, Lovebird, Cassowary, Roadrunner,
+	HummingbirdHelicopter, SunbirdHelicopter, HornbillHelicopter,
+	MailHold, ///< Room for mail in an aircraft with passengers. Nobody can buy it.
 	End
 };
 
@@ -62,6 +68,7 @@ constexpr VehicleKind FIRST_ROAD_KIND = VehicleKind::RobinBus;
 constexpr VehicleKind AFTER_ROAD_KINDS = VehicleKind::Raven; ///< Trains again.
 constexpr VehicleKind FIRST_LATER_TRUCK = VehicleKind::GoldTruck1, LAST_LATER_TRUCK = VehicleKind::AvocetTram;
 constexpr VehicleKind FIRST_LAST_TRAIN = VehicleKind::Dodo; ///< Trains once more.
+constexpr VehicleKind FIRST_AIRCRAFT = VehicleKind::Lapwing, LAST_AIRCRAFT = VehicleKind::HornbillHelicopter;
 
 constexpr uint8_t ClimateBit(Climate climate) { return static_cast<uint8_t>(1 << static_cast<uint8_t>(climate)); }
 
@@ -82,7 +89,7 @@ constexpr uint8_t ClimatesWith(CargoType cargo)
 }
 
 /** What drives a vehicle. */
-enum class Traction : uint8_t { None, Steam, Diesel, Electric };
+enum class Traction : uint8_t { None, Steam, Diesel, Electric, Jet };
 
 /** Fixed properties of a vehicle. */
 struct VehicleSpec {
@@ -104,6 +111,12 @@ struct VehicleSpec {
 	uint8_t climates = ClimateBit(Climate::Temperate); ///< A bit for each climate in which it is sold.
 	bool tram = false;    ///< It needs tram tracks in the road.
 	uint8_t parts = 1;    ///< Of the same length, that bend where they meet. The distance of the bogies is that in one part.
+	/* Only for aircraft. */
+	uint32_t mail = 0;        ///< Mail that it carries beside the passengers.
+	double acceleration = 0;  ///< km/h in each step.
+	bool helicopter = false;
+	bool fast = false;        ///< Dangerous on a short runway.
+	double range = 0;         ///< km, or 0: it can fly everywhere. Only with GameSettings::aircraft_range.
 
 	bool IsEngine() const { return this->traction != Traction::None; }
 	/** Is there track for it? Overhead wires cannot be built yet. */
@@ -116,6 +129,12 @@ const VehicleSpec &GetVehicleSpec(VehicleKind kind);
 
 /** Is this a bus, truck or tram? */
 bool IsRoadVehicle(VehicleKind kind);
+
+/** Is this an aeroplane or helicopter? */
+constexpr bool IsAircraft(VehicleKind kind) { return kind >= FIRST_AIRCRAFT && kind <= LAST_AIRCRAFT; }
+
+/** Properties of an aircraft, or of its hold. */
+const VehicleSpec &GetAircraftSpec(VehicleKind kind);
 
 /** Properties of a bus, truck or tram. */
 const VehicleSpec &GetRoadVehicleSpec(VehicleKind kind);

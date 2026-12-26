@@ -65,6 +65,13 @@ static bool WithSetting(Tsettings &s, SettingID id, Tfunc func)
 		case SettingID::OnlyRawIndustries: return func(s.only_raw_industries, 0, 1);
 		case SettingID::TreesSpread: return func(s.trees_spread, 0, 1);
 		case SettingID::TownCargoMode: return func(s.town_cargo_mode, 0, 1);
+		case SettingID::MaxAircraft: return func(s.max_aircraft, 0, 10000);
+		case SettingID::PlaneSpeed: return func(s.plane_speed, 1, 4);
+		case SettingID::PlaneCrashes: return func(s.plane_crashes, 0, 2);
+		case SettingID::NoiseLevels: return func(s.noise_levels, 0, 1);
+		case SettingID::AirportsExpire: return func(s.airports_expire, 0, 1);
+		case SettingID::HelipadService: return func(s.helipad_service, 0, 1);
+		case SettingID::AircraftRange: return func(s.aircraft_range, 0, 1);
 		default: return false;
 	}
 }

@@ -66,6 +66,11 @@ std::string NewsText(const World &world, const NewsItem &item)
 		case NewsType::FirstTruck: return "The first truck of " + company + " rolls into " + item.place + "!";
 		case NewsType::UfoHitsVehicle: return "An UFO destroys " + item.place + " of " + company + "!";
 		case NewsType::RoadVehicleHit: return "A train hits " + item.place + " of " + company + " on a level crossing. " + (item.value == 1 ? "The driver does not survive." : std::to_string(item.value) + " people do not survive.");
+		case NewsType::FirstAircraft: return "Crowds gather as the first aircraft of " + company + " lands at " + item.place + "!";
+		case NewsType::AircraftCrash: return item.place + " of " + company + " crashes at " + item.place2 + ". " + std::to_string(item.value) + " people do not survive.";
+		case NewsType::AircraftLost: return item.place + " of " + company + " has nowhere to land, and crashes without fuel. " + std::to_string(item.value) + " people do not survive.";
+		case NewsType::AirshipCrash: return "An airship crashes at " + item.place + "! Its runway is closed.";
+		case NewsType::AircraftTooFar: return item.place + " cannot fly as far as " + item.place2 + ".";
 		case NewsType::InDebt: return company + " has run out of money.";
 		case NewsType::IndustryOpens:
 			if (IsPlantation(item.industry)) return "Young trees go into the ground at " + item.place + ".";
@@ -106,13 +111,13 @@ std::string NewsText(const World &world, const NewsItem &item)
 		case NewsType::RoadWorks: return "Traffic chaos in " + item.place + "! " + company + " pays for half a year of road works.";
 		case NewsType::ExclusiveRights: return item.place + " signs with " + company + ": for one year, nobody else may carry its passengers and cargo.";
 		case NewsType::PreviewOffered: return "The builders of the " + item.place + " offer it to " + company + " a year before anyone else.";
-		case NewsType::NewModel: return "New on the rails: the " + item.place + " is now for sale!";
+		case NewsType::NewModel: return (IsAircraft(static_cast<VehicleKind>(item.value)) ? "A new sight in the sky: the " : IsRoadVehicle(static_cast<VehicleKind>(item.value)) ? "New on the road: the " : "New on the rails: the ") + item.place + " is now for sale!";
 		case NewsType::TrainOld: return item.place + (item.value == 0 ? " is getting old." : item.value == 1 ? " is old, and will break down more often." : " is very old, and needs to be replaced urgently.");
 		case NewsType::RenewalFailed: {
 			static const char *const reasons[] = {" is no longer for sale.", " would make the train too long.", " costs too much now."};
 			return item.place + " cannot be renewed. The new model" + reasons[std::clamp(item.value, 0, 2)];
 		}
-		case NewsType::TrainInDepot: return item.place + " waits in the depot.";
+		case NewsType::TrainInDepot: return item.place + (item.link.kind == NewsLinkKind::Aircraft ? " waits in the hangar." : " waits in the depot.");
 		case NewsType::OrdersNeedWork: return item.place + (item.value == 0 ? " needs orders for at least two places." : " has the same order at the start and the end of its list.");
 		case NewsType::UfoLands: return "Something from another world lands on the railway near " + item.place + "!";
 		case NewsType::IndustryAttacked:
@@ -129,9 +134,13 @@ NewsGroup GetNewsGroup(const NewsItem &item, uint8_t viewer)
 	const bool own = viewer != 0 && (item.served >> (viewer - 1) & 1) != 0;
 	switch (item.type) {
 		case NewsType::UfoHitsVehicle:
+		case NewsType::AirshipCrash:
+		case NewsType::AircraftCrash:
+		case NewsType::AircraftLost:
 		case NewsType::RoadVehicleHit: return item.company == viewer ? NewsGroup::Accident : NewsGroup::AccidentOther;
 		case NewsType::FirstBus:
 		case NewsType::FirstTruck:
+		case NewsType::FirstAircraft:
 		case NewsType::FirstTrain: return item.company == viewer ? NewsGroup::ArrivalOwn : NewsGroup::ArrivalOther;
 		case NewsType::FirstDelivery:
 		case NewsType::RoadWorks:
@@ -143,6 +152,7 @@ NewsGroup GetNewsGroup(const NewsItem &item, uint8_t viewer)
 		case NewsType::RenewalFailed:
 		case NewsType::TrainInDepot:
 		case NewsType::OrdersNeedWork:
+		case NewsType::AircraftTooFar:
 		case NewsType::InDebt: return NewsGroup::Advice;
 		case NewsType::UfoLands:
 		case NewsType::IndustryAttacked:
@@ -213,7 +223,7 @@ void World::LinkNews(const Carrier &carrier, FacilityID station)
 {
 	NewsLink to_vehicle;
 	for (const auto &[id, c] : this->Carriers()) {
-		if (c == &carrier) to_vehicle = {this->road_vehicles.contains(id) ? NewsLinkKind::RoadVehicle : NewsLinkKind::Train, id, {}};
+		if (c == &carrier) to_vehicle = {this->LinkKindOf(id), id, {}};
 	}
 	const NewsLink to_station{NewsLinkKind::Station, station, this->facilities.at(station).pos};
 	NewsItem &item = this->news.back();

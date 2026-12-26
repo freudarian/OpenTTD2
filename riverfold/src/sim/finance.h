@@ -80,9 +80,9 @@ struct TrainResult {
 struct NetworkCosts {
 	uint32_t track_pieces = 0, signals = 0, road_pieces = 0, station_pieces = 0; ///< Of about 16 metres. Bridges and tunnels count four times.
 	Money tracks = 0; ///< With the signals.
-	Money roads = 0, stations = 0;
+	Money roads = 0, stations = 0, airports = 0;
 
-	Money Total() const { return this->tracks + this->roads + this->stations; }
+	Money Total() const { return this->tracks + this->roads + this->stations + this->airports; }
 };
 
 /** How history remembers a company with this performance. */

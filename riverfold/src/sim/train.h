@@ -50,7 +50,13 @@ enum class TrainStatus : uint8_t {
 	InDepot,
 	InQueue,         ///< Behind other vehicles on a road, or at a junction.
 	AtCrossing,      ///< A road vehicle lets a train pass.
-	Wrecked,         ///< A road vehicle that a train has hit.
+	Wrecked,         ///< A road vehicle that a train has hit, or an aircraft that crashed.
+	Taxiing,
+	TakingOff,
+	Flying,
+	Circling,        ///< The runway of the airport is not free.
+	Landing,
+	TooFar,          ///< The aircraft cannot fly that far.
 	End,
 };
 
@@ -59,16 +65,18 @@ struct Vehicle {
 	CargoType cargo_type = CargoType::Grain; ///< It can carry only this.
 	std::vector<CargoPacket> cargo;
 	VehicleLife life;
+	uint32_t hold = 0; ///< How much fits in a VehicleKind::MailHold.
 
 	Vehicle() = default;
 	explicit Vehicle(VehicleKind kind) : kind(kind), cargo_type(GetVehicleSpec(kind).cargo) {}
 
 	uint32_t Amount() const { return CountCargo(this->cargo); }
-	uint32_t Room() const { return GetVehicleSpec(this->kind).capacity - this->Amount(); }
+	uint32_t Capacity() const { return this->kind == VehicleKind::MailHold ? this->hold : GetVehicleSpec(this->kind).capacity; }
+	uint32_t Room() const { return this->Capacity() - this->Amount(); }
 	double CargoMass() const; ///< kg
 };
 
-/** What trains, buses and trucks have in common: vehicles with cargo, orders and a balance. */
+/** What trains, buses, trucks and aircraft have in common: vehicles with cargo, orders and a balance. */
 struct Carrier {
 	CompanyID owner = FIRST_COMPANY;
 	bool test = false; ///< The free test train. It shuttles between the ends of the track.

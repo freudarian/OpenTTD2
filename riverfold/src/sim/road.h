@@ -217,8 +217,8 @@ struct PadPlan {
 	double gap = 0;   ///< How far the ground beside it stays below the pad, because it cannot change there.
 };
 
-/** Level the ground below a rectangle, with slopes around it. Ground that carries something stays as it is. */
-PadPlan PlanPad(const World &world, Vec2 pos, double heading, Vec2 half_size, double height);
+/** Level the ground below a rectangle, with slopes around it that reach up to some metres away. Ground that carries something stays as it is. */
+PadPlan PlanPad(const World &world, Vec2 pos, double heading, Vec2 half_size, double height, double reach = 8);
 
 /** Trees within a distance of a rectangle. */
 std::vector<uint32_t> TreesNear(const World &world, Vec2 pos, double heading, Vec2 half_size, double space);

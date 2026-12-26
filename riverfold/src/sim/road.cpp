@@ -266,16 +266,16 @@ std::vector<uint32_t> TreesNear(const World &world, Vec2 pos, double heading, Ve
 	return trees;
 }
 
-PadPlan PlanPad(const World &world, Vec2 pos, double heading, Vec2 half_size, double height)
+PadPlan PlanPad(const World &world, Vec2 pos, double heading, Vec2 half_size, double height, double reach)
 {
 	PadPlan plan;
 	const Terrain &terrain = world.Ground();
 	const Vec2 along = FromHeading(heading), across = LeftOf(along);
-	ForSamplesNear(terrain, pos, Length(half_size) + 12, [&](uint32_t index, Vec2 p) {
+	ForSamplesNear(terrain, pos, Length(half_size) + reach + 4, [&](uint32_t index, Vec2 p) {
 		const Vec2 rel = p - pos;
 		const double dx = std::max(0.0, std::abs(Dot(rel, along)) - half_size.x), dz = std::max(0.0, std::abs(Dot(rel, across)) - half_size.z);
 		const double out = std::max(0.0, Length(Vec2{dx, dz}) - 3);
-		if (out > 8) return;
+		if (out > reach) return;
 		const int32_t before = terrain.RawHeight(index);
 		const double now = before / 1000.0;
 		const int32_t after = ToMillimetres(std::clamp(now, height - out / rules::FILL_SLOPE, height + out / rules::CUT_SLOPE));

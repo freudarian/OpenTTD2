@@ -41,6 +41,7 @@ std::vector<std::pair<TrainID, Carrier *>> World::Carriers()
 		if (!t.test) carriers.emplace_back(id, &t);
 	}
 	for (auto &[id, v] : this->road_vehicles) carriers.emplace_back(id, &v);
+	for (auto &[id, a] : this->aircraft) carriers.emplace_back(id, &a);
 	return carriers;
 }
 
@@ -53,8 +54,14 @@ std::vector<std::pair<TrainID, const Carrier *>> World::Carriers() const
 
 const Carrier *World::GetCarrier(TrainID id) const
 {
+	if (auto plane = this->aircraft.find(id); plane != this->aircraft.end()) return &plane->second;
 	auto it = this->road_vehicles.find(id);
 	return it == this->road_vehicles.end() ? static_cast<const Carrier *>(this->GetTrain(id)) : &it->second;
+}
+
+NewsLinkKind World::LinkKindOf(TrainID vehicle) const
+{
+	return this->road_vehicles.contains(vehicle) ? NewsLinkKind::RoadVehicle : this->aircraft.contains(vehicle) ? NewsLinkKind::Aircraft : NewsLinkKind::Train;
 }
 
 Carrier *World::OwnCarrier(TrainID id, CompanyID company)
@@ -123,8 +130,8 @@ CommandResult World::Run(const DemolishFacility &command, CompanyID company)
 		edit.added_facilities.emplace(command.facility, std::move(first));
 	}
 	edit.removed_facilities.emplace(*it);
-	if (this->Blocked(edit, true)) return {(it->second.IsOnRoad() ? "A vehicle is in " : "A train is in ") + it->second.name + "."};
-	const Money cost = this->mode == GameMode::Creative ? 0 : this->ConstructionPrice(it->second.IsOnRoad() ? rules::ROAD_FACILITY_DEMOLITION : rules::FACILITY_DEMOLITION);
+	if (this->Blocked(edit, true)) return {(it->second.IsAirport() ? "An aircraft is at " : it->second.IsOnRoad() ? "A vehicle is in " : "A train is in ") + it->second.name + "."};
+	const Money cost = this->mode == GameMode::Creative ? 0 : this->ConstructionPrice(it->second.IsAirport() ? AirportDemolition(it->second.airport) : it->second.IsOnRoad() ? rules::ROAD_FACILITY_DEMOLITION : rules::FACILITY_DEMOLITION);
 	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
 	edit.cost = cost;
 	this->Commit(std::move(edit));
@@ -145,12 +152,14 @@ std::vector<FacilityID> World::PlatformsOf(FacilityID station) const
 std::vector<FacilityID> World::PlatformsFor(FacilityID station, const Carrier &carrier) const
 {
 	std::vector<FacilityID> platforms = this->PlatformsOf(station);
-	const bool on_road = IsRoadVehicle(carrier.vehicles[0].kind);
+	const VehicleSpec &spec = GetVehicleSpec(carrier.vehicles[0].kind);
+	const bool on_road = IsRoadVehicle(carrier.vehicles[0].kind), flies = IsAircraft(carrier.vehicles[0].kind);
 	std::erase_if(platforms, [&](FacilityID id) {
 		auto it = this->facilities.find(id);
 		if (it == this->facilities.end()) return true;
 		const Facility &f = it->second;
-		if (GetVehicleSpec(carrier.vehicles[0].kind).tram && f.IsOnRoad() && !this->roads.Get(f.road)->tram) return true;
+		if (f.IsAirport() || flies) return f.IsAirport() != flies || !(spec.helicopter || f.AsAirport().planes);
+		if (spec.tram && f.IsOnRoad() && !this->roads.Get(f.road)->tram) return true;
 		return f.IsOnRoad() != on_road || (on_road && f.TakesCargo() && !f.Fits(carrier.vehicles[0].cargo_type));
 	});
 	return platforms;
@@ -238,6 +247,13 @@ CommandResult World::Run(const SetTrainRunning &command, CompanyID company)
 	if (t == nullptr) return {"There is no such vehicle."};
 	auto road = this->road_vehicles.find(command.train);
 	if (road != this->road_vehicles.end() && road->second.wreck_ticks > 0) return {"This vehicle was hit by a train."};
+	if (auto plane = this->aircraft.find(command.train); plane != this->aircraft.end()) {
+		if (plane->second.crash_ticks > 0) return {"This aircraft crashed."};
+		if (!command.running && plane->second.IsInFlight()) return {"It cannot stop in the air."};
+		t->running = command.running;
+		if (!command.running) t->clock.ForgetDistance();
+		return {};
+	}
 	t->running = command.running;
 	t->to_depot = false;
 	if (!command.running) t->clock.ForgetDistance();
@@ -249,6 +265,7 @@ CommandResult World::Run(const BuyTrain &command, CompanyID company)
 	if (command.engine >= VehicleKind::End || !GetVehicleSpec(command.engine).IsEngine()) return {"Choose a locomotive."};
 	if (command.wagon >= VehicleKind::End || GetVehicleSpec(command.wagon).IsEngine()) return {"Choose a wagon."};
 	if (IsRoadVehicle(command.engine) || IsRoadVehicle(command.wagon)) return {"Buses and trucks cannot run on rails."};
+	if (IsAircraft(command.engine) || command.wagon >= FIRST_AIRCRAFT) return {"Aircraft do not run on rails."};
 	/* A railcar carries passengers by itself. */
 	const uint32_t fewest = GetVehicleSpec(command.engine).capacity > 0 ? 0 : 1;
 	if (command.wagons < fewest || command.wagons > rules::MAX_WAGONS) return {"A train has 1 to 4 wagons."};
@@ -296,6 +313,13 @@ CommandResult World::Run(const SellTrain &command, CompanyID company)
 		this->RemoveRoadVehicle(command.train);
 		return {{}, -value};
 	}
+	if (auto it = this->aircraft.find(command.train); it != this->aircraft.end() && it->second.owner == company) {
+		if (!it->second.InHangar()) return {"Aircraft can only be sold in a hangar."};
+		const Money value = it->second.value;
+		this->Book(company, LedgerKind::Vehicles, value);
+		this->RemoveAircraft(command.train);
+		return {{}, -value};
+	}
 	Train *t = this->OwnTrain(command.train, company);
 	if (t == nullptr) return {"There is no train."};
 	if (t->depot == INVALID_ID) return {"A train can only be sold in a depot."};
@@ -312,6 +336,7 @@ CommandResult World::Run(const SellTrain &command, CompanyID company)
 CommandResult World::Run(const SendToDepot &command, CompanyID company)
 {
 	if (auto it = this->road_vehicles.find(command.train); it != this->road_vehicles.end() && it->second.owner == company) return this->SendRoadVehicleToDepot(it->second);
+	if (auto it = this->aircraft.find(command.train); it != this->aircraft.end() && it->second.owner == company) return this->SendAircraftToHangar(it->second);
 	Train *t = this->OwnTrain(command.train, company);
 	if (t == nullptr) return {"There is no train."};
 	if (t->depot != INVALID_ID) return {"This train is in a depot already."};
@@ -507,7 +532,7 @@ void World::Arrive(Carrier &train, FacilityID platform)
 		this->facilities.at(platform).arrivals++;
 	}
 	if (first) {
-		this->AddNews(kind == FacilityKind::BusStop ? NewsType::FirstBus : kind == FacilityKind::TruckStop ? NewsType::FirstTruck : NewsType::FirstTrain, train.owner, f.name);
+		this->AddNews(kind == FacilityKind::Airport ? NewsType::FirstAircraft : kind == FacilityKind::BusStop ? NewsType::FirstBus : kind == FacilityKind::TruckStop ? NewsType::FirstTruck : NewsType::FirstTrain, train.owner, f.name);
 		this->LinkNews(train, id);
 	}
 	train.at_station = id;
@@ -592,6 +617,7 @@ uint32_t World::ReservedCargo(const Carrier &train, CargoType cargo) const
 	const Facility &station = this->facilities.at(train.at_station);
 	if (station.IsOnRoad() || !station.places.empty()) count(this->road_vehicles);
 	if (!station.places.empty()) count(this->trains);
+	if (station.Has(FacilityKind::Airport)) count(this->aircraft);
 	return reserved;
 }
 
@@ -624,6 +650,7 @@ bool World::HandleCargo(Carrier &train)
 	Order order = train.orders[train.current_order];
 	if (order.station != id) order = Order{id}; // A stop on the way.
 	Facility &station = this->facilities.at(id);
+	const uint32_t load_amount = rules::LOAD_AMOUNT * (IsAircraft(train.vehicles[0].kind) ? 4 : 1); // As in OpenTTD.
 	train.stop_ticks++;
 
 	if (order.unload != OrderUnload::None && !train.clock.emptied) {
@@ -643,7 +670,7 @@ bool World::HandleCargo(Carrier &train)
 			const bool wanted = order.unload != OrderUnload::Transfer && (user != this->industries.end() || this->Consumes(station, packet->cargo));
 			if (!wanted && order.unload == OrderUnload::IfPossible) continue;
 
-			uint32_t amount = rules::LOAD_AMOUNT;
+			uint32_t amount = load_amount;
 			IndustryStore *store = nullptr;
 			if (wanted && user != this->industries.end()) {
 				store = &*std::find_if(user->inputs.begin(), user->inputs.end(), [&](const IndustryStore &s) { return s.cargo == packet->cargo; });
@@ -694,14 +721,14 @@ bool World::HandleCargo(Carrier &train)
 		}
 		if (next != nullptr) {
 			train.status = TrainStatus::Loading;
-			if (train.stop_ticks % rules::LOAD_TICKS == 0) MovePackets(station.Cargo(next->cargo_type).packets, next->cargo, std::min(next->Room(), rules::LOAD_AMOUNT));
+			if (train.stop_ticks % rules::LOAD_TICKS == 0) MovePackets(station.Cargo(next->cargo_type).packets, next->cargo, std::min(next->Room(), load_amount));
 			return false;
 		}
 		if (room && order.load == OrderLoad::FullAny) {
 			/* Is there a kind of cargo for which every wagon is full? */
 			std::array<uint32_t, CARGO_TYPES> wagons{}, full{};
 			for (const Vehicle &v : train.vehicles) {
-				if (GetVehicleSpec(v.kind).capacity == 0) continue;
+				if (v.Capacity() == 0) continue;
 				wagons[static_cast<size_t>(v.cargo_type)]++;
 				if (v.Room() == 0) full[static_cast<size_t>(v.cargo_type)]++;
 			}
@@ -873,6 +900,7 @@ void World::Tick()
 	for (const auto &[id, t] : this->Carriers()) this->PruneOrders(*t);
 	for (auto &[id, t] : this->trains) this->TickTrain(id, t);
 	this->TickRoadVehicles();
+	this->TickAllAircraft();
 	this->TickMonth();
 	this->TickTowns();
 }

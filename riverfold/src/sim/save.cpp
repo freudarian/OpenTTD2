@@ -363,9 +363,9 @@ struct SaveAccess {
 		io(f.town);
 	}
 
-	/** What Carrier adds to the vehicles, the same as for trains. */
+	/** What buses, trucks and aircraft have in common. */
 	template <typename Tio>
-	static void RoadVehicleState(Tio &io, RoadVehicle &v)
+	static void CarrierState(Tio &io, Carrier &v)
 	{
 		v.vehicles.resize(io.Count(v.vehicles.size()));
 		for (Vehicle &part : v.vehicles) {
@@ -397,7 +397,12 @@ struct SaveAccess {
 		io(v.built);
 		io(v.trips);
 		io(v.waited);
+	}
 
+	template <typename Tio>
+	static void RoadVehicleState(Tio &io, RoadVehicle &v)
+	{
+		CarrierState(io, v);
 		auto lane = [&io](RoadLane &l) {
 			io(l.road);
 			io(l.reversed);
@@ -416,6 +421,81 @@ struct SaveAccess {
 		MechanicsAccess::OnTheWay(io, v);
 		io(v.last_stop);
 		if (io.version >= FLEET_SAVE_VERSION) io(v.life.own_service_days);
+		if (io.version >= AIRCRAFT_SAVE_VERSION) io(v.life.service_percent);
+	}
+
+	template <typename Tio>
+	static void AircraftState(Tio &io, Aircraft &a)
+	{
+		CarrierState(io, a);
+		MechanicsAccess::OnTheWay(io, a);
+		io(a.life.own_service_days);
+		io(a.life.service_percent);
+		for (Vehicle &v : a.vehicles) io(v.hold);
+		for (double *d : {&a.pos.x, &a.pos.y, &a.pos.z, &a.heading}) io(*d);
+		io(a.airport);
+		for (uint8_t *n : {&a.place, &a.previous, &a.rotor}) io(*n);
+		io(a.goal);
+		for (bool *b : {&a.at_rest, &a.too_far}) io(*b);
+		io(a.crash_ticks);
+	}
+
+	static bool IsSane(const World &w, const Aircraft &a)
+	{
+		if (a.vehicles.size() != 2 || !IsAircraft(a.vehicles[0].kind) || a.vehicles[1].kind != VehicleKind::MailHold) return false;
+		for (const std::vector<CargoPacket> *packets : {&a.vehicles[0].cargo, &a.vehicles[1].cargo, &a.unloaded}) {
+			if (std::any_of(packets->begin(), packets->end(), [](const CargoPacket &p) { return p.cargo >= CargoType::End; })) return false;
+		}
+		for (const Vehicle &v : a.vehicles) {
+			if (v.cargo_type >= CargoType::End || v.hold > 10000 || v.Amount() > v.Capacity()) return false;
+		}
+		if (a.owner == 0 || a.owner > w.companies.size() || a.status >= TrainStatus::End || a.current_order > a.orders.size() || (a.at_station != INVALID_ID && !w.facilities.contains(a.at_station))) return false;
+		if (!(std::abs(a.pos.x) < LIMIT && std::abs(a.pos.y) < 10000 && std::abs(a.pos.z) < LIMIT && std::abs(a.heading) < 10 && a.speed >= 0 && a.speed < 2000)) return false;
+		/* Someone in the air can have an airport that is gone. */
+		auto airport = w.facilities.find(a.airport);
+		if (airport == w.facilities.end() || !airport->second.IsAirport()) return a.goal == AirportGoal::Flying;
+		const AirportSpec &spec = airport->second.AsAirport();
+		if (a.goal == AirportGoal::Any || a.goal >= AirportGoal::End || a.place >= spec.places.size() || a.previous >= spec.places.size()) return false;
+		/* There must be a way on for what it wants. */
+		const auto steps = spec.StepsAt(a.place);
+		return steps.size() == 1 || std::any_of(steps.begin(), steps.end(), [&a](const AirportStep &s) { return s.goal == a.goal || s.goal == AirportGoal::Any; });
+	}
+
+	/** Airports, aircraft, and what their companies choose for them. */
+	template <typename Tio>
+	static bool AllAircraft(Tio &io, World &w)
+	{
+		if (io.version < AIRCRAFT_SAVE_VERSION) return true;
+		for (auto &[id, f] : w.facilities) {
+			if (!f.IsAirport()) continue;
+			io(f.airport);
+			io(f.blocks);
+			if constexpr (std::is_same_v<Tio, Reader>) {
+				if (f.airport >= AirportKind::End) return false;
+			}
+		}
+		for (Company &c : w.companies) {
+			io(c.aircraft_bought);
+			io(c.aircraft_service_days);
+			io(c.aircraft_service_percent);
+		}
+		const uint32_t count = io.Count(w.aircraft.size());
+		if constexpr (std::is_same_v<Tio, Reader>) {
+			for (uint32_t i = 0; i < count; i++) {
+				TrainID id;
+				io(id);
+				Aircraft a;
+				AircraftState(io, a);
+				if (io.Failed() || id == INVALID_ID || w.trains.contains(id) || w.road_vehicles.contains(id) || !IsSane(w, a) || !w.aircraft.emplace(id, std::move(a)).second) return false;
+			}
+			return !io.Failed();
+		} else {
+			for (auto &[id, a] : w.aircraft) {
+				io(id);
+				AircraftState(io, a);
+			}
+			return true;
+		}
 	}
 
 	static bool IsSane(const World &w, const RoadVehicle &v)
@@ -914,6 +994,7 @@ struct SaveAccess {
 		WriteTowns(io, w);
 		MechanicsAccess::State(io, w);
 		RoadVehicles(io, w);
+		AllAircraft(io, w);
 		return std::move(io.data);
 	}
 
@@ -960,8 +1041,8 @@ struct SaveAccess {
 		for (const auto &[id, f] : w.facilities) {
 			const TrackSection *s = w.GetSection(f.section);
 			const Road *road = w.roads.Get(f.road);
-			if (id == INVALID_ID || f.kind >= FacilityKind::End || !is_company(f.owner) || (f.IsOnRoad() ? road == nullptr : s == nullptr)) return false;
-			if (!(f.from >= 0 && f.to > f.from && f.to <= (f.IsOnRoad() ? road->Length() : s->alignment.Length()) + 1e-6 && w.terrain.Contains(f.pos) && std::abs(f.heading) < 10 && std::abs(f.height) < 1000)) return false;
+			if (id == INVALID_ID || f.kind >= FacilityKind::End || !is_company(f.owner) || (f.IsOnRoad() ? road == nullptr : !f.IsAirport() && s == nullptr)) return false;
+			if (!(f.from >= 0 && f.to > f.from && f.to <= (f.IsAirport() ? 2 * f.AsAirport().HalfSize().x : f.IsOnRoad() ? road->Length() : s->alignment.Length()) + 1e-6 && w.terrain.Contains(f.pos) && std::abs(f.heading) < 10 && std::abs(f.height) < 1000)) return false;
 		}
 		auto is_cargo = [](const std::vector<CargoPacket> &packets) { return std::all_of(packets.begin(), packets.end(), [](const CargoPacket &p) { return p.cargo < CargoType::End; }); };
 		for (const auto &[id, f] : w.facilities) {
@@ -979,7 +1060,7 @@ struct SaveAccess {
 		for (const auto &[id, t] : w.trains) {
 			if (id == INVALID_ID || t.vehicles.empty() || t.route.empty() || std::abs(t.direction) != 1 || t.status >= TrainStatus::End || !is_company(t.owner)) return false;
 			for (const Vehicle &v : t.vehicles) {
-				if (v.kind >= VehicleKind::End || v.cargo_type >= CargoType::End || !is_cargo(v.cargo) || v.Amount() > GetVehicleSpec(v.kind).capacity) return false;
+				if (v.kind >= VehicleKind::End || v.cargo_type >= CargoType::End || !is_cargo(v.cargo) || v.Amount() > v.Capacity()) return false;
 			}
 			if (!is_cargo(t.unloaded)) return false;
 			for (const RouteLeg &leg : t.route) {
@@ -1051,7 +1132,7 @@ struct SaveAccess {
 		/* Version 8 had no towns yet. */
 		if (io.Failed() || (io.version >= 7 && io.version != 8 && !ReadTowns(io, *w))) return nullptr;
 		if (!io.Failed()) MechanicsAccess::State(io, *w);
-		if (io.Failed() || !RoadVehicles(io, *w)) return nullptr;
+		if (io.Failed() || !RoadVehicles(io, *w) || !AllAircraft(io, *w)) return nullptr;
 		if (io.version < ROAD_VEHICLES_SAVE_VERSION) {
 			for (auto &[id, f] : w->facilities) f.town = TownNear(*w, f.pos, 1e9);
 		}
@@ -1116,6 +1197,12 @@ uint64_t World::QuickHash() const
 		add(t.position);
 		add(t.speed);
 		add(t.Amount());
+	}
+	for (const auto &[id, a] : this->aircraft) {
+		add(a.pos.x);
+		add(a.pos.y);
+		add(a.speed);
+		add(a.Amount());
 	}
 	for (const auto &[id, v] : this->road_vehicles) {
 		add(v.at);

@@ -13,6 +13,7 @@
 #include "fields.h"
 #include "finance.h"
 #include "disaster.h"
+#include "aircraft.h"
 #include "planner.h"
 #include "road.h"
 #include "road_vehicle.h"
@@ -88,7 +89,7 @@ struct SellVehicle { TrainID train; uint32_t index; };
 struct MoveVehicle { TrainID train; uint32_t from; uint32_t to; };
 struct RenameTrain { TrainID train; std::string name; };
 struct SetServiceDays { TrainID train; uint32_t days; bool own = true; bool percent = false; }; ///< Not own: follow the choice of the company. Percent: days is the part of the reliability that it may lose.
-struct SetCompanyServiceDays { bool road; uint32_t days; bool percent = false; }; ///< For all trains, or for all buses and trucks.
+struct SetCompanyServiceDays { bool road; uint32_t days; bool percent = false; bool aircraft = false; }; ///< For all trains, for all buses and trucks, or for all aircraft.
 struct PassRedSignal { TrainID train; bool pass = true; };  ///< Let a train go on at the next red signal, on sight.
 struct RunVehiclesIn { uint32_t place; bool running; };     ///< Start or stop all vehicles in a depot or group.
 struct SellVehiclesIn { FacilityID depot; };                ///< All that stand still there.
@@ -99,6 +100,7 @@ struct CloseCompany { CompanyID company; }; ///< Sell everything that a company 
 struct ReplaceModel { ReplaceRule rule; }; ///< The same model twice ends the rule for it.
 struct SetRenewal { RenewSettings settings; };
 struct BuyRoadVehicle { FacilityID depot; VehicleKind kind = VehicleKind::RobinBus; };
+struct BuyAircraft { FacilityID airport; VehicleKind kind = VehicleKind::Lapwing; };
 struct SetRoadDirection { RoadID road; int8_t one_way = 0; }; ///< As Road::one_way.
 struct SetTramTracks { RoadID road; bool tram = true; }; ///< Lay tram tracks in a road, or take them out.
 struct RenameTown { TownID town; std::string name; };
@@ -151,7 +153,7 @@ using Command = std::variant<BuildTrack, TerrainBrush, DemolishTrack, PlaceTrain
 	InsertOrder, DeleteOrder, MoveOrder, ChangeOrder, CopyOrders, CloneTrain, SetTimetable, StartTimetable, MeasureTimetable, ForgetLateness, CreateGroup, ChangeGroup, DeleteGroup, AddToGroup,
 	RenameFacility, BuyLand, SellLand, PlaceSign, ChangeSign, MoveSign,
 	BuyRoadVehicle, TurnRoadVehicle, SetRoadDirection, SetTramTracks, RenameTown, PlaceHouse, PlaceHouses, ExpandTown, DeleteTown, PlantTrees,
-	SetCompanyServiceDays, PassRedSignal, RunVehiclesIn, SellVehiclesIn, RenewVehiclesIn, SetManagerFace, SetPaint, CloseCompany>;
+	SetCompanyServiceDays, PassRedSignal, RunVehiclesIn, SellVehiclesIn, RenewVehiclesIn, SetManagerFace, SetPaint, CloseCompany, BuyAircraft>;
 
 namespace rules {
 	constexpr double PLOT_SIZE = 16;       ///< Metres, of each side of the land that companies buy.
@@ -273,6 +275,10 @@ public:
 	const Train *GetTrain(TrainID id) const;
 	/** Buses and trucks. Most commands for trains also work for them, with their number. */
 	const std::map<TrainID, RoadVehicle> &RoadVehicles() const { return this->road_vehicles; }
+	/** Aeroplanes and helicopters. Most commands for trains also work for them, with their number. */
+	const std::map<TrainID, Aircraft> &Planes() const { return this->aircraft; }
+	uint32_t NoiseAt(TownID town) const; ///< Of all airports that belong to a town.
+	uint32_t MostNoise(TownID town) const; ///< That its council allows.
 	/** Vehicles with their front on a lane. */
 	const std::vector<TrainID> &VehiclesOn(RoadLane lane) const { return this->traffic.On(lane); }
 	/** Step of the last delivery to a station, if there was one. */
@@ -281,8 +287,8 @@ public:
 		auto it = this->last_unloaded.find(station);
 		return it == this->last_unloaded.end() ? std::nullopt : std::optional(it->second);
 	}
-	const Carrier *GetCarrier(TrainID id) const; ///< Train, bus or truck.
-	std::vector<std::pair<TrainID, const Carrier *>> Carriers() const; ///< All trains, buses and trucks, but no test trains.
+	const Carrier *GetCarrier(TrainID id) const; ///< Train, bus, truck or aircraft.
+	std::vector<std::pair<TrainID, const Carrier *>> Carriers() const; ///< All trains, buses, trucks and aircraft, but no test trains.
 	/** For each of Roads().Crossings(): are the lights on? */
 	const std::vector<CrossingState> &CrossingStates() const { return this->crossing_states; }
 	/** Stops and road depots, with the road that they stand on. */
@@ -517,6 +523,7 @@ private:
 	RoadNetwork roads;
 	std::map<RoadID, uint64_t> road_works;
 	std::map<TrainID, RoadVehicle> road_vehicles; ///< Their numbers are different from those of the trains.
+	std::map<TrainID, Aircraft> aircraft; ///< Their numbers are different from those of all others.
 	std::map<TownID, Town> towns;
 	std::map<HouseID, House> houses;
 	/* These follow from the rest. */
@@ -550,6 +557,7 @@ private:
 	void AddNews(NewsType type, CompanyID company, std::string place, Money amount = 0, CargoType cargo = CargoType::Grain);
 	void AddNews(NewsItem item);
 	void LinkNews(const Carrier &carrier, FacilityID station);
+	NewsLinkKind LinkKindOf(TrainID vehicle) const;
 	void DeleteNewsAbout(NewsLinkKind kind, uint32_t id);
 	void TickNewsDay();
 	bool HasCompany(CompanyID company) const { return company >= 1 && company <= this->companies.size() && !this->companies[company - 1u].gone; }
@@ -702,6 +710,8 @@ private:
 	void TickCrossings();
 	void WreckRoadVehicle(TrainID id, RoadVehicle &v, NewsType cause);
 	bool ChaseVehicle(Visitor &ufo);
+	void BurnAirship(Visitor &v);
+	bool TickLostAirship(Visitor &v);
 	void RemoveRoadVehicle(TrainID id);
 	double RoomAhead(TrainID id, const RoadVehicle &v, double sight, TrainID &leader) const;
 	bool GivesWay(TrainID id, const RoadVehicle &v) const;
@@ -714,6 +724,33 @@ private:
 	void TickRoadVehicle(TrainID id, RoadVehicle &v);
 	void TickRoadVehicles();
 	CommandResult SendRoadVehicleToDepot(RoadVehicle &v);
+	/** Where an aircraft wants to go. */
+	struct FlightGoal {
+		FacilityID airport = INVALID_ID; ///< Nowhere if INVALID_ID.
+		bool hangar = false;             ///< Or a stand.
+	};
+	FacilityID HangarFor(const Aircraft &a) const;
+	bool CanLandAt(const Aircraft &a, const Facility &airport) const;
+	FlightGoal WhereTo(TrainID id, Aircraft &a);
+	Facility *AirportOf(const Aircraft &a);
+	void HeadFor(Aircraft &a, FacilityID airport);
+	bool MoveAircraft(Aircraft &a);
+	bool IsBlocked(Aircraft &a, const AirportStep &step);
+	bool TakeBlocks(Aircraft &a, const AirportStep &step);
+	bool FindStand(Aircraft &a);
+	bool TakeStand(Aircraft &a, size_t first, size_t last);
+	void NextStep(TrainID id, Aircraft &a, FlightGoal goal);
+	void DecideAtPlace(TrainID id, Aircraft &a, FlightGoal goal);
+	void EnterHangar(TrainID id, Aircraft &a, FlightGoal goal);
+	void PlanAircraftService(Aircraft &a);
+	void RenewAircraft(TrainID id, Aircraft &a);
+	bool MayCrash(const Aircraft &a);
+	void CrashAircraft(TrainID id, Aircraft &a);
+	bool TickWreck(Aircraft &a);
+	void TickAircraft(TrainID id, Aircraft &a);
+	void TickAllAircraft();
+	void RemoveAircraft(TrainID id);
+	CommandResult SendAircraftToHangar(Aircraft &a);
 	std::string RoadInUse(const std::map<RoadID, Road> &gone, const std::map<RoadID, Road> &added) const;
 	void FollowRoads(const std::map<RoadID, Road> &gone, const std::map<RoadID, Road> &added);
 	void Arrive(Carrier &train, FacilityID platform);
@@ -758,6 +795,7 @@ private:
 	CommandResult Run(const PlantTrees &command, CompanyID company);
 	CommandResult Run(const SetCompanyServiceDays &command, CompanyID company);
 	CommandResult Run(const CloseCompany &command, CompanyID company);
+	CommandResult Run(const BuyAircraft &command, CompanyID company);
 	CommandResult Run(const PassRedSignal &command, CompanyID company);
 	CommandResult Run(const RunVehiclesIn &command, CompanyID company);
 	CommandResult Run(const SellVehiclesIn &command, CompanyID company);

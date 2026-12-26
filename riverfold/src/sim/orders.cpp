@@ -367,8 +367,14 @@ std::string World::CheckOrder(const Order &order, const Carrier &carrier) const
 	if (order.kind >= OrderKind::End || order.depot >= DepotAction::End || order.stop >= StopPlace::End) return "This order is not possible.";
 	if (order.kind == OrderKind::Depot && order.station == INVALID_ID) return {};
 	auto it = this->facilities.find(order.station);
-	const bool on_road = IsRoadVehicle(carrier.vehicles[0].kind), found = it != this->facilities.end() && it->second.owner == carrier.owner;
-	if (order.kind == OrderKind::Depot) {
+	const bool on_road = IsRoadVehicle(carrier.vehicles[0].kind), flies = IsAircraft(carrier.vehicles[0].kind), found = it != this->facilities.end() && it->second.owner == carrier.owner;
+	if (flies) {
+		if (!found || (order.kind == OrderKind::Station && !it->second.IsStation())) return "Choose one of your own airports.";
+		if (order.via) return "Aircraft cannot only pass an airport.";
+		const std::vector<FacilityID> airports = this->PlatformsFor(order.station, carrier);
+		if (airports.empty()) return it->second.Has(FacilityKind::Airport) ? "Aeroplanes cannot land there. They need a runway." : "There is no airport at this station.";
+		if (order.kind == OrderKind::Depot && !this->facilities.at(airports[0]).HasHangar()) return "This airport has no hangar.";
+	} else if (order.kind == OrderKind::Depot) {
 		if (!found || it->second.kind != (on_road ? FacilityKind::RoadDepot : FacilityKind::Depot)) return on_road ? "Choose one of your own road depots." : "Choose one of your own depots.";
 	} else if (found && it->second.kind == FacilityKind::Waypoint) {
 		if (on_road) return "Only trains can go past a waypoint.";
@@ -547,7 +553,7 @@ CommandResult World::Run(const CloneTrain &command, CompanyID company)
 	if (from == nullptr || from->test) return {"There is no such vehicle."};
 	std::vector<VehicleKind> kinds;
 	for (const Vehicle &v : from->vehicles) kinds.push_back(v.kind);
-	const CommandResult result = IsRoadVehicle(kinds[0]) ? this->Run(BuyRoadVehicle{command.depot, kinds[0]}, company) : this->BuildTrain(command.depot, kinds, company);
+	const CommandResult result = IsAircraft(kinds[0]) ? this->Run(BuyAircraft{command.depot, kinds[0]}, company) : IsRoadVehicle(kinds[0]) ? this->Run(BuyRoadVehicle{command.depot, kinds[0]}, company) : this->BuildTrain(command.depot, kinds, company);
 	if (!result.Succeeded()) return result;
 	Carrier &t = *this->OwnCarrier(result.id, company);
 	from = this->OwnCarrier(command.train, company);

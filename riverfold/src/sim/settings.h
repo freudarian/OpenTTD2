@@ -93,6 +93,13 @@ struct GameSettings {
 	uint8_t feeder_share = 75;      ///< Per cent of the income of a leg that a vehicle gets when it transfers cargo.
 	uint16_t max_trains = 500;      ///< Of each company.
 	uint16_t max_road_vehicles = 500;
+	uint16_t max_aircraft = 200;
+	uint8_t plane_speed = 4;        ///< Aircraft move this many times slower than their speed. Otherwise they are too fast for the map.
+	uint8_t plane_crashes = 2;      ///< 0: only fast aircraft on short runways crash, 1: fewer, 2: normal.
+	bool noise_levels = false;      ///< Do councils look at the noise of airports? Otherwise each town only allows two.
+	bool airports_expire = true;    ///< Can old kinds of airports no longer be built?
+	bool helipad_service = true;    ///< Do helicopters get a service at each helipad?
+	bool aircraft_range = false;    ///< Can aircraft only fly a certain distance?
 	bool service_without_breakdowns = false; ///< Do vehicles visit depots for a service when nothing ever breaks down?
 	bool improved_loading = true;   ///< Do vehicles that came first get the cargo first?
 	uint8_t station_spread = 12;    ///< Tiles of 16 metres.
@@ -107,7 +114,8 @@ enum class SettingID : uint8_t {
 	Breakdowns, NeverExpire, Disasters, EndYear, CostlyNetworks, InfiniteMoney,
 	TownGrowth, Councils, TownStreets, TownCrossings, CrossCompetitors, FoundTowns, PlaceHouses, Bribes, ExclusiveRights, PayForBuildings, PayForRoadWorks, DriveLeft,
 	ConstructionCosts, RunningCosts, TownCargo, IndustryCargo, CargoAging, FeederShare, MaxTrains, MaxRoadVehicles, ServiceWithoutBreakdowns, ImprovedLoading, StationSpread, FreightWeight,
-	SeveralIndustries, OnlyRawIndustries, TreesSpread, TownCargoMode, End
+	SeveralIndustries, OnlyRawIndustries, TreesSpread, TownCargoMode,
+	MaxAircraft, PlaneSpeed, PlaneCrashes, NoiseLevels, AirportsExpire, HelipadService, AircraftRange, End
 };
 
 /** Set a value. @return False if it is out of range. */

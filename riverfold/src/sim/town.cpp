@@ -884,8 +884,8 @@ void World::AddFacility(FacilityID id, const Facility &facility)
 {
 	Facility &f = this->facilities.emplace(id, facility).first->second;
 	if (f.IsOnRoad()) this->road_facilities.emplace(f.road, id);
-	if (f.kind == FacilityKind::RoadDepot) {
-		ForSamplesInBox(this->terrain, f.pos, f.heading, ROAD_DEPOT_HALF_SIZE, [this](int x, int z) {
+	if (f.kind == FacilityKind::RoadDepot || f.IsAirport()) {
+		ForSamplesInBox(this->terrain, f.pos, f.heading, f.IsAirport() ? f.AsAirport().HalfSize() : ROAD_DEPOT_HALF_SIZE, [this](int x, int z) {
 			this->ChangeLock(x, z, 1);
 			return true;
 		});
@@ -895,8 +895,8 @@ void World::AddFacility(FacilityID id, const Facility &facility)
 void World::RemoveFacility(FacilityID id)
 {
 	const Facility &f = this->facilities.at(id);
-	if (f.kind == FacilityKind::RoadDepot) {
-		ForSamplesInBox(this->terrain, f.pos, f.heading, ROAD_DEPOT_HALF_SIZE, [this](int x, int z) {
+	if (f.kind == FacilityKind::RoadDepot || f.IsAirport()) {
+		ForSamplesInBox(this->terrain, f.pos, f.heading, f.IsAirport() ? f.AsAirport().HalfSize() : ROAD_DEPOT_HALF_SIZE, [this](int x, int z) {
 			this->ChangeLock(x, z, -1);
 			return true;
 		});

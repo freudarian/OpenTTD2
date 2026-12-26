@@ -195,6 +195,7 @@ NetworkCosts World::GetNetworkCosts(CompanyID company) const
 		return this->RunningPrice(static_cast<Money>(price * number * (1 + root) * scale::PRICE_LEVEL));
 	};
 	NetworkCosts n;
+	uint32_t airport_upkeep = 0;
 	for (const auto &[id, s] : this->sections) {
 		if (s.owner == company) n.track_pieces += pieces(s.alignment.Length(), s.spans);
 	}
@@ -203,11 +204,16 @@ NetworkCosts World::GetNetworkCosts(CompanyID company) const
 		if (r.owner == company) n.road_pieces += 2 * (static_cast<uint32_t>(r.Length() / PIECE) + 1);
 	}
 	for (const auto &[id, f] : this->facilities) {
+		if (f.owner == company && f.IsAirport()) {
+			airport_upkeep += f.AsAirport().upkeep;
+			continue;
+		}
 		if (f.owner == company) (f.TakesCargo() ? n.station_pieces : f.IsOnRoad() ? n.road_pieces : n.track_pieces) += f.kind == FacilityKind::Station ? STATION_PIECES : f.kind == FacilityKind::RoadDepot ? 2 : 1;
 	}
 	n.tracks = cost(RAIL, n.track_pieces) + cost(SIGNAL, n.signals);
 	n.roads = cost(ROAD, n.road_pieces);
 	n.stations = cost(STATION, n.station_pieces);
+	n.airports = this->RunningPrice(Money{airport_upkeep} * 5000 / 8 * scale::PRICE_LEVEL);
 	return n;
 }
 
@@ -326,7 +332,7 @@ void World::TickYear()
 		result.at_new_year = t.income - t.costs;
 		if (result.last_year >= 0 || this->tick - t.built < uint64_t{rules::PROFIT_YEARS} * calendar::YEAR) continue;
 		NewsItem item{this->tick, NewsType::TrainLosesMoney, t.owner, t.name, result.last_year};
-		item.link = {this->road_vehicles.contains(id) ? NewsLinkKind::RoadVehicle : NewsLinkKind::Train, id, {}};
+		item.link = {this->LinkKindOf(id), id, {}};
 		this->AddNews(std::move(item));
 	}
 }
@@ -488,6 +494,11 @@ void World::TransferCompany(CompanyID from, CompanyID to)
 			if (v.owner == from) sold.push_back(id);
 		}
 		for (TrainID id : sold) this->RemoveRoadVehicle(id);
+		sold.clear();
+		for (const auto &[id, a] : this->aircraft) {
+			if (a.owner == from) sold.push_back(id);
+		}
+		for (TrainID id : sold) this->RemoveAircraft(id);
 		Edit edit;
 		edit.company = from;
 		for (const auto &[id, f] : this->facilities) {
@@ -513,6 +524,11 @@ void World::TransferCompany(CompanyID from, CompanyID to)
 			if (v.owner != from) continue;
 			v.owner = to;
 			v.name = v.Prefix() + std::to_string(++this->Owner(to).road_vehicles_bought);
+		}
+		for (auto &[id, a] : this->aircraft) {
+			if (a.owner != from) continue;
+			a.owner = to;
+			a.name = a.Prefix() + std::to_string(++this->Owner(to).aircraft_bought);
 		}
 		this->roads.ChangeOwner(from, to);
 		for (auto &[id, f] : this->facilities) {

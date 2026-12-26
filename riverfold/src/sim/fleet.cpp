@@ -25,6 +25,9 @@ std::vector<TrainID> World::VehiclesIn(FacilityID depot, bool standing) const
 	for (const auto &[id, v] : this->road_vehicles) {
 		if (v.InDepot() && v.depot == depot && !(standing && v.running)) found.push_back(id);
 	}
+	for (const auto &[id, a] : this->aircraft) {
+		if (a.InHangar() && a.airport == depot && !(standing && a.running)) found.push_back(id);
+	}
 	return found;
 }
 
@@ -34,12 +37,13 @@ CommandResult World::Run(const SetCompanyServiceDays &command, CompanyID company
 	if (command.percent && !IsServicePercent(command.days)) return {"Choose 5 to 90 per cent."};
 	if (!command.percent && !IsServiceTime(command.days)) return {"Choose 5 to 800 days, or 0 for never."};
 	Company &c = this->Owner(company);
-	uint32_t &days = command.road ? c.road_service_days : c.train_service_days;
-	uint8_t &percent = command.road ? c.road_service_percent : c.train_service_percent;
+	uint32_t &days = command.aircraft ? c.aircraft_service_days : command.road ? c.road_service_days : c.train_service_days;
+	uint8_t &percent = command.aircraft ? c.aircraft_service_percent : command.road ? c.road_service_percent : c.train_service_percent;
+	const NewsLinkKind kind = command.aircraft ? NewsLinkKind::Aircraft : command.road ? NewsLinkKind::RoadVehicle : NewsLinkKind::Train;
 	if (!command.percent) days = command.days;
 	percent = static_cast<uint8_t>(command.percent ? command.days : 0);
 	for (const auto &[id, carrier] : this->Carriers()) {
-		if (carrier->owner == company && !carrier->life.own_service_days && this->road_vehicles.contains(id) == command.road) {
+		if (carrier->owner == company && !carrier->life.own_service_days && this->LinkKindOf(id) == kind) {
 			carrier->life.service_days = days;
 			carrier->life.service_percent = percent;
 		}
@@ -64,7 +68,7 @@ CommandResult World::Run(const RunVehiclesIn &command, CompanyID company)
 {
 	std::vector<TrainID> vehicles;
 	if (auto depot = this->facilities.find(command.place); depot != this->facilities.end()) {
-		if (depot->second.owner != company || !depot->second.IsDepot()) return {"Choose one of your depots or groups."};
+		if (depot->second.owner != company || !(depot->second.IsDepot() || depot->second.HasHangar())) return {"Choose one of your depots or groups."};
 		vehicles = this->VehiclesIn(command.place, false);
 	} else if (this->OwnGroup(command.place, company) != nullptr) {
 		for (const auto &[id, carrier] : this->Carriers()) {
@@ -84,7 +88,7 @@ CommandResult World::Run(const RunVehiclesIn &command, CompanyID company)
 CommandResult World::Run(const SellVehiclesIn &command, CompanyID company)
 {
 	auto depot = this->facilities.find(command.depot);
-	if (depot == this->facilities.end() || depot->second.owner != company || !depot->second.IsDepot()) return {"Choose one of your depots."};
+	if (depot == this->facilities.end() || depot->second.owner != company || !(depot->second.IsDepot() || depot->second.HasHangar())) return {"Choose one of your depots."};
 	const std::vector<TrainID> vehicles = this->VehiclesIn(command.depot, true);
 	if (vehicles.empty()) return {"No vehicle stands still in this depot."};
 	Money cost = 0;
@@ -96,7 +100,7 @@ CommandResult World::Run(const SellVehiclesIn &command, CompanyID company)
 CommandResult World::Run(const RenewVehiclesIn &command, CompanyID company)
 {
 	auto depot = this->facilities.find(command.depot);
-	if (depot == this->facilities.end() || depot->second.owner != company || !depot->second.IsDepot()) return {"Choose one of your depots."};
+	if (depot == this->facilities.end() || depot->second.owner != company || !(depot->second.IsDepot() || depot->second.HasHangar())) return {"Choose one of your depots."};
 	const Money before = this->Owner(company).money;
 	for (TrainID id : this->VehiclesIn(command.depot, true)) this->RenewCarrier(id, *this->OwnCarrier(id, company));
 	return {{}, before - this->Owner(company).money};
@@ -125,6 +129,10 @@ static PaintScheme SchemeOf(const Carrier &carrier, const Vehicle &vehicle)
 {
 	const VehicleSpec &spec = GetVehicleSpec(vehicle.kind);
 	const bool people = spec.capacity > 0 && spec.cargo == CargoType::Passengers;
+	if (IsAircraft(carrier.vehicles[0].kind)) {
+		const VehicleSpec &front = GetVehicleSpec(carrier.vehicles[0].kind);
+		return front.helicopter ? PaintScheme::Helicopter : front.fast ? PaintScheme::LargePlane : PaintScheme::SmallPlane;
+	}
 	if (IsRoadVehicle(vehicle.kind)) return people ? PaintScheme::Bus : PaintScheme::Truck;
 	const bool carriage = people || spec.cargo == CargoType::Mail;
 	if (!spec.IsEngine() && !carriage) return PaintScheme::FreightWagon;
