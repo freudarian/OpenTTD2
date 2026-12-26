@@ -178,6 +178,7 @@ HeadPlan Economy::PlanHead(uint8_t company, int32_t x, int32_t y, const Outside 
 	if (low < 1.2 || place.Wet(p)) return plan.problem = "The headquarters needs dry ground.", plan;
 	if (high - low > 4) return plan.problem = "The land is too steep for the headquarters.", plan;
 	for (const House &h : place.houses) if ((h.p.XY() - p).Length() < ROUND + 9) return plan.problem = "A house is in the way.", plan;
+	if (place.buildings) for (const BuildingPtr &b : place.buildings->Near(p - Vec2{80, 80}, p + Vec2{80, 80})) if (b->Distance(p) < ROUND + 2) return plan.problem = "A house is in the way.", plan;
 	for (uint32_t id : place.net.Near(p.x - 40, p.y - 40, p.x + 40, p.y + 40)) for (Vec2 q : place.net.GetEdge(id)->line) if ((q - p).Length() < ROUND + 7.5) return plan.problem = place.net.GetEdge(id)->kind == Kind::Road ? "A road is in the way." : "A track is in the way.", plan;
 	for (const SitePtr &s : *this->sites) if (s->Distance(p) < ROUND + 3) return plan.problem = "An industry is in the way.", plan;
 	for (auto &[id, c] : this->companies) if (id != company && c.head.built && (Vec2{c.head.x / 1000.0, c.head.y / 1000.0} - p).Length() < 2 * ROUND + 3) return plan.problem = "The headquarters of " + c.name + " is in the way.", plan;

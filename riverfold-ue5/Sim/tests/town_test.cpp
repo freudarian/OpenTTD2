@@ -1,0 +1,315 @@
+// Riverfold: checks of towns: streets, houses, growth and the council.
+// town_test PART runs one part. The parts are in main().
+#include "common.h"
+
+static bool SoundTowns(const World &w, std::string &why, bool dug = false);
+static void Sound(const World &w, const char *what)
+{
+	std::string why;
+	bool ok = Healthy(w, why) && SoundTowns(w, why);
+	Check(ok, what + (" " + why));
+}
+
+static NewGame Game(uint32_t seed, int size = 6, Climate climate = Climate::Mild, Pattern pattern = Pattern::Loose)
+{
+	MapChoices c;
+	c.seed = seed; c.width = c.depth = size; c.climate = climate;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	g.towns.pattern = pattern;
+	g.settings[Setting::Unlimited] = 1;
+	return g;
+}
+
+/** Everything that must hold for buildings at any time. */
+static bool SoundTowns(const World &w, std::string &why, bool dug)
+{
+	char text[200];
+	auto bad = [&](const char *what, const Building &b, double value) { std::snprintf(text, sizeof text, "%s: %s %u at %.1f, %.1f: %.3f", what, SpecOf(b.kind).name, b.id, b.p.x, b.p.y, value); why = text; return false; };
+	const Buildings &all = w.Cities()->buildings;
+	NetworkPtr net = w.Net();
+	size_t count = 0;
+	for (auto &[cell, list] : all.Cells()) for (const BuildingPtr &b : *list) {
+		count++;
+		const Vec2 p = b->p.XY(), f = b->Front(), l = f.Left();
+		for (const BuildingPtr &o : all.Near(p - Vec2{100, 100}, p + Vec2{100, 100})) if (o->id != b->id && Overlap(*b, *o, -0.05)) return bad("two buildings overlap", *b, o->id);
+		for (uint32_t id : net->Near(p.x - 70, p.y - 70, p.x + 70, p.y + 70)) {
+			const Edge &e = *net->GetEdge(id);
+			for (size_t k = 0; k < e.line.size(); k++) if (double d = b->Distance(e.line[k]); d < (e.kind == Kind::Road ? ROAD_HALF + PAVEMENT : 2.2) && e.z[k] < b->p.z + 4) return bad("a house on a road", *b, d);
+		}
+		for (const SitePtr &s : *w.Money()->Sites()) if (s->Distance(p) < 1) return bad("a house in an industry", *b, s->id);
+		double door = w.land.Height(p.x + f.x * (b->depth / 2 + 0.6), p.y + f.y * (b->depth / 2 + 0.6)) - b->p.z;
+		if (!dug && door > 0.35) return bad("the door is below the ground", *b, door);
+		for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+			Vec2 q = p + l * (b->width / 2 * i) + f * (b->depth / 2 * j), in = p + l * ((b->width / 2 - 1) * i) + f * ((b->depth / 2 - 1) * j);
+			double z = w.land.Height(q.x, q.y), floor = w.land.Height(in.x, in.y); // A shared wall may have the higher ground of the neighbour.
+			if (!dug && z < b->p.z - b->base - 0.05) return bad("a corner floats", *b, z - b->p.z + b->base);
+			if (!dug && floor > b->p.z + 0.4) return bad("the ground comes into the house", *b, floor - b->p.z);
+			if (!dug && w.land.Water(q.x, q.y, z) != Terrain::NO_WATER) return bad("a house in the water", *b, z);
+		}
+		if (w.Trees()->Count(p, 3) > 0) return bad("a tree in a house", *b, 0);
+		if (b->touches != TouchesOf(all, *b)) return bad("the neighbours are wrong", *b, b->touches);
+	}
+	if (count != all.Count()) { why = "wrong number of buildings"; return false; }
+	return true;
+}
+
+static void TestMade(int part)
+{
+	std::string why;
+	int maps = 0, sound = 0, towns = 0, right = 0;
+	size_t houses = 0;
+	double dead = 0, nodes = 0;
+	for (uint32_t seed = uint32_t(part); seed < 13; seed += 3) {
+		World w(Game(seed, 5, Climate(seed % 4), Pattern(seed / 3 % 4)), Threads);
+		maps++;
+		bool ok = Healthy(w, why) && SoundTowns(w, why);
+		if (!ok) std::printf("  seed %u: %s\n", seed, why.c_str());
+		sound += ok;
+		for (auto &[id, t] : w.Cities()->list) {
+			const TownPlace &p = w.Map()->Towns()[id - 1];
+			towns++;
+			bool near = std::abs(t.people - p.people) <= std::max(90, p.people / 12);
+			right += near;
+			if (!near) std::printf("  seed %u: %s has %d people in place of %d\n", seed, t.name.c_str(), t.people, p.people);
+		}
+		houses += w.Cities()->buildings.Count();
+		for (const NodePtr &n : w.Net()->nodes) if (n) { nodes++; dead += n->edges.size() == 1; }
+	}
+	Check(sound == maps, "streets and houses of new maps are sound", sound);
+	Check(right * 20 >= towns * 18, "towns have the size that the map wants", double(right) / towns);
+	Check(dead / nodes < 0.45, "most streets lead somewhere", dead / nodes);
+	std::printf("  %d towns, %zu houses\n", towns, houses);
+}
+
+static const TownData *TownLike(const World &w, int least, int most)
+{
+	for (auto &[id, t] : w.Cities()->list) if (t.people >= least && t.people <= most) return &t;
+	return nullptr;
+}
+static void Years(World &w, int years, const std::vector<uint32_t> &served = {}, int stops = 4)
+{
+	for (int i = 0; i < years * 12 * World::MONTH; i++) {
+		if (i % 400 == 0) for (uint32_t id : served) {
+			const TownData &t = w.Cities()->list.at(id);
+			for (int k = 0; k < stops; k++) w.Service()->Visit(id, id * 100 + uint32_t(k), 1, t.x + int32_t(180000 * Cos(k * 1.6)) * (k > 0), t.y + int32_t(180000 * Sin(k * 1.6)) * (k > 0), w.Money()->clock.day);
+		}
+		w.Step();
+		w.changed.clear();
+	}
+}
+
+static void TestGrowth()
+{
+	NewGame g = Game(21, 6);
+	World served(g, Threads), alone(g, Threads);
+	const TownData *t = TownLike(served, 500, 3000);
+	Check(t != nullptr, "there is a town");
+	if (!t) return;
+	const uint32_t id = t->id;
+	const int people = t->people;
+	double now = Now();
+	std::thread other([&] { Years(alone, 10); });
+	Years(served, 10, {id});
+	other.join();
+	std::printf("two times ten years in %.0f ms\n", Now() - now);
+	const TownData &a = served.Cities()->list.at(id), &b = alone.Cities()->list.at(id);
+	std::printf("  %s: %d people at the start, %d with good service, %d without\n  %s\n  %s\n", a.name.c_str(), people, a.people, b.people, served.Cities()->StateOf(a, *served.Map(), served.Money()->clock.day).c_str(), alone.Cities()->StateOf(b, *alone.Map(), alone.Money()->clock.day).c_str());
+	Check(a.people > people * 14 / 10 && a.people < people * 4, "ten years of good service make a town clearly larger", double(a.people) / people);
+	Check(b.people > people * 88 / 100 && b.people < people * 115 / 100, "without service it stays about the same", double(b.people) / people);
+	Check(b.empty > 0 && a.empty == 0, "and some houses become empty", b.empty);
+	Check(a.OpinionOf(1) > 300 && b.OpinionOf(1) == 0, "good service makes a good name", a.OpinionOf(1));
+	Sound(served, "it is still sound");
+	int jobs = 0;
+	for (auto &[k, x] : served.Cities()->list) jobs += x.jobs;
+	Check(jobs > 0 && !served.Cities()->WhyOf(*served.Cities()->buildings.Near(a.Centre() - Vec2{100, 100}, a.Centre() + Vec2{100, 100}).front(), served.Money()->clock.day).empty(), "each house can say why it is there");
+}
+
+static void TestShape()
+{
+	World w(Game(21, 6), Threads);
+	const TownData *t = TownLike(w, 500, 3000);
+	if (!t) { Check(false, "there is a town"); return; }
+	const uint32_t id = t->id;
+	std::string why;
+
+	/* A street of the player at the edge of the town, from the end of a street outwards. */
+	Vec2 c = t->Centre(), at{};
+	Result r;
+	double far = 0;
+	Command best;
+	for (const NodePtr &n : w.Net()->nodes) {
+		if (!n || n->edges.size() != 1 || (n->p.XY() - c).Length() > t->Radius() * 1.05 || (n->p.XY() - c).Length() < far) continue;
+		Vec2 way = (n->p.XY() - c).Unit();
+		Command k = Line(Kind::Road, n->p.XY(), n->p.XY() + way * 70 + way.Left() * 60);
+		if (!MakePlan(w.land, *w.Net(), *w.Houses(), std::get<Build>(k.what).draft, w.Around().get()).ok) continue;
+		best = k; far = (n->p.XY() - c).Length(); at = n->p.XY() + way * 40 + way.Left() * 30;
+	}
+	r = w.Do(best, Threads);
+	Check(r.ok, "a street of the player joins the town " + r.message);
+	auto near = [&](Vec2 p, double d) { return w.Cities()->buildings.Near(p - Vec2{d, d}, p + Vec2{d, d}).size(); };
+	const size_t before = near(at, 45);
+
+	/* A protected house, a frozen district and a station in an empty field. */
+	auto old = w.Cities()->buildings.Near(c - Vec2{90, 90}, c + Vec2{90, 90});
+	std::vector<BuildingPtr> kept;
+	for (const BuildingPtr &b : old) if (!SpecOf(b->kind).once && kept.size() < 6) { kept.push_back(b); w.Do({1, TownCommand{Protect{b->id, Mm(b->p.x), Mm(b->p.y), true}}}, Threads); }
+	Vec2 field{};
+	double empty = 0;
+	for (double y = -2500; y <= 2500; y += 250) for (double x = -2500; x <= 2500; x += 250) {
+		double d = 1e9;
+		for (auto &[k, o] : w.Cities()->list) d = std::min(d, (o.Centre() - Vec2{x, y}).Length() - o.Radius());
+		if (d > empty) { empty = d; field = {x, y}; }
+	}
+	for (int i = 0; i < 40; i++) w.Service()->Visit(id, 9999, 1, Mm(field.x), Mm(field.y), w.Money()->clock.day);
+	Years(w, 12, {id}, 5);
+	Check(near(at, 45) >= before + 3, "the town fills the street of the player with houses", double(near(at, 45) - before));
+	bool same = true;
+	for (const BuildingPtr &b : kept) { BuildingPtr now = w.Cities()->buildings.Find(b->id, b->p.XY()); same &= now && now->kind == b->kind; }
+	Check(same && kept.size() > 3, "protected houses stay", double(kept.size()));
+	Check(near(field, 300) == 0, "nothing comes to a stop in an empty field");
+	Sound(w, "everything is sound");
+	const auto &now = w.Cities()->buildings;
+	int larger = 0;
+	for (const BuildingPtr &b : now.Near(c - Vec2{400, 400}, c + Vec2{400, 400})) larger += b->reason == 3;
+	Check(larger > 0, "old houses gave way to larger ones", larger);
+
+	/* Districts. */
+	w.Service()->Judge(id, 1, 1000);
+	District d;
+	d.wish = Wish::Empty;
+	d.corners = {Mm(c.x - 900), Mm(c.y - 900), Mm(c.x + 900), Mm(c.y - 900), Mm(c.x + 900), Mm(c.y + 900), Mm(c.x - 900), Mm(c.y + 900)};
+	Check(w.Do({1, TownCommand{DrawDistrict{d}}}, Threads).ok, "a district");
+	const int32_t count = w.Cities()->list.at(id).buildings;
+	Years(w, 2, {id}, 5);
+	Check(std::abs(w.Cities()->list.at(id).buildings - count) <= 1, "nothing new in an area that must stay empty", w.Cities()->list.at(id).buildings - count);
+	Check(w.Do({1, TownCommand{FreezeTown{id, true}}}, Threads).ok && w.Cities()->SpeedOf(w.Cities()->list.at(id), *w.Map(), w.Money()->clock.day) == 0, "a frozen town doesn't grow");
+}
+
+static void TestCouncil()
+{
+	NewGame g = Game(33, 6);
+	g.settings[Setting::Unlimited] = 1;
+	World w(g, Threads);
+	/* A town with a wood near by. */
+	uint32_t id = 0;
+	Vec2 wood{};
+	int most = 0;
+	for (auto &[k, t] : w.Cities()->list) if (t.people > 200) for (double a = 0; a < 6.2; a += 0.3) {
+		Vec2 p = t.Centre() + Vec2{Cos(a), Sin(a)} * (t.Radius() + 120);
+		if (int n = w.Trees()->Count(p, 150); n > most) { most = n; id = k; wood = p; }
+	}
+	Check(most > 60, "a wood beside a town", most);
+	if (!id) return;
+	const TownData &t = w.Cities()->list.at(id);
+	const int64_t cash = w.Money()->companies.at(1).cash;
+	while (t.OpinionOf(1) > -400) {
+		w.Do({1, PlantTrees{Mm(wood.x), Mm(wood.y), 150000, TreeKind::Mix, 100}}, Threads);
+		if (!w.Do({1, FellTrees{Mm(wood.x), Mm(wood.y), 150000}}, Threads).ok) break;
+	}
+	Check(t.OpinionOf(1) <= -400, std::string("felling a wood makes the name ") + OpinionWord(t.OpinionOf(1)), t.OpinionOf(1));
+	std::string no = w.Cities()->Refuses(id, 1, "a new station", w.Money()->settings[Setting::Councils]);
+	Check(no.find("trees") != std::string::npos, no);
+	BuildingPtr house = w.Cities()->buildings.Near(t.Centre() - Vec2{80, 80}, t.Centre() + Vec2{80, 80}).front();
+	Command demolish{1, Remove{Mm(house->p.x), Mm(house->p.y)}};
+	uint64_t before = w.Digest();
+	Result r = w.Do(demolish, Threads);
+	Check(!r.ok && w.Digest() == before, "no demolishing: " + r.message);
+	Check(!w.Do({1, Sculpt{Brush::Raise, Mm(t.Centre().x), Mm(t.Centre().y), 50000, 1000, 50000, 0, 0}}, Threads).ok, "no digging either");
+	r = w.Do({1, TownCommand{AskTown{id, Favour::Statue}}}, Threads);
+	Check(!r.ok, r.message);
+	for (int k = 0; k < 60 && t.OpinionOf(1) < 200; k++) w.Service()->Judge(id, 1, 20);
+	r = w.Do(demolish, Threads);
+	Check(r.ok && !w.Cities()->buildings.Find(house->id, house->p.XY()) && r.cost > 0, "with a good name a house can go");
+	int32_t opinion = t.OpinionOf(1);
+	r = w.Do({1, Undo{}}, Threads);
+	Check(r.ok && w.Cities()->buildings.Find(house->id, house->p.XY()) && t.OpinionOf(1) > opinion, "undo brings the house back " + r.message);
+	Check(w.Do({1, TownCommand{AskTown{id, Favour::Statue}}}, Threads).ok && w.Cities()->AdvertBonus(1, t.Centre(), w.Money()->clock.day) == 70, "a statue helps the stations here");
+	Check(w.Do({1, TownCommand{AskTown{id, Favour::Adverts}}}, Threads).ok && w.Cities()->AdvertBonus(1, t.Centre(), w.Money()->clock.day) == 210, "so does advertising");
+	const int32_t slow = w.Cities()->SpeedOf(t, *w.Map(), w.Money()->clock.day);
+	Check(w.Do({1, TownCommand{AskTown{id, Favour::NewBuildings}}}, Threads).ok && t.speed > slow * 5, "money for new buildings", t.speed);
+	w.Service()->Judge(id, 1, 1000);
+	Check(w.Do({1, TownCommand{AskTown{id, Favour::Exclusive}}}, Threads).ok && !w.Cities()->MayTake(id, 2, w.Money()->clock.day) && w.Cities()->MayTake(id, 1, w.Money()->clock.day), "exclusive rights");
+	bool caught = false;
+	for (int k = 0; k < 80 && !caught; k++) caught = !w.Do({1, TownCommand{AskTown{id, Favour::Bribe}}}, Threads).message.empty();
+	Check(caught && t.OpinionOf(1) <= -700, "a bribe is found out one day", t.OpinionOf(1));
+	Check(w.Money()->companies.at(1).cash < cash, "all of this costs money");
+
+	/* A new town. */
+	Result made;
+	for (double y = -2300; y <= 2300 && !made.ok; y += 300) for (double x = -2300; x <= 2300 && !made.ok; x += 300) made = w.Do({1, TownCommand{FoundTown{Mm(x), Mm(y), 300, Pattern::SmallBlocks, "Newhaven"}}}, Threads);
+	std::string why;
+	Check(made.ok && w.Cities()->list.at(made.id).name == "Newhaven" && w.Cities()->list.at(made.id).begun > 200, "a new town is founded " + made.message, made.ok ? w.Cities()->list.at(made.id).begun : 0);
+	Sound(w, "everything is sound");
+	Check(!w.Do({1, TownCommand{GrowTown{id, 5}}}, Threads).ok, "some commands are only for Creative");
+	w.Do({1, EconomyCommand{ChangeSetting{Setting::Creative, 1}}}, Threads);
+	Check(w.Do({1, TownCommand{GrowTown{id, 30}}}, Threads).ok, "in Creative a town grows at once");
+	Vec2 h = w.Cities()->buildings.Near(t.Centre() - Vec2{80, 80}, t.Centre() + Vec2{80, 80}).back()->p.XY();
+	r = w.Do({1, TownCommand{PutBuilding{BuildingKind::Theatre, Mm(h.x), Mm(h.y)}}}, Threads);
+	Check(r.ok || r.message == "It doesn't fit here.", "and a building can be chosen " + r.message);
+	Sound(w, "and everything is still sound");
+	Check(w.Do({1, TownCommand{RemoveTown{made.id}}}, Threads).ok && !w.Cities()->list.contains(made.id), "and a town can go");
+}
+
+/** Wild building in and around a town that grows fast. */
+static void TestWild(uint32_t seed)
+{
+	NewGame g = Game(seed, 4, Climate(seed % 3), Pattern(seed % 4));
+	g.towns.growth = 4;
+	g.towns.crossings = seed % 2;
+	World w(g, Threads);
+	Random r{seed};
+	std::string why;
+	bool healthy = true, exact = true;
+	int built = 0, undone = 0, dug = 0;
+	const TownData &t = w.Cities()->list.begin()->second;
+	for (int i = 0; i < 500 && healthy && exact; i++) {
+		Command c = Wild(w, r, w.town, 450);
+		if (r.Below(12) == 0) c.what = Undo{};
+		if (std::holds_alternative<Sculpt>(c.what)) dug++;
+		uint64_t before = i % 7 == 0 ? w.Digest() : 0;
+		Result res = w.Do(c, Threads);
+		if (!res.ok && before) exact &= w.Digest() == before;
+		built += res.ok;
+		undone += res.ok && std::holds_alternative<Undo>(c.what);
+		w.Service()->Judge(t.id, 1, 100);
+		for (int k = 0; k < 150; k++) { if (k % 50 == 0) for (uint32_t s = 0; s < 5; s++) w.Service()->Visit(t.id, s, 1, t.x + int32_t(s) * 150000, t.y, w.Money()->clock.day); w.Step(); }
+		if (i % 4 == 0) healthy = Healthy(w, why) && SoundTowns(w, why, dug > 0);
+	}
+	std::printf("  %d commands, %d undone, %zu houses\n", built, undone, w.Cities()->buildings.Count());
+	Check(healthy, "wild building in a town that grows leaves everything sound " + why, built);
+	Check(exact, "a refused command changes nothing");
+}
+
+static void TestSame()
+{
+	constexpr uint64_t EXPECTED = 0xf5feac596456c3a8;
+	uint64_t digest[2];
+	auto play = [&](int k) {
+		Parallel parallel = k ? Parallel(Serial) : Parallel(Threads);
+		NewGame g = Game(5, 5);
+		g.towns.growth = 4;
+		World w(g, parallel);
+		Random r{17};
+		for (int i = 0; i < 250; i++) {
+			w.Do(Wild(w, r, w.town, 500), parallel);
+			for (auto &[id, t] : w.Cities()->list) w.Service()->Visit(id, id, 1, t.x, t.y, w.Money()->clock.day);
+			for (int n = 0; n < 300; n++) w.Step(&parallel);
+		}
+		digest[k] = w.Digest();
+	};
+	std::thread other(play, 1);
+	play(0);
+	other.join();
+	Check(digest[0] == digest[1], "one and eight threads give the same towns");
+	std::printf("digest: 0x%016llx\n", static_cast<unsigned long long>(digest[0]));
+	Check(digest[0] == EXPECTED, "towns are the same as on the other computers");
+}
+
+int main(int count, char **words)
+{
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"shape", TestShape}, {"council", TestCouncil}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"same", TestSame}};
+	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
+	std::printf("%d failed\n", failures);
+	return failures != 0;
+}

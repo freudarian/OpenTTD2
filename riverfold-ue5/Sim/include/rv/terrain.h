@@ -41,6 +41,9 @@ struct Corridor {
 	bool old = false;       ///< It is already there: land that is closest to it stays as it is.
 };
 
+/** Flat ground below a building. */
+struct Pad { Vec2 p; double turn, half_width, half_depth, z; }; ///< The width lies across the direction of turn.
+
 /** Runs work(0) to work(count - 1), possibly at the same time. */
 using Parallel = std::function<void(int count, const std::function<void(int)> &work)>;
 
@@ -72,6 +75,8 @@ public:
 
 	/** Fits the land to roads and tracks. Ground below other roads and tracks stays as it is. */
 	void Shape(const std::vector<Corridor> &corridors, const Parallel &parallel, std::vector<LandChange> &log);
+	/** Makes the ground below buildings flat, with a short bank. Ground below roads stays. @param only_keep Changes no heights, only where brushes may work. */
+	void Level(const std::vector<Pad> &pads, bool only_keep, const Parallel &parallel, std::vector<LandChange> &log);
 	/** Takes away land that would come through these triangles. */
 	void Clear(const std::vector<Triangle> &triangles, double below, std::vector<LandChange> &log);
 	/** Works out again where brushes may work, after something is gone. Give everything that is near. */

@@ -4,6 +4,7 @@
 #include "rv/around.h"
 #include "rv/economy.h"
 #include "rv/network.h"
+#include "rv/town.h"
 #include <deque>
 #include <variant>
 
@@ -46,12 +47,13 @@ struct PlantTrees {
 struct FellTrees { int32_t x = 0, y = 0, radius = 0; }; ///< Millimetres.
 
 /** One action. The company pays: several players can work for the same one. */
-struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand> what; uint8_t company = 1; };
+struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand> what; uint8_t company = 1; };
 
 /** How a game on a new map begins. */
 struct NewGame {
 	std::shared_ptr<const MapPlan> map;
 	Settings settings;                          ///< The climate follows from the map.
+	TownRules towns;
 	std::vector<std::pair<Works, Vec2>> first;  ///< Industries at chosen places.
 };
 /** The River Bend: the first game, with a farm, a mill and a port. */
@@ -81,7 +83,7 @@ public:
 	World(uint32_t seed, const Parallel &parallel);     ///< The test region, with a town and a railway. It never changes, to compare speed.
 	World(const NewGame &game, const Parallel &parallel); ///< A new map. Company 1 exists already.
 	Result Do(const Command &command, const Parallel &parallel);
-	void Step();
+	void Step(const Parallel *parallel = nullptr);        ///< With threads a new street takes less time. The result is the same.
 	uint64_t Digest() const;    ///< A fingerprint of everything. Equal worlds have equal fingerprints.
 
 	NetworkPtr Net() const { return this->net; }          ///< Take a copy of the pointer before using it on another thread.
@@ -90,6 +92,9 @@ public:
 	std::shared_ptr<const Woods> Trees() const;           ///< Null in the test region. Ask on the thread of the game, then read it on any thread.
 	std::shared_ptr<const Surroundings> Around() const;   ///< For MakePlan. Null in the test region. The same rule about threads.
 	const Economy *Money() const { return this->economy.get(); } ///< Industries, companies and the calendar. Null in the test region.
+	const Towns *Cities() const { return this->towns.get(); } ///< All towns. Null in the test region.
+	Towns *Service() { return this->towns.get(); }        ///< For stations and vehicles: Visit, Left, Got and Forget.
+	std::shared_ptr<const Buildings> Homes() const;       ///< All buildings of towns. The same rule about threads.
 	Place Here() const override;                          ///< The world as industries see it.
 	const Scars &Bare() const { return this->scars; }     ///< Bare earth. Its month is Trees()->month.
 
@@ -103,10 +108,15 @@ private:
 		HousesPtr houses_before, houses_after;
 		int64_t cost = 0;
 		uint8_t company = 1;
+		BuildingPtr building;                            ///< That was removed.
+		uint32_t town = 0;
+		int32_t opinion = 0;                             ///< Of this town, and how it changed.
 	};
 	std::shared_ptr<const MapPlan> map;
 	uint64_t map_digest = 0;
 	std::unique_ptr<Economy> economy;                    ///< Only on a new map.
+	std::unique_ptr<Towns> towns;                        ///< Only on a new map.
+	mutable std::shared_ptr<const Buildings> homes_copy; ///< As for the woods.
 	std::vector<TownSpot> spots;                         ///< The towns, for the economy.
 	std::unique_ptr<Woods> woods;                        ///< Only on a new map.
 	mutable std::shared_ptr<const Woods> woods_copy;     ///< For other threads. Empty after a change.
@@ -124,6 +134,33 @@ private:
 	Result Run(uint8_t player, const PlantTrees &c, const Parallel &parallel);
 	Result Run(uint8_t player, const FellTrees &c, const Parallel &parallel);
 	Result Run(uint8_t player, const EconomyCommand &c, const Parallel &parallel);
+	Result Run(uint8_t player, const TownCommand &c, const Parallel &parallel);
+	Result Run(uint8_t player, const FoundTown &c);
+	Result Run(uint8_t player, const AskTown &c);
+	Result Run(uint8_t player, const DrawDistrict &c);
+	Result Run(uint8_t player, const Protect &c);
+	Result Run(uint8_t player, const FreezeTown &c);
+	Result Run(uint8_t player, const PutBuilding &c);
+	Result Run(uint8_t player, const RenameTown &c);
+	Result Run(uint8_t player, const GrowTown &c);
+	Result Run(uint8_t player, const RemoveTown &c);
+	Result Run(uint8_t player, const ChangeTownRules &c);
+	/* Towns: see town_world.cpp. */
+	void MakeTowns(const NewGame &game, const Parallel &parallel);
+	void StepTowns();
+	void TownMonth(TownData &town);
+	bool TownBuilds(TownData &town);
+	void BuildStreet(const Plan &plan);
+	void Raise(Building building);
+	void Demolish(const Building &building);
+	void Touch(Vec2 p);
+	void RefreshSpots();
+	std::string Council(Vec2 p, const char *what) const;
+	void Displease(Past &past, Vec2 p, int32_t change, double beyond);
+	void KeepPads(const std::vector<int> &tiles, std::vector<LandChange> &log);
+	const Parallel &Workers() const;
+	bool Creative() const { return this->economy && this->economy->settings[Setting::Creative]; }
+	TownLand LandFor(const Surroundings *around) const;
 	std::string CannotPay(int64_t cents) const { return this->economy ? this->economy->CannotPay(this->payer, cents) : ""; }
 	void Pay(int64_t cents, Past &past, Result &r, Row row = Row::Building);
 	/* What the economy asks. */

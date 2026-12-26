@@ -366,6 +366,49 @@ void Terrain::Shape(const std::vector<Corridor> &corridors, const Parallel &para
 	for (size_t n = 0; n < jobs.size(); n++) if (made[n]) this->Put(jobs[n].first, made[n], log);
 }
 
+void Terrain::Level(const std::vector<Pad> &pads, bool only_keep, const Parallel &parallel, std::vector<LandChange> &log)
+{
+	constexpr double BANK = 4;
+	struct Box { int x0, y0, x1, y1; };
+	std::vector<Box> boxes;
+	std::map<int, std::vector<size_t>> lists;
+	for (size_t n = 0; n < pads.size(); n++) {
+		const Pad &p = pads[n];
+		double c = std::abs(Cos(p.turn)), s = std::abs(Sin(p.turn)), wide = s * p.half_width + c * p.half_depth + BANK, high = c * p.half_width + s * p.half_depth + BANK;
+		boxes.push_back({int(std::floor(p.p.x - wide)), int(std::floor(p.p.y - high)), int(std::ceil(p.p.x + wide)), int(std::ceil(p.p.y + high))});
+		const Box &b = boxes.back();
+		for (int ty = std::max(0, TileOf(b.y0)); ty <= std::min(TILE_COUNT - 1, TileOf(b.y1)); ty++) for (int tx = std::max(0, TileOf(b.x0)); tx <= std::min(TILE_COUNT - 1, TileOf(b.x1)); tx++) lists[ty * TILE_COUNT + tx].push_back(n);
+	}
+	std::vector<std::pair<int, const std::vector<size_t> *>> jobs;
+	for (auto &[tile, list] : lists) jobs.push_back({tile, &list});
+	std::vector<std::shared_ptr<LandTile>> made(jobs.size());
+	parallel(int(jobs.size()), [&](int k) {
+		auto tile = this->CopyOrGenerate(jobs[k].first % TILE_COUNT, jobs[k].first / TILE_COUNT);
+		const LandRect rect = TileRect(jobs[k].first);
+		for (size_t n : *jobs[k].second) {
+			const Pad &p = pads[n];
+			const Box &b = boxes[n];
+			const Vec2 f{Cos(p.turn), Sin(p.turn)}, l = f.Left();
+			for (int y = std::max(b.y0, rect.y0); y <= std::min(b.y1, rect.y1); y++) for (int x = std::max(b.x0, rect.x0); x <= std::min(b.x1, rect.x1); x++) {
+				Vec2 d = Vec2{double(x), double(y)} - p.p;
+				double u = std::max(std::abs(d.Dot(l)) - p.half_width, 0.0), v = std::max(std::abs(d.Dot(f)) - p.half_depth, 0.0), far = std::sqrt(u * u + v * v);
+				if (far >= BANK) continue;
+				const int at = (y - rect.y0) * TILE + (x - rect.x0);
+				float &land = tile->height[at];
+				uint8_t &keep = tile->keep[at];
+				/* Ground never comes up through a floor, also not beside a road that is kept higher. */
+				const bool inside = std::abs(d.Dot(l)) < p.half_width - 0.4 && std::abs(d.Dot(f)) < p.half_depth - 0.4;
+				if (!only_keep && inside && land > p.z) land = float(p.z);
+				if (!only_keep) land = float(land + (p.z - land) * (1 - SmoothStep(0.5, BANK, far)) * (1 - keep / 255.0));
+				uint8_t own = uint8_t(255 * (1 - SmoothStep(0.5, BANK, far)));
+				keep = std::max(keep, own);
+			}
+		}
+		made[k] = tile;
+	});
+	for (size_t k = 0; k < jobs.size(); k++) this->Put(jobs[k].first, made[k], log);
+}
+
 void Terrain::Release(const std::vector<int> &which, const std::vector<Corridor> &corridors, std::vector<LandChange> &log)
 {
 	auto lists = NearTiles(corridors);

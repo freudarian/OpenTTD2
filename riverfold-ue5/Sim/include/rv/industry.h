@@ -1,5 +1,6 @@
 // Riverfold: kinds of industries, their places on the land, and their stocks.
 #pragma once
+#include "rv/building.h"
 #include "rv/cargo.h"
 #include "rv/map.h"
 #include "rv/network.h"
@@ -133,6 +134,7 @@ struct Place {
 	const std::vector<House> &houses;
 	const std::vector<TownSpot> &towns;
 	const MapPlan *map = nullptr; ///< Null only for the first region, which is not made by MapPlan.
+	const Buildings *buildings = nullptr; ///< Of the towns, or null.
 
 	double Height(Vec2 p) const { return this->land ? this->land->Height(p.x, p.y) : this->map->Height(p.x, p.y); }
 	bool Wet(Vec2 p) const { double h = this->Height(p); return this->map ? this->map->Water(p.x, p.y, h) != MapPlan::NO_WATER : h < 0; }

@@ -150,6 +150,45 @@ void Network::Split(uint32_t id, const std::vector<double> &at, std::vector<uint
 	this->RemoveEdge(id);
 }
 
+void Network::Append(const Network &other)
+{
+	const uint32_t more_edges = uint32_t(this->edges.size()) - 1, more_nodes = uint32_t(this->nodes.size()) - 1;
+	for (size_t i = 1; i < other.nodes.size(); i++) {
+		if (!other.nodes[i]) { this->nodes.push_back(nullptr); continue; }
+		auto n = std::make_shared<Node>(*other.nodes[i]);
+		n->id += more_nodes;
+		for (uint32_t &e : n->edges) e += more_edges;
+		this->nodes.push_back(n);
+	}
+	for (size_t i = 1; i < other.edges.size(); i++) {
+		if (!other.edges[i]) { this->edges.push_back(nullptr); continue; }
+		auto e = std::make_shared<Edge>(*other.edges[i]);
+		e->id += more_edges; e->a += more_nodes; e->b += more_nodes;
+		this->edges.push_back(e);
+		this->Index(*e, true);
+	}
+}
+
+std::shared_ptr<Network> Network::Without(const Network &before, const Network &after) const
+{
+	auto out = std::make_shared<Network>(*this);
+	for (size_t i = 1; i < after.nodes.size(); i++) {
+		NodePtr old = i < before.nodes.size() ? before.nodes[i] : nullptr;
+		if (old == after.nodes[i]) continue;
+		if (this->nodes[i] != after.nodes[i]) return nullptr;
+		out->nodes[i] = old;
+	}
+	for (size_t i = 1; i < after.edges.size(); i++) {
+		EdgePtr old = i < before.edges.size() ? before.edges[i] : nullptr;
+		if (old == after.edges[i]) continue;
+		if (this->edges[i] != after.edges[i]) return nullptr;
+		if (after.edges[i]) out->Index(*after.edges[i], false);
+		out->edges[i] = old;
+		if (old) out->Index(*old, true);
+	}
+	return out;
+}
+
 Corridor CorridorOf(const Edge &edge)
 {
 	Corridor c{{}, edge.bridge, RulesOf(edge.kind).flat, RulesOf(edge.kind).drop};
@@ -541,7 +580,7 @@ struct Planner {
 			if (p.state[i - 1] == 1 && p.state[i] == 0) from = i;
 			if (from > 0 && p.state[i] == 1) { if (i - from < 8) for (int k = from; k < i; k++) p.state[k] = 1; from = -1; }
 		}
-		if (this->around) for (int i = 0; i <= this->Last(); i++) if (const char *what = this->around->InTheWay(p.line[i].XY(), this->rules.side + 1)) {
+		if (this->around) for (int i = 0; i <= this->Last(); i++) if (const char *what = this->around->InTheWay(p.line[i], this->rules.side + 0.2)) {
 			p.state[i] = 2;
 			this->Fail(p.line[i], "%s is in the way. Go around it.", what);
 		}

@@ -47,7 +47,9 @@ static void TestJoin()
 	const uint64_t start = Undone(w);
 	const int64_t cash = Cash(w);
 	std::string why;
-	Check(w.trains.empty() && w.Net()->edges.size() == 1 && w.Houses()->empty() && w.Trees() && w.Map() == map, "a new map begins without roads, tracks and trains");
+	bool roads = true;
+	for (const EdgePtr &e : w.Net()->edges) roads &= !e || e->kind == Kind::Road;
+	Check(w.trains.empty() && roads && w.Net()->edges.size() > 20 && w.Houses()->empty() && w.Trees() && w.Map() == map, "a new map begins with the streets of its towns, without tracks and trains");
 	Check(std::abs(w.land.Height(100.5, 200.5) - map->Height(100.5, 200.5)) < 0.2, "the land is that of the map");
 
 	Vec2 p, across;
@@ -94,7 +96,7 @@ static void TestJoin()
 	int count = before->Count(wood, 100);
 	for (int i = 0; i < 40 * World::MONTH; i++) w.Step();
 	Check(w.Trees()->month == 40 && w.Do({1, Undo{}}, Threads).ok && std::abs(w.Trees()->Count(wood, 100) - count) < 12, "undo after three years gives the trees back too", w.Trees()->Count(wood, 100) - count);
-	Check(w.Bare().Cells() == 0, "the earth is green again after ten months");
+	Check(w.Bare().At(wood.x, wood.y, w.Trees()->month) == 0, "the earth is green again after ten months");
 
 	Vec2 open = w.town + Vec2{0, 400};
 	const int64_t money = Cash(w);
@@ -126,7 +128,8 @@ static void TestEconomy()
 		for (const WorksSite::Part &p : i.site->parts) { flat &= std::abs(w.land.Height(p.p.x, p.p.y) - p.p.z) < 0.6; clear &= w.Trees()->Count(p.p.XY(), 5) == 0; }
 		Vec2 m = i.site->Middle();
 		Plan plan = MakePlan(w.land, *w.Net(), *w.Houses(), std::get<Build>(Line(Kind::Road, m - Vec2{100, 0}, m + Vec2{100, 0}).what).draft, w.Around().get());
-		refused &= !plan.ok;
+		/* An end that joins a street may lead the road round the industry. */
+		if (plan.ok) for (const Vec3 &p : plan.line) refused &= i.site->Distance(p.XY()) > 5;
 	}
 	Check(flat && clear, "industries stand on flat ground without trees");
 	Check(refused, "no road goes through an industry");
@@ -196,7 +199,7 @@ static void TestWild(uint32_t seed)
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xc6aa412d6d5caf4e;
+	constexpr uint64_t EXPECTED = 0xab31817936ad1600;
 	uint64_t digest[2];
 	auto map = SmallMap(3);
 	auto play = [&](int k) {

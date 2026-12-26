@@ -58,6 +58,7 @@ enum class NewsKind : uint8_t {
 	IndustryPlanned, IndustryOpens, IndustryGrows, IndustryShrinks, IndustryWarning, IndustryCloses,
 	CompanyNew, CompanyWarning, CompanyForSale, CompanyBought, CompanyClosed, GameOver, YearEnds, Final,
 	SubsidyOffered, SubsidyWon, SubsidyOver, RecessionStarts, RecessionEnds, PricesStop,
+	TownFounded, TownGrows, TownBuilding, TownRights, TownWorks, TownBribe,
 	COUNT
 };
 struct News {
@@ -190,6 +191,9 @@ public:
 	std::vector<uint8_t> Save() const;
 	bool Restore(const std::vector<uint8_t> &bytes); ///< Changes nothing when the bytes are damaged.
 
+	/** Puts something in the news. */
+	void Tell(NewsKind kind, int weight, uint8_t company, Party about, int32_t x, int32_t y, std::string text);
+
 	/* Money. */
 	int64_t Cost(int64_t base, Setting which = Setting::BuildingCosts) const; ///< With difficulty and the rise of costs.
 	std::string CannotPay(uint8_t company, int64_t cents) const; ///< Empty when it can. Otherwise a sentence for the player.
@@ -249,7 +253,6 @@ private:
 
 	bool Chance(uint32_t one_in) { return this->random.Below(one_in) == 0; }
 	Date MoneyDate() const { return DateOf(this->clock.day); }
-	void Tell(NewsKind kind, int weight, uint8_t company, Party about, int32_t x, int32_t y, std::string text);
 	void TellServed(const Industry &i, NewsKind kind, const std::string &text);
 	void RebuildSites();
 	int Target() const;

@@ -76,6 +76,11 @@ public:
 	void RemoveEdge(uint32_t id);  ///< Also removes nodes that nothing uses any more.
 	void Replace(std::shared_ptr<const Edge> edge) { this->edges[edge->id] = std::move(edge); }
 
+	/** Adds a network that lies somewhere else. Its ids become higher by the size of this one. */
+	void Append(const Network &other);
+	/** Takes back what happened between two older states, and keeps what came after them. Null if later parts depend on it. */
+	std::shared_ptr<Network> Without(const Network &before, const Network &after) const;
+
 private:
 	std::map<int, std::vector<uint32_t>> cells; ///< Squares of 256 m.
 	void Index(const Edge &edge, bool add);
@@ -128,8 +133,8 @@ inline double BendSpeed(double curve) { return curve < 1e-6 ? FASTEST : std::min
 inline double ClimbSpeed(double climb) { return std::clamp(26 - climb * 500, 9.0, FASTEST); }
 
 /** What the command Remove would take away at a place: an edge, a house, or nothing. */
-struct Target { uint32_t edge = 0; int house = -1; };
-Target FindTarget(const Network &net, const std::vector<House> &houses, Vec2 p);
+struct Target { uint32_t edge = 0; int house = -1; uint32_t building = 0; };
+Target FindTarget(const Network &net, const std::vector<House> &houses, Vec2 p, const Surroundings *around = nullptr);
 
 Snap FindSnap(const Network &net, Kind kind, Vec2 p);
 constexpr int64_t TREE_PRICE = 4000;  ///< Cents to fell one tree.

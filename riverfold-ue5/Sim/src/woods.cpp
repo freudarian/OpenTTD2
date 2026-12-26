@@ -255,11 +255,15 @@ void Woods::NextMonth(const Free &free)
 		std::shared_ptr<Patch> next;
 		auto change = [&](int k) -> Own & { if (!next) next = std::make_shared<Patch>(*old); return (*next)[k]; };
 		int left = id % PATCHES * SIDE, low = id / PATCHES * SIDE;
-		for (int k = 0; k < SIDE * SIDE; k++) if ((*old)[k].state != 0 && this->month - (*old)[k].born > this->Life(left + k % SIDE, low + k / SIDE)) change(k) = {};
+		for (int k = 0; k < SIDE * SIDE; k++) if ((*old)[k].state != 0 && this->month - (*old)[k].born > 480 && this->month - (*old)[k].born > this->Life(left + k % SIDE, low + k / SIDE)) change(k) = {};
 		if (this->spreads) {
 			/* One spot each month: does a seed fall here from a grown tree near by? */
 			int k = int(Hash(id, 1, seed + now) % (SIDE * SIDE)), i = left + k % SIDE, j = low + k / SIDE;
-			if ((*old)[k].state == 0) {
+			Vec2 p = this->Place(i, j);
+			Ground g;
+			const double here = (*old)[k].state == 0 ? this->Chance(p, g) : 0, luck = Hash01(i, j, seed + now + 2);
+			/* Even 24 parents would not be enough: then there is no need to count them. */
+			if (here > 0 && luck < here * 3.3 + 0.10) {
 				int parents = 0;
 				Own parent{};
 				uint32_t best = 0;
@@ -267,14 +271,12 @@ void Woods::NextMonth(const Free &free)
 					Own t = this->At(i + a, j + b);
 					if (t.state == 0 || this->month - t.born < GROWN) continue;
 					parents++;
-					if (uint32_t luck = Hash(i + a, j + b, seed + now + 1) | 1; luck > best) { best = luck; parent = t; }
+					if (uint32_t pick = Hash(i + a, j + b, seed + now + 1) | 1; pick > best) { best = pick; parent = t; }
 				}
-				Vec2 p = this->Place(i, j);
-				Ground g;
 				/* Woods fill up again. On open land new trees are rare, and woods do not grow without end. */
-				double chance = parents == 0 ? 0 : this->Chance(p, g);
+				double chance = parents == 0 ? 0 : here;
 				if (parents > 0 && chance > 0) chance = std::min(1.0, chance * (0.35 + 0.12 * parents) + (parent.state == 2 && g.farm + g.town + g.sand + g.rock < 0.4 ? 0.10 : 0));
-				if (chance > Hash01(i, j, seed + now + 2) && this->map->Inside(p.x, p.y) && free(p)) change(k) = {this->month, parent.kind, parent.state};
+				if (chance > luck && this->map->Inside(p.x, p.y) && free(p)) change(k) = {this->month, parent.kind, parent.state};
 			}
 			/* Planted woods also sow into the next patch. */
 			k = int(Hash(id, 3, seed + now) % (SIDE * SIDE));
