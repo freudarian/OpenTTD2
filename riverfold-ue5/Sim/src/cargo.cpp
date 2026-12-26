@@ -54,7 +54,7 @@ const CargoSpec &SpecOf(Cargo kind)
 
 bool Packet::SamePast(const Packet &o) const
 {
-	if (this->kind != o.kind || this->from != o.from || this->to != o.to || this->station != o.station || this->x != o.x || this->y != o.y || this->left != o.left) return false;
+	if (this->kind != o.kind || this->from != o.from || this->to != o.to || this->goal != o.goal || this->home != o.home || this->line != o.line || this->station != o.station || this->x != o.x || this->y != o.y || this->left != o.left) return false;
 	if (this->credits.size() != o.credits.size()) return false;
 	for (size_t i = 0; i < o.credits.size(); i++) if (this->credits[i].company != o.credits[i].company) return false;
 	return true;

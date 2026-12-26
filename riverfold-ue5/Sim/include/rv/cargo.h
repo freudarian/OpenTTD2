@@ -54,6 +54,9 @@ struct Packet {
 	int32_t amount = 0;
 	Party from;              ///< Who made it.
 	Party to;                ///< Where it must go. Party::None: to anybody who takes it.
+	uint32_t goal = 0;       ///< The station where it wants to get out. 0: cargo that goes to anybody.
+	bool home = false;       ///< On the way back.
+	uint32_t line = 0;       ///< The line that left it on a platform for the next one.
 	uint32_t station = 0;    ///< The first station...
 	int32_t x = 0, y = 0;    ///< ...and its place, in millimetres.
 	int64_t left = -1;       ///< The tick when it left the first station. -1: it still waits there.
@@ -61,7 +64,7 @@ struct Packet {
 
 	int64_t Credited() const { int64_t sum = 0; for (const Credit &c : this->credits) sum += c.cents; return sum; }
 	bool SamePast(const Packet &o) const;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.amount, s.from, s.to, s.station, s.x, s.y, s.left, s.credits); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.amount, s.from, s.to, s.goal, s.home, s.line, s.station, s.x, s.y, s.left, s.credits); }
 };
 
 /** Takes a part of a packet. Amounts and credits together stay exactly the same. */

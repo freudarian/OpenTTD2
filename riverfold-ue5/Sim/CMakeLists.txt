@@ -29,6 +29,12 @@ target_link_libraries(rv_economy PRIVATE rv Threads::Threads)
 foreach(part cargo places work growth company firstline wild same)
     add_test(NAME economy_${part} COMMAND rv_economy ${part})
 endforeach()
+# Stations, ratings, loading and travellers.
+add_executable(rv_station tests/station.cpp)
+target_link_libraries(rv_station PRIVATE rv Threads::Threads)
+foreach(part platforms beside stops reach rating loading travel wild large same)
+    add_test(NAME station_${part} COMMAND rv_station ${part})
+endforeach()
 # New maps: see Docs/maps.md.
 add_executable(rv_map tools/map_picture.cpp)
 target_link_libraries(rv_map PRIVATE rv Threads::Threads)

@@ -1,0 +1,649 @@
+// Riverfold: stations: names, what is in reach, ratings, waiting cargo, loading and unloading.
+#include "rv/station.h"
+#include "rv/tuning.h"
+#include <set>
+
+namespace rv {
+
+using namespace tune;
+
+static uint64_t Bit(Cargo kind) { return 1ull << int(kind); }
+static std::string Capital(std::string text) { if (!text.empty() && text[0] >= 'a' && text[0] <= 'z') text[0] = char(text[0] - 32); return text; }
+/** A part of an amount, where the rest is left to chance, so that small amounts are not always nothing. */
+static int32_t Portion(int64_t amount, int64_t part, int64_t whole, Random &random)
+{
+	int64_t n = amount * part;
+	int32_t more = random.Below(uint32_t(whole)) < n % whole ? 1 : 0;
+	return int32_t(n / whole) + more;
+}
+
+HouseLife LifeOf(const House &house)
+{
+	/* A large house at a crossing has shops below and offices above. */
+	if (house.kind == 3) return {26, 30, 12};
+	return {8 + 2 * house.kind, 3, 1};
+}
+
+/* ---------------------------------------------------------------- Names */
+
+std::string Stations::NameFor(const Station &station, StopKind kind, const Economy &economy, const Place &place) const
+{
+	Vec2 p{station.x / 1000.0, station.y / 1000.0};
+	const TownSpot *town = nullptr;
+	double best = 1e18;
+	for (const TownSpot &t : place.towns) { double d = (t.centre - p).Length() - t.radius; if (d < best) { best = d; town = &t; } }
+	std::string base = town ? town->name : "Riverfold";
+	std::vector<std::string> names;
+	const double from = town ? (town->centre - p).Length() : 0;
+	const bool inside = town && best < 0;
+
+	/* A place at a mine or a factory is called after it. */
+	for (uint32_t id : station.industries) if (auto i = economy.industries.find(id); i != economy.industries.end() && kind != StopKind::Bus) {
+		std::string works = SpecOf(i->second.kind).name;
+		bool capital = true;
+		for (char &c : works) { if (capital) c = Capital(std::string(1, c))[0]; capital = c == ' '; }
+		if (!inside) names.push_back(base + " " + works);
+	}
+	if (inside && kind == StopKind::Rail) names.push_back(base);
+	if (inside && from < town->radius * 0.35) { names.push_back(base + " Market Square"); names.push_back(base + " Old Town"); }
+	/* What lies around. */
+	double wet = 0, high = place.Height(p), around = 0;
+	for (int i = 0; i < 12; i++) {
+		Vec2 q = p + Vec2{Cos(i * PI / 6), Sin(i * PI / 6)} * 180;
+		wet += place.Wet(q) || place.Height(q) < 0.5;
+		around += place.Height(p + Vec2{Cos(i * PI / 6), Sin(i * PI / 6)} * 600) / 12;
+	}
+	if (wet >= 1) { names.push_back(base + " Waterside"); names.push_back(base + " Bankside"); }
+	if (place.Woods(p) > 0.5) { names.push_back(base + " Woods"); names.push_back(base + " Glade"); }
+	if (high > around + 18) { names.push_back(base + " Heights"); names.push_back(base + " Ridge"); }
+	if (!inside && place.Farmland(p) > 0.5) { names.push_back(base + " Fields"); names.push_back(base + " Meadows"); }
+	if (town) {
+		static const char *ways[] = {" East", " North East", " North", " North West", " West", " South West", " South", " South East"};
+		Vec2 d = p - town->centre;
+		int way = (int(std::floor(Atan2(d.y, d.x) / (PI / 4) + 0.5)) + 8) % 8;
+		names.push_back(base + ways[way]);
+	}
+	if (!inside) names.push_back(base + " Halt");
+	for (const char *word : {" Lane", " Junction", " Gardens", " Corner", " Parkside", " Mill Road", " Green"}) names.push_back(base + word);
+	for (size_t round = 1;; round++) for (const std::string &name : names) {
+		std::string full = round == 1 ? name : name + " " + std::to_string(round);
+		bool taken = false;
+		for (auto &[id, s] : this->all) taken |= id != station.id && s.name == full;
+		if (!taken) return full;
+	}
+}
+
+/* ---------------------------------------------------------------- The parts */
+
+void Stations::SetLayout(LayoutPtr now, Economy &economy, const Place &place, StationStyle style)
+{
+	/* Which parts each station had, to look only at those that change. */
+	std::map<uint32_t, std::vector<uint32_t>> had, has;
+	for (auto &[id, b] : this->layout->berths) had[b.station].push_back(id);
+	for (auto &[id, b] : now->berths) has[b.station].push_back(id);
+	this->layout = std::move(now);
+	for (auto it = this->all.begin(); it != this->all.end();) {
+		if (this->layout->owners.contains(it->first)) { ++it; continue; }
+		for (Packet &p : it->second.waiting.packets) economy.Lose(p);
+		for (auto w = this->ways.begin(); w != this->ways.end();) w = w->first / 64 == it->first ? this->ways.erase(w) : std::next(w);
+		it = this->all.erase(it);
+	}
+	for (auto &[id, company] : this->layout->owners) {
+		if (auto found = this->all.find(id); found != this->all.end()) { if (had[id] != has[id]) this->Look(found->second, economy, place); continue; }
+		Station s;
+		s.id = id; s.company = company; s.style = style;
+		StopKind kind = StopKind::Rail;
+		for (auto &[b, berth] : this->layout->berths) if (berth.station == id) {
+			Vec2 p = (berth.line[(berth.line.size() - 1) / 2] + berth.line[berth.line.size() / 2]) * 0.5;
+			s.x = s.label_x = int32_t(std::lround(p.x * 1000)); s.y = s.label_y = int32_t(std::lround(p.y * 1000));
+			kind = berth.kind;
+			break;
+		}
+		this->Look(s, economy, place);
+		s.name = this->NameFor(s, kind, economy, place);
+		for (const TownSpot &t : place.towns) if (t.id == s.town) economy.Settle(company, t.name);
+		this->all.emplace(id, std::move(s));
+	}
+}
+
+void Stations::Look(Station &station, Economy &economy, const Place &place)
+{
+	std::vector<const Berth *> mine;
+	std::vector<std::pair<const Station *, const Berth *>> others;
+	double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+	for (auto &[id, b] : this->layout->berths) if (b.station == station.id) {
+		mine.push_back(&b);
+		double r = ReachOf(b.kind);
+		for (Vec2 p : b.line) { x0 = std::min(x0, p.x - r); y0 = std::min(y0, p.y - r); x1 = std::max(x1, p.x + r); y1 = std::max(y1, p.y + r); }
+	}
+	for (auto &[id, b] : this->layout->berths) {
+		if (b.station == station.id || !Carries(b.kind, Cargo::People)) continue;
+		auto s = this->all.find(b.station);
+		double r = ReachOf(b.kind);
+		if (s != this->all.end() && b.line[0].x > x0 - r - PLATFORM_MOST && b.line[0].x < x1 + r + PLATFORM_MOST && b.line[0].y > y0 - r - PLATFORM_MOST && b.line[0].y < y1 + r + PLATFORM_MOST) others.push_back({&s->second, &b});
+	}
+
+	station.industries.clear();
+	station.heads.clear();
+	for (const SitePtr &site : *economy.Sites()) {
+		if (station.only && site->id != station.only) continue;
+		const WorksSpec &spec = SpecOf(site->kind);
+		double round = spec.half_width + spec.half_depth;
+		Vec2 m = site->Middle();
+		if (m.x < x0 - round || m.y < y0 - round || m.x > x1 + round || m.y > y1 + round) continue;
+		bool near = false;
+		for (const Berth *b : mine) for (Vec2 p : b->line) near |= site->Distance(p) <= ReachOf(b->kind);
+		if (near) station.industries.push_back(site->id);
+	}
+	auto reached = [&](Vec2 p, double room) { for (const Berth *b : mine) if (b->Distance(p) <= ReachOf(b->kind) + room) return true; return false; };
+	if (!station.only) for (auto &[id, c] : economy.companies) if (c.head.built && reached({c.head.x / 1000.0, c.head.y / 1000.0}, Headquarters::HALF)) station.heads.push_back(id);
+
+	/* The town, and what lives and works there. */
+	Vec2 sign{station.x / 1000.0, station.y / 1000.0};
+	double nearest = 1e18;
+	station.town = 0;
+	for (const TownSpot &t : place.towns) { double d = (t.centre - sign).Length() - t.radius; if (d < nearest) { nearest = d; station.town = t.id; } }
+	int64_t homes = 0, pull = 0, shops = 0, neighbours = 0;
+	auto rating = [](const Station &s) { auto r = s.rated.find(Cargo::People); return r == s.rated.end() ? 0 : int64_t(r->second.rating); };
+	const int64_t own = std::max<int64_t>(rating(station), 1);
+	if (!station.only) for (const House &h : place.houses) {
+		Vec2 p = h.p.XY();
+		if (p.x < x0 || p.y < y0 || p.x > x1 || p.y > y1) continue;
+		bool people = false, goods = false;
+		for (const Berth *b : mine) if (b->Distance(p) <= ReachOf(b->kind)) { people |= Carries(b->kind, Cargo::People); goods |= Carries(b->kind, Cargo::Food); }
+		HouseLife life = LifeOf(h);
+		if (goods) { neighbours += life.people; shops += life.shops; }
+		if (!people) continue;
+		pull += life.people / 3 + life.jobs + life.shops * 3;
+		/* Who lives between two stations chooses the better one more often. */
+		int64_t sum = own;
+		const Station *last = nullptr;
+		for (auto &[s, b] : others) if (s != last && !s->only && b->Distance(p) <= ReachOf(b->kind)) { sum += rating(*s); last = s; }
+		homes += life.people * 100 * own / sum;
+	}
+	if (station.town == 0) homes = pull = shops = neighbours = 0;
+	bool people = false;
+	for (const Berth *b : mine) people |= Carries(b->kind, Cargo::People);
+	if (people && station.town) pull += 40 * int64_t(station.industries.size()) + 60 * int64_t(station.heads.size()); // Their workers.
+	station.homes = int32_t(homes / 100);
+	station.pull = int32_t(pull);
+	station.town_takes = 0;
+	for (int c = 0; c < CARGOS; c++) {
+		Cargo kind = Cargo(c);
+		if (!TownTakes(kind)) continue;
+		bool group = SpecOf(kind).group == CargoGroup::People;
+		if (group ? pull >= 20 : neighbours >= 120 && shops >= 8) station.town_takes |= Bit(kind);
+	}
+	uint64_t accepts = station.town_takes;
+	if (!station.heads.empty()) accepts |= Bit(Cargo::People) | Bit(Cargo::Mail);
+	for (uint32_t id : station.industries) if (auto i = economy.industries.find(id); i != economy.industries.end() && i->second.state != WorkState::Building) for (Cargo kind : SlotsOf(i->second.kind).in) accepts |= Bit(kind);
+	station.accepts = accepts;
+	if (!station.looked || station.arrived == 0) { station.told = accepts; station.looked = true; return; }
+	for (bool more : {true, false}) {
+		uint64_t changed = more ? accepts & ~station.told : station.told & ~accepts;
+		std::string list;
+		for (int c = 0; c < CARGOS; c++) if (changed >> c & 1) list += (list.empty() ? "" : ", ") + std::string(SpecOf(Cargo(c)).name);
+		if (!list.empty()) economy.Tell(NewsKind::StationAccepts, 0, station.company, {}, station.x, station.y, station.name + (more ? " now takes " : " no longer takes ") + list + ".");
+	}
+	station.told = accepts;
+}
+
+Answer Stations::Do(uint8_t company, const StationCommand &command)
+{
+	Answer answer;
+	if (auto *rule = std::get_if<GoalRule>(&command)) {
+		if (rule->real) this->real |= Bit(rule->kind); else this->real &= ~Bit(rule->kind);
+		answer.ok = rule->kind != NOTHING;
+		return answer;
+	}
+	uint32_t id = std::visit([](auto &c) { if constexpr (requires { c.station; }) return c.station; else return 0u; }, command);
+	auto found = this->all.find(id);
+	if (found == this->all.end()) { answer.message = "This station no longer exists."; return answer; }
+	Station &s = found->second;
+	answer.id = id;
+	if (s.company != company) { answer.message = "This station belongs to another company."; return answer; }
+	if (auto *c = std::get_if<NameStation>(&command)) {
+		std::string name = c->name;
+		while (!name.empty() && name.back() == ' ') name.pop_back();
+		while (!name.empty() && name.front() == ' ') name.erase(0, 1);
+		if (name.empty() || name.size() > 40) { answer.message = "A name has 1 to 40 letters."; return answer; }
+		for (auto &[other, o] : this->all) if (other != id && o.name == name) { answer.message = "There is already a station with this name."; return answer; }
+		s.name = name; s.named = true;
+	} else if (auto *c = std::get_if<MoveLabel>(&command)) {
+		if (Metres(s.x, s.y, c->x, c->y) > STATION_SPREAD) { answer.message = "This is too far from the station."; return answer; }
+		s.label_x = c->x; s.label_y = c->y;
+	} else if (auto *c = std::get_if<ServeOnly>(&command)) {
+		if (c->industry && std::find(s.industries.begin(), s.industries.end(), c->industry) == s.industries.end()) { answer.message = "This industry is not in reach of the station."; return answer; }
+		s.only = c->industry;
+	} else if (auto *c = std::get_if<SetStyle>(&command)) s.style = c->style;
+	answer.ok = true;
+	return answer;
+}
+
+void Stations::Merged(uint8_t from, uint8_t to)
+{
+	auto now = std::make_shared<Layout>(*this->layout);
+	for (auto &[id, company] : now->owners) if (company == from) company = to;
+	this->layout = now;
+	for (auto &[id, s] : this->all) if (s.company == from) s.company = to;
+	for (auto &[id, l] : this->lines) if (l.company == from) l.company = to;
+}
+
+bool Stations::Busy(uint32_t berth) const { for (auto &[id, s] : this->all) for (auto &[v, h] : s.here) if (h.berth == berth) return true; return false; }
+int Stations::Parts(uint8_t company) const { int n = 0; for (auto &[id, b] : this->layout->berths) n += this->layout->owners.at(b.station) == company; return n; }
+int Stations::Served(uint8_t company, int64_t tick) const
+{
+	int n = 0;
+	for (auto &[id, s] : this->all) {
+		bool served = false;
+		for (auto &[kind, r] : s.rated) served |= tick - r.last < 91 * DAY_TICKS;
+		n += s.company == company && served;
+	}
+	return n;
+}
+
+/* ---------------------------------------------------------------- Ratings and waiting */
+
+std::vector<Stations::Pull> Stations::ReasonsOf(const Station &s, Cargo kind, int64_t tick) const
+{
+	std::vector<Pull> out;
+	auto found = s.rated.find(kind);
+	if (found == s.rated.end()) return out;
+	const Station::Rated &r = found->second;
+	auto share = [](int64_t points, int64_t best, int64_t worst, int64_t now) { return int32_t(points * std::clamp<int64_t>(worst - now, 0, worst - best) / (worst - best)); };
+	bool ready = false;
+	for (auto &[id, h] : s.here) ready |= (h.wants & Bit(kind)) != 0;
+	out.push_back({"For every station", RATE_BASE});
+	out.push_back({"How often a vehicle comes", share(RATE_OFTEN, OFTEN_BEST, OFTEN_WORST, ready ? 0 : tick - r.last)});
+	out.push_back({"One stands ready to load", ready ? RATE_READY : 0});
+	out.push_back({"Speed of the last vehicle", int32_t(RATE_SPEED * std::clamp(r.kmh - 30, 0, 170) / 170)});
+	out.push_back({"Age of the last vehicle", share(RATE_MODERN, 0, MODERN_YEARS, r.age)});
+	/* Full points up to the cargo of one month, nothing at four months, and a loss up to eight. */
+	int64_t usual = std::max(r.in_month, 30), waiting = s.waiting.Amount(kind);
+	out.push_back({"How much is waiting", int32_t(std::clamp<int64_t>(RATE_FEW * (4 * usual - waiting) / (3 * usual), -RATE_FEW, RATE_FEW))});
+	if (s.statue) out.push_back({"The statue in the town", RATE_STATUE});
+	if (s.boost && tick < s.boost_until) out.push_back({s.boost > 0 ? "Advertising" : "An accident", s.boost});
+	return out;
+}
+
+void Stations::Rate(Station &s, Economy &economy)
+{
+	const int64_t tick = economy.clock.tick;
+	for (auto it = s.rated.begin(); it != s.rated.end();) {
+		Cargo kind = it->first;
+		Station::Rated &r = it->second;
+		int32_t goal = 0;
+		for (const Pull &p : this->ReasonsOf(s, kind, tick)) goal += p.points;
+		goal = std::clamp(goal, 0, 1000);
+		r.rating += std::clamp(goal - r.rating, -RATE_STEP, RATE_STEP);
+
+		/* Some of what waits goes home or spoils. More with a poor rating, and much more when there is a pile. */
+		int32_t waiting = s.waiting.Amount(kind);
+		if (waiting > 0) {
+			int64_t part = int64_t(110 - SpecOf(kind).waits) * (1000 - r.rating) * (waiting > 2 * std::max(r.in_month, 30) ? 3 : 1); // Of 5,000,000.
+			int32_t gone = std::min(Portion(waiting, part, 5000000, this->random), waiting);
+			for (Packet &p : s.waiting.Take(kind, gone).packets) economy.Lose(p);
+			r.gone += gone;
+		}
+		if (tick - r.last > GONE_TICKS && s.here.empty()) {
+			for (Packet &p : s.waiting.Take(kind, INT32_MAX).packets) economy.Lose(p);
+			it = s.rated.erase(it);
+			continue;
+		}
+		++it;
+	}
+}
+
+void Stations::Claims(const Party &party, Cargo kind, std::vector<Claim> &out) const
+{
+	for (auto &[id, s] : this->all) {
+		auto r = s.rated.find(kind);
+		if (r == s.rated.end()) continue;
+		bool near = party.type == Party::Type::Industry ? std::binary_search(s.industries.begin(), s.industries.end(), party.id) : party.type == Party::Type::Head && std::find(s.heads.begin(), s.heads.end(), party.id) != s.heads.end();
+		if (near) out.push_back({id, s.company, r->second.rating, s.x, s.y});
+	}
+}
+
+void Stations::Arrive(uint32_t station, Packet p, Economy &economy)
+{
+	auto s = this->all.find(station);
+	if (s == this->all.end() || !s->second.rated.contains(p.kind)) { economy.Lose(p); return; }
+	p.station = station; p.x = s->second.x; p.y = s->second.y;
+	if (this->real & Bit(p.kind)) {
+		p.goal = this->ChooseGoal(s->second, p.kind, false);
+		/* People stay at home when there is no way. Other cargo then goes to anybody. */
+		if (p.goal == 0 && SpecOf(p.kind).group == CargoGroup::People) { economy.Lose(p); return; }
+	}
+	s->second.rated[p.kind].in += p.amount;
+	s->second.waiting.Add(std::move(p));
+}
+
+void Stations::Step(Economy &economy, const Place &place)
+{
+	const int64_t tick = economy.clock.tick;
+	/* A little in each tick, so that no tick is long. */
+	if (!this->all.empty()) {
+		auto s = this->all.lower_bound(this->next_look);
+		if (s == this->all.end()) s = this->all.begin();
+		this->Look(s->second, economy, place);
+		this->next_look = s->first + 1;
+	}
+	std::vector<uint32_t> wanted;
+	for (int c = 0; c < CARGOS; c++) {
+		if (!(this->real >> c & 1)) continue;
+		uint64_t carried = 0;
+		for (auto &[id, l] : this->lines) carried |= l.carries;
+		if (!(carried >> c & 1)) continue;
+		/* Two goals of each kind. */
+		auto s = this->all.lower_bound(this->next_way);
+		for (int n = 0; n < 2 && !this->all.empty(); n++) { if (s == this->all.end()) s = this->all.begin(); wanted.push_back(s->first * 64 + c); ++s; }
+	}
+	for (uint32_t key : wanted) { this->FindWays(key); this->next_way = key / 64 + 1; }
+
+	for (auto &[id, s] : this->all) {
+		if ((tick + id * 37) % WORK_TICKS == 0) {
+			this->Wait(s, economy);
+			this->Rate(s, economy);
+			this->Travel(s, economy);
+		}
+		if ((tick + id * 37) % MONTH_TICKS == 0) for (auto &[kind, r] : s.rated) {
+			r.in_month = (r.in_month + r.in + 1) / 2; r.in = 0;
+			r.gone_month = r.gone; r.gone = 0;
+			r.ratings.push_back(r.rating); r.piles.push_back(s.waiting.Amount(kind));
+			if (r.ratings.size() > 24) { r.ratings.erase(r.ratings.begin()); r.piles.erase(r.piles.begin()); }
+		}
+	}
+}
+
+/* ---------------------------------------------------------------- Loading and unloading */
+
+constexpr int SHIFT = 120; ///< Ticks for moving a long train to its next part.
+
+Drop Stations::DropAt(const Station &s, const Caller &c, Cargo kind) const
+{
+	Drop d;
+	d.company = c.company; d.fleet = c.fleet; d.vehicle = {Reason::Type::Vehicle, c.vehicle};
+	d.station = s.id; d.x = s.x; d.y = s.y;
+	d.industries = s.industries;
+	d.heads = s.heads;
+	d.town = s.town_takes & Bit(kind) ? s.town : 0;
+	return d;
+}
+
+int Stations::FullOf(const std::vector<Hold> &holds)
+{
+	int64_t room = 0, in = 0;
+	for (const Hold &h : holds) { room += h.room; in += h.load.Amount(); }
+	return room ? int(in * 100 / room) : 0;
+}
+
+uint32_t Stations::ChooseBerth(const std::vector<Option> &options, double train_length) const
+{
+	/* In the same unit as the cost of the way: metres. Waiting for a train is worse than a detour of a kilometre. */
+	const Option *best = nullptr;
+	int64_t least = 0;
+	for (const Option &o : options) {
+		auto b = this->layout->berths.find(o.berth);
+		if (b == this->layout->berths.end()) continue;
+		int64_t cost = int64_t(o.cost) + (o.taken ? 1500 : 0) + (b->second.Length() + 0.5 < train_length ? 700 : 0) + (o.turns ? 400 : 0);
+		if (!best || cost < least || (cost == least && o.berth < best->berth)) { best = &o; least = cost; }
+	}
+	return best ? best->berth : 0;
+}
+
+void Stations::Begin(Caller &c, uint32_t berth, int32_t train_length, std::vector<Hold> &holds, Economy &economy)
+{
+	const int64_t tick = economy.clock.tick;
+	auto b = this->layout->berths.find(berth);
+	c.phase = Caller::Phase::Done;
+	c.why.clear();
+	c.total = c.earned = 0;
+	if (b == this->layout->berths.end()) { c.why = "This station no longer exists."; return; }
+	Station &s = this->all.at(b->second.station);
+	if (s.company != c.company) { c.why = "This station belongs to another company."; return; }
+	c.station = s.id; c.berth = berth; c.since = tick; c.window = 0; c.shift = 0; c.idle = 0;
+	int32_t platform = std::max(1, int32_t(std::lround(b->second.Length() * 10)));
+	c.windows = train_length > platform + 5 ? (train_length + platform - 1) / platform : 1;
+	if (c.windows > 1) c.why = "The platform is too short, so the train is handled in " + std::to_string(c.windows) + " parts.";
+	c.phase = Caller::Phase::Unloading;
+
+	Station::Here here;
+	here.since = tick; here.line = c.line; here.berth = berth;
+	uint64_t can = 0;
+	for (const Hold &h : holds) {
+		if (h.room <= 0 || h.kind == NOTHING || !Carries(b->second.kind, h.kind)) continue;
+		can |= Bit(h.kind);
+		if (c.load == Loading::Nothing) continue;
+		here.wants |= Bit(h.kind);
+		if (!s.rated.contains(h.kind)) s.rated[h.kind].rating = RATE_START;
+		Station::Rated &r = s.rated[h.kind];
+		r.last = tick; r.kmh = c.kmh; r.age = c.age;
+	}
+	s.here[c.vehicle] = here;
+
+	if (auto l = this->lines.find(c.line); l != this->lines.end()) {
+		Service &line = l->second;
+		line.carries |= can;
+		int n = int(line.stops.size());
+		if (c.last_station && c.last_stop >= 0 && c.last_stop < n && line.stops[c.last_stop] == c.last_station && (c.last_stop + 1) % n == c.stop && c.stop < n && line.stops[c.stop] == s.id) {
+			int32_t took = int32_t(std::clamp<int64_t>(tick - c.last_tick, 1, 1000000));
+			line.ride[c.last_stop] = (3 * line.ride[c.last_stop] + took) / 4;
+		}
+	}
+	if (int bit = 1 << int(c.fleet); !(s.arrived & bit)) {
+		s.arrived |= uint8_t(bit);
+		static const char *first[] = {"The first train", "The first road vehicle", "The first ship", "The first aircraft"};
+		static const char *bus = "The first bus", *truck = "The first truck";
+		const char *what = c.fleet == Fleet::Road ? b->second.kind == StopKind::Truck ? truck : bus : first[int(c.fleet)];
+		economy.Tell(NewsKind::FirstArrival, 2, 0, {Party::Type::Town, s.town}, s.x, s.y, std::string(what) + " arrives in " + s.name + ". The people celebrate.");
+	}
+}
+
+bool Stations::First(const Station &s, const Caller &c, Cargo kind) const
+{
+	for (auto &[id, h] : s.here) {
+		if (id == c.vehicle || !(h.wants & Bit(kind)) || h.since > c.since || (h.since == c.since && id > c.vehicle)) continue;
+		if (!(this->real & Bit(kind)) || h.line == c.line) return false;
+	}
+	return true;
+}
+
+bool Stations::Unload(Station &s, Caller &c, Hold &hold, Economy &economy, int32_t units)
+{
+	if (c.unload == Unloading::Keep) return false;
+	const Service *line = nullptr;
+	if (auto l = this->lines.find(c.line); l != this->lines.end()) line = &l->second;
+	enum What { Stay, Deliver, Drop_, Gone };
+	auto decide = [&](const Packet &p) -> What {
+		const bool forced = c.unload == Unloading::Everything || c.unload == Unloading::Transfer;
+		if (p.goal) {
+			if (p.goal == s.id) return Deliver;
+			int64_t way = this->WayFrom(s.id, p.goal, p.kind), on = line ? this->Aboard(*line, c.stop, p.goal, p.kind) : -1;
+			if (way < 0 && on < 0) return Gone; // Their line is closed.
+			if (forced) return way >= 0 ? Drop_ : Stay;
+			return way >= 0 && (on < 0 || way + CHANGE_TICKS < on) ? Drop_ : Stay;
+		}
+		if (c.unload == Unloading::Transfer) return p.station == s.id && p.credits.empty() ? Stay : Drop_;
+		if (p.station != s.id && economy.Accepts(this->DropAt(s, c, p.kind), p, &c.why)) return Deliver;
+		return c.unload == Unloading::Everything ? Drop_ : Stay;
+	};
+	bool more = false;
+	for (size_t i = 0; i < hold.load.packets.size(); i++) {
+		Packet &p = hold.load.packets[i];
+		What what = decide(p);
+		if (what == Stay) continue;
+		if (units <= 0) { more = true; break; }
+		Packet part = Split(p, units);
+		units -= part.amount;
+		if (what == Deliver) {
+			Drop drop = this->DropAt(s, c, part.kind);
+			const Packet before = part;
+			Paid paid = economy.Deliver(drop, part);
+			c.total += paid.total; c.earned += paid.vehicle;
+			if (paid.amount > 0 && before.goal && !before.home && before.kind == Cargo::People) s.back[before.station] += paid.amount;
+			if (part.amount > 0 && before.goal) economy.Lose(part);
+			else if (part.amount > 0) { units += part.amount; hold.load.Add(std::move(part)); if (paid.amount == 0) break; }
+		} else if (what == Gone) {
+			economy.Lose(part);
+		} else {
+			/* For the next vehicle, with a share for this one. */
+			int64_t share = economy.Transfer(c.company, s.x, s.y, part);
+			c.total += share; c.earned += share;
+			part.line = c.line;
+			if (!s.rated.contains(part.kind)) { Station::Rated r; r.rating = RATE_START; r.last = economy.clock.tick; r.kmh = c.kmh; r.age = c.age; s.rated[part.kind] = r; }
+			s.waiting.Add(std::move(part));
+		}
+	}
+	std::erase_if(hold.load.packets, [](const Packet &p) { return p.amount == 0; });
+	if (!more) for (const Packet &p : hold.load.packets) more |= decide(p) != Stay;
+	return more;
+}
+
+bool Stations::Boards(const Station &s, const Caller &c, const Packet &p) const
+{
+	if (p.goal == 0) return p.line == 0 || p.line != c.line;
+	auto l = this->lines.find(c.line);
+	if (l == this->lines.end() || p.goal == s.id) return false;
+	int64_t on = this->Aboard(l->second, c.stop, p.goal, p.kind), way = this->WayFrom(s.id, p.goal, p.kind);
+	/* This one is here now. The best way still has to come. */
+	return on >= 0 && (way < 0 || on * 1000 <= way * (p.line && p.line == c.line ? 1000 : BOARD_MORE));
+}
+
+bool Stations::LoadUp(Station &s, Caller &c, Hold &hold, Economy &economy, int32_t units)
+{
+	int32_t room = hold.room - hold.load.Amount();
+	if (room <= 0 || !this->First(s, c, hold.kind)) return false;
+	bool more = false;
+	Load taken;
+	for (Packet &p : s.waiting.packets) {
+		if (p.kind != hold.kind || !this->Boards(s, c, p)) continue;
+		if (room <= 0) break;
+		if (units <= 0) { more = true; break; }
+		Packet part = Split(p, std::min(units, room));
+		units -= part.amount; room -= part.amount;
+		part.line = 0;
+		taken.Add(std::move(part));
+		if (p.amount > 0) more = room > 0;
+	}
+	std::erase_if(s.waiting.packets, [](const Packet &p) { return p.amount == 0; });
+	economy.PutInto(hold.load, std::move(taken));
+	return more;
+}
+
+bool Stations::Handle(Caller &c, std::vector<Hold> &holds, Economy &economy)
+{
+	if (c.phase == Caller::Phase::Done || c.phase == Caller::Phase::Away) return true;
+	auto b = this->layout->berths.find(c.berth);
+	auto found = this->all.find(c.station);
+	if (b == this->layout->berths.end() || found == this->all.end()) { c.phase = Caller::Phase::Done; c.why = "This station no longer exists."; return true; }
+	if (c.shift > 0) { c.shift--; return false; }
+	Station &s = found->second;
+	Station::Here &here = s.here[c.vehicle];
+	const int64_t t = economy.clock.tick - c.since;
+	const int32_t platform = std::max(1, int32_t(std::lround(b->second.Length() * 10)));
+	auto units = [&](const Hold &h) { return int32_t(h.speed * (t + 1) / 20 - h.speed * t / 20); };
+	auto here_now = [&](const Hold &h) { return c.windows == 1 || std::min((h.from + h.to) / 2 / platform, c.windows - 1) == c.window; };
+
+	if (c.phase == Caller::Phase::Unloading) {
+		bool more = false;
+		if (c.idle == 0) for (Hold &h : holds) if (here_now(h)) more |= this->Unload(s, c, h, economy, units(h));
+		if (more) return false;
+		c.phase = Caller::Phase::Loading;
+		return false;
+	}
+
+	/* What it still has room for, so that the ones behind it know. */
+	std::map<Cargo, std::pair<int64_t, int64_t>> full;
+	here.wants = 0;
+	for (const Hold &h : holds) if (h.room > 0 && Carries(b->second.kind, h.kind)) {
+		auto &f = full[h.kind];
+		f.first += h.load.Amount(); f.second += h.room;
+		if (c.load != Loading::Nothing && h.load.Amount() < h.room) here.wants |= Bit(h.kind);
+	}
+	bool more = false;
+	if (c.load != Loading::Nothing) for (Hold &h : holds) if (here_now(h) && Carries(b->second.kind, h.kind)) more |= this->LoadUp(s, c, h, economy, units(h));
+	if (more) return false;
+	bool any = full.empty(), whole = true;
+	for (auto &[kind, f] : full) { any |= f.first >= f.second; whole &= f.first >= f.second; }
+	const bool enough = c.load == Loading::Available || c.load == Loading::Nothing || (c.load == Loading::FullAny ? any : whole);
+	if (c.window + 1 < c.windows) {
+		c.window++; c.shift = SHIFT;
+		c.phase = Caller::Phase::Unloading;
+		return false;
+	}
+	if (enough) { c.phase = Caller::Phase::Done; here.wants = 0; return true; }
+	if (c.windows > 1) { c.window = 0; c.shift = SHIFT * c.windows; c.idle++; }
+	return false;
+}
+
+void Stations::Leave(Caller &c, std::vector<Hold> &holds, Economy &economy)
+{
+	const int64_t tick = economy.clock.tick;
+	if (auto found = this->all.find(c.station); found != this->all.end() && c.phase != Caller::Phase::Away) {
+		Station &s = found->second;
+		s.here.erase(c.vehicle);
+		if (c.load != Loading::Nothing) for (const Hold &h : holds) if (auto r = s.rated.find(h.kind); r != s.rated.end() && h.room > 0) r->second.last = tick;
+		if (auto l = this->lines.find(c.line); l != this->lines.end() && c.stop >= 0 && c.stop < int(l->second.stops.size()) && l->second.stops[c.stop] == s.id) {
+			Service &line = l->second;
+			if (line.left[c.stop] >= 0) line.every[c.stop] = int32_t((3ll * line.every[c.stop] + std::clamp<int64_t>(tick - line.left[c.stop], 1, 200000)) / 4);
+			line.left[c.stop] = tick;
+			line.full[c.stop] = (3 * line.full[c.stop] + FullOf(holds) * 10) / 4;
+		}
+		c.last_station = s.id; c.last_stop = c.stop; c.last_tick = tick;
+	}
+	c.phase = Caller::Phase::Away;
+	c.station = c.berth = 0;
+	c.why.clear();
+}
+
+void Stations::Vanish(Caller &c, std::vector<Hold> &holds, Economy &economy)
+{
+	if (auto s = this->all.find(c.station); s != this->all.end()) s->second.here.erase(c.vehicle);
+	for (Hold &h : holds) { for (Packet &p : h.load.packets) economy.Lose(p); h.load.packets.clear(); }
+	c.phase = Caller::Phase::Away;
+	c.station = c.berth = 0;
+}
+
+/* ---------------------------------------------------------------- Saving */
+
+uint64_t Stations::Digest() const { Hasher h; h(*this); return h.hash; }
+static uint64_t Seal(const std::vector<uint8_t> &bytes, size_t count) { Hasher h; for (size_t i = 0; i < count; i++) h.Add(bytes[i]); return h.hash; }
+
+std::vector<uint8_t> Stations::Save() const
+{
+	Saver s;
+	s(*this);
+	s.Number(Seal(s.bytes, s.bytes.size()));
+	return std::move(s.bytes);
+}
+
+bool Stations::Healthy() const
+{
+	if (this->all.size() != this->layout->owners.size()) return false;
+	for (auto &[id, company] : this->layout->owners) if (id >= this->layout->next_station || !this->all.contains(id)) return false;
+	for (auto &[id, b] : this->layout->berths) if (id >= this->layout->next || b.id != id || b.line.size() < 2 || !this->all.contains(b.station)) return false;
+	for (auto &[id, s] : this->layout->slabs) {
+		if (id >= this->layout->next || s.id != id || s.line.size() < 2 || !this->all.contains(s.station)) return false;
+		for (uint32_t b : {s.left, s.right}) if (b && !this->layout->berths.contains(b)) return false;
+	}
+	for (auto &[id, l] : this->lines) for (size_t size : {l.ride.size(), l.every.size(), l.full.size(), l.left.size()}) if (size != l.stops.size()) return false;
+	for (auto &[key, w] : this->ways) if (w.from.size() != w.ticks.size()) return false;
+	return true;
+}
+
+bool Stations::Restore(const std::vector<uint8_t> &bytes)
+{
+	if (bytes.size() < 8) return false;
+	std::vector<uint8_t> inside(bytes.begin(), bytes.end() - 8);
+	uint64_t seal = 0;
+	for (int i = 7; i >= 0; i--) seal = seal << 8 | bytes[inside.size() + i];
+	if (seal != Seal(inside, inside.size())) return false;
+	Stations copy(0);
+	Loader l(inside);
+	l(copy);
+	if (!l.Good() || !l.AtEnd() || !copy.Healthy()) return false;
+	*this = std::move(copy);
+	return true;
+}
+
+} // namespace rv

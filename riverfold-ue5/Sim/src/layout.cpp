@@ -1,0 +1,584 @@
+// Riverfold: platforms and stops: what a new one looks like, where it fits, and what it costs.
+#include "rv/station.h"
+#include "rv/tuning.h"
+#include <cstdio>
+
+namespace rv {
+
+using namespace tune;
+
+/* ---------------------------------------------------------------- Shapes */
+
+double PlatformEdge(double radius)
+{
+	/* Half a wagon, some air, and what a wagon of 20 m with 14 m between its bogies needs in a bend: inside in its middle, outside at its ends. */
+	return 1.5 + 0.08 + std::max(14.0 * 14, 20.0 * 20 - 14.0 * 14) / (8 * std::max(radius, 50.0));
+}
+
+double ReachOf(StopKind kind) { return kind == StopKind::Rail ? REACH_RAIL : kind == StopKind::Bus ? REACH_BUS : REACH_TRUCK; }
+
+bool Carries(StopKind kind, Cargo cargo)
+{
+	bool people = SpecOf(cargo).group == CargoGroup::People;
+	return kind == StopKind::Rail || (kind == StopKind::Bus ? people : cargo != Cargo::People);
+}
+
+static double Far(const std::vector<Vec2> &line, Vec2 p)
+{
+	double best = 1e18;
+	if (line.size() == 1) return (line[0] - p).Length();
+	for (size_t i = 0; i + 1 < line.size(); i++) {
+		Vec2 d = line[i + 1] - line[i], to = p - line[i];
+		best = std::min(best, (to - d * Clamp01(to.Dot(d) / std::max(d.Dot(d), 1e-9))).Length());
+	}
+	return best;
+}
+double Berth::Distance(Vec2 p) const { return Far(this->line, p); }
+
+double Slab::Length() const { double sum = 0; for (size_t i = 0; i + 1 < this->line.size(); i++) sum += (this->line[i + 1] - this->line[i]).Length(); return sum; }
+/** The points of a slab lie at equal distances. */
+static double PlaceOn(const Slab &slab, double s, size_t &i)
+{
+	double f = std::clamp(s / std::max(slab.Length(), 1e-9), 0.0, 1.0) * (slab.line.size() - 1);
+	i = std::min(size_t(f), slab.line.size() - 2);
+	return f - i;
+}
+Vec3 Slab::At(double s) const
+{
+	size_t i;
+	double t = PlaceOn(*this, s, i);
+	Vec2 p = this->line[i] + (this->line[i + 1] - this->line[i]) * t;
+	return {p.x, p.y, this->z};
+}
+Vec2 Slab::Direction(double s) const { size_t i; PlaceOn(*this, s, i); return (this->line[i + 1] - this->line[i]).Unit(); }
+Vec2 Slab::HallFront() const { Vec2 out = this->Direction(this->hall).Left(); return this->left ? out * -1 : out; }
+Vec3 Slab::HallAt() const
+{
+	Vec2 p = this->At(this->hall).XY() + this->HallFront() * (this->width / 2 + HALL_BEHIND);
+	return {p.x, p.y, this->z - 0.12};
+}
+
+std::vector<Corridor> PadsOf(const Slab &slab)
+{
+	/* The ground is the same as under the tracks beside it. */
+	const double drop = PLATFORM_TOP + RAIL_TOP + RulesOf(Kind::Track).drop;
+	std::vector<Corridor> out;
+	Corridor c{{}, std::vector<uint8_t>(slab.line.size(), 0), slab.width / 2, drop};
+	for (Vec2 p : slab.line) c.line.push_back({p.x, p.y, slab.z});
+	out.push_back(c);
+	if (slab.hall < 0) return out;
+	Vec2 front = slab.HallFront(), along = front.Left(), middle = slab.HallAt().XY();
+	for (double back : {-4.0, 0.0, 4.0}) {
+		Corridor h{{}, {}, 2.5, drop};
+		for (int i = -7; i <= 7; i++) { Vec2 p = middle + front * back + along * (i * 1.8); h.line.push_back({p.x, p.y, slab.z}); h.bridge.push_back(0); }
+		out.push_back(h);
+	}
+	return out;
+}
+
+bool HoldsStop(const Layout &layout, uint32_t edge) { for (auto &[id, b] : layout.berths) if (b.edge == edge) return true; return false; }
+
+static bool OnSlab(const Slab &s, Vec2 p, double room)
+{
+	if ((s.line.front() - p).Length() > PLATFORM_MOST + 30 + room) return false;
+	if (Far(s.line, p) < s.width / 2 + room) return true;
+	if (s.hall < 0) return false;
+	Vec2 front = s.HallFront(), to = p - s.HallAt().XY();
+	return std::abs(to.Dot(front)) < HALL_DEPTH / 2 + room && std::abs(to.Cross(front)) < HALL_WIDTH / 2 + room;
+}
+bool OnPlatform(const Layout &layout, Vec2 p, double room) { for (auto &[id, s] : layout.slabs) if (OnSlab(s, p, room)) return true; return false; }
+
+LayoutPtr FollowSplit(const LayoutPtr &layout, const Network &before, const Network &after, const std::map<uint32_t, std::vector<uint32_t>> &split)
+{
+	std::shared_ptr<Layout> now;
+	for (auto &[id, b] : layout->berths) {
+		auto parts = split.find(b.edge);
+		if (parts == split.end() || !before.GetEdge(b.edge)) continue;
+		if (!now) now = std::make_shared<Layout>(*layout);
+		double at = 0;
+		bool found = false;
+		for (uint32_t part : parts->second) {
+			double length = after.GetEdge(part)->Length();
+			if (b.from >= at - 0.01 && b.to <= at + length + 0.01) {
+				Berth &n = now->berths.at(id);
+				n.edge = part;
+				n.from = std::max(b.from - at, 0.0); n.to = std::min(b.to - at, length);
+				found = true;
+				break;
+			}
+			at += length;
+		}
+		if (!found) return nullptr;
+	}
+	return now ? now : layout;
+}
+
+/* ---------------------------------------------------------------- Planning */
+
+namespace {
+
+/** The same line, some metres to the left of it. */
+Path Beside(const Path &path, double off)
+{
+	Path out;
+	for (const Arc &a : path.arcs) {
+		double shrink = 1 - a.curve * off;
+		Arc b{a.start + a.dir.Left() * off, a.dir, a.curve / shrink, a.length * shrink};
+		out.arcs.push_back(b);
+		out.length += b.length;
+	}
+	return out;
+}
+
+struct Builder {
+	const Place &place;
+	const Layout &old;
+	uint8_t company;
+	const StationDraft &draft;
+	const Area &area;
+	const std::vector<SitePtr> &sites;
+	const std::vector<Vec3> &heads;
+	StationPlan plan;
+	std::shared_ptr<Layout> now;
+
+	struct Ground { Vec2 p; double height, metres; }; ///< One small square under the new part.
+	std::vector<Ground> ground;
+
+	bool Fail(Vec2 p, const std::string &why)
+	{
+		if (this->plan.problem.empty()) { this->plan.problem = why; this->plan.where = {p.x, p.y, this->place.Height(p)}; }
+		return false;
+	}
+	template <class... T> static std::string Text(const char *format, T... values) { char text[200]; std::snprintf(text, sizeof text, format, values...); return text; }
+
+	/** Squares on both sides of a line, between two distances to its left. */
+	void Cover(const Path &path, double lo, double hi)
+	{
+		int along = std::max(2, int(std::ceil(path.length / 4))), across = std::max(1, int(std::ceil((hi - lo) / 3)));
+		for (int i = 0; i <= along; i++) {
+			double s = path.length * i / along;
+			Vec2 p = path.At(s), left = path.Direction(s).Left();
+			for (int k = 0; k <= across; k++) {
+				Vec2 q = p + left * Lerp(lo, hi, double(k) / across);
+				this->ground.push_back({q, 0, path.length * (hi - lo) / ((along + 1.0) * (across + 1))});
+			}
+		}
+	}
+
+	bool ReadGround()
+	{
+		for (Ground &g : this->ground) {
+			if (g.p.x < this->area.x0 + 45 || g.p.y < this->area.y0 + 45 || g.p.x > this->area.x1 - 45 || g.p.y > this->area.y1 - 45) return this->Fail({std::clamp(g.p.x, this->area.x0, this->area.x1), std::clamp(g.p.y, this->area.y0, this->area.y1)}, "This is too close to the edge of the map.");
+			g.height = this->place.Height(g.p);
+			if (g.height < 0.8 || this->place.Wet(g.p)) return this->Fail(g.p, "A part of the station would lie in the water.");
+		}
+		return true;
+	}
+
+	/** The plane that fits the land best gives the slope: small bumps don't matter. */
+	bool CheckSlope()
+	{
+		Vec2 m;
+		double mz = 0, n = double(this->ground.size());
+		for (const Ground &g : this->ground) { m = m + g.p; mz += g.height; }
+		m = m * (1 / n); mz /= n;
+		double xx = 0, xy = 0, yy = 0, xz = 0, yz = 0;
+		for (const Ground &g : this->ground) { Vec2 d = g.p - m; double z = g.height - mz; xx += d.x * d.x; xy += d.x * d.y; yy += d.y * d.y; xz += d.x * z; yz += d.y * z; }
+		double det = xx * yy - xy * xy;
+		if (det > 1e-6) {
+			Vec2 rise{(xz * yy - yz * xy) / det, (yz * xx - xz * xy) / det};
+			this->plan.slope = rise.Length();
+		}
+		if (this->plan.slope > STATION_SLOPE * 1.02) return this->Fail(m, Text("The land is too steep for a station: %.1f%%, and at most %.0f%% is possible.", this->plan.slope * 100, STATION_SLOPE * 100));
+		return true;
+	}
+
+	/** Puts the ground at one height, and pays for the earth. */
+	bool Level(double z)
+	{
+		double earth = 0;
+		for (const Ground &g : this->ground) {
+			double off = z - g.height;
+			if (std::abs(off) > STATION_CUT) return this->Fail(g.p, off > 0 ? Text("The ground lies %.0f m too low here for a level platform.", off) : Text("The ground lies %.0f m too high here for a level platform.", -off));
+			earth += std::abs(off) * g.metres;
+		}
+		this->plan.cost += std::llround(earth) * STATION_EARTH;
+		return true;
+	}
+
+	/** Whether something else stands there. @param mine Tracks that belong to the plan. @param start Tracks may end here. */
+	bool CheckFree(double z, const std::vector<uint32_t> &mine, const Vec2 *start, Vec2 way)
+	{
+		double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+		for (const Ground &g : this->ground) { x0 = std::min(x0, g.p.x); y0 = std::min(y0, g.p.y); x1 = std::max(x1, g.p.x); y1 = std::max(y1, g.p.y); }
+		/* Squares of the ground lie at most 4 m apart, so a corner between them is 2.5 m away. */
+		auto touches = [&](Vec2 p, double room) {
+			if (p.x < x0 - room || p.y < y0 - room || p.x > x1 + room || p.y > y1 + room) return false;
+			for (const Ground &g : this->ground) if ((g.p - p).Length() < room) return true;
+			return false;
+		};
+		for (const House &h : this->place.houses) if (touches(h.p.XY(), h.kind == 3 ? 7.5 : 6)) return this->Fail(h.p.XY(), "A house is in the way. Choose another place, or remove the house first.");
+		for (const Vec3 &h : this->heads) if (touches(h.XY(), h.z + 2)) return this->Fail(h.XY(), "A headquarters is in the way.");
+		for (const SitePtr &s : this->sites) {
+			const WorksSpec &spec = SpecOf(s->kind);
+			double round = spec.half_width + spec.half_depth + 5.0;
+			Vec2 m = s->Middle();
+			if (m.x < x0 - round || m.y < y0 - round || m.x > x1 + round || m.y > y1 + round) continue;
+			for (const Ground &g : this->ground) if (s->Distance(g.p) < 2) return this->Fail(g.p, "An industry is in the way.");
+		}
+		for (auto &[id, s] : this->old.slabs) for (const Ground &g : this->ground) if (OnSlab(s, g.p, 1)) return this->Fail(g.p, "Another platform is in the way.");
+		for (uint32_t id : this->place.net.Near(x0 - 12, y0 - 12, x1 + 12, y1 + 12)) {
+			if (std::find(mine.begin(), mine.end(), id) != mine.end()) continue;
+			const Edge &e = *this->place.net.GetEdge(id);
+			double room = e.kind == Kind::Road ? ROAD_HALF + PAVEMENT + 0.8 : 2.3;
+			for (size_t i = 0; i < e.line.size(); i++) {
+				if (e.bridge[i] && e.z[i] > z + 9) continue; // High above the roofs.
+				if (start && (e.line[i] - *start).Dot(way) <= 0.5 && (e.line[i] - *start).Length() < 200) continue;
+				if (touches(e.line[i], room)) return this->Fail(e.line[i], e.kind == Kind::Road ? "A road is in the way." : "Another track is in the way.");
+			}
+		}
+		return true;
+	}
+
+	uint32_t AddBerth(StopKind kind, uint32_t edge, const Path &path, double from, double to, int side)
+	{
+		Berth b;
+		b.id = this->now->next++; b.station = this->plan.station; b.kind = kind; b.edge = edge; b.from = from; b.to = to; b.side = int8_t(side);
+		int parts = std::max(1, int(std::ceil((to - from) / 10)));
+		for (int i = 0; i <= parts; i++) b.line.push_back(path.At(Lerp(from, to, double(i) / parts)));
+		this->now->berths[b.id] = b;
+		return b.id;
+	}
+	/** A platform to the left of a line, from @p off on. */
+	Slab &AddSlab(const Path &path, double off, double width, double z, uint32_t left, uint32_t right)
+	{
+		Slab s;
+		s.id = this->now->next++; s.station = this->plan.station; s.left = left; s.right = right; s.width = width; s.z = z + RAIL_TOP + PLATFORM_TOP;
+		Path middle = Beside(path, off);
+		s.line = middle.Points(std::max(2, int(std::ceil(middle.length / 2)) + 1));
+		this->plan.cost += std::llround(middle.length * width) * PLATFORM_PRICE;
+		return this->now->slabs[s.id] = s;
+	}
+	/** A building behind the first platform where there is room. */
+	void AddHall(Slab &slab, const std::vector<uint32_t> &mine)
+	{
+		if (slab.Length() < 40 || (slab.left && slab.right)) return;
+		for (auto &[id, s] : this->now->slabs) if (s.station == slab.station && s.hall >= 0) return;
+		std::vector<Ground> before = std::move(this->ground);
+		for (double part : {0.5, 0.35, 0.65}) {
+			slab.hall = slab.Length() * part;
+			Vec2 front = slab.HallFront(), along = front.Left(), middle = slab.HallAt().XY();
+			this->ground.clear();
+			bool good = true;
+			const double base = slab.z - PLATFORM_TOP - RAIL_TOP - RulesOf(Kind::Track).drop;
+			for (int i = -4; i <= 4; i++) for (int k = -1; k <= 2; k++) {
+				Vec2 p = middle + along * (i * 3.2) + front * (k * 3.5);
+				double h = this->place.Height(p);
+				good &= h > 0.8 && !this->place.Wet(p) && std::abs(h - base) < STATION_CUT;
+				this->ground.push_back({p, h, 0});
+			}
+			Builder probe{this->place, this->old, this->company, this->draft, this->area, this->sites, this->heads, {}, nullptr, this->ground};
+			if (good && probe.CheckFree(base, mine, nullptr, {})) { this->ground = std::move(before); return; }
+		}
+		slab.hall = -1;
+		this->ground = std::move(before);
+	}
+
+	/** Chooses the station for the new part, whose points are in plan.area. */
+	bool FindStation()
+	{
+		auto far = [&](const Berth &b) { double d = 1e18; for (const Vec3 &p : this->plan.area) d = std::min(d, b.Distance(p.XY())); return d; };
+		auto fits = [&](uint32_t station) {
+			double wide = 0;
+			for (auto &[id, b] : this->old.berths) if (b.station == station) for (Vec2 q : {b.line.front(), b.line.back()}) for (const Vec3 &p : this->plan.area) wide = std::max(wide, (p.XY() - q).Length());
+			return wide <= STATION_SPREAD;
+		};
+		Vec2 here = this->plan.area.front().XY();
+		uint32_t found = 0;
+		if (this->draft.join != JOIN_NONE && this->draft.join != JOIN_NEAREST) {
+			auto o = this->old.owners.find(this->draft.join);
+			if (o == this->old.owners.end()) return this->Fail(here, "This station no longer exists.");
+			if (o->second != this->company) return this->Fail(here, "That station belongs to another company.");
+			if (!fits(this->draft.join)) return this->Fail(here, Text("Too far away: a station can be at most %.0f m long.", STATION_SPREAD));
+			found = this->draft.join;
+		} else if (this->draft.join == JOIN_NEAREST) {
+			double best = JOIN_NEAR;
+			for (auto &[id, b] : this->old.berths) {
+				if (this->old.owners.at(b.station) != this->company || b.station == found) continue;
+				if (double d = far(b); d < best && fits(b.station)) { best = d; found = b.station; }
+			}
+		}
+		this->plan.fresh_station = found == 0;
+		this->plan.station = found ? found : this->now->next_station++;
+		if (!found) this->now->owners[this->plan.station] = this->company;
+		return true;
+	}
+
+	bool Stop()
+	{
+		const Network &net = this->place.net;
+		Vec2 a{this->draft.ax / 1000.0, this->draft.ay / 1000.0};
+		Hit h = net.Nearest(a, 14, Kind::Road);
+		if (h.edge == 0) return this->Fail(a, "Put a stop on a road.");
+		const Edge &e = *net.GetEdge(h.edge);
+		double lo = std::max(e.cut_a, 2.0) + 3 + STOP_LENGTH / 2, hi = e.Length() - std::max(e.cut_b, 2.0) - 3 - STOP_LENGTH / 2;
+		if (lo > hi) return this->Fail(a, "This piece of road is too short for a stop.");
+		double s = std::clamp(h.s, lo, hi), from = s - STOP_LENGTH / 2, to = s + STOP_LENGTH / 2;
+		Vec3 p = e.At(s);
+		for (double at : {from, s, to}) if (e.OnBridge(at)) return this->Fail(p.XY(), "A stop on a bridge is not possible.");
+		this->plan.slope = std::abs(e.Slope(s));
+		if (this->plan.slope > STOP_SLOPE) return this->Fail(p.XY(), Text("The road is too steep for a stop: %.1f%%, and at most %.1f%% is possible.", this->plan.slope * 100, STOP_SLOPE * 100));
+		for (double c : e.crossings) if (c > from - 12 && c < to + 12) return this->Fail(p.XY(), "Too close to a level crossing.");
+		std::vector<int> sides{1, -1};
+		if (!this->draft.both_sides) sides = {this->draft.other_side ? -1 : 1};
+		for (auto &[id, b] : this->old.berths) {
+			if (b.edge != e.id || b.to < from - 4 || b.from > to + 4) continue;
+			std::erase(sides, int(b.side));
+		}
+		if (sides.empty()) return this->Fail(p.XY(), "There is a stop here already.");
+		for (double at : {from, s, to}) this->plan.area.push_back(e.At(at));
+		if (!this->FindStation()) return false;
+		for (int side : sides) { this->AddBerth(this->draft.kind, e.id, e.path, from, to, side); this->plan.cost += STOP_PRICE; }
+		this->plan.length = STOP_LENGTH;
+		return true;
+	}
+
+	bool CheckLength(Vec2 p)
+	{
+		if (this->plan.length < PLATFORM_LEAST) return this->Fail(p, Text("Too short. A platform is at least %.0f m long.", PLATFORM_LEAST));
+		if (this->plan.length > PLATFORM_MOST + 0.01) return this->Fail(p, Text("Too long. A platform is at most %.0f m long.", PLATFORM_MOST));
+		this->plan.wagons = int((this->plan.length + 0.01) / 20);
+		return true;
+	}
+	bool CheckRadius(Vec2 p, double radius)
+	{
+		if (radius < PLATFORM_RADIUS - 0.01) return this->Fail(p, Text("This bend is too tight for a platform: %.0f m. It needs at least %.0f m.", radius, PLATFORM_RADIUS));
+		return true;
+	}
+
+	/** New tracks with platforms between them. */
+	bool NewTracks()
+	{
+		const Network &net = this->place.net;
+		const Rules &rules = RulesOf(Kind::Track);
+		Vec2 a{this->draft.ax / 1000.0, this->draft.ay / 1000.0}, b{this->draft.bx / 1000.0, this->draft.by / 1000.0};
+		int tracks = std::clamp<int>(this->draft.tracks, 1, 12);
+		Snap snap = FindSnap(net, Kind::Track, a);
+		Path path;
+		if (snap.type == Snap::AtNode && net.GetNode(snap.id)->edges.size() == 1) {
+			const Edge &e = *net.GetEdge(net.GetNode(snap.id)->edges[0]);
+			Vec2 way = e.Away(snap.id) * -1;
+			a = snap.p.XY();
+			double ahead = (b - a).Dot(way);
+			if (ahead > 0 && std::abs(way.Cross(b - a)) < 0.03 * (b - a).Length()) b = a + way * ahead;
+			if (ahead <= 0) return this->Fail(b, "The track cannot turn back here. Draw the platform further on.");
+			if (std::abs(e.Slope(e.a == snap.id ? 0 : e.Length() - 0.01)) > 0.012) return this->Fail(a, "The track still climbs here. A platform needs a level track before it.");
+			path = Path::Bend(a, way, b);
+		} else {
+			snap = {};
+			Vec2 pull = Vec2{this->draft.dx / 1000.0, this->draft.dy / 1000.0} - a;
+			path = this->draft.has_dir && pull.Length() > 1 && (b - a).Length() > 1 ? Path::Bend(a, pull.Unit(), b) : Path::Straight(a, b);
+		}
+		if (path.arcs.empty()) return this->Fail(b, "Too short.");
+		this->plan.length = path.length;
+		if (!this->CheckLength(b)) return false;
+
+		/* Places of the tracks and platforms, all to one side of the first track. */
+		const double edge = PlatformEdge(PLATFORM_RADIUS), sign = this->draft.other_side ? -1 : 1;
+		std::vector<double> track_off;
+		struct Between { double off, width; int one, two; };
+		std::vector<Between> between;
+		double off = 0;
+		for (int i = 0; i < tracks; i++) {
+			track_off.push_back(off * sign);
+			if (i % 2 == 0) {
+				bool last = i + 1 == tracks;
+				double width = last ? SLAB_ONE : SLAB_TWO;
+				between.push_back({(off + edge + width / 2) * sign, width, i, last ? -1 : i + 1});
+				off += edge * 2 + width;
+			} else off += 4.6;
+		}
+		double lo = 0, hi = 0;
+		for (double t : track_off) { lo = std::min(lo, t - 2.2); hi = std::max(hi, t + 2.2); }
+		for (const Between &g : between) { lo = std::min(lo, g.off - g.width / 2); hi = std::max(hi, g.off + g.width / 2); }
+		double tight = 1e9;
+		for (const Arc &arc : path.arcs) for (double o : track_off) if (std::abs(arc.curve) > 1e-9) tight = std::min(tight, std::abs(1 / arc.curve - o) * (1 / arc.curve * (1 / arc.curve - o) > 0 ? 1 : -1));
+		if (!this->CheckRadius(path.At(path.length / 2), tight)) return false;
+
+		this->Cover(path, lo, hi);
+		if (!this->ReadGround() || !this->CheckSlope()) return false;
+		double z = snap.type ? snap.p.z : 0;
+		if (!snap.type) {
+			double low = 1e9, high = -1e9;
+			for (const Ground &g : this->ground) { low = std::min(low, g.height); high = std::max(high, g.height); }
+			z = std::max((low + high) / 2 + rules.drop, rules.water);
+		}
+		Vec2 start = path.At(0), way = path.Direction(0);
+		if (!this->CheckFree(z, {}, &start, way) || !this->Level(z - rules.drop)) return false;
+
+		for (int i = 0; i <= int(path.length / 10); i++) for (double o : {track_off.front(), track_off.back()}) { double s = std::min(i * 10.0, path.length); Vec2 p = path.At(s) + path.Direction(s).Left() * o; this->plan.area.push_back({p.x, p.y, z}); }
+		if (!this->FindStation()) return false;
+		this->plan.after = std::make_shared<Network>(net);
+		std::vector<uint32_t> berths;
+		for (size_t i = 0; i < track_off.size(); i++) {
+			Path line = Beside(path, track_off[i]);
+			Vec2 p = line.At(0), q = line.At(line.length);
+			uint32_t from = i == 0 && snap.type ? snap.id : this->plan.after->AddNode({p.x, p.y, z}), to = this->plan.after->AddNode({q.x, q.y, z});
+			int count = std::max(3, int(std::ceil(line.length / 2)) + 1);
+			uint32_t id = this->plan.after->AddEdge(Kind::Track, from, to, line, std::vector<double>(count, z), std::vector<uint8_t>(count, 0));
+			this->plan.fresh.push_back(id);
+			this->plan.cost += std::llround(line.length) * rules.price;
+			berths.push_back(this->AddBerth(StopKind::Rail, id, line, 0, line.length, 0));
+		}
+		std::vector<uint32_t> made;
+		for (const Between &g : between) {
+			uint32_t one = berths[g.one], two = g.two < 0 ? 0 : berths[g.two];
+			made.push_back(this->AddSlab(path, g.off, g.width, z, sign > 0 ? two : one, sign > 0 ? one : two).id);
+		}
+		for (uint32_t id : made) {
+			Slab &slab = this->now->slabs.at(id);
+			if (made.size() > 1 && slab.Length() >= 50) slab.stairs = slab.Length() * 0.62;
+			this->AddHall(slab, {});
+		}
+		for (uint32_t id : made) for (Corridor &c : PadsOf(this->now->slabs.at(id))) this->plan.pads.push_back(std::move(c));
+		return true;
+	}
+
+	/** A platform beside a track that exists. The track becomes level there. */
+	bool Along()
+	{
+		const Network &net = this->place.net;
+		const Rules &rules = RulesOf(Kind::Track);
+		Vec2 a{this->draft.ax / 1000.0, this->draft.ay / 1000.0}, b{this->draft.bx / 1000.0, this->draft.by / 1000.0};
+		Hit ha = net.Nearest(a, 15, Kind::Track), hb = net.Nearest(b, 15, Kind::Track);
+		if (ha.edge == 0) return this->Fail(a, "Begin beside a track.");
+		if (hb.edge != ha.edge) return this->Fail(b, "Stay beside one track, without switches.");
+		const Edge &e = *net.GetEdge(ha.edge);
+		double from = std::min(ha.s, hb.s), to = std::max(ha.s, hb.s);
+		Vec2 middle = e.path.At((from + to) / 2);
+		this->plan.length = to - from;
+		if (!this->CheckLength(middle)) return false;
+		Path path = e.path.Part(from, to);
+		if (!this->CheckRadius(middle, path.SmallestRadius())) return false;
+		for (double s : e.crossings) if (s > from - 8 && s < to + 8) return this->Fail(e.path.At(s), "A level crossing is in the way.");
+		for (double s = from; s <= to; s += 2) if (e.OnBridge(s)) return this->Fail(e.path.At(s), "A platform on a bridge is not possible.");
+		for (uint32_t id : net.Near(middle.x - 300, middle.y - 300, middle.x + 300, middle.y + 300)) if (const Edge &r = *net.GetEdge(id); r.kind == Kind::Road) {
+			/* The road keeps no list on the track, so look where it crosses. */
+			for (double s : r.crossings) if (Hit h = net.Nearest(r.path.At(s), 1, Kind::Track); h.edge == e.id && h.s > from - 8 && h.s < to + 8) return this->Fail(r.path.At(s), "A level crossing is in the way.");
+		}
+		const Berth *shared = nullptr;
+		for (auto &[id, o] : this->old.berths) {
+			if (o.edge != e.id || o.to < from + 0.5 || o.from > to - 0.5) continue;
+			if (this->old.owners.at(o.station) != this->company) return this->Fail(middle, "This platform belongs to another company.");
+			if (o.from > from + 1 || o.to < to - 1) return this->Fail(middle, "There is a platform beside a part of this already. Stay beside that one, or beside another part.");
+			shared = &o;
+		}
+
+		/* New heights: level beside the platform, and the rest of the track as it was as far as possible. */
+		const double step = e.Spacing();
+		const int last = int(e.z.size()) - 1, i0 = std::max(0, int(from / step)), i1 = std::min(last, int(std::ceil(to / step)));
+		double z = 0, low = 1e9, high = -1e9;
+		for (int i = i0; i <= i1; i++) { low = std::min(low, e.z[i]); high = std::max(high, e.z[i]); }
+		this->plan.slope = (high - low) / this->plan.length;
+		z = (low + high) / 2;
+		if (i0 == 0) z = e.z[0];
+		if (i1 == last) z = e.z[last];
+		if (shared) z = e.Z((from + to) / 2);
+		std::vector<double> heights = e.z;
+		if (high - low > 0.01) {
+			ProfileWish wish;
+			wish.spacing = step; wish.ground = e.z; wish.limit = rules.grade; wish.soft = rules.soft;
+			wish.fixed[0] = e.z[0]; wish.fixed[last] = e.z[last];
+			wish.has_start = i0 > 0; wish.has_end = i1 < last;
+			wish.start = e.Slope(0); wish.end = e.Slope(e.Length() - 0.01);
+			for (int i = 1; i < last; i++) if (e.bridge[i]) wish.fixed[i] = e.z[i];
+			for (uint32_t id : net.Near(middle.x - e.Length(), middle.y - e.Length(), middle.x + e.Length(), middle.y + e.Length())) if (const Edge &r = *net.GetEdge(id); r.kind == Kind::Road) {
+				for (double s : r.crossings) if (Hit h = net.Nearest(r.path.At(s), 1, Kind::Track); h.edge == e.id) for (int i = std::max(1, int(h.s / step) - 2); i <= std::min(last - 1, int(h.s / step) + 3); i++) wish.fixed[i] = e.z[i];
+			}
+			for (auto &[id, o] : this->old.berths) if (o.edge == e.id) for (int i = int(o.from / step); i <= std::min(last, int(std::ceil(o.to / step))); i++) wish.fixed[i] = e.z[i];
+			for (int i = i0; i <= i1; i++) wish.fixed[i] = z;
+			if ((i0 == 0 || i1 == last) && (std::abs(e.z[0] - (i0 == 0 ? z : e.z[0])) > 0.01 || std::abs(e.z[last] - (i1 == last ? z : e.z[last])) > 0.01)) return this->Fail(middle, "The whole track climbs here, so it cannot become level.");
+			heights = Profile(wish);
+			for (int i = 0; i < last; i++) if (std::abs(heights[i + 1] - heights[i]) / step > rules.grade * 1.04) return this->Fail(e.line[i], "The track is too steep here for a level platform. Leave more room to climb before and after it.");
+		}
+
+		const double edge = PlatformEdge(PLATFORM_RADIUS), side = this->draft.other_side ? -1 : 1, off = side * (edge + SLAB_ONE / 2);
+		this->Cover(path, std::min(side * edge, side * (edge + SLAB_ONE)), std::max(side * edge, side * (edge + SLAB_ONE)));
+		if (!this->ReadGround() || !this->CheckFree(z, {e.id}, nullptr, {}) || !this->Level(z - rules.drop)) return false;
+		for (int i = 0; i <= int(path.length / 10) + 1; i++) { Vec2 p = path.At(std::min(i * 10.0, path.length)); this->plan.area.push_back({p.x, p.y, z}); }
+		uint32_t berth;
+		if (shared) { this->plan.station = shared->station; berth = shared->id; }
+		else {
+			if (!this->FindStation()) return false;
+			berth = this->AddBerth(StopKind::Rail, e.id, e.path, from, to, 0);
+		}
+		if (heights != e.z) {
+			this->plan.after = std::make_shared<Network>(net);
+			auto changed = std::make_shared<Edge>(e);
+			double earth = 0;
+			for (int i = 0; i <= last; i++) earth += std::abs(heights[i] - e.z[i]) * step * 2 * rules.flat;
+			changed->z = std::move(heights);
+			this->plan.after->Replace(changed);
+			this->plan.fresh.push_back(e.id);
+			this->plan.cost += std::llround(earth) * STATION_EARTH;
+		}
+		Slab &slab = this->AddSlab(path, off, SLAB_ONE, z, side > 0 ? 0 : berth, side > 0 ? berth : 0);
+		this->AddHall(slab, {e.id});
+		this->plan.pads = PadsOf(slab);
+		return true;
+	}
+
+	StationPlan Run()
+	{
+		this->now = std::make_shared<Layout>(this->old);
+		this->plan.style = this->draft.style;
+		this->plan.reach = ReachOf(this->draft.kind);
+		bool ok = this->draft.kind != StopKind::Rail ? this->Stop() : this->draft.along ? this->Along() : this->NewTracks();
+		this->plan.ok = ok && this->plan.problem.empty();
+		if (this->plan.ok) this->plan.layout = this->now;
+		else { this->plan.after = nullptr; this->plan.fresh.clear(); this->plan.pads.clear(); this->plan.station = 0; }
+		return std::move(this->plan);
+	}
+};
+
+} // namespace
+
+StationPlan PlanStation(const Place &place, const LayoutPtr &layout, uint8_t company, const StationDraft &draft, const Area &area, const std::vector<SitePtr> &sites, const std::vector<Vec3> &heads)
+{
+	return Builder{place, *layout, company, draft, area, sites, heads, {}, nullptr, {}}.Run();
+}
+
+StationPlan PlanRemoval(const LayoutPtr &layout, uint8_t company, Vec2 p)
+{
+	StationPlan plan;
+	plan.where = {p.x, p.y, 0};
+	const Slab *slab = nullptr;
+	const Berth *stop = nullptr;
+	double best = 3;
+	for (auto &[id, s] : layout->slabs) if (double d = Far(s.line, p) - s.width / 2; d < best) { best = d; slab = &s; }
+	for (auto &[id, b] : layout->berths) if (double d = b.Distance(p) - 3; b.kind != StopKind::Rail && d < best) { best = d; stop = &b; slab = nullptr; }
+	if (!slab && !stop) { plan.problem = "There is no platform or stop here."; return plan; }
+	plan.station = slab ? slab->station : stop->station;
+	if (layout->owners.at(plan.station) != company) { plan.problem = "This belongs to another company."; return plan; }
+	auto now = std::make_shared<Layout>(*layout);
+	if (slab) {
+		plan.cost = std::llround(slab->Length() * slab->width) * PLATFORM_PRICE / 10; // Taking it down costs a tenth.
+		now->slabs.erase(slab->id);
+		for (uint32_t berth : {slab->left, slab->right}) {
+			bool used = berth == 0;
+			for (auto &[id, s] : now->slabs) used |= s.left == berth || s.right == berth;
+			if (!used) now->berths.erase(berth);
+		}
+	} else {
+		plan.cost = STOP_PRICE / 10;
+		now->berths.erase(stop->id);
+	}
+	bool left = false;
+	for (auto &[id, b] : now->berths) left |= b.station == plan.station;
+	if (!left) now->owners.erase(plan.station);
+	plan.layout = now;
+	plan.ok = true;
+	return plan;
+}
+
+} // namespace rv

@@ -122,6 +122,18 @@ void Economy::RebuildSites()
 	this->sites = list;
 }
 
+uint32_t Economy::Insert(Works kind, int32_t x, int32_t y)
+{
+	Industry i;
+	i.id = this->next_industry++; i.kind = kind; i.name = SpecOf(kind).name; i.state = WorkState::Waiting; i.opens = this->clock.day;
+	auto site = std::make_shared<WorksSite>();
+	site->id = i.id; site->kind = kind; site->x = x; site->y = y;
+	i.site = site;
+	this->industries.emplace(i.id, i);
+	this->RebuildSites();
+	return i.id;
+}
+
 /* ---------------------------------------------------------------- Words */
 
 static std::string Capital(std::string text) { if (!text.empty() && text[0] >= 'a' && text[0] <= 'z') text[0] = char(text[0] - 32); return text; }

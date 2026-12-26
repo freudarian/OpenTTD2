@@ -58,6 +58,7 @@ enum class NewsKind : uint8_t {
 	IndustryPlanned, IndustryOpens, IndustryGrows, IndustryShrinks, IndustryWarning, IndustryCloses,
 	CompanyNew, CompanyWarning, CompanyForSale, CompanyBought, CompanyClosed, GameOver, YearEnds, Final,
 	SubsidyOffered, SubsidyWon, SubsidyOver, RecessionStarts, RecessionEnds, PricesStop,
+	FirstArrival, StationAccepts,
 	COUNT
 };
 struct News {
@@ -184,6 +185,7 @@ public:
 	Economy(uint64_t seed, const Settings &settings, const Area &area);
 	void Populate(Outside &outside);         ///< Puts industries on a new map. Towns must be there already.
 	uint32_t Begin(Works kind, Vec2 p, Outside &outside); ///< One at a chosen place, or close to it, before Populate. For made maps. 0: no room.
+	uint32_t Insert(Works kind, int32_t x, int32_t y); ///< At once, and without asking whether it fits: for tests.
 	Answer Do(uint8_t company, const EconomyCommand &command, Outside &outside);
 	void Step(Outside &outside);
 	uint64_t Digest() const;
@@ -207,6 +209,8 @@ public:
 	int64_t Transfer(uint8_t company, int32_t x, int32_t y, Packet &packet) const; ///< Gives the share of this vehicle, which is not paid yet.
 	int64_t Worth(const Packet &packet, int32_t x, int32_t y) const; ///< What the trip has earned if it ended here now.
 	void Lose(Packet &packet);               ///< Went home, spoiled, or disappeared with its vehicle.
+
+	void Tell(NewsKind kind, int weight, uint8_t company, Party about, int32_t x, int32_t y, std::string text);
 
 	/* To look at. */
 	SitesPtr Sites() const { return this->sites; } ///< Take a copy of the pointer before using it on another thread.
@@ -249,7 +253,6 @@ private:
 
 	bool Chance(uint32_t one_in) { return this->random.Below(one_in) == 0; }
 	Date MoneyDate() const { return DateOf(this->clock.day); }
-	void Tell(NewsKind kind, int weight, uint8_t company, Party about, int32_t x, int32_t y, std::string text);
 	void TellServed(const Industry &i, NewsKind kind, const std::string &text);
 	void RebuildSites();
 	int Target() const;

@@ -17,6 +17,8 @@ namespace rv {
 template <class Me> class Archive {
 public:
 	template <class... T> void operator()(T &...v) { (this->One(v), ...); }
+	/** A list of things with x and y. */
+	template <class T> void Pairs(T &v) { this->Self().Size(v); for (auto &p : v) { this->One(p.x); this->One(p.y); } }
 
 private:
 	Me &Self() { return static_cast<Me &>(*this); }
