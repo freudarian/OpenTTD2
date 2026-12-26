@@ -202,6 +202,42 @@ static void AddRoadMesh(const World &world, RoadID id, const Road &road, bool si
 		for (int i = 0; i < 6; i++) stripe(s, s + 2.8, -3.1 + i * 1.1, -2.5 + i * 1.1);
 	}
 
+	if (road.one_way != 0) {
+		for (double s = std::min(length / 2, 12.0); s < length - 4; s += 36) {
+			Frame f = Frame::OnTrack(road.At(s));
+			if (road.one_way < 0) {
+				f.right = f.right * -1;
+				f.forward = f.forward * -1;
+			}
+			auto flat = [&](Vec2 a, Vec2 b, Vec2 c, Vec2 d) { out.matte.AddQuad(f.At(a.x, 0.085, a.z), f.At(b.x, 0.085, b.z), f.At(c.x, 0.085, c.z), f.At(d.x, 0.085, d.z), f.up, PAINT); };
+			for (double x : {-1.8, 1.8}) {
+				flat({x - 0.12, -2}, {x + 0.12, -2}, {x + 0.12, 0.6}, {x - 0.12, 0.6});
+				flat({x - 0.55, 0.6}, {x + 0.55, 0.6}, {x, 2.2}, {x, 2.2});
+			}
+		}
+	}
+	if (world.HasRoadWorks(id)) {
+		/* Barriers across both ends, cones, and a trench in between. */
+		const Colour orange{0.80f, 0.22f, 0.02f}, white{0.72f, 0.70f, 0.66f}, earth{0.12f, 0.085f, 0.055f};
+		for (bool end : {false, true}) {
+			const double s = end ? std::max(length * 0.6, length - 9) : std::min(length * 0.4, 9.0);
+			const Frame f = Frame::OnTrack(road.At(s));
+			for (double x : {-3.6, 3.6}) AddBox(out.steel, f, {x - 0.05, 0, -0.35}, {x + 0.05, 1.15, 0.35}, DARK_STEEL);
+			for (int i = 0; i < 10; i++) AddBox(out.matte, f, {-4 + i * 0.8, 0.8, -0.05}, {-3.2 + i * 0.8, 1.1, 0.05}, i % 2 == 0 ? orange : white);
+			AddBox(out.matte, f, {-0.12, 1.15, -0.1}, {0.12, 1.4, 0.1}, {0.95f, 0.5f, 0.05f});
+		}
+		for (double s = 13; s < length - 12; s += 6) {
+			const Frame f = Frame::OnTrack(road.At(s));
+			for (double x : {-0.4, 3.6}) {
+				AddCylinder(out.matte, f.At(x, 0.04, 0), f.At(x, 0.7, 0), 0.2, 0.05, 8, orange);
+				AddCylinder(out.matte, f.At(x, 0.3, 0), f.At(x, 0.45, 0), 0.155, 0.115, 8, white);
+			}
+			const Frame g = Frame::OnTrack(road.At(std::min(s + 6, length - 9)));
+			out.matte.AddQuad(f.At(0.3, 0.075, 0), f.At(3, 0.075, 0), g.At(3, 0.075, 0), g.At(0.3, 0.075, 0), f.up, earth);
+			if (static_cast<int>(s) % 4 == 1) AddLeaves(out.matte, f.At(1.7, 0, 2), {1.1, 0.7, 1.3}, earth * 1.3f, static_cast<uint32_t>(s), 6);
+		}
+	}
+
 	if (street) {
 		int lamp = 0;
 		for (double s = 14; s < length - 8; s += 28, lamp++) {
@@ -756,7 +792,7 @@ uint64_t TownCellState(const World &world, int x, int z)
 	uint64_t state = 0;
 	ForTownCell(world, x, z,
 		[&](HouseID id, const House &h) { state = Join(state, uint64_t{id} << 8 | h.stage); },
-		[&](RoadID id, const Road &road) { state = Join(Join(state, id), world.Roads().GetNode(road.start)->roads.size() * 16 + world.Roads().GetNode(road.end)->roads.size()); },
+		[&](RoadID id, const Road &road) { state = Join(Join(state, id), world.Roads().GetNode(road.start)->roads.size() * 16 + world.Roads().GetNode(road.end)->roads.size() + static_cast<uint64_t>(road.one_way + 1) * 4096 + (world.HasRoadWorks(id) ? 65536 : 0)); },
 		[&](const LevelCrossing &c) { state = Join(Join(state, c.road), c.section); });
 	return state;
 }

@@ -554,8 +554,10 @@ private:
 	void OfferCompany(CompanyID company);
 	void TransferCompany(CompanyID from, CompanyID to);
 	void AddCompanyNews(NewsType type, CompanyID company, std::string place = {}, Money amount = 0, CompanyID other = 0);
-	std::string PlaceName(CargoSource source) const;
+public:
+	std::string PlaceName(CargoSource source) const; ///< Of an industry or town.
 	Vec2 PlaceOf(CargoSource source) const;
+private:
 	void AddSubsidyNews(NewsType type, const Subsidy &subsidy);
 	bool OfferSubsidy(const Subsidy &subsidy);
 	const std::pair<const TownID, Town> *RandomTown();

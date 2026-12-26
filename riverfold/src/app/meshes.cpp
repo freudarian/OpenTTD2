@@ -471,7 +471,7 @@ FacilityModel BuildFacilityModel(const World &world, const Facility &facility)
 }
 
 /** @param step Metres between the points that get a colour. Finer patterns are left out. */
-static Colour GroundColour(const Land &land, Vec2 p, double height, double slope, double step)
+static Colour GroundColour(const GroundView &view, Vec2 p, double height, double slope, double step)
 {
 	const double patch = ValueNoise(p * (1 / 46.0), 11) * 0.5 + ValueNoise(p * (1 / 13.0), 12) * 0.3 + ValueNoise(p * (1 / 4.1), 13) * 0.2;
 	const double broad = ValueNoise(p * (1 / 210.0), 14);
@@ -479,7 +479,9 @@ static Colour GroundColour(const Land &land, Vec2 p, double height, double slope
 	Colour c = Mix(lush, dry, 0.32 + patch * 0.55 + broad * 0.22);
 	c = Mix(c, dark, std::clamp(-patch * 0.7 + 0.05, 0.0, 0.5));
 
+	const Land &land = *view.land;
 	const bool planned = land.Plan() != nullptr;
+	const GroundCover cover = planned ? view.CoverAt(p) : GroundCover::Grass;
 	double above = height - World::WATER_LEVEL;
 	if (planned) {
 		if (step < 32) c = Mix(c, {0.075f, 0.105f, 0.032f}, std::clamp((land.Wood(p) - 0.15) * 2.5, 0.0, 0.6)); // Shade of trees.
@@ -489,12 +491,12 @@ static Colour GroundColour(const Land &land, Vec2 p, double height, double slope
 		} else {
 			/* Rivers and lakes can be higher than the sea. */
 			if (above > 2) above = 2;
-			switch (land.CoverAt(p)) {
+			switch (cover) {
 				case GroundCover::Shore: above = std::min(above, 0.35); break;
 				case GroundCover::Rough: c = Mix(c, {0.20f, 0.185f, 0.095f}, 0.35 + patch * 0.4); break;
 				case GroundCover::Rocks: c = Mix(c, {0.29f, 0.27f, 0.235f}, std::clamp(0.5 + patch * 1.2, 0.0, 1.0)); break;
 				case GroundCover::Field:
-					if (const Field *field = land.Plan()->FieldAt(p); field != nullptr) {
+					if (const FarmField *field = view.FieldAt(p); field != nullptr) {
 						static constexpr Colour CROPS[] = {{0.19f, 0.125f, 0.07f}, {0.20f, 0.155f, 0.08f}, {0.15f, 0.18f, 0.05f}, {0.11f, 0.20f, 0.04f}, {0.13f, 0.22f, 0.045f}, {0.23f, 0.25f, 0.06f}, {0.36f, 0.30f, 0.09f}, {0.42f, 0.33f, 0.11f}, {0.30f, 0.23f, 0.10f}};
 						const Vec2 along = field->corners[1] - field->corners[0];
 						const double across = Cross(along * (1 / Length(along)), p);
@@ -512,7 +514,7 @@ static Colour GroundColour(const Land &land, Vec2 p, double height, double slope
 		const double sand = land.DesertAt(p);
 		if (sand > 0) {
 			const double ripple = step > 4 ? 0.5 : 0.5 + 0.5 * std::sin((p.x * 0.4 + p.z) * 0.9 + broad * 12);
-			c = Mix(c, Mix({0.50f, 0.36f, 0.19f}, {0.42f, 0.27f, 0.14f}, 0.5 + patch * 0.9) * static_cast<float>(0.95 + 0.07 * ripple), std::clamp(sand * 1.25 + patch * 0.15, 0.0, 1.0) * (land.CoverAt(p) == GroundCover::Field ? 0.25 : 1));
+			c = Mix(c, Mix({0.50f, 0.36f, 0.19f}, {0.42f, 0.27f, 0.14f}, 0.5 + patch * 0.9) * static_cast<float>(0.95 + 0.07 * ripple), std::clamp(sand * 1.25 + patch * 0.15, 0.0, 1.0) * (cover == GroundCover::Field ? 0.25 : 1));
 		}
 	}
 
@@ -573,6 +575,9 @@ static void AddCrown(MeshData &mesh, const Tree &tree, double ground, int detail
 		case 7: AddCylinder(mesh, at, at + Vec3{0, 4.2 * s, 0}, 0.35 * s, 0.3 * s, 5, Colour{0.07f, 0.14f, 0.045f} * light, false); break;
 		case 8: AddLeaves(mesh, at + Vec3{0, 3.4 * s, 0}, {2.0 * s, 1.7 * s, 2.0 * s}, Colour{0.08f, 0.16f, 0.03f} * light, seed, detail); break;
 		case 9: AddLeaves(mesh, at + Vec3{0, 7.0 * s, 0}, {2.2 * s, 2.6 * s, 2.2 * s}, Colour{0.07f, 0.135f, 0.035f} * light, seed, detail); break;
+		case 10: AddCylinder(mesh, at, at + Vec3{0, 7.6 * s, 0}, 0.35 * s, 0.35 * s, 5, Colour{0.76f, 0.35f, 0.33f} * light, true); break;
+		case 11: AddLeaves(mesh, at + Vec3{0, 6.6 * s, 0}, {2.0 * s, 2.0 * s, 0.6 * s}, Colour{0.75f, 0.20f, 0.15f} * light, seed, detail); break;
+		case 12: AddLeaves(mesh, at + Vec3{0, 5.3 * s, 0}, {2.1 * s, 1.8 * s, 2.1 * s}, Colour{0.75f, 0.36f, 0.50f} * light, seed, detail); break;
 		default: AddLeaves(mesh, at + Vec3{0, 7.0 * s, 0}, {1.3 * s, 6.0 * s, 1.3 * s}, Colour{0.09f, 0.137f, 0.037f} * light, seed, detail); break;
 	}
 }
@@ -581,8 +586,8 @@ static void AddCrown(MeshData &mesh, const Tree &tree, double ground, int detail
 static void AddFences(MeshData &mesh, const GroundView &view, TileKey key)
 {
 	const double size = key.Size(), x0 = key.x * size, z0 = key.z * size;
-	for (const Field &field : view.land->Fields()) {
-		if (field.fence == 0) continue;
+	for (const FarmField &field : view.fields) {
+		if (field.fence == 0 || field.gone) continue;
 		if (Distance((field.corners[0] + field.corners[2]) * 0.5, {x0 + size / 2, z0 + size / 2}) > size + 400) continue;
 		for (size_t side = 0; side < 4; side++) {
 			const Vec2 a = field.corners[side], b = field.corners[(side + 1) % 4];
@@ -650,7 +655,7 @@ TileModel BuildTile(const GroundView &view, TileKey key)
 			const double dx = (heights[at + 1] - heights[at - 1]) / (2 * spacing), dz = (heights[at + WIDE] - heights[at - WIDE]) / (2 * spacing);
 			const int x = x0 + i * step, z = z0 + j * step;
 			const Vec2 p{x * Land::SPACING, z * Land::SPACING};
-			Colour c = GroundColour(land, p, view.SampleHeight(x, z), std::sqrt(dx * dx + dz * dz), spacing);
+			Colour c = GroundColour(view, p, view.SampleHeight(x, z), std::sqrt(dx * dx + dz * dz), spacing);
 			if (view.IsLocked(x, z)) c = Mix(c, {0.20f, 0.17f, 0.125f}, 0.55);
 			mesh.AddVertex({p.x, heights[at], p.z}, Normalise({-dx, 1, -dz}), c, p.x / 8, p.z / 8);
 		}
@@ -1150,6 +1155,29 @@ MeshData BuildTree(int kind, int variant)
 			const double a = random() * 2 * PI, y = 2.6 + random() * 1.5;
 			AddLeaves(m, {std::cos(a) * 1.95, y, std::sin(a) * 1.95}, {0.13, 0.13, 0.13}, {0.62f, 0.24f, 0.03f}, seed + i, 3);
 		}
+	} else if (kind == 10) {
+		/* Sugar stick: a striped cane with a hook. */
+		Vec3 last{0, -0.4, 0};
+		for (int i = 0; i < 16; i++) {
+			const double bend = std::max(0, i - 10) * 0.55;
+			const Vec3 next = i < 11 ? Vec3{0, (i + 1) * 0.62, 0} : Vec3{1.1 - 1.1 * std::cos(bend), 6.8 + 1.1 * std::sin(bend), 0};
+			AddCylinder(m, last, next, 0.3, 0.3, 10, i % 2 == 0 ? Colour{0.75f, 0.05f, 0.05f} : Colour{0.80f, 0.78f, 0.72f}, true);
+			last = next;
+		}
+	} else if (kind == 11) {
+		/* Lollipop with rings. */
+		static constexpr Colour SWEET[] = {{0.75f, 0.08f, 0.12f}, {0.85f, 0.45f, 0.05f}, {0.10f, 0.45f, 0.65f}};
+		AddCylinder(m, {0, -0.4, 0}, {0, 5, 0}, 0.14, 0.14, 8, {0.78f, 0.76f, 0.70f}, true);
+		for (int i = 0; i < 4; i++) AddCylinder(m, {0, 6.6, -0.32 - i * 0.05}, {0, 6.6, 0.32 + i * 0.05}, 2.0 - i * 0.5, 2.0 - i * 0.5, 22, i % 2 == 0 ? SWEET[variant % 3] : Colour{0.80f, 0.78f, 0.72f}, true);
+	} else if (kind == 12) {
+		/* Candyfloss on a paper cone. */
+		const Colour floss = Mix({0.80f, 0.32f, 0.45f}, {0.40f, 0.55f, 0.80f}, variant == 1 ? 1 : 0);
+		AddCylinder(m, {0, -0.4, 0}, {0, 3.6, 0}, 0.1, 0.5, 9, {0.78f, 0.74f, 0.62f}, true);
+		for (int i = 0; i < 6; i++) {
+			const double a = 2 * PI * i / 6;
+			AddLeaves(m, {std::cos(a) * 1.0, 4.6 + random() * 1.4, std::sin(a) * 1.0}, {1.35, 1.2, 1.35}, floss * static_cast<float>(0.92 + random() * 0.16), seed + i, 8);
+		}
+		AddLeaves(m, {0, 6.4, 0}, {1.4, 1.2, 1.4}, floss, seed + 9, 8);
 	} else {
 		/* Slim poplar. */
 		const Colour leaf = Mix({0.075f, 0.125f, 0.030f}, {0.105f, 0.150f, 0.045f}, random());

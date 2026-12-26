@@ -241,8 +241,8 @@ static double DistanceTo(TileKey key, Vec3 eye)
 
 uint32_t WorldView::WantedRevision(TileKey key) const
 {
-	auto changed = this->changed_tiles.find(key);
-	return changed == this->changed_tiles.end() ? 0 : changed->second;
+	auto changed = this->changed_tiles.find(key), field = this->field_tiles.find(key);
+	return std::max(changed == this->changed_tiles.end() ? 0 : changed->second, field == this->field_tiles.end() ? 0 : field->second);
 }
 
 bool WorldView::IsReady(TileKey key) const
@@ -329,15 +329,18 @@ void WorldView::StreamGround(const World &world, Vec3 eye, double milliseconds)
 	const Terrain &t = world.Ground();
 	if (this->ground_revision != t.Revision()) {
 		this->ground_revision = t.Revision();
+		this->changes++;
 		for (int cz = 0; cz < t.ChunksZ(); cz++) {
 			for (int cx = 0; cx < t.ChunksX(); cx++) {
 				uint32_t &seen = this->chunk_revisions[static_cast<size_t>(cz) * t.ChunksX() + cx];
 				if (seen == t.ChunkRevision(cx, cz)) continue;
 				seen = t.ChunkRevision(cx, cz);
-				for (int level = 0; level <= TileKey::MAX_LEVEL; level++) this->changed_tiles[{level, cx >> level, cz >> level}] = this->ground_revision;
+				for (int level = 0; level <= TileKey::MAX_LEVEL; level++) this->changed_tiles[{level, cx >> level, cz >> level}] = this->changes;
 			}
 		}
 	}
+
+	this->UpdateFields(world);
 
 	const auto start = std::chrono::steady_clock::now();
 	do {
@@ -366,13 +369,8 @@ void WorldView::StreamGround(const World &world, Vec3 eye, double milliseconds)
 		if (jobs.size() >= 48) break;
 		const uint32_t revision = this->WantedRevision(wish.key);
 		if (this->workers->IsBusyWith(wish.key, revision)) continue;
-		TileWorkers::Job job{wish.key, revision, {}};
-		if (revision == 0) {
-			job.view.land = world.ShareLand();
-		} else {
-			const int n = wish.key.Blocks();
-			job.view = world.ViewGround(wish.key.x * n - 1, wish.key.z * n - 1, (wish.key.x + 1) * n, (wish.key.z + 1) * n);
-		}
+		const int n = wish.key.Blocks();
+		TileWorkers::Job job{wish.key, revision, world.ViewGround(wish.key.x * n - 1, wish.key.z * n - 1, (wish.key.x + 1) * n, (wish.key.z + 1) * n)};
 		jobs.push_back(std::move(job));
 	}
 	this->workers->SetWork(std::move(jobs));
@@ -391,6 +389,88 @@ void WorldView::StreamGround(const World &world, Vec3 eye, double milliseconds)
 }
 
 /** Show the buildings within a few kilometres. */
+/** Make the ground again where farmers have been at work. From far away one crop looks much like another. */
+void WorldView::UpdateFields(const World &world)
+{
+	if (this->field_revision == world.FieldRevision() && this->shown_fields.size() == world.Fields().size()) return;
+	constexpr int MOST_LEVEL = 4;
+	this->field_revision = world.FieldRevision();
+	const std::vector<FarmField> &fields = world.Fields();
+	const bool first = this->shown_fields.empty();
+	this->changes++;
+	for (size_t i = 0; i < fields.size(); i++) {
+		const std::pair<uint8_t, bool> now{fields[i].crop, fields[i].gone};
+		if (i < this->shown_fields.size() && this->shown_fields[i] == now) continue;
+		const bool other_shape = i >= this->shown_fields.size() || this->shown_fields[i].second != now.second;
+		if (i < this->shown_fields.size()) this->shown_fields[i] = now; else this->shown_fields.push_back(now);
+		if (first) continue;
+		const Vec2 low = fields[i].Low(), high = fields[i].High();
+		for (int level = 0; level <= (other_shape ? TileKey::MAX_LEVEL : MOST_LEVEL); level++) {
+			const double size = TileKey{level}.Size();
+			for (int z = static_cast<int>(std::floor(low.z / size)); z <= static_cast<int>(std::floor(high.z / size)); z++) {
+				for (int x = static_cast<int>(std::floor(low.x / size)); x <= static_cast<int>(std::floor(high.x / size)); x++) this->field_tiles[{level, x, z}] = this->changes;
+			}
+		}
+	}
+	this->shown_fields.resize(fields.size());
+}
+
+/** Airships, UFOs and other things that nobody asked for. */
+void WorldView::ShowVisitors(const World &world)
+{
+	Scene &scene = GetScene();
+	for (auto it = this->visitors.begin(); it != this->visitors.end();) {
+		auto now = world.Visitors().find(it->first);
+		if (now != world.Visitors().end() && now->second.kind == it->second.kind) {
+			++it;
+			continue;
+		}
+		for (Entity e : {it->second.body, it->second.rotor, it->second.fire}) if (e != INVALID_ENTITY) this->Remove(e);
+		it = this->visitors.erase(it);
+	}
+	for (const auto &[id, v] : world.Visitors()) {
+		VisitorView &view = this->visitors[id];
+		const Vec3 pos{v.pos.x, v.height, v.pos.z};
+		if (view.body == INVALID_ENTITY) {
+			view.kind = v.kind;
+			view.body = this->CreateObject(BuildVisitor(v.kind), Surface::Paint);
+			if (v.kind == VisitorKind::Helicopter) view.rotor = this->CreateObject(BuildRotor(), Surface::Steel);
+			view.pos = pos;
+			view.heading = v.heading;
+		}
+		/* Follow the simulation smoothly. */
+		const double part = Distance(view.pos, pos) > 60 ? 1 : std::min(1.0, static_cast<double>(scene.dt) * 9);
+		view.pos = view.pos + (pos - view.pos) * part;
+		view.heading += WrapAngle(v.heading - view.heading) * std::min(1.0, static_cast<double>(scene.dt) * 3);
+		const bool ufo = v.kind == VisitorKind::SmallUfo || v.kind == VisitorKind::BigUfo;
+		const double seconds = static_cast<double>(world.TickCount()) / TICKS_PER_SECOND;
+		this->Place(view.body, Frame::Upright(view.pos, ufo ? std::fmod(seconds * 0.9, 2 * PI) : view.heading));
+		if (view.rotor != INVALID_ENTITY) this->Place(view.rotor, Frame::Upright(view.pos, std::fmod(seconds * 21, 2 * PI)));
+
+		const bool burns = v.stage == VisitorStage::Burning && v.target < world.Industries().size();
+		if (burns && view.fire == INVALID_ENTITY) view.fire = this->CreateObject(BuildFlames(), Surface::Marker);
+		if (view.fire == INVALID_ENTITY) continue;
+		scene.objects.GetComponent(view.fire)->SetRenderable(burns);
+		if (!burns) continue;
+		const Vec2 at = world.Industries()[v.target].pos;
+		this->Place(view.fire, Frame::Upright({at.x, world.Ground().HeightAt(at) + 2, at.z}, seconds), 2.2 + 0.5 * std::sin(seconds * 11));
+	}
+}
+
+/** Fences around the land that companies bought. */
+void WorldView::ShowPlots(const World &world, Vec3 eye)
+{
+	constexpr double REACH = 2500;
+	uint64_t state = world.Plots().size();
+	for (const auto &[key, owner] : world.Plots()) state = (state ^ (static_cast<uint64_t>(static_cast<uint32_t>(key.first)) << 32 | static_cast<uint32_t>(key.second)) ^ static_cast<uint64_t>(world.GetCompany(owner).colour) << 24) * 0x100000001B3ull;
+	if (state == this->shown_plots && (world.Plots().empty() || Distance(eye.Flat(), this->plots_around) < REACH / 3)) return;
+	this->shown_plots = state;
+	this->plots_around = eye.Flat();
+	if (this->plots != INVALID_ENTITY) this->Remove(this->plots);
+	const MeshData mesh = BuildPlots(world, this->plots_around, REACH);
+	this->plots = mesh.IsEmpty() ? INVALID_ENTITY : this->CreateObject(mesh, Surface::Matte);
+}
+
 void WorldView::StreamBuildings(const World &world, Vec3 eye, size_t most)
 {
 	constexpr double SHOW = 4500, HIDE = 5200;
@@ -576,6 +656,8 @@ void WorldView::Sync(const World &world, Vec3 eye)
 	this->StreamTowns(world, eye, false);
 
 	this->UpdateCrossings(world);
+	this->ShowVisitors(world);
+	this->ShowPlots(world, eye);
 
 	/* Cargo and people on the platforms. */
 	for (auto &[id, view] : this->facilities) {
@@ -689,9 +771,9 @@ void WorldView::UpdateCrossings(const World &world)
 			this->crossings.push_back(v);
 		}
 	}
-	for (size_t i = 0; i < this->crossings.size() && i < world.CrossingStates().size(); i++) {
+	for (size_t i = 0; i < this->crossings.size(); i++) {
 		CrossingView &v = this->crossings[i];
-		const bool closed = world.CrossingStates()[i] != CrossingState::Open;
+		const bool closed = i < world.CrossingStates().size() && world.CrossingStates()[i] != CrossingState::Open; // A new crossing has no state before the next step.
 		const bool left = world.TickCount() / 10 % 2 == 0;
 		for (int k = 0; k < v.count * 2; k++) scene.objects.GetComponent(v.lamps[k])->SetRenderable(closed && (k % 2 == 0) == left);
 		const double goal = closed ? 0 : 1;

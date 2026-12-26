@@ -191,8 +191,15 @@ std::vector<Frame> CrossingPosts(const World &world, const LevelCrossing &crossi
 
 /** Model of a tree of about 10 m. The origin is on the ground. */
 MeshData BuildTree(int kind, int variant);
-constexpr int TREE_KINDS = 10;
+constexpr int TREE_KINDS = LAND_TREE_KINDS;
 constexpr int TREE_VARIANTS = 3;
+
+/** Airship, UFO or another visitor, with its nose along z. */
+MeshData BuildVisitor(VisitorKind kind);
+MeshData BuildRotor();  ///< Of the helicopter.
+MeshData BuildFlames(); ///< Of an industry that was attacked.
+/** Fences and boards on the land that companies bought, up to some distance from a place. */
+MeshData BuildPlots(const World &world, Vec2 around, double reach);
 
 /** Round marker for a handle. */
 MeshData BuildMarker();

@@ -7,7 +7,7 @@
 
 /** @file game.cpp Implementation of the camera, tools and panels. */
 
-#include "game.h"
+#include "ui.h"
 
 #include <set>
 
@@ -15,43 +15,19 @@
 
 #include <numeric>
 #include <random>
-#include <cstdarg>
+#include <fstream>
+
+#include <commdlg.h>
 
 using namespace wi::scene;
 
 namespace rf {
 
-static const wi::Color PANEL(18, 24, 26, 222);
-static const wi::Color BUTTON(48, 58, 60, 235);
-static const wi::Color BUTTON_HOVER(68, 82, 84, 245);
-static const wi::Color BUTTON_ACTIVE(196, 122, 44, 255);
-static const wi::Color INK(236, 232, 222, 255);
-static const wi::Color INK_DIM(160, 166, 162, 255);
-static const wi::Color INK_BAD(255, 132, 104, 255);
-static const wi::Color INK_GOOD(150, 214, 150, 255);
-
 static constexpr double SNAP_DISTANCE = 16;
-
-static std::string Format(const char *format, ...)
-{
-	char buffer[512];
-	va_list args;
-	va_start(args, format);
-	std::vsnprintf(buffer, sizeof(buffer), format, args);
-	va_end(args);
-	return buffer;
-}
-
-static std::string FormatMoney(Money money)
-{
-	std::string digits = std::to_string(std::abs(money));
-	for (int i = static_cast<int>(digits.size()) - 3; i > 0; i -= 3) digits.insert(static_cast<size_t>(i), ",");
-	return (money < 0 ? "-£" : "£") + digits;
-}
 
 static const char *ToolName(Tool tool)
 {
-	static const char *const names[] = {"Select", "Track", "Station", "Depot", "Raise", "Lower", "Smooth", "Flatten", "Slope", "Demolish", "Signal", "Road", "Bus stop", "Truck stop", "Road depot"};
+	static const char *const names[] = {"Select", "Track", "Station", "Depot", "Raise", "Lower", "Smooth", "Flatten", "Slope", "Demolish", "Signal", "Road", "Bus stop", "Truck stop", "Road depot", "Plant trees", "Buy land", "Sign", "Headquarters", "Industry", "Town", "House"};
 	return names[static_cast<size_t>(tool)];
 }
 
@@ -70,8 +46,32 @@ Game::Game(std::filesystem::path save_folder, MapSize size, bool new_map) : save
 	this->GoHome();
 }
 
+/** Let the player choose a PNG or BMP file with hills. */
+void Game::ChoosePicture()
+{
+	wchar_t name[1024] = L"";
+	OPENFILENAMEW ask{sizeof(ask)};
+	ask.lpstrFilter = L"Pictures (*.png, *.bmp)\0*.png;*.bmp\0";
+	ask.lpstrFile = name;
+	ask.nMaxFile = static_cast<DWORD>(std::size(name));
+	ask.lpstrTitle = L"Choose a picture: black is low, and white is high";
+	ask.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR | OFN_HIDEREADONLY;
+	if (!GetOpenFileNameW(&ask)) return;
+	std::ifstream file(name, std::ios::binary);
+	const std::vector<char> bytes{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+	std::string error = "This file cannot be read.";
+	std::optional<HeightPicture> read = ReadHeightPicture({reinterpret_cast<const uint8_t *>(bytes.data()), bytes.size()}, error);
+	if (!read.has_value()) return this->Say(error, true);
+	this->picture = std::move(read);
+	this->picture_turns = 0;
+	this->Say(Format("The new map takes its hills from this picture of %u by %u.", this->picture->width, this->picture->height));
+}
+
 void Game::StartNewGame(GameMode mode)
 {
+	this->side_panel = SidePanel::None;
+	this->new_settings.picture.clear();
+	if (this->picture.has_value()) UsePicture(this->new_settings, this->new_size, *this->picture, this->picture_turns);
 	this->coming = std::async(std::launch::async, [seed = this->new_seed, mode, size = this->new_size, settings = this->new_settings, bend = this->new_river_bend] { return MakeWorld(seed, mode, size, bend ? nullptr : &settings); });
 }
 
@@ -220,9 +220,20 @@ void Game::Report(const CommandResult &result, const std::string &success)
 	}
 }
 
+static std::string _typed;
+
+void TypeLetter(wchar_t letter)
+{
+	if (letter < 32 || letter == 127 || (letter >= 0xD800 && letter < 0xE000)) return;
+	char text[8];
+	const int length = WideCharToMultiByte(CP_UTF8, 0, &letter, 1, text, sizeof(text), nullptr, nullptr);
+	if (_typed.size() < 256) _typed.append(text, static_cast<size_t>(length));
+}
+
 void Game::ReadInput()
 {
 	this->input = {};
+	std::swap(this->input.typed, _typed);
 	const XMFLOAT4 pointer = wi::input::GetPointer();
 	this->input.x = pointer.x;
 	this->input.y = pointer.y;
@@ -398,7 +409,7 @@ TrainID Game::Followed() const
 
 void Game::ClearSelection()
 {
-	this->selected_section = this->selected_facility = this->selected_train = this->selected_town = INVALID_ID;
+	this->selected_section = this->selected_facility = this->selected_train = this->selected_town = this->selected_road = INVALID_ID;
 	this->selected_industry = NO_INDUSTRY;
 	this->pointing = false;
 	this->open_order = -1;
@@ -617,6 +628,9 @@ void Game::UpdateShortcuts()
 	if (in.IsPressed('T') && this->world->Mode() == GameMode::Creative) this->PlaceTestTrain();
 	if (in.IsPressed('F')) this->CycleFollow();
 	if (in.IsPressed('H')) this->side_panel = this->side_panel == SidePanel::Help ? SidePanel::None : SidePanel::Help;
+	for (const auto &[key, panel] : {std::pair{'M', SidePanel::Ledger}, {'O', SidePanel::Vehicles}, {'P', SidePanel::Towns}, {'I', SidePanel::News}, {'J', SidePanel::Land}, {'K', SidePanel::Settings}}) {
+		if (in.IsPressed(key)) this->side_panel = this->side_panel == panel ? SidePanel::None : panel;
+	}
 	if (in.IsPressed('L')) {
 		this->daylight = this->daylight == Daylight::Noon ? Daylight::Evening : Daylight::Noon;
 		this->scenery.SetDaylight(this->daylight);
@@ -1118,6 +1132,8 @@ void Game::UpdateTools(float dt)
 		this->UpdateSignalTool();
 	} else if (this->IsFacilityTool()) {
 		this->UpdateFacilityTool();
+	} else if (this->tool >= Tool::Trees) {
+		this->UpdateLandTool();
 	} else if (this->tool == Tool::Select || this->tool == Tool::Demolish) {
 		if (this->left_pressed && !this->mouse_on_ui && this->cursor.has_value()) {
 			const SectionID section = this->FindSection(*this->cursor);
@@ -1140,7 +1156,11 @@ void Game::UpdateTools(float dt)
 					this->selected_section = section;
 					if (section == INVALID_ID) this->selected_industry = this->FindIndustry(*this->cursor);
 					if (section == INVALID_ID && this->selected_industry == NO_INDUSTRY) {
-						if (const HouseID house = this->FindHouse(*this->cursor); house != INVALID_ID) this->selected_town = this->world->Houses().at(house).town;
+						if (const HouseID house = this->FindHouse(*this->cursor); house != INVALID_ID) {
+							this->selected_town = this->world->Houses().at(house).town;
+						} else {
+							this->selected_road = this->world->Roads().Closest(this->cursor->Flat(), 7).road;
+						}
 					}
 				}
 			} else if (const TrackJoin at = this->FindTrack(*this->cursor, 6); at.section != INVALID_ID && this->world->SignalNear(at.section, at.distance, 4) != INVALID_ID) {
@@ -1378,6 +1398,33 @@ void Game::UpdateMarkers()
 			for (double y : {1.0, 3.0}) line(f.At(dir * 2.4, y, dir * 5), f.At(dir * 2.4, 2, dir * 8), colour);
 		}
 	}
+	/* Land to buy or plant, and the place of a new building. */
+	if (this->tool >= Tool::Trees && this->cursor.has_value() && !this->mouse_on_ui) {
+		const Vec2 at = this->cursor->Flat();
+		auto side = [&](Vec2 a, Vec2 b, XMFLOAT4 colour) {
+			const int steps = std::clamp(static_cast<int>(Distance(a, b) / 8), 1, 200);
+			auto on = [&](int i) { const Vec2 p = a + (b - a) * (static_cast<double>(i) / steps); return Vec3{p.x, std::max(this->world->Ground().HeightAt(p), World::WATER_LEVEL) + 0.6, p.z}; };
+			for (int i = 0; i < steps; i++) line(on(i), on(i + 1), colour);
+		};
+		const XMFLOAT4 good{0.4f, 1, 0.6f, 1}, bad{1, 0.35f, 0.25f, 1};
+		if (this->tool == Tool::Trees || this->tool == Tool::BuyLand) {
+			const Vec2 from = this->box_start.value_or(at);
+			constexpr double T = rules::PLOT_SIZE;
+			const Vec2 low{std::floor(std::min(from.x, at.x) / T) * T, std::floor(std::min(from.z, at.z) / T) * T}, high{(std::floor(std::max(from.x, at.x) / T) + 1) * T, (std::floor(std::max(from.z, at.z) / T) + 1) * T};
+			side(low, {high.x, low.z}, good);
+			side({high.x, low.z}, high, good);
+			side(high, {low.x, high.z}, good);
+			side({low.x, high.z}, low, good);
+		} else if (this->tool != Tool::Sign) {
+			const double half = this->tool == Tool::Headquarters ? rules::HEADQUARTERS_SIZE : this->tool == Tool::Industry ? 40 : this->tool == Tool::Town ? 60 : GetHouseSpec(this->house_type).half_size.x;
+			const Vec2 along = FromHeading(std::round(-this->view.yaw / (PI / 12)) * (PI / 12)) * half, across = LeftOf(along);
+			const XMFLOAT4 colour = this->land_error.empty() ? good : bad;
+			side(at + along + across, at + along - across, colour);
+			side(at + along - across, at - along - across, colour);
+			side(at - along - across, at - along + across, colour);
+			side(at - along + across, at + along + across, colour);
+		}
+	}
 	auto reach = [&](const Facility &f) {
 		Vec3 before{};
 		for (int i = 0; i <= 96; i++) {
@@ -1455,6 +1502,7 @@ void Game::Update(float dt)
 	if (this->script) {
 		/* Keys are pressed for one frame, and everything else stays as it was. */
 		this->input.pressed.clear();
+		this->input.typed.clear();
 		this->input.wheel = 0;
 		if (!this->script(this->input, dt)) this->script = nullptr;
 	} else {
@@ -1575,6 +1623,7 @@ std::optional<Vec2> Game::FindButton(const std::string &label) const
 bool Game::NumberField(double x, double y, double width, const std::string &label, double &value, double step, const char *format)
 {
 	bool changed = false;
+	this->field_drawn |= this->field == label;
 	this->Text(x, y + 6, label, 15, INK_DIM);
 	const double fx = x + width - 168;
 	if (this->Button({fx, y, 28, 28}, "-")) {
@@ -1970,7 +2019,24 @@ void Game::TrainPanel(TrainID id, double x, double &y, double width)
 	}
 	if (road != nullptr && this->IconButton({x + 2 * (b + 6), y, b, 36}, Icon::Turn, "Turn around", road->turn_back, !in_depot)) this->Report(this->world->Execute(TurnRoadVehicle{id}), "It turns around when there is room.");
 	y += 48;
-	this->OrderList(id, x, y, width);
+	this->train_page = this->Tabs(x, y, width, {"Orders", "Timetable", "Details"}, this->train_page);
+	if (this->train_page == 1) {
+		this->TimetablePage(id, x, y, width);
+	} else if (this->train_page == 2) {
+		this->VehicleDetails(id, x, y, width);
+	} else {
+		this->OrderList(id, x, y, width);
+	}
+}
+
+std::vector<VehicleKind> Game::ModelsForSale(bool engines) const
+{
+	std::vector<VehicleKind> all;
+	for (size_t k = 0; k < VEHICLE_KINDS; k++) {
+		const VehicleKind kind = static_cast<VehicleKind>(k);
+		if (!IsRoadVehicle(kind) && GetVehicleSpec(kind).IsEngine() == engines && this->world->CanBuyModel(kind, FIRST_COMPANY)) all.push_back(kind);
+	}
+	return all;
 }
 
 void Game::ModelChooser(const char *name, VehicleKind &model, const std::vector<VehicleKind> &all, double x, double &y, double width)
@@ -2093,11 +2159,7 @@ void Game::FacilityPanel(FacilityID id, double x, double &y, double width)
 		{
 			/* Models that are for sale, one at a time. */
 			auto choose = [&](const char *name, VehicleKind &model, bool engine) {
-				std::vector<VehicleKind> all;
-				for (size_t k = 0; k < VEHICLE_KINDS; k++) {
-					const VehicleKind kind = static_cast<VehicleKind>(k);
-					if (!IsRoadVehicle(kind) && GetVehicleSpec(kind).IsEngine() == engine && this->world->CanBuyModel(kind, FIRST_COMPANY)) all.push_back(kind);
-				}
+				const std::vector<VehicleKind> all = this->ModelsForSale(engine);
 				if (!all.empty()) this->ModelChooser(name, model, all, x, y, width);
 			};
 			choose("locomotive", this->engine_model, true);
@@ -2244,6 +2306,7 @@ void Game::WorldLabels()
 	std::stable_sort(towns.begin(), towns.end(), [](const Town *a, const Town *b) { return a->population > b->population; });
 	if (towns.size() > 60) towns.resize(60);
 	for (const Town *t : towns) label({t->centre.x, this->world->Ground().PeekHeightAt(t->centre) + 45, t->centre.z}, t->name + (t->city ? " (city)" : ""), Format("%u people", t->population), town_range);
+	for (const auto &[id, s] : this->world->Signs()) label({s.pos.x, this->world->Ground().PeekHeightAt(s.pos) + 6, s.pos.z}, s.text, "", 6000);
 	std::vector<Industry> industries;
 	for (const Industry &i : this->world->Industries()) {
 		if (!i.closed && Distance(i.pos, this->eye.Flat()) < usual_range) industries.push_back(i);
@@ -2295,6 +2358,8 @@ void Game::NewGamePanel(double left, double &y, double width)
 			y += 32;
 			return value;
 		};
+		this->new_page = this->Tabs(left, y, width, {"Hills and water", "Towns and industries"}, this->new_page);
+		if (this->new_page == 0) {
 		s.climate = static_cast<Climate>(choose("Climate", static_cast<int>(s.climate), {"Temperate", "Arctic", "Sub-tropical"}));
 		if (s.climate == Climate::Arctic || s.climate == Climate::Tropic) {
 			const bool cold = s.climate == Climate::Arctic;
@@ -2322,6 +2387,20 @@ void Game::NewGamePanel(double left, double &y, double width)
 		const int side = static_cast<int>(std::find(std::begin(SIDES), std::end(SIDES), s.sea_sides) - std::begin(SIDES));
 		s.sea_sides = SIDES[choose("Coasts", side % 7, {"Random", "None", "All sides", "West", "East", "South", "North"})];
 		s.rivers = static_cast<RiverAmount>(choose("Rivers", static_cast<int>(s.rivers), {"None", "Few", "Some", "Many"}));
+		if (s.rivers != RiverAmount::None) {
+			static constexpr uint8_t BENDS[] = {1, 5, 15, 40};
+			const int bend = static_cast<int>(std::find_if(std::begin(BENDS), std::end(BENDS) - 1, [&s](uint8_t b) { return b >= s.river_bends; }) - std::begin(BENDS));
+			s.river_bends = BENDS[choose("Course of rivers", bend, {"Straight", "Normal", "Winding", "Very winding"})];
+		}
+		s.wetlands = choose("Wetlands", s.wetlands, {"No", "Yes"}) == 1;
+		const double b = (width - 6) / 2;
+		if (this->Button({left, y, b, 30}, this->picture.has_value() ? "Another picture" : "Hills from a picture")) this->ChoosePicture();
+		if (this->picture.has_value()) {
+			if (this->Button({left + b + 6, y, b / 2 - 3, 30}, Format("Turned %d", this->picture_turns * 90))) this->picture_turns = (this->picture_turns + 1) % 4;
+			if (this->Button({left + b * 1.5 + 9, y, b / 2 - 3, 30}, "No picture")) this->picture.reset();
+		}
+		y += 38;
+		} else {
 		s.towns = static_cast<TownAmount>(choose("Towns", static_cast<int>(s.towns), {"Very few", "Few", "Normal", "Many", Format("%d towns", s.town_number)}));
 		if (s.towns == TownAmount::Custom) {
 			double number = s.town_number;
@@ -2340,6 +2419,7 @@ void Game::NewGamePanel(double left, double &y, double width)
 			y += 34;
 		}
 		s.trees = static_cast<TreeAmount>(choose("Trees", static_cast<int>(s.trees), {"None", "Few", "Normal", "Many"}));
+		}
 		y += 6;
 	}
 	for (GameMode mode : {GameMode::Company, GameMode::Creative}) {
@@ -2484,57 +2564,28 @@ void Game::RoadPanel()
 void Game::LeftPanel()
 {
 	if (this->side_panel == SidePanel::None) return;
-	const double x = 14, top = 74, w = 440, left = x + 16, right = x + w - 16;
+	const double x = 14, top = 74, w = this->side_panel == SidePanel::Ledger ? 570 : 480, left = x + 16;
 	double y = top + 12;
 	const size_t background = this->rects.size();
 	this->Panel({x, top, w, 0});
 	const size_t panel = this->next_panels.size() - 1;
-	auto row = [&](const std::string &name, Money value, int size = 16) {
-		this->Text(left, y, name, size, INK_DIM);
-		this->Text(right, y, FormatMoney(value), size, value < 0 ? INK_BAD : INK, wi::font::WIFALIGN_RIGHT);
-		y += size + 8;
-	};
 	if (this->side_panel == SidePanel::Ledger) {
-		const Company &c = this->world->GetCompany(FIRST_COMPANY);
-		this->Text(left, y, c.name, 21, INK);
-		y += 34;
-		/* Companies start with borrowed money. In games from before loans it was a gift. */
-		if (const Money start = c.money - c.loan - std::accumulate(c.totals.begin(), c.totals.end(), Money{0}); start != 0) row("Start", start);
-		row("Construction", c.Total(LedgerKind::Construction));
-		row("Trains bought and sold", c.Total(LedgerKind::Vehicles));
-		row("Running costs", c.Total(LedgerKind::RunningCosts));
-		row("Maintenance", c.Total(LedgerKind::Maintenance));
-		row("Income from cargo", c.Total(LedgerKind::CargoIncome));
-		if (c.Total(LedgerKind::LoanInterest) != 0) row("Interest", c.Total(LedgerKind::LoanInterest));
-		if (c.Total(LedgerKind::Property) != 0) row("Industries and headquarters", c.Total(LedgerKind::Property));
-		if (c.Total(LedgerKind::Other) != 0) row("Other", c.Total(LedgerKind::Other));
-		row("Loan", c.loan);
-		row("Balance", c.money, 19);
-		if (this->Button({left, y, 120, 32}, "Borrow", false, c.loan < this->world->MostToBorrow())) this->Report(this->world->Execute(BorrowMoney{}), "The bank lends you money.");
-		if (this->Button({left + 128, y, 120, 32}, "Repay", false, c.loan > 0)) this->Report(this->world->Execute(RepayMoney{}), "Part of the loan is paid back.");
-		this->Text(right, y + 8, Format("%.1f%% interest", static_cast<double>(this->world->Settings().interest)), 15, INK_DIM, wi::font::WIFALIGN_RIGHT);
-		y += 40;
-		y += 8;
-		this->Text(left, y, std::string("Deliveries"), 17, INK);
-		y += 27;
-		if (c.deliveries.empty()) this->Paragraph(left, y, w - 32, "Nothing has been delivered yet.", 15, INK_DIM);
-		for (size_t i = 0; i < std::min<size_t>(8, c.deliveries.size()); i++) {
-			const Delivery &d = c.deliveries[c.deliveries.size() - 1 - i];
-			const uint64_t at = d.tick / TICKS_PER_SECOND;
-			this->Text(left, y, Format("%02d:%02d   %s, %u m in %.0f s", static_cast<int>(at / 60), static_cast<int>(at % 60), CargoText(d.cargo, d.amount).c_str(), d.metres, static_cast<double>(d.periods * scale::CARGO_AGING_TICKS) / TICKS_PER_SECOND), 15, INK_DIM);
-			this->Text(right, y, FormatMoney(d.income), 15, INK_GOOD, wi::font::WIFALIGN_RIGHT);
-			y += 22;
-		}
+		this->CompanyPanel(left, y, w - 32);
+	} else if (this->side_panel == SidePanel::Settings) {
+		this->SettingsPanel(left, y, w - 32);
+	} else if (this->side_panel == SidePanel::Vehicles) {
+		this->VehicleList(left, y, w - 32);
+	} else if (this->side_panel == SidePanel::Land) {
+		this->LandPanel(left, y, w - 32);
 	} else if (this->side_panel == SidePanel::News) {
 		this->Text(left, y, "Riverfold News", 21, INK);
 		y += 34;
 		if (this->world->News().empty()) this->Paragraph(left, y, w - 32, "Nothing has happened yet.", 15, INK_DIM);
 		for (size_t i = 0; i < std::min<size_t>(10, this->world->News().size()); i++) {
 			const NewsItem &n = this->world->News()[this->world->News().size() - 1 - i];
-			const uint64_t at = n.tick / TICKS_PER_SECOND;
-			this->Text(left, y, Format("%02d:%02d", static_cast<int>(at / 60), static_cast<int>(at % 60)), 15, INK_DIM);
+			this->Text(left, y, this->DateText(n.tick), 15, INK_DIM);
 			const double line = y;
-			this->Paragraph(left + 58, y, w - 90, NewsText(*this->world, n), 15, INK);
+			this->Paragraph(left + 98, y, w - 130, NewsText(*this->world, n), 15, INK);
 			if (n.link.kind != NewsLinkKind::None && this->left_pressed && Rect{left, line, w - 32, y - line}.Contains(this->input.x, this->input.y)) {
 				this->OpenLink(n.link);
 				break;
@@ -2545,7 +2596,7 @@ void Game::LeftPanel()
 		this->Text(left, y, "Help", 21, INK);
 		y += 34;
 		static const char *const LINES[][2] = {
-			{"Right button", "Turn the view"}, {"Middle button, W A S D", "Move"}, {"Wheel", "Zoom to the mouse"}, {"N", "View from above"}, {"L", "Evening light"}, {"B, V, C", "Bus stop, truck stop, road depot"}, {"F", "Follow the selected vehicle"},
+			{"Right button", "Turn the view"}, {"Middle button, W A S D", "Move"}, {"Wheel", "Zoom to the mouse"}, {"N", "View from above"}, {"L", "Evening light"}, {"B, V, C", "Bus stop, truck stop, road depot"}, {"F", "Follow the selected vehicle"}, {"M, O, P", "Company, vehicles, towns"}, {"I, J, K", "News, land and buildings, settings"},
 			{"Shift and wheel, Q and E", "Height of a handle, or size of a brush"}, {"Ctrl and click", "Add a handle to a track"}, {"Alt", "Do not snap"}, {"Enter", "Finish drawing, then build"},
 			{"G", "Signals. Right click removes one"}, {"R", "Roads. A second click on the same place builds"}, {"Ctrl Z, Ctrl Y", "Undo, redo"}, {"F2, F3", "Hide the panels, show frame times"},
 		};
@@ -2584,30 +2635,32 @@ void Game::UpdatePanels()
 	this->WorldLabels();
 
 	/* Status along the top. */
-	const double status_width = 794;
+	constexpr double MORE = 62;
+	const double status_width = 794 + MORE + 3 * 46;
 	this->Panel({14, 12, status_width, 52});
 	this->Text(30, 27, this->world->Mode() == GameMode::Creative ? std::string("Creative") : FormatMoney(this->world->Balance()), 20, this->world->Balance() < 0 ? INK_BAD : INK);
-	static const char *const MONTHS[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-	const Date today = this->world->Today();
-	this->Text(236, 31, Format("%d %s %d", today.day, MONTHS[today.month - 1], today.year), 14, INK_DIM, wi::font::WIFALIGN_RIGHT);
-	if (this->IconButton({240, 18, 44, 40}, this->paused ? Icon::Play : Icon::Pause, this->paused ? "Let time run" : "Pause", this->paused, true, "Space")) this->paused = !this->paused;
+	this->Text(236 + MORE, 29, this->DateText(this->world->TickCount()), 18, INK, wi::font::WIFALIGN_RIGHT);
+	if (this->IconButton({240 + MORE, 18, 44, 40}, this->paused ? Icon::Play : Icon::Pause, this->paused ? "Let time run" : "Pause", this->paused, true, "Space")) this->paused = !this->paused;
 	static const int SPEEDS[] = {1, 2, 4, 8};
 	for (int i = 0; i < 4; i++) {
-		if (this->Button({290 + i * 42.0, 18, 38, 40}, Format("%dx", SPEEDS[i]), !this->paused && this->speed == SPEEDS[i])) {
+		if (this->Button({290 + MORE + i * 42.0, 18, 38, 40}, Format("%dx", SPEEDS[i]), !this->paused && this->speed == SPEEDS[i])) {
 			this->speed = SPEEDS[i];
 			this->paused = false;
 		}
 	}
-	if (this->IconButton({470, 18, 44, 40}, Icon::Save, "Save", false, true, "F5")) this->Save();
-	if (this->IconButton({518, 18, 44, 40}, Icon::Load, "Load", false, true, "F9")) this->Load_();
+	if (this->IconButton({470 + MORE, 18, 44, 40}, Icon::Save, "Save", false, true, "F5")) this->Save();
+	if (this->IconButton({518 + MORE, 18, 44, 40}, Icon::Load, "Load", false, true, "F9")) this->Load_();
 	auto toggle = [&](double x, Icon icon, const char *label, SidePanel panel, const char *key = "") {
-		if (this->IconButton({x, 18, 44, 40}, icon, label, this->side_panel == panel, true, key)) this->side_panel = this->side_panel == panel ? SidePanel::None : panel;
+		if (this->IconButton({x + MORE, 18, 44, 40}, icon, label, this->side_panel == panel, true, key)) this->side_panel = this->side_panel == panel ? SidePanel::None : panel;
 	};
-	toggle(574, Icon::Ledger, "Ledger", SidePanel::Ledger);
-	toggle(620, Icon::News, "News", SidePanel::News);
-	toggle(666, Icon::Towns, "Towns", SidePanel::Towns);
-	toggle(712, Icon::NewGame, "New game", SidePanel::NewGame);
-	toggle(758, Icon::Help, "Help", SidePanel::Help, "H");
+	toggle(574, Icon::Ledger, "Company", SidePanel::Ledger, "M");
+	toggle(620, Icon::Vehicles, "Vehicles", SidePanel::Vehicles, "O");
+	toggle(666, Icon::Land, "Land and buildings", SidePanel::Land, "J");
+	toggle(712, Icon::News, "News", SidePanel::News, "I");
+	toggle(758, Icon::Towns, "Towns", SidePanel::Towns, "P");
+	toggle(804, Icon::Settings, "Settings", SidePanel::Settings, "K");
+	toggle(850, Icon::NewGame, "New game", SidePanel::NewGame);
+	toggle(896, Icon::Help, "Help", SidePanel::Help, "H");
 	this->LeftPanel();
 
 	/* Tools along the lower edge. */
@@ -2694,6 +2747,10 @@ void Game::UpdatePanels()
 			this->TownPanel(this->selected_town, x + 16, y, w - 32);
 			any = true;
 		}
+		if (this->tool == Tool::Select && this->world->Roads().Get(this->selected_road) != nullptr) {
+			this->SelectedRoadPanel(x + 16, y, w - 32);
+			any = true;
+		}
 		if (this->tool == Tool::Select && this->selected_industry < this->world->Industries().size() && !this->world->Industries()[this->selected_industry].closed) {
 			this->IndustryPanel(this->selected_industry, x + 16, y, w - 32);
 			any = true;
@@ -2733,6 +2790,9 @@ void Game::UpdatePanels()
 		this->Text(16, 74, Format("%.1f ms, %.0f fps, %.0f x %.0f", this->frame_ms, 1000 / this->frame_ms, static_cast<double>(this->GetPhysicalWidth()), static_cast<double>(this->GetPhysicalHeight())), 15, INK);
 	}
 	this->ShowTip();
+	/* A window with a line that was being changed can close. */
+	if (!this->field_drawn && this->tool != Tool::Sign) this->field.clear();
+	this->field_drawn = false;
 	this->panels = this->next_panels;
 }
 

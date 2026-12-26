@@ -31,7 +31,12 @@ The first command downloads the engine at a fixed revision. The first start take
 | Buy a bus or truck | Click the road depot, choose a model, and press Buy |
 | Give orders | Click the vehicle and add stops, or press "Point at a stop" and click them in the world. Click an order to move it, to jump to it, or to change how it unloads |
 | Buy a copy of a vehicle | The two buttons with papers and with a list in its window. The second one shares the orders |
-| Ledger, news, new game | The buttons at the top. "New game" lets you choose the size and the land |
+| Company: money, graphs, score, subsidies, names, colours, headquarters | M |
+| List of vehicles and groups | O. The window of a vehicle has pages for its orders, its timetable and its details |
+| News, towns, settings of the game | I, P, K |
+| Plant trees, buy land, place signs, build industries, towns and houses | J, then choose and click on the land. Trees and land: drag. Ctrl and drag sells land |
+| One-way road | 1, then click the road |
+| New game | The button at the top. It lets you choose the size and the land, or takes the hills from a PNG or BMP picture |
 | Draw a track | 2, then click for each handle. Enter or right click ends the drawing. Enter again builds it |
 | Change the height | Shift and wheel, or Q and E. You can also type the height in the panel |
 | Change a drawing | Drag a handle. Ctrl and click adds one, Backspace removes one |
