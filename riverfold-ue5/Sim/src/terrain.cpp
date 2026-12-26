@@ -265,6 +265,14 @@ void Terrain::Put(int tile, TilePtr now, std::vector<LandChange> &log)
 	log.push_back({tile, before, now});
 }
 
+bool Terrain::Prepare(int tile)
+{
+	if (this->Find(tile % TILE_COUNT, tile / TILE_COUNT)) return false;
+	std::vector<LandChange> log;
+	this->Put(tile, this->CopyOrGenerate(tile % TILE_COUNT, tile / TILE_COUNT), log);
+	return true;
+}
+
 bool Terrain::Restore(const std::vector<LandChange> &changes, std::vector<int> &changed)
 {
 	for (const LandChange &c : changes) if (this->tiles[c.tile].load(std::memory_order_acquire) != c.after) return false;
@@ -330,6 +338,18 @@ static const Near *Closest(const std::vector<Near> &list, double x, double y, do
 	return near;
 }
 
+/** The points that can be the nearest one somewhere in a square of land, in the same order. Empty when all are out of reach. */
+static void Within(const std::vector<Near> &list, double x, double y, double size, std::vector<Near> &out)
+{
+	out.clear();
+	const double mx = x + size / 2, my = y + size / 2, round = size * 0.7072 + 0.01;
+	double any = 1e18, fresh = 1e18; // The nearest one is at most so far away, everywhere in the square.
+	auto far = [&](const Near &q) { double dx = q.c->line[q.i].x - mx, dy = q.c->line[q.i].y - my; return std::sqrt(dx * dx + dy * dy) - q.c->half_width; };
+	for (const Near &q : list) { double d = far(q) + round; any = std::min(any, d); if (!q.c->old) fresh = std::min(fresh, d); }
+	if (any - 2 * round > REACH) return;
+	for (const Near &q : list) if (double d = far(q) - round; d <= any || (!q.c->old && d <= fresh)) out.push_back(q);
+}
+
 void Terrain::Shape(const std::vector<Corridor> &corridors, const Parallel &parallel, std::vector<LandChange> &log)
 {
 	auto lists = NearTiles(corridors);
@@ -340,14 +360,18 @@ void Terrain::Shape(const std::vector<Corridor> &corridors, const Parallel &para
 		int tx = jobs[n].first % TILE_COUNT, ty = jobs[n].first / TILE_COUNT;
 		auto tile = this->CopyOrGenerate(tx, ty);
 		bool changed = false;
-		for (int j = 0; j < TILE; j++) {
-			for (int i = 0; i < TILE; i++) {
+		constexpr int SQUARE = 8;
+		std::vector<Near> here;
+		for (int square = 0; square < (TILE / SQUARE) * (TILE / SQUARE); square++) {
+			const int left = square % (TILE / SQUARE) * SQUARE, low = square / (TILE / SQUARE) * SQUARE;
+			Within(*jobs[n].second, tx * TILE + left - REGION_HALF, ty * TILE + low - REGION_HALF, SQUARE, here);
+			if (!here.empty()) for (int j = low; j < low + SQUARE; j++) for (int i = left; i < left + SQUARE; i++) {
 				double x = tx * TILE + i - REGION_HALF, y = ty * TILE + j - REGION_HALF, best;
-				const Near *near = Closest(*jobs[n].second, x, y, best);
+				const Near *near = Closest(here, x, y, best);
 				if (best > REACH || near->c->bridge[near->i] || (near->c->old && best <= 0)) continue;
 				if (near->c->old) {
 					/* Beside an old line the nearest new one still makes its bank. */
-					near = Closest(*jobs[n].second, x, y, best, true);
+					near = Closest(here, x, y, best, true);
 					if (!near || best > REACH || near->c->bridge[near->i]) continue;
 				}
 				float &land = tile->height[j * TILE + i];

@@ -4,6 +4,7 @@
 #include "rv/around.h"
 #include "rv/economy.h"
 #include "rv/network.h"
+#include "rv/station.h"
 #include "rv/town.h"
 #include <deque>
 #include <variant>
@@ -36,7 +37,7 @@ struct Sculpt {
 	uint32_t stroke = 0;          ///< Commands with the same number are undone together.
 };
 struct Build { Draft draft; };
-struct Remove { int32_t x = 0, y = 0; };      ///< The nearest road, track or house. Millimetres.
+struct Remove { int32_t x = 0, y = 0; };      ///< The nearest platform, stop, road, track or house. Millimetres.
 struct PlaceTrain { int32_t x = 0, y = 0; };  ///< Puts the train of the player on a track.
 struct Undo {};
 struct PlantTrees {
@@ -46,8 +47,10 @@ struct PlantTrees {
 };
 struct FellTrees { int32_t x = 0, y = 0, radius = 0; }; ///< Millimetres.
 
+struct BuildStation { StationDraft draft; };  ///< Platforms with or without new tracks, or a stop on a road.
+
 /** One action. The company pays: several players can work for the same one. */
-struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand> what; uint8_t company = 1; };
+struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand> what; uint8_t company = 1; };
 
 /** How a game on a new map begins. */
 struct NewGame {
@@ -93,7 +96,8 @@ public:
 	std::shared_ptr<const Surroundings> Around() const;   ///< For MakePlan. Null in the test region. The same rule about threads.
 	const Economy *Money() const { return this->economy.get(); } ///< Industries, companies and the calendar. Null in the test region.
 	const Towns *Cities() const { return this->towns.get(); } ///< All towns. Null in the test region.
-	Towns *Service() { return this->towns.get(); }        ///< For stations and vehicles: Visit, Left, Got and Forget.
+	const Stations *Stops() const { return this->stations.get(); } ///< Stations and lines. Null in the test region.
+	Towns *Service() { return this->towns.get(); }        ///< For tests. In a game the stations tell what vehicles do.
 	std::shared_ptr<const Buildings> Homes() const;       ///< All buildings of towns. The same rule about threads.
 	Place Here() const override;                          ///< The world as industries see it.
 	const Scars &Bare() const { return this->scars; }     ///< Bare earth. Its month is Trees()->month.
@@ -108,6 +112,7 @@ private:
 		HousesPtr houses_before, houses_after;
 		int64_t cost = 0;
 		uint8_t company = 1;
+		LayoutPtr layout_before, layout_after;
 		BuildingPtr building;                            ///< That was removed.
 		uint32_t town = 0;
 		int32_t opinion = 0;                             ///< Of this town, and how it changed.
@@ -116,6 +121,7 @@ private:
 	uint64_t map_digest = 0;
 	std::unique_ptr<Economy> economy;                    ///< Only on a new map.
 	std::unique_ptr<Towns> towns;                        ///< Only on a new map.
+	std::unique_ptr<Stations> stations;                  ///< Only on a new map.
 	mutable std::shared_ptr<const Buildings> homes_copy; ///< As for the woods.
 	std::vector<TownSpot> spots;                         ///< The towns, for the economy.
 	std::unique_ptr<Woods> woods;                        ///< Only on a new map.
@@ -135,6 +141,8 @@ private:
 	Result Run(uint8_t player, const FellTrees &c, const Parallel &parallel);
 	Result Run(uint8_t player, const EconomyCommand &c, const Parallel &parallel);
 	Result Run(uint8_t player, const TownCommand &c, const Parallel &parallel);
+	Result Run(uint8_t player, const BuildStation &c, const Parallel &parallel);
+	Result Run(uint8_t player, const StationCommand &c, const Parallel &parallel);
 	Result Run(uint8_t player, const FoundTown &c);
 	Result Run(uint8_t player, const AskTown &c);
 	Result Run(uint8_t player, const DrawDistrict &c);
@@ -145,11 +153,20 @@ private:
 	Result Run(uint8_t player, const GrowTown &c);
 	Result Run(uint8_t player, const RemoveTown &c);
 	Result Run(uint8_t player, const ChangeTownRules &c);
+	/* Stations: see station_world.cpp. */
+	Result RemovePlatform(uint8_t player, uint32_t part, Vec2 at);
+	void Platforms(LayoutPtr now, StationStyle style = StationStyle::Village);
+	bool Holds(const Layout &layout, const Network &net) const;
+	void TellTowns();
+	void RefreshRights(const TownData &town);
+	void Advertise(const TownData &town, const FavourSpec &spec);
+	friend struct TestVehicles;                          ///< Simple vehicles for the tests, as long as there are no others.
 	/* Towns: see town_world.cpp. */
 	void MakeTowns(const NewGame &game, const Parallel &parallel);
 	void StepTowns();
 	void TownMonth(TownData &town);
-	bool TownBuilds(TownData &town);
+	bool TownBuilds(TownData &town, bool at_once = true);
+	void NextStreet(TownData &town);
 	void BuildStreet(const Plan &plan);
 	void Raise(Building building);
 	void Demolish(const Building &building);
@@ -166,12 +183,18 @@ private:
 	/* What the economy asks. */
 	int Fell(Vec2 middle, double radius, int most) override;
 	void SiteChanged(const Party &party) override;
+	void Claims(const Party &party, Cargo kind, std::vector<Claim> &out) const override;
+	void Arrive(uint32_t station, Packet packet) override;
+	Facts FactsOf(uint8_t company) const override;
+	void Merged(uint8_t from, uint8_t to) override;
+	void Closed(uint8_t company) override;
 	uint8_t payer = 1;                                   ///< The company of the command that is running.
 	const Parallel *workers = nullptr;                   ///< Of the command that is running.
 	std::shared_ptr<Surroundings> LookAround(std::shared_ptr<const Woods> trees) const;
 	std::vector<Corridor> PadsNear(Vec2 low, Vec2 high) const;
 	bool FreeForTree(Vec2 p) const;
-	void NextMonth();
+	static constexpr int WOOD_PARTS = 31;                ///< The woods of a map take so many steps for a month, so that none takes long.
+	void NextMonth(int part);
 	void Remember(uint8_t player, Past &&past);
 	bool TrainOn(uint32_t edge) const;
 	void MakeRegion(const Parallel &parallel);

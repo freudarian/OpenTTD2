@@ -242,14 +242,14 @@ int Woods::Clear(Vec2 low, Vec2 high, const std::function<bool(Vec2)> &gone)
 	return felled;
 }
 
-void Woods::NextMonth(const Free &free)
+void Woods::NextMonth(const Free &free, int part, int parts)
 {
-	this->month++;
+	if (part == 0) this->month++;
 	const uint32_t seed = this->map->Choices().seed, now = uint32_t(this->month) * 64;
 	std::vector<std::pair<int, int>> sown; // Spots in other patches.
 	std::vector<int> all;
 	all.reserve(this->patches.size());
-	for (const auto &[id, patch] : this->patches) all.push_back(id);
+	for (const auto &[id, patch] : this->patches) if (id % parts == part) all.push_back(id);
 	for (int id : all) {
 		PatchPtr old = this->patches[id];
 		std::shared_ptr<Patch> next;

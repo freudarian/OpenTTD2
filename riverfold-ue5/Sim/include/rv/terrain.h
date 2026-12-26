@@ -83,6 +83,7 @@ public:
 	void Release(const std::vector<int> &tiles, const std::vector<Corridor> &corridors, std::vector<LandChange> &log);
 	bool Restore(const std::vector<LandChange> &changes, std::vector<int> &tiles); ///< Undoes changes, unless the land changed again after them.
 	uint64_t Digest() const;
+	bool Prepare(int tile); ///< Works out the heights of a tile that nobody changed yet. Then changing it takes less time. False: that was done before.
 	static std::vector<int> TilesAround(const Corridor &corridor);
 
 	void SetTown(Vec2 centre, double radius) { this->town = centre; this->town_radius = radius; }

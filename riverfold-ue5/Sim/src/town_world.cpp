@@ -1,10 +1,11 @@
 // Riverfold: towns in the world. Here their plans become streets, houses and money.
 #include "rv/tuning.h"
 #include "rv/world.h"
+#include <set>
 
 namespace rv {
 
-void FitLand(Terrain &land, const Network &net, const std::vector<uint32_t> &edges, const std::vector<uint32_t> &nodes, const Parallel &parallel, std::vector<LandChange> &log); // world.cpp
+void FitLand(Terrain &land, const Network &net, const std::vector<uint32_t> &edges, const std::vector<uint32_t> &nodes, const Parallel &parallel, std::vector<LandChange> &log, const std::vector<Corridor> &pads = {}); // world.cpp
 
 static constexpr int TURN = 50;                    ///< Each town gets a turn once in so many steps.
 static constexpr int64_t BUILDING = 100ll * 365 * tune::DAY_TICKS; ///< Speed is in buildings in 100 years, so this is one building.
@@ -112,6 +113,7 @@ void World::RefreshSpots()
 void World::BuildStreet(const Plan &plan)
 {
 	this->net = plan.after;
+	if (plan.layout && plan.layout != this->stations->Plan()) this->Platforms(plan.layout);
 	std::vector<LandChange> log;
 	FitLand(this->land, *this->net, plan.fresh, plan.touched, this->Workers(), log);
 	for (const LandChange &c : log) this->changed.push_back(c.tile);
@@ -174,8 +176,8 @@ void World::KeepPads(const std::vector<int> &tiles, std::vector<LandChange> &log
 	this->land.Level(list, true, this->Workers(), log);
 }
 
-/** One building, or one street. False when there is no place for anything. */
-bool World::TownBuilds(TownData &t)
+/** One building, or one street. False when there is no place for anything. @param at_once: otherwise a street comes some steps later. */
+bool World::TownBuilds(TownData &t, bool at_once)
 {
 	auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()});
 	const TownLand w = this->LandFor(around.get());
@@ -183,7 +185,7 @@ bool World::TownBuilds(TownData &t)
 	std::vector<BuildingPtr> old;
 	if (BuildingKind kind = Missing(t, w.year); kind != BuildingKind::COUNT && t.random.Below(6) == 0 && PlanSpecial(w, t, kind, b)) {
 		this->Raise(b);
-		this->economy->Tell(NewsKind::TownBuilding, 1, 0, {Party::Type::Town, t.id}, int32_t(std::lround(b.p.x * 1000)), int32_t(std::lround(b.p.y * 1000)), t.name + " builds a " + SpecOf(kind).name + ".");
+		this->economy->Tell(NewsKind::TownBuilding, 1, 0, {Party::Type::Town, t.id}, int32_t(std::lround(b.p.x * 1000)), int32_t(std::lround(b.p.y * 1000)), t.name + " builds a " + SpecOf(kind).name + ".", t.name);
 		return true;
 	}
 	const bool larger_first = t.random.Below(100) < (t.people > 1000 ? 40u : 12u);
@@ -195,18 +197,43 @@ bool World::TownBuilds(TownData &t)
 	};
 	if (larger_first && larger()) return true;
 	if (PlanPlot(w, t, b)) { this->Raise(b); return true; }
-	if (Plan plan; this->towns->rules.streets && PlanStreet(w, t, t.Radius() * 1.08, plan)) { this->BuildStreet(plan); return true; }
+	if (Plan plan; this->towns->rules.streets && PlanStreet(w, t, t.Radius() * 1.08, plan)) {
+		if (at_once) { this->BuildStreet(plan); return true; }
+		std::set<int32_t> tiles;
+		for (uint32_t id : plan.fresh) for (int tile : Terrain::TilesAround(CorridorOf(*plan.after->GetEdge(id)))) tiles.insert(tile);
+		t.prepare.assign(tiles.begin(), tiles.end());
+		t.street = plan.draft;
+		t.wants_street = 1;
+		return true;
+	}
 	return !larger_first && larger();
+}
+
+/** The land of a new street costs the most time, so each step does a small part. */
+void World::NextStreet(TownData &t)
+{
+	while (!t.prepare.empty()) {
+		const int32_t tile = t.prepare.back();
+		t.prepare.pop_back();
+		if (this->land.Prepare(tile)) return;
+	}
+	t.wants_street = 0;
+	auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()});
+	if (Plan plan; !t.frozen && PlanAgain(this->LandFor(around.get()), t.street, plan)) this->BuildStreet(plan);
 }
 
 void World::StepTowns()
 {
 	Towns &all = *this->towns;
+	/* One street at a time. */
+	for (auto &[id, t] : all.list) if (t.wants_street) { this->NextStreet(t); break; }
 	for (auto &[id, t] : all.list) {
 		if (id % TURN != this->tick % TURN) continue;
+		this->RefreshRights(t);
 		t.meter += int64_t(t.speed) * TURN;
 		if (t.meter < BUILDING) continue;
-		if (this->TownBuilds(t)) { t.meter -= BUILDING; t.failed = 0; } else { t.meter = BUILDING * 3 / 4; t.failed++; }
+		if (t.wants_street) continue;
+		if (this->TownBuilds(t, false)) { t.meter -= BUILDING; t.failed = 0; } else { t.meter = BUILDING * 3 / 4; t.failed++; }
 	}
 	/* The month of each town falls on another step, so that none takes long. */
 	for (auto &[id, t] : all.list) if (id * 17 % MONTH == this->tick % MONTH) this->TownMonth(t);
@@ -226,7 +253,7 @@ void World::TownMonth(TownData &t)
 	all.Month(t.id, day);
 	t.speed = all.SpeedOf(t, *this->map, day);
 	static constexpr int32_t STEPS[] = {500, 1000, 2000, 5000, 10000, 20000, 50000, 100000};
-	for (int32_t step : STEPS) if (t.people >= step && t.largest < step && t.past.size() > 1) this->economy->Tell(NewsKind::TownGrows, 1, 0, {Party::Type::Town, t.id}, t.x, t.y, t.name + " now has more than " + std::to_string(step) + " people.");
+	for (int32_t step : STEPS) if (t.people >= step && t.largest < step && t.past.size() > 1) this->economy->Tell(NewsKind::TownGrows, 1, 0, {Party::Type::Town, t.id}, t.x, t.y, t.name + " now has more than " + std::to_string(step) + " people.", t.name);
 	t.largest = std::max(t.largest, t.people);
 	for (TownSpot &s : this->spots) if (s.id == t.id) { s.people = t.people; s.radius = t.Radius(); }
 	this->homes_copy = nullptr;
@@ -304,7 +331,7 @@ Result World::Run(uint8_t, const FoundTown &c)
 	r.id = now.id;
 	Past unused;
 	this->Pay(cost, unused, r, Row::Towns);
-	this->economy->Tell(NewsKind::TownFounded, 2, 0, {Party::Type::Town, now.id}, now.x, now.y, "A new town is founded: " + now.name + ".");
+	this->economy->Tell(NewsKind::TownNew, 2, 0, {Party::Type::Town, now.id}, now.x, now.y, "A new town is founded: " + now.name + ".", now.name, this->payer);
 	return r;
 }
 
@@ -329,23 +356,24 @@ Result World::Run(uint8_t, const AskTown &c)
 	Result r = Yes();
 	Past unused;
 	switch (c.favour) {
-		case Favour::SmallAdverts: case Favour::Adverts: case Favour::LargeAdverts: t.adverts[me][size_t(c.favour)] = day + spec.days; break;
+		case Favour::SmallAdverts: case Favour::Adverts: case Favour::LargeAdverts: this->Advertise(t, spec); break;
 		case Favour::RoadWorks:
 			t.works_until = day + spec.days;
-			this->economy->Tell(NewsKind::TownWorks, 1, 0, {Party::Type::Town, t.id}, t.x, t.y, "Road works in " + t.name + ". " + name + " pays for them.");
+			this->economy->Tell(NewsKind::TownWorks, 1, 0, {Party::Type::Town, t.id}, t.x, t.y, "Road works in " + t.name + ". " + name + " pays for them.", t.name, me);
 			break;
-		case Favour::Statue: t.statues.push_back(me); this->towns->Judge(t.id, me, 60); break;
+		case Favour::Statue: t.statues.push_back(me); this->towns->Judge(t.id, me, 60); this->RefreshRights(t); break;
 		case Favour::NewBuildings: t.new_buildings_until = day + spec.days; t.speed = this->towns->SpeedOf(t, *this->map, day); break;
 		case Favour::Exclusive:
 			t.exclusive = me; t.exclusive_until = day + spec.days;
-			this->economy->Tell(NewsKind::TownRights, 2, 0, {Party::Type::Town, t.id}, t.x, t.y, "Only " + name + " may take new passengers and mail from " + t.name + " for a year.");
+			this->RefreshRights(t);
+			this->economy->Tell(NewsKind::RightsGiven, 2, 0, {Party::Type::Town, t.id}, t.x, t.y, "Only " + name + " may take new passengers and mail from " + t.name + " for a year.", name, me);
 			break;
 		default:
 			if (t.random.Below(5) == 0) {
 				t.opinion[me] = std::min(t.OpinionOf(me), -700);
 				t.refused_until[me] = day + 700;
 				r.message = "Somebody has found out about the bribe.";
-				this->economy->Tell(NewsKind::TownBribe, 2, 0, {Party::Type::Town, t.id}, t.x, t.y, name + " tried to bribe the council of " + t.name + ".");
+				this->economy->Tell(NewsKind::TownBribe, 2, 0, {Party::Type::Town, t.id}, t.x, t.y, name + " tried to bribe the council of " + t.name + ".", t.name, me);
 			} else this->towns->Judge(t.id, me, 260);
 			break;
 	}
@@ -461,6 +489,7 @@ Result World::Run(uint8_t, const RemoveTown &c)
 	const Vec2 p = t->second.Centre();
 	for (const BuildingPtr &b : this->towns->buildings.Near(p - Vec2{r, r}, p + Vec2{r, r})) if (b->town == c.town) this->Demolish(*b);
 	this->towns->list.erase(t);
+	this->stations->rights.erase(c.town);
 	this->RefreshSpots();
 	return Yes();
 }

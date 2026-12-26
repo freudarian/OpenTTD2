@@ -33,7 +33,7 @@ struct District {
 };
 
 /** What a company did for a town. This is the input for growth: stations and vehicles tell it, see Towns::Visit, Left and Got. */
-struct Stop {
+struct TownStop {
 	uint8_t company = 0;
 	int32_t x = 0, y = 0;            ///< Of the sign, in millimetres.
 	int32_t last = -100000;          ///< Day of the last vehicle.
@@ -47,7 +47,7 @@ struct Served {
 };
 
 enum class Favour : uint8_t { SmallAdverts, Adverts, LargeAdverts, RoadWorks, Statue, NewBuildings, Exclusive, Bribe, COUNT };
-struct FavourSpec { const char *name; int64_t price; int32_t opinion; int32_t days; }; ///< Opinion: the lowest that is enough.
+struct FavourSpec { const char *name; int64_t price; int32_t opinion; int32_t days; int32_t reach, points; }; ///< Opinion: the lowest that is enough. Reach: metres around the town where stations get so many points more, in thousandths.
 const FavourSpec &SpecOf(Favour favour);
 
 struct TownData {
@@ -70,15 +70,17 @@ struct TownData {
 	uint32_t founder = 0;            ///< Company, or 0.
 	Random random;
 	int64_t meter = 0;               ///< Parts of the next building, in millionths.
+	std::vector<int32_t> prepare;    ///< Land for the next street, which is worked out one tile in a step.
+	Draft street;                    ///< This one, when wants_street is set.
+	uint8_t wants_street = 0;
 	int32_t failed = 0;              ///< Times in a row without a place for anything.
 	int32_t speed = 0;               ///< Buildings in 100 years at this moment.
 
-	std::map<uint32_t, Stop> stops;
+	std::map<uint32_t, TownStop> stops;
 	std::map<uint8_t, Served> served;
 	std::map<Cargo, int32_t> got;    ///< Day of the last food and water.
 	std::map<Cargo, int32_t> got_month; ///< Amounts since the start of the month.
 	std::map<uint8_t, int32_t> opinion; ///< From -1000 to 1000. Not in here: 0.
-	std::map<uint8_t, std::array<int32_t, 3>> adverts; ///< Until which day each size works.
 	std::map<uint8_t, int32_t> refused_until; ///< After a bribe that was found out.
 	std::vector<uint8_t> statues;    ///< Companies.
 	uint8_t exclusive = 0;           ///< Company with all rights...
@@ -96,8 +98,8 @@ struct TownData {
 	int GoodStops(int32_t day) const; ///< Stations that vehicles visit often.
 	template <class S, class A> static void Fields(S &s, A &a)
 	{
-		a(s.id, s.name, s.x, s.y, s.people, s.homes, s.jobs, s.buildings, s.empty, s.begun, s.have, s.pattern, s.axis, s.frozen, s.founder, s.random.state, s.meter, s.failed, s.speed);
-		a(s.stops, s.served, s.got, s.got_month, s.opinion, s.adverts, s.refused_until, s.statues, s.exclusive, s.exclusive_until, s.works_until, s.new_buildings_until, s.work_near, s.largest, s.past);
+		a(s.id, s.name, s.x, s.y, s.people, s.homes, s.jobs, s.buildings, s.empty, s.begun, s.have, s.pattern, s.axis, s.frozen, s.founder, s.random.state, s.meter, s.prepare, s.street, s.wants_street, s.failed, s.speed);
+		a(s.stops, s.served, s.got, s.got_month, s.opinion, s.refused_until, s.statues, s.exclusive, s.exclusive_until, s.works_until, s.new_buildings_until, s.work_near, s.largest, s.past);
 	}
 };
 const char *OpinionWord(int32_t opinion); ///< "terrible" to "excellent"
@@ -134,6 +136,8 @@ struct TownLand {
 Zone ZoneAt(const TownData &town, Vec2 p);
 /** Looks for a good new street. False if there is none now. */
 bool PlanStreet(const TownLand &w, TownData &town, double reach, Plan &out);
+/** The same street again, some steps later. False when something is in the way now. */
+bool PlanAgain(const TownLand &w, const Draft &draft, Plan &out);
 /** The first streets of a new town. */
 bool PlanMainStreet(const TownLand &w, TownData &town, double length, Plan &out);
 
@@ -166,11 +170,6 @@ void MakeHouses(const Terrain &land, const TownRules &rules, const std::vector<S
 
 /* ---------------------------------------------------------------- All towns */
 
-/** People and mail that a building makes in a month, and what it takes. */
-struct HouseWork { int32_t people = 0, mail = 0; };
-HouseWork WorkOf(const Building &building, int32_t day);
-bool Takes(const Building &building, Cargo kind, int32_t day);
-
 class Towns {
 public:
 	TownRules rules;
@@ -184,11 +183,10 @@ public:
 	void Left(uint32_t town, uint8_t company, Cargo kind, int32_t amount);  ///< People or mail left with a vehicle.
 	void Got(uint32_t town, uint8_t company, Cargo kind, int32_t amount, int32_t day); ///< Cargo came for the town.
 	void Forget(uint32_t station);   ///< The station is gone.
+	void Merged(uint8_t from, uint8_t to); ///< Everything of one company now belongs to another. To 0: it is gone.
 
 	/* What they ask. */
 	std::string Refuses(uint32_t town, uint8_t company, const char *what, int strictness) const; ///< Empty when the council agrees. "a new station"
-	bool MayTake(uint32_t town, uint8_t company, int32_t day) const; ///< Exclusive rights of another company say no.
-	int AdvertBonus(uint8_t company, Vec2 station, int32_t day) const; ///< Extra rating in thousandths, from adverts and statues.
 	const TownData *At(Vec2 p, double beyond = 0) const; ///< The town whose council decides here, or null.
 
 	void Judge(uint32_t town, uint8_t company, int32_t change); ///< Changes an opinion.

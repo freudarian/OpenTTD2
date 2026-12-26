@@ -160,4 +160,10 @@ bool PlanStreet(const TownLand &w, TownData &town, double reach, Plan &out)
 	return false;
 }
 
+bool PlanAgain(const TownLand &w, const Draft &draft, Plan &out)
+{
+	out = MakePlan(w.land, w.net, {}, draft, w.around);
+	return Fine(w, out);
+}
+
 } // namespace rv

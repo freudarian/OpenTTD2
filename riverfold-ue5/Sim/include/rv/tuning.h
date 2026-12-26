@@ -79,4 +79,40 @@ constexpr int OFFERS = 6;                 ///< At most so many open at once: a l
 constexpr int OFFER_DAYS = 365;
 constexpr int OFFER_NEAR = 2500, OFFER_FAR = 16000; ///< Metres. Near enough to be built within the time.
 
+/* Stations. */
+constexpr double STATION_SLOPE = 0.03;    ///< The land may rise so much. Joris's wish.
+constexpr double STATION_CUT = 7;         ///< Metres of earth above or below, at most.
+constexpr double PLATFORM_RADIUS = 300;   ///< See Art/STATIONS.md.
+constexpr double PLATFORM_LEAST = 20, PLATFORM_MOST = 450; ///< One wagon, up to a train of 22 wagons.
+constexpr double STOP_LENGTH = 14, STOP_SLOPE = 0.045; ///< Room for one long bus.
+constexpr double JOIN_NEAR = 70;          ///< Metres to a station that takes a new part by itself: across a square.
+constexpr double STATION_SPREAD = 900;    ///< Largest distance between two parts: two long platforms in a row.
+constexpr double REACH_RAIL = 420, REACH_BUS = 170, REACH_TRUCK = 200; ///< Walking distance: five minutes to a train, two to a bus.
+constexpr int64_t PLATFORM_PRICE = 45000; ///< For each square metre: 100 m of 4 m wide costs 180,000.
+constexpr int64_t STOP_PRICE = 4000000;   ///< 40,000 for one side of a street.
+constexpr int64_t STATION_EARTH = 1200;   ///< For each cubic metre, as for tracks.
+
+/* Ratings, in thousandths. Together 1,000 without a statue. */
+constexpr int RATE_BASE = 200;
+constexpr int RATE_OFTEN = 310, OFTEN_BEST = 1500, OFTEN_WORST = 9500; ///< Ticks since the last vehicle: one month, and half a year.
+constexpr int RATE_READY = 90;            ///< One stands there and loads.
+constexpr int RATE_SPEED = 170;
+constexpr int RATE_MODERN = 80, MODERN_YEARS = 12;
+constexpr int RATE_FEW = 150;             ///< Little cargo waits: at most what comes in a month. With four months of it the points become a loss.
+constexpr int RATE_STATUE = 80;
+constexpr int RATE_STEP = 12;             ///< Change in each 100 ticks: from nothing to good in about nine months, so one missed train is no disaster.
+constexpr int RATE_START = 550;
+constexpr int GONE_TICKS = 365 * DAY_TICKS; ///< Without any vehicle for a year, a kind is not collected any more.
+
+/* People. */
+constexpr int TRIPS = 150, LETTERS = 40;  ///< Trips and bags of mail in a month for 1,000 people: a town of 1,800 fills a small train each month.
+constexpr int TRIP_TIME = 6000;           ///< Ticks: a trip of five minutes is half as attractive as one next door.
+constexpr int TRIP_WALK = 700;            ///< Metres that people rather walk.
+constexpr int TRIP_WISH = 400;            ///< With places of so many people in reach, half of all wishes to travel come true.
+constexpr int CHANGE_TICKS = 600;         ///< What people think of a change: 30 seconds longer.
+constexpr int STAY_TICKS = 400;           ///< Of a vehicle at a stop, before it is known.
+constexpr int BOARD_MORE = 1200;          ///< People take a vehicle that comes now, when it is at most 20% slower than the best way.
+constexpr int BACK_PART = 12;             ///< One in so many of the visitors goes home in each 100 ticks: most within a month and a half.
+constexpr int LINE_FORGET = 2 * 365 * DAY_TICKS;
+
 } // namespace rv::tune

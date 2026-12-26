@@ -58,7 +58,9 @@ enum class NewsKind : uint8_t {
 	IndustryPlanned, IndustryOpens, IndustryGrows, IndustryShrinks, IndustryWarning, IndustryCloses,
 	CompanyNew, CompanyWarning, CompanyForSale, CompanyBought, CompanyClosed, GameOver, YearEnds, Final,
 	SubsidyOffered, SubsidyWon, SubsidyOver, RecessionStarts, RecessionEnds, PricesStop,
-	TownFounded, TownGrows, TownBuilding, TownRights, TownWorks, TownBribe,
+	FirstArrival, StationAccepts,
+	VehicleNew, Accident, TownNew, Disaster, RightsGiven, StationGone, ///< Some wait for the parts that will tell them.
+	TownGrows, TownBuilding, TownWorks, TownBribe,
 	COUNT
 };
 struct News {
@@ -69,8 +71,11 @@ struct News {
 	uint8_t company = 0;     ///< Only for this company. 0: for all.
 	Party about;             ///< Party::Head: a company, for the face of its manager.
 	int32_t x = 0, y = 0;    ///< The place, in millimetres.
-	std::string text;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.day, s.kind, s.weight, s.company, s.about, s.x, s.y, s.text); }
+	std::string text;        ///< One or two whole sentences.
+	std::string who;         ///< The name for the headline. Can be empty.
+	uint8_t actor = 0;       ///< The company that did it. 0: nobody in particular.
+	int32_t number = 0;      ///< Victims of an accident, or the model of a new vehicle.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.day, s.kind, s.weight, s.company, s.about, s.x, s.y, s.text, s.who, s.actor, s.number); }
 };
 
 struct Subsidy {
@@ -137,6 +142,7 @@ struct Paid {
 	int64_t total = 0;       ///< For the whole trip: the floating number.
 	int64_t vehicle = 0;     ///< For this vehicle, after the shares of the ones before it. Can be negative.
 	int64_t extra = 0;       ///< From a subsidy, also part of the total.
+	int32_t town = 0;        ///< Part of the amount, for the houses of a town.
 	std::string why;         ///< Why something was not accepted, for the player.
 };
 
@@ -185,6 +191,7 @@ public:
 	Economy(uint64_t seed, const Settings &settings, const Area &area);
 	void Populate(Outside &outside);         ///< Puts industries on a new map. Towns must be there already.
 	uint32_t Begin(Works kind, Vec2 p, Outside &outside); ///< One at a chosen place, or close to it, before Populate. For made maps. 0: no room.
+	uint32_t Insert(Works kind, int32_t x, int32_t y); ///< At once, and without asking whether it fits: for tests.
 	Answer Do(uint8_t company, const EconomyCommand &command, Outside &outside);
 	void Step(Outside &outside);
 	uint64_t Digest() const;
@@ -192,7 +199,6 @@ public:
 	bool Restore(const std::vector<uint8_t> &bytes); ///< Changes nothing when the bytes are damaged.
 
 	/** Puts something in the news. */
-	void Tell(NewsKind kind, int weight, uint8_t company, Party about, int32_t x, int32_t y, std::string text);
 
 	/* Money. */
 	int64_t Cost(int64_t base, Setting which = Setting::BuildingCosts) const; ///< With difficulty and the rise of costs.
@@ -211,6 +217,8 @@ public:
 	int64_t Transfer(uint8_t company, int32_t x, int32_t y, Packet &packet) const; ///< Gives the share of this vehicle, which is not paid yet.
 	int64_t Worth(const Packet &packet, int32_t x, int32_t y) const; ///< What the trip has earned if it ended here now.
 	void Lose(Packet &packet);               ///< Went home, spoiled, or disappeared with its vehicle.
+
+	void Tell(NewsKind kind, int weight, uint8_t company, Party about, int32_t x, int32_t y, std::string text, std::string who = {}, uint8_t actor = 0, int32_t number = 0);
 
 	/* To look at. */
 	SitesPtr Sites() const { return this->sites; } ///< Take a copy of the pointer before using it on another thread.

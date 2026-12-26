@@ -148,6 +148,7 @@ bool Fit(const TownLand &w, const TownData &t, BuildingKind kind, const Frontage
 		for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (s->Distance(p + l * (half * i) + f * (b.depth / 2 * j)) < free) return false;
 		if (b.Distance(m) < 8) return false;
 	}
+	if (w.around && w.around->layout) for (const Paved &c : PavedIn(*w.around->layout, p - Vec2{hx + 12, hy + 12}, p + Vec2{hx + 12, hy + 12})) if (b.Distance(c.p) < c.radius + 1.5) return false;
 	if (w.around) for (int j = -1; j <= 1; j += 2) for (int i = -1; i <= 1; i += 2) for (const SitePtr &h : w.around->heads) {
 		Vec2 q = p + l * (half * i) + f * (b.depth / 2 * j) - h->Middle();
 		if (q.Length() < Headquarters::HALF * 1.45 + 2) return false;

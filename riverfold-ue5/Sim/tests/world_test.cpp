@@ -199,7 +199,7 @@ static void TestWild(uint32_t seed)
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xab31817936ad1600;
+	constexpr uint64_t EXPECTED = 0xfd581dfb9a1a4bed;
 	uint64_t digest[2];
 	auto map = SmallMap(3);
 	auto play = [&](int k) {

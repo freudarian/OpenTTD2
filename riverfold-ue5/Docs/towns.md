@@ -18,27 +18,13 @@ Towns build their own streets and houses, with the same road rules as players. T
 - A building is 150 days in the making. `StepOf(building, day)` gives the step: ground, frame, scaffolding, finished.
 - Settings are in `TownRules`: speed, pattern of the streets, whether towns build streets, whether these may cross tracks, and whether companies may found towns.
 
-## For stations and vehicles
+## Service
 
-`World::Service()` is the way in. Call it only inside a step or a command, never from the picture.
+Stations tell the world what vehicles do (`Stations::heard`), and `World::TellTowns` passes it on in the same step: visits, people and mail that leave, and food and water that arrive. Vehicles only have to use `Stations`, see stations.md.
 
-| When | Call |
-|---|---|
-| A vehicle loads or unloads at a station in or near a town | `Visit(town, station, company, x, y, day)` |
-| People or mail leave with a vehicle | `Left(town, company, kind, amount)` |
-| Cargo arrives for a town | `Got(town, company, kind, amount, day)` |
-| A station is removed | `Forget(station)` |
-| A company does something that the town likes or not | `Judge(town, company, change)` |
-
-Questions to ask:
-
-- `At(place, beyond)`: which town decides here.
-- `Refuses(town, company, "a new station", strictness)`: empty when the council agrees, otherwise the text for the player. The strictness is the setting `Councils`.
-- `MayTake(town, company, day)`: false when another company has exclusive rights.
-- `AdvertBonus(company, station, day)`: extra rating, in thousandths.
-- `WorkOf(building, day)`: people and mail that a building makes in a month. `Takes(building, cargo, day)`: what it accepts. `buildings.Near(low, high)` finds the buildings around a station.
-
-The day is `World::Money()->clock.day`.
+- People, work and shops of each building are in `LifeOf(building, day)`. Stations count them in `Stations::Look`.
+- Advertising and statues change the ratings of stations directly (`Station::boost`, `statue`). With exclusive rights only one company gets new people and mail (`Stations::rights`).
+- `Refuses(town, company, "a new station", strictness)` is empty when the council agrees, otherwise the text for the player. `At(place, beyond)` tells which town decides.
 
 ## For the picture
 
@@ -57,8 +43,8 @@ In multiplayer the world must still check that only the host sends `ChangeTownRu
 
 ## Not done yet
 
-- Building a street takes about 9 ms on one thread and 17 ms at most on a 32 km map. `Step(parallel)` makes that less. Planning it ahead on another thread would be better.
-- The layer that shows which houses a station reaches needs stations.
+- A new street is first planned, then its land is worked out one tile in each step, and then it is built. On a 32 km map that last step takes 3 ms, at most 8.
+- The layer that shows which houses a station reaches.
 - Road works do not slow down traffic yet, because there is none.
 - Buildings in the test region: it has no towns with rules, so that speed can be compared.
 

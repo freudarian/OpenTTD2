@@ -9,8 +9,8 @@ const FavourSpec &SpecOf(Favour favour)
 {
 	/* Cents. A first line costs about 6 million, so the small ones are for everybody and the large ones for later. */
 	static const FavourSpec specs[int(Favour::COUNT)] = {
-		{"small advertising", 4500000, -700, 60}, {"advertising", 13000000, -500, 90}, {"large advertising", 34000000, -300, 120},
-		{"road works", 28000000, 0, 120}, {"a statue", 95000000, 150, 0}, {"new buildings", 125000000, 80, 90}, {"exclusive rights", 160000000, 400, 365}, {"a bribe", 55000000, -1000, 0},
+		{"small advertising", 4500000, -700, 60, 700, 90}, {"advertising", 13000000, -500, 90, 1500, 140}, {"large advertising", 34000000, -300, 120, 3000, 200},
+		{"road works", 28000000, 0, 120, 0, 0}, {"a statue", 95000000, 150, 0, 0, 0}, {"new buildings", 125000000, 80, 90, 0, 0}, {"exclusive rights", 160000000, 400, 365, 0, 0}, {"a bribe", 55000000, -1000, 0, 0, 0},
 	};
 	return specs[std::min(int(favour), int(Favour::COUNT) - 1)];
 }
@@ -52,45 +52,13 @@ int TownData::GoodStops(int32_t day) const
 	return int(good.size());
 }
 
-/* ---------------------------------------------------------------- Houses */
-
-HouseWork WorkOf(const Building &b, int32_t day)
-{
-	if (b.empty || StepOf(b, day) != BuildStep::Finished) return {};
-	HouseWork w{(b.Homes() * 55 + b.Jobs() * 35) / 100 + 1, (b.Homes() * 14 + b.Jobs() * 25) / 100};
-	switch (b.kind) { // Visitors.
-		case BuildingKind::Inn: w.people += 25; break;
-		case BuildingKind::Church: case BuildingKind::School: case BuildingKind::Park: case BuildingKind::Square: w.people += 40; break;
-		case BuildingKind::MarketHall: case BuildingKind::DepartmentStore: case BuildingKind::Supermarket: case BuildingKind::Museum: case BuildingKind::Hospital: w.people += 90; break;
-		case BuildingKind::Theatre: w.people += 140; break;
-		case BuildingKind::Stadium: w.people += 400; break;
-		case BuildingKind::PostOffice: w.mail += 120; break;
-		default: break;
-	}
-	return w;
-}
-
-bool Takes(const Building &b, Cargo kind, int32_t day)
-{
-	if (b.empty || StepOf(b, day) != BuildStep::Finished) return false;
-	const bool store = b.kind == BuildingKind::Shop || b.kind == BuildingKind::MarketHall || b.kind == BuildingKind::DepartmentStore || b.kind == BuildingKind::Supermarket;
-	switch (kind) {
-		case Cargo::People: case Cargo::Mail: return true;
-		case Cargo::Food: case Cargo::Jam: return store || b.kind == BuildingKind::Inn || b.kind == BuildingKind::Hospital || b.kind == BuildingKind::School;
-		case Cargo::Goods: return store || b.kind == BuildingKind::Offices || b.kind == BuildingKind::Workshop || b.kind == BuildingKind::GlassTower;
-		case Cargo::Fuel: return b.kind == BuildingKind::Workshop || b.kind == BuildingKind::Warehouse || b.kind == BuildingKind::FireStation || b.kind == BuildingKind::Supermarket;
-		case Cargo::Kites: case Cargo::Plush: return store || b.kind == BuildingKind::School;
-		default: return false;
-	}
-}
-
 /* ---------------------------------------------------------------- What stations tell */
 
 void Towns::Visit(uint32_t town, uint32_t station, uint8_t company, int32_t x, int32_t y, int32_t day)
 {
 	auto t = this->list.find(town);
 	if (t == this->list.end()) return;
-	Stop &s = t->second.stops[station];
+	TownStop &s = t->second.stops[station];
 	s.company = company; s.x = x; s.y = y; s.last = day;
 	s.now++;
 }
@@ -114,6 +82,18 @@ void Towns::Got(uint32_t town, uint8_t, Cargo kind, int32_t amount, int32_t day)
 
 void Towns::Forget(uint32_t station) { for (auto &[id, t] : this->list) t.stops.erase(station); }
 
+void Towns::Merged(uint8_t from, uint8_t to)
+{
+	for (auto &[id, t] : this->list) {
+		if (to) for (auto &[station, s] : t.stops) if (s.company == from) s.company = to;
+		if (!to) std::erase_if(t.stops, [&](const auto &s) { return s.second.company == from; });
+		t.served.erase(from); t.opinion.erase(from); t.refused_until.erase(from);
+		if (std::erase(t.statues, from) && to && std::find(t.statues.begin(), t.statues.end(), to) == t.statues.end()) t.statues.push_back(to);
+		if (t.exclusive == from) t.exclusive = to;
+		if (t.founder == from) t.founder = to;
+	}
+}
+
 /* ---------------------------------------------------------------- The council */
 
 void Towns::Judge(uint32_t town, uint8_t company, int32_t change)
@@ -131,25 +111,6 @@ std::string Towns::Refuses(uint32_t town, uint8_t company, const char *what, int
 	const int32_t o = t->second.OpinionOf(company);
 	if (o >= (strictness == 1 ? -300 : -80)) return "";
 	return "The council of " + t->second.name + " doesn't allow " + what + ", because your name is " + OpinionWord(o) + " there. Plant trees near the town, or give it good service.";
-}
-
-bool Towns::MayTake(uint32_t town, uint8_t company, int32_t day) const
-{
-	auto t = this->list.find(town);
-	return t == this->list.end() || t->second.exclusive == 0 || t->second.exclusive_until <= day || t->second.exclusive == company;
-}
-
-int Towns::AdvertBonus(uint8_t company, Vec2 p, int32_t day) const
-{
-	static constexpr double REACH[3] = {700, 1500, 3000};
-	static constexpr int MORE[3] = {90, 140, 200};
-	int adverts = 0, statue = 0;
-	for (const auto &[id, t] : this->list) {
-		const double d = (t.Centre() - p).Length();
-		if (auto a = t.adverts.find(company); a != t.adverts.end()) for (int k = 0; k < 3; k++) if (a->second[size_t(k)] > day && d < REACH[k] + t.Radius()) adverts = std::max(adverts, MORE[k]);
-		if (d < t.Radius() + 300 && std::find(t.statues.begin(), t.statues.end(), company) != t.statues.end()) statue = 70;
-	}
-	return adverts + statue;
 }
 
 const TownData *Towns::At(Vec2 p, double beyond) const

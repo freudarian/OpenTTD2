@@ -9,6 +9,7 @@
 namespace rv {
 
 struct Surroundings;
+struct Layout;
 
 enum class Kind : uint8_t { Road, Track };
 
@@ -100,6 +101,7 @@ struct Draft {
 	int32_t dx = 0, dy = 0;
 	bool straight = false;                    ///< A road goes straight, and does not follow the road that it starts from.
 	bool operator==(const Draft &) const = default;
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.a_up, s.b_up, s.has_dir, s.dx, s.dy, s.straight); }
 };
 
 /** Where an end of a draft joins something that exists. */
@@ -126,6 +128,7 @@ struct Plan {
 	std::vector<uint32_t> fresh;     ///< New edges.
 	std::vector<uint32_t> touched;   ///< Nodes with another crossing than before.
 	std::map<uint32_t, std::vector<uint32_t>> split; ///< Old edges, and the parts that took their place.
+	std::shared_ptr<const Layout> layout; ///< Platforms and stops, on the new edges. Null when the surroundings have none.
 };
 
 constexpr double FASTEST = 28;
@@ -133,7 +136,7 @@ inline double BendSpeed(double curve) { return curve < 1e-6 ? FASTEST : std::min
 inline double ClimbSpeed(double climb) { return std::clamp(26 - climb * 500, 9.0, FASTEST); }
 
 /** What the command Remove would take away at a place: an edge, a house, or nothing. */
-struct Target { uint32_t edge = 0; int house = -1; uint32_t building = 0; };
+struct Target { uint32_t edge = 0; int house = -1; uint32_t building = 0; uint32_t platform = 0; }; ///< Platform: a Slab, or the Berth of a stop on a road.
 Target FindTarget(const Network &net, const std::vector<House> &houses, Vec2 p, const Surroundings *around = nullptr);
 
 Snap FindSnap(const Network &net, Kind kind, Vec2 p);

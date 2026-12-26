@@ -1,0 +1,182 @@
+// Riverfold: stations in the world: building and removing them, and what vehicles do for the towns.
+#include "rv/tuning.h"
+#include "rv/world.h"
+
+namespace rv {
+
+void FitLand(Terrain &land, const Network &net, const std::vector<uint32_t> &edges, const std::vector<uint32_t> &nodes, const Parallel &parallel, std::vector<LandChange> &log, const std::vector<Corridor> &pads = {}); // world.cpp
+
+/* ---------------------------------------------------------------- What the economy asks */
+
+void World::Claims(const Party &party, Cargo kind, std::vector<Claim> &out) const { if (this->stations) this->stations->Claims(party, kind, out); }
+void World::Arrive(uint32_t station, Packet packet) { this->stations->Arrive(station, std::move(packet), *this->economy); }
+
+Facts World::FactsOf(uint8_t company) const
+{
+	Facts facts;
+	if (!this->stations) return facts;
+	facts.stations = this->stations->Parts(company);
+	facts.served = this->stations->Served(company, this->economy->clock.tick);
+	return facts;
+}
+
+void World::Merged(uint8_t from, uint8_t to)
+{
+	this->stations->Merged(from, to);
+	this->towns->Merged(from, to);
+	this->past.clear(); // What was built by the old company cannot be undone for the new one.
+}
+
+void World::Closed(uint8_t company)
+{
+	auto now = std::make_shared<Layout>(*this->stations->Plan());
+	auto gone = [&](uint32_t station) { return now->owners.at(station) == company; };
+	std::erase_if(now->berths, [&](const auto &b) { return gone(b.second.station); });
+	std::erase_if(now->slabs, [&](const auto &s) { return gone(s.second.station); });
+	std::erase_if(now->owners, [&](const auto &o) { return o.second == company; });
+	this->Platforms(now);
+	this->towns->Merged(company, 0);
+	this->past.clear();
+}
+
+/* ---------------------------------------------------------------- Building */
+
+/** Puts platforms and stops into the world. */
+void World::Platforms(LayoutPtr now, StationStyle style)
+{
+	const LayoutPtr old = this->stations->Plan();
+	for (auto &[id, company] : old->owners) if (!now->owners.contains(id)) this->towns->Forget(id);
+	this->stations->SetLayout(std::move(now), *this->economy, this->Here(), style);
+	for (const auto &[id, t] : this->towns->list) if (!t.statues.empty()) this->RefreshRights(t);
+}
+
+/** Whether each platform and stop still has its track or road. */
+bool World::Holds(const Layout &layout, const Network &net) const
+{
+	for (auto &[id, b] : layout.berths) {
+		const Edge *e = net.GetEdge(b.edge);
+		if (!e || b.to > e->Length() + 0.1 || (e->path.At(b.from) - b.line.front()).Length() > 0.5) return false;
+	}
+	return true;
+}
+
+Result World::Run(uint8_t player, const BuildStation &c, const Parallel &parallel)
+{
+	Result r;
+	if (!this->stations) { r.message = "There are no stations here."; return r; }
+	const Vec2 half = this->land.Reach();
+	const StationDraft &d = c.draft;
+	if (d.kind >= StopKind::COUNT || d.style >= StationStyle::COUNT || d.tracks < 1 || d.tracks > 12) return r;
+	if (r.message = this->Council({d.ax / 1000.0, d.ay / 1000.0}, "a new station"); !r.message.empty()) return r;
+	auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()});
+	StationPlan plan = PlanStation(this->Here(), this->stations->Plan(), this->payer, d, {-half.x, -half.y, half.x, half.y}, around.get());
+	if (!plan.ok) { r.message = plan.problem; return r; }
+	if (r.message = this->CannotPay(plan.cost); !r.message.empty()) return r;
+	Past p;
+	if (plan.after) { p.net_before = this->net; p.net_after = this->net = plan.after; }
+	p.layout_before = this->stations->Plan();
+	p.layout_after = plan.layout;
+	this->Platforms(plan.layout, plan.style);
+	r.end = plan.area[plan.area.size() / 2];
+	r.id = plan.station;
+	this->Pay(plan.cost, p, r);
+	if (!plan.fresh.empty() || !plan.pads.empty()) FitLand(this->land, *this->net, plan.fresh, plan.touched, parallel, p.land, plan.pads);
+	if (plan.trees > 0) this->Displease(p, r.end.XY(), -plan.trees, 150);
+	this->woods->Log(&p.woods);
+	this->scars.Log(&p.scars);
+	for (const std::vector<Vec2> &line : plan.felling) { this->woods->ClearAlong(line, plan.clear); this->scars.MarkAlong(line, plan.clear + 3, this->woods->month); }
+	this->woods->Log(nullptr);
+	this->scars.Log(nullptr);
+	this->woods_copy = nullptr;
+	for (const LandChange &change : p.land) r.tiles.push_back(change.tile);
+	this->Remember(player, std::move(p));
+	r.ok = true;
+	return r;
+}
+
+Result World::RemovePlatform(uint8_t player, uint32_t part, Vec2 at)
+{
+	Result r;
+	const LayoutPtr old = this->stations->Plan();
+	StationPlan plan = PlanRemoval(old, this->payer, at, this->economy->Cost(1000000));
+	if (!plan.ok) { r.message = plan.problem; return r; }
+	for (auto &[id, b] : old->berths) if (!plan.layout->berths.contains(id) && this->stations->Busy(id)) { r.message = "A vehicle stands here. Try again when it has left."; return r; }
+	if (r.message = this->CannotPay(plan.cost); !r.message.empty()) return r;
+	Past p;
+	p.layout_before = old;
+	p.layout_after = plan.layout;
+	this->Platforms(plan.layout);
+	this->Pay(plan.cost, p, r);
+	/* Brushes may work here again, except beside what is still there. */
+	if (auto slab = old->slabs.find(part); slab != old->slabs.end()) {
+		std::vector<int> tiles;
+		for (const Corridor &c : PadsOf(slab->second)) for (int tile : Terrain::TilesAround(c)) tiles.push_back(tile);
+		std::sort(tiles.begin(), tiles.end());
+		tiles.erase(std::unique(tiles.begin(), tiles.end()), tiles.end());
+		Vec2 low = slab->second.line.front(), high = low;
+		for (Vec2 q : slab->second.line) { low = {std::min(low.x, q.x), std::min(low.y, q.y)}; high = {std::max(high.x, q.x), std::max(high.y, q.y)}; }
+		std::vector<Corridor> beside = this->PadsNear(low - Vec2{200, 200}, high + Vec2{200, 200});
+		for (uint32_t id : this->net->Near(low.x - 200, low.y - 200, high.x + 200, high.y + 200)) { beside.push_back(CorridorOf(*this->net->GetEdge(id))); beside.back().old = true; }
+		this->land.Release(tiles, beside, p.land);
+		this->KeepPads(tiles, p.land);
+		this->scars.Log(&p.scars);
+		this->scars.MarkAlong(slab->second.line, slab->second.width / 2 + 1, this->woods->month);
+		this->scars.Log(nullptr);
+	}
+	for (const LandChange &change : p.land) r.tiles.push_back(change.tile);
+	this->Remember(player, std::move(p));
+	r.ok = true;
+	return r;
+}
+
+Result World::Run(uint8_t, const StationCommand &c, const Parallel &)
+{
+	Result r;
+	if (!this->stations) { r.message = "There are no stations here."; return r; }
+	Answer a = this->stations->Do(this->payer, c);
+	r.ok = a.ok; r.message = a.message; r.cost = a.cost; r.id = a.id;
+	return r;
+}
+
+/* ---------------------------------------------------------------- Stations and towns */
+
+/** What vehicles did in this step. */
+void World::TellTowns()
+{
+	const int32_t day = this->economy->clock.day;
+	for (const Heard &h : this->stations->heard) {
+		const auto s = this->stations->all.find(h.station);
+		if (s == this->stations->all.end()) continue;
+		switch (h.type) {
+			case Heard::Type::Visit: {
+				/* Only a stop that serves houses counts for the town. */
+				if (s->second.pull > 0 || s->second.town_takes) this->towns->Visit(h.town, h.station, h.company, s->second.x, s->second.y, day);
+				break;
+			}
+			case Heard::Type::Left: this->towns->Left(h.town, h.company, h.kind, h.amount); break;
+			case Heard::Type::Got: this->towns->Got(h.town, h.company, h.kind, h.amount, day); break;
+		}
+	}
+	this->stations->heard.clear();
+}
+
+/** Exclusive rights and statues, as the stations need them. */
+void World::RefreshRights(const TownData &t)
+{
+	if (t.exclusive && t.exclusive_until > this->economy->clock.day) this->stations->rights[t.id] = t.exclusive; else this->stations->rights.erase(t.id);
+	if (!t.statues.empty()) for (auto &[id, s] : this->stations->all) if (s.town == t.id) s.statue = std::find(t.statues.begin(), t.statues.end(), s.company) != t.statues.end();
+}
+
+void World::Advertise(const TownData &t, const FavourSpec &spec)
+{
+	const int64_t until = this->economy->clock.tick + int64_t(spec.days) * tune::DAY_TICKS;
+	for (auto &[id, s] : this->stations->all) {
+		if (s.company != this->payer || (Vec2{s.x / 1000.0, s.y / 1000.0} - t.Centre()).Length() > t.Radius() + spec.reach) continue;
+		/* A smaller campaign does not end a larger one. */
+		if (this->economy->clock.tick < s.boost_until && s.boost > spec.points) continue;
+		s.boost = spec.points;
+		s.boost_until = until;
+	}
+}
+
+} // namespace rv

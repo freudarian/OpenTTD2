@@ -1,5 +1,6 @@
 // Riverfold: the network of roads and tracks, and the plan for a new part of it.
 #include "rv/around.h"
+#include "rv/station.h"
 #include "rv/surface.h"
 #include <cstdio>
 #include <set>
@@ -584,6 +585,11 @@ struct Planner {
 			p.state[i] = 2;
 			this->Fail(p.line[i], "%s is in the way. Go around it.", what);
 		}
+		/* The edge of a platform is 1.7 m beside the middle of its track. */
+		if (this->around) for (int i = 0; i <= this->Last(); i++) if (this->around->OnStation(p.line[i], p.draft.kind == Kind::Road ? this->rules.side : 1.5)) {
+			p.state[i] = 2;
+			this->Fail(p.line[i], "A station is in the way. Go around it.");
+		}
 		for (const House &h : this->houses) {
 			if (h.p.x < x0 - 20 || h.p.x > x1 + 20 || h.p.y < y0 - 20 || h.p.y > y1 + 20) continue;
 			for (int i = 0; i <= this->Last(); i++) {
@@ -718,8 +724,12 @@ struct Planner {
 		this->CheckNeighbours();
 		this->Price();
 		if (p.problem.empty()) this->Make();
+		if (p.problem.empty() && this->around && this->around->layout) {
+			p.layout = p.split.empty() ? this->around->layout : FollowSplit(this->around->layout, this->net, *p.after, p.split);
+			if (!p.layout) this->Fail(p.line[p.line.size() / 2], "A switch or crossing cannot lie beside a platform or a stop.");
+		}
 		p.ok = p.problem.empty();
-		if (!p.ok) { p.after = nullptr; p.fresh.clear(); p.touched.clear(); p.split.clear(); }
+		if (!p.ok) { p.after = nullptr; p.fresh.clear(); p.touched.clear(); p.split.clear(); p.layout = nullptr; }
 		return std::move(p);
 	}
 };
