@@ -11,6 +11,7 @@ namespace rv {
 
 struct Surroundings;
 struct Layout;
+struct Rails;
 
 enum class Kind : uint8_t { Road, Track, COUNT };
 
@@ -187,6 +188,7 @@ struct Plan {
 	std::vector<uint32_t> touched;   ///< Nodes with another crossing than before.
 	std::map<uint32_t, std::vector<uint32_t>> split; ///< Old edges, and the parts that took their place.
 	std::shared_ptr<const Layout> layout; ///< Platforms and stops, on the new edges. Null when the surroundings have none.
+	std::shared_ptr<const Rails> rails;   ///< Signals, depots and waypoints, in the same way.
 };
 
 constexpr double FASTEST = 28;
@@ -194,7 +196,7 @@ inline double BendSpeed(double curve) { return curve < 1e-6 ? FASTEST : std::min
 inline double ClimbSpeed(double climb) { return std::clamp(26 - climb * 500, 9.0, FASTEST); }
 
 /** What the command Remove would take away at a place: an edge, a house, or nothing. */
-struct Target { uint32_t edge = 0; int house = -1; uint32_t building = 0; uint32_t platform = 0; }; ///< Platform: a Slab, or the Berth of a stop on a road.
+struct Target { uint32_t edge = 0; int house = -1; uint32_t building = 0; uint32_t platform = 0, depot = 0; }; ///< Platform: a Slab, or the Berth of a stop on a road.
 Target FindTarget(const Network &net, const std::vector<House> &houses, Vec2 p, const Surroundings *around = nullptr);
 
 Snap FindSnap(const Network &net, Kind kind, Vec2 p);

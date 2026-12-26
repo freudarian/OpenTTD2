@@ -112,7 +112,7 @@ void World::RefreshSpots()
 
 void World::BuildStreet(const Plan &plan)
 {
-	this->net = plan.after;
+	this->SetNet(plan.after, plan.rails, plan.split);
 	if (plan.layout && plan.layout != this->stations->Plan()) this->Platforms(plan.layout);
 	std::vector<LandChange> log;
 	FitLand(this->land, *this->net, plan.fresh, plan.touched, this->Workers(), log);

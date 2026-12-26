@@ -1,5 +1,6 @@
 // Riverfold: the network of roads and tracks, and the plan for a new part of it.
 #include "rv/around.h"
+#include "rv/rails.h"
 #include "rv/station.h"
 #include "rv/surface.h"
 #include <cstdio>
@@ -1081,8 +1082,12 @@ struct Planner {
 			p.layout = p.split.empty() ? this->around->layout : FollowSplit(this->around->layout, this->net, *p.after, p.split);
 			if (!p.layout) this->Fail(p.line[p.line.size() / 2], "A switch or crossing cannot lie beside a platform or a stop.");
 		}
+		if (p.problem.empty() && this->around && this->around->rails) {
+			p.rails = FollowSplit(this->around->rails, *p.after, p.split);
+			if (!p.rails) this->Fail(p.line[p.line.size() / 2], "There is a signal, a waypoint or a depot in the way.");
+		}
 		p.ok = p.problem.empty();
-		if (!p.ok) { p.after = nullptr; p.fresh.clear(); p.touched.clear(); p.split.clear(); p.layout = nullptr; }
+		if (!p.ok) { p.after = nullptr; p.fresh.clear(); p.touched.clear(); p.split.clear(); p.layout = nullptr; p.rails = nullptr; }
 		return std::move(p);
 	}
 };
@@ -1099,6 +1104,7 @@ std::vector<Plan> MakePlans(const Terrain &land, const Network &net, const std::
 		out.push_back(MakePlan(land, old, houses, d, around ? &now : nullptr));
 		if (!out.back().ok) break;
 		if (around && out.back().layout) now.layout = out.back().layout;
+		if (around && out.back().rails) now.rails = out.back().rails;
 	}
 	return out;
 }

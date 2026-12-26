@@ -6,6 +6,7 @@
 #include "rv/network.h"
 #include "rv/station.h"
 #include "rv/town.h"
+#include "rv/train.h"
 #include <deque>
 #include <variant>
 
@@ -55,11 +56,13 @@ struct FellTrees { int32_t x = 0, y = 0, radius = 0; }; ///< Millimetres.
 
 struct BuildStation { StationDraft draft; };  ///< Platforms with or without new tracks, or a stop on a road.
 
+struct BuildRails { RailDraft draft; };        ///< Signals, a depot or a waypoint, or taking them away. TrainCommand is for what happens in a depot, and for orders.
+
 /** Forgets everything that could be undone, for every player. The host gives it before somebody joins: the newcomer loads the game, and knows nothing about undo. */
 struct Settle {};
 
 /** One action. The company pays: several players can work for the same one. */
-struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo> what; uint8_t company = 1; };
+struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo, BuildRails, TrainCommand> what; uint8_t company = 1; };
 
 /** How a game on a new map begins. */
 struct NewGame {
@@ -111,6 +114,7 @@ public:
 	const Economy *Money() const { return this->economy.get(); } ///< Industries, companies and the calendar. Null in the test region.
 	const Towns *Cities() const { return this->towns.get(); } ///< All towns. Null in the test region.
 	const Stations *Stops() const { return this->stations.get(); } ///< Stations and lines. Null in the test region.
+	const Railway *Rail() const { return this->railway.get(); } ///< Trains, signals, depots and orders. Null in the test region.
 	Towns *Service() { return this->towns.get(); }        ///< For tests. In a game the stations tell what vehicles do.
 	std::shared_ptr<const Buildings> Homes() const;       ///< All buildings of towns. The same rule about threads.
 	Place Here() const override;                          ///< The world as industries see it.
@@ -132,6 +136,7 @@ private:
 		uint64_t tick = 0;
 		uint8_t company = 1;
 		LayoutPtr layout_before, layout_after;
+		RailsPtr rails_before, rails_after;
 		BuildingPtr building;                            ///< That was removed.
 		std::vector<std::pair<int, TilePtr>> ground;     ///< The land below it.
 		uint32_t town = 0;
@@ -142,6 +147,7 @@ private:
 	std::unique_ptr<Economy> economy;                    ///< Only on a new map.
 	std::unique_ptr<Towns> towns;                        ///< Only on a new map.
 	std::unique_ptr<Stations> stations;                  ///< Only on a new map.
+	std::unique_ptr<Railway> railway;                    ///< Only on a new map.
 	mutable std::shared_ptr<const Buildings> homes_copy; ///< As for the woods.
 	std::vector<TownSpot> spots;                         ///< The towns, for the economy.
 	std::unique_ptr<Woods> woods;                        ///< Only on a new map.
@@ -169,6 +175,8 @@ private:
 	Result Run(uint8_t player, const StationCommand &c, const Parallel &parallel);
 	Result Run(uint8_t player, const Settle &c, const Parallel &parallel);
 	Result Run(uint8_t player, const Redo &c, const Parallel &parallel);
+	Result Run(uint8_t player, const BuildRails &c, const Parallel &parallel);
+	Result Run(uint8_t player, const TrainCommand &c, const Parallel &parallel);
 	Result Lay(uint8_t player, const Draft &draft, const Parallel &parallel);
 	Result TakeBack(uint8_t player);
 	Result Run(uint8_t player, const NewBridge &c, const Parallel &parallel);
@@ -192,6 +200,12 @@ private:
 	void RefreshRights(const TownData &town);
 	void Advertise(const TownData &town, const FavourSpec &spec);
 	friend struct TestVehicles;                          ///< Simple vehicles for the tests, as long as there are no others.
+	/* Trains: see train_world.cpp. */
+	void SetNet(NetworkPtr now, RailsPtr rails = nullptr, const std::map<uint32_t, std::vector<uint32_t>> &split = {});
+	std::string InUse(const Edge &edge, bool gone) const;
+	void FreeGround(const std::vector<Corridor> &gone, std::vector<LandChange> &log);
+	void StepTrains();
+	bool FreeForDepot(const Depot &depot) const;
 	/* Towns: see town_world.cpp. */
 	void MakeTowns(const NewGame &game, const Parallel &parallel);
 	void StepTowns();
@@ -232,7 +246,7 @@ private:
 	static constexpr int WOOD_PARTS = 31;                ///< The woods of a map take so many steps for a month, so that none takes long.
 	void NextMonth(int part);
 	void Remember(uint8_t player, Past &&past);
-	bool TrainOn(uint32_t edge) const;
+	bool TrainOn(uint32_t edge) const;                   ///< Or on its way there.
 	void MakeRegion(const Parallel &parallel);
 };
 

@@ -8,6 +8,8 @@ namespace rv {
 
 struct Layout;
 using LayoutPtr = std::shared_ptr<const Layout>;
+struct Rails;
+using RailsPtr = std::shared_ptr<const Rails>;
 
 struct Surroundings {
 	std::shared_ptr<const MapPlan> map;
@@ -16,6 +18,7 @@ struct Surroundings {
 	std::vector<SitePtr> heads;             ///< Headquarters, as sites with one part.
 	std::shared_ptr<const Buildings> buildings; ///< Of the towns.
 	LayoutPtr layout;                       ///< Platforms and stops.
+	RailsPtr rails;                         ///< Signals, depots and waypoints.
 	uint8_t company = 0;                    ///< Who builds. 0: a town.
 	int32_t year = 1930;                    ///< Of the calendar.
 	int64_t rate = 1000000;                 ///< What building costs now, in millionths of the normal price.
