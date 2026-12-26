@@ -134,7 +134,7 @@ TEST(economy, FirstPayment)
 	const Line line = BuildBusiness(w, FarmToMill());
 	REQUIRE(line.train != 0);
 	std::printf("    %.0f m of track, %lld pounds left\n", w.GetSection(line.section)->alignment.Length(), static_cast<long long>(w.Balance()));
-	CHECK(w.TrainAt(w.Facilities().at(line.depot)) == line.train);
+	CHECK(w.TrainAt(line.depot) == line.train);
 	CHECK(Serves(w, w.Facilities().at(line.farm), w.Industries()[1]) || Serves(w, w.Facilities().at(line.farm), w.Industries()[0]));
 
 	const int ticks = RunUntilPaid(w, 1);
@@ -287,7 +287,6 @@ TEST(economy, DepotsAndOrders)
 	/* What is not possible costs nothing and changes nothing. */
 	const uint64_t before = w.Hash();
 	CHECK(!w.Execute(PlaceTrain{line.section}).Succeeded());
-	CHECK(!w.Execute(BuyTrain{line.depot, 2}).Succeeded());
 	CHECK(!w.Execute(BuyTrain{line.farm, 2}).Succeeded());
 	CHECK(!w.Execute(DemolishTrack{line.section}).Succeeded());
 	CHECK(!w.Execute(DemolishFacility{line.depot}).Succeeded());

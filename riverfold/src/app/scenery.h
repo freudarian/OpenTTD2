@@ -77,6 +77,12 @@ private:
 		wi::ecs::Entity heap = wi::ecs::INVALID_ENTITY;
 		uint32_t waiting = 0; ///< Tonnes in the heap that is shown.
 	};
+	struct SignalView {
+		bool reversed;
+		bool green = false;
+		wi::ecs::Entity red_lamp;
+		wi::ecs::Entity green_lamp;
+	};
 	struct VehicleView {
 		VehicleKind kind;
 		wi::ecs::Entity body[2];
@@ -100,6 +106,10 @@ private:
 	wi::ecs::Entity tree_meshes[TREE_KINDS][TREE_VARIANTS]{};
 	std::map<uint32_t, std::vector<wi::ecs::Entity>> buildings; ///< The ones nearby.
 	std::map<SectionID, SectionView> sections;
+	std::vector<wi::ecs::Entity> trackside; ///< Masts and motors.
+	std::multimap<SignalID, SignalView> signals;
+	wi::ecs::Entity lamp_meshes[2]{};
+	uint64_t shown_tick = 0;
 	std::map<TrainID, std::vector<VehicleView>> trains;
 	std::map<FacilityID, FacilityView> facilities;
 	wi::ecs::Entity bogie_mesh = wi::ecs::INVALID_ENTITY;
@@ -124,6 +134,8 @@ private:
 	wi::ecs::Entity CreateObject(wi::ecs::Entity mesh, const Frame &frame, double scale = 1);
 	wi::ecs::Entity CreateObject(const MeshData &data, Surface surface, const Frame &frame = {});
 	void Place(wi::ecs::Entity entity, const Frame &frame, double scale = 1);
+	void ShowTrackside(const World &world);
+	void UpdateLamps(const World &world, bool all);
 	void Remove(wi::ecs::Entity object); ///< With its mesh, so not for shared meshes.
 	void MoveTrain(const World &world, const Train &train, const std::vector<VehicleView> &vehicles);
 	void UpdateOverlay(wi::ecs::Entity &entity, const MeshData &data);

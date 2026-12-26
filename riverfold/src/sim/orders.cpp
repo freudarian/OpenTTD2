@@ -155,7 +155,7 @@ void World::FollowDepotOrder(TrainID id, Train &train)
 	if (action == DepotAction::Stop) {
 		clock.ForgetDistance();
 		train.running = false;
-		train.status = TrainStatus::Stopped;
+		train.status = TrainStatus::InDepot;
 		this->AddTrainNews(NewsType::TrainInDepot, id, train);
 	} else if (action == DepotAction::Unbunch) {
 		if (clock.last_departure > 0) {
@@ -177,7 +177,7 @@ bool World::TickUnbunching(Train &train)
 	if (!clock.unbunching) return false;
 	const std::vector<Train *> sharers = this->SharersOf(train);
 	if (sharers.size() > 1 && clock.next_departure > this->tick) {
-		train.status = TrainStatus::Stopped;
+		train.status = TrainStatus::InDepot;
 		return true;
 	}
 	clock.unbunching = false;

@@ -9,6 +9,8 @@
 
 #include "game.h"
 
+#include <set>
+
 #include <random>
 #include <cstdarg>
 
@@ -46,7 +48,7 @@ static std::string FormatMoney(Money money)
 
 static const char *ToolName(Tool tool)
 {
-	static const char *const names[] = {"Select", "Track", "Station", "Depot", "Raise", "Lower", "Smooth", "Flatten", "Slope", "Demolish"};
+	static const char *const names[] = {"Select", "Track", "Station", "Depot", "Raise", "Lower", "Smooth", "Flatten", "Slope", "Demolish", "Signal"};
 	return names[static_cast<size_t>(tool)];
 }
 
@@ -212,17 +214,44 @@ std::optional<Vec2> Game::ToScreen(Vec3 pos) const
 	return Vec2{(clip.x / clip.w + 1) / 2 * this->GetLogicalWidth(), (1 - clip.y / clip.w) / 2 * this->GetLogicalHeight()};
 }
 
-NodeID Game::FindOpenNode(Vec3 pos) const
+TrackJoin Game::FindTrack(Vec3 pos, double reach) const
 {
-	NodeID best = INVALID_ID;
-	double nearest = SNAP_DISTANCE;
-	for (const auto &[id, node] : this->world->Nodes()) {
-		const double d = Distance(node.pos, pos.Flat());
-		if (d < nearest && node.sections.size() == 1) {
-			nearest = d;
-			best = id;
+	TrackJoin best;
+	for (const auto &[id, section] : this->world->Sections()) {
+		const Alignment &a = section.alignment;
+		auto distance = [&](double d) { return Distance(a.AtDistance(d).pos.Flat(), pos.Flat()); };
+		for (double d = 0; d <= a.Length(); d += 4) {
+			if (distance(d) > reach + 4) continue;
+			for (double e = std::max(0.0, d - 2); e <= std::min(a.Length(), d + 2); e += 0.25) {
+				const double off = distance(e);
+				if (off >= reach) continue;
+				reach = off;
+				best = {id, e};
+			}
 		}
 	}
+	return best;
+}
+
+Game::Join Game::FindJoin(Vec3 pos) const
+{
+	/* Open ends attract from farther away than the joints between tracks. */
+	Join best;
+	double nearest = SNAP_DISTANCE;
+	for (const auto &[id, node] : this->world->Nodes()) {
+		const double d = Distance(node.pos, pos.Flat()) * (node.sections.size() == 1 ? 1.0 : 2.0);
+		if (d >= nearest) continue;
+		nearest = d;
+		best.node = id;
+	}
+	if (best.node != INVALID_ID) return best;
+	best.on = this->FindTrack(pos, std::max(5.0, this->view.distance * 0.012));
+	if (best.on.section == INVALID_ID) return best;
+	/* There is no room for two switches so close to each other. */
+	const TrackSection &s = *this->world->GetSection(best.on.section);
+	const double length = s.alignment.Length();
+	if (best.on.distance < rules::JOINT_SPACING) return {s.start, {}};
+	if (best.on.distance > length - rules::JOINT_SPACING) return {s.end, {}};
 	return best;
 }
 
@@ -256,6 +285,7 @@ TrainID Game::FindTrain(Vec3 pos) const
 {
 	const double reach = std::max(6.0, this->view.distance * 0.014);
 	for (const auto &[id, t] : this->world->Trains()) {
+		if (t.depot != INVALID_ID) continue;
 		for (const VehiclePose &p : TrainPoses(*this->world, t)) {
 			if (Distance((p.front.pos.Flat() + p.rear.pos.Flat()) * 0.5, pos.Flat()) < reach) return id;
 		}
@@ -297,15 +327,16 @@ double Game::DefaultHeight(Vec2 pos) const
 void Game::SnapToTangent(TrackDraft &d, size_t handle) const
 {
 	if (this->input.IsHeld(wi::input::KEYBOARD_BUTTON_ALT)) return;
-	auto snap = [&](NodeID node) {
-		const auto open = this->world->OpenEnd(node);
+	auto snap = [&](NodeID node, const TrackJoin &on) {
+		if (node == INVALID_ID && on.section == INVALID_ID) return;
+		const auto open = this->world->JoinPose(node, on, d.points[handle].pos);
 		if (!open.has_value()) return;
 		const Vec2 out = FromHeading(open->heading);
 		const double along = std::max(20.0, Dot(d.points[handle].pos - open->pos.Flat(), out));
 		d.points[handle].pos = open->pos.Flat() + out * along;
 	};
-	if (handle == 1 && d.start_node != INVALID_ID) snap(d.start_node);
-	if (handle + 2 == d.points.size() && d.end_node != INVALID_ID) snap(d.end_node);
+	if (handle == 1) snap(d.start_node, d.start_on);
+	if (handle + 2 == d.points.size()) snap(d.end_node, d.end_on);
 }
 
 TrackDraft Game::DraftWithCursor() const
@@ -313,17 +344,44 @@ TrackDraft Game::DraftWithCursor() const
 	TrackDraft d = this->draft;
 	if (!this->placing || !this->cursor.has_value() || this->mouse_on_ui || d.points.empty()) return d;
 	const bool snapping = !this->input.IsHeld(wi::input::KEYBOARD_BUTTON_ALT);
-	const NodeID node = snapping ? this->FindOpenNode(*this->cursor) : INVALID_ID;
-	if (node != INVALID_ID && node != d.start_node) {
+	const bool joined = d.points.size() == 1 && (d.start_node != INVALID_ID || d.start_on.section != INVALID_ID);
+	auto lead = [&](NodeID node, const TrackJoin &on, Vec2 towards, double most) -> std::optional<ControlPoint> {
+		const auto pose = this->world->JoinPose(node, on, towards);
+		if (!pose.has_value()) return {};
+		const double length = std::min(most, Distance(towards, pose->pos.Flat()) * 0.4);
+		return ControlPoint{pose->pos.Flat() + FromHeading(pose->heading) * length, pose->pos.y + pose->grade * length};
+	};
+	const Join join = snapping ? this->FindJoin(*this->cursor) : Join{};
+	if (join.Found() && join != Join{d.start_node, d.start_on}) {
 		/* Arrive straight, with an extra handle in front of the existing track. */
-		const TrackPose open = *this->world->OpenEnd(node);
-		const double lead = std::min(120.0, Distance(d.points.back().pos, open.pos.Flat()) * 0.4);
-		d.points.push_back({open.pos.Flat() + FromHeading(open.heading) * lead, open.pos.y + open.grade * lead});
-		d.points.push_back({open.pos.Flat(), open.pos.y});
-		d.end_node = node;
-		return d;
+		const Vec2 end = join.node != INVALID_ID ? this->world->Nodes().at(join.node).pos : this->world->GetSection(join.on.section)->alignment.AtDistance(join.on.distance).pos.Flat();
+		if (joined) {
+			if (const auto p = lead(d.start_node, d.start_on, end, 120); p.has_value()) d.points.push_back(*p);
+		}
+		if (const auto pose = this->world->JoinPose(join.node, join.on, d.points.back().pos); pose.has_value()) {
+			d.points.push_back(*lead(join.node, join.on, d.points.back().pos, 120));
+			d.points.push_back({pose->pos.Flat(), pose->pos.y});
+			d.end_node = join.node;
+			d.end_on = join.on;
+			return d;
+		}
 	}
-	d.points.push_back({this->cursor->Flat(), this->DefaultHeight(this->cursor->Flat())});
+	const Vec2 to = this->cursor->Flat();
+	if (joined) {
+		/* Beside the old track, one even bend leads to the mouse. */
+		const auto pose = this->world->JoinPose(d.start_node, d.start_on, to);
+		if (pose.has_value()) {
+			const Vec2 out = FromHeading(pose->heading), rel = to - pose->pos.Flat();
+			const double ahead = Dot(rel, out), aside = std::abs(Cross(out, rel));
+			if (ahead > 20 && aside > std::max(2.0, ahead * 0.05)) {
+				const double length = std::clamp((ahead * ahead + aside * aside) / (2 * ahead), 10.0, ahead * 0.9);
+				d.points.push_back({pose->pos.Flat() + out * length, pose->pos.y + pose->grade * length});
+				d.points.push_back({to, this->DefaultHeight(to)});
+				return d;
+			}
+		}
+	}
+	d.points.push_back({to, this->DefaultHeight(to)});
 	this->SnapToTangent(d, d.points.size() - 1);
 	if (Distance(d.points.back().pos, d.points[d.points.size() - 2].pos) < 8) d.points.pop_back();
 	return d;
@@ -411,7 +469,7 @@ void Game::CycleFollow()
 		this->Say("There is no train to follow yet.", true);
 	} else {
 		this->follow = static_cast<FollowMode>((static_cast<int>(this->follow) + 1) % 3);
-		this->trackside_at = -1;
+		this->trackside_at.reset();
 		if (this->follow == FollowMode::Ride) {
 			this->view.distance = std::min(this->view.distance, 75.0);
 			this->view.pitch = 0.22;
@@ -443,7 +501,7 @@ void Game::UpdateShortcuts()
 	if (ctrl) return;
 
 	for (int i = 0; i < static_cast<int>(Tool::Count); i++) {
-		if (!in.IsPressed(i == 9 ? '0' : '1' + i)) continue;
+		if (!in.IsPressed(i == 10 ? 'G' : i == 9 ? '0' : '1' + i)) continue;
 		this->tool = static_cast<Tool>(i);
 		this->slope_start.reset();
 	}
@@ -549,15 +607,16 @@ void Game::UpdateCamera(float dt)
 		const Train train = this->ShownTrain(followed);
 		const double nose = train.direction > 0 ? train.position : train.position - train.Length();
 		/* Stand beside the track ahead of the train, and move on when it has passed. */
-		const double passed = (nose - this->trackside_at) * train.direction;
-		if (this->trackside_at < 0 || passed > train.Length() + 40 || passed < -160) {
-			this->trackside_at = std::clamp(nose + train.direction * 85.0, 12.0, train.RouteLength() - 12);
+		const double passed = (nose - this->trackside_at.value_or(0)) * train.direction;
+		if (!this->trackside_at.has_value() || passed > train.Length() + 40 || passed < -160) {
+			this->trackside_at = std::clamp(nose + train.direction * 85.0, train.RouteStart(), train.RouteEnd());
+			this->trackside_pose = RoutePose(*this->world, train, *this->trackside_at);
 		}
-		const TrackPose at = RoutePose(*this->world, train, this->trackside_at);
+		const TrackPose at = this->trackside_pose;
 		const Frame f = Frame::OnTrack(at);
 		this->eye = f.At(5.6, 0, 0);
 		this->eye.y = std::max(this->world->Ground().HeightAt(this->eye.Flat()) + 1.7, at.pos.y + 0.9);
-		const double subject = std::clamp(this->trackside_at - train.direction * 3.0, train.position - train.Length() + 3, train.position - 3);
+		const double subject = std::clamp(*this->trackside_at - train.direction * 3.0, train.position - train.Length() + 3, train.position - 3);
 		look = RoutePose(*this->world, train, subject).pos + Vec3{0, 1.8, 0};
 		this->shown_view = this->view;
 	} else {
@@ -633,8 +692,14 @@ void Game::UpdateTrackTool()
 		}
 		if ((in.IsPressed(wi::input::KEYBOARD_BUTTON_BACKSPACE) || in.IsPressed(wi::input::KEYBOARD_BUTTON_DELETE)) && !points.empty()) {
 			const size_t gone = this->selected >= 0 ? static_cast<size_t>(this->selected) : points.size() - 1;
-			if (gone == 0) this->draft.start_node = INVALID_ID;
-			if (gone + 1 == points.size()) this->draft.end_node = INVALID_ID;
+			if (gone == 0) {
+				this->draft.start_node = INVALID_ID;
+				this->draft.start_on = {};
+			}
+			if (gone + 1 == points.size()) {
+				this->draft.end_node = INVALID_ID;
+				this->draft.end_on = {};
+			}
 			points.erase(points.begin() + static_cast<ptrdiff_t>(gone));
 			this->selected = -1;
 			this->dragging = false;
@@ -647,12 +712,13 @@ void Game::UpdateTrackTool()
 	if (this->left_pressed && !this->mouse_on_ui && this->cursor.has_value()) {
 		const int handle = this->HandleUnderMouse();
 		if (points.empty()) {
-			/* The first handle, on an open track end if one is close. */
-			const NodeID node = snapping ? this->FindOpenNode(*this->cursor) : INVALID_ID;
-			if (node != INVALID_ID) {
-				const TrackPose open = *this->world->OpenEnd(node);
-				points.push_back({open.pos.Flat(), open.pos.y});
-				this->draft.start_node = node;
+			/* The first handle, on a track if one is close. */
+			const Join join = snapping ? this->FindJoin(*this->cursor) : Join{};
+			const auto pose = join.Found() ? this->world->JoinPose(join.node, join.on, this->cursor->Flat()) : std::nullopt;
+			if (pose.has_value()) {
+				points.push_back({pose->pos.Flat(), pose->pos.y});
+				this->draft.start_node = join.node;
+				this->draft.start_on = join.on;
 			} else {
 				points.push_back({this->cursor->Flat(), this->DefaultHeight(this->cursor->Flat())});
 			}
@@ -663,7 +729,7 @@ void Game::UpdateTrackTool()
 			if (next.points.size() > points.size()) {
 				this->draft = next;
 				this->height_offset = 0;
-				if (next.end_node != INVALID_ID) this->placing = false;
+				if (next.end_node != INVALID_ID || next.end_on.section != INVALID_ID) this->placing = false;
 			}
 		} else if (handle >= 0) {
 			this->selected = handle;
@@ -703,12 +769,13 @@ void Game::UpdateTrackTool()
 			points[i].pos = pos;
 			for (bool end : {false, true}) {
 				if (i != (end ? points.size() - 1 : 0)) continue;
-				NodeID &node = end ? this->draft.end_node : this->draft.start_node;
-				node = snapping ? this->FindOpenNode({pos.x, 0, pos.z}) : INVALID_ID;
-				if (node == INVALID_ID) continue;
-				const TrackPose open = *this->world->OpenEnd(node);
-				points[i].pos = open.pos.Flat();
-				points[i].height = open.pos.y;
+				const Join join = snapping ? this->FindJoin({pos.x, 0, pos.z}) : Join{};
+				const auto pose = join.Found() ? this->world->JoinPose(join.node, join.on, points[end ? i - (i > 0) : std::min<size_t>(1, points.size() - 1)].pos) : std::nullopt;
+				(end ? this->draft.end_node : this->draft.start_node) = pose.has_value() ? join.node : INVALID_ID;
+				(end ? this->draft.end_on : this->draft.start_on) = pose.has_value() ? join.on : TrackJoin{};
+				if (!pose.has_value()) continue;
+				points[i].pos = pose->pos.Flat();
+				points[i].height = pose->pos.y;
 			}
 			this->SnapToTangent(this->draft, i);
 		}
@@ -767,8 +834,11 @@ void Game::UpdateTools(float dt)
 	const Input &in = this->input;
 	this->cursor = this->PickGround();
 
+	this->signal_shown = false;
 	if (this->tool == Tool::Track) {
 		this->UpdateTrackTool();
+	} else if (this->tool == Tool::Signal) {
+		this->UpdateSignalTool();
 	} else if (this->tool == Tool::Station || this->tool == Tool::Depot) {
 		this->UpdateFacilityTool();
 	} else if (this->tool == Tool::Select || this->tool == Tool::Demolish) {
@@ -780,6 +850,8 @@ void Game::UpdateTools(float dt)
 				this->selected_train = this->FindTrain(*this->cursor);
 				if (this->selected_train == INVALID_ID) this->selected_facility = facility;
 				if (this->selected_train == INVALID_ID && facility == INVALID_ID) this->selected_section = section;
+			} else if (const TrackJoin at = this->FindTrack(*this->cursor, 6); at.section != INVALID_ID && this->world->SignalNear(at.section, at.distance, 4) != INVALID_ID) {
+				this->Report(this->world->Execute(RemoveSignal{this->world->SignalNear(at.section, at.distance, 4)}), "Signal removed.");
 			} else if (facility != INVALID_ID) {
 				const std::string name = this->world->Facilities().at(facility).name;
 				this->Report(this->world->Execute(DemolishFacility{facility}), name + " removed for");
@@ -794,6 +866,30 @@ void Game::UpdateTools(float dt)
 	} else {
 		this->UpdateBrush(dt);
 		if (in.IsPressed(wi::input::KEYBOARD_BUTTON_ESCAPE)) this->tool = Tool::Select;
+	}
+}
+
+/** Show where a signal would stand, for trains that keep it on their right. */
+void Game::UpdateSignalTool()
+{
+	if (this->input.IsPressed(wi::input::KEYBOARD_BUTTON_ESCAPE)) this->tool = Tool::Select;
+	if (this->mouse_on_ui || !this->cursor.has_value()) return;
+	const TrackJoin at = this->FindTrack(*this->cursor, std::max(15.0, this->view.distance * 0.04));
+	if (at.section == INVALID_ID) return;
+	const TrackPose pose = this->world->GetSection(at.section)->alignment.AtDistance(at.distance);
+	const bool right = Cross(FromHeading(pose.heading), this->cursor->Flat() - pose.pos.Flat()) < 0;
+	this->signal_draft.section = at.section;
+	this->signal_draft.distance = at.distance;
+	this->signal_draft.faces = this->signal_both ? FACES_BOTH : right ? FACES_FORWARD : FACES_BACKWARD;
+	this->signal_draft.spacing = this->signal_repeat ? this->signal_spacing : 0;
+	const SignalID old = this->world->SignalNear(at.section, at.distance, rules::SIGNAL_SPACING);
+	if (old != INVALID_ID) this->signal_draft.distance = this->world->Signals().at(old).at;
+	this->signal_error = this->world->CheckSignal(at.section, this->signal_draft.distance, FIRST_COMPANY, old);
+	this->signal_shown = true;
+	if (this->right_clicked && old != INVALID_ID) {
+		this->Report(this->world->Execute(RemoveSignal{old}), "Signal removed.");
+	} else if (this->left_pressed) {
+		this->Report(this->world->Execute(this->signal_draft), this->signal_repeat ? "Signals built for" : "Signal built for");
 	}
 }
 
@@ -868,7 +964,7 @@ void Game::UpdatePlan()
 	TrackDraft next = this->DraftWithCursor();
 	/* Money, tracks and ground all change the balance or the revision. */
 	const uint64_t state = static_cast<uint64_t>(this->world->Balance()) * 1000003 + this->world->Revision();
-	if (this->plan_shown && next.points == this->last_planned.points && next.mode == this->last_planned.mode && next.start_node == this->last_planned.start_node && next.end_node == this->last_planned.end_node && state == this->last_planned_state) return;
+	if (this->plan_shown && next.points == this->last_planned.points && next.mode == this->last_planned.mode && next.start_node == this->last_planned.start_node && next.end_node == this->last_planned.end_node && next.start_on == this->last_planned.start_on && next.end_on == this->last_planned.end_on && state == this->last_planned_state) return;
 	this->plan = PlanTrack(*this->world, next);
 	this->last_planned = std::move(next);
 	this->last_planned_state = state;
@@ -905,14 +1001,49 @@ void Game::UpdateMarkers()
 			last = now;
 		}
 	}
-	/* Open ends to snap to. */
+	auto ring = [&line](Vec3 at, double radius, XMFLOAT4 colour) {
+		for (int i = 0; i < 24; i++) {
+			const double a = 2 * PI * i / 24, b = 2 * PI * (i + 1) / 24;
+			line({at.x + radius * std::cos(a), at.y + 0.3, at.z + radius * std::sin(a)}, {at.x + radius * std::cos(b), at.y + 0.3, at.z + radius * std::sin(b)}, colour);
+		}
+	};
+	/* Open ends to snap to, and the place on a track under the mouse. */
 	if (this->tool == Tool::Track) {
 		for (const auto &[id, node] : this->world->Nodes()) {
-			if (node.sections.size() != 1) continue;
-			for (int i = 0; i < 24; i++) {
-				const double a = 2 * PI * i / 24, b = 2 * PI * (i + 1) / 24;
-				line({node.pos.x + 5 * std::cos(a), node.height + 0.3, node.pos.z + 5 * std::sin(a)}, {node.pos.x + 5 * std::cos(b), node.height + 0.3, node.pos.z + 5 * std::sin(b)}, {0.4f, 1, 0.6f, 1});
+			if (node.sections.size() == 1) ring({node.pos.x, node.height, node.pos.z}, 5, {0.4f, 1, 0.6f, 1});
+		}
+		if (this->cursor.has_value() && !this->mouse_on_ui && (this->placing || this->draft.points.empty())) {
+			if (const Join join = this->FindJoin(*this->cursor); join.Found()) {
+				if (const auto pose = this->world->JoinPose(join.node, join.on, this->cursor->Flat()); pose.has_value()) ring(pose->pos, 3, {0.4f, 1, 0.6f, 1});
 			}
+		}
+	}
+	/* Track that is kept free for trains. */
+	for (const auto &[id, t] : this->world->Trains()) {
+		if (this->tool != Tool::Signal && id != this->selected_train) continue;
+		for (const TrackHold &h : HeldTrack(t)) {
+			const Alignment &a = this->world->GetSection(h.section)->alignment;
+			for (double side : {-0.75, 0.75}) {
+				Vec3 last = Frame::OnTrack(a.AtDistance(h.from)).At(side, 0.25, 0);
+				for (double d = h.from; d < h.to;) {
+					d = std::min(h.to, d + 6);
+					const Vec3 now = Frame::OnTrack(a.AtDistance(d)).At(side, 0.25, 0);
+					line(last, now, {0.35f, 0.8f, 1, 1});
+					last = now;
+				}
+			}
+		}
+	}
+	/* The planned signal, with an arrow for the trains that obey it. */
+	if (this->signal_shown) {
+		const Frame f = Frame::OnTrack(this->world->GetSection(this->signal_draft.section)->alignment.AtDistance(this->signal_draft.distance));
+		const XMFLOAT4 colour = this->signal_error.empty() ? XMFLOAT4(0.4f, 1, 0.6f, 1) : XMFLOAT4(1, 0.35f, 0.25f, 1);
+		line(f.At(-1.5, 0.3, 0), f.At(1.5, 0.3, 0), colour);
+		for (int dir : {1, -1}) {
+			if ((this->signal_draft.faces & (dir > 0 ? FACES_FORWARD : FACES_BACKWARD)) == 0) continue;
+			line(f.At(dir * 2.4, 0, 0), f.At(dir * 2.4, 4.5, 0), colour);
+			line(f.At(dir * 2.4, 2, -dir * 8), f.At(dir * 2.4, 2, dir * 8), colour);
+			for (double y : {1.0, 3.0}) line(f.At(dir * 2.4, y, dir * 5), f.At(dir * 2.4, 2, dir * 8), colour);
 		}
 	}
 	/* Outline of a planned station, and the area it serves. */
@@ -946,7 +1077,7 @@ void Game::UpdateMarkers()
 	}
 	/* Edge of the brush, draped over the ground. */
 	if (this->tool >= Tool::Raise && this->tool <= Tool::Slope && this->cursor.has_value() && !this->mouse_on_ui) {
-		auto ring = [&](Vec2 centre, double radius, XMFLOAT4 colour) {
+		auto edge = [&](Vec2 centre, double radius, XMFLOAT4 colour) {
 			Vec3 before{};
 			for (int i = 0; i <= 64; i++) {
 				const Vec2 p = centre + FromHeading(2 * PI * i / 64) * radius;
@@ -955,9 +1086,9 @@ void Game::UpdateMarkers()
 				before = now;
 			}
 		};
-		ring(this->cursor->Flat(), this->brush_radius, {1, 0.75f, 0.3f, 1});
+		edge(this->cursor->Flat(), this->brush_radius, {1, 0.75f, 0.3f, 1});
 		if (this->slope_start.has_value()) {
-			ring(this->slope_start->Flat(), this->brush_radius, {1, 0.75f, 0.3f, 1});
+			edge(this->slope_start->Flat(), this->brush_radius, {1, 0.75f, 0.3f, 1});
 			line(*this->slope_start + Vec3{0, 0.3, 0}, *this->cursor + Vec3{0, 0.3, 0}, {1, 0.75f, 0.3f, 1});
 		}
 	}
@@ -992,7 +1123,11 @@ void Game::Update(float dt)
 	this->scenery.SetAltitude(this->eye.y);
 	this->scenery.Sync(*this->world, this->eye);
 	std::map<TrainID, Train> shown;
-	for (const auto &[id, t] : this->world->Trains()) shown.emplace(id, this->ShownTrain(id));
+	std::set<FacilityID> full;
+	for (const auto &[id, t] : this->world->Trains()) {
+		/* One train shows in a depot. The others are behind it. */
+		if (t.depot == INVALID_ID || full.insert(t.depot).second) shown.emplace(id, this->ShownTrain(id));
+	}
 	this->scenery.ShowTrains(*this->world, shown);
 	if (!this->hide_ui) {
 		this->UpdateMarkers();
@@ -1128,8 +1263,8 @@ void Game::TrackPanel()
 	y += 34;
 
 	if (this->draft.points.empty()) {
-		this->Text(left, y, "Click on the ground to place handles. The track bends smoothly past each of them.\n\nStart in a green ring to continue an existing track.", 16, INK_DIM, wi::font::WIFALIGN_LEFT, w - 32);
-		y += 112;
+		this->Text(left, y, "Click on the ground to place handles. The track bends smoothly past each of them.\n\nStart in a green ring to continue a track, or on a track to make a switch. End on a track to join it.", 16, INK_DIM, wi::font::WIFALIGN_LEFT, w - 32);
+		y += 134;
 	} else if (this->plan.alignment.IsValid()) {
 		const Alignment &a = this->plan.alignment;
 		auto row = [&](const char *name, const std::string &value, bool bad = false) {
@@ -1318,14 +1453,7 @@ void Game::TrainPanel(TrainID id, double x, double &y, double width)
 		return;
 	}
 	if (this->IconButton({x + 2 * (b + 6), y, b, 36}, Icon::Skip, "Skip to the next order", false, t.orders.size() > 1)) this->Report(this->world->Execute(SkipOrder{id}), "On to the next order.");
-	const TrainID in_depot = [&] {
-		for (const auto &[f_id, f] : this->world->Facilities()) {
-			const std::optional<double> stop = StopPosition(t, f);
-			if (f.kind == FacilityKind::Depot && stop.has_value() && t.speed == 0 && std::abs(*stop - t.position) < 1) return f_id;
-		}
-		return INVALID_ID;
-	}();
-	if (in_depot != INVALID_ID) {
+	if (t.depot != INVALID_ID) {
 		if (this->IconButton({x + 3 * (b + 6), y, b, 36}, Icon::Sell, "Sell")) {
 			this->Report(this->world->Execute(SellTrain{id}), "Sold for " + FormatMoney(t.value) + ".");
 			return;
@@ -1373,16 +1501,16 @@ void Game::FacilityPanel(FacilityID id, double x, double &y, double width)
 		if (farm && f.arrivals == 0) this->Paragraph(x, y, width, "Cargo comes here once a train has called to load it. Trains that come often get a bigger share.", 15, INK_DIM);
 		if (mill) this->Paragraph(x, y, width, "The mill pays for grain by weight, by the distance in a straight line from where it was loaded, and by how fresh it is.", 15, INK_DIM);
 	} else {
-		const TrainID here = this->world->TrainOnLine(f.section);
-		if (here != INVALID_ID) {
-			this->Paragraph(x, y, width, this->world->GetTrain(here)->name + " runs on this line. A second train has to wait for signals, which come in a later version.", 15, INK_DIM);
-			if (this->Button({x, y, 160, 30}, "Show the train")) {
+		for (const auto &[train_id, t] : this->world->Trains()) {
+			if (t.depot != id) continue;
+			if (this->Button({x, y, width, 30}, t.name + Format(", %u wagons", static_cast<uint32_t>(t.vehicles.size() - 1)))) {
 				this->ClearSelection();
-				this->selected_train = here;
+				this->selected_train = train_id;
 				return;
 			}
-			y += 40;
-		} else {
+			y += 36;
+		}
+		{
 			if (this->NumberField(x, y, width, "Grain wagons", this->wagons, 1, "%.0f")) this->wagons = std::clamp(std::round(this->wagons), 1.0, static_cast<double>(rules::MAX_WAGONS));
 			y += 38;
 			const uint32_t n = static_cast<uint32_t>(this->wagons);
@@ -1435,6 +1563,47 @@ void Game::FacilityToolPanel(double x, double &y, double width)
 		this->Paragraph(x, y, width, p.serves, 15, INK_DIM);
 		if (p.level.has_value()) this->Paragraph(x, y, width, Format("The track climbs %.1f%% here. It is levelled to %.1f%% for you, which moves %.0f m3 of earth. That is in the price.", p.level->before * 100, p.level->after * 100, p.level->volume), 15, INK);
 		this->Paragraph(x, y, width, "Click to build.", 16, INK_GOOD);
+	}
+	y += 6;
+}
+
+void Game::SignalToolPanel(double x, double &y, double width)
+{
+	/* With the usual ones first, as in the signal window of OpenTTD. */
+	static constexpr struct { SignalType type; const char *help; } TYPES[] = {
+		{SignalType::PathOneWay, "Green when a free path is kept for the train. Trains cannot pass it from behind."},
+		{SignalType::Path, "Green when a free path is kept for the train. Trains may pass it from behind."},
+		{SignalType::Block, "Green when the whole track up to the next signals is empty."},
+		{SignalType::Entry, "A block signal that also waits until one of the exit signals behind it is green."},
+		{SignalType::Exit, "A block signal that tells the entry signal before it whether there is room."},
+		{SignalType::Combo, "An entry and an exit signal in one."},
+	};
+	this->Text(x, y, "Signals", 21, INK);
+	y += 34;
+	const char *help = "";
+	int n = 0;
+	for (const auto &t : TYPES) {
+		const bool active = this->signal_draft.type == t.type;
+		if (active) help = t.help;
+		if (this->Button({x + (n % 2) * (width / 2 + 3), y, width / 2 - 3, 30}, SignalTypeName(t.type), active)) this->signal_draft.type = t.type;
+		if (++n % 2 == 0) y += 36;
+	}
+	y += 4;
+	this->Paragraph(x, y, width, help, 15, INK_DIM);
+	y += 4;
+	if (this->Button({x, y, width / 2 - 3, 30}, "Both directions", this->signal_both)) this->signal_both = !this->signal_both;
+	if (this->Button({x + width / 2 + 3, y, width / 2 - 3, 30}, "Fill the track", this->signal_repeat)) this->signal_repeat = !this->signal_repeat;
+	y += 40;
+	if (this->signal_repeat) {
+		if (this->NumberField(x, y, width, "Space between", this->signal_spacing, 25, "%.0f m")) this->signal_spacing = std::clamp(this->signal_spacing, 25.0, 2000.0);
+		y += 36;
+	}
+	if (!this->signal_shown) {
+		this->Paragraph(x, y, width, "Point at a track. The signal is for trains that have the mouse on their right. A right click removes a signal. Blue lines show the track that is kept free for each train.", 15, INK_DIM);
+	} else if (!this->signal_error.empty()) {
+		this->Paragraph(x, y, width, this->signal_error, 15, INK_BAD);
+	} else {
+		this->Paragraph(x, y, width, "Click to build, for " + FormatMoney(this->world->Mode() == GameMode::Creative ? 0 : rules::SIGNAL_PRICE) + " each.", 16, INK_GOOD);
 	}
 	y += 6;
 }
@@ -1530,7 +1699,7 @@ void Game::LeftPanel()
 		static const char *const LINES[][2] = {
 			{"Right button", "Turn the view"}, {"Middle button, W A S D", "Move"}, {"Wheel", "Zoom to the mouse"}, {"N", "View from above"}, {"L", "Evening light"}, {"F", "Follow the train"},
 			{"Shift and wheel, Q and E", "Height of a handle, or size of a brush"}, {"Ctrl and click", "Add a handle to a track"}, {"Alt", "Do not snap"}, {"Enter", "Finish drawing, then build"},
-			{"Ctrl Z, Ctrl Y", "Undo, redo"}, {"F2, F3", "Hide the panels, show frame times"},
+			{"G", "Signals. Right click removes one"}, {"Ctrl Z, Ctrl Y", "Undo, redo"}, {"F2, F3", "Hide the panels, show frame times"},
 		};
 		for (const auto &[keys, what] : LINES) {
 			this->Text(left, y, keys, 15, INK);
@@ -1620,12 +1789,13 @@ void Game::UpdatePanels()
 	double bx = (width - bar) / 2;
 	this->Panel({bx, height - 74, bar, 62});
 	bx += 8;
-	for (int i = 0; i < static_cast<int>(Tool::Count); i++, bx += SIZE) {
-		const Tool t = static_cast<Tool>(i);
-		if (this->IconButton({bx + 2, height - 69, SIZE - 4, 52}, static_cast<Icon>(i), ToolName(t), this->tool == t, true, Format("%d", (i + 1) % 10), true)) {
+	for (Tool t : {Tool::Select, Tool::Track, Tool::Station, Tool::Depot, Tool::Signal, Tool::Raise, Tool::Lower, Tool::Smooth, Tool::Flatten, Tool::Slope, Tool::Demolish}) {
+		const int i = static_cast<int>(t);
+		if (this->IconButton({bx + 2, height - 69, SIZE - 4, 52}, static_cast<Icon>(i), ToolName(t), this->tool == t, true, t == Tool::Signal ? std::string("G") : Format("%d", (i + 1) % 10), true)) {
 			this->tool = t;
 			this->slope_start.reset();
 		}
+		bx += SIZE;
 	}
 	bx += 16;
 	if (this->IconButton({bx + 2, height - 69, SIZE - 4, 52}, Icon::Undo, "Undo", false, this->world->CanUndo(), "Ctrl Z")) {
@@ -1665,6 +1835,9 @@ void Game::UpdatePanels()
 		}
 		if (this->tool == Tool::Station || this->tool == Tool::Depot) {
 			this->FacilityToolPanel(x + 16, y, w - 32);
+			any = true;
+		} else if (this->tool == Tool::Signal) {
+			this->SignalToolPanel(x + 16, y, w - 32);
 			any = true;
 		} else if (this->tool == Tool::Select && this->world->Facilities().contains(this->selected_facility)) {
 			this->FacilityPanel(this->selected_facility, x + 16, y, w - 32);

@@ -3,7 +3,7 @@
 A 3D railway and town builder. You shape the land, draw tracks at any angle, and watch trains run on exactly what you drew.
 The rules of money and movement come from OpenTTD. The world, the tracks and the graphics are new.
 
-This is milestone 2, "Earn the first payment". A new game starts in the River Bend, in the middle of a map of 2 to 32 km. You connect Hill Farm to the old mill, build stations and a depot, buy a train, give it orders and earn money with grain. A second train on the same line, signals, towns, sound and multiplayer are not in the game yet.
+Milestone 3, "Networks and towns", is being built now. A new game starts in the River Bend, in the middle of a map of 2 to 32 km. You connect Hill Farm to the old mill, build stations and a depot, buy trains, give them orders and earn money with grain. Tracks can branch, join and cross, and signals let several trains share a line. Towns, roads, sound and multiplayer are not in the game yet.
 
 ## Build and start
 
@@ -33,6 +33,8 @@ The first command downloads the engine at a fixed revision. The first start take
 | Change the height | Shift and wheel, or Q and E. You can also type the height in the panel |
 | Change a drawing | Drag a handle. Ctrl and click adds one, Backspace removes one |
 | Continue an existing track | Start or end in a green ring. Hold Alt to switch snapping off |
+| Make a switch or a passing loop | Start or end a track anywhere on another track. At the same height, tracks can also cross |
+| Place signals | G, then click beside a track. The signal is for trains that have the mouse on their right. Right click removes it |
 | Compare versions | "Compare" keeps this version and lets you change a copy |
 | Brush size | Shift and wheel |
 | Let time run, follow the train | Space, F. Press F again to stand beside the track |
@@ -51,9 +53,15 @@ The first command downloads the engine at a fixed revision. The first start take
 5. The train waits for a full load, crosses the bridge and unloads. The mill pays when the grain has been unloaded. Open the ledger and the news.
 6. Press F5 while the train is on the bridge. Wait for the payment, press F9, and see the same payment again.
 
+### Two trains on one line
+
+1. Pause with Space. Press 2, click on the track, click twice beside it, about 10 m away, and end on the same track further along. Press Enter. The loop must be longer than your trains, and the switches cannot be on a bridge.
+2. Press G and place a one-way path signal near the end of each side of the loop, one for each direction.
+3. Click the depot, buy a second train, and give it the same orders. The trains wait for each other in the loop. Blue lines show the track that is kept free for a train.
+
 ## Tests
 
-`build\bin\riverfold_tests.exe geometry`, `map`, `generation`, `world`, `income`, `economy` and `level` test the rules without a graphics card.
-`tools\playtest.cmd` starts the real game and plays the acceptance tests with a simulated mouse and keyboard. It takes about five minutes, and puts reports and pictures in `screenshots`.
+`build\bin\riverfold_tests.exe geometry`, `map`, `generation`, `world`, `income`, `economy`, `level` and `rail` test the rules without a graphics card.
+`tools\playtest.cmd` starts the real game and plays the acceptance tests with a simulated mouse and keyboard. It takes about seven minutes, and puts reports and pictures in `screenshots`.
 
 See [docs/FOUNDATION.md](docs/FOUNDATION.md) for what comes from OpenTTD, which revisions are used, and the licences.

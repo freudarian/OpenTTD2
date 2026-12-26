@@ -27,7 +27,7 @@ static constexpr uint32_t NONE = UINT32_MAX;
 
 bool MapSettings::IsValid() const
 {
-	return this->terrain < TerrainType::End && this->roughness < Roughness::End && this->shape < LandShape::End && this->variety <= 5
+	return this->terrain < TerrainType::End && this->highest_level >= 2 && this->highest_level <= 100 && this->roughness < Roughness::End && this->shape < LandShape::End && this->variety <= 5
 		&& this->sea < SeaLevel::End && this->sea_percent >= 2 && this->sea_percent <= 90 && this->sea_sides <= SIDES_RANDOM && this->rivers < RiverAmount::End
 		&& this->towns < TownAmount::End && this->town_number >= 1 && this->town_number <= 5000 && this->city_size >= 1 && this->city_size <= 10
 		&& this->town_distance >= 10 && this->town_distance <= 200 && this->town_names < CountTownNameStyles()
@@ -108,7 +108,7 @@ void MapPlan::MakeHills()
 	};
 	static constexpr double LARGER[4] = {3.3, 2.8, 2.3, 1.8};
 	const size_t roughness = static_cast<size_t>(this->settings.roughness);
-	this->highest = HighestLevel(this->settings.terrain, this->size);
+	this->highest = this->settings.terrain == TerrainType::Custom ? this->settings.highest_level : HighestLevel(this->settings.terrain, this->size);
 	Dice dice(this->seed, 0, 0, 20);
 	auto add = [&](double amplitude, double tiles) {
 		const double angle = dice.Between(0, 2 * PI);
@@ -763,6 +763,7 @@ MapPlan::MapPlan(uint32_t seed, MapSize size, const MapSettings &settings) :
 	this->PlaceTowns();
 	this->PlaceIndustries();
 	this->PlaceFields();
+	this->PlaceLandmarks();
 	this->PlaceWoods();
 }
 

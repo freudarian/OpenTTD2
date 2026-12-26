@@ -10,6 +10,7 @@
 #include "town_names.h"
 
 #include <algorithm>
+#include <bit>
 #include <cassert>
 #include <cstdint>
 #include <initializer_list>
@@ -339,7 +340,7 @@ static void MakeFinnishTownName(StringBuilder &builder, uint32_t seed)
 	}
 
 	if (SeedChance(0, 15, seed) >= 5) {
-		/* A two-part name by combining one of _name_finnish_1 + "la"/"lä"
+		/* A two-part name by combining one of _name_finnish_1 + "la"/"l\u00e4"
 		 * The reason for not having the contents of _name_finnish_{1,2} in the same table is
 		 * that the ones in _name_finnish_2 are not good for this purpose. */
 		uint sel = SeedChance( 0, std::size(_name_finnish_1), seed);

@@ -154,6 +154,18 @@ Alignment::Alignment(std::vector<ControlPoint> points, std::optional<double> sta
 	this->BuildHorizontal();
 	this->BuildVertical(start_grade, end_grade);
 	this->BuildDistances();
+	this->window_length = this->horizontal_length;
+	this->length = this->distances.back();
+}
+
+Alignment Alignment::Part(double from, double to) const
+{
+	Alignment part = *this;
+	part.window_start = this->window_start + from;
+	part.window_length = to - from;
+	part.window_distance = this->WholeDistance(part.window_start);
+	part.length = this->WholeDistance(part.window_start + part.window_length) - part.window_distance;
+	return part;
 }
 
 void Alignment::BuildHorizontal()
@@ -207,9 +219,9 @@ void Alignment::BuildHorizontal()
 			double heading = headings[i];
 			double ignored;
 			const struct { double length, k0, k1; } parts[] = {{transition, 0, k}, {arc, k, k}, {transition, k, 0}};
-			for (const auto &[length, k0, k1] : parts) {
-				add(length, k0, k1, pos, heading);
-				EvaluateElement(this->elements.back(), length, pos, heading, ignored);
+			for (const auto &[part, k0, k1] : parts) {
+				add(part, k0, k1, pos, heading);
+				EvaluateElement(this->elements.back(), part, pos, heading, ignored);
 			}
 		}
 		c.to = station;
@@ -296,7 +308,7 @@ void Alignment::EvaluateHeight(double station, double &height, double &grade) co
 
 TrackPose Alignment::AtStation(double station) const
 {
-	station = std::clamp(station, 0.0, this->horizontal_length);
+	station = this->window_start + std::clamp(station, 0.0, this->window_length);
 	auto it = std::upper_bound(this->elements.begin() + 1, this->elements.end(), station, [](double s, const Element &e) { return s < e.start; });
 	const Element &e = *(it - 1);
 
@@ -311,17 +323,22 @@ TrackPose Alignment::AtStation(double station) const
 
 double Alignment::DistanceFromStation(double station) const
 {
-	const double at = std::clamp(station, 0.0, this->horizontal_length) / this->table_step;
+	return this->WholeDistance(this->window_start + std::clamp(station, 0.0, this->window_length)) - this->window_distance;
+}
+
+double Alignment::WholeDistance(double station) const
+{
+	const double at = station / this->table_step;
 	const size_t i = std::min(static_cast<size_t>(at), this->distances.size() - 2);
 	return this->distances[i] + (this->distances[i + 1] - this->distances[i]) * (at - static_cast<double>(i));
 }
 
 double Alignment::StationFromDistance(double distance) const
 {
-	distance = std::clamp(distance, 0.0, this->Length());
+	distance = this->window_distance + std::clamp(distance, 0.0, this->length);
 	auto it = std::upper_bound(this->distances.begin() + 1, this->distances.end() - 1, distance);
 	const size_t i = static_cast<size_t>(it - this->distances.begin()) - 1;
-	return this->table_step * (static_cast<double>(i) + (distance - this->distances[i]) / (this->distances[i + 1] - this->distances[i]));
+	return this->table_step * (static_cast<double>(i) + (distance - this->distances[i]) / (this->distances[i + 1] - this->distances[i])) - this->window_start;
 }
 
 double Alignment::TightestRadius() const

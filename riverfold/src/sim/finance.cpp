@@ -416,6 +416,9 @@ void World::TransferCompany(CompanyID from, CompanyID to)
 		for (const auto &[id, s] : this->sections) {
 			if (s.owner == from) edit.removed.emplace(id, s);
 		}
+		for (const auto &[id, s] : this->signals) {
+			if (s.owner == from) edit.removed_signals.emplace(id, s);
+		}
 		this->ApplyEdit(edit, true);
 		std::erase_if(this->subsidies, [from](const Subsidy &s) { return s.company == from; });
 	} else {
@@ -428,6 +431,9 @@ void World::TransferCompany(CompanyID from, CompanyID to)
 			if (f.owner == from) f.owner = to;
 		}
 		for (auto &[id, s] : this->sections) {
+			if (s.owner == from) s.owner = to;
+		}
+		for (auto &[id, s] : this->signals) {
 			if (s.owner == from) s.owner = to;
 		}
 		for (Subsidy &s : this->subsidies) {

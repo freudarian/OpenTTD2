@@ -40,7 +40,7 @@ Colour LandColour(const MapPlan &plan, Vec2 p, double height)
 
 } // namespace
 
-/** map_picture FILE.ppm [seed=N] [width=KM] [height=KM] [metres=PER PIXEL] [x=M z=M side=M] [terrain=N] [roughness=N] [shape=N] [variety=N] [sea=N] [sides=N] [rivers=N] [towns=N] [industries=N] [trees=N] */
+/** map_picture FILE.ppm [seed=N] [width=KM] [height=KM] [metres=PER PIXEL] [x=M z=M side=M] [terrain=N] [highest=N] [roughness=N] [shape=N] [variety=N] [sea=N] [sides=N] [rivers=N] [towns=N] [industries=N] [trees=N] */
 int main(int argc, char **argv)
 {
 	if (argc < 2) {
@@ -56,7 +56,7 @@ int main(int argc, char **argv)
 	};
 	MapSettings s;
 	auto choose = [&](const char *name, auto &setting) { setting = static_cast<std::remove_reference_t<decltype(setting)>>(static_cast<int>(value(name, static_cast<double>(setting)))); };
-	choose("terrain", s.terrain); choose("roughness", s.roughness); choose("shape", s.shape); choose("variety", s.variety);
+	choose("terrain", s.terrain); choose("highest", s.highest_level); choose("roughness", s.roughness); choose("shape", s.shape); choose("variety", s.variety);
 	choose("sea", s.sea); choose("sides", s.sea_sides); choose("rivers", s.rivers); choose("towns", s.towns);
 	choose("industries", s.industries); choose("trees", s.trees); choose("names", s.town_names);
 	const MapSize size{static_cast<int>(value("width", 8)), static_cast<int>(value("height", value("width", 8)))};
@@ -119,6 +119,10 @@ int main(int argc, char **argv)
 	for (const IndustrySite &i : plan.Industries()) {
 		disc(i.pos, std::max(i.radius, step * 3.5), KINDS[static_cast<size_t>(i.kind)], false);
 		disc(i.pos, std::max(i.radius, step * 3.5) + step, {255, 255, 255}, true);
+	}
+	for (const Building &b : plan.Buildings()) {
+		if (b.kind == BuildingKind::Lighthouse) disc(b.pos, step * 3, {255, 60, 60}, false);
+		if (b.kind == BuildingKind::Transmitter) disc(b.pos, step * 3, {60, 255, 255}, false);
 	}
 	if (value("trees_too", 0) != 0) {
 		for (int bz = static_cast<int>(z0 / 128); bz * 128 < z0 + side_z; bz++) {

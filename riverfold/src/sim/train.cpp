@@ -16,8 +16,6 @@ static constexpr double TICK_SECONDS = 1.0 / TICKS_PER_SECOND;
 static constexpr double GRAVITY = 9.81;
 static constexpr double PLANNED_BRAKING = 0.5; ///< m/s2 used to approach a slower stretch.
 static constexpr double FULL_BRAKING = 0.9;    ///< m/s2 the brakes can reach.
-static constexpr double END_MARGIN = 5;        ///< Metres of track left free at a stop.
-static constexpr uint32_t WAIT_AT_END = 5 * TICKS_PER_SECOND;
 
 double Train::Length() const
 {
@@ -72,41 +70,6 @@ std::vector<VehiclePose> TrainPoses(const World &world, const Train &train)
 	return poses;
 }
 
-std::vector<SectionID> OccupiedSections(const Train &train)
-{
-	std::vector<SectionID> sections;
-	const double tail = train.position - train.Length() - 0.5;
-	for (const RouteLeg &leg : train.route) {
-		if (leg.start < train.position + 0.5 && leg.start + leg.length > tail) sections.push_back(leg.section);
-	}
-	return sections;
-}
-
-std::vector<RouteLeg> TraceRoute(const World &world, SectionID section, bool reversed)
-{
-	std::vector<RouteLeg> route{{section, reversed}};
-	auto next = [&world, &route](const RouteLeg &leg, bool forward) -> std::optional<RouteLeg> {
-		const TrackSection *s = world.GetSection(leg.section);
-		const NodeID node = leg.reversed == forward ? s->start : s->end;
-		for (SectionID id : world.Nodes().at(node).sections) {
-			if (std::any_of(route.begin(), route.end(), [id](const RouteLeg &l) { return l.section == id; })) continue;
-			const TrackSection *other = world.GetSection(id);
-			return RouteLeg{id, (forward ? other->end : other->start) == node};
-		}
-		return {};
-	};
-	while (auto leg = next(route.back(), true)) route.push_back(*leg);
-	while (auto leg = next(route.front(), false)) route.insert(route.begin(), *leg);
-
-	double start = 0;
-	for (RouteLeg &leg : route) {
-		leg.start = start;
-		leg.length = world.GetSection(leg.section)->alignment.Length();
-		start += leg.length;
-	}
-	return route;
-}
-
 double Vehicle::CargoMass() const
 {
 	double mass = 0;
@@ -143,38 +106,6 @@ uint32_t Train::Capacity() const
 	return tonnes;
 }
 
-std::optional<double> PlaceOnRoute(const Train &train, const Facility &facility)
-{
-	for (const RouteLeg &leg : train.route) {
-		if (leg.section != facility.section) continue;
-		const double middle = (facility.from + facility.to) / 2;
-		return leg.start + (leg.reversed ? leg.length - middle : middle);
-	}
-	return {};
-}
-
-std::optional<double> StopPosition(const Train &train, const Facility &facility)
-{
-	const std::optional<double> place = PlaceOnRoute(train, facility);
-	if (!place.has_value()) return {};
-	return *place + train.Length() / 2;
-}
-
-void TickTestTrain(const World &world, Train &train)
-{
-	if (train.status == TrainStatus::WaitingAtEnd) {
-		if (!train.running || --train.wait_ticks > 0) return;
-		train.direction = -train.direction;
-		train.status = TrainStatus::Running;
-		return;
-	}
-	const double remaining = train.direction > 0 ? train.RouteLength() - END_MARGIN - train.position : train.position - train.Length() - END_MARGIN;
-	if (DriveTrain(world, train, remaining, train.running)) {
-		train.status = TrainStatus::WaitingAtEnd;
-		train.wait_ticks = WAIT_AT_END;
-	}
-}
-
 bool DriveTrain(const World &world, Train &train, double remaining, bool go)
 {
 	const double length = train.Length();
@@ -185,7 +116,7 @@ bool DriveTrain(const World &world, Train &train, double remaining, bool go)
 		top_speed = std::min(top_speed, train.orders[train.current_order].top_speed / 3.6);
 	}
 	double limit = top_speed;
-	const double leading = train.direction > 0 ? train.position : train.position - length;
+	const double leading = train.Leading();
 	const double sight = train.speed * train.speed / (2 * PLANNED_BRAKING) + 10;
 	const double far_step = std::max(5.0, sight / 160); // Fast trains look far ahead, and there every metre matters less.
 	for (double d = -length; d <= std::min(sight, remaining); d += d < 0 ? 5 : far_step) {
@@ -252,6 +183,8 @@ std::string DescribeTrain(const World &world, const Train &train)
 		case TrainStatus::WaitingForCargo: return "Waits at " + place(train.at_station) + " for a full load.";
 		case TrainStatus::WaitingForRoom: return "Waits, because the mill is full.";
 		case TrainStatus::NoOrders: return "Needs orders for at least two stations.";
+		case TrainStatus::WaitingForTrack: return train.waiting < 60 * TICKS_PER_SECOND ? "Waits until the track ahead is free." : "Has waited long for another train. A passing loop with signals lets them get past each other.";
+		case TrainStatus::InDepot: return train.running ? "Waits in the depot until the track is free." : "Stands in the depot. Press Go to start it.";
 		case TrainStatus::NoRoute: return "Finds no track to " + next + ".";
 		default: return "Stands still. Press Go to start it.";
 	}

@@ -174,7 +174,8 @@ void World::TickModelsMonth()
 				}
 			}
 			m.stage = ModelStage::ForSale;
-			m.offered_to = m.offer_days = m.preview_for = 0;
+			m.offered_to = m.offer_days = 0;
+			m.preview_for = 0;
 			if (spec.IsEngine()) this->AddModelNews(NewsType::NewModel, kind, 0);
 		} else if (m.stage == ModelStage::Unknown && month >= m.appears && spec.IsEngine()) {
 			m.stage = ModelStage::Preview;
@@ -236,22 +237,14 @@ double Train::TopSpeed() const
 	return speed;
 }
 
-FacilityID World::DepotOf(const Train &train) const
-{
-	if (train.speed != 0) return INVALID_ID;
-	for (const auto &[id, f] : this->facilities) {
-		if (f.kind != FacilityKind::Depot || f.owner != train.owner) continue;
-		const std::optional<double> stop = StopPosition(train, f);
-		if (stop.has_value() && std::abs(*stop - train.position) < 1) return id;
-	}
-	return INVALID_ID;
-}
+FacilityID World::DepotOf(const Train &train) const { return train.depot; }
 
 /** Give a train in a depot other vehicles, and keep it in the middle of the depot. */
 void World::ChangeVehicles(Train &train, FacilityID depot, std::vector<Vehicle> vehicles)
 {
 	train.vehicles = std::move(vehicles);
-	train.position = StopPosition(train, this->facilities.at(depot)).value_or(train.position);
+	const Facility &f = this->facilities.at(depot);
+	train.position = train.limit = (f.from + f.to + train.Length()) / 2;
 	train.UpdateValue();
 }
 
@@ -399,20 +392,20 @@ bool World::NeedsService(const Train &train) const
 }
 
 /** Send a train that leaves a station to a depot, when it needs a service and there is one on its way or near it. */
-void World::PlanService(Train &train)
+void World::PlanService(TrainID train_id, Train &train)
 {
 	/* Whoever gives a depot order wants to decide about it. */
 	if (train.to_depot || !train.HasGoals() || train.HasDepotOrder() || !this->NeedsService(train)) return;
 	auto next = this->facilities.find(train.orders[train.current_order].station);
 	if (next == this->facilities.end()) return;
-	const std::optional<double> goal = StopPosition(train, next->second);
+	const std::optional<double> goal = this->WayTo(train_id, next->first);
 	if (!goal.has_value()) return;
 	const uint64_t late = (this->tick - train.life.serviced) / (uint64_t{train.life.service_days} * calendar::DAY);
 	for (const auto &[id, f] : this->facilities) {
 		if (f.kind != FacilityKind::Depot || f.owner != train.owner) continue;
-		const std::optional<double> stop = StopPosition(train, f);
-		if (!stop.has_value()) continue;
-		const double detour = std::abs(*stop - train.position) + std::abs(*goal - *stop) - std::abs(*goal - train.position);
+		const std::optional<double> way = this->WayTo(train_id, id);
+		if (!way.has_value()) continue;
+		const double detour = *way + Distance(f.pos, next->second.pos) - *goal;
 		if (detour > 2 * SERVICE_DETOUR * static_cast<double>(late)) continue;
 		train.to_depot = train.life.to_service = true;
 		return;
@@ -420,8 +413,9 @@ void World::PlanService(Train &train)
 }
 
 /** A train has reached a depot. */
-void World::EnterDepot(TrainID id, Train &train)
+void World::EnterDepot(TrainID id, Train &train, FacilityID depot)
 {
+	this->PutInDepot(train, depot);
 	train.to_depot = false;
 	this->RenewTrain(id, train);
 	this->ServiceTrain(train);
@@ -430,7 +424,6 @@ void World::EnterDepot(TrainID id, Train &train)
 		return;
 	}
 	train.running = false;
-	train.status = TrainStatus::Stopped;
 	this->AddTrainNews(NewsType::TrainInDepot, id, train);
 }
 
