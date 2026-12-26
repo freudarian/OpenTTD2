@@ -112,7 +112,7 @@ void Site::Walls()
 		const double corner = k % 2 == 1 ? .3 : 0; // The longer walls reach around the corners.
 		const P3 d = c[(k + 1) % 4] - c[k], u = Unit(d), a = c[k] + u * corner;
 		const double width = Length(d) - 2 * corner;
-		const int bays = std::max(2, static_cast<int>(width / 3.2));
+		const int bays = std::max(2, static_cast<int>(width / (b.Far() ? 7 : 3.2)));
 		for (int i = 0; i < bays; i++) { // The top is uneven, and each bay keeps a hole for its window.
 			const double x0 = width * i / bays, x1 = width * (i + 1) / bays, m = (x0 + x1) / 2, w = std::min(.65, width / bays * .28);
 			const double z = std::max(.4, top - (rise < 1 ? .5 * ((i * 5 + k * 3) % 4) / 3 : 0)), sill = std::min(z, 1.2), head = std::min(z, 2.9);
@@ -125,7 +125,7 @@ void Site::Walls()
 	}
 	if (rise > .15 && rise < 1.01) {
 		this->Scaffold(c[0], c[1], top);
-		this->Scaffold(c[1], c[2], top);
+		if (!b.Far()) this->Scaffold(c[1], c[2], top);
 		if (!b.Far()) this->Scaffold(c[3], c[0], top);
 	}
 	if (this->done > .8) { // Rafters.
