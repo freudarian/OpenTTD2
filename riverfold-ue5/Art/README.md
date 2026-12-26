@@ -1,0 +1,75 @@
+# Riverfold art
+
+Houses, gardens and trees made by code, in C++20 without Unreal. Everything here is written new for this folder. No code, lists or textures come from OpenTTD, from the older `riverfold/` folder or from another game.
+
+- **Pieces.** `MakePiece(index)` makes one of the 79 models: walls, a roof and a foot for each of five houses, and separate windows, doors, chimneys, flower boxes, fences, trees and so on. Walls come in four finishes and roofs in two.
+- **Rules.** `BuildHouse(site)` picks and places pieces, so that each house looks different. It takes the land into account: the foot reaches 3 m down, the door gets as many steps as it needs, and fences follow the ground. The same site and seed always give the same house.
+
+These rules are part of the picture. Nothing in the game may depend on them.
+
+| File | Used by |
+| --- | --- |
+| `src/shape.cpp`, `src/plans.cpp`, `src/compose.cpp` | The game and the editor |
+| `src/bodies.cpp`, `src/fittings.cpp`, `src/garden.cpp`, `src/trees.cpp`, `src/pieces.cpp` | Only the editor, to make the meshes |
+| `tools/`, `tests/` | Only here |
+
+## Test and look
+
+```
+cmake -S Art -B build-art && cmake --build build-art -j && ctest --test-dir build-art
+build-art/rvart_export street.bin 5 7        # houses on each side, seed
+python Art/tools/preview.py street.bin out.png  6.5 -9 8.5  -4 15 2.2  28  1600 900 40   # needs the bpy module
+```
+
+## Using it in Unreal
+
+Not tried in Unreal yet. Units are metres, axes are x, y and z up, as in the rules.
+
+### In `RvMakeAssets`
+
+For each index from 0 to `piece::COUNT - 1`, make the mesh `SM_` + `PieceAt(i).name` from `MakePiece(i).triangles`. Each `Triangle` fits `FShape::Tri` as it is: `p` turns from x to y seen from the side of the normal, and `n` is a normal for each corner.
+
+- Vertex colour: `paint.rgb` (linear, as `MakeMesh` takes it now), and `paint.rough` in alpha. Clamp to 1.
+- UV0: `x = paint.tinted ? 1 : 0` and `y = paint.surface`. The meaning of `x` differs from `M_Model`, so this needs a material of its own, `M_Art`.
+- `M_Art`: colour = vertex colour, times the colour of the instance where `x` is 1. That colour is linear and comes from three floats of custom data for each instance. Metallic is 1 for `Surface::Metal`. `Surface::Lamp` is for lights at night, later. No textures and no transparency. If there is time left over, add fine grain by surface.
+- Triangles of `Surface::Leaf` are flat leaves with one side. Add them twice, the second time turned around with the same normals, and with `bLoose`, as `FShape::Crown` does.
+- `MakeMesh(..., PieceAt(i).leaves)` for the setting of the distance field.
+- Nanite on. All pieces together have about 1.1 million triangles.
+
+### In the game
+
+```cpp
+rv::art::Site site;
+site.body = ...;                 // One of five.
+site.seed = ...;                 // From the place of the house.
+site.frame.o = {x, y, height of the land there};
+site.frame = site.frame.Turned(way to the street, in radians);
+site.left = site.right = false;  // True when a neighbour is closer than about 1.5 m, on the side of -y or y.
+site.front = 3;                  // Metres of garden to the pavement, 0 for none.
+site.ground = ...;               // Height at x, y of the frame, minus frame.o.z.
+for (const rv::art::Placement &p : rv::art::BuildHouse(site)) { ... }
+```
+
+Each `Placement` becomes one instance of the mesh of `p.piece`. Its matrix has the axes `p.frame.x`, `y` and `z` times `p.scale`, and the origin `p.frame.o` in centimetres. `p.tint` goes into the custom data. `BuildHouse` can run on a worker thread. Without `site.ground` the land counts as flat.
+
+Use one instanced component for each piece in each patch of land. A house has about 70 instances. `DetailOf(piece)` says what can be left out far away. To start with, show 3 up to 300 m, 2 up to 1,200 m, and 0 and 1 always. These distances are guesses, to be measured.
+
+Room for each house, in metres. Depth is counted from the middle to the front and to the back, without the roof edge of about half a metre:
+
+| Body | Wide | Front | Back |
+| --- | --- | --- | --- |
+| Gable | 6.0 | 4.4 | 4.2 |
+| Cottage | 9.8 | 3.3 | 3.3 |
+| Merchant | 6.4 | 4.4 | 4.4 |
+| Shop | 8.6 | 4.1 | 4.1 |
+| Corner | 9.4 | 4.3 | 4.5 |
+
+### To measure
+
+`SampleStreet(10, 7)` gives a street of 20 houses with trees and lamps, and `SampleGround(x, y)` its land. It has about 1,400 instances and 5.6 million triangles if all were drawn in full. Placing it many times over gives a town.
+
+### Good to know
+
+- Walls are 30 cm thick and glass is not see-through, for Lumen. Only the shop window is open, with a small room behind it.
+- Walls and roofs are separate meshes, for better distance fields. If a tall house still gets a blurred one, `DistanceFieldResolutionScale` of its walls is the first thing to raise.
+- For later: windows, lamps and lamp glass have their own surface, for lights at night.
