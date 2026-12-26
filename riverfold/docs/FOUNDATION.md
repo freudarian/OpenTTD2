@@ -96,6 +96,7 @@ OpenTTD measures the paid distance in tiles along both axes, so a diagonal trip 
 - In the game: call `Server::Step()` or `Client::Step()` 20 times per second instead of `World::Tick()`, `Execute()` of the server or client instead of that of the world, and show what `TakeEvents()` returns. After `EventKind::NewWorld`, `Client::GetWorld()` is another object.
 - `riverfold_server port=3969 name=... password=...` is a server without a screen. It keeps the game in `server.save`.
 - All players need the same program. Windows and Linux together are not tested.
+- The server can close companies that nobody plays for (`ServerSettings::clean_after` and `clean_empty_after`), as OpenTTD does.
 - Not there yet: finding games in the local network, a public list of servers, and connecting without opening a port in the router.
 - The standard sine of Windows gives different answers on different processors. That is why `src/sim/vec.cpp` has its own.
 

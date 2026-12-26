@@ -25,7 +25,7 @@ using namespace rf;
 
 static constexpr const char *HELP = "players | say TEXT | kick NUMBER | ban NUMBER | pause | go | save | quit";
 
-/** riverfold_server [port=N] [name=TEXT] [password=TEXT] [save=FILE] [seed=N] [width=KM] [height=KM] [climate=N] [clients=N] [companies=N] [autosave=MINUTES] [frames=N] */
+/** riverfold_server [port=N] [name=TEXT] [password=TEXT] [save=FILE] [seed=N] [width=KM] [height=KM] [climate=N] [clients=N] [companies=N] [clean=MONTHS] [clean_empty=MONTHS] [autosave=MINUTES] [frames=N] */
 int main(int argc, char **argv)
 {
 	auto text = [&](const char *name, const char *otherwise) -> std::string {
@@ -75,6 +75,8 @@ int main(int argc, char **argv)
 	settings.dedicated = true;
 	settings.max_clients = static_cast<uint32_t>(std::max(1, number("clients", 25)));
 	settings.max_companies = static_cast<uint32_t>(std::max(1, number("companies", 15)));
+	settings.clean_after = static_cast<uint32_t>(std::max(0, number("clean", 0)));
+	settings.clean_empty_after = static_cast<uint32_t>(std::max(0, number("clean_empty", 0)));
 	net::Server server(*world, settings);
 	std::cout << "Waiting for players on port " << listener->Port() << ". Commands: " << HELP << std::endl;
 

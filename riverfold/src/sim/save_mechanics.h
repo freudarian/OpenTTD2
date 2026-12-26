@@ -36,6 +36,9 @@ constexpr uint32_t FLEET_SAVE_VERSION = 26;
 /** The same for tram tracks. */
 constexpr uint32_t TRAMS_SAVE_VERSION = 27;
 
+/** The same for places to stop, semaphores and services by reliability. */
+constexpr uint32_t STOPS_SAVE_VERSION = 29;
+
 /** Is this the class that reads a save? Only that one can fail. */
 template <typename Tio>
 constexpr bool IS_READER = requires(Tio &io) { io.Fail(); };
@@ -449,6 +452,21 @@ struct MechanicsAccess {
 		}
 	}
 
+	/** Places to stop, semaphores and services by reliability. */
+	template <typename Tio>
+	static void Stops(Tio &io, World &w)
+	{
+		for (auto &[id, t] : w.trains) {
+			for (Order &o : t.orders) io(o.stop);
+			io(t.life.service_percent);
+		}
+		for (auto &[id, s] : w.signals) io(s.semaphore);
+		for (Company &c : w.companies) {
+			io(c.train_service_percent);
+			io(c.road_service_percent);
+		}
+	}
+
 	static bool IsFleetSane(const World &w)
 	{
 		auto is_colour = [](uint8_t c) { return c < 16 || c == Paint::FOLLOW; };
@@ -456,7 +474,7 @@ struct MechanicsAccess {
 			if (!is_colour(g.second_colour)) return false;
 		}
 		return std::all_of(w.companies.begin(), w.companies.end(), [&](const Company &c) {
-			return IsServiceTime(c.train_service_days) && IsServiceTime(c.road_service_days) && c.face.style < ManagerFace::STYLES && std::all_of(c.paint.begin(), c.paint.end(), [&](const Paint &p) { return is_colour(p.colour) && is_colour(p.second); });
+			return IsServiceTime(c.train_service_days) && IsServiceTime(c.road_service_days) && (c.train_service_percent == 0 || IsServicePercent(c.train_service_percent)) && (c.road_service_percent == 0 || IsServicePercent(c.road_service_percent)) && c.face.style < ManagerFace::STYLES && std::all_of(c.paint.begin(), c.paint.end(), [&](const Paint &p) { return is_colour(p.colour) && is_colour(p.second); });
 		});
 	}
 
@@ -512,7 +530,7 @@ struct MechanicsAccess {
 		for (const auto &[id, f] : w.facilities) {
 			if (f.main == INVALID_ID) continue;
 			const auto first = w.facilities.find(f.main);
-			if (first == w.facilities.end() || !f.TakesCargo() || !first->second.IsStation() || first->second.owner != f.owner) return false;
+			if (first == w.facilities.end() || first->second.main != INVALID_ID || (f.kind == FacilityKind::Waypoint ? !first->second.IsWaypoint() : !f.TakesCargo() || !first->second.IsStation()) || first->second.owner != f.owner) return false;
 		}
 		return std::all_of(w.companies.begin(), w.companies.end(), [](const Company &c) { return c.second_colour < 16; });
 	}
@@ -534,7 +552,7 @@ struct MechanicsAccess {
 			const Carrier &t = *carrier;
 			if (t.group != 0 && (!w.groups.contains(t.group) || w.groups.at(t.group).owner != t.owner)) return false;
 			for (const Order &o : t.orders) {
-				if (o.kind >= OrderKind::End || o.depot >= DepotAction::End || o.condition >= OrderCondition::End || o.comparator >= OrderComparator::End) return false;
+				if (o.stop >= StopPlace::End || o.kind >= OrderKind::End || o.depot >= DepotAction::End || o.condition >= OrderCondition::End || o.comparator >= OrderComparator::End) return false;
 				if (o.kind == OrderKind::Conditional && o.jump >= t.orders.size()) return false;
 			}
 			if (t.sharing == 0) continue;
@@ -594,6 +612,7 @@ struct MechanicsAccess {
 			}
 		}
 		if (io.version >= FLEET_SAVE_VERSION) Fleet(io, w);
+		if (io.version >= STOPS_SAVE_VERSION) Stops(io, w);
 		if (io.version >= ESTATE_SAVE_VERSION) return Estate(io, w);
 		for (Company &c : w.companies) c.second_colour = c.colour;
 	}

@@ -55,6 +55,9 @@ struct ServerSettings {
 	uint32_t max_hello = 200;        ///< To get access.
 	uint32_t max_loading = 2400;     ///< To receive and load the world.
 	uint32_t max_lag = 400;
+	/* In months. 0: never. */
+	uint32_t clean_after = 0;        ///< Close a company that nobody played for this long.
+	uint32_t clean_empty_after = 0;  ///< The same for one without vehicles.
 };
 
 class Server {
@@ -135,6 +138,9 @@ private:
 	ClientID next_client = HOST + 1;
 	uint32_t next_number = 1;
 	uint32_t frame = 0;
+	std::map<CompanyID, uint32_t> months_empty;
+	uint64_t cleaned = 0;  ///< Step in which it last looked for companies that nobody plays for.
+	std::vector<CompanyID> Unused();
 	bool paused = false;
 	bool closed = false;
 
