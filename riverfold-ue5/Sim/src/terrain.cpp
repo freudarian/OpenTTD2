@@ -373,7 +373,7 @@ static std::map<int, std::vector<Near>> NearTiles(const std::vector<Corridor> &c
 	std::map<int, std::vector<Near>> lists;
 	for (const Corridor &c : corridors) {
 		for (size_t i = 0; i < c.line.size(); i++) {
-			if (c.old && c.bridge[i]) continue;
+			if (c.old && c.bridge[i] == 1) continue; // Below a bridge the land may change. Above a tunnel it stays.
 			const Vec3 &p = c.line[i];
 			int x0 = TileOf(int(std::floor(p.x - REACH))), x1 = TileOf(int(std::ceil(p.x + REACH)));
 			int y0 = TileOf(int(std::floor(p.y - REACH))), y1 = TileOf(int(std::ceil(p.y + REACH)));

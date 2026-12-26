@@ -89,6 +89,7 @@ public:
 	uint64_t Digest() const;
 	bool Prepare(int tile); ///< Works out the heights of a tile that nobody changed yet. Then changing it takes less time. False: that was done before.
 	std::vector<std::pair<int, TilePtr>> Edited() const;           ///< All land that differs from the map.
+	TilePtr At(int tile) const { return this->tiles[size_t(tile)].load(std::memory_order_acquire); } ///< Null when nobody changed it.
 	void Load(int tile, TilePtr now);                              ///< Only while a game is being loaded.
 	static std::vector<int> TilesAround(const Corridor &corridor);
 

@@ -30,6 +30,7 @@ void World::Merged(uint8_t from, uint8_t to)
 	auto now = std::make_shared<Network>(*this->net);
 	for (const EdgePtr &e : this->net->edges) if (e && e->owner == from) { auto copy = std::make_shared<Edge>(*e); copy->owner = to; now->Replace(copy); }
 	this->net = now;
+	this->again.clear();
 	this->past.clear(); // What was built by the old company cannot be undone for the new one.
 }
 
@@ -58,6 +59,7 @@ void World::Closed(uint8_t company)
 	this->FreeLand(tracks, log);
 	for (const LandChange &c : log) this->changed.push_back(c.tile);
 	for (const EdgePtr &e : tracks) this->scars.MarkAlong(e->line, RulesOf(e->kind).flat + 3, this->woods->month);
+	this->again.clear();
 	this->past.clear();
 }
 

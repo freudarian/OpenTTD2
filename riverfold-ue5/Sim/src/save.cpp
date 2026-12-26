@@ -24,6 +24,7 @@ World::World(std::shared_ptr<const MapPlan> plan) : land(plan), map(std::move(pl
 Result World::Run(uint8_t, const Settle &, const Parallel &)
 {
 	this->past.clear();
+	this->again.clear();
 	Result r;
 	r.ok = true;
 	return r;

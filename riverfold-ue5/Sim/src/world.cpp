@@ -33,7 +33,9 @@ static void Uncover(Terrain &land, const Network &net, const std::set<uint32_t> 
 				const Vec2 middle = (t.a.XY() + t.b.XY() + t.c.XY()) * (1 / 3.0);
 				size_t near = 0;
 				for (size_t i = 1; i < e.line.size(); i++) if ((e.line[i] - middle).Length() < (e.line[near] - middle).Length()) near = i;
-				if (e.bridge[near] != uint8_t(Bed::Tunnel)) beds.push_back({{t.a.x, t.a.y, t.a.z + 0.2}, {t.b.x, t.b.y, t.b.z + 0.2}, {t.c.x, t.c.y, t.c.z + 0.2}});
+				bool mouth = false;
+				for (size_t i = near - std::min<size_t>(near, 1); i < std::min(e.bridge.size(), near + 2); i++) mouth |= e.bridge[i] == uint8_t(Bed::Tunnel);
+				if (!mouth) beds.push_back({{t.a.x, t.a.y, t.a.z + 0.2}, {t.b.x, t.b.y, t.b.z + 0.2}, {t.c.x, t.c.y, t.c.z + 0.2}});
 			}
 			continue;
 		}
@@ -88,7 +90,12 @@ Result World::Do(const Command &command, const Parallel &parallel)
 	if (const EconomyCommand *e = std::get_if<EconomyCommand>(&command.what); this->economy && !e && !this->economy->companies.contains(this->payer)) { Result r; r.message = "This company does not exist."; return r; }
 	this->workers = &parallel;
 	const NetworkPtr before = this->net;
+	const uint64_t made = this->remembered;
+	this->running = &command;
 	Result r = std::visit([&](const auto &c) { return this->Run(command.player, c, parallel); }, command.what);
+	this->running = nullptr;
+	/* After something new, what was undone cannot come back. */
+	if (this->remembered != made && !std::holds_alternative<Redo>(command.what)) this->again.erase(command.player);
 	this->workers = nullptr;
 	/* A bridge changes no land, but trees go away below it. */
 	if (r.ok && before != this->net) for (size_t i = 0; i < std::max(before->edges.size(), this->net->edges.size()); i++) {
@@ -109,8 +116,10 @@ void World::Remember(uint8_t player, Past &&now)
 	auto &list = this->past[player];
 	now.tick = this->tick;
 	now.company = this->payer;
+	if (this->running && !now.tied) now.commands = {*this->running};
+	this->remembered++;
 	list.push_back(std::move(now));
-	if (list.size() > 40) list.pop_front();
+	while (list.size() > 60 || (!list.empty() && list.front().tied)) list.pop_front();
 }
 
 Result World::Run(uint8_t player, const Sculpt &c, const Parallel &parallel)
@@ -151,6 +160,8 @@ Result World::Run(uint8_t player, const Sculpt &c, const Parallel &parallel)
 		Past &before = list.back();
 		before.cost += cost;
 		before.tick = this->tick;
+		if (this->running) before.commands.push_back(*this->running);
+		this->remembered++;
 		for (LandChange &change : log) {
 			auto &all = before.land;
 			auto old = std::find_if(all.begin(), all.end(), [&](const LandChange &o) { return o.tile == change.tile; });
@@ -195,8 +206,33 @@ std::string World::NotYours(uint8_t owner) const
 
 Result World::Run(uint8_t player, const Build &c, const Parallel &parallel)
 {
+	Result r = this->Lay(player, c.draft, parallel);
+	if (c.more.empty() || !r.ok) return r;
+	std::vector<const Draft *> rest;
+	for (const Draft &d : c.more) rest.push_back(&d);
+	if (rest.size() > 30) rest.resize(30);
+	for (const Draft *d : rest) {
+		Result next = this->Lay(player, *d, parallel);
+		if (next.ok) {
+			this->past[player].back().tied = true;
+			r.tiles.insert(r.tiles.end(), next.tiles.begin(), next.tiles.end());
+			r.cost += next.cost;
+			r.end = next.end;
+			continue;
+		}
+		/* All or nothing. */
+		this->TakeBack(player);
+		next.tiles = r.tiles;
+		next.cost = 0;
+		return next;
+	}
+	return r;
+}
+
+Result World::Lay(uint8_t player, const Draft &draft, const Parallel &parallel)
+{
 	Result r;
-	Plan plan = MakePlan(this->land, *this->net, *this->houses, c.draft, this->LookAround({std::shared_ptr<void>(), this->woods.get()}, this->payer).get());
+	Plan plan = MakePlan(this->land, *this->net, *this->houses, draft, this->LookAround({std::shared_ptr<void>(), this->woods.get()}, this->payer).get());
 	if (!plan.ok) { r.message = plan.problem; return r; }
 	if (r.message = this->CannotPay(plan.cost); !r.message.empty()) return r;
 	r.end = plan.line.back();
@@ -312,6 +348,7 @@ Result World::Run(uint8_t player, const Remove &c, const Parallel &parallel)
 		if (r.message = this->CannotPay(cost); !r.message.empty()) return r;
 		Past p;
 		p.building = b;
+		for (int y = (int(b->p.y - LONGEST) + REGION_HALF) / TILE; y <= (int(b->p.y + LONGEST) + REGION_HALF) / TILE; y++) for (int x = (int(b->p.x - LONGEST) + REGION_HALF) / TILE; x <= (int(b->p.x + LONGEST) + REGION_HALF) / TILE; x++) p.ground.push_back({y * TILE_COUNT + x, this->land.At(y * TILE_COUNT + x)});
 		this->scars.Log(&p.scars);
 		this->Demolish(*b);
 		this->scars.Log(nullptr);
@@ -473,6 +510,39 @@ Result World::Run(uint8_t player, const PlaceTrain &c, const Parallel &)
 
 Result World::Run(uint8_t player, const Undo &, const Parallel &)
 {
+	auto &list = this->past[player];
+	/* Things that were built together also go together. */
+	std::vector<Command> commands;
+	for (size_t i = list.size(); i-- > 0;) if (!list[i].tied) { commands = list[i].commands; break; }
+	Result r = this->TakeBack(player);
+	if (r.ok && !commands.empty()) this->again[player].push_back({this->tick, std::move(commands)});
+	return r;
+}
+
+Result World::Run(uint8_t player, const Redo &, const Parallel &parallel)
+{
+	Result r;
+	auto &list = this->again[player];
+	if (list.empty()) { r.message = "There is nothing to do again."; return r; }
+	if (this->map && this->tick - list.back().tick > UNDO_STEPS) { list.clear(); r.message = "It is too late to do this again."; return r; }
+	const Again now = list.back();
+	list.pop_back();
+	for (const Command &c : now.commands) {
+		if (c.company != this->payer) { r.message = "Another company built this."; return r; }
+		this->running = &c;
+		Result next = std::visit([&](const auto &what) { return this->Run(player, what, parallel); }, c.what);
+		r.ok |= next.ok;
+		r.cost += next.cost;
+		r.tiles.insert(r.tiles.end(), next.tiles.begin(), next.tiles.end());
+		r.end = next.end;
+		if (!next.ok) { r.message = next.message; break; }
+	}
+	return r;
+}
+
+/** Undoes the last thing, with everything that is tied to it. */
+Result World::TakeBack(uint8_t player)
+{
 	Result r;
 	auto &list = this->past[player];
 	if (list.empty()) { r.message = "There is nothing to undo."; return r; }
@@ -483,6 +553,10 @@ Result World::Run(uint8_t player, const Undo &, const Parallel &)
 	NetworkPtr back = p.net_before;
 	if (p.net_after && p.net_after != this->net && this->map) back = p.net_after == p.net_before ? this->net : this->net->Without(*p.net_before, *p.net_after);
 	if (p.building) for (const BuildingPtr &o : this->towns->buildings.Near(p.building->p.XY() - Vec2{100, 100}, p.building->p.XY() + Vec2{100, 100})) if (Overlap(*o, *p.building, -0.1)) { r.message = "Something else was built here, so it cannot be undone any more."; return r; }
+	if (p.building) for (uint32_t id : this->net->Near(p.building->p.x - LONGEST, p.building->p.y - LONGEST, p.building->p.x + LONGEST, p.building->p.y + LONGEST)) {
+		const Edge &e = *this->net->GetEdge(id);
+		for (size_t i = 0; i < e.line.size(); i++) if (!e.bridge[i] && p.building->Distance(e.line[i]) < RulesOf(e.kind).side) { r.message = "Something else was built here, so it cannot be undone any more."; return r; }
+	}
 	if ((p.net_after && p.net_after != this->net && (!this->map || !back)) || (p.houses_after && p.houses_after != this->houses)) { r.message = "Something else was built after this, so it cannot be undone any more."; return r; }
 	LayoutPtr platforms = this->stations ? this->stations->Plan() : nullptr;
 	if (p.layout_after) {
@@ -501,14 +575,25 @@ Result World::Run(uint8_t player, const Undo &, const Parallel &)
 	if (!this->land.Restore(p.land, r.tiles)) { r.message = "The land has changed after this, so it cannot be undone any more."; return r; }
 	if (p.net_before) this->net = back;
 	if (p.layout_after) this->Platforms(platforms);
-	if (p.building) { this->Raise(*p.building); this->towns->Count(p.building->town, this->economy->clock.day); }
+	if (p.building) {
+		const bool same = std::all_of(p.ground.begin(), p.ground.end(), [&](const auto &g) { return this->land.At(g.first) == g.second; });
+		if (same) this->Stand(*p.building); else this->Raise(*p.building);
+		this->towns->Count(p.building->town, this->economy->clock.day);
+	}
 	if (p.town) this->towns->Judge(p.town, p.company, -p.opinion);
 	if (p.houses_before) this->houses = p.houses_before;
 	if (this->woods && !p.woods.empty()) { this->woods->Undo(p.woods); this->woods_copy = nullptr; }
 	this->scars.Undo(p.scars);
 	if (this->economy) this->economy->Post(p.company, Row::Building, -(r.cost = -p.cost)); else this->spent += r.cost = -p.cost;
+	const bool tied = p.tied;
 	list.pop_back();
 	r.ok = true;
+	if (tied) {
+		Result rest = this->TakeBack(player);
+		rest.tiles.insert(rest.tiles.end(), r.tiles.begin(), r.tiles.end());
+		rest.cost += r.cost;
+		return rest;
+	}
 	return r;
 }
 

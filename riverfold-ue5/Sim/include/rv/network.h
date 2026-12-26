@@ -134,6 +134,8 @@ using NetworkPtr = std::shared_ptr<const Network>;
 struct House { Vec3 p; float turn, size; uint8_t kind; };
 using HousesPtr = std::shared_ptr<const std::vector<House>>;
 
+constexpr int32_t TRACK_APART = 5500;  ///< Millimetres between two tracks beside each other: room for signals and for two bridges.
+
 /** What the player draws. Whole numbers, so that every computer builds the same. */
 struct Draft {
 	Kind kind = Kind::Road;
@@ -147,9 +149,15 @@ struct Draft {
 	/** Where more than one is possible: as usual, bridges and tunnels as soon as they can, or banks and cuttings as long as they can. */
 	enum class Wish : uint8_t { Usual, Structures, Earth, COUNT } wish = Wish::Usual;
 	bool steady = false;                      ///< One even slope from a to b, through hills and over valleys. Otherwise it follows the land.
+	/** Along tracks that exist, from the place nearest to a to the place nearest to b. A loop leaves that track and joins it again. */
+	enum class Beside : uint8_t { No, Parallel, Loop, COUNT } beside = Beside::No;
+	int32_t apart = TRACK_APART;              ///< Millimetres to the left, seen from a to b. Less than 0: to the right.
+	bool slip = false;                        ///< A curve from one track to the other where they cross. See SlipsAt().
 	bool operator==(const Draft &) const = default;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.a_up, s.b_up, s.has_dir, s.dx, s.dy, s.straight, s.bridge, s.rail, s.wish, s.steady); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.a_up, s.b_up, s.has_dir, s.dx, s.dy, s.straight, s.bridge, s.rail, s.wish, s.steady, s.beside, s.apart, s.slip); }
 };
+/** The curves that let trains change from one track to the other where two tracks cross. One for a single slip, or two. Empty when that is not possible there. Build them with one command. */
+std::vector<Draft> SlipsAt(const Network &net, Vec2 p, bool both, std::string &problem);
 
 /** Where an end of a draft joins something that exists. */
 struct Snap { enum Type : uint8_t { None, AtNode, OnEdge } type = None; uint32_t id = 0; double s = 0; Vec3 p; };
@@ -197,6 +205,8 @@ constexpr double HIGHEST_BRIDGE = 60; ///< Metres above the ground.
 inline double TreeRoom(Kind kind) { return RulesOf(kind).flat + 3; } ///< Trees closer to the middle of a line have to go.
 /** Works out what a draft would build. The preview and the building use the same plan. Safe on any thread. @param around World::Around(), null in the test region. */
 Plan MakePlan(const Terrain &land, const Network &net, const std::vector<House> &houses, const Draft &draft, const Surroundings *around = nullptr);
+/** Several drafts that belong together, each on top of the ones before it. The heights of the land do not follow yet, so a price can differ a little. */
+std::vector<Plan> MakePlans(const Terrain &land, const Network &net, const std::vector<House> &houses, const std::vector<Draft> &drafts, const Surroundings *around = nullptr);
 bool UpdateCuts(Network &net, uint32_t node); ///< Makes room for a crossing. False if a road is too short.
 Corridor CorridorOf(const Edge &edge);
 

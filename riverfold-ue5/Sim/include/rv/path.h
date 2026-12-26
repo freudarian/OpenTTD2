@@ -27,6 +27,8 @@ public:
 	double Turn() const;           ///< All bends together, in radians.
 	Path Part(double from, double to) const;
 	Path Reversed() const;
+	Path Beside(double left) const; ///< At the same distance everywhere, to the left. Empty when a bend is too tight for it.
+	void Append(const Path &other) { for (const Arc &a : other.arcs) this->Add(a); }
 	std::vector<Vec2> Points(int count) const; ///< At equal distances, with both ends.
 
 	static Path Straight(Vec2 a, Vec2 b);

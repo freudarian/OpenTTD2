@@ -328,9 +328,75 @@ static void TestLines()
 	Check(std::abs(w.Net()->GetEdge(h.edge)->BedSpeed(h.s) - 160 / 3.6) < 1e-9, "and vehicles may go faster");
 }
 
+/** Parallel tracks, loops, crossovers and slips, and doing things again. */
+static void TestBeside()
+{
+	auto map = SmallMap(7, Climate::Mild, 8);
+	World w(Rich(map), Threads);
+	std::string why;
+	Result r;
+	Vec2 a{};
+	for (double y = -3000; y <= 3000 && !r.ok; y += 90) for (double x = -3000; x <= 3000 && !r.ok; x += 90) {
+		a = {x, y};
+		if (w.Net()->Nearest(a, 500, Kind::Road).edge || map->RiverDistance(x, y) < 300 || map->Slope(x, y) > 0.02 || map->Slope(x + 700, y + 100) > 0.02) continue;
+		r = w.Do(Line(Kind::Track, a, a + Vec2{500, 0}), Threads);
+		if (r.ok && !(r = w.Do(Line(Kind::Track, a + Vec2{500, 0}, a + Vec2{900, 200}), Threads)).ok) w.Do({1, Undo{}}, Threads);
+	}
+	Check(r.ok, "a line with a bend " + r.message);
+	const uint64_t before = Undone(w);
+	auto beside = [&](Vec2 from, Vec2 to, Draft::Beside how, int32_t apart) { Command c = Line(Kind::Track, from, to); Draft &d = std::get<Build>(c.what).draft; d.beside = how; d.apart = apart; return c; };
+	/* One movement beside both parts. */
+	const size_t old = w.Net()->edges.size();
+	r = w.Do(beside(a, a + Vec2{900, 200}, Draft::Beside::Parallel, 5500), Threads);
+	Check(r.ok && Healthy(w, why), "a second track beside it " + r.message + why, double(r.cost) / 100);
+	double least = 1e9, most = 0;
+	for (size_t i = old; i < w.Net()->edges.size(); i++) for (Vec2 p : w.Net()->edges[i]->line) { Hit h; for (size_t k = 1; k < old; k++) if (const Edge *e = w.Net()->GetEdge(uint32_t(k)); e && e->kind == Kind::Track) for (size_t s = 0; s <= 1000; s++) h.distance = std::min(h.distance, (e->path.At(e->Length() * double(s) / 1000) - p).Length()); least = std::min(least, h.distance); most = std::max(most, h.distance); }
+	Check(least > 5.49 && most < 5.55, "it keeps its distance in the bend", most);
+	Check(w.Do(beside(a, a + Vec2{900, 200}, Draft::Beside::Parallel, -5500), Threads).ok, "and one on the other side");
+	const uint64_t three = Undone(w);
+	Check(w.Do({1, Undo{}}, Threads).ok && w.Do({1, Undo{}}, Threads).ok && Undone(w) == before, "undo takes both away");
+	r = w.Do({1, Redo{}}, Threads);
+	const Result second = w.Do({1, Redo{}}, Threads);
+	Check(r.ok && second.ok && Undone(w) == three && !w.Do({1, Redo{}}, Threads).ok, "redo brings both back " + r.message + second.message);
+
+	/* From one track to the other with two clicks. */
+	r = w.Do(Line(Kind::Track, a + Vec2{100, 0}, a + Vec2{160, 5.5}), Threads);
+	Check(r.ok && Healthy(w, why), "a crossover " + r.message + why);
+	Check(!w.Do({1, Redo{}}, Threads).ok, "after something new there is nothing to do again");
+	w.Do({1, Undo{}}, Threads); w.Do({1, Undo{}}, Threads); w.Do({1, Undo{}}, Threads);
+
+	r = w.Do(beside(a + Vec2{60, 0}, a + Vec2{440, 0}, Draft::Beside::Loop, 5500), Threads);
+	Check(r.ok && Healthy(w, why), "a passing loop " + r.message + why);
+	int switches = 0;
+	for (const NodePtr &n : w.Net()->nodes) if (n && n->edges.size() == 3 && w.Net()->GetEdge(n->edges[0])->kind == Kind::Track) switches++;
+	Check(switches == 2, "with two switches", switches);
+	w.Do({1, Undo{}}, Threads);
+
+	/* A crossing with curves. */
+	const Vec2 m = a + Vec2{250, 0}, way{Cos(0.35), Sin(0.35)};
+	r = w.Do(Line(Kind::Track, m - way * 200, m + way * 200), Threads);
+	Check(r.ok, "two tracks cross " + r.message);
+	const uint64_t crossed = Undone(w);
+	std::vector<Draft> slips = SlipsAt(*w.Net(), m + Vec2{3, 2}, true, why);
+	Check(slips.size() == 2, "curves are possible here " + why);
+	if (slips.size() == 2) {
+		auto plans = MakePlans(w.land, *w.Net(), *w.Houses(), slips, w.Around().get());
+		r = w.Do({1, Build{slips[0], {slips[1]}}}, Threads);
+		Check(r.ok && plans.size() == 2 && plans[1].ok && Healthy(w, why), "a double slip " + r.message + why, double(r.cost) / 100);
+		switches = 0;
+		for (const NodePtr &n : w.Net()->nodes) if (n && n->edges.size() == 3 && w.Net()->GetEdge(n->edges[0])->kind == Kind::Track) switches++;
+		Check(switches == 4, "with four switches", switches);
+		Check(w.Do({1, Undo{}}, Threads).ok && Undone(w) == crossed, "one undo takes both curves away");
+		Draft wrong = slips[1];
+		wrong.ax += 90000000;
+		r = w.Do({1, Build{slips[0], {wrong}}}, Threads);
+		Check(!r.ok && Undone(w) == crossed, "all or nothing: " + r.message);
+	}
+}
+
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x69c66685133ab888;
+	constexpr uint64_t EXPECTED = 0x8a7b7850c09e0303;
 	uint64_t digest[2];
 	auto map = SmallMap(3);
 	auto play = [&](int k) {
@@ -355,7 +421,7 @@ static void TestSame()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"join", TestJoin}, {"economy", TestEconomy}, {"property", TestProperty}, {"lines", TestLines}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"join", TestJoin}, {"economy", TestEconomy}, {"property", TestProperty}, {"lines", TestLines}, {"beside", TestBeside}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
