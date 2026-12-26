@@ -50,7 +50,7 @@ rv::art::PoseSignal({Kind::Path, Look::Arms, clear, hanging}, frame, out);
 - `ground` gives the height of the land, so that pillars reach it. `free(s)` says whether a pillar may stand there: false above a road, a track or its free room.
 - `style` has the same order as `rv::BridgeKind`, so cast one to the other. `Auto` takes arches of stone when the bridge is more than 4 m high, the bend and slope are gentle, and every pillar is free. Otherwise it takes iron beams, whose pillars move aside for what runs below, up to 9 m. `Stone` gives iron too when the bridge is too bent or short for arches. `stone` tells which it became, and `pillars` where they stand.
 - Call it again when the line, the ground or something below changes. Nothing moves.
-- A road bridge is 6.78 m to each side and a track bridge 2.62 m. Two tracks beside each other need 5.3 m between them, or else their walls overlap. Some kinds need more room: steel lattice 0.5 m more, timber up to 0.7 m, steel arch 1 m, hanging and cables 1.8 m, and tube 0.6 m.
+- A road bridge is 6.78 m to each side and a track bridge 2.62 m. Two tracks beside each other need 5.3 m between them, or else their walls overlap. Some kinds need more room: steel lattice 0.5 m more, timber up to 1 m, steel arch 1 m, hanging and cables 2 m, and tube 0.6 m.
 
 | Kind | What it looks like | Pillars |
 |---|---|---|
