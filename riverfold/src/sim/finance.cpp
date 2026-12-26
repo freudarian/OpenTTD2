@@ -512,7 +512,7 @@ void World::TransferCompany(CompanyID from, CompanyID to)
 		for (auto &[id, v] : this->road_vehicles) {
 			if (v.owner != from) continue;
 			v.owner = to;
-			v.name = (v.IsBus() ? "Bus " : "Truck ") + std::to_string(++this->Owner(to).road_vehicles_bought);
+			v.name = v.Prefix() + std::to_string(++this->Owner(to).road_vehicles_bought);
 		}
 		this->roads.ChangeOwner(from, to);
 		for (auto &[id, f] : this->facilities) {

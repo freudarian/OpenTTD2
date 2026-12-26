@@ -109,10 +109,11 @@ namespace {
 /** Search over the lanes, with the penalties of YAPF. */
 class PathFinder {
 public:
-	PathFinder(const World &world, const std::vector<FacilityID> &targets) : world(world), roads(world.Roads())
+	PathFinder(const World &world, const std::vector<FacilityID> &targets, bool tram) : world(world), roads(world.Roads()), tram(tram)
 	{
 		for (FacilityID id : targets) {
 			const Facility &f = world.Facilities().at(id);
+			if (!this->IsFor(*this->roads.Get(f.road))) continue;
 			this->goals.emplace(f.road, id);
 			this->goal_pos.push_back(f.pos);
 		}
@@ -157,6 +158,7 @@ private:
 	static constexpr double CLIMB_PENALTY = 180;     ///< For each metre. A tile that climbs costs 200 in OpenTTD.
 	static constexpr double CROSSING_PENALTY = 300;
 	static constexpr double STOP_PENALTY = 800;      ///< For driving through a stop.
+	static constexpr double FULL_STOP_PENALTY = 800; ///< More, for a stop that is full of vehicles.
 	static constexpr double TURN_BACK_PENALTY = 1e6; ///< Only when there is no other way.
 
 	/** A lane that can be reached. Its cost is that of the whole lane. */
@@ -184,6 +186,7 @@ private:
 
 	const World &world;
 	const RoadNetwork &roads;
+	const bool tram;
 	std::multimap<RoadID, FacilityID> goals;
 	std::vector<Vec2> goal_pos;
 	std::vector<Visit> visits;
@@ -195,6 +198,20 @@ private:
 		double nearest = 1e18;
 		for (Vec2 p : this->goal_pos) nearest = std::min(nearest, Distance(pos, p));
 		return nearest * PER_METRE;
+	}
+
+	bool IsFor(const Road &road) const { return !this->tram || road.tram; }
+
+	/** Part of a stop that has vehicles on this side of the road, from 0 to 1. */
+	double Occupied(const Road &road, RoadLane lane, const Facility &stop) const
+	{
+		const double from = lane.reversed ? road.Length() - stop.to : stop.from, to = lane.reversed ? road.Length() - stop.from : stop.to;
+		double taken = 0;
+		for (TrainID id : this->world.VehiclesOn(lane)) {
+			const RoadVehicle &v = this->world.RoadVehicles().at(id);
+			taken += std::max(0.0, std::min(v.at, to) - std::max(v.at - v.Spec().length, from));
+		}
+		return std::min(1.0, taken / (to - from));
 	}
 
 	/** Cost of a part of a lane, without the stop at its end. */
@@ -209,7 +226,9 @@ private:
 		}
 		for (auto [it, end] = this->world.RoadFacilitiesOn(lane.road); it != end; ++it) {
 			const Facility &f = this->world.Facilities().at(it->second);
-			if (it->second != goal && f.TakesCargo() && f.from < high && f.to > low) cost += STOP_PENALTY;
+			if (!f.TakesCargo() || f.from >= high || f.to <= low) continue;
+			if (it->second != goal) cost += STOP_PENALTY;
+			cost += FULL_STOP_PENALTY * this->Occupied(road, lane, f);
 		}
 		return cost;
 	}
@@ -249,17 +268,20 @@ private:
 		/* At a dead end, a vehicle turns around on a one-way road too. */
 		const bool dead_end = std::none_of(arms.begin(), arms.end(), [&](RoadID id) {
 			const Road &next = *this->roads.Get(id);
-			return !this->world.HasRoadWorks(id) && ((next.start == node && next.MayDrive(false)) || (next.end == node && next.MayDrive(true)));
+			return !this->world.HasRoadWorks(id) && (!this->tram || id != from.lane.road) && this->IsFor(next) && ((next.start == node && next.MayDrive(false)) || (next.end == node && next.MayDrive(true)));
 		});
 		for (RoadID id : arms) {
 			if (this->world.HasRoadWorks(id)) continue;
 			const Road &next = *this->roads.Get(id);
+			if (!this->IsFor(next)) continue;
 			for (bool reversed : {false, true}) {
 				const RoadLane lane{id, reversed};
 				if (StartOf(next, lane) != node || (!next.MayDrive(reversed) && !(dead_end && lane == from.lane.Back()))) continue;
 				double cost = from.cost;
 				if (lane == from.lane.Back()) {
-					if (arms.size() > 1) cost += TURN_BACK_PENALTY;
+					/* A tram only turns around where its tracks end. */
+					if (this->tram && !dead_end) continue;
+					if (arms.size() > 1 && !this->tram) cost += TURN_BACK_PENALTY;
 				} else if (std::abs(TurnBetween(road, from.lane, next, lane)) > SHARP_TURN) {
 					cost += CURVE_PENALTY;
 				}
@@ -279,9 +301,9 @@ private:
 
 } // namespace
 
-RoadPath FindRoadPath(const World &world, RoadLane lane, double at, const std::vector<FacilityID> &targets, bool both_ways)
+RoadPath FindRoadPath(const World &world, RoadLane lane, double at, const std::vector<FacilityID> &targets, bool both_ways, bool tram)
 {
-	RoadPath path = PathFinder(world, targets).Run(lane, at, both_ways);
+	RoadPath path = PathFinder(world, targets, tram).Run(lane, at, both_ways);
 	if (!both_ways) path.reversed = lane.reversed;
 	return path;
 }
@@ -323,10 +345,11 @@ static Vec3 PointBehind(const World &world, const RoadVehicle &v, double back)
 	return beside(index, at);
 }
 
-RoadVehiclePose PoseOf(const World &world, const RoadVehicle &v)
+/** Place of a part, with its front at a distance behind that of the vehicle. */
+static RoadVehiclePose PoseOfPart(const World &world, const RoadVehicle &v, double before)
 {
 	const VehicleSpec &spec = v.Spec();
-	const double overhang = (spec.length - spec.bogie_spacing) / 2;
+	const double overhang = before + (spec.length / spec.parts - spec.bogie_spacing) / 2;
 	RoadVehiclePose pose;
 	pose.visible = !v.InDepot();
 	if (v.depot == INVALID_ID) {
@@ -340,18 +363,28 @@ RoadVehiclePose PoseOf(const World &world, const RoadVehicle &v)
 	const TrackPose on_road = PoseOnLane(road, v.lane, std::clamp(v.at, 0.0, road.Length()));
 	const Vec2 along = FromHeading(on_road.heading), lane = on_road.pos.Flat() - LeftOf(along) * (world.Settings().drive_left ? -rules::ROAD_LANE : rules::ROAD_LANE);
 	const Vec2 to_shed = depot.pos - on_road.pos.Flat(), into = to_shed * (1 / std::max(Length(to_shed), 0.1));
-	const Vec2 a = lane - along * overhang, d = depot.pos + into * (spec.length / 2);
+	const Vec2 a = lane, d = depot.pos + into * (spec.length / 2);
 	auto point = [&](double t) {
 		if (t < 0) return a + along * (t * Distance(a, d));
 		const double u = 1 - t;
 		const Vec2 b = a + along * 4, c = on_road.pos.Flat() + into * 2;
 		return a * (u * u * u) + b * (3 * u * u * t) + c * (3 * u * t * t) + d * (t * t * t);
 	};
-	const double t = static_cast<double>(v.door) / rules::DEPOT_DOOR_TICKS;
-	const Vec2 front = point(t), rear = point(t - spec.bogie_spacing / std::max(Distance(a, d), 1.0));
+	const double t = static_cast<double>(v.door) / rules::DEPOT_DOOR_TICKS, whole = std::max(Distance(a, d), 1.0);
+	const Vec2 front = point(t - overhang / whole), rear = point(t - (overhang + spec.bogie_spacing) / whole);
 	pose.front = {front.x, on_road.pos.y, front.z};
 	pose.rear = {rear.x, on_road.pos.y, rear.z};
 	return pose;
+}
+
+RoadVehiclePose PoseOf(const World &world, const RoadVehicle &v) { return PoseOfPart(world, v, 0); }
+
+std::vector<RoadVehiclePose> PartsOf(const World &world, const RoadVehicle &v)
+{
+	std::vector<RoadVehiclePose> parts;
+	const VehicleSpec &spec = v.Spec();
+	for (uint8_t i = 0; i < spec.parts; i++) parts.push_back(PoseOfPart(world, v, spec.length / spec.parts * i));
+	return parts;
 }
 
 std::string DescribeRoadVehicle(const World &world, const RoadVehicle &v)
@@ -457,7 +490,7 @@ void World::TickCrossings()
 void World::WreckRoadVehicle(TrainID id, RoadVehicle &v, NewsType cause)
 {
 	/* The driver counts too. */
-	const uint32_t people = 1 + (v.IsBus() ? v.Amount() : 0);
+	const uint32_t people = 1 + (v.vehicles[0].cargo_type == CargoType::Passengers ? v.Amount() : 0);
 	for (Vehicle &part : v.vehicles) {
 		for (const CargoPacket &p : part.cargo) this->wasted[p.cargo] += p.amount;
 		part.cargo.clear();
@@ -543,6 +576,7 @@ bool World::GivesWay(TrainID id, const RoadVehicle &v) const
 void World::TryOvertake(TrainID id, RoadVehicle &v, TrainID leader, double room, double top)
 {
 	const RoadVehicle &u = this->road_vehicles.at(leader);
+	if (v.IsTram() || v.Spec().parts > 1) return;
 	if (u.lane != v.lane || room > 25 || u.at_station != INVALID_ID || u.depot != INVALID_ID || u.overtaking || u.status == TrainStatus::AtCrossing) return;
 	const Road &road = *this->roads.Get(v.lane.road);
 	const double their_speed = u.speed == 0 ? 0 : std::max(u.speed, u.Spec().top_speed / 3.6);
@@ -603,7 +637,7 @@ void World::TickOvertaking(TrainID id, RoadVehicle &v)
 /** Plan the way to a target, a few roads ahead. */
 void World::PlanRoadVehicle(RoadVehicle &v, const std::vector<FacilityID> &targets)
 {
-	const RoadPath path = FindRoadPath(*this, v.lane, v.at, targets, false);
+	const RoadPath path = FindRoadPath(*this, v.lane, v.at, targets, false, v.IsTram());
 	const bool was_lost = std::exchange(v.lost, !path.found);
 	v.target = path.found ? path.target : targets.empty() ? INVALID_ID : targets[0];
 	v.path.assign(path.lanes.begin(), path.lanes.begin() + static_cast<ptrdiff_t>(std::min(path.lanes.size(), rules::ROAD_PATH)));
@@ -651,11 +685,12 @@ static std::optional<std::pair<FacilityID, double>> StopOnTheWay(const World &wo
 	return best;
 }
 
-static std::vector<FacilityID> RoadDepotsOf(const World &world, CompanyID company)
+/** Depots of its company that it can use. */
+static std::vector<FacilityID> RoadDepotsOf(const World &world, const RoadVehicle &v)
 {
 	std::vector<FacilityID> depots;
 	for (const auto &[id, f] : world.Facilities()) {
-		if (f.kind == FacilityKind::RoadDepot && f.owner == company) depots.push_back(id);
+		if (f.kind == FacilityKind::RoadDepot && f.owner == v.owner && (!v.IsTram() || world.Roads().Get(f.road)->tram)) depots.push_back(id);
 	}
 	return depots;
 }
@@ -702,7 +737,7 @@ bool World::TickDepotDoor(TrainID id, RoadVehicle &v, const std::vector<Facility
 	const Road &road = *this->roads.Get(depot.road);
 	RoadLane lane{depot.road, false};
 	const double middle = (depot.from + depot.to) / 2;
-	const RoadPath path = FindRoadPath(*this, lane, middle, targets, true);
+	const RoadPath path = FindRoadPath(*this, lane, middle, targets, true, v.IsTram());
 	lane.reversed = path.reversed;
 	if (!road.MayDrive(lane.reversed)) lane.reversed = !lane.reversed;
 	const double at = lane.reversed ? road.Length() - middle : middle;
@@ -745,14 +780,14 @@ void World::TickRoadVehicle(TrainID id, RoadVehicle &v)
 		v.lost = false;
 	};
 	if (v.to_depot) {
-		targets = RoadDepotsOf(*this, v.owner);
+		targets = RoadDepotsOf(*this, v);
 		if (targets.empty()) v.to_depot = v.life.to_service = false;
 	} else if (has_orders && this->ProcessOrders(v)) {
 		const Order &order = v.orders[v.current_order];
 		depot_order = order.kind == OrderKind::Depot;
 		any_depot = depot_order && order.station == INVALID_ID;
 		if (any_depot) {
-			targets = RoadDepotsOf(*this, v.owner);
+			targets = RoadDepotsOf(*this, v);
 			if (targets.empty()) skip_order();
 		} else {
 			targets = this->PlatformsFor(order.station, v);
@@ -952,6 +987,13 @@ static std::vector<std::pair<RoadLane, double>> PiecesOf(const Road &old, RoadLa
 std::string World::RoadInUse(const std::map<RoadID, Road> &gone, const std::map<RoadID, Road> &added) const
 {
 	for (const auto &[id, road] : gone) {
+		/* Trams need their tracks. */
+		if (road.tram && std::any_of(added.begin(), added.end(), [&road](const auto &a) { return a.second.shape == road.shape && !a.second.tram; })) {
+			for (const auto &[vehicle, v] : this->road_vehicles) {
+				if (!v.IsTram()) continue;
+				if (v.lane.road == id || std::any_of(v.behind.begin(), v.behind.end(), [id](RoadLane l) { return l.road == id; })) return "There is a tram on these tracks.";
+			}
+		}
 		if (std::any_of(added.begin(), added.end(), [&road](const auto &a) { return a.second.shape == road.shape; })) continue;
 		const FacilityID f = RoadFacilityAt(*this, id, 0, road.Length());
 		if (f != INVALID_ID) return this->facilities.at(f).name + " stands on this road.";
@@ -991,6 +1033,7 @@ void World::FollowRoads(const std::map<RoadID, Road> &gone, const std::map<RoadI
 
 	auto is_gone = [&gone](RoadLane lane) { return gone.contains(lane.road); };
 	for (auto &[id, v] : this->road_vehicles) {
+		if (v.IsTram() && std::any_of(v.path.begin(), v.path.end(), [&added](RoadLane l) { return added.contains(l.road) && !added.at(l.road).tram; })) v.path.clear();
 		if (std::any_of(v.path.begin(), v.path.end(), is_gone)) {
 			std::vector<RoadLane> path;
 			for (RoadLane l : std::exchange(v.path, {})) {
@@ -1046,7 +1089,7 @@ void World::PlanRoadService(RoadVehicle &v)
 {
 	/* Whoever gives a depot order wants to decide about it. */
 	if (v.to_depot || v.HasDepotOrder() || !this->NeedsService(v)) return;
-	const RoadPath path = FindRoadPath(*this, v.lane, v.at, RoadDepotsOf(*this, v.owner), false);
+	const RoadPath path = FindRoadPath(*this, v.lane, v.at, RoadDepotsOf(*this, v), false, v.IsTram());
 	const uint64_t late = (this->tick - v.life.serviced) / (uint64_t{v.life.service_days} * calendar::DAY);
 	if (path.found && path.cost <= rules::ROAD_SERVICE_DETOUR * static_cast<double>(late)) v.to_depot = v.life.to_service = true;
 }
@@ -1086,9 +1129,9 @@ CommandResult World::SendRoadVehicleToDepot(RoadVehicle &v)
 {
 	if (v.wreck_ticks > 0) return {"This vehicle was hit by a train."};
 	if (v.InDepot()) return {"It is in the depot already."};
-	const std::vector<FacilityID> depots = RoadDepotsOf(*this, v.owner);
+	const std::vector<FacilityID> depots = RoadDepotsOf(*this, v);
 	if (depots.empty()) return {"You have no road depot yet."};
-	if (!FindRoadPath(*this, v.lane, v.at, depots, false).found) return {"No road leads to a depot of yours."};
+	if (!FindRoadPath(*this, v.lane, v.at, depots, false, v.IsTram()).found) return {"No road leads to a depot of yours."};
 	v.to_depot = v.running = true;
 	v.life.to_service = false;
 	return {};
@@ -1098,7 +1141,8 @@ CommandResult World::Run(const BuyRoadVehicle &command, CompanyID company)
 {
 	auto depot = this->facilities.find(command.depot);
 	if (depot == this->facilities.end() || depot->second.kind != FacilityKind::RoadDepot || depot->second.owner != company) return {"Choose one of your road depots first."};
-	if (!IsRoadVehicle(command.kind)) return {"This is not a bus or truck."};
+	if (!IsRoadVehicle(command.kind)) return {"This is not a bus, truck or tram."};
+	if (GetVehicleSpec(command.kind).tram && !this->roads.Get(depot->second.road)->tram) return {"There are no tram tracks at this depot."};
 	if (!this->CanBuyModel(command.kind, company)) return {"This model is not for sale."};
 	if (std::count_if(this->road_vehicles.begin(), this->road_vehicles.end(), [company](const auto &v) { return v.second.owner == company; }) >= this->settings.max_road_vehicles) return {"You have the most buses and trucks that a company can have."};
 	const Money price = this->ModelPrice(command.kind);
@@ -1107,7 +1151,7 @@ CommandResult World::Run(const BuyRoadVehicle &command, CompanyID company)
 	RoadVehicle v;
 	v.owner = company;
 	v.vehicles.push_back(this->MakeVehicle(command.kind));
-	v.name = (v.IsBus() ? "Bus " : "Truck ") + std::to_string(++this->Owner(company).road_vehicles_bought);
+	v.name = v.Prefix() + std::to_string(++this->Owner(company).road_vehicles_bought);
 	v.lane = {depot->second.road, false};
 	v.at = (depot->second.from + depot->second.to) / 2;
 	v.depot = command.depot;
@@ -1129,6 +1173,7 @@ CommandResult World::Run(const TurnRoadVehicle &command, CompanyID company)
 	if (it == this->road_vehicles.end() || it->second.owner != company) return {"There is no vehicle."};
 	RoadVehicle &v = it->second;
 	if (!v.running || v.wreck_ticks > 0 || v.depot != INVALID_ID || v.at_station != INVALID_ID) return {"It can only turn around while it drives."};
+	if (v.IsTram()) return {"Trams only turn around where their tracks end."};
 	if (!this->roads.Get(v.lane.road)->MayDrive(!v.lane.reversed)) return {"This is a one-way road."};
 	v.turn_back = true;
 	return {};

@@ -567,6 +567,7 @@ CommandResult World::Run(const ReplaceModel &command, CompanyID company)
 	if (command.rule.from == command.rule.to) return {};
 	if (IsRoadVehicle(command.rule.from) != IsRoadVehicle(command.rule.to)) return {"A road vehicle cannot take the place of a train."};
 	const VehicleSpec &from = GetVehicleSpec(command.rule.from), &to = GetVehicleSpec(command.rule.to);
+	if (from.tram != to.tram) return {"Only a tram can take the place of a tram."};
 	if (from.IsEngine() != to.IsEngine()) return {"A locomotive cannot take the place of a wagon."};
 	if (from.capacity > 0 && (to.capacity == 0 || from.cargo != to.cargo)) return {"The new model does not carry the same cargo."};
 	if (!this->CanBuyModel(command.rule.to, company)) return {"This model is not for sale."};

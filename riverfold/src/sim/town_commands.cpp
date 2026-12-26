@@ -13,12 +13,19 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 
 namespace rf {
 
 static constexpr size_t MAX_NAME = 31;
 
 static constexpr const char *NAME_LENGTH = "Choose a name of 1 to 31 characters.";
+
+/** Also false for a place that is not a number. */
+static bool IsOnMap(const Terrain &terrain, Vec2 pos)
+{
+	return pos.x >= 0 && pos.z >= 0 && pos.x <= terrain.SizeX() && pos.z <= terrain.SizeZ();
+}
 
 CommandResult World::Run(const RenameTown &command, CompanyID)
 {
@@ -28,6 +35,16 @@ CommandResult World::Run(const RenameTown &command, CompanyID)
 	if (std::any_of(this->towns.begin(), this->towns.end(), [&](const auto &t) { return t.first != command.town && t.second.name == command.name; })) return {"There is already a town with this name."};
 	it->second.name = command.name;
 	return {};
+}
+
+HouseID World::HouseAt(Vec2 pos) const
+{
+	for (HouseID id : this->HousesNear(pos, pos)) {
+		const House &house = this->houses.at(id);
+		const Vec2 rel = pos - house.pos, along = FromHeading(house.heading), half = GetHouseSpec(house.type).half_size;
+		if (std::abs(Dot(rel, along)) <= half.x && std::abs(Dot(rel, LeftOf(along))) <= half.z) return id;
+	}
+	return INVALID_ID;
 }
 
 CommandResult World::Run(const PlaceHouse &command, CompanyID)
@@ -45,27 +62,42 @@ CommandResult World::Run(const PlaceHouse &command, CompanyID)
 	house.pos = command.pos;
 	house.keep = command.keep;
 	house.height = this->terrain.HeightAt(command.pos);
+	const HouseID old_id = command.replace ? this->HouseAt(command.pos) : INVALID_ID;
+	const House old = old_id != INVALID_ID ? this->houses.at(old_id) : House{};
 	const RoadNetwork::Place street = this->roads.Closest(command.pos, 60);
-	if (street.road != INVALID_ID) {
+	if (old_id != INVALID_ID) {
+		if (GetHouseSpec(old.type).special == HouseSpec::Special::Statue) return {"This statue belongs to a company."};
+		/* With its front along the same street. */
+		house.heading = old.heading;
+		house.height = old.height;
+		house.pos = old.pos + LeftOf(FromHeading(old.heading)) * (spec.half_size.z - GetHouseSpec(old.type).half_size.z);
+	} else if (street.road != INVALID_ID) {
 		const TrackPose pose = this->roads.Get(street.road)->At(street.at);
 		house.heading = Cross(FromHeading(pose.heading), command.pos - pose.pos.Flat()) > 0 ? pose.heading : WrapAngle(pose.heading + PI);
 	}
 	house.town = TownNear(*this, house.pos, 1e9);
+
+	/* The old house must not be in the way, but comes back when the new one does not fit. */
+	if (old_id != INVALID_ID) this->RemoveHouse(old_id);
+	auto fail = [&](const char *error) -> CommandResult {
+		if (old_id != INVALID_ID) this->AddHouse(old_id, old);
+		return {error};
+	};
 	double steepest = 0;
 	const bool free = ForSamplesInBox(this->terrain, house.pos, house.heading, spec.half_size + Vec2{1, 1}, [&](int x, int z) {
 		const uint32_t index = this->terrain.Index(x, z);
 		steepest = std::max(steepest, std::abs(this->terrain.SampleHeight(x, z) - house.height));
 		return !this->IsLocked(index) && !this->IsRiver(index);
 	});
-	if (!free || TownBuilder(*this, house.town).IsCovered(house.pos, Length(spec.half_size)) || this->LandOwnerNear(house.pos, Length(spec.half_size), 0) != 0) return {"Something is in the way."};
-	if (steepest > 4.5) return {"The ground is too steep here."};
+	if (!free || TownBuilder(*this, house.town).IsCovered(house.pos, Length(spec.half_size)) || this->LandOwnerNear(house.pos, Length(spec.half_size), 0) != 0) return fail("Something is in the way.");
+	if (steepest > 4.5) return fail("The ground is too steep here.");
 
+	Edit edit;
+	PadPlan pad = PlanPad(*this, house.pos, house.heading, spec.half_size, house.height);
+	if (pad.gap > rules::HOUSE_MAX_GAP) return fail("The ground is too steep here.");
 	house.variant = static_cast<uint8_t>(this->Random());
 	house.stage = placing == HousePlacing::Finished ? House::STAGES : 0;
 	house.built = this->tick;
-	Edit edit;
-	PadPlan pad = PlanPad(*this, house.pos, house.heading, spec.half_size, house.height);
-	if (pad.gap > rules::HOUSE_MAX_GAP) return {"The ground is too steep here."};
 	edit.terrain = std::move(pad.terrain);
 	edit.trees = TreesNear(*this, house.pos, house.heading, spec.half_size, 2.5);
 	this->ApplyEdit(edit, true);
@@ -75,6 +107,34 @@ CommandResult World::Run(const PlaceHouse &command, CompanyID)
 	this->redo_stack.clear();
 	this->revision++;
 	return {{}, 0, id};
+}
+
+CommandResult World::Run(const PlaceHouses &command, CompanyID company)
+{
+	if (command.type >= CountHouseSpecs()) return {"This house is not possible."};
+	const Vec2 half = GetHouseSpec(command.type).half_size;
+	if (std::max(half.x, half.z) > scale::METRES_PER_TILE / 2) return {"This house is too big to place more than one at a time."};
+	if (!IsOnMap(this->terrain, command.from) || !IsOnMap(this->terrain, command.to)) return {"This is outside the map."};
+	const Vec2 low{std::min(command.from.x, command.to.x), std::min(command.from.z, command.to.z)}, high{std::max(command.from.x, command.to.x), std::max(command.from.z, command.to.z)};
+	const int64_t columns = static_cast<int64_t>((high.x - low.x) / scale::METRES_PER_TILE) + 1, rows = static_cast<int64_t>((high.z - low.z) / scale::METRES_PER_TILE) + 1;
+	if (columns * rows > rules::HOUSES_AT_ONCE) return {"This is too much land in one go."};
+	CommandResult last{"There is no room for houses here."};
+	bool any = false;
+	std::set<HouseID> placed; // Do not replace what is new.
+	for (int64_t z = 0; z < rows; z++) {
+		for (int64_t x = 0; x < columns; x++) {
+			const Vec2 pos = low + Vec2{static_cast<double>(x), static_cast<double>(z)} * scale::METRES_PER_TILE;
+			if (placed.contains(this->HouseAt(pos))) continue;
+			CommandResult result = this->Run(PlaceHouse{command.type, pos, command.keep, command.replace}, company);
+			if (result.Succeeded()) {
+				placed.insert(result.id);
+				any = true;
+			} else {
+				last = std::move(result);
+			}
+		}
+	}
+	return any ? CommandResult{} : last;
 }
 
 CommandResult World::Run(const ExpandTown &command, CompanyID)
@@ -123,6 +183,7 @@ CommandResult World::Run(const SetRoadDirection &command, CompanyID company)
 	if (road->town != INVALID_ID) return {"This street belongs to a town."};
 	if (this->HasRoadWorks(command.road)) return {"There are road works here. Wait until they are done."};
 	if (road->owner != 0 && road->owner != company) return {"This road belongs to another company."};
+	if (road->tram && command.one_way != 0) return {"A road with tram tracks cannot be one-way."};
 	if (command.one_way < -1 || command.one_way > 1) return {"This direction is not possible."};
 	Edit edit;
 	edit.company = company;
@@ -135,6 +196,30 @@ CommandResult World::Run(const SetRoadDirection &command, CompanyID company)
 	edit.added_roads.emplace(command.road, std::move(changed));
 	this->Commit(std::move(edit));
 	return {};
+}
+
+CommandResult World::Run(const SetTramTracks &command, CompanyID company)
+{
+	const Road *road = this->roads.Get(command.road);
+	if (road == nullptr) return {"There is no road here."};
+	if (road->tram == command.tram) return {command.tram ? "This road already has tram tracks." : "This road has no tram tracks."};
+	if (this->HasRoadWorks(command.road)) return {"There are road works here. Wait until they are done."};
+	if (command.tram && road->one_way != 0) return {"A one-way road cannot have tram tracks."};
+	if (!command.tram && road->tram_owner != 0 && road->tram_owner != company) return {"The tram tracks here belong to another company."};
+	Edit edit;
+	edit.company = company;
+	edit.removed_roads.emplace(command.road, *road);
+	Road changed = *road;
+	changed.tram = command.tram;
+	changed.tram_owner = command.tram ? company : CompanyID{0};
+	edit.added_roads.emplace(command.road, std::move(changed));
+	if (std::string problem = this->RoadInUse(edit.removed_roads, edit.added_roads); !problem.empty()) return {std::move(problem)};
+	const double price = command.tram ? rules::ROAD_PER_METRE * rules::TRAM_PER_METRE_FACTOR : rules::ROAD_DEMOLITION_PER_METRE;
+	const Money cost = this->mode == GameMode::Creative ? 0 : this->ConstructionPrice(static_cast<Money>(std::llround(road->Length() * price)));
+	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
+	edit.cost = cost;
+	this->Commit(std::move(edit));
+	return {{}, cost, command.road};
 }
 
 void World::TouchBlock(uint32_t block)
@@ -190,8 +275,7 @@ CommandResult World::Run(const PlantTrees &command, CompanyID company)
 	constexpr size_t MOST = 4;
 	const Climate climate = this->land->Settings() != nullptr ? this->land->Settings()->climate : Climate::Temperate;
 	if (command.kind != 255 && command.kind >= LAND_TREE_KINDS) return {"This kind of tree is not possible."};
-	const double sides[] = {command.from.x, command.from.z, command.to.x, command.to.z};
-	if (std::any_of(std::begin(sides), std::end(sides), [&](double v) { return !(v >= 0 && v <= std::max(this->terrain.SizeX(), this->terrain.SizeZ())); })) return {"This is outside the map."};
+	if (!IsOnMap(this->terrain, command.from) || !IsOnMap(this->terrain, command.to)) return {"This is outside the map."};
 	const int x0 = static_cast<int>(std::min(command.from.x, command.to.x) / TILE), x1 = static_cast<int>(std::max(command.from.x, command.to.x) / TILE);
 	const int z0 = static_cast<int>(std::min(command.from.z, command.to.z) / TILE), z1 = static_cast<int>(std::max(command.from.z, command.to.z) / TILE);
 	if (static_cast<int64_t>(x1 - x0 + 1) * (z1 - z0 + 1) > rules::TREES_AT_ONCE) return {"This is too much land in one go."};

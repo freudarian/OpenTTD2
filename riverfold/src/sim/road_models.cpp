@@ -29,6 +29,16 @@ static constexpr VehicleSpec BusSpec(const char *name, uint8_t climates, int yea
 	return spec;
 }
 
+/** Trams are longer than buses, and run on tracks in the road. OpenTTD has no models of its own, so the values are ours. */
+static constexpr VehicleSpec TramSpec(const char *name, int year, uint8_t parts, double length, double speed, uint32_t capacity, double tonnes, double horsepower, int64_t cost, int64_t running)
+{
+	VehicleSpec spec = RoadVehicleSpec(name, CargoType::Passengers, year, 50, length, speed, capacity, tonnes, horsepower, cost, running, 25);
+	spec.tram = true;
+	spec.parts = parts;
+	spec.bogie_spacing = length / parts * 0.55;
+	return spec;
+}
+
 /** Three generations of trucks for one cargo. */
 #define TRUCKS(first, second, third, cargo, load1, load2, load3, cost1, cost2, cost3, year2, year3) \
 	RoadVehicleSpec(first, cargo, 1935, 55, 7.5, 48, load1, 9.5, 120, cost1, 90), \
@@ -76,6 +86,9 @@ const VehicleSpec &GetRoadVehicleSpec(VehicleKind kind)
 		TRUCKS("Badger fizzy drink truck", "Marten fizzy drink truck", "Otter fizzy drink truck", CargoType::FizzyDrinks, 17, 19, 22, 117, 147, 157, 1975, 2018),
 		TRUCKS("Badger plastic truck", "Marten plastic truck", "Otter plastic truck", CargoType::Plastic, 17, 19, 22, 117, 147, 157, 1976, 2010),
 		TRUCKS("Badger bubble truck", "Marten bubble truck", "Otter bubble truck", CargoType::Bubbles, 17, 19, 22, 117, 147, 157, 1977, 2010),
+		TramSpec("Wagtail tram", 1925, 1, 12, 48, 50, 14, 100, 170, 110),
+		TramSpec("Kingfisher tram", 1960, 2, 18, 72, 90, 24, 260, 240, 190),
+		TramSpec("Avocet tram", 1992, 3, 27, 88, 150, 38, 600, 330, 300),
 	};
 	constexpr size_t FIRST = static_cast<size_t>(FIRST_ROAD_KIND), LATER = static_cast<size_t>(FIRST_LATER_TRUCK);
 	constexpr size_t COUNT = static_cast<size_t>(AFTER_ROAD_KINDS) - FIRST;

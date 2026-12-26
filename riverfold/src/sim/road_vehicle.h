@@ -75,7 +75,10 @@ struct RoadVehicle : Carrier {
 	uint32_t wreck_ticks = 0;     ///< Time since it was hit by a train, or 0.
 	FacilityID last_stop = INVALID_ID; ///< Where it stopped last. It does not call there again on its way.
 
-	bool IsBus() const { return this->vehicles[0].cargo_type == CargoType::Passengers; }
+	bool IsTram() const { return this->Spec().tram; }
+	bool IsBus() const { return !this->IsTram() && this->vehicles[0].cargo_type == CargoType::Passengers; }
+	/** Name for a new one, without its number. */
+	const char *Prefix() const { return this->IsTram() ? "Tram " : this->IsBus() ? "Bus " : "Truck "; }
 	bool InDepot() const { return this->depot != INVALID_ID && this->door == rules::DEPOT_DOOR_TICKS; }
 	bool OnRoad() const { return this->depot == INVALID_ID; }
 	const VehicleSpec &Spec() const { return GetVehicleSpec(this->vehicles[0].kind); }
@@ -89,6 +92,9 @@ struct RoadVehiclePose {
 };
 
 RoadVehiclePose PoseOf(const World &world, const RoadVehicle &vehicle);
+
+/** Places of all its parts, from the front. PoseOf() gives the first one. */
+std::vector<RoadVehiclePose> PartsOf(const World &world, const RoadVehicle &vehicle);
 
 /** Where all vehicles are, so that each one only looks at those around it. It follows from the vehicles, and is not saved. */
 class RoadTraffic {
@@ -120,8 +126,9 @@ struct RoadPath {
 /**
  * Find the best way to one of some stops or depots. If there is none, go as close as possible.
  * @param both_ways May it start in both directions?
+ * @param tram Only use roads with tram tracks, and only turn around at their ends.
  */
-RoadPath FindRoadPath(const World &world, RoadLane lane, double at, const std::vector<FacilityID> &targets, bool both_ways);
+RoadPath FindRoadPath(const World &world, RoadLane lane, double at, const std::vector<FacilityID> &targets, bool both_ways, bool tram = false);
 
 /** Distance along a lane at which the front of a vehicle must stop for a stop or depot. */
 double StopOnLane(const World &world, const Facility &facility, RoadLane lane);

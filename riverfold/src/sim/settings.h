@@ -34,6 +34,13 @@ enum class BreakdownLevel : uint8_t { None, Reduced, Normal, End };
 /** Level of a group of prices. OpenTTD: low, medium and high. */
 enum class PriceLevel : uint8_t { Low, Medium, High, End };
 
+/** How houses make passengers and mail, like TownCargoGenMode in OpenTTD. */
+enum class TownCargoGeneration : uint8_t {
+	Quadratic, ///< The original way: twice the people in a house make four times the cargo.
+	Even,      ///< In proportion to the people.
+	End
+};
+
 /** How much a council puts up with, like TownCouncilAttitude in OpenTTD. */
 enum class CouncilMood : uint8_t { Lenient, Tolerant, Hostile, Permissive, End };
 
@@ -80,6 +87,7 @@ struct GameSettings {
 	PriceLevel construction_costs = PriceLevel::Medium; ///< Of everything that is built, bought and demolished.
 	PriceLevel running_costs = PriceLevel::Medium;      ///< Of vehicles and networks.
 	uint16_t town_cargo = 100;      ///< Per cent of what towns normally make.
+	TownCargoGeneration town_cargo_mode = TownCargoGeneration::Even;
 	uint16_t industry_cargo = 100;  ///< The same for industries.
 	uint8_t cargo_aging = 100;      ///< Per cent of the normal loss of income for each day in transit.
 	uint8_t feeder_share = 75;      ///< Per cent of the income of a leg that a vehicle gets when it transfers cargo.
@@ -99,7 +107,7 @@ enum class SettingID : uint8_t {
 	Breakdowns, NeverExpire, Disasters, EndYear, CostlyNetworks, InfiniteMoney,
 	TownGrowth, Councils, TownStreets, TownCrossings, CrossCompetitors, FoundTowns, PlaceHouses, Bribes, ExclusiveRights, PayForBuildings, PayForRoadWorks, DriveLeft,
 	ConstructionCosts, RunningCosts, TownCargo, IndustryCargo, CargoAging, FeederShare, MaxTrains, MaxRoadVehicles, ServiceWithoutBreakdowns, ImprovedLoading, StationSpread, FreightWeight,
-	SeveralIndustries, OnlyRawIndustries, TreesSpread, End
+	SeveralIndustries, OnlyRawIndustries, TreesSpread, TownCargoMode, End
 };
 
 /** Set a value. @return False if it is out of range. */
