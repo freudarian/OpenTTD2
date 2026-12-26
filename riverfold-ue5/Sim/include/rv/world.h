@@ -76,6 +76,7 @@ public:
 	static constexpr double STEP = 0.05;
 	static constexpr int MONTH = 1522;       ///< Steps in a month: a year lasts about 15 minutes.
 	static constexpr int64_t PLANT_PRICE = 2500; ///< Cents for one tree.
+	static constexpr int UNDO_STEPS = 1200;  ///< So long something can be undone: a minute of play. Pausing does not count.
 	Terrain land;
 	std::vector<Train> trains;  ///< The first one belongs to the region, the others to players.
 	Vec2 town;
@@ -93,7 +94,7 @@ public:
 	HousesPtr Houses() const { return this->houses; }
 	std::shared_ptr<const MapPlan> Map() const { return this->map; } ///< Null in the test region.
 	std::shared_ptr<const Woods> Trees() const;           ///< Null in the test region. Ask on the thread of the game, then read it on any thread.
-	std::shared_ptr<const Surroundings> Around() const;   ///< For MakePlan. Null in the test region. The same rule about threads.
+	std::shared_ptr<const Surroundings> Around(uint8_t company = 1) const; ///< For MakePlan, as this company would build. Null in the test region. The same rule about threads.
 	const Economy *Money() const { return this->economy.get(); } ///< Industries, companies and the calendar. Null in the test region.
 	const Towns *Cities() const { return this->towns.get(); } ///< All towns. Null in the test region.
 	const Stations *Stops() const { return this->stations.get(); } ///< Stations and lines. Null in the test region.
@@ -111,6 +112,7 @@ private:
 		NetworkPtr net_before, net_after;
 		HousesPtr houses_before, houses_after;
 		int64_t cost = 0;
+		uint64_t tick = 0;
 		uint8_t company = 1;
 		LayoutPtr layout_before, layout_after;
 		BuildingPtr building;                            ///< That was removed.
@@ -190,7 +192,11 @@ private:
 	void Closed(uint8_t company) override;
 	uint8_t payer = 1;                                   ///< The company of the command that is running.
 	const Parallel *workers = nullptr;                   ///< Of the command that is running.
-	std::shared_ptr<Surroundings> LookAround(std::shared_ptr<const Woods> trees) const;
+	std::shared_ptr<Surroundings> LookAround(std::shared_ptr<const Woods> trees, uint8_t company) const;
+	std::string NotYours(uint8_t owner) const;           ///< Why the company that acts cannot change this. Empty when it can.
+	void DropEdge(Network &net, const Edge &edge, std::vector<uint32_t> &touched) const;
+	void FreeLand(const std::vector<EdgePtr> &gone, std::vector<LandChange> &log);
+	int64_t EarthPrice(const std::vector<LandChange> &log) const;
 	std::vector<Corridor> PadsNear(Vec2 low, Vec2 high) const;
 	bool FreeForTree(Vec2 p) const;
 	static constexpr int WOOD_PARTS = 31;                ///< The woods of a map take so many steps for a month, so that none takes long.

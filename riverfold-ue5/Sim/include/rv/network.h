@@ -43,6 +43,7 @@ struct Edge {
 	std::vector<uint8_t> bridge;      ///< Not 0 where it does not lie on the ground.
 	std::vector<double> crossings;    ///< Distances where a road crosses a track at the same height.
 	double cut_a = 0, cut_b = 0;      ///< Crossings of roads take the first and the last part.
+	uint8_t owner = 0;                ///< Company. 0: a town, or nobody.
 
 	double Length() const { return this->path.length; }
 	double Spacing() const { return this->path.length / (this->line.size() - 1); }
@@ -71,7 +72,7 @@ public:
 
 	/* For a network that is not in the world yet. */
 	uint32_t AddNode(Vec3 p);
-	uint32_t AddEdge(Kind kind, uint32_t a, uint32_t b, const Path &path, const std::vector<double> &z, const std::vector<uint8_t> &bridge);
+	uint32_t AddEdge(Kind kind, uint32_t a, uint32_t b, const Path &path, const std::vector<double> &z, const std::vector<uint8_t> &bridge, uint8_t owner = 0);
 	/** Divides an edge at some distances. Gives the new nodes, and the parts in order from a to b. */
 	void Split(uint32_t id, const std::vector<double> &at, std::vector<uint32_t> &nodes, std::vector<uint32_t> &parts);
 	void RemoveEdge(uint32_t id);  ///< Also removes nodes that nothing uses any more.
@@ -141,6 +142,8 @@ Target FindTarget(const Network &net, const std::vector<House> &houses, Vec2 p, 
 
 Snap FindSnap(const Network &net, Kind kind, Vec2 p);
 constexpr int64_t TREE_PRICE = 4000;  ///< Cents to fell one tree.
+constexpr int64_t EARTH_PRICE = 1200; ///< Cents for one cubic metre. The same with a brush, so that shaping the land first makes no line cheaper.
+constexpr double HIGHEST_BRIDGE = 60; ///< Metres above the ground.
 inline double TreeRoom(Kind kind) { return RulesOf(kind).flat + 3; } ///< Trees closer to the middle of a line have to go.
 /** Works out what a draft would build. The preview and the building use the same plan. Safe on any thread. @param around World::Around(), null in the test region. */
 Plan MakePlan(const Terrain &land, const Network &net, const std::vector<House> &houses, const Draft &draft, const Surroundings *around = nullptr);

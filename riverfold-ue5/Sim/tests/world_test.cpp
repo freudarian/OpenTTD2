@@ -91,11 +91,13 @@ static void TestJoin()
 	Check(before->Count(wood, 100) > w.Trees()->Count(wood, 100) && w.Bare().At(wood.x, wood.y, 0) == 1, "an old copy of the woods stays as it was, and the earth is bare");
 	Check(w.Do({1, Undo{}}, Threads).ok && Undone(w) == start && Cash(w) == cash, "undo brings back land, trees, earth and money");
 
-	/* Undo after some months, when other trees have grown. */
+	/* Undo when a new month has come, and other trees have grown. After more than a minute it is too late. */
+	while (w.tick % World::MONTH != World::MONTH - 500) w.Step();
 	w.Do(road, Threads);
-	int count = before->Count(wood, 100);
-	for (int i = 0; i < 40 * World::MONTH; i++) w.Step();
-	Check(w.Trees()->month == 40 && w.Do({1, Undo{}}, Threads).ok && std::abs(w.Trees()->Count(wood, 100) - count) < 12, "undo after three years gives the trees back too", w.Trees()->Count(wood, 100) - count);
+	const int month = w.Trees()->month, count = before->Count(wood, 100);
+	for (int i = 0; i < 1000; i++) w.Step();
+	Check(w.Trees()->month == month + 1 && w.Do({1, Undo{}}, Threads).ok && std::abs(w.Trees()->Count(wood, 100) - count) < 12, "undo in the next month gives the trees back too", w.Trees()->Count(wood, 100) - count);
+	for (int i = 0; i < 12 * World::MONTH; i++) w.Step();
 	Check(w.Bare().At(wood.x, wood.y, w.Trees()->month) == 0, "the earth is green again after ten months");
 
 	Vec2 open = w.town + Vec2{0, 400};
@@ -162,6 +164,73 @@ static void TestEconomy()
 }
 
 /** Wild building on new maps in every climate. */
+/** Who owns what, what digging costs, and how long undo works. */
+static void TestProperty()
+{
+	auto map = SmallMap(7);
+	World w(Rich(map), Threads);
+	w.Do({2, EconomyCommand{StartCompany{}}, 2}, Threads);
+	const Economy &e = *w.Money();
+	/* A flat dry place without streets. */
+	Vec2 a{};
+	Result r;
+	for (double y = -1200; y <= 1200 && !r.ok; y += 90) for (double x = -1200; x <= 1200 && !r.ok; x += 90) {
+		a = {x, y};
+		if (w.Net()->Nearest(a, 300, Kind::Road).edge || map->RiverDistance(x, y) < 250 || map->Slope(x, y) > 0.03) continue;
+		r = w.Do(Line(Kind::Track, a, a + Vec2{300, 0}), Threads);
+	}
+	Check(r.ok, "a track of company 1 " + r.message);
+	auto as = [](Command c, uint8_t company) { c.company = c.player = company; return c; };
+	const Vec2 m = a + Vec2{150, 0};
+	uint64_t before = w.Digest();
+	r = w.Do(as({2, Remove{Mm(m.x), Mm(m.y)}}, 2), Threads);
+	Check(!r.ok && w.Digest() == before, "company 2 cannot remove it: " + r.message);
+	r = w.Do(as(Line(Kind::Track, a + Vec2{300, 0}, a + Vec2{500, 0}), 2), Threads);
+	Check(!r.ok, "or go on from it: " + r.message);
+	r = w.Do(as(Line(Kind::Track, m - Vec2{0, 120}, m + Vec2{0, 120}), 2), Threads);
+	Check(!r.ok, "or cross it at the same height: " + r.message);
+	r = w.Do(as({7, Undo{}}, 7), Threads);
+	Check(!r.ok && !w.Do(as({7, Sculpt{Brush::Raise, Mm(a.x), Mm(a.y), 30000, 1000, 50000, 0, 0}}, 7), Threads).ok, "a company that does not exist does nothing: " + r.message);
+	Check(w.Do({1, Remove{Mm(m.x), Mm(m.y)}}, Threads).ok, "the owner can remove it");
+	w.Do({1, Undo{}}, Threads);
+	std::string why;
+	bool ok = Healthy(w, why);
+	Check(ok, "it is sound " + why);
+
+	/* Digging. */
+	const int64_t cash = e.companies.at(1).cash;
+	before = w.land.Digest();
+	const Vec2 hill = a + Vec2{150, 160};
+	int64_t cost = 0;
+	const double low = w.land.Height(hill.x, hill.y);
+	for (int i = 0; i < 100; i++) cost += w.Do({1, Sculpt{Brush::Raise, Mm(hill.x), Mm(hill.y), 40000, 1000, 50000, 0, 77}}, Threads).cost;
+	std::printf("  a hill of %.1f m costs %.0f\n", w.land.Height(hill.x, hill.y) - low, double(cost) / 100);
+	Check(cost > 0 && e.companies.at(1).cash == cash - cost, "earth costs money", double(cost) / 100);
+	r = w.Do({1, Undo{}}, Threads);
+	Check(r.ok && w.land.Digest() == before && e.companies.at(1).cash == cash, "undo of the whole stroke gives it back");
+
+	/* Bridges. */
+	auto price = [&](double up) { return MakePlan(w.land, *w.Net(), *w.Houses(), std::get<Build>(Line(Kind::Road, hill - Vec2{60, 0}, hill + Vec2{60, 0}, up, up).what).draft, w.Around().get()); };
+	Plan b8 = price(8), b30 = price(30), b80 = price(80), wrong = price(2000000);
+	Check(b8.ok && b30.ok && b30.cost > b8.cost * 3 / 2 && !b80.ok && !wrong.ok, "a higher bridge costs more: " + b80.problem, double(b30.cost) / double(b8.cost));
+
+	/* Undo has its time. */
+	r = w.Do(Line(Kind::Road, hill - Vec2{60, 0}, hill + Vec2{60, 0}), Threads);
+	for (int i = 0; i < World::UNDO_STEPS + 5; i++) w.Step();
+	Result late = w.Do({1, Undo{}}, Threads);
+	Check(r.ok && !late.ok, late.message);
+
+	/* No money left. */
+	World poor([&] { NewGame g; g.map = map; return g; }(), Threads);
+	before = 0;
+	for (int i = 0; i < 3000; i++) {
+		if (i % 100 == 0) before = poor.land.Digest();
+		r = poor.Do({1, Sculpt{Brush::Raise, Mm(hill.x + (i % 7) * 60), Mm(hill.y), 60000, 3000, 50000, 0, 5}}, Threads);
+		if (!r.ok) break;
+	}
+	Check(!r.ok && poor.Money()->companies.at(1).cash > -100, "without money the brush stops: " + r.message, double(poor.Money()->companies.at(1).cash) / 100);
+}
+
 static void TestWild(uint32_t seed)
 {
 	auto map = SmallMap(seed, Climate(seed % 3));
@@ -199,7 +268,7 @@ static void TestWild(uint32_t seed)
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xfd581dfb9a1a4bed;
+	constexpr uint64_t EXPECTED = 0x63e7922a4ed1bfd4;
 	uint64_t digest[2];
 	auto map = SmallMap(3);
 	auto play = [&](int k) {
@@ -224,7 +293,7 @@ static void TestSame()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"join", TestJoin}, {"economy", TestEconomy}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"join", TestJoin}, {"economy", TestEconomy}, {"property", TestProperty}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

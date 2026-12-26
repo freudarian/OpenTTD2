@@ -376,6 +376,7 @@ struct Builder {
 		Hit h = net.Nearest(a, 14, Kind::Road);
 		if (h.edge == 0) return this->Fail(a, "Put a stop on a road.");
 		const Edge &e = *net.GetEdge(h.edge);
+		if (e.owner && e.owner != this->company) return this->Fail(a, "This road belongs to another company.");
 		double lo = std::max(e.cut_a, 2.0) + 3 + STOP_LENGTH / 2, hi = e.Length() - std::max(e.cut_b, 2.0) - 3 - STOP_LENGTH / 2;
 		if (lo > hi) return this->Fail(a, "This piece of road is too short for a stop.");
 		double s = std::clamp(h.s, lo, hi), from = s - STOP_LENGTH / 2, to = s + STOP_LENGTH / 2;
@@ -422,6 +423,7 @@ struct Builder {
 		Path path;
 		if (snap.type == Snap::AtNode && net.GetNode(snap.id)->edges.size() == 1) {
 			const Edge &e = *net.GetEdge(net.GetNode(snap.id)->edges[0]);
+			if (e.owner && e.owner != this->company) return this->Fail(a, "This track belongs to another company.");
 			Vec2 way = e.Away(snap.id) * -1;
 			a = snap.p.XY();
 			double ahead = (b - a).Dot(way);
@@ -484,7 +486,7 @@ struct Builder {
 			Vec2 p = line.At(0), q = line.At(line.length);
 			uint32_t from = i == 0 && snap.type ? snap.id : this->plan.after->AddNode({p.x, p.y, z}), to = this->plan.after->AddNode({q.x, q.y, z});
 			int count = std::max(3, int(std::ceil(line.length / 2)) + 1);
-			uint32_t id = this->plan.after->AddEdge(Kind::Track, from, to, line, std::vector<double>(count, z), std::vector<uint8_t>(count, 0));
+			uint32_t id = this->plan.after->AddEdge(Kind::Track, from, to, line, std::vector<double>(count, z), std::vector<uint8_t>(count, 0), this->company);
 			this->plan.fresh.push_back(id);
 			this->plan.cost += std::llround(line.length) * rules.price;
 			berths.push_back(this->AddBerth(StopKind::Rail, id, line, 0, line.length, 0));
@@ -513,6 +515,7 @@ struct Builder {
 		if (ha.edge == 0) return this->Fail(a, "Begin beside a track.");
 		if (hb.edge != ha.edge) return this->Fail(b, "Stay beside one track, without switches.");
 		const Edge &e = *net.GetEdge(ha.edge);
+		if (e.owner && e.owner != this->company) return this->Fail(a, "This track belongs to another company.");
 		double from = std::min(ha.s, hb.s), to = std::max(ha.s, hb.s);
 		Vec2 middle = e.path.At((from + to) / 2);
 		this->plan.length = to - from;

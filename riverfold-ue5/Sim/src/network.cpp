@@ -98,9 +98,10 @@ uint32_t Network::AddNode(Vec3 p)
 	return n->id;
 }
 
-uint32_t Network::AddEdge(Kind kind, uint32_t a, uint32_t b, const Path &path, const std::vector<double> &z, const std::vector<uint8_t> &bridge)
+uint32_t Network::AddEdge(Kind kind, uint32_t a, uint32_t b, const Path &path, const std::vector<double> &z, const std::vector<uint8_t> &bridge, uint8_t owner)
 {
 	auto e = std::make_shared<Edge>();
+	e->owner = owner;
 	e->id = uint32_t(this->edges.size());
 	e->kind = kind;
 	e->a = a; e->b = b;
@@ -140,7 +141,7 @@ void Network::Split(uint32_t id, const std::vector<double> &at, std::vector<uint
 			z.push_back(old->Z(s));
 			bridge.push_back(old->OnBridge(s));
 		}
-		uint32_t part = this->AddEdge(old->kind, i == 0 ? old->a : made[i - 1], i == at.size() ? old->b : made[i], old->path.Part(from, to), z, bridge);
+		uint32_t part = this->AddEdge(old->kind, i == 0 ? old->a : made[i - 1], i == at.size() ? old->b : made[i], old->path.Part(from, to), z, bridge, old->owner);
 		auto e = std::make_shared<Edge>(*this->edges[part]);
 		if (i == 0) e->cut_a = old->cut_a;
 		if (i == at.size()) e->cut_b = old->cut_b;
@@ -275,7 +276,12 @@ struct Planner {
 	struct Cross { double s; uint32_t edge; double other; Vec2 p; bool level; };
 	std::vector<Cross> crosses;
 
-	Planner(const Terrain &land, const Network &net, const std::vector<House> &houses, const Draft &draft, const Surroundings *around) : land(land), net(net), houses(houses), rules(RulesOf(draft.kind)), around(around) { this->plan.draft = draft; }
+	Planner(const Terrain &land, const Network &net, const std::vector<House> &houses, const Draft &draft, const Surroundings *around) : land(land), net(net), houses(houses), rules(RulesOf(draft.kind)), around(around)
+	{
+		this->plan.draft = draft;
+		/* Far too high is refused anyway, and the sums stay small. */
+		for (int32_t *up : {&this->plan.draft.a_up, &this->plan.draft.b_up}) *up = std::clamp(*up, -300000, 300000);
+	}
 
 	bool Road() const { return this->plan.draft.kind == Kind::Road; }
 	int Last() const { return int(this->plan.line.size()) - 1; }
@@ -365,6 +371,9 @@ struct Planner {
 		}
 		std::sort(this->crosses.begin(), this->crosses.end(), [](const Cross &a, const Cross &b) { return a.s != b.s ? a.s < b.s : a.edge < b.edge; });
 	}
+
+	/** Whether this is the property of another company. Towns follow their own rules. */
+	bool Foreign(const Edge &e) const { return this->around && this->around->company && e.owner && e.owner != this->around->company; }
 
 	/** Whether a place on the new line is close to where it joins an edge. */
 	bool Joined(const Edge &e, double s, double other, double reach) const
@@ -501,6 +510,7 @@ struct Planner {
 			double high = p.line[i].z - this->rules.drop - p.ground[i];
 			if (p.state[i] == 0 && (high > 6 || this->wet[i])) p.state[i] = 1;
 			if (this->land.Map() && this->wet[i] && p.line[i].z < this->lowest[i] - this->rules.water + 1) { p.state[i] = 2; this->Fail(p.line[i], "This is too low above the water. Make it higher."); }
+			if (high > HIGHEST_BRIDGE) { p.state[i] = 2; this->Fail(p.line[i], "This bridge would be %.0f m high. At most %.0f m is possible.", high, HIGHEST_BRIDGE); }
 			if (high < -20) { p.state[i] = 2; this->Fail(p.line[i], "This goes %.0f m below the ground. Tunnels are not possible yet, so go around or higher.", -high); }
 		}
 	}
@@ -511,6 +521,7 @@ struct Planner {
 		for (const Cross &c : this->crosses) {
 			if (!c.level) continue;
 			const Edge &e = *this->net.GetEdge(c.edge);
+			if (this->Foreign(e) && e.kind == Kind::Track) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "This track belongs to another company. Cross it with a bridge."); }
 			double angle = Acos(std::abs(p.path.Direction(c.s).Dot(e.path.Direction(c.other)))) * 180 / PI, needed = e.kind != p.draft.kind ? 35 : this->Road() ? 25 : 12;
 			if (angle < needed) { this->Wrong(c.s - 15, c.s + 15); this->Fail(this->Point(c.s), "These cross at too sharp an angle: %.0f degrees, and at least %.0f is needed.", angle, needed); }
 			if (e.OnBridge(c.other)) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "Crossings on a bridge are not possible yet."); }
@@ -605,13 +616,14 @@ struct Planner {
 		Plan &p = this->plan;
 		double metres = 0, high = 0, earth = 0;
 		for (int i = 0; i < this->Last(); i++) {
-			if (p.state[i] == 1) { high += this->spacing; continue; }
+			/* Pillars cost more than the part above them. A bridge of 8 m has the normal price. */
+			if (p.state[i] == 1) { high += this->spacing * (0.68 + 0.04 * std::max(0.0, p.line[i].z - p.ground[i])); continue; }
 			double h = std::abs(p.line[i].z - this->rules.drop - p.ground[i]);
 			metres += this->spacing;
 			earth += this->spacing * h * (2 * this->rules.flat + 1.5 * h);
 		}
 		/* 12.00 for each cubic metre of earth. */
-		p.cost = std::llround(metres) * this->rules.price + std::llround(high) * this->rules.bridge + std::llround(earth) * 1200;
+		p.cost = std::llround(metres) * this->rules.price + std::llround(high) * this->rules.bridge + std::llround(earth) * EARTH_PRICE;
 		if (!this->around) return;
 		/* Marsh, rock and fields cost more than grass. */
 		double extra = 0;
@@ -662,7 +674,7 @@ struct Planner {
 			}
 			z.front() = net.GetNode(a->second)->p.z;
 			z.back() = net.GetNode(b->second)->p.z;
-			uint32_t id = net.AddEdge(p.draft.kind, a->second, b->second, p.path.Part(from, to), z, bridge);
+			uint32_t id = net.AddEdge(p.draft.kind, a->second, b->second, p.path.Part(from, to), z, bridge, this->around ? this->around->company : 0);
 			if (this->Road()) {
 				auto e = std::make_shared<Edge>(*net.GetEdge(id));
 				for (const Cross &c : this->crosses) if (c.level && c.s > from && c.s < to && this->net.GetEdge(c.edge)->kind == Kind::Track) e->crossings.push_back(c.s - from);
@@ -722,6 +734,10 @@ struct Planner {
 		this->CheckCrosses();
 		this->CheckShape();
 		this->CheckNeighbours();
+		for (const Snap *snap : {&p.a, &p.b}) if (snap->type && !this->Road()) {
+			const Edge *e = this->net.GetEdge(snap->type == Snap::OnEdge ? snap->id : this->net.GetNode(snap->id)->edges[0]);
+			if (this->Foreign(*e)) this->Fail(snap->p, "This track belongs to another company.");
+		}
 		this->Price();
 		if (p.problem.empty()) this->Make();
 		if (p.problem.empty() && this->around && this->around->layout) {

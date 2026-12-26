@@ -179,7 +179,7 @@ void World::KeepPads(const std::vector<int> &tiles, std::vector<LandChange> &log
 /** One building, or one street. False when there is no place for anything. @param at_once: otherwise a street comes some steps later. */
 bool World::TownBuilds(TownData &t, bool at_once)
 {
-	auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()});
+	auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, 0);
 	const TownLand w = this->LandFor(around.get());
 	Building b;
 	std::vector<BuildingPtr> old;
@@ -218,7 +218,7 @@ void World::NextStreet(TownData &t)
 		if (this->land.Prepare(tile)) return;
 	}
 	t.wants_street = 0;
-	auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()});
+	auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, 0);
 	if (Plan plan; !t.frozen && PlanAgain(this->LandFor(around.get()), t.street, plan)) this->BuildStreet(plan);
 }
 
@@ -312,7 +312,7 @@ Result World::Run(uint8_t, const FoundTown &c)
 	if (std::string no = this->CannotPay(cost); !no.empty()) return No(no);
 	t.id = all.next_town;
 	t.random.state = uint64_t(Hash(c.x, c.y, this->map->Choices().seed + 403)) << 32 | uint64_t(t.id);
-	auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()});
+	auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, 0);
 	Plan plan;
 	TownData probe = t;
 	if (!PlanMainStreet(this->LandFor(around.get()), probe, 110, plan)) return No("There is no room for a street here. Try a flatter place.");
@@ -435,7 +435,7 @@ Result World::Run(uint8_t, const PutBuilding &c)
 	if (h.edge == 0) return No("A building needs a street.");
 	const Edge &e = *this->net->GetEdge(h.edge);
 	const Frontage at{h.edge, (p - e.path.At(h.s)).Dot(e.path.Direction(h.s).Left()) > 0 ? 1 : -1, h.s};
-	auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()});
+	auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, 0);
 	/* Whatever stands here goes. */
 	Buildings left = this->towns->buildings;
 	std::vector<BuildingPtr> gone;

@@ -17,6 +17,9 @@ Facts World::FactsOf(uint8_t company) const
 	if (!this->stations) return facts;
 	facts.stations = this->stations->Parts(company);
 	facts.served = this->stations->Served(company, this->economy->clock.tick);
+	double track = 0, road = 0;
+	for (const EdgePtr &e : this->net->edges) if (e && e->owner == company) (e->kind == Kind::Track ? track : road) += e->Length();
+	facts.track = std::llround(track); facts.road = std::llround(road);
 	return facts;
 }
 
@@ -24,6 +27,9 @@ void World::Merged(uint8_t from, uint8_t to)
 {
 	this->stations->Merged(from, to);
 	this->towns->Merged(from, to);
+	auto now = std::make_shared<Network>(*this->net);
+	for (const EdgePtr &e : this->net->edges) if (e && e->owner == from) { auto copy = std::make_shared<Edge>(*e); copy->owner = to; now->Replace(copy); }
+	this->net = now;
 	this->past.clear(); // What was built by the old company cannot be undone for the new one.
 }
 
@@ -36,6 +42,22 @@ void World::Closed(uint8_t company)
 	std::erase_if(now->owners, [&](const auto &o) { return o.second == company; });
 	this->Platforms(now);
 	this->towns->Merged(company, 0);
+	/* Its tracks go, and its roads are for everybody from now on. */
+	auto net = std::make_shared<Network>(*this->net);
+	std::vector<EdgePtr> tracks;
+	std::vector<uint32_t> touched;
+	for (const EdgePtr &e : this->net->edges) {
+		if (!e || e->owner != company) continue;
+		if (e->kind == Kind::Track && !this->TrainOn(e->id)) { tracks.push_back(e); this->DropEdge(*net, *e, touched); continue; }
+		auto copy = std::make_shared<Edge>(*net->GetEdge(e->id));
+		copy->owner = 0;
+		net->Replace(copy);
+	}
+	this->net = net;
+	std::vector<LandChange> log;
+	this->FreeLand(tracks, log);
+	for (const LandChange &c : log) this->changed.push_back(c.tile);
+	for (const EdgePtr &e : tracks) this->scars.MarkAlong(e->line, RulesOf(e->kind).flat + 3, this->woods->month);
 	this->past.clear();
 }
 
@@ -68,7 +90,7 @@ Result World::Run(uint8_t player, const BuildStation &c, const Parallel &paralle
 	const StationDraft &d = c.draft;
 	if (d.kind >= StopKind::COUNT || d.style >= StationStyle::COUNT || d.tracks < 1 || d.tracks > 12) return r;
 	if (r.message = this->Council({d.ax / 1000.0, d.ay / 1000.0}, "a new station"); !r.message.empty()) return r;
-	auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()});
+	auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, this->payer);
 	StationPlan plan = PlanStation(this->Here(), this->stations->Plan(), this->payer, d, {-half.x, -half.y, half.x, half.y}, around.get());
 	if (!plan.ok) { r.message = plan.problem; return r; }
 	if (r.message = this->CannotPay(plan.cost); !r.message.empty()) return r;
