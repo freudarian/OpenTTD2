@@ -543,6 +543,59 @@ CommandResult World::Run(const BuildTrack &command, CompanyID company)
 	return {{}, cost, id};
 }
 
+CommandResult World::Run(const BuildSlip &command, CompanyID company)
+{
+	SlipPlan plan = PlanSlip(*this, command.pos, command.first, command.second, company);
+	if (!plan.error.empty()) return {plan.error};
+
+	Edit edit;
+	edit.company = company;
+	edit.cost = this->mode == GameMode::Creative ? 0 : plan.total;
+	std::vector<std::pair<SectionID, TrackSection>> tracks;
+	std::vector<std::pair<TrackJoin, NodeID>> joins;
+	for (TrackPlan &p : plan.tracks) {
+		const SectionID id = this->next_id++;
+		TrackSection s;
+		s.owner = company;
+		s.start = this->next_id++;
+		s.end = this->next_id++;
+		joins.push_back({p.draft.start_on, s.start});
+		joins.push_back({p.draft.end_on, s.end});
+		const std::vector<ControlPoint> &points = p.alignment.Points();
+		s.start_grade = this->JoinPose(INVALID_ID, p.draft.start_on, points[1].pos)->grade;
+		s.end_grade = -this->JoinPose(INVALID_ID, p.draft.end_on, points[points.size() - 2].pos)->grade;
+		p.draft.start_on = p.draft.end_on = {};
+		s.draft = std::move(p.draft);
+		s.spans = std::move(p.spans);
+		s.alignment = std::move(p.alignment);
+		tracks.push_back({id, std::move(s)});
+		edit.terrain.insert(edit.terrain.end(), p.terrain.begin(), p.terrain.end());
+		edit.trees.insert(edit.trees.end(), p.trees.begin(), p.trees.end());
+	}
+	/* Each cut changes the numbers and distances for the next ones on the same track. */
+	for (size_t i = 0; i < joins.size(); i++) {
+		this->SplitSection(edit, joins[i].first, nullptr, joins[i].second);
+		const Split split = edit.splits.back();
+		for (size_t j = i + 1; j < joins.size(); j++) {
+			TrackJoin &on = joins[j].first;
+			if (on.section != split.whole) continue;
+			const bool after = on.distance >= split.at;
+			on.section = after ? split.second : split.first;
+			if (after) on.distance -= split.at;
+		}
+	}
+	for (auto &[id, s] : tracks) edit.added.emplace(id, std::move(s));
+	/* Both curves can change the same ground. */
+	std::stable_sort(edit.terrain.begin(), edit.terrain.end(), [](const TerrainChange &a, const TerrainChange &b) { return a.index < b.index; });
+	edit.terrain.erase(std::unique(edit.terrain.begin(), edit.terrain.end(), [](const TerrainChange &a, const TerrainChange &b) { return a.index == b.index; }), edit.terrain.end());
+	std::sort(edit.trees.begin(), edit.trees.end());
+	edit.trees.erase(std::unique(edit.trees.begin(), edit.trees.end()), edit.trees.end());
+	if (this->Blocked(edit, true)) return {"A train is in the way of the switches. Try again when it has passed."};
+	const Money cost = edit.cost;
+	this->Commit(std::move(edit));
+	return {{}, cost, tracks.front().first};
+}
+
 CommandResult World::Run(const TerrainBrush &command, CompanyID company)
 {
 	TerrainPlan plan = PlanTerrain(*this, command, company);
@@ -702,9 +755,8 @@ std::string World::CheckSignal(SectionID id, double distance, CompanyID company,
 	const TrackEnd &start = *this->network.EndAt(s->start, id), &end = *this->network.EndAt(s->end, id);
 	if (distance < start.clear + 5 || distance > length - end.clear - 5) return "This is too close to the end of the track or to a switch. Trains that wait here must leave room for others.";
 	for (const Crossing &c : this->network.crossings) {
-		for (const Crossing::Leg &leg : c.legs) {
-			if (leg.section == id && distance > leg.from - 5 && distance < leg.to + 5) return "This is too close to a crossing.";
-		}
+		auto is_close = [&](const Crossing::Leg &leg) { return leg.section == id && distance > leg.from - 5 && distance < leg.to + 5; };
+		if (is_close(c.legs[0]) || is_close(c.legs[1]) || std::any_of(c.more.begin(), c.more.end(), is_close)) return "This is too close to a crossing.";
 	}
 	for (const auto &[f_id, f] : this->facilities) {
 		if (f.section == id && distance > f.from && distance < f.to) return f.name + " is here. Place the signal before or after it.";

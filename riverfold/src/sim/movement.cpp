@@ -68,9 +68,9 @@ static Claim MakeClaim(const World &world, std::vector<TrackHold> holds)
 		if (h.from < net.EndAt(s.start, h.section)->clear) claim.nodes.push_back(s.start);
 		if (h.to > s.alignment.Length() - net.EndAt(s.end, h.section)->clear) claim.nodes.push_back(s.end);
 		for (uint32_t i = 0; i < net.crossings.size(); i++) {
-			for (const Crossing::Leg &leg : net.crossings[i].legs) {
-				if (leg.section == h.section && h.to > leg.from && h.from < leg.to) claim.crossings.push_back(i);
-			}
+			const Crossing &c = net.crossings[i];
+			auto blocks = [&h](const Crossing::Leg &leg) { return leg.section == h.section && h.to > leg.from && h.from < leg.to; };
+			if (blocks(c.legs[0]) || blocks(c.legs[1]) || std::any_of(c.more.begin(), c.more.end(), blocks)) claim.crossings.push_back(i);
 		}
 	}
 	claim.holds = std::move(holds);

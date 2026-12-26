@@ -46,6 +46,7 @@ namespace rules {
 	constexpr double LINE_SPEED = 100 / 3.6;     ///< m/s
 
 	constexpr double JOINT_SPACING = 12;        ///< Shortest track beside a new switch.
+	constexpr double WIDEST_SLIP = PI / 4;      ///< Trains cannot change between tracks that cross at a larger angle.
 	constexpr size_t MAX_BRANCHES = 3;          ///< Tracks at one side of a switch.
 	constexpr double SIGNAL_SPACING = 10;       ///< Between signals on one track.
 	constexpr double SIGNAL_STOP = 3;           ///< Trains stop this far before a signal.
@@ -183,6 +184,20 @@ struct TerrainPlan {
 };
 
 TrackPlan PlanTrack(const World &world, const TrackDraft &draft, CompanyID company = FIRST_COMPANY);
+/** The curves at a crossing over which trains change from one track to the other. */
+struct SlipPlan {
+	std::vector<TrackPlan> tracks; ///< One or two.
+	Money total = 0;
+	std::string error;
+};
+
+/**
+ * Plan a slip at the level crossing nearest to a place. With both curves it is a double slip, and trains can go everywhere without turning back.
+ * @param first Build the curve that leads north from the track at the right to the one at the left?
+ * @param second Build the other one?
+ */
+SlipPlan PlanSlip(const World &world, Vec2 pos, bool first = true, bool second = true, CompanyID company = FIRST_COMPANY);
+
 TerrainPlan PlanTerrain(const World &world, const TerrainBrush &brush, CompanyID company = FIRST_COMPANY);
 
 /** What it takes to make a stretch of built track flat enough for a platform. */

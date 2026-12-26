@@ -599,3 +599,57 @@ TEST(rail, Refit)
 	CHECK(changes >= 4);
 	CheckSave(w);
 }
+
+TEST(rail, DoubleSlip)
+{
+	for (double rise : {100.0, 200.0, 330.0}) {
+		World w = Fields();
+		Do(w, TerrainBrush{BrushMode::Ramp, {250, 1500}, 100, 1, 0.2, 44.3, {1150, 1500}, 44.3});
+		Do(w, TerrainBrush{BrushMode::Ramp, {250, 1900}, 100, 1, 0.2, 44.3, {1150, 1900}, 44.3});
+		const SectionID line = Straight(w, 1700);
+		const Vec2 from{400, 1700 - rise / 2}, to{1000, 1700 + rise / 2};
+		REQUIRE(Draw(w, {{{from, 45}, {to, 45}}}) != INVALID_ID);
+		REQUIRE(w.GetNetwork().crossings.size() == 1);
+		CHECK(!w.Execute(BuildSlip{{500, 1700}}).Succeeded());
+		CHECK(w.GetSection(line) != nullptr);
+		const uint64_t before = w.Hash();
+		const SlipPlan plan = PlanSlip(w, {700, 1700});
+		if (!plan.error.empty()) std::printf("    %s\n", plan.error.c_str());
+		REQUIRE(plan.tracks.size() == 2);
+		for (const TrackPlan &t : plan.tracks) CHECK(t.alignment.TightestRadius() >= rules::MIN_RADIUS - 0.01);
+		Do(w, BuildSlip{{700, 1700}});
+		CHECK(w.Sections().size() == 8 && w.GetNetwork().crossings.size() == 1);
+		REQUIRE(w.Undo());
+		CHECK(w.Sections().size() == 2);
+		REQUIRE(w.Redo());
+		CHECK(w.Sections().size() == 8);
+		CHECK(w.Hash() != before);
+		CheckSave(w);
+
+		/* Four stations at the four ends. Every train visits those at the other side, so it needs both curves. */
+		const Vec2 along = (to - from) * (1 / Distance(to, from));
+		const FacilityID a = Place(w, FacilityKind::Station, {345, 1700}), b = Place(w, FacilityKind::Station, {1055, 1700}), c = Place(w, FacilityKind::Station, from + along * 45), d = Place(w, FacilityKind::Station, to - along * 45);
+		const FacilityID depot_a = Place(w, FacilityKind::Depot, {450, 1700}), depot_c = Place(w, FacilityKind::Depot, from + along * 130);
+		const TrainID one = Do(w, BuyTrain{depot_a, 2}), two = Do(w, BuyTrain{depot_c, 2});
+		Do(w, SetOrders{one, {{a}, {b}, {a}, {d}}});
+		Do(w, SetOrders{two, {{c}, {d}, {c}, {b}}});
+		/* Trains wait for each other before the crossing. */
+		for (const auto &[place, faces] : {std::pair(Vec2{580, 1700}, FACES_FORWARD), std::pair(Vec2{820, 1700}, FACES_BACKWARD)}) SignalAt(w, place, SignalType::Path, faces);
+		for (const auto &[at, faces] : {std::pair(-120.0, FACES_FORWARD), std::pair(120.0, FACES_BACKWARD)}) SignalAt(w, Vec2{700, 1700} + along * at, SignalType::Path, faces);
+		for (TrainID t : {one, two}) CHECK(w.CanReach(t, t == one ? a : c) && w.CanReach(t, b) && w.CanReach(t, d));
+		for (TrainID t : {one, two}) Do(w, SetTrainRunning{t, true});
+		const double space = Run(w, 20000);
+		std::printf("    angle %.0f: space %.1f m, arrivals %u %u %u %u\n", Atan2(rise, 600) * 180 / PI, space, w.Facilities().at(a).arrivals, w.Facilities().at(b).arrivals, w.Facilities().at(c).arrivals, w.Facilities().at(d).arrivals);
+		Describe(w);
+		CHECK(space > 3.5);
+		CHECK(w.Facilities().at(b).arrivals >= 4 && w.Facilities().at(d).arrivals >= 4);
+	}
+	/* One curve first, and the other one later. */
+	World w = Fields();
+	Straight(w, 1700);
+	REQUIRE(Draw(w, {{{{400, 1600}, 45}, {{1000, 1800}, 45}}}) != INVALID_ID);
+	Do(w, BuildSlip{{700, 1700}, true, false});
+	CHECK(w.Sections().size() == 5);
+	Do(w, BuildSlip{{700, 1700}, false, true});
+	CHECK(w.Sections().size() == 8);
+}

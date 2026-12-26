@@ -53,6 +53,7 @@ struct TrackSection {
 
 struct BuildTrack { TrackDraft draft; };
 struct DemolishTrack { SectionID section; };
+struct BuildSlip { Vec2 pos; bool first = true; bool second = true; }; ///< At a level crossing of two tracks: curves that lead from one track to the other, at one side or both. Both make a double slip.
 struct SetWires { SectionID section; bool wires = true; bool connected = false; }; ///< Hang overhead wires over a track, or take them down. Connected: also for all tracks of the company that hang together with it.
 struct PlaceTrain { SectionID section; }; ///< The free test train of Creative mode.
 struct RemoveTrain { TrainID train; };
@@ -155,7 +156,7 @@ using Command = std::variant<BuildTrack, TerrainBrush, DemolishTrack, PlaceTrain
 	InsertOrder, DeleteOrder, MoveOrder, ChangeOrder, CopyOrders, CloneTrain, SetTimetable, StartTimetable, MeasureTimetable, ForgetLateness, CreateGroup, ChangeGroup, DeleteGroup, AddToGroup,
 	RenameFacility, BuyLand, SellLand, PlaceSign, ChangeSign, MoveSign,
 	BuyRoadVehicle, TurnRoadVehicle, SetRoadDirection, SetTramTracks, RenameTown, PlaceHouse, PlaceHouses, ExpandTown, DeleteTown, PlantTrees,
-	SetCompanyServiceDays, PassRedSignal, RunVehiclesIn, SellVehiclesIn, RenewVehiclesIn, SetManagerFace, SetPaint, CloseCompany, SetWires, RefitVehicles>;
+	SetCompanyServiceDays, PassRedSignal, RunVehiclesIn, SellVehiclesIn, RenewVehiclesIn, SetManagerFace, SetPaint, CloseCompany, SetWires, RefitVehicles, BuildSlip>;
 
 namespace rules {
 	constexpr double PLOT_SIZE = 16;       ///< Metres, of each side of the land that companies buy.
@@ -736,6 +737,7 @@ private:
 	CommandResult Run(const BuildTrack &command, CompanyID company);
 	CommandResult Run(const TerrainBrush &command, CompanyID company);
 	CommandResult Run(const DemolishTrack &command, CompanyID company);
+	CommandResult Run(const BuildSlip &command, CompanyID company);
 	CommandResult Run(const SetWires &command, CompanyID company);
 	CommandResult Run(const RefitVehicles &command, CompanyID company);
 	CommandResult Run(const PlaceTrain &command, CompanyID company);

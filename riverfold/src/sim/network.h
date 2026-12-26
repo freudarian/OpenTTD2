@@ -73,6 +73,7 @@ struct Crossing {
 	Vec3 pos;
 	double angle = 0;
 	double heading = 0; ///< Of the first track.
+	std::vector<Leg> more = {}; ///< What lies beyond a switch and is still too close, and the tracks of a slip.
 };
 
 /** Stretch between signals and nodes. */

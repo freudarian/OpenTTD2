@@ -187,7 +187,7 @@ static Earthworks ShapeGround(const World &world, const std::vector<TrackPose> &
 /** Collects the parts of a track plan. */
 class TrackPlanner {
 public:
-	TrackPlanner(const World &world, const TrackDraft &draft, CompanyID company) : world(world), company(company) { this->plan.draft = draft; }
+	TrackPlanner(const World &world, const TrackDraft &draft, CompanyID company, bool slip = false) : world(world), company(company), slip(slip) { this->plan.draft = draft; }
 
 	TrackPlan Run()
 	{
@@ -229,6 +229,7 @@ public:
 private:
 	const World &world;
 	CompanyID company;
+	bool slip; ///< It stays within a crossing.
 	TrackPlan plan;
 	size_t count = 0;
 	double step = 1;
@@ -490,6 +491,10 @@ private:
 		for (bool end : {false, true}) {
 			if (!(end ? this->end_switch : this->start_switch)) continue;
 			double &apart = end ? this->end_apart : this->start_apart, &wide = end ? this->end_wide : this->start_wide;
+			if (this->slip) {
+				apart = wide = this->plan.alignment.HorizontalLength();
+				continue;
+			}
 			const size_t most = std::min<size_t>(this->count, 260);
 			size_t i = 0;
 			while (i < most && nearest(this->poses[end ? this->count - 1 - i : i].pos, rules::TRACK_SPACING) < rules::TRACK_SPACING) i++;
@@ -867,6 +872,91 @@ private:
 TrackPlan PlanTrack(const World &world, const TrackDraft &draft, CompanyID company)
 {
 	return TrackPlanner(world, draft, company).Run();
+}
+
+SlipPlan PlanSlip(const World &world, Vec2 pos, bool first, bool second, CompanyID company)
+{
+	SlipPlan plan;
+	const Crossing *crossing = nullptr;
+	double best = 20;
+	for (const Crossing &c : world.GetNetwork().crossings) {
+		const double distance = Distance(c.pos.Flat(), pos);
+		if (distance >= best) continue;
+		best = distance;
+		crossing = &c;
+	}
+	if (crossing == nullptr || (!first && !second)) {
+		plan.error = "A slip stands where two tracks cross at the same height.";
+		return plan;
+	}
+	/* The order of the legs can change when something is built here, but the two curves must keep their names. So the second track is the one at the left, looking north. */
+	struct Line {
+		SectionID id;
+		const TrackSection *section;
+		double at;
+		Vec2 along;
+	} one, two;
+	auto line = [&](int leg) {
+		const Crossing::Leg &l = crossing->legs[leg];
+		const TrackSection *section = world.GetSection(l.section);
+		const double at = (l.from + l.to) / 2;
+		return Line{l.section, section, at, FromHeading(section->alignment.AtDistance(at).heading)};
+	};
+	double along_one = 1, along_two = 1;
+	for (int first_leg : {0, 1}) {
+		one = line(first_leg);
+		two = line(1 - first_leg);
+		along_one = one.along.z > 0 || (one.along.z == 0 && one.along.x > 0) ? 1 : -1;
+		along_two = Dot(one.along, two.along) * along_one < 0 ? -1 : 1;
+		if (Cross(one.along, two.along) * along_one * along_two > 0) break;
+	}
+	const double angle = std::abs(Atan2(Cross(one.along, two.along), std::abs(Dot(one.along, two.along))));
+	if (angle > rules::WIDEST_SLIP) {
+		plan.error = Format("These tracks cross at %.0f degrees. Trains can only change between them up to %.0f degrees.", angle * 180 / PI, rules::WIDEST_SLIP * 180 / PI);
+		return plan;
+	}
+
+	/* The switches lie as close to the crossing as the smallest curve allows. Beside bent tracks they need more room. */
+	auto draft_from = [&](double reach, bool from_one) -> std::optional<TrackDraft> {
+		TrackDraft d;
+		const Line &from = from_one ? one : two, &to = from_one ? two : one;
+		const double along_from = from_one ? along_one : along_two, along_to = from_one ? along_two : along_one;
+		d.start_on = {from.id, from.at - reach * along_from};
+		d.end_on = {to.id, to.at + reach * along_to};
+		for (const TrackJoin &on : {d.start_on, d.end_on}) {
+			if (on.distance < rules::JOINT_SPACING || on.distance > world.GetSection(on.section)->alignment.Length() - rules::JOINT_SPACING) return {};
+		}
+		const TrackPose start = from.section->alignment.AtDistance(d.start_on.distance), end = to.section->alignment.AtDistance(d.end_on.distance);
+		const Vec2 out = FromHeading(start.heading) * along_from, in = FromHeading(end.heading) * along_to, between = end.pos.Flat() - start.pos.Flat();
+		const double turn = Cross(out, in);
+		if (std::abs(turn) < 0.02) return {};
+		const double before = Cross(between, in) / turn, after = Cross(out, between) / turn;
+		if (before < 5 || after < 5) return {};
+		d.points = {{start.pos.Flat(), start.pos.y}, {start.pos.Flat() + out * before, (start.pos.y + end.pos.y) / 2}, {end.pos.Flat(), end.pos.y}};
+		d.wires = one.section->HasWires() && two.section->HasWires();
+		return d;
+	};
+	const double smallest = std::max(rules::JOINT_SPACING + 0.5, rules::MIN_RADIUS * 1.005 * CornerTangentRatio(angle));
+	plan.error = Format("There is no room for the switches. Both tracks need about %.0f m without joints, stations and signals at each side of the crossing.", std::ceil(smallest + rules::JOINT_SPACING));
+	for (double reach = smallest; reach < smallest * 3; reach *= 1.2) {
+		std::vector<TrackPlan> tracks;
+		for (bool from_one : {true, false}) {
+			if (!(from_one ? first : second)) continue;
+			const std::optional<TrackDraft> d = draft_from(reach, from_one);
+			if (!d.has_value()) break;
+			tracks.push_back(TrackPlanner(world, *d, company, true).Run());
+			if (tracks.back().CanBuild()) continue;
+			if (!tracks.back().issues.empty()) plan.error = tracks.back().issues.front().message;
+			tracks.pop_back();
+			break;
+		}
+		if (tracks.size() != static_cast<size_t>(first) + second) continue;
+		plan.tracks = std::move(tracks);
+		for (const TrackPlan &t : plan.tracks) plan.total += t.total;
+		plan.error = world.CanPay(company, plan.total) ? "" : "There is not enough money for this.";
+		break;
+	}
+	return plan;
 }
 
 /** Ramp at one side of a platform. */

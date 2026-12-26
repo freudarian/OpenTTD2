@@ -12,6 +12,7 @@
 #include "world.h"
 
 #include <unordered_map>
+#include <set>
 #include <utility>
 
 namespace rf {
@@ -112,6 +113,45 @@ static void FindCrossings(const std::map<SectionID, TrackSection> &sections, Net
 	}
 }
 
+/** A crossing can be so close to a switch that trains on the next tracks are in the way too. */
+static void ReachBeyondSwitches(const std::map<SectionID, TrackSection> &sections, const Network &net, Crossing &crossing)
+{
+	std::set<SectionID> seen = {crossing.legs[0].section, crossing.legs[1].section};
+	auto length = [&sections](SectionID id) { return sections.at(id).alignment.Length(); };
+	struct Way {
+		NodeID node;
+		SectionID from;
+		double rest;
+	};
+	std::vector<Way> ways;
+	for (const Crossing::Leg &leg : crossing.legs) {
+		const TrackSection &s = sections.at(leg.section);
+		if (leg.from < 0) ways.push_back({s.start, leg.section, -leg.from});
+		if (leg.to > length(leg.section)) ways.push_back({s.end, leg.section, leg.to - length(leg.section)});
+	}
+	for (size_t i = 0; i < ways.size(); i++) {
+		const Way way = ways[i];
+		const bool side = net.EndAt(way.node, way.from)->side;
+		for (const TrackEnd &e : net.nodes.at(way.node)) {
+			if (e.side == side || !seen.insert(e.section).second) continue;
+			const double all = length(e.section);
+			crossing.more.push_back({e.section, e.at_end ? all - way.rest : 0, e.at_end ? all : way.rest});
+			const TrackSection &s = sections.at(e.section);
+			if (way.rest > all) ways.push_back({e.at_end ? s.start : s.end, e.section, way.rest - all});
+		}
+	}
+
+	/* The curves of a slip lead from one track to the other. */
+	const TrackSection &a = sections.at(crossing.legs[0].section), &b = sections.at(crossing.legs[1].section);
+	for (NodeID node : {a.start, a.end}) {
+		for (const TrackEnd &e : net.nodes.at(node)) {
+			const TrackSection &s = sections.at(e.section);
+			const NodeID other = e.at_end ? s.start : s.end;
+			if ((other == b.start || other == b.end) && seen.insert(e.section).second) crossing.more.push_back({e.section, 0, length(e.section)});
+		}
+	}
+}
+
 Network BuildNetwork(const std::map<SectionID, TrackSection> &sections, const std::map<NodeID, TrackNode> &nodes, const std::map<SignalID, Signal> &signals)
 {
 	Network net;
@@ -138,6 +178,7 @@ Network BuildNetwork(const std::map<SectionID, TrackSection> &sections, const st
 		}
 	}
 	FindCrossings(sections, net);
+	for (Crossing &c : net.crossings) ReachBeyondSwitches(sections, net, c);
 
 	for (const auto &[id, signal] : signals) net.signals[signal.section].push_back(id);
 	for (auto &[section, list] : net.signals) {
