@@ -265,4 +265,25 @@ uint64_t Towns::Digest() const
 	return h.hash;
 }
 
+void Towns::Save(Saver &s) const
+{
+	s(this->rules, this->list, this->districts, this->next_town, this->next_building, this->next_district);
+	s.Short(this->buildings.Count());
+	for (const auto &[cell, list] : this->buildings.Cells()) for (const BuildingPtr &b : *list) s(*b);
+}
+
+bool Towns::Load(Loader &l)
+{
+	l(this->rules, this->list, this->districts, this->next_town, this->next_building, this->next_district);
+	const uint64_t count = l.Short();
+	for (uint64_t i = 0; i < count && l.Good(); i++) {
+		auto b = std::make_shared<Building>();
+		l(*b);
+		if (b->id == 0 || b->id >= this->next_building || !std::isfinite(b->p.x + b->p.y + b->p.z + b->turn + b->width + b->depth)) return false;
+		this->buildings.Add(std::move(b));
+	}
+	for (auto &[id, t] : this->list) if (id == 0 || id >= this->next_town || t.id != id) return false;
+	return l.Good() && this->buildings.Count() == count;
+}
+
 } // namespace rv

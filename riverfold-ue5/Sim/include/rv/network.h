@@ -1,6 +1,7 @@
 // Riverfold: roads and railway tracks that are drawn freely. A Network never changes once it is in the world:
 // building makes a new one that shares all other parts, so every thread can keep reading the old one.
 #pragma once
+#include "rv/archive.h"
 #include "rv/path.h"
 #include "rv/terrain.h"
 #include <memory>
@@ -11,7 +12,7 @@ namespace rv {
 struct Surroundings;
 struct Layout;
 
-enum class Kind : uint8_t { Road, Track };
+enum class Kind : uint8_t { Road, Track, COUNT };
 
 /** Sizes and limits, in metres. */
 struct Rules {
@@ -44,6 +45,8 @@ struct Edge {
 	std::vector<double> crossings;    ///< Distances where a road crosses a track at the same height.
 	double cut_a = 0, cut_b = 0;      ///< Crossings of roads take the first and the last part.
 	uint8_t owner = 0;                ///< Company. 0: a town, or nobody.
+	/** The line follows from the path. */
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.a, s.b, s.path.arcs, s.path.length, s.z, s.bridge, s.crossings, s.cut_a, s.cut_b, s.owner); }
 
 	double Length() const { return this->path.length; }
 	double Spacing() const { return this->path.length / (this->line.size() - 1); }
@@ -55,7 +58,12 @@ struct Edge {
 };
 using EdgePtr = std::shared_ptr<const Edge>;
 
-struct Node { uint32_t id = 0; Vec3 p; std::vector<uint32_t> edges; };
+struct Node {
+	uint32_t id = 0;
+	Vec3 p;
+	std::vector<uint32_t> edges;
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.p.x, s.p.y, s.p.z, s.edges); }
+};
 using NodePtr = std::shared_ptr<const Node>;
 
 struct Hit { uint32_t edge = 0; double s = 0, distance = 1e18; };
@@ -77,6 +85,9 @@ public:
 	void Split(uint32_t id, const std::vector<double> &at, std::vector<uint32_t> &nodes, std::vector<uint32_t> &parts);
 	void RemoveEdge(uint32_t id);  ///< Also removes nodes that nothing uses any more.
 	void Replace(std::shared_ptr<const Edge> edge) { this->edges[edge->id] = std::move(edge); }
+
+	void Save(Saver &s) const;
+	bool Load(Loader &l);          ///< Into an empty network. False when it makes no sense.
 
 	/** Adds a network that lies somewhere else. Its ids become higher by the size of this one. */
 	void Append(const Network &other);

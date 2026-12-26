@@ -125,7 +125,9 @@ struct Industry {
 	}
 };
 
-struct TownSpot { uint32_t id = 0; std::string name; Vec2 centre; double radius = 0; int32_t people = 0; };
+struct TownSpot { uint32_t id = 0; std::string name; Vec2 centre; double radius = 0; int32_t people = 0;
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.name, s.centre.x, s.centre.y, s.radius, s.people); }
+};
 
 struct Layout;
 /** A circle of ground below platforms and station buildings. */

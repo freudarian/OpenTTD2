@@ -74,6 +74,22 @@ static void TestRegion()
 	t = Now();
 	size_t plants = PlantsIn(w.land, *net, 512, 512, 512).size();
 	std::printf("%zu plants in %.1f ms\n", plants, Now() - t);
+
+	/* Low bridges through a wood. */
+	int built = 0, felled = 0;
+	size_t below = 0;
+	for (int i = 0; i < 4000 && built < 5; i++) {
+		Vec2 a{(Hash01(i, 1, 5) - 0.5) * 24000, (Hash01(i, 2, 5) - 0.5) * 24000}, b = a + Vec2{160, 0};
+		if (w.land.CoverAt(a.x + 80, a.y, w.land.Height(a.x + 80, a.y)).forest < 0.8) continue;
+		auto beside = [&] { size_t n = 0; for (const Plant &p : PlantsIn(w.land, *w.Net(), int(a.x) - 10, int(a.y) - 20, 180)) if (p.p.x > a.x + 40 && p.p.x < a.x + 120 && std::abs(p.p.y - a.y) < 8 && w.land.Height(p.p.x, p.p.y) > w.land.Height(a.x, a.y) - 3) n++; return n; };
+		const size_t old = beside();
+		Result r = w.Do(Line(Kind::Road, a, b, 9, 9), Threads);
+		if (!r.ok) continue;
+		built++;
+		felled += int(old);
+		below += beside();
+	}
+	Check(built == 5 && felled > 5 && below == 0, "no trees stand below a low bridge", double(below));
 }
 
 /** Holds each brush in place and drags it, also at the edge of the region and with long frames. */

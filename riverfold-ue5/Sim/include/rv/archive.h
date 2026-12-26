@@ -13,10 +13,16 @@
 
 namespace rv {
 
+/** Goes up when a saved struct gets another field. New fields come at the end of Fields, with a.Since(SAVE_VERSION, s.field). See Docs/saving.md. */
+constexpr uint32_t SAVE_VERSION = 1;
+
 /** Walks through the fields. The three ways of use below say what happens with a number, and with the size of a list. */
 template <class Me> class Archive {
 public:
+	uint32_t version = SAVE_VERSION; ///< Of the save. When loading it can be older.
 	template <class... T> void operator()(T &...v) { (this->One(v), ...); }
+	/** A field that older saves do not have. There it keeps the value that a new struct gives it. */
+	template <class T> void Since(uint32_t first, T &v) { if (this->version >= first) this->One(v); }
 	/** A list of things with x and y. */
 	template <class T> void Pairs(T &v) { this->Self().Size(v); for (auto &p : v) { this->One(p.x); this->One(p.y); } }
 
@@ -67,10 +73,15 @@ public:
 	std::vector<uint8_t> bytes;
 	template <class T> void Number(const T &v)
 	{
-		uint64_t n;
-		if constexpr (std::is_same_v<T, double>) n = std::bit_cast<uint64_t>(v); else n = uint64_t(int64_t(v));
-		for (size_t i = 0; i < sizeof(T); i++) this->bytes.push_back(uint8_t(n >> (8 * i)));
+		if constexpr (std::is_same_v<T, double>) this->Whole(std::bit_cast<uint64_t>(v), 8);
+		else if constexpr (std::is_same_v<T, float>) this->Whole(std::bit_cast<uint32_t>(v), 4);
+		else if constexpr (sizeof(T) == 1) this->bytes.push_back(uint8_t(v));
+		else if constexpr (std::is_signed_v<T>) this->Short(uint64_t(int64_t(v)) << 1 ^ uint64_t(int64_t(v) >> 63));
+		else this->Short(uint64_t(v));
 	}
+	void Whole(uint64_t n, int size) { for (int i = 0; i < size; i++) this->bytes.push_back(uint8_t(n >> (8 * i))); }
+	/** Small numbers take fewer bytes: 7 bits in each. */
+	void Short(uint64_t n) { for (; n >= 128; n >>= 7) this->bytes.push_back(uint8_t(n | 128)); this->bytes.push_back(uint8_t(n)); }
 	template <class T> void Size(const T &v) { this->Number(uint32_t(v.size())); }
 };
 
@@ -82,15 +93,37 @@ public:
 	bool AtEnd() const { return this->at == this->bytes.size(); }
 	template <class T> void Number(T &v)
 	{
-		if (this->bytes.size() - this->at < sizeof(T)) { this->good = false; this->at = this->bytes.size(); v = T{}; return; }
-		uint64_t n = 0;
-		for (size_t i = 0; i < sizeof(T); i++) n |= uint64_t(this->bytes[this->at++]) << (8 * i);
 		if constexpr (std::is_enum_v<T>) {
+			uint64_t n = sizeof(T) == 1 ? this->Whole(1) : this->Short();
 			if (n >= uint64_t(T::COUNT)) { this->good = false; n = 0; }
 			v = T(n);
-		} else if constexpr (std::is_same_v<T, bool>) v = n != 0;
-		else if constexpr (std::is_same_v<T, double>) v = std::bit_cast<double>(n);
-		else v = T(n);
+		} else if constexpr (std::is_same_v<T, bool>) v = this->Whole(1) != 0;
+		else if constexpr (std::is_same_v<T, double>) v = std::bit_cast<double>(this->Whole(8));
+		else if constexpr (std::is_same_v<T, float>) v = std::bit_cast<float>(uint32_t(this->Whole(4)));
+		else if constexpr (sizeof(T) == 1) v = T(this->Whole(1));
+		else {
+			uint64_t n = this->Short();
+			if constexpr (std::is_signed_v<T>) { int64_t i = int64_t(n >> 1) ^ -int64_t(n & 1); v = T(i); if (int64_t(v) != i) this->good = false; }
+			else { v = T(n); if (uint64_t(v) != n) this->good = false; }
+		}
+	}
+	uint64_t Whole(int size)
+	{
+		uint64_t n = 0;
+		if (this->bytes.size() - this->at < size_t(size)) { this->good = false; this->at = this->bytes.size(); return 0; }
+		for (int i = 0; i < size; i++) n |= uint64_t(this->bytes[this->at++]) << (8 * i);
+		return n;
+	}
+	uint64_t Short()
+	{
+		uint64_t n = 0;
+		for (int shift = 0; shift < 64 && this->at < this->bytes.size(); shift += 7) {
+			uint8_t b = this->bytes[this->at++];
+			n |= uint64_t(b & 127) << shift;
+			if (b < 128) return n;
+		}
+		this->good = false;
+		return 0;
 	}
 	uint32_t Count(size_t) { uint32_t n = 0; this->Number(n); if (n > this->bytes.size() - this->at) { this->good = false; n = 0; } return n; } ///< Everything takes at least one byte.
 	template <class T> void Size(T &v) { v.clear(); v.resize(this->Count(0)); }
@@ -100,5 +133,19 @@ private:
 	size_t at = 0;
 	bool good = true;
 };
+
+/** A number that shows damage. */
+inline uint64_t SealOf(const uint8_t *bytes, size_t count) { Hasher h; for (size_t i = 0; i < count; i++) h.Add(bytes[i]); return h.hash; }
+/** Adds that number at the end. */
+inline std::vector<uint8_t> Sealed(Saver &&s) { s.Whole(SealOf(s.bytes.data(), s.bytes.size()), 8); return std::move(s.bytes); }
+/** Takes it away again. False when something is damaged. */
+inline bool Unseal(const std::vector<uint8_t> &bytes, std::vector<uint8_t> &inside)
+{
+	if (bytes.size() < 8) return false;
+	inside.assign(bytes.begin(), bytes.end() - 8);
+	uint64_t seal = 0;
+	for (int i = 7; i >= 0; i--) seal = seal << 8 | bytes[inside.size() + size_t(i)];
+	return seal == SealOf(inside.data(), inside.size());
+}
 
 } // namespace rv

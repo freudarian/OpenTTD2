@@ -51,9 +51,18 @@ public:
 	void NextMonth(const Free &free, int part = 0, int parts = 1); ///< The month begins with part 0. The other parts can come in later steps.
 	size_t Patches() const { return this->patches.size(); }
 	uint64_t Digest() const;
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.month, s.spreads, s.patches); }
 
 private:
 	struct Own {
+		/** Without a tree nothing else counts. */
+		template <class S, class A> static void Fields(S &s, A &a)
+		{
+			uint8_t both = uint8_t(s.kind * 4 + s.state);
+			a(both);
+			if constexpr (!std::is_const_v<S>) { s.kind = both / 4; s.state = both % 4; }
+			if (s.state) a(s.born);
+		}
 		int32_t born = 0;
 		uint8_t kind = 0, state = 0; ///< state 0: no tree, 1: it was there, 2: planted, or a child of a planted one.
 		bool operator==(const Own &) const = default;
@@ -103,6 +112,7 @@ public:
 	void NextMonth(int32_t month);                     ///< Forgets what is green again.
 	size_t Cells() const { return this->cells.size(); }
 	uint64_t Digest() const;
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.cells); }
 
 private:
 	std::vector<Change> *log = nullptr;

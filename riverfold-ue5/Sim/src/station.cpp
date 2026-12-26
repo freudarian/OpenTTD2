@@ -630,14 +630,12 @@ void Stations::Vanish(Caller &c, std::vector<Hold> &holds, Economy &economy)
 /* ---------------------------------------------------------------- Saving */
 
 uint64_t Stations::Digest() const { Hasher h; h(*this); return h.hash; }
-static uint64_t Seal(const std::vector<uint8_t> &bytes, size_t count) { Hasher h; for (size_t i = 0; i < count; i++) h.Add(bytes[i]); return h.hash; }
 
 std::vector<uint8_t> Stations::Save() const
 {
 	Saver s;
 	s(*this);
-	s.Number(Seal(s.bytes, s.bytes.size()));
-	return std::move(s.bytes);
+	return Sealed(std::move(s));
 }
 
 bool Stations::Healthy() const
@@ -656,11 +654,8 @@ bool Stations::Healthy() const
 
 bool Stations::Restore(const std::vector<uint8_t> &bytes)
 {
-	if (bytes.size() < 8) return false;
-	std::vector<uint8_t> inside(bytes.begin(), bytes.end() - 8);
-	uint64_t seal = 0;
-	for (int i = 7; i >= 0; i--) seal = seal << 8 | bytes[inside.size() + i];
-	if (seal != Seal(inside, inside.size())) return false;
+	std::vector<uint8_t> inside;
+	if (!Unseal(bytes, inside)) return false;
 	Stations copy(0);
 	Loader l(inside);
 	l(copy);

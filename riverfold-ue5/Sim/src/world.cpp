@@ -70,8 +70,18 @@ Result World::Do(const Command &command, const Parallel &parallel)
 	this->payer = command.company;
 	if (const EconomyCommand *e = std::get_if<EconomyCommand>(&command.what); this->economy && !e && !this->economy->companies.contains(this->payer)) { Result r; r.message = "This company does not exist."; return r; }
 	this->workers = &parallel;
+	const NetworkPtr before = this->net;
 	Result r = std::visit([&](const auto &c) { return this->Run(command.player, c, parallel); }, command.what);
 	this->workers = nullptr;
+	/* A bridge changes no land, but trees go away below it. */
+	if (r.ok && before != this->net) for (size_t i = 0; i < std::max(before->edges.size(), this->net->edges.size()); i++) {
+		const Edge *old = before->GetEdge(uint32_t(i)), *now = this->net->GetEdge(uint32_t(i));
+		if (old == now) continue;
+		for (const Edge *e : {old, now}) if (e) for (size_t k = 0; k < e->line.size(); k += 4) if (e->bridge[k]) {
+			auto cell = [](double v) { return std::clamp((int(std::floor(v)) + REGION_HALF) / TILE, 0, TILE_COUNT - 1); };
+			for (double dx : {-10.0, 10.0}) for (double dy : {-10.0, 10.0}) if (int tile = cell(e->line[k].y + dy) * TILE_COUNT + cell(e->line[k].x + dx); std::find(r.tiles.begin(), r.tiles.end(), tile) == r.tiles.end()) r.tiles.push_back(tile);
+		}
+	}
 	/* An industry that a company founds changes the land as well. */
 	if (r.ok) { r.tiles.insert(r.tiles.end(), this->changed.begin() + long(old), this->changed.end()); this->changed.resize(old); }
 	return r;
