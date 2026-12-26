@@ -14,6 +14,7 @@ add_library(riverfold_sim STATIC
     src/sim/cargo.h
     src/sim/cargo_income.cpp
     src/sim/cargo_income.h
+    src/sim/dice.h
     src/sim/economy.cpp
     src/sim/economy.h
     src/sim/finance.cpp
@@ -25,6 +26,10 @@ add_library(riverfold_sim STATIC
     src/sim/industry_types.h
     src/sim/land.cpp
     src/sim/land.h
+    src/sim/map_places.cpp
+    src/sim/map_plan.cpp
+    src/sim/map_plan.h
+    src/sim/map_settings.h
     src/sim/news.cpp
     src/sim/news.h
     src/sim/operations.cpp
@@ -37,6 +42,8 @@ add_library(riverfold_sim STATIC
     src/sim/settings.h
     src/sim/terrain.cpp
     src/sim/terrain.h
+    src/sim/town_names.cpp
+    src/sim/town_names.h
     src/sim/train.cpp
     src/sim/train.h
     src/sim/vec.cpp
@@ -53,8 +60,12 @@ else()
     target_compile_options(riverfold_sim PRIVATE -Wall -Wextra -ffp-contract=off)
 endif()
 
+# Draws new maps as pictures: riverfold_map FILE.ppm seed=5 width=8
+add_executable(riverfold_map tools/map_picture.cpp)
+target_link_libraries(riverfold_map PRIVATE riverfold_sim)
+
 enable_testing()
-add_executable(riverfold_tests tests/main.cpp tests/test.h tests/geometry_tests.cpp tests/map_tests.cpp tests/world_tests.cpp tests/income_tests.cpp tests/economy_tests.cpp tests/mechanics_tests.cpp)
+add_executable(riverfold_tests tests/main.cpp tests/test.h tests/geometry_tests.cpp tests/map_tests.cpp tests/generation_tests.cpp tests/world_tests.cpp tests/income_tests.cpp tests/economy_tests.cpp tests/mechanics_tests.cpp)
 target_link_libraries(riverfold_tests PRIVATE riverfold_sim)
 
 # The income test runs the original function, taken from the OpenTTD source in this repository.
@@ -72,7 +83,7 @@ math(EXPR income_end "${income_end} + 3")
 string(SUBSTRING "${economy_text}" 0 ${income_end} economy_text)
 file(CONFIGURE OUTPUT generated/openttd_income.inc CONTENT "${economy_text}" @ONLY)
 target_include_directories(riverfold_tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
-foreach(suite geometry map world income economy level mechanics)
+foreach(suite geometry map generation world income economy level mechanics)
     add_test(NAME riverfold_${suite} COMMAND riverfold_tests ${suite})
 endforeach()
 

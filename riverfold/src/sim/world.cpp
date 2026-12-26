@@ -78,16 +78,25 @@ GroundView World::ViewGround(int bx0, int bz0, int bx1, int bz1) const
 
 /* ---- The world. ---- */
 
-World::World(uint32_t seed, GameMode mode, MapSize size) :
-	seed(seed), random_state(0x9E3779B97F4A7C15ull ^ seed), mode(mode), land(std::make_shared<Land>(seed, size)), terrain(land),
+World::World(uint32_t seed, GameMode mode, MapSize size) : World(seed, mode, std::make_shared<Land>(seed, size)) {}
+World::World(uint32_t seed, GameMode mode, MapSize size, const MapSettings &settings) : World(seed, mode, std::make_shared<Land>(seed, size, settings)) {}
+
+World::World(uint32_t seed, GameMode mode, std::shared_ptr<const Land> new_land) :
+	seed(seed), random_state(0x9E3779B97F4A7C15ull ^ seed), mode(mode), land(std::move(new_land)), terrain(land),
 	locks(static_cast<size_t>(land->BlocksX()) * land->BlocksZ())
 {
 	this->companies.push_back({"River Bend Railway", START_MONEY});
 	this->buildings = this->land->Buildings();
 	this->LockBuildings();
+	for (const IndustrySite &site : this->land->Industries()) {
+		Industry industry = MakeIndustry(site.kind, site.first_building);
+		industry.pos = site.pos;
+		for (uint32_t i = 0; i < site.buildings; i++) industry.buildings.push_back(site.first_building + i);
+		this->industries.push_back(std::move(industry));
+	}
 	std::map<std::string, std::vector<uint32_t>> by_place;
-	for (uint32_t i = 0; i < this->buildings.size(); i++) by_place[this->buildings[i].place].push_back(i);
-	for (uint32_t i = 0; i < this->buildings.size(); i++) {
+	for (uint32_t i = 0; i < this->buildings.size() && this->land->Plan() == nullptr; i++) by_place[this->buildings[i].place].push_back(i);
+	for (uint32_t i = 0; i < this->buildings.size() && this->land->Plan() == nullptr; i++) {
 		const Building &b = this->buildings[i];
 		if (b.kind != BuildingKind::Barn && b.kind != BuildingKind::Mill) continue;
 		Industry industry = MakeIndustry(b.kind == BuildingKind::Barn ? IndustryKind::Farm : IndustryKind::Mill, i);

@@ -8,6 +8,7 @@
 /** @file save.cpp Implementation of saving and loading. */
 
 #include "save.h"
+#include "map_plan.h"
 #include "save_mechanics.h"
 
 #include <array>
@@ -362,10 +363,14 @@ struct SaveAccess {
 		io(w.seed);
 		if (io.version >= 4) {
 			MapSize size = w.land->Size();
-			uint32_t land_version = Land::VERSION;
+			uint32_t land_version = w.land->RulesVersion();
 			io(size.width);
 			io(size.height);
 			io(land_version);
+			if (const MapSettings *chosen = w.land->Settings(); chosen != nullptr) {
+				MapSettings settings = *chosen;
+				MapSettings::ForEach(settings, [&io](auto &value) { io(value); });
+			}
 		}
 		io(w.random_state);
 		io(w.tick);
@@ -522,9 +527,8 @@ struct SaveAccess {
 		return true;
 	}
 
-	static std::unique_ptr<World> Unpack(Reader &io, uint32_t seed, MapSize size)
+	static std::unique_ptr<World> Unpack(Reader &io, std::unique_ptr<World> w)
 	{
-		auto w = std::make_unique<World>(seed, GameMode::Company, size);
 		Whole(io, *w);
 		if (io.Failed()) return nullptr;
 		const uint32_t count = io.Count(0);
@@ -645,13 +649,21 @@ std::unique_ptr<World> UnpackWorld(const std::vector<uint8_t> &data, std::string
 		error = "This save is damaged.";
 		return nullptr;
 	}
-	if (land_version != Land::VERSION) {
+	const bool new_map = land_version == MapPlan::VERSION;
+	MapSettings settings;
+	if (new_map) {
+		MapSettings::ForEach(settings, [&seed_reader](auto &value) { seed_reader(value); });
+		if (seed_reader.Failed() || !settings.IsValid()) {
+			error = "This save is damaged.";
+			return nullptr;
+		}
+	} else if (land_version != Land::VERSION) {
 		error = "This save was made by a version of Riverfold with other land.";
 		return nullptr;
 	}
 
 	Reader io(data.data() + HEADER, data.size() - HEADER, version);
-	auto world = SaveAccess::Unpack(io, seed, size_of_map);
+	auto world = SaveAccess::Unpack(io, new_map ? std::make_unique<World>(seed, GameMode::Company, size_of_map, settings) : std::make_unique<World>(seed, GameMode::Company, size_of_map));
 	if (world == nullptr) error = "This save is damaged.";
 	return world;
 }

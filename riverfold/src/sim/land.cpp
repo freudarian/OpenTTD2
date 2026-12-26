@@ -10,6 +10,9 @@
 
 #include "land.h"
 
+#include "dice.h"
+#include "map_plan.h"
+
 #include <algorithm>
 #include <set>
 
@@ -50,40 +53,6 @@ double ValueNoise(Vec2 p, uint32_t seed)
 	const double low = lattice(ix, iz) * (1 - fx) + lattice(ix + 1, iz) * fx;
 	const double high = lattice(ix, iz + 1) * (1 - fx) + lattice(ix + 1, iz + 1) * fx;
 	return low * (1 - fz) + high * fz;
-}
-
-/** Repeatable random numbers from 0 to 1. */
-class Dice {
-public:
-	explicit Dice(uint64_t state) : state(state) {}
-	/** Start from a place. */
-	Dice(uint32_t seed, int x, int z, uint32_t use)
-	{
-		uint64_t h = (static_cast<uint64_t>(seed) << 32 | use) * 0x9E3779B97F4A7C15ull;
-		h = (h ^ (h >> 29) ^ static_cast<uint32_t>(x)) * 0xBF58476D1CE4E5B9ull;
-		h = (h ^ (h >> 32) ^ static_cast<uint32_t>(z)) * 0x94D049BB133111EBull;
-		this->state = (h ^ (h >> 31)) | 1;
-	}
-
-	double Next()
-	{
-		this->state ^= this->state << 13;
-		this->state ^= this->state >> 7;
-		this->state ^= this->state << 17;
-		return static_cast<double>(this->state >> 11) / 9007199254740992.0;
-	}
-	double Between(double low, double high) { return low + this->Next() * (high - low); }
-	size_t Pick(size_t count) { return std::min(count - 1, static_cast<size_t>(this->Next() * static_cast<double>(count))); }
-
-private:
-	uint64_t state;
-};
-
-/** Even step from 0 to 1. */
-static double Smooth(double from, double to, double value)
-{
-	const double t = std::clamp((value - from) / (to - from), 0.0, 1.0);
-	return t * t * (3 - 2 * t);
 }
 
 static int FloorDivide(int a, int b) { return a >= 0 ? a / b : -((b - 1 - a) / b); }
@@ -177,8 +146,13 @@ double Land::AwayFromWater(int column, int row) const
 	return nearest;
 }
 
-Land::Sample Land::At(int x, int z, uint32_t before) const
+/** Without the level ground for buildings. */
+Land::Sample Land::NaturalAt(int x, int z) const
 {
+	if (this->plan != nullptr) {
+		const MapPlan::Ground here = this->plan->At({x * SPACING, z * SPACING});
+		return {static_cast<int32_t>(std::lround(here.height * 1000)), here.IsWet()};
+	}
 	const int column = std::clamp(x - static_cast<int>(this->home.x / SPACING), this->first_column, this->first_column + static_cast<int>(this->rivers[0].centres.size()) - 1);
 	const int row = z - static_cast<int>(this->home.z / SPACING);
 	const Vec2 p{column * SPACING, row * SPACING};
@@ -204,7 +178,12 @@ Land::Sample Land::At(int x, int z, uint32_t before) const
 		const double ridge = Smooth(0.38, 0.5, std::min(share, 1 - share));
 		if (ridge > 0) height += ridge * (22 + 30 * ValueNoise(p * (1 / 1400.0), this->seed + 3));
 	}
-	Sample sample{static_cast<int32_t>(std::lround(height * 1000)), nearest < RIVER_HALF_WIDTH + 1};
+	return {static_cast<int32_t>(std::lround(height * 1000)), nearest < RIVER_HALF_WIDTH + 1};
+}
+
+Land::Sample Land::At(int x, int z, uint32_t before) const
+{
+	Sample sample = this->NaturalAt(x, z);
 	if (sample.river || x < 0 || z < 0 || x > this->CellsX() || z > this->CellsZ()) return sample;
 
 	/* Level the ground under each building. */
@@ -219,6 +198,13 @@ Land::Sample Land::At(int x, int z, uint32_t before) const
 		sample.height = static_cast<int32_t>(std::lround((now + (this->grounds[i] - now) * t) * 1000));
 	}
 	return sample;
+}
+
+std::optional<double> Land::WaterAt(int x, int z) const
+{
+	if (this->plan == nullptr) return this->NaturalAt(x, z).river ? std::optional(WATER_LEVEL) : std::nullopt;
+	const MapPlan::Ground here = this->plan->At({x * SPACING, z * SPACING});
+	return here.IsWet() ? std::optional(here.water) : std::nullopt;
 }
 
 double Land::HeightAt(Vec2 p, uint32_t before) const
@@ -247,6 +233,7 @@ std::shared_ptr<LandBlock> Land::MakeBlock(int bx, int bz) const
 
 double Land::Wood(Vec2 p) const
 {
+	if (this->plan != nullptr) return this->plan->Wood(p);
 	p = p - this->home;
 	return ValueNoise(p * (1 / 170.0), this->seed + 7) + 0.4 * ValueNoise(p * (1 / 60.0), this->seed + 8);
 }
@@ -275,6 +262,7 @@ bool Land::PlantTree(Vec2 p, double away, double chance, double tree_size, doubl
 /** Number of a block in the River Bend, or -1. */
 int Land::HomeBlock(int bx, int bz) const
 {
+	if (this->home_blocks.empty()) return -1;
 	const int x = bx - static_cast<int>(this->home.x / SPACING) / LandBlock::CELLS, z = bz - static_cast<int>(this->home.z / SPACING) / LandBlock::CELLS;
 	return x >= 0 && z >= 0 && x < HOME_BLOCKS && z < HOME_BLOCKS ? z * HOME_BLOCKS + x : -1;
 }
@@ -305,6 +293,7 @@ void Land::PlantHome()
 
 std::vector<Tree> Land::TreesIn(int bx, int bz) const
 {
+	if (this->plan != nullptr) return this->plan->TreesIn(bx, bz);
 	if (const int home_block = this->HomeBlock(bx, bz); home_block >= 0) return this->home_blocks[static_cast<size_t>(home_block)];
 	constexpr double SIZE = LandBlock::CELLS * SPACING;
 	const int column = bx * LandBlock::CELLS - static_cast<int>(this->home.x / SPACING), row = bz * LandBlock::CELLS - static_cast<int>(this->home.z / SPACING);
@@ -321,6 +310,36 @@ std::vector<Tree> Land::TreesIn(int bx, int bz) const
 		this->PlantTree(Vec2{bx * SIZE + x, bz * SIZE + z}, away, chance, tree_size, pick, trees);
 	}
 	return trees;
+}
+
+/* ---- New maps. ---- */
+
+const MapSettings *Land::Settings() const { return this->plan != nullptr ? &this->plan->Settings() : nullptr; }
+uint32_t Land::RulesVersion() const { return this->plan != nullptr ? MapPlan::VERSION : VERSION; }
+
+const std::vector<TownSite> &Land::Towns() const
+{
+	static const std::vector<TownSite> NOTHING;
+	return this->plan != nullptr ? this->plan->Towns() : NOTHING;
+}
+
+const std::vector<IndustrySite> &Land::Industries() const
+{
+	static const std::vector<IndustrySite> NOTHING;
+	return this->plan != nullptr ? this->plan->Industries() : NOTHING;
+}
+
+const std::vector<Field> &Land::Fields() const
+{
+	static const std::vector<Field> NOTHING;
+	return this->plan != nullptr ? this->plan->Fields() : NOTHING;
+}
+
+GroundCover Land::CoverAt(Vec2 p) const
+{
+	if (this->plan != nullptr) return this->plan->CoverAt(p);
+	if (this->WaterAt(p)) return GroundCover::Water;
+	return this->Wood(p) > 0.25 ? GroundCover::Wood : GroundCover::Grass;
 }
 
 /* ---- Places. ---- */
@@ -433,6 +452,25 @@ Land::Land(uint32_t seed, MapSize size) : seed(seed), size(size), home{(size.wid
 
 	this->AddHome();
 	this->AddPlaces();
+	this->PrepareBuildings();
+	this->PlantHome();
+	this->MakeChecksum();
+}
+
+Land::Land(uint32_t seed, MapSize size, const MapSettings &settings) : plan(std::make_unique<const MapPlan>(seed, size, settings)), seed(seed), size(size)
+{
+	/* A new game shows this part of the River Bend first. */
+	this->home = this->plan->Start() - Vec2{900, 1000};
+	this->buildings = this->plan->Buildings();
+	this->PrepareBuildings();
+	this->MakeChecksum();
+}
+
+Land::~Land() = default;
+
+/** Give every building level ground. */
+void Land::PrepareBuildings()
+{
 	for (uint32_t i = 0; i < this->buildings.size(); i++) {
 		const Building &b = this->buildings[i];
 		const double reach = Length(b.half_size) + 3 + 14 + SPACING;
@@ -443,8 +481,10 @@ Land::Land(uint32_t seed, MapSize size) : seed(seed), size(size), home{(size.wid
 	}
 	/* Later buildings stand on ground that earlier ones have changed. */
 	for (uint32_t i = 0; i < this->buildings.size(); i++) this->grounds.push_back(this->HeightAt(this->buildings[i].pos, i));
-	this->PlantHome();
+}
 
+void Land::MakeChecksum()
+{
 	this->checksum = 0xCBF29CE484222325ull;
 	for (int i = 0; i < 64 * 64; i++) {
 		const int32_t h = this->At(this->CellsX() * (i % 64) / 63, this->CellsZ() * (i / 64) / 63).height;

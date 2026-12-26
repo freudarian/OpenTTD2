@@ -1,0 +1,70 @@
+/*
+ * This file is part of Riverfold, a game derived from OpenTTD.
+ * Riverfold is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 2.
+ * Riverfold is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
+ */
+
+/** @file map_settings.h What a player can choose for a new map. The choices follow the world generation settings of OpenTTD. */
+
+#ifndef RIVERFOLD_SIM_MAP_SETTINGS_H
+#define RIVERFOLD_SIM_MAP_SETTINGS_H
+
+#include <cstdint>
+
+namespace rf {
+
+/** Height of the highest hills. OpenTTD: terrain type. */
+enum class TerrainType : uint8_t { VeryFlat, Flat, Hilly, Mountainous, Alpine, End };
+/** Steepness of the land. OpenTTD: smoothness. */
+enum class Roughness : uint8_t { VerySmooth, Smooth, Rough, VeryRough, End };
+/** Is most of the land low or high? OpenTTD: average height. */
+enum class LandShape : uint8_t { Normal, Lowlands, Plateaus, End };
+/** How much of the map is sea? */
+enum class SeaLevel : uint8_t { VeryLow, Low, Medium, High, Custom, End };
+enum class RiverAmount : uint8_t { None, Few, Medium, Many, End };
+enum class TownAmount : uint8_t { VeryLow, Low, Normal, High, Custom, End };
+enum class IndustryAmount : uint8_t { None, Minimal, VeryLow, Low, Normal, High, Custom, End };
+enum class TreeAmount : uint8_t { None, Few, Normal, Many, End };
+
+/** Sides of the map with sea behind them. */
+enum MapSide : uint8_t { SIDE_WEST = 1, SIDE_EAST = 2, SIDE_SOUTH = 4, SIDE_NORTH = 8, SIDES_RANDOM = 16 };
+
+/** Settings of a new map. Together with the size and the number of the land, they fix every place on it. */
+struct MapSettings {
+	TerrainType terrain = TerrainType::Hilly;
+	Roughness roughness = Roughness::Smooth;
+	LandShape shape = LandShape::Normal;
+	uint8_t variety = 3;                  ///< From 0 to 5. With more, regions differ more: lakes, lowland, hills and mountains.
+	SeaLevel sea = SeaLevel::Low;
+	uint8_t sea_percent = 20;             ///< From 2 to 90, only for SeaLevel::Custom.
+	uint8_t sea_sides = SIDES_RANDOM;     ///< Values of MapSide.
+	RiverAmount rivers = RiverAmount::Medium;
+	TownAmount towns = TownAmount::Normal;
+	uint16_t town_number = 20;            ///< From 1 to 5000, only for TownAmount::Custom.
+	uint8_t city_share = 4;               ///< One in so many towns is a city. 0 means no cities.
+	uint8_t city_size = 2;                ///< From 1 to 10. OpenTTD: initial city size multiplier.
+	uint8_t town_distance = 20;           ///< Smallest distance between two towns, from 10 to 200 times 16 m.
+	uint8_t town_names = 0;               ///< Style of the names, see town_names.h.
+	IndustryAmount industries = IndustryAmount::Normal;
+	uint16_t industry_number = 40;        ///< From 1 to 10000, only for IndustryAmount::Custom.
+	TreeAmount trees = TreeAmount::Normal;
+
+	bool operator==(const MapSettings &) const = default;
+	/** Are all values in their range? A damaged save may not reach the generator. */
+	bool IsValid() const;
+
+	/** Call a function with each value in a fixed order, to save them and to send them to other players. */
+	template <typename Tself, typename Tfunc>
+	static void ForEach(Tself &s, Tfunc func)
+	{
+		func(s.terrain); func(s.roughness); func(s.shape); func(s.variety);
+		func(s.sea); func(s.sea_percent); func(s.sea_sides); func(s.rivers);
+		func(s.towns); func(s.town_number); func(s.city_share); func(s.city_size); func(s.town_distance); func(s.town_names);
+		func(s.industries); func(s.industry_number); func(s.trees);
+	}
+};
+
+} // namespace rf
+
+#endif /* RIVERFOLD_SIM_MAP_SETTINGS_H */
