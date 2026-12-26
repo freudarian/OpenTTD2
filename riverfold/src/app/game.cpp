@@ -27,7 +27,7 @@ static constexpr double SNAP_DISTANCE = 16;
 
 static const char *ToolName(Tool tool)
 {
-	static const char *const names[] = {"Select", "Track", "Station", "Depot", "Raise", "Lower", "Smooth", "Flatten", "Slope", "Demolish", "Signal", "Road", "Bus stop", "Truck stop", "Road depot", "Plant trees", "Buy land", "Sign", "Headquarters", "Industry", "Town", "House"};
+	static const char *const names[] = {"Select", "Track", "Station", "Depot", "Raise", "Lower", "Smooth", "Flatten", "Slope", "Demolish", "Signal", "Road", "Bus stop", "Truck stop", "Road depot", "Plant trees", "Buy land", "Sign", "Headquarters", "Industry", "Town", "House", "Tram tracks", "Waypoint"};
 	return names[static_cast<size_t>(tool)];
 }
 
@@ -70,11 +70,33 @@ void Game::ChoosePicture()
 	this->Say(Format("The new map takes its hills from this picture of %u by %u.", this->picture->width, this->picture->height));
 }
 
+/** A file with real towns, as in docs/importing_town_data.md of OpenTTD. */
+void Game::ChooseTownList()
+{
+	wchar_t name[1024] = L"";
+	OPENFILENAMEW ask{sizeof(ask)};
+	ask.lpstrFilter = L"Lists of towns (*.json)\0*.json\0";
+	ask.lpstrFile = name;
+	ask.nMaxFile = static_cast<DWORD>(std::size(name));
+	ask.lpstrTitle = L"Choose a list of towns";
+	ask.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR | OFN_HIDEREADONLY;
+	if (!GetOpenFileNameW(&ask)) return;
+	std::ifstream file(name, std::ios::binary);
+	const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+	std::string error = "This file cannot be read.";
+	std::optional<std::vector<TownEntry>> read = ReadTownList(text, error);
+	if (!read.has_value()) return this->Say(error, true);
+	this->town_entries = std::move(*read);
+	this->Say(Format("The new map gets the %u towns of this file.", static_cast<uint32_t>(this->town_entries.size())));
+}
+
 void Game::StartNewGame(GameMode mode)
 {
 	this->side_panel = SidePanel::None;
 	this->new_settings.picture.clear();
 	if (this->picture.has_value()) UsePicture(this->new_settings, this->new_size, *this->picture, this->picture_turns);
+	this->new_settings.town_list.clear();
+	if (!this->town_entries.empty()) UseTownList(this->new_settings, this->new_size, this->town_entries, this->picture.has_value() ? &*this->picture : nullptr, this->picture_turns);
 	this->coming = std::async(std::launch::async, [seed = this->new_seed, mode, size = this->new_size, settings = this->new_settings, bend = this->new_river_bend] { return MakeWorld(seed, mode, size, bend ? nullptr : &settings); });
 }
 
@@ -160,13 +182,14 @@ void Game::Load()
 	this->setAO(AO_MSAO);
 	this->setAOPower(1.1f);
 	this->setBloomEnabled(true);
-	this->setBloomThreshold(3.0f);
+	this->setBloomThreshold(2.2f);
 	this->setMotionBlurEnabled(false);
 	this->setDepthOfFieldEnabled(false);
 	this->setEyeAdaptionEnabled(false);
 	this->setReflectionsEnabled(true);
 	this->setPlanarReflectionQuality(0.5f, 1);
-	this->setExposure(1.35f);
+	this->setExposure(1.32f);
+	this->setSaturation(1.12f);
 	wi::renderer::SetTemporalAAEnabled(true);
 	wi::renderer::SetShadowProps2D(2048);
 	wi::renderer::SetScreenSpaceShadowsEnabled(false); // They put dark patches between the rails, seen from far away.
@@ -385,7 +408,7 @@ FacilityID Game::FindFacility(Vec3 pos) const
 	const double space = std::max(1.0, this->view.distance * 0.008);
 	for (const auto &[id, f] : this->world->Facilities()) {
 		const Vec2 along = FromHeading(f.heading), rel = pos.Flat() - f.pos;
-		const Vec2 half = f.kind == FacilityKind::RoadDepot ? ROAD_DEPOT_HALF_SIZE : f.IsOnRoad() ? Vec2{(f.to - f.from) / 2, rules::ROAD_HALF_WIDTH} : Vec2{rules::FACILITY_LENGTH / 2, 6};
+		const Vec2 half = f.kind == FacilityKind::RoadDepot ? ROAD_DEPOT_HALF_SIZE : f.IsOnRoad() ? Vec2{(f.to - f.from) / 2, rules::ROAD_HALF_WIDTH} : f.kind == FacilityKind::Waypoint ? Vec2{rules::WAYPOINT_LENGTH / 2, 4} : Vec2{rules::FACILITY_LENGTH / 2, 6};
 		if (std::abs(Dot(rel, along)) <= half.x + space && std::abs(Dot(rel, LeftOf(along))) <= half.z + space) return id;
 	}
 	return INVALID_ID;
@@ -435,7 +458,7 @@ void Game::RememberPositions()
 	this->last_positions.clear();
 	for (const auto &[id, t] : this->world->Trains()) this->last_positions[id] = t.position;
 	this->last_poses.clear();
-	for (const auto &[id, v] : this->world->RoadVehicles()) this->last_poses[id] = PoseOf(*this->world, v);
+	for (const auto &[id, v] : this->world->RoadVehicles()) this->last_poses[id] = PartsOf(*this->world, v);
 }
 
 bool Game::InDepot(TrainID id) const
@@ -678,15 +701,20 @@ Train Game::ShownTrain(TrainID id) const
 	return t;
 }
 
-RoadVehiclePose Game::ShownPose(TrainID id) const
+std::vector<RoadVehiclePose> Game::ShownParts(TrainID id) const
 {
-	RoadVehiclePose pose = PoseOf(*this->world, this->world->RoadVehicles().at(id));
+	std::vector<RoadVehiclePose> parts = PartsOf(*this->world, this->world->RoadVehicles().at(id));
 	auto last = this->last_poses.find(id);
-	if (last == this->last_poses.end() || Distance(last->second.front, pose.front) > 5) return pose;
+	if (last == this->last_poses.end() || last->second.size() != parts.size()) return parts;
 	const double part = std::clamp(this->tick_time * TICKS_PER_SECOND, 0.0, 1.0);
-	pose.front = last->second.front + (pose.front - last->second.front) * part;
-	pose.rear = last->second.rear + (pose.rear - last->second.rear) * part;
-	return pose;
+	for (size_t i = 0; i < parts.size(); i++) {
+		const RoadVehiclePose &before = last->second[i];
+		RoadVehiclePose &pose = parts[i];
+		if (Distance(before.front, pose.front) > 5) continue;
+		pose.front = before.front + (pose.front - before.front) * part;
+		pose.rear = before.rear + (pose.rear - before.rear) * part;
+	}
+	return parts;
 }
 
 void Game::UpdateSimulation(float dt)
@@ -1163,12 +1191,12 @@ void Game::UpdateTools(float dt)
 			const FacilityID facility = this->FindFacility(*this->cursor);
 			if (this->tool == Tool::Select && this->pointing && this->world->GetCarrier(this->selected_train) != nullptr) {
 				if (facility == INVALID_ID) {
-					this->Say("Click a station, a stop or a depot. Escape stops this.", true);
+					this->Say("Click a station, a stop, a waypoint or a depot. Escape stops this.", true);
 				} else {
 					const Facility &f = this->world->Facilities().at(facility);
 					Order order;
 					order.station = f.main != INVALID_ID ? f.main : facility;
-					if (!f.TakesCargo()) order.kind = OrderKind::Depot;
+					if (f.kind == FacilityKind::Waypoint) order.via = true; else if (!f.TakesCargo()) order.kind = OrderKind::Depot;
 					this->AddOrder(this->selected_train, order);
 				}
 			} else if (this->tool == Tool::Select) {
@@ -1243,7 +1271,7 @@ void Game::UpdateFacilityTool()
 	if (this->mouse_on_ui || !this->cursor.has_value()) return;
 
 	double nearest = std::max(30.0, this->view.distance * 0.06);
-	this->facility_draft = {this->tool == Tool::Station ? FacilityKind::Station : FacilityKind::Depot};
+	this->facility_draft = {this->tool == Tool::Station ? FacilityKind::Station : this->tool == Tool::Waypoint ? FacilityKind::Waypoint : FacilityKind::Depot};
 	if (this->IsRoadFacilityTool()) {
 		this->facility_draft.kind = this->tool == Tool::BusStop ? FacilityKind::BusStop : this->tool == Tool::TruckStop ? FacilityKind::TruckStop : FacilityKind::RoadDepot;
 		const RoadNetwork::Place place = this->world->Roads().Closest(this->cursor->Flat(), nearest);
@@ -1309,7 +1337,7 @@ void Game::UpdatePlan()
 	if (this->tool == Tool::Road && !this->road_draft.points.empty()) {
 		RoadDraft next = this->RoadDraftWithCursor();
 		const uint64_t state = static_cast<uint64_t>(this->world->Balance(this->me)) * 1000003 + this->world->Revision();
-		if (this->road_shown && next.points == this->last_road.points && next.start == this->last_road.start && next.end == this->last_road.end && next.mode == this->last_road.mode && state == this->last_road_state) return;
+		if (this->road_shown && next.points == this->last_road.points && next.start == this->last_road.start && next.end == this->last_road.end && next.mode == this->last_road.mode && next.tram == this->last_road.tram && state == this->last_road_state) return;
 		this->last_road = next;
 		this->last_road_state = state;
 		this->road_plan = next.points.size() < 2 ? RoadPlan{} : PlanRoad(*this->world, next, this->me);
@@ -1439,6 +1467,11 @@ void Game::UpdateMarkers()
 			side({high.x, low.z}, high, good);
 			side(high, {low.x, high.z}, good);
 			side({low.x, high.z}, low, good);
+		} else if (this->tool == Tool::TramTracks) {
+			const Road *road = this->world->Roads().Get(this->world->Roads().Closest(at, 10).road);
+			for (double s = 0; road != nullptr && s + 4 <= road->Length(); s += 4) {
+				for (double x : {-rules::ROAD_LANE, rules::ROAD_LANE}) line(Frame::OnTrack(road->At(s)).At(x, 0.4, 0), Frame::OnTrack(road->At(s + 4)).At(x, 0.4, 0), road->one_way == 0 ? good : bad);
+			}
 		} else if (this->tool != Tool::Sign) {
 			const double half = this->tool == Tool::Headquarters ? rules::HEADQUARTERS_SIZE : this->tool == Tool::Industry ? 40 : this->tool == Tool::Town ? 60 : GetHouseSpec(this->house_type).half_size.x;
 			const Vec2 along = FromHeading(std::round(-this->view.yaw / (PI / 12)) * (PI / 12)) * half, across = LeftOf(along);
@@ -1480,12 +1513,13 @@ void Game::UpdateMarkers()
 		}
 	}
 	/* Outline of a planned station, and the area it serves. */
-	if (this->facility_shown && (this->tool == Tool::Station || this->tool == Tool::Depot)) {
+	if (this->facility_shown && (this->tool == Tool::Station || this->tool == Tool::Depot || this->tool == Tool::Waypoint)) {
 		const Facility &f = this->facility_plan.facility;
 		const XMFLOAT4 colour = this->facility_plan.error.empty() ? XMFLOAT4(0.4f, 1, 0.6f, 1) : XMFLOAT4(1, 0.35f, 0.25f, 1);
 		const auto &level = this->facility_plan.level;
 		const Alignment &a = level.has_value() && level->alignment.IsValid() ? level->alignment : this->world->GetSection(f.section)->alignment;
-		const double low = f.kind == FacilityKind::Depot ? -3.7 : f.side * 1.75, high = f.kind == FacilityKind::Depot ? 3.7 : f.side * 6.2;
+		const bool around = f.kind != FacilityKind::Station;
+		const double low = around ? -3.7 : f.side * 1.75, high = around ? 3.7 : f.side * 6.2;
 		Frame last = Frame::OnTrack(a.AtDistance(f.from));
 		for (double y : {0.8, 4.0}) line(last.At(low, y, 0), last.At(high, y, 0), colour);
 		for (double d = f.from + 4; d <= f.to + 0.1; d += 4) {
@@ -1559,9 +1593,9 @@ void Game::Update(float dt)
 		if (t.depot == INVALID_ID || full.insert(t.depot).second) shown.emplace(id, this->ShownTrain(id));
 	}
 	this->scenery.ShowTrains(*this->world, shown);
-	std::map<TrainID, RoadVehiclePose> shown_road;
+	std::map<TrainID, std::vector<RoadVehiclePose>> shown_road;
 	for (const auto &[id, v] : this->world->RoadVehicles()) {
-		if (const RoadVehiclePose pose = this->ShownPose(id); pose.visible && !v.InDepot()) shown_road.emplace(id, pose);
+		if (!v.InDepot()) shown_road.emplace(id, this->ShownParts(id));
 	}
 	this->scenery.ShowRoadVehicles(*this->world, shown_road);
 	if (!this->hide_ui) {
@@ -1861,14 +1895,16 @@ void Game::OrderList(TrainID id, double x, double &y, double width)
 		std::string name = o.kind == OrderKind::Station ? (f == this->world->Facilities().end() ? std::string("gone") : f->second.name) : OrderText(*this->world, o);
 		wi::font::Params p;
 		p.size = 15;
-		const double room = o.kind == OrderKind::Station ? width - 184 : width - 36;
+		const bool calls = o.kind == OrderKind::Station && !o.via;
+		if (!calls) name = OrderText(*this->world, o);
+		const double room = calls ? width - 184 : width - 36;
 		while (name.size() > 4 && wi::font::TextWidth(Format("%u. ", n + 1) + name, p) > room - 8) name = name.substr(0, name.size() - (name.ends_with("..") ? 3 : 1)) + "..";
 		const Rect row{x - 4, y, room, 26};
 		if (open || (row.Contains(this->input.x, this->input.y))) this->rects.push_back({row, open ? BUTTON_ACTIVE : BUTTON_HOVER, 4});
 		this->Text(x, y + 5, Format("%u. ", n + 1) + name, 15, next ? INK_GOOD : INK);
 		this->buttons.push_back({Format("Order %u", n + 1), row});
 		if (this->left_pressed && row.Contains(this->input.x, this->input.y)) this->open_order = open ? -1 : static_cast<int>(i);
-		if (o.kind == OrderKind::Station && this->Button({x + width - 176, y, 144, 26}, LoadName(o.load))) {
+		if (calls && this->Button({x + width - 176, y, 144, 26}, LoadName(o.load))) {
 			Order changed = o;
 			changed.load = o.load == OrderLoad::IfPossible ? OrderLoad::Full : (o.load == OrderLoad::Full ? OrderLoad::None : OrderLoad::IfPossible);
 			this->Do(ChangeOrder{id, n, changed}, "Order changed.");
@@ -1881,7 +1917,68 @@ void Game::OrderList(TrainID id, double x, double &y, double width)
 		}
 		y += 31;
 		if (!open) continue;
-		if (o.kind == OrderKind::Station) {
+		auto change = [&](auto set) {
+			Order changed = o;
+			set(changed);
+			this->Do(ChangeOrder{id, n, changed}, "Order changed.");
+		};
+		if (o.kind == OrderKind::Conditional) {
+			/* What to look at, how to compare it, with what, and where to go then. */
+			static const char *const WHAT[] = {"Load", "Reliability", "Best reliability", "Top speed", "Age", "Needs service", "Always", "Years left"};
+			static const char *const HOW[] = {"is", "is not", "less than", "at most", "more than", "at least", "yes", "no"};
+			const double half = (width - 6) / 2;
+			if (this->Button({x, y, half, 26}, WHAT[static_cast<size_t>(o.condition)])) {
+				change([](Order &c) {
+					c.condition = static_cast<OrderCondition>((static_cast<int>(c.condition) + 1) % static_cast<int>(OrderCondition::End));
+					c.comparator = c.condition == OrderCondition::NeedsService ? OrderComparator::IsTrue : OrderComparator::MoreOrEqual;
+					c.value = 0;
+				});
+				return;
+			}
+			if (o.condition != OrderCondition::Always && this->Button({x + half + 6, y, half, 26}, HOW[static_cast<size_t>(o.comparator)])) {
+				change([](Order &c) {
+					const int now = static_cast<int>(c.comparator);
+					c.comparator = static_cast<OrderComparator>(c.condition == OrderCondition::NeedsService ? 13 - now : (now + 1) % 6);
+				});
+				return;
+			}
+			y += 32;
+			if (o.condition != OrderCondition::Always && o.condition != OrderCondition::NeedsService) {
+				const bool percent = o.condition == OrderCondition::Load || o.condition == OrderCondition::Reliability || o.condition == OrderCondition::BestReliability;
+				const bool years = o.condition == OrderCondition::Age || o.condition == OrderCondition::YearsLeft;
+				double value = o.value;
+				if (this->NumberField(x, y, width, "Compare with", value, years ? 1 : 10, percent ? "%.0f%%" : years ? "%.0f years" : "%.0f km/h")) {
+					change([&](Order &c) { c.value = static_cast<uint32_t>(std::clamp(std::round(value), 0.0, percent ? 100.0 : 2000.0)); });
+					return;
+				}
+				y += 34;
+			}
+			double jump = o.jump + 1;
+			if (this->NumberField(x, y, width, "Then go to order", jump, 1, "%.0f")) {
+				change([&](Order &c) { c.jump = static_cast<uint32_t>(std::clamp(std::round(jump), 1.0, static_cast<double>(count)) - 1); });
+				return;
+			}
+			y += 34;
+		}
+		if (o.kind == OrderKind::Station && f != this->world->Facilities().end()) {
+			static const char *const PLACES[] = {"In the middle", "At the near end", "At the far end"};
+			const double third = (width - 12) / 3;
+			const bool waypoint = f->second.kind == FacilityKind::Waypoint;
+			if (!waypoint && this->Button({x, y, third, 26}, o.via ? "Pass by" : "Stop here", o.via)) {
+				change([](Order &c) { c.via = !c.via; });
+				return;
+			}
+			if (this->Button({x + third + 6, y, third, 26}, o.calls ? "Calls on the way" : "Straight there", o.calls)) {
+				change([](Order &c) { c.calls = !c.calls; });
+				return;
+			}
+			if (!on_road && calls && this->Button({x + (third + 6) * 2, y, third, 26}, PLACES[static_cast<size_t>(o.stop)], o.stop != StopPlace::Middle)) {
+				change([](Order &c) { c.stop = static_cast<StopPlace>((static_cast<int>(c.stop) + 1) % static_cast<int>(StopPlace::End)); });
+				return;
+			}
+			y += 32;
+		}
+		if (calls) {
 			if (this->Button({x, y, width - 176, 26}, UnloadName(o.unload))) {
 				Order changed = o;
 				changed.unload = o.unload == OrderUnload::IfPossible ? OrderUnload::Everything : o.unload == OrderUnload::Everything ? OrderUnload::Transfer : o.unload == OrderUnload::Transfer ? OrderUnload::None : OrderUnload::IfPossible;
@@ -1916,8 +2013,19 @@ void Game::OrderList(TrainID id, double x, double &y, double width)
 	}
 	if (last < count) this->Paragraph(x, y, width, Format("%u more below", static_cast<uint32_t>(count - last)), 14, INK_DIM);
 	y += 2;
-	if (this->Button({x, y, 164, 28}, "Point at a stop", this->pointing)) this->pointing = !this->pointing;
-	if (this->Button({x + 172, y, 164, 28}, "Service in a depot")) {
+	const double part = (width - 12) / 3;
+	if (this->Button({x, y, part, 28}, "Point at a stop", this->pointing)) this->pointing = !this->pointing;
+	if (this->Button({x + (part + 6) * 2, y, part, 28}, "Condition", false, !t.orders.empty())) {
+		Order order;
+		order.kind = OrderKind::Conditional;
+		order.condition = OrderCondition::Load;
+		order.comparator = OrderComparator::MoreOrEqual;
+		order.value = 50;
+		this->open_order = static_cast<int>(count);
+		this->Do(InsertOrder{id, INVALID_ORDER, order}, "Choose the condition and the order to go to.");
+		return;
+	}
+	if (this->Button({x + part + 6, y, part, 28}, "Service in a depot")) {
 		Order order;
 		order.kind = OrderKind::Depot;
 		order.station = INVALID_ID;
@@ -1936,7 +2044,7 @@ void Game::OrderList(TrainID id, double x, double &y, double width)
 	}
 	std::vector<std::pair<double, FacilityID>> places;
 	for (const auto &[station, f] : this->world->Facilities()) {
-		if (f.kind == stop && f.IsStation() && f.owner == t.owner) places.push_back({Distance(f.pos, here), station});
+		if (((f.kind == stop && f.IsStation()) || (!on_road && f.IsWaypoint())) && f.owner == t.owner) places.push_back({Distance(f.pos, here), station});
 	}
 	std::sort(places.begin(), places.end());
 	if (places.size() > 6) places.resize(6);
@@ -1956,7 +2064,8 @@ void Game::OrderList(TrainID id, double x, double &y, double width)
 		if (pressed) {
 			Order order;
 			order.station = station;
-			if (!on_road) {
+			order.via = f.IsWaypoint();
+			if (!on_road && !order.via) {
 				bool farm = false;
 				for (const Industry &i : this->world->Industries()) farm |= i.kind == IndustryKind::Farm && Serves(*this->world, f, i);
 				order.load = farm ? OrderLoad::Full : OrderLoad::None;
@@ -1976,7 +2085,7 @@ void Game::TrainPanel(TrainID id, double x, double &y, double width)
 	const Train *train = this->world->GetTrain(id);
 	const RoadVehicle *road = train == nullptr ? &this->world->RoadVehicles().at(id) : nullptr;
 	const bool in_depot = this->InDepot(id), bad = t.status == TrainStatus::NoRoute || t.status == TrainStatus::NoOrders || t.status == TrainStatus::Wrecked;
-	const char *const what = train != nullptr ? "train" : road->IsBus() ? "bus" : "truck";
+	const char *const what = train != nullptr ? "train" : road->IsTram() ? "tram" : road->IsBus() ? "bus" : "truck";
 	this->Text(x, y, t.name, 21, INK);
 	this->Text(x + width, y + 3, Format("%.0f km/h", t.speed * 3.6), 17, INK, wi::font::WIFALIGN_RIGHT);
 	y += 32;
@@ -2157,7 +2266,7 @@ void Game::FacilityPanel(FacilityID id, double x, double &y, double width)
 			row("Running costs each month", FormatMoney(this->world->Inflated(spec.upkeep)));
 			row("Price", FormatMoney(this->world->ModelPrice(this->road_model)), 18);
 			y += 6;
-			if (this->Button({x, y, 160, 34}, spec.cargo == CargoType::Passengers ? "Buy bus" : "Buy truck", true)) {
+			if (this->Button({x, y, 160, 34}, spec.tram ? "Buy tram" : spec.cargo == CargoType::Passengers ? "Buy bus" : "Buy truck", true)) {
 				this->Do(BuyRoadVehicle{id, this->road_model}, [this](const CommandResult &result) {
 					this->Report(result, "Bought for");
 					this->ShowVehicle(result);
@@ -2217,14 +2326,20 @@ void Game::FacilityPanel(FacilityID id, double x, double &y, double width)
 
 void Game::FacilityToolPanel(double x, double &y, double width)
 {
-	const bool station = this->tool == Tool::Station;
+	const bool station = this->tool == Tool::Station, waypoint = this->tool == Tool::Waypoint;
+	if (station || waypoint) {
+		const double half = (width - 6) / 2;
+		if (this->Button({x, y, half, 30}, "Station", station)) this->tool = Tool::Station;
+		if (this->Button({x + half + 6, y, half, 30}, "Waypoint", waypoint)) this->tool = Tool::Waypoint;
+		y += 42;
+	}
 	static const char *const TITLES[] = {"New bus stop", "New truck stop", "New road depot"};
 	static const char *const HELP[] = {"Point at a road in a town. Buses stop at both sides, and the orange ring shows which houses the stop serves.", "Point at a road close to an industry. Trucks load and unload at both sides, and the orange ring shows what the stop serves.", "Point beside a road. Buses and trucks are bought and sold here."};
 	const size_t number = this->IsRoadFacilityTool() ? static_cast<size_t>(this->tool) - static_cast<size_t>(Tool::BusStop) : 0;
-	this->Text(x, y, this->IsRoadFacilityTool() ? TITLES[number] : station ? "New station" : "New depot", 21, INK);
+	this->Text(x, y, this->IsRoadFacilityTool() ? TITLES[number] : station ? "New station" : waypoint ? "New waypoint" : "New depot", 21, INK);
 	y += 34;
 	if (!this->facility_shown) {
-		this->Paragraph(x, y, width, this->IsRoadFacilityTool() ? HELP[number] : station ? "Point at a track. The platform comes on the side of the mouse, and the orange ring shows which industries it serves." : "Point at a track. Trains are bought and sold in the depot.", 16, INK_DIM);
+		this->Paragraph(x, y, width, this->IsRoadFacilityTool() ? HELP[number] : station ? "Point at a track. The platform comes on the side of the mouse, and the orange ring shows which industries it serves." : waypoint ? "Point at a track. Trains pass a waypoint without stopping. Put one in their orders to choose the way they go." : "Point at a track. Trains are bought and sold in the depot.", 16, INK_DIM);
 		y += 8;
 		return;
 	}
@@ -2269,6 +2384,9 @@ void Game::SignalToolPanel(double x, double &y, double width)
 	y += 4;
 	if (this->Button({x, y, width / 2 - 3, 30}, "Both directions", this->signal_both)) this->signal_both = !this->signal_both;
 	if (this->Button({x + width / 2 + 3, y, width / 2 - 3, 30}, "Fill the track", this->signal_repeat)) this->signal_repeat = !this->signal_repeat;
+	y += 36;
+	if (this->Button({x, y, width / 2 - 3, 30}, "Lights", !this->signal_draft.semaphore)) this->signal_draft.semaphore = false;
+	if (this->Button({x + width / 2 + 3, y, width / 2 - 3, 30}, "Arms", this->signal_draft.semaphore)) this->signal_draft.semaphore = true;
 	y += 40;
 	if (this->signal_repeat) {
 		if (this->NumberField(x, y, width, "Space between", this->signal_spacing, 25, "%.0f m")) this->signal_spacing = std::clamp(this->signal_spacing, 25.0, 2000.0);
@@ -2314,7 +2432,7 @@ void Game::WorldLabels()
 	};
 	for (const auto &[id, f] : this->world->Facilities()) {
 		if (f.main != INVALID_ID) continue;
-		label({f.pos.x, f.height + (f.IsOnRoad() ? 7 : 11), f.pos.z}, f.kind == FacilityKind::Station ? f.name + " Station" : f.name, !f.TakesCargo() ? "" : Format("%u waiting", f.Waiting()));
+		label({f.pos.x, f.height + (f.kind == FacilityKind::Waypoint ? 4 : f.IsOnRoad() ? 7 : 11), f.pos.z}, f.kind == FacilityKind::Station ? f.name + " Station" : f.name, !f.TakesCargo() ? "" : Format("%u waiting", f.Waiting()));
 	}
 	/* The largest towns come first when there is little room. */
 	std::vector<const Town *> towns;
@@ -2379,7 +2497,7 @@ void Game::NewGamePanel(double left, double &y, double width)
 		};
 		this->new_page = this->Tabs(left, y, width, {"Hills and water", "Towns and industries"}, this->new_page);
 		if (this->new_page == 0) {
-		s.climate = static_cast<Climate>(choose("Climate", static_cast<int>(s.climate), {"Temperate", "Arctic", "Sub-tropical"}));
+		s.climate = static_cast<Climate>(choose("Climate", static_cast<int>(s.climate), {"Temperate", "Arctic", "Sub-tropical", "Toyland"}));
 		if (s.climate == Climate::Arctic || s.climate == Climate::Tropic) {
 			const bool cold = s.climate == Climate::Arctic;
 			uint8_t &part = cold ? s.snow_percent : s.desert_percent;
@@ -2387,17 +2505,26 @@ void Game::NewGamePanel(double left, double &y, double width)
 			if (this->NumberField(left, y, width, cold ? "Part with snow" : "Part that is desert", percent, 5, "%.0f%%")) part = static_cast<uint8_t>(std::clamp(std::round(percent), 0.0, 100.0));
 			y += 34;
 		}
-		s.terrain = static_cast<TerrainType>(choose("Hills", static_cast<int>(s.terrain), {"Very flat", "Flat", "Hilly", "Mountains", "Alps", Format("Up to %d m", s.highest_level * 8)}));
-		if (s.terrain == TerrainType::Custom) {
+		if (!this->picture.has_value()) s.land = static_cast<LandMaker>(choose("Land", static_cast<int>(s.land), {"With regions", "As in the original", "Flat"}));
+		const bool flat = s.land == LandMaker::Flat && !this->picture.has_value(), regions = s.land == LandMaker::Regions && !this->picture.has_value();
+		if (flat) {
+			double metres = s.flat_level * 8.0;
+			if (this->NumberField(left, y, width, "Height of the land", metres, 8, "%.0f m")) s.flat_level = static_cast<uint8_t>(std::clamp(std::round(metres / 8), 1.0, 15.0));
+			y += 34;
+		}
+		if (!flat) s.terrain = static_cast<TerrainType>(choose("Hills", static_cast<int>(s.terrain), {"Very flat", "Flat", "Hilly", "Mountains", "Alps", Format("Up to %d m", s.highest_level * 8)}));
+		if (!flat && s.terrain == TerrainType::Custom) {
 			double metres = s.highest_level * 8.0;
 			if (this->NumberField(left, y, width, "Highest hills", metres, 40, "%.0f m")) s.highest_level = static_cast<uint8_t>(std::clamp(std::round(metres / 8), 2.0, 100.0));
 			y += 34;
 		}
+		if (regions) {
 		s.roughness = static_cast<Roughness>(choose("Slopes", static_cast<int>(s.roughness), {"Very smooth", "Smooth", "Rough", "Very rough"}));
 		s.shape = static_cast<LandShape>(choose("Most of the land", static_cast<int>(s.shape), {"Mixed", "Low", "High", "Automatic"}));
 		s.variety = static_cast<uint8_t>(choose("Different regions", s.variety, {"None", "Very few", "Few", "Some", "Many", "Very many"}));
-		s.sea = static_cast<SeaLevel>(choose("Sea", static_cast<int>(s.sea), {"Very little", "Little", "Half", "Much", Format("%d%% of the map", s.sea_percent)}));
-		if (s.sea == SeaLevel::Custom) {
+		}
+		if (!flat) s.sea = static_cast<SeaLevel>(choose("Sea", static_cast<int>(s.sea), {"Very little", "Little", "Half", "Much", Format("%d%% of the map", s.sea_percent)}));
+		if (!flat && s.sea == SeaLevel::Custom) {
 			double percent = s.sea_percent;
 			if (this->NumberField(left, y, width, "Part that is sea", percent, 5, "%.0f%%")) s.sea_percent = static_cast<uint8_t>(std::clamp(std::round(percent), 2.0, 90.0));
 			y += 34;
@@ -2420,6 +2547,10 @@ void Game::NewGamePanel(double left, double &y, double width)
 		}
 		y += 38;
 		} else {
+		const double wide = (width - 6) / 2;
+		if (this->Button({left, y, wide, 30}, this->town_entries.empty() ? "Towns from a file" : "Another file")) this->ChooseTownList();
+		if (!this->town_entries.empty() && this->Button({left + wide + 6, y, wide, 30}, Format("Without these %u", static_cast<uint32_t>(this->town_entries.size())))) this->town_entries.clear();
+		y += 38;
 		s.towns = static_cast<TownAmount>(choose("Towns", static_cast<int>(s.towns), {"Very few", "Few", "Normal", "Many", Format("%d towns", s.town_number)}));
 		if (s.towns == TownAmount::Custom) {
 			double number = s.town_number;
@@ -2437,6 +2568,9 @@ void Game::NewGamePanel(double left, double &y, double width)
 			if (this->NumberField(left, y, width, "Number of industries", number, 10, "%.0f")) s.industry_number = static_cast<uint16_t>(std::clamp(std::round(number), 1.0, 10000.0));
 			y += 34;
 		}
+		double edge = s.refinery_distance * 16.0;
+		if (this->NumberField(left, y, width, "Refineries near the edge", edge, 160, "%.0f m")) s.refinery_distance = static_cast<uint8_t>(std::clamp(std::round(edge / 16), 12.0, 128.0));
+		y += 34;
 		s.trees = static_cast<TreeAmount>(choose("Trees", static_cast<int>(s.trees), {"None", "Few", "Normal", "Many"}));
 		}
 		y += 6;
@@ -2555,6 +2689,9 @@ void Game::RoadPanel()
 		if (this->IconButton({x + 16 + i * 86.0, y, 80, 36}, ICONS[i], MODES[i], static_cast<int>(this->road_draft.mode) == i)) this->road_draft.mode = static_cast<StructureMode>(i);
 	}
 	y += 46;
+	if (this->Button({x + 16, y, 166, 30}, "With tram tracks", this->road_draft.tram)) this->road_draft.tram = !this->road_draft.tram;
+	if (this->Button({x + 188, y, 168, 30}, "Tracks in a street")) this->tool = Tool::TramTracks;
+	y += 40;
 	if (this->road_draft.points.empty()) {
 		this->Paragraph(x + 16, y, w - 32, "Click where the road starts, and then each place that it passes. Click the last place again to build it. On another road it ends by itself.", 15, INK_DIM);
 	} else if (this->road_shown && this->road_plan.shape != nullptr) {
@@ -2767,6 +2904,12 @@ void Game::UpdatePanels()
 		}
 		if (this->tool == Tool::Select && this->world->Towns().contains(this->selected_town)) {
 			this->TownPanel(this->selected_town, x + 16, y, w - 32);
+			any = true;
+		}
+		if (this->tool == Tool::TramTracks) {
+			this->Text(x + 16, y, "Tram tracks", 21, INK);
+			y += 34;
+			this->Paragraph(x + 16, y, w - 32, "Click a road or street, or hold the button and drag along it. Hold Ctrl to take tracks out. A garage and a stop beside the tracks serve trams too.", 15, INK_DIM);
 			any = true;
 		}
 		if (this->tool == Tool::Select && this->world->Roads().Get(this->selected_road) != nullptr) {

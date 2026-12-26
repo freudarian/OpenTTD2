@@ -312,6 +312,7 @@ public:
 		this->CheckGrades();
 		this->CheckAngles();
 		this->CheckSpace();
+		if (const std::optional<double> hit = HitsAqueduct(this->world, this->alignment, rules::ROAD_CLEARANCE)) this->AddIssue(IssueType::WaterClearance, *hit, *hit, this->alignment.AtStation(*hit).pos, "An aqueduct is in the way.", "Lead the road lower below it, or above it.");
 		this->ChooseStructures();
 		this->CheckBuildings();
 		this->CheckLand();
@@ -885,6 +886,12 @@ RoadPlan PlanRoad(const World &world, const RoadDraft &draft, CompanyID company)
 
 void CheckTrackAgainstTowns(const World &world, TrackPlan &plan, CompanyID company)
 {
+	if (const std::optional<double> hit = HitsAqueduct(world, plan.alignment, rules::TRACK_CLEARANCE)) {
+		Issue issue{IssueType::WaterClearance, *hit, *hit, plan.alignment.AtStation(*hit).pos};
+		issue.message = "An aqueduct is in the way.";
+		issue.fix = "Lead the track lower below it, or above it.";
+		plan.issues.push_back(std::move(issue));
+	}
 	if (world.Roads().Roads().empty() && world.Houses().empty()) return;
 	const Trace own(plan.alignment, 0, plan.alignment.HorizontalLength());
 	auto fail = [&](IssueType type, double station, std::string message, std::string fix) {

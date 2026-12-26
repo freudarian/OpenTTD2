@@ -60,12 +60,12 @@ void WearDown(VehicleLife &life, const VehicleModel &model)
 	life.reliability = static_cast<uint16_t>(std::clamp<int>(life.reliability - life.decay, 0, model.reliability));
 }
 
-bool BreaksDown(VehicleLife &life, BreakdownLevel level, uint32_t dice)
+bool BreaksDown(VehicleLife &life, BreakdownLevel level, uint32_t dice, bool ship)
 {
-	constexpr int HELP = 0x6666; // Added to the reliability with fewer breakdowns.
+	constexpr int HELP = 0x6666; // Added to the reliability with fewer breakdowns, and for ships.
 	const int strain = life.strain + 1 + ((dice & 0xFFFF) < 0x10000 / 25 ? 25 : 0);
 	life.strain = static_cast<uint8_t>(std::min(strain, 255));
-	const int reliability = std::min(life.reliability + (level == BreakdownLevel::Reduced ? HELP : 0), 0xFFFF);
+	const int reliability = std::min(life.reliability + (level == BreakdownLevel::Reduced ? HELP : 0) + (ship ? HELP : 0), 0xFFFF);
 	if (BREAKING_STRAIN[static_cast<size_t>(reliability >> 10)] > life.strain) return false;
 	life.strain = 0;
 	return true;
@@ -272,8 +272,7 @@ CommandResult World::Run(const BuyVehicles &command, CompanyID company)
 	const FacilityID depot = this->DepotOf(*t);
 	if (depot == INVALID_ID) return {"Vehicles can only be added in a depot."};
 	if (!this->CanBuyModel(command.kind, company)) return {"This model is not for sale."};
-	if (IsRoadVehicle(command.kind)) return {"Buses and trucks cannot run on rails."};
-	if (IsAircraft(command.kind)) return {"Aircraft do not run on rails."};
+	if (ClassOf(command.kind) != VehicleClass::Train) return {"Only locomotives and wagons can run on rails."};
 	if (command.count < 1 || command.count > 100) return {"Choose how many to buy."};
 	std::vector<Vehicle> vehicles = t->vehicles;
 	const Vehicle bought = this->MakeVehicle(command.kind);
@@ -346,7 +345,7 @@ void World::CheckBreakdown(Carrier &train)
 		WearDown(v.life, this->Model(v.kind));
 		if (train.life.breaks_in != 0 || train.life.broken_for != 0 || !train.running || train.speed < 2) continue;
 		const uint32_t dice = this->Random();
-		if (BreaksDown(v.life, level, dice)) train.life.breaks_in = BreaksIn(dice);
+		if (BreaksDown(v.life, level, dice, IsShip(v.kind))) train.life.breaks_in = BreaksIn(dice);
 	}
 }
 
@@ -458,7 +457,7 @@ void World::EnterDepot(TrainID id, Train &train, FacilityID depot)
 void World::AddTrainNews(NewsType type, TrainID id, const Carrier &train, int32_t value)
 {
 	NewsItem item{this->tick, type, train.owner, train.name};
-	item.link = {this->LinkKindOf(id), id, {}};
+	item.link = this->LinkTo(id);
 	item.value = value;
 	this->AddNews(std::move(item));
 }
@@ -492,11 +491,11 @@ CommandResult World::Run(const SetServiceDays &command, CompanyID company)
 	if (command.own && command.percent && !IsServicePercent(command.days)) return {"Choose 5 to 90 per cent."};
 	if (command.own && !command.percent && !IsServiceTime(command.days)) return {"Choose 5 to 800 days, or 0 for never."};
 	const Company &c = this->Owner(company);
-	const bool road = this->road_vehicles.contains(command.train), plane = this->aircraft.contains(command.train);
 	t->life.own_service_days = command.own;
 	if (!command.own) {
-		t->life.service_days = plane ? c.aircraft_service_days : road ? c.road_service_days : c.train_service_days;
-		t->life.service_percent = plane ? c.aircraft_service_percent : road ? c.road_service_percent : c.train_service_percent;
+		const VehicleClass type = ClassOf(t->vehicles[0].kind);
+		t->life.service_days = c.ServiceDays(type);
+		t->life.service_percent = c.ServicePercent(type);
 	} else if (command.percent) {
 		t->life.service_percent = static_cast<uint8_t>(command.days);
 	} else {
@@ -589,8 +588,7 @@ CommandResult World::Run(const ReplaceModel &command, CompanyID company)
 	std::erase_if(rules, [&command](const ReplaceRule &r) { return r.from == command.rule.from && r.group == command.rule.group; });
 	/* The same model in both places only ends the rule. */
 	if (command.rule.from == command.rule.to) return {};
-	if (IsRoadVehicle(command.rule.from) != IsRoadVehicle(command.rule.to)) return {"A road vehicle cannot take the place of a train."};
-	if (IsAircraft(command.rule.from) != IsAircraft(command.rule.to)) return {"Only aircraft can take the place of aircraft."};
+	if (ClassOf(command.rule.from) != ClassOf(command.rule.to)) return {"Trains, road vehicles, ships and aircraft cannot take each other's place."};
 	const VehicleSpec &from = GetVehicleSpec(command.rule.from), &to = GetVehicleSpec(command.rule.to);
 	if (from.tram != to.tram) return {"Only a tram can take the place of a tram."};
 	if (from.helicopter != to.helicopter) return {"Only a helicopter can take the place of a helicopter."};

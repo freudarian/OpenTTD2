@@ -27,6 +27,7 @@ namespace rf {
 
 using FacilityID = uint32_t;
 using TrainID = uint32_t;
+using CanalID = uint32_t;
 
 constexpr size_t MAX_COMPANIES = 15;
 
@@ -43,6 +44,7 @@ namespace rules {
 	constexpr double FACILITY_GRADE = 0.011;  ///< Up to here the track stays as it is.
 	constexpr double FACILITY_RADIUS = 250;
 	constexpr double CATCHMENT = 200;          ///< From the middle of the platform to the building.
+	constexpr double DOCK_CATCHMENT = 250;     ///< Five tiles in OpenTTD.
 	constexpr Money STATION_PRICE = 45000;
 	constexpr Money DEPOT_PRICE = 30000;
 	constexpr double WAYPOINT_LENGTH = 12;
@@ -92,7 +94,7 @@ struct Delivery {
 };
 
 /** Kinds of vehicles that can have colours of their own, like LiveryScheme in OpenTTD. Saved games hold these numbers, so add new kinds at the end. */
-enum class PaintScheme : uint8_t { Steam, Diesel, Electric, SteamCarriage, DieselCarriage, ElectricCarriage, FreightWagon, Bus, Truck, Helicopter, SmallPlane, LargePlane, End };
+enum class PaintScheme : uint8_t { Steam, Diesel, Electric, SteamCarriage, DieselCarriage, ElectricCarriage, FreightWagon, Bus, Truck, PassengerShip, FreightShip, Helicopter, SmallPlane, LargePlane, End };
 
 /** Two colours of a vehicle. */
 struct Paint {
@@ -119,6 +121,7 @@ struct Company {
 	CargoAmounts delivered;           ///< Since the start.
 	uint32_t trains_bought = 0;       ///< To number the trains.
 	uint32_t road_vehicles_bought = 0; ///< To number the buses and trucks.
+	uint32_t ships_bought = 0;
 	uint32_t aircraft_bought = 0;     ///< To number the aircraft.
 
 	std::string president = {};
@@ -143,20 +146,40 @@ struct Company {
 	uint32_t preview_pause = 0;       ///< Quarters without offers of new models.
 	uint32_t train_service_days = 150; ///< For vehicles without a choice of their own. 0: never by themselves.
 	uint32_t road_service_days = 150;
+	uint32_t ship_service_days = 360;
 	uint8_t train_service_percent = 0; ///< Or a service after losing this much of the reliability, instead of after a time. 0: after a time.
 	uint8_t road_service_percent = 0;
+	uint8_t ship_service_percent = 0;
 	uint32_t aircraft_service_days = 150;
 	uint8_t aircraft_service_percent = 0;
+
+	uint32_t &ServiceDays(VehicleClass type) { return type == VehicleClass::Aircraft ? this->aircraft_service_days : type == VehicleClass::Ship ? this->ship_service_days : type == VehicleClass::Road ? this->road_service_days : this->train_service_days; }
+	uint32_t ServiceDays(VehicleClass type) const { return const_cast<Company *>(this)->ServiceDays(type); }
+	uint8_t &ServicePercent(VehicleClass type) { return type == VehicleClass::Aircraft ? this->aircraft_service_percent : type == VehicleClass::Ship ? this->ship_service_percent : type == VehicleClass::Road ? this->road_service_percent : this->train_service_percent; }
+	uint8_t ServicePercent(VehicleClass type) const { return const_cast<Company *>(this)->ServicePercent(type); }
+
 	ManagerFace face = {};
 	std::array<Paint, static_cast<size_t>(PaintScheme::End)> paint{};
 
 	Money Total(LedgerKind kind) const { return this->totals[static_cast<size_t>(kind)]; }
 };
 
+/** Place on the water. */
+struct WaterPlace {
+	Vec2 pos;
+	double level = 0;             ///< Height of the water.
+	CanalID canal = INVALID_ID;   ///< Canal that it is in, or INVALID_ID for natural water.
+	double at = 0;                ///< Distance from the start of the canal.
+
+	bool operator==(const WaterPlace &) const = default;
+};
+
 /** Saved games hold these numbers, so add new kinds at the end. */
 enum class FacilityKind : uint8_t {
 	Station, Depot, BusStop, TruckStop, RoadDepot,
 	Waypoint, ///< A place on a track that trains can be sent past.
+	Dock, ShipDepot,
+	Buoy, ///< Nobody owns it, and ships of all companies can go by it.
 	Airport,  ///< Stands on the ground by itself.
 	End
 };
@@ -167,6 +190,7 @@ struct Facility {
 	CompanyID owner = FIRST_COMPANY;
 	SectionID section = INVALID_ID; ///< For trains.
 	uint32_t road = INVALID_ID;     ///< For buses and trucks.
+	WaterPlace berth{};             ///< For ships: where they stop.
 	double from = 0; ///< Distance along the section or road.
 	double to = 0;
 	int8_t side = 1; ///< Side of the platform: 1 is right, -1 is left.
@@ -175,6 +199,7 @@ struct Facility {
 	double heading = 0;    ///< Direction of the platform.
 	double height = 0;     ///< Of the rails.
 	uint32_t arrivals = 0; ///< Trains that stopped here.
+	bool by_ship = false;  ///< A ship loaded here last, and not another vehicle.
 	uint32_t town = INVALID_ID; ///< The closest one when it was built. Its council decides here.
 	std::array<StationCargo, CARGO_TYPES> cargo;
 	FacilityID main = INVALID_ID; ///< For one more platform of a station: the first platform, which has the name, the cargo and the orders.
@@ -202,23 +227,25 @@ struct Facility {
 	/** The same for a place that vehicles only pass. */
 	bool IsWaypoint() const { return this->main == INVALID_ID && this->kind == FacilityKind::Waypoint; }
 	/** Can vehicles load and unload here? Also for the other platforms of a station. */
-	bool TakesCargo() const { return this->kind == FacilityKind::Station || this->kind == FacilityKind::BusStop || this->kind == FacilityKind::TruckStop || this->IsAirport(); }
+	bool TakesCargo() const { return this->kind == FacilityKind::Station || this->kind == FacilityKind::BusStop || this->kind == FacilityKind::TruckStop || this->kind == FacilityKind::Dock || this->IsAirport(); }
 	bool IsAirport() const { return this->kind == FacilityKind::Airport; }
 	const AirportSpec &AsAirport() const { return GetAirportSpec(this->airport); }
 	/** Can aircraft be bought and serviced here? */
 	bool HasHangar() const { return this->IsAirport() && this->AsAirport().hangars > 0; }
-	bool IsDepot() const { return this->kind == FacilityKind::Depot || this->kind == FacilityKind::RoadDepot; }
+	bool IsDepot() const { return this->kind == FacilityKind::Depot || this->kind == FacilityKind::RoadDepot || this->kind == FacilityKind::ShipDepot; }
 	bool IsOnRoad() const { return this->kind == FacilityKind::BusStop || this->kind == FacilityKind::TruckStop || this->kind == FacilityKind::RoadDepot; }
-	/** How far it reaches: four tiles for a railway station and three for a stop, as in OpenTTD. For an airport it depends on the kind, and its own size comes on top. */
+	/** Is this for ships? */
+	bool IsOnWater() const { return this->kind == FacilityKind::Dock || this->kind == FacilityKind::ShipDepot || this->kind == FacilityKind::Buoy; }
+	/** How far it reaches: four tiles for a railway station, three for a stop and five for a dock, as in OpenTTD. For an airport it depends on the kind, and its own size comes on top. */
 	double OwnCatchment() const
 	{
 		if (this->IsAirport()) return rules::CATCHMENT * this->AsAirport().reach / 4 + 1.4 * std::max(this->AsAirport().HalfSize().x, this->AsAirport().HalfSize().z);
-		return this->IsOnRoad() ? rules::CATCHMENT * 3 / 4 : rules::CATCHMENT;
+		return this->kind == FacilityKind::Dock ? rules::DOCK_CATCHMENT : this->IsOnRoad() ? rules::CATCHMENT * 3 / 4 : rules::CATCHMENT;
 	}
-	double Catchment() const { return this->Has(FacilityKind::Station) ? rules::CATCHMENT : this->OwnCatchment(); }
+	double Catchment() const { return this->Has(FacilityKind::Dock) ? rules::DOCK_CATCHMENT : this->Has(FacilityKind::Station) ? rules::CATCHMENT : this->OwnCatchment(); }
 	double HouseCatchment() const { return this->Catchment() / 2; }
-	/** Passengers never wait at a truck stop, and other cargo never at a bus stop. A station with both, with trains or with aircraft takes everything. */
-	bool Handles(CargoType type) const { return this->Has(FacilityKind::Station) || this->Has(FacilityKind::Airport) || this->Has(type == CargoType::Passengers ? FacilityKind::BusStop : FacilityKind::TruckStop); }
+	/** Passengers never wait at a truck stop, and other cargo never at a bus stop. A station with both, or with trains, ships or aircraft, takes everything. */
+	bool Handles(CargoType type) const { return this->Has(FacilityKind::Dock) || this->Has(FacilityKind::Airport) || this->Has(FacilityKind::Station) || this->Has(type == CargoType::Passengers ? FacilityKind::BusStop : FacilityKind::TruckStop); }
 	/** Can a bus or truck with this cargo use this stop itself? */
 	bool Fits(CargoType type) const { return this->kind == (type == CargoType::Passengers ? FacilityKind::BusStop : FacilityKind::TruckStop); }
 
@@ -237,10 +264,9 @@ struct FacilityDraft {
 	uint32_t road = INVALID_ID;   ///< For stops and road depots.
 	FacilityID join = INVALID_ID; ///< Station to join. INVALID_ID: one that touches the new platform, if there is any.
 	bool alone = false;           ///< Never join.
-	/* An airport does not need a track or road. */
+	Vec2 pos{};                   ///< For docks, ship depots and buoys: close to where it should be. For airports: their middle.
 	AirportKind airport = AirportKind::Country;
-	Vec2 pos = {};
-	double heading = 0;
+	double heading = 0;           ///< Of an airport.
 
 	bool operator==(const FacilityDraft &) const = default;
 };

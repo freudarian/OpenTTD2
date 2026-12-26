@@ -78,11 +78,12 @@ struct TrainResult {
 
 /** What a company pays each month for all it has built, with GameSettings::costly_networks. */
 struct NetworkCosts {
-	uint32_t track_pieces = 0, signals = 0, road_pieces = 0, station_pieces = 0; ///< Of about 16 metres. Bridges and tunnels count four times.
+	uint32_t track_pieces = 0, signals = 0, road_pieces = 0, station_pieces = 0, canal_pieces = 0; ///< Of about 16 metres. Bridges and tunnels count four times.
 	Money tracks = 0; ///< With the signals.
 	Money roads = 0, stations = 0, airports = 0;
+	Money canals = 0; ///< With the locks and ship depots.
 
-	Money Total() const { return this->tracks + this->roads + this->stations + this->airports; }
+	Money Total() const { return this->tracks + this->roads + this->stations + this->airports + this->canals; }
 };
 
 /** How history remembers a company with this performance. */

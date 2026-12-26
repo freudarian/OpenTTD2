@@ -122,8 +122,7 @@ std::string IndustryName(const World &world, const Industry &industry)
 
 bool IsIndustryAvailable(const World &world, IndustryKind kind)
 {
-	/* Rigs wait for ships. */
-	if (kind >= IndustryKind::End || kind == IndustryKind::OilRig) return false;
+	if (kind >= IndustryKind::End) return false;
 	const IndustryPlacement &placement = GetIndustryPlacement(kind);
 	const size_t climate = static_cast<size_t>(world.GetLand().GetClimate());
 	if (kind == IndustryKind::LumberMill) return world.GetLand().GetClimate() == Climate::Tropic;

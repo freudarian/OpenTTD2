@@ -54,9 +54,12 @@ enum class VehicleKind : uint8_t {
 	/* Locomotives and wagons of toyland. */
 	Dodo, Toucan, Flamingo, Cockatoo, Parakeet,
 	SugarWagon, CandyflossWagon, ToffeeWagon, BubbleVan, ColaTanker, CandyVan, ToyVan, BatteryWagon, FizzyDrinkWagon, PlasticWagon,
+	/* Ships. See ship_models.cpp. */
+	PelicanTanker, CormorantTanker, PuffinFerry, GannetFerry, ShearwaterHovercraft, BathDuckFerry, PaperBoatFerry,
+	GullFreighter, FulmarFreighter, TubFreighter, WalrusFreighter,
 	/* Aircraft. See aircraft_models.cpp. */
-	Lapwing, Stork, Hobby, Frigatebird, Pipit, Chough, Curlew, Sandpiper, Pelican, Condor, Jackdaw, Dunlin, Redshank, Crane, Gannet, Fulmar, Cormorant,
-	Bittern, Shearwater, Spoonbill, Turnstone, Egret, Fieldfare, Redwing, Waxwing, Nightjar, BeeEater, Hoopoe, Ibis, Lammergeier, Needletail, Bustard, Tropicbird,
+	Lapwing, Stork, Hobby, Frigatebird, Pipit, Chough, Curlew, Sandpiper, Whimbrel, Condor, Jackdaw, Dunlin, Redshank, Crane, Wheatear, Ruff, Snipe,
+	Bittern, Godwit, Spoonbill, Turnstone, Egret, Fieldfare, Redwing, Waxwing, Nightjar, BeeEater, Hoopoe, Ibis, Lammergeier, Needletail, Bustard, Tropicbird,
 	Budgerigar, Canary, Lovebird, Cassowary, Roadrunner,
 	HummingbirdHelicopter, SunbirdHelicopter, HornbillHelicopter,
 	MailHold, ///< Room for mail in an aircraft with passengers. Nobody can buy it.
@@ -68,6 +71,7 @@ constexpr VehicleKind FIRST_ROAD_KIND = VehicleKind::RobinBus;
 constexpr VehicleKind AFTER_ROAD_KINDS = VehicleKind::Raven; ///< Trains again.
 constexpr VehicleKind FIRST_LATER_TRUCK = VehicleKind::GoldTruck1, LAST_LATER_TRUCK = VehicleKind::AvocetTram;
 constexpr VehicleKind FIRST_LAST_TRAIN = VehicleKind::Dodo; ///< Trains once more.
+constexpr VehicleKind FIRST_SHIP = VehicleKind::PelicanTanker, LAST_SHIP = VehicleKind::WalrusFreighter;
 constexpr VehicleKind FIRST_AIRCRAFT = VehicleKind::Lapwing, LAST_AIRCRAFT = VehicleKind::HornbillHelicopter;
 
 constexpr uint8_t ClimateBit(Climate climate) { return static_cast<uint8_t>(1 << static_cast<uint8_t>(climate)); }
@@ -111,6 +115,7 @@ struct VehicleSpec {
 	uint8_t climates = ClimateBit(Climate::Temperate); ///< A bit for each climate in which it is sold.
 	bool tram = false;    ///< It needs tram tracks in the road.
 	uint8_t parts = 1;    ///< Of the same length, that bend where they meet. The distance of the bogies is that in one part.
+	bool refit = false;   ///< Can its holds be changed for another cargo?
 	/* Only for aircraft. */
 	uint32_t mail = 0;        ///< Mail that it carries beside the passengers.
 	double acceleration = 0;  ///< km/h in each step.
@@ -138,6 +143,17 @@ const VehicleSpec &GetAircraftSpec(VehicleKind kind);
 
 /** Properties of a bus, truck or tram. */
 const VehicleSpec &GetRoadVehicleSpec(VehicleKind kind);
+
+/** Is this a ship? */
+constexpr bool IsShip(VehicleKind kind) { return kind >= FIRST_SHIP && kind <= LAST_SHIP; }
+
+/** Properties of a ship. */
+const VehicleSpec &GetShipSpec(VehicleKind kind);
+
+/** Where vehicles go. */
+enum class VehicleClass : uint8_t { Train, Road, Ship, Aircraft };
+
+inline VehicleClass ClassOf(VehicleKind kind) { return kind >= FIRST_AIRCRAFT && kind <= VehicleKind::MailHold ? VehicleClass::Aircraft : IsShip(kind) ? VehicleClass::Ship : IsRoadVehicle(kind) ? VehicleClass::Road : VehicleClass::Train; }
 
 /** How far a model is, like the flags of Engine in OpenTTD. */
 enum class ModelStage : uint8_t {

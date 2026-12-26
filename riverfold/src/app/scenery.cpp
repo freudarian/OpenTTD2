@@ -11,6 +11,7 @@
 #include "mesh_tools.h"
 
 #include <chrono>
+#include <filesystem>
 
 using namespace wi::ecs;
 using namespace wi::scene;
@@ -111,7 +112,7 @@ void WorldView::CreateMaterials()
 		return m;
 	};
 
-	const wi::Resource grain = CreateNoiseTexture(512, false, 0.13f, 1);
+	const wi::Resource grain = CreateNoiseTexture(512, false, 0.08f, 1);
 	const wi::Resource bumps = CreateNoiseTexture(512, true, 0.9f, 1);
 	const wi::Resource waves = CreateNoiseTexture(256, true, 1.3f, 5);
 
@@ -120,7 +121,7 @@ void WorldView::CreateMaterials()
 		MaterialComponent &ground = make(Surface::Ground, "ground", 0.94f, 0, 0.018f);
 		ground.textures[MaterialComponent::BASECOLORMAP].resource = grain;
 		ground.textures[MaterialComponent::NORMALMAP].resource = bumps;
-		ground.SetNormalMapStrength(0.8f);
+		ground.SetNormalMapStrength(0.45f);
 	}
 	make(Surface::Matte, "matte", 0.88f, 0, 0.02f).textures[MaterialComponent::BASECOLORMAP].resource = grain;
 	make(Surface::Paint, "paint", 0.34f, 0, 0.04f);
@@ -136,7 +137,7 @@ void WorldView::CreateMaterials()
 		MaterialComponent &water = make(Surface::Water, "water", 0.07f, 0, 0.022f);
 		water.shaderType = MaterialComponent::SHADERTYPE_WATER;
 		water.SetUseVertexColors(false);
-		water.SetBaseColor({0.030f, 0.052f, 0.040f, 0.62f});
+		water.SetBaseColor({0.030f, 0.105f, 0.105f, 0.62f});
 		water.SetSheenColor({0.55f, 0.24f, 0.30f});
 		water.SetRefractionAmount(0.035f);
 		water.SetNormalMapStrength(0.22f);
@@ -144,6 +145,42 @@ void WorldView::CreateMaterials()
 		water.texAnimDirection = XMFLOAT2(0.0011f, 0.00025f);
 		water.texAnimFrameRate = 60;
 		water.SetCastShadow(false);
+	}
+	/* Houses have textures of their own, from art/textures.py. */
+	wchar_t program[MAX_PATH];
+	GetModuleFileNameW(nullptr, program, MAX_PATH);
+	const std::filesystem::path folder = std::filesystem::path(program).parent_path() / "assets" / "textures";
+	for (size_t i = 0; i < art::MATERIALS; i++) {
+		const art::Material kind = static_cast<art::Material>(i);
+		const std::string name = art::MaterialName(kind);
+		const Entity e = this->house_materials[i] = scene.Entity_CreateMaterial(name);
+		MaterialComponent &m = *scene.materials.GetComponent(e);
+		m.SetUseVertexColors(true);
+		m.SetReflectance(0.03f);
+		m.SetRoughness(kind == art::Material::Window ? 0.08f : 0.6f);
+		m.SetMetalness(0);
+		auto load = [&](const std::string &file, wi::resourcemanager::Flags flags) {
+			const std::filesystem::path path = folder / file;
+			std::error_code error;
+			return std::filesystem::exists(path, error) ? wi::resourcemanager::Load(reinterpret_cast<const char *>(path.generic_u8string().c_str()), flags) : wi::Resource();
+		};
+		using enum wi::resourcemanager::Flags;
+		const bool leaves = kind == art::Material::Leaves;
+		m.textures[MaterialComponent::BASECOLORMAP].resource = load(name + (leaves ? "_color.png" : "_color.jpg"), IMPORT_BLOCK_COMPRESSED);
+		if (leaves) {
+			m.SetAlphaRef(0.45f);
+			m.SetDoubleSided(true);
+			m.SetSubsurfaceScatteringColor({0.35f, 0.5f, 0.12f});
+			m.SetSubsurfaceScatteringAmount(0.35f);
+		}
+		m.textures[MaterialComponent::NORMALMAP].resource = load(name + "_normal.jpg", IMPORT_NORMALMAP);
+		m.textures[MaterialComponent::SURFACEMAP].resource = load(name + "_orm.jpg", IMPORT_BLOCK_COMPRESSED);
+		if (m.textures[MaterialComponent::SURFACEMAP].resource.IsValid()) {
+			m.SetRoughness(1);
+			m.SetMetalness(1);
+			m.SetOcclusionEnabled_Primary(true);
+		}
+		m.CreateRenderData();
 	}
 	for (Surface s : {Surface::Overlay, Surface::Marker}) {
 		MaterialComponent &m = make(s, s == Surface::Overlay ? "overlay" : "marker", 1, 0, 0);
@@ -501,10 +538,49 @@ void WorldView::StreamBuildings(const World &world, Vec3 eye, size_t most)
 	}
 }
 
+/** One object for all houses of a part of a square, with a piece for each material. */
+Entity WorldView::ShowHouses(const HouseParts &parts, const Frame &frame)
+{
+	Scene &scene = GetScene();
+	size_t vertices = 0, indices = 0;
+	for (const MeshData &p : parts) {
+		vertices += p.vertices.size();
+		indices += p.indices.size();
+	}
+	if (indices == 0) return INVALID_ENTITY;
+	const Entity entity = scene.Entity_CreateMesh("");
+	MeshComponent &mesh = *scene.meshes.GetComponent(entity);
+	mesh.vertex_positions.reserve(vertices);
+	mesh.vertex_normals.reserve(vertices);
+	mesh.vertex_uvset_0.reserve(vertices);
+	mesh.vertex_colors.reserve(vertices);
+	mesh.indices.reserve(indices);
+	mesh.subsets.clear();
+	for (size_t i = 0; i < parts.size(); i++) {
+		if (parts[i].IsEmpty()) continue;
+		const uint32_t first = static_cast<uint32_t>(mesh.vertex_positions.size());
+		MeshComponent::MeshSubset &subset = mesh.subsets.emplace_back();
+		subset.materialID = this->house_materials[i];
+		subset.indexOffset = static_cast<uint32_t>(mesh.indices.size());
+		subset.indexCount = static_cast<uint32_t>(parts[i].indices.size());
+		for (const MeshData::Vertex &v : parts[i].vertices) {
+			mesh.vertex_positions.push_back({v.pos[0], v.pos[1], v.pos[2]});
+			mesh.vertex_normals.push_back({v.normal[0], v.normal[1], v.normal[2]});
+			mesh.vertex_uvset_0.push_back({v.uv[0], v.uv[1]});
+			mesh.vertex_colors.push_back(v.colour);
+		}
+		for (uint32_t k : parts[i].indices) mesh.indices.push_back(first + k);
+	}
+	mesh.SetQuantizedPositionsDisabled(true);
+	mesh.CreateRenderData();
+	return this->CreateObject(entity, frame);
+}
+
 /** Show houses and roads, square by square. */
 void WorldView::StreamTowns(const World &world, Vec3 eye, bool all)
 {
-	constexpr double DETAIL = 1100, SHOW = 9000;
+	/* Up to here houses have all details, or most of them, and roads have theirs. */
+	constexpr double NEAR_BY = 150, MIDDLE = 600, DETAIL = 1100, SHOW = 9000, KEEP = 1.12;
 	if (this->town_revision != world.Revision()) {
 		/* Which squares have anything at all? */
 		this->town_revision = world.Revision();
@@ -516,34 +592,71 @@ void WorldView::StreamTowns(const World &world, Vec3 eye, bool all)
 		this->town_places.assign(places.begin(), places.end());
 	}
 	const auto start = std::chrono::steady_clock::now();
+	auto finish = [&] { if (!all) this->worst_town_ms = std::max(this->worst_town_ms, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count()); };
 	const size_t looks = all ? this->town_places.size() : std::min<size_t>(this->town_places.size(), 150);
 	for (size_t i = 0; i < looks; i++) {
 		if (this->next_town_place >= this->town_places.size()) this->next_town_place = 0;
-		const std::pair<int, int> place = this->town_places[this->next_town_place++];
+		const std::pair<int, int> place = this->town_places[this->next_town_place]; // It moves on when this square is complete.
+		this->next_town_place++;
 		const double distance = Distance(eye, Vec3{(place.first + 0.5) * TOWN_CELL, world.GetLand().WATER_LEVEL, (place.second + 0.5) * TOWN_CELL});
 		auto found = this->town_cells.find(place);
 		if (distance > SHOW) {
 			if (found == this->town_cells.end() || distance < SHOW * 1.1) continue;
 			for (Entity e : found->second.entities) this->Remove(e);
+			for (TownCell::Piece &q : found->second.pieces) if (q.houses != INVALID_ENTITY) this->Remove(q.houses);
 			this->town_cells.erase(found);
 			continue;
 		}
-		const uint64_t state = TownCellState(world, place.first, place.second);
-		const bool simple = distance > (found != this->town_cells.end() && !found->second.simple ? DETAIL * 1.15 : DETAIL);
-		if (found != this->town_cells.end() && found->second.state == state && found->second.simple == simple) continue;
 		TownCell &cell = this->town_cells[place];
-		for (Entity e : cell.entities) this->Remove(e);
-		cell = {state, simple, {}};
-		const TownModel model = BuildTownCell(world, place.first, place.second, simple);
+		const bool is_new = found == this->town_cells.end();
 		Frame f;
 		f.origin = {place.first * TOWN_CELL, 0, place.second * TOWN_CELL};
-		auto show = [&](const MeshData &mesh, Surface surface) { if (!mesh.IsEmpty()) cell.entities.push_back(this->CreateObject(mesh, surface, f)); };
-		show(model.matte, Surface::Matte);
-		show(model.steel, Surface::Steel);
-		show(model.glass, Surface::Glass);
-		show(model.leaves, Surface::Leaves);
-		if (!all && std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() > 3) break;
+		auto reach = [&](Vec2 low, double size) {
+			const Vec2 closest{std::clamp(eye.x, low.x, low.x + size), std::clamp(eye.z, low.z, low.z + size)};
+			return std::hypot(Distance(closest, eye.Flat()), std::max(0.0, eye.y - world.Ground().PeekHeightAt(closest)));
+		};
+		const bool far_off = reach(f.origin.Flat(), TOWN_CELL) > (is_new || cell.with_houses ? MIDDLE : MIDDLE * KEEP);
+		auto spent = [&] { return !all && std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() > 3; };
+		if (!far_off) {
+			for (int i = 0; i < TOWN_PARTS * TOWN_PARTS; i++) {
+				if (spent()) {
+					this->next_town_place--;
+					return finish();
+				} // The rest comes in the next frame, and until then the houses of before stay.
+				TownCell::Piece &q = cell.pieces[i];
+				const Vec2 low = f.origin.Flat() + Vec2{(i % TOWN_PARTS) * TOWN_CELL / TOWN_PARTS, (i / TOWN_PARTS) * TOWN_CELL / TOWN_PARTS};
+				const int detail = reach(low, TOWN_CELL / TOWN_PARTS) < (q.detail == 2 ? NEAR_BY * KEEP : NEAR_BY) ? 2 : 1;
+				const uint64_t houses = HousesState(world, place.first, place.second, i);
+				if (q.detail == detail && q.state == houses) continue;
+				const Entity before = q.houses;
+				q = {detail, houses, this->ShowHouses(BuildHouses(world, place.first, place.second, i, detail == 2), f)};
+				if (before != INVALID_ENTITY) this->Remove(before);
+			}
+		}
+		const uint64_t state = TownCellState(world, place.first, place.second);
+		const bool simple = distance > (!is_new && !cell.simple ? DETAIL * 1.15 : DETAIL);
+		if (is_new || cell.state != state || cell.simple != simple || cell.with_houses != far_off) {
+			for (Entity e : cell.entities) this->Remove(e);
+			cell.entities.clear();
+			cell.state = state;
+			cell.simple = simple;
+			cell.with_houses = far_off;
+			const TownModel model = BuildTownCell(world, place.first, place.second, simple, far_off);
+			auto show = [&](const MeshData &mesh, Surface surface) { if (!mesh.IsEmpty()) cell.entities.push_back(this->CreateObject(mesh, surface, f)); };
+			show(model.matte, Surface::Matte);
+			show(model.steel, Surface::Steel);
+			show(model.glass, Surface::Glass);
+			show(model.leaves, Surface::Leaves);
+		}
+		if (far_off) {
+			for (TownCell::Piece &q : cell.pieces) {
+				if (q.houses != INVALID_ENTITY) this->Remove(q.houses);
+				q = {};
+			}
+		}
+		if (spent()) break;
 	}
+	finish();
 }
 
 /** Sea, lakes and rivers of a new map. */
@@ -604,6 +717,7 @@ void WorldView::Create(const World &world, Vec3 eye)
 	this->barrier_mesh = this->CreateMesh(BuildBarrier(), Surface::Paint);
 	this->marker_mesh = this->CreateMesh(BuildMarker(), Surface::Marker);
 	for (int i = 0; i < 2; i++) this->lamp_meshes[i] = this->CreateMesh(BuildLamp(i == 1), Surface::Marker);
+	for (int i = 0; i < 2; i++) this->arm_meshes[i] = this->CreateMesh(BuildSignalArm(i == 1), Surface::Paint);
 
 	this->sun = scene.Entity_CreateLight("sun", XMFLOAT3(0, 0, 0), XMFLOAT3(1, 1, 1), 8, 100, LightComponent::DIRECTIONAL);
 	LightComponent &light = *scene.lights.GetComponent(this->sun);
@@ -623,8 +737,8 @@ void WorldView::SetDaylight(Daylight daylight)
 	w.SetRealisticSkyAerialPerspective(true);
 	w.SetVolumetricClouds(true);
 	w.SetVolumetricCloudsCastShadow(false);
-	w.volumetricCloudParameters.layerFirst.coverageAmount = noon ? 0.75f : 1.0f;
-	w.ambient = noon ? XMFLOAT3(0.30f, 0.36f, 0.45f) : XMFLOAT3(0.24f, 0.24f, 0.30f);
+	w.volumetricCloudParameters.layerFirst.coverageAmount = noon ? 0.55f : 1.0f;
+	w.ambient = noon ? XMFLOAT3(0.42f, 0.41f, 0.42f) : XMFLOAT3(0.24f, 0.24f, 0.30f);
 	w.fogStart = 700;
 	w.fogDensity = this->haze = noon ? 0.00006f : 0.00014f;
 	w.windDirection = XMFLOAT3(0.6f, 0, 0.2f);
@@ -632,11 +746,11 @@ void WorldView::SetDaylight(Daylight daylight)
 
 	TransformComponent &t = *scene.transforms.GetComponent(this->sun);
 	t.ClearTransform();
-	t.RotateRollPitchYaw(noon ? XMFLOAT3(XMConvertToRadians(41), XMConvertToRadians(-38), 0) : XMFLOAT3(XMConvertToRadians(77), XMConvertToRadians(-68), 0));
+	t.RotateRollPitchYaw(noon ? XMFLOAT3(XMConvertToRadians(52), XMConvertToRadians(-38), 0) : XMFLOAT3(XMConvertToRadians(77), XMConvertToRadians(-68), 0));
 	t.SetDirty();
 	LightComponent &light = *scene.lights.GetComponent(this->sun);
-	light.color = noon ? XMFLOAT3(1.0f, 0.955f, 0.88f) : XMFLOAT3(1.0f, 0.86f, 0.70f);
-	light.intensity = noon ? 9.0f : 10.0f;
+	light.color = noon ? XMFLOAT3(1.0f, 0.90f, 0.74f) : XMFLOAT3(1.0f, 0.86f, 0.70f);
+	light.intensity = noon ? 10.5f : 10.0f;
 }
 
 /** A number that changes when the pile on a platform has to look different. */
@@ -790,7 +904,7 @@ void WorldView::UpdateCrossings(const World &world)
 	}
 }
 
-void WorldView::ShowRoadVehicles(const World &world, const std::map<TrainID, RoadVehiclePose> &shown)
+void WorldView::ShowRoadVehicles(const World &world, const std::map<TrainID, std::vector<RoadVehiclePose>> &shown)
 {
 	Scene &scene = GetScene();
 	auto remove = [&scene](RoadVehicleView &v) {
@@ -800,24 +914,25 @@ void WorldView::ShowRoadVehicles(const World &world, const std::map<TrainID, Roa
 		}
 	};
 	for (auto it = this->road_vehicles.begin(); it != this->road_vehicles.end();) {
-		if (shown.contains(it->first)) {
+		if (auto still = shown.find(it->first.first); still != shown.end() && it->first.second < still->second.size()) {
 			++it;
 			continue;
 		}
 		remove(it->second);
 		it = this->road_vehicles.erase(it);
 	}
-	for (const auto &[id, pose] : shown) {
+	for (const auto &[id, poses] : shown) for (size_t part = 0; part < poses.size(); part++) {
+		const RoadVehiclePose &pose = poses[part];
 		const RoadVehicle &vehicle = world.RoadVehicles().at(id);
-		const std::pair<VehicleKind, uint8_t> key{vehicle.vehicles[0].kind, world.ColourOf(vehicle)};
-		auto [it, is_new] = this->road_vehicles.try_emplace(id);
+		const std::tuple<VehicleKind, uint8_t, uint8_t> key{vehicle.vehicles[0].kind, world.ColourOf(vehicle), static_cast<uint8_t>(part)};
+		auto [it, is_new] = this->road_vehicles.try_emplace({id, static_cast<uint8_t>(part)});
 		RoadVehicleView &v = it->second;
 		if (is_new || v.model != key) {
 			remove(v);
 			v.model = key;
 			auto [model, missing_model] = this->road_models.try_emplace(key);
 			if (missing_model) {
-				const VehicleMeshes meshes = BuildRoadVehicleBody(key.first, key.second);
+				const VehicleMeshes meshes = BuildRoadVehicleBody(std::get<0>(key), std::get<1>(key), std::get<2>(key));
 				model->second = {this->CreateMesh(meshes.paint, Surface::Paint), this->CreateMesh(meshes.metal, Surface::Steel), meshes.load.IsEmpty() ? INVALID_ENTITY : this->CreateMesh(meshes.load, Surface::Matte)};
 			}
 			for (int i = 0; i < 3; i++) if (model->second[i] != INVALID_ENTITY) v.parts[i] = this->CreateObject(model->second[i], Frame{});
@@ -864,7 +979,8 @@ void WorldView::ShowTrackside(const World &world)
 		this->trackside.push_back(this->CreateObject(model.steel, Surface::Steel));
 		for (bool reversed : {false, true}) {
 			if (!s.Faces(reversed)) continue;
-			this->signals.emplace(id, SignalView{reversed, false, this->CreateObject(this->lamp_meshes[0], SignalLamp(world, s, reversed, false)), this->CreateObject(this->lamp_meshes[1], SignalLamp(world, s, reversed, true))});
+			const Entity *const looks = s.semaphore ? this->arm_meshes : this->lamp_meshes;
+			this->signals.emplace(id, SignalView{reversed, false, this->CreateObject(looks[0], SignalLamp(world, s, reversed, false)), this->CreateObject(looks[1], SignalLamp(world, s, reversed, true))});
 		}
 	}
 	for (const auto &[id, node] : world.Nodes()) {

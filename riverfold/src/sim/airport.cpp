@@ -101,6 +101,11 @@ static std::string InTheWay(const World &world, Vec2 pos, double heading, Vec2 h
 			if (crosses(road.At(at), road.StructureAt(at))) return "A bridge";
 		}
 	}
+	for (const auto &[id, canal] : world.Canals()) {
+		for (double at = 0; at <= canal.Length(); at += 6) {
+			if (crosses(canal.shape->alignment.AtStation(at), canal.StructureAt(at))) return "An aqueduct";
+		}
+	}
 	return {};
 }
 

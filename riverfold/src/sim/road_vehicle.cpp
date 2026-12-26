@@ -1096,7 +1096,9 @@ void World::PlanRoadService(RoadVehicle &v)
 void World::RenewCarrier(TrainID id, Carrier &carrier)
 {
 	auto it = this->road_vehicles.find(id);
-	if (it != this->road_vehicles.end()) {
+	if (this->ships.contains(id)) {
+		this->RenewShip(id, this->ships.at(id));
+	} else if (it != this->road_vehicles.end()) {
 		this->RenewRoadVehicle(id, it->second);
 	} else if (auto plane = this->aircraft.find(id); plane != this->aircraft.end()) {
 		this->RenewAircraft(id, plane->second);

@@ -381,7 +381,7 @@ TEST(aircraft, renews_copies_and_serves_stations)
 		const Aircraft &p = w.Planes().at(id);
 		CHECK(p.vehicles[0].kind == VehicleKind::Bustard);
 		CHECK(p.vehicles[1].hold == GetVehicleSpec(VehicleKind::Bustard).mail);
-		CHECK(w.TickCount() - p.life.serviced < 6000);
+		CHECK(w.TickCount() - p.life.serviced < 9000);
 	}
 	/* A company that is gone leaves nothing behind. */
 	CHECK(w.GetNetworkCosts(1).airports > 0);

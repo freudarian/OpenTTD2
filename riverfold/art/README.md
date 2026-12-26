@@ -1,0 +1,33 @@
+# Riverfold art
+
+Houses are made by rules, not loaded from files, because details depend on the ground and the neighbours.
+The look is the warm miniature one that Joris chose on 2026-12-26.
+
+- `src/art/parts.*` has the parts: walls with real openings, windows, doors, roofs, chimneys, balconies, plants.
+- `src/art/homes.cpp` puts small houses and their gardens together. `src/art/buildings.cpp` has the rules of all other kinds in `HOUSES` (src/sim/town.cpp). A new kind looks like brick offices until it gets its own rule.
+- `art/textures.py` draws all textures with arithmetic into `assets/textures`. No photos or work of others are in them.
+- `art/preview.py` draws models with Blender's Cycles, without a window: `pip install bpy numpy pillow` with Python 3.13 (tested with bpy 5.3.1). `riverfold_models` writes the models for it.
+
+## Use in the game
+
+    art::Model m = art::BuildHouse(world, house, art::Detail::Near); // Finished houses only.
+
+- `src/art` uses no engine and only reads the world, so any thread can call it while nobody changes the world.
+- Axes are those of `BuildHouse` in `src/app/town_meshes.cpp`: x to the street, y up, z along it, in metres. Turn it with `Frame::Upright`. The indices are clockwise seen from outside, in left-handed axes.
+- `m.parts` has one list of triangles for each `Material`. Join the parts of all houses in a piece of town by material, so the number of draw calls doesn't grow with the houses.
+- Textures: `MaterialName()` + `_color.jpg`, `_normal.jpg` (OpenGL, green is up) and `_orm.jpg` (red occlusion, green roughness, blue metal). They repeat. Exceptions:
+  - `window` has only a colour. Roughness 0.08. It can light up later.
+  - `leaves` is `leaves_color.png` with alpha test, two-sided, roughness 0.6, no normal map. The normals are bent on purpose, for soft light on the whole crown.
+  - `glow` has no texture: lamp glass, for light at night.
+- `Vertex::colour` is linear light and multiplies the colour texture.
+- `m.anchors` has the places of lamps and of smoke from chimneys, for later.
+- The foot of each house and the steps reach the ground by themselves, so `AddFoundation` isn't needed for these.
+- A house's model depends on the ground around it and on tall neighbours: make it again when these change.
+
+## Triangles
+
+| | Near | Middle | Far |
+|---|---|---|---|
+| Town of 34 houses in `River Bend`, all together | 145,226 | 30,320 | 4,519 |
+
+Making all three takes 16 ms on one core of a cloud computer. Suggested: Near up to about 150 m, Middle up to 600 m, and Far after that. Not measured in the game yet.

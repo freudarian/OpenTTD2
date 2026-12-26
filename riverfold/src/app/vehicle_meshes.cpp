@@ -95,6 +95,15 @@ static void AddLoad(MeshData &m, CargoType cargo, double half, double low, doubl
 	}
 }
 
+/** Is this only made in toyland? Everything has bright colours there. */
+static bool IsToyCargo(CargoType c) { return ClimatesWith(c) == ClimateBit(Climate::Toyland); }
+
+static Colour CargoColour(CargoType c)
+{
+	const auto &k = GetCargoSpec(c).colour;
+	return {k[0], k[1], k[2]};
+}
+
 /** Is this carried in the open? */
 static bool IsOpenLoad(CargoType c) { return c == CargoType::Coal || c == CargoType::Grain || c == CargoType::IronOre || c == CargoType::CopperOre || c == CargoType::Wood || c == CargoType::Steel || c == CargoType::Maize; }
 
@@ -163,7 +172,7 @@ bool AddRollingStock(VehicleMeshes &m, VehicleKind kind, Colour paint)
 		for (double z : {-half * 0.35, half * 0.35}) AddCylinder(m.metal, {0, top + 0.2, z}, {0, top + 0.42, z}, 0.6, 0.6, 18, BLACK, true);
 		return true;
 	}
-	if (kind == VehicleKind::GrainWagon || kind == VehicleKind::CoalWagon || kind == VehicleKind::OreWagon || kind == VehicleKind::MaizeWagon || kind == VehicleKind::CopperOreWagon) return false; // Hoppers.
+	if (kind == VehicleKind::GrainWagon || kind == VehicleKind::CoalWagon || kind == VehicleKind::OreWagon || kind == VehicleKind::MaizeWagon || kind == VehicleKind::CopperOreWagon || kind == VehicleKind::SugarWagon || kind == VehicleKind::ToffeeWagon || kind == VehicleKind::PlasticWagon) return false; // Hoppers.
 
 	const double z0 = -half + 0.1, z1 = half - 0.1;
 	const Colour roof{0.16f, 0.165f, 0.17f};
@@ -175,8 +184,8 @@ bool AddRollingStock(VehicleMeshes &m, VehicleKind kind, Colour paint)
 			AddSideWindows(m.metal, 1.43, 2.25, 2.95, z0 + 1.2, z1 - 1.2, std::max(4, static_cast<int>(spec.length / 1.7)));
 			for (double x : {-1.0, 1.0}) for (double z : {z0 + 0.65, z1 - 0.65}) AddBox(m.paint, f, {std::min(x * 1.42, x * 1.45), 1.2, z - 0.42}, {std::max(x * 1.42, x * 1.45), 3.15, z + 0.42}, paint * 0.75f);
 			break;
-		case VehicleKind::OilTanker: case VehicleKind::RubberWagon: case VehicleKind::WaterTanker:
-			AddTank(m.paint, 2.3, 1.15, z0 + 0.4, z1 - 0.4, kind == VehicleKind::OilTanker ? Colour{0.10f, 0.105f, 0.11f} : kind == VehicleKind::WaterTanker ? Colour{0.10f, 0.22f, 0.36f} : Colour{0.45f, 0.44f, 0.40f});
+		case VehicleKind::OilTanker: case VehicleKind::RubberWagon: case VehicleKind::WaterTanker: case VehicleKind::ColaTanker: case VehicleKind::FizzyDrinkWagon:
+			AddTank(m.paint, 2.3, 1.15, z0 + 0.4, z1 - 0.4, IsToyCargo(spec.cargo) ? CargoColour(spec.cargo) : kind == VehicleKind::OilTanker ? Colour{0.10f, 0.105f, 0.11f} : kind == VehicleKind::WaterTanker ? Colour{0.10f, 0.22f, 0.36f} : Colour{0.45f, 0.44f, 0.40f});
 			break;
 		case VehicleKind::WoodWagon: case VehicleKind::SteelWagon:
 			AddBox(m.paint, f, {-1.4, 1.15, z0}, {1.4, 1.3, z1}, {0.20f, 0.13f, 0.08f});
@@ -187,7 +196,7 @@ bool AddRollingStock(VehicleMeshes &m, VehicleKind kind, Colour paint)
 			break;
 		default: {
 			const bool animals = kind == VehicleKind::LivestockVan, safe = kind == VehicleKind::ValuablesVan || kind == VehicleKind::GoldVan || kind == VehicleKind::DiamondVan;
-			const Colour side = kind == VehicleKind::MailVan ? Colour{0.36f, 0.035f, 0.025f} : safe ? Colour{0.10f, 0.13f, 0.17f} : kind == VehicleKind::FoodVan || kind == VehicleKind::FruitWagon ? Colour{0.58f, 0.58f, 0.55f} : animals ? Colour{0.24f, 0.15f, 0.08f} : Colour{0.21f, 0.075f, 0.04f};
+			const Colour side = IsToyCargo(spec.cargo) ? CargoColour(spec.cargo) : kind == VehicleKind::MailVan ? Colour{0.36f, 0.035f, 0.025f} : safe ? Colour{0.10f, 0.13f, 0.17f} : kind == VehicleKind::FoodVan || kind == VehicleKind::FruitWagon ? Colour{0.58f, 0.58f, 0.55f} : animals ? Colour{0.24f, 0.15f, 0.08f} : Colour{0.21f, 0.075f, 0.04f};
 			AddVan(m.paint, 1.42, 1.1, 3.2, z0, z1, side, roof);
 			for (double x : {-1.0, 1.0}) {
 				/* Ribs and a sliding door, or slats for animals. */
@@ -212,8 +221,65 @@ static void AddRoadWheel(MeshData &m, double x, double z, double radius)
 	AddCylinder(m, {x + 0.14 * out, radius, z}, {x + 0.155 * out, radius, z}, radius * 0.55, radius * 0.5, 14, CHROME * 0.8f, true);
 }
 
-VehicleMeshes BuildRoadVehicleBody(VehicleKind kind, uint8_t colour)
+/** One part of a tram. The first has the driver, and the last looks the same from behind. */
+static VehicleMeshes BuildTram(VehicleKind kind, Colour paint, int part)
 {
+	VehicleMeshes m;
+	const Frame f;
+	const VehicleSpec &spec = GetRoadVehicleSpec(kind);
+	const int age = static_cast<int>(kind) - static_cast<int>(VehicleKind::WagtailTram);
+	const bool first = part == 0, last = part + 1 == spec.parts;
+	const double half = spec.length / spec.parts / 2, w = 1.18, floor = age == 2 ? 0.3 : 0.55, top = age == 2 ? 3.25 : 3.05, axle = spec.bogie_spacing / 2;
+	/* Nothing sticks out of the ends between two parts. */
+	const double front = first ? half : half - 0.25, rear = last ? -half : -half + 0.25;
+	for (double z : {-axle, axle}) {
+		AddBox(m.metal, f, {-0.85, 0.2, z - 0.8}, {0.85, 0.5, z + 0.8}, BLACK);
+		for (double x : {-0.72, 0.72}) for (double dz : {-0.5, 0.5}) AddCylinder(m.metal, {x - 0.05, 0.34, z + dz}, {x + 0.05, 0.34, z + dz}, 0.32, 0.32, 14, DARK_STEEL, true);
+	}
+	AddBox(m.metal, f, {-1.0, floor - 0.12, rear + 0.1}, {1.0, floor, front - 0.1}, BLACK);
+	AddVan(m.paint, w, floor, top, rear, front, age == 2 ? Colour{0.62f, 0.62f, 0.60f} : paint, age == 0 ? CREAM * 0.8f : Colour{0.36f, 0.36f, 0.35f});
+	if (age == 2) {
+		AddBox(m.paint, f, {-w - 0.01, floor, rear + 0.02}, {w + 0.01, 1.15, front + 0.01}, paint);
+	} else {
+		AddBox(m.paint, f, {-w - 0.01, 1.45, rear - 0.01}, {w + 0.01, top - 0.2, front + 0.01}, CREAM);
+	}
+	const double low = age == 2 ? 1.2 : 1.55, high = top - 0.35;
+	AddSideWindows(m.metal, w + 0.012, low, high, rear + 0.35, front - 0.35, std::max(2, static_cast<int>(half * 2 / (age == 0 ? 1.2 : 1.7))));
+	for (double z : {-half * 0.45, half * 0.45}) for (double x : {-1.0, 1.0}) {
+		AddBox(m.metal, f, {std::min(x * w, x * (w + 0.022)), floor + 0.08, z - 0.6}, {std::max(x * w, x * (w + 0.022)), high, z + 0.6}, GLASS);
+	}
+	for (int end = 0; end < 2; end++) {
+		const bool outer = end == 0 ? first : last;
+		const double z = end == 0 ? front : rear, out = end == 0 ? 1 : -1;
+		auto slab = [&](MeshData &to, double x, double y0, double y1, double depth, Colour colour) { AddBox(to, f, {-x, y0, std::min(z, z + out * depth)}, {x, y1, std::max(z, z + out * depth)}, colour); };
+		if (!outer) {
+			slab(m.metal, w - 0.15, floor, top - 0.1, 0.25, {0.04f, 0.04f, 0.042f}); // Folds between the parts.
+			continue;
+		}
+		slab(m.metal, w - 0.15, low, high, 0.03, GLASS);
+		slab(m.metal, 0.65, high + 0.06, top - 0.06, 0.05, {0.45f, 0.35f, 0.08f});
+		slab(m.metal, 0.9, floor - 0.1, floor + 0.12, 0.12, DARK_STEEL);
+		const Colour lamp = end == 0 ? Colour{0.9f, 0.88f, 0.75f} : Colour{0.5f, 0.03f, 0.02f};
+		for (double x : {-0.8, 0.8}) AddCylinder(m.metal, {x, 0.95, z}, {x, 0.95, z + out * 0.05}, 0.12, 0.11, 12, lamp, true);
+	}
+	/* The wire hangs at 5.3 m. */
+	if (age == 0) {
+		AddBox(m.paint, f, {-0.6, top + 0.1, -half + 0.8}, {0.6, top + 0.4, half - 0.8}, CREAM * 0.8f);
+		m.metal.AddBeam({0, top + 0.4, 0.3}, {0, 5.28, -3.6}, 0.05, 0.05, DARK_STEEL);
+	} else if (part == spec.parts / 2) {
+		AddBox(m.metal, f, {-0.6, top + 0.1, -0.9}, {0.6, top + 0.3, 0.9}, DARK_STEEL);
+		for (double x : {-0.4, 0.4}) {
+			m.metal.AddBeam({x, top + 0.3, -0.6}, {x, 4.35, 0.7}, 0.05, 0.05, DARK_STEEL);
+			m.metal.AddBeam({x, 4.35, 0.7}, {x * 0.8, 5.24, -0.2}, 0.04, 0.04, DARK_STEEL);
+		}
+		m.metal.AddBeam({-0.8, 5.25, -0.2}, {0.8, 5.25, -0.2}, 0.07, 0.05, DARK_STEEL);
+	}
+	return m;
+}
+
+VehicleMeshes BuildRoadVehicleBody(VehicleKind kind, uint8_t colour, int part)
+{
+	if (GetRoadVehicleSpec(kind).tram) return BuildTram(kind, CompanyPaint(colour), part);
 	VehicleMeshes m;
 	const Frame f;
 	const VehicleSpec &spec = GetRoadVehicleSpec(kind);
@@ -233,7 +299,7 @@ VehicleMeshes BuildRoadVehicleBody(VehicleKind kind, uint8_t colour)
 	};
 
 	if (spec.cargo == CargoType::Passengers) {
-		const int age = static_cast<int>(kind) - static_cast<int>(VehicleKind::RobinBus);
+		const int age = static_cast<int>(kind) - static_cast<int>(kind >= VehicleKind::DucklingBus ? VehicleKind::DucklingBus : VehicleKind::RobinBus);
 		const double w = 1.22, top = age == 3 ? 3.3 : 2.75, front = age == 0 ? half - 1.3 : half;
 		AddBox(m.metal, f, {-1.05, 0.35, -half + 0.1}, {1.05, 0.6, half - 0.1}, BLACK);
 		AddVan(m.paint, w, 0.55, top, -half, front, paint, age == 0 ? CREAM : paint * 1.2f);
@@ -281,7 +347,7 @@ VehicleMeshes BuildRoadVehicleBody(VehicleKind kind, uint8_t colour)
 	const double z0 = -half + 0.05, z1 = cab_rear - 0.15, floor = 1.05;
 	AddBox(m.metal, f, {-w, floor - 0.15, z0}, {w, floor, z1}, BLACK);
 	switch (spec.cargo) {
-		case CargoType::Oil: AddTank(m.paint, floor + 0.95, 0.92, z0 + 0.25, z1 - 0.25, age == 0 ? paint : Colour{0.50f, 0.51f, 0.52f}); break;
+		case CargoType::Oil: case CargoType::Cola: case CargoType::FizzyDrinks: AddTank(m.paint, floor + 0.95, 0.92, z0 + 0.25, z1 - 0.25, IsToyCargo(spec.cargo) ? CargoColour(spec.cargo) : age == 0 ? paint : Colour{0.50f, 0.51f, 0.52f}); break;
 		case CargoType::Wood: case CargoType::Steel:
 			for (int i = 0; i < 4; i++) for (double x : {-w + 0.05, w - 0.05}) AddBox(m.metal, f, {x - 0.05, floor, z0 + 0.3 + (z1 - z0 - 0.6) * i / 3 - 0.05}, {x + 0.05, floor + (spec.cargo == CargoType::Wood ? 1.6 : 0.6), z0 + 0.3 + (z1 - z0 - 0.6) * i / 3 + 0.05}, BLACK);
 			AddLoad(m.load, spec.cargo, w - 0.12, floor, floor + 1.5, z0 + 0.1, z1 - 0.1);
@@ -299,7 +365,7 @@ VehicleMeshes BuildRoadVehicleBody(VehicleKind kind, uint8_t colour)
 			}
 			{
 				const bool animals = spec.cargo == CargoType::Livestock, safe = spec.cargo == CargoType::Valuables;
-				const Colour side = spec.cargo == CargoType::Mail ? Colour{0.36f, 0.035f, 0.025f} : animals ? Colour{0.26f, 0.17f, 0.09f} : safe ? Colour{0.12f, 0.15f, 0.18f} : spec.cargo == CargoType::Food ? Colour{0.60f, 0.60f, 0.57f} : Mix(paint, {0.5f, 0.48f, 0.42f}, 0.55);
+				const Colour side = IsToyCargo(spec.cargo) ? CargoColour(spec.cargo) : spec.cargo == CargoType::Mail ? Colour{0.36f, 0.035f, 0.025f} : animals ? Colour{0.26f, 0.17f, 0.09f} : safe ? Colour{0.12f, 0.15f, 0.18f} : spec.cargo == CargoType::Food ? Colour{0.60f, 0.60f, 0.57f} : Mix(paint, {0.5f, 0.48f, 0.42f}, 0.55);
 				const double high = floor + (animals ? 1.75 : safe ? 1.5 : 2.0);
 				AddVan(m.paint, w, floor, high, z0, z1, side, side * 0.85f);
 				for (double x : {-1.0, 1.0}) {

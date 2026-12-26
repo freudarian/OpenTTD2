@@ -41,6 +41,10 @@ public:
 			this->Rails();
 		} else if (part == "towns") {
 			this->Towns();
+		} else if (part == "houses") {
+			this->Houses();
+		} else if (part == "look") {
+			this->LookAround();
 		} else if (part == "buses") {
 			this->Buses();
 		} else if (part == "host" || part == "guest") {
@@ -319,6 +323,8 @@ private:
 	void Rails();
 	void Towns();
 	void Buses();
+	void Houses();
+	void LookAround();
 	void Saves();
 	void Windows();
 	void Crossing();
@@ -889,6 +895,65 @@ void Playthrough::Buses()
 	this->Key('M');
 	this->Key('F'); // Back to the free camera.
 	this->Key(wi::input::KEYBOARD_BUTTON_ESCAPE);
+	/* Tram tracks through the largest town, and a tram on them. */
+	this->Do([this, w] {
+		std::deque<Action> later;
+		std::swap(later, this->steps);
+		const Facility *garage = nullptr;
+		FacilityID garage_id = INVALID_ID;
+		for (const auto &[id, f] : w().Facilities()) if (f.kind == FacilityKind::RoadDepot) {
+			garage = &f;
+			garage_id = id;
+		}
+		std::set<RoadID> done, now{garage->road};
+		this->Key('R');
+		this->ClickButton("Tracks in a street");
+		for (int round = 0; round < 40 && done.size() < 400; round++) {
+			std::set<RoadID> next;
+			for (RoadID id : now) {
+				if (!done.insert(id).second) continue;
+				for (RoadNodeID n : {w().Roads().Get(id)->start, w().Roads().Get(id)->end}) for (RoadID other : w().Roads().GetNode(n)->roads) next.insert(other);
+			}
+			now = next;
+		}
+		/* The first with the mouse, and the others the short way. */
+		const Vec2 middle = w().Roads().Get(garage->road)->At(w().Roads().Get(garage->road)->Length() / 2).pos.Flat();
+		this->ClickGround(middle);
+		this->Do([this, w, road = garage->road] { this->Check("a click lays tram tracks", w().Roads().Get(road)->tram, this->game.GetMessage()); });
+		this->Do([w, done] { for (RoadID id : done) (void)const_cast<World &>(w()).Execute(SetTramTracks{id}); });
+		this->Do([this, w] {
+			for (const auto &[id, f] : w().Facilities()) if (f.kind == FacilityKind::BusStop) this->log << "      " << f.name << (w().Roads().Get(f.road)->tram ? " has tracks\n" : " has no tracks\n");
+		});
+		this->Look([this, middle] { return this->Ground(middle); }, 0.6, 0.6, 90);
+		this->Key(wi::input::KEYBOARD_BUTTON_ESCAPE);
+		this->Shot("97-tram-tracks");
+		this->Do([this, w, garage_id] {
+			for (VehicleKind kind : {VehicleKind::WagtailTram, VehicleKind::KingfisherTram, VehicleKind::AvocetTram}) {
+				World &world = const_cast<World &>(w());
+				Command buy = BuyRoadVehicle{garage_id, kind};
+				CommandResult result = world.Execute(buy);
+				if (!result.Succeeded()) {
+					this->log << "      " << GetVehicleSpec(kind).name << ": " << result.error << "\n";
+					continue;
+				}
+				for (const auto &[id, f] : w().Facilities()) if (f.kind == FacilityKind::BusStop) {
+					if (const CommandResult order = world.Execute(InsertOrder{result.id, INVALID_ORDER, Order{id}}); !order.Succeeded()) this->log << "      " << f.name << ": " << order.error << "\n";
+				}
+				(void)world.Execute(SetTrainRunning{result.id, true});
+			}
+		});
+		this->steps.insert(this->steps.end(), later.begin(), later.end());
+	});
+	auto tram = [w]() -> const RoadVehicle * {
+		for (const auto &[id, v] : w().RoadVehicles()) if (v.IsTram()) return &v;
+		return nullptr;
+	};
+	this->ClickButton("2x");
+	this->WaitUntil([tram] { return tram() != nullptr && tram()->OnRoad() && tram()->speed > 5; }, 20);
+	this->ClickButton("Pause");
+	this->Do([this, w, tram] { this->Check("a tram drives on the tracks", tram() != nullptr && tram()->OnRoad() && w().Roads().Get(tram()->lane.road)->tram, tram() == nullptr ? "" : DescribeRoadVehicle(w(), *tram())); });
+	this->Look([this, tram] { return this->Ground(tram() == nullptr ? Vec2{} : PoseOf(this->game.GetWorld(), *tram()).front.Flat()); }, 0.5, 0.3, 30);
+	this->Shot("98-tram");
 	auto lonely = [this, w] {
 		/* The middle of the longest road. */
 		const Road *best = nullptr;
@@ -936,6 +1001,153 @@ void Playthrough::Buses()
 		this->Wait(1);
 		this->Shot(std::string("92-") + name + "-map");
 	}
+}
+
+/** The models of houses at all distances, how long a frame takes, trams, and a town in toyland. */
+/** Pictures of the land itself, to judge its light and colours. */
+void Playthrough::LookAround()
+{
+	auto w = [this]() -> const World & { return this->game.GetWorld(); };
+	auto town = [this, w] {
+		const Town *best = nullptr;
+		for (const auto &[id, t] : w().Towns()) if (best == nullptr || t.population > best->population) best = &t;
+		return this->Ground(best->centre);
+	};
+	auto farm = [this, w] {
+		const Vec2 middle{w().Ground().SizeX() / 2, w().Ground().SizeZ() / 2};
+		Vec2 best = middle;
+		double nearest = 1e9;
+		for (const FarmField &f : w().Fields()) {
+			if (const double d = Distance(f.Middle(), middle); !f.gone && d < nearest) {
+				nearest = d;
+				best = f.Middle();
+			}
+		}
+		return this->Ground(best);
+	};
+	this->Wait(1);
+	this->StartCreative();
+	for (const auto &[name, far_off, at_farm, turn, pitch] : std::initializer_list<std::tuple<const char *, double, bool, double, double>>{{"wide", 1500, false, 0.6, 0.22}, {"above", 900, false, 2.6, 0.8}, {"street", 60, false, 2.2, 0.2}, {"farm", 330, true, 0.6, 0.35}, {"meadow", 45, true, 3.4, 0.15}, {"horizon", 700, true, 4.2, 0.12}}) {
+		if (at_farm) {
+			this->Look(farm, turn, pitch, far_off);
+		} else {
+			this->Look(town, turn, pitch, far_off);
+		}
+		this->Wait(1.5);
+		this->Shot(std::string("140-") + name);
+	}
+}
+
+void Playthrough::Houses()
+{
+	auto w = [this]() -> const World & { return this->game.GetWorld(); };
+	auto centre = [this, w] {
+		const Town *best = nullptr;
+		for (const auto &[id, t] : w().Towns()) if (best == nullptr || t.population > best->population) best = &t;
+		return this->Ground(best->centre);
+	};
+	this->Wait(1);
+	this->StartCreative();
+	this->Do([this, w] {
+		const Town *best = nullptr;
+		for (const auto &[id, t] : w().Towns()) if (best == nullptr || t.population > best->population) best = &t;
+		size_t houses = 0;
+		for (const auto &[id, h] : w().Houses()) houses += Distance(h.pos, best->centre) < 600;
+		this->log << "      " << best->name << ": " << best->population << " people, " << houses << " houses within 600 m\n";
+		this->game.GetWorldView().worst_town_ms = 0;
+	});
+	for (const auto &[name, distance, pitch] : std::initializer_list<std::tuple<const char *, double, double>>{{"map", 3000, 0.7}, {"far", 1000, 0.45}, {"town", 450, 0.45}, {"streets", 170, 0.35}, {"houses", 75, 0.3}, {"pavement", 32, 0.12}}) {
+		this->Look(centre, 0.6, pitch, distance);
+		this->Wait(1.2);
+		this->Do([this] { this->frames = 0; });
+		this->steps.push_back([this, name = std::string(name)](Input &) {
+			this->frames++;
+			if (this->time < 1.5) return false;
+			const double ms = this->time * 1000 / this->frames;
+			this->Check(name + " runs at 30 frames per second or more", ms < 33.4, Number(ms) + " ms for each frame, towns at most " + Number(this->game.GetWorldView().worst_town_ms) + " ms");
+			this->game.GetWorldView().worst_town_ms = 0;
+			return true;
+		});
+		this->Shot(std::string("120-") + name);
+	}
+
+	/* A garage, two stops and tracks around the centre, and one tram of each kind. */
+	this->Do([this, w, centre] {
+		World &world = const_cast<World &>(w());
+		const Vec2 middle = centre().Flat();
+		std::vector<std::pair<double, RoadID>> roads;
+		for (const auto &[id, r] : w().Roads().Roads()) roads.push_back({Distance(r.At(r.Length() / 2).pos.Flat(), middle), id});
+		std::sort(roads.begin(), roads.end());
+		if (roads.size() > 150) roads.resize(150);
+		for (const auto &[d, id] : roads) (void)world.Execute(SetTramTracks{id});
+		auto build = [&](FacilityKind kind, double beyond) {
+			for (const auto &[d, id] : roads) {
+				if (d < beyond || !w().Roads().Get(id)->tram) continue;
+				for (int side : {1, -1}) {
+					FacilityDraft draft{kind};
+					draft.road = id;
+					draft.middle = w().Roads().Get(id)->Length() / 2;
+					draft.side = side;
+					if (const CommandResult r = world.Execute(BuildFacility{draft}); r.Succeeded()) return r.id;
+				}
+			}
+			return INVALID_ID;
+		};
+		const FacilityID first = build(FacilityKind::BusStop, 0), second = build(FacilityKind::BusStop, 160), garage = build(FacilityKind::RoadDepot, 0);
+		size_t trams = 0;
+		for (VehicleKind kind : {VehicleKind::AvocetTram, VehicleKind::KingfisherTram, VehicleKind::WagtailTram}) {
+			const_cast<VehicleModel &>(w().Model(kind)).stage = ModelStage::ForSale;
+			const CommandResult tram = world.Execute(BuyRoadVehicle{garage, kind});
+			if (!tram.Succeeded()) {
+				this->log << "      " << tram.error << "\n";
+				continue;
+			}
+			for (FacilityID stop : {first, second}) (void)world.Execute(InsertOrder{tram.id, INVALID_ORDER, Order{stop}});
+			trams += world.Execute(SetTrainRunning{tram.id, true}).Succeeded();
+		}
+		this->Check("three kinds of trams start", trams == 3);
+	});
+	this->ClickButton("2x");
+	auto tram = [w](VehicleKind kind) -> const RoadVehicle * {
+		for (const auto &[id, v] : w().RoadVehicles()) if (v.vehicles[0].kind == kind && v.OnRoad() && v.speed > 4) {
+			const Vec2 at = PoseOf(w(), v).front.Flat();
+			bool clear = true;
+			for (const auto &[f_id, f] : w().Facilities()) clear &= f.kind != FacilityKind::RoadDepot || Distance(f.pos, at) > 55;
+			if (clear) return &v;
+		}
+		return nullptr;
+	};
+	for (VehicleKind kind : {VehicleKind::AvocetTram, VehicleKind::KingfisherTram, VehicleKind::WagtailTram}) {
+		this->WaitUntil([tram, kind] { return tram(kind) != nullptr; }, 25);
+		this->Do([this, w, tram, kind] {
+			const RoadVehicle *v = tram(kind);
+			this->Check(std::string(GetVehicleSpec(kind).name) + " drives", v != nullptr);
+			if (v == nullptr) return;
+			const RoadVehiclePose p = PoseOf(w(), *v);
+			const Vec2 along = p.front.Flat() - p.rear.Flat();
+			Camera &cam = this->game.GetCamera();
+			cam.target = p.rear + Vec3{0, 1.5, 0};
+			cam.yaw = std::atan2(along.z, along.x) + 0.9;
+			cam.pitch = 0.3;
+			cam.distance = 30;
+		});
+		this->ClickButton("Pause");
+		this->Wait(1);
+		this->Shot(std::string("121-") + GetVehicleSpec(kind).name);
+		this->ClickButton("Let time run");
+	}
+
+	this->ClickButton("New game");
+	for (int i = 0; i < 3; i++) this->ClickButton("Climate next");
+	this->ClickButton("Start creative");
+	this->WaitUntil([w] { return w().GetLand().GetClimate() == Climate::Toyland; }, 30);
+	this->Do([this, w] { this->Check("toyland can be chosen", w().GetLand().GetClimate() == Climate::Toyland); });
+	this->Look(centre, 0.6, 0.35, 170);
+	this->Wait(1.5);
+	this->Shot("122-toyland");
+	this->Look(centre, 0.6, 0.6, 1200);
+	this->Wait(1.5);
+	this->Shot("123-toyland-map");
 }
 
 /** Open older saved games from screenshots/oldsaves, let them run, and look at them. */
@@ -1016,6 +1228,32 @@ void Playthrough::Rails()
 	this->Look([this, at] { return this->Ground(at(545, 0)); }, PI / 4 + 0.4, 0.3, 45);
 	this->Wait(0.3);
 	this->Shot("71-signal");
+	this->Key('G');
+	this->ClickButton("Arms");
+	click('G', at(420, -3));
+	this->Look([this, at] { return this->Ground(at(420, 0)); }, PI / 4 + 0.4, 0.3, 40);
+	this->Wait(0.3);
+	this->Shot("71-arms");
+	this->Key('3');
+	this->ClickButton("Waypoint");
+	{
+		auto place = [this, at] { return this->Ground(at(330, -3)); };
+		this->Look(place, PI / 4 + 0.6, 0.4, 60);
+		this->PointAt(place);
+		this->Wait(0.2);
+		this->ClickWorld(place);
+		this->Wait(0.3);
+	}
+	this->Shot("71-waypoint");
+	this->Do([this, w] {
+		this->Check("a waypoint stands beside the track", w().Facilities().size() == 1, this->game.GetMessage());
+		World &world = const_cast<World &>(w());
+		if (!w().Facilities().empty()) (void)world.Execute(DemolishFacility{w().Facilities().begin()->first});
+		for (const auto &[id, s] : w().Signals()) if (s.semaphore) {
+			(void)world.Execute(RemoveSignal{id});
+			break;
+		}
+	});
 	click('3', at(60, -6));
 	click('3', at(700, -6));
 	click('4', at(150, 4));
@@ -1598,9 +1836,12 @@ void Playthrough::Size()
 		if (size == DEFAULT_MAP_SIZE) this->Shot("50-new-game");
 		this->Do([this] { this->started = std::chrono::steady_clock::now(); });
 		this->ClickButton("Start creative");
-		this->Do([this, w, name, size] {
+		this->steps.push_back([this, w, name, size](Input &) {
 			const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - this->started).count();
-			this->Check("a map of " + name + " opens", w().GetLand().Size() == MapSize{size, size} && seconds < 10, Number(seconds) + " s");
+			const bool opened = w().GetLand().Size() == MapSize{size, size};
+			if (!opened && seconds < 10) return false;
+			this->Check("a map of " + name + " opens", opened, Number(seconds) + " s");
+			return true;
 		});
 		this->Look([this, w] { return this->Ground({w().Ground().SizeX() / 2, w().Ground().SizeZ() / 2}); }, 0.4, 0.75, std::min(size * 900.0, 20000.0));
 		measure(name + " from above");

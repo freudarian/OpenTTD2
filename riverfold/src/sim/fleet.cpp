@@ -28,6 +28,9 @@ std::vector<TrainID> World::VehiclesIn(FacilityID depot, bool standing) const
 	for (const auto &[id, a] : this->aircraft) {
 		if (a.InHangar() && a.airport == depot && !(standing && a.running)) found.push_back(id);
 	}
+	for (const auto &[id, s] : this->ships) {
+		if (s.depot == depot && !(standing && s.running)) found.push_back(id);
+	}
 	return found;
 }
 
@@ -37,13 +40,13 @@ CommandResult World::Run(const SetCompanyServiceDays &command, CompanyID company
 	if (command.percent && !IsServicePercent(command.days)) return {"Choose 5 to 90 per cent."};
 	if (!command.percent && !IsServiceTime(command.days)) return {"Choose 5 to 800 days, or 0 for never."};
 	Company &c = this->Owner(company);
-	uint32_t &days = command.aircraft ? c.aircraft_service_days : command.road ? c.road_service_days : c.train_service_days;
-	uint8_t &percent = command.aircraft ? c.aircraft_service_percent : command.road ? c.road_service_percent : c.train_service_percent;
-	const NewsLinkKind kind = command.aircraft ? NewsLinkKind::Aircraft : command.road ? NewsLinkKind::RoadVehicle : NewsLinkKind::Train;
+	const VehicleClass type = command.aircraft ? VehicleClass::Aircraft : command.ship ? VehicleClass::Ship : command.road ? VehicleClass::Road : VehicleClass::Train;
+	uint32_t &days = c.ServiceDays(type);
+	uint8_t &percent = c.ServicePercent(type);
 	if (!command.percent) days = command.days;
 	percent = static_cast<uint8_t>(command.percent ? command.days : 0);
 	for (const auto &[id, carrier] : this->Carriers()) {
-		if (carrier->owner == company && !carrier->life.own_service_days && this->LinkKindOf(id) == kind) {
+		if (carrier->owner == company && !carrier->life.own_service_days && ClassOf(carrier->vehicles[0].kind) == type) {
 			carrier->life.service_days = days;
 			carrier->life.service_percent = percent;
 		}
@@ -129,6 +132,7 @@ static PaintScheme SchemeOf(const Carrier &carrier, const Vehicle &vehicle)
 {
 	const VehicleSpec &spec = GetVehicleSpec(vehicle.kind);
 	const bool people = spec.capacity > 0 && spec.cargo == CargoType::Passengers;
+	if (IsShip(vehicle.kind)) return people ? PaintScheme::PassengerShip : PaintScheme::FreightShip;
 	if (IsAircraft(carrier.vehicles[0].kind)) {
 		const VehicleSpec &front = GetVehicleSpec(carrier.vehicles[0].kind);
 		return front.helicopter ? PaintScheme::Helicopter : front.fast ? PaintScheme::LargePlane : PaintScheme::SmallPlane;

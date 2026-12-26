@@ -10,6 +10,7 @@
 #ifndef RIVERFOLD_APP_GAME_H
 #define RIVERFOLD_APP_GAME_H
 
+#include "sim/town_list.h"
 #include "icons.h"
 #include "net/client.h"
 #include "sim/height_picture.h"
@@ -37,7 +38,7 @@ struct Input {
 	bool IsPressed(int key) const { return this->pressed.contains(key); }
 };
 
-enum class Tool { Select, Track, Station, Depot, Raise, Lower, Smooth, Flatten, Slope, Demolish, Signal, Road, BusStop, TruckStop, RoadDepot, Count, /* Not in the bar. */ Trees = Count, BuyLand, Sign, Headquarters, Industry, Town, House };
+enum class Tool { Select, Track, Station, Depot, Raise, Lower, Smooth, Flatten, Slope, Demolish, Signal, Road, BusStop, TruckStop, RoadDepot, Count, /* Not in the bar. */ Trees = Count, BuyLand, Sign, Headquarters, Industry, Town, House, TramTracks, Waypoint };
 
 /** Remember a letter that Windows says was typed. */
 void TypeLetter(wchar_t letter);
@@ -94,6 +95,7 @@ public:
 	std::optional<Vec2> FindButton(const std::string &label) const;
 	/** Largest distance in metres between the drawn wheels and the rails. */
 	double WheelOffset() const { return this->scenery.LargestWheelOffset(*this->world); }
+	WorldView &GetWorldView() { return this->scenery; }
 	double GetFrameTime() const { return this->frame_ms; }
 	const std::filesystem::path &GetSavePath() const { return this->save_path; }
 
@@ -167,7 +169,7 @@ private:
 	bool paused = true;
 	int speed = 1;
 	double tick_time = 0;
-	std::map<TrainID, RoadVehiclePose> last_poses; ///< The same for buses and trucks.
+	std::map<TrainID, std::vector<RoadVehiclePose>> last_poses; ///< The same for buses and trucks.
 	std::map<TrainID, double> last_positions; ///< Train positions before the last step, for smooth movement.
 
 	Tool tool = Tool::Select;
@@ -222,9 +224,11 @@ private:
 	IndustryKind industry_kind = IndustryKind::PowerStation;
 	TownSeed town_seed{"", {}, 19};
 	uint32_t selected_sign = INVALID_ID;
+	RoadID tram_road = INVALID_ID; ///< The last one that got tracks while the button is down.
 	std::optional<Vec2> box_start; ///< Of land to buy or to plant.
 	std::string land_error;
 	std::optional<HeightPicture> picture; ///< For the hills of a new map.
+	std::vector<TownEntry> town_entries;  ///< For the towns of a new map.
 	int picture_turns = 0;
 	bool field_drawn = false;
 	NewsItem latest_news;
@@ -293,6 +297,7 @@ private:
 	void UpdateBrush(float dt);
 	void UpdateLandTool();
 	void ChoosePicture();
+	void ChooseTownList();
 	uint32_t FindSign(double x, double y) const;
 	std::vector<IndustryKind> IndustriesToBuild() const;
 	std::vector<VehicleKind> ModelsForSale(bool engines) const; ///< For trains.
@@ -344,8 +349,9 @@ private:
 	void Save();
 	void Load_();
 	Train ShownTrain(TrainID id) const;
-	RoadVehiclePose ShownPose(TrainID id) const;
-	bool IsFacilityTool() const { return this->tool == Tool::Station || this->tool == Tool::Depot || this->IsRoadFacilityTool(); }
+	RoadVehiclePose ShownPose(TrainID id) const { return this->ShownParts(id).at(0); }
+	std::vector<RoadVehiclePose> ShownParts(TrainID id) const;
+	bool IsFacilityTool() const { return this->tool == Tool::Station || this->tool == Tool::Depot || this->tool == Tool::Waypoint || this->IsRoadFacilityTool(); }
 	bool IsRoadFacilityTool() const { return this->tool == Tool::BusStop || this->tool == Tool::TruckStop || this->tool == Tool::RoadDepot; }
 	void AddOrder(TrainID id, Order order);
 	bool InDepot(TrainID id) const;

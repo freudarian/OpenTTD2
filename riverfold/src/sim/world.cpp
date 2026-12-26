@@ -147,6 +147,7 @@ void World::ChangeLock(int x, int z, int change)
 		block = std::make_shared<LockBlock>(*block);
 	}
 	uint8_t &lock = (*block)[Terrain::Within(x, z)];
+	if ((lock == 0) != (lock + change == 0) && this->terrain.IsRiver(this->terrain.Index(x, z))) this->water.Forget(*this, {x * Terrain::SPACING, z * Terrain::SPACING});
 	lock = static_cast<uint8_t>(lock + change);
 }
 
@@ -387,6 +388,7 @@ void World::ApplyEdit(Edit &edit, bool forward)
 	}
 	for (const auto &[id, section] : forward ? edit.removed : edit.added) this->RemoveSection(id);
 	for (const auto &[id, road] : forward ? edit.removed_roads : edit.added_roads) this->RemoveRoad(id);
+	for (const auto &[id, canal] : forward ? edit.removed_canals : edit.added_canals) this->RemoveCanal(id);
 	if (forward) {
 		for (const auto &[id, house] : edit.removed_houses) this->RemoveHouse(id);
 	}
@@ -397,6 +399,7 @@ void World::ApplyEdit(Edit &edit, bool forward)
 	}
 	for (const auto &[id, section] : forward ? edit.added : edit.removed) this->AddSection(id, section);
 	for (const auto &[id, road] : forward ? edit.added_roads : edit.removed_roads) this->AddRoad(id, road);
+	for (const auto &[id, canal] : forward ? edit.added_canals : edit.removed_canals) this->AddCanal(id, canal);
 	this->FollowRoads(forward ? edit.removed_roads : edit.added_roads, forward ? edit.added_roads : edit.removed_roads);
 	if (!forward) {
 		for (const auto &[id, house] : edit.removed_houses) this->AddHouse(id, house);
@@ -498,9 +501,16 @@ bool World::Blocked(const Edit &edit, bool forward) const
 			if (!part || (!forward && !edit.old_trains.contains(id))) return true;
 		}
 	}
+	for (const auto &[id, canal] : forward ? edit.removed_canals : edit.added_canals) {
+		if (std::any_of(this->ships.begin(), this->ships.end(), [canal = id](const auto &s) { return s.second.place.canal == canal; })) return true;
+	}
 	for (const auto &[id, f] : forward ? edit.removed_facilities : edit.added_facilities) {
 		if (f.IsAirport()) {
 			if (std::any_of(this->aircraft.begin(), this->aircraft.end(), [id = id](const auto &a) { return a.second.airport == id && a.second.goal != AirportGoal::Flying; })) return true;
+			continue;
+		}
+		if (f.IsOnWater()) {
+			if (std::any_of(this->ships.begin(), this->ships.end(), [&facility = f, id = id](const auto &s) { return s.second.depot == id || (facility.TakesCargo() && s.second.at_station == (facility.main == INVALID_ID ? id : facility.main) && Distance(s.second.place.pos, facility.berth.pos) < 1); })) return true;
 			continue;
 		}
 		if (f.IsOnRoad() ? std::any_of(this->road_vehicles.begin(), this->road_vehicles.end(), [&facility = f, id = id](const auto &v) { return v.second.depot == id || (facility.TakesCargo() && v.second.at_station == (facility.main == INVALID_ID ? id : facility.main) && v.second.lane.road == facility.road); }) : this->TrainAt(id) != INVALID_ID) return true;

@@ -462,7 +462,7 @@ void Game::VehicleList(double x, double &y, double width)
 {
 	this->Text(x, y, "Vehicles", 21, INK);
 	y += 36;
-	this->vehicle_kind = this->Tabs(x, y, width, {"All", "Trains", "Buses", "Trucks"}, this->vehicle_kind);
+	this->vehicle_kind = this->Tabs(x, y, width, {"All", "Trains", "Buses", "Trucks", "Trams"}, this->vehicle_kind);
 
 	/* Groups. */
 	std::vector<uint32_t> groups{0};
@@ -503,7 +503,7 @@ void Game::VehicleList(double x, double &y, double width)
 	std::vector<Row> rows;
 	for (const auto &[id, t] : std::as_const(*this->world).Carriers()) {
 		const auto road = this->world->RoadVehicles().find(id);
-		const int kind = road == this->world->RoadVehicles().end() ? 1 : road->second.IsBus() ? 2 : 3;
+		const int kind = road == this->world->RoadVehicles().end() ? 1 : road->second.IsTram() ? 4 : road->second.IsBus() ? 2 : 3;
 		if (t->owner != this->me || (this->vehicle_kind != 0 && kind != this->vehicle_kind)) continue;
 		if (this->shown_group != 0 && !this->world->IsInGroup(t->group, this->shown_group)) continue;
 		rows.push_back({id, t, this->world->ProfitThisYear(id)});
@@ -573,8 +573,14 @@ void Game::VehicleDetails(TrainID id, double x, double &y, double width)
 	this->buttons.back().label = "New group for this vehicle";
 	y += 38;
 
-	double days = t.life.service_days;
-	if (this->NumberField(x, y, width, "Service, days", days, 10, "%.0f")) {
+	const bool by_percent = t.life.service_percent != 0;
+	if (this->Button({x, y, (width - 6) / 2, 28}, "Service after a time", !by_percent) && by_percent) this->Do(SetServiceDays{id, 150});
+	if (this->Button({x + (width + 6) / 2, y, (width - 6) / 2, 28}, "By its reliability", by_percent) && !by_percent) this->Do(SetServiceDays{id, 20, true, true});
+	y += 34;
+	double days = by_percent ? t.life.service_percent : t.life.service_days;
+	if (by_percent) {
+		if (this->NumberField(x, y, width, "Service after losing", days, 5, "%.0f%%")) this->Do(SetServiceDays{id, static_cast<uint32_t>(std::clamp(std::round(days), 5.0, 90.0)), true, true}, "It goes to a depot when it needs one.");
+	} else if (this->NumberField(x, y, width, "Service, days", days, 10, "%.0f")) {
 		days = std::round(days);
 		this->Do(SetServiceDays{id, static_cast<uint32_t>(days < 5 ? 0 : std::min(days, 800.0))}, "It goes to a depot that often.");
 	}
@@ -832,6 +838,15 @@ void Game::UpdateLandTool()
 	}
 	const Vec2 at = this->cursor->Flat();
 	const double heading = std::round(-this->view.yaw / (PI / 12)) * (PI / 12);
+	if (this->tool == Tool::TramTracks) {
+		if (this->left_pressed) this->tram_road = INVALID_ID;
+		const RoadID id = this->world->Roads().Closest(at, 10).road;
+		if (!this->input.left || id == INVALID_ID || id == this->tram_road) return;
+		this->tram_road = id;
+		const bool lay = !this->input.IsHeld(wi::input::KEYBOARD_BUTTON_LCONTROL) && !this->input.IsHeld(wi::input::KEYBOARD_BUTTON_RCONTROL);
+		if (this->world->Roads().Get(id)->tram != lay) this->Do(SetTramTracks{id, lay}, lay ? "Tram tracks laid for" : "Tram tracks removed for");
+		return;
+	}
 	if (this->tool == Tool::Trees || this->tool == Tool::BuyLand) {
 		if (this->left_pressed) this->box_start = at;
 		if (this->input.left || !this->box_start.has_value()) return;
@@ -905,6 +920,7 @@ void Game::SelectedRoadPanel(double x, double &y, double width)
 		}
 		y += 40;
 	}
+	if (this->Button({x + 90, y, width - 90, 36}, road.tram ? "Take the tram tracks out" : "Lay tram tracks", false, road.one_way == 0)) this->Do(SetTramTracks{this->selected_road, !road.tram}, road.tram ? "Tram tracks removed for" : "Tram tracks laid for");
 	if (this->IconButton({x, y, 82, 36}, Icon::Demolish, "Demolish road")) this->Do(DemolishRoad{this->selected_road}, "Road removed for");
 	y += 48;
 }
