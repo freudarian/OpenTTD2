@@ -491,6 +491,26 @@ static void AppendPart(MeshData &to, const art::Part &part, Colour colour, const
 	to.Append(mesh, f);
 }
 
+HouseParts SplitModel(const art::Model &model)
+{
+	HouseParts parts;
+	for (size_t i = 0; i < art::MATERIALS; i++) if (!model.parts[i].indices.empty()) AppendPart(parts[i], model.parts[i], {1, 1, 1}, {});
+	return parts;
+}
+
+MeshData FlattenModel(const art::Model &model)
+{
+	/* From far away a texture is only its average colour. */
+	static constexpr Colour AVERAGE[] = {
+		{0.540f, 0.192f, 0.107f}, {0.770f, 0.595f, 0.356f}, {0.659f, 0.565f, 0.397f}, {0.856f, 0.856f, 0.856f}, {0.812f, 0.812f, 0.812f}, {0.135f, 0.189f, 0.277f}, {0.570f, 0.144f, 0.057f}, {0.601f, 0.601f, 0.601f},
+		{0.891f, 0.891f, 0.891f}, {0.088f, 0.121f, 0.157f}, {0.218f, 0.425f, 0.072f}, {0.204f, 0.325f, 0.058f}, {0.642f, 0.559f, 0.445f}, {0.240f, 0.119f, 0.055f}, {0.258f, 0.456f, 0.084f}, {1, 1, 1},
+	};
+	static_assert(std::size(AVERAGE) == art::MATERIALS);
+	MeshData mesh;
+	for (size_t i = 0; i < art::MATERIALS; i++) if (!model.parts[i].indices.empty()) AppendPart(mesh, model.parts[i], AVERAGE[i], {});
+	return mesh;
+}
+
 /** Call a function for each finished house in a part of a square. */
 template <typename Tfunc>
 static void ForPart(const World &world, int x, int z, int part, Tfunc func)
@@ -553,14 +573,7 @@ TownModel BuildTownCell(const World &world, int x, int z, bool simple, bool with
 			const Frame f = Frame::Upright(Vec3{h.pos.x, h.height, h.pos.z} - corner, h.heading);
 			if (h.IsFinished()) {
 				if (!with_houses) return;
-				/* From far away a texture is only its average colour. */
-				static constexpr Colour AVERAGE[] = {
-					{0.540f, 0.192f, 0.107f}, {0.770f, 0.595f, 0.356f}, {0.659f, 0.565f, 0.397f}, {0.856f, 0.856f, 0.856f}, {0.812f, 0.812f, 0.812f}, {0.135f, 0.189f, 0.277f}, {0.570f, 0.144f, 0.057f}, {0.601f, 0.601f, 0.601f},
-					{0.891f, 0.891f, 0.891f}, {0.088f, 0.121f, 0.157f}, {0.218f, 0.425f, 0.072f}, {0.204f, 0.325f, 0.058f}, {0.642f, 0.559f, 0.445f}, {0.240f, 0.119f, 0.055f}, {0.258f, 0.456f, 0.084f}, {1, 1, 1},
-				};
-				static_assert(std::size(AVERAGE) == art::MATERIALS);
-				const art::Model far_model = art::BuildHouse(world, h, art::Detail::Far);
-				for (size_t i = 0; i < art::MATERIALS; i++) if (!far_model.parts[i].indices.empty()) AppendPart(model.matte, far_model.parts[i], AVERAGE[i], f);
+				model.matte.Append(FlattenModel(art::BuildHouse(world, h, art::Detail::Far)), f);
 				return;
 			}
 			HouseModel house;

@@ -86,9 +86,11 @@ private:
 		} pieces[TOWN_PARTS * TOWN_PARTS];
 	};
 	struct BuildingView {
-		std::vector<wi::ecs::Entity> entities;
+		wi::ecs::Entity model = wi::ecs::INVALID_ENTITY;
+		art::Detail detail = art::Detail::Far;
 		Vec2 pos;
 		double height;
+		double ground = 0;
 	};
 	struct SectionView {
 		std::vector<wi::ecs::Entity> entities;
@@ -142,7 +144,7 @@ private:
 	size_t missing = 0;
 	uint64_t frame = 0;
 	float haze = 0; ///< Density near the ground.
-	wi::ecs::Entity tree_meshes[TREE_KINDS][TREE_VARIANTS]{};
+	std::map<std::tuple<uint8_t, uint8_t, bool, bool>, wi::ecs::Entity> tree_meshes; ///< For a kind, a shape, with snow or not, and near or not.
 	std::map<uint32_t, BuildingView> buildings; ///< The ones nearby.
 	std::map<std::pair<int, int>, TownCell> town_cells;
 	std::vector<std::pair<int, int>> town_places; ///< Squares that can hold something, to look at in turn.
@@ -195,6 +197,8 @@ private:
 public:
 	double worst_town_ms = 0; ///< Longest time that StreamTowns() took in one frame.
 private:
+	wi::ecs::Entity TreeMesh(const TreePlace &t, bool near_by);
+	wi::ecs::Entity CreateModelMesh(const HouseParts &parts); ///< One mesh, with a piece for each material.
 	wi::ecs::Entity ShowHouses(const HouseParts &parts, const Frame &frame);
 	void AddWater(const World &world);
 	uint64_t CountTracks(const World &world) const;

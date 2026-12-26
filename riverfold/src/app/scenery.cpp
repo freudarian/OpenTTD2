@@ -8,6 +8,8 @@
 /** @file scenery.cpp Implementation of the 3D scene. */
 
 #include "scenery.h"
+#include "art/industries.h"
+#include "art/trees.h"
 #include "mesh_tools.h"
 
 #include <chrono>
@@ -333,6 +335,14 @@ void WorldView::RemoveTile(Tile &tile)
 	for (Entity e : tile.trees) GetScene().Entity_Remove(e);
 }
 
+/** Mesh that all trees with this shape share. It is made when the first one shows up. */
+Entity WorldView::TreeMesh(const TreePlace &t, bool near_by)
+{
+	Entity &mesh = this->tree_meshes[{t.kind, t.variant, t.snow, near_by}];
+	if (mesh == INVALID_ENTITY) mesh = this->CreateModelMesh(SplitModel(art::BuildTree(t.kind, t.variant, near_by ? art::Detail::Near : art::Detail::Middle, t.snow)));
+	return mesh;
+}
+
 void WorldView::FillTile(const TileWorkers::Result &result)
 {
 	auto found = this->tiles.find(result.key);
@@ -351,7 +361,7 @@ void WorldView::FillTile(const TileWorkers::Result &result)
 	tile.crowns = result.model.crowns.IsEmpty() ? INVALID_ENTITY : this->CreateObject(result.model.crowns, Surface::Leaves);
 	for (Entity e : tile.trees) scene.Entity_Remove(e);
 	tile.trees.clear();
-	for (const TreePlace &t : result.model.trees) tile.trees.push_back(this->CreateObject(this->tree_meshes[t.kind][t.variant], t.frame, t.size));
+	for (const TreePlace &t : result.model.trees) tile.trees.push_back(this->CreateObject(this->TreeMesh(t, result.key.level == 0), t.frame, t.size));
 	tile.ready = true;
 	tile.revision = result.revision;
 	/* New objects are always shown. */
@@ -510,36 +520,52 @@ void WorldView::ShowPlots(const World &world, Vec3 eye)
 
 void WorldView::StreamBuildings(const World &world, Vec3 eye, size_t most)
 {
-	constexpr double SHOW = 4500, HIDE = 5200;
+	/* Metres up to which a building gets each level of detail. It keeps the better one a little longer. */
+	constexpr double NEAR_BY = 170, MIDDLE = 700, SHOW = 4500, KEEP = 1.12;
 	const std::vector<Building> &all = world.Buildings();
 	for (auto it = this->buildings.begin(); it != this->buildings.end();) {
 		const bool same = it->first < all.size() && all[it->first].pos == it->second.pos && all[it->first].height == it->second.height;
-		if (same && Distance(it->second.pos, eye.Flat()) < HIDE) {
+		if (same && Distance(it->second.pos, eye.Flat()) < SHOW * KEEP) {
 			++it;
 			continue;
 		}
-		for (Entity e : it->second.entities) this->Remove(e);
+		if (it->second.model != INVALID_ENTITY) this->Remove(it->second.model);
 		it = this->buildings.erase(it);
 	}
 	for (uint32_t i = 0; i < all.size() && most > 0; i++) {
 		const Building &b = all[i];
-		if (Distance(b.pos, eye.Flat()) > SHOW || this->buildings.contains(i)) continue;
+		const Vec2 away = b.pos - eye.Flat();
+		if (std::abs(away.x) > SHOW || std::abs(away.z) > SHOW) continue;
+		auto old = this->buildings.find(i);
+		const bool is_new = old == this->buildings.end();
+		const double height = is_new ? 0 : old->second.ground;
+		const double distance = std::max(0.0, Distance(Vec3{b.pos.x, height, b.pos.z}, is_new ? Vec3{eye.x, 0, eye.z} : eye) - std::max(b.half_size.x, b.half_size.z));
+		if (is_new && distance > SHOW) continue;
+		auto within = [&](double reach, art::Detail detail) { return distance < reach * (!is_new && old->second.detail <= detail ? KEEP : 1); };
+		const art::Detail detail = within(NEAR_BY, art::Detail::Near) ? art::Detail::Near : within(MIDDLE, art::Detail::Middle) ? art::Detail::Middle : art::Detail::Far;
+		if (!is_new && old->second.detail == detail) continue;
 		most--;
-		BuildingModel model = BuildBuilding(b, i);
-		const Frame f = Frame::Upright({b.pos.x, b.kind == BuildingKind::RigPlatform ? Land::WATER_LEVEL : world.Ground().HeightAt(b.pos), b.pos.z}, b.heading);
-		if (b.kind != BuildingKind::RigPlatform) AddFoundation(model.walls, world.Ground(), f, {}, b.half_size.z, b.half_size.x, {0.24f, 0.225f, 0.20f});
+		art::Model model = art::BuildBuilding(world, i, detail);
+		model.Freeze(0); // The machines rest for now.
+		const double ground = b.kind == BuildingKind::RigPlatform ? Land::WATER_LEVEL : world.Ground().HeightAt(b.pos);
+		const Frame f = Frame::Upright({b.pos.x, ground, b.pos.z}, b.heading);
 		BuildingView &view = this->buildings[i];
+		if (view.model != INVALID_ENTITY) this->Remove(view.model);
 		view.pos = b.pos;
 		view.height = b.height;
-		std::vector<Entity> &parts = view.entities;
-		if (!model.walls.IsEmpty()) parts.push_back(this->CreateObject(model.walls, Surface::Matte, f));
-		if (!model.roof.IsEmpty()) parts.push_back(this->CreateObject(model.roof, Surface::Matte, f));
-		if (!model.glass.IsEmpty()) parts.push_back(this->CreateObject(model.glass, Surface::Glass, f));
+		view.ground = ground;
+		view.detail = detail;
+		if (detail == art::Detail::Far) {
+			const MeshData mesh = FlattenModel(model);
+			view.model = mesh.IsEmpty() ? INVALID_ENTITY : this->CreateObject(mesh, Surface::Matte, f);
+		} else {
+			view.model = this->ShowHouses(SplitModel(model), f);
+		}
 	}
 }
 
 /** One object for all houses of a part of a square, with a piece for each material. */
-Entity WorldView::ShowHouses(const HouseParts &parts, const Frame &frame)
+Entity WorldView::CreateModelMesh(const HouseParts &parts)
 {
 	Scene &scene = GetScene();
 	size_t vertices = 0, indices = 0;
@@ -573,7 +599,13 @@ Entity WorldView::ShowHouses(const HouseParts &parts, const Frame &frame)
 	}
 	mesh.SetQuantizedPositionsDisabled(true);
 	mesh.CreateRenderData();
-	return this->CreateObject(entity, frame);
+	return entity;
+}
+
+Entity WorldView::ShowHouses(const HouseParts &parts, const Frame &frame)
+{
+	const Entity mesh = this->CreateModelMesh(parts);
+	return mesh == INVALID_ENTITY ? INVALID_ENTITY : this->CreateObject(mesh, frame);
 }
 
 /** Show houses and roads, square by square. */
@@ -687,9 +719,6 @@ void WorldView::Create(const World &world, Vec3 eye)
 	scene.Clear();
 	*this = WorldView();
 	this->CreateMaterials();
-	for (int k = 0; k < TREE_KINDS; k++) {
-		for (int v = 0; v < TREE_VARIANTS; v++) this->tree_meshes[k][v] = this->CreateMesh(BuildTree(k, v), Surface::Leaves);
-	}
 
 	this->workers = std::make_unique<TileWorkers>();
 	this->chunk_revisions.assign(static_cast<size_t>(world.Ground().ChunksX()) * world.Ground().ChunksZ(), 1);

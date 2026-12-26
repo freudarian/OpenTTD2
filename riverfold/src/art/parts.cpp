@@ -33,7 +33,43 @@ size_t Model::Triangles() const
 {
 	size_t n = 0;
 	for (const Part &p : this->parts) n += p.indices.size() / 3;
+	for (const Piece &m : this->pieces) for (const Part &p : m.parts) n += p.indices.size() / 3;
 	return n;
+}
+
+Vec3 Piece::Turned(Vec3 v, double time) const
+{
+	if (this->motion == Motion::Slide) return v;
+	const double part = 2 * PI * time / this->period, angle = this->motion == Motion::Turn ? part : this->reach * std::sin(part);
+	const Vec3 a = this->axis, cross{a.y * v.z - a.z * v.y, a.z * v.x - a.x * v.z, a.x * v.y - a.y * v.x};
+	return v * std::cos(angle) + cross * std::sin(angle) + a * ((a.x * v.x + a.y * v.y + a.z * v.z) * (1 - std::cos(angle)));
+}
+
+Vec3 Piece::At(Vec3 v, double time) const
+{
+	const Vec3 p = this->pivot + this->Turned(v, time);
+	return this->motion == Motion::Slide ? p + this->axis * (this->reach * std::sin(2 * PI * time / this->period)) : p;
+}
+
+void Model::Freeze(double time)
+{
+	for (const Piece &m : this->pieces) {
+		for (size_t i = 0; i < MATERIALS; i++) {
+			Part &to = this->parts[i];
+			const uint32_t first = static_cast<uint32_t>(to.vertices.size());
+			for (Part::Vertex v : m.parts[i].vertices) {
+				const Vec3 p = m.At({v.pos[0], v.pos[1], v.pos[2]}, time), n = m.Turned({v.normal[0], v.normal[1], v.normal[2]}, time);
+				const double from[] = {p.x, p.y, p.z, n.x, n.y, n.z};
+				for (int k = 0; k < 3; k++) {
+					v.pos[k] = static_cast<float>(from[k]);
+					v.normal[k] = static_cast<float>(from[k + 3]);
+				}
+				to.vertices.push_back(v);
+			}
+			for (uint32_t k : m.parts[i].indices) to.indices.push_back(first + k);
+		}
+	}
+	this->pieces.clear();
 }
 
 static float Linear(double c)
@@ -50,6 +86,14 @@ double Builder::Bell(double size)
 	return (this->dice.Next() + this->dice.Next() + this->dice.Next() - 1.5) * 2 * size;
 }
 
+void Builder::Start(Piece::Motion motion, P3 at, P3 axis, double period, double reach)
+{
+	this->moving = true;
+	this->pivot = at;
+	axis = Unit(axis);
+	this->model.pieces.push_back({motion, {-at.y, at.z, at.x}, {-axis.y, axis.z, axis.x}, reach, period, {}});
+}
+
 void Builder::Polygon(std::span<const P3> p, Finish f, const Vec2 *uv, const P3 *normals)
 {
 	P3 n;
@@ -59,14 +103,15 @@ void Builder::Polygon(std::span<const P3> p, Finish f, const Vec2 *uv, const P3 
 	if (this->snow && n.z > .4 && f.material != Window && f.material != Glow && f.material != Leaves) f = {Plaster, {.97, .98, 1}};
 	const P3 u = std::abs(n.z) > 0.999 ? RIGHT : Unit(Cross(UP, n)), v = Cross(n, u);
 	const double size = TextureSize(f.material);
-	Part &part = this->model.parts[static_cast<size_t>(f.material)];
+	Part &part = (this->moving ? this->model.pieces.back().parts : this->model.parts)[static_cast<size_t>(f.material)];
+	const P3 from = this->moving ? this->pivot : P3{};
 	const uint32_t first = static_cast<uint32_t>(part.vertices.size());
 	const float r = Linear(f.tint.r), g = Linear(f.tint.g), b = Linear(f.tint.b);
 	for (size_t i = 0; i < p.size(); i++) {
 		const P3 m = normals != nullptr ? normals[i] : n;
 		const Vec2 t = uv != nullptr ? uv[i] : Vec2{Dot(p[i], u) / size, Dot(p[i], v) / size};
 		/* From the axes of the builders to those of the game. Images have their first row on top. */
-		part.vertices.push_back({{static_cast<float>(-p[i].y), static_cast<float>(p[i].z), static_cast<float>(p[i].x)},
+		part.vertices.push_back({{static_cast<float>(from.y - p[i].y), static_cast<float>(p[i].z - from.z), static_cast<float>(p[i].x - from.x)},
 			{static_cast<float>(-m.y), static_cast<float>(m.z), static_cast<float>(m.x)}, {static_cast<float>(t.x), static_cast<float>(1 - t.z)}, {r, g, b}});
 	}
 	for (uint32_t i = 2; i < p.size(); i++) part.indices.insert(part.indices.end(), {first, first + i, first + i - 1});

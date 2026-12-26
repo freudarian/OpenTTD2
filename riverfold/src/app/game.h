@@ -298,6 +298,10 @@ private:
 	void UpdateLandTool();
 	void ChoosePicture();
 	void ChooseTownList();
+public:
+	/** Use the towns of this file for the next new map. */
+	void ReadTowns(const std::filesystem::path &name);
+private:
 	uint32_t FindSign(double x, double y) const;
 	std::vector<IndustryKind> IndustriesToBuild() const;
 	std::vector<VehicleKind> ModelsForSale(bool engines) const; ///< For trains.

@@ -33,8 +33,6 @@ void AddWindow(BuildingModel &m, Vec3 centre, Vec3 out, double width, double hei
 void AddGabled(BuildingModel &m, double hx, double hz, double eaves, double ridge, Colour wall, Colour roof);
 /** Add an uneven ball of leaves. */
 void AddLeaves(MeshData &mesh, Vec3 centre, Vec3 size, Colour colour, uint32_t seed, int detail);
-/** Add a part of an industry, or another building that only new maps have. */
-void AddIndustryBuilding(BuildingModel &m, const Building &building, uint32_t variant);
 
 /**
  * Add a stone base from the floor down into the ground, like the foundations of OpenTTD. Nothing is added where the ground is even.
