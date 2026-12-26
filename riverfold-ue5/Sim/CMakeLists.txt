@@ -32,7 +32,7 @@ endforeach()
 # Stations, ratings, loading and travellers.
 add_executable(rv_station tests/station.cpp)
 target_link_libraries(rv_station PRIVATE rv Threads::Threads)
-foreach(part platforms beside stops reach rating loading travel wild large same)
+foreach(part platforms beside map stops reach rating loading travel wild large same)
     add_test(NAME station_${part} COMMAND rv_station ${part})
 endforeach()
 # New maps: see Docs/maps.md.

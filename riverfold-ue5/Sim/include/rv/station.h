@@ -1,6 +1,7 @@
 // Riverfold: stations: platforms and stops, the area they serve, ratings, loading, and the ways of travellers.
 // A part of the world, see Docs/stations.md. It knows vehicles only as Caller and lines only as Service.
 #pragma once
+#include "rv/around.h"
 #include "rv/economy.h"
 
 namespace rv {
@@ -72,7 +73,10 @@ struct StationPlan {
 	bool ok = false;
 	std::string problem;                   ///< For the player.
 	Vec3 where;                            ///< The place of the problem.
-	int64_t cost = 0;                      ///< Without difficulty and rise of prices: use Economy::Cost.
+	int64_t cost = 0;                      ///< With the rise of prices, when Surroundings are given.
+	int trees = 0;                         ///< That have to go: closer than `clear` to one of the lines in `felling`.
+	std::vector<std::vector<Vec2>> felling;
+	double clear = 0;
 	double length = 0, slope = 0;
 	int wagons = 0;                        ///< That fit beside each platform, of 20 m.
 	uint32_t station = 0;                  ///< The one that it joins or makes.
@@ -90,9 +94,9 @@ constexpr double HALL_WIDTH = 23, HALL_DEPTH = 8, HALL_BEHIND = 6.1; ///< From t
 
 double ReachOf(StopKind kind);
 bool Carries(StopKind kind, Cargo cargo);  ///< People don't wait at a truck stop, and coal not at a bus stop.
-StationPlan PlanStation(const Place &place, const LayoutPtr &layout, uint8_t company, const StationDraft &draft, const Area &area, const std::vector<SitePtr> &sites, const std::vector<Vec3> &heads = {}); ///< Heads: places of headquarters, with a radius as z.
+StationPlan PlanStation(const Place &place, const LayoutPtr &layout, uint8_t company, const StationDraft &draft, const Area &area, const Surroundings *around = nullptr); ///< Around: World::Around(), as for MakePlan.
 /** The part at a place is taken away. The station stays as long as one part is left. */
-StationPlan PlanRemoval(const LayoutPtr &layout, uint8_t company, Vec2 p);
+StationPlan PlanRemoval(const LayoutPtr &layout, uint8_t company, Vec2 p, int64_t rate = 1000000); ///< Rate: from Surroundings.
 std::vector<Corridor> PadsOf(const Slab &slab);
 /** After roads or tracks were divided: the same platforms on the new edges. Null when a division lies inside a platform, so that it must be refused. */
 LayoutPtr FollowSplit(const LayoutPtr &layout, const Network &before, const Network &after, const std::map<uint32_t, std::vector<uint32_t>> &split);

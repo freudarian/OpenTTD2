@@ -3,16 +3,25 @@
 #include "rv/station.h"
 #include "rv/tuning.h"
 #include "rv/world.h"
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <set>
+#include <thread>
 #include <utility>
 
 using namespace rv;
 static int failures = 0;
 static void Check(bool ok, const std::string &what, double value = 0) { std::printf("%s  %s (%.4g)\n", ok ? "ok  " : "FAIL", what.c_str(), value); failures += !ok; }
 static double Now() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+static void Threads(int count, const std::function<void(int)> &work)
+{
+	std::atomic<int> next = 0;
+	std::vector<std::thread> pool;
+	for (int t = 0; t < 4; t++) pool.emplace_back([&] { for (int i; (i = next++) < count;) work(i); });
+	for (std::thread &t : pool) t.join();
+}
 static void Serial(int count, const std::function<void(int)> &work) { for (int i = 0; i < count; i++) work(i); }
 static constexpr int YEAR = 365 * tune::DAY_TICKS;
 static const World &Region() { static const World w(20261226, Serial); return w; }
@@ -31,7 +40,7 @@ struct Test : Outside {
 	Place Here() const override { return {&Region().land, *net, houses, towns}; }
 	void Claims(const Party &p, Cargo c, std::vector<Claim> &out) const override { st.Claims(p, c, out); }
 	void Arrive(uint32_t s, Packet p) override { st.Arrive(s, std::move(p), e); }
-	StationPlan Plan(const StationDraft &d, uint8_t company = 1) const { return PlanStation(Here(), st.Plan(), company, d, e.area, *e.Sites()); }
+	StationPlan Plan(const StationDraft &d, uint8_t company = 1) const { return PlanStation(Here(), st.Plan(), company, d, e.area); }
 	StationPlan Build(const StationDraft &d, uint8_t company = 1) { StationPlan p = Plan(d, company); Put(p); return p; }
 	void Put(const StationPlan &p) { if (!p.ok) return; if (p.after) net = p.after; st.SetLayout(p.layout, e, Here(), p.style); }
 
@@ -291,6 +300,39 @@ static void TestBeside()
 	d.kind = Kind::Track; d.ax = Mm(end.x); d.ay = Mm(end.y); Vec2 far = end + way * 200; d.bx = Mm(far.x); d.by = Mm(far.y);
 	Plan on = MakePlan(Region().land, *t.net, t.houses, d);
 	Check(on.a.type == Snap::AtNode, "and the next track begins at the end of the platform: " + on.problem);
+}
+
+/** A new map with industries, woods and rivers. */
+static void TestMap()
+{
+	World w(TheFirstGame(Threads), Threads);
+	auto around = w.Around();
+	Place place = w.Here();
+	Vec2 half = w.land.Reach();
+	Area area{-half.x, -half.y, half.x, half.y};
+	auto layout = std::make_shared<const Layout>();
+	Random r{12};
+	int good = 0, trees = 0, blocked = 0, wet = 0;
+	bool free = true, dry = true;
+	double worst = 0;
+	for (int i = 0; i < 1500; i++) {
+		Vec2 m;
+		if (i % 3) { m.x = r.Below(uint32_t(half.x * 2)) - half.x; m.y = r.Below(uint32_t(half.y * 2)) - half.y; }
+		else { const auto &s = *around->sites; m = s[r.Below(uint32_t(s.size()))]->Middle(); m.x += r.Below(300) - 150.0; m.y += r.Below(300) - 150.0; }
+		double turn = r.Below(6283) / 1000.0;
+		StationDraft d = Line(m, m + Vec2{Cos(turn), Sin(turn)} * 160, 2);
+		double begin = Now();
+		StationPlan p = PlanStation(place, layout, 1, d, area, around.get());
+		worst = std::max(worst, Now() - begin);
+		blocked += p.problem.find("industry") != std::string::npos;
+		wet += p.problem.find("water") != std::string::npos;
+		if (!p.ok) continue;
+		good++; trees += p.trees;
+		for (auto &[id, s] : p.layout->slabs) for (double at = 0; at < s.Length(); at += 10) { Vec2 q = s.At(at).XY(); free &= !around->InTheWay(q, 1); double h = place.Height(q); dry &= !place.Wet(q) && s.z > h - 8 && h > 0.5; }
+	}
+	Check(good > 100 && free && dry, "on a new map stations fit between industries and rivers", good);
+	Check(blocked > 5 && wet > 5 && trees > 50, "industries and water are in the way, trees go", trees);
+	std::printf("      slowest plan %.1f ms\n", worst);
 }
 
 static void TestStops()
@@ -745,7 +787,7 @@ static void TestSame()
 int main(int argc, char **argv)
 {
 	struct Part { const char *name; void (*run)(); };
-	static const Part parts[] = {{"platforms", TestPlatforms}, {"beside", TestBeside}, {"stops", TestStops}, {"reach", TestReach}, {"rating", TestRating}, {"loading", TestLoading}, {"travel", TestTravel}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
+	static const Part parts[] = {{"platforms", TestPlatforms}, {"beside", TestBeside}, {"map", TestMap}, {"stops", TestStops}, {"reach", TestReach}, {"rating", TestRating}, {"loading", TestLoading}, {"travel", TestTravel}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
 	bool found = false;
 	for (const Part &p : parts) if (argc < 2 || !std::strcmp(argv[1], p.name)) { p.run(); found = true; }
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);

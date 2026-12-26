@@ -13,7 +13,7 @@ Nothing here is connected to `World` or to the game yet. This file says how.
 
 1. Hold a `Stations`. Give `Economy` an `Outside` that calls it: `Claims` and `Arrive` go to the functions with the same names, `FactsOf` uses `Parts` and `Served`, `Merged` calls `Merged`. In `Closed`, take the parts of that company out of the layout and call `SetLayout`.
 2. In each step: `economy.Step`, then `stations.Step`, then the vehicles.
-3. A command "build a station" holds a `StationDraft`. It calls `PlanStation`, checks `Economy::CannotPay(Cost(plan.cost))`, posts the cost, puts `plan.after` into the world as the network when it is there, shapes the land with `CorridorOf` each edge in `plan.fresh` and with `plan.pads`, and calls `SetLayout(plan.layout, ..., plan.style)`. The preview uses the same plan on another thread.
+3. A command "build a station" holds a `StationDraft`. It calls `PlanStation` with `Around()`, as for `MakePlan`, checks `CannotPay(plan.cost)`, pays, fells the trees (`ClearAlong` with each line in `plan.felling` and `plan.clear`), puts `plan.after` into the world as the network when it is there, shapes the land with `CorridorOf` each edge in `plan.fresh` and with `plan.pads`, and calls `SetLayout(plan.layout, ..., plan.style)`. The preview uses the same plan on another thread.
 4. Removing: `PlanRemoval`. Refuse when `Busy(berth)` is true for a berth that is missing in the new layout.
 5. Undo keeps the layout beside the network. A station that comes back starts without cargo and ratings.
 6. Other building commands need three questions. All are cheap.

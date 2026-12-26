@@ -136,8 +136,7 @@ struct Builder {
 	uint8_t company;
 	const StationDraft &draft;
 	const Area &area;
-	const std::vector<SitePtr> &sites;
-	const std::vector<Vec3> &heads;
+	const Surroundings *around;
 	StationPlan plan;
 	std::shared_ptr<Layout> now;
 
@@ -163,6 +162,14 @@ struct Builder {
 				this->ground.push_back({q, 0, path.length * (hi - lo) / ((along + 1.0) * (across + 1))});
 			}
 		}
+	}
+
+	/** Trees on a strip have to go. One line, so that none is counted twice. */
+	void Fell(const Path &path, double lo, double hi)
+	{
+		Path middle = Beside(path, (lo + hi) / 2);
+		this->plan.felling = {middle.Points(std::max(2, int(middle.length / 2) + 1))};
+		this->plan.clear = (hi - lo) / 2 + 3;
 	}
 
 	bool ReadGround()
@@ -218,14 +225,7 @@ struct Builder {
 			return false;
 		};
 		for (const House &h : this->place.houses) if (touches(h.p.XY(), h.kind == 3 ? 7.5 : 6)) return this->Fail(h.p.XY(), "A house is in the way. Choose another place, or remove the house first.");
-		for (const Vec3 &h : this->heads) if (touches(h.XY(), h.z + 2)) return this->Fail(h.XY(), "A headquarters is in the way.");
-		for (const SitePtr &s : this->sites) {
-			const WorksSpec &spec = SpecOf(s->kind);
-			double round = spec.half_width + spec.half_depth + 5.0;
-			Vec2 m = s->Middle();
-			if (m.x < x0 - round || m.y < y0 - round || m.x > x1 + round || m.y > y1 + round) continue;
-			for (const Ground &g : this->ground) if (s->Distance(g.p) < 2) return this->Fail(g.p, "An industry is in the way.");
-		}
+		if (this->around) for (const Ground &g : this->ground) if (const char *what = this->around->InTheWay(g.p, 2)) return this->Fail(g.p, std::string(what) + " is in the way. Choose another place.");
 		for (auto &[id, s] : this->old.slabs) for (const Ground &g : this->ground) if (OnSlab(s, g.p, 1)) return this->Fail(g.p, "Another platform is in the way.");
 		for (uint32_t id : this->place.net.Near(x0 - 12, y0 - 12, x1 + 12, y1 + 12)) {
 			if (std::find(mine.begin(), mine.end(), id) != mine.end()) continue;
@@ -277,7 +277,7 @@ struct Builder {
 				good &= h > 0.8 && !this->place.Wet(p) && std::abs(h - base) < STATION_CUT;
 				this->ground.push_back({p, h, 0});
 			}
-			Builder probe{this->place, this->old, this->company, this->draft, this->area, this->sites, this->heads, {}, nullptr, this->ground};
+			Builder probe{this->place, this->old, this->company, this->draft, this->area, this->around, {}, nullptr, this->ground};
 			if (good && probe.CheckFree(base, mine, nullptr, {})) { this->ground = std::move(before); return; }
 		}
 		slab.hall = -1;
@@ -406,12 +406,16 @@ struct Builder {
 		if (!this->CheckRadius(path.At(path.length / 2), tight)) return false;
 
 		this->Cover(path, lo, hi);
+		this->Fell(path, lo, hi);
 		if (!this->ReadGround() || !this->CheckSlope()) return false;
 		double z = snap.type ? snap.p.z : 0;
 		if (!snap.type) {
 			double low = 1e9, high = -1e9;
 			for (const Ground &g : this->ground) { low = std::min(low, g.height); high = std::max(high, g.height); }
-			z = std::max((low + high) / 2 + rules.drop, rules.water);
+			/* As for tracks: some metres above the water, so that a flood does not reach it. Rivers in hills have heights of their own. */
+			double water = 0;
+			if (this->place.map) for (const Ground &g : this->ground) water = std::max(water, this->place.map->Water(g.p.x, g.p.y, g.height));
+			z = std::max((low + high) / 2 + rules.drop, water + rules.water);
 		}
 		Vec2 start = path.At(0), way = path.Direction(0);
 		if (!this->CheckFree(z, {}, &start, way) || !this->Level(z - rules.drop)) return false;
@@ -504,6 +508,7 @@ struct Builder {
 
 		const double edge = PlatformEdge(PLATFORM_RADIUS), side = this->draft.other_side ? -1 : 1, off = side * (edge + SLAB_ONE / 2);
 		this->Cover(path, std::min(side * edge, side * (edge + SLAB_ONE)), std::max(side * edge, side * (edge + SLAB_ONE)));
+		this->Fell(path, side > 0 ? edge : -edge - SLAB_ONE, side > 0 ? edge + SLAB_ONE : -edge);
 		if (!this->ReadGround() || !this->CheckFree(z, {e.id}, nullptr, {}) || !this->Level(z - rules.drop)) return false;
 		for (int i = 0; i <= int(path.length / 10) + 1; i++) { Vec2 p = path.At(std::min(i * 10.0, path.length)); this->plan.area.push_back({p.x, p.y, z}); }
 		uint32_t berth;
@@ -535,6 +540,15 @@ struct Builder {
 		this->plan.reach = ReachOf(this->draft.kind);
 		bool ok = this->draft.kind != StopKind::Rail ? this->Stop() : this->draft.along ? this->Along() : this->NewTracks();
 		this->plan.ok = ok && this->plan.problem.empty();
+		if (this->plan.ok && this->around) {
+			/* Marsh, rock and fields cost more than grass. */
+			double extra = 0;
+			for (const Ground &g : this->ground) extra += g.metres * (GroundCost(this->around->map->GroundAt(g.p.x, g.p.y, g.height)) - 1);
+			this->plan.cost += std::llround(extra * PLATFORM_PRICE / 2);
+			for (const std::vector<Vec2> &line : this->plan.felling) this->plan.trees += this->around->woods->CountAlong(line, this->plan.clear);
+			this->plan.cost += this->plan.trees * TREE_PRICE;
+			this->plan.cost = this->plan.cost / 1000 * this->around->rate / 1000;
+		}
 		if (this->plan.ok) this->plan.layout = this->now;
 		else { this->plan.after = nullptr; this->plan.fresh.clear(); this->plan.pads.clear(); this->plan.station = 0; }
 		return std::move(this->plan);
@@ -543,12 +557,12 @@ struct Builder {
 
 } // namespace
 
-StationPlan PlanStation(const Place &place, const LayoutPtr &layout, uint8_t company, const StationDraft &draft, const Area &area, const std::vector<SitePtr> &sites, const std::vector<Vec3> &heads)
+StationPlan PlanStation(const Place &place, const LayoutPtr &layout, uint8_t company, const StationDraft &draft, const Area &area, const Surroundings *around)
 {
-	return Builder{place, *layout, company, draft, area, sites, heads, {}, nullptr, {}}.Run();
+	return Builder{place, *layout, company, draft, area, around, {}, nullptr, {}}.Run();
 }
 
-StationPlan PlanRemoval(const LayoutPtr &layout, uint8_t company, Vec2 p)
+StationPlan PlanRemoval(const LayoutPtr &layout, uint8_t company, Vec2 p, int64_t rate)
 {
 	StationPlan plan;
 	plan.where = {p.x, p.y, 0};
@@ -573,6 +587,7 @@ StationPlan PlanRemoval(const LayoutPtr &layout, uint8_t company, Vec2 p)
 		plan.cost = STOP_PRICE / 10;
 		now->berths.erase(stop->id);
 	}
+	plan.cost = plan.cost / 1000 * rate / 1000;
 	bool left = false;
 	for (auto &[id, b] : now->berths) left |= b.station == plan.station;
 	if (!left) now->owners.erase(plan.station);
