@@ -9,6 +9,8 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 add_library(riverfold_sim STATIC
     src/sim/alignment.cpp
     src/sim/alignment.h
+    src/sim/bridge.cpp
+    src/sim/bridge.h
     src/sim/calendar.h
     src/sim/cargo.cpp
     src/sim/cargo.h

@@ -8,6 +8,7 @@
 /** @file train.cpp Train movement. The force balance is adapted from GroundVehicle::GetAcceleration() in OpenTTD's src/ground_vehicle.cpp. */
 
 #include "train.h"
+#include "bridge.h"
 #include "world.h"
 
 namespace rf {
@@ -110,17 +111,27 @@ bool DriveTrain(const World &world, Train &train, double remaining, bool go)
 {
 	const double length = train.Length();
 
-	/* Every bend under the train limits its speed, and a bend ahead limits it once it is within braking distance. */
-	double top_speed = train.TopSpeed() / 3.6;
+	/* Every bend and bridge under the train limits its speed, and one ahead limits it once it is within braking distance. */
+	double train_speed = train.TopSpeed() / 3.6;
 	if (!train.to_depot && train.current_order < train.orders.size() && train.orders[train.current_order].top_speed > 0) {
-		top_speed = std::min(top_speed, train.orders[train.current_order].top_speed / 3.6);
+		train_speed = std::min(train_speed, train.orders[train.current_order].top_speed / 3.6);
 	}
-	double limit = top_speed;
+	double limit = train_speed;
+	auto has_limit = [&](const RouteLeg &leg) {
+		const std::vector<StructureSpan> &spans = world.GetSection(leg.section)->spans;
+		return std::any_of(spans.begin(), spans.end(), [train_speed](const StructureSpan &s) { return s.bridge != BridgeKind::Any && GetBridgeSpec(s.bridge).speed / 3.6 < train_speed; });
+	};
 	const double leading = train.Leading();
 	const double sight = train.speed * train.speed / (2 * PLANNED_BRAKING) + 10;
 	const double far_step = std::max(5.0, sight / 160); // Fast trains look far ahead, and there every metre matters less.
 	for (double d = -length; d <= std::min(sight, remaining); d += d < 0 ? 5 : far_step) {
 		const double curvature = std::abs(RoutePose(world, train, leading + train.direction * d).curvature);
+		double top_speed = train_speed;
+		if (const RouteLeg &leg = FindLeg(train, leading + train.direction * d); has_limit(leg)) {
+			const TrackSection &section = *world.GetSection(leg.section);
+			const double into = leading + train.direction * d - leg.start;
+			if (const int bridge = BridgeSpeedAt(section.spans, section.alignment.StationFromDistance(leg.reversed ? leg.length - into : into)); bridge != 0) top_speed = std::min(top_speed, bridge / 3.6);
+		}
 		const double curve = curvature < 1e-9 ? top_speed : std::min(top_speed, std::sqrt(rules::LATERAL_ACCELERATION / curvature));
 		limit = std::min(limit, d <= 0 ? curve : std::sqrt(curve * curve + 2 * PLANNED_BRAKING * d));
 	}
@@ -138,7 +149,7 @@ bool DriveTrain(const World &world, Train &train, double remaining, bool go)
 		power += spec.power;
 		tractive_effort += spec.tractive_effort;
 		/* Rolling, bend and slope resistance. */
-		resistance += weight * GRAVITY * (0.0018 + 0.65 * std::abs(pose.curvature) + pose.grade * train.direction);
+		resistance += weight * GRAVITY * (0.0018 + 0.65 * std::abs(pose.curvature) + pose.grade * train.direction * world.Settings().train_slopes / 3);
 	}
 
 	if (train.speed > limit) {

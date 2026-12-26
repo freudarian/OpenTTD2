@@ -47,6 +47,7 @@ Riverfold itself is available under the GNU General Public License version 2, li
 | Changes, openings and closures of industries (`ChangeIndustryProduction`, `IndustryBuildData`, `src/industry_cmd.cpp`) | Adapted in `src/sim/industry.cpp`, with the smooth, original and frozen economy. Rates are 1.2 times higher, for periods of 100 steps. A closed industry keeps its number | The map must stay alive for many years. Sites can have any place and direction | `mechanics` runs 25 years |
 | Companies (`src/economy.cpp`, `src/company_cmd.cpp`, `src/misc_cmd.cpp`) | Adapted in `src/sim/finance.cpp`: loans, interest, inflation, recessions, quarters, performance, headquarters, sale and bankruptcy. Amounts of money are 12 times higher | Known rules that keep the game exciting. The money at the start is the first loan | `mechanics` |
 | Subsidies (`src/subsidy.cpp`) | Adapted in `src/sim/subsidy.cpp` for passengers, mail and cargo of industries | Reasons to build somewhere new | `mechanics` compares the income with and without |
+| Kinds of bridges (`src/table/bridge_land.h`, `src/tunnelbridge_cmd.cpp`) | Adapted, on free curves: `src/sim/bridge.cpp` | Same years, lengths, prices and highest speeds | `traffic`, `rail` |
 | Roads (`src/road_cmd.cpp`) | Replaced by a network of free curves with junctions, bridges, tunnels and level crossings: `src/sim/road.cpp` | Streets must bend with the land. A new road adjusts its height by itself to meet what it crosses | `road` |
 | Growth of towns (`GrowTown`, `TryBuildTownHouse`, `src/town_cmd.cpp`) | Adapted in `src/sim/town_builder.cpp`: the same walk along the streets, chances, zones and choice of houses, but with curved streets that follow the slope | Growth must feel familiar, without a grid | `town` |
 | Growth rate, opinions and town actions (`src/town_cmd.cpp`) | Adapted in `src/sim/town.cpp`: the same numbers. The unit of growth is 38 steps instead of 70 ticks, the same part of a month | A town grows because stations serve it, or because somebody pays | `town` |
@@ -197,6 +198,16 @@ The icons in `src/app/icons.cpp` are new drawings, made by the game for the pixe
 A road can be one-way (`Road::one_way`, set with `SetRoadDirection`). Vehicles only turn around against that direction at a dead end. `DriveLeft` moves all traffic to the other side of the road, while there are no vehicles.
 
 Tram tracks lie in a road (`Road::tram`), and stops and depots beside it then also serve trams. `SetTramTracks` lays or removes them, also in the streets of a town, and `RoadDraft::tram` builds a road with them. A tram is a `RoadVehicle` with `IsTram()`: it stays on the tracks, does not overtake, and only turns around where the tracks end. Long vehicles consist of parts that bend, and `PartsOf` gives the place of each. OpenTTD only has trams in add-ons, so the models and their values are our own.
+
+## Kinds of bridges
+
+- `src/sim/bridge.h` has the 13 kinds of `src/table/bridge_land.h`, with the same years, lengths, prices and highest speeds. A price of 192 is the usual one. The two ends of a bridge take a tile (16 m) each, as in OpenTTD, so a bridge of 64 m has a length of two.
+- `StructureSpan::bridge` holds the kind. Bridges from saves before version 33 are `BridgeKind::Any`, and so are aqueducts. These have no highest speed.
+- `TrackDraft::bridge` and `RoadDraft::bridge` hold the player's wish. Where that kind does not fit, or without a wish, tracks get the fastest kind and roads the cheapest one of at least 112 km/h. Where nothing is that fast, a road gets the fastest. `BridgesFor` lists what fits a length, for a window. The spans of a plan hold the kinds that would be built.
+- `ReplaceBridge` builds another kind in the same place, while vehicles are on it. A bridge of a town cannot become slower.
+- Trains slow down before a slow bridge, and keep to its speed until the last wagon is off it. Buses and trucks do the same.
+- Towns take any kind that fits, by chance.
+- Settings: `LongestBridge`, `LongestTunnel` and `HighestBridge` (in tiles and levels of OpenTTD), `TrainSlopes` and `RoadSlopes` (how much hills slow vehicles down), and `LongerLife` (years added to the life of new vehicles).
 
 ## Ships and canals
 

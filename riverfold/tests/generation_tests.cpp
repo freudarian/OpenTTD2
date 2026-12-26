@@ -858,6 +858,6 @@ TEST(generation, SameTownsOnEveryComputer)
 		}
 		/* Change the numbers only when the rules for towns or new maps change. */
 		std::printf("    towns after %d months: %zu houses, fingerprint 0x%016llX\n", month, w.Houses().size(), static_cast<unsigned long long>(hash));
-		CHECK(hash == (month == 0 ? 0x540786914A1FD3F9ull : 0x18F9FF840790C068ull));
+		CHECK(hash == (month == 0 ? 0xA2FDADE54B86C219ull : 0x556945D34D4BE398ull));
 	}
 }

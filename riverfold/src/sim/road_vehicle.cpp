@@ -12,6 +12,7 @@
  */
 
 #include "road_vehicle.h"
+#include "bridge.h"
 #include "world.h"
 
 #include <algorithm>
@@ -55,7 +56,9 @@ const std::vector<double> &RoadTraffic::Limits(const Road &road, RoadLane lane)
 	speeds.resize(steps + 1);
 	for (size_t i = 0; i <= steps; i++) {
 		const double along = std::min(length, STEP * static_cast<double>(i));
-		speeds[i] = RoadCurveSpeed(road.At(lane.reversed ? length - along : along).curvature);
+		const double at = lane.reversed ? length - along : along;
+		speeds[i] = RoadCurveSpeed(road.At(at).curvature);
+		if (const int bridge = BridgeSpeedAt(road.shape->spans, road.from + at); bridge != 0) speeds[i] = std::min(speeds[i], bridge / 3.6);
 	}
 	for (size_t i = steps; i-- > 0;) speeds[i] = std::min(speeds[i], std::sqrt(speeds[i + 1] * speeds[i + 1] + 2 * rules::ROAD_BRAKING * STEP));
 	return speeds;
@@ -909,7 +912,7 @@ void World::TickRoadVehicle(TrainID id, RoadVehicle &v)
 		v.status = TrainStatus::Braking;
 	} else if (limit > 0) {
 		const double force = std::min(spec.tractive_effort, spec.power / std::max(v.speed, 1.0));
-		const double resistance = mass * (0.075 * (1 + v.speed / 20) + GRAVITY * grade) + 3 * v.speed * v.speed;
+		const double resistance = mass * (0.075 * (1 + v.speed / 20) + GRAVITY * grade * this->settings.road_slopes / 7) + 3 * v.speed * v.speed;
 		/* However steep it is, first gear always goes a little. */
 		v.speed = std::min(limit, std::max(v.speed + (force - resistance) / mass * TICK_SECONDS, std::min(v.speed, 1.0) + 0.02));
 		v.status = TrainStatus::Running;

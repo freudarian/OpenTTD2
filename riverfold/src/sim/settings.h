@@ -100,6 +100,12 @@ struct GameSettings {
 	bool improved_loading = true;   ///< Do vehicles that came first get the cargo first?
 	uint8_t station_spread = 12;    ///< Tiles of 16 metres.
 	uint8_t freight_weight = 1;     ///< Freight in trains weighs this many times as much, for heavier trains.
+	uint16_t longest_bridge = 64;   ///< Tiles of 16 metres.
+	uint16_t longest_tunnel = 64;
+	uint8_t highest_bridge = 12;    ///< Levels of 8 metres.
+	uint8_t train_slopes = 3;       ///< How much a hill slows trains down. 3 is as steep as it looks.
+	uint8_t road_slopes = 7;        ///< The same for buses and trucks, where 7 is as steep as it looks.
+	uint8_t longer_life = 0;        ///< Years that vehicles last longer.
 	bool several_industries = false; ///< Can a town have more than one industry of a kind?
 	bool only_raw_industries = false; ///< Do only industries that make cargo from nothing open by themselves?
 };
@@ -110,7 +116,8 @@ enum class SettingID : uint8_t {
 	Breakdowns, NeverExpire, Disasters, EndYear, CostlyNetworks, InfiniteMoney,
 	TownGrowth, Councils, TownStreets, TownCrossings, CrossCompetitors, FoundTowns, PlaceHouses, Bribes, ExclusiveRights, PayForBuildings, PayForRoadWorks, DriveLeft,
 	ConstructionCosts, RunningCosts, TownCargo, IndustryCargo, CargoAging, FeederShare, MaxTrains, MaxRoadVehicles, ServiceWithoutBreakdowns, ImprovedLoading, StationSpread, FreightWeight,
-	SeveralIndustries, OnlyRawIndustries, TreesSpread, TownCargoMode, MaxShips, StopsOnTownRoads, StopsOnCompetitorRoads, End
+	SeveralIndustries, OnlyRawIndustries, TreesSpread, TownCargoMode, MaxShips, StopsOnTownRoads, StopsOnCompetitorRoads,
+	LongestBridge, HighestBridge, LongestTunnel, TrainSlopes, RoadSlopes, LongerLife, End
 };
 
 /** Set a value. @return False if it is out of range. */

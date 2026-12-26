@@ -347,8 +347,8 @@ void World::SplitSection(Edit &edit, TrackJoin &on, TrackJoin *other, NodeID nod
 	first.spans.clear();
 	second.spans.clear();
 	for (const StructureSpan &span : whole.spans) {
-		if (span.from < station) first.spans.push_back({span.type, span.from, std::min(span.to, station)});
-		if (span.to > station) second.spans.push_back({span.type, std::max(0.0, span.from - station), span.to - station});
+		if (span.from < station) first.spans.push_back({span.type, span.from, std::min(span.to, station), span.bridge});
+		if (span.to > station) second.spans.push_back({span.type, std::max(0.0, span.from - station), span.to - station, span.bridge});
 	}
 	edit.added.emplace(split.first, std::move(first));
 	edit.added.emplace(split.second, std::move(second));

@@ -10,6 +10,7 @@
 
 #include "test.h"
 
+#include "sim/bridge.h"
 #include "sim/save.h"
 #include "sim/world.h"
 
@@ -462,4 +463,33 @@ TEST(rail, PassesARedSignalByHand)
 	space = std::min(space, Run(w, 3000));
 	std::printf("    from %.0f to %.0f m, space %.1f m\n", before, place(1), space);
 	CHECK(place(1) > 710 && space > 4 && !w.GetTrain(s.trains[1])->pass_red);
+}
+
+TEST(rail, BridgesSlowTrainsDown)
+{
+	World w(1, GameMode::Creative);
+	w.Execute(ChangeSetting{SettingID::Breakdowns, 0});
+	TrackDraft draft{{{{370, 1440}, 27}, {{640, 1440}, 25, 160}, {{790, 1320}, 20}}};
+	draft.mode = StructureMode::Viaduct;
+	draft.bridge = BridgeKind::Timber;
+	const CommandResult built = w.Execute(BuildTrack{draft});
+	std::printf("    %s\n", built.error.c_str());
+	const TrackSection *s = w.GetSection(built.id);
+	REQUIRE(s != nullptr);
+	for (const StructureSpan &span : s->spans) std::printf("    %d from %.0f to %.0f: %s\n", static_cast<int>(span.type), span.from, span.to, GetBridgeSpec(span.bridge).name);
+	REQUIRE(w.Execute(PlaceTrain{built.id}).Succeeded());
+	auto fastest = [&w] {
+		double speed = 0;
+		for (int i = 0; i < 2500; i++) {
+			w.Tick();
+			speed = std::max(speed, w.Trains().begin()->second.speed * 3.6);
+		}
+		return speed;
+	};
+	const double slow = fastest();
+	CHECK(slow > 25 && slow < 32.01);
+	CHECK(w.Execute(ReplaceBridge{false, built.id, 200, BridgeKind::HeavyCable}).Succeeded());
+	const double fast = fastest();
+	std::printf("    %.0f and %.0f km/h\n", slow, fast);
+	CHECK(fast > slow + 15);
 }

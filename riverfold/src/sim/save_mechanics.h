@@ -37,6 +37,8 @@ constexpr uint32_t FLEET_SAVE_VERSION = 26;
 constexpr uint32_t TRAMS_SAVE_VERSION = 27;
 /** The same for ships and canals. */
 constexpr uint32_t SHIPS_SAVE_VERSION = 30;
+/** The same for kinds of bridges. */
+constexpr uint32_t BRIDGES_SAVE_VERSION = 33;
 
 /** The same for places to stop, semaphores and services by reliability. */
 constexpr uint32_t STOPS_SAVE_VERSION = 29;

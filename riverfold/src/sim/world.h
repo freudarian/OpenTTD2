@@ -105,6 +105,7 @@ struct BuyShip { FacilityID depot; VehicleKind kind = VehicleKind::PuffinFerry; 
 struct RefitShip { TrainID ship; CargoType cargo; }; ///< In a depot. What is on board is lost.
 struct BuildCanal { CanalDraft draft; };
 struct DemolishCanal { CanalID canal; };
+struct ReplaceBridge { bool road; uint32_t way; double at; BridgeKind kind; }; ///< The bridge at a distance from the start of a road, or at a station on a track.
 struct SetRoadDirection { RoadID road; int8_t one_way = 0; }; ///< As Road::one_way.
 struct SetTramTracks { RoadID road; bool tram = true; }; ///< Lay tram tracks in a road, or take them out.
 struct RenameTown { TownID town; std::string name; };
@@ -158,7 +159,7 @@ using Command = std::variant<BuildTrack, TerrainBrush, DemolishTrack, PlaceTrain
 	RenameFacility, BuyLand, SellLand, PlaceSign, ChangeSign, MoveSign,
 	BuyRoadVehicle, TurnRoadVehicle, SetRoadDirection, SetTramTracks, RenameTown, PlaceHouse, PlaceHouses, ExpandTown, DeleteTown, PlantTrees,
 	SetCompanyServiceDays, PassRedSignal, RunVehiclesIn, SellVehiclesIn, RenewVehiclesIn, SetManagerFace, SetPaint, CloseCompany,
-	BuyShip, RefitShip, BuildCanal, DemolishCanal>;
+	BuyShip, RefitShip, BuildCanal, DemolishCanal, ReplaceBridge>;
 
 namespace rules {
 	constexpr double PLOT_SIZE = 16;       ///< Metres, of each side of the land that companies buy.
@@ -780,6 +781,7 @@ private:
 	CommandResult Run(const TurnRoadVehicle &command, CompanyID company);
 	CommandResult Run(const SetRoadDirection &command, CompanyID company);
 	CommandResult Run(const BuyShip &command, CompanyID company);
+	CommandResult Run(const ReplaceBridge &command, CompanyID company);
 	CommandResult Run(const RefitShip &command, CompanyID company);
 	CommandResult Run(const BuildCanal &command, CompanyID company);
 	CommandResult Run(const DemolishCanal &command, CompanyID company);

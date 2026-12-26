@@ -221,6 +221,7 @@ Vehicle World::MakeVehicle(VehicleKind kind) const
 {
 	Vehicle v(kind);
 	v.life = MakeLife(kind, this->Model(kind), this->tick, this->ModelPrice(kind));
+	v.life.old_at += this->settings.longer_life * DAYS_A_YEAR;
 	return v;
 }
 
