@@ -10,6 +10,7 @@
 #ifndef RIVERFOLD_APP_MESHES_H
 #define RIVERFOLD_APP_MESHES_H
 
+#include "art/parts.h"
 #include "sim/map_plan.h"
 #include "sim/world.h"
 
@@ -122,7 +123,11 @@ constexpr double TOWN_CELL = 256; ///< Size of such a square in metres.
 /** What stands in a square. When this number changes, the model has to be made again. */
 uint64_t TownCellState(const World &world, int x, int z);
 /** The model has its origin at the south-west corner of the square, at height 0. A simple one is for the distance. */
-TownModel BuildTownCell(const World &world, int x, int z, bool simple);
+TownModel BuildTownCell(const World &world, int x, int z, bool simple, bool with_houses);
+/** Finished houses in one of the four quarters of a square, for each material. */
+using HouseParts = std::array<MeshData, art::MATERIALS>;
+uint64_t HousesState(const World &world, int x, int z, int quarter);
+HouseParts BuildHouses(const World &world, int x, int z, int quarter, bool near_by);
 
 /** Water of a new map. */
 MeshData BuildFlowMesh(const River &river, size_t from, size_t to);

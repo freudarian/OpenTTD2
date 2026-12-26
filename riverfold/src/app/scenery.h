@@ -77,7 +77,13 @@ private:
 	struct TownCell {
 		uint64_t state = 0;
 		bool simple = false;
+		bool with_houses = false; ///< As part of the square. Otherwise the quarters have them.
 		std::vector<wi::ecs::Entity> entities;
+		struct Quarter {
+			int detail = 0; ///< 0: nothing, 1: middle, 2: near.
+			uint64_t state = 0;
+			wi::ecs::Entity houses = wi::ecs::INVALID_ENTITY;
+		} quarters[4];
 	};
 	struct BuildingView {
 		std::vector<wi::ecs::Entity> entities;
@@ -120,6 +126,7 @@ private:
 	};
 
 	wi::ecs::Entity materials[static_cast<size_t>(Surface::Count)]{};
+	wi::ecs::Entity house_materials[art::MATERIALS]{};
 	wi::ecs::Entity sun = wi::ecs::INVALID_ENTITY;
 	std::map<TileKey, Tile> tiles;
 	std::map<TileKey, uint32_t> changed_tiles; ///< Tiles that somebody built in, and when.
@@ -185,6 +192,10 @@ private:
 	void StreamBuildings(const World &world, Vec3 eye, size_t most);
 	/** @param all Do not stop until every square nearby is right. */
 	void StreamTowns(const World &world, Vec3 eye, bool all);
+public:
+	double worst_town_ms = 0; ///< Longest time that StreamTowns() took in one frame.
+private:
+	wi::ecs::Entity ShowHouses(const HouseParts &parts, const Frame &frame);
 	void AddWater(const World &world);
 	uint64_t CountTracks(const World &world) const;
 	void CreateMaterials();

@@ -95,6 +95,7 @@ public:
 	std::optional<Vec2> FindButton(const std::string &label) const;
 	/** Largest distance in metres between the drawn wheels and the rails. */
 	double WheelOffset() const { return this->scenery.LargestWheelOffset(*this->world); }
+	WorldView &GetWorldView() { return this->scenery; }
 	double GetFrameTime() const { return this->frame_ms; }
 	const std::filesystem::path &GetSavePath() const { return this->save_path; }
 
