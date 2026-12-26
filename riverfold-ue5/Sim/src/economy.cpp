@@ -75,14 +75,11 @@ Economy::Economy(uint64_t seed, const Settings &chosen, const Area &area) : sett
 
 uint64_t Economy::Digest() const { Hasher h; h(*this); return h.hash; }
 
-static uint64_t Seal(const std::vector<uint8_t> &bytes, size_t count) { Hasher h; for (size_t i = 0; i < count; i++) h.Add(bytes[i]); return h.hash; }
-
 std::vector<uint8_t> Economy::Save() const
 {
 	Saver s;
 	s(*this);
-	s.Number(Seal(s.bytes, s.bytes.size()));
-	return std::move(s.bytes);
+	return Sealed(std::move(s));
 }
 
 bool Economy::Healthy() const
@@ -100,17 +97,20 @@ bool Economy::Healthy() const
 
 bool Economy::Restore(const std::vector<uint8_t> &bytes)
 {
-	/* The last 8 bytes show damage. The checks after it are for saves that a wrong version has written. */
-	if (bytes.size() < 8) return false;
-	std::vector<uint8_t> inside(bytes.begin(), bytes.end() - 8);
-	uint64_t seal = 0;
-	for (int i = 7; i >= 0; i--) seal = seal << 8 | bytes[inside.size() + i];
-	if (seal != Seal(inside, inside.size())) return false;
+	/* The checks after this one are for saves that a wrong version has written. */
+	std::vector<uint8_t> inside;
+	if (!Unseal(bytes, inside)) return false;
 	Economy copy = *this;
 	Loader l(inside);
 	l(copy);
-	if (!l.Good() || !l.AtEnd() || !copy.Healthy()) return false;
+	if (!l.Good() || !l.AtEnd() || !copy.Loaded()) return false;
 	*this = std::move(copy);
+	return true;
+}
+
+bool Economy::Loaded()
+{
+	if (!this->Healthy()) return false;
 	this->RebuildSites();
 	return true;
 }

@@ -40,7 +40,12 @@ ARvWorld::ARvWorld()
 	PreviewMaterial = Material(TEXT("M_Preview"));
 	CloudMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst"));
 	for (const TCHAR* Name : {TEXT("SM_TreeRound"), TEXT("SM_TreeTall"), TEXT("SM_TreePine"), TEXT("SM_Bush")}) PlantMeshes.Add(Mesh(Name));
-	for (const TCHAR* Name : {TEXT("SM_House0"), TEXT("SM_House1"), TEXT("SM_House2"), TEXT("SM_House3")}) HouseMeshes.Add(Mesh(Name));
+	for (int32 i = 0; i < art::piece::COUNT; i++)
+	{
+		const FString Name = TEXT("SM_") + FString(UTF8_TO_TCHAR(art::PieceAt(i).name.c_str()));
+		PieceMeshes.Add(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Generated/Art/%s.%s"), *Name, *Name)));
+		if (!PieceMeshes.Last()) UE_LOG(LogTemp, Error, TEXT("There is no model %s. Run Scripts/dev.sh assets."), *Name);
+	}
 	GrassMesh = Mesh(TEXT("SM_Grass"));
 	LocoMesh = Mesh(TEXT("SM_Loco")); WagonMesh = Mesh(TEXT("SM_Wagon")); SleeperMesh = Mesh(TEXT("SM_Sleeper")); PierMesh = Mesh(TEXT("SM_Pier"));
 	PlaneMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
@@ -53,6 +58,7 @@ void ARvWorld::Setup()
 	Made = MakeShared<TQueue<FRvMade, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	Grown = MakeShared<TQueue<FRvPlants, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	Mown = MakeShared<TQueue<FRvGrass, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
+	Housed = MakeShared<TQueue<FRvHomes, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	Laid = MakeShared<TQueue<FRvLines, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	Thought = MakeShared<TQueue<FPlanned, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	Shared->World = MakeUnique<rv::World>(20261226, Many);
@@ -223,12 +229,80 @@ void ARvWorld::FollowNetwork()
 	if (Shared->World->Houses() != ShownHouses)
 	{
 		ShownHouses = Shared->World->Houses();
-		TArray<FTransform> Where[4];
-		for (const House& H : *ShownHouses) Where[H.kind].Add(FTransform(FRotator(0, FMath::RadiansToDegrees(H.turn), 0), Cm(H.p)));
-		if (HouseParts.IsEmpty()) for (int32 k = 0; k < 4; k++) HouseParts.Add(AddInstances(HouseMeshes[k], {}));
-		for (int32 k = 0; k < 4; k++) { HouseParts[k]->ClearInstances(); HouseParts[k]->AddInstances(Where[k], false, true, false); }
+		TMap<int32, TArray<House>> Now;
+		for (const House& H : *ShownHouses) Now.FindOrAdd(LineCell(H.p.XY())).Add(H);
+		/* To measure: more streets around the town, with 20 houses each. */
+		static int32 Streets = -1;
+		if (Streets < 0) { Streets = 0; FParse::Value(FCommandLine::Get(), TEXT("RvStreets="), Streets); }
+		for (int32 i = 0; i < Streets; i++) for (int32 k = 0; k < 20; k++)
+		{
+			const double X = Shared->World->town.x + 420 + (i % 6) * 62 + (k & 1 ? 11 : -11), Y = Shared->World->town.y - 420 + (i / 6) * 145 + (k / 2) * 13.5;
+			const House H{{X, Y, Shared->World->land.Height(X, Y)}, float(k & 1 ? UE_PI : 0), 1, uint8((i + k) % 4)};
+			Now.FindOrAdd(LineCell(H.p.XY())).Add(H);
+		}
+		for (auto& [Key, C] : HomeCells) if (!Now.Contains(Key)) Now.Add(Key);
+		auto Same = [](const House& A, const House& B) { return A.p.x == B.p.x && A.p.y == B.p.y && A.turn == B.turn && A.kind == B.kind; };
+		for (auto& [Key, Houses] : Now)
+		{
+			FRvHomeCell& C = HomeCells.FindOrAdd(Key);
+			bool bSame = C.Houses.Num() == Houses.Num();
+			for (int32 i = 0; bSame && i < Houses.Num(); i++) bSame = Same(C.Houses[i], Houses[i]);
+			if (bSame) continue;
+			C.Houses = MoveTemp(Houses);
+			C.Wanted++;
+		}
 		Changes++;
 	}
+}
+
+/** Puts houses together on worker threads, and shows them piece by piece, so that no frame has much to do. */
+void ARvWorld::UpdateHomes()
+{
+	FRvHomes Done;
+	while (Housed->Dequeue(Done))
+	{
+		BusyHomes--;
+		FRvHomeCell& C = HomeCells[Done.Cell];
+		C.bBusy = false;
+		C.Waiting = MoveTemp(Done);
+		C.Next = 0;
+	}
+	/* How far away each group of pieces is still drawn. The walls, the roof and what stands out of it always are. */
+	static constexpr int32 Far[] = {0, 0, 120000, 30000};
+	const double Start = FPlatformTime::Seconds();
+	for (auto& [Key, C] : HomeCells)
+	{
+		for (; C.Next < art::piece::COUNT && FPlatformTime::Seconds() - Start < 0.001; C.Next++)
+		{
+			const int32 k = C.Next;
+			auto& Part = C.Parts[k];
+			if (!Part && C.Waiting.Where[k].IsEmpty()) continue;
+			if (!Part)
+			{
+				Part = AddInstances(PieceMeshes[k], {});
+				Part->SetNumCustomDataFloats(3);
+				if (const int32 D = Far[FMath::Clamp(art::DetailOf(k), 0, 3)]) Part->SetCullDistances(D * 9 / 10, D);
+			}
+			else Part->ClearInstances();
+			Part->AddInstances(C.Waiting.Where[k], false, true, false);
+			if (!C.Waiting.Where[k].IsEmpty()) Part->SetCustomData(0, C.Waiting.Where[k].Num() - 1, C.Waiting.Tint[k], true);
+		}
+		if (C.Next < art::piece::COUNT) bComplete = false;
+		else if (!C.bBusy && C.Asked != C.Wanted)
+		{
+			C.Asked = C.Wanted;
+			C.bBusy = true;
+			BusyHomes++;
+			UE::Tasks::Launch(TEXT("RvHomes"), [Shared = Shared, Housed = Housed, Net = ShownNet, Key, Houses = C.Houses] {
+				if (Shared->bStop) return;
+				static const bool bTrees = FCString::Strifind(FCommandLine::Get(), TEXT("RvStreets=")) != nullptr;
+				FRvHomes H = MakeHomes(Shared->World->land, *Net, Houses, bTrees);
+				H.Cell = Key;
+				Housed->Enqueue(MoveTemp(H));
+			}, UE::Tasks::ETaskPriority::BackgroundHigh);
+		}
+	}
+	if (BusyHomes > 0) bComplete = false;
 }
 
 /** Makes roads and tracks on worker threads, and shows them when they are ready. */
@@ -678,6 +752,7 @@ void ARvWorld::Tick(float Delta)
 	const double Start = FPlatformTime::Seconds();
 	UpdateLand();
 	UpdateLines();
+	UpdateHomes();
 	UpdatePreview();
 	UpdatePlants();
 	UpdateGrass();

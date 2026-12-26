@@ -282,6 +282,7 @@ public:
 	uint64_t Digest() const;
 	std::vector<uint8_t> Save() const;
 	bool Restore(const std::vector<uint8_t> &bytes);
+	bool Healthy() const;                    ///< Whether the fields make sense, after loading.
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.all, s.lines, s.real, s.rights, s.random.state, s.layout, s.ways, s.next_way, s.next_look); }
 
 private:
@@ -307,7 +308,6 @@ private:
 	bool First(const Station &station, const Caller &caller, Cargo kind) const; ///< Nobody who came earlier is still loading this.
 	bool Unload(Station &station, Caller &caller, Hold &hold, Economy &economy, int32_t units);
 	bool LoadUp(Station &station, Caller &caller, Hold &hold, Economy &economy, int32_t units);
-	bool Healthy() const;
 };
 
 } // namespace rv

@@ -1,0 +1,167 @@
+// Riverfold: checks of saving and loading. save_test PART runs one part. The parts are in main().
+#include "common.h"
+#include "rv/save.h"
+#include <fstream>
+
+static const Parallel PARALLEL = Threads;
+
+static NewGame SmallGame(uint32_t seed, int size)
+{
+	MapChoices c;
+	c.seed = seed; c.width = c.depth = size;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	g.settings[Setting::Unlimited] = 1;
+	g.towns.growth = 4;
+	return g;
+}
+
+static std::vector<uint8_t> SaveNow(const World &w, SaveCard card = {}) { return Pack(*w.Freeze(), std::move(card), 1, Threads); }
+
+/** Something of everything. */
+static void Play(World &w, Random &r, int times, int steps)
+{
+	for (int i = 0; i < times; i++) {
+		Command c = Wild(w, r, w.town, 600);
+		if (i % 11 == 0) c.what = PlantTrees{Mm(w.town.x), Mm(w.town.y), Mm(50 + r.Below(200)), TreeKind::Mix, 50};
+		if (i % 5 == 0) {
+			/* A bus stop beside a street. */
+			Vec2 p = w.town + Vec2{double(r.Below(600)) - 300, double(r.Below(600)) - 300};
+			if (Hit h = w.Net()->Nearest(p, 300, Kind::Road); h.edge) {
+				const Edge &e = *w.Net()->GetEdge(h.edge);
+				Vec2 at = e.path.At(e.Length() / 2);
+				StationDraft d;
+				d.kind = StopKind::Bus;
+				d.ax = Mm(at.x); d.ay = Mm(at.y);
+				c.what = BuildStation{d};
+			}
+		}
+		w.Do(c, Threads);
+		for (int n = 0; n < steps; n++) w.Step(&PARALLEL);
+	}
+}
+
+static void TestExact()
+{
+	const NewGame game = SmallGame(12, 4);
+	World a(game, Threads);
+	Random r{8};
+	Play(a, r, 150, 300);
+	std::printf("  %zu stations, %zu pieces of land, %zu vehicles\n", a.Stops()->all.size(), a.land.EditedTiles(), a.trains.size());
+	SaveCard card;
+	card.name = "Aan de Rivier";
+	card.saved = 1798300000;
+	card.picture = {1, 2, 3};
+	card.add_ons = {{"Old wagons", "1.2"}};
+	double t = Now();
+	auto frozen = a.Freeze();
+	double freeze = Now() - t;
+	const uint64_t digest = a.Digest();
+	a.Do({1, Settle{}}, Threads);
+	Random ra = r, rb = r;
+	Play(a, ra, 40, 300); // Writing later gives the moment of freezing.
+	const std::vector<uint8_t> bytes = Pack(*frozen, card, 1, Threads);
+	std::string why;
+	t = Now();
+	std::unique_ptr<World> b = Unpack(bytes, Threads, why);
+	std::printf("  %.2f MB, freezing %.2f ms, loading %.0f ms\n", double(bytes.size()) / 1e6, freeze, Now() - t);
+	Check(b && b->Digest() == digest, "a loaded game is the same " + why);
+	if (!b) return;
+	Check(SaveNow(*b, card) == bytes, "saving it again gives the same file");
+	Play(*b, rb, 40, 300);
+	Check(b->Digest() == a.Digest(), "it goes on as it would have without saving");
+	Check(!b->Do({9, Undo{}}, Threads).ok, "nothing to undo for others");
+
+	Check(Healthy(*b, why), "roads and tracks are sound " + why);
+	SaveCard read;
+	Check(ReadCard(bytes, read, why) && read.name == card.name && read.saved == card.saved && read.picture == card.picture && read.add_ons.size() == 1 && read.width == 4 && read.people > 0 && read.ticks == frozen->tick, "the card tells about the game");
+	bool same_map = Unpack(bytes, Threads, why, {}, SmallGame(13, 4).map) != nullptr;
+	Check(same_map, "another map in memory is not used");
+}
+
+static void TestDamage()
+{
+	World w(SmallGame(5, 2), Threads);
+	Random q{3};
+	Play(w, q, 20, 100);
+	const std::vector<uint8_t> bytes = SaveNow(w);
+	const auto map = w.Map();
+	std::string why;
+	Check(Unpack(bytes, Threads, why, {}, map) != nullptr, "a small game loads " + why);
+	Random r{77};
+	bool refused = true, told = true;
+	for (int i = 0; i < 120; i++) {
+		std::vector<uint8_t> bad = bytes;
+		if (i % 3 == 0) bad.resize(r.Below(uint32_t(bad.size())));
+		else bad[r.Below(uint32_t(i % 3 == 1 ? bad.size() : 400))] ^= uint8_t(1 + r.Below(255));
+		refused &= Unpack(bad, Serial, why, {}, map) == nullptr;
+		told &= !why.empty();
+	}
+	Check(refused && told, "damaged saves are refused with a sentence");
+	std::vector<uint8_t> newer = bytes;
+	newer[8]++;
+	Check(!Unpack(newer, Threads, why, {}, map) && why.find("newer") != std::string::npos, "a save of a newer version is refused: " + why);
+	/* With right seals but strange numbers nothing may crash. */
+	int opened = 0;
+	for (int i = 0; i < 400; i++) {
+		std::vector<uint8_t> bad = bytes;
+		std::vector<size_t> starts;
+		auto whole = [&](size_t at) { uint64_t n = 0; for (int k = 7; k >= 0; k--) n = n << 8 | bad[at + size_t(k)]; return size_t(n); };
+		for (size_t at = 12; at < bad.size(); at += 20 + whole(at + 4)) starts.push_back(at);
+		const size_t at = starts[2 + r.Below(uint32_t(starts.size() - 2))], size = whole(at + 4);
+		if (size == 0) continue;
+		bad[at + 20 + r.Below(uint32_t(size))] ^= uint8_t(1 << r.Below(8));
+		uint64_t seal = SealOf(bad.data() + at + 20, size);
+		for (int k = 0; k < 8; k++) bad[at + 12 + size_t(k)] = uint8_t(seal >> (8 * k));
+		opened += Unpack(bad, Serial, why, {}, map) != nullptr;
+	}
+	std::printf("  %d of 400 with one strange number opened\n", opened);
+}
+
+static void TestFiles()
+{
+	World w(SmallGame(5, 2), Threads);
+	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "riverfold_save_test", file = folder / "game.save";
+	std::filesystem::remove_all(folder);
+	std::filesystem::create_directories(folder);
+	std::string why;
+	SaveCard card, read;
+	std::vector<uint8_t> bytes;
+	card.name = "one"; Check(WriteSave(file, SaveNow(w, card), why), "a first save " + why);
+	card.name = "two"; Check(WriteSave(file, SaveNow(w, card), why), "a second one " + why);
+	Check(ReadCard(file, read, why) && read.name == "two" && ReadCard(OlderSave(file), read, why) && read.name == "one", "the one before is still there");
+	{ std::ofstream half(file, std::ios::binary | std::ios::trunc); half << "RIVERFLD\1"; }
+	Check(!ReadCard(file, read, why) && !why.empty(), "a broken file is seen: " + why);
+	card.name = "three"; WriteSave(file, SaveNow(w, card), why);
+	Check(ReadCard(file, read, why) && read.name == "three" && ReadCard(OlderSave(file), read, why) && read.name == "one", "a broken file never takes the place of a good one");
+	Check(ReadSave(file, bytes, why) && Unpack(bytes, Threads, why, {}, w.Map()) != nullptr, "the file opens");
+	Check(!WriteSave(folder / "nowhere" / "game.save", bytes, why) && !why.empty(), "a wrong folder is told: " + why);
+	std::filesystem::remove_all(folder);
+}
+
+/** How long it takes on a very big map. */
+static void TestLarge()
+{
+	const NewGame game = SmallGame(4, 32);
+	World w(game, Threads);
+	for (int i = 0; i < 24 * World::MONTH; i++) w.Step(&PARALLEL);
+	double t = Now();
+	auto frozen = w.Freeze();
+	double freeze = Now() - t;
+	t = Now();
+	const std::vector<uint8_t> bytes = Pack(*frozen, {}, 1, Threads);
+	double write = Now() - t;
+	std::string why;
+	t = Now();
+	auto b = Unpack(bytes, Threads, why);
+	std::printf("  32 km after two years: %zu pieces of land, %.1f MB, freezing %.1f ms, writing %.0f ms, loading %.0f ms\n", frozen->tiles.size(), double(bytes.size()) / 1e6, freeze, write, Now() - t);
+	Check(b && b->Digest() == w.Digest(), "a very big game is the same after loading " + why);
+}
+
+int main(int count, char **words)
+{
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"exact", TestExact}, {"damage", TestDamage}, {"files", TestFiles}, {"large", TestLarge}};
+	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
+	std::printf("%d failed\n", failures);
+	return failures != 0;
+}

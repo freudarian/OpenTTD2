@@ -6,6 +6,7 @@
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionCameraPositionWS.h"
 #include "Materials/MaterialExpressionCustom.h"
+#include "Materials/MaterialExpressionPerInstanceCustomData.h"
 #include "Materials/MaterialExpressionPerInstanceRandom.h"
 #include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Materials/MaterialExpressionVertexColor.h"
@@ -15,6 +16,7 @@
 #include "Misc/PackageName.h"
 #include "StaticMeshAttributes.h"
 #include "UObject/SavePackage.h"
+#include "rvart/street.h"
 
 /** With -RvOnly=NAME+NAME only those assets are written. */
 static bool Save(UObject* Asset)
@@ -257,11 +259,35 @@ return col;
 		Connect(E->Roughness, C, 1);
 		K.Finish(true, true);
 	}
+	{
+		/* For the pieces of Art. U = 1 takes the paint of the instance. V = 1 is metal and V = -1 a leaf. From far away these numbers get mixed, so what lies between must make sense. */
+		FMaterialMaker K(TEXT("M_Art"));
+		auto* V = K.Add<UMaterialExpressionVertexColor>();
+		auto* Paint = K.Add<UMaterialExpressionPerInstanceCustomData3Vector>();
+		Paint->ConstDefaultValue = FLinearColor::White;
+		auto* C = K.Code(TEXT(R"(
+float3 col = pow(max(RGB, 0), 2.2); /* Bytes hold sRGB. */
+col *= lerp(1, Tint, saturate(UV.x));
+col *= lerp(1, lerp(float3(0.78, 0.88, 0.80), float3(1.10, 1.02, 0.92), Random), saturate(-UV.y));
+col = lerp(dot(col, float3(0.3, 0.6, 0.1)).xxx, col, 0.84);
+Rough = max(A, 0.06);
+Metal = saturate(UV.y);
+return col;
+)"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Tint", Paint}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}});
+		Connect(C->Inputs[0].Input, V, 0);
+		Connect(C->Inputs[1].Input, V, 4);
+		auto* E = K.M->GetEditorOnlyData();
+		Connect(E->BaseColor, C, 0);
+		Connect(E->Roughness, C, 1);
+		Connect(E->Metallic, C, 2);
+		K.M->SetUsageByFlag(MATUSAGE_Voxels, true); // For crowns from far away.
+		K.Finish(true, true);
+	}
 }
 
 /* ------------------------------------------------------------------- Models */
 
-struct FColour { FVector3f RGB; float Rough = 0.8f; float Kind = 0; };
+struct FColour { FVector3f RGB; float Rough = 0.8f; float Kind = 0; float Grain = 0; };
 
 /** A model made of simple parts. Metres. */
 struct FShape
@@ -340,9 +366,9 @@ struct FShape
 
 static FColour Paint(float R, float G, float B, float Rough = 0.8f) { return {FVector3f(R, G, B), Rough, 0}; }
 
-static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = false)
+static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = false, const TCHAR* Folder = TEXT(""), const TCHAR* Material = TEXT("M_Model"))
 {
-	UPackage* Package = CreatePackage(*FString::Printf(TEXT("/Game/Generated/%s"), Name));
+	UPackage* Package = CreatePackage(*FString::Printf(TEXT("/Game/Generated/%s%s"), Folder, Name));
 	Package->FullyLoad();
 	auto* Mesh = NewObject<UStaticMesh>(Package, Name, RF_Public | RF_Standalone);
 	Mesh->SetNumSourceModels(1);
@@ -366,7 +392,7 @@ static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = fals
 			if (!Old) { A.GetVertexPositions()[Id] = P; if (!T.bLoose) Points.Add(Key, Id); }
 			V[k] = D->CreateVertexInstance(Id);
 			A.GetVertexInstanceNormals()[V[k]] = T.N[Order[k]];
-			A.GetVertexInstanceUVs().Set(V[k], 0, FVector2f(T.C.Kind, 0));
+			A.GetVertexInstanceUVs().Set(V[k], 0, FVector2f(T.C.Kind, T.C.Grain));
 			/* The engine stores these as sRGB bytes. */
 			const FLinearColor Col(T.C.RGB.X, T.C.RGB.Y, T.C.RGB.Z, T.C.Rough);
 			A.GetVertexInstanceColors()[V[k]] = FVector4f(Col);
@@ -374,7 +400,7 @@ static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = fals
 		if (D->GetVertexInstanceVertex(V[0]) == D->GetVertexInstanceVertex(V[1]) || D->GetVertexInstanceVertex(V[1]) == D->GetVertexInstanceVertex(V[2]) || D->GetVertexInstanceVertex(V[0]) == D->GetVertexInstanceVertex(V[2])) continue;
 		D->CreateTriangle(Group, {V[0], V[1], V[2]});
 	}
-	Mesh->SetStaticMaterials({FStaticMaterial(LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Generated/M_Model.M_Model")), TEXT("Model"), TEXT("Model"))});
+	Mesh->SetStaticMaterials({FStaticMaterial(LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Generated/%s.%s"), Material, Material)), TEXT("Model"), TEXT("Model"))});
 	FStaticMeshSourceModel& Model = Mesh->GetSourceModel(0);
 	Model.BuildSettings.bRecomputeNormals = false;
 	Model.BuildSettings.bRecomputeTangents = true;
@@ -383,6 +409,7 @@ static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = fals
 	Model.BuildSettings.DistanceFieldResolutionScale = bLeaves ? 0.6f : 1.5f;
 	FMeshNaniteSettings Nanite = Mesh->GetNaniteSettings();
 	Nanite.bEnabled = true;
+	if (bLeaves) Nanite.ShapePreservation = ENaniteShapePreservation::Voxelize; // Or crowns get bare from far away.
 	Mesh->SetNaniteSettings(Nanite);
 	Mesh->CommitMeshDescription(0);
 	Mesh->Build(true);
@@ -671,10 +698,33 @@ static void MakeModels()
 	}
 }
 
+/** Houses, gardens and plants, see Art/README.md. */
+static void MakePieces()
+{
+	for (int32 i = 0; i < rv::art::piece::COUNT; i++)
+	{
+		const rv::art::Piece Piece = rv::art::PieceAt(i);
+		FShape S;
+		auto F = [](rv::art::V3 V) { return FVector3f(V.x, V.y, V.z); };
+		for (const rv::art::Triangle& T : rv::art::MakePiece(i).triangles)
+		{
+			const FVector3f RGB(FMath::Min(T.paint.rgb.x, 1.0), FMath::Min(T.paint.rgb.y, 1.0), FMath::Min(T.paint.rgb.z, 1.0));
+			const FColour C{RGB, float(FMath::Min(T.paint.rough, 1.0)), T.paint.tinted ? 1.f : 0.f, T.paint.surface == rv::art::Surface::Metal ? 1.f : T.paint.surface == rv::art::Surface::Leaf ? -1.f : 0.f};
+			S.bLoose = T.paint.surface == rv::art::Surface::Leaf;
+			S.Tri(F(T.p[0]), F(T.p[1]), F(T.p[2]), F(T.n[0]), F(T.n[1]), F(T.n[2]), C);
+			if (S.bLoose) S.Tri(F(T.p[2]), F(T.p[1]), F(T.p[0]), F(T.n[2]), F(T.n[1]), F(T.n[0]), C);
+		}
+		MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str()))), S, Piece.leaves, TEXT("Art/"), TEXT("M_Art"));
+	}
+}
+
 int32 URvMakeAssetsCommandlet::Main(const FString& Params)
 {
+	const bool bArt = FParse::Param(*Params, TEXT("RvArt")); // Only the pieces and their material.
 	MakeMaterials();
-	MakeModels();
+	if (!bArt) MakeModels();
+	if (!FCString::Strifind(*Params, TEXT("RvOnly=M_"))) MakePieces();
+	if (bArt) return 0;
 	if (FPackageName::DoesPackageExist(TEXT("/Game/Maps/Region"))) return 0;
 	UPackage* Package = CreatePackage(TEXT("/Game/Maps/Region"));
 	UWorldFactory* Factory = NewObject<UWorldFactory>();

@@ -125,6 +125,51 @@ void Network::RemoveEdge(uint32_t id)
 	this->edges[id] = nullptr;
 }
 
+void Network::Save(Saver &s) const
+{
+	s.Short(this->nodes.size());
+	s.Short(this->edges.size());
+	uint32_t last = 0;
+	for (const NodePtr &n : this->nodes) if (n) { s.Short(n->id - last); s(*n); last = n->id; }
+	s.Short(0);
+	last = 0;
+	for (const EdgePtr &e : this->edges) if (e) { s.Short(e->id - last); s(*e); last = e->id; }
+	s.Short(0);
+}
+
+bool Network::Load(Loader &l)
+{
+	const uint64_t node_count = l.Short(), edge_count = l.Short();
+	if (!l.Good() || node_count == 0 || edge_count == 0 || node_count > 50000000 || edge_count > 50000000) return false;
+	this->nodes.assign(node_count, nullptr);
+	this->edges.assign(edge_count, nullptr);
+	uint64_t id = 0;
+	for (uint64_t step; (step = l.Short()) != 0;) {
+		if ((id += step) >= node_count || step >= node_count) return false;
+		auto n = std::make_shared<Node>();
+		l(*n);
+		n->id = uint32_t(id);
+		if (!l.Good() || n->edges.empty()) return false;
+		for (uint32_t e : n->edges) if (e >= edge_count) return false;
+		this->nodes[id] = n;
+	}
+	id = 0;
+	for (uint64_t step; (step = l.Short()) != 0;) {
+		if ((id += step) >= edge_count || step >= edge_count) return false;
+		auto e = std::make_shared<Edge>();
+		l(*e);
+		e->id = uint32_t(id);
+		if (!l.Good() || !this->GetNode(e->a) || !this->GetNode(e->b) || e->path.arcs.empty() || e->z.size() < 2 || e->z.size() != e->bridge.size() || !(e->path.length > 0 && e->path.length < 1e6)) return false;
+		for (const Arc &a : e->path.arcs) if (!std::isfinite(a.start.x + a.start.y + a.dir.x + a.dir.y + a.curve + a.length)) return false;
+		for (double z : e->z) if (!std::isfinite(z)) return false;
+		e->line = e->path.Points(int(e->z.size()));
+		this->edges[id] = e;
+		this->Index(*e, true);
+	}
+	for (const NodePtr &n : this->nodes) if (n) for (uint32_t e : n->edges) if (!this->edges[e] || (this->edges[e]->a != n->id && this->edges[e]->b != n->id)) return false;
+	return l.Good();
+}
+
 static int PointsFor(double length) { return std::max(3, int(std::ceil(length / 2)) + 1); }
 
 void Network::Split(uint32_t id, const std::vector<double> &at, std::vector<uint32_t> &made, std::vector<uint32_t> &parts)

@@ -196,6 +196,8 @@ public:
 	std::string StateOf(const TownData &town, const MapPlan &map, int32_t day) const; ///< For its window.
 	std::string WhyOf(const Building &building, int32_t day) const;
 	uint64_t Digest() const;
+	void Save(Saver &s) const;
+	bool Load(Loader &l);
 };
 
 } // namespace rv

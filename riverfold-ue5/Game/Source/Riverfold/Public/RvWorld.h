@@ -2,6 +2,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "RvHomes.h"
 #include "RvLines.h"
 #include "RvWorld.generated.h"
 
@@ -52,6 +53,17 @@ struct FRvLineCell
 	TObjectPtr<UInstancedStaticMeshComponent> Sleepers, Piers;
 };
 
+/** A square of the map with its houses. */
+struct FRvHomeCell
+{
+	uint32 Wanted = 0, Asked = 0;
+	bool bBusy = false;
+	TArray<rv::House> Houses;
+	FRvHomes Waiting;
+	int32 Next = rv::art::piece::COUNT;
+	TObjectPtr<UInstancedStaticMeshComponent> Parts[rv::art::piece::COUNT];
+};
+
 UCLASS()
 class ARvWorld : public AActor
 {
@@ -84,6 +96,7 @@ protected:
 	void BuildSky();
 	void BuildWater();
 	void UpdateLines();
+	void UpdateHomes();
 	void FollowNetwork();
 	void UpdatePreview();
 	void UpdateLand();
@@ -116,6 +129,9 @@ protected:
 	rv::NetworkPtr ShownNet;
 	rv::HousesPtr ShownHouses;
 	int32 BusyLines = 0;
+	TSharedPtr<TQueue<FRvHomes, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Housed;
+	TMap<int32, FRvHomeCell> HomeCells;
+	int32 BusyHomes = 0;
 
 	struct FPlanned { TSharedPtr<FRvPreview> Preview; };
 	TSharedPtr<TQueue<FPlanned, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Thought;
@@ -130,10 +146,9 @@ protected:
 	UPROPERTY() TArray<TObjectPtr<URvPatchComponent>> Spare;
 	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> KeptPlants;
 	UPROPERTY() TObjectPtr<URvPatchComponent> PreviewPart;
-	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> HouseParts;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Vehicles; ///< Four for each train.
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PlantMeshes;
-	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> HouseMeshes;
+	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PieceMeshes;
 	UPROPERTY() TObjectPtr<UStaticMesh> GrassMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> LocoMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> WagonMesh;

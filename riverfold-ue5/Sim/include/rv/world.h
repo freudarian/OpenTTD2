@@ -13,9 +13,10 @@ namespace rv {
 
 /** A locomotive with three wagons. Each vehicle stands on two bogies that follow the track. */
 struct Train {
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.path, s.head, s.speed, s.pushing, s.wait, s.random.state); }
 	static constexpr int VEHICLES = 4;
 	static constexpr double SPACING = 15.5, BOGIES = 9.0, LENGTH = VEHICLES * SPACING;
-	struct Part { uint32_t edge; bool forward; };
+	struct Part { uint32_t edge = 0; bool forward = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.edge, s.forward); } };
 	std::deque<Part> path;  ///< The track below the train, and the track ahead that it has chosen.
 	double head = 0;        ///< Front of the train, from the start of the path.
 	double speed = 0;
@@ -49,8 +50,11 @@ struct FellTrees { int32_t x = 0, y = 0, radius = 0; }; ///< Millimetres.
 
 struct BuildStation { StationDraft draft; };  ///< Platforms with or without new tracks, or a stop on a road.
 
+/** Forgets everything that could be undone, for every player. The host gives it before somebody joins: the newcomer loads the game, and knows nothing about undo. */
+struct Settle {};
+
 /** One action. The company pays: several players can work for the same one. */
-struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand> what; uint8_t company = 1; };
+struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle> what; uint8_t company = 1; };
 
 /** How a game on a new map begins. */
 struct NewGame {
@@ -71,6 +75,8 @@ struct Result {
 	Vec3 end;                  ///< The end of a new road or track, to go on from there.
 };
 
+struct Frozen;                 ///< See save.h.
+
 class World : private Outside {
 public:
 	static constexpr double STEP = 0.05;
@@ -88,6 +94,8 @@ public:
 	World(const NewGame &game, const Parallel &parallel); ///< A new map. Company 1 exists already.
 	Result Do(const Command &command, const Parallel &parallel);
 	void Step(const Parallel *parallel = nullptr);        ///< With threads a new street takes less time. The result is the same.
+	/** Everything that must be saved, on the thread of the game. It takes little time. Any thread can then write it with Pack(). Null in the test region. */
+	std::shared_ptr<const Frozen> Freeze() const;
 	uint64_t Digest() const;    ///< A fingerprint of everything. Equal worlds have equal fingerprints.
 
 	NetworkPtr Net() const { return this->net; }          ///< Take a copy of the pointer before using it on another thread.
@@ -104,6 +112,8 @@ public:
 	const Scars &Bare() const { return this->scars; }     ///< Bare earth. Its month is Trees()->month.
 
 private:
+	friend std::unique_ptr<World> Unpack(const std::vector<uint8_t> &, const Parallel &, std::string &, const MapProgress &, std::shared_ptr<const MapPlan>);
+	explicit World(std::shared_ptr<const MapPlan> map);  ///< Empty, to be filled by Unpack().
 	struct Past {
 		std::vector<Woods::Change> woods;
 		std::vector<Scars::Change> scars;
@@ -145,6 +155,7 @@ private:
 	Result Run(uint8_t player, const TownCommand &c, const Parallel &parallel);
 	Result Run(uint8_t player, const BuildStation &c, const Parallel &parallel);
 	Result Run(uint8_t player, const StationCommand &c, const Parallel &parallel);
+	Result Run(uint8_t player, const Settle &c, const Parallel &parallel);
 	Result Run(uint8_t player, const FoundTown &c);
 	Result Run(uint8_t player, const AskTown &c);
 	Result Run(uint8_t player, const DrawDistrict &c);

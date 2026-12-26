@@ -12,6 +12,7 @@ struct Arc {
 	double length = 0;
 	Vec2 At(double s) const;
 	Vec2 Direction(double s) const;
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.start.x, s.start.y, s.dir.x, s.dir.y, s.curve, s.length); }
 };
 
 class Path {
