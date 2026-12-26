@@ -29,7 +29,10 @@ Riverfold itself is available under the GNU General Public License version 2, li
 | Station ratings (`UpdateStationRating`, `MoveGoodsToStation`, `src/station_cmd.cpp`) | Adapted: the same points, steps, sharing and losses. Statues and ships come later | Good service must pay off. A period is 100 steps instead of 185 ticks, as for the age of cargo | `economy` checks the points, and a farm that loses its train |
 | Kinds of cargo (`src/table/cargo_const.h`) | Adapted: `src/sim/cargo.h` has the same payments, weights and effects on towns | Passengers, mail and goods work the same way as grain | `income`, `economy` |
 | Industries (`src/table/build_industry.h`) | Adapted: `GetIndustrySpec` is a table of what each kind makes and uses | A new industry is one row. The mill turns grain into food, which towns will want | `economy` counts grain and food |
-| Signals and path finding (YAPF) | Planned for milestone 3 | They need more than one train | None yet |
+| Finding a way (YAPF, `src/pathfinder/yapf`) | Adapted in `src/sim/movement.cpp`: the cheapest way, with the same extra costs for stations, busy track, slopes and path signals from behind | Trains must choose by themselves, on tracks of any shape | `rail`, and the playthrough |
+| Reservations (`TryPathReserve`, `src/pbs.cpp`) | Adapted: every train holds the track from its tail to the place where it can stop, with switches and crossings | Trains keep apart by construction, also without signals | `rail` measures the space between trains, on loops, double track and a crossing |
+| Signals (`src/signal.cpp`) | Adapted: the six kinds, at any place on a track. Block signals need an empty block, entry signals also a green exit, and path signals a free path | Players know how they work | `rail` |
+| Turning around (`ReverseTrainDirection`) | Adapted: at stations, in depots, at the end of a line, and after a month of waiting | A train must always be able to get back | `rail`, `economy` |
 
 No code in Riverfold calls into the OpenTTD program, and no OpenTTD graphics, sounds or names of the original game are used. All models, textures and texts are made by the code in `src/app`.
 
@@ -94,10 +97,12 @@ There is no sound yet. The plan:
 
 ## Known limits
 
-- A line can hold one train until signals come in milestone 3.
+- Trains cannot crash yet, because nothing lets them pass a red signal. Breakdowns, and ignoring signals, come later.
+- On a single track without a loop, trains that come from both sides wait for each other until the player helps.
+- A station has one platform.
 - The playthrough replaces the mouse and keyboard inside the program. The physical devices are not part of that test.
 - Hardware ray tracing is not used and not tested. That is part of milestone 4.
-- Tracks can only join end to end. Switches come with milestone 3.
+- A switch cannot stand on a bridge or in a tunnel. Slip switches do not exist.
 - The game with 1440p graphics is measured by `tools/playtest.cmd`. On an RTX 5060 Ti, the overview of the whole valley took 12 ms for each frame, and a view near the ground 8 ms.
 
 ## Icons

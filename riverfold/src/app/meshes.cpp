@@ -998,4 +998,76 @@ MeshData BuildMarker()
 	return m;
 }
 
+/* ---- Signals and switches. ---- */
+
+/** Foot of a mast beside the track, on the right of the trains, with z towards where they come from. */
+static Frame SignalFoot(const World &world, const Signal &signal, bool reversed)
+{
+	TrackPose pose = world.GetSection(signal.section)->alignment.AtDistance(signal.at);
+	if (!reversed) pose.heading = WrapAngle(pose.heading + PI);
+	Frame f = Frame::Upright(pose.pos, pose.heading);
+	f.origin = f.At(-2.5, 0, 0);
+	return f;
+}
+
+Frame SignalLamp(const World &world, const Signal &signal, bool reversed, bool green)
+{
+	Frame f = SignalFoot(world, signal, reversed);
+	f.origin = f.At(0, green ? 4.35 : 3.75, 0.16);
+	return f;
+}
+
+MeshData BuildLamp(bool green)
+{
+	MeshData mesh;
+	const Colour colour = green ? Colour{0.12f, 1, 0.3f} : Colour{1, 0.07f, 0.04f};
+	AddCylinder(mesh, {0, 0, 0}, {0, 0, 0.05}, 0.17, 0.15, 14, colour, true);
+	return mesh;
+}
+
+FacilityModel BuildSignalModel(const World &world, const Signal &signal)
+{
+	FacilityModel out;
+	const Colour black{0.02f, 0.022f, 0.025f}, yellow{0.75f, 0.45f, 0.03f}, blue{0.05f, 0.16f, 0.5f}, white{0.7f, 0.7f, 0.66f};
+	for (bool reversed : {false, true}) {
+		if (!signal.Faces(reversed)) continue;
+		const Frame f = SignalFoot(world, signal, reversed);
+		const double ground = std::min(-0.4, world.Ground().HeightAt(f.origin.Flat()) - f.origin.y - 0.2);
+		AddBox(out.matte, f, {-0.3, std::max(-1.6, ground), -0.3}, {0.3, -0.1, 0.3}, STONE);
+		AddCylinder(out.steel, f.At(0, -0.1, 0), f.At(0, 4.8, 0), 0.07, 0.06, 10, {0.4f, 0.41f, 0.42f}, true);
+		AddBox(out.matte, f, {-0.3, 3.35, -0.02}, {0.3, 4.75, 0.14}, black);
+		for (double y : {3.75, 4.35}) AddBox(out.matte, f, {-0.2, y + 0.18, 0.14}, {0.2, y + 0.22, 0.42}, black);
+		/* A plate under the lamps shows the type. */
+		auto plate = [&](double y, Colour colour) { AddBox(out.matte, f, {-0.26, y, 0.06}, {0.26, y + 0.28, 0.1}, colour); };
+		if (signal.IsEntry()) plate(2.95, yellow);
+		if (signal.IsExit()) plate(signal.IsEntry() ? 2.6 : 2.95, blue);
+		if (signal.IsPath()) plate(2.95, white);
+		if (signal.type == SignalType::PathOneWay) AddBox(out.matte, f, {-0.2, 3.05, 0.1}, {0.2, 3.13, 0.12}, {0.6f, 0.03f, 0.02f});
+	}
+	return out;
+}
+
+MeshData BuildSwitchStand(const World &world, NodeID node)
+{
+	MeshData mesh;
+	const std::vector<TrackEnd> &ends = world.GetNetwork().nodes.at(node);
+	for (bool side : {false, true}) {
+		const TrackEnd *first = nullptr;
+		int count = 0;
+		for (const TrackEnd &e : ends) {
+			if (e.side != side) continue;
+			count++;
+			if (first == nullptr) first = &e;
+		}
+		if (count < 2) continue;
+		const TrackNode &n = world.Nodes().at(node);
+		const Frame f = Frame::Upright({n.pos.x, n.height, n.pos.z}, first->heading);
+		/* Rods between the blades, and a motor beside them. */
+		for (double z : {1.2, 2.6}) AddBox(mesh, f, {-2.3, -0.15, z - 0.04}, {0.8, -0.09, z + 0.04}, {0.3f, 0.3f, 0.3f});
+		AddBox(mesh, f, {-2.75, -0.3, 0.8}, {-2.05, 0.16, 3.0}, {0.5f, 0.36f, 0.05f});
+		AddBox(mesh, f, {-2.65, 0.16, 0.9}, {-2.15, 0.2, 2.9}, DARK_STEEL);
+	}
+	return mesh;
+}
+
 } // namespace rf

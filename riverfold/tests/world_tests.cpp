@@ -164,8 +164,10 @@ TEST(world, CrossingNeedsClearance)
 	CHECK(!HasIssue(plan, IssueType::TrackClearance));
 	/* The upper track is on a bridge where it crosses. */
 	CHECK(plan.StructureAt(Distance(over.points[0].pos, mid)) == StructureType::Bridge);
-	/* The same level is not accepted either. */
+	/* At the same height, tracks may cross. A little higher is not accepted. */
 	for (ControlPoint &p : over.points) p.height = base;
+	CHECK(!HasIssue(PlanTrack(w, over), IssueType::TrackClearance));
+	for (ControlPoint &p : over.points) p.height = base + 0.8;
 	CHECK(HasIssue(PlanTrack(w, over), IssueType::TrackClearance));
 }
 
@@ -260,7 +262,7 @@ TEST(world, ContinuesAnExistingTrackSmoothly)
 	CHECK_NEAR(WrapAngle(joined.heading - open.heading), 0, 1e-9);
 	CHECK_NEAR(joined.grade, open.grade, 1e-9);
 	CHECK(!w.OpenEnd(end).has_value());
-	CHECK(TraceRoute(w, first.id, false).size() == 2);
+	CHECK(w.GetNetwork().nodes.at(end).size() == 2 && !w.GetNetwork().IsSwitch(end));
 }
 
 /** Run a train over a track and check that it stays exactly on it. */
@@ -355,13 +357,12 @@ TEST(world, TrainCrossesAJoint)
 	const CommandResult second = w.Execute(BuildTrack{plan.draft});
 	REQUIRE(second.Succeeded());
 	CHECK_NEAR(Distance(TrainPoses(w, *OnlyTrain(w))[0].front.pos, front), 0, 1e-6);
-	CHECK(OnlyTrain(w)->route.size() == 2);
 	CheckRide(w, 5000);
 	/* While on both sections, neither can go. */
 	bool both = false;
 	for (int i = 0; i < 6000 && !both; i++) {
 		w.Tick();
-		both = OccupiedSections(*OnlyTrain(w)).size() == 2;
+		both = HoldsBetween(*OnlyTrain(w), OnlyTrain(w)->Trailing(), OnlyTrain(w)->Leading()).size() == 2;
 	}
 	CHECK(both);
 	CHECK(!w.Execute(DemolishTrack{first.id}).Succeeded());

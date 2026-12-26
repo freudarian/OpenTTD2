@@ -61,6 +61,8 @@ enum class TrainStatus : uint8_t {
 	WaitingForRoom,  ///< The mill has no room.
 	NoOrders,        ///< It needs at least two stations.
 	NoRoute,         ///< The track does not lead to the next station.
+	WaitingForTrack, ///< Another train is in the way, or a signal is red.
+	InDepot,
 	End,
 };
 
@@ -97,9 +99,16 @@ struct Train {
 	std::string name;
 	std::vector<Vehicle> vehicles;
 	std::vector<RouteLeg> route;
-	double position = 0;  ///< Distance along the route of the end with the locomotive.
+	double position = 0;  ///< Place on the route of the end with the locomotive. Places can be negative.
 	double speed = 0;     ///< m/s, never negative.
 	int8_t direction = 1; ///< 1 when the locomotive leads, -1 when it pushes back.
+	double limit = 0;     ///< Place on the route up to where the leading end may go. The track up to there is kept free for it.
+	FacilityID arriving = INVALID_ID; ///< Station or depot at the limit, if it is the goal.
+	FacilityID depot = INVALID_ID;    ///< Depot in which it stands, out of the way of others.
+	bool may_turn = false;    ///< It stands where trains can turn around.
+	bool lost = false;        ///< It found no way at the last attempt.
+	uint32_t retry = 0;       ///< Steps until it looks for a free way again.
+	uint32_t waiting = 0;     ///< Steps spent waiting for other trains.
 	uint32_t wait_ticks = 0;
 	bool running = true;
 	TrainStatus status = TrainStatus::Stopped;
@@ -123,7 +132,10 @@ struct Train {
 	uint32_t Capacity() const;
 	std::string CargoText() const; ///< What it carries, and how much fits.
 	double Length() const;
-	double RouteLength() const { return this->route.empty() ? 0 : this->route.back().start + this->route.back().length; }
+	double RouteStart() const { return this->route.empty() ? 0 : this->route.front().start; }
+	double RouteEnd() const { return this->route.empty() ? 0 : this->route.back().start + this->route.back().length; }
+	double Leading() const;  ///< Place of the end that goes first.
+	double Trailing() const;
 };
 
 constexpr int TICKS_PER_SECOND = 20;
@@ -134,17 +146,21 @@ TrackPose RoutePose(const World &world, const Train &train, double distance);
 /** Places of all vehicles, locomotive first. */
 std::vector<VehiclePose> TrainPoses(const World &world, const Train &train);
 
-/** Sections with any part of the train on them. */
-std::vector<SectionID> OccupiedSections(const Train &train);
+/** Stretch of a section. */
+struct TrackHold {
+	SectionID section = INVALID_ID;
+	double from = 0;
+	double to = 0;
+};
 
-/** Track that a train on the given section can reach without leaving the line. */
-std::vector<RouteLeg> TraceRoute(const World &world, SectionID section, bool reversed);
+/** Track under the route between two places. */
+std::vector<TrackHold> HoldsBetween(const Train &train, double a, double b);
 
-/** Distance along the route of the middle of a station or depot, if the train can get there. */
-std::optional<double> PlaceOnRoute(const Train &train, const Facility &facility);
+/** Track that is kept free for a train: under it, and ahead up to its limit. */
+std::vector<TrackHold> HeldTrack(const Train &train);
 
-/** Position in which the train stands centred in a station or depot. */
-std::optional<double> StopPosition(const Train &train, const Facility &facility);
+/** Forget the parts of the route that the train does not hold. */
+void TrimRoute(Train &train, double margin);
 
 /**
  * Move a train for one step.
@@ -153,9 +169,6 @@ std::optional<double> StopPosition(const Train &train, const Facility &facility)
  * @return True when it arrived.
  */
 bool DriveTrain(const World &world, Train &train, double remaining, bool go);
-
-/** Drive the test train up and down the track. */
-void TickTestTrain(const World &world, Train &train);
 
 /** Why the train does what it does, in one sentence. */
 std::string DescribeTrain(const World &world, const Train &train);

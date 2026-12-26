@@ -12,6 +12,7 @@
 
 #include "planner.h"
 #include "terrain.h"
+#include "network.h"
 #include "train.h"
 
 #include <map>
@@ -25,7 +26,7 @@ namespace rf {
 struct TrackNode {
 	Vec2 pos;
 	double height = 0;
-	std::vector<SectionID> sections; ///< One or two sections.
+	std::vector<SectionID> sections; ///< More than two make a switch.
 };
 
 /** Built track between two nodes. */
@@ -53,10 +54,20 @@ struct SetOrders { TrainID train; std::vector<Order> orders; };
 struct SkipOrder { TrainID train; };
 struct SendToDepot { TrainID train; };
 struct FoundCompany { std::string name; };
+/** Place signals on a track, or change the one that is there. */
+struct BuildSignals {
+	SectionID section;
+	double distance = 0;
+	SignalType type = SignalType::PathOneWay;
+	uint8_t faces = FACES_FORWARD;
+	double spacing = 0; ///< Repeat them this far apart, up to the next switches. 0 places one.
+};
+struct RemoveSignal { SignalID signal; };
+struct TurnTrain { TrainID train; }; ///< Look for a way in the other direction.
 struct UndoEdit {};
 struct RedoEdit {};
 using Command = std::variant<BuildTrack, TerrainBrush, DemolishTrack, PlaceTrain, RemoveTrain, SetTrainRunning,
-	BuildFacility, DemolishFacility, BuyTrain, SellTrain, SetOrders, SkipOrder, SendToDepot, FoundCompany, UndoEdit, RedoEdit>;
+	BuildFacility, DemolishFacility, BuyTrain, SellTrain, SetOrders, SkipOrder, SendToDepot, FoundCompany, BuildSignals, RemoveSignal, TurnTrain, UndoEdit, RedoEdit>;
 
 struct CommandResult {
 	std::string error; ///< Empty when the command succeeded.
@@ -131,8 +142,17 @@ public:
 	uint32_t Wasted(CargoType cargo) const { return this->wasted[cargo]; } ///< Lost by bad service, sold trains and demolished stations.
 	const std::map<TrainID, Train> &Trains() const { return this->trains; }
 	const Train *GetTrain(TrainID id) const;
-	TrainID TrainOnLine(SectionID section) const; ///< Train that can reach the section, or INVALID_ID.
-	TrainID TrainAt(const Facility &facility) const; ///< Train with any part in the station or depot.
+	const std::map<SignalID, Signal> &Signals() const { return this->signals; }
+	const Network &GetNetwork() const { return this->network; }
+	/** May a train pass a signal? */
+	bool IsSignalGreen(SignalID id, bool reversed) const;
+	/** Why a signal cannot be placed, or nothing when it can. */
+	std::string CheckSignal(SectionID section, double distance, CompanyID company, SignalID replaced = INVALID_ID) const;
+	SignalID SignalNear(SectionID section, double distance, double reach) const;
+	/** Train that keeps a part of the given track for itself, or INVALID_ID. */
+	TrainID TrainHolding(const std::vector<TrackHold> &track, TrainID except = INVALID_ID) const;
+	bool CanReach(TrainID train, FacilityID facility) const;
+	TrainID TrainAt(FacilityID facility) const; ///< Train with any part in the station or depot.
 	uint64_t TickCount() const { return this->tick; }
 	uint32_t Seed() const { return this->seed; }
 	const std::map<NodeID, TrackNode> &Nodes() const { return this->nodes; }
@@ -169,6 +189,15 @@ public:
 	/** Outward direction and grade of a track end. Empty unless the node has exactly one section. */
 	std::optional<TrackPose> OpenEnd(NodeID id) const;
 
+	/**
+	 * Where a new track can join. It leaves an open end straight ahead, and a switch or the middle of a track
+	 * in one of two directions.
+	 * @param node Node to join, or INVALID_ID.
+	 * @param on Place to join when there is no node.
+	 * @param towards Place that shows which direction is wanted.
+	 */
+	std::optional<TrackPose> JoinPose(NodeID node, const TrackJoin &on, Vec2 towards) const;
+
 	/** Centre of the river of the River Bend, on a map of the smallest size. */
 	static double RiverCentre(double x) { return Land::HomeRiverCentre(x); }
 
@@ -177,6 +206,15 @@ public:
 
 private:
 	friend struct SaveAccess;
+
+	/** A track that was cut in two for a switch. */
+	struct Split {
+		SectionID whole = INVALID_ID;
+		SectionID first = INVALID_ID;
+		SectionID second = INVALID_ID;
+		double at = 0; ///< Distance along the whole.
+		double length = 0;
+	};
 
 	/** Something that can be undone. */
 	struct Edit {
@@ -188,6 +226,13 @@ private:
 		std::map<SectionID, std::pair<double, double>> levelled; ///< Changed distances of sections that are both removed and added.
 		std::map<FacilityID, Facility> added_facilities;
 		std::map<FacilityID, Facility> removed_facilities;
+		std::map<SignalID, Signal> added_signals;
+		std::map<SignalID, Signal> removed_signals;
+		std::vector<Split> splits;
+		/** Places before a split, to bring them back exactly. */
+		std::map<TrainID, Train> old_trains;
+		std::map<FacilityID, Facility> old_facilities;
+		std::map<SignalID, Signal> old_signals;
 		Money cost = 0;
 		bool brush = false;
 	};
@@ -209,21 +254,25 @@ private:
 	uint32_t next_id = 1;
 	std::set<TreeID> felled;
 	std::map<TrainID, Train> trains;
+	std::map<SignalID, Signal> signals;
+	Network network; ///< Follows from the tracks and signals, so it is not saved.
 	uint32_t revision = 1;
 
 	std::vector<Edit> undo_stack;
 	std::vector<Edit> redo_stack;
 
-	void ApplyEdit(const Edit &edit, bool forward);
+	void ApplyEdit(Edit &edit, bool forward);
+	void MoveToParts(const Split &split);
+	void SplitSection(Edit &edit, TrackJoin &on, TrackJoin *other, NodeID node);
+	void UpdateNetwork() { this->network = BuildNetwork(this->sections, this->nodes, this->signals); }
 	void Commit(Edit &&edit);
 	bool Blocked(const Edit &edit, bool forward) const;
-	bool LinesAreShared() const;
 	void AddSection(SectionID id, const TrackSection &section);
 	void RemoveSection(SectionID id);
 	void ChangeLock(int x, int z, int change);
 	void ChangeLocks(const TrackSection &section, int change);
 	void LockBuildings();
-	void UpdateRoutes();
+	void ShiftRoutes(const Edit &edit, bool forward);
 	Company &Owner(CompanyID company) { return this->companies.at(company - 1u); }
 	void Book(CompanyID company, LedgerKind kind, Money amount);
 	void AddNews(NewsType type, CompanyID company, std::string place, Money amount = 0, CargoType cargo = CargoType::Grain);
@@ -234,9 +283,13 @@ private:
 	void TickIndustry(Industry &industry, uint32_t index);
 	void TickIndustries();
 	void TickMonth();
-	void TickTrain(Train &train);
+	enum class Movement : uint8_t { Going, Arrived, Waiting, NoWay };
+	Movement MoveTrain(TrainID id, Train &train, const std::vector<FacilityID> &facilities, bool line_end);
+	void TickTestTrain(TrainID id, Train &train);
+	void TickTrain(TrainID id, Train &train);
 	void Arrive(Train &train, FacilityID id);
 	bool HandleCargo(Train &train);
+	void PutInDepot(Train &train, FacilityID depot);
 	void PayDelivery(Train &train);
 
 	CommandResult Run(const BuildTrack &command, CompanyID company);
@@ -253,6 +306,9 @@ private:
 	CommandResult Run(const SkipOrder &command, CompanyID company);
 	CommandResult Run(const SendToDepot &command, CompanyID company);
 	CommandResult Run(const FoundCompany &command, CompanyID company);
+	CommandResult Run(const BuildSignals &command, CompanyID company);
+	CommandResult Run(const RemoveSignal &command, CompanyID company);
+	CommandResult Run(const TurnTrain &command, CompanyID company);
 	CommandResult Run(const UndoEdit &command, CompanyID company);
 	CommandResult Run(const RedoEdit &command, CompanyID company);
 };

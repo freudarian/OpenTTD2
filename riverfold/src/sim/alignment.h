@@ -126,8 +126,16 @@ public:
 	explicit Alignment(std::vector<ControlPoint> points, std::optional<double> start_grade = {}, std::optional<double> end_grade = {}, std::vector<Levelling> levellings = {});
 
 	bool IsValid() const { return !this->elements.empty(); }
-	double HorizontalLength() const { return this->horizontal_length; }
-	double Length() const { return this->distances.empty() ? 0 : this->distances.back(); }
+	double HorizontalLength() const { return this->window_length; }
+	double Length() const { return this->length; }
+
+	/**
+	 * The stretch between two stations. It keeps exactly the same shape, so a track can be split for a switch.
+	 * Stations and distances start again at 0. The handles, corners and levellings stay those of the whole track.
+	 */
+	Alignment Part(double from, double to) const;
+	double Offset() const { return this->window_start; } ///< Station of the whole track where this part starts.
+	double WholeLength() const { return this->horizontal_length; }
 
 	TrackPose AtStation(double station) const;
 	TrackPose AtDistance(double distance) const { return this->AtStation(this->StationFromDistance(distance)); }
@@ -154,12 +162,17 @@ private:
 	std::vector<Levelling> levellings;
 	std::vector<double> distances; ///< Distance at each multiple of table_step.
 	double table_step = 1;
-	double horizontal_length = 0;
+	double horizontal_length = 0; ///< Of the whole track.
+	double window_start = 0;      ///< The part that this is.
+	double window_length = 0;
+	double window_distance = 0;   ///< Distance where the part starts.
+	double length = 0;
 	bool overlaps = false;
 
 	void BuildHorizontal();
 	void BuildVertical(std::optional<double> start_grade, std::optional<double> end_grade);
 	void BuildDistances();
+	double WholeDistance(double station) const;
 	void EvaluateHeight(double station, double &height, double &grade) const;
 };
 

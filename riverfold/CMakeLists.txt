@@ -17,6 +17,9 @@ add_library(riverfold_sim STATIC
     src/sim/economy.h
     src/sim/land.cpp
     src/sim/land.h
+    src/sim/movement.cpp
+    src/sim/network.cpp
+    src/sim/network.h
     src/sim/operations.cpp
     src/sim/planner.cpp
     src/sim/planner.h
@@ -41,7 +44,7 @@ else()
 endif()
 
 enable_testing()
-add_executable(riverfold_tests tests/main.cpp tests/test.h tests/geometry_tests.cpp tests/map_tests.cpp tests/world_tests.cpp tests/income_tests.cpp tests/economy_tests.cpp)
+add_executable(riverfold_tests tests/main.cpp tests/test.h tests/geometry_tests.cpp tests/map_tests.cpp tests/world_tests.cpp tests/income_tests.cpp tests/economy_tests.cpp tests/rail_tests.cpp)
 target_link_libraries(riverfold_tests PRIVATE riverfold_sim)
 
 # The income test runs the original function, taken from the OpenTTD source in this repository.

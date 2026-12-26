@@ -144,6 +144,13 @@ struct FacilityModel {
 };
 /** Model of a station or depot, which follows its track. */
 FacilityModel BuildFacilityModel(const World &world, const Facility &facility);
+/** Model of the masts of a signal, without the lamps. */
+FacilityModel BuildSignalModel(const World &world, const Signal &signal);
+/** Place of the lamp for trains in one direction, looking at them. */
+Frame SignalLamp(const World &world, const Signal &signal, bool reversed, bool green);
+MeshData BuildLamp(bool green);
+/** Levers and marks at a switch. */
+MeshData BuildSwitchStand(const World &world, NodeID node);
 /** Heap of grain that waits at a station, or nothing. */
 MeshData BuildGrainHeap(const World &world, const Facility &facility);
 

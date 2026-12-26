@@ -231,6 +231,14 @@ private:
 	size_t count = 0;
 	double step = 1;
 	std::vector<TrackPose> poses;
+	int switches = 0;
+	bool start_switch = false;
+	bool end_switch = false;
+	double start_apart = 0; ///< Up to this station the track runs beside the one it leaves.
+	double end_apart = 0;   ///< The same, counted from the end.
+	double start_wide = 0;  ///< Up to this station they share an embankment.
+	double end_wide = 0;
+	std::vector<Vec2> level_crossings;
 	std::vector<uint8_t> force_bridge;
 	std::vector<uint8_t> force_tunnel;
 
@@ -247,25 +255,45 @@ private:
 	{
 		TrackDraft &draft = this->plan.draft;
 		if (draft.points.size() < 2) return true;
+		const bool has_start = draft.start_node != INVALID_ID || draft.start_on.section != INVALID_ID;
+		const bool has_end = draft.end_node != INVALID_ID || draft.end_on.section != INVALID_ID;
 
-		auto connect = [&](NodeID node, size_t end, size_t next) -> std::optional<double> {
-			const std::optional<TrackPose> open = this->world.OpenEnd(node);
+		auto refuse = [&](size_t end, std::string message, std::string fix) {
+			Issue issue{IssueType::Join, 0, 0, this->HandlePos(end)};
+			issue.control = static_cast<int>(end);
+			issue.message = std::move(message);
+			issue.fix = std::move(fix);
+			this->plan.issues.push_back(std::move(issue));
+		};
+		auto connect = [&](NodeID node, const TrackJoin &on, size_t end, size_t next, bool &is_switch) -> std::optional<double> {
+			const std::optional<TrackPose> open = this->world.JoinPose(node, on, draft.points[next].pos);
 			if (!open.has_value()) {
-				Issue issue{IssueType::Join, 0, 0, this->HandlePos(end)};
-				issue.control = static_cast<int>(end);
-				issue.message = "This track end is already connected.";
-				issue.fix = "Start from an open track end, or from free ground.";
-				this->plan.issues.push_back(std::move(issue));
+				refuse(end, "No other track can join here.", "Start from a track end, from the middle of a track, or from free ground.");
 				return {};
 			}
-			const TrackSection &old = *this->world.GetSection(this->world.Nodes().at(node).sections[0]);
+			const SectionID old_id = node != INVALID_ID ? this->world.Nodes().at(node).sections[0] : on.section;
+			const TrackSection &old = *this->world.GetSection(old_id);
 			if (old.owner != this->company) {
-				Issue issue{IssueType::Join, 0, 0, this->HandlePos(end)};
-				issue.control = static_cast<int>(end);
-				issue.message = "This track belongs to another company.";
-				issue.fix = "Keep your own track next to it.";
-				this->plan.issues.push_back(std::move(issue));
+				refuse(end, "This track belongs to another company.", "Keep your own track next to it.");
 				return {};
+			}
+			is_switch = node == INVALID_ID || this->world.Nodes().at(node).sections.size() > 1;
+			if (is_switch) this->switches++;
+			if (node == INVALID_ID) {
+				const double length = old.alignment.Length();
+				if (on.distance < rules::JOINT_SPACING || on.distance > length - rules::JOINT_SPACING) refuse(end, "This is too close to the next joint.", "Join at the joint itself, or 12 m away from it.");
+				for (const auto &[id, f] : this->world.Facilities()) {
+					if (f.section == old_id && on.distance > f.from - 4 && on.distance < f.to + 4) refuse(end, f.name + " is here.", "Place the switch before or after it.");
+				}
+				for (const auto &[id, s] : this->world.Signals()) {
+					if (s.section == old_id && std::abs(on.distance - s.at) < 8) refuse(end, "There is a signal here.", "Place the switch at least 8 m away from it, or remove the signal.");
+				}
+				const double station = old.alignment.StationFromDistance(on.distance);
+				for (double off : {-15.0, 0.0, 15.0}) {
+					if (rf::StructureAt(old.spans, std::clamp(station + off, 0.0, old.alignment.HorizontalLength())) == StructureType::Earth) continue;
+					refuse(end, "A switch cannot be built on a bridge or in a tunnel.", "Place it on solid ground.");
+					break;
+				}
 			}
 			draft.points[end].pos = open->pos.Flat();
 			draft.points[end].height = open->pos.y;
@@ -281,31 +309,28 @@ private:
 				issue.message = Format("The new track leaves the old one at an angle of %.1f degrees.", std::abs(angle) * 180 / PI);
 				issue.fix = "Place the next handle straight ahead of the old track. Snapping does this for you.";
 				this->plan.issues.push_back(std::move(issue));
-			} else if (draft.points.size() > 2 || (draft.start_node == INVALID_ID) != (draft.end_node == INVALID_ID)) {
+			} else if (draft.points.size() > 2 || !(has_start && has_end)) {
 				draft.points[next].pos = draft.points[end].pos + out * Dot(out, to_next);
+				/* Beside the old track, the new one keeps its slope. */
+				if (is_switch && draft.points.size() > 2) draft.points[next].height = open->pos.y + open->grade * std::max(0.0, Dot(out, to_next));
 			}
 			return open->grade;
 		};
 
 		if (draft.start_node != INVALID_ID && draft.start_node == draft.end_node) draft.end_node = INVALID_ID;
-		if (draft.start_node != INVALID_ID) {
-			start_grade = connect(draft.start_node, 0, 1);
+		if (draft.start_node != INVALID_ID) draft.start_on = {};
+		if (draft.end_node != INVALID_ID) draft.end_on = {};
+		if (has_start) {
+			start_grade = connect(draft.start_node, draft.start_on, 0, 1, this->start_switch);
 			if (!start_grade.has_value()) return false;
 		}
-		if (draft.end_node != INVALID_ID) {
-			end_grade = connect(draft.end_node, draft.points.size() - 1, draft.points.size() - 2);
+		if (has_end) {
+			end_grade = connect(draft.end_node, draft.end_on, draft.points.size() - 1, draft.points.size() - 2, this->end_switch);
 			if (!end_grade.has_value()) return false;
 			*end_grade = -*end_grade;
 		}
-		if (draft.start_node != INVALID_ID && draft.end_node != INVALID_ID) {
-			const TrainID a = this->world.TrainOnLine(this->world.Nodes().at(draft.start_node).sections[0]);
-			const TrainID b = this->world.TrainOnLine(this->world.Nodes().at(draft.end_node).sections[0]);
-			if (a != INVALID_ID && b != INVALID_ID && a != b) {
-				Issue issue{IssueType::Join, 0, 0, this->HandlePos(0)};
-				issue.message = "Both lines have a train, and there are no signals yet to keep them apart.";
-				issue.fix = "Sell one of the trains first.";
-				this->plan.issues.push_back(std::move(issue));
-			}
+		if (draft.start_on.section != INVALID_ID && draft.start_on.section == draft.end_on.section && std::abs(draft.start_on.distance - draft.end_on.distance) < 2 * rules::JOINT_SPACING) {
+			refuse(0, "Both ends join the same place.", "Place the second switch further along the track.");
 		}
 		return true;
 	}
@@ -431,6 +456,7 @@ private:
 			Vec3 pos;
 			SectionID section;
 			double station;
+			double heading = 0;
 		};
 		std::unordered_multimap<int64_t, Sample> grid;
 		constexpr double CELL = 5;
@@ -438,11 +464,48 @@ private:
 		auto insert = [&](const Sample &s) { grid.emplace(key(static_cast<int>(std::floor(s.pos.x / CELL)), static_cast<int>(std::floor(s.pos.z / CELL))), s); };
 
 		for (const auto &[id, section] : this->world.Sections()) {
-			for (double s = 0; s <= section.alignment.HorizontalLength(); s += 2) insert({section.alignment.AtStation(s).pos, id, s});
-			insert({section.alignment.AtStation(section.alignment.HorizontalLength()).pos, id, section.alignment.HorizontalLength()});
+			for (double s = 0; s <= section.alignment.HorizontalLength(); s += 2) {
+				const TrackPose pose = section.alignment.AtStation(s);
+				insert({pose.pos, id, s, pose.heading});
+			}
+			const TrackPose last = section.alignment.AtStation(section.alignment.HorizontalLength());
+			insert({last.pos, id, section.alignment.HorizontalLength(), last.heading});
 		}
+		/* Beside a switch, the tracks need some length to get away from each other. */
+		auto nearest = [&](Vec3 p, double reach) {
+			double best = std::numeric_limits<double>::infinity();
+			const int cx = static_cast<int>(std::floor(p.x / CELL)), cz = static_cast<int>(std::floor(p.z / CELL)), n = static_cast<int>(std::ceil(reach / CELL));
+			for (int dz = -n; dz <= n; dz++) {
+				for (int dx = -n; dx <= n; dx++) {
+					auto [begin, end] = grid.equal_range(key(cx + dx, cz + dz));
+					for (auto it = begin; it != end; ++it) {
+						if (std::abs(it->second.pos.y - p.y) < 2) best = std::min(best, Distance(it->second.pos.Flat(), p.Flat()));
+					}
+				}
+			}
+			return best;
+		};
+		for (bool end : {false, true}) {
+			if (!(end ? this->end_switch : this->start_switch)) continue;
+			double &apart = end ? this->end_apart : this->start_apart, &wide = end ? this->end_wide : this->start_wide;
+			const size_t most = std::min<size_t>(this->count, 260);
+			size_t i = 0;
+			while (i < most && nearest(this->poses[end ? this->count - 1 - i : i].pos, rules::TRACK_SPACING) < rules::TRACK_SPACING) i++;
+			apart = this->Station(i);
+			if (i == most) {
+				Issue issue{IssueType::TrackClearance, 0, apart, this->poses[end ? this->count - i : i - 1].pos};
+				issue.message = "The new track does not get away from the old one.";
+				issue.fix = "Bend it to one side, or make it longer.";
+				this->plan.issues.push_back(std::move(issue));
+			}
+			while (i < most && nearest(this->poses[end ? this->count - 1 - i : i].pos, 13) < 13) i += 4;
+			wide = this->Station(i);
+		}
+
 		for (size_t i = 0; i < this->count; i += 2) insert({this->poses[i].pos, INVALID_ID, this->Station(i)});
 
+		constexpr double LEVEL = 0.35, MIN_CROSSING = 0.12;
+		bool almost_level = false;
 		std::vector<double> gap(this->count, std::numeric_limits<double>::infinity());
 		for (size_t i = 0; i < this->count; i++) {
 			const Vec3 p = this->poses[i].pos;
@@ -456,6 +519,16 @@ private:
 						if (s.section == INVALID_ID && std::abs(s.station - this->Station(i)) < 30) continue;
 						if (s.section != INVALID_ID && this->IsAtJoin(p, s.section)) continue;
 						const double dy = p.y - s.pos.y;
+						if (s.section != INVALID_ID && std::abs(dy) < 1.5) {
+							if (this->start_switch && this->Station(i) <= this->start_apart) continue;
+							if (this->end_switch && this->plan.alignment.HorizontalLength() - this->Station(i) <= this->end_apart) continue;
+							/* At the same height, tracks can cross each other. */
+							if (std::abs(dy) < LEVEL && std::abs(Sin(s.heading - this->poses[i].heading)) > MIN_CROSSING) {
+								if (this->level_crossings.empty() || Distance(this->level_crossings.back(), p.Flat()) > 8) this->level_crossings.push_back(p.Flat());
+								continue;
+							}
+							if (std::abs(Sin(s.heading - this->poses[i].heading)) > MIN_CROSSING) almost_level = true;
+						}
 						if (std::abs(dy) < std::abs(gap[i])) gap[i] = dy;
 
 						const StructureType other = s.section == INVALID_ID ? StructureType::Earth : rf::StructureAt(this->world.GetSection(s.section)->spans, s.station);
@@ -479,6 +552,7 @@ private:
 			issue.change = std::ceil((rules::TRACK_CLEARANCE - have) * 10) / 10;
 			issue.message = Format("Only %.1f m between this track and the one it crosses. Trains need %.0f m.", have, rules::TRACK_CLEARANCE);
 			issue.fix = Format("%s the track by %.1f m here.", gap[worst] >= 0 ? "Raise" : "Lower", issue.change);
+			if (almost_level && have < 1.5) issue.fix = Format("%s it by %.1f m to cross on the level, or move it %.0f m up or down to cross on a bridge.", gap[worst] >= 0 ? "Lower" : "Raise", have, std::ceil(issue.change));
 			this->plan.issues.push_back(std::move(issue));
 			i = last;
 		}
@@ -664,6 +738,11 @@ private:
 		for (NodeID node : {this->plan.draft.start_node, this->plan.draft.end_node}) {
 			if (node != INVALID_ID && Distance(pos, this->world.Nodes().at(node).pos) < 16) return true;
 		}
+		if (this->start_switch && Distance(pos, this->poses.front().pos.Flat()) < this->start_wide + 16) return true;
+		if (this->end_switch && Distance(pos, this->poses.back().pos.Flat()) < this->end_wide + 16) return true;
+		for (Vec2 crossing : this->level_crossings) {
+			if (Distance(pos, crossing) < 24) return true;
+		}
 		return false;
 	}
 
@@ -736,6 +815,7 @@ private:
 			}
 		}
 		add("Rails and ballast", a.Length(), "m", a.Length() * rules::RAIL_PER_METRE);
+		add("Switches", this->switches, "", static_cast<double>(this->switches * rules::SWITCH_PRICE));
 		add("Bridges", bridge, "m", bridge_cost);
 		add("Tunnels", tunnel, "m", tunnel * rules::TUNNEL_PER_METRE);
 		add("Cuttings", this->plan.cut, "m3", this->plan.cut * rules::EARTH_PER_CUBIC_METRE);
@@ -836,7 +916,11 @@ LevelPlan PlanLevelling(const World &world, SectionID id, double from, double to
 
 	std::vector<Levelling> levellings = a.Levellings();
 	levellings.push_back(level);
+	for (double *station : {&levellings.back().from, &levellings.back().start, &levellings.back().end, &levellings.back().to}) *station += a.Offset();
 	plan.alignment = Alignment(section.draft.points, section.start_grade, section.end_grade, std::move(levellings));
+	if (a.HorizontalLength() != a.WholeLength()) plan.alignment = plan.alignment.Part(a.Offset(), a.Offset() + a.HorizontalLength());
+	plan.from = level.from;
+	plan.to = level.to;
 
 	/* Trains on tracks above or below still need their space. */
 	const Vec3 centre = a.AtStation((from + to) / 2).pos;

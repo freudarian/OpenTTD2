@@ -33,7 +33,7 @@ struct Input {
 	bool IsPressed(int key) const { return this->pressed.contains(key); }
 };
 
-enum class Tool { Select, Track, Station, Depot, Raise, Lower, Smooth, Flatten, Slope, Demolish, Count };
+enum class Tool { Select, Track, Station, Depot, Raise, Lower, Smooth, Flatten, Slope, Demolish, Signal, Count };
 
 /** Panel at the left. */
 enum class SidePanel { None, Ledger, News, NewGame, Help };
@@ -102,7 +102,8 @@ private:
 
 	Camera view, shown_view;
 	FollowMode follow = FollowMode::Free;
-	double trackside_at = -1; ///< Route distance of the trackside camera.
+	std::optional<double> trackside_at; ///< Place on the route of the trackside camera.
+	TrackPose trackside_pose;
 	Vec3 eye;
 	Daylight daylight = Daylight::Noon;
 
@@ -128,6 +129,12 @@ private:
 	TrainID selected_train = INVALID_ID;
 	FacilityDraft facility_draft;
 	FacilityPlan facility_plan;
+	BuildSignals signal_draft;
+	std::string signal_error;
+	bool signal_shown = false;
+	bool signal_both = false;     ///< For trains from both sides.
+	bool signal_repeat = false;
+	double signal_spacing = 200;
 	FacilityDraft last_facility_draft;
 	uint64_t last_facility_state = 0;
 	bool facility_shown = false;
@@ -187,7 +194,18 @@ private:
 
 	std::optional<Vec3> PickGround() const;
 	void Ray(Vec3 &origin, Vec3 &direction) const;
-	NodeID FindOpenNode(Vec3 pos) const;
+	/** Place on the tracks where a new track can start or end. */
+	struct Join {
+		NodeID node = INVALID_ID;
+		TrackJoin on;
+		bool Found() const { return this->node != INVALID_ID || this->on.section != INVALID_ID; }
+		bool operator==(const Join &) const = default;
+	};
+	Join FindJoin(Vec3 pos) const;
+	/** Closest place on a track, no farther than the reach. */
+	TrackJoin FindTrack(Vec3 pos, double reach) const;
+	void UpdateSignalTool();
+	void SignalToolPanel(double x, double &y, double width);
 	SectionID FindSection(Vec3 pos) const;
 	FacilityID FindFacility(Vec3 pos) const;
 	TrainID FindTrain(Vec3 pos) const;
