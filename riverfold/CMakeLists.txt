@@ -26,6 +26,9 @@ add_library(riverfold_sim STATIC
     src/sim/industry_types.h
     src/sim/land.cpp
     src/sim/land.h
+    src/sim/movement.cpp
+    src/sim/network.cpp
+    src/sim/network.h
     src/sim/map_places.cpp
     src/sim/map_plan.cpp
     src/sim/map_plan.h
@@ -73,7 +76,7 @@ target_link_libraries(riverfold_sim PUBLIC Threads::Threads)
 target_compile_features(riverfold_sim PUBLIC cxx_std_20)
 if(MSVC)
     # /fp:precise keeps the simulation repeatable; /EHsc- matches the engine build.
-    target_compile_options(riverfold_sim PRIVATE /W4 /fp:precise /utf-8)
+    target_compile_options(riverfold_sim PRIVATE /W4 /wd4458 /fp:precise /utf-8)
 else()
     target_compile_options(riverfold_sim PRIVATE -Wall -Wextra -ffp-contract=off)
 endif()
@@ -83,7 +86,7 @@ add_executable(riverfold_map tools/map_picture.cpp)
 target_link_libraries(riverfold_map PRIVATE riverfold_sim)
 
 enable_testing()
-add_executable(riverfold_tests tests/main.cpp tests/test.h tests/geometry_tests.cpp tests/map_tests.cpp tests/generation_tests.cpp tests/world_tests.cpp tests/income_tests.cpp tests/economy_tests.cpp tests/mechanics_tests.cpp tests/town_tests.cpp tests/traffic_tests.cpp)
+add_executable(riverfold_tests tests/main.cpp tests/test.h tests/geometry_tests.cpp tests/map_tests.cpp tests/generation_tests.cpp tests/world_tests.cpp tests/income_tests.cpp tests/economy_tests.cpp tests/mechanics_tests.cpp tests/town_tests.cpp tests/traffic_tests.cpp tests/rail_tests.cpp)
 target_link_libraries(riverfold_tests PRIVATE riverfold_sim)
 
 # The income test runs the original function, taken from the OpenTTD source in this repository.

@@ -236,6 +236,13 @@ std::vector<uint8_t> DrawIcon(Icon icon, int size)
 			c.Stroke({{13.5, 12}, {13.5, 22.4}}, 1.4, STEEL);
 			c.Shape({{2, 12.5}, {5.5, 6}, {26.5, 6}, {30, 12.5}}, COPPER);
 			break;
+		case Icon::Signal:
+			c.Stroke({{16, 29}, {16, 16}}, 2.4, STEEL);
+			c.Box(11, 27, 21, 30, GREY, 1.4);
+			c.Shape({{11, 3}, {21, 3}, {23, 6}, {23, 17}, {21, 20}, {11, 20}, {9, 17}, {9, 6}}, DARK);
+			c.Circle({16, 7.8}, 3.2, {120, 40, 34});
+			c.Circle({16, 15.2}, 3.6, GREEN);
+			break;
 		case Icon::Depot:
 			DrawDepot(c);
 			break;

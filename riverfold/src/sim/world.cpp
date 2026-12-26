@@ -162,6 +162,36 @@ std::optional<TrackPose> World::OpenEnd(NodeID id) const
 	return pose;
 }
 
+std::optional<TrackPose> World::JoinPose(NodeID node, const TrackJoin &on, Vec2 towards) const
+{
+	auto turn = [](TrackPose pose) {
+		pose.heading = WrapAngle(pose.heading + PI);
+		pose.grade = -pose.grade;
+		pose.curvature = -pose.curvature;
+		return pose;
+	};
+	TrackPose pose;
+	if (node == INVALID_ID) {
+		const TrackSection *s = this->GetSection(on.section);
+		if (s == nullptr) return {};
+		pose = s->alignment.AtDistance(on.distance);
+	} else {
+		auto it = this->nodes.find(node);
+		if (it == this->nodes.end()) return {};
+		if (it->second.sections.size() == 1) return this->OpenEnd(node);
+		const TrackSection &s = this->sections.at(it->second.sections[0]);
+		pose = s.alignment.AtStation(s.end == node ? s.alignment.HorizontalLength() : 0);
+	}
+	if (Dot(FromHeading(pose.heading), towards - pose.pos.Flat()) < 0) pose = turn(pose);
+	if (node != INVALID_ID) {
+		/* There is room for a few tracks at each side. */
+		const auto &ends = this->network.nodes.at(node);
+		const auto beside = std::count_if(ends.begin(), ends.end(), [&pose](const TrackEnd &e) { return Dot(FromHeading(e.heading), FromHeading(pose.heading)) > 0; });
+		if (static_cast<size_t>(beside) >= rules::MAX_BRANCHES) return {};
+	}
+	return pose;
+}
+
 std::vector<uint32_t> World::SamplesUnder(const TrackSection &section) const
 {
 	/* Mark each sample once, however many points of the track are close to it. */
@@ -212,8 +242,9 @@ void World::AddSection(SectionID id, const TrackSection &section)
 		n.sections.push_back(id);
 		std::sort(n.sections.begin(), n.sections.end());
 	};
-	connect(section.start, section.draft.points.front().pos, section.alignment.AtStation(0).pos.y);
-	connect(section.end, section.draft.points.back().pos, section.alignment.AtStation(section.alignment.HorizontalLength()).pos.y);
+	const Vec3 from = section.alignment.AtStation(0).pos, to = section.alignment.AtStation(section.alignment.HorizontalLength()).pos;
+	connect(section.start, from.Flat(), from.y);
+	connect(section.end, to.Flat(), to.y);
 	this->sections.emplace(id, section);
 	const auto [low, high] = BoxAround(section.alignment);
 	this->section_index.Add(id, low, high);
@@ -236,8 +267,96 @@ void World::RemoveSection(SectionID id)
 	this->sections.erase(it);
 }
 
-void World::ApplyEdit(const Edit &edit, bool forward)
+/** Trains, stations and signals on a track that was cut in two now belong to one of the parts. */
+void World::MoveToParts(const Split &split)
 {
+	for (auto &[id, f] : this->facilities) {
+		if (f.section != split.whole) continue;
+		const bool second = f.from >= split.at;
+		f.section = second ? split.second : split.first;
+		if (!second) continue;
+		f.from -= split.at;
+		f.to -= split.at;
+	}
+	for (auto &[id, s] : this->signals) {
+		if (s.section != split.whole) continue;
+		const bool second = s.at >= split.at;
+		s.section = second ? split.second : split.first;
+		if (second) s.at -= split.at;
+	}
+	for (auto &[id, t] : this->trains) {
+		for (size_t i = 0; i < t.route.size(); i++) {
+			const RouteLeg leg = t.route[i];
+			if (leg.section != split.whole) continue;
+			const double rest = split.length - split.at;
+			t.route[i] = leg.reversed ? RouteLeg{split.second, true, leg.start, rest} : RouteLeg{split.first, false, leg.start, split.at};
+			t.route.insert(t.route.begin() + static_cast<ptrdiff_t>(i) + 1, leg.reversed ? RouteLeg{split.first, true, leg.start + rest, split.at} : RouteLeg{split.second, false, leg.start + split.at, rest});
+			i++;
+		}
+		TrimRoute(t, 0);
+	}
+}
+
+/** Prepare to cut a track in two at the place of a switch. */
+void World::SplitSection(Edit &edit, TrackJoin &on, TrackJoin *other, NodeID node)
+{
+	/* The same track can be cut a second time in one edit, for a passing loop. */
+	auto part = edit.added.find(on.section);
+	const TrackSection whole = part != edit.added.end() ? part->second : this->sections.at(on.section);
+	const Split split{on.section, this->next_id, this->next_id + 1, on.distance, whole.alignment.Length()};
+	this->next_id += 2;
+	if (part != edit.added.end()) {
+		edit.added.erase(part);
+	} else {
+		edit.removed.emplace(on.section, whole);
+	}
+	const double station = whole.alignment.StationFromDistance(on.distance), length = whole.alignment.HorizontalLength();
+	TrackSection first = whole, second = whole;
+	first.end = second.start = node;
+	first.alignment = whole.alignment.Part(0, station);
+	second.alignment = whole.alignment.Part(station, length);
+	first.spans.clear();
+	second.spans.clear();
+	for (const StructureSpan &span : whole.spans) {
+		if (span.from < station) first.spans.push_back({span.type, span.from, std::min(span.to, station)});
+		if (span.to > station) second.spans.push_back({span.type, std::max(0.0, span.from - station), span.to - station});
+	}
+	edit.added.emplace(split.first, std::move(first));
+	edit.added.emplace(split.second, std::move(second));
+	edit.splits.push_back(split);
+	if (other == nullptr || other->section != on.section) return;
+	const bool after = other->distance >= on.distance;
+	other->section = after ? split.second : split.first;
+	if (after) other->distance -= on.distance;
+}
+
+void World::ApplyEdit(Edit &edit, bool forward)
+{
+	if (!edit.splits.empty() || !edit.levelled.empty()) {
+		if (forward) {
+			edit.old_trains = this->trains;
+			edit.old_facilities = this->facilities;
+			edit.old_signals = this->signals;
+			this->ShiftRoutes(edit, true);
+			for (const Split &split : edit.splits) this->MoveToParts(split);
+		} else {
+			/* Nothing moves between an edit and its undo. */
+			for (auto &[id, t] : this->trains) {
+				auto it = edit.old_trains.find(id);
+				if (it == edit.old_trains.end()) continue; // Bought since then, and still in its depot.
+				const Train &old = it->second;
+				t.route = old.route;
+				t.position = old.position;
+				t.limit = t.direction == old.direction ? old.limit : t.Leading();
+			}
+			for (auto &[id, f] : this->facilities) {
+				if (auto old = edit.old_facilities.find(id); old != edit.old_facilities.end()) f = old->second;
+			}
+			for (auto &[id, s] : this->signals) {
+				if (auto old = edit.old_signals.find(id); old != edit.old_signals.end()) s = old->second;
+			}
+		}
+	}
 	for (const auto &[id, section] : forward ? edit.removed : edit.added) this->RemoveSection(id);
 	for (const auto &[id, road] : forward ? edit.removed_roads : edit.added_roads) this->RemoveRoad(id);
 	if (forward) {
@@ -277,8 +396,15 @@ void World::ApplyEdit(const Edit &edit, bool forward)
 		this->terrain.Touch(block % this->terrain.BlocksX() * Terrain::CHUNK_CELLS + 32, block / this->terrain.BlocksX() * Terrain::CHUNK_CELLS + 32);
 	}
 	this->Book(edit.company, LedgerKind::Construction, forward ? -edit.cost : edit.cost);
-	if (!edit.brush) this->revision++;
-	this->UpdateRoutes();
+	for (const auto &[id, s] : forward ? edit.removed_signals : edit.added_signals) this->signals.erase(id);
+	for (const auto &[id, s] : forward ? edit.added_signals : edit.removed_signals) this->signals.emplace(id, s);
+	if (edit.brush) return;
+	this->revision++;
+	if (edit.added.empty() && edit.removed.empty() && edit.added_signals.empty() && edit.removed_signals.empty()) return; // Towns build all the time.
+	this->UpdateNetwork();
+	for (auto &[id, t] : this->trains) {
+		if (t.depot != INVALID_ID && this->facilities.contains(t.depot) && !this->sections.contains(t.route.front().section)) this->PutInDepot(t, t.depot);
+	}
 }
 
 /** Carry out a new edit and remember it for undo. */
@@ -305,15 +431,21 @@ void World::Commit(Edit &&edit)
 	this->redo_stack.clear();
 }
 
-void World::UpdateRoutes()
+/** Distances beyond a stretch that was levelled change a little. */
+void World::ShiftRoutes(const Edit &edit, bool forward)
 {
-	for (auto &[id, t] : this->trains) {
-		/* Hold on to a section under the train, and trace the rest again. */
-		const SectionID anchor = OccupiedSections(t).front();
-		const RouteLeg old = *std::find_if(t.route.begin(), t.route.end(), [anchor](const RouteLeg &l) { return l.section == anchor; });
-		t.route = TraceRoute(*this, anchor, old.reversed);
-		const RouteLeg now = *std::find_if(t.route.begin(), t.route.end(), [anchor](const RouteLeg &l) { return l.section == anchor; });
-		t.position = std::min(t.position + now.start - old.start, t.RouteLength());
+	for (const auto &[id, range] : edit.levelled) {
+		const double change = (edit.added.at(id).alignment.Length() - edit.removed.at(id).alignment.Length()) * (forward ? 1 : -1);
+		for (auto &[train_id, t] : this->trains) {
+			TrimRoute(t, 0);
+			const std::vector<TrackHold> under = HoldsBetween(t, t.Trailing(), t.limit);
+			for (RouteLeg &leg : t.route) {
+				if (leg.section != id) continue;
+				const bool after = std::any_of(under.begin(), under.end(), [&, section = id](const TrackHold &h) { return h.section == section && h.from >= range.second; });
+				if (after != leg.reversed) leg.start -= change;
+				leg.length += change;
+			}
+		}
 	}
 }
 
@@ -322,37 +454,25 @@ bool World::Blocked(const Edit &edit, bool forward) const
 {
 	const auto &gone = forward ? edit.removed : edit.added;
 	for (const auto &[id, t] : this->trains) {
-		for (SectionID section : OccupiedSections(t)) {
-			if (!gone.contains(section)) continue;
-			auto level = edit.levelled.find(section);
-			if (level == edit.levelled.end()) return true;
-			/* This track only changes in one place. */
-			const RouteLeg &leg = *std::find_if(t.route.begin(), t.route.end(), [section](const RouteLeg &l) { return l.section == section; });
-			double head = t.position - leg.start, tail = head - t.Length();
-			if (leg.reversed) {
-				std::swap(head, tail);
-				head = leg.length - head;
-				tail = leg.length - tail;
+		for (const TrackHold &h : HeldTrack(t)) {
+			if (!gone.contains(h.section)) continue;
+			if (auto level = edit.levelled.find(h.section); level != edit.levelled.end()) {
+				/* This track only changes in one place. */
+				if (h.to > level->second.first - 2 && h.from < level->second.second + 2) return true;
+				continue;
 			}
-			if (head > level->second.first - 2 && tail < level->second.second + 2) return true;
+			bool part = false;
+			for (const Split &split : edit.splits) {
+				if (h.section == split.whole && h.from < split.at + 5 && h.to > split.at - 5) return true;
+				part |= h.section == split.whole || h.section == split.first || h.section == split.second;
+			}
+			if (!part || (!forward && !edit.old_trains.contains(id))) return true;
 		}
 	}
 	for (const auto &[id, f] : forward ? edit.removed_facilities : edit.added_facilities) {
-		if (f.IsOnRoad() ? std::any_of(this->road_vehicles.begin(), this->road_vehicles.end(), [facility = id](const auto &v) { return v.second.depot == facility || v.second.at_station == facility; }) : this->TrainAt(f) != INVALID_ID) return true;
+		if (f.IsOnRoad() ? std::any_of(this->road_vehicles.begin(), this->road_vehicles.end(), [facility = id](const auto &v) { return v.second.depot == facility || v.second.at_station == facility; }) : this->TrainAt(id) != INVALID_ID) return true;
 	}
 	return !this->RoadInUse(forward ? edit.removed_roads : edit.added_roads, forward ? edit.added_roads : edit.removed_roads).empty();
-}
-
-/** Can two trains meet on the same line? */
-bool World::LinesAreShared() const
-{
-	std::set<SectionID> seen;
-	for (const auto &[id, t] : this->trains) {
-		for (const RouteLeg &leg : t.route) {
-			if (!seen.insert(leg.section).second) return true;
-		}
-	}
-	return false;
 }
 
 CommandResult World::Execute(const Command &command, CompanyID company)
@@ -367,23 +487,28 @@ CommandResult World::Run(const BuildTrack &command, CompanyID company)
 	if (!plan.CanBuild()) return {plan.issues.empty() ? "This track cannot be built." : plan.issues.front().message};
 
 	const SectionID id = this->next_id++;
+	Edit edit;
 	TrackSection section;
 	section.owner = company;
 	section.start = plan.draft.start_node != INVALID_ID ? plan.draft.start_node : this->next_id++;
 	section.end = plan.draft.end_node != INVALID_ID ? plan.draft.end_node : this->next_id++;
-	if (plan.draft.start_node != INVALID_ID) section.start_grade = this->OpenEnd(plan.draft.start_node)->grade;
-	if (plan.draft.end_node != INVALID_ID) section.end_grade = -this->OpenEnd(plan.draft.end_node)->grade;
+	const std::vector<ControlPoint> &points = plan.alignment.Points();
+	if (const auto pose = this->JoinPose(plan.draft.start_node, plan.draft.start_on, points[1].pos); pose.has_value()) section.start_grade = pose->grade;
+	if (const auto pose = this->JoinPose(plan.draft.end_node, plan.draft.end_on, points[points.size() - 2].pos); pose.has_value()) section.end_grade = -pose->grade;
+	if (plan.draft.start_on.section != INVALID_ID) this->SplitSection(edit, plan.draft.start_on, &plan.draft.end_on, section.start);
+	if (plan.draft.end_on.section != INVALID_ID) this->SplitSection(edit, plan.draft.end_on, nullptr, section.end);
+	plan.draft.start_on = plan.draft.end_on = {};
 	section.draft = std::move(plan.draft);
 	section.spans = std::move(plan.spans);
 	section.alignment = std::move(plan.alignment);
 
-	Edit edit;
 	edit.terrain = std::move(plan.terrain);
 	edit.trees = std::move(plan.trees);
 	edit.added.emplace(id, std::move(section));
 	edit.company = company;
 	edit.cost = this->mode == GameMode::Creative ? 0 : plan.total;
 	const Money cost = edit.cost;
+	if (this->Blocked(edit, true)) return {"A train is in the way of the switch. Try again when it has passed."};
 	this->Commit(std::move(edit));
 	return {{}, cost, id};
 }
@@ -440,6 +565,9 @@ CommandResult World::Run(const DemolishTrack &command, CompanyID company)
 	Edit edit;
 	edit.company = company;
 	edit.removed.emplace(command.section, *section);
+	for (const auto &[id, s] : this->signals) {
+		if (s.section == command.section) edit.removed_signals.emplace(id, s);
+	}
 	if (this->Blocked(edit, true)) return {"A train is on this track. Move or remove it first."};
 	const Money cost = this->mode == GameMode::Creative ? 0 : this->Inflated(static_cast<Money>(std::llround(section->alignment.Length() * rules::DEMOLITION_PER_METRE)));
 	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
@@ -452,10 +580,6 @@ bool World::Undo(CompanyID company)
 {
 	if (!this->CanUndo(company) || this->Blocked(this->undo_stack.back(), false)) return false;
 	this->ApplyEdit(this->undo_stack.back(), false);
-	if (this->LinesAreShared()) {
-		this->ApplyEdit(this->undo_stack.back(), true);
-		return false;
-	}
 	this->redo_stack.push_back(std::move(this->undo_stack.back()));
 	this->undo_stack.pop_back();
 	return true;
@@ -466,10 +590,6 @@ bool World::Redo(CompanyID company)
 	if (!this->CanRedo(company) || this->Blocked(this->redo_stack.back(), true)) return false;
 	if (!this->CanPay(company, this->redo_stack.back().cost)) return false;
 	this->ApplyEdit(this->redo_stack.back(), true);
-	if (this->LinesAreShared()) {
-		this->ApplyEdit(this->redo_stack.back(), false);
-		return false;
-	}
 	this->undo_stack.push_back(std::move(this->redo_stack.back()));
 	this->redo_stack.pop_back();
 	return true;
@@ -485,6 +605,112 @@ CommandResult World::Run(const RedoEdit &, CompanyID company)
 {
 	if (this->Redo(company)) return {};
 	return {this->CanRedo(company) ? "This is not possible now." : "There is nothing to redo."};
+}
+
+/* ---- Signals. ---- */
+
+SignalID World::SignalNear(SectionID section, double distance, double reach) const
+{
+	SignalID best = INVALID_ID;
+	for (const auto &[id, s] : this->signals) {
+		if (s.section != section || std::abs(s.at - distance) >= reach) continue;
+		reach = std::abs(s.at - distance);
+		best = id;
+	}
+	return best;
+}
+
+std::string World::CheckSignal(SectionID id, double distance, CompanyID company, SignalID replaced) const
+{
+	const TrackSection *s = this->GetSection(id);
+	if (s == nullptr) return "Signals stand along a track.";
+	if (s->owner != company) return "This track belongs to another company.";
+	const double length = s->alignment.Length();
+	if (!(distance >= 0 && distance <= length)) return "Signals stand along a track.";
+	if (StructureAt(s->spans, s->alignment.StationFromDistance(distance)) == StructureType::Tunnel) return "Signals cannot stand in a tunnel.";
+	const TrackEnd &start = *this->network.EndAt(s->start, id), &end = *this->network.EndAt(s->end, id);
+	if (distance < start.clear + 5 || distance > length - end.clear - 5) return "This is too close to the end of the track or to a switch. Trains that wait here must leave room for others.";
+	for (const Crossing &c : this->network.crossings) {
+		for (const Crossing::Leg &leg : c.legs) {
+			if (leg.section == id && distance > leg.from - 5 && distance < leg.to + 5) return "This is too close to a crossing.";
+		}
+	}
+	for (const auto &[f_id, f] : this->facilities) {
+		if (f.section == id && distance > f.from && distance < f.to) return f.name + " is here. Place the signal before or after it.";
+	}
+	for (const auto &[other_id, other] : this->signals) {
+		if (other_id != replaced && other.section == id && std::abs(other.at - distance) < rules::SIGNAL_SPACING) return "There is already a signal here.";
+	}
+	return {};
+}
+
+CommandResult World::Run(const BuildSignals &command, CompanyID company)
+{
+	if (command.type >= SignalType::End || command.faces < 1 || command.faces > 3 || !(command.spacing == 0 || (command.spacing >= rules::SIGNAL_SPACING && command.spacing <= 2000))) return {"This signal is not possible."};
+	const TrackSection *section = this->GetSection(command.section);
+	if (section == nullptr) return {"Signals stand along a track."};
+	Edit edit;
+	edit.company = company;
+	uint32_t id = INVALID_ID;
+	int count = 0;
+	auto place = [&](SectionID on, double at, uint8_t faces) -> std::string {
+		const SignalID old = this->SignalNear(on, at, rules::SIGNAL_SPACING);
+		if (old != INVALID_ID) at = this->signals.at(old).at;
+		std::string error = this->CheckSignal(on, at, company, old);
+		if (!error.empty()) return error;
+		id = old != INVALID_ID ? old : this->next_id++;
+		if (edit.added_signals.contains(id)) return {};
+		if (old != INVALID_ID) edit.removed_signals.emplace(old, this->signals.at(old));
+		edit.added_signals.emplace(id, Signal{company, on, at, command.type, faces});
+		count++;
+		return {};
+	};
+	if (command.spacing == 0) {
+		if (const std::string error = place(command.section, command.distance, command.faces); !error.empty()) return {error};
+	} else {
+		/* As when signals are dragged in OpenTTD, up to the next switches at both sides. */
+		std::string error = place(command.section, command.distance, command.faces);
+		for (bool back : {false, true}) {
+			SectionID on = command.section;
+			bool reversed = back;
+			double at = back ? section->alignment.Length() - command.distance : command.distance;
+			std::set<SectionID> seen;
+			while (seen.insert(on).second) {
+				const TrackSection &s = this->sections.at(on);
+				const double length = s.alignment.Length();
+				for (at += command.spacing; at < length; at += command.spacing) {
+					const bool turned = reversed != back;
+					const uint8_t faces = turned && command.faces != FACES_BOTH ? static_cast<uint8_t>(FACES_BOTH - command.faces) : command.faces;
+					(void)place(on, reversed ? length - at : at, faces);
+				}
+				at -= command.spacing + length;
+				const NodeID node = reversed ? s.start : s.end;
+				const auto &ends = this->network.nodes.at(node);
+				if (ends.size() != 2) break;
+				const TrackEnd &next = ends[0].section == on ? ends[1] : ends[0];
+				on = next.section;
+				reversed = next.at_end;
+			}
+		}
+		if (count == 0) return {error};
+	}
+	const Money cost = this->mode == GameMode::Creative ? 0 : count * rules::SIGNAL_PRICE;
+	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
+	edit.cost = cost;
+	this->Commit(std::move(edit));
+	return {{}, cost, id};
+}
+
+CommandResult World::Run(const RemoveSignal &command, CompanyID company)
+{
+	auto it = this->signals.find(command.signal);
+	if (it == this->signals.end()) return {"There is no signal here."};
+	if (it->second.owner != company) return {"This signal belongs to another company."};
+	Edit edit;
+	edit.company = company;
+	edit.removed_signals.emplace(*it);
+	this->Commit(std::move(edit));
+	return {};
 }
 
 } // namespace rf

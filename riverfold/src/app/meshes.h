@@ -118,12 +118,12 @@ MeshData BuildPlanRibbon(const TrackPlan &plan);
 MeshData BuildEarthworkOverlay(const World &world, const std::vector<TerrainChange> &changes);
 
 /** Models of vehicles. The origin is on top of the rails, between the bogies, with z forward. */
-struct VehicleModel {
+struct VehicleMeshes {
 	MeshData paint;
 	MeshData metal;
 	MeshData load; ///< Full load of a wagon. It sinks into the wagon when there is less.
 };
-VehicleModel BuildVehicleBody(VehicleKind kind);
+VehicleMeshes BuildVehicleBody(VehicleKind kind);
 MeshData BuildBogie();    ///< Origin on top of the rails below the pivot.
 MeshData BuildWheelset(); ///< Origin in the middle of the axle, which lies along x.
 constexpr double WHEEL_RADIUS = 0.46;
@@ -144,6 +144,13 @@ struct FacilityModel {
 };
 /** Model of a station or depot, which follows its track. */
 FacilityModel BuildFacilityModel(const World &world, const Facility &facility);
+/** Model of the masts of a signal, without the lamps. */
+FacilityModel BuildSignalModel(const World &world, const Signal &signal);
+/** Place of the lamp for trains in one direction, looking at them. */
+Frame SignalLamp(const World &world, const Signal &signal, bool reversed, bool green);
+MeshData BuildLamp(bool green);
+/** Levers and marks at a switch. */
+MeshData BuildSwitchStand(const World &world, NodeID node);
 /** Heap of grain that waits at a station, or nothing. */
 MeshData BuildGrainHeap(const World &world, const Facility &facility);
 

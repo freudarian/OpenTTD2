@@ -45,6 +45,13 @@ namespace rules {
 	constexpr double LATERAL_ACCELERATION = 1.1; ///< m/s2 in a curve, with canted track.
 	constexpr double LINE_SPEED = 100 / 3.6;     ///< m/s
 
+	constexpr double JOINT_SPACING = 12;        ///< Shortest track beside a new switch.
+	constexpr size_t MAX_BRANCHES = 3;          ///< Tracks at one side of a switch.
+	constexpr double SIGNAL_SPACING = 10;       ///< Between signals on one track.
+	constexpr double SIGNAL_STOP = 3;           ///< Trains stop this far before a signal.
+
+	constexpr Money SWITCH_PRICE = 9000;
+	constexpr Money SIGNAL_PRICE = 1500;
 	constexpr Money RAIL_PER_METRE = 180;
 	constexpr Money BRIDGE_PER_METRE = 1100;
 	constexpr Money BRIDGE_PER_METRE_HEIGHT = 60; ///< For each metre of length and metre of height.
@@ -62,12 +69,22 @@ enum class StructureMode : uint8_t {
 	Tunnel,   ///< Tunnels as soon as there is enough cover.
 };
 
+/** Place on a built track where a new one branches off. */
+struct TrackJoin {
+	SectionID section = INVALID_ID;
+	double distance = 0; ///< Along the section.
+
+	bool operator==(const TrackJoin &) const = default;
+};
+
 /** Track that the player is drawing. */
 struct TrackDraft {
 	std::vector<ControlPoint> points;
 	NodeID start_node = INVALID_ID; ///< Existing track end to continue from.
 	NodeID end_node = INVALID_ID;   ///< Existing track end to connect to.
 	StructureMode mode = StructureMode::Auto;
+	TrackJoin start_on; ///< Start with a switch in the middle of a track, if there is no start node.
+	TrackJoin end_on;
 };
 
 enum class IssueType : uint8_t {
@@ -175,6 +192,8 @@ struct LevelPlan {
 	double volume = 0;   ///< m3 moved.
 	double before = 0;   ///< Steepest grade of the platform before.
 	double after = 0;    ///< Grade of the platform afterwards, always positive.
+	double from = 0;     ///< Stations where the ramps start and end.
+	double to = 0;
 };
 
 /**

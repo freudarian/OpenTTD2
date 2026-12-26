@@ -91,7 +91,14 @@ static void CheckPlaces(const Land &land, const MapSettings &settings)
 		for (Vec2 corner : {along + left, along - left, left - along, Vec2{} - along - left}) bad += land.WaterAt(b.pos + corner).has_value();
 	}
 	CHECK(bad == 0);
-	bad = 0;
+	/* Lighthouses stand on the coast, and transmitters on hills. */
+	for (const Building &b : land.Buildings()) {
+		if (b.kind == BuildingKind::Transmitter) CHECK(land.HeightAt(b.pos) > Land::WATER_LEVEL + 28);
+		if (b.kind != BuildingKind::Lighthouse) continue;
+		bool coast = false;
+		for (int i = 0; i < 32; i++) coast |= land.WaterAt(b.pos + FromHeading(i * PI / 8) * (i < 16 ? 110 : 60)) == Land::WATER_LEVEL;
+		CHECK(coast);
+	}
 }
 
 TEST(generation, EverySizeHasItsPlaces)
@@ -116,6 +123,9 @@ TEST(generation, EverySizeHasItsPlaces)
 				least = std::min(least, t.people);
 			}
 			CHECK(most > 2000 && least < 200);
+			auto count = [&land](BuildingKind kind) { return std::count_if(land.Buildings().begin(), land.Buildings().end(), [kind](const Building &b) { return b.kind == kind; }); };
+			std::printf("    %d lighthouses, %d transmitters\n", static_cast<int>(count(BuildingKind::Lighthouse)), static_cast<int>(count(BuildingKind::Transmitter)));
+			CHECK(count(BuildingKind::Lighthouse) >= 3 && count(BuildingKind::Transmitter) >= 10);
 		}
 	}
 }
@@ -130,7 +140,7 @@ TEST(generation, EverySettingWorks)
 			all.push_back(s);
 		}
 	};
-	each(&MapSettings::terrain, 4);
+	each(&MapSettings::terrain, 5);
 	each(&MapSettings::roughness, 3);
 	each(&MapSettings::shape, 2);
 	each(&MapSettings::variety, 5);
@@ -206,7 +216,7 @@ TEST(generation, SameSeedSameMap)
 	CHECK(Fingerprint(Land(42, {4, 8}, settings)) != Fingerprint(a));
 	/* Every computer must make this map. Change the number only together with MapPlan::VERSION. */
 	std::printf("    fingerprint 0x%016llX\n", static_cast<unsigned long long>(Fingerprint(a)));
-	CHECK(Fingerprint(a) == 0xC89384D4003FD4C4ull);
+	CHECK(Fingerprint(a) == 0xD96882890BF98F4Full);
 
 	const auto start = std::chrono::steady_clock::now();
 	const auto first = a.MakeBlock(3, 4);

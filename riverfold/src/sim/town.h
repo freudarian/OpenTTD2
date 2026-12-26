@@ -130,9 +130,9 @@ struct Town {
 	uint8_t road_work_months = 0; ///< Months for which the streets are dug up.
 	CompanyID exclusive = 0;      ///< Company with the only right to transport, or 0.
 	uint8_t exclusive_months = 0;
-	uint8_t statues = 0;          ///< One bit for each company.
+	CompanyMask statues = 0;         ///< One bit for each company.
 	std::array<int16_t, MAX_COMPANIES> ratings{};
-	uint8_t have_ratings = 0;     ///< Companies that the town has an opinion about, one bit each.
+	CompanyMask have_ratings = 0;    ///< Companies that the town has an opinion about, one bit each.
 	std::array<uint8_t, MAX_COMPANIES> unwanted{}; ///< Months in which the town does not talk to a company.
 	TownSupply passengers, mail;
 

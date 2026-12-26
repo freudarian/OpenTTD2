@@ -26,7 +26,7 @@ namespace rf {
 using FacilityID = uint32_t;
 using TrainID = uint32_t;
 
-constexpr size_t MAX_COMPANIES = 8;
+constexpr size_t MAX_COMPANIES = 15;
 
 /** How metres, steps and pounds relate to the tiles, ticks and pounds of OpenTTD. */
 namespace scale {
@@ -46,10 +46,10 @@ namespace rules {
 	constexpr uint32_t MAX_WAGONS = 4;
 	constexpr size_t MAX_ORDERS = 20;
 	constexpr uint32_t STORE_CAPACITY = 500;   ///< Of an industry, for each cargo that it makes.
-	constexpr uint32_t INDUSTRY_TICKS = 100;   ///< Steps between two harvests or two loads of the millstones.
+	constexpr uint32_t INDUSTRY_TICKS = 138;   ///< Steps between two harvests or two loads of the millstones: the 256 ticks of OpenTTD.
 	constexpr uint32_t STORE_START = 200;      ///< In the stores of a new map.
-	constexpr uint32_t CART_LOAD = 30;         ///< What carts take from an industry in each of those periods, or twice what it makes if that is more.
-	constexpr uint32_t MILL_SPEED = 8;         ///< Tonnes in each of those periods, or a tenth of the stock if that is more.
+	constexpr uint32_t CART_LOAD = 41;         ///< What carts take from an industry in each of those periods, or twice what it makes if that is more.
+	constexpr uint32_t MILL_SPEED = 11;        ///< Tonnes in each of those periods, or a tenth of the stock if that is more.
 	constexpr uint32_t MILL_CAPACITY = 600;
 	constexpr uint32_t LOAD_TICKS = 4;         ///< Steps to load or unload LOAD_AMOUNT.
 	constexpr uint32_t LOAD_AMOUNT = 2;
@@ -108,7 +108,7 @@ struct Company {
 	std::array<std::array<Money, static_cast<size_t>(LedgerKind::End)>, rules::FINANCE_YEARS> years{}; ///< This year first.
 	uint32_t months_in_trouble = 0;   ///< With more debt than anyone lends.
 	Money sale_value = 0;             ///< For which it is offered, or 0.
-	uint8_t asked = 0;                ///< Bit 0 for company 1, and so on: who had or has the offer.
+	CompanyMask asked = 0;               ///< Bit 0 for company 1, and so on: who had or has the offer.
 	CompanyID offered_to = 0;         ///< Who can buy it now.
 	uint64_t offer_until = 0;         ///< Step.
 	uint32_t headquarters = INVALID_ID; ///< In World::Buildings().

@@ -354,7 +354,7 @@ void World::CheckBankruptcy(CompanyID company)
 		return;
 	}
 	c.months_in_trouble++;
-	const uint8_t self = static_cast<uint8_t>(1 << (company - 1));
+	const CompanyMask self = static_cast<CompanyMask>(1 << (company - 1));
 	if (c.months_in_trouble == 4) this->AddCompanyNews(NewsType::CompanyInTrouble, company);
 	if (c.months_in_trouble == 7) {
 		c.sale_value = this->CompanyValue(company, false);
@@ -386,7 +386,7 @@ void World::OfferCompany(CompanyID company)
 		c.offered_to = other;
 	}
 	if (c.offered_to == 0) return;
-	c.asked |= static_cast<uint8_t>(1 << (c.offered_to - 1));
+	c.asked |= static_cast<CompanyMask>(1 << (c.offered_to - 1));
 	c.offer_until = this->tick + PATIENCE;
 	this->AddCompanyNews(NewsType::CompanyForSale, company, {}, c.sale_value, c.offered_to);
 }
@@ -426,6 +426,9 @@ void World::TransferCompany(CompanyID from, CompanyID to)
 		for (const auto &[id, s] : this->sections) {
 			if (s.owner == from) edit.removed.emplace(id, s);
 		}
+		for (const auto &[id, s] : this->signals) {
+			if (s.owner == from) edit.removed_signals.emplace(id, s);
+		}
 		this->ApplyEdit(edit, true);
 		/* Everyone may use the roads that are left. */
 		this->roads.ChangeOwner(from, 0);
@@ -448,6 +451,9 @@ void World::TransferCompany(CompanyID from, CompanyID to)
 		for (auto &[id, s] : this->sections) {
 			if (s.owner == from) s.owner = to;
 		}
+		for (auto &[id, s] : this->signals) {
+			if (s.owner == from) s.owner = to;
+		}
 		for (Subsidy &s : this->subsidies) {
 			if (s.company == from) s.company = to;
 		}
@@ -457,7 +463,7 @@ void World::TransferCompany(CompanyID from, CompanyID to)
 		if (i.founder == from) i.founder = to;
 	}
 	this->ForgetCompanyInTowns(from, to);
-	const uint8_t mask = static_cast<uint8_t>(~(1 << (from - 1)));
+	const CompanyMask mask = static_cast<CompanyMask>(~(1 << (from - 1)));
 	for (Company &c : this->companies) {
 		c.asked &= mask;
 		if (c.offered_to == from) c.offered_to = 0;

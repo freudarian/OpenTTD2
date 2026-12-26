@@ -22,7 +22,7 @@ constexpr uint32_t MECHANICS_SAVE_VERSION = 8;
 /** The same for the models and the life of vehicles. */
 constexpr uint32_t VEHICLES_SAVE_VERSION = 10;
 /** The same for buses and trucks. */
-constexpr uint32_t ROAD_VEHICLES_SAVE_VERSION = 11;
+constexpr uint32_t ROAD_VEHICLES_SAVE_VERSION = 15;
 
 /** Is this the class that reads a save? Only that one can fail. */
 template <typename Tio>
@@ -38,6 +38,16 @@ struct MechanicsAccess {
 	{
 		io(pos.x);
 		io(pos.z);
+	}
+
+	/** One byte before there could be fifteen companies. */
+	template <typename Tio>
+	static void Mask(Tio &io, CompanyMask &mask)
+	{
+		if (io.version >= VEHICLES_SAVE_VERSION) return io(mask);
+		uint8_t narrow = static_cast<uint8_t>(mask);
+		io(narrow);
+		mask = narrow;
 	}
 
 	template <typename Tio>
@@ -144,7 +154,7 @@ struct MechanicsAccess {
 			Link(io, n.link2);
 			io(n.place2);
 			io(n.other);
-			io(n.served);
+			Mask(io, n.served);
 			io(n.value);
 			io(n.industry);
 		}
@@ -192,7 +202,7 @@ struct MechanicsAccess {
 			}
 			io(c.months_in_trouble);
 			io(c.sale_value);
-			io(c.asked);
+			Mask(io, c.asked);
 			io(c.offered_to);
 			io(c.offer_until);
 			io(c.headquarters);
@@ -253,7 +263,9 @@ struct MechanicsAccess {
 			io(m.age);
 			for (uint16_t *v : {&m.reliability, &m.reliability_start, &m.reliability_best, &m.reliability_end}) io(*v);
 			for (uint32_t *v : {&m.growing, &m.steady, &m.declining}) io(*v);
-			for (uint8_t *v : {&m.hidden, &m.preview_for, &m.asked, &m.offered_to, &m.offer_days}) io(*v);
+			for (CompanyMask *v : {&m.hidden, &m.preview_for, &m.asked}) io(*v);
+			io(m.offered_to);
+			io(m.offer_days);
 		}
 		for (Company &c : w.companies) {
 			io(c.renew.active);
@@ -320,6 +332,12 @@ struct MechanicsAccess {
 	{
 		if (io.version >= MECHANICS_SAVE_VERSION) {
 			Mechanics(io, w);
+			/* Industries made too much before version 10, in shorter periods. */
+			for (size_t i = 0; i < w.industries.size() && io.version < VEHICLES_SAVE_VERSION; i++) {
+				for (IndustryStore &s : w.industries[i].outputs) {
+					if (s.rate > 0) s.rate = std::max(1u, s.rate * 5 / 6);
+				}
+			}
 		} else {
 			Upgrade(w);
 		}

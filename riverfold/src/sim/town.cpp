@@ -175,7 +175,7 @@ void World::ChangeRating(Town &town, CompanyID company, int change, int limit)
 		value = std::min(value + change, limit);
 	}
 	town.ratings[company - 1u] = static_cast<int16_t>(value);
-	town.have_ratings |= static_cast<uint8_t>(1u << (company - 1u));
+	town.have_ratings |= static_cast<CompanyMask>(1u << (company - 1u));
 }
 
 TownID TownNear(const World &world, Vec2 pos, double reach)
@@ -480,7 +480,7 @@ CommandResult World::Run(const DoTownAction &command, CompanyID company)
 			break;
 		case TownAction::Statue:
 			if (!TownBuilder(*this, command.town).BuildStatue(company)) return {"There is no good place for a statue in the middle of " + town.name + "."};
-			town.statues |= static_cast<uint8_t>(1u << (company - 1u));
+			town.statues |= static_cast<CompanyMask>(1u << (company - 1u));
 			break;
 		case TownAction::FundBuildings:
 			town.fund_months = 3;
@@ -776,7 +776,7 @@ void World::TickTowns()
 			const Facility &f = this->facilities.at(station);
 			int16_t &value = town.ratings[f.owner - 1u];
 			value = static_cast<int16_t>(std::clamp(value + (IsServed(*this, station) ? rating::STATION_UP : rating::STATION_DOWN), rating::MINIMUM, rating::MAXIMUM));
-			town.have_ratings |= static_cast<uint8_t>(1u << (f.owner - 1u));
+			town.have_ratings |= static_cast<CompanyMask>(1u << (f.owner - 1u));
 		}
 	}
 }

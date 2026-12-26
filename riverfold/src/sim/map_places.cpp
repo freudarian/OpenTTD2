@@ -13,6 +13,7 @@
 #include "town_names.h"
 
 #include <array>
+#include <iterator>
 #include <set>
 
 namespace rf {
@@ -516,6 +517,99 @@ const Field *MapPlan::FieldAt(Vec2 p) const
 		if (IsIn(this->fields[*i], p)) return &this->fields[*i];
 	}
 	return nullptr;
+}
+
+/* ---- Lighthouses and transmitters. After GenerateObjects() in src/object_cmd.cpp. ---- */
+
+/** In how many of 16 directions is there sea? */
+int MapPlan::CountSeaAround(Vec2 p, double distance) const
+{
+	int sea = 0;
+	for (int i = 0; i < 16; i++) sea += this->ground[this->NodeNear(p + FromHeading(i * PI / 8) * distance)] < WATER - 1;
+	return sea;
+}
+
+/** Look for a place on the coast. Points of land that stick out into the sea are best. */
+bool MapPlan::PlaceLighthouse(Vec2 p, double reach, Dice &dice)
+{
+	int best_sea = 6;
+	std::optional<Vec2> best;
+	for (int tries = 0; tries < 60; tries++) {
+		const double heading = dice.Between(-PI, PI);
+		const Vec2 q = p + FromHeading(heading) * dice.Between(0, reach);
+		if (!this->IsInside(q, 40) || this->ground[this->NodeNear(q)] < WATER || !this->IsNearSea(q, 90)) continue;
+		const int sea = this->CountSeaAround(q, 220);
+		if (sea <= best_sea) continue;
+		const Ground here = this->At(q);
+		if (here.IsWet() || here.height < WATER + 1 || here.height > WATER + 40 || this->IsClaimed(q, 14)) continue;
+		bool good = this->FieldAt(q) == nullptr;
+		for (int i = 0; i < 8 && good; i++) {
+			const Ground beside = this->At(q + FromHeading(i * PI / 4) * 9);
+			good = !beside.IsWet() && std::abs(beside.height - here.height) < 2.5;
+		}
+		for (const Building &b : this->buildings) {
+			if (b.kind == BuildingKind::Lighthouse && Distance(b.pos, q) < 16 * TILE) good = false;
+		}
+		if (!good) continue;
+		best_sea = sea;
+		best = q;
+	}
+	if (!best) return false;
+	const std::string &town = this->towns[this->TownNear(*best)].name;
+	this->buildings.push_back({BuildingKind::Lighthouse, town + " Lighthouse", town + " Lighthouse", *best, 0, {4, 4}, 22});
+	this->AddClaim(*best, 12, static_cast<uint32_t>(this->industries.size()));
+	return true;
+}
+
+void MapPlan::PlaceLandmarks()
+{
+	if (this->towns.empty()) return;
+	Dice dice(this->seed, 0, 0, 27);
+	/* Beside towns that are low and have a coast. */
+	for (const TownSite &town : this->towns) {
+		if (this->ground[this->NodeNear(town.centre)] <= WATER + 4 * LEVEL && this->IsNearSea(town.centre, town.radius + 500)) this->PlaceLighthouse(town.centre, town.radius + 500, dice);
+	}
+	/* And 8 on a map of 4 km, for the part of its edge that is sea. */
+	int sea = 0;
+	constexpr int SAMPLES = 256;
+	for (int i = 0; i < SAMPLES; i++) {
+		const double along = (i / 4 + 0.5) / (SAMPLES / 4);
+		const Vec2 p = i % 4 == 0 ? Vec2{along * this->width, 0} : i % 4 == 1 ? Vec2{along * this->width, this->depth} : i % 4 == 2 ? Vec2{0, along * this->depth} : Vec2{this->width, along * this->depth};
+		sea += this->ground[this->NodeNear(p)] < WATER;
+	}
+	for (int left = static_cast<int>(8 * (this->width + this->depth) / 8192 * sea / SAMPLES); left > 0; left--) {
+		/* Walk inwards from the edge until there is land. */
+		const size_t side = dice.Pick(4);
+		const double along = dice.Between(0, side < 2 ? this->width : this->depth);
+		Vec2 p = side == 0 ? Vec2{along, 0} : side == 1 ? Vec2{along, this->depth} : side == 2 ? Vec2{0, along} : Vec2{this->width, along};
+		const Vec2 step = side == 0 ? Vec2{0, CELL} : side == 1 ? Vec2{0, -CELL} : side == 2 ? Vec2{CELL, 0} : Vec2{-CELL, 0};
+		if (this->ground[this->NodeNear(p)] >= WATER) continue;
+		while (this->IsInside(p, 0) && this->ground[this->NodeNear(p)] < WATER) p = p + step;
+		if (this->IsInside(p, 0)) this->PlaceLighthouse(p, 300, dice);
+	}
+
+	/* Transmitters stand on land that is at least four levels high, 15 on a map of 4 km. */
+	std::vector<Vec2> masts;
+	const int wanted = static_cast<int>(std::ceil(15 * this->PerBlock4km()));
+	for (int tries = static_cast<int>(250 * this->PerBlock4km()) + 50; tries > 0 && static_cast<int>(masts.size()) < wanted; tries--) {
+		/* Out of a few places, the highest. */
+		Vec2 best;
+		double highest_place = WATER + 4 * LEVEL;
+		for (int i = 0; i < 4; i++) {
+			const double x = dice.Between(100, this->width - 100);
+			const Vec2 p{x, dice.Between(100, this->depth - 100)};
+			const size_t node = this->NodeNear(p);
+			if (this->ground[node] <= highest_place || this->Slope(node) > 0.14 || this->to_water[node] < 40 || this->IsClaimed(p, 30) || this->FieldAt(p) != nullptr) continue;
+			highest_place = this->ground[node];
+			best = p;
+		}
+		if (highest_place <= WATER + 4 * LEVEL || this->At(best).IsWet()) continue;
+		if (std::any_of(masts.begin(), masts.end(), [best](Vec2 m) { return Distance(m, best) < 400; })) continue;
+		masts.push_back(best);
+		const std::string &town = this->towns[this->TownNear(best)].name;
+		this->buildings.push_back({BuildingKind::Transmitter, town + " Transmitter", town + " Transmitter", best, dice.Between(-PI, PI), {3, 3}, 70});
+		this->AddClaim(best, 10, static_cast<uint32_t>(this->industries.size()));
+	}
 }
 
 /* ---- Woods. After PlaceTreeGroups() and PlaceTreesRandomly() in src/tree_cmd.cpp. ---- */

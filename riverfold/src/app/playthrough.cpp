@@ -36,6 +36,8 @@ public:
 			this->Limits();
 		} else if (part == "slope") {
 			this->Slope();
+		} else if (part == "rails") {
+			this->Rails();
 		} else if (part == "size") {
 			this->Size();
 		} else if (part == "speed") {
@@ -301,6 +303,7 @@ private:
 	void Draw();
 	void Earn();
 	void Slope();
+	void Rails();
 	void Size();
 	void StartCreative()
 	{
@@ -317,6 +320,146 @@ private:
 	static Vec2 River(double x, double off) { return {x, Land::HomeRiverCentre(x) + off}; }
 	static Vec2 Second() { return River(760, -110); }
 };
+
+/** A line with a passing loop and signals, for two trains. */
+void Playthrough::Rails()
+{
+	auto w = [this]() -> const World & { return this->game.GetWorld(); };
+	constexpr int ENTER = wi::input::KEYBOARD_BUTTON_ENTER;
+	constexpr int SPACE = wi::input::KEYBOARD_BUTTON_SPACE;
+	auto at = [](double along, double left) { const Vec2 d = FromHeading(PI / 4); return Vec2{200, 440} + d * along + LeftOf(d) * left; };
+
+	this->Wait(1);
+	this->StartCreative();
+	this->Key('2');
+	for (double d : {0.0, 760.0}) this->ClickGround(at(d, 0));
+	this->Key(ENTER);
+	this->Key(ENTER);
+	this->Wait(0.2);
+	this->Do([this, w] { this->Check("a straight line is built", w().Sections().size() == 1, this->game.GetMessage()); });
+
+	this->Key('2');
+	this->ClickGround(at(230, 0));
+	this->ClickGround(at(320, 10));
+	this->ClickGround(at(520, 10));
+	this->ClickGround(at(610, 0));
+	this->Wait(0.2);
+	this->DescribePlan("passing loop");
+	this->Look([this, at] { return this->Ground(at(420, 0)); }, 0.1, 0.6, 330);
+	this->Wait(0.4);
+	this->Shot("70-loop-plan");
+	this->Key(ENTER);
+	this->Wait(0.2);
+	this->Do([this, w] { this->Check("four clicks make a passing loop with two switches", w().Sections().size() == 4, this->game.GetMessage()); });
+
+	auto click = [this](int key, Vec2 pos) {
+		auto place = [this, pos] { return this->Ground(pos); };
+		this->Key(key);
+		this->Look(place, 0.3, 1.1, 120);
+		this->PointAt(place);
+		this->Wait(0.2);
+		this->ClickWorld(place);
+		this->Wait(0.2);
+	};
+	click('G', at(530, -3));
+	this->Do([this] { this->log << "      first signal: " << this->game.GetMessage() << "\n"; });
+	click('G', at(312, 13));
+	this->Do([this, w] {
+		std::string faces;
+		for (const auto &[id, s] : w().Signals()) faces += std::to_string(s.faces) + " ";
+		this->Check("two one-way signals stand at the ends of the loop", faces == "1 2 ", faces + this->game.GetMessage());
+	});
+	this->Look([this, at] { return this->Ground(at(545, 0)); }, PI / 4 + 0.4, 0.3, 45);
+	this->Wait(0.3);
+	this->Shot("71-signal");
+	click('3', at(60, -6));
+	click('3', at(700, -6));
+	click('4', at(150, 4));
+	this->Do([this, w] { this->Check("two stations and a depot", w().Facilities().size() == 3, this->game.GetMessage()); });
+	for (int train = 0; train < 2; train++) {
+		if (train > 0) click('1', at(150, 0));
+		this->ClickButton("Buy train");
+		this->Wait(0.2);
+		for (int stop = 0; stop < 2; stop++) {
+			this->steps.push_back([this, w, stop, train](Input &in) {
+				int n = 0;
+				for (const auto &[id, f] : w().Facilities()) {
+					if (f.kind != FacilityKind::Station || n++ != (stop + train) % 2) continue;
+					const auto s = this->game.FindButton("+ " + f.name);
+					this->Check("order button for " + f.name, s.has_value());
+					if (s.has_value()) {
+						in.x = s->x;
+						in.y = s->z;
+					}
+				}
+				return true;
+			});
+			this->steps.push_back([](Input &in) { in.left = true; return true; });
+			this->steps.push_back([](Input &in) { in.left = false; return true; });
+			this->Wait(0.1);
+		}
+		this->ClickButton("Go");
+	}
+	this->Do([this, w] { this->Check("one depot holds two trains", w().Trains().size() == 2, this->game.GetMessage()); });
+	this->Look([this, at] { return this->Ground(at(420, 0)); }, 0.35, 0.4, 210);
+	this->Key(SPACE);
+	this->ClickButton("4x");
+	auto space = [this, w] {
+		double least = 1000;
+		if (w().Trains().size() < 2) return least;
+		const Train &a = w().Trains().begin()->second, &b = w().Trains().rbegin()->second;
+		if (a.depot != INVALID_ID || b.depot != INVALID_ID) return least;
+		for (double i = 0; i <= a.Length(); i += 4) {
+			for (double j = 0; j <= b.Length(); j += 4) least = std::min(least, Distance(RoutePose(w(), a, a.position - i).pos, RoutePose(w(), b, b.position - j).pos));
+		}
+		return least;
+	};
+	this->Do([this] { this->worst_jump = 1000; });
+	auto watch = [this, space] { const double s = space(); this->worst_jump = std::min(this->worst_jump, s); return s; };
+	/* Both somewhere between the switches, side by side. */
+	auto in_loop = [this, w, at] {
+		if (w().Trains().size() < 2) return false;
+		for (const auto &[id, t] : w().Trains()) {
+			const double along = Dot(RoutePose(w(), t, t.position - t.Length() / 2).pos.Flat() - at(0, 0), FromHeading(PI / 4));
+			if (t.depot != INVALID_ID || along < 270 || along > 570) return false;
+		}
+		return true;
+	};
+	this->WaitUntil([watch, in_loop] { return watch() < 13 && in_loop(); }, 45);
+	this->Do([this, in_loop, space] { this->Check("the trains meet in the loop", in_loop() && space() > 5, Number(space(), "%.1f") + " m between them"); });
+	this->Key(SPACE);
+	this->Key('1');
+	this->Wait(0.3);
+	this->Shot("72-passing");
+	this->Key('G');
+	this->Look([this] { const Train &t = *this->Followed(); return RoutePose(this->game.GetWorld(), t, t.position - t.Length() / 2).pos; }, 0.9, 0.3, 120);
+	this->Wait(0.4);
+	this->Shot("73-reserved-track");
+	this->Look([this, at] { return this->Ground(at(255, 3)); }, PI / 4, 0.4, 60);
+	this->Wait(0.4);
+	this->Shot("74-switch");
+	this->Key(SPACE);
+	this->WaitUntil([watch, w] {
+		(void)watch();
+		uint32_t least = 1000;
+		for (const auto &[id, f] : w().Facilities()) {
+			if (f.kind == FacilityKind::Station) least = std::min(least, f.arrivals);
+		}
+		return least >= 5;
+	}, 90);
+	this->Do([this, w] {
+		uint32_t least = 1000;
+		for (const auto &[id, f] : w().Facilities()) {
+			if (f.kind == FacilityKind::Station) least = std::min(least, f.arrivals);
+		}
+		this->Check("both trains keep going back and forth", least >= 5, std::to_string(least) + " arrivals at each station");
+		this->Check("they never touch", this->worst_jump > 5, Number(this->worst_jump, "%.1f") + " m between them");
+		this->Check("wheels stay on the rails", this->game.WheelOffset() < 0.01);
+	});
+	this->Key(SPACE);
+	click('0', at(530, 0));
+	this->Do([this, w] { this->Check("a signal is removed with a click", w().Signals().size() == 1 && w().Sections().size() == 4, this->game.GetMessage()); });
+}
 
 void Playthrough::Draw()
 {

@@ -61,7 +61,7 @@ struct Blob {
 class MapPlan {
 public:
 	/** Goes up when the same settings give a different map. Numbers below 1000 belong to the River Bend. */
-	static constexpr uint32_t VERSION = 1000;
+	static constexpr uint32_t VERSION = 1001;
 	static constexpr double CELL = 32;          ///< Metres between two points of the plan.
 	static constexpr double TILE = 16;          ///< One tile of OpenTTD.
 	static constexpr double LEVEL = 8;          ///< One step of height of OpenTTD.
@@ -187,6 +187,7 @@ private:
 	Blob MakeBlob(Dice &dice, Vec2 centre, double radius) const;
 	bool IsWetNode(size_t node) const { return this->ground[node] < Land::WATER_LEVEL || (this->lake_of[node] != 0 && this->lake_of[node] % 2 == 0); }
 	bool IsNearSea(Vec2 p, double radius) const;
+	int CountSeaAround(Vec2 p, double distance) const;
 	double Slope(size_t node) const;
 	double FlatShare(Vec2 p, double radius, double tolerance) const;
 	uint32_t TownNear(Vec2 p) const;
@@ -197,6 +198,8 @@ private:
 	void PlaceTowns();
 	void PlaceIndustries();
 	void PlaceFields();
+	bool PlaceLighthouse(Vec2 p, double reach, Dice &dice);
+	void PlaceLandmarks();
 	void PlaceWoods();
 };
 

@@ -15,7 +15,7 @@
 namespace rf {
 
 /** Height of the highest hills. OpenTTD: terrain type. */
-enum class TerrainType : uint8_t { VeryFlat, Flat, Hilly, Mountainous, Alpine, End };
+enum class TerrainType : uint8_t { VeryFlat, Flat, Hilly, Mountainous, Alpine, Custom, End };
 /** Steepness of the land. OpenTTD: smoothness. */
 enum class Roughness : uint8_t { VerySmooth, Smooth, Rough, VeryRough, End };
 /** Is most of the land low or high? OpenTTD: average height. */
@@ -33,6 +33,7 @@ enum MapSide : uint8_t { SIDE_WEST = 1, SIDE_EAST = 2, SIDE_SOUTH = 4, SIDE_NORT
 /** Settings of a new map. Together with the size and the number of the land, they fix every place on it. */
 struct MapSettings {
 	TerrainType terrain = TerrainType::Hilly;
+	uint8_t highest_level = 30;           ///< From 2 to 100 times 8 m, only for TerrainType::Custom.
 	Roughness roughness = Roughness::Smooth;
 	LandShape shape = LandShape::Normal;
 	uint8_t variety = 3;                  ///< From 0 to 5. With more, regions differ more: lakes, lowland, hills and mountains.
@@ -58,7 +59,7 @@ struct MapSettings {
 	template <typename Tself, typename Tfunc>
 	static void ForEach(Tself &s, Tfunc func)
 	{
-		func(s.terrain); func(s.roughness); func(s.shape); func(s.variety);
+		func(s.terrain); func(s.highest_level); func(s.roughness); func(s.shape); func(s.variety);
 		func(s.sea); func(s.sea_percent); func(s.sea_sides); func(s.rivers);
 		func(s.towns); func(s.town_number); func(s.city_share); func(s.city_size); func(s.town_distance); func(s.town_names);
 		func(s.industries); func(s.industry_number); func(s.trees);

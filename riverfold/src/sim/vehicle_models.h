@@ -12,6 +12,7 @@
 #define RIVERFOLD_SIM_VEHICLE_MODELS_H
 
 #include "cargo.h"
+#include "vec.h"
 
 #include <cstdint>
 #include <string>
@@ -97,9 +98,9 @@ struct VehicleModel {
 	uint32_t growing = 0;       ///< Months in which it gets better.
 	uint32_t steady = 0;        ///< Months after that at its best.
 	uint32_t declining = 0;     ///< Months after that until it retires.
-	uint8_t hidden = 0;         ///< Bit 0 for company 1, and so on: not in the list of that company.
-	uint8_t preview_for = 0;    ///< The same: companies that may buy it already.
-	uint8_t asked = 0;          ///< The same: companies that had the offer.
+	CompanyMask hidden = 0;     ///< Not in the list of these companies.
+	CompanyMask preview_for = 0; ///< Companies that may buy it already.
+	CompanyMask asked = 0;      ///< Companies that had the offer.
 	uint8_t offered_to = 0;     ///< Company that has the offer now, or 0.
 	uint8_t offer_days = 0;     ///< That are left.
 

@@ -29,12 +29,17 @@ Riverfold itself is available under the GNU General Public License version 2, li
 | Station ratings (`UpdateStationRating`, `MoveGoodsToStation`, `src/station_cmd.cpp`) | Adapted: the same points, steps, sharing and losses. Statues and ships come later | Good service must pay off. A period is 100 steps instead of 185 ticks, as for the age of cargo | `economy` checks the points, and a farm that loses its train |
 | Kinds of cargo (`src/table/cargo_const.h`) | Adapted: `src/sim/cargo.h` has the same payments, weights and effects on towns | Passengers, mail and goods work the same way as grain | `income`, `economy` |
 | Industries (`src/table/build_industry.h`) | Adapted: `GetIndustrySpec` is a table of what each kind makes and uses | A new industry is one row. The mill turns grain into food, which towns will want | `economy` counts grain and food |
+| Finding a way (YAPF, `src/pathfinder/yapf`) | Adapted in `src/sim/movement.cpp`: the cheapest way, with the same extra costs for stations, busy track, slopes and path signals from behind | Trains must choose by themselves, on tracks of any shape | `rail`, and the playthrough |
+| Reservations (`TryPathReserve`, `src/pbs.cpp`) | Adapted: every train holds the track from its tail to the place where it can stop, with switches and crossings | Trains keep apart by construction, also without signals | `rail` measures the space between trains, on loops, double track and a crossing |
+| Signals (`src/signal.cpp`) | Adapted: the six kinds, at any place on a track. Block signals need an empty block, entry signals also a green exit, and path signals a free path | Players know how they work | `rail` |
+| Turning around (`ReverseTrainDirection`) | Adapted: at stations, in depots, at the end of a line, and after a month of waiting | A train must always be able to get back | `rail`, `economy` |
 | Hills and sea (`src/tgp.cpp`) | Adapted in `src/sim/map_plan.cpp`: the same sizes of hills, heights, shares of sea, coasts and regions | The noise has no tiles, so the land has no steps | `generation` checks every setting and size |
 | Rivers and lakes (`CreateRivers`, `src/landscape.cpp`) | Adapted: as many springs and the same lengths, but the way down is worked out for the whole map at once | Water must flow down to a sea or lake everywhere, also on land without steps | `generation` follows each river, and looks for water that stands higher than the land beside it |
 | Places for towns (`GenerateTowns`, `src/town_cmd.cpp`) | Adapted: the same numbers, distances and cities. New: hamlets, a few very large cities, and a preference for flat land near water | Larger differences between towns | `generation` |
 | Names of towns (`src/townname.cpp`, `src/table/townname.h`) | Adapted in `src/sim/town_names.cpp`: 20 of the 21 styles, straight from the tables of OpenTTD. The names of the original game are left out | Every language that players know | `generation` |
 | Places for industries (`GenerateIndustries`, `src/industry_cmd.cpp`) | Adapted: the same numbers, chances and forbidden neighbours. New: out of a few possible places, the best one | Mines belong at hills, power stations near water, farms on gentle land | `generation` |
 | Fields and trees (`PlantFarmField`, `src/tree_cmd.cpp`) | Adapted: fields with straight sides at any angle, woods with curved edges, and more trees in the hills | A farm needs farmland, and a forester needs a forest | `generation` counts both |
+| Lighthouses and transmitters (`GenerateObjects`, `src/object_cmd.cpp`) | Adapted: the same numbers and rules. New: they prefer points of land and hilltops | Known landmarks help players to find their way | `generation` |
 | Changes, openings and closures of industries (`ChangeIndustryProduction`, `IndustryBuildData`, `src/industry_cmd.cpp`) | Adapted in `src/sim/industry.cpp`, with the smooth, original and frozen economy. Rates are 1.2 times higher, for periods of 100 steps. A closed industry keeps its number | The map must stay alive for many years. Sites can have any place and direction | `mechanics` runs 25 years |
 | Companies (`src/economy.cpp`, `src/company_cmd.cpp`, `src/misc_cmd.cpp`) | Adapted in `src/sim/finance.cpp`: loans, interest, inflation, recessions, quarters, performance, headquarters, sale and bankruptcy. Amounts of money are 12 times higher | Known rules that keep the game exciting. The money at the start is the first loan | `mechanics` |
 | Subsidies (`src/subsidy.cpp`) | Adapted in `src/sim/subsidy.cpp` for industries. Towns follow | Reasons to build somewhere new | `mechanics` compares the income with and without |
@@ -42,7 +47,6 @@ Riverfold itself is available under the GNU General Public License version 2, li
 | Growth of towns (`GrowTown`, `TryBuildTownHouse`, `src/town_cmd.cpp`) | Adapted in `src/sim/town_builder.cpp`: the same walk along the streets, chances, zones and choice of houses, but with curved streets that follow the slope | Growth must feel familiar, without a grid | `town` |
 | Growth rate, opinions and town actions (`src/town_cmd.cpp`) | Adapted in `src/sim/town.cpp`: the same numbers. The unit of growth is 38 steps instead of 70 ticks, the same part of a month | A town grows because stations serve it, or because somebody pays | `town` |
 | Houses (`src/table/town_land.h`) | Adapted: people, mail, years, zones and acceptance are the same, and sizes and names are new | These numbers balance the game | `town` |
-| Signals and path finding (YAPF) | Planned for milestone 3 | They need more than one train | None yet |
 
 No code in Riverfold calls into the OpenTTD program, and no graphics, sounds or town names of the original game are used. The tables with town names come from OpenTTD, and are under the same licence as Riverfold. All models, textures and texts are made by the code in `src/app`.
 
@@ -119,10 +123,12 @@ There is no sound yet. The plan:
 
 ## Known limits
 
-- A line can hold one train until signals come in milestone 3.
+- Trains cannot crash yet, because nothing lets them pass a red signal. Breakdowns, and ignoring signals, come later.
+- On a single track without a loop, trains that come from both sides wait for each other until the player helps.
+- A station has one platform.
 - The playthrough replaces the mouse and keyboard inside the program. The physical devices are not part of that test.
 - Hardware ray tracing is not used and not tested. That is part of milestone 4.
-- Tracks can only join end to end. Switches come with milestone 3.
+- A switch cannot stand on a bridge or in a tunnel. Slip switches do not exist.
 - The game with 1440p graphics is measured by `tools/playtest.cmd`. On an RTX 5060 Ti, the overview of the whole valley took 12 ms for each frame, and a view near the ground 8 ms.
 
 ## Icons

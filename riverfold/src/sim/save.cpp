@@ -130,7 +130,7 @@ struct SaveAccess {
 
 	/** The same code reads and writes, so the two cannot differ. */
 	template <typename Tio>
-	static void Section(Tio &io, TrackSection &s, std::vector<Levelling> &levellings)
+	static void Section(Tio &io, TrackSection &s, std::vector<Levelling> &levellings, std::pair<double, double> &part)
 	{
 		if (io.version >= 2) io(s.owner);
 		io(s.start);
@@ -152,6 +152,10 @@ struct SaveAccess {
 			io(span.type);
 			io(span.from);
 			io(span.to);
+		}
+		if (HasSignals(io)) {
+			io(part.first);
+			io(part.second);
 		}
 		if (io.version < 3) return;
 		levellings.resize(io.Count(levellings.size()));
@@ -308,6 +312,11 @@ struct SaveAccess {
 			io(c.rated);
 			for (uint8_t *v : {&c.rating, &c.since_pickup, &c.last_speed, &c.last_age, &c.fraction}) io(*v);
 			Packets(io, c.packets);
+			if (io.version >= 10) {
+				io(c.crowd);
+			} else {
+				c.crowd = c.Waiting() / 2;
+			}
 		}
 		if (io.version < ROAD_VEHICLES_SAVE_VERSION) return;
 		io(f.road);
@@ -408,6 +417,33 @@ struct SaveAccess {
 		return true;
 	}
 
+	/** Versions 7 to 10 were made beside version 6, and do not have what is new in it. */
+	template <typename Tio>
+	static bool HasSignals(const Tio &io) { return io.version == 6 || io.version >= 11; }
+
+	template <typename Tio>
+	static void SignalState(Tio &io, Signal &s)
+	{
+		io(s.owner);
+		io(s.section);
+		io(s.at);
+		io(s.type);
+		io(s.faces);
+	}
+
+	/** Trains of older versions had a line for themselves, with the whole line as their route. */
+	static void OldTrain(World &w, Train &t)
+	{
+		t.limit = std::clamp(t.Leading() + t.direction * t.speed * t.speed, t.RouteStart(), t.RouteEnd());
+		if (!t.running && t.speed == 0 && !t.test) {
+			for (const auto &[id, f] : w.facilities) {
+				if (f.kind == FacilityKind::Depot && w.TrainAt(id) != INVALID_ID && &w.trains.at(w.TrainAt(id)) == &t) return w.PutInDepot(t, id);
+			}
+		}
+		t.may_turn = t.speed == 0;
+		TrimRoute(t, 5);
+	}
+
 	template <typename Tio>
 	static void TrainState(Tio &io, Train &t)
 	{
@@ -456,6 +492,14 @@ struct SaveAccess {
 		io(t.trips);
 		io(t.waited);
 		if (io.version >= 5) io(t.built);
+		if (!HasSignals(io)) return;
+		io(t.limit);
+		io(t.arriving);
+		io(t.depot);
+		io(t.may_turn);
+		io(t.lost);
+		io(t.retry);
+		io(t.waiting);
 	}
 
 	template <typename Tio>
@@ -601,6 +645,15 @@ struct SaveAccess {
 	}
 
 	template <typename Tio>
+	static void Mask(Tio &io, CompanyMask &mask)
+	{
+		if (io.version >= 10) return io(mask);
+		uint8_t narrow = static_cast<uint8_t>(mask);
+		io(narrow);
+		mask = narrow;
+	}
+
+	template <typename Tio>
 	static void TownState(Tio &io, Town &t)
 	{
 		io(t.name);
@@ -617,10 +670,12 @@ struct SaveAccess {
 		io(t.road_work_months);
 		io(t.exclusive);
 		io(t.exclusive_months);
-		io(t.statues);
-		for (int16_t &r : t.ratings) io(r);
-		io(t.have_ratings);
-		for (uint8_t &u : t.unwanted) io(u);
+		/* There were at most eight companies before version 10. */
+		const size_t companies = io.version >= 10 ? MAX_COMPANIES : 8;
+		Mask(io, t.statues);
+		for (size_t i = 0; i < companies; i++) io(t.ratings[i]);
+		Mask(io, t.have_ratings);
+		for (size_t i = 0; i < companies; i++) io(t.unwanted[i]);
 		for (TownSupply *s : {&t.passengers, &t.mail}) {
 			for (uint32_t *v : {&s->made, &s->moved, &s->last_made, &s->last_moved}) io(*v);
 		}
@@ -726,7 +781,8 @@ struct SaveAccess {
 		for (auto &[id, section] : w.sections) {
 			io(id);
 			std::vector<Levelling> levellings = section.alignment.Levellings();
-			Section(io, section, levellings);
+			std::pair part{section.alignment.Offset(), section.alignment.HorizontalLength()};
+			Section(io, section, levellings, part);
 		}
 		Economy(io, w);
 		io.Count(w.facilities.size());
@@ -738,6 +794,11 @@ struct SaveAccess {
 		for (auto &[id, train] : w.trains) {
 			io(id);
 			TrainState(io, train);
+		}
+		io.Count(w.signals.size());
+		for (auto &[id, signal] : w.signals) {
+			io(id);
+			SignalState(io, signal);
 		}
 		WriteTowns(io, w);
 		MechanicsAccess::State(io, w);
@@ -800,7 +861,10 @@ struct SaveAccess {
 		for (const Company &c : w.companies) {
 			if (std::any_of(c.deliveries.begin(), c.deliveries.end(), [](const Delivery &d) { return d.cargo >= CargoType::End; })) return false;
 		}
-		std::set<SectionID> used;
+		for (const auto &[id, s] : w.signals) {
+			const TrackSection *section = w.GetSection(s.section);
+			if (id == INVALID_ID || section == nullptr || !is_company(s.owner) || s.type >= SignalType::End || s.faces < 1 || s.faces > 3 || !(s.at > 0 && s.at < section->alignment.Length())) return false;
+		}
 		for (const auto &[id, t] : w.trains) {
 			if (id == INVALID_ID || t.vehicles.empty() || t.route.empty() || std::abs(t.direction) != 1 || t.status >= TrainStatus::End || !is_company(t.owner)) return false;
 			for (const Vehicle &v : t.vehicles) {
@@ -808,9 +872,10 @@ struct SaveAccess {
 			}
 			if (!is_cargo(t.unloaded)) return false;
 			for (const RouteLeg &leg : t.route) {
-				if (!w.sections.contains(leg.section) || !used.insert(leg.section).second || !(leg.start >= 0 && leg.length > 0)) return false;
+				if (!w.sections.contains(leg.section) || !(std::abs(leg.start) < LIMIT * 100 && std::abs(leg.length - w.sections.at(leg.section).alignment.Length()) < 1e-3)) return false;
 			}
-			if (!(t.speed >= 0 && t.speed < 200 && t.position >= 0 && t.position <= t.RouteLength())) return false;
+			if (!(t.speed >= 0 && t.speed < 200 && t.position >= t.RouteStart() - 1 && t.position <= t.RouteEnd() + 1 && t.limit >= t.RouteStart() - 1 && t.limit <= t.RouteEnd() + 1)) return false;
+			if (t.depot != INVALID_ID && !w.facilities.contains(t.depot)) return false;
 			if (t.current_order > t.orders.size() || (t.at_station != INVALID_ID && !w.facilities.contains(t.at_station))) return false;
 		}
 		return true;
@@ -826,7 +891,8 @@ struct SaveAccess {
 			io(id);
 			TrackSection section;
 			std::vector<Levelling> levellings;
-			Section(io, section, levellings);
+			std::pair part{0.0, 0.0};
+			Section(io, section, levellings, part);
 			if (io.Failed() || id == INVALID_ID || w->sections.contains(id) || !IsSane(*w, section)) return nullptr;
 			section.alignment = Alignment(section.draft.points, section.start_grade, section.end_grade);
 			if (!section.alignment.IsValid()) return nullptr;
@@ -836,9 +902,14 @@ struct SaveAccess {
 				}
 				section.alignment = Alignment(section.draft.points, section.start_grade, section.end_grade, std::move(levellings));
 			}
+			const double whole = section.alignment.WholeLength();
+			if (HasSignals(io) && (part.first != 0 || part.second != whole)) {
+				if (!(part.first >= 0 && part.second > 1 && part.first + part.second <= whole + 1e-6)) return nullptr;
+				section.alignment = section.alignment.Part(part.first, part.first + part.second);
+			}
 			w->AddSection(id, section);
 			for (NodeID node : {section.start, section.end}) {
-				if (w->nodes.at(node).sections.size() > 2) return nullptr;
+				if (w->nodes.at(node).sections.size() > 2 * rules::MAX_BRANCHES) return nullptr;
 			}
 		}
 		if (io.version < 2) {
@@ -861,6 +932,11 @@ struct SaveAccess {
 				TrainState(io, w->trains[id]);
 			}
 		}
+		for (uint32_t n = HasSignals(io) ? io.Count(0) : 0; n > 0 && !io.Failed(); n--) {
+			SignalID id;
+			io(id);
+			SignalState(io, w->signals[id]);
+		}
 		/* Version 8 had no towns yet. */
 		if (io.Failed() || (io.version >= 7 && io.version != 8 && !ReadTowns(io, *w))) return nullptr;
 		if (!io.Failed()) MechanicsAccess::State(io, *w);
@@ -869,6 +945,10 @@ struct SaveAccess {
 			for (auto &[id, f] : w->facilities) f.town = TownNear(*w, f.pos, 1e9);
 		}
 		if (!io.Succeeded() || !IsSane(*w) || !MechanicsAccess::IsSane(*w)) return nullptr;
+		w->UpdateNetwork();
+		if (!HasSignals(io)) {
+			for (auto &[id, t] : w->trains) OldTrain(*w, t);
+		}
 		w->revision++;
 		return w;
 	}

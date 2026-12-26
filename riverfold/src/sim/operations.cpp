@@ -20,6 +20,7 @@
 namespace rf {
 
 static constexpr uint32_t SHORTEST_STOP = 3 * TICKS_PER_SECOND;
+static constexpr uint32_t WAIT_AT_END = 5 * TICKS_PER_SECOND;
 
 const Train *World::GetTrain(TrainID id) const
 {
@@ -62,19 +63,15 @@ Carrier *World::OwnCarrier(TrainID id, CompanyID company)
 	return carrier == nullptr || carrier->owner != company ? nullptr : carrier;
 }
 
-TrainID World::TrainOnLine(SectionID section) const
+TrainID World::TrainAt(FacilityID facility) const
 {
+	const Facility &f = this->facilities.at(facility);
 	for (const auto &[id, t] : this->trains) {
-		if (std::any_of(t.route.begin(), t.route.end(), [section](const RouteLeg &l) { return l.section == section; })) return id;
-	}
-	return INVALID_ID;
-}
-
-TrainID World::TrainAt(const Facility &facility) const
-{
-	for (const auto &[id, t] : this->trains) {
-		const std::optional<double> place = PlaceOnRoute(t, facility);
-		if (place.has_value() && std::abs(t.position - t.Length() / 2 - *place) < (t.Length() + rules::FACILITY_LENGTH) / 2) return id;
+		if (t.depot == facility) return id;
+		if (t.depot != INVALID_ID) continue;
+		for (const TrackHold &h : HoldsBetween(t, t.Trailing(), t.Leading())) {
+			if (h.section == f.section && h.from < f.to && h.to > f.from) return id;
+		}
 	}
 	return INVALID_ID;
 }
@@ -91,8 +88,7 @@ CommandResult World::Run(const BuildFacility &command, CompanyID company)
 	edit.terrain = std::move(plan.terrain);
 	if (plan.level.has_value()) {
 		const TrackSection &old = this->sections.at(command.draft.section);
-		const Levelling &level = plan.level->alignment.Levellings().back();
-		edit.levelled.emplace(command.draft.section, std::pair(old.alignment.DistanceFromStation(level.from), old.alignment.DistanceFromStation(level.to)));
+		edit.levelled.emplace(command.draft.section, std::pair(old.alignment.DistanceFromStation(plan.level->from), old.alignment.DistanceFromStation(plan.level->to)));
 		edit.removed.emplace(command.draft.section, old);
 		TrackSection section = old;
 		section.alignment = std::move(plan.level->alignment);
@@ -133,14 +129,13 @@ CommandResult World::Run(const PlaceTrain &command, CompanyID company)
 	t.test = true;
 	t.name = "Test train";
 	t.vehicles = {Vehicle(VehicleKind::Locomotive), Vehicle(VehicleKind::GrainWagon), Vehicle(VehicleKind::GrainWagon), Vehicle(VehicleKind::GrainWagon)};
-	t.route = TraceRoute(*this, command.section, false);
-	const double length = t.Length();
-	if (t.RouteLength() < length + 20) return {"The track is too short for the test train. It needs at least 75 m."};
-	const TrainID other = this->TrainOnLine(command.section);
-	if (other != INVALID_ID && !this->trains.at(other).test) return {"There is already a train on this line."};
+	const double length = t.Length(), track = section->alignment.Length();
+	t.route = {{command.section, false, 0, track}};
+	if (track < length + 20) return {"The track is too short for the test train. It needs at least 75 m."};
 	/* There is one test train for each company. */
 	std::erase_if(this->trains, [company](const auto &item) { return item.second.test && item.second.owner == company; });
-	t.position = length + 5;
+	t.position = t.limit = length + 5;
+	if (this->TrainHolding(HeldTrack(t)) != INVALID_ID) return {"Another train is on this track."};
 	const TrainID id = this->next_id++;
 	this->trains.emplace(id, std::move(t));
 	return {{}, 0, id};
@@ -178,7 +173,6 @@ CommandResult World::Run(const BuyTrain &command, CompanyID company)
 	const uint32_t fewest = GetVehicleSpec(command.engine).capacity > 0 ? 0 : 1;
 	if (command.wagons < fewest || command.wagons > rules::MAX_WAGONS) return {"A train has 1 to 4 wagons."};
 	if (!this->CanBuyModel(command.wagon, company) || GetVehicleSpec(command.wagon).IsEngine()) return {"This wagon is not for sale."};
-	if (this->TrainOnLine(depot->second.section) != INVALID_ID) return {"There is already a train on this line, and there are no signals yet to keep two apart."};
 	const Money price = this->ModelPrice(command.engine) + command.wagons * this->ModelPrice(command.wagon);
 	if (!this->CanPay(company, price)) return {"There is not enough money for this."};
 
@@ -187,8 +181,7 @@ CommandResult World::Run(const BuyTrain &command, CompanyID company)
 	t.name = "Train " + std::to_string(++this->Owner(company).trains_bought);
 	t.vehicles.push_back(this->MakeVehicle(command.engine));
 	for (uint32_t i = 0; i < command.wagons; i++) t.vehicles.push_back(this->MakeVehicle(command.wagon));
-	t.route = TraceRoute(*this, depot->second.section, false);
-	t.position = *StopPosition(t, depot->second);
+	this->PutInDepot(t, command.depot);
 	t.running = false;
 	t.value = price;
 	t.built = t.life.serviced = this->tick;
@@ -209,7 +202,7 @@ CommandResult World::Run(const SellTrain &command, CompanyID company)
 	}
 	Train *t = this->OwnTrain(command.train, company);
 	if (t == nullptr) return {"There is no train."};
-	if (this->DepotOf(*t) == INVALID_ID) return {"A train can only be sold in a depot."};
+	if (t->depot == INVALID_ID) return {"A train can only be sold in a depot."};
 	this->PayDelivery(*t);
 	for (const Vehicle &v : t->vehicles) this->WasteCargo(v);
 	const Money value = t->value;
@@ -253,14 +246,42 @@ CommandResult World::Run(const SendToDepot &command, CompanyID company)
 	if (auto it = this->road_vehicles.find(command.train); it != this->road_vehicles.end() && it->second.owner == company) return this->SendRoadVehicleToDepot(it->second);
 	Train *t = this->OwnTrain(command.train, company);
 	if (t == nullptr) return {"There is no train."};
+	if (t->depot != INVALID_ID) return {"This train is in a depot already."};
 	for (const auto &[id, f] : this->facilities) {
-		if (f.kind != FacilityKind::Depot || !PlaceOnRoute(*t, f).has_value()) continue;
+		if (f.kind != FacilityKind::Depot || f.owner != company || !this->CanReach(command.train, id)) continue;
 		t->to_depot = true;
 		t->life.to_service = false;
 		t->running = true;
 		return {};
 	}
 	return {"There is no depot on this line."};
+}
+
+CommandResult World::Run(const TurnTrain &command, CompanyID company)
+{
+	Train *t = this->OwnTrain(command.train, company);
+	if (t == nullptr) return {"There is no train."};
+	if (t->speed > 0 || t->at_station != INVALID_ID || t->depot != INVALID_ID) return {"Stop the train on the track first."};
+	t->direction = -t->direction;
+	t->limit = t->Leading();
+	t->arriving = INVALID_ID;
+	t->retry = t->waiting = 0;
+	return {};
+}
+
+/** Trains in a depot stand out of the way of others. The route shows where they come out. */
+void World::PutInDepot(Train &train, FacilityID depot)
+{
+	const Facility &f = this->facilities.at(depot);
+	train.route = {{f.section, false, 0, this->sections.at(f.section).alignment.Length()}};
+	train.direction = 1;
+	train.position = train.limit = (f.from + f.to + train.Length()) / 2;
+	train.speed = 0;
+	train.depot = depot;
+	train.arriving = INVALID_ID;
+	train.may_turn = true;
+	train.retry = train.waiting = 0;
+	train.status = TrainStatus::InDepot;
 }
 
 uint32_t World::Random()
@@ -345,6 +366,7 @@ void World::TickRatings()
 				/* Nobody came for a very long time, so nobody brings it any more. */
 				c.rated = false;
 				c.last_speed = 0;
+				c.crowd = 0;
 				MovePackets(c.packets, lost, c.Waiting());
 				continue;
 			}
@@ -359,6 +381,7 @@ void World::TickRatings()
 			}
 			if (waiting > 4096) gone += std::max(waiting - std::min(waiting, 32768u), (waiting - 4096) / 64);
 			if (gone > 0) MovePackets(c.packets, lost, std::min(gone, waiting));
+			c.crowd = gone > 0 ? 0 : waiting / 2;
 		}
 	}
 	for (const CargoPacket &p : lost) this->wasted[p.cargo] += p.amount;
@@ -551,12 +574,25 @@ bool World::StaysAtStation(Carrier &carrier)
 	return false;
 }
 
+/** The test train runs between the ends of the line. */
+void World::TickTestTrain(TrainID id, Train &train)
+{
+	if (train.status == TrainStatus::WaitingAtEnd) {
+		if (!train.running || --train.wait_ticks > 0) return;
+		train.direction = -train.direction;
+		train.limit = train.Leading();
+		train.status = TrainStatus::Running;
+		train.retry = 0;
+	}
+	const Movement m = this->MoveTrain(id, train, {}, true);
+	if (m != Movement::NoWay || !train.running || train.speed > 0) return;
+	train.status = TrainStatus::WaitingAtEnd;
+	train.wait_ticks = WAIT_AT_END;
+}
+
 void World::TickTrain(TrainID id, Train &train)
 {
-	if (train.test) {
-		TickTestTrain(*this, train);
-		return;
-	}
+	if (train.test) return this->TickTestTrain(id, train);
 
 	this->TickCarrier(train);
 	if (this->TickBreakdown(train)) return;
@@ -564,56 +600,52 @@ void World::TickTrain(TrainID id, Train &train)
 	const bool has_orders = train.orders.size() >= 2;
 	if (train.at_station != INVALID_ID) {
 		if (this->StaysAtStation(train)) return;
-		this->PlanService(train);
+		train.arriving = INVALID_ID;
+		train.may_turn = true;
+		this->PlanService(id, train);
 	}
 
 	/* Where to? */
-	FacilityID target = INVALID_ID;
-	std::optional<double> stop;
-	TrainStatus problem = TrainStatus::Stopped;
+	std::vector<FacilityID> goals;
 	if (train.to_depot) {
-		for (const auto &[depot, f] : this->facilities) {
-			if (f.kind != FacilityKind::Depot || f.owner != train.owner) continue;
-			const std::optional<double> place = StopPosition(train, f);
-			if (!place.has_value() || (stop.has_value() && std::abs(*stop - train.position) <= std::abs(*place - train.position))) continue;
-			stop = place;
-			target = depot;
+		for (const auto &[f_id, f] : this->facilities) {
+			if (f.kind == FacilityKind::Depot && f.owner == train.owner) goals.push_back(f_id);
 		}
-		if (target == INVALID_ID) train.to_depot = train.life.to_service = false;
-	} else if (!has_orders) {
-		problem = TrainStatus::NoOrders;
-	} else {
-		target = train.orders[train.current_order].station;
-		stop = StopPosition(train, this->facilities.at(target));
-		if (!stop.has_value()) problem = TrainStatus::NoRoute;
+		if (goals.empty()) train.to_depot = train.life.to_service = false;
+	} else if (has_orders) {
+		goals.push_back(train.orders[train.current_order].station);
 	}
-
-	bool go = train.running && stop.has_value();
-	if (go) {
-		const int8_t wanted = *stop > train.position ? 1 : -1;
-		if (train.speed == 0) train.direction = wanted;
-		if (wanted != train.direction && std::abs(*stop - train.position) > 0.02) go = false; // Brake first, then reverse.
-	}
-	const TrainStatus before = train.status;
-	if (go) {
-		if (!DriveTrain(*this, train, std::abs(*stop - train.position), true)) return;
-		if (train.to_depot) {
-			this->EnterDepot(id, train);
-		} else {
-			this->Arrive(train, target);
-		}
+	if (train.depot != INVALID_ID && !train.running) {
+		train.status = TrainStatus::InDepot;
 		return;
 	}
-	const double to_end = train.direction > 0 ? train.RouteLength() - train.position : train.position - train.Length();
-	DriveTrain(*this, train, std::max(0.0, to_end), false);
-	if (train.running && problem != TrainStatus::Stopped) {
-		train.status = problem;
-		if (problem == TrainStatus::NoRoute && before != problem) {
-			this->AddNews(NewsType::NoRoute, train.owner, this->facilities.at(target).name);
-			this->LinkNews(train, target);
+	if (train.depot != INVALID_ID && !train.running) {
+		train.status = TrainStatus::InDepot;
+		return;
+	}
+
+	const TrainStatus before = train.status;
+	const Movement m = this->MoveTrain(id, train, goals, false);
+	if (m == Movement::Arrived) {
+		const FacilityID here = train.arriving;
+		train.arriving = INVALID_ID;
+		if (train.to_depot) {
+			this->EnterDepot(id, train, here);
+		} else {
+			this->Arrive(train, here);
 		}
-	} else if (train.speed > 0) {
-		train.status = TrainStatus::Braking;
+	} else if (!train.running) {
+		train.status = train.speed > 0 ? TrainStatus::Braking : TrainStatus::Stopped;
+	} else if (goals.empty()) {
+		train.status = TrainStatus::NoOrders;
+	} else if (m == Movement::NoWay) {
+		train.status = TrainStatus::NoRoute;
+		if (before != TrainStatus::NoRoute && !train.to_depot) {
+			this->AddNews(NewsType::NoRoute, train.owner, this->facilities.at(goals[0]).name);
+			this->LinkNews(train, goals[0]);
+		}
+	} else if (m == Movement::Waiting && train.depot != INVALID_ID) {
+		train.status = TrainStatus::InDepot;
 	}
 }
 

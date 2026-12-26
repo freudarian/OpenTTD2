@@ -66,6 +66,7 @@ inline double Length(Vec3 a) { return std::sqrt(Dot(a, a)); }
 inline double Distance(Vec3 a, Vec3 b) { return Length(a - b); }
 
 using Money = int64_t; ///< Whole pounds.
+using CompanyMask = uint16_t; ///< One bit for each company: bit 0 for company 1, and so on.
 
 } // namespace rf
 

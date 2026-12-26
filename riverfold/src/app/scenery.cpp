@@ -446,6 +446,7 @@ void WorldView::Create(const World &world, Vec3 eye)
 	this->bogie_mesh = this->CreateMesh(BuildBogie(), Surface::Steel);
 	this->wheel_mesh = this->CreateMesh(BuildWheelset(), Surface::Steel);
 	this->marker_mesh = this->CreateMesh(BuildMarker(), Surface::Marker);
+	for (int i = 0; i < 2; i++) this->lamp_meshes[i] = this->CreateMesh(BuildLamp(i == 1), Surface::Marker);
 
 	this->sun = scene.Entity_CreateLight("sun", XMFLOAT3(0, 0, 0), XMFLOAT3(1, 1, 1), 8, 100, LightComponent::DIRECTIONAL);
 	LightComponent &light = *scene.lights.GetComponent(this->sun);
@@ -497,8 +498,12 @@ void WorldView::Sync(const World &world, Vec3 eye)
 		view.heap = heap.IsEmpty() ? INVALID_ENTITY : this->CreateObject(heap, Surface::Matte);
 	}
 
-	if (this->shown_revision == world.Revision()) return;
+	if (this->shown_revision == world.Revision()) {
+		if (this->shown_tick != world.TickCount()) this->UpdateLamps(world, false);
+		return;
+	}
 	this->shown_revision = world.Revision();
+	this->ShowTrackside(world);
 
 	/* Tracks are few, so make all of them again. Neighbours decide where buffer stops go. */
 	for (auto &[id, view] : this->sections) {
@@ -533,6 +538,43 @@ void WorldView::Sync(const World &world, Vec3 eye)
 	}
 }
 
+/** Make the signals and the motors of switches. */
+void WorldView::ShowTrackside(const World &world)
+{
+	for (Entity e : this->trackside) this->Remove(e);
+	this->trackside.clear();
+	for (const auto &[id, v] : this->signals) {
+		GetScene().Entity_Remove(v.red_lamp);
+		GetScene().Entity_Remove(v.green_lamp);
+	}
+	this->signals.clear();
+	for (const auto &[id, s] : world.Signals()) {
+		const FacilityModel model = BuildSignalModel(world, s);
+		this->trackside.push_back(this->CreateObject(model.matte, Surface::Matte));
+		this->trackside.push_back(this->CreateObject(model.steel, Surface::Steel));
+		for (bool reversed : {false, true}) {
+			if (!s.Faces(reversed)) continue;
+			this->signals.emplace(id, SignalView{reversed, false, this->CreateObject(this->lamp_meshes[0], SignalLamp(world, s, reversed, false)), this->CreateObject(this->lamp_meshes[1], SignalLamp(world, s, reversed, true))});
+		}
+	}
+	for (const auto &[id, node] : world.Nodes()) {
+		if (world.GetNetwork().IsSwitch(id)) this->trackside.push_back(this->CreateObject(BuildSwitchStand(world, id), Surface::Matte));
+	}
+	this->UpdateLamps(world, true);
+}
+
+void WorldView::UpdateLamps(const World &world, bool all)
+{
+	this->shown_tick = world.TickCount();
+	for (auto &[id, v] : this->signals) {
+		const bool green = world.IsSignalGreen(id, v.reversed);
+		if (green == v.green && !all) continue;
+		v.green = green;
+		GetScene().objects.GetComponent(v.red_lamp)->SetRenderable(!green);
+		GetScene().objects.GetComponent(v.green_lamp)->SetRenderable(green);
+	}
+}
+
 void WorldView::Remove(Entity object)
 {
 	Scene &scene = GetScene();
@@ -563,7 +605,7 @@ void WorldView::ShowTrains(const World &world, const std::map<TrainID, Train> &s
 		std::vector<VehicleView> &vehicles = this->trains[id];
 		while (vehicles.size() < train.vehicles.size()) {
 			const VehicleKind kind = train.vehicles[vehicles.size()].kind;
-			const VehicleModel model = BuildVehicleBody(kind);
+			const VehicleMeshes model = BuildVehicleBody(kind);
 			VehicleView v{kind};
 			v.body[0] = this->CreateObject(model.paint, Surface::Paint);
 			v.body[1] = this->CreateObject(model.metal, Surface::Steel);
