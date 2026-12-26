@@ -47,6 +47,9 @@ void MakeGarden(Shape &s, int index);
 void MakeTree(Shape &s, int index);
 void MakeNature(Shape &s, int index); ///< Wild plants and rocks.
 
+void MakeStation(Shape &s, int index);
+void Lantern(Shape &s, V3 at, double size); ///< Hangs from `at`.
+
 struct Lobe { V3 c, r; }; ///< Round part of a crown.
 struct Leafage {
 	Paint shade, leaf, sun;

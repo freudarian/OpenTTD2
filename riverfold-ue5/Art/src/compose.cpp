@@ -50,7 +50,7 @@ void Builder::SetHeight()
 		high = std::max(high, g);
 		low = std::min(low, g);
 	}
-	this->floor = std::min(high, low + 2.8);
+	this->floor = std::isnan(this->site.floor) ? std::min(high, low + 2.8) : this->site.floor;
 }
 
 void Builder::Openings(Finish finish)
@@ -105,6 +105,8 @@ void Builder::Entrance(const Slot &slot)
 	this->OnHouse(piece::DOOR + this->r.Below(DOORS), slot.at, slot.yaw, this->door);
 	double x = slot.at.x + .10;
 	const bool shop = this->site.body == Body::Shop;
+	if (slot.side == 2) return; // To the platform.
+	if (this->site.body == Body::Station) for (double y : {-1.05, 1.05}) this->OnHouse(piece::WALL_LAMP, slot.at + V3{0, y, 1.85}, 0);
 	if (this->site.body == Body::Corner || (this->site.body == Body::Cottage && this->r.Chance(.5))) {
 		this->OnHouse(piece::PORCH, slot.at, slot.yaw, this->wall);
 		x = slot.at.x + 1.45;
@@ -115,7 +117,7 @@ void Builder::Entrance(const Slot &slot)
 	const double drop = this->floor + slot.at.z - this->Ground(x + .4, slot.at.y);
 	const int steps = std::clamp(static_cast<int>(std::ceil(drop / .17 - .3)), 0, 16);
 	for (int i = 0; i < steps - 1 || i == 0; i++) this->OnHouse(piece::STEP, {x + i * .30, slot.at.y, slot.at.z - .02 - (i + (x > slot.at.x + 1 ? 1 : 0)) * .17}, 0);
-	if (x < slot.at.x + 1 && !shop) this->OnHouse(piece::WALL_LAMP, slot.at + V3{0, .95, 1.75}, 0);
+	if (x < slot.at.x + 1 && !shop && this->site.body != Body::Station) this->OnHouse(piece::WALL_LAMP, slot.at + V3{0, .95, 1.75}, 0);
 	if (!shop) return;
 	this->OnHouse(piece::SIGN + this->r.Below(SIGNS), {slot.at.x, slot.at.y + (this->r.Chance(.5) ? .98 : -.98), 3.05}, 0, this->accent);
 	const V3 low = this->plan.Low(), high = this->plan.High();
@@ -197,6 +199,18 @@ std::vector<Placement> Builder::Run()
 	this->OnHouse(piece::FEET + body, {}, 0);
 	this->Openings(finish);
 	if (this->site.body == Body::Corner && this->r.Chance(.6)) this->OnHouse(piece::VANE, {4.5, 2.6, 5.2 + 2.1 * 1.2 + .3}, 0);
+	if (this->site.body == Body::Station) {
+		for (double k : {-1.0, 1.0}) {
+			const double yaw = k > 0 ? 0 : Pi;
+			this->OnHouse(piece::WALL_CLOCK, {k * 4, 0, 5.0}, yaw);
+			this->OnHouse(piece::NAME_SIGN, {k * 4, 0, 3.05}, yaw, this->accent);
+			this->OnHouse(piece::HAND_HOUR, {k * 4.14, 0, 5.0}, yaw);
+			this->OnHouse(piece::HAND_MINUTE, {k * 4.15, 0, 5.0}, yaw);
+		}
+		for (double y : {-7.2, 7.2}) this->OnGround(piece::BENCH, 3.5, y, 0, this->accent);
+		for (double y : {-1.75, 1.75, -9.6, 9.6}) this->OnGround(piece::TUB, std::abs(y) < 5 ? 4.55 : 3.6, y, 0);
+		return std::move(this->out);
+	}
 	this->Garden();
 	return std::move(this->out);
 }
@@ -216,7 +230,7 @@ std::vector<Placement> SampleStreet(int houses, uint64_t seed)
 		double y = 0;
 		for (int i = 0; i < houses; i++) {
 			Site site;
-			site.body = static_cast<Body>((i + side * 2 + (i / BODIES) * 2) % BODIES);
+			site.body = static_cast<Body>((i + side * 2 + (i / HOUSES) * 2) % HOUSES);
 			site.seed = r.Bits();
 			const V3 low = PlanOf(site.body).Low(), high = PlanOf(site.body).High();
 			const double wide = high.y - low.y, gap = r.In(2.2, 3.6);

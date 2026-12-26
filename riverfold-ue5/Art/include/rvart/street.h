@@ -14,12 +14,14 @@ enum class Body : uint8_t {
 	Merchant, ///< Tall and narrow, with a stepped gable.
 	Shop,    ///< Shop with a home above it.
 	Corner,  ///< House with a wing to the street, and its door in the corner.
+	Station, ///< Railway station between two low wings, with a door on both sides. See station.h.
 	End
 };
 enum class Finish : uint8_t { Plaster, Brick, Timber, Boards, End };
 enum class Cover : uint8_t { Pantile, Slate, End };
 
 constexpr int BODIES = static_cast<int>(Body::End), FINISHES = static_cast<int>(Finish::End), COVERS = static_cast<int>(Cover::End);
+constexpr int HOUSES = 5; ///< The bodies before the station.
 constexpr int WINDOWS = 4, DOORS = 4, CHIMNEYS = 3, SIGNS = 4;
 
 /** Numbers of the pieces. Walls, roofs and feet come first, for each body. */
@@ -39,6 +41,11 @@ namespace piece {
 		OAK, BIRCH, SPRUCE, PINE, POPLAR, WILLOW, APPLE,
 		HAZEL, GORSE, FERN, REEDS, GRASS, MEADOW,          ///< Wild plants.
 		BOULDER, ROCKS, LEDGE, STUMP,
+		EDGE,                                              ///< 1 m of the edge of a platform. See station.h for all below.
+		CANOPY, CANOPY_END, CANOPY_POSTS, CANOPY_SLIM, CANOPY_SLIM_END, CANOPY_SLIM_POSTS, ///< Bays of 5 m, a gable for each end, and posts between them.
+		PLATFORM_LAMP, CLOCK, HAND_HOUR, HAND_MINUTE, WALL_CLOCK, NAME_BOARD, NAME_SIGN, TIMETABLE,
+		PLATFORM_BENCH, TUB, LUGGAGE, BIN,
+		STAIRS, FOOTBRIDGE,
 		COUNT
 	};
 }
@@ -60,6 +67,7 @@ struct Volume {
 	enum class Roof : uint8_t { None, AlongX, AlongY, Hipped } roof = Roof::None;
 	double pitch = 1;     ///< Height for each metre inwards.
 	bool stepped = false; ///< Its gables rise above the roof in steps.
+	double join_low = 0, join_high = 0; ///< Metres of its ends that lie inside a higher part of the house.
 	double Rise() const { return (this->roof == Roof::AlongX ? this->y1 - this->y0 : this->x1 - this->x0) / 2 * this->pitch; }
 };
 
@@ -95,6 +103,7 @@ struct Site {
 	uint64_t seed = 0;     ///< Take it from the place, so that a house always looks the same.
 	Frame frame;           ///< Middle of the house at the height of `ground(0, 0)`, with x to the street.
 	bool left = false, right = false; ///< A neighbour stands close, on the side of -y or y.
+	double floor = NAN;    ///< Height of the ground floor in `frame`, when it must meet something such as a platform.
 	double front = 3;      ///< Depth of the garden before the house, or less than 1 for none.
 	std::function<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
 };
