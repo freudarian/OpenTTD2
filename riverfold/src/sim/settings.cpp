@@ -1,0 +1,59 @@
+/*
+ * This file is part of Riverfold, a game derived from OpenTTD.
+ * Riverfold is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 2.
+ * Riverfold is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
+ */
+
+
+/** @file settings.cpp Reading and changing the rules of a game. */
+
+#include "settings.h"
+
+#include <type_traits>
+
+namespace rf {
+
+/** Call a function with the setting, and the lowest and highest value. */
+template <typename Tsettings, typename Tfunc>
+static bool WithSetting(Tsettings &s, SettingID id, Tfunc func)
+{
+	switch (id) {
+		case SettingID::Economy: return func(s.economy, 0, 2);
+		case SettingID::RawIndustries: return func(s.raw_industries, 0, 2);
+		case SettingID::NewIndustries: return func(s.new_industries, 0, 1);
+		case SettingID::Recessions: return func(s.recessions, 0, 1);
+		case SettingID::Inflation: return func(s.inflation, 0, 1);
+		case SettingID::Bankruptcy: return func(s.bankruptcy, 0, 1);
+		case SettingID::GiveMoney: return func(s.give_money, 0, 1);
+		case SettingID::Subsidies: return func(s.subsidies, 0, 1);
+		case SettingID::SubsidyMultiplier: return func(s.subsidy_multiplier, 0, 3);
+		case SettingID::SubsidyYears: return func(s.subsidy_years, 1, 50);
+		case SettingID::Interest: return func(s.interest, 2, 4);
+		case SettingID::MaxLoan: return func(s.max_loan, 3000000, 60000000);
+		case SettingID::Breakdowns: return func(s.breakdowns, 0, 2);
+		case SettingID::NeverExpire: return func(s.never_expire, 0, 1);
+		default: return false;
+	}
+}
+
+bool ChangeSettingValue(GameSettings &settings, SettingID id, int64_t value)
+{
+	return WithSetting(settings, id, [value](auto &field, int64_t low, int64_t high) {
+		if (value < low || value > high) return false;
+		field = static_cast<std::remove_reference_t<decltype(field)>>(value);
+		return true;
+	});
+}
+
+int64_t GetSettingValue(const GameSettings &settings, SettingID id)
+{
+	int64_t value = 0;
+	WithSetting(settings, id, [&value](const auto &field, int64_t, int64_t) {
+		value = static_cast<int64_t>(field);
+		return true;
+	});
+	return value;
+}
+
+} // namespace rf

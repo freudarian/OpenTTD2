@@ -665,9 +665,9 @@ MeshData BuildEarthworkOverlay(const World &world, const std::vector<TerrainChan
 	return mesh;
 }
 
-VehicleModel BuildVehicleBody(VehicleKind kind)
+VehicleMeshes BuildVehicleBody(VehicleKind kind)
 {
-	VehicleModel m;
+	VehicleMeshes m;
 	const Frame f;
 	const VehicleSpec &spec = GetVehicleSpec(kind);
 	const double half = spec.length / 2 - 0.55;

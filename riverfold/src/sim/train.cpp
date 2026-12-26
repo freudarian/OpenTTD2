@@ -17,15 +17,6 @@ static constexpr double GRAVITY = 9.81;
 static constexpr double PLANNED_BRAKING = 0.5; ///< m/s2 used to approach a slower stretch.
 static constexpr double FULL_BRAKING = 0.9;    ///< m/s2 the brakes can reach.
 
-const VehicleSpec &GetVehicleSpec(VehicleKind kind)
-{
-	static const VehicleSpec specs[] = {
-		{"Kestrel locomotive", 15.4, 8.6, 78000, CargoType::Grain, 0, 1200000, 230000, 140000},
-		{"Grain wagon", 12.6, 8.0, 22000, CargoType::Grain, 40, 0, 0, 16000},
-	};
-	return specs[static_cast<size_t>(kind)];
-}
-
 double Train::Length() const
 {
 	double length = 0;
@@ -120,11 +111,14 @@ bool DriveTrain(const World &world, Train &train, double remaining, bool go)
 	const double length = train.Length();
 
 	/* Every bend under the train limits its speed, and a bend ahead limits it once it is within braking distance. */
-	double limit = rules::LINE_SPEED;
+	const double top_speed = train.TopSpeed() / 3.6;
+	double limit = top_speed;
 	const double leading = train.Leading();
 	const double sight = train.speed * train.speed / (2 * PLANNED_BRAKING) + 10;
-	for (double d = -length; d <= std::min(sight, remaining); d += 5) {
-		const double curve = CurveSpeed(RoutePose(world, train, leading + train.direction * d).curvature);
+	const double far_step = std::max(5.0, sight / 160); // Fast trains look far ahead, and there every metre matters less.
+	for (double d = -length; d <= std::min(sight, remaining); d += d < 0 ? 5 : far_step) {
+		const double curvature = std::abs(RoutePose(world, train, leading + train.direction * d).curvature);
+		const double curve = curvature < 1e-9 ? top_speed : std::min(top_speed, std::sqrt(rules::LATERAL_ACCELERATION / curvature));
 		limit = std::min(limit, d <= 0 ? curve : std::sqrt(curve * curve + 2 * PLANNED_BRAKING * d));
 	}
 	limit = std::min(limit, std::max(0.3, std::sqrt(2 * PLANNED_BRAKING * std::max(0.0, remaining))));
@@ -167,10 +161,12 @@ std::string DescribeTrain(const World &world, const Train &train)
 		return it == world.Facilities().end() ? "a station that is gone" : it->second.name;
 	};
 	const std::string next = train.current_order < train.orders.size() ? place(train.orders[train.current_order].station) : "";
+	if (train.life.broken_for > 0) return "Broken down. The crew repairs it.";
 	switch (train.status) {
 		case TrainStatus::Running:
 		case TrainStatus::Braking:
 			if (train.test) return "Test run along the whole line.";
+			if (train.life.to_service) return "On its way to the depot for a service.";
 			if (train.to_depot) return "On its way to the depot.";
 			return "On its way to " + next + ".";
 		case TrainStatus::WaitingAtEnd: return "Waits a moment at the end of the line.";

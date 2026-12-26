@@ -61,7 +61,7 @@ The first command downloads the engine at a fixed revision. The first start take
 
 ## Tests
 
-`build\bin\riverfold_tests.exe geometry`, `map`, `world`, `income`, `economy`, `level` and `rail` test the rules without a graphics card.
+`build\bin\riverfold_tests.exe geometry`, `map`, `generation`, `world`, `income`, `economy`, `level` and `rail` test the rules without a graphics card.
 `tools\playtest.cmd` starts the real game and plays the acceptance tests with a simulated mouse and keyboard. It takes about seven minutes, and puts reports and pictures in `screenshots`.
 
 See [docs/FOUNDATION.md](docs/FOUNDATION.md) for what comes from OpenTTD, which revisions are used, and the licences.

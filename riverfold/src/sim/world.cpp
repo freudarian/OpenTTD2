@@ -78,17 +78,36 @@ GroundView World::ViewGround(int bx0, int bz0, int bx1, int bz1) const
 
 /* ---- The world. ---- */
 
-World::World(uint32_t seed, GameMode mode, MapSize size) :
-	seed(seed), random_state(0x9E3779B97F4A7C15ull ^ seed), mode(mode), land(std::make_shared<Land>(seed, size)), terrain(land),
+World::World(uint32_t seed, GameMode mode, MapSize size) : World(seed, mode, std::make_shared<Land>(seed, size)) {}
+World::World(uint32_t seed, GameMode mode, MapSize size, const MapSettings &settings) : World(seed, mode, std::make_shared<Land>(seed, size, settings)) {}
+
+World::World(uint32_t seed, GameMode mode, std::shared_ptr<const Land> new_land) :
+	seed(seed), random_state(0x9E3779B97F4A7C15ull ^ seed), mode(mode), land(std::move(new_land)), terrain(land),
 	locks(static_cast<size_t>(land->BlocksX()) * land->BlocksZ())
 {
 	this->companies.push_back({"River Bend Railway", START_MONEY});
+	this->companies[0].loan = START_MONEY;
+	this->economy.months_to_change += static_cast<int32_t>(seed % 256);
+	this->buildings = this->land->Buildings();
 	this->LockBuildings();
-	const std::vector<Building> &buildings = this->Buildings();
-	for (uint32_t i = 0; i < buildings.size(); i++) {
-		if (buildings[i].kind == BuildingKind::Barn) this->industries.push_back(MakeIndustry(IndustryKind::Farm, i));
-		if (buildings[i].kind == BuildingKind::Mill) this->industries.push_back(MakeIndustry(IndustryKind::Mill, i));
+	for (const IndustrySite &site : this->land->Industries()) {
+		Industry industry = MakeIndustry(site.kind, site.first_building);
+		industry.pos = site.pos;
+		for (uint32_t i = 0; i < site.buildings; i++) industry.buildings.push_back(site.first_building + i);
+		this->industries.push_back(std::move(industry));
 	}
+	std::map<std::string, std::vector<uint32_t>> by_place;
+	for (uint32_t i = 0; i < this->buildings.size() && this->land->Plan() == nullptr; i++) by_place[this->buildings[i].place].push_back(i);
+	for (uint32_t i = 0; i < this->buildings.size() && this->land->Plan() == nullptr; i++) {
+		const Building &b = this->buildings[i];
+		if (b.kind != BuildingKind::Barn && b.kind != BuildingKind::Mill) continue;
+		Industry industry = MakeIndustry(b.kind == BuildingKind::Barn ? IndustryKind::Farm : IndustryKind::Mill, i);
+		industry.pos = b.pos;
+		industry.buildings = by_place[b.place];
+		this->industries.push_back(std::move(industry));
+	}
+	this->industry_planner.wanted = static_cast<uint32_t>(this->industries.size()) << 16;
+	this->StartModels();
 }
 
 void World::ChangeLock(int x, int z, int change)
@@ -105,7 +124,7 @@ void World::ChangeLock(int x, int z, int change)
 
 void World::LockBuildings()
 {
-	for (const Building &b : this->Buildings()) {
+	for (const Building &b : this->buildings) {
 		const Vec2 along = FromHeading(b.heading);
 		const double reach = Length(b.half_size) + 3;
 		for (int z = static_cast<int>((b.pos.z - reach) / Terrain::SPACING); z <= (b.pos.z + reach) / Terrain::SPACING; z++) {
@@ -201,6 +220,19 @@ void World::ChangeLocks(const TrackSection &section, int change)
 	for (uint32_t index : SamplesUnder(section)) this->ChangeLock(this->terrain.ColumnOf(index), this->terrain.RowOf(index), change);
 }
 
+/** Box around a track, with a little space. */
+static std::pair<Vec2, Vec2> BoxAround(const Alignment &alignment)
+{
+	Vec2 low = alignment.AtStation(0).pos.Flat(), high = low;
+	for (double s = 0;; s += 8) {
+		const Vec2 p = alignment.AtStation(s).pos.Flat();
+		low = {std::min(low.x, p.x), std::min(low.z, p.z)};
+		high = {std::max(high.x, p.x), std::max(high.z, p.z)};
+		if (s >= alignment.HorizontalLength()) break;
+	}
+	return {low - Vec2{8, 8}, high + Vec2{8, 8}};
+}
+
 void World::AddSection(SectionID id, const TrackSection &section)
 {
 	auto connect = [&](NodeID node, Vec2 pos, double height) {
@@ -214,6 +246,9 @@ void World::AddSection(SectionID id, const TrackSection &section)
 	connect(section.start, from.Flat(), from.y);
 	connect(section.end, to.Flat(), to.y);
 	this->sections.emplace(id, section);
+	const auto [low, high] = BoxAround(section.alignment);
+	this->section_index.Add(id, low, high);
+	if (!this->roads.Roads().empty()) this->roads.FindCrossings(*this, this->roads.Near(low, high));
 	this->ChangeLocks(section, 1);
 }
 
@@ -226,6 +261,9 @@ void World::RemoveSection(SectionID id)
 		if (n->second.sections.empty()) this->nodes.erase(n);
 	}
 	this->ChangeLocks(it->second, -1);
+	const auto [low, high] = BoxAround(it->second.alignment);
+	this->section_index.Remove(id, low, high);
+	this->roads.DropCrossings(id);
 	this->sections.erase(it);
 }
 
@@ -320,12 +358,21 @@ void World::ApplyEdit(Edit &edit, bool forward)
 		}
 	}
 	for (const auto &[id, section] : forward ? edit.removed : edit.added) this->RemoveSection(id);
+	for (const auto &[id, road] : forward ? edit.removed_roads : edit.added_roads) this->RemoveRoad(id);
+	if (forward) {
+		for (const auto &[id, house] : edit.removed_houses) this->RemoveHouse(id);
+	}
 	if (forward) {
 		this->terrain.Apply(edit.terrain);
 	} else {
 		this->terrain.Revert(edit.terrain);
 	}
 	for (const auto &[id, section] : forward ? edit.added : edit.removed) this->AddSection(id, section);
+	for (const auto &[id, road] : forward ? edit.added_roads : edit.removed_roads) this->AddRoad(id, road);
+	if (!forward) {
+		for (const auto &[id, house] : edit.removed_houses) this->AddHouse(id, house);
+	}
+	if (edit.town != INVALID_ID) this->towns.at(edit.town).ratings[edit.company - 1u] += static_cast<int16_t>(forward ? edit.rating_change : -edit.rating_change);
 	for (const auto &[id, f] : forward ? edit.removed_facilities : edit.added_facilities) {
 		for (const StationCargo &c : this->facilities.at(id).cargo) {
 			for (const CargoPacket &p : c.packets) this->wasted[p.cargo] += p.amount;
@@ -352,6 +399,7 @@ void World::ApplyEdit(Edit &edit, bool forward)
 	for (const auto &[id, s] : forward ? edit.added_signals : edit.removed_signals) this->signals.emplace(id, s);
 	if (edit.brush) return;
 	this->revision++;
+	if (edit.added.empty() && edit.removed.empty() && edit.added_signals.empty() && edit.removed_signals.empty()) return; // Towns build all the time.
 	this->UpdateNetwork();
 	for (auto &[id, t] : this->trains) {
 		if (t.depot != INVALID_ID && this->facilities.contains(t.depot) && !this->sections.contains(t.route.front().section)) this->PutInDepot(t, t.depot);
@@ -413,7 +461,7 @@ bool World::Blocked(const Edit &edit, bool forward) const
 
 CommandResult World::Execute(const Command &command, CompanyID company)
 {
-	if ((company == 0 || company > this->companies.size()) && !std::holds_alternative<FoundCompany>(command)) return {"This company does not exist."};
+	if (!this->HasCompany(company) && !std::holds_alternative<FoundCompany>(command)) return {"This company does not exist."};
 	return std::visit([this, company](const auto &c) { return this->Run(c, company); }, command);
 }
 
@@ -505,7 +553,7 @@ CommandResult World::Run(const DemolishTrack &command, CompanyID company)
 		if (s.section == command.section) edit.removed_signals.emplace(id, s);
 	}
 	if (this->Blocked(edit, true)) return {"A train is on this track. Move or remove it first."};
-	const Money cost = this->mode == GameMode::Creative ? 0 : static_cast<Money>(std::llround(section->alignment.Length() * rules::DEMOLITION_PER_METRE));
+	const Money cost = this->mode == GameMode::Creative ? 0 : this->Inflated(static_cast<Money>(std::llround(section->alignment.Length() * rules::DEMOLITION_PER_METRE)));
 	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
 	edit.cost = cost;
 	this->Commit(std::move(edit));

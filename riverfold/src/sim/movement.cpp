@@ -394,11 +394,13 @@ static Extension Extend(const World &world, TrainID id, Train &train, const Goal
 	return Extension::Done;
 }
 
-bool World::CanReach(TrainID id, FacilityID facility) const
+std::optional<double> World::WayTo(TrainID id, FacilityID facility) const
 {
 	const Train &t = this->trains.at(id);
 	const Goal goal{{facility}};
-	return WayFrom(*this, id, t, t.Leading(), t.direction, goal).has_value() || WayFrom(*this, id, t, t.Trailing(), -t.direction, goal).has_value();
+	const auto ahead = WayFrom(*this, id, t, t.Leading(), t.direction, goal), back = WayFrom(*this, id, t, t.Trailing(), -t.direction, goal);
+	if (!ahead.has_value() && !back.has_value()) return {};
+	return std::min(ahead.has_value() ? ahead->cost : back->cost, back.has_value() ? back->cost : ahead->cost);
 }
 
 /** Can the train come to a stop before a place that is closer than its limit? */

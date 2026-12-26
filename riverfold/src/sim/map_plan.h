@@ -1,0 +1,208 @@
+/*
+ * This file is part of Riverfold, a game derived from OpenTTD.
+ * Riverfold is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 2.
+ * Riverfold is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
+ */
+
+/** @file map_plan.h New maps: hills, sea, lakes, rivers, towns, industries, fields and woods. */
+
+#ifndef RIVERFOLD_SIM_MAP_PLAN_H
+#define RIVERFOLD_SIM_MAP_PLAN_H
+
+#include "dice.h"
+#include "land.h"
+
+#include <array>
+#include <limits>
+#include <optional>
+
+namespace rf {
+
+/** Smooth noise from about -1 to 1. Unlike ValueNoise(), it shows no squares, also when it is steep. */
+double GradientNoise(Vec2 p, uint32_t seed);
+
+/** Point of a river, about 16 m from the next one. */
+struct RiverPoint {
+	Vec2 pos;
+	double surface = 0;    ///< Height of the water. It never rises downstream.
+	double half_width = 0;
+};
+
+/** River from its spring to the sea, a lake or a larger river. */
+struct River {
+	std::vector<RiverPoint> points;
+};
+
+/** Lake with a flat surface. */
+struct Lake {
+	double level = 0;
+	Vec2 low, high; ///< Corners of a box around it.
+};
+
+/** Outline of a wood or farm: a circle with a few random waves, as the tree groups of OpenTTD. */
+struct Blob {
+	Vec2 centre;
+	double radius = 0; ///< It never reaches further.
+	std::array<double, 4> cosines{}, sines{};
+
+	/** Distance to the edge as a part of the radius there: 0 in the middle, 1 on the edge. */
+	double Reach(Vec2 p) const;
+};
+
+/**
+ * Plan of a map that is made by the rules of OpenTTD (src/tgp.cpp, src/landscape.cpp, src/town_cmd.cpp,
+ * src/industry_cmd.cpp and src/tree_cmd.cpp).
+ *
+ * Some rules need the whole map at once: the sea covers a chosen part of it, and rivers look for their way
+ * down. So the heights are worked out once for points that are 32 m apart. Everything finer follows from this
+ * plan and a place, whenever somebody asks. It never changes, so several threads can use it.
+ */
+class MapPlan {
+public:
+	/** Goes up when the same settings give a different map. Numbers below 1000 belong to the River Bend. */
+	static constexpr uint32_t VERSION = 1001;
+	static constexpr double CELL = 32;          ///< Metres between two points of the plan.
+	static constexpr double TILE = 16;          ///< One tile of OpenTTD.
+	static constexpr double LEVEL = 8;          ///< One step of height of OpenTTD.
+	static constexpr double DRY = -std::numeric_limits<double>::infinity();
+
+	struct Ground {
+		double height;
+		double water; ///< Height of the water, or DRY.
+		bool IsWet() const { return this->water > this->height; }
+	};
+
+	MapPlan(uint32_t seed, MapSize size, const MapSettings &settings);
+
+	const MapSettings &Settings() const { return this->settings; }
+	/** Ground without the levelling for buildings, also outside the map. */
+	Ground At(Vec2 p) const;
+	std::vector<Tree> TreesIn(int bx, int bz) const;
+	/** Woods are above 0.25, the same as for Land::Wood(). */
+	double Wood(Vec2 p) const;
+	GroundCover CoverAt(Vec2 p) const;
+	const Field *FieldAt(Vec2 p) const;
+
+	const std::vector<River> &Rivers() const { return this->rivers; }
+	const std::vector<Lake> &Lakes() const { return this->lakes; }
+	const std::vector<TownSite> &Towns() const { return this->towns; }
+	const std::vector<IndustrySite> &Industries() const { return this->industries; }
+	const std::vector<Field> &Fields() const { return this->fields; }
+	const std::vector<Building> &Buildings() const { return this->buildings; }
+	/** How well does an industry fit here? Nothing when the rules of OpenTTD forbid it. Higher is better. */
+	std::optional<double> SiteScore(IndustryKind kind, Vec2 p) const;
+	Vec2 Start() const { return this->start; } ///< A good place to begin.
+
+private:
+	/** Size of the hills of one octave of noise. */
+	struct Octave {
+		double amplitude, scale;
+		Vec2 along, offset;
+		uint32_t seed;
+	};
+	struct Segment {
+		Vec2 from, to;
+		double from_surface, to_surface, from_width, to_width;
+	};
+	/** Lists of things that touch each block of 128 m, in one piece of memory. */
+	struct BlockLists {
+		std::vector<uint32_t> starts, items;
+		void Fill(const MapPlan &plan, std::vector<std::pair<uint32_t, uint32_t>> &pairs);
+	};
+	/** Something that keeps its surroundings free. */
+	struct Claim {
+		Vec2 pos;
+		double radius;
+		uint32_t number; ///< Of the industry, or UINT32_MAX for a town.
+	};
+
+	uint32_t seed;
+	MapSize size;
+	MapSettings settings;
+	double width, depth;    ///< Of the map in metres.
+	int nodes_x, nodes_z;   ///< Points of the plan.
+	Vec2 origin;            ///< Of the first point.
+
+	/* ---- Hills and sea. ---- */
+	std::vector<Octave> octaves;
+	double highest;         ///< Highest level that hills may reach.
+	double water_noise = 0; ///< Noise at the coast.
+	double noise_to_level = 1;
+	uint8_t sea_sides = 0;
+	std::vector<float> control;     ///< Heights that the surface follows.
+	std::vector<float> ground;      ///< Height of the surface at each point.
+	std::vector<uint32_t> lake_of;  ///< Twice the number of the lake plus 2, and 1 more for a point on its shore.
+	std::vector<float> to_water;    ///< Metres to sea, river or lake.
+	std::vector<Segment> segments;
+	BlockLists block_segments, block_woods, block_fields;
+	std::vector<River> rivers;
+	std::vector<Lake> lakes;
+
+	/* ---- Places. ---- */
+	std::vector<TownSite> towns;
+	std::vector<IndustrySite> industries;
+	std::vector<Building> buildings;
+	std::vector<Field> fields;
+	std::vector<Blob> woods;
+	std::vector<uint8_t> wood_kinds;
+	std::vector<Claim> claims; ///< Towns and industries.
+	double widest_claim = 0;
+	Vec2 start;
+	/* Lists for squares of 512 m: what is there? */
+	int buckets_x = 0, buckets_z = 0;
+	std::vector<std::vector<uint32_t>> town_buckets, claim_buckets, industry_buckets;
+
+	size_t Node(int x, int z) const { return static_cast<size_t>(z) * static_cast<size_t>(this->nodes_x) + static_cast<size_t>(x); }
+	Vec2 NodePos(int x, int z) const { return {this->origin.x + x * CELL, this->origin.z + z * CELL}; }
+	size_t NodeNear(Vec2 p) const;
+	double ToWater(Vec2 p) const;
+	bool IsInside(Vec2 p, double margin) const { return p.x >= margin && p.z >= margin && p.x <= this->width - margin && p.z <= this->depth - margin; }
+	double PerBlock4km() const { return this->width * this->depth / (4096.0 * 4096.0); } ///< Size against a map of 256 by 256 tiles.
+	int BlocksX() const { return static_cast<int>(this->width) / 128 + 1; }
+	int BlocksZ() const { return static_cast<int>(this->depth) / 128 + 1; }
+	/** Number of a block, or UINT32_MAX outside the plan. The blocks start 1 km outside the map. */
+	uint32_t PlanBlock(int bx, int bz) const;
+	uint32_t CountPlanBlocks() const;
+	void AddToBlocks(std::vector<std::pair<uint32_t, uint32_t>> &pairs, Vec2 low, Vec2 high, uint32_t item) const;
+	std::pair<const uint32_t *, const uint32_t *> ItemsAt(const BlockLists &lists, Vec2 p) const;
+
+	double Noise(Vec2 p) const;
+	double Shape(double level) const;
+	double Region(double level, Vec2 p) const;
+	double InsideCoast(Vec2 p) const;
+	double RawHeight(Vec2 p, double noise) const;
+	double Surface(Vec2 p) const;
+
+	void MakeHills();
+	void LimitSlopes();
+	void MakeRivers();
+	void MeasureWater();
+
+	size_t Bucket(Vec2 p) const;
+	/** Call a function with the numbers in all lists that can hold something this close. */
+	template <typename Tfunc>
+	void ForNear(const std::vector<std::vector<uint32_t>> &buckets, Vec2 p, double radius, Tfunc func) const;
+	void AddClaim(Vec2 p, double radius, uint32_t number);
+	Blob MakeBlob(Dice &dice, Vec2 centre, double radius) const;
+	bool IsWetNode(size_t node) const { return this->ground[node] < Land::WATER_LEVEL || (this->lake_of[node] != 0 && this->lake_of[node] % 2 == 0); }
+	bool IsNearSea(Vec2 p, double radius) const;
+	int CountSeaAround(Vec2 p, double distance) const;
+	double Slope(size_t node) const;
+	double FlatShare(Vec2 p, double radius, double tolerance) const;
+	uint32_t TownNear(Vec2 p) const;
+	/** Is it too close to a town or industry? One of them may be left out. */
+	bool IsClaimed(Vec2 p, double radius, uint32_t except = UINT32_MAX) const;
+	double WoodNoise(Vec2 p) const;
+	bool PlaceIndustry(IndustryKind kind, Dice &dice, bool try_hard, std::vector<std::vector<uint32_t>> &towns_with);
+	void PlaceTowns();
+	void PlaceIndustries();
+	void PlaceFields();
+	bool PlaceLighthouse(Vec2 p, double reach, Dice &dice);
+	void PlaceLandmarks();
+	void PlaceWoods();
+};
+
+} // namespace rf
+
+#endif /* RIVERFOLD_SIM_MAP_PLAN_H */

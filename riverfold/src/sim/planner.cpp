@@ -216,6 +216,7 @@ public:
 		this->CheckCrossings();
 		this->ChooseStructures();
 		this->CheckBuildings();
+		CheckTrackAgainstTowns(this->world, this->plan);
 		this->CheckFacilities();
 		this->PlanEarthworks();
 		this->FindTrees();
@@ -600,6 +601,7 @@ private:
 		std::vector<uint8_t> fixed(this->count, 0);
 		std::vector<double> above(this->count);
 		std::vector<uint8_t> wet(this->count, 0);
+		std::vector<double> water(this->count, World::WATER_LEVEL); // Rivers and lakes can be higher than the sea.
 		for (size_t i = 0; i < this->count; i++) {
 			const Vec3 &p = this->poses[i].pos;
 			const double ground = this->world.Ground().HeightAt(p.Flat());
@@ -613,7 +615,8 @@ private:
 			} else if (river) {
 				types[i] = StructureType::Bridge;
 				fixed[i] = 1;
-				wet[i] = p.y < World::WATER_LEVEL + rules::WATER_CLEARANCE;
+				for (Vec2 at : {p.Flat(), p.Flat() + side, p.Flat() - side}) water[i] = std::max(water[i], this->world.WaterHeight(at));
+				wet[i] = p.y < water[i] + rules::WATER_CLEARANCE;
 			} else if (above[i] - rules::BALLAST_DEPTH > bridge_from) {
 				types[i] = StructureType::Bridge;
 			} else if (-above[i] > tunnel_from) {
@@ -634,9 +637,9 @@ private:
 			size_t worst = i;
 			while (last + 1 < this->count && wet[last + 1]) {
 				last++;
-				if (this->poses[last].pos.y < this->poses[worst].pos.y) worst = last;
+				if (this->poses[last].pos.y - water[last] < this->poses[worst].pos.y - water[worst]) worst = last;
 			}
-			const double have = this->poses[worst].pos.y - World::WATER_LEVEL;
+			const double have = this->poses[worst].pos.y - water[worst];
 			Issue issue{IssueType::WaterClearance, this->Station(i), this->Station(last), this->poses[worst].pos, have, rules::WATER_CLEARANCE};
 			issue.change = std::ceil((rules::WATER_CLEARANCE - have) * 10) / 10;
 			issue.message = Format("The track is %.1f m above the river. Boats and floods need %.0f m.", have, rules::WATER_CLEARANCE);
@@ -743,6 +746,9 @@ private:
 		for (Vec2 crossing : this->level_crossings) {
 			if (Distance(pos, crossing) < 24) return true;
 		}
+		for (Vec2 crossing : this->plan.crossings) {
+			if (Distance(pos, crossing) < 16) return true;
+		}
 		return false;
 	}
 
@@ -799,6 +805,7 @@ private:
 		auto add = [this](const char *name, double quantity, const char *unit, double cost) {
 			if (quantity <= 0) return;
 			this->plan.costs.push_back({name, quantity, unit, static_cast<Money>(std::llround(cost))});
+			this->plan.costs.back().cost = this->world.Inflated(this->plan.costs.back().cost);
 			this->plan.total += this->plan.costs.back().cost;
 		};
 
@@ -1034,7 +1041,7 @@ TerrainPlan PlanTerrain(const World &world, const TerrainBrush &brush, CompanyID
 		plan.volume += std::abs(target - before) / 1000.0 * Terrain::SPACING * Terrain::SPACING;
 	});
 
-	plan.total = static_cast<Money>(std::llround(plan.volume * rules::EARTH_PER_CUBIC_METRE));
+	plan.total = world.Inflated(static_cast<Money>(std::llround(plan.volume * rules::EARTH_PER_CUBIC_METRE)));
 	if (plan.changes.empty()) {
 		plan.error = plan.locked > 0 ? "This ground is river bed or carries a track or building, so it stays as it is." : "Nothing to change here.";
 	} else if (!world.CanPay(company, plan.total)) {

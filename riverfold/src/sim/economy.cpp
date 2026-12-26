@@ -27,39 +27,6 @@ Money TrainPrice(uint32_t wagons)
 	return GetVehicleSpec(VehicleKind::Locomotive).price + wagons * GetVehicleSpec(VehicleKind::GrainWagon).price;
 }
 
-const IndustrySpec &GetIndustrySpec(IndustryKind kind)
-{
-	static const IndustrySpec specs[] = {
-		{"Farm", {{CargoType::Grain, 12}}, {}},
-		{"Mill", {{CargoType::Food, 0}}, {{CargoType::Grain, CargoType::Food, 16}}},
-	};
-	static_assert(std::size(specs) == static_cast<size_t>(IndustryKind::End));
-	return specs[static_cast<size_t>(kind)];
-}
-
-static const IndustryStore *FindStore(const std::vector<IndustryStore> &stores, CargoType cargo)
-{
-	for (const IndustryStore &s : stores) {
-		if (s.cargo == cargo) return &s;
-	}
-	return nullptr;
-}
-
-const IndustryStore *Industry::Output(CargoType cargo) const { return FindStore(this->outputs, cargo); }
-const IndustryStore *Industry::Input(CargoType cargo) const { return FindStore(this->inputs, cargo); }
-
-Industry MakeIndustry(IndustryKind kind, uint32_t building)
-{
-	Industry industry{kind, building};
-	for (const IndustrySpec::Output &o : GetIndustrySpec(kind).outputs) {
-		const uint32_t start = o.rate > 0 ? rules::STORE_START : 0;
-		industry.outputs.push_back({o.cargo, start, start});
-	}
-	for (const IndustrySpec::Input &i : GetIndustrySpec(kind).inputs) industry.inputs.push_back({i.cargo});
-	industry.working = industry.IsSupplier();
-	return industry;
-}
-
 uint32_t Facility::Waiting() const
 {
 	uint32_t amount = 0;
@@ -71,17 +38,6 @@ bool Facility::Blocks(Vec2 p, double space) const
 {
 	const Vec2 along = FromHeading(this->heading), rel = p - this->pos;
 	return std::abs(Dot(rel, along)) <= rules::FACILITY_LENGTH / 2 + space && std::abs(Dot(rel, LeftOf(along))) <= 2.4 + space;
-}
-
-bool Serves(const World &world, const Facility &station, const Industry &industry)
-{
-	return station.kind == FacilityKind::Station && Distance(station.pos, world.Buildings()[industry.building].pos) <= rules::CATCHMENT;
-}
-
-std::string IndustryName(const World &world, const Industry &industry)
-{
-	const std::string &place = world.Buildings()[industry.building].place;
-	return place == "Old Mill" ? "the old mill" : place;
 }
 
 /** Name after the closest place, with a number if it is taken. */
@@ -236,26 +192,12 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 		}
 	}
 	plan.total += static_cast<Money>(plan.trees.size()) * rules::PER_TREE;
+	plan.total = world.Inflated(plan.total);
 	if (!world.CanPay(company, plan.total)) {
 		plan.error = "There is not enough money for this.";
 		plan.fix = "Wait for the next delivery.";
 	}
 	return plan;
-}
-
-std::string NewsText(const World &world, const NewsItem &item)
-{
-	const std::string company = item.company != 0 && item.company <= world.Companies().size() ? world.Companies()[item.company - 1].name : "";
-	switch (item.type) {
-		case NewsType::FirstTrain: return "Crowds cheer as the first train of " + company + " reaches " + item.place + "!";
-		case NewsType::FirstDelivery: return company + " delivers its first " + GetCargoSpec(item.cargo).name + " to " + item.place + ".";
-		case NewsType::MillStarts: return "The millstones turn again! Grain arrives at " + item.place + ".";
-		case NewsType::MillStops: return "The millstones fall silent. There is no grain left at " + item.place + ".";
-		case NewsType::FarmFull: return "The barns of " + item.place + " are full. The harvest waits for transport.";
-		case NewsType::NoRoute: return "A train of " + company + " finds no way to " + item.place + ".";
-		case NewsType::InDebt: return company + " has run out of money.";
-		default: return {};
-	}
 }
 
 } // namespace rf

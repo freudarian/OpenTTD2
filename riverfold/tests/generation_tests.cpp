@@ -1,0 +1,359 @@
+/*
+ * This file is part of Riverfold, a game derived from OpenTTD.
+ * Riverfold is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 2.
+ * Riverfold is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
+ */
+
+/** @file generation_tests.cpp Tests of new maps by the rules of OpenTTD. */
+
+#include "test.h"
+
+#include "sim/map_plan.h"
+#include "sim/planner.h"
+#include "sim/save.h"
+#include "sim/town.h"
+#include "sim/town_names.h"
+#include "sim/world.h"
+
+#include <chrono>
+#include <map>
+#include <set>
+
+using namespace rf;
+
+static double Milliseconds(std::chrono::steady_clock::time_point from)
+{
+	return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count();
+}
+
+/** What must hold on every new map. */
+static void CheckPlaces(const Land &land, const MapSettings &settings)
+{
+	const double width = land.CellsX() * Land::SPACING, depth = land.CellsZ() * Land::SPACING;
+	const std::vector<TownSite> &towns = land.Towns();
+	std::set<std::string> names;
+	size_t bad = 0;
+	for (size_t i = 0; i < towns.size(); i++) {
+		const TownSite &t = towns[i];
+		if (!names.insert(t.name).second || t.name.empty() || t.size < 1 || land.WaterAt(t.centre) || t.centre.x < 190 || t.centre.z < 190 || t.centre.x > width - 190 || t.centre.z > depth - 190) bad++;
+		for (size_t j = 0; j < i; j++) bad += Distance(t.centre, towns[j].centre) < settings.town_distance * 16;
+	}
+	CHECK(bad == 0);
+	bad = 0;
+	CHECK(!towns.empty());
+
+	names.clear();
+	std::vector<int> fields(land.Industries().size(), 0);
+	for (const Field &f : land.Fields()) {
+		const Vec2 middle = (f.corners[0] + f.corners[1] + f.corners[2] + f.corners[3]) * 0.25;
+		REQUIRE(f.industry < land.Industries().size());
+		fields[f.industry]++;
+		bad += land.WaterAt(middle).has_value() || land.CoverAt(middle) != GroundCover::Field || Distance(middle, land.Industries()[f.industry].pos) > 800 || f.crop > 8 || f.fence > 6;
+	}
+	CHECK(bad == 0);
+	bad = 0;
+	size_t touching = 0;
+	int poor_farms = 0, bare_forests = 0, farms = 0, forests = 0;
+	for (size_t i = 0; i < land.Industries().size(); i++) {
+		const IndustrySite &site = land.Industries()[i];
+		CHECK(names.insert(site.name).second);
+		const IndustryPlacement &rules = GetIndustryPlacement(site.kind);
+		for (size_t j = 0; j < i; j++) {
+			const IndustrySite &other = land.Industries()[j];
+			const Vec2 d = other.pos - site.pos;
+			if ((other.kind == rules.conflicts[0] || other.kind == rules.conflicts[1]) && std::max(std::abs(d.x), std::abs(d.z)) <= placement::CONFLICT_DISTANCE) bad++;
+			if (Length(d) < site.radius + other.radius) touching++;
+		}
+		for (const TownSite &t : towns) touching += Distance(t.centre, site.pos) < t.radius + site.radius;
+		if (site.kind == IndustryKind::Farm) {
+			farms++;
+			poor_farms += fields[i] < 6;
+		}
+		if (site.kind == IndustryKind::Forest) {
+			int trees = 0;
+			const int bx = static_cast<int>(site.pos.x / 128), bz = static_cast<int>(site.pos.z / 128);
+			for (int z = bz - 1; z <= bz + 1; z++) {
+				for (int x = bx - 1; x <= bx + 1; x++) trees += static_cast<int>(land.TreesIn(x, z).size());
+			}
+			forests++;
+			bare_forests += trees < 300;
+		}
+	}
+	CHECK(bad == 0);
+	bad = 0;
+	CHECK(touching == 0);
+	if (poor_farms * 10 > farms) std::printf("    %d of %d farms have few fields\n", poor_farms, farms);
+	if (settings.town_number < 5000) CHECK(poor_farms * 5 <= farms + 5); // The first farm of a small map may have to stand between hills.
+	CHECK(bare_forests * 10 <= forests);
+	for (const Building &b : land.Buildings()) {
+		const Vec2 along = FromHeading(b.heading) * b.half_size.x, left = LeftOf(FromHeading(b.heading)) * b.half_size.z;
+		for (Vec2 corner : {along + left, along - left, left - along, Vec2{} - along - left}) bad += land.WaterAt(b.pos + corner).has_value();
+	}
+	CHECK(bad == 0);
+	/* Lighthouses stand on the coast, and transmitters on hills. */
+	for (const Building &b : land.Buildings()) {
+		if (b.kind == BuildingKind::Transmitter) CHECK(land.HeightAt(b.pos) > Land::WATER_LEVEL + 28);
+		if (b.kind != BuildingKind::Lighthouse) continue;
+		bool coast = false;
+		for (int i = 0; i < 32; i++) coast |= land.WaterAt(b.pos + FromHeading(i * PI / 8) * (i < 16 ? 110 : 60)) == Land::WATER_LEVEL;
+		CHECK(coast);
+	}
+}
+
+TEST(generation, EverySizeHasItsPlaces)
+{
+	for (int side : {2, 4, 8, 16, 32}) {
+		const auto start = std::chrono::steady_clock::now();
+		const World w(3, GameMode::Company, {side, side}, MapSettings{});
+		const double ms = Milliseconds(start);
+		const Land &land = w.GetLand();
+		std::printf("    %d km: %d towns, %d industries, %d fields, made in %.0f ms\n", side, static_cast<int>(land.Towns().size()), static_cast<int>(w.Industries().size()), static_cast<int>(land.Fields().size()), ms);
+		CheckPlaces(land, MapSettings{});
+		CHECK(w.Industries().size() == land.Industries().size() && w.Industries().size() >= 8);
+		CHECK(static_cast<int>(land.Towns().size()) >= std::max(2, side * side * 23 / 16 / 2));
+		std::map<IndustryKind, int> kinds;
+		for (const IndustrySite &i : land.Industries()) kinds[i.kind]++;
+		if (side >= 8) CHECK(kinds.size() == 10);
+		/* A large map has cities that stand out, and hamlets. */
+		if (side >= 8) {
+			uint32_t most = 0, least = UINT32_MAX;
+			for (const TownSite &t : land.Towns()) {
+				most = std::max(most, t.people);
+				least = std::min(least, t.people);
+			}
+			CHECK(most > 2000 && least < 200);
+			auto count = [&land](BuildingKind kind) { return std::count_if(land.Buildings().begin(), land.Buildings().end(), [kind](const Building &b) { return b.kind == kind; }); };
+			std::printf("    %d lighthouses, %d transmitters\n", static_cast<int>(count(BuildingKind::Lighthouse)), static_cast<int>(count(BuildingKind::Transmitter)));
+			CHECK(count(BuildingKind::Lighthouse) >= 3 && count(BuildingKind::Transmitter) >= 10);
+		}
+	}
+}
+
+TEST(generation, EverySettingWorks)
+{
+	std::vector<MapSettings> all;
+	auto each = [&all](auto MapSettings::*member, int last) {
+		for (int i = 0; i <= last; i++) {
+			MapSettings s;
+			s.*member = static_cast<std::remove_reference_t<decltype(s.*member)>>(i);
+			all.push_back(s);
+		}
+	};
+	each(&MapSettings::terrain, 5);
+	each(&MapSettings::roughness, 3);
+	each(&MapSettings::shape, 2);
+	each(&MapSettings::variety, 5);
+	each(&MapSettings::sea, 4);
+	each(&MapSettings::sea_sides, SIDES_RANDOM);
+	each(&MapSettings::rivers, 3);
+	each(&MapSettings::towns, 4);
+	each(&MapSettings::industries, 6);
+	each(&MapSettings::trees, 3);
+	each(&MapSettings::town_names, static_cast<int>(CountTownNameStyles()) - 1);
+	MapSettings s;
+	s.sea = SeaLevel::Custom;
+	s.sea_percent = 90;
+	all.push_back(s);
+	s = {};
+	s.terrain = TerrainType::Alpine;
+	s.roughness = Roughness::VeryRough;
+	s.sea_sides = 15;
+	s.town_distance = 200;
+	all.push_back(s);
+	s = {};
+	s.towns = TownAmount::Custom;
+	s.town_number = 5000;
+	s.city_share = 1;
+	s.city_size = 10;
+	s.industries = IndustryAmount::Custom;
+	s.industry_number = 2000;
+	all.push_back(s);
+	s = {};
+	s.city_share = 0;
+	all.push_back(s);
+	uint32_t seed = 100;
+	for (const MapSettings &settings : all) {
+		REQUIRE(settings.IsValid());
+		const int failures = _failures;
+		const Land land(seed++, {2 + 2 * static_cast<int>(seed % 2), 4}, settings);
+		CheckPlaces(land, settings);
+		if (_failures != failures) std::printf("    seed %u, setting %d\n", seed - 1, static_cast<int>(&settings - all.data()));
+		if (settings.industries == IndustryAmount::None) CHECK(land.Industries().empty());
+		if (settings.rivers == RiverAmount::None) CHECK(land.Plan()->Rivers().empty());
+		if (settings.city_share == 0) {
+			for (const TownSite &t : land.Towns()) CHECK(!t.city);
+		}
+	}
+}
+
+/** Fingerprint of everything on a map. */
+static uint64_t Fingerprint(const Land &land)
+{
+	uint64_t hash = land.Checksum();
+	auto add = [&hash](double value) { hash = (hash ^ static_cast<uint64_t>(std::llround(value * 1000))) * 0x100000001B3ull; };
+	for (const TownSite &t : land.Towns()) {
+		add(t.centre.x); add(t.centre.z); add(t.size);
+		for (char c : t.name) add(static_cast<unsigned char>(c));
+	}
+	for (const IndustrySite &i : land.Industries()) {
+		add(static_cast<int>(i.kind)); add(i.pos.x); add(i.pos.z); add(i.heading);
+	}
+	for (const Field &f : land.Fields()) {
+		for (Vec2 c : f.corners) { add(c.x); add(c.z); }
+	}
+	for (const Tree &t : land.TreesIn(5, 7)) { add(t.pos.x); add(t.pos.z); add(t.size); }
+	return hash;
+}
+
+TEST(generation, SameSeedSameMap)
+{
+	const Land a(42, {4, 8}, {}), b(42, {4, 8}, {}), other(43, {4, 8}, {});
+	CHECK(Fingerprint(a) == Fingerprint(b));
+	CHECK(Fingerprint(a) != Fingerprint(other));
+	MapSettings settings;
+	settings.roughness = Roughness::Rough;
+	CHECK(Fingerprint(Land(42, {4, 8}, settings)) != Fingerprint(a));
+	/* Every computer must make this map. Change the number only together with MapPlan::VERSION. */
+	std::printf("    fingerprint 0x%016llX\n", static_cast<unsigned long long>(Fingerprint(a)));
+	CHECK(Fingerprint(a) == 0xD96882890BF98F4Full);
+
+	const auto start = std::chrono::steady_clock::now();
+	const auto first = a.MakeBlock(3, 4);
+	int blocks = 0;
+	for (int z = 0; z < 64; z += 5) {
+		for (int x = 0; x < 32; x += 5) {
+			b.MakeBlock(x, z);
+			blocks++;
+		}
+	}
+	std::printf("    %.2f ms for a block\n", Milliseconds(start) / (blocks + 1));
+	const auto again = b.MakeBlock(3, 4);
+	CHECK(first->heights == again->heights && first->river == again->river && first->trees.size() == again->trees.size());
+}
+
+TEST(generation, WaterFlowsDownAndStaysIn)
+{
+	for (uint32_t seed : {1u, 2u, 3u, 4u}) {
+		MapSettings settings;
+		settings.terrain = static_cast<TerrainType>(seed);
+		settings.roughness = static_cast<Roughness>(seed % 4);
+		const Land land(seed, {4, 4}, settings);
+		const MapPlan &plan = *land.Plan();
+		CHECK(!plan.Rivers().empty());
+		size_t points = 0, dry = 0, up = 0;
+		for (const River &r : plan.Rivers()) {
+			for (size_t i = 0; i < r.points.size(); i++) {
+				points++;
+				if (i > 0 && r.points[i].surface > r.points[i - 1].surface + 0.001) up++;
+				if (!plan.At(r.points[i].pos).IsWet()) dry++;
+			}
+		}
+		/* No water stands above dry ground beside it, and the ground has no cliffs. */
+		size_t walls = 0, wet = 0, cliffs = 0, all = 0;
+		double highest_wall = 0, steepest = 0;
+		std::vector<MapPlan::Ground> row, previous;
+		for (int z = 0; z <= 2048; z++) {
+			row.clear();
+			for (int x = 0; x <= 2048; x++) {
+				row.push_back(plan.At({x * 2.0, z * 2.0}));
+				auto compare = [&](const MapPlan::Ground &a, const MapPlan::Ground &b) {
+					const MapPlan::Ground &water = a.IsWet() ? a : b, &land_beside = a.IsWet() ? b : a;
+					if (water.IsWet()) wet++;
+					if (water.IsWet() && !land_beside.IsWet() && land_beside.height < water.water - 0.05) {
+						walls++;
+						highest_wall = std::max(highest_wall, water.water - land_beside.height);
+					}
+					if (a.IsWet() && b.IsWet() && std::abs(a.water - b.water) > 0.8) {
+						walls++;
+						highest_wall = std::max(highest_wall, std::abs(a.water - b.water));
+					}
+					all++;
+					const double step = std::abs(a.height - b.height);
+					steepest = std::max(steepest, step);
+					if (step > 2.4) cliffs++;
+				};
+				if (x > 0) compare(row[static_cast<size_t>(x - 1)], row.back());
+				if (z > 0) compare(previous[static_cast<size_t>(x)], row.back());
+			}
+			std::swap(row, previous);
+		}
+		std::printf("    seed %u: %d rivers, %d lakes, %d of %d river points dry, %d walls of water up to %.1f m, %d cliffs, steepest step %.1f m\n", seed, static_cast<int>(plan.Rivers().size()), static_cast<int>(plan.Lakes().size()),
+			static_cast<int>(dry), static_cast<int>(points), static_cast<int>(walls), highest_wall, static_cast<int>(cliffs), steepest);
+		CHECK(up == 0);
+		CHECK(dry * 100 <= points);
+		CHECK(walls * 20000 <= wet && highest_wall < 1.5);
+		CHECK(cliffs * 200000 <= all);
+	}
+}
+
+TEST(generation, SavesRememberTheSettings)
+{
+	MapSettings settings;
+	settings.terrain = TerrainType::Mountainous;
+	settings.town_names = 7;
+	settings.sea_sides = SIDE_EAST;
+	World w(77, GameMode::Company, {4, 2}, settings);
+	for (int i = 0; i < 200; i++) w.Tick();
+	std::vector<uint8_t> data = PackWorld(w);
+	std::string error;
+	const auto loaded = UnpackWorld(data, error);
+	REQUIRE(loaded != nullptr);
+	CHECK(loaded->Hash() == w.Hash());
+	REQUIRE(loaded->GetLand().Settings() != nullptr);
+	CHECK(*loaded->GetLand().Settings() == settings);
+	CHECK(loaded->GetLand().Towns().size() == w.GetLand().Towns().size());
+	/* The River Bend has none. */
+	const World old(5);
+	const auto bend = UnpackWorld(PackWorld(old), error);
+	REQUIRE(bend != nullptr);
+	CHECK(bend->GetLand().Settings() == nullptr && bend->Hash() == old.Hash());
+	settings.town_names = 200;
+	CHECK(!settings.IsValid());
+}
+
+TEST(generation, BridgesStayAboveHighRivers)
+{
+	const World w(1, GameMode::Creative, {4, 4}, MapSettings{});
+	int crossings = 0;
+	for (const River &r : w.GetLand().Plan()->Rivers()) {
+		const RiverPoint &p = r.points[r.points.size() / 2];
+		if (p.surface < World::WATER_LEVEL + 5) continue;
+		const Vec2 across = LeftOf(FromHeading(Atan2(r.points[r.points.size() / 2 + 1].pos.z - p.pos.z, r.points[r.points.size() / 2 + 1].pos.x - p.pos.x)));
+		if (!w.Ground().Contains(p.pos + across * 80) || !w.Ground().Contains(p.pos - across * 80)) continue;
+		auto too_low = [&](double above) {
+			const TrackPlan plan = PlanTrack(w, {{{p.pos - across * 80, p.surface + above}, {p.pos + across * 80, p.surface + above}}, INVALID_ID, INVALID_ID, StructureMode::Viaduct});
+			return std::any_of(plan.issues.begin(), plan.issues.end(), [](const Issue &i) { return i.type == IssueType::WaterClearance; });
+		};
+		CHECK(too_low(rules::WATER_CLEARANCE - 1));
+		CHECK(!too_low(rules::WATER_CLEARANCE + 0.5));
+		crossings++;
+	}
+	CHECK(crossings > 0);
+}
+
+TEST(generation, TownsGetStreetsAndHouses)
+{
+	World w(3, GameMode::Company, {8, 8}, MapSettings{});
+	const std::vector<TownSite> &sites = w.GetLand().Towns();
+	const auto start = std::chrono::steady_clock::now();
+	w.FoundTowns(PlaceTowns(w));
+	std::printf("    %d of %d towns with %d houses in %.0f ms\n", static_cast<int>(w.Towns().size()), static_cast<int>(sites.size()), static_cast<int>(w.Houses().size()), Milliseconds(start));
+	CHECK(w.Towns().size() * 20 >= sites.size() * 19);
+	uint32_t most = 0, least = UINT32_MAX;
+	for (const auto &[id, t] : w.Towns()) {
+		most = std::max(most, t.population);
+		least = std::min(least, t.population);
+	}
+	CHECK(most > 3000 && least < 300);
+	for (const auto &[id, h] : w.Houses()) CHECK(!w.IsRiver(h.pos));
+	std::string error;
+	const auto loaded = UnpackWorld(PackWorld(w), error);
+	REQUIRE(loaded != nullptr);
+	CHECK(loaded->Hash() == w.Hash());
+	for (int i = 0; i < 100; i++) {
+		w.Tick();
+		loaded->Tick();
+	}
+	CHECK(loaded->Hash() == w.Hash());
+}

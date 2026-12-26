@@ -605,7 +605,7 @@ void WorldView::ShowTrains(const World &world, const std::map<TrainID, Train> &s
 		std::vector<VehicleView> &vehicles = this->trains[id];
 		while (vehicles.size() < train.vehicles.size()) {
 			const VehicleKind kind = train.vehicles[vehicles.size()].kind;
-			const VehicleModel model = BuildVehicleBody(kind);
+			const VehicleMeshes model = BuildVehicleBody(kind);
 			VehicleView v{kind};
 			v.body[0] = this->CreateObject(model.paint, Surface::Paint);
 			v.body[1] = this->CreateObject(model.metal, Surface::Steel);

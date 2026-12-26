@@ -14,6 +14,7 @@
 
 #include "world.h"
 
+#include <numeric>
 #include <utility>
 
 namespace rf {
@@ -44,32 +45,6 @@ TrainID World::TrainAt(FacilityID facility) const
 		}
 	}
 	return INVALID_ID;
-}
-
-void World::Book(CompanyID company, LedgerKind kind, Money amount)
-{
-	/* Nothing has a price in Creative mode, but income is still shown. */
-	if (this->mode == GameMode::Creative && kind != LedgerKind::CargoIncome) return;
-	Company &c = this->Owner(company);
-	c.money += amount;
-	c.totals[static_cast<size_t>(kind)] += amount;
-}
-
-void World::AddNews(NewsType type, CompanyID company, std::string place, Money amount, CargoType cargo)
-{
-	this->news.push_back({this->tick, type, company, std::move(place), amount, cargo});
-	if (this->news.size() > MAX_NEWS) this->news.erase(this->news.begin());
-}
-
-CommandResult World::Run(const FoundCompany &command, CompanyID)
-{
-	if (this->companies.size() >= MAX_COMPANIES) return {"There is no room for another company."};
-	if (command.name.empty() || command.name.size() > 40) return {"Choose a name of 1 to 40 characters."};
-	for (const Company &c : this->companies) {
-		if (c.name == command.name) return {"There is already a company with this name."};
-	}
-	this->companies.push_back({command.name, START_MONEY});
-	return {{}, 0, static_cast<uint32_t>(this->companies.size())};
 }
 
 CommandResult World::Run(const BuildFacility &command, CompanyID company)
@@ -106,7 +81,7 @@ CommandResult World::Run(const DemolishFacility &command, CompanyID company)
 	edit.company = company;
 	edit.removed_facilities.emplace(*it);
 	if (this->Blocked(edit, true)) return {"A train is in " + it->second.name + "."};
-	const Money cost = this->mode == GameMode::Creative ? 0 : rules::FACILITY_DEMOLITION;
+	const Money cost = this->mode == GameMode::Creative ? 0 : this->Inflated(rules::FACILITY_DEMOLITION);
 	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
 	edit.cost = cost;
 	this->Commit(std::move(edit));
@@ -157,19 +132,23 @@ CommandResult World::Run(const BuyTrain &command, CompanyID company)
 {
 	auto depot = this->facilities.find(command.depot);
 	if (depot == this->facilities.end() || depot->second.kind != FacilityKind::Depot || depot->second.owner != company) return {"Choose one of your depots first."};
-	if (command.wagons < 1 || command.wagons > rules::MAX_WAGONS) return {"A train has 1 to 4 wagons."};
-	const Money price = this->mode == GameMode::Creative ? 0 : TrainPrice(command.wagons);
+	if (!this->CanBuyModel(command.engine, company) || !GetVehicleSpec(command.engine).IsEngine()) return {"This locomotive is not for sale."};
+	/* A railcar carries passengers by itself. */
+	const uint32_t fewest = GetVehicleSpec(command.engine).capacity > 0 ? 0 : 1;
+	if (command.wagons < fewest || command.wagons > rules::MAX_WAGONS) return {"A train has 1 to 4 wagons."};
+	if (!this->CanBuyModel(command.wagon, company) || GetVehicleSpec(command.wagon).IsEngine()) return {"This wagon is not for sale."};
+	const Money price = this->ModelPrice(command.engine) + command.wagons * this->ModelPrice(command.wagon);
 	if (!this->CanPay(company, price)) return {"There is not enough money for this."};
 
 	Train t;
 	t.owner = company;
 	t.name = "Train " + std::to_string(++this->Owner(company).trains_bought);
-	t.vehicles.push_back(Vehicle(VehicleKind::Locomotive));
-	for (uint32_t i = 0; i < command.wagons; i++) t.vehicles.push_back(Vehicle(VehicleKind::GrainWagon));
+	t.vehicles.push_back(this->MakeVehicle(command.engine));
+	for (uint32_t i = 0; i < command.wagons; i++) t.vehicles.push_back(this->MakeVehicle(command.wagon));
 	this->PutInDepot(t, command.depot);
 	t.running = false;
 	t.value = price;
-	t.built = this->tick;
+	t.built = t.life.serviced = this->tick;
 	this->Book(company, LedgerKind::Vehicles, -price);
 	const TrainID id = this->next_id++;
 	this->trains.emplace(id, std::move(t));
@@ -182,11 +161,11 @@ CommandResult World::Run(const SellTrain &command, CompanyID company)
 	if (t == nullptr) return {"There is no train."};
 	if (t->depot == INVALID_ID) return {"A train can only be sold in a depot."};
 	this->PayDelivery(*t);
-	for (const Vehicle &v : t->vehicles) {
-		for (const CargoPacket &p : v.cargo) this->wasted[p.cargo] += p.amount;
-	}
+	for (const Vehicle &v : t->vehicles) this->WasteCargo(v);
 	const Money value = t->value;
+	this->train_results.erase(command.train);
 	this->Book(company, LedgerKind::Vehicles, value);
+	this->DeleteNewsAbout(NewsLinkKind::Train, command.train);
 	this->trains.erase(command.train);
 	return {{}, -value};
 }
@@ -224,6 +203,7 @@ CommandResult World::Run(const SendToDepot &command, CompanyID company)
 	for (const auto &[id, f] : this->facilities) {
 		if (f.kind != FacilityKind::Depot || f.owner != company || !this->CanReach(command.train, id)) continue;
 		t->to_depot = true;
+		t->life.to_service = false;
 		t->running = true;
 		return {};
 	}
@@ -336,6 +316,7 @@ void World::TickRatings()
 				/* Nobody came for a very long time, so nobody brings it any more. */
 				c.rated = false;
 				c.last_speed = 0;
+				c.crowd = 0;
 				MovePackets(c.packets, lost, c.Waiting());
 				continue;
 			}
@@ -350,118 +331,44 @@ void World::TickRatings()
 			}
 			if (waiting > 4096) gone += std::max(waiting - std::min(waiting, 32768u), (waiting - 4096) / 64);
 			if (gone > 0) MovePackets(c.packets, lost, std::min(gone, waiting));
+			c.crowd = gone > 0 ? 0 : waiting / 2;
 		}
 	}
 	for (const CargoPacket &p : lost) this->wasted[p.cargo] += p.amount;
 }
 
-void World::TickIndustry(Industry &industry, uint32_t index)
-{
-	const IndustrySpec &spec = GetIndustrySpec(industry.kind);
-	auto store = [](std::vector<IndustryStore> &stores, CargoType cargo) -> IndustryStore & {
-		return *std::find_if(stores.begin(), stores.end(), [cargo](const IndustryStore &s) { return s.cargo == cargo; });
-	};
-	std::vector<FacilityID> stations;
-	for (const auto &[id, f] : this->facilities) {
-		if (Serves(*this, f, industry)) stations.push_back(id);
-	}
-
-	if (industry.IsSupplier()) {
-		uint32_t made = 0;
-		for (const IndustrySpec::Output &o : spec.outputs) {
-			IndustryStore &s = store(industry.outputs, o.cargo);
-			const uint32_t harvest = std::min(o.rate, rules::STORE_CAPACITY - std::min(s.amount, rules::STORE_CAPACITY));
-			s.amount += harvest;
-			s.total += harvest;
-			s.made += harvest;
-			made += harvest;
-		}
-		if (industry.working && made == 0) {
-			/* On a big map, only farms with a station make news. */
-			if (!stations.empty()) this->AddNews(NewsType::FarmFull, 0, IndustryName(*this, industry), 0, industry.outputs[0].cargo);
-			industry.working = false;
-		} else if (std::any_of(industry.outputs.begin(), industry.outputs.end(), [](const IndustryStore &s) { return s.amount < rules::STORE_CAPACITY / 2; })) {
-			industry.working = true;
-		}
-	} else {
-		uint32_t used = 0;
-		for (const IndustrySpec::Input &i : spec.inputs) {
-			IndustryStore &s = store(industry.inputs, i.cargo);
-			const uint32_t ground = std::min(s.amount, std::max(rules::MILL_SPEED, s.amount / 10));
-			s.amount -= ground;
-			s.total += ground;
-			s.made += ground;
-			used += ground;
-			IndustryStore &result = store(industry.outputs, i.result);
-			const uint32_t made = ground * i.yield / 16;
-			const uint32_t kept = std::min(made, rules::STORE_CAPACITY - std::min(result.amount, rules::STORE_CAPACITY));
-			result.amount += kept;
-			result.total += made;
-			result.made += made;
-			this->wasted[i.result] += made - kept;
-		}
-		if (industry.working != (used > 0)) {
-			/* Waiting for the next train is not news. An industry that nobody serves any more is. */
-			const bool served = std::any_of(this->trains.begin(), this->trains.end(), [&](const auto &t) {
-				return t.second.running && std::any_of(t.second.orders.begin(), t.second.orders.end(), [&](const Order &o) { return std::find(stations.begin(), stations.end(), o.station) != stations.end(); });
-			});
-			if (used > 0 || !served) {
-				industry.working = used > 0;
-				this->AddNews(industry.working ? NewsType::MillStarts : NewsType::MillStops, 0, IndustryName(*this, industry), 0, industry.inputs[0].cargo);
-			}
-		}
-	}
-
-	/* Cargo only comes to stations where a vehicle has called for it. What the carts take and the station does not get is lost. */
-	for (IndustryStore &s : industry.outputs) {
-		if (std::none_of(stations.begin(), stations.end(), [&](FacilityID id) { return this->facilities.at(id).Cargo(s.cargo).rated; })) continue;
-		const uint32_t taken = std::min(rules::CART_LOAD, s.amount);
-		const uint32_t moved = this->MoveCargo(s.cargo, taken, stations, {SourceKind::Industry, index});
-		s.amount -= taken;
-		s.moved += moved;
-		this->wasted[s.cargo] += taken - moved;
-	}
-}
-
-void World::TickIndustries()
-{
-	if (this->tick % rules::INDUSTRY_TICKS != 0) return;
-	for (uint32_t i = 0; i < this->industries.size(); i++) this->TickIndustry(this->industries[i], i);
-}
-
 void World::TickMonth()
 {
 	if (this->tick % scale::MONTH != 0) return;
-	for (Industry &i : this->industries) {
-		for (auto *stores : {&i.outputs, &i.inputs}) {
-			for (IndustryStore &s : *stores) {
-				s.last_made = std::exchange(s.made, 0);
-				s.last_moved = std::exchange(s.moved, 0);
-			}
-		}
-	}
+	this->TickIndustryMonth();
+	this->TickModelsMonth();
 	std::vector<Money> before, upkeep(this->companies.size());
 	for (const Company &c : this->companies) before.push_back(c.money);
 	for (const auto &[id, s] : this->sections) upkeep[s.owner - 1u] += static_cast<Money>(s.alignment.Length() / 2) * rules::TRACK_UPKEEP;
 	for (const auto &[id, f] : this->facilities) upkeep[f.owner - 1u] += rules::FACILITY_UPKEEP;
 	for (auto &[id, t] : this->trains) {
 		if (t.test) continue;
-		t.value -= t.value / 120;
 		if (!t.running) continue;
-		if (this->mode == GameMode::Company) t.costs += rules::TRAIN_UPKEEP;
-		this->Book(t.owner, LedgerKind::RunningCosts, -rules::TRAIN_UPKEEP);
+		const Money running = this->Inflated(std::accumulate(t.vehicles.begin(), t.vehicles.end(), Money{0}, [](Money sum, const Vehicle &v) { return sum + GetVehicleSpec(v.kind).upkeep; }));
+		if (this->mode == GameMode::Company) t.costs += running;
+		this->Book(t.owner, LedgerKind::RunningCosts, -running);
 	}
 	for (size_t i = 0; i < this->companies.size(); i++) {
 		const CompanyID company = static_cast<CompanyID>(i + 1);
-		this->Book(company, LedgerKind::Maintenance, -upkeep[i]);
+		this->Book(company, LedgerKind::Maintenance, -this->Inflated(upkeep[i]));
 		if (before[i] >= 0 && this->companies[i].money < 0) this->AddNews(NewsType::InDebt, company, "");
 	}
+	this->TickFinanceMonth();
+	this->TickSubsidies();
 }
 
 void World::Arrive(Train &train, FacilityID id)
 {
 	Facility &f = this->facilities.at(id);
-	if (f.arrivals++ == 0) this->AddNews(NewsType::FirstTrain, train.owner, f.name);
+	if (f.arrivals++ == 0) {
+		this->AddNews(NewsType::FirstTrain, train.owner, f.name);
+		this->LinkNews(train, id);
+	}
 	train.at_station = id;
 	train.stop_ticks = 0;
 }
@@ -482,18 +389,23 @@ void World::PayDelivery(Train &train)
 		const double metres = Distance(p.origin_pos, to);
 		auto bill = std::find_if(bills.begin(), bills.end(), [&p](const Delivery &d) { return d.origin == p.origin && d.cargo == p.cargo; });
 		if (bill == bills.end()) bill = bills.insert(bills.end(), Delivery{this->tick, p.origin, train.at_station, p.cargo, 0, static_cast<uint32_t>(std::lround(metres))});
-		const Money income = DeliveryIncome(p.cargo, p.amount, metres, p.periods);
+		const Money income = this->WithSubsidy(DeliveryIncome(p.cargo, p.amount, metres, p.periods), p.cargo, p.source, station->second, train.owner);
 		bill->amount += p.amount;
 		bill->periods = std::max(bill->periods, p.periods);
 		bill->income += income;
 		sum += income;
 	}
-	if (company.delivered.Total() == 0) this->AddNews(NewsType::FirstDelivery, train.owner, station->second.name, sum, packets[0].cargo);
+	if (company.delivered.Total() == 0) {
+		this->AddNews(NewsType::FirstDelivery, train.owner, station->second.name, sum, packets[0].cargo);
+		this->LinkNews(train, train.at_station);
+	}
 	for (const Delivery &d : bills) {
 		company.delivered[d.cargo] += d.amount;
+		company.quarter.delivered[d.cargo] += d.amount;
 		company.deliveries.push_back(d);
 		if (company.deliveries.size() > MAX_DELIVERIES) company.deliveries.erase(company.deliveries.begin());
 	}
+	this->last_unloaded[train.at_station] = this->tick;
 	this->Book(train.owner, LedgerKind::CargoIncome, sum);
 	train.income += sum;
 	train.trips++;
@@ -517,7 +429,17 @@ bool World::HandleCargo(Train &train)
 			auto packet = std::find_if(wagon.cargo.begin(), wagon.cargo.end(), is_for_here);
 			if (packet == wagon.cargo.end()) continue;
 			auto user = std::find_if(this->industries.begin(), this->industries.end(), [&](const Industry &i) { return i.Input(packet->cargo) != nullptr && Serves(*this, station, i); });
-			if (user == this->industries.end()) continue;
+			if (user == this->industries.end()) {
+				if (!this->Consumes(station, packet->cargo)) continue;
+				train.status = TrainStatus::Unloading;
+				if (train.stop_ticks % rules::LOAD_TICKS != 0) return false;
+				CargoPacket part = *packet;
+				part.amount = std::min(part.amount, rules::LOAD_AMOUNT);
+				packet->amount -= part.amount;
+				if (packet->amount == 0) wagon.cargo.erase(packet);
+				AddPacket(train.unloaded, part);
+				return false;
+			}
 			IndustryStore &store = *std::find_if(user->inputs.begin(), user->inputs.end(), [&](const IndustryStore &s) { return s.cargo == packet->cargo; });
 			if (store.amount >= rules::MILL_CAPACITY) {
 				train.status = TrainStatus::WaitingForRoom;
@@ -547,8 +469,8 @@ bool World::HandleCargo(Train &train)
 			StationCargo &c = station.Cargo(v.cargo_type);
 			c.rated = true;
 			c.since_pickup = 0;
-			c.last_speed = static_cast<uint8_t>(std::min(255.0, rules::LINE_SPEED * 3.6));
-			c.last_age = static_cast<uint8_t>(std::min<uint64_t>(255, (this->tick - train.built) / rules::YEAR));
+			c.last_speed = static_cast<uint8_t>(std::min(255.0, train.TopSpeed()));
+			c.last_age = static_cast<uint8_t>(std::min<uint64_t>(255, (this->tick - train.vehicles[0].life.built) / rules::YEAR));
 			if (next == nullptr && !c.packets.empty()) next = &v;
 		}
 		if (next != nullptr) {
@@ -592,6 +514,8 @@ void World::TickTrain(TrainID id, Train &train)
 		}
 	}
 
+	if (this->TickBreakdown(train)) return;
+
 	/* Forget orders for stations that are gone. */
 	for (size_t i = 0; i < train.orders.size();) {
 		if (this->facilities.contains(train.orders[i].station)) {
@@ -616,6 +540,7 @@ void World::TickTrain(TrainID id, Train &train)
 		train.at_station = INVALID_ID;
 		train.arriving = INVALID_ID;
 		train.may_turn = true;
+		this->PlanService(id, train);
 	}
 
 	/* Where to? */
@@ -624,9 +549,13 @@ void World::TickTrain(TrainID id, Train &train)
 		for (const auto &[f_id, f] : this->facilities) {
 			if (f.kind == FacilityKind::Depot && f.owner == train.owner) goals.push_back(f_id);
 		}
-		if (goals.empty()) train.to_depot = false;
+		if (goals.empty()) train.to_depot = train.life.to_service = false;
 	} else if (has_orders) {
 		goals.push_back(train.orders[train.current_order].station);
+	}
+	if (train.depot != INVALID_ID && !train.running) {
+		train.status = TrainStatus::InDepot;
+		return;
 	}
 	if (train.depot != INVALID_ID && !train.running) {
 		train.status = TrainStatus::InDepot;
@@ -639,9 +568,7 @@ void World::TickTrain(TrainID id, Train &train)
 		const FacilityID here = train.arriving;
 		train.arriving = INVALID_ID;
 		if (train.to_depot) {
-			train.to_depot = false;
-			train.running = false;
-			this->PutInDepot(train, here);
+			this->EnterDepot(id, train, here);
 		} else {
 			this->Arrive(train, here);
 		}
@@ -651,7 +578,10 @@ void World::TickTrain(TrainID id, Train &train)
 		train.status = TrainStatus::NoOrders;
 	} else if (m == Movement::NoWay) {
 		train.status = TrainStatus::NoRoute;
-		if (before != TrainStatus::NoRoute && !train.to_depot) this->AddNews(NewsType::NoRoute, train.owner, this->facilities.at(goals[0]).name);
+		if (before != TrainStatus::NoRoute && !train.to_depot) {
+			this->AddNews(NewsType::NoRoute, train.owner, this->facilities.at(goals[0]).name);
+			this->LinkNews(train, goals[0]);
+		}
 	} else if (m == Movement::Waiting && train.depot != INVALID_ID) {
 		train.status = TrainStatus::InDepot;
 	}
@@ -664,8 +594,16 @@ void World::Tick()
 	this->tick++;
 	this->TickIndustries();
 	this->TickRatings();
+	this->TickHeadquarters();
+	if (this->tick % calendar::DAY == 0) {
+		this->TickFinanceDay();
+		this->TickNewsDay();
+		this->TickModelsDay();
+		this->TickVehiclesDay();
+	}
 	for (auto &[id, t] : this->trains) this->TickTrain(id, t);
 	this->TickMonth();
+	this->TickTowns();
 }
 
 } // namespace rf

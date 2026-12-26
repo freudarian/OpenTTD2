@@ -8,6 +8,8 @@
 /** @file save.cpp Implementation of saving and loading. */
 
 #include "save.h"
+#include "map_plan.h"
+#include "save_mechanics.h"
 
 #include <array>
 #include <cstring>
@@ -151,7 +153,7 @@ struct SaveAccess {
 			io(span.from);
 			io(span.to);
 		}
-		if (io.version >= 6) {
+		if (HasSignals(io)) {
 			io(part.first);
 			io(part.second);
 		}
@@ -220,7 +222,7 @@ struct SaveAccess {
 		for (Company &c : w.companies) {
 			io(c.name);
 			io(c.money);
-			for (Money &total : c.totals) io(total);
+			for (size_t i = 0; i < (io.version >= 8 ? c.totals.size() : 5); i++) io(c.totals[i]);
 			c.deliveries.resize(io.Count(c.deliveries.size()));
 			for (Delivery &d : c.deliveries) {
 				io(d.tick);
@@ -262,6 +264,10 @@ struct SaveAccess {
 		for (NewsItem &n : w.news) {
 			io(n.tick);
 			io(n.type);
+			if (io.version == 7 && static_cast<uint8_t>(n.type) >= 7) {
+				/* Version 7 had its own numbers for the news of towns. IsSane() refuses numbers that are too high. */
+				n.type = static_cast<NewsType>(static_cast<uint8_t>(NewsType::TownFounded) + static_cast<uint8_t>(n.type) - 7);
+			}
 			io(n.company);
 			io(n.place);
 			if (io.version < 4 && n.place == "The old mill") n.place = "the old mill";
@@ -306,8 +312,17 @@ struct SaveAccess {
 			io(c.rated);
 			for (uint8_t *v : {&c.rating, &c.since_pickup, &c.last_speed, &c.last_age, &c.fraction}) io(*v);
 			Packets(io, c.packets);
+			if (io.version >= 10) {
+				io(c.crowd);
+			} else {
+				c.crowd = c.Waiting() / 2;
+			}
 		}
 	}
+
+	/** Versions 7 to 10 were made beside version 6, and do not have what is new in it. */
+	template <typename Tio>
+	static bool HasSignals(const Tio &io) { return io.version == 6 || io.version >= 11; }
 
 	template <typename Tio>
 	static void SignalState(Tio &io, Signal &s)
@@ -380,7 +395,7 @@ struct SaveAccess {
 		io(t.trips);
 		io(t.waited);
 		if (io.version >= 5) io(t.built);
-		if (io.version < 6) return;
+		if (!HasSignals(io)) return;
 		io(t.limit);
 		io(t.arriving);
 		io(t.depot);
@@ -396,10 +411,14 @@ struct SaveAccess {
 		io(w.seed);
 		if (io.version >= 4) {
 			MapSize size = w.land->Size();
-			uint32_t land_version = Land::VERSION;
+			uint32_t land_version = w.land->RulesVersion();
 			io(size.width);
 			io(size.height);
 			io(land_version);
+			if (const MapSettings *chosen = w.land->Settings(); chosen != nullptr) {
+				MapSettings settings = *chosen;
+				MapSettings::ForEach(settings, [&io](auto &value) { io(value); });
+			}
 		}
 		io(w.random_state);
 		io(w.tick);
@@ -412,6 +431,30 @@ struct SaveAccess {
 		}
 	}
 
+	/** Give small numbers of both signs a small code. */
+	static uint32_t Fold(int32_t value) { return static_cast<uint32_t>(value) << 1 ^ (value < 0 ? UINT32_MAX : 0); }
+	static int32_t Unfold(uint32_t code) { return static_cast<int32_t>(code >> 1 ^ (code & 1 ? UINT32_MAX : 0)); }
+
+	/** A number in as few bytes as it needs. */
+	template <typename Tio>
+	static void Small(Tio &io, uint32_t &value)
+	{
+		if constexpr (std::is_same_v<Tio, Reader>) {
+			value = 0;
+			for (int shift = 0; shift < 35; shift += 7) {
+				uint8_t byte;
+				io(byte);
+				value |= static_cast<uint32_t>(byte & 127) << shift;
+				if (byte < 128) return;
+			}
+			io.Fail();
+		} else {
+			uint32_t rest = value;
+			for (; rest >= 128; rest >>= 7) io(static_cast<uint8_t>(rest | 128));
+			io(static_cast<uint8_t>(rest));
+		}
+	}
+
 	/** What players changed about the land. */
 	template <typename Tio>
 	static void Changes(Tio &io, World &w)
@@ -419,18 +462,41 @@ struct SaveAccess {
 		std::vector<TerrainChange> changes = w.terrain.Changes();
 		changes.resize(io.Count(changes.size()));
 		std::vector<TreeID> felled(w.felled.begin(), w.felled.end());
+		uint32_t last_index = 0;
+		int32_t last_height = 0;
 		for (TerrainChange &c : changes) {
-			io(c.index);
-			io(c.after);
+			if (io.version < 7 || io.version == 8) { // Version 8 did not have the changes of 7.
+				io(c.index);
+				io(c.after);
+				continue;
+			}
+			/* Samples next to each other differ little, so the steps between them take less room. */
+			uint32_t index = c.index - last_index, height = Fold(c.after - last_height);
+			Small(io, index);
+			Small(io, height);
+			c.index = last_index += index;
+			c.after = last_height = static_cast<int32_t>(static_cast<uint32_t>(last_height) + static_cast<uint32_t>(Unfold(height)));
 		}
 		felled.resize(io.Count(felled.size()));
 		for (TreeID &t : felled) io(t);
 
 		if constexpr (std::is_same_v<Tio, Reader>) {
 			const uint32_t samples = static_cast<uint32_t>(w.terrain.SamplesX()) * static_cast<uint32_t>(w.terrain.SamplesZ());
-			for (const TerrainChange &c : changes) {
-				if (c.index >= samples || std::abs(c.after) > 1000000) return io.Fail();
-				w.terrain.SetRaw(c.index, c.after);
+			std::vector<uint32_t> blocks;
+			for (size_t i = 0; i < changes.size(); i++) {
+				if (changes[i].index >= samples || std::abs(static_cast<int64_t>(changes[i].after)) > 1000000) return io.Fail();
+			}
+			for (size_t i = 0; i < changes.size(); i++) {
+				/* Make the blocks of the next part together. */
+				if (constexpr size_t PART = 200000; i % PART == 0) {
+					blocks.clear();
+					for (size_t k = i; k < std::min(i + PART, changes.size()); k++) {
+						const uint32_t block = w.terrain.BlockOf(w.terrain.ColumnOf(changes[k].index), w.terrain.RowOf(changes[k].index));
+						if (blocks.empty() || blocks.back() != block) blocks.push_back(block);
+					}
+					w.terrain.Prepare(blocks);
+				}
+				w.terrain.SetRaw(changes[i].index, changes[i].after);
 			}
 			for (TreeID t : felled) {
 				if (t / 256 >= w.locks.size() || t % 256 >= w.terrain.GetBlock(t / 256)->trees.size()) return io.Fail();
@@ -460,6 +526,155 @@ struct SaveAccess {
 
 	static const std::vector<std::shared_ptr<LockBlock>> &Locks(const World &world) { return world.locks; }
 
+	template <typename Tio>
+	static void RoadState(Tio &io, Road &r, RoadShape &shape)
+	{
+		io(r.owner);
+		io(r.town);
+		io(r.start);
+		io(r.end);
+		io(r.from);
+		io(r.to);
+		shape.points.resize(io.Count(shape.points.size()));
+		for (ControlPoint &p : shape.points) {
+			for (double *v : {&p.pos.x, &p.pos.z, &p.height, &p.radius}) io(*v);
+		}
+		shape.spans.resize(io.Count(shape.spans.size()));
+		for (StructureSpan &span : shape.spans) {
+			io(span.type);
+			io(span.from);
+			io(span.to);
+		}
+	}
+
+	template <typename Tio>
+	static void Mask(Tio &io, CompanyMask &mask)
+	{
+		if (io.version >= 10) return io(mask);
+		uint8_t narrow = static_cast<uint8_t>(mask);
+		io(narrow);
+		mask = narrow;
+	}
+
+	template <typename Tio>
+	static void TownState(Tio &io, Town &t)
+	{
+		io(t.name);
+		io(t.centre.x);
+		io(t.centre.z);
+		io(t.heart);
+		io(t.city);
+		io(t.layout);
+		io(t.growing);
+		io(t.growth_rate);
+		io(t.grow_counter);
+		io(t.time_until_rebuild);
+		io(t.fund_months);
+		io(t.road_work_months);
+		io(t.exclusive);
+		io(t.exclusive_months);
+		/* There were at most eight companies before version 10. */
+		const size_t companies = io.version >= 10 ? MAX_COMPANIES : 8;
+		Mask(io, t.statues);
+		for (size_t i = 0; i < companies; i++) io(t.ratings[i]);
+		Mask(io, t.have_ratings);
+		for (size_t i = 0; i < companies; i++) io(t.unwanted[i]);
+		for (TownSupply *s : {&t.passengers, &t.mail}) {
+			for (uint32_t *v : {&s->made, &s->moved, &s->last_made, &s->last_moved}) io(*v);
+		}
+	}
+
+	template <typename Tio>
+	static void HouseState(Tio &io, House &h)
+	{
+		io(h.town);
+		io(h.type);
+		io(h.variant);
+		io(h.stage);
+		io(h.progress);
+		io(h.owner);
+		io(h.pos.x);
+		io(h.pos.z);
+		io(h.heading);
+		io(h.height);
+		io(h.built);
+	}
+
+	/** Roads and towns. */
+	static void WriteTowns(Writer &io, World &w)
+	{
+		io.Count(w.roads.Roads().size());
+		for (const auto &[id, road] : w.roads.Roads()) {
+			io(id);
+			Road r = road;
+			RoadShape shape{road.shape->points, road.shape->spans, {}};
+			RoadState(io, r, shape);
+		}
+		io.Count(w.towns.size());
+		for (auto &[id, town] : w.towns) {
+			io(id);
+			TownState(io, town);
+		}
+		io.Count(w.houses.size());
+		for (auto &[id, house] : w.houses) {
+			io(id);
+			HouseState(io, house);
+		}
+	}
+
+	static bool ReadTowns(Reader &io, World &w)
+	{
+		std::shared_ptr<const RoadShape> last;
+		for (uint32_t n = io.Count(0); n > 0; n--) {
+			RoadID id;
+			io(id);
+			Road r;
+			auto shape = std::make_shared<RoadShape>();
+			RoadState(io, r, *shape);
+			if (io.Failed() || id == INVALID_ID || w.roads.Get(id) != nullptr || r.owner > w.companies.size() || r.start == INVALID_ID || r.end == INVALID_ID || shape->points.size() < 2 || shape->spans.empty()) return false;
+			for (const ControlPoint &p : shape->points) {
+				if (!(w.terrain.Contains(p.pos) && std::abs(p.height) < 1000 && p.radius >= 0 && p.radius < LIMIT)) return false;
+			}
+			for (const StructureSpan &span : shape->spans) {
+				if (span.type > StructureType::Tunnel || !(span.from >= 0 && span.to >= span.from && span.to < LIMIT)) return false;
+			}
+			/* Pieces of one road can share the curve again. */
+			if (last != nullptr && last->points == shape->points && last->spans == shape->spans) {
+				r.shape = last;
+			} else {
+				shape->alignment = Alignment(shape->points);
+				if (!shape->alignment.IsValid()) return false;
+				last = r.shape = std::move(shape);
+			}
+			if (!(r.from >= 0 && r.to > r.from && r.to <= r.shape->alignment.HorizontalLength())) return false;
+			/* Every place on the road, and the ground beside it, must be on the map. */
+			for (double at = 0; at < r.Length() + 8; at += 8) {
+				const Vec2 p = r.At(at).pos.Flat();
+				if (!(p.x >= 10 && p.z >= 10 && p.x <= w.terrain.SizeX() - 10 && p.z <= w.terrain.SizeZ() - 10)) return false;
+			}
+			w.AddRoad(id, r);
+		}
+		for (uint32_t n = io.Count(0); n > 0; n--) {
+			TownID id;
+			io(id);
+			Town t;
+			TownState(io, t);
+			if (io.Failed() || id == INVALID_ID || w.towns.contains(id) || !w.terrain.Contains(t.centre) || t.layout >= TownLayout::End || t.exclusive > w.companies.size()) return false;
+			w.UpdateTownZones(t);
+			w.towns.emplace(id, std::move(t));
+		}
+		for (uint32_t n = io.Count(0); n > 0; n--) {
+			HouseID id;
+			io(id);
+			House h;
+			HouseState(io, h);
+			if (io.Failed() || id == INVALID_ID || w.houses.contains(id) || !w.towns.contains(h.town) || h.type >= CountHouseSpecs() || h.stage > House::STAGES || h.owner > w.companies.size()) return false;
+			if (!(w.terrain.Contains(h.pos) && std::abs(h.heading) < 10 && std::abs(h.height) < 1000)) return false;
+			w.AddHouse(id, h);
+		}
+		return !io.Failed();
+	}
+
 	static std::vector<uint8_t> Pack(const World &world)
 	{
 		World &w = const_cast<World &>(world); // Shared with reading. Writing does not change anything.
@@ -488,6 +703,8 @@ struct SaveAccess {
 			io(id);
 			SignalState(io, signal);
 		}
+		WriteTowns(io, w);
+		MechanicsAccess::State(io, w);
 		return std::move(io.data);
 	}
 
@@ -552,7 +769,7 @@ struct SaveAccess {
 		for (const auto &[id, t] : w.trains) {
 			if (id == INVALID_ID || t.vehicles.empty() || t.route.empty() || std::abs(t.direction) != 1 || t.status >= TrainStatus::End || !is_company(t.owner)) return false;
 			for (const Vehicle &v : t.vehicles) {
-				if (v.kind > VehicleKind::GrainWagon || v.cargo_type >= CargoType::End || !is_cargo(v.cargo) || v.Amount() > GetVehicleSpec(v.kind).capacity) return false;
+				if (v.kind >= VehicleKind::End || v.cargo_type >= CargoType::End || !is_cargo(v.cargo) || v.Amount() > GetVehicleSpec(v.kind).capacity) return false;
 			}
 			if (!is_cargo(t.unloaded)) return false;
 			for (const RouteLeg &leg : t.route) {
@@ -565,9 +782,8 @@ struct SaveAccess {
 		return true;
 	}
 
-	static std::unique_ptr<World> Unpack(Reader &io, uint32_t seed, MapSize size)
+	static std::unique_ptr<World> Unpack(Reader &io, std::unique_ptr<World> w)
 	{
-		auto w = std::make_unique<World>(seed, GameMode::Company, size);
 		Whole(io, *w);
 		if (io.Failed()) return nullptr;
 		const uint32_t count = io.Count(0);
@@ -588,7 +804,7 @@ struct SaveAccess {
 				section.alignment = Alignment(section.draft.points, section.start_grade, section.end_grade, std::move(levellings));
 			}
 			const double whole = section.alignment.WholeLength();
-			if (io.version >= 6 && (part.first != 0 || part.second != whole)) {
+			if (HasSignals(io) && (part.first != 0 || part.second != whole)) {
 				if (!(part.first >= 0 && part.second > 1 && part.first + part.second <= whole + 1e-6)) return nullptr;
 				section.alignment = section.alignment.Part(part.first, part.first + part.second);
 			}
@@ -614,14 +830,17 @@ struct SaveAccess {
 				TrainState(io, w->trains[id]);
 			}
 		}
-		for (uint32_t n = io.version >= 6 ? io.Count(0) : 0; n > 0 && !io.Failed(); n--) {
+		for (uint32_t n = HasSignals(io) ? io.Count(0) : 0; n > 0 && !io.Failed(); n--) {
 			SignalID id;
 			io(id);
 			SignalState(io, w->signals[id]);
 		}
-		if (!io.Succeeded() || !IsSane(*w)) return nullptr;
+		/* Version 8 had no towns yet. */
+		if (io.Failed() || (io.version >= 7 && io.version != 8 && !ReadTowns(io, *w))) return nullptr;
+		if (!io.Failed()) MechanicsAccess::State(io, *w);
+		if (!io.Succeeded() || !IsSane(*w) || !MechanicsAccess::IsSane(*w)) return nullptr;
 		w->UpdateNetwork();
-		if (io.version < 6) {
+		if (!HasSignals(io)) {
 			for (auto &[id, t] : w->trains) OldTrain(*w, t);
 		}
 		w->revision++;
@@ -702,13 +921,21 @@ std::unique_ptr<World> UnpackWorld(const std::vector<uint8_t> &data, std::string
 		error = "This save is damaged.";
 		return nullptr;
 	}
-	if (land_version != Land::VERSION) {
+	const bool new_map = land_version == MapPlan::VERSION;
+	MapSettings settings;
+	if (new_map) {
+		MapSettings::ForEach(settings, [&seed_reader](auto &value) { seed_reader(value); });
+		if (seed_reader.Failed() || !settings.IsValid()) {
+			error = "This save is damaged.";
+			return nullptr;
+		}
+	} else if (land_version != Land::VERSION) {
 		error = "This save was made by a version of Riverfold with other land.";
 		return nullptr;
 	}
 
 	Reader io(data.data() + HEADER, data.size() - HEADER, version);
-	auto world = SaveAccess::Unpack(io, seed, size_of_map);
+	auto world = SaveAccess::Unpack(io, new_map ? std::make_unique<World>(seed, GameMode::Company, size_of_map, settings) : std::make_unique<World>(seed, GameMode::Company, size_of_map));
 	if (world == nullptr) error = "This save is damaged.";
 	return world;
 }

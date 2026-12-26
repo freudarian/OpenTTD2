@@ -1,0 +1,65 @@
+/*
+ * This file is part of Riverfold, a game derived from OpenTTD.
+ * Riverfold is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 2.
+ * Riverfold is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
+ */
+
+
+/** @file settings.h Rules of a game that players can choose, with the defaults of OpenTTD. */
+
+#ifndef RIVERFOLD_SIM_SETTINGS_H
+#define RIVERFOLD_SIM_SETTINGS_H
+
+#include "calendar.h"
+
+#include <cstdint>
+
+namespace rf {
+
+/** How industries change, like EconomyType in OpenTTD. */
+enum class EconomyKind : uint8_t {
+	Original, ///< Production halves or doubles.
+	Smooth,   ///< Many small changes.
+	Frozen,   ///< Production stays the same, and industries that make cargo from nothing never close.
+	End
+};
+
+/** Can companies build industries that make cargo from nothing? */
+enum class RawIndustryFunding : uint8_t { No, Fund, Prospect, End };
+
+/** How often trains break down, like VehicleBreakdowns in OpenTTD. */
+enum class BreakdownLevel : uint8_t { None, Reduced, Normal, End };
+
+/** Everything here is saved with the game. Numbers can be changed with the command ChangeSetting. */
+struct GameSettings {
+	int32_t start_year = calendar::START_YEAR;
+	EconomyKind economy = EconomyKind::Smooth;
+	RawIndustryFunding raw_industries = RawIndustryFunding::No;
+	bool new_industries = true; ///< Do industries open by themselves?
+	bool recessions = false;
+	bool inflation = false;
+	bool bankruptcy = true;     ///< Of companies with players. The last one of them always stays.
+	bool give_money = true;
+	bool subsidies = true;
+	uint8_t subsidy_multiplier = 2; ///< 0: one and a half times the income, 1: double, 2: triple, 3: quadruple.
+	uint8_t subsidy_years = 1;
+	uint8_t interest = 2;       ///< Per cent a year.
+	int64_t max_loan = 9000000;
+	BreakdownLevel breakdowns = BreakdownLevel::Reduced;
+	bool never_expire = false;  ///< Can old models be bought for ever?
+};
+
+/** Settings that can be changed during the game. */
+enum class SettingID : uint8_t {
+	Economy, RawIndustries, NewIndustries, Recessions, Inflation, Bankruptcy, GiveMoney, Subsidies, SubsidyMultiplier, SubsidyYears, Interest, MaxLoan,
+	Breakdowns, NeverExpire, End
+};
+
+/** Set a value. @return False if it is out of range. */
+bool ChangeSettingValue(GameSettings &settings, SettingID id, int64_t value);
+int64_t GetSettingValue(const GameSettings &settings, SettingID id);
+
+} // namespace rf
+
+#endif /* RIVERFOLD_SIM_SETTINGS_H */

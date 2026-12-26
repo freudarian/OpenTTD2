@@ -9,42 +9,80 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 add_library(riverfold_sim STATIC
     src/sim/alignment.cpp
     src/sim/alignment.h
+    src/sim/calendar.h
     src/sim/cargo.cpp
     src/sim/cargo.h
     src/sim/cargo_income.cpp
     src/sim/cargo_income.h
+    src/sim/dice.h
     src/sim/economy.cpp
     src/sim/economy.h
+    src/sim/finance.cpp
+    src/sim/finance.h
+    src/sim/industry.cpp
+    src/sim/industry.h
+    src/sim/industry_sites.cpp
+    src/sim/industry_sites.h
+    src/sim/industry_types.h
     src/sim/land.cpp
     src/sim/land.h
     src/sim/movement.cpp
     src/sim/network.cpp
     src/sim/network.h
+    src/sim/map_places.cpp
+    src/sim/map_plan.cpp
+    src/sim/map_plan.h
+    src/sim/map_settings.h
+    src/sim/news.cpp
+    src/sim/news.h
     src/sim/operations.cpp
     src/sim/planner.cpp
     src/sim/planner.h
+    src/sim/road.cpp
+    src/sim/road.h
     src/sim/save.cpp
     src/sim/save.h
+    src/sim/save_mechanics.h
+    src/sim/settings.cpp
+    src/sim/settings.h
+    src/sim/subsidy.cpp
+    src/sim/subsidy.h
     src/sim/terrain.cpp
     src/sim/terrain.h
+    src/sim/town.cpp
+    src/sim/town.h
+    src/sim/town_builder.cpp
+    src/sim/town_builder.h
+    src/sim/town_names.cpp
+    src/sim/town_names.h
     src/sim/train.cpp
     src/sim/train.h
+    src/sim/vehicle_life.cpp
+    src/sim/vehicle_life.h
+    src/sim/vehicle_models.cpp
+    src/sim/vehicle_models.h
     src/sim/vec.cpp
     src/sim/vec.h
     src/sim/world.cpp
     src/sim/world.h
 )
 target_include_directories(riverfold_sim PUBLIC src)
+find_package(Threads REQUIRED)
+target_link_libraries(riverfold_sim PUBLIC Threads::Threads)
 target_compile_features(riverfold_sim PUBLIC cxx_std_20)
 if(MSVC)
     # /fp:precise keeps the simulation repeatable; /EHsc- matches the engine build.
-    target_compile_options(riverfold_sim PRIVATE /W4 /fp:precise /utf-8)
+    target_compile_options(riverfold_sim PRIVATE /W4 /wd4458 /fp:precise /utf-8)
 else()
     target_compile_options(riverfold_sim PRIVATE -Wall -Wextra -ffp-contract=off)
 endif()
 
+# Draws new maps as pictures: riverfold_map FILE.ppm seed=5 width=8
+add_executable(riverfold_map tools/map_picture.cpp)
+target_link_libraries(riverfold_map PRIVATE riverfold_sim)
+
 enable_testing()
-add_executable(riverfold_tests tests/main.cpp tests/test.h tests/geometry_tests.cpp tests/map_tests.cpp tests/world_tests.cpp tests/income_tests.cpp tests/economy_tests.cpp tests/rail_tests.cpp)
+add_executable(riverfold_tests tests/main.cpp tests/test.h tests/geometry_tests.cpp tests/map_tests.cpp tests/generation_tests.cpp tests/world_tests.cpp tests/income_tests.cpp tests/economy_tests.cpp tests/mechanics_tests.cpp tests/town_tests.cpp tests/rail_tests.cpp)
 target_link_libraries(riverfold_tests PRIVATE riverfold_sim)
 
 # The income test runs the original function, taken from the OpenTTD source in this repository.
@@ -62,7 +100,7 @@ math(EXPR income_end "${income_end} + 3")
 string(SUBSTRING "${economy_text}" 0 ${income_end} economy_text)
 file(CONFIGURE OUTPUT generated/openttd_income.inc CONTENT "${economy_text}" @ONLY)
 target_include_directories(riverfold_tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
-foreach(suite geometry map world income economy level)
+foreach(suite geometry map generation world income economy level mechanics road town)
     add_test(NAME riverfold_${suite} COMMAND riverfold_tests ${suite})
 endforeach()
 

@@ -11,11 +11,14 @@
 #ifndef RIVERFOLD_SIM_LAND_H
 #define RIVERFOLD_SIM_LAND_H
 
+#include "industry_types.h"
+#include "map_settings.h"
 #include "vec.h"
 
 #include <array>
 #include <bitset>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -46,7 +49,30 @@ struct Tree {
 /** Number of a tree: 256 times its block, plus its place in the list of that block. */
 using TreeID = uint32_t;
 
-enum class BuildingKind : uint8_t { House, Mill, Barn, Silo, Warehouse };
+/** Saved games hold these numbers, so add new kinds at the end. */
+enum class BuildingKind : uint8_t {
+	House, Mill, Barn, Silo, Warehouse,
+	/* Parts of industries. */
+	Hall,         ///< Long hall with a saw-tooth roof.
+	Shed,         ///< Low and simple, for machines or tools.
+	Headframe,    ///< Tower with a wheel above the shaft of a mine.
+	Heap,         ///< Coal, ore or slag.
+	Chimney,
+	CoolingTower,
+	Tank,         ///< Round and low.
+	Column,       ///< Thin and high, as in a refinery.
+	Furnace,      ///< Blast furnace.
+	PumpJack,     ///< Nodding pump above an oil well.
+	LogPile,
+	Cabin,        ///< Of foresters.
+	RigPlatform,  ///< Stands in the sea.
+	Bank,
+	Headquarters, ///< Of a company. The height tells how far it has grown.
+	/* These stand on new maps from the start. */
+	Lighthouse,
+	Transmitter,  ///< Thin mast on a hill.
+	End
+};
 
 struct Building {
 	BuildingKind kind;
@@ -58,14 +84,49 @@ struct Building {
 	double height = 0; ///< To the eaves.
 };
 
+/* ---- What new maps hold. The River Bend has none of these. ---- */
+
+/** Place for a town. The rules for towns build it. */
+struct TownSite {
+	std::string name;
+	Vec2 centre;
+	int size = 0;       ///< Of OpenTTD: 3 is small, 19 medium and 35 large. A city grows to twice as many houses.
+	bool city = false;
+	double radius = 0;  ///< Space that is kept free for it.
+	uint32_t people = 0; ///< A guess at how many will live there.
+};
+
+struct IndustrySite {
+	IndustryKind kind = IndustryKind::Farm;
+	Vec2 pos;
+	double heading = 0;
+	double radius = 0;           ///< Of its own ground.
+	uint32_t town = 0;           ///< In Land::Towns(), the closest one.
+	std::string name;
+	uint32_t first_building = 0; ///< In Land::Buildings(). The first one is the main building.
+	uint32_t buildings = 0;      ///< How many.
+};
+
+/** Field of a farm, with straight sides. */
+struct Field {
+	std::array<Vec2, 4> corners; ///< Counterclockwise.
+	uint32_t industry = 0;       ///< In Land::Industries().
+	uint8_t crop = 0;            ///< From 0 to 8, as the field types of OpenTTD: from ploughed earth over green to ripe.
+	uint8_t fence = 0;           ///< 0: none, 1: hedge, 2: hedge with a gate, 3: wooden fence, 4: wall, 5: high hedge, 6: rails.
+};
+
+enum class GroundCover : uint8_t { Grass, Rough, Rocks, Field, Wood, Shore, Water };
+
 /** Square of 128 m. Heights are whole millimetres. */
 struct LandBlock {
 	static constexpr int CELLS = 64;
 
 	std::array<int32_t, CELLS * CELLS> heights{};
-	std::bitset<CELLS * CELLS> river;
+	std::bitset<CELLS * CELLS> river; ///< Under water: a river, a lake or the sea.
 	std::vector<Tree> trees;
 };
+
+class MapPlan;
 
 /** Height between four samples. Each cell is split along the diagonal from (0, 0) to (1, 1). */
 double InterpolateHeight(double h00, double h10, double h01, double h11, double fx, double fz);
@@ -94,7 +155,11 @@ public:
 		bool river;
 	};
 
+	/** The land around the River Bend, as in the first versions of the game. */
 	Land(uint32_t seed, MapSize size);
+	/** A new map by the rules of OpenTTD. */
+	Land(uint32_t seed, MapSize size, const MapSettings &settings);
+	~Land();
 
 	uint32_t Seed() const { return this->seed; }
 	MapSize Size() const { return this->size; }
@@ -112,6 +177,21 @@ public:
 	/** Trees of the River Bend in the order of the first saves. */
 	const std::vector<TreeID> &HomeTrees() const { return this->home_trees; }
 	const std::vector<Building> &Buildings() const { return this->buildings; }
+
+	/** Settings of a new map, or nullptr for the River Bend. */
+	const MapSettings *Settings() const;
+	/** Rivers, lakes and other details of a new map, or nullptr for the River Bend. */
+	const MapPlan *Plan() const { return this->plan.get(); }
+	/** Version of the rules that made this land. */
+	uint32_t RulesVersion() const;
+	/** Height of the water at a sample, or nothing on dry land. */
+	std::optional<double> WaterAt(int x, int z) const;
+	std::optional<double> WaterAt(Vec2 p) const { return this->WaterAt(static_cast<int>(std::floor(p.x / SPACING + 0.5)), static_cast<int>(std::floor(p.z / SPACING + 0.5))); }
+	/** Towns, industries and fields of a new map, always in the same order. Empty for the River Bend. */
+	const std::vector<TownSite> &Towns() const;
+	const std::vector<IndustrySite> &Industries() const;
+	const std::vector<Field> &Fields() const;
+	GroundCover CoverAt(Vec2 p) const;
 
 	/** Where are woods? Woods are above about 0.25. */
 	double Wood(Vec2 p) const;
@@ -139,6 +219,7 @@ private:
 		bool north;
 	};
 
+	std::unique_ptr<const MapPlan> plan;
 	uint32_t seed;
 	MapSize size;
 	Vec2 home;
@@ -159,6 +240,9 @@ private:
 	double AwayFromRiver(const River &river, Vec2 p, double direct) const;
 	double Height(Vec2 p, Bank bank, double noise) const;
 	double AwayFromWater(int column, int row) const;
+	Sample NaturalAt(int x, int z) const;
+	void PrepareBuildings();
+	void MakeChecksum();
 	Sample At(int x, int z, uint32_t before) const;
 	double HeightAt(Vec2 p, uint32_t before) const;
 	void AddHome();

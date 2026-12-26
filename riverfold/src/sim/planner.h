@@ -146,6 +146,7 @@ struct TrackPlan {
 	std::vector<TerrainChange> terrain;
 	std::vector<uint32_t> trees;     ///< Trees that must be cleared.
 	std::vector<uint32_t> buildings; ///< Buildings that are in the way.
+	std::vector<Vec2> crossings;     ///< Level crossings with roads.
 	double cut = 0;                  ///< m3
 	double fill = 0;                 ///< m3
 	double design_speed = 0;         ///< m/s

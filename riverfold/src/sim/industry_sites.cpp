@@ -1,0 +1,139 @@
+/*
+ * This file is part of Riverfold, a game derived from OpenTTD.
+ * Riverfold is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 2.
+ * Riverfold is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
+ */
+
+
+/** @file industry_sites.cpp Layouts of the industries. */
+
+#include "industry_sites.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace rf {
+
+/** One building, seen from the main one. */
+struct SitePart {
+	BuildingKind kind;
+	const char *name;
+	Vec2 at;        ///< x along the heading, z to the left.
+	Vec2 half_size;
+	double height;
+	double turn = 0;
+};
+
+struct SiteLayout {
+	const char *name; ///< Follows the name of the town.
+	std::vector<SitePart> parts;
+};
+
+static const SiteLayout &GetLayout(IndustryKind kind)
+{
+	using enum BuildingKind;
+	static const SiteLayout layouts[] = {
+		{"Farm", {
+			{Barn, "barn", {0, 0}, {14, 7}, 6},
+			{House, "house", {44, 16}, {6, 4.5}, 5.5},
+			{Silo, "silo", {-29, -10}, {3.5, 3.5}, 13},
+		}},
+		{"Mill", {
+			{Mill, "mill", {0, 0}, {17, 9}, 17},
+			{Warehouse, "warehouse", {62, 4}, {14, 8}, 8},
+		}},
+		{"Coal Mine", {
+			{Headframe, "headframe", {0, 0}, {6, 5}, 26},
+			{Shed, "winding house", {-24, 0}, {9, 6}, 8},
+			{Hall, "washery", {30, 6}, {15, 8}, 14},
+			{Heap, "coal heap", {8, 36}, {16, 13}, 9},
+			{House, "office", {-26, 28}, {6, 4.5}, 5.5},
+		}},
+		{"Power Station", {
+			{Hall, "turbine hall", {0, 0}, {28, 11}, 18},
+			{Chimney, "chimney", {-16, 24}, {3, 3}, 62},
+			{Chimney, "second chimney", {12, 24}, {3, 3}, 62},
+			{CoolingTower, "cooling tower", {-24, -38}, {15, 15}, 48},
+			{CoolingTower, "second cooling tower", {16, -38}, {15, 15}, 48},
+			{Heap, "coal heap", {48, 14}, {12, 14}, 7},
+		}},
+		{"Sawmill", {
+			{Hall, "saw hall", {0, 0}, {20, 9}, 9},
+			{LogPile, "log pile", {-4, 24}, {14, 6}, 4},
+			{Shed, "timber shed", {34, 4}, {9, 11}, 6},
+			{Chimney, "chimney", {-26, -4}, {1.5, 1.5}, 22},
+		}},
+		{"Forest", {
+			{Cabin, "cabin", {0, 0}, {5, 4}, 4},
+			{LogPile, "log pile", {20, 4}, {9, 5}, 3},
+			{Shed, "tool shed", {-15, 8}, {4, 3}, 3.5},
+		}},
+		{"Oil Refinery", {
+			{Column, "distillation column", {0, 0}, {4, 4}, 34},
+			{Column, "second column", {14, 0}, {3, 3}, 26},
+			{Hall, "pump hall", {-28, 0}, {14, 8}, 9},
+			{Tank, "tank", {-28, 34}, {11, 11}, 10},
+			{Tank, "second tank", {0, 34}, {11, 11}, 10},
+			{Tank, "third tank", {28, 34}, {11, 11}, 10},
+			{Chimney, "flare", {36, -8}, {1.5, 1.5}, 44},
+		}},
+		{"Oil Rig", {
+			{RigPlatform, "platform", {0, 0}, {24, 24}, 30},
+		}},
+		{"Factory", {
+			{Hall, "hall", {0, 0}, {26, 12}, 12},
+			{Hall, "second hall", {0, 32}, {26, 12}, 12},
+			{Chimney, "chimney", {34, 16}, {2, 2}, 40},
+			{Warehouse, "warehouse", {-44, 14}, {8, 14}, 8},
+		}},
+		{"Steel Mill", {
+			{Furnace, "blast furnace", {0, 0}, {8, 8}, 38},
+			{Furnace, "second furnace", {24, 0}, {8, 8}, 38},
+			{Hall, "rolling mill", {10, 32}, {36, 13}, 17},
+			{Chimney, "chimney", {-22, 0}, {3, 3}, 55},
+			{Heap, "slag heap", {-46, 26}, {12, 13}, 8},
+		}},
+		{"Oil Wells", {
+			{PumpJack, "pump", {0, 0}, {5, 2.5}, 8},
+			{PumpJack, "second pump", {30, 10}, {5, 2.5}, 8, 0.4},
+			{PumpJack, "third pump", {-24, 22}, {5, 2.5}, 8, -0.5},
+			{Tank, "tank", {6, 34}, {7, 7}, 7},
+		}},
+		{"Bank", {
+			{Bank, "building", {0, 0}, {10, 8}, 15},
+		}},
+		{"Iron Ore Mine", {
+			{Headframe, "headframe", {0, 0}, {6, 5}, 24},
+			{Hall, "crusher", {28, 0}, {13, 8}, 15},
+			{Heap, "ore heap", {24, 32}, {15, 12}, 8},
+			{Shed, "workshop", {-22, 12}, {8, 6}, 6},
+		}},
+	};
+	static_assert(std::size(layouts) == INDUSTRY_KINDS);
+	return layouts[static_cast<size_t>(kind)];
+}
+
+std::vector<Building> IndustryBuildings(IndustryKind kind, const std::string &name, const std::string &place, Vec2 pos, double heading)
+{
+	const Vec2 along = FromHeading(heading), left = LeftOf(along);
+	std::vector<Building> buildings;
+	for (const SitePart &p : GetLayout(kind).parts) {
+		buildings.push_back({p.kind, name + " " + p.name, place, pos + along * p.at.x + left * p.at.z, WrapAngle(heading + p.turn), p.half_size, p.height});
+	}
+	return buildings;
+}
+
+double IndustryRadius(IndustryKind kind)
+{
+	double radius = 0;
+	for (const SitePart &p : GetLayout(kind).parts) radius = std::max(radius, Length(p.at) + Length(p.half_size));
+	return radius;
+}
+
+std::string IndustrySiteName(IndustryKind kind, const std::string &town)
+{
+	return town + " " + GetLayout(kind).name;
+}
+
+} // namespace rf
