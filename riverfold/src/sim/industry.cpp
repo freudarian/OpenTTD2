@@ -148,13 +148,49 @@ static bool ForSamplesNear(const Building &b, double margin, Tfunc func)
 	return true;
 }
 
+/** The difference in height over the corners of a building, and the lowest of them. */
+static std::pair<double, double> LookAtGround(const Terrain &ground, const Building &b)
+{
+	const Vec2 along = FromHeading(b.heading) * b.half_size.x, left = LeftOf(FromHeading(b.heading)) * b.half_size.z;
+	double low = ground.PeekHeightAt(b.pos), high = low;
+	for (Vec2 corner : {along + left, along - left, left - along, Vec2{} - along - left}) {
+		const double height = ground.PeekHeightAt(b.pos + corner);
+		low = std::min(low, height);
+		high = std::max(high, height);
+	}
+	return {high - low, low};
+}
+
+std::string CheckBuildingSite(const World &world, const Building &building)
+{
+	constexpr double SPACE = 6, STEEPEST = 4;
+	const Terrain &ground = world.Ground();
+	const bool sea = building.kind == BuildingKind::RigPlatform;
+	const double reach = Length(building.half_size) + 20;
+	if (building.pos.x < reach || building.pos.z < reach || building.pos.x > ground.SizeX() - reach || building.pos.z > ground.SizeZ() - reach) return "This is too close to the edge of the map.";
+	if (!sea) {
+		/* A quick look first, because most random places are too steep. */
+		const auto [slope, low] = LookAtGround(ground, building);
+		if (slope > STEEPEST) return "The ground is too steep here.";
+		if (low < World::WATER_LEVEL + 0.5) return "The ground is too low here.";
+	}
+	bool wet = false, taken = false;
+	ForSamplesNear(building, SPACE, [&](int x, int z, double) {
+		const uint32_t index = ground.Index(x, z);
+		wet = ground.IsRiver(index) != sea;
+		taken = world.IsLocked(index);
+		return !wet && !taken;
+	});
+	if (wet) return sea ? "This can only stand in the sea." : "There is water here.";
+	if (taken) return "Something else stands here.";
+	return {};
+}
+
 std::string CheckIndustrySite(const World &world, IndustryKind kind, Vec2 pos, double heading)
 {
-	constexpr double SPACE = 6, STEEPEST = 4, HIGHEST = 12;
+	constexpr double HIGHEST = 12;
 	const IndustryPlacement &rules = GetIndustryPlacement(kind);
 	const Terrain &ground = world.Ground();
-	const double reach = IndustryRadius(kind) + 40;
-	if (pos.x < reach || pos.z < reach || pos.x > ground.SizeX() - reach || pos.z > ground.SizeZ() - reach) return "This is too close to the edge of the map.";
 	if (rules.ground == IndustryGround::MapEdge || rules.ground == IndustryGround::Sea) {
 		const double x = IndustryEdgeDistance(ground.SizeX()), z = IndustryEdgeDistance(ground.SizeZ());
 		if (pos.x > x && pos.x < ground.SizeX() - x && pos.z > z && pos.z < ground.SizeZ() - z) return "This can only stand close to the edge of the map.";
@@ -163,34 +199,13 @@ std::string CheckIndustrySite(const World &world, IndustryKind kind, Vec2 pos, d
 		if (i.closed || std::find(rules.conflicts.begin(), rules.conflicts.end(), i.kind) == rules.conflicts.end()) continue;
 		if (std::max(std::abs(i.pos.x - pos.x), std::abs(i.pos.z - pos.z)) <= placement::CONFLICT_DISTANCE) return "This is too close to " + IndustryName(world, i) + ".";
 	}
-
-	/* A quick look first, because most random places are too steep. */
 	const std::vector<Building> buildings = IndustryBuildings(kind, "", "", pos, heading);
-	const bool sea = rules.ground == IndustryGround::Sea;
-	const double middle = ground.PeekHeightAt(pos);
-	if (!sea) {
-		for (const Building &b : buildings) {
-			const Vec2 along = FromHeading(b.heading) * b.half_size.x, left = LeftOf(FromHeading(b.heading)) * b.half_size.z;
-			double low = ground.PeekHeightAt(b.pos), high = low;
-			for (Vec2 corner : {along + left, along - left, left - along, Vec2{} - along - left}) {
-				const double height = ground.PeekHeightAt(b.pos + corner);
-				low = std::min(low, height);
-				high = std::max(high, height);
-			}
-			if (high - low > STEEPEST || std::abs(high - middle) > HIGHEST || std::abs(low - middle) > HIGHEST) return "The ground is too steep here.";
-			if (low < World::WATER_LEVEL + 0.5) return "The ground is too low here.";
-		}
+	for (const Building &b : buildings) {
+		if (std::abs(ground.PeekHeightAt(b.pos) - ground.PeekHeightAt(pos)) > HIGHEST) return "The ground is too steep here.";
 	}
 	for (const Building &b : buildings) {
-		bool wet = false, taken = false;
-		ForSamplesNear(b, SPACE, [&](int x, int z, double) {
-			const uint32_t index = ground.Index(x, z);
-			wet = ground.IsRiver(index) != sea;
-			taken = world.IsLocked(index);
-			return !wet && !taken;
-		});
-		if (wet) return sea ? "This can only stand in the sea." : "There is water here.";
-		if (taken) return "Something else stands here.";
+		std::string error = CheckBuildingSite(world, b);
+		if (!error.empty()) return error;
 	}
 	const std::string name = IndustrySiteName(kind, NameOfPlace(world, pos));
 	for (const Industry &i : world.Industries()) {
@@ -297,6 +312,7 @@ void World::RemoveIndustry(uint32_t index)
 	industry.closed = true;
 	industry.working = false;
 	this->DeleteNewsAbout(NewsLinkKind::Industry, index);
+	this->DeleteSubsidiesWith({SourceKind::Industry, index});
 }
 
 uint32_t World::CountIndustries(IndustryKind kind) const

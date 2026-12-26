@@ -49,26 +49,6 @@ TrainID World::TrainAt(const Facility &facility) const
 	return INVALID_ID;
 }
 
-void World::Book(CompanyID company, LedgerKind kind, Money amount)
-{
-	/* Nothing has a price in Creative mode, but income is still shown. */
-	if (this->mode == GameMode::Creative && kind != LedgerKind::CargoIncome) return;
-	Company &c = this->Owner(company);
-	c.money += amount;
-	c.totals[static_cast<size_t>(kind)] += amount;
-}
-
-CommandResult World::Run(const FoundCompany &command, CompanyID)
-{
-	if (this->companies.size() >= MAX_COMPANIES) return {"There is no room for another company."};
-	if (command.name.empty() || command.name.size() > 40) return {"Choose a name of 1 to 40 characters."};
-	for (const Company &c : this->companies) {
-		if (c.name == command.name) return {"There is already a company with this name."};
-	}
-	this->companies.push_back({command.name, START_MONEY});
-	return {{}, 0, static_cast<uint32_t>(this->companies.size())};
-}
-
 CommandResult World::Run(const BuildFacility &command, CompanyID company)
 {
 	FacilityPlan plan = PlanFacility(*this, command.draft, company);
@@ -104,7 +84,7 @@ CommandResult World::Run(const DemolishFacility &command, CompanyID company)
 	edit.company = company;
 	edit.removed_facilities.emplace(*it);
 	if (this->Blocked(edit, true)) return {"A train is in " + it->second.name + "."};
-	const Money cost = this->mode == GameMode::Creative ? 0 : rules::FACILITY_DEMOLITION;
+	const Money cost = this->mode == GameMode::Creative ? 0 : this->Inflated(rules::FACILITY_DEMOLITION);
 	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
 	edit.cost = cost;
 	this->Commit(std::move(edit));
@@ -158,7 +138,7 @@ CommandResult World::Run(const BuyTrain &command, CompanyID company)
 	if (depot == this->facilities.end() || depot->second.kind != FacilityKind::Depot || depot->second.owner != company) return {"Choose one of your depots first."};
 	if (command.wagons < 1 || command.wagons > rules::MAX_WAGONS) return {"A train has 1 to 4 wagons."};
 	if (this->TrainOnLine(depot->second.section) != INVALID_ID) return {"There is already a train on this line, and there are no signals yet to keep two apart."};
-	const Money price = this->mode == GameMode::Creative ? 0 : TrainPrice(command.wagons);
+	const Money price = this->mode == GameMode::Creative ? 0 : this->Inflated(TrainPrice(command.wagons));
 	if (!this->CanPay(company, price)) return {"There is not enough money for this."};
 
 	Train t;
@@ -192,6 +172,7 @@ CommandResult World::Run(const SellTrain &command, CompanyID company)
 		for (const CargoPacket &p : v.cargo) this->wasted[p.cargo] += p.amount;
 	}
 	const Money value = t->value;
+	this->train_results.erase(command.train);
 	this->Book(company, LedgerKind::Vehicles, value);
 	this->DeleteNewsAbout(NewsLinkKind::Train, command.train);
 	this->trains.erase(command.train);
@@ -346,14 +327,17 @@ void World::TickMonth()
 		if (t.test) continue;
 		t.value -= t.value / 120;
 		if (!t.running) continue;
-		if (this->mode == GameMode::Company) t.costs += rules::TRAIN_UPKEEP;
-		this->Book(t.owner, LedgerKind::RunningCosts, -rules::TRAIN_UPKEEP);
+		const Money running = this->Inflated(rules::TRAIN_UPKEEP);
+		if (this->mode == GameMode::Company) t.costs += running;
+		this->Book(t.owner, LedgerKind::RunningCosts, -running);
 	}
 	for (size_t i = 0; i < this->companies.size(); i++) {
 		const CompanyID company = static_cast<CompanyID>(i + 1);
-		this->Book(company, LedgerKind::Maintenance, -upkeep[i]);
+		this->Book(company, LedgerKind::Maintenance, -this->Inflated(upkeep[i]));
 		if (before[i] >= 0 && this->companies[i].money < 0) this->AddNews(NewsType::InDebt, company, "");
 	}
+	this->TickFinanceMonth();
+	this->TickSubsidies();
 }
 
 void World::Arrive(Train &train, FacilityID id)
@@ -383,7 +367,7 @@ void World::PayDelivery(Train &train)
 		const double metres = Distance(p.origin_pos, to);
 		auto bill = std::find_if(bills.begin(), bills.end(), [&p](const Delivery &d) { return d.origin == p.origin && d.cargo == p.cargo; });
 		if (bill == bills.end()) bill = bills.insert(bills.end(), Delivery{this->tick, p.origin, train.at_station, p.cargo, 0, static_cast<uint32_t>(std::lround(metres))});
-		const Money income = DeliveryIncome(p.cargo, p.amount, metres, p.periods);
+		const Money income = this->WithSubsidy(DeliveryIncome(p.cargo, p.amount, metres, p.periods), p.cargo, p.source, station->second, train.owner);
 		bill->amount += p.amount;
 		bill->periods = std::max(bill->periods, p.periods);
 		bill->income += income;
@@ -395,9 +379,11 @@ void World::PayDelivery(Train &train)
 	}
 	for (const Delivery &d : bills) {
 		company.delivered[d.cargo] += d.amount;
+		company.quarter.delivered[d.cargo] += d.amount;
 		company.deliveries.push_back(d);
 		if (company.deliveries.size() > MAX_DELIVERIES) company.deliveries.erase(company.deliveries.begin());
 	}
+	this->last_unloaded[train.at_station] = this->tick;
 	this->Book(train.owner, LedgerKind::CargoIncome, sum);
 	train.income += sum;
 	train.trips++;
@@ -566,7 +552,11 @@ void World::Tick()
 	this->tick++;
 	this->TickIndustries();
 	this->TickRatings();
-	if (this->tick % calendar::DAY == 0) this->TickNewsDay();
+	this->TickHeadquarters();
+	if (this->tick % calendar::DAY == 0) {
+		this->TickFinanceDay();
+		this->TickNewsDay();
+	}
 	for (auto &[id, t] : this->trains) this->TickTrain(t);
 	this->TickMonth();
 }

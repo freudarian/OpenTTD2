@@ -13,6 +13,7 @@
 
 #include "cargo.h"
 #include "industry_types.h"
+#include "land.h"
 #include "vec.h"
 
 #include <algorithm>
@@ -111,6 +112,9 @@ struct IndustryPlanner {
 	uint32_t change_counter = 0; ///< Changes to make, in 65536ths.
 	std::array<Kind, INDUSTRY_KINDS> kinds;
 };
+
+/** Why a single building cannot stand here. Empty when it can. */
+std::string CheckBuildingSite(const World &world, const Building &building);
 
 /** Why an industry cannot stand here. Empty when it can. */
 std::string CheckIndustrySite(const World &world, IndustryKind kind, Vec2 pos, double heading);

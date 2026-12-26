@@ -82,6 +82,7 @@ std::string NewsText(const World &world, const NewsItem &item)
 		case NewsType::SubsidyWithdrawn: return "The offer of a subsidy for " + cargo + " from " + item.place + " to " + item.place2 + " has ended.";
 		case NewsType::SubsidyEnds: return "The subsidy for " + cargo + " from " + item.place + " to " + item.place2 + " has ended.";
 		case NewsType::MoneyGiven: return company + " gives " + MoneyText(item.amount) + " to " + name(item.other) + ".";
+		case NewsType::TrainLosesMoney: return item.place + " of " + company + " lost " + MoneyText(-item.amount) + " last year.";
 		default: return {};
 	}
 }
@@ -93,6 +94,7 @@ NewsGroup GetNewsGroup(const NewsItem &item, uint8_t viewer)
 		case NewsType::FirstTrain: return item.company == viewer ? NewsGroup::ArrivalOwn : NewsGroup::ArrivalOther;
 		case NewsType::FirstDelivery: return NewsGroup::General;
 		case NewsType::NoRoute:
+		case NewsType::TrainLosesMoney:
 		case NewsType::InDebt: return NewsGroup::Advice;
 		case NewsType::IndustryOpens: return NewsGroup::IndustryOpen;
 		case NewsType::IndustryCloses: return own ? NewsGroup::IndustryCloseOwn : item.served != 0 ? NewsGroup::IndustryCloseOther : NewsGroup::IndustryCloseNobody;

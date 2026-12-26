@@ -36,7 +36,7 @@ struct GameSettings {
 	bool new_industries = true; ///< Do industries open by themselves?
 	bool recessions = false;
 	bool inflation = false;
-	bool bankruptcy = true;     ///< Of companies of players. A company that is alone never goes bankrupt.
+	bool bankruptcy = true;     ///< Of companies with players. The last one of them always stays.
 	bool give_money = true;
 	bool subsidies = true;
 	uint8_t subsidy_multiplier = 2; ///< 0: one and a half times the income, 1: double, 2: triple, 3: quadruple.

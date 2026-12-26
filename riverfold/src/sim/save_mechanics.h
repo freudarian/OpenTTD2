@@ -26,6 +26,9 @@ constexpr bool IS_READER = requires(Tio &io) { io.Fail(); };
 
 /** Reads and writes with the same code, like SaveAccess. This part comes at the end of a save. */
 struct MechanicsAccess {
+	/** For tests, which cannot wait for a certain offer. */
+	static std::vector<Subsidy> &OpenSubsidies(World &w) { return w.subsidies; }
+
 	template <typename Tio, typename T>
 	static void Vector(Tio &io, T &pos)
 	{
@@ -134,6 +137,88 @@ struct MechanicsAccess {
 		}
 	}
 
+	/** Only for kinds of cargo with an amount. */
+	template <typename Tio>
+	static void Delivered(Tio &io, CargoAmounts &delivered)
+	{
+		uint32_t used = 0;
+		for (size_t i = 0; i < CARGO_TYPES; i++) used |= delivered.amounts[i] != 0 ? 1u << i : 0;
+		io(used);
+		for (size_t i = 0; i < 32; i++) {
+			if ((used >> i & 1) == 0) continue;
+			uint32_t none = 0;
+			io(i < CARGO_TYPES ? delivered.amounts[i] : none);
+		}
+	}
+
+	template <typename Tio>
+	static void OneQuarter(Tio &io, Quarter &q)
+	{
+		io(q.income);
+		io(q.expenses);
+		Delivered(io, q.delivered);
+		io(q.performance);
+		io(q.value);
+	}
+
+	template <typename Tio>
+	static void Companies(Tio &io, World &w)
+	{
+		for (Company &c : w.companies) {
+			io(c.president);
+			io(c.colour);
+			io(c.computer);
+			io(c.gone);
+			io(c.founded);
+			io(c.loan);
+			OneQuarter(io, c.quarter);
+			c.quarters.resize(io.Count(c.quarters.size()));
+			for (Quarter &q : c.quarters) OneQuarter(io, q);
+			for (auto &year : c.years) {
+				for (Money &m : year) io(m);
+			}
+			io(c.months_in_trouble);
+			io(c.sale_value);
+			io(c.asked);
+			io(c.offered_to);
+			io(c.offer_until);
+			io(c.headquarters);
+			io(c.headquarters_level);
+		}
+		std::vector<std::pair<TrainID, TrainResult>> results(w.train_results.begin(), w.train_results.end());
+		results.resize(io.Count(results.size()));
+		for (auto &[id, r] : results) {
+			io(id);
+			io(r.at_new_year);
+			io(r.last_year);
+		}
+		std::vector<std::pair<FacilityID, uint64_t>> unloaded(w.last_unloaded.begin(), w.last_unloaded.end());
+		unloaded.resize(io.Count(unloaded.size()));
+		for (auto &[id, tick] : unloaded) {
+			io(id);
+			io(tick);
+		}
+		if constexpr (IS_READER<Tio>) {
+			w.train_results = {results.begin(), results.end()};
+			w.last_unloaded = {unloaded.begin(), unloaded.end()};
+		}
+	}
+
+	template <typename Tio>
+	static void Subsidies(Tio &io, World &w)
+	{
+		w.subsidies.resize(io.Count(w.subsidies.size()));
+		for (Subsidy &s : w.subsidies) {
+			io(s.cargo);
+			for (CargoSource *place : {&s.from, &s.to}) {
+				io(place->kind);
+				io(place->index);
+			}
+			io(s.months);
+			io(s.company);
+		}
+	}
+
 	template <typename Tio>
 	static void State(Tio &io, World &w)
 	{
@@ -145,12 +230,17 @@ struct MechanicsAccess {
 		Buildings(io, w);
 		Industries(io, w);
 		News(io, w);
+		Companies(io, w);
+		Subsidies(io, w);
 	}
 
 	/** Give a world from an older save what it did not have. */
 	static void Upgrade(World &w)
 	{
 		const World fresh(w.seed, w.mode, w.land->Size());
+		/* The first companies started with money of their own. */
+		for (Company &c : w.companies) c.loan = 0;
+		for (size_t i = 0; i < w.companies.size(); i++) w.companies[i].colour = static_cast<uint8_t>(i);
 		for (Industry &i : w.industries) {
 			auto same = std::find_if(fresh.industries.begin(), fresh.industries.end(), [&i](const Industry &f) { return f.building == i.building && f.kind == i.kind; });
 			if (same == fresh.industries.end()) continue;
@@ -181,6 +271,17 @@ struct MechanicsAccess {
 			}
 			for (const IndustryStore &s : i.outputs) {
 				if (s.rate > 10000) return false;
+			}
+		}
+		if (std::all_of(w.companies.begin(), w.companies.end(), [](const Company &c) { return c.gone; })) return false;
+		for (const Company &c : w.companies) {
+			if (c.loan < 0 || c.colour >= 16 || c.headquarters_level > 4 || c.offered_to > w.companies.size() || c.quarters.size() > rules::MAX_QUARTERS) return false;
+			if (c.headquarters != INVALID_ID && c.headquarters >= w.buildings.size()) return false;
+		}
+		for (const Subsidy &s : w.subsidies) {
+			if (s.cargo >= CargoType::End || s.company > w.companies.size() || s.months == 0) return false;
+			for (const CargoSource &place : {s.from, s.to}) {
+				if (place.kind != SourceKind::Industry || place.index >= w.industries.size()) return false;
 			}
 		}
 		for (const NewsItem &n : w.news) {

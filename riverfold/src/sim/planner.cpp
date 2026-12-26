@@ -720,6 +720,7 @@ private:
 		auto add = [this](const char *name, double quantity, const char *unit, double cost) {
 			if (quantity <= 0) return;
 			this->plan.costs.push_back({name, quantity, unit, static_cast<Money>(std::llround(cost))});
+			this->plan.costs.back().cost = this->world.Inflated(this->plan.costs.back().cost);
 			this->plan.total += this->plan.costs.back().cost;
 		};
 
@@ -950,7 +951,7 @@ TerrainPlan PlanTerrain(const World &world, const TerrainBrush &brush, CompanyID
 		plan.volume += std::abs(target - before) / 1000.0 * Terrain::SPACING * Terrain::SPACING;
 	});
 
-	plan.total = static_cast<Money>(std::llround(plan.volume * rules::EARTH_PER_CUBIC_METRE));
+	plan.total = world.Inflated(static_cast<Money>(std::llround(plan.volume * rules::EARTH_PER_CUBIC_METRE)));
 	if (plan.changes.empty()) {
 		plan.error = plan.locked > 0 ? "This ground is river bed or carries a track or building, so it stays as it is." : "Nothing to change here.";
 	} else if (!world.CanPay(company, plan.total)) {
