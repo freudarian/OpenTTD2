@@ -193,6 +193,7 @@ private:
 	std::vector<TownSite> towns;
 	std::vector<IndustrySite> industries;
 	std::vector<Building> buildings;
+	std::vector<Vec2> lighthouses;
 	std::vector<Field> fields;
 	std::vector<Blob> woods;
 	std::vector<uint8_t> wood_kinds;

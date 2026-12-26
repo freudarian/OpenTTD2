@@ -44,6 +44,7 @@ add_library(riverfold_sim STATIC
     src/sim/orders.cpp
     src/sim/orders.h
     src/sim/operations.cpp
+    src/sim/parallel.h
     src/sim/planner.cpp
     src/sim/planner.h
     src/sim/road.cpp

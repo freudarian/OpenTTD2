@@ -315,8 +315,7 @@ uint32_t AcceptanceAround(const World &world, const Facility &station, CargoType
 /* ---- Roads and houses in the world. ---- */
 
 /** Call a function for each ground sample under a road. */
-template <typename Tfunc>
-static void ForSamplesUnder(const Terrain &terrain, const Road &road, Tfunc func)
+std::vector<uint32_t> SamplesOfRoad(const Terrain &terrain, const Road &road)
 {
 	constexpr double REACH = rules::ROAD_HALF_WIDTH + 1;
 	std::vector<uint32_t> samples;
@@ -334,19 +333,21 @@ static void ForSamplesUnder(const Terrain &terrain, const Road &road, Tfunc func
 	}
 	std::sort(samples.begin(), samples.end());
 	samples.erase(std::unique(samples.begin(), samples.end()), samples.end());
-	for (uint32_t index : samples) func(terrain.ColumnOf(index), terrain.RowOf(index));
+	return samples;
 }
 
-void World::AddRoad(RoadID id, const Road &road)
+void World::AddRoad(RoadID id, const Road &road) { this->AddRoad(id, road, SamplesOfRoad(this->terrain, road)); }
+
+void World::AddRoad(RoadID id, const Road &road, const std::vector<uint32_t> &samples)
 {
 	this->roads.Add(id, road);
 	this->roads.FindCrossings(*this, {id});
-	ForSamplesUnder(this->terrain, road, [this](int x, int z) { this->ChangeLock(x, z, 1); });
+	for (uint32_t index : samples) this->ChangeLock(this->terrain.ColumnOf(index), this->terrain.RowOf(index), 1);
 }
 
 void World::RemoveRoad(RoadID id)
 {
-	ForSamplesUnder(this->terrain, *this->roads.Get(id), [this](int x, int z) { this->ChangeLock(x, z, -1); });
+	for (uint32_t index : SamplesOfRoad(this->terrain, *this->roads.Get(id))) this->ChangeLock(this->terrain.ColumnOf(index), this->terrain.RowOf(index), -1);
 	this->roads.Remove(id);
 }
 

@@ -204,6 +204,7 @@ void RoadNetwork::FindCrossings(const World &world, const std::vector<RoadID> &c
 		auto it = this->roads.find(id);
 		if (it == this->roads.end()) continue;
 		std::erase_if(this->crossings, [id](const LevelCrossing &c) { return c.road == id; });
+		if (world.Sections().empty()) continue;
 		const Road &road = it->second;
 		const Trace trace = TraceRoad(road);
 		for (SectionID section_id : world.SectionsNear(trace.Low(2), trace.High(2))) {

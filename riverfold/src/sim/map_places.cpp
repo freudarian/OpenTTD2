@@ -649,9 +649,7 @@ bool MapPlan::PlaceLighthouse(Vec2 p, double reach, Dice &dice)
 			const Ground beside = this->At(q + FromHeading(i * PI / 4) * 9);
 			good = !beside.IsWet() && std::abs(beside.height - here.height) < 2.5;
 		}
-		for (const Building &b : this->buildings) {
-			if (b.kind == BuildingKind::Lighthouse && Distance(b.pos, q) < 16 * TILE) good = false;
-		}
+		good = good && std::none_of(this->lighthouses.begin(), this->lighthouses.end(), [q](Vec2 other) { return Distance(other, q) < 16 * TILE; });
 		if (!good) continue;
 		best_sea = sea;
 		best = q;
@@ -659,6 +657,7 @@ bool MapPlan::PlaceLighthouse(Vec2 p, double reach, Dice &dice)
 	if (!best) return false;
 	const std::string &town = this->towns[this->TownNear(*best)].name;
 	this->buildings.push_back({BuildingKind::Lighthouse, town + " Lighthouse", town + " Lighthouse", *best, 0, {4, 4}, 22});
+	this->lighthouses.push_back(*best);
 	this->AddClaim(*best, 12, static_cast<uint32_t>(this->industries.size()));
 	return true;
 }

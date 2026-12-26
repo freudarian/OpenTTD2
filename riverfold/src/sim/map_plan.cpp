@@ -8,6 +8,7 @@
 /** @file map_plan.cpp Hills, sea, lakes and rivers of new maps. */
 
 #include "map_plan.h"
+#include "parallel.h"
 
 #include "dice.h"
 #include "town_names.h"
@@ -129,15 +130,14 @@ void MapPlan::MakeHills()
 	const double sea = this->settings.sea == SeaLevel::Custom ? this->settings.sea_percent / 100.0 : SEA[static_cast<size_t>(this->settings.sea)];
 	const size_t count = static_cast<size_t>(this->nodes_x) * static_cast<size_t>(this->nodes_z);
 	std::vector<float> noise(count);
+	const size_t rows = static_cast<size_t>(this->nodes_z);
+	ForAll(rows, 64, [&](size_t row) {
+		const int z = static_cast<int>(row);
+		for (int x = 0; x < this->nodes_x; x++) noise[this->Node(x, z)] = static_cast<float>(this->Noise(this->NodePos(x, z)));
+	});
 	std::vector<float> inside;
 	inside.reserve(count);
-	for (int z = 0; z < this->nodes_z; z++) {
-		for (int x = 0; x < this->nodes_x; x++) {
-			const float n = static_cast<float>(this->Noise(this->NodePos(x, z)));
-			noise[this->Node(x, z)] = n;
-			if (x >= MARGIN && z >= MARGIN && x < this->nodes_x - MARGIN && z < this->nodes_z - MARGIN) inside.push_back(n);
-		}
-	}
+	for (int z = MARGIN; z < this->nodes_z - MARGIN; z++) inside.insert(inside.end(), noise.begin() + static_cast<ptrdiff_t>(this->Node(MARGIN, z)), noise.begin() + static_cast<ptrdiff_t>(this->Node(this->nodes_x - MARGIN, z)));
 	const auto coast = inside.begin() + static_cast<ptrdiff_t>(sea * static_cast<double>(inside.size() - 1));
 	std::nth_element(inside.begin(), coast, inside.end());
 	this->water_noise = *coast;
@@ -147,9 +147,10 @@ void MapPlan::MakeHills()
 	this->sea_sides = this->settings.sea_sides == SIDES_RANDOM ? static_cast<uint8_t>(dice.Pick(16)) : this->settings.sea_sides;
 
 	this->control.resize(count);
-	for (int z = 0; z < this->nodes_z; z++) {
+	ForAll(rows, 64, [&](size_t row) {
+		const int z = static_cast<int>(row);
 		for (int x = 0; x < this->nodes_x; x++) this->control[this->Node(x, z)] = static_cast<float>(this->RawHeight(this->NodePos(x, z), noise[this->Node(x, z)]));
-	}
+	});
 	this->LimitSlopes();
 	this->MakeGround();
 }
@@ -158,9 +159,10 @@ void MapPlan::MakeHills()
 void MapPlan::MakeGround()
 {
 	this->ground.resize(this->control.size());
-	for (int z = 0; z < this->nodes_z; z++) {
+	ForAll(static_cast<size_t>(this->nodes_z), 64, [this](size_t row) {
+		const int z = static_cast<int>(row);
 		for (int x = 0; x < this->nodes_x; x++) this->ground[this->Node(x, z)] = static_cast<float>(this->Surface(this->NodePos(x, z)));
-	}
+	});
 }
 
 double MapPlan::Noise(Vec2 p) const
