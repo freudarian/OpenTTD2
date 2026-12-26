@@ -99,8 +99,10 @@ struct ReplaceModel { ReplaceRule rule; }; ///< The same model twice ends the ru
 struct SetRenewal { RenewSettings settings; };
 struct BuyRoadVehicle { FacilityID depot; VehicleKind kind = VehicleKind::RobinBus; };
 struct SetRoadDirection { RoadID road; int8_t one_way = 0; }; ///< As Road::one_way.
+struct SetTramTracks { RoadID road; bool tram = true; }; ///< Lay tram tracks in a road, or take them out.
 struct RenameTown { TownID town; std::string name; };
-struct PlaceHouse { uint8_t type; Vec2 pos; bool keep = false; }; ///< It faces the closest street.
+struct PlaceHouse { uint8_t type; Vec2 pos; bool keep = false; bool replace = false; }; ///< It faces the closest street, or takes the place of the house there.
+struct PlaceHouses { uint8_t type; Vec2 from, to; bool keep = false; bool replace = false; }; ///< As many small houses as fit in a box.
 struct ExpandTown { TownID town; uint32_t amount = 0; }; ///< In Creative mode. 0: more for a bigger town.
 struct DeleteTown { TownID town; };
 struct PlantTrees { Vec2 from, to; uint8_t kind = 255; }; ///< One on each square of 16 m in a box. 255: what suits the place. See Tree::kind.
@@ -146,7 +148,7 @@ using Command = std::variant<BuildTrack, TerrainBrush, DemolishTrack, PlaceTrain
 	AcceptPreview, HideModel, RenameModel, BuyVehicles, SellVehicle, MoveVehicle, RenameTrain, SetServiceDays, ReplaceModel, SetRenewal,
 	InsertOrder, DeleteOrder, MoveOrder, ChangeOrder, CopyOrders, CloneTrain, SetTimetable, StartTimetable, MeasureTimetable, ForgetLateness, CreateGroup, ChangeGroup, DeleteGroup, AddToGroup,
 	RenameFacility, BuyLand, SellLand, PlaceSign, ChangeSign, MoveSign,
-	BuyRoadVehicle, TurnRoadVehicle, SetRoadDirection, RenameTown, PlaceHouse, ExpandTown, DeleteTown, PlantTrees,
+	BuyRoadVehicle, TurnRoadVehicle, SetRoadDirection, SetTramTracks, RenameTown, PlaceHouse, PlaceHouses, ExpandTown, DeleteTown, PlantTrees,
 	SetCompanyServiceDays, PassRedSignal, RunVehiclesIn, SellVehiclesIn, RenewVehiclesIn, SetManagerFace, SetPaint>;
 
 namespace rules {
@@ -269,6 +271,8 @@ public:
 	const Train *GetTrain(TrainID id) const;
 	/** Buses and trucks. Most commands for trains also work for them, with their number. */
 	const std::map<TrainID, RoadVehicle> &RoadVehicles() const { return this->road_vehicles; }
+	/** Vehicles with their front on a lane. */
+	const std::vector<TrainID> &VehiclesOn(RoadLane lane) const { return this->traffic.On(lane); }
 	/** Step of the last delivery to a station, if there was one. */
 	std::optional<uint64_t> LastUnloaded(FacilityID station) const
 	{
@@ -736,8 +740,12 @@ private:
 	CommandResult Run(const BuyRoadVehicle &command, CompanyID company);
 	CommandResult Run(const TurnRoadVehicle &command, CompanyID company);
 	CommandResult Run(const SetRoadDirection &command, CompanyID company);
+	CommandResult Run(const SetTramTracks &command, CompanyID company);
 	CommandResult Run(const RenameTown &command, CompanyID company);
 	CommandResult Run(const PlaceHouse &command, CompanyID company);
+	CommandResult Run(const PlaceHouses &command, CompanyID company);
+	/** House that covers a place, or INVALID_ID. */
+	HouseID HouseAt(Vec2 pos) const;
 	CommandResult Run(const ExpandTown &command, CompanyID company);
 	CommandResult Run(const DeleteTown &command, CompanyID company);
 	CommandResult Run(const PlantTrees &command, CompanyID company);

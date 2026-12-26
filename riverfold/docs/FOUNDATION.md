@@ -81,10 +81,19 @@ OpenTTD measures the paid distance in tiles along both axes, so a diagonal trip 
 
 ## Multiplayer
 
-The network is not built yet. It will come after milestone 3, first with a company for each player, and then with several players in one company. The world is ready for it:
+`src/net` has the server and the clients, adapted from `src/network` of OpenTTD. It works on Windows and Linux and has no graphics. The windows for it are not made yet.
 
-- Every change goes through `World::Execute(command, company)`, so computers only have to exchange commands, as in OpenTTD.
-- `World::Hash()` shows whether two computers still have the same world. The `economy` tests compare three worlds: one that uses newer processor instructions, one that does not, and one that joins later from a saved game.
+- Every change goes through `World::Execute(command, company)` or `World::Tick()`. Clients ask the server for a command. The server puts everything in order and sends each frame, 20 times per second. A frame has the commands and one step, and everybody does the same.
+- `World::QuickHash()` is compared every 100 frames, and `World::Hash()` when `ServerSettings::full_check_every` is set. When a client differs, it gets the world again. OpenTTD sends such a player away, and here that only happens after the third time.
+- Somebody can join a running game. The server pauses, sends the saved game, and goes on when the client has loaded it. Nobody can undo what was built before that moment, because a saved game does not have that.
+- New players watch first. With `Client::MoveTo()` they join a company or start one. Several players can share a company, and a company can have a password. Passwords of companies are not in the saved game.
+- Only the host changes settings and the names of towns and models.
+- The first messages exchange keys (X25519, with the password of the game in the mix), and everything after that is encrypted. The code is `src/3rdparty/monocypher` of OpenTTD.
+- The network sends the members of each command struct by itself (`src/net/bytes.h`). A new command only has to be a plain struct in `Command`. An enum in it needs `End` as its last value, or a line in `protocol.h`. If a command changes and `SAVE_VERSION` does not, raise `PROTOCOL`.
+- In the game: call `Server::Step()` or `Client::Step()` 20 times per second instead of `World::Tick()`, `Execute()` of the server or client instead of that of the world, and show what `TakeEvents()` returns. After `EventKind::NewWorld`, `Client::GetWorld()` is another object.
+- `riverfold_server port=3969 name=... password=...` is a server without a screen. It keeps the game in `server.save`.
+- All players need the same program. Windows and Linux together are not tested.
+- Not there yet: finding games in the local network, a public list of servers, and connecting without opening a port in the router.
 - The standard sine of Windows gives different answers on different processors. That is why `src/sim/vec.cpp` has its own.
 
 ## Map sizes
@@ -176,12 +185,17 @@ The icons in `src/app/icons.cpp` are new drawings, made by the game for the pixe
 - `World::CrossingStates` follows the trains. A crossing closes 10 seconds before a train arrives. A vehicle that stands on it is hit.
 - Houses take passengers, mail, goods and food. Food counts for the town of the station (`Facility::town`), and towns on the snow need it to grow.
 - Bus stops only take passengers, and truck stops everything else. Both sides of the road are served.
+- A stop with vehicles in it costs a path more, up to 128 m when it is full, so vehicles choose the least busy stop of a station.
 
 A road can be one-way (`Road::one_way`, set with `SetRoadDirection`). Vehicles only turn around against that direction at a dead end. `DriveLeft` moves all traffic to the other side of the road, while there are no vehicles.
+
+Tram tracks lie in a road (`Road::tram`), and stops and depots beside it then also serve trams. `SetTramTracks` lays or removes them, also in the streets of a town, and `RoadDraft::tram` builds a road with them. A tram is a `RoadVehicle` with `IsTram()`: it stays on the tracks, does not overtake, and only turns around where the tracks end. Long vehicles consist of parts that bend, and `PartsOf` gives the place of each. OpenTTD only has trams in add-ons, so the models and their values are our own.
 
 ## Town tools and settings
 
 `town_commands.cpp` has the names of towns, single houses, growing and removing whole towns in Creative mode, one-way roads and planting trees. What towns and companies may do follows `GameSettings`: the growth speed, the mood of councils, streets and level crossings by towns, founding towns, placing houses, and what companies can ask of a council. The defaults are those of OpenTTD.
+
+`PlaceHouse` can take the place of the house that stands there, and `PlaceHouses` fills a box with small houses. OpenTTD also limits planting and house placing over time, but its limit is full again after two seconds. Here only the size of one command is limited.
 
 Planted trees are in `World::planted`. Their numbers follow those of the trees of the land in the same block, so `ForTreesIn()` and `GroundView::TreesIn()` give both. They are fully grown after six months. Each month, planted trees may die or get young ones beside them, and felled trees of the land come back where others stand close by. The woods of the land itself do not change, because in OpenTTD as many trees come as go there.
 

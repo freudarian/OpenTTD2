@@ -215,11 +215,11 @@ TEST(traffic, BusesInATown)
 	const TownID town = w.FoundTown(PlaceTowns(w).at(0));
 	REQUIRE(town != INVALID_ID);
 	const uint32_t people = w.Towns().at(town).population;
-	/* The first stop that fits, the one furthest away from it, and a depot. */
+	/* The two stops that are furthest apart but still count for the growth of the town, and a depot. */
 	std::vector<FacilityDraft> stops;
 	for (const auto &[id, road] : w.Roads().Roads()) {
 		const FacilityDraft draft{FacilityKind::BusStop, INVALID_ID, road.Length() / 2, 1, id};
-		if (PlanFacility(w, draft, 1).error.empty()) stops.push_back(draft);
+		if (Distance(road.At(draft.middle).pos.Flat(), w.Towns().at(town).centre) < w.Towns().at(town).Radius() - 10 && PlanFacility(w, draft, 1).error.empty()) stops.push_back(draft);
 	}
 	std::printf("    %zu of %zu streets have room for a stop\n", stops.size(), w.Roads().Roads().size());
 	REQUIRE(stops.size() >= 2);
@@ -493,10 +493,11 @@ TEST(traffic, TheSmallUfo)
 
 TEST(traffic, TrucksForEachClimate)
 {
-	for (Climate climate : {Climate::Temperate, Climate::Arctic, Climate::Tropic}) {
+	for (Climate climate : {Climate::Temperate, Climate::Arctic, Climate::Tropic, Climate::Toyland}) {
 		MapSettings settings;
 		settings.climate = climate;
 		const World w(1, GameMode::Creative, {4, 4}, settings);
+		CHECK(w.CanBuyModel(VehicleKind::RobinBus, FIRST_COMPANY) == (climate != Climate::Toyland));
 		/* Each cargo that is there can go by road, and nothing else can. */
 		std::array<bool, CARGO_TYPES> road{};
 		for (size_t i = 0; i < VEHICLE_KINDS; i++) {
@@ -506,6 +507,7 @@ TEST(traffic, TrucksForEachClimate)
 		for (size_t i = 0; i < CARGO_TYPES; i++) CHECK(road[i] == ((ClimatesWith(static_cast<CargoType>(i)) & ClimateBit(climate)) != 0));
 	}
 	CHECK(IsRoadVehicle(VehicleKind::WaterTruck3) && !IsRoadVehicle(VehicleKind::WaterTanker) && !IsRoadVehicle(VehicleKind::Raven));
+	CHECK(GetVehicleSpec(VehicleKind::BubbleTruck3).cargo == CargoType::Bubbles && GetVehicleSpec(VehicleKind::ToyTruck1).cargo == CargoType::Toys);
 	CHECK(GetVehicleSpec(VehicleKind::GoldTruck1).cargo == CargoType::Gold && GetVehicleSpec(VehicleKind::WaterTruck3).cargo == CargoType::Water);
 }
 
@@ -572,4 +574,95 @@ TEST(traffic, BusStopAtTheStation)
 	CHECK(w.PlatformsFor(l.first, Get(w, bus)).empty());
 	for (int i = 0; i < 3000; i++) w.Tick();
 	CheckSave(w);
+}
+
+/** A stop that is full costs more, so that vehicles choose another one of the station. */
+TEST(traffic, FullStopsCostMore)
+{
+	World w(1, GameMode::Creative);
+	const Line l = BuildLine(w, FacilityKind::BusStop);
+	REQUIRE(l.first != INVALID_ID && l.second != INVALID_ID && l.depot != INVALID_ID);
+	const TrainID bus = BuyOn(w, l, VehicleKind::RobinBus);
+	const Facility stop = w.Facilities().at(l.second);
+	auto cost = [&](bool reversed) { return FindRoadPath(w, {stop.road, reversed}, 0, {l.second}, false).cost; };
+	const double before[2] = {cost(false), cost(true)};
+	double empty = 0, full = 0;
+	for (int i = 0; i < 20000 && full == 0; i++) {
+		w.Tick();
+		if (Get(w, bus).at_station != l.second) continue;
+		empty = before[Get(w, bus).lane.reversed];
+		full = cost(Get(w, bus).lane.reversed);
+	}
+	std::printf("    %.0f with an empty stop, %.0f with a bus in it\n", empty, full);
+	CHECK(full > empty && full <= empty + 800);
+}
+
+TEST(traffic, TramsNeedTracks)
+{
+	World w(1, GameMode::Creative);
+	const Line l = BuildLine(w, FacilityKind::BusStop);
+	REQUIRE(l.first != INVALID_ID && l.second != INVALID_ID && l.depot != INVALID_ID);
+	CHECK(!w.Execute(BuyRoadVehicle{l.depot, VehicleKind::WagtailTram}).Succeeded());
+	/* A side road without tracks, which cuts the road between the stops. */
+	const double x = w.Roads().Get(l.road)->At(90).pos.x;
+	RoadDraft side{{OnGround(w, {x, 1500}), OnGround(w, {x, 1580})}};
+	side.start = {INVALID_ID, l.road, 90};
+	REQUIRE(Do(w, BuildRoad{side}).Succeeded());
+	const RoadID depot_road = w.Facilities().at(l.depot).road, first_road = w.Facilities().at(l.first).road;
+	REQUIRE(depot_road != first_road);
+	CHECK(Do(w, SetTramTracks{depot_road}).Succeeded());
+	CHECK(!w.Execute(SetTramTracks{depot_road}).Succeeded());
+	CHECK(!w.Execute(SetRoadDirection{depot_road, 1}).Succeeded());
+
+	/* Tracks to one stop only. */
+	const TrainID tram = Do(w, BuyRoadVehicle{l.depot, w.CanBuyModel(VehicleKind::KingfisherTram, 1) ? VehicleKind::KingfisherTram : VehicleKind::WagtailTram}).id;
+	REQUIRE(tram != INVALID_ID);
+	CHECK(Get(w, tram).IsTram() && !Get(w, tram).IsBus() && Get(w, tram).name == "Tram 1");
+	CHECK(!w.Execute(SetOrders{tram, {{l.first}, {l.second}}}).Succeeded());
+	CHECK(Do(w, SetTramTracks{first_road}).Succeeded());
+	CHECK(Do(w, SetOrders{tram, {{l.first}, {l.second}}}).Succeeded());
+	Do(w, SetTrainRunning{tram, true});
+	const TrainID bus = BuyOn(w, l, VehicleKind::RobinBus);
+	std::map<TrainID, int> arrivals;
+	std::map<TrainID, FacilityID> last;
+	bool off_tracks = false, torn = false;
+	for (int i = 0; i < 12000; i++) {
+		w.Tick();
+		if (i % 20 == 0) CheckTraffic(w);
+		for (TrainID id : {tram, bus}) {
+			const FacilityID at = Get(w, id).at_station;
+			if (at != INVALID_ID && last[id] != at) {
+				arrivals[id]++;
+				last[id] = at;
+			}
+		}
+		const RoadVehicle &v = Get(w, tram);
+		off_tracks |= !w.Roads().Get(v.lane.road)->tram;
+		if (v.depot != INVALID_ID) continue;
+		const std::vector<RoadVehiclePose> parts = PartsOf(w, v);
+		const double part = v.Spec().length / v.Spec().parts;
+		CHECK(parts.size() == v.Spec().parts);
+		for (size_t p = 0; p + 1 < parts.size(); p++) torn |= Distance(parts[p].rear.Flat(), parts[p + 1].front.Flat()) > part - v.Spec().bogie_spacing + 0.5;
+	}
+	std::printf("    %d stops by tram, %d by bus. %s\n", arrivals[tram], arrivals[bus], DescribeRoadVehicle(w, Get(w, tram)).c_str());
+	CHECK(arrivals[tram] >= 4 && arrivals[bus] >= 4);
+	CHECK(!off_tracks && !torn);
+	CHECK(!w.Execute(TurnRoadVehicle{tram}).Succeeded());
+	CHECK(!w.Execute(SetTramTracks{Get(w, tram).lane.road, false}).Succeeded());
+	CheckSave(w);
+
+	/* Without its tracks it is lost, and does not leave them. */
+	const RoadID other = Get(w, tram).lane.road == depot_road ? first_road : depot_road;
+	bool removed = false;
+	for (int i = 0; i < 4000 && !removed; i++) {
+		w.Tick();
+		const RoadID away = Get(w, tram).lane.road == depot_road ? first_road : depot_road;
+		if (away == other) removed = w.Execute(SetTramTracks{away, false}).Succeeded();
+	}
+	CHECK(removed);
+	for (int i = 0; i < 3000; i++) {
+		w.Tick();
+		CHECK(w.Roads().Get(Get(w, tram).lane.road)->tram);
+	}
+	std::printf("    %s\n", DescribeRoadVehicle(w, Get(w, tram)).c_str());
 }
