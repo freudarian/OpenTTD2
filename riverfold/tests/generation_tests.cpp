@@ -51,7 +51,7 @@ static void CheckPlaces(const Land &land, const MapSettings &settings)
 		const Vec2 middle = (f.corners[0] + f.corners[1] + f.corners[2] + f.corners[3]) * 0.25;
 		REQUIRE(f.industry < land.Industries().size());
 		fields[f.industry]++;
-		bad += land.WaterAt(middle).has_value() || land.CoverAt(middle) != GroundCover::Field || Distance(middle, land.Industries()[f.industry].pos) > 800 || f.crop > 8 || f.fence > 6;
+		bad += land.WaterAt(middle).has_value() || land.CoverAt(middle) != GroundCover::Field || Distance(middle, land.Industries()[f.industry].pos) > 800 || f.crop > 8 || land.DesertAt(middle) > 0.5 || f.fence > 6;
 	}
 	CHECK(bad == 0);
 	bad = 0;
@@ -68,7 +68,7 @@ static void CheckPlaces(const Land &land, const MapSettings &settings)
 			if (Length(d) < site.radius + other.radius) touching++;
 		}
 		for (const TownSite &t : towns) touching += Distance(t.centre, site.pos) < t.radius + site.radius;
-		if (site.kind == IndustryKind::Farm) {
+		if (HasFields(site.kind)) {
 			farms++;
 			poor_farms += fields[i] < 6;
 		}
@@ -95,6 +95,7 @@ static void CheckPlaces(const Land &land, const MapSettings &settings)
 	CHECK(bad == 0);
 	for (const IndustrySite &i : land.Industries()) {
 		if (GetIndustryPlacement(i.kind).map_chance[static_cast<size_t>(settings.climate)] == 0) bad++;
+		if (settings.climate == Climate::Tropic) bad += !land.Plan()->Suits(i.kind, i.pos, land.HeightAt(i.pos));
 		if (settings.climate != Climate::Arctic) continue;
 		if (i.kind == IndustryKind::Forest && land.HeightAt(i.pos) < land.SnowLine() - 3) bad++;
 		if (i.kind == IndustryKind::Farm && land.HeightAt(i.pos) > land.SnowLine() + 1) bad++;
@@ -152,7 +153,7 @@ TEST(generation, EverySettingWorks)
 	each(&MapSettings::terrain, 5);
 	each(&MapSettings::roughness, 3);
 	each(&MapSettings::shape, 3);
-	each(&MapSettings::climate, 1);
+	each(&MapSettings::climate, 2);
 	each(&MapSettings::variety, 5);
 	each(&MapSettings::sea, 4);
 	each(&MapSettings::sea_sides, SIDES_RANDOM);
@@ -187,6 +188,13 @@ TEST(generation, EverySettingWorks)
 		s.climate = Climate::Arctic;
 		s.terrain = static_cast<TerrainType>(terrain);
 		s.snow_percent = static_cast<uint8_t>(terrain * 20);
+		all.push_back(s);
+	}
+	for (int terrain = 0; terrain < 6; terrain++) {
+		s = {};
+		s.climate = Climate::Tropic;
+		s.terrain = static_cast<TerrainType>(terrain);
+		s.desert_percent = static_cast<uint8_t>(terrain * 20);
 		all.push_back(s);
 	}
 	uint32_t seed = 100;
@@ -245,7 +253,7 @@ TEST(generation, ArcticClimate)
 	std::printf("    snow above %.0f m, on %d%% of the land\n", land.SnowLine(), snow * 100 / dry);
 	CHECK(std::abs(snow * 100 / dry - 40) <= 4);
 	CHECK(kinds.size() == 11 && kinds[IndustryKind::GoldBank] == static_cast<int>(w.Industries().size() - before));
-	CHECK(kinds[IndustryKind::GoldBank] * 3 >= land.Plan()->Banks());
+	CHECK(kinds[IndustryKind::GoldBank] * 3 >= static_cast<int>(land.Plan()->TownIndustries().size()));
 	CHECK(w.News().empty());
 
 	/* Every house fits its place. */
@@ -270,11 +278,62 @@ TEST(generation, ArcticClimate)
 	CHECK(loaded->GetLand().SnowLine() == land.SnowLine());
 }
 
+TEST(generation, SubTropicalClimate)
+{
+	MapSettings settings;
+	settings.climate = Climate::Tropic;
+	World w(9, GameMode::Company, {8, 8}, settings);
+	const Land &land = w.GetLand();
+	CheckPlaces(land, settings);
+	int zones[3] = {}, dry = 0;
+	for (int i = 0; i < 200 * 200; i++) {
+		const Vec2 p{(i % 200 + 0.5) * 8192 / 200, (i / 200 + 0.5) * 8192 / 200};
+		if (land.WaterAt(p)) continue;
+		dry++;
+		zones[static_cast<size_t>(land.ZoneAt(p))]++;
+	}
+	std::printf("    desert %d%%, rainforest %d%%\n", zones[1] * 100 / dry, zones[2] * 100 / dry);
+	CHECK(std::abs(zones[1] * 100 / dry - settings.desert_percent) <= 10);
+	CHECK(zones[2] * 100 / dry >= 5);
+
+	w.FoundTowns(PlaceTowns(w));
+	std::map<IndustryKind, int> kinds;
+	for (const Industry &i : w.Industries()) kinds[i.kind]++;
+	for (const auto &[kind, count] : kinds) std::printf("    %d %s\n", count, GetIndustrySpec(kind).name);
+	CHECK(kinds.size() == 12 && !kinds.contains(IndustryKind::LumberMill));
+	size_t wrong = 0, thirsty = 0;
+	for (const auto &[id, h] : w.Houses()) wrong += (GetHouseSpec(h.type).places & TROPIC) == 0;
+	CHECK(wrong == 0);
+	for (const auto &[id, t] : w.Towns()) thirsty += w.NeedsWater(t) && w.NeedsFood(t);
+	std::printf("    %d of %d towns need food and water\n", static_cast<int>(thirsty), static_cast<int>(w.Towns().size()));
+	CHECK(thirsty > 0 && thirsty < w.Towns().size());
+
+	/* A lumber mill cuts the trees around it. It only stands in the rainforest. */
+	CommandResult built;
+	std::string problem;
+	for (int i = 0; i < 20000 && built.id == INVALID_ID; i++) {
+		const Vec2 p{(i % 150 + 0.5) * 8192 / 150, (i / 150 + 0.5) * 8192 / 150};
+		const CommandResult result = w.Execute(BuildIndustry{IndustryKind::LumberMill, p, 0}, 1);
+		if (result.Succeeded()) built = result;
+		if (land.ZoneAt(p) == LandZone::Desert) CHECK(!result.Succeeded());
+	}
+	REQUIRE(built.id != INVALID_ID);
+	const size_t felled = w.FelledTrees();
+	for (uint32_t i = 0; i < 3 * scale::MONTH; i++) w.Tick();
+	std::printf("    the lumber mill cut %d trees\n", static_cast<int>(w.FelledTrees() - felled));
+	CHECK(w.Industries()[built.id].outputs[0].total >= 45 * 5);
+	for (const auto &[id, t] : w.Towns()) CHECK(!(w.NeedsWater(t) && t.growing));
+	std::string error;
+	const auto loaded = UnpackWorld(PackWorld(w), error);
+	REQUIRE(loaded != nullptr);
+	CHECK(loaded->Hash() == w.Hash());
+}
+
 TEST(generation, OlderMapsStillOpen)
 {
 	/* A saved game for every older MapPlan::VERSION, with the checksum of its land. Add one when the version goes up. */
 	struct OldMap { const char *file; uint64_t checksum; size_t towns, industries, houses; };
-	const OldMap maps[] = {{"map_1001.save", 0x67078BC391B7550Aull, 5, 10, 181}};
+	const OldMap maps[] = {{"map_1001.save", 0x67078BC391B7550Aull, 5, 10, 181}, {"map_1002.save", 0x5940FC620E5B91E9ull, 5, 11, 187}};
 	CHECK(std::size(maps) == MapPlan::VERSION - MapPlan::OLDEST_VERSION);
 	for (const OldMap &map : maps) {
 		std::ifstream file(std::string(TEST_DATA) + map.file, std::ios::binary);
@@ -303,6 +362,10 @@ TEST(generation, SameSeedSameMap)
 	const uint64_t arctic = Fingerprint(Land(42, {4, 8}, settings));
 	std::printf("    arctic fingerprint 0x%016llX\n", static_cast<unsigned long long>(arctic));
 	CHECK(arctic == 0x862744FA41D05CD7ull);
+	settings.climate = Climate::Tropic;
+	const uint64_t tropic = Fingerprint(Land(42, {4, 8}, settings));
+	std::printf("    sub-tropical fingerprint 0x%016llX\n", static_cast<unsigned long long>(tropic));
+	CHECK(tropic == 0);
 
 	const auto start = std::chrono::steady_clock::now();
 	const auto first = a.MakeBlock(3, 4);

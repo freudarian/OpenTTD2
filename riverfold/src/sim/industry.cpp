@@ -52,6 +52,17 @@ const IndustrySpec &GetIndustrySpec(IndustryKind kind)
 		{"Printing Works", {{Goods, 0}}, {{Paper, Goods, 16}}, Processing, 208},
 		{"Gold Mine", {{Gold, 7}}, {}, Extractive, 208, 0x99999999},
 		{"Gold Bank", {}, {{Gold, End, 0}}, Permanent, 151, 0xA6666666},
+		{"Farm", {{Maize, 11}}, {}, Organic, 250, 0xD9999999},
+		{"Fruit Plantation", {{Fruit, 10}}, {}, Organic, 225, 0xBFFFFFFF},
+		{"Rubber Plantation", {{Rubber, 10}}, {}, Organic, 218, 0xBFFFFFFF},
+		{"Copper Ore Mine", {{CopperOre, 10}}, {}, Extractive, 205, 0xB3333333},
+		{"Diamond Mine", {{Diamonds, 7}}, {}, Extractive, 213, 0x99999999},
+		{"Water Supply", {{Water, 12}}, {}, Extractive, 199, 0xB3333333},
+		{"Factory", {{Goods, 0}}, {{Rubber, Goods, 16}, {CopperOre, Goods, 16}, {Wood, Goods, 16}}, Processing, 208},
+		{"Food Processing Plant", {{Food, 0}}, {{Fruit, Food, 16}, {Maize, Food, 16}}, Processing, 206},
+		{"Diamond Bank", {}, {{Diamonds, End, 0}}, Permanent, 151, 0xA6666666},
+		{"Water Tower", {}, {{Water, End, 0}}, Permanent, 115},
+		{"Lumber Mill", {{Wood, 0}}, {}, Processing, 135, 0xFFFFFFFF, false, true},
 	};
 	static_assert(std::size(specs) == INDUSTRY_KINDS);
 	return specs[static_cast<size_t>(kind)];
@@ -104,6 +115,7 @@ bool IsIndustryAvailable(const World &world, IndustryKind kind)
 	if (kind >= IndustryKind::End || kind == IndustryKind::OilRig) return false;
 	const IndustryPlacement &placement = GetIndustryPlacement(kind);
 	const size_t climate = static_cast<size_t>(world.GetLand().GetClimate());
+	if (kind == IndustryKind::LumberMill) return world.GetLand().GetClimate() == Climate::Tropic;
 	return placement.map_chance[climate] != 0 || placement.game_chance[climate] != 0;
 }
 
@@ -203,11 +215,17 @@ std::string CheckIndustrySite(const World &world, IndustryKind kind, Vec2 pos, d
 	constexpr double HIGHEST = 12;
 	const IndustryPlacement &rules = GetIndustryPlacement(kind);
 	const Terrain &ground = world.Ground();
-	if (rules.IsInTown()) return world.FindHouseFor(kind, pos) == INVALID_ID ? "This can only take the place of a house in a town that is large enough." : "";
-	/* In the arctic climate, forests stand on the snow and farms below it. */
-	if (const MapPlan *plan = world.GetLand().Plan(); plan != nullptr && !plan->SuitsHeight(kind, ground.PeekHeightAt(pos))) {
-		return kind == IndustryKind::Forest ? "Forests can only be planted above the snow line." : "There is too much snow here.";
+	if (const MapPlan *plan = world.GetLand().Plan(); plan != nullptr && !plan->Suits(kind, pos, ground.PeekHeightAt(pos))) {
+		switch (kind) {
+			case IndustryKind::Forest: return "Forests can only be planted above the snow line.";
+			case IndustryKind::Farm: return "There is too much snow here.";
+			case IndustryKind::WaterSupply:
+			case IndustryKind::WaterTower: return "This can only be built in the desert.";
+			case IndustryKind::LumberMill: return "This can only be built in the rainforest.";
+			default: return "This cannot be built in the desert.";
+		}
 	}
+	if (rules.IsInTown()) return world.FindHouseFor(kind, pos) == INVALID_ID ? "This can only take the place of a house in a town that is large enough." : "";
 	if (rules.ground == IndustryGround::MapEdge || rules.ground == IndustryGround::Sea) {
 		const double x = IndustryEdgeDistance(ground.SizeX()), z = IndustryEdgeDistance(ground.SizeZ());
 		if (pos.x > x && pos.x < ground.SizeX() - x && pos.z > z && pos.z < ground.SizeZ() - z) return "This can only stand close to the edge of the map.";
@@ -302,6 +320,7 @@ static Building InsteadOf(const House &house, Building building)
 HouseID World::FindHouseFor(IndustryKind kind, Vec2 pos) const
 {
 	constexpr double REACH = 14;
+	if (this->land->Plan() != nullptr && !this->land->Plan()->Suits(kind, pos, this->terrain.PeekHeightAt(pos))) return INVALID_ID;
 	HouseID nearest = INVALID_ID;
 	double distance = REACH;
 	for (HouseID id : this->HousesNear(pos - Vec2{REACH, REACH}, pos + Vec2{REACH, REACH})) {
@@ -613,6 +632,30 @@ void World::TickIndustryMonth()
 	}
 }
 
+/** Fell the closest tree, as ChopLumberMillTrees(). @return False when there are none left. */
+bool World::CutTreeNear(Vec2 pos)
+{
+	constexpr double REACH = 20 * 16, SIZE = Terrain::CHUNK_CELLS * Terrain::SPACING;
+	TreeID nearest = INVALID_ID;
+	double distance = REACH;
+	for (int z = std::max(0, static_cast<int>((pos.z - REACH) / SIZE)); z <= std::min(this->terrain.ChunksZ() - 1, static_cast<int>((pos.z + REACH) / SIZE)); z++) {
+		for (int x = std::max(0, static_cast<int>((pos.x - REACH) / SIZE)); x <= std::min(this->terrain.ChunksX() - 1, static_cast<int>((pos.x + REACH) / SIZE)); x++) {
+			this->ForTreesIn(static_cast<uint32_t>(z * this->terrain.BlocksX() + x), [&](TreeID id, const Tree &tree) {
+				const double d = Distance(tree.pos, pos);
+				if (d >= distance) return;
+				distance = d;
+				nearest = id;
+			});
+		}
+	}
+	if (nearest == INVALID_ID) return false;
+	const int block = static_cast<int>(nearest / 256);
+	this->felled.insert(nearest);
+	this->terrain.Touch(block % this->terrain.BlocksX() * Terrain::CHUNK_CELLS + 32, block / this->terrain.BlocksX() * Terrain::CHUNK_CELLS + 32);
+	this->revision++;
+	return true;
+}
+
 void World::TickIndustry(Industry &industry, uint32_t index)
 {
 	const IndustrySpec &spec = GetIndustrySpec(industry.kind);
@@ -634,6 +677,23 @@ void World::TickIndustry(Industry &industry, uint32_t index)
 		s.made += harvest;
 		made += harvest;
 	}
+	bool cuts = false;
+	if (spec.cuts_trees && industry.unfinished == 0) {
+		constexpr uint32_t WOOD_OF_TREE = 45;
+		IndustryStore &wood = industry.outputs[0];
+		cuts = wood.amount + WOOD_OF_TREE <= rules::STORE_CAPACITY;
+		/* One tree every 512 ticks of OpenTTD. */
+		if (cuts && (this->tick / rules::INDUSTRY_TICKS + index) % 2 == 0) {
+			cuts = this->CutTreeNear(industry.pos);
+			if (cuts) {
+				wood.amount += WOOD_OF_TREE;
+				wood.total += WOOD_OF_TREE;
+				wood.made += WOOD_OF_TREE;
+			}
+		} else if (cuts) {
+			cuts = industry.working;
+		}
+	}
 	uint32_t used = 0;
 	for (const IndustrySpec::Input &i : spec.inputs) {
 		IndustryStore &s = store(industry.inputs, i.cargo);
@@ -652,7 +712,9 @@ void World::TickIndustry(Industry &industry, uint32_t index)
 		this->wasted[i.result] += product - kept;
 	}
 
-	if (industry.IsSupplier()) {
+	if (spec.cuts_trees) {
+		industry.working = cuts;
+	} else if (industry.IsSupplier()) {
 		if (industry.working && made == 0) {
 			/* On a big map, only industries with a station make news. */
 			if (!stations.empty()) this->AddIndustryNews(NewsType::FarmFull, index, industry.outputs[0].cargo);

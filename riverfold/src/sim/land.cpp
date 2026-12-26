@@ -338,6 +338,9 @@ const std::vector<Field> &Land::Fields() const
 Climate Land::GetClimate() const { return this->plan != nullptr ? this->plan->Settings().climate : Climate::Temperate; }
 double Land::SnowLine() const { return this->plan != nullptr ? this->plan->SnowLine() : std::numeric_limits<double>::infinity(); }
 
+LandZone Land::ZoneAt(Vec2 p) const { return this->plan != nullptr ? this->plan->ZoneAt(p) : LandZone::Normal; }
+double Land::DesertAt(Vec2 p) const { return this->plan != nullptr ? this->plan->DesertAt(p) : 0; }
+
 double Land::SnowAt(Vec2 p, double height) const
 {
 	/* From one level below the line to two levels above it, as the four steps in TileLoopClearAlps() of OpenTTD. */

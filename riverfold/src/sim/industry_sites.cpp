@@ -137,6 +137,60 @@ static const SiteLayout &GetLayout(IndustryKind kind)
 		{"Bank", {
 			{Bank, "building", {0, 0}, {8, 7}, 15},
 		}},
+		{"Farm", {
+			{Barn, "barn", {0, 0}, {13, 7}, 5.5},
+			{House, "house", {36, 14}, {6, 4.5}, 5},
+			{Silo, "maize store", {-26, 8}, {3, 3}, 9},
+		}},
+		{"Fruit Plantation", {
+			{Shed, "packing shed", {0, 0}, {13, 7}, 6},
+			{House, "house", {-28, 6}, {6, 4.5}, 5},
+			{Shed, "tool shed", {24, 8}, {4, 3}, 3.5},
+		}},
+		{"Rubber Plantation", {
+			{Shed, "drying shed", {0, 0}, {15, 6}, 6},
+			{Tank, "latex tank", {24, 6}, {4, 4}, 6},
+			{Cabin, "cabin", {-26, 6}, {5, 4}, 4},
+		}},
+		{"Copper Ore Mine", {
+			{Headframe, "headframe", {0, 0}, {6, 5}, 22},
+			{Hall, "crusher", {28, 2}, {12, 8}, 14},
+			{Heap, "ore heap", {20, 32}, {15, 11}, 8},
+			{Shed, "workshop", {-22, 10}, {8, 6}, 6},
+		}},
+		{"Diamond Mine", {
+			{Headframe, "headframe", {0, 0}, {5, 5}, 19},
+			{Hall, "sorting hall", {25, 4}, {12, 7}, 10},
+			{Heap, "rock heap", {4, 30}, {14, 11}, 7},
+			{House, "guard house", {-22, 4}, {5, 4}, 4},
+		}},
+		{"Water Supply", {
+			{Hall, "pump hall", {0, 0}, {11, 7}, 8},
+			{Tank, "basin", {26, 4}, {9, 9}, 5},
+			{Tank, "second basin", {4, 26}, {9, 9}, 5},
+		}},
+		{"Factory", {
+			{Hall, "hall", {0, 0}, {26, 12}, 11},
+			{Hall, "press hall", {-6, 30}, {20, 10}, 13},
+			{Chimney, "chimney", {24, 24}, {2, 2}, 38},
+			{Warehouse, "warehouse", {44, 6}, {9, 14}, 8},
+		}},
+		{"Food Processing Plant", {
+			{Hall, "hall", {0, 0}, {24, 11}, 10},
+			{Silo, "silo", {-31, 2}, {4, 4}, 17},
+			{Warehouse, "cold store", {2, 28}, {18, 9}, 9},
+			{Chimney, "chimney", {31, 6}, {1.5, 1.5}, 26},
+		}},
+		{"Bank", {
+			{Bank, "building", {0, 0}, {8, 7}, 15},
+		}},
+		{"Water Tower", {
+			{Column, "tank", {0, 0}, {6, 6}, 24},
+		}},
+		{"Lumber Mill", {
+			{Hall, "saw hall", {0, 0}, {15, 8}, 8},
+			{LogPile, "log pile", {0, 22}, {13, 6}, 4},
+		}},
 	};
 	static_assert(std::size(layouts) == INDUSTRY_KINDS);
 	return layouts[static_cast<size_t>(kind)];

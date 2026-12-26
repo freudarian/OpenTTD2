@@ -20,12 +20,12 @@
 namespace rf {
 
 /** Saved games hold these numbers, so add new kinds at the end. */
-enum class CargoType : uint8_t { Passengers, Coal, Mail, Oil, Livestock, Goods, Grain, Wood, IronOre, Steel, Valuables, Food, Paper, Gold, End };
+enum class CargoType : uint8_t { Passengers, Coal, Mail, Oil, Livestock, Goods, Grain, Wood, IronOre, Steel, Valuables, Food, Paper, Gold, Maize, Fruit, Rubber, CopperOre, Diamonds, Water, End };
 
 constexpr size_t CARGO_TYPES = static_cast<size_t>(CargoType::End);
 
 /** What delivering a cargo does for a town, like TownAcceptanceEffect in OpenTTD. */
-enum class TownEffect : uint8_t { None, Passengers, Mail, Goods, Food };
+enum class TownEffect : uint8_t { None, Passengers, Mail, Goods, Food, Water };
 
 struct CargoSpec {
 	const char *name;     ///< Lower case, as in "grain".

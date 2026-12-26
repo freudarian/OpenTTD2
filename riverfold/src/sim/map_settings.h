@@ -16,13 +16,13 @@
 namespace rf {
 
 /** Kind of land. OpenTTD: landscape. */
-enum class Climate : uint8_t { Temperate, Arctic, End };
+enum class Climate : uint8_t { Temperate, Arctic, Tropic, End };
 constexpr size_t CLIMATES = static_cast<size_t>(Climate::End);
 /** Height of the highest hills. OpenTTD: terrain type. */
 enum class TerrainType : uint8_t { VeryFlat, Flat, Hilly, Mountainous, Alpine, Custom, End };
 /** Steepness of the land. OpenTTD: smoothness. */
 enum class Roughness : uint8_t { VerySmooth, Smooth, Rough, VeryRough, End };
-/** Is most of the land low or high? OpenTTD: average height. Auto is Plateaus in the arctic climate, and otherwise Normal. */
+/** Is most of the land low or high? OpenTTD: average height. Auto is Plateaus in the arctic climate, Lowlands in the sub-tropical one, and otherwise Normal. */
 enum class LandShape : uint8_t { Normal, Lowlands, Plateaus, Auto, End };
 /** How much of the map is sea? */
 enum class SeaLevel : uint8_t { VeryLow, Low, Medium, High, Custom, End };
@@ -56,6 +56,7 @@ struct MapSettings {
 	TreeAmount trees = TreeAmount::Normal;
 	Climate climate = Climate::Temperate;
 	uint8_t snow_percent = 40;            ///< Part of the land with snow, from 0 to 100, only for Climate::Arctic.
+	uint8_t desert_percent = 50;          ///< Part of the land that is desert, from 0 to 100, only for Climate::Tropic.
 
 	bool operator==(const MapSettings &) const = default;
 	/** Are all values in their range? A damaged save may not reach the generator. */
@@ -73,6 +74,7 @@ struct MapSettings {
 		func(s.towns); func(s.town_number); func(s.city_share); func(s.city_size); func(s.town_distance); func(s.town_names);
 		func(s.industries); func(s.industry_number); func(s.trees);
 		if (version >= 1002) { func(s.climate); func(s.snow_percent); }
+		if (version >= 1003) func(s.desert_percent);
 	}
 };
 

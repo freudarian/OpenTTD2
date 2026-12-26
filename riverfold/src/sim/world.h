@@ -346,6 +346,7 @@ public:
 
 	/** Does a town only grow when it gets food? Those on the snow do, once they are more than a hamlet. */
 	bool NeedsFood(const Town &town) const;
+	bool NeedsWater(const Town &town) const; ///< The same for water, in the desert.
 	/** House that could make room for a bank at a place, or INVALID_ID. */
 	HouseID FindHouseFor(IndustryKind kind, Vec2 pos) const;
 
@@ -482,6 +483,7 @@ private:
 	uint32_t RandomBelow(uint32_t limit) { return static_cast<uint32_t>(uint64_t{this->Random()} * limit >> 32); }
 	uint32_t MoveCargo(CargoType cargo, uint32_t amount, const std::vector<FacilityID> &stations, CargoSource source);
 	void TickRatings();
+	bool CutTreeNear(Vec2 pos);
 	void TickIndustry(Industry &industry, uint32_t index);
 	void TickIndustries();
 	void ChangeBuildingLocks(const Building &building, int change);
