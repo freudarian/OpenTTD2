@@ -266,9 +266,71 @@ static void TestWild(uint32_t seed)
 	Check(u.trains.size() > 0 || Undone(u) == first, "undo brings back the exact map");
 }
 
+static void TestLines()
+{
+	MapChoices choices;
+	choices.seed = 11; choices.width = choices.depth = 8; choices.relief = Relief::Mountains;
+	auto map = MapPlan::Make(choices, Threads);
+	World w(Rich(map), Threads);
+	std::string why;
+	/* A line straight through a mountain. */
+	Draft d;
+	Plan plan;
+	for (int i = 0; i < 6000 && plan.tunnel_length < 200; i++) {
+		Vec2 a{(Hash01(i, 1, 9) - 0.5) * 7000, (Hash01(i, 2, 9) - 0.5) * 7000}, b = a + Vec2{0, 700};
+		if (w.land.Height(a.x, a.y + 350) < w.land.Height(a.x, a.y) + 30) continue;
+		d = std::get<Build>(Line(Kind::Track, a, b).what).draft;
+		d.steady = true;
+		plan = MakePlan(w.land, *w.Net(), *w.Houses(), d, w.Around().get());
+		if (!plan.ok) plan.tunnel_length = 0;
+	}
+	Check(plan.ok && plan.tunnel_length > 200, "a straight line goes through a mountain in a tunnel", plan.tunnel_length);
+	const uint64_t before = Undone(w);
+	const Vec2 middle = plan.line[plan.line.size() / 2].XY();
+	const double top = w.land.Height(middle.x, middle.y);
+	Result r = w.Do({1, Build{d}}, Threads);
+	Check(r.ok && Healthy(w, why), "it is built, and sound " + r.message + why, double(r.cost) / 100);
+	Check(w.land.Height(middle.x, middle.y) == top && w.Net()->Nearest(middle, 5, Kind::Track).edge == 0 && w.Net()->Nearest(middle, 5, Kind::Track, true).edge != 0, "the mountain above it stays");
+	std::printf("  a line of %.0f m with %.0f m tunnel costs %.0f, %.0f for each metre\n", plan.length, plan.tunnel_length, double(r.cost) / 100, double(r.cost) / 100 / plan.length);
+	const EdgePtr e = w.Net()->edges[w.Net()->Nearest(middle, 5, Kind::Track, true).edge];
+	size_t mouth = 0;
+	while (e->bridge[mouth] != uint8_t(Bed::Tunnel)) mouth++;
+	const Vec2 in = e->line[mouth + 2];
+	int64_t dug = 0;
+	Result dig;
+	for (int i = 0; i < 400; i++) { dig = w.Do({1, Sculpt{Brush::Lower, Mm(in.x), Mm(in.y), 20000, 1000, 50000, 0, 5}}, Threads); if (!dig.ok) break; dug += dig.cost; }
+	Check(!dig.ok && Healthy(w, why), "digging stops above the tunnel: " + dig.message + why, double(dug) / 100);
+	if (dug) w.Do({1, Undo{}}, Threads);
+	/* A road over the top, and a wire through the tunnel. */
+	r = w.Do(Line(Kind::Road, middle - Vec2{40, 0}, middle + Vec2{40, 0}), Threads);
+	Check(r.ok || r.message.find("steep") != std::string::npos, "a road goes over it " + r.message);
+	if (r.ok) w.Do({1, Undo{}}, Threads);
+	r = w.Do({1, ChangeRail{Mm(middle.x), Mm(middle.y), Mm(middle.x), Mm(middle.y), Rail::Electric}}, Threads);
+	Check(r.ok && r.cost > 0 && w.Net()->GetEdge(e->id)->rail == Rail::Electric, "wires above the track " + r.message, double(r.cost) / 100);
+	w.Do({1, Undo{}}, Threads);
+	Check(w.Do({1, Undo{}}, Threads).ok && Undone(w) == before, "undo brings the mountain back");
+
+	/* Kinds of bridges. */
+	Vec2 p, across;
+	double level = 0;
+	Check(FindRiver(*map, 7, p, across, level), "there is a river");
+	Draft over = std::get<Build>(Line(Kind::Road, p - across * 90, p + across * 90, 8, 8).what).draft;
+	auto with = [&](BridgeKind kind) { over.bridge = kind; return MakePlan(w.land, *w.Net(), *w.Houses(), over, w.Around().get()); };
+	Plan usual = with(BridgeKind::Auto), stone = with(BridgeKind::Stone), cables = with(BridgeKind::Cables), timber = with(BridgeKind::Timber);
+	Check(usual.ok && usual.bridge == BridgeKind::Concrete && stone.cost > usual.cost, "a bridge over the river " + usual.problem, usual.bridge_length);
+	Check(!cables.ok, "no bridge of a later time: " + cables.problem);
+	std::printf("  timber: %s\n", timber.ok ? "fits" : timber.problem.c_str());
+	over.bridge = BridgeKind::Auto;
+	r = w.Do({1, Build{over}}, Threads);
+	const Result better = w.Do({1, NewBridge{Mm(p.x), Mm(p.y), BridgeKind::SteelArch}}, Threads);
+	Check(r.ok && better.ok && Healthy(w, why), "a better bridge takes its place " + better.message, double(better.cost) / 100);
+	Hit h = w.Net()->Nearest(p, 9, Kind::Road);
+	Check(std::abs(w.Net()->GetEdge(h.edge)->BedSpeed(h.s) - 160 / 3.6) < 1e-9, "and vehicles may go faster");
+}
+
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x63e7922a4ed1bfd4;
+	constexpr uint64_t EXPECTED = 0x69c66685133ab888;
 	uint64_t digest[2];
 	auto map = SmallMap(3);
 	auto play = [&](int k) {
@@ -293,7 +355,7 @@ static void TestSame()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"join", TestJoin}, {"economy", TestEconomy}, {"property", TestProperty}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"join", TestJoin}, {"economy", TestEconomy}, {"property", TestProperty}, {"lines", TestLines}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

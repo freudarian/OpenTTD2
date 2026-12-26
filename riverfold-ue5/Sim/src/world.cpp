@@ -23,15 +23,32 @@ static void Uncover(Terrain &land, const Network &net, const std::set<uint32_t> 
 	std::vector<Triangle> beds;
 	for (uint32_t id : edges) {
 		const Edge &e = *net.GetEdge(id);
-		if (e.kind == Kind::Road) { AddRoad(surface, e); crossings.insert(e.a); crossings.insert(e.b); continue; }
+		if (e.kind == Kind::Road) {
+			for (uint32_t node : {e.a, e.b}) if (!e.InTunnel(node == e.a ? 0 : e.Length())) crossings.insert(node);
+			if (e.Open().size() == e.line.size()) { AddRoad(surface, e); continue; }
+			/* The land above a tunnel stays. */
+			RoadSurface part;
+			AddRoad(part, e);
+			for (const Triangle &t : TrianglesOf(part)) {
+				const Vec2 middle = (t.a.XY() + t.b.XY() + t.c.XY()) * (1 / 3.0);
+				size_t near = 0;
+				for (size_t i = 1; i < e.line.size(); i++) if ((e.line[i] - middle).Length() < (e.line[near] - middle).Length()) near = i;
+				if (e.bridge[near] != uint8_t(Bed::Tunnel)) beds.push_back({{t.a.x, t.a.y, t.a.z + 0.2}, {t.b.x, t.b.y, t.b.z + 0.2}, {t.c.x, t.c.y, t.c.z + 0.2}});
+			}
+			continue;
+		}
 		for (size_t i = 0; i + 1 < e.line.size(); i++) {
+			if (e.bridge[i] == uint8_t(Bed::Tunnel) || e.bridge[i + 1] == uint8_t(Bed::Tunnel)) continue;
 			Vec2 a = e.line[i], b = e.line[i + 1], side = (b - a).Unit().Left() * 2.2;
 			Vec3 p{a.x + side.x, a.y + side.y, e.z[i]}, q{a.x - side.x, a.y - side.y, e.z[i]}, r{b.x + side.x, b.y + side.y, e.z[i + 1]}, t{b.x - side.x, b.y - side.y, e.z[i + 1]};
 			beds.push_back({p, q, r});
 			beds.push_back({q, t, r});
 		}
 	}
-	for (uint32_t id : crossings) AddCrossing(surface, net, id);
+	for (uint32_t id : crossings) if (net.GetNode(id)) {
+		const Edge &e = *net.GetEdge(net.GetNode(id)->edges[0]);
+		if (!e.InTunnel(e.a == id ? 0 : e.Length())) AddCrossing(surface, net, id);
+	}
 	land.Clear(TrianglesOf(surface), 0.15, log);
 	land.Clear(beds, 0.35, log);
 }
@@ -77,7 +94,7 @@ Result World::Do(const Command &command, const Parallel &parallel)
 	if (r.ok && before != this->net) for (size_t i = 0; i < std::max(before->edges.size(), this->net->edges.size()); i++) {
 		const Edge *old = before->GetEdge(uint32_t(i)), *now = this->net->GetEdge(uint32_t(i));
 		if (old == now) continue;
-		for (const Edge *e : {old, now}) if (e) for (size_t k = 0; k < e->line.size(); k += 4) if (e->bridge[k]) {
+		for (const Edge *e : {old, now}) if (e) for (size_t k = 0; k < e->line.size(); k += 4) if (e->bridge[k] == uint8_t(Bed::Bridge)) {
 			auto cell = [](double v) { return std::clamp((int(std::floor(v)) + REGION_HALF) / TILE, 0, TILE_COUNT - 1); };
 			for (double dx : {-10.0, 10.0}) for (double dy : {-10.0, 10.0}) if (int tile = cell(e->line[k].y + dy) * TILE_COUNT + cell(e->line[k].x + dx); std::find(r.tiles.begin(), r.tiles.end(), tile) == r.tiles.end()) r.tiles.push_back(tile);
 		}
@@ -109,9 +126,20 @@ Result World::Run(uint8_t player, const Sculpt &c, const Parallel &parallel)
 	std::set<uint32_t> bridges;
 	if (!log.empty() && c.brush != Brush::Lower) for (uint32_t id : this->net->Near(x - reach, y - reach, x + reach, y + reach)) {
 		const Edge &e = *this->net->GetEdge(id);
-		for (size_t i = 0; i < e.line.size(); i++) if (e.bridge[i] && (e.line[i] - Vec2{x, y}).Length() < reach) { bridges.insert(id); break; }
+		for (size_t i = 0; i < e.line.size(); i++) if (e.bridge[i] == uint8_t(Bed::Bridge) && (e.line[i] - Vec2{x, y}).Length() < reach) { bridges.insert(id); break; }
 	}
 	if (!bridges.empty()) Uncover(this->land, *this->net, bridges, {}, log);
+	/* The ground above a tunnel has to stay. */
+	if (!log.empty() && c.brush != Brush::Raise) for (uint32_t id : this->net->Near(x - reach, y - reach, x + reach, y + reach)) {
+		const Edge &e = *this->net->GetEdge(id);
+		for (size_t i = 0; i < e.line.size(); i++) {
+			if (e.bridge[i] != uint8_t(Bed::Tunnel) || (e.line[i] - Vec2{x, y}).Length() > reach || this->land.Height(e.line[i].x, e.line[i].y) > e.z[i] + TUNNEL_DEPTH - 1.5) continue;
+			std::vector<int> back;
+			this->land.Restore(log, back);
+			r.message = "There is a tunnel just below.";
+			return r;
+		}
+	}
 	const int64_t cost = this->economy ? this->EarthPrice(log) : 0;
 	if (cost > 0) if (std::string no = this->CannotPay(cost); !no.empty()) { std::vector<int> back; this->land.Restore(log, back); r.message = no; return r; }
 	AddTiles(r, log);
@@ -184,7 +212,7 @@ Result World::Run(uint8_t player, const Build &c, const Parallel &parallel)
 		this->scars.Log(&p.scars);
 		for (uint32_t id : plan.fresh) {
 			const Edge &e = *this->net->GetEdge(id);
-			this->woods->ClearAlong(e.line, TreeRoom(e.kind));
+			this->woods->ClearAlong(e.Open(), TreeRoom(e.kind));
 			std::vector<Vec2> ground;
 			for (size_t i = 0; i < e.line.size(); i++) if (!e.bridge[i]) ground.push_back(e.line[i]);
 			this->scars.MarkAlong(ground, RulesOf(e.kind).flat + 7, this->woods->month);
@@ -221,7 +249,7 @@ Target FindTarget(const Network &net, const std::vector<House> &houses, Vec2 p, 
 {
 	if (around && around->buildings) if (BuildingPtr b = around->buildings->At(p, 0.5)) { Target t; t.building = b->id; return t; }
 	if (around && around->layout) if (uint32_t part = PartAt(*around->layout, p, 0.3)) { Target t; t.platform = part; return t; }
-	Hit road = net.Nearest(p, 8, Kind::Road), track = net.Nearest(p, 5, Kind::Track);
+	Hit road = net.Nearest(p, 8, Kind::Road, true), track = net.Nearest(p, 5, Kind::Track, true);
 	Target t;
 	double near = 9;
 	if (road.distance > ROAD_HALF + PAVEMENT && track.distance > 3) for (size_t i = 0; i < houses.size(); i++) {
@@ -323,12 +351,87 @@ Result World::Run(uint8_t player, const Remove &c, const Parallel &parallel)
 		if (this->towns && e->kind == Kind::Road && e->owner == 0) this->Displease(p, at, -25, 0);
 		FitLand(this->land, *now, {}, touched, parallel, p.land);
 		if (!this->economy) cost = std::llround(e->Length()) * 5000;
-		if (this->woods) { this->scars.Log(&p.scars); this->scars.MarkAlong(e->line, RulesOf(e->kind).flat + 3, this->woods->month); this->scars.Log(nullptr); }
+		if (this->woods) { this->scars.Log(&p.scars); this->scars.MarkAlong(e->Open(), RulesOf(e->kind).flat + 3, this->woods->month); this->scars.Log(nullptr); }
 	}
 	this->Pay(cost, p, r);
 	AddTiles(r, p.land);
 	this->Remember(player, std::move(p));
 	r.ok = true;
+	return r;
+}
+
+/** Changes some edges without moving them, as one step for undo. */
+void World::Change(uint8_t player, const std::vector<std::shared_ptr<Edge>> &now, int64_t cost, Result &r)
+{
+	Past p;
+	p.net_before = this->net;
+	auto net = std::make_shared<Network>(*this->net);
+	for (const auto &e : now) net->Replace(e);
+	this->net = p.net_after = net;
+	this->Pay(cost, p, r);
+	this->Remember(player, std::move(p));
+	r.ok = true;
+}
+
+Result World::Run(uint8_t player, const NewBridge &c, const Parallel &)
+{
+	Result r;
+	const Vec2 at{c.x / 1000.0, c.y / 1000.0};
+	Hit hit;
+	for (Kind kind : {Kind::Road, Kind::Track}) if (Hit h = this->net->Nearest(at, 9, kind); h.edge && this->net->GetEdge(h.edge)->OnBridge(h.s) && (hit.edge == 0 || this->net->GetEdge(h.edge)->Z(h.s) > this->net->GetEdge(hit.edge)->Z(hit.s))) hit = h;
+	if (hit.edge == 0) { r.message = "There is no bridge here."; return r; }
+	auto e = std::make_shared<Edge>(*this->net->GetEdge(hit.edge));
+	if (r.message = this->NotYours(e->owner); !r.message.empty()) return r;
+	if (c.kind == BridgeKind::Auto || c.kind >= BridgeKind::COUNT) { r.message = "Choose a kind of bridge."; return r; }
+	if (c.kind == e->bridge_kind) { r.message = "This bridge is of that kind already."; return r; }
+	if (this->economy && e->owner == 0 && SpecOf(c.kind).speed < SpecOf(e->bridge_kind).speed) { r.message = "The town does not want a worse bridge."; return r; }
+	double longest = 0, highest = 0, metres = 0;
+	const Rules &rules = RulesOf(e->kind);
+	for (size_t i = 0, from = 0; i < e->line.size(); i++) {
+		if (e->bridge[i] != uint8_t(Bed::Bridge)) { from = i + 1; continue; }
+		const double high = e->z[i] - rules.drop - this->land.Height(e->line[i].x, e->line[i].y);
+		longest = std::max(longest, double(i - from + 1) * e->Spacing());
+		highest = std::max(highest, high);
+		metres += e->Spacing() * (0.68 + 0.04 * std::max(0.0, high));
+	}
+	if (r.message = Unfit(c.kind, this->economy ? this->economy->Today().year : 1930, longest, highest); !r.message.empty()) return r;
+	int64_t cost = std::llround(metres) * rules.bridge / 1000 * SpecOf(c.kind).price;
+	if (this->economy) cost = this->economy->Cost(cost);
+	if (r.message = this->CannotPay(cost); !r.message.empty()) return r;
+	e->bridge_kind = c.kind;
+	this->Change(player, {e}, cost, r);
+	return r;
+}
+
+Result World::Run(uint8_t player, const ChangeRail &c, const Parallel &)
+{
+	Result r;
+	const RailSpec &spec = SpecOf(c.rail < Rail::COUNT ? c.rail : Rail::Maglev);
+	if (spec.from == 0) { r.message = std::string(spec.name) + " is not possible yet."; return r; }
+	if (this->economy && this->economy->Today().year < spec.from) { r.message = std::string(spec.name) + ": not before " + std::to_string(spec.from) + "."; return r; }
+	const Vec2 low{std::min(c.ax, c.bx) / 1000.0, std::min(c.ay, c.by) / 1000.0}, high{std::max(c.ax, c.bx) / 1000.0, std::max(c.ay, c.by) / 1000.0};
+	std::vector<std::shared_ptr<Edge>> now;
+	int foreign = 0, busy = 0;
+	int64_t cost = 0;
+	auto take = [&](const Edge &e) {
+		if (e.kind != Kind::Track || e.rail == c.rail) return;
+		if (!this->NotYours(e.owner).empty()) { foreign++; return; }
+		/* Wires can go up above running trains. */
+		if (c.rail < e.rail && this->TrainOn(e.id)) { busy++; return; }
+		now.push_back(std::make_shared<Edge>(e));
+		now.back()->rail = c.rail;
+		cost += std::llround(e.Length()) * (std::abs(spec.extra - SpecOf(e.rail).extra) + 5000);
+	};
+	if ((high - low).Length() < 3) { if (Hit h = this->net->Nearest(low, 5, Kind::Track, true); h.edge) take(*this->net->GetEdge(h.edge)); }
+	else for (uint32_t id : this->net->Near(low.x, low.y, high.x, high.y)) {
+		const Edge &e = *this->net->GetEdge(id);
+		if (std::any_of(e.line.begin(), e.line.end(), [&](Vec2 p) { return p.x >= low.x && p.y >= low.y && p.x <= high.x && p.y <= high.y; })) take(e);
+	}
+	if (now.empty()) { r.message = foreign ? "This track belongs to another company." : busy ? "A train is on this track, or on its way there. Try again when it has passed." : "There is no other track here."; return r; }
+	if (this->economy) cost = this->economy->Cost(cost);
+	if (r.message = this->CannotPay(cost); !r.message.empty()) return r;
+	this->Change(player, now, cost, r);
+	if (busy) r.message = std::to_string(busy) + " stretches were left out, because trains are on them.";
 	return r;
 }
 
@@ -520,6 +623,7 @@ std::shared_ptr<Surroundings> World::LookAround(std::shared_ptr<const Woods> tre
 	if (this->towns) out->buildings = trees_are_a_copy ? this->Homes() : std::shared_ptr<const Buildings>(std::shared_ptr<void>(), &this->towns->buildings);
 	for (auto &[id, c] : this->economy->companies) if (c.head.built) out->heads.push_back(SiteOf(c));
 	out->layout = this->stations->Plan();
+	out->year = this->economy->Today().year;
 	out->rate = this->economy->Cost(1000000);
 	return out;
 }
@@ -624,7 +728,7 @@ uint64_t World::Digest() const
 	for (const NodePtr &n : this->net->nodes) if (n) { add(n->id); real(n->p.x); real(n->p.y); real(n->p.z); for (uint32_t e : n->edges) add(e); }
 	for (const EdgePtr &e : this->net->edges) {
 		if (!e) continue;
-		add(e->id); add(uint64_t(e->kind)); add(e->a); add(e->b); if (e->owner) add(e->owner); real(e->cut_a); real(e->cut_b);
+		add(e->id); add(uint64_t(e->kind)); add(e->a); add(e->b); if (e->owner) add(e->owner); if (e->rail != Rail::Plain) add(1000 + uint64_t(e->rail)); if (e->bridge_kind != BridgeKind::Auto) add(2000 + uint64_t(e->bridge_kind)); real(e->cut_a); real(e->cut_b);
 		for (const Arc &a : e->path.arcs) { real(a.start.x); real(a.start.y); real(a.dir.x); real(a.dir.y); real(a.curve); real(a.length); }
 		for (double z : e->z) real(z);
 		for (uint8_t b : e->bridge) add(b);

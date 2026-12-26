@@ -80,7 +80,7 @@ bool Fit(const TownLand &w, const TownData &t, BuildingKind kind, const Frontage
 	const double half = spec.width / 2.0;
 	/* A little away from the corner, where the pavement is round. */
 	if (at.s < e.cut_a + half * 0.6 || at.s > e.Length() - e.cut_b - half * 0.6 || at.s < 0 || at.s > e.Length()) return false;
-	if (e.OnBridge(at.s) || e.OnBridge(std::max(0.0, at.s - half)) || e.OnBridge(std::min(e.Length(), at.s + half))) return false;
+	for (double s : {at.s, std::max(0.0, at.s - half), std::min(e.Length(), at.s + half)}) if (e.On(s) != Bed::Ground) return false;
 	const Vec2 out = e.path.Direction(at.s).Left() * at.side, road = e.path.At(at.s);
 	b = {};
 	b.town = t.id; b.kind = kind; b.seed = seed; b.width = spec.width; b.depth = spec.depth; b.started = w.day; b.year = w.year;
@@ -125,7 +125,7 @@ bool Fit(const TownLand &w, const TownData &t, BuildingKind kind, const Frontage
 			const double far = b.Distance(q), z = o.z[k] - drop;
 			if (far < free) return false;
 			/* The land beside a road stays at the height of the road, so the walls must reach it. */
-			if (far > free + 6 || o.OnBridge(o.Length() * double(k) / double(o.line.size() - 1))) continue;
+			if (far > free + 6 || o.bridge[k]) continue;
 			if (z > b.p.z + 1.2 || z < b.p.z - 4.5) return false;
 			low = std::min(low, z);
 		}

@@ -16,7 +16,7 @@ std::vector<Plant> PlantsIn(const Terrain &land, const Network &net, int x0, int
 	for (uint32_t id : net.Near(x0 - 40, y0 - 40, x0 + size + 40, y0 + size + 40)) {
 		const Edge &e = *net.GetEdge(id);
 		if (e.kind == Kind::Road) roads.push_back(&e);
-		for (size_t k = 0; k < e.line.size(); k++) if (e.bridge[k]) decks.push_back({{e.line[k].x, e.line[k].y, e.z[k]}, TreeRoom(e.kind)});
+		for (size_t k = 0; k < e.line.size(); k++) if (e.bridge[k] == uint8_t(Bed::Bridge)) decks.push_back({{e.line[k].x, e.line[k].y, e.z[k]}, TreeRoom(e.kind)});
 	}
 	for (int j = first(y0); j < first(y0 + size); j++) {
 		for (int i = first(x0); i < first(x0 + size); i++) {

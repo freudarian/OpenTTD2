@@ -81,5 +81,15 @@ Limits on Joris's computer at 3440 x 1440: 95% of frames within 18 ms, 99% withi
 - `Edge::owner` is a company, or 0 for a town or nobody. New lines belong to `Surroundings::company`, so ask `World::Around(company)` with the company that draws. Others cannot remove a line, join a track or cross it at the same height. When a company is bought its lines go along. When it closes, its tracks disappear and its roads are for everybody.
 - A brush costs `EARTH_PRICE` for each cubic metre, three times as much in water. `Result::cost` gives the price of each command, so add them up for the running price of a stroke. Without money the command is refused, and the land stays.
 - `Undo` works for `World::UNDO_STEPS`, a minute of play. Pausing does not count.
-- A bridge costs more when it is higher, and can be `HIGHEST_BRIDGE` high.
 - The test region has no companies: digging is free there, and undo has no end.
+
+## Bridges, tunnels and wires
+
+- `Edge::bridge` holds a `Bed` for each point: 0 ground, 1 bridge, 2 tunnel. `OnBridge(s)` and `InTunnel(s)` ask for one place. `Plan::state` is 0 ground, 1 bridge, 2 wrong, 3 tunnel.
+- A line becomes a tunnel where it lies 13 m below the ground, up to the places where it is `TUNNEL_DEPTH` (8 m) deep. There the picture puts a mouth. The land before it is a cutting with a steep face. The land above stays, and brushes stop before they reach the tunnel. The picture must not draw walls, pillars or a deck there.
+- `Draft::steady` gives one even slope from a to b, right through hills. `Draft::wish` prefers bridges and tunnels, or banks and cuttings. `Draft::a_up` below -8,000 lets a part end in a tunnel, so that the next part goes on from there, for instance below a lake.
+- `Draft::bridge` chooses a `BridgeKind`. `SpecOf(kind)` has the name, first year, price, greatest length and height, speed, and distance of the pillars. Auto takes the cheapest one that does not hold up the traffic of its time. For the list in the window: plan once with Auto, then ask `Unfit(kind, year, plan.bridge_length, plan.bridge_height)` for each kind.
+- `Edge::bridge_kind` is the kind for all bridges of that line. `NewBridge` replaces it while traffic goes on.
+- `Edge::BedSpeed(s)` is the limit for vehicles, in metres each second, and 1e9 where there is none.
+- `Edge::rail` is the kind of track. `Draft::rail` builds electric track, and `ChangeRail` changes one stretch or a rectangle. Wires can go up above running trains. They only come down where no train is.
+- `Network::Nearest` passes over tunnels, unless its last value is true.

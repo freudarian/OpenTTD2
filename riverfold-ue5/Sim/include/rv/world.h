@@ -40,6 +40,10 @@ struct Sculpt {
 struct Build { Draft draft; };
 struct Remove { int32_t x = 0, y = 0; };      ///< The nearest platform, stop, road, track or house. Millimetres.
 struct PlaceTrain { int32_t x = 0, y = 0; };  ///< Puts the train of the player on a track.
+/** Another kind for a bridge that exists, while the traffic goes on. */
+struct NewBridge { int32_t x = 0, y = 0; BridgeKind kind = BridgeKind::Stone; };
+/** Another kind of track: the nearest stretch when a and b are the same place, or else everything in the rectangle between them. */
+struct ChangeRail { int32_t ax = 0, ay = 0, bx = 0, by = 0; Rail rail = Rail::Electric; }; ///< Millimetres.
 struct Undo {};
 struct PlantTrees {
 	int32_t x = 0, y = 0, radius = 0;           ///< Millimetres.
@@ -54,7 +58,7 @@ struct BuildStation { StationDraft draft; };  ///< Platforms with or without new
 struct Settle {};
 
 /** One action. The company pays: several players can work for the same one. */
-struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle> what; uint8_t company = 1; };
+struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail> what; uint8_t company = 1; };
 
 /** How a game on a new map begins. */
 struct NewGame {
@@ -156,6 +160,9 @@ private:
 	Result Run(uint8_t player, const BuildStation &c, const Parallel &parallel);
 	Result Run(uint8_t player, const StationCommand &c, const Parallel &parallel);
 	Result Run(uint8_t player, const Settle &c, const Parallel &parallel);
+	Result Run(uint8_t player, const NewBridge &c, const Parallel &parallel);
+	Result Run(uint8_t player, const ChangeRail &c, const Parallel &parallel);
+	void Change(uint8_t player, const std::vector<std::shared_ptr<Edge>> &now, int64_t cost, Result &r);
 	Result Run(uint8_t player, const FoundTown &c);
 	Result Run(uint8_t player, const AskTown &c);
 	Result Run(uint8_t player, const DrawDistrict &c);
