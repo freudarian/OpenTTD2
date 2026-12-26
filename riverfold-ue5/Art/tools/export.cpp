@@ -13,10 +13,11 @@ int main(int argc, char **argv)
 {
 	const char *path = argc > 1 ? argv[1] : "street.bin";
 	const int houses = argc > 2 ? std::atoi(argv[2]) : 5;
-	const std::vector<Placement> street = houses > 0 ? SampleStreet(houses, argc > 3 ? std::strtoull(argv[3], nullptr, 10) : 7) : std::vector<Placement>{};
+	const uint64_t seed = argc > 3 ? std::strtoull(argv[3], nullptr, 10) : 7;
+	/* Without houses, a bit of wild land. */
+	const std::vector<Placement> street = houses > 0 ? SampleStreet(houses, seed) : SampleWoods(seed);
 	std::set<int> used;
 	for (const Placement &p : street) used.insert(p.piece);
-	if (houses <= 0) for (int i = 0; i < piece::COUNT; i++) used.insert(i);
 	FILE *f = std::fopen(path, "wb");
 	if (f == nullptr) return 1;
 	Number(f, static_cast<int>(used.size()));

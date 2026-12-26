@@ -258,4 +258,27 @@ std::vector<Placement> SampleStreet(int houses, uint64_t seed)
 	return all;
 }
 
+std::vector<Placement> SampleWoods(uint64_t seed)
+{
+	std::vector<Placement> all;
+	Random r(seed);
+	auto put = [&](int piece, double x, double y, double scale) {
+		Placement p;
+		p.piece = piece;
+		p.scale = scale * r.In(.85, 1.15);
+		p.frame.o = {x, y, SampleGround(x, y)};
+		p.frame = p.frame.Turned(r.In(0, 2 * Pi));
+		all.push_back(p);
+	};
+	/* Each kind of tree once in front, and a mixed wood behind. */
+	for (int i = 0; i < 7; i++) put(piece::OAK + i, 14 + (i % 2) * 2.5, i * 6.2, 1);
+	for (int i = 0; i < 70; i++) { const double x = r.In(23, 58), y = r.In(-15, 60); put(r.Chance(.6) ? piece::SPRUCE + r.Below(2) : piece::OAK + r.Below(3), x, y, 1); }
+	for (int i = 0; i < 10; i++) put(piece::HAZEL + i, 9 + (i % 2) * .8, 1 + i * 3.6, 1);
+	for (int i = 0; i < 520; i++) {
+		const double x = r.In(5.5, 24), y = r.In(-8, 46), kind = r.Unit();
+		put(kind < .66 ? piece::GRASS : kind < .84 ? piece::MEADOW : kind < .92 ? piece::FERN : kind < .955 ? piece::HAZEL + r.Below(2) : piece::BOULDER + r.Below(4), x, y, kind > .92 ? .6 : 1);
+	}
+	return all;
+}
+
 } // namespace rv::art

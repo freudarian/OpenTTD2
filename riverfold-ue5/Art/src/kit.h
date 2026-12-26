@@ -45,5 +45,19 @@ void RidgeTiles(Shape &s, V3 a, V3 b, Cover cover, Random &r);
 void MakeFitting(Shape &s, int index); ///< Windows, doors and all else on a house.
 void MakeGarden(Shape &s, int index);
 void MakeTree(Shape &s, int index);
+void MakeNature(Shape &s, int index); ///< Wild plants and rocks.
+
+struct Lobe { V3 c, r; }; ///< Round part of a crown.
+struct Leafage {
+	Paint shade, leaf, sun;
+	double low, high;            ///< Heights between which the colour goes from leaf to sun.
+	double length = .20, width = .13; ///< Of a leaf.
+	double spacing = .42;        ///< Between twigs.
+	int count = 27;              ///< Leaves on a twig.
+};
+/** Bent branch. */
+void Branch(Shape &s, V3 a, V3 b, double r0, double r1, double bend, int sides, const Paint &p, Random &r);
+/** Leaves all around a set of lobes. `forks` has the place in each lobe where its twigs begin. */
+void Foliage(Shape &s, const std::vector<Lobe> &lobes, const std::vector<V3> &forks, const Leafage &style, const Paint &bark, Random &r);
 
 } // namespace rv::art

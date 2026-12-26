@@ -89,15 +89,6 @@ for _ in range(count):
     o.matrix_basis = Matrix(m.tolist())
     o["tint"] = [float(c) for c in v[4]]
     scene.collection.objects.link(o)
-if count == 0:  # Pieces in rows.
-    x = y = tall = 0
-    for index, mesh in meshes.items():
-        o = bpy.data.objects.new("p", mesh)
-        o["tint"] = [.9, .8, .6]
-        o.location = (0, y, 0)
-        y += 3
-        scene.collection.objects.link(o)
-
 # Land, with a road and pavements.
 N = 161
 z = raw[at:at + N * N].reshape(N, N)

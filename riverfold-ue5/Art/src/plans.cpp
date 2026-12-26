@@ -142,17 +142,23 @@ Piece PieceAt(int i)
 	static const char *const BODY[] = {"Gable", "Cottage", "Merchant", "Shop", "Corner"}, *const FINISH[] = {"Plaster", "Brick", "Timber", "Boards"}, *const COVER[] = {"Pantile", "Slate"};
 	static const char *const OTHER[] = {
 		"Window_Casement", "Window_Sash", "Window_Leaded", "Window_Tall", "Window_Attic", "Window_Shop", "Window_Blind", "Door_Panels", "Door_Planks", "Door_Glass", "Door_Half", "Shutters", "FlowerBox", "Dormer", "Oriel", "Hood", "Porch", "WallLamp", "Awning",
-		"Sign_Baker", "Sign_Cafe", "Sign_Florist", "Sign_Books", "Chimney_Two", "Chimney_Wide", "Chimney_One", "Vane", "Step", "Ivy", "Pickets", "Gate", "Hedge", "Bush", "Flowers", "Bench", "Barrel", "Pots", "Logs", "Crates", "Bicycle", "Laundry", "StreetLamp", "Tree_Oak", "Tree_Birch",
+		"Sign_Baker", "Sign_Cafe", "Sign_Florist", "Sign_Books", "Chimney_Two", "Chimney_Wide", "Chimney_One", "Vane", "Step", "Ivy", "Pickets", "Gate", "Hedge", "Bush", "Flowers", "Bench", "Barrel", "Pots", "Logs", "Crates", "Bicycle", "Laundry", "StreetLamp", "Tree_Oak", "Tree_Birch", "Tree_Spruce", "Tree_Pine", "Tree_Poplar", "Tree_Willow", "Tree_Apple", "Plant_Hazel", "Plant_Gorse", "Plant_Fern", "Plant_Reeds", "Plant_Grass", "Plant_Meadow", "Rock_Boulder", "Rock_Group", "Rock_Ledge", "Stump",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) return {std::string("Wall_") + BODY[i / FINISHES] + "_" + FINISH[i % FINISHES]};
 	if (i < piece::FEET) return {std::string("Roof_") + BODY[(i - piece::ROOFS) / COVERS] + "_" + COVER[(i - piece::ROOFS) % COVERS]};
 	if (i < piece::WINDOW) return {std::string("Foot_") + BODY[i - piece::FEET]};
-	const bool leaves = i == piece::IVY || i == piece::HEDGE || i == piece::BUSH || i == piece::FLOWERS || i == piece::FLOWER_BOX || i == piece::POTS || i >= piece::OAK;
+	const bool leaves = i == piece::IVY || i == piece::HEDGE || i == piece::BUSH || i == piece::FLOWERS || i == piece::FLOWER_BOX || i == piece::POTS || (i >= piece::OAK && i < piece::BOULDER);
 	return {OTHER[i - piece::WINDOW], leaves};
 }
 
-int DetailOf(int i) { return i < piece::WINDOW ? 0 : i >= piece::OAK || i == piece::DORMER || (i >= piece::CHIMNEY && i < piece::VANE) ? 1 : i < piece::PICKETS || i == piece::HEDGE || i == piece::STREET_LAMP ? 2 : 3; }
+int DetailOf(int i)
+{
+	if (i < piece::WINDOW) return 0;
+	if (i == piece::DORMER || (i >= piece::CHIMNEY && i < piece::VANE) || (i >= piece::OAK && i < piece::HAZEL)) return 1;
+	if (i < piece::PICKETS || i == piece::HEDGE || i == piece::STREET_LAMP || i == piece::HAZEL || i == piece::GORSE || (i >= piece::BOULDER && i < piece::STUMP)) return 2;
+	return 3;
+}
 
 const Plan &PlanOf(Body body)
 {

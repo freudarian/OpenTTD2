@@ -36,7 +36,9 @@ namespace piece {
 		CHIMNEY = SIGN + SIGNS,
 		VANE = CHIMNEY + CHIMNEYS, STEP, IVY,
 		PICKETS, GATE, HEDGE, BUSH, FLOWERS, BENCH, BARREL, POTS, LOGS, CRATES, BICYCLE, LAUNDRY, STREET_LAMP,
-		OAK, BIRCH,
+		OAK, BIRCH, SPRUCE, PINE, POPLAR, WILLOW, APPLE,
+		HAZEL, GORSE, FERN, REEDS, GRASS, MEADOW,          ///< Wild plants.
+		BOULDER, ROCKS, LEDGE, STUMP,
 		COUNT
 	};
 }
@@ -102,5 +104,7 @@ std::vector<Placement> BuildHouse(const Site &site);
 std::vector<Placement> SampleStreet(int houses, uint64_t seed);
 /** Its land. The street runs along y, from x = -3 to 3, with pavements up to 5 m. */
 double SampleGround(double x, double y);
+/** A bit of wild land with all trees, plants and rocks. */
+std::vector<Placement> SampleWoods(uint64_t seed);
 
 } // namespace rv::art

@@ -2,7 +2,7 @@
 
 Houses, gardens and trees made by code, in C++20 without Unreal. Everything here is written new for this folder. No code, lists or textures come from OpenTTD, from the older `riverfold/` folder or from another game.
 
-- **Pieces.** `MakePiece(index)` makes one of the 79 models: walls, a roof and a foot for each of five houses, and separate windows, doors, chimneys, flower boxes, fences, trees and so on. Walls come in four finishes and roofs in two.
+- **Pieces.** `MakePiece(index)` makes one of the 94 models: walls, a roof and a foot for each of five houses, and separate windows, doors, chimneys, flower boxes, fences and so on, seven kinds of trees, six wild plants, three kinds of rocks and a stump. Walls come in four finishes and roofs in two.
 - **Rules.** `BuildHouse(site)` picks and places pieces, so that each house looks different. It takes the land into account: the foot reaches 3 m down, the door gets as many steps as it needs, and fences follow the ground. The same site and seed always give the same house.
 
 These rules are part of the picture. Nothing in the game may depend on them.
@@ -10,14 +10,14 @@ These rules are part of the picture. Nothing in the game may depend on them.
 | File | Used by |
 | --- | --- |
 | `src/shape.cpp`, `src/plans.cpp`, `src/compose.cpp` | The game and the editor |
-| `src/bodies.cpp`, `src/fittings.cpp`, `src/garden.cpp`, `src/trees.cpp`, `src/pieces.cpp` | Only the editor, to make the meshes |
+| `src/bodies.cpp`, `src/fittings.cpp`, `src/garden.cpp`, `src/trees.cpp`, `src/nature.cpp`, `src/pieces.cpp` | Only the editor, to make the meshes |
 | `tools/`, `tests/` | Only here |
 
 ## Test and look
 
 ```
 cmake -S Art -B build-art && cmake --build build-art -j && ctest --test-dir build-art
-build-art/rvart_export street.bin 5 7        # houses on each side, seed
+build-art/rvart_export street.bin 5 7        # houses on each side, seed. 0 houses gives wild land
 python Art/tools/preview.py street.bin out.png  6.5 -9 8.5  -4 15 2.2  28  1600 900 40   # needs the bpy module
 ```
 
@@ -34,7 +34,7 @@ For each index from 0 to `piece::COUNT - 1`, make the mesh `SM_` + `PieceAt(i).n
 - `M_Art`: colour = vertex colour, times the colour of the instance where `x` is 1. That colour is linear and comes from three floats of custom data for each instance. Metallic is 1 for `Surface::Metal`. `Surface::Lamp` is for lights at night, later. No textures and no transparency. If there is time left over, add fine grain by surface.
 - Triangles of `Surface::Leaf` are flat leaves with one side. Add them twice, the second time turned around with the same normals, and with `bLoose`, as `FShape::Crown` does.
 - `MakeMesh(..., PieceAt(i).leaves)` for the setting of the distance field.
-- Nanite on. All pieces together have about 1.1 million triangles.
+- Nanite on. All pieces together have about 1.3 million triangles.
 
 ### In the game
 
@@ -63,6 +63,18 @@ Room for each house, in metres. Depth is counted from the middle to the front an
 | Merchant | 6.4 | 4.4 | 4.4 |
 | Shop | 8.6 | 4.1 | 4.1 |
 | Corner | 9.4 | 4.3 | 4.5 |
+
+### Wild land
+
+Trees, plants and rocks stand on their own: one instance each, turned at random, scaled between about 0.8 and 1.2, with the origin on the ground. They may stay upright on slopes. Rocks reach into the ground. `SampleWoods(seed)` shows how they go together. Grass and flowers are for close by only, up to about 100 m to start with.
+
+| Piece | Grows |
+| --- | --- |
+| Oak, birch, hazel, fern | Mild, lower land |
+| Spruce, pine, gorse | Higher or poorer land. Pine and gorse also on sand |
+| Poplar | In rows along roads and fields |
+| Willow, reeds | Beside water |
+| Apple | In gardens and orchards |
 
 ### To measure
 
