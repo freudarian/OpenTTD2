@@ -26,6 +26,8 @@ namespace rules {
 	constexpr uint32_t FIRST_YEAR = 1950;
 	constexpr Money TOWN_ACTION_PRICE = 1000000;   ///< For 256 parts, before the price level.
 	constexpr Money FOUND_TOWN_PRICE = 1000000;
+	constexpr double HOUSE_MARGIN = 2;       ///< Metres around a house where the ground cannot change, one sample of the terrain.
+	constexpr double HOUSE_MAX_GAP = 0.6;    ///< Metres. The walls of a house go this far into the ground.
 	constexpr Money TREE_PRICE = 240;        ///< Twice as much where trees stand already.
 	constexpr int TREES_AT_ONCE = 4096;      ///< Squares of 16 m.
 	constexpr Money HOUSE_REMOVAL_PRICE = 1600;

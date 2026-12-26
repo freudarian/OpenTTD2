@@ -483,3 +483,28 @@ TEST(town, WoodsGrow)
 	REQUIRE(loaded != nullptr);
 	CHECK(loaded->Hash() == w.Hash());
 }
+
+TEST(town, HousesOnSlopesTouchTheGround)
+{
+	MapSettings settings;
+	settings.terrain = TerrainType::Mountainous;
+	World w(1, GameMode::Creative, {4, 4}, settings);
+	w.FoundTowns(PlaceTowns(w));
+	size_t open = 0, hanging = 0;
+	for (const auto &[id, h] : w.Houses()) {
+		const Vec2 half = GetHouseSpec(h.type).half_size, along = FromHeading(h.heading), across = LeftOf(along);
+		double gap = 0;
+		for (int i = -8; i <= 8; i++) {
+			for (int side : {-1, 1}) {
+				gap = std::max(gap, h.height - w.Ground().HeightAt(h.pos + along * (half.x * i / 8) + across * (half.z * side)));
+				gap = std::max(gap, h.height - w.Ground().HeightAt(h.pos + along * (half.x * side) + across * (half.z * i / 8)));
+			}
+		}
+		open += gap > 0.15;
+		hanging += gap > 0.8;
+	}
+	std::printf("    %zu of %zu houses have more than 15 cm of air below a wall\n", open, w.Houses().size());
+	REQUIRE(w.Houses().size() > 100);
+	CHECK(open * 20 < w.Houses().size());
+	CHECK(hanging == 0);
+}
