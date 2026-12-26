@@ -89,6 +89,7 @@ struct StationCargo {
 	uint8_t since_pickup = 255;  ///< Periods since the last vehicle that could load it.
 	uint8_t last_speed = 0;      ///< km/h of that vehicle.
 	uint8_t last_age = 255;      ///< Years of that vehicle.
+	uint32_t crowd = 0;          ///< Half of what waited after the last period, or 0 when some of it was lost. OpenTTD calls this max_waiting_cargo.
 	uint8_t fraction = 0;        ///< Part of a unit that is on its way, in 256ths.
 	std::vector<CargoPacket> packets;
 

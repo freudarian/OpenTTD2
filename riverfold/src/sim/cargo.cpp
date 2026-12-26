@@ -91,13 +91,12 @@ int DeservedRating(const StationCargo &cargo)
 	if (cargo.since_pickup <= 6) rating += 45;
 	if (cargo.since_pickup <= 3) rating += 35;
 
-	const uint32_t waiting = cargo.Waiting();
 	rating -= 90;
-	if (waiting <= 1500) rating += 55;
-	if (waiting <= 1000) rating += 35;
-	if (waiting <= 600) rating += 10;
-	if (waiting <= 300) rating += 20;
-	if (waiting <= 100) rating += 10;
+	if (cargo.crowd <= 1500) rating += 55;
+	if (cargo.crowd <= 1000) rating += 35;
+	if (cargo.crowd <= 600) rating += 10;
+	if (cargo.crowd <= 300) rating += 20;
+	if (cargo.crowd <= 100) rating += 10;
 
 	if (cargo.last_age < 3) rating += 10;
 	if (cargo.last_age < 2) rating += 10;

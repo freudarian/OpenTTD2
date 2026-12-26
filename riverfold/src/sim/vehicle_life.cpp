@@ -20,7 +20,7 @@ static constexpr double SERVICE_DETOUR = 1000;    ///< Metres that a train goes 
 static constexpr size_t MAX_VEHICLE_NAME = 40;
 
 static size_t Number(VehicleKind kind) { return static_cast<size_t>(kind); }
-static uint8_t Bit(CompanyID company) { return static_cast<uint8_t>(1 << (company - 1)); }
+static CompanyMask Bit(CompanyID company) { return static_cast<CompanyMask>(1 << (company - 1)); }
 
 /* ---- The life of one vehicle. ---- */
 
@@ -188,7 +188,7 @@ CommandResult World::Run(const AcceptPreview &command, CompanyID company)
 	if (command.kind >= VehicleKind::End || this->Model(command.kind).stage != ModelStage::Preview || this->Model(command.kind).offered_to != company) return {"This offer has ended."};
 	VehicleModel &m = this->models[Number(command.kind)];
 	m.offered_to = m.offer_days = 0;
-	m.asked = 0xFF;
+	m.asked = 0xFFFF;
 	m.preview_for |= Bit(company);
 	return {};
 }
@@ -197,7 +197,7 @@ CommandResult World::Run(const HideModel &command, CompanyID company)
 {
 	if (!this->CanBuyModel(command.kind, company)) return {"This model is not for sale."};
 	VehicleModel &m = this->models[Number(command.kind)];
-	m.hidden = static_cast<uint8_t>(command.hidden ? m.hidden | Bit(company) : m.hidden & ~Bit(company));
+	m.hidden = static_cast<CompanyMask>(command.hidden ? m.hidden | Bit(company) : m.hidden & ~Bit(company));
 	return {};
 }
 

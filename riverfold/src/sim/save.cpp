@@ -308,6 +308,11 @@ struct SaveAccess {
 			io(c.rated);
 			for (uint8_t *v : {&c.rating, &c.since_pickup, &c.last_speed, &c.last_age, &c.fraction}) io(*v);
 			Packets(io, c.packets);
+			if (io.version >= 10) {
+				io(c.crowd);
+			} else {
+				c.crowd = c.Waiting() / 2;
+			}
 		}
 	}
 
@@ -504,6 +509,15 @@ struct SaveAccess {
 	}
 
 	template <typename Tio>
+	static void Mask(Tio &io, CompanyMask &mask)
+	{
+		if (io.version >= 10) return io(mask);
+		uint8_t narrow = static_cast<uint8_t>(mask);
+		io(narrow);
+		mask = narrow;
+	}
+
+	template <typename Tio>
 	static void TownState(Tio &io, Town &t)
 	{
 		io(t.name);
@@ -520,10 +534,12 @@ struct SaveAccess {
 		io(t.road_work_months);
 		io(t.exclusive);
 		io(t.exclusive_months);
-		io(t.statues);
-		for (int16_t &r : t.ratings) io(r);
-		io(t.have_ratings);
-		for (uint8_t &u : t.unwanted) io(u);
+		/* There were at most eight companies before version 10. */
+		const size_t companies = io.version >= 10 ? MAX_COMPANIES : 8;
+		Mask(io, t.statues);
+		for (size_t i = 0; i < companies; i++) io(t.ratings[i]);
+		Mask(io, t.have_ratings);
+		for (size_t i = 0; i < companies; i++) io(t.unwanted[i]);
 		for (TownSupply *s : {&t.passengers, &t.mail}) {
 			for (uint32_t *v : {&s->made, &s->moved, &s->last_made, &s->last_moved}) io(*v);
 		}
