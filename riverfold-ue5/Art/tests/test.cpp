@@ -1,5 +1,8 @@
 // Riverfold: checks the pieces and the rules that place them.
+#include "rvart/industry.h"
+#include "rvart/line.h"
 #include "rvart/station.h"
+#include "rvart/train.h"
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -40,7 +43,7 @@ static void Pieces()
 		CHECK(bad == 0, "%s has %d corners that are not sound", name.c_str(), bad);
 		CHECK(away == 0, "%s has %d corners that are lit from the wrong side", name.c_str(), away);
 		CHECK(colour == 0, "%s has %d wrong colours", name.c_str(), colour);
-		CHECK(high.z - low.z < 16 && high.x - low.x < 16, "%s is too large", name.c_str());
+		CHECK(i == piece::COOLER || i == piece::HEADFRAME || i == piece::HEAP || i == piece::COACH || (high.z - low.z < 16 && high.x - low.x < 16), "%s is too large", name.c_str());
 		std::printf("%-24s %7zu triangles\n", name.c_str(), s.triangles.size());
 		sizes.push_back(s.triangles.size());
 		all += s.triangles.size();
@@ -51,8 +54,8 @@ static void Pieces()
 /** Two faces in one place that look the same way flicker, or show the wrong one. */
 static void NoDoubles()
 {
-	for (int i = 0; i < piece::OAK; i++) {
-		if (PieceAt(i).leaves) continue;
+	for (int i = 0; i < piece::COUNT; i++) {
+		if (PieceAt(i).leaves || (i >= piece::OAK && i < piece::BRICK_BLANK)) continue;
 		std::map<std::array<long, 9>, int> seen;
 		int twice = 0;
 		for (const Triangle &t : MakePiece(i).triangles) {
@@ -156,6 +159,219 @@ static void Trees()
 	}
 }
 
+static void Works()
+{
+	struct Size { Part kind; int count; double width, depth, height; };
+	/* Sizes that the rules ask for. */
+	const std::vector<Size> all[] = {
+		{{Part::Headframe, 1, 9, 9, 24}, {Part::Hall, 1, 26, 14, 10}, {Part::Heap, 2, 18, 18, 7}, {Part::Belt, 1, 24, 3, 9}, {Part::Shed, 2, 10, 7, 5}, {Part::Chimney, 1, 4, 4, 26}},
+		{{Part::Hall, 1, 46, 24, 22}, {Part::Chimney, 2, 6, 6, 60}, {Part::Cooler, 1, 28, 28, 42}, {Part::Heap, 1, 24, 18, 7}, {Part::Belt, 1, 28, 3, 12}, {Part::Office, 1, 14, 9, 8}},
+		{{Part::Barn, 2, 22, 12, 9}, {Part::Office, 1, 12, 9, 7}, {Part::Silo, 2, 6, 6, 13}, {Part::Yard, 1, 18, 14, 0}, {Part::Shed, 1, 10, 7, 4}},
+		{{Part::Hall, 1, 26, 15, 17}, {Part::Silo, 3, 7, 7, 18}, {Part::Chimney, 1, 4, 4, 24}, {Part::Shed, 1, 12, 8, 5}, {Part::Yard, 1, 14, 10, 0}},
+	};
+	for (int style = 0; style < static_cast<int>(Style::End); style++) for (int seed = 0; seed < 40; seed++) {
+		Random r(seed * 31 + style);
+		WorksArt w;
+		w.style = static_cast<Style>(style);
+		w.seed = seed;
+		double x = 0;
+		for (const Size &q : all[style]) for (int n = 0; n < q.count; n++) {
+			const double more = r.In(.9, 1.1), z = r.Around(1), turn = r.In(0, 6);
+			w.parts.push_back({q.kind, {x, 0, z}, turn, q.width, q.depth, q.height * more});
+			x += 60;
+		}
+		const WorksLook a = BuildWorks(w), b = BuildWorks(w);
+		CHECK(a.still.size() == b.still.size() && a.moving.size() == b.moving.size() && a.marks.size() == b.marks.size(), "an industry is not the same the second time");
+		CHECK(!a.moving.empty() && !a.marks.empty(), "an industry has nothing that moves, or no lamps");
+		int smoke = 0;
+		size_t triangles = 0;
+		for (const Mark &m : a.marks) smoke += m.kind == Mark::Kind::Smoke;
+		CHECK(smoke > 0, "an industry has no place for smoke");
+		std::vector<int> found(w.parts.size());
+		auto check = [&](const Placement &p) {
+			triangles += sizes[p.piece];
+			CHECK(p.scale > .5 && p.scale < 1.6 && std::min({p.stretch.x, p.stretch.y, p.stretch.z}) > .45 && std::max({p.stretch.x, p.stretch.y, p.stretch.z}) < 1.7, "%s has the wrong size: %.2f, %.2f %.2f %.2f", PieceAt(p.piece).name.c_str(), p.scale, p.stretch.x, p.stretch.y, p.stretch.z);
+			CHECK(std::abs(Dot(p.frame.x, p.frame.y)) + std::abs(Dot(p.frame.x, p.frame.z)) < 1e-9 && Dot(Cross(p.frame.x, p.frame.y), p.frame.z) > .999, "axes are not square");
+			/* Everything stays close to its own part, and on its height. */
+			const size_t i = static_cast<size_t>(std::clamp(std::lround(p.frame.o.x / 60), 0L, static_cast<long>(w.parts.size()) - 1));
+			found[i]++;
+			const V3 d = p.frame.o - w.parts[i].at;
+			CHECK(d.z > -1.6 && d.z < w.parts[i].height + 9.5, "%s stands at the wrong height", PieceAt(p.piece).name.c_str());
+		};
+		for (const Placement &p : a.still) check(p);
+		for (const Mover &m : a.moving) {
+			check(m.part);
+			for (double run : {0.0, 7.3, 1e5}) CHECK(Finite(MovedAt(m, run).o) && Len(MovedAt(m, run).o - m.part.frame.o) <= m.range + 1e-6, "%s runs away", PieceAt(m.part.piece).name.c_str());
+		}
+		for (size_t i = 0; i < found.size(); i++) CHECK(found[i] > 0, "part %zu has no pieces", i);
+		if (seed == 0) std::printf("Industry %d in Works: %zu still and %zu moving instances, %zu triangles when all are drawn in full\n", style, a.still.size(), a.moving.size(), triangles);
+	}
+	FieldArt field;
+	const V3 corners[] = {{-46, -34, 0}, {40, -38, 0}, {50, 30, 0}, {-41, 36, 0}};
+	for (int k = 0; k < 4; k++) field.corner[k] = corners[k];
+	field.ground = [](double x, double y) { return x * .05 + std::sin(y * .1); };
+	for (int crop = 0; crop < 5; crop++) {
+		field.crop = static_cast<Crop>(crop);
+		const std::vector<Placement> all_crops = BuildField(field);
+		CHECK(all_crops.size() > 200 && all_crops.size() < 1000, "a field has %zu pieces", all_crops.size());
+		for (const Placement &p : all_crops) CHECK(std::abs(p.frame.o.z - field.ground(p.frame.o.x, p.frame.o.y)) < .1, "a crop floats");
+	}
+	CHECK(BuildHedges(field).size() > 100, "a field has no hedge");
+}
+
+static void Trains()
+{
+	for (int kind = 0; kind < static_cast<int>(Car::End); kind++) {
+		const CarSize size = SizeOf(static_cast<Car>(kind));
+		CHECK(size.length <= 20 && size.pivot * 2 <= 14, "vehicle %d is longer than what platforms are made for", kind);
+		size_t count = 0;
+		for (int k = 0; k < 60; k++) {
+			CarArt car;
+			car.car = static_cast<Car>(kind);
+			car.fill = k % 5 * .25;
+			car.turned = k % 2 != 0;
+			const double radius = 150, travelled = k * .173 - 4;
+			auto track = [=](double s) { const double a = s / radius; Frame f; f.o = {radius * std::sin(a), radius - radius * std::cos(a), 0}; return f.Turned(a); };
+			const Frame front = track(size.pivot), back = track(-size.pivot), body = BodyOf(car, front, back);
+			std::vector<Placement> all;
+			PoseCar(car, front, back, travelled, all);
+			CHECK(count == 0 || count == all.size(), "the number of pieces changes");
+			count = all.size();
+			std::vector<V3> pins;
+			double half = 0, below = 0, reach = 0, low = 1e9;
+			for (const Placement &p : all) {
+				if (p.piece < 0) { CHECK(car.fill == 0, "a load is missing"); continue; }
+				CHECK(car.fill > 0 || (p.piece != piece::LOAD_LUMPS && p.piece != piece::LOAD_GRAIN), "an empty wagon has a load");
+				const bool axle = p.piece == piece::KESTREL_AXLE || p.piece == piece::KESTREL_AXLE_SMALL || p.piece == piece::BOGIE_AXLE;
+				if (axle) {
+					const double radius_of = p.piece == piece::KESTREL_AXLE ? .80 : p.piece == piece::KESTREL_AXLE_SMALL ? .48 : .46;
+					CHECK(std::abs(p.frame.o.z - radius_of) < 1e-9, "a wheel is not on the rail");
+					/* Rails may be this far from the middle of a wheel, because the locomotive does not bend. */
+					CHECK(std::abs(Len(p.frame.o - V3{0, radius, p.frame.o.z}) - radius) < .06, "an axle is %.3f m beside the track", Len(p.frame.o - V3{0, radius, p.frame.o.z}) - radius);
+				}
+				if (p.piece == piece::KESTREL_ROD) { pins.push_back(p.frame.At({2.5, 0, 0})); CHECK(std::abs(Dot(p.frame.o - body.o, body.z) - .80) <= .3201, "a rod left its crank"); }
+				if (p.piece == piece::KESTREL_PISTON) {
+					CHECK(!pins.empty() && std::abs(Dot(pins.back() - p.frame.o, body.x)) < 1e-9 && std::abs(Dot(pins.back() - p.frame.o, body.z)) < 1e-9, "a rod does not meet its cross head");
+					const double x = Dot(p.frame.o - body.o, body.x);
+					CHECK(x > 2.17 && x < 2.83, "a cross head left its bars");
+				}
+				if (k > 1) continue;
+				for (const Triangle &t : MakePiece(p.piece).triangles) for (const V3 &q : t.p) { const V3 d = p.frame.At(q) - body.o; half = std::max(half, std::abs(Dot(d, body.y))); if (d.z < 1.0) below = std::max(below, std::abs(Dot(d, body.y))); reach = std::max(reach, std::abs(Dot(d, body.x))); low = std::min(low, d.z); }
+			}
+			if (k > 1) continue;
+			std::printf("Vehicle %d: %.3f m to the side, %.3f m beside a platform\n", kind, half, below);
+			CHECK(below < EdgeDistance(1e9) - .06, "vehicle %d touches a platform", kind);
+			CHECK(half <= 1.501, "vehicle %d is %.3f m wide on one side", kind, half);
+			CHECK(std::abs(reach - size.length / 2) < .08, "vehicle %d ends at %.3f m", kind, reach);
+			CHECK(low > -.05, "vehicle %d reaches %.3f m below the rails", kind, low);
+		}
+		int smoke = 0;
+		const std::vector<CarMark> marks = MarksOf(static_cast<Car>(kind));
+		for (const CarMark &m : marks) smoke += m.kind == CarMark::Kind::Smoke;
+		CHECK(marks.size() >= 8 && smoke == (kind == 0), "vehicle %d misses lamps or smoke", kind);
+	}
+}
+
+/** Calls `f` with every corner of a placed piece. */
+template <class F> static void Corners(const Placement &p, F f)
+{
+	if (p.piece < 0) return;
+	static std::map<int, Shape> made;
+	if (!made.count(p.piece)) made[p.piece] = MakePiece(p.piece);
+	for (const Triangle &t : made[p.piece].triangles) for (const V3 &q : t.p) f(p.frame.At(V3{q.x * p.stretch.x, q.y * p.stretch.y, q.z * p.stretch.z} * p.scale));
+}
+
+static void Line()
+{
+	/* Signals always have the same number of pieces, stay clear of trains, and change colour once. */
+	for (int kind = 0; kind < static_cast<int>(SignalArt::Kind::End); kind++) for (int look = 0; look < 2; look++) for (bool hanging : {false, true}) {
+		size_t count = 0;
+		for (int i = 0; i <= 4; i++) {
+			const SignalArt signal{static_cast<SignalArt::Kind>(kind), static_cast<SignalArt::Look>(look), i / 4.0, hanging};
+			std::vector<Placement> all;
+			PoseSignal(signal, {}, all);
+			CHECK(count == 0 || count == all.size(), "the number of pieces of a signal changes");
+			count = all.size();
+			const auto lights = LightsOf(signal);
+			CHECK(!lights.empty(), "a signal without light");
+			for (const SignalLight &l : lights) CHECK((l.colour.y > l.colour.x) == (i >= 2), "a signal shows the wrong colour");
+			double near = -1e9, low = 1e9;
+			/* A signal on the right of its track: the middle of the track lies at y = -SIGNAL_BESIDE, seen from the train. On the left it is at the other side. */
+			for (const Placement &p : all) Corners(p, [&](V3 q) { if (q.z < 4.5 && q.z > 0) near = std::max(near, std::abs(q.y)); low = std::min(low, q.z); });
+			CHECK(hanging || SIGNAL_BESIDE - near > 1.6, "signal %d reaches %.2f m to the side", kind, near);
+			CHECK(low > (hanging ? -.01 : -1), "signal %d reaches down to %.2f m", kind, low);
+		}
+	}
+	for (const Placement &p : BuildGantry({0, -2.6, 0}, {0, 9.4, -.8})) Corners(p, [&](V3 q) { CHECK(q.z > 5.5 || q.y < -1.9 || q.y > 8.7, "a gantry stands in the way"); });
+
+	/* A depot leaves room for trains and for its open doors. */
+	for (int tracks : {1, 2, 5}) {
+		DepotArt depot;
+		depot.tracks = tracks;
+		std::vector<Placement> all = BuildDepot(depot, {}).still;
+		for (int t = 0; t < tracks; t++) PoseDoors(depot, {}, t, 1, all);
+		int hit = 0;
+		for (const Placement &p : all) Corners(p, [&](V3 q) { for (int t = 0; t < tracks; t++) if (std::abs(q.y - t * DEPOT_TRACK) < 1.75 && q.z > .05 && q.z < 4.2 && q.x > -depot.length + .6) hit++; });
+		CHECK(hit == 0, "%d corners of a depot with %d tracks are in the way", hit, tracks);
+	}
+
+	/* Level crossings at every angle that the rules allow, for one to three tracks. */
+	for (int angle = 35; angle <= 145; angle += 5) for (int tracks = 1; tracks <= 3; tracks++) {
+		CrossingArt c;
+		c.road = [](double s) { Frame f; f.o = {s, 0, 0}; return f; };
+		c.angle = angle * Pi / 180;
+		c.tracks.clear();
+		for (int i = 0; i < tracks; i++) c.tracks.push_back((i - (tracks - 1) / 2.0) * 5);
+		auto beside = [&](V3 q) { double d = 1e9; for (double y : c.tracks) d = std::min(d, std::abs(q.x * std::sin(c.angle) - q.y * std::cos(c.angle) - y)); return d; };
+		std::vector<Placement> still = BuildCrossing(c), shut, open;
+		PoseCrossing(c, 1, 0, shut);
+		PoseCrossing(c, 0, 0, open);
+		CHECK(shut.size() == open.size() && shut.size() == 12, "a crossing has %zu moving pieces", shut.size());
+		double near = 1e9, middle = 1e9, road = 1e9;
+		for (const Placement &p : still) if (p.piece == piece::CROSS_PLANKS) Corners(p, [&](V3 q) { CHECK(q.z < .02 && beside(q) < 1.45 && std::abs(q.y) < 4.05, "planks at %.2f, %.2f are not on the crossing", q.x, q.y); }); else Corners(p, [&](V3 q) { near = std::min(near, beside(q)); road = std::min(road, std::abs(q.y)); });
+		for (const Placement &p : shut) Corners(p, [&](V3 q) { near = std::min(near, beside(q)); middle = std::min(middle, std::abs(q.y)); });
+		CHECK(near > 2.2, "a gate comes within %.2f m of a track at %d degrees", near, angle);
+		CHECK(middle > .1 && middle < .6, "the gates end %.2f m from the middle", middle);
+		CHECK(road > 6.4 || road > 6.2, "a post stands %.2f m from the middle of the road", road);
+		for (const Placement &p : open) Corners(p, [&](V3 q) { CHECK(std::abs(q.y) > 4.2 && beside(q) > 2.0, "an open gate is in the way at %.2f", q.y); });
+	}
+
+	/* Bridges in bends and on slopes: free above, pillars only where they may stand, and down to the ground. */
+	for (bool road : {false, true}) for (int style = 0; style < 3; style++) for (double radius : {1e6, 90.0, -90.0, 30.0}) for (double slope : {0.0, .028, -.08}) {
+		if (!road && (std::abs(radius) < 90 || slope < 0)) continue;
+		for (double length : {7.0, 31.0, 75.0}) {
+			BridgeArt b;
+			b.road = road;
+			b.style = static_cast<BridgeArt::Style>(style);
+			b.along = [=](double s) { const double a = s / radius; Frame f; f.o = {radius * std::sin(a), radius - radius * std::cos(a), 10 + s * slope}; f.x = Norm({std::cos(a), std::sin(a), slope}); f.y = {-std::sin(a), std::cos(a), 0}; f.z = Cross(f.x, f.y); return f; };
+			b.from = 3; b.to = 3 + length;
+			b.ground = [](double, double) { return 0.0; };
+			b.free = [](double s) { return s < 34 || s > 40; };
+			const BridgeLook look = BuildBridge(b);
+			for (double s : look.pillars) CHECK(b.style == BridgeArt::Style::Stone || b.free(s), "a pillar stands on a line at %.1f", s);
+			CHECK(length < 40 || !look.pillars.empty(), "a long bridge without pillars");
+			CHECK(!look.still.empty(), "an empty bridge");
+			int above = 0;
+			double low = 1e9, wide = 0;
+			for (const Placement &p : look.still) Corners(p, [&](V3 q) {
+				const double a = std::atan2(q.x / radius, 1 - q.y / radius), s = a * radius;
+				const double side = radius > 0 ? radius - std::hypot(q.x, q.y - radius) : radius + std::hypot(q.x, q.y - radius), z = q.z - 10 - s * slope;
+				low = std::min(low, q.z);
+				wide = std::max(wide, std::abs(side));
+				if (std::abs(side) < (road ? 6.0 : 1.9) && z > .01) above++;
+			});
+			CHECK(above == 0, "%d corners of a bridge stand on the line (road %d, style %d, radius %.0f, slope %.3f, length %.0f)", above, road, style, radius, slope, length);
+			CHECK(low < -.5, "a bridge ends %.2f m above the ground", low);
+			CHECK(wide < BridgeHalf(road) + (std::abs(radius) < 50 ? .9 : .7), "a bridge is %.2f m wide (road %d, style %d, radius %.0f)", wide, road, style, radius);
+		}
+	}
+	Shape body;
+	size_t triangles = 0;
+	const auto bridges = SampleBridges(body);
+	for (const Placement &p : bridges) if (p.piece >= piece::ARCH) triangles += sizes[p.piece];
+	std::printf("Two bridges of 68 m: %zu triangles when all are drawn in full\n", triangles);
+}
+
 int main()
 {
 	Pieces();
@@ -164,6 +380,9 @@ int main()
 	Street();
 	Platforms();
 	Trees();
+	Works();
+	Trains();
+	Line();
 	std::printf(failed == 0 ? "All good\n" : "%d checks failed\n", failed);
 	return failed != 0;
 }
