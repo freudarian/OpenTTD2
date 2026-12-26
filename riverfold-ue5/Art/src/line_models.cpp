@@ -104,8 +104,8 @@ void SignalHead(Shape &s)
 	for (double z : {.36, .82}) for (int i = 0; i < 12; i++) { // Hoods keep the sun off the glass.
 		const double t = -.25 + (Pi + .5) * i / 12, u = -.25 + (Pi + .5) * (i + 1) / 12, q = .125;
 		const V3 a{.05, q * std::cos(t), z + q * std::sin(t)}, b{.05, q * std::cos(u), z + q * std::sin(u)}, lt{.10 + .16 * std::max(0.0, std::sin(t)), 0, -.02}, lu{.10 + .16 * std::max(0.0, std::sin(u)), 0, -.02};
-		s.Quad(a, a + lt, b + lu, b, Black);
-		s.Quad(b * .999 + V3{.0, 0, z * .001}, b * .999 + lu + V3{0, 0, z * .001}, a * .999 + lt + V3{0, 0, z * .001}, a * .999 + V3{0, 0, z * .001}, Black.Times(.7));
+		s.Quad(b, b + lu, a + lt, a, Black);
+		s.Quad(a * .999 + V3{0, 0, z * .001}, a * .999 + lt + V3{0, 0, z * .001}, b * .999 + lu + V3{0, 0, z * .001}, b * .999 + V3{0, 0, z * .001}, Black.Times(.7));
 	}
 }
 

@@ -1,6 +1,7 @@
 // Riverfold: houses put together from pieces by rules. The engine makes a mesh of each piece once, and the game only places them.
 #pragma once
 #include "shape.h"
+#include <bit>
 #include <string>
 
 namespace rv::art {
@@ -15,18 +16,34 @@ enum class Body : uint8_t {
 	Shop,    ///< Shop with a home above it.
 	Corner,  ///< House with a wing to the street, and its door in the corner.
 	Station, ///< Railway station between two low wings, with a door on both sides. See station.h.
+	Farm,    ///< Low house against a barn with large doors.
+	Row,     ///< One house of a row. Walls between the houses rise above the roof, so any number can touch.
+	Inn,     ///< Long house with an arch for coaches below a gable.
+	Chapel,  ///< Small hall with a bell in a tower on its roof.
+	Church,  ///< Long hall with side arms and a tower with a spire.
+	School,  ///< Long house with large windows, a gable in the middle and a bell.
 	End
 };
-enum class Finish : uint8_t { Plaster, Brick, Timber, Boards, End };
+enum class Finish : uint8_t { Plaster, Brick, Timber, Boards, Stone, End };
 enum class Cover : uint8_t { Pantile, Slate, End };
 
 constexpr int BODIES = static_cast<int>(Body::End), FINISHES = static_cast<int>(Finish::End), COVERS = static_cast<int>(Cover::End);
 constexpr int HOUSES = 5; ///< The bodies before the station.
+/** Finishes that each body can have, as bits. Only these walls are made. */
+constexpr uint8_t FINISHES_OF[BODIES] = {0b01111, 0b11111, 0b01111, 0b01111, 0b11111, 0b01111, 0b11111, 0b11011, 0b10111, 0b11011, 0b10011, 0b10011};
+constexpr bool Allows(Body body, Finish finish) { return FINISHES_OF[static_cast<int>(body)] >> static_cast<int>(finish) & 1; }
+/** Number of the piece for the walls of a body. */
+constexpr int WallPiece(int body, int finish)
+{
+	int n = std::popcount(static_cast<unsigned>(FINISHES_OF[body] & ((1 << finish) - 1)));
+	for (int i = 0; i < body; i++) n += std::popcount(FINISHES_OF[i]);
+	return n;
+}
 constexpr int WINDOWS = 4, DOORS = 4, CHIMNEYS = 3, SIGNS = 4;
 
 /** Numbers of the pieces. Walls, roofs and feet come first, for each body. */
 namespace piece {
-	constexpr int WALLS = 0, ROOFS = WALLS + BODIES * FINISHES, FEET = ROOFS + BODIES * COVERS;
+	constexpr int WALLS = 0, ROOFS = WallPiece(BODIES - 1, FINISHES), FEET = ROOFS + BODIES * COVERS;
 	enum : int {
 		WINDOW = FEET + BODIES,
 		ATTIC = WINDOW + WINDOWS, ///< Small window in a gable.
@@ -64,6 +81,8 @@ namespace piece {
 		DEPOT_FRONT, DEPOT_DOOR, DEPOT_SIGN, WATER_TOWER, WATER_CRANE,
 		GATE_POST, GATE_ARM, CROSS_SIGN, CROSS_PLANKS,
 		ARCH, ARCH_VAULT, PIER, PIER_CAP, PARAPET, PARAPET_POST, PARAPET_LAMP, GIRDER, BRIDGE_FLOOR, RAILING, RAILING_POST,
+		ARCH_WINDOW, TALL_WINDOW, ROSE, GREAT_DOOR, BARN_DOOR, COACH_GATE, LOUVRE, HAY_DOOR, WIDE_WINDOW, ///< Village. Openings first, in the order of Slot::Kind.
+		BUTTRESS, CROSS, STEPS_WIDE, RAMP, INN_SIGN, TABLE, NOTICE, SWING, HOPSCOTCH,
 		COUNT
 	};
 }
@@ -90,12 +109,14 @@ struct Volume {
 	double pitch = 1;     ///< Height for each metre inwards.
 	bool stepped = false; ///< Its gables rise above the roof in steps.
 	double join_low = 0, join_high = 0; ///< Metres of its ends that lie inside a higher part of the house.
+	double eaves = .48;   ///< How far the roof sticks out.
+	bool coped = false;   ///< Its gables rise a bit above the roof, with stones on top.
 	double Rise() const { return (this->roof == Roof::AlongX ? this->y1 - this->y0 : this->x1 - this->x0) / 2 * this->pitch; }
 };
 
 /** Place for a piece. */
 struct Slot {
-	enum class Kind : uint8_t { Window, Attic, ShopWindow, Door, Dormer, Chimney } kind;
+	enum class Kind : uint8_t { Window, Attic, ShopWindow, Door, Dormer, Chimney, ArchWindow, TallWindow, Rose, GreatDoor, BarnDoor, CoachGate, Louvre, HayDoor, WideWindow } kind;
 	V3 at;          ///< For an opening: the middle of its lower edge, on the outside of the wall.
 	double yaw = 0; ///< Way that it looks, from x to y.
 	int floor = 0;
@@ -134,6 +155,8 @@ std::vector<Placement> BuildHouse(const Site &site);
 
 /** A street to look at and to measure: `houses` on each side, over a hill. */
 std::vector<Placement> SampleStreet(int houses, uint64_t seed);
+/** A village: a church, a chapel, a school, an inn, a farm, a row and some houses. */
+std::vector<Placement> SampleVillage(uint64_t seed);
 /** Its land. The street runs along y, from x = -3 to 3, with pavements up to 5 m. */
 double SampleGround(double x, double y);
 /** A bit of wild land with all trees, plants and rocks. */

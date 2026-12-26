@@ -13,6 +13,15 @@ V3 OpeningSize(Kind kind)
 		case Kind::Attic: return {0, .7, .8};
 		case Kind::ShopWindow: return {0, 2.5, 2.0};
 		case Kind::Door: return {0, 1.1, 2.25};
+		case Kind::ArchWindow: return {0, 1.1, 2.7};
+		case Kind::TallWindow: return {0, 1.4, 4.4};
+		case Kind::Rose: return {0, 2.0, 2.0};
+		case Kind::GreatDoor: return {0, 2.0, 3.1};
+		case Kind::BarnDoor: return {0, 3.0, 3.2};
+		case Kind::CoachGate: return {0, 3.0, 3.2};
+		case Kind::Louvre: return {0, 1.0, 2.0};
+		case Kind::HayDoor: return {0, 1.2, 1.4};
+		case Kind::WideWindow: return {0, 1.5, 2.0};
 		default: return {};
 	}
 }
@@ -114,7 +123,7 @@ std::vector<Plan> MakePlans()
 	}
 	{
 		Plan &p = all[static_cast<int>(Body::Corner)];
-		p.volumes = {{-4.5, 1.3, -4.7, 4.7, 0, 5.5, Roof::AlongY, 1.1}, {-1.4, 4.3, .5, 4.7, 0, 5.2, Roof::AlongX, 1.2, false, 2.7}};
+		p.volumes = {{-4.5, 1.3, -4.7, 4.7, 0, 5.5, Roof::AlongY, 1.1}, {-1.4, 4.3, .5, 4.64, 0, 5.2, Roof::AlongX, 1.2, false, 2.7}};
 		Openings(p, 0, 0, 0, Kind::Door, .12, {-.75});
 		Openings(p, 0, 0, 0, Kind::Window, 1.0, {-3.1});
 		Openings(p, 0, 0, 1, Kind::Window, 3.75, {-3.2, -.95});
@@ -150,6 +159,98 @@ std::vector<Plan> MakePlans()
 		OnRoof(p, 0, Kind::Chimney, {-1.2, -2.6, 6.3 + 2.4 * .85}, 0);
 		OnRoof(p, 0, Kind::Chimney, {-1.2, 2.6, 6.3 + 2.4 * .85}, 0);
 	}
+	{
+		Plan &p = all[static_cast<int>(Body::Farm)];
+		p.volumes = {{-3.4, 3.2, -9.6, 2.7, 0, 2.9, Roof::AlongY, 1.15, false, 0, 2.6}, {-4.6, 4.5, 0, 9.6, 0, 4.4, Roof::AlongX, 1.0}};
+		Openings(p, 0, 0, 0, Kind::Door, .12, {-1.55});
+		Openings(p, 0, 0, 0, Kind::Window, 1.0, {-5.15, -3.35, .25, 2.05});
+		Openings(p, 0, 2, 0, Kind::Window, 1.0, {-.9, 2, 5});
+		Openings(p, 0, 3, 0, Kind::Window, 1.0, {-1.5, 1.5});
+		Openings(p, 0, 3, 1, Kind::Window, 3.55, {0});
+		for (int side : {0, 2}) {
+			Openings(p, 1, side, 0, Kind::BarnDoor, .06, {0});
+			Openings(p, 1, side, 1, Kind::HayDoor, 5.2, {0});
+		}
+		Openings(p, 1, 1, 0, Kind::Window, 1.4, {-2.6, 0, 2.6});
+		for (double y : {-7.0, -2.6}) OnRoof(p, 0, Kind::Dormer, {2.45, y, 2.9 + .75 * 1.15}, 0);
+		OnRoof(p, 0, Kind::Chimney, {-.7, -8.6, 2.9 + 2.5 * 1.15}, 0);
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::Row)];
+		p.volumes = {{-4, 4, -2.5, 2.5, 0, 5.5, Roof::AlongY, 1.0}};
+		p.volumes[0].coped = true;
+		Openings(p, 0, 0, 0, Kind::Door, .12, {-1.45});
+		Openings(p, 0, 0, 0, Kind::WideWindow, .85, {.85});
+		Openings(p, 0, 0, 1, Kind::Window, 3.7, {-1.15, 1.15});
+		Openings(p, 0, 2, 0, Kind::Window, 1.0, {-1.15, 1.15});
+		Openings(p, 0, 2, 1, Kind::Window, 3.7, {-1.15, 1.15});
+		for (int side : {1, 3}) {
+			Openings(p, 0, side, 0, Kind::Window, 1.0, {0});
+			Openings(p, 0, side, 1, Kind::Window, 3.7, {-1.6, 1.6});
+		}
+		OnRoof(p, 0, Kind::Chimney, {-.8, 1.55, 5.5 + 3.1}, 0);
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::Inn)];
+		p.volumes = {{-4.6, 4.0, -6.9, 6.9, 0, 6.0, Roof::AlongY, .95}, {-.5, 4.8, 1.6, 6.6, 0, 6.3, Roof::AlongX, 1.15, false, 4.2}};
+		Openings(p, 0, 0, 0, Kind::Door, .12, {-1.6});
+		Openings(p, 0, 0, 0, Kind::Window, 1.0, {-5.6, -3.7, .5});
+		Openings(p, 0, 0, 1, Kind::Window, 3.95, {-5.6, -3.7, -1.6, .5});
+		Openings(p, 1, 0, 0, Kind::CoachGate, .16, {0});
+		Openings(p, 1, 0, 1, Kind::Window, 4.2, {-1.2, 1.2});
+		Openings(p, 1, 0, 2, Kind::Attic, 7.1, {0});
+		for (int floor = 0; floor < 2; floor++) {
+			Openings(p, 0, 2, floor, Kind::Window, floor == 0 ? 1.0 : 3.95, {-5.2, -2.6, 0, 2.6, 5.2});
+			for (int side : {1, 3}) Openings(p, 0, side, floor, Kind::Window, floor == 0 ? 1.0 : 3.95, {-2.6, 0, 2.6});
+		}
+		for (double y : {-5.0, -1.4}) OnRoof(p, 0, Kind::Dormer, {3.15, y, 6.0 + .85 * .95}, 0);
+		OnRoof(p, 0, Kind::Chimney, {-1.2, -5.6, 6.0 + 3.2 * .95}, 0);
+		OnRoof(p, 0, Kind::Chimney, {-1.2, 4.9, 6.0 + 3.2 * .95}, 0);
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::Chapel)];
+		p.volumes = {{-5.7, 5.3, -3.2, 3.2, 0, 4.4, Roof::AlongX, 1.25}, {2.9, 4.6, -.85, .85, 6.9, 11.0, Roof::Hipped, 2.3}};
+		p.volumes[0].coped = true;
+		p.volumes[1].eaves = .25;
+		Openings(p, 0, 0, 0, Kind::GreatDoor, .12, {0});
+		Openings(p, 0, 0, 1, Kind::Rose, 4.35, {0});
+		for (int side : {1, 3}) Openings(p, 0, side, 0, Kind::ArchWindow, 1.2, {-3.5, 0, 3.5});
+		Openings(p, 0, 2, 1, Kind::ArchWindow, 2.4, {0});
+		for (int side = 0; side < 4; side++) Openings(p, 1, side, 2, Kind::Louvre, 8.75, {0});
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::Church)];
+		p.volumes = {{9.4, 14.6, -2.6, 2.6, 0, 17, Roof::Hipped, 3.0}, {-9.4, 9.7, -4.7, 4.7, 0, 7.6, Roof::AlongX, 1.15}, {-6.6, -1.2, -6.9, 6.9, 0, 6.8, Roof::AlongY, 1.15}, {-14.7, -9.0, -3.4, 3.4, 0, 6.2, Roof::AlongX, 1.15}};
+		p.volumes[0].eaves = .3;
+		for (int i = 1; i < 4; i++) p.volumes[i].coped = true;
+		Openings(p, 0, 0, 0, Kind::GreatDoor, .12, {0});
+		Openings(p, 0, 0, 1, Kind::Rose, 4.6, {0});
+		for (int side : {1, 3}) {
+			const double k = side == 1 ? -1 : 1;
+			Openings(p, 0, side, 0, Kind::ArchWindow, 2.4, {0});
+			for (double x : {-8.0, .7, 3.7, 6.7}) Openings(p, 1, side, 0, Kind::TallWindow, 1.7, {k * (x - .15)});
+			Openings(p, 2, side, 0, Kind::TallWindow, 1.7, {0});
+			for (double s : {-1.4, 1.4}) Openings(p, 3, side, 0, Kind::ArchWindow, 1.9, {s});
+		}
+		Openings(p, 3, 2, 0, Kind::TallWindow, 1.7, {0});
+		for (int side = 0; side < 4; side++) Openings(p, 0, side, 4, Kind::Louvre, 14.1, {-1.0, 1.0});
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::School)];
+		p.volumes = {{-5.0, 3.8, -10.7, 10.7, 0, 6.9, Roof::Hipped, .8}, {-1, 5.4, -3.3, 3.3, 0, 7.0, Roof::AlongX, .95, false, 4.6}, {-1.4, .2, -.8, .8, 9.2, 13.4, Roof::Hipped, 1.7}};
+		p.volumes[2].eaves = .25;
+		Openings(p, 1, 0, 0, Kind::Door, .12, {0});
+		for (int floor = 0; floor < 2; floor++) {
+			const double z = floor == 0 ? .95 : 4.2;
+			Openings(p, 0, 0, floor, Kind::WideWindow, z, {-9.2, -7.0, -4.8, 4.8, 7.0, 9.2});
+			Openings(p, 0, 2, floor, Kind::WideWindow, z, {-9, -6, -3, 0, 3, 6, 9});
+			for (int side : {1, 3}) Openings(p, 0, side, floor, Kind::WideWindow, z, {-2.5, 0, 2.5});
+			Openings(p, 1, 0, floor, Kind::WideWindow, z, {-2.1, 2.1});
+		}
+		Openings(p, 1, 0, 1, Kind::WideWindow, 4.2, {0});
+		for (int side = 0; side < 4; side++) Openings(p, 2, side, 2, Kind::Louvre, 11.1, {0});
+		for (double y : {-5.0, 5.0}) OnRoof(p, 0, Kind::Chimney, {-1.9, y, 6.9 + 3.1 * .8}, 0);
+	}
 	return all;
 }
 
@@ -157,7 +258,7 @@ std::vector<Plan> MakePlans()
 
 Piece PieceAt(int i)
 {
-	static const char *const BODY[] = {"Gable", "Cottage", "Merchant", "Shop", "Corner", "Station"}, *const FINISH[] = {"Plaster", "Brick", "Timber", "Boards"}, *const COVER[] = {"Pantile", "Slate"};
+	static const char *const BODY[] = {"Gable", "Cottage", "Merchant", "Shop", "Corner", "Station", "Farm", "Row", "Inn", "Chapel", "Church", "School"}, *const FINISH[] = {"Plaster", "Brick", "Timber", "Boards", "Stone"}, *const COVER[] = {"Pantile", "Slate"};
 	static const char *const OTHER[] = {
 		"Window_Casement", "Window_Sash", "Window_Leaded", "Window_Tall", "Window_Attic", "Window_Shop", "Window_Blind", "Door_Panels", "Door_Planks", "Door_Glass", "Door_Half", "Shutters", "FlowerBox", "Dormer", "Oriel", "Hood", "Porch", "WallLamp", "Awning",
 		"Sign_Baker", "Sign_Cafe", "Sign_Florist", "Sign_Books", "Chimney_Two", "Chimney_Wide", "Chimney_One", "Vane", "Step", "Ivy", "Pickets", "Gate", "Hedge", "Bush", "Flowers", "Bench", "Barrel", "Pots", "Logs", "Crates", "Bicycle", "Laundry", "StreetLamp", "Tree_Oak", "Tree_Birch", "Tree_Spruce", "Tree_Pine", "Tree_Poplar", "Tree_Willow", "Tree_Apple", "Plant_Hazel", "Plant_Gorse", "Plant_Fern", "Plant_Reeds", "Plant_Grass", "Plant_Meadow", "Rock_Boulder", "Rock_Group", "Rock_Ledge", "Stump",
@@ -173,9 +274,11 @@ Piece PieceAt(int i)
 		"Signal_Post", "Signal_Post_Low", "Signal_Lamp", "Signal_Arm_Path", "Signal_Arm_Block", "Signal_Arm_Entrance", "Signal_Arm_Exit", "Signal_Mast", "Signal_Mast_Low", "Signal_Head", "Signal_Lens", "Signal_Plate", "Signal_Arrow", "Gantry", "Gantry_Leg",
 		"Depot_Front", "Depot_Door", "Depot_Sign", "WaterTower", "WaterCrane", "Crossing_Post", "Crossing_Arm", "Crossing_Sign", "Crossing_Planks",
 		"Bridge_Arch", "Bridge_Vault", "Bridge_Pier", "Bridge_Pier_Cap", "Bridge_Parapet", "Bridge_Parapet_Post", "Bridge_Parapet_Lamp", "Bridge_Girder", "Bridge_Floor", "Bridge_Railing", "Bridge_Railing_Post",
+		"Window_Arch", "Window_High", "Window_Rose", "Door_Great", "Door_Barn", "Gate_Coach", "Louvre", "Door_Hay", "Window_Wide",
+		"Buttress", "Cross", "Steps_Wide", "Ramp", "Sign_Inn", "Table_Garden", "Notice", "Swing", "Hopscotch",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
-	if (i < piece::ROOFS) return {std::string("Wall_") + BODY[i / FINISHES] + "_" + FINISH[i % FINISHES]};
+	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
 	if (i < piece::FEET) return {std::string("Roof_") + BODY[(i - piece::ROOFS) / COVERS] + "_" + COVER[(i - piece::ROOFS) % COVERS]};
 	if (i < piece::WINDOW) return {std::string("Foot_") + BODY[i - piece::FEET]};
 	const bool leaves = i == piece::IVY || i == piece::HEDGE || i == piece::BUSH || i == piece::FLOWERS || i == piece::FLOWER_BOX || i == piece::POTS || (i >= piece::OAK && i < piece::BOULDER) || i == piece::TUB || (i >= piece::BEECH && i < piece::BARE && i != piece::CACTUS && i != piece::LOLLY && i != piece::CONE) || i == piece::HAY || i == piece::CART || i == piece::BELT_GOODS || (i >= piece::CROP_GREEN && i <= piece::STOOK);
@@ -212,6 +315,7 @@ int DetailOf(int i)
 	if (i < piece::WINDOW) return 0;
 	if (i == piece::DORMER || (i >= piece::CHIMNEY && i < piece::VANE) || (i >= piece::OAK && i < piece::HAZEL)) return 1;
 	if ((i >= piece::CANOPY && i <= piece::CANOPY_SLIM_POSTS) || i == piece::STAIRS || i == piece::FOOTBRIDGE || (i >= piece::BEECH && i < piece::BRICK_BLANK)) return 1;
+	if (i >= piece::ARCH_WINDOW) return i == piece::BUTTRESS || i == piece::CROSS ? 1 : i >= piece::TABLE ? 3 : 2;
 	if (i >= piece::ARCH) return i == piece::PARAPET_LAMP || i == piece::RAILING || i == piece::RAILING_POST || i == piece::PARAPET_POST ? 1 : 0;
 	if (i >= piece::SIGNAL_POST) return i == piece::DEPOT_FRONT ? 0 : i == piece::SIGNAL_PLATE || i == piece::SIGNAL_ARROW || i == piece::DEPOT_SIGN ? 2 : 1;
 	if (i >= piece::KESTREL) return i == piece::KESTREL || (i >= piece::COACH && i <= piece::GRAIN_WAGON) || i >= piece::LOAD_LUMPS ? 0 : 1;

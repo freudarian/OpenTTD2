@@ -66,12 +66,12 @@ void Skin(Shape &s, double high, const Bow *bow, const Paint &paint)
 		if (bow == nullptr || std::abs(m - bow->mid) > bow->w) { wall(a, b, 0, 0, high, high); continue; }
 		if (bow->z0 > 0) wall(a, b, 0, 0, bow->z0, bow->z0);
 		wall(a, b, bow->Top(a), bow->Top(b), high, high);
-		s.Quad({0, a, bow->Top(a)}, {0, b, bow->Top(b)}, {-THICK, b, bow->Top(b)}, {-THICK, a, bow->Top(a)}, paint);
+		s.Quad({-THICK, a, bow->Top(a)}, {-THICK, b, bow->Top(b)}, {0, b, bow->Top(b)}, {0, a, bow->Top(a)}, paint);
 	}
 	if (bow == nullptr) return;
 	const double l = bow->mid - bow->w, h = bow->mid + bow->w;
-	s.Quad({0, l, bow->z0}, {0, l, bow->spring}, {-THICK, l, bow->spring}, {-THICK, l, bow->z0}, paint);
-	s.Quad({-THICK, h, bow->z0}, {-THICK, h, bow->spring}, {0, h, bow->spring}, {0, h, bow->z0}, paint);
+	s.Quad({-THICK, l, bow->z0}, {-THICK, l, bow->spring}, {0, l, bow->spring}, {0, l, bow->z0}, paint);
+	s.Quad({0, h, bow->z0}, {0, h, bow->spring}, {-THICK, h, bow->spring}, {-THICK, h, bow->z0}, paint);
 }
 
 /** Bricks on their side over an opening, with a stone in the middle. */
@@ -101,6 +101,7 @@ void Panes(Shape &s, const Bow &b, int across, double tall, Random &r)
 			if (k < rows) s.Quad({x + tilt, l, z}, {x - tilt, h, z}, {x - tilt, h, z + high}, {x + tilt, l, z + high}, glass);
 			else s.Quad({x, l, z}, {x, h, z}, {x, h, b.Top(h) + .01}, {x, l, b.Top(l) + .01}, glass);
 		}
+		s.Quad({x - .02, h, b.z0}, {x - .02, l, b.z0}, {x - .02, l, b.Top(l) + .01}, {x - .02, h, b.Top(h) + .01}, Glass); // Seen from inside, through an open door.
 		if (i > 0) s.Box({x - .01, l - .022, b.z0}, {x + .035, l + .022, b.Top(l)}, Frames, .006);
 	}
 	for (int k = 1; k <= rows; k++) s.Box({x - .01, b.mid - b.w, b.z0 + k * high - .022}, {x + .040, b.mid + b.w, b.z0 + k * high + .022}, Frames, .006);
@@ -299,9 +300,9 @@ void Gable(Shape &s, double span, bool brick)
 		if (std::abs(m) > bow.w) { wall(0, 0, top(a), top(b)); continue; }
 		wall(0, 0, bow.z0, bow.z0);
 		wall(bow.Top(a), bow.Top(b), top(a), top(b));
-		s.Quad({0, a, bow.Top(a)}, {0, b, bow.Top(b)}, {-THICK, b, bow.Top(b)}, {-THICK, a, bow.Top(a)}, back);
+		s.Quad({-THICK, a, bow.Top(a)}, {-THICK, b, bow.Top(b)}, {0, b, bow.Top(b)}, {0, a, bow.Top(a)}, back);
 	}
-	for (double k : {-1.0, 1.0}) { const double y = k * bow.w; if (k < 0) s.Quad({0, y, bow.z0}, {0, y, bow.spring}, {-THICK, y, bow.spring}, {-THICK, y, bow.z0}, back); else s.Quad({-THICK, y, bow.z0}, {-THICK, y, bow.spring}, {0, y, bow.spring}, {0, y, bow.z0}, back); }
+	for (double k : {-1.0, 1.0}) { const double y = k * bow.w; if (k < 0) s.Quad({-THICK, y, bow.z0}, {-THICK, y, bow.spring}, {0, y, bow.spring}, {0, y, bow.z0}, back); else s.Quad({0, y, bow.z0}, {0, y, bow.spring}, {-THICK, y, bow.spring}, {-THICK, y, bow.z0}, back); }
 	if (brick) {
 		Bricks(s, 0, -half, half, .17, rise, [&](double z) { return half - z / WORKS_PITCH; }, &bow, r);
 		s.Box({-.02, -half, 0}, {.14, half, .165}, Limestone, .015);
@@ -416,10 +417,10 @@ void DepotFront(Shape &s)
 		const double za = gap ? bow.Top(a) : 0, zb = gap ? bow.Top(b) : 0;
 		s.Quad({0, a, za}, {0, b, zb}, {0, b, top(b)}, {0, a, top(a)}, Mortar);
 		s.Quad({-THICK, b, zb}, {-THICK, a, za}, {-THICK, a, top(a)}, {-THICK, b, top(b)}, Dark);
-		if (gap) s.Quad({0, a, za}, {0, b, zb}, {-THICK, b, zb}, {-THICK, a, za}, Brick.Times(.8));
+		if (gap) s.Quad({-THICK, a, za}, {-THICK, b, zb}, {0, b, zb}, {0, a, za}, Brick.Times(.8));
 	}
-	s.Quad({0, -bow.w, 0}, {0, -bow.w, bow.spring}, {-THICK, -bow.w, bow.spring}, {-THICK, -bow.w, 0}, Brick.Times(.8));
-	s.Quad({-THICK, bow.w, 0}, {-THICK, bow.w, bow.spring}, {0, bow.w, bow.spring}, {0, bow.w, 0}, Brick.Times(.8));
+	s.Quad({-THICK, -bow.w, 0}, {-THICK, -bow.w, bow.spring}, {0, -bow.w, bow.spring}, {0, -bow.w, 0}, Brick.Times(.8));
+	s.Quad({0, bow.w, 0}, {0, bow.w, bow.spring}, {-THICK, bow.w, bow.spring}, {-THICK, bow.w, 0}, Brick.Times(.8));
 	Bricks(s, 0, -WIDE, WIDE, 0, WALL, [](double) { return 1e9; }, &bow, r);
 	Bricks(s, 0, -WIDE, WIDE, WALL + .17, WALL + RISE, [&](double z) { return WIDE * (1 - (z - WALL) / RISE); }, nullptr, r);
 	for (double k : {-1.0, 1.0}) {
@@ -436,9 +437,9 @@ void DepotFront(Shape &s)
 	s.Bar({-.02, 0, WALL + .95}, {.08, 0, WALL + .95}, .52, .52, 28, Limestone);
 	s.Bar({.07, 0, WALL + .95}, {.10, 0, WALL + .95}, .40, .40, 28, Glass);
 	for (int i = 0; i < 4; i++) { const double t = i * Pi / 4; s.Beam({.105, -.4 * std::cos(t), WALL + .95 - .4 * std::sin(t)}, {.105, .4 * std::cos(t), WALL + .95 + .4 * std::sin(t)}, {1, 0, 0}, .03, .045, Frames, .005); }
-	const V3 peak{-.11, 0, WALL + RISE + .36};
+	const V3 peak{-.11, 0, WALL + RISE + .26};
 	for (double k : {-1.0, 1.0}) {
-		const V3 foot{-.11, k * (WIDE + .0), WALL + .28};
+		const V3 foot{-.11, k * WIDE, WALL + .16};
 		for (int i = 0; i < 4; i++) s.Beam(Mix(foot, peak, (i + .01) / 4), Mix(foot, peak, (i + .99) / 4), {1, 0, 0}, .52, .24, Vary(Limestone, r, .05), .02);
 	}
 	s.Box({-.36, -.24, WALL + RISE + .1}, {.15, .24, WALL + RISE + .70}, Limestone, .025);

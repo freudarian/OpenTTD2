@@ -1,7 +1,9 @@
 """Riverfold: draws what rvart_export wrote, with Blender as a Python module.
 
 preview.py street.bin out.png  eye x y z  target x y z  [lens] [width height] [samples]
+With BACKS=1 in the environment, faces seen from behind are pink. The game does not draw those.
 """
+import os
 import sys
 import bpy
 import numpy as np
@@ -47,6 +49,14 @@ def material(name):
         link.new(shade.outputs[0], add.inputs[1])
         link.new(through.outputs[0], add.inputs[2])
         link.new(add.outputs[0], n["Material Output"].inputs["Surface"])
+    if os.environ.get("BACKS"):
+        end, glow, side, pick = n["Material Output"], n.new("ShaderNodeEmission"), n.new("ShaderNodeNewGeometry"), n.new("ShaderNodeMixShader")
+        front = end.inputs["Surface"].links[0].from_socket
+        glow.inputs[0].default_value = (1, 0, 1, 1)
+        link.new(side.outputs["Backfacing"], pick.inputs[0])
+        link.new(front, pick.inputs[1])
+        link.new(glow.outputs[0], pick.inputs[2])
+        link.new(pick.outputs[0], end.inputs["Surface"])
     return m
 
 

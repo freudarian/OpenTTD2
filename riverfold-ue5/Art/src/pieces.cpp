@@ -5,10 +5,11 @@ namespace rv::art {
 Shape MakePiece(int i)
 {
 	Shape s;
-	if (i < piece::ROOFS) MakeWalls(s, static_cast<Body>(i / FINISHES), static_cast<Finish>(i % FINISHES));
+	if (i < piece::ROOFS) { for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) MakeWalls(s, static_cast<Body>(b), static_cast<Finish>(f)); }
 	else if (i < piece::FEET) MakeRoof(s, static_cast<Body>((i - piece::ROOFS) / COVERS), static_cast<Cover>((i - piece::ROOFS) % COVERS));
 	else if (i < piece::WINDOW) MakeFoot(s, static_cast<Body>(i - piece::FEET));
 	else if (i == piece::DEPOT_FRONT || i == piece::DEPOT_DOOR) MakeWorksWall(s, i);
+	else if (i >= piece::ARCH_WINDOW) MakeVillage(s, i);
 	else if (i >= piece::SIGNAL_POST) MakeLine(s, i);
 	else if (i >= piece::KESTREL) MakeTrain(s, i);
 	else if (i >= piece::PAVING) MakeWorksYard(s, i);

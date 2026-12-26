@@ -43,6 +43,7 @@ void TilePlane(Shape &s, V3 a, V3 b, V3 c, V3 d, Cover cover, Random &r);
 void RidgeTiles(Shape &s, V3 a, V3 b, Cover cover, Random &r);
 
 void MakeFitting(Shape &s, int index); ///< Windows, doors and all else on a house.
+void MakeVillage(Shape &s, int index); ///< Openings and other things of the village: church, farm, inn and school.
 void MakeGarden(Shape &s, int index);
 void MakeTree(Shape &s, int index);
 void MakeNature(Shape &s, int index); ///< Wild plants and rocks.
