@@ -37,6 +37,14 @@ enum class Style : uint8_t {
 	Rubber,  ///< Green boards, and trees with cups.
 	Spring,  ///< Blue and white, with wind pumps. Also for the water tower.
 	Fishing, ///< Boards in the colours of a harbour. Its yard has boats and nets.
+	Buttons, ///< From here on for the toy world, in bright colours: a hill of buttons,
+	Yarn,    ///< balls of yarn,
+	Paint,   ///< ponds of paint,
+	Berries, ///< bushes with berries that shine,
+	Kites,
+	Plush,   ///< a large bear,
+	Jam,     ///< jars of jam,
+	Breeze,  ///< and a very large pinwheel.
 	End
 };
 
@@ -54,8 +62,6 @@ Style StyleOf(Trade trade);
 V3 GoodsOf(Trade trade);
 enum class Grow : uint8_t;
 Grow GrowOf(Trade trade); ///< For its fields.
-/** Whether its models are finished. The others get the nearest style for now, and some parts are missing. */
-bool IsDone(Trade trade);
 
 struct WorksPart {
 	Part kind = Part::Hall;
@@ -107,7 +113,7 @@ WorksLook BuildWorks(const WorksArt &works);
 /** How a field looks, in the order of rv::FieldLook. */
 enum class Crop : uint8_t { Ploughed, Green, Ripe, Harvested, Meadow };
 /** What grows on a field. An orchard keeps its trees all year: only Crop::Ripe has fruit on them. */
-enum class Grow : uint8_t { Grain, Fruit };
+enum class Grow : uint8_t { Grain, Fruit, Yarn };
 struct FieldArt {
 	V3 corner[4];     ///< Counterclockwise seen from above. Only x and y count.
 	Crop crop = Crop::Green;
@@ -119,8 +125,8 @@ std::vector<Placement> BuildField(const FieldArt &field);
 /** Hedges and trees around a field. They stay when the crop changes. */
 std::vector<Placement> BuildHedges(const FieldArt &field);
 
-constexpr int WORKS_SAMPLES = 25;
-/** Industries to look at and to measure: 0 coal mine, 1 power station, 2 farm with fields, 3 mill, 4 iron ore mine, 5 quarry, 6 forest, 7 sawmill, 8 oil field, 9 steelworks, 10 factory, 11 food works, 12 fishing ground, 13 refinery, 14 export port, 15 building yard, 16 bank, 17 paper works 18 printing works, 19 gold mine, 20 fruit farm, 21 rubber farm, 22 gem mine, 23 spring and 24 water tower. `run` is the time that it has worked, or less than 0 when it is asleep. */
+constexpr int WORKS_SAMPLES = 33;
+/** Industries to look at and to measure: 0 coal mine, 1 power station, 2 farm with fields, 3 mill, 4 iron ore mine, 5 quarry, 6 forest, 7 sawmill, 8 oil field, 9 steelworks, 10 factory, 11 food works, 12 fishing ground, 13 refinery, 14 export port, 15 building yard, 16 bank, 17 paper works 18 printing works, 19 gold mine, 20 fruit farm, 21 rubber farm, 22 gem mine, 23 spring, 24 water tower, 25 button hill, 26 yarn meadow, 27 paint spring, 28 moonberry grove, 29 kite works, 30 plush works, 31 jam kitchen and 32 breeze tower. `run` is the time that it has worked, or less than 0 when it is asleep. */
 std::vector<Placement> SampleWorks(int which, double run);
 
 } // namespace rv::art

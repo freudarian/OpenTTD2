@@ -285,12 +285,13 @@ Piece PieceAt(int i)
 		"Saw_Tooth", "Furnace", "Skip", "Column_Foot", "Column_Ring", "Column_Top", "Pipes", "Flare_Top", "Giant_Can", "Boat", "Net_Rack", "Fish_Boxes", "Steel_Stack",
 		"Port_Legs", "Bollard", "Cargo", "Tower_Jib", "House_Frame", "Mixer", "Bank_Front", "Paper_Rolls", "Roof_Vent",
 		"Pond", "Wheel_Stand", "Water_Wheel", "Watchtower", "Town_Tank", "Citrus", "Citrus_Green", "Fruit_Boxes", "Rubber_Tree", "Rubber_Sheets",
+		"Buttons", "Yarn_Ball", "Toy_Mill", "Toy_Sails", "Breeze_Body", "Pinwheel", "Paint_Pond", "Moonberry", "Toy_Tower", "Kite", "Bear", "Bear_Head", "Jam_Jar", "Yarn_Plant",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
 	if (i < piece::FEET) return {std::string("Roof_") + BODY[(i - piece::ROOFS) / COVERS] + "_" + COVER[(i - piece::ROOFS) % COVERS]};
 	if (i < piece::WINDOW) return {std::string("Foot_") + BODY[i - piece::FEET]};
-	const bool leaves = i == piece::CITRUS || i == piece::CITRUS_GREEN || i == piece::RUBBER_TREE || i == piece::IVY || i == piece::HEDGE || i == piece::BUSH || i == piece::FLOWERS || i == piece::FLOWER_BOX || i == piece::POTS || (i >= piece::OAK && i < piece::BOULDER) || i == piece::TUB || (i >= piece::BEECH && i < piece::BARE && i != piece::CACTUS && i != piece::LOLLY && i != piece::CONE) || i == piece::HAY || i == piece::CART || i == piece::BELT_GOODS || (i >= piece::CROP_GREEN && i <= piece::STOOK);
+	const bool leaves = i == piece::MOONBERRY || i == piece::YARN_PLANT || i == piece::CITRUS || i == piece::CITRUS_GREEN || i == piece::RUBBER_TREE || i == piece::IVY || i == piece::HEDGE || i == piece::BUSH || i == piece::FLOWERS || i == piece::FLOWER_BOX || i == piece::POTS || (i >= piece::OAK && i < piece::BOULDER) || i == piece::TUB || (i >= piece::BEECH && i < piece::BARE && i != piece::CACTUS && i != piece::LOLLY && i != piece::CONE) || i == piece::HAY || i == piece::CART || i == piece::BELT_GOODS || (i >= piece::CROP_GREEN && i <= piece::STOOK);
 	return {OTHER[i - piece::WINDOW], leaves};
 }
 
@@ -324,6 +325,7 @@ int DetailOf(int i)
 	if (i < piece::WINDOW) return 0;
 	if (i == piece::DORMER || (i >= piece::CHIMNEY && i < piece::VANE) || (i >= piece::OAK && i < piece::HAZEL)) return 1;
 	if ((i >= piece::CANOPY && i <= piece::CANOPY_SLIM_POSTS) || i == piece::STAIRS || i == piece::FOOTBRIDGE || (i >= piece::BEECH && i < piece::BRICK_BLANK)) return 1;
+	if (i >= piece::BUTTONS) return i == piece::MOONBERRY || i == piece::YARN_PLANT ? 3 : i == piece::BREEZE_BODY || i == piece::TOY_TOWER ? 0 : 1;
 	if (i >= piece::POND) return i == piece::FRUIT_BOXES || i == piece::RUBBER_SHEETS ? 3 : i == piece::TOWN_TANK ? 0 : 1;
 	if (i >= piece::PORT_LEGS) return i == piece::BOLLARD || i == piece::MIXER || i == piece::PAPER_ROLLS || i == piece::ROOF_VENT ? 3 : 1;
 	if (i >= piece::SAW_TOOTH) return i <= piece::FURNACE ? 0 : i >= piece::BOAT ? 3 : 1;

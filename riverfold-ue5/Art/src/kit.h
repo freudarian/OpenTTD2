@@ -67,6 +67,8 @@ void MakeWorksTrade(Shape &s, int index); ///< Port, building yard, bank and pap
 
 void MakeWorksWarm(Shape &s, int index);  ///< Water, gold and gems, fruit and rubber.
 
+void MakeWorksToy(Shape &s, int index);   ///< The toy world.
+
 void MakeTrain(Shape &s, int index);
 void MakeSpan(Shape &s, int index); ///< Larger bridges, tunnels and overhead wires.
 void MakeLine(Shape &s, int index); ///< Signals, crossings and bridges.
