@@ -127,6 +127,8 @@ public:
 
 	/** Make a map with the River Bend in the middle. */
 	explicit World(uint32_t seed = 1, GameMode mode = GameMode::Company, MapSize size = {});
+	/** Make a new map by the rules of OpenTTD. Its towns are places without houses yet, see Land::Towns(). */
+	World(uint32_t seed, GameMode mode, MapSize size, const MapSettings &settings);
 
 	/**
 	 * Do what a player asks. The same commands in the same steps always give the same world,
@@ -231,6 +233,7 @@ public:
 	uint64_t Hash() const;
 
 private:
+	World(uint32_t seed, GameMode mode, std::shared_ptr<const Land> land);
 	friend struct SaveAccess;
 	friend struct MechanicsAccess;
 

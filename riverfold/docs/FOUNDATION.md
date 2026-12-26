@@ -29,12 +29,18 @@ Riverfold itself is available under the GNU General Public License version 2, li
 | Station ratings (`UpdateStationRating`, `MoveGoodsToStation`, `src/station_cmd.cpp`) | Adapted: the same points, steps, sharing and losses. Statues and ships come later | Good service must pay off. A period is 100 steps instead of 185 ticks, as for the age of cargo | `economy` checks the points, and a farm that loses its train |
 | Kinds of cargo (`src/table/cargo_const.h`) | Adapted: `src/sim/cargo.h` has the same payments, weights and effects on towns | Passengers, mail and goods work the same way as grain | `income`, `economy` |
 | Industries (`src/table/build_industry.h`) | Adapted: `GetIndustrySpec` is a table of what each kind makes and uses | A new industry is one row. The mill turns grain into food, which towns will want | `economy` counts grain and food |
+| Hills and sea (`src/tgp.cpp`) | Adapted in `src/sim/map_plan.cpp`: the same sizes of hills, heights, shares of sea, coasts and regions | The noise has no tiles, so the land has no steps | `generation` checks every setting and size |
+| Rivers and lakes (`CreateRivers`, `src/landscape.cpp`) | Adapted: as many springs and the same lengths, but the way down is worked out for the whole map at once | Water must flow down to a sea or lake everywhere, also on land without steps | `generation` follows each river, and looks for water that stands higher than the land beside it |
+| Places for towns (`GenerateTowns`, `src/town_cmd.cpp`) | Adapted: the same numbers, distances and cities. New: hamlets, a few very large cities, and a preference for flat land near water | Larger differences between towns | `generation` |
+| Names of towns (`src/townname.cpp`, `src/table/townname.h`) | Adapted in `src/sim/town_names.cpp`: 20 of the 21 styles, straight from the tables of OpenTTD. The names of the original game are left out | Every language that players know | `generation` |
+| Places for industries (`GenerateIndustries`, `src/industry_cmd.cpp`) | Adapted: the same numbers, chances and forbidden neighbours. New: out of a few possible places, the best one | Mines belong at hills, power stations near water, farms on gentle land | `generation` |
+| Fields and trees (`PlantFarmField`, `src/tree_cmd.cpp`) | Adapted: fields with straight sides at any angle, woods with curved edges, and more trees in the hills | A farm needs farmland, and a forester needs a forest | `generation` counts both |
 | Changes, openings and closures of industries (`ChangeIndustryProduction`, `IndustryBuildData`, `src/industry_cmd.cpp`) | Adapted in `src/sim/industry.cpp`, with the smooth, original and frozen economy. Rates are 1.2 times higher, for periods of 100 steps. A closed industry keeps its number | The map must stay alive for many years. Sites can have any place and direction | `mechanics` runs 25 years |
 | Companies (`src/economy.cpp`, `src/company_cmd.cpp`, `src/misc_cmd.cpp`) | Adapted in `src/sim/finance.cpp`: loans, interest, inflation, recessions, quarters, performance, headquarters, sale and bankruptcy. Amounts of money are 12 times higher | Known rules that keep the game exciting. The money at the start is the first loan | `mechanics` |
 | Subsidies (`src/subsidy.cpp`) | Adapted in `src/sim/subsidy.cpp` for industries. Towns follow | Reasons to build somewhere new | `mechanics` compares the income with and without |
 | Signals and path finding (YAPF) | Planned for milestone 3 | They need more than one train | None yet |
 
-No code in Riverfold calls into the OpenTTD program, and no OpenTTD graphics, sounds or names of the original game are used. All models, textures and texts are made by the code in `src/app`.
+No code in Riverfold calls into the OpenTTD program, and no graphics, sounds or town names of the original game are used. The tables with town names come from OpenTTD, and are under the same licence as Riverfold. All models, textures and texts are made by the code in `src/app`.
 
 ## Licences of the engine parts
 
@@ -78,6 +84,18 @@ Players choose 2, 4, 8, 16 or 32 km for each side. The default is 8 km. OpenTTD 
 - The land around the map comes from the same rules, up to 16 km away.
 - The game draws the ground in square tiles. A tile near the camera is 128 m wide, and one in the distance up to 16 km, with the same number of triangles. Other threads make the tiles.
 - `Land::VERSION` must go up when the rules for the land change, because an older save would no longer fit. Saves of versions 1 to 3, with one map of 2 km, still open.
+
+### New maps
+
+`Land` can make two kinds of map. `Land(seed, size)` is the River Bend, for older saves and the lessons. `Land(seed, size, MapSettings)` is a new map by the rules of OpenTTD. The settings are those of OpenTTD's window for a new world: height, roughness, sea, rivers, towns, industries, trees and more. They are in the save, after the size.
+
+- `MapPlan` looks at the whole map once, with a point every 32 m: 20 ms for 2 km and about 1.2 s for 32 km on one processor core. Heights between the points follow from the plan and a place, so blocks are still made when somebody needs them, in about 0.3 ms.
+- `Land::WaterAt()` gives the height of water. The sea is at `WATER_LEVEL`. Lakes are higher and flat, and rivers go down to the sea.
+- `Land::Towns()`, `Industries()` and `Fields()` tell what is where. `Land::CoverAt()` tells what the ground looks like.
+- `riverfold_map FILE.ppm seed=5 width=8 terrain=3` draws a map as a picture.
+- `MapPlan::VERSION` must go up when the same settings give another map. The `generation` test has a fingerprint that fails then.
+
+### River Bend
 
 | Size | Farms and mills | Time to open | Frame from above | Memory |
 | --- | --- | --- | --- | --- |

@@ -118,6 +118,9 @@ Money IndustryPrice(const World &world, IndustryKind kind)
 /** The village or town that an industry is named after. Farms and other industries don't count. */
 static std::string NameOfPlace(const World &world, Vec2 pos)
 {
+	if (const std::vector<TownSite> &towns = world.GetLand().Towns(); !towns.empty()) {
+		return std::min_element(towns.begin(), towns.end(), [pos](const TownSite &a, const TownSite &b) { return Distance(a.centre, pos) < Distance(b.centre, pos); })->name;
+	}
 	std::unordered_set<uint32_t> industrial;
 	for (const Industry &i : world.Industries()) industrial.insert(i.buildings.begin(), i.buildings.end());
 	std::string name = "River Bend";
