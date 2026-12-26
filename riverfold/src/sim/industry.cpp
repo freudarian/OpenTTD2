@@ -1,0 +1,614 @@
+/*
+ * This file is part of Riverfold, a game derived from OpenTTD.
+ * Riverfold is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 2.
+ * Riverfold is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
+ */
+
+
+/**
+ * @file industry.cpp Industries: what they make, and how they open, change and close.
+ * The table is the temperate part of OpenTTD's src/table/build_industry.h. The changes are those of ChangeIndustryProduction() and
+ * IndustryBuildData in its src/industry_cmd.cpp. Rates are 1.2 times those of OpenTTD, because a period here is longer.
+ * Unlike in OpenTTD, an industry keeps real stocks, and only makes what fits.
+ */
+
+#include "industry.h"
+#include "industry_sites.h"
+#include "world.h"
+
+#include <unordered_set>
+#include <utility>
+
+namespace rf {
+
+/** Where the buildings of a closed industry are: out of sight, so that the numbers of the other buildings stay the same. */
+static constexpr Vec2 NOWHERE = {-1e7, -1e7};
+/** Units of 1024 by 1024 m in the map of 256 by 256 tiles that OpenTTD scales its numbers to. */
+static constexpr uint32_t NORMAL_MAP_UNITS = 16;
+static constexpr uint32_t ABANDONED_YEARS = 5;
+
+const IndustrySpec &GetIndustrySpec(IndustryKind kind)
+{
+	using enum CargoType;
+	using enum IndustryLife;
+	static const IndustrySpec specs[] = {
+		{"Farm", {{Grain, 12}, {Livestock, 12}}, {}, Organic, 250, 0xD9999999},
+		{"Mill", {{Food, 0}}, {{Grain, Food, 16}}, Processing, 208},
+		{"Coal Mine", {{Coal, 18}}, {}, Extractive, 210, 0xB3333333},
+		{"Power Station", {}, {{Coal, End, 0}}, Permanent, 240},
+		{"Sawmill", {{Goods, 0}}, {{Wood, Goods, 16}}, Processing, 224},
+		{"Forest", {{Wood, 16}}, {}, Organic, 200, 0xBFFFFFFF},
+		{"Oil Refinery", {{Goods, 0}}, {{Oil, Goods, 16}}, Processing, 244},
+		{"Oil Rig", {{Oil, 18}, {Passengers, 2}}, {}, Extractive, 240, 0x99999999},
+		{"Factory", {{Goods, 0}}, {{Livestock, Goods, 16}, {Grain, Goods, 16}, {Steel, Goods, 16}}, Processing, 208},
+		{"Steel Mill", {{Steel, 0}}, {{IronOre, Steel, 16}}, Processing, 215},
+		{"Oil Wells", {{Oil, 14}}, {}, Extractive, 220, 0x99999999, true},
+		{"Bank", {{Valuables, 7}}, {{Valuables, End, 0}}, Permanent, 255, 0xA6666666},
+		{"Iron Ore Mine", {{IronOre, 12}}, {}, Extractive, 220, 0xB3333333},
+	};
+	static_assert(std::size(specs) == INDUSTRY_KINDS);
+	return specs[static_cast<size_t>(kind)];
+}
+
+static const IndustryStore *FindStore(const std::vector<IndustryStore> &stores, CargoType cargo)
+{
+	for (const IndustryStore &s : stores) {
+		if (s.cargo == cargo) return &s;
+	}
+	return nullptr;
+}
+
+const IndustryStore *Industry::Output(CargoType cargo) const { return FindStore(this->outputs, cargo); }
+const IndustryStore *Industry::Input(CargoType cargo) const { return FindStore(this->inputs, cargo); }
+
+uint32_t StoreCapacity(const IndustryStore &store) { return std::max(rules::STORE_CAPACITY, 20 * store.rate); }
+
+Industry MakeIndustry(IndustryKind kind, uint32_t building)
+{
+	Industry industry{kind, building};
+	industry.buildings = {building};
+	for (const IndustrySpec::Output &o : GetIndustrySpec(kind).outputs) {
+		const uint32_t start = o.rate > 0 ? rules::STORE_START : 0;
+		IndustryStore store{o.cargo, start, start};
+		store.rate = o.rate;
+		industry.outputs.push_back(store);
+	}
+	for (const IndustrySpec::Input &i : GetIndustrySpec(kind).inputs) industry.inputs.push_back({i.cargo});
+	industry.working = industry.IsSupplier();
+	return industry;
+}
+
+bool Serves(const World &world, const Facility &station, const Industry &industry)
+{
+	constexpr double LARGEST = 100; // From the middle of a site to its furthest building.
+	if (station.kind != FacilityKind::Station || industry.closed || Distance(station.pos, industry.pos) > rules::CATCHMENT + LARGEST) return false;
+	return std::any_of(industry.buildings.begin(), industry.buildings.end(), [&](uint32_t b) { return Distance(station.pos, world.Buildings()[b].pos) <= rules::CATCHMENT; });
+}
+
+std::string IndustryName(const World &world, const Industry &industry)
+{
+	const std::string &place = world.Buildings()[industry.building].place;
+	return place == "Old Mill" ? "the old mill" : place;
+}
+
+bool IsIndustryAvailable([[maybe_unused]] const World &world, IndustryKind kind)
+{
+	/* Rigs wait for ships, and banks for towns. */
+	return kind < IndustryKind::End && kind != IndustryKind::Mill && kind != IndustryKind::OilRig && kind != IndustryKind::Bank;
+}
+
+/** Chance that a new industry is of this kind, like GetIndustryGamePlayProbability(). */
+static uint32_t OpeningChance(const World &world, IndustryKind kind)
+{
+	if (!IsIndustryAvailable(world, kind)) return 0;
+	const int year = world.Today().year;
+	if (kind == IndustryKind::OilWells && year > placement::LAST_OIL_WELL_YEAR) return 0;
+	if (kind == IndustryKind::OilRig && year < placement::FIRST_OIL_RIG_YEAR) return 0;
+	return GetIndustryPlacement(kind).game_chance;
+}
+
+Money IndustryPrice(const World &world, IndustryKind kind)
+{
+	const IndustrySpec &spec = GetIndustrySpec(kind);
+	const Money base = Money{1000000} * scale::PRICE_LEVEL * (world.Settings().raw_industries == RawIndustryFunding::Fund && spec.IsRaw() ? 8 : 1);
+	return world.Inflated(base * spec.cost / 256);
+}
+
+/** The village or town that an industry is named after. Farms and other industries don't count. */
+static std::string NameOfPlace(const World &world, Vec2 pos)
+{
+	std::unordered_set<uint32_t> industrial;
+	for (const Industry &i : world.Industries()) industrial.insert(i.buildings.begin(), i.buildings.end());
+	std::string name = "River Bend";
+	double nearest = 1e300;
+	for (uint32_t b = 0; b < world.Buildings().size(); b++) {
+		const Building &building = world.Buildings()[b];
+		const double d = Distance(building.pos, pos);
+		if (building.kind != BuildingKind::House || d >= nearest || industrial.contains(b)) continue;
+		nearest = d;
+		name = building.place;
+	}
+	return name;
+}
+
+/** Call a function with each ground sample within a distance of a building, and how far it is. Stops when the function returns false. */
+template <typename Tfunc>
+static bool ForSamplesNear(const Building &b, double margin, Tfunc func)
+{
+	const Vec2 along = FromHeading(b.heading);
+	const double reach = Length(b.half_size + Vec2{margin, margin});
+	for (int z = static_cast<int>(std::ceil((b.pos.z - reach) / Terrain::SPACING)); z <= (b.pos.z + reach) / Terrain::SPACING; z++) {
+		for (int x = static_cast<int>(std::ceil((b.pos.x - reach) / Terrain::SPACING)); x <= (b.pos.x + reach) / Terrain::SPACING; x++) {
+			const Vec2 rel = Vec2{x * Terrain::SPACING, z * Terrain::SPACING} - b.pos;
+			const double away = std::max({0.0, std::abs(Dot(rel, along)) - b.half_size.x, std::abs(Dot(rel, LeftOf(along))) - b.half_size.z});
+			if (away <= margin && !func(x, z, away)) return false;
+		}
+	}
+	return true;
+}
+
+std::string CheckIndustrySite(const World &world, IndustryKind kind, Vec2 pos, double heading)
+{
+	constexpr double SPACE = 6, STEEPEST = 4, HIGHEST = 12;
+	const IndustryPlacement &rules = GetIndustryPlacement(kind);
+	const Terrain &ground = world.Ground();
+	const double reach = IndustryRadius(kind) + 40;
+	if (pos.x < reach || pos.z < reach || pos.x > ground.SizeX() - reach || pos.z > ground.SizeZ() - reach) return "This is too close to the edge of the map.";
+	if (rules.ground == IndustryGround::MapEdge || rules.ground == IndustryGround::Sea) {
+		const double x = IndustryEdgeDistance(ground.SizeX()), z = IndustryEdgeDistance(ground.SizeZ());
+		if (pos.x > x && pos.x < ground.SizeX() - x && pos.z > z && pos.z < ground.SizeZ() - z) return "This can only stand close to the edge of the map.";
+	}
+	for (const Industry &i : world.Industries()) {
+		if (i.closed || std::find(rules.conflicts.begin(), rules.conflicts.end(), i.kind) == rules.conflicts.end()) continue;
+		if (std::max(std::abs(i.pos.x - pos.x), std::abs(i.pos.z - pos.z)) <= placement::CONFLICT_DISTANCE) return "This is too close to " + IndustryName(world, i) + ".";
+	}
+
+	/* A quick look first, because most random places are too steep. */
+	const std::vector<Building> buildings = IndustryBuildings(kind, "", "", pos, heading);
+	const bool sea = rules.ground == IndustryGround::Sea;
+	const double middle = ground.PeekHeightAt(pos);
+	if (!sea) {
+		for (const Building &b : buildings) {
+			const Vec2 along = FromHeading(b.heading) * b.half_size.x, left = LeftOf(FromHeading(b.heading)) * b.half_size.z;
+			double low = ground.PeekHeightAt(b.pos), high = low;
+			for (Vec2 corner : {along + left, along - left, left - along, Vec2{} - along - left}) {
+				const double height = ground.PeekHeightAt(b.pos + corner);
+				low = std::min(low, height);
+				high = std::max(high, height);
+			}
+			if (high - low > STEEPEST || std::abs(high - middle) > HIGHEST || std::abs(low - middle) > HIGHEST) return "The ground is too steep here.";
+			if (low < World::WATER_LEVEL + 0.5) return "The ground is too low here.";
+		}
+	}
+	for (const Building &b : buildings) {
+		bool wet = false, taken = false;
+		ForSamplesNear(b, SPACE, [&](int x, int z, double) {
+			const uint32_t index = ground.Index(x, z);
+			wet = ground.IsRiver(index) != sea;
+			taken = world.IsLocked(index);
+			return !wet && !taken;
+		});
+		if (wet) return sea ? "This can only stand in the sea." : "There is water here.";
+		if (taken) return "Something else stands here.";
+	}
+	const std::string name = IndustrySiteName(kind, NameOfPlace(world, pos));
+	for (const Industry &i : world.Industries()) {
+		if (!i.closed && world.Buildings()[i.building].place == name) return "There is already " + name + ".";
+	}
+	return {};
+}
+
+void World::ChangeBuildingLocks(const Building &building, int change)
+{
+	ForSamplesNear(building, 3, [&](int x, int z, double) {
+		if (x >= 0 && z >= 0 && x < this->terrain.SamplesX() && z < this->terrain.SamplesZ()) this->ChangeLock(x, z, change);
+		return true;
+	});
+}
+
+/** Put up a building: level the ground, fell the trees, and keep others away. */
+uint32_t World::AddBuilding(Building building)
+{
+	constexpr double LEVEL = 3, SLOPE = 6;
+	const int32_t height = static_cast<int32_t>(std::lround(this->terrain.HeightAt(building.pos) * 1000));
+	std::vector<std::pair<uint32_t, int32_t>> levelled;
+	if (building.kind != BuildingKind::RigPlatform) {
+		ForSamplesNear(building, LEVEL + SLOPE, [&](int x, int z, double away) {
+			if (x < 0 || z < 0 || x >= this->terrain.SamplesX() || z >= this->terrain.SamplesZ()) return true;
+			const uint32_t index = this->terrain.Index(x, z);
+			if (this->IsLocked(index) || this->terrain.IsRiver(index)) return true;
+			const double part = std::max(0.0, away - LEVEL) / SLOPE;
+			const int32_t old = this->terrain.RawHeight(index);
+			levelled.emplace_back(index, static_cast<int32_t>(std::lround(height + (old - height) * part)));
+			return true;
+		});
+	}
+	for (const auto &[index, h] : levelled) this->terrain.SetRaw(index, h);
+
+	const double reach = Length(building.half_size) + 6;
+	constexpr double SIZE = Terrain::CHUNK_CELLS * Terrain::SPACING;
+	const Vec2 along = FromHeading(building.heading);
+	for (int z = std::max(0, static_cast<int>((building.pos.z - reach) / SIZE)); z <= std::min(this->terrain.ChunksZ() - 1, static_cast<int>((building.pos.z + reach) / SIZE)); z++) {
+		for (int x = std::max(0, static_cast<int>((building.pos.x - reach) / SIZE)); x <= std::min(this->terrain.ChunksX() - 1, static_cast<int>((building.pos.x + reach) / SIZE)); x++) {
+			std::vector<TreeID> trees;
+			this->ForTreesIn(static_cast<uint32_t>(z * this->terrain.BlocksX() + x), [&](TreeID id, const Tree &tree) {
+				const Vec2 rel = tree.pos - building.pos;
+				if (std::abs(Dot(rel, along)) <= building.half_size.x + 4 && std::abs(Dot(rel, LeftOf(along))) <= building.half_size.z + 4) trees.push_back(id);
+			});
+			if (trees.empty()) continue;
+			this->felled.insert(trees.begin(), trees.end());
+			this->terrain.Touch(x * Terrain::CHUNK_CELLS + 32, z * Terrain::CHUNK_CELLS + 32);
+		}
+	}
+	this->ChangeBuildingLocks(building, 1);
+	this->buildings.push_back(std::move(building));
+	this->revision++;
+	return static_cast<uint32_t>(this->buildings.size() - 1);
+}
+
+/** Take a building down. Its place in the list stays, with the name for old news and old cargo. */
+void World::RemoveBuilding(uint32_t index)
+{
+	Building &b = this->buildings.at(index);
+	if (b.pos == NOWHERE) return;
+	this->ChangeBuildingLocks(b, -1);
+	b.pos = NOWHERE;
+	b.half_size = {};
+	b.height = 0;
+	this->revision++;
+}
+
+uint32_t World::OpenIndustry(IndustryKind kind, Vec2 pos, double heading, CompanyID founder)
+{
+	const std::string name = IndustrySiteName(kind, NameOfPlace(*this, pos));
+	const uint32_t first = static_cast<uint32_t>(this->buildings.size());
+	std::vector<uint32_t> parts;
+	for (Building &b : IndustryBuildings(kind, name, name, pos, heading)) parts.push_back(this->AddBuilding(std::move(b)));
+	Industry industry = MakeIndustry(kind, first);
+	for (IndustryStore &s : industry.outputs) s.amount = s.total = 0;
+	industry.buildings = std::move(parts);
+	industry.pos = pos;
+	industry.founder = founder;
+	industry.opened = industry.last_worked = this->tick;
+	this->industries.push_back(std::move(industry));
+	/* Older edits did not know about these buildings. */
+	this->undo_stack.clear();
+	this->redo_stack.clear();
+	const uint32_t index = static_cast<uint32_t>(this->industries.size() - 1);
+	NewsItem item{this->tick, NewsType::IndustryOpens, founder, name};
+	item.link = {NewsLinkKind::Industry, index, pos};
+	item.industry = kind;
+	this->AddNews(std::move(item));
+	return index;
+}
+
+void World::RemoveIndustry(uint32_t index)
+{
+	Industry &industry = this->industries.at(index);
+	for (uint32_t b : industry.buildings) this->RemoveBuilding(b);
+	for (IndustryStore &s : industry.outputs) {
+		this->wasted[s.cargo] += s.amount;
+		s.amount = s.rate = 0;
+	}
+	/* Supplies that were not used count as used, so that no cargo disappears from the books. */
+	for (IndustryStore &s : industry.inputs) s.total += std::exchange(s.amount, 0);
+	industry.closing = false;
+	industry.closed = true;
+	industry.working = false;
+	this->DeleteNewsAbout(NewsLinkKind::Industry, index);
+}
+
+uint32_t World::CountIndustries(IndustryKind kind) const
+{
+	return static_cast<uint32_t>(std::count_if(this->industries.begin(), this->industries.end(), [kind](const Industry &i) { return !i.closed && (kind == IndustryKind::End || i.kind == kind); }));
+}
+
+/** Companies with a running train that brings or takes cargo of this industry, like WhoCanServiceIndustry(). */
+uint8_t World::ServedBy(const Industry &industry) const
+{
+	std::vector<FacilityID> stations;
+	for (const auto &[id, f] : this->facilities) {
+		if (Serves(*this, f, industry)) stations.push_back(id);
+	}
+	uint8_t companies = 0;
+	if (stations.empty()) return companies;
+	for (const auto &[id, t] : this->trains) {
+		if ((companies >> (t.owner - 1) & 1) != 0) continue;
+		if (std::none_of(t.vehicles.begin(), t.vehicles.end(), [&](const Vehicle &v) { return GetVehicleSpec(v.kind).capacity > 0 && (industry.Input(v.cargo_type) != nullptr || industry.Output(v.cargo_type) != nullptr); })) continue;
+		if (std::any_of(t.orders.begin(), t.orders.end(), [&](const Order &o) { return std::find(stations.begin(), stations.end(), o.station) != stations.end(); })) companies |= static_cast<uint8_t>(1 << (t.owner - 1));
+	}
+	return companies;
+}
+
+void World::AddIndustryNews(NewsType type, uint32_t index, CargoType cargo, int32_t value)
+{
+	const Industry &industry = this->industries[index];
+	NewsItem item{this->tick, type, 0, IndustryName(*this, industry)};
+	item.cargo = cargo;
+	/* News about a closure stays when the industry is gone, so it links to the place. */
+	item.link = {type == NewsType::IndustryCloses ? NewsLinkKind::Place : NewsLinkKind::Industry, index, industry.pos};
+	item.value = value;
+	item.industry = industry.kind;
+	item.served = this->ServedBy(industry);
+	this->AddNews(std::move(item));
+}
+
+/**
+ * Let the production change, or the industry close.
+ * @param monthly True for the change of every month, false for the one of a random industry.
+ */
+void World::ChangeIndustry(uint32_t index, bool monthly)
+{
+	Industry &industry = this->industries[index];
+	const IndustrySpec &spec = GetIndustrySpec(industry.kind);
+	const bool original = this->settings.economy == EconomyKind::Original;
+	if (monthly == original || this->settings.economy == EconomyKind::Frozen || spec.life == IndustryLife::Permanent) return;
+
+	bool close = false;
+	if (spec.IsRaw() && original) {
+		if (!spec.only_decreases && this->RandomBelow(3) != 0) return;
+		const bool served = industry.outputs[0].PercentMoved() > 60;
+		const bool up = !spec.only_decreases && served != (this->RandomBelow(3) == 0);
+		if (!up && industry.level <= Industry::LOWEST_LEVEL) {
+			close = true;
+		} else if (!up || industry.level < Industry::HIGHEST_LEVEL) {
+			industry.level = static_cast<uint8_t>(up ? industry.level * 2 : industry.level / 2);
+			for (IndustryStore &s : industry.outputs) {
+				const auto row = std::find_if(spec.outputs.begin(), spec.outputs.end(), [&s](const IndustrySpec::Output &o) { return o.cargo == s.cargo; });
+				s.rate = (row->rate * industry.level + Industry::NORMAL_LEVEL - 1) / Industry::NORMAL_LEVEL;
+			}
+			this->AddIndustryNews(up ? NewsType::ProductionDoubles : NewsType::ProductionHalves, index, industry.outputs[0].cargo);
+		}
+	} else if (spec.IsRaw()) {
+		close = true;
+		for (IndustryStore &s : industry.outputs) {
+			const uint32_t old = s.rate;
+			uint32_t rate = old;
+			if (this->RandomBelow(22) == 0) {
+				const uint32_t moved = s.PercentMoved();
+				const uint32_t dice = this->RandomBelow(6);
+				const bool up = !spec.only_decreases && dice < (moved <= 60 ? 2u : moved <= 80 ? 4u : 5u);
+				const uint32_t change = std::max(1u, (this->RandomBelow(50) + 10) * old / 256);
+				rate = up ? old + change : old - std::min(old, change);
+			}
+			rate = std::clamp(rate, 1u, s.cargo == CargoType::Passengers ? 19u : 306u);
+			if (rate == old && old > 1) {
+				close = false;
+				continue;
+			}
+			s.rate = rate;
+			if (rate > 1) close = false;
+			const int32_t percent = static_cast<int32_t>(rate * 100 / std::max(old, 1u)) - 100;
+			if (std::abs(percent) >= 10) this->AddIndustryNews(percent > 0 ? NewsType::ProductionUp : NewsType::ProductionDown, index, s.cargo, std::abs(percent));
+		}
+	} else if (this->tick - industry.last_worked >= uint64_t{ABANDONED_YEARS} * calendar::YEAR) {
+		close = this->RandomBelow(original ? 2 : 180) == 0;
+	}
+	/* The last one of its kind stays, except for oil wells. */
+	if (!close || (!spec.only_decreases && this->CountIndustries(industry.kind) <= 1)) return;
+	industry.closing = true;
+	this->AddIndustryNews(NewsType::IndustryCloses, index, industry.outputs[0].cargo, spec.IsRaw() ? 0 : 1);
+}
+
+/** Decide how many industries of each kind there should be. */
+void World::PlanIndustries()
+{
+	IndustryPlanner &p = this->industry_planner;
+	bool changed = false;
+	uint32_t planned = 0, chances = 0;
+	for (size_t k = 0; k < INDUSTRY_KINDS; k++) {
+		const uint32_t chance = OpeningChance(*this, static_cast<IndustryKind>(k));
+		changed |= chance != p.kinds[k].chance;
+		p.kinds[k].chance = chance;
+		planned += p.kinds[k].target;
+		chances += chance;
+	}
+	const uint32_t total = p.wanted >> 16;
+	if ((!changed && planned == total) || chances == 0) return;
+	for (auto &k : p.kinds) k.target = 0;
+	for (uint32_t i = 0; i < total; i++) {
+		uint32_t dice = this->RandomBelow(chances);
+		size_t k = 0;
+		while (dice >= p.kinds[k].chance) dice -= p.kinds[k++].chance;
+		p.kinds[k].target++;
+	}
+}
+
+/** Look for a place at random. @return Number of the industry, or INVALID_ID. */
+uint32_t World::PlaceIndustry(IndustryKind kind, uint32_t tries, CompanyID founder)
+{
+	for (; tries > 0; tries--) {
+		const double x = this->RandomBelow(static_cast<uint32_t>(this->terrain.SizeX()));
+		const double z = this->RandomBelow(static_cast<uint32_t>(this->terrain.SizeZ()));
+		const double heading = this->RandomBelow(628) / 100.0;
+		if (CheckIndustrySite(*this, kind, {x, z}, WrapAngle(heading)).empty()) return this->OpenIndustry(kind, {x, z}, WrapAngle(heading), founder);
+	}
+	return INVALID_ID;
+}
+
+/** Let an industry open, if there are too few. */
+void World::TryNewIndustry()
+{
+	this->PlanIndustries();
+	IndustryPlanner &p = this->industry_planner;
+	std::array<uint32_t, INDUSTRY_KINDS> lacking{};
+	int64_t missing = 0;
+	uint32_t total = 0;
+	for (size_t k = 0; k < INDUSTRY_KINDS; k++) {
+		const int64_t difference = static_cast<int64_t>(p.kinds[k].target) - this->CountIndustries(static_cast<IndustryKind>(k));
+		missing += difference;
+		if (p.kinds[k].wait > 0 || difference <= 0) continue;
+		lacking[k] = static_cast<uint32_t>(difference);
+		total += lacking[k];
+	}
+	if (!this->IsInRecession() && missing > 0 && total > 0) {
+		uint32_t dice = this->RandomBelow(total);
+		size_t k = 0;
+		while (dice >= lacking[k]) dice -= lacking[k++];
+		IndustryPlanner::Kind &kind = p.kinds[k];
+		if (this->PlaceIndustry(static_cast<IndustryKind>(k), 2000, 0) == INVALID_ID) {
+			kind.wait = kind.longest_wait + 1;
+			kind.longest_wait = std::min(1000u, kind.longest_wait + 2);
+		} else {
+			kind.longest_wait = std::max(kind.longest_wait / 2, 1u);
+		}
+	}
+	for (auto &k : p.kinds) {
+		if (k.wait > 0) k.wait--;
+	}
+}
+
+/** A few random changes a day, more on a bigger map. */
+void World::TickIndustryDay()
+{
+	IndustryPlanner &p = this->industry_planner;
+	const uint32_t units = static_cast<uint32_t>(this->land->Size().width * this->land->Size().height);
+	p.change_counter += std::max(1u, 65536 / 31 * units / NORMAL_MAP_UNITS);
+	const uint32_t changes = p.change_counter >> 16;
+	p.change_counter &= 0xFFFF;
+	if (changes == 0) return;
+
+	const uint32_t count = this->CountIndustries();
+	const uint32_t behind = (p.wanted >> 16) - std::min(p.wanted >> 16, count);
+	const uint32_t chance = std::min(9u, 3 + behind);
+	for (uint32_t i = 0; i < changes; i++) {
+		if (this->RandomBelow(100) < chance) {
+			if (this->settings.new_industries) this->TryNewIndustry();
+		} else if (!this->industries.empty()) {
+			const uint32_t index = this->RandomBelow(static_cast<uint32_t>(this->industries.size()));
+			if (!this->industries[index].closed && !this->industries[index].closing) this->ChangeIndustry(index, false);
+		}
+	}
+}
+
+void World::TickIndustryMonth()
+{
+	/* Three and a half more industries for every ten years on a map of normal size, if there was room for the last ones. */
+	const uint32_t units = static_cast<uint32_t>(this->land->Size().width * this->land->Size().height);
+	const uint32_t behind = 1 + std::min(99u, 3 * units / NORMAL_MAP_UNITS);
+	IndustryPlanner &p = this->industry_planner;
+	if (this->settings.new_industries && this->CountIndustries() + behind >= p.wanted >> 16) p.wanted += 0x38000 / 120 * units / NORMAL_MAP_UNITS;
+
+	for (uint32_t index = 0; index < this->industries.size(); index++) {
+		Industry &i = this->industries[index];
+		if (i.closed) continue;
+		if (std::any_of(i.outputs.begin(), i.outputs.end(), [](const IndustryStore &s) { return s.made > 0; })) i.last_worked = this->tick;
+		for (auto *stores : {&i.outputs, &i.inputs}) {
+			for (IndustryStore &s : *stores) {
+				s.last_made = std::exchange(s.made, 0);
+				s.last_moved = std::exchange(s.moved, 0);
+			}
+		}
+		if (i.closing) {
+			this->RemoveIndustry(index);
+		} else {
+			this->ChangeIndustry(index, true);
+		}
+	}
+}
+
+void World::TickIndustry(Industry &industry, uint32_t index)
+{
+	const IndustrySpec &spec = GetIndustrySpec(industry.kind);
+	auto store = [](std::vector<IndustryStore> &stores, CargoType cargo) -> IndustryStore & {
+		return *std::find_if(stores.begin(), stores.end(), [cargo](const IndustryStore &s) { return s.cargo == cargo; });
+	};
+	std::vector<FacilityID> stations;
+	for (const auto &[id, f] : this->facilities) {
+		if (Serves(*this, f, industry)) stations.push_back(id);
+	}
+
+	uint32_t made = 0;
+	for (IndustryStore &s : industry.outputs) {
+		if (s.rate == 0) continue;
+		const uint32_t capacity = StoreCapacity(s);
+		const uint32_t harvest = std::min(this->IsInRecession() ? (s.rate + 1) / 2 : s.rate, capacity - std::min(s.amount, capacity));
+		s.amount += harvest;
+		s.total += harvest;
+		s.made += harvest;
+		made += harvest;
+	}
+	uint32_t used = 0;
+	for (const IndustrySpec::Input &i : spec.inputs) {
+		IndustryStore &s = store(industry.inputs, i.cargo);
+		const uint32_t ground = std::min(s.amount, std::max(rules::MILL_SPEED, s.amount / 10));
+		s.amount -= ground;
+		s.total += ground;
+		s.made += ground;
+		used += ground;
+		if (i.result == CargoType::End) continue;
+		IndustryStore &result = store(industry.outputs, i.result);
+		const uint32_t product = ground * i.yield / 16;
+		const uint32_t kept = std::min(product, rules::STORE_CAPACITY - std::min(result.amount, rules::STORE_CAPACITY));
+		result.amount += kept;
+		result.total += product;
+		result.made += product;
+		this->wasted[i.result] += product - kept;
+	}
+
+	if (industry.IsSupplier()) {
+		if (industry.working && made == 0) {
+			/* On a big map, only industries with a station make news. */
+			if (!stations.empty()) this->AddIndustryNews(NewsType::FarmFull, index, industry.outputs[0].cargo);
+			industry.working = false;
+		} else if (std::any_of(industry.outputs.begin(), industry.outputs.end(), [](const IndustryStore &s) { return s.amount < StoreCapacity(s) / 2; })) {
+			industry.working = true;
+		}
+	} else if (industry.working != (used > 0)) {
+		/* Waiting for the next train is not news. An industry that nobody serves any more is. */
+		const bool served = std::any_of(this->trains.begin(), this->trains.end(), [&](const auto &t) {
+			return t.second.running && std::any_of(t.second.orders.begin(), t.second.orders.end(), [&](const Order &o) { return std::find(stations.begin(), stations.end(), o.station) != stations.end(); });
+		});
+		if (used > 0 || !served) {
+			industry.working = used > 0;
+			this->AddIndustryNews(industry.working ? NewsType::MillStarts : NewsType::MillStops, index, industry.inputs[0].cargo);
+		}
+	}
+
+	/* Cargo only comes to stations where a vehicle has called for it. What the carts take and the station does not get is lost. */
+	for (IndustryStore &s : industry.outputs) {
+		if (std::none_of(stations.begin(), stations.end(), [&](FacilityID id) { return this->facilities.at(id).Cargo(s.cargo).rated; })) continue;
+		const uint32_t taken = std::min(std::max(rules::CART_LOAD, 2 * s.rate), s.amount);
+		const uint32_t moved = this->MoveCargo(s.cargo, taken, stations, {SourceKind::Industry, index});
+		s.amount -= taken;
+		s.moved += moved;
+		this->wasted[s.cargo] += taken - moved;
+	}
+}
+
+void World::TickIndustries()
+{
+	if (this->tick % calendar::DAY == 0) this->TickIndustryDay();
+	if (this->tick % rules::INDUSTRY_TICKS != 0) return;
+	for (uint32_t i = 0; i < this->industries.size(); i++) {
+		if (!this->industries[i].closed) this->TickIndustry(this->industries[i], i);
+	}
+}
+
+CommandResult World::Run(const BuildIndustry &command, CompanyID company)
+{
+	if (!IsIndustryAvailable(*this, command.kind)) return {"This industry cannot be built here."};
+	const IndustrySpec &spec = GetIndustrySpec(command.kind);
+	if (spec.IsRaw() && this->settings.raw_industries != RawIndustryFunding::Fund) return {"Only industries that need supplies can be built."};
+	if (!(std::abs(command.pos.x) < 1e6 && std::abs(command.pos.z) < 1e6 && std::abs(command.heading) < 10)) return {"This is not on the map."};
+	const std::string error = CheckIndustrySite(*this, command.kind, command.pos, command.heading);
+	if (!error.empty()) return {error};
+	const Money cost = this->mode == GameMode::Creative ? 0 : IndustryPrice(*this, command.kind);
+	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
+	this->Book(company, LedgerKind::Property, -cost);
+	return {{}, cost, this->OpenIndustry(command.kind, command.pos, command.heading, company)};
+}
+
+CommandResult World::Run(const ProspectIndustry &command, CompanyID company)
+{
+	if (!IsIndustryAvailable(*this, command.kind) || !GetIndustrySpec(command.kind).IsRaw() || this->settings.raw_industries != RawIndustryFunding::Prospect) return {"Nobody can search for this."};
+	const Money cost = this->mode == GameMode::Creative ? 0 : IndustryPrice(*this, command.kind);
+	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
+	/* The search costs the same when nothing is found. */
+	this->Book(company, LedgerKind::Property, -cost);
+	if (this->Random() > GetIndustrySpec(command.kind).prospect_chance) return {{}, cost};
+	return {{}, cost, this->PlaceIndustry(command.kind, 5000, company)};
+}
+
+} // namespace rf

@@ -83,12 +83,19 @@ World::World(uint32_t seed, GameMode mode, MapSize size) :
 	locks(static_cast<size_t>(land->BlocksX()) * land->BlocksZ())
 {
 	this->companies.push_back({"River Bend Railway", START_MONEY});
+	this->buildings = this->land->Buildings();
 	this->LockBuildings();
-	const std::vector<Building> &buildings = this->Buildings();
-	for (uint32_t i = 0; i < buildings.size(); i++) {
-		if (buildings[i].kind == BuildingKind::Barn) this->industries.push_back(MakeIndustry(IndustryKind::Farm, i));
-		if (buildings[i].kind == BuildingKind::Mill) this->industries.push_back(MakeIndustry(IndustryKind::Mill, i));
+	std::map<std::string, std::vector<uint32_t>> by_place;
+	for (uint32_t i = 0; i < this->buildings.size(); i++) by_place[this->buildings[i].place].push_back(i);
+	for (uint32_t i = 0; i < this->buildings.size(); i++) {
+		const Building &b = this->buildings[i];
+		if (b.kind != BuildingKind::Barn && b.kind != BuildingKind::Mill) continue;
+		Industry industry = MakeIndustry(b.kind == BuildingKind::Barn ? IndustryKind::Farm : IndustryKind::Mill, i);
+		industry.pos = b.pos;
+		industry.buildings = by_place[b.place];
+		this->industries.push_back(std::move(industry));
 	}
+	this->industry_planner.wanted = static_cast<uint32_t>(this->industries.size()) << 16;
 }
 
 void World::ChangeLock(int x, int z, int change)
@@ -105,7 +112,7 @@ void World::ChangeLock(int x, int z, int change)
 
 void World::LockBuildings()
 {
-	for (const Building &b : this->Buildings()) {
+	for (const Building &b : this->buildings) {
 		const Vec2 along = FromHeading(b.heading);
 		const double reach = Length(b.half_size) + 3;
 		for (int z = static_cast<int>((b.pos.z - reach) / Terrain::SPACING); z <= (b.pos.z + reach) / Terrain::SPACING; z++) {
@@ -212,6 +219,7 @@ void World::ApplyEdit(const Edit &edit, bool forward)
 			for (const CargoPacket &p : c.packets) this->wasted[p.cargo] += p.amount;
 		}
 		this->facilities.erase(id);
+		this->DeleteNewsAbout(NewsLinkKind::Station, id);
 	}
 	for (const auto &[id, f] : forward ? edit.added_facilities : edit.removed_facilities) {
 		this->facilities.emplace(id, f);

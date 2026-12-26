@@ -9,19 +9,32 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 add_library(riverfold_sim STATIC
     src/sim/alignment.cpp
     src/sim/alignment.h
+    src/sim/calendar.h
     src/sim/cargo.cpp
     src/sim/cargo.h
     src/sim/cargo_income.cpp
     src/sim/cargo_income.h
     src/sim/economy.cpp
     src/sim/economy.h
+    src/sim/finance.cpp
+    src/sim/finance.h
+    src/sim/industry.cpp
+    src/sim/industry.h
+    src/sim/industry_sites.cpp
+    src/sim/industry_sites.h
+    src/sim/industry_types.h
     src/sim/land.cpp
     src/sim/land.h
+    src/sim/news.cpp
+    src/sim/news.h
     src/sim/operations.cpp
     src/sim/planner.cpp
     src/sim/planner.h
     src/sim/save.cpp
     src/sim/save.h
+    src/sim/save_mechanics.h
+    src/sim/settings.cpp
+    src/sim/settings.h
     src/sim/terrain.cpp
     src/sim/terrain.h
     src/sim/train.cpp
@@ -41,7 +54,7 @@ else()
 endif()
 
 enable_testing()
-add_executable(riverfold_tests tests/main.cpp tests/test.h tests/geometry_tests.cpp tests/map_tests.cpp tests/world_tests.cpp tests/income_tests.cpp tests/economy_tests.cpp)
+add_executable(riverfold_tests tests/main.cpp tests/test.h tests/geometry_tests.cpp tests/map_tests.cpp tests/world_tests.cpp tests/income_tests.cpp tests/economy_tests.cpp tests/mechanics_tests.cpp)
 target_link_libraries(riverfold_tests PRIVATE riverfold_sim)
 
 # The income test runs the original function, taken from the OpenTTD source in this repository.
@@ -59,7 +72,7 @@ math(EXPR income_end "${income_end} + 3")
 string(SUBSTRING "${economy_text}" 0 ${income_end} economy_text)
 file(CONFIGURE OUTPUT generated/openttd_income.inc CONTENT "${economy_text}" @ONLY)
 target_include_directories(riverfold_tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
-foreach(suite geometry map world income economy level)
+foreach(suite geometry map world income economy level mechanics)
     add_test(NAME riverfold_${suite} COMMAND riverfold_tests ${suite})
 endforeach()
 

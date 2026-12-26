@@ -12,6 +12,8 @@
 #define RIVERFOLD_SIM_ECONOMY_H
 
 #include "cargo.h"
+#include "industry.h"
+#include "news.h"
 #include "planner.h"
 
 #include <optional>
@@ -44,7 +46,7 @@ namespace rules {
 	constexpr uint32_t STORE_CAPACITY = 500;   ///< Of an industry, for each cargo that it makes.
 	constexpr uint32_t INDUSTRY_TICKS = 100;   ///< Steps between two harvests or two loads of the millstones.
 	constexpr uint32_t STORE_START = 200;      ///< In the stores of a new map.
-	constexpr uint32_t CART_LOAD = 30;         ///< What carts take from an industry in each of those periods.
+	constexpr uint32_t CART_LOAD = 30;         ///< What carts take from an industry in each of those periods, or twice what it makes if that is more.
 	constexpr uint32_t MILL_SPEED = 8;         ///< Tonnes in each of those periods, or a tenth of the stock if that is more.
 	constexpr uint32_t MILL_CAPACITY = 600;
 	constexpr uint32_t LOAD_TICKS = 4;         ///< Steps to load or unload LOAD_AMOUNT.
@@ -61,7 +63,14 @@ enum class GameMode : uint8_t {
 	Creative, ///< Building is possible without money, and there is a free test train.
 };
 
-enum class LedgerKind : uint8_t { Construction, Vehicles, RunningCosts, Maintenance, CargoIncome, End };
+/** Saved games hold these numbers, so add new kinds at the end. */
+enum class LedgerKind : uint8_t {
+	Construction, Vehicles, RunningCosts, Maintenance, CargoIncome,
+	LoanInterest,
+	Property, ///< Industries and the headquarters.
+	Other,    ///< Gifts, bribes and the like.
+	End
+};
 
 /** One payment for cargo. */
 struct Delivery {
@@ -131,65 +140,6 @@ struct FacilityPlan {
 	Money total = 0;
 	std::string serves; ///< In words, what the station is good for.
 };
-
-enum class IndustryKind : uint8_t { Farm, Mill, End };
-
-/** What an industry does. New kinds only need a row in the table. */
-struct IndustrySpec {
-	struct Output {
-		CargoType cargo;
-		uint32_t rate; ///< Units in each period of rules::INDUSTRY_TICKS, for an industry that needs no supplies.
-	};
-	struct Input {
-		CargoType cargo;
-		CargoType result;
-		uint32_t yield; ///< Units of the result, for each 16 units that are used.
-	};
-	const char *name;
-	std::vector<Output> outputs;
-	std::vector<Input> inputs;
-};
-
-const IndustrySpec &GetIndustrySpec(IndustryKind kind);
-
-/** One kind of cargo that an industry keeps. */
-struct IndustryStore {
-	CargoType cargo = CargoType::Grain;
-	uint32_t amount = 0;
-	uint32_t total = 0; ///< Ever made, or ever used for a supply.
-	uint32_t made = 0, moved = 0;           ///< In this month.
-	uint32_t last_made = 0, last_moved = 0; ///< In the previous month.
-};
-
-/** A business with its own stock. */
-struct Industry {
-	IndustryKind kind = IndustryKind::Farm;
-	uint32_t building = 0; ///< In World::Buildings().
-	std::vector<IndustryStore> outputs;
-	std::vector<IndustryStore> inputs;
-	bool working = false;
-
-	const IndustryStore *Output(CargoType cargo) const;
-	const IndustryStore *Input(CargoType cargo) const;
-	bool IsSupplier() const { return this->inputs.empty(); }
-};
-
-/** A new industry with empty or partly filled stores. */
-Industry MakeIndustry(IndustryKind kind, uint32_t building);
-
-enum class NewsType : uint8_t { FirstTrain, FirstDelivery, MillStarts, MillStops, FarmFull, NoRoute, InDebt, End };
-
-struct NewsItem {
-	uint64_t tick = 0;
-	NewsType type = NewsType::FirstTrain;
-	CompanyID company = 0; ///< 0 when it is not about a company.
-	std::string place;     ///< Name of the station or business.
-	Money amount = 0;
-	CargoType cargo = CargoType::Grain;
-};
-
-/** Headline of a news item. */
-std::string NewsText(const World &world, const NewsItem &item);
 
 /** Check a station or depot, and work out its price. */
 FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, CompanyID company = FIRST_COMPANY);

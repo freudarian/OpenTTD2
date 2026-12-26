@@ -46,7 +46,27 @@ struct Tree {
 /** Number of a tree: 256 times its block, plus its place in the list of that block. */
 using TreeID = uint32_t;
 
-enum class BuildingKind : uint8_t { House, Mill, Barn, Silo, Warehouse };
+/** Saved games hold these numbers, so add new kinds at the end. */
+enum class BuildingKind : uint8_t {
+	House, Mill, Barn, Silo, Warehouse,
+	/* Parts of industries. */
+	Hall,         ///< Long hall with a saw-tooth roof.
+	Shed,         ///< Low and simple, for machines or tools.
+	Headframe,    ///< Tower with a wheel above the shaft of a mine.
+	Heap,         ///< Coal, ore or slag.
+	Chimney,
+	CoolingTower,
+	Tank,         ///< Round and low.
+	Column,       ///< Thin and high, as in a refinery.
+	Furnace,      ///< Blast furnace.
+	PumpJack,     ///< Nodding pump above an oil well.
+	LogPile,
+	Cabin,        ///< Of foresters.
+	RigPlatform,  ///< Stands in the sea.
+	Bank,
+	Headquarters, ///< Of a company. The height tells how far it has grown.
+	End
+};
 
 struct Building {
 	BuildingKind kind;

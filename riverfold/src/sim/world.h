@@ -10,7 +10,9 @@
 #ifndef RIVERFOLD_SIM_WORLD_H
 #define RIVERFOLD_SIM_WORLD_H
 
+#include "finance.h"
 #include "planner.h"
+#include "settings.h"
 #include "terrain.h"
 #include "train.h"
 
@@ -53,10 +55,14 @@ struct SetOrders { TrainID train; std::vector<Order> orders; };
 struct SkipOrder { TrainID train; };
 struct SendToDepot { TrainID train; };
 struct FoundCompany { std::string name; };
+struct BuildIndustry { IndustryKind kind; Vec2 pos; double heading; };
+struct ProspectIndustry { IndustryKind kind; }; ///< Pay for a search, which may find a place anywhere on the map, or nothing.
+struct ChangeSetting { SettingID setting; int64_t value; };
 struct UndoEdit {};
 struct RedoEdit {};
 using Command = std::variant<BuildTrack, TerrainBrush, DemolishTrack, PlaceTrain, RemoveTrain, SetTrainRunning,
-	BuildFacility, DemolishFacility, BuyTrain, SellTrain, SetOrders, SkipOrder, SendToDepot, FoundCompany, UndoEdit, RedoEdit>;
+	BuildFacility, DemolishFacility, BuyTrain, SellTrain, SetOrders, SkipOrder, SendToDepot, FoundCompany, UndoEdit, RedoEdit,
+	BuildIndustry, ProspectIndustry, ChangeSetting>;
 
 struct CommandResult {
 	std::string error; ///< Empty when the command succeeded.
@@ -94,7 +100,8 @@ public:
 	static constexpr double WATER_LEVEL = Land::WATER_LEVEL;
 	static constexpr double RIVER_HALF_WIDTH = Land::RIVER_HALF_WIDTH;
 	static constexpr Money START_MONEY = 3000000;
-	static constexpr size_t MAX_NEWS = 40;
+	static constexpr size_t MAX_NEWS = 1024;
+	static constexpr size_t MIN_NEWS = 30; ///< The latest items stay, however old they are.
 	static constexpr size_t MAX_DELIVERIES = 20;
 
 	/** Make a map with the River Bend in the middle. */
@@ -149,7 +156,16 @@ public:
 			if (this->IsStanding(block * 256 + i)) func(block * 256 + i, land_block->trees[i]);
 		}
 	}
-	const std::vector<Building> &Buildings() const { return this->land->Buildings(); }
+	/** All buildings: first those of the land, then those that were added. A building that is gone lies far outside the map. */
+	const std::vector<Building> &Buildings() const { return this->buildings; }
+	const GameSettings &Settings() const { return this->settings; }
+	Date Today() const { return DateOf(this->tick, this->settings.start_year); }
+	const EconomyState &Economy() const { return this->economy; }
+	bool IsInRecession() const { return this->economy.months_to_change <= 0; }
+	/** A price in the money of today. */
+	Money Inflated(Money price) const { return this->economy.prices == EconomyState::ONE ? price : static_cast<Money>(price * static_cast<double>(this->economy.prices) / EconomyState::ONE); }
+	uint32_t CountIndustries(IndustryKind kind = IndustryKind::End) const; ///< That are open. IndustryKind::End counts all kinds.
+	uint8_t ServedBy(const Industry &industry) const; ///< Companies with trains for it: bit 0 for company 1, and so on.
 	uint32_t Revision() const { return this->revision; } ///< Goes up when tracks or trees change.
 
 	/** Does the sample carry a track or building? */
@@ -177,6 +193,7 @@ public:
 
 private:
 	friend struct SaveAccess;
+	friend struct MechanicsAccess;
 
 	/** Something that can be undone. */
 	struct Edit {
@@ -200,6 +217,10 @@ private:
 	std::map<FacilityID, Facility> facilities;
 	std::vector<Industry> industries;
 	std::vector<NewsItem> news;
+	std::vector<Building> buildings;
+	GameSettings settings;
+	EconomyState economy;
+	IndustryPlanner industry_planner;
 	CargoAmounts wasted;
 	std::shared_ptr<const Land> land;
 	Terrain terrain;
@@ -227,12 +248,29 @@ private:
 	Company &Owner(CompanyID company) { return this->companies.at(company - 1u); }
 	void Book(CompanyID company, LedgerKind kind, Money amount);
 	void AddNews(NewsType type, CompanyID company, std::string place, Money amount = 0, CargoType cargo = CargoType::Grain);
+	void AddNews(NewsItem item);
+	void LinkNews(const Train &train, FacilityID station);
+	void DeleteNewsAbout(NewsLinkKind kind, uint32_t id);
+	void TickNewsDay();
 	Train *OwnTrain(TrainID id, CompanyID company);
 	uint32_t Random();
+	uint32_t RandomBelow(uint32_t limit) { return static_cast<uint32_t>(uint64_t{this->Random()} * limit >> 32); }
 	uint32_t MoveCargo(CargoType cargo, uint32_t amount, const std::vector<FacilityID> &stations, CargoSource source);
 	void TickRatings();
 	void TickIndustry(Industry &industry, uint32_t index);
 	void TickIndustries();
+	void ChangeBuildingLocks(const Building &building, int change);
+	uint32_t AddBuilding(Building building);
+	void RemoveBuilding(uint32_t index);
+	uint32_t OpenIndustry(IndustryKind kind, Vec2 pos, double heading, CompanyID founder);
+	void RemoveIndustry(uint32_t index);
+	void AddIndustryNews(NewsType type, uint32_t index, CargoType cargo, int32_t value = 0);
+	void ChangeIndustry(uint32_t index, bool monthly);
+	void PlanIndustries();
+	uint32_t PlaceIndustry(IndustryKind kind, uint32_t tries, CompanyID founder);
+	void TryNewIndustry();
+	void TickIndustryDay();
+	void TickIndustryMonth();
 	void TickMonth();
 	void TickTrain(Train &train);
 	void Arrive(Train &train, FacilityID id);
@@ -255,6 +293,9 @@ private:
 	CommandResult Run(const FoundCompany &command, CompanyID company);
 	CommandResult Run(const UndoEdit &command, CompanyID company);
 	CommandResult Run(const RedoEdit &command, CompanyID company);
+	CommandResult Run(const BuildIndustry &command, CompanyID company);
+	CommandResult Run(const ProspectIndustry &command, CompanyID company);
+	CommandResult Run(const ChangeSetting &command, CompanyID company);
 };
 
 } // namespace rf

@@ -8,6 +8,7 @@
 /** @file save.cpp Implementation of saving and loading. */
 
 #include "save.h"
+#include "save_mechanics.h"
 
 #include <array>
 #include <cstring>
@@ -216,7 +217,7 @@ struct SaveAccess {
 		for (Company &c : w.companies) {
 			io(c.name);
 			io(c.money);
-			for (Money &total : c.totals) io(total);
+			for (size_t i = 0; i < (io.version >= 8 ? c.totals.size() : 5); i++) io(c.totals[i]);
 			c.deliveries.resize(io.Count(c.deliveries.size()));
 			for (Delivery &d : c.deliveries) {
 				io(d.tick);
@@ -447,6 +448,7 @@ struct SaveAccess {
 			io(id);
 			TrainState(io, train);
 		}
+		MechanicsAccess::State(io, w);
 		return std::move(io.data);
 	}
 
@@ -563,7 +565,8 @@ struct SaveAccess {
 				TrainState(io, w->trains[id]);
 			}
 		}
-		if (!io.Succeeded() || !IsSane(*w)) return nullptr;
+		if (!io.Failed()) MechanicsAccess::State(io, *w);
+		if (!io.Succeeded() || !IsSane(*w) || !MechanicsAccess::IsSane(*w)) return nullptr;
 		w->revision++;
 		return w;
 	}
