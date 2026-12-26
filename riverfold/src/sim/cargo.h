@@ -111,8 +111,11 @@ struct StationCargo {
 	uint32_t Waiting() const { return CountCargo(this->packets); }
 };
 
-/** Rating that the service of the last period deserves. The real rating moves towards it in small steps. */
-int DeservedRating(const StationCargo &cargo);
+/**
+ * Rating that the service of the last period deserves. The real rating moves towards it in small steps.
+ * @param by_ship A ship loaded here last. People wait four times as long for those.
+ */
+int DeservedRating(const StationCargo &cargo, bool by_ship = false);
 
 } // namespace rf
 

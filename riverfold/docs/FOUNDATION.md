@@ -26,7 +26,7 @@ Riverfold itself is available under the GNU General Public License version 2, li
 | Months and running costs | Adapted: a month is one minute | Costs must be visible within a short session | `economy` |
 | News (`src/news_gui.cpp`) | Adapted: the same groups and ages, links to a train, station, industry or company, and no news about things that are gone. The texts are new | A click on the news must always lead somewhere | `mechanics`, and the playthrough |
 | Levelling for stations (autoslope and foundations, `src/autoslope.h`) | Adapted: a platform on a climb of up to 3% is levelled to 1% or less, with ramps of up to 4% beside it | Track is not on tiles, so the rails and the earth change together | `level` checks the rails, the ground, joints, undo and a loaded save |
-| Station ratings (`UpdateStationRating`, `MoveGoodsToStation`, `src/station_cmd.cpp`) | Adapted: the same points, steps, sharing and losses. Statues and ships come later | Good service must pay off. A period is 100 steps instead of 185 ticks, as for the age of cargo | `economy` checks the points, and a farm that loses its train |
+| Station ratings (`UpdateStationRating`, `MoveGoodsToStation`, `src/station_cmd.cpp`) | Adapted: the same points, steps, sharing and losses, also the longer patience for ships | Good service must pay off. A period is 100 steps instead of 185 ticks, as for the age of cargo | `economy` checks the points, and a farm that loses its train |
 | Kinds of cargo (`src/table/cargo_const.h`) | Adapted: `src/sim/cargo.h` has the same payments, weights and effects on towns | Passengers, mail and goods work the same way as grain | `income`, `economy` |
 | Industries (`src/table/build_industry.h`) | Adapted: `GetIndustrySpec` is a table of what each kind makes and uses | A new industry is one row. The mill turns grain into food, which towns will want | `economy` counts grain and food |
 | Finding a way (YAPF, `src/pathfinder/yapf`) | Adapted in `src/sim/movement.cpp`: the cheapest way, with the same extra costs for stations, busy track, slopes and path signals from behind | Trains must choose by themselves, on tracks of any shape | `rail`, and the playthrough |
@@ -53,6 +53,9 @@ Riverfold itself is available under the GNU General Public License version 2, li
 | Houses (`src/table/town_land.h`) | Adapted: people, mail, years, zones and acceptance are the same, and sizes and names are new | These numbers balance the game | `town` |
 | Buses and trucks (`src/roadveh_cmd.cpp`, `src/table/engines.h`) | Adapted in `src/sim/road_vehicle.cpp`: queues, overtaking, giving way, breakdowns and accidents at level crossings. The numbers of the models are the same, and the names are new | Vehicles move freely along curved streets, so distances take the place of tiles | `traffic` checks that no two vehicles are in the same place |
 | Finding a way on roads (`src/pathfinder/yapf/yapf_road.cpp`) | Adapted: the cheapest way, with the same extra costs for curves, slopes, crossings and stops on the way | Drivers must choose by themselves | `traffic` |
+| Ships, docks, ship depots and buoys (`src/ship_cmd.cpp`, `CmdBuildDock`, `src/table/engines.h`) | Adapted in `src/sim/ship.cpp` and `src/sim/dock.cpp`: orders, buoys, refits, services and fewer breakdowns than on land. The numbers of the models are the same, and the names are new. Docks at oil rigs belong to the company that builds them | Ships turn and sail in any direction | `ship` |
+| Finding a way over water (`src/pathfinder/water_regions.cpp`, `yapf_ship.cpp`) | Adapted in `src/sim/water.cpp`: first over blocks of 16 by 16 squares, then over squares of 16 m, and then in straight lines with round corners | A way over a large map must be found within one step | `ship` compares with the shortest way, and measures the time |
+| Canals, locks and aqueducts (`src/water_cmd.cpp`) | Replaced by free curves in `src/sim/canal.cpp`. The planner chooses the height of the water, the locks and the aqueducts so that they cost the least. A lock lifts ships by up to 8 m, one level of OpenTTD | A canal must follow the land without single tiles | `ship` sails over a hill |
 
 No code in Riverfold calls into the OpenTTD program, and no graphics, sounds or town names of the original game are used. The tables with town names come from OpenTTD, and are under the same licence as Riverfold. All models, textures and texts are made by the code in `src/app`.
 
@@ -149,12 +152,12 @@ There is no sound yet. The plan:
 
 ## Known limits
 
-- Trains cannot crash into each other yet, because nothing lets them pass a red signal. Breakdowns, and ignoring signals, come later.
+- Trains only crash into each other after a player sends one past a red signal. In OpenTTD they also do so when a player changes the track under a reservation. Here that is refused.
 - On a single track without a loop, trains that come from both sides wait for each other until the player helps.
 - A station has one platform.
 - The playthrough replaces the mouse and keyboard inside the program. The physical devices are not part of that test.
 - Hardware ray tracing is not used and not tested. That is part of milestone 4.
-- A switch cannot stand on a bridge or in a tunnel. Slip switches do not exist.
+- A switch cannot stand on a bridge or in a tunnel. A slip needs tracks that cross at 45 degrees or less, and curves of at least 120 m.
 - The game with 1440p graphics is measured by `tools/playtest.cmd`. On an RTX 5060 Ti, the overview of the whole valley took 12 ms for each frame, and a view near the ground 8 ms.
 
 ## Icons
@@ -163,7 +166,7 @@ The icons in `src/app/icons.cpp` are new drawings, made by the game for the pixe
 
 ## Vehicles
 
-- `vehicle_models.h` has the table of everything that can be bought, and `VehicleModel`: how far a model is in this game, and how reliable. The numbers follow `src/table/engines.h` and `src/engine.cpp` of OpenTTD. The Kestrel and all wagons are always for sale. Electric locomotives wait for overhead wires (`VehicleSpec::HasTrack`). Each climate has its own locomotives, and wagons and trucks for the cargo that it has (`VehicleSpec::IsSoldIn`, `ClimatesWith`).
+- `vehicle_models.h` has the table of everything that can be bought, and `VehicleModel`: how far a model is in this game, and how reliable. The numbers follow `src/table/engines.h` and `src/engine.cpp` of OpenTTD. The Kestrel and all wagons are always for sale. Electric locomotives need overhead wires (`VehicleSpec::IsElectric`). Each climate has its own locomotives, and wagons and trucks for the cargo that it has (`VehicleSpec::IsSoldIn`, `ClimatesWith`).
 - `vehicle_life.h` has the rules for one vehicle: ageing, wear, breakdowns and services. Trains and road vehicles share them.
 - A train is changed in a depot, where it also gets its service, renewal and replacement (`World::EnterDepot`). A train that needs a service goes to a depot when it leaves a station, if that is not far out of its way. The later the service is, the further it goes.
 
@@ -194,6 +197,22 @@ The icons in `src/app/icons.cpp` are new drawings, made by the game for the pixe
 A road can be one-way (`Road::one_way`, set with `SetRoadDirection`). Vehicles only turn around against that direction at a dead end. `DriveLeft` moves all traffic to the other side of the road, while there are no vehicles.
 
 Tram tracks lie in a road (`Road::tram`), and stops and depots beside it then also serve trams. `SetTramTracks` lays or removes them, also in the streets of a town, and `RoadDraft::tram` builds a road with them. A tram is a `RoadVehicle` with `IsTram()`: it stays on the tracks, does not overtake, and only turns around where the tracks end. Long vehicles consist of parts that bend, and `PartsOf` gives the place of each. OpenTTD only has trams in add-ons, so the models and their values are our own.
+
+## Overhead wires, slips and crashes
+
+- Overhead wires belong to a track (`TrackDraft::wires`), and `SetWires` adds or removes them later, also for all connected track. The prices follow `RailConvertCost` in `src/rail.h` of OpenTTD: track with wires costs one and a half times as much. A train with only electric locomotives looks for a way with wires. One that also has another locomotive can go everywhere, with less power where there are no wires. `World::HasPower` says if a train can leave. With the setting `overhead_wires` off, electric locomotives go everywhere, like `disable_elrails` in OpenTTD.
+- `RefitVehicles` makes a vehicle in a depot ready for another cargo, and `Order::refit` does it at each visit. `CanRefit` follows `CalculateRefitMasks` in `src/newgrf.cpp`: locomotives with room for something, and ships. Wagons and trucks keep the cargo that they are made for.
+- `BuildSlip` connects two tracks that cross, at one side or both. `PlanSlip` gives the curves for a preview. Switches close to a crossing count as a part of it, so no train waits where another one passes.
+- `PassRedSignal` sends a train to the next signal whatever is on the way, like `force_proceed` in `src/train_cmd.cpp`. Only such a train (`Train::unprotected`) can hit another one. As in `CheckTrainCollision` and `HandleCrashedTrain`, both stop as wrecks (`Train::wreck_ticks`) and disappear vehicle by vehicle, people die, and stations nearby lose a part of their rating.
+
+## Ships and canals
+
+- `World::Water()` knows where ships fit: natural water with 9 m free at each side, in squares of 16 m. `World::FindWaterPath` gives the way as points. Two points above each other are a lock. Water that falls more than 0.3 m from one square to the next stops ships, so rapids do.
+- `BuildFacility` builds docks, ship depots and buoys, with only `FacilityDraft::kind` and `pos`. `Facility::berth` is where the ship lies. A dock joins a station like a platform does, and takes every cargo from 250 m around. Nobody owns a buoy.
+- `BuyShip`, `RefitShip` (the same as `RefitVehicles`) and the commands for all vehicles control ships. `World::Ships()` has their place, heading and way, and `DescribeShip` says what they do. `Ship::place.level` is the height of the water below them, also in a lock.
+- `BuildCanal` takes the points of a curve. Its ends connect to water within 40 m, or to a canal within 24 m. `PlanCanal` shows it before. In `Canal::shape`, a bridge is an aqueduct. `Canal::locks` has the place of each lock, with the level at both sides. `World::WaterHeight` and `World::IsRiver` know canals too.
+- Canals may be used by all companies. A road or track crosses one on a bridge, 4 m above the water. An aqueduct leads over a road or track only where the land at both sides is high enough, as in OpenTTD.
+- Left out: water that floods low land, because players cannot dig below the sea.
 
 ## Town tools and settings
 

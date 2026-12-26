@@ -63,12 +63,13 @@ enum class NewsType : uint8_t {
 	FirstBus, FirstTruck, ///< Of item.company, at the stop item.place.
 	RoadVehicleHit,     ///< A train hit item.place. value is the number of people.
 	UfoHitsVehicle,     ///< The same for an UFO.
+	FirstShip,          ///< Of item.company, at the dock item.place.
 	RefitFailed,        ///< item.place stays in the depot, because its order to refit was not possible.
 	TrainsCollide,      ///< item.place of item.company and item.place2. value is the number of people.
 	End
 };
 
-enum class NewsLinkKind : uint8_t { None, Train, Station, Industry, Town, Company, Place, RoadVehicle, End };
+enum class NewsLinkKind : uint8_t { None, Train, Station, Industry, Town, Company, Place, RoadVehicle, Ship, End };
 
 /** What a news item is about. A click on the news goes there. */
 struct NewsLink {

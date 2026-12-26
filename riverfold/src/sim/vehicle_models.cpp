@@ -120,13 +120,15 @@ const VehicleSpec &GetVehicleSpec(VehicleKind kind)
 	/* The road vehicles stand between the trains in two places. */
 	constexpr size_t ROAD_KINDS = static_cast<size_t>(AFTER_ROAD_KINDS) - static_cast<size_t>(FIRST_ROAD_KIND);
 	constexpr size_t LATER_KINDS = static_cast<size_t>(FIRST_LAST_TRAIN) - static_cast<size_t>(FIRST_LATER_TRUCK);
-	static_assert(std::size(specs) == VEHICLE_KINDS - ROAD_KINDS - LATER_KINDS);
+	static_assert(std::size(specs) == static_cast<size_t>(FIRST_SHIP) - ROAD_KINDS - LATER_KINDS);
 	if (IsRoadVehicle(kind)) return GetRoadVehicleSpec(kind);
+	if (IsShip(kind)) return GetShipSpec(kind);
 	return specs[static_cast<size_t>(kind) - (kind < AFTER_ROAD_KINDS ? 0 : ROAD_KINDS) - (kind < FIRST_LAST_TRAIN ? 0 : LATER_KINDS)];
 }
 
 bool CanRefit(VehicleKind kind, CargoType cargo, Climate climate)
 {
+	if (IsShip(kind)) return CanRefitShip(kind, cargo, climate);
 	const VehicleSpec &spec = GetVehicleSpec(kind);
 	return !IsRoadVehicle(kind) && spec.IsEngine() && spec.capacity > 0 && cargo < CargoType::End && (ClimatesWith(cargo) & ClimateBit(climate)) != 0;
 }
@@ -135,7 +137,7 @@ bool CanRefit(VehicleKind kind, CargoType cargo, Climate climate)
 uint32_t CapacityFor(VehicleKind kind, CargoType cargo)
 {
 	const VehicleSpec &spec = GetVehicleSpec(kind);
-	if (cargo == spec.cargo) return spec.capacity;
+	if (cargo == spec.cargo || IsShip(kind)) return spec.capacity;
 	const uint32_t normal = CargoPerPlace(spec.cargo);
 	return (spec.capacity * CargoPerPlace(cargo) + normal / 2) / normal;
 }

@@ -61,9 +61,10 @@ std::string NewsText(const World &world, const NewsItem &item)
 		case NewsType::FarmFull:
 			if (HasFields(item.industry)) return "The barns of " + item.place + " are full. The harvest waits for transport.";
 			return "There is no more room for " + cargo + " at " + item.place + ". It waits for transport.";
-		case NewsType::NoRoute: return (item.link.kind == NewsLinkKind::RoadVehicle ? "A driver of " : "A train of ") + company + " finds no way to " + item.place + ".";
+		case NewsType::NoRoute: return (item.link.kind == NewsLinkKind::RoadVehicle ? "A driver of " : item.link.kind == NewsLinkKind::Ship ? "A captain of " : "A train of ") + company + " finds no way to " + item.place + ".";
 		case NewsType::FirstBus: return "The whole street waves as the first bus of " + company + " stops at " + item.place + "!";
 		case NewsType::FirstTruck: return "The first truck of " + company + " rolls into " + item.place + "!";
+		case NewsType::FirstShip: return "Flags and brass bands on the quay: the first ship of " + company + " moors at " + item.place + "!";
 		case NewsType::UfoHitsVehicle: return "An UFO destroys " + item.place + " of " + company + "!";
 		case NewsType::TrainsCollide: return item.place + " and " + item.place2 + " of " + company + " collide! " + std::to_string(item.value) + " people do not survive.";
 		case NewsType::RoadVehicleHit: return "A train hits " + item.place + " of " + company + " on a level crossing. " + (item.value == 1 ? "The driver does not survive." : std::to_string(item.value) + " people do not survive.");
@@ -107,7 +108,7 @@ std::string NewsText(const World &world, const NewsItem &item)
 		case NewsType::RoadWorks: return "Traffic chaos in " + item.place + "! " + company + " pays for half a year of road works.";
 		case NewsType::ExclusiveRights: return item.place + " signs with " + company + ": for one year, nobody else may carry its passengers and cargo.";
 		case NewsType::PreviewOffered: return "The builders of the " + item.place + " offer it to " + company + " a year before anyone else.";
-		case NewsType::NewModel: return "New on the rails: the " + item.place + " is now for sale!";
+		case NewsType::NewModel: return (IsShip(static_cast<VehicleKind>(item.value)) ? "Fresh from the shipyard: the " : IsRoadVehicle(static_cast<VehicleKind>(item.value)) ? "New on the road: the " : "New on the rails: the ") + item.place + " is now for sale!";
 		case NewsType::TrainOld: return item.place + (item.value == 0 ? " is getting old." : item.value == 1 ? " is old, and will break down more often." : " is very old, and needs to be replaced urgently.");
 		case NewsType::RenewalFailed: {
 			static const char *const reasons[] = {" is no longer for sale.", " would make the train too long.", " costs too much now.", " needs overhead wires over the depot."};
@@ -135,6 +136,7 @@ NewsGroup GetNewsGroup(const NewsItem &item, uint8_t viewer)
 		case NewsType::RoadVehicleHit: return item.company == viewer ? NewsGroup::Accident : NewsGroup::AccidentOther;
 		case NewsType::FirstBus:
 		case NewsType::FirstTruck:
+		case NewsType::FirstShip:
 		case NewsType::FirstTrain: return item.company == viewer ? NewsGroup::ArrivalOwn : NewsGroup::ArrivalOther;
 		case NewsType::FirstDelivery:
 		case NewsType::RoadWorks:
@@ -212,12 +214,18 @@ void World::AddNews(NewsType type, CompanyID company, std::string place, Money a
 	this->AddNews(NewsItem{this->tick, type, company, std::move(place), amount, cargo});
 }
 
+/** Link to a train, bus, truck or ship. */
+NewsLink World::LinkTo(TrainID vehicle) const
+{
+	return {this->road_vehicles.contains(vehicle) ? NewsLinkKind::RoadVehicle : this->ships.contains(vehicle) ? NewsLinkKind::Ship : NewsLinkKind::Train, vehicle, {}};
+}
+
 /** Let a click on the latest news go to a vehicle or a station. */
 void World::LinkNews(const Carrier &carrier, FacilityID station)
 {
 	NewsLink to_vehicle;
 	for (const auto &[id, c] : this->Carriers()) {
-		if (c == &carrier) to_vehicle = {this->road_vehicles.contains(id) ? NewsLinkKind::RoadVehicle : NewsLinkKind::Train, id, {}};
+		if (c == &carrier) to_vehicle = this->LinkTo(id);
 	}
 	const NewsLink to_station{NewsLinkKind::Station, station, this->facilities.at(station).pos};
 	NewsItem &item = this->news.back();

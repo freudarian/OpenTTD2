@@ -77,13 +77,13 @@ private:
 	struct TownCell {
 		uint64_t state = 0;
 		bool simple = false;
-		bool with_houses = false; ///< As part of the square. Otherwise the quarters have them.
+		bool with_houses = false; ///< As part of the square. Otherwise the pieces have them.
 		std::vector<wi::ecs::Entity> entities;
-		struct Quarter {
+		struct Piece {
 			int detail = 0; ///< 0: nothing, 1: middle, 2: near.
 			uint64_t state = 0;
 			wi::ecs::Entity houses = wi::ecs::INVALID_ENTITY;
-		} quarters[4];
+		} pieces[TOWN_PARTS * TOWN_PARTS];
 	};
 	struct BuildingView {
 		std::vector<wi::ecs::Entity> entities;

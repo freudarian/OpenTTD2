@@ -75,6 +75,8 @@ struct GameSettings {
 	CouncilMood councils = CouncilMood::Lenient;
 	bool town_streets = true;     ///< Do towns build streets of their own?
 	bool town_crossings = true;   ///< May they cross tracks at the same height?
+	bool stops_on_town_roads = true; ///< Can companies build stops along the streets of towns?
+	bool stops_on_competitor_roads = true;
 	bool cross_competitors = true; ///< May companies build level crossings with each other's tracks and roads?
 	TownFounding found_towns = TownFounding::No; ///< By companies. In Creative mode it is always possible.
 	HousePlacing place_houses = HousePlacing::No; ///< The same for single houses.
@@ -93,6 +95,7 @@ struct GameSettings {
 	uint8_t feeder_share = 75;      ///< Per cent of the income of a leg that a vehicle gets when it transfers cargo.
 	uint16_t max_trains = 500;      ///< Of each company.
 	uint16_t max_road_vehicles = 500;
+	uint16_t max_ships = 300;
 	bool service_without_breakdowns = false; ///< Do vehicles visit depots for a service when nothing ever breaks down?
 	bool improved_loading = true;   ///< Do vehicles that came first get the cargo first?
 	uint8_t station_spread = 12;    ///< Tiles of 16 metres.
@@ -108,7 +111,7 @@ enum class SettingID : uint8_t {
 	Breakdowns, NeverExpire, Disasters, EndYear, CostlyNetworks, InfiniteMoney,
 	TownGrowth, Councils, TownStreets, TownCrossings, CrossCompetitors, FoundTowns, PlaceHouses, Bribes, ExclusiveRights, PayForBuildings, PayForRoadWorks, DriveLeft,
 	ConstructionCosts, RunningCosts, TownCargo, IndustryCargo, CargoAging, FeederShare, MaxTrains, MaxRoadVehicles, ServiceWithoutBreakdowns, ImprovedLoading, StationSpread, FreightWeight,
-	SeveralIndustries, OnlyRawIndustries, TreesSpread, TownCargoMode, OverheadWires, End
+	SeveralIndustries, OnlyRawIndustries, TreesSpread, TownCargoMode, MaxShips, StopsOnTownRoads, StopsOnCompetitorRoads, OverheadWires, End
 };
 
 /** Set a value. @return False if it is out of range. */

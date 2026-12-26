@@ -180,7 +180,7 @@ void World::TickFinanceDay()
 NetworkCosts World::GetNetworkCosts(CompanyID company) const
 {
 	constexpr double PIECE = scale::METRES_PER_TILE;
-	constexpr double RAIL = 10.0 * 8 / 2048, SIGNAL = 10.0 * 15 / 256, ROAD = 10.0 * 16 / 4096, STATION = 100.0 / 128;
+	constexpr double RAIL = 10.0 * 8 / 2048, SIGNAL = 10.0 * 15 / 256, ROAD = 10.0 * 16 / 4096, WATER = 10.0 * 8 / 2048, STATION = 100.0 / 128;
 	constexpr uint32_t STATION_PIECES = 5, STRUCTURE_FACTOR = 4;
 	auto pieces = [](double length, const std::vector<StructureSpan> &spans) {
 		double metres = length;
@@ -207,8 +207,13 @@ NetworkCosts World::GetNetworkCosts(CompanyID company) const
 	}
 	for (const auto &[id, f] : this->facilities) {
 		if (f.owner == company && f.kind == FacilityKind::Depot && this->sections.at(f.section).HasWires()) n.wire_pieces++;
-		if (f.owner == company) (f.TakesCargo() ? n.station_pieces : f.IsOnRoad() ? n.road_pieces : n.track_pieces) += f.kind == FacilityKind::Station ? STATION_PIECES : f.kind == FacilityKind::RoadDepot ? 2 : 1;
+		if (f.owner == company && f.kind == FacilityKind::ShipDepot) n.canal_pieces += 2;
+		if (f.owner == company && f.kind != FacilityKind::ShipDepot) (f.TakesCargo() ? n.station_pieces : f.IsOnRoad() ? n.road_pieces : n.track_pieces) += f.kind == FacilityKind::Station ? STATION_PIECES : f.kind == FacilityKind::RoadDepot ? 2 : 1;
 	}
+	for (const auto &[id, c] : this->canals) {
+		if (c.owner == company) n.canal_pieces += pieces(c.Length(), c.shape->spans) + 2 * 3 * static_cast<uint32_t>(c.locks.size());
+	}
+	n.canals = cost(WATER, n.canal_pieces, n.canal_pieces);
 	n.tracks = cost(RAIL, n.track_pieces, n.track_pieces) + cost(RAIL / 2, n.wire_pieces, n.track_pieces) + cost(SIGNAL, n.signals, n.signals);
 	n.roads = cost(ROAD, n.road_pieces, n.road_pieces);
 	n.stations = cost(STATION, n.station_pieces, n.station_pieces);
@@ -330,7 +335,7 @@ void World::TickYear()
 		result.at_new_year = t.income - t.costs;
 		if (result.last_year >= 0 || this->tick - t.built < uint64_t{rules::PROFIT_YEARS} * calendar::YEAR) continue;
 		NewsItem item{this->tick, NewsType::TrainLosesMoney, t.owner, t.name, result.last_year};
-		item.link = {this->road_vehicles.contains(id) ? NewsLinkKind::RoadVehicle : NewsLinkKind::Train, id, {}};
+		item.link = this->LinkTo(id);
 		this->AddNews(std::move(item));
 	}
 }
@@ -455,7 +460,7 @@ void World::OfferCompany(CompanyID company)
 		const Company &o = this->Owner(other);
 		if (!this->HasCompany(other) || o.asked != 0 || (c.asked >> (other - 1) & 1) != 0) continue;
 		const int64_t performance = o.quarters.empty() ? 0 : o.quarters[0].performance;
-		if (performance <= best) continue;
+		if (performance <= best || !this->HasRoomForFleet(other, company)) continue;
 		best = performance;
 		c.offered_to = other;
 	}
@@ -492,6 +497,11 @@ void World::TransferCompany(CompanyID from, CompanyID to)
 			if (v.owner == from) sold.push_back(id);
 		}
 		for (TrainID id : sold) this->RemoveRoadVehicle(id);
+		sold.clear();
+		for (const auto &[id, s] : this->ships) {
+			if (s.owner == from) sold.push_back(id);
+		}
+		for (TrainID id : sold) this->RemoveShip(id);
 		Edit edit;
 		edit.company = from;
 		for (const auto &[id, f] : this->facilities) {
@@ -504,8 +514,11 @@ void World::TransferCompany(CompanyID from, CompanyID to)
 			if (s.owner == from) edit.removed_signals.emplace(id, s);
 		}
 		this->ApplyEdit(edit, true);
-		/* Everyone may use the roads that are left. */
+		/* Everyone may use the roads and canals that are left. */
 		this->roads.ChangeOwner(from, 0);
+		for (auto &[id, c] : this->canals) {
+			if (c.owner == from) c.owner = 0;
+		}
 		std::erase_if(this->subsidies, [from](const Subsidy &s) { return s.company == from; });
 	} else {
 		for (auto &[id, t] : this->trains) {
@@ -517,6 +530,14 @@ void World::TransferCompany(CompanyID from, CompanyID to)
 			if (v.owner != from) continue;
 			v.owner = to;
 			v.name = v.Prefix() + std::to_string(++this->Owner(to).road_vehicles_bought);
+		}
+		for (auto &[id, s] : this->ships) {
+			if (s.owner != from) continue;
+			s.owner = to;
+			s.name = "Ship " + std::to_string(++this->Owner(to).ships_bought);
+		}
+		for (auto &[id, c] : this->canals) {
+			if (c.owner == from) c.owner = to;
 		}
 		this->roads.ChangeOwner(from, to);
 		for (auto &[id, f] : this->facilities) {
@@ -573,6 +594,16 @@ CommandResult World::Run(const CloseCompany &command, CompanyID)
 	return {};
 }
 
+/** Adapted from CheckTakeoverVehicleLimit(). */
+bool World::HasRoomForFleet(CompanyID company, CompanyID other) const
+{
+	std::array<uint32_t, 3> count{};
+	for (const auto &[id, t] : this->Carriers()) {
+		if (t->owner == company || t->owner == other) count[static_cast<size_t>(ClassOf(t->vehicles[0].kind))]++;
+	}
+	return count[0] <= this->settings.max_trains && count[1] <= this->settings.max_road_vehicles && count[2] <= this->settings.max_ships;
+}
+
 CommandResult World::Run(const BuyCompany &command, CompanyID company)
 {
 	if (!this->HasCompany(command.company) || command.company == company) return {"This company cannot be bought."};
@@ -581,6 +612,7 @@ CommandResult World::Run(const BuyCompany &command, CompanyID company)
 	if (!offered && (!command.hostile || !c.computer || this->CountCompanies(true) > 1)) return {"This company is not for sale."};
 	const Money price = offered ? c.sale_value : this->TakeoverPrice(command.company);
 	if (!this->CanPay(company, price)) return {"There is not enough money for this."};
+	if (!this->HasRoomForFleet(company, command.company)) return {"Together you would have more vehicles than a company can have."};
 	const std::string name = c.name;
 	this->Book(company, LedgerKind::Other, -price);
 	this->TransferCompany(command.company, company);

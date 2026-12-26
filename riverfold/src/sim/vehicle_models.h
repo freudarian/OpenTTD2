@@ -54,6 +54,9 @@ enum class VehicleKind : uint8_t {
 	/* Locomotives and wagons of toyland. */
 	Dodo, Toucan, Flamingo, Cockatoo, Parakeet,
 	SugarWagon, CandyflossWagon, ToffeeWagon, BubbleVan, ColaTanker, CandyVan, ToyVan, BatteryWagon, FizzyDrinkWagon, PlasticWagon,
+	/* Ships. See ship_models.cpp. */
+	PelicanTanker, CormorantTanker, PuffinFerry, GannetFerry, ShearwaterHovercraft, BathDuckFerry, PaperBoatFerry,
+	GullFreighter, FulmarFreighter, TubFreighter, WalrusFreighter,
 	End
 };
 
@@ -62,6 +65,7 @@ constexpr VehicleKind FIRST_ROAD_KIND = VehicleKind::RobinBus;
 constexpr VehicleKind AFTER_ROAD_KINDS = VehicleKind::Raven; ///< Trains again.
 constexpr VehicleKind FIRST_LATER_TRUCK = VehicleKind::GoldTruck1, LAST_LATER_TRUCK = VehicleKind::AvocetTram;
 constexpr VehicleKind FIRST_LAST_TRAIN = VehicleKind::Dodo; ///< Trains once more.
+constexpr VehicleKind FIRST_SHIP = VehicleKind::PelicanTanker, LAST_SHIP = VehicleKind::WalrusFreighter;
 
 constexpr uint8_t ClimateBit(Climate climate) { return static_cast<uint8_t>(1 << static_cast<uint8_t>(climate)); }
 
@@ -104,6 +108,7 @@ struct VehicleSpec {
 	uint8_t climates = ClimateBit(Climate::Temperate); ///< A bit for each climate in which it is sold.
 	bool tram = false;    ///< It needs tram tracks in the road.
 	uint8_t parts = 1;    ///< Of the same length, that bend where they meet. The distance of the bogies is that in one part.
+	bool refit = false;   ///< Can its holds be changed for another cargo?
 
 	bool IsEngine() const { return this->traction != Traction::None; }
 	/** Does it get its power from overhead wires? */
@@ -120,14 +125,29 @@ bool IsRoadVehicle(VehicleKind kind);
 /**
  * Can a model be changed to carry another cargo? As CalculateRefitMasks() in OpenTTD does for the original vehicles:
  * locomotives with room for something can carry everything, and wagons and trucks only what they are made for.
+ * Ships follow the cargo classes in src/newgrf.cpp.
  */
 bool CanRefit(VehicleKind kind, CargoType cargo, Climate climate);
+
+/** The same, for a ship. */
+bool CanRefitShip(VehicleKind kind, CargoType cargo, Climate climate);
 
 /** How much of a cargo fits in a vehicle that was changed for it. */
 uint32_t CapacityFor(VehicleKind kind, CargoType cargo);
 
 /** Properties of a bus, truck or tram. */
 const VehicleSpec &GetRoadVehicleSpec(VehicleKind kind);
+
+/** Is this a ship? */
+constexpr bool IsShip(VehicleKind kind) { return kind >= FIRST_SHIP && kind <= LAST_SHIP; }
+
+/** Properties of a ship. */
+const VehicleSpec &GetShipSpec(VehicleKind kind);
+
+/** Where vehicles go. */
+enum class VehicleClass : uint8_t { Train, Road, Ship };
+
+inline VehicleClass ClassOf(VehicleKind kind) { return IsShip(kind) ? VehicleClass::Ship : IsRoadVehicle(kind) ? VehicleClass::Road : VehicleClass::Train; }
 
 /** How far a model is, like the flags of Engine in OpenTTD. */
 enum class ModelStage : uint8_t {
@@ -163,7 +183,7 @@ struct VehicleModel {
 
 namespace rules {
 	constexpr int LAST_MODEL_YEAR = 2050; ///< Models stop ageing here, so that there is always something for sale.
-	constexpr int64_t REFIT_PRICE = 71000; ///< Of a locomotive: a 64th of the base price, which is four times 1/256 as the price of a new one.
+	constexpr int64_t TRAIN_REFIT_PRICE = 71000; ///< Of a locomotive: a 64th of the base price, which is four times 1/256 as the price of a new one.
 	constexpr uint32_t PREVIEW_DAYS = 20; ///< For one company to decide.
 	constexpr int32_t PREVIEW_MONTHS = 12;
 	constexpr uint32_t PREVIEW_PAUSE = 20; ///< Quarters without offers after not using one.

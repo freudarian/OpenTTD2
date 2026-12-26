@@ -182,13 +182,14 @@ void Game::Load()
 	this->setAO(AO_MSAO);
 	this->setAOPower(1.1f);
 	this->setBloomEnabled(true);
-	this->setBloomThreshold(3.0f);
+	this->setBloomThreshold(2.2f);
 	this->setMotionBlurEnabled(false);
 	this->setDepthOfFieldEnabled(false);
 	this->setEyeAdaptionEnabled(false);
 	this->setReflectionsEnabled(true);
 	this->setPlanarReflectionQuality(0.5f, 1);
-	this->setExposure(1.35f);
+	this->setExposure(1.32f);
+	this->setSaturation(1.12f);
 	wi::renderer::SetTemporalAAEnabled(true);
 	wi::renderer::SetShadowProps2D(2048);
 	wi::renderer::SetScreenSpaceShadowsEnabled(false); // They put dark patches between the rails, seen from far away.

@@ -60,12 +60,12 @@ void WearDown(VehicleLife &life, const VehicleModel &model)
 	life.reliability = static_cast<uint16_t>(std::clamp<int>(life.reliability - life.decay, 0, model.reliability));
 }
 
-bool BreaksDown(VehicleLife &life, BreakdownLevel level, uint32_t dice)
+bool BreaksDown(VehicleLife &life, BreakdownLevel level, uint32_t dice, bool ship)
 {
-	constexpr int HELP = 0x6666; // Added to the reliability with fewer breakdowns.
+	constexpr int HELP = 0x6666; // Added to the reliability with fewer breakdowns, and for ships.
 	const int strain = life.strain + 1 + ((dice & 0xFFFF) < 0x10000 / 25 ? 25 : 0);
 	life.strain = static_cast<uint8_t>(std::min(strain, 255));
-	const int reliability = std::min(life.reliability + (level == BreakdownLevel::Reduced ? HELP : 0), 0xFFFF);
+	const int reliability = std::min(life.reliability + (level == BreakdownLevel::Reduced ? HELP : 0) + (ship ? HELP : 0), 0xFFFF);
 	if (BREAKING_STRAIN[static_cast<size_t>(reliability >> 10)] > life.strain) return false;
 	life.strain = 0;
 	return true;
@@ -277,7 +277,7 @@ CommandResult World::Run(const BuyVehicles &command, CompanyID company)
 	const FacilityID depot = this->DepotOf(*t);
 	if (depot == INVALID_ID) return {"Vehicles can only be added in a depot."};
 	if (!this->CanBuyModel(command.kind, company)) return {"This model is not for sale."};
-	if (IsRoadVehicle(command.kind)) return {"Buses and trucks cannot run on rails."};
+	if (ClassOf(command.kind) != VehicleClass::Train) return {"Only locomotives and wagons can run on rails."};
 	if (!this->FitsTrack(command.kind, depot)) return {"This locomotive needs overhead wires over the track of the depot."};
 	if (command.count < 1 || command.count > 100) return {"Choose how many to buy."};
 	std::vector<Vehicle> vehicles = t->vehicles;
@@ -326,9 +326,9 @@ CommandResult World::Run(const MoveVehicle &command, CompanyID company)
 	return {};
 }
 
-Money World::RefitPrice(VehicleKind) const
+Money World::RefitPrice(VehicleKind kind) const
 {
-	return this->mode == GameMode::Creative ? 0 : this->ConstructionPrice(rules::REFIT_PRICE);
+	return this->mode == GameMode::Creative ? 0 : this->ConstructionPrice(IsShip(kind) ? rules::SHIP_REFIT_PRICE : rules::TRAIN_REFIT_PRICE);
 }
 
 /** Adapted from RefitVehicle() in OpenTTD's src/vehicle_cmd.cpp. */
@@ -358,9 +358,12 @@ CommandResult World::Refit(Carrier &carrier, CargoType cargo, uint32_t index)
 
 CommandResult World::Run(const RefitVehicles &command, CompanyID company)
 {
-	Train *t = this->OwnTrain(command.train, company);
-	if (t == nullptr || t->test) return {"There is no train."};
-	if (t->depot == INVALID_ID || t->running) return {"The train must stand still in a depot."};
+	Carrier *t = this->OwnCarrier(command.train, company);
+	if (t == nullptr || t->test) return {"There is no such vehicle."};
+	const Train *train = this->OwnTrain(command.train, company);
+	auto ship = this->ships.find(command.train);
+	const bool in_depot = train != nullptr ? this->DepotOf(*train) != INVALID_ID : ship != this->ships.end() && ship->second.InDepot();
+	if (!in_depot || t->running) return {"The vehicle must stand still in a depot."};
 	if (command.cargo >= CargoType::End || (command.index != INVALID_ID && command.index >= t->vehicles.size())) return {"There is no such vehicle."};
 	return this->Refit(*t, command.cargo, command.index);
 }
@@ -390,7 +393,7 @@ void World::CheckBreakdown(Carrier &train)
 		WearDown(v.life, this->Model(v.kind));
 		if (train.life.breaks_in != 0 || train.life.broken_for != 0 || !train.running || train.speed < 2) continue;
 		const uint32_t dice = this->Random();
-		if (BreaksDown(v.life, level, dice)) train.life.breaks_in = BreaksIn(dice);
+		if (BreaksDown(v.life, level, dice, IsShip(v.kind))) train.life.breaks_in = BreaksIn(dice);
 	}
 }
 
@@ -502,7 +505,7 @@ void World::EnterDepot(TrainID id, Train &train, FacilityID depot)
 void World::AddTrainNews(NewsType type, TrainID id, const Carrier &train, int32_t value)
 {
 	NewsItem item{this->tick, type, train.owner, train.name};
-	item.link = {this->road_vehicles.contains(id) ? NewsLinkKind::RoadVehicle : NewsLinkKind::Train, id, {}};
+	item.link = this->LinkTo(id);
 	item.value = value;
 	this->AddNews(std::move(item));
 }
@@ -536,11 +539,11 @@ CommandResult World::Run(const SetServiceDays &command, CompanyID company)
 	if (command.own && command.percent && !IsServicePercent(command.days)) return {"Choose 5 to 90 per cent."};
 	if (command.own && !command.percent && !IsServiceTime(command.days)) return {"Choose 5 to 800 days, or 0 for never."};
 	const Company &c = this->Owner(company);
-	const bool road = this->road_vehicles.contains(command.train);
 	t->life.own_service_days = command.own;
 	if (!command.own) {
-		t->life.service_days = road ? c.road_service_days : c.train_service_days;
-		t->life.service_percent = road ? c.road_service_percent : c.train_service_percent;
+		const VehicleClass type = ClassOf(t->vehicles[0].kind);
+		t->life.service_days = c.ServiceDays(type);
+		t->life.service_percent = c.ServicePercent(type);
 	} else if (command.percent) {
 		t->life.service_percent = static_cast<uint8_t>(command.days);
 	} else {
@@ -638,7 +641,7 @@ CommandResult World::Run(const ReplaceModel &command, CompanyID company)
 	std::erase_if(rules, [&command](const ReplaceRule &r) { return r.from == command.rule.from && r.group == command.rule.group; });
 	/* The same model in both places only ends the rule. */
 	if (command.rule.from == command.rule.to) return {};
-	if (IsRoadVehicle(command.rule.from) != IsRoadVehicle(command.rule.to)) return {"A road vehicle cannot take the place of a train."};
+	if (ClassOf(command.rule.from) != ClassOf(command.rule.to)) return {"Trains, road vehicles and ships cannot take each other's place."};
 	const VehicleSpec &from = GetVehicleSpec(command.rule.from), &to = GetVehicleSpec(command.rule.to);
 	if (from.tram != to.tram) return {"Only a tram can take the place of a tram."};
 	if (from.IsEngine() != to.IsEngine()) return {"A locomotive cannot take the place of a wagon."};

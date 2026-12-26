@@ -108,6 +108,8 @@ FacilityPlan PlanRoadFacility(const World &world, const FacilityDraft &draft, Co
 	if (const FacilityID other = RoadFacilityAt(world, f.road, f.from - 2, f.to + 2); other != INVALID_ID) return fail(world.Facilities().at(other).name + " is already here.", "Move further along the road.");
 
 	if (!depot) {
+		if (road->town != INVALID_ID && road->owner == 0 && !world.Settings().stops_on_town_roads) return fail("Stops along the streets of a town are not allowed in this game.", "Build a road of your own.");
+		if (road->owner != 0 && road->owner != company && !world.Settings().stops_on_competitor_roads) return fail("This road belongs to another company.", "Build along your own road, or a street of a town.");
 		/* The council of the closest town must agree, as in CheckIfAuthorityAllowsNewStation(). */
 		if (const Town *town = CouncilAgainstStation(world, f.pos, company); town != nullptr) return fail("The council of " + town->name + " does not want a stop of yours.", "Improve its opinion of you, or build further away.");
 		std::string accepts;

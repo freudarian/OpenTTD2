@@ -363,9 +363,36 @@ struct SaveAccess {
 		io(f.town);
 	}
 
+	/** The points and structures of a road or canal. */
+	template <typename Tio>
+	static void Curve(Tio &io, RoadShape &shape)
+	{
+		shape.points.resize(io.Count(shape.points.size()));
+		for (ControlPoint &p : shape.points) {
+			for (double *v : {&p.pos.x, &p.pos.z, &p.height, &p.radius}) io(*v);
+		}
+		shape.spans.resize(io.Count(shape.spans.size()));
+		for (StructureSpan &span : shape.spans) {
+			io(span.type);
+			io(span.from);
+			io(span.to);
+		}
+	}
+
+	static bool IsSaneCurve(const World &w, const RoadShape &shape)
+	{
+		for (const ControlPoint &p : shape.points) {
+			if (!(w.terrain.Contains(p.pos) && std::abs(p.height) < 1000 && p.radius >= 0 && p.radius < LIMIT)) return false;
+		}
+		for (const StructureSpan &span : shape.spans) {
+			if (span.type > StructureType::Tunnel || !(span.from >= 0 && span.to >= span.from && span.to < LIMIT)) return false;
+		}
+		return shape.points.size() >= 2 && !shape.spans.empty();
+	}
+
 	/** What Carrier adds to the vehicles, the same as for trains. */
 	template <typename Tio>
-	static void RoadVehicleState(Tio &io, RoadVehicle &v)
+	static void CarrierState(Tio &io, Carrier &v)
 	{
 		v.vehicles.resize(io.Count(v.vehicles.size()));
 		for (Vehicle &part : v.vehicles) {
@@ -397,7 +424,12 @@ struct SaveAccess {
 		io(v.built);
 		io(v.trips);
 		io(v.waited);
+	}
 
+	template <typename Tio>
+	static void RoadVehicleState(Tio &io, RoadVehicle &v)
+	{
+		CarrierState(io, v);
 		auto lane = [&io](RoadLane &l) {
 			io(l.road);
 			io(l.reversed);
@@ -416,6 +448,7 @@ struct SaveAccess {
 		MechanicsAccess::OnTheWay(io, v);
 		io(v.last_stop);
 		if (io.version >= FLEET_SAVE_VERSION) io(v.life.own_service_days);
+		if (io.version >= SHIPS_SAVE_VERSION) io(v.life.service_percent);
 	}
 
 	static bool IsSane(const World &w, const RoadVehicle &v)
@@ -460,6 +493,140 @@ struct SaveAccess {
 		}
 		if constexpr (std::is_same_v<Tio, Reader>) return !io.Failed();
 		return true;
+	}
+
+	template <typename Tio>
+	static void Water(Tio &io, WaterPlace &p)
+	{
+		io(p.pos.x);
+		io(p.pos.z);
+		io(p.level);
+		io(p.canal);
+		io(p.at);
+	}
+
+	static bool IsSane(const World &w, const WaterPlace &p)
+	{
+		if (!(w.terrain.Contains(p.pos) && std::abs(p.level) < 1000 && p.at >= 0 && p.at < LIMIT)) return false;
+		return p.canal == INVALID_ID || (w.canals.contains(p.canal) && p.at <= w.canals.at(p.canal).Length() + 1);
+	}
+
+	template <typename Tio>
+	static void ShipState(Tio &io, Ship &s)
+	{
+		CarrierState(io, s);
+		MechanicsAccess::OnTheWay(io, s);
+		io(s.life.own_service_days);
+		io(s.life.service_percent);
+		if (io.version >= WIRES_SAVE_VERSION) {
+			for (Order &o : s.orders) io(o.refit);
+		}
+		Water(io, s.place);
+		io(s.heading);
+		s.path.resize(io.Count(s.path.size()));
+		for (WaterPlace &p : s.path) Water(io, p);
+		io(s.target);
+		io(s.depot);
+		io(s.lost);
+	}
+
+	static bool IsSane(const World &w, const Ship &s)
+	{
+		if (s.vehicles.size() != 1 || !CanRefit(s.vehicles[0].kind, s.vehicles[0].cargo_type, w.land->GetClimate()) || s.vehicles[0].Amount() > s.Spec().capacity) return false;
+		if (s.owner == 0 || s.owner > w.companies.size() || s.status >= TrainStatus::End || s.current_order > s.orders.size() || !(s.speed >= 0 && s.speed < 200) || !(std::abs(s.heading) < 10) || !IsSane(w, s.place)) return false;
+		for (const std::vector<CargoPacket> *packets : {&s.vehicles[0].cargo, &s.unloaded}) {
+			if (std::any_of(packets->begin(), packets->end(), [](const CargoPacket &p) { return p.cargo >= CargoType::End; })) return false;
+		}
+		if (!std::all_of(s.path.begin(), s.path.end(), [&w](const WaterPlace &p) { return IsSane(w, p); })) return false;
+		if (s.at_station != INVALID_ID && !w.facilities.contains(s.at_station)) return false;
+		auto depot = w.facilities.find(s.depot);
+		return s.depot == INVALID_ID || (depot != w.facilities.end() && depot->second.kind == FacilityKind::ShipDepot);
+	}
+
+	template <typename Tio>
+	static void CanalState(Tio &io, Canal &c, RoadShape &shape)
+	{
+		io(c.owner);
+		for (CanalEnd *e : {&c.start, &c.end}) {
+			io(e->water);
+			io(e->canal);
+			io(e->at);
+		}
+		io(c.level);
+		c.locks.resize(io.Count(c.locks.size()));
+		for (CanalLock &l : c.locks) {
+			for (double *v : {&l.at, &l.before, &l.after}) io(*v);
+		}
+		Curve(io, shape);
+	}
+
+	static void WriteShips(Writer &io, World &w)
+	{
+		io.Count(w.canals.size());
+		for (auto &[id, canal] : w.canals) {
+			io(id);
+			RoadShape shape{canal.shape->points, canal.shape->spans, {}};
+			CanalState(io, canal, shape);
+		}
+		for (auto &[id, f] : w.facilities) {
+			if (f.TakesCargo()) io(f.by_ship);
+			if (f.IsOnWater()) Water(io, f.berth);
+		}
+		for (Company &c : w.companies) {
+			io(c.ships_bought);
+			io(c.ship_service_days);
+			io(c.ship_service_percent);
+		}
+		io.Count(w.ships.size());
+		for (auto &[id, s] : w.ships) {
+			io(id);
+			ShipState(io, s);
+		}
+	}
+
+	static bool ReadShips(Reader &io, World &w)
+	{
+		if (io.version < SHIPS_SAVE_VERSION) return true;
+		for (uint32_t n = io.Count(0); n > 0; n--) {
+			CanalID id;
+			io(id);
+			Canal c;
+			auto shape = std::make_shared<RoadShape>();
+			CanalState(io, c, *shape);
+			if (io.Failed() || id == INVALID_ID || w.canals.contains(id) || c.owner > w.companies.size() || !(std::abs(c.level) < 1000) || !IsSaneCurve(w, *shape)) return false;
+			shape->alignment = Alignment(shape->points);
+			if (!shape->alignment.IsValid() || shape->alignment.HorizontalLength() > rules::CANAL_MAX_LENGTH) return false;
+			c.shape = std::move(shape);
+			for (const CanalLock &l : c.locks) {
+				if (!(l.at > 0 && l.at < c.Length() && std::abs(l.before) < 1000 && std::abs(l.after) < 1000)) return false;
+			}
+			w.AddCanal(id, c);
+		}
+		for (const auto &[id, c] : w.canals) {
+			for (const CanalEnd &e : {c.start, c.end}) {
+				if (e.canal != INVALID_ID && (!w.canals.contains(e.canal) || !(e.at >= 0 && e.at <= w.canals.at(e.canal).Length()))) return false;
+			}
+		}
+		for (auto &[id, f] : w.facilities) {
+			if (f.TakesCargo()) io(f.by_ship);
+			if (!f.IsOnWater()) continue;
+			Water(io, f.berth);
+			if (io.Failed() || !IsSane(w, f.berth)) return false;
+		}
+		for (Company &c : w.companies) {
+			io(c.ships_bought);
+			io(c.ship_service_days);
+			io(c.ship_service_percent);
+			if (!IsServiceTime(c.ship_service_days) || (c.ship_service_percent != 0 && !IsServicePercent(c.ship_service_percent))) return false;
+		}
+		for (uint32_t n = io.Count(0); n > 0; n--) {
+			TrainID id;
+			io(id);
+			Ship s;
+			ShipState(io, s);
+			if (io.Failed() || id == INVALID_ID || w.trains.contains(id) || w.road_vehicles.contains(id) || !IsSane(w, s) || !w.ships.emplace(id, std::move(s)).second) return false;
+		}
+		return !io.Failed();
 	}
 
 	/** Versions 7 to 10 were made beside version 6, and do not have what is new in it. */
@@ -699,16 +866,7 @@ struct SaveAccess {
 			io(r.tram);
 			io(r.tram_owner);
 		}
-		shape.points.resize(io.Count(shape.points.size()));
-		for (ControlPoint &p : shape.points) {
-			for (double *v : {&p.pos.x, &p.pos.z, &p.height, &p.radius}) io(*v);
-		}
-		shape.spans.resize(io.Count(shape.spans.size()));
-		for (StructureSpan &span : shape.spans) {
-			io(span.type);
-			io(span.from);
-			io(span.to);
-		}
+		Curve(io, shape);
 	}
 
 	template <typename Tio>
@@ -816,13 +974,7 @@ struct SaveAccess {
 			l.shape = std::make_shared<RoadShape>();
 			RoadState(io, l.road, *l.shape);
 			const Road &r = l.road;
-			if (io.Failed() || l.id == INVALID_ID || r.owner > w.companies.size() || r.start == INVALID_ID || r.end == INVALID_ID || l.shape->points.size() < 2 || l.shape->spans.empty()) return false;
-			for (const ControlPoint &p : l.shape->points) {
-				if (!(w.terrain.Contains(p.pos) && std::abs(p.height) < 1000 && p.radius >= 0 && p.radius < LIMIT)) return false;
-			}
-			for (const StructureSpan &span : l.shape->spans) {
-				if (span.type > StructureType::Tunnel || !(span.from >= 0 && span.to >= span.from && span.to < LIMIT)) return false;
-			}
+			if (io.Failed() || l.id == INVALID_ID || r.owner > w.companies.size() || r.start == INVALID_ID || r.end == INVALID_ID || !IsSaneCurve(w, *l.shape)) return false;
 			loaded.push_back(std::move(l));
 		}
 		/* Pieces of one road can share the curve again. */
@@ -914,6 +1066,7 @@ struct SaveAccess {
 		WriteTowns(io, w);
 		MechanicsAccess::State(io, w);
 		RoadVehicles(io, w);
+		WriteShips(io, w);
 		return std::move(io.data);
 	}
 
@@ -960,8 +1113,8 @@ struct SaveAccess {
 		for (const auto &[id, f] : w.facilities) {
 			const TrackSection *s = w.GetSection(f.section);
 			const Road *road = w.roads.Get(f.road);
-			if (id == INVALID_ID || f.kind >= FacilityKind::End || !is_company(f.owner) || (f.IsOnRoad() ? road == nullptr : s == nullptr)) return false;
-			if (!(f.from >= 0 && f.to > f.from && f.to <= (f.IsOnRoad() ? road->Length() : s->alignment.Length()) + 1e-6 && w.terrain.Contains(f.pos) && std::abs(f.heading) < 10 && std::abs(f.height) < 1000)) return false;
+			if (id == INVALID_ID || f.kind >= FacilityKind::End || !(is_company(f.owner) || (f.kind == FacilityKind::Buoy && f.owner == 0)) || (!f.IsOnWater() && (f.IsOnRoad() ? road == nullptr : s == nullptr))) return false;
+			if (!(f.from >= 0 && f.to > f.from && f.to <= (f.IsOnWater() ? LIMIT : f.IsOnRoad() ? road->Length() : s->alignment.Length()) + 1e-6 && w.terrain.Contains(f.pos) && std::abs(f.heading) < 10 && std::abs(f.height) < 1000)) return false;
 		}
 		auto is_cargo = [](const std::vector<CargoPacket> &packets) { return std::all_of(packets.begin(), packets.end(), [](const CargoPacket &p) { return p.cargo < CargoType::End; }); };
 		for (const auto &[id, f] : w.facilities) {
@@ -1051,7 +1204,7 @@ struct SaveAccess {
 		/* Version 8 had no towns yet. */
 		if (io.Failed() || (io.version >= 7 && io.version != 8 && !ReadTowns(io, *w))) return nullptr;
 		if (!io.Failed()) MechanicsAccess::State(io, *w);
-		if (io.Failed() || !RoadVehicles(io, *w)) return nullptr;
+		if (io.Failed() || !RoadVehicles(io, *w) || !ReadShips(io, *w)) return nullptr;
 		if (io.version < ROAD_VEHICLES_SAVE_VERSION) {
 			for (auto &[id, f] : w->facilities) f.town = TownNear(*w, f.pos, 1e9);
 		}

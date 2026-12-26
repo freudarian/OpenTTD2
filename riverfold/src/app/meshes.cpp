@@ -487,8 +487,8 @@ static Colour GroundColour(const GroundView &view, Vec2 p, double height, double
 {
 	const double patch = ValueNoise(p * (1 / 46.0), 11) * 0.5 + ValueNoise(p * (1 / 13.0), 12) * 0.3 + ValueNoise(p * (1 / 4.1), 13) * 0.2;
 	const double broad = ValueNoise(p * (1 / 210.0), 14);
-	const Colour lush{0.105f, 0.165f, 0.035f}, dry{0.215f, 0.205f, 0.07f}, dark{0.055f, 0.095f, 0.025f};
-	Colour c = Mix(lush, dry, 0.32 + patch * 0.55 + broad * 0.22);
+	const Colour lush{0.155f, 0.245f, 0.042f}, dry{0.285f, 0.285f, 0.072f}, dark{0.095f, 0.170f, 0.036f};
+	Colour c = Mix(lush, dry, 0.30 + patch * 0.42 + broad * 0.26);
 	c = Mix(c, dark, std::clamp(-patch * 0.7 + 0.05, 0.0, 0.5));
 
 	const Land &land = *view.land;
@@ -496,7 +496,7 @@ static Colour GroundColour(const GroundView &view, Vec2 p, double height, double
 	const GroundCover cover = planned ? view.CoverAt(p) : GroundCover::Grass;
 	double above = height - World::WATER_LEVEL;
 	if (planned) {
-		if (step < 32) c = Mix(c, {0.075f, 0.105f, 0.032f}, std::clamp((land.Wood(p) - 0.15) * 2.5, 0.0, 0.6)); // Shade of trees.
+		if (step < 32) c = Mix(c, {0.105f, 0.150f, 0.036f}, std::clamp((land.Wood(p) - 0.15) * 2.5, 0.0, 0.6)); // Shade of trees.
 		const std::optional<double> water = land.WaterAt(p);
 		if (water.has_value()) {
 			above = height - *water;
@@ -505,11 +505,11 @@ static Colour GroundColour(const GroundView &view, Vec2 p, double height, double
 			if (above > 2) above = 2;
 			switch (cover) {
 				case GroundCover::Shore: above = std::min(above, 0.35); break;
-				case GroundCover::Rough: c = Mix(c, {0.20f, 0.185f, 0.095f}, 0.35 + patch * 0.4); break;
-				case GroundCover::Rocks: c = Mix(c, {0.29f, 0.27f, 0.235f}, std::clamp(0.5 + patch * 1.2, 0.0, 1.0)); break;
+				case GroundCover::Rough: c = Mix(c, {0.27f, 0.245f, 0.105f}, 0.35 + patch * 0.4); break;
+				case GroundCover::Rocks: c = Mix(c, {0.38f, 0.345f, 0.285f}, std::clamp(0.5 + patch * 1.2, 0.0, 1.0)); break;
 				case GroundCover::Field:
 					if (const FarmField *field = view.FieldAt(p); field != nullptr) {
-						static constexpr Colour CROPS[] = {{0.19f, 0.125f, 0.07f}, {0.20f, 0.155f, 0.08f}, {0.15f, 0.18f, 0.05f}, {0.11f, 0.20f, 0.04f}, {0.13f, 0.22f, 0.045f}, {0.23f, 0.25f, 0.06f}, {0.36f, 0.30f, 0.09f}, {0.42f, 0.33f, 0.11f}, {0.30f, 0.23f, 0.10f}};
+						static constexpr Colour CROPS[] = {{0.27f, 0.155f, 0.078f}, {0.27f, 0.19f, 0.085f}, {0.20f, 0.245f, 0.055f}, {0.15f, 0.28f, 0.045f}, {0.175f, 0.31f, 0.050f}, {0.32f, 0.34f, 0.065f}, {0.52f, 0.40f, 0.09f}, {0.60f, 0.43f, 0.10f}, {0.42f, 0.30f, 0.11f}};
 						const Vec2 along = field->corners[1] - field->corners[0];
 						const double across = Cross(along * (1 / Length(along)), p);
 						const double row = step > 2 ? 0.5 : 0.5 + 0.5 * std::sin(across * 1.55);
@@ -543,7 +543,7 @@ static Colour GroundColour(const GroundView &view, Vec2 p, double height, double
 		const double edge = std::min({eu * 145, (1 - eu) * 145, ev * 95, (1 - ev) * 95});
 		if (kind < 0.62 && edge > 3) {
 			const double row = step > 2 ? 0.5 : 0.5 + 0.5 * std::sin(v * 1.55);
-			Colour crop = kind < 0.2 ? Colour{0.40f, 0.31f, 0.10f} : (kind < 0.4 ? Colour{0.17f, 0.22f, 0.045f} : Colour{0.21f, 0.145f, 0.085f});
+			Colour crop = kind < 0.2 ? Colour{0.57f, 0.41f, 0.10f} : (kind < 0.4 ? Colour{0.21f, 0.31f, 0.050f} : Colour{0.27f, 0.165f, 0.085f});
 			const double fade = std::clamp((edge - 3) / 3, 0.0, 1.0) * std::clamp((away - 150) / 25, 0.0, 1.0) * std::clamp((420 - away) / 25, 0.0, 1.0);
 			c = Mix(c, crop * static_cast<float>(0.88 + 0.18 * row + patch * 0.12), fade * 0.9);
 		} else if (kind < 0.62) {
@@ -552,13 +552,13 @@ static Colour GroundColour(const GroundView &view, Vec2 p, double height, double
 	}
 
 	/* Bare soil and rock on slopes, and mud and gravel by the water. */
-	const Colour soil{0.24f, 0.165f, 0.095f}, rock{0.30f, 0.275f, 0.235f}, gravel{0.30f, 0.26f, 0.19f}, mud{0.095f, 0.085f, 0.055f};
+	const Colour soil{0.34f, 0.205f, 0.105f}, rock{0.40f, 0.355f, 0.285f}, gravel{0.46f, 0.375f, 0.235f}, mud{0.165f, 0.130f, 0.075f};
 	c = Mix(c, soil, std::clamp((slope - 0.42 + patch * 0.14) * 4, 0.0, 0.85));
 	c = Mix(c, rock, std::clamp((slope - 0.85) * 3, 0.0, 0.9));
 	c = Mix(c, gravel, std::clamp((0.75 + patch * 0.5 - above) * 1.6, 0.0, 1.0));
 	c = Mix(c, mud, std::clamp((0.08 - above) * 2, 0.0, 1.0));
 	/* Trees that are too far away to draw. */
-	if (step >= 32) c = Mix(c, {0.050f, 0.082f, 0.024f}, std::clamp((land.Wood(p) - 0.2) * 3, 0.0, 0.7) * std::clamp((above - 2) / 3, 0.0, 1.0));
+	if (step >= 32) c = Mix(c, {0.080f, 0.130f, 0.032f}, std::clamp((land.Wood(p) - 0.2) * 3, 0.0, 0.7) * std::clamp((above - 2) / 3, 0.0, 1.0));
 	if (planned && !land.WaterAt(p).has_value()) {
 		const double snow = land.SnowAt(p, height);
 		if (snow > 0) c = Mix(c, {0.74f, 0.78f, 0.84f}, std::clamp(snow * 1.35 - 0.12 + patch * 0.5 - std::max(0.0, slope - 0.7), 0.0, 0.97));
@@ -575,7 +575,7 @@ static void AddCrown(MeshData &mesh, const Tree &tree, double ground, int detail
 	const double s = tree.size * scale;
 	const Vec3 at{tree.pos.x, ground, tree.pos.z};
 	const uint32_t seed = static_cast<uint32_t>(tree.pos.x * 7 + tree.pos.z * 131) % 64;
-	const float light = 0.8f + 0.3f * static_cast<float>(Hash01(seed, 3));
+	const float light = 1.25f + 0.4f * static_cast<float>(Hash01(seed, 3));
 	switch (tree.kind) {
 		case 0: AddLeaves(mesh, at + Vec3{0, 4.4 * s, 0}, {2.1 * s, 2.5 * s, 2.1 * s}, Colour{0.18f, 0.22f, 0.085f} * light, seed, detail); break;
 		case 1: AddLeaves(mesh, at + Vec3{0, 5.9 * s, 0}, {3.3 * s, 3.2 * s, 3.3 * s}, Colour{0.09f, 0.13f, 0.03f} * light, seed, detail); break;
@@ -1196,6 +1196,13 @@ MeshData BuildTree(int kind, int variant)
 		AddCylinder(m, {0, -0.6, 0}, {0, 4, 0}, 0.25, 0.16, 8, bark, false);
 		for (int i = 0; i < 4; i++) {
 			AddLeaves(m, {(random() - 0.5) * 0.5, 3.6 + i * 2.6, (random() - 0.5) * 0.5}, {1.35 - i * 0.17, 2.4, 1.35 - i * 0.17}, leaf, seed + i, 8);
+		}
+	}
+	if (kind < 10) {
+		for (MeshData::Vertex &v : m.vertices) {
+			uint32_t bright = v.colour & 0xFF000000;
+			for (int shift : {0, 8, 16}) bright |= std::min(255u, (v.colour >> shift & 255) * 3 / 2) << shift;
+			v.colour = bright;
 		}
 	}
 	return m;

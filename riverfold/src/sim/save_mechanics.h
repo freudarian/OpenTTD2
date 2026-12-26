@@ -35,6 +35,8 @@ constexpr uint32_t FIELDS_SAVE_VERSION = 24;
 constexpr uint32_t FLEET_SAVE_VERSION = 26;
 /** The same for tram tracks. */
 constexpr uint32_t TRAMS_SAVE_VERSION = 27;
+/** The same for ships and canals. */
+constexpr uint32_t SHIPS_SAVE_VERSION = 30;
 
 /** The same for places to stop, semaphores and services by reliability. */
 constexpr uint32_t STOPS_SAVE_VERSION = 29;
@@ -442,9 +444,10 @@ struct MechanicsAccess {
 			io(c.road_service_days);
 			io(c.face.style);
 			io(c.face.bits);
-			for (Paint &p : c.paint) {
-				io(p.colour);
-				io(p.second);
+			const size_t schemes = io.version >= SHIPS_SAVE_VERSION ? c.paint.size() : static_cast<size_t>(PaintScheme::PassengerShip);
+			for (size_t i = 0; i < schemes; i++) {
+				io(c.paint[i].colour);
+				io(c.paint[i].second);
 			}
 		}
 		for (auto &[id, g] : w.groups) io(g.second_colour);
