@@ -147,3 +147,13 @@ The icons in `src/app/icons.cpp` are new drawings, made by the game for the pixe
 - `World::ProcessOrders` follows conditions, and skips a depot that is not needed. `World::UpdateTimetable` runs at each arrival and departure.
 - Cargo that a train leaves for another one keeps its origin and age. The company is paid at the end. `CargoPacket::earned` is the part that earlier trains count as theirs.
 - Trains do not stop at stations on their way. Orders to pass a certain place, and where to stop along a platform, are not there yet.
+
+## Disasters, land and signs
+
+- `disaster.h` has the visitors: airships, UFOs, aircraft that attack an industry, and submarines. The years, times and speeds follow `src/disaster_vehicle.cpp` of OpenTTD, and so does the setting, which is off at first. The game draws what is in `World::Visitors()`.
+- An airship would crash on an airport, and a small UFO would chase a bus or a truck. Both wait until those exist.
+- `World::DestroyGround` takes away tracks, houses and trees in a box. A track with a train on it stays, and so do stations, depots, bridges, tunnels and roads.
+- A new industry takes 12 periods to build, and so does one that was attacked. Until then, no cargo leaves it (`Industry::unfinished`).
+- Companies buy land in squares of 16 m (`World::Plots()`). Nobody else, and no town or new industry, can build on the ground there. Bridges and tunnels may cross it. Unlike in OpenTTD, the land stays theirs when they build on it.
+- With `GameSettings::costly_networks`, each piece of track, road and station costs more when a company has more of them, as in OpenTTD. `World::GetNetworkCosts` gives the parts.
+- When the year `GameSettings::end_year` begins, the best company makes the news. `World::Ranking` and `PerformanceTitle` are for the list of high scores. The game goes on.

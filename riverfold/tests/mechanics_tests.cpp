@@ -610,3 +610,140 @@ TEST(mechanics, cargo_changes_trains)
 	CHECK(w.GetCompany(1).deliveries[0].origin == b.from);
 	CHECK(IsLedgerRight(w));
 }
+
+TEST(mechanics, visitors_and_sinking_mines)
+{
+	MapSettings settings;
+	World w(5, GameMode::Creative, {4, 4}, settings);
+	CHECK(w.Execute(ChangeSetting{SettingID::Breakdowns, 0}).Succeeded());
+	auto count_news = [&w](NewsType type) { return std::count_if(w.News().begin(), w.News().end(), [type](const NewsItem &n) { return n.type == type; }); };
+
+	/* All of them come and go. */
+	for (VisitorKind kind : {VisitorKind::Airship, VisitorKind::SmallUfo, VisitorKind::Jet, VisitorKind::Helicopter, VisitorKind::BigUfo}) MechanicsAccess::Send(w, kind);
+	const size_t sent = w.Visitors().size();
+	CHECK(sent >= 3);
+	Pass(w, 500);
+	CheckSave(w);
+	bool burnt = false;
+	for (int i = 0; i < 40000 && !w.Visitors().empty(); i++) {
+		w.Tick();
+		for (const auto &[id, v] : w.Visitors()) {
+			if (v.stage != VisitorStage::Burning) continue;
+			burnt = true;
+			CHECK(w.Industries()[v.target].unfinished > 0);
+		}
+	}
+	CHECK(w.Visitors().empty());
+	CHECK(burnt == (count_news(NewsType::IndustryAttacked) > 0));
+	std::printf("    %zu visitors, %ld attacks\n", sent, static_cast<long>(count_news(NewsType::IndustryAttacked)));
+
+	const size_t trees = w.FelledTrees();
+	MechanicsAccess::SinkMine(w);
+	CHECK((count_news(NewsType::MineSinks) == 1) == (w.CountIndustries(IndustryKind::CoalMine) > 0));
+	CHECK(w.FelledTrees() >= trees);
+	Pass(w, 10);
+	CheckSave(w);
+}
+
+TEST(mechanics, disasters_come_by_themselves)
+{
+	World w;
+	Pass(w, 3 * calendar::YEAR);
+	CHECK(w.Visitors().empty());
+	CHECK(w.Execute(ChangeSetting{SettingID::Disasters, 1}).Succeeded());
+	bool seen = false;
+	for (uint64_t i = 0; i < 20ull * calendar::YEAR && !seen; i++) {
+		w.Tick();
+		seen = !w.Visitors().empty();
+	}
+	CHECK(seen);
+}
+
+TEST(mechanics, a_big_ufo_stops_trains_and_tracks_break)
+{
+	World w;
+	const Business b = OpenBusiness(w);
+	CHECK(w.Execute(ChangeSetting{SettingID::Breakdowns, 0}).Succeeded());
+	CHECK(w.Execute(SetTrainRunning{b.train, true}).Succeeded());
+	CHECK(RunTrips(w, b.train, 1));
+	MechanicsAccess::Send(w, VisitorKind::BigUfo);
+	bool landed = false, stopped = false, hunted = false;
+	for (int i = 0; i < 40000 && !w.Visitors().empty(); i++) {
+		w.Tick();
+		for (const auto &[id, v] : w.Visitors()) {
+			landed |= v.stage == VisitorStage::Landed;
+			hunted |= v.kind == VisitorKind::UfoHunter && v.stage == VisitorStage::Leaving;
+		}
+		stopped |= w.GetTrain(b.train)->life.broken_for > 0;
+	}
+	CHECK(landed && hunted && w.Visitors().empty());
+	CHECK(w.News().size() > 0);
+	std::printf("    the train %s, and %zu pieces of track are left\n", stopped ? "stopped" : "drove on", w.Sections().size());
+	CheckSave(w);
+
+	/* Break the line in the middle. Wait until the train is not there. */
+	const size_t before = w.Sections().size();
+	for (int i = 0; i < 20000 && w.Sections().size() == before; i++) {
+		w.Tick();
+		if (i % 100 == 0) MechanicsAccess::Destroy(w, {780, 1100}, {900, 1200});
+	}
+	CHECK(w.Sections().size() == before + 1);
+	Pass(w, 5000);
+	CheckSave(w);
+	CHECK(w.GetTrain(b.train)->status == TrainStatus::NoRoute);
+	/* What is left of it goes away as well. */
+	MechanicsAccess::Destroy(w, {0, 0}, {2048, 2048});
+	Pass(w, 1000);
+	CHECK(w.Facilities().size() == 3);
+	CheckSave(w);
+}
+
+TEST(mechanics, land_and_signs)
+{
+	World w;
+	const CompanyID other = static_cast<CompanyID>(w.Execute(FoundCompany{"Other Lines"}, 0).id);
+	const Money before = w.Balance();
+	const CommandResult bought = w.Execute(BuyLand{{600, 1420}, {660, 1460}});
+	CHECK(bought.Succeeded());
+	CHECK(!w.Plots().empty());
+	CHECK(bought.cost == static_cast<Money>(w.Plots().size()) * rules::PLOT_PRICE && w.Balance() == before - bought.cost);
+	CHECK(!w.Execute(BuyLand{{600, 1420}, {660, 1460}}, other).Succeeded());
+	CHECK(!w.Execute(SellLand{{600, 1420}, {660, 1460}}, other).Succeeded());
+	const TrackDraft across{{{{370, 1440}, 27}, {{640, 1440}, 25, 160}, {{790, 1320}, 20}}};
+	CHECK(PlanTrack(w, across, other).CanBuild() == false);
+	CHECK(PlanTrack(w, across).CanBuild());
+	CheckSave(w);
+	CHECK(w.Execute(SellLand{{600, 1420}, {660, 1460}}).cost == -bought.cost / 5);
+	CHECK(w.Plots().empty());
+	CHECK(PlanTrack(w, across, other).CanBuild());
+
+	const uint32_t sign = w.Execute(PlaceSign{{500, 500}, "Build here"}).id;
+	CHECK(w.Execute(ChangeSign{sign, "Not here"}, other).Succeeded());
+	CHECK(w.Signs().at(sign).owner == other);
+	CHECK(w.Execute(MoveSign{sign, {600, 600}}).Succeeded());
+	CHECK(!w.Execute(MoveSign{sign, {-5, 600}}).Succeeded());
+	CheckSave(w);
+	CHECK(w.Execute(ChangeSign{sign, ""}).Succeeded());
+	CHECK(w.Signs().empty());
+}
+
+TEST(mechanics, the_last_year_and_costly_networks)
+{
+	World w;
+	OpenBusiness(w);
+	const NetworkCosts costs = w.GetNetworkCosts(FIRST_COMPANY);
+	CHECK(costs.track_pieces > 60 && costs.station_pieces == 10 && costs.Total() > 0);
+	std::printf("    a network of %u pieces costs %lld a month\n", costs.track_pieces, static_cast<long long>(costs.Total()));
+	CHECK(w.Execute(ChangeSetting{SettingID::EndYear, 1951}).Succeeded());
+	CHECK(w.Execute(ChangeSetting{SettingID::CostlyNetworks, 1}).Succeeded());
+	CHECK(w.Execute(SetCompanyColour{5, true}).Succeeded());
+	Pass(w, calendar::YEAR + 10);
+	CHECK(std::count_if(w.News().begin(), w.News().end(), [](const NewsItem &n) { return n.type == NewsType::GameEnds; }) == 1);
+	CHECK(w.Ranking().size() == 1 && w.GetCompany(FIRST_COMPANY).second_colour == 5);
+	CHECK(std::string(PerformanceTitle(1000)) == "Tycoon of the century" && std::string(PerformanceTitle(0)) == "Shopkeeper");
+	/* Without a limit, a company can buy anything. */
+	CHECK(!w.CanPay(FIRST_COMPANY, 1000000000));
+	CHECK(w.Execute(ChangeSetting{SettingID::InfiniteMoney, 1}).Succeeded());
+	CHECK(w.CanPay(FIRST_COMPANY, 1000000000));
+	CheckSave(w);
+}

@@ -48,12 +48,16 @@ struct GameSettings {
 	int64_t max_loan = 9000000;
 	BreakdownLevel breakdowns = BreakdownLevel::Reduced;
 	bool never_expire = false;  ///< Can old models be bought for ever?
+	bool disasters = false;
+	int32_t end_year = 2051;    ///< The best company of all is named when this year begins, and the game goes on. 0: never.
+	bool costly_networks = false; ///< Tracks, roads and stations cost more to keep the more a company has.
+	bool infinite_money = false;
 };
 
 /** Settings that can be changed during the game. */
 enum class SettingID : uint8_t {
 	Economy, RawIndustries, NewIndustries, Recessions, Inflation, Bankruptcy, GiveMoney, Subsidies, SubsidyMultiplier, SubsidyYears, Interest, MaxLoan,
-	Breakdowns, NeverExpire, End
+	Breakdowns, NeverExpire, Disasters, EndYear, CostlyNetworks, InfiniteMoney, End
 };
 
 /** Set a value. @return False if it is out of range. */

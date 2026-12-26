@@ -11,6 +11,7 @@
 #define RIVERFOLD_SIM_WORLD_H
 
 #include "finance.h"
+#include "disaster.h"
 #include "planner.h"
 #include "road.h"
 #include "settings.h"
@@ -65,7 +66,7 @@ struct RepayMoney { LoanChoice choice = LoanChoice::Step; Money amount = 0; };
 struct GiveMoney { CompanyID to; Money amount; };
 struct RenameCompany { std::string name; };
 struct RenamePresident { std::string name; };
-struct SetCompanyColour { uint8_t colour; };
+struct SetCompanyColour { uint8_t colour; bool second = false; }; ///< Second: the other colour of its vehicles, which can be the same as that of another company.
 struct BuildHeadquarters { Vec2 pos; double heading; }; ///< The first time is free. Moving costs 1% of the value of the company.
 struct BuyCompany { CompanyID company; bool hostile = false; }; ///< Hostile: buy a healthy company of the computer.
 struct BuildIndustry { IndustryKind kind; Vec2 pos; double heading; };
@@ -112,6 +113,11 @@ struct BuildSignals {
 };
 struct RemoveSignal { SignalID signal; };
 struct TurnTrain { TrainID train; }; ///< Look for a way in the other direction.
+struct BuyLand { Vec2 from; Vec2 to; };  ///< All free plots between two corners. Nobody else can build there.
+struct SellLand { Vec2 from; Vec2 to; }; ///< The company's own plots.
+struct PlaceSign { Vec2 pos; std::string text; };
+struct ChangeSign { uint32_t sign; std::string text; }; ///< Without text it goes away.
+struct MoveSign { uint32_t sign; Vec2 pos; };
 struct UndoEdit {};
 struct RedoEdit {};
 using Command = std::variant<BuildTrack, TerrainBrush, DemolishTrack, PlaceTrain, RemoveTrain, SetTrainRunning,
@@ -120,7 +126,29 @@ using Command = std::variant<BuildTrack, TerrainBrush, DemolishTrack, PlaceTrain
 	BorrowMoney, RepayMoney, GiveMoney, RenameCompany, RenamePresident, SetCompanyColour, BuildHeadquarters, BuyCompany,
 	BuildRoad, DemolishRoad, DemolishHouse, DoTownAction, BuildTown,
 	AcceptPreview, HideModel, RenameModel, BuyVehicles, SellVehicle, MoveVehicle, RenameTrain, SetServiceDays, ReplaceModel, SetRenewal,
-	InsertOrder, DeleteOrder, MoveOrder, ChangeOrder, CopyOrders, CloneTrain, SetTimetable, StartTimetable, MeasureTimetable, ForgetLateness, CreateGroup, ChangeGroup, DeleteGroup, AddToGroup>;
+	InsertOrder, DeleteOrder, MoveOrder, ChangeOrder, CopyOrders, CloneTrain, SetTimetable, StartTimetable, MeasureTimetable, ForgetLateness, CreateGroup, ChangeGroup, DeleteGroup, AddToGroup,
+	BuyLand, SellLand, PlaceSign, ChangeSign, MoveSign>;
+
+namespace rules {
+	constexpr double PLOT_SIZE = 16;       ///< Metres, of each side of the land that companies buy.
+	constexpr Money PLOT_PRICE = 4800;
+	constexpr int64_t MOST_PLOTS = 4096;   ///< In one go.
+	constexpr size_t MOST_SIGNS = 64000;
+}
+
+/** Column and row of a piece of land. */
+using PlotKey = std::pair<int32_t, int32_t>;
+
+PlotKey PlotAt(Vec2 pos);
+
+/** Text that a player puts on the map. */
+struct Sign {
+	static constexpr size_t MAX_TEXT = 124; ///< Bytes.
+
+	CompanyID owner = FIRST_COMPANY; ///< 0 when the company is gone.
+	Vec2 pos;
+	std::string text;
+};
 
 struct CommandResult {
 	std::string error; ///< Empty when the command succeeded.
@@ -192,7 +220,7 @@ public:
 	const std::vector<Company> &Companies() const { return this->companies; } ///< Company 1 comes first.
 	const Company &GetCompany(CompanyID company) const { return this->companies.at(company - 1u); }
 	Money Balance(CompanyID company = FIRST_COMPANY) const { return this->GetCompany(company).money; }
-	bool CanPay(CompanyID company, Money cost) const { return cost <= 0 || this->mode == GameMode::Creative || cost <= this->Balance(company); }
+	bool CanPay(CompanyID company, Money cost) const { return cost <= 0 || this->mode == GameMode::Creative || this->settings.infinite_money || cost <= this->Balance(company); }
 	const std::map<FacilityID, Facility> &Facilities() const { return this->facilities; }
 	const std::vector<Industry> &Industries() const { return this->industries; }
 	const std::vector<NewsItem> &News() const { return this->news; } ///< Oldest first.
@@ -251,6 +279,14 @@ public:
 	Money ModelPrice(VehicleKind kind) const { return this->mode == GameMode::Creative ? 0 : this->Inflated(GetVehicleSpec(kind).price); }
 	bool CanBuyModel(VehicleKind kind, CompanyID company) const;
 	FacilityID DepotOf(const Train &train) const; ///< Where the train stands still, or INVALID_ID.
+	const std::map<uint32_t, Visitor> &Visitors() const { return this->visitors; } ///< Airships, UFOs and other strange things.
+	const std::map<uint32_t, Sign> &Signs() const { return this->signs; }
+	const std::map<PlotKey, CompanyID> &Plots() const { return this->plots; } ///< Land that companies bought.
+	CompanyID LandOwner(Vec2 pos) const; ///< Company that bought this land, or 0.
+	CompanyID LandOwnerNear(Vec2 pos, double reach, CompanyID company) const; ///< Company other than the given one that owns land in a square around a place, or 0.
+	std::string LandProblem(CompanyID owner) const; ///< Why nobody else can build on land of this company.
+	std::vector<CompanyID> Ranking() const; ///< Companies, with the best performance of the last quarter first.
+	NetworkCosts GetNetworkCosts(CompanyID company) const;
 	const EconomyState &Economy() const { return this->economy; }
 	const std::vector<Subsidy> &Subsidies() const { return this->subsidies; }
 	Money MostToBorrow() const; ///< The highest loan that a company can have now.
@@ -365,6 +401,10 @@ private:
 	EconomyState economy;
 	IndustryPlanner industry_planner;
 	std::vector<Subsidy> subsidies;
+	std::map<uint32_t, Visitor> visitors;
+	uint32_t days_to_disaster = 0; ///< 0: not planned yet.
+	std::map<uint32_t, Sign> signs;
+	std::map<PlotKey, CompanyID> plots;
 	std::map<uint32_t, TrainGroup> groups;
 	std::vector<VehicleModel> models; ///< One for each VehicleKind.
 	std::map<TrainID, TrainResult> train_results;
@@ -471,6 +511,24 @@ private:
 	void TickTowns();
 	void TickHouse(HouseID id);
 	void MakeTownCargo(Town &town, TownID id, TownSupply &supply, CargoType cargo, uint32_t rate, Vec2 pos);
+	Vec2 RandomPlace();
+	void AddDisasterNews(NewsType type, std::string place, Vec2 pos);
+	void DestroyGround(Vec2 low, Vec2 high);
+	void DestroyTracks(Vec2 low, Vec2 high);
+	bool DestroyTrack(SectionID &section, double from, double to);
+	uint32_t PickVictim(IndustryKind kind);
+	void SinkMine();
+	void SendVisitor(VisitorKind kind);
+	void StartDisaster();
+	void TickDisasterDay();
+	void ReleaseVisitors(uint32_t industry);
+	bool ChooseLandingPlace(Visitor &ufo);
+	void LandUfo(uint32_t id, Visitor &ufo);
+	bool TickVisitor(uint32_t id, Visitor &v);
+	void TickVisitors();
+	void EndGame();
+	bool IsPlotFree(PlotKey plot) const;
+	void TransferEstate(CompanyID from, CompanyID to);
 	void StartModels();
 	CompanyID FindPreviewCompany(const VehicleModel &model) const;
 	void AddModelNews(NewsType type, VehicleKind kind, CompanyID company);
@@ -570,6 +628,11 @@ private:
 	CommandResult Run(const ChangeGroup &command, CompanyID company);
 	CommandResult Run(const DeleteGroup &command, CompanyID company);
 	CommandResult Run(const AddToGroup &command, CompanyID company);
+	CommandResult Run(const BuyLand &command, CompanyID company);
+	CommandResult Run(const SellLand &command, CompanyID company);
+	CommandResult Run(const PlaceSign &command, CompanyID company);
+	CommandResult Run(const ChangeSign &command, CompanyID company);
+	CommandResult Run(const MoveSign &command, CompanyID company);
 };
 
 } // namespace rf

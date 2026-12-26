@@ -15,8 +15,11 @@ add_library(riverfold_sim STATIC
     src/sim/cargo_income.cpp
     src/sim/cargo_income.h
     src/sim/dice.h
+    src/sim/disaster.cpp
+    src/sim/disaster.h
     src/sim/economy.cpp
     src/sim/economy.h
+    src/sim/estate.cpp
     src/sim/finance.cpp
     src/sim/finance.h
     src/sim/industry.cpp

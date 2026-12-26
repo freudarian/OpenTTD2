@@ -97,6 +97,7 @@ struct Company {
 
 	std::string president = {};
 	uint8_t colour = 0;               ///< One of 16.
+	uint8_t second_colour = 0;
 	bool computer = false;            ///< Nobody plays it.
 	bool gone = false;                ///< Bankrupt or sold. The next new company takes this place in the list.
 	uint64_t founded = 0;             ///< Step.
