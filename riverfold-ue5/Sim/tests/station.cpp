@@ -1,0 +1,795 @@
+// Riverfold: checks of stations, with simple vehicles that exist only here.
+// rv_station PART runs one part. The parts are in main().
+#include "rv/station.h"
+#include "rv/tuning.h"
+#include "rv/world.h"
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <set>
+#include <thread>
+#include <utility>
+
+using namespace rv;
+static int failures = 0;
+static void Check(bool ok, const std::string &what, double value = 0) { std::printf("%s  %s (%.4g)\n", ok ? "ok  " : "FAIL", what.c_str(), value); failures += !ok; }
+static double Now() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+static void Threads(int count, const std::function<void(int)> &work)
+{
+	std::atomic<int> next = 0;
+	std::vector<std::thread> pool;
+	for (int t = 0; t < 4; t++) pool.emplace_back([&] { for (int i; (i = next++) < count;) work(i); });
+	for (std::thread &t : pool) t.join();
+}
+static void Serial(int count, const std::function<void(int)> &work) { for (int i = 0; i < count; i++) work(i); }
+static constexpr int YEAR = 365 * tune::DAY_TICKS;
+static const World &Region() { static const World w(20261226, Serial); return w; }
+static Settings Quiet() { Settings s; s[Setting::Production] = PRODUCTION_FROZEN; s[Setting::Subsidies] = 0; s[Setting::Industries] = 0; s[Setting::Recessions] = 0; return s; }
+
+/** A world with stations. The land is that of the first region. */
+struct Test : Outside {
+	NetworkPtr net = std::make_shared<const Network>();
+	std::vector<House> houses;
+	std::vector<TownSpot> towns;
+	Economy e;
+	Stations st;
+	uint32_t next_line = 1;
+
+	explicit Test(uint64_t seed = 7) : e(seed, Quiet(), Area{}), st(seed + 1) { e.Do(1, StartCompany{}, *this); e.Do(2, StartCompany{}, *this); }
+	Place Here() const override { return {&Region().land, *net, houses, towns}; }
+	void Claims(const Party &p, Cargo c, std::vector<Claim> &out) const override { st.Claims(p, c, out); }
+	void Arrive(uint32_t s, Packet p) override { st.Arrive(s, std::move(p), e); }
+	StationPlan Plan(const StationDraft &d, uint8_t company = 1) const { return PlanStation(Here(), st.Plan(), company, d, e.area); }
+	StationPlan Build(const StationDraft &d, uint8_t company = 1) { StationPlan p = Plan(d, company); Put(p); return p; }
+	void Put(const StationPlan &p) { if (!p.ok) return; if (p.after) net = p.after; st.SetLayout(p.layout, e, Here(), p.style); }
+
+	/** A station without a track, for tests that don't look at the ground. */
+	uint32_t Add(double x, double y, StopKind kind = StopKind::Rail, double length = 200, uint8_t company = 1)
+	{
+		auto l = std::make_shared<Layout>(*st.Plan());
+		Berth b;
+		b.id = l->next++; b.station = l->next_station++; b.kind = kind; b.edge = 0; b.to = length; b.line = {{x - length / 2, y}, {x + length / 2, y}};
+		l->berths[b.id] = b; l->owners[b.station] = company;
+		st.SetLayout(l, e, Here());
+		return b.station;
+	}
+	uint32_t BerthOf(uint32_t station) const { for (auto &[id, b] : st.Plan()->berths) if (b.station == station) return id; return 0; }
+	void Town(const std::string &name, double x, double y, int count)
+	{
+		int32_t people = 0;
+		for (int i = 0; i < count; i++) { House h{{x + (i % 20 - 10) * 18.0, y + (i / 20 - count / 40) * 18.0, 5}, 0, 1, uint8_t(i % 4)}; houses.push_back(h); people += LifeOf(h).people; }
+		towns.push_back({uint32_t(towns.size() + 1), name, {x, y}, 260, people});
+	}
+	uint32_t Add(Works kind, double x, double y) { return e.Insert(kind, int32_t(x * 1000), int32_t(y * 1000)); }
+};
+
+/** A vehicle that goes straight from stop to stop. */
+struct Car {
+	Caller c;
+	std::vector<Hold> holds;
+	std::vector<uint32_t> stops;
+	std::vector<std::pair<Loading, Unloading>> orders;
+	int at = 0;
+	int32_t length = 1400;
+	int64_t wait = 0;
+	int64_t earned = 0, total = 0;
+	int visits = 0;
+	int64_t longest = 0;
+	bool stopped = false;
+
+	Car(uint32_t id, uint32_t line, std::vector<uint32_t> s, Cargo kind, int32_t room, int wagons, int kmh = 60) : stops(std::move(s))
+	{
+		c.vehicle = id; c.company = 1; c.line = line; c.kmh = kmh;
+		for (int i = 0; i < wagons; i++) { Hold h; h.kind = kind; h.room = room; h.from = 200 * i; h.to = 200 * i + 200; holds.push_back(h); }
+		length = 200 * wagons;
+		orders.assign(stops.size(), {Loading::Available, Unloading::Accepted});
+	}
+	void Step(Test &t)
+	{
+		if (wait > 0) { wait--; return; }
+		if (stopped) return;
+		if (c.phase == Caller::Phase::Away) {
+			c.stop = at; c.load = orders[at].first; c.unload = orders[at].second;
+			t.st.Begin(c, t.BerthOf(stops[at]), length, holds, t.e);
+			visits++;
+		}
+		if (!t.st.Handle(c, holds, t.e)) return;
+		longest = std::max(longest, t.e.clock.tick - c.since);
+		earned += c.earned; total += c.total;
+		auto a = t.st.all.find(stops[at]);
+		t.st.Leave(c, holds, t.e);
+		at = (at + 1) % int(stops.size());
+		auto b = t.st.all.find(stops[at]);
+		wait = a != t.st.all.end() && b != t.st.all.end() ? 200 + int64_t(Metres(a->second.x, a->second.y, b->second.x, b->second.y)) * 72 / c.kmh : 500;
+	}
+	int32_t Aboard() const { int32_t n = 0; for (const Hold &h : holds) n += h.load.Amount(); return n; }
+};
+static void Run(Test &t, std::vector<Car> &cars, int64_t ticks)
+{
+	for (int64_t i = 0; i < ticks; i++) { t.e.Step(t); t.st.Step(t.e, t.Here()); for (Car &c : cars) c.Step(t); }
+}
+static bool Balanced(const Test &t, const std::vector<Car> &cars)
+{
+	for (int c = 0; c < CARGOS; c++) {
+		int64_t n = 0;
+		for (auto &[id, i] : t.e.industries) if (int s = SlotsOf(i.kind).Out(Cargo(c)); s >= 0) n += i.out[s];
+		for (auto &[id, s] : t.st.all) n += s.waiting.Amount(Cargo(c));
+		for (const Car &v : cars) for (const Hold &h : v.holds) n += h.load.Amount(Cargo(c));
+		if (t.e.made[c] != n + t.e.delivered[c] + t.e.lost[c]) return false;
+	}
+	return true;
+}
+
+static int32_t Mm(double m) { return int32_t(std::lround(m * 1000)); }
+static StationDraft Line(Vec2 a, Vec2 b, int tracks) { StationDraft d; d.ax = Mm(a.x); d.ay = Mm(a.y); d.bx = Mm(b.x); d.by = Mm(b.y); d.tracks = uint8_t(tracks); return d; }
+
+/** Everything that must be true for a plan that can be built. */
+static bool Sound(const Test &t, const StationPlan &p, std::string &why)
+{
+	auto bad = [&](const char *s) { why = s; return false; };
+	for (auto &[id, s] : p.layout->slabs) {
+		if (s.station != p.station) continue;
+		const Network &net = p.after ? *p.after : *t.net;
+		if (s.Length() < 19 || s.Length() > 480) return bad("length");
+		for (uint32_t side : {s.left, s.right}) {
+			if (!side) continue;
+			const Berth &b = p.layout->berths.at(side);
+			const Edge &e = *net.GetEdge(b.edge);
+			if (e.path.Part(b.from, b.to).SmallestRadius() < 299.9) return bad("tight bend");
+			for (double at = b.from; at <= b.to; at += 7) {
+				if (std::abs(e.Z(at) + RAIL_TOP + PLATFORM_TOP - s.z) > 0.002) return bad("not level");
+				/* The middle of the platform lies at the right distance from the track. */
+				double d = 1e9;
+				for (size_t i = 0; i + 1 < s.line.size(); i++) { Vec2 w = s.line[i + 1] - s.line[i], o = e.path.At(at) - s.line[i]; d = std::min(d, (o - w * Clamp01(o.Dot(w) / w.Dot(w))).Length()); }
+				if (std::abs(d - s.width / 2 - PlatformEdge(300)) > 0.02 && at > b.from + 2 && at < b.to - 2) return bad("gap");
+			}
+		}
+		for (const House &h : t.houses) if ((s.line[0] - h.p.XY()).Length() < 500) for (double at = 0; at <= s.Length(); at += 4) if ((s.At(at).XY() - h.p.XY()).Length() < s.width / 2 + 4) return bad("house");
+	}
+	return p.cost > 0 && !p.area.empty();
+}
+
+static void TestPlatforms()
+{
+	Test t;
+	t.net = Region().Net(); t.houses = *Region().Houses();
+	t.towns.push_back({1, "Riverbend", Region().town, 470, 1800});
+	Random r{3};
+	std::map<std::string, int> problems;
+	double spent = 0;
+	int good = 0, steep = 0, sloping = 0, all = 0, halls = 0;
+	bool sound = true;
+	std::string why;
+	StationPlan sloped;
+	StationDraft sloped_draft;
+	for (int i = 0; i < 6000; i++) {
+		double x = r.Below(24000) - 12000.0;
+		double y = r.Below(24000) - 12000.0;
+		double turn = r.Below(1000) / 1000.0 * 2 * PI;
+		double length = 40 + r.Below(360);
+		int tracks = 1 + r.Below(6);
+		StationDraft d = Line({x, y}, Vec2{x, y} + Vec2{Cos(turn), Sin(turn)} * length, tracks);
+		if (r.Below(2)) { d.has_dir = true; double bend = (r.Below(1000) / 1000.0 - 0.5) * 0.7; Vec2 q = Vec2{x, y} + Vec2{Cos(turn + bend), Sin(turn + bend)} * 100; d.dx = Mm(q.x); d.dy = Mm(q.y); }
+		d.other_side = r.Below(2);
+		double begin = Now();
+		StationPlan p = t.Plan(d);
+		spent += Now() - begin;
+		all++;
+		if (!p.ok) { std::string s = p.problem; for (char &c : s) if (c >= '0' && c <= '9') c = '#'; problems[s]++; steep += p.slope > 0.031; continue; }
+		good++;
+		if (p.slope > 0.025) { sloping++; if (tracks == 3) { sloped = p; sloped_draft = d; } }
+		if (p.slope > 0.0307) sound = false;
+		if (!Sound(t, p, why)) sound = false;
+		for (auto &[id, s] : p.layout->slabs) halls += s.hall >= 0;
+		if (int(p.fresh.size()) != tracks || int(p.layout->berths.size()) != tracks || int(p.layout->slabs.size()) != (tracks + 1) / 2) { sound = false; why = "number of tracks"; }
+	}
+	std::printf("      one plan takes %.2f ms\n", spent / all);
+	for (auto &[s, n] : problems) std::printf("      %4d %s\n", n, s.c_str());
+	Check(sound, "each platform is level, at the right distance from its track, and in bends of 300 m or more: " + why);
+	Check(good > 500, "a good part of random places can have a station", double(good) / all);
+	Check(sloping > 20 && steep > 100, "slopes up to 3% are levelled, steeper ones are refused", sloping);
+	Check(halls > 100, "stations with a free side get a building", halls);
+
+	/* One at an odd angle on a slope, then the land follows. */
+	StationPlan p = t.Build(sloped_draft);
+	Check(p.ok && p.cost == sloped.cost && p.fresh_station, "the price was known before building", p.cost / 100.0);
+	auto land = std::make_unique<Terrain>(20261226);
+	std::vector<LandChange> log;
+	std::vector<Corridor> lines = p.pads;
+	for (uint32_t id : p.fresh) lines.push_back(CorridorOf(*t.net->GetEdge(id)));
+	land->Shape(lines, Serial, log);
+	double worst = 0;
+	for (auto &[id, s] : t.st.Plan()->slabs) for (double at = 1; at < s.Length() - 1; at += 5) worst = std::max(worst, std::abs(land->Height(s.At(at).x, s.At(at).y) - (s.z - 1.46)));
+	Check(worst < 0.35, "the ground under it becomes level", worst);
+	const Station &s = t.st.all.begin()->second;
+	std::printf("      %s: %d platforms of %.0f m for %d wagons on a slope of %.1f%%, cost %s\n", s.name.c_str(), int(p.layout->berths.size()), p.length, p.wagons, p.slope * 100, MoneyText(p.cost).c_str());
+
+	/* The same place again, and by a rival. */
+	Check(!t.Plan(sloped_draft).ok && !t.Plan(sloped_draft, 2).ok, "nothing can be built through a platform: " + t.Plan(sloped_draft).problem);
+	Slab side = t.st.Plan()->slabs.rbegin()->second;
+	Check(OnPlatform(*t.st.Plan(), side.At(10).XY(), 0) && !OnPlatform(*t.st.Plan(), side.At(10).XY() + side.Direction(10).Left() * 300, 0), "the world can ask where platforms are");
+
+	/* Remove one after the other. */
+	uint32_t station = s.id;
+	Check(!PlanRemoval(t.st.Plan(), 2, side.At(20).XY()).ok, "a rival cannot remove it");
+	StationPlan gone = PlanRemoval(t.st.Plan(), 1, side.At(20).XY());
+	t.Put(gone);
+	Check(gone.ok && t.st.all.contains(station) && t.st.Parts(1) == 2, "one platform goes, the station stays", t.st.Parts(1));
+	Slab last = t.st.Plan()->slabs.begin()->second;
+	t.Put(PlanRemoval(t.st.Plan(), 1, last.At(20).XY()));
+	Check(t.st.all.empty() && t.st.Plan()->slabs.empty() && t.net->GetEdge(p.fresh[0]), "after the last one the station is gone, and its tracks are still there");
+}
+
+static void TestBeside()
+{
+	Test t;
+	t.towns.push_back({1, "Riverbend", Region().town, 470, 1800});
+	/* A long track that follows the land. */
+	Random r{11};
+	int built = 0, levelled = 0, refused = 0, second = 0;
+	bool sound = true, steep = false, ends = true;
+	std::string why;
+	for (int i = 0; i < 400; i++) {
+		double x = r.Below(20000) - 10000.0;
+		double y = r.Below(20000) - 10000.0;
+		double turn = r.Below(1000) / 1000.0 * 2 * PI;
+		Draft d;
+		d.kind = Kind::Track; d.ax = Mm(x); d.ay = Mm(y); d.bx = Mm(x + Cos(turn) * 1100); d.by = Mm(y + Sin(turn) * 1100);
+		t.net = std::make_shared<const Network>();
+		t.st = Stations(5);
+		Plan track = MakePlan(Region().land, *t.net, t.houses, d);
+		if (!track.ok) continue;
+		t.net = track.after;
+		const EdgePtr before = t.net->edges[track.fresh[0]];
+		double at = 300 + r.Below(300);
+		double length = 60 + r.Below(200);
+		StationDraft s = Line(before->path.At(at), before->path.At(at + length), 1);
+		s.along = true; s.other_side = r.Below(2);
+		StationPlan p = t.Build(s);
+		if (!p.ok) { refused++; continue; }
+		built++;
+		const EdgePtr now = t.net->edges[before->id];
+		levelled += p.after != nullptr;
+		if (!Sound(t, p, why)) sound = false;
+		for (size_t k = 0; k + 1 < now->z.size(); k++) steep |= std::abs(now->z[k + 1] - now->z[k]) / now->Spacing() > 0.0292;
+		ends &= std::abs(now->z.front() - before->z.front()) < 1e-9 && std::abs(now->z.back() - before->z.back()) < 1e-9;
+		/* The other side of the same track. */
+		s.other_side = !s.other_side;
+		StationPlan q = t.Build(s);
+		if (q.ok) { second++; sound &= t.st.Parts(1) == 1 && t.st.Plan()->slabs.size() == 2 && q.station == p.station; }
+		/* A switch inside the platform is refused, one outside moves the numbers. */
+		auto after = std::make_shared<Network>(*t.net);
+		std::map<uint32_t, std::vector<uint32_t>> split;
+		std::vector<uint32_t> nodes;
+		after->Split(before->id, {at + length / 2}, nodes, split[before->id]);
+		sound &= FollowSplit(t.st.Plan(), *t.net, *after, split) == nullptr;
+		after = std::make_shared<Network>(*t.net); split.clear(); nodes.clear();
+		after->Split(before->id, {at - 60, at + length + 50}, nodes, split[before->id]);
+		LayoutPtr moved = FollowSplit(t.st.Plan(), *t.net, *after, split);
+		const Berth &b = moved->berths.begin()->second;
+		sound &= b.edge == split[before->id][1] && std::abs(b.from - 60) < 0.7 && HoldsStop(*moved, b.edge) && !HoldsStop(*moved, before->id);
+	}
+	Check(sound, "platforms beside a track, and switches after them: " + why);
+	Check(built > 40 && levelled > 20, "tracks become level beside a platform", built);
+	Check(!steep && ends, "the track before and after it stays gentle, and its ends stay");
+	Check(second > 10, "a second platform on the other side shares the track", second);
+	std::printf("      refused %d\n", refused);
+
+	/* A new part continues from the end of a track. */
+	StationPlan p;
+	int tries = 0;
+	for (int i = 0; i < 300 && !p.ok; i++) {
+		tries++;
+		double x = r.Below(20000) - 10000.0;
+		double y = r.Below(20000) - 10000.0;
+		Draft d;
+		d.kind = Kind::Track; d.ax = Mm(x); d.ay = Mm(y); d.bx = Mm(x + 300); d.by = Mm(y);
+		t.net = std::make_shared<const Network>();
+		t.st = Stations(5);
+		Plan track = MakePlan(Region().land, *t.net, t.houses, d);
+		if (!track.ok) continue;
+		t.net = track.after;
+		p = t.Build(Line({x + 302, y + 1}, {x + 520, y + 3}, 2));
+	}
+	Check(p.ok && t.net->GetNode(t.net->GetEdge(p.fresh[0])->a)->edges.size() == 2, "a station goes on from the end of a track", tries);
+	/* Then the track goes on after the platform. */
+	Draft d;
+	const Edge &e = *t.net->GetEdge(p.fresh[1]);
+	Vec2 end = e.path.At(e.Length()), way = e.path.Direction(e.Length());
+	d.kind = Kind::Track; d.ax = Mm(end.x); d.ay = Mm(end.y); Vec2 far = end + way * 200; d.bx = Mm(far.x); d.by = Mm(far.y);
+	Plan on = MakePlan(Region().land, *t.net, t.houses, d);
+	Check(on.a.type == Snap::AtNode, "and the next track begins at the end of the platform: " + on.problem);
+}
+
+/** A new map with industries, woods and rivers. */
+static void TestMap()
+{
+	World w(TheFirstGame(Threads), Threads);
+	auto around = w.Around();
+	Place place = w.Here();
+	Vec2 half = w.land.Reach();
+	Area area{-half.x, -half.y, half.x, half.y};
+	auto layout = std::make_shared<const Layout>();
+	Random r{12};
+	int good = 0, trees = 0, blocked = 0, wet = 0;
+	bool free = true, dry = true;
+	double worst = 0;
+	for (int i = 0; i < 1500; i++) {
+		Vec2 m;
+		if (i % 3) { m.x = r.Below(uint32_t(half.x * 2)) - half.x; m.y = r.Below(uint32_t(half.y * 2)) - half.y; }
+		else { const auto &s = *around->sites; m = s[r.Below(uint32_t(s.size()))]->Middle(); m.x += r.Below(300) - 150.0; m.y += r.Below(300) - 150.0; }
+		double turn = r.Below(6283) / 1000.0;
+		StationDraft d = Line(m, m + Vec2{Cos(turn), Sin(turn)} * 160, 2);
+		double begin = Now();
+		StationPlan p = PlanStation(place, layout, 1, d, area, around.get());
+		worst = std::max(worst, Now() - begin);
+		blocked += p.problem.find("industry") != std::string::npos;
+		wet += p.problem.find("water") != std::string::npos;
+		if (!p.ok) continue;
+		good++; trees += p.trees;
+		for (auto &[id, s] : p.layout->slabs) for (double at = 0; at < s.Length(); at += 10) { Vec2 q = s.At(at).XY(); free &= !around->InTheWay({q.x, q.y, place.Height(q)}, 1); double h = place.Height(q); dry &= !place.Wet(q) && s.z > h - 8 && h > 0.5; }
+	}
+	Check(good > 100 && free && dry, "on a new map stations fit between industries and rivers", good);
+	Check(blocked > 5 && wet > 5 && trees > 50, "industries and water are in the way, trees go", trees);
+	std::printf("      slowest plan %.1f ms\n", worst);
+}
+
+static void TestStops()
+{
+	Test t;
+	t.net = Region().Net(); t.houses = *Region().Houses();
+	t.towns.push_back({1, "Riverbend", Region().town, 470, 1800});
+	int built = 0, joined = 0;
+	std::set<std::string> names;
+	for (const EdgePtr &e : t.net->edges) {
+		if (!e || e->kind != Kind::Road || e->Length() < 60) continue;
+		Vec2 p = e->path.At(e->Length() / 2);
+		StationDraft d = Line(p, p, 1);
+		d.kind = built % 3 == 2 ? StopKind::Truck : StopKind::Bus;
+		StationPlan plan = t.Build(d);
+		if (!plan.ok) continue;
+		built++; joined += !plan.fresh_station;
+		if (built == 1) {
+			Check(t.st.Parts(1) == 2 && plan.cost == 2 * tune::STOP_PRICE, "a stop has a place on both sides of the street");
+			Check(!t.Plan(d).ok && !t.Plan(d, 2).ok, "not twice at one place");
+			Check(!PlanRemoval(t.st.Plan(), 2, p).ok && PlanRemoval(t.st.Plan(), 1, p).ok, "only the owner can remove it");
+		}
+	}
+	for (auto &[id, s] : t.st.all) { names.insert(s.name); if (names.size() < 9) std::printf("      %s\n", s.name.c_str()); }
+	Check(built >= 5 && names.size() == t.st.all.size(), "each station has its own name", double(names.size()));
+	const uint32_t first = t.st.all.begin()->first;
+	const Station &s = t.st.all.at(first);
+	Check(!s.name.empty() && s.homes > 0 && s.pull > 0 && (s.accepts >> int(Cargo::People) & 1), "a stop in the town has people around it", s.homes);
+	Check(!t.st.Do(2, NameStation{first, "Mine"}).ok && t.st.Do(1, NameStation{first, " Clock Tower "}).ok && s.name == "Clock Tower", "the owner can give it another name");
+	Check(t.st.all.size() < 2 || !t.st.Do(1, NameStation{t.st.all.rbegin()->first, "Clock Tower"}).ok, "but not a name that exists");
+	int32_t x = s.x;
+	Check(t.st.Do(1, MoveLabel{first, s.x + 50000, s.y}).ok && s.x == x && s.label_x == x + 50000, "moving the label does not change distances");
+
+	/* Joining. */
+	Test j;
+	j.net = t.net; j.towns = t.towns;
+	EdgePtr road;
+	for (const EdgePtr &e : j.net->edges) if (e && e->kind == Kind::Road && (!road || e->Length() > road->Length())) road = e;
+	auto at = [&](double s2, uint32_t join) { Vec2 p = road->path.At(s2); StationDraft d = Line(p, p, 1); d.kind = StopKind::Bus; d.join = join; return d; };
+	StationPlan a = j.Build(at(road->cut_a + 25, JOIN_NEAREST)), b = j.Build(at(road->cut_a + 65, JOIN_NEAREST));
+	Check(a.ok && b.ok && !b.fresh_station && b.station == a.station, "a stop close to my station joins it: " + a.problem + b.problem, road->Length());
+	StationPlan apart = j.Plan(at(road->cut_a + 105, JOIN_NONE)), rival = j.Plan(at(road->cut_a + 105, JOIN_NEAREST), 2), wrong = j.Plan(at(road->cut_a + 105, a.station), 2);
+	Check(apart.ok && apart.fresh_station && rival.ok && rival.fresh_station && !wrong.ok, "or stays apart, and a rival gets a station of its own: " + wrong.problem);
+	Test w;
+	uint32_t one = w.Add(0, 0);
+	StationDraft far = Line({4000, -4000}, {4100, -4000}, 1);
+	far.join = one;
+	StationPlan no = w.Plan(far);
+	Check(!no.ok, "a station cannot become endless: " + no.problem);
+	std::printf("      joined %d of %d\n", joined, built);
+}
+
+static void TestReach()
+{
+	Test t;
+	uint32_t mine = t.Add(Works::CoalMine, 0, 0), power = t.Add(Works::PowerStation, 6000, 0);
+	t.Town("Oakford", 3000, 3000, 200);
+	double half = SpecOf(Works::CoalMine).half_depth;
+	uint32_t near = t.Add(0, half + 400), far = t.Add(0, -half - 440), truck = t.Add(300, half + 300, StopKind::Truck), town = t.Add(3000, 3000), bus = t.Add(3000, 3200, StopKind::Bus, 14);
+	auto has = [&](uint32_t s, uint32_t i) { auto &l = t.st.all.at(s).industries; return std::find(l.begin(), l.end(), i) != l.end(); };
+	Check(has(near, mine) && !has(far, mine) && !has(truck, mine) && !has(near, power), "an industry is served when a part of its site is in reach");
+	auto takes = [&](uint32_t s, Cargo c) { return (t.st.all.at(s).accepts >> int(c) & 1) != 0; };
+	Check(takes(town, Cargo::People) && takes(town, Cargo::Goods) && !takes(town, Cargo::Coal) && takes(bus, Cargo::People) && !takes(bus, Cargo::Goods), "a town takes people and goods, but goods not at a bus stop");
+	Check(t.st.all.at(town).homes > t.st.all.at(bus).homes, "a station reaches more homes than a bus stop", t.st.all.at(town).homes);
+	/* Only for its own industry. */
+	Check(!t.st.Do(1, ServeOnly{town, mine}).ok && t.st.Do(1, ServeOnly{near, mine}).ok, "a station can serve one industry only");
+	/* Nothing comes before the first vehicle. */
+	std::vector<Car> cars;
+	Run(t, cars, 3000);
+	Check(t.st.all.at(near).waiting.Amount() == 0 && t.st.all.at(town).waiting.Amount() == 0, "nothing waits before a vehicle has come");
+	Check(t.st.all.at(near).name.find("Coal Mine") != std::string::npos, "a station at a mine is named after it: " + t.st.all.at(near).name);
+	size_t news = t.e.news.size();
+	cars.emplace_back(1, 0, std::vector<uint32_t>{near, far}, Cargo::Coal, 30, 6);
+	Run(t, cars, 3000);
+	int first = 0;
+	for (const News &n : t.e.news) first += n.kind == NewsKind::FirstArrival;
+	Check(t.e.news.size() > news && first == 2, "the first train is news, once in each station: " + t.e.news.back().text, first);
+	Check(Balanced(t, cars), "nothing is lost");
+}
+
+static void TestRating()
+{
+	/* Two stations of two companies at one mine: three trains and one. */
+	Test t;
+	t.Add(Works::CoalMine, 0, 0);
+	t.Add(Works::PowerStation, 5000, 0);
+	uint32_t good = t.Add(0, 300), poor = t.Add(0, -300, StopKind::Rail, 200, 2), end = t.Add(5000, 300), end2 = t.Add(5000, -300, StopKind::Rail, 200, 2);
+	std::vector<Car> cars;
+	for (int i = 0; i < 3; i++) { cars.emplace_back(i + 1, 1, std::vector<uint32_t>{good, end}, Cargo::Coal, 25, 7); cars.back().wait = i * 2300; }
+	cars.emplace_back(9, 2, std::vector<uint32_t>{poor, end2}, Cargo::Coal, 25, 7);
+	cars.back().c.company = 2; cars.back().c.age = 12; cars.back().c.kmh = 40;
+	Run(t, cars, 3 * YEAR);
+	const auto g = t.st.all.at(good).rated.at(Cargo::Coal), p = t.st.all.at(poor).rated.at(Cargo::Coal); // Copies, because they disappear later.
+	std::printf("      ratings %d and %d, in a month %d and %d\n", g.rating, p.rating, g.in_month, p.in_month);
+	for (const Stations::Pull &r : t.st.ReasonsOf(t.st.all.at(good), Cargo::Coal, t.e.clock.tick)) std::printf("      %4d %s\n", r.points, r.name);
+	Check(g.rating > 600 && g.rating < 800, "three trains on 5 km get a good rating", g.rating);
+	Check(p.rating < g.rating - 60 && p.in_month > 0 && g.in_month > p.in_month, "the better service gets more, the other one not nothing", p.rating);
+	Check(cars[0].earned > 0 && Balanced(t, cars), "it earns, and nothing is lost");
+
+	/* Stop all trains, away from the station. */
+	for (Car &c : cars) c.wait = INT64_MAX;
+	std::vector<int32_t> pile, rating;
+	for (int m = 0; m < 30; m++) { Run(t, cars, tune::MONTH_TICKS); pile.push_back(t.st.all.at(good).waiting.Amount()); auto r = t.st.all.at(good).rated.find(Cargo::Coal); rating.push_back(r == t.st.all.at(good).rated.end() ? 0 : r->second.rating); }
+	int32_t most = 0; size_t when = 0;
+	for (size_t i = 0; i < pile.size(); i++) if (pile[i] > most) { most = pile[i]; when = i; }
+	std::printf("      pile:"); for (int32_t v : pile) std::printf(" %d", v);
+	std::printf("\n      rating:"); for (int32_t v : rating) std::printf(" %d", v);
+	std::printf("\n");
+	Check(rating[0] > g.rating / 2 && rating[0] > 500, "one month without trains is no disaster", rating[0]);
+	Check(rating[7] < 350 && when > 0 && when < 20 && pile[11] < most, "then the rating falls, and the pile grows and shrinks", double(when));
+	Check(pile.back() == 0 && rating.back() == 0, "after a year without trains nothing is collected any more");
+	Check(Balanced(t, cars), "nothing is lost");
+	Check(t.st.Served(1, t.e.clock.tick) == 0 && t.st.Parts(1) == 2, "the company's stations are counted");
+
+	/* Coal is patient, people are not. */
+	Test b;
+	uint32_t s = b.Add(0, 0);
+	for (Cargo c : {Cargo::Coal, Cargo::People}) { b.st.all.at(s).rated[c].rating = 400; b.st.all.at(s).waiting.Add(b.e.Make(c, 1000, {})); }
+	std::vector<Car> none;
+	Run(b, none, 3 * tune::MONTH_TICKS);
+	int32_t coal = b.st.all.at(s).waiting.Amount(Cargo::Coal), people = b.st.all.at(s).waiting.Amount(Cargo::People);
+	Check(coal > 700 && people < 450, "coal waits more patiently than people", people);
+}
+
+static void TestLoading()
+{
+	/* Twelve wagons at a platform for six, and at a long one. */
+	int64_t took[2];
+	for (int run = 0; run < 2; run++) {
+		Test t;
+		uint32_t a = t.Add(0, 0, StopKind::Rail, run ? 240 : 120), b = t.Add(4000, 0, StopKind::Rail, 240);
+		t.st.all.at(a).rated[Cargo::Coal].rating = 990;
+		t.st.all.at(a).waiting.Add(t.e.Make(Cargo::Coal, 400, {}));
+		std::vector<Car> cars;
+		cars.emplace_back(1, 0, std::vector<uint32_t>{a, b}, Cargo::Coal, 25, 12);
+		std::string why;
+		while (cars[0].at == 0) { Run(t, cars, 1); if (!cars[0].c.why.empty()) why = cars[0].c.why; }
+		took[run] = cars[0].longest;
+		Check(cars[0].Aboard() == 300 && t.st.FullOf(cars[0].holds) == 100, run ? "a long platform fills all wagons at once" : "a platform for six fills twelve wagons in parts: " + why, double(took[run]));
+		Check(run == 1 || !why.empty(), "and it says why");
+	}
+	Check(took[0] > took[1] * 1.7, "the short platform takes longer", double(took[0]) / took[1]);
+
+	/* Orders. */
+	auto visit = [&](Loading load, int waiting) {
+		Test t;
+		uint32_t a = t.Add(0, 0), b = t.Add(4000, 0);
+		t.st.all.at(a).rated[Cargo::Coal].rating = 990;
+		if (waiting) t.st.all.at(a).waiting.Add(t.e.Make(Cargo::Coal, waiting, {}));
+		std::vector<Car> cars;
+		cars.emplace_back(1, 0, std::vector<uint32_t>{a, b}, Cargo::Coal, 20, 2);
+		Hold mail; mail.kind = Cargo::Mail; mail.room = 10; cars[0].holds.push_back(mail);
+		cars[0].orders[0].first = load;
+		Run(t, cars, 400);
+		return std::pair<bool, int>{cars[0].at == 1, cars[0].Aboard()};
+	};
+	Check(visit(Loading::Available, 10) == std::pair<bool, int>{true, 10}, "without orders it takes what is there and leaves");
+	Check(visit(Loading::Nothing, 100) == std::pair<bool, int>{true, 0}, "load nothing");
+	Check(!visit(Loading::FullAny, 30).first && visit(Loading::FullAny, 60).first, "full with any kind");
+	Check(!visit(Loading::FullAll, 60).first, "full with all kinds waits for the mail too");
+
+	/* The first one is filled first. */
+	Test q;
+	uint32_t a = q.Add(0, 0), b = q.Add(4000, 0);
+	q.st.all.at(a).rated[Cargo::Coal].rating = 990;
+	std::vector<Car> cars;
+	for (int i = 0; i < 2; i++) { cars.emplace_back(i + 1, 0, std::vector<uint32_t>{a, b}, Cargo::Coal, 50, 2); cars[i].orders[0].first = Loading::FullAll; cars[i].wait = i ? 0 : 30; }
+	Run(q, cars, 60);
+	q.st.all.at(a).waiting.Add(q.e.Make(Cargo::Coal, 60, {}));
+	Run(q, cars, 200);
+	Check(cars[1].Aboard() == 60 && cars[0].Aboard() == 0, "the one that came first is filled first", cars[1].Aboard());
+	q.st.all.at(a).waiting.Add(q.e.Make(Cargo::Coal, 60, {}));
+	Run(q, cars, 200);
+	Check(cars[1].at == 1 && cars[0].Aboard() > 0 && Balanced(q, cars), "then the next one", cars[0].Aboard());
+
+	/* A truck brings coal to the railway: one trip, and all shares together are the payment. */
+	Test f;
+	f.Add(Works::PowerStation, 9000, 0);
+	uint32_t pit = f.Add(0, 0, StopKind::Truck, 14), yard = f.Add(2000, 0), plant = f.Add(9000, 300);
+	f.st.all.at(pit).rated[Cargo::Coal].rating = 990;
+	Packet coal = f.e.Make(Cargo::Coal, 90, {});
+	coal.station = pit; coal.x = f.st.all.at(pit).x; coal.y = f.st.all.at(pit).y;
+	f.st.all.at(pit).waiting.Add(coal);
+	std::vector<Car> chain;
+	chain.emplace_back(1, 5, std::vector<uint32_t>{pit, yard}, Cargo::Coal, 30, 1);
+	chain[0].orders[1] = {Loading::Nothing, Unloading::Transfer};
+	chain.emplace_back(2, 6, std::vector<uint32_t>{yard, plant}, Cargo::Coal, 30, 3);
+	for (int i = 0; i < 60000; i++) { for (auto &[id, s] : f.st.all) for (auto &[k, rate] : s.rated) rate.rating = 1000; Run(f, chain, 1); }
+	int64_t paid = 0;
+	for (const rv::Year &y : f.e.companies.at(1).years) paid += y.rows[int(Row::EarnTrains)];
+	int32_t arrived = int32_t(f.e.delivered[int(Cargo::Coal)]);
+	Check(arrived > 60 && Balanced(f, chain), "a truck feeds a train", arrived);
+	std::printf("      shown %lld and %lld, paid %lld, lost %lld\n", (long long)chain[0].earned, (long long)chain[1].earned, (long long)paid, (long long)f.e.lost[2]);
+	Check(chain[0].earned > 0 && chain[0].earned + chain[1].earned == paid, "truck and train together show exactly what the company got", paid / 100.0);
+
+	/* Choosing a platform. */
+	auto l = std::make_shared<Layout>(*f.st.Plan());
+	for (double length : {240.0, 240.0, 100.0}) { Berth x; x.id = l->next++; x.station = yard; x.to = length; x.line = {{0, 0}, {length, 0}}; l->berths[x.id] = x; }
+	f.st.SetLayout(l, f.e, f.Here());
+	uint32_t n = l->next;
+	Check(f.st.ChooseBerth({{n - 3, 100, true, false}, {n - 2, 300, false, false}, {n - 1, 50, false, false}}, 200) == n - 2, "a free platform that is long enough is the best");
+	Check(f.st.ChooseBerth({{n - 3, 100, false, true}, {n - 2, 120, false, false}}, 200) == n - 2 && f.st.ChooseBerth({}, 200) == 0, "and one where the train need not turn");
+	Check(Stations::StopAt(300, 100, 0) == 100 && Stations::StopAt(300, 100, 1) == 200 && Stations::StopAt(300, 100, 2) == 300 && Stations::StopAt(80, 100, 0) == 80, "a short train stops near, in the middle or far");
+	/* A station that disappears under a train. */
+	f.st.SetLayout(std::make_shared<const Layout>(), f.e, f.Here());
+	Run(f, chain, 3000);
+	Check(f.st.all.empty() && Balanced(f, chain), "vehicles skip a station that no longer exists: " + chain[1].c.why);
+}
+
+/** Three towns in a row, one line from A to B and one from B to C. */
+struct Three : Test {
+	uint32_t a, b, c;
+	std::vector<Car> cars;
+	explicit Three(bool third) : Test(21)
+	{
+		Town("Oakford", 0, 0, 260); Town("Millhaven", 5000, 0, 260); Town("Larkfield", 9000, 2500, 260);
+		a = Add(0, 0); b = Add(5000, 0); c = Add(9000, 2500);
+		for (int i = 0; i < 2; i++) { cars.emplace_back(i + 1, 1, std::vector<uint32_t>{a, b}, Cargo::People, 40, 4, 80); cars.back().wait = i * 3000; }
+		st.SetLine(1, 1, {a, b}, 2, 80);
+		if (third) Third();
+	}
+	void Third()
+	{
+		for (int i = 0; i < 2; i++) { cars.emplace_back(i + 11, 2, std::vector<uint32_t>{b, c}, Cargo::People, 40, 4, 80); cars.back().wait = i * 3000; }
+		st.SetLine(2, 1, {b, c}, 2, 80);
+	}
+	/** People between two stations: on the platforms and in the trains. */
+	int32_t Going(uint32_t from, uint32_t to) const
+	{
+		int32_t n = 0;
+		auto count = [&](const Load &l) { for (const Packet &p : l.packets) if (p.station == from && p.goal == to) n += p.amount; };
+		for (auto &[id, s] : st.all) count(s.waiting);
+		for (const Car &v : cars) for (const Hold &h : v.holds) count(h.load);
+		return n;
+	}
+};
+
+static void TestTravel()
+{
+	Three t(false);
+	auto wishes = t.st.WishesOf(1, t.Here());
+	Check(wishes.size() == 2, "without trains the town wishes to go to both others", double(wishes.size()));
+	Run(t, t.cars, 2 * YEAR);
+	wishes = t.st.WishesOf(1, t.Here());
+	int64_t two = t.e.delivered[0];
+	Check(two > 300, "people travel between two towns", double(two));
+	Check(t.Going(t.a, t.b) > 0 && t.Going(t.b, t.a) > 0 && t.Going(t.a, t.c) == 0, "in both directions, and nobody goes where no train goes");
+	Check(wishes.size() == 1 && wishes[0].town == 3 && wishes[0].people > 0, "the window shows the wish for the third town", wishes.empty() ? 0 : wishes[0].people);
+	bool home = false;
+	for (const Packet &p : t.st.all.at(t.b).waiting.packets) home |= p.home && p.goal == t.a;
+	for (const Car &v : t.cars) for (const Hold &h : v.holds) for (const Packet &p : h.load.packets) home |= p.home;
+	Check(home || !t.st.all.at(t.b).back.empty(), "visitors go home again");
+	std::printf("      rating %d, fullness of line 1: %d %d, waiting %d and %d\n", t.st.all.at(t.a).rated.at(Cargo::People).rating, t.st.lines.at(1).full[0], t.st.lines.at(1).full[1], t.st.all.at(t.a).waiting.Amount(), t.st.all.at(t.b).waiting.Amount());
+	Check(t.cars[0].earned > 0 && Balanced(t, t.cars), "it earns, and nobody is lost", t.cars[0].earned / 100.0);
+
+	/* A third town joins. */
+	t.Third();
+	Run(t, t.cars, 2 * YEAR);
+	Check(t.Going(t.a, t.c) > 0 && t.Going(t.c, t.a) > 0, "with a third town people also change trains", t.Going(t.a, t.c));
+	int64_t direct = t.st.WayFrom(t.a, t.b), far = t.st.WayFrom(t.a, t.c);
+	Check(direct > 0 && far > direct + t.st.WayFrom(t.b, t.c), "the way with a change takes longer", double(far));
+	int64_t credited = 0;
+	for (const Packet &p : t.st.all.at(t.b).waiting.packets) credited += !p.credits.empty();
+	Check(t.st.WishesOf(1, t.Here()).empty() && Balanced(t, t.cars), "all wishes come true", double(credited));
+
+	/* Money: what all trains show is what the company got. Shares of people who are still on the way come off. */
+	int64_t shown = 0, open = 0, got = 0;
+	for (const Car &v : t.cars) { shown += v.earned + (v.c.phase == Caller::Phase::Away ? 0 : v.c.earned); for (const Hold &h : v.holds) for (const Packet &p : h.load.packets) open += p.Credited(); }
+	for (auto &[id, s] : t.st.all) for (const Packet &p : s.waiting.packets) open += p.Credited();
+	for (const rv::Year &y : t.e.companies.at(1).years) got += y.rows[int(Row::EarnTrains)];
+	Check(shown >= got + open && shown - got - open < got / 5, "the shares agree with the payment, except of those who gave up", double(shown - got - open) / 100);
+
+	/* A train that goes the other way does not take them. */
+	bool right = true;
+	for (const Car &v : t.cars) for (const Hold &h : v.holds) for (const Packet &p : h.load.packets) if (v.c.line == 2) right &= p.goal == t.c || p.goal == t.b || p.goal == t.a;
+	for (const Car &v : t.cars) if (v.c.line == 1 && v.at == 0 && v.wait > 0) for (const Hold &h : v.holds) for (const Packet &p : h.load.packets) right &= p.goal == t.a;
+	Check(right, "people only take trains that bring them closer");
+
+	/* The second line closes while people are on the way. */
+	std::vector<Car> left;
+	for (Car &v : t.cars) if (v.c.line == 1) left.push_back(v); else t.st.Vanish(v.c, v.holds, t.e);
+	t.cars = left;
+	t.st.DropLine(2);
+	Run(t, t.cars, YEAR);
+	Check(t.Going(t.a, t.c) == 0 && t.Going(t.a, t.b) > 0 && Balanced(t, t.cars), "when a line closes, nobody waits for it for ever");
+
+	/* Two lines between the same towns: the better one gets more. */
+	Three two_lines(false);
+	two_lines.cars.erase(two_lines.cars.begin() + 1);
+	two_lines.st.SetLine(1, 1, {two_lines.a, two_lines.b}, 1, 80);
+	for (int i = 0; i < 3; i++) { two_lines.cars.emplace_back(20 + i, 3, std::vector<uint32_t>{two_lines.a, two_lines.b}, Cargo::People, 40, 4, 100); two_lines.cars.back().wait = 1500 * i; }
+	two_lines.st.SetLine(3, 1, {two_lines.a, two_lines.b}, 3, 100);
+	Run(two_lines, two_lines.cars, 2 * YEAR);
+	int64_t slow = two_lines.cars[0].total, fast = 0;
+	for (size_t i = 1; i < 4; i++) fast += two_lines.cars[i].total;
+	Check(slow > 0 && fast > slow, "two lines share the travellers, and the better one gets more", double(fast) / std::max<int64_t>(slow, 1));
+
+	/* The simple way. */
+	Three any(false);
+	any.st.Do(1, GoalRule{Cargo::People, false});
+	Run(any, any.cars, YEAR);
+	bool none = true;
+	for (const Packet &p : any.st.all.at(any.a).waiting.packets) none &= p.goal == 0;
+	Check(none && any.e.delivered[0] > 100 && Balanced(any, any.cars), "without real destinations anybody goes anywhere", double(any.e.delivered[0]));
+}
+
+/** Many stations, lines and changes. */
+static void Wild(Test &t, std::vector<Car> &cars, Random &r, int64_t ticks)
+{
+	for (int64_t end = t.e.clock.tick + ticks; t.e.clock.tick < end;) {
+		Run(t, cars, 200);
+		uint32_t what = r.Below(12);
+		std::vector<uint32_t> ids;
+		for (auto &[id, s] : t.st.all) ids.push_back(id);
+		if (what == 0 && ids.size() < 14) {
+			double x = r.Below(12000) - 6000.0;
+			double y = r.Below(12000) - 6000.0;
+			t.Add(x, y, r.Below(4) ? StopKind::Rail : StopKind::Truck, 100);
+		} else if (what <= 3 && ids.size() >= 3 && cars.size() < 24) {
+			uint32_t line = t.next_line++;
+			std::vector<uint32_t> stops;
+			uint32_t n = 2 + r.Below(3);
+			for (uint32_t i = 0; i < n; i++) { bool main = r.Below(3) > 0; uint32_t s = ids[r.Below(main ? std::min(6u, uint32_t(ids.size())) : uint32_t(ids.size()))]; if (stops.empty() || stops.back() != s) stops.push_back(s); }
+			if (stops.size() < 2 || stops.front() == stops.back()) continue;
+			static const Cargo kinds[] = {Cargo::People, Cargo::Coal, Cargo::Mail, Cargo::People};
+			Cargo kind = kinds[r.Below(4)];
+			int wagons = 1 + r.Below(12);
+			int kmh = 40 + r.Below(120);
+			cars.emplace_back(1000 + line, line, stops, kind, 20, wagons, kmh);
+			for (auto &o : cars.back().orders) { uint32_t u = r.Below(8); o.second = u < 5 ? Unloading::Accepted : Unloading(u - 4); }
+			t.st.SetLine(line, 1, stops, 1, cars.back().c.kmh);
+		} else if (what == 4 && cars.size() > 6) {
+			size_t n = r.Below(uint32_t(cars.size()));
+			t.st.Vanish(cars[n].c, cars[n].holds, t.e);
+			t.st.DropLine(cars[n].c.line);
+			cars.erase(cars.begin() + n);
+		} else if (what == 5 && ids.size() > 8) {
+			uint32_t gone = ids[6 + r.Below(uint32_t(ids.size() - 6))]; // The ones in the towns stay.
+			auto l = std::make_shared<Layout>(*t.st.Plan());
+			std::erase_if(l->berths, [&](auto &b) { return b.second.station == gone; });
+			l->owners.erase(gone);
+			t.st.SetLayout(l, t.e, t.Here());
+		}
+	}
+}
+static void Prepare(Test &t)
+{
+	const char *names[] = {"Oakford", "Millhaven", "Larkfield", "Stonewick"};
+	for (int i = 0; i < 4; i++) t.Town(names[i], -4500 + 3000 * i, i % 2 ? 2500 : -2500, 200);
+	t.Add(Works::CoalMine, -5000, 0); t.Add(Works::PowerStation, 5000, 0);
+	for (int i = 0; i < 4; i++) t.Add(-4500 + 3000 * i, i % 2 ? 2500 : -2500);
+	t.Add(-5000, 300); t.Add(5000, 300);
+}
+
+static void TestWild()
+{
+	Test t(99);
+	Prepare(t);
+	std::vector<Car> cars;
+	Random r{17};
+	bool good = true;
+	for (int i = 0; i < 40; i++) { Wild(t, cars, r, 4000); good &= Balanced(t, cars); }
+	Check(good, "through many changes nothing appears or disappears", double(t.e.delivered[0] + t.e.delivered[1] + t.e.delivered[2]));
+	size_t most = 0;
+	for (auto &[id, s] : t.st.all) most = std::max(most, s.waiting.packets.size());
+	std::printf("      %d stations, %d vehicles, %d lines, delivered %lld %lld %lld, made %lld %lld %lld\n", int(t.st.all.size()), int(cars.size()), int(t.st.lines.size()), (long long)t.e.delivered[0], (long long)t.e.delivered[1], (long long)t.e.delivered[2], (long long)t.e.made[0], (long long)t.e.made[1], (long long)t.e.made[2]);
+	Check(most < 400 && t.e.delivered[0] > 100 && t.e.delivered[2] > 100, "the lists stay short", double(most));
+
+	/* Damaged saves. */
+	std::vector<uint8_t> bytes = t.st.Save();
+	uint64_t digest = t.st.Digest();
+	bool refused = true;
+	for (int i = 0; i < 200; i++) { std::vector<uint8_t> bad = bytes; size_t at = r.Below(uint32_t(bad.size())); bad[at] ^= uint8_t(1 + r.Below(255)); refused &= !t.st.Restore(bad); }
+	bytes.resize(bytes.size() / 2);
+	Check(refused && !t.st.Restore(bytes) && t.st.Digest() == digest, "a damaged save changes nothing");
+}
+
+/** 300 stations, 100 lines, 300 trains and 12,000 houses. */
+static void TestLarge()
+{
+	Test t(5);
+	for (int i = 0; i < 100; i++) t.Town("Town " + std::to_string(i), (i % 10) * 2800 - 12600, (i / 10) * 2800 - 12600, 120);
+	auto l = std::make_shared<Layout>();
+	for (int i = 0; i < 300; i++) {
+		double x = (i % 100 % 10) * 2800 - 12600 + (i / 100) * 90.0, y = (i % 100 / 10) * 2800 - 12600 + (i / 100) * 110.0;
+		Berth b;
+		b.id = l->next++; b.station = l->next_station++; b.to = 200; b.line = {{x - 100, y}, {x + 100, y}};
+		l->berths[b.id] = b; l->owners[b.station] = 1;
+	}
+	double begin = Now();
+	t.st.SetLayout(l, t.e, t.Here());
+	std::printf("      building all: %.0f ms\n", Now() - begin);
+	Random r{3};
+	std::vector<Car> cars;
+	for (uint32_t line = 1; line <= 100; line++) {
+		std::vector<uint32_t> stops;
+		uint32_t row = r.Below(10);
+		for (int k = 0; k < 6; k++) { uint32_t which = r.Below(3); stops.push_back(1 + which * 100 + (line % 2 ? row * 10 + k : k * 10 + row)); }
+		for (int k = 4; k > 0; k--) stops.push_back(stops[k]);
+		for (int k = 0; k < 3; k++) { cars.emplace_back(line * 10 + k, line, stops, Cargo::People, 60, 8, 120); cars.back().at = k * 3; }
+		t.st.SetLine(line, 1, stops, 3, 120);
+	}
+	Run(t, cars, 15000);
+	double worst = 0, all = 0;
+	for (int i = 0; i < 1500; i++) {
+		t.e.Step(t);
+		begin = Now();
+		t.st.Step(t.e, t.Here());
+		for (Car &c : cars) c.Step(t);
+		double took = Now() - begin;
+		all += took; worst = std::max(worst, took);
+	}
+	size_t packets = 0;
+	for (auto &[id, s] : t.st.all) packets += s.waiting.packets.size();
+	std::printf("      %d packets wait, delivered %lld, worst step %.2f ms\n", int(packets), (long long)t.e.delivered[0], worst);
+	Check(all / 1500 < 4 && Balanced(t, cars), "a large network takes little time in each step, in ms", all / 1500);
+}
+
+static void TestSame()
+{
+	Test a(4), b(4);
+	std::vector<Car> ca, cb;
+	Random ra{8}, rb{8};
+	Prepare(a); Prepare(b);
+	Wild(a, ca, ra, 30000);
+	Wild(b, cb, rb, 30000);
+	Check(a.st.Digest() == b.st.Digest() && a.e.Digest() == b.e.Digest(), "two computers that do the same have the same world");
+	Check(b.e.Restore(a.e.Save()) && b.st.Restore(a.st.Save()) && b.st.Digest() == a.st.Digest(), "saving and loading gives the same");
+	Wild(a, ca, ra, 30000);
+	Wild(b, cb, rb, 30000);
+	Check(a.st.Digest() == b.st.Digest() && a.e.Digest() == b.e.Digest(), "and it goes on in the same way");
+	/* Plans on the land. */
+	Hasher h;
+	h.Add(a.st.Digest()); h.Add(a.e.Digest());
+	Random r{5};
+	Test t;
+	t.net = Region().Net(); t.houses = *Region().Houses();
+	for (int i = 0; i < 400; i++) {
+		double x = r.Below(20000) - 10000.0;
+		double y = r.Below(20000) - 10000.0;
+		StationDraft d = Line({x, y}, {x + 150, y + 90}, 1 + i % 5);
+		d.has_dir = true; d.dx = Mm(x + 100); d.dy = Mm(y + 40);
+		StationPlan p = t.Plan(d);
+		h.Add(uint64_t(p.cost));
+		if (p.ok) h(std::as_const(*p.layout));
+	}
+	std::printf("      digest 0x%016llx\n", (unsigned long long)h.hash);
+	constexpr uint64_t EXPECTED = 0x95b1fc18e0980307;
+	Check(h.hash == EXPECTED, "the same as on every other computer");
+}
+
+int main(int argc, char **argv)
+{
+	struct Part { const char *name; void (*run)(); };
+	static const Part parts[] = {{"platforms", TestPlatforms}, {"beside", TestBeside}, {"map", TestMap}, {"stops", TestStops}, {"reach", TestReach}, {"rating", TestRating}, {"loading", TestLoading}, {"travel", TestTravel}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
+	bool found = false;
+	for (const Part &p : parts) if (argc < 2 || !std::strcmp(argv[1], p.name)) { p.run(); found = true; }
+	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);
+	return failures || !found;
+}

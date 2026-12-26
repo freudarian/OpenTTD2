@@ -41,6 +41,7 @@ The same start, the same commands and the same steps give the same world, to the
 | `network.h` | Roads, tracks, crossings and switches, and `MakePlan` |
 | `surface.h` | The exact shape of roads, crossings and bridges |
 | `world.h` | Commands, steps, undo, trains, trees |
+| `map.h`, `woods.h` | New maps, and trees that grow: see [maps.md](maps.md) |
 
 New subjects get their own files: `station.h`, `signal.h`, `cargo.h`, `town.h`, `company.h`. Each adds its own state to `World`, its own commands to `Command`, its own part of `Step()` and `Digest()`, and its own part in the tests. Agree on changes in `network.h` and `world.h` before two people edit them at the same time.
 
@@ -74,3 +75,11 @@ Limits on Joris's computer at 3440 x 1440: 95% of frames within 18 ms, 99% withi
 `Scripts/sim.sh` builds the rules and runs all tests at the same time in about a minute. `Scripts/sim.sh drawing` runs one part. On Linux: `cmake -S Sim -B build && cmake --build build -j && ctest --test-dir build -j 8`.
 
 `TestWild` draws and removes thousands of random things and checks the whole network after each one. Add new kinds of commands to `Wild`, and new things that must always hold to `Healthy`.
+
+## Property, prices and undo
+
+- `Edge::owner` is a company, or 0 for a town or nobody. New lines belong to `Surroundings::company`, so ask `World::Around(company)` with the company that draws. Others cannot remove a line, join a track or cross it at the same height. When a company is bought its lines go along. When it closes, its tracks disappear and its roads are for everybody.
+- A brush costs `EARTH_PRICE` for each cubic metre, three times as much in water. `Result::cost` gives the price of each command, so add them up for the running price of a stroke. Without money the command is refused, and the land stays.
+- `Undo` works for `World::UNDO_STEPS`, a minute of play. Pausing does not count.
+- A bridge costs more when it is higher, and can be `HIGHEST_BRIDGE` high.
+- The test region has no companies: digging is free there, and undo has no end.

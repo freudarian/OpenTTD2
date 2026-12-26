@@ -9,6 +9,8 @@
 
 namespace rv {
 
+class MapPlan;
+
 constexpr int REGION_HALF = 16000;                 ///< The region runs from -16,000 to 16,000 m.
 constexpr int TILE = 64;                           ///< Edited land is kept in tiles of 64 m, with a height for each metre.
 constexpr int TILE_COUNT = 2 * REGION_HALF / TILE; ///< Tiles along one side.
@@ -28,7 +30,7 @@ struct Triangle { Vec3 a, b, c; };
 enum class Brush : uint8_t { Raise, Lower, Smooth, Flatten };
 
 /** What grows or lies on the land, each from 0 to 1. */
-struct Cover { float forest, farm, sand, town; };
+struct Cover { float forest, farm, sand, town, rock, marsh, snow, desert, jungle; };
 
 /** A line on the ground that the land must follow. */
 struct Corridor {
@@ -39,19 +41,29 @@ struct Corridor {
 	bool old = false;       ///< It is already there: land that is closest to it stays as it is.
 };
 
+/** Flat ground below a building. */
+struct Pad { Vec2 p; double turn, half_width, half_depth, z; }; ///< The width lies across the direction of turn.
+
 /** Runs work(0) to work(count - 1), possibly at the same time. */
 using Parallel = std::function<void(int count, const std::function<void(int)> &work)>;
 
 class Terrain {
 public:
-	explicit Terrain(uint32_t seed);
+	static constexpr double NO_WATER = -1e9;
+
+	explicit Terrain(uint32_t seed);                    ///< The test region.
+	explicit Terrain(std::shared_ptr<const MapPlan> map); ///< A new map.
 
 	double Generated(double x, double y) const;     ///< Land before any edit.
 	float Sample(int x, int y) const;               ///< Height at a whole metre. Safe on any thread.
 	double Height(double x, double y) const;        ///< Height between the whole metres.
 	uint8_t Kept(int x, int y) const;
 	Cover CoverAt(double x, double y, double height) const;
-	double RiverY(double x) const;                  ///< Middle of the river.
+	double RiverY(double x) const;                  ///< Middle of the river. Only in the test region.
+	/** Height of the river, lake or sea above this ground, or NO_WATER. */
+	double Water(double x, double y, double ground) const;
+	Vec2 Reach() const { return this->half; }       ///< The land that players can use runs from -Reach() to Reach().
+	const MapPlan *Map() const { return this->map.get(); } ///< Null in the test region.
 	double RiverDistance(double x, double y) const;
 
 	/**
@@ -63,12 +75,15 @@ public:
 
 	/** Fits the land to roads and tracks. Ground below other roads and tracks stays as it is. */
 	void Shape(const std::vector<Corridor> &corridors, const Parallel &parallel, std::vector<LandChange> &log);
+	/** Makes the ground below buildings flat, with a short bank. Ground below roads stays. @param only_keep Changes no heights, only where brushes may work. */
+	void Level(const std::vector<Pad> &pads, bool only_keep, const Parallel &parallel, std::vector<LandChange> &log);
 	/** Takes away land that would come through these triangles. */
 	void Clear(const std::vector<Triangle> &triangles, double below, std::vector<LandChange> &log);
 	/** Works out again where brushes may work, after something is gone. Give everything that is near. */
 	void Release(const std::vector<int> &tiles, const std::vector<Corridor> &corridors, std::vector<LandChange> &log);
 	bool Restore(const std::vector<LandChange> &changes, std::vector<int> &tiles); ///< Undoes changes, unless the land changed again after them.
 	uint64_t Digest() const;
+	bool Prepare(int tile); ///< Works out the heights of a tile that nobody changed yet. Then changing it takes less time. False: that was done before.
 	static std::vector<int> TilesAround(const Corridor &corridor);
 
 	void SetTown(Vec2 centre, double radius) { this->town = centre; this->town_radius = radius; }
@@ -80,6 +95,8 @@ private:
 	void Put(int tile, TilePtr now, std::vector<LandChange> &log);
 
 	uint32_t seed;
+	std::shared_ptr<const MapPlan> map;
+	Vec2 half{REGION_HALF, REGION_HALF};
 	Vec2 town{1e9, 1e9};
 	double town_radius = 1;
 	std::vector<std::atomic<TilePtr>> tiles;

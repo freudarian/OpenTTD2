@@ -8,6 +8,9 @@
 
 namespace rv {
 
+struct Surroundings;
+struct Layout;
+
 enum class Kind : uint8_t { Road, Track };
 
 /** Sizes and limits, in metres. */
@@ -40,6 +43,7 @@ struct Edge {
 	std::vector<uint8_t> bridge;      ///< Not 0 where it does not lie on the ground.
 	std::vector<double> crossings;    ///< Distances where a road crosses a track at the same height.
 	double cut_a = 0, cut_b = 0;      ///< Crossings of roads take the first and the last part.
+	uint8_t owner = 0;                ///< Company. 0: a town, or nobody.
 
 	double Length() const { return this->path.length; }
 	double Spacing() const { return this->path.length / (this->line.size() - 1); }
@@ -68,11 +72,16 @@ public:
 
 	/* For a network that is not in the world yet. */
 	uint32_t AddNode(Vec3 p);
-	uint32_t AddEdge(Kind kind, uint32_t a, uint32_t b, const Path &path, const std::vector<double> &z, const std::vector<uint8_t> &bridge);
+	uint32_t AddEdge(Kind kind, uint32_t a, uint32_t b, const Path &path, const std::vector<double> &z, const std::vector<uint8_t> &bridge, uint8_t owner = 0);
 	/** Divides an edge at some distances. Gives the new nodes, and the parts in order from a to b. */
 	void Split(uint32_t id, const std::vector<double> &at, std::vector<uint32_t> &nodes, std::vector<uint32_t> &parts);
 	void RemoveEdge(uint32_t id);  ///< Also removes nodes that nothing uses any more.
 	void Replace(std::shared_ptr<const Edge> edge) { this->edges[edge->id] = std::move(edge); }
+
+	/** Adds a network that lies somewhere else. Its ids become higher by the size of this one. */
+	void Append(const Network &other);
+	/** Takes back what happened between two older states, and keeps what came after them. Null if later parts depend on it. */
+	std::shared_ptr<Network> Without(const Network &before, const Network &after) const;
 
 private:
 	std::map<int, std::vector<uint32_t>> cells; ///< Squares of 256 m.
@@ -93,6 +102,7 @@ struct Draft {
 	int32_t dx = 0, dy = 0;
 	bool straight = false;                    ///< A road goes straight, and does not follow the road that it starts from.
 	bool operator==(const Draft &) const = default;
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.a_up, s.b_up, s.has_dir, s.dx, s.dy, s.straight); }
 };
 
 /** Where an end of a draft joins something that exists. */
@@ -112,12 +122,14 @@ struct Plan {
 	double length = 0, radius = 1e9, grade = 0;
 	double speed = 0;                ///< How fast a train can go everywhere on a track, in metres each second.
 	int64_t cost = 0;                ///< In cents.
+	int trees = 0;                   ///< That have to go. They are in the price.
 
 	/* Only when it can be built. */
 	std::shared_ptr<Network> after;
 	std::vector<uint32_t> fresh;     ///< New edges.
 	std::vector<uint32_t> touched;   ///< Nodes with another crossing than before.
 	std::map<uint32_t, std::vector<uint32_t>> split; ///< Old edges, and the parts that took their place.
+	std::shared_ptr<const Layout> layout; ///< Platforms and stops, on the new edges. Null when the surroundings have none.
 };
 
 constexpr double FASTEST = 28;
@@ -125,12 +137,16 @@ inline double BendSpeed(double curve) { return curve < 1e-6 ? FASTEST : std::min
 inline double ClimbSpeed(double climb) { return std::clamp(26 - climb * 500, 9.0, FASTEST); }
 
 /** What the command Remove would take away at a place: an edge, a house, or nothing. */
-struct Target { uint32_t edge = 0; int house = -1; };
-Target FindTarget(const Network &net, const std::vector<House> &houses, Vec2 p);
+struct Target { uint32_t edge = 0; int house = -1; uint32_t building = 0; uint32_t platform = 0; }; ///< Platform: a Slab, or the Berth of a stop on a road.
+Target FindTarget(const Network &net, const std::vector<House> &houses, Vec2 p, const Surroundings *around = nullptr);
 
 Snap FindSnap(const Network &net, Kind kind, Vec2 p);
-/** Works out what a draft would build. The preview and the building use the same plan. Safe on any thread. */
-Plan MakePlan(const Terrain &land, const Network &net, const std::vector<House> &houses, const Draft &draft);
+constexpr int64_t TREE_PRICE = 4000;  ///< Cents to fell one tree.
+constexpr int64_t EARTH_PRICE = 1200; ///< Cents for one cubic metre. The same with a brush, so that shaping the land first makes no line cheaper.
+constexpr double HIGHEST_BRIDGE = 60; ///< Metres above the ground.
+inline double TreeRoom(Kind kind) { return RulesOf(kind).flat + 3; } ///< Trees closer to the middle of a line have to go.
+/** Works out what a draft would build. The preview and the building use the same plan. Safe on any thread. @param around World::Around(), null in the test region. */
+Plan MakePlan(const Terrain &land, const Network &net, const std::vector<House> &houses, const Draft &draft, const Surroundings *around = nullptr);
 bool UpdateCuts(Network &net, uint32_t node); ///< Makes room for a crossing. False if a road is too short.
 Corridor CorridorOf(const Edge &edge);
 

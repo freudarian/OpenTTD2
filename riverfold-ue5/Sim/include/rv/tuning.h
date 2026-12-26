@@ -1,0 +1,118 @@
+// Riverfold: the numbers of cargo, industries and money in one place, each with its reason. All chosen for Riverfold.
+//
+// Everything hangs on one line that a new player can build: 5 km of railway from a coal mine to a power station, with
+// three trains at 60 km/h. A year lasts 15 minutes, so each train makes a little more than one round trip in a year.
+// The line costs about 6 million and should give back the loan in four to six years. The test "firstline" checks this.
+#pragma once
+#include <cstdint>
+
+namespace rv::tune {
+
+/* Time. */
+constexpr int DAY_TICKS = 50;             ///< 2.5 seconds, so a year takes 15 minutes at normal speed.
+constexpr int WORK_TICKS = 100;           ///< An industry works in small steps of two days. Often enough to look steady, rare enough for a thousand of them.
+constexpr int MONTH_TICKS = 1522;         ///< A month of average length.
+constexpr int LEAVE_TICKS = 200;          ///< The time of leaving is kept to 10 seconds, so that loads can be joined without changing what they earn.
+
+/* Payment. Prices for each kind are in cargo.cpp. */
+constexpr int LATE_SLOW = 600;            ///< Of the price is lost for each time the fair duration, in thousandths, while less than half of it too late...
+constexpr int LATE_FAST = 1200;           ///< ...and after that. So the first delay hurts little, and a long one much.
+constexpr int LATE_LEAST = 120;           ///< It never becomes less than this, in thousandths.
+
+/* Industries. */
+constexpr int LAND_FOR_ONE = 4;           ///< Square kilometres for each industry at the normal number. 256 on the largest map, about 2 km apart.
+constexpr int STOCK_DAYS = 45;            ///< A store holds the work of this many days: enough to wait for the next train.
+constexpr int DRAIN_DAYS = 30;            ///< A factory gives its stock away in about this time.
+constexpr int EXTRA_TAKE = 125;           ///< A station takes a little more than its share, in thousandths, so that a full store becomes empty again.
+constexpr int SMOOTH_MONTHS = 6;          ///< A producer changes about twice in a year...
+constexpr int LIVELY_MONTHS = 4;
+constexpr int SMOOTH_LEAST = 50, SMOOTH_MORE = 100; ///< ...by 5 to 15%. A served one doubles in about ten years, one alone loses half in about twelve.
+constexpr int BIG_MONTHS = 300;           ///< A big change once in 25 years for each place: one or two in a year on a large map.
+constexpr int LIVELY_BIG_MONTHS = 100;
+constexpr int BIG_LEAST = 300, BIG_MORE = 300;
+constexpr int UP_LEAST = 35, UP_SERVED = 45; ///< Per cent chance that a change is growth: without transport, and what full service adds.
+constexpr int GOOD_SHARE = 50;            ///< Per cent carried that counts as good service.
+constexpr int SAFE_LEVEL = 400;           ///< With good service production does not fall below this, in thousandths of the start.
+constexpr int MOST_LEVEL = 4000;
+constexpr int WARN_LEVEL = 250, CLOSE_LEVEL = 150; ///< Little left: first a warning, then the end.
+constexpr int WARN_MONTHS = 12;           ///< Time between the warning and the end: enough to build a line.
+constexpr int UNUSED_MONTHS = 96;         ///< A factory without supplies gets a warning after this time.
+constexpr int UNUSED_CLOSE = 48;          ///< After the warning time, one in so many closes each month.
+constexpr int OPEN_MONTHS = 4;            ///< When there are too few, a new one comes after about this time...
+constexpr int OPEN_MORE = 6;              ///< ...and one more at the same time for each so many that are missing.
+constexpr int BUILD_DAYS = 240;           ///< Building a new one.
+constexpr int AWAKE_DAYS = 90;            ///< Without transport an industry falls silent after this time.
+constexpr int64_t FOUND_SEARCH = 700000000; ///< 7 million for a search. More than a first line.
+constexpr int SEARCH_CHANCE = 55;         ///< Per cent of the searches that find something.
+
+/* Trees around a lumber works. */
+constexpr int TREES_EACH = 2;             ///< Trees for one unit of planks.
+constexpr double TREES_AROUND = 330;       ///< Metres: about 1,000 trees in a dense wood.
+constexpr int TREES_BACK = 40;            ///< One in so many of the missing trees grows back in a year, if some are left.
+
+/* Companies. */
+constexpr int64_t LOAN_STEP = 25000000;   ///< 250,000.
+constexpr int DEBT_EXTRA = 400;           ///< Extra interest on debt, in hundredths of a per cent.
+constexpr int WARN_DEBT[3] = {3, 6, 9};   ///< Months in debt until each warning.
+constexpr int SALE_DEBT = 12, CLOSE_DEBT = 15; ///< Months until the company is for sale, and until it ends. A year is enough to turn a line around.
+constexpr int HEALTHY_PRICE = 200;        ///< Per cent of its worth for a company that does well...
+constexpr int HEALTHY_YEARS = 3;          ///< ...plus its profit of so many years.
+constexpr int64_t STATION_MONTH = 60000;  ///< 600 for each part of a station.
+constexpr int64_t TRACK_MONTH = 25, ROAD_MONTH = 12, CANAL_MONTH = 40; ///< For each metre, in cents. 5 km of track: 15,000 in a year.
+constexpr int64_t SIGNAL_MONTH = 1500, AIRPORT_MONTH = 2500000;
+constexpr int NETWORK_DOUBLE = 200000;    ///< Metres (or 100 signals, or one airport for each 20 km) where each piece costs twice as much.
+constexpr int64_t HEAD_COST = 15000000;   ///< The first office: 150,000.
+constexpr int HEAD_MOVE = 1;              ///< Per cent of the value of the company.
+constexpr int HEAD_PEOPLE[5] = {12, 30, 70, 150, 320}; ///< People in a month at each size. Mail is a quarter.
+constexpr int HEAD_RATING[4] = {200, 400, 600, 800};   ///< Performance for the next size.
+
+/* Good and bad times. */
+constexpr int COSTS_RISE = 2000, PAYMENT_RISE = 1400;  ///< In a month, in millionths: 2.4% and 1.7% in a year. In 100 years costs become 11 times as high, payments 5 times.
+constexpr int RISE_YEARS = 100;
+constexpr int RECESSION_MONTHS = 180;     ///< About once in 15 years.
+constexpr int RECESSION_LEAST = 6, RECESSION_MORE = 13; ///< 6 to 18 months.
+constexpr int RECESSION_WORK = 500;       ///< Thousandths that are still made.
+
+/* Subsidies. */
+constexpr int OFFER_MONTHS = 5;           ///< A new offer about twice in a year.
+constexpr int OFFERS = 6;                 ///< At most so many open at once: a list that can be read.
+constexpr int OFFER_DAYS = 365;
+constexpr int OFFER_NEAR = 2500, OFFER_FAR = 16000; ///< Metres. Near enough to be built within the time.
+
+/* Stations. */
+constexpr double STATION_SLOPE = 0.03;    ///< The land may rise so much. Joris's wish.
+constexpr double STATION_CUT = 7;         ///< Metres of earth above or below, at most.
+constexpr double PLATFORM_RADIUS = 300;   ///< See Art/STATIONS.md.
+constexpr double PLATFORM_LEAST = 20, PLATFORM_MOST = 450; ///< One wagon, up to a train of 22 wagons.
+constexpr double STOP_LENGTH = 14, STOP_SLOPE = 0.045; ///< Room for one long bus.
+constexpr double JOIN_NEAR = 70;          ///< Metres to a station that takes a new part by itself: across a square.
+constexpr double STATION_SPREAD = 900;    ///< Largest distance between two parts: two long platforms in a row.
+constexpr double REACH_RAIL = 420, REACH_BUS = 170, REACH_TRUCK = 200; ///< Walking distance: five minutes to a train, two to a bus.
+constexpr int64_t PLATFORM_PRICE = 45000; ///< For each square metre: 100 m of 4 m wide costs 180,000.
+constexpr int64_t STOP_PRICE = 4000000;   ///< 40,000 for one side of a street.
+constexpr int64_t STATION_EARTH = 1200;   ///< For each cubic metre, as for tracks: EARTH_PRICE.
+
+/* Ratings, in thousandths. Together 1,000 without a statue. */
+constexpr int RATE_BASE = 200;
+constexpr int RATE_OFTEN = 310, OFTEN_BEST = 1500, OFTEN_WORST = 9500; ///< Ticks since the last vehicle: one month, and half a year.
+constexpr int RATE_READY = 90;            ///< One stands there and loads.
+constexpr int RATE_SPEED = 170;
+constexpr int RATE_MODERN = 80, MODERN_YEARS = 12;
+constexpr int RATE_FEW = 150;             ///< Little cargo waits: at most what comes in a month. With four months of it the points become a loss.
+constexpr int RATE_STATUE = 80;
+constexpr int RATE_STEP = 12;             ///< Change in each 100 ticks: from nothing to good in about nine months, so one missed train is no disaster.
+constexpr int RATE_START = 550;
+constexpr int GONE_TICKS = 365 * DAY_TICKS; ///< Without any vehicle for a year, a kind is not collected any more.
+
+/* People. */
+constexpr int TRIPS = 150, LETTERS = 40;  ///< Trips and bags of mail in a month for 1,000 people: a town of 1,800 fills a small train each month.
+constexpr int TRIP_TIME = 6000;           ///< Ticks: a trip of five minutes is half as attractive as one next door.
+constexpr int TRIP_WALK = 700;            ///< Metres that people rather walk.
+constexpr int TRIP_WISH = 400;            ///< With places of so many people in reach, half of all wishes to travel come true.
+constexpr int CHANGE_TICKS = 600;         ///< What people think of a change: 30 seconds longer.
+constexpr int STAY_TICKS = 400;           ///< Of a vehicle at a stop, before it is known.
+constexpr int BOARD_MORE = 1200;          ///< People take a vehicle that comes now, when it is at most 20% slower than the best way.
+constexpr int BACK_PART = 12;             ///< One in so many of the visitors goes home in each 100 ticks: most within a month and a half.
+constexpr int LINE_FORGET = 2 * 365 * DAY_TICKS;
+
+} // namespace rv::tune

@@ -32,4 +32,25 @@ std::vector<Plant> PlantsIn(const Terrain &land, const Network &net, int x0, int
 	return out;
 }
 
+std::vector<GrownPlant> PlantsIn(const Terrain &land, const Woods &woods, int x0, int y0, int size)
+{
+	std::vector<GrownPlant> out;
+	for (const Tree &t : woods.In({double(x0), double(y0)}, {double(x0 + size), double(y0 + size)})) {
+		double z = land.Height(t.p.x, t.p.y);
+		/* Somebody may have dug here since the tree came. */
+		if (land.Water(t.p.x, t.p.y, z) == Terrain::NO_WATER) out.push_back({{t.p.x, t.p.y, z - 0.15}, t.turn, t.size, t.kind, t.dying});
+	}
+	return out;
+}
+
+uint8_t SimpleShape(TreeKind kind)
+{
+	switch (kind) {
+		case TreeKind::Tall: case TreeKind::Birch: case TreeKind::Palm: case TreeKind::Jungle: return 1;
+		case TreeKind::Pine: case TreeKind::Spruce: case TreeKind::Cone: return 2;
+		case TreeKind::Bush: case TreeKind::Cactus: return 3;
+		default: return 0;
+	}
+}
+
 } // namespace rv
