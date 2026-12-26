@@ -159,7 +159,7 @@ static void Trees()
 	}
 }
 
-static void Works()
+static void Industries()
 {
 	struct Size { Part kind; int count; double width, depth, height; };
 	/* Sizes that the rules ask for. */
@@ -168,6 +168,11 @@ static void Works()
 		{{Part::Hall, 1, 46, 24, 22}, {Part::Chimney, 2, 6, 6, 60}, {Part::Cooler, 1, 28, 28, 42}, {Part::Heap, 1, 24, 18, 7}, {Part::Belt, 1, 28, 3, 12}, {Part::Office, 1, 14, 9, 8}},
 		{{Part::Barn, 2, 22, 12, 9}, {Part::Office, 1, 12, 9, 7}, {Part::Silo, 2, 6, 6, 13}, {Part::Yard, 1, 18, 14, 0}, {Part::Shed, 1, 10, 7, 4}},
 		{{Part::Hall, 1, 26, 15, 17}, {Part::Silo, 3, 7, 7, 18}, {Part::Chimney, 1, 4, 4, 24}, {Part::Shed, 1, 12, 8, 5}, {Part::Yard, 1, 14, 10, 0}},
+		{{Part::Headframe, 1, 9, 9, 20}, {Part::Hall, 1, 24, 16, 11}, {Part::Heap, 2, 20, 16, 6}, {Part::Crane, 1, 6, 6, 18}, {Part::Shed, 2, 9, 7, 5}},
+		{{Part::Yard, 1, 44, 36, 0}, {Part::Crane, 1, 6, 6, 16}, {Part::Belt, 1, 26, 3, 8}, {Part::Heap, 2, 14, 14, 6}, {Part::Shed, 1, 10, 7, 5}},
+		{{Part::Shed, 2, 12, 8, 5}, {Part::Yard, 1, 24, 16, 0}, {Part::Heap, 2, 12, 6, 3}, {Part::Crane, 1, 5, 5, 9}},
+		{{Part::Hall, 1, 32, 16, 9}, {Part::Yard, 1, 24, 18, 0}, {Part::Heap, 2, 12, 6, 3}, {Part::Chimney, 1, 3, 3, 18}, {Part::Shed, 1, 10, 7, 5}},
+		{{Part::Pump, 4, 9, 4, 8}, {Part::Tank, 2, 12, 12, 9}, {Part::Shed, 1, 10, 7, 5}},
 	};
 	for (int style = 0; style < static_cast<int>(Style::End); style++) for (int seed = 0; seed < 40; seed++) {
 		Random r(seed * 31 + style);
@@ -186,7 +191,7 @@ static void Works()
 		int smoke = 0;
 		size_t triangles = 0;
 		for (const Mark &m : a.marks) smoke += m.kind == Mark::Kind::Smoke;
-		CHECK(smoke > 0, "an industry has no place for smoke");
+		CHECK(smoke > 0 || std::none_of(w.parts.begin(), w.parts.end(), [](const WorksPart &q) { return q.kind == Part::Chimney; }), "an industry has no place for smoke");
 		std::vector<int> found(w.parts.size());
 		auto check = [&](const Placement &p) {
 			triangles += sizes[p.piece];
@@ -419,7 +424,7 @@ int main()
 	Street();
 	Platforms();
 	Trees();
-	Works();
+	Industries();
 	Trains();
 	Line();
 	std::printf(failed == 0 ? "All good\n" : "%d checks failed\n", failed);

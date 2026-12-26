@@ -17,6 +17,11 @@ Colours ColoursOf(Style style, Random &r)
 		case Style::Mine: { const V3 a = pick({0xC4694A, 0xBE7150, 0xCB7A55}), b = pick({0x8C6A4A, 0x7E8A78, 0x9A7352}), c = pick({0x3F7466, 0xA8483A, 0x46708A}); return {a, b, c, Cover::Slate, Walls::Brick, Walls::Wood}; }
 		case Style::Power: { const V3 a = pick({0xB55A44, 0xA9604C, 0xC0694F}), b = pick({0x8C6A4A, 0x7E8A78}), c = pick({0x3F6E7A, 0x55685C, 0x4F5F78}); return {a, b, c, Cover::Slate, Walls::Brick, Walls::Brick}; }
 		case Style::Farm: { const V3 a = pick({0xB4452F, 0xA83E2E, 0x8F5A38, 0x5D7A5A}), b = pick({0x9A7352, 0xB4452F, 0xCDB894}), c = pick({0xD8D2C2, 0x9FB2B4}); return {a, b, c, Cover::Pantile, Walls::Wood, Walls::Wood}; }
+		case Style::Ore: { const V3 a = pick({0xA9583F, 0xB5654A, 0x9E5A48}), b = pick({0x7E5A44, 0x8A6A50, 0x6F7A70}), c = pick({0xA8483A, 0x8C4A3A, 0x55685C}); return {a, b, c, Cover::Slate, Walls::Brick, Walls::Wood}; }
+		case Style::Quarry: { const V3 a = pick({0xD9C7A2, 0xCDB894}), b = pick({0xC9B08A, 0x9FB2A4, 0xB98458}), c = pick({0xD9A33A, 0x3F7466}); return {a, b, c, Cover::Pantile, Walls::Wood, Walls::Wood}; }
+		case Style::Forest: { const V3 a = pick({0x7A5236, 0x6B4632}), b = pick({0x8F5A38, 0x7A5236, 0x5D7A5A}), c = pick({0x3F6F4A, 0xA8483A}); return {a, b, c, Cover::Slate, Walls::Wood, Walls::Wood}; }
+		case Style::Sawmill: { const V3 a = pick({0xB9773F, 0xA8483A, 0x6E8A6A}), b = pick({0xC08D58, 0x9A7352}), c = pick({0x3F7466, 0x46708A}); return {a, b, c, Cover::Pantile, Walls::Wood, Walls::Wood}; }
+		case Style::Oil: { const V3 a = pick({0xD8D2C2, 0xC9B08A}), b = pick({0xE6DEC8, 0xB9C9BC}), c = pick({0x3F7A5A, 0x2F6F78, 0xC2622E}); return {a, b, c, Cover::Slate, Walls::Wood, Walls::Wood}; }
 		default: { const V3 a = pick({0xE0B482, 0xD8A878, 0xE6C296}), b = pick({0xEADBC0, 0xC9B08A, 0xA9BDB4}), c = pick({0x3F7466, 0x46708A}); return {a, b, c, Cover::Pantile, Walls::Brick, Walls::Wood}; }
 	}
 }
@@ -229,9 +234,135 @@ public:
 		this->out.marks.push_back({Mark::Kind::Dust, head.At({0, 1.4, -2.6}), .6});
 	}
 
+	/** Tower crane, or a small one of wood. Its top turns slowly. */
+	void Crane(const WorksPart &p)
+	{
+		const Frame f = FrameOf(p).Turned(this->r.In(-.4, .4));
+		const double phase = this->r.In(0, 9);
+		if (p.height < 13) {
+			const double k = p.height / 9;
+			this->Add(piece::DERRICK, f, this->c.steel, {1, 1, 1}, k);
+			this->out.moving.push_back({Mover::Way::Swing, {piece::DERRICK_TOP, f, k, this->c.steel, {1, 1, 1}}, .035, 1.1, phase, 0});
+			return;
+		}
+		const double k = std::clamp(p.height / 18, .85, 1.3), foot = 1.2, top = 6 * k;
+		const int parts = std::max(1, static_cast<int>(std::lround((p.height - foot - top) / 3)));
+		const double high = (p.height - foot - top) / parts;
+		this->Add(piece::CRANE_FOOT, f, this->c.steel);
+		for (int i = 0; i < parts; i++) this->Add(piece::CRANE_MAST, f.Moved({0, 0, foot + i * high}), this->c.steel, {1, 1, high / 3});
+		this->out.moving.push_back({Mover::Way::Swing, {piece::CRANE_TOP, f.Moved({0, 0, p.height - top}), k, this->c.steel, {1, 1, 1}}, .025, 1.3, phase, 0});
+		this->Lamp(f, {.8, 0, p.height - top + 2.6}, 8);
+	}
+
+	void Tank(const WorksPart &p)
+	{
+		const Frame f = FrameOf(p);
+		const int side = this->FacesY(f) ? 1 : -1;
+		const bool large = p.width > 10.5;
+		const double wide = large ? 12 : 8;
+		this->Add(large ? piece::TANK : piece::TANK_SMALL, f.Turned(side * Pi / 2), this->works.style == Style::Oil ? Rgb(0xF1EADA) : this->c.second, {p.width / wide, p.width / wide, p.height / 9});
+	}
+
+	void Pump(const WorksPart &p)
+	{
+		if (p.width < 8) { this->Pump(FrameOf(p)); return; }
+		const Frame f = FrameOf(p);
+		const double k = p.height / 8, phase = this->r.Unit(), speed = this->r.In(.13, .17);
+		this->Add(piece::PUMPJACK, f, this->c.steel, {1, 1, 1}, k);
+		this->out.moving.push_back({Mover::Way::Sway, {piece::PUMPJACK_BEAM, f.Moved(V3{.3, 0, 5.7} * k), k, this->c.steel, {1, 1, 1}}, speed, .26, phase, 0});
+		this->out.moving.push_back({Mover::Way::Turn, {piece::PUMPJACK_CRANK, f.Moved(V3{-2.8, 0, 2.3} * k).Turned(Pi / 2), k, this->c.steel, {1, 1, 1}}, 2 * Pi * speed, 0, phase * 2 * Pi, 0});
+	}
+
+	/** Pit with walls of rock on three sides. Its open side is to the middle of the industry. */
+	void Pit(const WorksPart &p)
+	{
+		Frame f = FrameOf(p);
+		if (!this->FacesY(f)) f = f.Turned(Pi);
+		const double high[] = {.62, .85, 1.0, 1.12};
+		auto wall = [&](const Frame &from, double length, bool rising) {
+			const int bays = std::max(1, static_cast<int>(std::lround(length / 4)));
+			for (int i = 0; i < bays; i++) {
+				const double z = rising ? high[std::min(i, 3)] : this->r.In(.98, 1.2);
+				this->Add(piece::ROCK_FACE, from.Moved({0, (i + .5) * length / bays, 0}), this->works.goods, {1, length / bays / 4, z});
+			}
+		};
+		/* x of a face points into the pit. */
+		const double w = p.width / 2, d = p.depth / 2;
+		wall(f.Moved({w - 5, d * .55, 0}).Turned(Pi), d * 1.55 - 5, true);
+		{ Frame g = f.Moved({-w + 5, d * .55, 0}); const double length = d * 1.55 - 5; const int bays = std::max(1, static_cast<int>(std::lround(length / 4))); for (int i = 0; i < bays; i++) this->Add(piece::ROCK_FACE, g.Moved({0, -(i + .5) * length / bays, 0}), this->works.goods, {1, length / bays / 4, high[std::min(i, 3)]}); }
+		wall(f.Moved({w, -d + 5, 0}).Turned(Pi / 2), p.width, false);
+		/* Cut stones in rows, and a cart track. */
+		for (int i = 0; i < 9; i++) {
+			const double x = (i % 3 - 1) * w * .42 + this->r.Around(1.2), y = -d * .35 + (i / 3) * d * .42 + this->r.Around(.8), turn = this->r.Around(.25);
+			if (i == 4) { this->Add(piece::DERRICK, f.Moved({x, y, 0}), this->c.steel); this->out.moving.push_back({Mover::Way::Swing, {piece::DERRICK_TOP, f.Moved({x, y, 0}), 1, this->c.steel, {1, 1, 1}}, .03, 1.4, .3, 0}); continue; }
+			this->Add(i % 4 == 3 ? piece::CART : piece::STONES, f.Moved({x, y, 0}).Turned(turn), i % 4 == 3 ? V3{1, 1, 1} : this->works.goods);
+		}
+		const Frame track = f.Moved({w * .21, -d + 7, 0});
+		const int rails = static_cast<int>((p.depth - 9) / 2);
+		for (int i = 0; i < rails; i++) this->Add(piece::RAILS, track.Moved({0, 1.0 + i * 2, .02}));
+		for (int i = 0; i < 3; i++) this->out.moving.push_back({Mover::Way::Shuttle, {piece::TUB_COAL, track.Moved({0, 1.0 + i * 1.62, .15}), 1, this->works.goods, {1, 1, 1}}, .7, rails * 2.0 - 5.4, 0, 0});
+		for (int i = 0; i < 24; i++) {
+			const double x = this->r.Around(w - 7), y = this->r.In(-d + 6.5, d - 1), turn = this->r.In(0, 6), size = this->r.In(.55, .9);
+			this->Add(i % 3 == 0 ? piece::ROCKS : piece::GRASS, f.Moved({x, y, 0}).Turned(turn), {1, 1, 1}, {1, 1, 1}, size);
+		}
+		this->out.marks.push_back({Mark::Kind::Dust, f.At({0, -d * .3, 1}), 2.5});
+		this->Add(piece::STREET_LAMP, f.Moved({w * .5, d * .8, 0}));
+		this->Lamp(f, {w * .5, d * .8, 3.4}, 10);
+	}
+
+	/** Open ground with wood. */
+	void Woodyard(const WorksPart &p)
+	{
+		const Frame f = FrameOf(p);
+		const bool saw = this->works.style == Style::Sawmill;
+		if (saw) {
+			/* Stacks of planks that dry in the wind, with a lane for the cart. */
+			const int nx = std::max(2, static_cast<int>(p.width / 5.2)), ny = std::max(2, static_cast<int>(p.depth / 3.4));
+			for (int i = 0; i < nx; i++) for (int k = 0; k < ny; k++) {
+				const double turn = this->r.Around(.05), z = this->r.In(.55, 1.25);
+				if (k == ny / 2 || this->r.Chance(.12)) continue;
+				this->Add(piece::PLANKS, f.Moved({(i + .5 - nx / 2.0) * p.width / nx, (k + .5 - ny / 2.0) * p.depth / ny, 0}).Turned(turn), {1, 1, 1}, {1, 1, z});
+			}
+			this->Add(piece::CART, f.Moved({p.width * .22, (ny / 2 + .5 - ny / 2.0) * p.depth / ny, 0}).Turned(.1));
+		} else {
+			this->Add(piece::SAW_BENCH, f.Moved({-p.width * .18, p.depth * .12, 0}).Turned(.3));
+			this->Add(piece::CART, f.Moved({p.width * .24, -p.depth * .16, 0}).Turned(2.8));
+			this->Add(piece::LOG_STACK, f.Moved({p.width * .16, p.depth * .34, 0}), {1, 1, 1}, {.6, .55, .6});
+			for (int i = 0; i < 7; i++) {
+				const double x = this->r.Around(p.width * .46), y = this->r.Around(p.depth * .44), turn = this->r.In(0, 6);
+				if (this->Free(f.At({x, y, 0}), .8, &p)) this->Add(i < 4 ? piece::STUMP : piece::FERN, f.Moved({x, y, 0}).Turned(turn));
+			}
+		}
+		this->Add(piece::STREET_LAMP, f.Moved({p.width * .47, p.depth * .46, 0}));
+		this->Lamp(f, {p.width * .47, p.depth * .46, 3.4}, 10);
+	}
+
+	/** Logs roll into the end of a hall, one after the other. */
+	void Rollers(const WorksPart &p)
+	{
+		const Frame f = FrameOf(p);
+		int best = 0, most = 0;
+		for (int side : {1, -1}) {
+			const Frame way = f.Turned(side > 0 ? 0 : Pi).Moved({p.width / 2, 0, 0}); // x away from the hall.
+			int n = 0;
+			while (n < 4 && this->Free(way.At({2 + n * 4.0, 0, 0}), 2, &p)) n++;
+			if (n > most) { most = n; best = side; }
+		}
+		if (most == 0) return;
+		const Frame in = f.Turned(best > 0 ? 0 : Pi).Moved({p.width / 2 + most * 4.0, 0, 0}).Turned(Pi / 2); // y to the hall.
+		for (int i = 0; i < most; i++) this->Add(piece::ROLLERS, in.Moved({0, 2 + i * 4.0, 0}), this->c.steel);
+		const double range = most * 4.0 + 1;
+		for (int i = 0; i < most; i++) { const double size = this->r.In(.8, 1.1); this->out.moving.push_back({Mover::Way::Slide, {piece::LOG, in.Moved({0, 1.6, .98}), 1, {1, 1, 1}, {size, .8, size}}, .45, range, i * range / most, i == 0 ? 0 : 1 + i * 20}); }
+		this->out.marks.push_back({Mark::Kind::Dust, in.At({0, most * 4.0 - .5, 1.6}), .8});
+	}
+
+	bool Wood() const { return this->works.style == Style::Forest || this->works.style == Style::Sawmill; }
+
 	void Yard(const WorksPart &p)
 	{
 		const Frame f = FrameOf(p);
+		if (this->works.style == Style::Quarry) { this->Pit(p); return; }
+		if (this->Wood()) { this->Woodyard(p); return; }
 		if (this->works.style == Style::Farm) { this->Paddock(p, f); return; }
 		const int nx = std::max(1, static_cast<int>(std::lround(p.width / 2))), ny = std::max(1, static_cast<int>(std::lround(p.depth / 2)));
 		const V3 size{p.width / nx / 2, p.depth / ny / 2, 1};
@@ -326,7 +457,7 @@ public:
 		for (const WorksPart &p : this->works.parts) {
 			const Style style = this->works.style;
 			switch (p.kind) {
-				case Part::Hall: this->Hall(p, this->c.hall, this->c.wall, this->c.cover, style != Style::Mill, style == Style::Power || style == Style::Mine); break;
+				case Part::Hall: this->Hall(p, this->c.hall, this->c.wall, this->c.cover, style != Style::Mill, style == Style::Power || style == Style::Mine || style == Style::Ore); if (style == Style::Sawmill) this->Rollers(p); break;
 				case Part::Barn: this->Hall(p, Walls::Wood, this->c.wall, this->c.cover, false, false); break;
 				case Part::Shed: this->Hall(p, this->c.shed, this->c.shed == Walls::Wood ? this->c.second : this->c.wall, this->c.cover, false, false); break;
 				case Part::Office: if (style == Style::Farm) this->Farmhouse(p); else this->Hall(p, Walls::Brick, this->c.wall, this->c.cover, false, false); break;
@@ -340,7 +471,10 @@ public:
 				}
 				case Part::Headframe: this->Headframe(p); break;
 				case Part::Belt: this->Belt(p); break;
-				case Part::Heap: this->Add(piece::HEAP, FrameOf(p), this->works.goods, {p.width / 18, p.depth / 18, p.height / 7}); break;
+				case Part::Tank: this->Tank(p); break;
+				case Part::Pump: this->Pump(p); break;
+				case Part::Crane: this->Crane(p); break;
+				case Part::Heap: if (this->Wood()) this->Add(piece::LOG_STACK, FrameOf(p), {1, 1, 1}, {p.width / 12, p.depth / 6, p.height / 3}); else this->Add(piece::HEAP, FrameOf(p), this->works.goods, {p.width / 18, p.depth / 18, p.height / 7}); break;
 				case Part::Yard: this->Yard(p); break;
 				default: break; // The other parts come with the other industries.
 			}
@@ -378,7 +512,46 @@ Frame MovedAt(const Mover &m, double run)
 			const double u = m.range > 0 ? t - std::floor(t / (2 * m.range)) * 2 * m.range : 0, far = u < m.range ? u : 2 * m.range - u;
 			return f.Moved(m.way == Mover::Way::Lift ? V3{0, 0, far} : V3{0, far, 0});
 		}
+		case Mover::Way::Swing: return f.Turned(m.range * std::sin(2 * Pi * t));
 		default: return f.Tipped(m.range * std::sin(2 * Pi * t));
+	}
+}
+
+Style StyleOf(Trade trade)
+{
+	switch (trade) {
+		case Trade::CoalMine: case Trade::GoldMine: case Trade::GemMine: case Trade::ButtonHill: return Style::Mine;
+		case Trade::IronMine: case Trade::CopperMine: return Style::Ore;
+		case Trade::Quarry: return Style::Quarry;
+		case Trade::Forest: case Trade::MoonberryGrove: return Style::Forest;
+		case Trade::Sawmill: case Trade::LumberWorks: return Style::Sawmill;
+		case Trade::OilWells: case Trade::Refinery: case Trade::Spring: return Style::Oil;
+		case Trade::PowerStation: case Trade::Steelworks: case Trade::Smelter: case Trade::Factory: case Trade::Workshop: return Style::Power;
+		case Trade::Farm: case Trade::FruitFarm: case Trade::RubberFarm: case Trade::YarnMeadow: return Style::Farm;
+		default: return Style::Mill;
+	}
+}
+
+V3 GoodsOf(Trade trade)
+{
+	switch (trade) {
+		case Trade::CoalMine: case Trade::PowerStation: return Rgb(0x2A2B2E);
+		case Trade::IronMine: case Trade::Steelworks: return Rgb(0x9A4B32);
+		case Trade::CopperMine: case Trade::Smelter: return Rgb(0x5E9A80);
+		case Trade::Quarry: case Trade::BuildingYard: return Rgb(0xD6C8AC);
+		case Trade::GoldMine: return Rgb(0xC9A45A);
+		case Trade::GemMine: return Rgb(0x8C8496);
+		case Trade::ButtonHill: return Rgb(0xD9634F);
+		case Trade::YarnMeadow: return Rgb(0xE79AAE);
+		default: return Rgb(0xC08D58);
+	}
+}
+
+bool IsDone(Trade trade)
+{
+	switch (trade) {
+		case Trade::CoalMine: case Trade::PowerStation: case Trade::Farm: case Trade::Mill: case Trade::IronMine: case Trade::CopperMine: case Trade::Quarry: case Trade::Forest: case Trade::Sawmill: case Trade::LumberWorks: case Trade::OilWells: return true;
+		default: return false;
 	}
 }
 
@@ -481,11 +654,18 @@ std::vector<Placement> SampleWorks(int which, double run)
 	WorksArt w;
 	w.seed = 21 + which;
 	w.style = static_cast<Style>(which);
+	if (which == 4) w.goods = GoodsOf(Trade::IronMine);
+	if (which == 5) w.goods = GoodsOf(Trade::Quarry);
 	std::vector<Placement> out;
 	switch (which) {
 		case 0: w.parts = {{Part::Headframe, {-20, 2, 0}, 0, 9, 9, 24}, {Part::Hall, {4, 14, 0}, 0, 26, 14, 10}, {Part::Heap, {26, -12, 0}, 0, 18, 18, 7}, {Part::Heap, {5, -18, 0}, .4, 18, 18, 6.4}, {Part::Belt, {13, 0, 0}, 1.2, 24, 3, 9}, {Part::Shed, {-24, 20, 0}, 0, 10, 7, 5}, {Part::Shed, {-14, -16, 0}, Pi / 2, 10, 7, 5.3}, {Part::Chimney, {24, 14, 0}, 0, 4, 4, 26}}; break;
 		case 1: w.parts = {{Part::Hall, {-8, 16, 0}, 0, 46, 24, 22}, {Part::Chimney, {24, 22, 0}, 0, 6, 6, 60}, {Part::Chimney, {24, 10, 0}, 0, 6, 6, 58}, {Part::Cooler, {44, -8, 0}, 0, 28, 28, 42}, {Part::Heap, {-26, -22, 0}, 0, 24, 18, 7}, {Part::Belt, {6, -13, 0}, 1.9, 28, 3, 12}, {Part::Office, {-42, 14, 0}, Pi / 2, 14, 9, 8}}; break;
 		case 2: w.parts = {{Part::Barn, {-10, 14, 0}, 0, 22, 12, 9}, {Part::Barn, {16, 8, 0}, Pi / 2, 22, 12, 9.4}, {Part::Office, {-22, -4, 0}, Pi / 2, 12, 9, 7}, {Part::Silo, {5, 20, 0}, 0, 6, 6, 13}, {Part::Silo, {5, 12.5, 0}, 0, 6, 6, 12.2}, {Part::Yard, {0, -8, 0}, 0, 18, 14, 0}, {Part::Shed, {18, -14, 0}, 0, 10, 7, 4}}; break;
+		case 4: w.parts = {{Part::Headframe, {-22, 4, 0}, 0, 9, 9, 20}, {Part::Hall, {2, 16, 0}, 0, 24, 16, 11}, {Part::Heap, {24, -10, 0}, 0, 20, 16, 6}, {Part::Heap, {2, -16, 0}, .5, 20, 16, 6}, {Part::Crane, {13, -4, 0}, -1.2, 6, 6, 18}, {Part::Shed, {-24, 20, 0}, 0, 9, 7, 5}, {Part::Shed, {-18, -14, 0}, Pi / 2, 9, 7, 5.2}}; break;
+		case 5: w.parts = {{Part::Yard, {-6, 20, 0}, Pi, 44, 36, 0}, {Part::Crane, {26, 2, 0}, 2.2, 6, 6, 16}, {Part::Belt, {4, -10, 0}, 0, 26, 3, 8}, {Part::Heap, {26, -14, 0}, 0, 14, 14, 6}, {Part::Heap, {-20, -12, 0}, .5, 14, 14, 5.6}, {Part::Shed, {26, 16, 0}, Pi / 2, 10, 7, 5}}; break;
+		case 6: w.parts = {{Part::Shed, {-14, 12, 0}, .1, 12, 8, 5}, {Part::Shed, {18, 14, 0}, Pi / 2, 12, 8, 5.3}, {Part::Yard, {0, -2, 0}, 0, 24, 16, 0}, {Part::Heap, {-22, -4, 0}, Pi / 2, 12, 6, 3}, {Part::Heap, {4, -17, 0}, .1, 12, 6, 3}, {Part::Crane, {17, -10, 0}, 2.4, 5, 5, 9}}; break;
+		case 7: w.parts = {{Part::Hall, {-2, 14, 0}, 0, 32, 16, 9}, {Part::Yard, {-8, -10, 0}, 0, 24, 18, 0}, {Part::Heap, {24, -2, 0}, Pi / 2, 12, 6, 3}, {Part::Heap, {14, -10, 0}, Pi / 2, 12, 6, 3.2}, {Part::Chimney, {-12, 26, 0}, 0, 3, 3, 18}, {Part::Shed, {-28, 2, 0}, Pi / 2, 10, 7, 5}}; break;
+		case 8: w.parts = {{Part::Pump, {-14, -8, 0}, .2, 9, 4, 8}, {Part::Pump, {6, -10, 0}, -.3, 9, 4, 8}, {Part::Pump, {-18, 10, 0}, .1, 9, 4, 8.3}, {Part::Pump, {-2, 26, 0}, .5, 9, 4, 7.8}, {Part::Tank, {10, 9, 0}, 0, 12, 12, 9}, {Part::Tank, {26, 5, 0}, 0, 12, 12, 9.4}, {Part::Shed, {20, -9, 0}, 0, 10, 7, 5}}; break;
 		default: w.parts = {{Part::Hall, {0, 8, 0}, 0, 26, 15, 17}, {Part::Silo, {18, 13, 0}, 0, 7, 7, 18}, {Part::Silo, {18, 5, 0}, 0, 7, 7, 18.6}, {Part::Silo, {26, 9, 0}, 0, 7, 7, 17.5}, {Part::Chimney, {-17, 13, 0}, 0, 4, 4, 24}, {Part::Shed, {-18, -8, 0}, Pi / 2, 12, 8, 5}, {Part::Yard, {2, -8, 0}, 0, 14, 10, 0}}; break;
 	}
 	const WorksLook look = BuildWorks(w);

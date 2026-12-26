@@ -59,6 +59,8 @@ void MakeWorksWall(Shape &s, int index);  ///< Walls and roofs of industries.
 void MakeWorksPart(Shape &s, int index);  ///< Chimneys, towers and belts.
 void MakeWorksYard(Shape &s, int index);  ///< Things in yards, animals and crops.
 
+void MakeWorksMore(Shape &s, int index);  ///< Tanks, pumps, cranes, wood and stone.
+
 void MakeTrain(Shape &s, int index);
 void MakeSpan(Shape &s, int index); ///< Larger bridges, tunnels and overhead wires.
 void MakeLine(Shape &s, int index); ///< Signals, crossings and bridges.

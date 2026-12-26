@@ -20,8 +20,28 @@ enum class Style : uint8_t {
 	Power, ///< Dark red bricks with high windows.
 	Farm,  ///< Painted boards and red tiles.
 	Mill,  ///< Pale bricks and red tiles.
+	Ore,     ///< Dark bricks, slate and red steel. For mines of iron and copper.
+	Quarry,  ///< Pale stone colours. Its yard is a pit with walls of rock.
+	Forest,  ///< Sheds of dark boards, and logs.
+	Sawmill, ///< Painted boards, logs and planks.
+	Oil,     ///< Light boards and green steel.
 	End
 };
+
+/** All kinds of industries, in the order of rv::Works. */
+enum class Trade : uint8_t {
+	CoalMine, IronMine, Quarry, Forest, Farm, FishingGround, OilWells,
+	PowerStation, Steelworks, Sawmill, Mill, FoodWorks, Refinery, Factory, BuildingYard, ExportPort, Bank,
+	PaperWorks, Printer, GoldMine,
+	FruitFarm, CopperMine, Smelter, RubberFarm, GemMine, Spring, WaterTower, LumberWorks, Workshop,
+	ButtonHill, YarnMeadow, PaintSpring, MoonberryGrove, KiteWorks, PlushWorks, JamKitchen, BreezeTower,
+	End
+};
+/** What to fill in WorksArt for a kind of industry. */
+Style StyleOf(Trade trade);
+V3 GoodsOf(Trade trade);
+/** Whether its models are finished. The others get the nearest style for now, and some parts are missing. */
+bool IsDone(Trade trade);
 
 struct WorksPart {
 	Part kind = Part::Hall;
@@ -45,6 +65,7 @@ struct Mover {
 		Slide, ///< Along the y axis, from its place over `range` metres, and then again from the start. `speed` in metres for each second.
 		Lift,  ///< Up along z over `range` metres and down again.
 		Shuttle, ///< The same along y.
+		Swing, ///< To both sides around the z axis, as Sway.
 		Sway,  ///< To both sides around the y axis, over `range` radians. `speed` in swings for each second.
 	} way = Way::Turn;
 	Placement part;
@@ -81,7 +102,8 @@ std::vector<Placement> BuildField(const FieldArt &field);
 /** Hedges and trees around a field. They stay when the crop changes. */
 std::vector<Placement> BuildHedges(const FieldArt &field);
 
-/** The first four industries, to look at and to measure: 0 coal mine, 1 power station, 2 farm with fields and 3 mill. `run` is the time that it has worked, or less than 0 when it is asleep. */
+constexpr int WORKS_SAMPLES = 9;
+/** Industries to look at and to measure: 0 coal mine, 1 power station, 2 farm with fields, 3 mill, 4 iron ore mine, 5 quarry, 6 forest, 7 sawmill and 8 oil field. `run` is the time that it has worked, or less than 0 when it is asleep. */
 std::vector<Placement> SampleWorks(int which, double run);
 
 } // namespace rv::art
