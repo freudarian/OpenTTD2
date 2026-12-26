@@ -55,3 +55,5 @@ A new part of the world, such as vehicles, needs one line in `Freeze`, `Pack` an
 ## The file
 
 8 letters `RIVERFLD`, the version (4 bytes), and then sections: 4 letters, size (8 bytes), seal (8 bytes), bytes. The first is the card. Whole numbers are short: 7 bits in each byte, the lowest first. The bytes can be made about half as large with a general way of packing, which Unreal has; put that around the whole file, but leave the card readable.
+
+Give `WriteSave` the map of the game (`World::Map()`) and the threads as well. Then it first loads the new bytes again, and when that fails it keeps the file that is there and says so.

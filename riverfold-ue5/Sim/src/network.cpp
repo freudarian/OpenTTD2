@@ -19,16 +19,16 @@ const Rules &RulesOf(Kind kind)
 const BridgeSpec &SpecOf(BridgeKind kind)
 {
 	static const BridgeSpec list[int(BridgeKind::COUNT)] = {
-		{"The usual kind", 0, 1000, 0, 0, 0, 0},
-		{"Timber trestle", 0, 600, 120, 12, 50, 8},
-		{"Stone arches", 0, 1300, 400, 35, 110, 16},
-		{"Iron girders", 1850, 850, 250, 25, 80, 20},
-		{"Steel lattice", 1890, 1100, 700, 40, 130, 40},
-		{"Concrete beams", 1925, 1000, 1000, 45, 140, 25},
-		{"Steel arch", 1915, 1700, 1200, 60, 160, 120},
-		{"Hanging bridge", 1935, 2200, 3000, 60, 180, 400},
-		{"Cable bridge", 1965, 2400, 3000, 60, 250, 250},
-		{"Tube bridge", 2005, 3500, 3000, 60, 500, 60},
+		{"The usual kind", 0, 1000, 0, 0, 0, 0, 0},
+		{"Timber trestle", 0, 600, 120, 12, 50, 8, 0},
+		{"Stone arches", 0, 1300, 400, 35, 110, 16, 0},
+		{"Iron girders", 1850, 850, 250, 25, 80, 20, 0},
+		{"Steel lattice", 1890, 1100, 700, 40, 130, 40, 0},
+		{"Concrete beams", 1925, 1000, 1000, 45, 140, 25, 0},
+		{"Steel arch", 1915, 1700, 1200, 60, 160, 120, 1},
+		{"Hanging bridge", 1935, 2200, 3000, 60, 180, 400, 2},
+		{"Cable bridge", 1965, 2400, 3000, 60, 250, 250, 2},
+		{"Tube bridge", 2005, 3500, 3000, 60, 500, 60, 0},
 	};
 	return list[int(kind)];
 }
@@ -51,7 +51,7 @@ const RailSpec &SpecOf(Rail rail)
 	return list[int(rail)];
 }
 
-std::string Unfit(BridgeKind kind, int32_t year, double length, double height)
+std::string Unfit(BridgeKind kind, int32_t year, double length, double height, double room)
 {
 	if (kind == BridgeKind::Auto) return "";
 	const BridgeSpec &s = SpecOf(kind);
@@ -59,21 +59,56 @@ std::string Unfit(BridgeKind kind, int32_t year, double length, double height)
 	if (year < s.from) return name + ": not before " + std::to_string(s.from) + ".";
 	if (length > s.longest + 0.5) return name + ": at most " + std::to_string(s.longest) + " m long. This bridge is " + std::to_string(std::llround(length)) + " m.";
 	if (height > s.highest + 0.5) return name + ": at most " + std::to_string(s.highest) + " m high. This bridge is " + std::to_string(std::llround(height)) + " m.";
+	if (room < 0) return "The arch or the cables of the bridge beside it are in the way. Keep about " + std::to_string(std::max(1ll, std::llround(-room))) + " m more distance.";
+	if (s.room > room) return name + ": needs " + std::to_string(std::max(1ll, std::llround(s.room - room))) + " m more room beside it.";
 	return "";
 }
 
-BridgeKind BestBridge(int32_t year, double length, double height)
+BridgeKind BestBridge(int32_t year, double length, double height, double room)
 {
 	const int32_t enough = year < 1960 ? 110 : 140;
 	BridgeKind best = BridgeKind::Auto;
 	for (int i = 1; i < int(BridgeKind::COUNT); i++) {
 		const BridgeKind kind = BridgeKind(i);
-		if (!Unfit(kind, year, length, height).empty()) continue;
+		if (!Unfit(kind, year, length, height, room).empty()) continue;
 		const BridgeSpec &now = SpecOf(kind), &old = SpecOf(best);
 		const int32_t fast = std::min(now.speed, enough), was = std::min(old.speed, enough);
 		if (best == BridgeKind::Auto || fast > was || (fast == was && now.price < old.price)) best = kind;
 	}
 	return best;
+}
+
+std::vector<Mouth> MouthsIn(const Network &net, Vec2 low, Vec2 high)
+{
+	std::vector<Mouth> all;
+	for (uint32_t id : net.Near(low.x, low.y, high.x, high.y)) {
+		const Edge &e = *net.GetEdge(id);
+		for (size_t i = 0; i + 1 < e.bridge.size(); i++) {
+			const bool here = e.bridge[i] == uint8_t(Bed::Tunnel), next = e.bridge[i + 1] == uint8_t(Bed::Tunnel);
+			if (here == next) continue;
+			Mouth m;
+			m.edge = id;
+			m.s = (double(i) + 0.5) * e.Spacing();
+			m.p = e.At(m.s);
+			m.in = e.path.Direction(m.s) * (next ? 1 : -1);
+			all.push_back(m);
+		}
+	}
+	/* Whoever stands beside one of a group belongs to it. */
+	for (size_t i = 0; i < all.size(); i++) all[i].group = int(i);
+	for (size_t i = 0; i < all.size(); i++) for (size_t k = i + 1; k < all.size(); k++) {
+		const Mouth &a = all[i], &b = all[k];
+		if ((a.p.XY() - b.p.XY()).Length() >= MOUTHS_TOGETHER || a.in.Dot(b.in) < 0.95 || std::abs(a.p.z - b.p.z) > 1.5) continue;
+		const int from = std::max(a.group, b.group), to = std::min(a.group, b.group);
+		for (Mouth &m : all) if (m.group == from) m.group = to;
+	}
+	std::sort(all.begin(), all.end(), [&](const Mouth &a, const Mouth &b) {
+		if (a.group != b.group) return a.group < b.group;
+		const Vec2 left = a.in.Left();
+		const double x = a.p.XY().Dot(left), y = b.p.XY().Dot(left);
+		return x != y ? x > y : a.edge != b.edge ? a.edge < b.edge : a.s < b.s;
+	});
+	return all;
 }
 
 /* ---------------------------------------------------------------- Parts */
@@ -146,6 +181,24 @@ static Hit NearestOn(const std::vector<Vec2> &line, double spacing, Vec2 p)
 	}
 	best.distance = std::sqrt(square);
 	return best;
+}
+
+double RoomBeside(const Network &net, Kind kind, const std::vector<Vec3> &line, const std::vector<uint8_t> &beds, uint32_t self)
+{
+	auto half = [](Kind k) { return k == Kind::Road ? RulesOf(k).side : 2.65; };
+	double room = 100;
+	for (size_t i = 0; i < line.size(); i++) {
+		if (beds[i] != uint8_t(Bed::Bridge)) continue;
+		const Vec2 p = line[i].XY();
+		for (uint32_t id : net.Near(p.x - 25, p.y - 25, p.x + 25, p.y + 25)) {
+			if (id == self) continue;
+			const Edge &e = *net.GetEdge(id);
+			const Hit h = NearestOn(e.line, e.Spacing(), p);
+			if (h.distance > 25 || std::abs(e.Z(h.s) - line[i].z) > 4) continue;
+			room = std::min(room, std::max(0.0, h.distance - half(kind) - half(e.kind)) - (e.OnBridge(h.s) ? SpecOf(e.bridge_kind).room : 0));
+		}
+	}
+	return room;
 }
 
 /** The nearest place that is not in a tunnel. */
@@ -923,6 +976,24 @@ struct Planner {
 		}
 	}
 
+	/** Two tunnels begin beside each other: with one wall together, or far enough apart for a wall each. */
+	void CheckMouths()
+	{
+		Plan &p = this->plan;
+		for (int i = 0; i < this->Last(); i++) {
+			if ((p.state[size_t(i)] == 3) == (p.state[size_t(i) + 1] == 3)) continue;
+			const Vec2 at = (p.line[size_t(i)].XY() + p.line[size_t(i) + 1].XY()) * 0.5, way = (p.line[size_t(i) + 1].XY() - p.line[size_t(i)].XY()).Unit();
+			const Vec2 far{MOUTHS_APART + 2, MOUTHS_APART + 2};
+			for (const Mouth &m : MouthsIn(this->net, at - far, at + far)) {
+				const double aside = (m.p.XY() - at).Length();
+				if (aside < MOUTHS_TOGETHER || aside > MOUTHS_APART || std::abs(m.p.z - p.line[size_t(i)].z) > 8 || std::abs(m.in.Dot(way)) < 0.7) continue;
+				p.state[size_t(i)] = 2;
+				this->Fail(p.line[size_t(i)], "Two tunnels begin %.0f m from each other. Lay them within %.0f m, or at least %.0f m apart.", aside, MOUTHS_TOGETHER, MOUTHS_APART);
+				return;
+			}
+		}
+	}
+
 	void ChooseBridge()
 	{
 		Plan &p = this->plan;
@@ -943,9 +1014,13 @@ struct Planner {
 			if (double high = p.line[i].z - this->rules.drop - p.ground[i]; high > p.bridge_height) { p.bridge_height = high; top = p.line[i]; }
 		}
 		if (p.bridge_length == 0) return;
-		p.bridge = p.draft.bridge == BridgeKind::Auto ? BestBridge(year, p.bridge_length, p.bridge_height) : p.draft.bridge;
+		std::vector<uint8_t> beds;
+		for (uint8_t state : p.state) beds.push_back(state == 1);
+		const double room = RoomBeside(this->net, p.draft.kind, p.line, beds);
+		p.bridge = p.draft.bridge == BridgeKind::Auto ? BestBridge(year, p.bridge_length, p.bridge_height, room) : p.draft.bridge;
+		if (p.bridge == BridgeKind::Auto && room < 0) { p.bridge = BridgeKind::Stone; this->Fail(top, "%s", Unfit(p.bridge, year, 0, 0, room).c_str()); }
 		if (p.bridge == BridgeKind::Auto) { p.bridge = BridgeKind::Stone; this->Fail(top, "No bridge of this time is %.0f m long and %.0f m high.", p.bridge_length, p.bridge_height); }
-		if (std::string no = Unfit(p.bridge, year, p.bridge_length, p.bridge_height); !no.empty()) this->Fail(top, "%s", no.c_str());
+		if (std::string no = Unfit(p.bridge, year, p.bridge_length, p.bridge_height, room); !no.empty()) this->Fail(top, "%s", no.c_str());
 		p.speed = std::min(p.speed, SpecOf(p.bridge).speed / 3.6);
 	}
 
@@ -1087,6 +1162,7 @@ struct Planner {
 			const Edge *e = this->net.GetEdge(snap->type == Snap::OnEdge ? snap->id : this->net.GetNode(snap->id)->edges[0]);
 			if (this->Foreign(*e)) this->Fail(snap->p, "This track belongs to another company.");
 		}
+		this->CheckMouths();
 		this->ChooseBridge();
 		this->Price();
 		if (p.problem.empty()) this->Make();

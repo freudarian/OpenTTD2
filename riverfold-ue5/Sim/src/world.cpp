@@ -420,6 +420,8 @@ Result World::Run(uint8_t player, const NewBridge &c, const Parallel &)
 	if (c.kind == e->bridge_kind) { r.message = "This bridge is of that kind already."; return r; }
 	if (this->economy && e->owner == 0 && SpecOf(c.kind).speed < SpecOf(e->bridge_kind).speed) { r.message = "The town does not want a worse bridge."; return r; }
 	double longest = 0, highest = 0, metres = 0;
+	std::vector<Vec3> high_line;
+	for (size_t i = 0; i < e->line.size(); i++) high_line.push_back({e->line[i].x, e->line[i].y, e->z[i]});
 	const Rules &rules = RulesOf(e->kind);
 	for (size_t i = 0, from = 0; i < e->line.size(); i++) {
 		if (e->bridge[i] != uint8_t(Bed::Bridge)) { from = i + 1; continue; }
@@ -428,7 +430,7 @@ Result World::Run(uint8_t player, const NewBridge &c, const Parallel &)
 		highest = std::max(highest, high);
 		metres += e->Spacing() * (0.68 + 0.04 * std::max(0.0, high));
 	}
-	if (r.message = Unfit(c.kind, this->economy ? this->economy->Today().year : 1930, longest, highest); !r.message.empty()) return r;
+	if (r.message = Unfit(c.kind, this->economy ? this->economy->Today().year : 1930, longest, highest, RoomBeside(*this->net, e->kind, high_line, e->bridge, e->id)); !r.message.empty()) return r;
 	int64_t cost = std::llround(metres) * rules.bridge / 1000 * SpecOf(c.kind).price;
 	if (this->economy) cost = this->economy->Cost(cost);
 	if (r.message = this->CannotPay(cost); !r.message.empty()) return r;

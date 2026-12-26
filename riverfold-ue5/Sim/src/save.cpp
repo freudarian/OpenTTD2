@@ -226,8 +226,12 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 
 std::filesystem::path OlderSave(const std::filesystem::path &file) { std::filesystem::path out = file; out += ".old"; return out; }
 
-bool WriteSave(const std::filesystem::path &file, const std::vector<uint8_t> &bytes, std::string &problem)
+bool WriteSave(const std::filesystem::path &file, const std::vector<uint8_t> &bytes, std::string &problem, std::shared_ptr<const MapPlan> proof, const Parallel &parallel)
 {
+	if (proof) {
+		const Parallel one = [](int count, const std::function<void(int)> &work) { for (int i = 0; i < count; i++) work(i); };
+		if (!Unpack(bytes, parallel ? parallel : one, problem, {}, proof)) { problem = "The game could not be saved, because something in it is wrong. The save before it is still there."; return false; }
+	}
 	std::filesystem::path fresh = file;
 	fresh += ".new";
 	std::error_code error;

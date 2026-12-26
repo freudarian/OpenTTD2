@@ -56,7 +56,8 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 /** Where the previous save with this name goes. */
 std::filesystem::path OlderSave(const std::filesystem::path &file);
 /** Writes a file so that at every moment a good one is there: the new one, or the one before. */
-bool WriteSave(const std::filesystem::path &file, const std::vector<uint8_t> &bytes, std::string &problem);
+/** @param proof The map of this game: then the bytes are first loaded again, and nothing is written when that fails. */
+bool WriteSave(const std::filesystem::path &file, const std::vector<uint8_t> &bytes, std::string &problem, std::shared_ptr<const MapPlan> proof = nullptr, const Parallel &parallel = {});
 bool ReadSave(const std::filesystem::path &file, std::vector<uint8_t> &out, std::string &problem);
 bool ReadCard(const std::filesystem::path &file, SaveCard &out, std::string &problem); ///< Reads no more of the file than the card.
 

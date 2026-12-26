@@ -94,6 +94,10 @@ Limits on Joris's computer at 3440 x 1440: 95% of frames within 18 ms, 99% withi
 - `Edge::rail` is the kind of track. `Draft::rail` builds electric track, and `ChangeRail` changes one stretch or a rectangle. Wires can go up above running trains. They only come down where no train is.
 - `Network::Nearest` passes over tunnels, unless its last value is true.
 
+Some bridges stand out beyond their deck (`BridgeSpec::room`): a steel arch 1 m on each side, a hanging or cable bridge 2 m. `RoomBeside` tells how much room there is, and `Unfit(..., room)` why a kind does not fit there.
+
+Tunnel mouths: `MouthsIn(net, low, high)` gives each end of a tunnel in the open air. Mouths with the same `group` need one wall together (tracks up to 7.5 m apart). From 13 m each has its own wall. In between it is refused.
+
 ## Tracks beside each other, slips and redo
 
 - `Draft::beside = Parallel` follows the tracks from the place nearest to a to the place nearest to b, through all bends and switches, at the distance `apart` (millimetres to the left, less than 0 to the right). When it begins where an earlier parallel track ended, it goes on from there. For a third track, draw beside the second one.

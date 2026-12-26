@@ -109,7 +109,7 @@ void Stations::SetLayout(LayoutPtr now, Economy &economy, const Place &place, St
 		it = this->all.erase(it);
 	}
 	for (auto &[id, company] : this->layout->owners) {
-		if (auto found = this->all.find(id); found != this->all.end()) { if (had[id] != has[id]) this->Look(found->second, economy, place); continue; }
+		if (auto found = this->all.find(id); found != this->all.end()) { if (had[id] != has[id]) { this->Follow(found->second); this->Look(found->second, economy, place); } continue; }
 		Station s;
 		s.id = id; s.company = company; s.style = style;
 		StopKind kind = StopKind::Rail;
@@ -124,6 +124,24 @@ void Stations::SetLayout(LayoutPtr now, Economy &economy, const Place &place, St
 		for (const TownSpot &t : place.towns) if (t.id == s.town) economy.Settle(company, t.name);
 		this->all.emplace(id, std::move(s));
 	}
+}
+
+/**
+ * Trips are paid from the place of a station. It stays where it is as long as a part is near, and otherwise moves to the nearest part,
+ * or somebody could walk a station across the map, part by part, and be paid for a long trip.
+ */
+void Stations::Follow(Station &s)
+{
+	const Vec2 at{s.x / 1000.0, s.y / 1000.0};
+	double best = 1e18;
+	Vec2 to;
+	for (auto &[id, b] : this->layout->berths) if (b.station == s.id) {
+		const Vec2 middle = (b.line[(b.line.size() - 1) / 2] + b.line[b.line.size() / 2]) * 0.5;
+		if (const double d = b.Distance(at); d < best) { best = d; to = middle; }
+	}
+	if (best < STATION_NEAR || best > 1e17) return;
+	s.x = int32_t(std::lround(to.x * 1000)); s.y = int32_t(std::lround(to.y * 1000));
+	if (Metres(s.x, s.y, s.label_x, s.label_y) > STATION_NEAR) { s.label_x = s.x; s.label_y = s.y; }
 }
 
 void Stations::Look(Station &station, Economy &economy, const Place &place)
@@ -212,8 +230,9 @@ Answer Stations::Do(uint8_t company, const StationCommand &command)
 {
 	Answer answer;
 	if (auto *rule = std::get_if<GoalRule>(&command)) {
+		if (rule->kind >= Cargo::COUNT) return answer;
 		if (rule->real) this->real |= Bit(rule->kind); else this->real &= ~Bit(rule->kind);
-		answer.ok = rule->kind != NOTHING;
+		answer.ok = true;
 		return answer;
 	}
 	uint32_t id = std::visit([](auto &c) { if constexpr (requires { c.station; }) return c.station; else return 0u; }, command);
@@ -235,7 +254,10 @@ Answer Stations::Do(uint8_t company, const StationCommand &command)
 	} else if (auto *c = std::get_if<ServeOnly>(&command)) {
 		if (c->industry && std::find(s.industries.begin(), s.industries.end(), c->industry) == s.industries.end()) { answer.message = "This industry is not in reach of the station."; return answer; }
 		s.only = c->industry;
-	} else if (auto *c = std::get_if<SetStyle>(&command)) s.style = c->style;
+	} else if (auto *c = std::get_if<SetStyle>(&command)) {
+		if (c->style >= StationStyle::COUNT) return answer;
+		s.style = c->style;
+	}
 	answer.ok = true;
 	return answer;
 }
@@ -440,7 +462,8 @@ void Stations::Begin(Caller &c, uint32_t berth, int32_t train_length, std::vecto
 		r.last = tick; r.kmh = c.kmh; r.age = c.age;
 	}
 	s.here[c.vehicle] = here;
-	if (s.town) this->heard.push_back({Heard::Type::Visit, s.town, s.id, c.company, Cargo::People, 1});
+	/* Who only drives through, or brings nobody and takes nobody, does nothing for the town. */
+	if (s.town && (c.load != Loading::Nothing || c.unload != Unloading::Keep)) this->heard.push_back({Heard::Type::Visit, s.town, s.id, c.company, Cargo::People, 1});
 
 	if (auto l = this->lines.find(c.line); l != this->lines.end()) {
 		Service &line = l->second;
