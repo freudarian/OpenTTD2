@@ -40,6 +40,7 @@ The first command downloads the engine at a fixed revision. The first start take
 | Undo, redo | Ctrl Z, Ctrl Y. Undo works until time runs |
 | Save, load | F5, F9. The game is in `Saved Games\Riverfold`, in your user folder |
 | Hide the panels, frame times | F2, F3 |
+| Help | H. Every button shows its name and key when the mouse is on it |
 
 ## A short playtest
 

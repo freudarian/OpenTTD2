@@ -200,6 +200,19 @@ private:
 		this->steps.push_back([](Input &in) { in.left = false; return true; });
 	}
 
+	void PointAtButton(const std::string &label)
+	{
+		this->steps.push_back([this, label](Input &in) {
+			const auto s = this->game.FindButton(label);
+			this->Check("button " + label + " is on the screen", s.has_value());
+			if (s.has_value()) {
+				in.x = s->x;
+				in.y = s->z;
+			}
+			return true;
+		});
+	}
+
 	void Type(const std::string &label, std::function<double()> value)
 	{
 		this->ClickButton(label);
@@ -282,7 +295,7 @@ private:
 	void Slope();
 	void StartCreative()
 	{
-		this->ClickButton("New");
+		this->ClickButton("New game");
 		this->Wait(0.1);
 		this->ClickButton("Start creative");
 		this->Wait(0.5);
@@ -621,6 +634,11 @@ void Playthrough::Slope()
 	const double heights[] = {13.9, 25.8};
 
 	this->Wait(2);
+	this->Key('H');
+	this->PointAtButton("Station");
+	this->Wait(0.2);
+	this->Shot("39-icons");
+	this->Key('H');
 	this->Key('2');
 	this->ClickGround({280, 940});
 	this->ClickGround({280, 1340});

@@ -10,6 +10,7 @@
 #ifndef RIVERFOLD_APP_GAME_H
 #define RIVERFOLD_APP_GAME_H
 
+#include "icons.h"
 #include "scenery.h"
 #include "sim/save.h"
 
@@ -35,7 +36,7 @@ struct Input {
 enum class Tool { Select, Track, Station, Depot, Raise, Lower, Smooth, Flatten, Slope, Demolish, Count };
 
 /** Panel at the left. */
-enum class SidePanel { None, Ledger, News, NewGame };
+enum class SidePanel { None, Ledger, News, NewGame, Help };
 
 enum class FollowMode { Free, Ride, Trackside };
 
@@ -156,6 +157,11 @@ private:
 	std::vector<DrawRect> rects;
 	std::vector<DrawText> texts;
 	std::vector<ButtonArea> buttons;
+	struct DrawPicture { Rect rect; const wi::graphics::Texture *texture; float opacity; };
+	std::vector<DrawPicture> pictures;
+	std::map<std::pair<Icon, int>, wi::graphics::Texture> icons; ///< By size in pixels.
+	std::string tip; ///< Name of the button under the mouse.
+	Rect tip_button{};
 
 	void ReadInput();
 	void Say(const std::string &text, bool bad = false);
@@ -198,6 +204,14 @@ private:
 	void Panel(const Rect &rect);
 	void Text(double x, double y, const std::string &text, int size, wi::Color colour, wi::font::Alignment align = wi::font::WIFALIGN_LEFT, double wrap = -1);
 	bool Button(const Rect &rect, const std::string &label, bool active = false, bool enabled = true, const std::string &key = {});
+	/**
+	 * Button with a picture. The name and the shortcut show when the mouse is on it.
+	 * @param shortcut Keys, such as "Ctrl Z".
+	 * @param digit Show the shortcut in the corner too.
+	 */
+	bool IconButton(const Rect &rect, Icon icon, const std::string &name, bool active = false, bool enabled = true, const std::string &shortcut = {}, bool digit = false);
+	void Picture(const Rect &rect, Icon icon, float opacity = 1);
+	void ShowTip();
 	/** Number that can be stepped with buttons or typed. */
 	bool NumberField(double x, double y, double width, const std::string &label, double &value, double step, const char *format);
 	void TrackPanel();

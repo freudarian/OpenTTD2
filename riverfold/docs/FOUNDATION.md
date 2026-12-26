@@ -84,3 +84,7 @@ There is no sound yet. The plan:
 - Hardware ray tracing is not used and not tested. That is part of milestone 4.
 - Tracks can only join end to end. Switches come with milestone 3.
 - The game with 1440p graphics is measured by `tools/playtest.cmd`. On an RTX 5060 Ti, the overview of the whole valley took 12 ms for each frame, and a view near the ground 8 ms.
+
+## Icons
+
+The icons in `src/app/icons.cpp` are new drawings, made by the game for the pixels of the screen. The subjects follow the toolbars of OpenTTD, but no pictures of OpenTTD, OpenGFX or Transport Tycoon are used.

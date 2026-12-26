@@ -68,7 +68,7 @@ void Game::Load()
 	this->setExposure(1.35f);
 	wi::renderer::SetTemporalAAEnabled(true);
 	wi::renderer::SetShadowProps2D(2048);
-	wi::renderer::SetScreenSpaceShadowsEnabled(true);
+	wi::renderer::SetScreenSpaceShadowsEnabled(false); // They put dark patches between the rails, seen from far away.
 	this->Say("Welcome to the River Bend. Connect Hill Farm to the old mill. Press 2 to draw a track.");
 }
 
@@ -428,6 +428,7 @@ void Game::UpdateShortcuts()
 	if (in.IsPressed(wi::input::KEYBOARD_BUTTON_SPACE)) this->paused = !this->paused;
 	if (in.IsPressed('T') && this->world->Mode() == GameMode::Creative) this->PlaceTestTrain();
 	if (in.IsPressed('F')) this->CycleFollow();
+	if (in.IsPressed('H')) this->side_panel = this->side_panel == SidePanel::Help ? SidePanel::None : SidePanel::Help;
 	if (in.IsPressed('L')) {
 		this->daylight = this->daylight == Daylight::Noon ? Daylight::Evening : Daylight::Noon;
 		this->scenery.SetDaylight(this->daylight);
@@ -999,6 +1000,46 @@ bool Game::Button(const Rect &r, const std::string &label, bool active, bool ena
 	return hover && this->left_pressed;
 }
 
+void Game::Picture(const Rect &r, Icon icon, float opacity)
+{
+	/* Draw for the pixels of this screen, so that every edge is sharp. */
+	const double scale = static_cast<double>(this->GetPhysicalWidth()) / this->GetLogicalWidth();
+	const int size = std::clamp(static_cast<int>(std::lround(std::min(r.w, r.h) * scale)), 8, 256);
+	auto [it, is_new] = this->icons.try_emplace({icon, size});
+	if (is_new) wi::texturehelper::CreateTexture(it->second, DrawIcon(icon, size).data(), static_cast<uint32_t>(size), static_cast<uint32_t>(size));
+	const double x = std::round((r.x + r.w / 2) * scale - size / 2.0) / scale, y = std::round((r.y + r.h / 2) * scale - size / 2.0) / scale;
+	this->pictures.push_back({{x, y, size / scale, size / scale}, &it->second, opacity});
+}
+
+bool Game::IconButton(const Rect &r, Icon icon, const std::string &name, bool active, bool enabled, const std::string &shortcut, bool digit)
+{
+	const bool over = r.Contains(this->input.x, this->input.y);
+	const bool hover = enabled && over;
+	this->rects.push_back({r, active ? BUTTON_ACTIVE : (hover ? BUTTON_HOVER : BUTTON), 5});
+	const double size = std::min(r.w, r.h) - (r.h > 40 ? 12 : 5);
+	this->Picture({r.x + (r.w - size) / 2 + (digit ? 2 : 0), r.y + (r.h - size) / 2 + (digit ? 2 : 0), size, size}, icon, enabled ? 1.0f : 0.3f);
+	if (digit) this->Text(r.x + 5, r.y + 3, shortcut, 12, active ? INK : INK_DIM);
+	this->buttons.push_back({name, r});
+	if (over) {
+		this->tip = name + (shortcut.empty() ? "" : "   " + shortcut);
+		this->tip_button = r;
+	}
+	return hover && this->left_pressed;
+}
+
+/** Name of the button under the mouse. */
+void Game::ShowTip()
+{
+	if (this->tip.empty()) return;
+	wi::font::Params p;
+	p.size = 15;
+	const double w = wi::font::TextWidth(this->tip, p) + 20, h = 28;
+	const Rect &b = this->tip_button;
+	const double x = std::clamp(b.x + b.w / 2 - w / 2, 6.0, this->GetLogicalWidth() - w - 6.0);
+	const double y = b.y > this->GetLogicalHeight() / 2 ? b.y - h - 8 : b.y + b.h + 8;
+	this->tip_button = {x, y, w, h};
+}
+
 std::optional<Vec2> Game::FindButton(const std::string &label) const
 {
 	for (const ButtonArea &b : this->buttons) {
@@ -1121,11 +1162,12 @@ void Game::TrackPanel()
 		}
 	}
 
-	static const char *const MODES[] = {"Auto", "Earth", "Viaduct", "Tunnel"};
+	static const char *const MODES[] = {"Bridges and tunnels where needed", "Only earth", "Viaduct", "Tunnel"};
+	static constexpr Icon MODE_ICONS[] = {Icon::Auto, Icon::Embankment, Icon::Viaduct, Icon::Tunnel};
 	for (int i = 0; i < 4; i++) {
-		if (this->Button({left + i * 86.0, y, 82, 28}, MODES[i], static_cast<int>(this->draft.mode) == i)) this->draft.mode = static_cast<StructureMode>(i);
+		if (this->IconButton({left + i * 86.0, y, 82, 36}, MODE_ICONS[i], MODES[i], static_cast<int>(this->draft.mode) == i)) this->draft.mode = static_cast<StructureMode>(i);
 	}
-	y += 38;
+	y += 46;
 
 	if (!this->alternatives.empty()) {
 		this->Text(left, y, "Alternatives. Click one to edit it.", 14, INK_DIM);
@@ -1142,19 +1184,19 @@ void Game::TrackPanel()
 		y += 4;
 	}
 	const bool complete = this->draft.points.size() >= 2;
-	if (this->Button({left, y, 108, 34}, "Compare", false, complete && this->alternatives.size() < 4)) {
+	if (this->IconButton({left, y, 82, 36}, Icon::Compare, "Compare", false, complete && this->alternatives.size() < 4)) {
 		/* Keep this version, and go on with a copy. */
 		this->alternatives.push_back(this->draft);
 		this->alternative_costs.push_back(this->plan.total);
 		this->placing = false;
 		this->Say("This version is kept. Change the copy, and compare the prices.");
 	}
-	if (this->Button({left + 114, y, 90, 34}, "Clear", false, !this->draft.points.empty())) this->ClearDraft();
-	if (this->Button({left + 210, y, 130, 34}, "Build", complete && this->plan.CanBuild(), complete)) {
+	if (this->IconButton({left + 86, y, 82, 36}, Icon::Clear, "Clear", false, !this->draft.points.empty())) this->ClearDraft();
+	if (this->IconButton({left + 172, y, 168, 36}, Icon::Build, "Build", complete && this->plan.CanBuild(), complete, "Enter")) {
 		this->placing = false;
 		this->BuildDraft();
 	}
-	y += 46;
+	y += 48;
 	this->rects[background].rect.h = y - top;
 	this->next_panels.back().h = y - top;
 }
@@ -1187,7 +1229,7 @@ void Game::OrderList(TrainID id, const Train &t, double x, double &y, double wid
 		if (this->Button({x + width - 176, y, 144, 26}, LoadName(o.load))) {
 			orders[i].load = o.load == OrderLoad::IfPossible ? OrderLoad::Full : (o.load == OrderLoad::Full ? OrderLoad::None : OrderLoad::IfPossible);
 			this->Report(this->world->Execute(SetOrders{id, orders}), "Order changed.");
-		} else if (this->Button({x + width - 28, y, 28, 26}, "x")) {
+		} else if (this->IconButton({x + width - 28, y, 28, 26}, Icon::Remove, "Remove this order")) {
 			orders.erase(orders.begin() + static_cast<ptrdiff_t>(i));
 			this->Report(this->world->Execute(SetOrders{id, orders}), "Order removed.");
 			return;
@@ -1239,17 +1281,17 @@ void Game::TrainPanel(TrainID id, double x, double &y, double width)
 	row("Track here", Format("%.1f%%, %s", pose.grade * t.direction * 100, std::abs(pose.curvature) < 1e-5 ? "straight" : Format("%.0f m bend", 1 / std::abs(pose.curvature)).c_str()));
 	y += 6;
 	const double b = (width - 18) / 4;
-	if (this->Button({x, y, b, 30}, t.running ? "Stop" : "Go")) this->Report(this->world->Execute(SetTrainRunning{id, !t.running}), t.running ? "The train stops." : (this->paused ? "Ready. Press Space to let time run." : "On its way."));
-	if (this->Button({x + b + 6, y, b, 30}, "Follow")) {
+	if (this->IconButton({x, y, b, 36}, t.running ? Icon::Stop : Icon::Go, t.running ? "Stop" : "Go")) this->Report(this->world->Execute(SetTrainRunning{id, !t.running}), t.running ? "The train stops." : (this->paused ? "Ready. Press Space to let time run." : "On its way."));
+	if (this->IconButton({x + b + 6, y, b, 36}, Icon::Follow, "Follow", false, true, "F")) {
 		this->selected_train = id;
 		this->CycleFollow();
 	}
 	if (t.test) {
-		if (this->Button({x + 2 * (b + 6), y, b, 30}, "Remove")) (void)this->world->Execute(RemoveTrain{id});
-		y += 40;
+		if (this->IconButton({x + 2 * (b + 6), y, b, 36}, Icon::Remove, "Remove")) (void)this->world->Execute(RemoveTrain{id});
+		y += 46;
 		return;
 	}
-	if (this->Button({x + 2 * (b + 6), y, b, 30}, "Skip", false, t.orders.size() > 1)) this->Report(this->world->Execute(SkipOrder{id}), "On to the next order.");
+	if (this->IconButton({x + 2 * (b + 6), y, b, 36}, Icon::Skip, "Skip to the next order", false, t.orders.size() > 1)) this->Report(this->world->Execute(SkipOrder{id}), "On to the next order.");
 	const TrainID in_depot = [&] {
 		for (const auto &[f_id, f] : this->world->Facilities()) {
 			const std::optional<double> stop = StopPosition(t, f);
@@ -1258,14 +1300,14 @@ void Game::TrainPanel(TrainID id, double x, double &y, double width)
 		return INVALID_ID;
 	}();
 	if (in_depot != INVALID_ID) {
-		if (this->Button({x + 3 * (b + 6), y, b, 30}, "Sell")) {
+		if (this->IconButton({x + 3 * (b + 6), y, b, 36}, Icon::Sell, "Sell")) {
 			this->Report(this->world->Execute(SellTrain{id}), "Sold for " + FormatMoney(t.value) + ".");
 			return;
 		}
-	} else if (this->Button({x + 3 * (b + 6), y, b, 30}, "To depot", t.to_depot)) {
+	} else if (this->IconButton({x + 3 * (b + 6), y, b, 36}, Icon::ToDepot, "To depot", t.to_depot)) {
 		this->Report(this->world->Execute(SendToDepot{id}), "The train goes to the depot.");
 	}
-	y += 42;
+	y += 48;
 	this->OrderList(id, t, x, y, width);
 }
 
@@ -1330,8 +1372,8 @@ void Game::FacilityPanel(FacilityID id, double x, double &y, double width)
 			y += 44;
 		}
 	}
-	if (this->Button({x, y, 160, 30}, "Demolish")) this->Report(this->world->Execute(DemolishFacility{id}), f.name + " removed for");
-	y += 42;
+	if (this->IconButton({x, y, 82, 36}, Icon::Demolish, "Demolish")) this->Report(this->world->Execute(DemolishFacility{id}), f.name + " removed for");
+	y += 48;
 }
 
 void Game::FacilityToolPanel(double x, double &y, double width)
@@ -1387,7 +1429,7 @@ void Game::WorldLabels()
 void Game::LeftPanel()
 {
 	if (this->side_panel == SidePanel::None) return;
-	const double x = 14, top = 66, w = 440, left = x + 16, right = x + w - 16;
+	const double x = 14, top = 74, w = 440, left = x + 16, right = x + w - 16;
 	double y = top + 12;
 	const size_t background = this->rects.size();
 	this->Panel({x, top, w, 0});
@@ -1430,6 +1472,19 @@ void Game::LeftPanel()
 			this->Paragraph(left + 58, y, w - 90, NewsText(*this->world, n), 15, INK);
 			y += 4;
 		}
+	} else if (this->side_panel == SidePanel::Help) {
+		this->Text(left, y, "Help", 21, INK);
+		y += 34;
+		static const char *const LINES[][2] = {
+			{"Right button", "Turn the view"}, {"Middle button, W A S D", "Move"}, {"Wheel", "Zoom to the mouse"}, {"N", "View from above"}, {"L", "Evening light"}, {"F", "Follow the train"},
+			{"Shift and wheel, Q and E", "Height of a handle, or size of a brush"}, {"Ctrl and click", "Add a handle to a track"}, {"Alt", "Do not snap"}, {"Enter", "Finish drawing, then build"},
+			{"Ctrl Z, Ctrl Y", "Undo, redo"}, {"F2, F3", "Hide the panels, show frame times"},
+		};
+		for (const auto &[keys, what] : LINES) {
+			this->Text(left, y, keys, 15, INK);
+			this->Text(left + 178, y, what, 15, INK_DIM);
+			y += 23;
+		}
 	} else {
 		this->Text(left, y, "New game", 21, INK);
 		y += 34;
@@ -1455,6 +1510,8 @@ void Game::UpdatePanels()
 {
 	this->rects.clear();
 	this->texts.clear();
+	this->pictures.clear();
+	this->tip.clear();
 	this->buttons.clear();
 	this->next_panels.clear();
 	if (this->hide_ui) {
@@ -1466,49 +1523,50 @@ void Game::UpdatePanels()
 	this->WorldLabels();
 
 	/* Status along the top. */
-	const double status_width = 838;
-	this->Panel({14, 12, status_width, 44});
-	this->Text(30, 23, this->world->Mode() == GameMode::Creative ? std::string("Creative") : FormatMoney(this->world->Balance()), 20, this->world->Balance() < 0 ? INK_BAD : INK);
+	const double status_width = 748;
+	this->Panel({14, 12, status_width, 52});
+	this->Text(30, 27, this->world->Mode() == GameMode::Creative ? std::string("Creative") : FormatMoney(this->world->Balance()), 20, this->world->Balance() < 0 ? INK_BAD : INK);
 	const uint64_t seconds = this->world->TickCount() / TICKS_PER_SECOND;
-	this->Text(178, 26, Format("%02d:%02d", static_cast<int>(seconds / 60), static_cast<int>(seconds % 60)), 16, INK_DIM);
-	if (this->Button({240, 19, 84, 30}, this->paused ? "Paused" : "Pause", this->paused)) this->paused = !this->paused;
+	this->Text(178, 30, Format("%02d:%02d", static_cast<int>(seconds / 60), static_cast<int>(seconds % 60)), 16, INK_DIM);
+	if (this->IconButton({240, 18, 44, 40}, this->paused ? Icon::Play : Icon::Pause, this->paused ? "Let time run" : "Pause", this->paused, true, "Space")) this->paused = !this->paused;
 	static const int SPEEDS[] = {1, 2, 4, 8};
 	for (int i = 0; i < 4; i++) {
-		if (this->Button({330 + i * 42.0, 19, 38, 30}, Format("%dx", SPEEDS[i]), !this->paused && this->speed == SPEEDS[i])) {
+		if (this->Button({290 + i * 42.0, 18, 38, 40}, Format("%dx", SPEEDS[i]), !this->paused && this->speed == SPEEDS[i])) {
 			this->speed = SPEEDS[i];
 			this->paused = false;
 		}
 	}
-	if (this->Button({506, 19, 58, 30}, "Save")) this->Save();
-	if (this->Button({568, 19, 58, 30}, "Load")) this->Load_();
-	auto toggle = [&](double x, double w, const char *label, SidePanel panel) {
-		if (this->Button({x, 19, w, 30}, label, this->side_panel == panel)) this->side_panel = this->side_panel == panel ? SidePanel::None : panel;
+	if (this->IconButton({470, 18, 44, 40}, Icon::Save, "Save", false, true, "F5")) this->Save();
+	if (this->IconButton({518, 18, 44, 40}, Icon::Load, "Load", false, true, "F9")) this->Load_();
+	auto toggle = [&](double x, Icon icon, const char *label, SidePanel panel, const char *key = "") {
+		if (this->IconButton({x, 18, 44, 40}, icon, label, this->side_panel == panel, true, key)) this->side_panel = this->side_panel == panel ? SidePanel::None : panel;
 	};
-	toggle(642, 70, "Ledger", SidePanel::Ledger);
-	toggle(716, 62, "News", SidePanel::News);
-	toggle(782, 58, "New", SidePanel::NewGame);
+	toggle(574, Icon::Ledger, "Ledger", SidePanel::Ledger);
+	toggle(620, Icon::News, "News", SidePanel::News);
+	toggle(666, Icon::NewGame, "New game", SidePanel::NewGame);
+	toggle(712, Icon::Help, "Help", SidePanel::Help, "H");
 	this->LeftPanel();
 
 	/* Tools along the lower edge. */
-	constexpr double SIZE = 88;
+	constexpr double SIZE = 56;
 	const bool creative = this->world->Mode() == GameMode::Creative;
 	const double bar = static_cast<double>(Tool::Count) * SIZE + 16 + (creative ? 3 : 2) * SIZE + 8;
 	double bx = (width - bar) / 2;
-	this->Panel({bx, height - 66, bar, 54});
+	this->Panel({bx, height - 74, bar, 62});
 	bx += 8;
 	for (int i = 0; i < static_cast<int>(Tool::Count); i++, bx += SIZE) {
 		const Tool t = static_cast<Tool>(i);
-		if (this->Button({bx + 2, height - 60, SIZE - 4, 42}, ToolName(t), this->tool == t, true, Format("%d", (i + 1) % 10))) {
+		if (this->IconButton({bx + 2, height - 69, SIZE - 4, 52}, static_cast<Icon>(i), ToolName(t), this->tool == t, true, Format("%d", (i + 1) % 10), true)) {
 			this->tool = t;
 			this->slope_start.reset();
 		}
 	}
 	bx += 16;
-	if (this->Button({bx + 2, height - 60, SIZE - 4, 42}, "Undo", false, this->world->CanUndo())) {
+	if (this->IconButton({bx + 2, height - 69, SIZE - 4, 52}, Icon::Undo, "Undo", false, this->world->CanUndo(), "Ctrl Z")) {
 		if (!this->world->Undo()) this->Say("A train is in the way of this.", true);
 	}
-	if (this->Button({bx + SIZE + 2, height - 60, SIZE - 4, 42}, "Redo", false, this->world->CanRedo())) this->world->Redo();
-	if (creative && this->Button({bx + 2 * SIZE + 2, height - 60, SIZE - 4, 42}, "Test train", false, !this->world->Sections().empty(), "T")) this->PlaceTestTrain();
+	if (this->IconButton({bx + SIZE + 2, height - 69, SIZE - 4, 52}, Icon::Redo, "Redo", false, this->world->CanRedo(), "Ctrl Y")) this->world->Redo();
+	if (creative && this->IconButton({bx + 2 * SIZE + 2, height - 69, SIZE - 4, 52}, Icon::TestTrain, "Test train", false, !this->world->Sections().empty(), "T")) this->PlaceTestTrain();
 
 	/* What is selected, at the right. */
 	const double w = 372, x = width - w - 14;
@@ -1555,8 +1613,8 @@ void Game::UpdatePanels()
 			y += 21;
 			this->Text(x + 16, y, std::isinf(radius) ? std::string("Straight") : Format("Tightest radius %.0f m, good for %.0f km/h", radius, CurveSpeed(1 / radius) * 3.6), 15, INK_DIM);
 			y += 30;
-			if (this->Button({x + 16, y, 160, 30}, "Demolish track")) this->Report(this->world->Execute(DemolishTrack{this->selected_section}), "Track removed for");
-			y += 44;
+			if (this->IconButton({x + 16, y, 82, 36}, Icon::Demolish, "Demolish track")) this->Report(this->world->Execute(DemolishTrack{this->selected_section}), "Track removed for");
+			y += 50;
 			any = true;
 		}
 		if (this->tool == Tool::Select && this->world->GetTrain(this->selected_train) != nullptr) {
@@ -1564,13 +1622,13 @@ void Game::UpdatePanels()
 			any = true;
 		}
 		if (!any) {
-			this->Text(x + 16, y, "The River Bend", 21, INK);
-			y += 32;
-			this->Text(x + 16, y, "Right mouse button: turn the view\nMiddle button or W A S D: move\nWheel: zoom to the cursor\nN: plan view, L: evening light\n\n1: click a train, station or track\n2: draw a track, 3: station, 4: depot\nShift and wheel, or Q and E: height\nCtrl and click: add a handle\nAlt: do not snap\nEnter: finish drawing, then build\nF: follow the train\nCtrl Z: undo, F5: save, F9: load", 15, INK_DIM);
-			y += 206;
+			/* Nothing is selected, so leave the view free. */
+			this->rects.resize(background);
+			this->next_panels.pop_back();
+		} else {
+			this->rects[background].rect.h = y - top;
+			this->next_panels.back().h = y - top;
 		}
-		this->rects[background].rect.h = y - top;
-		this->next_panels.back().h = y - top;
 	}
 
 	if (this->news_time > 0) {
@@ -1586,26 +1644,27 @@ void Game::UpdatePanels()
 		wi::font::Params p;
 		p.size = 17;
 		const double tw = wi::font::TextWidth(this->message, p) + 36;
-		this->rects.push_back({{(width - tw) / 2, height - 112, tw, 36}, PANEL, 8});
-		this->Text(width / 2, height - 94, this->message, 17, this->message_bad ? INK_BAD : INK, wi::font::WIFALIGN_CENTER);
+		this->rects.push_back({{(width - tw) / 2, height - 156, tw, 36}, PANEL, 8});
+		this->Text(width / 2, height - 138, this->message, 17, this->message_bad ? INK_BAD : INK, wi::font::WIFALIGN_CENTER);
 	}
 	if (this->show_performance) {
-		this->Text(16, 66, Format("%.1f ms, %.0f fps, %.0f x %.0f", this->frame_ms, 1000 / this->frame_ms, static_cast<double>(this->GetPhysicalWidth()), static_cast<double>(this->GetPhysicalHeight())), 15, INK);
+		this->Text(16, 74, Format("%.1f ms, %.0f fps, %.0f x %.0f", this->frame_ms, 1000 / this->frame_ms, static_cast<double>(this->GetPhysicalWidth()), static_cast<double>(this->GetPhysicalHeight())), 15, INK);
 	}
+	this->ShowTip();
 	this->panels = this->next_panels;
 }
 
 void Game::Compose(wi::graphics::CommandList cmd) const
 {
 	RenderPath3D::Compose(cmd);
-	for (const DrawRect &r : this->rects) {
+	auto draw_rect = [cmd](const DrawRect &r) {
 		wi::image::Params p(static_cast<float>(r.rect.x), static_cast<float>(r.rect.y), static_cast<float>(r.rect.w), static_cast<float>(r.rect.h), r.colour);
 		p.blendFlag = wi::enums::BLENDMODE_ALPHA;
 		p.enableCornerRounding();
 		for (auto &corner : p.corners_rounding) corner = {static_cast<float>(r.rounding), 8};
 		wi::image::Draw(nullptr, p, cmd);
-	}
-	for (const DrawText &t : this->texts) {
+	};
+	auto draw_text = [cmd](const DrawText &t) {
 		wi::font::Params p;
 		p.position = XMFLOAT3(static_cast<float>(t.x), static_cast<float>(t.y), 0);
 		p.size = t.size;
@@ -1614,6 +1673,18 @@ void Game::Compose(wi::graphics::CommandList cmd) const
 		p.v_align = t.align == wi::font::WIFALIGN_CENTER ? wi::font::WIFALIGN_CENTER : wi::font::WIFALIGN_TOP;
 		p.h_wrap = static_cast<float>(t.wrap);
 		wi::font::Draw(t.text, p, cmd);
+	};
+	for (const DrawRect &r : this->rects) draw_rect(r);
+	for (const DrawPicture &i : this->pictures) {
+		wi::image::Params p(static_cast<float>(i.rect.x), static_cast<float>(i.rect.y), static_cast<float>(i.rect.w), static_cast<float>(i.rect.h), wi::Color(255, 255, 255, static_cast<uint8_t>(255 * i.opacity)));
+		p.blendFlag = wi::enums::BLENDMODE_ALPHA;
+		wi::image::Draw(i.texture, p, cmd);
+	}
+	for (const DrawText &t : this->texts) draw_text(t);
+	if (!this->tip.empty()) {
+		const Rect &r = this->tip_button;
+		draw_rect({r, wi::Color(232, 224, 204, 245), 5});
+		draw_text({r.x + r.w / 2, r.y + r.h / 2, this->tip, 15, wi::Color(30, 28, 24, 255), wi::font::WIFALIGN_CENTER, -1});
 	}
 	if (this->show_performance) wi::profiler::DrawData(*this, 16, 96, cmd);
 }

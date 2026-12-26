@@ -73,6 +73,8 @@ if(RIVERFOLD_APP AND WIN32)
         src/app/main.cpp
         src/app/playthrough.cpp
         src/app/game.cpp
+        src/app/icons.cpp
+        src/app/icons.h
         src/app/game.h
         src/app/meshes.cpp
         src/app/meshes.h
