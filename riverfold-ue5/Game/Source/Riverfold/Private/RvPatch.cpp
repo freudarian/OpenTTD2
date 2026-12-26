@@ -71,12 +71,13 @@ void FRvGpuMesh::Upload()
 class FRvPatchProxy final : public FPrimitiveSceneProxy
 {
 public:
-	FRvPatchProxy(URvPatchComponent* C) : FPrimitiveSceneProxy(C), Mesh(C->Mesh), Material(C->GetMaterial(0)), Relevance(C->GetMaterialRelevance(GetScene().GetShaderPlatform()))
+	FRvPatchProxy(URvPatchComponent* C) : FPrimitiveSceneProxy(C), Mesh(C->Mesh), Material(C->GetMaterial(0)), Relevance(C->GetMaterialRelevance(GetScene().GetShaderPlatform())), bAlwaysDraw(C->bAlwaysDraw)
 	{
 		if (!Material) Material = UMaterial::GetDefaultMaterial(MD_Surface);
 		EnableGPUSceneSupportFlags();
 	}
 	virtual SIZE_T GetTypeHash() const override { static size_t Unique; return reinterpret_cast<size_t>(&Unique); }
+	virtual bool CanBeOccluded() const override { return !bAlwaysDraw; }
 	virtual uint32 GetMemoryFootprint() const override { return sizeof(*this) + GetAllocatedSize(); }
 
 	void Fill(FMeshBatch& B) const
@@ -130,6 +131,7 @@ private:
 	TSharedPtr<FRvGpuMesh> Mesh;
 	UMaterialInterface* Material;
 	FMaterialRelevance Relevance;
+	bool bAlwaysDraw;
 };
 
 URvPatchComponent::URvPatchComponent()

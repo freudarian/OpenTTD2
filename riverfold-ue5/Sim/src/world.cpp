@@ -98,6 +98,7 @@ Result World::Run(uint8_t player, const Build &c, const Parallel &parallel)
 	Result r;
 	Plan plan = MakePlan(this->land, *this->net, *this->houses, c.draft);
 	if (!plan.ok) { r.message = plan.problem; return r; }
+	r.end = plan.line.back();
 	Past p;
 	p.net_before = this->net;
 	p.net_after = this->net = plan.after;
@@ -128,29 +129,35 @@ bool World::TrainOn(uint32_t edge) const
 	return false;
 }
 
+Target FindTarget(const Network &net, const std::vector<House> &houses, Vec2 p)
+{
+	Hit road = net.Nearest(p, 8, Kind::Road), track = net.Nearest(p, 5, Kind::Track);
+	Target t;
+	double near = 9;
+	if (road.distance > ROAD_HALF + PAVEMENT && track.distance > 3) for (size_t i = 0; i < houses.size(); i++) {
+		double d = (houses[i].p.XY() - p).Length();
+		if (d < near) { near = d; t.house = int(i); }
+	}
+	if (t.house < 0) t.edge = track.distance <= road.distance ? track.edge : road.edge;
+	return t;
+}
+
 Result World::Run(uint8_t player, const Remove &c, const Parallel &parallel)
 {
 	Result r;
 	Vec2 at{c.x / 1000.0, c.y / 1000.0};
-	Hit road = this->net->Nearest(at, 8, Kind::Road), track = this->net->Nearest(at, 5, Kind::Track);
-	size_t house = this->houses->size();
-	double near = 9;
-	for (size_t i = 0; i < this->houses->size(); i++) {
-		double d = ((*this->houses)[i].p.XY() - at).Length();
-		if (d < near) { near = d; house = i; }
-	}
+	Target target = FindTarget(*this->net, *this->houses, at);
+	if (target.edge == 0 && target.house < 0) { r.message = "There is nothing to remove here."; return r; }
 	Past p;
 	p.net_before = p.net_after = this->net;
 	p.houses_before = p.houses_after = this->houses;
-	if (house < this->houses->size() && road.distance > ROAD_HALF + PAVEMENT && track.distance > 3) {
+	if (target.house >= 0) {
 		auto left = std::make_shared<std::vector<House>>(*this->houses);
-		left->erase(left->begin() + house);
+		left->erase(left->begin() + target.house);
 		this->houses = p.houses_after = left;
 		p.cost = 800000;
 	} else {
-		Hit hit = track.distance <= road.distance ? track : road;
-		if (hit.edge == 0) { r.message = "There is nothing to remove here."; return r; }
-		EdgePtr e = this->net->edges[hit.edge];
+		EdgePtr e = this->net->edges[target.edge];
 		if (e->kind == Kind::Track && this->TrainOn(e->id)) { r.message = "A train is on this track, or on its way there. Try again when it has passed."; return r; }
 		auto now = std::make_shared<Network>(*this->net);
 		now->RemoveEdge(e->id);

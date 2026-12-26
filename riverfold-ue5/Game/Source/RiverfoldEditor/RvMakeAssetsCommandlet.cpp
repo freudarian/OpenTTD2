@@ -16,8 +16,11 @@
 #include "StaticMeshAttributes.h"
 #include "UObject/SavePackage.h"
 
+/** With -RvOnly=NAME+NAME only those assets are written. */
 static bool Save(UObject* Asset)
 {
+	FString Only;
+	if (FParse::Value(FCommandLine::Get(), TEXT("RvOnly="), Only) && !Only.Contains(Asset->GetName())) return true;
 	UPackage* Package = Asset->GetPackage();
 	Package->MarkPackageDirty();
 	FAssetRegistryModule::AssetCreated(Asset);
@@ -71,8 +74,10 @@ struct FMaterialMaker
 	/** Moves far surfaces a little towards the camera, so that coarse land never covers them. The picture stays in place. */
 	void PullForward()
 	{
-		auto* C = Code(TEXT("float3 d = (RvD(Cam) - RvD(WP)); float l = length(d); return d / max(l, 1) * clamp((l - 8000) * 0.006, 0, 9000);"), CMOT_Float3,
-			{{"WP", Add<UMaterialExpressionWorldPosition>()}, {"Cam", Add<UMaterialExpressionCameraPositionWS>()}});
+		/* Measured from the camera, because positions on the map are too coarse far from the middle. */
+		auto* P = Add<UMaterialExpressionWorldPosition>();
+		P->WorldPositionShaderOffset = WPT_CameraRelativeNoOffsets;
+		auto* C = Code(TEXT("float3 d = -RvD(P); float l = length(d); return d / max(l, 1) * clamp((l - 8000) * 0.006, 0, 9000);"), CMOT_Float3, {{"P", P}});
 		M->GetEditorOnlyData()->WorldPositionOffset.Expression = C;
 	}
 	void Finish(bool bInstances, bool bNanite)
@@ -174,6 +179,22 @@ return lerp(float3(0.010, 0.050, 0.055), float3(0.018, 0.075, 0.072), RvFbm(P / 
 		Connect(E->BaseColor, C, 0);
 		Connect(E->Normal, C, 1);
 		Connect(E->Roughness, C, 2);
+		K.Finish(false, false);
+	}
+	{
+		/* What the player is drawing: always visible, also behind hills. */
+		FMaterialMaker K(TEXT("M_Preview"));
+		K.M->BlendMode = BLEND_Translucent;
+		K.M->SetShadingModel(MSM_Unlit);
+		K.M->TwoSided = true;
+		K.M->bDisableDepthTest = true;
+		auto* V = K.Add<UMaterialExpressionVertexColor>();
+		auto* C = K.Code(TEXT("return RGB * RGB * 5000;"), CMOT_Float3, {{"RGB", V}});
+		auto* O = K.Code(TEXT("float e = abs(UV.x); return saturate(A * (e > 0.86 ? 1.5 : 0.62 + 0.2 * step(0.5, frac(UV.y / 16))));"), CMOT_Float1, {{"A", nullptr}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}});
+		Connect(O->Inputs[0].Input, V, 4);
+		auto* E = K.M->GetEditorOnlyData();
+		Connect(E->EmissiveColor, C);
+		Connect(E->Opacity, O);
 		K.Finish(false, false);
 	}
 	auto Ground = [](const TCHAR* Name, const TCHAR* Text) {

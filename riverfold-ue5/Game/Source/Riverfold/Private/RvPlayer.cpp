@@ -18,6 +18,13 @@
 
 using namespace rv;
 
+static int32 Mm(double Metres) { return int32(FMath::RoundToInt(Metres * 1000)); }
+static Sculpt MakeSculpt(Brush Brush, const FVector2D& At, double Radius, double Seconds, double Level, uint32 Stroke)
+{
+	return {Brush, Mm(At.X), Mm(At.Y), Mm(Radius), 1000, int32(FMath::Min(Seconds, 0.1) * 1e6), Mm(Level), Stroke};
+}
+static int32 CountEdges(const ARvWorld* World) { int32 N = 0; for (const EdgePtr& E : World->Sim().Net()->edges) N += E != nullptr; return N; }
+
 static double Follow(double Now, double Want, double Speed, double Delta) { return FMath::Lerp(Now, Want, 1 - FMath::Exp(-Speed * Delta)); }
 
 ARvPlayer::ARvPlayer()
@@ -34,7 +41,7 @@ void ARvPlayer::BeginPlay()
 {
 	Super::BeginPlay();
 	for (TActorIterator<ARvWorld> It(GetWorld()); It; ++It) World = *It;
-	const Vec2 Town = World->Region().town;
+	const Vec2 Town = World->Sim().town;
 	Focus = WantedFocus = FVector(Town.x, Town.y, 0);
 	const TCHAR* Line = FCommandLine::Get();
 	bTest = FParse::Value(Line, TEXT("RvTest="), TestName);
@@ -60,7 +67,7 @@ void ARvPlayer::BeginPlay()
 
 void ARvPlayer::PlaceCamera(float Delta)
 {
-	Terrain& Land = World->Region().land;
+	const Terrain& Land = World->Land();
 	const double Limit = REGION_HALF - 10;
 	auto Ground = [&](double X, double Y) { return FMath::Max(0.0, Land.Height(FMath::Clamp(X, -Limit, Limit), FMath::Clamp(Y, -Limit, Limit))); };
 	WantedFocus.X = FMath::Clamp(WantedFocus.X, -Limit, Limit);
@@ -100,28 +107,47 @@ void ARvPlayer::Play(float Delta)
 	if (Down(EKeys::Q)) WantedYaw += 75 * Delta;
 	if (Down(EKeys::E)) WantedYaw -= 75 * Delta;
 	if (Hit(EKeys::T)) bFollow = !bFollow;
-	if (Hit(EKeys::H)) { WantedFocus = FVector(World->Region().town.x, World->Region().town.y, 0); WantedDistance = 700; bFollow = false; }
+	if (Hit(EKeys::H)) { WantedFocus = FVector(World->Sim().town.x, World->Sim().town.y, 0); WantedDistance = 700; bFollow = false; }
 	if (Hit(EKeys::L)) World->SetLumen(!World->IsLumenOn());
 	if (Hit(EKeys::F1)) bHelp = !bHelp;
-	const FKey Tools[] = {EKeys::Escape, EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four};
-	for (int32 i = 0; i < 5; i++) if (Hit(Tools[i])) Tool = Tool == i ? 0 : i;
+	const FKey Tools[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight};
+	for (int32 i = 0; i < 8; i++) if (Hit(Tools[i])) ChooseTool(Tool == i + 1 ? RvLook : i + 1);
+	if (Hit(EKeys::Escape)) { if (bChain) EndChain(); else ChooseTool(RvLook); }
+	if (Hit(EKeys::Z) && (Down(EKeys::LeftControl) || Down(EKeys::RightControl))) Undo();
+	if (Hit(EKeys::X) && Tool == RvDrawRoad) bStraight = !bStraight;
 
-	FVector Start, Way;
+	FVector Start, Sight;
 	double X = 0, Y = 0;
-	bHasPoint = PC->GetMousePosition(X, Y) && PC->DeprojectScreenPositionToWorld(X, Y, Start, Way) && World->Pick(Start / 100, Way, Point);
-	const FVector2D Now(X, Y);
+	const bool bMouse = PC->GetMousePosition(X, Y);
+	const FVector2D Now(X, Y), Screen(FVector2D(GEngine->GameViewport->Viewport->GetSizeXY()));
+	bOverBar = false;
+	for (int32 i = 1; i < RvTools; i++)
+	{
+		if (!bMouse || !BarButton(i, Screen).IsInside(Now)) continue;
+		bOverBar = true;
+		if (!Hit(EKeys::LeftMouseButton)) continue;
+		if (i == RvUndo) Undo(); else ChooseTool(Tool == i ? RvLook : i);
+	}
+	bHasPoint = !bOverBar && bMouse && PC->DeprojectScreenPositionToWorld(X, Y, Start, Sight) && World->Pick(Start / 100, Sight, Point);
 	if (Down(EKeys::RightMouseButton) || Down(EKeys::MiddleMouseButton))
 	{
 		if (bDragging) { WantedYaw += (Now.X - Mouse.X) * 0.22; WantedPitch = FMath::Clamp(WantedPitch - (Now.Y - Mouse.Y) * 0.16, -89.0, 4.0); }
+		Dragged = bDragging ? Dragged + (Now - Mouse).Size() : 0;
 		bDragging = true;
 	}
-	else bDragging = false;
+	else
+	{
+		/* A short click on the right button ends the line, and then puts the tool away. */
+		if (bDragging && Dragged < 6 && !bKeys) { if (bChain) EndChain(); else ChooseTool(RvLook); }
+		bDragging = false;
+	}
 	Mouse = Now;
 
 	const int32 Wheel = int32(Hit(EKeys::MouseScrollUp)) - int32(Hit(EKeys::MouseScrollDown));
 	if (Wheel != 0)
 	{
-		if (Tool && Down(EKeys::LeftControl)) Radius = FMath::Clamp(Radius * (Wheel > 0 ? 1.15 : 1 / 1.15), 8.0, 200.0);
+		if ((Tool == RvDrawRoad || Tool == RvDrawTrack) && Down(EKeys::LeftControl)) Up = FMath::Clamp(Up + Wheel, -15.0, 60.0);
+		else if (Tool >= RvRaise && Tool <= RvFlatten && Down(EKeys::LeftControl)) Radius = FMath::Clamp(Radius * (Wheel > 0 ? 1.15 : 1 / 1.15), 8.0, 200.0);
 		else
 		{
 			const double Old = WantedDistance;
@@ -133,18 +159,141 @@ void ARvPlayer::Play(float Delta)
 	if (Down(EKeys::RightBracket)) Radius = FMath::Min(200.0, Radius * (1 + Delta));
 	if (Down(EKeys::LeftBracket)) Radius = FMath::Max(8.0, Radius / (1 + Delta));
 
-	if (Tool && bHasPoint && Down(EKeys::LeftMouseButton))
-	{
-		if (Hit(EKeys::LeftMouseButton)) Level = World->Region().land.Height(Point.X, Point.Y);
-		World->Use(Brush(Tool - 1), FVector2D(Point), Radius, Strength, Delta, Level);
-	}
+	UseTool(Delta, Start / 100, Sight);
 	if (bFollow)
 	{
 		FVector P, F;
-		World->TrainPlace(P, F);
+		World->TrainPlace(P, F, World->Sim().trains.size() - 1);
 		WantedFocus = Focus = FVector(P.X, P.Y, 0);
 	}
 	PlaceCamera(Delta);
+}
+
+void ARvPlayer::Tell(const FString& Text, bool bGood) { Message = Text; bGoodNews = bGood; MessageTime = 5; }
+
+void ARvPlayer::EndChain() { bChain = bHasWay = bPulling = false; }
+
+void ARvPlayer::ChooseTool(int32 NewTool)
+{
+	EndChain();
+	Up = 0;
+	Tool = NewTool;
+	World->WantPlan(nullptr);
+	World->WantMark(0);
+}
+
+void ARvPlayer::Undo()
+{
+	EndChain();
+	const Result R = World->Do(rv::Undo{});
+	Tell(R.ok ? TEXT("Undone") : UTF8_TO_TCHAR(R.message.c_str()), R.ok);
+}
+
+Draft ARvPlayer::MakeDraft(const FVector2D& To) const
+{
+	rv::Draft D;
+	D.kind = Tool == RvDrawRoad ? Kind::Road : Kind::Track;
+	D.ax = Mm(From.X); D.ay = Mm(From.Y); D.bx = Mm(To.X); D.by = Mm(To.Y);
+	D.a_up = Mm(FromUp); D.b_up = Mm(Up);
+	D.has_dir = bHasWay;
+	if (bHasWay) { D.dx = Mm(Way.X); D.dy = Mm(Way.Y); }
+	D.straight = bStraight;
+	return D;
+}
+
+/** The place below the mouse. A bridge near the line of sight comes before the ground behind it. */
+FVector2D ARvPlayer::Aim(const FVector& Start, const FVector& Direction) const
+{
+	const NetworkPtr Net = World->Sim().Net();
+	FVector2D Found(Point);
+	double Best = 5;
+	if (Direction.Z > -0.05) return Found;
+	for (uint32_t Id : Net->Near(Point.X - 90, Point.Y - 90, Point.X + 90, Point.Y + 90))
+	{
+		const Edge& E = *Net->GetEdge(Id);
+		for (size_t i = 0; i < E.line.size(); i++)
+		{
+			if (!E.bridge[i]) continue;
+			const FVector P = Start + Direction * ((E.z[i] - Start.Z) / Direction.Z);
+			const double Off = FVector2D::Distance(FVector2D(P), FVector2D(E.line[i].x, E.line[i].y));
+			if (Off < Best) { Best = Off; Found = FVector2D(P); }
+		}
+	}
+	return Found;
+}
+
+/** Builds what is drawn, exactly as the preview shows it, and goes on from its end. */
+bool ARvPlayer::BuildDraft()
+{
+	const Result R = World->Do(Build{Draft});
+	if (!R.ok) { Tell(UTF8_TO_TCHAR(R.message.c_str()), false); return false; }
+	From = FVector2D(R.end.x, R.end.y);
+	FromUp = Up;
+	bHasWay = false;
+	MessageTime = 0;
+	return true;
+}
+
+void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direction)
+{
+	auto* PC = Cast<APlayerController>(GetController());
+	const bool bDown = PC->IsInputKeyDown(EKeys::LeftMouseButton), bPressed = PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
+	MessageTime -= Delta;
+	if (!bDown) bPulling = false;
+
+	if (Tool >= RvRaise && Tool <= RvFlatten)
+	{
+		if (!bHasPoint || !bDown) return;
+		if (bPressed) { Level = World->Land().Height(Point.X, Point.Y); Stroke++; }
+		if (Stroke) World->Do(MakeSculpt(Brush(Tool - RvRaise), FVector2D(Point), Radius, Delta, Level, Stroke));
+		return;
+	}
+	if (Tool == RvDrawRoad || Tool == RvDrawTrack)
+	{
+		if (PC->IsInputKeyDown(EKeys::R) || PC->IsInputKeyDown(EKeys::PageUp)) Up = FMath::Min(60.0, Up + 8 * Delta);
+		if (PC->IsInputKeyDown(EKeys::F) || PC->IsInputKeyDown(EKeys::PageDown)) Up = FMath::Max(-15.0, Up - 8 * Delta);
+		if (!bHasPoint) { if (!bChain) World->WantPlan(nullptr); return; }
+		const FVector2D To = Aim(Start, Direction);
+		if (!bChain)
+		{
+			World->WantPlan(nullptr);
+			if (!bPressed) return;
+			bChain = bPulling = true;
+			bHasWay = false;
+			From = To;
+			FromUp = Up;
+			return;
+		}
+		/* Pulling away from the first point, with the button down, gives the direction to start in. */
+		if (bPulling)
+		{
+			if (FVector2D::Distance(From, To) > FMath::Max(6.0, Distance * 0.02)) { bHasWay = true; Way = To; }
+			return;
+		}
+		Draft = MakeDraft(To);
+		World->WantPlan(&Draft);
+		if (bPressed) BuildDraft();
+		return;
+	}
+	if (Tool == RvTrain || Tool == RvRemove)
+	{
+		if (!bHasPoint) { World->WantMark(0); Target = {}; return; }
+		const FVector2D At = Aim(Start, Direction);
+		if (Tool == RvTrain)
+		{
+			if (!bPressed) return;
+			const Result R = World->Do(PlaceTrain{Mm(At.X), Mm(At.Y)});
+			Tell(R.ok ? TEXT("The train is on the track. Press T to follow it.") : UTF8_TO_TCHAR(R.message.c_str()), R.ok);
+			return;
+		}
+		if (bPressed)
+		{
+			const Result R = World->Do(Remove{Mm(At.X), Mm(At.Y)});
+			if (!R.ok) Tell(UTF8_TO_TCHAR(R.message.c_str()), false);
+		}
+		Target = FindTarget(*World->Sim().Net(), *World->Sim().Houses(), {At.X, At.Y});
+		World->WantMark(Target.edge);
+	}
 }
 
 /** Tests the controls: presses keys and mouse buttons as a player would, and checks what the game does. */
@@ -154,7 +303,7 @@ void ARvPlayer::PressKeys(float Delta)
 	auto Key = [&](const FKey& K, bool bDown) { PC->InputKey(FInputKeyEventArgs::CreateSimulated(K, bDown ? IE_Pressed : IE_Released, bDown ? 1 : 0)); };
 	auto Check = [&](bool bOk, const TCHAR* Name) { KeyReport += FString::Printf(TEXT("%s  %s\n"), bOk ? TEXT("ok   ") : TEXT("FAILED"), Name); };
 	struct FStep { double Seconds; TFunction<void()> Begin, End; };
-	Terrain& Land = World->Region().land;
+	const Terrain& Land = World->Land();
 	const FIntPoint Size = GEngine->GameViewport->Viewport->GetSizeXY();
 	auto Tap = [&](const FKey& K) { return FStep{0.12, [=] { Key(K, true); }, [=] { Key(K, false); }}; };
 	auto Hold = [&](const FKey& K, double Seconds, const TCHAR* Name, TFunction<bool()> Good) { return FStep{Seconds, [=, this] { OldFocus = WantedFocus; OldYaw = WantedYaw; OldDistance = WantedDistance; Key(K, true); }, [=] { Key(K, false); Check(Good(), Name); }}; };
@@ -168,18 +317,53 @@ void ARvPlayer::PressKeys(float Delta)
 	Steps.Add(Hold(EKeys::Q, 0.6, TEXT("Q turns the camera"), [this] { return WantedYaw > OldYaw + 20; }));
 	Steps.Add(Hold(EKeys::MouseScrollUp, 0.1, TEXT("the wheel zooms in"), [this] { return WantedDistance < OldDistance * 0.9; }));
 	Steps.Add(Hold(EKeys::MouseScrollDown, 0.1, TEXT("the wheel zooms out"), [this] { return WantedDistance > OldDistance * 1.1; }));
-	Steps.Add({0.5, [this] { WantedFocus = FVector(-2600, World->Region().land.RiverY(-2600) + 900, 0); WantedDistance = 500; }, [] {}});
+	Steps.Add({0.5, [this] { WantedFocus = FVector(-2600, World->Land().RiverY(-2600) + 900, 0); WantedDistance = 500; }, [] {}});
 	Steps.Add({0.7, [] {}, [] {}});
 	Steps.Append(Brushing(EKeys::One, TEXT("raising land"), 1));
 	Steps.Append(Brushing(EKeys::Two, TEXT("lowering land"), -1));
 	Steps.Append(Brushing(EKeys::Three, TEXT("smoothing land"), 0));
 	Steps.Append(Brushing(EKeys::Four, TEXT("flattening land"), 0));
 	Steps.Add({0.12, [=] { Key(EKeys::Four, true); }, [=, this] { Key(EKeys::Four, false); Check(Tool == 0, TEXT("the same number puts the tool away")); }});
+	/* Drawing: a road of two parts, undo, a track, a train on it, and removing. */
+	auto Move = [&](double X, double Y) { return FStep{0.25, [=] { PC->SetMouseLocation(Size.X * X, Size.Y * Y); }, [] {}}; };
+	auto Click = [&](double X, double Y) { Steps.Add(Move(X, Y)); Steps.Add(Tap(EKeys::LeftMouseButton)); Steps.Add({0.2, [] {}, [] {}}); };
+	auto Count = [&](int32 More, const TCHAR* Name) { Steps.Add({0.1, [] {}, [=, this] { const int32 N = CountEdges(World); KeyReport += FString::Printf(TEXT("       %d parts, %s\n"), N, *Message); Check(N == OldCount + More, Name); OldCount = N; }}); };
+	Steps.Add({0.5, [this] { WantedFocus = FVector(-5000, World->Land().RiverY(-5000) + 500, 0); WantedDistance = 500; WantedYaw = -90; OldCount = CountEdges(World); }, [] {}});
+	Steps.Add({0.7, [] {}, [] {}});
+	Steps.Add(Tap(EKeys::Five));
+	Click(0.4, 0.6);
+	Steps.Add(Move(0.5, 0.6));
+	Steps.Add({0.4, [] {}, [=, this] { const Plan* P = World->Plan(); Check(P && P->ok && P->length > 20, TEXT("the preview of a road is shown")); }});
+	Click(0.5, 0.6);
+	Count(1, TEXT("two clicks build a road"));
+	Click(0.57, 0.48);
+	Count(1, TEXT("the next click goes on in a bend"));
+	Steps.Add(Tap(EKeys::Escape));
+	Steps.Add({0.1, [] {}, [=, this] { Check(!bChain && Tool == RvDrawRoad, TEXT("Escape ends the line and keeps the tool")); }});
+	Steps.Add({0.1, [=] { Key(EKeys::LeftControl, true); }, [] {}});
+	Steps.Add(Tap(EKeys::Z));
+	Steps.Add({0.1, [=] { Key(EKeys::LeftControl, false); }, [] {}});
+	Count(-1, TEXT("Ctrl+Z takes the last part back"));
+	Steps.Add(Tap(EKeys::Six));
+	Click(0.3, 0.75);
+	Click(0.66, 0.75);
+	Count(1, TEXT("two clicks build a track"));
+	Steps.Add(Tap(EKeys::Seven));
+	Click(0.5, 0.75);
+	Steps.Add({0.1, [] {}, [=, this] { Check(World->Sim().trains.size() == 2, TEXT("a click puts a train on the track")); }});
+	Steps.Add(Tap(EKeys::Eight));
+	Click(0.5, 0.75);
+	Count(0, TEXT("a track below a train stays"));
+	Click(0.45, 0.6);
+	Count(-1, TEXT("a click removes a road"));
+	Steps.Add({0.2, [=] { const FVector2D B = BarButton(RvDrawTrack, FVector2D(Size)).GetCenter(); PC->SetMouseLocation(B.X, B.Y); }, [] {}});
+	Steps.Add(Tap(EKeys::LeftMouseButton));
+	Steps.Add({0.1, [] {}, [=, this] { Check(Tool == RvDrawTrack, TEXT("a click on the bar chooses a tool")); ChooseTool(RvLook); }});
 	Steps.Add({0.6, [=, this] { OldYaw = ARvWorld::IsLumenOn(); Key(EKeys::L, true); }, [=, this] { Key(EKeys::L, false); Check(ARvWorld::IsLumenOn() != (OldYaw != 0), TEXT("L switches Lumen")); }});
 	Steps.Add(Tap(EKeys::T));
-	Steps.Add({1, [] {}, [=, this] { FVector P, F; World->TrainPlace(P, F); Check(bFollow && FVector::Dist2D(P, WantedFocus) < 5, TEXT("T follows the train")); }});
+	Steps.Add({1, [] {}, [=, this] { FVector P, F; World->TrainPlace(P, F, World->Sim().trains.size() - 1); Check(bFollow && FVector::Dist2D(P, WantedFocus) < 5, TEXT("T follows the train")); }});
 	Steps.Add(Tap(EKeys::H));
-	Steps.Add({0.5, [] {}, [=, this] { Check(!bFollow && FVector::Dist2D(WantedFocus, FVector(World->Region().town.x, World->Region().town.y, 0)) < 5, TEXT("H goes back to the town")); }});
+	Steps.Add({0.5, [] {}, [=, this] { Check(!bFollow && FVector::Dist2D(WantedFocus, FVector(World->Sim().town.x, World->Sim().town.y, 0)) < 5, TEXT("H goes back to the town")); }});
 
 	if (KeyTime == 0) Steps[KeyStep].Begin();
 	KeyTime += Delta;
@@ -193,9 +377,9 @@ void ARvPlayer::PressKeys(float Delta)
 }
 
 /** Parts of the test, with the seconds that each takes. */
-static const TCHAR* PartNames[] = {TEXT("region from above"), TEXT("down to the town"), TEXT("street level"), TEXT("beside the train"), TEXT("fast flight over 32 km"), TEXT("low flight"), TEXT("jump to the far corner"), TEXT("raising and lowering land"), TEXT("back over the region")};
-static constexpr double PartSeconds[] = {6, 6, 6, 8, 12, 8, 5, 12, 5};
-static constexpr int32 PARTS = 9;
+static const TCHAR* PartNames[] = {TEXT("region from above"), TEXT("down to the town"), TEXT("street level"), TEXT("beside the train"), TEXT("fast flight over 32 km"), TEXT("low flight"), TEXT("jump to the far corner"), TEXT("raising and lowering land"), TEXT("drawing roads and tracks"), TEXT("back over the region")};
+static constexpr double PartSeconds[] = {6, 6, 6, 8, 12, 8, 5, 12, 12, 5};
+static constexpr int32 PARTS = 10;
 
 struct FShot { double X, Y, Distance, Yaw, Pitch; const TCHAR* Name; };
 
@@ -205,10 +389,10 @@ struct FShot { double X, Y, Distance, Yaw, Pitch; const TCHAR* Name; };
  */
 void ARvPlayer::Load(float Delta)
 {
-	const Vec2 T = World->Region().town;
+	const Vec2 T = World->Sim().town;
 	FVector P, F;
 	World->TrainPlace(P, F);
-	const double TrainYaw = FMath::RadiansToDegrees(FMath::Atan2(F.Y, F.X)), River = World->Region().land.RiverY(T.x);
+	const double TrainYaw = FMath::RadiansToDegrees(FMath::Atan2(F.Y, F.X)), River = World->Land().RiverY(T.x);
 	const FShot Views[] = {{0, 0, 21000, -90, -50}, {0, 0, 9000, -60, -40}, {T.x, T.y, 4200, -70, -28}, {T.x, T.y, 2000, -65, -32}, {T.x, T.y, 1100, -60, -36}, {T.x, T.y, 620, -55, -36},
 		{T.x, T.y, 300, -60, -40}, {T.x, T.y, 95, 35, -48}, {T.x, T.y, 28, -70, -9}, {T.x, T.y, 28, 110, -9}, {P.X, P.Y, 32, TrainYaw + 140, -13}, {P.X, P.Y, 12, TrainYaw + 90, -3},
 		{T.x, River, 160, 12, -14}, {T.x, River, 14, 100, -5}, {8200, -6400, 900, 45, -20}, {-15500, 15500, 500, -40, -25}, {T.x, T.y, 700, -60, -35}};
@@ -219,6 +403,8 @@ void ARvPlayer::Load(float Delta)
 	Yaw = WantedYaw = V.Yaw;
 	Pitch = WantedPitch = V.Pitch;
 	PlaceCamera(0);
+	if (LoadStep == 4 && LoadWait == 0) { Draft = {}; Draft.ax = Mm(T.x); Draft.ay = Mm(T.y - 300); Draft.bx = Mm(T.x + 200); Draft.by = Mm(T.y - 330); }
+	World->WantPlan(LoadStep >= 4 && LoadStep <= 7 ? &Draft : nullptr);
 	LoadWait += Delta;
 	Settled = World->IsComplete() ? Settled + 1 : 0;
 	const bool bLast = LoadStep >= Count - 1;
@@ -233,8 +419,8 @@ void ARvPlayer::Load(float Delta)
 
 void ARvPlayer::RunTest(float Delta)
 {
-	Terrain& Land = World->Region().land;
-	const Vec2 T = World->Region().town;
+	const Terrain& Land = World->Land();
+	const Vec2 T = World->Sim().town;
 	auto Set = [&](double X, double Y, double D, double InYaw, double InPitch) {
 		Focus = WantedFocus = FVector(X, Y, 0); Distance = WantedDistance = D; Yaw = WantedYaw = InYaw; Pitch = WantedPitch = InPitch;
 		FocusHeight = FMath::Max(0.0, Land.Height(FMath::Clamp(X, -15990.0, 15990.0), FMath::Clamp(Y, -15990.0, 15990.0)));
@@ -246,13 +432,34 @@ void ARvPlayer::RunTest(float Delta)
 		const double TrainYaw = FMath::RadiansToDegrees(FMath::Atan2(F.Y, F.X));
 		const FShot Shots[] = {{0, 0, 21000, -90, -50, TEXT("1-region")}, {T.x, T.y, 4200, -70, -28, TEXT("2-valley")}, {T.x, T.y, 620, -55, -36, TEXT("3-town")},
 			{T.x - 120, T.y + 178, 95, 35, -48, TEXT("4-crossing")}, {T.x + 210, T.y + 30, 130, -20, -70, TEXT("5-crossing-from-above")}, {T.x, T.y, 24, 18, -7, TEXT("6-street")},
-			{P.X, P.Y, 34, TrainYaw + 140, -13, TEXT("7-train")}, {8200, -6400, 1500, 30, -16, TEXT("8-hills")}, {-2600, Land.RiverY(-2600) + 260, 160, 12, -24, TEXT("9-shaped-land")}, {T.x, Land.RiverY(T.x) + 40, 240, 10, -9, TEXT("10-river")}};
+			{P.X, P.Y, 34, TrainYaw + 140, -13, TEXT("7-train")}, {8200, -6400, 1500, 30, -16, TEXT("8-hills")}, {-2600, Land.RiverY(-2600) + 260, 160, 12, -24, TEXT("9-shaped-land")}, {T.x, Land.RiverY(T.x) + 40, 240, 10, -9, TEXT("10-river")},
+			{-4900, Land.RiverY(-5000) + 480, 430, -60, -42, TEXT("11-drawn")}, {-4840, Land.RiverY(-5000) + 500, 130, -35, -20, TEXT("12-bridge")}, {-4900, Land.RiverY(-5000) + 600, 520, -60, -42, TEXT("13-preview")}, {-4900, Land.RiverY(-5000) + 600, 520, -60, -42, TEXT("14-wrong")}, {-5064, Land.RiverY(-5000) + 500, 40, -50, -24, TEXT("15-level-crossing")}};
 		const FShot& S = Shots[Shot];
 		if (TestWait == 0 && Shot == 8)
 		{
-			for (int32 i = 0; i < 240; i++) World->Use(Brush::Raise, FVector2D(S.X, S.Y), 60, 1, 1 / 60.0, 0);
-			for (int32 i = 0; i < 160; i++) World->Use(Brush::Lower, FVector2D(S.X + 60 + i * 0.5, S.Y - 85), 35, 1, 1 / 60.0, 0);
-			for (int32 i = 0; i < 200; i++) World->Use(Brush::Flatten, FVector2D(S.X, S.Y), 32, 1, 1 / 60.0, Land.Height(S.X, S.Y) - 6);
+			for (int32 i = 0; i < 240; i++) World->Do(MakeSculpt(Brush::Raise, FVector2D(S.X, S.Y), 60, 1 / 60.0, 0, 1));
+			for (int32 i = 0; i < 160; i++) World->Do(MakeSculpt(Brush::Lower, FVector2D(S.X + 60 + i * 0.5, S.Y - 85), 35, 1 / 60.0, 0, 1));
+			for (int32 i = 0; i < 200; i++) World->Do(MakeSculpt(Brush::Flatten, FVector2D(S.X, S.Y), 32, 1 / 60.0, Land.Height(S.X, S.Y) - 6, 1));
+		}
+		if (TestWait == 0 && Shot >= 10)
+		{
+			const FVector2D O(-5000, Land.RiverY(-5000) + 500);
+			if (TestBuilt++ == 0)
+			{
+				struct FLine { ERvTool Tool; double Ax, Ay, Aup, Bx, By, Bup; };
+				for (const FLine& L : {FLine{RvDrawRoad, 0, 0, 0, 200, 0, 0}, {RvDrawRoad, 200, 0, 0, 320, 90, 0}, {RvDrawRoad, 90, -110, 0, 120, 140, 0}, {RvDrawTrack, -60, 160, 0, -60, -250, 0}, {RvDrawTrack, -60, -250, 0, 110, -480, 0},
+					{RvDrawTrack, -60, -20, 0, -130, -330, 0}, {RvDrawRoad, 0, 0, 0, -170, 0, 0}, {RvDrawRoad, 165, -330, 0, 165, -170, 10}, {RvDrawRoad, 165, -170, 10, 170, 130, 10}, {RvDrawRoad, 170, 130, 10, 180, 290, 0}})
+				{
+					ChooseTool(L.Tool);
+					From = O + FVector2D(L.Ax, L.Ay); FromUp = L.Aup; Up = L.Bup;
+					Draft = MakeDraft(O + FVector2D(L.Bx, L.By));
+					if (!BuildDraft()) UE_LOG(LogTemp, Error, TEXT("Not built: %s"), *Message);
+				}
+				World->Do(PlaceTrain{Mm(O.X - 60), Mm(O.Y - 100)});
+			}
+			ChooseTool(Shot == 12 || Shot == 13 ? RvDrawTrack : RvLook);
+			bShowPanels = Tool != RvLook;
+			if (Tool) { bChain = true; From = O + FVector2D(-60, 160); Draft = MakeDraft(O + (Shot == 12 ? FVector2D(270, 260) : FVector2D(60, 210))); World->WantPlan(&Draft); }
 		}
 		Set(S.X, S.Y, S.Distance, S.Yaw, S.Pitch);
 		PlaceCamera(0);
@@ -305,10 +512,24 @@ void ARvPlayer::RunTest(float Delta)
 		{
 			const double X = -2600 + 260 * FMath::Sin(U * 9), Y = Land.RiverY(-2600) + 700 + 160 * FMath::Cos(U * 7);
 			Set(-2600, Land.RiverY(-2600) + 700, 520, 20 + 15 * U, -33);
-			World->Use(U < 0.4 ? Brush::Raise : U < 0.65 ? Brush::Lower : U < 0.85 ? Brush::Flatten : Brush::Smooth, FVector2D(X, Y), U < 0.5 ? 60 : 110, 1, Delta, 24);
+			World->Do(MakeSculpt(U < 0.4 ? Brush::Raise : U < 0.65 ? Brush::Lower : U < 0.85 ? Brush::Flatten : Brush::Smooth, FVector2D(X, Y), U < 0.5 ? 60 : 110, Delta, 24, 1 + int32(U * 6)));
 			break;
 		}
-		case 8: Set(-2600 * (1 - Soft), 0, 520 * FMath::Pow(40.0, Soft), 35 - 60 * U, -33 - 17 * U); break;
+		case 8:
+		{
+			/* A line grows and winds, first as a road and then as a track. The preview follows the mouse, and each second a part is built. */
+			const int32 Turn = int32(At), Row = Turn / 6;
+			const double Part1 = At - Turn, X0 = -5000, Y0 = Land.RiverY(-5000) + 500 + Row * 130, Long = Row ? 170 : 90;
+			Set(X0 + 250, Y0, 700, 70 + 20 * U, -36);
+			if (Tool != RvDrawRoad + Row) { ChooseTool(RvDrawRoad + Row); From = FVector2D(X0, Y0); bChain = true; }
+			const double Step = Turn % 6 + FMath::Min(1.0, Part1 * 1.3);
+			Draft = MakeDraft(FVector2D(X0 + Step * Long, Y0 + 28 * FMath::Sin(Step * 1.1)));
+			World->WantPlan(&Draft);
+			if (Turn != LastTurn && LastTurn >= 0) TestBuilt += BuildDraft();
+			LastTurn = Turn;
+			break;
+		}
+		case 9: if (Tool) ChooseTool(RvLook); Set(-2600 * (1 - Soft), 0, 520 * FMath::Pow(40.0, Soft), 35 - 60 * U, -33 - 17 * U); break;
 	}
 	PlaceCamera(Delta);
 	TestTime += FMath::Min(Delta, 0.25f);
@@ -323,6 +544,7 @@ void ARvPlayer::FinishTest()
 	for (const FRvFrame& F : Frames) Csv += FString::Printf(TEXT("%.3f,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f\n"), F.Time, F.Part, F.Ms, F.Game, F.Render, F.Gpu, F.Brush, F.Stream);
 	const FPlatformMemoryStats Memory = FPlatformMemory::GetStats();
 	FString Text = FString::Printf(TEXT("test %s, %d x %d, inner size %s%%, Lumen %s, memory %.1f GB\n"), *TestName, Size.X, Size.Y, *Value(TEXT("r.ScreenPercentage")), ARvWorld::IsLumenOn() ? TEXT("on") : TEXT("off"), Memory.PeakUsedPhysical / 1e9);
+	Text += FString::Printf(TEXT("%d roads and tracks were built during the test\n"), TestBuilt);
 	Text += TEXT("part | fps | average ms | 95% | 99% | longest | over 25 ms | over 50 ms | GPU ms | game ms | render ms\n");
 	for (int32 p = -1; p < PARTS; p++)
 	{
@@ -359,6 +581,132 @@ void ARvPlayer::Tick(float Delta)
 	else Play(Delta);
 }
 
+static const FLinearColor Panel(0.02f, 0.03f, 0.03f, 0.62f), Pale(0.93f, 0.9f, 0.82f), Warm(1, 0.68f, 0.25f), Blue(0.35f, 0.75f, 1), Red(1, 0.25f, 0.16f);
+
+FBox2D ARvPlayer::BarButton(int32 Tool, const FVector2D& Screen)
+{
+	const double S = Screen.Y / 1080, W = 92 * S, H = 58 * S, Gap = 8 * S, Group = 14 * S;
+	/* Three groups: land, building, undo. */
+	const double All = 9 * W + 8 * Gap + 2 * Group, Left = (Screen.X - All) / 2 + (Tool - 1) * (W + Gap) + (Tool >= RvDrawRoad ? Group : 0) + (Tool >= RvUndo ? Group : 0), Top = Screen.Y - H - 18 * S;
+	return FBox2D(FVector2D(Left, Top), FVector2D(Left + W, Top + H));
+}
+
+void ARvHud::Ring(const ARvPlayer& P, const FVector& Middle, double Radius, FLinearColor Colour, float Thick, bool bOnLand)
+{
+	FVector Before = FVector::ZeroVector;
+	for (int32 i = 0; i <= 72; i++)
+	{
+		const double A = i * UE_TWO_PI / 72, X = Middle.X + FMath::Cos(A) * Radius, Y = Middle.Y + FMath::Sin(A) * Radius;
+		const double Z = bOnLand ? FMath::Max(0.0, P.World->Land().Height(FMath::Clamp(X, -15999.0, 15998.0), FMath::Clamp(Y, -15999.0, 15998.0))) : Middle.Z;
+		const FVector Q = Project(FVector(X, Y, Z + 0.4) * 100);
+		if (i > 0 && Q.Z > 0 && Before.Z > 0) AHUD::DrawLine(Before.X, Before.Y, Q.X, Q.Y, Colour, Thick);
+		Before = Q;
+	}
+}
+
+void ARvHud::DrawLine(const ARvPlayer& P, float S)
+{
+	UFont* Font = GEngine->GetMediumFont();
+	const Kind Kind = P.Tool == RvDrawRoad ? Kind::Road : Kind::Track;
+	const double Dot = FMath::Max(2.5, P.World->ViewPoint.Z * 0.008);
+	if (!P.bChain)
+	{
+		/* Show where a line would join. */
+		if (!P.bHasPoint) return;
+		const Snap Join = FindSnap(*P.World->Sim().Net(), Kind, {P.Point.X, P.Point.Y});
+		if (Join.type) Ring(P, FVector(Join.p.x, Join.p.y, Join.p.z), Dot * 1.6, Blue, 3 * S, false);
+		else Ring(P, P.Point, Dot, Warm, 2 * S, true);
+	}
+	const Plan* Plan = P.World->Plan();
+	if (P.bChain && P.bHasWay && (P.bPulling || !Plan))
+	{
+		const FVector A = Project(FVector(P.From.X, P.From.Y, P.World->Land().Height(P.From.X, P.From.Y) + 1) * 100), B = Project(FVector(P.Way.X, P.Way.Y, P.World->Land().Height(P.Way.X, P.Way.Y) + 1) * 100);
+		if (A.Z > 0 && B.Z > 0) AHUD::DrawLine(A.X, A.Y, B.X, B.Y, Blue, 3 * S);
+	}
+
+	const float W = 330 * S, X = Canvas->ClipX - W - 14 * S;
+	float Y = 14 * S;
+	auto Row = [&](const TCHAR* Name, const FString& Value, FLinearColor Ink) {
+		DrawText(Name, Pale.CopyWithNewOpacity(0.7f), X + 12 * S, Y, Font, S);
+		DrawText(Value, Ink, X + 165 * S, Y, Font, S);
+		Y += 21 * S;
+	};
+	const bool bRoad = Kind == Kind::Road;
+	DrawRect(Panel, X, Y, W, (Plan && Plan->line.size() > 1 ? 322 : 98) * S);
+	Y += 9 * S;
+	DrawText(bRoad ? TEXT("Road") : TEXT("Track"), Warm, X + 12 * S, Y, Font, 1.25f * S);
+	Y += 28 * S;
+	Row(TEXT("Height of the end"), FString::Printf(TEXT("%+.0f m   (R, F)"), P.Up), Pale);
+	if (bRoad) Row(TEXT("Shape"), P.bStraight ? TEXT("straight   (X)") : TEXT("smooth   (X)"), Pale); else Row(TEXT("Next"), P.bChain ? TEXT("choose the end") : TEXT("choose the start"), Pale);
+	if (!Plan || Plan->line.size() < 2) return;
+	const Rules& Limit = RulesOf(Kind);
+	Row(TEXT("Length"), FString::Printf(TEXT("%.0f m"), Plan->length), Pale);
+	Row(TEXT("Tightest bend"), Plan->radius > 9000 ? FString(TEXT("straight")) : FString::Printf(TEXT("%.0f m"), Plan->radius), Plan->radius < Limit.radius - 0.01 ? Red : Pale);
+	Row(TEXT("Steepest slope"), FString::Printf(TEXT("%.1f %%"), Plan->grade * 100), Plan->grade > Limit.grade * 1.04 ? Red : Pale);
+	if (!bRoad) Row(TEXT("Trains can go"), FString::Printf(TEXT("%.0f km/h"), Plan->speed * 3.6), Pale);
+	else Row(TEXT("New crossings"), FString::FromInt(int32(Plan->joints.size())), Pale);
+	Row(TEXT("Price"), Plan->ok ? TEXT("$ ") + FString::FormatAsNumber(int32(Plan->cost / 100)) : FString(TEXT("-")), Pale);
+
+	/* The heights from the side. */
+	Y += 6 * S;
+	const float Gw = W - 24 * S, Gh = 92 * S, Gx = X + 12 * S;
+	const int32 Last = int32(Plan->line.size()) - 1;
+	double Low = 1e9, High = -1e9;
+	for (int32 i = 0; i <= Last; i++) { Low = FMath::Min3(Low, Plan->line[i].z, Plan->ground[i]); High = FMath::Max3(High, Plan->line[i].z, Plan->ground[i]); }
+	const double Middle = (Low + High) / 2, Half = FMath::Max((High - Low) / 2 * 1.15, 6.0);
+	auto At = [&](double Z) { return float(Y + Gh * (0.5 - (Z - Middle) / Half / 2)); };
+	DrawRect(FLinearColor(0, 0, 0, 0.35f), Gx, Y, Gw, Gh);
+	constexpr int32 STEPS = 76;
+	for (int32 k = 0; k < STEPS; k++)
+	{
+		const int32 i = Last * k / STEPS, j = Last * (k + 1) / STEPS;
+		const float A = Gx + Gw * k / STEPS, B = Gx + Gw * (k + 1) / STEPS, G = At(FMath::Max(Plan->ground[i], Middle - Half));
+		DrawRect(Plan->ground[i] < 0 ? FLinearColor(0.12f, 0.35f, 0.42f, 0.8f) : FLinearColor(0.28f, 0.33f, 0.16f, 0.8f), A, G, B - A + 0.5f, Y + Gh - G);
+		const uint8 State = FMath::Max(Plan->state[i], Plan->state[j]);
+		AHUD::DrawLine(A, At(Plan->line[i].z), B, At(Plan->line[j].z), State == 2 ? Red : State == 1 ? Blue : Warm, 3 * S);
+	}
+	DrawText(FString::Printf(TEXT("%.0f m high"), High), Pale.CopyWithNewOpacity(0.7f), Gx + 5 * S, Y + 3 * S, Font, 0.8f * S);
+
+	for (const Vec3& J : Plan->joints) Ring(P, FVector(J.x, J.y, J.z), Dot * 1.6, Blue, 3 * S, false);
+	if (Plan->ok) return;
+	Ring(P, FVector(Plan->where.x, Plan->where.y, Plan->where.z), Dot * 2, Red, 3 * S, false);
+	/* Say what is wrong beside the mouse. */
+	float Mx = 0, My = 0;
+	if (!P.bTest && GetOwningPlayerController()->GetMousePosition(Mx, My))
+	{
+		const FString Text = UTF8_TO_TCHAR(Plan->problem.c_str());
+		float Tw = 0, Th = 0;
+		GetTextSize(Text, Tw, Th, Font, S);
+		const float Tx = FMath::Clamp(Mx + 22 * S, 0.f, Canvas->ClipX - Tw - 24 * S), Ty = My + 22 * S;
+		DrawRect(FLinearColor(0.16f, 0.02f, 0.012f, 0.86f), Tx, Ty, Tw + 20 * S, Th + 12 * S);
+		DrawText(Text, Pale, Tx + 10 * S, Ty + 6 * S, Font, S);
+	}
+}
+
+void ARvHud::DrawBar(const ARvPlayer& P, float S)
+{
+	const TCHAR* Names[] = {TEXT("Raise"), TEXT("Lower"), TEXT("Smooth"), TEXT("Flatten"), TEXT("Road"), TEXT("Track"), TEXT("Train"), TEXT("Remove"), TEXT("Undo")};
+	UFont* Font = GEngine->GetMediumFont();
+	for (int32 i = 1; i < RvTools; i++)
+	{
+		const FBox2D B = ARvPlayer::BarButton(i, FVector2D(Canvas->ClipX, Canvas->ClipY));
+		const bool bOn = P.Tool == i;
+		DrawRect(bOn ? Warm.CopyWithNewOpacity(0.85f) : Panel, B.Min.X, B.Min.Y, B.GetSize().X, B.GetSize().Y);
+		const FLinearColor Ink = bOn ? FLinearColor::Black : Pale;
+		DrawText(i == RvUndo ? FString(TEXT("Ctrl+Z")) : FString::FromInt(i), Ink, B.Min.X + 7 * S, B.Min.Y + 4 * S, Font, S * 0.9f);
+		DrawText(Names[i - 1], Ink, B.Min.X + 14 * S, B.Min.Y + 28 * S, Font, S * 1.1f);
+	}
+	const TCHAR* Hints[] = {TEXT(""), TEXT("Hold the left mouse button. Ctrl + wheel: size"), TEXT("Hold the left mouse button. Ctrl + wheel: size"), TEXT("Hold the left mouse button. Ctrl + wheel: size"), TEXT("Hold the left mouse button. Ctrl + wheel: size"),
+		TEXT("Click where the road starts, then click on. Right click: ready"), TEXT("Click where the track starts, then click on. Right click: ready"), TEXT("Click on a track to put your train there"), TEXT("Click on a road, a track or a house")};
+	FString Text = P.MessageTime > 0 ? P.Message : FString(Hints[P.Tool]);
+	if (Text.IsEmpty()) return;
+	float W = 0, H = 0;
+	GetTextSize(Text, W, H, Font, S * 1.1f);
+	const float X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY - 112 * S;
+	DrawRect(P.MessageTime > 0 && !P.bGoodNews ? FLinearColor(0.16f, 0.02f, 0.012f, 0.86f) : Panel, X - 12 * S, Y - 6 * S, W + 24 * S, H + 12 * S);
+	DrawText(Text, Pale, X, Y, Font, S * 1.1f);
+}
+
 void ARvHud::DrawHUD()
 {
 	Super::DrawHUD();
@@ -374,42 +722,25 @@ void ARvHud::DrawHUD()
 		DrawRect(FLinearColor(1, 0.68f, 0.25f), X, Y, W * P->Loaded, 6 * S);
 		return;
 	}
-	if (P->bTest) return;
-	const FLinearColor Panel(0.02f, 0.03f, 0.03f, 0.62f), Pale(0.93f, 0.9f, 0.82f), Warm(1, 0.68f, 0.25f);
+	if (P->bTest && !P->bShowPanels) return;
+	if (P->Tool >= RvRaise && P->Tool <= RvFlatten && P->bHasPoint) Ring(*P, P->Point, P->Radius, Warm, 2 * S, true);
+	if (P->Tool == RvDrawRoad || P->Tool == RvDrawTrack) DrawLine(*P, S);
+	if (P->Tool == RvRemove && P->Target.house >= 0 && P->Target.house < int32(P->World->Sim().Houses()->size()))
+	{
+		const House& H = (*P->World->Sim().Houses())[P->Target.house];
+		Ring(*P, FVector(H.p.x, H.p.y, H.p.z), 9, Red, 3 * S, true);
+	}
+	DrawBar(*P, S);
 
-	/* The ring of the brush lies on the land. */
-	if (P->Tool && P->bHasPoint)
-	{
-		FVector Before = FVector::ZeroVector;
-		for (int32 i = 0; i <= 72; i++)
-		{
-			const double A = i * UE_TWO_PI / 72, X = P->Point.X + FMath::Cos(A) * P->Radius, Y = P->Point.Y + FMath::Sin(A) * P->Radius;
-			const double Z = FMath::Max(0.0, P->World->Region().land.Height(FMath::Clamp(X, -15999.0, 15998.0), FMath::Clamp(Y, -15999.0, 15998.0)));
-			const FVector Q = Project(FVector(X, Y, Z + 0.4) * 100);
-			if (i > 0 && Q.Z > 0 && Before.Z > 0) DrawLine(Before.X, Before.Y, Q.X, Q.Y, Warm, 2 * S);
-			Before = Q;
-		}
-	}
-	/* Four tools. */
-	const TCHAR* Names[] = {TEXT("Raise"), TEXT("Lower"), TEXT("Smooth"), TEXT("Flatten")};
-	const float W = 92 * S, H = 58 * S, Gap = 8 * S, Left = Canvas->ClipX / 2 - (4 * W + 3 * Gap) / 2, Top = Canvas->ClipY - H - 18 * S;
 	UFont* Font = GEngine->GetMediumFont();
-	for (int32 i = 0; i < 4; i++)
-	{
-		const float X = Left + i * (W + Gap);
-		const bool bOn = P->Tool == i + 1;
-		DrawRect(bOn ? Warm.CopyWithNewOpacity(0.85f) : Panel, X, Top, W, H);
-		const FLinearColor Ink = bOn ? FLinearColor::Black : Pale;
-		DrawText(FString::FromInt(i + 1), Ink, X + 7 * S, Top + 4 * S, Font, S * 0.9f);
-		DrawText(Names[i], Ink, X + 14 * S, Top + 28 * S, Font, S * 1.1f);
-	}
 	double Sum = 0, Worst = 0;
 	for (float Ms : P->Recent) { Sum += Ms; Worst = FMath::Max(Worst, double(Ms)); }
-	DrawRect(Panel, 14 * S, 14 * S, 255 * S, 30 * S);
+	DrawRect(Panel, 14 * S, 14 * S, 270 * S, 30 * S);
 	DrawText(FString::Printf(TEXT("%.0f fps   longest %.0f ms   Lumen %s"), P->Recent.Num() * 1000 / FMath::Max(1.0, Sum), Worst, P->World->IsLumenOn() ? TEXT("on") : TEXT("off")), Pale, 22 * S, 20 * S, Font, S);
 	if (!P->bHelp) return;
-	const TCHAR* Help[] = {TEXT("W A S D   move (Shift: faster)"), TEXT("Wheel   zoom to the mouse"), TEXT("Right mouse, Q, E   turn"), TEXT("1 2 3 4   tools, left mouse to use"), TEXT("Ctrl + wheel   size of the brush"), TEXT("T   follow the train"), TEXT("H   back to the town"), TEXT("L   Lumen on or off"), TEXT("F1   hide this"), TEXT("Alt + F4   stop")};
-	DrawRect(Panel, 14 * S, 52 * S, 255 * S, 10 * S + UE_ARRAY_COUNT(Help) * 20 * S);
+	const TCHAR* Help[] = {TEXT("W A S D   move (Shift: faster)"), TEXT("Wheel   zoom to the mouse"), TEXT("Hold right mouse, Q, E   turn"), TEXT("1 - 8   tools, left mouse to use"), TEXT("Ctrl + wheel   brush size, or height"), TEXT("R F   end of the line up or down"), TEXT("X   straight or smooth road"), TEXT("Pull from the start   direction"), TEXT("Right click, Esc   end the line"), TEXT("Ctrl + Z   undo"),
+		TEXT("T   follow the train"), TEXT("H   back to the town"), TEXT("L   Lumen on or off"), TEXT("F1   hide this"), TEXT("Alt + F4   stop")};
+	DrawRect(Panel, 14 * S, 52 * S, 270 * S, 10 * S + UE_ARRAY_COUNT(Help) * 20 * S);
 	for (int32 i = 0; i < UE_ARRAY_COUNT(Help); i++) DrawText(Help[i], Pale, 22 * S, (57 + i * 20) * S, Font, S);
 }
 

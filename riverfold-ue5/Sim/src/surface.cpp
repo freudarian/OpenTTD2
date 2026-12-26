@@ -187,6 +187,18 @@ static void AddDeck(Surface &m, const Edge &road, double from, double to)
 		uint32_t n = base + uint32_t(i) * N * 2, o = n - N * 2;
 		for (uint32_t k = 0; k < N; k++) Quad(m, o + k * 2 + 1, n + k * 2 + 1, n + k * 2, o + k * 2);
 	}
+	/* Close both ends. */
+	static const double face[][2] = {{-W - T, 0}, {-W - T, -1.0}, {-W + 1.2, -1.5}, {W - 1.2, -1.5}, {W + T, -1.0}, {W + T, 0}};
+	for (int e = 0; e < 2; e++) {
+		double s = e ? to : from;
+		Vec3 p = road.At(s);
+		Vec2 left = road.path.Direction(s).Left();
+		uint32_t first = uint32_t(m.vertices.size());
+		for (const double *q : face) m.vertices.push_back({{p.x + left.x * q[0], p.y + left.y * q[0], p.z + q[1]}, q[0], q[1]});
+		for (uint32_t k = 1; k < 5; k++) {
+			if (e) m.indices.insert(m.indices.end(), {first, first + k + 1, first + k}); else m.indices.insert(m.indices.end(), {first, first + k, first + k + 1});
+		}
+	}
 }
 
 void AddRoad(RoadSurface &out, const Edge &road)
