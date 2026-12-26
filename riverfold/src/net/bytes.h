@@ -106,11 +106,11 @@ namespace detail {
 	template <typename T> struct IsVector<std::vector<T>> : std::true_type {};
 }
 
-/** Highest value of an enum. Specialise it for an enum without End. */
+/** Highest value of an enum. Specialise it for an enum without End, or where End means something. */
 template <typename T>
 struct EnumLimit {
 	static_assert(requires { T::End; }, "Give this enum a limit, because the network cannot trust it.");
-	static constexpr auto value = static_cast<std::underlying_type_t<T>>(T::End);
+	static constexpr auto value = static_cast<std::underlying_type_t<T>>(static_cast<std::underlying_type_t<T>>(T::End) - 1);
 };
 
 /** Write or read one value. A plain struct goes member by member, also when somebody adds a member later. */

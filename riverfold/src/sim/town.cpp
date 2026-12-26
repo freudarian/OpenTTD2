@@ -169,8 +169,8 @@ void World::CountHouse(const House &house, int change)
 	const HouseSpec &spec = GetHouseSpec(house.type);
 	town.houses += static_cast<uint32_t>(change);
 	if (house.IsFinished()) town.population += static_cast<uint32_t>(change * spec.population);
-	if (spec.special == HouseSpec::Special::Church) town.has_church = change > 0;
-	if (spec.special == HouseSpec::Special::Stadium) town.has_stadium = change > 0;
+	if (spec.special == HouseSpec::Special::Church) town.churches += static_cast<uint32_t>(change);
+	if (spec.special == HouseSpec::Special::Stadium) town.stadiums += static_cast<uint32_t>(change);
 	this->UpdateTownZones(town);
 }
 

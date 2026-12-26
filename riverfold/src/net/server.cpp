@@ -19,6 +19,8 @@ static bool IsOnlyForHost(const Command &c)
 	return std::holds_alternative<ChangeSetting>(c) || std::holds_alternative<RenameModel>(c) || std::holds_alternative<RenameTown>(c) || std::holds_alternative<FoundCompany>(c) || std::holds_alternative<CloseCompany>(c);
 }
 
+static const char *const TOO_MANY_GUESSES = "There were too many wrong passwords. Try again in a minute.";
+
 Server::Server(World &world, ServerSettings settings) : world(world), settings(std::move(settings))
 {
 	this->host.id = HOST;
@@ -106,7 +108,12 @@ void Server::HandleHello(ClientID id, Client &client, const Message &message)
 		return this->Enter(client, State::Keys);
 	}
 	if (client.state == State::Keys && message.type == MessageType::Response) {
-		if (!client.keys.CheckResponse(message.data, this->settings.password)) return this->Drop(id, "The password is wrong.");
+		uint32_t &wrong = this->wrong_passwords[channel.GetLink().Address()];
+		if (wrong >= limits::WRONG_PASSWORDS && !this->settings.password.empty()) return this->Drop(id, TOO_MANY_GUESSES);
+		if (!client.keys.CheckResponse(message.data, this->settings.password)) {
+			wrong++;
+			return this->Drop(id, "The password is wrong.");
+		}
 		channel.Send(MessageType::Accept, client.keys.Accept());
 		channel.Encrypt(client.keys.ToClient(), client.keys.ToServer());
 		return this->Enter(client, State::Name);
@@ -116,7 +123,7 @@ void Server::HandleHello(ClientID id, Client &client, const Message &message)
 	const size_t inside = static_cast<size_t>(std::count_if(this->clients.begin(), this->clients.end(), [](const auto &c) { return c.second->state > State::Name; }));
 	if (inside >= this->settings.max_clients) return this->Drop(id, "The server is full.");
 	client.player.name = this->UniqueName(identify.name, id);
-	channel.SetLimit(limits::MESSAGE);
+	channel.SetLimit(limits::CLIENT_MESSAGE);
 	channel.Send(MessageType::Welcome, WelcomeMessage{id, this->settings.name});
 	this->Enter(client, State::WantsMap);
 }
@@ -160,7 +167,7 @@ void Server::Handle(ClientID id, Client &client, const Message &message)
 			if (IsOnlyForHost(request.command)) problem = "Only the host can do this.";
 			if (problem != nullptr) return client.channel.Send(MessageType::Rejected, RejectedMessage{request.number, problem});
 			if (client.commands.size() >= this->settings.max_waiting_commands) return this->Drop(id, "You did too much at the same time.");
-			client.commands.push_back({request.number, std::move(request.command)});
+			client.commands.push_back({request.number, std::move(request.command), message.data.size()});
 			return;
 		}
 
@@ -224,9 +231,11 @@ void Server::Pump()
 {
 	for (auto &[id, c] : this->clients) {
 		c->channel.GetLink().Pump();
-		while (!this->leaving.contains(id)) {
+		while (!this->leaving.contains(id) && c->may_send > 0) {
 			const std::optional<Message> message = c->channel.Next();
 			if (!message.has_value()) break;
+			const bool hard = message->type == MessageType::Move || message->type == MessageType::Password || message->type == MessageType::Rename;
+			c->may_send -= std::min(c->may_send, message->data.size() + (hard ? limits::HARD_MESSAGE_COST : limits::MESSAGE_COST));
 			this->Handle(id, *c, *message);
 		}
 		if (!c->channel.GetLink().IsOpen()) this->Drop(id, {});
@@ -237,6 +246,7 @@ void Server::Pump()
 /** Clients that are too slow must not stop the others, as in NetworkServer_Tick(). */
 void Server::CheckTimes()
 {
+	if (this->Ticks() % 1200 == 0) this->wrong_passwords.clear();
 	for (auto &[id, c] : this->clients) {
 		const uint32_t past = this->Ticks() - c->since;
 		if (this->Ticks() % 200 == 0) c->chats = 0;
@@ -273,6 +283,11 @@ void Server::SendMaps()
 bool Server::IsPaused() const
 {
 	if (this->paused) return true;
+	if (this->settings.min_players > 0) {
+		auto plays = [](const Player &p) { return p.playing && p.company != SPECTATOR; };
+		const auto playing = std::count_if(this->clients.begin(), this->clients.end(), [&](const auto &c) { return plays(c.second->player); }) + (!this->settings.dedicated && plays(this->host) ? 1 : 0);
+		if (static_cast<uint32_t>(playing) < this->settings.min_players) return true;
+	}
 	return this->settings.pause_on_join && std::any_of(this->clients.begin(), this->clients.end(), [](const auto &c) { return c.second->state == State::Loading; });
 }
 
@@ -292,7 +307,7 @@ std::vector<CompanyID> Server::Unused()
 		}
 		const uint32_t months = ++this->months_empty[id];
 		auto has_some = [id](const auto &vehicles) { return std::any_of(vehicles.begin(), vehicles.end(), [id](const auto &v) { return v.second.owner == id; }); };
-		const bool vehicles = has_some(this->world.Trains()) || has_some(this->world.RoadVehicles());
+		const bool vehicles = has_some(this->world.Trains()) || has_some(this->world.RoadVehicles()) || has_some(this->world.Ships()) || has_some(this->world.Planes());
 		if ((this->settings.clean_after != 0 && months > this->settings.clean_after) || (this->settings.clean_empty_after != 0 && months > this->settings.clean_empty_after && !vehicles)) unused.push_back(id);
 	}
 	return unused;
@@ -302,6 +317,7 @@ void Server::Step()
 {
 	if (this->closed) return;
 	this->frame_calls++;
+	for (auto &[id, c] : this->clients) c->may_send = std::min(c->may_send + limits::HEAR_PER_FRAME, limits::HEAR_AT_ONCE);
 	this->Pump();
 	this->CheckTimes();
 	this->CheckCompanies();
@@ -318,8 +334,10 @@ void Server::Step()
 	if (this->settings.check_every != 0 && this->frame % this->settings.check_every == 0) next.check = this->world.QuickHash();
 	if (this->settings.full_check_every != 0 && this->frame % this->settings.full_check_every == 0) next.full_check = this->world.Hash();
 
-	auto take = [&next](const Player &player, std::deque<Waiting> &commands, size_t most) {
-		for (; most > 0 && !commands.empty(); most--) {
+	size_t room = limits::FRAME;
+	auto take = [&next, &room](const Player &player, std::deque<Waiting> &commands, size_t most) {
+		for (; most > 0 && !commands.empty() && commands.front().size <= room; most--) {
+			room -= commands.front().size;
 			if (player.company != SPECTATOR) next.commands.push_back({player.id, commands.front().number, player.company, std::move(commands.front().command)});
 			commands.pop_front();
 		}
@@ -357,8 +375,13 @@ uint32_t Server::Execute(Command command)
 	const uint32_t number = this->next_number++;
 	if (this->host.company == SPECTATOR) {
 		this->events.push_back({EventKind::Done, this->host, number, {"You only watch this game."}});
+		return number;
+	}
+	const size_t size = Pack(command).size();
+	if (size >= limits::CLIENT_MESSAGE) {
+		this->events.push_back({EventKind::Done, this->host, number, {"This is too much at once."}});
 	} else {
-		this->host_commands.push_back({number, std::move(command)});
+		this->host_commands.push_back({number, std::move(command), size});
 	}
 	return number;
 }
@@ -370,6 +393,12 @@ Player *Server::FindPlayer(ClientID id)
 	if (id == HOST) return &this->host;
 	auto it = this->clients.find(id);
 	return it == this->clients.end() ? nullptr : &it->second->player;
+}
+
+std::string Server::AddressOf(ClientID id) const
+{
+	auto it = this->clients.find(id);
+	return it == this->clients.end() ? "" : it->second->channel.GetLink().Address();
 }
 
 /** Adapted from NetworkMakeClientNameUnique(). */
@@ -419,7 +448,14 @@ std::string Server::Move(Player &player, CompanyID company, const std::string &p
 	if (company != SPECTATOR) {
 		if (!this->Exists(company)) return "This company does not exist.";
 		auto lock = this->locks.find(company);
-		if (lock != this->locks.end() && player.id != HOST && !IsSame(lock->second.hash, HashPassword(password, lock->second.salt))) return "The password of this company is wrong.";
+		if (lock != this->locks.end() && player.id != HOST) {
+			uint32_t &wrong = this->wrong_passwords[this->AddressOf(player.id)];
+			if (wrong >= limits::WRONG_PASSWORDS) return TOO_MANY_GUESSES;
+			if (!IsSame(lock->second.hash, HashPassword(password, lock->second.salt))) {
+				wrong++;
+				return "The password of this company is wrong.";
+			}
+		}
 	}
 	player.company = company;
 	this->UpdatePlayers();

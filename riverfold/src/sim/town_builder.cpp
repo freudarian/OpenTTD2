@@ -444,8 +444,8 @@ bool TownBuilder::TryHouse(RoadID id, double at, int side, int fixed_type, Compa
 	for (size_t i = 0; i < CountHouseSpecs(); i++) {
 		const HouseSpec &spec = GetHouseSpec(static_cast<uint8_t>(i));
 		if (!(spec.zones >> static_cast<uint8_t>(zone) & 1) || (spec.places & place) == 0 || year < spec.first_year || year > spec.last_year) continue;
-		if (spec.special == HouseSpec::Special::Church && this->town.has_church) continue;
-		if (spec.special == HouseSpec::Special::Stadium && this->town.has_stadium) continue;
+		if (spec.special == HouseSpec::Special::Church && this->town.churches > 0) continue;
+		if (spec.special == HouseSpec::Special::Stadium && this->town.stadiums > 0) continue;
 		types[count++] = static_cast<uint8_t>(i);
 	}
 	for (bool first = true; count > 0; first = false) {

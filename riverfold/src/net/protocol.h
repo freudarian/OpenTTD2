@@ -22,6 +22,9 @@ template <> struct EnumLimit<LoanChoice> { static constexpr uint8_t value = stat
 template <> struct EnumLimit<OrderLoad> { static constexpr uint8_t value = static_cast<uint8_t>(OrderLoad::None); };
 template <> struct EnumLimit<OrderUnload> { static constexpr uint8_t value = static_cast<uint8_t>(OrderUnload::None); };
 
+/** End is what the model normally carries, in BuyShip. */
+template <> struct EnumLimit<CargoType> { static constexpr uint8_t value = static_cast<uint8_t>(CargoType::End); };
+
 using ClientID = uint32_t;
 constexpr ClientID NOBODY = 0;
 constexpr ClientID HOST = 1; ///< The player at the server.
@@ -35,6 +38,14 @@ constexpr uint32_t PROTOCOL = 1; ///< Goes up when the messages change.
 namespace limits {
 	constexpr size_t MESSAGE = 4 << 20;    ///< Bytes of the largest message.
 	constexpr size_t FIRST_MESSAGE = 1024; ///< The same, for somebody without access yet.
+	constexpr size_t CLIENT_MESSAGE = 64 << 10; ///< The same, for one from a client.
+	constexpr size_t FRAME = 1 << 20;      ///< Bytes of commands in one frame. What does not fit waits for the next one.
+	/* What a server hears of each client. Adapted from network.bytes_per_frame and bytes_per_frame_burst. */
+	constexpr size_t HEAR_PER_FRAME = 4 << 10;
+	constexpr size_t HEAR_AT_ONCE = 128 << 10;
+	constexpr size_t MESSAGE_COST = 64;    ///< Counts with the bytes of each message.
+	constexpr size_t HARD_MESSAGE_COST = 1024; ///< For one that everybody hears about, or with a password.
+	constexpr uint32_t WRONG_PASSWORDS = 8; ///< From one address in a minute.
 	constexpr size_t MAP_PART = 64 << 10;
 	constexpr size_t MAP = 512 << 20;      ///< Bytes of the largest world.
 	constexpr size_t NAME = 24;            ///< Characters could take more bytes, but this counts bytes.

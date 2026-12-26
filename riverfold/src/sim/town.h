@@ -154,7 +154,7 @@ struct Town {
 	/* These follow from the houses. */
 	uint32_t houses = 0;
 	uint32_t population = 0;
-	bool has_church = false, has_stadium = false;
+	uint32_t churches = 0, stadiums = 0;
 	std::array<uint32_t, static_cast<size_t>(TownZone::End)> zone_radius{}; ///< Squared, in tiles of OpenTTD.
 
 	int Rating(CompanyID company) const { return this->ratings[company - 1u]; }

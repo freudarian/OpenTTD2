@@ -86,17 +86,25 @@ std::optional<Message> Channel::Next()
 		this->buffer.erase(this->buffer.begin(), this->buffer.begin() + static_cast<ptrdiff_t>(this->used));
 		this->used = 0;
 	}
-	this->link->Receive(this->buffer);
-	const size_t left = this->buffer.size() - this->used, start = sizeof(uint32_t) + (this->encrypted ? sizeof(Mac) : 0);
-	if (left < start) return {};
-	uint8_t *at = this->buffer.data() + this->used;
-	uint32_t size;
-	std::memcpy(&size, at, sizeof(size));
-	if (size == 0 || size > this->limit) {
-		this->link->Close();
-		return {};
+	const size_t start = sizeof(uint32_t) + (this->encrypted ? sizeof(Mac) : 0);
+	uint32_t size = 0;
+	/* Is there a whole message? */
+	auto look = [&] {
+		const size_t left = this->buffer.size() - this->used;
+		if (left < start) return false;
+		std::memcpy(&size, this->buffer.data() + this->used, sizeof(size));
+		if (size == 0 || size > this->limit) {
+			this->link->Close();
+			return false;
+		}
+		return left >= start + size;
+	};
+	/* Only take more when it is needed. So whoever sends too much has to wait, and does not fill the memory here. */
+	if (!look()) {
+		this->link->Receive(this->buffer);
+		if (!look()) return {};
 	}
-	if (left < start + size) return {};
+	uint8_t *at = this->buffer.data() + this->used;
 	if (this->encrypted) {
 		Mac mac;
 		std::copy_n(at + sizeof(size), mac.size(), mac.begin());

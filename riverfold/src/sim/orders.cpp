@@ -356,15 +356,16 @@ std::vector<Carrier *> World::SharersOf(Carrier &train)
 /** @return What is wrong, or nothing. */
 std::string World::CheckOrder(const Order &order, const Carrier &carrier) const
 {
+	/* Also what this kind of order does not use, because a save with such a value cannot be opened. */
+	if (order.kind >= OrderKind::End || order.depot >= DepotAction::End || order.stop >= StopPlace::End || order.condition >= OrderCondition::End || order.comparator >= OrderComparator::End) return "This order is not possible.";
+	if (order.load > OrderLoad::None || order.unload > OrderUnload::None || order.unload == static_cast<OrderUnload>(3)) return "This order is not possible.";
 	if (order.kind == OrderKind::Conditional) {
-		if (order.condition >= OrderCondition::End || order.comparator >= OrderComparator::End) return "This condition is not possible.";
 		const bool yes_or_no = order.comparator == OrderComparator::IsTrue || order.comparator == OrderComparator::IsFalse;
 		if (order.condition != OrderCondition::Always && yes_or_no != (order.condition == OrderCondition::NeedsService)) return "This condition is not possible.";
 		const bool percent = order.condition == OrderCondition::Load || order.condition == OrderCondition::Reliability || order.condition == OrderCondition::BestReliability;
 		if (order.value > (percent ? 100u : 2047u)) return "This number is too high.";
 		return {};
 	}
-	if (order.kind >= OrderKind::End || order.depot >= DepotAction::End || order.stop >= StopPlace::End) return "This order is not possible.";
 	if (order.kind == OrderKind::Depot && order.station == INVALID_ID) return {};
 	auto it = this->facilities.find(order.station);
 	const VehicleClass type = ClassOf(carrier.vehicles[0].kind);

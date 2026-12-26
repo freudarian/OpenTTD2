@@ -46,6 +46,7 @@ struct ServerSettings {
 	bool dedicated = false;          ///< Nobody plays at the server itself.
 	uint32_t max_clients = 25;
 	uint32_t max_companies = 15;
+	uint32_t min_players = 0;        ///< Pause while fewer than this play for a company.
 	bool pause_on_join = true;       ///< Wait for somebody who joins.
 	uint32_t commands_per_frame = 4; ///< From each client.
 	uint32_t max_waiting_commands = 64;
@@ -104,6 +105,7 @@ private:
 	struct Waiting {
 		uint32_t number;
 		Command command;
+		size_t size; ///< Bytes.
 	};
 	struct Client {
 		Channel channel;
@@ -116,6 +118,7 @@ private:
 		uint32_t resyncs = 0;  ///< Worlds that it needed again.
 		uint32_t resynced = 0; ///< Frame of the last one.
 		uint32_t chats = 0;    ///< Since a while.
+		size_t may_send = limits::HEAR_AT_ONCE; ///< Bytes that the server still hears now. The rest waits.
 
 		explicit Client(std::unique_ptr<Link> link) : channel(std::move(link)) {}
 		bool HasMap() const { return this->state >= State::Loading; }
@@ -134,6 +137,7 @@ private:
 	std::deque<Waiting> host_commands;
 	PlayersMessage players;
 	std::set<std::string> banned;
+	std::map<std::string, uint32_t> wrong_passwords; ///< In this minute, for each address.
 	std::vector<Event> events;
 	ClientID next_client = HOST + 1;
 	uint32_t next_number = 1;
@@ -162,6 +166,7 @@ private:
 	std::string UniqueName(const std::string &wanted, ClientID self) const;
 	std::string CompanyNameFor(const Player &player) const;
 	std::string Move(Player &player, CompanyID company, const std::string &password);
+	std::string AddressOf(ClientID id) const;
 	void Lockup(CompanyID company, const std::string &password);
 	void Deliver(ChatMessage chat, const Player &from);
 	Player *FindPlayer(ClientID id);

@@ -226,17 +226,20 @@ uint32_t Client::Step(uint32_t most)
 uint32_t Client::Execute(Command command)
 {
 	const uint32_t number = this->next_number++;
-	if (this->IsInside()) {
-		this->channel.Send(MessageType::Request, RequestMessage{number, std::move(command)});
-	} else {
+	const Bytes request = Pack(RequestMessage{number, std::move(command)});
+	if (!this->IsInside()) {
 		this->events.push_back({EventKind::Done, {}, number, {"You are not in a game."}});
+	} else if (request.size() >= limits::CLIENT_MESSAGE) {
+		this->events.push_back({EventKind::Done, {}, number, {"This is too much at once."}});
+	} else {
+		this->channel.Send(MessageType::Request, request);
 	}
 	return number;
 }
 
 void Client::MoveTo(CompanyID company, const std::string &with)
 {
-	if (this->IsInside()) this->channel.Send(MessageType::Move, MoveMessage{company, with});
+	if (this->IsInside()) this->channel.Send(MessageType::Move, MoveMessage{company, with.substr(0, limits::PASSWORD)});
 }
 
 void Client::SetCompanyPassword(const std::string &with)
@@ -251,7 +254,7 @@ void Client::Chat(ChatTo to, uint32_t whom, const std::string &text)
 
 void Client::Rename(const std::string &to)
 {
-	if (this->IsInside()) this->channel.Send(MessageType::Rename, RenameMessage{to});
+	if (this->IsInside()) this->channel.Send(MessageType::Rename, RenameMessage{CleanText(to, limits::NAME)});
 }
 
 InfoQuery::InfoQuery(std::unique_ptr<Link> link) : channel(std::move(link))

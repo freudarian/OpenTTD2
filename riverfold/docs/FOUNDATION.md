@@ -100,6 +100,10 @@ OpenTTD measures the paid distance in tiles along both axes, so a diagonal trip 
 - In the game: call `Server::Step()` or `Client::Step()` 20 times per second instead of `World::Tick()`, `Execute()` of the server or client instead of that of the world, and show what `TakeEvents()` returns. After `EventKind::NewWorld`, `Client::GetWorld()` is another object.
 - `riverfold_server port=3969 name=... password=...` is a server without a screen. It keeps the game in `server.save`.
 - All players need the same program. Windows and Linux together are not tested. On Linux, the tests give the same worlds with GCC and with Clang, which work out the parts of an expression in another order. So take only one random number in each expression, and give a sort a complete order.
+- The server hears at most 4 KB per frame from each client, with 128 KB saved up, as `network.bytes_per_frame` in OpenTTD. The rest waits. A message from a client is at most 64 KB, a frame holds at most 1 MB of commands, and an address gets 8 wrong passwords per minute.
+- `ServerSettings::min_players` pauses the game while fewer people play.
+- An enum in a command never holds `End` (except `CargoType` in `BuyShip`): `EnumLimit` in `net/protocol.h`.
+- `tools/compare-compilers.sh` plays the same games with GCC and Clang and compares the worlds. Run it after changes to the rules.
 - The server can close companies that nobody plays for (`ServerSettings::clean_after` and `clean_empty_after`), as OpenTTD does.
 - Not there yet: finding games in the local network, a public list of servers, and connecting without opening a port in the router.
 - The standard sine of Windows gives different answers on different processors. That is why `src/sim/vec.cpp` has its own.

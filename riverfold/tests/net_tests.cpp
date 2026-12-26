@@ -452,6 +452,123 @@ TEST(net, OverARealConnection)
 	}
 }
 
+/** Somebody with another program, who sends anything after getting access. */
+struct Intruder {
+	Channel channel;
+	KeyExchange keys;
+
+	Intruder(Party &party, std::unique_ptr<Link> link) : channel(std::move(link))
+	{
+		this->channel.SetLimit(limits::MESSAGE);
+		this->channel.Send(MessageType::Hello, HelloMessage{});
+		for (int i = 0; i < 20; i++) {
+			party.Run(1);
+			while (const auto message = this->channel.Next()) {
+				Bytes response;
+				if (message->type == MessageType::Challenge && this->keys.Respond(message->data, "", response)) this->channel.Send(MessageType::Response, response);
+				if (message->type == MessageType::Accept && this->keys.Accepted(message->data)) {
+					this->channel.Encrypt(this->keys.ToServer(), this->keys.ToClient());
+					this->channel.Send(MessageType::Identify, IdentifyMessage{"Mallory"});
+				}
+				if (message->type == MessageType::MapEnd) this->channel.Send(MessageType::Ready, Bytes{});
+			}
+		}
+	}
+	/** Messages of a kind that came in. */
+	size_t Count(MessageType type)
+	{
+		size_t count = 0;
+		while (const auto message = this->channel.Next()) count += message->type == type;
+		return count;
+	}
+};
+
+TEST(net, NobodyCanStopTheOthers)
+{
+	Party party;
+	Client &ann = party.Join("Ann");
+	party.Run(10);
+	ann.MoveTo(NEW_COMPANY, "mine");
+	party.Run(5);
+	REQUIRE(ann.Company() == 2);
+	auto intrude = [&party] {
+		auto [a, b] = MakePipe();
+		party.server.Add(std::move(a));
+		return Intruder(party, std::move(b));
+	};
+
+	/* Guesses of a password: only a few in a minute. The rest waits its turn, so a frame stays short. */
+	Intruder guesser = intrude();
+	REQUIRE(party.server.Players().size() == 3);
+	for (int i = 0; i < 20000; i++) guesser.channel.Send(MessageType::Move, MoveMessage{2, "guess" + std::to_string(i)});
+	party.server.Step();
+	const size_t heard = guesser.Count(MessageType::Rejected);
+	CHECK(heard >= limits::WRONG_PASSWORDS && heard < 200);
+	party.server.Step();
+	CHECK(guesser.Count(MessageType::Rejected) < 10);
+	guesser.channel.GetLink().Close();
+	/* Even the right one has to wait now. */
+	Client &ben = party.Join("Ben");
+	party.Run(10);
+	ben.MoveTo(2, "mine");
+	party.Run(3);
+	CHECK(ben.Company() == SPECTATOR);
+	party.Run(1300);
+	ben.MoveTo(2, "mine");
+	party.Run(3);
+	CHECK(ben.Company() == 2);
+
+	/* A message that is much too long costs only its sender the connection. */
+	Intruder talker = intrude();
+	REQUIRE(party.server.Players().size() == 4);
+	talker.channel.Send(MessageType::Move, MoveMessage{FIRST_COMPANY, {}});
+	party.Run(2);
+	talker.channel.Send(MessageType::Request, RequestMessage{1, RenameCompany{std::string((4 << 20) - 100, 'x')}});
+	party.Run(5);
+	CHECK(party.server.Players().size() == 3 && ann.State() == ClientState::Playing && ben.State() == ClientState::Playing);
+	/* Many that are just short enough are spread over the frames. */
+	Intruder writer = intrude();
+	writer.channel.Send(MessageType::Move, MoveMessage{FIRST_COMPANY, {}});
+	for (uint32_t i = 0; i < 60; i++) writer.channel.Send(MessageType::Request, RequestMessage{i, RenameCompany{std::string(60000, 'x')}});
+	for (int i = 0; i < 40; i++) party.server.Execute(RenameCompany{std::string(60000, 'y')});
+	party.Run(20);
+	CHECK(ann.State() == ClientState::Playing && ben.State() == ClientState::Playing);
+	const uint32_t number = ann.Execute(RenameCompany{std::string(1 << 20, 'z')});
+	const std::vector<Event> events = ann.TakeEvents();
+	CHECK(ResultOf(events, number) != nullptr && !ResultOf(events, number)->Succeeded());
+	CHECK(party.AllSame());
+}
+
+TEST(net, OrdersThatNoSaveCanHold)
+{
+	/* The value after the last one of an enum. It once got through, and then nobody could join any more. */
+	for (int i = 0; i < 6; i++) {
+		Order order;
+		if (i == 0) order.condition = OrderCondition::End;
+		if (i == 1) order.comparator = OrderComparator::End;
+		if (i == 2) order.depot = DepotAction::End;
+		if (i == 3) order.stop = StopPlace::End;
+		if (i == 4) order.kind = OrderKind::End;
+		if (i == 5) order.load = static_cast<OrderLoad>(9);
+		Command got;
+		CHECK(!Unpack(Pack(Command(SetOrders{1, {order}})), got));
+	}
+}
+
+TEST(net, WaitsForEnoughPlayers)
+{
+	ServerSettings settings;
+	settings.min_players = 2;
+	Party party(settings);
+	Client &ann = party.Join("Ann");
+	party.Run(10);
+	CHECK(party.server.IsPaused() && party.world.TickCount() == 0);
+	ann.MoveTo(FIRST_COMPANY);
+	party.Run(10);
+	CHECK(!party.server.IsPaused() && party.world.TickCount() > 0);
+	CHECK(party.AllSame());
+}
+
 TEST(net, StrangeCommandsAreRefused)
 {
 	/* Commands that are well formed, but with any numbers in them. The world must survive them, and stay the same for everybody. */
@@ -510,6 +627,11 @@ TEST(net, StrangeCommandsAreRefused)
 	}
 	party.Run(100);
 	std::printf("    %zu commands, of which %zu worked\n", sent, done);
+	/* Whoever joins now must be able to open this world, and see the same. */
+	std::string error;
+	const std::unique_ptr<World> copy = UnpackWorld(PackWorld(party.world), error);
+	CHECK(copy != nullptr && copy->Hash() == party.world.Hash());
+	if (copy == nullptr) std::printf("    %s\n", error.c_str());
 	CHECK(ann.State() == ClientState::Playing);
 	CHECK(party.AllSame());
 }

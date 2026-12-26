@@ -138,6 +138,10 @@ endif()
 add_executable(riverfold_server tools/server.cpp)
 target_link_libraries(riverfold_server PRIVATE riverfold_net)
 
+# Prints a fingerprint of some games. tools/compare-compilers.sh compares two compilers with it.
+add_executable(riverfold_fingerprints tools/fingerprints.cpp)
+target_link_libraries(riverfold_fingerprints PRIVATE riverfold_net)
+
 # Models of the game, made by rules. They need no engine either.
 add_library(riverfold_art STATIC
     src/art/buildings.cpp
