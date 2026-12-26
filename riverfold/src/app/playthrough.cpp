@@ -16,6 +16,7 @@
 
 #include <chrono>
 #include <deque>
+#include <numeric>
 #include <fstream>
 #include <psapi.h>
 
@@ -38,6 +39,8 @@ public:
 			this->Slope();
 		} else if (part == "rails") {
 			this->Rails();
+		} else if (part == "towns") {
+			this->Towns();
 		} else if (part == "size") {
 			this->Size();
 		} else if (part == "speed") {
@@ -304,6 +307,7 @@ private:
 	void Earn();
 	void Slope();
 	void Rails();
+	void Towns();
 	void Size();
 	void StartCreative()
 	{
@@ -320,6 +324,115 @@ private:
 	static Vec2 River(double x, double off) { return {x, Land::HomeRiverCentre(x) + off}; }
 	static Vec2 Second() { return River(760, -110); }
 };
+
+/** A new map with growing towns: look around, build a road from a street, and open the windows. */
+void Playthrough::Towns()
+{
+	auto w = [this]() -> const World & { return this->game.GetWorld(); };
+	auto largest = [w] {
+		const Town *best = nullptr;
+		for (const auto &[id, t] : w().Towns()) if (best == nullptr || t.population > best->population) best = &t;
+		return *best;
+	};
+	this->Do([this, w] {
+		this->Check("the new map has towns with houses and streets", !w().Towns().empty() && w().Houses().size() > 50 && w().Roads().Roads().size() > 20,
+			std::to_string(w().Towns().size()) + " towns, " + std::to_string(w().Houses().size()) + " houses, " + std::to_string(w().Roads().Roads().size()) + " roads, " + std::to_string(w().Industries().size()) + " industries");
+	});
+	this->Wait(1);
+	this->Do([this] { this->Check("no window is open at the start", !this->game.HasSelection()); });
+	this->Shot("61-town");
+	this->Look([this, largest] { return this->Ground(largest().centre); }, 0.6, 0.28, 210);
+	this->Shot("62-streets");
+	this->Look([this, largest] { return this->Ground(largest().centre); }, 2.4, 0.12, 60);
+	this->Shot("63-street-level");
+	this->Look([this, w] { return this->Ground({w().Ground().SizeX() / 2, w().Ground().SizeZ() / 2}); }, 0.4, 0.7, 3400);
+	this->Shot("64-map");
+	/* One of each kind of industry, a lake, a river and the coast. */
+	std::set<IndustryKind> seen;
+	for (const Industry &i : w().Industries()) {
+		if (i.closed || !seen.insert(i.kind).second) continue;
+		this->Look([this, pos = i.pos] { return this->Ground(pos); }, 0.7, 0.35, 190);
+		this->Shot(std::string("65-") + GetIndustrySpec(i.kind).name);
+	}
+	const MapPlan &plan = *w().GetLand().Plan();
+	if (!plan.Lakes().empty()) {
+		const Lake lake = *std::max_element(plan.Lakes().begin(), plan.Lakes().end(), [](const Lake &a, const Lake &b) { return a.high.x - a.low.x < b.high.x - b.low.x; });
+		this->Look([this, lake] { return this->Ground((lake.low + lake.high) * 0.5); }, 0.3, 0.3, 700);
+		this->Shot("66-lake");
+	}
+	if (!plan.Rivers().empty()) {
+		const auto &river = *std::max_element(plan.Rivers().begin(), plan.Rivers().end(), [](const auto &a, const auto &b) { return a.points.size() < b.points.size(); });
+		this->Look([this, p = river.points[river.points.size() / 2].pos] { return this->Ground(p); }, 1.0, 0.3, 350);
+		this->Shot("67-river");
+	}
+	if (!plan.Fields().empty()) {
+		this->Look([this, p = plan.Fields().front().corners[0]] { return this->Ground(p); }, 0.2, 0.3, 300);
+		this->Shot("68-fields");
+	}
+
+	/* A road from the end of a street into the country. */
+	auto spot = std::make_shared<std::pair<Vec2, Vec2>>();
+	this->Do([this, w, spot] {
+		for (const auto &[id, node] : w().Roads().Nodes()) {
+			if (node.roads.size() != 1) continue;
+			const double back = w().Roads().Get(node.roads[0])->HeadingFrom(id);
+			const Vec2 to = node.pos - FromHeading(back) * 90;
+			RoadDraft d;
+			d.points = {{node.pos, node.height}, {to, w().Ground().HeightAt(to) + rules::ROAD_DEPTH}};
+			d.start.node = id;
+			if (!PlanRoad(w(), d).CanBuild()) continue;
+			*spot = {node.pos, to};
+			this->balance = static_cast<Money>(w().Roads().Roads().size());
+			return;
+		}
+		this->Check("there is a street that can go on", false);
+	});
+	this->Key('R');
+	this->Look([this, spot] { return this->Ground((spot->first + spot->second) * 0.5); }, 0.2, 0.9, 260);
+	this->ClickWorld([this, spot] { return this->Ground(spot->first); });
+	this->ClickWorld([this, spot] { return this->Ground(spot->second); });
+	this->Wait(0.2);
+	this->Shot("69-road-plan");
+	this->ClickWorld([this, spot] { return this->Ground(spot->second); });
+	this->Wait(0.3);
+	this->Do([this, w] { this->Check("the mouse builds a road from a street", static_cast<Money>(w().Roads().Roads().size()) == this->balance + 1, this->game.GetMessage()); });
+	this->Key(wi::input::KEYBOARD_BUTTON_ESCAPE);
+	this->Key(wi::input::KEYBOARD_BUTTON_ESCAPE);
+	this->Shot("70-road");
+
+	/* The window of a town, by a click on a house. */
+	auto house = std::make_shared<Vec2>();
+	this->Do([w, largest, house] {
+		double nearest = INFINITY;
+		for (const auto &[id, h] : w().Houses()) {
+			if (const double d = Distance(h.pos, largest().centre); d < nearest) {
+				nearest = d;
+				*house = h.pos;
+			}
+		}
+	});
+	this->Look([this, house] { return this->Ground(*house); }, 0.2, 1.45, 260);
+	this->ClickWorld([this, house] { return this->Ground(*house); });
+	this->Wait(0.2);
+	this->Do([this, w] { this->Check("a click on a house opens the window of its town", w().Towns().contains(this->game.GetSelectedTown())); });
+	this->ClickButton("Towns");
+	this->Shot("71-town-windows");
+	/* Houses appear while time runs. */
+	this->Do([this, w] { this->balance = static_cast<Money>(w().Houses().size()); });
+	this->ClickButton("8x");
+	this->Wait(20);
+	this->Do([this, w] { this->Check("the towns grow", static_cast<Money>(w().Houses().size()) > this->balance, std::to_string(this->balance) + " houses became " + std::to_string(w().Houses().size())); });
+	this->Shot("72-later");
+	this->ClickButton("Pause");
+	this->ClickButton("New game");
+	this->Wait(0.2);
+	this->Shot("73-new-game");
+	this->ClickButton("Start company");
+	this->Wait(1);
+	this->WaitUntil([w] { return w().TickCount() == 0; }, 30);
+	this->Do([this, w] { this->Check("the window starts another map", w().TickCount() == 0 && !w().Towns().empty()); });
+	this->Shot("74-another-map");
+}
 
 /** A line with a passing loop and signals, for two trains. */
 void Playthrough::Rails()
@@ -746,7 +859,7 @@ void Playthrough::Earn()
 		this->income = c.Total(LedgerKind::CargoIncome);
 		this->paid_at = c.deliveries[0].tick;
 		this->balance = c.money;
-		this->Check("the ledger adds up to the balance", World::START_MONEY + c.Total(LedgerKind::Construction) + c.Total(LedgerKind::Vehicles) + c.Total(LedgerKind::RunningCosts) + c.Total(LedgerKind::Maintenance) + c.Total(LedgerKind::CargoIncome) == c.money);
+		this->Check("the ledger adds up to the balance", c.loan + std::accumulate(c.totals.begin(), c.totals.end(), Money{0}) == c.money);
 	});
 	this->Look([beside] { return beside(105, true, 0); }, 0.55, 0.35, 150);
 	this->Wait(0.6);

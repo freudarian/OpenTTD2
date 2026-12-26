@@ -842,10 +842,11 @@ private:
 			this->plan.costs.push_back({name, quantity, unit, this->world.ConstructionPrice(static_cast<Money>(std::llround(cost)))});
 			this->plan.total += this->plan.costs.back().cost;
 		};
-		double bridge = 0, bridge_cost = 0, tunnel = 0;
+		double bridge = 0, bridge_cost = 0, tunnel = 0, fields = 0;
 		for (size_t i = 0; i + 1 < this->poses.size(); i++) {
 			const StructureType type = StructureAt(this->spans, this->Station(i) + this->step / 2);
 			if (type == StructureType::Tunnel) tunnel += this->step;
+			if (type == StructureType::Earth && this->world.FieldAt(this->poses[i].pos.Flat()) != nullptr) fields += this->step;
 			if (type != StructureType::Bridge) continue;
 			bridge += this->step;
 			const Vec3 &p = this->poses[i].pos;
@@ -859,6 +860,7 @@ private:
 		add("Cuttings", this->plan.cut, "m3", this->plan.cut * rules::EARTH_PER_CUBIC_METRE);
 		add("Embankments", this->plan.fill, "m3", this->plan.fill * rules::EARTH_PER_CUBIC_METRE);
 		add("Clearing trees", static_cast<double>(this->plan.trees.size()), "", static_cast<double>(this->plan.trees.size()) * rules::PER_TREE);
+		add("Clearing fields", fields, "m", fields * rules::FIELD_PER_METRE);
 		if (!this->world.CanPay(this->company, this->plan.total)) {
 			const Money balance = this->world.Balance(this->company);
 			Issue &issue = this->AddIssue(IssueType::Money, 0, 0, this->poses[0].pos, Format("This costs %lld pounds more than you have.", static_cast<long long>(this->plan.total - balance)), "Follow the ground more closely, or shorten bridges and tunnels.");

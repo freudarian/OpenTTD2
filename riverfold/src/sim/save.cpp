@@ -58,6 +58,12 @@ public:
 		this->data.insert(this->data.end(), text.begin(), text.end());
 	}
 
+	void operator()(const std::vector<uint16_t> &values)
+	{
+		this->Count(values.size());
+		for (uint16_t v : values) (*this)(v);
+	}
+
 	/** Write the size of a list. */
 	uint32_t Count(size_t count)
 	{
@@ -90,6 +96,12 @@ public:
 		const uint32_t size = this->Count(0);
 		text.assign(reinterpret_cast<const char *>(this->at), size);
 		this->at += size;
+	}
+
+	void operator()(std::vector<uint16_t> &values)
+	{
+		values.resize(this->Count(0));
+		for (uint16_t &v : values) (*this)(v);
 	}
 
 	/** Read the size of a list, in which each item takes at least one byte. */
@@ -593,7 +605,7 @@ struct SaveAccess {
 				io(p.age);
 				if constexpr (std::is_same_v<Tio, Reader>) {
 					const Vec2 at = p.tree.pos;
-					if (id / 256 >= w.locks.size() || !(at.x >= 0 && at.z >= 0 && at.x <= w.terrain.SizeX() && at.z <= w.terrain.SizeZ()) || !(p.tree.size > 0 && p.tree.size < 2) || p.tree.kind >= TREE_KINDS || p.age > PlantedTree::GROWN || id % 256 < w.terrain.GetBlock(id / 256)->trees.size()) return io.Fail();
+					if (id / 256 >= w.locks.size() || !(at.x >= 0 && at.z >= 0 && at.x <= w.terrain.SizeX() && at.z <= w.terrain.SizeZ()) || !(p.tree.size > 0 && p.tree.size < 2) || p.tree.kind >= LAND_TREE_KINDS || p.age > PlantedTree::GROWN || id % 256 < w.terrain.GetBlock(id / 256)->trees.size()) return io.Fail();
 					w.planted.emplace(id, p);
 				}
 			}
@@ -788,7 +800,7 @@ struct SaveAccess {
 			}
 			w.AddRoad(id, r);
 		}
-		for (uint32_t n = io.version >= 23 ? io.Count(0) : 0; n > 0; n--) {
+		for (uint32_t n = io.version == 23 || io.version >= 25 ? io.Count(0) : 0; n > 0; n--) {
 			RoadID id;
 			uint64_t until;
 			io(id);
@@ -1074,10 +1086,11 @@ std::unique_ptr<World> UnpackWorld(const std::vector<uint8_t> &data, std::string
 		return nullptr;
 	}
 	const bool new_map = land_version >= MapPlan::OLDEST_VERSION && land_version <= MapPlan::VERSION;
-	MapSettings settings;
+	MapSettings settings = MapSettings::ForOlderMap(land_version);
 	if (new_map) {
 		MapSettings::ForEach(settings, land_version, [&seed_reader](auto &value) { seed_reader(value); });
-		if (seed_reader.Failed() || !settings.IsValid()) {
+		const size_t points = static_cast<size_t>(size_of_map.width * MapSettings::PICTURE_POINTS + 1) * static_cast<size_t>(size_of_map.height * MapSettings::PICTURE_POINTS + 1);
+		if (seed_reader.Failed() || !settings.IsValid() || (!settings.picture.empty() && settings.picture.size() != points)) {
 			error = "This save is damaged.";
 			return nullptr;
 		}

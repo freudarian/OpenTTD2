@@ -478,7 +478,7 @@ void MapPlan::PlaceIndustries()
 
 /* ---- Fields. After PlantFarmField() in src/industry_cmd.cpp. ---- */
 
-Blob MapPlan::MakeBlob(Dice &dice, Vec2 centre, double radius) const
+Blob MapPlan::MakeBlob(Dice &dice, Vec2 centre, double radius)
 {
 	Blob blob{centre, radius, {}, {}};
 	double size = 0.13;
@@ -491,7 +491,7 @@ Blob MapPlan::MakeBlob(Dice &dice, Vec2 centre, double radius) const
 }
 
 /** Is a point inside a shape with four corners, given counterclockwise? */
-static bool IsIn(const Field &f, Vec2 p)
+bool IsIn(const Field &f, Vec2 p)
 {
 	for (size_t i = 0; i < 4; i++) {
 		if (Cross(f.corners[(i + 1) % 4] - f.corners[i], p - f.corners[i]) < 0) return false;
@@ -499,43 +499,66 @@ static bool IsIn(const Field &f, Vec2 p)
 	return true;
 }
 
-void MapPlan::PlaceFields()
+Dice FarmLand::DiceFor(uint32_t seed, Vec2 farm)
+{
+	return Dice(seed, static_cast<int>(farm.x), static_cast<int>(farm.z), 24);
+}
+
+FarmLand::FarmLand(Dice &dice, Vec2 farm, double heading, Climate climate) : land(MapPlan::MakeBlob(dice, farm, dice.Between(520, 760)))
+{
+	const Vec2 along = FromHeading(heading), left = LeftOf(along);
+	/* Arctic fields are larger, but the snow leaves them less room. */
+	const double larger = climate == Climate::Arctic ? 1.2 : 1;
+	const double wide = dice.Between(66, 108) * larger, deep = dice.Between(66, 108) * larger;
+	for (int j = 0; j <= SIDE; j++) {
+		for (int i = 0; i <= SIDE; i++) {
+			/* The farm itself lies in the middle of a square. */
+			const double x = (i - REACH - 0.5 + dice.Between(-0.13, 0.13)) * wide, z = (j - REACH - 0.5 + dice.Between(-0.13, 0.13)) * deep;
+			this->corners[static_cast<size_t>(j)][static_cast<size_t>(i)] = farm + along * x + left * z;
+		}
+	}
+}
+
+Field FarmLand::FieldOn(int column, int row) const
+{
+	const size_t i = static_cast<size_t>(column), j = static_cast<size_t>(row);
+	const Vec2 square[4] = {this->corners[j][i], this->corners[j][i + 1], this->corners[j + 1][i + 1], this->corners[j + 1][i]};
+	const Vec2 middle = (square[0] + square[1] + square[2] + square[3]) * 0.25;
+	Field field;
+	for (size_t k = 0; k < 4; k++) field.corners[k] = square[k] + (middle - square[k]) * (3.5 / Distance(middle, square[k]));
+	return field;
+}
+
+uint8_t FarmLand::PickFence(uint32_t roll, Climate climate)
 {
 	static constexpr uint8_t FENCES[16] = {1, 1, 1, 1, 1, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6};
+	return climate == Climate::Arctic ? 3 : FENCES[roll % 16];
+}
+
+void MapPlan::PlaceFields()
+{
 	std::vector<std::vector<uint32_t>> centres(this->claim_buckets.size());
 	std::vector<std::pair<uint32_t, uint32_t>> pairs;
 	for (uint32_t number = 0; number < this->industries.size(); number++) {
 		const IndustrySite &farm = this->industries[number];
 		if (!HasFields(farm.kind)) continue;
-		Dice dice(this->seed, static_cast<int>(farm.pos.x), static_cast<int>(farm.pos.z), 24);
-		const Blob land = this->MakeBlob(dice, farm.pos, dice.Between(520, 760));
-		const Vec2 along = FromHeading(farm.heading), left = LeftOf(along);
-		/* Arctic fields are larger, but the snow leaves them less room. */
+		Dice dice = FarmLand::DiceFor(this->seed, farm.pos);
+		const FarmLand squares(dice, farm.pos, farm.heading, this->settings.climate);
 		const double larger = this->settings.climate == Climate::Arctic ? 1.2 : 1;
-		const double wide = dice.Between(66, 108) * larger, deep = dice.Between(66, 108) * larger;
-		constexpr int REACH = 5;
-		std::array<std::array<Vec2, 2 * REACH + 2>, 2 * REACH + 2> corners;
-		for (int j = 0; j < 2 * REACH + 2; j++) {
-			for (int i = 0; i < 2 * REACH + 2; i++) {
-				/* The farm itself lies in the middle of a square. */
-				const double x = (i - REACH - 0.5 + dice.Between(-0.13, 0.13)) * wide, z = (j - REACH - 0.5 + dice.Between(-0.13, 0.13)) * deep;
-				corners[static_cast<size_t>(j)][static_cast<size_t>(i)] = farm.pos + along * x + left * z;
-			}
-		}
 		/* First with the rules for good ground, and only when that gives too little, also on slopes. */
 		for (double steepest : {0.13, 0.22, 0.35}) {
 			size_t mine = 0;
-			for (size_t j = 0; j < 2 * REACH + 1; j++) {
-				for (size_t i = 0; i < 2 * REACH + 1; i++) {
-					const Vec2 square[4] = {corners[j][i], corners[j][i + 1], corners[j + 1][i + 1], corners[j + 1][i]};
+			for (size_t j = 0; j < FarmLand::SIDE; j++) {
+				for (size_t i = 0; i < FarmLand::SIDE; i++) {
+					const Vec2 square[4] = {squares.corners[j][i], squares.corners[j][i + 1], squares.corners[j + 1][i + 1], squares.corners[j + 1][i]};
 					const Vec2 middle = (square[0] + square[1] + square[2] + square[3]) * 0.25;
 					const uint8_t crop = static_cast<uint8_t>(dice.Pick(9));
-					const uint8_t fence = FENCES[dice.Pick(16)];
-					if (dice.Next() < 0.06 || land.Reach(middle) > 1 || !this->IsInside(middle, 70)) continue;
+					const uint8_t fence = FarmLand::PickFence(static_cast<uint32_t>(dice.Pick(16)), this->settings.climate);
+					if (dice.Next() < 0.06 || squares.land.Reach(middle) > 1 || !this->IsInside(middle, 70)) continue;
 					Field field;
 					field.industry = number;
 					field.crop = crop;
-					field.fence = this->settings.climate == Climate::Arctic ? 3 : fence;
+					field.fence = fence;
 					bool good = this->SuitsField(this->NodeNear(middle)) && !this->IsClaimed(middle, 45, number) && this->Slope(this->NodeNear(middle)) < steepest && this->to_water[this->NodeNear(middle)] > 30;
 					for (size_t k = 0; k < 4 && good; k++) {
 						/* Paths of 5 m between the fields. */
@@ -544,7 +567,7 @@ void MapPlan::PlaceFields()
 						const size_t node = this->NodeNear(corner);
 						good = this->DesertAt(corner) < 0.5 && this->to_water[node] > 18 && this->ToWater((square[k] + square[(k + 1) % 4]) * 0.5) > 14 && this->Slope(node) < steepest * 1.3 && Distance(corner, farm.pos) > farm.radius * 0.7 && !this->IsClaimed(corner, 4, number);
 					}
-					if (!good || (i == REACH && j == REACH)) continue;
+					if (!good || (i == FarmLand::REACH && j == FarmLand::REACH)) continue;
 					this->ForNear(centres, middle, 170 * larger, [&](uint32_t f) {
 						const Field &other = this->fields[f];
 						const Vec2 centre = (other.corners[0] + other.corners[1] + other.corners[2] + other.corners[3]) * 0.25;
@@ -751,12 +774,16 @@ std::vector<Tree> MapPlan::TreesIn(int bx, int bz) const
 		const double wood = this->Wood(p);
 		double density = wood > 0.25 ? Smooth(0.2, 0.5, wood) * 0.9 : lone;
 		if (water < 40 && this->settings.trees != TreeAmount::None) density = std::max(density, 0.07);
+		const Lake *wetland = this->WetlandAt(p);
+		if (wetland != nullptr) density = wetland->kind == LakeKind::WoodedWetland && this->settings.trees != TreeAmount::None ? 0.4 : 0;
 		if (chance > density) continue;
 		const Ground here = this->At(p);
 		if (here.IsWet() || here.height < WATER + 0.7) continue;
 		if (this->FieldAt(p) != nullptr || this->IsClaimed(p, 2)) continue;
 		uint8_t kind = static_cast<uint8_t>(pick < 0.86 ? 1 : 2);
-		if (water < 40 && wood <= 0.25) {
+		if (wetland != nullptr) {
+			if (pick < 0.6) kind = 0;
+		} else if (water < 40 && wood <= 0.25) {
 			if (this->At(p + Vec2{14, 0}).IsWet() || this->At(p - Vec2{14, 0}).IsWet() || this->At(p + Vec2{0, 14}).IsWet() || this->At(p - Vec2{0, 14}).IsWet()) kind = 0;
 			else if (chance > lone) continue;
 		} else {
@@ -782,6 +809,7 @@ GroundCover MapPlan::CoverAt(Vec2 p) const
 	const size_t node = this->NodeNear(p);
 	if (here.height < WATER + 1.2 && this->ToWater(p) < 34) return GroundCover::Shore;
 	if (this->FieldAt(p) != nullptr) return GroundCover::Field;
+	if (this->WetlandAt(p) != nullptr) return GroundCover::Rough;
 	if (this->IsClaimed(p, 0)) return GroundCover::Grass;
 	/* About 3.5% rocks and 5% rough land, as from GenerateClearTile(). Rocks are more often on steep land. */
 	const double rocks = GradientNoise(p * (1 / 55.0), this->seed + 81) + 0.4 * GradientNoise(p * (1 / 19.0), this->seed + 82);

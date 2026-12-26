@@ -391,6 +391,8 @@ uint32_t World::OpenIndustry(IndustryKind kind, Vec2 pos, double heading, Compan
 	item.link = {NewsLinkKind::Industry, index, pos};
 	item.industry = kind;
 	this->AddNews(std::move(item));
+	/* The first fields, like IndustryBehaviour::PlantOnBuild. */
+	for (int i = 0; HasFields(kind) && i < 50; i++) this->PlantField(index);
 	return index;
 }
 
@@ -409,6 +411,7 @@ void World::RemoveIndustry(uint32_t index)
 	industry.working = false;
 	this->DeleteNewsAbout(NewsLinkKind::Industry, index);
 	this->DeleteSubsidiesWith({SourceKind::Industry, index});
+	this->LeaveFields(index);
 	this->ReleaseVisitors(index);
 }
 
@@ -621,7 +624,7 @@ void World::TickIndustryMonth()
 	for (uint32_t index = 0; index < this->industries.size(); index++) {
 		Industry &i = this->industries[index];
 		if (i.closed) continue;
-		if (std::any_of(i.outputs.begin(), i.outputs.end(), [](const IndustryStore &s) { return s.made > 0; })) i.last_worked = this->tick;
+		if (std::any_of(i.outputs.begin(), i.outputs.end(), [](const IndustryStore &s) { return s.made > 0; }) || (GetIndustrySpec(i.kind).cuts_trees && i.working)) i.last_worked = this->tick;
 		for (auto *stores : {&i.outputs, &i.inputs}) {
 			for (IndustryStore &s : *stores) {
 				s.last_made = std::exchange(s.made, 0);
@@ -696,8 +699,8 @@ void World::TickIndustry(Industry &industry, uint32_t index)
 				wood.total += WOOD_OF_TREE;
 				wood.made += WOOD_OF_TREE;
 			}
-		} else if (cuts) {
-			cuts = industry.working;
+		} else {
+			cuts = industry.working; // A full store is no reason to close.
 		}
 	}
 	uint32_t used = 0;
@@ -760,8 +763,11 @@ void World::TickIndustries()
 	if (this->tick % calendar::DAY == 0) this->TickIndustryDay();
 	if (this->tick % rules::INDUSTRY_TICKS != 0) return;
 	for (uint32_t i = 0; i < this->industries.size(); i++) {
-		if (!this->industries[i].closed) this->TickIndustry(this->industries[i], i);
+		if (this->industries[i].closed) continue;
+		this->TickIndustry(this->industries[i], i);
+		if (HasFields(this->industries[i].kind) && this->RandomBelow(8) == 0) this->PlantField(i);
 	}
+	this->TickFields();
 }
 
 CommandResult World::Run(const BuildIndustry &command, CompanyID company)

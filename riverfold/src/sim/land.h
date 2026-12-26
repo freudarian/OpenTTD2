@@ -46,7 +46,7 @@ struct Tree {
 	uint8_t kind = 0; ///< 0: willow, 1: broadleaf, 2: poplar, 3: pine, 4: spruce, 5: palm, 6: rainforest tree, 7: cactus, 8: fruit tree, 9: rubber tree.
 };
 
-constexpr uint8_t TREE_KINDS = 10;
+constexpr uint8_t LAND_TREE_KINDS = 10;
 
 /** Number of a tree: 256 times its block, plus its place in the list of that block. */
 using TreeID = uint32_t;

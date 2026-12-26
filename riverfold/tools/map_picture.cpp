@@ -7,6 +7,7 @@
 
 /** @file map_picture.cpp Draws a new map as a picture, to see what the settings do without starting the game. */
 
+#include "../src/sim/height_picture.h"
 #include "../src/sim/industry.h"
 #include "../src/sim/map_plan.h"
 
@@ -15,6 +16,7 @@
 #include <cstring>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 
 using namespace rf;
 
@@ -43,7 +45,7 @@ Colour LandColour(const MapPlan &plan, Vec2 p, double height)
 
 } // namespace
 
-/** map_picture FILE.ppm [seed=N] [width=KM] [height=KM] [metres=PER PIXEL] [x=M z=M side=M] [terrain=N] [climate=N] [snow=N] [desert=N] [highest=N] [roughness=N] [shape=N] [variety=N] [sea=N] [sides=N] [rivers=N] [towns=N] [industries=N] [trees=N] */
+/** map_picture FILE.ppm [seed=N] [width=KM] [height=KM] [metres=PER PIXEL] [x=M z=M side=M] [terrain=N] [climate=N] [snow=N] [desert=N] [highest=N] [roughness=N] [shape=N] [variety=N] [sea=N] [sides=N] [rivers=N] [towns=N] [industries=N] [trees=N] [picture=FILE turns=N] */
 int main(int argc, char **argv)
 {
 	if (argc < 2) {
@@ -60,12 +62,24 @@ int main(int argc, char **argv)
 	MapSettings s;
 	auto choose = [&](const char *name, auto &setting) { setting = static_cast<std::remove_reference_t<decltype(setting)>>(static_cast<int>(value(name, static_cast<double>(setting)))); };
 	choose("terrain", s.terrain); choose("climate", s.climate); choose("snow", s.snow_percent); choose("desert", s.desert_percent); choose("highest", s.highest_level); choose("roughness", s.roughness); choose("shape", s.shape); choose("variety", s.variety);
-	choose("sea", s.sea); choose("sides", s.sea_sides); choose("rivers", s.rivers); choose("towns", s.towns);
+	choose("sea", s.sea); choose("sides", s.sea_sides); choose("rivers", s.rivers); choose("length", s.river_length); choose("bends", s.river_bends); choose("wetlands", s.wetlands); choose("towns", s.towns);
 	choose("industries", s.industries); choose("trees", s.trees); choose("names", s.town_names);
 	const MapSize size{static_cast<int>(value("width", 8)), static_cast<int>(value("height", value("width", 8)))};
 	if (!s.IsValid() || !IsValid(size)) {
 		std::cerr << "These settings are not possible\n";
 		return 1;
+	}
+	for (int i = 2; i < argc; i++) {
+		if (std::strncmp(argv[i], "picture=", 8) != 0) continue;
+		std::ifstream file(argv[i] + 8, std::ios::binary);
+		const std::vector<uint8_t> data{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+		std::string error;
+		const auto picture = ReadHeightPicture(data, error);
+		if (!picture) {
+			std::cerr << error << '\n';
+			return 1;
+		}
+		UsePicture(s, size, *picture, static_cast<int>(value("turns", 0)));
 	}
 	const auto start = std::chrono::steady_clock::now();
 	const MapPlan plan(static_cast<uint32_t>(value("seed", 1)), size, s);

@@ -17,10 +17,16 @@
 
 namespace rf {
 
-Money DeliveryIncome(CargoType cargo, uint32_t amount, double metres, uint32_t periods)
+Money DeliveryIncome(CargoType cargo, uint32_t amount, double metres, uint32_t periods, Climate climate)
 {
+	CargoTerms terms = GetCargoSpec(cargo).terms;
+	if (climate == Climate::Tropic) {
+		/* These two pay more here, see _default_cargo. */
+		if (cargo == CargoType::Oil) terms.payment = 4892;
+		if (cargo == CargoType::Wood) terms.payment = 7964;
+	}
 	const uint32_t tiles = static_cast<uint32_t>(std::lround(metres / scale::METRES_PER_TILE));
-	return TransportIncome(amount, tiles, static_cast<uint16_t>(std::min(periods, 65535u)), GetCargoSpec(cargo).terms) * scale::PRICE_LEVEL;
+	return TransportIncome(amount, tiles, static_cast<uint16_t>(std::min(periods, 65535u)), terms) * scale::PRICE_LEVEL;
 }
 
 Money TrainPrice(uint32_t wagons)
@@ -282,6 +288,7 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 		}
 	}
 	plan.total += static_cast<Money>(plan.trees.size()) * rules::PER_TREE;
+	plan.total += std::llround(FieldsUnder(world, f.pos, f.heading, {rules::FACILITY_LENGTH / 2, 8}) * rules::FIELD_PER_SQUARE_METRE);
 	plan.total = world.ConstructionPrice(plan.total);
 	if (!world.CanPay(company, plan.total)) {
 		plan.error = "There is not enough money for this.";
