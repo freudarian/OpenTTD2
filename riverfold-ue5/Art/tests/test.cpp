@@ -43,7 +43,7 @@ static void Pieces()
 		CHECK(bad == 0, "%s has %d corners that are not sound", name.c_str(), bad);
 		CHECK(away == 0, "%s has %d corners that are lit from the wrong side", name.c_str(), away);
 		CHECK(colour == 0, "%s has %d wrong colours", name.c_str(), colour);
-		CHECK(i < piece::WINDOW || i == piece::COOLER || i == piece::HEADFRAME || i == piece::HEAP || i == piece::FURNACE || i == piece::COACH || (high.z - low.z < 16 && high.x - low.x < 16), "%s is too large", name.c_str());
+		CHECK(i < piece::WINDOW || i == piece::COOLER || i == piece::HEADFRAME || i == piece::HEAP || i == piece::FURNACE || i == piece::TOWER_JIB || i == piece::BANK_FRONT || i == piece::COACH || (high.z - low.z < 16 && high.x - low.x < 16), "%s is too large", name.c_str());
 		std::printf("%-24s %7zu triangles\n", name.c_str(), s.triangles.size());
 		sizes.push_back(s.triangles.size());
 		all += s.triangles.size();
@@ -176,6 +176,10 @@ static void Industries()
 		{{Part::Hall, 2, 52, 24, 18}, {Part::Tower, 1, 14, 14, 36}, {Part::Chimney, 2, 5, 5, 44}, {Part::Heap, 2, 20, 14, 6}, {Part::Crane, 1, 8, 8, 22}, {Part::Office, 1, 14, 9, 8}, {Part::Hall, 1, 42, 22, 15}},
 		{{Part::Hall, 2, 44, 24, 13}, {Part::Hall, 2, 34, 20, 11}, {Part::Chimney, 2, 4, 4, 32}, {Part::Office, 1, 18, 10, 11}, {Part::Yard, 1, 22, 16, 0}, {Part::Crane, 1, 6, 6, 12}},
 		{{Part::Hall, 2, 34, 18, 10}, {Part::Chimney, 1, 4, 4, 22}, {Part::Tank, 1, 8, 8, 10}, {Part::Office, 1, 12, 9, 7}, {Part::Yard, 1, 18, 14, 0}},
+		{{Part::Crane, 2, 10, 10, 30}, {Part::Hall, 1, 40, 18, 11}, {Part::Yard, 1, 36, 20, 0}, {Part::Silo, 2, 8, 8, 20}, {Part::Office, 1, 12, 9, 9}},
+		{{Part::Yard, 1, 34, 24, 0}, {Part::Crane, 1, 7, 7, 26}, {Part::Shed, 2, 14, 9, 6}, {Part::Heap, 2, 10, 10, 4}, {Part::Office, 1, 10, 8, 6}},
+		{{Part::Office, 1, 20, 16, 16}},
+		{{Part::Hall, 2, 40, 18, 12}, {Part::Hall, 1, 38, 20, 11}, {Part::Office, 1, 18, 10, 13}, {Part::Chimney, 1, 5, 5, 36}, {Part::Chimney, 1, 4, 4, 20}, {Part::Tank, 2, 9, 9, 9}, {Part::Heap, 2, 14, 7, 4}, {Part::Office, 1, 12, 9, 7}, {Part::Yard, 1, 14, 12, 0}},
 		{{Part::Shed, 3, 11, 8, 6}, {Part::Yard, 1, 20, 12, 0}, {Part::Crane, 1, 4, 4, 8}},
 	};
 	for (int style = 0; style < static_cast<int>(Style::End); style++) for (int seed = 0; seed < 40; seed++) {
@@ -191,7 +195,7 @@ static void Industries()
 		}
 		const WorksLook a = BuildWorks(w), b = BuildWorks(w);
 		CHECK(a.still.size() == b.still.size() && a.moving.size() == b.moving.size() && a.marks.size() == b.marks.size(), "an industry is not the same the second time");
-		CHECK(!a.moving.empty() && !a.marks.empty(), "an industry has nothing that moves, or no lamps");
+		CHECK((!a.moving.empty() || w.style == Style::Bank) && !a.marks.empty(), "an industry has nothing that moves, or no lamps");
 		int smoke = 0;
 		size_t triangles = 0;
 		for (const Mark &m : a.marks) smoke += m.kind == Mark::Kind::Smoke;

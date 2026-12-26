@@ -28,6 +28,10 @@ enum class Style : uint8_t {
 	Steel,   ///< Dark bricks and dark steel, with a furnace.
 	Factory, ///< Red bricks, roofs like the teeth of a saw.
 	Food,    ///< Cream bricks, and a giant can in the yard.
+	Port,    ///< Red bricks and cranes on legs, with cargo on the quay.
+	Site,    ///< Building yard: boards, a tower crane and a house that is half done.
+	Bank,    ///< Pale stone with columns.
+	Paper,   ///< Light bricks, logs and rolls of paper. For paper works and printers.
 	Fishing, ///< Boards in the colours of a harbour. Its yard has boats and nets.
 	End
 };
@@ -106,8 +110,8 @@ std::vector<Placement> BuildField(const FieldArt &field);
 /** Hedges and trees around a field. They stay when the crop changes. */
 std::vector<Placement> BuildHedges(const FieldArt &field);
 
-constexpr int WORKS_SAMPLES = 14;
-/** Industries to look at and to measure: 0 coal mine, 1 power station, 2 farm with fields, 3 mill, 4 iron ore mine, 5 quarry, 6 forest, 7 sawmill, 8 oil field, 9 steelworks, 10 factory, 11 food works, 12 fishing ground and 13 refinery. `run` is the time that it has worked, or less than 0 when it is asleep. */
+constexpr int WORKS_SAMPLES = 19;
+/** Industries to look at and to measure: 0 coal mine, 1 power station, 2 farm with fields, 3 mill, 4 iron ore mine, 5 quarry, 6 forest, 7 sawmill, 8 oil field, 9 steelworks, 10 factory, 11 food works, 12 fishing ground, 13 refinery, 14 export port, 15 building yard, 16 bank, 17 paper works and 18 printing works. `run` is the time that it has worked, or less than 0 when it is asleep. */
 std::vector<Placement> SampleWorks(int which, double run);
 
 } // namespace rv::art

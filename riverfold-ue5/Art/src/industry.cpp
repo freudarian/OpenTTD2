@@ -25,6 +25,10 @@ Colours ColoursOf(Style style, Random &r)
 		case Style::Steel: { const V3 a = pick({0x9E5A48, 0x8E5A4C, 0xA9583F}), b = pick({0x7E5A44, 0x6F7A70}), c = pick({0x7F93A3, 0xA8624C, 0x7E9284}); return {a, b, c, Cover::Slate, Walls::Brick, Walls::Brick}; }
 		case Style::Factory: { const V3 a = pick({0xC4694A, 0xBE7150, 0xD08A5C}), b = pick({0xE3CFA6, 0xA9BDB4}), c = pick({0x3F7466, 0x46708A, 0xA8483A}); return {a, b, c, Cover::Slate, Walls::Brick, Walls::Brick}; }
 		case Style::Food: { const V3 a = pick({0xF0DDB4, 0xEBD2B0, 0xE6D8BE}), b = pick({0xEFE6D2, 0xA9CDBE, 0xF0C9A8}), c = pick({0x4F9A88, 0xC75A41, 0x3F7A9A}); return {a, b, c, Cover::Pantile, Walls::Brick, Walls::Wood}; }
+		case Style::Port: { const V3 a = pick({0xB86A50, 0xC4785A, 0xA9604C}), b = pick({0xE3CFA6, 0xC9B08A}), c = pick({0x3F7A9A, 0xD9A33A, 0xC2622E}); return {a, b, c, Cover::Slate, Walls::Brick, Walls::Wood}; }
+		case Style::Site: { const V3 a = pick({0xC9B08A, 0xB98458}), b = pick({0xD9A33A, 0x9FB2A4, 0xB98458}), c = pick({0xE8B23A, 0xD9702E}); return {a, b, c, Cover::Pantile, Walls::Wood, Walls::Wood}; }
+		case Style::Bank: { const V3 a = pick({0xEADFC8, 0xE3D3B4, 0xDCD6C8}), b = a, c = pick({0x3F6E5A, 0x46607A}); return {a, b, c, Cover::Slate, Walls::Brick, Walls::Brick}; }
+		case Style::Paper: { const V3 a = pick({0xE6D3B0, 0xD9C7B0, 0xCFD0BE}), b = pick({0xEADBC0, 0xA9BDB4}), c = pick({0x3F7A8A, 0x4F8A6A}); return {a, b, c, Cover::Slate, Walls::Brick, Walls::Wood}; }
 		case Style::Fishing: { const V3 a = pick({0xA8342E, 0x46708A, 0xD9A33A, 0x4F8A78}), b = a, c = pick({0x3F6E7A, 0xA8483A}); return {a, b, c, Cover::Slate, Walls::Wood, Walls::Wood}; }
 		default: { const V3 a = pick({0xE0B482, 0xD8A878, 0xE6C296}), b = pick({0xEADBC0, 0xC9B08A, 0xA9BDB4}), c = pick({0x3F7466, 0x46708A}); return {a, b, c, Cover::Pantile, Walls::Brick, Walls::Wood}; }
 	}
@@ -134,6 +138,17 @@ public:
 				const int count = bays - 2;
 				for (int i = 0; i < count; i++) this->Add(piece::MONITOR, nave.Moved({0, (i + .5 - count / 2.0) * wide, rise + .1}), {1, 1, 1}, {1, wide / BAY_WIDE, 1});
 				for (int side : {0, 1}) this->Add(piece::MONITOR_END, nave.Turned(side * Pi).Moved({0, count * wide / 2, rise + .1}));
+			}
+		}
+		const Style style = this->works.style;
+		if (p.kind == Part::Hall && !tall && (style == Style::Factory || style == Style::Food || style == Style::Paper || style == Style::Port)) {
+			/* Vents on the roof that turn in the wind of the machines. Their axis is x, so x goes up. */
+			const int count = std::max(2, static_cast<int>(p.width / 11));
+			for (int i = 0; i < count; i++) {
+				Frame top = f.Moved({(i + .5 - count / 2.0) * p.width / count, p.depth / naves * (naves > 1 ? .5 : 0), high + (teeth ? 1.05 : rise + (monitor ? 1.9 : .05))});
+				const V3 x = top.x;
+				top.x = top.z; top.z = x * -1.0;
+				this->out.moving.push_back({Mover::Way::Turn, {piece::ROOF_VENT, top, 1, {1, 1, 1}, {1, 1, 1}}, 1.6 + .3 * (i % 3), 0, i * 1.0, 0});
 			}
 		}
 		if (this->works.style == Style::Mill && p.kind == Part::Hall) {
@@ -265,6 +280,29 @@ public:
 			const double k = p.height / 9;
 			this->Add(piece::DERRICK, f, this->c.steel, {1, 1, 1}, k);
 			this->out.moving.push_back({Mover::Way::Swing, {piece::DERRICK_TOP, f, k, this->c.steel, {1, 1, 1}}, .035, 1.1, phase, 0});
+			return;
+		}
+		const Style style = this->works.style;
+		if (style == Style::Port) {
+			/* On four legs, so that a train can go through below it. */
+			const double k = 1.45, w = p.width / 10, legs = 9, top = 6 * k;
+			const int parts = std::max(1, static_cast<int>(std::lround((p.height - legs - top) / 3)));
+			const double high = (p.height - legs - top) / parts;
+			const Frame square = FrameOf(p);
+			this->Add(piece::PORT_LEGS, square, this->c.steel, {w, w, 1});
+			for (int i = 0; i < parts; i++) this->Add(piece::CRANE_MAST, square.Moved({0, 0, legs + i * high}), this->c.steel, {1.5, 1.5, high / 3});
+			this->out.moving.push_back({Mover::Way::Swing, {piece::CRANE_TOP, f.Moved({0, 0, p.height - top}), k, this->c.steel, {1, 1, 1}}, .02, 1.4, phase, 0});
+			this->Lamp(square, {0, 0, 7.8}, 14);
+			return;
+		}
+		if (style == Style::Site) {
+			const double foot = 1.2, top = 5;
+			const int parts = std::max(1, static_cast<int>(std::lround((p.height - foot - top) / 3)));
+			const double high = (p.height - foot - top) / parts;
+			this->Add(piece::CRANE_FOOT, f, this->c.steel);
+			for (int i = 0; i < parts; i++) this->Add(piece::CRANE_MAST, f.Moved({0, 0, foot + i * high}), this->c.steel, {1, 1, high / 3});
+			this->out.moving.push_back({Mover::Way::Swing, {piece::TOWER_JIB, f.Moved({0, 0, p.height - top}), 1, this->c.steel, {1, 1, 1}}, .012, 1.6, phase, 0});
+			this->Lamp(f, {.8, 0, p.height - top + 1.6}, 8);
 			return;
 		}
 		const double k = std::clamp(p.height / 18, .85, 1.3), foot = 1.2, top = 6 * k;
@@ -464,6 +502,53 @@ public:
 
 	bool Wood() const { return this->works.style == Style::Forest || this->works.style == Style::Sawmill; }
 
+	/** Things on the stones of a port, a printer or a building yard, in rows with lanes between them. */
+	bool Goods(const WorksPart &p, const Frame &f)
+	{
+		const Style style = this->works.style;
+		if (style == Style::Site) {
+			this->Add(piece::HOUSE_FRAME, f.Moved({-p.width * .18, p.depth * .12, 0}).Turned(this->FacesY(f) ? 0 : Pi), this->c.wall);
+			this->Add(piece::MIXER, f.Moved({p.width * .10, -p.depth * .26, 0}).Turned(.6), this->c.steel);
+			this->Add(piece::PLANKS, f.Moved({p.width * .30, p.depth * .30, 0}).Turned(.1), {1, 1, 1}, {1, 1, .7});
+			this->Add(piece::PLANKS, f.Moved({p.width * .30, p.depth * .10, 0}), {1, 1, 1}, {1, 1, .5});
+			this->Add(piece::STONES, f.Moved({p.width * .32, -p.depth * .16, 0}).Turned(.2), this->works.goods);
+			this->Add(piece::STONES, f.Moved({-p.width * .30, -p.depth * .36, 0}).Turned(-.1), this->works.goods);
+			this->Add(piece::STEEL_STACK, f.Moved({-p.width * .02, -p.depth * .42, 0}));
+			this->Lamp(f, {-p.width * .18, p.depth * .12, 3.5}, 9);
+			return true;
+		}
+		if (style != Style::Port && style != Style::Paper) return false;
+		const int nx = std::max(2, static_cast<int>(p.width / 6)), ny = std::max(1, static_cast<int>(p.depth / 5));
+		for (int i = 0; i < nx; i++) for (int k = 0; k < ny; k++) {
+			const double turn = this->r.Around(.06), high = this->r.In(.75, 1.15);
+			const int pick = this->r.Below(6);
+			if (k == ny / 2 && ny > 2) continue; // A lane.
+			const Frame at = f.Moved({(i + .5 - nx / 2.0) * p.width / nx, (k + .5 - ny / 2.0) * p.depth / ny, .05}).Turned(turn);
+			if (style == Style::Paper) { if (pick < 5) this->Add(piece::PAPER_ROLLS, at); else this->Add(piece::CRATES, at); }
+			else if (pick < 3) this->Add(piece::CARGO, at, Rgb(pick == 0 ? 0x5F8A6A : pick == 1 ? 0xB98458 : 0x5F7FA0), {1, 1, high}); else if (pick == 3) this->Add(piece::STEEL_STACK, at); else if (pick == 4) this->Add(piece::SACKS, at); else this->Add(piece::BARREL, at);
+		}
+		if (style == Style::Port) for (int i = 0; i < 5; i++) this->Add(piece::BOLLARD, f.Moved({(i - 2) * p.width * .22, (this->FacesY(f) ? -1 : 1) * (p.depth / 2 - .7), .05}));
+		return true;
+	}
+
+	/** Hall of stone behind a row of columns. */
+	void House(const WorksPart &p)
+	{
+		constexpr double DEEP = 3.2;
+		Frame f = FrameOf(p);
+		/* The town lies on the side of -y, as the rules turn it. */
+		WorksPart hall = p;
+		hall.depth = p.depth - DEEP;
+		hall.at = f.At({0, DEEP / 2, 0});
+		hall.kind = Part::Office;
+		this->Hall(hall, Walls::Brick, this->c.wall, this->c.cover, false, true);
+		const Frame front = f.Turned(-Pi / 2).Moved({p.depth / 2 - DEEP, 0, 0});
+		this->Add(piece::BANK_FRONT, front, this->c.wall, {1, p.width / 20, 1});
+		this->Lamp(front, {2.6, 0, 3.4}, 12);
+		this->Lamp(front, {3.3, 4.6 * p.width / 20, 2.6}, 8);
+		this->Lamp(front, {3.3, -4.6 * p.width / 20, 2.6}, 8);
+	}
+
 	void Yard(const WorksPart &p)
 	{
 		const Frame f = FrameOf(p);
@@ -473,7 +558,9 @@ public:
 		if (this->works.style == Style::Farm) { this->Paddock(p, f); return; }
 		const int nx = std::max(1, static_cast<int>(std::lround(p.width / 2))), ny = std::max(1, static_cast<int>(std::lround(p.depth / 2)));
 		const V3 size{p.width / nx / 2, p.depth / ny / 2, 1};
+		if (this->works.style == Style::Site) { this->Goods(p, f); return; }
 		for (int i = 0; i < nx; i++) for (int k = 0; k < ny; k++) this->Add(piece::PAVING, f.Moved({(i + .5) * size.x * 2 - p.width / 2, (k + .5) * size.y * 2 - p.depth / 2, .03}), {1, 1, 1}, size);
+		if (this->Goods(p, f)) { this->Add(piece::STREET_LAMP, f.Moved({p.width * .47, p.depth * .46, .03})); this->Lamp(f, {p.width * .47, p.depth * .46, 3.4}, 10); return; }
 		const double a = this->r.In(-.5, .5), b = this->r.In(-.4, .4);
 		if (this->works.style == Style::Food) this->out.moving.push_back({Mover::Way::Swing, {piece::GIANT_CAN, f.Moved({-p.width * .02, p.depth * .18, .03}).Turned(this->FacesY(f) ? Pi / 2 : -Pi / 2), 1, this->c.steel, {1, 1, 1}}, .012, Pi, 0, 0}); // A sign that turns.
 		if (this->works.style == Style::Factory) this->Add(piece::STEEL_STACK, f.Moved({-p.width * .05, p.depth * .15, .05}).Turned(.1));
@@ -565,12 +652,12 @@ public:
 		const V3 dark = this->c.wall * .93;
 		for (const WorksPart &p : this->works.parts) {
 			const Style style = this->works.style;
-			if (p.kind == Part::Headframe || p.kind == Part::Heap || p.kind == Part::Crane || p.kind == Part::Pump || p.kind == Part::Tank || p.kind == Part::Tower || (p.kind == Part::Yard && (this->Wood() || style == Style::Quarry || style == Style::Fishing))) this->Ground(p);
+			if (p.kind == Part::Headframe || p.kind == Part::Heap || p.kind == Part::Crane || p.kind == Part::Pump || p.kind == Part::Tank || p.kind == Part::Tower || (p.kind == Part::Yard && (this->Wood() || style == Style::Quarry || style == Style::Fishing || style == Style::Site))) this->Ground(p);
 			switch (p.kind) {
 				case Part::Hall: this->Hall(p, this->c.hall, this->c.wall, this->c.cover, style != Style::Mill, style == Style::Power || style == Style::Mine || style == Style::Ore || style == Style::Steel); if (style == Style::Sawmill) this->Rollers(p); break;
 				case Part::Barn: this->Hall(p, Walls::Wood, this->c.wall, this->c.cover, false, false); break;
 				case Part::Shed: this->Hall(p, this->c.shed, this->c.shed == Walls::Wood ? this->c.second : this->c.wall, this->c.cover, false, false); break;
-				case Part::Office: if (style == Style::Farm) this->Farmhouse(p); else this->Hall(p, Walls::Brick, this->c.wall, this->c.cover, false, false); break;
+				case Part::Office: if (style == Style::Bank) this->House(p); else if (style == Style::Farm) this->Farmhouse(p); else this->Hall(p, Walls::Brick, this->c.wall, this->c.cover, false, false); break;
 				case Part::Silo: this->Silo(p); break;
 				case Part::Chimney: if (style == Style::Oil) this->Flare(p); else this->Chimney(p, dark); break;
 				case Part::Tower: this->Tower(p); break;
@@ -585,7 +672,7 @@ public:
 				case Part::Tank: this->Tank(p); break;
 				case Part::Pump: this->Pump(p); break;
 				case Part::Crane: this->Crane(p); break;
-				case Part::Heap: if (this->Wood()) this->Add(piece::LOG_STACK, FrameOf(p), {1, 1, 1}, {p.width / 12, p.depth / 6, p.height / 3}); else this->Add(piece::HEAP, FrameOf(p), this->works.goods, {p.width / 18, p.depth / 18, p.height / 7}); break;
+				case Part::Heap: if (this->Wood() || style == Style::Paper) this->Add(piece::LOG_STACK, FrameOf(p), {1, 1, 1}, {p.width / 12, p.depth / 6, p.height / 3}); else this->Add(piece::HEAP, FrameOf(p), this->works.goods, {p.width / 18, p.depth / 18, p.height / 7}); break;
 				case Part::Yard: this->Yard(p); break;
 				default: break; // The other parts come with the other industries.
 			}
@@ -641,7 +728,11 @@ Style StyleOf(Trade trade)
 		case Trade::Steelworks: case Trade::Smelter: return Style::Steel;
 		case Trade::Factory: case Trade::Workshop: return Style::Factory;
 		case Trade::FoodWorks: return Style::Food;
-		case Trade::FishingGround: case Trade::ExportPort: return Style::Fishing;
+		case Trade::FishingGround: return Style::Fishing;
+		case Trade::ExportPort: return Style::Port;
+		case Trade::BuildingYard: return Style::Site;
+		case Trade::Bank: return Style::Bank;
+		case Trade::PaperWorks: case Trade::Printer: return Style::Paper;
 		case Trade::Farm: case Trade::FruitFarm: case Trade::RubberFarm: case Trade::YarnMeadow: return Style::Farm;
 		default: return Style::Mill;
 	}
@@ -665,7 +756,7 @@ V3 GoodsOf(Trade trade)
 bool IsDone(Trade trade)
 {
 	switch (trade) {
-		case Trade::CoalMine: case Trade::PowerStation: case Trade::Farm: case Trade::Mill: case Trade::IronMine: case Trade::CopperMine: case Trade::Quarry: case Trade::Forest: case Trade::Sawmill: case Trade::LumberWorks: case Trade::OilWells: case Trade::Steelworks: case Trade::Smelter: case Trade::Factory: case Trade::Workshop: case Trade::FoodWorks: case Trade::FishingGround: case Trade::Refinery: return true;
+		case Trade::CoalMine: case Trade::PowerStation: case Trade::Farm: case Trade::Mill: case Trade::IronMine: case Trade::CopperMine: case Trade::Quarry: case Trade::Forest: case Trade::Sawmill: case Trade::LumberWorks: case Trade::OilWells: case Trade::Steelworks: case Trade::Smelter: case Trade::Factory: case Trade::Workshop: case Trade::FoodWorks: case Trade::FishingGround: case Trade::Refinery: case Trade::ExportPort: case Trade::BuildingYard: case Trade::Bank: case Trade::PaperWorks: case Trade::Printer: return true;
 		default: return false;
 	}
 }
@@ -768,11 +859,12 @@ std::vector<Placement> SampleWorks(int which, double run)
 {
 	WorksArt w;
 	w.seed = 21 + which;
-	w.style = static_cast<Style>(which);
+	constexpr Style LATER[] = {Style::Steel, Style::Factory, Style::Food, Style::Fishing, Style::Oil, Style::Port, Style::Site, Style::Bank, Style::Paper, Style::Paper};
+	w.style = which < 9 ? static_cast<Style>(which) : LATER[which - 9];
 	if (which == 4) w.goods = GoodsOf(Trade::IronMine);
 	if (which == 5) w.goods = GoodsOf(Trade::Quarry);
 	if (which == 9) w.goods = GoodsOf(Trade::Steelworks);
-	if (which == 13) w.style = Style::Oil;
+	if (which == 15) w.goods = GoodsOf(Trade::BuildingYard);
 	std::vector<Placement> out;
 	switch (which) {
 		case 0: w.parts = {{Part::Headframe, {-20, 2, 0}, 0, 9, 9, 24}, {Part::Hall, {4, 14, 0}, 0, 26, 14, 10}, {Part::Heap, {26, -12, 0}, 0, 18, 18, 7}, {Part::Heap, {5, -18, 0}, .4, 18, 18, 6.4}, {Part::Belt, {13, 0, 0}, 1.2, 24, 3, 9}, {Part::Shed, {-24, 20, 0}, 0, 10, 7, 5}, {Part::Shed, {-14, -16, 0}, Pi / 2, 10, 7, 5.3}, {Part::Chimney, {24, 14, 0}, 0, 4, 4, 26}}; break;
@@ -788,6 +880,11 @@ std::vector<Placement> SampleWorks(int which, double run)
 		case 11: w.parts = {{Part::Hall, {-8, 18, 0}, 0, 34, 18, 10}, {Part::Hall, {-20, -6, 0}, Pi / 2, 34, 18, 10}, {Part::Chimney, {14, 24, 0}, 0, 4, 4, 22}, {Part::Tank, {18, 14, 0}, 0, 8, 8, 10}, {Part::Office, {18, 2, 0}, Pi / 2, 12, 9, 7}, {Part::Yard, {2, -8, 0}, 0, 18, 14, 0}}; break;
 		case 12: w.parts = {{Part::Shed, {-14, 12, 0}, 0, 11, 8, 6}, {Part::Shed, {0, 13, 0}, 0, 11, 8, 6.4}, {Part::Shed, {14, 11, 0}, Pi / 2, 11, 8, 6}, {Part::Yard, {-2, -3, 0}, 0, 20, 12, 0}, {Part::Crane, {13, -8, 0}, 2, 4, 4, 8}}; break;
 		case 13: w.parts = {{Part::Tower, {-22, 14, 0}, 0, 7, 7, 34}, {Part::Tower, {-8, 18, 0}, 0, 7, 7, 32}, {Part::Tower, {6, 16, 0}, 0, 7, 7, 35}, {Part::Tank, {28, 16, 0}, 0, 18, 18, 12}, {Part::Tank, {30, -8, 0}, 0, 18, 18, 12}, {Part::Tank, {8, -12, 0}, 0, 18, 18, 12}, {Part::Chimney, {-36, 24, 0}, 0, 4, 4, 48}, {Part::Hall, {-20, -10, 0}, 0, 26, 14, 9}, {Part::Office, {-42, -2, 0}, Pi / 2, 14, 9, 8}}; break;
+		case 14: w.parts = {{Part::Crane, {-24, -12, 0}, 0, 10, 10, 30}, {Part::Crane, {6, -12, 0}, 0, 10, 10, 31}, {Part::Hall, {-20, 24, 0}, 0, 40, 18, 11}, {Part::Yard, {-6, 4, 0}, 0, 36, 20, 0}, {Part::Silo, {12, 24, 0}, 0, 8, 8, 20}, {Part::Silo, {21, 24, 0}, 0, 8, 8, 20.6}, {Part::Office, {24, 6, 0}, Pi / 2, 12, 9, 9}}; break;
+		case 15: w.parts = {{Part::Yard, {-4, 4, 0}, 0, 34, 24, 0}, {Part::Crane, {8, 21, 0}, -2, 7, 7, 26}, {Part::Shed, {24, 12, 0}, Pi / 2, 14, 9, 6}, {Part::Shed, {-20, 24, 0}, 0, 14, 9, 6}, {Part::Heap, {22, -8, 0}, 0, 10, 10, 4}, {Part::Heap, {10, -15, 0}, 1, 10, 10, 4}, {Part::Office, {-28, 2, 0}, Pi / 2, 10, 8, 6}}; break;
+		case 16: w.parts = {{Part::Office, {0, 6, 0}, 0, 20, 16, 16}}; break;
+		case 17: w.parts = {{Part::Hall, {-10, 20, 0}, 0, 40, 18, 12}, {Part::Hall, {-22, -4, 0}, 0, 40, 18, 12.5}, {Part::Chimney, {18, 26, 0}, 0, 5, 5, 36}, {Part::Tank, {18, 14, 0}, 0, 9, 9, 9}, {Part::Tank, {28, 14, 0}, 0, 9, 9, 9.3}, {Part::Heap, {12, -6, 0}, 0, 14, 7, 4}, {Part::Heap, {12, -16, 0}, .1, 14, 7, 4}, {Part::Office, {28, 0, 0}, Pi / 2, 12, 9, 7}}; break;
+		case 18: w.parts = {{Part::Hall, {-6, 14, 0}, 0, 38, 20, 11}, {Part::Office, {22, 4, 0}, Pi / 2, 18, 10, 13}, {Part::Chimney, {19, 24, 0}, 0, 4, 4, 20}, {Part::Yard, {0, -7, 0}, 0, 14, 12, 0}}; break;
 		default: w.parts = {{Part::Hall, {0, 8, 0}, 0, 26, 15, 17}, {Part::Silo, {18, 13, 0}, 0, 7, 7, 18}, {Part::Silo, {18, 5, 0}, 0, 7, 7, 18.6}, {Part::Silo, {26, 9, 0}, 0, 7, 7, 17.5}, {Part::Chimney, {-17, 13, 0}, 0, 4, 4, 24}, {Part::Shed, {-18, -8, 0}, Pi / 2, 12, 8, 5}, {Part::Yard, {2, -8, 0}, 0, 14, 10, 0}}; break;
 	}
 	const WorksLook look = BuildWorks(w);

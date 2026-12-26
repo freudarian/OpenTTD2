@@ -283,6 +283,7 @@ Piece PieceAt(int i)
 		"Tank", "Tank_Small", "Pumpjack", "Pumpjack_Beam", "Pumpjack_Crank", "Crane_Foot", "Crane_Mast", "Crane_Top", "Derrick", "Derrick_Top",
 		"Log_Stack", "Planks", "Rollers", "Log", "Saw_Bench", "Rock_Face", "Stones", "Worn_Ground", "Timber_Cart",
 		"Saw_Tooth", "Furnace", "Skip", "Column_Foot", "Column_Ring", "Column_Top", "Pipes", "Flare_Top", "Giant_Can", "Boat", "Net_Rack", "Fish_Boxes", "Steel_Stack",
+		"Port_Legs", "Bollard", "Cargo", "Tower_Jib", "House_Frame", "Mixer", "Bank_Front", "Paper_Rolls", "Roof_Vent",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
@@ -322,6 +323,7 @@ int DetailOf(int i)
 	if (i < piece::WINDOW) return 0;
 	if (i == piece::DORMER || (i >= piece::CHIMNEY && i < piece::VANE) || (i >= piece::OAK && i < piece::HAZEL)) return 1;
 	if ((i >= piece::CANOPY && i <= piece::CANOPY_SLIM_POSTS) || i == piece::STAIRS || i == piece::FOOTBRIDGE || (i >= piece::BEECH && i < piece::BRICK_BLANK)) return 1;
+	if (i >= piece::PORT_LEGS) return i == piece::BOLLARD || i == piece::MIXER || i == piece::PAPER_ROLLS || i == piece::ROOF_VENT ? 3 : 1;
 	if (i >= piece::SAW_TOOTH) return i <= piece::FURNACE ? 0 : i >= piece::BOAT ? 3 : 1;
 	if (i >= piece::TANK) return i == piece::ROLLERS || i == piece::LOG || i == piece::SAW_BENCH || i == piece::PLANKS || i == piece::STONES || i == piece::TIMBER_CART ? 3 : 1;
 	if (i >= piece::TRUSS) return i == piece::RAIL_PLAIN || i == piece::RAIL_TIMBER || i == piece::HANGER || (i >= piece::MAST && i <= piece::WIRE) ? 1 : 0;
