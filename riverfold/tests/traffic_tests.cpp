@@ -493,10 +493,11 @@ TEST(traffic, TheSmallUfo)
 
 TEST(traffic, TrucksForEachClimate)
 {
-	for (Climate climate : {Climate::Temperate, Climate::Arctic, Climate::Tropic}) {
+	for (Climate climate : {Climate::Temperate, Climate::Arctic, Climate::Tropic, Climate::Toyland}) {
 		MapSettings settings;
 		settings.climate = climate;
 		const World w(1, GameMode::Creative, {4, 4}, settings);
+		CHECK(w.CanBuyModel(VehicleKind::RobinBus, FIRST_COMPANY) == (climate != Climate::Toyland));
 		/* Each cargo that is there can go by road, and nothing else can. */
 		std::array<bool, CARGO_TYPES> road{};
 		for (size_t i = 0; i < VEHICLE_KINDS; i++) {
@@ -506,6 +507,7 @@ TEST(traffic, TrucksForEachClimate)
 		for (size_t i = 0; i < CARGO_TYPES; i++) CHECK(road[i] == ((ClimatesWith(static_cast<CargoType>(i)) & ClimateBit(climate)) != 0));
 	}
 	CHECK(IsRoadVehicle(VehicleKind::WaterTruck3) && !IsRoadVehicle(VehicleKind::WaterTanker) && !IsRoadVehicle(VehicleKind::Raven));
+	CHECK(GetVehicleSpec(VehicleKind::BubbleTruck3).cargo == CargoType::Bubbles && GetVehicleSpec(VehicleKind::ToyTruck1).cargo == CargoType::Toys);
 	CHECK(GetVehicleSpec(VehicleKind::GoldTruck1).cargo == CargoType::Gold && GetVehicleSpec(VehicleKind::WaterTruck3).cargo == CargoType::Water);
 }
 

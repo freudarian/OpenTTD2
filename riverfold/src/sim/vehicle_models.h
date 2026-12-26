@@ -44,13 +44,19 @@ enum class VehicleKind : uint8_t {
 	/* Trucks for the other climates. */
 	GoldTruck1, GoldTruck2, GoldTruck3, MaizeTruck1, MaizeTruck2, MaizeTruck3, FruitTruck1, FruitTruck2, FruitTruck3, RubberTruck1, RubberTruck2, RubberTruck3,
 	CopperOreTruck1, CopperOreTruck2, CopperOreTruck3, DiamondTruck1, DiamondTruck2, DiamondTruck3, WaterTruck1, WaterTruck2, WaterTruck3,
+	/* Buses and trucks of toyland. */
+	DucklingBus, GoslingBus, CygnetBus,
+	SugarTruck1, SugarTruck2, SugarTruck3, ColaTruck1, ColaTruck2, ColaTruck3, CandyflossTruck1, CandyflossTruck2, CandyflossTruck3,
+	ToffeeTruck1, ToffeeTruck2, ToffeeTruck3, ToyTruck1, ToyTruck2, ToyTruck3, CandyTruck1, CandyTruck2, CandyTruck3,
+	BatteryTruck1, BatteryTruck2, BatteryTruck3, FizzyDrinkTruck1, FizzyDrinkTruck2, FizzyDrinkTruck3, PlasticTruck1, PlasticTruck2, PlasticTruck3,
+	BubbleTruck1, BubbleTruck2, BubbleTruck3,
 	End
 };
 
 constexpr size_t VEHICLE_KINDS = static_cast<size_t>(VehicleKind::End);
 constexpr VehicleKind FIRST_ROAD_KIND = VehicleKind::RobinBus;
 constexpr VehicleKind AFTER_ROAD_KINDS = VehicleKind::Raven; ///< Trains again.
-constexpr VehicleKind FIRST_LATER_TRUCK = VehicleKind::GoldTruck1, LAST_LATER_TRUCK = VehicleKind::WaterTruck3;
+constexpr VehicleKind FIRST_LATER_TRUCK = VehicleKind::GoldTruck1, LAST_LATER_TRUCK = VehicleKind::BubbleTruck3;
 
 constexpr uint8_t ClimateBit(Climate climate) { return static_cast<uint8_t>(1 << static_cast<uint8_t>(climate)); }
 

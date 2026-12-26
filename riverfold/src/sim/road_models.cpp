@@ -21,6 +21,14 @@ static constexpr VehicleSpec RoadVehicleSpec(const char *name, CargoType cargo, 
 	return {name, length, length * 0.55, tonnes * 1000, cargo, capacity, horsepower * 746, tonnes * 1000 * 9.81 * 0.3, 14000 * cost / 256 * 12, Traction::Diesel, speed, 1600 * running / 256, year, lifespan, sold_for, ClimatesWith(cargo)};
 }
 
+/** Toyland has its own buses. */
+static constexpr VehicleSpec BusSpec(const char *name, uint8_t climates, int year, uint32_t sold_for, double length, double speed, uint32_t capacity, double tonnes, double horsepower, int64_t cost, int64_t running, uint32_t lifespan = 15)
+{
+	VehicleSpec spec = RoadVehicleSpec(name, CargoType::Passengers, year, sold_for, length, speed, capacity, tonnes, horsepower, cost, running, lifespan);
+	spec.climates = climates;
+	return spec;
+}
+
 /** Three generations of trucks for one cargo. */
 #define TRUCKS(first, second, third, cargo, load1, load2, load3, cost1, cost2, cost3, year2, year3) \
 	RoadVehicleSpec(first, cargo, 1935, 55, 7.5, 48, load1, 9.5, 120, cost1, 90), \
@@ -29,11 +37,12 @@ static constexpr VehicleSpec RoadVehicleSpec(const char *name, CargoType cargo, 
 
 const VehicleSpec &GetRoadVehicleSpec(VehicleKind kind)
 {
+	constexpr uint8_t TOYLAND = ClimateBit(Climate::Toyland), ORDINARY = ClimatesWith(CargoType::Passengers) & ~TOYLAND;
 	static constexpr VehicleSpec specs[] = {
-		RoadVehicleSpec("Robin bus", CargoType::Passengers, 1929, 40, 8.5, 56, 31, 10.5, 90, 120, 91, 12),
-		RoadVehicleSpec("Linnet bus", CargoType::Passengers, 1964, 30, 10, 88, 35, 15, 120, 140, 128),
-		RoadVehicleSpec("Starling bus", CargoType::Passengers, 1986, 40, 11, 112, 37, 17.5, 150, 150, 178),
-		RoadVehicleSpec("Oriole coach", CargoType::Passengers, 2008, 80, 12, 127, 40, 25, 250, 160, 240),
+		BusSpec("Robin bus", ORDINARY, 1929, 40, 8.5, 56, 31, 10.5, 90, 120, 91, 12),
+		BusSpec("Linnet bus", ORDINARY, 1964, 30, 10, 88, 35, 15, 120, 140, 128),
+		BusSpec("Starling bus", ORDINARY, 1986, 40, 11, 112, 37, 17.5, 150, 150, 178),
+		BusSpec("Oriole coach", ORDINARY, 2008, 80, 12, 127, 40, 25, 250, 160, 240),
 		TRUCKS("Badger coal truck", "Marten coal truck", "Otter coal truck", CargoType::Coal, 20, 25, 28, 108, 128, 138, 1975, 2013),
 		TRUCKS("Badger mail truck", "Marten mail truck", "Otter mail truck", CargoType::Mail, 22, 28, 30, 115, 135, 145, 1979, 2018),
 		TRUCKS("Badger oil truck", "Marten oil truck", "Otter oil truck", CargoType::Oil, 21, 25, 27, 110, 140, 150, 1973, 2005),
@@ -54,6 +63,19 @@ const VehicleSpec &GetRoadVehicleSpec(VehicleKind kind)
 		TRUCKS("Badger copper ore truck", "Marten copper ore truck", "Otter copper ore truck", CargoType::CopperOre, 22, 25, 27, 121, 140, 150, 1977, 2011),
 		TRUCKS("Badger diamond truck", "Marten diamond truck", "Otter diamond truck", CargoType::Diamonds, 12, 15, 16, 145, 170, 180, 1981, 2012),
 		TRUCKS("Badger water tanker", "Marten water tanker", "Otter water tanker", CargoType::Water, 21, 25, 27, 111, 141, 151, 1977, 2011),
+		BusSpec("Duckling bus", TOYLAND, 1945, 40, 8.5, 56, 30, 10.5, 90, 120, 91),
+		BusSpec("Gosling bus", TOYLAND, 1972, 40, 10, 96, 35, 15, 150, 140, 171),
+		BusSpec("Cygnet bus", TOYLAND, 2010, 80, 11.5, 120, 38, 22.5, 250, 160, 240),
+		TRUCKS("Badger sugar truck", "Marten sugar truck", "Otter sugar truck", CargoType::Sugar, 17, 19, 22, 117, 147, 157, 1974, 2011),
+		TRUCKS("Badger cola tanker", "Marten cola tanker", "Otter cola tanker", CargoType::Cola, 17, 19, 22, 117, 147, 157, 1975, 2012),
+		TRUCKS("Badger candyfloss truck", "Marten candyfloss truck", "Otter candyfloss truck", CargoType::Candyfloss, 17, 19, 22, 117, 147, 157, 1976, 2013),
+		TRUCKS("Badger toffee truck", "Marten toffee truck", "Otter toffee truck", CargoType::Toffee, 17, 19, 22, 117, 147, 157, 1977, 2014),
+		TRUCKS("Badger toy truck", "Marten toy truck", "Otter toy truck", CargoType::Toys, 17, 19, 22, 117, 147, 157, 1978, 2015),
+		TRUCKS("Badger sweets truck", "Marten sweets truck", "Otter sweets truck", CargoType::Candy, 17, 19, 22, 117, 147, 157, 1979, 2016),
+		TRUCKS("Badger battery truck", "Marten battery truck", "Otter battery truck", CargoType::Batteries, 17, 19, 22, 117, 147, 157, 1974, 2017),
+		TRUCKS("Badger fizzy drink truck", "Marten fizzy drink truck", "Otter fizzy drink truck", CargoType::FizzyDrinks, 17, 19, 22, 117, 147, 157, 1975, 2018),
+		TRUCKS("Badger plastic truck", "Marten plastic truck", "Otter plastic truck", CargoType::Plastic, 17, 19, 22, 117, 147, 157, 1976, 2010),
+		TRUCKS("Badger bubble truck", "Marten bubble truck", "Otter bubble truck", CargoType::Bubbles, 17, 19, 22, 117, 147, 157, 1977, 2010),
 	};
 	constexpr size_t FIRST = static_cast<size_t>(FIRST_ROAD_KIND), LATER = static_cast<size_t>(FIRST_LATER_TRUCK);
 	constexpr size_t COUNT = static_cast<size_t>(AFTER_ROAD_KINDS) - FIRST;
