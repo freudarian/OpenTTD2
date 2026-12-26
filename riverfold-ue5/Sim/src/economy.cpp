@@ -353,6 +353,8 @@ uint32_t Economy::OpenAnywhere(Works kind, Outside &outside, int attempts, int d
 	return 0;
 }
 
+uint32_t Economy::Begin(Works kind, Vec2 p, Outside &outside) { return this->OpenNear(kind, p, outside, 0); }
+
 void Economy::Populate(Outside &outside)
 {
 	std::vector<bool> skip(WORKS, false);
@@ -429,7 +431,12 @@ void Economy::Work(Industry &i, Outside &outside)
 			can = std::min(can, room);
 			if (room < 1) i.blocked |= uint8_t(1 << s);
 		}
-		if (i.kind == Works::LumberWorks) can = std::min(can, i.trees / tune::TREES_EACH);
+		bool real = false; // Trees of the world itself.
+		if (i.kind == Works::LumberWorks) {
+			if (can > 0 && wish > 0) if (int felled = outside.Fell(i.site->Middle(), tune::TREES_AROUND, std::min(can, wish) * tune::TREES_EACH); felled >= 0) { i.trees = felled; real = true; }
+			/* Between two rounds the last number tells whether there are trees. */
+			if (wish > 0) can = std::min(can, i.trees / tune::TREES_EACH); else if (i.trees < tune::TREES_EACH) can = 0;
+		}
 		works |= can > 0;
 		can = std::min(can, wish);
 		for (Recipe::Flow f : recipe.in) if (f.amount) { int s = slots.In(f.kind); i.in[s] -= can * f.amount; i.now.used[s] += can * f.amount; }
@@ -440,7 +447,7 @@ void Economy::Work(Industry &i, Outside &outside)
 			could[s] += (producer ? wish : can) * f.amount;
 			this->made[int(f.kind)] += can * f.amount;
 		}
-		if (i.kind == Works::LumberWorks) i.trees -= can * tune::TREES_EACH;
+		if (i.kind == Works::LumberWorks && !real) i.trees = std::max(0, i.trees - can * tune::TREES_EACH);
 	}
 	if (works) i.state = WorkState::Working;
 	else if (i.blocked) i.state = producer && this->clock.day - i.last_taken > tune::AWAKE_DAYS ? WorkState::Resting : WorkState::Full;

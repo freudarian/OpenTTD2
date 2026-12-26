@@ -47,6 +47,7 @@ constexpr int SEARCH_CHANCE = 55;         ///< Per cent of the searches that fin
 
 /* Trees around a lumber works. */
 constexpr int TREES_EACH = 2;             ///< Trees for one unit of planks.
+constexpr double TREES_AROUND = 330;       ///< Metres: about 1,000 trees in a dense wood.
 constexpr int TREES_BACK = 40;            ///< One in so many of the missing trees grows back in a year, if some are left.
 
 /* Companies. */

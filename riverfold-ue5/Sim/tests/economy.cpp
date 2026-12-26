@@ -2,6 +2,7 @@
 // rv_economy PART runs one part. The parts are in main().
 #include "rv/economy.h"
 #include "rv/tuning.h"
+#include "rv/woods.h"
 #include "rv/world.h"
 #include <chrono>
 #include <cstdio>
@@ -26,6 +27,8 @@ struct Town : Outside {
 	std::vector<TownSpot> towns;
 	std::vector<uint8_t> closed;
 	int changed = 0;
+	std::shared_ptr<Woods> woods;
+	int Fell(Vec2 p, double radius, int most) override { return woods ? woods->Fell(p, radius, most, true) : -1; }
 	std::shared_ptr<const MapPlan> map; ///< In place of the first region.
 	Network none;
 	std::vector<House> no_houses;
@@ -258,6 +261,51 @@ static void TestPlaces()
 		for (int o = 0; o < CARGOS; o++) { bool made = false, taken = TownTakes(Cargo(o)); for (auto &[id, i] : e.industries) { made |= SlotsOf(i.kind).Out(Cargo(o)) >= 0; taken |= SlotsOf(i.kind).In(Cargo(o)) >= 0; } if (made && !taken) alone += std::string(" ") + SpecOf(Cargo(o)).name; }
 		Check(alone.empty(), "somebody takes everything that is made" + alone);
 		Check(e.industries.size() * 10 >= t.map->Sites().size() * 8 && links >= 2, "a new map has industries with chains", links);
+	}
+	{
+		/* The first map teaches grain from the farm to the mill. */
+		FirstMap first = TheRiverBend();
+		Town t;
+		t.map = MapPlan::Make(first.choices, Serial);
+		t.towns = TownsOf(*t.map);
+		Economy e(1, Settings(), {-16000, -16000, 16000, 16000});
+		uint32_t farm = e.Begin(Works::Farm, first.farm, t), mill = e.Begin(Works::Mill, first.mill, t), port = e.Begin(Works::ExportPort, first.port, t);
+		Check(farm && mill && port, "The River Bend has its farm, mill and port", farm * 100 + mill * 10 + port);
+		e.Populate(t);
+		if (farm && mill) Check((e.industries.at(farm).site->Middle() - first.farm).Length() < 200 && (e.industries.at(mill).site->Middle() - first.mill).Length() < 200, "close to where the map wants them: " + e.industries.at(farm).name + ", " + e.industries.at(mill).name);
+	}
+	{
+		/* A lumber works in the south uses the real trees, and new trees keep it going. */
+		MapChoices choices;
+		choices.seed = 50; choices.climate = Climate::South;
+		Town t;
+		t.map = MapPlan::Make(choices, Serial);
+		t.towns = TownsOf(*t.map);
+		t.woods = std::make_shared<Woods>(t.map);
+		Settings s = Quiet();
+		s[Setting::Climate] = int(Climate::South); s[Setting::Industries] = 100;
+		Economy e(10, s, {-4000, -4000, 4000, 4000});
+		e.Populate(t);
+		auto works = std::find_if(e.industries.begin(), e.industries.end(), [](const auto &i) { return i.second.kind == Works::LumberWorks; });
+		Check(works != e.industries.end(), "a lumber works in the south");
+		if (works != e.industries.end()) {
+			const Industry &i = works->second;
+			Vec2 p = i.site->Middle();
+			t.stations[1] = {1, 1, 0, 0, 1000, {i.id}, {}};
+			int before = t.woods->Count(p, tune::TREES_AROUND, true), made = 0;
+			for (int n = 0; n < YEAR; n++) e.Step(t);
+			for (const Industry::Month &m : i.past) made += m.made[0]; // There can be others, so not the sum of all.
+			made += i.now.made[0];
+			int after = t.woods->Count(p, tune::TREES_AROUND, true);
+			Check(before - after == made * tune::TREES_EACH && made > 100, "it fells the trees around it", before - after);
+			t.woods->Fell(p, 400);
+			for (int n = 0; n < 5000; n++) e.Step(t);
+			Check(i.state == WorkState::Waiting && e.StatusOf(i).find("no trees") != std::string::npos, e.StatusOf(i));
+			t.woods->Plant(p, 300, TreeKind::Mix, 100, [](Vec2) { return true; });
+			t.woods->month += Woods::GROWN + 1;
+			for (int n = 0; n < 2000; n++) e.Step(t);
+			Check(i.state == WorkState::Working, "after planting and waiting it works again");
+		}
 	}
 	/* A company chooses a place. */
 	Town t;

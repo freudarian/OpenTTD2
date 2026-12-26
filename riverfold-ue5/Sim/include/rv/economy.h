@@ -109,6 +109,8 @@ public:
 	virtual void Claims(const Party &, Cargo, std::vector<Claim> &) const {}
 	/** Cargo comes to a station. Choose a destination here for people and mail. */
 	virtual void Arrive(uint32_t /*station*/, Packet) {}
+	/** A lumber works fells trees: gives how many there were, at most @p most. -1: the world has no trees of its own yet. */
+	virtual int Fell(Vec2 /*middle*/, double /*radius*/, int /*most*/) { return -1; }
 	virtual Facts FactsOf(uint8_t /*company*/) const { return {}; }
 	/** Everything of one company now belongs to another. */
 	virtual void Merged(uint8_t /*from*/, uint8_t /*to*/) {}
@@ -181,6 +183,7 @@ public:
 
 	Economy(uint64_t seed, const Settings &settings, const Area &area);
 	void Populate(Outside &outside);         ///< Puts industries on a new map. Towns must be there already.
+	uint32_t Begin(Works kind, Vec2 p, Outside &outside); ///< One at a chosen place, or close to it, before Populate. For made maps. 0: no room.
 	Answer Do(uint8_t company, const EconomyCommand &command, Outside &outside);
 	void Step(Outside &outside);
 	uint64_t Digest() const;

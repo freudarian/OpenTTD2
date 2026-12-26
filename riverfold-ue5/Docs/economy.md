@@ -15,7 +15,7 @@
 
 ## Joining it with the world
 
-1. `World` gets a member `Economy economy`. At the start: towns first, then `economy.Populate(outside)`. The setting `Climate` must be the same as in `MapChoices`.
+1. `World` gets a member `Economy economy`. At the start: towns with their streets first (a bank needs a street), then `economy.Populate(outside)`. For `TheRiverBend()`: before it `Begin(Works::Farm, first.farm, outside)`, and the same for `Mill` and `ExportPort`. The setting `Climate` must be the same as in `MapChoices`.
 2. `Command` gets `EconomyCommand`. `World::Do` passes it to `economy.Do(company, command, outside)`. The number is the company, not the player: several people can run one company.
 3. `World::Step` calls `economy.Step(outside)` once. `World::Digest` adds `economy.Digest()`.
 4. `World::spent` goes away. Before building: `CannotPay(company, price)`. After it: `Post(company, Row::Building, -price)`. Undo posts the same sum back. Prices for the preview: `Cost(base)`.
@@ -23,6 +23,8 @@
 6. `MakePlan` must refuse roads and tracks through `Sites()` (`WorksSite::Distance(p)` is 0 inside) and headquarters. Fields are no obstacle: `FieldsOf` leaves out what a road, track or house has taken.
 7. `Outside::SiteChanged` says that an industry or headquarters came, opened or went. For a new one: `land.Shape(PadsOf(site), ...)`. When land is released beside a road that goes, the pads must be among the corridors, or brushes could dig under a building.
 8. In Unreal the new files of `Sim/src` need a file each that includes them, like `SimNetwork.cpp`: `cargo`, `industry`, `company`, `economy`, `finance`, and the `map_` files.
+
+9. `Outside::Fell` gives the lumber works of the south the trees of `rv::Woods`: `woods.Fell(middle, radius, most, true)`.
 
 `Outside::Here()` gives land, roads, houses and towns. With a map from `MapPlan`, set `Place::map` too. `Place::land` can be null as long as `Terrain` doesn't stand on that map.
 
@@ -51,7 +53,7 @@ Ratings, loading times, routes and the choice of destinations belong to stations
 - A year lasts 15 minutes. The money clock always runs at this speed. The calendar can run slower or stand still.
 - The first line: 5 km of track, three trains and two stations cost about 6.5 million of the 9 million that a company starts with. It pays back the loan in about six years. A line of 700 m loses money.
 - What a poor station leaves behind stays in the store of the industry. When the store is full, a mine stops. So a bad rating means less production, not heaps of lost coal.
-- A mine without transport shrinks and closes after 25 years or later, always a year after a warning. With at least half of its cargo carried away it never closes.
+- A mine without transport shrinks and closes after 20 to 30 years or later, always a year after a warning. With at least half of its cargo carried away it never closes.
 - New factories close after about eight years without supplies, but never the last one of its kind.
 - A company is for sale after 12 months in debt and closes after 15. Warnings come after 3, 6 and 9.
 - Only own money can be given away, not borrowed money.
