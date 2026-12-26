@@ -12,6 +12,7 @@
 #include "sim/map_plan.h"
 #include "sim/planner.h"
 #include "sim/save.h"
+#include "sim/town.h"
 #include "sim/town_names.h"
 #include "sim/world.h"
 
@@ -319,4 +320,30 @@ TEST(generation, BridgesStayAboveHighRivers)
 		crossings++;
 	}
 	CHECK(crossings > 0);
+}
+
+TEST(generation, TownsGetStreetsAndHouses)
+{
+	World w(3, GameMode::Company, {8, 8}, MapSettings{});
+	const std::vector<TownSite> &sites = w.GetLand().Towns();
+	const auto start = std::chrono::steady_clock::now();
+	w.FoundTowns(PlaceTowns(w));
+	std::printf("    %d of %d towns with %d houses in %.0f ms\n", static_cast<int>(w.Towns().size()), static_cast<int>(sites.size()), static_cast<int>(w.Houses().size()), Milliseconds(start));
+	CHECK(w.Towns().size() * 20 >= sites.size() * 19);
+	uint32_t most = 0, least = UINT32_MAX;
+	for (const auto &[id, t] : w.Towns()) {
+		most = std::max(most, t.population);
+		least = std::min(least, t.population);
+	}
+	CHECK(most > 3000 && least < 300);
+	for (const auto &[id, h] : w.Houses()) CHECK(!w.IsRiver(h.pos));
+	std::string error;
+	const auto loaded = UnpackWorld(PackWorld(w), error);
+	REQUIRE(loaded != nullptr);
+	CHECK(loaded->Hash() == w.Hash());
+	for (int i = 0; i < 100; i++) {
+		w.Tick();
+		loaded->Tick();
+	}
+	CHECK(loaded->Hash() == w.Hash());
 }

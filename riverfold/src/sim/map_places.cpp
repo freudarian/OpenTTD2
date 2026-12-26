@@ -191,7 +191,7 @@ void MapPlan::PlaceTowns()
 		}
 		if (!best) continue;
 
-		TownSite town{"", *best, wish.size, wish.city, radius, static_cast<uint32_t>(houses * (20 + 0.3 * houses))};
+		TownSite town{"", *best, wish.size, wish.city, radius, static_cast<uint32_t>(houses * std::min(85, 35 + 2 * houses))};
 		const bool sea = this->IsNearSea(*best, 900 + radius), water = this->to_water[this->NodeNear(*best)] < radius + 250;
 		for (int tries = 0; tries < 2000; tries++) {
 			town.name = MakeTownName(this->settings.town_names, static_cast<uint32_t>(dice.Next() * 4294967295.0));
