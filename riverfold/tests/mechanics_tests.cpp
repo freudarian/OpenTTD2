@@ -9,6 +9,7 @@
 /** @file mechanics_tests.cpp Tests of industries, news, money and subsidies over the years. */
 
 #include "sim/industry_sites.h"
+#include "sim/map_plan.h"
 #include "sim/save.h"
 #include "sim/save_mechanics.h"
 #include "sim/world.h"
@@ -411,5 +412,20 @@ TEST(mechanics, old_trains_are_renewed)
 		if (GetNewsGroup(n, 1) == NewsGroup::Advice || GetNewsGroup(n, 1) == NewsGroup::NewVehicles) std::printf("    %d: %s\n", DateOf(n.tick).year, NewsText(w, n).c_str());
 	}
 	CHECK(IsLedgerRight(w));
+	CheckSave(w);
+}
+
+TEST(mechanics, industries_change_on_a_generated_map)
+{
+	World w(9, GameMode::Company, {8, 8}, MapSettings{});
+	const size_t before = w.CountIndustries();
+	const size_t listed = w.Industries().size();
+	Pass(w, 10ull * calendar::YEAR);
+	for (size_t i = listed; i < w.Industries().size(); i++) {
+		const Industry &industry = w.Industries()[i];
+		if (!industry.closed) CHECK(w.GetLand().Plan()->SiteScore(industry.kind, industry.pos).has_value());
+	}
+	std::printf("    %zu industries became %u, %zu opened, %zu subsidies\n", before, w.CountIndustries(), w.Industries().size() - listed, w.Subsidies().size());
+	CHECK(w.Industries().size() > listed);
 	CheckSave(w);
 }
