@@ -20,6 +20,18 @@ static std::string AnIndustry(IndustryKind kind)
 	return name;
 }
 
+/** Names of the kinds of cargo with a bit in a number, as in "coal, oil and steel". */
+static std::string CargoList(uint32_t cargoes)
+{
+	std::string list;
+	for (size_t i = 0; i < CARGO_TYPES; i++) {
+		if ((cargoes >> i & 1) == 0) continue;
+		cargoes &= ~(1u << i);
+		list += (list.empty() ? "" : cargoes == 0 ? " and " : ", ") + std::string(GetCargoSpec(static_cast<CargoType>(i)).name);
+	}
+	return list;
+}
+
 static std::string Capital(std::string text)
 {
 	if (!text.empty() && text[0] >= 'a' && text[0] <= 'z') text[0] = static_cast<char>(text[0] + 'A' - 'a');
@@ -82,6 +94,9 @@ std::string NewsText(const World &world, const NewsItem &item)
 		case NewsType::SubsidyWithdrawn: return "The offer of a subsidy for " + cargo + " from " + item.place + " to " + item.place2 + " has ended.";
 		case NewsType::SubsidyEnds: return "The subsidy for " + cargo + " from " + item.place + " to " + item.place2 + " has ended.";
 		case NewsType::MoneyGiven: return company + " gives " + MoneyText(item.amount) + " to " + name(item.other) + ".";
+		case NewsType::TrainLosesMoney: return item.place + " of " + company + " lost " + MoneyText(-item.amount) + " last year.";
+		case NewsType::NowAccepts: return item.place + " now takes " + CargoList(static_cast<uint32_t>(item.value)) + ".";
+		case NewsType::NoLongerAccepts: return item.place + " no longer takes " + CargoList(static_cast<uint32_t>(item.value)) + ".";
 		default: return {};
 	}
 }
@@ -93,6 +108,7 @@ NewsGroup GetNewsGroup(const NewsItem &item, uint8_t viewer)
 		case NewsType::FirstTrain: return item.company == viewer ? NewsGroup::ArrivalOwn : NewsGroup::ArrivalOther;
 		case NewsType::FirstDelivery: return NewsGroup::General;
 		case NewsType::NoRoute:
+		case NewsType::TrainLosesMoney:
 		case NewsType::InDebt: return NewsGroup::Advice;
 		case NewsType::IndustryOpens: return NewsGroup::IndustryOpen;
 		case NewsType::IndustryCloses: return own ? NewsGroup::IndustryCloseOwn : item.served != 0 ? NewsGroup::IndustryCloseOther : NewsGroup::IndustryCloseNobody;
@@ -103,6 +119,8 @@ NewsGroup GetNewsGroup(const NewsItem &item, uint8_t viewer)
 		case NewsType::ProductionDown:
 		case NewsType::ProductionDoubles:
 		case NewsType::ProductionHalves: return own ? NewsGroup::IndustryOwn : item.served != 0 ? NewsGroup::IndustryOther : NewsGroup::IndustryNobody;
+		case NewsType::NowAccepts:
+		case NewsType::NoLongerAccepts: return NewsGroup::Acceptance;
 		case NewsType::RecessionStarts:
 		case NewsType::RecessionEnds: return NewsGroup::Economy;
 		case NewsType::SubsidyOffered:

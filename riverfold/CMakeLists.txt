@@ -40,6 +40,8 @@ add_library(riverfold_sim STATIC
     src/sim/save_mechanics.h
     src/sim/settings.cpp
     src/sim/settings.h
+    src/sim/subsidy.cpp
+    src/sim/subsidy.h
     src/sim/terrain.cpp
     src/sim/terrain.h
     src/sim/town_names.cpp

@@ -86,6 +86,8 @@ World::World(uint32_t seed, GameMode mode, std::shared_ptr<const Land> new_land)
 	locks(static_cast<size_t>(land->BlocksX()) * land->BlocksZ())
 {
 	this->companies.push_back({"River Bend Railway", START_MONEY});
+	this->companies[0].loan = START_MONEY;
+	this->economy.months_to_change += static_cast<int32_t>(seed % 256);
 	this->buildings = this->land->Buildings();
 	this->LockBuildings();
 	for (const IndustrySite &site : this->land->Industries()) {
@@ -228,7 +230,6 @@ void World::ApplyEdit(const Edit &edit, bool forward)
 			for (const CargoPacket &p : c.packets) this->wasted[p.cargo] += p.amount;
 		}
 		this->facilities.erase(id);
-		this->DeleteNewsAbout(NewsLinkKind::Station, id);
 	}
 	for (const auto &[id, f] : forward ? edit.added_facilities : edit.removed_facilities) {
 		this->facilities.emplace(id, f);
@@ -311,7 +312,7 @@ bool World::LinesAreShared() const
 
 CommandResult World::Execute(const Command &command, CompanyID company)
 {
-	if ((company == 0 || company > this->companies.size()) && !std::holds_alternative<FoundCompany>(command)) return {"This company does not exist."};
+	if (!this->HasCompany(company) && !std::holds_alternative<FoundCompany>(command)) return {"This company does not exist."};
 	return std::visit([this, company](const auto &c) { return this->Run(c, company); }, command);
 }
 
@@ -395,7 +396,7 @@ CommandResult World::Run(const DemolishTrack &command, CompanyID company)
 	edit.company = company;
 	edit.removed.emplace(command.section, *section);
 	if (this->Blocked(edit, true)) return {"A train is on this track. Move or remove it first."};
-	const Money cost = this->mode == GameMode::Creative ? 0 : static_cast<Money>(std::llround(section->alignment.Length() * rules::DEMOLITION_PER_METRE));
+	const Money cost = this->mode == GameMode::Creative ? 0 : this->Inflated(static_cast<Money>(std::llround(section->alignment.Length() * rules::DEMOLITION_PER_METRE)));
 	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
 	edit.cost = cost;
 	this->Commit(std::move(edit));

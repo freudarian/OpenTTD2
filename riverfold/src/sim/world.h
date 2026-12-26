@@ -13,6 +13,7 @@
 #include "finance.h"
 #include "planner.h"
 #include "settings.h"
+#include "subsidy.h"
 #include "terrain.h"
 #include "train.h"
 
@@ -54,7 +55,15 @@ struct SellTrain { TrainID train; };
 struct SetOrders { TrainID train; std::vector<Order> orders; };
 struct SkipOrder { TrainID train; };
 struct SendToDepot { TrainID train; };
-struct FoundCompany { std::string name; };
+struct FoundCompany { std::string name; bool computer = false; };
+struct BorrowMoney { LoanChoice choice = LoanChoice::Step; Money amount = 0; };
+struct RepayMoney { LoanChoice choice = LoanChoice::Step; Money amount = 0; };
+struct GiveMoney { CompanyID to; Money amount; };
+struct RenameCompany { std::string name; };
+struct RenamePresident { std::string name; };
+struct SetCompanyColour { uint8_t colour; };
+struct BuildHeadquarters { Vec2 pos; double heading; }; ///< The first time is free. Moving costs 1% of the value of the company.
+struct BuyCompany { CompanyID company; bool hostile = false; }; ///< Hostile: buy a healthy company of the computer.
 struct BuildIndustry { IndustryKind kind; Vec2 pos; double heading; };
 struct ProspectIndustry { IndustryKind kind; }; ///< Pay for a search, which may find a place anywhere on the map, or nothing.
 struct ChangeSetting { SettingID setting; int64_t value; };
@@ -62,7 +71,8 @@ struct UndoEdit {};
 struct RedoEdit {};
 using Command = std::variant<BuildTrack, TerrainBrush, DemolishTrack, PlaceTrain, RemoveTrain, SetTrainRunning,
 	BuildFacility, DemolishFacility, BuyTrain, SellTrain, SetOrders, SkipOrder, SendToDepot, FoundCompany, UndoEdit, RedoEdit,
-	BuildIndustry, ProspectIndustry, ChangeSetting>;
+	BuildIndustry, ProspectIndustry, ChangeSetting,
+	BorrowMoney, RepayMoney, GiveMoney, RenameCompany, RenamePresident, SetCompanyColour, BuildHeadquarters, BuyCompany>;
 
 struct CommandResult {
 	std::string error; ///< Empty when the command succeeded.
@@ -163,6 +173,18 @@ public:
 	const GameSettings &Settings() const { return this->settings; }
 	Date Today() const { return DateOf(this->tick, this->settings.start_year); }
 	const EconomyState &Economy() const { return this->economy; }
+	const std::vector<Subsidy> &Subsidies() const { return this->subsidies; }
+	Money MostToBorrow() const; ///< The highest loan that a company can have now.
+	Score GetScore(CompanyID company) const; ///< Performance at this moment.
+	Money CompanyValue(CompanyID company, bool with_loan = true) const;
+	Money TakeoverPrice(CompanyID company) const; ///< Of a healthy company.
+	TrainResult GetTrainResult(TrainID train) const;
+	Money ProfitThisYear(TrainID train) const;
+	/** Cargo that can be unloaded here: bit 0 for the first kind, and so on. */
+	uint32_t AcceptedCargo(const Facility &station) const;
+	/** Does anything near a station take this cargo without keeping a stock of it, such as a headquarters? */
+	bool Consumes(const Facility &station, CargoType cargo) const;
+	uint32_t CountCompanies(bool only_players = false) const; ///< That still exist.
 	bool IsInRecession() const { return this->economy.months_to_change <= 0; }
 	/** A price in the money of today. */
 	Money Inflated(Money price) const { return this->economy.prices == EconomyState::ONE ? price : static_cast<Money>(price * static_cast<double>(this->economy.prices) / EconomyState::ONE); }
@@ -224,6 +246,10 @@ private:
 	GameSettings settings;
 	EconomyState economy;
 	IndustryPlanner industry_planner;
+	std::vector<Subsidy> subsidies;
+	std::map<TrainID, TrainResult> train_results;
+	std::map<FacilityID, uint32_t> station_accepts; ///< What each station accepted when that was last looked at.
+	std::map<FacilityID, uint64_t> last_unloaded; ///< Step of the last delivery to each station.
 	CargoAmounts wasted;
 	std::shared_ptr<const Land> land;
 	Terrain terrain;
@@ -255,6 +281,26 @@ private:
 	void LinkNews(const Train &train, FacilityID station);
 	void DeleteNewsAbout(NewsLinkKind kind, uint32_t id);
 	void TickNewsDay();
+	bool HasCompany(CompanyID company) const { return company >= 1 && company <= this->companies.size() && !this->companies[company - 1u].gone; }
+	void TickFinanceDay();
+	void TickFinanceMonth();
+	void TickQuarter();
+	void TickYear();
+	void TickRecession();
+	void TickHeadquarters();
+	void TickAcceptance();
+	void CheckBankruptcy(CompanyID company);
+	void OfferCompany(CompanyID company);
+	void TransferCompany(CompanyID from, CompanyID to);
+	void AddCompanyNews(NewsType type, CompanyID company, std::string place = {}, Money amount = 0, CompanyID other = 0);
+	std::string PlaceName(CargoSource source) const;
+	Vec2 PlaceOf(CargoSource source) const;
+	void AddSubsidyNews(NewsType type, const Subsidy &subsidy);
+	bool OfferSubsidy(const Subsidy &subsidy);
+	bool FindIndustrySubsidy();
+	void TickSubsidies();
+	void DeleteSubsidiesWith(CargoSource place);
+	Money WithSubsidy(Money income, CargoType cargo, CargoSource source, const Facility &station, CompanyID company);
 	Train *OwnTrain(TrainID id, CompanyID company);
 	uint32_t Random();
 	uint32_t RandomBelow(uint32_t limit) { return static_cast<uint32_t>(uint64_t{this->Random()} * limit >> 32); }
@@ -299,6 +345,14 @@ private:
 	CommandResult Run(const BuildIndustry &command, CompanyID company);
 	CommandResult Run(const ProspectIndustry &command, CompanyID company);
 	CommandResult Run(const ChangeSetting &command, CompanyID company);
+	CommandResult Run(const BorrowMoney &command, CompanyID company);
+	CommandResult Run(const RepayMoney &command, CompanyID company);
+	CommandResult Run(const GiveMoney &command, CompanyID company);
+	CommandResult Run(const RenameCompany &command, CompanyID company);
+	CommandResult Run(const RenamePresident &command, CompanyID company);
+	CommandResult Run(const SetCompanyColour &command, CompanyID company);
+	CommandResult Run(const BuildHeadquarters &command, CompanyID company);
+	CommandResult Run(const BuyCompany &command, CompanyID company);
 };
 
 } // namespace rf

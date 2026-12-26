@@ -12,6 +12,7 @@
 #define RIVERFOLD_SIM_ECONOMY_H
 
 #include "cargo.h"
+#include "finance.h"
 #include "industry.h"
 #include "news.h"
 #include "planner.h"
@@ -92,6 +93,23 @@ struct Company {
 	std::vector<Delivery> deliveries; ///< The latest, oldest first.
 	CargoAmounts delivered;           ///< Since the start.
 	uint32_t trains_bought = 0;       ///< To number the trains.
+
+	std::string president = {};
+	uint8_t colour = 0;               ///< One of 16.
+	bool computer = false;            ///< Nobody plays it.
+	bool gone = false;                ///< Bankrupt or sold. The next new company takes this place in the list.
+	uint64_t founded = 0;             ///< Step.
+	Money loan = 0;
+	Quarter quarter = {};             ///< The current one.
+	std::vector<Quarter> quarters = {}; ///< Earlier ones, latest first.
+	std::array<std::array<Money, static_cast<size_t>(LedgerKind::End)>, rules::FINANCE_YEARS> years{}; ///< This year first.
+	uint32_t months_in_trouble = 0;   ///< With more debt than anyone lends.
+	Money sale_value = 0;             ///< For which it is offered, or 0.
+	uint8_t asked = 0;                ///< Bit 0 for company 1, and so on: who had or has the offer.
+	CompanyID offered_to = 0;         ///< Who can buy it now.
+	uint64_t offer_until = 0;         ///< Step.
+	uint32_t headquarters = INVALID_ID; ///< In World::Buildings().
+	uint8_t headquarters_level = 0;   ///< 0 to 4.
 
 	Money Total(LedgerKind kind) const { return this->totals[static_cast<size_t>(kind)]; }
 };

@@ -72,7 +72,7 @@ static bool IsCargoConserved(const World &w)
 static bool IsLedgerRight(const World &w)
 {
 	for (const Company &c : w.Companies()) {
-		Money sum = World::START_MONEY;
+		Money sum = c.loan; // Every company starts with borrowed money.
 		for (Money total : c.totals) sum += total;
 		if (sum != c.money) return false;
 	}

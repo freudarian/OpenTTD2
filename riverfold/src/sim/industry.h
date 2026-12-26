@@ -13,6 +13,7 @@
 
 #include "cargo.h"
 #include "industry_types.h"
+#include "land.h"
 #include "vec.h"
 
 #include <algorithm>
@@ -57,6 +58,11 @@ struct IndustrySpec {
 
 const IndustrySpec &GetIndustrySpec(IndustryKind kind);
 
+/** What was made (or used) and moved (or brought) in a month. */
+struct IndustryMonth {
+	uint32_t made = 0, moved = 0;
+};
+
 /** One kind of cargo that an industry keeps. */
 struct IndustryStore {
 	CargoType cargo = CargoType::Grain;
@@ -65,6 +71,9 @@ struct IndustryStore {
 	uint32_t made = 0, moved = 0;           ///< In this month.
 	uint32_t last_made = 0, last_moved = 0; ///< In the previous month.
 	uint32_t rate = 0; ///< Units that are made in each period from nothing. Changes during the game.
+
+	static constexpr size_t MAX_MONTHS = 24;
+	std::vector<IndustryMonth> months = {}; ///< For graphs, latest first.
 
 	/** Part of last month's production that reached a station. */
 	uint32_t PercentMoved() const { return this->last_made == 0 ? 0 : std::min(100u, static_cast<uint32_t>(uint64_t{this->last_moved} * 100 / this->last_made)); }
@@ -111,6 +120,9 @@ struct IndustryPlanner {
 	uint32_t change_counter = 0; ///< Changes to make, in 65536ths.
 	std::array<Kind, INDUSTRY_KINDS> kinds;
 };
+
+/** Why a single building cannot stand here. Empty when it can. */
+std::string CheckBuildingSite(const World &world, const Building &building);
 
 /** Why an industry cannot stand here. Empty when it can. */
 std::string CheckIndustrySite(const World &world, IndustryKind kind, Vec2 pos, double heading);
