@@ -5,10 +5,11 @@
  * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
  */
 
-/** @file export_models.cpp Writes models for art/preview.py, which draws them. Usage: riverfold_models FILE DETAIL MODEL ..., where MODEL is TYPE:SEED[:SLOPE] for a house, or iKIND:SEED[:SLOPE] for a whole industry. */
+/** @file export_models.cpp Writes models for art/preview.py, which draws them. Usage: riverfold_models FILE DETAIL MODEL ..., where MODEL is TYPE:SEED[:SLOPE] for a house, iKIND:SEED[:SLOPE] for a whole industry, or tKIND:SHAPE[:1 for snow] for a tree. */
 
 #include "art/houses.h"
 #include "art/industries.h"
+#include "art/trees.h"
 #include "sim/industry_sites.h"
 #include "sim/town.h"
 
@@ -60,12 +61,14 @@ int main(int argc, char **argv)
 	const auto detail = static_cast<art::Detail>(std::atoi(argv[2]));
 	number(static_cast<uint32_t>(argc - 3));
 	for (int i = 3; i < argc; i++) {
-		const bool site = argv[i][0] == 'i';
+		const bool site = argv[i][0] == 'i', tree = argv[i][0] == 't';
 		unsigned type = 0, seed = 0;
 		double slope = 0;
-		if (std::sscanf(argv[i] + site, "%u:%u:%lf", &type, &seed, &slope) < 2 || type >= (site ? INDUSTRY_KINDS : CountHouseSpecs())) return 1;
+		if (std::sscanf(argv[i] + (site || tree), "%u:%u:%lf", &type, &seed, &slope) < 2 || type >= (site ? INDUSTRY_KINDS : tree ? LAND_TREE_KINDS : CountHouseSpecs())) return 1;
 		art::Model model;
-		if (site) {
+		if (tree) {
+			model = art::BuildTree(static_cast<int>(type), static_cast<int>(seed), detail, slope != 0);
+		} else if (site) {
 			model = BuildSite(static_cast<IndustryKind>(type), seed, slope, detail);
 		} else {
 			art::Place place;
@@ -74,7 +77,7 @@ int main(int argc, char **argv)
 			if (slope != 0) place.ground = [slope, place](double x, double y) { return slope * (x - place.half_x + y - place.half_y); };
 			model = art::BuildHouse(static_cast<uint8_t>(type), seed, place, detail);
 		}
-		std::printf("%-24s seed %u: %zu triangles\n", site ? IndustrySiteName(static_cast<IndustryKind>(type), "").c_str() : GetHouseSpec(static_cast<uint8_t>(type)).name, seed, model.Triangles());
+		std::printf("%-24s seed %u: %zu triangles\n", tree ? "Tree" : site ? IndustrySiteName(static_cast<IndustryKind>(type), "").c_str() : GetHouseSpec(static_cast<uint8_t>(type)).name, seed, model.Triangles());
 		for (const art::Part &p : model.parts) {
 			number(static_cast<uint32_t>(p.vertices.size()));
 			number(static_cast<uint32_t>(p.indices.size()));

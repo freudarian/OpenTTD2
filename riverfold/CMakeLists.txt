@@ -134,6 +134,8 @@ add_library(riverfold_art STATIC
     src/art/industries.h
     src/art/parts.cpp
     src/art/parts.h
+    src/art/trees.cpp
+    src/art/trees.h
 )
 target_link_libraries(riverfold_art PUBLIC riverfold_sim)
 if(MSVC)

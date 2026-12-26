@@ -11,6 +11,7 @@
 
 #include "art/houses.h"
 #include "art/industries.h"
+#include "art/trees.h"
 #include "sim/industry_sites.h"
 #include "sim/world.h"
 
@@ -220,4 +221,47 @@ TEST(art, IndustriesOnRealGround)
 	std::printf("    %zu buildings, %zu of industries: %zu, %zu and %zu triangles in %.0f ms, down to %.1f m\n", w.Buildings().size(), known, triangles[0], triangles[1], triangles[2], ms, low);
 	CHECK(known > 0);
 	CHECK(w.Hash() == before);
+}
+
+TEST(art, EveryTreeHasLightModels)
+{
+	for (int kind = 0; kind < LAND_TREE_KINDS; kind++) {
+		for (int shape = 0; shape < art::TREE_SHAPES; shape++) {
+			size_t count[3]{};
+			for (int d = 0; d < 3; d++) {
+				for (const bool snow : {true, false}) {
+					const art::Model model = art::BuildTree(kind, shape, static_cast<art::Detail>(d), snow);
+					count[d] = model.Triangles();
+					double high = 0, low = 0, wide = 0;
+					bool sound = true;
+					int wrong = 0;
+					for (const art::Part &p : model.parts) {
+						for (const art::Part::Vertex &v : p.vertices) {
+							high = std::max(high, double{v.pos[1]});
+							low = std::min(low, double{v.pos[1]});
+							wide = std::max({wide, std::abs(double{v.pos[0]}), std::abs(double{v.pos[2]})});
+							sound &= std::isfinite(v.uv[0] + v.uv[1]) && std::abs(v.normal[0] * v.normal[0] + v.normal[1] * v.normal[1] + v.normal[2] * v.normal[2] - 1) < .01;
+						}
+					}
+					/* From far away most crowns are one ball. In left-handed axes, the front of a triangle has its corners clockwise. */
+					const art::Part &ball = model.Of(art::Material::Foliage);
+					if (d == 2 && !snow && kind != 4 && kind != 5 && !ball.vertices.empty()) {
+						Vec3 middle;
+						auto at = [&ball](size_t i) { const art::Part::Vertex &v = ball.vertices[ball.indices[i]]; return Vec3{v.pos[0], v.pos[1], v.pos[2]}; };
+						for (size_t i = 0; i < ball.indices.size(); i++) middle = middle + at(i) * (1.0 / static_cast<double>(ball.indices.size()));
+						for (size_t i = 0; i < ball.indices.size(); i += 3) {
+							const Vec3 u = at(i + 1) - at(i), v = at(i + 2) - at(i), out = at(i) - middle;
+							wrong += (u.y * v.z - u.z * v.y) * out.x + (u.z * v.x - u.x * v.z) * out.y + (u.x * v.y - u.y * v.x) * out.z < 0;
+						}
+					}
+					CHECK(sound);
+					CHECK(wrong == 0);
+					if (high < 3.5 || high > 13 || low > -.5 || wide > 5.5) std::printf("    tree %d, shape %d, detail %d: from %.1f to %.1f m high, %.1f m to each side\n", kind, shape, d, low, high, wide);
+					CHECK(high >= 3.5 && high <= 13 && low <= -.5 && wide <= 5.5);
+				}
+			}
+			if (count[0] > 1100 || count[1] > 240 || count[2] > 60) std::printf("    tree %d, shape %d: %zu, %zu and %zu triangles\n", kind, shape, count[0], count[1], count[2]);
+			CHECK(count[0] <= 1100 && count[1] <= 240 && count[2] <= 60);
+		}
+	}
 }
