@@ -43,6 +43,8 @@ public:
 			this->Towns();
 		} else if (part == "buses") {
 			this->Buses();
+		} else if (part == "host" || part == "guest") {
+			this->Together(part == "host");
 		} else if (part == "crossing") {
 			this->Crossing();
 		} else if (part == "windows") {
@@ -320,6 +322,7 @@ private:
 	void Saves();
 	void Windows();
 	void Crossing();
+	void Together(bool host);
 	void Size();
 	void StartCreative()
 	{
@@ -336,6 +339,101 @@ private:
 	static Vec2 River(double x, double off) { return {x, Land::HomeRiverCentre(x) + off}; }
 	static Vec2 Second() { return River(760, -110); }
 };
+
+/** Two copies of the game on one computer. Start one as host and one as guest, in folders beside each other. */
+void Playthrough::Together(bool host)
+{
+	auto w = [this]() -> const World & { return this->game.GetWorld(); };
+	auto fill = [this](const std::string &field, const std::string &text) {
+		this->ClickButton(field);
+		for (int i = 0; i < 24; i++) this->Key(wi::input::KEYBOARD_BUTTON_BACKSPACE);
+		this->steps.push_back([text](Input &in) { in.typed = text; return true; });
+		this->Key(wi::input::KEYBOARD_BUTTON_ENTER);
+	};
+	auto say = [this](const std::string &text) {
+		this->Key(wi::input::KEYBOARD_BUTTON_ESCAPE);
+		this->Key(wi::input::KEYBOARD_BUTTON_ENTER);
+		this->steps.push_back([text](Input &in) { in.typed = text; return true; });
+		this->Key(wi::input::KEYBOARD_BUTTON_ENTER);
+	};
+	/* A road depot at the first good place in the largest town, with a bus or truck. */
+	auto build = [this, w](double from) {
+		this->Do([this, w, from] {
+			std::deque<Action> later;
+			std::swap(later, this->steps);
+			const Town *best = nullptr;
+			for (const auto &[id, t] : w().Towns()) if (best == nullptr || t.population > best->population) best = &t;
+			bool found = false;
+			for (const auto &[id, road] : w().Roads().Roads()) {
+				if (Distance(road.At(road.Length() / 2).pos.Flat(), best->centre) < from) continue;
+				for (double at = 8; at < road.Length() - 8 && !found; at += 6) {
+					FacilityDraft d{FacilityKind::RoadDepot, INVALID_ID, at, 1, id};
+					if (!PlanFacility(w(), d, this->game.Me()).error.empty()) continue;
+					found = true;
+					const Vec2 pos = road.At(at).pos.Flat() - LeftOf(FromHeading(road.At(at).heading)) * 5.0;
+					this->Key('C');
+					this->ClickGround(pos);
+				}
+				if (found) break;
+			}
+			this->WaitUntil([this, w] { return std::any_of(w().Facilities().begin(), w().Facilities().end(), [this](const auto &f) { return f.second.owner == this->game.Me(); }); }, 10);
+			this->Wait(0.5);
+			this->ClickButton("Buy vehicle");
+			this->WaitUntil([this] { return this->game.GetSelectedVehicle() != INVALID_ID; }, 10);
+			this->Do([this, w] {
+				const Carrier *v = w().GetCarrier(this->game.GetSelectedVehicle());
+				this->Check("a depot is built and a vehicle bought, for our own company", v != nullptr && v->owner == this->game.Me(), this->game.GetMessage());
+			});
+			this->steps.insert(this->steps.end(), later.begin(), later.end());
+		});
+	};
+	this->Wait(1);
+	if (!host) this->Wait(4); // The server must be there first.
+	this->Key('U');
+	fill("Name of the player", host ? "Anna" : "Ben");
+	fill("Password of the game", "green hills");
+	if (host) {
+		this->Shot("130-start-together");
+		this->ClickButton("Start");
+		this->WaitUntil([this] { return this->game.IsWithOthers(); }, 5);
+		this->Do([this] { this->Check("the game is open for others", this->game.IsWithOthers(), this->game.GetMessage()); });
+		this->Key(wi::input::KEYBOARD_BUTTON_SPACE);
+		this->WaitUntil([this] { return this->game.CountPlayers() == 2; }, 60);
+		this->Do([this] { this->Check("somebody joins", this->game.CountPlayers() == 2); });
+		build(100);
+		this->WaitUntil([w] { return w().Companies().size() == 2 && w().RoadVehicles().size() == 2; }, 60);
+		this->Do([this, w] { this->Check("the other company and its vehicle are here too", w().Companies().size() == 2 && w().RoadVehicles().size() == 2); });
+	} else {
+		fill("Address of the server", "localhost");
+		this->ClickButton("Join");
+		this->WaitUntil([this] { return this->game.IsWithOthers(); }, 60);
+		this->Do([this] { this->Check("the world of the server arrives, and we watch first", this->game.IsWithOthers() && this->game.IsWatching(), this->game.GetMessage()); });
+		this->Shot("131-watching");
+		this->ClickButton("Start a new company");
+		this->WaitUntil([this] { return !this->game.IsWatching(); }, 10);
+		this->Do([this] { this->Check("we have a company of our own", !this->game.IsWatching() && this->game.Me() == 2); });
+		build(250);
+	}
+	say(host ? "Good morning from the host" : "Hello from the guest");
+	this->WaitUntil([this, host] { return this->game.HasChat(host ? "Hello from the guest" : "Good morning"); }, 60);
+	this->Do([this, host] { this->Check("the chat arrives", this->game.HasChat(host ? "Hello from the guest" : "Good morning")); });
+	this->Key('U');
+	this->Key('U');
+	this->Shot("132-together");
+	this->Wait(6);
+	/* The host stops time, so that both can compare their worlds. */
+	if (host) this->Key(wi::input::KEYBOARD_BUTTON_SPACE);
+	this->Wait(host ? 3 : 8);
+	this->Do([this, w] { this->log << "world " << w().TickCount() << " " << w().Hash() << "\n"; });
+	this->Wait(host ? 12 : 1);
+	if (!host) {
+		this->ClickButton("Leave");
+		this->Wait(1);
+		this->Do([this] { this->Check("after leaving, we keep a copy and go on alone", !this->game.IsWithOthers() && this->game.Me() == 2, this->game.GetMessage()); });
+	} else {
+		this->Do([this] { this->Check("the guest has left", this->game.CountPlayers() == 1); });
+	}
+}
 
 /** A train passes a level crossing, and the barriers close for it. */
 void Playthrough::Crossing()

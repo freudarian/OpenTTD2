@@ -42,7 +42,10 @@ static std::unique_ptr<World> MakeWorld(uint32_t seed, GameMode mode, MapSize si
 
 Game::Game(std::filesystem::path save_folder, MapSize size, bool new_map) : save_path(std::move(save_folder) / "riverbend.rvf"), new_size(size), new_river_bend(!new_map)
 {
-	this->world = MakeWorld(1, GameMode::Company, size, new_map ? &this->new_settings : nullptr);
+	this->own = MakeWorld(1, GameMode::Company, size, new_map ? &this->new_settings : nullptr);
+	this->world = this->own.get();
+	this->player_path = this->save_path.parent_path() / "player.txt";
+	this->LoadPlayer();
 	this->GoHome();
 }
 
@@ -178,8 +181,20 @@ void Game::ResizeLayout()
 
 void Game::SetWorld(std::unique_ptr<World> next)
 {
+	this->LeaveOnline();
+	this->own = std::move(next);
+	this->me = FIRST_COMPANY;
+	this->ShowWorld(this->own.get(), true);
+}
+
+/** Forget everything about the last world, and draw this one. */
+void Game::ShowWorld(World *next, bool go_home)
+{
 	this->last_facility_draft = {};
-	this->world = std::move(next);
+	this->world = next;
+	this->selected_sign = INVALID_ID;
+	this->box_start.reset();
+	this->shown_group = 0;
 	this->ClearDraft();
 	this->alternatives.clear();
 	this->alternative_costs.clear();
@@ -190,7 +205,7 @@ void Game::SetWorld(std::unique_ptr<World> next)
 	this->RememberPositions();
 	this->news_time = 0;
 	this->latest_news = this->world->News().empty() ? NewsItem{} : this->world->News().back();
-	const auto &deliveries = this->world->GetCompany(FIRST_COMPANY).deliveries;
+	const auto &deliveries = this->world->GetCompany(this->me).deliveries;
 	this->last_paid = deliveries.empty() ? 0 : deliveries.back().tick;
 	this->new_size = this->world->GetLand().Size();
 	this->new_seed = this->world->Seed();
@@ -198,7 +213,7 @@ void Game::SetWorld(std::unique_ptr<World> next)
 	if (const MapSettings *s = this->world->GetLand().Settings(); s != nullptr) this->new_settings = *s;
 	this->road_draft = {};
 	this->town_page = 0;
-	this->GoHome();
+	if (go_home) this->GoHome();
 	this->scenery.Create(*this->world, this->eye);
 	this->scenery.SetDaylight(this->daylight);
 }
@@ -543,25 +558,26 @@ void Game::BuildDraft()
 		this->Say("Place at least two handles first.", true);
 		return;
 	}
-	const CommandResult result = this->world->Execute(BuildTrack{this->draft});
-	this->Report(result, "Track built for");
-	if (!result.Succeeded()) return;
-	this->ClearSelection();
-	this->selected_section = result.id;
-	this->ClearDraft();
-	this->alternatives.clear();
-	this->alternative_costs.clear();
+	if (!this->answers.empty()) return; // The server is busy with the last one.
+	this->Do(BuildTrack{this->draft}, [this](const CommandResult &result) {
+		this->Report(result, "Track built for");
+		if (!result.Succeeded()) return;
+		this->ClearSelection();
+		this->selected_section = result.id;
+		this->ClearDraft();
+		this->alternatives.clear();
+		this->alternative_costs.clear();
+	});
 }
 
 void Game::PlaceTestTrain()
 {
 	SectionID section = this->selected_section;
 	if (this->world->GetSection(section) == nullptr) section = this->world->Sections().empty() ? INVALID_ID : this->world->Sections().rbegin()->first;
-	const CommandResult result = this->world->Execute(PlaceTrain{section});
-	this->Report(result, "The test train is ready. Press Space to let time run, and F to follow it.");
-	if (!result.Succeeded()) return;
-	this->ClearSelection();
-	this->selected_train = result.id;
+	this->Do(PlaceTrain{section}, [this](const CommandResult &result) {
+		this->Report(result, "The test train is ready. Press Space to let time run, and F to follow it.");
+		this->ShowVehicle(result);
+	});
 }
 
 void Game::Save()
@@ -604,9 +620,9 @@ void Game::UpdateShortcuts()
 	const bool shift = in.IsHeld(wi::input::KEYBOARD_BUTTON_LSHIFT) || in.IsHeld(wi::input::KEYBOARD_BUTTON_RSHIFT);
 
 	if (ctrl && in.IsPressed('Z')) {
-		if (shift ? this->world->Redo() : this->world->Undo()) {
+		if (shift ? this->Redo() : this->Undo()) {
 			this->Say(shift ? "Done again." : "Undone.");
-		} else if (this->world->CanUndo()) {
+		} else if (this->CanUndo()) {
 			this->Say("A train is in the way of this.", true);
 		} else {
 			this->Say("Nothing to undo. Once time has passed, demolish instead.", true);
@@ -614,7 +630,7 @@ void Game::UpdateShortcuts()
 		return;
 	}
 	if (ctrl && in.IsPressed('Y')) {
-		if (this->world->Redo()) this->Say("Done again.");
+		if (this->Redo()) this->Say("Done again.");
 		return;
 	}
 	if (ctrl) return;
@@ -624,11 +640,11 @@ void Game::UpdateShortcuts()
 		this->tool = static_cast<Tool>(i);
 		this->slope_start.reset();
 	}
-	if (in.IsPressed(wi::input::KEYBOARD_BUTTON_SPACE)) this->paused = !this->paused;
+	if (in.IsPressed(wi::input::KEYBOARD_BUTTON_SPACE)) this->TogglePause();
 	if (in.IsPressed('T') && this->world->Mode() == GameMode::Creative) this->PlaceTestTrain();
 	if (in.IsPressed('F')) this->CycleFollow();
 	if (in.IsPressed('H')) this->side_panel = this->side_panel == SidePanel::Help ? SidePanel::None : SidePanel::Help;
-	for (const auto &[key, panel] : {std::pair{'M', SidePanel::Ledger}, {'O', SidePanel::Vehicles}, {'P', SidePanel::Towns}, {'I', SidePanel::News}, {'J', SidePanel::Land}, {'K', SidePanel::Settings}}) {
+	for (const auto &[key, panel] : {std::pair{'M', SidePanel::Ledger}, {'O', SidePanel::Vehicles}, {'P', SidePanel::Towns}, {'I', SidePanel::News}, {'J', SidePanel::Land}, {'K', SidePanel::Settings}, {'U', SidePanel::Online}}) {
 		if (in.IsPressed(key)) this->side_panel = this->side_panel == panel ? SidePanel::None : panel;
 	}
 	if (in.IsPressed('L')) {
@@ -675,6 +691,8 @@ RoadVehiclePose Game::ShownPose(TrainID id) const
 
 void Game::UpdateSimulation(float dt)
 {
+	if (this->IsOnline()) return this->UpdateOnline(dt);
+	if (this->client != nullptr) return this->UpdateJoining(dt);
 	if (this->paused) {
 		this->tick_time = 0;
 		this->RememberPositions();
@@ -888,16 +906,20 @@ RoadDraft Game::RoadDraftWithCursor() const
 
 void Game::BuildRoadDraft()
 {
-	const CommandResult result = this->world->Execute(BuildRoad{this->road_draft});
-	this->Report(result, "Road built for");
-	if (!result.Succeeded()) return;
-	/* Go on from the end. */
-	const ControlPoint last = this->road_draft.points.back();
-	const StructureMode mode = this->road_draft.mode;
-	this->road_draft = {};
-	this->road_draft.mode = mode;
-	this->road_draft.points.push_back(last);
-	this->road_draft.start = this->FindRoadEnd({last.pos.x, last.height, last.pos.z});
+	if (!this->answers.empty()) return;
+	this->Do(BuildRoad{this->road_draft}, [this](const CommandResult &result) {
+		this->Report(result, "Road built for");
+		if (!result.Succeeded() || this->road_draft.points.empty()) return;
+		/* Go on from the end. */
+		const ControlPoint last = this->road_draft.points.back();
+		const StructureMode mode = this->road_draft.mode;
+		const bool tram = this->road_draft.tram;
+		this->road_draft = {};
+		this->road_draft.mode = mode;
+		this->road_draft.tram = tram;
+		this->road_draft.points.push_back(last);
+		this->road_draft.start = this->FindRoadEnd({last.pos.x, last.height, last.pos.z});
+	});
 }
 
 void Game::UpdateRoadTool()
@@ -1087,7 +1109,7 @@ void Game::UpdateBrush(float dt)
 		TerrainBrush b{BrushMode::Ramp, this->slope_start->Flat(), this->brush_radius, 1.0, 0.45, this->slope_start->y};
 		b.ramp_end = this->cursor->Flat();
 		b.ramp_end_height = this->cursor->y;
-		this->Report(this->world->Execute(b), "Even slope made for");
+		this->Do(b, "Even slope made for");
 		this->slope_start.reset();
 		return;
 	}
@@ -1100,7 +1122,7 @@ void Game::UpdateBrush(float dt)
 	}
 	if (!this->stroke_active || !this->cursor.has_value()) return;
 	this->brush_time += dt;
-	if (this->brush_time < 0.05) return;
+	if (this->brush_time < 0.05 || this->answers.size() > 20) return;
 	this->brush_time = 0;
 
 	TerrainBrush b;
@@ -1114,8 +1136,9 @@ void Game::UpdateBrush(float dt)
 		case Tool::Smooth: b.mode = BrushMode::Smooth; b.strength = this->brush_strength; break;
 		default: b.mode = BrushMode::Flatten; b.strength = this->brush_strength * 0.5; b.height = this->flatten_height; break;
 	}
-	const CommandResult result = this->world->Execute(b);
-	if (!result.Succeeded() && this->left_pressed) this->Say(result.error, true);
+	this->Do(b, [this, first = this->left_pressed](const CommandResult &result) {
+		if (!result.Succeeded() && first) this->Say(result.error, true);
+	});
 }
 
 void Game::UpdateTools(float dt)
@@ -1164,16 +1187,16 @@ void Game::UpdateTools(float dt)
 					}
 				}
 			} else if (const TrackJoin at = this->FindTrack(*this->cursor, 6); at.section != INVALID_ID && this->world->SignalNear(at.section, at.distance, 4) != INVALID_ID) {
-				this->Report(this->world->Execute(RemoveSignal{this->world->SignalNear(at.section, at.distance, 4)}), "Signal removed.");
+				this->Do(RemoveSignal{this->world->SignalNear(at.section, at.distance, 4)}, "Signal removed.");
 			} else if (facility != INVALID_ID) {
 				const std::string name = this->world->Facilities().at(facility).name;
-				this->Report(this->world->Execute(DemolishFacility{facility}), name + " removed for");
+				this->Do(DemolishFacility{facility}, name + " removed for");
 			} else if (const HouseID house = this->FindHouse(*this->cursor); section == INVALID_ID && house != INVALID_ID) {
-				this->Report(this->world->Execute(DemolishHouse{house}), "Building removed for");
+				this->Do(DemolishHouse{house}, "Building removed for");
 			} else if (const RoadNetwork::Place road = this->world->Roads().Closest(this->cursor->Flat(), 7); section == INVALID_ID && road.road != INVALID_ID) {
-				this->Report(this->world->Execute(DemolishRoad{road.road}), "Road removed for");
+				this->Do(DemolishRoad{road.road}, "Road removed for");
 			} else {
-				this->Report(this->world->Execute(DemolishTrack{section}), "Track removed for");
+				this->Do(DemolishTrack{section}, "Track removed for");
 			}
 		}
 		if (in.IsPressed(wi::input::KEYBOARD_BUTTON_ESCAPE) && this->pointing) {
@@ -1203,12 +1226,12 @@ void Game::UpdateSignalTool()
 	this->signal_draft.spacing = this->signal_repeat ? this->signal_spacing : 0;
 	const SignalID old = this->world->SignalNear(at.section, at.distance, rules::SIGNAL_SPACING);
 	if (old != INVALID_ID) this->signal_draft.distance = this->world->Signals().at(old).at;
-	this->signal_error = this->world->CheckSignal(at.section, this->signal_draft.distance, FIRST_COMPANY, old);
+	this->signal_error = this->world->CheckSignal(at.section, this->signal_draft.distance, this->me, old);
 	this->signal_shown = true;
 	if (this->right_clicked && old != INVALID_ID) {
-		this->Report(this->world->Execute(RemoveSignal{old}), "Signal removed.");
+		this->Do(RemoveSignal{old}, "Signal removed.");
 	} else if (this->left_pressed) {
-		this->Report(this->world->Execute(this->signal_draft), this->signal_repeat ? "Signals built for" : "Signal built for");
+		this->Do(this->signal_draft, this->signal_repeat ? "Signals built for" : "Signal built for");
 	}
 }
 
@@ -1242,22 +1265,23 @@ void Game::UpdateFacilityTool()
 			this->facility_draft.side = Dot(off, LeftOf(FromHeading(p.heading))) < 0 ? 1 : -1;
 		}
 	}
-	const uint64_t state = static_cast<uint64_t>(this->world->Balance()) * 1000003 + this->world->Revision();
+	const uint64_t state = static_cast<uint64_t>(this->world->Balance(this->me)) * 1000003 + this->world->Revision();
 	if (this->facility_draft != this->last_facility_draft || state != this->last_facility_state) {
-		this->facility_plan = PlanFacility(*this->world, this->facility_draft);
+		this->facility_plan = PlanFacility(*this->world, this->facility_draft, this->me);
 		this->last_facility_draft = this->facility_draft;
 		this->last_facility_state = state;
 	}
 	this->facility_shown = this->facility_draft.section != INVALID_ID || this->facility_draft.road != INVALID_ID;
 	if (!this->left_pressed) return;
 	const std::string name = this->facility_plan.facility.name;
-	const CommandResult result = this->world->Execute(BuildFacility{this->facility_draft});
-	this->Report(result, name + " built for");
-	if (!result.Succeeded()) return;
-	this->ClearSelection();
-	this->selected_facility = result.id;
-	this->facility_shown = false;
-	if (this->tool == Tool::Depot || this->tool == Tool::RoadDepot) this->tool = Tool::Select; // To choose a train there.
+	this->Do(BuildFacility{this->facility_draft}, [this, name](const CommandResult &result) {
+		this->Report(result, name + " built for");
+		if (!result.Succeeded()) return;
+		this->ClearSelection();
+		this->selected_facility = result.id;
+		this->facility_shown = false;
+		if (this->tool == Tool::Depot || this->tool == Tool::RoadDepot) this->tool = Tool::Select; // To choose a train there.
+	});
 }
 
 /** Show new headlines and payments. */
@@ -1271,7 +1295,7 @@ void Game::UpdateNews(float dt)
 			this->news_time = 9;
 		}
 	}
-	const auto &deliveries = this->world->GetCompany(FIRST_COMPANY).deliveries;
+	const auto &deliveries = this->world->GetCompany(this->me).deliveries;
 	if (deliveries.empty() || deliveries.back().tick == this->last_paid) return;
 	const Delivery &d = deliveries.back();
 	this->last_paid = d.tick;
@@ -1284,11 +1308,11 @@ void Game::UpdatePlan()
 	if (!this->IsFacilityTool()) this->last_facility_draft = {}; // The ground can change now.
 	if (this->tool == Tool::Road && !this->road_draft.points.empty()) {
 		RoadDraft next = this->RoadDraftWithCursor();
-		const uint64_t state = static_cast<uint64_t>(this->world->Balance()) * 1000003 + this->world->Revision();
+		const uint64_t state = static_cast<uint64_t>(this->world->Balance(this->me)) * 1000003 + this->world->Revision();
 		if (this->road_shown && next.points == this->last_road.points && next.start == this->last_road.start && next.end == this->last_road.end && next.mode == this->last_road.mode && state == this->last_road_state) return;
 		this->last_road = next;
 		this->last_road_state = state;
-		this->road_plan = next.points.size() < 2 ? RoadPlan{} : PlanRoad(*this->world, next);
+		this->road_plan = next.points.size() < 2 ? RoadPlan{} : PlanRoad(*this->world, next, this->me);
 		if (this->road_plan.issues.empty() && this->message_bad) this->message_time = 0;
 		this->road_shown = true;
 		this->plan_shown = false;
@@ -1307,9 +1331,9 @@ void Game::UpdatePlan()
 	}
 	TrackDraft next = this->DraftWithCursor();
 	/* Money, tracks and ground all change the balance or the revision. */
-	const uint64_t state = static_cast<uint64_t>(this->world->Balance()) * 1000003 + this->world->Revision();
+	const uint64_t state = static_cast<uint64_t>(this->world->Balance(this->me)) * 1000003 + this->world->Revision();
 	if (this->plan_shown && next.points == this->last_planned.points && next.mode == this->last_planned.mode && next.start_node == this->last_planned.start_node && next.end_node == this->last_planned.end_node && next.start_on == this->last_planned.start_on && next.end_on == this->last_planned.end_on && state == this->last_planned_state) return;
-	this->plan = PlanTrack(*this->world, next);
+	this->plan = PlanTrack(*this->world, next, this->me);
 	this->last_planned = std::move(next);
 	this->last_planned_state = state;
 	if (this->plan.issues.empty() && this->message_bad) this->message_time = 0; // The complaint is out of date.
@@ -1697,7 +1721,7 @@ void Game::TrackPanel()
 			y += 21;
 		}
 		this->Text(left, y + 3, "Total", 18, INK);
-		this->Text(right, y + 3, FormatMoney(this->plan.total), 18, !this->world->CanPay(FIRST_COMPANY, this->plan.total) ? INK_BAD : INK, wi::font::WIFALIGN_RIGHT);
+		this->Text(right, y + 3, FormatMoney(this->plan.total), 18, !this->world->CanPay(this->me, this->plan.total) ? INK_BAD : INK, wi::font::WIFALIGN_RIGHT);
 		y += 34;
 	}
 
@@ -1807,7 +1831,7 @@ void Game::AddOrder(TrainID id, Order order)
 {
 	auto f = this->world->Facilities().find(order.station);
 	const std::string name = f == this->world->Facilities().end() ? "The nearest depot" : f->second.name;
-	this->Report(this->world->Execute(InsertOrder{id, INVALID_ORDER, order}), name + " added to the orders.");
+	this->Do(InsertOrder{id, INVALID_ORDER, order}, name + " added to the orders.");
 }
 
 void Game::OrderList(TrainID id, double x, double &y, double width)
@@ -1847,11 +1871,11 @@ void Game::OrderList(TrainID id, double x, double &y, double width)
 		if (o.kind == OrderKind::Station && this->Button({x + width - 176, y, 144, 26}, LoadName(o.load))) {
 			Order changed = o;
 			changed.load = o.load == OrderLoad::IfPossible ? OrderLoad::Full : (o.load == OrderLoad::Full ? OrderLoad::None : OrderLoad::IfPossible);
-			this->Report(this->world->Execute(ChangeOrder{id, n, changed}), "Order changed.");
+			this->Do(ChangeOrder{id, n, changed}, "Order changed.");
 			return;
 		}
 		if (this->IconButton({x + width - 28, y, 28, 26}, Icon::Remove, "Remove this order")) {
-			this->Report(this->world->Execute(DeleteOrder{id, n}), "Order removed.");
+			this->Do(DeleteOrder{id, n}, "Order removed.");
 			this->open_order = -1;
 			return;
 		}
@@ -1861,7 +1885,7 @@ void Game::OrderList(TrainID id, double x, double &y, double width)
 			if (this->Button({x, y, width - 176, 26}, UnloadName(o.unload))) {
 				Order changed = o;
 				changed.unload = o.unload == OrderUnload::IfPossible ? OrderUnload::Everything : o.unload == OrderUnload::Everything ? OrderUnload::Transfer : o.unload == OrderUnload::Transfer ? OrderUnload::None : OrderUnload::IfPossible;
-				this->Report(this->world->Execute(ChangeOrder{id, n, changed}), "Order changed.");
+				this->Do(ChangeOrder{id, n, changed}, "Order changed.");
 				return;
 			}
 		} else if (o.kind == OrderKind::Depot) {
@@ -1869,23 +1893,23 @@ void Game::OrderList(TrainID id, double x, double &y, double width)
 			if (this->Button({x, y, width - 176, 26}, NAMES[static_cast<size_t>(o.depot) % std::size(NAMES)])) {
 				Order changed = o;
 				changed.depot = static_cast<DepotAction>((static_cast<int>(o.depot) + 1) % static_cast<int>(DepotAction::End));
-				this->Report(this->world->Execute(ChangeOrder{id, n, changed}), "Order changed.");
+				this->Do(ChangeOrder{id, n, changed}, "Order changed.");
 				return;
 			}
 		}
 		const double b = 54;
 		if (this->Button({x + width - 168, y, b, 26}, "Up", false, i > 0)) {
-			this->Report(this->world->Execute(MoveOrder{id, n, n - 1}), "Order moved.");
+			this->Do(MoveOrder{id, n, n - 1}, "Order moved.");
 			this->open_order--;
 			return;
 		}
 		if (this->Button({x + width - 111, y, b, 26}, "Down", false, i + 1 < count)) {
-			this->Report(this->world->Execute(MoveOrder{id, n, n + 1}), "Order moved.");
+			this->Do(MoveOrder{id, n, n + 1}, "Order moved.");
 			this->open_order++;
 			return;
 		}
 		if (this->Button({x + width - 54, y, b, 26}, "Go now", false, !next)) {
-			this->Report(this->world->Execute(SkipOrder{id, n}), "On to this order.");
+			this->Do(SkipOrder{id, n}, "On to this order.");
 			return;
 		}
 		y += 34;
@@ -1977,24 +2001,24 @@ void Game::TrainPanel(TrainID id, double x, double &y, double width)
 	}
 	y += 6;
 	const double b = (width - 18) / 4;
-	if (this->IconButton({x, y, b, 36}, t.running ? Icon::Stop : Icon::Go, t.running ? "Stop" : "Go")) this->Report(this->world->Execute(SetTrainRunning{id, !t.running}), t.running ? Format("The %s stops.", what) : (this->paused ? "Ready. Press Space to let time run." : "On its way."));
+	if (this->IconButton({x, y, b, 36}, t.running ? Icon::Stop : Icon::Go, t.running ? "Stop" : "Go")) this->Do(SetTrainRunning{id, !t.running}, t.running ? Format("The %s stops.", what) : (this->paused ? "Ready. Press Space to let time run." : "On its way."));
 	if (this->IconButton({x + b + 6, y, b, 36}, Icon::Follow, "Follow", false, true, "F")) {
 		this->selected_train = id;
 		this->CycleFollow();
 	}
 	if (t.test) {
-		if (this->IconButton({x + 2 * (b + 6), y, b, 36}, Icon::Remove, "Remove")) (void)this->world->Execute(RemoveTrain{id});
+		if (this->IconButton({x + 2 * (b + 6), y, b, 36}, Icon::Remove, "Remove")) this->Do(RemoveTrain{id});
 		y += 46;
 		return;
 	}
-	if (this->IconButton({x + 2 * (b + 6), y, b, 36}, Icon::Skip, "Skip to the next order", false, t.orders.size() > 1)) this->Report(this->world->Execute(SkipOrder{id}), "On to the next order.");
+	if (this->IconButton({x + 2 * (b + 6), y, b, 36}, Icon::Skip, "Skip to the next order", false, t.orders.size() > 1)) this->Do(SkipOrder{id}, "On to the next order.");
 	if (in_depot) {
 		if (this->IconButton({x + 3 * (b + 6), y, b, 36}, Icon::Sell, "Sell")) {
-			this->Report(this->world->Execute(SellTrain{id}), "Sold for " + FormatMoney(t.value) + ".");
+			this->Do(SellTrain{id}, "Sold for " + FormatMoney(t.value) + ".");
 			return;
 		}
 	} else if (this->IconButton({x + 3 * (b + 6), y, b, 36}, Icon::ToDepot, "To depot", t.to_depot)) {
-		this->Report(this->world->Execute(SendToDepot{id}), Format("The %s goes to the depot.", what));
+		this->Do(SendToDepot{id}, Format("The %s goes to the depot.", what));
 	}
 	y += 42;
 
@@ -2010,14 +2034,13 @@ void Game::TrainPanel(TrainID id, double x, double &y, double width)
 	}
 	for (bool share : {false, true}) {
 		if (!this->IconButton({x + (share ? b + 6 : 0), y, b, 36}, share ? Icon::Orders : Icon::Copy, share ? "Buy a copy that shares the orders" : "Buy a copy", false, depot != INVALID_ID)) continue;
-		const CommandResult result = this->world->Execute(CloneTrain{id, depot, share});
-		this->Report(result, "Bought for");
-		if (!result.Succeeded()) return;
-		this->ClearSelection();
-		this->selected_train = result.id;
+		this->Do(CloneTrain{id, depot, share}, [this](const CommandResult &result) {
+			this->Report(result, "Bought for");
+			this->ShowVehicle(result);
+		});
 		return;
 	}
-	if (road != nullptr && this->IconButton({x + 2 * (b + 6), y, b, 36}, Icon::Turn, "Turn around", road->turn_back, !in_depot)) this->Report(this->world->Execute(TurnRoadVehicle{id}), "It turns around when there is room.");
+	if (road != nullptr && this->IconButton({x + 2 * (b + 6), y, b, 36}, Icon::Turn, "Turn around", road->turn_back, !in_depot)) this->Do(TurnRoadVehicle{id}, "It turns around when there is room.");
 	y += 48;
 	this->train_page = this->Tabs(x, y, width, {"Orders", "Timetable", "Details"}, this->train_page);
 	if (this->train_page == 1) {
@@ -2034,7 +2057,7 @@ std::vector<VehicleKind> Game::ModelsForSale(bool engines) const
 	std::vector<VehicleKind> all;
 	for (size_t k = 0; k < VEHICLE_KINDS; k++) {
 		const VehicleKind kind = static_cast<VehicleKind>(k);
-		if (!IsRoadVehicle(kind) && GetVehicleSpec(kind).IsEngine() == engines && this->world->CanBuyModel(kind, FIRST_COMPANY)) all.push_back(kind);
+		if (!IsRoadVehicle(kind) && GetVehicleSpec(kind).IsEngine() == engines && this->world->CanBuyModel(kind, this->me)) all.push_back(kind);
 	}
 	return all;
 }
@@ -2117,7 +2140,7 @@ void Game::FacilityPanel(FacilityID id, double x, double &y, double width)
 		std::vector<VehicleKind> all;
 		for (size_t k = 0; k < VEHICLE_KINDS; k++) {
 			const VehicleKind kind = static_cast<VehicleKind>(k);
-			if (IsRoadVehicle(kind) && this->world->CanBuyModel(kind, FIRST_COMPANY)) all.push_back(kind);
+			if (IsRoadVehicle(kind) && this->world->CanBuyModel(kind, this->me)) all.push_back(kind);
 		}
 		if (all.empty()) {
 			this->Paragraph(x, y, width, "No bus or truck is for sale in this year.", 15, INK_BAD);
@@ -2135,13 +2158,11 @@ void Game::FacilityPanel(FacilityID id, double x, double &y, double width)
 			row("Price", FormatMoney(this->world->ModelPrice(this->road_model)), 18);
 			y += 6;
 			if (this->Button({x, y, 160, 34}, spec.cargo == CargoType::Passengers ? "Buy bus" : "Buy truck", true)) {
-				const CommandResult result = this->world->Execute(BuyRoadVehicle{id, this->road_model});
-				this->Report(result, "Bought for");
-				if (result.Succeeded()) {
-					this->ClearSelection();
-					this->selected_train = result.id;
-					return;
-				}
+				this->Do(BuyRoadVehicle{id, this->road_model}, [this](const CommandResult &result) {
+					this->Report(result, "Bought for");
+					this->ShowVehicle(result);
+				});
+				return;
 			}
 			this->buttons.back().label = "Buy vehicle";
 			y += 44;
@@ -2181,18 +2202,16 @@ void Game::FacilityPanel(FacilityID id, double x, double &y, double width)
 			row("Total", FormatMoney(engine_price + wagon_price * n), 18);
 			y += 6;
 			if (this->Button({x, y, 160, 34}, "Buy train", true)) {
-				const CommandResult result = this->world->Execute(BuyTrain{id, n, this->engine_model, this->wagon_model});
-				this->Report(result, "Train bought for");
-				if (result.Succeeded()) {
-					this->ClearSelection();
-					this->selected_train = result.id;
-					return;
-				}
+				this->Do(BuyTrain{id, n, this->engine_model, this->wagon_model}, [this](const CommandResult &result) {
+					this->Report(result, "Train bought for");
+					this->ShowVehicle(result);
+				});
+				return;
 			}
 			y += 44;
 		}
 	}
-	if (this->IconButton({x, y, 82, 36}, Icon::Demolish, "Demolish")) this->Report(this->world->Execute(DemolishFacility{id}), f.name + " removed for");
+	if (this->IconButton({x, y, 82, 36}, Icon::Demolish, "Demolish")) this->Do(DemolishFacility{id}, f.name + " removed for");
 	y += 48;
 }
 
@@ -2480,7 +2499,7 @@ void Game::TownPanel(TownID id, double x, double &y, double width)
 	row("Passengers last month", Format("%u of %u moved", t.passengers.last_moved, t.passengers.last_made));
 	row("Mail last month", Format("%u of %u moved", t.mail.last_moved, t.mail.last_made));
 	row("Growth", t.growing ? Format("a building each %.0f days", std::max(1.0, t.growth_rate / static_cast<double>(calendar::DAY))) : std::string("Not growing"), t.growing ? INK_GOOD : INK_BAD);
-	const int rating = t.Rating(FIRST_COMPANY);
+	const int rating = t.Rating(this->me);
 	if ((t.have_ratings & 1) != 0) row("What they think of you", RatingName(rating), rating <= rating::POOR ? INK_BAD : INK_GOOD);
 	if (t.exclusive != 0) row("Only transport by", this->world->GetCompany(t.exclusive).name);
 	if (t.fund_months != 0) row("New buildings are paid for", Format("%d months", t.fund_months));
@@ -2489,10 +2508,9 @@ void Game::TownPanel(TownID id, double x, double &y, double width)
 	y += 26;
 	for (uint8_t i = 0; i < static_cast<uint8_t>(TownAction::End); i++) {
 		const TownAction action = static_cast<TownAction>(i);
-		const std::string error = CheckTownAction(*this->world, id, action, FIRST_COMPANY);
+		const std::string error = CheckTownAction(*this->world, id, action, this->me);
 		if (this->Button({x, y, width, 28}, Format("%s, %s", TownActionName(action), FormatMoney(TownActionPrice(action)).c_str()), false, error.empty())) {
-			const CommandResult result = this->world->Execute(DoTownAction{id, action});
-			this->Report(result, result.note.empty() ? std::string("Agreed. It cost") + " " + FormatMoney(result.cost) + "." : result.note);
+			this->Do(DoTownAction{id, action}, [this](const CommandResult &result) { this->Report(result, result.note.empty() ? std::string("Agreed. It cost") + " " + FormatMoney(result.cost) + "." : result.note); });
 		}
 		y += 32;
 	}
@@ -2571,6 +2589,8 @@ void Game::LeftPanel()
 	const size_t panel = this->next_panels.size() - 1;
 	if (this->side_panel == SidePanel::Ledger) {
 		this->CompanyPanel(left, y, w - 32);
+	} else if (this->side_panel == SidePanel::Online) {
+		this->OnlinePanel(left, y, w - 32);
 	} else if (this->side_panel == SidePanel::Settings) {
 		this->SettingsPanel(left, y, w - 32);
 	} else if (this->side_panel == SidePanel::Vehicles) {
@@ -2596,7 +2616,7 @@ void Game::LeftPanel()
 		this->Text(left, y, "Help", 21, INK);
 		y += 34;
 		static const char *const LINES[][2] = {
-			{"Right button", "Turn the view"}, {"Middle button, W A S D", "Move"}, {"Wheel", "Zoom to the mouse"}, {"N", "View from above"}, {"L", "Evening light"}, {"B, V, C", "Bus stop, truck stop, road depot"}, {"F", "Follow the selected vehicle"}, {"M, O, P", "Company, vehicles, towns"}, {"I, J, K", "News, land and buildings, settings"},
+			{"Right button", "Turn the view"}, {"Middle button, W A S D", "Move"}, {"Wheel", "Zoom to the mouse"}, {"N", "View from above"}, {"L", "Evening light"}, {"B, V, C", "Bus stop, truck stop, road depot"}, {"F", "Follow the selected vehicle"}, {"M, O, P", "Company, vehicles, towns"}, {"I, J, K", "News, land and buildings, settings"}, {"U, Enter", "Play together, chat"},
 			{"Shift and wheel, Q and E", "Height of a handle, or size of a brush"}, {"Ctrl and click", "Add a handle to a track"}, {"Alt", "Do not snap"}, {"Enter", "Finish drawing, then build"},
 			{"G", "Signals. Right click removes one"}, {"R", "Roads. A second click on the same place builds"}, {"Ctrl Z, Ctrl Y", "Undo, redo"}, {"F2, F3", "Hide the panels, show frame times"},
 		};
@@ -2636,14 +2656,14 @@ void Game::UpdatePanels()
 
 	/* Status along the top. */
 	constexpr double MORE = 62;
-	const double status_width = 794 + MORE + 3 * 46;
+	const double status_width = 794 + MORE + 4 * 46;
 	this->Panel({14, 12, status_width, 52});
-	this->Text(30, 27, this->world->Mode() == GameMode::Creative ? std::string("Creative") : FormatMoney(this->world->Balance()), 20, this->world->Balance() < 0 ? INK_BAD : INK);
+	this->Text(30, 27, this->world->Mode() == GameMode::Creative ? std::string("Creative") : FormatMoney(this->world->Balance(this->me)), 20, this->world->Balance(this->me) < 0 ? INK_BAD : INK);
 	this->Text(236 + MORE, 29, this->DateText(this->world->TickCount()), 18, INK, wi::font::WIFALIGN_RIGHT);
-	if (this->IconButton({240 + MORE, 18, 44, 40}, this->paused ? Icon::Play : Icon::Pause, this->paused ? "Let time run" : "Pause", this->paused, true, "Space")) this->paused = !this->paused;
+	if (this->IconButton({240 + MORE, 18, 44, 40}, this->paused ? Icon::Play : Icon::Pause, this->paused ? "Let time run" : "Pause", this->paused, this->client == nullptr, "Space")) this->TogglePause();
 	static const int SPEEDS[] = {1, 2, 4, 8};
 	for (int i = 0; i < 4; i++) {
-		if (this->Button({290 + MORE + i * 42.0, 18, 38, 40}, Format("%dx", SPEEDS[i]), !this->paused && this->speed == SPEEDS[i])) {
+		if (this->Button({290 + MORE + i * 42.0, 18, 38, 40}, Format("%dx", SPEEDS[i]), !this->paused && (this->IsOnline() ? i == 0 : this->speed == SPEEDS[i]), !this->IsOnline())) {
 			this->speed = SPEEDS[i];
 			this->paused = false;
 		}
@@ -2659,9 +2679,11 @@ void Game::UpdatePanels()
 	toggle(712, Icon::News, "News", SidePanel::News, "I");
 	toggle(758, Icon::Towns, "Towns", SidePanel::Towns, "P");
 	toggle(804, Icon::Settings, "Settings", SidePanel::Settings, "K");
-	toggle(850, Icon::NewGame, "New game", SidePanel::NewGame);
-	toggle(896, Icon::Help, "Help", SidePanel::Help, "H");
+	toggle(850, Icon::Players, "Play together", SidePanel::Online, "U");
+	toggle(896, Icon::NewGame, "New game", SidePanel::NewGame);
+	toggle(942, Icon::Help, "Help", SidePanel::Help, "H");
 	this->LeftPanel();
+	this->ChatLines();
 
 	/* Tools along the lower edge. */
 	constexpr double SIZE = 52;
@@ -2679,10 +2701,10 @@ void Game::UpdatePanels()
 		bx += SIZE;
 	}
 	bx += 16;
-	if (this->IconButton({bx + 2, height - 69, SIZE - 4, 52}, Icon::Undo, "Undo", false, this->world->CanUndo(), "Ctrl Z")) {
-		if (!this->world->Undo()) this->Say("A train is in the way of this.", true);
+	if (this->IconButton({bx + 2, height - 69, SIZE - 4, 52}, Icon::Undo, "Undo", false, this->CanUndo(), "Ctrl Z")) {
+		if (!this->Undo()) this->Say("A train is in the way of this.", true);
 	}
-	if (this->IconButton({bx + SIZE + 2, height - 69, SIZE - 4, 52}, Icon::Redo, "Redo", false, this->world->CanRedo(), "Ctrl Y")) this->world->Redo();
+	if (this->IconButton({bx + SIZE + 2, height - 69, SIZE - 4, 52}, Icon::Redo, "Redo", false, this->CanRedo(), "Ctrl Y")) this->Redo();
 	if (creative && this->IconButton({bx + 2 * SIZE + 2, height - 69, SIZE - 4, 52}, Icon::TestTrain, "Test train", false, !this->world->Sections().empty(), "T")) this->PlaceTestTrain();
 
 	/* What is selected, at the right. */
@@ -2735,7 +2757,7 @@ void Game::UpdatePanels()
 			y += 21;
 			this->Text(x + 16, y, std::isinf(radius) ? std::string("Straight") : Format("Tightest radius %.0f m, good for %.0f km/h", radius, CurveSpeed(1 / radius) * 3.6), 15, INK_DIM);
 			y += 30;
-			if (this->IconButton({x + 16, y, 82, 36}, Icon::Demolish, "Demolish track")) this->Report(this->world->Execute(DemolishTrack{this->selected_section}), "Track removed for");
+			if (this->IconButton({x + 16, y, 82, 36}, Icon::Demolish, "Demolish track")) this->Do(DemolishTrack{this->selected_section}, "Track removed for");
 			y += 50;
 			any = true;
 		}

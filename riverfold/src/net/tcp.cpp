@@ -218,6 +218,7 @@ class TcpListener : public Listener {
 public:
 	std::vector<Socket> sockets;
 	uint16_t port = 0;
+	bool only_here = false;
 
 	~TcpListener() override
 	{
@@ -247,13 +248,13 @@ public:
 			SetOption(s, IPPROTO_IPV6, IPV6_V6ONLY, 1);
 			auto &a = reinterpret_cast<sockaddr_in6 &>(address);
 			a.sin6_family = AF_INET6;
-			a.sin6_addr = in6addr_any;
+			a.sin6_addr = this->only_here ? in6addr_loopback : in6addr_any;
 			a.sin6_port = htons(wanted);
 			size = sizeof(a);
 		} else {
 			auto &a = reinterpret_cast<sockaddr_in &>(address);
 			a.sin_family = AF_INET;
-			a.sin_addr.s_addr = htonl(INADDR_ANY);
+			a.sin_addr.s_addr = htonl(this->only_here ? INADDR_LOOPBACK : INADDR_ANY);
 			a.sin_port = htons(wanted);
 			size = sizeof(a);
 		}
@@ -273,10 +274,11 @@ public:
 	}
 };
 
-std::unique_ptr<Listener> Listen(uint16_t port, std::string &error)
+std::unique_ptr<Listener> Listen(uint16_t port, std::string &error, bool only_here)
 {
 	StartSockets();
 	auto listener = std::make_unique<TcpListener>();
+	listener->only_here = only_here;
 	/* A computer can lack one of the two. */
 	const bool four = listener->Open(AF_INET, port);
 	const bool six = listener->Open(AF_INET6, four ? listener->port : port);

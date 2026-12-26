@@ -330,6 +330,14 @@ std::vector<uint8_t> DrawIcon(Icon icon, int size)
 			c.Shape({{3, 28}, {3, 14}, {10, 18.5}, {10, 14}, {17, 18.5}, {17, 14}, {29, 18.5}, {29, 28}}, GREY);
 			for (double x : {6.0, 13.0, 20.0}) c.Fill(x, 21.5, x + 4, 25, GOLD);
 			break;
+		case Icon::Players:
+			for (Point p : {Point{22, 10}, Point{10.5, 12}}) {
+				const Ink shirt = p.x > 16 ? BLUE : RED;
+				c.Shape({{p.x - 7.5, 28}, {p.x - 6, 19}, {p.x, 16.4}, {p.x + 6, 19}, {p.x + 7.5, 28}}, shirt);
+				c.Circle(p, 5, OUTLINE);
+				c.Circle(p, 4, {236, 190, 150});
+			}
+			break;
 		case Icon::House:
 			c.Box(6, 15, 26, 28, PAPER);
 			c.Box(21, 5, 24.6, 13, BRICK, 1.4);

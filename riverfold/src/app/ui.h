@@ -40,7 +40,7 @@ inline std::string FormatMoney(Money money)
 {
 	std::string digits = std::to_string(std::abs(money));
 	for (int i = static_cast<int>(digits.size()) - 3; i > 0; i -= 3) digits.insert(static_cast<size_t>(i), ",");
-	return (money < 0 ? "-£" : "£") + digits;
+	return (money < 0 ? "-\u00A3" : "\u00A3") + digits;
 }
 
 } // namespace rf

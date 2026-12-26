@@ -177,6 +177,7 @@ if(RIVERFOLD_APP AND WIN32)
         src/app/vehicle_meshes.cpp
         src/app/land_meshes.cpp
         src/app/windows.cpp
+        src/app/online.cpp
         src/app/ui.h
         src/app/building_meshes.cpp
         src/app/scenery.cpp

@@ -11,6 +11,7 @@
 #define RIVERFOLD_APP_GAME_H
 
 #include "icons.h"
+#include "net/client.h"
 #include "sim/height_picture.h"
 #include "scenery.h"
 #include "sim/save.h"
@@ -42,7 +43,7 @@ enum class Tool { Select, Track, Station, Depot, Raise, Lower, Smooth, Flatten, 
 void TypeLetter(wchar_t letter);
 
 /** Panel at the left. */
-enum class SidePanel { None, Ledger, News, NewGame, Help, Towns, Settings, Vehicles, Land };
+enum class SidePanel { None, Ledger, News, NewGame, Help, Towns, Settings, Vehicles, Land, Online };
 
 enum class FollowMode { Free, Ride, Trackside };
 
@@ -68,6 +69,11 @@ public:
 
 	/* For the playthrough test. */
 	const World &GetWorld() const { return *this->world; }
+	CompanyID Me() const { return this->me; }
+	bool IsWatching() const { return this->watching; }
+	bool IsWithOthers() const { return this->IsOnline(); }
+	size_t CountPlayers() const { return this->server != nullptr ? this->server->Players().size() : this->client != nullptr ? this->client->Players().size() : 1; }
+	bool HasChat(const std::string &text) const { return std::any_of(this->chat.begin(), this->chat.end(), [&text](const ChatLine &l) { return l.text.find(text) != std::string::npos; }); }
 	const WorldView &GetScenery() const { return this->scenery; }
 	const TrackDraft &GetDraft() const { return this->draft; }
 	const TrackPlan &GetPlan() const { return this->plan; }
@@ -100,7 +106,47 @@ private:
 	struct DrawText { double x, y; std::string text; int size; wi::Color colour; wi::font::Alignment align; double wrap; };
 	struct ButtonArea { std::string label; Rect rect; };
 
-	std::unique_ptr<World> world;
+	World *world = nullptr;     ///< The one on the screen: ours, or that of a server.
+	std::unique_ptr<World> own; ///< Not while this computer is a guest.
+	CompanyID me = FIRST_COMPANY; ///< Company of the player. Somebody who watches sees the first one.
+	bool watching = false;
+
+	/* Playing together. */
+	using Answer = std::function<void(const CommandResult &)>;
+	std::unique_ptr<net::Listener> listener;
+	std::unique_ptr<net::Server> server;
+	std::unique_ptr<net::Client> client;
+	std::map<uint32_t, Answer> answers; ///< Commands that the server has not done yet.
+	struct ChatLine { std::string text; double age = 0; bool ours = false; };
+	std::deque<ChatLine> chat;
+	std::string player_name = "Player", game_name = "Riverfold", game_password, join_address = "localhost", company_password;
+	std::filesystem::path player_path;
+	bool open_to_network = false;
+	double port = net::DEFAULT_PORT;
+	bool chatting = false;
+	bool IsOnline() const { return this->server != nullptr || (this->client != nullptr && this->client->GetWorld() != nullptr); }
+	void Do(Command command, Answer answer);
+	void Do(Command command, std::string success);
+	void Do(Command command) { this->Do(std::move(command), Answer{}); }
+	void ShowVehicle(const CommandResult &result);
+	void ShowWorld(World *next, bool go_home);
+	void WriteSign(uint32_t sign);
+	bool CanUndo() const { return !this->IsOnline() && this->world->CanUndo(this->me); }
+	bool CanRedo() const { return !this->IsOnline() && this->world->CanRedo(this->me); }
+	bool Undo() { return !this->IsOnline() && this->world->Undo(this->me); }
+	bool Redo() { return !this->IsOnline() && this->world->Redo(this->me); }
+	void TogglePause();
+	void HostGame();
+	void JoinGame();
+	void LeaveOnline();
+	void UpdateOnline(float dt);
+	void UpdateJoining(float dt);
+	void HandleEvents(std::vector<net::Event> events);
+	void AddChat(const std::string &text, bool ours = false);
+	void LoadPlayer();
+	void SavePlayer() const;
+	void OnlinePanel(double x, double &y, double width);
+	void ChatLines();
 	WorldView scenery;
 	std::filesystem::path save_path;
 
@@ -321,7 +367,7 @@ private:
 	/** Number that can be stepped with buttons or typed. */
 	bool NumberField(double x, double y, double width, const std::string &label, double &value, double step, const char *format);
 	/** Line of text that can be changed. @return True when the player is done, and then the value is new. */
-	bool TextField(const Rect &box, const std::string &id, std::string &value, const std::string &empty = {});
+	bool TextField(const Rect &box, const std::string &id, std::string &value, const std::string &empty = {}, bool secret = false);
 	int Tabs(double x, double &y, double width, const std::vector<std::string> &names, int chosen);
 	int ColourChoice(double x, double &y, double width, const std::string &name, int chosen);
 	void TrackPanel();
