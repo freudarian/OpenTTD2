@@ -95,6 +95,15 @@ struct MechanicsAccess {
 	{
 		for (Industry &i : w.industries) {
 			for (IndustryStore &s : i.outputs) io(s.rate);
+			for (auto *stores : {&i.outputs, &i.inputs}) {
+				for (IndustryStore &s : *stores) {
+					s.months.resize(io.Count(s.months.size()));
+					for (IndustryMonth &m : s.months) {
+						io(m.made);
+						io(m.moved);
+					}
+				}
+			}
 			i.buildings.resize(io.Count(i.buildings.size()));
 			for (uint32_t &b : i.buildings) io(b);
 			Vector(io, i.pos);
@@ -198,9 +207,16 @@ struct MechanicsAccess {
 			io(id);
 			io(tick);
 		}
+		std::vector<std::pair<FacilityID, uint32_t>> accepts(w.station_accepts.begin(), w.station_accepts.end());
+		accepts.resize(io.Count(accepts.size()));
+		for (auto &[id, cargoes] : accepts) {
+			io(id);
+			io(cargoes);
+		}
 		if constexpr (IS_READER<Tio>) {
 			w.train_results = {results.begin(), results.end()};
 			w.last_unloaded = {unloaded.begin(), unloaded.end()};
+			w.station_accepts = {accepts.begin(), accepts.end()};
 		}
 	}
 

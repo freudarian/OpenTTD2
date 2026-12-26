@@ -178,6 +178,10 @@ public:
 	Money TakeoverPrice(CompanyID company) const; ///< Of a healthy company.
 	TrainResult GetTrainResult(TrainID train) const;
 	Money ProfitThisYear(TrainID train) const;
+	/** Cargo that can be unloaded here: bit 0 for the first kind, and so on. */
+	uint32_t AcceptedCargo(const Facility &station) const;
+	/** Does anything near a station take this cargo without keeping a stock of it, such as a headquarters? */
+	bool Consumes(const Facility &station, CargoType cargo) const;
 	uint32_t CountCompanies(bool only_players = false) const; ///< That still exist.
 	bool IsInRecession() const { return this->economy.months_to_change <= 0; }
 	/** A price in the money of today. */
@@ -241,6 +245,7 @@ private:
 	IndustryPlanner industry_planner;
 	std::vector<Subsidy> subsidies;
 	std::map<TrainID, TrainResult> train_results;
+	std::map<FacilityID, uint32_t> station_accepts; ///< What each station accepted when that was last looked at.
 	std::map<FacilityID, uint64_t> last_unloaded; ///< Step of the last delivery to each station.
 	CargoAmounts wasted;
 	std::shared_ptr<const Land> land;
@@ -280,6 +285,7 @@ private:
 	void TickYear();
 	void TickRecession();
 	void TickHeadquarters();
+	void TickAcceptance();
 	void CheckBankruptcy(CompanyID company);
 	void OfferCompany(CompanyID company);
 	void TransferCompany(CompanyID from, CompanyID to);

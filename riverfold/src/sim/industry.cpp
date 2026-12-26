@@ -514,6 +514,8 @@ void World::TickIndustryMonth()
 			for (IndustryStore &s : *stores) {
 				s.last_made = std::exchange(s.made, 0);
 				s.last_moved = std::exchange(s.moved, 0);
+				s.months.insert(s.months.begin(), {s.last_made, s.last_moved});
+				if (s.months.size() > IndustryStore::MAX_MONTHS) s.months.pop_back();
 			}
 		}
 		if (i.closing) {

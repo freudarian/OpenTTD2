@@ -172,6 +172,7 @@ void World::TickFinanceDay()
 	for (CompanyID id = 1; id <= this->companies.size(); id++) {
 		if (this->HasCompany(id) && this->Owner(id).sale_value > 0) this->OfferCompany(id);
 	}
+	this->TickAcceptance();
 }
 
 void World::TickFinanceMonth()
@@ -279,6 +280,57 @@ void World::TickHeadquarters()
 				if (this->IsInRecession()) amount = (amount + 1) / 2;
 				this->wasted[cargo] += amount - this->MoveCargo(cargo, amount, stations, {SourceKind::Headquarters, id});
 			}
+		}
+	}
+}
+
+bool World::Consumes(const Facility &station, CargoType cargo) const
+{
+	if (station.kind != FacilityKind::Station || (cargo != CargoType::Passengers && cargo != CargoType::Mail)) return false;
+	return std::any_of(this->companies.begin(), this->companies.end(), [&](const Company &c) {
+		if (c.gone || c.headquarters == INVALID_ID || Distance(station.pos, this->buildings[c.headquarters].pos) > rules::CATCHMENT) return false;
+		/* Each of the four tiles in OpenTTD takes this many eighths, and a station needs eight. */
+		const uint32_t level = c.headquarters_level + 1u;
+		return 4 * (cargo == CargoType::Passengers ? level : std::max(1u, level / 2)) >= 8;
+	});
+}
+
+uint32_t World::AcceptedCargo(const Facility &station) const
+{
+	uint32_t cargoes = 0;
+	for (const Industry &i : this->industries) {
+		if (i.closed || i.inputs.empty() || !Serves(*this, station, i)) continue;
+		for (const IndustryStore &s : i.inputs) cargoes |= 1u << static_cast<uint32_t>(s.cargo);
+	}
+	for (size_t i = 0; i < CARGO_TYPES; i++) {
+		if (this->Consumes(station, static_cast<CargoType>(i))) cargoes |= 1u << i;
+	}
+	return cargoes;
+}
+
+/** Tell when a station takes other cargo than before, as in UpdateStationAcceptance(). Only stations in use matter. */
+void World::TickAcceptance()
+{
+	/* Forget stations that are gone. This waits until here, because a demolition can be undone while the game is paused. */
+	auto is_gone = [this](const auto &item) { return !this->facilities.contains(item.first); };
+	std::erase_if(this->station_accepts, is_gone);
+	std::erase_if(this->last_unloaded, is_gone);
+	std::erase_if(this->news, [this](const NewsItem &n) {
+		auto leads_nowhere = [this](const NewsLink &l) { return l.kind == NewsLinkKind::Station && !this->facilities.contains(l.id); };
+		return leads_nowhere(n.link) || leads_nowhere(n.link2);
+	});
+	for (const auto &[id, f] : this->facilities) {
+		if (f.kind != FacilityKind::Station) continue;
+		const uint32_t now = this->AcceptedCargo(f);
+		const auto [known, is_new] = this->station_accepts.emplace(id, now);
+		const uint32_t before = std::exchange(known->second, now);
+		if (is_new || f.arrivals == 0) continue;
+		for (const auto &[type, cargoes] : {std::pair{NewsType::NoLongerAccepts, before & ~now}, std::pair{NewsType::NowAccepts, now & ~before}}) {
+			if (cargoes == 0) continue;
+			NewsItem item{this->tick, type, f.owner, f.name};
+			item.value = static_cast<int32_t>(cargoes);
+			item.link = {NewsLinkKind::Station, id, f.pos};
+			this->AddNews(std::move(item));
 		}
 	}
 }

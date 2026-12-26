@@ -46,6 +46,8 @@ enum class NewsType : uint8_t {
 	SubsidyEnds,
 	MoneyGiven,         ///< item.company gave item.amount to item.other.
 	TrainLosesMoney,    ///< item.place is its name, and item.amount the profit of last year.
+	NowAccepts,         ///< Station item.place takes the kinds of cargo with a bit in item.value.
+	NoLongerAccepts,
 	End
 };
 

@@ -218,6 +218,7 @@ TEST(mechanics, a_subsidy_pays_more)
 		for (const NewsItem &n : w.News()) std::printf("    %s\n", NewsText(w, n).c_str());
 		CheckSave(w);
 		CHECK(w.Execute(DemolishFacility{from}).Succeeded());
+		Pass(w, calendar::DAY);
 		for (const NewsItem &n : w.News()) CHECK(n.link.kind != NewsLinkKind::Station || n.link.id != from);
 	}
 	CHECK(income[1] == income[0] * 3);
@@ -252,6 +253,10 @@ TEST(mechanics, headquarters_and_industries_of_a_sold_company)
 	for (double x = 100; x < 1900 && office == INVALID_ID; x += 50) office = w.Execute(BuildHeadquarters{{x, 1800}, 0}, robot).id;
 	REQUIRE(office != INVALID_ID);
 	CHECK(w.Buildings()[office].kind == BuildingKind::Headquarters);
+	/* A station beside a big headquarters takes passengers and mail. */
+	Facility beside;
+	beside.pos = w.Buildings()[office].pos;
+	CHECK(w.AcceptedCargo(beside) == 0);
 	CheckSave(w);
 	const Money price = w.TakeoverPrice(robot);
 	CHECK(!w.Execute(BuyCompany{robot}).Succeeded());

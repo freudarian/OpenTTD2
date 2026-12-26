@@ -221,8 +221,6 @@ void World::ApplyEdit(const Edit &edit, bool forward)
 			for (const CargoPacket &p : c.packets) this->wasted[p.cargo] += p.amount;
 		}
 		this->facilities.erase(id);
-		this->DeleteNewsAbout(NewsLinkKind::Station, id);
-		this->last_unloaded.erase(id);
 	}
 	for (const auto &[id, f] : forward ? edit.added_facilities : edit.removed_facilities) {
 		this->facilities.emplace(id, f);

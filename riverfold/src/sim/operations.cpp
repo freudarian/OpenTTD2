@@ -407,7 +407,17 @@ bool World::HandleCargo(Train &train)
 			auto packet = std::find_if(wagon.cargo.begin(), wagon.cargo.end(), is_for_here);
 			if (packet == wagon.cargo.end()) continue;
 			auto user = std::find_if(this->industries.begin(), this->industries.end(), [&](const Industry &i) { return i.Input(packet->cargo) != nullptr && Serves(*this, station, i); });
-			if (user == this->industries.end()) continue;
+			if (user == this->industries.end()) {
+				if (!this->Consumes(station, packet->cargo)) continue;
+				train.status = TrainStatus::Unloading;
+				if (train.stop_ticks % rules::LOAD_TICKS != 0) return false;
+				CargoPacket part = *packet;
+				part.amount = std::min(part.amount, rules::LOAD_AMOUNT);
+				packet->amount -= part.amount;
+				if (packet->amount == 0) wagon.cargo.erase(packet);
+				AddPacket(train.unloaded, part);
+				return false;
+			}
 			IndustryStore &store = *std::find_if(user->inputs.begin(), user->inputs.end(), [&](const IndustryStore &s) { return s.cargo == packet->cargo; });
 			if (store.amount >= rules::MILL_CAPACITY) {
 				train.status = TrainStatus::WaitingForRoom;
