@@ -385,6 +385,7 @@ void World::ApplyEdit(Edit &edit, bool forward)
 			for (const CargoPacket &p : c.packets) this->wasted[p.cargo] -= p.amount;
 		}
 	}
+	if (!edit.removed_facilities.empty() || !edit.added_facilities.empty()) this->UpdatePlaces();
 	for (TreeID tree : edit.trees) {
 		if (forward) {
 			this->felled.insert(tree);

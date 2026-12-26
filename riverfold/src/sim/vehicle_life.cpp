@@ -391,20 +391,24 @@ bool World::NeedsService(const Train &train) const
 	});
 }
 
-/** Send a train that leaves a station to a depot, when it needs a service and there is one on its way or near it. */
-void World::PlanService(TrainID train_id, Train &train)
+/** Send a train to a depot, when it needs a service and there is one on its way or near it. */
+void World::PlanService(TrainID train_id, Train &train, bool only_ahead)
 {
 	/* Whoever gives a depot order wants to decide about it. */
 	if (train.to_depot || !train.HasGoals() || train.HasDepotOrder() || !this->NeedsService(train)) return;
 	auto next = this->facilities.find(train.orders[train.current_order].station);
 	if (next == this->facilities.end()) return;
-	const std::optional<double> goal = this->WayTo(train_id, next->first);
+	std::optional<double> goal;
+	for (FacilityID platform : this->PlatformsOf(next->first)) {
+		const std::optional<double> way = this->WayTo(train_id, platform);
+		if (way.has_value() && (!goal.has_value() || *way < *goal)) goal = way;
+	}
 	if (!goal.has_value()) return;
 	const uint64_t late = (this->tick - train.life.serviced) / (uint64_t{train.life.service_days} * calendar::DAY);
 	for (const auto &[id, f] : this->facilities) {
 		if (f.kind != FacilityKind::Depot || f.owner != train.owner) continue;
 		const std::optional<double> way = this->WayTo(train_id, id);
-		if (!way.has_value()) continue;
+		if (!way.has_value() || (only_ahead && !this->CanGoOn(train_id, train, {id}))) continue;
 		const double detour = *way + Distance(f.pos, next->second.pos) - *goal;
 		if (detour > 2 * SERVICE_DETOUR * static_cast<double>(late)) continue;
 		train.to_depot = train.life.to_service = true;
@@ -441,6 +445,7 @@ void World::TickVehiclesDay()
 	for (auto &[id, t] : this->trains) {
 		if (t.test) continue;
 		this->CheckBreakdown(t);
+		if (t.at_station == INVALID_ID && t.depot == INVALID_ID) this->PlanService(id, t, true);
 		if (t.vehicles[0].life.age % 20 == 19) this->ReviewOrders(id, t);
 		for (size_t i = 0; i < t.vehicles.size(); i++) {
 			Vehicle &v = t.vehicles[i];

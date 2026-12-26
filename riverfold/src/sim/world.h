@@ -53,7 +53,8 @@ struct PlaceTrain { SectionID section; }; ///< The free test train of Creative m
 struct RemoveTrain { TrainID train; };
 struct SetTrainRunning { TrainID train; bool running; };
 struct BuildFacility { FacilityDraft draft; };
-struct DemolishFacility { FacilityID facility; };
+struct DemolishFacility { FacilityID facility; }; ///< One platform of a station, or a depot.
+struct RenameFacility { FacilityID facility; std::string name; };
 struct BuyTrain { FacilityID depot; uint32_t wagons; VehicleKind engine = VehicleKind::Locomotive; VehicleKind wagon = VehicleKind::GrainWagon; };
 struct SellTrain { TrainID train; };
 struct SetOrders { TrainID train; std::vector<Order> orders; };
@@ -127,7 +128,7 @@ using Command = std::variant<BuildTrack, TerrainBrush, DemolishTrack, PlaceTrain
 	BuildRoad, DemolishRoad, DemolishHouse, DoTownAction, BuildTown,
 	AcceptPreview, HideModel, RenameModel, BuyVehicles, SellVehicle, MoveVehicle, RenameTrain, SetServiceDays, ReplaceModel, SetRenewal,
 	InsertOrder, DeleteOrder, MoveOrder, ChangeOrder, CopyOrders, CloneTrain, SetTimetable, StartTimetable, MeasureTimetable, ForgetLateness, CreateGroup, ChangeGroup, DeleteGroup, AddToGroup,
-	BuyLand, SellLand, PlaceSign, ChangeSign, MoveSign>;
+	RenameFacility, BuyLand, SellLand, PlaceSign, ChangeSign, MoveSign>;
 
 namespace rules {
 	constexpr double PLOT_SIZE = 16;       ///< Metres, of each side of the land that companies buy.
@@ -238,6 +239,9 @@ public:
 	TrainID TrainHolding(const std::vector<TrackHold> &track, TrainID except = INVALID_ID) const;
 	bool CanReach(TrainID train, FacilityID facility) const { return this->WayTo(train, facility).has_value(); }
 	/** Metres to a station or depot, with the extra costs for what is on the way. */
+	std::vector<FacilityID> PlatformsOf(FacilityID station) const; ///< The first platform and the others. A depot has only one.
+	/** Can the train reach any of these places without turning, from where it may go now? */
+	bool CanGoOn(TrainID id, const Train &train, const std::vector<FacilityID> &places) const;
 	std::optional<double> WayTo(TrainID train, FacilityID facility) const;
 	TrainID TrainAt(FacilityID facility) const; ///< Train with any part in the station or depot.
 	uint64_t TickCount() const { return this->tick; }
@@ -542,7 +546,7 @@ private:
 	bool TickBreakdown(Train &train);
 	void ServiceTrain(Train &train);
 	bool NeedsService(const Train &train) const;
-	void PlanService(TrainID id, Train &train);
+	void PlanService(TrainID id, Train &train, bool only_ahead = false);
 	void EnterDepot(TrainID id, Train &train, FacilityID depot);
 	void TickVehiclesDay();
 	const ReplaceRule *FindRule(const Train &train, VehicleKind kind) const;
@@ -563,10 +567,13 @@ private:
 	TrainGroup *OwnGroup(uint32_t id, CompanyID company);
 	void EraseGroup(uint32_t id);
 	void TickTrain(TrainID id, Train &train);
-	void Arrive(Train &train, FacilityID id);
-	bool HandleCargo(Train &train);
+	void Arrive(Train &train, FacilityID platform);
+	bool HandleCargo(TrainID id, Train &train);
 	void PutInDepot(Train &train, FacilityID depot);
 	void PayDelivery(Train &train);
+	void PassStation(TrainID id, Train &train, bool stopped);
+	uint32_t ReservedCargo(TrainID id, const Train &train, CargoType cargo) const;
+	void UpdatePlaces();
 	void TransferCargo(Train &train, Facility &station, CargoPacket part);
 
 	CommandResult Run(const BuildTrack &command, CompanyID company);
@@ -628,6 +635,7 @@ private:
 	CommandResult Run(const ChangeGroup &command, CompanyID company);
 	CommandResult Run(const DeleteGroup &command, CompanyID company);
 	CommandResult Run(const AddToGroup &command, CompanyID company);
+	CommandResult Run(const RenameFacility &command, CompanyID company);
 	CommandResult Run(const BuyLand &command, CompanyID company);
 	CommandResult Run(const SellLand &command, CompanyID company);
 	CommandResult Run(const PlaceSign &command, CompanyID company);

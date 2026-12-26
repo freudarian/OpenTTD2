@@ -79,6 +79,18 @@ CommandResult World::Run(const DemolishFacility &command, CompanyID company)
 	if (it->second.owner != company) return {"This belongs to another company."};
 	Edit edit;
 	edit.company = company;
+	/* The number of the first platform belongs to the station, so another platform takes its place. */
+	const std::vector<FacilityID> platforms = this->PlatformsOf(command.facility);
+	if (platforms.size() > 1) {
+		const Facility &gone = it->second;
+		Facility first = this->facilities.at(platforms[1]);
+		first.name = gone.name;
+		first.arrivals = gone.arrivals;
+		first.cargo = gone.cargo;
+		first.main = INVALID_ID;
+		edit.removed_facilities.emplace(platforms[1], this->facilities.at(platforms[1]));
+		edit.added_facilities.emplace(command.facility, std::move(first));
+	}
 	edit.removed_facilities.emplace(*it);
 	if (this->Blocked(edit, true)) return {"A train is in " + it->second.name + "."};
 	const Money cost = this->mode == GameMode::Creative ? 0 : this->Inflated(rules::FACILITY_DEMOLITION);
@@ -86,6 +98,45 @@ CommandResult World::Run(const DemolishFacility &command, CompanyID company)
 	edit.cost = cost;
 	this->Commit(std::move(edit));
 	return {{}, cost};
+}
+
+std::vector<FacilityID> World::PlatformsOf(FacilityID station) const
+{
+	std::vector<FacilityID> platforms = {station};
+	auto first = this->facilities.find(station);
+	if (first == this->facilities.end() || first->second.places.empty()) return platforms;
+	for (const auto &[id, f] : this->facilities) {
+		if (f.main == station) platforms.push_back(id);
+	}
+	return platforms;
+}
+
+/** Tell the first platform of each station where the others are. */
+void World::UpdatePlaces()
+{
+	for (auto &[id, f] : this->facilities) f.places.clear();
+	for (auto &[id, f] : this->facilities) {
+		if (f.main == INVALID_ID) continue;
+		Facility &first = this->facilities.at(f.main);
+		if (first.places.empty()) first.places.push_back(first.pos);
+		first.places.push_back(f.pos);
+	}
+}
+
+CommandResult World::Run(const RenameFacility &command, CompanyID company)
+{
+	auto it = this->facilities.find(command.facility);
+	if (it == this->facilities.end() || it->second.owner != company) return {"There is no station or depot here."};
+	if (command.name.empty() || command.name.size() > 40) return {"Choose a name of 1 to 40 characters."};
+	const FacilityID station = it->second.main == INVALID_ID ? command.facility : it->second.main;
+	for (const auto &[id, f] : this->facilities) {
+		if (id != station && f.main != station && f.name == command.name) return {"Another station or depot has this name."};
+	}
+	for (FacilityID id : this->PlatformsOf(station)) this->facilities.at(id).name = command.name;
+	/* Older edits would bring the old name back. */
+	this->undo_stack.clear();
+	this->redo_stack.clear();
+	return {};
 }
 
 CommandResult World::Run(const PlaceTrain &command, CompanyID company)
@@ -350,8 +401,10 @@ void World::TickMonth()
 	this->TickSubsidies();
 }
 
-void World::Arrive(Train &train, FacilityID id)
+void World::Arrive(Train &train, FacilityID platform)
 {
+	/* The first platform stands for the whole station. */
+	const FacilityID id = this->facilities.at(platform).main == INVALID_ID ? platform : this->facilities.at(platform).main;
 	Facility &f = this->facilities.at(id);
 	if (f.arrivals++ == 0) {
 		this->AddNews(NewsType::FirstTrain, train.owner, f.name);
@@ -360,7 +413,8 @@ void World::Arrive(Train &train, FacilityID id)
 	train.at_station = id;
 	train.stop_ticks = 0;
 	train.clock.emptied = false;
-	this->UpdateTimetable(train, true);
+	/* A stop on the way is not in the timetable. */
+	if (train.orders[train.current_order].station == id) this->UpdateTimetable(train, true);
 }
 
 /** Pay for everything that was unloaded during this stop, once. */
@@ -416,13 +470,53 @@ void World::TransferCargo(Train &train, Facility &station, CargoPacket part)
 }
 
 /**
+ * Cargo that is meant for trains which came earlier and wait for a full load, like ReserveConsist() in OpenTTD.
+ * Otherwise, several trains could wait for ever with half a load.
+ */
+uint32_t World::ReservedCargo(TrainID id, const Train &train, CargoType cargo) const
+{
+	uint32_t reserved = 0;
+	if (this->facilities.at(train.at_station).places.empty()) return 0;
+	for (const auto &[other_id, t] : this->trains) {
+		if (other_id == id || t.at_station != train.at_station || !t.running || t.orders.empty()) continue;
+		if (t.stop_ticks < train.stop_ticks || (t.stop_ticks == train.stop_ticks && other_id > id)) continue;
+		const Order &order = t.orders[t.current_order];
+		if (order.station != t.at_station || (order.load != OrderLoad::Full && order.load != OrderLoad::FullAny)) continue;
+		for (const Vehicle &v : t.vehicles) {
+			if (v.cargo_type == cargo) reserved += v.Room();
+		}
+	}
+	return reserved;
+}
+
+/**
+ * A train reaches a station that it only has to pass.
+ * @param stopped It stands there, because it has to turn around. Otherwise it goes on without stopping, if it can.
+ */
+void World::PassStation(TrainID id, Train &train, bool stopped)
+{
+	const uint32_t next = (train.current_order + 1) % static_cast<uint32_t>(train.orders.size());
+	if (!stopped) {
+		const Order &order = train.orders[next];
+		if (order.kind == OrderKind::Conditional || order.station == INVALID_ID || !this->CanGoOn(id, train, this->PlatformsOf(order.station))) return;
+	}
+	this->UpdateTimetable(train, true);
+	train.current_order = next;
+	train.arriving = INVALID_ID;
+	train.may_turn = stopped;
+	train.retry = 0;
+	if (this->ProcessOrders(train)) this->PlanService(id, train);
+}
+
+/**
  * Unload and load a train that stands in a station.
  * @return True when it is ready to leave.
  */
-bool World::HandleCargo(Train &train)
+bool World::HandleCargo(TrainID train_id, Train &train)
 {
-	const Order order = train.orders[train.current_order];
 	const FacilityID id = train.at_station;
+	Order order = train.orders[train.current_order];
+	if (order.station != id) order = Order{id}; // A stop on the way.
 	Facility &station = this->facilities.at(id);
 	train.stop_ticks++;
 
@@ -484,7 +578,7 @@ bool World::HandleCargo(Train &train)
 			c.since_pickup = 0;
 			c.last_speed = static_cast<uint8_t>(std::min(255.0, train.TopSpeed()));
 			c.last_age = static_cast<uint8_t>(std::min<uint64_t>(255, (this->tick - train.vehicles[0].life.built) / rules::YEAR));
-			if (next == nullptr && !c.packets.empty()) next = &v;
+			if (next == nullptr && !c.packets.empty() && c.Waiting() > this->ReservedCargo(train_id, train, v.cargo_type)) next = &v;
 		}
 		if (next != nullptr) {
 			train.status = TrainStatus::Loading;
@@ -547,13 +641,15 @@ void World::TickTrain(TrainID id, Train &train)
 			train.status = TrainStatus::Stopped;
 			return;
 		}
-		const bool stay = has_orders && !train.to_depot && train.orders[train.current_order].kind == OrderKind::Station && train.orders[train.current_order].station == train.at_station;
+		const Order now = has_orders ? train.orders[train.current_order] : Order{};
+		const bool planned = now.kind == OrderKind::Station && now.station == train.at_station && !now.via;
+		const bool stay = has_orders && !train.to_depot && (planned || now.calls);
 		if (stay) {
-			const bool ready = this->HandleCargo(train);
-			if (!ready || train.clock.time < this->StepsToStay(train)) return;
+			const bool ready = this->HandleCargo(id, train);
+			if (!ready || (planned && train.clock.time < this->StepsToStay(train))) return;
 		}
 		this->PayDelivery(train);
-		if (stay) {
+		if (stay && planned) {
 			this->UpdateTimetable(train, false);
 			train.current_order = (train.current_order + 1) % static_cast<uint32_t>(train.orders.size());
 		}
@@ -577,7 +673,7 @@ void World::TickTrain(TrainID id, Train &train)
 		train.retry = 0;
 		train.lost = false;
 	};
-	bool depot_order = false, any_depot = false;
+	bool depot_order = false, any_depot = false, via = false;
 	if (train.to_depot) {
 		add_depots();
 		if (goals.empty()) train.to_depot = train.life.to_service = false;
@@ -589,7 +685,8 @@ void World::TickTrain(TrainID id, Train &train)
 			add_depots();
 			if (goals.empty()) skip_order();
 		} else {
-			goals.push_back(order.station);
+			goals = this->PlatformsOf(order.station);
+			via = order.via && order.kind == OrderKind::Station;
 		}
 	}
 	if (train.depot != INVALID_ID && !train.running) {
@@ -598,6 +695,7 @@ void World::TickTrain(TrainID id, Train &train)
 	}
 
 	const TrainStatus before = train.status;
+	const FacilityID was_arriving = train.arriving;
 	const Movement m = this->MoveTrain(id, train, goals, false);
 	if (m == Movement::Arrived) {
 		const FacilityID here = train.arriving;
@@ -607,9 +705,13 @@ void World::TickTrain(TrainID id, Train &train)
 		} else if (depot_order) {
 			this->PutInDepot(train, here);
 			this->FollowDepotOrder(id, train);
+		} else if (via && std::find(goals.begin(), goals.end(), here) != goals.end()) {
+			this->PassStation(id, train, true);
 		} else {
 			this->Arrive(train, here);
 		}
+	} else if (via && train.running && train.arriving != was_arriving && std::find(goals.begin(), goals.end(), train.arriving) != goals.end()) {
+		this->PassStation(id, train, false);
 	} else if (!train.running) {
 		train.status = train.speed > 0 ? TrainStatus::Braking : TrainStatus::Stopped;
 	} else if (goals.empty()) {

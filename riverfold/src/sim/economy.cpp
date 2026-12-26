@@ -34,6 +34,12 @@ uint32_t Facility::Waiting() const
 	return amount;
 }
 
+bool Facility::IsWithin(Vec2 p, double reach) const
+{
+	if (this->places.empty()) return Distance(this->pos, p) <= reach;
+	return std::any_of(this->places.begin(), this->places.end(), [p, reach](Vec2 place) { return Distance(place, p) <= reach; });
+}
+
 bool Facility::Blocks(Vec2 p, double space) const
 {
 	const Vec2 along = FromHeading(this->heading), rel = p - this->pos;
@@ -58,6 +64,66 @@ static std::string FacilityName(const World &world, const Facility &f)
 	std::string name = base;
 	for (int i = 2; taken(name); i++) name = base + " " + std::to_string(i);
 	return name;
+}
+
+/** Box around the platforms of a station and a new one. @return The longest side. */
+static double SpreadWith(const Facility &station, const Facility &f)
+{
+	Vec2 low{1e300, 1e300}, high{-1e300, -1e300};
+	auto add = [&](Vec2 pos, double heading) {
+		for (double end : {-0.5, 0.5}) {
+			const Vec2 p = pos + FromHeading(heading) * (end * rules::FACILITY_LENGTH);
+			low = {std::min(low.x, p.x), std::min(low.z, p.z)};
+			high = {std::max(high.x, p.x), std::max(high.z, p.z)};
+		}
+	};
+	add(f.pos, f.heading);
+	add(station.pos, station.heading);
+	/* The direction of the other platforms does not matter much. */
+	for (Vec2 p : station.places) {
+		low = {std::min(low.x, p.x), std::min(low.z, p.z)};
+		high = {std::max(high.x, p.x), std::max(high.z, p.z)};
+	}
+	return std::max(high.x - low.x, high.z - low.z);
+}
+
+/** Do two platforms touch each other, side by side or end to end? */
+static bool Touch(const Facility &a, const Facility &b)
+{
+	constexpr double SPACE = 24; // Two tracks with a platform at both outer sides.
+	const Vec2 rel = a.pos - b.pos, along = FromHeading(b.heading);
+	if (std::abs(Dot(FromHeading(a.heading), along)) < 0.9) return false;
+	const double ahead = std::abs(Dot(rel, along)), aside = std::abs(Dot(rel, LeftOf(along)));
+	return (ahead < rules::FACILITY_LENGTH && aside <= SPACE) || (ahead <= rules::FACILITY_LENGTH + SPACE && aside < 8);
+}
+
+/** Find the station that a new platform joins, like FindJoiningStation() in OpenTTD. */
+static void JoinStation(const World &world, const FacilityDraft &draft, FacilityPlan &plan)
+{
+	Facility &f = plan.facility;
+	if (f.kind != FacilityKind::Station || draft.alone) return;
+	FacilityID found = draft.join;
+	if (found == INVALID_ID) {
+		for (const auto &[id, other] : world.Facilities()) {
+			if (other.kind != FacilityKind::Station || other.owner != f.owner || !Touch(f, other)) continue;
+			found = other.main == INVALID_ID ? id : other.main;
+			break;
+		}
+		if (found == INVALID_ID) return;
+	}
+	auto station = world.Facilities().find(found);
+	if (station == world.Facilities().end() || station->second.owner != f.owner || !station->second.IsStation()) {
+		plan.error = "Choose one of your own stations to join.";
+		return;
+	}
+	if (SpreadWith(station->second, f) > rules::STATION_SPREAD) {
+		if (draft.join == INVALID_ID) return; // It is a station of its own then.
+		plan.error = station->second.name + " would get too large.";
+		plan.fix = "Build closer to it.";
+		return;
+	}
+	f.main = found;
+	f.name = station->second.name;
 }
 
 FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, CompanyID company)
@@ -174,6 +240,8 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 	} else {
 		plan.serves = "You can buy a train here.";
 	}
+	JoinStation(world, draft, plan);
+	if (!plan.error.empty()) return plan;
 	const Terrain &terrain = world.Ground();
 	constexpr double SIZE = Terrain::CHUNK_CELLS * Terrain::SPACING;
 	const double reach = plan.level.has_value() ? 420 : rules::FACILITY_LENGTH / 2 + 12;

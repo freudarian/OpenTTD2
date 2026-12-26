@@ -130,7 +130,7 @@ std::vector<FacilityID> World::StationsOf(const Town &town) const
 {
 	std::vector<FacilityID> stations;
 	for (const auto &[id, f] : this->facilities) {
-		if (f.kind == FacilityKind::Station && Distance(f.pos, town.centre) < town.Radius()) stations.push_back(id);
+		if (f.IsStation() && f.IsWithin(town.centre, town.Radius())) stations.push_back(id);
 	}
 	return stations;
 }
@@ -645,8 +645,8 @@ void World::MakeTownCargo(Town &town, TownID id, TownSupply &supply, CargoType c
 	supply.made += amount;
 	std::vector<FacilityID> stations;
 	for (const auto &[station, f] : this->facilities) {
-		if (f.kind != FacilityKind::Station || (town.exclusive != 0 && town.exclusive != f.owner)) continue;
-		if (std::abs(f.pos.x - pos.x) <= rules::HOUSE_CATCHMENT && Distance(f.pos, pos) <= rules::HOUSE_CATCHMENT) stations.push_back(station);
+		if (!f.IsStation() || (town.exclusive != 0 && town.exclusive != f.owner)) continue;
+		if ((!f.places.empty() || std::abs(f.pos.x - pos.x) <= rules::HOUSE_CATCHMENT) && f.IsWithin(pos, rules::HOUSE_CATCHMENT)) stations.push_back(station);
 	}
 	if (!stations.empty()) supply.moved += this->MoveCargo(cargo, amount, stations, {SourceKind::Town, id});
 }

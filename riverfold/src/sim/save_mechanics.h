@@ -378,6 +378,13 @@ struct MechanicsAccess {
 			w.plots = {plots.begin(), plots.end()};
 		}
 		for (Company &c : w.companies) io(c.second_colour);
+		for (auto &[id, f] : w.facilities) io(f.main);
+		for (auto &[id, t] : w.trains) {
+			for (Order &o : t.orders) {
+				io(o.via);
+				io(o.calls);
+			}
+		}
 		for (Industry &i : w.industries) io(i.unfinished);
 	}
 
@@ -395,6 +402,11 @@ struct MechanicsAccess {
 		}
 		for (const auto &[key, owner] : w.plots) {
 			if (owner == 0 || owner > w.companies.size()) return false;
+		}
+		for (const auto &[id, f] : w.facilities) {
+			if (f.main == INVALID_ID) continue;
+			const auto first = w.facilities.find(f.main);
+			if (first == w.facilities.end() || f.kind != FacilityKind::Station || !first->second.IsStation() || first->second.owner != f.owner) return false;
 		}
 		return std::all_of(w.companies.begin(), w.companies.end(), [](const Company &c) { return c.second_colour < 16; });
 	}

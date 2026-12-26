@@ -100,7 +100,7 @@ Score World::GetScore(CompanyID company) const
 	}
 	amount(ScoreKind::LowestProfit) = std::max<Money>(lowest.value_or(0), 0);
 	for (const auto &[id, f] : this->facilities) {
-		if (f.owner != company || f.kind != FacilityKind::Station) continue;
+		if (f.owner != company || !f.IsStation()) continue;
 		const auto unloaded = this->last_unloaded.find(id);
 		const bool used = (unloaded != this->last_unloaded.end() && this->tick - unloaded->second <= RECENT) ||
 			std::any_of(f.cargo.begin(), f.cargo.end(), [](const StationCargo &s) { return s.rated && s.since_pickup <= 20; });
@@ -339,7 +339,7 @@ void World::TickHeadquarters()
 		const Vec2 pos = this->buildings[this->Owner(id).headquarters].pos;
 		std::vector<FacilityID> stations;
 		for (const auto &[f, facility] : this->facilities) {
-			if (facility.kind == FacilityKind::Station && Distance(facility.pos, pos) <= rules::CATCHMENT) stations.push_back(f);
+			if (facility.IsStation() && facility.IsWithin(pos, rules::CATCHMENT)) stations.push_back(f);
 		}
 		const uint32_t level = this->Owner(id).headquarters_level + 1u;
 		for (int part = 0; part < 4; part++) {
@@ -356,9 +356,9 @@ void World::TickHeadquarters()
 
 bool World::Consumes(const Facility &station, CargoType cargo) const
 {
-	if (station.kind != FacilityKind::Station || (cargo != CargoType::Passengers && cargo != CargoType::Mail)) return false;
+	if (!station.IsStation() || (cargo != CargoType::Passengers && cargo != CargoType::Mail)) return false;
 	return std::any_of(this->companies.begin(), this->companies.end(), [&](const Company &c) {
-		if (c.gone || c.headquarters == INVALID_ID || Distance(station.pos, this->buildings[c.headquarters].pos) > rules::CATCHMENT) return false;
+		if (c.gone || c.headquarters == INVALID_ID || !station.IsWithin(this->buildings[c.headquarters].pos, rules::CATCHMENT)) return false;
 		/* Each of the four tiles in OpenTTD takes this many eighths, and a station needs eight. */
 		const uint32_t level = c.headquarters_level + 1u;
 		return 4 * (cargo == CargoType::Passengers ? level : std::max(1u, level / 2)) >= 8;
@@ -390,7 +390,7 @@ void World::TickAcceptance()
 		return leads_nowhere(n.link) || leads_nowhere(n.link2);
 	});
 	for (const auto &[id, f] : this->facilities) {
-		if (f.kind != FacilityKind::Station) continue;
+		if (!f.IsStation()) continue;
 		const uint32_t now = this->AcceptedCargo(f);
 		const auto [known, is_new] = this->station_accepts.emplace(id, now);
 		const uint32_t before = std::exchange(known->second, now);

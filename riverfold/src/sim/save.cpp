@@ -840,6 +840,7 @@ struct SaveAccess {
 		if (io.Failed() || (io.version >= 7 && io.version != 8 && !ReadTowns(io, *w))) return nullptr;
 		if (!io.Failed()) MechanicsAccess::State(io, *w);
 		if (!io.Succeeded() || !IsSane(*w) || !MechanicsAccess::IsSane(*w)) return nullptr;
+		w->UpdatePlaces();
 		w->UpdateNetwork();
 		if (!HasSignals(io)) {
 			for (auto &[id, t] : w->trains) OldTrain(*w, t);
