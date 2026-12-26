@@ -79,6 +79,105 @@ static void AddPoleLamp(MeshData &mesh, Vec3 foot, Vec2 towards)
 	mesh.AddBeam(foot + Vec3{0, 6.3, 0} + out * 1.2, foot + Vec3{0, 6.35, 0} + out * 1.95, 0.24, 0.12, {0.7f, 0.66f, 0.5f});
 }
 
+/* ---- Tram tracks. ---- */
+
+/** Points on a way of trams, and the direction to the right of it at each. */
+struct TramWay {
+	std::vector<Vec3> points;
+	std::vector<Vec2> right;
+};
+
+/** Rails in the street and the wire above them. */
+static void AddTramRails(const TramWay &way, TownModel &out)
+{
+	const Colour groove{0.03f, 0.03f, 0.031f}, rail{0.42f, 0.42f, 0.43f};
+	for (size_t i = 0; i + 1 < way.points.size(); i++) {
+		const Vec3 &a = way.points[i], &b = way.points[i + 1];
+		const Vec2 r = way.right[i], s = way.right[i + 1];
+		auto strip = [&](MeshData &to, double x0, double x1, double y, Colour colour) {
+			to.AddQuad({a.x + r.x * x0, a.y + y, a.z + r.z * x0}, {a.x + r.x * x1, a.y + y, a.z + r.z * x1}, {b.x + s.x * x1, b.y + y, b.z + s.z * x1}, {b.x + s.x * x0, b.y + y, b.z + s.z * x0}, {0, 1, 0}, colour);
+		};
+		for (double x : {-0.72, 0.72}) {
+			strip(out.matte, x - 0.1, x + 0.1, 0.062, groove);
+			strip(out.steel, x - 0.045, x + 0.035, 0.068, rail);
+		}
+		if (Distance(a, b) > 0.05) out.steel.AddBeam(a + Vec3{0, 5.3, 0}, b + Vec3{0, 5.3, 0}, 0.03, 0.03, DARK_STEEL);
+	}
+}
+
+static double TurnReach(const Road &road) { return std::min(rules::ROAD_TURN_REACH, road.Length() / 2); }
+
+/** Rails on both sides of a road, up to where they turn. */
+static void AddTramRoad(const Road &road, TownModel &out)
+{
+	const double length = road.Length(), reach = TurnReach(road);
+	const int count = std::max(1, static_cast<int>(std::ceil((length - 2 * reach) / 4)));
+	for (double side : {-rules::ROAD_LANE, rules::ROAD_LANE}) {
+		TramWay way;
+		for (int i = 0; i <= count; i++) {
+			const TrackPose pose = road.At(reach + (length - 2 * reach) * i / count);
+			way.right.push_back(LeftOf(FromHeading(pose.heading)) * -1);
+			way.points.push_back({pose.pos.x + way.right.back().x * side, pose.pos.y, pose.pos.z + way.right.back().z * side});
+		}
+		AddTramRails(way, out);
+	}
+	/* Poles on both sides, with a wire between them. They stand between the lamps. */
+	for (double s = std::min(length / 2, 28.0); s < length - 6; s += 28) {
+		if (road.StructureAt(s) != StructureType::Earth) continue;
+		const Vec3 a = Beside(road, false, s, CARRIAGEWAY + 0.5, 0), b = Beside(road, false, s, -CARRIAGEWAY - 0.5, 0);
+		for (const Vec3 &foot : {a, b}) AddCylinder(out.steel, foot, foot + Vec3{0, 6, 0}, 0.08, 0.06, 6, DARK_STEEL, true);
+		out.steel.AddBeam(a + Vec3{0, 5.6, 0}, b + Vec3{0, 5.6, 0}, 0.025, 0.025, DARK_STEEL);
+	}
+}
+
+/** The ways of trams over a node, with the same curves as in PoseOf(). */
+static void AddTramJunction(const World &world, RoadNodeID node, TownModel &out)
+{
+	struct Arm { const Road *road; bool from_end; };
+	std::vector<Arm> arms;
+	for (RoadID id : world.Roads().GetNode(node)->roads) {
+		const Road &road = *world.Roads().Get(id);
+		if (!road.tram) continue;
+		if (road.start == node) arms.push_back({&road, false});
+		if (road.end == node) arms.push_back({&road, true});
+	}
+	auto place = [](const Arm &arm, double at, bool leaving, Vec3 &pos, Vec2 &along) {
+		const TrackPose pose = arm.road->At(arm.from_end ? arm.road->Length() - at : at);
+		along = FromHeading(arm.from_end ? pose.heading + PI : pose.heading) * (leaving ? 1.0 : -1.0);
+		const Vec2 p = pose.pos.Flat() - LeftOf(along) * rules::ROAD_LANE;
+		pos = {p.x, pose.pos.y, p.z};
+	};
+	for (size_t i = 0; i < arms.size(); i++) {
+		for (size_t j = 0; j < arms.size(); j++) {
+			if (i == j && arms.size() > 1) continue; // Trams only turn back at the end of their tracks.
+			const double own = TurnReach(*arms[i].road), next = TurnReach(*arms[j].road), reach = std::min(own, next), pull = i == j ? reach * 1.3 : reach * 2 / 3;
+			TramWay way;
+			Vec3 a, d;
+			Vec2 from, to;
+			auto add = [&](Vec3 p, Vec2 along) {
+				way.points.push_back(p);
+				way.right.push_back(LeftOf(along * (1 / std::max(0.001, Length(along)))) * -1);
+			};
+			place(arms[i], own, false, a, from);
+			if (own > reach + 0.01) add(a, from);
+			place(arms[i], reach, false, a, from);
+			place(arms[j], reach, true, d, to);
+			const Vec3 b{a.x + from.x * pull, a.y, a.z + from.z * pull}, c{d.x - to.x * pull, d.y, d.z - to.z * pull};
+			constexpr int STEPS = 10;
+			for (int k = 0; k <= STEPS; k++) {
+				const double t = static_cast<double>(k) / STEPS, u = 1 - t;
+				const Vec3 slope = (b - a) * (3 * u * u) + (c - b) * (6 * u * t) + (d - c) * (3 * t * t);
+				add(a * (u * u * u) + b * (3 * u * u * t) + c * (3 * u * t * t) + d * (t * t * t), slope.Flat());
+			}
+			if (next > reach + 0.01) {
+				place(arms[j], next, true, d, to);
+				add(d, to);
+			}
+			AddTramRails(way, out);
+		}
+	}
+}
+
 static void AddRoadMesh(const World &world, RoadID id, const Road &road, bool simple, TownModel &out)
 {
 	const Alignment &a = road.shape->alignment;
@@ -184,6 +283,7 @@ static void AddRoadMesh(const World &world, RoadID id, const Road &road, bool si
 		}
 	}
 	if (simple) return;
+	if (road.tram) AddTramRoad(road, out);
 
 	/* Dashes in the middle, and a crossing for people at each junction. */
 	const double gap_start = arms_start > 2 ? std::max({0.0, left_start, right_start}) * CARRIAGEWAY + 1 : 0;
@@ -792,7 +892,9 @@ uint64_t TownCellState(const World &world, int x, int z)
 	uint64_t state = 0;
 	ForTownCell(world, x, z,
 		[&](HouseID id, const House &h) { state = Join(state, uint64_t{id} << 8 | h.stage); },
-		[&](RoadID id, const Road &road) { state = Join(Join(state, id), world.Roads().GetNode(road.start)->roads.size() * 16 + world.Roads().GetNode(road.end)->roads.size() + static_cast<uint64_t>(road.one_way + 1) * 4096 + (world.HasRoadWorks(id) ? 65536 : 0)); },
+		[&](RoadID id, const Road &road) { state = Join(Join(state, id), world.Roads().GetNode(road.start)->roads.size() * 16 + world.Roads().GetNode(road.end)->roads.size() + static_cast<uint64_t>(road.one_way + 1) * 4096 + (world.HasRoadWorks(id) ? 65536 : 0) + (road.tram ? 131072 : 0));
+			for (RoadNodeID node : {road.start, road.end}) for (RoadID other : world.Roads().GetNode(node)->roads) state = Join(state, world.Roads().Get(other)->tram ? other : 0);
+		 },
 		[&](const LevelCrossing &c) { state = Join(Join(state, c.road), c.section); });
 	return state;
 }
@@ -818,7 +920,10 @@ TownModel BuildTownCell(const World &world, int x, int z, bool simple)
 			/* The road with the lowest number draws the junction. */
 			for (RoadNodeID node : {road.start, road.end}) {
 				const RoadNode &n = *world.Roads().GetNode(node);
-				if (*std::min_element(n.roads.begin(), n.roads.end()) == id) AddJunction(world, node, n, simple, whole);
+				if (*std::min_element(n.roads.begin(), n.roads.end()) == id) {
+					AddJunction(world, node, n, simple, whole);
+					if (!simple) AddTramJunction(world, node, whole);
+				}
 				if (road.start == road.end) break;
 			}
 		},

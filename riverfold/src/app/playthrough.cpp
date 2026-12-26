@@ -889,6 +889,65 @@ void Playthrough::Buses()
 	this->Key('M');
 	this->Key('F'); // Back to the free camera.
 	this->Key(wi::input::KEYBOARD_BUTTON_ESCAPE);
+	/* Tram tracks through the largest town, and a tram on them. */
+	this->Do([this, w] {
+		std::deque<Action> later;
+		std::swap(later, this->steps);
+		const Facility *garage = nullptr;
+		FacilityID garage_id = INVALID_ID;
+		for (const auto &[id, f] : w().Facilities()) if (f.kind == FacilityKind::RoadDepot) {
+			garage = &f;
+			garage_id = id;
+		}
+		std::set<RoadID> done, now{garage->road};
+		this->Key('R');
+		this->ClickButton("Tracks in a street");
+		for (int round = 0; round < 40 && done.size() < 400; round++) {
+			std::set<RoadID> next;
+			for (RoadID id : now) {
+				if (!done.insert(id).second) continue;
+				for (RoadNodeID n : {w().Roads().Get(id)->start, w().Roads().Get(id)->end}) for (RoadID other : w().Roads().GetNode(n)->roads) next.insert(other);
+			}
+			now = next;
+		}
+		/* The first with the mouse, and the others the short way. */
+		const Vec2 middle = w().Roads().Get(garage->road)->At(w().Roads().Get(garage->road)->Length() / 2).pos.Flat();
+		this->ClickGround(middle);
+		this->Do([this, w, road = garage->road] { this->Check("a click lays tram tracks", w().Roads().Get(road)->tram, this->game.GetMessage()); });
+		this->Do([w, done] { for (RoadID id : done) (void)const_cast<World &>(w()).Execute(SetTramTracks{id}); });
+		this->Do([this, w] {
+			for (const auto &[id, f] : w().Facilities()) if (f.kind == FacilityKind::BusStop) this->log << "      " << f.name << (w().Roads().Get(f.road)->tram ? " has tracks\n" : " has no tracks\n");
+		});
+		this->Look([this, middle] { return this->Ground(middle); }, 0.6, 0.6, 90);
+		this->Key(wi::input::KEYBOARD_BUTTON_ESCAPE);
+		this->Shot("97-tram-tracks");
+		this->Do([this, w, garage_id] {
+			for (VehicleKind kind : {VehicleKind::WagtailTram, VehicleKind::KingfisherTram, VehicleKind::AvocetTram}) {
+				World &world = const_cast<World &>(w());
+				Command buy = BuyRoadVehicle{garage_id, kind};
+				CommandResult result = world.Execute(buy);
+				if (!result.Succeeded()) {
+					this->log << "      " << GetVehicleSpec(kind).name << ": " << result.error << "\n";
+					continue;
+				}
+				for (const auto &[id, f] : w().Facilities()) if (f.kind == FacilityKind::BusStop) {
+					if (const CommandResult order = world.Execute(InsertOrder{result.id, INVALID_ORDER, Order{id}}); !order.Succeeded()) this->log << "      " << f.name << ": " << order.error << "\n";
+				}
+				(void)world.Execute(SetTrainRunning{result.id, true});
+			}
+		});
+		this->steps.insert(this->steps.end(), later.begin(), later.end());
+	});
+	auto tram = [w]() -> const RoadVehicle * {
+		for (const auto &[id, v] : w().RoadVehicles()) if (v.IsTram()) return &v;
+		return nullptr;
+	};
+	this->ClickButton("2x");
+	this->WaitUntil([tram] { return tram() != nullptr && tram()->OnRoad() && tram()->speed > 5; }, 20);
+	this->ClickButton("Pause");
+	this->Do([this, w, tram] { this->Check("a tram drives on the tracks", tram() != nullptr && tram()->OnRoad() && w().Roads().Get(tram()->lane.road)->tram, tram() == nullptr ? "" : DescribeRoadVehicle(w(), *tram())); });
+	this->Look([this, tram] { return this->Ground(tram() == nullptr ? Vec2{} : PoseOf(this->game.GetWorld(), *tram()).front.Flat()); }, 0.5, 0.3, 30);
+	this->Shot("98-tram");
 	auto lonely = [this, w] {
 		/* The middle of the longest road. */
 		const Road *best = nullptr;

@@ -37,7 +37,7 @@ struct Input {
 	bool IsPressed(int key) const { return this->pressed.contains(key); }
 };
 
-enum class Tool { Select, Track, Station, Depot, Raise, Lower, Smooth, Flatten, Slope, Demolish, Signal, Road, BusStop, TruckStop, RoadDepot, Count, /* Not in the bar. */ Trees = Count, BuyLand, Sign, Headquarters, Industry, Town, House };
+enum class Tool { Select, Track, Station, Depot, Raise, Lower, Smooth, Flatten, Slope, Demolish, Signal, Road, BusStop, TruckStop, RoadDepot, Count, /* Not in the bar. */ Trees = Count, BuyLand, Sign, Headquarters, Industry, Town, House, TramTracks };
 
 /** Remember a letter that Windows says was typed. */
 void TypeLetter(wchar_t letter);
@@ -167,7 +167,7 @@ private:
 	bool paused = true;
 	int speed = 1;
 	double tick_time = 0;
-	std::map<TrainID, RoadVehiclePose> last_poses; ///< The same for buses and trucks.
+	std::map<TrainID, std::vector<RoadVehiclePose>> last_poses; ///< The same for buses and trucks.
 	std::map<TrainID, double> last_positions; ///< Train positions before the last step, for smooth movement.
 
 	Tool tool = Tool::Select;
@@ -222,6 +222,7 @@ private:
 	IndustryKind industry_kind = IndustryKind::PowerStation;
 	TownSeed town_seed{"", {}, 19};
 	uint32_t selected_sign = INVALID_ID;
+	RoadID tram_road = INVALID_ID; ///< The last one that got tracks while the button is down.
 	std::optional<Vec2> box_start; ///< Of land to buy or to plant.
 	std::string land_error;
 	std::optional<HeightPicture> picture; ///< For the hills of a new map.
@@ -344,7 +345,8 @@ private:
 	void Save();
 	void Load_();
 	Train ShownTrain(TrainID id) const;
-	RoadVehiclePose ShownPose(TrainID id) const;
+	RoadVehiclePose ShownPose(TrainID id) const { return this->ShownParts(id).at(0); }
+	std::vector<RoadVehiclePose> ShownParts(TrainID id) const;
 	bool IsFacilityTool() const { return this->tool == Tool::Station || this->tool == Tool::Depot || this->IsRoadFacilityTool(); }
 	bool IsRoadFacilityTool() const { return this->tool == Tool::BusStop || this->tool == Tool::TruckStop || this->tool == Tool::RoadDepot; }
 	void AddOrder(TrainID id, Order order);

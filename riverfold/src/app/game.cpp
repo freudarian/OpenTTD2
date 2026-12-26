@@ -27,7 +27,7 @@ static constexpr double SNAP_DISTANCE = 16;
 
 static const char *ToolName(Tool tool)
 {
-	static const char *const names[] = {"Select", "Track", "Station", "Depot", "Raise", "Lower", "Smooth", "Flatten", "Slope", "Demolish", "Signal", "Road", "Bus stop", "Truck stop", "Road depot", "Plant trees", "Buy land", "Sign", "Headquarters", "Industry", "Town", "House"};
+	static const char *const names[] = {"Select", "Track", "Station", "Depot", "Raise", "Lower", "Smooth", "Flatten", "Slope", "Demolish", "Signal", "Road", "Bus stop", "Truck stop", "Road depot", "Plant trees", "Buy land", "Sign", "Headquarters", "Industry", "Town", "House", "Tram tracks"};
 	return names[static_cast<size_t>(tool)];
 }
 
@@ -435,7 +435,7 @@ void Game::RememberPositions()
 	this->last_positions.clear();
 	for (const auto &[id, t] : this->world->Trains()) this->last_positions[id] = t.position;
 	this->last_poses.clear();
-	for (const auto &[id, v] : this->world->RoadVehicles()) this->last_poses[id] = PoseOf(*this->world, v);
+	for (const auto &[id, v] : this->world->RoadVehicles()) this->last_poses[id] = PartsOf(*this->world, v);
 }
 
 bool Game::InDepot(TrainID id) const
@@ -678,15 +678,20 @@ Train Game::ShownTrain(TrainID id) const
 	return t;
 }
 
-RoadVehiclePose Game::ShownPose(TrainID id) const
+std::vector<RoadVehiclePose> Game::ShownParts(TrainID id) const
 {
-	RoadVehiclePose pose = PoseOf(*this->world, this->world->RoadVehicles().at(id));
+	std::vector<RoadVehiclePose> parts = PartsOf(*this->world, this->world->RoadVehicles().at(id));
 	auto last = this->last_poses.find(id);
-	if (last == this->last_poses.end() || Distance(last->second.front, pose.front) > 5) return pose;
+	if (last == this->last_poses.end() || last->second.size() != parts.size()) return parts;
 	const double part = std::clamp(this->tick_time * TICKS_PER_SECOND, 0.0, 1.0);
-	pose.front = last->second.front + (pose.front - last->second.front) * part;
-	pose.rear = last->second.rear + (pose.rear - last->second.rear) * part;
-	return pose;
+	for (size_t i = 0; i < parts.size(); i++) {
+		const RoadVehiclePose &before = last->second[i];
+		RoadVehiclePose &pose = parts[i];
+		if (Distance(before.front, pose.front) > 5) continue;
+		pose.front = before.front + (pose.front - before.front) * part;
+		pose.rear = before.rear + (pose.rear - before.rear) * part;
+	}
+	return parts;
 }
 
 void Game::UpdateSimulation(float dt)
@@ -1309,7 +1314,7 @@ void Game::UpdatePlan()
 	if (this->tool == Tool::Road && !this->road_draft.points.empty()) {
 		RoadDraft next = this->RoadDraftWithCursor();
 		const uint64_t state = static_cast<uint64_t>(this->world->Balance(this->me)) * 1000003 + this->world->Revision();
-		if (this->road_shown && next.points == this->last_road.points && next.start == this->last_road.start && next.end == this->last_road.end && next.mode == this->last_road.mode && state == this->last_road_state) return;
+		if (this->road_shown && next.points == this->last_road.points && next.start == this->last_road.start && next.end == this->last_road.end && next.mode == this->last_road.mode && next.tram == this->last_road.tram && state == this->last_road_state) return;
 		this->last_road = next;
 		this->last_road_state = state;
 		this->road_plan = next.points.size() < 2 ? RoadPlan{} : PlanRoad(*this->world, next, this->me);
@@ -1439,6 +1444,11 @@ void Game::UpdateMarkers()
 			side({high.x, low.z}, high, good);
 			side(high, {low.x, high.z}, good);
 			side({low.x, high.z}, low, good);
+		} else if (this->tool == Tool::TramTracks) {
+			const Road *road = this->world->Roads().Get(this->world->Roads().Closest(at, 10).road);
+			for (double s = 0; road != nullptr && s + 4 <= road->Length(); s += 4) {
+				for (double x : {-rules::ROAD_LANE, rules::ROAD_LANE}) line(Frame::OnTrack(road->At(s)).At(x, 0.4, 0), Frame::OnTrack(road->At(s + 4)).At(x, 0.4, 0), road->one_way == 0 ? good : bad);
+			}
 		} else if (this->tool != Tool::Sign) {
 			const double half = this->tool == Tool::Headquarters ? rules::HEADQUARTERS_SIZE : this->tool == Tool::Industry ? 40 : this->tool == Tool::Town ? 60 : GetHouseSpec(this->house_type).half_size.x;
 			const Vec2 along = FromHeading(std::round(-this->view.yaw / (PI / 12)) * (PI / 12)) * half, across = LeftOf(along);
@@ -1559,9 +1569,9 @@ void Game::Update(float dt)
 		if (t.depot == INVALID_ID || full.insert(t.depot).second) shown.emplace(id, this->ShownTrain(id));
 	}
 	this->scenery.ShowTrains(*this->world, shown);
-	std::map<TrainID, RoadVehiclePose> shown_road;
+	std::map<TrainID, std::vector<RoadVehiclePose>> shown_road;
 	for (const auto &[id, v] : this->world->RoadVehicles()) {
-		if (const RoadVehiclePose pose = this->ShownPose(id); pose.visible && !v.InDepot()) shown_road.emplace(id, pose);
+		if (!v.InDepot()) shown_road.emplace(id, this->ShownParts(id));
 	}
 	this->scenery.ShowRoadVehicles(*this->world, shown_road);
 	if (!this->hide_ui) {
@@ -1976,7 +1986,7 @@ void Game::TrainPanel(TrainID id, double x, double &y, double width)
 	const Train *train = this->world->GetTrain(id);
 	const RoadVehicle *road = train == nullptr ? &this->world->RoadVehicles().at(id) : nullptr;
 	const bool in_depot = this->InDepot(id), bad = t.status == TrainStatus::NoRoute || t.status == TrainStatus::NoOrders || t.status == TrainStatus::Wrecked;
-	const char *const what = train != nullptr ? "train" : road->IsBus() ? "bus" : "truck";
+	const char *const what = train != nullptr ? "train" : road->IsTram() ? "tram" : road->IsBus() ? "bus" : "truck";
 	this->Text(x, y, t.name, 21, INK);
 	this->Text(x + width, y + 3, Format("%.0f km/h", t.speed * 3.6), 17, INK, wi::font::WIFALIGN_RIGHT);
 	y += 32;
@@ -2157,7 +2167,7 @@ void Game::FacilityPanel(FacilityID id, double x, double &y, double width)
 			row("Running costs each month", FormatMoney(this->world->Inflated(spec.upkeep)));
 			row("Price", FormatMoney(this->world->ModelPrice(this->road_model)), 18);
 			y += 6;
-			if (this->Button({x, y, 160, 34}, spec.cargo == CargoType::Passengers ? "Buy bus" : "Buy truck", true)) {
+			if (this->Button({x, y, 160, 34}, spec.tram ? "Buy tram" : spec.cargo == CargoType::Passengers ? "Buy bus" : "Buy truck", true)) {
 				this->Do(BuyRoadVehicle{id, this->road_model}, [this](const CommandResult &result) {
 					this->Report(result, "Bought for");
 					this->ShowVehicle(result);
@@ -2555,6 +2565,9 @@ void Game::RoadPanel()
 		if (this->IconButton({x + 16 + i * 86.0, y, 80, 36}, ICONS[i], MODES[i], static_cast<int>(this->road_draft.mode) == i)) this->road_draft.mode = static_cast<StructureMode>(i);
 	}
 	y += 46;
+	if (this->Button({x + 16, y, 166, 30}, "With tram tracks", this->road_draft.tram)) this->road_draft.tram = !this->road_draft.tram;
+	if (this->Button({x + 188, y, 168, 30}, "Tracks in a street")) this->tool = Tool::TramTracks;
+	y += 40;
 	if (this->road_draft.points.empty()) {
 		this->Paragraph(x + 16, y, w - 32, "Click where the road starts, and then each place that it passes. Click the last place again to build it. On another road it ends by itself.", 15, INK_DIM);
 	} else if (this->road_shown && this->road_plan.shape != nullptr) {
@@ -2767,6 +2780,12 @@ void Game::UpdatePanels()
 		}
 		if (this->tool == Tool::Select && this->world->Towns().contains(this->selected_town)) {
 			this->TownPanel(this->selected_town, x + 16, y, w - 32);
+			any = true;
+		}
+		if (this->tool == Tool::TramTracks) {
+			this->Text(x + 16, y, "Tram tracks", 21, INK);
+			y += 34;
+			this->Paragraph(x + 16, y, w - 32, "Click a road or street, or hold the button and drag along it. Hold Ctrl to take tracks out. A garage and a stop beside the tracks serve trams too.", 15, INK_DIM);
 			any = true;
 		}
 		if (this->tool == Tool::Select && this->world->Roads().Get(this->selected_road) != nullptr) {
