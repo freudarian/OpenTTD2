@@ -21,6 +21,7 @@ namespace rules {
 	constexpr uint32_t SUBSIDY_OFFER_MONTHS = 12;
 	constexpr uint32_t SUBSIDY_MOST_MOVED = 42;        ///< Per cent of last month's cargo. Places with better service need no subsidy.
 	constexpr double SUBSIDY_DISTANCE = 70 * 16;       ///< Metres to the east or west, plus metres to the north or south.
+	constexpr double SUBSIDY_TOWN_REACH = 104;         ///< Metres around the middle of a town where the houses must take the cargo.
 	constexpr uint32_t SUBSIDY_PASSENGER_TOWN = 400;   ///< People, for passengers from or to a town.
 	constexpr uint32_t SUBSIDY_CARGO_TOWN = 900;       ///< People, for other cargo from a town.
 	constexpr size_t MAX_SUBSIDIES = 256;

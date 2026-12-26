@@ -31,7 +31,13 @@ enum class VehicleKind : uint8_t {
 	/* Electric. */
 	Kite, Merlin, Peregrine, Gyrfalcon,
 	PassengerCoach, MailVan, CoalWagon, OilTanker, LivestockVan, GoodsVan, WoodWagon, OreWagon, SteelWagon, ValuablesVan, FoodVan, PaperVan,
-	/* Only in the arctic climate. */
+	/* Buses, and three generations of trucks for each cargo. See road_models.cpp. */
+	RobinBus, LinnetBus, StarlingBus, OrioleCoach,
+	CoalTruck1, CoalTruck2, CoalTruck3, MailTruck1, MailTruck2, MailTruck3, OilTruck1, OilTruck2, OilTruck3,
+	LivestockTruck1, LivestockTruck2, LivestockTruck3, GoodsTruck1, GoodsTruck2, GoodsTruck3, GrainTruck1, GrainTruck2, GrainTruck3,
+	WoodTruck1, WoodTruck2, WoodTruck3, OreTruck1, OreTruck2, OreTruck3, SteelTruck1, SteelTruck2, SteelTruck3,
+	ValuablesTruck1, ValuablesTruck2, ValuablesTruck3, FoodTruck1, FoodTruck2, FoodTruck3, PaperTruck1, PaperTruck2, PaperTruck3,
+	/* Only in the arctic climate: locomotives and a wagon. */
 	Raven,
 	Puffin, Skua, Eider, Petrel, Tern, Albatross, Goshawk,
 	GoldVan,
@@ -39,6 +45,8 @@ enum class VehicleKind : uint8_t {
 };
 
 constexpr size_t VEHICLE_KINDS = static_cast<size_t>(VehicleKind::End);
+constexpr VehicleKind FIRST_ROAD_KIND = VehicleKind::RobinBus;
+constexpr VehicleKind FIRST_ARCTIC_KIND = VehicleKind::Raven;
 
 /** What drives a vehicle. */
 enum class Traction : uint8_t { None, Steam, Diesel, Electric };
@@ -70,6 +78,12 @@ struct VehicleSpec {
 };
 
 const VehicleSpec &GetVehicleSpec(VehicleKind kind);
+
+/** Is this a bus or truck? */
+bool IsRoadVehicle(VehicleKind kind);
+
+/** Properties of a bus or truck. */
+const VehicleSpec &GetRoadVehicleSpec(VehicleKind kind);
 
 /** How far a model is, like the flags of Engine in OpenTTD. */
 enum class ModelStage : uint8_t {

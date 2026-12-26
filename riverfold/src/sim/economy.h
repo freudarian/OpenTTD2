@@ -57,6 +57,7 @@ namespace rules {
 	constexpr uint32_t YEAR = 12 * scale::MONTH;
 	constexpr Money TRACK_UPKEEP = 1;          ///< For each 2 metres and month.
 	constexpr Money FACILITY_UPKEEP = 300;
+	constexpr Money ROAD_FACILITY_UPKEEP = 60; ///< Of a stop or road depot.
 	constexpr Money TRAIN_UPKEEP = 900;        ///< Of a Kestrel, for each month in which it runs.
 	constexpr Money FACILITY_DEMOLITION = 4000;
 }
@@ -95,6 +96,7 @@ struct Company {
 	std::vector<Delivery> deliveries; ///< The latest, oldest first.
 	CargoAmounts delivered;           ///< Since the start.
 	uint32_t trains_bought = 0;       ///< To number the trains.
+	uint32_t road_vehicles_bought = 0; ///< To number the buses and trucks.
 
 	std::string president = {};
 	uint8_t colour = 0;               ///< One of 16.
@@ -120,14 +122,16 @@ struct Company {
 	Money Total(LedgerKind kind) const { return this->totals[static_cast<size_t>(kind)]; }
 };
 
-enum class FacilityKind : uint8_t { Station, Depot };
+/** Saved games hold these numbers, so add new kinds at the end. */
+enum class FacilityKind : uint8_t { Station, Depot, BusStop, TruckStop, RoadDepot, End };
 
 /** A platform or shed along a stretch of track. */
 struct Facility {
 	FacilityKind kind = FacilityKind::Station;
 	CompanyID owner = FIRST_COMPANY;
-	SectionID section = INVALID_ID;
-	double from = 0; ///< Distance along the section.
+	SectionID section = INVALID_ID; ///< For trains.
+	uint32_t road = INVALID_ID;     ///< For buses and trucks.
+	double from = 0; ///< Distance along the section or road.
 	double to = 0;
 	int8_t side = 1; ///< Side of the platform: 1 is right, -1 is left.
 	std::string name;
@@ -135,18 +139,28 @@ struct Facility {
 	double heading = 0;    ///< Direction of the platform.
 	double height = 0;     ///< Of the rails.
 	uint32_t arrivals = 0; ///< Trains that stopped here.
+	uint32_t town = INVALID_ID; ///< The closest one when it was built. Its council decides here.
 	std::array<StationCargo, CARGO_TYPES> cargo;
 	FacilityID main = INVALID_ID; ///< For one more platform of a station: the first platform, which has the name, the cargo and the orders.
 	std::vector<Vec2> places = {}; ///< Middles of all platforms, at the first platform of a station with several. World keeps this up to date.
 
-	/** Is this a station, and not just one more platform of it? */
-	bool IsStation() const { return this->kind == FacilityKind::Station && this->main == INVALID_ID; }
 	/** Is any platform of this station this close to a place? */
 	bool IsWithin(Vec2 p, double reach) const;
 
 	StationCargo &Cargo(CargoType type) { return this->cargo[static_cast<size_t>(type)]; }
 	const StationCargo &Cargo(CargoType type) const { return this->cargo[static_cast<size_t>(type)]; }
 	uint32_t Waiting() const;
+
+	/** Is this a station or stop, and not just one more platform of it? */
+	bool IsStation() const { return this->main == INVALID_ID && this->TakesCargo(); }
+	/** Can vehicles load and unload here? Also for the other platforms of a station. */
+	bool TakesCargo() const { return this->kind == FacilityKind::Station || this->kind == FacilityKind::BusStop || this->kind == FacilityKind::TruckStop; }
+	bool IsOnRoad() const { return this->kind == FacilityKind::BusStop || this->kind == FacilityKind::TruckStop || this->kind == FacilityKind::RoadDepot; }
+	/** How far it reaches: four tiles for a railway station and three for a stop, as in OpenTTD. */
+	double Catchment() const { return this->IsOnRoad() ? rules::CATCHMENT * 3 / 4 : rules::CATCHMENT; }
+	double HouseCatchment() const { return this->Catchment() / 2; }
+	/** Passengers never wait at a truck stop, and other cargo never at a bus stop. */
+	bool Handles(CargoType type) const { return this->kind == FacilityKind::BusStop ? type == CargoType::Passengers : this->kind != FacilityKind::TruckStop || type != CargoType::Passengers; }
 
 	/** Is a point on the ground that the platform or shed takes, with some space around it? */
 	bool Blocks(Vec2 p, double space) const;
@@ -156,8 +170,9 @@ struct Facility {
 struct FacilityDraft {
 	FacilityKind kind = FacilityKind::Station;
 	SectionID section = INVALID_ID;
-	double middle = 0; ///< Distance along the section.
+	double middle = 0; ///< Distance along the section or road.
 	int8_t side = 1;
+	uint32_t road = INVALID_ID;   ///< For stops and road depots.
 	FacilityID join = INVALID_ID; ///< Station to join. INVALID_ID: one that touches the new platform, if there is any.
 	bool alone = false;           ///< Never join.
 
@@ -170,6 +185,7 @@ struct FacilityPlan {
 	Facility facility;
 	std::vector<uint32_t> trees; ///< Trees that must be cleared.
 	std::optional<LevelPlan> level; ///< How to flatten the track, if it is needed.
+	std::vector<TerrainChange> terrain; ///< Ground to level for a road depot.
 	Money total = 0;
 	std::string serves; ///< In words, what the station is good for.
 };

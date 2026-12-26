@@ -61,7 +61,10 @@ std::string NewsText(const World &world, const NewsItem &item)
 		case NewsType::FarmFull:
 			if (item.industry == IndustryKind::Farm) return "The barns of " + item.place + " are full. The harvest waits for transport.";
 			return "There is no more room for " + cargo + " at " + item.place + ". It waits for transport.";
-		case NewsType::NoRoute: return "A train of " + company + " finds no way to " + item.place + ".";
+		case NewsType::NoRoute: return (item.link.kind == NewsLinkKind::RoadVehicle ? "A driver of " : "A train of ") + company + " finds no way to " + item.place + ".";
+		case NewsType::FirstBus: return "The whole street waves as the first bus of " + company + " stops at " + item.place + "!";
+		case NewsType::FirstTruck: return "The first truck of " + company + " rolls into " + item.place + "!";
+		case NewsType::RoadVehicleHit: return "A train hits " + item.place + " of " + company + " on a level crossing. " + (item.value == 1 ? "The driver does not survive." : std::to_string(item.value) + " people do not survive.");
 		case NewsType::InDebt: return company + " has run out of money.";
 		case NewsType::IndustryOpens:
 			if (item.industry == IndustryKind::Forest) return "Young trees go into the ground at " + item.place + ".";
@@ -123,6 +126,9 @@ NewsGroup GetNewsGroup(const NewsItem &item, uint8_t viewer)
 {
 	const bool own = viewer != 0 && (item.served >> (viewer - 1) & 1) != 0;
 	switch (item.type) {
+		case NewsType::RoadVehicleHit: return item.company == viewer ? NewsGroup::Accident : NewsGroup::AccidentOther;
+		case NewsType::FirstBus:
+		case NewsType::FirstTruck:
 		case NewsType::FirstTrain: return item.company == viewer ? NewsGroup::ArrivalOwn : NewsGroup::ArrivalOther;
 		case NewsType::FirstDelivery:
 		case NewsType::RoadWorks:
@@ -199,17 +205,19 @@ void World::AddNews(NewsType type, CompanyID company, std::string place, Money a
 	this->AddNews(NewsItem{this->tick, type, company, std::move(place), amount, cargo});
 }
 
-/** Let a click on the latest news go to a train or a station. */
-void World::LinkNews(const Train &train, FacilityID station)
+/** Let a click on the latest news go to a vehicle or a station. */
+void World::LinkNews(const Carrier &carrier, FacilityID station)
 {
-	const auto it = std::find_if(this->trains.begin(), this->trains.end(), [&train](const auto &item) { return &item.second == &train; });
-	const NewsLink to_train = it == this->trains.end() ? NewsLink{} : NewsLink{NewsLinkKind::Train, it->first, {}};
+	NewsLink to_vehicle;
+	for (const auto &[id, c] : this->Carriers()) {
+		if (c == &carrier) to_vehicle = {this->road_vehicles.contains(id) ? NewsLinkKind::RoadVehicle : NewsLinkKind::Train, id, {}};
+	}
 	const NewsLink to_station{NewsLinkKind::Station, station, this->facilities.at(station).pos};
 	NewsItem &item = this->news.back();
-	/* Trouble is with the train, and good news is at the station. */
+	/* Trouble is with the vehicle, and good news is at the station. */
 	const bool trouble = item.type == NewsType::NoRoute;
-	item.link = trouble ? to_train : to_station;
-	item.link2 = trouble ? to_station : to_train;
+	item.link = trouble ? to_vehicle : to_station;
+	item.link2 = trouble ? to_station : to_vehicle;
 }
 
 /** Forget news about something that is gone, so that no click leads nowhere. */

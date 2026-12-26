@@ -93,8 +93,10 @@ const VehicleSpec &GetVehicleSpec(VehicleKind kind)
 		SoldIn(ARCTIC, Engine("Goshawk express diesel", 18.4, 11.8, Diesel, 1976, 160, 3500, 95, 657000, 4480, 22, 30)),
 		Wagon("Gold van", CargoType::Gold, 27, 35, 24000, ARCTIC),
 	};
-	static_assert(std::size(specs) == VEHICLE_KINDS);
-	return specs[static_cast<size_t>(kind)];
+	constexpr size_t ROAD_KINDS = static_cast<size_t>(FIRST_ARCTIC_KIND) - static_cast<size_t>(FIRST_ROAD_KIND);
+	static_assert(std::size(specs) == static_cast<size_t>(VehicleKind::GoldVan) + 1 - ROAD_KINDS);
+	if (IsRoadVehicle(kind)) return GetRoadVehicleSpec(kind);
+	return specs[static_cast<size_t>(kind) - (kind < FIRST_ARCTIC_KIND ? 0 : ROAD_KINDS)];
 }
 
 /** Adapted from CalcEngineReliability() in OpenTTD's src/engine.cpp. */

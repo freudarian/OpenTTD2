@@ -80,7 +80,7 @@ TrainResult World::GetTrainResult(TrainID train) const
 
 Money World::ProfitThisYear(TrainID train) const
 {
-	const Train *t = this->GetTrain(train);
+	const Carrier *t = this->GetCarrier(train);
 	return t == nullptr ? 0 : t->income - t->costs - this->GetTrainResult(train).at_new_year;
 }
 
@@ -92,8 +92,9 @@ Score World::GetScore(CompanyID company) const
 	const Company &c = this->GetCompany(company);
 
 	std::optional<Money> lowest;
-	for (const auto &[id, t] : this->trains) {
-		if (t.owner != company || t.test) continue;
+	for (const auto &[id, carrier] : this->Carriers()) {
+		const Carrier &t = *carrier;
+		if (t.owner != company) continue;
 		const Money profit = this->GetTrainResult(id).last_year;
 		if (profit > 0) amount(ScoreKind::Vehicles)++;
 		if (this->tick - t.built > uint64_t{rules::PROFIT_YEARS} * calendar::YEAR) lowest = std::min(lowest.value_or(profit), profit);
@@ -128,10 +129,10 @@ static Money AssetValue(const World &world, CompanyID company)
 {
 	Money value = 0;
 	for (const auto &[id, f] : world.Facilities()) {
-		if (f.owner == company && f.kind == FacilityKind::Station) value += world.Inflated(rules::STATION_VALUE);
+		if (f.owner == company && f.IsStation()) value += world.Inflated(rules::STATION_VALUE);
 	}
-	for (const auto &[id, t] : world.Trains()) {
-		if (t.owner == company) value += t.value * 3 / 2;
+	for (const auto &[id, t] : world.Carriers()) {
+		if (t->owner == company) value += t->value * 3 / 2;
 	}
 	return value;
 }
@@ -202,7 +203,7 @@ NetworkCosts World::GetNetworkCosts(CompanyID company) const
 		if (r.owner == company) n.road_pieces += 2 * (static_cast<uint32_t>(r.Length() / PIECE) + 1);
 	}
 	for (const auto &[id, f] : this->facilities) {
-		if (f.owner == company) (f.kind == FacilityKind::Station ? n.station_pieces : n.track_pieces) += f.kind == FacilityKind::Station ? STATION_PIECES : 1;
+		if (f.owner == company) (f.TakesCargo() ? n.station_pieces : f.IsOnRoad() ? n.road_pieces : n.track_pieces) += f.kind == FacilityKind::Station ? STATION_PIECES : f.kind == FacilityKind::RoadDepot ? 2 : 1;
 	}
 	n.tracks = cost(RAIL, n.track_pieces) + cost(SIGNAL, n.signals);
 	n.roads = cost(ROAD, n.road_pieces);
@@ -318,14 +319,14 @@ void World::TickYear()
 		std::rotate(c.years.rbegin(), c.years.rbegin() + 1, c.years.rend());
 		c.years[0] = {};
 	}
-	for (const auto &[id, t] : this->trains) {
-		if (t.test) continue;
+	for (const auto &[id, carrier] : this->Carriers()) {
+		const Carrier &t = *carrier;
 		TrainResult &result = this->train_results[id];
 		result.last_year = t.income - t.costs - result.at_new_year;
 		result.at_new_year = t.income - t.costs;
 		if (result.last_year >= 0 || this->tick - t.built < uint64_t{rules::PROFIT_YEARS} * calendar::YEAR) continue;
 		NewsItem item{this->tick, NewsType::TrainLosesMoney, t.owner, t.name, result.last_year};
-		item.link = {NewsLinkKind::Train, id, {}};
+		item.link = {this->road_vehicles.contains(id) ? NewsLinkKind::RoadVehicle : NewsLinkKind::Train, id, {}};
 		this->AddNews(std::move(item));
 	}
 }
@@ -339,7 +340,7 @@ void World::TickHeadquarters()
 		const Vec2 pos = this->buildings[this->Owner(id).headquarters].pos;
 		std::vector<FacilityID> stations;
 		for (const auto &[f, facility] : this->facilities) {
-			if (facility.IsStation() && facility.IsWithin(pos, rules::CATCHMENT)) stations.push_back(f);
+			if (facility.IsStation() && facility.IsWithin(pos, facility.Catchment())) stations.push_back(f);
 		}
 		const uint32_t level = this->Owner(id).headquarters_level + 1u;
 		for (int part = 0; part < 4; part++) {
@@ -356,13 +357,17 @@ void World::TickHeadquarters()
 
 bool World::Consumes(const Facility &station, CargoType cargo) const
 {
-	if (!station.IsStation() || (cargo != CargoType::Passengers && cargo != CargoType::Mail)) return false;
-	return std::any_of(this->companies.begin(), this->companies.end(), [&](const Company &c) {
-		if (c.gone || c.headquarters == INVALID_ID || !station.IsWithin(this->buildings[c.headquarters].pos, rules::CATCHMENT)) return false;
-		/* Each of the four tiles in OpenTTD takes this many eighths, and a station needs eight. */
+	if (!station.IsStation() || GetCargoSpec(cargo).effect == TownEffect::None) return false;
+	/* Each building takes some eighths, and a station needs eight. */
+	uint32_t eighths = AcceptanceAround(*this, station, cargo);
+	for (const Company &c : this->companies) {
+		if (c.gone || c.headquarters == INVALID_ID || !station.IsWithin(this->buildings[c.headquarters].pos, station.Catchment())) continue;
+		/* Each of the four tiles in OpenTTD takes this many. */
 		const uint32_t level = c.headquarters_level + 1u;
-		return 4 * (cargo == CargoType::Passengers ? level : std::max(1u, level / 2)) >= 8;
-	});
+		if (cargo == CargoType::Passengers) eighths += 4 * level;
+		if (cargo == CargoType::Mail) eighths += 4 * std::max(1u, level / 2);
+	}
+	return eighths >= 8;
 }
 
 uint32_t World::AcceptedCargo(const Facility &station) const
@@ -477,6 +482,11 @@ void World::TransferCompany(CompanyID from, CompanyID to)
 			this->train_results.erase(id);
 			this->DeleteNewsAbout(NewsLinkKind::Train, id);
 		}
+		sold.clear();
+		for (const auto &[id, v] : this->road_vehicles) {
+			if (v.owner == from) sold.push_back(id);
+		}
+		for (TrainID id : sold) this->RemoveRoadVehicle(id);
 		Edit edit;
 		edit.company = from;
 		for (const auto &[id, f] : this->facilities) {
@@ -489,6 +499,8 @@ void World::TransferCompany(CompanyID from, CompanyID to)
 			if (s.owner == from) edit.removed_signals.emplace(id, s);
 		}
 		this->ApplyEdit(edit, true);
+		/* Everyone may use the roads that are left. */
+		this->roads.ChangeOwner(from, 0);
 		std::erase_if(this->subsidies, [from](const Subsidy &s) { return s.company == from; });
 	} else {
 		for (auto &[id, t] : this->trains) {
@@ -496,6 +508,12 @@ void World::TransferCompany(CompanyID from, CompanyID to)
 			t.owner = to;
 			t.name = "Train " + std::to_string(++this->Owner(to).trains_bought);
 		}
+		for (auto &[id, v] : this->road_vehicles) {
+			if (v.owner != from) continue;
+			v.owner = to;
+			v.name = (v.IsBus() ? "Bus " : "Truck ") + std::to_string(++this->Owner(to).road_vehicles_bought);
+		}
+		this->roads.ChangeOwner(from, to);
 		for (auto &[id, f] : this->facilities) {
 			if (f.owner == from) f.owner = to;
 		}
@@ -513,6 +531,7 @@ void World::TransferCompany(CompanyID from, CompanyID to)
 	for (Industry &i : this->industries) {
 		if (i.founder == from) i.founder = to;
 	}
+	this->ForgetCompanyInTowns(from, to);
 	const CompanyMask mask = static_cast<CompanyMask>(~(1 << (from - 1)));
 	for (Company &c : this->companies) {
 		c.asked &= mask;

@@ -10,6 +10,7 @@
 
 #include "economy.h"
 #include "cargo_income.h"
+#include "road_vehicle.h"
 #include "world.h"
 
 #include <cstdio>
@@ -42,6 +43,8 @@ bool Facility::IsWithin(Vec2 p, double reach) const
 
 bool Facility::Blocks(Vec2 p, double space) const
 {
+	if (this->kind == FacilityKind::RoadDepot) return DistanceToBox(p, this->pos, this->heading, ROAD_DEPOT_HALF_SIZE) <= space;
+	if (this->IsOnRoad()) return false; // It is part of the road.
 	const Vec2 along = FromHeading(this->heading), rel = p - this->pos;
 	return std::abs(Dot(rel, along)) <= rules::FACILITY_LENGTH / 2 + space && std::abs(Dot(rel, LeftOf(along))) <= 2.4 + space;
 }
@@ -128,6 +131,7 @@ static void JoinStation(const World &world, const FacilityDraft &draft, Facility
 
 FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, CompanyID company)
 {
+	if (Facility{draft.kind}.IsOnRoad()) return PlanRoadFacility(world, draft, company);
 	FacilityPlan plan;
 	const TrackSection *section = world.GetSection(draft.section);
 	if (section == nullptr) {
@@ -162,6 +166,12 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 	if (!fits) {
 		plan.error = "This track is too short.";
 		plan.fix = "A platform takes " + std::to_string(static_cast<int>(rules::FACILITY_LENGTH + 2 * MARGIN)) + " m of track.";
+		return plan;
+	}
+	/* The council of the closest town must agree, as in CheckIfAuthorityAllowsNewStation(). */
+	if (const TownID town = TownNear(world, f.pos); f.kind == FacilityKind::Station && town != INVALID_ID && world.Towns().at(town).Rating(company) <= rating::VERY_POOR) {
+		plan.error = "The council of " + world.Towns().at(town).name + " does not want a station of yours.";
+		plan.fix = "Improve its opinion of you, or build further away.";
 		return plan;
 	}
 	double steepest = 0;

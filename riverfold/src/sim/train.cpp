@@ -17,7 +17,7 @@ static constexpr double GRAVITY = 9.81;
 static constexpr double PLANNED_BRAKING = 0.5; ///< m/s2 used to approach a slower stretch.
 static constexpr double FULL_BRAKING = 0.9;    ///< m/s2 the brakes can reach.
 
-double Train::Length() const
+double Carrier::Length() const
 {
 	double length = 0;
 	for (const Vehicle &v : this->vehicles) length += GetVehicleSpec(v.kind).length;
@@ -77,7 +77,7 @@ double Vehicle::CargoMass() const
 	return mass;
 }
 
-std::string Train::CargoText() const
+std::string Carrier::CargoText() const
 {
 	std::string text;
 	for (size_t c = 0; c < CARGO_TYPES; c++) {
@@ -92,14 +92,14 @@ std::string Train::CargoText() const
 	return text;
 }
 
-uint32_t Train::Amount() const
+uint32_t Carrier::Amount() const
 {
 	uint32_t tonnes = 0;
 	for (const Vehicle &v : this->vehicles) tonnes += v.Amount();
 	return tonnes;
 }
 
-uint32_t Train::Capacity() const
+uint32_t Carrier::Capacity() const
 {
 	uint32_t tonnes = 0;
 	for (const Vehicle &v : this->vehicles) tonnes += GetVehicleSpec(v.kind).capacity;

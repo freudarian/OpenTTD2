@@ -37,7 +37,7 @@ std::string OrderText(const World &world, const Order &order)
 	if (order.kind == OrderKind::Station) {
 		std::string text = "Go to " + name;
 		if (order.unload == OrderUnload::Everything) text += ", unload everything";
-		if (order.unload == OrderUnload::Transfer) text += ", leave the cargo for another train";
+		if (order.unload == OrderUnload::Transfer) text += ", leave the cargo for another vehicle";
 		if (order.unload == OrderUnload::None) text += ", unload nothing";
 		if (order.load == OrderLoad::Full) text += ", wait for a full load";
 		if (order.load == OrderLoad::FullAny) text += ", wait for a full load of any cargo";
@@ -72,25 +72,25 @@ std::string OrderText(const World &world, const Order &order)
 
 /* ---- Following orders. ---- */
 
-static uint32_t CountGoals(const Train &train)
+static uint32_t CountGoals(const Carrier &train)
 {
 	return static_cast<uint32_t>(std::count_if(train.orders.begin(), train.orders.end(), [](const Order &o) { return o.kind != OrderKind::Conditional; }));
 }
 
-bool Train::HasGoals() const { return CountGoals(*this) >= 2; }
+bool Carrier::HasGoals() const { return CountGoals(*this) >= 2; }
 
-bool Train::HasDepotOrder() const
+bool Carrier::HasDepotOrder() const
 {
 	return std::any_of(this->orders.begin(), this->orders.end(), [](const Order &o) { return o.kind == OrderKind::Depot; });
 }
 
-static void Advance(Train &train)
+static void Advance(Carrier &train)
 {
 	train.current_order = (train.current_order + 1) % static_cast<uint32_t>(train.orders.size());
 }
 
 /** Adapted from ProcessConditionalOrder() in OpenTTD's src/order_cmd.cpp. */
-bool World::IsConditionTrue(const Train &train, const Order &order) const
+bool World::IsConditionTrue(const Carrier &train, const Order &order) const
 {
 	const Vehicle &front = train.vehicles[0];
 	auto percent = [](uint32_t reliability) { return reliability * 101 >> 16; };
@@ -122,7 +122,7 @@ bool World::IsConditionTrue(const Train &train, const Order &order) const
  * Skip orders that do not lead anywhere now, until there is one with a goal.
  * @return False if the conditions run in a circle.
  */
-bool World::ProcessOrders(Train &train)
+bool World::ProcessOrders(Carrier &train)
 {
 	for (size_t i = 0; i <= train.orders.size(); i++) {
 		const Order &order = train.orders[train.current_order];
@@ -146,10 +146,10 @@ bool World::ProcessOrders(Train &train)
 }
 
 /** The train stands in the depot of its order. */
-void World::FollowDepotOrder(TrainID id, Train &train)
+void World::FollowDepotOrder(TrainID id, Carrier &train)
 {
 	const DepotAction action = train.orders[train.current_order].depot;
-	this->RenewTrain(id, train);
+	this->RenewCarrier(id, train);
 	this->ServiceTrain(train);
 	this->UpdateTimetable(train, true);
 	Advance(train);
@@ -173,11 +173,11 @@ void World::FollowDepotOrder(TrainID id, Train &train)
  * Keep a train in the depot until it is its turn, like IsWaitingForUnbunching() and LeaveUnbunchingDepot() in OpenTTD.
  * @return True while it waits.
  */
-bool World::TickUnbunching(Train &train)
+bool World::TickUnbunching(Carrier &train)
 {
 	TrainClock &clock = train.clock;
 	if (!clock.unbunching) return false;
-	const std::vector<Train *> sharers = this->SharersOf(train);
+	const std::vector<Carrier *> sharers = this->SharersOf(train);
 	if (sharers.size() > 1 && clock.next_departure > this->tick) {
 		train.status = TrainStatus::InDepot;
 		return true;
@@ -187,14 +187,14 @@ bool World::TickUnbunching(Train &train)
 	clock.late = 0;
 	uint32_t count = 0;
 	uint64_t total = 0;
-	for (const Train *t : sharers) {
+	for (const Carrier *t : sharers) {
 		if (!t->running) continue;
 		count++;
 		total += t->clock.round_trip;
 	}
 	count = std::max(count, 1u);
 	const uint64_t next = this->tick + std::max<uint64_t>(total / count / count, 1);
-	for (Train *t : sharers) {
+	for (Carrier *t : sharers) {
 		if (t->running) t->clock.next_departure = next;
 	}
 	return false;
@@ -203,7 +203,7 @@ bool World::TickUnbunching(Train &train)
 /* ---- Timetables. ---- */
 
 /** Steps that a train has to stay at its station, counted from its arrival. */
-uint32_t World::StepsToStay(const Train &train) const
+uint32_t World::StepsToStay(const Carrier &train) const
 {
 	const Order &order = train.orders[train.current_order];
 	if (!order.wait_fixed || (train.clock.measuring && !train.clock.keep_waits)) return 0;
@@ -214,7 +214,7 @@ uint32_t World::StepsToStay(const Train &train) const
  * A train arrives or leaves. Adapted from UpdateVehicleTimetable() in OpenTTD's src/timetable_cmd.cpp.
  * @param travelling True when it arrives.
  */
-void World::UpdateTimetable(Train &train, bool travelling)
+void World::UpdateTimetable(Carrier &train, bool travelling)
 {
 	TrainClock &clock = train.clock;
 	const uint32_t taken = clock.time;
@@ -238,7 +238,7 @@ void World::UpdateTimetable(Train &train, bool travelling)
 	if (order.kind != OrderKind::Conditional && (travelling || taken > order.wait || measure_wait)) {
 		/* In whole seconds, and never nothing. */
 		const uint32_t time = (std::max(taken, 1u) + TICKS_PER_SECOND - 1) / TICKS_PER_SECOND * TICKS_PER_SECOND;
-		for (Train *t : this->SharersOf(train)) {
+		for (Carrier *t : this->SharersOf(train)) {
 			Order &o = t->orders[train.current_order];
 			if (travelling && (clock.measuring || !o.travel_fixed)) {
 				o.travel = time;
@@ -264,12 +264,12 @@ void World::UpdateTimetable(Train &train, bool travelling)
 
 CommandResult World::Run(const SetTimetable &command, CompanyID company)
 {
-	Train *t = this->OwnTrain(command.train, company);
-	if (t == nullptr || t->test) return {"There is no train."};
+	Carrier *t = this->OwnCarrier(command.train, company);
+	if (t == nullptr || t->test) return {"There is no such vehicle."};
 	if (command.order != INVALID_ORDER && command.order >= t->orders.size()) return {"There is no such order."};
 	if (command.field >= TimetableField::End || command.value > (command.field == TimetableField::TopSpeed ? 1000u : LONGEST_WAIT)) return {"This is not possible in a timetable."};
 	bool changed = false;
-	for (Train *sharer : this->SharersOf(*t)) {
+	for (Carrier *sharer : this->SharersOf(*t)) {
 		for (size_t i = 0; i < sharer->orders.size(); i++) {
 			if (command.order != INVALID_ORDER && command.order != i) continue;
 			Order &o = sharer->orders[i];
@@ -289,17 +289,17 @@ CommandResult World::Run(const SetTimetable &command, CompanyID company)
 
 CommandResult World::Run(const StartTimetable &command, CompanyID company)
 {
-	Train *t = this->OwnTrain(command.train, company);
-	if (t == nullptr || t->test) return {"There is no train."};
+	Carrier *t = this->OwnCarrier(command.train, company);
+	if (t == nullptr || t->test) return {"There is no such vehicle."};
 	/* Up to 15 years from now, or one year ago. */
 	if (command.start == 0 || command.start > this->tick + 15ull * calendar::YEAR || command.start + calendar::YEAR < this->tick) return {"Choose a time closer to today."};
-	std::vector<Train *> trains = {t};
+	std::vector<Carrier *> trains = {t};
 	const uint32_t round = TimetableLength(t->orders);
 	if (command.spread) {
 		if (round == 0) return {"The timetable is not complete yet."};
 		trains = this->SharersOf(*t);
 		/* Whoever goes first now also starts first. */
-		std::stable_sort(trains.begin(), trains.end(), [](const Train *a, const Train *b) { return a->current_order > b->current_order; });
+		std::stable_sort(trains.begin(), trains.end(), [](const Carrier *a, const Carrier *b) { return a->current_order > b->current_order; });
 	}
 	for (size_t i = 0; i < trains.size(); i++) {
 		trains[i]->clock.late = 0;
@@ -312,10 +312,10 @@ CommandResult World::Run(const StartTimetable &command, CompanyID company)
 
 CommandResult World::Run(const MeasureTimetable &command, CompanyID company)
 {
-	Train *t = this->OwnTrain(command.train, company);
-	if (t == nullptr || t->test) return {"There is no train."};
+	Carrier *t = this->OwnCarrier(command.train, company);
+	if (t == nullptr || t->test) return {"There is no such vehicle."};
 	/* Only one of the trains with these orders can fill in the timetable. */
-	for (Train *sharer : this->SharersOf(*t)) sharer->clock.measuring = sharer->clock.keep_waits = false;
+	for (Carrier *sharer : this->SharersOf(*t)) sharer->clock.measuring = sharer->clock.keep_waits = false;
 	if (command.on) {
 		t->clock.measuring = true;
 		t->clock.keep_waits = command.keep_waits;
@@ -328,31 +328,31 @@ CommandResult World::Run(const MeasureTimetable &command, CompanyID company)
 
 CommandResult World::Run(const ForgetLateness &command, CompanyID company)
 {
-	Train *t = this->OwnTrain(command.train, company);
-	if (t == nullptr || t->test) return {"There is no train."};
-	std::vector<Train *> trains = {t};
+	Carrier *t = this->OwnCarrier(command.train, company);
+	if (t == nullptr || t->test) return {"There is no such vehicle."};
+	std::vector<Carrier *> trains = {t};
 	if (command.all) trains = this->SharersOf(*t);
 	int32_t most = t->clock.late;
-	for (const Train *sharer : trains) most = std::max(most, sharer->clock.late);
+	for (const Carrier *sharer : trains) most = std::max(most, sharer->clock.late);
 	/* Together they keep their distance: only the latest one is on time after this. */
-	for (Train *sharer : trains) sharer->clock.late -= most;
+	for (Carrier *sharer : trains) sharer->clock.late -= most;
 	return {};
 }
 
 /* ---- Changing lists of orders. ---- */
 
-std::vector<Train *> World::SharersOf(Train &train)
+std::vector<Carrier *> World::SharersOf(Carrier &train)
 {
-	std::vector<Train *> sharers;
+	std::vector<Carrier *> sharers;
 	if (train.sharing == 0) return {&train};
-	for (auto &[id, t] : this->trains) {
-		if (t.sharing == train.sharing) sharers.push_back(&t);
+	for (const auto &[id, t] : this->Carriers()) {
+		if (t->sharing == train.sharing) sharers.push_back(t);
 	}
 	return sharers;
 }
 
 /** @return What is wrong, or nothing. */
-std::string World::CheckOrder(const Order &order, CompanyID company) const
+std::string World::CheckOrder(const Order &order, const Carrier &carrier) const
 {
 	if (order.kind == OrderKind::Conditional) {
 		if (order.condition >= OrderCondition::End || order.comparator >= OrderComparator::End) return "This condition is not possible.";
@@ -365,9 +365,15 @@ std::string World::CheckOrder(const Order &order, CompanyID company) const
 	if (order.kind >= OrderKind::End || order.depot >= DepotAction::End) return "This order is not possible.";
 	if (order.kind == OrderKind::Depot && order.station == INVALID_ID) return {};
 	auto it = this->facilities.find(order.station);
-	const FacilityKind kind = order.kind == OrderKind::Depot ? FacilityKind::Depot : FacilityKind::Station;
-	if (it == this->facilities.end() || it->second.kind != kind || it->second.owner != company) return kind == FacilityKind::Depot ? "Choose one of your own depots." : "Choose one of your own stations.";
-	if (order.kind == OrderKind::Station && it->second.main != INVALID_ID) return "Choose the station, and not one of its other platforms.";
+	const bool on_road = IsRoadVehicle(carrier.vehicles[0].kind), found = it != this->facilities.end() && it->second.owner == carrier.owner;
+	if (order.kind == OrderKind::Depot) {
+		if (!found || it->second.kind != (on_road ? FacilityKind::RoadDepot : FacilityKind::Depot)) return on_road ? "Choose one of your own road depots." : "Choose one of your own depots.";
+	} else {
+		if (!found || !it->second.TakesCargo()) return "Choose one of your own stations.";
+		if (!it->second.IsStation()) return "Choose the station, and not one of its other platforms.";
+		if (it->second.IsOnRoad() != on_road) return on_road ? "Buses and trucks only go to stops along a road." : "Trains only go to railway stations.";
+		if (on_road && !it->second.Handles(carrier.vehicles[0].cargo_type)) return it->second.kind == FacilityKind::BusStop ? "Only buses can use a bus stop." : "Buses need a bus stop.";
+	}
 	if (order.load != OrderLoad::IfPossible && order.load != OrderLoad::Full && order.load != OrderLoad::FullAny && order.load != OrderLoad::None) return "This order is not possible.";
 	if (order.unload != OrderUnload::IfPossible && order.unload != OrderUnload::Everything && order.unload != OrderUnload::Transfer && order.unload != OrderUnload::None) return "This order is not possible.";
 	if (order.wait > LONGEST_WAIT || order.travel > LONGEST_WAIT || order.top_speed > 1000) return "This is not possible in a timetable.";
@@ -376,14 +382,14 @@ std::string World::CheckOrder(const Order &order, CompanyID company) const
 
 CommandResult World::Run(const SetOrders &command, CompanyID company)
 {
-	Train *t = this->OwnTrain(command.train, company);
-	if (t == nullptr || t->test) return {"There is no train."};
-	if (command.orders.size() > rules::MAX_ORDERS) return {"This train has too many orders."};
+	Carrier *t = this->OwnCarrier(command.train, company);
+	if (t == nullptr || t->test) return {"There is no such vehicle."};
+	if (command.orders.size() > rules::MAX_ORDERS) return {"This vehicle has too many orders."};
 	for (const Order &o : command.orders) {
-		if (std::string error = this->CheckOrder(o, company); !error.empty()) return {error};
+		if (std::string error = this->CheckOrder(o, *t); !error.empty()) return {error};
 		if (o.kind == OrderKind::Conditional && o.jump >= command.orders.size()) return {"There is no order to jump to."};
 	}
-	for (Train *sharer : this->SharersOf(*t)) {
+	for (Carrier *sharer : this->SharersOf(*t)) {
 		sharer->orders = command.orders;
 		sharer->clock.ForgetDistance();
 		if (sharer->current_order >= sharer->orders.size()) sharer->current_order = 0;
@@ -393,13 +399,13 @@ CommandResult World::Run(const SetOrders &command, CompanyID company)
 
 CommandResult World::Run(const InsertOrder &command, CompanyID company)
 {
-	Train *t = this->OwnTrain(command.train, company);
-	if (t == nullptr || t->test) return {"There is no train."};
-	if (t->orders.size() >= rules::MAX_ORDERS) return {"This train has too many orders."};
-	if (std::string error = this->CheckOrder(command.order, company); !error.empty()) return {error};
+	Carrier *t = this->OwnCarrier(command.train, company);
+	if (t == nullptr || t->test) return {"There is no such vehicle."};
+	if (t->orders.size() >= rules::MAX_ORDERS) return {"This vehicle has too many orders."};
+	if (std::string error = this->CheckOrder(command.order, *t); !error.empty()) return {error};
 	const uint32_t at = std::min(command.index, static_cast<uint32_t>(t->orders.size()));
 	if (command.order.kind == OrderKind::Conditional && command.order.jump >= t->orders.size()) return {"There is no order to jump to."};
-	for (Train *sharer : this->SharersOf(*t)) {
+	for (Carrier *sharer : this->SharersOf(*t)) {
 		sharer->orders.insert(sharer->orders.begin() + at, command.order);
 		/* The number to jump to is the one before the change, also in the new order. */
 		for (Order &o : sharer->orders) {
@@ -414,7 +420,7 @@ CommandResult World::Run(const InsertOrder &command, CompanyID company)
 }
 
 /** Take an order out of the list of one train. */
-static void EraseOrder(Train &train, uint32_t index)
+static void EraseOrder(Carrier &train, uint32_t index)
 {
 	train.orders.erase(train.orders.begin() + index);
 	for (Order &o : train.orders) {
@@ -429,15 +435,15 @@ static void EraseOrder(Train &train, uint32_t index)
 
 CommandResult World::Run(const DeleteOrder &command, CompanyID company)
 {
-	Train *t = this->OwnTrain(command.train, company);
-	if (t == nullptr || t->test) return {"There is no train."};
+	Carrier *t = this->OwnCarrier(command.train, company);
+	if (t == nullptr || t->test) return {"There is no such vehicle."};
 	if (command.index >= t->orders.size()) return {"There is no such order."};
-	for (Train *sharer : this->SharersOf(*t)) EraseOrder(*sharer, command.index);
+	for (Carrier *sharer : this->SharersOf(*t)) EraseOrder(*sharer, command.index);
 	return {};
 }
 
 /** Forget orders for stations and depots that are gone. */
-void World::PruneOrders(Train &train)
+void World::PruneOrders(Carrier &train)
 {
 	for (uint32_t i = 0; i < train.orders.size();) {
 		const Order &o = train.orders[i];
@@ -452,8 +458,8 @@ void World::PruneOrders(Train &train)
 
 CommandResult World::Run(const MoveOrder &command, CompanyID company)
 {
-	Train *t = this->OwnTrain(command.train, company);
-	if (t == nullptr || t->test) return {"There is no train."};
+	Carrier *t = this->OwnCarrier(command.train, company);
+	if (t == nullptr || t->test) return {"There is no such vehicle."};
 	if (command.from >= t->orders.size() || command.to >= t->orders.size()) return {"There is no such order."};
 	auto moved = [&command](uint32_t i) {
 		if (i == command.from) return command.to;
@@ -461,7 +467,7 @@ CommandResult World::Run(const MoveOrder &command, CompanyID company)
 		if (i < command.from && i >= command.to) return i + 1;
 		return i;
 	};
-	for (Train *sharer : this->SharersOf(*t)) {
+	for (Carrier *sharer : this->SharersOf(*t)) {
 		const Order order = sharer->orders[command.from];
 		sharer->orders.erase(sharer->orders.begin() + command.from);
 		sharer->orders.insert(sharer->orders.begin() + command.to, order);
@@ -476,20 +482,20 @@ CommandResult World::Run(const MoveOrder &command, CompanyID company)
 
 CommandResult World::Run(const ChangeOrder &command, CompanyID company)
 {
-	Train *t = this->OwnTrain(command.train, company);
-	if (t == nullptr || t->test) return {"There is no train."};
+	Carrier *t = this->OwnCarrier(command.train, company);
+	if (t == nullptr || t->test) return {"There is no such vehicle."};
 	if (command.index >= t->orders.size()) return {"There is no such order."};
-	if (std::string error = this->CheckOrder(command.order, company); !error.empty()) return {error};
+	if (std::string error = this->CheckOrder(command.order, *t); !error.empty()) return {error};
 	if (command.order.kind == OrderKind::Conditional && command.order.jump >= t->orders.size()) return {"There is no order to jump to."};
-	for (Train *sharer : this->SharersOf(*t)) sharer->orders[command.index] = command.order;
+	for (Carrier *sharer : this->SharersOf(*t)) sharer->orders[command.index] = command.order;
 	return {};
 }
 
 CommandResult World::Run(const SkipOrder &command, CompanyID company)
 {
-	Train *t = this->OwnTrain(command.train, company);
-	if (t == nullptr) return {"There is no train."};
-	if (t->orders.size() < 2) return {"This train has no other order."};
+	Carrier *t = this->OwnCarrier(command.train, company);
+	if (t == nullptr) return {"There is no such vehicle."};
+	if (t->orders.size() < 2) return {"This vehicle has no other order."};
 	if (command.to != INVALID_ORDER && command.to >= t->orders.size()) return {"There is no such order."};
 	t->current_order = command.to != INVALID_ORDER ? command.to : (t->current_order + 1) % static_cast<uint32_t>(t->orders.size());
 	t->clock.unbunching = false;
@@ -497,7 +503,7 @@ CommandResult World::Run(const SkipOrder &command, CompanyID company)
 }
 
 /** Let a train use the orders of another. */
-void World::TakeOrders(Train &train, Train &from, bool share)
+void World::TakeOrders(Carrier &train, Carrier &from, bool share)
 {
 	train.orders = from.orders;
 	if (train.current_order >= train.orders.size()) train.current_order = 0;
@@ -510,30 +516,33 @@ void World::TakeOrders(Train &train, Train &from, bool share)
 
 CommandResult World::Run(const CopyOrders &command, CompanyID company)
 {
-	Train *t = this->OwnTrain(command.train, company);
-	if (t == nullptr || t->test) return {"There is no train."};
+	Carrier *t = this->OwnCarrier(command.train, company);
+	if (t == nullptr || t->test) return {"There is no such vehicle."};
 	if (command.from == INVALID_ID) {
-		if (this->SharersOf(*t).size() < 2) return {"This train has its own orders already."};
+		if (this->SharersOf(*t).size() < 2) return {"This vehicle has its own orders already."};
 		t->sharing = 0;
 		return {};
 	}
-	Train *from = this->OwnTrain(command.from, company);
-	if (from == nullptr || from->test || from == t) return {"Choose another train."};
-	if (command.share && from->sharing != 0 && from->sharing == t->sharing) return {"These trains share their orders already."};
+	Carrier *from = this->OwnCarrier(command.from, company);
+	if (from == nullptr || from->test || from == t) return {"Choose another vehicle."};
+	if (command.share && from->sharing != 0 && from->sharing == t->sharing) return {"These vehicles share their orders already."};
+	for (const Order &o : from->orders) {
+		if (std::string error = this->CheckOrder(o, *t); !error.empty()) return {std::move(error)};
+	}
 	this->TakeOrders(*t, *from, command.share);
 	return {};
 }
 
 CommandResult World::Run(const CloneTrain &command, CompanyID company)
 {
-	Train *from = this->OwnTrain(command.train, company);
-	if (from == nullptr || from->test) return {"There is no train."};
+	Carrier *from = this->OwnCarrier(command.train, company);
+	if (from == nullptr || from->test) return {"There is no such vehicle."};
 	std::vector<VehicleKind> kinds;
 	for (const Vehicle &v : from->vehicles) kinds.push_back(v.kind);
-	const CommandResult result = this->BuildTrain(command.depot, kinds, company);
+	const CommandResult result = IsRoadVehicle(kinds[0]) ? this->Run(BuyRoadVehicle{command.depot, kinds[0]}, company) : this->BuildTrain(command.depot, kinds, company);
 	if (!result.Succeeded()) return result;
-	Train &t = this->trains.at(result.id);
-	from = this->OwnTrain(command.train, company);
+	Carrier &t = *this->OwnCarrier(result.id, company);
+	from = this->OwnCarrier(command.train, company);
 	this->TakeOrders(t, *from, command.share);
 	t.group = from->group;
 	t.life.service_days = from->life.service_days;
@@ -541,7 +550,7 @@ CommandResult World::Run(const CloneTrain &command, CompanyID company)
 }
 
 /** Tell a company about trains that cannot do much with their orders, like CheckOrders() in OpenTTD. */
-void World::ReviewOrders(TrainID id, Train &train)
+void World::ReviewOrders(TrainID id, Carrier &train)
 {
 	if (!train.running || train.life.to_service || &train != this->SharersOf(train)[0]) return;
 	if (std::count_if(train.orders.begin(), train.orders.end(), [](const Order &o) { return o.kind == OrderKind::Station; }) < 2) {
@@ -565,7 +574,7 @@ bool World::IsInGroup(uint32_t group, uint32_t parent) const
 	return group == parent;
 }
 
-uint8_t World::ColourOf(const Train &train) const
+uint8_t World::ColourOf(const Carrier &train) const
 {
 	for (uint32_t g = train.group; g != 0; g = this->groups.at(g).parent) {
 		if (this->groups.at(g).colour != TrainGroup::NO_COLOUR) return this->groups.at(g).colour;
@@ -611,8 +620,8 @@ void World::EraseGroup(uint32_t id)
 	}
 	for (uint32_t other : inside) this->EraseGroup(other);
 	const CompanyID owner = this->groups.at(id).owner;
-	for (auto &[train, t] : this->trains) {
-		if (t.group == id) t.group = 0;
+	for (const auto &[train, t] : this->Carriers()) {
+		if (t->group == id) t->group = 0;
 	}
 	std::erase_if(this->Owner(owner).replacements, [id](const ReplaceRule &r) { return r.group == id; });
 	this->groups.erase(id);
@@ -627,14 +636,14 @@ CommandResult World::Run(const DeleteGroup &command, CompanyID company)
 
 CommandResult World::Run(const AddToGroup &command, CompanyID company)
 {
-	Train *t = this->OwnTrain(command.train, company);
-	if (t == nullptr || t->test) return {"There is no train."};
+	Carrier *t = this->OwnCarrier(command.train, company);
+	if (t == nullptr || t->test) return {"There is no such vehicle."};
 	uint32_t group = command.group;
 	if (group == NEW_GROUP) group = this->Run(CreateGroup{}, company).id;
 	if (group != 0 && this->OwnGroup(group, company) == nullptr) return {"There is no such group."};
 	t->group = group;
 	if (command.sharers) {
-		for (Train *sharer : this->SharersOf(*t)) sharer->group = group;
+		for (Carrier *sharer : this->SharersOf(*t)) sharer->group = group;
 	}
 	return {{}, 0, group};
 }

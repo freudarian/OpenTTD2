@@ -319,6 +319,107 @@ struct SaveAccess {
 				c.crowd = c.Waiting() / 2;
 			}
 		}
+		if (io.version < ROAD_VEHICLES_SAVE_VERSION) return;
+		io(f.road);
+		io(f.town);
+	}
+
+	/** What Carrier adds to the vehicles, the same as for trains. */
+	template <typename Tio>
+	static void RoadVehicleState(Tio &io, RoadVehicle &v)
+	{
+		v.vehicles.resize(io.Count(v.vehicles.size()));
+		for (Vehicle &part : v.vehicles) {
+			io(part.kind);
+			io(part.cargo_type);
+			Packets(io, part.cargo);
+			MechanicsAccess::Life(io, part.life);
+		}
+		MechanicsAccess::Life(io, v.life);
+		io(v.owner);
+		io(v.name);
+		io(v.speed);
+		io(v.running);
+		io(v.status);
+		v.orders.resize(io.Count(v.orders.size()));
+		for (Order &o : v.orders) {
+			io(o.station);
+			io(o.load);
+			io(o.unload);
+		}
+		MechanicsAccess::OrdersOf(io, v);
+		io(v.current_order);
+		io(v.at_station);
+		io(v.to_depot);
+		io(v.stop_ticks);
+		io(v.age_ticks);
+		Packets(io, v.unloaded);
+		for (Money *m : {&v.value, &v.income, &v.costs}) io(*m);
+		io(v.built);
+		io(v.trips);
+		io(v.waited);
+
+		auto lane = [&io](RoadLane &l) {
+			io(l.road);
+			io(l.reversed);
+		};
+		lane(v.lane);
+		io(v.at);
+		for (std::vector<RoadLane> *lanes : {&v.behind, &v.path}) {
+			lanes->resize(io.Count(lanes->size()));
+			for (RoadLane &l : *lanes) lane(l);
+		}
+		for (FacilityID *id : {&v.target, &v.depot}) io(*id);
+		io(v.side);
+		for (bool *b : {&v.lost, &v.turn_back, &v.overtaking, &v.entering}) io(*b);
+		for (uint32_t *n : {&v.door, &v.overtake_ticks, &v.blocked_ticks, &v.wreck_ticks}) io(*n);
+		if (io.version < PLATFORMS_SAVE_VERSION) return;
+		MechanicsAccess::OnTheWay(io, v);
+		io(v.last_stop);
+	}
+
+	static bool IsSane(const World &w, const RoadVehicle &v)
+	{
+		if (v.vehicles.size() != 1 || !IsRoadVehicle(v.vehicles[0].kind) || v.vehicles[0].cargo_type >= CargoType::End || v.vehicles[0].Amount() > v.Spec().capacity) return false;
+		if (v.owner == 0 || v.owner > w.companies.size() || v.status >= TrainStatus::End || v.door > rules::DEPOT_DOOR_TICKS || v.current_order > v.orders.size()) return false;
+		for (const std::vector<CargoPacket> *packets : {&v.vehicles[0].cargo, &v.unloaded}) {
+			if (std::any_of(packets->begin(), packets->end(), [](const CargoPacket &p) { return p.cargo >= CargoType::End; })) return false;
+		}
+		const Road *road = w.roads.Get(v.lane.road);
+		if (road == nullptr || !(v.at >= 0 && v.at <= road->Length() + 1 && v.speed >= 0 && v.speed < 200 && v.side >= 0 && v.side <= 1)) return false;
+		for (const std::vector<RoadLane> *lanes : {&v.behind, &v.path}) {
+			if (std::any_of(lanes->begin(), lanes->end(), [&w](const RoadLane &l) { return w.roads.Get(l.road) == nullptr; })) return false;
+		}
+		if (v.at_station != INVALID_ID && !w.facilities.contains(v.at_station)) return false;
+		auto depot = w.facilities.find(v.depot);
+		return v.depot == INVALID_ID || (depot != w.facilities.end() && depot->second.kind == FacilityKind::RoadDepot);
+	}
+
+	template <typename Tio>
+	static bool RoadVehicles(Tio &io, World &w)
+	{
+		if (io.version < ROAD_VEHICLES_SAVE_VERSION) return true;
+		for (Company &c : w.companies) io(c.road_vehicles_bought);
+		const uint32_t count = io.Count(w.road_vehicles.size());
+		if constexpr (std::is_same_v<Tio, Reader>) {
+			for (uint32_t i = 0; i < count; i++) {
+				TrainID id;
+				io(id);
+				RoadVehicle v;
+				RoadVehicleState(io, v);
+				if (io.Failed() || id == INVALID_ID || w.trains.contains(id) || !IsSane(w, v)) return false;
+				const auto [it, is_new] = w.road_vehicles.emplace(id, std::move(v));
+				if (!is_new) return false;
+				w.EnterTraffic(id, it->second);
+			}
+		} else {
+			for (auto &[id, v] : w.road_vehicles) {
+				io(id);
+				RoadVehicleState(io, v);
+			}
+		}
+		if constexpr (std::is_same_v<Tio, Reader>) return !io.Failed();
+		return true;
 	}
 
 	/** Versions 7 to 10 were made beside version 6, and do not have what is new in it. */
@@ -710,6 +811,7 @@ struct SaveAccess {
 		}
 		WriteTowns(io, w);
 		MechanicsAccess::State(io, w);
+		RoadVehicles(io, w);
 		return std::move(io.data);
 	}
 
@@ -755,8 +857,9 @@ struct SaveAccess {
 		}
 		for (const auto &[id, f] : w.facilities) {
 			const TrackSection *s = w.GetSection(f.section);
-			if (id == INVALID_ID || s == nullptr || f.kind > FacilityKind::Depot || !is_company(f.owner)) return false;
-			if (!(f.from >= 0 && f.to > f.from && f.to <= s->alignment.Length() && w.terrain.Contains(f.pos) && std::abs(f.heading) < 10 && std::abs(f.height) < 1000)) return false;
+			const Road *road = w.roads.Get(f.road);
+			if (id == INVALID_ID || f.kind >= FacilityKind::End || !is_company(f.owner) || (f.IsOnRoad() ? road == nullptr : s == nullptr)) return false;
+			if (!(f.from >= 0 && f.to > f.from && f.to <= (f.IsOnRoad() ? road->Length() : s->alignment.Length()) + 1e-6 && w.terrain.Contains(f.pos) && std::abs(f.heading) < 10 && std::abs(f.height) < 1000)) return false;
 		}
 		auto is_cargo = [](const std::vector<CargoPacket> &packets) { return std::all_of(packets.begin(), packets.end(), [](const CargoPacket &p) { return p.cargo < CargoType::End; }); };
 		for (const auto &[id, f] : w.facilities) {
@@ -827,7 +930,10 @@ struct SaveAccess {
 			for (uint32_t n = io.Count(0); n > 0 && !io.Failed(); n--) {
 				FacilityID id;
 				io(id);
-				FacilityState(io, id, w->facilities[id]);
+				Facility f;
+				FacilityState(io, id, f);
+				if (io.Failed() || w->facilities.contains(id)) return nullptr;
+				w->AddFacility(id, f);
 			}
 			for (uint32_t n = io.Count(0); n > 0 && !io.Failed(); n--) {
 				TrainID id;
@@ -843,6 +949,10 @@ struct SaveAccess {
 		/* Version 8 had no towns yet. */
 		if (io.Failed() || (io.version >= 7 && io.version != 8 && !ReadTowns(io, *w))) return nullptr;
 		if (!io.Failed()) MechanicsAccess::State(io, *w);
+		if (io.Failed() || !RoadVehicles(io, *w)) return nullptr;
+		if (io.version < ROAD_VEHICLES_SAVE_VERSION) {
+			for (auto &[id, f] : w->facilities) f.town = TownNear(*w, f.pos, 1e9);
+		}
 		if (!io.Succeeded() || !IsSane(*w) || !MechanicsAccess::IsSane(*w)) return nullptr;
 		w->UpdatePlaces();
 		w->UpdateNetwork();

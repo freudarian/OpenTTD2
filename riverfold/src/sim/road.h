@@ -5,7 +5,6 @@
  * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
  */
 
-/** @file world.h The simulated world and the commands that change it. */
 /** @file road.h Roads and streets: a network of curved centre lines that meet at junctions. */
 
 #ifndef RIVERFOLD_SIM_ROAD_H
@@ -134,6 +133,7 @@ public:
 
 	void Add(RoadID id, const Road &road);
 	void Remove(RoadID id);
+	void ChangeOwner(CompanyID from, CompanyID to);
 	/** Look again for level crossings. The world does this after tracks or roads changed. */
 	void FindCrossings(const World &world, const std::vector<RoadID> &changed);
 	void DropCrossings(SectionID section);

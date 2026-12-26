@@ -219,7 +219,13 @@ TEST(mechanics, a_subsidy_pays_more)
 		std::printf("    performance %u, value %lld, profit of the train last year %lld\n", w.GetCompany(1).quarters[0].performance, static_cast<long long>(w.GetCompany(1).quarters[0].value), static_cast<long long>(w.GetTrainResult(train).last_year));
 		for (const NewsItem &n : w.News()) std::printf("    %s\n", NewsText(w, n).c_str());
 		CheckSave(w);
-		CHECK(w.Execute(DemolishFacility{from}).Succeeded());
+		/* As soon as the train is out of it. */
+		bool gone = false;
+		for (int i = 0; i < 4000 && !gone; i++) {
+			gone = w.Execute(DemolishFacility{from}).Succeeded();
+			w.Tick();
+		}
+		CHECK(gone);
 		Pass(w, calendar::DAY);
 		for (const NewsItem &n : w.News()) CHECK(n.link.kind != NewsLinkKind::Station || n.link.id != from);
 	}
@@ -326,9 +332,12 @@ TEST(mechanics, models_come_and_go)
 	}
 	std::printf("    %zu models were offered first, %zu were for sale\n", offered.size(), sold.size());
 	CHECK(!offered.empty());
-	size_t in_climate = 0;
-	for (size_t k = 0; k < VEHICLE_KINDS; k++) in_climate += GetVehicleSpec(static_cast<VehicleKind>(k)).IsSoldIn(Climate::Temperate);
-	CHECK(sold.size() == in_climate);
+	/* The game is in 1995 now. */
+	for (size_t k = 0; k < VEHICLE_KINDS; k++) {
+		const VehicleKind kind = static_cast<VehicleKind>(k);
+		const VehicleSpec &spec = GetVehicleSpec(kind);
+		if (spec.first_year < 1990) CHECK(sold.contains(kind) == spec.IsSoldIn(Climate::Temperate));
+	}
 	CHECK(w.Model(VehicleKind::Wren).stage == ModelStage::Retired);
 	CHECK(w.CanBuyModel(VehicleKind::Locomotive, 1) && w.CanBuyModel(VehicleKind::CoalWagon, 1));
 	CheckSave(w);
