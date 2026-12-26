@@ -51,6 +51,7 @@ struct IndustrySpec {
 	uint32_t cost = 208;                      ///< In 256ths of the price to build an industry.
 	uint32_t prospect_chance = 0xFFFFFFFF;    ///< That a search for a place succeeds, of 2^32.
 	bool only_decreases = false;              ///< Production never goes up, and the last one may close too.
+	bool cuts_trees = false;                  ///< Makes its cargo from trees around it, one after the other.
 
 	/** Does it make cargo from nothing? */
 	bool IsRaw() const { return this->life == IndustryLife::Extractive || this->life == IndustryLife::Organic; }

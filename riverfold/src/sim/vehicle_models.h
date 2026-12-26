@@ -37,16 +37,32 @@ enum class VehicleKind : uint8_t {
 	LivestockTruck1, LivestockTruck2, LivestockTruck3, GoodsTruck1, GoodsTruck2, GoodsTruck3, GrainTruck1, GrainTruck2, GrainTruck3,
 	WoodTruck1, WoodTruck2, WoodTruck3, OreTruck1, OreTruck2, OreTruck3, SteelTruck1, SteelTruck2, SteelTruck3,
 	ValuablesTruck1, ValuablesTruck2, ValuablesTruck3, FoodTruck1, FoodTruck2, FoodTruck3, PaperTruck1, PaperTruck2, PaperTruck3,
-	/* Only in the arctic climate: locomotives and a wagon. */
+	/* Locomotives of the arctic and sub-tropical climates, and the other wagons there. */
 	Raven,
 	Puffin, Skua, Eider, Petrel, Tern, Albatross, Goshawk,
-	GoldVan,
+	GoldVan, MaizeWagon, FruitWagon, RubberWagon, CopperOreWagon, DiamondVan, WaterTanker,
 	End
 };
 
 constexpr size_t VEHICLE_KINDS = static_cast<size_t>(VehicleKind::End);
 constexpr VehicleKind FIRST_ROAD_KIND = VehicleKind::RobinBus;
-constexpr VehicleKind FIRST_ARCTIC_KIND = VehicleKind::Raven;
+constexpr VehicleKind AFTER_ROAD_KINDS = VehicleKind::Raven; ///< Trains again.
+
+constexpr uint8_t ClimateBit(Climate climate) { return static_cast<uint8_t>(1 << static_cast<uint8_t>(climate)); }
+
+/** Climates in which there is something of a cargo to carry, as bits. */
+constexpr uint8_t ClimatesWith(CargoType cargo)
+{
+	constexpr uint8_t TEMPERATE = ClimateBit(Climate::Temperate), ARCTIC = ClimateBit(Climate::Arctic), TROPIC = ClimateBit(Climate::Tropic);
+	switch (cargo) {
+		case CargoType::Coal: case CargoType::Livestock: case CargoType::Grain: return TEMPERATE | ARCTIC;
+		case CargoType::IronOre: case CargoType::Steel: case CargoType::Valuables: return TEMPERATE;
+		case CargoType::Paper: case CargoType::Gold: return ARCTIC;
+		case CargoType::Food: return ARCTIC | TROPIC;
+		case CargoType::Maize: case CargoType::Fruit: case CargoType::Rubber: case CargoType::CopperOre: case CargoType::Diamonds: case CargoType::Water: return TROPIC;
+		default: return TEMPERATE | ARCTIC | TROPIC;
+	}
+}
 
 /** What drives a vehicle. */
 enum class Traction : uint8_t { None, Steam, Diesel, Electric };
@@ -68,13 +84,13 @@ struct VehicleSpec {
 	int32_t first_year;   ///< In which it is about to appear.
 	uint32_t lifespan;    ///< Years until a vehicle is old.
 	uint32_t sold_for;    ///< Years for which the model does well, or 0: it is always for sale.
-	uint8_t climates = 1 << static_cast<uint8_t>(Climate::Temperate); ///< A bit for each climate in which it is sold.
+	uint8_t climates = ClimateBit(Climate::Temperate); ///< A bit for each climate in which it is sold.
 
 	bool IsEngine() const { return this->traction != Traction::None; }
 	/** Is there track for it? Overhead wires cannot be built yet. */
 	bool HasTrack() const { return this->traction != Traction::Electric; }
 	/** Can companies ever buy it on a map with this climate? */
-	bool IsSoldIn(Climate climate) const { return this->HasTrack() && (this->climates >> static_cast<uint8_t>(climate) & 1) != 0; }
+	bool IsSoldIn(Climate climate) const { return this->HasTrack() && (this->climates & ClimateBit(climate)) != 0; }
 };
 
 const VehicleSpec &GetVehicleSpec(VehicleKind kind);

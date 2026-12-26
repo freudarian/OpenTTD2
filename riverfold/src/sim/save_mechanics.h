@@ -28,7 +28,7 @@ constexpr uint32_t ESTATE_SAVE_VERSION = 13;
 /** The same for buses and trucks. */
 constexpr uint32_t ROAD_VEHICLES_SAVE_VERSION = 16;
 /** The same for stations with several platforms. */
-constexpr uint32_t PLATFORMS_SAVE_VERSION = 17;
+constexpr uint32_t PLATFORMS_SAVE_VERSION = 19;
 
 /** Is this the class that reads a save? Only that one can fail. */
 template <typename Tio>

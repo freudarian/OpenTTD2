@@ -103,9 +103,11 @@ Players choose 2, 4, 8, 16 or 32 km for each side. The default is 8 km. OpenTTD 
 - `Land::WaterAt()` gives the height of water. The sea is at `WATER_LEVEL`. Lakes are higher and flat, and rivers go down to the sea.
 - `Land::Towns()`, `Industries()` and `Fields()` tell what is where. `Land::CoverAt()` tells what the ground looks like.
 - `riverfold_map FILE.ppm seed=5 width=8 terrain=3` draws a map as a picture.
-- `MapSettings::climate` chooses the temperate or the arctic climate. In the arctic one, `Land::SnowLine()` is the height above which `snow_percent` of the land has snow, and `Land::SnowAt()` tells how much snow lies at a place. Forests stand above the line and farms below it. Trees of kind 3 (pine) and 4 (spruce) only grow there. `IndustryPlacement` has the chances of each industry for each climate, and `HouseSpec::places` tells where a house can stand.
-- Towns on the snow with more than 90 people only grow in a month after food arrived (`World::NeedsFood`). Whoever delivers cargo to houses must add food to `Town::food`.
-- Gold banks need a house in a town, so `World::FoundTowns` opens them after the towns are built.
+- `MapSettings::climate` chooses the temperate, arctic or sub-tropical climate. In the arctic one, `Land::SnowLine()` is the height above which `snow_percent` of the land has snow, and `Land::SnowAt()` tells how much snow lies at a place. Forests stand above the line and farms below it. Trees of kind 3 (pine) and 4 (spruce) only grow there. `IndustryPlacement` has the chances of each industry for each climate, and `HouseSpec::places` tells where a house can stand.
+- In the sub-tropical climate, `Land::ZoneAt()` tells whether a place is desert, rainforest or neither, and `Land::DesertAt()` how much sand lies there. `desert_percent` of the land is desert: the lowest ground that is about 100 m from water. Rivers keep a green strip. Trees of kinds 5 to 9 only grow there.
+- Towns on the snow with more than 90 people only grow in a month after food arrived. Towns in the desert with more than 60 people need food and water (`World::NeedsFood` and `World::NeedsWater`). Water goes to a water tower.
+- A lumber mill (`IndustrySpec::cuts_trees`) makes wood from the trees around it, and closes some years after the last one. Only companies build it.
+- Gold banks, diamond banks and water towers need a house in a town, so `World::FoundTowns` opens them after the towns are built (`MapPlan::TownIndustries`).
 - `MapPlan::VERSION` must go up when the same settings give another map. The `generation` test has a fingerprint that fails then.
 
 ### River Bend
@@ -142,7 +144,7 @@ The icons in `src/app/icons.cpp` are new drawings, made by the game for the pixe
 
 ## Vehicles
 
-- `vehicle_models.h` has the table of everything that can be bought, and `VehicleModel`: how far a model is in this game, and how reliable. The numbers follow `src/table/engines.h` and `src/engine.cpp` of OpenTTD. The Kestrel and all wagons are always for sale. Electric locomotives wait for overhead wires (`VehicleSpec::HasTrack`). Each climate has its own list (`VehicleSpec::IsSoldIn`).
+- `vehicle_models.h` has the table of everything that can be bought, and `VehicleModel`: how far a model is in this game, and how reliable. The numbers follow `src/table/engines.h` and `src/engine.cpp` of OpenTTD. The Kestrel and all wagons are always for sale. Electric locomotives wait for overhead wires (`VehicleSpec::HasTrack`). Each climate has its own locomotives, and wagons and trucks for the cargo that it has (`VehicleSpec::IsSoldIn`, `ClimatesWith`).
 - `vehicle_life.h` has the rules for one vehicle: ageing, wear, breakdowns and services. Trains and road vehicles share them.
 - A train is changed in a depot, where it also gets its service, renewal and replacement (`World::EnterDepot`). A train that needs a service goes to a depot when it leaves a station, if that is not far out of its way. The later the service is, the further it goes.
 

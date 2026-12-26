@@ -59,7 +59,7 @@ const char *RatingName(int value);
 enum class TownZone : uint8_t { Edge, Outskirt, Outer, Inner, Centre, End };
 
 /** Climates of houses. In the arctic one, other houses stand on the snow. */
-enum HousePlace : uint8_t { TEMPERATE = 1, BELOW_SNOW = 2, ON_SNOW = 4 };
+enum HousePlace : uint8_t { TEMPERATE = 1, BELOW_SNOW = 2, ON_SNOW = 4, TROPIC = 8 };
 
 /** Kind of building that a town can build. */
 struct HouseSpec {
@@ -141,6 +141,7 @@ struct Town {
 	std::array<uint8_t, MAX_COMPANIES> unwanted{}; ///< Months in which the town does not talk to a company.
 	TownSupply passengers, mail;
 	uint32_t food = 0, last_food = 0; ///< Delivered in this month and in the last one.
+	uint32_t water = 0, last_water = 0;
 
 	/* These follow from the houses. */
 	uint32_t houses = 0;

@@ -609,7 +609,11 @@ bool World::HandleCargo(Carrier &train)
 			}
 			if (wanted) {
 				/* What people need goes to the town of the station, as in DeliverGoods(). */
-				if (auto town = this->towns.find(station.town); town != this->towns.end() && GetCargoSpec(part.cargo).effect == TownEffect::Food) town->second.food += part.amount;
+				if (auto town = this->towns.find(station.town); town != this->towns.end()) {
+					const TownEffect effect = GetCargoSpec(part.cargo).effect;
+					if (effect == TownEffect::Food) town->second.food += part.amount;
+					if (effect == TownEffect::Water) town->second.water += part.amount;
+				}
 				AddPacket(train.unloaded, part);
 			} else {
 				this->TransferCargo(train, station, part);

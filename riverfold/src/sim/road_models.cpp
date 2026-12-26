@@ -12,17 +12,6 @@
 
 namespace rf {
 
-/** Climates in which there is something of this kind to carry. */
-static constexpr uint8_t ClimatesWith(CargoType cargo)
-{
-	constexpr uint8_t TEMPERATE = 1 << static_cast<uint8_t>(Climate::Temperate), ARCTIC = 1 << static_cast<uint8_t>(Climate::Arctic);
-	switch (cargo) {
-		case CargoType::IronOre: case CargoType::Steel: case CargoType::Valuables: return TEMPERATE;
-		case CargoType::Food: case CargoType::Paper: case CargoType::Gold: return ARCTIC;
-		default: return TEMPERATE | ARCTIC;
-	}
-}
-
 /*
  * Speed, capacity, weight, power, price, running costs and years are those of the road vehicles in OpenTTD's
  * src/table/engines.h. Prices are twelve times as high, like all prices.
@@ -59,10 +48,10 @@ const VehicleSpec &GetRoadVehicleSpec(VehicleKind kind)
 		TRUCKS("Badger paper truck", "Marten paper truck", "Otter paper truck", CargoType::Paper, 15, 18, 20, 112, 135, 145, 1978, 2007),
 	};
 	constexpr size_t FIRST = static_cast<size_t>(FIRST_ROAD_KIND);
-	static_assert(std::size(specs) == static_cast<size_t>(FIRST_ARCTIC_KIND) - FIRST);
+	static_assert(std::size(specs) == static_cast<size_t>(AFTER_ROAD_KINDS) - FIRST);
 	return specs[static_cast<size_t>(kind) - FIRST];
 }
 
-bool IsRoadVehicle(VehicleKind kind) { return kind >= FIRST_ROAD_KIND && kind < FIRST_ARCTIC_KIND; }
+bool IsRoadVehicle(VehicleKind kind) { return kind >= FIRST_ROAD_KIND && kind < AFTER_ROAD_KINDS; }
 
 } // namespace rf

@@ -688,6 +688,10 @@ struct SaveAccess {
 			io(t.food);
 			io(t.last_food);
 		}
+		if (io.version >= 18) {
+			io(t.water);
+			io(t.last_water);
+		}
 	}
 
 	template <typename Tio>
