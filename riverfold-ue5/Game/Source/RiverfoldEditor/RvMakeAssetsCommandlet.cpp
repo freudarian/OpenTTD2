@@ -161,7 +161,7 @@ col = lerp(col, float3(0.10, 0.095, 0.060), saturate(-H / 3));
 float e = 0.12; float amount = 0.16 * closer * (1 - 0.6 * town) + 0.10 * close;
 float a = RvNoise(P * 2.3), bx = RvNoise((P + float2(e, 0)) * 2.3), by = RvNoise((P + float2(0, e)) * 2.3);
 Bump = normalize(normalize(N) - float3(bx - a, by - a, 0) * amount * 2.6);
-Rough = lerp(lerp(lerp(0.92, 0.80, stony), 0.62, white), 0.35, marsh * puddle * 0.8);
+Rough = lerp(lerp(lerp(0.92, 0.80, stony), 0.62, white), 0.35, marsh * puddle * 0.8 * close);
 return col;
 )"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", nullptr}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"UV0", Uv(0)}, {"UV1", Uv(1)}, {"UV2", Uv(2)}}, {{"Bump", CMOT_Float3}, {"Rough", CMOT_Float1}});
 		auto* Join = K.Code(TEXT("return float4(RGB, A);"), CMOT_Float4, {{"RGB", nullptr}, {"A", nullptr}});
@@ -185,14 +185,16 @@ float2 P = RvD(WP).xy * 0.01; float dist = length(RvD(Cam) - RvD(WP)) * 0.01; fl
 float2 s = 0, Q = P * 0.42 + float2(t * 0.35, t * 0.11), R = P * 1.15 - float2(t * 0.28, t * 0.42);
 s += float2(RvNoise(Q + float2(0.3, 0)) - RvNoise(Q), RvNoise(Q + float2(0, 0.3)) - RvNoise(Q)) * 0.10;
 s += float2(RvNoise(R + float2(0.3, 0)) - RvNoise(R), RvNoise(R + float2(0, 0.3)) - RvNoise(R)) * 0.06 * saturate(1 - dist / 400);
-Rough = lerp(0.06, 0.42, saturate(dist / 9000));
+Rough = lerp(0.06, 0.5, saturate(dist / 7000));
+Spec = lerp(0.5, 0.06, saturate(dist / 9000));
 Bump = normalize(float3(s * saturate(1 - dist / 2500), 1));
 return lerp(float3(0.010, 0.050, 0.055), float3(0.018, 0.075, 0.072), RvFbm(P / 90));
-)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}}, {{"Bump", CMOT_Float3}, {"Rough", CMOT_Float1}});
+)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}}, {{"Bump", CMOT_Float3}, {"Rough", CMOT_Float1}, {"Spec", CMOT_Float1}});
 		auto* E = K.M->GetEditorOnlyData();
 		Connect(E->BaseColor, C, 0);
 		Connect(E->Normal, C, 1);
 		Connect(E->Roughness, C, 2);
+		Connect(E->Specular, C, 3);
 		if (bRiver) K.PullForward();
 		K.Finish(false, false);
 	}

@@ -53,6 +53,7 @@ private:
 	void FinishTest();
 	void PlaceCamera(float Delta);
 	void FindPlaces();
+	const TCHAR* QuickName() const { return bTest ? TEXT("test") : TEXT("quick"); }
 	void UseTool(float Delta, const FVector& Start, const FVector& Direction);
 	void ChooseTool(int32 NewTool);
 	void EndChain();

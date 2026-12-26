@@ -55,6 +55,7 @@ void ARvPlayer::BeginPlay()
 	FParse::Value(Line, TEXT("RvLumen="), Lumen);
 	World->SetLumen(Lumen != 0);
 	bHelp = !bTest;
+	bShowPanels = bKeys;
 	bLoading = !bShots;
 	if (auto* PC = Cast<APlayerController>(GetController()))
 	{
@@ -143,8 +144,8 @@ void ARvPlayer::Play(float Delta)
 	if (Hit(EKeys::H)) { WantedFocus = FVector(World->Home().x, World->Home().y, 0); WantedDistance = 700; bFollow = false; }
 	if (Hit(EKeys::L)) World->SetLumen(!World->IsLumenOn());
 	if (Hit(EKeys::F1)) bHelp = !bHelp;
-	if (Hit(EKeys::F5)) { if (World->Save(TEXT("quick"))) Tell(TEXT("Saving..."), true); else Tell(TEXT("The test region cannot be saved"), false); }
-	if (Hit(EKeys::F9) && !ARvWorld::Load(this, TEXT("quick"))) Tell(TEXT("There is no saved game yet. F5 makes one."), false);
+	if (Hit(EKeys::F5)) { if (World->Save(QuickName())) Tell(TEXT("Saving..."), true); else Tell(TEXT("The test region cannot be saved"), false); }
+	if (Hit(EKeys::F9) && !ARvWorld::Load(this, QuickName())) Tell(TEXT("There is no saved game yet. F5 makes one."), false);
 	if (!World->Report.IsEmpty()) { Tell(World->Report, true); World->Report.Empty(); }
 	/* Every ten minutes, in turn under three names. */
 	SinceSave += Delta;
@@ -335,6 +336,10 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 	}
 }
 
+/** What the test of the controls remembers while a saved game is loaded. */
+static FString LoadReport;
+static int32 LoadEdges = 0, LoadTrains = 0, LoadDay = 0;
+
 /** Tests the controls: presses keys and mouse buttons as a player would, and checks what the game does. */
 void ARvPlayer::PressKeys(float Delta)
 {
@@ -351,6 +356,18 @@ void ARvPlayer::PressKeys(float Delta)
 			{1.5, [=] { Key(EKeys::LeftMouseButton, true); }, [=, this, &Land] { Key(EKeys::LeftMouseButton, false); const double Change = Land.Height(Spot.X, Spot.Y) - OldHeight; KeyReport += FString::Printf(TEXT("       height changed %.2f m\n"), Change); Check(Sign == 0 ? FMath::Abs(Change) < 3 : Change * Sign > 1 && Change * Sign < 40, Name); }}};
 	};
 	TArray<FStep> Steps;
+	if (!LoadReport.IsEmpty())
+	{
+		/* The second part, after loading. */
+		KeyReport = LoadReport;
+		Check(CountEdges(World) == LoadEdges, TEXT("a loaded game has the same roads and tracks"));
+		Check(int32(World->Now().Trains.size()) == LoadTrains, TEXT("a loaded game has the same trains"));
+		Check(FMath::Abs(World->Now().Day - LoadDay) < 5, TEXT("a loaded game goes on at the same day"));
+		FFileHelper::SaveStringToFile(KeyReport, *(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT(".txt")));
+		bKeys = false;
+		FGenericPlatformMisc::RequestExit(false);
+		return;
+	}
 	Steps.Add({0.5, [=] { PC->SetMouseLocation(Size.X / 2, Size.Y * 2 / 3); }, [] {}});
 	Steps.Add(Hold(EKeys::W, 0.6, TEXT("W moves the camera"), [this] { return FVector::Dist2D(WantedFocus, OldFocus) > 100; }));
 	Steps.Add(Hold(EKeys::Q, 0.6, TEXT("Q turns the camera"), [this] { return WantedYaw > OldYaw + 20; }));
@@ -366,6 +383,19 @@ void ARvPlayer::PressKeys(float Delta)
 	/* Drawing: a road of two parts, undo, a track, a train on it, and removing. */
 	auto Move = [&](double X, double Y) { return FStep{0.25, [=] { PC->SetMouseLocation(Size.X * X, Size.Y * Y); }, [] {}}; };
 	auto Click = [&](double X, double Y) { Steps.Add(Move(X, Y)); Steps.Add(Tap(EKeys::LeftMouseButton)); Steps.Add({0.2, [] {}, [] {}}); };
+	/* On hills a line is not straight on the screen, so look where its middle is. */
+	auto ClickOn = [&](Kind What) {
+		Steps.Add({0.25, [=, this] {
+			const Edge* Newest = nullptr;
+			for (const EdgePtr& E : World->Now().Net->edges) if (E && E->kind == What && (!Newest || E->id > Newest->id)) Newest = E.get();
+			FVector2D At;
+			if (!Newest) return;
+			const size_t i = Newest->line.size() / 2;
+			if (PC->ProjectWorldLocationToScreen(FVector(Newest->line[i].x, Newest->line[i].y, Newest->z[i]) * 100, At)) PC->SetMouseLocation(At.X, At.Y);
+		}, [] {}});
+		Steps.Add(Tap(EKeys::LeftMouseButton));
+		Steps.Add({0.2, [] {}, [] {}});
+	};
 	auto Count = [&](int32 More, const TCHAR* Name) { Steps.Add({0.1, [] {}, [=, this] { const int32 N = CountEdges(World); KeyReport += FString::Printf(TEXT("       %d parts, %s\n"), N, *Message); Check(N == OldCount + More, Name); OldCount = N; }}); };
 	Steps.Add({0.5, [this] { WantedFocus = FVector(Building, 0); WantedDistance = 500; WantedYaw = -90; OldCount = CountEdges(World); }, [] {}});
 	Steps.Add({0.7, [] {}, [] {}});
@@ -389,12 +419,12 @@ void ARvPlayer::PressKeys(float Delta)
 	Count(1, TEXT("two clicks build a track"));
 	Steps.Add({0.05, [this] { OldTrains = World->Now().Trains.size(); }, [] {}});
 	Steps.Add(Tap(EKeys::Seven));
-	Click(0.5, 0.75);
+	ClickOn(Kind::Track);
 	Steps.Add({0.1, [] {}, [=, this] { Check(World->Now().Trains.size() == size_t(OldTrains + 1), TEXT("a click puts a train on the track")); }});
 	Steps.Add(Tap(EKeys::Eight));
-	Click(0.5, 0.75);
+	ClickOn(Kind::Track);
 	Count(0, TEXT("a track below a train stays"));
-	Click(0.45, 0.6);
+	ClickOn(Kind::Road);
 	Count(-1, TEXT("a click removes a road"));
 	Steps.Add({0.2, [=] { const FVector2D B = BarButton(RvDrawTrack, FVector2D(Size)).GetCenter(); PC->SetMouseLocation(B.X, B.Y); }, [] {}});
 	Steps.Add(Tap(EKeys::LeftMouseButton));
@@ -404,6 +434,13 @@ void ARvPlayer::PressKeys(float Delta)
 	Steps.Add({1, [] {}, [=, this] { FVector P, F; World->TrainPlace(P, F, World->Now().Trains.size() - 1); Check(bFollow && FVector::Dist2D(P, WantedFocus) < 5, TEXT("T follows the train")); }});
 	Steps.Add(Tap(EKeys::H));
 	Steps.Add({0.5, [] {}, [=, this] { Check(!bFollow && FVector::Dist2D(WantedFocus, FVector(World->Home().x, World->Home().y, 0)) < 5, TEXT("H goes back to the town")); }});
+	if (World->Now().Map)
+	{
+		Steps.Add({0.5, [this] { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT(".png"), true, false); }, [] {}});
+		Steps.Add(Tap(EKeys::F5));
+		Steps.Add({2, [] {}, [=, this] { Check(Message == TEXT("The game is saved"), TEXT("F5 saves the game")); KeyReport += TEXT("       ") + Message + TEXT("\n"); LoadReport = KeyReport; LoadEdges = CountEdges(World); LoadTrains = World->Now().Trains.size(); LoadDay = World->Now().Day; }});
+		Steps.Add({5, [=] { Key(EKeys::F9, true); }, [=, this] { Key(EKeys::F9, false); Check(false, TEXT("F9 loads the game")); }});
+	}
 
 	if (KeyTime == 0) Steps[KeyStep].Begin();
 	KeyTime += Delta;
