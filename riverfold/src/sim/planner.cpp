@@ -216,6 +216,7 @@ public:
 		this->CheckCrossings();
 		this->ChooseStructures();
 		this->CheckBuildings();
+		this->CheckLand();
 		CheckTrackAgainstTowns(this->world, this->plan);
 		this->CheckFacilities();
 		this->PlanEarthworks();
@@ -684,6 +685,21 @@ private:
 		});
 	}
 
+	/** Nobody can build on land that another company bought. Bridges and tunnels are fine. */
+	void CheckLand()
+	{
+		for (size_t i = 0; i < this->count; i++) {
+			const Vec3 &p = this->poses[i].pos;
+			const CompanyID owner = this->world.LandOwnerNear(p.Flat(), 3, this->company);
+			if (owner == 0 || this->plan.StructureAt(this->Station(i)) != StructureType::Earth) continue;
+			Issue issue{IssueType::Building, this->Station(i), this->Station(i), p};
+			issue.message = this->world.LandProblem(owner);
+			issue.fix = "Bend the track around it, or cross it on a bridge.";
+			this->plan.issues.push_back(std::move(issue));
+			return;
+		}
+	}
+
 	void CheckBuildings()
 	{
 		const auto &buildings = this->world.Buildings();
@@ -1026,7 +1042,8 @@ TerrainPlan PlanTerrain(const World &world, const TerrainBrush &brush, CompanyID
 		const int32_t before = terrain.RawHeight(index);
 		int32_t target = ToMillimetres(std::clamp(wanted, 0.0, 200.0));
 		if (target == before) return;
-		if (world.IsLocked(index) || world.IsRiver(index)) {
+		const CompanyID owner = world.LandOwner(pos);
+		if (world.IsLocked(index) || world.IsRiver(index) || (owner != 0 && owner != company)) {
 			plan.locked++;
 			return;
 		}

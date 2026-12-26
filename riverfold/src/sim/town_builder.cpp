@@ -426,7 +426,7 @@ bool TownBuilder::PlaceHouse(uint8_t type, const Places &places, int side, Compa
 			const uint32_t index = ground.Index(x, z);
 			return !this->world.IsLocked(index) && !this->world.IsRiver(index) && std::abs(ground.SampleHeight(x, z) - pose.pos.y) <= most;
 		});
-		if (!free || this->IsCovered(pos, reach)) continue;
+		if (!free || this->IsCovered(pos, reach) || this->world.LandOwnerNear(pos, reach, 0) != 0) continue;
 
 		House house;
 		house.town = this->id;

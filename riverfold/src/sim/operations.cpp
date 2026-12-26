@@ -432,7 +432,14 @@ bool World::HandleCargo(Train &train)
 		for (Vehicle &wagon : train.vehicles) {
 			auto packet = std::find_if(wagon.cargo.begin(), wagon.cargo.end(), is_for_here);
 			if (packet == wagon.cargo.end()) continue;
-			auto user = std::find_if(this->industries.begin(), this->industries.end(), [&](const Industry &i) { return i.Input(packet->cargo) != nullptr && Serves(*this, station, i); });
+			/* The first industry with room, or a full one when all are full. */
+			auto user = this->industries.end();
+			for (auto i = this->industries.begin(); i != this->industries.end(); ++i) {
+				const IndustryStore *supply = i->Input(packet->cargo);
+				if (supply == nullptr || !Serves(*this, station, *i)) continue;
+				user = i;
+				if (supply->amount < rules::MILL_CAPACITY) break;
+			}
 			const bool wanted = order.unload != OrderUnload::Transfer && (user != this->industries.end() || this->Consumes(station, packet->cargo));
 			if (!wanted && order.unload == OrderUnload::IfPossible) continue;
 
@@ -628,11 +635,13 @@ void World::Tick()
 	this->TickIndustries();
 	this->TickRatings();
 	this->TickHeadquarters();
+	this->TickVisitors();
 	if (this->tick % calendar::DAY == 0) {
 		this->TickFinanceDay();
 		this->TickNewsDay();
 		this->TickModelsDay();
 		this->TickVehiclesDay();
+		this->TickDisasterDay();
 	}
 	for (auto &[id, t] : this->trains) this->PruneOrders(t);
 	for (auto &[id, t] : this->trains) this->TickTrain(id, t);

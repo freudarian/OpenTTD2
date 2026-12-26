@@ -17,6 +17,8 @@
 #include "sim/world.h"
 
 #include <chrono>
+#include <fstream>
+#include <iterator>
 #include <map>
 #include <set>
 
@@ -266,6 +268,23 @@ TEST(generation, ArcticClimate)
 	REQUIRE(loaded != nullptr);
 	CHECK(loaded->Hash() == w.Hash());
 	CHECK(loaded->GetLand().SnowLine() == land.SnowLine());
+}
+
+TEST(generation, OlderMapsStillOpen)
+{
+	/* A saved game for every older MapPlan::VERSION, with the checksum of its land. Add one when the version goes up. */
+	struct OldMap { const char *file; uint64_t checksum; size_t towns, industries, houses; };
+	const OldMap maps[] = {{"map_1001.save", 0x67078BC391B7550Aull, 5, 10, 181}};
+	CHECK(std::size(maps) == MapPlan::VERSION - MapPlan::OLDEST_VERSION);
+	for (const OldMap &map : maps) {
+		std::ifstream file(std::string(TEST_DATA) + map.file, std::ios::binary);
+		const std::vector<uint8_t> data{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+		std::string error;
+		const auto world = UnpackWorld(data, error);
+		REQUIRE(world != nullptr);
+		CHECK(world->GetLand().Checksum() == map.checksum);
+		CHECK(world->Towns().size() == map.towns && world->Industries().size() == map.industries && world->Houses().size() == map.houses);
+	}
 }
 
 TEST(generation, SameSeedSameMap)

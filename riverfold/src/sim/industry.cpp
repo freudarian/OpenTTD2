@@ -124,8 +124,7 @@ Money IndustryPrice(const World &world, IndustryKind kind)
 	return world.Inflated(base * spec.cost / 256);
 }
 
-/** The village or town that an industry is named after. Farms and other industries don't count. */
-static std::string NameOfPlace(const World &world, Vec2 pos)
+std::string NameOfPlace(const World &world, Vec2 pos)
 {
 	if (const std::vector<TownSite> &towns = world.GetLand().Towns(); !towns.empty()) {
 		return std::min_element(towns.begin(), towns.end(), [pos](const TownSite &a, const TownSite &b) { return Distance(a.centre, pos) < Distance(b.centre, pos); })->name;
@@ -173,7 +172,7 @@ static std::pair<double, double> LookAtGround(const Terrain &ground, const Build
 	return {high - low, low};
 }
 
-std::string CheckBuildingSite(const World &world, const Building &building)
+std::string CheckBuildingSite(const World &world, const Building &building, CompanyID company)
 {
 	constexpr double SPACE = 6, STEEPEST = 4;
 	const Terrain &ground = world.Ground();
@@ -186,6 +185,7 @@ std::string CheckBuildingSite(const World &world, const Building &building)
 		if (slope > STEEPEST) return "The ground is too steep here.";
 		if (low < World::WATER_LEVEL + 0.5) return "The ground is too low here.";
 	}
+	if (const CompanyID owner = world.LandOwnerNear(building.pos, reach - 20 + SPACE, company); owner != 0) return world.LandProblem(owner);
 	bool wet = false, taken = false;
 	ForSamplesNear(building, SPACE, [&](int x, int z, double) {
 		const uint32_t index = ground.Index(x, z);
@@ -198,7 +198,7 @@ std::string CheckBuildingSite(const World &world, const Building &building)
 	return {};
 }
 
-std::string CheckIndustrySite(const World &world, IndustryKind kind, Vec2 pos, double heading)
+std::string CheckIndustrySite(const World &world, IndustryKind kind, Vec2 pos, double heading, CompanyID company)
 {
 	constexpr double HIGHEST = 12;
 	const IndustryPlacement &rules = GetIndustryPlacement(kind);
@@ -221,7 +221,7 @@ std::string CheckIndustrySite(const World &world, IndustryKind kind, Vec2 pos, d
 		if (std::abs(ground.PeekHeightAt(b.pos) - ground.PeekHeightAt(pos)) > HIGHEST) return "The ground is too steep here.";
 	}
 	for (const Building &b : buildings) {
-		std::string error = CheckBuildingSite(world, b);
+		std::string error = CheckBuildingSite(world, b, company);
 		if (!error.empty()) return error;
 	}
 	const std::string name = IndustrySiteName(kind, NameOfPlace(world, pos));
@@ -356,6 +356,7 @@ uint32_t World::OpenIndustry(IndustryKind kind, Vec2 pos, double heading, Compan
 	industry.buildings = std::move(parts);
 	industry.pos = pos;
 	industry.founder = founder;
+	industry.unfinished = Industry::BUILDING_PERIODS;
 	industry.opened = industry.last_worked = this->tick;
 	this->industries.push_back(std::move(industry));
 	/* Older edits did not know about these buildings. */
@@ -384,6 +385,7 @@ void World::RemoveIndustry(uint32_t index)
 	industry.working = false;
 	this->DeleteNewsAbout(NewsLinkKind::Industry, index);
 	this->DeleteSubsidiesWith({SourceKind::Industry, index});
+	this->ReleaseVisitors(index);
 }
 
 uint32_t World::CountIndustries(IndustryKind kind) const
@@ -574,9 +576,11 @@ void World::TickIndustryDay()
 	for (uint32_t i = 0; i < changes; i++) {
 		if (this->RandomBelow(100) < chance) {
 			if (this->settings.new_industries) this->TryNewIndustry();
-		} else if (!this->industries.empty()) {
-			const uint32_t index = this->RandomBelow(static_cast<uint32_t>(this->industries.size()));
-			if (!this->industries[index].closed && !this->industries[index].closing) this->ChangeIndustry(index, false);
+		} else if (count > 0) {
+			/* One of those that are open. */
+			uint32_t skip = this->RandomBelow(count), index = 0;
+			while (index < this->industries.size() && (this->industries[index].closed || skip-- > 0)) index++;
+			if (index < this->industries.size() && !this->industries[index].closing) this->ChangeIndustry(index, false);
 		}
 	}
 }
@@ -667,6 +671,10 @@ void World::TickIndustry(Industry &industry, uint32_t index)
 		}
 	}
 
+	if (industry.unfinished > 0) {
+		industry.unfinished--;
+		return;
+	}
 	/* Cargo only comes to stations where a vehicle has called for it. What the carts take and the station does not get is lost. */
 	for (IndustryStore &s : industry.outputs) {
 		if (std::none_of(stations.begin(), stations.end(), [&](FacilityID id) { return this->facilities.at(id).Cargo(s.cargo).rated; })) continue;
@@ -693,7 +701,7 @@ CommandResult World::Run(const BuildIndustry &command, CompanyID company)
 	const IndustrySpec &spec = GetIndustrySpec(command.kind);
 	if (spec.IsRaw() && this->settings.raw_industries != RawIndustryFunding::Fund) return {"Only industries that need supplies can be built."};
 	if (!(std::abs(command.pos.x) < 1e6 && std::abs(command.pos.z) < 1e6 && std::abs(command.heading) < 10)) return {"This is not on the map."};
-	const std::string error = CheckIndustrySite(*this, command.kind, command.pos, command.heading);
+	const std::string error = CheckIndustrySite(*this, command.kind, command.pos, command.heading, company);
 	if (!error.empty()) return {error};
 	const Money cost = this->mode == GameMode::Creative ? 0 : IndustryPrice(*this, command.kind);
 	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
