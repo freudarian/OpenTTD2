@@ -179,7 +179,7 @@ void Strap(Shape &s, double x, double y, double z, double k, double length)
 		for (int i = 0; i <= 12; i++) { const double t = i / 12.0, a = -Pi / 2 + t * 4.2, q = .085 * (1 - .55 * t); curl.push_back({x + .012, y - k * (length * .68 + .10 * t + q * std::cos(a) * .9), z + up * (.085 + q * std::sin(a))}); }
 		s.Tube(curl, .013, .008, 5, Iron);
 	}
-	const V3 tip[] = {{0, y - k * length, z}, {0, y - k * (length * .7), z + k * .045}, {0, y - k * (length * .7), z - k * .045}};
+	const V3 tip[] = {{0, y - k * length, z}, {0, y - k * (length * .7), z - k * .045}, {0, y - k * (length * .7), z + k * .045}};
 	s.Plate(tip, x, x + .02, Iron);
 	for (int i = 0; i < 4; i++) s.Blob({x + .022, y - k * (.08 + i * length * .17), z}, {.012, .014, .014}, 6, Iron);
 }
@@ -250,15 +250,15 @@ void CoachGate(Shape &s)
 	Random r(8150);
 	const V3 size = OpeningSize(Slot::Kind::CoachGate);
 	const double w = size.y / 2, h = size.z;
-	const Bend b{w, h, false};
+	const Bend b{w - .01, h - .01, false};
 	constexpr double DEEP = -2.1;
 	ArchStones(s, b, 0, r, .30, -.30);
 	/* The passage behind it, with light plaster and a gate at its end. */
 	const Paint wall = Made(Surface::Plaster, 0xE2CFA8, .9);
 	const auto line = b.Line(9);
 	for (size_t i = 0; i + 1 < line.size(); i++) s.Quad({DEEP, line[i + 1].y, line[i + 1].z}, {-.30, line[i + 1].y, line[i + 1].z}, {-.30, line[i].y, line[i].z}, {DEEP, line[i].y, line[i].z}, wall);
-	s.Quad({-.02, -w, 0}, {-.02, -w, b.Spring()}, {DEEP, -w, b.Spring()}, {DEEP, -w, 0}, wall);
-	s.Quad({DEEP, w, 0}, {DEEP, w, b.Spring()}, {-.02, w, b.Spring()}, {-.02, w, 0}, wall);
+	s.Quad({DEEP, -b.half, 0}, {DEEP, -b.half, b.Spring()}, {-.02, -b.half, b.Spring()}, {-.02, -b.half, 0}, wall);
+	s.Quad({-.02, b.half, 0}, {-.02, b.half, b.Spring()}, {DEEP, b.half, b.Spring()}, {DEEP, b.half, 0}, wall);
 	for (int i = 0; i < 12; i++) for (int k = 0; k < 14; k++) { // Cobbles.
 		const double x = -.02 - (i + .5) * .175, y = -w + .02 + (k + (i % 2 == 0 ? .25 : .75)) * (2 * w - .04) / 14;
 		s.Blob({x, y, -.035 + r.Around(.008)}, {.085, .10, .05}, 8, Vary(Rubble.Times(.9), r, .16));
@@ -299,8 +299,8 @@ void HayDoor(Shape &s)
 	const double w = size.y / 2, h = size.z;
 	/* It stands open, and hay hangs out. */
 	s.Quad({-.55, -w, 0}, {-.55, w, 0}, {-.55, w, h}, {-.55, -w, h}, Void);
-	s.Quad({0, -w, 0}, {0, -w, h}, {-.55, -w, h}, {-.55, -w, 0}, Void.Times(1.5));
-	s.Quad({-.55, w, 0}, {-.55, w, h}, {0, w, h}, {0, w, 0}, Void.Times(1.5));
+	s.Quad({-.55, -w, 0}, {-.55, -w, h}, {0, -w, h}, {0, -w, 0}, Void.Times(1.5));
+	s.Quad({0, w, 0}, {0, w, h}, {-.55, w, h}, {-.55, w, 0}, Void.Times(1.5));
 	const Paint hay = Made(Surface::Leaf, 0xD9B355, .9);
 	s.Blob({-.32, -.05, .10}, {.30, w - .03, .48}, 16, Made(Surface::Cloth, 0xC49A42, .95));
 	for (int i = 0; i < 520; i++) {

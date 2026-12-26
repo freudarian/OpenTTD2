@@ -79,10 +79,10 @@ void Skin(Shape &s, const Side &w, const Paint &paint, const Paint &inside)
 		}
 	}
 	for (const Hole &h : w.holes) {
-		s.Quad({0, h.s0, h.z0}, {0, h.s0, h.z1}, {-THICK, h.s0, h.z1}, {-THICK, h.s0, h.z0}, paint);
-		s.Quad({-THICK, h.s1, h.z0}, {-THICK, h.s1, h.z1}, {0, h.s1, h.z1}, {0, h.s1, h.z0}, paint);
-		s.Quad({0, h.s0, h.z1}, {0, h.s1, h.z1}, {-THICK, h.s1, h.z1}, {-THICK, h.s0, h.z1}, paint);
-		s.Quad({-THICK, h.s0, h.z0}, {-THICK, h.s1, h.z0}, {0, h.s1, h.z0}, {0, h.s0, h.z0}, paint);
+		s.Quad({-THICK, h.s0, h.z0}, {-THICK, h.s0, h.z1}, {0, h.s0, h.z1}, {0, h.s0, h.z0}, paint);
+		s.Quad({0, h.s1, h.z0}, {0, h.s1, h.z1}, {-THICK, h.s1, h.z1}, {-THICK, h.s1, h.z0}, paint);
+		s.Quad({-THICK, h.s0, h.z1}, {-THICK, h.s1, h.z1}, {0, h.s1, h.z1}, {0, h.s0, h.z1}, paint);
+		s.Quad({0, h.s0, h.z0}, {0, h.s1, h.z0}, {-THICK, h.s1, h.z0}, {-THICK, h.s0, h.z0}, paint);
 	}
 }
 

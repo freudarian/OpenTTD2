@@ -123,7 +123,7 @@ std::vector<Plan> MakePlans()
 	}
 	{
 		Plan &p = all[static_cast<int>(Body::Corner)];
-		p.volumes = {{-4.5, 1.3, -4.7, 4.7, 0, 5.5, Roof::AlongY, 1.1}, {-1.4, 4.3, .5, 4.7, 0, 5.2, Roof::AlongX, 1.2, false, 2.7}};
+		p.volumes = {{-4.5, 1.3, -4.7, 4.7, 0, 5.5, Roof::AlongY, 1.1}, {-1.4, 4.3, .5, 4.64, 0, 5.2, Roof::AlongX, 1.2, false, 2.7}};
 		Openings(p, 0, 0, 0, Kind::Door, .12, {-.75});
 		Openings(p, 0, 0, 0, Kind::Window, 1.0, {-3.1});
 		Openings(p, 0, 0, 1, Kind::Window, 3.75, {-3.2, -.95});

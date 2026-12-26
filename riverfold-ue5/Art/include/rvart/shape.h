@@ -98,7 +98,7 @@ public:
 	/** Round shape around a vertical line, from low to high. */
 	void Lathe(V3 foot, std::initializer_list<Ring> rings, int sides, const Paint &paint);
 	void Blob(V3 middle, V3 radius, int sides, const Paint &paint);
-	/** Flat shape in y and z, counterclockwise seen from x, with a thickness from x0 to x1. It must be convex. */
+	/** Flat shape in y and z, with a thickness from x0 to x1. It must be convex. */
 	void Plate(std::span<const V3> outline, double x0, double x1, const Paint &paint);
 };
 
