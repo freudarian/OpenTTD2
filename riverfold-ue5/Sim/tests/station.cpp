@@ -383,7 +383,7 @@ static void TestRating()
 	cars.emplace_back(9, 2, std::vector<uint32_t>{poor, end2}, Cargo::Coal, 25, 7);
 	cars.back().c.company = 2; cars.back().c.age = 12; cars.back().c.kmh = 40;
 	Run(t, cars, 3 * YEAR);
-	auto &g = t.st.all.at(good).rated.at(Cargo::Coal), &p = t.st.all.at(poor).rated.at(Cargo::Coal);
+	const auto g = t.st.all.at(good).rated.at(Cargo::Coal), p = t.st.all.at(poor).rated.at(Cargo::Coal); // Copies, because they disappear later.
 	std::printf("      ratings %d and %d, in a month %d and %d\n", g.rating, p.rating, g.in_month, p.in_month);
 	for (const Stations::Pull &r : t.st.ReasonsOf(t.st.all.at(good), Cargo::Coal, t.e.clock.tick)) std::printf("      %4d %s\n", r.points, r.name);
 	Check(g.rating > 600 && g.rating < 800, "three trains on 5 km get a good rating", g.rating);
