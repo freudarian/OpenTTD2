@@ -245,10 +245,12 @@ struct RailBuilder {
 	Vec2 A() const { return {this->draft.ax / 1000.0, this->draft.ay / 1000.0}; }
 	Vec2 B() const { return {this->draft.bx / 1000.0, this->draft.by / 1000.0}; }
 
+	bool Mine(const Edge &e) const { return e.owner == 0 || e.owner == this->company; }
 	/** Why no signal can stand here. Null when it can. */
 	const char *NoSignal(uint32_t edge, double s) const
 	{
 		const Edge &e = *this->tracks.Get(edge);
+		if (!this->Mine(e)) return "This track belongs to another company.";
 		if (s < 3 || s > e.Length() - 3) return "Too close to the end of the track, or to a switch.";
 		if (this->tracks.Fouled(edge, s)) return "Too close to a switch or crossing: a waiting train would block the other track.";
 		for (double c : e.crossings) if (std::abs(c - s) < 9) return "Too close to a level crossing.";
@@ -349,6 +351,7 @@ struct RailBuilder {
 		if (!a.edge) return this->Fail({this->A().x, this->A().y, 0}, "Put a signal beside a track.");
 		const Edge &e = *this->tracks.Get(a.edge);
 		const Vec3 p = e.At(a.s);
+		if (!this->Mine(e)) return this->Fail(p, "This track belongs to another company.");
 		/* The mouse is on the right side of the trains that it is for. */
 		bool forward = e.path.Direction(a.s).Cross(this->A() - p.XY()) <= 0;
 		if (!this->draft.drag && !this->draft.fill) {
@@ -412,6 +415,7 @@ struct RailBuilder {
 		const Vec3 mouse{this->A().x, this->A().y, 0};
 		if (!h.edge) return this->Fail(mouse, "Draw a track first. A depot stands at the end of a track.");
 		const Edge &e = *this->tracks.Get(h.edge);
+		if (!this->Mine(e)) return this->Fail(e.At(h.s), "This track belongs to another company.");
 		uint32_t node = 0;
 		double best = 45;
 		for (uint32_t n : {e.a, e.b}) if (net.GetNode(n)->edges.size() == 1) if (double d = (net.GetNode(n)->p.XY() - this->A()).Length(); d < best) { best = d; node = n; }
@@ -435,7 +439,7 @@ struct RailBuilder {
 			for (const House &house : this->place.houses) if (std::abs(house.p.x - p.x) < 40 && (house.p.XY() - p).Length() < SHED_HALF + 7 * house.size) return this->Fail(q, "There is a house where the depot would stand.");
 			if (OnPlatform(this->stations, p, SHED_HALF)) return this->Fail(q, "There is a platform where the depot would stand.");
 			if (OnDepot(*this->now, p, 2.2)) return this->Fail(q, "There is another depot here.");
-			if (this->around) if (const char *what = this->around->InTheWay(p, SHED_HALF)) return this->Fail(q, std::string("There is ") + what + " where the depot would stand.");
+			if (this->around) if (const char *what = this->around->InTheWay({p.x, p.y, d.p.z}, SHED_HALF)) return this->Fail(q, std::string("There is ") + what + " where the depot would stand.");
 		}
 		d.name = this->NameFor(d.p.XY(), "Depot");
 		this->now->depots[d.id] = d;
@@ -465,6 +469,7 @@ struct RailBuilder {
 		Hit h = this->tracks.net->Nearest(this->A(), 8, Kind::Track);
 		if (!h.edge) return this->Fail({this->A().x, this->A().y, 0}, "Put a waypoint on a track.");
 		const Edge &e = *this->tracks.Get(h.edge);
+		if (!this->Mine(e)) return this->Fail(e.At(h.s), "This track belongs to another company.");
 		for (auto &[id, w] : this->now->waypoints) if (w.edge == h.edge && std::abs(w.s - h.s) < 20) return this->Fail(e.At(h.s), "There is a waypoint here already.");
 		Waypoint w;
 		w.id = this->now->next++; w.company = this->company; w.edge = h.edge; w.s = std::clamp(h.s, 1.0, e.Length() - 1);

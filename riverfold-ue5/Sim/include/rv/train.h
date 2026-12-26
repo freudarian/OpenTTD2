@@ -77,9 +77,10 @@ struct OrderList {
 	int32_t every = 0;                     ///< Ticks between two trains at the first stop. 0: no spacing.
 	int64_t start = 0;                     ///< A tick at which one leaves.
 	int64_t last_left = -1;                ///< When the last one left the stop where the distances are kept.
+	int64_t depot_left = -1;               ///< And the depot.
 	int64_t round = 0;                     ///< Ticks for one round, as measured.
 	uint8_t told = 0;                      ///< The player knows that something is wrong with it.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.company, s.name, s.orders, s.every, s.start, s.last_left, s.round, s.told); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.company, s.name, s.orders, s.every, s.start, s.last_left, s.depot_left, s.round, s.told); }
 };
 
 /* ---------------------------------------------------------------- Trains */
@@ -132,6 +133,7 @@ struct RealTrain {
 	bool sight = false;                    ///< Drives slowly after that, on what the driver sees.
 	bool to_depot = false;                 ///< Sent to a depot, or a service is due.
 	bool stay = false;                     ///< And it stops there.
+	bool spread = false;                   ///< Leaves the depot with even distances to the others.
 	bool turn_after = false;               ///< The player asked it to turn around.
 	bool may_turn = false;                 ///< It has just stopped at a station or the end of the track.
 	Side wish = Side::Choose;              ///< From the order that it has just carried out.
@@ -149,6 +151,9 @@ struct RealTrain {
 	int32_t service_days = 0;              ///< Its own time between services. 0: as the company.
 	int32_t breakdowns = 0;                ///< Since the last service.
 	Meter running;
+	int32_t day = 0;                       ///< Today, for its value.
+	int32_t told_day = -1000;              ///< That something can't be replaced.
+	bool whole_year = false;               ///< Last year counts.
 	int64_t earned = 0, cost = 0, earned_before = 0, cost_before = 0; ///< This year and last year.
 	/* Timetable. */
 	int64_t arrived = 0, left = 0;         ///< Ticks.
@@ -166,8 +171,8 @@ struct RealTrain {
 	template <class S, class A> static void Fields(S &s, A &a)
 	{
 		a(s.id, s.company, s.name, s.list, s.group, s.cars, s.holds, s.hold_car, s.caller, s.state, s.stopped, s.flipped, s.depot, s.way, s.head, s.claim, s.stop, s.speed, s.travelled, s.climb);
-		a(s.order, s.aim, s.goal, s.calls_at, s.visited, s.timer, s.before, s.force, s.sight, s.to_depot, s.stay, s.turn_after, s.may_turn, s.wish, s.waiting_since, s.searched, s.want, s.blocker, s.block_x, s.block_y, s.trouble, s.trouble_since, s.told);
-		a(s.reliability, s.serviced, s.service_days, s.breakdowns, s.running, s.earned, s.cost, s.earned_before, s.cost_before, s.arrived, s.left, s.late, s.fill, s.fill_from, s.round_from);
+		a(s.order, s.aim, s.goal, s.calls_at, s.visited, s.timer, s.before, s.force, s.sight, s.to_depot, s.stay, s.spread, s.turn_after, s.may_turn, s.wish, s.waiting_since, s.searched, s.want, s.blocker, s.block_x, s.block_y, s.trouble, s.trouble_since, s.told);
+		a(s.reliability, s.serviced, s.service_days, s.breakdowns, s.running, s.day, s.told_day, s.whole_year, s.earned, s.cost, s.earned_before, s.cost_before, s.arrived, s.left, s.late, s.fill, s.fill_from, s.round_from);
 	}
 };
 
@@ -222,6 +227,17 @@ struct Habits {
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.renew, s.keep, s.service); }
 };
 
+/** An accident, for the picture and the news. It is in the list until the track is free again. */
+struct Wreck {
+	uint32_t id = 0;
+	int64_t tick = 0;
+	Vec3 p;                                ///< Where they met.
+	uint32_t first = 0, second = 0;        ///< The trains. They stay where they are until the wreck is cleared.
+	double speed = 0;                      ///< With which they met, in metres a second.
+	int32_t vehicles = 0, dead = 0;
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.tick, s.p.x, s.p.y, s.p.z, s.first, s.second, s.speed, s.vehicles, s.dead); }
+};
+
 /** Trains that wait for each other for ever. */
 struct Jam {
 	std::vector<uint32_t> trains;          ///< Each one waits for the next.
@@ -240,6 +256,7 @@ public:
 	std::vector<Swap> swaps;
 	std::map<uint8_t, Habits> habits;
 	Random random;
+	std::vector<Wreck> wrecks;             ///< Accidents of the last minute.
 	std::vector<Jam> jams;                 ///< Found again from time to time.
 	bool turn_when_stuck = false;          ///< Trains may turn around after a long wait at a signal.
 	int32_t weight = 100, hills = 100;     ///< Per cent, for all trains in the game.
@@ -287,7 +304,8 @@ public:
 	uint64_t Digest() const;
 	std::vector<uint8_t> Save() const;
 	bool Restore(const std::vector<uint8_t> &bytes, NetworkPtr net); ///< Changes nothing when the bytes are damaged.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.trains, s.lists, s.groups, s.swaps, s.habits, s.random.state, s.rails, s.turn_when_stuck, s.weight, s.hills, s.most_trains, s.next, s.year, s.jams); }
+	bool Loaded(NetworkPtr net); ///< After reading Fields: finds the rest again. False: the numbers do not fit together, so throw it away.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.trains, s.lists, s.groups, s.swaps, s.habits, s.random.state, s.rails, s.turn_when_stuck, s.weight, s.hills, s.most_trains, s.next, s.year, s.wrecks, s.jams); }
 
 private:
 	RailsPtr rails = std::make_shared<const Rails>();
@@ -344,6 +362,7 @@ private:
 	void Arrive(RealTrain &train, Scene &scene);
 	void AtStation(RealTrain &train, Scene &scene);
 	void InsideDepot(RealTrain &train, Scene &scene);
+	void Watch(Scene &scene);              ///< The stations have changed.
 	void Forget(RealTrain &train);         ///< The goal has changed. The claimed track stays.
 	void Vex(RealTrain &train, RealTrain::Trouble trouble, Scene &scene);
 	void FindJams(Scene &scene);
@@ -372,7 +391,11 @@ private:
 	std::string NewName(uint8_t company) const;
 	bool InGroup(uint32_t group, uint32_t in) const;
 	void NewYear(Scene &scene);
-	int32_t Limit(uint8_t company, const RealTrain &train) const;
+	bool Fits(const std::vector<RailCar> &cars) const;
+	int Whole(const RealTrain &train, int from, int count, int &first) const; ///< With the sets that belong together.
+	RealTrain *Mine(uint8_t company, uint32_t train, Answer &answer);
+	RealTrain *InShed(uint8_t company, uint32_t train, Answer &answer); ///< It stands still in a depot.
+	uint32_t NewTrain(uint8_t company, uint32_t depot, uint32_t list, Scene &scene);
 	Answer BuyInto(uint8_t company, uint32_t depot, uint32_t train, const std::vector<uint16_t> &models, const std::vector<Cargo> *kinds, Scene &scene);
 	template <class T> Answer Run(uint8_t company, const T &command, Scene &scene);
 };

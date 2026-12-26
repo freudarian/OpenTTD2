@@ -61,6 +61,7 @@ enum class NewsKind : uint8_t {
 	FirstArrival, StationAccepts,
 	VehicleNew, Accident, TownNew, Disaster, RightsGiven, StationGone, ///< Some wait for the parts that will tell them.
 	TownGrows, TownBuilding, TownWorks, TownBribe,
+	TrainLost, TrainLoss, TrainOld, TrainWaits, TrainOrders, TrainJam, TrainReplace,
 	COUNT
 };
 struct News {

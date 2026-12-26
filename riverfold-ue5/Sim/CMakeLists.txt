@@ -35,6 +35,12 @@ target_link_libraries(rv_station PRIVATE rv Threads::Threads)
 foreach(part platforms beside map stops reach rating loading travel wild large same)
     add_test(NAME station_${part} COMMAND rv_station ${part})
 endforeach()
+# Trains, signals, orders and timetables.
+add_executable(rv_railway tests/railway.cpp)
+target_link_libraries(rv_railway PRIVATE rv Threads::Threads)
+foreach(part drive earn signals crash)
+    add_test(NAME railway_${part} COMMAND rv_railway ${part})
+endforeach()
 # The newspaper.
 add_executable(rv_paper tests/paper.cpp)
 target_link_libraries(rv_paper PRIVATE rv Threads::Threads)

@@ -280,6 +280,7 @@ Railway::Route Railway::Find(const RealTrain &t, Part from, double start, const 
 		};
 		std::vector<Part> next = tr.After(p);
 		for (Part n : next) {
+			if (uint8_t o = net.GetEdge(n.edge)->owner; o && o != t.company) continue;
 			double more = 0;
 			if (auto l = this->on.find(n.edge); l != this->on.end()) for (uint32_t id : l->second) if (id != t.id) { more = TAKEN_COST; break; }
 			reach(n, more, false);
@@ -594,7 +595,7 @@ void Railway::Drive(RealTrain &t, Scene &scene)
 	const double gain = std::min((pull - against) / (mass * INERTIA), QUICKEST);
 	if (halt) t.speed = std::max(0.0, v - BRAKING * DT);
 	else if (v > allowed) t.speed = std::max(allowed, v - BRAKING * 1.3 * DT);
-	else t.speed = std::clamp(v + gain * DT, std::min(CREEP, allowed), allowed);
+	else t.speed = std::clamp(v + gain * DT, std::min({CREEP, allowed, v + QUICKEST / 2 * DT}), allowed);
 	if (v <= CREEP + 0.01 && gain <= 0 && allowed > CREEP && !halt) this->Vex(t, RealTrain::Trouble::Heavy, scene);
 	else if (t.trouble == RealTrain::Trouble::Heavy) this->Vex(t, RealTrain::Trouble::None, scene);
 	double move = t.speed * DT;
@@ -653,8 +654,7 @@ void Railway::Arrive(RealTrain &t, Scene &scene)
 void Railway::AtStation(RealTrain &t, Scene &scene)
 {
 	if (!scene.stations.Handle(t.caller, t.holds, scene.economy)) return;
-	if (!t.calls_at && !this->MayGo(t, scene)) return;
-	if (t.stopped) return;
+	if (t.stopped || (!t.calls_at && !this->MayGo(t, scene))) return;
 	const int64_t earned = t.caller.earned;
 	scene.stations.Leave(t.caller, t.holds, scene.economy);
 	t.earned += earned;
@@ -709,6 +709,13 @@ void Railway::Crash(RealTrain &a, RealTrain &b, Scene &scene)
 	if (a.state == TrainState::Crashed && b.state == TrainState::Crashed) return;
 	Vec3 p = this->HeadOf(a);
 	int32_t dead = 0;
+	Wreck w;
+	w.id = this->next++; w.tick = scene.economy.clock.tick; w.p = p; w.first = a.id; w.second = b.id;
+	/* Against each other the speeds add up, behind each other they don't. */
+	Spot sa = this->At(a, a.head), sb = this->At(b, b.head);
+	Vec2 va = sa.edge->path.Direction(sa.s) * (sa.forward ? a.speed : -a.speed), vb = sb.edge->path.Direction(sb.s) * (sb.forward ? b.speed : -b.speed);
+	w.speed = (va - vb).Length();
+	w.vehicles = int32_t(a.cars.size() + b.cars.size());
 	for (RealTrain *t : {&a, &b}) {
 		if (t->state == TrainState::Crashed) continue;
 		int32_t people = 2; // The driver and the fireman.
@@ -724,6 +731,8 @@ void Railway::Crash(RealTrain &a, RealTrain &b, Scene &scene)
 		t->Refresh();
 		for (auto &[id, s] : scene.stations.all) if (s.company == t->company) { s.boost = GRIEF; s.boost_until = scene.economy.clock.tick + GRIEF_TICKS; }
 	}
+	w.dead = dead;
+	this->wrecks.push_back(w);
 	scene.economy.Tell(NewsKind::Accident, 2, 0, {}, int32_t(std::lround(p.x * 1000)), int32_t(std::lround(p.y * 1000)), a.name + " and " + b.name + " ran into each other.", a.name, a.company, dead);
 }
 
@@ -768,16 +777,21 @@ void Railway::FindJams(Scene &scene)
 
 /* ---------------------------------------------------------------- One step */
 
+void Railway::Watch(Scene &scene)
+{
+	const bool loaded = !this->seen;
+	this->seen = scene.stations.Plan();
+	this->berths_on.clear();
+	for (auto &[id, b] : this->seen->berths) if (b.kind == StopKind::Rail) this->berths_on[b.edge].push_back(&b);
+	if (loaded) return; // The trains know everything already.
+	for (auto &[id, t] : this->trains) if (t.aim == Aim::Berth && !this->seen->berths.contains(t.goal)) this->Forget(t);
+	for (auto &[id, l] : this->lists) { this->SyncLine(id, scene); this->TellOrders(l, scene); }
+}
+
 void Railway::Step(Scene &scene)
 {
 	const int64_t tick = scene.economy.clock.tick;
-	if (LayoutPtr now = scene.stations.Plan(); now != this->seen) {
-		this->seen = now;
-		this->berths_on.clear();
-		for (auto &[id, b] : now->berths) if (b.kind == StopKind::Rail) this->berths_on[b.edge].push_back(&b);
-		for (auto &[id, t] : this->trains) if (t.aim == Aim::Berth && !now->berths.contains(t.goal)) this->Forget(t);
-		for (auto &[id, l] : this->lists) { this->SyncLine(id, scene); this->TellOrders(l, scene); }
-	}
+	if (this->seen != scene.stations.Plan()) this->Watch(scene);
 	if (int32_t y = DateOf(scene.economy.clock.day).year; y != this->year) { if (this->year) this->NewYear(scene); this->year = y; }
 	std::vector<uint32_t> gone;
 	for (auto &[id, t] : this->trains) {
@@ -785,6 +799,7 @@ void Railway::Step(Scene &scene)
 		if (t.state == TrainState::Crashed && --t.timer <= 0) gone.push_back(id);
 	}
 	for (uint32_t id : gone) this->Remove(id, scene);
+	std::erase_if(this->wrecks, [&](const Wreck &w) { return tick - w.tick > WRECK_TICKS; });
 
 	/* Who needs more track. The one that has waited longest asks first. */
 	std::vector<std::pair<int64_t, uint32_t>> ask;
@@ -932,6 +947,15 @@ bool Railway::Healthy() const
 	return true;
 }
 
+bool Railway::Loaded(NetworkPtr net)
+{
+	this->tracks = std::make_shared<const Tracks>(std::move(net), this->rails, nullptr);
+	this->on.clear(); this->in.clear(); this->seen = nullptr;
+	if (!this->Healthy()) return false;
+	for (auto &[id, t] : this->trains) { t.Refresh(); if (!t.way.empty()) this->Index(t, true); }
+	return true;
+}
+
 bool Railway::Restore(const std::vector<uint8_t> &bytes, NetworkPtr net)
 {
 	if (bytes.size() < 8) return false;
@@ -943,11 +967,7 @@ bool Railway::Restore(const std::vector<uint8_t> &bytes, NetworkPtr net)
 	Loader l(inside);
 	l(copy);
 	if (!l.Good() || !l.AtEnd()) return false;
-	for (auto &[id, x] : copy.rails->signals) if (!net->GetEdge(x.edge)) return false;
-	for (auto &[id, x] : copy.rails->waypoints) if (!net->GetEdge(x.edge)) return false;
-	copy.tracks = std::make_shared<const Tracks>(net, copy.rails, nullptr);
-	if (!copy.Healthy()) return false;
-	for (auto &[id, t] : copy.trains) { t.Refresh(); if (!t.way.empty()) copy.Index(t, true); }
+	if (!copy.Loaded(std::move(net))) return false;
 	*this = std::move(copy);
 	return true;
 }
