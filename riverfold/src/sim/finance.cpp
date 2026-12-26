@@ -454,6 +454,11 @@ void World::TransferCompany(CompanyID from, CompanyID to)
 		m.preview_for &= mask;
 		if (m.offered_to == from) m.offered_to = m.offer_days = 0;
 	}
+	std::vector<uint32_t> old_groups;
+	for (const auto &[id, g] : this->groups) {
+		if (g.owner == from && g.parent == 0) old_groups.push_back(id);
+	}
+	for (uint32_t id : old_groups) this->EraseGroup(id);
 	Company left;
 	left.name = old.name;
 	left.delivered = old.delivered;

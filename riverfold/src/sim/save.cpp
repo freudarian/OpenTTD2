@@ -178,6 +178,7 @@ struct SaveAccess {
 			if (io.version < 5) continue;
 			io(p.source.kind);
 			io(p.source.index);
+			if (io.version >= 12) io(p.earned);
 		}
 	}
 

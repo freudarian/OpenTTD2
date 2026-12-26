@@ -394,7 +394,8 @@ bool World::NeedsService(const Train &train) const
 /** Send a train that leaves a station to a depot, when it needs a service and there is one on its way or near it. */
 void World::PlanService(TrainID train_id, Train &train)
 {
-	if (train.to_depot || train.orders.size() < 2 || !this->NeedsService(train)) return;
+	/* Whoever gives a depot order wants to decide about it. */
+	if (train.to_depot || !train.HasGoals() || train.HasDepotOrder() || !this->NeedsService(train)) return;
 	auto next = this->facilities.find(train.orders[train.current_order].station);
 	if (next == this->facilities.end()) return;
 	const std::optional<double> goal = this->WayTo(train_id, next->first);
@@ -440,6 +441,7 @@ void World::TickVehiclesDay()
 	for (auto &[id, t] : this->trains) {
 		if (t.test) continue;
 		this->CheckBreakdown(t);
+		if (t.vehicles[0].life.age % 20 == 19) this->ReviewOrders(id, t);
 		for (size_t i = 0; i < t.vehicles.size(); i++) {
 			Vehicle &v = t.vehicles[i];
 			const int32_t past = AgeVehicle(v.life, IsEngine(v));
@@ -466,8 +468,13 @@ CommandResult World::Run(const SetServiceDays &command, CompanyID company)
 const ReplaceRule *World::FindRule(const Train &train, VehicleKind kind) const
 {
 	const std::vector<ReplaceRule> &rules = this->GetCompany(train.owner).replacements;
-	const auto rule = std::find_if(rules.begin(), rules.end(), [kind](const ReplaceRule &r) { return r.from == kind; });
-	return rule == rules.end() ? nullptr : &*rule;
+	/* A rule for the group comes first, and then one for all trains, as in GetEngineReplacement() of OpenTTD. */
+	for (uint32_t group : {train.group, 0u}) {
+		if (group == 0 && train.group != 0 && this->groups.at(train.group).protect) break;
+		const auto rule = std::find_if(rules.begin(), rules.end(), [kind, group](const ReplaceRule &r) { return r.from == kind && r.group == group; });
+		if (rule != rules.end()) return &*rule;
+	}
+	return nullptr;
 }
 
 /** Adapted from GetNewEngineType() in OpenTTD's src/autoreplace_cmd.cpp. @return VehicleKind::End when it can stay. */
@@ -534,8 +541,9 @@ void World::RenewTrain(TrainID id, Train &train)
 CommandResult World::Run(const ReplaceModel &command, CompanyID company)
 {
 	if (command.rule.from >= VehicleKind::End || command.rule.to >= VehicleKind::End) return {"There is no such model."};
+	if (command.rule.group != 0 && this->OwnGroup(command.rule.group, company) == nullptr) return {"There is no such group."};
 	std::vector<ReplaceRule> &rules = this->Owner(company).replacements;
-	std::erase_if(rules, [&command](const ReplaceRule &r) { return r.from == command.rule.from; });
+	std::erase_if(rules, [&command](const ReplaceRule &r) { return r.from == command.rule.from && r.group == command.rule.group; });
 	/* The same model in both places only ends the rule. */
 	if (command.rule.from == command.rule.to) return {};
 	const VehicleSpec &from = GetVehicleSpec(command.rule.from), &to = GetVehicleSpec(command.rule.to);

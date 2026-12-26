@@ -111,7 +111,10 @@ bool DriveTrain(const World &world, Train &train, double remaining, bool go)
 	const double length = train.Length();
 
 	/* Every bend under the train limits its speed, and a bend ahead limits it once it is within braking distance. */
-	const double top_speed = train.TopSpeed() / 3.6;
+	double top_speed = train.TopSpeed() / 3.6;
+	if (!train.to_depot && train.current_order < train.orders.size() && train.orders[train.current_order].top_speed > 0) {
+		top_speed = std::min(top_speed, train.orders[train.current_order].top_speed / 3.6);
+	}
 	double limit = top_speed;
 	const double leading = train.Leading();
 	const double sight = train.speed * train.speed / (2 * PLANNED_BRAKING) + 10;
@@ -160,7 +163,12 @@ std::string DescribeTrain(const World &world, const Train &train)
 		auto it = world.Facilities().find(id);
 		return it == world.Facilities().end() ? "a station that is gone" : it->second.name;
 	};
-	const std::string next = train.current_order < train.orders.size() ? place(train.orders[train.current_order].station) : "";
+	std::string next;
+	if (train.current_order < train.orders.size()) {
+		const Order &order = train.orders[train.current_order];
+		next = order.kind == OrderKind::Station || order.station != INVALID_ID ? place(order.station) : "a depot";
+	}
+	if (train.clock.unbunching && train.running) return "Waits in the depot for some distance to the train before it.";
 	if (train.life.broken_for > 0) return "Broken down. The crew repairs it.";
 	switch (train.status) {
 		case TrainStatus::Running:

@@ -140,3 +140,10 @@ The icons in `src/app/icons.cpp` are new drawings, made by the game for the pixe
 - `vehicle_models.h` has the table of everything that can be bought, and `VehicleModel`: how far a model is in this game, and how reliable. The numbers follow `src/table/engines.h` and `src/engine.cpp` of OpenTTD. The Kestrel and all wagons are always for sale. Electric locomotives wait for overhead wires (`VehicleSpec::HasTrack`).
 - `vehicle_life.h` has the rules for one vehicle: ageing, wear, breakdowns and services. Trains and road vehicles share them.
 - A train is changed in a depot, where it also gets its service, renewal and replacement (`World::EnterDepot`). A train that needs a service goes to a depot when it leaves a station, if that is not far out of its way. The later the service is, the further it goes.
+
+## Orders
+
+- `orders.h` has all kinds of orders. The numbers and rules follow `src/order_cmd.cpp`, `src/timetable_cmd.cpp` and `src/group_cmd.cpp` of OpenTTD. Every train has its own copy of its list. Trains with the same `Train::sharing` get every change at the same time, which `World::SharersOf` takes care of.
+- `World::ProcessOrders` follows conditions, and skips a depot that is not needed. `World::UpdateTimetable` runs at each arrival and departure.
+- Cargo that a train leaves for another one keeps its origin and age. The company is paid at the end. `CargoPacket::earned` is the part that earlier trains count as theirs.
+- Trains do not stop at stations on their way. Orders to pass a certain place, and where to stop along a platform, are not there yet.

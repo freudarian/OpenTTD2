@@ -58,12 +58,23 @@ uint32_t CountCargo(const std::vector<CargoPacket> &packets)
 	return amount;
 }
 
+CargoPacket TakeCargo(CargoPacket &from, uint32_t amount)
+{
+	CargoPacket part = from;
+	part.amount = std::min(from.amount, amount);
+	part.earned = from.amount == 0 ? 0 : from.earned * part.amount / from.amount;
+	from.amount -= part.amount;
+	from.earned -= part.earned;
+	return part;
+}
+
 void AddPacket(std::vector<CargoPacket> &list, const CargoPacket &packet)
 {
 	if (packet.amount == 0) return;
 	for (CargoPacket &p : list) {
 		if (p.cargo != packet.cargo || p.origin != packet.origin || p.periods != packet.periods || p.source != packet.source) continue;
 		p.amount += packet.amount;
+		p.earned += packet.earned;
 		return;
 	}
 	list.push_back(packet);
@@ -72,10 +83,8 @@ void AddPacket(std::vector<CargoPacket> &list, const CargoPacket &packet)
 void MovePackets(std::vector<CargoPacket> &from, std::vector<CargoPacket> &to, uint32_t amount)
 {
 	while (amount > 0 && !from.empty()) {
-		CargoPacket part = from.front();
-		part.amount = std::min(part.amount, amount);
+		const CargoPacket part = TakeCargo(from.front(), amount);
 		amount -= part.amount;
-		from.front().amount -= part.amount;
 		if (from.front().amount == 0) from.erase(from.begin());
 		AddPacket(to, part);
 	}
