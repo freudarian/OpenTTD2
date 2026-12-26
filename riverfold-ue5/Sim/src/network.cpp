@@ -32,6 +32,18 @@ const BridgeSpec &SpecOf(BridgeKind kind)
 	return list[int(kind)];
 }
 
+const RoadSpec &SpecOf(RoadKind road)
+{
+	static const RoadSpec list[int(RoadKind::COUNT)] = {
+		{"Town street", 1, 1, 4.0, ROAD_HALF, PAVEMENT, 50, 14, 0.09, 0, true},
+		{"Country road", 1, 1, 3.5, 3.6, 1.2, 80, 30, 0.09, -4000, true}, // Without kerbs and lamps.
+		{"Avenue", 1880, 2, 3.5, 7.0, 3.0, 60, 25, 0.08, 24000, true},
+		{"Highway", 1935, 2, 3.75, 4.75, 1.5, 120, 200, 0.06, 45000, true}, // With a hard shoulder of 1 m on each side.
+		{"Tram track", 1890, 1, 3.4, 3.4, 0.6, 70, 25, 0.08, 9000, false}, // Two tracks on grass.
+	};
+	return list[int(road)];
+}
+
 const RailSpec &SpecOf(Rail rail)
 {
 	static const RailSpec list[int(Rail::COUNT)] = {{"Plain track", 1, 0}, {"Electric track", 1895, 45000}, {"Monorail", 0, 0}, {"Maglev", 0, 0}};
@@ -261,7 +273,7 @@ void Network::Split(uint32_t id, const std::vector<double> &at, std::vector<uint
 		}
 		uint32_t part = this->AddEdge(old->kind, i == 0 ? old->a : made[i - 1], i == at.size() ? old->b : made[i], old->path.Part(from, to), z, bridge, old->owner);
 		auto e = std::make_shared<Edge>(*this->edges[part]);
-		e->rail = old->rail;
+		e->rail = old->rail; e->road = old->road; e->one_way = old->one_way; e->tram = old->tram;
 		if (std::find(bridge.begin(), bridge.end(), uint8_t(Bed::Bridge)) != bridge.end()) e->bridge_kind = old->bridge_kind;
 		if (i == 0) e->cut_a = old->cut_a;
 		if (i == at.size()) e->cut_b = old->cut_b;
