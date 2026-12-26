@@ -15,6 +15,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <limits>
+#include <tuple>
 
 namespace rf {
 
@@ -219,7 +220,7 @@ void RoadNetwork::FindCrossings(const World &world, const std::vector<RoadID> &c
 		}
 	}
 	if (this->crossings.empty() && before == 0) return;
-	std::sort(this->crossings.begin(), this->crossings.end(), [](const LevelCrossing &a, const LevelCrossing &b) { return a.road != b.road ? a.road < b.road : a.road_at < b.road_at; });
+	std::sort(this->crossings.begin(), this->crossings.end(), [](const LevelCrossing &a, const LevelCrossing &b) { return std::tie(a.road, a.road_at, a.section, a.section_at) < std::tie(b.road, b.road_at, b.section, b.section_at); });
 }
 
 /* ---- Planning. ---- */
@@ -452,7 +453,7 @@ private:
 				this->plan.meets.push_back({station, n.track, n.id, other_at, pos.y, pos.Flat()});
 			});
 		}
-		std::sort(this->plan.meets.begin(), this->plan.meets.end(), [](const RoadMeet &a, const RoadMeet &b) { return a.station < b.station; });
+		std::sort(this->plan.meets.begin(), this->plan.meets.end(), [](const RoadMeet &a, const RoadMeet &b) { return std::tie(a.station, a.track, a.id, a.other_at) < std::tie(b.station, b.track, b.id, b.other_at); });
 
 		/* A handle on a straight changes the height and not the route, when the corners keep their radius. */
 		std::vector<ControlPoint> points = this->plan.draft.points;
