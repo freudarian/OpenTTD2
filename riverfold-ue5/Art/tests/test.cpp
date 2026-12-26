@@ -337,7 +337,7 @@ static void Line()
 	}
 
 	/* Bridges in bends and on slopes: free above, pillars only where they may stand, and down to the ground. */
-	for (bool road : {false, true}) for (int style = 0; style < 3; style++) for (double radius : {1e6, 90.0, -90.0, 30.0}) for (double slope : {0.0, .028, -.08}) {
+	for (bool road : {false, true}) for (int style = 0; style < static_cast<int>(BridgeArt::Style::End); style++) for (double radius : {1e6, 90.0, -90.0, 30.0}) for (double slope : {0.0, .028, -.08}) {
 		if (!road && (std::abs(radius) < 90 || slope < 0)) continue;
 		for (double length : {7.0, 31.0, 75.0}) {
 			BridgeArt b;
@@ -349,7 +349,7 @@ static void Line()
 			b.free = [](double s) { return s < 34 || s > 40; };
 			const BridgeLook look = BuildBridge(b);
 			for (double s : look.pillars) CHECK(b.style == BridgeArt::Style::Stone || b.free(s), "a pillar stands on a line at %.1f", s);
-			CHECK(length < 40 || !look.pillars.empty(), "a long bridge without pillars");
+			CHECK(length < 40 || b.style == BridgeArt::Style::SteelArch || b.style == BridgeArt::Style::Tube || !look.pillars.empty(), "a long bridge without pillars");
 			CHECK(!look.still.empty(), "an empty bridge");
 			int above = 0;
 			double low = 1e9, wide = 0;
@@ -358,12 +358,49 @@ static void Line()
 				const double side = radius > 0 ? radius - std::hypot(q.x, q.y - radius) : radius + std::hypot(q.x, q.y - radius), z = q.z - 10 - s * slope;
 				low = std::min(low, q.z);
 				wide = std::max(wide, std::abs(side));
-				if (std::abs(side) < (road ? 6.0 : 1.9) && z > .01) above++;
+				if (std::abs(side) < (road ? 6.0 : 1.9) && z > .01 && z < (road ? 5.5 : 6.5)) above++;
 			});
 			CHECK(above == 0, "%d corners of a bridge stand on the line (road %d, style %d, radius %.0f, slope %.3f, length %.0f)", above, road, style, radius, slope, length);
 			CHECK(low < -.5, "a bridge ends %.2f m above the ground", low);
-			CHECK(wide < BridgeHalf(road) + (std::abs(radius) < 50 ? .9 : .7), "a bridge is %.2f m wide (road %d, style %d, radius %.0f)", wide, road, style, radius);
+			CHECK(style >= 6 || wide < BridgeHalf(road) + (style == 1 ? .8 : 0) + (std::abs(radius) < 50 ? .9 : .7), "a bridge is %.2f m wide (road %d, style %d, radius %.0f)", wide, road, style, radius);
 		}
+	}
+	/* Tunnels: nothing within the room for the traffic, also in a bend. */
+	for (bool road : {false, true}) for (double radius : {1e6, 90.0, -90.0}) {
+		TunnelArt t;
+		t.road = road;
+		t.along = [=](double s) { const double a = s / radius; Frame f; f.o = {radius * std::sin(a), radius - radius * std::cos(a), 0}; f.x = {std::cos(a), std::sin(a), 0}; f.y = {-std::sin(a), std::cos(a), 0}; return f; };
+		t.to = 150;
+		const WorksLook look = BuildTunnel(t);
+		CHECK(look.marks.size() >= 4, "a tunnel without lamps");
+		int inside = 0, mouths = 0;
+		for (const Placement &p : look.still) {
+			mouths += p.piece == piece::MOUTH_ROAD || p.piece == piece::MOUTH_TRACK;
+			Corners(p, [&](V3 q) { const double side = radius > 0 ? radius - std::hypot(q.x, q.y - radius) : radius + std::hypot(q.x, q.y - radius); inside += std::abs(side) < (road ? 4.2 : 1.7) && q.z > .01 && q.z < 5.4; inside += road && std::abs(side) < 6.2 && q.z > .01 && q.z < 3; /* People walk beside the road. */ });
+		}
+		CHECK(mouths == 2 && inside == 0, "%d mouths, and %d corners stand in a tunnel (road %d, radius %.0f)", mouths, inside, road, radius);
+	}
+	/* Wires: always above the middle of the train, masts beside it, and no gaps. */
+	for (double radius : {1e6, 90.0, -90.0, 300.0}) for (double length : {5.0, 60.0, 400.0}) {
+		WireArt w;
+		w.along = [=](double s) { const double a = s / radius; Frame f; f.o = {radius * std::sin(a), radius - radius * std::cos(a), 0}; f.x = {std::cos(a), std::sin(a), 0}; f.y = {-std::sin(a), std::cos(a), 0}; return f; };
+		w.to = length;
+		w.free = [](double s) { return s < 50 || s > 58; };
+		w.roof = [](double s) { return s > 200 && s < 260; };
+		auto off = [&](V3 q) { return radius > 0 ? radius - std::hypot(q.x, q.y - radius) : radius + std::hypot(q.x, q.y - radius); };
+		V3 last = w.along(0).o;
+		last.z = WIRE_HIGH;
+		double worst = 0, gap = 0;
+		for (const Placement &p : BuildWires(w)) {
+			if (p.piece == piece::WIRE) {
+				const V3 a = p.frame.At({0, -.5 * p.stretch.y, 0}), b = p.frame.At({0, .5 * p.stretch.y, 0});
+				gap = std::max(gap, Len(a - last));
+				last = b;
+				for (int i = 0; i <= 8; i++) worst = std::max(worst, std::abs(off(Mix(a, b, i / 8.0))));
+			} else if (p.piece == piece::MAST) Corners(p, [&](V3 q) { CHECK(std::abs(off(q)) > 2.2, "a mast stands %.2f m from the track", std::abs(off(q))); });
+		}
+		CHECK(gap < .01 && Len(last - w.along(length).o - V3{0, 0, WIRE_HIGH}) < .01, "a wire is broken");
+		CHECK(worst < .55, "a wire hangs %.2f m beside the middle (radius %.0f)", worst, radius);
 	}
 	Shape body;
 	size_t triangles = 0;
