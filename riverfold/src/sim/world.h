@@ -610,6 +610,8 @@ private:
 	Movement MoveTrain(TrainID id, Train &train, const std::vector<FacilityID> &facilities, bool line_end);
 	void TickTestTrain(TrainID id, Train &train);
 	void AddRoad(RoadID id, const Road &road);
+	/** @param samples From SamplesOfRoad(). */
+	void AddRoad(RoadID id, const Road &road, const std::vector<uint32_t> &samples);
 	void RemoveRoad(RoadID id);
 	void AddHouse(HouseID id, const House &house);
 	void RemoveHouse(HouseID id);

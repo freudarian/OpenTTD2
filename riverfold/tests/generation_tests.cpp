@@ -14,6 +14,7 @@
 #include "sim/planner.h"
 #include "sim/save.h"
 #include "sim/town.h"
+#include "sim/town_list.h"
 #include "sim/town_names.h"
 #include "sim/world.h"
 
@@ -442,11 +443,135 @@ TEST(generation, MapsFromPictures)
 	CHECK(Fingerprint(w.GetLand()) == 0x5A74E38342308BE5ull);
 }
 
+TEST(generation, TownsFromAList)
+{
+	/* The example of OpenTTD, with one that is there twice. */
+	const std::string text = R"([{"name": "London", "population": 2400, "city": true, "x": 0.6, "y": 0.4}, {"name": "Canterbury", "population": 217.16, "city": false, "x": 0.3, "y": 0.75}, {"name": "London", "population": 100, "city": false, "x": 0.3, "y": 0.3}])";
+	std::string error;
+	const auto towns = ReadTownList(text, error);
+	REQUIRE(towns.has_value() && towns->size() == 3);
+	CHECK((*towns)[0].name == "London" && (*towns)[0].people == 2400 && (*towns)[0].city && (*towns)[1].people == 217 && !(*towns)[1].city);
+
+	MapSettings settings;
+	settings.land = LandMaker::Flat;
+	settings.sea_sides = SIDE_WEST | SIDE_NORTH;
+	UseTownList(settings, {4, 2}, *towns);
+	World w(5, GameMode::Company, {4, 2}, settings);
+	const std::vector<TownSite> &sites = w.GetLand().Towns();
+	REQUIRE(sites.size() == 2 && w.GetLand().Plan()->MissedTowns().size() == 1);
+	/* "x" goes down and "y" to the right, as in OpenTTD. */
+	CHECK(Distance(sites[0].centre, {0.4 * 4096, 0.4 * 2048}) < 24 && Distance(sites[1].centre, {0.75 * 4096, 0.7 * 2048}) < 24);
+	w.FoundTowns(PlaceTowns(w));
+	REQUIRE(w.Towns().size() == 2 && w.Signs().size() == 1);
+	for (const auto &[id, town] : w.Towns()) {
+		const uint32_t wanted = town.name == "London" ? 2400 : 217;
+		std::printf("    %s has %u of %u people in %u houses\n", town.name.c_str(), town.population, wanted, town.houses);
+		CHECK(town.population >= wanted && town.population < wanted + 1200);
+		CHECK(town.city == (town.name == "London"));
+	}
+	CHECK(w.Signs().begin()->second.text == "London");
+	const auto loaded = UnpackWorld(PackWorld(w), error);
+	REQUIRE(loaded != nullptr);
+	CHECK(loaded->Hash() == w.Hash() && *loaded->GetLand().Settings() == settings);
+
+	/* Towns stay where they are in a picture that turns. This one has its hill at pixel (50.5, 25.5) of 90 by 61. */
+	const auto hill = ReadHeightPicture(ReadTestFile("hill_grey.png"), error);
+	REQUIRE(hill.has_value());
+	const std::vector<TownEntry> entry = {{"Hilltop", 25.5 / hill->height, 50.5 / hill->width, 50, false}};
+	const Vec2 away[4] = {{5.5, 5}, {5, -5.5}, {-5.5, -5}, {-5, 5.5}};
+	for (int turns = 0; turns < 4; turns++) {
+		UseTownList(settings, {4, 2}, entry, &*hill, turns);
+		const double pixel = 2048.0 / (turns % 2 == 0 ? 61 : 90);
+		CHECK(Distance({settings.town_list[0].x, settings.town_list[0].z}, Vec2{2048, 1024} + away[turns] * pixel) < 1);
+	}
+	/* When no town has a place, the map gets others. */
+	settings = {};
+	UsePicture(settings, {4, 2}, *hill);
+	settings.town_list = {{"Atlantis", 5, 5, 100, false}};
+	const Land island(5, {4, 2}, settings);
+	CHECK(!island.Towns().empty() && island.Plan()->MissedTowns().size() == 1);
+
+	/* Files with mistakes. */
+	for (const char *bad : {"", "{}", "[]", "[3]", "[{\"name\": 3}]", "[{\"name\": \"A\"}]", "[{\"name\": \"A\", \"population\": 1, \"city\": 1, \"x\": 0.5, \"y\": 0.5}]",
+		"[{\"name\": \"A\", \"population\": 1, \"city\": true, \"x\": 1.5, \"y\": 0.5}]", "[{\"name\": \"\", \"population\": 1, \"city\": true, \"x\": 0.5, \"y\": 0.5}]", "[{\"name\": \"A\""}) {
+		error.clear();
+		CHECK(!ReadTownList(bad, error).has_value() && !error.empty());
+	}
+	CHECK(!ReadTownList(std::string(200000, '['), error).has_value());
+	for (size_t i = 0; i < text.size(); i++) {
+		std::string broken = text;
+		broken[i] = static_cast<char>(1 + i * 37 % 255);
+		ReadTownList(broken, error);
+		ReadTownList(std::string_view(text).substr(0, i), error);
+	}
+}
+
+TEST(generation, ShipsFitOnLongRivers)
+{
+	double wide = 0, usable = 0;
+	int falls = 0;
+	for (uint32_t seed = 1; seed <= 3; seed++) {
+		const MapPlan plan(seed, {8, 8}, {});
+		for (const River &r : plan.Rivers()) {
+			for (size_t i = 0; i + 1 < r.points.size(); i++) {
+				const RiverPoint &a = r.points[i], &b = r.points[i + 1];
+				if (a.half_width < 15) continue;
+				const double length = Distance(a.pos, b.pos);
+				wide += length;
+				if (std::abs(a.surface - b.surface) > 0.05) {
+					falls++;
+					continue;
+				}
+				bool fits = true;
+				for (int k = 0; k < 8; k++) {
+					const MapPlan::Ground g = plan.At(a.pos + FromHeading(k * PI / 4) * 9);
+					fits = fits && g.IsWet() && std::abs(g.water - a.surface) < 0.3;
+				}
+				if (fits) usable += length;
+			}
+		}
+	}
+	std::printf("    %.1f km of wide rivers, level and deep for %.1f km, with %d falls\n", wide / 1000, usable / 1000, falls);
+	CHECK(wide > 6000 && usable > wide * 0.7);
+}
+
+TEST(generation, OriginalAndFlatLand)
+{
+	for (int i = 0; i < 6; i++) {
+		MapSettings settings;
+		settings.land = i < 4 ? LandMaker::Original : LandMaker::Flat;
+		settings.climate = static_cast<Climate>(i % 4);
+		settings.flat_level = static_cast<uint8_t>(i);
+		const Land land(7 + static_cast<uint32_t>(i), {4, 4}, settings);
+		CheckPlaces(land, settings);
+		CHECK(land.Industries().size() > 5);
+		if (i < 4) continue;
+		const Vec2 middle{2048, 2048};
+		CHECK(std::abs(land.Plan()->At(middle).height - Land::WATER_LEVEL - 1.6 - 8 * i) < 0.1);
+	}
+	MapSettings settings;
+	settings.land = LandMaker::Original;
+	const uint64_t original = Fingerprint(Land(42, {4, 8}, settings));
+	std::printf("    original land fingerprint 0x%016llX\n", static_cast<unsigned long long>(original));
+	CHECK(original == 0x4F3D8CED7574D959ull);
+
+	/* A refinery only stands close to the edge, as near as the setting says. */
+	for (int tiles : {12, 40}) {
+		settings = {};
+		settings.refinery_distance = static_cast<uint8_t>(tiles);
+		settings.industries = IndustryAmount::High;
+		const Land land(3, {4, 4}, settings);
+		for (const IndustrySite &site : land.Industries()) {
+			if (site.kind == IndustryKind::OilRefinery) CHECK(std::min({site.pos.x, site.pos.z, 4096 - site.pos.x, 4096 - site.pos.z}) <= tiles * 16);
+		}
+	}
+}
+
 TEST(generation, OlderMapsStillOpen)
 {
 	/* A saved game for every older MapPlan::VERSION, with the checksum of its land. Add one when the version goes up. */
 	struct OldMap { const char *file; uint64_t checksum; size_t towns, industries, houses; };
-	const OldMap maps[] = {{"map_1001.save", 0x67078BC391B7550Aull, 5, 10, 181}, {"map_1002.save", 0x5940FC620E5B91E9ull, 5, 11, 187}, {"map_1003.save", 0x328ACE0508DA4D29ull, 5, 11, 229}, {"map_1004.save", 0x6C06B8CEB598FDBCull, 3, 10, 199}};
+	const OldMap maps[] = {{"map_1001.save", 0x67078BC391B7550Aull, 5, 10, 181}, {"map_1002.save", 0x5940FC620E5B91E9ull, 5, 11, 187}, {"map_1003.save", 0x328ACE0508DA4D29ull, 5, 11, 229}, {"map_1004.save", 0x6C06B8CEB598FDBCull, 3, 10, 199}, {"map_1005.save", 0x64383922ABFB2C00ull, 5, 11, 237}};
 	CHECK(std::size(maps) == MapPlan::VERSION - MapPlan::OLDEST_VERSION);
 	for (const OldMap &map : maps) {
 		const std::vector<uint8_t> data = ReadTestFile(map.file);
@@ -472,20 +597,20 @@ TEST(generation, SameSeedSameMap)
 	CHECK(Fingerprint(Land(42, {4, 8}, settings)) != Fingerprint(a));
 	/* Every computer must make this map. Change the number only together with MapPlan::VERSION. */
 	std::printf("    fingerprint 0x%016llX\n", static_cast<unsigned long long>(Fingerprint(a)));
-	CHECK(Fingerprint(a) == 0xD96882890BF98F4Full);
+	CHECK(Fingerprint(a) == 0xD518EBD2D105557Aull);
 	settings = {};
 	settings.climate = Climate::Arctic;
 	const uint64_t arctic = Fingerprint(Land(42, {4, 8}, settings));
 	std::printf("    arctic fingerprint 0x%016llX\n", static_cast<unsigned long long>(arctic));
-	CHECK(arctic == 0x862744FA41D05CD7ull);
+	CHECK(arctic == 0x7773CC76B608DB48ull);
 	settings.climate = Climate::Tropic;
 	const uint64_t tropic = Fingerprint(Land(42, {4, 8}, settings));
 	settings.climate = Climate::Toyland;
 	const uint64_t toyland = Fingerprint(Land(42, {4, 8}, settings));
 	std::printf("    toyland fingerprint 0x%016llX\n", static_cast<unsigned long long>(toyland));
-	CHECK(toyland == 0x161FA1C935558A37ull);
+	CHECK(toyland == 0xD1A11B1327A08538ull);
 	std::printf("    sub-tropical fingerprint 0x%016llX\n", static_cast<unsigned long long>(tropic));
-	CHECK(tropic == 0xD053163CA823B26Cull);
+	CHECK(tropic == 0xF3F4AC99C52D37FAull);
 
 	const auto start = std::chrono::steady_clock::now();
 	const auto first = a.MakeBlock(3, 4);

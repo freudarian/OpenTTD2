@@ -121,6 +121,8 @@ public:
 	/** The wetland at a place, or nullptr. */
 	const Lake *WetlandAt(Vec2 p) const;
 	const std::vector<TownSite> &Towns() const { return this->towns; }
+	/** Towns of MapSettings::town_list that found no place, such as those in the sea. */
+	const std::vector<ListedTown> &MissedTowns() const { return this->missed_towns; }
 	const std::vector<IndustrySite> &Industries() const { return this->industries; }
 	const std::vector<Field> &Fields() const { return this->fields; }
 	const std::vector<Building> &Buildings() const { return this->buildings; }
@@ -145,6 +147,12 @@ private:
 		double amplitude, scale;
 		Vec2 along, offset;
 		uint32_t seed;
+	};
+	/** One hill of the original land. */
+	struct Mound {
+		Blob shape;
+		int top = 0;          ///< Levels.
+		double steepness = 1; ///< With more, a larger part of it is as high as the top.
 	};
 	struct Segment {
 		Vec2 from, to;
@@ -179,6 +187,9 @@ private:
 	double forest_line = 0; ///< Forests stand above this in the arctic climate.
 	double farm_line = std::numeric_limits<double>::infinity(); ///< And farms below this.
 	int picture_x = 0, picture_z = 0; ///< Points of MapSettings::picture.
+	std::vector<Mound> mounds;
+	int mounds_x = 0, mounds_z = 0;
+	std::vector<std::vector<uint32_t>> mound_buckets;
 	std::vector<float> control;     ///< Heights that the surface follows.
 	std::vector<float> ground;      ///< Height of the surface at each point.
 	std::vector<uint32_t> lake_of;  ///< Twice the number of the lake plus 2, and 1 more for a point on its shore.
@@ -191,8 +202,10 @@ private:
 
 	/* ---- Places. ---- */
 	std::vector<TownSite> towns;
+	std::vector<ListedTown> missed_towns;
 	std::vector<IndustrySite> industries;
 	std::vector<Building> buildings;
+	std::vector<Vec2> lighthouses;
 	std::vector<Field> fields;
 	std::vector<Blob> woods;
 	std::vector<uint8_t> wood_kinds;
@@ -224,7 +237,9 @@ private:
 	double InsideCoast(Vec2 p) const;
 	double RawHeight(Vec2 p, double noise) const;
 	double PictureHeight(Vec2 p) const;
-	void MakeHillsFromPicture();
+	double SimpleHeight(Vec2 p) const;
+	void DrawMounds();
+	void MakeGivenHills();
 	double Surface(Vec2 p) const;
 
 	void MakeHills();
@@ -251,6 +266,8 @@ private:
 	double WoodNoise(Vec2 p) const;
 	bool SuitsField(size_t node) const { return this->ground[node] < this->farm_line && (this->zones.empty() || this->zones[node] != LandZone::Desert); }
 	bool PlaceIndustry(IndustryKind kind, Dice &dice, bool try_hard, std::vector<std::vector<uint32_t>> &towns_with);
+	double RefineryStrip(double side) const { return IndustryEdgeDistance(side, this->settings.refinery_distance); }
+	void PlaceListedTowns();
 	void PlaceTowns();
 	void PlaceIndustries();
 	void PlaceFields();
