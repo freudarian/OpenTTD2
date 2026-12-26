@@ -491,21 +491,21 @@ static void AppendPart(MeshData &to, const art::Part &part, Colour colour, const
 	to.Append(mesh, f);
 }
 
-/** Call a function for each finished house in a quarter of a square. */
+/** Call a function for each finished house in a part of a square. */
 template <typename Tfunc>
-static void ForQuarter(const World &world, int x, int z, int quarter, Tfunc func)
+static void ForPart(const World &world, int x, int z, int part, Tfunc func)
 {
-	const Vec2 low{x * TOWN_CELL + (quarter & 1) * TOWN_CELL / 2, z * TOWN_CELL + (quarter >> 1) * TOWN_CELL / 2}, high = low + Vec2{TOWN_CELL / 2, TOWN_CELL / 2};
+	const Vec2 low{x * TOWN_CELL + (part % TOWN_PARTS) * TOWN_CELL / TOWN_PARTS, z * TOWN_CELL + (part / TOWN_PARTS) * TOWN_CELL / TOWN_PARTS}, high = low + Vec2{TOWN_CELL / TOWN_PARTS, TOWN_CELL / TOWN_PARTS};
 	for (HouseID id : world.HousesNear(low, high)) {
 		const House &h = world.Houses().at(id);
 		if (h.IsFinished() && h.pos.x >= low.x && h.pos.x < high.x && h.pos.z >= low.z && h.pos.z < high.z) func(id, h);
 	}
 }
 
-uint64_t HousesState(const World &world, int x, int z, int quarter)
+uint64_t HousesState(const World &world, int x, int z, int part)
 {
 	uint64_t state = 0;
-	ForQuarter(world, x, z, quarter, [&](HouseID id, const House &h) {
+	ForPart(world, x, z, part, [&](HouseID id, const House &h) {
 		state = Join(state, uint64_t{id} << 8 | h.type);
 		const Terrain &ground = world.Ground();
 		const Vec2 half = GetHouseSpec(h.type).half_size;
@@ -515,12 +515,12 @@ uint64_t HousesState(const World &world, int x, int z, int quarter)
 	return state;
 }
 
-HouseParts BuildHouses(const World &world, int x, int z, int quarter, bool near_by)
+HouseParts BuildHouses(const World &world, int x, int z, int part, bool near_by)
 {
 	HouseParts parts;
 	const Vec3 corner{x * TOWN_CELL, 0, z * TOWN_CELL};
 	std::vector<const House *> houses;
-	ForQuarter(world, x, z, quarter, [&](HouseID, const House &h) { houses.push_back(&h); });
+	ForPart(world, x, z, part, [&](HouseID, const House &h) { houses.push_back(&h); });
 	std::vector<art::Model> models(houses.size());
 	ForAll(houses.size(), 2, [&](size_t i) { models[i] = art::BuildHouse(world, *houses[i], near_by ? art::Detail::Near : art::Detail::Middle); });
 	for (size_t k = 0; k < houses.size(); k++) {

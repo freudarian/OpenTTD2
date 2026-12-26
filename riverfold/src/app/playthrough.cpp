@@ -1193,8 +1193,8 @@ void Playthrough::Rails()
 	this->Shot("71-signal");
 	this->Key('G');
 	this->ClickButton("Arms");
-	click('G', at(230, -3));
-	this->Look([this, at] { return this->Ground(at(230, 0)); }, PI / 4 + 0.4, 0.3, 40);
+	click('G', at(420, -3));
+	this->Look([this, at] { return this->Ground(at(420, 0)); }, PI / 4 + 0.4, 0.3, 40);
 	this->Wait(0.3);
 	this->Shot("71-arms");
 	this->Key('3');

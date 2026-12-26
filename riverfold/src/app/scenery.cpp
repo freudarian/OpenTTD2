@@ -538,7 +538,7 @@ void WorldView::StreamBuildings(const World &world, Vec3 eye, size_t most)
 	}
 }
 
-/** One object for all houses of a quarter, with a piece for each material. */
+/** One object for all houses of a part of a square, with a piece for each material. */
 Entity WorldView::ShowHouses(const HouseParts &parts, const Frame &frame)
 {
 	Scene &scene = GetScene();
@@ -603,7 +603,7 @@ void WorldView::StreamTowns(const World &world, Vec3 eye, bool all)
 		if (distance > SHOW) {
 			if (found == this->town_cells.end() || distance < SHOW * 1.1) continue;
 			for (Entity e : found->second.entities) this->Remove(e);
-			for (TownCell::Quarter &q : found->second.quarters) if (q.houses != INVALID_ENTITY) this->Remove(q.houses);
+			for (TownCell::Piece &q : found->second.pieces) if (q.houses != INVALID_ENTITY) this->Remove(q.houses);
 			this->town_cells.erase(found);
 			continue;
 		}
@@ -618,14 +618,14 @@ void WorldView::StreamTowns(const World &world, Vec3 eye, bool all)
 		const bool far_off = reach(f.origin.Flat(), TOWN_CELL) > (is_new || cell.with_houses ? MIDDLE : MIDDLE * KEEP);
 		auto spent = [&] { return !all && std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() > 3; };
 		if (!far_off) {
-			for (int i = 0; i < 4; i++) {
+			for (int i = 0; i < TOWN_PARTS * TOWN_PARTS; i++) {
 				if (spent()) {
 					this->next_town_place--;
 					return finish();
 				} // The rest comes in the next frame, and until then the houses of before stay.
-				TownCell::Quarter &q = cell.quarters[i];
-				const Vec2 low = f.origin.Flat() + Vec2{(i & 1) * TOWN_CELL / 2, (i >> 1) * TOWN_CELL / 2};
-				const int detail = reach(low, TOWN_CELL / 2) < (q.detail == 2 ? NEAR_BY * KEEP : NEAR_BY) ? 2 : 1;
+				TownCell::Piece &q = cell.pieces[i];
+				const Vec2 low = f.origin.Flat() + Vec2{(i % TOWN_PARTS) * TOWN_CELL / TOWN_PARTS, (i / TOWN_PARTS) * TOWN_CELL / TOWN_PARTS};
+				const int detail = reach(low, TOWN_CELL / TOWN_PARTS) < (q.detail == 2 ? NEAR_BY * KEEP : NEAR_BY) ? 2 : 1;
 				const uint64_t houses = HousesState(world, place.first, place.second, i);
 				if (q.detail == detail && q.state == houses) continue;
 				const Entity before = q.houses;
@@ -649,7 +649,7 @@ void WorldView::StreamTowns(const World &world, Vec3 eye, bool all)
 			show(model.leaves, Surface::Leaves);
 		}
 		if (far_off) {
-			for (TownCell::Quarter &q : cell.quarters) {
+			for (TownCell::Piece &q : cell.pieces) {
 				if (q.houses != INVALID_ENTITY) this->Remove(q.houses);
 				q = {};
 			}
