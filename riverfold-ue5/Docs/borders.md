@@ -93,3 +93,12 @@ Limits on Joris's computer at 3440 x 1440: 95% of frames within 18 ms, 99% withi
 - `Edge::BedSpeed(s)` is the limit for vehicles, in metres each second, and 1e9 where there is none.
 - `Edge::rail` is the kind of track. `Draft::rail` builds electric track, and `ChangeRail` changes one stretch or a rectangle. Wires can go up above running trains. They only come down where no train is.
 - `Network::Nearest` passes over tunnels, unless its last value is true.
+
+## Tracks beside each other, slips and redo
+
+- `Draft::beside = Parallel` follows the tracks from the place nearest to a to the place nearest to b, through all bends and switches, at the distance `apart` (millimetres to the left, less than 0 to the right). When it begins where an earlier parallel track ended, it goes on from there. For a third track, draw beside the second one.
+- `Beside::Loop` also leaves the track at a and joins it again at b: a passing loop. It needs about 160 m.
+- From one track to the other: an ordinary draft from a point on the first to a point on the second, about 60 m further on.
+- `SlipsAt(net, place, both)` gives the drafts for a single or a double slip where two tracks cross. Build them with one command.
+- `Build::more` holds drafts that belong together: all of them are built, or nothing. One `Undo` takes them all back. `MakePlans` makes the preview.
+- `Redo` does again what `Undo` took back, for the same minute of play. After something new it is empty.

@@ -37,7 +37,7 @@ struct Sculpt {
 	int32_t level = 0;            ///< Millimetres, for Brush::Flatten.
 	uint32_t stroke = 0;          ///< Commands with the same number are undone together.
 };
-struct Build { Draft draft; };
+struct Build { Draft draft; std::vector<Draft> more{}; }; ///< All of them, or nothing. More: for instance both curves of SlipsAt(), or a second track beside the first. At most 30.
 struct Remove { int32_t x = 0, y = 0; };      ///< The nearest platform, stop, road, track or house. Millimetres.
 struct PlaceTrain { int32_t x = 0, y = 0; };  ///< Puts the train of the player on a track.
 /** Another kind for a bridge that exists, while the traffic goes on. */
@@ -45,6 +45,7 @@ struct NewBridge { int32_t x = 0, y = 0; BridgeKind kind = BridgeKind::Stone; };
 /** Another kind of track: the nearest stretch when a and b are the same place, or else everything in the rectangle between them. */
 struct ChangeRail { int32_t ax = 0, ay = 0, bx = 0, by = 0; Rail rail = Rail::Electric; }; ///< Millimetres.
 struct Undo {};
+struct Redo {};               ///< Does again what the last Undo took back.
 struct PlantTrees {
 	int32_t x = 0, y = 0, radius = 0;           ///< Millimetres.
 	TreeKind kind = TreeKind::Mix;
@@ -58,7 +59,7 @@ struct BuildStation { StationDraft draft; };  ///< Platforms with or without new
 struct Settle {};
 
 /** One action. The company pays: several players can work for the same one. */
-struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail> what; uint8_t company = 1; };
+struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo> what; uint8_t company = 1; };
 
 /** How a game on a new map begins. */
 struct NewGame {
@@ -122,6 +123,8 @@ private:
 		std::vector<Woods::Change> woods;
 		std::vector<Scars::Change> scars;
 		uint32_t stroke = 0;
+		bool tied = false;                               ///< Goes together with the one before it.
+		std::vector<Command> commands;                   ///< That made it, for Redo.
 		std::vector<LandChange> land;
 		NetworkPtr net_before, net_after;
 		HousesPtr houses_before, houses_after;
@@ -130,6 +133,7 @@ private:
 		uint8_t company = 1;
 		LayoutPtr layout_before, layout_after;
 		BuildingPtr building;                            ///< That was removed.
+		std::vector<std::pair<int, TilePtr>> ground;     ///< The land below it.
 		uint32_t town = 0;
 		int32_t opinion = 0;                             ///< Of this town, and how it changed.
 	};
@@ -146,6 +150,10 @@ private:
 	NetworkPtr net;
 	HousesPtr houses;
 	std::map<uint8_t, std::deque<Past>> past;
+	struct Again { uint64_t tick; std::vector<Command> commands; };
+	std::map<uint8_t, std::vector<Again>> again;         ///< What was undone, the last one at the back.
+	const Command *running = nullptr;
+	uint64_t remembered = 0;                             ///< Goes up with every step that can be undone.
 	std::map<uint8_t, size_t> train_of;
 
 	Result Run(uint8_t player, const Sculpt &c, const Parallel &parallel);
@@ -160,6 +168,9 @@ private:
 	Result Run(uint8_t player, const BuildStation &c, const Parallel &parallel);
 	Result Run(uint8_t player, const StationCommand &c, const Parallel &parallel);
 	Result Run(uint8_t player, const Settle &c, const Parallel &parallel);
+	Result Run(uint8_t player, const Redo &c, const Parallel &parallel);
+	Result Lay(uint8_t player, const Draft &draft, const Parallel &parallel);
+	Result TakeBack(uint8_t player);
 	Result Run(uint8_t player, const NewBridge &c, const Parallel &parallel);
 	Result Run(uint8_t player, const ChangeRail &c, const Parallel &parallel);
 	void Change(uint8_t player, const std::vector<std::shared_ptr<Edge>> &now, int64_t cost, Result &r);
@@ -189,6 +200,7 @@ private:
 	void NextStreet(TownData &town);
 	void BuildStreet(const Plan &plan);
 	void Raise(Building building);
+	void Stand(const Building &building);
 	void Demolish(const Building &building);
 	void Touch(Vec2 p);
 	void RefreshSpots();

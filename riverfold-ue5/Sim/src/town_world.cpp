@@ -146,10 +146,16 @@ void World::Raise(Building b)
 	auto inside = [&](Vec2 q) { return b.Distance(q) < 2; };
 	this->woods->Clear(p - wide, p + wide, inside);
 	this->scars.Mark(p - wide, p + wide, this->woods->month, [&](Vec2 q) { return b.Distance(q) < 4; });
+	this->Stand(b);
+}
+
+/** A building on ground that is ready for it. */
+void World::Stand(const Building &b)
+{
 	TownData &t = this->towns->list.at(b.town);
 	t.begun += b.Homes(); t.buildings++; t.have[size_t(b.kind)]++;
 	this->towns->buildings.Add(std::make_shared<Building>(b));
-	this->Touch(p);
+	this->Touch(b.p.XY());
 	this->homes_copy = nullptr; this->woods_copy = nullptr;
 }
 
