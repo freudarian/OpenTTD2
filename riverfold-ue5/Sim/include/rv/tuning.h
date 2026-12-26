@@ -115,4 +115,47 @@ constexpr int BOARD_MORE = 1200;          ///< People take a vehicle that comes 
 constexpr int BACK_PART = 12;             ///< One in so many of the visitors goes home in each 100 ticks: most within a month and a half.
 constexpr int LINE_FORGET = 2 * 365 * DAY_TICKS;
 
+/* Tracks. */
+constexpr double SMOOTH = 0.98;           ///< Cosine of the largest corner at a switch that a train can take, 11 degrees. The network makes bends without any corner.
+constexpr double TOUCH = 3.7;             ///< Middles of two tracks closer than this: wagons of 3.0 m would touch, with some air for bends.
+constexpr double OVER = 4.5;              ///< Metres of height between two tracks that do not touch.
+constexpr double SIGNAL_GAP = 2;          ///< A train stops so far in front of a signal or the end of the track.
+constexpr double SIGNAL_SPACE = 250;      ///< Between signals in a row, when nothing else is asked: a bit longer than a long early train.
+constexpr int64_t SIGNAL_PRICE = 1500000; ///< 15,000: one for each 250 m makes a track 7% more expensive.
+constexpr int64_t DEPOT_PRICE = 18000000; ///< 180,000: a third of the first train.
+constexpr int64_t WAYPOINT_PRICE = 2500000;
+constexpr double SHED = 25, SHED_HALF = 4.2; ///< Length of a depot building, and half its width for one track. Tracks of depots beside each other lie 6.5 m apart, see Art/TRACKSIDE.md.
+
+/* Trains. A day is 2.5 seconds, so trains get going faster than real ones, but hills are as hard as they are. */
+constexpr double INERTIA = 0.35;          ///< Of the real mass when a train gets going: a full coal train reaches 60 km/h in about a minute and a half, not in five.
+constexpr double ROLLING = 0.0018;        ///< Resistance of wheels, for each newton of weight.
+constexpr double AIR = 3.2;               ///< Newtons at 1 m/s, times the square of the speed.
+constexpr double DRIVE = 0.85;            ///< Of the power that reaches the wheels.
+constexpr double QUICKEST = 0.6;          ///< m/s2. More would throw passengers over.
+constexpr double BRAKING = 0.7;
+constexpr double BEND_PULL = 1.6;         ///< m/s2 to the side: 43 km/h in the tightest bend of 90 m, 80 km/h beside a platform of 300 m.
+constexpr double CREEP = 1.2;             ///< m/s. A train that is too heavy for a hill still gets up at walking speed, so no line is blocked for ever.
+constexpr double DEPOT_SPEED = 7;         ///< m/s, 25 km/h, in and out of a depot.
+constexpr double SIGHT_SPEED = 4;         ///< m/s, 15 km/h, past a red signal.
+constexpr double SIGHT = 60;              ///< Metres that the driver sees ahead then.
+constexpr int TURN_TICKS = 60, TURN_CAR = 12, TURN_ENGINE = 3; ///< Turning around: 3 seconds, and for each wagon 0.6 more, or 0.15 with a cab at the back.
+constexpr double TURN_COST = 500;         ///< Metres that a train drives rather than turn around.
+constexpr double TAKEN_COST = 600;        ///< Metres of detour for a track where another train is now.
+constexpr int SEARCH_TICKS = 60;          ///< A waiting train looks for another way each 3 seconds.
+constexpr int DEPOT_TICKS = 100;          ///< Time inside for a service.
+constexpr double DEPOT_DETOUR = 4000;     ///< Metres to a depot that a train goes to by itself.
+constexpr int STUCK_TICKS = 1200;         ///< A minute at a red signal, before a train may turn around by itself.
+constexpr int JAM_TICKS = 200;            ///< Trains that wait for each other are looked for each 10 seconds.
+constexpr double TRAIN_LONGEST = 450;     ///< As long as the longest platform.
+
+/* Reliability, in thousandths. */
+constexpr int DAYS_SERVICE = 200;         ///< Between two services: less than one round of a long line, so most trains go once in a year.
+constexpr int WEAR = 1000;                ///< Lost in a day, in millionths of what the model allows: a fifth after 200 days.
+constexpr int WORN = 300;                 ///< But never less than this part of it, in thousandths.
+constexpr int BREAK_FEW = 660, BREAK_MANY = 220; ///< Days until a train without any reliability stops once. A serviced one with 80% stops once in three years, a neglected one with 30% twice in a year.
+constexpr int BROKEN_TICKS = 160;         ///< 8 seconds.
+constexpr int TEETHING_YEARS = 3;         ///< A new model loses up to a quarter of its reliability in its first years.
+constexpr int WRECK_TICKS = 1200;         ///< A minute until the track is free again.
+constexpr int GRIEF = -120, GRIEF_TICKS = 180 * DAY_TICKS; ///< Rating after an accident, for half a year.
+
 } // namespace rv::tune
