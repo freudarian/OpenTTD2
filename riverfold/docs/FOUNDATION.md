@@ -176,12 +176,15 @@ The icons in `src/app/icons.cpp` are new drawings, made by the game for the pixe
 - `World::CrossingStates` follows the trains. A crossing closes 10 seconds before a train arrives. A vehicle that stands on it is hit.
 - Houses take passengers, mail, goods and food. Food counts for the town of the station (`Facility::town`), and towns on the snow need it to grow.
 - Bus stops only take passengers, and truck stops everything else. Both sides of the road are served.
+- A stop with vehicles in it costs a path more, up to 128 m when it is full, so vehicles choose the least busy stop of a station.
 
 A road can be one-way (`Road::one_way`, set with `SetRoadDirection`). Vehicles only turn around against that direction at a dead end. `DriveLeft` moves all traffic to the other side of the road, while there are no vehicles.
 
 ## Town tools and settings
 
 `town_commands.cpp` has the names of towns, single houses, growing and removing whole towns in Creative mode, one-way roads and planting trees. What towns and companies may do follows `GameSettings`: the growth speed, the mood of councils, streets and level crossings by towns, founding towns, placing houses, and what companies can ask of a council. The defaults are those of OpenTTD.
+
+`PlaceHouse` can take the place of the house that stands there, and `PlaceHouses` fills a box with small houses. OpenTTD also limits planting and house placing over time, but its limit is full again after two seconds. Here only the size of one command is limited.
 
 Planted trees are in `World::planted`. Their numbers follow those of the trees of the land in the same block, so `ForTreesIn()` and `GroundView::TreesIn()` give both. They are fully grown after six months. Each month, planted trees may die or get young ones beside them, and felled trees of the land come back where others stand close by. The woods of the land itself do not change, because in OpenTTD as many trees come as go there.
 

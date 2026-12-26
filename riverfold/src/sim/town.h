@@ -29,6 +29,7 @@ namespace rules {
 	constexpr double HOUSE_MARGIN = 2;       ///< Metres around a house where the ground cannot change, one sample of the terrain.
 	constexpr double HOUSE_MAX_GAP = 0.6;    ///< Metres. The walls of a house go this far into the ground.
 	constexpr Money TREE_PRICE = 240;        ///< Twice as much where trees stand already.
+	constexpr int HOUSES_AT_ONCE = 1024;     ///< Places to try.
 	constexpr int TREES_AT_ONCE = 4096;      ///< Squares of 16 m.
 	constexpr Money HOUSE_REMOVAL_PRICE = 1600;
 	constexpr double TOWN_EDGE_DISTANCE = 12 * scale::METRES_PER_TILE;

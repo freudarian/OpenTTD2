@@ -575,3 +575,24 @@ TEST(traffic, BusStopAtTheStation)
 	for (int i = 0; i < 3000; i++) w.Tick();
 	CheckSave(w);
 }
+
+/** A stop that is full costs more, so that vehicles choose another one of the station. */
+TEST(traffic, FullStopsCostMore)
+{
+	World w(1, GameMode::Creative);
+	const Line l = BuildLine(w, FacilityKind::BusStop);
+	REQUIRE(l.first != INVALID_ID && l.second != INVALID_ID && l.depot != INVALID_ID);
+	const TrainID bus = BuyOn(w, l, VehicleKind::RobinBus);
+	const Facility stop = w.Facilities().at(l.second);
+	auto cost = [&](bool reversed) { return FindRoadPath(w, {stop.road, reversed}, 0, {l.second}, false).cost; };
+	const double before[2] = {cost(false), cost(true)};
+	double empty = 0, full = 0;
+	for (int i = 0; i < 20000 && full == 0; i++) {
+		w.Tick();
+		if (Get(w, bus).at_station != l.second) continue;
+		empty = before[Get(w, bus).lane.reversed];
+		full = cost(Get(w, bus).lane.reversed);
+	}
+	std::printf("    %.0f with an empty stop, %.0f with a bus in it\n", empty, full);
+	CHECK(full > empty && full <= empty + 800);
+}
