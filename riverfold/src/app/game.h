@@ -11,6 +11,7 @@
 #define RIVERFOLD_APP_GAME_H
 
 #include "icons.h"
+#include "sim/height_picture.h"
 #include "scenery.h"
 #include "sim/save.h"
 
@@ -29,15 +30,19 @@ struct Input {
 	double wheel = 0;
 	std::set<int> held;    ///< Keys that are down, as wi::input::BUTTON.
 	std::set<int> pressed; ///< Keys that went down in this frame.
+	std::string typed;     ///< Text from the keyboard in this frame, for names.
 
 	bool IsHeld(int key) const { return this->held.contains(key); }
 	bool IsPressed(int key) const { return this->pressed.contains(key); }
 };
 
-enum class Tool { Select, Track, Station, Depot, Raise, Lower, Smooth, Flatten, Slope, Demolish, Signal, Road, BusStop, TruckStop, RoadDepot, Count };
+enum class Tool { Select, Track, Station, Depot, Raise, Lower, Smooth, Flatten, Slope, Demolish, Signal, Road, BusStop, TruckStop, RoadDepot, Count, /* Not in the bar. */ Trees = Count, BuyLand, Sign, Headquarters, Industry, Town, House };
+
+/** Remember a letter that Windows says was typed. */
+void TypeLetter(wchar_t letter);
 
 /** Panel at the left. */
-enum class SidePanel { None, Ledger, News, NewGame, Help, Towns };
+enum class SidePanel { None, Ledger, News, NewGame, Help, Towns, Settings, Vehicles, Land };
 
 enum class FollowMode { Free, Ride, Trackside };
 
@@ -67,7 +72,7 @@ public:
 	const TrackDraft &GetDraft() const { return this->draft; }
 	const TrackPlan &GetPlan() const { return this->plan; }
 	const RoadPlan &GetRoadPlan() const { return this->road_plan; }
-	bool HasSelection() const { return this->selected_section != INVALID_ID || this->selected_facility != INVALID_ID || this->selected_train != INVALID_ID || this->selected_town != INVALID_ID || this->selected_industry != NO_INDUSTRY; }
+	bool HasSelection() const { return this->selected_section != INVALID_ID || this->selected_facility != INVALID_ID || this->selected_train != INVALID_ID || this->selected_town != INVALID_ID || this->selected_industry != NO_INDUSTRY || this->selected_road != INVALID_ID; }
 	TownID GetSelectedTown() const { return this->selected_town; }
 	const FacilityPlan &GetFacilityPlan() const { return this->facility_plan; }
 	TrainID GetSelectedVehicle() const { return this->selected_train; }
@@ -135,6 +140,7 @@ private:
 	FacilityID selected_facility = INVALID_ID;
 	TrainID selected_train = INVALID_ID;
 	TownID selected_town = INVALID_ID;
+	RoadID selected_road = INVALID_ID;
 	static constexpr uint32_t NO_INDUSTRY = UINT32_MAX; ///< Industries are numbered from 0, unlike everything else.
 	uint32_t selected_industry = NO_INDUSTRY;
 	bool pointing = false;    ///< A click on a station adds it to the orders.
@@ -161,6 +167,20 @@ private:
 	bool facility_shown = false;
 	double wagon_count = 3;
 	SidePanel side_panel = SidePanel::None;
+	int settings_page = 0, company_page = 0, new_page = 0, graph = 0, paint_scheme = 0, train_page = 0;
+	int vehicle_kind = 0, vehicle_sort = 0;
+	size_t vehicle_page = 0;
+	uint32_t shown_group = 0;
+	uint8_t tree_kind = 255;  ///< To plant. 255: what fits.
+	uint8_t house_type = 1;
+	IndustryKind industry_kind = IndustryKind::PowerStation;
+	TownSeed town_seed{"", {}, 19};
+	uint32_t selected_sign = INVALID_ID;
+	std::optional<Vec2> box_start; ///< Of land to buy or to plant.
+	std::string land_error;
+	std::optional<HeightPicture> picture; ///< For the hills of a new map.
+	int picture_turns = 0;
+	bool field_drawn = false;
 	NewsItem latest_news;
 	double news_time = 0;
 	uint64_t last_paid = 0; ///< Step of the last delivery that was reported.
@@ -225,6 +245,24 @@ private:
 	void LookAt(Vec2 pos, double distance);
 	void OpenLink(const NewsLink &link);
 	void UpdateBrush(float dt);
+	void UpdateLandTool();
+	void ChoosePicture();
+	uint32_t FindSign(double x, double y) const;
+	std::vector<IndustryKind> IndustriesToBuild() const;
+	std::vector<VehicleKind> ModelsForSale(bool engines) const; ///< For trains.
+	std::string DateText(uint64_t tick) const;
+	void SettingsPanel(double x, double &y, double width);
+	void CompanyPanel(double x, double &y, double width);
+	void FinancePage(double x, double &y, double width);
+	void GraphPage(double x, double &y, double width);
+	void PerformancePage(double x, double &y, double width);
+	void SubsidyPage(double x, double &y, double width);
+	void CompanyPage(double x, double &y, double width);
+	void VehicleList(double x, double &y, double width);
+	void VehicleDetails(TrainID id, double x, double &y, double width);
+	void TimetablePage(TrainID id, double x, double &y, double width);
+	void LandPanel(double x, double &y, double width);
+	void SelectedRoadPanel(double x, double &y, double width);
 	void UpdatePlan();
 	void UpdateFacilityTool();
 	void UpdateNews(float dt);
@@ -282,6 +320,10 @@ private:
 	void ShowTip();
 	/** Number that can be stepped with buttons or typed. */
 	bool NumberField(double x, double y, double width, const std::string &label, double &value, double step, const char *format);
+	/** Line of text that can be changed. @return True when the player is done, and then the value is new. */
+	bool TextField(const Rect &box, const std::string &id, std::string &value, const std::string &empty = {});
+	int Tabs(double x, double &y, double width, const std::vector<std::string> &names, int chosen);
+	int ColourChoice(double x, double &y, double width, const std::string &name, int chosen);
 	void TrackPanel();
 	void TrainPanel(TrainID id, double x, double &y, double width);
 	void OrderList(TrainID id, double x, double &y, double width);

@@ -123,6 +123,10 @@ private:
 	wi::ecs::Entity sun = wi::ecs::INVALID_ENTITY;
 	std::map<TileKey, Tile> tiles;
 	std::map<TileKey, uint32_t> changed_tiles; ///< Tiles that somebody built in, and when.
+	std::map<TileKey, uint32_t> field_tiles;   ///< The same for tiles where only the crops changed.
+	std::vector<std::pair<uint8_t, bool>> shown_fields; ///< Crop of each field, and is it gone?
+	uint32_t field_revision = 0;
+	uint32_t changes = 0; ///< To number them.
 	std::vector<uint32_t> chunk_revisions;
 	uint32_t ground_revision = 0;
 	std::unique_ptr<TileWorkers> workers;
@@ -146,6 +150,18 @@ private:
 	std::map<std::pair<VehicleKind, uint8_t>, std::array<wi::ecs::Entity, 3>> road_models;
 	std::vector<LevelCrossing> shown_crossings;
 	std::vector<CrossingView> crossings;
+	struct VisitorView {
+		VisitorKind kind = VisitorKind::End;
+		wi::ecs::Entity body = wi::ecs::INVALID_ENTITY;
+		wi::ecs::Entity rotor = wi::ecs::INVALID_ENTITY;
+		wi::ecs::Entity fire = wi::ecs::INVALID_ENTITY;
+		Vec3 pos;
+		double heading = 0;
+	};
+	std::map<uint32_t, VisitorView> visitors;
+	wi::ecs::Entity plots = wi::ecs::INVALID_ENTITY;
+	uint64_t shown_plots = 0;
+	Vec2 plots_around{-1e9, 0};
 	uint64_t shown_tick = 0;
 	std::map<TrainID, std::vector<VehicleView>> trains;
 	std::map<FacilityID, FacilityView> facilities;
@@ -179,6 +195,9 @@ private:
 	void ShowTrackside(const World &world);
 	void UpdateLamps(const World &world, bool all);
 	void UpdateCrossings(const World &world);
+	void UpdateFields(const World &world);
+	void ShowVisitors(const World &world);
+	void ShowPlots(const World &world, Vec3 eye);
 	void Remove(wi::ecs::Entity object); ///< With its mesh, so not for shared meshes.
 	void MoveTrain(const World &world, const Train &train, const std::vector<VehicleView> &vehicles);
 	void UpdateOverlay(wi::ecs::Entity &entity, const MeshData &data);
