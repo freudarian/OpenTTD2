@@ -146,7 +146,13 @@ struct VehicleMeshes {
 	MeshData metal;
 	MeshData load; ///< Full load of a wagon. It sinks into the wagon when there is less.
 };
-VehicleMeshes BuildVehicleBody(VehicleKind kind);
+VehicleMeshes BuildVehicleBody(VehicleKind kind, uint8_t colour);
+/** Add the body of an engine or wagon. Returns false for the ones that BuildVehicleBody() makes itself. */
+bool AddRollingStock(VehicleMeshes &m, VehicleKind kind, Colour paint);
+/** Bus or truck with its wheels. The origin is on the road between the axles, with z forward. */
+VehicleMeshes BuildRoadVehicleBody(VehicleKind kind, uint8_t colour);
+/** One of the 16 colours of companies. */
+Colour CompanyPaint(uint8_t colour);
 MeshData BuildBogie();    ///< Origin on top of the rails below the pivot.
 MeshData BuildWheelset(); ///< Origin in the middle of the axle, which lies along x.
 constexpr double WHEEL_RADIUS = 0.46;
@@ -174,12 +180,18 @@ Frame SignalLamp(const World &world, const Signal &signal, bool reversed, bool g
 MeshData BuildLamp(bool green);
 /** Levers and marks at a switch. */
 MeshData BuildSwitchStand(const World &world, NodeID node);
-/** Heap of grain that waits at a station, or nothing. */
-MeshData BuildGrainHeap(const World &world, const Facility &facility);
+/** Model of a bus stop, truck stop or road depot. */
+FacilityModel BuildRoadFacilityModel(const World &world, const Facility &facility);
+/** People and cargo that wait at a station or stop, or nothing. */
+MeshData BuildWaiting(const World &world, const Facility &facility);
+/** Bar of a level crossing, which reaches along x from its hinge. */
+MeshData BuildBarrier();
+/** Places of the barriers at a level crossing, on the road beside the lane. z points away from the track. */
+std::vector<Frame> CrossingPosts(const World &world, const LevelCrossing &crossing);
 
 /** Model of a tree of about 10 m. The origin is on the ground. */
 MeshData BuildTree(int kind, int variant);
-constexpr int TREE_KINDS = 3;
+constexpr int TREE_KINDS = 10;
 constexpr int TREE_VARIANTS = 3;
 
 /** Round marker for a handle. */

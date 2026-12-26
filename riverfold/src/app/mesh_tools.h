@@ -36,6 +36,15 @@ void AddLeaves(MeshData &mesh, Vec3 centre, Vec3 size, Colour colour, uint32_t s
 /** Add a part of an industry, or another building that only new maps have. */
 void AddIndustryBuilding(BuildingModel &m, const Building &building, uint32_t variant);
 
+/**
+ * Add a stone base from the floor down into the ground, like the foundations of OpenTTD. Nothing is added where the ground is even.
+ * @param place Where the building stands in the world. Its origin is on the floor.
+ * @param frame The same place in the mesh.
+ */
+void AddFoundation(MeshData &mesh, const Terrain &ground, const Frame &place, const Frame &frame, double hx, double hz, Colour top);
+/** Lowest ground beside a track, from its rails. */
+double LowestBeside(const Terrain &ground, const Alignment &a, double from, double to, double offset);
+
 inline constexpr Colour DARK_STEEL{0.045f, 0.06f, 0.062f};
 inline constexpr Colour STONE{0.36f, 0.33f, 0.28f};
 inline constexpr Colour STONE_DARK{0.22f, 0.20f, 0.17f};

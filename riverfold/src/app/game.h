@@ -34,7 +34,7 @@ struct Input {
 	bool IsPressed(int key) const { return this->pressed.contains(key); }
 };
 
-enum class Tool { Select, Track, Station, Depot, Raise, Lower, Smooth, Flatten, Slope, Demolish, Signal, Road, Count };
+enum class Tool { Select, Track, Station, Depot, Raise, Lower, Smooth, Flatten, Slope, Demolish, Signal, Road, BusStop, TruckStop, RoadDepot, Count };
 
 /** Panel at the left. */
 enum class SidePanel { None, Ledger, News, NewGame, Help, Towns };
@@ -70,6 +70,7 @@ public:
 	bool HasSelection() const { return this->selected_section != INVALID_ID || this->selected_facility != INVALID_ID || this->selected_train != INVALID_ID || this->selected_town != INVALID_ID || this->selected_industry != NO_INDUSTRY; }
 	TownID GetSelectedTown() const { return this->selected_town; }
 	const FacilityPlan &GetFacilityPlan() const { return this->facility_plan; }
+	TrainID GetSelectedVehicle() const { return this->selected_train; }
 	TrainID GetFollowed() const { return this->Followed(); }
 	FacilityID GetSelectedFacility() const { return this->selected_facility; }
 	Camera &GetCamera() { return this->view; }
@@ -115,6 +116,7 @@ private:
 	bool paused = true;
 	int speed = 1;
 	double tick_time = 0;
+	std::map<TrainID, RoadVehiclePose> last_poses; ///< The same for buses and trucks.
 	std::map<TrainID, double> last_positions; ///< Train positions before the last step, for smooth movement.
 
 	Tool tool = Tool::Select;
@@ -135,6 +137,9 @@ private:
 	TownID selected_town = INVALID_ID;
 	static constexpr uint32_t NO_INDUSTRY = UINT32_MAX; ///< Industries are numbered from 0, unlike everything else.
 	uint32_t selected_industry = NO_INDUSTRY;
+	bool pointing = false;    ///< A click on a station adds it to the orders.
+	int open_order = -1;      ///< Its details show.
+	VehicleKind road_model = VehicleKind::RobinBus;
 	RoadDraft road_draft;
 	RoadDraft last_road;
 	RoadPlan road_plan;
@@ -255,6 +260,13 @@ private:
 	void Save();
 	void Load_();
 	Train ShownTrain(TrainID id) const;
+	RoadVehiclePose ShownPose(TrainID id) const;
+	bool IsFacilityTool() const { return this->tool == Tool::Station || this->tool == Tool::Depot || this->IsRoadFacilityTool(); }
+	bool IsRoadFacilityTool() const { return this->tool == Tool::BusStop || this->tool == Tool::TruckStop || this->tool == Tool::RoadDepot; }
+	void AddOrder(TrainID id, Order order);
+	bool InDepot(TrainID id) const;
+	/** Choose one of the models that are for sale. */
+	void ModelChooser(const char *name, VehicleKind &model, const std::vector<VehicleKind> &all, double x, double &y, double width);
 
 	void UpdatePanels();
 	void Panel(const Rect &rect);
@@ -272,7 +284,7 @@ private:
 	bool NumberField(double x, double y, double width, const std::string &label, double &value, double step, const char *format);
 	void TrackPanel();
 	void TrainPanel(TrainID id, double x, double &y, double width);
-	void OrderList(TrainID id, const Train &train, double x, double &y, double width);
+	void OrderList(TrainID id, double x, double &y, double width);
 	void FacilityPanel(FacilityID id, double x, double &y, double width);
 	void FacilityToolPanel(double x, double &y, double width);
 	void LeftPanel();

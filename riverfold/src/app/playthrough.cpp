@@ -41,6 +41,10 @@ public:
 			this->Rails();
 		} else if (part == "towns") {
 			this->Towns();
+		} else if (part == "buses") {
+			this->Buses();
+		} else if (part == "saves") {
+			this->Saves();
 		} else if (part == "size") {
 			this->Size();
 		} else if (part == "speed") {
@@ -308,6 +312,8 @@ private:
 	void Slope();
 	void Rails();
 	void Towns();
+	void Buses();
+	void Saves();
 	void Size();
 	void StartCreative()
 	{
@@ -432,6 +438,235 @@ void Playthrough::Towns()
 	this->WaitUntil([w] { return w().TickCount() == 0; }, 30);
 	this->Do([this, w] { this->Check("the window starts another map", w().TickCount() == 0 && !w().Towns().empty()); });
 	this->Shot("74-another-map");
+}
+
+/** A bus and a mail truck in the largest town, and the other climates. */
+void Playthrough::Buses()
+{
+	auto w = [this]() -> const World & { return this->game.GetWorld(); };
+	const Town *best = nullptr;
+	for (const auto &[id, t] : w().Towns()) if (best == nullptr || t.population > best->population) best = &t;
+	const Vec2 centre = best->centre;
+
+	/* The streets that belong together. */
+	std::set<RoadID> joined;
+	{
+		std::vector<RoadID> next{w().Roads().Closest(centre, 300).road};
+		while (!next.empty()) {
+			const RoadID id = next.back();
+			next.pop_back();
+			if (!joined.insert(id).second) continue;
+			for (RoadNodeID node : {w().Roads().Get(id)->start, w().Roads().Get(id)->end}) {
+				for (RoadID other : w().Roads().GetNode(node)->roads) next.push_back(other);
+			}
+		}
+	}
+	/* Good places, as a player would see them: many houses around, and not too close together. */
+	struct Spot { Vec2 pos; double score; };
+	auto find = [w, centre, joined](FacilityKind kind, std::vector<Vec2> others) {
+		Spot found{{}, -1};
+		for (const auto &[id, road] : w().Roads().Roads()) {
+			if (!joined.contains(id)) continue;
+			for (double at = 10; at < road.Length() - 5; at += 12) {
+				const Vec2 pos = road.At(at).pos.Flat();
+				double far_away = INFINITY;
+				for (Vec2 o : others) far_away = std::min(far_away, Distance(o, pos));
+				if (Distance(pos, centre) > 700 || far_away < (kind == FacilityKind::RoadDepot ? 70 : 60)) continue;
+				for (int8_t side : {int8_t{1}, int8_t{-1}}) {
+					FacilityDraft d{kind, INVALID_ID, at, side, id};
+					const double score = kind == FacilityKind::RoadDepot ? 1000 - Distance(pos, centre) : AcceptanceAround(w(), pos, 48, CargoType::Passengers) + std::min(far_away, 400.0) * 0.12;
+					if (score <= found.score || !PlanFacility(w(), d).error.empty()) continue;
+					const Vec2 left = LeftOf(FromHeading(road.At(at).heading));
+					found = {pos + left * (side > 0 ? -5.0 : 5.0), score};
+				}
+			}
+		}
+		return found.pos;
+	};
+	/* Houses on steep ground, seen from below. */
+	struct Hill { double drop; Vec3 pos, down; };
+	std::vector<Hill> hills;
+	for (const auto &[id, h] : w().Houses()) {
+		Hill hill{0, {h.pos.x, h.height, h.pos.z}, {}};
+		for (int i = 0; i < 8; i++) {
+			const Vec2 p = h.pos + FromHeading(i * PI / 4) * 9;
+			const double drop = h.height - w().Ground().HeightAt(p);
+			if (drop > hill.drop) hill.drop = drop, hill.down = {p.x - h.pos.x, 0, p.z - h.pos.z};
+		}
+		hills.push_back(hill);
+	}
+	std::sort(hills.begin(), hills.end(), [](const Hill &x, const Hill &y) { return x.drop > y.drop; });
+	for (size_t i = 0; i < 4 && i * 4 < hills.size(); i++) {
+		const Hill hill = hills[i * 4];
+		this->Look([hill] { return hill.pos; }, std::atan2(-hill.down.x, -hill.down.z) + 0.3, 0.12, 27);
+		this->Shot("79-hill-" + std::to_string(i));
+	}
+	const Vec2 a = find(FacilityKind::BusStop, {}), b = find(FacilityKind::BusStop, {a}), c = find(FacilityKind::TruckStop, {a, b}), d = find(FacilityKind::TruckStop, {a, b, c}), depot = find(FacilityKind::RoadDepot, {a, b, c, d});
+	auto place = [this](int key, Vec2 pos, const char *picture) {
+		this->Key(key);
+		this->Look([this, pos] { return this->Ground(pos); }, 0, 1.2, 130);
+		this->PointAt([this, pos] { return this->Ground(pos); });
+		if (picture != nullptr) this->Shot(picture);
+		this->ClickWorld([this, pos] { return this->Ground(pos); });
+		this->Wait(0.2);
+		this->Do([this] { this->log << "      " << this->game.GetMessage() << "\n"; });
+	};
+	this->Wait(1);
+	place('B', a, "80-bus-stop-plan");
+	place('B', b, nullptr);
+	place('V', c, nullptr);
+	place('V', d, nullptr);
+	place('C', depot, "81-depot-plan");
+	this->Do([this, w] {
+		size_t stops = 0, depots = 0;
+		for (const auto &[id, f] : w().Facilities()) (f.TakesCargo() ? stops : depots)++;
+		this->Check("the mouse builds two bus stops, two truck stops and a depot", stops == 4 && depots == 1, this->game.GetMessage());
+	});
+	auto buy = [this, w, place](const char *orders, FacilityKind kind, const char *picture) {
+		this->ClickButton("Buy vehicle");
+		this->Wait(0.2);
+		this->Do([this, w, kind] {
+			std::deque<Action> all;
+			std::swap(all, this->steps);
+			for (const auto &[id, f] : w().Facilities()) if (f.kind == kind) this->ClickButton("+ " + f.name);
+			this->steps.insert(this->steps.end(), all.begin(), all.end());
+		});
+		this->Wait(0.2);
+		this->ClickButton("Order 1");
+		this->Shot(picture);
+		this->Do([this, w, orders] {
+			const Carrier *v = w().GetCarrier(this->game.GetSelectedVehicle());
+			this->Check(orders, v != nullptr && v->orders.size() == 2, this->game.GetMessage());
+		});
+		this->ClickButton("Go");
+	};
+	buy("a bus gets two orders", FacilityKind::BusStop, "82-bus-window");
+	this->Do([this] { this->last_tick = this->game.GetSelectedVehicle(); });
+	this->Look([this, depot] { return this->Ground(depot); }, 0.5, 0.9, 70);
+	this->Key(wi::input::KEYBOARD_BUTTON_ESCAPE);
+	this->Shot("83-depot");
+	auto garage = [this, w, depot] {
+		for (const auto &[id, f] : w().Facilities()) if (f.kind == FacilityKind::RoadDepot) return this->Ground(f.pos);
+		return this->Ground(depot);
+	};
+	this->Look(garage, 0, 1.45, 130);
+	this->ClickWorld(garage);
+	/* Models follow the order of their numbers, so mail trucks are a few steps further. */
+	this->Wait(0.2);
+	this->Do([this, w] {
+		std::vector<VehicleKind> all;
+		for (size_t k = 0; k < VEHICLE_KINDS; k++) if (IsRoadVehicle(static_cast<VehicleKind>(k)) && w().CanBuyModel(static_cast<VehicleKind>(k), FIRST_COMPANY)) all.push_back(static_cast<VehicleKind>(k));
+		std::deque<Action> later;
+		std::swap(later, this->steps);
+		for (VehicleKind k : all) {
+			if (GetVehicleSpec(k).cargo == CargoType::Mail) break;
+			this->ClickButton("Next vehicle");
+		}
+		this->steps.insert(this->steps.end(), later.begin(), later.end());
+	});
+	this->Shot("84-depot-window");
+	buy("a truck gets two orders", FacilityKind::TruckStop, "85-truck-window");
+	this->ClickButton("4x");
+	/* See the bus drive, from its back and from the pavement. */
+	auto bus = [w]() -> const RoadVehicle * {
+		for (const auto &[id, v] : w().RoadVehicles()) if (v.IsBus()) return &v;
+		return nullptr;
+	};
+	auto chase = [this, w](bool passengers, double yaw, double pitch, double distance, const char *picture) {
+		this->steps.push_back([this, passengers, w, yaw, pitch, distance](Input &) {
+			const RoadVehicle *v = nullptr;
+			for (const auto &[id, r] : w().RoadVehicles()) if (r.IsBus() == passengers) v = &r;
+			if (v == nullptr) return true;
+			const RoadVehiclePose pose = PoseOf(w(), *v);
+			const Vec3 at = pose.front, way = pose.front - pose.rear;
+			Camera &cam = this->game.GetCamera();
+			cam = {};
+			cam.target = at;
+			cam.yaw = std::atan2(way.x, way.z) + yaw; // From behind, or from the front.
+			cam.pitch = pitch;
+			cam.distance = distance;
+			return this->time > 1.2;
+		});
+		this->Shot(picture);
+	};
+	this->WaitUntil([bus] { return bus() != nullptr && bus()->OnRoad() && bus()->speed > 5; }, 20);
+	this->Do([this, bus] { this->Check("the bus drives", bus() != nullptr && bus()->OnRoad() && bus()->speed > 5); });
+	this->ClickButton("1x");
+	chase(true, 0.35, 0.3, 34, "86-bus");
+	this->ClickButton("4x");
+	this->WaitUntil([bus] { return bus()->status == TrainStatus::Loading || bus()->status == TrainStatus::Unloading; }, 40);
+	chase(true, PI + 0.3, 0.22, 26, "87-bus-at-stop");
+	this->ClickButton("8x");
+	this->WaitUntil([w] { return std::all_of(w().RoadVehicles().begin(), w().RoadVehicles().end(), [](const auto &v) { return v.second.income > 0; }); }, 60);
+	this->Do([this, w] {
+		for (const auto &[id, v] : w().RoadVehicles()) this->Check(v.name + " earns money", v.income > 0, std::to_string(v.income) + " in " + std::to_string(v.trips) + " trips; " + DescribeRoadVehicle(w(), v));
+	});
+	this->ClickButton("1x");
+	chase(false, PI - 0.35, 0.28, 28, "88-truck");
+	this->Key('F');
+	this->Wait(1);
+	this->Key('F');
+	this->Wait(1.5);
+	this->Shot("89-from-the-pavement");
+	this->ClickButton("Pause");
+	for (const char *name : {"Arctic", "Tropic"}) {
+		if (std::string(name) == "Arctic") this->ClickButton("New game"); // The window stays open.
+		this->ClickButton("Climate next");
+		this->Wait(0.1);
+		this->ClickButton("Start company");
+		this->Wait(0.5);
+		this->WaitUntil([this, w, cold = std::string(name) == "Arctic"] { return w().GetLand().GetClimate() == (cold ? Climate::Arctic : Climate::Tropic); }, 30);
+		this->Wait(1);
+		this->Shot(std::string("90-") + name + "-town");
+		this->Do([this, w, cold = std::string(name) == "Arctic"] {
+			/* The place with the most snow or sand near a town. */
+			Vec2 found = w().Towns().begin()->second.centre;
+			for (const auto &[id, t] : w().Towns()) {
+				const bool good = cold ? w().GetLand().SnowAt(t.centre, w().Ground().HeightAt(t.centre)) > 0.7 : w().GetLand().DesertAt(t.centre) > 0.7;
+				if (good) found = t.centre;
+			}
+			Camera &cam = this->game.GetCamera();
+			cam = {};
+			cam.target = this->Ground(found);
+			cam.pitch = 0.3;
+			cam.distance = 330;
+		});
+		this->Wait(1);
+		this->Shot(std::string("91-") + name + "-land");
+		this->Do([this, w] {
+			this->game.GetCamera().pitch = 0.7;
+			this->game.GetCamera().distance = 3600;
+		});
+		this->Wait(1);
+		this->Shot(std::string("92-") + name + "-map");
+	}
+}
+
+/** Open older saved games from screenshots/oldsaves, let them run, and look at them. */
+void Playthrough::Saves()
+{
+	this->Wait(0.5);
+	for (const auto &entry : std::filesystem::directory_iterator(this->folder.parent_path() / "oldsaves")) {
+		const std::string name = entry.path().stem().string();
+		this->Do([this, entry] {
+			std::filesystem::create_directories(this->game.GetSavePath().parent_path());
+			std::filesystem::copy_file(entry.path(), this->game.GetSavePath(), std::filesystem::copy_options::overwrite_existing);
+		});
+		this->Key(wi::input::KEYBOARD_BUTTON_F9);
+		this->Wait(0.5);
+		this->Do([this, name] {
+			this->Check(name + " opens", this->game.GetMessage() == "Game loaded.", this->game.GetMessage());
+			this->last_tick = this->game.GetWorld().TickCount();
+		});
+		this->ClickButton("8x");
+		this->Wait(6);
+		this->Do([this, name] {
+			const World &w = this->game.GetWorld();
+			this->Check(name + " goes on", w.TickCount() > this->last_tick + 200, std::to_string(w.Trains().size()) + " trains, " + std::to_string(w.Facilities().size()) + " stations and depots, balance " + std::to_string(w.Balance()));
+		});
+		this->Shot("95-" + name);
+		this->ClickButton("Pause");
+	}
 }
 
 /** A line with a passing loop and signals, for two trains. */

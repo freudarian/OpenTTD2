@@ -243,6 +243,47 @@ std::vector<uint8_t> DrawIcon(Icon icon, int size)
 			c.Circle({16, 7.8}, 3.2, {120, 40, 34});
 			c.Circle({16, 15.2}, 3.6, GREEN);
 			break;
+		case Icon::BusStop:
+			c.Stroke({{27, 29}, {27, 5}}, 2, STEEL);
+			c.Box(21.5, 3, 31, 11, GOLD, 1.5);
+			c.Box(2, 11, 20, 25, BRICK, 2);
+			for (double x : {4.0, 9.3, 14.6}) c.Fill(x, 13.5, x + 3.8, 18, {190, 226, 238});
+			c.Fill(2.5, 20, 19.5, 21.4, WHITE);
+			for (double x : {6.0, 15.5}) {
+				c.Circle({x, 25.5}, 3.4, DARK);
+				c.Circle({x, 25.5}, 1.4, GREY);
+			}
+			break;
+		case Icon::TruckStop:
+			c.Box(1.5, 8, 18, 22.5, COPPER, 1);
+			c.Shape({{19, 12.5}, {25.5, 12.5}, {30, 17.5}, {30, 23.5}, {19, 23.5}}, GREEN);
+			c.Fill(21, 14, 24.8, 18, {190, 226, 238});
+			for (double x : {6.5, 13.0, 25.0}) {
+				c.Circle({x, 25}, 3.5, DARK);
+				c.Circle({x, 25}, 1.4, GREY);
+			}
+			break;
+		case Icon::RoadDepot:
+			c.Shape({{2, 13}, {16, 4}, {30, 13}, {30, 28}, {2, 28}}, BRICK);
+			c.Box(7, 14, 25, 28, DARK);
+			c.Box(10, 17, 22, 26, GOLD, 2);
+			c.Fill(11.5, 18.5, 20.5, 22, {190, 226, 238});
+			for (double x : {12.0, 20.0}) c.Circle({x, 26.4}, 2, GREY);
+			break;
+		case Icon::Turn:
+			DrawTurn(c, true);
+			break;
+		case Icon::Copy:
+			c.Box(3, 4, 20, 22, GREY, 1.5);
+			c.Box(11, 11, 29, 29, WHITE, 1.5);
+			for (double y : {16.0, 20.0, 24.0}) c.Fill(14, y - 0.8, 26, y + 0.8, STEEL);
+			break;
+		case Icon::Orders:
+			for (double y : {7.0, 16.0, 25.0}) {
+				c.Circle({6, y}, 2.6, GOLD);
+				c.Stroke({{12, y}, {28, y}}, 2.4, WHITE);
+			}
+			break;
 		case Icon::Depot:
 			DrawDepot(c);
 			break;

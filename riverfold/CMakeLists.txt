@@ -135,6 +135,7 @@ if(RIVERFOLD_APP AND WIN32)
         src/app/meshes.h
         src/app/mesh_tools.h
         src/app/town_meshes.cpp
+        src/app/vehicle_meshes.cpp
         src/app/building_meshes.cpp
         src/app/scenery.cpp
         src/app/tiles.cpp
