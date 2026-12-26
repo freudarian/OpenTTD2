@@ -5,17 +5,54 @@
  * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
  */
 
-/** @file export_models.cpp Writes models for art/preview.py, which draws them. Usage: riverfold_models FILE DETAIL TYPE:SEED[:SLOPE] ... */
+/** @file export_models.cpp Writes models for art/preview.py, which draws them. Usage: riverfold_models FILE DETAIL MODEL ..., where MODEL is TYPE:SEED[:SLOPE] for a house, or iKIND:SEED[:SLOPE] for a whole industry. */
 
 #include "art/houses.h"
+#include "art/industries.h"
+#include "sim/industry_sites.h"
 #include "sim/town.h"
 
 #include <cstdio>
 #include <cstdlib>
 
+using namespace rf;
+
+/** All buildings of an industry as one model, as they stand around the main one. */
+static art::Model BuildSite(IndustryKind kind, unsigned seed, double slope, art::Detail detail)
+{
+	art::Model site;
+	for (const Building &building : IndustryBuildings(kind, "", "", {}, 0)) {
+		const Vec2 along = FromHeading(building.heading), left = LeftOf(along);
+		art::Place place;
+		place.half_x = building.half_size.x;
+		place.half_y = building.half_size.z;
+		place.front = 0;
+		if (slope != 0) place.ground = [=](double x, double y) { return slope * (along.x * x + left.x * y); };
+		art::Model model = art::BuildBuilding(kind, building, seed * 100 + static_cast<unsigned>(building.kind), place, detail);
+		model.Freeze(.7);
+		/* From the axes of the building to those of the site. */
+		auto turn = [&](float (&v)[3], Vec2 from, double up) {
+			const Vec2 p = from + along * v[2] - left * v[0];
+			v[0] = static_cast<float>(-Dot(p, LeftOf(FromHeading(0))));
+			v[1] = static_cast<float>(v[1] + up);
+			v[2] = static_cast<float>(Dot(p, FromHeading(0)));
+		};
+		for (size_t i = 0; i < art::MATERIALS; i++) {
+			art::Part &to = site.parts[i];
+			const uint32_t first = static_cast<uint32_t>(to.vertices.size());
+			for (art::Part::Vertex v : model.parts[i].vertices) {
+				turn(v.pos, building.pos, slope * building.pos.x);
+				turn(v.normal, {}, 0);
+				to.vertices.push_back(v);
+			}
+			for (uint32_t k : model.parts[i].indices) to.indices.push_back(first + k);
+		}
+	}
+	return site;
+}
+
 int main(int argc, char **argv)
 {
-	using namespace rf;
 	if (argc < 4) return 1;
 	std::FILE *file = std::fopen(argv[1], "wb");
 	if (file == nullptr) return 1;
@@ -23,15 +60,21 @@ int main(int argc, char **argv)
 	const auto detail = static_cast<art::Detail>(std::atoi(argv[2]));
 	number(static_cast<uint32_t>(argc - 3));
 	for (int i = 3; i < argc; i++) {
+		const bool site = argv[i][0] == 'i';
 		unsigned type = 0, seed = 0;
 		double slope = 0;
-		if (std::sscanf(argv[i], "%u:%u:%lf", &type, &seed, &slope) < 2 || type >= CountHouseSpecs()) return 1;
-		art::Place place;
-		place.half_x = GetHouseSpec(static_cast<uint8_t>(type)).half_size.x;
-		place.half_y = GetHouseSpec(static_cast<uint8_t>(type)).half_size.z;
-		if (slope != 0) place.ground = [slope, place](double x, double y) { return slope * (x - place.half_x + y - place.half_y); };
-		const art::Model model = art::BuildHouse(static_cast<uint8_t>(type), seed, place, detail);
-		std::printf("%-24s seed %u: %zu triangles\n", GetHouseSpec(static_cast<uint8_t>(type)).name, seed, model.Triangles());
+		if (std::sscanf(argv[i] + site, "%u:%u:%lf", &type, &seed, &slope) < 2 || type >= (site ? INDUSTRY_KINDS : CountHouseSpecs())) return 1;
+		art::Model model;
+		if (site) {
+			model = BuildSite(static_cast<IndustryKind>(type), seed, slope, detail);
+		} else {
+			art::Place place;
+			place.half_x = GetHouseSpec(static_cast<uint8_t>(type)).half_size.x;
+			place.half_y = GetHouseSpec(static_cast<uint8_t>(type)).half_size.z;
+			if (slope != 0) place.ground = [slope, place](double x, double y) { return slope * (x - place.half_x + y - place.half_y); };
+			model = art::BuildHouse(static_cast<uint8_t>(type), seed, place, detail);
+		}
+		std::printf("%-24s seed %u: %zu triangles\n", site ? IndustrySiteName(static_cast<IndustryKind>(type), "").c_str() : GetHouseSpec(static_cast<uint8_t>(type)).name, seed, model.Triangles());
 		for (const art::Part &p : model.parts) {
 			number(static_cast<uint32_t>(p.vertices.size()));
 			number(static_cast<uint32_t>(p.indices.size()));

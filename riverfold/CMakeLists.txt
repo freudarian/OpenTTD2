@@ -130,6 +130,8 @@ add_library(riverfold_art STATIC
     src/art/buildings.cpp
     src/art/homes.cpp
     src/art/houses.h
+    src/art/industries.cpp
+    src/art/industries.h
     src/art/parts.cpp
     src/art/parts.h
 )

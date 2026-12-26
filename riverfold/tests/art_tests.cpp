@@ -10,6 +10,8 @@
 #include "test.h"
 
 #include "art/houses.h"
+#include "art/industries.h"
+#include "sim/industry_sites.h"
 #include "sim/world.h"
 
 #include <chrono>
@@ -116,4 +118,105 @@ TEST(art, TownOnRealGround)
 	std::printf("    %zu houses, %zu with a neighbour: %zu, %zu and %zu triangles in %.0f ms\n", w.Houses().size(), neighbours, triangles[0], triangles[1], triangles[2], ms);
 	CHECK(neighbours > 0);
 	CHECK(w.Hash() == before); // Looking changes nothing.
+}
+
+/* ---- Industries. ---- */
+
+static art::Model BuildAlone(IndustryKind kind, const Building &b, art::Detail detail, double slope = 0)
+{
+	art::Place place;
+	place.half_x = b.half_size.x;
+	place.half_y = b.half_size.z;
+	place.front = 0;
+	if (slope != 0) place.ground = [slope](double x, double) { return slope * x; };
+	return art::BuildBuilding(kind, b, 5, place, detail);
+}
+
+TEST(art, EveryIndustryHasModels)
+{
+	for (size_t k = 0; k < INDUSTRY_KINDS; k++) {
+		const auto kind = static_cast<IndustryKind>(k);
+		size_t most[3]{};
+		for (const Building &b : IndustryBuildings(kind, "", "", {}, 0)) {
+			/* The arm with the flame of a rig and its legs go further, and the top of its tower too. */
+			const bool rig = b.kind == BuildingKind::RigPlatform;
+			const double room = rig ? 8.5 : 1.3;
+			size_t anchors[3]{}, pieces[3]{};
+			for (int d = 0; d < 3; d++) {
+				art::Model model = BuildAlone(kind, b, static_cast<art::Detail>(d));
+				anchors[d] = model.anchors.size();
+				pieces[d] = model.pieces.size();
+				most[d] += model.Triangles();
+				const size_t all = model.Triangles();
+				model.Freeze(.3);
+				CHECK(model.Triangles() == all && model.pieces.empty());
+				double high = 0, wide = 0;
+				bool sound = all > 0;
+				for (const art::Part &p : model.parts) {
+					for (const art::Part::Vertex &v : p.vertices) {
+						high = std::max(high, double{v.pos[1]});
+						wide = std::max({wide, std::abs(v.pos[2]) - b.half_size.x, std::abs(v.pos[0]) - b.half_size.z});
+						sound &= std::isfinite(v.pos[0] + v.pos[1] + v.pos[2] + v.uv[0] + v.uv[1]) && std::abs(v.normal[0] * v.normal[0] + v.normal[1] * v.normal[1] + v.normal[2] * v.normal[2] - 1) < .01;
+					}
+					for (uint32_t i : p.indices) sound &= i < p.vertices.size();
+				}
+				const bool fits = wide < room && high > b.height * .6 && high < b.height + (rig ? 24 : b.kind == BuildingKind::Mill ? 12 : 8.5);
+				if (!sound || !fits) std::printf("    %zu%s, detail %d: %.1f m of %.1f m high, %.1f m outside its plot\n", k, b.name.c_str(), d, high, b.height, wide);
+				CHECK(sound);
+				CHECK(fits);
+			}
+			if (anchors[0] != anchors[1] || anchors[1] != anchors[2]) std::printf("    %zu%s: %zu, %zu and %zu places for lamps\n", k, b.name.c_str(), anchors[0], anchors[1], anchors[2]);
+			CHECK(anchors[0] == anchors[1] && anchors[1] == anchors[2]);
+			CHECK(pieces[0] == pieces[1] && pieces[1] == pieces[2]);
+		}
+		const bool low_enough = most[0] < 60000 && most[1] < 16000 && most[2] < 4500;
+		if (!low_enough) std::printf("    %zu %s: %zu, %zu and %zu triangles\n", k, IndustrySiteName(kind, "").c_str(), most[0], most[1], most[2]);
+		CHECK(low_enough);
+	}
+}
+
+TEST(art, LandmarksHaveModels)
+{
+	for (const Building &b : {Building{BuildingKind::Lighthouse, "", "", {}, 0, {4, 4}, 22}, Building{BuildingKind::Transmitter, "", "", {}, 0, {3, 3}, 70}, Building{BuildingKind::Mill, "", "", {}, 0, {17, 9}, 17},
+			Building{BuildingKind::Headquarters, "", "", {}, 0, {14, 14}, 9}, Building{BuildingKind::Headquarters, "", "", {}, 0, {14, 14}, 22}, Building{BuildingKind::Headquarters, "", "", {}, 0, {14, 14}, 50}}) {
+		const size_t near = BuildAlone(IndustryKind::End, b, art::Detail::Near).Triangles(), far = BuildAlone(IndustryKind::End, b, art::Detail::Far).Triangles();
+		if (near < 500 || near > 24000 || far > 1700) std::printf("    building %d: %zu and %zu triangles\n", static_cast<int>(b.kind), near, far);
+		CHECK(near >= 500 && near <= 24000 && far <= 1700);
+	}
+}
+
+TEST(art, PumpKeepsTogether)
+{
+	/* The beam, the rod in the well, the crank and the rods of the crank: the same period, and up and down together. */
+	const art::Model model = BuildAlone(IndustryKind::OilWells, {BuildingKind::PumpJack, "", "", {}, 0, {5, 2.5}, 8}, art::Detail::Near);
+	REQUIRE(model.pieces.size() == 4);
+	const art::Piece &beam = model.pieces[0], &rod = model.pieces[1], &crank = model.pieces[2], &link = model.pieces[3];
+	auto rise = [](const art::Piece &p, Vec3 at, double t) { return p.At(at, t).y - p.At(at, 0).y; };
+	for (double t : {.6, 1.25, 2.0, 3.1, 4.4}) {
+		CHECK(std::abs(rise(beam, {0, 0, rod.pivot.z - beam.pivot.z}, t) - rise(rod, {}, t)) < .2);
+		CHECK(std::abs(rise(beam, {0, 0, link.pivot.z - beam.pivot.z}, t) - rise(link, {}, t)) < .1);
+		CHECK(std::abs(rise(crank, {0, 0, -link.reach}, t) - rise(link, {}, t)) < .1 || std::abs(rise(crank, {0, 0, link.reach}, t) - rise(link, {}, t)) < .1);
+	}
+	CHECK(std::abs(beam.At({1, 2, 3}, beam.period).y - beam.At({1, 2, 3}, 0).y) < 1e-6);
+}
+
+TEST(art, IndustriesOnRealGround)
+{
+	World w(1, GameMode::Creative);
+	const uint64_t before = w.Hash();
+	size_t triangles[3]{}, known = 0;
+	double low = 0;
+	const auto start = std::chrono::steady_clock::now();
+	for (uint32_t i = 0; i < w.Buildings().size(); i++) {
+		known += art::IndustryOf(w, i) != IndustryKind::End;
+		for (int d = 0; d < 3; d++) {
+			const art::Model model = art::BuildBuilding(w, i, static_cast<art::Detail>(d));
+			triangles[d] += model.Triangles();
+			for (const art::Part &p : model.parts) for (const art::Part::Vertex &v : p.vertices) low = std::min(low, double{v.pos[1]});
+		}
+	}
+	const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+	std::printf("    %zu buildings, %zu of industries: %zu, %zu and %zu triangles in %.0f ms, down to %.1f m\n", w.Buildings().size(), known, triangles[0], triangles[1], triangles[2], ms, low);
+	CHECK(known > 0);
+	CHECK(w.Hash() == before);
 }
