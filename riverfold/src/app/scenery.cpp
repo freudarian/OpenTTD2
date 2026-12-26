@@ -176,7 +176,7 @@ void WorldView::FillMesh(Entity entity, const MeshData &data, Surface surface)
 	subset.materialID = this->materials[static_cast<size_t>(surface)];
 	subset.indexCount = static_cast<uint32_t>(mesh.indices.size());
 	/* Neighbouring chunks must round their shared border in the same way. */
-	if (surface == Surface::Ground || surface == Surface::Rail || surface == Surface::Matte || surface == Surface::Steel) mesh.SetQuantizedPositionsDisabled(true);
+	if (surface == Surface::Ground || surface == Surface::Rail || surface == Surface::Matte || surface == Surface::Steel || surface == Surface::Water) mesh.SetQuantizedPositionsDisabled(true);
 	if (surface == Surface::Overlay) mesh.SetDoubleSided(true);
 	mesh.CreateRenderData();
 }
@@ -395,11 +395,12 @@ void WorldView::StreamBuildings(const World &world, Vec3 eye, size_t most)
 	constexpr double SHOW = 4500, HIDE = 5200;
 	const std::vector<Building> &all = world.Buildings();
 	for (auto it = this->buildings.begin(); it != this->buildings.end();) {
-		if (Distance(all[it->first].pos, eye.Flat()) < HIDE) {
+		const bool same = it->first < all.size() && all[it->first].pos == it->second.pos && all[it->first].height == it->second.height;
+		if (same && Distance(it->second.pos, eye.Flat()) < HIDE) {
 			++it;
 			continue;
 		}
-		for (Entity e : it->second) this->Remove(e);
+		for (Entity e : it->second.entities) this->Remove(e);
 		it = this->buildings.erase(it);
 	}
 	for (uint32_t i = 0; i < all.size() && most > 0; i++) {
@@ -407,11 +408,81 @@ void WorldView::StreamBuildings(const World &world, Vec3 eye, size_t most)
 		if (Distance(b.pos, eye.Flat()) > SHOW || this->buildings.contains(i)) continue;
 		most--;
 		const BuildingModel model = BuildBuilding(b, i);
-		const Frame f = Frame::Upright({b.pos.x, world.Ground().HeightAt(b.pos), b.pos.z}, b.heading);
-		std::vector<Entity> &parts = this->buildings[i];
+		const Frame f = Frame::Upright({b.pos.x, b.kind == BuildingKind::RigPlatform ? Land::WATER_LEVEL : world.Ground().HeightAt(b.pos), b.pos.z}, b.heading);
+		BuildingView &view = this->buildings[i];
+		view.pos = b.pos;
+		view.height = b.height;
+		std::vector<Entity> &parts = view.entities;
 		if (!model.walls.IsEmpty()) parts.push_back(this->CreateObject(model.walls, Surface::Matte, f));
 		if (!model.roof.IsEmpty()) parts.push_back(this->CreateObject(model.roof, Surface::Matte, f));
 		if (!model.glass.IsEmpty()) parts.push_back(this->CreateObject(model.glass, Surface::Glass, f));
+	}
+}
+
+/** Show houses and roads, square by square. */
+void WorldView::StreamTowns(const World &world, Vec3 eye, bool all)
+{
+	constexpr double DETAIL = 1100, SHOW = 9000;
+	if (this->town_revision != world.Revision()) {
+		/* Which squares have anything at all? */
+		this->town_revision = world.Revision();
+		std::set<std::pair<int, int>> places;
+		auto add = [&](Vec2 p) { places.emplace(static_cast<int>(std::floor(p.x / TOWN_CELL)), static_cast<int>(std::floor(p.z / TOWN_CELL))); };
+		for (const auto &[id, h] : world.Houses()) add(h.pos);
+		for (const auto &[id, r] : world.Roads().Roads()) add(r.At(r.Length() / 2).pos.Flat());
+		for (const auto &[place, cell] : this->town_cells) places.insert(place); // They may have become empty.
+		this->town_places.assign(places.begin(), places.end());
+	}
+	const auto start = std::chrono::steady_clock::now();
+	const size_t looks = all ? this->town_places.size() : std::min<size_t>(this->town_places.size(), 150);
+	for (size_t i = 0; i < looks; i++) {
+		if (this->next_town_place >= this->town_places.size()) this->next_town_place = 0;
+		const std::pair<int, int> place = this->town_places[this->next_town_place++];
+		const double distance = Distance(eye, Vec3{(place.first + 0.5) * TOWN_CELL, world.GetLand().WATER_LEVEL, (place.second + 0.5) * TOWN_CELL});
+		auto found = this->town_cells.find(place);
+		if (distance > SHOW) {
+			if (found == this->town_cells.end() || distance < SHOW * 1.1) continue;
+			for (Entity e : found->second.entities) this->Remove(e);
+			this->town_cells.erase(found);
+			continue;
+		}
+		const uint64_t state = TownCellState(world, place.first, place.second);
+		const bool simple = distance > (found != this->town_cells.end() && !found->second.simple ? DETAIL * 1.15 : DETAIL);
+		if (found != this->town_cells.end() && found->second.state == state && found->second.simple == simple) continue;
+		TownCell &cell = this->town_cells[place];
+		for (Entity e : cell.entities) this->Remove(e);
+		cell = {state, simple, {}};
+		const TownModel model = BuildTownCell(world, place.first, place.second, simple);
+		Frame f;
+		f.origin = {place.first * TOWN_CELL, 0, place.second * TOWN_CELL};
+		auto show = [&](const MeshData &mesh, Surface surface) { if (!mesh.IsEmpty()) cell.entities.push_back(this->CreateObject(mesh, surface, f)); };
+		show(model.matte, Surface::Matte);
+		show(model.steel, Surface::Steel);
+		show(model.glass, Surface::Glass);
+		show(model.leaves, Surface::Leaves);
+		if (!all && std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() > 3) break;
+	}
+}
+
+/** Sea, lakes and rivers of a new map. */
+void WorldView::AddWater(const World &world)
+{
+	const Land &land = world.GetLand();
+	auto show = [&](const MeshData &mesh, bool reflect) {
+		if (mesh.IsEmpty()) return;
+		const Entity water = this->CreateObject(mesh, Surface::Water);
+		ObjectComponent &object = *GetScene().objects.GetComponent(water);
+		object.SetCastShadow(false);
+		object.SetRequestPlanarReflection(reflect);
+	};
+	constexpr double TILE = 4096;
+	for (double z = -Land::BEYOND; z < world.Ground().SizeZ() + Land::BEYOND; z += TILE) {
+		for (double x = -Land::BEYOND; x < world.Ground().SizeX() + Land::BEYOND; x += TILE) show(BuildSeaMesh({x, z}, {x + TILE, z + TILE}), true);
+	}
+	for (const Lake &lake : land.Plan()->Lakes()) show(BuildLakeMesh(land, lake), false);
+	constexpr size_t PIECE = 64;
+	for (const River &river : land.Plan()->Rivers()) {
+		for (size_t i = 0; i + 1 < river.points.size(); i += PIECE) show(BuildFlowMesh(river, i, std::min(i + PIECE, river.points.size() - 1)), false);
 	}
 }
 
@@ -433,7 +504,10 @@ void WorldView::Create(const World &world, Vec3 eye)
 	} while (!this->IsSettled());
 	this->StreamBuildings(world, eye, SIZE_MAX);
 
+	this->StreamTowns(world, eye, true);
+
 	const Land &land = world.GetLand();
+	if (land.Plan() != nullptr) this->AddWater(world);
 	constexpr double STRIP = 1024;
 	for (int river = land.FirstRiver(); river <= land.LastRiver(); river++) {
 		for (double x = -Land::BEYOND; x < world.Ground().SizeX() + Land::BEYOND; x += STRIP) {
@@ -487,6 +561,7 @@ void WorldView::Sync(const World &world, Vec3 eye)
 	/* Changes near the player show at once, and new land appears a little later. */
 	this->StreamGround(world, eye, 3);
 	this->StreamBuildings(world, eye, 3);
+	this->StreamTowns(world, eye, false);
 
 	/* Grain on the platforms. */
 	for (auto &[id, view] : this->facilities) {
@@ -503,6 +578,13 @@ void WorldView::Sync(const World &world, Vec3 eye)
 		return;
 	}
 	this->shown_revision = world.Revision();
+	/* Towns build all the time, and that does not change the tracks. */
+	const uint64_t tracks = this->CountTracks(world);
+	if (tracks == this->shown_tracks) {
+		this->UpdateLamps(world, false);
+		return;
+	}
+	this->shown_tracks = tracks;
 	this->ShowTrackside(world);
 
 	/* Tracks are few, so make all of them again. Neighbours decide where buffer stops go. */
@@ -536,6 +618,27 @@ void WorldView::Sync(const World &world, Vec3 eye)
 			if (!meshes.rails.IsEmpty()) view.entities.push_back(this->CreateObject(meshes.rails, Surface::Rail));
 		}
 	}
+}
+
+/** A number that changes with every track, station and signal. */
+uint64_t WorldView::CountTracks(const World &world) const
+{
+	uint64_t state = 1;
+	auto add = [&state](uint64_t v) { state = (state ^ v) * 0x100000001B3ull + 0x9E3779B97F4A7C15ull; };
+	auto number = [&add](double v) { add(static_cast<uint64_t>(static_cast<int64_t>(v * 1000))); };
+	for (const auto &[id, s] : world.Sections()) {
+		add(id);
+		add(s.owner);
+		number(s.alignment.Length());
+		number(s.alignment.AtStation(0).pos.y);
+	}
+	for (const auto &[id, n] : world.Nodes()) add(uint64_t{id} << 8 | n.sections.size());
+	for (const auto &[id, f] : world.Facilities()) add(id);
+	for (const auto &[id, s] : world.Signals()) {
+		add(uint64_t{id} << 16 | static_cast<uint64_t>(s.type) << 8 | s.faces);
+		number(s.at);
+	}
+	return state;
 }
 
 /** Make the signals and the motors of switches. */
@@ -722,6 +825,12 @@ void WorldView::UpdateOverlay(Entity &entity, const MeshData &data)
 void WorldView::ShowPlan(const World &world, const TrackPlan *plan)
 {
 	this->UpdateOverlay(this->plan_ribbon, plan == nullptr ? MeshData{} : BuildPlanRibbon(*plan));
+	this->UpdateOverlay(this->plan_ground, plan == nullptr ? MeshData{} : BuildEarthworkOverlay(world, plan->terrain));
+}
+
+void WorldView::ShowRoadPlan(const World &world, const RoadPlan *plan)
+{
+	this->UpdateOverlay(this->plan_ribbon, plan == nullptr ? MeshData{} : BuildRoadRibbon(*plan));
 	this->UpdateOverlay(this->plan_ground, plan == nullptr ? MeshData{} : BuildEarthworkOverlay(world, plan->terrain));
 }
 

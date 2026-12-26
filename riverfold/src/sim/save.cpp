@@ -58,6 +58,12 @@ public:
 		this->data.insert(this->data.end(), text.begin(), text.end());
 	}
 
+	void operator()(const std::vector<uint16_t> &values)
+	{
+		this->Count(values.size());
+		for (uint16_t v : values) (*this)(v);
+	}
+
 	/** Write the size of a list. */
 	uint32_t Count(size_t count)
 	{
@@ -90,6 +96,12 @@ public:
 		const uint32_t size = this->Count(0);
 		text.assign(reinterpret_cast<const char *>(this->at), size);
 		this->at += size;
+	}
+
+	void operator()(std::vector<uint16_t> &values)
+	{
+		values.resize(this->Count(0));
+		for (uint16_t &v : values) (*this)(v);
 	}
 
 	/** Read the size of a list, in which each item takes at least one byte. */
@@ -1064,7 +1076,8 @@ std::unique_ptr<World> UnpackWorld(const std::vector<uint8_t> &data, std::string
 	MapSettings settings;
 	if (new_map) {
 		MapSettings::ForEach(settings, land_version, [&seed_reader](auto &value) { seed_reader(value); });
-		if (seed_reader.Failed() || !settings.IsValid()) {
+		const size_t points = static_cast<size_t>(size_of_map.width * MapSettings::PICTURE_POINTS + 1) * static_cast<size_t>(size_of_map.height * MapSettings::PICTURE_POINTS + 1);
+		if (seed_reader.Failed() || !settings.IsValid() || (!settings.picture.empty() && settings.picture.size() != points)) {
 			error = "This save is damaged.";
 			return nullptr;
 		}

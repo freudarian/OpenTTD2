@@ -9,6 +9,7 @@
 
 #include "test.h"
 
+#include "sim/height_picture.h"
 #include "sim/map_plan.h"
 #include "sim/planner.h"
 #include "sim/save.h"
@@ -345,6 +346,11 @@ TEST(generation, SubTropicalClimate)
 	for (uint32_t i = 0; i < 3 * scale::MONTH; i++) w.Tick();
 	std::printf("    the lumber mill cut %d trees\n", static_cast<int>(w.FelledTrees() - felled));
 	CHECK(w.Industries()[built.id].outputs[0].total >= 45 * 5);
+	/* It keeps working when its store is full. */
+	for (uint32_t i = 0; i < 2 * scale::MONTH; i++) w.Tick();
+	CHECK(w.Industries()[built.id].outputs[0].made == 0 && w.Industries()[built.id].working);
+	CHECK(w.TickCount() - w.Industries()[built.id].last_worked <= scale::MONTH);
+	CHECK(DeliveryIncome(CargoType::Wood, 100, 1600, 5, Climate::Tropic) > DeliveryIncome(CargoType::Wood, 100, 1600, 5));
 	for (const auto &[id, t] : w.Towns()) CHECK(!(w.NeedsWater(t) && t.growing));
 	std::string error;
 	const auto loaded = UnpackWorld(PackWorld(w), error);
@@ -352,15 +358,82 @@ TEST(generation, SubTropicalClimate)
 	CHECK(loaded->Hash() == w.Hash());
 }
 
+static std::vector<uint8_t> ReadTestFile(const char *name)
+{
+	std::ifstream file(std::string(TEST_DATA) + name, std::ios::binary);
+	return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+
+TEST(generation, MapsFromPictures)
+{
+	/* The same hill in six kinds of file. */
+	std::string error;
+	const auto hill = ReadHeightPicture(ReadTestFile("hill_grey.png"), error);
+	REQUIRE(hill.has_value());
+	CHECK(hill->width == 90 && hill->height == 61 && hill->pixels[25 * 90 + 50] == 255 && hill->pixels[0] == 0);
+	for (const char *name : {"hill_grey.bmp", "hill_rgb.bmp", "hill_rle.bmp", "hill_rgba.png", "hill_grey16_interlaced.png"}) {
+		const std::vector<uint8_t> data = ReadTestFile(name);
+		const auto other = ReadHeightPicture(data, error);
+		CHECK(other.has_value() && other->pixels == hill->pixels);
+		/* Damaged files give an error, or another picture. */
+		for (size_t size = 0; size < data.size(); size += 7) {
+			const auto part = ReadHeightPicture(std::span(data).first(size), error);
+			CHECK(part.has_value() || !error.empty());
+		}
+		for (size_t at = 8; at < data.size(); at += 5) {
+			std::vector<uint8_t> broken = data;
+			broken[at] ^= static_cast<uint8_t>(1 + at % 255);
+			const auto part = ReadHeightPicture(broken, error);
+			CHECK(!part.has_value() || part->pixels.size() == static_cast<size_t>(part->width) * part->height);
+		}
+	}
+	CHECK(!ReadHeightPicture(ReadTestFile("map_1001.save"), error).has_value());
+
+	/* The top is where the picture has it, also after a turn, and the edge is sea. */
+	for (int turns = 0; turns < 4; turns++) {
+		MapSettings settings;
+		settings.terrain = TerrainType::Custom;
+		settings.highest_level = 20;
+		UsePicture(settings, {4, 2}, *hill, turns);
+		const Land land(5, {4, 2}, settings);
+		Vec2 top;
+		double highest = 0;
+		for (int i = 0; i < 128 * 64; i++) {
+			const Vec2 p{(i % 128 + 0.5) * 32, (i / 128 + 0.5) * 32};
+			if (land.HeightAt(p) <= highest) continue;
+			highest = land.HeightAt(p);
+			top = p;
+		}
+		/* Pixels to the east and north of the middle. */
+		const Vec2 away[4] = {{5.5, 5}, {5, -5.5}, {-5.5, -5}, {-5, 5.5}};
+		const double pixel = 2048.0 / (turns % 2 == 0 ? 61 : 90);
+		CHECK(Distance(top, Vec2{2048, 1024} + away[turns] * pixel) < 70);
+		CHECK(highest > 125 && highest < 175);
+		CHECK(land.WaterAt(Vec2{20, 20}).has_value() && land.WaterAt(Vec2{4070, 2030}).has_value());
+		CHECK(!land.Towns().empty());
+	}
+
+	/* The save holds the hills. */
+	MapSettings settings;
+	UsePicture(settings, {2, 2}, *hill);
+	World w(5, GameMode::Company, {2, 2}, settings);
+	w.FoundTowns(PlaceTowns(w));
+	const auto loaded = UnpackWorld(PackWorld(w), error);
+	REQUIRE(loaded != nullptr);
+	CHECK(loaded->Hash() == w.Hash());
+	CHECK(loaded->GetLand().Checksum() == w.GetLand().Checksum());
+	std::printf("    picture fingerprint 0x%016llX\n", static_cast<unsigned long long>(Fingerprint(w.GetLand())));
+	CHECK(Fingerprint(w.GetLand()) == 0x5A74E38342308BE5ull);
+}
+
 TEST(generation, OlderMapsStillOpen)
 {
 	/* A saved game for every older MapPlan::VERSION, with the checksum of its land. Add one when the version goes up. */
 	struct OldMap { const char *file; uint64_t checksum; size_t towns, industries, houses; };
-	const OldMap maps[] = {{"map_1001.save", 0x67078BC391B7550Aull, 5, 10, 181}, {"map_1002.save", 0x5940FC620E5B91E9ull, 5, 11, 187}};
+	const OldMap maps[] = {{"map_1001.save", 0x67078BC391B7550Aull, 5, 10, 181}, {"map_1002.save", 0x5940FC620E5B91E9ull, 5, 11, 187}, {"map_1003.save", 0x328ACE0508DA4D29ull, 5, 11, 229}};
 	CHECK(std::size(maps) == MapPlan::VERSION - MapPlan::OLDEST_VERSION);
 	for (const OldMap &map : maps) {
-		std::ifstream file(std::string(TEST_DATA) + map.file, std::ios::binary);
-		const std::vector<uint8_t> data{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+		const std::vector<uint8_t> data = ReadTestFile(map.file);
 		std::string error;
 		const auto world = UnpackWorld(data, error);
 		REQUIRE(world != nullptr);

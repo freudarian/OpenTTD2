@@ -199,7 +199,7 @@ std::string IndustryName(const World &world, const Industry &industry);
 bool Serves(const World &world, const Facility &station, const Industry &industry);
 
 /** Income of a delivery, with the distances and prices of Riverfold. */
-Money DeliveryIncome(CargoType cargo, uint32_t amount, double metres, uint32_t periods);
+Money DeliveryIncome(CargoType cargo, uint32_t amount, double metres, uint32_t periods, Climate climate = Climate::Temperate);
 
 /** Price of a train. */
 Money TrainPrice(uint32_t wagons);

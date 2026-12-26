@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 namespace rf {
 
@@ -58,6 +59,13 @@ struct MapSettings {
 	uint8_t snow_percent = 40;            ///< Part of the land with snow, from 0 to 100, only for Climate::Arctic.
 	uint8_t desert_percent = 50;          ///< Part of the land that is desert, from 0 to 100, only for Climate::Tropic.
 
+	/**
+	 * Hills from a picture instead of noise, from UsePicture(). 0 is sea, and 65535 as high as "terrain" says.
+	 * One value for each of PICTURE_POINTS in a km, and one more on the last edge. The first row is the south. Empty without a picture.
+	 */
+	std::vector<uint16_t> picture;
+	static constexpr int PICTURE_POINTS = 32;
+
 	bool operator==(const MapSettings &) const = default;
 	/** Are all values in their range? A damaged save may not reach the generator. */
 	bool IsValid() const;
@@ -75,6 +83,7 @@ struct MapSettings {
 		func(s.industries); func(s.industry_number); func(s.trees);
 		if (version >= 1002) { func(s.climate); func(s.snow_percent); }
 		if (version >= 1003) func(s.desert_percent);
+		if (version >= 1004) func(s.picture);
 	}
 };
 

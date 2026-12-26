@@ -151,9 +151,13 @@ void MapPlan::MakeHills()
 		for (int x = 0; x < this->nodes_x; x++) this->control[this->Node(x, z)] = static_cast<float>(this->RawHeight(this->NodePos(x, z), noise[this->Node(x, z)]));
 	}
 	this->LimitSlopes();
+	this->MakeGround();
+}
 
-	/* The surface at the points themselves, for the rules that look at the whole map. */
-	this->ground.resize(count);
+/** Heights at the points themselves, for the rules that look at the whole map. */
+void MapPlan::MakeGround()
+{
+	this->ground.resize(this->control.size());
 	for (int z = 0; z < this->nodes_z; z++) {
 		for (int x = 0; x < this->nodes_x; x++) this->ground[this->Node(x, z)] = static_cast<float>(this->Surface(this->NodePos(x, z)));
 	}
@@ -248,9 +252,61 @@ double MapPlan::InsideCoast(Vec2 p) const
 	return inside;
 }
 
+/** Height from the picture. Outside the map, the land goes on like its edge and slowly gets lower. */
+double MapPlan::PictureHeight(Vec2 p) const
+{
+	const double gx = std::clamp(p.x / CELL, 0.0, this->picture_x - 1.001), gz = std::clamp(p.z / CELL, 0.0, this->picture_z - 1.001);
+	const int x = static_cast<int>(gx), z = static_cast<int>(gz);
+	double land = 0, height = 0;
+	for (int k = 0; k < 4; k++) {
+		const uint16_t value = this->settings.picture[static_cast<size_t>(z + k / 2) * static_cast<size_t>(this->picture_x) + static_cast<size_t>(x + k % 2)];
+		if (value == 0) continue;
+		const double part = (k % 2 != 0 ? gx - x : 1 - gx + x) * (k / 2 != 0 ? gz - z : 1 - gz + z);
+		land += part;
+		height += part * value;
+	}
+	if (land <= 0.5) return WATER - SEA_DEPTH;
+	const double outside = Distance(p, {std::clamp(p.x, 0.0, this->width), std::clamp(p.z, 0.0, this->depth)});
+	return WATER + 1.6 + LEVEL * this->highest * (height / land / 65535) * (1 - 0.95 * Smooth(0, 6000, outside));
+}
+
+/** Hills from a picture. After GreyscaleToMapHeights() in src/heightmap.cpp. */
+void MapPlan::MakeHillsFromPicture()
+{
+	this->highest = this->settings.terrain == TerrainType::Custom ? this->settings.highest_level : HighestLevel(this->settings.terrain, this->size);
+	this->picture_x = this->size.width * MapSettings::PICTURE_POINTS + 1;
+	this->picture_z = this->size.height * MapSettings::PICTURE_POINTS + 1;
+	this->control.resize(static_cast<size_t>(this->nodes_x) * static_cast<size_t>(this->nodes_z));
+	for (int z = 0; z < this->nodes_z; z++) {
+		for (int x = 0; x < this->nodes_x; x++) this->control[this->Node(x, z)] = static_cast<float>(this->PictureHeight(this->NodePos(x, z)));
+	}
+	/* The sea gets deeper away from the coast. */
+	std::vector<float> &h = this->control;
+	constexpr float DEEPER = 3, FIRST = 1;
+	auto look = [&](int x, int z, int dx, int dz) {
+		float &here = h[this->Node(x, z)];
+		if (here >= WATER || x + dx < 0 || z + dz < 0 || x + dx >= this->nodes_x || z + dz >= this->nodes_z) return;
+		const float beside = h[this->Node(x + dx, z + dz)];
+		here = std::max(here, beside >= WATER ? static_cast<float>(WATER) - FIRST : beside - DEEPER);
+	};
+	for (int z = 0; z < this->nodes_z; z++) {
+		for (int x = 0; x < this->nodes_x; x++) {
+			for (int k = 0; k < 4; k++) look(x, z, k == 3 ? 1 : k == 0 ? 0 : -1, k == 1 ? 0 : -1);
+		}
+	}
+	for (int z = this->nodes_z - 1; z >= 0; z--) {
+		for (int x = this->nodes_x - 1; x >= 0; x--) {
+			for (int k = 0; k < 4; k++) look(x, z, k == 3 ? -1 : k == 0 ? 0 : 1, k == 1 ? 0 : 1);
+		}
+	}
+	this->LimitSlopes();
+	this->MakeGround();
+}
+
 /** Height before slopes are limited. */
 double MapPlan::RawHeight(Vec2 p, double noise) const
 {
+	if (!this->settings.picture.empty()) return this->PictureHeight(p);
 	double level = (noise - this->water_noise) * this->noise_to_level; // Above the sea.
 	const double coast = this->InsideCoast(p);
 	if (coast < 1200) {
@@ -268,7 +324,8 @@ double MapPlan::RawHeight(Vec2 p, double noise) const
 /** From HeightMapSmoothSlopes(): no point may be much higher than one beside it. */
 void MapPlan::LimitSlopes()
 {
-	const double straight = (7 + 3.0 * static_cast<int>(this->settings.roughness)) / 16 * LEVEL * (CELL / TILE) * 0.8;
+	/* FixSlopes() allows one level for each tile in a picture. */
+	const double straight = (this->settings.picture.empty() ? 7 + 3.0 * static_cast<int>(this->settings.roughness) : 16.0) / 16 * LEVEL * (CELL / TILE) * 0.8;
 	const float side = static_cast<float>(straight), diagonal = static_cast<float>(straight * 1.41421356);
 	std::vector<float> &h = this->control;
 	const int w = this->nodes_x, d = this->nodes_z;
@@ -858,7 +915,11 @@ MapPlan::MapPlan(uint32_t seed, MapSize size, const MapSettings &settings) :
 	seed(seed), size(size), settings(settings), width(size.width * 1024.0), depth(size.height * 1024.0),
 	nodes_x(size.width * 32 + 1 + 2 * MARGIN), nodes_z(size.height * 32 + 1 + 2 * MARGIN), origin{-MARGIN * CELL, -MARGIN * CELL}
 {
-	this->MakeHills();
+	if (this->settings.picture.empty()) {
+		this->MakeHills();
+	} else {
+		this->MakeHillsFromPicture();
+	}
 	this->FindSnowLine();
 	this->MakeRivers();
 	this->MeasureWater();

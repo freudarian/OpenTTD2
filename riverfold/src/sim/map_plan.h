@@ -50,6 +50,26 @@ struct Blob {
 	double Reach(Vec2 p) const;
 };
 
+/** Ground around a farm, divided in squares that can become fields. It follows from the place of the farm, so later fields fit between the first ones. */
+struct FarmLand {
+	static constexpr int REACH = 5;            ///< Squares on each side of the farm.
+	static constexpr int SIDE = 2 * REACH + 1; ///< Squares next to each other.
+
+	Blob land;
+	std::array<std::array<Vec2, SIDE + 1>, SIDE + 1> corners;
+
+	/** @param dice From DiceFor(). It is changed. */
+	FarmLand(Dice &dice, Vec2 farm, double heading, Climate climate);
+
+	static Dice DiceFor(uint32_t seed, Vec2 farm);
+	/** A field with this place, inside the paths of 5 m. */
+	Field FieldOn(int column, int row) const;
+	/** Fences as from PlantFarmField() in OpenTTD. */
+	static uint8_t PickFence(uint32_t roll, Climate climate);
+};
+
+bool IsIn(const Field &f, Vec2 p);
+
 /**
  * Plan of a map that is made by the rules of OpenTTD (src/tgp.cpp, src/landscape.cpp, src/town_cmd.cpp,
  * src/industry_cmd.cpp and src/tree_cmd.cpp).
@@ -61,7 +81,7 @@ struct Blob {
 class MapPlan {
 public:
 	/** Goes up when the same settings give a different map. Numbers below 1000 belong to the River Bend. */
-	static constexpr uint32_t VERSION = 1003;
+	static constexpr uint32_t VERSION = 1004;
 	/** Since this version, maps with the older settings are still the same. */
 	static constexpr uint32_t OLDEST_VERSION = 1001;
 	static constexpr double CELL = 32;          ///< Metres between two points of the plan.
@@ -76,6 +96,8 @@ public:
 	};
 
 	MapPlan(uint32_t seed, MapSize size, const MapSettings &settings);
+
+	static Blob MakeBlob(Dice &dice, Vec2 centre, double radius);
 
 	const MapSettings &Settings() const { return this->settings; }
 	/** Ground without the levelling for buildings, also outside the map. */
@@ -146,6 +168,7 @@ private:
 	double snow_line = std::numeric_limits<double>::infinity();
 	double forest_line = 0; ///< Forests stand above this in the arctic climate.
 	double farm_line = std::numeric_limits<double>::infinity(); ///< And farms below this.
+	int picture_x = 0, picture_z = 0; ///< Points of MapSettings::picture.
 	std::vector<float> control;     ///< Heights that the surface follows.
 	std::vector<float> ground;      ///< Height of the surface at each point.
 	std::vector<uint32_t> lake_of;  ///< Twice the number of the lake plus 2, and 1 more for a point on its shore.
@@ -190,9 +213,12 @@ private:
 	double Region(double level, Vec2 p) const;
 	double InsideCoast(Vec2 p) const;
 	double RawHeight(Vec2 p, double noise) const;
+	double PictureHeight(Vec2 p) const;
+	void MakeHillsFromPicture();
 	double Surface(Vec2 p) const;
 
 	void MakeHills();
+	void MakeGround();
 	void LimitSlopes();
 	void FindSnowLine();
 	void MakeRivers();
@@ -204,7 +230,6 @@ private:
 	template <typename Tfunc>
 	void ForNear(const std::vector<std::vector<uint32_t>> &buckets, Vec2 p, double radius, Tfunc func) const;
 	void AddClaim(Vec2 p, double radius, uint32_t number);
-	Blob MakeBlob(Dice &dice, Vec2 centre, double radius) const;
 	bool IsWetNode(size_t node) const { return this->ground[node] < Land::WATER_LEVEL || (this->lake_of[node] != 0 && this->lake_of[node] % 2 == 0); }
 	bool IsNearSea(Vec2 p, double radius) const;
 	int CountSeaAround(Vec2 p, double distance) const;
