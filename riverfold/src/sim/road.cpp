@@ -307,6 +307,7 @@ public:
 		this->CheckSpace();
 		this->ChooseStructures();
 		this->CheckBuildings();
+		this->CheckLand();
 		if (this->company == 0 && !this->plan.issues.empty()) return std::move(this->plan); // A town just tries something else.
 		this->ShapeGround();
 		this->FindTrees();
@@ -694,6 +695,17 @@ private:
 		for (const RoadMeet &meet : this->plan.meets) {
 			if (StructureAt(this->spans, meet.station) == StructureType::Earth) continue;
 			this->AddIssue(IssueType::Join, meet.station, meet.station, this->alignment.AtStation(meet.station).pos, "Two ways cannot meet on a bridge or in a tunnel.", "Cross further on, or pass above it.");
+		}
+	}
+
+	/** Nobody can build on land that another company bought. Bridges and tunnels are fine. */
+	void CheckLand()
+	{
+		for (size_t i = 0; i < this->poses.size(); i++) {
+			const CompanyID owner = this->world.LandOwnerNear(this->poses[i].pos.Flat(), rules::ROAD_HALF_WIDTH, this->company);
+			if (owner == 0 || StructureAt(this->spans, this->Station(i)) != StructureType::Earth) continue;
+			this->AddIssue(IssueType::Building, this->Station(i), this->Station(i), this->poses[i].pos, this->world.LandProblem(owner), "Bend the road around it, or cross it on a bridge.");
+			return;
 		}
 	}
 

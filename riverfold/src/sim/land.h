@@ -43,7 +43,7 @@ bool IsValid(MapSize size);
 struct Tree {
 	Vec2 pos;
 	float size = 1;
-	uint8_t kind = 0; ///< 0: willow, 1: broadleaf, 2: poplar.
+	uint8_t kind = 0; ///< 0: willow, 1: broadleaf, 2: poplar, 3: pine, 4: spruce.
 };
 
 /** Number of a tree: 256 times its block, plus its place in the list of that block. */
@@ -195,6 +195,12 @@ public:
 
 	/** Where are woods? Woods are above about 0.25. */
 	double Wood(Vec2 p) const;
+
+	Climate GetClimate() const;
+	/** Snow lies above this height. Infinity when there is none. */
+	double SnowLine() const;
+	/** How much snow lies on ground at a height: from 0 to 1. The edge is not a straight line. */
+	double SnowAt(Vec2 p, double height) const;
 
 	/* Rivers run from west to east, about 4 km apart. River 0 is the one of the River Bend. */
 	int FirstRiver() const { return this->first_river; }

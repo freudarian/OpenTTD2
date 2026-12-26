@@ -176,6 +176,73 @@ void World::TickFinanceDay()
 	this->TickAcceptance();
 }
 
+/** Adapted from RailMaintenanceCost(), RoadMaintenanceCost() and StationMaintenanceCost() in OpenTTD. The price of a piece rises with the root of their number. */
+NetworkCosts World::GetNetworkCosts(CompanyID company) const
+{
+	constexpr double PIECE = scale::METRES_PER_TILE;
+	constexpr double RAIL = 10.0 * 8 / 2048, SIGNAL = 10.0 * 15 / 256, ROAD = 10.0 * 16 / 4096, STATION = 100.0 / 128;
+	constexpr uint32_t STATION_PIECES = 5, STRUCTURE_FACTOR = 4;
+	auto pieces = [](double length, const std::vector<StructureSpan> &spans) {
+		double metres = length;
+		for (const StructureSpan &s : spans) {
+			if (s.type != StructureType::Earth) metres += (std::min(s.to, length) - std::min(s.from, length)) * (STRUCTURE_FACTOR - 1);
+		}
+		return static_cast<uint32_t>(metres / PIECE) + 1;
+	};
+	auto cost = [this](double price, uint32_t number) {
+		uint32_t root = 0;
+		while ((root + 1) * (root + 1) <= number) root++;
+		return this->Inflated(static_cast<Money>(price * number * (1 + root) * scale::PRICE_LEVEL));
+	};
+	NetworkCosts n;
+	for (const auto &[id, s] : this->sections) {
+		if (s.owner == company) n.track_pieces += pieces(s.alignment.Length(), s.spans);
+	}
+	for (const auto &[id, s] : this->signals) n.signals += s.owner == company;
+	for (const auto &[id, r] : this->roads.Roads()) {
+		if (r.owner == company) n.road_pieces += 2 * (static_cast<uint32_t>(r.Length() / PIECE) + 1);
+	}
+	for (const auto &[id, f] : this->facilities) {
+		if (f.owner == company) (f.kind == FacilityKind::Station ? n.station_pieces : n.track_pieces) += f.kind == FacilityKind::Station ? STATION_PIECES : 1;
+	}
+	n.tracks = cost(RAIL, n.track_pieces) + cost(SIGNAL, n.signals);
+	n.roads = cost(ROAD, n.road_pieces);
+	n.stations = cost(STATION, n.station_pieces);
+	return n;
+}
+
+std::vector<CompanyID> World::Ranking() const
+{
+	std::vector<CompanyID> order;
+	for (CompanyID id = 1; id <= this->companies.size(); id++) {
+		if (this->HasCompany(id)) order.push_back(id);
+	}
+	auto performance = [this](CompanyID id) { return this->GetCompany(id).quarters.empty() ? 0 : this->GetCompany(id).quarters[0].performance; };
+	std::stable_sort(order.begin(), order.end(), [&](CompanyID a, CompanyID b) { return performance(a) > performance(b); });
+	return order;
+}
+
+const char *PerformanceTitle(uint32_t performance)
+{
+	static const char *const titles[] = {"Shopkeeper", "Entrepreneur", "Industrialist", "Capitalist", "Magnate", "Mogul", "Tycoon of the century"};
+	/* The same limits as in OpenTTD, in steps of 64 points. */
+	size_t title = 0;
+	for (uint32_t limit : {5u, 7u, 9u, 11u, 13u, 15u}) title += performance / 64 >= limit;
+	return titles[title];
+}
+
+/** The last year is over. The best company gets its place in history, and the game goes on. */
+void World::EndGame()
+{
+	const std::vector<CompanyID> order = this->Ranking();
+	if (order.empty()) return;
+	const Company &best = this->GetCompany(order[0]);
+	NewsItem item{this->tick, NewsType::GameEnds, order[0], best.name};
+	item.value = best.quarters.empty() ? 0 : static_cast<int32_t>(best.quarters[0].performance);
+	item.link = {NewsLinkKind::Company, order[0], {}};
+	this->AddNews(std::move(item));
+}
+
 void World::TickFinanceMonth()
 {
 	const uint64_t months = this->tick / scale::MONTH;
@@ -184,6 +251,7 @@ void World::TickFinanceMonth()
 	}
 	if (months % 12 == 0) this->TickYear();
 	if (months % 3 == 0) this->TickQuarter();
+	if (months % 12 == 0 && this->settings.end_year != 0 && this->Today().year == this->settings.end_year) this->EndGame();
 
 	/* Interest. The months of a year add up to exactly the rate of a year. */
 	const Money month = static_cast<Money>((months - 1) % 12);
@@ -193,6 +261,7 @@ void World::TickFinanceMonth()
 		const Money yearly = c.loan * this->settings.interest / 100 + std::max<Money>(-c.money, 0) * this->settings.interest / 100;
 		this->Book(id, LedgerKind::LoanInterest, -(yearly * (month + 1) / 12 - yearly * month / 12));
 		this->Book(id, LedgerKind::Other, -this->Inflated(rules::COMPANY_FEE));
+		if (this->settings.costly_networks) this->Book(id, LedgerKind::Maintenance, -this->GetNetworkCosts(id).Total());
 	}
 	this->TickRecession();
 
@@ -473,6 +542,7 @@ void World::TransferCompany(CompanyID from, CompanyID to)
 		m.preview_for &= mask;
 		if (m.offered_to == from) m.offered_to = m.offer_days = 0;
 	}
+	this->TransferEstate(from, to);
 	std::vector<uint32_t> old_groups;
 	for (const auto &[id, g] : this->groups) {
 		if (g.owner == from && g.parent == 0) old_groups.push_back(id);
@@ -482,6 +552,7 @@ void World::TransferCompany(CompanyID from, CompanyID to)
 	left.name = old.name;
 	left.delivered = old.delivered;
 	left.colour = old.colour;
+	left.second_colour = old.second_colour;
 	left.gone = true;
 	old = std::move(left);
 }
@@ -600,9 +671,15 @@ CommandResult World::Run(const RenamePresident &command, CompanyID company)
 CommandResult World::Run(const SetCompanyColour &command, CompanyID company)
 {
 	if (command.colour >= COLOURS) return {"This colour does not exist."};
+	if (command.second) {
+		this->Owner(company).second_colour = command.colour;
+		return {};
+	}
 	for (CompanyID id = 1; id <= this->companies.size(); id++) {
 		if (id != company && this->HasCompany(id) && this->Owner(id).colour == command.colour) return {"Another company has this colour."};
 	}
+	/* The second colour follows until somebody chooses another one. */
+	if (this->Owner(company).second_colour == this->Owner(company).colour) this->Owner(company).second_colour = command.colour;
 	this->Owner(company).colour = command.colour;
 	return {};
 }
@@ -613,7 +690,7 @@ CommandResult World::Run(const BuildHeadquarters &command, CompanyID company)
 	const uint8_t level = std::max(c.headquarters_level, HeadquartersLevel(this->GetScore(company).total));
 	if (!(std::abs(command.pos.x) < 1e6 && std::abs(command.pos.z) < 1e6 && std::abs(command.heading) < 10)) return {"This is not on the map."};
 	Building building{BuildingKind::Headquarters, "Headquarters of " + c.name, c.name, command.pos, command.heading, {rules::HEADQUARTERS_SIZE, rules::HEADQUARTERS_SIZE}, rules::HEADQUARTERS_HEIGHTS[level]};
-	const std::string error = CheckBuildingSite(*this, building);
+	const std::string error = CheckBuildingSite(*this, building, company);
 	if (!error.empty()) return {error};
 	const Money cost = c.headquarters == INVALID_ID || this->mode == GameMode::Creative ? 0 : this->CompanyValue(company) / 100;
 	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};

@@ -17,6 +17,8 @@
 #include "sim/world.h"
 
 #include <chrono>
+#include <fstream>
+#include <iterator>
 #include <map>
 #include <set>
 
@@ -62,7 +64,7 @@ static void CheckPlaces(const Land &land, const MapSettings &settings)
 		for (size_t j = 0; j < i; j++) {
 			const IndustrySite &other = land.Industries()[j];
 			const Vec2 d = other.pos - site.pos;
-			if ((other.kind == rules.conflicts[0] || other.kind == rules.conflicts[1]) && std::max(std::abs(d.x), std::abs(d.z)) <= placement::CONFLICT_DISTANCE) bad++;
+			if (std::find(rules.conflicts.begin(), rules.conflicts.end(), other.kind) != rules.conflicts.end() && std::max(std::abs(d.x), std::abs(d.z)) <= placement::CONFLICT_DISTANCE) bad++;
 			if (Length(d) < site.radius + other.radius) touching++;
 		}
 		for (const TownSite &t : towns) touching += Distance(t.centre, site.pos) < t.radius + site.radius;
@@ -89,6 +91,13 @@ static void CheckPlaces(const Land &land, const MapSettings &settings)
 	for (const Building &b : land.Buildings()) {
 		const Vec2 along = FromHeading(b.heading) * b.half_size.x, left = LeftOf(FromHeading(b.heading)) * b.half_size.z;
 		for (Vec2 corner : {along + left, along - left, left - along, Vec2{} - along - left}) bad += land.WaterAt(b.pos + corner).has_value();
+	}
+	CHECK(bad == 0);
+	for (const IndustrySite &i : land.Industries()) {
+		if (GetIndustryPlacement(i.kind).map_chance[static_cast<size_t>(settings.climate)] == 0) bad++;
+		if (settings.climate != Climate::Arctic) continue;
+		if (i.kind == IndustryKind::Forest && land.HeightAt(i.pos) < land.SnowLine() - 3) bad++;
+		if (i.kind == IndustryKind::Farm && land.HeightAt(i.pos) > land.SnowLine() + 1) bad++;
 	}
 	CHECK(bad == 0);
 	/* Lighthouses stand on the coast, and transmitters on hills. */
@@ -142,7 +151,8 @@ TEST(generation, EverySettingWorks)
 	};
 	each(&MapSettings::terrain, 5);
 	each(&MapSettings::roughness, 3);
-	each(&MapSettings::shape, 2);
+	each(&MapSettings::shape, 3);
+	each(&MapSettings::climate, 1);
 	each(&MapSettings::variety, 5);
 	each(&MapSettings::sea, 4);
 	each(&MapSettings::sea_sides, SIDES_RANDOM);
@@ -172,6 +182,13 @@ TEST(generation, EverySettingWorks)
 	s = {};
 	s.city_share = 0;
 	all.push_back(s);
+	for (int terrain = 0; terrain < 6; terrain++) {
+		s = {};
+		s.climate = Climate::Arctic;
+		s.terrain = static_cast<TerrainType>(terrain);
+		s.snow_percent = static_cast<uint8_t>(terrain * 20);
+		all.push_back(s);
+	}
 	uint32_t seed = 100;
 	for (const MapSettings &settings : all) {
 		REQUIRE(settings.IsValid());
@@ -206,6 +223,70 @@ static uint64_t Fingerprint(const Land &land)
 	return hash;
 }
 
+TEST(generation, ArcticClimate)
+{
+	MapSettings settings;
+	settings.climate = Climate::Arctic;
+	World w(9, GameMode::Company, {8, 8}, settings);
+	const Land &land = w.GetLand();
+	CheckPlaces(land, settings);
+	int snow = 0, dry = 0;
+	for (int i = 0; i < 200 * 200; i++) {
+		const Vec2 p{(i % 200 + 0.5) * 8192 / 200, (i / 200 + 0.5) * 8192 / 200};
+		if (land.WaterAt(p)) continue;
+		dry++;
+		snow += land.HeightAt(p) > land.SnowLine();
+	}
+	const size_t before = w.Industries().size();
+	w.FoundTowns(PlaceTowns(w));
+	std::map<IndustryKind, int> kinds;
+	for (const Industry &i : w.Industries()) kinds[i.kind]++;
+	for (const auto &[kind, count] : kinds) std::printf("    %d %s\n", count, GetIndustrySpec(kind).name);
+	std::printf("    snow above %.0f m, on %d%% of the land\n", land.SnowLine(), snow * 100 / dry);
+	CHECK(std::abs(snow * 100 / dry - 40) <= 4);
+	CHECK(kinds.size() == 11 && kinds[IndustryKind::GoldBank] == static_cast<int>(w.Industries().size() - before));
+	CHECK(kinds[IndustryKind::GoldBank] * 3 >= land.Plan()->Banks());
+	CHECK(w.News().empty());
+
+	/* Every house fits its place. */
+	size_t wrong = 0, on_snow = 0;
+	for (const auto &[id, h] : w.Houses()) {
+		wrong += (GetHouseSpec(h.type).places & (h.height > land.SnowLine() ? ON_SNOW : BELOW_SNOW)) == 0;
+		on_snow += h.height > land.SnowLine();
+	}
+	CHECK(wrong * 50 <= w.Houses().size());
+	size_t hungry = 0;
+	for (const auto &[id, t] : w.Towns()) hungry += w.NeedsFood(t);
+	std::printf("    %d of %d houses on the snow, %d of %d towns need food\n", static_cast<int>(on_snow), static_cast<int>(w.Houses().size()), static_cast<int>(hungry), static_cast<int>(w.Towns().size()));
+	CHECK(hungry > 0 && hungry < w.Towns().size());
+
+	/* Towns that need food and get none stay as they are. */
+	for (uint32_t i = 0; i < 2 * scale::MONTH; i++) w.Tick();
+	for (const auto &[id, t] : w.Towns()) CHECK(!(w.NeedsFood(t) && t.growing));
+	std::string error;
+	const auto loaded = UnpackWorld(PackWorld(w), error);
+	REQUIRE(loaded != nullptr);
+	CHECK(loaded->Hash() == w.Hash());
+	CHECK(loaded->GetLand().SnowLine() == land.SnowLine());
+}
+
+TEST(generation, OlderMapsStillOpen)
+{
+	/* A saved game for every older MapPlan::VERSION, with the checksum of its land. Add one when the version goes up. */
+	struct OldMap { const char *file; uint64_t checksum; size_t towns, industries, houses; };
+	const OldMap maps[] = {{"map_1001.save", 0x67078BC391B7550Aull, 5, 10, 181}};
+	CHECK(std::size(maps) == MapPlan::VERSION - MapPlan::OLDEST_VERSION);
+	for (const OldMap &map : maps) {
+		std::ifstream file(std::string(TEST_DATA) + map.file, std::ios::binary);
+		const std::vector<uint8_t> data{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+		std::string error;
+		const auto world = UnpackWorld(data, error);
+		REQUIRE(world != nullptr);
+		CHECK(world->GetLand().Checksum() == map.checksum);
+		CHECK(world->Towns().size() == map.towns && world->Industries().size() == map.industries && world->Houses().size() == map.houses);
+	}
+}
+
 TEST(generation, SameSeedSameMap)
 {
 	const Land a(42, {4, 8}, {}), b(42, {4, 8}, {}), other(43, {4, 8}, {});
@@ -217,6 +298,11 @@ TEST(generation, SameSeedSameMap)
 	/* Every computer must make this map. Change the number only together with MapPlan::VERSION. */
 	std::printf("    fingerprint 0x%016llX\n", static_cast<unsigned long long>(Fingerprint(a)));
 	CHECK(Fingerprint(a) == 0xD96882890BF98F4Full);
+	settings = {};
+	settings.climate = Climate::Arctic;
+	const uint64_t arctic = Fingerprint(Land(42, {4, 8}, settings));
+	std::printf("    arctic fingerprint 0x%016llX\n", static_cast<unsigned long long>(arctic));
+	CHECK(arctic == 0x862744FA41D05CD7ull);
 
 	const auto start = std::chrono::steady_clock::now();
 	const auto first = a.MakeBlock(3, 4);

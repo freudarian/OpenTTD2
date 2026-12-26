@@ -10,16 +10,20 @@
 #ifndef RIVERFOLD_SIM_MAP_SETTINGS_H
 #define RIVERFOLD_SIM_MAP_SETTINGS_H
 
+#include <cstddef>
 #include <cstdint>
 
 namespace rf {
 
+/** Kind of land. OpenTTD: landscape. */
+enum class Climate : uint8_t { Temperate, Arctic, End };
+constexpr size_t CLIMATES = static_cast<size_t>(Climate::End);
 /** Height of the highest hills. OpenTTD: terrain type. */
 enum class TerrainType : uint8_t { VeryFlat, Flat, Hilly, Mountainous, Alpine, Custom, End };
 /** Steepness of the land. OpenTTD: smoothness. */
 enum class Roughness : uint8_t { VerySmooth, Smooth, Rough, VeryRough, End };
-/** Is most of the land low or high? OpenTTD: average height. */
-enum class LandShape : uint8_t { Normal, Lowlands, Plateaus, End };
+/** Is most of the land low or high? OpenTTD: average height. Auto is Plateaus in the arctic climate, and otherwise Normal. */
+enum class LandShape : uint8_t { Normal, Lowlands, Plateaus, Auto, End };
 /** How much of the map is sea? */
 enum class SeaLevel : uint8_t { VeryLow, Low, Medium, High, Custom, End };
 enum class RiverAmount : uint8_t { None, Few, Medium, Many, End };
@@ -35,7 +39,7 @@ struct MapSettings {
 	TerrainType terrain = TerrainType::Hilly;
 	uint8_t highest_level = 30;           ///< From 2 to 100 times 8 m, only for TerrainType::Custom.
 	Roughness roughness = Roughness::Smooth;
-	LandShape shape = LandShape::Normal;
+	LandShape shape = LandShape::Auto;
 	uint8_t variety = 3;                  ///< From 0 to 5. With more, regions differ more: lakes, lowland, hills and mountains.
 	SeaLevel sea = SeaLevel::Low;
 	uint8_t sea_percent = 20;             ///< From 2 to 90, only for SeaLevel::Custom.
@@ -50,19 +54,25 @@ struct MapSettings {
 	IndustryAmount industries = IndustryAmount::Normal;
 	uint16_t industry_number = 40;        ///< From 1 to 10000, only for IndustryAmount::Custom.
 	TreeAmount trees = TreeAmount::Normal;
+	Climate climate = Climate::Temperate;
+	uint8_t snow_percent = 40;            ///< Part of the land with snow, from 0 to 100, only for Climate::Arctic.
 
 	bool operator==(const MapSettings &) const = default;
 	/** Are all values in their range? A damaged save may not reach the generator. */
 	bool IsValid() const;
 
-	/** Call a function with each value in a fixed order, to save them and to send them to other players. */
+	/**
+	 * Call a function with each value in a fixed order, to save them and to send them to other players.
+	 * @param version Of the land, as in MapPlan::VERSION. Older ones have fewer values.
+	 */
 	template <typename Tself, typename Tfunc>
-	static void ForEach(Tself &s, Tfunc func)
+	static void ForEach(Tself &s, uint32_t version, Tfunc func)
 	{
 		func(s.terrain); func(s.highest_level); func(s.roughness); func(s.shape); func(s.variety);
 		func(s.sea); func(s.sea_percent); func(s.sea_sides); func(s.rivers);
 		func(s.towns); func(s.town_number); func(s.city_share); func(s.city_size); func(s.town_distance); func(s.town_names);
 		func(s.industries); func(s.industry_number); func(s.trees);
+		if (version >= 1002) { func(s.climate); func(s.snow_percent); }
 	}
 };
 

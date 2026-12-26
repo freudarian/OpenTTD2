@@ -61,7 +61,9 @@ struct Blob {
 class MapPlan {
 public:
 	/** Goes up when the same settings give a different map. Numbers below 1000 belong to the River Bend. */
-	static constexpr uint32_t VERSION = 1001;
+	static constexpr uint32_t VERSION = 1002;
+	/** Since this version, maps with the older settings are still the same. */
+	static constexpr uint32_t OLDEST_VERSION = 1001;
 	static constexpr double CELL = 32;          ///< Metres between two points of the plan.
 	static constexpr double TILE = 16;          ///< One tile of OpenTTD.
 	static constexpr double LEVEL = 8;          ///< One step of height of OpenTTD.
@@ -92,6 +94,12 @@ public:
 	const std::vector<Building> &Buildings() const { return this->buildings; }
 	/** How well does an industry fit here? Nothing when the rules of OpenTTD forbid it. Higher is better. */
 	std::optional<double> SiteScore(IndustryKind kind, Vec2 p) const;
+	/** Snow lies above this height. Infinity when there is none. */
+	double SnowLine() const { return this->snow_line; }
+	/** Banks that open in the towns when these are built, because they need the place of a house. */
+	int Banks() const { return this->banks; }
+	/** In the arctic climate, forests stand on the snow and farms below it. */
+	bool SuitsHeight(IndustryKind kind, double height) const { return kind == IndustryKind::Forest ? height >= this->forest_line : kind != IndustryKind::Farm || height < this->farm_line; }
 	Vec2 Start() const { return this->start; } ///< A good place to begin.
 
 private:
@@ -130,6 +138,9 @@ private:
 	double water_noise = 0; ///< Noise at the coast.
 	double noise_to_level = 1;
 	uint8_t sea_sides = 0;
+	double snow_line = std::numeric_limits<double>::infinity();
+	double forest_line = 0; ///< Forests stand above this in the arctic climate.
+	double farm_line = std::numeric_limits<double>::infinity(); ///< And farms below this.
 	std::vector<float> control;     ///< Heights that the surface follows.
 	std::vector<float> ground;      ///< Height of the surface at each point.
 	std::vector<uint32_t> lake_of;  ///< Twice the number of the lake plus 2, and 1 more for a point on its shore.
@@ -149,6 +160,7 @@ private:
 	std::vector<Claim> claims; ///< Towns and industries.
 	double widest_claim = 0;
 	Vec2 start;
+	int banks = 0;
 	/* Lists for squares of 512 m: what is there? */
 	int buckets_x = 0, buckets_z = 0;
 	std::vector<std::vector<uint32_t>> town_buckets, claim_buckets, industry_buckets;
@@ -176,6 +188,7 @@ private:
 
 	void MakeHills();
 	void LimitSlopes();
+	void FindSnowLine();
 	void MakeRivers();
 	void MeasureWater();
 

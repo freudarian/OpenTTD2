@@ -56,6 +56,10 @@ enum class NewsType : uint8_t {
 	RenewalFailed,      ///< value is 0 for a model that is not for sale, 1 for a train that gets too long, and 2 for a lack of money.
 	TrainInDepot,       ///< It waits there.
 	OrdersNeedWork,     ///< value is 0 when a train has fewer than two places to go to, and 1 when the first order is also the last.
+	UfoLands,           ///< Near item.place.
+	IndustryAttacked,   ///< item.place must be built up again.
+	MineSinks,          ///< The ground under item.place gives way.
+	GameEnds,           ///< The last year is over. item.company did best, with item.value points.
 	FirstBus, FirstTruck, ///< Of item.company, at the stop item.place.
 	RoadVehicleHit,     ///< A train hit item.place. value is the number of people.
 	End

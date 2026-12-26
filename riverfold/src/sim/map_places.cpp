@@ -220,8 +220,9 @@ std::optional<double> MapPlan::SiteScore(IndustryKind kind, Vec2 p) const
 {
 	const IndustryPlacement &rules = GetIndustryPlacement(kind);
 	const double radius = SiteRadius(kind);
-	if (rules.ground == IndustryGround::BigTown || !this->IsInside(p, radius + 40)) return std::nullopt;
+	if (rules.IsInTown() || !this->IsInside(p, radius + 40)) return std::nullopt;
 	const size_t node = this->NodeNear(p);
+	if (!this->SuitsHeight(kind, this->ground[node])) return std::nullopt;
 	if (rules.ground == IndustryGround::MapEdge || rules.ground == IndustryGround::Sea) {
 		const double x = IndustryEdgeDistance(this->width), z = IndustryEdgeDistance(this->depth);
 		if (p.x > x && p.x < this->width - x && p.z > z && p.z < this->depth - z) return std::nullopt;
@@ -231,7 +232,7 @@ std::optional<double> MapPlan::SiteScore(IndustryKind kind, Vec2 p) const
 	this->ForNear(this->industry_buckets, p, placement::CONFLICT_DISTANCE, [&](uint32_t i) {
 		const IndustrySite &other = this->industries[i];
 		const Vec2 d = other.pos - p;
-		if ((other.kind == rules.conflicts[0] || other.kind == rules.conflicts[1]) && std::max(std::abs(d.x), std::abs(d.z)) <= placement::CONFLICT_DISTANCE) conflict = true;
+		if (std::find(rules.conflicts.begin(), rules.conflicts.end(), other.kind) != rules.conflicts.end() && std::max(std::abs(d.x), std::abs(d.z)) <= placement::CONFLICT_DISTANCE) conflict = true;
 	});
 	if (conflict) return std::nullopt;
 
@@ -252,7 +253,7 @@ std::optional<double> MapPlan::SiteScore(IndustryKind kind, Vec2 p) const
 		return -above / 14;
 	}
 	const double water = this->to_water[node];
-	const bool hilly = kind == IndustryKind::CoalMine || kind == IndustryKind::IronOreMine;
+	const bool hilly = kind == IndustryKind::CoalMine || kind == IndustryKind::IronOreMine || kind == IndustryKind::GoldMine;
 	const bool rural = hilly || kind == IndustryKind::Forest || kind == IndustryKind::OilWells;
 	const double slope = this->Slope(node);
 	if (water < radius + 8 || slope > (rural ? 0.2 : 0.13)) return std::nullopt;
@@ -269,7 +270,8 @@ std::optional<double> MapPlan::SiteScore(IndustryKind kind, Vec2 p) const
 	double score = flat;
 	switch (kind) {
 		case IndustryKind::CoalMine:
-		case IndustryKind::IronOreMine: {
+		case IndustryKind::IronOreMine:
+		case IndustryKind::GoldMine: {
 			/* At the foot of a hill, and high up. */
 			double highest_near = 0;
 			for (int i = 0; i < 12; i++) highest_near = std::max<double>(highest_near, this->ground[this->NodeNear(p + FromHeading(i * PI / 6) * 260)]);
@@ -279,12 +281,29 @@ std::optional<double> MapPlan::SiteScore(IndustryKind kind, Vec2 p) const
 		case IndustryKind::PowerStation: score += 1.2 * Smooth(900, 80, water) + 0.3 * Smooth(3000, 500, town); break;
 		case IndustryKind::OilRefinery: score += 1.5 * (this->IsNearSea(p, 500) ? 1 : 0) + Smooth(900, 80, water); break;
 		case IndustryKind::Factory:
+		case IndustryKind::FoodPlant:
+		case IndustryKind::PrintingWorks:
 		case IndustryKind::SteelMill: score += Smooth(2500, 400, town) + 0.6 * Smooth(1200, 100, water) + this->FlatShare(p, 160, LEVEL * 0.8); break;
 		case IndustryKind::Farm: {
 			const double fields = this->FlatShare(p, 230, LEVEL * 1.8);
 			int free = 0;
 			for (int i = 0; i < 12; i++) free += !this->IsClaimed(p + FromHeading(i * PI / 6) * 170, 40);
 			if (fields < 0.65 || free < 8) return std::nullopt;
+			if (this->settings.climate == Climate::Arctic) {
+				/* The fields must also stay below the snow, and out of the water. */
+				int low = 0;
+				for (int i = 0; i < 24; i++) {
+					const Vec2 field = p + FromHeading(i * PI / 12) * (i % 2 == 0 ? 220 : 380);
+					if (!this->IsInside(field, 70)) continue;
+					const size_t at = this->NodeNear(field);
+					low += this->ground[at] < this->farm_line && this->to_water[at] > 30 && this->Slope(at) < 0.22 && !this->IsClaimed(field, 45);
+				}
+				if (low < 14) return std::nullopt;
+				score += 0.08 * low;
+				for (const IndustrySite &other : this->industries) {
+					if (other.kind == IndustryKind::Farm) score -= 2 * (1 - Smooth(500, 1100, Distance(other.pos, p)));
+				}
+			}
 			score += 3 * fields - Smooth(30, 120, above) + 0.5 * Smooth(250, 700, town);
 			break;
 		}
@@ -293,7 +312,8 @@ std::optional<double> MapPlan::SiteScore(IndustryKind kind, Vec2 p) const
 			score += Smooth(8, 60, above) + Smooth(300, 1200, town) + 0.6 * this->WoodNoise(p);
 			break;
 		}
-		case IndustryKind::Sawmill: {
+		case IndustryKind::Sawmill:
+		case IndustryKind::PaperMill: {
 			/* Not beside a forest, but not too far either. */
 			double forest = 1e9;
 			this->ForNear(this->industry_buckets, p, 4000, [&](uint32_t i) {
@@ -373,18 +393,21 @@ void MapPlan::PlaceIndustries()
 	double all_chances = 0;
 	for (size_t i = 0; i < INDUSTRY_KINDS; i++) {
 		const IndustryPlacement &rules = GetIndustryPlacement(static_cast<IndustryKind>(i));
-		chances[i] = rules.map_chance * (rules.ground == IndustryGround::MapEdge ? coast : this->PerBlock4km());
+		chances[i] = rules.map_chance[static_cast<size_t>(this->settings.climate)] * (rules.ground == IndustryGround::MapEdge ? coast : this->PerBlock4km());
 		all_chances += chances[i];
 	}
 	size_t dry = 0;
 	for (size_t i = 0; i < this->ground.size(); i++) dry += !this->IsWetNode(i);
 	const double land_share = custom ? 1 : std::min(1.0, static_cast<double>(dry) / static_cast<double>(this->ground.size()) * 1.08);
 
-	/* Temperate rigs and banks only open during the game, so everything stands on land. */
+	/* Temperate rigs and banks only open during the game, and arctic banks when the towns are built. So everything stands on land. */
 	std::vector<std::vector<uint32_t>> towns_with(INDUSTRY_KINDS);
 	int total = static_cast<int>(number * land_share);
 	/* One of each, whatever the chances say. Forests come before sawmills. */
-	for (IndustryKind kind : {IndustryKind::Forest, IndustryKind::CoalMine, IndustryKind::PowerStation, IndustryKind::Sawmill, IndustryKind::Farm, IndustryKind::IronOreMine, IndustryKind::SteelMill, IndustryKind::Factory, IndustryKind::OilWells, IndustryKind::OilRefinery}) {
+	const bool arctic = this->settings.climate == Climate::Arctic;
+	this->banks = arctic ? 1 : 0;
+	for (IndustryKind kind : arctic ? std::vector{IndustryKind::Forest, IndustryKind::Farm, IndustryKind::CoalMine, IndustryKind::PowerStation, IndustryKind::PaperMill, IndustryKind::PrintingWorks, IndustryKind::FoodPlant, IndustryKind::GoldMine, IndustryKind::OilWells, IndustryKind::OilRefinery}
+			: std::vector{IndustryKind::Forest, IndustryKind::CoalMine, IndustryKind::PowerStation, IndustryKind::Sawmill, IndustryKind::Farm, IndustryKind::IronOreMine, IndustryKind::SteelMill, IndustryKind::Factory, IndustryKind::OilWells, IndustryKind::OilRefinery}) {
 		this->PlaceIndustry(kind, dice, true, towns_with);
 		total--;
 	}
@@ -397,8 +420,13 @@ void MapPlan::PlaceIndustries()
 			kind = static_cast<IndustryKind>(i);
 			break;
 		}
-		this->PlaceIndustry(kind, dice, false, towns_with);
+		if (kind == IndustryKind::GoldBank) {
+			this->banks++;
+		} else {
+			this->PlaceIndustry(kind, dice, false, towns_with);
+		}
 	}
+	this->banks = std::min(this->banks, static_cast<int>(this->towns.size()));
 
 	/* The player starts at a town with a lot to do around it. */
 	double best = -INFINITY;
@@ -409,7 +437,7 @@ void MapPlan::PlaceIndustries()
 		});
 		const auto both = [&](IndustryKind a, IndustryKind b) { return has[static_cast<size_t>(a)] && has[static_cast<size_t>(b)] ? 1.0 : 0.0; };
 		const double edge = std::min({town.centre.x, town.centre.z, this->width - town.centre.x, this->depth - town.centre.z});
-		const double score = 2 * both(IndustryKind::CoalMine, IndustryKind::PowerStation) + both(IndustryKind::Forest, IndustryKind::Sawmill) + both(IndustryKind::Farm, IndustryKind::Factory)
+		const double score = 2 * both(IndustryKind::CoalMine, IndustryKind::PowerStation) + both(IndustryKind::Forest, arctic ? IndustryKind::PaperMill : IndustryKind::Sawmill) + both(IndustryKind::Farm, arctic ? IndustryKind::FoodPlant : IndustryKind::Factory)
 			+ Smooth(0, 3000, town.people) + 1.5 * Smooth(0, 1500, edge);
 		if (score <= best) continue;
 		best = score;
@@ -451,7 +479,9 @@ void MapPlan::PlaceFields()
 		Dice dice(this->seed, static_cast<int>(farm.pos.x), static_cast<int>(farm.pos.z), 24);
 		const Blob land = this->MakeBlob(dice, farm.pos, dice.Between(520, 760));
 		const Vec2 along = FromHeading(farm.heading), left = LeftOf(along);
-		const double wide = dice.Between(66, 108), deep = dice.Between(66, 108);
+		/* Arctic fields are larger, but the snow leaves them less room. */
+		const double larger = this->settings.climate == Climate::Arctic ? 1.2 : 1;
+		const double wide = dice.Between(66, 108) * larger, deep = dice.Between(66, 108) * larger;
 		constexpr int REACH = 5;
 		std::array<std::array<Vec2, 2 * REACH + 2>, 2 * REACH + 2> corners;
 		for (int j = 0; j < 2 * REACH + 2; j++) {
@@ -474,8 +504,8 @@ void MapPlan::PlaceFields()
 					Field field;
 					field.industry = number;
 					field.crop = crop;
-					field.fence = fence;
-					bool good = !this->IsClaimed(middle, 45, number) && this->Slope(this->NodeNear(middle)) < steepest && this->to_water[this->NodeNear(middle)] > 30;
+					field.fence = this->settings.climate == Climate::Arctic ? 3 : fence;
+					bool good = this->ground[this->NodeNear(middle)] < this->farm_line && !this->IsClaimed(middle, 45, number) && this->Slope(this->NodeNear(middle)) < steepest && this->to_water[this->NodeNear(middle)] > 30;
 					for (size_t k = 0; k < 4 && good; k++) {
 						/* Paths of 5 m between the fields. */
 						const Vec2 corner = square[k] + (middle - square[k]) * (3.5 / Distance(middle, square[k]));
@@ -484,10 +514,10 @@ void MapPlan::PlaceFields()
 						good = this->to_water[node] > 18 && this->ToWater((square[k] + square[(k + 1) % 4]) * 0.5) > 14 && this->Slope(node) < steepest * 1.3 && Distance(corner, farm.pos) > farm.radius * 0.7 && !this->IsClaimed(corner, 4, number);
 					}
 					if (!good || (i == REACH && j == REACH)) continue;
-					this->ForNear(centres, middle, 170, [&](uint32_t f) {
+					this->ForNear(centres, middle, 170 * larger, [&](uint32_t f) {
 						const Field &other = this->fields[f];
 						const Vec2 centre = (other.corners[0] + other.corners[1] + other.corners[2] + other.corners[3]) * 0.25;
-						if (Distance(centre, middle) < (other.industry == number ? 30 : 155)) good = false;
+						if (Distance(centre, middle) < (other.industry == number ? 30 : 155 * larger)) good = false;
 					});
 					/* Not over a small river. */
 					for (size_t k = 0; k < 4 && good; k++) good = !this->At(field.corners[k]).IsWet() && !this->At((field.corners[k] + field.corners[(k + 1) % 4]) * 0.5).IsWet() && !this->At((field.corners[k] + middle) * 0.5).IsWet();
@@ -654,6 +684,8 @@ double MapPlan::Wood(Vec2 p) const
 	/* More trees on higher land, as in OpenTTD, and few on the highest tops. */
 	const double above = this->ground[this->NodeNear(p)] - WATER;
 	double wood = this->WoodNoise(p) - LESS[static_cast<size_t>(this->settings.trees)] + 0.35 * Smooth(15, 70, above) - 0.9 * Smooth(230, 330, above);
+	/* There are more trees on the snow. */
+	if (this->settings.trees != TreeAmount::None) wood += 0.25 * Smooth(-8, 24, above + WATER - this->snow_line);
 	const auto [first, last] = this->ItemsAt(this->block_woods, p);
 	for (const uint32_t *i = first; i != last; i++) {
 		const double reach = this->woods[*i].Reach(p);
@@ -695,6 +727,8 @@ std::vector<Tree> MapPlan::TreesIn(int bx, int bz) const
 				if (this->woods[*w].Reach(p) < 1 && pick < 0.8) kind = this->wood_kinds[*w];
 			}
 		}
+		/* Needle trees, but some others grow low in the valleys. */
+		if (this->settings.climate == Climate::Arctic && (kind != 0 || here.height > this->snow_line) && pick < Smooth(this->snow_line - 45, this->snow_line - 5, here.height) + 0.55) kind = chance * 7919 - std::floor(chance * 7919) < Smooth(this->snow_line - 20, this->snow_line + 20, here.height) * 0.8 + 0.1 ? 4 : 3;
 		trees.push_back({p, static_cast<float>(tree_size), kind});
 	}
 	return trees;

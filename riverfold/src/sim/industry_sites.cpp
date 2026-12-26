@@ -101,13 +101,41 @@ static const SiteLayout &GetLayout(IndustryKind kind)
 			{Tank, "tank", {6, 34}, {7, 7}, 7},
 		}},
 		{"Bank", {
-			{Bank, "building", {0, 0}, {10, 8}, 15},
+			{Bank, "building", {0, 0}, {8, 7}, 15},
 		}},
 		{"Iron Ore Mine", {
 			{Headframe, "headframe", {0, 0}, {6, 5}, 24},
 			{Hall, "crusher", {28, 0}, {13, 8}, 15},
 			{Heap, "ore heap", {24, 32}, {15, 12}, 8},
 			{Shed, "workshop", {-22, 12}, {8, 6}, 6},
+		}},
+		{"Food Processing Plant", {
+			{Hall, "hall", {0, 0}, {24, 11}, 11},
+			{Silo, "silo", {-31, 2}, {4, 4}, 18},
+			{Silo, "second silo", {-31, 13}, {4, 4}, 18},
+			{Warehouse, "cold store", {2, 28}, {18, 9}, 9},
+			{Chimney, "chimney", {31, 6}, {1.5, 1.5}, 28},
+		}},
+		{"Paper Mill", {
+			{Hall, "paper hall", {0, 0}, {30, 10}, 13},
+			{Tank, "pulp tank", {-24, 23}, {8, 8}, 12},
+			{Chimney, "chimney", {-6, 20}, {2.5, 2.5}, 46},
+			{LogPile, "log pile", {18, 24}, {14, 6}, 5},
+			{Warehouse, "warehouse", {42, 6}, {8, 13}, 8},
+		}},
+		{"Printing Works", {
+			{Hall, "printing hall", {0, 0}, {22, 12}, 11},
+			{Warehouse, "paper store", {-34, 4}, {9, 12}, 8},
+			{Shed, "office", {0, 24}, {12, 6}, 9},
+		}},
+		{"Gold Mine", {
+			{Headframe, "headframe", {0, 0}, {5, 5}, 20},
+			{Shed, "winding house", {-20, 0}, {7, 5}, 6},
+			{Hall, "stamp mill", {24, 4}, {11, 7}, 13},
+			{Heap, "rock heap", {6, 28}, {13, 10}, 6},
+		}},
+		{"Bank", {
+			{Bank, "building", {0, 0}, {8, 7}, 15},
 		}},
 	};
 	static_assert(std::size(layouts) == INDUSTRY_KINDS);

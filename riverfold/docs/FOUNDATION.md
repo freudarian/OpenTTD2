@@ -99,10 +99,13 @@ Players choose 2, 4, 8, 16 or 32 km for each side. The default is 8 km. OpenTTD 
 
 `Land` can make two kinds of map. `Land(seed, size)` is the River Bend, for older saves and the lessons. `Land(seed, size, MapSettings)` is a new map by the rules of OpenTTD. The settings are those of OpenTTD's window for a new world: height, roughness, sea, rivers, towns, industries, trees and more. They are in the save, after the size.
 
-- `MapPlan` looks at the whole map once, with a point every 32 m: 20 ms for 2 km and about 1.2 s for 32 km on one processor core. The streets and houses of all towns then take about 1 s for 8 km and 17 s for 32 km. Heights between the points follow from the plan and a place, so blocks are still made when somebody needs them, in about 0.3 ms.
+- `MapPlan` looks at the whole map once, with a point every 32 m: 20 ms for 2 km and about 1.2 s for 32 km on one processor core. The streets and houses of all towns then take about 0.5 s for 8 km and 7 s for 32 km on four cores. Heights between the points follow from the plan and a place, so blocks are still made when somebody needs them, in about 0.3 ms.
 - `Land::WaterAt()` gives the height of water. The sea is at `WATER_LEVEL`. Lakes are higher and flat, and rivers go down to the sea.
 - `Land::Towns()`, `Industries()` and `Fields()` tell what is where. `Land::CoverAt()` tells what the ground looks like.
 - `riverfold_map FILE.ppm seed=5 width=8 terrain=3` draws a map as a picture.
+- `MapSettings::climate` chooses the temperate or the arctic climate. In the arctic one, `Land::SnowLine()` is the height above which `snow_percent` of the land has snow, and `Land::SnowAt()` tells how much snow lies at a place. Forests stand above the line and farms below it. Trees of kind 3 (pine) and 4 (spruce) only grow there. `IndustryPlacement` has the chances of each industry for each climate, and `HouseSpec::places` tells where a house can stand.
+- Towns on the snow with more than 90 people only grow in a month after food arrived (`World::NeedsFood`). Whoever delivers cargo to houses must add food to `Town::food`.
+- Gold banks need a house in a town, so `World::FoundTowns` opens them after the towns are built.
 - `MapPlan::VERSION` must go up when the same settings give another map. The `generation` test has a fingerprint that fails then.
 
 ### River Bend
@@ -156,4 +159,15 @@ The icons in `src/app/icons.cpp` are new drawings, made by the game for the pixe
 - A vehicle is at a distance along a lane (`RoadLane`: a road and a direction), and keeps the lanes behind and ahead of it. `PoseOf` gives the place of its axles, also in a turn, while it overtakes and in the door of a depot.
 - Stops and road depots are facilities that hold on to a road. When a road is cut or joined, `World::FollowRoads` moves them and the vehicles along, so nobody notices.
 - `World::CrossingStates` follows the trains. A crossing closes 10 seconds before a train arrives. A vehicle that stands on it is hit.
+- Houses take passengers, mail, goods and food. Food counts for the town of the station (`Facility::town`), and towns on the snow need it to grow.
 - Bus stops only take passengers, and truck stops everything else. Both sides of the road are served.
+
+## Disasters, land and signs
+
+- `disaster.h` has the visitors: airships, UFOs, aircraft that attack an industry, and submarines. The years, times and speeds follow `src/disaster_vehicle.cpp` of OpenTTD, and so does the setting, which is off at first. The game draws what is in `World::Visitors()`.
+- An airship would crash on an airport, and a small UFO would chase a bus or a truck. Both wait until those exist.
+- `World::DestroyGround` takes away tracks, houses and trees in a box. A track with a train on it stays, and so do stations, depots, bridges, tunnels and roads.
+- A new industry takes 12 periods to build, and so does one that was attacked. Until then, no cargo leaves it (`Industry::unfinished`).
+- Companies buy land in squares of 16 m (`World::Plots()`). Nobody else, and no town or new industry, can build on the ground there. Bridges and tunnels may cross it. Unlike in OpenTTD, the land stays theirs when they build on it.
+- With `GameSettings::costly_networks`, each piece of track, road and station costs more when a company has more of them, as in OpenTTD. `World::GetNetworkCosts` gives the parts.
+- When the year `GameSettings::end_year` begins, the best company makes the news. `World::Ranking` and `PerformanceTitle` are for the list of high scores. The game goes on.

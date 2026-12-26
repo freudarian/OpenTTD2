@@ -355,3 +355,52 @@ TEST(traffic, WreckOnTheCrossing)
 	for (uint32_t i = 0; i <= rules::WRECK_TICKS; i++) w.Tick();
 	CHECK(!w.RoadVehicles().contains(victim));
 }
+
+TEST(traffic, FoodForTheMountains)
+{
+	MapSettings settings;
+	settings.climate = Climate::Arctic;
+	settings.snow_percent = 80;
+	World w(11, GameMode::Creative, {4, 4}, settings);
+	w.FoundTowns(PlaceTowns(w));
+	/* A town on the snow that is hungry, with room for two stops and a depot. */
+	for (const auto &[id, t] : w.Towns()) {
+		if (!w.NeedsFood(t)) continue;
+		std::vector<FacilityDraft> stops;
+		for (const auto &[road, r] : w.Roads().Roads()) {
+			const FacilityDraft draft{FacilityKind::TruckStop, INVALID_ID, r.Length() / 2, 1, road};
+			const FacilityPlan plan = PlanFacility(w, draft, 1);
+			if (r.town == id && plan.error.empty()) stops.push_back(draft);
+		}
+		auto takes_food = [&w](const FacilityDraft &d) { return w.Consumes(PlanFacility(w, d, 1).facility, CargoType::Food); };
+		const auto shop = std::find_if(stops.begin(), stops.end(), takes_food);
+		if (shop == stops.end() || stops.size() < 2) continue;
+		Line l;
+		l.second = Do(w, BuildFacility{*shop}).id;
+		l.first = Do(w, BuildFacility{shop == stops.begin() ? stops.back() : stops.front()}).id;
+		for (const auto &[road, r] : w.Roads().Roads()) {
+			for (double at = 10; r.town == id && at < r.Length() - 10 && l.depot == INVALID_ID; at += 10) {
+				const FacilityDraft draft{FacilityKind::RoadDepot, INVALID_ID, at, 1, road};
+				if (PlanFacility(w, draft, 1).error.empty()) l.depot = Do(w, BuildFacility{draft}).id;
+			}
+		}
+		if (l.first == INVALID_ID || l.second == INVALID_ID || l.depot == INVALID_ID) continue;
+		CHECK(w.Facilities().at(l.second).town == id);
+		/* Food from elsewhere waits at the first stop. */
+		const CommandResult bought = Do(w, BuyRoadVehicle{l.depot, VehicleKind::FoodTruck1});
+		REQUIRE(bought.Succeeded());
+		CHECK(Do(w, SetOrders{bought.id, {{l.first, OrderLoad::IfPossible, OrderUnload::None}, {l.second, OrderLoad::None}}}).Succeeded());
+		CHECK(Do(w, SetTrainRunning{bought.id, true}).Succeeded());
+		for (int i = 0; i < 3 * static_cast<int>(scale::MONTH) && t.last_food == 0; i++) {
+			StationCargo &c = MechanicsAccess::Facilities(w).at(l.first).Cargo(CargoType::Food);
+			if (c.packets.empty()) c.packets.push_back({CargoType::Food, 20, l.first, w.Facilities().at(l.first).pos});
+			CHECK(!t.growing);
+			w.Tick();
+		}
+		std::printf("    %s, %u people, got %u t of food and grows: %d\n", t.name.c_str(), t.population, t.last_food, t.growing);
+		CHECK(t.last_food > 0);
+		CHECK(t.growing);
+		return;
+	}
+	CHECK(false); // No such town.
+}

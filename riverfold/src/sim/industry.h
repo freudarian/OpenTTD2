@@ -82,6 +82,7 @@ struct IndustryStore {
 /** A business with its own stock. */
 struct Industry {
 	static constexpr uint8_t LOWEST_LEVEL = 4, NORMAL_LEVEL = 16, HIGHEST_LEVEL = 128;
+	static constexpr uint8_t BUILDING_PERIODS = 12; ///< To build one, or to build it again after an attack.
 
 	IndustryKind kind = IndustryKind::Farm;
 	uint32_t building = 0; ///< The main one, in World::Buildings().
@@ -90,6 +91,7 @@ struct Industry {
 	bool working = false;
 	std::vector<uint32_t> buildings; ///< All of them, in World::Buildings().
 	Vec2 pos;                 ///< Of the main building. Stays the same after closing.
+	uint8_t unfinished = 0;   ///< Periods of rules::INDUSTRY_TICKS until it is built. Carts only come after that.
 	uint8_t level = NORMAL_LEVEL; ///< Of the production, with EconomyKind::Original.
 	bool closing = false;     ///< It has announced that it closes next month.
 	bool closed = false;      ///< It is gone. The place in the list stays, so that numbers keep their meaning.
@@ -121,11 +123,14 @@ struct IndustryPlanner {
 	std::array<Kind, INDUSTRY_KINDS> kinds;
 };
 
+/** The village or town that an industry is named after. Farms and other industries don't count. */
+std::string NameOfPlace(const World &world, Vec2 pos);
+
 /** Why a single building cannot stand here. Empty when it can. */
-std::string CheckBuildingSite(const World &world, const Building &building);
+std::string CheckBuildingSite(const World &world, const Building &building, uint8_t company = 0);
 
 /** Why an industry cannot stand here. Empty when it can. */
-std::string CheckIndustrySite(const World &world, IndustryKind kind, Vec2 pos, double heading);
+std::string CheckIndustrySite(const World &world, IndustryKind kind, Vec2 pos, double heading, uint8_t company = 0);
 
 /** What it costs a company to found an industry, or to look for a place. */
 int64_t IndustryPrice(const World &world, IndustryKind kind);

@@ -142,6 +142,44 @@ void Terrain::Revert(const std::vector<TerrainChange> &changes)
 	for (const TerrainChange &c : changes) this->SetRaw(c.index, c.before);
 }
 
+std::vector<Terrain::ChangedBlock> Terrain::TakeChanges(const Terrain &original)
+{
+	std::vector<ChangedBlock> changes;
+	for (auto it = this->originals.begin(); it != this->originals.end();) {
+		std::shared_ptr<LandBlock> &block = this->blocks[it->first];
+		const bool changed_before = original.originals.contains(it->first);
+		if (changed_before && block == original.blocks[it->first]) {
+			it++;
+			continue;
+		}
+		this->Touch(static_cast<int>(it->first % static_cast<uint32_t>(this->BlocksX())) * CHUNK_CELLS, static_cast<int>(it->first / static_cast<uint32_t>(this->BlocksX())) * CHUNK_CELLS);
+		changes.push_back({it->first, changed_before ? original.blocks[it->first] : it->second, std::move(block)});
+		block = changed_before ? original.blocks[it->first] : nullptr;
+		it = changed_before ? std::next(it) : this->originals.erase(it);
+	}
+	return changes;
+}
+
+void Terrain::Merge(std::vector<ChangedBlock> changes)
+{
+	for (ChangedBlock &c : changes) {
+		const int x0 = static_cast<int>(c.block % static_cast<uint32_t>(this->BlocksX())) * CHUNK_CELLS, z0 = static_cast<int>(c.block / static_cast<uint32_t>(this->BlocksX())) * CHUNK_CELLS;
+		if (this->originals.contains(c.block)) {
+			for (int i = 0; i < CHUNK_CELLS * CHUNK_CELLS; i++) {
+				if (c.after->heights[i] != c.before->heights[i]) this->SetRaw(this->Index(x0 + i % CHUNK_CELLS, z0 + i / CHUNK_CELLS), c.after->heights[i]);
+			}
+			continue;
+		}
+		/* Nothing changed here before, so the whole block can be used. */
+		if (this->blocks[c.block] != nullptr) std::erase(this->order, c.block);
+		this->originals.emplace(c.block, std::move(c.before));
+		this->blocks[c.block] = std::move(c.after);
+		for (int corner = 0; corner < 4; corner++) {
+			this->Touch(std::min(x0 + corner % 2 * (CHUNK_CELLS - 1), this->samples_x - 1), std::min(z0 + corner / 2 * (CHUNK_CELLS - 1), this->samples_z - 1));
+		}
+	}
+}
+
 std::vector<TerrainChange> Terrain::Changes() const
 {
 	std::vector<TerrainChange> changes;
