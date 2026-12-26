@@ -26,7 +26,7 @@ Riverfold itself is available under the GNU General Public License version 2, li
 | Months and running costs | Adapted: a month is one minute | Costs must be visible within a short session | `economy` |
 | News (`src/news_gui.cpp`) | Adapted: the same groups and ages, links to a train, station, industry or company, and no news about things that are gone. The texts are new | A click on the news must always lead somewhere | `mechanics`, and the playthrough |
 | Levelling for stations (autoslope and foundations, `src/autoslope.h`) | Adapted: a platform on a climb of up to 3% is levelled to 1% or less, with ramps of up to 4% beside it | Track is not on tiles, so the rails and the earth change together | `level` checks the rails, the ground, joints, undo and a loaded save |
-| Station ratings (`UpdateStationRating`, `MoveGoodsToStation`, `src/station_cmd.cpp`) | Adapted: the same points, steps, sharing and losses. Statues and ships come later | Good service must pay off. A period is 100 steps instead of 185 ticks, as for the age of cargo | `economy` checks the points, and a farm that loses its train |
+| Station ratings (`UpdateStationRating`, `MoveGoodsToStation`, `src/station_cmd.cpp`) | Adapted: the same points, steps, sharing and losses, also the longer patience for ships | Good service must pay off. A period is 100 steps instead of 185 ticks, as for the age of cargo | `economy` checks the points, and a farm that loses its train |
 | Kinds of cargo (`src/table/cargo_const.h`) | Adapted: `src/sim/cargo.h` has the same payments, weights and effects on towns | Passengers, mail and goods work the same way as grain | `income`, `economy` |
 | Industries (`src/table/build_industry.h`) | Adapted: `GetIndustrySpec` is a table of what each kind makes and uses | A new industry is one row. The mill turns grain into food, which towns will want | `economy` counts grain and food |
 | Finding a way (YAPF, `src/pathfinder/yapf`) | Adapted in `src/sim/movement.cpp`: the cheapest way, with the same extra costs for stations, busy track, slopes and path signals from behind | Trains must choose by themselves, on tracks of any shape | `rail`, and the playthrough |
@@ -37,6 +37,9 @@ Riverfold itself is available under the GNU General Public License version 2, li
 | Rivers and lakes (`CreateRivers`, `src/landscape.cpp`) | Adapted: as many springs and the same lengths, but the way down is worked out for the whole map at once | Water must flow down to a sea or lake everywhere, also on land without steps | `generation` follows each river, and looks for water that stands higher than the land beside it |
 | Places for towns (`GenerateTowns`, `src/town_cmd.cpp`) | Adapted: the same numbers, distances and cities. New: hamlets, a few very large cities, and a preference for flat land near water | Larger differences between towns | `generation` |
 | Names of towns (`src/townname.cpp`, `src/table/townname.h`) | Adapted in `src/sim/town_names.cpp`: 20 of the 21 styles, straight from the tables of OpenTTD. The names of the original game are left out | Every language that players know | `generation` |
+| Lists of towns (`LoadTownData`, `src/genworld.cpp`) | Adapted in `src/sim/town_list.cpp`: the same files, see `docs/importing_town_data.md` of OpenTTD. New: the towns come before industries and woods, turn along with a picture, and get no company of random towns | A real region needs its real towns | `generation` grows two towns to their number of people |
+| Original and flat land (`GenerateTerrain`, `src/landscape.cpp`, `FlatEmptyWorld`) | Adapted: the same numbers of hills for each climate and sea level. OpenTTD takes the shapes from its graphics, and here dice draw them | Another look for new maps, and flat land to build on | `generation` |
+| Wide rivers (`YapfBuildRiver`, `src/pathfinder/yapf/yapf_river_builder.cpp`) | Adapted: a river to the sea gets up to 50 m wide with its length. New: it is level between short falls | Ships need deep and level water | `generation` measures 24 km of maps |
 | Places for industries (`GenerateIndustries`, `src/industry_cmd.cpp`) | Adapted: the same numbers, chances and forbidden neighbours. New: out of a few possible places, the best one | Mines belong at hills, power stations near water, farms on gentle land | `generation` |
 | Fields and trees (`PlantFarmField`, `src/tree_cmd.cpp`) | Adapted: fields with straight sides at any angle, woods with curved edges, and more trees in the hills | A farm needs farmland, and a forester needs a forest | `generation` counts both |
 | Fields that change (`PlantRandomFarmField`, `TileLoop_Clear`) | Adapted in `src/sim/fields.cpp`: the same times and chances, for whole fields. Clearing one costs as much as in OpenTTD | A farm must look alive, and a track over farmland has a price | `mechanics` ripens fields and closes a farm |
@@ -50,6 +53,9 @@ Riverfold itself is available under the GNU General Public License version 2, li
 | Houses (`src/table/town_land.h`) | Adapted: people, mail, years, zones and acceptance are the same, and sizes and names are new | These numbers balance the game | `town` |
 | Buses and trucks (`src/roadveh_cmd.cpp`, `src/table/engines.h`) | Adapted in `src/sim/road_vehicle.cpp`: queues, overtaking, giving way, breakdowns and accidents at level crossings. The numbers of the models are the same, and the names are new | Vehicles move freely along curved streets, so distances take the place of tiles | `traffic` checks that no two vehicles are in the same place |
 | Finding a way on roads (`src/pathfinder/yapf/yapf_road.cpp`) | Adapted: the cheapest way, with the same extra costs for curves, slopes, crossings and stops on the way | Drivers must choose by themselves | `traffic` |
+| Ships, docks, ship depots and buoys (`src/ship_cmd.cpp`, `CmdBuildDock`, `src/table/engines.h`) | Adapted in `src/sim/ship.cpp` and `src/sim/dock.cpp`: orders, buoys, refits, services and fewer breakdowns than on land. The numbers of the models are the same, and the names are new. Docks at oil rigs belong to the company that builds them | Ships turn and sail in any direction | `ship` |
+| Finding a way over water (`src/pathfinder/water_regions.cpp`, `yapf_ship.cpp`) | Adapted in `src/sim/water.cpp`: first over blocks of 16 by 16 squares, then over squares of 16 m, and then in straight lines with round corners | A way over a large map must be found within one step | `ship` compares with the shortest way, and measures the time |
+| Canals, locks and aqueducts (`src/water_cmd.cpp`) | Replaced by free curves in `src/sim/canal.cpp`. The planner chooses the height of the water, the locks and the aqueducts so that they cost the least. A lock lifts ships by up to 8 m, one level of OpenTTD | A canal must follow the land without single tiles | `ship` sails over a hill |
 
 No code in Riverfold calls into the OpenTTD program, and no graphics, sounds or town names of the original game are used. The tables with town names come from OpenTTD, and are under the same licence as Riverfold. All models, textures and texts are made by the code in `src/app`.
 
@@ -81,10 +87,20 @@ OpenTTD measures the paid distance in tiles along both axes, so a diagonal trip 
 
 ## Multiplayer
 
-The network is not built yet. It will come after milestone 3, first with a company for each player, and then with several players in one company. The world is ready for it:
+`src/net` has the server and the clients, adapted from `src/network` of OpenTTD. It works on Windows and Linux and has no graphics. The windows for it are not made yet.
 
-- Every change goes through `World::Execute(command, company)`, so computers only have to exchange commands, as in OpenTTD.
-- `World::Hash()` shows whether two computers still have the same world. The `economy` tests compare three worlds: one that uses newer processor instructions, one that does not, and one that joins later from a saved game.
+- Every change goes through `World::Execute(command, company)` or `World::Tick()`. Clients ask the server for a command. The server puts everything in order and sends each frame, 20 times per second. A frame has the commands and one step, and everybody does the same.
+- `World::QuickHash()` is compared every 100 frames, and `World::Hash()` when `ServerSettings::full_check_every` is set. When a client differs, it gets the world again. OpenTTD sends such a player away, and here that only happens after the third time.
+- Somebody can join a running game. The server pauses, sends the saved game, and goes on when the client has loaded it. Nobody can undo what was built before that moment, because a saved game does not have that.
+- New players watch first. With `Client::MoveTo()` they join a company or start one. Several players can share a company, and a company can have a password. Passwords of companies are not in the saved game.
+- Only the host changes settings and the names of towns and models.
+- The first messages exchange keys (X25519, with the password of the game in the mix), and everything after that is encrypted. The code is `src/3rdparty/monocypher` of OpenTTD.
+- The network sends the members of each command struct by itself (`src/net/bytes.h`). A new command only has to be a plain struct in `Command`. An enum in it needs `End` as its last value, or a line in `protocol.h`. If a command changes and `SAVE_VERSION` does not, raise `PROTOCOL`.
+- In the game: call `Server::Step()` or `Client::Step()` 20 times per second instead of `World::Tick()`, `Execute()` of the server or client instead of that of the world, and show what `TakeEvents()` returns. After `EventKind::NewWorld`, `Client::GetWorld()` is another object.
+- `riverfold_server port=3969 name=... password=...` is a server without a screen. It keeps the game in `server.save`.
+- All players need the same program. Windows and Linux together are not tested. On Linux, the tests give the same worlds with GCC and with Clang, which work out the parts of an expression in another order. So take only one random number in each expression, and give a sort a complete order.
+- The server can close companies that nobody plays for (`ServerSettings::clean_after` and `clean_empty_after`), as OpenTTD does.
+- Not there yet: finding games in the local network, a public list of servers, and connecting without opening a port in the router.
 - The standard sine of Windows gives different answers on different processors. That is why `src/sim/vec.cpp` has its own.
 
 ## Map sizes
@@ -109,7 +125,7 @@ Players choose 2, 4, 8, 16 or 32 km for each side. The default is 8 km. OpenTTD 
 - `MapSettings::climate` chooses the temperate, arctic or sub-tropical climate. In the arctic one, `Land::SnowLine()` is the height above which `snow_percent` of the land has snow, and `Land::SnowAt()` tells how much snow lies at a place. Forests stand above the line and farms below it. Trees of kind 3 (pine) and 4 (spruce) only grow there. `IndustryPlacement` has the chances of each industry for each climate, and `HouseSpec::places` tells where a house can stand.
 - In the sub-tropical climate, `Land::ZoneAt()` tells whether a place is desert, rainforest or neither, and `Land::DesertAt()` how much sand lies there. `desert_percent` of the land is desert: the lowest ground that is about 100 m from water. Rivers keep a green strip. Trees of kinds 5 to 9 only grow there.
 - Towns on the snow with more than 90 people only grow in a month after food arrived. Towns in the desert with more than 60 people need food and water (`World::NeedsFood` and `World::NeedsWater`). Water goes to a water tower.
-- Toyland (`Climate::Toyland`) has eleven industries, ten cargoes and eighteen houses of its own. Its trees have kinds 10 to 12, and it has no groves, lighthouses or transmitters. Houses there take sweets instead of goods, and shops fizzy drinks. There are no vehicles for its cargoes yet.
+- Toyland (`Climate::Toyland`) has eleven industries, ten cargoes and eighteen houses of its own. Its trees have kinds 10 to 12, and it has no groves, lighthouses or transmitters. Houses there take sweets instead of goods, and shops fizzy drinks. It has five locomotives, three buses, and wagons and trucks for all its cargoes.
 - `MapSettings::rules` holds the number of the rules that a map was made with. A saved game keeps it.
 - A lumber mill (`IndustrySpec::cuts_trees`) makes wood from the trees around it, and closes some years after the last one. Only companies build it.
 - Gold banks, diamond banks and water towers need a house in a town, so `World::FoundTowns` opens them after the towns are built (`MapPlan::TownIndustries`).
@@ -181,6 +197,15 @@ The icons in `src/app/icons.cpp` are new drawings, made by the game for the pixe
 A road can be one-way (`Road::one_way`, set with `SetRoadDirection`). Vehicles only turn around against that direction at a dead end. `DriveLeft` moves all traffic to the other side of the road, while there are no vehicles.
 
 Tram tracks lie in a road (`Road::tram`), and stops and depots beside it then also serve trams. `SetTramTracks` lays or removes them, also in the streets of a town, and `RoadDraft::tram` builds a road with them. A tram is a `RoadVehicle` with `IsTram()`: it stays on the tracks, does not overtake, and only turns around where the tracks end. Long vehicles consist of parts that bend, and `PartsOf` gives the place of each. OpenTTD only has trams in add-ons, so the models and their values are our own.
+
+## Ships and canals
+
+- `World::Water()` knows where ships fit: natural water with 9 m free at each side, in squares of 16 m. `World::FindWaterPath` gives the way as points. Two points above each other are a lock. Water that falls more than 0.3 m from one square to the next stops ships, so rapids do.
+- `BuildFacility` builds docks, ship depots and buoys, with only `FacilityDraft::kind` and `pos`. `Facility::berth` is where the ship lies. A dock joins a station like a platform does, and takes every cargo from 250 m around. Nobody owns a buoy.
+- `BuyShip`, `RefitShip` and the commands for all vehicles control ships. `World::Ships()` has their place, heading and way, and `DescribeShip` says what they do. `Ship::place.level` is the height of the water below them, also in a lock.
+- `BuildCanal` takes the points of a curve. Its ends connect to water within 40 m, or to a canal within 24 m. `PlanCanal` shows it before. In `Canal::shape`, a bridge is an aqueduct. `Canal::locks` has the place of each lock, with the level at both sides. `World::WaterHeight` and `World::IsRiver` know canals too.
+- Canals may be used by all companies. A road or track crosses one on a bridge, 4 m above the water. An aqueduct leads over a road or track only where the land at both sides is high enough, as in OpenTTD.
+- Left out: water that floods low land, because players cannot dig below the sea.
 
 ## Town tools and settings
 

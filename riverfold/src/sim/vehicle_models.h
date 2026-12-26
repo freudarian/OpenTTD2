@@ -51,6 +51,12 @@ enum class VehicleKind : uint8_t {
 	BatteryTruck1, BatteryTruck2, BatteryTruck3, FizzyDrinkTruck1, FizzyDrinkTruck2, FizzyDrinkTruck3, PlasticTruck1, PlasticTruck2, PlasticTruck3,
 	BubbleTruck1, BubbleTruck2, BubbleTruck3,
 	WagtailTram, KingfisherTram, AvocetTram,
+	/* Locomotives and wagons of toyland. */
+	Dodo, Toucan, Flamingo, Cockatoo, Parakeet,
+	SugarWagon, CandyflossWagon, ToffeeWagon, BubbleVan, ColaTanker, CandyVan, ToyVan, BatteryWagon, FizzyDrinkWagon, PlasticWagon,
+	/* Ships. See ship_models.cpp. */
+	PelicanTanker, CormorantTanker, PuffinFerry, GannetFerry, ShearwaterHovercraft, BathDuckFerry, PaperBoatFerry,
+	GullFreighter, FulmarFreighter, TubFreighter, WalrusFreighter,
 	End
 };
 
@@ -58,6 +64,8 @@ constexpr size_t VEHICLE_KINDS = static_cast<size_t>(VehicleKind::End);
 constexpr VehicleKind FIRST_ROAD_KIND = VehicleKind::RobinBus;
 constexpr VehicleKind AFTER_ROAD_KINDS = VehicleKind::Raven; ///< Trains again.
 constexpr VehicleKind FIRST_LATER_TRUCK = VehicleKind::GoldTruck1, LAST_LATER_TRUCK = VehicleKind::AvocetTram;
+constexpr VehicleKind FIRST_LAST_TRAIN = VehicleKind::Dodo; ///< Trains once more.
+constexpr VehicleKind FIRST_SHIP = VehicleKind::PelicanTanker, LAST_SHIP = VehicleKind::WalrusFreighter;
 
 constexpr uint8_t ClimateBit(Climate climate) { return static_cast<uint8_t>(1 << static_cast<uint8_t>(climate)); }
 
@@ -100,6 +108,7 @@ struct VehicleSpec {
 	uint8_t climates = ClimateBit(Climate::Temperate); ///< A bit for each climate in which it is sold.
 	bool tram = false;    ///< It needs tram tracks in the road.
 	uint8_t parts = 1;    ///< Of the same length, that bend where they meet. The distance of the bogies is that in one part.
+	bool refit = false;   ///< Can its holds be changed for another cargo?
 
 	bool IsEngine() const { return this->traction != Traction::None; }
 	/** Is there track for it? Overhead wires cannot be built yet. */
@@ -115,6 +124,17 @@ bool IsRoadVehicle(VehicleKind kind);
 
 /** Properties of a bus, truck or tram. */
 const VehicleSpec &GetRoadVehicleSpec(VehicleKind kind);
+
+/** Is this a ship? */
+constexpr bool IsShip(VehicleKind kind) { return kind >= FIRST_SHIP && kind <= LAST_SHIP; }
+
+/** Properties of a ship. */
+const VehicleSpec &GetShipSpec(VehicleKind kind);
+
+/** Where vehicles go. */
+enum class VehicleClass : uint8_t { Train, Road, Ship };
+
+inline VehicleClass ClassOf(VehicleKind kind) { return IsShip(kind) ? VehicleClass::Ship : IsRoadVehicle(kind) ? VehicleClass::Road : VehicleClass::Train; }
 
 /** How far a model is, like the flags of Engine in OpenTTD. */
 enum class ModelStage : uint8_t {
@@ -171,11 +191,13 @@ struct VehicleLife {
 
 /** 0 means never. */
 constexpr bool IsServiceTime(uint32_t days) { return days == 0 || (days >= 5 && days <= 800); }
+constexpr bool IsServicePercent(uint32_t percent) { return percent >= 5 && percent <= 90; }
 
 /** What happens to a whole train. */
 struct TrainLife {
 	uint64_t serviced = 0;       ///< Step of the last service.
 	uint32_t service_days = 150; ///< Between two services, or 0: never by itself.
+	uint8_t service_percent = 0;   ///< Or a service after losing this much of the reliability. 0: after a time.
 	bool own_service_days = false; ///< It does not follow the choice of the company.
 	uint32_t breaks_in = 0;      ///< Steps to the breakdown that is coming, or 0.
 	uint32_t broken_for = 0;     ///< Steps of standing still that are left, or 0.

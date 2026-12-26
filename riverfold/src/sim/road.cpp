@@ -15,6 +15,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <limits>
+#include <tuple>
 
 namespace rf {
 
@@ -205,6 +206,7 @@ void RoadNetwork::FindCrossings(const World &world, const std::vector<RoadID> &c
 		auto it = this->roads.find(id);
 		if (it == this->roads.end()) continue;
 		std::erase_if(this->crossings, [id](const LevelCrossing &c) { return c.road == id; });
+		if (world.Sections().empty()) continue;
 		const Road &road = it->second;
 		const Trace trace = TraceRoad(road);
 		for (SectionID section_id : world.SectionsNear(trace.Low(2), trace.High(2))) {
@@ -218,7 +220,7 @@ void RoadNetwork::FindCrossings(const World &world, const std::vector<RoadID> &c
 		}
 	}
 	if (this->crossings.empty() && before == 0) return;
-	std::sort(this->crossings.begin(), this->crossings.end(), [](const LevelCrossing &a, const LevelCrossing &b) { return a.road != b.road ? a.road < b.road : a.road_at < b.road_at; });
+	std::sort(this->crossings.begin(), this->crossings.end(), [](const LevelCrossing &a, const LevelCrossing &b) { return std::tie(a.road, a.road_at, a.section, a.section_at) < std::tie(b.road, b.road_at, b.section, b.section_at); });
 }
 
 /* ---- Planning. ---- */
@@ -310,6 +312,7 @@ public:
 		this->CheckGrades();
 		this->CheckAngles();
 		this->CheckSpace();
+		if (const std::optional<double> hit = HitsAqueduct(this->world, this->alignment, rules::ROAD_CLEARANCE)) this->AddIssue(IssueType::WaterClearance, *hit, *hit, this->alignment.AtStation(*hit).pos, "An aqueduct is in the way.", "Lead the road lower below it, or above it.");
 		this->ChooseStructures();
 		this->CheckBuildings();
 		this->CheckLand();
@@ -451,7 +454,7 @@ private:
 				this->plan.meets.push_back({station, n.track, n.id, other_at, pos.y, pos.Flat()});
 			});
 		}
-		std::sort(this->plan.meets.begin(), this->plan.meets.end(), [](const RoadMeet &a, const RoadMeet &b) { return a.station < b.station; });
+		std::sort(this->plan.meets.begin(), this->plan.meets.end(), [](const RoadMeet &a, const RoadMeet &b) { return std::tie(a.station, a.track, a.id, a.other_at) < std::tie(b.station, b.track, b.id, b.other_at); });
 
 		/* A handle on a straight changes the height and not the route, when the corners keep their radius. */
 		std::vector<ControlPoint> points = this->plan.draft.points;
@@ -883,6 +886,12 @@ RoadPlan PlanRoad(const World &world, const RoadDraft &draft, CompanyID company)
 
 void CheckTrackAgainstTowns(const World &world, TrackPlan &plan, CompanyID company)
 {
+	if (const std::optional<double> hit = HitsAqueduct(world, plan.alignment, rules::TRACK_CLEARANCE)) {
+		Issue issue{IssueType::WaterClearance, *hit, *hit, plan.alignment.AtStation(*hit).pos};
+		issue.message = "An aqueduct is in the way.";
+		issue.fix = "Lead the track lower below it, or above it.";
+		plan.issues.push_back(std::move(issue));
+	}
 	if (world.Roads().Roads().empty() && world.Houses().empty()) return;
 	const Trace own(plan.alignment, 0, plan.alignment.HorizontalLength());
 	auto fail = [&](IssueType type, double station, std::string message, std::string fix) {

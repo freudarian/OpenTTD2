@@ -28,7 +28,7 @@ int32_t AgeVehicle(VehicleLife &life, bool engine);
 void WearDown(VehicleLife &life, const VehicleModel &model);
 
 /** Does a moving locomotive break down today? Adapted from CheckVehicleBreakdown() in OpenTTD's src/vehicle.cpp. */
-bool BreaksDown(VehicleLife &life, BreakdownLevel level, uint32_t dice);
+bool BreaksDown(VehicleLife &life, BreakdownLevel level, uint32_t dice, bool ship = false);
 
 /** Good as new, but not younger. */
 void ServiceVehicle(VehicleLife &life, const VehicleModel &model, BreakdownLevel level);

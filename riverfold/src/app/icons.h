@@ -17,9 +17,10 @@
 namespace rf {
 
 enum class Icon : uint8_t {
-	Select, Track, Station, Depot, Raise, Lower, Smooth, Flatten, Slope, Demolish, Signal, Road,
+	Select, Track, Station, Depot, Raise, Lower, Smooth, Flatten, Slope, Demolish, Signal, Road, BusStop, TruckStop, RoadDepot,
 	Undo, Redo, TestTrain, Pause, Play, Save, Load, Ledger, News, NewGame, Help,
-	Go, Stop, Follow, Skip, ToDepot, Sell, Remove, Compare, Clear, Build, Auto, Embankment, Viaduct, Tunnel, Towns,
+	Go, Stop, Follow, Skip, ToDepot, Sell, Remove, Compare, Clear, Build, Auto, Embankment, Viaduct, Tunnel, Towns, Turn, Copy, Orders,
+	Settings, Vehicles, Land, Trees, BuyLand, Sign, Headquarters, Industry, House, Players,
 	Count,
 };
 

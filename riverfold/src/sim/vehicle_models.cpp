@@ -21,6 +21,7 @@ namespace rf {
 static constexpr double HORSEPOWER = 746;
 
 static constexpr uint8_t NOT_TEMPERATE = ClimateBit(Climate::Arctic) | ClimateBit(Climate::Tropic);
+static constexpr uint8_t TOYLAND = ClimateBit(Climate::Toyland);
 
 /** Pulling force: three tenths of the weight, as in OpenTTD. */
 static constexpr double Pull(double tonnes)
@@ -49,7 +50,7 @@ const VehicleSpec &GetVehicleSpec(VehicleKind kind)
 {
 	using enum Traction;
 	static constexpr VehicleSpec specs[] = {
-		{"Kestrel locomotive", 15.4, 8.6, 78000, CargoType::Grain, 0, 1200000, 230000, 140000, Diesel, 100, 900, 1945, 20, 0, ClimateBit(Climate::Temperate) | NOT_TEMPERATE},
+		{"Kestrel locomotive", 15.4, 8.6, 78000, CargoType::Grain, 0, 1200000, 230000, 140000, Diesel, 100, 900, 1945, 20, 0, ClimateBit(Climate::Temperate) | NOT_TEMPERATE | TOYLAND},
 		Wagon("Grain wagon", CargoType::Grain, 40, 22, 16000),
 
 		Engine("Wren tank engine", 11.0, 6.0, Steam, 1925, 64, 300, 47, 125000, 1090, 15, 30),
@@ -98,11 +99,31 @@ const VehicleSpec &GetVehicleSpec(VehicleKind kind)
 		Wagon("Copper ore wagon", CargoType::CopperOre, 40, 22, 17000),
 		Wagon("Diamond van", CargoType::Diamonds, 27, 35, 24000),
 		Wagon("Water tanker", CargoType::Water, 33, 29, 19000),
+
+		SoldIn(TOYLAND, Engine("Dodo steam locomotive", 13.0, 7.4, Steam, 1946, 72, 400, 85, 188000, 1970, 20, 50)),
+		SoldIn(TOYLAND, Engine("Toucan steam locomotive", 17.0, 10.0, Steam, 1952, 96, 900, 130, 281000, 2840, 20, 30)),
+		SoldIn(TOYLAND, Engine("Flamingo steam locomotive", 19.0, 11.4, Steam, 1966, 112, 1000, 140, 356000, 3170, 20, 30)),
+		SoldIn(TOYLAND, Engine("Cockatoo diesel locomotive", 16.0, 9.4, Diesel, 1972, 120, 1400, 95, 300000, 2540, 20, 30)),
+		SoldIn(TOYLAND, Engine("Parakeet diesel locomotive", 18.0, 11.0, Diesel, 1977, 152, 2000, 120, 375000, 2740, 20, 30)),
+
+		Wagon("Sugar wagon", CargoType::Sugar, 40, 22, 16000),
+		Wagon("Candyfloss wagon", CargoType::Candyfloss, 40, 23, 17000),
+		Wagon("Toffee wagon", CargoType::Toffee, 40, 23, 18000),
+		Wagon("Bubble van", CargoType::Bubbles, 27, 24, 18000),
+		Wagon("Cola tanker", CargoType::Cola, 33, 28, 17000),
+		Wagon("Sweet van", CargoType::Candy, 33, 24, 17000),
+		Wagon("Toy van", CargoType::Toys, 27, 24, 17000),
+		Wagon("Battery wagon", CargoType::Batteries, 29, 21, 18000),
+		Wagon("Fizzy drink wagon", CargoType::FizzyDrinks, 33, 21, 18000),
+		Wagon("Plastic wagon", CargoType::Plastic, 40, 21, 18000),
 	};
+	/* The road vehicles stand between the trains in two places. */
 	constexpr size_t ROAD_KINDS = static_cast<size_t>(AFTER_ROAD_KINDS) - static_cast<size_t>(FIRST_ROAD_KIND);
-	static_assert(std::size(specs) == static_cast<size_t>(VehicleKind::WaterTanker) + 1 - ROAD_KINDS);
+	constexpr size_t LATER_KINDS = static_cast<size_t>(FIRST_LAST_TRAIN) - static_cast<size_t>(FIRST_LATER_TRUCK);
+	static_assert(std::size(specs) == static_cast<size_t>(FIRST_SHIP) - ROAD_KINDS - LATER_KINDS);
 	if (IsRoadVehicle(kind)) return GetRoadVehicleSpec(kind);
-	return specs[static_cast<size_t>(kind) - (kind < AFTER_ROAD_KINDS ? 0 : ROAD_KINDS)];
+	if (IsShip(kind)) return GetShipSpec(kind);
+	return specs[static_cast<size_t>(kind) - (kind < AFTER_ROAD_KINDS ? 0 : ROAD_KINDS) - (kind < FIRST_LAST_TRAIN ? 0 : LATER_KINDS)];
 }
 
 /** Adapted from CalcEngineReliability() in OpenTTD's src/engine.cpp. */

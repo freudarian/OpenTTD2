@@ -10,7 +10,10 @@
 #ifndef RIVERFOLD_APP_GAME_H
 #define RIVERFOLD_APP_GAME_H
 
+#include "sim/town_list.h"
 #include "icons.h"
+#include "net/client.h"
+#include "sim/height_picture.h"
 #include "scenery.h"
 #include "sim/save.h"
 
@@ -29,15 +32,19 @@ struct Input {
 	double wheel = 0;
 	std::set<int> held;    ///< Keys that are down, as wi::input::BUTTON.
 	std::set<int> pressed; ///< Keys that went down in this frame.
+	std::string typed;     ///< Text from the keyboard in this frame, for names.
 
 	bool IsHeld(int key) const { return this->held.contains(key); }
 	bool IsPressed(int key) const { return this->pressed.contains(key); }
 };
 
-enum class Tool { Select, Track, Station, Depot, Raise, Lower, Smooth, Flatten, Slope, Demolish, Signal, Road, Count };
+enum class Tool { Select, Track, Station, Depot, Raise, Lower, Smooth, Flatten, Slope, Demolish, Signal, Road, BusStop, TruckStop, RoadDepot, Count, /* Not in the bar. */ Trees = Count, BuyLand, Sign, Headquarters, Industry, Town, House, TramTracks, Waypoint };
+
+/** Remember a letter that Windows says was typed. */
+void TypeLetter(wchar_t letter);
 
 /** Panel at the left. */
-enum class SidePanel { None, Ledger, News, NewGame, Help, Towns };
+enum class SidePanel { None, Ledger, News, NewGame, Help, Towns, Settings, Vehicles, Land, Online };
 
 enum class FollowMode { Free, Ride, Trackside };
 
@@ -63,13 +70,19 @@ public:
 
 	/* For the playthrough test. */
 	const World &GetWorld() const { return *this->world; }
+	CompanyID Me() const { return this->me; }
+	bool IsWatching() const { return this->watching; }
+	bool IsWithOthers() const { return this->IsOnline(); }
+	size_t CountPlayers() const { return this->server != nullptr ? this->server->Players().size() : this->client != nullptr ? this->client->Players().size() : 1; }
+	bool HasChat(const std::string &text) const { return std::any_of(this->chat.begin(), this->chat.end(), [&text](const ChatLine &l) { return l.text.find(text) != std::string::npos; }); }
 	const WorldView &GetScenery() const { return this->scenery; }
 	const TrackDraft &GetDraft() const { return this->draft; }
 	const TrackPlan &GetPlan() const { return this->plan; }
 	const RoadPlan &GetRoadPlan() const { return this->road_plan; }
-	bool HasSelection() const { return this->selected_section != INVALID_ID || this->selected_facility != INVALID_ID || this->selected_train != INVALID_ID || this->selected_town != INVALID_ID || this->selected_industry != NO_INDUSTRY; }
+	bool HasSelection() const { return this->selected_section != INVALID_ID || this->selected_facility != INVALID_ID || this->selected_train != INVALID_ID || this->selected_town != INVALID_ID || this->selected_industry != NO_INDUSTRY || this->selected_road != INVALID_ID; }
 	TownID GetSelectedTown() const { return this->selected_town; }
 	const FacilityPlan &GetFacilityPlan() const { return this->facility_plan; }
+	TrainID GetSelectedVehicle() const { return this->selected_train; }
 	TrainID GetFollowed() const { return this->Followed(); }
 	FacilityID GetSelectedFacility() const { return this->selected_facility; }
 	Camera &GetCamera() { return this->view; }
@@ -82,6 +95,7 @@ public:
 	std::optional<Vec2> FindButton(const std::string &label) const;
 	/** Largest distance in metres between the drawn wheels and the rails. */
 	double WheelOffset() const { return this->scenery.LargestWheelOffset(*this->world); }
+	WorldView &GetWorldView() { return this->scenery; }
 	double GetFrameTime() const { return this->frame_ms; }
 	const std::filesystem::path &GetSavePath() const { return this->save_path; }
 
@@ -94,7 +108,47 @@ private:
 	struct DrawText { double x, y; std::string text; int size; wi::Color colour; wi::font::Alignment align; double wrap; };
 	struct ButtonArea { std::string label; Rect rect; };
 
-	std::unique_ptr<World> world;
+	World *world = nullptr;     ///< The one on the screen: ours, or that of a server.
+	std::unique_ptr<World> own; ///< Not while this computer is a guest.
+	CompanyID me = FIRST_COMPANY; ///< Company of the player. Somebody who watches sees the first one.
+	bool watching = false;
+
+	/* Playing together. */
+	using Answer = std::function<void(const CommandResult &)>;
+	std::unique_ptr<net::Listener> listener;
+	std::unique_ptr<net::Server> server;
+	std::unique_ptr<net::Client> client;
+	std::map<uint32_t, Answer> answers; ///< Commands that the server has not done yet.
+	struct ChatLine { std::string text; double age = 0; bool ours = false; };
+	std::deque<ChatLine> chat;
+	std::string player_name = "Player", game_name = "Riverfold", game_password, join_address = "localhost", company_password;
+	std::filesystem::path player_path;
+	bool open_to_network = false;
+	double port = net::DEFAULT_PORT;
+	bool chatting = false;
+	bool IsOnline() const { return this->server != nullptr || (this->client != nullptr && this->client->GetWorld() != nullptr); }
+	void Do(Command command, Answer answer);
+	void Do(Command command, std::string success);
+	void Do(Command command) { this->Do(std::move(command), Answer{}); }
+	void ShowVehicle(const CommandResult &result);
+	void ShowWorld(World *next, bool go_home);
+	void WriteSign(uint32_t sign);
+	bool CanUndo() const { return !this->IsOnline() && this->world->CanUndo(this->me); }
+	bool CanRedo() const { return !this->IsOnline() && this->world->CanRedo(this->me); }
+	bool Undo() { return !this->IsOnline() && this->world->Undo(this->me); }
+	bool Redo() { return !this->IsOnline() && this->world->Redo(this->me); }
+	void TogglePause();
+	void HostGame();
+	void JoinGame();
+	void LeaveOnline();
+	void UpdateOnline(float dt);
+	void UpdateJoining(float dt);
+	void HandleEvents(std::vector<net::Event> events);
+	void AddChat(const std::string &text, bool ours = false);
+	void LoadPlayer();
+	void SavePlayer() const;
+	void OnlinePanel(double x, double &y, double width);
+	void ChatLines();
 	WorldView scenery;
 	std::filesystem::path save_path;
 
@@ -115,6 +169,7 @@ private:
 	bool paused = true;
 	int speed = 1;
 	double tick_time = 0;
+	std::map<TrainID, std::vector<RoadVehiclePose>> last_poses; ///< The same for buses and trucks.
 	std::map<TrainID, double> last_positions; ///< Train positions before the last step, for smooth movement.
 
 	Tool tool = Tool::Select;
@@ -133,8 +188,12 @@ private:
 	FacilityID selected_facility = INVALID_ID;
 	TrainID selected_train = INVALID_ID;
 	TownID selected_town = INVALID_ID;
+	RoadID selected_road = INVALID_ID;
 	static constexpr uint32_t NO_INDUSTRY = UINT32_MAX; ///< Industries are numbered from 0, unlike everything else.
 	uint32_t selected_industry = NO_INDUSTRY;
+	bool pointing = false;    ///< A click on a station adds it to the orders.
+	int open_order = -1;      ///< Its details show.
+	VehicleKind road_model = VehicleKind::RobinBus;
 	RoadDraft road_draft;
 	RoadDraft last_road;
 	RoadPlan road_plan;
@@ -156,6 +215,22 @@ private:
 	bool facility_shown = false;
 	double wagon_count = 3;
 	SidePanel side_panel = SidePanel::None;
+	int settings_page = 0, company_page = 0, new_page = 0, graph = 0, paint_scheme = 0, train_page = 0;
+	int vehicle_kind = 0, vehicle_sort = 0;
+	size_t vehicle_page = 0;
+	uint32_t shown_group = 0;
+	uint8_t tree_kind = 255;  ///< To plant. 255: what fits.
+	uint8_t house_type = 1;
+	IndustryKind industry_kind = IndustryKind::PowerStation;
+	TownSeed town_seed{"", {}, 19};
+	uint32_t selected_sign = INVALID_ID;
+	RoadID tram_road = INVALID_ID; ///< The last one that got tracks while the button is down.
+	std::optional<Vec2> box_start; ///< Of land to buy or to plant.
+	std::string land_error;
+	std::optional<HeightPicture> picture; ///< For the hills of a new map.
+	std::vector<TownEntry> town_entries;  ///< For the towns of a new map.
+	int picture_turns = 0;
+	bool field_drawn = false;
 	NewsItem latest_news;
 	double news_time = 0;
 	uint64_t last_paid = 0; ///< Step of the last delivery that was reported.
@@ -220,6 +295,25 @@ private:
 	void LookAt(Vec2 pos, double distance);
 	void OpenLink(const NewsLink &link);
 	void UpdateBrush(float dt);
+	void UpdateLandTool();
+	void ChoosePicture();
+	void ChooseTownList();
+	uint32_t FindSign(double x, double y) const;
+	std::vector<IndustryKind> IndustriesToBuild() const;
+	std::vector<VehicleKind> ModelsForSale(bool engines) const; ///< For trains.
+	std::string DateText(uint64_t tick) const;
+	void SettingsPanel(double x, double &y, double width);
+	void CompanyPanel(double x, double &y, double width);
+	void FinancePage(double x, double &y, double width);
+	void GraphPage(double x, double &y, double width);
+	void PerformancePage(double x, double &y, double width);
+	void SubsidyPage(double x, double &y, double width);
+	void CompanyPage(double x, double &y, double width);
+	void VehicleList(double x, double &y, double width);
+	void VehicleDetails(TrainID id, double x, double &y, double width);
+	void TimetablePage(TrainID id, double x, double &y, double width);
+	void LandPanel(double x, double &y, double width);
+	void SelectedRoadPanel(double x, double &y, double width);
 	void UpdatePlan();
 	void UpdateFacilityTool();
 	void UpdateNews(float dt);
@@ -255,6 +349,14 @@ private:
 	void Save();
 	void Load_();
 	Train ShownTrain(TrainID id) const;
+	RoadVehiclePose ShownPose(TrainID id) const { return this->ShownParts(id).at(0); }
+	std::vector<RoadVehiclePose> ShownParts(TrainID id) const;
+	bool IsFacilityTool() const { return this->tool == Tool::Station || this->tool == Tool::Depot || this->tool == Tool::Waypoint || this->IsRoadFacilityTool(); }
+	bool IsRoadFacilityTool() const { return this->tool == Tool::BusStop || this->tool == Tool::TruckStop || this->tool == Tool::RoadDepot; }
+	void AddOrder(TrainID id, Order order);
+	bool InDepot(TrainID id) const;
+	/** Choose one of the models that are for sale. */
+	void ModelChooser(const char *name, VehicleKind &model, const std::vector<VehicleKind> &all, double x, double &y, double width);
 
 	void UpdatePanels();
 	void Panel(const Rect &rect);
@@ -270,9 +372,13 @@ private:
 	void ShowTip();
 	/** Number that can be stepped with buttons or typed. */
 	bool NumberField(double x, double y, double width, const std::string &label, double &value, double step, const char *format);
+	/** Line of text that can be changed. @return True when the player is done, and then the value is new. */
+	bool TextField(const Rect &box, const std::string &id, std::string &value, const std::string &empty = {}, bool secret = false);
+	int Tabs(double x, double &y, double width, const std::vector<std::string> &names, int chosen);
+	int ColourChoice(double x, double &y, double width, const std::string &name, int chosen);
 	void TrackPanel();
 	void TrainPanel(TrainID id, double x, double &y, double width);
-	void OrderList(TrainID id, const Train &train, double x, double &y, double width);
+	void OrderList(TrainID id, double x, double &y, double width);
 	void FacilityPanel(FacilityID id, double x, double &y, double width);
 	void FacilityToolPanel(double x, double &y, double width);
 	void LeftPanel();

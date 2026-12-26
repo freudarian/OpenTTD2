@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace rf {
@@ -31,6 +32,19 @@ enum class RiverAmount : uint8_t { None, Few, Medium, Many, End };
 enum class TownAmount : uint8_t { VeryLow, Low, Normal, High, Custom, End };
 enum class IndustryAmount : uint8_t { None, Minimal, VeryLow, Low, Normal, High, Custom, End };
 enum class TreeAmount : uint8_t { None, Few, Normal, Many, End };
+
+/** How the land is made. OpenTTD: land generator, and the flat land of its scenario editor. */
+enum class LandMaker : uint8_t { Regions, Original, Flat, End };
+
+/** A town that the player wants at a place, from UseTownList(). */
+struct ListedTown {
+	std::string name;
+	double x = 0, z = 0; ///< Metres.
+	uint32_t people = 0; ///< It grows to at least so many, if there is room.
+	bool city = false;
+
+	bool operator==(const ListedTown &) const = default;
+};
 
 /** Sides of the map with sea behind them. */
 enum MapSide : uint8_t { SIDE_WEST = 1, SIDE_EAST = 2, SIDE_SOUTH = 4, SIDE_NORTH = 8, SIDES_RANDOM = 16 };
@@ -69,8 +83,14 @@ struct MapSettings {
 	std::vector<uint16_t> picture;
 	static constexpr int PICTURE_POINTS = 32;
 
+	LandMaker land = LandMaker::Regions;  ///< Not used with a picture.
+	uint8_t flat_level = 1;               ///< Height from 1 to 15 times 8 m, only for LandMaker::Flat.
+	uint8_t refinery_distance = 32;       ///< Refineries and rigs stand so close to the edge, from 12 to 128 times 16 m. Larger maps scale it.
+	std::vector<ListedTown> town_list;    ///< When there are any, the map has these towns and no others.
+	static constexpr size_t MOST_LISTED_TOWNS = 5000;
+
 	/** Number of the rules that the map follows, as in MapPlan::VERSION. A saved game holds it before the other settings. */
-	static constexpr uint32_t NEWEST_RULES = 1005;
+	static constexpr uint32_t NEWEST_RULES = 1006;
 	uint32_t rules = NEWEST_RULES;
 
 	/** What the settings that an older map does not have stood for. */
@@ -101,6 +121,7 @@ struct MapSettings {
 		if (version >= 1003) func(s.desert_percent);
 		if (version >= 1004) func(s.picture);
 		if (version >= 1005) { func(s.river_length); func(s.river_bends); func(s.wetlands); }
+		if (version >= 1006) { func(s.land); func(s.flat_level); func(s.refinery_distance); func(s.town_list); }
 	}
 };
 

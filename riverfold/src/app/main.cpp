@@ -54,6 +54,9 @@ static LRESULT CALLBACK WindowProcedure(HWND window, UINT message, WPARAM wparam
 		case WM_INPUT:
 			wi::input::rawinput::ParseMessage(reinterpret_cast<void *>(lparam));
 			return 0;
+		case WM_CHAR:
+			rf::TypeLetter(static_cast<wchar_t>(wparam));
+			return 0;
 		case WM_KILLFOCUS:
 			_application.is_window_active = false;
 			return 0;
@@ -132,7 +135,9 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR command_line, int sh
 	wi::initializer::WaitForInitializationsToFinish();
 
 	bool failed = false;
-	rf::Game game(testing ? report_folder / "saves" : SaveFolder() / "Riverfold", testing ? part == "towns" ? rf::MapSize{4, 4} : rf::MapSize{} : rf::MapSize{rf::DEFAULT_MAP_SIZE, rf::DEFAULT_MAP_SIZE}, !testing || part == "towns");
+	const bool on_new_map = !testing || part == "towns" || part == "houses" || part == "look" || part == "buses" || part == "windows" || part == "crossing" || part == "host" || part == "guest" || part == "size";
+	const rf::MapSize size = !testing ? rf::MapSize{rf::DEFAULT_MAP_SIZE, rf::DEFAULT_MAP_SIZE} : on_new_map ? rf::MapSize{4, 4} : rf::MapSize{};
+	rf::Game game(testing ? report_folder / "saves" : SaveFolder() / "Riverfold", size, on_new_map);
 	game.init(_application.canvas);
 	game.Load();
 	if (testing) game.script = rf::MakePlaythrough(game, _application, part, report_folder, failed);

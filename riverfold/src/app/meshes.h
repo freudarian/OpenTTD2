@@ -10,6 +10,7 @@
 #ifndef RIVERFOLD_APP_MESHES_H
 #define RIVERFOLD_APP_MESHES_H
 
+#include "art/parts.h"
 #include "sim/map_plan.h"
 #include "sim/world.h"
 
@@ -119,10 +120,15 @@ struct TownModel {
 	MeshData leaves;
 };
 constexpr double TOWN_CELL = 256; ///< Size of such a square in metres.
+constexpr int TOWN_PARTS = 4;     ///< Its houses are in so many by so many parts, because those close by take a while to make.
 /** What stands in a square. When this number changes, the model has to be made again. */
 uint64_t TownCellState(const World &world, int x, int z);
 /** The model has its origin at the south-west corner of the square, at height 0. A simple one is for the distance. */
-TownModel BuildTownCell(const World &world, int x, int z, bool simple);
+TownModel BuildTownCell(const World &world, int x, int z, bool simple, bool with_houses);
+/** Finished houses in one part of a square, for each material. */
+using HouseParts = std::array<MeshData, art::MATERIALS>;
+uint64_t HousesState(const World &world, int x, int z, int part);
+HouseParts BuildHouses(const World &world, int x, int z, int part, bool near_by);
 
 /** Water of a new map. */
 MeshData BuildFlowMesh(const River &river, size_t from, size_t to);
@@ -146,7 +152,13 @@ struct VehicleMeshes {
 	MeshData metal;
 	MeshData load; ///< Full load of a wagon. It sinks into the wagon when there is less.
 };
-VehicleMeshes BuildVehicleBody(VehicleKind kind);
+VehicleMeshes BuildVehicleBody(VehicleKind kind, uint8_t colour);
+/** Add the body of an engine or wagon. Returns false for the ones that BuildVehicleBody() makes itself. */
+bool AddRollingStock(VehicleMeshes &m, VehicleKind kind, Colour paint);
+/** Bus or truck with its wheels. The origin is on the road between the axles, with z forward. */
+VehicleMeshes BuildRoadVehicleBody(VehicleKind kind, uint8_t colour, int part = 0);
+/** One of the 16 colours of companies. */
+Colour CompanyPaint(uint8_t colour);
 MeshData BuildBogie();    ///< Origin on top of the rails below the pivot.
 MeshData BuildWheelset(); ///< Origin in the middle of the axle, which lies along x.
 constexpr double WHEEL_RADIUS = 0.46;
@@ -170,17 +182,33 @@ FacilityModel BuildFacilityModel(const World &world, const Facility &facility);
 /** Model of the masts of a signal, without the lamps. */
 FacilityModel BuildSignalModel(const World &world, const Signal &signal);
 /** Place of the lamp for trains in one direction, looking at them. */
+/** Arm of an old signal, in the frame of SignalLamp(). */
+MeshData BuildSignalArm(bool green);
+/** Place of a lamp, or of the arm. */
 Frame SignalLamp(const World &world, const Signal &signal, bool reversed, bool green);
 MeshData BuildLamp(bool green);
 /** Levers and marks at a switch. */
 MeshData BuildSwitchStand(const World &world, NodeID node);
-/** Heap of grain that waits at a station, or nothing. */
-MeshData BuildGrainHeap(const World &world, const Facility &facility);
+/** Model of a bus stop, truck stop or road depot. */
+FacilityModel BuildRoadFacilityModel(const World &world, const Facility &facility);
+/** People and cargo that wait at a station or stop, or nothing. */
+MeshData BuildWaiting(const World &world, const Facility &facility);
+/** Bar of a level crossing, which reaches along x from its hinge. */
+MeshData BuildBarrier();
+/** Places of the barriers at a level crossing, on the road beside the lane. z points away from the track. */
+std::vector<Frame> CrossingPosts(const World &world, const LevelCrossing &crossing);
 
 /** Model of a tree of about 10 m. The origin is on the ground. */
 MeshData BuildTree(int kind, int variant);
-constexpr int TREE_KINDS = 3;
+constexpr int TREE_KINDS = LAND_TREE_KINDS;
 constexpr int TREE_VARIANTS = 3;
+
+/** Airship, UFO or another visitor, with its nose along z. */
+MeshData BuildVisitor(VisitorKind kind);
+MeshData BuildRotor();  ///< Of the helicopter.
+MeshData BuildFlames(); ///< Of an industry that was attacked.
+/** Fences and boards on the land that companies bought, up to some distance from a place. */
+MeshData BuildPlots(const World &world, Vec2 around, double reach);
 
 /** Round marker for a handle. */
 MeshData BuildMarker();

@@ -3,7 +3,7 @@
 A 3D railway and town builder. You shape the land, draw tracks at any angle, and watch trains run on exactly what you drew.
 The rules of money and movement come from OpenTTD. The world, the tracks and the graphics are new.
 
-Milestone 3, "Networks and towns", is being built now. A new game starts on a new map of 2 to 32 km, with growing towns, streets, farms, forests, mines, factories, lakes, rivers and seas. You build tracks, stations and a depot, buy trains, give them orders and earn money with cargo and passengers. Tracks can branch, join and cross, and signals let several trains share a line. You can also build roads (R), borrow money, and deal with the council of a town. The first map, the River Bend, is still a choice under "New game". Vehicles on the road, sound and multiplayer are not in the game yet.
+Milestone 3, "Networks and towns", is being built now. A new game starts on a new map of 2 to 32 km, with growing towns, streets, farms, forests, mines, factories, lakes, rivers and seas. You build tracks, stations and a depot, buy trains, give them orders and earn money with cargo and passengers. Tracks can branch, join and cross, and signals let several trains share a line. You can also build roads (R), borrow money, and deal with the council of a town. The first map, the River Bend, is still a choice under "New game". Buses and trucks drive on the roads, trams on tracks in the streets, and new maps can be temperate, arctic with snow, sub-tropical with desert and rainforest, or toyland. You can play with others over a network (U), against each other or in one company. Ships, aircraft and sound are not in the game yet.
 
 ## Build and start
 
@@ -27,8 +27,19 @@ The first command downloads the engine at a fixed revision. The first start take
 | Look at a train, station, depot or track | 1, then click it |
 | Build a station or depot | 3 or 4, then point at a track and click. The orange ring shows what the station serves |
 | Buy a train | Click the depot, choose the number of wagons, and press Buy train |
-| Give orders | Click the train and add stations. The button beside an order changes how it loads |
-| Ledger, news, new game | The buttons at the top. "New game" lets you choose the size and the land |
+| Build a bus stop, truck stop or road depot | B, V or C, then point at a road and click |
+| Lay tram tracks | R, then "Tracks in a street", and drag along the streets. Hold Ctrl to take them out. "With tram tracks" builds a new road with them. A road depot beside the tracks sells trams |
+| Build a waypoint | 3, then "Waypoint", and click a track. Add it to the orders of a train to choose its way |
+| Play with others | U. Enter opens the chat |
+| Buy a bus or truck | Click the road depot, choose a model, and press Buy |
+| Give orders | Click the vehicle and add stops, or press "Point at a stop" and click them in the world. Click an order to move it, to jump to it, or to change how it unloads |
+| Buy a copy of a vehicle | The two buttons with papers and with a list in its window. The second one shares the orders |
+| Company: money, graphs, score, subsidies, names, colours, headquarters | M |
+| List of vehicles and groups | O. The window of a vehicle has pages for its orders, its timetable and its details |
+| News, towns, settings of the game | I, P, K |
+| Plant trees, buy land, place signs, build industries, towns and houses | J, then choose and click on the land. Trees and land: drag. Ctrl and drag sells land |
+| One-way road | 1, then click the road |
+| New game | The button at the top. It lets you choose the size and the land, or takes the hills from a PNG or BMP picture |
 | Draw a track | 2, then click for each handle. Enter or right click ends the drawing. Enter again builds it |
 | Change the height | Shift and wheel, or Q and E. You can also type the height in the panel |
 | Change a drawing | Drag a handle. Ctrl and click adds one, Backspace removes one |
@@ -52,6 +63,12 @@ The first command downloads the engine at a fixed revision. The first start take
 4. Press Buy train. Add Hill Farm and Old Mill to the orders, and press Go and then Space.
 5. The train waits for a full load, crosses the bridge and unloads. The mill pays when the grain has been unloaded. Open the ledger and the news.
 6. Press F5 while the train is on the bridge. Wait for the payment, press F9, and see the same payment again.
+
+### A bus line
+
+1. Start a new map and go to a large town. Press B and click on two streets that are connected, a few hundred metres apart.
+2. Press C and click beside a street to build a depot. Buy a bus there.
+3. Add both stops to its orders, press Go, and then Space. People come to a stop once a bus has called there.
 
 ### Two trains on one line
 

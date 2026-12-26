@@ -42,6 +42,9 @@ public:
 	 */
 	void ShowTrains(const World &world, const std::map<TrainID, Train> &trains);
 
+	/** Move the buses and trucks. The places may lie between two simulation steps. */
+	void ShowRoadVehicles(const World &world, const std::map<TrainID, std::vector<RoadVehiclePose>> &vehicles);
+
 	/** Show a planned track, or hide it with nullptr. */
 	void ShowPlan(const World &world, const TrackPlan *plan);
 	void ShowRoadPlan(const World &world, const RoadPlan *plan);
@@ -74,7 +77,13 @@ private:
 	struct TownCell {
 		uint64_t state = 0;
 		bool simple = false;
+		bool with_houses = false; ///< As part of the square. Otherwise the pieces have them.
 		std::vector<wi::ecs::Entity> entities;
+		struct Piece {
+			int detail = 0; ///< 0: nothing, 1: middle, 2: near.
+			uint64_t state = 0;
+			wi::ecs::Entity houses = wi::ecs::INVALID_ENTITY;
+		} pieces[TOWN_PARTS * TOWN_PARTS];
 	};
 	struct BuildingView {
 		std::vector<wi::ecs::Entity> entities;
@@ -87,7 +96,7 @@ private:
 	struct FacilityView {
 		std::vector<wi::ecs::Entity> entities;
 		wi::ecs::Entity heap = wi::ecs::INVALID_ENTITY;
-		uint32_t waiting = 0; ///< Tonnes in the heap that is shown.
+		uint64_t waiting = 0; ///< What the heap shows.
 	};
 	struct SignalView {
 		bool reversed;
@@ -95,8 +104,21 @@ private:
 		wi::ecs::Entity red_lamp;
 		wi::ecs::Entity green_lamp;
 	};
+	/** A bus or truck. The meshes are shared. */
+	struct RoadVehicleView {
+		std::tuple<VehicleKind, uint8_t, uint8_t> model; ///< With the number of the part, for a long tram.
+		wi::ecs::Entity parts[3]{}; ///< Paint, metal and load.
+	};
+	struct CrossingView {
+		wi::ecs::Entity barriers[2]{};
+		wi::ecs::Entity lamps[4]{};
+		Frame posts[2];
+		int count = 0;
+		double raised = 1;
+	};
 	struct VehicleView {
 		VehicleKind kind;
+		uint8_t colour;
 		wi::ecs::Entity body[2];
 		wi::ecs::Entity load;
 		wi::ecs::Entity bogies[2];
@@ -104,9 +126,14 @@ private:
 	};
 
 	wi::ecs::Entity materials[static_cast<size_t>(Surface::Count)]{};
+	wi::ecs::Entity house_materials[art::MATERIALS]{};
 	wi::ecs::Entity sun = wi::ecs::INVALID_ENTITY;
 	std::map<TileKey, Tile> tiles;
 	std::map<TileKey, uint32_t> changed_tiles; ///< Tiles that somebody built in, and when.
+	std::map<TileKey, uint32_t> field_tiles;   ///< The same for tiles where only the crops changed.
+	std::vector<std::pair<uint8_t, bool>> shown_fields; ///< Crop of each field, and is it gone?
+	uint32_t field_revision = 0;
+	uint32_t changes = 0; ///< To number them.
 	std::vector<uint32_t> chunk_revisions;
 	uint32_t ground_revision = 0;
 	std::unique_ptr<TileWorkers> workers;
@@ -125,6 +152,24 @@ private:
 	std::vector<wi::ecs::Entity> trackside; ///< Masts and motors.
 	std::multimap<SignalID, SignalView> signals;
 	wi::ecs::Entity lamp_meshes[2]{};
+	wi::ecs::Entity arm_meshes[2]{}; ///< Of old signals: stop and go.
+	wi::ecs::Entity barrier_mesh = wi::ecs::INVALID_ENTITY;
+	std::map<std::pair<TrainID, uint8_t>, RoadVehicleView> road_vehicles;
+	std::map<std::tuple<VehicleKind, uint8_t, uint8_t>, std::array<wi::ecs::Entity, 3>> road_models;
+	std::vector<LevelCrossing> shown_crossings;
+	std::vector<CrossingView> crossings;
+	struct VisitorView {
+		VisitorKind kind = VisitorKind::End;
+		wi::ecs::Entity body = wi::ecs::INVALID_ENTITY;
+		wi::ecs::Entity rotor = wi::ecs::INVALID_ENTITY;
+		wi::ecs::Entity fire = wi::ecs::INVALID_ENTITY;
+		Vec3 pos;
+		double heading = 0;
+	};
+	std::map<uint32_t, VisitorView> visitors;
+	wi::ecs::Entity plots = wi::ecs::INVALID_ENTITY;
+	uint64_t shown_plots = 0;
+	Vec2 plots_around{-1e9, 0};
 	uint64_t shown_tick = 0;
 	std::map<TrainID, std::vector<VehicleView>> trains;
 	std::map<FacilityID, FacilityView> facilities;
@@ -147,6 +192,10 @@ private:
 	void StreamBuildings(const World &world, Vec3 eye, size_t most);
 	/** @param all Do not stop until every square nearby is right. */
 	void StreamTowns(const World &world, Vec3 eye, bool all);
+public:
+	double worst_town_ms = 0; ///< Longest time that StreamTowns() took in one frame.
+private:
+	wi::ecs::Entity ShowHouses(const HouseParts &parts, const Frame &frame);
 	void AddWater(const World &world);
 	uint64_t CountTracks(const World &world) const;
 	void CreateMaterials();
@@ -157,6 +206,10 @@ private:
 	void Place(wi::ecs::Entity entity, const Frame &frame, double scale = 1);
 	void ShowTrackside(const World &world);
 	void UpdateLamps(const World &world, bool all);
+	void UpdateCrossings(const World &world);
+	void UpdateFields(const World &world);
+	void ShowVisitors(const World &world);
+	void ShowPlots(const World &world, Vec3 eye);
 	void Remove(wi::ecs::Entity object); ///< With its mesh, so not for shared meshes.
 	void MoveTrain(const World &world, const Train &train, const std::vector<VehicleView> &vehicles);
 	void UpdateOverlay(wi::ecs::Entity &entity, const MeshData &data);

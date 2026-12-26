@@ -60,12 +60,12 @@ void WearDown(VehicleLife &life, const VehicleModel &model)
 	life.reliability = static_cast<uint16_t>(std::clamp<int>(life.reliability - life.decay, 0, model.reliability));
 }
 
-bool BreaksDown(VehicleLife &life, BreakdownLevel level, uint32_t dice)
+bool BreaksDown(VehicleLife &life, BreakdownLevel level, uint32_t dice, bool ship)
 {
-	constexpr int HELP = 0x6666; // Added to the reliability with fewer breakdowns.
+	constexpr int HELP = 0x6666; // Added to the reliability with fewer breakdowns, and for ships.
 	const int strain = life.strain + 1 + ((dice & 0xFFFF) < 0x10000 / 25 ? 25 : 0);
 	life.strain = static_cast<uint8_t>(std::min(strain, 255));
-	const int reliability = std::min(life.reliability + (level == BreakdownLevel::Reduced ? HELP : 0), 0xFFFF);
+	const int reliability = std::min(life.reliability + (level == BreakdownLevel::Reduced ? HELP : 0) + (ship ? HELP : 0), 0xFFFF);
 	if (BREAKING_STRAIN[static_cast<size_t>(reliability >> 10)] > life.strain) return false;
 	life.strain = 0;
 	return true;
@@ -272,7 +272,7 @@ CommandResult World::Run(const BuyVehicles &command, CompanyID company)
 	const FacilityID depot = this->DepotOf(*t);
 	if (depot == INVALID_ID) return {"Vehicles can only be added in a depot."};
 	if (!this->CanBuyModel(command.kind, company)) return {"This model is not for sale."};
-	if (IsRoadVehicle(command.kind)) return {"Buses and trucks cannot run on rails."};
+	if (ClassOf(command.kind) != VehicleClass::Train) return {"Only locomotives and wagons can run on rails."};
 	if (command.count < 1 || command.count > 100) return {"Choose how many to buy."};
 	std::vector<Vehicle> vehicles = t->vehicles;
 	const Vehicle bought = this->MakeVehicle(command.kind);
@@ -345,7 +345,7 @@ void World::CheckBreakdown(Carrier &train)
 		WearDown(v.life, this->Model(v.kind));
 		if (train.life.breaks_in != 0 || train.life.broken_for != 0 || !train.running || train.speed < 2) continue;
 		const uint32_t dice = this->Random();
-		if (BreaksDown(v.life, level, dice)) train.life.breaks_in = BreaksIn(dice);
+		if (BreaksDown(v.life, level, dice, IsShip(v.kind))) train.life.breaks_in = BreaksIn(dice);
 	}
 }
 
@@ -391,14 +391,27 @@ void World::ServiceTrain(Carrier &train)
 
 bool World::NeedsService(const Carrier &train) const
 {
-	if (train.test || !train.running || train.life.service_days == 0) return false;
-	if (this->tick - train.life.serviced < uint64_t{train.life.service_days} * calendar::DAY) return false;
+	if (train.test || !train.running) return false;
+	if (train.life.service_percent != 0) {
+		/* As in Vehicle::NeedsServicing(), compared with a vehicle that comes from a service. */
+		const Vehicle &front = train.vehicles[0];
+		if (front.life.reliability >= this->Model(front.kind).reliability * (100u - train.life.service_percent) / 100) return false;
+	} else if (train.life.service_days == 0 || this->tick - train.life.serviced < uint64_t{train.life.service_days} * calendar::DAY) {
+		return false;
+	}
 	if (this->settings.breakdowns != BreakdownLevel::None || this->settings.service_without_breakdowns) return true;
 	/* Without breakdowns, only to renew something. */
 	return std::any_of(train.vehicles.begin(), train.vehicles.end(), [&](const Vehicle &v) {
 		const VehicleKind kind = this->ReplacementFor(train, v);
 		return kind != VehicleKind::End && this->CanBuyModel(kind, train.owner);
 	});
+}
+
+/** How many services could it have had since the last one? The longer ago, the longer the way to a depot may be. */
+double World::ServicesMissed(const Carrier &train) const
+{
+	const uint32_t days = train.life.service_percent != 0 || train.life.service_days == 0 ? TrainLife{}.service_days : train.life.service_days;
+	return std::max(1.0, std::floor(static_cast<double>(this->tick - train.life.serviced) / (days * calendar::DAY)));
 }
 
 /** Send a train to a depot, when it needs a service and there is one on its way or near it. */
@@ -414,13 +427,13 @@ void World::PlanService(TrainID train_id, Train &train, bool only_ahead)
 		if (way.has_value() && (!goal.has_value() || *way < *goal)) goal = way;
 	}
 	if (!goal.has_value()) return;
-	const uint64_t late = (this->tick - train.life.serviced) / (uint64_t{train.life.service_days} * calendar::DAY);
+	const double late = this->ServicesMissed(train);
 	for (const auto &[id, f] : this->facilities) {
 		if (f.kind != FacilityKind::Depot || f.owner != train.owner) continue;
 		const std::optional<double> way = this->WayTo(train_id, id);
 		if (!way.has_value() || (only_ahead && !this->CanGoOn(train_id, train, {id}))) continue;
 		const double detour = *way + Distance(f.pos, next->second.pos) - *goal;
-		if (detour > 2 * SERVICE_DETOUR * static_cast<double>(late)) continue;
+		if (detour > 2 * SERVICE_DETOUR * late) continue;
 		train.to_depot = train.life.to_service = true;
 		return;
 	}
@@ -444,7 +457,7 @@ void World::EnterDepot(TrainID id, Train &train, FacilityID depot)
 void World::AddTrainNews(NewsType type, TrainID id, const Carrier &train, int32_t value)
 {
 	NewsItem item{this->tick, type, train.owner, train.name};
-	item.link = {this->road_vehicles.contains(id) ? NewsLinkKind::RoadVehicle : NewsLinkKind::Train, id, {}};
+	item.link = this->LinkTo(id);
 	item.value = value;
 	this->AddNews(std::move(item));
 }
@@ -475,10 +488,20 @@ CommandResult World::Run(const SetServiceDays &command, CompanyID company)
 {
 	Carrier *t = this->OwnCarrier(command.train, company);
 	if (t == nullptr) return {"There is no such vehicle."};
-	if (command.own && !IsServiceTime(command.days)) return {"Choose 5 to 800 days, or 0 for never."};
+	if (command.own && command.percent && !IsServicePercent(command.days)) return {"Choose 5 to 90 per cent."};
+	if (command.own && !command.percent && !IsServiceTime(command.days)) return {"Choose 5 to 800 days, or 0 for never."};
 	const Company &c = this->Owner(company);
 	t->life.own_service_days = command.own;
-	t->life.service_days = command.own ? command.days : this->road_vehicles.contains(command.train) ? c.road_service_days : c.train_service_days;
+	if (!command.own) {
+		const VehicleClass type = ClassOf(t->vehicles[0].kind);
+		t->life.service_days = c.ServiceDays(type);
+		t->life.service_percent = c.ServicePercent(type);
+	} else if (command.percent) {
+		t->life.service_percent = static_cast<uint8_t>(command.days);
+	} else {
+		t->life.service_days = command.days;
+		t->life.service_percent = 0;
+	}
 	return {};
 }
 
@@ -565,7 +588,7 @@ CommandResult World::Run(const ReplaceModel &command, CompanyID company)
 	std::erase_if(rules, [&command](const ReplaceRule &r) { return r.from == command.rule.from && r.group == command.rule.group; });
 	/* The same model in both places only ends the rule. */
 	if (command.rule.from == command.rule.to) return {};
-	if (IsRoadVehicle(command.rule.from) != IsRoadVehicle(command.rule.to)) return {"A road vehicle cannot take the place of a train."};
+	if (ClassOf(command.rule.from) != ClassOf(command.rule.to)) return {"Trains, road vehicles and ships cannot take each other's place."};
 	const VehicleSpec &from = GetVehicleSpec(command.rule.from), &to = GetVehicleSpec(command.rule.to);
 	if (from.tram != to.tram) return {"Only a tram can take the place of a tram."};
 	if (from.IsEngine() != to.IsEngine()) return {"A locomotive cannot take the place of a wagon."};

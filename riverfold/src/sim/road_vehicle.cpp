@@ -1090,14 +1090,15 @@ void World::PlanRoadService(RoadVehicle &v)
 	/* Whoever gives a depot order wants to decide about it. */
 	if (v.to_depot || v.HasDepotOrder() || !this->NeedsService(v)) return;
 	const RoadPath path = FindRoadPath(*this, v.lane, v.at, RoadDepotsOf(*this, v), false, v.IsTram());
-	const uint64_t late = (this->tick - v.life.serviced) / (uint64_t{v.life.service_days} * calendar::DAY);
-	if (path.found && path.cost <= rules::ROAD_SERVICE_DETOUR * static_cast<double>(late)) v.to_depot = v.life.to_service = true;
+	if (path.found && path.cost <= rules::ROAD_SERVICE_DETOUR * this->ServicesMissed(v)) v.to_depot = v.life.to_service = true;
 }
 
 void World::RenewCarrier(TrainID id, Carrier &carrier)
 {
 	auto it = this->road_vehicles.find(id);
-	if (it != this->road_vehicles.end()) {
+	if (this->ships.contains(id)) {
+		this->RenewShip(id, this->ships.at(id));
+	} else if (it != this->road_vehicles.end()) {
 		this->RenewRoadVehicle(id, it->second);
 	} else {
 		this->RenewTrain(id, static_cast<Train &>(carrier));
@@ -1161,6 +1162,7 @@ CommandResult World::Run(const BuyRoadVehicle &command, CompanyID company)
 	v.value = price;
 	v.built = v.life.serviced = this->tick;
 	v.life.service_days = this->Owner(company).road_service_days;
+	v.life.service_percent = this->Owner(company).road_service_percent;
 	this->Book(company, LedgerKind::Vehicles, -price);
 	const TrainID id = this->next_id++;
 	this->road_vehicles.emplace(id, std::move(v));

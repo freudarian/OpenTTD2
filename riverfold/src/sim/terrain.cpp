@@ -9,6 +9,7 @@
 /** @file terrain.cpp Implementation of the editable ground. */
 
 #include "terrain.h"
+#include "parallel.h"
 
 #include <algorithm>
 #include <atomic>
@@ -43,17 +44,9 @@ void Terrain::Prepare(std::vector<uint32_t> wanted) const
 	if (this->land == nullptr || wanted.empty()) return;
 
 	std::vector<std::shared_ptr<LandBlock>> made(wanted.size());
-	std::atomic<size_t> next = 0;
-	auto work = [&] {
-		for (size_t i = next++; i < wanted.size(); i = next++) {
-			made[i] = this->land->MakeBlock(static_cast<int>(wanted[i] % static_cast<uint32_t>(this->BlocksX())), static_cast<int>(wanted[i] / static_cast<uint32_t>(this->BlocksX())));
-		}
-	};
-	const size_t helpers = std::min<size_t>({std::max(1u, std::thread::hardware_concurrency()) - 1, wanted.size() / 4, 15});
-	std::vector<std::thread> threads;
-	for (size_t i = 0; i < helpers; i++) threads.emplace_back(work);
-	work();
-	for (std::thread &t : threads) t.join();
+	ForAll(wanted.size(), 4, [&](size_t i) {
+		made[i] = this->land->MakeBlock(static_cast<int>(wanted[i] % static_cast<uint32_t>(this->BlocksX())), static_cast<int>(wanted[i] / static_cast<uint32_t>(this->BlocksX())));
+	});
 	for (size_t i = 0; i < wanted.size(); i++) {
 		this->MakeRoom();
 		this->blocks[wanted[i]] = std::move(made[i]);

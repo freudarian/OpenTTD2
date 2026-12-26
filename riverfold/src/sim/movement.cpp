@@ -156,6 +156,15 @@ bool World::IsSignalGreen(SignalID id, bool reversed) const
 	return !signal.IsPath() && IsBlockSignalGreen(*this, id, reversed, INVALID_ID);
 }
 
+/** Where the leading end of a train comes to a stop at a facility, in the direction of travel along the section. */
+static double StopAt(const Facility &f, bool reversed, double section, double train, StopPlace place)
+{
+	const double from = reversed ? section - f.to : f.from, to = reversed ? section - f.from : f.to;
+	/* What does not fit stands in the middle, so that most of it is at the platform. */
+	if (f.kind != FacilityKind::Station || place == StopPlace::Middle || train >= to - from) return (from + to + train) / 2;
+	return place == StopPlace::Near ? from + train : to;
+}
+
 /** Way to a goal, starting with the section where the train is. */
 struct Way {
 	std::vector<RouteLeg> legs; ///< In the direction of travel. Only the section and the direction are filled in.
@@ -169,6 +178,7 @@ struct Goal {
 	std::vector<FacilityID> facilities; ///< Any of these.
 	bool line_end = false;              ///< Or the end of the line, for the test train.
 	bool calls = false;                 ///< Stop at every station of the company on the way.
+	StopPlace place = StopPlace::Middle;
 };
 
 /**
@@ -241,8 +251,7 @@ static std::optional<Way> FindWay(const World &world, TrainID train_id, const Tr
 		}
 		if (auto here = goals.find(now.section); here != goals.end()) {
 			for (const auto &[id, f] : here->second) {
-				const double middle = (f->from + f->to) / 2;
-				const double stop = (now.reversed ? length - middle : middle) + train.Length() / 2;
+				const double stop = StopAt(*f, now.reversed, length, train.Length(), goal.place);
 				if (stop < now.from - 0.02 || stop > until) continue;
 				/* A free platform is better. */
 				push({now.cost + std::max(0.0, stop - now.from) + (busy.contains(now.section) ? COST_BUSY : 0), INVALID_ID, false, static_cast<int32_t>(index), 0, stop, id});
@@ -324,8 +333,7 @@ static void StopOnTheWay(const World &world, const Train &train, Way &way)
 		FacilityID found = INVALID_ID;
 		for (const auto &[id, f] : world.Facilities()) {
 			if (f.section != way.legs[i].section || f.kind != FacilityKind::Station || f.owner != train.owner) continue;
-			const double middle = (f.from + f.to) / 2;
-			const double stop = (way.legs[i].reversed ? length - middle : middle) + train.Length() / 2;
+			const double stop = StopAt(f, way.legs[i].reversed, length, train.Length(), StopPlace::Middle);
 			if (stop <= from + 1 || stop >= nearest) continue;
 			nearest = stop;
 			found = id;
@@ -461,8 +469,8 @@ static void StopEarlier(const World &world, Train &train, const Goal &goal)
 		const Facility &f = world.Facilities().at(id);
 		for (const RouteLeg &leg : train.route) {
 			if (leg.section != f.section) continue;
-			const double middle = (f.from + f.to) / 2;
-			const double stop = leg.start + (leg.reversed ? leg.length - middle : middle) + train.direction * train.Length() / 2;
+			const double into = StopAt(f, leg.reversed != (train.direction < 0), leg.length, train.Length(), goal.place);
+			const double stop = train.direction > 0 ? leg.start + into : leg.start + leg.length - into;
 			if ((stop - train.Leading()) * train.direction < brake - 0.02 || (train.limit - stop) * train.direction < -0.02) continue;
 			train.limit = stop;
 			train.arriving = id;
@@ -474,7 +482,8 @@ static void StopEarlier(const World &world, Train &train, const Goal &goal)
 World::Movement World::MoveTrain(TrainID id, Train &train, const std::vector<FacilityID> &targets, bool line_end)
 {
 	const bool calls = !line_end && !train.to_depot && !train.orders.empty() && train.orders[train.current_order].calls;
-	const Goal goal{targets, line_end, calls};
+	const StopPlace place = train.to_depot || train.current_order >= train.orders.size() ? StopPlace::Middle : train.orders[train.current_order].stop;
+	const Goal goal{targets, line_end, calls, place};
 	const bool wants = train.running && (line_end || !targets.empty());
 	if (train.arriving != INVALID_ID && std::find(targets.begin(), targets.end(), train.arriving) == targets.end() && !(calls && this->facilities.contains(train.arriving) && this->facilities.at(train.arriving).kind == FacilityKind::Station)) train.arriving = INVALID_ID;
 	Movement result = Movement::Going;

@@ -318,6 +318,46 @@ TrackMeshes BuildTrackMeshes(const World &world, const TrackSection &section, do
 	return out;
 }
 
+void AddFoundation(MeshData &mesh, const Terrain &ground, const Frame &place, const Frame &frame, double hx, double hz, Colour top)
+{
+	const double x = hx + 0.12, z = hz + 0.12;
+	const Vec3 corners[] = {{-x, 0, -z}, {x, 0, -z}, {x, 0, z}, {-x, 0, z}};
+	std::vector<std::pair<Vec3, double>> edge; // Points around it, with the ground there.
+	double lowest = 0;
+	for (int side = 0; side < 4; side++) {
+		const Vec3 a = corners[side], b = corners[(side + 1) % 4];
+		const int count = std::max(1, static_cast<int>(std::ceil(Distance(a, b) / 2.5)));
+		for (int i = 0; i < count; i++) {
+			const Vec3 p = a + (b - a) * (static_cast<double>(i) / count);
+			const double low = ground.PeekHeightAt(place.At(p.x, 0, p.z).Flat()) - place.origin.y;
+			lowest = std::min(lowest, low);
+			edge.push_back({p, low});
+		}
+	}
+	if (lowest > -0.3) return;
+	constexpr double FLOOR = 0.03, COPING = 0.35;
+	for (size_t i = 0; i < edge.size(); i++) {
+		const auto &[p, low_p] = edge[i];
+		const auto &[q, low_q] = edge[(i + 1) % edge.size()];
+		const Vec3 way = q - p, out = Normalise(frame.right * way.z - frame.forward * way.x);
+		const double bottom = std::min({low_p, low_q, 0.0}) - 1.0;
+		const float light = 0.88f + 0.22f * static_cast<float>(Hash01(static_cast<uint32_t>(i), static_cast<uint32_t>(hx * 100)));
+		mesh.AddQuad(frame.At(p.x, FLOOR, p.z), frame.At(q.x, FLOOR, q.z), frame.At(q.x, -COPING, q.z), frame.At(p.x, -COPING, p.z), out, STONE * 1.15f);
+		mesh.AddQuad(frame.At(p.x, -COPING, p.z), frame.At(q.x, -COPING, q.z), frame.At(q.x, bottom, q.z), frame.At(p.x, bottom, p.z), out, STONE_DARK * light);
+	}
+	mesh.AddQuad(frame.At(-x, FLOOR, -z), frame.At(x, FLOOR, -z), frame.At(x, FLOOR, z), frame.At(-x, FLOOR, z), frame.up, top);
+}
+
+double LowestBeside(const Terrain &ground, const Alignment &a, double from, double to, double offset)
+{
+	double lowest = 0;
+	for (double s = from; s <= to + 0.1; s += 4) {
+		const Vec3 p = Frame::OnTrack(a.AtStation(std::min(s, to))).At(offset, 0, 0);
+		lowest = std::min(lowest, ground.PeekHeightAt(p.Flat()) - p.y);
+	}
+	return lowest;
+}
+
 FacilityModel BuildFacilityModel(const World &world, const Facility &facility)
 {
 	FacilityModel out;
@@ -326,12 +366,25 @@ FacilityModel BuildFacilityModel(const World &world, const Facility &facility)
 	const double from = a.StationFromDistance(facility.from), to = a.StationFromDistance(facility.to);
 	const Colour brick{0.36f, 0.20f, 0.125f}, brick_dark{0.25f, 0.13f, 0.085f}, copper{0.17f, 0.34f, 0.27f}, paving{0.40f, 0.37f, 0.32f}, edge{0.66f, 0.62f, 0.50f}, glass{0.10f, 0.14f, 0.15f}, cream{0.60f, 0.53f, 0.38f};
 
+	if (facility.kind == FacilityKind::Waypoint) {
+		/* A white board with a blue edge on a post, on both sides of the track. */
+		const Frame middle = Frame::OnTrack(a.AtStation((from + to) / 2));
+		for (double side : {-1.0, 1.0}) {
+			const double x = side * 2.7;
+			AddCylinder(out.steel, middle.At(x, -1, 0), middle.At(x, 3.1, 0), 0.06, 0.05, 8, DARK_STEEL, true);
+			AddBox(out.matte, middle, {x - 0.55, 2.05, -0.03}, {x + 0.55, 3.0, 0.03}, {0.03f, 0.10f, 0.32f});
+			AddBox(out.matte, middle, {x - 0.45, 2.15, -0.045}, {x + 0.45, 2.9, 0.045}, {0.72f, 0.72f, 0.68f});
+			AddBox(out.matte, middle, {x - 0.28, 2.44, -0.055}, {x + 0.28, 2.61, 0.055}, {0.03f, 0.10f, 0.32f});
+		}
+		return out;
+	}
 	if (facility.kind == FacilityKind::Depot) {
 		/* A brick shed over the track, open at both ends. */
 		constexpr double W = 3.7, WALL = 0.35, EAVES = 5.4, RIDGE = 7.6;
 		for (double side : {-1.0, 1.0}) {
 			const double x0 = side < 0 ? -W : W - WALL, x1 = x0 + WALL;
-			Extrude(out.matte, a, from, to, 4, {{x0, -1.6, brick_dark}, {x0, EAVES, brick}, {x1, EAVES, brick}, {x1, -1.6, brick_dark}});
+			const double bottom = std::min(-1.6, LowestBeside(world.Ground(), a, from, to, side * (W + 0.4)) - 0.8);
+			Extrude(out.matte, a, from, to, 4, {{x0, bottom, brick_dark}, {x0, EAVES, brick}, {x1, EAVES, brick}, {x1, bottom, brick_dark}});
 		}
 		Extrude(out.matte, a, from, to, 4, {{-W - 0.5, EAVES - 0.25, copper}, {0, RIDGE, copper}, {W + 0.5, EAVES - 0.25, copper}});
 		Extrude(out.matte, a, from, to, 4, {{W + 0.5, EAVES - 0.4, brick_dark}, {0, RIDGE - 0.15, brick_dark}, {-W - 0.5, EAVES - 0.4, brick_dark}});
@@ -376,11 +429,12 @@ FacilityModel BuildFacilityModel(const World &world, const Facility &facility)
 			Extrude(out.matte, a, from, to, 2, {{-x1, y0, colour}, {-x1, y1, colour}, {-x0, y1, colour}, {-x0, y0, colour}});
 		}
 	};
-	strip(NEAR_EDGE + 0.2, FAR_EDGE, -1.8, TOP, paving);
+	const double bottom = std::min(-1.8, LowestBeside(world.Ground(), a, from, to, side * FAR_EDGE) - 0.8);
+	strip(NEAR_EDGE + 0.2, FAR_EDGE, bottom, TOP, paving);
 	strip(NEAR_EDGE, NEAR_EDGE + 0.55, 0.35, TOP + 0.02, edge);
 	for (double s : {from, to}) {
 		const Frame f = Frame::OnTrack(a.AtStation(s));
-		AddBox(out.matte, f, {std::min(side * NEAR_EDGE, side * FAR_EDGE), -1.8, -0.15}, {std::max(side * NEAR_EDGE, side * FAR_EDGE), TOP + 0.01, 0.15}, STONE);
+		AddBox(out.matte, f, {std::min(side * NEAR_EDGE, side * FAR_EDGE), bottom, -0.15}, {std::max(side * NEAR_EDGE, side * FAR_EDGE), TOP + 0.01, 0.15}, STONE);
 	}
 
 	/* Canopy on iron posts over the middle, with a patterned edge. */
@@ -428,44 +482,34 @@ FacilityModel BuildFacilityModel(const World &world, const Facility &facility)
 	return out;
 }
 
-MeshData BuildGrainHeap(const World &world, const Facility &facility)
-{
-	MeshData m;
-	if (facility.Waiting() == 0) return m;
-	const Alignment &a = world.GetSection(facility.section)->alignment;
-	const Frame f = Frame::OnTrack(a.AtDistance((facility.from + facility.to) / 2 - 27));
-	/* A cone holds a third of its base times its height. */
-	const double size = std::cbrt(std::min(facility.Waiting(), 240u) / 240.0);
-	AddCylinder(m, f.At(facility.side * 4.2, 0.74, 0), f.At(facility.side * 4.2, 0.74 + 1.9 * size, 0), 2.0 * size + 0.2, 0.05, 20, {0.55f, 0.37f, 0.12f});
-	return m;
-}
-
 /** @param step Metres between the points that get a colour. Finer patterns are left out. */
-static Colour GroundColour(const Land &land, Vec2 p, double height, double slope, double step)
+static Colour GroundColour(const GroundView &view, Vec2 p, double height, double slope, double step)
 {
 	const double patch = ValueNoise(p * (1 / 46.0), 11) * 0.5 + ValueNoise(p * (1 / 13.0), 12) * 0.3 + ValueNoise(p * (1 / 4.1), 13) * 0.2;
 	const double broad = ValueNoise(p * (1 / 210.0), 14);
-	const Colour lush{0.105f, 0.165f, 0.035f}, dry{0.215f, 0.205f, 0.07f}, dark{0.055f, 0.095f, 0.025f};
-	Colour c = Mix(lush, dry, 0.32 + patch * 0.55 + broad * 0.22);
+	const Colour lush{0.155f, 0.245f, 0.042f}, dry{0.285f, 0.285f, 0.072f}, dark{0.095f, 0.170f, 0.036f};
+	Colour c = Mix(lush, dry, 0.30 + patch * 0.42 + broad * 0.26);
 	c = Mix(c, dark, std::clamp(-patch * 0.7 + 0.05, 0.0, 0.5));
 
+	const Land &land = *view.land;
 	const bool planned = land.Plan() != nullptr;
+	const GroundCover cover = planned ? view.CoverAt(p) : GroundCover::Grass;
 	double above = height - World::WATER_LEVEL;
 	if (planned) {
-		if (step < 32) c = Mix(c, {0.075f, 0.105f, 0.032f}, std::clamp((land.Wood(p) - 0.15) * 2.5, 0.0, 0.6)); // Shade of trees.
+		if (step < 32) c = Mix(c, {0.105f, 0.150f, 0.036f}, std::clamp((land.Wood(p) - 0.15) * 2.5, 0.0, 0.6)); // Shade of trees.
 		const std::optional<double> water = land.WaterAt(p);
 		if (water.has_value()) {
 			above = height - *water;
 		} else {
 			/* Rivers and lakes can be higher than the sea. */
 			if (above > 2) above = 2;
-			switch (land.CoverAt(p)) {
+			switch (cover) {
 				case GroundCover::Shore: above = std::min(above, 0.35); break;
-				case GroundCover::Rough: c = Mix(c, {0.20f, 0.185f, 0.095f}, 0.35 + patch * 0.4); break;
-				case GroundCover::Rocks: c = Mix(c, {0.29f, 0.27f, 0.235f}, std::clamp(0.5 + patch * 1.2, 0.0, 1.0)); break;
+				case GroundCover::Rough: c = Mix(c, {0.27f, 0.245f, 0.105f}, 0.35 + patch * 0.4); break;
+				case GroundCover::Rocks: c = Mix(c, {0.38f, 0.345f, 0.285f}, std::clamp(0.5 + patch * 1.2, 0.0, 1.0)); break;
 				case GroundCover::Field:
-					if (const Field *field = land.Plan()->FieldAt(p); field != nullptr) {
-						static constexpr Colour CROPS[] = {{0.19f, 0.125f, 0.07f}, {0.20f, 0.155f, 0.08f}, {0.15f, 0.18f, 0.05f}, {0.11f, 0.20f, 0.04f}, {0.13f, 0.22f, 0.045f}, {0.23f, 0.25f, 0.06f}, {0.36f, 0.30f, 0.09f}, {0.42f, 0.33f, 0.11f}, {0.30f, 0.23f, 0.10f}};
+					if (const FarmField *field = view.FieldAt(p); field != nullptr) {
+						static constexpr Colour CROPS[] = {{0.27f, 0.155f, 0.078f}, {0.27f, 0.19f, 0.085f}, {0.20f, 0.245f, 0.055f}, {0.15f, 0.28f, 0.045f}, {0.175f, 0.31f, 0.050f}, {0.32f, 0.34f, 0.065f}, {0.52f, 0.40f, 0.09f}, {0.60f, 0.43f, 0.10f}, {0.42f, 0.30f, 0.11f}};
 						const Vec2 along = field->corners[1] - field->corners[0];
 						const double across = Cross(along * (1 / Length(along)), p);
 						const double row = step > 2 ? 0.5 : 0.5 + 0.5 * std::sin(across * 1.55);
@@ -474,6 +518,15 @@ static Colour GroundColour(const Land &land, Vec2 p, double height, double slope
 					break;
 				default: break;
 			}
+		}
+	}
+
+	if (planned) {
+		/* Sand with ripples, where it is dry. */
+		const double sand = land.DesertAt(p);
+		if (sand > 0) {
+			const double ripple = step > 4 ? 0.5 : 0.5 + 0.5 * std::sin((p.x * 0.4 + p.z) * 0.9 + broad * 12);
+			c = Mix(c, Mix({0.50f, 0.36f, 0.19f}, {0.42f, 0.27f, 0.14f}, 0.5 + patch * 0.9) * static_cast<float>(0.95 + 0.07 * ripple), std::clamp(sand * 1.25 + patch * 0.15, 0.0, 1.0) * (cover == GroundCover::Field ? 0.25 : 1));
 		}
 	}
 
@@ -490,7 +543,7 @@ static Colour GroundColour(const Land &land, Vec2 p, double height, double slope
 		const double edge = std::min({eu * 145, (1 - eu) * 145, ev * 95, (1 - ev) * 95});
 		if (kind < 0.62 && edge > 3) {
 			const double row = step > 2 ? 0.5 : 0.5 + 0.5 * std::sin(v * 1.55);
-			Colour crop = kind < 0.2 ? Colour{0.40f, 0.31f, 0.10f} : (kind < 0.4 ? Colour{0.17f, 0.22f, 0.045f} : Colour{0.21f, 0.145f, 0.085f});
+			Colour crop = kind < 0.2 ? Colour{0.57f, 0.41f, 0.10f} : (kind < 0.4 ? Colour{0.21f, 0.31f, 0.050f} : Colour{0.27f, 0.165f, 0.085f});
 			const double fade = std::clamp((edge - 3) / 3, 0.0, 1.0) * std::clamp((away - 150) / 25, 0.0, 1.0) * std::clamp((420 - away) / 25, 0.0, 1.0);
 			c = Mix(c, crop * static_cast<float>(0.88 + 0.18 * row + patch * 0.12), fade * 0.9);
 		} else if (kind < 0.62) {
@@ -499,13 +552,17 @@ static Colour GroundColour(const Land &land, Vec2 p, double height, double slope
 	}
 
 	/* Bare soil and rock on slopes, and mud and gravel by the water. */
-	const Colour soil{0.24f, 0.165f, 0.095f}, rock{0.30f, 0.275f, 0.235f}, gravel{0.30f, 0.26f, 0.19f}, mud{0.095f, 0.085f, 0.055f};
+	const Colour soil{0.34f, 0.205f, 0.105f}, rock{0.40f, 0.355f, 0.285f}, gravel{0.46f, 0.375f, 0.235f}, mud{0.165f, 0.130f, 0.075f};
 	c = Mix(c, soil, std::clamp((slope - 0.42 + patch * 0.14) * 4, 0.0, 0.85));
 	c = Mix(c, rock, std::clamp((slope - 0.85) * 3, 0.0, 0.9));
 	c = Mix(c, gravel, std::clamp((0.75 + patch * 0.5 - above) * 1.6, 0.0, 1.0));
 	c = Mix(c, mud, std::clamp((0.08 - above) * 2, 0.0, 1.0));
 	/* Trees that are too far away to draw. */
-	if (step >= 32) c = Mix(c, {0.050f, 0.082f, 0.024f}, std::clamp((land.Wood(p) - 0.2) * 3, 0.0, 0.7) * std::clamp((above - 2) / 3, 0.0, 1.0));
+	if (step >= 32) c = Mix(c, {0.080f, 0.130f, 0.032f}, std::clamp((land.Wood(p) - 0.2) * 3, 0.0, 0.7) * std::clamp((above - 2) / 3, 0.0, 1.0));
+	if (planned && !land.WaterAt(p).has_value()) {
+		const double snow = land.SnowAt(p, height);
+		if (snow > 0) c = Mix(c, {0.74f, 0.78f, 0.84f}, std::clamp(snow * 1.35 - 0.12 + patch * 0.5 - std::max(0.0, slope - 0.7), 0.0, 0.97));
+	}
 	/* Nobody can build outside the map. */
 	const double outside = std::max({-p.x, -p.z, p.x - land.CellsX() * Land::SPACING, p.z - land.CellsZ() * Land::SPACING});
 	if (outside > 0) c = Mix(c, {0.115f, 0.125f, 0.115f}, 0.5);
@@ -518,10 +575,21 @@ static void AddCrown(MeshData &mesh, const Tree &tree, double ground, int detail
 	const double s = tree.size * scale;
 	const Vec3 at{tree.pos.x, ground, tree.pos.z};
 	const uint32_t seed = static_cast<uint32_t>(tree.pos.x * 7 + tree.pos.z * 131) % 64;
-	const float light = 0.8f + 0.3f * static_cast<float>(Hash01(seed, 3));
+	const float light = 1.25f + 0.4f * static_cast<float>(Hash01(seed, 3));
 	switch (tree.kind) {
 		case 0: AddLeaves(mesh, at + Vec3{0, 4.4 * s, 0}, {2.1 * s, 2.5 * s, 2.1 * s}, Colour{0.18f, 0.22f, 0.085f} * light, seed, detail); break;
 		case 1: AddLeaves(mesh, at + Vec3{0, 5.9 * s, 0}, {3.3 * s, 3.2 * s, 3.3 * s}, Colour{0.09f, 0.13f, 0.03f} * light, seed, detail); break;
+		case 3: case 4:
+			AddCylinder(mesh, at + Vec3{0, 1.6 * s, 0}, at + Vec3{0, 10.5 * s, 0}, (tree.kind == 3 ? 1.9 : 2.4) * s, 0.05, 5, Colour{0.030f, 0.065f, 0.032f} * light, false);
+			break;
+		case 5: AddLeaves(mesh, at + Vec3{0, 8.2 * s, 0}, {2.3 * s, 0.9 * s, 2.3 * s}, Colour{0.09f, 0.16f, 0.035f} * light, seed, detail); break;
+		case 6: AddLeaves(mesh, at + Vec3{0, 7.2 * s, 0}, {3.4 * s, 3.4 * s, 3.4 * s}, Colour{0.035f, 0.095f, 0.022f} * light, seed, detail); break;
+		case 7: AddCylinder(mesh, at, at + Vec3{0, 4.2 * s, 0}, 0.35 * s, 0.3 * s, 5, Colour{0.07f, 0.14f, 0.045f} * light, false); break;
+		case 8: AddLeaves(mesh, at + Vec3{0, 3.4 * s, 0}, {2.0 * s, 1.7 * s, 2.0 * s}, Colour{0.08f, 0.16f, 0.03f} * light, seed, detail); break;
+		case 9: AddLeaves(mesh, at + Vec3{0, 7.0 * s, 0}, {2.2 * s, 2.6 * s, 2.2 * s}, Colour{0.07f, 0.135f, 0.035f} * light, seed, detail); break;
+		case 10: AddCylinder(mesh, at, at + Vec3{0, 7.6 * s, 0}, 0.35 * s, 0.35 * s, 5, Colour{0.76f, 0.35f, 0.33f} * light, true); break;
+		case 11: AddLeaves(mesh, at + Vec3{0, 6.6 * s, 0}, {2.0 * s, 2.0 * s, 0.6 * s}, Colour{0.75f, 0.20f, 0.15f} * light, seed, detail); break;
+		case 12: AddLeaves(mesh, at + Vec3{0, 5.3 * s, 0}, {2.1 * s, 1.8 * s, 2.1 * s}, Colour{0.75f, 0.36f, 0.50f} * light, seed, detail); break;
 		default: AddLeaves(mesh, at + Vec3{0, 7.0 * s, 0}, {1.3 * s, 6.0 * s, 1.3 * s}, Colour{0.09f, 0.137f, 0.037f} * light, seed, detail); break;
 	}
 }
@@ -530,8 +598,8 @@ static void AddCrown(MeshData &mesh, const Tree &tree, double ground, int detail
 static void AddFences(MeshData &mesh, const GroundView &view, TileKey key)
 {
 	const double size = key.Size(), x0 = key.x * size, z0 = key.z * size;
-	for (const Field &field : view.land->Fields()) {
-		if (field.fence == 0) continue;
+	for (const FarmField &field : view.fields) {
+		if (field.fence == 0 || field.gone) continue;
 		if (Distance((field.corners[0] + field.corners[2]) * 0.5, {x0 + size / 2, z0 + size / 2}) > size + 400) continue;
 		for (size_t side = 0; side < 4; side++) {
 			const Vec2 a = field.corners[side], b = field.corners[(side + 1) % 4];
@@ -599,7 +667,7 @@ TileModel BuildTile(const GroundView &view, TileKey key)
 			const double dx = (heights[at + 1] - heights[at - 1]) / (2 * spacing), dz = (heights[at + WIDE] - heights[at - WIDE]) / (2 * spacing);
 			const int x = x0 + i * step, z = z0 + j * step;
 			const Vec2 p{x * Land::SPACING, z * Land::SPACING};
-			Colour c = GroundColour(land, p, view.SampleHeight(x, z), std::sqrt(dx * dx + dz * dz), spacing);
+			Colour c = GroundColour(view, p, view.SampleHeight(x, z), std::sqrt(dx * dx + dz * dz), spacing);
 			if (view.IsLocked(x, z)) c = Mix(c, {0.20f, 0.17f, 0.125f}, 0.55);
 			mesh.AddVertex({p.x, heights[at], p.z}, Normalise({-dx, 1, -dz}), c, p.x / 8, p.z / 8);
 		}
@@ -723,7 +791,7 @@ MeshData BuildEarthworkOverlay(const World &world, const std::vector<TerrainChan
 	return mesh;
 }
 
-VehicleMeshes BuildVehicleBody(VehicleKind kind)
+VehicleMeshes BuildVehicleBody(VehicleKind kind, uint8_t colour)
 {
 	VehicleMeshes m;
 	const Frame f;
@@ -740,8 +808,9 @@ VehicleMeshes BuildVehicleBody(VehicleKind kind)
 		AddBox(m.metal, f, {-0.07, 0.93, std::min(end * half, end * (half + 0.55))}, {0.07, 1.05, std::max(end * half, end * (half + 0.55))}, black);
 	}
 
+	if (AddRollingStock(m, kind, CompanyPaint(colour))) return m;
 	if (kind == VehicleKind::Locomotive) {
-		const Colour green{0.020f, 0.085f, 0.060f}, cream{0.60f, 0.52f, 0.36f}, grey{0.12f, 0.125f, 0.13f}, glass{0.02f, 0.03f, 0.035f}, red{0.38f, 0.03f, 0.02f};
+		const Colour green = CompanyPaint(colour), cream{0.60f, 0.52f, 0.36f}, grey{0.12f, 0.125f, 0.13f}, glass{0.02f, 0.03f, 0.035f}, red{0.38f, 0.03f, 0.02f};
 		AddBox(m.metal, f, {-1.45, 0.85, -half}, {1.45, 1.2, half}, black);
 		AddBox(m.metal, f, {-1.1, 0.35, -2.2}, {1.1, 0.9, 2.2}, black);
 		/* Long hood, cab and short hood. */
@@ -773,7 +842,9 @@ VehicleMeshes BuildVehicleBody(VehicleKind kind)
 		AddCylinder(m.metal, {0, 3.4, -1.5}, {0, 3.75, -1.5}, 0.2, 0.18, 12, black);
 		AddCylinder(m.metal, {0, 3.45, -4.6}, {0, 3.53, -4.6}, 0.62, 0.62, 20, black);
 	} else {
-		const Colour brown{0.21f, 0.062f, 0.033f}, rib{0.165f, 0.046f, 0.026f}, grain{0.55f, 0.37f, 0.12f};
+		const Colour brown{0.21f, 0.062f, 0.033f}, rib{0.165f, 0.046f, 0.026f};
+		const auto &load = GetCargoSpec(spec.cargo).colour;
+		const Colour grain{load[0], load[1], load[2]};
 		AddBox(m.metal, f, {-1.35, 0.85, -half}, {1.35, 1.15, half}, black);
 		const double z0 = -half + 0.35, z1 = half - 0.35, top = 3.3, floor = 1.35, inset = 1.5;
 		/* Open hopper with sloping ends. */
@@ -1023,12 +1094,115 @@ MeshData BuildTree(int kind, int variant)
 			AddLeaves(m, {std::cos(a) * r, 5 + random() * 1.6, std::sin(a) * r}, {1.9, 1.6 + random() * 0.4, 1.9}, leaf * static_cast<float>(0.88 + random() * 0.24), seed + i, 7);
 		}
 		AddLeaves(m, {0.2, 7.4, 0}, {2.1, 2.0, 2.1}, leaf * 1.08f, seed + 8, 8);
+	} else if (kind == 3 || kind == 4) {
+		/* Pine with some bare trunk, and spruce with branches to the ground. */
+		const bool pine = kind == 3;
+		const Colour needles = Mix({0.026f, 0.058f, 0.028f}, {0.045f, 0.080f, 0.040f}, random());
+		AddCylinder(m, {0, -0.6, 0}, {0, 9.5, 0}, 0.26, 0.05, 8, bark, false);
+		const int rings = pine ? 5 : 7;
+		const double low = pine ? 3.2 : 0.9, reach = pine ? 2.0 : 2.5;
+		for (int i = 0; i < rings; i++) {
+			const double part = static_cast<double>(i) / rings, y = low + (10.2 - low) * part, r = reach * (1 - part * 0.82) * (0.92 + random() * 0.16);
+			AddCylinder(m, {0, y, 0}, {(random() - 0.5) * 0.15, y + (10.6 - low) / rings * 1.55, (random() - 0.5) * 0.15}, r, 0.06, 9, needles * static_cast<float>(0.85 + random() * 0.3), true);
+		}
+	} else if (kind == 5) {
+		/* Palm with a slightly bent trunk. */
+		const Colour leaf = Mix({0.075f, 0.140f, 0.028f}, {0.120f, 0.170f, 0.045f}, random());
+		const double lean = 0.5 + random();
+		Vec3 last{0, -0.5, 0};
+		for (int i = 1; i <= 5; i++) {
+			const double t = i / 5.0;
+			const Vec3 next{lean * t * t, 8.2 * t, 0};
+			AddCylinder(m, last, next, 0.26 - 0.10 * (t - 0.2), 0.25 - 0.10 * t, 7, Colour{0.20f, 0.15f, 0.10f}, false);
+			last = next;
+		}
+		for (int i = 0; i < 11; i++) {
+			const double a = 2 * PI * (i + random() * 0.4) / 11, rise = 0.5 + random() * 0.6;
+			const Vec3 way{std::cos(a), 0, std::sin(a)}, across{-way.z, 0, way.x};
+			Vec3 from = last;
+			for (int k = 1; k <= 4; k++) {
+				const double t = k / 4.0, w0 = 0.42 * std::sin(PI * (t - 0.25) * 0.8 + 0.4), w1 = k == 4 ? 0.03 : 0.42 * std::sin(PI * t * 0.8 + 0.4);
+				const Vec3 to = last + way * (3.2 * t) + Vec3{0, rise * std::sin(t * 2.2) * 1.1 - 2.1 * t * t, 0};
+				for (double side : {-1.0, 1.0}) {
+					const Vec3 droop{0, -0.16, 0};
+					m.AddQuad(from, to, to + across * (side * w1) + droop, from + across * (side * w0) + droop, Normalise(Vec3{0, 1, 0} + across * (side * 0.4)), leaf);
+				}
+				from = to;
+			}
+		}
+	} else if (kind == 6 || kind == 9) {
+		/* Tall trees of the rainforest, and slim rubber trees with a light trunk. */
+		const bool rubber = kind == 9;
+		const Colour leaf = rubber ? Mix({0.060f, 0.120f, 0.030f}, {0.090f, 0.150f, 0.040f}, random()) : Mix({0.022f, 0.075f, 0.018f}, {0.050f, 0.115f, 0.028f}, random());
+		AddCylinder(m, {0, -0.6, 0}, {0, 6.5, 0}, rubber ? 0.2 : 0.42, rubber ? 0.13 : 0.24, 8, rubber ? Colour{0.26f, 0.23f, 0.19f} : bark, false);
+		if (rubber) AddCylinder(m, {0.15, 1.1, 0}, {0.15, 1.35, 0}, 0.12, 0.14, 7, {0.5f, 0.48f, 0.42f});
+		const double wide = rubber ? 1.1 : 2.1;
+		for (int i = 0; i < (rubber ? 4 : 7); i++) {
+			const double a = 2 * PI * (i + random() * 0.7) / (rubber ? 4 : 7);
+			AddLeaves(m, {std::cos(a) * wide, 6.3 + random() * 1.8, std::sin(a) * wide}, {wide * 0.95, 1.2 + random() * 0.4, wide * 0.95}, leaf * static_cast<float>(0.8 + random() * 0.4), seed + i, 7);
+		}
+		AddLeaves(m, {0, 8.6, 0}, {wide, 1.4, wide}, leaf * 1.15f, seed + 9, 8);
+	} else if (kind == 7) {
+		/* Cactus with two or three arms. */
+		const Colour green = Mix({0.055f, 0.120f, 0.040f}, {0.095f, 0.150f, 0.060f}, random());
+		AddCylinder(m, {0, -0.4, 0}, {0, 4.4, 0}, 0.36, 0.30, 11, green, true);
+		AddLeaves(m, {0, 4.4, 0}, {0.3, 0.3, 0.3}, green, seed, 6);
+		for (int i = 0; i < 2 + variant % 2; i++) {
+			const double a = 2.4 * i + random(), y = 1.3 + random() * 1.1, tall = 1.1 + random() * 0.9;
+			const Vec3 elbow{std::cos(a) * 1.0, y + 0.15, std::sin(a) * 1.0};
+			AddCylinder(m, {0, y, 0}, elbow, 0.2, 0.2, 9, green, true);
+			AddCylinder(m, elbow, elbow + Vec3{0, tall, 0}, 0.21, 0.17, 9, green, true);
+			AddLeaves(m, elbow + Vec3{0, tall, 0}, {0.17, 0.2, 0.17}, green, seed + i, 5);
+			AddLeaves(m, elbow, {0.22, 0.22, 0.22}, green, seed + i, 5);
+		}
+	} else if (kind == 8) {
+		/* Low fruit tree. */
+		const Colour leaf = Mix({0.060f, 0.130f, 0.022f}, {0.090f, 0.165f, 0.035f}, random());
+		AddCylinder(m, {0, -0.4, 0}, {0, 2.4, 0}, 0.18, 0.13, 7, bark, false);
+		for (int i = 0; i < 5; i++) {
+			const double a = 2 * PI * (i + random() * 0.5) / 5;
+			AddLeaves(m, {std::cos(a) * 0.95, 3.1 + random() * 0.6, std::sin(a) * 0.95}, {1.1, 1.0, 1.1}, leaf * static_cast<float>(0.88 + random() * 0.24), seed + i, 7);
+		}
+		for (int i = 0; i < 16; i++) {
+			const double a = random() * 2 * PI, y = 2.6 + random() * 1.5;
+			AddLeaves(m, {std::cos(a) * 1.95, y, std::sin(a) * 1.95}, {0.13, 0.13, 0.13}, {0.62f, 0.24f, 0.03f}, seed + i, 3);
+		}
+	} else if (kind == 10) {
+		/* Sugar stick: a striped cane with a hook. */
+		Vec3 last{0, -0.4, 0};
+		for (int i = 0; i < 16; i++) {
+			const double bend = std::max(0, i - 10) * 0.55;
+			const Vec3 next = i < 11 ? Vec3{0, (i + 1) * 0.62, 0} : Vec3{1.1 - 1.1 * std::cos(bend), 6.8 + 1.1 * std::sin(bend), 0};
+			AddCylinder(m, last, next, 0.3, 0.3, 10, i % 2 == 0 ? Colour{0.75f, 0.05f, 0.05f} : Colour{0.80f, 0.78f, 0.72f}, true);
+			last = next;
+		}
+	} else if (kind == 11) {
+		/* Lollipop with rings. */
+		static constexpr Colour SWEET[] = {{0.75f, 0.08f, 0.12f}, {0.85f, 0.45f, 0.05f}, {0.10f, 0.45f, 0.65f}};
+		AddCylinder(m, {0, -0.4, 0}, {0, 5, 0}, 0.14, 0.14, 8, {0.78f, 0.76f, 0.70f}, true);
+		for (int i = 0; i < 4; i++) AddCylinder(m, {0, 6.6, -0.32 - i * 0.05}, {0, 6.6, 0.32 + i * 0.05}, 2.0 - i * 0.5, 2.0 - i * 0.5, 22, i % 2 == 0 ? SWEET[variant % 3] : Colour{0.80f, 0.78f, 0.72f}, true);
+	} else if (kind == 12) {
+		/* Candyfloss on a paper cone. */
+		const Colour floss = Mix({0.80f, 0.32f, 0.45f}, {0.40f, 0.55f, 0.80f}, variant == 1 ? 1 : 0);
+		AddCylinder(m, {0, -0.4, 0}, {0, 3.6, 0}, 0.1, 0.5, 9, {0.78f, 0.74f, 0.62f}, true);
+		for (int i = 0; i < 6; i++) {
+			const double a = 2 * PI * i / 6;
+			AddLeaves(m, {std::cos(a) * 1.0, 4.6 + random() * 1.4, std::sin(a) * 1.0}, {1.35, 1.2, 1.35}, floss * static_cast<float>(0.92 + random() * 0.16), seed + i, 8);
+		}
+		AddLeaves(m, {0, 6.4, 0}, {1.4, 1.2, 1.4}, floss, seed + 9, 8);
 	} else {
 		/* Slim poplar. */
 		const Colour leaf = Mix({0.075f, 0.125f, 0.030f}, {0.105f, 0.150f, 0.045f}, random());
 		AddCylinder(m, {0, -0.6, 0}, {0, 4, 0}, 0.25, 0.16, 8, bark, false);
 		for (int i = 0; i < 4; i++) {
 			AddLeaves(m, {(random() - 0.5) * 0.5, 3.6 + i * 2.6, (random() - 0.5) * 0.5}, {1.35 - i * 0.17, 2.4, 1.35 - i * 0.17}, leaf, seed + i, 8);
+		}
+	}
+	if (kind < 10) {
+		for (MeshData::Vertex &v : m.vertices) {
+			uint32_t bright = v.colour & 0xFF000000;
+			for (int shift : {0, 8, 16}) bright |= std::min(255u, (v.colour >> shift & 255) * 3 / 2) << shift;
+			v.colour = bright;
 		}
 	}
 	return m;
@@ -1070,8 +1244,28 @@ static Frame SignalFoot(const World &world, const Signal &signal, bool reversed)
 Frame SignalLamp(const World &world, const Signal &signal, bool reversed, bool green)
 {
 	Frame f = SignalFoot(world, signal, reversed);
+	if (signal.semaphore) {
+		f.origin = f.At(0, 4.7, 0.12);
+		return f;
+	}
 	f.origin = f.At(0, green ? 4.35 : 3.75, 0.16);
 	return f;
+}
+
+MeshData BuildSignalArm(bool green)
+{
+	/* It points at the track. An arm that hangs down means that the train may go. */
+	MeshData mesh;
+	Frame f;
+	const double angle = green ? 0.8 : 0;
+	f.right = {std::cos(angle), -std::sin(angle), 0};
+	f.up = {std::sin(angle), std::cos(angle), 0};
+	const Colour red{0.55f, 0.03f, 0.02f}, white{0.75f, 0.75f, 0.71f};
+	AddBox(mesh, f, {-0.35, -0.13, 0}, {1.35, 0.13, 0.04}, red);
+	AddBox(mesh, f, {0.98, -0.131, -0.001}, {1.12, 0.131, 0.041}, white);
+	AddBox(mesh, f, {-0.42, -0.2, -0.02}, {-0.12, 0.2, 0.02}, {0.03f, 0.03f, 0.032f});
+	AddCylinder(mesh, f.At(-0.27, 0, 0.02), f.At(-0.27, 0, 0.06), 0.11, 0.11, 12, green ? Colour{0.10f, 0.8f, 0.3f} : Colour{0.9f, 0.06f, 0.03f}, true);
+	return mesh;
 }
 
 MeshData BuildLamp(bool green)
@@ -1092,8 +1286,17 @@ FacilityModel BuildSignalModel(const World &world, const Signal &signal)
 		const double ground = std::min(-0.4, world.Ground().HeightAt(f.origin.Flat()) - f.origin.y - 0.2);
 		AddBox(out.matte, f, {-0.3, std::max(-1.6, ground), -0.3}, {0.3, -0.1, 0.3}, STONE);
 		AddCylinder(out.steel, f.At(0, -0.1, 0), f.At(0, 4.8, 0), 0.07, 0.06, 10, {0.4f, 0.41f, 0.42f}, true);
-		AddBox(out.matte, f, {-0.3, 3.35, -0.02}, {0.3, 4.75, 0.14}, black);
-		for (double y : {3.75, 4.35}) AddBox(out.matte, f, {-0.2, y + 0.18, 0.14}, {0.2, y + 0.22, 0.42}, black);
+		if (signal.semaphore) {
+			/* The arm turns at the top, with a rod and a weight below it. */
+			AddCylinder(out.steel, f.At(0, 4.8, 0), f.At(0, 5.35, 0), 0.06, 0.05, 10, {0.4f, 0.41f, 0.42f}, true);
+			AddCylinder(out.steel, f.At(0, 5.35, 0), f.At(0, 5.6, 0), 0.09, 0.01, 10, {0.55f, 0.03f, 0.02f}, true);
+			AddCylinder(out.steel, f.At(0, 4.7, 0), f.At(0, 4.7, 0.17), 0.05, 0.05, 8, DARK_STEEL, true);
+			AddBox(out.steel, f, {-0.29, 0.6, 0.06}, {-0.26, 4.65, 0.09}, DARK_STEEL);
+			AddBox(out.steel, f, {-0.42, 0.45, 0.03}, {-0.05, 0.65, 0.12}, DARK_STEEL);
+		} else {
+			AddBox(out.matte, f, {-0.3, 3.35, -0.02}, {0.3, 4.75, 0.14}, black);
+		}
+		if (!signal.semaphore) for (double y : {3.75, 4.35}) AddBox(out.matte, f, {-0.2, y + 0.18, 0.14}, {0.2, y + 0.22, 0.42}, black);
 		/* A plate under the lamps shows the type. */
 		auto plate = [&](double y, Colour colour) { AddBox(out.matte, f, {-0.26, y, 0.06}, {0.26, y + 0.28, 0.1}, colour); };
 		if (signal.IsEntry()) plate(2.95, yellow);

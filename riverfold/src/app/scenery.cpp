@@ -8,8 +8,10 @@
 /** @file scenery.cpp Implementation of the 3D scene. */
 
 #include "scenery.h"
+#include "mesh_tools.h"
 
 #include <chrono>
+#include <filesystem>
 
 using namespace wi::ecs;
 using namespace wi::scene;
@@ -110,7 +112,7 @@ void WorldView::CreateMaterials()
 		return m;
 	};
 
-	const wi::Resource grain = CreateNoiseTexture(512, false, 0.13f, 1);
+	const wi::Resource grain = CreateNoiseTexture(512, false, 0.08f, 1);
 	const wi::Resource bumps = CreateNoiseTexture(512, true, 0.9f, 1);
 	const wi::Resource waves = CreateNoiseTexture(256, true, 1.3f, 5);
 
@@ -119,7 +121,7 @@ void WorldView::CreateMaterials()
 		MaterialComponent &ground = make(Surface::Ground, "ground", 0.94f, 0, 0.018f);
 		ground.textures[MaterialComponent::BASECOLORMAP].resource = grain;
 		ground.textures[MaterialComponent::NORMALMAP].resource = bumps;
-		ground.SetNormalMapStrength(0.8f);
+		ground.SetNormalMapStrength(0.45f);
 	}
 	make(Surface::Matte, "matte", 0.88f, 0, 0.02f).textures[MaterialComponent::BASECOLORMAP].resource = grain;
 	make(Surface::Paint, "paint", 0.34f, 0, 0.04f);
@@ -135,7 +137,7 @@ void WorldView::CreateMaterials()
 		MaterialComponent &water = make(Surface::Water, "water", 0.07f, 0, 0.022f);
 		water.shaderType = MaterialComponent::SHADERTYPE_WATER;
 		water.SetUseVertexColors(false);
-		water.SetBaseColor({0.030f, 0.052f, 0.040f, 0.62f});
+		water.SetBaseColor({0.030f, 0.105f, 0.105f, 0.62f});
 		water.SetSheenColor({0.55f, 0.24f, 0.30f});
 		water.SetRefractionAmount(0.035f);
 		water.SetNormalMapStrength(0.22f);
@@ -143,6 +145,42 @@ void WorldView::CreateMaterials()
 		water.texAnimDirection = XMFLOAT2(0.0011f, 0.00025f);
 		water.texAnimFrameRate = 60;
 		water.SetCastShadow(false);
+	}
+	/* Houses have textures of their own, from art/textures.py. */
+	wchar_t program[MAX_PATH];
+	GetModuleFileNameW(nullptr, program, MAX_PATH);
+	const std::filesystem::path folder = std::filesystem::path(program).parent_path() / "assets" / "textures";
+	for (size_t i = 0; i < art::MATERIALS; i++) {
+		const art::Material kind = static_cast<art::Material>(i);
+		const std::string name = art::MaterialName(kind);
+		const Entity e = this->house_materials[i] = scene.Entity_CreateMaterial(name);
+		MaterialComponent &m = *scene.materials.GetComponent(e);
+		m.SetUseVertexColors(true);
+		m.SetReflectance(0.03f);
+		m.SetRoughness(kind == art::Material::Window ? 0.08f : 0.6f);
+		m.SetMetalness(0);
+		auto load = [&](const std::string &file, wi::resourcemanager::Flags flags) {
+			const std::filesystem::path path = folder / file;
+			std::error_code error;
+			return std::filesystem::exists(path, error) ? wi::resourcemanager::Load(reinterpret_cast<const char *>(path.generic_u8string().c_str()), flags) : wi::Resource();
+		};
+		using enum wi::resourcemanager::Flags;
+		const bool leaves = kind == art::Material::Leaves;
+		m.textures[MaterialComponent::BASECOLORMAP].resource = load(name + (leaves ? "_color.png" : "_color.jpg"), IMPORT_BLOCK_COMPRESSED);
+		if (leaves) {
+			m.SetAlphaRef(0.45f);
+			m.SetDoubleSided(true);
+			m.SetSubsurfaceScatteringColor({0.35f, 0.5f, 0.12f});
+			m.SetSubsurfaceScatteringAmount(0.35f);
+		}
+		m.textures[MaterialComponent::NORMALMAP].resource = load(name + "_normal.jpg", IMPORT_NORMALMAP);
+		m.textures[MaterialComponent::SURFACEMAP].resource = load(name + "_orm.jpg", IMPORT_BLOCK_COMPRESSED);
+		if (m.textures[MaterialComponent::SURFACEMAP].resource.IsValid()) {
+			m.SetRoughness(1);
+			m.SetMetalness(1);
+			m.SetOcclusionEnabled_Primary(true);
+		}
+		m.CreateRenderData();
 	}
 	for (Surface s : {Surface::Overlay, Surface::Marker}) {
 		MaterialComponent &m = make(s, s == Surface::Overlay ? "overlay" : "marker", 1, 0, 0);
@@ -240,8 +278,8 @@ static double DistanceTo(TileKey key, Vec3 eye)
 
 uint32_t WorldView::WantedRevision(TileKey key) const
 {
-	auto changed = this->changed_tiles.find(key);
-	return changed == this->changed_tiles.end() ? 0 : changed->second;
+	auto changed = this->changed_tiles.find(key), field = this->field_tiles.find(key);
+	return std::max(changed == this->changed_tiles.end() ? 0 : changed->second, field == this->field_tiles.end() ? 0 : field->second);
 }
 
 bool WorldView::IsReady(TileKey key) const
@@ -328,15 +366,18 @@ void WorldView::StreamGround(const World &world, Vec3 eye, double milliseconds)
 	const Terrain &t = world.Ground();
 	if (this->ground_revision != t.Revision()) {
 		this->ground_revision = t.Revision();
+		this->changes++;
 		for (int cz = 0; cz < t.ChunksZ(); cz++) {
 			for (int cx = 0; cx < t.ChunksX(); cx++) {
 				uint32_t &seen = this->chunk_revisions[static_cast<size_t>(cz) * t.ChunksX() + cx];
 				if (seen == t.ChunkRevision(cx, cz)) continue;
 				seen = t.ChunkRevision(cx, cz);
-				for (int level = 0; level <= TileKey::MAX_LEVEL; level++) this->changed_tiles[{level, cx >> level, cz >> level}] = this->ground_revision;
+				for (int level = 0; level <= TileKey::MAX_LEVEL; level++) this->changed_tiles[{level, cx >> level, cz >> level}] = this->changes;
 			}
 		}
 	}
+
+	this->UpdateFields(world);
 
 	const auto start = std::chrono::steady_clock::now();
 	do {
@@ -365,13 +406,8 @@ void WorldView::StreamGround(const World &world, Vec3 eye, double milliseconds)
 		if (jobs.size() >= 48) break;
 		const uint32_t revision = this->WantedRevision(wish.key);
 		if (this->workers->IsBusyWith(wish.key, revision)) continue;
-		TileWorkers::Job job{wish.key, revision, {}};
-		if (revision == 0) {
-			job.view.land = world.ShareLand();
-		} else {
-			const int n = wish.key.Blocks();
-			job.view = world.ViewGround(wish.key.x * n - 1, wish.key.z * n - 1, (wish.key.x + 1) * n, (wish.key.z + 1) * n);
-		}
+		const int n = wish.key.Blocks();
+		TileWorkers::Job job{wish.key, revision, world.ViewGround(wish.key.x * n - 1, wish.key.z * n - 1, (wish.key.x + 1) * n, (wish.key.z + 1) * n)};
 		jobs.push_back(std::move(job));
 	}
 	this->workers->SetWork(std::move(jobs));
@@ -390,6 +426,88 @@ void WorldView::StreamGround(const World &world, Vec3 eye, double milliseconds)
 }
 
 /** Show the buildings within a few kilometres. */
+/** Make the ground again where farmers have been at work. From far away one crop looks much like another. */
+void WorldView::UpdateFields(const World &world)
+{
+	if (this->field_revision == world.FieldRevision() && this->shown_fields.size() == world.Fields().size()) return;
+	constexpr int MOST_LEVEL = 4;
+	this->field_revision = world.FieldRevision();
+	const std::vector<FarmField> &fields = world.Fields();
+	const bool first = this->shown_fields.empty();
+	this->changes++;
+	for (size_t i = 0; i < fields.size(); i++) {
+		const std::pair<uint8_t, bool> now{fields[i].crop, fields[i].gone};
+		if (i < this->shown_fields.size() && this->shown_fields[i] == now) continue;
+		const bool other_shape = i >= this->shown_fields.size() || this->shown_fields[i].second != now.second;
+		if (i < this->shown_fields.size()) this->shown_fields[i] = now; else this->shown_fields.push_back(now);
+		if (first) continue;
+		const Vec2 low = fields[i].Low(), high = fields[i].High();
+		for (int level = 0; level <= (other_shape ? TileKey::MAX_LEVEL : MOST_LEVEL); level++) {
+			const double size = TileKey{level}.Size();
+			for (int z = static_cast<int>(std::floor(low.z / size)); z <= static_cast<int>(std::floor(high.z / size)); z++) {
+				for (int x = static_cast<int>(std::floor(low.x / size)); x <= static_cast<int>(std::floor(high.x / size)); x++) this->field_tiles[{level, x, z}] = this->changes;
+			}
+		}
+	}
+	this->shown_fields.resize(fields.size());
+}
+
+/** Airships, UFOs and other things that nobody asked for. */
+void WorldView::ShowVisitors(const World &world)
+{
+	Scene &scene = GetScene();
+	for (auto it = this->visitors.begin(); it != this->visitors.end();) {
+		auto now = world.Visitors().find(it->first);
+		if (now != world.Visitors().end() && now->second.kind == it->second.kind) {
+			++it;
+			continue;
+		}
+		for (Entity e : {it->second.body, it->second.rotor, it->second.fire}) if (e != INVALID_ENTITY) this->Remove(e);
+		it = this->visitors.erase(it);
+	}
+	for (const auto &[id, v] : world.Visitors()) {
+		VisitorView &view = this->visitors[id];
+		const Vec3 pos{v.pos.x, v.height, v.pos.z};
+		if (view.body == INVALID_ENTITY) {
+			view.kind = v.kind;
+			view.body = this->CreateObject(BuildVisitor(v.kind), Surface::Paint);
+			if (v.kind == VisitorKind::Helicopter) view.rotor = this->CreateObject(BuildRotor(), Surface::Steel);
+			view.pos = pos;
+			view.heading = v.heading;
+		}
+		/* Follow the simulation smoothly. */
+		const double part = Distance(view.pos, pos) > 60 ? 1 : std::min(1.0, static_cast<double>(scene.dt) * 9);
+		view.pos = view.pos + (pos - view.pos) * part;
+		view.heading += WrapAngle(v.heading - view.heading) * std::min(1.0, static_cast<double>(scene.dt) * 3);
+		const bool ufo = v.kind == VisitorKind::SmallUfo || v.kind == VisitorKind::BigUfo;
+		const double seconds = static_cast<double>(world.TickCount()) / TICKS_PER_SECOND;
+		this->Place(view.body, Frame::Upright(view.pos, ufo ? std::fmod(seconds * 0.9, 2 * PI) : view.heading));
+		if (view.rotor != INVALID_ENTITY) this->Place(view.rotor, Frame::Upright(view.pos, std::fmod(seconds * 21, 2 * PI)));
+
+		const bool burns = v.stage == VisitorStage::Burning && v.target < world.Industries().size();
+		if (burns && view.fire == INVALID_ENTITY) view.fire = this->CreateObject(BuildFlames(), Surface::Marker);
+		if (view.fire == INVALID_ENTITY) continue;
+		scene.objects.GetComponent(view.fire)->SetRenderable(burns);
+		if (!burns) continue;
+		const Vec2 at = world.Industries()[v.target].pos;
+		this->Place(view.fire, Frame::Upright({at.x, world.Ground().HeightAt(at) + 2, at.z}, seconds), 2.2 + 0.5 * std::sin(seconds * 11));
+	}
+}
+
+/** Fences around the land that companies bought. */
+void WorldView::ShowPlots(const World &world, Vec3 eye)
+{
+	constexpr double REACH = 2500;
+	uint64_t state = world.Plots().size();
+	for (const auto &[key, owner] : world.Plots()) state = (state ^ (static_cast<uint64_t>(static_cast<uint32_t>(key.first)) << 32 | static_cast<uint32_t>(key.second)) ^ static_cast<uint64_t>(world.GetCompany(owner).colour) << 24) * 0x100000001B3ull;
+	if (state == this->shown_plots && (world.Plots().empty() || Distance(eye.Flat(), this->plots_around) < REACH / 3)) return;
+	this->shown_plots = state;
+	this->plots_around = eye.Flat();
+	if (this->plots != INVALID_ENTITY) this->Remove(this->plots);
+	const MeshData mesh = BuildPlots(world, this->plots_around, REACH);
+	this->plots = mesh.IsEmpty() ? INVALID_ENTITY : this->CreateObject(mesh, Surface::Matte);
+}
+
 void WorldView::StreamBuildings(const World &world, Vec3 eye, size_t most)
 {
 	constexpr double SHOW = 4500, HIDE = 5200;
@@ -407,8 +525,9 @@ void WorldView::StreamBuildings(const World &world, Vec3 eye, size_t most)
 		const Building &b = all[i];
 		if (Distance(b.pos, eye.Flat()) > SHOW || this->buildings.contains(i)) continue;
 		most--;
-		const BuildingModel model = BuildBuilding(b, i);
+		BuildingModel model = BuildBuilding(b, i);
 		const Frame f = Frame::Upright({b.pos.x, b.kind == BuildingKind::RigPlatform ? Land::WATER_LEVEL : world.Ground().HeightAt(b.pos), b.pos.z}, b.heading);
+		if (b.kind != BuildingKind::RigPlatform) AddFoundation(model.walls, world.Ground(), f, {}, b.half_size.z, b.half_size.x, {0.24f, 0.225f, 0.20f});
 		BuildingView &view = this->buildings[i];
 		view.pos = b.pos;
 		view.height = b.height;
@@ -419,10 +538,49 @@ void WorldView::StreamBuildings(const World &world, Vec3 eye, size_t most)
 	}
 }
 
+/** One object for all houses of a part of a square, with a piece for each material. */
+Entity WorldView::ShowHouses(const HouseParts &parts, const Frame &frame)
+{
+	Scene &scene = GetScene();
+	size_t vertices = 0, indices = 0;
+	for (const MeshData &p : parts) {
+		vertices += p.vertices.size();
+		indices += p.indices.size();
+	}
+	if (indices == 0) return INVALID_ENTITY;
+	const Entity entity = scene.Entity_CreateMesh("");
+	MeshComponent &mesh = *scene.meshes.GetComponent(entity);
+	mesh.vertex_positions.reserve(vertices);
+	mesh.vertex_normals.reserve(vertices);
+	mesh.vertex_uvset_0.reserve(vertices);
+	mesh.vertex_colors.reserve(vertices);
+	mesh.indices.reserve(indices);
+	mesh.subsets.clear();
+	for (size_t i = 0; i < parts.size(); i++) {
+		if (parts[i].IsEmpty()) continue;
+		const uint32_t first = static_cast<uint32_t>(mesh.vertex_positions.size());
+		MeshComponent::MeshSubset &subset = mesh.subsets.emplace_back();
+		subset.materialID = this->house_materials[i];
+		subset.indexOffset = static_cast<uint32_t>(mesh.indices.size());
+		subset.indexCount = static_cast<uint32_t>(parts[i].indices.size());
+		for (const MeshData::Vertex &v : parts[i].vertices) {
+			mesh.vertex_positions.push_back({v.pos[0], v.pos[1], v.pos[2]});
+			mesh.vertex_normals.push_back({v.normal[0], v.normal[1], v.normal[2]});
+			mesh.vertex_uvset_0.push_back({v.uv[0], v.uv[1]});
+			mesh.vertex_colors.push_back(v.colour);
+		}
+		for (uint32_t k : parts[i].indices) mesh.indices.push_back(first + k);
+	}
+	mesh.SetQuantizedPositionsDisabled(true);
+	mesh.CreateRenderData();
+	return this->CreateObject(entity, frame);
+}
+
 /** Show houses and roads, square by square. */
 void WorldView::StreamTowns(const World &world, Vec3 eye, bool all)
 {
-	constexpr double DETAIL = 1100, SHOW = 9000;
+	/* Up to here houses have all details, or most of them, and roads have theirs. */
+	constexpr double NEAR_BY = 150, MIDDLE = 600, DETAIL = 1100, SHOW = 9000, KEEP = 1.12;
 	if (this->town_revision != world.Revision()) {
 		/* Which squares have anything at all? */
 		this->town_revision = world.Revision();
@@ -434,34 +592,71 @@ void WorldView::StreamTowns(const World &world, Vec3 eye, bool all)
 		this->town_places.assign(places.begin(), places.end());
 	}
 	const auto start = std::chrono::steady_clock::now();
+	auto finish = [&] { if (!all) this->worst_town_ms = std::max(this->worst_town_ms, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count()); };
 	const size_t looks = all ? this->town_places.size() : std::min<size_t>(this->town_places.size(), 150);
 	for (size_t i = 0; i < looks; i++) {
 		if (this->next_town_place >= this->town_places.size()) this->next_town_place = 0;
-		const std::pair<int, int> place = this->town_places[this->next_town_place++];
+		const std::pair<int, int> place = this->town_places[this->next_town_place]; // It moves on when this square is complete.
+		this->next_town_place++;
 		const double distance = Distance(eye, Vec3{(place.first + 0.5) * TOWN_CELL, world.GetLand().WATER_LEVEL, (place.second + 0.5) * TOWN_CELL});
 		auto found = this->town_cells.find(place);
 		if (distance > SHOW) {
 			if (found == this->town_cells.end() || distance < SHOW * 1.1) continue;
 			for (Entity e : found->second.entities) this->Remove(e);
+			for (TownCell::Piece &q : found->second.pieces) if (q.houses != INVALID_ENTITY) this->Remove(q.houses);
 			this->town_cells.erase(found);
 			continue;
 		}
-		const uint64_t state = TownCellState(world, place.first, place.second);
-		const bool simple = distance > (found != this->town_cells.end() && !found->second.simple ? DETAIL * 1.15 : DETAIL);
-		if (found != this->town_cells.end() && found->second.state == state && found->second.simple == simple) continue;
 		TownCell &cell = this->town_cells[place];
-		for (Entity e : cell.entities) this->Remove(e);
-		cell = {state, simple, {}};
-		const TownModel model = BuildTownCell(world, place.first, place.second, simple);
+		const bool is_new = found == this->town_cells.end();
 		Frame f;
 		f.origin = {place.first * TOWN_CELL, 0, place.second * TOWN_CELL};
-		auto show = [&](const MeshData &mesh, Surface surface) { if (!mesh.IsEmpty()) cell.entities.push_back(this->CreateObject(mesh, surface, f)); };
-		show(model.matte, Surface::Matte);
-		show(model.steel, Surface::Steel);
-		show(model.glass, Surface::Glass);
-		show(model.leaves, Surface::Leaves);
-		if (!all && std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() > 3) break;
+		auto reach = [&](Vec2 low, double size) {
+			const Vec2 closest{std::clamp(eye.x, low.x, low.x + size), std::clamp(eye.z, low.z, low.z + size)};
+			return std::hypot(Distance(closest, eye.Flat()), std::max(0.0, eye.y - world.Ground().PeekHeightAt(closest)));
+		};
+		const bool far_off = reach(f.origin.Flat(), TOWN_CELL) > (is_new || cell.with_houses ? MIDDLE : MIDDLE * KEEP);
+		auto spent = [&] { return !all && std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() > 3; };
+		if (!far_off) {
+			for (int i = 0; i < TOWN_PARTS * TOWN_PARTS; i++) {
+				if (spent()) {
+					this->next_town_place--;
+					return finish();
+				} // The rest comes in the next frame, and until then the houses of before stay.
+				TownCell::Piece &q = cell.pieces[i];
+				const Vec2 low = f.origin.Flat() + Vec2{(i % TOWN_PARTS) * TOWN_CELL / TOWN_PARTS, (i / TOWN_PARTS) * TOWN_CELL / TOWN_PARTS};
+				const int detail = reach(low, TOWN_CELL / TOWN_PARTS) < (q.detail == 2 ? NEAR_BY * KEEP : NEAR_BY) ? 2 : 1;
+				const uint64_t houses = HousesState(world, place.first, place.second, i);
+				if (q.detail == detail && q.state == houses) continue;
+				const Entity before = q.houses;
+				q = {detail, houses, this->ShowHouses(BuildHouses(world, place.first, place.second, i, detail == 2), f)};
+				if (before != INVALID_ENTITY) this->Remove(before);
+			}
+		}
+		const uint64_t state = TownCellState(world, place.first, place.second);
+		const bool simple = distance > (!is_new && !cell.simple ? DETAIL * 1.15 : DETAIL);
+		if (is_new || cell.state != state || cell.simple != simple || cell.with_houses != far_off) {
+			for (Entity e : cell.entities) this->Remove(e);
+			cell.entities.clear();
+			cell.state = state;
+			cell.simple = simple;
+			cell.with_houses = far_off;
+			const TownModel model = BuildTownCell(world, place.first, place.second, simple, far_off);
+			auto show = [&](const MeshData &mesh, Surface surface) { if (!mesh.IsEmpty()) cell.entities.push_back(this->CreateObject(mesh, surface, f)); };
+			show(model.matte, Surface::Matte);
+			show(model.steel, Surface::Steel);
+			show(model.glass, Surface::Glass);
+			show(model.leaves, Surface::Leaves);
+		}
+		if (far_off) {
+			for (TownCell::Piece &q : cell.pieces) {
+				if (q.houses != INVALID_ENTITY) this->Remove(q.houses);
+				q = {};
+			}
+		}
+		if (spent()) break;
 	}
+	finish();
 }
 
 /** Sea, lakes and rivers of a new map. */
@@ -519,8 +714,10 @@ void WorldView::Create(const World &world, Vec3 eye)
 
 	this->bogie_mesh = this->CreateMesh(BuildBogie(), Surface::Steel);
 	this->wheel_mesh = this->CreateMesh(BuildWheelset(), Surface::Steel);
+	this->barrier_mesh = this->CreateMesh(BuildBarrier(), Surface::Paint);
 	this->marker_mesh = this->CreateMesh(BuildMarker(), Surface::Marker);
 	for (int i = 0; i < 2; i++) this->lamp_meshes[i] = this->CreateMesh(BuildLamp(i == 1), Surface::Marker);
+	for (int i = 0; i < 2; i++) this->arm_meshes[i] = this->CreateMesh(BuildSignalArm(i == 1), Surface::Paint);
 
 	this->sun = scene.Entity_CreateLight("sun", XMFLOAT3(0, 0, 0), XMFLOAT3(1, 1, 1), 8, 100, LightComponent::DIRECTIONAL);
 	LightComponent &light = *scene.lights.GetComponent(this->sun);
@@ -540,8 +737,8 @@ void WorldView::SetDaylight(Daylight daylight)
 	w.SetRealisticSkyAerialPerspective(true);
 	w.SetVolumetricClouds(true);
 	w.SetVolumetricCloudsCastShadow(false);
-	w.volumetricCloudParameters.layerFirst.coverageAmount = noon ? 0.75f : 1.0f;
-	w.ambient = noon ? XMFLOAT3(0.30f, 0.36f, 0.45f) : XMFLOAT3(0.24f, 0.24f, 0.30f);
+	w.volumetricCloudParameters.layerFirst.coverageAmount = noon ? 0.55f : 1.0f;
+	w.ambient = noon ? XMFLOAT3(0.42f, 0.41f, 0.42f) : XMFLOAT3(0.24f, 0.24f, 0.30f);
 	w.fogStart = 700;
 	w.fogDensity = this->haze = noon ? 0.00006f : 0.00014f;
 	w.windDirection = XMFLOAT3(0.6f, 0, 0.2f);
@@ -549,11 +746,20 @@ void WorldView::SetDaylight(Daylight daylight)
 
 	TransformComponent &t = *scene.transforms.GetComponent(this->sun);
 	t.ClearTransform();
-	t.RotateRollPitchYaw(noon ? XMFLOAT3(XMConvertToRadians(41), XMConvertToRadians(-38), 0) : XMFLOAT3(XMConvertToRadians(77), XMConvertToRadians(-68), 0));
+	t.RotateRollPitchYaw(noon ? XMFLOAT3(XMConvertToRadians(52), XMConvertToRadians(-38), 0) : XMFLOAT3(XMConvertToRadians(77), XMConvertToRadians(-68), 0));
 	t.SetDirty();
 	LightComponent &light = *scene.lights.GetComponent(this->sun);
-	light.color = noon ? XMFLOAT3(1.0f, 0.955f, 0.88f) : XMFLOAT3(1.0f, 0.86f, 0.70f);
-	light.intensity = noon ? 9.0f : 10.0f;
+	light.color = noon ? XMFLOAT3(1.0f, 0.90f, 0.74f) : XMFLOAT3(1.0f, 0.86f, 0.70f);
+	light.intensity = noon ? 10.5f : 10.0f;
+}
+
+/** A number that changes when the pile on a platform has to look different. */
+static uint64_t WaitingState(const Facility &f)
+{
+	uint64_t state = 0;
+	if (!f.IsStation()) return state;
+	for (size_t c = 0; c < CARGO_TYPES; c++) state = state * 1099511628211ull + (f.Cargo(static_cast<CargoType>(c)).Waiting() + 3) / 4;
+	return state;
 }
 
 void WorldView::Sync(const World &world, Vec3 eye)
@@ -563,13 +769,17 @@ void WorldView::Sync(const World &world, Vec3 eye)
 	this->StreamBuildings(world, eye, 3);
 	this->StreamTowns(world, eye, false);
 
-	/* Grain on the platforms. */
+	this->UpdateCrossings(world);
+	this->ShowVisitors(world);
+	this->ShowPlots(world, eye);
+
+	/* Cargo and people on the platforms. */
 	for (auto &[id, view] : this->facilities) {
 		auto f = world.Facilities().find(id);
-		if (f == world.Facilities().end() || f->second.Waiting() / 4 == view.waiting / 4) continue;
-		view.waiting = f->second.Waiting();
+		if (f == world.Facilities().end() || WaitingState(f->second) == view.waiting) continue;
+		view.waiting = WaitingState(f->second);
 		if (view.heap != INVALID_ENTITY) this->Remove(view.heap);
-		const MeshData heap = BuildGrainHeap(world, f->second);
+		const MeshData heap = BuildWaiting(world, f->second);
 		view.heap = heap.IsEmpty() ? INVALID_ENTITY : this->CreateObject(heap, Surface::Matte);
 	}
 
@@ -599,12 +809,12 @@ void WorldView::Sync(const World &world, Vec3 eye)
 	this->facilities.clear();
 	for (const auto &[id, f] : world.Facilities()) {
 		FacilityView &view = this->facilities[id];
-		const FacilityModel model = BuildFacilityModel(world, f);
+		const FacilityModel model = f.IsOnRoad() ? BuildRoadFacilityModel(world, f) : BuildFacilityModel(world, f);
 		view.entities.push_back(this->CreateObject(model.matte, Surface::Matte));
 		view.entities.push_back(this->CreateObject(model.steel, Surface::Steel));
 		view.entities.push_back(this->CreateObject(model.glass, Surface::Glass));
-		view.waiting = f.Waiting();
-		const MeshData heap = BuildGrainHeap(world, f);
+		view.waiting = WaitingState(f);
+		const MeshData heap = BuildWaiting(world, f);
 		if (!heap.IsEmpty()) view.heap = this->CreateObject(heap, Surface::Matte);
 	}
 	constexpr double STRETCH = 200;
@@ -633,12 +843,124 @@ uint64_t WorldView::CountTracks(const World &world) const
 		number(s.alignment.AtStation(0).pos.y);
 	}
 	for (const auto &[id, n] : world.Nodes()) add(uint64_t{id} << 8 | n.sections.size());
-	for (const auto &[id, f] : world.Facilities()) add(id);
+	for (const auto &[id, f] : world.Facilities()) {
+		add(id);
+		add(world.GetCompany(f.owner).colour);
+	}
 	for (const auto &[id, s] : world.Signals()) {
 		add(uint64_t{id} << 16 | static_cast<uint64_t>(s.type) << 8 | s.faces);
 		number(s.at);
 	}
 	return state;
+}
+
+/** Lights and barriers where a road crosses a track. */
+void WorldView::UpdateCrossings(const World &world)
+{
+	Scene &scene = GetScene();
+	const std::vector<LevelCrossing> &all = world.Roads().Crossings();
+	if (all != this->shown_crossings) {
+		for (const CrossingView &v : this->crossings) {
+			for (Entity e : v.barriers) if (e != INVALID_ENTITY) scene.Entity_Remove(e);
+			for (Entity e : v.lamps) if (e != INVALID_ENTITY) scene.Entity_Remove(e);
+		}
+		this->crossings.clear();
+		this->shown_crossings = all;
+		for (const LevelCrossing &c : all) {
+			CrossingView v;
+			for (const Frame &post : CrossingPosts(world, c)) {
+				if (v.count == 2) break;
+				v.posts[v.count] = post;
+				v.posts[v.count].origin = post.At(0, 0.98, 0);
+				v.barriers[v.count] = this->CreateObject(this->barrier_mesh, v.posts[v.count]);
+				for (int lamp = 0; lamp < 2; lamp++) {
+					Frame f = post;
+					f.origin = post.At(8.6 + (lamp == 0 ? -0.2 : 0.2), 2.45, 0.14);
+					v.lamps[v.count * 2 + lamp] = this->CreateObject(this->lamp_meshes[0], f, 0.8);
+					scene.objects.GetComponent(v.lamps[v.count * 2 + lamp])->SetRenderable(false);
+				}
+				v.count++;
+			}
+			v.raised = -1; // To place it for the first time.
+			this->crossings.push_back(v);
+		}
+	}
+	for (size_t i = 0; i < this->crossings.size(); i++) {
+		CrossingView &v = this->crossings[i];
+		const bool closed = i < world.CrossingStates().size() && world.CrossingStates()[i] != CrossingState::Open; // A new crossing has no state before the next step.
+		const bool left = world.TickCount() / 10 % 2 == 0;
+		for (int k = 0; k < v.count * 2; k++) scene.objects.GetComponent(v.lamps[k])->SetRenderable(closed && (k % 2 == 0) == left);
+		const double goal = closed ? 0 : 1;
+		if (v.raised == goal) continue;
+		v.raised = v.raised < 0 ? goal : std::clamp(v.raised + (closed ? -1 : 1) * static_cast<double>(scene.dt) * 0.6, 0.0, 1.0);
+		const double angle = v.raised * 1.45;
+		for (int k = 0; k < v.count; k++) {
+			Frame f = v.posts[k];
+			const Vec3 right = f.right;
+			f.right = right * std::cos(angle) + f.up * std::sin(angle);
+			f.up = f.up * std::cos(angle) - right * std::sin(angle);
+			this->Place(v.barriers[k], f);
+		}
+	}
+}
+
+void WorldView::ShowRoadVehicles(const World &world, const std::map<TrainID, std::vector<RoadVehiclePose>> &shown)
+{
+	Scene &scene = GetScene();
+	auto remove = [&scene](RoadVehicleView &v) {
+		for (Entity &e : v.parts) {
+			if (e != INVALID_ENTITY) scene.Entity_Remove(e);
+			e = INVALID_ENTITY;
+		}
+	};
+	for (auto it = this->road_vehicles.begin(); it != this->road_vehicles.end();) {
+		if (auto still = shown.find(it->first.first); still != shown.end() && it->first.second < still->second.size()) {
+			++it;
+			continue;
+		}
+		remove(it->second);
+		it = this->road_vehicles.erase(it);
+	}
+	for (const auto &[id, poses] : shown) for (size_t part = 0; part < poses.size(); part++) {
+		const RoadVehiclePose &pose = poses[part];
+		const RoadVehicle &vehicle = world.RoadVehicles().at(id);
+		const std::tuple<VehicleKind, uint8_t, uint8_t> key{vehicle.vehicles[0].kind, world.ColourOf(vehicle), static_cast<uint8_t>(part)};
+		auto [it, is_new] = this->road_vehicles.try_emplace({id, static_cast<uint8_t>(part)});
+		RoadVehicleView &v = it->second;
+		if (is_new || v.model != key) {
+			remove(v);
+			v.model = key;
+			auto [model, missing_model] = this->road_models.try_emplace(key);
+			if (missing_model) {
+				const VehicleMeshes meshes = BuildRoadVehicleBody(std::get<0>(key), std::get<1>(key), std::get<2>(key));
+				model->second = {this->CreateMesh(meshes.paint, Surface::Paint), this->CreateMesh(meshes.metal, Surface::Steel), meshes.load.IsEmpty() ? INVALID_ENTITY : this->CreateMesh(meshes.load, Surface::Matte)};
+			}
+			for (int i = 0; i < 3; i++) if (model->second[i] != INVALID_ENTITY) v.parts[i] = this->CreateObject(model->second[i], Frame{});
+		}
+
+		/* The body rests on both axles. */
+		Frame body;
+		body.origin = (pose.front + pose.rear) * 0.5;
+		const Vec3 along = pose.front - pose.rear;
+		body.forward = along * (1 / std::max(0.01, Length(along)));
+		const double flat = std::max(0.01, std::hypot(body.forward.x, body.forward.z));
+		body.right = {body.forward.z / flat, 0, -body.forward.x / flat};
+		body.up = {-body.forward.y * body.forward.x / flat, flat, -body.forward.y * body.forward.z / flat};
+		if (vehicle.wreck_ticks > 0) {
+			/* On its side. */
+			const Vec3 right = body.right;
+			body.right = right * std::cos(1.35) + body.up * std::sin(1.35);
+			body.up = body.up * std::cos(1.35) - right * std::sin(1.35);
+			body.origin.y += 1.2;
+		}
+		for (int i = 0; i < 2; i++) this->Place(v.parts[i], body);
+		if (v.parts[2] != INVALID_ENTITY) {
+			const double full = static_cast<double>(vehicle.Amount()) / std::max(1u, vehicle.Spec().capacity);
+			scene.objects.GetComponent(v.parts[2])->SetRenderable(full > 0);
+			body.origin = body.origin - body.up * (0.9 * (1 - full));
+			this->Place(v.parts[2], body);
+		}
+	}
 }
 
 /** Make the signals and the motors of switches. */
@@ -657,7 +979,8 @@ void WorldView::ShowTrackside(const World &world)
 		this->trackside.push_back(this->CreateObject(model.steel, Surface::Steel));
 		for (bool reversed : {false, true}) {
 			if (!s.Faces(reversed)) continue;
-			this->signals.emplace(id, SignalView{reversed, false, this->CreateObject(this->lamp_meshes[0], SignalLamp(world, s, reversed, false)), this->CreateObject(this->lamp_meshes[1], SignalLamp(world, s, reversed, true))});
+			const Entity *const looks = s.semaphore ? this->arm_meshes : this->lamp_meshes;
+			this->signals.emplace(id, SignalView{reversed, false, this->CreateObject(looks[0], SignalLamp(world, s, reversed, false)), this->CreateObject(looks[1], SignalLamp(world, s, reversed, true))});
 		}
 	}
 	for (const auto &[id, node] : world.Nodes()) {
@@ -691,7 +1014,7 @@ void WorldView::ShowTrains(const World &world, const std::map<TrainID, Train> &s
 	Scene &scene = GetScene();
 	for (auto it = this->trains.begin(); it != this->trains.end();) {
 		auto train = shown.find(it->first);
-		const bool same = train != shown.end() && std::equal(it->second.begin(), it->second.end(), train->second.vehicles.begin(), train->second.vehicles.end(), [](const VehicleView &a, const Vehicle &b) { return a.kind == b.kind; });
+		const bool same = train != shown.end() && std::equal(it->second.begin(), it->second.end(), train->second.vehicles.begin(), train->second.vehicles.end(), [colour = train == shown.end() ? uint8_t{0} : world.ColourOf(train->second)](const VehicleView &a, const Vehicle &b) { return a.kind == b.kind && a.colour == colour; });
 		if (same) {
 			++it;
 			continue;
@@ -708,8 +1031,9 @@ void WorldView::ShowTrains(const World &world, const std::map<TrainID, Train> &s
 		std::vector<VehicleView> &vehicles = this->trains[id];
 		while (vehicles.size() < train.vehicles.size()) {
 			const VehicleKind kind = train.vehicles[vehicles.size()].kind;
-			const VehicleMeshes model = BuildVehicleBody(kind);
-			VehicleView v{kind};
+			const uint8_t colour = world.ColourOf(train);
+			const VehicleMeshes model = BuildVehicleBody(kind, colour);
+			VehicleView v{kind, colour};
 			v.body[0] = this->CreateObject(model.paint, Surface::Paint);
 			v.body[1] = this->CreateObject(model.metal, Surface::Steel);
 			v.load = model.load.IsEmpty() ? INVALID_ENTITY : this->CreateObject(model.load, Surface::Matte);

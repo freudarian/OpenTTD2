@@ -8,6 +8,8 @@
 /** @file town_meshes.cpp Models of roads, houses and water. */
 
 #include "mesh_tools.h"
+#include "art/houses.h"
+#include "sim/parallel.h"
 
 namespace rf {
 
@@ -79,6 +81,105 @@ static void AddPoleLamp(MeshData &mesh, Vec3 foot, Vec2 towards)
 	mesh.AddBeam(foot + Vec3{0, 6.3, 0} + out * 1.2, foot + Vec3{0, 6.35, 0} + out * 1.95, 0.24, 0.12, {0.7f, 0.66f, 0.5f});
 }
 
+/* ---- Tram tracks. ---- */
+
+/** Points on a way of trams, and the direction to the right of it at each. */
+struct TramWay {
+	std::vector<Vec3> points;
+	std::vector<Vec2> right;
+};
+
+/** Rails in the street and the wire above them. */
+static void AddTramRails(const TramWay &way, TownModel &out)
+{
+	const Colour groove{0.03f, 0.03f, 0.031f}, rail{0.42f, 0.42f, 0.43f};
+	for (size_t i = 0; i + 1 < way.points.size(); i++) {
+		const Vec3 &a = way.points[i], &b = way.points[i + 1];
+		const Vec2 r = way.right[i], s = way.right[i + 1];
+		auto strip = [&](MeshData &to, double x0, double x1, double y, Colour colour) {
+			to.AddQuad({a.x + r.x * x0, a.y + y, a.z + r.z * x0}, {a.x + r.x * x1, a.y + y, a.z + r.z * x1}, {b.x + s.x * x1, b.y + y, b.z + s.z * x1}, {b.x + s.x * x0, b.y + y, b.z + s.z * x0}, {0, 1, 0}, colour);
+		};
+		for (double x : {-0.72, 0.72}) {
+			strip(out.matte, x - 0.1, x + 0.1, 0.062, groove);
+			strip(out.steel, x - 0.045, x + 0.035, 0.068, rail);
+		}
+		if (Distance(a, b) > 0.05) out.steel.AddBeam(a + Vec3{0, 5.3, 0}, b + Vec3{0, 5.3, 0}, 0.03, 0.03, DARK_STEEL);
+	}
+}
+
+static double TurnReach(const Road &road) { return std::min(rules::ROAD_TURN_REACH, road.Length() / 2); }
+
+/** Rails on both sides of a road, up to where they turn. */
+static void AddTramRoad(const Road &road, TownModel &out)
+{
+	const double length = road.Length(), reach = TurnReach(road);
+	const int count = std::max(1, static_cast<int>(std::ceil((length - 2 * reach) / 4)));
+	for (double side : {-rules::ROAD_LANE, rules::ROAD_LANE}) {
+		TramWay way;
+		for (int i = 0; i <= count; i++) {
+			const TrackPose pose = road.At(reach + (length - 2 * reach) * i / count);
+			way.right.push_back(LeftOf(FromHeading(pose.heading)) * -1);
+			way.points.push_back({pose.pos.x + way.right.back().x * side, pose.pos.y, pose.pos.z + way.right.back().z * side});
+		}
+		AddTramRails(way, out);
+	}
+	/* Poles on both sides, with a wire between them. They stand between the lamps. */
+	for (double s = std::min(length / 2, 28.0); s < length - 6; s += 28) {
+		if (road.StructureAt(s) != StructureType::Earth) continue;
+		const Vec3 a = Beside(road, false, s, CARRIAGEWAY + 0.5, 0), b = Beside(road, false, s, -CARRIAGEWAY - 0.5, 0);
+		for (const Vec3 &foot : {a, b}) AddCylinder(out.steel, foot, foot + Vec3{0, 6, 0}, 0.08, 0.06, 6, DARK_STEEL, true);
+		out.steel.AddBeam(a + Vec3{0, 5.6, 0}, b + Vec3{0, 5.6, 0}, 0.025, 0.025, DARK_STEEL);
+	}
+}
+
+/** The ways of trams over a node, with the same curves as in PoseOf(). */
+static void AddTramJunction(const World &world, RoadNodeID node, TownModel &out)
+{
+	struct Arm { const Road *road; bool from_end; };
+	std::vector<Arm> arms;
+	for (RoadID id : world.Roads().GetNode(node)->roads) {
+		const Road &road = *world.Roads().Get(id);
+		if (!road.tram) continue;
+		if (road.start == node) arms.push_back({&road, false});
+		if (road.end == node) arms.push_back({&road, true});
+	}
+	auto place = [](const Arm &arm, double at, bool leaving, Vec3 &pos, Vec2 &along) {
+		const TrackPose pose = arm.road->At(arm.from_end ? arm.road->Length() - at : at);
+		along = FromHeading(arm.from_end ? pose.heading + PI : pose.heading) * (leaving ? 1.0 : -1.0);
+		const Vec2 p = pose.pos.Flat() - LeftOf(along) * rules::ROAD_LANE;
+		pos = {p.x, pose.pos.y, p.z};
+	};
+	for (size_t i = 0; i < arms.size(); i++) {
+		for (size_t j = 0; j < arms.size(); j++) {
+			if (i == j && arms.size() > 1) continue; // Trams only turn back at the end of their tracks.
+			const double own = TurnReach(*arms[i].road), next = TurnReach(*arms[j].road), reach = std::min(own, next), pull = i == j ? reach * 1.3 : reach * 2 / 3;
+			TramWay way;
+			Vec3 a, d;
+			Vec2 from, to;
+			auto add = [&](Vec3 p, Vec2 along) {
+				way.points.push_back(p);
+				way.right.push_back(LeftOf(along * (1 / std::max(0.001, Length(along)))) * -1);
+			};
+			place(arms[i], own, false, a, from);
+			if (own > reach + 0.01) add(a, from);
+			place(arms[i], reach, false, a, from);
+			place(arms[j], reach, true, d, to);
+			const Vec3 b{a.x + from.x * pull, a.y, a.z + from.z * pull}, c{d.x - to.x * pull, d.y, d.z - to.z * pull};
+			constexpr int STEPS = 10;
+			for (int k = 0; k <= STEPS; k++) {
+				const double t = static_cast<double>(k) / STEPS, u = 1 - t;
+				const Vec3 slope = (b - a) * (3 * u * u) + (c - b) * (6 * u * t) + (d - c) * (3 * t * t);
+				add(a * (u * u * u) + b * (3 * u * u * t) + c * (3 * u * t * t) + d * (t * t * t), slope.Flat());
+			}
+			if (next > reach + 0.01) {
+				place(arms[j], next, true, d, to);
+				add(d, to);
+			}
+			AddTramRails(way, out);
+		}
+	}
+}
+
 static void AddRoadMesh(const World &world, RoadID id, const Road &road, bool simple, TownModel &out)
 {
 	const Alignment &a = road.shape->alignment;
@@ -131,7 +232,7 @@ static void AddRoadMesh(const World &world, RoadID id, const Road &road, bool si
 			Vec2 along = q.inner.Flat() - p.inner.Flat();
 			if (Length(along) < 0.001) along = q.outer.Flat() - p.outer.Flat();
 			const Vec2 l = LeftOf(along * (side / std::max(0.001, Length(along))));
-			const Vec3 outward{l.x, 0, l.z}, down{0, -0.9, 0}, kerb{0, -PAVEMENT_HEIGHT - 0.03, 0};
+			const Vec3 outward{l.x, 0, l.z}, down{0, -2, 0}, kerb{0, -PAVEMENT_HEIGHT - 0.03, 0};
 			out.matte.AddQuad(p.outer, q.outer, q.outer + down, p.outer + down, outward, top * 0.7f);
 			if (!street) continue;
 			out.matte.AddQuad(p.inner, q.inner, q.inner + kerb, p.inner + kerb, outward * -1, KERB);
@@ -184,6 +285,7 @@ static void AddRoadMesh(const World &world, RoadID id, const Road &road, bool si
 		}
 	}
 	if (simple) return;
+	if (road.tram) AddTramRoad(road, out);
 
 	/* Dashes in the middle, and a crossing for people at each junction. */
 	const double gap_start = arms_start > 2 ? std::max({0.0, left_start, right_start}) * CARRIAGEWAY + 1 : 0;
@@ -200,6 +302,42 @@ static void AddRoadMesh(const World &world, RoadID id, const Road &road, bool si
 		if (!(end ? walk_end : walk_start)) continue;
 		const double s = end ? length - gap_end - 3.2 : gap_start + 0.4;
 		for (int i = 0; i < 6; i++) stripe(s, s + 2.8, -3.1 + i * 1.1, -2.5 + i * 1.1);
+	}
+
+	if (road.one_way != 0) {
+		for (double s = std::min(length / 2, 12.0); s < length - 4; s += 36) {
+			Frame f = Frame::OnTrack(road.At(s));
+			if (road.one_way < 0) {
+				f.right = f.right * -1;
+				f.forward = f.forward * -1;
+			}
+			auto flat = [&](Vec2 a, Vec2 b, Vec2 c, Vec2 d) { out.matte.AddQuad(f.At(a.x, 0.085, a.z), f.At(b.x, 0.085, b.z), f.At(c.x, 0.085, c.z), f.At(d.x, 0.085, d.z), f.up, PAINT); };
+			for (double x : {-1.8, 1.8}) {
+				flat({x - 0.12, -2}, {x + 0.12, -2}, {x + 0.12, 0.6}, {x - 0.12, 0.6});
+				flat({x - 0.55, 0.6}, {x + 0.55, 0.6}, {x, 2.2}, {x, 2.2});
+			}
+		}
+	}
+	if (world.HasRoadWorks(id)) {
+		/* Barriers across both ends, cones, and a trench in between. */
+		const Colour orange{0.80f, 0.22f, 0.02f}, white{0.72f, 0.70f, 0.66f}, earth{0.12f, 0.085f, 0.055f};
+		for (bool end : {false, true}) {
+			const double s = end ? std::max(length * 0.6, length - 9) : std::min(length * 0.4, 9.0);
+			const Frame f = Frame::OnTrack(road.At(s));
+			for (double x : {-3.6, 3.6}) AddBox(out.steel, f, {x - 0.05, 0, -0.35}, {x + 0.05, 1.15, 0.35}, DARK_STEEL);
+			for (int i = 0; i < 10; i++) AddBox(out.matte, f, {-4 + i * 0.8, 0.8, -0.05}, {-3.2 + i * 0.8, 1.1, 0.05}, i % 2 == 0 ? orange : white);
+			AddBox(out.matte, f, {-0.12, 1.15, -0.1}, {0.12, 1.4, 0.1}, {0.95f, 0.5f, 0.05f});
+		}
+		for (double s = 13; s < length - 12; s += 6) {
+			const Frame f = Frame::OnTrack(road.At(s));
+			for (double x : {-0.4, 3.6}) {
+				AddCylinder(out.matte, f.At(x, 0.04, 0), f.At(x, 0.7, 0), 0.2, 0.05, 8, orange);
+				AddCylinder(out.matte, f.At(x, 0.3, 0), f.At(x, 0.45, 0), 0.155, 0.115, 8, white);
+			}
+			const Frame g = Frame::OnTrack(road.At(std::min(s + 6, length - 9)));
+			out.matte.AddQuad(f.At(0.3, 0.075, 0), f.At(3, 0.075, 0), g.At(3, 0.075, 0), g.At(0.3, 0.075, 0), f.up, earth);
+			if (static_cast<int>(s) % 4 == 1) AddLeaves(out.matte, f.At(1.7, 0, 2), {1.1, 0.7, 1.3}, earth * 1.3f, static_cast<uint32_t>(s), 6);
+		}
 	}
 
 	if (street) {
@@ -268,6 +406,7 @@ static void AddLevelCrossing(const World &world, const LevelCrossing &c, TownMod
 			AddBox(out.matte, f, {0.2 * turn - 0.1, 2.35, 0.08}, {0.2 * turn + 0.1, 2.55, 0.14}, red);
 		}
 		AddBox(out.matte, f, {-0.4, 2.28, 0.02}, {0.4, 2.62, 0.08}, DARK_STEEL);
+		AddBox(out.steel, f, {-8.6 - 0.18, -0.3, -0.18}, {-8.6 + 0.18, 1.15, 0.18}, white); // Motor of the barrier. The posts are at 4.3 on both sides.
 	}
 }
 
@@ -277,116 +416,6 @@ struct HouseModel : BuildingModel {
 	MeshData leaves;
 	MeshData steel;
 };
-
-/** How the windows of a large building look. */
-enum class Front { Holes, Bands, Curtain };
-
-/** Straight block with rows of windows on all sides. */
-static void AddBlock(HouseModel &m, Vec3 low, Vec3 high, Colour wall, Front front, double storey, bool simple, Colour glass = {0.03f, 0.045f, 0.06f})
-{
-	const Frame f;
-	AddBox(m.walls, f, low, high, wall);
-	const int floors = std::max(1, static_cast<int>((high.y - std::max(0.0, low.y)) / storey));
-	const double base = std::max(0.0, low.y), step = (high.y - base) / floors;
-	const Vec3 mid = (low + high) * 0.5;
-	for (int side = 0; side < 4; side++) {
-		const Vec3 out = side == 0 ? Vec3{1, 0, 0} : side == 1 ? Vec3{0, 0, 1} : side == 2 ? Vec3{-1, 0, 0} : Vec3{0, 0, -1};
-		const Vec3 along{out.z, 0, out.x};
-		const double half = side % 2 == 0 ? (high.z - low.z) / 2 : (high.x - low.x) / 2, depth = side % 2 == 0 ? (high.x - low.x) / 2 : (high.z - low.z) / 2;
-		auto pane = [&](double x0, double x1, double y0, double y1, double off, MeshData &mesh, Colour c) {
-			const Vec3 o{mid.x + out.x * (depth + off), 0, mid.z + out.z * (depth + off)};
-			mesh.AddQuad(o + along * x0 + Vec3{0, y0, 0}, o + along * x1 + Vec3{0, y0, 0}, o + along * x1 + Vec3{0, y1, 0}, o + along * x0 + Vec3{0, y1, 0}, out, c);
-		};
-		if (front == Front::Curtain) {
-			pane(-half + 0.35, half - 0.35, base + 0.5, high.y - 0.8, 0.04, m.glass, glass);
-			if (simple) continue;
-			for (int i = 1; i < floors; i++) pane(-half + 0.35, half - 0.35, base + step * i - 0.12, base + step * i + 0.12, 0.07, m.walls, wall * 0.8f);
-			const int bays = std::max(2, static_cast<int>(half * 2 / 2.2));
-			for (int i = 1; i < bays; i++) pane(-half + half * 2 * i / bays - 0.05, -half + half * 2 * i / bays + 0.05, base + 0.5, high.y - 0.8, 0.09, m.walls, wall * 1.1f);
-			continue;
-		}
-		for (int i = 0; i < floors; i++) {
-			const double y0 = base + step * i + step * 0.3, y1 = base + step * i + step * 0.82;
-			if (front == Front::Bands || simple) {
-				pane(-half + 0.5, half - 0.5, y0, y1, 0.04, m.glass, glass);
-				if (simple) continue;
-				const int bays = std::max(2, static_cast<int>(half * 2 / 1.6));
-				for (int k = 1; k < bays; k++) pane(-half + half * 2 * k / bays - 0.06, -half + half * 2 * k / bays + 0.06, y0, y1, 0.07, m.walls, wall * 0.9f);
-			} else {
-				const int bays = std::max(2, static_cast<int>(half * 2 / 2.6));
-				for (int k = 0; k < bays; k++) {
-					const double x = -half + half * 2 * (k + 0.5) / bays;
-					pane(x - 0.72, x + 0.72, y0 - 0.12, y1 + 0.12, 0.03, m.walls, Colour{0.56f, 0.53f, 0.46f});
-					pane(x - 0.58, x + 0.58, y0, y1, 0.05, m.glass, glass);
-				}
-			}
-		}
-	}
-}
-
-/** Edge around a flat roof, with a few things on it. */
-static void AddFlatRoof(HouseModel &m, Vec3 low, Vec3 high, Colour edge, uint32_t seed, bool simple)
-{
-	const Frame f;
-	const double y = high.y;
-	AddBox(m.roof, f, {low.x - 0.15, y - 0.02, low.z - 0.15}, {high.x + 0.15, y + 0.3, high.z + 0.15}, edge);
-	AddBox(m.roof, f, {low.x + 0.3, y + 0.28, low.z + 0.3}, {high.x - 0.3, y + 0.32, high.z - 0.3}, {0.12f, 0.12f, 0.115f});
-	if (simple) return;
-	const double w = high.x - low.x, d = high.z - low.z;
-	auto spot = [&](uint32_t k) { return Vec3{low.x + w * (0.25 + 0.5 * Hash01(seed, k)), y + 0.3, low.z + d * (0.2 + 0.6 * Hash01(seed, k + 50))}; };
-	Frame s;
-	s.origin = spot(1);
-	AddBox(m.roof, s, {-1.5, 0, -1.2}, {1.5, 2.3, 1.2}, edge * 0.85f);
-	for (uint32_t i = 2; i < 5; i++) {
-		s.origin = spot(i);
-		AddBox(m.roof, s, {-0.7, 0, -0.5}, {0.7, 0.8, 0.5}, {0.34f, 0.35f, 0.35f});
-	}
-	if (y > 25) AddCylinder(m.steel, spot(1) + Vec3{0, 2.3, 0}, spot(1) + Vec3{0, 9, 0}, 0.08, 0.03, 6, {0.4f, 0.4f, 0.4f});
-}
-
-/** Shop windows with awnings along the street. */
-static void AddShops(HouseModel &m, double hx, double hz, uint32_t seed, bool simple)
-{
-	const Frame f;
-	static constexpr Colour AWNINGS[] = {{0.35f, 0.05f, 0.035f}, {0.04f, 0.16f, 0.09f}, {0.05f, 0.09f, 0.24f}, {0.45f, 0.27f, 0.05f}, {0.42f, 0.38f, 0.30f}};
-	AddBox(m.glass, f, {hx, 0.5, -hz + 0.5}, {hx + 0.09, 2.9, hz - 0.5}, {0.05f, 0.06f, 0.06f});
-	AddBox(m.walls, f, {hx, 2.9, -hz + 0.2}, {hx + 0.2, 3.5, hz - 0.2}, AWNINGS[seed % 5] * 0.7f);
-	if (simple) return;
-	const int shops = std::max(2, static_cast<int>(hz * 2 / 5));
-	for (int i = 0; i < shops; i++) {
-		const double z0 = -hz + hz * 2 * i / shops, z1 = -hz + hz * 2 * (i + 1) / shops;
-		const Colour c = AWNINGS[(seed + i * 3) % 5];
-		AddBox(m.walls, f, {hx, 0, z0 - (i == 0 ? 0 : 0.2)}, {hx + 0.18, 2.95, z0 + 0.25}, STONE);
-		AddBox(m.walls, f, {hx, 0, z1 - 1.4}, {hx + 0.14, 2.4, z1 - 0.5}, c * 0.5f);
-		if (Hash01(seed, 20 + i) < 0.7) {
-			for (double lift : {0.0, 0.06}) m.walls.AddQuad({hx + 0.1, 3.0 + lift, z0 + 0.4}, {hx + 0.1, 3.0 + lift, z1 - 0.4}, {hx + 1.5, 2.45 + lift, z1 - 0.4}, {hx + 1.5, 2.45 + lift, z0 + 0.4}, Normalise({lift > 0 ? 0.4 : -0.4, lift > 0 ? 1.0 : -1.0, 0}), c);
-		}
-	}
-}
-
-static void AddGardenTree(HouseModel &m, double x, double z, double size, uint32_t seed, bool simple)
-{
-	AddCylinder(m.walls, {x, -0.3, z}, {x, 3 * size, z}, 0.18 * size, 0.12 * size, 6, {0.095f, 0.068f, 0.045f}, false);
-	AddLeaves(m.leaves, {x, 4.4 * size, z}, {2.1 * size, 2.2 * size, 2.1 * size}, Mix({0.065f, 0.115f, 0.026f}, {0.125f, 0.145f, 0.035f}, Hash01(seed, 90)), seed, simple ? 4 : 7);
-}
-
-static void AddLawn(HouseModel &m, double x0, double x1, double z0, double z1, Colour c = {0.10f, 0.16f, 0.04f}) { AddBox(m.walls, {}, {x0, -0.7, z0}, {x1, 0.07, z1}, c); }
-
-/** Statue on a base. */
-static void AddStatue(HouseModel &m, double height)
-{
-	const Frame f;
-	const Colour bronze{0.10f, 0.17f, 0.13f};
-	AddBox(m.walls, f, {-1.6, -0.5, -1.6}, {1.6, 0.4, 1.6}, STONE);
-	AddBox(m.walls, f, {-1.0, 0.4, -1.0}, {1.0, height * 0.45, 1.0}, STONE * 1.15f);
-	const double y = height * 0.45, h = height * 0.55;
-	AddCylinder(m.steel, {0, y, -0.18}, {0, y + h * 0.45, -0.12}, 0.16, 0.2, 8, bronze);
-	AddCylinder(m.steel, {0.1, y, 0.18}, {0, y + h * 0.45, 0.12}, 0.16, 0.2, 8, bronze);
-	AddCylinder(m.steel, {0, y + h * 0.42, 0}, {0, y + h * 0.8, 0}, 0.36, 0.28, 10, bronze);
-	AddLeaves(m.steel, {0, y + h * 0.9, 0}, {0.2, 0.25, 0.2}, bronze, 3, 6);
-	m.steel.AddBeam({0, y + h * 0.75, 0.25}, {0.9, y + h * 0.95, 0.5}, 0.14, 0.14, bronze);
-	m.steel.AddBeam({0, y + h * 0.75, -0.25}, {0.1, y + h * 0.45, -0.5}, 0.14, 0.14, bronze);
-}
 
 /** Building that is not finished yet. */
 static void AddBuildingSite(HouseModel &m, const HouseSpec &spec, uint8_t stage, bool simple)
@@ -423,308 +452,6 @@ static void AddBuildingSite(HouseModel &m, const HouseSpec &spec, uint8_t stage,
 	}
 }
 
-static HouseModel BuildHouse(const House &house, bool simple)
-{
-	HouseModel m;
-	const Frame f;
-	const HouseSpec &spec = GetHouseSpec(house.type);
-	if (!house.IsFinished()) {
-		AddBuildingSite(m, spec, house.stage, simple);
-		return m;
-	}
-	const double hx = spec.half_size.z, hz = spec.half_size.x, h = spec.height;
-	const uint32_t seed = house.variant * 31u + house.type * 7u + static_cast<uint32_t>(house.pos.x) * 131u + static_cast<uint32_t>(house.pos.z) * 17u;
-	auto random = [seed](uint32_t k) { return Hash01(seed, k); };
-	static constexpr Colour BRICKS[] = {{0.40f, 0.20f, 0.13f}, {0.46f, 0.30f, 0.20f}, {0.52f, 0.44f, 0.33f}, {0.33f, 0.155f, 0.105f}, {0.56f, 0.52f, 0.44f}, {0.47f, 0.41f, 0.36f}};
-	static constexpr Colour ROOFS[] = {{0.25f, 0.095f, 0.06f}, {0.20f, 0.08f, 0.055f}, {0.085f, 0.095f, 0.11f}, {0.12f, 0.115f, 0.11f}};
-	const Colour brick = BRICKS[house.variant % 6] * static_cast<float>(0.9 + 0.2 * random(1)), roof = ROOFS[(house.variant / 6) % 4];
-	const Colour stone{0.47f, 0.43f, 0.355f}, plaster = Mix({0.60f, 0.56f, 0.47f}, {0.50f, 0.42f, 0.33f}, random(2)), concrete{0.44f, 0.435f, 0.41f};
-	const Colour door = Mix({0.03f, 0.09f, 0.10f}, {0.22f, 0.035f, 0.02f}, random(3));
-
-	/** House with a pitched roof, for a piece of the street. */
-	auto gabled = [&](double z0, double z1, double x0, double x1, double eaves, Colour wall, Colour tiles, bool ridge_along, uint32_t k) {
-		BuildingModel part;
-		const double half_z = (z1 - z0) / 2, half_x = (x1 - x0) / 2;
-		const double rise = (ridge_along ? half_x : half_z) * 0.8;
-		if (ridge_along) {
-			AddGabled(part, half_x, half_z, eaves, eaves + rise, wall, tiles);
-		} else {
-			AddGabled(part, half_z, half_x, eaves, eaves + rise, wall, tiles);
-		}
-		Frame at;
-		at.origin = {(x0 + x1) / 2, 0, (z0 + z1) / 2};
-		Frame turned = at;
-		if (!ridge_along) {
-			turned.right = {0, 0, -1};
-			turned.forward = {1, 0, 0};
-		}
-		m.walls.Append(part.walls, turned);
-		m.roof.Append(part.roof, turned);
-		BuildingModel windows;
-		const int floors = std::max(1, static_cast<int>(eaves / 2.6)), bays = std::max(2, static_cast<int>(half_z * 2 / 2.6));
-		const int entrance = static_cast<int>(Hash01(seed, k) * bays);
-		for (int i = 0; i < floors; i++) {
-			const double y = eaves / floors * (i + 0.55);
-			for (int b = 0; b < bays; b++) {
-				const double z = -half_z + half_z * 2 * (b + 0.5) / bays;
-				if (simple) {
-					AddBox(windows.glass, f, {half_x, y - 0.6, z - 0.5}, {half_x + 0.04, y + 0.6, z + 0.5}, {0.03f, 0.04f, 0.05f});
-					continue;
-				}
-				if (i == 0 && b == entrance) {
-					AddBox(windows.walls, f, {half_x, 0, z - 0.5}, {half_x + 0.09, 2.2, z + 0.5}, door);
-					AddBox(windows.walls, f, {half_x, -0.6, z - 0.8}, {half_x + 0.7, 0.05, z + 0.8}, STONE);
-				} else {
-					AddWindow(windows, {half_x, y, z}, {1, 0, 0}, 1.05, 1.3);
-				}
-				AddWindow(windows, {-half_x, y, z}, {-1, 0, 0}, 1.0, 1.25);
-			}
-		}
-		if (!simple) {
-			AddBox(windows.walls, f, {-half_x * 0.45, eaves, half_z - 0.75}, {-half_x * 0.45 + 0.7, eaves + rise + 1.1, half_z - 0.15}, wall * 0.75f);
-			if (ridge_along && half_z > 3) {
-				for (double s : {-1.0, 1.0}) AddWindow(windows, {0, eaves * 0.6, s * half_z}, {0, 0, s}, 0.9, 1.2);
-			}
-		}
-		m.walls.Append(windows.walls, at);
-		m.glass.Append(windows.glass, at);
-	};
-	/** Office or flats with a flat roof. */
-	auto block = [&](double x0, double x1, double z0, double z1, double y0, double y1, Colour wall, Front front, double storey, Colour glass = {0.03f, 0.045f, 0.06f}) {
-		AddBlock(m, {x0, y0, z0}, {x1, y1, z1}, wall, front, storey, simple, glass);
-		AddFlatRoof(m, {x0, y0, z0}, {x1, y1, z1}, wall * 0.85f, seed + static_cast<uint32_t>(y1), simple);
-	};
-	const Colour blue_glass{0.035f, 0.075f, 0.11f}, green_glass{0.03f, 0.085f, 0.075f}, gold_glass{0.11f, 0.075f, 0.03f};
-	const Colour tint = house.variant % 3 == 0 ? blue_glass : house.variant % 3 == 1 ? green_glass : gold_glass;
-
-	switch (house.type) {
-		case 0: AddBox(m.walls, f, {-hx, -0.7, -hz}, {hx, 0.1, hz}, PAVEMENT); AddStatue(m, h); break;
-
-		case 1: // Office tower on a wide foot.
-			block(-hx, hx, -hz, hz, -1.5, 7, stone, Front::Curtain, 3.5, tint);
-			block(-hx + 1.2, hx - 1.2, -hz + 1.2, hz - 1.2, 7, h, concrete, Front::Bands, 3.4, tint);
-			break;
-		case 2:
-			block(-hx, hx, -hz, hz, -1.5, h, brick, Front::Holes, 3.6);
-			AddShops(m, hx, hz, seed, simple);
-			break;
-		case 3: // Small flats with balconies.
-			block(-hx, hx, -hz, hz, -1.5, h, plaster, Front::Holes, 3.2);
-			if (!simple) {
-				for (double y = h / 3; y < h - 1; y += h / 3) {
-					for (double z : {-hz / 2, hz / 2}) {
-						AddBox(m.walls, f, {hx, y - 0.1, z - 1.5}, {hx + 1.1, y + 0.05, z + 1.5}, concrete);
-						AddBox(m.steel, f, {hx + 1.03, y, z - 1.5}, {hx + 1.1, y + 1.0, z + 1.5}, {0.25f, 0.27f, 0.28f});
-					}
-				}
-			}
-			break;
-		case 4: { // Church, with the tower at the street.
-			const double nave = 4.6;
-			gabled(-hz + 0.6, hz - 0.6, -hx, hx - 4.4, h * 0.75, STONE * 1.1f, ROOFS[2], false, 5);
-			AddBox(m.walls, f, {hx - 4.6, -1.5, -2.3}, {hx, h * 1.9, 2.3}, STONE * 1.15f);
-			for (double y : {h * 0.75, h * 1.55}) {
-				AddWindow(m, {hx, y, 0}, {1, 0, 0}, 1.1, 2.2);
-				for (double z : {-1.0, 1.0}) AddWindow(m, {hx - 2.3, y, z * 2.3}, {0, 0, z}, 1.1, 2.2);
-			}
-			AddBox(m.walls, f, {hx, 0, -0.9}, {hx + 0.12, 2.8, 0.9}, {0.10f, 0.055f, 0.03f});
-			/* Pointed spire with four sides. */
-			const Vec3 tip{hx - 2.3, h * 1.9 + 9, 0};
-			const Vec3 base[4] = {{hx + 0.2, h * 1.9, -2.5}, {hx + 0.2, h * 1.9, 2.5}, {hx - 4.8, h * 1.9, 2.5}, {hx - 4.8, h * 1.9, -2.5}};
-			for (int i = 0; i < 4; i++) {
-				const Vec3 a = base[i], b = base[(i + 1) % 4];
-				const Vec3 mid = (a + b) * 0.5 - Vec3{hx - 2.3, h * 1.9, 0};
-				const Vec3 n = Normalise({mid.x, 1, mid.z});
-				const uint32_t v = m.roof.AddVertex(a, n, ROOFS[2]);
-				m.roof.AddVertex(b, n, ROOFS[2]);
-				m.roof.AddVertex(tip, n, ROOFS[2]);
-				m.roof.AddTriangle(v, v + 1, v + 2);
-			}
-			m.steel.AddBeam(tip, tip + Vec3{0, 1.4, 0}, 0.1, 0.1, {0.5f, 0.38f, 0.1f});
-			m.steel.AddBeam(tip + Vec3{0, 0.9, -0.4}, tip + Vec3{0, 0.9, 0.4}, 0.1, 0.1, {0.5f, 0.38f, 0.1f});
-			(void)nave;
-			break;
-		}
-		case 5: // Grand offices, in three steps.
-			block(-hx, hx, -hz, hz, -1.5, h * 0.35, stone, Front::Holes, 3.8);
-			block(-hx + 1.1, hx - 1.1, -hz + 1.1, hz - 1.1, h * 0.35, h * 0.75, stone, Front::Holes, 3.5);
-			block(-hx + 2.4, hx - 2.4, -hz + 2.4, hz - 2.4, h * 0.75, h, stone, Front::Holes, 3.5);
-			break;
-		case 6: { // Curved offices: a glass drum.
-			block(-hx, hx, -hz, hz, -1.5, 5, concrete, Front::Curtain, 5, tint);
-			const double r = std::min(hx, hz) - 0.6;
-			const int sides = simple ? 12 : 28;
-			AddCylinder(m.glass, {0, 5, 0}, {0, h, 0}, r, r, sides, tint);
-			for (double y = 5; y <= h; y += simple ? 10 : 3.5) AddCylinder(m.walls, {0, y - 0.3, 0}, {0, y + 0.3, 0}, r + 0.15, r + 0.15, sides, concrete);
-			AddCylinder(m.roof, {0, h, 0}, {0, h + 1.2, 0}, r * 0.7, r * 0.7, sides, concrete * 0.8f);
-			break;
-		}
-		case 7: { // Town houses in a row, each with its own colour.
-			const int count = 3;
-			for (int i = 0; i < count; i++) {
-				const Colour wall = BRICKS[(house.variant + i * 2) % 6];
-				gabled(-hz + hz * 2 * i / count, -hz + hz * 2 * (i + 1) / count, -hx + 0.5, hx - 0.5, h - 0.6 * (i % 2), wall, ROOFS[(house.variant + i) % 4], i % 2 == 0, 30 + i);
-			}
-			break;
-		}
-		case 8: // Hotel with a canopy and a sign.
-			block(-hx, hx, -hz, hz, -1.5, 5, stone, Front::Curtain, 5, tint);
-			block(-hx + 1, hx - 1, -hz + 0.5, hz - 0.5, 5, h, plaster, Front::Holes, 3.3);
-			AddBox(m.walls, f, {hx, 3.6, -4}, {hx + 2.4, 4.0, 4}, {0.35f, 0.05f, 0.035f});
-			AddBox(m.walls, f, {hx - 0.9, h * 0.45, hz - 2.4}, {hx + 0.4, h * 0.9, hz - 1.6}, {0.35f, 0.05f, 0.035f});
-			break;
-		case 9: AddLawn(m, -hx, hx, -hz, hz, PAVEMENT); AddStatue(m, h); if (!simple) { for (double z : {-hz + 1.5, hz - 1.5}) AddGardenTree(m, -hx + 1.5, z, 0.6, seed, simple); } break;
-		case 10: { // Fountain.
-			AddLawn(m, -hx, hx, -hz, hz, PAVEMENT);
-			AddCylinder(m.walls, {0, -0.3, 0}, {0, 0.7, 0}, 4.0, 4.0, 24, STONE);
-			AddCylinder(m.glass, {0, 0.6, 0}, {0, 0.74, 0}, 3.6, 3.6, 24, {0.05f, 0.10f, 0.12f});
-			AddCylinder(m.walls, {0, 0.7, 0}, {0, 2.2, 0}, 0.4, 0.25, 10, STONE);
-			AddCylinder(m.walls, {0, 2.0, 0}, {0, 2.4, 0}, 0.5, 1.4, 16, STONE);
-			AddCylinder(m.steel, {0, 2.4, 0}, {0, h + 0.8, 0}, 0.12, 0.03, 6, {0.55f, 0.6f, 0.62f});
-			break;
-		}
-		case 11: case 12: { // Park or garden.
-			AddLawn(m, -hx, hx, -hz, hz);
-			AddBox(m.walls, f, {-hx, -0.5, -0.8}, {hx, 0.1, 0.8}, {0.38f, 0.32f, 0.22f});
-			if (house.type == 12) AddBox(m.walls, f, {-0.8, -0.5, -hz}, {0.8, 0.105, hz}, {0.38f, 0.32f, 0.22f});
-			const int trees = house.type == 11 ? 5 : 3;
-			for (int i = 0; i < trees; i++) {
-				const double x = -hx + 1.8 + (hx * 2 - 3.6) * random(40 + i), side = i % 2 == 0 ? 1 : -1;
-				AddGardenTree(m, x, side * (2.4 + (hz - 4) * random(50 + i)), 0.75 + 0.5 * random(60 + i), seed + i, simple);
-			}
-			if (!simple) {
-				for (double x : {-hx + 0.3, hx - 0.3}) {
-					for (double side : {-1.0, 1.0}) AddBox(m.leaves, f, {x - 0.35, -0.2, std::min(side * 1.2, side * (hz - 0.1))}, {x + 0.35, 0.9, std::max(side * 1.2, side * (hz - 0.1))}, {0.05f, 0.09f, 0.025f});
-				}
-				for (double z : {-1.5, 1.5}) AddBox(m.walls, f, {-1.0, 0.4, z - 0.25}, {1.0, 0.5, z + 0.25}, {0.2f, 0.13f, 0.07f});
-			}
-			break;
-		}
-		case 13: // Stone offices with a green roof.
-			block(-hx, hx, -hz, hz, -1.5, h - 5, stone, Front::Holes, 3.7);
-			AddBlock(m, {-hx + 1.2, h - 5, -hz + 1.2}, {hx - 1.2, h, hz - 1.2}, {0.17f, 0.34f, 0.27f}, Front::Holes, 5, simple);
-			AddFlatRoof(m, {-hx + 1.2, h - 5, -hz + 1.2}, {hx - 1.2, h, hz - 1.2}, {0.17f, 0.34f, 0.27f}, seed, simple);
-			AddShops(m, hx, hz, seed, simple);
-			break;
-		case 14: case 15:
-			block(-hx, hx, -hz, hz, -1.5, h, house.type == 14 ? brick : plaster, Front::Holes, 3.6);
-			AddShops(m, hx, hz, seed, simple);
-			AddBox(m.walls, f, {hx - 0.1, h + 0.3, -hz * 0.4}, {hx + 0.1, h + 1.6, hz * 0.4}, brick * 0.9f);
-			break;
-		case 16: // Arcade with a glass roof.
-			block(-hx, hx, -hz, -2.2, -1.5, h, brick, Front::Holes, 3.8);
-			block(-hx, hx, 2.2, hz, -1.5, h, brick, Front::Holes, 3.8);
-			for (double z : {-1.0, 1.0}) m.glass.AddQuad({-hx, h - 1.5, z * 2.3}, {hx, h - 1.5, z * 2.3}, {hx, h + 0.8, 0}, {-hx, h + 0.8, 0}, Normalise({0, 1, z}), {0.09f, 0.13f, 0.14f});
-			AddBox(m.walls, f, {hx - 0.4, 4.2, -2.3}, {hx, 6, 2.3}, STONE);
-			AddShops(m, hx, hz, seed, simple);
-			break;
-		case 17: block(-hx, hx, -hz, hz, -1.5, h, {0.30f, 0.32f, 0.33f}, Front::Curtain, 3.5, tint); break;
-		case 18: { // Storehouse with large doors.
-			AddBox(m.walls, f, {-hx, -1.5, -hz}, {hx, h, hz}, brick);
-			AddFlatRoof(m, {-hx, -1.5, -hz}, {hx, h, hz}, brick * 0.8f, seed, simple);
-			for (int i = 0; i < 3; i++) {
-				const double z = -hz + hz * 2 * (i + 0.5) / 3;
-				AddBox(m.walls, f, {hx, 0, z - 1.7}, {hx + 0.1, 3.8, z + 1.7}, {0.05f, 0.13f, 0.17f});
-				if (!simple) for (double y : {6.0, 9.5}) AddWindow(m, {hx, y, z}, {1, 0, 0}, 2.2, 1.4);
-			}
-			break;
-		}
-		case 19: // Terraced offices: each part steps back.
-			for (int i = 0; i < 4; i++) block(-hx, hx - i * (hx * 0.36), -hz + i * 0.5, hz - i * 0.5, i == 0 ? -1.5 : h * i / 4, h * (i + 1) / 4, concrete * 1.1f, Front::Bands, 3.4, tint);
-			if (!simple) for (int i = 1; i < 4; i++) for (double z : {-hz * 0.5, hz * 0.5}) AddLeaves(m.leaves, {hx - i * (hx * 0.36) + hx * 0.18, h * i / 4 + 0.8, z}, {0.8, 0.8, 1.8}, {0.07f, 0.12f, 0.03f}, seed + i, 5);
-			break;
-		case 20: case 29: { // Stadium.
-			AddLawn(m, -hx, hx, -hz, hz, {0.10f, 0.20f, 0.045f});
-			const Colour stand = house.type == 20 ? brick : concrete;
-			for (int side = 0; side < 4; side++) {
-				const bool along_z = side % 2 == 0;
-				const double sign = side < 2 ? 1 : -1, reach = along_z ? hx : hz, half = along_z ? hz : hx - 4.6;
-				for (int row = 0; row < 4; row++) {
-					const double outer = reach - 0.2, inner = reach - 1.4 - (3 - row) * 1.05, y = (row + 1) * h * 0.13;
-					const Vec3 lo = along_z ? Vec3{std::min(sign * inner, sign * outer), -0.5, -half} : Vec3{-half, -0.5, std::min(sign * inner, sign * outer)};
-					const Vec3 hi = along_z ? Vec3{std::max(sign * inner, sign * outer), y, half} : Vec3{half, y, std::max(sign * inner, sign * outer)};
-					AddBox(m.walls, f, lo, hi, Mix(stand, {0.10f, 0.16f, 0.35f}, row % 2 * 0.5));
-				}
-				/* Roof over the stands. */
-				const double y = h * 0.85, in = sign * (reach - 5.2), out = sign * (reach + 0.1);
-				if (along_z) {
-					AddBox(m.roof, f, {std::min(in, out), y, -half}, {std::max(in, out), y + 0.25, half}, {0.45f, 0.45f, 0.43f});
-					AddBox(m.walls, f, {std::min(sign * (reach - 0.25), out), -0.5, -half}, {std::max(sign * (reach - 0.25), out), y, half}, stand);
-				} else if (house.type == 29) {
-					AddBox(m.roof, f, {-half, y, std::min(in, out)}, {half, y + 0.25, std::max(in, out)}, {0.45f, 0.45f, 0.43f});
-				}
-			}
-			AddBox(m.walls, f, {-hx + 5.6, 0, -0.06}, {hx - 5.6, 0.09, 0.06}, PAINT);
-			for (double x : {-1.0, 1.0}) {
-				for (double z : {-1.0, 1.0}) {
-					AddCylinder(m.steel, {x * (hx - 0.5), 0, z * (hz - 0.5)}, {x * (hx - 0.5), h * 1.5, z * (hz - 0.5)}, 0.2, 0.12, 6, DARK_STEEL);
-					AddBox(m.steel, f, {x * (hx - 0.5) - 0.3, h * 1.5, z * (hz - 0.5) - 1.1}, {x * (hx - 0.5) + 0.3, h * 1.5 + 1.4, z * (hz - 0.5) + 1.1}, {0.7f, 0.68f, 0.55f});
-				}
-			}
-			break;
-		}
-		case 21: gabled(-hz, -hz * 0.05, -hx + 0.6, hx - 0.6, h, brick, roof, true, 7); gabled(-hz * 0.05, hz, -hx + 0.6, hx - 0.6, h * 0.93, BRICKS[(house.variant + 2) % 6], roof, true, 8); break;
-		case 22: gabled(-hz + 0.8, hz - 0.8, -hx + 0.4, hx - 0.9, h * 0.8, plaster, house.variant % 2 == 0 ? Colour{0.30f, 0.235f, 0.12f} : roof, true, 9); break;
-		case 23: // Detached house with a garage or a tree.
-			gabled(-hz + 0.4, hz * 0.35, -hx + 0.4, hx - 0.8, h, brick, roof, house.variant % 2 == 0, 10);
-			if (house.variant % 3 == 0) {
-				AddBox(m.walls, f, {-hx + 1.2, -1, hz * 0.35}, {hx - 1.4, 2.7, hz - 0.6}, brick * 0.92f);
-				AddBox(m.roof, f, {-hx + 1, 2.7, hz * 0.35}, {hx - 1.2, 2.95, hz - 0.4}, {0.14f, 0.14f, 0.135f});
-				AddBox(m.walls, f, {hx - 1.4, 0, hz * 0.35 + 0.4}, {hx - 1.33, 2.3, hz - 1}, {0.45f, 0.44f, 0.40f});
-			} else {
-				AddGardenTree(m, 0, hz * 0.75, 0.6 + 0.3 * random(8), seed, simple);
-			}
-			break;
-		case 24: block(-hx, hx, -hz, hz, -1.5, h, house.variant % 2 == 0 ? plaster : brick, Front::Holes, 3.1); break;
-		case 25:
-			block(-hx, hx, -hz, hz, -1.5, 4.5, concrete, Front::Curtain, 4.5, tint);
-			block(-hx + 0.8, hx - 0.8, -hz + 0.8, hz - 0.8, 4.5, h, {0.33f, 0.31f, 0.29f}, Front::Curtain, 3.4, tint);
-			break;
-		case 26: // Old department store with a small dome.
-			block(-hx, hx, -hz, hz, -1.5, h, stone * 1.08f, Front::Holes, 4.2);
-			AddShops(m, hx, hz, seed, simple);
-			AddCylinder(m.walls, {hx - 2.4, h, hz - 2.4}, {hx - 2.4, h + 2.6, hz - 2.4}, 2.1, 2.1, 16, stone);
-			AddLeaves(m.roof, {hx - 2.4, h + 2.6, hz - 2.4}, {2.2, 2.4, 2.2}, {0.17f, 0.34f, 0.27f}, 2, 10);
-			break;
-		case 27:
-			block(-hx, hx, -hz, hz, -1.5, h, {0.52f, 0.49f, 0.43f}, Front::Bands, 5.2, tint);
-			AddShops(m, hx, hz, seed, simple);
-			AddBox(m.walls, f, {hx, h * 0.62, -hz * 0.55}, {hx + 0.35, h * 0.62 + 2, hz * 0.55}, {0.40f, 0.05f, 0.04f});
-			break;
-		case 28: { // Theatre with columns.
-			gabled(-hz, hz, -hx, hx - 2, h * 0.8, stone, ROOFS[2], false, 11);
-			AddBox(m.walls, f, {hx - 2.2, h * 0.62, -hz}, {hx + 0.3, h * 0.75, hz}, stone * 1.1f);
-			AddBox(m.walls, f, {hx - 2.2, -0.8, -hz}, {hx + 0.6, 0.35, hz}, stone * 0.9f);
-			for (int i = 0; i < 6; i++) AddCylinder(m.walls, {hx - 0.4, 0.3, -hz + 0.9 + (hz * 2 - 1.8) * i / 5}, {hx - 0.4, h * 0.62, -hz + 0.9 + (hz * 2 - 1.8) * i / 5}, 0.45, 0.36, simple ? 6 : 12, stone * 1.15f);
-			break;
-		}
-		case 30:
-			block(-hx, hx, -hz, hz, -1.5, h * 0.7, {0.42f, 0.44f, 0.45f}, Front::Curtain, 3.5, blue_glass);
-			block(-hx + 0.6, hx * 0.2, -hz + 0.6, hz - 0.6, h * 0.7, h, {0.42f, 0.44f, 0.45f}, Front::Curtain, 3.5, blue_glass);
-			break;
-		case 31: // Cinema with a lit front.
-			AddBox(m.walls, f, {-hx, -1.5, -hz}, {hx, h, hz}, plaster);
-			AddFlatRoof(m, {-hx, -1.5, -hz}, {hx, h, hz}, plaster * 0.8f, seed, simple);
-			AddBox(m.glass, f, {hx, 0.3, -hz + 1}, {hx + 0.08, 3.2, hz - 1}, {0.05f, 0.05f, 0.05f});
-			AddBox(m.walls, f, {hx, 3.4, -hz + 0.6}, {hx + 1.8, 4.6, hz - 0.6}, {0.62f, 0.58f, 0.45f});
-			AddBox(m.walls, f, {hx, 4.6, -0.8}, {hx + 0.7, h + 3, 0.8}, {0.42f, 0.05f, 0.04f});
-			break;
-		case 32: // Shopping centre around a glass hall.
-			block(-hx, hx, -hz, -3, -1.5, h * 0.75, brick, Front::Bands, 4.6, tint);
-			block(-hx, hx, 3, hz, -1.5, h * 0.75, brick, Front::Bands, 4.6, tint);
-			AddBlock(m, {-hx + 1.5, -1.5, -3}, {hx - 1, h, 3}, {0.34f, 0.36f, 0.36f}, Front::Curtain, 4, simple, tint);
-			for (double z : {-1.0, 1.0}) m.glass.AddQuad({-hx + 1.5, h, z * 3.1}, {hx - 1, h, z * 3.1}, {hx - 1, h + 2, 0}, {-hx + 1.5, h + 2, 0}, Normalise({0, 1.5, z}), {0.08f, 0.12f, 0.13f});
-			break;
-		default: block(-hx, hx, -hz, hz, -1.5, h, brick, Front::Holes, 3.4); break;
-	}
-
-	/* Paving or a lawn between the house and the street. */
-	if (house.type == 21 || house.type == 22 || house.type == 23 || house.type == 7) {
-		AddLawn(m, -hx, hx, -hz, hz);
-	}
-	return m;
-}
-
 /* ---- Squares of a town. ---- */
 
 static uint64_t Join(uint64_t a, uint64_t b) { return (a ^ b) * 0x100000001B3ull + 0x9E3779B97F4A7C15ull; }
@@ -750,25 +477,97 @@ static void ForTownCell(const World &world, int x, int z, Thouse do_house, Troad
 	}
 }
 
+/** Add finished triangles, with a colour for the whole material. */
+static void AppendPart(MeshData &to, const art::Part &part, Colour colour, const Frame &f)
+{
+	MeshData mesh;
+	mesh.vertices.reserve(part.vertices.size());
+	for (const art::Part::Vertex &v : part.vertices) {
+		mesh.AddVertex({v.pos[0], v.pos[1], v.pos[2]}, {v.normal[0], v.normal[1], v.normal[2]}, {v.colour[0] * colour.r, v.colour[1] * colour.g, v.colour[2] * colour.b}, v.uv[0], v.uv[1]);
+	}
+	/* The engine wants the other order of corners. */
+	mesh.indices = part.indices;
+	for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) std::swap(mesh.indices[i + 1], mesh.indices[i + 2]);
+	to.Append(mesh, f);
+}
+
+/** Call a function for each finished house in a part of a square. */
+template <typename Tfunc>
+static void ForPart(const World &world, int x, int z, int part, Tfunc func)
+{
+	const Vec2 low{x * TOWN_CELL + (part % TOWN_PARTS) * TOWN_CELL / TOWN_PARTS, z * TOWN_CELL + (part / TOWN_PARTS) * TOWN_CELL / TOWN_PARTS}, high = low + Vec2{TOWN_CELL / TOWN_PARTS, TOWN_CELL / TOWN_PARTS};
+	for (HouseID id : world.HousesNear(low, high)) {
+		const House &h = world.Houses().at(id);
+		if (h.IsFinished() && h.pos.x >= low.x && h.pos.x < high.x && h.pos.z >= low.z && h.pos.z < high.z) func(id, h);
+	}
+}
+
+uint64_t HousesState(const World &world, int x, int z, int part)
+{
+	uint64_t state = 0;
+	ForPart(world, x, z, part, [&](HouseID id, const House &h) {
+		state = Join(state, uint64_t{id} << 8 | h.type);
+		const Terrain &ground = world.Ground();
+		const Vec2 half = GetHouseSpec(h.type).half_size;
+		/* Fences and steps follow the ground. */
+		for (double dx : {-half.x, half.x}) for (double dz : {-half.x, half.x}) state = Join(state, static_cast<uint64_t>(static_cast<int64_t>(std::lround(ground.PeekHeightAt(h.pos + Vec2{dx, dz}) * 20))));
+	});
+	return state;
+}
+
+HouseParts BuildHouses(const World &world, int x, int z, int part, bool near_by)
+{
+	HouseParts parts;
+	const Vec3 corner{x * TOWN_CELL, 0, z * TOWN_CELL};
+	std::vector<const House *> houses;
+	ForPart(world, x, z, part, [&](HouseID, const House &h) { houses.push_back(&h); });
+	std::vector<art::Model> models(houses.size());
+	ForAll(houses.size(), 2, [&](size_t i) { models[i] = art::BuildHouse(world, *houses[i], near_by ? art::Detail::Near : art::Detail::Middle); });
+	for (size_t k = 0; k < houses.size(); k++) {
+		const House &h = *houses[k];
+		const art::Model &model = models[k];
+		const Frame f = Frame::Upright(Vec3{h.pos.x, h.height, h.pos.z} - corner, h.heading);
+		for (size_t i = 0; i < art::MATERIALS; i++) if (!model.parts[i].indices.empty()) AppendPart(parts[i], model.parts[i], {1, 1, 1}, f);
+	}
+	return parts;
+}
+
 uint64_t TownCellState(const World &world, int x, int z)
 {
 	uint64_t state = 0;
 	ForTownCell(world, x, z,
 		[&](HouseID id, const House &h) { state = Join(state, uint64_t{id} << 8 | h.stage); },
-		[&](RoadID id, const Road &road) { state = Join(Join(state, id), world.Roads().GetNode(road.start)->roads.size() * 16 + world.Roads().GetNode(road.end)->roads.size()); },
+		[&](RoadID id, const Road &road) { state = Join(Join(state, id), world.Roads().GetNode(road.start)->roads.size() * 16 + world.Roads().GetNode(road.end)->roads.size() + static_cast<uint64_t>(road.one_way + 1) * 4096 + (world.HasRoadWorks(id) ? 65536 : 0) + (road.tram ? 131072 : 0));
+			for (RoadNodeID node : {road.start, road.end}) for (RoadID other : world.Roads().GetNode(node)->roads) state = Join(state, world.Roads().Get(other)->tram ? other : 0);
+		 },
 		[&](const LevelCrossing &c) { state = Join(Join(state, c.road), c.section); });
 	return state;
 }
 
-TownModel BuildTownCell(const World &world, int x, int z, bool simple)
+TownModel BuildTownCell(const World &world, int x, int z, bool simple, bool with_houses)
 {
 	TownModel model, whole;
 	const Vec3 corner{x * TOWN_CELL, 0, z * TOWN_CELL};
 	ForTownCell(world, x, z,
 		[&](HouseID, const House &h) {
-			const HouseModel house = BuildHouse(h, simple);
 			const Frame f = Frame::Upright(Vec3{h.pos.x, h.height, h.pos.z} - corner, h.heading);
+			if (h.IsFinished()) {
+				if (!with_houses) return;
+				/* From far away a texture is only its average colour. */
+				static constexpr Colour AVERAGE[] = {
+					{0.540f, 0.192f, 0.107f}, {0.770f, 0.595f, 0.356f}, {0.659f, 0.565f, 0.397f}, {0.856f, 0.856f, 0.856f}, {0.812f, 0.812f, 0.812f}, {0.135f, 0.189f, 0.277f}, {0.570f, 0.144f, 0.057f}, {0.601f, 0.601f, 0.601f},
+					{0.891f, 0.891f, 0.891f}, {0.088f, 0.121f, 0.157f}, {0.218f, 0.425f, 0.072f}, {0.204f, 0.325f, 0.058f}, {0.642f, 0.559f, 0.445f}, {0.240f, 0.119f, 0.055f}, {0.258f, 0.456f, 0.084f}, {1, 1, 1},
+				};
+				static_assert(std::size(AVERAGE) == art::MATERIALS);
+				const art::Model far_model = art::BuildHouse(world, h, art::Detail::Far);
+				for (size_t i = 0; i < art::MATERIALS; i++) if (!far_model.parts[i].indices.empty()) AppendPart(model.matte, far_model.parts[i], AVERAGE[i], f);
+				return;
+			}
+			HouseModel house;
+			AddBuildingSite(house, GetHouseSpec(h.type), h.stage, simple);
 			model.matte.Append(house.walls, f);
+			const Vec2 half = GetHouseSpec(h.type).half_size;
+			AddFoundation(model.matte, world.Ground(), Frame::Upright({h.pos.x, h.height, h.pos.z}, h.heading), f, half.z, half.x, {0.12f, 0.155f, 0.05f});
 			model.matte.Append(house.roof, f);
 			model.glass.Append(house.glass, f);
 			model.leaves.Append(house.leaves, f);
@@ -779,7 +578,10 @@ TownModel BuildTownCell(const World &world, int x, int z, bool simple)
 			/* The road with the lowest number draws the junction. */
 			for (RoadNodeID node : {road.start, road.end}) {
 				const RoadNode &n = *world.Roads().GetNode(node);
-				if (*std::min_element(n.roads.begin(), n.roads.end()) == id) AddJunction(world, node, n, simple, whole);
+				if (*std::min_element(n.roads.begin(), n.roads.end()) == id) {
+					AddJunction(world, node, n, simple, whole);
+					if (!simple) AddTramJunction(world, node, whole);
+				}
 				if (road.start == road.end) break;
 			}
 		},

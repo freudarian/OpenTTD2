@@ -497,7 +497,7 @@ TEST(town, WoodsGrow)
 	auto standing = [&]() { return std::count_if(w.PlantedTrees().begin(), w.PlantedTrees().end(), [&](const auto &p) { return w.IsStanding(p.first); }); };
 	const auto before = standing();
 	for (int i = 0; i < 5 * static_cast<int>(rules::YEAR); i++) w.Tick();
-	std::printf("    %zd trees became %zd in five years\n", static_cast<ssize_t>(before), static_cast<ssize_t>(standing()));
+	std::printf("    %td trees became %td in five years\n", static_cast<std::ptrdiff_t>(before), static_cast<std::ptrdiff_t>(standing()));
 	CHECK(standing() > before);
 	std::string error;
 	const auto loaded = UnpackWorld(PackWorld(w), error);

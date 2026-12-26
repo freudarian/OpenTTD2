@@ -222,6 +222,8 @@ PadPlan PlanPad(const World &world, Vec2 pos, double heading, Vec2 half_size, do
 
 /** Trees within a distance of a rectangle. */
 std::vector<uint32_t> TreesNear(const World &world, Vec2 pos, double heading, Vec2 half_size, double space);
+/** Ground samples that a road keeps, in order. */
+std::vector<uint32_t> SamplesOfRoad(const Terrain &terrain, const Road &road);
 
 /** Shortest distance from a point to a rectangle. */
 double DistanceToBox(Vec2 p, Vec2 pos, double heading, Vec2 half_size);
