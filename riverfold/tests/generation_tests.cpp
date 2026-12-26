@@ -589,6 +589,11 @@ TEST(generation, Toyland)
 	}
 	CHECK(wrong == 0);
 
+	/* Its own trains. */
+	CheckVehicles(w);
+	CHECK(w.CanBuyModel(VehicleKind::Locomotive, 1) && w.CanBuyModel(VehicleKind::Dodo, 1) && !w.CanBuyModel(VehicleKind::Parakeet, 1) && !w.CanBuyModel(VehicleKind::Raven, 1));
+	CHECK(GetVehicleSpec(VehicleKind::Parakeet).power > 0 && GetVehicleSpec(VehicleKind::PlasticWagon).cargo == CargoType::Plastic && !IsRoadVehicle(VehicleKind::Dodo));
+
 	CheckPlayAndSave(w);
 	settings.rules = 1004; // Older maps have no toyland.
 	CHECK(!settings.IsValid());
