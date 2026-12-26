@@ -32,6 +32,22 @@ Making a map of 8 x 8 km takes about 0.15 s and one of 32 x 32 km about 2.5 s on
 
 A map can also begin with a picture of heights (`MapChoices::picture`), a list of towns (`ReadTowns`) or flat empty land (`empty`). `Heights()` gives the picture back. Reading and writing files is work for the game, not for the rules.
 
+## The River Bend
+
+`TheRiverBend()` gives the choices of the first map and the places of its town, farm, mill and port. The town Alderbend lies in a wide bend, the farm in fields north east of it, the mill at the river, and the port some 23 km away in the opposite corner. Other maps can use `town_wishes` and `site_wishes` in the same way.
+
+## Trees
+
+`rv::Woods` in `woods.h`. Trees follow from the map and the month: they grow, get old after 40 to 130 years, die, and leave a gap for a new one. This costs no memory. Only squares of 72 m where somebody planted or felled something are kept. There, grown trees sow new ones close by, so a felled wood fills up again from its edge, and a planted wood grows a little wider. The setting `spreads` switches sowing off.
+
+- `In(low, high)` gives all trees with kind, size, turn and age, about 2 ms for a square of 512 m. Copies are cheap: give each worker thread and each undo step its own.
+- `Plant` and `Fell` are for the tools of the player and for sawmills. `Clear` is for building: it also keeps new trees away at that moment. `NextMonth` belongs in the step of the world, once in each month of the calendar.
+- `Free` must say no for roads, tracks, houses and stations. Give the same answer on every computer.
+
+## Ground
+
+`GroundCost(ground)` says how much more building costs on rock, marsh, fields and so on, compared with grass. `SnowAt(x, y, height, winter)` moves the snow line with the seasons, for the picture; the rules use the snow in `GroundAt`. `rv::Scars` in `woods.h` keeps bare earth where somebody built: call `Mark` after building, and grass comes back within ten months.
+
 ## Rules to keep
 
 - The same choices must give the same map on every computer: see [borders.md](borders.md). `map_test same` compares four maps with known numbers. Change those numbers only when all four computers of the test on GitHub agree.

@@ -1,5 +1,6 @@
-// Riverfold: checks of new maps. map_test PART runs one part: quick, many, large, same.
+// Riverfold: checks of new maps. map_test PART runs one part: quick, many1, many2, large, woods, ground, first, same.
 #include "rv/map.h"
+#include "rv/woods.h"
 #include <chrono>
 #include <cstdio>
 #include <set>
@@ -228,6 +229,100 @@ static void TestLarge()
 	}
 }
 
+/** Trees over many years. */
+static void TestWoods()
+{
+	std::shared_ptr<const MapPlan> map = MapPlan::Make(Some(9, 8, Relief::Hilly, Climate::Mild), Threads);
+	Woods w(map);
+	auto any = [](Vec2) { return true; };
+	Vec2 wood{}, meadow{};
+	double most = 0;
+	for (double y = -3000; y < 3000; y += 130) for (double x = -3000; x < 3000; x += 130) {
+		double forest = 0, other = 0;
+		for (int k = 0; k < 25; k++) { double a = x + (k % 5 - 2) * 60, b = y + (k / 5 - 2) * 60; Ground g = map->GroundAt(a, b, map->Height(a, b)); forest += g.forest; other += g.farm + g.sand + g.town + g.rock + g.marsh + (map->Water(a, b) != MapPlan::NO_WATER); }
+		if (forest > most) { most = forest; wood = {x, y}; }
+		if (forest < 0.05 && other < 0.05) meadow = {x, y};
+	}
+	int before = w.Count(wood, 100), open = w.Count(meadow, 100), stable = 0;
+	Check(before > 200 && open < 15, "a wood has trees and a meadow few", before);
+	for (int year = 0; year < 100; year += 20) { w.month = year * 12; stable = std::max(stable, std::abs(w.Count(wood, 100) - before)); }
+	Check(stable < before * 0.12, "a wood stays about the same for a hundred years", stable);
+	w.month = 0;
+
+	double t = Now();
+	size_t trees = w.In(wood - Vec2{256, 256}, wood + Vec2{256, 256}).size(), parts = 0;
+	std::printf("%zu trees of 512 m in %.1f ms\n", trees, Now() - t);
+	for (int k = 0; k < 16; k++) { Vec2 low = wood + Vec2{(k % 4) * 128 - 256.0, (k / 4) * 128 - 256.0}; parts += w.In(low, low + Vec2{128, 128}).size(); }
+	Check(parts == trees, "squares fit together", double(parts));
+
+	/* Felled with some left: it comes back. A road stays free. */
+	Woods copy = w;
+	int felled = w.Fell(wood, 60);
+	Check(felled > 60 && w.Count(wood, 60) == 0 && copy.Count(wood, 60) == felled, "felling takes the trees, and a copy keeps them", felled);
+	auto road = [&](Vec2 p) { return std::abs(p.x - wood.x) < 8; };
+	w.Clear(wood - Vec2{150, 150}, wood + Vec2{150, 150}, road);
+	int planted = w.Plant(meadow, 50, TreeKind::Mix, 90, any), young = w.Count(meadow, 50, true);
+	Check(planted > 60 && young < 5, "planting makes a young wood", planted);
+	t = Now();
+	int after10 = 0;
+	Woods still = w;
+	still.spreads = false;
+	auto free = [&](Vec2 p) { return !road(p); };
+	for (int m = 0; m < 60 * 12; m++) { if (m == 120) after10 = w.Count(wood, 60); w.NextMonth(free); still.NextMonth(free); }
+	std::printf("60 years twice in %.0f ms, %zu patches\n", Now() - t, w.Patches());
+	int back = w.Count(wood, 60);
+	Check(after10 < felled * 0.6 && back > felled * 0.5, "a felled wood comes back slowly: share after 10 years", double(after10) / felled);
+	bool clear = true;
+	for (const Tree &q : w.In(wood - Vec2{150, 150}, wood + Vec2{150, 150})) clear &= !road(q.p);
+	Check(clear, "no tree grows on a road");
+	Check(still.Count(wood, 55) < 3, "without spreading it stays bare", still.Count(wood, 55));
+	int wide = w.Count(meadow, 120) - w.Count(meadow, 50);
+	Check(wide > 3 && wide < 200, "a planted wood sows a little around it", wide);
+	std::printf("woods: 0x%016llxull\n", (unsigned long long)w.Digest());
+	Check(w.Digest() == 0xbd6d2deb0975b8cdull, "the same woods as on other computers");
+}
+
+static void TestGround()
+{
+	auto north = MapPlan::Make(Some(4, 8, Relief::Mountains, Climate::North), Threads);
+	double summer = 0, winter = 0, year = 0;
+	int n = 0;
+	for (double y = -3900; y < 3900; y += 71) for (double x = -3900; x < 3900; x += 71) {
+		double z = north->Height(x, y);
+		if (z < 0.5) continue;
+		n++; summer += north->SnowAt(x, y, z, -1); winter += north->SnowAt(x, y, z, 1); year += north->SnowAt(x, y, z, 0);
+	}
+	Check(std::abs(year / n - 0.35) < 0.08, "snow lies on the share of the land that the player chose", year / n);
+	Check(summer < year * 0.95 && winter > year * 1.05, "the snow line moves with the seasons", (winter - summer) / n);
+	auto south = MapPlan::Make(Some(4, 8, Relief::Hilly, Climate::South), Threads);
+	double desert = 0;
+	n = 0;
+	for (double y = -3900; y < 3900; y += 71) for (double x = -3900; x < 3900; x += 71) if (double z = south->Height(x, y); z > 0.5) { n++; desert += south->GroundAt(x, y, z).desert; }
+	Check(std::abs(desert / n - 0.35) < 0.08, "the desert has its share", desert / n);
+	Ground grass{}, rock{};
+	rock.rock = 1;
+	Check(GroundCost(grass) == 1 && GroundCost(rock) > 1.5, "rock costs more to build on");
+	Scars s;
+	s.Mark({0, 0}, {100, 100}, 5, [](Vec2 p) { return p.x < 50; });
+	Check(s.At(25, 50, 5) == 1 && s.At(80, 50, 5) == 0 && s.At(25, 50, 10) < 0.9 && s.At(25, 50, 15) == 0, "a building site is bare, and grass comes back");
+	s.NextMonth(15);
+	Check(s.Cells() == 0, "and is forgotten");
+}
+
+static void TestFirst()
+{
+	FirstMap f = TheRiverBend();
+	auto m = MapPlan::Make(f.choices, Threads);
+	CheckHealthy(*m, "The River Bend is healthy");
+	Check(m->Towns()[0].name == "Alderbend" && m->Sites().size() > 3 && m->Sites()[0].use == Use::Farm && m->Sites()[1].use == Use::Works && m->Sites()[2].use == Use::Waterside, "town, farm, mill and port stand where they must");
+	Check(m->Suits(Use::Waterside, f.port) > 0.3, "the port lies at deep water", m->Suits(Use::Waterside, f.port));
+	Check(m->RiverDistance(f.mill.x, f.mill.y) < 200, "the mill stands at the river", m->RiverDistance(f.mill.x, f.mill.y));
+	double far = (f.farm - f.mill).Length(), high = 0, low = 1e9;
+	for (int i = 0; i <= 100; i++) { Vec2 p = f.farm + (f.mill - f.farm) * (i / 100.0); double z = m->Height(p.x, p.y); high = std::max(high, z); low = std::min(low, z); }
+	Check(far > 1200 && far < 2200 && high - low < 20, "the first line is short and nearly level", high - low);
+	Check((f.port - f.mill).Length() > 20000, "the port is far away", (f.port - f.mill).Length());
+}
+
 /** The same numbers on every computer. When a rule for maps changes on purpose, put the new numbers here. */
 static void TestSameMaps()
 {
@@ -248,6 +343,9 @@ int main(int argc, char **argv)
 	if (part == "many1") TestMany(0, 36);
 	if (part == "many2") TestMany(36, 72);
 	if (part == "large") TestLarge();
+	if (part == "ground") TestGround();
+	if (part == "first") TestFirst();
+	if (part == "woods") TestWoods();
 	if (part == "same") TestSameMaps();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

@@ -165,6 +165,20 @@ const TownPlace *MapPlan::TownNear(double x, double y, double &share) const
 	return best;
 }
 
+double MapPlan::SnowAt(double x, double y, double z, double winter) const
+{
+	if (this->snow_line > 1e8) return 0;
+	const uint32_t s = this->choices.seed;
+	double range = std::max(12.0, this->highest * 0.06), broad = Noise(x / 1500, y / 1500, s + 113), small = Noise(x / 92, y / 92, s + 112);
+	return SmoothStep(-0.35, 0.35, (z - this->snow_line) / range + 0.8 * broad + 0.3 * small + 1.6 * winter);
+}
+
+double GroundCost(const Ground &g)
+{
+	/* Fields must be bought, trees felled, rock blasted, and marsh filled up. */
+	return 1 + 0.25 * g.farm + 0.25 * g.forest + 0.6 * g.jungle * g.forest + 0.9 * g.rock + 0.8 * g.marsh + 0.2 * g.sand + 0.15 * g.desert + 0.25 * g.snow;
+}
+
 Ground MapPlan::GroundAt(double x, double y, double z) const
 {
 	Ground g{};
@@ -186,10 +200,7 @@ Ground MapPlan::GroundAt(double x, double y, double z) const
 		g.desert = float(SmoothStep(-0.03, 0.05, dry));
 		g.jungle = float((1 - SmoothStep(-0.52, -0.34, dry)) * SmoothStep(0.35, 0.6, wet));
 	}
-	if (this->snow_line < 1e8) {
-		double range = std::max(12.0, this->highest * 0.06);
-		g.snow = float(SmoothStep(-0.35, 0.35, (z - this->snow_line) / range + 0.8 * broad + 0.3 * small) * (1 - 0.6 * SmoothStep(0.6, 0.85, slope)));
-	}
+	g.snow = float(this->SnowAt(x, y, z, 0) * (1 - 0.6 * SmoothStep(0.6, 0.85, slope)));
 	/* Marsh: low and level, close to water. */
 	if (c.wetlands != Amount::None) {
 		double much = c.wetlands == Amount::Few ? 0.30 : c.wetlands == Amount::Normal ? 0.08 : -0.18;

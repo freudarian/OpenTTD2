@@ -226,13 +226,23 @@ void MapMaker::PlaceSites()
 {
 	MapPlan &m = this->plan;
 	const MapChoices &c = m.choices;
-	if (c.empty || c.industries == Amount::None) return;
+	if (c.empty || (c.industries == Amount::None && c.site_wishes.empty())) return;
 	double km = std::sqrt(m.half.x * m.half.y * 4 / 1e6), many = c.industries == Amount::Few ? 0.5 : c.industries == Amount::Normal ? 1 : 1.9;
 	int total = std::max(5, int(many * (3 + 2.6 * km + 0.075 * km * km)));
+	auto add = [&](const Site &site) {
+		uint16_t id = uint16_t(m.sites.size());
+		m.sites.push_back(site);
+		double far = site.radius * 1.35;
+		int i0 = std::max(0, int((site.p.x - far - m.corner.x) / 512)), i1 = std::min(m.pw - 1, int((site.p.x + far - m.corner.x) / 512));
+		int j0 = std::max(0, int((site.p.y - far - m.corner.y) / 512)), j1 = std::min(m.ph - 1, int((site.p.y + far - m.corner.y) / 512));
+		for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) m.site_near[size_t(j) * m.pw + i].push_back(id);
+	};
+	for (const Site &site : c.site_wishes) if (m.Inside(site.p.x, site.p.y, 100) && (m.Water(site.p.x, site.p.y) != MapPlan::NO_WATER) == (site.use == Use::Offshore)) add(site);
 	/* Shares of each use, in the order of Use. */
 	static const int MILD[] = {20, 6, 6, 20, 0, 16, 14, 7, 7, 4}, NORTH[] = {22, 6, 7, 14, 0, 22, 14, 6, 6, 3}, SOUTH[] = {18, 6, 10, 10, 16, 14, 13, 6, 3, 4};
 	const int *share = c.climate == Climate::North ? NORTH : c.climate == Climate::South ? SOUTH : MILD;
 	double area = m.half.x * m.half.y * 4;
+	if (c.industries == Amount::None) return;
 	std::vector<double> owed(size_t(Use::COUNT), 0);
 	/* Always the use that waits longest, so that small maps have a mix as well. */
 	for (int k = 0; k < total; k++) {
@@ -242,12 +252,7 @@ void MapMaker::PlaceSites()
 		Site site;
 		double apart = std::sqrt(area / std::max(1.0, total * share[pick] / 100.0)) * 0.8;
 		if (!m.FindSite(Use(pick), std::min(apart, 5000.0), m.sites, this->random, site)) continue;
-		uint16_t id = uint16_t(m.sites.size());
-		m.sites.push_back(site);
-		double far = site.radius * 1.35;
-		int i0 = std::max(0, int((site.p.x - far - m.corner.x) / 512)), i1 = std::min(m.pw - 1, int((site.p.x + far - m.corner.x) / 512));
-		int j0 = std::max(0, int((site.p.y - far - m.corner.y) / 512)), j1 = std::min(m.ph - 1, int((site.p.y + far - m.corner.y) / 512));
-		for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) m.site_near[size_t(j) * m.pw + i].push_back(id);
+		add(site);
 	}
 }
 
