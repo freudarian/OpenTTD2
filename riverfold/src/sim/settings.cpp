@@ -72,6 +72,7 @@ static bool WithSetting(Tsettings &s, SettingID id, Tfunc func)
 		case SettingID::AirportsExpire: return func(s.airports_expire, 0, 1);
 		case SettingID::HelipadService: return func(s.helipad_service, 0, 1);
 		case SettingID::AircraftRange: return func(s.aircraft_range, 0, 1);
+		case SettingID::StartYear: return func(s.start_year, 1800, 5000);
 		default: return false;
 	}
 }

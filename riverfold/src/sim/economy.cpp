@@ -71,6 +71,13 @@ std::string FacilityName(const World &world, const Facility &f)
 		nearest = d;
 		base = b.place;
 	}
+	/* Airports are called after their town, as long as there is one. */
+	if (const Town *town = nullptr; f.IsAirport()) {
+		for (const auto &[id, t] : world.Towns()) {
+			if (town == nullptr || Distance(t.centre, f.pos) < Distance(town->centre, f.pos)) town = &t;
+		}
+		if (town != nullptr) base = town->name;
+	}
 	if (f.kind == FacilityKind::Depot) base += " Depot";
 	if (f.kind == FacilityKind::Waypoint) base += " Waypoint";
 	if (f.IsAirport()) base += f.AsAirport().planes ? " Airport" : " Heliport";
@@ -255,7 +262,7 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 		if (id == f.section) continue;
 		for (double s = 0; s <= other.alignment.HorizontalLength(); s += 2) {
 			const Vec3 p = other.alignment.AtStation(s).pos;
-			if (!f.Blocks(p.Flat(), rules::TRACK_SPACING / 2) || std::abs(p.y - f.height) >= rules::TRACK_CLEARANCE) continue;
+			if (!f.Blocks(p.Flat(), rules::TRACK_SPACING / 2) || !f.IsAtLevel(p.y, rules::TRACK_CLEARANCE)) continue;
 			plan.error = "Another track is in the way.";
 			plan.fix = "Build on the other side of the track, or move along it.";
 			return plan;

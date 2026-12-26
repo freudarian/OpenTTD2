@@ -361,6 +361,12 @@ struct SaveAccess {
 		if (io.version < ROAD_VEHICLES_SAVE_VERSION) return;
 		io(f.road);
 		io(f.town);
+		if (io.version < AIRCRAFT_SAVE_VERSION || !f.IsAirport()) return;
+		io(f.airport);
+		io(f.blocks);
+		if constexpr (std::is_same_v<Tio, Reader>) {
+			if (f.airport >= AirportKind::End) return io.Fail();
+		}
 	}
 
 	/** What buses, trucks and aircraft have in common. */
@@ -466,14 +472,6 @@ struct SaveAccess {
 	static bool AllAircraft(Tio &io, World &w)
 	{
 		if (io.version < AIRCRAFT_SAVE_VERSION) return true;
-		for (auto &[id, f] : w.facilities) {
-			if (!f.IsAirport()) continue;
-			io(f.airport);
-			io(f.blocks);
-			if constexpr (std::is_same_v<Tio, Reader>) {
-				if (f.airport >= AirportKind::End) return false;
-			}
-		}
 		for (Company &c : w.companies) {
 			io(c.aircraft_bought);
 			io(c.aircraft_service_days);

@@ -300,7 +300,10 @@ std::vector<HouseID> HousesAround(const World &world, const Facility &station)
 		low = {std::min(low.x, p.x), std::min(low.z, p.z)};
 		high = {std::max(high.x, p.x), std::max(high.z, p.z)};
 	}
-	std::vector<HouseID> houses = world.HousesNear(low - Vec2{reach, reach}, high + Vec2{reach, reach});
+	/* An airport that belongs to a railway station can reach further. */
+	double far = reach;
+	for (double share : station.shares) far = std::max(far, reach * share);
+	std::vector<HouseID> houses = world.HousesNear(low - Vec2{far, far}, high + Vec2{far, far});
 	std::erase_if(houses, [&](HouseID id) { return !station.IsWithin(world.Houses().at(id).pos, reach); });
 	return houses;
 }

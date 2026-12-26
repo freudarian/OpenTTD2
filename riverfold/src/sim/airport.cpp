@@ -90,12 +90,13 @@ static std::string InTheWay(const World &world, Vec2 pos, double heading, Vec2 h
 	/* Bridges do not touch the ground, but nobody can fly below them. */
 	const auto crosses = [&](const TrackPose &p, StructureType type) { return type == StructureType::Bridge && DistanceToBox(p.pos.Flat(), pos, heading, half) < 6; };
 	for (const auto &[id, s] : world.Sections()) {
-		if (s.spans.empty()) continue;
+		if (std::none_of(s.spans.begin(), s.spans.end(), [](const StructureSpan &span) { return span.type == StructureType::Bridge; })) continue;
 		for (double at = 0; at <= s.alignment.Length(); at += 6) {
 			if (crosses(s.alignment.AtDistance(at), StructureAt(s.spans, s.alignment.StationFromDistance(at)))) return "A bridge";
 		}
 	}
-	for (const auto &[id, road] : world.Roads().Roads()) {
+	for (const RoadID id : world.Roads().Near(pos - Vec2{reach + 10, reach + 10}, pos + Vec2{reach + 10, reach + 10})) {
+		const Road &road = *world.Roads().Get(id);
 		for (double at = 0; at <= road.Length(); at += 6) {
 			if (crosses(road.At(at), road.StructureAt(at))) return "A bridge";
 		}

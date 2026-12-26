@@ -752,9 +752,9 @@ private:
 			if (!meet.track) check_stop(meet.id, meet.other_at, meet.station);
 		}
 		for (const auto &[id, f] : this->world.Facilities()) {
-			if (!own.IsNear(f.pos, 100)) continue;
+			if (!own.IsNear(f.pos, f.IsAirport() ? 100 + Length(f.AsAirport().HalfSize()) : 100)) continue;
 			for (size_t i = 0; i < this->poses.size(); i++) {
-				if (!f.Blocks(this->poses[i].pos.Flat(), rules::ROAD_HALF_WIDTH) || std::abs(this->poses[i].pos.y - f.height) >= rules::TRACK_CLEARANCE) continue;
+				if (!f.Blocks(this->poses[i].pos.Flat(), rules::ROAD_HALF_WIDTH) || !f.IsAtLevel(this->poses[i].pos.y, rules::TRACK_CLEARANCE)) continue;
 				this->AddIssue(IssueType::Building, this->Station(i), this->Station(i), this->poses[i].pos, "The road runs through " + f.name + ".", "Move it further away.");
 				break;
 			}

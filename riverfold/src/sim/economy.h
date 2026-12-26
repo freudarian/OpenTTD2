@@ -209,10 +209,10 @@ struct Facility {
 	bool HasHangar() const { return this->IsAirport() && this->AsAirport().hangars > 0; }
 	bool IsDepot() const { return this->kind == FacilityKind::Depot || this->kind == FacilityKind::RoadDepot; }
 	bool IsOnRoad() const { return this->kind == FacilityKind::BusStop || this->kind == FacilityKind::TruckStop || this->kind == FacilityKind::RoadDepot; }
-	/** How far it reaches: four tiles for a railway station and three for a stop, as in OpenTTD. For an airport it depends on the kind, and starts at its sides. */
+	/** How far it reaches: four tiles for a railway station and three for a stop, as in OpenTTD. For an airport it depends on the kind, and its own size comes on top. */
 	double OwnCatchment() const
 	{
-		if (this->IsAirport()) return rules::CATCHMENT * this->AsAirport().reach / 4 + std::min(this->AsAirport().HalfSize().x, this->AsAirport().HalfSize().z);
+		if (this->IsAirport()) return rules::CATCHMENT * this->AsAirport().reach / 4 + 1.4 * std::max(this->AsAirport().HalfSize().x, this->AsAirport().HalfSize().z);
 		return this->IsOnRoad() ? rules::CATCHMENT * 3 / 4 : rules::CATCHMENT;
 	}
 	double Catchment() const { return this->Has(FacilityKind::Station) ? rules::CATCHMENT : this->OwnCatchment(); }
@@ -224,6 +224,8 @@ struct Facility {
 
 	/** Is a point on the ground that the platform or shed takes, with some space around it? */
 	bool Blocks(Vec2 p, double space) const;
+	/** Is a height too close to it for a bridge or tunnel? No bridge can cross an airport. */
+	bool IsAtLevel(double height, double clearance) const { return height > this->height - clearance && (this->IsAirport() || height < this->height + clearance); }
 };
 
 /** What a player asks for. */

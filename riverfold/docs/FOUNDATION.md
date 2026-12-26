@@ -52,6 +52,7 @@ Riverfold itself is available under the GNU General Public License version 2, li
 | Growth rate, opinions and town actions (`src/town_cmd.cpp`) | Adapted in `src/sim/town.cpp`: the same numbers. The unit of growth is 38 steps instead of 70 ticks, the same part of a month | A town grows because stations serve it, or because somebody pays | `town` |
 | Houses (`src/table/town_land.h`) | Adapted: people, mail, years, zones and acceptance are the same, and sizes and names are new | These numbers balance the game | `town` |
 | Buses and trucks (`src/roadveh_cmd.cpp`, `src/table/engines.h`) | Adapted in `src/sim/road_vehicle.cpp`: queues, overtaking, giving way, breakdowns and accidents at level crossings. The numbers of the models are the same, and the names are new | Vehicles move freely along curved streets, so distances take the place of tiles | `traffic` checks that no two vehicles are in the same place |
+| Airports and aircraft (`src/aircraft_cmd.cpp`, `src/airport.cpp`, `src/table/airport_movement.h`, `src/table/engines.h`) | Adapted in `src/sim/aircraft.cpp` and `airport.cpp`. The places, ways and blocks of each airport are the same (`airport_layouts.cpp`), and so are the numbers of the models. The names are new | Airports stand anywhere and in any direction, on ground that is levelled. Aircraft fly curves instead of eight directions. A crash is decided once for each landing, with the same chance | `aircraft` flies between two airports of every kind |
 | Finding a way on roads (`src/pathfinder/yapf/yapf_road.cpp`) | Adapted: the cheapest way, with the same extra costs for curves, slopes, crossings and stops on the way | Drivers must choose by themselves | `traffic` |
 
 No code in Riverfold calls into the OpenTTD program, and no graphics, sounds or town names of the original game are used. The tables with town names come from OpenTTD, and are under the same licence as Riverfold. All models, textures and texts are made by the code in `src/app`.
@@ -195,6 +196,16 @@ A road can be one-way (`Road::one_way`, set with `SetRoadDirection`). Vehicles o
 
 Tram tracks lie in a road (`Road::tram`), and stops and depots beside it then also serve trams. `SetTramTracks` lays or removes them, also in the streets of a town, and `RoadDraft::tram` builds a road with them. A tram is a `RoadVehicle` with `IsTram()`: it stays on the tracks, does not overtake, and only turns around where the tracks end. Long vehicles consist of parts that bend, and `PartsOf` gives the place of each. OpenTTD only has trams in add-ons, so the models and their values are our own.
 
+## Airports and aircraft
+
+- An airport is a `Facility` of kind `Airport` without a track or road. `FacilityDraft` gives its `airport` (the kind), `pos` (the middle) and `heading`, and `PlanFacility` levels the ground. `AirportSpec` has its size and a picture in letters (`tiles`), along `heading` first and then to `LeftOf(heading)`. A tile of an airport is 32 m, twice as large as elsewhere, so that aircraft look right on it. An airport can join a station, which can then be twice as large.
+- `Aircraft` is a `Carrier` too, in `World::Planes()`, with its place in `pos` and `heading`. `vehicles[0]` is the cabin and `vehicles[1]` a hold for mail (`VehicleKind::MailHold`), so orders and cargo work as for trains. `BuyAircraft` buys one in a hangar, and the commands for trains do the rest. `DescribeAircraft` says what it does.
+- `Aircraft::goal` is what it wants to do, and `place` the point that it moves to. `Facility::blocks` has a bit for each part of an airport that is taken, as in OpenTTD. The runway stays closed as long as a wreck lies on it.
+- `GameSettings::plane_speed` makes aircraft move up to four times slower than the speed that players see, as in OpenTTD. Limits for taxiing, landing and waiting in the air hold for the real movement. Aircraft speed up more gently than in OpenTTD, because the runways are longer.
+- A council allows two airports for each town, or as much noise as the town has people for (`noise_levels`). Kinds of airports appear and disappear with the years. The models of OpenTTD can fly everywhere. Ours also have a range, which only counts with `aircraft_range`.
+- `SettingID::StartYear` sets the first year, before the first step of a game. Set it before `World::FoundTowns`, so that the houses fit.
+- Oil rigs with a heliport are not there yet.
+
 ## Town tools and settings
 
 `town_commands.cpp` has the names of towns, single houses, growing and removing whole towns in Creative mode, one-way roads and planting trees. What towns and companies may do follows `GameSettings`: the growth speed, the mood of councils, streets and level crossings by towns, founding towns, placing houses, and what companies can ask of a council. The defaults are those of OpenTTD.
@@ -210,7 +221,7 @@ A stop can be a platform of a station (`Facility::main`), also of a railway stat
 ## Disasters, land and signs
 
 - `disaster.h` has the visitors: airships, UFOs, aircraft that attack an industry, and submarines. The years, times and speeds follow `src/disaster_vehicle.cpp` of OpenTTD, and so does the setting, which is off at first. The game draws what is in `World::Visitors()`.
-- An airship would crash on an airport, and a small UFO would chase a bus or a truck. Both wait until those exist.
+- An airship that comes above an airport burns, falls and closes the runway for half a year (`block::Airship`). A small UFO chases a bus or a truck.
 - `World::DestroyGround` takes away tracks, houses and trees in a box. A track with a train on it stays, and so do stations, depots, bridges, tunnels and roads.
 - A new industry takes 12 periods to build, and so does one that was attacked. Until then, no cargo leaves it (`Industry::unfinished`).
 - Companies buy land in squares of 16 m (`World::Plots()`). Nobody else, and no town or new industry, can build on the ground there. Bridges and tunnels may cross it. Unlike in OpenTTD, the land stays theirs when they build on it.

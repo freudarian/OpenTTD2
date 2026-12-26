@@ -736,7 +736,9 @@ CommandResult World::Run(const BuildHeadquarters &command, CompanyID company)
 CommandResult World::Run(const ChangeSetting &command, CompanyID)
 {
 	if (command.setting == SettingID::DriveLeft && !this->road_vehicles.empty()) return {"Sell all buses and trucks first. They cannot change to the other side of the road."};
+	if (command.setting == SettingID::StartYear && this->tick > 0) return {"The first year can only change before the game starts."};
 	if (!ChangeSettingValue(this->settings, command.setting, command.value)) return {"This setting is not possible."};
+	if (command.setting == SettingID::StartYear) this->StartModels();
 	return {};
 }
 

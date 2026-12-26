@@ -115,7 +115,9 @@ enum class SettingID : uint8_t {
 	TownGrowth, Councils, TownStreets, TownCrossings, CrossCompetitors, FoundTowns, PlaceHouses, Bribes, ExclusiveRights, PayForBuildings, PayForRoadWorks, DriveLeft,
 	ConstructionCosts, RunningCosts, TownCargo, IndustryCargo, CargoAging, FeederShare, MaxTrains, MaxRoadVehicles, ServiceWithoutBreakdowns, ImprovedLoading, StationSpread, FreightWeight,
 	SeveralIndustries, OnlyRawIndustries, TreesSpread, TownCargoMode,
-	MaxAircraft, PlaneSpeed, PlaneCrashes, NoiseLevels, AirportsExpire, HelipadService, AircraftRange, End
+	MaxAircraft, PlaneSpeed, PlaneCrashes, NoiseLevels, AirportsExpire, HelipadService, AircraftRange,
+	StartYear, ///< Only before the first step of a game.
+	End
 };
 
 /** Set a value. @return False if it is out of range. */

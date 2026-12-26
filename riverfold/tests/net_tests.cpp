@@ -470,8 +470,27 @@ TEST(net, StrangeCommandsAreRefused)
 	const FacilityID depot = party.world.Facilities().begin()->first;
 	for (int i = 0; i < 3; i++) party.server.Execute(BuyTrain{depot, 2});
 	party.server.Execute(CreateGroup{});
+	/* And two airports with aircraft. */
+	for (double x = 400; x < 3000 && party.world.Planes().size() < 3; x += 100) {
+		FacilityDraft draft;
+		draft.kind = FacilityKind::Airport;
+		draft.pos = {x, 500};
+		party.server.Execute(BuildFacility{draft});
+		party.Run(2);
+		std::vector<FacilityID> airports;
+		for (const auto &[id, f] : party.world.Facilities()) {
+			if (f.IsAirport()) airports.push_back(id);
+		}
+		if (airports.size() < 2) continue;
+		for (int i = 0; i < 3; i++) party.server.Execute(BuyAircraft{airports[0], VehicleKind::Stork});
+		party.Run(2);
+		for (const auto &[id, a] : party.world.Planes()) {
+			party.server.Execute(SetOrders{id, {{airports[0]}, {airports[1]}}});
+			party.server.Execute(SetTrainRunning{id, true});
+		}
+	}
 	party.Run(5);
-	REQUIRE(party.world.Trains().size() == 3 && party.world.Groups().size() == 1);
+	REQUIRE(party.world.Trains().size() == 3 && party.world.Groups().size() == 1 && party.world.Planes().size() == 3);
 	Dice dice(7);
 	size_t sent = 0, done = 0;
 	for (int i = 0; i < 60000 && party.server.Players().size() == 2; i++) {

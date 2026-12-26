@@ -566,7 +566,7 @@ private:
 		for (const auto &[id, f] : this->world.Facilities()) {
 			for (size_t i = 0; i < this->count; i++) {
 				const Vec3 p = this->poses[i].pos;
-				if (!f.Blocks(p.Flat(), rules::TRACK_SPACING / 2) || std::abs(p.y - f.height) >= rules::TRACK_CLEARANCE) continue;
+				if (!f.Blocks(p.Flat(), rules::TRACK_SPACING / 2) || !f.IsAtLevel(p.y, rules::TRACK_CLEARANCE)) continue;
 				Issue issue{IssueType::Building, this->Station(i), this->Station(i), p};
 				issue.message = "The track runs through " + f.name + ".";
 				issue.fix = "Move it to the other side, or further away.";

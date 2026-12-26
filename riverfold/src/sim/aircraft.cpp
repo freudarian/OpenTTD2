@@ -101,6 +101,7 @@ void World::HeadFor(Aircraft &a, FacilityID id)
 	const double x = Dot(rel, along), z = Dot(rel, LeftOf(along));
 	a.airport = id;
 	a.goal = G::Flying;
+	a.status = TrainStatus::Flying;
 	a.at_rest = false;
 	a.place = a.previous = spec.entries[std::abs(z) < std::abs(x) ? (x < 0 ? 0 : 2) : (z < 0 ? 3 : 1)];
 }
