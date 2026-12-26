@@ -17,7 +17,7 @@
 
 namespace rf {
 
-static constexpr size_t MAX_NAME = 31;
+static constexpr size_t MAX_NAME = MAX_TOWN_NAME;
 
 static constexpr const char *NAME_LENGTH = "Choose a name of 1 to 31 characters.";
 

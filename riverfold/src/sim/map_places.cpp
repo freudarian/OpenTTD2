@@ -119,8 +119,46 @@ static bool NameFits(const std::string &name, bool sea, bool water)
 	return water || !(ends(" Bridge") || ends(" Rivers") || ends(" Falls"));
 }
 
+/** Towns that the player listed. After LoadTownData() in src/genworld.cpp and TryGenerateNamedTownAroundTile() in src/town_cmd.cpp. */
+void MapPlan::PlaceListedTowns()
+{
+	static constexpr double APART = 20 * TILE; ///< Between the middles of two towns.
+	static constexpr int REACH = 16;           ///< Look so many tiles around the place.
+	std::vector<Vec2> steps;
+	for (int z = -REACH; z <= REACH; z++) {
+		for (int x = -REACH; x <= REACH; x++) steps.push_back({x * TILE, z * TILE});
+	}
+	std::stable_sort(steps.begin(), steps.end(), [](Vec2 a, Vec2 b) { return Dot(a, a) < Dot(b, b); });
+	std::set<std::string> names;
+	for (const ListedTown &wish : this->settings.town_list) {
+		const auto place = !names.insert(wish.name).second ? steps.end() : std::find_if(steps.begin(), steps.end(), [&](Vec2 step) {
+			const Vec2 p = Vec2{wish.x, wish.z} + step;
+			if (!this->IsInside(p, EDGE) || this->to_water[this->NodeNear(p)] < 30 || this->FlatShare(p, 40, LEVEL) < 0.5 || this->At(p).IsWet()) return false;
+			bool free = true;
+			this->ForNear(this->town_buckets, p, APART, [&](uint32_t i) { free = free && Distance(this->towns[i].centre, p) >= APART; });
+			return free;
+		});
+		if (place == steps.end()) {
+			this->missed_towns.push_back(wish);
+			continue;
+		}
+		/* About so many houses hold these people. */
+		int houses = 3;
+		while (houses < 5000 && houses * std::min(85, 35 + 2 * houses) < static_cast<int64_t>(wish.people)) houses++;
+		TownSite town{wish.name, Vec2{wish.x, wish.z} + *place, 3, wish.city, std::sqrt(houses * 256 * 2 / PI) + 40, wish.people};
+		this->town_buckets[this->Bucket(town.centre)].push_back(static_cast<uint32_t>(this->towns.size()));
+		this->AddClaim(town.centre, town.radius, UINT32_MAX);
+		this->towns.push_back(std::move(town));
+	}
+}
+
 void MapPlan::PlaceTowns()
 {
+	if (!this->settings.town_list.empty()) {
+		this->PlaceListedTowns();
+		/* A map without towns is no game, so then there are others. */
+		if (!this->towns.empty()) return;
+	}
 	Dice dice(this->seed, 0, 0, 22);
 	size_t land = 0, all = 0;
 	for (int z = 32; z < this->nodes_z - 32; z++) {
@@ -241,7 +279,7 @@ std::optional<double> MapPlan::SiteScore(IndustryKind kind, Vec2 p) const
 	const size_t node = this->NodeNear(p);
 	if (!this->Suits(kind, p, this->ground[node])) return std::nullopt;
 	if (rules.ground == IndustryGround::MapEdge || rules.ground == IndustryGround::Sea) {
-		const double x = IndustryEdgeDistance(this->width), z = IndustryEdgeDistance(this->depth);
+		const double x = this->RefineryStrip(this->width), z = this->RefineryStrip(this->depth);
 		if (p.x > x && p.x < this->width - x && p.z > z && p.z < this->depth - z) return std::nullopt;
 	}
 	if (rules.ground == IndustryGround::NearTown) {
@@ -377,7 +415,7 @@ bool MapPlan::PlaceIndustry(IndustryKind kind, Dice &dice, bool try_hard, std::v
 	site.kind = kind;
 	site.radius = SiteRadius(kind);
 	double best_score = -INFINITY;
-	const double strip = IndustryEdgeDistance(std::min(this->width, this->depth));
+	const double strip = this->RefineryStrip(std::min(this->width, this->depth));
 	const int most_tries = try_hard ? 4000 : 250;
 	for (int tries = 0, found = 0; tries < most_tries && found < 6; tries++) {
 		Vec2 p{dice.Between(0, this->width), 0};
@@ -593,6 +631,8 @@ void MapPlan::PlaceFields()
 					});
 					/* Not over a small river. */
 					for (size_t k = 0; k < 4 && good; k++) good = !this->At(field.corners[k]).IsWet() && !this->At((field.corners[k] + field.corners[(k + 1) % 4]) * 0.5).IsWet() && !this->At((field.corners[k] + middle) * 0.5).IsWet();
+					/* Nor in the corner of a wetland. */
+					if (this->settings.rules >= 1006) good = good && std::none_of(field.corners.begin(), field.corners.end(), [this](Vec2 c) { return this->WetlandAt(c) != nullptr; });
 					if (!good || this->At(middle).IsWet()) continue;
 					mine++;
 					const uint32_t index = static_cast<uint32_t>(this->fields.size());

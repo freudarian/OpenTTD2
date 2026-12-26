@@ -89,6 +89,8 @@ struct Building {
 /* ---- What new maps hold. The River Bend has none of these. ---- */
 
 /** Place for a town. The rules for towns build it. */
+constexpr size_t MAX_TOWN_NAME = 31; ///< Bytes.
+
 struct TownSite {
 	std::string name;
 	Vec2 centre;

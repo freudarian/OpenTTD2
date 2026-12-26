@@ -68,6 +68,8 @@ add_library(riverfold_sim STATIC
     src/sim/town_builder.cpp
     src/sim/town_builder.h
     src/sim/town_commands.cpp
+    src/sim/town_list.cpp
+    src/sim/town_list.h
     src/sim/town_names.cpp
     src/sim/town_names.h
     src/sim/train.cpp
@@ -82,6 +84,8 @@ add_library(riverfold_sim STATIC
     src/sim/world.h
 )
 target_include_directories(riverfold_sim PUBLIC src)
+# The library for JSON files that OpenTTD has too, under the MIT licence.
+target_include_directories(riverfold_sim SYSTEM PRIVATE ../src/3rdparty)
 find_package(Threads REQUIRED)
 target_link_libraries(riverfold_sim PUBLIC Threads::Threads)
 target_compile_features(riverfold_sim PUBLIC cxx_std_20)

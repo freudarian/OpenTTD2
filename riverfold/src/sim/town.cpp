@@ -689,6 +689,13 @@ TownID World::FoundTown(const TownSeed &seed)
 		this->towns.erase(id);
 		return INVALID_ID;
 	}
+	/* From LoadTownData() in src/genworld.cpp: stop when it cannot grow any more. */
+	const Town &grown = this->towns.at(id);
+	for (int tries = 0, failures = 0; tries < 1000 && failures < 10 && grown.population < seed.people; tries++) {
+		const uint32_t before = grown.houses;
+		builder.Expand(10);
+		if (grown.houses <= before) failures++;
+	}
 	this->UpdateGrowthRate(this->towns.at(id));
 	this->revision++;
 	return id;
@@ -724,6 +731,7 @@ void World::FoundTowns(const std::vector<TownSeed> &seeds)
 		for (const TownSeed &seed : seeds) this->FoundTown(seed);
 		return;
 	}
+	std::vector<std::pair<std::string, Vec2>> missed; ///< Listed towns without a place.
 	std::vector<size_t> wanted(seeds.size());
 	std::iota(wanted.begin(), wanted.end(), size_t{0});
 	while (!wanted.empty()) {
@@ -771,7 +779,10 @@ void World::FoundTowns(const std::vector<TownSeed> &seeds)
 		std::vector<size_t> again;
 		for (size_t i = 0; i < wanted.size(); i++) {
 			Draft draft = std::move(drafts[i]);
-			if (!draft.built) continue;
+			if (!draft.built) {
+				if (seeds[wanted[i]].people > 0) missed.push_back({seeds[wanted[i]].name, seeds[wanted[i]].centre});
+				continue;
+			}
 			if (std::any_of(draft.cells.begin(), draft.cells.end(), [&used](uint32_t cell) { return used.contains(cell); })) {
 				again.push_back(wanted[i]);
 				continue;
@@ -799,6 +810,13 @@ void World::FoundTowns(const std::vector<TownSeed> &seeds)
 		}
 		wanted = std::move(again);
 	}
+	/* A sign shows where a listed town would have been, as in OpenTTD. */
+	if (this->tick == 0 && this->land->Plan() != nullptr) {
+		for (const ListedTown &town : this->land->Plan()->MissedTowns()) missed.push_back({town.name, {town.x, town.z}});
+	}
+	for (const auto &[name, pos] : missed) {
+		if (this->terrain.Contains(pos) && this->signs.size() < rules::MOST_SIGNS) this->signs.emplace(this->next_id++, Sign{0, pos, name});
+	}
 	/* Then the industries that need a house in a town. */
 	const size_t news_before = this->news.size();
 	if (this->tick == 0 && this->land->Plan() != nullptr) {
@@ -813,7 +831,9 @@ void World::FoundTowns(const std::vector<TownSeed> &seeds)
 std::vector<TownSeed> PlaceTowns(const World &world)
 {
 	std::vector<TownSeed> seeds;
-	for (const TownSite &site : world.GetLand().Towns()) seeds.push_back({site.name, site.centre, site.size, site.city});
+	const MapSettings *settings = world.GetLand().Settings();
+	const bool listed = settings != nullptr && !settings->town_list.empty() && world.GetLand().Plan()->MissedTowns().size() < settings->town_list.size();
+	for (const TownSite &site : world.GetLand().Towns()) seeds.push_back({site.name, site.centre, site.size, site.city, TownLayout::Winding, listed ? site.people : 0});
 	if (!seeds.empty()) return seeds;
 	std::map<std::string, std::pair<Vec2, int>> villages;
 	std::vector<std::string> order;

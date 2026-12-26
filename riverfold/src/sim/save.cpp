@@ -65,6 +65,18 @@ public:
 		for (uint16_t v : values) (*this)(v);
 	}
 
+	void operator()(const std::vector<ListedTown> &towns)
+	{
+		this->Count(towns.size());
+		for (const ListedTown &t : towns) {
+			(*this)(t.name);
+			(*this)(t.x);
+			(*this)(t.z);
+			(*this)(t.people);
+			(*this)(t.city);
+		}
+	}
+
 	/** Write the size of a list. */
 	uint32_t Count(size_t count)
 	{
@@ -103,6 +115,20 @@ public:
 	{
 		values.resize(this->Count(0));
 		for (uint16_t &v : values) (*this)(v);
+	}
+
+	void operator()(std::vector<ListedTown> &towns)
+	{
+		const uint32_t count = this->Count(0);
+		towns.clear();
+		for (uint32_t i = 0; i < count && !this->failed; i++) {
+			ListedTown &t = towns.emplace_back();
+			(*this)(t.name);
+			(*this)(t.x);
+			(*this)(t.z);
+			(*this)(t.people);
+			(*this)(t.city);
+		}
 	}
 
 	/** Read the size of a list, in which each item takes at least one byte. */
