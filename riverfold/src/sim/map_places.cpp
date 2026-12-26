@@ -631,8 +631,11 @@ void MapPlan::PlaceFields()
 					});
 					/* Not over a small river. */
 					for (size_t k = 0; k < 4 && good; k++) good = !this->At(field.corners[k]).IsWet() && !this->At((field.corners[k] + field.corners[(k + 1) % 4]) * 0.5).IsWet() && !this->At((field.corners[k] + middle) * 0.5).IsWet();
-					/* Nor in the corner of a wetland. */
-					if (this->settings.rules >= 1006) good = good && std::none_of(field.corners.begin(), field.corners.end(), [this](Vec2 c) { return this->WetlandAt(c) != nullptr; });
+					/* Nor in a wetland. */
+					for (int k = 0; k < 32 && good && this->settings.rules >= 1006; k++) {
+						const size_t side = static_cast<size_t>(k / 8);
+						good = this->WetlandAt(field.corners[side] + (field.corners[(side + 1) % 4] - field.corners[side]) * (k % 8 / 8.0)) == nullptr;
+					}
 					if (!good || this->At(middle).IsWet()) continue;
 					mine++;
 					const uint32_t index = static_cast<uint32_t>(this->fields.size());
