@@ -175,11 +175,13 @@ struct VehicleLife {
 
 /** 0 means never. */
 constexpr bool IsServiceTime(uint32_t days) { return days == 0 || (days >= 5 && days <= 800); }
+constexpr bool IsServicePercent(uint32_t percent) { return percent >= 5 && percent <= 90; }
 
 /** What happens to a whole train. */
 struct TrainLife {
 	uint64_t serviced = 0;       ///< Step of the last service.
 	uint32_t service_days = 150; ///< Between two services, or 0: never by itself.
+	uint8_t service_percent = 0;   ///< Or a service after losing this much of the reliability. 0: after a time.
 	bool own_service_days = false; ///< It does not follow the choice of the company.
 	uint32_t breaks_in = 0;      ///< Steps to the breakdown that is coming, or 0.
 	uint32_t broken_for = 0;     ///< Steps of standing still that are left, or 0.

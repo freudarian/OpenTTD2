@@ -54,6 +54,7 @@ bool Facility::Blocks(Vec2 p, double space) const
 {
 	if (this->kind == FacilityKind::RoadDepot) return DistanceToBox(p, this->pos, this->heading, ROAD_DEPOT_HALF_SIZE) <= space;
 	if (this->IsOnRoad()) return false; // It is part of the road.
+	if (this->kind == FacilityKind::Waypoint) return Distance(p, this->pos) <= 1.5 + space;
 	const Vec2 along = FromHeading(this->heading), rel = p - this->pos;
 	return std::abs(Dot(rel, along)) <= rules::FACILITY_LENGTH / 2 + space && std::abs(Dot(rel, LeftOf(along))) <= 2.4 + space;
 }
@@ -70,6 +71,7 @@ static std::string FacilityName(const World &world, const Facility &f)
 		base = b.place;
 	}
 	if (f.kind == FacilityKind::Depot) base += " Depot";
+	if (f.kind == FacilityKind::Waypoint) base += " Waypoint";
 	auto taken = [&world](const std::string &name) {
 		return std::any_of(world.Facilities().begin(), world.Facilities().end(), [&name](const auto &p) { return p.second.name == name; });
 	};
@@ -122,19 +124,21 @@ static bool Touch(const Facility &a, const Facility &b)
 void JoinStation(const World &world, const FacilityDraft &draft, FacilityPlan &plan)
 {
 	Facility &f = plan.facility;
-	if (!f.TakesCargo() || draft.alone) return;
+	const bool waypoint = f.kind == FacilityKind::Waypoint;
+	if ((!f.TakesCargo() && !waypoint) || draft.alone) return;
+	auto fits = [waypoint](const Facility &other) { return waypoint ? other.kind == FacilityKind::Waypoint : other.TakesCargo(); };
 	FacilityID found = draft.join;
 	if (found == INVALID_ID) {
 		for (const auto &[id, other] : world.Facilities()) {
-			if (!other.TakesCargo() || other.owner != f.owner || !Touch(f, other)) continue;
+			if (!fits(other) || other.owner != f.owner || !Touch(f, other)) continue;
 			found = other.main == INVALID_ID ? id : other.main;
 			break;
 		}
 		if (found == INVALID_ID) return;
 	}
 	auto station = world.Facilities().find(found);
-	if (station == world.Facilities().end() || station->second.owner != f.owner || !station->second.IsStation()) {
-		plan.error = "Choose one of your own stations to join.";
+	if (station == world.Facilities().end() || station->second.owner != f.owner || station->second.main != INVALID_ID || !fits(station->second)) {
+		plan.error = waypoint ? "Choose one of your own waypoints to join." : "Choose one of your own stations to join.";
 		return;
 	}
 	if (SpreadWith(station->second, f) > world.Settings().station_spread * scale::METRES_PER_TILE) {
@@ -158,14 +162,15 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 		return plan;
 	}
 	const Alignment &a = section->alignment;
-	const double half = rules::FACILITY_LENGTH / 2;
+	const bool waypoint = draft.kind == FacilityKind::Waypoint;
+	const double size = waypoint ? rules::WAYPOINT_LENGTH : rules::FACILITY_LENGTH, half = size / 2;
 	constexpr double MARGIN = 6; // The train stops just before the end of the line.
 	Facility &f = plan.facility;
 	f.kind = draft.kind;
 	f.owner = company;
 	f.section = draft.section;
 	f.side = draft.side < 0 ? -1 : 1;
-	const bool fits = a.Length() >= rules::FACILITY_LENGTH + 2 * MARGIN;
+	const bool fits = a.Length() >= size + 2 * MARGIN;
 	const double middle = fits ? std::clamp(draft.middle, half + MARGIN, a.Length() - half - MARGIN) : a.Length() / 2;
 	f.from = middle - half;
 	f.to = middle + half;
@@ -174,7 +179,7 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 	f.heading = centre.heading;
 	f.height = centre.pos.y;
 	f.name = FacilityName(world, f);
-	plan.total = f.kind == FacilityKind::Station ? rules::STATION_PRICE : rules::DEPOT_PRICE;
+	plan.total = f.kind == FacilityKind::Station ? rules::STATION_PRICE : waypoint ? rules::WAYPOINT_PRICE : rules::DEPOT_PRICE;
 
 	if (section->owner != company) {
 		plan.error = "This track belongs to another company.";
@@ -183,7 +188,7 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 	}
 	if (!fits) {
 		plan.error = "This track is too short.";
-		plan.fix = "A platform takes " + std::to_string(static_cast<int>(rules::FACILITY_LENGTH + 2 * MARGIN)) + " m of track.";
+		plan.fix = (waypoint ? "A waypoint takes " : "A platform takes ") + std::to_string(static_cast<int>(size + 2 * MARGIN)) + " m of track.";
 		return plan;
 	}
 	/* The council of the closest town must agree, as in CheckIfAuthorityAllowsNewStation(). */
@@ -199,13 +204,13 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 	}
 	for (double d = f.from; d <= f.to; d += 2) {
 		const TrackPose p = a.AtDistance(d);
-		if (StructureAt(section->spans, a.StationFromDistance(d)) != StructureType::Earth) {
+		if (StructureAt(section->spans, a.StationFromDistance(d)) != StructureType::Earth && !waypoint) {
 			plan.error = "This stretch is on a bridge or in a tunnel.";
 			plan.fix = "Move along the track to solid ground.";
 			return plan;
 		}
 		steepest = std::max(steepest, std::abs(p.grade));
-		if (std::abs(p.curvature) > 1 / rules::FACILITY_RADIUS) {
+		if (!waypoint && std::abs(p.curvature) > 1 / rules::FACILITY_RADIUS) {
 			plan.error = "The bend is too tight here.";
 			plan.fix = "Find a stretch that is straighter than 250 m radius.";
 			return plan;
@@ -240,7 +245,7 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 		return plan;
 	}
 	/* Track never climbs more than 3%, except on a ramp beside another platform. */
-	if (steepest > rules::FACILITY_GRADE) {
+	if (steepest > rules::FACILITY_GRADE && !waypoint) {
 		const double from = a.StationFromDistance(f.from), to = a.StationFromDistance(f.to);
 		plan.level = PlanLevelling(world, f.section, from, to);
 		if (!plan.level->error.empty()) {
@@ -265,6 +270,8 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 			if (accepts.empty()) plan.serves += "Collects " + collects + " from " + IndustryName(world, i) + ".";
 		}
 		if (plan.serves.empty()) plan.serves = "No farm or mill within 200 m.";
+	} else if (waypoint) {
+		plan.serves = "Trains can be sent past this place.";
 	} else {
 		plan.serves = "You can buy a train here.";
 	}
@@ -288,7 +295,7 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 		}
 	}
 	plan.total += static_cast<Money>(plan.trees.size()) * rules::PER_TREE;
-	plan.total += std::llround(FieldsUnder(world, f.pos, f.heading, {rules::FACILITY_LENGTH / 2, 8}) * rules::FIELD_PER_SQUARE_METRE);
+	plan.total += std::llround(FieldsUnder(world, f.pos, f.heading, waypoint ? Vec2{2, 2} : Vec2{rules::FACILITY_LENGTH / 2, 8}) * rules::FIELD_PER_SQUARE_METRE);
 	plan.total = world.ConstructionPrice(plan.total);
 	if (!world.CanPay(company, plan.total)) {
 		plan.error = "There is not enough money for this.";

@@ -42,6 +42,8 @@ std::string OrderText(const World &world, const Order &order)
 		if (order.load == OrderLoad::Full) text += ", wait for a full load";
 		if (order.load == OrderLoad::FullAny) text += ", wait for a full load of any cargo";
 		if (order.load == OrderLoad::None) text += ", load nothing";
+		if (order.stop == StopPlace::Near) text += ", stop at the near end";
+		if (order.stop == StopPlace::Far) text += ", stop at the far end";
 		return text + on_the_way;
 	}
 	if (order.kind == OrderKind::Depot) {
@@ -362,12 +364,16 @@ std::string World::CheckOrder(const Order &order, const Carrier &carrier) const
 		if (order.value > (percent ? 100 : 2047)) return "This number is too high.";
 		return {};
 	}
-	if (order.kind >= OrderKind::End || order.depot >= DepotAction::End) return "This order is not possible.";
+	if (order.kind >= OrderKind::End || order.depot >= DepotAction::End || order.stop >= StopPlace::End) return "This order is not possible.";
 	if (order.kind == OrderKind::Depot && order.station == INVALID_ID) return {};
 	auto it = this->facilities.find(order.station);
 	const bool on_road = IsRoadVehicle(carrier.vehicles[0].kind), found = it != this->facilities.end() && it->second.owner == carrier.owner;
 	if (order.kind == OrderKind::Depot) {
 		if (!found || it->second.kind != (on_road ? FacilityKind::RoadDepot : FacilityKind::Depot)) return on_road ? "Choose one of your own road depots." : "Choose one of your own depots.";
+	} else if (found && it->second.kind == FacilityKind::Waypoint) {
+		if (on_road) return "Only trains can go past a waypoint.";
+		if (!it->second.IsWaypoint()) return "Choose the first track of this waypoint.";
+		if (!order.via) return "Trains cannot stop at a waypoint.";
 	} else {
 		if (!found || !it->second.TakesCargo()) return "Choose one of your own stations.";
 		if (!it->second.IsStation()) return "Choose the station, and not one of its other platforms.";
@@ -549,6 +555,7 @@ CommandResult World::Run(const CloneTrain &command, CompanyID company)
 	t.group = from->group;
 	t.life.service_days = from->life.service_days;
 	t.life.own_service_days = from->life.own_service_days;
+	t.life.service_percent = from->life.service_percent;
 	return result;
 }
 

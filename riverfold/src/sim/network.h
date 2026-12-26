@@ -41,6 +41,7 @@ struct Signal {
 	SectionID section = INVALID_ID;
 	double at = 0; ///< Distance along the section.
 	SignalType type = SignalType::PathOneWay;
+	bool semaphore = false; ///< Arms instead of lights. This changes only the looks.
 	uint8_t faces = FACES_FORWARD; ///< Forward trains run from the start to the end of the section.
 
 	bool Faces(bool reversed) const { return (this->faces & (reversed ? FACES_BACKWARD : FACES_FORWARD)) != 0; }

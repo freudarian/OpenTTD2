@@ -65,6 +65,9 @@ enum class OrderCondition : uint8_t {
 
 enum class OrderComparator : uint8_t { Equal, NotEqual, Less, LessOrEqual, More, MoreOrEqual, IsTrue, IsFalse, End };
 
+/** Where along the platform a train stops. The values are not those of OrderStopLocation in OpenTTD, because the middle comes first here. */
+enum class StopPlace : uint8_t { Middle, Near, Far, End };
+
 struct Order {
 	uint32_t station = INVALID_ID; ///< Or a depot. INVALID_ID for the nearest depot.
 	OrderLoad load = OrderLoad::IfPossible;
@@ -84,6 +87,7 @@ struct Order {
 	bool via = false;       ///< Only pass this station, without stopping if possible.
 	bool calls = false;     ///< Stop at every station of the company on the way here.
 	uint32_t top_speed = 0; ///< km/h on the way here, or 0 for no limit.
+	StopPlace stop = StopPlace::Middle; ///< Only for trains.
 
 	bool operator==(const Order &) const = default;
 	uint32_t TimetabledWait() const { return this->wait_fixed ? this->wait : 0; }

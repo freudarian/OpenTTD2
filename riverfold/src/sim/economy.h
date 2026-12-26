@@ -43,6 +43,8 @@ namespace rules {
 	constexpr double CATCHMENT = 200;          ///< From the middle of the platform to the building.
 	constexpr Money STATION_PRICE = 45000;
 	constexpr Money DEPOT_PRICE = 30000;
+	constexpr double WAYPOINT_LENGTH = 12;
+	constexpr Money WAYPOINT_PRICE = DEPOT_PRICE; ///< As in OpenTTD.
 	constexpr uint32_t MAX_WAGONS = 4;
 	constexpr size_t MAX_ORDERS = 254;
 	constexpr uint32_t STORE_CAPACITY = 500;   ///< Of an industry, for each cargo that it makes.
@@ -138,6 +140,8 @@ struct Company {
 	uint32_t preview_pause = 0;       ///< Quarters without offers of new models.
 	uint32_t train_service_days = 150; ///< For vehicles without a choice of their own. 0: never by themselves.
 	uint32_t road_service_days = 150;
+	uint8_t train_service_percent = 0; ///< Or a service after losing this much of the reliability, instead of after a time. 0: after a time.
+	uint8_t road_service_percent = 0;
 	ManagerFace face = {};
 	std::array<Paint, static_cast<size_t>(PaintScheme::End)> paint{};
 
@@ -145,7 +149,11 @@ struct Company {
 };
 
 /** Saved games hold these numbers, so add new kinds at the end. */
-enum class FacilityKind : uint8_t { Station, Depot, BusStop, TruckStop, RoadDepot, End };
+enum class FacilityKind : uint8_t {
+	Station, Depot, BusStop, TruckStop, RoadDepot,
+	Waypoint, ///< A place on a track that trains can be sent past.
+	End
+};
 
 /** A platform or shed along a stretch of track. */
 struct Facility {
@@ -183,8 +191,11 @@ struct Facility {
 
 	/** Is this a station or stop, and not just one more platform of it? */
 	bool IsStation() const { return this->main == INVALID_ID && this->TakesCargo(); }
+	/** The same for a place that vehicles only pass. */
+	bool IsWaypoint() const { return this->main == INVALID_ID && this->kind == FacilityKind::Waypoint; }
 	/** Can vehicles load and unload here? Also for the other platforms of a station. */
 	bool TakesCargo() const { return this->kind == FacilityKind::Station || this->kind == FacilityKind::BusStop || this->kind == FacilityKind::TruckStop; }
+	bool IsDepot() const { return this->kind == FacilityKind::Depot || this->kind == FacilityKind::RoadDepot; }
 	bool IsOnRoad() const { return this->kind == FacilityKind::BusStop || this->kind == FacilityKind::TruckStop || this->kind == FacilityKind::RoadDepot; }
 	/** How far it reaches: four tiles for a railway station and three for a stop, as in OpenTTD. */
 	double OwnCatchment() const { return this->IsOnRoad() ? rules::CATCHMENT * 3 / 4 : rules::CATCHMENT; }
