@@ -183,6 +183,8 @@ static Hit NearestOn(const std::vector<Vec2> &line, double spacing, Vec2 p)
 	return best;
 }
 
+Hit NearestOf(const Edge &e, Vec2 p) { Hit h = NearestOn(e.line, e.Spacing(), p); h.edge = e.id; return h; }
+
 double RoomBeside(const Network &net, Kind kind, const std::vector<Vec3> &line, const std::vector<uint8_t> &beds, uint32_t self)
 {
 	auto half = [](Kind k) { return k == Kind::Road ? RulesOf(k).side : 2.65; };
@@ -848,6 +850,7 @@ struct Planner {
 			double high = p.line[i].z - this->rules.drop - p.ground[i];
 			if (p.state[i] == 3) continue;
 			if (p.state[i] == 0 && (high > (p.draft.wish == Draft::Wish::Structures ? 2.5 : p.draft.wish == Draft::Wish::Earth ? 12 : 6) || this->wet[i])) p.state[i] = 1;
+			if (p.state[i] == 0 && this->around && this->around->ForeignLand(p.line[i].XY(), this->rules.side)) { p.state[i] = 2; this->Fail(p.line[i], "This land belongs to another company. Cross it with a bridge or a tunnel."); }
 			if (p.line[i].z - this->rules.drop < 0.3) { p.state[i] = 2; this->Fail(p.line[i], "The sea would run in here. Stay above it, or go %.0f m below the ground, in a tunnel.", TUNNEL_DEPTH); }
 			if (this->land.Map() && this->wet[i] && p.line[i].z < this->lowest[i] - this->rules.water + 1) { p.state[i] = 2; this->Fail(p.line[i], "This is too low above the water. Make it higher."); }
 			if (high > HIGHEST_BRIDGE) { p.state[i] = 2; this->Fail(p.line[i], "This bridge would be %.0f m high. At most %.0f m is possible.", high, HIGHEST_BRIDGE); }
@@ -862,6 +865,7 @@ struct Planner {
 			if (!c.level) continue;
 			const Edge &e = *this->net.GetEdge(c.edge);
 			if (this->Foreign(e) && e.kind == Kind::Track) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "This track belongs to another company. Cross it with a bridge."); }
+			if (e.kind != p.draft.kind && this->around && !this->around->level_crossings) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "In this game roads and tracks may not cross at the same height. Use a bridge or a tunnel."); }
 			double angle = Acos(std::abs(p.path.Direction(c.s).Dot(e.path.Direction(c.other)))) * 180 / PI, needed = e.kind != p.draft.kind ? 35 : this->Road() ? 25 : 12;
 			if (angle < needed) { this->Wrong(c.s - 15, c.s + 15); this->Fail(this->Point(c.s), "These cross at too sharp an angle: %.0f degrees, and at least %.0f is needed.", angle, needed); }
 			if (e.On(c.other) != Bed::Ground) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), e.OnBridge(c.other) ? "Crossings on a bridge are not possible yet." : "There is a tunnel just below. Go higher, or around it."); }

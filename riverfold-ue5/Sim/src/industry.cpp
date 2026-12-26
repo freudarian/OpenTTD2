@@ -322,6 +322,7 @@ SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const A
 		Vec2 q = p + Turned({half.x * i / 2, half.y * j / 2}, site.turn);
 		double h = place.Height(q);
 		if (h < 1.2 || place.Wet(q)) return fail(q, "A part of the site is under water.");
+		if (OwnerOf(place.lands, q)) return fail(q, "A company has bought this land.");
 		low = std::min(low, h); high = std::max(high, h);
 	}
 	double steep = (high - low) / (2 * round), limit = spec.siting == Siting::Hills ? 0.16 : spec.siting == Siting::Woods ? 0.14 : 0.08;
@@ -459,6 +460,7 @@ std::vector<Field> FieldsOf(const WorksSite &site, const Place &place)
 		for (uint32_t id : place.net.Near(lo.x - 8, lo.y - 8, hi.x + 8, hi.y + 8)) { const Edge &e = *place.net.GetEdge(id); for (Vec2 q : e.line) if (inside(q, e.kind == Kind::Road ? 7 : 5)) { ok = false; break; } }
 		for (const House &h : place.houses) if (h.p.x > lo.x - 12 && h.p.x < hi.x + 12 && h.p.y > lo.y - 12 && h.p.y < hi.y + 12 && inside(h.p.XY(), 9)) { ok = false; break; }
 		if (ok && place.buildings) for (const BuildingPtr &b : place.buildings->Near(lo - Vec2{16, 16}, hi + Vec2{16, 16})) if (inside(b->p.XY(), std::max(b->width, b->depth) / 2 + 2)) { ok = false; break; }
+		for (Vec2 c : f.corner) ok &= OwnerOf(place.lands, c) == 0;
 		if (ok) for (const Paved &c : PavedIn(place.layout, place.rails, lo - Vec2{10, 10}, hi + Vec2{10, 10})) if (inside(c.p, c.radius + 1)) { ok = false; break; }
 		if (ok) out.push_back(f);
 	}

@@ -18,6 +18,7 @@ std::string World::InUse(const Edge &e, bool gone) const
 {
 	if (e.kind != Kind::Track) return "";
 	if (gone && this->railway && HoldsRails(*this->railway->Plan(), *this->net, e.id)) return "There is a depot or a waypoint here. Remove that first.";
+	if (this->railway) if (const uint32_t id = this->railway->Holder(e.id)) return this->railway->trains.at(id).name + " is on this track, or on its way there. Try again when the train has passed.";
 	return this->TrainOn(e.id) ? "A train is on this track, or on its way there. Try again when it has passed." : "";
 }
 

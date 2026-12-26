@@ -155,6 +155,8 @@ using NetworkPtr = std::shared_ptr<const Network>;
 struct House { Vec3 p; float turn, size; uint8_t kind; };
 using HousesPtr = std::shared_ptr<const std::vector<House>>;
 
+Hit NearestOf(const Edge &edge, Vec2 p); ///< The place on this edge.
+
 constexpr int32_t TRACK_APART = 5500;  ///< Millimetres between two tracks beside each other: room for signals and for two bridges.
 
 /** What the player draws. Whole numbers, so that every computer builds the same. */

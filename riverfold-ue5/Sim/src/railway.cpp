@@ -871,6 +871,7 @@ void Railway::SetRails(NetworkPtr net, RailsPtr now, const std::map<uint32_t, st
 }
 
 bool Railway::Holds(uint32_t edge) const { return this->on.contains(edge); }
+uint32_t Railway::Holder(uint32_t edge) const { auto h = this->on.find(edge); return h == this->on.end() || h->second.empty() ? 0 : h->second.front(); }
 bool Railway::HoldsDepot(uint32_t depot) const
 {
 	for (auto &[id, t] : this->trains) if ((t.depot == depot && (t.state == TrainState::InDepot || t.Tail() < 0)) || (t.aim == Aim::Depot && t.goal == depot)) return true;

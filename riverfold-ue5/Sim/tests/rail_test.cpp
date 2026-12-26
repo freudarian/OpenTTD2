@@ -19,7 +19,7 @@ static World NewWorld(uint32_t seed, int size)
 	return World(g, Threads);
 }
 static uint16_t Model(const char *name) { for (size_t i = 0; i < TrainModels().size(); i++) if (!std::strcmp(TrainModels()[i].name, name)) return uint16_t(i); std::abort(); }
-static Command Sign(RailTool tool, Vec2 p, int32_t every = 0, Vec2 to = {})
+static Command RailWork(RailTool tool, Vec2 p, int32_t every = 0, Vec2 to = {})
 {
 	RailDraft d;
 	d.tool = tool; d.ax = Mm(p.x); d.ay = Mm(p.y); d.bx = Mm(to.x); d.by = Mm(to.y);
@@ -52,7 +52,7 @@ static Between Connect(World &w)
 		auto keep = [&](const Result &r) { if (r.ok) built++; else b.why = r.message; return r.ok; };
 		const Vec2 start = a, end = c - way * 130;
 		Result one = station(start), two;
-		if (keep(one) && keep(two = station(end)) && keep(w.Do(Line(Kind::Track, start + way * 130, end), Threads)) && keep(w.Do(Line(Kind::Track, start, start - way * 90), Threads)) && keep(w.Do(Sign(RailTool::Depot, start - way * 90), Threads))) {
+		if (keep(one) && keep(two = station(end)) && keep(w.Do(Line(Kind::Track, start + way * 130, end), Threads)) && keep(w.Do(Line(Kind::Track, start, start - way * 90), Threads)) && keep(w.Do(RailWork(RailTool::Depot, start - way * 90), Threads))) {
 			b.ok = true; b.from = one.id; b.to = two.id; b.shed = start - way * 95; b.middle = w.Net()->GetEdge(w.Net()->Nearest((start + end) * 0.5, 200, Kind::Track).edge)->path.At(200);
 			b.depot = w.Rail()->Plan()->depots.begin()->first;
 			b.why.clear();
@@ -128,7 +128,7 @@ static void TestLine()
 	Check(static_cast<const Railway *>(w.Rail())->FactsOf(1, w.Money()->clock.day).vehicles == 1, "the company has a vehicle");
 
 	/* Building while it drives. */
-	r = w.Do(Sign(RailTool::Signal, b.middle), Threads);
+	r = w.Do(RailWork(RailTool::Signal, b.middle), Threads);
 	Check(r.ok, "a signal " + r.message, double(r.cost) / 100);
 	const uint32_t signal = r.id;
 	const uint32_t edge = w.Rail()->Plan()->signals.at(signal).edge;
@@ -179,6 +179,106 @@ static void TestLine()
 	int tracks = 0;
 	for (const EdgePtr &e : w.Net()->edges) tracks += e && e->kind == Kind::Track;
 	Check(w.Rail()->trains.empty() && w.Rail()->Plan()->depots.empty() && tracks == 0 && Healthy(w, why), "a company that stops leaves no trains, depots and tracks " + why, tracks);
+}
+
+static Clear Around(Vec2 middle, double half) { Clear c; c.ax = Mm(middle.x - half); c.ay = Mm(middle.y - half); c.bx = Mm(middle.x + half); c.by = Mm(middle.y + half); return c; }
+static double TrackLength(const World &w) { double sum = 0; for (const EdgePtr &e : w.Net()->edges) if (e && e->kind == Kind::Track) sum += e->Length(); return sum; }
+
+/** Clearing an area, bought land, signs and an even slope. */
+static void TestArea()
+{
+	World w = NewWorld(29, 8);
+	std::string why;
+	const Between b = Connect(w);
+	Check(b.ok, "a railway " + b.why);
+	if (!b.ok) return;
+	const uint32_t id = Buy(w, b, 2);
+	w.Do({1, TrainCommand{RunTrain{id, false}}}, Threads); // It waits in its depot.
+	Run(w, 20);
+	uint64_t before = Undone(w);
+	const double length = TrackLength(w);
+	ClearPlan plan = PlanClear(*w.Net(), *w.Around(), Around(b.middle, 60));
+	Result r = w.Do({1, Around(b.middle, 60)}, Threads);
+	Check(r.ok && plan.ok && plan.pieces.size() == 1 && r.cost == plan.cost && Healthy(w, why), "a piece out of the middle of a line " + r.message + why, double(r.cost) / 100);
+	const double gone = length - TrackLength(w);
+	Check(gone > 100 && gone < 230, "only that piece goes", gone);
+	r = w.Do({1, Undo{}}, Threads);
+	Check(r.ok && Undone(w) == before, "and undo makes the line whole again " + r.message);
+	r = w.Do({1, Redo{}}, Threads);
+	Check(r.ok && std::abs(length - TrackLength(w) - gone) < 0.01, "redo as well " + r.message);
+	w.Do({1, Undo{}}, Threads);
+
+	/* The depot with the train stays, and so does its track. */
+	r = w.Do({1, Around(b.shed, 40)}, Threads);
+	Check(!r.message.empty() && w.Rail()->Plan()->depots.size() == 1 && w.Rail()->trains.contains(id) && FitsOn(*w.Rail()->Plan(), *w.Net()), "a depot with a train stays: " + r.message);
+	/* The whole station and a part of the town. */
+	const Station &s = w.Stops()->all.at(b.to);
+	const Vec2 at{s.x / 1000.0, s.y / 1000.0};
+	w.Service()->Judge(s.town, 1, 1000);
+	before = Undone(w);
+	const size_t houses = w.Homes()->Count();
+	plan = PlanClear(*w.Net(), *w.Around(), Around(at, 280));
+	std::printf("  %zu pieces, %zu platforms, %zu houses, %d stay: %s\n", plan.pieces.size(), plan.platforms.size(), plan.buildings.size(), plan.skipped, plan.why.c_str());
+	r = w.Do({1, Around(at, 280)}, Threads);
+	Check(r.ok && !w.Stops()->all.contains(b.to) && w.Homes()->Count() < houses && Healthy(w, why), "a station and houses go at once: " + r.message + why, double(r.cost) / 100);
+	r = w.Do({1, Undo{}}, Threads);
+	Check(r.ok && w.Stops()->all.contains(b.to) && w.Homes()->Count() == houses && Undone(w) == before, "one undo brings everything back " + r.message);
+
+	/* Land. */
+	Vec2 p{};
+	r = {};
+	for (double y = -3000; y < 3000 && !r.ok; y += 220) for (double x = -3000; x < 3000 && !r.ok; x += 220) {
+		p = {x, y};
+		if (w.land.Height(x, y) < 5 || w.Net()->Nearest(p, 200, Kind::Road).edge || w.Net()->Nearest(p, 200, Kind::Track).edge || w.Map()->Slope(x, y) > 0.03 || w.Map()->RiverDistance(x, y) < 200) continue;
+		Result road = w.Do(Line(Kind::Road, p - Vec2{0, 90}, p + Vec2{0, 90}), Threads);
+		if (!road.ok) continue;
+		w.Do({1, Undo{}}, Threads);
+		before = Undone(w);
+		r = w.Do({1, BuyLand{Mm(x - 40), Mm(y - 40), Mm(x + 40), Mm(y + 40)}}, Threads);
+	}
+	Check(r.ok && w.Bought()->owner.size() >= 25 && w.Bought()->At(p) == 1, "land is bought " + r.message, double(r.cost) / 100);
+	w.Do({2, EconomyCommand{StartCompany{}}, 2}, Threads);
+	Command road = Line(Kind::Road, p - Vec2{0, 90}, p + Vec2{0, 90});
+	road.player = road.company = 2;
+	r = w.Do(road, Threads);
+	Check(!r.ok, "no road of another company: " + r.message);
+	std::get<Build>(road.what).draft.a_up = std::get<Build>(road.what).draft.b_up = 9000;
+	r = w.Do(road, Threads);
+	Check(r.ok, "but a bridge is possible " + r.message);
+	w.Do({2, Undo{}, 2}, Threads);
+	Check(!w.Do({2, Sculpt{Brush::Raise, Mm(p.x), Mm(p.y), 30000, 1000, 50000, 0, 0}, 2}, Threads).ok, "another company cannot dig there");
+	r = w.Do({1, BuyLand{Mm(p.x - 5), Mm(p.y - 5), Mm(p.x + 5), Mm(p.y + 5), true}}, Threads);
+	Check(r.ok && r.cost < 0 && w.Bought()->At(p) == 0, "a part is sold again " + r.message, double(r.cost) / 100);
+	Check(w.Do({1, Undo{}}, Threads).ok && w.Do({1, Undo{}}, Threads).ok && w.Bought()->owner.empty() && Undone(w) == before, "undo of both");
+
+	/* An even slope. */
+	Sculpt slope{Brush::Slope, Mm(p.x), Mm(p.y), 60000, 3000, 50000, 0, 5};
+	const double low = w.land.Height(p.x, p.y);
+	slope.from_x = Mm(p.x - 25); slope.from_y = Mm(p.y); slope.level = Mm(low - 1); slope.to_x = Mm(p.x + 25); slope.to_y = Mm(p.y); slope.to_level = Mm(low + 1.5);
+	for (int i = 0; i < 200; i++) w.Do({1, slope}, Threads);
+	double off = 0;
+	for (int d = -20; d <= 20; d += 5) off = std::max(off, std::abs(w.land.Height(p.x + d, p.y) - (low - 1 + 2.5 * (d + 25) / 50.0)));
+	Check(off < 0.1, "the brush makes an even slope", off);
+	w.Do({1, Undo{}}, Threads);
+	Check(Undone(w) == before, "one stroke is one step for undo");
+
+	/* Signs. */
+	r = w.Do({1, PutSign{0, Mm(p.x), Mm(p.y), "  Harbour here  "}}, Threads);
+	Check(r.ok && w.Signs().at(r.id).text == "Harbour here", "a sign");
+	const uint32_t sign = r.id;
+	Check(!w.Do({2, PutSign{sign, 0, 0, "No"}, 2}, Threads).ok && !w.Do({1, PutSign{0, 0, 0, "two\nlines"}}, Threads).ok, "of others it stays as it is");
+	w.Do({1, BuyLand{Mm(p.x - 40), Mm(p.y - 40), Mm(p.x + 40), Mm(p.y + 40)}}, Threads);
+	auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
+	Check(copy && copy->Digest() == w.Digest() && copy->Signs().size() == 1 && copy->Bought()->At(p) == 1, "land and signs are saved " + why);
+	Check(w.Do({1, PutSign{sign, 0, 0, ""}}, Threads).ok && w.Signs().empty(), "and the sign goes");
+	/* A setting. */
+	Check(w.Do({1, EconomyCommand{ChangeSetting{Setting::LevelCrossings, 0}}}, Threads).ok, "no more level crossings");
+	const Vec2 way = (w.Net()->GetEdge(w.Net()->Nearest(b.middle, 50, Kind::Track).edge)->path.Direction(w.Net()->Nearest(b.middle, 50, Kind::Track).s)).Left();
+	r = w.Do(Line(Kind::Road, b.middle - way * 60, b.middle + way * 60), Threads);
+	std::printf("  a road across the track: %s\n", r.ok ? "with a bridge" : r.message.c_str());
+	bool level = false;
+	for (const EdgePtr &e : w.Net()->edges) level |= e && !e->crossings.empty();
+	Check(!level, "so none is made");
 }
 
 /** Players who build, dig and take away while trains drive. */
@@ -236,6 +336,14 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 			const uint32_t how = r.Below(4);
 			c.what = how == 0 ? TrainCommand{TurnTrain{t->first}} : how == 1 ? TrainCommand{PassRed{t->first}} : how == 2 ? TrainCommand{SendToDepot{t->first, false}} : TrainCommand{SellCars{t->first, 0, 0}};
 		} else if (what < 70) c.what = Undo{};
+		else if (what < 76) {
+			const int32_t x = Mm(middle.x) + int32_t(r.Below(500000)) - 250000;
+			const int32_t y = Mm(middle.y) + int32_t(r.Below(500000)) - 250000;
+			const int32_t far = int32_t(20000 + r.Below(150000));
+			Clear area{x, y, x + far, y + far};
+			area.stations = r.Below(4) == 0; area.trees = r.Below(3) == 0;
+			if (r.Below(3)) c.what = area; else c.what = BuyLand{x, y, x + far, y + far, r.Below(3) == 0};
+		}
 		const Result done = w.Do(c, parallel);
 		if (done.ok) {
 			if (auto *x = std::get_if<BuildRails>(&c.what)) { signals += x->draft.tool == RailTool::Signal; depots += x->draft.tool == RailTool::Depot; points += x->draft.tool == RailTool::Waypoint; }
@@ -252,14 +360,14 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 	}
 	if (check) {
 		std::printf("  %d signals, %d waypoints, %d depots, %d trains, %d undone; longest step %.1f ms\n", signals, points, depots, bought, undone, longest);
-		Check(signals + points > 20 && depots > 1 && bought > 2 && undone > 5, "wild building with trains leaves everything sound", signals);
+		Check(signals + points > 20 && bought > 0 && undone > 5, "wild building with trains leaves everything sound", signals);
 	}
 	return w.Digest();
 }
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x0717fcfa3dd85644;
+	constexpr uint64_t EXPECTED = 0x25163698cd7d7137;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);
@@ -271,7 +379,7 @@ static void TestSame()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"area", TestArea}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

@@ -31,7 +31,9 @@ struct LandChange { int tile; TilePtr before, after; }; ///< Without a tile the 
 LandRect TileRect(int tile);
 struct Triangle { Vec3 a, b, c; };
 
-enum class Brush : uint8_t { Raise, Lower, Smooth, Flatten };
+enum class Brush : uint8_t { Raise, Lower, Smooth, Flatten, Slope, COUNT };
+/** For Brush::Slope: the land goes evenly from the height of a to that of b, and stays level beyond them. */
+struct Ramp { Vec3 a, b; };
 
 /** What grows or lies on the land, each from 0 to 1. */
 struct Cover { float forest, farm, sand, town, rock, marsh, snow, desert, jungle; };
@@ -75,7 +77,7 @@ public:
 	 * @param level Height for Brush::Flatten.
 	 * @param log Gets each tile that changed.
 	 */
-	void Apply(Brush brush, double x, double y, double radius, double strength, double seconds, double level, const Parallel &parallel, std::vector<LandChange> &log);
+	void Apply(Brush brush, double x, double y, double radius, double strength, double seconds, double level, const Parallel &parallel, std::vector<LandChange> &log, const Ramp &ramp = {});
 
 	/** Fits the land to roads and tracks. Ground below other roads and tracks stays as it is. */
 	void Shape(const std::vector<Corridor> &corridors, const Parallel &parallel, std::vector<LandChange> &log);

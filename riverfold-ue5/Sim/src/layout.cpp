@@ -282,6 +282,7 @@ struct Builder {
 			return false;
 		};
 		for (const House &h : this->place.houses) if (touches(h.p.XY(), h.kind == 3 ? 7.5 : 6)) return this->Fail(h.p.XY(), "A house is in the way. Choose another place, or remove the house first.");
+		if (this->around) for (const Ground &g : this->ground) if (this->around->ForeignLand(g.p)) return this->Fail(g.p, "This land belongs to another company.");
 		if (this->around) for (const Ground &g : this->ground) if (const char *what = this->around->InTheWay({g.p.x, g.p.y, g.height}, 2)) return this->Fail(g.p, std::string(what) + " is in the way. Choose another place.");
 		for (auto &[id, s] : this->old.slabs) for (const Ground &g : this->ground) if (OnSlab(s, g.p, 1)) return this->Fail(g.p, "Another platform is in the way.");
 		for (uint32_t id : this->place.net.Near(x0 - 12, y0 - 12, x1 + 12, y1 + 12)) {

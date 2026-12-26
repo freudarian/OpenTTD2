@@ -106,3 +106,11 @@ Tunnel mouths: `MouthsIn(net, low, high)` gives each end of a tunnel in the open
 - `SlipsAt(net, place, both)` gives the drafts for a single or a double slip where two tracks cross. Build them with one command.
 - `Build::more` holds drafts that belong together: all of them are built, or nothing. One `Undo` takes them all back. `MakePlans` makes the preview.
 - `Redo` does again what `Undo` took back, for the same minute of play. After something new it is empty.
+
+## Clearing an area, land, signs, even slopes
+
+- **`Clear`** takes away everything in a rectangle: platforms, stops and depots, houses, roads and tracks (cut at its sides) and, when asked, trees. Whatever cannot go stays, and `Result::message` tells how many things and the first reason. `PlanClear(net, around, draft)` gives the same for the preview: pieces of edges, platforms, depots, houses and the price. It is one step for undo. A cut never lies on a bridge, in a tunnel, in a crossing, beside a platform or at a signal: it moves outwards until there is room.
+- **`BuyLand`** buys all empty squares of 16 m in a rectangle, or as many as there is money for, and sells them for half the price. `World::Bought()` shows who owns what. Others may only cross such land with bridges and tunnels, and towns and industries stay away. `Surroundings::ForeignLand` is the check for whoever builds.
+- **`PutSign`** makes, moves, changes and removes a sign. `World::Signs()` is the list. Don't show signs with `own` to other companies.
+- **`Brush::Slope`** makes an even slope from `level` at (`from_x`, `from_y`) to `to_level` at (`to_x`, `to_y`), as far as the brush reaches.
+- **`Setting::LevelCrossings`** 0: new roads and tracks never cross at the same height.

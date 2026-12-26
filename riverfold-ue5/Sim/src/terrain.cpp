@@ -152,7 +152,7 @@ static void Blur(const std::vector<float> &in, std::vector<float> &out, int w, i
 	});
 }
 
-void Terrain::Apply(Brush brush, double x, double y, double radius, double strength, double seconds, double level, const Parallel &parallel, std::vector<LandChange> &log)
+void Terrain::Apply(Brush brush, double x, double y, double radius, double strength, double seconds, double flat_level, const Parallel &parallel, std::vector<LandChange> &log, const Ramp &ramp)
 {
 	/* A long frame must not make a jump. */
 	seconds = std::clamp(seconds, 0.0, 0.05);
@@ -187,9 +187,13 @@ void Terrain::Apply(Brush brush, double x, double y, double radius, double stren
 		return q * q * (1 - work[k]->keep[InTile(py) * TILE + InTile(px)] / 255.0);
 	};
 	double rate = strength * (2 + radius * 0.16) * seconds, pull = 1 - Exp(-strength * 5 * seconds);
-	const std::vector<float> start = brush == Brush::Flatten ? land : std::vector<float>{};
+	const std::vector<float> start = brush == Brush::Flatten || brush == Brush::Slope ? land : std::vector<float>{};
 	/* Sides of flattened ground rise from the rim of the brush, which never moves. So the rim cannot become a cliff. */
+	const Vec2 along = ramp.b.XY() - ramp.a.XY();
+	const double far = along.Dot(along);
 	auto flat = [&](int px, int py) {
+		double level = flat_level;
+		if (brush == Brush::Slope) level = far < 1 ? ramp.a.z : Lerp(ramp.a.z, ramp.b.z, std::clamp((Vec2{double(px), double(py)} - ramp.a.XY()).Dot(along) / far, 0.0, 1.0));
 		double dx = px - x, dy = py - y, d = std::sqrt(dx * dx + dy * dy), out = d > 0.5 ? radius / d : 0;
 		int qx = std::clamp(int(std::lround(x + dx * out)) - ox, 0, w - 1), qy = std::clamp(int(std::lround(y + dy * out)) - oy, 0, h - 1);
 		double rim = start[size_t(qy) * w + qx], room = 0.7 * (radius - d);
@@ -206,7 +210,8 @@ void Terrain::Apply(Brush brush, double x, double y, double radius, double stren
 				case Brush::Raise: v = float(std::min(v + rate * f, 900.0)); break;
 				case Brush::Lower: v = float(std::max(v - rate * f, -60.0)); break;
 				case Brush::Smooth: v += float((soft[at] - v) * std::min(1.0, pull * f)); break;
-				case Brush::Flatten: v += float(std::clamp((flat(px, py) - v) * std::min(1.0, pull * f), -2 * rate, 2 * rate)); break;
+				case Brush::Flatten: case Brush::Slope: v += float(std::clamp((flat(px, py) - v) * std::min(1.0, pull * f), -2 * rate, 2 * rate)); break;
+				case Brush::COUNT: break;
 			}
 		}
 	});
@@ -367,6 +372,8 @@ static constexpr double REACH = 34; ///< Roads and tracks change the land up to 
 
 static uint8_t Keep(double from_side) { return uint8_t(255 * (1 - SmoothStep(1, 14, from_side))); }
 
+constexpr double ROOF = 6; ///< Metres of the land above the line in a tunnel that never go away.
+
 struct Near { const Corridor *c; size_t i; };
 static std::map<int, std::vector<Near>> NearTiles(const std::vector<Corridor> &corridors)
 {
@@ -437,9 +444,13 @@ void Terrain::Shape(const std::vector<Corridor> &corridors, const Parallel &para
 			if (!here.empty()) for (int j = low; j < low + SQUARE; j++) for (int i = left; i < left + SQUARE; i++) {
 				double x = tx * TILE + i - REGION_HALF, y = ty * TILE + j - REGION_HALF, best;
 				const Near *near = Closest(here, x, y, best);
-				if (best > REACH || near->c->bridge[near->i] || (near->c->old && best <= 0)) continue;
-				if (near->c->old) {
-					/* Beside an old line the nearest new one still makes its bank. */
+				if (best > REACH) continue;
+				double roof = -1e9; // The land above an old tunnel may rise, but not sink into it.
+				if (!near->c->old) { if (near->c->bridge[near->i]) continue; }
+				else {
+					/* Beside an old line, and above an old tunnel, the nearest new one still makes its bank. */
+					if (near->c->bridge[near->i]) roof = near->c->line[near->i].z + ROOF;
+					else if (best <= 0) continue;
 					near = Closest(here, x, y, best, true);
 					if (!near || best > REACH || near->c->bridge[near->i]) continue;
 				}
@@ -449,7 +460,7 @@ void Terrain::Shape(const std::vector<Corridor> &corridors, const Parallel &para
 				double bank = std::clamp(std::abs(change) * 2, 5.0, REACH - 6);
 				double f = 1 - SmoothStep(0, bank, best);
 				if (best > 0) f *= 1 - keep / 255.0;
-				if (f > 0) { land = float(land + change * f); changed = true; }
+				if (f > 0) { land = std::max(float(land + change * f), std::min(land, float(roof))); changed = true; }
 				uint8_t own = Keep(best);
 				if (own > keep) { keep = own; changed = true; }
 			}

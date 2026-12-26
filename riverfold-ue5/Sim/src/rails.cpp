@@ -452,6 +452,7 @@ struct RailBuilder {
 			for (const House &house : this->place.houses) if (std::abs(house.p.x - p.x) < 40 && (house.p.XY() - p).Length() < SHED_HALF + 7 * house.size) return this->Fail(q, "There is a house where the depot would stand.");
 			if (OnPlatform(this->stations, p, SHED_HALF)) return this->Fail(q, "There is a platform where the depot would stand.");
 			if (OnDepot(*this->now, p, 2.2)) return this->Fail(q, "There is another depot here.");
+			if (this->around && this->around->ForeignLand(p, SHED_HALF)) return this->Fail(q, "This land belongs to another company.");
 			if (this->around) if (const char *what = this->around->InTheWay({p.x, p.y, d.p.z}, SHED_HALF)) return this->Fail(q, std::string(what) + " is in the way of the depot.");
 		}
 		d.name = this->NameFor(d.p.XY(), "Depot");

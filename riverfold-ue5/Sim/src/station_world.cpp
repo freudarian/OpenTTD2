@@ -23,13 +23,16 @@ Facts World::FactsOf(uint8_t company) const
 	const Facts trains = this->railway->FactsOf(company, this->economy->clock.day);
 	facts.vehicles = trains.vehicles; facts.earning = trains.earning; facts.losing = trains.losing;
 	facts.old_vehicles = trains.old_vehicles; facts.worst = trains.worst;
-	facts.property = trains.property; facts.signals = trains.signals;
+	int64_t squares = 0;
+	for (auto &[at, owner] : this->lands->owner) squares += owner == company;
+	facts.property = trains.property + this->economy->Cost(squares * LAND_PRICE / 2); facts.signals = trains.signals;
 	return facts;
 }
 
 void World::Merged(uint8_t from, uint8_t to)
 {
 	this->railway->Merged(from, to);
+	this->PassProperty(from, to);
 	this->stations->Merged(from, to);
 	this->towns->Merged(from, to);
 	auto now = std::make_shared<Network>(*this->net);
@@ -41,6 +44,7 @@ void World::Merged(uint8_t from, uint8_t to)
 
 void World::Closed(uint8_t company)
 {
+	this->PassProperty(company, 0);
 	std::vector<Corridor> sheds;
 	for (auto &[id, d] : this->railway->Plan()->depots) if (d.company == company) for (Corridor &c : PadsOf(d)) sheds.push_back(std::move(c));
 	{
