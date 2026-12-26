@@ -570,7 +570,7 @@ CommandResult World::Run(const DemolishTrack &command, CompanyID company)
 		if (s.section == command.section) edit.removed_signals.emplace(id, s);
 	}
 	if (this->Blocked(edit, true)) return {"A train is on this track. Move or remove it first."};
-	const Money cost = this->mode == GameMode::Creative ? 0 : this->Inflated(static_cast<Money>(std::llround(section->alignment.Length() * rules::DEMOLITION_PER_METRE)));
+	const Money cost = this->mode == GameMode::Creative ? 0 : this->ConstructionPrice(static_cast<Money>(std::llround(section->alignment.Length() * rules::DEMOLITION_PER_METRE)));
 	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
 	edit.cost = cost;
 	this->Commit(std::move(edit));

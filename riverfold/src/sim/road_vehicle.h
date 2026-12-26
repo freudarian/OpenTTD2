@@ -41,7 +41,6 @@ namespace rules {
 	constexpr uint32_t WRECK_TICKS = 1200;        ///< Steps before a wreck is taken away.
 	constexpr uint32_t DEPOT_DOOR_TICKS = 40;     ///< Steps to drive in or out of a depot.
 	constexpr size_t ROAD_PATH = 8;               ///< Roads that a vehicle plans ahead.
-	constexpr uint32_t MAX_ROAD_VEHICLES = 500;   ///< For each company.
 }
 
 enum class CrossingState : uint8_t { Open, Closed, Train };

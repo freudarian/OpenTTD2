@@ -119,7 +119,7 @@ static void JoinStation(const World &world, const FacilityDraft &draft, Facility
 		plan.error = "Choose one of your own stations to join.";
 		return;
 	}
-	if (SpreadWith(station->second, f) > rules::STATION_SPREAD) {
+	if (SpreadWith(station->second, f) > world.Settings().station_spread * scale::METRES_PER_TILE) {
 		if (draft.join == INVALID_ID) return; // It is a station of its own then.
 		plan.error = station->second.name + " would get too large.";
 		plan.fix = "Build closer to it.";
@@ -169,7 +169,7 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 		return plan;
 	}
 	/* The council of the closest town must agree, as in CheckIfAuthorityAllowsNewStation(). */
-	if (const TownID town = TownNear(world, f.pos); f.kind == FacilityKind::Station && town != INVALID_ID && world.Towns().at(town).Rating(company) <= rating::VERY_POOR) {
+	if (const TownID town = TownNear(world, f.pos); f.kind == FacilityKind::Station && world.RefusesStation(town, company)) {
 		plan.error = "The council of " + world.Towns().at(town).name + " does not want a station of yours.";
 		plan.fix = "Improve its opinion of you, or build further away.";
 		return plan;
@@ -270,7 +270,7 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 		}
 	}
 	plan.total += static_cast<Money>(plan.trees.size()) * rules::PER_TREE;
-	plan.total = world.Inflated(plan.total);
+	plan.total = world.ConstructionPrice(plan.total);
 	if (!world.CanPay(company, plan.total)) {
 		plan.error = "There is not enough money for this.";
 		plan.fix = "Wait for the next delivery.";

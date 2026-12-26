@@ -1084,7 +1084,7 @@ CommandResult World::Run(const BuyRoadVehicle &command, CompanyID company)
 	if (depot == this->facilities.end() || depot->second.kind != FacilityKind::RoadDepot || depot->second.owner != company) return {"Choose one of your road depots first."};
 	if (!IsRoadVehicle(command.kind)) return {"This is not a bus or truck."};
 	if (!this->CanBuyModel(command.kind, company)) return {"This model is not for sale."};
-	if (std::count_if(this->road_vehicles.begin(), this->road_vehicles.end(), [company](const auto &v) { return v.second.owner == company; }) >= rules::MAX_ROAD_VEHICLES) return {"You have the most buses and trucks that a company can have."};
+	if (std::count_if(this->road_vehicles.begin(), this->road_vehicles.end(), [company](const auto &v) { return v.second.owner == company; }) >= this->settings.max_road_vehicles) return {"You have the most buses and trucks that a company can have."};
 	const Money price = this->ModelPrice(command.kind);
 	if (!this->CanPay(company, price)) return {"There is not enough money for this."};
 

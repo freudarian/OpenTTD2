@@ -53,6 +53,7 @@ private:
 	const TownID id;
 	Town &town;
 	bool founding = false;
+	bool starting = false; ///< The first streets of a town are always built.
 
 	bool Chance(uint32_t part, uint32_t whole) { return this->Pick(whole) < part; }
 	uint32_t Pick(uint32_t count);

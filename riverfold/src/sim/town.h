@@ -47,8 +47,10 @@ namespace rating {
 	constexpr int GROWTH_UP = 5;       ///< Each month, up to MEDIOCRE.
 	constexpr int STATION_UP = 12;     ///< Each month, for each station that is served.
 	constexpr int STATION_DOWN = -15;  ///< The same for a station without service.
-	constexpr int ROAD_DOWN_INNER = -50, ROAD_DOWN_EDGE = -18, ROAD_MINIMUM = -100, ROAD_NEEDED = 16;
-	constexpr int BRIDGE_DOWN = -250, BRIDGE_MINIMUM = 0, BRIDGE_NEEDED = 144;
+	constexpr int ROAD_DOWN_INNER = -50, ROAD_DOWN_EDGE = -18, ROAD_MINIMUM = -100;
+	constexpr int BRIDGE_DOWN = -250, BRIDGE_MINIMUM = 0;
+	inline constexpr int ROAD_NEEDED[] = {16, 64, 112, MINIMUM};    ///< For each CouncilAttitude.
+	inline constexpr int BRIDGE_NEEDED[] = {144, 208, 400, MINIMUM};
 	constexpr int BRIBE_UP = 200, BRIBE_MAXIMUM = 800, BRIBE_DOWN_TO = -50;
 }
 

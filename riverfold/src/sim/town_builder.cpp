@@ -31,6 +31,7 @@ bool TownBuilder::MayFollow(const Road &road) const { return road.owner != 0 || 
 bool TownBuilder::Found(int size)
 {
 	this->founding = this->world.tick == 0;
+	this->starting = true;
 	if (!this->BuildFirstStreet()) return false;
 	/* A bigger town plans for more, so its zones are larger from the start. */
 	this->town.houses += static_cast<uint32_t>(size);
@@ -326,8 +327,11 @@ TownBuilder::Outcome TownBuilder::TryBridge(const RoadEnd &start, Vec3 from, dou
 
 bool TownBuilder::BuildStreet(const RoadDraft &draft)
 {
+	const GameSettings &settings = this->world.Settings();
+	if (!this->starting && !settings.town_streets) return false;
 	const RoadPlan plan = PlanRoad(this->world, draft, 0);
 	if (!plan.CanBuild()) return false;
+	if (!settings.town_crossings && std::any_of(plan.meets.begin(), plan.meets.end(), [](const RoadMeet &m) { return m.track; })) return false;
 	const World::Edit edit = this->world.PrepareRoad(plan, 0, this->id);
 	for (const auto &[id, road] : edit.removed_roads) this->world.RemoveRoad(id);
 	this->world.Reshape(edit.terrain, edit.trees);
