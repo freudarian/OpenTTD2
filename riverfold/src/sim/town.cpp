@@ -13,7 +13,11 @@
 #include "world.h"
 
 #include <algorithm>
+#include <atomic>
 #include <bit>
+#include <numeric>
+#include <set>
+#include <thread>
 #include <utility>
 
 namespace rf {
@@ -567,26 +571,112 @@ TownID World::FoundTown(const TownSeed &seed)
 	return id;
 }
 
+/**
+ * The towns are built at the same time in copies of the world, each as if it was the only new one. Then they come together
+ * in the order of the list. Where two of them would be in each other's way, the later one is built again, now that the
+ * other one is there. So the result does not depend on the number of cores or on which town is ready first.
+ */
 void World::FoundTowns(const std::vector<TownSeed> &seeds)
 {
-	constexpr size_t BATCH = 64;
-	constexpr double SIZE = Terrain::CHUNK_CELLS * Terrain::SPACING;
-	for (size_t i = 0; i < seeds.size(); i++) {
-		if (i % BATCH == 0) {
-			std::vector<uint32_t> blocks;
-			for (size_t k = i; k < std::min(i + BATCH, seeds.size()); k++) {
-				const Vec2 centre = seeds[k].centre;
-				const double reach = 110 + 26 * std::sqrt(static_cast<double>(std::max(1, seeds[k].size * (seeds[k].city ? 2 : 1))));
-				for (int z = static_cast<int>(std::max(0.0, centre.z - reach) / SIZE); z <= std::min(this->terrain.ChunksZ() - 1, static_cast<int>((centre.z + reach) / SIZE)); z++) {
-					for (int x = static_cast<int>(std::max(0.0, centre.x - reach) / SIZE); x <= std::min(this->terrain.ChunksX() - 1, static_cast<int>((centre.x + reach) / SIZE)); x++) {
-						blocks.push_back(static_cast<uint32_t>(z * this->terrain.BlocksX() + x));
-					}
-				}
-			}
-			this->terrain.Prepare(std::move(blocks));
+	struct Draft {
+		bool built = false;
+		Town town;
+		uint32_t ids = 0; ///< Numbers that are in use.
+		std::map<RoadID, Road> roads;
+		std::map<HouseID, House> houses;
+		std::vector<Terrain::ChangedBlock> terrain;
+		std::vector<TreeID> felled;
+		std::set<uint32_t> cells; ///< Squares of 32 m with something in or beside them.
+	};
+
+	auto add_cells = [](std::set<uint32_t> &cells, Vec2 pos, double reach) {
+		constexpr double CELL = 32;
+		auto cell = [](double v) { return static_cast<uint32_t>(std::max(0.0, v / CELL)); };
+		for (uint32_t z = cell(pos.z - reach); z <= cell(pos.z + reach); z++) {
+			for (uint32_t x = cell(pos.x - reach); x <= cell(pos.x + reach); x++) cells.insert(z << 16 | x);
 		}
-		this->FoundTown(seeds[i]);
+	};
+	if (!this->roads.Roads().empty()) {
+		/* A new town may connect to the roads of a company, and changes them. */
+		for (const TownSeed &seed : seeds) this->FoundTown(seed);
+		return;
 	}
+	std::vector<size_t> wanted(seeds.size());
+	std::iota(wanted.begin(), wanted.end(), size_t{0});
+	while (!wanted.empty()) {
+		std::vector<Draft> drafts(wanted.size());
+		const uint32_t first_id = this->next_id;
+		const uint64_t dice = uint64_t{this->Random()} << 32;
+		std::atomic<size_t> next = 0;
+		auto work = [&] {
+			World world = *this;
+			for (size_t i = next++; i < wanted.size(); i = next++) {
+				Draft &draft = drafts[i];
+				world.next_id = first_id;
+				world.random_state = dice | wanted[i];
+				const TownID id = world.FoundTown(seeds[wanted[i]]);
+				if (id == INVALID_ID) continue;
+				/* Only what is new. A new town never changes the streets of another one. */
+				draft.town = world.towns.at(id);
+				draft.built = draft.town.population > 0; // As in OpenTTD, no towns without people.
+				draft.ids = world.next_id - first_id;
+				draft.roads.insert(world.roads.Roads().lower_bound(first_id), world.roads.Roads().end());
+				draft.houses.insert(world.houses.lower_bound(first_id), world.houses.end());
+				for (const auto &[road_id, road] : draft.roads) {
+					const int steps = static_cast<int>(road.Length() / 16) + 1;
+					for (int k = 0; k <= steps; k++) add_cells(draft.cells, road.At(road.Length() * k / steps).pos.Flat(), 24);
+				}
+				for (const auto &[house_id, house] : draft.houses) add_cells(draft.cells, house.pos, 24);
+				/* Make the copy as it was. */
+				for (const auto &[house_id, house] : draft.houses) world.RemoveHouse(house_id);
+				for (const auto &[road_id, road] : draft.roads) world.RemoveRoad(road_id);
+				world.towns.erase(id);
+				draft.terrain = world.terrain.TakeChanges(this->terrain);
+				for (TreeID tree : world.felled) {
+					if (!this->felled.contains(tree)) draft.felled.push_back(tree);
+				}
+				for (TreeID tree : draft.felled) world.felled.erase(tree);
+			}
+		};
+		const size_t helpers = std::min<size_t>({std::max(1u, std::thread::hardware_concurrency()) - 1, wanted.size() / 4, 15});
+		std::vector<std::thread> threads;
+		for (size_t i = 0; i < helpers; i++) threads.emplace_back(work);
+		work();
+		for (std::thread &t : threads) t.join();
+
+		std::set<uint32_t> used;
+		std::vector<size_t> again;
+		for (size_t i = 0; i < wanted.size(); i++) {
+			Draft draft = std::move(drafts[i]);
+			if (!draft.built) continue;
+			if (std::any_of(draft.cells.begin(), draft.cells.end(), [&used](uint32_t cell) { return used.contains(cell); })) {
+				again.push_back(wanted[i]);
+				continue;
+			}
+			used.merge(draft.cells);
+			const uint32_t shift = this->next_id - first_id;
+			this->next_id += draft.ids;
+			const TownID id = first_id + shift;
+			this->terrain.Merge(std::move(draft.terrain));
+			this->felled.insert(draft.felled.begin(), draft.felled.end());
+			this->towns.emplace(id, draft.town);
+			for (auto &[road_id, road] : draft.roads) {
+				road.town = id;
+				road.start += shift;
+				road.end += shift;
+				this->AddRoad(road_id + shift, road);
+			}
+			for (auto &[house_id, house] : draft.houses) {
+				house.town = id;
+				this->AddHouse(house_id + shift, house);
+			}
+			draft.town.heart += shift;
+			draft.town.grow_counter = static_cast<uint16_t>(id % rules::TOWN_GROWTH_TICKS);
+			this->towns.at(id) = std::move(draft.town);
+		}
+		wanted = std::move(again);
+	}
+	this->revision++;
 }
 
 std::vector<TownSeed> PlaceTowns(const World &world)

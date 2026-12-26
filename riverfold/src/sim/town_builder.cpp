@@ -371,7 +371,8 @@ bool TownBuilder::TryHouse(RoadID id, double at, int side, int fixed_type, Compa
 	const Road road = *this->world.Roads().Get(id);
 	const TrackPose pose = road.At(at);
 	const Vec2 out = LeftOf(FromHeading(pose.heading)) * side;
-	if (fixed_type >= 0) return this->PlaceHouse(static_cast<uint8_t>(fixed_type), road, at, side, owner);
+	const Places places = FindPlaces(road, at);
+	if (fixed_type >= 0) return this->PlaceHouse(static_cast<uint8_t>(fixed_type), places, side, owner);
 
 	const TownZone zone = this->town.ZoneAt(pose.pos.Flat() + out * 14);
 	std::array<uint8_t, 64> types;
@@ -390,21 +391,30 @@ bool TownBuilder::TryHouse(RoadID id, double at, int side, int fixed_type, Compa
 		types[i] = types[--count];
 		/* Parks and statues are small, and would otherwise end up in every gap. */
 		if (!first && GetHouseSpec(type).population == 0) continue;
-		if (this->PlaceHouse(type, road, at, side, 0)) return true;
+		if (this->PlaceHouse(type, places, side, 0)) return true;
 	}
 	return false;
 }
 
+TownBuilder::Places TownBuilder::FindPlaces(const Road &road, double at)
+{
+	Places places;
+	for (size_t i = 0; i < Places::SHIFTS.size(); i++) {
+		const double s = at + Places::SHIFTS[i];
+		if (s >= 0 && s <= road.Length() && road.StructureAt(s) == StructureType::Earth) places.poses[i] = road.At(s);
+	}
+	return places;
+}
+
 /** Try to fit a building beside a street. */
-bool TownBuilder::PlaceHouse(uint8_t type, const Road &road, double at, int side, CompanyID owner)
+bool TownBuilder::PlaceHouse(uint8_t type, const Places &places, int side, CompanyID owner)
 {
 	const Terrain &ground = this->world.Ground();
 	const HouseSpec &spec = GetHouseSpec(type);
 	const double front = rules::ROAD_HALF_WIDTH + 2;
-	for (double shift : {0.0, 4.0, -4.0, 8.0, -8.0}) {
-		if (at + shift < 0 || at + shift > road.Length()) continue;
-		const TrackPose pose = road.At(at + shift);
-		if (road.StructureAt(at + shift) != StructureType::Earth) continue;
+	for (const std::optional<TrackPose> &place : places.poses) {
+		if (!place) continue;
+		const TrackPose &pose = *place;
 		const Vec2 pos = pose.pos.Flat() + LeftOf(FromHeading(pose.heading)) * (side * (front + spec.half_size.z));
 		const double heading = WrapAngle(side > 0 ? pose.heading : pose.heading + PI);
 		const double most = this->Chance(1, 6) ? 4.5 : 2.5; // Metres of earth to move.
