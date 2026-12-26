@@ -80,7 +80,11 @@ void Game::ChooseTownList()
 	ask.nMaxFile = static_cast<DWORD>(std::size(name));
 	ask.lpstrTitle = L"Choose a list of towns";
 	ask.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR | OFN_HIDEREADONLY;
-	if (!GetOpenFileNameW(&ask)) return;
+	if (GetOpenFileNameW(&ask)) this->ReadTowns(name);
+}
+
+void Game::ReadTowns(const std::filesystem::path &name)
+{
 	std::ifstream file(name, std::ios::binary);
 	const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
 	std::string error = "This file cannot be read.";
@@ -1927,7 +1931,9 @@ void Game::OrderList(TrainID id, double x, double &y, double width)
 			static const char *const WHAT[] = {"Load", "Reliability", "Best reliability", "Top speed", "Age", "Needs service", "Always", "Years left"};
 			static const char *const HOW[] = {"is", "is not", "less than", "at most", "more than", "at least", "yes", "no"};
 			const double half = (width - 6) / 2;
-			if (this->Button({x, y, half, 26}, WHAT[static_cast<size_t>(o.condition)])) {
+			const bool other = this->Button({x, y, half, 26}, WHAT[static_cast<size_t>(o.condition)]);
+			this->buttons.back().label = "Condition of the order"; // "Load" is a button at the top too.
+			if (other) {
 				change([](Order &c) {
 					c.condition = static_cast<OrderCondition>((static_cast<int>(c.condition) + 1) % static_cast<int>(OrderCondition::End));
 					c.comparator = c.condition == OrderCondition::NeedsService ? OrderComparator::IsTrue : OrderComparator::MoreOrEqual;
