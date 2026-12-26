@@ -92,6 +92,7 @@ struct Draft {
 	bool has_dir = false;                     ///< Leave a towards (dx, dy).
 	int32_t dx = 0, dy = 0;
 	bool straight = false;                    ///< A road goes straight, and does not follow the road that it starts from.
+	bool operator==(const Draft &) const = default;
 };
 
 /** Where an end of a draft joins something that exists. */
@@ -109,6 +110,7 @@ struct Plan {
 	std::vector<uint8_t> state;      ///< For each point: 0 on the ground, 1 on a bridge, 2 wrong.
 	std::vector<Vec3> joints;        ///< New crossings.
 	double length = 0, radius = 1e9, grade = 0;
+	double speed = 0;                ///< How fast a train can go everywhere on a track, in metres each second.
 	int64_t cost = 0;                ///< In cents.
 
 	/* Only when it can be built. */
@@ -117,6 +119,14 @@ struct Plan {
 	std::vector<uint32_t> touched;   ///< Nodes with another crossing than before.
 	std::map<uint32_t, std::vector<uint32_t>> split; ///< Old edges, and the parts that took their place.
 };
+
+constexpr double FASTEST = 28;
+inline double BendSpeed(double curve) { return curve < 1e-6 ? FASTEST : std::min(FASTEST, std::sqrt(1.6 / curve)); }
+inline double ClimbSpeed(double climb) { return std::clamp(26 - climb * 500, 9.0, FASTEST); }
+
+/** What the command Remove would take away at a place: an edge, a house, or nothing. */
+struct Target { uint32_t edge = 0; int house = -1; };
+Target FindTarget(const Network &net, const std::vector<House> &houses, Vec2 p);
 
 Snap FindSnap(const Network &net, Kind kind, Vec2 p);
 /** Works out what a draft would build. The preview and the building use the same plan. Safe on any thread. */

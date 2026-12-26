@@ -43,6 +43,7 @@ struct Result {
 	bool ok = false;
 	std::string message;       ///< Why not, for the player.
 	std::vector<int> tiles;    ///< Land that changed, as numbers for TileRect().
+	Vec3 end;                  ///< The end of a new road or track, to go on from there.
 };
 
 class World {

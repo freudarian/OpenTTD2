@@ -373,7 +373,9 @@ void Terrain::Release(const std::vector<int> &which, const std::vector<Corridor>
 void Terrain::Clear(const std::vector<Triangle> &triangles, double below, std::vector<LandChange> &log)
 {
 	constexpr double MARGIN = 1.5; // A point of the land also carries the metre beside it.
-	std::map<int, std::shared_ptr<LandTile>> open;
+	struct Open { int tile; TilePtr old; std::shared_ptr<LandTile> now; };
+	std::map<int, Open> open;
+	Open *last = nullptr; // Triangles lie together, so the tile is mostly the same as before.
 	for (const Triangle &t : triangles) {
 		Vec2 a = t.a.XY(), b = t.b.XY(), c = t.c.XY();
 		double area = (b - a).Cross(c - a);
@@ -388,16 +390,20 @@ void Terrain::Clear(const std::vector<Triangle> &triangles, double below, std::v
 				double u = sign * (b - a).Cross(p - a), v = sign * (c - b).Cross(p - b), w = sign * (a - c).Cross(p - c);
 				if (u < -MARGIN * ab || v < -MARGIN * bc || w < -MARGIN * ca) continue;
 				double z = std::clamp((t.c.z * u + t.a.z * v + t.b.z * w) / std::abs(area), lowest, highest) - below;
-				if (this->Sample(x, y) <= z) continue;
-				int tile = TileOf(y) * TILE_COUNT + TileOf(x);
-				auto &land = open[tile];
-				if (!land) land = this->CopyOrGenerate(TileOf(x), TileOf(y));
-				float &h = land->height[InTile(y) * TILE + InTile(x)];
-				h = std::min(h, float(z));
+				int tile = TileOf(y) * TILE_COUNT + TileOf(x), at = InTile(y) * TILE + InTile(x);
+				if (!last || last->tile != tile) {
+					auto [found, fresh] = open.try_emplace(tile);
+					last = &found->second;
+					if (fresh) { last->tile = tile; last->old = this->Find(TileOf(x), TileOf(y)); }
+				}
+				float now = last->now ? last->now->height[at] : last->old ? last->old->height[at] : float(this->Generated(x, y));
+				if (now <= z) continue;
+				if (!last->now) last->now = this->CopyOrGenerate(TileOf(x), TileOf(y));
+				last->now->height[at] = std::min(now, float(z));
 			}
 		}
 	}
-	for (auto &[tile, land] : open) this->Put(tile, land, log);
+	for (auto &[tile, land] : open) if (land.now) this->Put(tile, land.now, log);
 }
 
 } // namespace rv

@@ -56,4 +56,6 @@ public:
 	virtual void CollectPSOPrecacheData(const FPSOPrecacheParams& Params, FMaterialInterfacePSOPrecacheParamsList& Out) override;
 
 	TSharedPtr<FRvGpuMesh> Mesh;
+	/** For materials that move a surface towards the camera: such a piece would seem to be hidden behind itself. */
+	bool bAlwaysDraw = false;
 };

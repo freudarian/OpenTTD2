@@ -414,6 +414,8 @@ struct Planner {
 		for (int i = 0; i < this->Last(); i++) {
 			double grade = std::abs(p.line[i + 1].z - p.line[i].z) / this->spacing;
 			p.grade = std::max(p.grade, grade);
+			if (i == 0) p.speed = BendSpeed(1 / std::max(1.0, p.radius));
+			p.speed = std::min(p.speed, ClimbSpeed(grade));
 			if (grade <= this->rules.grade * 1.04) continue;
 			p.state[i] = p.state[i + 1] = 2;
 		}
