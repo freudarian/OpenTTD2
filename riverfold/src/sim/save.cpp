@@ -695,6 +695,10 @@ struct SaveAccess {
 		io(r.from);
 		io(r.to);
 		if (io.version >= 20) io(r.one_way);
+		if (io.version >= TRAMS_SAVE_VERSION) {
+			io(r.tram);
+			io(r.tram_owner);
+		}
 		shape.points.resize(io.Count(shape.points.size()));
 		for (ControlPoint &p : shape.points) {
 			for (double *v : {&p.pos.x, &p.pos.z, &p.height, &p.radius}) io(*v);

@@ -150,6 +150,7 @@ std::vector<FacilityID> World::PlatformsFor(FacilityID station, const Carrier &c
 		auto it = this->facilities.find(id);
 		if (it == this->facilities.end()) return true;
 		const Facility &f = it->second;
+		if (GetVehicleSpec(carrier.vehicles[0].kind).tram && f.IsOnRoad() && !this->roads.Get(f.road)->tram) return true;
 		return f.IsOnRoad() != on_road || (on_road && f.TakesCargo() && !f.Fits(carrier.vehicles[0].cargo_type));
 	});
 	return platforms;

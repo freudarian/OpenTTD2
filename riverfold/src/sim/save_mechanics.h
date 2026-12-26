@@ -33,6 +33,8 @@ constexpr uint32_t PLATFORMS_SAVE_VERSION = 19;
 constexpr uint32_t FIELDS_SAVE_VERSION = 24;
 /** The same for the looks and service times of a company. */
 constexpr uint32_t FLEET_SAVE_VERSION = 26;
+/** The same for tram tracks. */
+constexpr uint32_t TRAMS_SAVE_VERSION = 27;
 
 /** Is this the class that reads a save? Only that one can fail. */
 template <typename Tio>

@@ -194,6 +194,7 @@ void RoadNetwork::ChangeOwner(CompanyID from, CompanyID to)
 {
 	for (auto &[id, road] : this->roads) {
 		if (road.owner == from) road.owner = to;
+		if (road.tram && road.tram_owner == from) road.tram_owner = to;
 	}
 }
 
@@ -859,6 +860,7 @@ private:
 		}
 		const double crossings = static_cast<double>(std::count_if(this->plan.meets.begin(), this->plan.meets.end(), [](const RoadMeet &m) { return m.track; }));
 		add("Road surface", this->alignment.Length(), "m", this->alignment.Length() * rules::ROAD_PER_METRE);
+		if (this->plan.draft.tram) add("Tram tracks", this->alignment.Length(), "m", this->alignment.Length() * rules::ROAD_PER_METRE * rules::TRAM_PER_METRE_FACTOR);
 		add("Bridges", bridge, "m", bridge_cost);
 		add("Tunnels", tunnel, "m", tunnel * rules::ROAD_TUNNEL_PER_METRE);
 		add("Level crossings", crossings, "", crossings * 4000);
