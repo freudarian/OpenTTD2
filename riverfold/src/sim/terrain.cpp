@@ -11,6 +11,8 @@
 #include "terrain.h"
 
 #include <algorithm>
+#include <atomic>
+#include <thread>
 
 namespace rf {
 
@@ -23,13 +25,45 @@ Terrain::Terrain(std::shared_ptr<const Land> land) :
 {
 }
 
-void Terrain::LoadBlock(uint32_t block) const
+void Terrain::MakeRoom() const
 {
 	/* Forget the oldest block. A changed one is no longer in this list. */
 	while (this->order.size() >= MAX_UNCHANGED) {
 		if (!this->originals.contains(this->order.front())) this->blocks[this->order.front()].reset();
 		this->order.pop_front();
 	}
+}
+
+void Terrain::Prepare(std::vector<uint32_t> wanted) const
+{
+	std::sort(wanted.begin(), wanted.end());
+	wanted.erase(std::unique(wanted.begin(), wanted.end()), wanted.end());
+	std::erase_if(wanted, [this](uint32_t block) { return this->blocks[block] != nullptr; });
+	if (wanted.size() > MAX_UNCHANGED) wanted.resize(MAX_UNCHANGED);
+	if (this->land == nullptr || wanted.empty()) return;
+
+	std::vector<std::shared_ptr<LandBlock>> made(wanted.size());
+	std::atomic<size_t> next = 0;
+	auto work = [&] {
+		for (size_t i = next++; i < wanted.size(); i = next++) {
+			made[i] = this->land->MakeBlock(static_cast<int>(wanted[i] % static_cast<uint32_t>(this->BlocksX())), static_cast<int>(wanted[i] / static_cast<uint32_t>(this->BlocksX())));
+		}
+	};
+	const size_t helpers = std::min<size_t>({std::max(1u, std::thread::hardware_concurrency()) - 1, wanted.size() / 4, 15});
+	std::vector<std::thread> threads;
+	for (size_t i = 0; i < helpers; i++) threads.emplace_back(work);
+	work();
+	for (std::thread &t : threads) t.join();
+	for (size_t i = 0; i < wanted.size(); i++) {
+		this->MakeRoom();
+		this->blocks[wanted[i]] = std::move(made[i]);
+		this->order.push_back(wanted[i]);
+	}
+}
+
+void Terrain::LoadBlock(uint32_t block) const
+{
+	this->MakeRoom();
 	const int bx = static_cast<int>(block % static_cast<uint32_t>(this->BlocksX())), bz = static_cast<int>(block / static_cast<uint32_t>(this->BlocksX()));
 	this->blocks[block] = this->land == nullptr ? std::make_shared<LandBlock>() : this->land->MakeBlock(bx, bz);
 	this->order.push_back(block);

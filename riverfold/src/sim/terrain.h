@@ -86,6 +86,8 @@ public:
 	std::shared_ptr<const LandBlock> GetBlock(uint32_t block) const;
 	/** The block if somebody changed it, or nullptr. */
 	std::shared_ptr<const LandBlock> GetChangedBlock(uint32_t block) const;
+	/** Make many blocks at once, on all cores. The result is the same as making them one by one. */
+	void Prepare(std::vector<uint32_t> wanted) const;
 	size_t LoadedBlocks() const { return this->order.size() + this->originals.size(); }
 
 private:
@@ -103,6 +105,7 @@ private:
 		return *this->blocks[block];
 	}
 	void LoadBlock(uint32_t block) const;
+	void MakeRoom() const;
 };
 
 } // namespace rf

@@ -254,6 +254,9 @@ std::string NewsText(const World &world, const NewsItem &item)
 		case NewsType::FarmFull: return "The barns of " + item.place + " are full. The harvest waits for transport.";
 		case NewsType::NoRoute: return "A train of " + company + " finds no way to " + item.place + ".";
 		case NewsType::InDebt: return company + " has run out of money.";
+		case NewsType::TownFounded: return company + " founds the new town of " + item.place + ".";
+		case NewsType::RoadWorks: return "Traffic chaos in " + item.place + "! " + company + " pays for half a year of road works.";
+		case NewsType::ExclusiveRights: return item.place + " signs with " + company + ": for one year, nobody else may carry its passengers and cargo.";
 		default: return {};
 	}
 }

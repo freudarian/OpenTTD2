@@ -29,6 +29,10 @@ Riverfold itself is available under the GNU General Public License version 2, li
 | Station ratings (`UpdateStationRating`, `MoveGoodsToStation`, `src/station_cmd.cpp`) | Adapted: the same points, steps, sharing and losses. Statues and ships come later | Good service must pay off. A period is 100 steps instead of 185 ticks, as for the age of cargo | `economy` checks the points, and a farm that loses its train |
 | Kinds of cargo (`src/table/cargo_const.h`) | Adapted: `src/sim/cargo.h` has the same payments, weights and effects on towns | Passengers, mail and goods work the same way as grain | `income`, `economy` |
 | Industries (`src/table/build_industry.h`) | Adapted: `GetIndustrySpec` is a table of what each kind makes and uses | A new industry is one row. The mill turns grain into food, which towns will want | `economy` counts grain and food |
+| Roads (`src/road_cmd.cpp`) | Replaced by a network of free curves with junctions, bridges, tunnels and level crossings: `src/sim/road.cpp` | Streets must bend with the land. A new road adjusts its height by itself to meet what it crosses | `road` |
+| Growth of towns (`GrowTown`, `TryBuildTownHouse`, `src/town_cmd.cpp`) | Adapted in `src/sim/town_builder.cpp`: the same walk along the streets, chances, zones and choice of houses, but with curved streets that follow the slope | Growth must feel familiar, without a grid | `town` |
+| Growth rate, opinions and town actions (`src/town_cmd.cpp`) | Adapted in `src/sim/town.cpp`: the same numbers. The unit of growth is 38 steps instead of 70 ticks, the same part of a month | A town grows because stations serve it, or because somebody pays | `town` |
+| Houses (`src/table/town_land.h`) | Adapted: people, mail, years, zones and acceptance are the same, and sizes and names are new | These numbers balance the game | `town` |
 | Signals and path finding (YAPF) | Planned for milestone 3 | They need more than one train | None yet |
 
 No code in Riverfold calls into the OpenTTD program, and no OpenTTD graphics, sounds or names of the original game are used. All models, textures and texts are made by the code in `src/app`.

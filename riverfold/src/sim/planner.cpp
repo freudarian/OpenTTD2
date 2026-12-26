@@ -216,6 +216,7 @@ public:
 		this->CheckCrossings();
 		this->ChooseStructures();
 		this->CheckBuildings();
+		CheckTrackAgainstTowns(this->world, this->plan);
 		this->CheckFacilities();
 		this->PlanEarthworks();
 		this->FindTrees();
@@ -663,6 +664,9 @@ private:
 	{
 		for (NodeID node : {this->plan.draft.start_node, this->plan.draft.end_node}) {
 			if (node != INVALID_ID && Distance(pos, this->world.Nodes().at(node).pos) < 16) return true;
+		}
+		for (Vec2 crossing : this->plan.crossings) {
+			if (Distance(pos, crossing) < 16) return true;
 		}
 		return false;
 	}

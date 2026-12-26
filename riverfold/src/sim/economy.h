@@ -177,7 +177,7 @@ struct Industry {
 /** A new industry with empty or partly filled stores. */
 Industry MakeIndustry(IndustryKind kind, uint32_t building);
 
-enum class NewsType : uint8_t { FirstTrain, FirstDelivery, MillStarts, MillStops, FarmFull, NoRoute, InDebt, End };
+enum class NewsType : uint8_t { FirstTrain, FirstDelivery, MillStarts, MillStops, FarmFull, NoRoute, InDebt, TownFounded, RoadWorks, ExclusiveRights, End };
 
 struct NewsItem {
 	uint64_t tick = 0;
