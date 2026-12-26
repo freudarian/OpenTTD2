@@ -27,6 +27,22 @@ struct TownWish {
 	int32_t people = 500;
 };
 
+/** What an industry needs from its place. The industries themselves are made elsewhere. */
+enum class Use : uint8_t {
+	Mine,       ///< In hills or at the foot of a mountain.
+	Quarry,     ///< On rocky slopes.
+	Wells,      ///< In quiet land far from the middle of the map; in the desert in the south.
+	Farm,       ///< Flat fertile land, with fields around it.
+	Plantation, ///< Like a farm, in warm and wet land.
+	Forest,     ///< In real woods.
+	Works,      ///< Level ground, not far from a town.
+	Waterside,  ///< Level ground beside deep water: refinery, port.
+	Power,      ///< Beside a river or lake, away from houses.
+	Offshore,   ///< In the sea: oil, fishing grounds.
+	COUNT
+};
+struct Site { Use use; Vec2 p; double radius; }; ///< Farms: how far the fields go. Forests: how far the woods go.
+
 struct MapChoices {
 	static constexpr uint8_t WEST = 1, EAST = 2, SOUTH = 4, NORTH = 8, ANY_SIDES = 16;
 	uint32_t seed = 1;             ///< The number for chance.
@@ -46,6 +62,7 @@ struct MapChoices {
 	int32_t first_year = 1930;
 	std::shared_ptr<const HeightPicture> picture; ///< Takes the place of the made land.
 	std::vector<TownWish> town_wishes;
+	std::vector<Site> site_wishes; ///< Places that must be there, unless they lie in the wrong element.
 	bool empty = false;            ///< Flat land without towns, water and industries, for builders.
 
 	std::string Problem() const;   ///< Why these choices cannot be used, for the player. Empty if they can.
@@ -53,6 +70,9 @@ struct MapChoices {
 
 /** What covers the land, each from 0 to 1. */
 struct Ground { float forest, farm, sand, town, rock, marsh, snow, desert, jungle; };
+
+/** What building costs on this ground, compared with grass. */
+double GroundCost(const Ground &ground);
 
 struct RiverPoint { Vec3 p; float width; bool lake; }; ///< z is the water. In a lake the river has no bed of its own.
 struct River {
@@ -77,22 +97,6 @@ struct TownPlace {
 	bool river, coast;
 };
 
-/** What an industry needs from its place. The industries themselves are made elsewhere. */
-enum class Use : uint8_t {
-	Mine,       ///< In hills or at the foot of a mountain.
-	Quarry,     ///< On rocky slopes.
-	Wells,      ///< In quiet land far from the middle of the map; in the desert in the south.
-	Farm,       ///< Flat fertile land, with fields around it.
-	Plantation, ///< Like a farm, in warm and wet land.
-	Forest,     ///< In real woods.
-	Works,      ///< Level ground, not far from a town.
-	Waterside,  ///< Level ground beside deep water: refinery, port.
-	Power,      ///< Beside a river or lake, away from houses.
-	Offshore,   ///< In the sea: oil, fishing grounds.
-	COUNT
-};
-struct Site { Use use; Vec2 p; double radius; }; ///< Farms: how far the fields go. Forests: how far the woods go.
-
 /** Called with the name of a step and how much is done, from 0 to 1. Give false to stop. */
 using MapProgress = std::function<bool(const char *step, double done)>;
 
@@ -112,6 +116,8 @@ public:
 	/** Rivers and lakes of a square as triangles, for the picture. Each triangle belongs to one square of a tiling. The sea is not in it. */
 	WaterShape WaterIn(double x0, double y0, double size) const;
 	Ground GroundAt(double x, double y, double height) const;
+	/** Snow with the time of the year: @p winter is 1 in the middle of the winter and -1 in the middle of the summer. Only for the picture. */
+	double SnowAt(double x, double y, double height, double winter) const;
 	double RiverDistance(double x, double y) const; ///< To the nearest river, at most 1,500 m.
 	double Slope(double x, double y) const;   ///< Of the land around here, without small bumps. 0.1 is 10%.
 	bool Inside(double x, double y, double margin = 0) const { return std::abs(x) <= this->half.x - margin && std::abs(y) <= this->half.y - margin; }
@@ -172,6 +178,14 @@ private:
 	std::vector<std::vector<uint16_t>> town_near, site_near;
 	double highest = 0, snow_line = 1e9;
 };
+
+/** The first map, made to teach the first line: grain from the farm to the mill. */
+struct FirstMap {
+	MapChoices choices;
+	Vec2 middle;                     ///< Of the area of about 2 x 2 km where it begins.
+	Vec2 town, farm, mill, port;     ///< The port lies in the opposite corner.
+};
+FirstMap TheRiverBend();
 
 /** A new name for a town. @p used holds all names so far. */
 std::string TownName(NameStyle style, bool river, bool coast, bool hill, Random &random, const std::vector<std::string> &used);

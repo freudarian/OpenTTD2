@@ -1,0 +1,280 @@
+// Riverfold: trees that grow, die and sow new ones.
+#include "rv/woods.h"
+#include <bit>
+
+namespace rv {
+
+static constexpr int PATCHES = 2 * REGION_HALF / int(Woods::PATCH) + 1, SPOTS = PATCHES * Woods::SIDE;
+static int SpotOf(double metre) { return std::clamp(int(std::floor((metre + REGION_HALF) / Woods::SPOT)), 0, SPOTS - 1); }
+static int PatchOf(int i, int j) { return j / Woods::SIDE * PATCHES + i / Woods::SIDE; }
+static int InPatch(int i, int j) { return j % Woods::SIDE * Woods::SIDE + i % Woods::SIDE; }
+
+/** The place of a tree within its spot never changes, so trees keep some distance. */
+Vec2 Woods::Place(int i, int j) const
+{
+	uint32_t seed = this->map->Choices().seed;
+	return {(i + 0.1 + 0.8 * Hash01(i, j, seed + 201)) * SPOT - REGION_HALF, (j + 0.1 + 0.8 * Hash01(i, j, seed + 202)) * SPOT - REGION_HALF};
+}
+
+/** From 40 to 130 years. */
+int Woods::Life(int i, int j) const { return 480 + int(1080 * Hash01(i, j, this->map->Choices().seed + 203)); }
+
+/** How likely a tree stands here when nobody touches the land. */
+double Woods::Chance(Vec2 p, Ground &g) const
+{
+	double z = this->map->Height(p.x, p.y);
+	g = this->map->GroundAt(p.x, p.y, z);
+	if (z < 0.8 || this->map->Water(p.x, p.y, z) != MapPlan::NO_WATER) return 0;
+	Amount many = this->map->Choices().trees;
+	double lonely = many == Amount::None ? 0 : many == Amount::Few ? 0.006 : many == Amount::Normal ? 0.014 : 0.03;
+	double chance = g.forest * 0.92 + lonely * (1 - g.rock);
+	if (this->map->RiverDistance(p.x, p.y) < 70) chance += lonely * 8 * (1 - g.farm);
+	chance += lonely * 3 * g.town;
+	chance *= (1 - 0.85 * g.farm) * (1 - 0.6 * g.town) * (1 - 0.95 * g.sand) * (1 - 0.7 * g.rock);
+	if (g.desert > 0.5) chance = std::min(chance, 0.02 + 0.5 * g.forest);
+	return std::min(chance, 0.92);
+}
+
+TreeKind Woods::Choose(Vec2 p, const Ground &g, double luck) const
+{
+	const MapChoices &c = this->map->Choices();
+	double z = this->map->Height(p.x, p.y), river = this->map->RiverDistance(p.x, p.y);
+	/* Trees of one kind stand together. */
+	double group = 0.5 + 0.5 * Noise(p.x / 260, p.y / 260, c.seed + 210), v = Clamp01(0.55 * luck + 0.45 * group);
+	if (g.forest < 0.35 && luck > 0.72) return c.climate == Climate::South && g.desert > 0.5 ? TreeKind::Cactus : TreeKind::Bush;
+	switch (c.climate) {
+		case Climate::North: return g.snow > 0.3 || v > 0.42 ? (v > 0.72 ? TreeKind::Pine : TreeKind::Spruce) : v > 0.3 ? TreeKind::Pine : TreeKind::Birch;
+		case Climate::South: return g.desert > 0.5 ? (river < 200 ? TreeKind::Palm : TreeKind::Cactus) : g.jungle > 0.3 ? (v > 0.8 ? TreeKind::Palm : TreeKind::Jungle) : v > 0.75 && river < 400 ? TreeKind::Palm : TreeKind::Acacia;
+		case Climate::Toy: return v > 0.5 ? TreeKind::Lolly : TreeKind::Cone;
+		default: break;
+	}
+	if (river < 60 && luck < 0.5) return TreeKind::Willow;
+	double high = SmoothStep(80, 260, z);
+	return v > 0.86 - 0.6 * high ? TreeKind::Pine : v > 0.60 ? TreeKind::Birch : v > 0.36 ? TreeKind::Tall : TreeKind::Round;
+}
+
+/** The tree of this spot in this month, if nobody ever touched it. After an old tree comes a gap, and then a new one. */
+Woods::Own Woods::Natural(int i, int j) const
+{
+	uint32_t seed = this->map->Choices().seed;
+	int life = this->Life(i, j), gap = 20 + int(70 * Hash01(i, j, seed + 204)), turn = life + gap;
+	int now = this->month + int(turn * Hash01(i, j, seed + 205)), round = now / turn, age = now % turn - gap;
+	if (age < 0) return {};
+	double luck = Hash01(i, j, seed + 206 + uint32_t(round) * 16);
+	if (luck >= 0.92) return {};
+	Ground g;
+	Vec2 p = this->Place(i, j);
+	if (luck >= this->Chance(p, g)) return {};
+	return {this->month - age, uint8_t(this->Choose(p, g, Hash01(i, j, seed + 207 + uint32_t(round) * 16))), 1};
+}
+
+Woods::Own Woods::At(int i, int j) const
+{
+	if (i < 0 || j < 0 || i >= SPOTS || j >= SPOTS) return {};
+	auto patch = this->patches.find(PatchOf(i, j));
+	return patch == this->patches.end() ? this->Natural(i, j) : (*patch->second)[InPatch(i, j)];
+}
+
+/** A copy of a patch that may be changed. */
+std::shared_ptr<Woods::Patch> Woods::Open(int patch) const
+{
+	auto old = this->patches.find(patch);
+	if (old != this->patches.end()) return std::make_shared<Patch>(*old->second);
+	auto fresh = std::make_shared<Patch>();
+	for (int k = 0; k < SIDE * SIDE; k++) (*fresh)[k] = this->Natural(patch % PATCHES * SIDE + k % SIDE, patch / PATCHES * SIDE + k / SIDE);
+	return fresh;
+}
+
+void Woods::Put(int i, int j, Own now)
+{
+	int id = PatchOf(i, j);
+	auto patch = this->Open(id);
+	(*patch)[InPatch(i, j)] = now;
+	this->patches[id] = patch;
+}
+
+std::vector<Tree> Woods::In(Vec2 low, Vec2 high) const
+{
+	std::vector<Tree> out;
+	uint32_t seed = this->map->Choices().seed;
+	for (int j = SpotOf(low.y); j <= SpotOf(high.y); j++) for (int i = SpotOf(low.x); i <= SpotOf(high.x); i++) {
+		Vec2 p = this->Place(i, j);
+		if (p.x < low.x || p.y < low.y || p.x >= high.x || p.y >= high.y) continue;
+		Own t = this->At(i, j);
+		if (t.state == 0) continue;
+		int age = this->month - t.born;
+		/* Fast in the first years, then slower. */
+		double young = 1 - Clamp01(age / 300.0), size = (0.12 + 0.88 * (1 - young * young)) * (0.75 + 0.45 * Hash01(i, j, seed + 208));
+		out.push_back({p, TreeKind(t.kind), float(size), float(2 * PI * Hash01(i, j, seed + 209)), age, age > this->Life(i, j) - 30});
+	}
+	return out;
+}
+
+int Woods::Count(Vec2 middle, double radius, bool only_grown) const
+{
+	int n = 0;
+	for (const Tree &t : this->In(middle - Vec2{radius, radius}, middle + Vec2{radius, radius})) n += (t.p - middle).Length() <= radius && (!only_grown || t.age >= GROWN);
+	return n;
+}
+
+int Woods::Plant(Vec2 middle, double radius, TreeKind kind, int thick, const Free &free)
+{
+	int planted = 0;
+	std::map<int, std::shared_ptr<Patch>> open;
+	uint32_t seed = this->map->Choices().seed;
+	for (int j = SpotOf(middle.y - radius); j <= SpotOf(middle.y + radius); j++) for (int i = SpotOf(middle.x - radius); i <= SpotOf(middle.x + radius); i++) {
+		Vec2 p = this->Place(i, j);
+		if ((p - middle).Length() > radius || Hash01(i, j, seed + 211 + uint32_t(this->month) * 16) * 100 >= thick || this->At(i, j).state != 0) continue;
+		if (!this->map->Inside(p.x, p.y) || !free(p)) continue;
+		TreeKind now = kind;
+		if (kind == TreeKind::Mix) {
+			Ground g = this->map->GroundAt(p.x, p.y, this->map->Height(p.x, p.y));
+			g.forest = 1;
+			now = this->Choose(p, g, Hash01(i, j, seed + 212));
+		}
+		auto &patch = open[PatchOf(i, j)];
+		if (!patch) patch = this->Open(PatchOf(i, j));
+		(*patch)[InPatch(i, j)] = {this->month, uint8_t(now), 2};
+		planted++;
+	}
+	for (auto &[id, patch] : open) this->patches[id] = patch;
+	return planted;
+}
+
+int Woods::Fell(Vec2 middle, double radius, int most, bool only_grown)
+{
+	struct Found { double d; int i, j; };
+	std::vector<Found> found;
+	for (int j = SpotOf(middle.y - radius); j <= SpotOf(middle.y + radius); j++) for (int i = SpotOf(middle.x - radius); i <= SpotOf(middle.x + radius); i++) {
+		double d = (this->Place(i, j) - middle).Length();
+		if (d > radius) continue;
+		Own t = this->At(i, j);
+		if (t.state != 0 && (!only_grown || this->month - t.born >= GROWN)) found.push_back({d, i, j});
+	}
+	std::sort(found.begin(), found.end(), [](const Found &a, const Found &b) { return a.d < b.d || (a.d == b.d && (a.j < b.j || (a.j == b.j && a.i < b.i))); });
+	if (int(found.size()) > most) found.resize(size_t(std::max(0, most)));
+	std::map<int, std::shared_ptr<Patch>> open;
+	for (const Found &f : found) {
+		auto &patch = open[PatchOf(f.i, f.j)];
+		if (!patch) patch = this->Open(PatchOf(f.i, f.j));
+		(*patch)[InPatch(f.i, f.j)] = {};
+	}
+	for (auto &[id, patch] : open) this->patches[id] = patch;
+	return int(found.size());
+}
+
+int Woods::Clear(Vec2 low, Vec2 high, const std::function<bool(Vec2)> &gone)
+{
+	int felled = 0;
+	std::map<int, std::shared_ptr<Patch>> open;
+	for (int j = SpotOf(low.y); j <= SpotOf(high.y); j++) for (int i = SpotOf(low.x); i <= SpotOf(high.x); i++) {
+		Vec2 p = this->Place(i, j);
+		if (!gone(p)) continue;
+		/* Also an empty spot: a natural tree could grow there later, through the road. */
+		auto &patch = open[PatchOf(i, j)];
+		if (!patch) patch = this->Open(PatchOf(i, j));
+		Own &t = (*patch)[InPatch(i, j)];
+		felled += t.state != 0;
+		t = {};
+	}
+	for (auto &[id, patch] : open) this->patches[id] = patch;
+	return felled;
+}
+
+void Woods::NextMonth(const Free &free)
+{
+	this->month++;
+	const uint32_t seed = this->map->Choices().seed, now = uint32_t(this->month) * 64;
+	std::vector<std::pair<int, int>> sown; // Spots in other patches.
+	std::vector<int> all;
+	all.reserve(this->patches.size());
+	for (const auto &[id, patch] : this->patches) all.push_back(id);
+	for (int id : all) {
+		PatchPtr old = this->patches[id];
+		std::shared_ptr<Patch> next;
+		auto change = [&](int k) -> Own & { if (!next) next = std::make_shared<Patch>(*old); return (*next)[k]; };
+		int left = id % PATCHES * SIDE, low = id / PATCHES * SIDE;
+		for (int k = 0; k < SIDE * SIDE; k++) if ((*old)[k].state != 0 && this->month - (*old)[k].born > this->Life(left + k % SIDE, low + k / SIDE)) change(k) = {};
+		if (this->spreads) {
+			/* One spot each month: does a seed fall here from a grown tree near by? */
+			int k = int(Hash(id, 1, seed + now) % (SIDE * SIDE)), i = left + k % SIDE, j = low + k / SIDE;
+			if ((*old)[k].state == 0) {
+				int parents = 0;
+				Own parent{};
+				uint32_t best = 0;
+				for (int b = -2; b <= 2; b++) for (int a = -2; a <= 2; a++) {
+					Own t = this->At(i + a, j + b);
+					if (t.state == 0 || this->month - t.born < GROWN) continue;
+					parents++;
+					if (uint32_t luck = Hash(i + a, j + b, seed + now + 1) | 1; luck > best) { best = luck; parent = t; }
+				}
+				Vec2 p = this->Place(i, j);
+				Ground g;
+				/* Woods fill up again. On open land new trees are rare, and woods do not grow without end. */
+				double chance = parents == 0 ? 0 : this->Chance(p, g);
+				if (parents > 0 && chance > 0) chance = std::min(1.0, chance * (0.35 + 0.12 * parents) + (parent.state == 2 && g.farm + g.town + g.sand + g.rock < 0.4 ? 0.10 : 0));
+				if (chance > Hash01(i, j, seed + now + 2) && this->map->Inside(p.x, p.y) && free(p)) change(k) = {this->month, parent.kind, parent.state};
+			}
+			/* Planted woods also sow into the next patch. */
+			k = int(Hash(id, 3, seed + now) % (SIDE * SIDE));
+			if (Own t = (*old)[k]; t.state == 2 && this->month - t.born >= GROWN) {
+				int a = left + k % SIDE + int(Hash(id, 4, seed + now) % 5) - 2, b = low + k / SIDE + int(Hash(id, 5, seed + now) % 5) - 2;
+				if (a >= 0 && b >= 0 && a < SPOTS && b < SPOTS && PatchOf(a, b) != id && !this->patches.contains(PatchOf(a, b)) && Hash01(id, 6, seed + now) < 0.10) sown.push_back({a, b});
+			}
+		}
+		if (next) this->patches[id] = next;
+	}
+	for (auto [i, j] : sown) {
+		Vec2 p = this->Place(i, j);
+		Ground g;
+		if (this->At(i, j).state != 0 || this->Chance(p, g) <= 0 || g.farm + g.town + g.sand + g.rock > 0.4 || !this->map->Inside(p.x, p.y) || !free(p)) continue;
+		g.forest = 1;
+		this->Put(i, j, {this->month, uint8_t(this->Choose(p, g, Hash01(i, j, seed + 212))), 2});
+	}
+}
+
+uint64_t Woods::Digest() const
+{
+	uint64_t h = 1469598103934665603ull;
+	auto add = [&](uint64_t v) { h = (h ^ v) * 1099511628211ull; h ^= h >> 29; };
+	add(uint64_t(this->month));
+	add(this->spreads);
+	for (const auto &[id, patch] : this->patches) { add(uint64_t(id)); for (const Own &t : *patch) if (t.state) { add(uint64_t(int64_t(t.born))); add(t.kind * 4u + t.state); } else add(3); }
+	return h;
+}
+
+/* ---------------------------------------------------------------- Bare earth */
+
+static constexpr int ROW = 2 * REGION_HALF / Scars::CELL;
+
+void Scars::Mark(Vec2 low, Vec2 high, int32_t month, const std::function<bool(Vec2)> &dug)
+{
+	auto cell = [](double metre) { return std::clamp(int(std::floor((metre + REGION_HALF) / CELL)), 0, ROW - 1); };
+	for (int j = cell(low.y); j <= cell(high.y); j++) for (int i = cell(low.x); i <= cell(high.x); i++) {
+		if (dug({(i + 0.5) * CELL - REGION_HALF, (j + 0.5) * CELL - REGION_HALF})) this->cells[j * ROW + i] = month;
+	}
+}
+
+double Scars::At(double x, double y, double month) const
+{
+	if (this->cells.empty()) return 0;
+	double u = (x + REGION_HALF) / CELL - 0.5, v = (y + REGION_HALF) / CELL - 0.5;
+	int i = int(std::floor(u)), j = int(std::floor(v));
+	auto bare = [&](int a, int b) {
+		if (a < 0 || b < 0 || a >= ROW || b >= ROW) return 0.0;
+		auto found = this->cells.find(b * ROW + a);
+		return found == this->cells.end() ? 0.0 : 1 - SmoothStep(1, MONTHS, month - found->second);
+	};
+	return Lerp(Lerp(bare(i, j), bare(i + 1, j), u - i), Lerp(bare(i, j + 1), bare(i + 1, j + 1), u - i), v - j);
+}
+
+void Scars::NextMonth(int32_t month) { std::erase_if(this->cells, [&](const auto &c) { return month - c.second >= MONTHS; }); }
+
+uint64_t Scars::Digest() const
+{
+	uint64_t h = 1469598103934665603ull;
+	for (auto [cell, month] : this->cells) for (uint64_t v : {uint64_t(cell), uint64_t(int64_t(month))}) { h = (h ^ v) * 1099511628211ull; h ^= h >> 29; }
+	return h;
+}
+
+} // namespace rv
