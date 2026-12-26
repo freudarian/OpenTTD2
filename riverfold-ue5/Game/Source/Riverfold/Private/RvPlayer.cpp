@@ -420,7 +420,10 @@ void ARvPlayer::Load(float Delta)
 void ARvPlayer::RunTest(float Delta)
 {
 	const Terrain& Land = World->Land();
-	const Vec2 T = World->Sim().town;
+	Vec2 T = World->Sim().town;
+	/* With -RvStreets=N the test looks at the added houses. */
+	static const bool bStreets = FCString::Strifind(FCommandLine::Get(), TEXT("RvStreets=")) != nullptr;
+	if (bStreets && !bShots) T = {T.x + 544, T.y - 90};
 	auto Set = [&](double X, double Y, double D, double InYaw, double InPitch) {
 		Focus = WantedFocus = FVector(X, Y, 0); Distance = WantedDistance = D; Yaw = WantedYaw = InYaw; Pitch = WantedPitch = InPitch;
 		FocusHeight = FMath::Max(0.0, Land.Height(FMath::Clamp(X, -15990.0, 15990.0), FMath::Clamp(Y, -15990.0, 15990.0)));
@@ -433,7 +436,8 @@ void ARvPlayer::RunTest(float Delta)
 		const FShot Shots[] = {{0, 0, 21000, -90, -50, TEXT("1-region")}, {T.x, T.y, 4200, -70, -28, TEXT("2-valley")}, {T.x, T.y, 620, -55, -36, TEXT("3-town")},
 			{T.x - 120, T.y + 178, 95, 35, -48, TEXT("4-crossing")}, {T.x + 210, T.y + 30, 130, -20, -70, TEXT("5-crossing-from-above")}, {T.x, T.y, 24, 18, -7, TEXT("6-street")},
 			{P.X, P.Y, 34, TrainYaw + 140, -13, TEXT("7-train")}, {8200, -6400, 1500, 30, -16, TEXT("8-hills")}, {-2600, Land.RiverY(-2600) + 260, 160, 12, -24, TEXT("9-shaped-land")}, {T.x, Land.RiverY(T.x) + 40, 240, 10, -9, TEXT("10-river")},
-			{-4900, Land.RiverY(-5000) + 480, 430, -60, -42, TEXT("11-drawn")}, {-4840, Land.RiverY(-5000) + 500, 130, -35, -20, TEXT("12-bridge")}, {-4900, Land.RiverY(-5000) + 600, 520, -60, -42, TEXT("13-preview")}, {-4900, Land.RiverY(-5000) + 600, 520, -60, -42, TEXT("14-wrong")}, {-5064, Land.RiverY(-5000) + 500, 40, -50, -24, TEXT("15-level-crossing")}};
+			{-4900, Land.RiverY(-5000) + 480, 430, -60, -42, TEXT("11-drawn")}, {-4840, Land.RiverY(-5000) + 500, 130, -35, -20, TEXT("12-bridge")}, {-4900, Land.RiverY(-5000) + 600, 520, -60, -42, TEXT("13-preview")}, {-4900, Land.RiverY(-5000) + 600, 520, -60, -42, TEXT("14-wrong")}, {-5064, Land.RiverY(-5000) + 500, 40, -50, -24, TEXT("15-level-crossing")},
+			{T.x + 60, T.y - 6, 26, -160, -14, TEXT("16-houses")}, {T.x + 90, T.y + 12, 60, 60, -30, TEXT("17-gardens")}, {T.x + 575, T.y - 100, 420, -60, -34, TEXT("18-streets")}, {T.x + 418, T.y - 330, 45, 0, -14, TEXT("19-garden-trees")}};
 		const FShot& S = Shots[Shot];
 		if (TestWait == 0 && Shot == 8)
 		{
@@ -441,7 +445,7 @@ void ARvPlayer::RunTest(float Delta)
 			for (int32 i = 0; i < 160; i++) World->Do(MakeSculpt(Brush::Lower, FVector2D(S.X + 60 + i * 0.5, S.Y - 85), 35, 1 / 60.0, 0, 1));
 			for (int32 i = 0; i < 200; i++) World->Do(MakeSculpt(Brush::Flatten, FVector2D(S.X, S.Y), 32, 1 / 60.0, Land.Height(S.X, S.Y) - 6, 1));
 		}
-		if (TestWait == 0 && Shot >= 10)
+		if (TestWait == 0 && Shot >= 10 && Shot < 15)
 		{
 			const FVector2D O(-5000, Land.RiverY(-5000) + 500);
 			if (TestBuilt++ == 0)

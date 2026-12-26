@@ -11,6 +11,7 @@ public class Riverfold : ModuleRules
 		FPSemantics = FPSemanticsMode.Precise;
 		CppCompileWarningSettings.ShadowVariableWarningLevel = WarningLevel.Off;
 		PublicIncludePaths.Add(Path.GetFullPath(Path.Combine(ModuleDirectory, "../../../Sim/include")));
+		PublicIncludePaths.Add(Path.GetFullPath(Path.Combine(ModuleDirectory, "../../../Art/include")));
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "RenderCore", "RHI" });
 	}
 }
