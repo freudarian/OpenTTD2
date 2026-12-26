@@ -40,6 +40,7 @@ namespace rules {
 	constexpr double FACILITY_LENGTH = 72;
 	constexpr double FACILITY_GRADE = 0.011;  ///< Up to here the track stays as it is.
 	constexpr double FACILITY_RADIUS = 250;
+	constexpr double STATION_SPREAD = 12 * 16; ///< Longest side of the box around the platforms of one station.
 	constexpr double CATCHMENT = 200;          ///< From the middle of the platform to the building.
 	constexpr Money STATION_PRICE = 45000;
 	constexpr Money DEPOT_PRICE = 30000;
@@ -140,12 +141,20 @@ struct Facility {
 	uint32_t arrivals = 0; ///< Trains that stopped here.
 	uint32_t town = INVALID_ID; ///< The closest one when it was built. Its council decides here.
 	std::array<StationCargo, CARGO_TYPES> cargo;
+	FacilityID main = INVALID_ID; ///< For one more platform of a station: the first platform, which has the name, the cargo and the orders.
+	std::vector<Vec2> places = {}; ///< Middles of all platforms, at the first platform of a station with several. World keeps this up to date.
+
+	/** Is any platform of this station this close to a place? */
+	bool IsWithin(Vec2 p, double reach) const;
 
 	StationCargo &Cargo(CargoType type) { return this->cargo[static_cast<size_t>(type)]; }
 	const StationCargo &Cargo(CargoType type) const { return this->cargo[static_cast<size_t>(type)]; }
 	uint32_t Waiting() const;
 
-	bool IsStation() const { return this->kind == FacilityKind::Station || this->kind == FacilityKind::BusStop || this->kind == FacilityKind::TruckStop; }
+	/** Is this a station or stop, and not just one more platform of it? */
+	bool IsStation() const { return this->main == INVALID_ID && this->TakesCargo(); }
+	/** Can vehicles load and unload here? Also for the other platforms of a station. */
+	bool TakesCargo() const { return this->kind == FacilityKind::Station || this->kind == FacilityKind::BusStop || this->kind == FacilityKind::TruckStop; }
 	bool IsOnRoad() const { return this->kind == FacilityKind::BusStop || this->kind == FacilityKind::TruckStop || this->kind == FacilityKind::RoadDepot; }
 	/** How far it reaches: four tiles for a railway station and three for a stop, as in OpenTTD. */
 	double Catchment() const { return this->IsOnRoad() ? rules::CATCHMENT * 3 / 4 : rules::CATCHMENT; }
@@ -163,7 +172,9 @@ struct FacilityDraft {
 	SectionID section = INVALID_ID;
 	double middle = 0; ///< Distance along the section or road.
 	int8_t side = 1;
-	uint32_t road = INVALID_ID; ///< For stops and road depots.
+	uint32_t road = INVALID_ID;   ///< For stops and road depots.
+	FacilityID join = INVALID_ID; ///< Station to join. INVALID_ID: one that touches the new platform, if there is any.
+	bool alone = false;           ///< Never join.
 
 	bool operator==(const FacilityDraft &) const = default;
 };

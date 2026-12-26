@@ -81,11 +81,13 @@ struct Road {
 	TownID town = INVALID_ID; ///< Town that built it.
 	RoadNodeID start = INVALID_ID;
 	RoadNodeID end = INVALID_ID;
+	int8_t one_way = 0; ///< 1: only from the start to the end, -1: only the other way, 0: both.
 	std::shared_ptr<const RoadShape> shape;
 	double from = 0; ///< Stations on the shape.
 	double to = 0;
 
 	double Length() const { return this->to - this->from; }
+	bool MayDrive(bool reversed) const { return this->one_way == 0 || (this->one_way < 0) == reversed; }
 	/** Place on the road, with the distance from its start. */
 	TrackPose At(double at) const { return this->shape->alignment.AtStation(this->from + at); }
 	StructureType StructureAt(double at) const { return rf::StructureAt(this->shape->spans, this->from + at); }
@@ -199,7 +201,7 @@ RoadPlan PlanRoad(const World &world, const RoadDraft &draft, CompanyID company 
  * Check a new track against the roads and the buildings of towns. It can cross a road at the same height, or
  * pass above or below it.
  */
-void CheckTrackAgainstTowns(const World &world, TrackPlan &plan);
+void CheckTrackAgainstTowns(const World &world, TrackPlan &plan, CompanyID company);
 
 /** Speed that is comfortable on a road at a curvature, in m/s. */
 double RoadCurveSpeed(double curvature);

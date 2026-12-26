@@ -43,8 +43,10 @@ bool IsValid(MapSize size);
 struct Tree {
 	Vec2 pos;
 	float size = 1;
-	uint8_t kind = 0; ///< 0: willow, 1: broadleaf, 2: poplar, 3: pine, 4: spruce.
+	uint8_t kind = 0; ///< 0: willow, 1: broadleaf, 2: poplar, 3: pine, 4: spruce, 5: palm, 6: rainforest tree, 7: cactus, 8: fruit tree, 9: rubber tree.
 };
+
+constexpr uint8_t TREE_KINDS = 10;
 
 /** Number of a tree: 256 times its block, plus its place in the list of that block. */
 using TreeID = uint32_t;
@@ -115,7 +117,10 @@ struct Field {
 	uint8_t fence = 0;           ///< 0: none, 1: hedge, 2: hedge with a gate, 3: wooden fence, 4: wall, 5: high hedge, 6: rails.
 };
 
-enum class GroundCover : uint8_t { Grass, Rough, Rocks, Field, Wood, Shore, Water };
+enum class GroundCover : uint8_t { Grass, Rough, Rocks, Field, Wood, Shore, Water, Desert };
+
+/** Parts of the sub-tropical climate, like TropicZone in OpenTTD. Other climates are Normal everywhere. */
+enum class LandZone : uint8_t { Normal, Desert, Rainforest };
 
 /** Square of 128 m. Heights are whole millimetres. */
 struct LandBlock {
@@ -201,6 +206,10 @@ public:
 	double SnowLine() const;
 	/** How much snow lies on ground at a height: from 0 to 1. The edge is not a straight line. */
 	double SnowAt(Vec2 p, double height) const;
+
+	LandZone ZoneAt(Vec2 p) const;
+	/** How much of the ground is sand: from 0 to 1. The edge is not a straight line. */
+	double DesertAt(Vec2 p) const;
 
 	/* Rivers run from west to east, about 4 km apart. River 0 is the one of the River Bend. */
 	int FirstRiver() const { return this->first_river; }

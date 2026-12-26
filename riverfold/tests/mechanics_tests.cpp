@@ -311,7 +311,7 @@ TEST(mechanics, models_come_and_go)
 		CHECK(spec.length > spec.bogie_spacing && spec.mass > 0 && spec.price > 0);
 		CHECK(spec.IsEngine() == (spec.power > 0));
 		/* In 1950, with a grain wagon for every train. */
-		CHECK(w.CanBuyModel(kind, 1) == (spec.first_year <= 1950 && spec.HasTrack()));
+		CHECK(w.CanBuyModel(kind, 1) == (spec.first_year <= 1950 && spec.IsSoldIn(Climate::Temperate)));
 	}
 	const Business b = OpenBusiness(w);
 	CHECK(!w.Execute(BuyTrain{b.depot, 1, VehicleKind::Falcon}).Succeeded());
@@ -332,11 +332,11 @@ TEST(mechanics, models_come_and_go)
 	}
 	std::printf("    %zu models were offered first, %zu were for sale\n", offered.size(), sold.size());
 	CHECK(!offered.empty());
-	/* The game is in 1995 now. Four locomotives follow rails that nobody can build yet. */
+	/* The game is in 1995 now. */
 	for (size_t k = 0; k < VEHICLE_KINDS; k++) {
 		const VehicleKind kind = static_cast<VehicleKind>(k);
 		const VehicleSpec &spec = GetVehicleSpec(kind);
-		if (spec.HasTrack() && spec.first_year < 1990) CHECK(sold.contains(kind));
+		if (spec.first_year < 1990) CHECK(sold.contains(kind) == spec.IsSoldIn(Climate::Temperate));
 	}
 	CHECK(w.Model(VehicleKind::Wren).stage == ModelStage::Retired);
 	CHECK(w.CanBuyModel(VehicleKind::Locomotive, 1) && w.CanBuyModel(VehicleKind::CoalWagon, 1));

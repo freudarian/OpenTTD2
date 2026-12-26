@@ -373,6 +373,9 @@ struct SaveAccess {
 		io(v.side);
 		for (bool *b : {&v.lost, &v.turn_back, &v.overtaking, &v.entering}) io(*b);
 		for (uint32_t *n : {&v.door, &v.overtake_ticks, &v.blocked_ticks, &v.wreck_ticks}) io(*n);
+		if (io.version < PLATFORMS_SAVE_VERSION) return;
+		MechanicsAccess::OnTheWay(io, v);
+		io(v.last_stop);
 	}
 
 	static bool IsSane(const World &w, const RoadVehicle &v)
@@ -578,6 +581,23 @@ struct SaveAccess {
 		}
 		felled.resize(io.Count(felled.size()));
 		for (TreeID &t : felled) io(t);
+		if (io.version >= 20) {
+			std::vector<std::pair<TreeID, PlantedTree>> planted(w.planted.begin(), w.planted.end());
+			planted.resize(io.Count(planted.size()));
+			for (auto &[id, p] : planted) {
+				io(id);
+				io(p.tree.pos.x);
+				io(p.tree.pos.z);
+				io(p.tree.size);
+				io(p.tree.kind);
+				io(p.age);
+				if constexpr (std::is_same_v<Tio, Reader>) {
+					const Vec2 at = p.tree.pos;
+					if (id / 256 >= w.locks.size() || !(at.x >= 0 && at.z >= 0 && at.x <= w.terrain.SizeX() && at.z <= w.terrain.SizeZ()) || !(p.tree.size > 0 && p.tree.size < 2) || p.tree.kind >= TREE_KINDS || p.age > PlantedTree::GROWN || id % 256 < w.terrain.GetBlock(id / 256)->trees.size()) return io.Fail();
+					w.planted.emplace(id, p);
+				}
+			}
+		}
 
 		if constexpr (std::is_same_v<Tio, Reader>) {
 			const uint32_t samples = static_cast<uint32_t>(w.terrain.SamplesX()) * static_cast<uint32_t>(w.terrain.SamplesZ());
@@ -598,7 +618,7 @@ struct SaveAccess {
 				w.terrain.SetRaw(changes[i].index, changes[i].after);
 			}
 			for (TreeID t : felled) {
-				if (t / 256 >= w.locks.size() || t % 256 >= w.terrain.GetBlock(t / 256)->trees.size()) return io.Fail();
+				if (!w.planted.contains(t) && (t / 256 >= w.locks.size() || t % 256 >= w.terrain.GetBlock(t / 256)->trees.size())) return io.Fail();
 				w.felled.insert(t);
 			}
 		}
@@ -634,6 +654,7 @@ struct SaveAccess {
 		io(r.end);
 		io(r.from);
 		io(r.to);
+		if (io.version >= 20) io(r.one_way);
 		shape.points.resize(io.Count(shape.points.size()));
 		for (ControlPoint &p : shape.points) {
 			for (double *v : {&p.pos.x, &p.pos.z, &p.height, &p.radius}) io(*v);
@@ -685,6 +706,10 @@ struct SaveAccess {
 			io(t.food);
 			io(t.last_food);
 		}
+		if (io.version >= 18) {
+			io(t.water);
+			io(t.last_water);
+		}
 	}
 
 	template <typename Tio>
@@ -701,6 +726,7 @@ struct SaveAccess {
 		io(h.heading);
 		io(h.height);
 		io(h.built);
+		if (io.version >= 20) io(h.keep);
 	}
 
 	/** Roads and towns. */
@@ -951,6 +977,7 @@ struct SaveAccess {
 			for (auto &[id, f] : w->facilities) f.town = TownNear(*w, f.pos, 1e9);
 		}
 		if (!io.Succeeded() || !IsSane(*w) || !MechanicsAccess::IsSane(*w)) return nullptr;
+		w->UpdatePlaces();
 		w->UpdateNetwork();
 		if (!HasSignals(io)) {
 			for (auto &[id, t] : w->trains) OldTrain(*w, t);

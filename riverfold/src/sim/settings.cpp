@@ -37,6 +37,18 @@ static bool WithSetting(Tsettings &s, SettingID id, Tfunc func)
 		case SettingID::EndYear: return func(s.end_year, 0, 1000000);
 		case SettingID::CostlyNetworks: return func(s.costly_networks, 0, 1);
 		case SettingID::InfiniteMoney: return func(s.infinite_money, 0, 1);
+		case SettingID::TownGrowth: return func(s.town_growth, 0, 4);
+		case SettingID::Councils: return func(s.councils, 0, 3);
+		case SettingID::TownStreets: return func(s.town_streets, 0, 1);
+		case SettingID::TownCrossings: return func(s.town_crossings, 0, 1);
+		case SettingID::CrossCompetitors: return func(s.cross_competitors, 0, 1);
+		case SettingID::FoundTowns: return func(s.found_towns, 0, 2);
+		case SettingID::PlaceHouses: return func(s.place_houses, 0, 2);
+		case SettingID::Bribes: return func(s.bribes, 0, 1);
+		case SettingID::ExclusiveRights: return func(s.exclusive_rights, 0, 1);
+		case SettingID::PayForBuildings: return func(s.pay_for_buildings, 0, 1);
+		case SettingID::PayForRoadWorks: return func(s.pay_for_road_works, 0, 1);
+		case SettingID::DriveLeft: return func(s.drive_left, 0, 1);
 		default: return false;
 	}
 }

@@ -54,7 +54,8 @@ struct PlaceTrain { SectionID section; }; ///< The free test train of Creative m
 struct RemoveTrain { TrainID train; };
 struct SetTrainRunning { TrainID train; bool running; };
 struct BuildFacility { FacilityDraft draft; };
-struct DemolishFacility { FacilityID facility; };
+struct DemolishFacility { FacilityID facility; }; ///< One platform of a station, or a depot.
+struct RenameFacility { FacilityID facility; std::string name; };
 struct BuyTrain { FacilityID depot; uint32_t wagons; VehicleKind engine = VehicleKind::Locomotive; VehicleKind wagon = VehicleKind::GrainWagon; };
 struct SellTrain { TrainID train; };
 struct SetOrders { TrainID train; std::vector<Order> orders; };
@@ -89,6 +90,12 @@ struct SetServiceDays { TrainID train; uint32_t days; };
 struct ReplaceModel { ReplaceRule rule; }; ///< The same model twice ends the rule for it.
 struct SetRenewal { RenewSettings settings; };
 struct BuyRoadVehicle { FacilityID depot; VehicleKind kind = VehicleKind::RobinBus; };
+struct SetRoadDirection { RoadID road; int8_t one_way = 0; }; ///< As Road::one_way.
+struct RenameTown { TownID town; std::string name; };
+struct PlaceHouse { uint8_t type; Vec2 pos; bool keep = false; }; ///< It faces the closest street.
+struct ExpandTown { TownID town; uint32_t amount = 0; }; ///< In Creative mode. 0: more for a bigger town.
+struct DeleteTown { TownID town; };
+struct PlantTrees { Vec2 from, to; uint8_t kind = 255; }; ///< One on each square of 16 m in a box. 255: what suits the place. See Tree::kind.
 struct TurnRoadVehicle { TrainID vehicle; }; ///< Turn around at the next junction.
 /* Trains that share orders also share every change to them. */
 struct InsertOrder { TrainID train; uint32_t index; Order order; }; ///< Before the order with this number, or at the end.
@@ -130,8 +137,8 @@ using Command = std::variant<BuildTrack, TerrainBrush, DemolishTrack, PlaceTrain
 	BuildRoad, DemolishRoad, DemolishHouse, DoTownAction, BuildTown,
 	AcceptPreview, HideModel, RenameModel, BuyVehicles, SellVehicle, MoveVehicle, RenameTrain, SetServiceDays, ReplaceModel, SetRenewal,
 	InsertOrder, DeleteOrder, MoveOrder, ChangeOrder, CopyOrders, CloneTrain, SetTimetable, StartTimetable, MeasureTimetable, ForgetLateness, CreateGroup, ChangeGroup, DeleteGroup, AddToGroup,
-	BuyLand, SellLand, PlaceSign, ChangeSign, MoveSign,
-	BuyRoadVehicle, TurnRoadVehicle>;
+	RenameFacility, BuyLand, SellLand, PlaceSign, ChangeSign, MoveSign,
+	BuyRoadVehicle, TurnRoadVehicle, SetRoadDirection, RenameTown, PlaceHouse, ExpandTown, DeleteTown, PlantTrees>;
 
 namespace rules {
 	constexpr double PLOT_SIZE = 16;       ///< Metres, of each side of the land that companies buy.
@@ -163,6 +170,21 @@ struct CommandResult {
 	bool Succeeded() const { return this->error.empty(); }
 };
 
+/** A tree that somebody planted. It starts small. */
+struct PlantedTree {
+	static constexpr uint8_t GROWN = 6; ///< Months until it is as big as the others, as in OpenTTD.
+
+	Tree tree;
+	uint8_t age = 0; ///< Months, up to GROWN.
+
+	Tree Now() const
+	{
+		Tree now = this->tree;
+		now.size = static_cast<float>(now.size * (0.4 + 0.1 * this->age));
+		return now;
+	}
+};
+
 /** Tracks and buildings on each sample of a block. */
 using LockBlock = std::array<uint8_t, LandBlock::CELLS * LandBlock::CELLS>;
 
@@ -176,6 +198,7 @@ public:
 	std::map<std::pair<int, int>, std::shared_ptr<const LandBlock>> changed;
 	std::map<std::pair<int, int>, std::shared_ptr<const LockBlock>> locks;
 	std::set<TreeID> felled;
+	std::map<TreeID, PlantedTree> planted;
 
 	/* These work for samples outside the map too. */
 	double SampleHeight(int x, int z) const;
@@ -257,6 +280,9 @@ public:
 	TrainID TrainHolding(const std::vector<TrackHold> &track, TrainID except = INVALID_ID) const;
 	bool CanReach(TrainID train, FacilityID facility) const { return this->WayTo(train, facility).has_value(); }
 	/** Metres to a station or depot, with the extra costs for what is on the way. */
+	std::vector<FacilityID> PlatformsOf(FacilityID station) const; ///< The first platform and the others. A depot has only one.
+	/** Can the train reach any of these places without turning, from where it may go now? */
+	bool CanGoOn(TrainID id, const Train &train, const std::vector<FacilityID> &places) const;
 	std::optional<double> WayTo(TrainID train, FacilityID facility) const;
 	TrainID TrainAt(FacilityID facility) const; ///< Train with any part in the station or depot.
 	uint64_t TickCount() const { return this->tick; }
@@ -276,6 +302,8 @@ public:
 	double WaterHeight(Vec2 pos) const { return this->land->WaterAt(pos).value_or(WATER_LEVEL); }
 	bool IsStanding(TreeID tree) const { return !this->felled.contains(tree); }
 	size_t FelledTrees() const { return this->felled.size(); }
+	const std::map<TreeID, PlantedTree> &PlantedTrees() const { return this->planted; } ///< Some may be felled again.
+	Vec2 PlaceOfTree(TreeID tree) const;
 	/** Call a function with the number and the tree for each tree that stands in a block. */
 	template <typename Tfunc>
 	void ForTreesIn(uint32_t block, Tfunc func) const
@@ -283,6 +311,9 @@ public:
 		const std::shared_ptr<const LandBlock> land_block = this->terrain.GetBlock(block);
 		for (uint32_t i = 0; i < land_block->trees.size(); i++) {
 			if (this->IsStanding(block * 256 + i)) func(block * 256 + i, land_block->trees[i]);
+		}
+		for (auto it = this->planted.lower_bound(block * 256); it != this->planted.end() && it->first / 256 == block; ++it) {
+			if (this->IsStanding(it->first)) func(it->first, it->second.Now());
 		}
 	}
 	/** All buildings: first those of the land, then those that were added. A building that is gone lies far outside the map. */
@@ -365,6 +396,7 @@ public:
 
 	/** Does a town only grow when it gets food? Those on the snow do, once they are more than a hamlet. */
 	bool NeedsFood(const Town &town) const;
+	bool NeedsWater(const Town &town) const; ///< The same for water, in the desert.
 	/** House that could make room for a bank at a place, or INVALID_ID. */
 	HouseID FindHouseFor(IndustryKind kind, Vec2 pos) const;
 
@@ -442,6 +474,7 @@ private:
 	std::map<SectionID, TrackSection> sections;
 	uint32_t next_id = 1;
 	std::set<TreeID> felled;
+	std::map<TreeID, PlantedTree> planted; ///< Their numbers come after those of the land.
 	std::map<TrainID, Train> trains;
 	std::map<SignalID, Signal> signals;
 	Network network; ///< Follows from the tracks and signals, so it is not saved.
@@ -512,6 +545,7 @@ private:
 	uint32_t RandomBelow(uint32_t limit) { return static_cast<uint32_t>(uint64_t{this->Random()} * limit >> 32); }
 	uint32_t MoveCargo(CargoType cargo, uint32_t amount, const std::vector<FacilityID> &stations, CargoSource source);
 	void TickRatings();
+	bool CutTreeNear(Vec2 pos);
 	void TickIndustry(Industry &industry, uint32_t index);
 	void TickIndustries();
 	void ChangeBuildingLocks(const Building &building, int change);
@@ -541,7 +575,7 @@ private:
 	void UpdateGrowthRate(Town &town);
 	void UpdateGrowth(Town &town);
 	void ChangeRating(Town &town, CompanyID company, int change, int limit);
-	void BoostRatings(const Town &town, CompanyID company, int amount, int tiles);
+	void ChangeStationRatings(Vec2 pos, CompanyID company, int amount, int tiles);
 	std::vector<FacilityID> StationsOf(const Town &town) const;
 	void TickTowns();
 	void TickHouse(HouseID id);
@@ -577,7 +611,7 @@ private:
 	bool TickBreakdown(Train &train);
 	void ServiceTrain(Carrier &train);
 	bool NeedsService(const Carrier &train) const;
-	void PlanService(TrainID id, Train &train);
+	void PlanService(TrainID id, Train &train, bool only_ahead = false);
 	void EnterDepot(TrainID id, Train &train, FacilityID depot);
 	void TickVehiclesDay();
 	const ReplaceRule *FindRule(const Carrier &train, VehicleKind kind) const;
@@ -602,6 +636,9 @@ private:
 	TrainGroup *OwnGroup(uint32_t id, CompanyID company);
 	void EraseGroup(uint32_t id);
 	void TickTrain(TrainID id, Train &train);
+	void PassStation(TrainID id, Train &train, bool stopped);
+	uint32_t ReservedCargo(const Carrier &train, CargoType cargo) const;
+	void UpdatePlaces();
 	void AddFacility(FacilityID id, const Facility &facility);
 	void RemoveFacility(FacilityID id);
 	void ForgetCompanyInTowns(CompanyID from, CompanyID to);
@@ -609,7 +646,8 @@ private:
 	void LeaveTraffic(TrainID id, const RoadVehicle &v);
 	void TrimRoadVehicle(TrainID id, RoadVehicle &v);
 	void TickCrossings();
-	void WreckRoadVehicle(TrainID id, RoadVehicle &v);
+	void WreckRoadVehicle(TrainID id, RoadVehicle &v, NewsType cause);
+	bool ChaseVehicle(Visitor &ufo);
 	void RemoveRoadVehicle(TrainID id);
 	double RoomAhead(TrainID id, const RoadVehicle &v, double sight, TrainID &leader) const;
 	bool GivesWay(TrainID id, const RoadVehicle &v) const;
@@ -624,7 +662,7 @@ private:
 	CommandResult SendRoadVehicleToDepot(RoadVehicle &v);
 	std::string RoadInUse(const std::map<RoadID, Road> &gone, const std::map<RoadID, Road> &added) const;
 	void FollowRoads(const std::map<RoadID, Road> &gone, const std::map<RoadID, Road> &added);
-	void Arrive(Carrier &train, FacilityID id);
+	void Arrive(Carrier &train, FacilityID platform);
 	bool HandleCargo(Carrier &train);
 	void PayDelivery(Carrier &train);
 	void PutInDepot(Train &train, FacilityID depot);
@@ -654,6 +692,14 @@ private:
 	CommandResult Run(const BuildTown &command, CompanyID company);
 	CommandResult Run(const BuyRoadVehicle &command, CompanyID company);
 	CommandResult Run(const TurnRoadVehicle &command, CompanyID company);
+	CommandResult Run(const SetRoadDirection &command, CompanyID company);
+	CommandResult Run(const RenameTown &command, CompanyID company);
+	CommandResult Run(const PlaceHouse &command, CompanyID company);
+	CommandResult Run(const ExpandTown &command, CompanyID company);
+	CommandResult Run(const DeleteTown &command, CompanyID company);
+	CommandResult Run(const PlantTrees &command, CompanyID company);
+	void GrowTrees();
+	void TouchBlock(uint32_t block);
 	CommandResult Run(const UndoEdit &command, CompanyID company);
 	CommandResult Run(const RedoEdit &command, CompanyID company);
 	CommandResult Run(const BuildIndustry &command, CompanyID company);
@@ -691,6 +737,7 @@ private:
 	CommandResult Run(const ChangeGroup &command, CompanyID company);
 	CommandResult Run(const DeleteGroup &command, CompanyID company);
 	CommandResult Run(const AddToGroup &command, CompanyID company);
+	CommandResult Run(const RenameFacility &command, CompanyID company);
 	CommandResult Run(const BuyLand &command, CompanyID company);
 	CommandResult Run(const SellLand &command, CompanyID company);
 	CommandResult Run(const PlaceSign &command, CompanyID company);

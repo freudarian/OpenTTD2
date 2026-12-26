@@ -103,9 +103,11 @@ Players choose 2, 4, 8, 16 or 32 km for each side. The default is 8 km. OpenTTD 
 - `Land::WaterAt()` gives the height of water. The sea is at `WATER_LEVEL`. Lakes are higher and flat, and rivers go down to the sea.
 - `Land::Towns()`, `Industries()` and `Fields()` tell what is where. `Land::CoverAt()` tells what the ground looks like.
 - `riverfold_map FILE.ppm seed=5 width=8 terrain=3` draws a map as a picture.
-- `MapSettings::climate` chooses the temperate or the arctic climate. In the arctic one, `Land::SnowLine()` is the height above which `snow_percent` of the land has snow, and `Land::SnowAt()` tells how much snow lies at a place. Forests stand above the line and farms below it. Trees of kind 3 (pine) and 4 (spruce) only grow there. `IndustryPlacement` has the chances of each industry for each climate, and `HouseSpec::places` tells where a house can stand.
-- Towns on the snow with more than 90 people only grow in a month after food arrived (`World::NeedsFood`). Whoever delivers cargo to houses must add food to `Town::food`.
-- Gold banks need a house in a town, so `World::FoundTowns` opens them after the towns are built.
+- `MapSettings::climate` chooses the temperate, arctic or sub-tropical climate. In the arctic one, `Land::SnowLine()` is the height above which `snow_percent` of the land has snow, and `Land::SnowAt()` tells how much snow lies at a place. Forests stand above the line and farms below it. Trees of kind 3 (pine) and 4 (spruce) only grow there. `IndustryPlacement` has the chances of each industry for each climate, and `HouseSpec::places` tells where a house can stand.
+- In the sub-tropical climate, `Land::ZoneAt()` tells whether a place is desert, rainforest or neither, and `Land::DesertAt()` how much sand lies there. `desert_percent` of the land is desert: the lowest ground that is about 100 m from water. Rivers keep a green strip. Trees of kinds 5 to 9 only grow there.
+- Towns on the snow with more than 90 people only grow in a month after food arrived. Towns in the desert with more than 60 people need food and water (`World::NeedsFood` and `World::NeedsWater`). Water goes to a water tower.
+- A lumber mill (`IndustrySpec::cuts_trees`) makes wood from the trees around it, and closes some years after the last one. Only companies build it.
+- Gold banks, diamond banks and water towers need a house in a town, so `World::FoundTowns` opens them after the towns are built (`MapPlan::TownIndustries`).
 - `MapPlan::VERSION` must go up when the same settings give another map. The `generation` test has a fingerprint that fails then.
 
 ### River Bend
@@ -142,7 +144,7 @@ The icons in `src/app/icons.cpp` are new drawings, made by the game for the pixe
 
 ## Vehicles
 
-- `vehicle_models.h` has the table of everything that can be bought, and `VehicleModel`: how far a model is in this game, and how reliable. The numbers follow `src/table/engines.h` and `src/engine.cpp` of OpenTTD. The Kestrel and all wagons are always for sale. Electric locomotives wait for overhead wires (`VehicleSpec::HasTrack`).
+- `vehicle_models.h` has the table of everything that can be bought, and `VehicleModel`: how far a model is in this game, and how reliable. The numbers follow `src/table/engines.h` and `src/engine.cpp` of OpenTTD. The Kestrel and all wagons are always for sale. Electric locomotives wait for overhead wires (`VehicleSpec::HasTrack`). Each climate has its own locomotives, and wagons and trucks for the cargo that it has (`VehicleSpec::IsSoldIn`, `ClimatesWith`).
 - `vehicle_life.h` has the rules for one vehicle: ageing, wear, breakdowns and services. Trains and road vehicles share them.
 - A train is changed in a depot, where it also gets its service, renewal and replacement (`World::EnterDepot`). A train that needs a service goes to a depot when it leaves a station, if that is not far out of its way. The later the service is, the further it goes.
 
@@ -151,7 +153,14 @@ The icons in `src/app/icons.cpp` are new drawings, made by the game for the pixe
 - `orders.h` has all kinds of orders. The numbers and rules follow `src/order_cmd.cpp`, `src/timetable_cmd.cpp` and `src/group_cmd.cpp` of OpenTTD. Every train has its own copy of its list. Trains with the same `Train::sharing` get every change at the same time, which `World::SharersOf` takes care of.
 - `World::ProcessOrders` follows conditions, and skips a depot that is not needed. `World::UpdateTimetable` runs at each arrival and departure.
 - Cargo that a train leaves for another one keeps its origin and age. The company is paid at the end. `CargoPacket::earned` is the part that earlier trains count as theirs.
-- Trains do not stop at stations on their way. Orders to pass a certain place, and where to stop along a platform, are not there yet.
+- `Order::via` lets a train pass a station. It only stops there when it has to turn around. With `Order::calls`, it stops at every station of its company on the way. Both follow the flags in `OrderNonStopFlag` of OpenTTD.
+- Not there yet: where to stop along a platform, waypoints without a platform, and changing what a wagon carries.
+
+## Stations
+
+- A platform that touches a station of the same company joins it, up to a box of 192 m. `FacilityDraft` can also name a station to join, or keep a platform alone. Every platform is a `Facility` with its own number. The first one stands for the station: it has the name, the cargo and the orders, and `Facility::main` of the others points to it.
+- When the first platform is demolished, another one takes its number, so orders and cargo stay.
+- A train takes the platform that costs the least to reach, and a free one is cheaper. Cargo first goes to the train that waited longest for a full load (`World::ReservedCargo`).
 
 ## Buses and trucks
 
@@ -161,6 +170,14 @@ The icons in `src/app/icons.cpp` are new drawings, made by the game for the pixe
 - `World::CrossingStates` follows the trains. A crossing closes 10 seconds before a train arrives. A vehicle that stands on it is hit.
 - Houses take passengers, mail, goods and food. Food counts for the town of the station (`Facility::town`), and towns on the snow need it to grow.
 - Bus stops only take passengers, and truck stops everything else. Both sides of the road are served.
+
+A road can be one-way (`Road::one_way`, set with `SetRoadDirection`). Vehicles only turn around against that direction at a dead end. `DriveLeft` moves all traffic to the other side of the road, while there are no vehicles.
+
+## Town tools and settings
+
+`town_commands.cpp` has the names of towns, single houses, growing and removing whole towns in Creative mode, one-way roads and planting trees. What towns and companies may do follows `GameSettings`: the growth speed, the mood of councils, streets and level crossings by towns, founding towns, placing houses, and what companies can ask of a council. The defaults are those of OpenTTD.
+
+Planted trees are in `World::planted`. Their numbers follow those of the trees of the land in the same block, so `ForTreesIn()` and `GroundView::TreesIn()` give both. They are fully grown after six months.
 
 ## Disasters, land and signs
 

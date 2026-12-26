@@ -34,6 +34,12 @@ const CargoSpec &GetCargoSpec(CargoType cargo)
 		{"food", "t of food", "t of food", 16, {5688, {0, 30}}, true, TownEffect::Food, {0.72f, 0.62f, 0.45f}},
 		{"paper", "t of paper", "t of paper", 16, {5461, {7, 60}}, true, TownEffect::None, {0.80f, 0.80f, 0.76f}},
 		{"gold", "bags of gold", "bag of gold", 8, {5802, {10, 40}}, true, TownEffect::None, {0.85f, 0.65f, 0.13f}},
+		{"maize", "t of maize", "t of maize", 16, {4322, {4, 40}}, true, TownEffect::None, {0.80f, 0.62f, 0.16f}},
+		{"fruit", "t of fruit", "t of fruit", 16, {4209, {0, 15}}, true, TownEffect::None, {0.78f, 0.28f, 0.12f}},
+		{"rubber", "thousand litres of rubber", "thousand litres of rubber", 16, {4437, {2, 20}}, true, TownEffect::None, {0.88f, 0.86f, 0.80f}},
+		{"copper ore", "t of copper ore", "t of copper ore", 16, {4892, {12, 255}}, true, TownEffect::None, {0.25f, 0.45f, 0.38f}},
+		{"diamonds", "bags of diamonds", "bag of diamonds", 2, {5802, {10, 255}}, true, TownEffect::None, {0.70f, 0.85f, 0.92f}},
+		{"water", "thousand litres of water", "thousand litres of water", 16, {4664, {20, 80}}, true, TownEffect::Water, {0.25f, 0.50f, 0.75f}},
 	};
 	static_assert(std::size(specs) == CARGO_TYPES);
 	return specs[static_cast<size_t>(cargo)];

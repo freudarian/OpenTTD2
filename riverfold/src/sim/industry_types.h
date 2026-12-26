@@ -25,6 +25,10 @@ enum class IndustryKind : uint8_t {
 	Farm, Mill, CoalMine, PowerStation, Sawmill, Forest, OilRefinery, OilRig, Factory, SteelMill, OilWells, Bank, IronOreMine,
 	/* Only in the arctic climate. */
 	FoodPlant, PaperMill, PrintingWorks, GoldMine, GoldBank, ///< This bank only takes gold.
+	/* Only in the sub-tropical climate. */
+	TropicFarm, FruitPlantation, RubberPlantation, CopperMine, DiamondMine, WaterSupply, TropicFactory, TropicFoodPlant,
+	DiamondBank, WaterTower, ///< These stand in towns.
+	LumberMill, ///< Cuts trees in the rainforest. Only companies build it.
 	End
 };
 
@@ -61,26 +65,40 @@ namespace detail {
 	using enum IndustryKind;
 	using enum IndustryGround;
 	inline constexpr std::array<IndustryPlacement, INDUSTRY_KINDS> INDUSTRY_PLACEMENTS = {{
-		{{9, 9}, {2, 4}, {Factory, FoodPlant, Mill}, Land},      // Farm
-		{{0, 0}, {0, 0}, {Farm, End, End}, Land},               // Mill
-		{{8, 8}, {2, 3}, {PowerStation, End, End}, Land},       // CoalMine
-		{{5, 5}, {2, 2}, {CoalMine, End, End}, Land},           // PowerStation
-		{{5, 0}, {2, 0}, {Forest, End, End}, Land},             // Sawmill
-		{{5, 5}, {3, 4}, {Sawmill, PaperMill, End}, Land},      // Forest
-		{{4, 4}, {2, 2}, {OilRig, End, End}, MapEdge},          // OilRefinery
-		{{0, 0}, {6, 0}, {OilRefinery, End, End}, Sea},         // OilRig
-		{{5, 0}, {2, 0}, {Farm, SteelMill, End}, Land},         // Factory
-		{{5, 0}, {2, 0}, {IronOreMine, Factory, End}, Land},    // SteelMill
-		{{4, 5}, {0, 5}, {OilRefinery, End, End}, Land},        // OilWells
-		{{0, 0}, {7, 0}, {Bank, End, End}, BigTown},            // Bank
-		{{5, 0}, {2, 0}, {SteelMill, End, End}, Land},          // IronOreMine
-		{{0, 3}, {0, 2}, {Farm, End, End}, Land},               // FoodPlant
-		{{0, 5}, {0, 2}, {Forest, PrintingWorks, End}, Land},   // PaperMill
-		{{0, 5}, {0, 2}, {PaperMill, End, End}, Land},          // PrintingWorks
-		{{0, 4}, {0, 3}, {GoldBank, End, End}, Land},           // GoldMine
-		{{0, 6}, {0, 3}, {GoldMine, End, End}, Town},           // GoldBank
+		{{9, 9, 0}, {2, 4, 0}, {Factory, FoodPlant, Mill}, Land},      // Farm
+		{{0, 0, 0}, {0, 0, 0}, {Farm, End, End}, Land},               // Mill
+		{{8, 8, 0}, {2, 3, 0}, {PowerStation, End, End}, Land},       // CoalMine
+		{{5, 5, 0}, {2, 2, 0}, {CoalMine, End, End}, Land},           // PowerStation
+		{{5, 0, 0}, {2, 0, 0}, {Forest, End, End}, Land},             // Sawmill
+		{{5, 5, 0}, {3, 4, 0}, {Sawmill, PaperMill, End}, Land},      // Forest
+		{{4, 4, 4}, {2, 2, 2}, {OilRig, End, End}, MapEdge},          // OilRefinery
+		{{0, 0, 0}, {6, 0, 0}, {OilRefinery, End, End}, Sea},         // OilRig
+		{{5, 0, 0}, {2, 0, 0}, {Farm, SteelMill, End}, Land},         // Factory
+		{{5, 0, 0}, {2, 0, 0}, {IronOreMine, Factory, End}, Land},    // SteelMill
+		{{4, 5, 5}, {0, 5, 3}, {OilRefinery, End, End}, Land},        // OilWells
+		{{0, 0, 0}, {7, 0, 0}, {Bank, End, End}, BigTown},            // Bank
+		{{5, 0, 0}, {2, 0, 0}, {SteelMill, End, End}, Land},          // IronOreMine
+		{{0, 3, 0}, {0, 2, 0}, {Farm, End, End}, Land},               // FoodPlant
+		{{0, 5, 0}, {0, 2, 0}, {Forest, PrintingWorks, End}, Land},   // PaperMill
+		{{0, 5, 0}, {0, 2, 0}, {PaperMill, End, End}, Land},          // PrintingWorks
+		{{0, 4, 0}, {0, 3, 0}, {GoldBank, End, End}, Land},           // GoldMine
+		{{0, 6, 0}, {0, 3, 0}, {GoldMine, End, End}, Town},           // GoldBank
+		{{0, 0, 2}, {0, 0, 1}, {TropicFoodPlant, End, End}, Land},          // TropicFarm
+		{{0, 0, 4}, {0, 0, 2}, {TropicFoodPlant, End, End}, Land},          // FruitPlantation
+		{{0, 0, 4}, {0, 0, 3}, {TropicFactory, End, End}, Land},            // RubberPlantation
+		{{0, 0, 4}, {0, 0, 3}, {TropicFactory, End, End}, Land},            // CopperMine
+		{{0, 0, 4}, {0, 0, 3}, {DiamondBank, End, End}, Land},              // DiamondMine
+		{{0, 0, 4}, {0, 0, 3}, {WaterTower, End, End}, Land},               // WaterSupply
+		{{0, 0, 4}, {0, 0, 2}, {RubberPlantation, CopperMine, LumberMill}, Land}, // TropicFactory
+		{{0, 0, 4}, {0, 0, 2}, {FruitPlantation, TropicFarm, End}, Land},   // TropicFoodPlant
+		{{0, 0, 5}, {0, 0, 3}, {DiamondMine, End, End}, Town},              // DiamondBank
+		{{0, 0, 8}, {0, 0, 4}, {WaterSupply, End, End}, Town},              // WaterTower
+		{{0, 0, 0}, {0, 0, 0}, {TropicFactory, End, End}, Land},            // LumberMill
 	}};
 }
+
+/** Does it have fields around it? */
+constexpr bool HasFields(IndustryKind kind) { return kind == IndustryKind::Farm || kind == IndustryKind::TropicFarm; }
 
 constexpr const IndustryPlacement &GetIndustryPlacement(IndustryKind kind) { return detail::INDUSTRY_PLACEMENTS[static_cast<size_t>(kind)]; }
 

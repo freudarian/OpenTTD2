@@ -132,6 +132,31 @@ TEST(traffic, DrivesBetweenStops)
 	CHECK(w.RoadVehicles().size() == count - 1);
 }
 
+TEST(traffic, PassesAndCallsAtStops)
+{
+	World w(1, GameMode::Creative);
+	Do(w, ChangeSetting{SettingID::Breakdowns, 0});
+	const Line l = BuildLine(w, FacilityKind::TruckStop);
+	const FacilityID middle = Do(w, BuildFacility{{FacilityKind::TruckStop, INVALID_ID, 185, 1, l.road}}).id;
+	REQUIRE(l.depot != INVALID_ID && middle != INVALID_ID);
+	const TrainID truck = BuyOn(w, l, VehicleKind::GrainTruck1);
+	auto arrivals = [&w](FacilityID f) { return w.Facilities().at(f).arrivals; };
+	Order via{middle}, to_first{l.first}, to_second{l.second};
+	via.via = true;
+	Do(w, SetOrders{truck, {to_first, via, to_second, via}});
+	for (int i = 0; i < 8000; i++) w.Tick();
+	std::printf("    passing: %u, %u and %u stops\n", arrivals(l.first), arrivals(middle), arrivals(l.second));
+	CHECK(arrivals(l.first) >= 3 && arrivals(l.second) >= 3 && arrivals(middle) == 0);
+	to_first.calls = to_second.calls = true;
+	Do(w, SetOrders{truck, {to_first, to_second}});
+	const uint32_t before = arrivals(l.first) + arrivals(l.second);
+	for (int i = 0; i < 8000; i++) w.Tick();
+	const uint32_t ends = arrivals(l.first) + arrivals(l.second) - before;
+	std::printf("    calling: %u at the ends, %u in the middle\n", ends, arrivals(middle));
+	CHECK(ends >= 6 && arrivals(middle) + 2 >= ends && arrivals(middle) <= ends + 2);
+	CheckSave(w);
+}
+
 TEST(traffic, FollowsRoadsThatAreCut)
 {
 	World w(1, GameMode::Creative);
@@ -403,4 +428,82 @@ TEST(traffic, FoodForTheMountains)
 		return;
 	}
 	CHECK(false); // No such town.
+}
+
+TEST(traffic, OneWayRoads)
+{
+	World w(1, GameMode::Creative);
+	const Line l = BuildLine(w, FacilityKind::TruckStop);
+	REQUIRE(l.depot != INVALID_ID && l.first != INVALID_ID && l.second != INVALID_ID);
+	const TrainID truck = BuyOn(w, l, VehicleKind::GrainTruck1);
+	for (int i = 0; i < 400; i++) w.Tick();
+	REQUIRE(Get(w, truck).OnRoad());
+	const RoadLane lane = Get(w, truck).lane;
+	const int8_t along = lane.reversed ? -1 : 1;
+	/* Not against the traffic that is there. */
+	CHECK(!w.Execute(SetRoadDirection{lane.road, static_cast<int8_t>(-along)}).Succeeded());
+	REQUIRE(Do(w, SetRoadDirection{lane.road, along}).Succeeded());
+	CHECK(!w.Execute(TurnRoadVehicle{truck}).Succeeded());
+	/* A dead end still lets it out. */
+	uint32_t visits = 0;
+	FacilityID last = INVALID_ID;
+	for (int i = 0; i < 12000; i++) {
+		w.Tick();
+		const FacilityID at = Get(w, truck).at_station;
+		if (at != INVALID_ID && at != last) visits++, last = at;
+	}
+	std::printf("    %u stops on a one-way road without a way back\n", visits);
+	CHECK(visits >= 4);
+	CheckSave(w);
+
+	/* The side of the road can change when all vehicles are gone. */
+	CHECK(!w.Execute(ChangeSetting{SettingID::DriveLeft, 1}).Succeeded());
+	World empty(1, GameMode::Creative);
+	CHECK(Do(empty, ChangeSetting{SettingID::DriveLeft, 1}).Succeeded());
+}
+
+TEST(traffic, TheSmallUfo)
+{
+	World w(1, GameMode::Creative);
+	const Line l = BuildLine(w, FacilityKind::TruckStop);
+	REQUIRE(l.depot != INVALID_ID);
+	const TrainID truck = BuyOn(w, l, VehicleKind::GrainTruck1);
+	for (int i = 0; i < 400; i++) w.Tick();
+	Visitor ufo;
+	ufo.kind = VisitorKind::SmallUfo;
+	ufo.stage = VisitorStage::Attacking;
+	ufo.pos = Get(w, truck).OnRoad() ? w.Roads().Get(Get(w, truck).lane.road)->At(0).pos.Flat() + Vec2{300, 300} : Vec2{300, 300};
+	ufo.height = 200;
+	ufo.target = truck;
+	MechanicsAccess::Visitors(w).emplace(900000, ufo);
+	bool hit = false;
+	for (int i = 0; i < 6000 && !MechanicsAccess::Visitors(w).empty(); i++) {
+		w.Tick();
+		auto it = w.RoadVehicles().find(truck);
+		hit |= it != w.RoadVehicles().end() && it->second.wreck_ticks > 0;
+	}
+	CHECK(hit);
+	CHECK(MechanicsAccess::Visitors(w).empty());
+	CHECK(std::any_of(w.News().begin(), w.News().end(), [](const NewsItem &n) { return n.type == NewsType::UfoHitsVehicle; }));
+	for (int i = 0; i < 4000; i++) w.Tick();
+	CHECK(w.RoadVehicles().empty());
+	CheckSave(w);
+}
+
+TEST(traffic, TrucksForEachClimate)
+{
+	for (Climate climate : {Climate::Temperate, Climate::Arctic, Climate::Tropic}) {
+		MapSettings settings;
+		settings.climate = climate;
+		const World w(1, GameMode::Creative, {4, 4}, settings);
+		/* Each cargo that is there can go by road, and nothing else can. */
+		std::array<bool, CARGO_TYPES> road{};
+		for (size_t i = 0; i < VEHICLE_KINDS; i++) {
+			const VehicleKind kind = static_cast<VehicleKind>(i);
+			if (IsRoadVehicle(kind) && w.CanBuyModel(kind, FIRST_COMPANY)) road[static_cast<size_t>(GetVehicleSpec(kind).cargo)] = true;
+		}
+		for (size_t i = 0; i < CARGO_TYPES; i++) CHECK(road[i] == ((ClimatesWith(static_cast<CargoType>(i)) & ClimateBit(climate)) != 0));
+	}
+	CHECK(IsRoadVehicle(VehicleKind::WaterTruck3) && !IsRoadVehicle(VehicleKind::WaterTanker) && !IsRoadVehicle(VehicleKind::Raven));
+	CHECK(GetVehicleSpec(VehicleKind::GoldTruck1).cargo == CargoType::Gold && GetVehicleSpec(VehicleKind::WaterTruck3).cargo == CargoType::Water);
 }

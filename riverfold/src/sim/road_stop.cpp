@@ -108,7 +108,7 @@ FacilityPlan PlanRoadFacility(const World &world, const FacilityDraft &draft, Co
 
 	if (!depot) {
 		/* The council of the closest town must agree, as in CheckIfAuthorityAllowsNewStation(). */
-		if (const TownID town = TownNear(world, f.pos); town != INVALID_ID && world.Towns().at(town).Rating(company) <= rating::VERY_POOR) return fail("The council of " + world.Towns().at(town).name + " does not want a stop of yours.", "Improve its opinion of you, or build further away.");
+		if (const Town *town = CouncilAgainstStation(world, f.pos, company); town != nullptr) return fail("The council of " + town->name + " does not want a stop of yours.", "Improve its opinion of you, or build further away.");
 		std::string accepts;
 		const uint32_t accepted = world.AcceptedCargo(f);
 		for (size_t i = 0; i < CARGO_TYPES; i++) {
