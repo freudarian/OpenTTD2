@@ -1,4 +1,5 @@
 // Riverfold: checks the pieces and the rules that place them.
+#include "rvart/industry.h"
 #include "rvart/station.h"
 #include <algorithm>
 #include <array>
@@ -40,7 +41,7 @@ static void Pieces()
 		CHECK(bad == 0, "%s has %d corners that are not sound", name.c_str(), bad);
 		CHECK(away == 0, "%s has %d corners that are lit from the wrong side", name.c_str(), away);
 		CHECK(colour == 0, "%s has %d wrong colours", name.c_str(), colour);
-		CHECK(high.z - low.z < 16 && high.x - low.x < 16, "%s is too large", name.c_str());
+		CHECK(i == piece::COOLER || i == piece::HEADFRAME || i == piece::HEAP || (high.z - low.z < 16 && high.x - low.x < 16), "%s is too large", name.c_str());
 		std::printf("%-24s %7zu triangles\n", name.c_str(), s.triangles.size());
 		sizes.push_back(s.triangles.size());
 		all += s.triangles.size();
@@ -156,6 +157,66 @@ static void Trees()
 	}
 }
 
+static void Works()
+{
+	struct Size { Part kind; int count; double width, depth, height; };
+	/* Sizes that the rules ask for. */
+	const std::vector<Size> all[] = {
+		{{Part::Headframe, 1, 9, 9, 24}, {Part::Hall, 1, 26, 14, 10}, {Part::Heap, 2, 18, 18, 7}, {Part::Belt, 1, 24, 3, 9}, {Part::Shed, 2, 10, 7, 5}, {Part::Chimney, 1, 4, 4, 26}},
+		{{Part::Hall, 1, 46, 24, 22}, {Part::Chimney, 2, 6, 6, 60}, {Part::Cooler, 1, 28, 28, 42}, {Part::Heap, 1, 24, 18, 7}, {Part::Belt, 1, 28, 3, 12}, {Part::Office, 1, 14, 9, 8}},
+		{{Part::Barn, 2, 22, 12, 9}, {Part::Office, 1, 12, 9, 7}, {Part::Silo, 2, 6, 6, 13}, {Part::Yard, 1, 18, 14, 0}, {Part::Shed, 1, 10, 7, 4}},
+		{{Part::Hall, 1, 26, 15, 17}, {Part::Silo, 3, 7, 7, 18}, {Part::Chimney, 1, 4, 4, 24}, {Part::Shed, 1, 12, 8, 5}, {Part::Yard, 1, 14, 10, 0}},
+	};
+	for (int style = 0; style < static_cast<int>(Style::End); style++) for (int seed = 0; seed < 40; seed++) {
+		Random r(seed * 31 + style);
+		WorksArt w;
+		w.style = static_cast<Style>(style);
+		w.seed = seed;
+		double x = 0;
+		for (const Size &q : all[style]) for (int n = 0; n < q.count; n++) {
+			const double more = r.In(.9, 1.1), z = r.Around(1), turn = r.In(0, 6);
+			w.parts.push_back({q.kind, {x, 0, z}, turn, q.width, q.depth, q.height * more});
+			x += 60;
+		}
+		const WorksLook a = BuildWorks(w), b = BuildWorks(w);
+		CHECK(a.still.size() == b.still.size() && a.moving.size() == b.moving.size() && a.marks.size() == b.marks.size(), "an industry is not the same the second time");
+		CHECK(!a.moving.empty() && !a.marks.empty(), "an industry has nothing that moves, or no lamps");
+		int smoke = 0;
+		size_t triangles = 0;
+		for (const Mark &m : a.marks) smoke += m.kind == Mark::Kind::Smoke;
+		CHECK(smoke > 0, "an industry has no place for smoke");
+		std::vector<int> found(w.parts.size());
+		auto check = [&](const Placement &p) {
+			triangles += sizes[p.piece];
+			CHECK(p.scale > .5 && p.scale < 1.6 && std::min({p.stretch.x, p.stretch.y, p.stretch.z}) > .45 && std::max({p.stretch.x, p.stretch.y, p.stretch.z}) < 1.7, "%s has the wrong size: %.2f, %.2f %.2f %.2f", PieceAt(p.piece).name.c_str(), p.scale, p.stretch.x, p.stretch.y, p.stretch.z);
+			CHECK(std::abs(Dot(p.frame.x, p.frame.y)) + std::abs(Dot(p.frame.x, p.frame.z)) < 1e-9 && Dot(Cross(p.frame.x, p.frame.y), p.frame.z) > .999, "axes are not square");
+			/* Everything stays close to its own part, and on its height. */
+			const size_t i = static_cast<size_t>(std::clamp(std::lround(p.frame.o.x / 60), 0L, static_cast<long>(w.parts.size()) - 1));
+			found[i]++;
+			const V3 d = p.frame.o - w.parts[i].at;
+			CHECK(d.z > -1.6 && d.z < w.parts[i].height + 9.5, "%s stands at the wrong height", PieceAt(p.piece).name.c_str());
+		};
+		for (const Placement &p : a.still) check(p);
+		for (const Mover &m : a.moving) {
+			check(m.part);
+			for (double run : {0.0, 7.3, 1e5}) CHECK(Finite(MovedAt(m, run).o) && Len(MovedAt(m, run).o - m.part.frame.o) <= m.range + 1e-6, "%s runs away", PieceAt(m.part.piece).name.c_str());
+		}
+		for (size_t i = 0; i < found.size(); i++) CHECK(found[i] > 0, "part %zu has no pieces", i);
+		if (seed == 0) std::printf("Industry %d in Works: %zu still and %zu moving instances, %zu triangles when all are drawn in full\n", style, a.still.size(), a.moving.size(), triangles);
+	}
+	FieldArt field;
+	const V3 corners[] = {{-46, -34, 0}, {40, -38, 0}, {50, 30, 0}, {-41, 36, 0}};
+	for (int k = 0; k < 4; k++) field.corner[k] = corners[k];
+	field.ground = [](double x, double y) { return x * .05 + std::sin(y * .1); };
+	for (int crop = 0; crop < 5; crop++) {
+		field.crop = static_cast<Crop>(crop);
+		const std::vector<Placement> all_crops = BuildField(field);
+		CHECK(all_crops.size() > 200 && all_crops.size() < 1000, "a field has %zu pieces", all_crops.size());
+		for (const Placement &p : all_crops) CHECK(std::abs(p.frame.o.z - field.ground(p.frame.o.x, p.frame.o.y)) < .1, "a crop floats");
+	}
+	CHECK(BuildHedges(field).size() > 100, "a field has no hedge");
+}
+
 int main()
 {
 	Pieces();
@@ -164,6 +225,7 @@ int main()
 	Street();
 	Platforms();
 	Trees();
+	Works();
 	std::printf(failed == 0 ? "All good\n" : "%d checks failed\n", failed);
 	return failed != 0;
 }

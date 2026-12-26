@@ -355,7 +355,8 @@ void TilePlane(Shape &s, V3 a, V3 b, V3 c, V3 d, Cover cover, Random &r)
 	f.z = Norm((d - a) - f.y * Dot(d - a, f.y));
 	f.x = Cross(f.y, f.z);
 	const double width = Len(b - a), high = Dot(d - a, f.z), left = Dot(d - a, f.y), right = Dot(c - a, f.y);
-	const Placed placed(s, f);
+	const Frame whole{s.at.At(f.o), s.at.Way(f.x), s.at.Way(f.y), s.at.Way(f.z)};
+	const Placed placed(s, whole);
 	/* Boards below the tiles, in parts, so that they can sag with the ridge. */
 	constexpr int PARTS = 8;
 	for (int i = 0; i < PARTS; i++) {

@@ -1,0 +1,87 @@
+// Riverfold: industries put together from pieces. Only how they look: the rules say which part stands where, and how busy it is.
+#pragma once
+#include "street.h"
+
+namespace rv::art {
+
+/* ---- Sizes that the pieces and the rules share. ---- */
+
+constexpr double BAY_WIDE = 4, STOREY = 3.2;             ///< Of a part of a wall. The rules stretch it a little, so that each hall gets whole bays.
+constexpr double SPAN_SMALL = 8.5, SPAN_LARGE = 13;      ///< Widths of roofs.
+constexpr double WORKS_PITCH = .62;
+constexpr double STACK_HIGH = 4, STACK_RADIUS = 2, STACK_THIN = .965; ///< A ring of a chimney, and how much thinner each one is than that below.
+constexpr double HEADFRAME_HIGH = 24, COOLER_HIGH = 42, SILO_HIGH = 3, CROP_WIDE = 4;
+
+/** Parts, in the order of rv::PartKind. */
+enum class Part : uint8_t { Hall, Shed, Office, Barn, Silo, Tank, Chimney, Cooler, Headframe, Pump, Crane, Belt, Windmill, Tower, Yard, Heap, Pond, Pier, End };
+/** How the buildings look. The game chooses one for each kind of industry. */
+enum class Style : uint8_t {
+	Mine,  ///< Red bricks and slate.
+	Power, ///< Dark red bricks with high windows.
+	Farm,  ///< Painted boards and red tiles.
+	Mill,  ///< Pale bricks and red tiles.
+	End
+};
+
+struct WorksPart {
+	Part kind = Part::Hall;
+	V3 at;           ///< Middle of its floor.
+	double turn = 0;
+	double width = 20, depth = 10, height = 8;
+};
+struct WorksArt {
+	Style style = Style::Mine;
+	std::vector<WorksPart> parts;
+	uint64_t seed = 0;
+	V3 goods = Rgb(0x2A2B2E); ///< Colour of what lies on its heaps and belts.
+};
+
+/* ---- What comes out. ---- */
+
+/** Something that moves. Each one keeps still until its industry wakes. */
+struct Mover {
+	enum class Way : uint8_t {
+		Turn,  ///< Around the x axis of its frame. `speed` in radians for each second.
+		Slide, ///< Along the y axis, from its place over `range` metres, and then again from the start. `speed` in metres for each second.
+		Lift,  ///< Up along z over `range` metres and down again.
+		Shuttle, ///< The same along y.
+		Sway,  ///< To both sides around the y axis, over `range` radians. `speed` in swings for each second.
+	} way = Way::Turn;
+	Placement part;
+	double speed = 1, range = 0, phase = 0;
+	int least = 0; ///< It is only there when the industry is at least this busy, 0 to 100.
+};
+/** Where a mover is. `run` is the time that its industry has worked: add `seconds * life / 100` to it in each frame. */
+Frame MovedAt(const Mover &mover, double run);
+
+/** Place for something that the engine makes. */
+struct Mark {
+	enum class Kind : uint8_t { Smoke, Steam, Dust, Lamp } kind = Kind::Smoke;
+	V3 at;
+	double size = 1; ///< Radius of the opening, or how far a lamp reaches.
+};
+
+struct WorksLook {
+	std::vector<Placement> still;
+	std::vector<Mover> moving;
+	std::vector<Mark> marks;
+};
+/** Pieces, moving parts and marks of an industry. It always gives the same for the same industry, and is safe on any thread. */
+WorksLook BuildWorks(const WorksArt &works);
+
+/** How a field looks, in the order of rv::FieldLook. */
+enum class Crop : uint8_t { Ploughed, Green, Ripe, Harvested, Meadow };
+struct FieldArt {
+	V3 corner[4];     ///< Counterclockwise seen from above. Only x and y count.
+	Crop crop = Crop::Green;
+	uint64_t seed = 0;
+	std::function<double(double x, double y)> ground; ///< Height of the land. Empty when it is flat.
+};
+std::vector<Placement> BuildField(const FieldArt &field);
+/** Hedges and trees around a field. They stay when the crop changes. */
+std::vector<Placement> BuildHedges(const FieldArt &field);
+
+/** The first four industries, to look at and to measure: 0 coal mine, 1 power station, 2 farm with fields and 3 mill. `run` is the time that it has worked, or less than 0 when it is asleep. */
+std::vector<Placement> SampleWorks(int which, double run);
+
+} // namespace rv::art

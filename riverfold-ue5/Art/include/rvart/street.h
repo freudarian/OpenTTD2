@@ -49,6 +49,15 @@ namespace piece {
 		BEECH, PALM, ACACIA, CACTUS, JUNGLE, LOLLY, CONE,  ///< Trees for the other climates.
 		SPRUCE_SNOW, PINE_SNOW, BIRCH_SNOW, WILLOW_SNOW, HAZEL_SNOW,
 		BARE, BARE_SPRUCE,                                 ///< Trees in their last years.
+		BRICK_BLANK, BRICK_WINDOW, BRICK_DOOR, BRICK_TALL, BRICK_GATE, BRICK_CORNER, BRICK_GABLE_SMALL, BRICK_GABLE_LARGE, ///< Industry. See industry.h for all below.
+		WOOD_BLANK, WOOD_WINDOW, WOOD_DOOR, WOOD_GATE, WOOD_CORNER, WOOD_GABLE_SMALL, WOOD_GABLE_LARGE,
+		WORKS_ROOF,                                        ///< Small with tiles, small with slates, and the same for large.
+		CORNICE = WORKS_ROOF + 4, MONITOR, MONITOR_END, WORKS_FOOT,
+		STACK_FOOT, STACK, STACK_TOP, COOLER, HEADFRAME, WINDING_WHEEL,
+		CONVEYOR, TRESTLE, CONVEYOR_HEAD, BELT_GOODS, HEAP, SILO, SILO_TOP, HOIST, WIND_PUMP, WIND_WHEEL,
+		PAVING, RAILS, TUB_COAL, SACKS, SACK, HAY, TROUGH, FENCE, CART,
+		COW, COW_HEAD, COW_TAIL, COW_LYING, HEN,
+		CROP_GREEN, CROP_RIPE, STUBBLE, FURROWS, STOOK, SCARECROW,
 		COUNT
 	};
 }
@@ -103,6 +112,7 @@ struct Placement {
 	Frame frame;           ///< Its axes always stand square to each other.
 	double scale = 1;
 	V3 tint{1, 1, 1};      ///< For paint that is tinted.
+	V3 stretch{1, 1, 1};   ///< Along each of its own axes, on top of the scale. Only industries use it.
 };
 
 struct Site {

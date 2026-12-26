@@ -163,12 +163,18 @@ Piece PieceAt(int i)
 		"Sign_Baker", "Sign_Cafe", "Sign_Florist", "Sign_Books", "Chimney_Two", "Chimney_Wide", "Chimney_One", "Vane", "Step", "Ivy", "Pickets", "Gate", "Hedge", "Bush", "Flowers", "Bench", "Barrel", "Pots", "Logs", "Crates", "Bicycle", "Laundry", "StreetLamp", "Tree_Oak", "Tree_Birch", "Tree_Spruce", "Tree_Pine", "Tree_Poplar", "Tree_Willow", "Tree_Apple", "Plant_Hazel", "Plant_Gorse", "Plant_Fern", "Plant_Reeds", "Plant_Grass", "Plant_Meadow", "Rock_Boulder", "Rock_Group", "Rock_Ledge", "Stump",
 		"Platform_Edge", "Canopy", "Canopy_End", "Canopy_Posts", "CanopySlim", "CanopySlim_End", "CanopySlim_Posts", "Platform_Lamp", "Clock", "Clock_Hour", "Clock_Minute", "Clock_Wall", "NameBoard", "NameSign", "Timetable", "Platform_Bench", "Tub", "Luggage", "Bin", "Stairs", "Footbridge",
 		"Tree_Beech", "Tree_Palm", "Tree_Acacia", "Tree_Cactus", "Tree_Jungle", "Tree_Lolly", "Tree_Cone", "Tree_Spruce_Snow", "Tree_Pine_Snow", "Tree_Birch_Snow", "Tree_Willow_Snow", "Plant_Hazel_Snow", "Tree_Bare", "Tree_Bare_Spruce",
+		"Works_Brick_Blank", "Works_Brick_Window", "Works_Brick_Door", "Works_Brick_Tall", "Works_Brick_Gate", "Works_Brick_Corner", "Works_Brick_Gable_Small", "Works_Brick_Gable_Large",
+		"Works_Wood_Blank", "Works_Wood_Window", "Works_Wood_Door", "Works_Wood_Gate", "Works_Wood_Corner", "Works_Wood_Gable_Small", "Works_Wood_Gable_Large",
+		"Works_Roof_Small_Pantile", "Works_Roof_Small_Slate", "Works_Roof_Large_Pantile", "Works_Roof_Large_Slate", "Works_Cornice", "Works_Monitor", "Works_Monitor_End", "Works_Foot",
+		"Stack_Foot", "Stack", "Stack_Top", "Cooler", "Headframe", "Headframe_Wheel", "Conveyor", "Conveyor_Trestle", "Conveyor_Head", "Conveyor_Goods", "Heap", "Silo", "Silo_Top", "Hoist", "WindPump", "WindPump_Wheel",
+		"Paving", "Rails", "Tub_Coal", "Sacks", "Sack", "Hay", "Trough", "Fence", "Cart", "Cow", "Cow_Head", "Cow_Tail", "Cow_Lying", "Hen",
+		"Crop_Green", "Crop_Ripe", "Crop_Stubble", "Crop_Furrows", "Stook", "Scarecrow",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) return {std::string("Wall_") + BODY[i / FINISHES] + "_" + FINISH[i % FINISHES]};
 	if (i < piece::FEET) return {std::string("Roof_") + BODY[(i - piece::ROOFS) / COVERS] + "_" + COVER[(i - piece::ROOFS) % COVERS]};
 	if (i < piece::WINDOW) return {std::string("Foot_") + BODY[i - piece::FEET]};
-	const bool leaves = i == piece::IVY || i == piece::HEDGE || i == piece::BUSH || i == piece::FLOWERS || i == piece::FLOWER_BOX || i == piece::POTS || (i >= piece::OAK && i < piece::BOULDER) || i == piece::TUB || (i >= piece::BEECH && i < piece::BARE && i != piece::CACTUS && i != piece::LOLLY && i != piece::CONE);
+	const bool leaves = i == piece::IVY || i == piece::HEDGE || i == piece::BUSH || i == piece::FLOWERS || i == piece::FLOWER_BOX || i == piece::POTS || (i >= piece::OAK && i < piece::BOULDER) || i == piece::TUB || (i >= piece::BEECH && i < piece::BARE && i != piece::CACTUS && i != piece::LOLLY && i != piece::CONE) || i == piece::HAY || i == piece::CART || i == piece::BELT_GOODS || (i >= piece::CROP_GREEN && i <= piece::STOOK);
 	return {OTHER[i - piece::WINDOW], leaves};
 }
 
@@ -201,7 +207,11 @@ int DetailOf(int i)
 {
 	if (i < piece::WINDOW) return 0;
 	if (i == piece::DORMER || (i >= piece::CHIMNEY && i < piece::VANE) || (i >= piece::OAK && i < piece::HAZEL)) return 1;
-	if ((i >= piece::CANOPY && i <= piece::CANOPY_SLIM_POSTS) || i == piece::STAIRS || i == piece::FOOTBRIDGE || i >= piece::BEECH) return 1;
+	if ((i >= piece::CANOPY && i <= piece::CANOPY_SLIM_POSTS) || i == piece::STAIRS || i == piece::FOOTBRIDGE || (i >= piece::BEECH && i < piece::BRICK_BLANK)) return 1;
+	if (i >= piece::CROP_GREEN && i <= piece::FURROWS) return 1;
+	if (i >= piece::COW || (i >= piece::PAVING && i <= piece::CART)) return 3;
+	if (i == piece::CORNICE || i == piece::WORKS_FOOT || i == piece::RAILS) return 2;
+	if (i >= piece::BRICK_BLANK) return i < piece::STACK_FOOT ? 0 : 1;
 	if (i < piece::PICKETS || i == piece::HEDGE || i == piece::STREET_LAMP || i == piece::HAZEL || i == piece::GORSE || (i >= piece::BOULDER && i < piece::STUMP) || i == piece::EDGE || i == piece::PLATFORM_LAMP) return 2;
 	return 3;
 }

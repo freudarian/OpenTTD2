@@ -54,6 +54,10 @@ void MakeFarTree(Shape &s, int index); ///< Trees of the other climates, with sn
 /** Trunk with a wide foot and roots. */
 void Trunk(Shape &s, std::span<const V3> path, double r0, double r1, int roots, const Paint &bark, Random &r);
 
+void MakeWorksWall(Shape &s, int index);  ///< Walls and roofs of industries.
+void MakeWorksPart(Shape &s, int index);  ///< Chimneys, towers and belts.
+void MakeWorksYard(Shape &s, int index);  ///< Things in yards, animals and crops.
+
 struct Lobe { V3 c, r; }; ///< Round part of a crown.
 struct Leafage {
 	Paint shade, leaf, sun;

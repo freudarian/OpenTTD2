@@ -2,22 +2,22 @@
 
 Houses, gardens and trees made by code, in C++20 without Unreal. Everything here is written new for this folder. No code, lists or textures come from OpenTTD, from the older `riverfold/` folder or from another game.
 
-- **Pieces.** `MakePiece(index)` makes one of the 136 models: walls, a roof and a foot for each of five houses and a station, and separate windows, doors, chimneys, flower boxes, fences and so on, 14 kinds of trees, six wild plants, three kinds of rocks and a stump. 21 are for platforms, see [STATIONS.md](STATIONS.md). Walls come in four finishes and roofs in two.
+- **Pieces.** `MakePiece(index)` makes one of the 195 models: walls, a roof and a foot for each of five houses and a station, and separate windows, doors, chimneys, flower boxes, fences and so on, 14 kinds of trees, six wild plants, three kinds of rocks and a stump. 21 are for platforms, see [STATIONS.md](STATIONS.md), and 59 for industries, see [INDUSTRIES.md](INDUSTRIES.md). Walls come in four finishes and roofs in two.
 - **Rules.** `BuildHouse(site)` picks and places pieces, so that each house looks different. It takes the land into account: the foot reaches 3 m down, the door gets as many steps as it needs, and fences follow the ground. The same site and seed always give the same house.
 
 These rules are part of the picture. Nothing in the game may depend on them.
 
 | File | Used by |
 | --- | --- |
-| `src/shape.cpp`, `src/plans.cpp`, `src/compose.cpp`, `src/platform.cpp` | The game and the editor |
-| `src/bodies.cpp`, `src/fittings.cpp`, `src/garden.cpp`, `src/trees.cpp`, `src/nature.cpp`, `src/far_trees.cpp`, `src/station.cpp`, `src/pieces.cpp` | Only the editor, to make the meshes |
+| `src/shape.cpp`, `src/plans.cpp`, `src/compose.cpp`, `src/platform.cpp`, `src/industry.cpp` | The game and the editor |
+| `src/bodies.cpp`, `src/fittings.cpp`, `src/garden.cpp`, `src/trees.cpp`, `src/nature.cpp`, `src/far_trees.cpp`, `src/station.cpp`, `src/works_walls.cpp`, `src/works_parts.cpp`, `src/works_yard.cpp`, `src/pieces.cpp` | Only the editor, to make the meshes |
 | `tools/`, `tests/` | Only here |
 
 ## Test and look
 
 ```
 cmake -S Art -B build-art && cmake --build build-art -j && ctest --test-dir build-art
-build-art/rvart_export street.bin 5 7        # houses on each side, seed. 0 houses gives wild land, -1 a station, -2 all trees
+build-art/rvart_export street.bin 5 7        # houses on each side, seed. 0 houses gives wild land, -1 a station, -2 all trees, -3 to -6 an industry
 python Art/tools/preview.py street.bin out.png  6.5 -9 8.5  -4 15 2.2  28  1600 900 40   # needs the bpy module
 ```
 
@@ -34,7 +34,7 @@ For each index from 0 to `piece::COUNT - 1`, make the mesh `SM_` + `PieceAt(i).n
 - `M_Art`: colour = vertex colour, times the colour of the instance where `x` is 1. That colour is linear and comes from three floats of custom data for each instance. Metallic is 1 for `Surface::Metal`. `Surface::Lamp` is for lights at night, later. No textures and no transparency. If there is time left over, add fine grain by surface.
 - Triangles of `Surface::Leaf` are flat leaves with one side. Add them twice, the second time turned around with the same normals, and with `bLoose`, as `FShape::Crown` does.
 - `MakeMesh(..., PieceAt(i).leaves)` for the setting of the distance field.
-- Nanite on. All pieces together have about 2.2 million triangles.
+- Nanite on. All pieces together have about 2.6 million triangles.
 
 ### In the game
 
@@ -50,7 +50,7 @@ site.ground = ...;               // Height at x, y of the frame, minus frame.o.z
 for (const rv::art::Placement &p : rv::art::BuildHouse(site)) { ... }
 ```
 
-Each `Placement` becomes one instance of the mesh of `p.piece`. Its matrix has the axes `p.frame.x`, `y` and `z` times `p.scale`, and the origin `p.frame.o` in centimetres. `p.tint` goes into the custom data. `BuildHouse` can run on a worker thread. Without `site.ground` the land counts as flat.
+Each `Placement` becomes one instance of the mesh of `p.piece`. Its matrix has the axes `p.frame.x`, `y` and `z` times `p.scale` and `p.stretch`, and the origin `p.frame.o` in centimetres. `p.tint` goes into the custom data. `BuildHouse` can run on a worker thread. Without `site.ground` the land counts as flat.
 
 Use one instanced component for each piece in each patch of land. A house has about 70 instances. `DetailOf(piece)` says what can be left out far away. To start with, show 3 up to 300 m, 2 up to 1,200 m, and 0 and 1 always. These distances are guesses, to be measured.
 
