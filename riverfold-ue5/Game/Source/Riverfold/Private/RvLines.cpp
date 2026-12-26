@@ -1,0 +1,207 @@
+#include "RvLines.h"
+
+using namespace rv;
+
+/** Collects points of flat strips. */
+struct FStrip
+{
+	FRvMesh M;
+	FVector Origin;
+	uint32 Add(const FVector& P, const FVector3f& Normal, double U, double V, FColor Colour = FColor::White)
+	{
+		const FVector3f Q(P - Origin);
+		M.Positions.Add(Q); M.Normals.Add(Normal); M.UVs.Add(FVector2f(U, V)); M.Colours.Add(Colour); M.Box += Q;
+		return M.Positions.Num() - 1;
+	}
+	/** Seen from the side of the normal, for points that turn from x to y. */
+	void Quad(uint32 A, uint32 B, uint32 C, uint32 D) { M.Indices.Append({A, C, B, A, D, C}); }
+	TSharedPtr<FRvGpuMesh> Make() const { return M.Indices.Num() ? FRvGpuMesh::Make(M, nullptr) : nullptr; }
+};
+
+static TSharedPtr<FRvGpuMesh> FromSurface(const Surface& S, const FVector& Origin)
+{
+	if (S.indices.empty()) return nullptr;
+	FRvMesh M;
+	for (const Vertex& V : S.vertices)
+	{
+		const FVector3f Q(Cm(V.p) - Origin);
+		M.Positions.Add(Q); M.Normals.Add(FVector3f::ZeroVector); M.UVs.Add(FVector2f(V.u, V.v)); M.Colours.Add(FColor::White); M.Box += Q;
+	}
+	for (size_t i = 0; i < S.indices.size(); i += 3)
+	{
+		const uint32 A = S.indices[i], B = S.indices[i + 1], C = S.indices[i + 2];
+		M.Indices.Append({A, C, B});
+		const FVector3f N = FVector3f::CrossProduct(M.Positions[B] - M.Positions[A], M.Positions[C] - M.Positions[A]);
+		M.Normals[A] += N; M.Normals[B] += N; M.Normals[C] += N;
+	}
+	for (FVector3f& N : M.Normals) N = N.GetSafeNormal(1e-8f, FVector3f(0, 0, 1));
+	return FRvGpuMesh::Make(M, nullptr);
+}
+
+static FRotator Along(Vec2 D) { return FRotator(0, FMath::RadiansToDegrees(FMath::Atan2(D.y, D.x)), 0); }
+
+static void AddTrack(const Edge& E, bool bOpenA, bool bOpenB, FStrip& Bed, FStrip& Rails, TArray<FTransform>& Sleepers)
+{
+	const int32 Count = int32(E.line.size());
+	const FVector3f Up(0, 0, 1);
+	for (int32 i = 0; i < Count; i++)
+	{
+		const double S = i * E.Spacing();
+		const FVector P(E.line[i].x * 100, E.line[i].y * 100, E.z[i] * 100);
+		const Vec2 D = E.path.Direction(S);
+		const FVector Left(-D.y, D.x, 0);
+		const FVector3f L(Left);
+		/* The bed: slope, top, slope. On a bridge the sides are walls. */
+		const bool bHigh = E.bridge[i] != 0;
+		const double Foot = bHigh ? 215 : 330, Deep = bHigh ? 150 : 75;
+		const FVector3f SideR = bHigh ? -L : (Up - L).GetUnsafeNormal(), SideL = bHigh ? L : (Up + L).GetUnsafeNormal();
+		const uint32 B = Bed.Add(P - Left * Foot - FVector(0, 0, Deep), SideR, -3.3, S);
+		Bed.Add(P - Left * 210 - FVector(0, 0, 12), SideR, -2.1, S);
+		Bed.Add(P - Left * 210 - FVector(0, 0, 12), Up, -2.1, S);
+		Bed.Add(P + Left * 210 - FVector(0, 0, 12), Up, 2.1, S);
+		Bed.Add(P + Left * 210 - FVector(0, 0, 12), SideL, 2.1, S);
+		Bed.Add(P + Left * Foot - FVector(0, 0, Deep), SideL, 3.3, S);
+		Bed.Add(P + Left * Foot - FVector(0, 0, Deep), -Up, 3.3, S);
+		Bed.Add(P - Left * Foot - FVector(0, 0, Deep), -Up, -3.3, S);
+		if (i > 0) for (uint32 k : {0u, 2u, 4u, 6u}) Bed.Quad(B + k - 8, B + k, B + k + 1, B + k - 7);
+		const bool bFirst = i == 0 && bOpenA, bLast = i == Count - 1 && bOpenB;
+		if (bFirst || bLast)
+		{
+			const FVector3f N = FVector3f(D.x, D.y, 0) * (bLast ? 1.f : -1.f);
+			const uint32 C = Bed.Add(P - Left * Foot - FVector(0, 0, Deep), N, -3.3, S);
+			Bed.Add(P + Left * Foot - FVector(0, 0, Deep), N, 3.3, S);
+			Bed.Add(P + Left * 210 - FVector(0, 0, 12), N, 2.1, S);
+			Bed.Add(P - Left * 210 - FVector(0, 0, 12), N, -2.1, S);
+			if (bLast) Bed.Quad(C, C + 1, C + 2, C + 3); else Bed.Quad(C + 3, C + 2, C + 1, C);
+		}
+		for (int32 Side = -1; Side <= 1; Side += 2)
+		{
+			const FVector C = P + Left * (Side * 75.0);
+			const double Top = RAIL_TOP * 100;
+			const uint32 Q = Rails.Add(C - Left * 4 - FVector(0, 0, 2), -L, 0, S);
+			Rails.Add(C - Left * 4 + FVector(0, 0, Top), -L, 0, S);
+			Rails.Add(C - Left * 4 + FVector(0, 0, Top), Up, 1, S);
+			Rails.Add(C + Left * 4 + FVector(0, 0, Top), Up, 1, S);
+			Rails.Add(C + Left * 4 + FVector(0, 0, Top), L, 0, S);
+			Rails.Add(C + Left * 4 - FVector(0, 0, 2), L, 0, S);
+			if (i > 0) for (uint32 k : {0u, 2u, 4u}) Rails.Quad(Q + k - 12, Q + k, Q + k + 1, Q + k - 11);
+		}
+	}
+	const int32 Rows = FMath::Max(1, FMath::RoundToInt(E.Length() / 0.65));
+	for (int32 i = 0; i < Rows; i++)
+	{
+		const double S = (i + 0.5) * E.Length() / Rows;
+		Sleepers.Add(FTransform(Along(E.path.Direction(S)), Cm(E.At(S))));
+	}
+}
+
+/** Pillars below a bridge, but never on a road or a track that runs under it. */
+static void AddPiers(const Terrain& Land, const Network& Net, const Edge& E, TArray<FTransform>& Piers)
+{
+	const bool bRoad = E.kind == Kind::Road;
+	const int32 Count = FMath::Max(1, FMath::RoundToInt(E.Length() / 24));
+	for (int32 i = 0; i < Count; i++)
+	{
+		for (double Shift : {0.0, 5.0, -5.0, 9.0, -9.0})
+		{
+			const double S = (i + 0.5) * E.Length() / Count + Shift;
+			if (S < 1 || S > E.Length() - 1 || !E.OnBridge(S)) continue;
+			const Vec3 P = E.At(S);
+			const double Ground = Land.Height(P.x, P.y), High = P.z - 1.4 - Ground;
+			if (High < 1) break;
+			bool bFree = true;
+			for (uint32_t Id : Net.Near(P.x - 12, P.y - 12, P.x + 12, P.y + 12))
+			{
+				const Edge& Other = *Net.GetEdge(Id);
+				if (Id == E.id) continue;
+				const double Room = RulesOf(Other.kind).side + (bRoad ? 5.5 : 2.5);
+				for (size_t k = 0; k < Other.line.size() && bFree; k++) bFree = Other.z[k] > P.z - 1 || (Other.line[k] - P.XY()).Length() > Room;
+			}
+			if (!bFree) continue;
+			Piers.Add(FTransform(Along(E.path.Direction(S)), FVector(P.x, P.y, Ground - 3) * 100, FVector(1, bRoad ? 2.2 : 1, High + 3)));
+			break;
+		}
+	}
+}
+
+FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>& Edges, const TArray<uint32>& Nodes, const FVector& Origin)
+{
+	FRvLines Out;
+	Out.Origin = Origin;
+	RoadSurface Roads;
+	FStrip Bed, Rails;
+	Bed.Origin = Rails.Origin = Origin;
+	for (uint32 Id : Edges)
+	{
+		const Edge& E = *Net.GetEdge(Id);
+		if (E.kind == Kind::Road) AddRoad(Roads, E);
+		else AddTrack(E, Net.GetNode(E.a)->edges.size() == 1, Net.GetNode(E.b)->edges.size() == 1, Bed, Rails, Out.Sleepers);
+		AddPiers(Land, Net, E, Out.Piers);
+	}
+	for (uint32 Id : Nodes) AddCrossing(Roads, Net, Id);
+	Out.Parts[RvRoad] = FromSurface(Roads.asphalt, Origin);
+	Out.Parts[RvPavement] = FromSurface(Roads.pavement, Origin);
+	Out.Parts[RvDeck] = FromSurface(Roads.deck, Origin);
+	Out.Parts[RvBed] = Bed.Make();
+	Out.Parts[RvRail] = Rails.Make();
+	return Out;
+}
+
+static const FColor GOOD(255, 176, 70, 200), HIGH(90, 190, 255, 200), WRONG(255, 28, 14, 230);
+
+/** A ribbon just above a line, and a curtain down to the ground where it is a bridge. */
+static void AddRibbon(FStrip& Out, const std::vector<Vec3>& Line, TFunctionRef<FColor(int32)> Colour, const std::vector<double>* Ground, double Half)
+{
+	const int32 Count = int32(Line.size());
+	double Way = 0;
+	for (int32 i = 0; i < Count; i++)
+	{
+		const Vec3& P = Line[i];
+		if (i > 0) Way += (P.XY() - Line[i - 1].XY()).Length();
+		const Vec2 D = (Line[FMath::Min(i + 1, Count - 1)].XY() - Line[FMath::Max(i - 1, 0)].XY()).Unit();
+		const FVector Side = FVector(-D.y, D.x, 0) * Half * 100, At = Cm(P) + FVector(0, 0, 35);
+		const FColor C = Colour(i);
+		const uint32 A = Out.Add(At - Side, FVector3f(0, 0, 1), -1, Way, C);
+		Out.Add(At + Side, FVector3f(0, 0, 1), 1, Way, C);
+		if (i > 0) Out.Quad(A - 2, A, A + 1, A - 1);
+	}
+	if (!Ground) return;
+	for (int32 i = 1; i < Count; i++)
+	{
+		const double Deep = FMath::Max(Line[i].z - FMath::Max(0.0, (*Ground)[i]), Line[i - 1].z - FMath::Max(0.0, (*Ground)[i - 1]));
+		if (Deep < 2.5) continue;
+		FColor C = Colour(i);
+		C.A = 45;
+		const FVector P = Cm(Line[i - 1]), Q = Cm(Line[i]);
+		const uint32 A = Out.Add(FVector(P.X, P.Y, FMath::Max(0.0, (*Ground)[i - 1]) * 100), FVector3f(0, 0, 1), 0, 0, C);
+		Out.Add(FVector(Q.X, Q.Y, FMath::Max(0.0, (*Ground)[i]) * 100), FVector3f(0, 0, 1), 0, 0, C);
+		Out.Add(Q, FVector3f(0, 0, 1), 0, 0, C);
+		Out.Add(P, FVector3f(0, 0, 1), 0, 0, C);
+		Out.Quad(A, A + 1, A + 2, A + 3);
+	}
+}
+
+TSharedPtr<FRvPreview> MakePreview(const Terrain& Land, const Network& Net, const std::vector<House>& Houses, const Draft& Draft)
+{
+	auto Out = MakeShared<FRvPreview>();
+	Out->Plan = MakePlan(Land, Net, Houses, Draft);
+	const Plan& P = Out->Plan;
+	if (P.line.size() < 2) return Out;
+	FStrip Strip;
+	Strip.Origin = Out->Origin = Cm(P.line[0]);
+	AddRibbon(Strip, P.line, [&](int32 i) { return P.state[i] == 2 ? WRONG : P.state[i] == 1 ? HIGH : GOOD; }, &P.ground, RulesOf(Draft.kind).side);
+	Out->Mesh = Strip.Make();
+	return Out;
+}
+
+TSharedPtr<FRvPreview> MakeMark(const Edge& E)
+{
+	auto Out = MakeShared<FRvPreview>();
+	std::vector<Vec3> Line;
+	for (size_t i = 0; i < E.line.size(); i++) Line.push_back({E.line[i].x, E.line[i].y, E.z[i]});
+	FStrip Strip;
+	Strip.Origin = Out->Origin = Cm(Line[0]);
+	AddRibbon(Strip, Line, [](int32) { return WRONG; }, nullptr, RulesOf(E.kind).side);
+	Out->Mesh = Strip.Make();
+	return Out;
+}

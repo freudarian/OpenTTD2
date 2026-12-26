@@ -23,7 +23,7 @@ static Spot Find(const Network &net, const std::deque<Train::Part> &path, double
 
 void Train::Step(const Network &net)
 {
-	constexpr double DT = 0.05, BRAKE = 0.6, LOOK = 640, FASTEST = 28;
+	constexpr double DT = 0.05, BRAKE = 0.6, LOOK = 640;
 	/* Forget the track behind the last wagon. */
 	while (this->path.size() > 1) {
 		double first = net.GetEdge(this->path.front().edge)->Length();
@@ -56,12 +56,12 @@ void Train::Step(const Network &net)
 	for (double d = -LENGTH; d < LOOK; d += 10) {
 		if (this->head + d < 0 || this->head + d > known) continue;
 		Spot at = Find(net, this->path, this->head + d);
-		double curve = std::abs(at.edge->path.Curve(at.s)), safe = curve < 1e-6 ? FASTEST : std::min(FASTEST, std::sqrt(1.6 / curve));
+		double curve = std::abs(at.edge->path.Curve(at.s)), safe = BendSpeed(curve);
 		allowed = std::min(allowed, d <= 0 ? safe : std::sqrt(safe * safe + 2 * BRAKE * d));
 	}
 	Spot here = Find(net, this->path, this->head - LENGTH / 2);
 	double climb = here.edge->Slope(std::min(here.s, here.edge->Length() - 0.01)) * (here.forward ? 1 : -1);
-	double wanted = std::min(allowed, std::clamp(26 - climb * 500, 9.0, FASTEST));
+	double wanted = std::min(allowed, ClimbSpeed(climb));
 	this->speed = std::max(0.0, this->speed + std::clamp(wanted - this->speed, -BRAKE * 1.25 * DT, 0.35 * DT));
 	this->head = std::min(this->head + this->speed * DT, known);
 
