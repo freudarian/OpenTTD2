@@ -244,7 +244,9 @@ std::string CheckIndustrySite(const World &world, IndustryKind kind, Vec2 pos, d
 		if (world.HousesNear(pos - REACH, pos + REACH).empty()) return "This can only be built beside a town.";
 	}
 	if (rules.ground == IndustryGround::MapEdge || rules.ground == IndustryGround::Sea) {
-		const double x = IndustryEdgeDistance(ground.SizeX()), z = IndustryEdgeDistance(ground.SizeZ());
+		const MapSettings *settings = world.GetLand().Settings();
+		const int tiles = settings != nullptr ? settings->refinery_distance : MapSettings{}.refinery_distance;
+		const double x = IndustryEdgeDistance(ground.SizeX(), tiles), z = IndustryEdgeDistance(ground.SizeZ(), tiles);
 		if (pos.x > x && pos.x < ground.SizeX() - x && pos.z > z && pos.z < ground.SizeZ() - z) return "This can only stand close to the edge of the map.";
 	}
 	for (const Industry &i : world.Industries()) {

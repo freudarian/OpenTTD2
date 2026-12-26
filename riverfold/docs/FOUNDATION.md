@@ -37,6 +37,9 @@ Riverfold itself is available under the GNU General Public License version 2, li
 | Rivers and lakes (`CreateRivers`, `src/landscape.cpp`) | Adapted: as many springs and the same lengths, but the way down is worked out for the whole map at once | Water must flow down to a sea or lake everywhere, also on land without steps | `generation` follows each river, and looks for water that stands higher than the land beside it |
 | Places for towns (`GenerateTowns`, `src/town_cmd.cpp`) | Adapted: the same numbers, distances and cities. New: hamlets, a few very large cities, and a preference for flat land near water | Larger differences between towns | `generation` |
 | Names of towns (`src/townname.cpp`, `src/table/townname.h`) | Adapted in `src/sim/town_names.cpp`: 20 of the 21 styles, straight from the tables of OpenTTD. The names of the original game are left out | Every language that players know | `generation` |
+| Lists of towns (`LoadTownData`, `src/genworld.cpp`) | Adapted in `src/sim/town_list.cpp`: the same files, see `docs/importing_town_data.md` of OpenTTD. New: the towns come before industries and woods, turn along with a picture, and get no company of random towns | A real region needs its real towns | `generation` grows two towns to their number of people |
+| Original and flat land (`GenerateTerrain`, `src/landscape.cpp`, `FlatEmptyWorld`) | Adapted: the same numbers of hills for each climate and sea level. OpenTTD takes the shapes from its graphics, and here dice draw them | Another look for new maps, and flat land to build on | `generation` |
+| Wide rivers (`YapfBuildRiver`, `src/pathfinder/yapf/yapf_river_builder.cpp`) | Adapted: a river to the sea gets up to 50 m wide with its length. New: it is level between short falls | Ships need deep and level water | `generation` measures 24 km of maps |
 | Places for industries (`GenerateIndustries`, `src/industry_cmd.cpp`) | Adapted: the same numbers, chances and forbidden neighbours. New: out of a few possible places, the best one | Mines belong at hills, power stations near water, farms on gentle land | `generation` |
 | Fields and trees (`PlantFarmField`, `src/tree_cmd.cpp`) | Adapted: fields with straight sides at any angle, woods with curved edges, and more trees in the hills | A farm needs farmland, and a forester needs a forest | `generation` counts both |
 | Fields that change (`PlantRandomFarmField`, `TileLoop_Clear`) | Adapted in `src/sim/fields.cpp`: the same times and chances, for whole fields. Clearing one costs as much as in OpenTTD | A farm must look alive, and a track over farmland has a price | `mechanics` ripens fields and closes a farm |
@@ -81,10 +84,19 @@ OpenTTD measures the paid distance in tiles along both axes, so a diagonal trip 
 
 ## Multiplayer
 
-The network is not built yet. It will come after milestone 3, first with a company for each player, and then with several players in one company. The world is ready for it:
+`src/net` has the server and the clients, adapted from `src/network` of OpenTTD. It works on Windows and Linux and has no graphics. The windows for it are not made yet.
 
-- Every change goes through `World::Execute(command, company)`, so computers only have to exchange commands, as in OpenTTD.
-- `World::Hash()` shows whether two computers still have the same world. The `economy` tests compare three worlds: one that uses newer processor instructions, one that does not, and one that joins later from a saved game.
+- Every change goes through `World::Execute(command, company)` or `World::Tick()`. Clients ask the server for a command. The server puts everything in order and sends each frame, 20 times per second. A frame has the commands and one step, and everybody does the same.
+- `World::QuickHash()` is compared every 100 frames, and `World::Hash()` when `ServerSettings::full_check_every` is set. When a client differs, it gets the world again. OpenTTD sends such a player away, and here that only happens after the third time.
+- Somebody can join a running game. The server pauses, sends the saved game, and goes on when the client has loaded it. Nobody can undo what was built before that moment, because a saved game does not have that.
+- New players watch first. With `Client::MoveTo()` they join a company or start one. Several players can share a company, and a company can have a password. Passwords of companies are not in the saved game.
+- Only the host changes settings and the names of towns and models.
+- The first messages exchange keys (X25519, with the password of the game in the mix), and everything after that is encrypted. The code is `src/3rdparty/monocypher` of OpenTTD.
+- The network sends the members of each command struct by itself (`src/net/bytes.h`). A new command only has to be a plain struct in `Command`. An enum in it needs `End` as its last value, or a line in `protocol.h`. If a command changes and `SAVE_VERSION` does not, raise `PROTOCOL`.
+- In the game: call `Server::Step()` or `Client::Step()` 20 times per second instead of `World::Tick()`, `Execute()` of the server or client instead of that of the world, and show what `TakeEvents()` returns. After `EventKind::NewWorld`, `Client::GetWorld()` is another object.
+- `riverfold_server port=3969 name=... password=...` is a server without a screen. It keeps the game in `server.save`.
+- All players need the same program. Windows and Linux together are not tested.
+- Not there yet: finding games in the local network, a public list of servers, and connecting without opening a port in the router.
 - The standard sine of Windows gives different answers on different processors. That is why `src/sim/vec.cpp` has its own.
 
 ## Map sizes

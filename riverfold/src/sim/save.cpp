@@ -8,6 +8,7 @@
 /** @file save.cpp Implementation of saving and loading. */
 
 #include "save.h"
+#include "parallel.h"
 #include "map_plan.h"
 #include "save_mechanics.h"
 
@@ -64,6 +65,18 @@ public:
 		for (uint16_t v : values) (*this)(v);
 	}
 
+	void operator()(const std::vector<ListedTown> &towns)
+	{
+		this->Count(towns.size());
+		for (const ListedTown &t : towns) {
+			(*this)(t.name);
+			(*this)(t.x);
+			(*this)(t.z);
+			(*this)(t.people);
+			(*this)(t.city);
+		}
+	}
+
 	/** Write the size of a list. */
 	uint32_t Count(size_t count)
 	{
@@ -102,6 +115,20 @@ public:
 	{
 		values.resize(this->Count(0));
 		for (uint16_t &v : values) (*this)(v);
+	}
+
+	void operator()(std::vector<ListedTown> &towns)
+	{
+		const uint32_t count = this->Count(0);
+		towns.clear();
+		for (uint32_t i = 0; i < count && !this->failed; i++) {
+			ListedTown &t = towns.emplace_back();
+			(*this)(t.name);
+			(*this)(t.x);
+			(*this)(t.z);
+			(*this)(t.people);
+			(*this)(t.city);
+		}
 	}
 
 	/** Read the size of a list, in which each item takes at least one byte. */
@@ -775,35 +802,57 @@ struct SaveAccess {
 
 	static bool ReadTowns(Reader &io, World &w)
 	{
-		std::shared_ptr<const RoadShape> last;
+		struct LoadedRoad {
+			RoadID id = INVALID_ID;
+			Road road;
+			std::shared_ptr<RoadShape> shape; ///< Empty when the road has the curve of the one before it.
+			std::vector<uint32_t> samples;
+			bool good = false;
+		};
+		std::vector<LoadedRoad> loaded;
 		for (uint32_t n = io.Count(0); n > 0; n--) {
-			RoadID id;
-			io(id);
-			Road r;
-			auto shape = std::make_shared<RoadShape>();
-			RoadState(io, r, *shape);
-			if (io.Failed() || id == INVALID_ID || w.roads.Get(id) != nullptr || r.owner > w.companies.size() || r.start == INVALID_ID || r.end == INVALID_ID || shape->points.size() < 2 || shape->spans.empty()) return false;
-			for (const ControlPoint &p : shape->points) {
+			LoadedRoad l;
+			io(l.id);
+			l.shape = std::make_shared<RoadShape>();
+			RoadState(io, l.road, *l.shape);
+			const Road &r = l.road;
+			if (io.Failed() || l.id == INVALID_ID || r.owner > w.companies.size() || r.start == INVALID_ID || r.end == INVALID_ID || l.shape->points.size() < 2 || l.shape->spans.empty()) return false;
+			for (const ControlPoint &p : l.shape->points) {
 				if (!(w.terrain.Contains(p.pos) && std::abs(p.height) < 1000 && p.radius >= 0 && p.radius < LIMIT)) return false;
 			}
-			for (const StructureSpan &span : shape->spans) {
+			for (const StructureSpan &span : l.shape->spans) {
 				if (span.type > StructureType::Tunnel || !(span.from >= 0 && span.to >= span.from && span.to < LIMIT)) return false;
 			}
-			/* Pieces of one road can share the curve again. */
-			if (last != nullptr && last->points == shape->points && last->spans == shape->spans) {
-				r.shape = last;
+			loaded.push_back(std::move(l));
+		}
+		/* Pieces of one road can share the curve again. */
+		std::shared_ptr<const RoadShape> last;
+		for (LoadedRoad &l : loaded) {
+			if (last != nullptr && last->points == l.shape->points && last->spans == l.shape->spans) {
+				l.shape.reset();
 			} else {
-				shape->alignment = Alignment(shape->points);
-				if (!shape->alignment.IsValid()) return false;
-				last = r.shape = std::move(shape);
+				last = l.shape;
 			}
-			if (!(r.from >= 0 && r.to > r.from && r.to <= r.shape->alignment.HorizontalLength())) return false;
+			l.road.shape = last;
+		}
+		ForAll(loaded.size(), 200, [&loaded](size_t i) {
+			if (RoadShape *shape = loaded[i].shape.get(); shape != nullptr) shape->alignment = Alignment(shape->points);
+		});
+		ForAll(loaded.size(), 200, [&loaded, &w](size_t i) {
+			LoadedRoad &l = loaded[i];
+			const Road &r = l.road;
+			if (!r.shape->alignment.IsValid() || !(r.from >= 0 && r.to > r.from && r.to <= r.shape->alignment.HorizontalLength())) return;
 			/* Every place on the road, and the ground beside it, must be on the map. */
 			for (double at = 0; at < r.Length() + 8; at += 8) {
 				const Vec2 p = r.At(at).pos.Flat();
-				if (!(p.x >= 10 && p.z >= 10 && p.x <= w.terrain.SizeX() - 10 && p.z <= w.terrain.SizeZ() - 10)) return false;
+				if (!(p.x >= 10 && p.z >= 10 && p.x <= w.terrain.SizeX() - 10 && p.z <= w.terrain.SizeZ() - 10)) return;
 			}
-			w.AddRoad(id, r);
+			l.samples = SamplesOfRoad(w.terrain, r);
+			l.good = true;
+		});
+		for (const LoadedRoad &l : loaded) {
+			if (!l.good || w.roads.Get(l.id) != nullptr) return false;
+			w.AddRoad(l.id, l.road, l.samples);
 		}
 		for (uint32_t n = io.version == 23 || io.version >= 25 ? io.Count(0) : 0; n > 0; n--) {
 			RoadID id;
@@ -1041,6 +1090,45 @@ uint64_t World::Hash() const
 	/* The land itself is not in the save, so check that it is the same too. */
 	hash = (hash ^ this->land->Checksum()) * 0x100000001B3ull;
 	return hash;
+}
+
+uint64_t World::QuickHash() const
+{
+	uint64_t hash = 0xCBF29CE484222325ull;
+	auto add = [&hash](auto value) {
+		uint64_t word = 0;
+		static_assert(sizeof(value) <= sizeof(word));
+		std::memcpy(&word, &value, sizeof(value));
+		hash = (hash ^ word) * 0x100000001B3ull;
+		hash ^= hash >> 29;
+	};
+	add(this->tick);
+	add(this->random_state);
+	add(this->next_id);
+	add(this->economy.prices);
+	for (size_t count : {this->sections.size(), this->facilities.size(), this->signals.size(), this->roads.Roads().size(), this->houses.size(), this->felled.size(), this->planted.size(), this->buildings.size(), this->signs.size(), this->plots.size()}) add(count);
+	for (const Company &c : this->companies) add(c.money);
+	for (const auto &[id, town] : this->towns) add(town.population);
+	for (const Industry &i : this->industries) {
+		for (const IndustryStore &s : i.outputs) add(s.amount);
+	}
+	for (const auto &[id, t] : this->trains) {
+		add(t.position);
+		add(t.speed);
+		add(t.Amount());
+	}
+	for (const auto &[id, v] : this->road_vehicles) {
+		add(v.at);
+		add(v.speed);
+		add(v.Amount());
+	}
+	return hash;
+}
+
+void World::ForgetEdits()
+{
+	this->undo_stack.clear();
+	this->redo_stack.clear();
 }
 
 std::vector<uint8_t> PackWorld(const World &world)

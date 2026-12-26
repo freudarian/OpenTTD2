@@ -431,6 +431,10 @@ public:
 
 	/** Fingerprint of the complete state. Computers in the same game compare it to know that they agree. */
 	uint64_t Hash() const;
+	/** A quick one, of what changes often. A difference anywhere else shows up here soon after. */
+	uint64_t QuickHash() const;
+	/** Nobody can undo anything after this. Saved games don't have edits either, so this comes before somebody joins. */
+	void ForgetEdits();
 
 private:
 	World(uint32_t seed, GameMode mode, std::shared_ptr<const Land> land);
@@ -558,8 +562,10 @@ private:
 	void OfferCompany(CompanyID company);
 	void TransferCompany(CompanyID from, CompanyID to);
 	void AddCompanyNews(NewsType type, CompanyID company, std::string place = {}, Money amount = 0, CompanyID other = 0);
-	std::string PlaceName(CargoSource source) const;
+public:
+	std::string PlaceName(CargoSource source) const; ///< Of an industry or town.
 	Vec2 PlaceOf(CargoSource source) const;
+private:
 	void AddSubsidyNews(NewsType type, const Subsidy &subsidy);
 	bool OfferSubsidy(const Subsidy &subsidy);
 	const std::pair<const TownID, Town> *RandomTown();
@@ -604,6 +610,8 @@ private:
 	Movement MoveTrain(TrainID id, Train &train, const std::vector<FacilityID> &facilities, bool line_end);
 	void TickTestTrain(TrainID id, Train &train);
 	void AddRoad(RoadID id, const Road &road);
+	/** @param samples From SamplesOfRoad(). */
+	void AddRoad(RoadID id, const Road &road, const std::vector<uint32_t> &samples);
 	void RemoveRoad(RoadID id);
 	void AddHouse(HouseID id, const House &house);
 	void RemoveHouse(HouseID id);

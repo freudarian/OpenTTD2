@@ -48,7 +48,6 @@ enum class IndustryGround : uint8_t {
 
 namespace placement {
 	constexpr double CONFLICT_DISTANCE = 14 * 16; ///< Between two industries of which one supplies the other, in metres.
-	constexpr double EDGE_DISTANCE = 32 * 16;     ///< For refineries and rigs.
 	constexpr uint32_t BANK_TOWN = 1200;
 	constexpr double NEAR_TOWN = 9 * 16;          ///< Between a shop and a house.
 	constexpr double HIGHEST_BUBBLES = 4 * 8;     ///< Bubble generators stand no higher above the sea.
@@ -121,8 +120,11 @@ constexpr bool HasFields(IndustryKind kind) { return kind == IndustryKind::Farm 
 
 constexpr const IndustryPlacement &GetIndustryPlacement(IndustryKind kind) { return detail::INDUSTRY_PLACEMENTS[static_cast<size_t>(kind)]; }
 
-/** How close to the edge a refinery or rig must be, for a map with sides of this length. It grows with the map, as in CheckScaledDistanceFromEdge() of OpenTTD. */
-constexpr double IndustryEdgeDistance(double side) { return placement::EDGE_DISTANCE * (side > 4096 ? side / 4096 : 1); }
+/**
+ * How close to the edge a refinery or rig must be, for a map with sides of this length. It grows with the map, as in CheckScaledDistanceFromEdge() of OpenTTD.
+ * @param tiles MapSettings::refinery_distance.
+ */
+constexpr double IndustryEdgeDistance(double side, int tiles) { return tiles * 16.0 * (side > 4096 ? side / 4096 : 1); }
 
 } // namespace rf
 
