@@ -145,15 +145,15 @@ static std::string Listed(const std::vector<Cargo> &kinds, const char *last)
 	return out;
 }
 
-void Economy::Tell(NewsKind kind, int weight, uint8_t company, Party about, int32_t x, int32_t y, std::string text)
+void Economy::Tell(NewsKind kind, int weight, uint8_t company, Party about, int32_t x, int32_t y, std::string text, std::string who, uint8_t actor, int32_t number)
 {
-	this->news.push_back({this->next_news++, this->clock.calendar, kind, uint8_t(weight), company, about, x, y, std::move(text)});
+	this->news.push_back({this->next_news++, this->clock.calendar, kind, uint8_t(weight), company, about, x, y, std::move(text), std::move(who), actor, number});
 	if (this->news.size() > 400) this->news.pop_front();
 }
 
 void Economy::TellServed(const Industry &i, NewsKind kind, const std::string &text)
 {
-	for (auto &[company, day] : i.companies) if (this->companies.contains(company)) this->Tell(kind, 1, company, {Party::Type::Industry, i.id}, i.site->x, i.site->y, text);
+	for (auto &[company, day] : i.companies) if (this->companies.contains(company)) this->Tell(kind, 1, company, {Party::Type::Industry, i.id}, i.site->x, i.site->y, text, i.name);
 }
 
 std::string Economy::NameOf(const Party &p, const Place &place) const
@@ -262,7 +262,7 @@ void Economy::Close(uint32_t id, Outside &outside, const std::string &why)
 	Industry i = this->industries.at(id);
 	const Slots &slots = SlotsOf(i.kind);
 	for (size_t s = 0; s < slots.out.size(); s++) this->lost[int(slots.out[s])] += i.out[s];
-	this->Tell(NewsKind::IndustryCloses, 2, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, i.name + " closes. " + why);
+	this->Tell(NewsKind::IndustryCloses, 2, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, i.name + " closes. " + why, i.name);
 	this->industries.erase(id);
 	Party gone{Party::Type::Industry, id};
 	std::erase_if(this->subsidies, [&](const auto &s) { return s.second.from == gone || s.second.to == gone; });
@@ -416,7 +416,7 @@ void Economy::Work(Industry &i, Outside &outside)
 	const Party me{Party::Type::Industry, i.id};
 	if (i.opens > this->clock.day) return;
 	if (i.state == WorkState::Building) {
-		this->Tell(NewsKind::IndustryOpens, 2, 0, me, i.site->x, i.site->y, i.name + " opens.");
+		this->Tell(NewsKind::IndustryOpens, 2, 0, me, i.site->x, i.site->y, i.name + " opens.", i.name);
 		i.state = WorkState::Waiting;
 		outside.SiteChanged(me);
 	}
@@ -649,7 +649,7 @@ Paid Economy::Deliver(const Drop &drop, Packet &packet)
 			if (s.winner == 0) {
 				s.winner = drop.company;
 				s.until = this->clock.day + 365 * this->settings[Setting::SubsidyYears];
-				this->Tell(NewsKind::SubsidyWon, 2, 0, to, drop.x, drop.y, c->second.name + " wins the subsidy for " + SpecOf(s.kind).name + ", and gets " + std::to_string(s.factor) + "% of the normal payment until " + TextOf(DateOf(this->clock.calendar + s.until - this->clock.day)) + ".");
+				this->Tell(NewsKind::SubsidyWon, 2, 0, to, drop.x, drop.y, c->second.name + " wins the subsidy for " + SpecOf(s.kind).name + ", and gets " + std::to_string(s.factor) + "% of the normal payment until " + TextOf(DateOf(this->clock.calendar + s.until - this->clock.day)) + ".", c->second.name, c->first);
 			}
 			extra += MulDiv(total, s.factor - 100, 100);
 			break;
@@ -704,7 +704,7 @@ bool Economy::ChangeLevel(Industry &i)
 	else why = share >= tune::GOOD_SHARE ? "Demand is a little lower" : share > 0 ? "Too little of its cargo is carried away" : "Nobody carries its cargo away";
 	i.change = why + ": production " + (up ? "rises" : "falls") + " by " + std::to_string(per_cent) + "%.";
 	NewsKind kind = up ? NewsKind::IndustryGrows : NewsKind::IndustryShrinks;
-	if (big) this->Tell(kind, 2, 0, {Party::Type::Industry, i.id}, i.site->x, i.site->y, i.name + ": " + i.change);
+	if (big) this->Tell(kind, 2, 0, {Party::Type::Industry, i.id}, i.site->x, i.site->y, i.name + ": " + i.change, i.name);
 	else this->TellServed(i, kind, i.name + ": " + i.change);
 	return true;
 }
@@ -731,7 +731,7 @@ void Economy::MonthOfIndustries(Outside &outside)
 			else if (i.warned >= 0) i.warned++;
 			else if (!good && i.level <= tune::WARN_LEVEL) {
 				i.warned = 0;
-				this->Tell(NewsKind::IndustryWarning, 1, 0, me, i.site->x, i.site->y, i.name + " makes very little now. Without good transport it will close.");
+				this->Tell(NewsKind::IndustryWarning, 1, 0, me, i.site->x, i.site->y, i.name + " makes very little now. Without good transport it will close.", i.name);
 			}
 			if (i.warned > tune::WARN_MONTHS && i.level <= tune::CLOSE_LEVEL) closing.push_back(id);
 		} else {
@@ -744,7 +744,7 @@ void Economy::MonthOfIndustries(Outside &outside)
 			if (i.warned < 0) {
 				i.warned = 0;
 				this->TellServed(i, NewsKind::IndustryWarning, i.name + " has had no supplies for years, and may close.");
-				this->Tell(NewsKind::IndustryWarning, 0, 0, me, i.site->x, i.site->y, i.name + " has had no supplies for years, and may close.");
+				this->Tell(NewsKind::IndustryWarning, 0, 0, me, i.site->x, i.site->y, i.name + " has had no supplies for years, and may close.", i.name);
 			} else if (++i.warned > tune::WARN_MONTHS && this->Chance(tune::UNUSED_CLOSE)) { closing.push_back(id); have[int(i.kind)]--; }
 		}
 	}
@@ -761,7 +761,7 @@ void Economy::MonthOfIndustries(Outside &outside)
 			skip[int(kind)] = true;
 			id = this->OpenAnywhere(kind, outside, 60, tune::BUILD_DAYS);
 		}
-		if (id) { const Industry &i = this->industries.at(id); this->Tell(NewsKind::IndustryPlanned, 1, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, i.name + " is being built."); }
+		if (id) { const Industry &i = this->industries.at(id); this->Tell(NewsKind::IndustryPlanned, 1, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, i.name + " is being built.", i.name); }
 	}
 }
 

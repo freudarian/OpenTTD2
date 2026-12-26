@@ -183,7 +183,7 @@ void Stations::Look(Station &station, Economy &economy, const Place &place)
 		uint64_t changed = more ? accepts & ~station.told : station.told & ~accepts;
 		std::string list;
 		for (int c = 0; c < CARGOS; c++) if (changed >> c & 1) list += (list.empty() ? "" : ", ") + std::string(SpecOf(Cargo(c)).name);
-		if (!list.empty()) economy.Tell(NewsKind::StationAccepts, 0, station.company, {}, station.x, station.y, station.name + (more ? " now takes " : " no longer takes ") + list + ".");
+		if (!list.empty()) economy.Tell(NewsKind::StationAccepts, 0, station.company, {}, station.x, station.y, station.name + (more ? " now takes " : " no longer takes ") + list + ".", station.name, station.company);
 	}
 	station.told = accepts;
 }
@@ -435,7 +435,7 @@ void Stations::Begin(Caller &c, uint32_t berth, int32_t train_length, std::vecto
 		static const char *first[] = {"The first train", "The first road vehicle", "The first ship", "The first aircraft"};
 		static const char *bus = "The first bus", *truck = "The first truck";
 		const char *what = c.fleet == Fleet::Road ? b->second.kind == StopKind::Truck ? truck : bus : first[int(c.fleet)];
-		economy.Tell(NewsKind::FirstArrival, 2, 0, {Party::Type::Town, s.town}, s.x, s.y, std::string(what) + " arrives in " + s.name + ". The people celebrate.");
+		economy.Tell(NewsKind::FirstArrival, 2, 0, {Party::Type::Town, s.town}, s.x, s.y, std::string(what) + " arrives in " + s.name + ". The people celebrate.", s.name, s.company);
 	}
 }
 

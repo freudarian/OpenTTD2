@@ -1,0 +1,267 @@
+// Riverfold: headlines, pages and advice.
+#include "rv/paper.h"
+
+namespace rv {
+
+/* How much a player can read. */
+constexpr double PAGE_SECONDS = 14, PAGE_REST = 6;   ///< A page stays open, and then there is a rest.
+constexpr double LINE_SECONDS = 7, ADVICE_REST = 45; ///< One small line, and time to act on advice.
+constexpr size_t PAGES_WAIT = 2, LINES_WAIT = 5;     ///< More than this is never waiting.
+constexpr int32_t ADVICE_AGAIN = 365;                ///< Days.
+
+const char *NameOf(NewsGroup group)
+{
+	static const char *names[] = {"First arrivals", "Industries", "Companies", "Money and subsidies", "New vehicles", "Accidents and disasters", "Towns", "What stations take", "Advice", ""};
+	return names[int(group)];
+}
+
+NewsGroup GroupOf(NewsKind kind)
+{
+	switch (kind) {
+		case NewsKind::IndustryPlanned: case NewsKind::IndustryOpens: case NewsKind::IndustryGrows: case NewsKind::IndustryShrinks: case NewsKind::IndustryWarning: case NewsKind::IndustryCloses: return NewsGroup::Industries;
+		case NewsKind::CompanyNew: case NewsKind::CompanyWarning: case NewsKind::CompanyForSale: case NewsKind::CompanyBought: case NewsKind::CompanyClosed: case NewsKind::GameOver: case NewsKind::Final: case NewsKind::RightsGiven: return NewsGroup::Companies;
+		case NewsKind::FirstArrival: return NewsGroup::Arrivals;
+		case NewsKind::StationAccepts: case NewsKind::StationGone: return NewsGroup::Stations;
+		case NewsKind::VehicleNew: return NewsGroup::Vehicles;
+		case NewsKind::Accident: case NewsKind::Disaster: return NewsGroup::Accidents;
+		case NewsKind::TownNew: return NewsGroup::Towns;
+		default: return NewsGroup::Money;
+	}
+}
+
+PaperEra EraOf(int32_t year) { return year < 1930 ? PaperEra::Engraved : year < 1986 ? PaperEra::BlackAndWhite : PaperEra::Colour; }
+
+/** Headlines. @ is the name. A kind without a name in the news only uses the ones without @. */
+static const std::vector<const char *> &HeadlinesOf(NewsKind kind)
+{
+	static const std::map<NewsKind, std::vector<const char *>> all{
+		{NewsKind::IndustryPlanned, {"Builders arrive: @", "Fences go up for @", "Something is being built out there"}},
+		{NewsKind::IndustryOpens, {"@ opens its gates", "Ribbon cut, cake eaten: @ is open", "First whistle blows at @", "New work for early risers"}},
+		{NewsKind::IndustryGrows, {"Busy days at @", "@ cannot keep up", "More of everything from @", "Extra shifts, extra sandwiches"}},
+		{NewsKind::IndustryShrinks, {"Quiet days at @", "@ slows down", "Fewer boots in the mud at @"}},
+		{NewsKind::IndustryWarning, {"Worries at @", "Who will save @?", "Long faces in the canteen"}},
+		{NewsKind::IndustryCloses, {"@ closes for good", "Last shift at @", "The lights go out at @"}},
+		{NewsKind::CompanyNew, {"@ enters the transport trade", "A new face at the station: @", "@ buys a very large map"}},
+		{NewsKind::CompanyWarning, {"@ in trouble", "The bank telephones @ again", "Empty tills at @"}},
+		{NewsKind::CompanyForSale, {"For sale: @", "@ looks for a buyer", "One railway company, slightly used"}},
+		{NewsKind::CompanyBought, {"@ gets a new owner", "Goodbye, @", "@ is sold"}},
+		{NewsKind::CompanyClosed, {"@ is no more", "Curtains for @", "The last train of @"}},
+		{NewsKind::GameOver, {"The end of the line", "Thank you for travelling with @"}},
+		{NewsKind::YearEnds, {"The books of @ are closed", "Another year, another ledger"}},
+		{NewsKind::Final, {"The grand final reckoning", "And now, the results"}},
+		{NewsKind::SubsidyOffered, {"Wanted: somebody with wheels", "Money for whoever is first"}},
+		{NewsKind::SubsidyWon, {"@ gets there first", "@ takes the prize", "A cheque, a handshake, and @"}},
+		{NewsKind::SubsidyOver, {"The subsidy is over", "No more extra money"}},
+		{NewsKind::RecessionStarts, {"Hard times ahead", "Belts are tightened", "Shops half empty, pubs half full"}},
+		{NewsKind::RecessionEnds, {"The good times are back", "Smoke from the chimneys again", "Purses open once more"}},
+		{NewsKind::PricesStop, {"Bread costs the same as last year", "Prices stand still"}},
+		{NewsKind::FirstArrival, {"Flags and brass band in @", "Whole town turns out at @", "@ welcomes its first arrival", "Mayor loses hat in the crowd at @"}},
+		{NewsKind::StationAccepts, {"Changes at @"}},
+		{NewsKind::VehicleNew, {"Here comes the @", "First look at the @", "Engineers proud of the @", "Faster, shinier: the @"}},
+		{NewsKind::Accident, {"Terrible accident at @", "The country mourns after accident at @", "Disaster on the line"}},
+		{NewsKind::TownNew, {"@ is on the map", "First houses in @", "A town is born: @"}},
+		{NewsKind::Disaster, {"Disaster strikes @", "@ will not forget this day", "What happened last night?"}},
+		{NewsKind::RightsGiven, {"@ has the town to itself", "Town hall chooses @"}},
+		{NewsKind::StationGone, {"@ disappears from the timetable", "No more trains at @"}},
+	};
+	static const std::vector<const char *> none{"News"};
+	auto found = all.find(kind);
+	return found == all.end() ? none : found->second;
+}
+
+static PageLook LookOf(const News &n)
+{
+	if (n.kind == NewsKind::VehicleNew) return PageLook::Vehicle;
+	NewsGroup g = GroupOf(n.kind);
+	if (g == NewsGroup::Companies && (n.actor || n.about.type == Party::Type::Head)) return PageLook::Company;
+	return n.x || n.y ? PageLook::Place : PageLook::Text;
+}
+
+/** Many of the same become one sentence. */
+static std::string Together(NewsKind kind, int count)
+{
+	const std::string n = std::to_string(count);
+	switch (kind) {
+		case NewsKind::IndustryPlanned: return n + " industries are being built.";
+		case NewsKind::IndustryOpens: return n + " industries open.";
+		case NewsKind::IndustryGrows: return n + " industries produce more.";
+		case NewsKind::IndustryShrinks: return n + " industries produce less.";
+		case NewsKind::IndustryWarning: return n + " industries may close.";
+		case NewsKind::IndustryCloses: return n + " industries close.";
+		case NewsKind::SubsidyOffered: return n + " new subsidies are offered.";
+		case NewsKind::SubsidyOver: return n + " subsidies are over.";
+		case NewsKind::StationAccepts: return n + " stations take other cargo than before.";
+		case NewsKind::FirstArrival: return n + " stations celebrate a first arrival.";
+		case NewsKind::VehicleNew: return n + " new vehicles can be bought.";
+		default: return "";
+	}
+}
+
+NewsDesk::NewsDesk(uint8_t company, const std::string &town, uint32_t seed) : company(company), seed(seed)
+{
+	static const char *names[] = {"The @ Lantern", "The @ Whistle", "@ Morning Post", "The @ Courier", "@ Evening Echo", "The @ Signal", "The @ Kettle", "@ Weekly Observer"};
+	this->paper = names[Hash(1, 2, seed) % 8];
+	this->paper.replace(this->paper.find('@'), 1, town.empty() ? "Riverfold" : town);
+	/* Quiet where it could become too much. The player can change all of it. */
+	auto set = [&](NewsGroup g, Show mine, Show others) { this->choice[size_t(g)] = {mine, others}; };
+	set(NewsGroup::Industries, Show::Page, Show::Page);
+	set(NewsGroup::Arrivals, Show::Page, Show::Small);
+	set(NewsGroup::Money, Show::Page, Show::Page);
+	set(NewsGroup::Stations, Show::Small, Show::Off);
+	set(NewsGroup::Advice, Show::Page, Show::Off);
+}
+
+Page NewsDesk::MakePage(const News &n)
+{
+	Page p;
+	Date date = DateOf(n.day);
+	p.news = n.id; p.look = LookOf(n); p.era = EraOf(date.year);
+	p.paper = this->paper; p.date = TextOf(date); p.text = n.text;
+	p.about = n.about; p.x = n.x; p.y = n.y; p.has_place = n.x || n.y;
+	p.company = n.actor ? n.actor : n.about.type == Party::Type::Head ? uint8_t(n.about.id) : 0;
+	p.number = n.number;
+	p.seconds = PAGE_SECONDS;
+	/* The next version that fits. Each game begins with another one. */
+	const std::vector<const char *> &list = HeadlinesOf(n.kind);
+	for (size_t tries = 0; tries < list.size(); tries++) {
+		p.headline = list[(Hash(int32_t(n.kind), 5, this->seed) + uint32_t(this->versions[size_t(n.kind)]++)) % list.size()];
+		if (!n.who.empty() || p.headline.find('@') == std::string::npos) break;
+		p.headline = "News from the region";
+	}
+	if (size_t at = p.headline.find('@'); at != std::string::npos) p.headline.replace(at, 1, n.who);
+	if (n.kind == NewsKind::Accident && n.number > 0) p.text += n.number == 1 ? " One person died." : " " + std::to_string(n.number) + " people died.";
+	return p;
+}
+
+void NewsDesk::AddLine(Line line)
+{
+	for (Line &l : this->lines) {
+		if (l.kind != line.kind || l.mine != line.mine) continue;
+		if (l.text == line.text) return;
+		std::string text = Together(line.kind, l.count + 1);
+		if (text.empty()) continue;
+		l.count++; l.text = text; l.day = line.day; l.has_place = false;
+		return;
+	}
+	this->lines.push_back(std::move(line));
+	if (this->lines.size() > LINES_WAIT) this->lines.pop_front(); // It is still in the list of the past.
+}
+
+void NewsDesk::Read(const Economy &economy)
+{
+	for (const News &n : economy.news) {
+		if (n.id <= this->last) continue;
+		this->last = n.id;
+		if (n.company && n.company != this->company) continue;
+		Line line;
+		line.group = GroupOf(n.kind); line.kind = n.kind; line.text = n.text; line.day = n.day; line.x = n.x; line.y = n.y; line.has_place = n.x || n.y;
+		line.mine = n.company == this->company || n.actor == this->company;
+		this->past.push_back(line);
+		if (this->past.size() > 1000) this->past.pop_front();
+		if (!this->started) continue;
+		const NewsChoice &c = this->choice[size_t(line.group)];
+		Show show = line.mine ? c.mine : c.others;
+		if (show == Show::Off || n.weight == 0) continue;
+		if (show == Show::Small || n.weight == 1) { this->AddLine(std::move(line)); continue; }
+		/* Too many pages: the oldest one becomes a small line. News about the player goes before other news. */
+		this->pages.push_back(this->MakePage(n));
+		if (this->pages.size() > PAGES_WAIT) {
+			auto drop = this->pages.begin();
+			for (auto p = this->pages.begin(); p != this->pages.end(); ++p) if (p->company != this->company) { drop = p; break; }
+			for (const Line &l : this->past) if (l.text == drop->text) { Line copy = l; this->AddLine(std::move(copy)); break; }
+			this->pages.erase(drop);
+		}
+	}
+	this->started = true;
+}
+
+std::optional<Page> NewsDesk::NextPage(double now)
+{
+	if (this->pages.empty() || now < this->page_until) return {};
+	Page p = std::move(this->pages.front());
+	this->pages.pop_front();
+	this->page_until = now + p.seconds + PAGE_REST;
+	return p;
+}
+void NewsDesk::ClosePage(double now) { this->page_until = std::min(this->page_until, now + PAGE_REST); }
+
+std::optional<Line> NewsDesk::NextLine(double now)
+{
+	if (this->lines.empty() || now < this->line_until) return {};
+	Line l = std::move(this->lines.front());
+	this->lines.pop_front();
+	this->line_until = now + LINE_SECONDS;
+	return l;
+}
+
+/* ---------------------------------------------------------------- Advice */
+
+static std::string Vehicles(const Advice &a)
+{
+	const bool one = a.vehicles.size() == 1;
+	if (one) return a.names[0];
+	static const char *many[] = {"trains", "buses", "ships", "aircraft"};
+	return std::to_string(a.vehicles.size()) + " " + (a.fleet == Fleet::Road && a.truck ? "trucks" : many[int(a.fleet)]);
+}
+
+static void Write(Advice &a)
+{
+	const bool one = a.vehicles.size() == 1;
+	auto say = [&](const char *is, const char *are, const char *remedy) { a.text = Vehicles(a) + " " + (one ? is : are); a.remedy = remedy; };
+	switch (a.kind) {
+		case AdviceKind::Lost: say("cannot find its way.", "cannot find their way.", "Look for a gap in the track, a signal that points the wrong way, or a stop that no longer exists."); break;
+		case AdviceKind::Loss: say("lost money last year.", "lost money last year.", "Try a longer trip, wait for a full load, or sell what is too much for this line."); break;
+		case AdviceKind::Old: say("is getting old.", "are getting old.", "Old vehicles break down more often. Replace them, or switch on automatic renewal."); break;
+		case AdviceKind::Orders: say("has orders that don't fit together.", "have orders that don't fit together.", "Check for a stop that comes twice, or one that this kind of vehicle cannot use."); break;
+		case AdviceKind::NoOrders: say("has nothing to do.", "have nothing to do.", "Give at least two stops, and then let it go."); break;
+		case AdviceKind::ShortPlatform: say("is longer than its platform.", "are longer than their platforms.", "Make the platform longer, or the train shorter. Until then loading takes several times as long."); break;
+		case AdviceKind::ShortRunway: say("needs a longer runway.", "need a longer runway.", "Choose a larger airport or a smaller aircraft. Landing here is dangerous."); break;
+		default: break;
+	}
+}
+
+void NewsDesk::Advise(AdviceKind kind, uint32_t vehicle, const std::string &name, Fleet fleet, bool truck, int32_t day)
+{
+	if (this->choice[size_t(NewsGroup::Advice)].mine == Show::Off) return;
+	auto [when, fresh] = this->told.try_emplace({kind, vehicle}, day);
+	if (!fresh && day - when->second < ADVICE_AGAIN) return;
+	when->second = day;
+	for (Advice &a : this->advice) if (a.kind == kind && a.fleet == fleet && a.truck == truck) { a.vehicles.push_back(vehicle); a.names.push_back(name); return; }
+	Advice a;
+	a.kind = kind; a.fleet = fleet; a.truck = truck; a.vehicles = {vehicle}; a.names = {name};
+	this->advice.push_back(std::move(a));
+}
+
+void NewsDesk::Solved(AdviceKind kind, uint32_t vehicle)
+{
+	this->told.erase({kind, vehicle});
+	for (Advice &a : this->advice) if (a.kind == kind) for (size_t i = 0; i < a.vehicles.size(); i++) if (a.vehicles[i] == vehicle) { a.vehicles.erase(a.vehicles.begin() + i); a.names.erase(a.names.begin() + i); break; }
+	std::erase_if(this->advice, [](const Advice &a) { return a.vehicles.empty(); });
+}
+
+std::optional<Advice> NewsDesk::NextAdvice(double now)
+{
+	if (this->advice.empty() || now < this->advice_until) return {};
+	/* The most urgent kind first. */
+	auto best = this->advice.begin();
+	for (auto a = this->advice.begin(); a != this->advice.end(); ++a) {
+		static const int order[] = {0, 5, 6, 1, 2, 4, 3};
+		if (order[int(a->kind)] < order[int(best->kind)]) best = a;
+	}
+	Advice a = std::move(*best);
+	this->advice.erase(best);
+	Write(a);
+	this->advice_until = now + ADVICE_REST;
+	return a;
+}
+
+std::vector<const Line *> NewsDesk::Find(const std::string &words, NewsGroup group) const
+{
+	auto low = [](std::string s) { for (char &c : s) if (c >= 'A' && c <= 'Z') c = char(c + 32); return s; };
+	const std::string wanted = low(words);
+	std::vector<const Line *> out;
+	for (auto l = this->past.rbegin(); l != this->past.rend(); ++l) if ((group == NewsGroup::COUNT || l->group == group) && low(l->text).find(wanted) != std::string::npos) out.push_back(&*l);
+	return out;
+}
+
+} // namespace rv

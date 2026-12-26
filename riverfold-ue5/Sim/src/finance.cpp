@@ -98,7 +98,7 @@ Answer Economy::Run(uint8_t, const StartCompany &c, Outside &)
 	this->NewBook(made, this->MoneyDate().year);
 	made.loan = std::min(MulDiv(this->settings[Setting::StartLoan] * 100000ll, this->costs_index, 1000000) / tune::LOAN_STEP * tune::LOAN_STEP, this->MostLoan());
 	made.Post(Row::Loan, made.loan);
-	this->Tell(NewsKind::CompanyNew, 1, 0, {Party::Type::Head, uint32_t(id)}, 0, 0, made.manager + " starts a company.");
+	this->Tell(NewsKind::CompanyNew, 1, 0, {Party::Type::Head, uint32_t(id)}, 0, 0, made.manager + " starts a company.", made.manager, id);
 	this->companies.emplace(uint8_t(id), std::move(made));
 	return {true, "", 0, uint32_t(id)};
 }
@@ -213,7 +213,7 @@ Answer Economy::Run(uint8_t company, const BuyCompany &c, Outside &outside)
 	me.Post(Row::Takeovers, -price, {Reason::Type::Company, c.company});
 	me.Post(Row::Takeovers, old.cash, {Reason::Type::Company, c.company});
 	me.loan += old.loan;
-	this->Tell(NewsKind::CompanyBought, 2, 0, {Party::Type::Head, company}, 0, 0, me.name + " buys " + old.name + " for " + MoneyText(price) + ".");
+	this->Tell(NewsKind::CompanyBought, 2, 0, {Party::Type::Head, company}, 0, 0, me.name + " buys " + old.name + " for " + MoneyText(price) + ".", old.name, company);
 	outside.Merged(c.company, company);
 	this->companies.erase(c.company);
 	for (auto &[id, s] : this->subsidies) if (s.winner == c.company) s.winner = company;
@@ -251,7 +251,7 @@ Answer Economy::Run(uint8_t company, const FoundIndustry &c, Outside &outside)
 	Industry &i = this->industries.at(id);
 	i.founder = company;
 	this->Post(company, Row::Industries, -plan.cost, {Reason::Type::Industry, id});
-	this->Tell(NewsKind::IndustryPlanned, 1, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, this->companies.at(company).name + " pays for a new industry: " + i.name + ".");
+	this->Tell(NewsKind::IndustryPlanned, 1, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, this->companies.at(company).name + " pays for a new industry: " + i.name + ".", i.name, company);
 	return {true, "", plan.cost, id};
 }
 
@@ -269,7 +269,7 @@ Answer Economy::Run(uint8_t company, const SearchIndustry &c, Outside &outside)
 	if (!id) return {true, "The search has found nothing.", cost, 0};
 	Industry &i = this->industries.at(id);
 	i.founder = company;
-	this->Tell(NewsKind::IndustryPlanned, 2, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, this->companies.at(company).name + " has searched with success: " + i.name + " is being built.");
+	this->Tell(NewsKind::IndustryPlanned, 2, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, this->companies.at(company).name + " has searched with success: " + i.name + " is being built.", i.name, company);
 	return {true, "The search was successful: " + i.name + ".", cost, id};
 }
 
@@ -301,10 +301,10 @@ void Economy::EndCompany(uint8_t id, Outside &outside)
 	for (auto &[n, i] : this->industries) i.companies.erase(id);
 	std::erase_if(this->subsidies, [&](const auto &s) { return s.second.winner == id; });
 	if (old.head.built) outside.SiteChanged({Party::Type::Head, id});
-	this->Tell(NewsKind::CompanyClosed, 2, 0, {Party::Type::Head, id}, 0, 0, old.name + " is bankrupt. Its property disappears.");
+	this->Tell(NewsKind::CompanyClosed, 2, 0, {Party::Type::Head, id}, 0, 0, old.name + " is bankrupt. Its property disappears.", old.name, id);
 	bool people = false;
 	for (auto &[n, c] : this->companies) people |= !c.computer;
-	if (!people && !old.computer) this->Tell(NewsKind::GameOver, 2, 0, {Party::Type::Head, id}, 0, 0, old.manager + " built something out of nothing, and that remains worth remembering. Load an earlier game, or go on in Creative.");
+	if (!people && !old.computer) this->Tell(NewsKind::GameOver, 2, 0, {Party::Type::Head, id}, 0, 0, old.manager + " built something out of nothing, and that remains worth remembering. Load an earlier game, or go on in Creative.", old.manager, id);
 }
 
 void Economy::MonthOfCompanies(Outside &outside)
@@ -342,10 +342,10 @@ void Economy::MonthOfCompanies(Outside &outside)
 		if (facts.losing > 0) help += std::string(help.empty() ? "Stop" : ", stop") + " the " + std::to_string(facts.losing) + " vehicles that lose money";
 		if (facts.vehicles > 0) help += std::string(help.empty() ? "Sell" : ", or sell") + " what you do not need";
 		if (help.empty()) help = "Find somebody who gives you money";
-		if (c.debt_months == tune::WARN_DEBT[0]) this->Tell(NewsKind::CompanyWarning, 1, id, me, 0, 0, c.name + " has debts of " + MoneyText(-c.cash) + ". " + help + ".");
-		else if (c.debt_months == tune::WARN_DEBT[1]) this->Tell(NewsKind::CompanyWarning, 2, 0, me, 0, 0, c.name + " has been in debt for half a year. " + help + ".");
-		else if (c.debt_months == tune::WARN_DEBT[2]) this->Tell(NewsKind::CompanyWarning, 2, 0, me, 0, 0, "Last warning: in three months " + c.name + " will be for sale. " + help + ".");
-		else if (c.debt_months == tune::SALE_DEBT) { c.for_sale = true; this->Tell(NewsKind::CompanyForSale, 2, 0, me, 0, 0, c.name + " is for sale. If nobody buys it within three months, it closes."); }
+		if (c.debt_months == tune::WARN_DEBT[0]) this->Tell(NewsKind::CompanyWarning, 1, id, me, 0, 0, c.name + " has debts of " + MoneyText(-c.cash) + ". " + help + ".", c.name, id);
+		else if (c.debt_months == tune::WARN_DEBT[1]) this->Tell(NewsKind::CompanyWarning, 2, 0, me, 0, 0, c.name + " has been in debt for half a year. " + help + ".", c.name, id);
+		else if (c.debt_months == tune::WARN_DEBT[2]) this->Tell(NewsKind::CompanyWarning, 2, 0, me, 0, 0, "Last warning: in three months " + c.name + " will be for sale. " + help + ".", c.name, id);
+		else if (c.debt_months == tune::SALE_DEBT) { c.for_sale = true; this->Tell(NewsKind::CompanyForSale, 2, 0, me, 0, 0, c.name + " is for sale. If nobody buys it within three months, it closes.", c.name, id); }
 		else if (c.debt_months >= tune::CLOSE_DEBT) closing.push_back(id);
 	}
 	for (uint8_t id : closing) this->EndCompany(id, outside);
@@ -356,7 +356,7 @@ void Economy::NewYear(Outside &)
 	const int32_t year = this->MoneyDate().year;
 	for (auto &[id, c] : this->companies) {
 		int64_t profit = c.years.back().Profit();
-		this->Tell(NewsKind::YearEnds, 1, id, {Party::Type::Head, id}, 0, 0, std::to_string(year) + " ends with a " + (profit >= 0 ? "profit of " + MoneyText(profit) : "loss of " + MoneyText(-profit)) + ".");
+		this->Tell(NewsKind::YearEnds, 1, id, {Party::Type::Head, id}, 0, 0, std::to_string(year) + " ends with a " + (profit >= 0 ? "profit of " + MoneyText(profit) : "loss of " + MoneyText(-profit)) + ".", std::to_string(year), id);
 		this->NewBook(c, year + 1);
 	}
 }

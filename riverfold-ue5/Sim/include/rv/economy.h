@@ -59,6 +59,7 @@ enum class NewsKind : uint8_t {
 	CompanyNew, CompanyWarning, CompanyForSale, CompanyBought, CompanyClosed, GameOver, YearEnds, Final,
 	SubsidyOffered, SubsidyWon, SubsidyOver, RecessionStarts, RecessionEnds, PricesStop,
 	FirstArrival, StationAccepts,
+	VehicleNew, Accident, TownNew, Disaster, RightsGiven, StationGone, ///< For the parts that vehicles and towns will tell.
 	COUNT
 };
 struct News {
@@ -69,8 +70,11 @@ struct News {
 	uint8_t company = 0;     ///< Only for this company. 0: for all.
 	Party about;             ///< Party::Head: a company, for the face of its manager.
 	int32_t x = 0, y = 0;    ///< The place, in millimetres.
-	std::string text;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.day, s.kind, s.weight, s.company, s.about, s.x, s.y, s.text); }
+	std::string text;        ///< One or two whole sentences.
+	std::string who;         ///< The name for the headline. Can be empty.
+	uint8_t actor = 0;       ///< The company that did it. 0: nobody in particular.
+	int32_t number = 0;      ///< Victims of an accident, or the model of a new vehicle.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.day, s.kind, s.weight, s.company, s.about, s.x, s.y, s.text, s.who, s.actor, s.number); }
 };
 
 struct Subsidy {
@@ -210,7 +214,7 @@ public:
 	int64_t Worth(const Packet &packet, int32_t x, int32_t y) const; ///< What the trip has earned if it ended here now.
 	void Lose(Packet &packet);               ///< Went home, spoiled, or disappeared with its vehicle.
 
-	void Tell(NewsKind kind, int weight, uint8_t company, Party about, int32_t x, int32_t y, std::string text);
+	void Tell(NewsKind kind, int weight, uint8_t company, Party about, int32_t x, int32_t y, std::string text, std::string who = {}, uint8_t actor = 0, int32_t number = 0);
 
 	/* To look at. */
 	SitesPtr Sites() const { return this->sites; } ///< Take a copy of the pointer before using it on another thread.
