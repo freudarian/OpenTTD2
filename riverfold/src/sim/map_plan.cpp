@@ -28,11 +28,11 @@ static constexpr uint32_t NONE = UINT32_MAX;
 bool MapSettings::IsValid() const
 {
 	return this->terrain < TerrainType::End && this->highest_level >= 2 && this->highest_level <= 100 && this->roughness < Roughness::End && this->shape < LandShape::End && this->variety <= 5
-		&& this->sea < SeaLevel::End && this->sea_percent >= 2 && this->sea_percent <= 90 && this->sea_sides <= SIDES_RANDOM && this->rivers < RiverAmount::End
+		&& this->sea < SeaLevel::End && this->sea_percent >= 2 && this->sea_percent <= 90 && this->sea_sides <= SIDES_RANDOM && this->rivers < RiverAmount::End && this->river_length >= 2 && this->river_bends >= 1
 		&& this->towns < TownAmount::End && this->town_number >= 1 && this->town_number <= 5000 && this->city_size >= 1 && this->city_size <= 10
 		&& this->town_distance >= 10 && this->town_distance <= 200 && this->town_names < CountTownNameStyles()
 		&& this->industries < IndustryAmount::End && this->industry_number >= 1 && this->industry_number <= 10000 && this->trees < TreeAmount::End
-		&& this->climate < Climate::End && this->snow_percent <= 100 && this->desert_percent <= 100;
+		&& this->climate < Climate::End && (this->climate != Climate::Toyland || this->rules >= 1005) && this->snow_percent <= 100 && this->desert_percent <= 100;
 }
 
 /* ---- Noise. ---- */
@@ -151,9 +151,13 @@ void MapPlan::MakeHills()
 		for (int x = 0; x < this->nodes_x; x++) this->control[this->Node(x, z)] = static_cast<float>(this->RawHeight(this->NodePos(x, z), noise[this->Node(x, z)]));
 	}
 	this->LimitSlopes();
+	this->MakeGround();
+}
 
-	/* The surface at the points themselves, for the rules that look at the whole map. */
-	this->ground.resize(count);
+/** Heights at the points themselves, for the rules that look at the whole map. */
+void MapPlan::MakeGround()
+{
+	this->ground.resize(this->control.size());
 	for (int z = 0; z < this->nodes_z; z++) {
 		for (int x = 0; x < this->nodes_x; x++) this->ground[this->Node(x, z)] = static_cast<float>(this->Surface(this->NodePos(x, z)));
 	}
@@ -248,9 +252,61 @@ double MapPlan::InsideCoast(Vec2 p) const
 	return inside;
 }
 
+/** Height from the picture. Outside the map, the land goes on like its edge and slowly gets lower. */
+double MapPlan::PictureHeight(Vec2 p) const
+{
+	const double gx = std::clamp(p.x / CELL, 0.0, this->picture_x - 1.001), gz = std::clamp(p.z / CELL, 0.0, this->picture_z - 1.001);
+	const int x = static_cast<int>(gx), z = static_cast<int>(gz);
+	double land = 0, height = 0;
+	for (int k = 0; k < 4; k++) {
+		const uint16_t value = this->settings.picture[static_cast<size_t>(z + k / 2) * static_cast<size_t>(this->picture_x) + static_cast<size_t>(x + k % 2)];
+		if (value == 0) continue;
+		const double part = (k % 2 != 0 ? gx - x : 1 - gx + x) * (k / 2 != 0 ? gz - z : 1 - gz + z);
+		land += part;
+		height += part * value;
+	}
+	if (land <= 0.5) return WATER - SEA_DEPTH;
+	const double outside = Distance(p, {std::clamp(p.x, 0.0, this->width), std::clamp(p.z, 0.0, this->depth)});
+	return WATER + 1.6 + LEVEL * this->highest * (height / land / 65535) * (1 - 0.95 * Smooth(0, 6000, outside));
+}
+
+/** Hills from a picture. After GreyscaleToMapHeights() in src/heightmap.cpp. */
+void MapPlan::MakeHillsFromPicture()
+{
+	this->highest = this->settings.terrain == TerrainType::Custom ? this->settings.highest_level : HighestLevel(this->settings.terrain, this->size);
+	this->picture_x = this->size.width * MapSettings::PICTURE_POINTS + 1;
+	this->picture_z = this->size.height * MapSettings::PICTURE_POINTS + 1;
+	this->control.resize(static_cast<size_t>(this->nodes_x) * static_cast<size_t>(this->nodes_z));
+	for (int z = 0; z < this->nodes_z; z++) {
+		for (int x = 0; x < this->nodes_x; x++) this->control[this->Node(x, z)] = static_cast<float>(this->PictureHeight(this->NodePos(x, z)));
+	}
+	/* The sea gets deeper away from the coast. */
+	std::vector<float> &h = this->control;
+	constexpr float DEEPER = 3, FIRST = 1;
+	auto look = [&](int x, int z, int dx, int dz) {
+		float &here = h[this->Node(x, z)];
+		if (here >= WATER || x + dx < 0 || z + dz < 0 || x + dx >= this->nodes_x || z + dz >= this->nodes_z) return;
+		const float beside = h[this->Node(x + dx, z + dz)];
+		here = std::max(here, beside >= WATER ? static_cast<float>(WATER) - FIRST : beside - DEEPER);
+	};
+	for (int z = 0; z < this->nodes_z; z++) {
+		for (int x = 0; x < this->nodes_x; x++) {
+			for (int k = 0; k < 4; k++) look(x, z, k == 3 ? 1 : k == 0 ? 0 : -1, k == 1 ? 0 : -1);
+		}
+	}
+	for (int z = this->nodes_z - 1; z >= 0; z--) {
+		for (int x = this->nodes_x - 1; x >= 0; x--) {
+			for (int k = 0; k < 4; k++) look(x, z, k == 3 ? -1 : k == 0 ? 0 : 1, k == 1 ? 0 : 1);
+		}
+	}
+	this->LimitSlopes();
+	this->MakeGround();
+}
+
 /** Height before slopes are limited. */
 double MapPlan::RawHeight(Vec2 p, double noise) const
 {
+	if (!this->settings.picture.empty()) return this->PictureHeight(p);
 	double level = (noise - this->water_noise) * this->noise_to_level; // Above the sea.
 	const double coast = this->InsideCoast(p);
 	if (coast < 1200) {
@@ -268,7 +324,8 @@ double MapPlan::RawHeight(Vec2 p, double noise) const
 /** From HeightMapSmoothSlopes(): no point may be much higher than one beside it. */
 void MapPlan::LimitSlopes()
 {
-	const double straight = (7 + 3.0 * static_cast<int>(this->settings.roughness)) / 16 * LEVEL * (CELL / TILE) * 0.8;
+	/* FixSlopes() allows one level for each tile in a picture. */
+	const double straight = (this->settings.picture.empty() ? 7 + 3.0 * static_cast<int>(this->settings.roughness) : 16.0) / 16 * LEVEL * (CELL / TILE) * 0.8;
 	const float side = static_cast<float>(straight), diagonal = static_cast<float>(straight * 1.41421356);
 	std::vector<float> &h = this->control;
 	const int w = this->nodes_x, d = this->nodes_z;
@@ -409,7 +466,10 @@ void MapPlan::MakeRivers()
 	std::vector<std::vector<uint32_t>> basins(1);
 	auto add_lake = [&](const std::vector<uint32_t> &points, double level) {
 		const uint32_t number = static_cast<uint32_t>(this->lakes.size());
-		Lake lake{level, this->NodePos(this->nodes_x, this->nodes_z), this->origin};
+		Lake lake{level, LakeKind::Open, this->NodePos(this->nodes_x, this->nodes_z), this->origin};
+		/* As in TryMakeRiverTerminus(): one in three is a lake, one a wetland with trees, and one a wetland with grass. */
+		constexpr size_t SMALLEST_WETLAND = 30;
+		if (this->settings.wetlands && points.size() >= SMALLEST_WETLAND) lake.kind = static_cast<LakeKind>(Dice(this->seed, static_cast<int>(number), 0, 27).Pick(3));
 		for (uint32_t p : points) {
 			this->lake_of[p] = number * 2 + 2;
 			const Vec2 pos = this->NodePos(static_cast<int>(p % static_cast<uint32_t>(w)), static_cast<int>(p / static_cast<uint32_t>(w)));
@@ -504,6 +564,7 @@ void MapPlan::MakeRivers()
 	std::vector<RiverPoint> river_points;
 	auto pos_of = [&](uint32_t p) { return this->NodePos(static_cast<int>(p % static_cast<uint32_t>(w)), static_cast<int>(p / static_cast<uint32_t>(w))); };
 	constexpr uint32_t SPRING_AREA = 24;
+	constexpr int MOST_BENDS = 12; // Further away from its valley, a river would cut through hills.
 	auto try_river = [&](double shortest) {
 		const Vec2 place{dice.Between(100, this->width - 100), dice.Between(100, this->depth - 100)};
 		uint32_t node = static_cast<uint32_t>(this->NodeNear(place));
@@ -553,7 +614,7 @@ void MapPlan::MakeRivers()
 		std::vector<RiverPoint> points(n);
 		for (size_t i = 0; i < n; i++) {
 			const Vec2 pos = pos_of(path[i]);
-			points[i].pos = pos + Vec2{GradientNoise(pos * (1 / 170.0), this->seed + 51), GradientNoise(pos * (1 / 170.0), this->seed + 52)} * 20;
+			points[i].pos = pos + Vec2{GradientNoise(pos * (1 / 170.0), this->seed + 51), GradientNoise(pos * (1 / 170.0), this->seed + 52)} * (4.0 * std::min<int>(this->settings.river_bends, MOST_BENDS));
 			points[i].half_width = std::clamp(1.6 + 4.6 * std::sqrt(area[path[i]] * CELL * CELL / 1e6), 2.4, 26.0);
 			double surface = std::max(lowest[i], this->ground[path[i]] - 0.9);
 			if (i > 0) surface = std::min(surface, points[i - 1].surface);
@@ -598,7 +659,7 @@ void MapPlan::MakeRivers()
 	const int wells = std::max(1, static_cast<int>(std::ceil((4 << static_cast<int>(this->settings.rivers)) * this->PerBlock4km())));
 	const int long_rivers = std::max(1, wells / 10);
 	for (int i = 0; i < wells; i++) {
-		const double shortest = (i < long_rivers ? 64 : 16) * TILE;
+		const double shortest = (i < long_rivers ? 4 : 1) * this->settings.river_length * TILE;
 		for (int tries = i < long_rivers ? 512 : 128; tries > 0 && !try_river(shortest); tries--) {}
 	}
 
@@ -782,6 +843,14 @@ std::pair<const uint32_t *, const uint32_t *> MapPlan::ItemsAt(const BlockLists 
 
 /* ---- One place. ---- */
 
+const Lake *MapPlan::WetlandAt(Vec2 p) const
+{
+	const uint32_t lake = this->lake_of[this->NodeNear(p)];
+	if (lake == 0 || lake % 2 != 0) return nullptr;
+	const Lake &l = this->lakes[lake / 2 - 1];
+	return l.kind == LakeKind::Open ? nullptr : &l;
+}
+
 MapPlan::Ground MapPlan::At(Vec2 p) const
 {
 	double height = this->Surface(p);
@@ -808,6 +877,8 @@ MapPlan::Ground MapPlan::At(Vec2 p) const
 		}
 		if (lake != 0) {
 			const double level = this->lakes[lake / 2 - 1].level;
+			/* A third of a wetland is water. The rest is just above it. */
+			if (this->lakes[lake / 2 - 1].kind != LakeKind::Open) height = std::max(height, level + std::clamp(2.2 * (GradientNoise(p * (1 / 47.0), this->seed + 53) + 0.4 * GradientNoise(p * (1 / 21.0), this->seed + 54)) + 0.3, -1.3, 0.6));
 			if (height < level) water = level;
 		} else if (shore > 0) {
 			/* The shore holds the water, also where a bump would let it out. */
@@ -858,7 +929,11 @@ MapPlan::MapPlan(uint32_t seed, MapSize size, const MapSettings &settings) :
 	seed(seed), size(size), settings(settings), width(size.width * 1024.0), depth(size.height * 1024.0),
 	nodes_x(size.width * 32 + 1 + 2 * MARGIN), nodes_z(size.height * 32 + 1 + 2 * MARGIN), origin{-MARGIN * CELL, -MARGIN * CELL}
 {
-	this->MakeHills();
+	if (this->settings.picture.empty()) {
+		this->MakeHills();
+	} else {
+		this->MakeHillsFromPicture();
+	}
 	this->FindSnowLine();
 	this->MakeRivers();
 	this->MeasureWater();

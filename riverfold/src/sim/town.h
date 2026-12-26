@@ -26,7 +26,10 @@ namespace rules {
 	constexpr uint32_t FIRST_YEAR = 1950;
 	constexpr Money TOWN_ACTION_PRICE = 1000000;   ///< For 256 parts, before the price level.
 	constexpr Money FOUND_TOWN_PRICE = 1000000;
+	constexpr double HOUSE_MARGIN = 2;       ///< Metres around a house where the ground cannot change, one sample of the terrain.
+	constexpr double HOUSE_MAX_GAP = 0.6;    ///< Metres. The walls of a house go this far into the ground.
 	constexpr Money TREE_PRICE = 240;        ///< Twice as much where trees stand already.
+	constexpr int HOUSES_AT_ONCE = 1024;     ///< Places to try.
 	constexpr int TREES_AT_ONCE = 4096;      ///< Squares of 16 m.
 	constexpr Money HOUSE_REMOVAL_PRICE = 1600;
 	constexpr double TOWN_EDGE_DISTANCE = 12 * scale::METRES_PER_TILE;
@@ -63,7 +66,7 @@ const char *RatingName(int value);
 enum class TownZone : uint8_t { Edge, Outskirt, Outer, Inner, Centre, End };
 
 /** Climates of houses. In the arctic one, other houses stand on the snow. */
-enum HousePlace : uint8_t { TEMPERATE = 1, BELOW_SNOW = 2, ON_SNOW = 4, TROPIC = 8 };
+enum HousePlace : uint8_t { TEMPERATE = 1, BELOW_SNOW = 2, ON_SNOW = 4, TROPIC = 8, TOYLAND = 16 };
 
 /** Kind of building that a town can build. */
 struct HouseSpec {
@@ -80,7 +83,7 @@ struct HouseSpec {
 	double height;         ///< To the eaves.
 	enum class Special : uint8_t { None, Church, Stadium, Statue } special;
 	uint8_t places = 1;    ///< One bit for each HousePlace.
-	bool eats = false;     ///< Accepts food instead of goods.
+	bool eats = false;     ///< Accepts food instead of goods, or in toyland fizzy drinks instead of sweets.
 };
 
 const HouseSpec &GetHouseSpec(uint8_t type);

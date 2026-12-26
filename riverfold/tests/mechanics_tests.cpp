@@ -758,3 +758,129 @@ TEST(mechanics, the_last_year_and_costly_networks)
 	CHECK(w.CanPay(FIRST_COMPANY, 1000000000));
 	CheckSave(w);
 }
+
+static size_t CountFields(const World &w, uint32_t farm)
+{
+	return static_cast<size_t>(std::count_if(w.Fields().begin(), w.Fields().end(), [farm](const FarmField &f) { return !f.gone && f.industry == farm; }));
+}
+
+TEST(mechanics, fields_ripen_and_disappear)
+{
+	World w(9, GameMode::Creative, {8, 8}, MapSettings{});
+	const size_t first = w.GetLand().Fields().size();
+	REQUIRE(first > 20 && w.Fields().size() == first);
+	/* The squares around a farm are those of the map. */
+	const FarmField &some = w.Fields()[0];
+	const Industry &farm = w.Industries()[some.industry];
+	Dice dice = FarmLand::DiceFor(w.GetLand().Seed(), farm.pos);
+	const FarmLand squares(dice, farm.pos, w.Buildings()[farm.building].heading, w.GetLand().GetClimate());
+	double nearest = 1e9;
+	for (int row = 0; row < FarmLand::SIDE; row++) {
+		for (int column = 0; column < FarmLand::SIDE; column++) nearest = std::min(nearest, Distance(squares.FieldOn(column, row).corners[0], some.corners[0]));
+	}
+	CHECK(nearest < 0.01);
+
+	/* Each crop stays for 8 periods. */
+	const uint8_t crop = some.crop;
+	Pass(w, FarmField::PERIODS * rules::INDUSTRY_TICKS);
+	CHECK(w.Fields()[0].crop == (crop + 1) % FarmField::CROPS);
+
+	/* A track through a field costs more. */
+	const Vec2 middle = w.Fields()[0].Middle();
+	CHECK(w.FieldAt(middle) != nullptr && FieldsUnder(w, middle, 0, {5, 5}) > 99);
+	const int bx = static_cast<int>(middle.x / 128), bz = static_cast<int>(middle.z / 128);
+	CHECK(w.ViewGround(bx, bz, bx, bz).CoverAt(middle) == GroundCover::Field);
+
+	/* A new farm ploughs its own land. */
+	CHECK(w.Execute(ChangeSetting{SettingID::RawIndustries, 1}).Succeeded());
+	CommandResult r;
+	for (double x = 600; x < 7600 && r.id == INVALID_ID; x += 230) {
+		for (double z = 600; z < 7600 && r.id == INVALID_ID; z += 230) r = w.Execute(BuildIndustry{IndustryKind::Farm, {x, z}, 0.4});
+	}
+	REQUIRE(r.id != INVALID_ID);
+	const size_t start = CountFields(w, r.id);
+	CHECK(start > 0);
+	CheckSave(w);
+	Pass(w, 3ull * calendar::YEAR);
+	std::printf("    %zu fields on the map, and a new farm has %zu, and %zu three years later\n", first, start, CountFields(w, r.id));
+	CHECK(w.Industries()[r.id].closed || CountFields(w, r.id) >= start);
+	for (size_t i = 0; i < w.Fields().size(); i++) {
+		for (size_t j = 0; j < i; j++) {
+			if (!w.Fields()[i].gone && !w.Fields()[j].gone) CHECK(!IsIn(w.Fields()[i], w.Fields()[j].Middle()));
+		}
+	}
+
+	/* Without the farm, the last harvest is the end. */
+	const std::vector<FarmField> before = w.Fields();
+	if (!w.Industries()[r.id].closed) MechanicsAccess::Close(w, r.id);
+	CheckSave(w);
+	Pass(w, (FarmField::CROPS + 1ull) * FarmField::PERIODS * rules::INDUSTRY_TICKS);
+	for (size_t i = 0; i < before.size(); i++) {
+		if (!before[i].gone && before[i].industry == r.id) CHECK(w.Fields()[i].gone || w.Fields()[i].industry != FarmField::NO_FARM);
+	}
+	CheckSave(w);
+}
+
+TEST(mechanics, costs_and_limits_can_be_set)
+{
+	World w;
+	const Money price = w.ModelPrice(VehicleKind::GrainWagon);
+	const Money building = w.ConstructionPrice(10000), running = w.RunningPrice(10000);
+	CHECK(w.Execute(ChangeSetting{SettingID::ConstructionCosts, 0}).Succeeded());
+	CHECK(w.Execute(ChangeSetting{SettingID::RunningCosts, 2}).Succeeded());
+	CHECK(w.ConstructionPrice(10000) < building && w.RunningPrice(10000) > running && w.ModelPrice(VehicleKind::GrainWagon) < price);
+
+	/* Half of the cargo comes from the farm. */
+	World half(1), full(1);
+	CHECK(half.Execute(ChangeSetting{SettingID::IndustryCargo, 50}).Succeeded());
+	Pass(half, calendar::MONTH);
+	Pass(full, calendar::MONTH);
+	auto made = [](const World &world) {
+		const Industry &farm = *std::find_if(world.Industries().begin(), world.Industries().end(), [](const Industry &i) { return i.kind == IndustryKind::Farm; });
+		return farm.outputs[0].total - rules::STORE_START;
+	};
+	const uint32_t less = made(half), all = made(full);
+	std::printf("    the farm made %u and %u\n", less, all);
+	CHECK(less > 0 && less * 3 < all * 2);
+	CHECK(w.Execute(ChangeSetting{SettingID::MaxTrains, 0}).Succeeded());
+	CheckSave(w);
+}
+
+TEST(mechanics, a_fleet_and_its_looks)
+{
+	World w;
+	const Business b = OpenBusiness(w);
+	const uint32_t second = w.Execute(BuyTrain{b.depot, 2}).id;
+	REQUIRE(second != INVALID_ID);
+	/* A train with its own choice does not follow the company. */
+	CHECK(w.Execute(SetServiceDays{second, 90}).Succeeded());
+	CHECK(w.Execute(SetCompanyServiceDays{false, 200}).Succeeded());
+	CHECK(!w.Execute(SetCompanyServiceDays{false, 3}).Succeeded());
+	CHECK(w.GetTrain(b.train)->life.service_days == 200 && w.GetTrain(second)->life.service_days == 90);
+	CHECK(w.Execute(SetServiceDays{second, 0, false}).Succeeded());
+	CHECK(w.GetTrain(second)->life.service_days == 200);
+
+	const uint32_t group = w.Execute(CreateGroup{"Grain"}).id;
+	CHECK(w.Execute(AddToGroup{second, group}).Succeeded());
+	CHECK(w.Execute(SetPaint{PaintScheme::FreightWagon, {7, 8}}).Succeeded());
+	CHECK(!w.Execute(SetPaint{PaintScheme::Bus, {16, 0}}).Succeeded());
+	const Company &c = w.GetCompany(FIRST_COMPANY);
+	CHECK(w.PaintOf(*w.GetTrain(second), 0).colour == c.colour && w.PaintOf(*w.GetTrain(second), 1).colour == 7 && w.PaintOf(*w.GetTrain(second), 1).second == 8);
+	TrainGroup to = w.Groups().at(group);
+	to.second_colour = 3;
+	CHECK(w.Execute(ChangeGroup{group, to}).Succeeded());
+	CHECK(w.PaintOf(*w.GetTrain(second), 1).colour == 7 && w.PaintOf(*w.GetTrain(second), 1).second == 3);
+	CHECK(w.Execute(SetManagerFace{{2, 12345}}).Succeeded());
+	CHECK(!w.Execute(SetManagerFace{{ManagerFace::STYLES, 0}}).Succeeded());
+
+	CHECK(w.Execute(RunVehiclesIn{group, true}).Succeeded());
+	CHECK(w.GetTrain(second)->running && !w.GetTrain(b.train)->running);
+	CHECK(w.Execute(RunVehiclesIn{b.depot, false}).Succeeded());
+	CHECK(!w.GetTrain(second)->running);
+	CheckSave(w);
+	CHECK(w.Execute(RenewVehiclesIn{b.depot}).Succeeded());
+	const Money before = w.Balance(), worth = w.GetTrain(b.train)->value + w.GetTrain(second)->value;
+	CHECK(w.Execute(SellVehiclesIn{b.depot}).cost == -worth);
+	CHECK(w.Trains().empty() && w.Balance() == before + worth && IsLedgerRight(w));
+	CHECK(!w.Execute(SellVehiclesIn{b.depot}).Succeeded());
+}

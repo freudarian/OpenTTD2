@@ -475,8 +475,10 @@ CommandResult World::Run(const SetServiceDays &command, CompanyID company)
 {
 	Carrier *t = this->OwnCarrier(command.train, company);
 	if (t == nullptr) return {"There is no such vehicle."};
-	if (command.days != 0 && (command.days < 5 || command.days > 800)) return {"Choose 5 to 800 days, or 0 for never."};
-	t->life.service_days = command.days;
+	if (command.own && !IsServiceTime(command.days)) return {"Choose 5 to 800 days, or 0 for never."};
+	const Company &c = this->Owner(company);
+	t->life.own_service_days = command.own;
+	t->life.service_days = command.own ? command.days : this->road_vehicles.contains(command.train) ? c.road_service_days : c.train_service_days;
 	return {};
 }
 
@@ -565,6 +567,7 @@ CommandResult World::Run(const ReplaceModel &command, CompanyID company)
 	if (command.rule.from == command.rule.to) return {};
 	if (IsRoadVehicle(command.rule.from) != IsRoadVehicle(command.rule.to)) return {"A road vehicle cannot take the place of a train."};
 	const VehicleSpec &from = GetVehicleSpec(command.rule.from), &to = GetVehicleSpec(command.rule.to);
+	if (from.tram != to.tram) return {"Only a tram can take the place of a tram."};
 	if (from.IsEngine() != to.IsEngine()) return {"A locomotive cannot take the place of a wagon."};
 	if (from.capacity > 0 && (to.capacity == 0 || from.cargo != to.cargo)) return {"The new model does not carry the same cargo."};
 	if (!this->CanBuyModel(command.rule.to, company)) return {"This model is not for sale."};

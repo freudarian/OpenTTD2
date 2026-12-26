@@ -10,6 +10,7 @@
 #ifndef RIVERFOLD_SIM_WORLD_H
 #define RIVERFOLD_SIM_WORLD_H
 
+#include "fields.h"
 #include "finance.h"
 #include "disaster.h"
 #include "planner.h"
@@ -86,13 +87,22 @@ struct BuyVehicles { TrainID train; VehicleKind kind; uint32_t count = 1; }; ///
 struct SellVehicle { TrainID train; uint32_t index; };
 struct MoveVehicle { TrainID train; uint32_t from; uint32_t to; };
 struct RenameTrain { TrainID train; std::string name; };
-struct SetServiceDays { TrainID train; uint32_t days; };
+struct SetServiceDays { TrainID train; uint32_t days; bool own = true; }; ///< Not own: follow the choice of the company.
+struct SetCompanyServiceDays { bool road; uint32_t days; }; ///< For all trains, or for all buses and trucks.
+struct PassRedSignal { TrainID train; bool pass = true; };  ///< Let a train go on at the next red signal, on sight.
+struct RunVehiclesIn { uint32_t place; bool running; };     ///< Start or stop all vehicles in a depot or group.
+struct SellVehiclesIn { FacilityID depot; };                ///< All that stand still there.
+struct RenewVehiclesIn { FacilityID depot; };               ///< Follow the rules for renewal now, for all that stand still there.
+struct SetManagerFace { ManagerFace face; };
+struct SetPaint { PaintScheme scheme; Paint paint; };
 struct ReplaceModel { ReplaceRule rule; }; ///< The same model twice ends the rule for it.
 struct SetRenewal { RenewSettings settings; };
 struct BuyRoadVehicle { FacilityID depot; VehicleKind kind = VehicleKind::RobinBus; };
 struct SetRoadDirection { RoadID road; int8_t one_way = 0; }; ///< As Road::one_way.
+struct SetTramTracks { RoadID road; bool tram = true; }; ///< Lay tram tracks in a road, or take them out.
 struct RenameTown { TownID town; std::string name; };
-struct PlaceHouse { uint8_t type; Vec2 pos; bool keep = false; }; ///< It faces the closest street.
+struct PlaceHouse { uint8_t type; Vec2 pos; bool keep = false; bool replace = false; }; ///< It faces the closest street, or takes the place of the house there.
+struct PlaceHouses { uint8_t type; Vec2 from, to; bool keep = false; bool replace = false; }; ///< As many small houses as fit in a box.
 struct ExpandTown { TownID town; uint32_t amount = 0; }; ///< In Creative mode. 0: more for a bigger town.
 struct DeleteTown { TownID town; };
 struct PlantTrees { Vec2 from, to; uint8_t kind = 255; }; ///< One on each square of 16 m in a box. 255: what suits the place. See Tree::kind.
@@ -138,7 +148,8 @@ using Command = std::variant<BuildTrack, TerrainBrush, DemolishTrack, PlaceTrain
 	AcceptPreview, HideModel, RenameModel, BuyVehicles, SellVehicle, MoveVehicle, RenameTrain, SetServiceDays, ReplaceModel, SetRenewal,
 	InsertOrder, DeleteOrder, MoveOrder, ChangeOrder, CopyOrders, CloneTrain, SetTimetable, StartTimetable, MeasureTimetable, ForgetLateness, CreateGroup, ChangeGroup, DeleteGroup, AddToGroup,
 	RenameFacility, BuyLand, SellLand, PlaceSign, ChangeSign, MoveSign,
-	BuyRoadVehicle, TurnRoadVehicle, SetRoadDirection, RenameTown, PlaceHouse, ExpandTown, DeleteTown, PlantTrees>;
+	BuyRoadVehicle, TurnRoadVehicle, SetRoadDirection, SetTramTracks, RenameTown, PlaceHouse, PlaceHouses, ExpandTown, DeleteTown, PlantTrees,
+	SetCompanyServiceDays, PassRedSignal, RunVehiclesIn, SellVehiclesIn, RenewVehiclesIn, SetManagerFace, SetPaint>;
 
 namespace rules {
 	constexpr double PLOT_SIZE = 16;       ///< Metres, of each side of the land that companies buy.
@@ -199,11 +210,15 @@ public:
 	std::map<std::pair<int, int>, std::shared_ptr<const LockBlock>> locks;
 	std::set<TreeID> felled;
 	std::map<TreeID, PlantedTree> planted;
+	std::vector<FarmField> fields; ///< Those that touch these blocks.
 
 	/* These work for samples outside the map too. */
 	double SampleHeight(int x, int z) const;
 	double HeightAt(Vec2 p) const;
 	bool IsLocked(int x, int z) const;
+	const FarmField *FieldAt(Vec2 p) const;
+	/** What the ground looks like now. Land::CoverAt() only knows the fields of the first day. */
+	GroundCover CoverAt(Vec2 p) const;
 	/** Trees of a block that stand. */
 	std::vector<Tree> TreesIn(int bx, int bz) const;
 };
@@ -256,6 +271,8 @@ public:
 	const Train *GetTrain(TrainID id) const;
 	/** Buses and trucks. Most commands for trains also work for them, with their number. */
 	const std::map<TrainID, RoadVehicle> &RoadVehicles() const { return this->road_vehicles; }
+	/** Vehicles with their front on a lane. */
+	const std::vector<TrainID> &VehiclesOn(RoadLane lane) const { return this->traffic.On(lane); }
 	/** Step of the last delivery to a station, if there was one. */
 	std::optional<uint64_t> LastUnloaded(FacilityID station) const
 	{
@@ -307,6 +324,10 @@ public:
 	size_t FelledTrees() const { return this->felled.size(); }
 	const std::map<TreeID, PlantedTree> &PlantedTrees() const { return this->planted; } ///< Some may be felled again.
 	Vec2 PlaceOfTree(TreeID tree) const;
+	/** Fields of farms, those that are gone included. First those of the land. Only on new maps. */
+	const std::vector<FarmField> &Fields() const { return this->fields; }
+	const FarmField *FieldAt(Vec2 pos) const;
+	uint32_t FieldRevision() const { return this->field_revision; } ///< Goes up when a field changes.
 	/** Call a function with the number and the tree for each tree that stands in a block. */
 	template <typename Tfunc>
 	void ForTreesIn(uint32_t block, Tfunc func) const
@@ -326,6 +347,7 @@ public:
 	const std::map<uint32_t, TrainGroup> &Groups() const { return this->groups; }
 	bool IsInGroup(uint32_t group, uint32_t parent) const; ///< Also in a group inside a group.
 	uint8_t ColourOf(const Carrier &train) const; ///< Of its group, or of the company.
+	Paint PaintOf(const Carrier &carrier, size_t vehicle) const; ///< Both colours of one vehicle.
 	const VehicleModel &Model(VehicleKind kind) const { return this->models[static_cast<size_t>(kind)]; }
 	std::string ModelName(VehicleKind kind) const;
 	/** Of one vehicle, in the money of today. */
@@ -482,6 +504,7 @@ private:
 	uint32_t next_id = 1;
 	std::set<TreeID> felled;
 	std::map<TreeID, PlantedTree> planted; ///< Their numbers come after those of the land.
+	std::vector<FarmField> fields;
 	std::map<TrainID, Train> trains;
 	std::map<SignalID, Signal> signals;
 	Network network; ///< Follows from the tracks and signals, so it is not saved.
@@ -496,7 +519,9 @@ private:
 	std::vector<CrossingState> crossing_states;
 	AreaIndex section_index;
 	AreaIndex house_index;
+	AreaIndex field_index;
 	std::array<std::vector<HouseID>, rules::HOUSE_TICKS> house_turns; ///< Houses to visit in each step, in order.
+	uint32_t field_revision = 1;
 	uint32_t revision = 1;
 
 	std::vector<Edit> undo_stack;
@@ -554,6 +579,12 @@ private:
 	uint32_t MoveCargo(CargoType cargo, uint32_t amount, const std::vector<FacilityID> &stations, CargoSource source);
 	void TickRatings();
 	bool CutTreeNear(Vec2 pos);
+	void StartFields();
+	void IndexFields();
+	bool SuitsField(const Field &field) const;
+	void PlantField(uint32_t farm);
+	void LeaveFields(uint32_t farm);
+	void TickFields();
 	void TickIndustry(Industry &industry, uint32_t index);
 	void TickIndustries();
 	void ChangeBuildingLocks(const Building &building, int change);
@@ -642,6 +673,7 @@ private:
 	void TakeOrders(Carrier &train, Carrier &from, bool share);
 	void ReviewOrders(TrainID id, Carrier &train);
 	TrainGroup *OwnGroup(uint32_t id, CompanyID company);
+	std::vector<TrainID> VehiclesIn(FacilityID depot, bool standing) const;
 	void EraseGroup(uint32_t id);
 	void TickTrain(TrainID id, Train &train);
 	void PassStation(TrainID id, Train &train, bool stopped);
@@ -704,11 +736,22 @@ private:
 	CommandResult Run(const BuyRoadVehicle &command, CompanyID company);
 	CommandResult Run(const TurnRoadVehicle &command, CompanyID company);
 	CommandResult Run(const SetRoadDirection &command, CompanyID company);
+	CommandResult Run(const SetTramTracks &command, CompanyID company);
 	CommandResult Run(const RenameTown &command, CompanyID company);
 	CommandResult Run(const PlaceHouse &command, CompanyID company);
+	CommandResult Run(const PlaceHouses &command, CompanyID company);
+	/** House that covers a place, or INVALID_ID. */
+	HouseID HouseAt(Vec2 pos) const;
 	CommandResult Run(const ExpandTown &command, CompanyID company);
 	CommandResult Run(const DeleteTown &command, CompanyID company);
 	CommandResult Run(const PlantTrees &command, CompanyID company);
+	CommandResult Run(const SetCompanyServiceDays &command, CompanyID company);
+	CommandResult Run(const PassRedSignal &command, CompanyID company);
+	CommandResult Run(const RunVehiclesIn &command, CompanyID company);
+	CommandResult Run(const SellVehiclesIn &command, CompanyID company);
+	CommandResult Run(const RenewVehiclesIn &command, CompanyID company);
+	CommandResult Run(const SetManagerFace &command, CompanyID company);
+	CommandResult Run(const SetPaint &command, CompanyID company);
 	void GrowTrees();
 	void RegrowTrees();
 	void SpreadTrees();

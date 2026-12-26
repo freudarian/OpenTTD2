@@ -12,11 +12,12 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 namespace rf {
 
 /** Kind of land. OpenTTD: landscape. */
-enum class Climate : uint8_t { Temperate, Arctic, Tropic, End };
+enum class Climate : uint8_t { Temperate, Arctic, Tropic, Toyland, End };
 constexpr size_t CLIMATES = static_cast<size_t>(Climate::End);
 /** Height of the highest hills. OpenTTD: terrain type. */
 enum class TerrainType : uint8_t { VeryFlat, Flat, Hilly, Mountainous, Alpine, Custom, End };
@@ -45,6 +46,9 @@ struct MapSettings {
 	uint8_t sea_percent = 20;             ///< From 2 to 90, only for SeaLevel::Custom.
 	uint8_t sea_sides = SIDES_RANDOM;     ///< Values of MapSide.
 	RiverAmount rivers = RiverAmount::Medium;
+	uint8_t river_length = 16;            ///< Shortest river, from 2 to 255 times 16 m. One in ten is at least four times as long.
+	uint8_t river_bends = 5;              ///< From 1 to 255: straight or winding. OpenTTD: river route random.
+	bool wetlands = true;                 ///< Two in three larger lakes are shallow, with pools between rough land and trees.
 	TownAmount towns = TownAmount::Normal;
 	uint16_t town_number = 20;            ///< From 1 to 5000, only for TownAmount::Custom.
 	uint8_t city_share = 4;               ///< One in so many towns is a city. 0 means no cities.
@@ -57,6 +61,26 @@ struct MapSettings {
 	Climate climate = Climate::Temperate;
 	uint8_t snow_percent = 40;            ///< Part of the land with snow, from 0 to 100, only for Climate::Arctic.
 	uint8_t desert_percent = 50;          ///< Part of the land that is desert, from 0 to 100, only for Climate::Tropic.
+
+	/**
+	 * Hills from a picture instead of noise, from UsePicture(). 0 is sea, and 65535 as high as "terrain" says.
+	 * One value for each of PICTURE_POINTS in a km, and one more on the last edge. The first row is the south. Empty without a picture.
+	 */
+	std::vector<uint16_t> picture;
+	static constexpr int PICTURE_POINTS = 32;
+
+	/** Number of the rules that the map follows, as in MapPlan::VERSION. A saved game holds it before the other settings. */
+	static constexpr uint32_t NEWEST_RULES = 1005;
+	uint32_t rules = NEWEST_RULES;
+
+	/** What the settings that an older map does not have stood for. */
+	static MapSettings ForOlderMap(uint32_t version)
+	{
+		MapSettings s;
+		s.rules = version;
+		if (version < 1005) s.wetlands = false;
+		return s;
+	}
 
 	bool operator==(const MapSettings &) const = default;
 	/** Are all values in their range? A damaged save may not reach the generator. */
@@ -75,6 +99,8 @@ struct MapSettings {
 		func(s.industries); func(s.industry_number); func(s.trees);
 		if (version >= 1002) { func(s.climate); func(s.snow_percent); }
 		if (version >= 1003) func(s.desert_percent);
+		if (version >= 1004) func(s.picture);
+		if (version >= 1005) { func(s.river_length); func(s.river_bends); func(s.wetlands); }
 	}
 };
 

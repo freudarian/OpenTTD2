@@ -63,6 +63,17 @@ const IndustrySpec &GetIndustrySpec(IndustryKind kind)
 		{"Diamond Bank", {}, {{Diamonds, End, 0}}, Permanent, 151, 0xA6666666},
 		{"Water Tower", {}, {{Water, End, 0}}, Permanent, 115},
 		{"Lumber Mill", {{Wood, 0}}, {}, Processing, 135, 0xFFFFFFFF, false, true},
+		{"Candyfloss Forest", {{Candyfloss, 13}}, {}, Organic, 195, 0xBFFFFFFF},
+		{"Sweet Factory", {{Candy, 0}}, {{Sugar, Candy, 16}, {Toffee, Candy, 16}, {Candyfloss, Candy, 16}}, Processing, 206},
+		{"Battery Farm", {{Batteries, 11}}, {}, Organic, 187, 0xB3333333},
+		{"Cola Wells", {{Cola, 12}}, {}, Extractive, 193, 0x99999999},
+		{"Toy Shop", {}, {{Toys, End, 0}}, Permanent, 133},
+		{"Toy Factory", {{Toys, 0}}, {{Plastic, Toys, 16}, {Batteries, Toys, 16}}, Processing, 163},
+		{"Plastic Fountains", {{Plastic, 14}}, {}, Extractive, 192, 0xA6666666},
+		{"Fizzy Drink Factory", {{FizzyDrinks, 0}}, {{Cola, FizzyDrinks, 16}, {Bubbles, FizzyDrinks, 16}}, Processing, 177},
+		{"Bubble Generator", {{Bubbles, 13}}, {}, Extractive, 203, 0xB3333333},
+		{"Toffee Quarry", {{Toffee, 10}}, {}, Extractive, 213, 0xCCCCCCCC},
+		{"Sugar Mine", {{Sugar, 11}}, {}, Extractive, 210, 0xBFFFFFFF},
 	};
 	static_assert(std::size(specs) == INDUSTRY_KINDS);
 	return specs[static_cast<size_t>(kind)];
@@ -223,10 +234,15 @@ std::string CheckIndustrySite(const World &world, IndustryKind kind, Vec2 pos, d
 			case IndustryKind::WaterSupply:
 			case IndustryKind::WaterTower: return "This can only be built in the desert.";
 			case IndustryKind::LumberMill: return "This can only be built in the rainforest.";
+			case IndustryKind::BubbleGenerator: return "This can only be built on low land.";
 			default: return "This cannot be built in the desert.";
 		}
 	}
 	if (rules.IsInTown()) return world.FindHouseFor(kind, pos) == INVALID_ID ? "This can only take the place of a house in a town that is large enough." : "";
+	if (rules.ground == IndustryGround::NearTown) {
+		constexpr Vec2 REACH{placement::NEAR_TOWN, placement::NEAR_TOWN};
+		if (world.HousesNear(pos - REACH, pos + REACH).empty()) return "This can only be built beside a town.";
+	}
 	if (rules.ground == IndustryGround::MapEdge || rules.ground == IndustryGround::Sea) {
 		const double x = IndustryEdgeDistance(ground.SizeX()), z = IndustryEdgeDistance(ground.SizeZ());
 		if (pos.x > x && pos.x < ground.SizeX() - x && pos.z > z && pos.z < ground.SizeZ() - z) return "This can only stand close to the edge of the map.";
@@ -351,7 +367,7 @@ HouseID World::FindHouseFor(IndustryKind kind, Vec2 pos) const
 		if (x < 0 || z < 0 || x >= this->terrain.SamplesX() || z >= this->terrain.SamplesZ()) return false;
 		const uint32_t index = this->terrain.Index(x, z);
 		const Vec2 rel = this->terrain.SamplePos(index) - house.pos;
-		const int own = std::abs(Dot(rel, along)) <= spec.half_size.x + 0.5 && std::abs(Dot(rel, LeftOf(along))) <= spec.half_size.z + 0.5;
+		const int own = std::abs(Dot(rel, along)) <= spec.half_size.x + rules::HOUSE_MARGIN && std::abs(Dot(rel, LeftOf(along))) <= spec.half_size.z + rules::HOUSE_MARGIN;
 		return this->LocksOn(index) <= own && !this->IsRiver(index) && std::abs(this->terrain.SampleHeight(x, z) - house.height) < 4;
 	});
 	return free ? nearest : INVALID_ID;
@@ -391,6 +407,8 @@ uint32_t World::OpenIndustry(IndustryKind kind, Vec2 pos, double heading, Compan
 	item.link = {NewsLinkKind::Industry, index, pos};
 	item.industry = kind;
 	this->AddNews(std::move(item));
+	/* The first fields, like IndustryBehaviour::PlantOnBuild. */
+	for (int i = 0; HasFields(kind) && i < 50; i++) this->PlantField(index);
 	return index;
 }
 
@@ -409,6 +427,7 @@ void World::RemoveIndustry(uint32_t index)
 	industry.working = false;
 	this->DeleteNewsAbout(NewsLinkKind::Industry, index);
 	this->DeleteSubsidiesWith({SourceKind::Industry, index});
+	this->LeaveFields(index);
 	this->ReleaseVisitors(index);
 }
 
@@ -621,7 +640,7 @@ void World::TickIndustryMonth()
 	for (uint32_t index = 0; index < this->industries.size(); index++) {
 		Industry &i = this->industries[index];
 		if (i.closed) continue;
-		if (std::any_of(i.outputs.begin(), i.outputs.end(), [](const IndustryStore &s) { return s.made > 0; })) i.last_worked = this->tick;
+		if (std::any_of(i.outputs.begin(), i.outputs.end(), [](const IndustryStore &s) { return s.made > 0; }) || (GetIndustrySpec(i.kind).cuts_trees && i.working)) i.last_worked = this->tick;
 		for (auto *stores : {&i.outputs, &i.inputs}) {
 			for (IndustryStore &s : *stores) {
 				s.last_made = std::exchange(s.made, 0);
@@ -696,8 +715,8 @@ void World::TickIndustry(Industry &industry, uint32_t index)
 				wood.total += WOOD_OF_TREE;
 				wood.made += WOOD_OF_TREE;
 			}
-		} else if (cuts) {
-			cuts = industry.working;
+		} else {
+			cuts = industry.working; // A full store is no reason to close.
 		}
 	}
 	uint32_t used = 0;
@@ -760,8 +779,11 @@ void World::TickIndustries()
 	if (this->tick % calendar::DAY == 0) this->TickIndustryDay();
 	if (this->tick % rules::INDUSTRY_TICKS != 0) return;
 	for (uint32_t i = 0; i < this->industries.size(); i++) {
-		if (!this->industries[i].closed) this->TickIndustry(this->industries[i], i);
+		if (this->industries[i].closed) continue;
+		this->TickIndustry(this->industries[i], i);
+		if (HasFields(this->industries[i].kind) && this->RandomBelow(8) == 0) this->PlantField(i);
 	}
+	this->TickFields();
 }
 
 CommandResult World::Run(const BuildIndustry &command, CompanyID company)

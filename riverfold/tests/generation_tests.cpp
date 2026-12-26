@@ -9,6 +9,7 @@
 
 #include "test.h"
 
+#include "sim/height_picture.h"
 #include "sim/map_plan.h"
 #include "sim/planner.h"
 #include "sim/save.h"
@@ -95,7 +96,7 @@ static void CheckPlaces(const Land &land, const MapSettings &settings)
 	CHECK(bad == 0);
 	for (const IndustrySite &i : land.Industries()) {
 		if (GetIndustryPlacement(i.kind).map_chance[static_cast<size_t>(settings.climate)] == 0) bad++;
-		if (settings.climate == Climate::Tropic) bad += !land.Plan()->Suits(i.kind, i.pos, land.HeightAt(i.pos));
+		if (settings.climate >= Climate::Tropic) bad += !land.Plan()->Suits(i.kind, i.pos, land.HeightAt(i.pos));
 		if (settings.climate != Climate::Arctic) continue;
 		if (i.kind == IndustryKind::Forest && land.HeightAt(i.pos) < land.SnowLine() - 3) bad++;
 		if (i.kind == IndustryKind::Farm && land.HeightAt(i.pos) > land.SnowLine() + 1) bad++;
@@ -195,6 +196,12 @@ TEST(generation, EverySettingWorks)
 		s.climate = Climate::Tropic;
 		s.terrain = static_cast<TerrainType>(terrain);
 		s.desert_percent = static_cast<uint8_t>(terrain * 20);
+		all.push_back(s);
+	}
+	for (int terrain = 0; terrain < 6; terrain++) {
+		s = {};
+		s.climate = Climate::Toyland;
+		s.terrain = static_cast<TerrainType>(terrain);
 		all.push_back(s);
 	}
 	uint32_t seed = 100;
@@ -345,6 +352,11 @@ TEST(generation, SubTropicalClimate)
 	for (uint32_t i = 0; i < 3 * scale::MONTH; i++) w.Tick();
 	std::printf("    the lumber mill cut %d trees\n", static_cast<int>(w.FelledTrees() - felled));
 	CHECK(w.Industries()[built.id].outputs[0].total >= 45 * 5);
+	/* It keeps working when its store is full. */
+	for (uint32_t i = 0; i < 2 * scale::MONTH; i++) w.Tick();
+	CHECK(w.Industries()[built.id].outputs[0].made == 0 && w.Industries()[built.id].working);
+	CHECK(w.TickCount() - w.Industries()[built.id].last_worked <= scale::MONTH);
+	CHECK(DeliveryIncome(CargoType::Wood, 100, 1600, 5, Climate::Tropic) > DeliveryIncome(CargoType::Wood, 100, 1600, 5));
 	for (const auto &[id, t] : w.Towns()) CHECK(!(w.NeedsWater(t) && t.growing));
 	std::string error;
 	const auto loaded = UnpackWorld(PackWorld(w), error);
@@ -352,19 +364,100 @@ TEST(generation, SubTropicalClimate)
 	CHECK(loaded->Hash() == w.Hash());
 }
 
+/** Play for two months, with new industries and all, and save. */
+static void CheckPlayAndSave(World &w)
+{
+	for (uint32_t i = 0; i < 2 * scale::MONTH; i++) w.Tick();
+	std::string error;
+	const auto loaded = UnpackWorld(PackWorld(w), error);
+	REQUIRE(loaded != nullptr);
+	CHECK(loaded->Hash() == w.Hash());
+}
+
+static std::vector<uint8_t> ReadTestFile(const char *name)
+{
+	std::ifstream file(std::string(TEST_DATA) + name, std::ios::binary);
+	return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+
+TEST(generation, MapsFromPictures)
+{
+	/* The same hill in six kinds of file. */
+	std::string error;
+	const auto hill = ReadHeightPicture(ReadTestFile("hill_grey.png"), error);
+	REQUIRE(hill.has_value());
+	CHECK(hill->width == 90 && hill->height == 61 && hill->pixels[25 * 90 + 50] == 255 && hill->pixels[0] == 0);
+	for (const char *name : {"hill_grey.bmp", "hill_rgb.bmp", "hill_rle.bmp", "hill_rgba.png", "hill_grey16_interlaced.png"}) {
+		const std::vector<uint8_t> data = ReadTestFile(name);
+		const auto other = ReadHeightPicture(data, error);
+		CHECK(other.has_value() && other->pixels == hill->pixels);
+		/* Damaged files give an error, or another picture. */
+		for (size_t size = 0; size < data.size(); size += 7) {
+			const auto part = ReadHeightPicture(std::span(data).first(size), error);
+			CHECK(part.has_value() || !error.empty());
+		}
+		for (size_t at = 8; at < data.size(); at += 5) {
+			std::vector<uint8_t> broken = data;
+			broken[at] ^= static_cast<uint8_t>(1 + at % 255);
+			const auto part = ReadHeightPicture(broken, error);
+			CHECK(!part.has_value() || part->pixels.size() == static_cast<size_t>(part->width) * part->height);
+		}
+	}
+	CHECK(!ReadHeightPicture(ReadTestFile("map_1001.save"), error).has_value());
+
+	/* The top is where the picture has it, also after a turn, and the edge is sea. */
+	for (int turns = 0; turns < 4; turns++) {
+		MapSettings settings;
+		settings.terrain = TerrainType::Custom;
+		settings.highest_level = 20;
+		UsePicture(settings, {4, 2}, *hill, turns);
+		const Land land(5, {4, 2}, settings);
+		Vec2 top;
+		double highest = 0;
+		for (int i = 0; i < 128 * 64; i++) {
+			const Vec2 p{(i % 128 + 0.5) * 32, (i / 128 + 0.5) * 32};
+			if (land.HeightAt(p) <= highest) continue;
+			highest = land.HeightAt(p);
+			top = p;
+		}
+		/* Pixels to the east and north of the middle. */
+		const Vec2 away[4] = {{5.5, 5}, {5, -5.5}, {-5.5, -5}, {-5, 5.5}};
+		const double pixel = 2048.0 / (turns % 2 == 0 ? 61 : 90);
+		CHECK(Distance(top, Vec2{2048, 1024} + away[turns] * pixel) < 70);
+		CHECK(highest > 125 && highest < 175);
+		CHECK(land.WaterAt(Vec2{20, 20}).has_value() && land.WaterAt(Vec2{4070, 2030}).has_value());
+		CHECK(!land.Towns().empty());
+	}
+
+	/* The save holds the hills. */
+	MapSettings settings;
+	UsePicture(settings, {2, 2}, *hill);
+	World w(5, GameMode::Company, {2, 2}, settings);
+	w.FoundTowns(PlaceTowns(w));
+	const auto loaded = UnpackWorld(PackWorld(w), error);
+	REQUIRE(loaded != nullptr);
+	CHECK(loaded->Hash() == w.Hash());
+	CHECK(loaded->GetLand().Checksum() == w.GetLand().Checksum());
+	std::printf("    picture fingerprint 0x%016llX\n", static_cast<unsigned long long>(Fingerprint(w.GetLand())));
+	CHECK(Fingerprint(w.GetLand()) == 0x5A74E38342308BE5ull);
+}
+
 TEST(generation, OlderMapsStillOpen)
 {
 	/* A saved game for every older MapPlan::VERSION, with the checksum of its land. Add one when the version goes up. */
 	struct OldMap { const char *file; uint64_t checksum; size_t towns, industries, houses; };
-	const OldMap maps[] = {{"map_1001.save", 0x67078BC391B7550Aull, 5, 10, 181}, {"map_1002.save", 0x5940FC620E5B91E9ull, 5, 11, 187}};
+	const OldMap maps[] = {{"map_1001.save", 0x67078BC391B7550Aull, 5, 10, 181}, {"map_1002.save", 0x5940FC620E5B91E9ull, 5, 11, 187}, {"map_1003.save", 0x328ACE0508DA4D29ull, 5, 11, 229}, {"map_1004.save", 0x6C06B8CEB598FDBCull, 3, 10, 199}};
 	CHECK(std::size(maps) == MapPlan::VERSION - MapPlan::OLDEST_VERSION);
 	for (const OldMap &map : maps) {
-		std::ifstream file(std::string(TEST_DATA) + map.file, std::ios::binary);
-		const std::vector<uint8_t> data{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+		const std::vector<uint8_t> data = ReadTestFile(map.file);
 		std::string error;
 		const auto world = UnpackWorld(data, error);
 		REQUIRE(world != nullptr);
 		CHECK(world->GetLand().Checksum() == map.checksum);
+		/* Also after it is saved again. */
+		const auto again = UnpackWorld(PackWorld(*world), error);
+		REQUIRE(again != nullptr);
+		CHECK(again->GetLand().Checksum() == map.checksum && again->Hash() == world->Hash());
 		CHECK(world->Towns().size() == map.towns && world->Industries().size() == map.industries && world->Houses().size() == map.houses);
 	}
 }
@@ -387,8 +480,12 @@ TEST(generation, SameSeedSameMap)
 	CHECK(arctic == 0x862744FA41D05CD7ull);
 	settings.climate = Climate::Tropic;
 	const uint64_t tropic = Fingerprint(Land(42, {4, 8}, settings));
+	settings.climate = Climate::Toyland;
+	const uint64_t toyland = Fingerprint(Land(42, {4, 8}, settings));
+	std::printf("    toyland fingerprint 0x%016llX\n", static_cast<unsigned long long>(toyland));
+	CHECK(toyland == 0x161FA1C935558A37ull);
 	std::printf("    sub-tropical fingerprint 0x%016llX\n", static_cast<unsigned long long>(tropic));
-	CHECK(tropic == 0xE98CC4A6FBE458C2ull);
+	CHECK(tropic == 0xD053163CA823B26Cull);
 
 	const auto start = std::chrono::steady_clock::now();
 	const auto first = a.MakeBlock(3, 4);
@@ -457,6 +554,85 @@ TEST(generation, WaterFlowsDownAndStaysIn)
 		CHECK(walls * 20000 <= wet && highest_wall < 1.5);
 		CHECK(cliffs * 200000 <= all);
 	}
+}
+
+TEST(generation, Toyland)
+{
+	MapSettings settings;
+	settings.climate = Climate::Toyland;
+	World w(9, GameMode::Creative, {8, 8}, settings);
+	const Land &land = w.GetLand();
+	CheckPlaces(land, settings);
+	w.FoundTowns(PlaceTowns(w));
+	std::map<IndustryKind, int> kinds;
+	for (const Industry &i : w.Industries()) kinds[i.kind]++;
+	for (const auto &[kind, count] : kinds) std::printf("    %d %s\n", count, GetIndustrySpec(kind).name);
+	CHECK(kinds.size() == 11);
+	size_t wrong = 0, away = 0;
+	double sweets = 0, drinks = 0;
+	for (const auto &[id, h] : w.Houses()) wrong += (GetHouseSpec(h.type).places & TOYLAND) == 0;
+	CHECK(wrong == 0 && w.Houses().size() > 500);
+	for (const auto &[id, t] : w.Towns()) {
+		sweets += AcceptanceAround(w, t.centre, 150, CargoType::Candy);
+		drinks += AcceptanceAround(w, t.centre, 150, CargoType::FizzyDrinks);
+		CHECK(AcceptanceAround(w, t.centre, 150, CargoType::Goods) == 0 && AcceptanceAround(w, t.centre, 150, CargoType::Food) == 0);
+	}
+	CHECK(sweets > 100 && drinks > 20);
+	for (const Industry &i : w.Industries()) {
+		if (i.kind != IndustryKind::ToyShop) continue;
+		away += w.HousesNear(i.pos - Vec2{250, 250}, i.pos + Vec2{250, 250}).empty();
+	}
+	CHECK(away == 0);
+	for (const Building &b : land.Buildings()) CHECK(b.kind != BuildingKind::Lighthouse && b.kind != BuildingKind::Transmitter);
+	for (int i = 0; i < 64 * 64; i++) {
+		for (const Tree &t : land.TreesIn(i % 64, i / 64)) wrong += t.kind < 10 || t.kind >= LAND_TREE_KINDS;
+	}
+	CHECK(wrong == 0);
+
+	CheckPlayAndSave(w);
+	settings.rules = 1004; // Older maps have no toyland.
+	CHECK(!settings.IsValid());
+}
+
+TEST(generation, WetlandsAndRiverSettings)
+{
+	MapSettings settings;
+	settings.terrain = TerrainType::Hilly;
+	int found[3] = {}, dry = 0, wet = 0, trees[2] = {};
+	for (uint32_t seed = 1; seed <= 6; seed++) {
+		const Land land(seed, {8, 8}, settings);
+		const MapPlan &plan = *land.Plan();
+		for (const Lake &lake : plan.Lakes()) {
+			if (lake.high.x - lake.low.x < 250 || lake.high.z - lake.low.z < 250) continue;
+			found[static_cast<size_t>(lake.kind)]++;
+		}
+		for (int i = 0; i < 512 * 512; i++) {
+			const Vec2 p{(i % 512 + 0.5) * 16, (i / 512 + 0.5) * 16};
+			if (plan.WetlandAt(p) == nullptr) continue;
+			(plan.At(p).IsWet() ? wet : dry)++;
+			CHECK(plan.At(p).IsWet() || plan.CoverAt(p) == GroundCover::Rough || plan.CoverAt(p) == GroundCover::Shore);
+		}
+		for (int i = 0; i < 64 * 64; i++) {
+			for (const Tree &tree : plan.TreesIn(i % 64, i / 64)) {
+				if (const Lake *lake = plan.WetlandAt(tree.pos); lake != nullptr) trees[lake->kind == LakeKind::WoodedWetland]++;
+			}
+		}
+	}
+	std::printf("    %d open lakes, %d wetlands with grass and %d with trees, %d%% water\n", found[0], found[1], found[2], wet * 100 / (wet + dry));
+	CHECK(found[0] > 0 && found[1] > 0 && found[2] > 0);
+	CHECK(wet * 100 / (wet + dry) >= 25 && wet * 100 / (wet + dry) <= 45);
+	CHECK(trees[0] == 0 && trees[1] > 100);
+
+	/* Longer rivers, or none. */
+	settings.wetlands = false;
+	settings.river_length = 60;
+	settings.river_bends = 1;
+	const Land land(3, {8, 8}, settings);
+	for (const Lake &lake : land.Plan()->Lakes()) CHECK(lake.kind == LakeKind::Open);
+	CHECK(!land.Plan()->Rivers().empty());
+	for (const River &r : land.Plan()->Rivers()) CHECK(Distance(r.points.front().pos, r.points.back().pos) > 60 * 16 - 100);
+	settings.river_length = 1;
+	CHECK(!settings.IsValid());
 }
 
 TEST(generation, SavesRememberTheSettings)

@@ -166,6 +166,7 @@ FacilityPlan PlanRoadFacility(const World &world, const FacilityDraft &draft, Co
 		plan.terrain = std::move(pad.terrain);
 		plan.trees = TreesNear(world, f.pos, f.heading, ROAD_DEPOT_HALF_SIZE, 2);
 		plan.total += static_cast<Money>(plan.trees.size()) * rules::PER_TREE;
+		plan.total += std::llround(FieldsUnder(world, f.pos, f.heading, ROAD_DEPOT_HALF_SIZE) * rules::FIELD_PER_SQUARE_METRE);
 	}
 	JoinStation(world, draft, plan);
 	if (!plan.error.empty()) return plan;

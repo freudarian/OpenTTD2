@@ -34,7 +34,7 @@ static constexpr uint16_t ALWAYS = 65535;
  * so add new kinds at the end.
  */
 static const HouseSpec HOUSES[] = {
-	{"Company statue",       0,    ALWAYS, 0,   0,  65,  40,  2,  0, 0, 0,                 1, {3, 3},      6,   HouseSpec::Special::Statue, TEMPERATE | BELOW_SNOW | ON_SNOW | TROPIC},
+	{"Company statue",       0,    ALWAYS, 0,   0,  65,  40,  2,  0, 0, 0,                 1, {3, 3},      6,   HouseSpec::Special::Statue, TEMPERATE | BELOW_SNOW | ON_SNOW | TROPIC | TOYLAND},
 	{"Office tower",         1963, ALWAYS, 187, 70, 150, 140, 8,  3, 4, C,                 1, {7.5, 7.5},  38,  HouseSpec::Special::None},
 	{"Brick offices",        1957, ALWAYS, 85,  55, 140, 130, 8,  3, 4, C | I,             1, {7.5, 6.5},  16,  HouseSpec::Special::None},
 	{"Small flats",          1968, ALWAYS, 40,  20, 100, 90,  8,  3, 1, I | O | S,         1, {7, 6},      10,  HouseSpec::Special::None},
@@ -97,6 +97,24 @@ static const HouseSpec HOUSES[] = {
 	{"Twin towers", 1984, ALWAYS, 250, 80, 190, 140, 8, 3, 4, C | I, 2, {14, 7.5}, 44, HouseSpec::Special::None, TROPIC},
 	{"Old flats", 0, ALWAYS, 80, 23, 110, 95, 6, 2, 1, C | I | O, 1, {7.5, 6.5}, 15, HouseSpec::Special::None, TROPIC},
 	{"Bright tower", 1993, ALWAYS, 180, 90, 180, 150, 8, 3, 4, C | I | O, 1, {7.5, 7.5}, 42, HouseSpec::Special::None, TROPIC},
+	{"Toy church", 0, ALWAYS, 8, 3, 90, 200, 2, 0, 0, C | I | O | S | E, 1, {5.5, 9.5}, 9, HouseSpec::Special::Church, TOYLAND},
+	{"Block houses", 0, ALWAYS, 18, 5, 90, 90, 6, 2, 2, C | I | O | S | E, 1, {6.5, 5.5}, 6, HouseSpec::Special::None, TOYLAND},
+	{"Mushroom houses", 0, ALWAYS, 7, 3, 70, 50, 3, 1, 1, S | E, 1, {4.5, 4.5}, 4.5, HouseSpec::Special::None, TOYLAND},
+	{"Red dolls' houses", 0, ALWAYS, 15, 6, 80, 75, 3, 1, 2, I | O | S | E, 1, {6, 5}, 6, HouseSpec::Special::None, TOYLAND},
+	{"Blue dolls' houses", 0, ALWAYS, 17, 6, 80, 75, 3, 1, 2, I | O | S | E, 1, {6, 5.5}, 6.5, HouseSpec::Special::None, TOYLAND},
+	{"Green dolls' houses", 0, ALWAYS, 19, 6, 80, 75, 3, 1, 2, I | O | S | E, 1, {6.5, 5}, 7, HouseSpec::Special::None, TOYLAND},
+	{"Yellow dolls' houses", 0, ALWAYS, 21, 6, 80, 75, 3, 1, 2, I | O | S | E, 1, {6.5, 5.5}, 7, HouseSpec::Special::None, TOYLAND},
+	{"Building block tower", 0, ALWAYS, 75, 20, 160, 130, 8, 4, 2, C | I | O, 1, {7, 7}, 24, HouseSpec::Special::None, TOYLAND},
+	{"Shoe houses", 0, ALWAYS, 35, 9, 90, 80, 4, 1, 2, C | I | O | S | E, 2, {13, 6}, 8, HouseSpec::Special::None, TOYLAND},
+	{"Drum tower", 0, ALWAYS, 85, 18, 150, 130, 8, 4, 2, C | I | O, 1, {7.5, 7.5}, 27, HouseSpec::Special::None, TOYLAND},
+	{"Toy igloo", 0, ALWAYS, 11, 3, 60, 45, 3, 1, 1, E, 1, {4.5, 4.5}, 3.5, HouseSpec::Special::None, TOYLAND},
+	{"Toy tepees", 0, ALWAYS, 10, 3, 60, 45, 3, 1, 1, E, 1, {5, 5}, 5, HouseSpec::Special::None, TOYLAND},
+	{"Jack-in-the-box shops", 0, ALWAYS, 67, 22, 140, 130, 8, 4, 4, C | I | O, 1, {7.5, 6.5}, 16, HouseSpec::Special::None, TOYLAND, true},
+	{"Bottle shops", 0, ALWAYS, 86, 23, 145, 130, 8, 4, 4, C | I | O, 1, {7, 7}, 20, HouseSpec::Special::None, TOYLAND, true},
+	{"Pencil tower", 0, ALWAYS, 95, 28, 165, 130, 8, 4, 2, C | I | O, 1, {7, 7}, 36, HouseSpec::Special::None, TOYLAND},
+	{"Toy soldier", 0, ALWAYS, 30, 10, 90, 70, 4, 1, 2, C | I | O, 1, {4.5, 4.5}, 14, HouseSpec::Special::None, TOYLAND},
+	{"Teapot house", 0, ALWAYS, 25, 8, 75, 65, 3, 1, 2, C | I | O | S | E, 1, {6, 6}, 7, HouseSpec::Special::None, TOYLAND},
+	{"Piggy bank", 0, ALWAYS, 18, 7, 85, 95, 3, 2, 4, C | I | O | S | E, 1, {6.5, 5}, 6, HouseSpec::Special::None, TOYLAND, true},
 };
 
 const HouseSpec &GetHouseSpec(uint8_t type) { return HOUSES[type]; }
@@ -256,8 +274,10 @@ static uint32_t AcceptanceOf(const House &house, CargoType cargo)
 	switch (cargo) {
 		case CargoType::Passengers: return spec.passengers_accepted * spec.tiles;
 		case CargoType::Mail: return spec.mail_accepted * spec.tiles;
-		case CargoType::Goods: return spec.eats ? 0 : spec.goods_accepted * spec.tiles;
-		case CargoType::Food: return spec.eats ? spec.goods_accepted * spec.tiles : 0;
+		case CargoType::Goods: return spec.eats || spec.places == TOYLAND ? 0 : spec.goods_accepted * spec.tiles;
+		case CargoType::Food: return spec.eats && spec.places != TOYLAND ? spec.goods_accepted * spec.tiles : 0;
+		case CargoType::Candy: return !spec.eats && spec.places == TOYLAND ? spec.goods_accepted * spec.tiles : 0;
+		case CargoType::FizzyDrinks: return spec.eats && spec.places == TOYLAND ? spec.goods_accepted * spec.tiles : 0;
 		default: return 0;
 	}
 }
@@ -341,7 +361,7 @@ void World::AddHouse(HouseID id, const House &house)
 	this->houses.emplace(id, house);
 	const auto [low, high] = BoxAround(house);
 	this->house_index.Add(id, low, high);
-	ForSamplesInBox(this->terrain, house.pos, house.heading, GetHouseSpec(house.type).half_size + Vec2{0.5, 0.5}, [this](int x, int z) {
+	ForSamplesInBox(this->terrain, house.pos, house.heading, GetHouseSpec(house.type).half_size + Vec2{rules::HOUSE_MARGIN, rules::HOUSE_MARGIN}, [this](int x, int z) {
 		this->ChangeLock(x, z, 1);
 		return true;
 	});
@@ -355,7 +375,7 @@ void World::RemoveHouse(HouseID id)
 	const House house = this->houses.at(id);
 	const auto [low, high] = BoxAround(house);
 	this->house_index.Remove(id, low, high);
-	ForSamplesInBox(this->terrain, house.pos, house.heading, GetHouseSpec(house.type).half_size + Vec2{0.5, 0.5}, [this](int x, int z) {
+	ForSamplesInBox(this->terrain, house.pos, house.heading, GetHouseSpec(house.type).half_size + Vec2{rules::HOUSE_MARGIN, rules::HOUSE_MARGIN}, [this](int x, int z) {
 		this->ChangeLock(x, z, -1);
 		return true;
 	});
@@ -407,6 +427,8 @@ World::Edit World::PrepareRoad(const RoadPlan &plan, CompanyID owner, TownID tow
 
 	Road road;
 	road.owner = owner;
+	road.tram = plan.draft.tram;
+	road.tram_owner = plan.draft.tram ? owner : CompanyID{0};
 	road.town = town;
 	road.shape = plan.shape;
 	road.to = plan.shape->alignment.HorizontalLength();
@@ -451,6 +473,7 @@ CommandResult World::Run(const DemolishRoad &command, CompanyID company)
 	const Road *road = this->roads.Get(command.road);
 	if (road == nullptr) return {"There is no road here."};
 	if (road->owner != 0 && road->owner != company) return {"This road belongs to another company."};
+	if (road->tram && road->tram_owner != 0 && road->tram_owner != company) return {"The tram tracks here belong to another company."};
 	if (this->HasRoadWorks(command.road)) return {"There are road works here. Wait until they are done."};
 
 	Edit edit;
@@ -890,8 +913,13 @@ void World::ForgetCompanyInTowns(CompanyID from, CompanyID to)
 void World::MakeTownCargo(TownID id, TownSupply &supply, CargoType cargo, uint32_t rate, Vec2 pos)
 {
 	const uint32_t dice = this->Random();
-	const uint32_t people = (rate + 7) / 8;
-	uint32_t amount = static_cast<uint32_t>(std::popcount(dice & (people >= 32 ? UINT32_MAX : (1u << people) - 1)));
+	uint32_t amount = 0;
+	if (this->settings.town_cargo_mode == TownCargoGeneration::Quadratic) {
+		if ((dice & 255) < rate) amount = (dice & 255) / 8 + 1;
+	} else {
+		const uint32_t people = (rate + 7) / 8;
+		amount = static_cast<uint32_t>(std::popcount(dice & (people >= 32 ? UINT32_MAX : (1u << people) - 1)));
+	}
 	if (amount == 0) return;
 	if (this->IsInRecession()) amount = (amount + 1) / 2;
 	amount = this->ScaleCargo(amount, this->settings.town_cargo);
@@ -956,7 +984,9 @@ void World::TickTowns()
 	if (this->tick % scale::MONTH != 0) return;
 	this->GrowTrees();
 	for (const auto &[id, road] : this->roads.Roads()) {
-		if (road.owner != 0) this->Book(road.owner, LedgerKind::Maintenance, -this->RunningPrice(static_cast<Money>(road.Length() / 2) * rules::TRACK_UPKEEP));
+		const Money upkeep = this->RunningPrice(static_cast<Money>(road.Length() / 2) * rules::TRACK_UPKEEP);
+		if (road.owner != 0) this->Book(road.owner, LedgerKind::Maintenance, -upkeep);
+		if (road.tram && road.tram_owner != 0) this->Book(road.tram_owner, LedgerKind::Maintenance, -upkeep);
 	}
 	for (auto &[id, town] : this->towns) {
 		if (town.road_work_months > 0) town.road_work_months--;

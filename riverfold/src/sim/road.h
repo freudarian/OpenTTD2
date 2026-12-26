@@ -27,6 +27,7 @@ using TownID = uint32_t;
 
 /** Limits and prices of roads. */
 namespace rules {
+	constexpr double TRAM_PER_METRE_FACTOR = 2; ///< Tram tracks cost this many times as much as the road, as in OpenTTD.
 	constexpr double ROAD_HALF_WIDTH = 6;        ///< Two lanes and a pavement at each side.
 	constexpr double ROAD_LANE = 1.75;           ///< From the centre line to the middle of a lane.
 	constexpr double ROAD_DEPTH = 0.2;           ///< Surface above the prepared ground.
@@ -82,6 +83,8 @@ struct Road {
 	RoadNodeID start = INVALID_ID;
 	RoadNodeID end = INVALID_ID;
 	int8_t one_way = 0; ///< 1: only from the start to the end, -1: only the other way, 0: both.
+	bool tram = false;        ///< With tram tracks. A one-way road cannot have them.
+	CompanyID tram_owner = 0; ///< Every tram may use the tracks, but only this company removes them.
 	std::shared_ptr<const RoadShape> shape;
 	double from = 0; ///< Stations on the shape.
 	double to = 0;
@@ -162,6 +165,7 @@ struct RoadDraft {
 	RoadEnd start;
 	RoadEnd end;
 	StructureMode mode = StructureMode::Auto;
+	bool tram = false; ///< With tram tracks from the start.
 };
 
 /** Place where the new road crosses another way at the same height. */
@@ -210,6 +214,7 @@ double RoadCurveSpeed(double curvature);
 struct PadPlan {
 	std::vector<TerrainChange> terrain;
 	double worst = 0; ///< Largest change below the rectangle, in metres.
+	double gap = 0;   ///< How far the ground beside it stays below the pad, because it cannot change there.
 };
 
 /** Level the ground below a rectangle, with slopes around it. Ground that carries something stays as it is. */

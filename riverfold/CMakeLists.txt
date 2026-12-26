@@ -22,6 +22,8 @@ add_library(riverfold_sim STATIC
     src/sim/estate.cpp
     src/sim/finance.cpp
     src/sim/finance.h
+    src/sim/fields.cpp
+    src/sim/fleet.cpp
     src/sim/industry.cpp
     src/sim/industry.h
     src/sim/industry_sites.cpp
@@ -33,6 +35,8 @@ add_library(riverfold_sim STATIC
     src/sim/network.cpp
     src/sim/network.h
     src/sim/map_places.cpp
+    src/sim/height_picture.cpp
+    src/sim/height_picture.h
     src/sim/map_plan.cpp
     src/sim/map_plan.h
     src/sim/map_settings.h
@@ -134,6 +138,9 @@ if(RIVERFOLD_APP AND WIN32)
         src/app/game.h
         src/app/meshes.cpp
         src/app/meshes.h
+        src/app/mesh_tools.h
+        src/app/town_meshes.cpp
+        src/app/building_meshes.cpp
         src/app/scenery.cpp
         src/app/tiles.cpp
         src/app/tiles.h

@@ -29,6 +29,8 @@ enum class IndustryKind : uint8_t {
 	TropicFarm, FruitPlantation, RubberPlantation, CopperMine, DiamondMine, WaterSupply, TropicFactory, TropicFoodPlant,
 	DiamondBank, WaterTower, ///< These stand in towns.
 	LumberMill, ///< Cuts trees in the rainforest. Only companies build it.
+	/* Only in toyland. */
+	CandyflossForest, SweetFactory, BatteryFarm, ColaWells, ToyShop, ToyFactory, PlasticFountains, FizzyDrinkFactory, BubbleGenerator, ToffeeQuarry, SugarMine,
 	End
 };
 
@@ -41,12 +43,15 @@ enum class IndustryGround : uint8_t {
 	Sea,     ///< In water, close to the edge of the map.
 	BigTown, ///< In a town with at least placement::BANK_TOWN people, instead of a house.
 	Town,    ///< In any town, instead of a house.
+	NearTown, ///< Beside the houses of a town.
 };
 
 namespace placement {
 	constexpr double CONFLICT_DISTANCE = 14 * 16; ///< Between two industries of which one supplies the other, in metres.
 	constexpr double EDGE_DISTANCE = 32 * 16;     ///< For refineries and rigs.
 	constexpr uint32_t BANK_TOWN = 1200;
+	constexpr double NEAR_TOWN = 9 * 16;          ///< Between a shop and a house.
+	constexpr double HIGHEST_BUBBLES = 4 * 8;     ///< Bubble generators stand no higher above the sea.
 	constexpr int LAST_OIL_WELL_YEAR = 1950;      ///< No new wells open later.
 	constexpr int FIRST_OIL_RIG_YEAR = 1960;
 }
@@ -94,8 +99,22 @@ namespace detail {
 		{{0, 0, 5}, {0, 0, 3}, {DiamondMine, End, End}, Town},              // DiamondBank
 		{{0, 0, 8}, {0, 0, 4}, {WaterSupply, End, End}, Town},              // WaterTower
 		{{0, 0, 0}, {0, 0, 0}, {TropicFactory, End, End}, Land},            // LumberMill
+		{{0, 0, 0, 5}, {0, 0, 0, 3}, {SweetFactory, End, End}, Land},       // CandyflossForest
+		{{0, 0, 0, 5}, {0, 0, 0, 3}, {CandyflossForest, ToffeeQuarry, SugarMine}, Land}, // SweetFactory
+		{{0, 0, 0, 4}, {0, 0, 0, 3}, {ToyFactory, End, End}, Land},         // BatteryFarm
+		{{0, 0, 0, 5}, {0, 0, 0, 3}, {FizzyDrinkFactory, End, End}, Land},  // ColaWells
+		{{0, 0, 0, 4}, {0, 0, 0, 3}, {ToyFactory, End, End}, NearTown},     // ToyShop
+		{{0, 0, 0, 5}, {0, 0, 0, 3}, {PlasticFountains, BatteryFarm, ToyShop}, Land}, // ToyFactory
+		{{0, 0, 0, 5}, {0, 0, 0, 3}, {ToyFactory, End, End}, Land},         // PlasticFountains
+		{{0, 0, 0, 4}, {0, 0, 0, 3}, {ColaWells, BubbleGenerator, End}, Land}, // FizzyDrinkFactory
+		{{0, 0, 0, 5}, {0, 0, 0, 3}, {FizzyDrinkFactory, End, End}, Land},  // BubbleGenerator
+		{{0, 0, 0, 5}, {0, 0, 0, 3}, {SweetFactory, End, End}, Land},       // ToffeeQuarry
+		{{0, 0, 0, 4}, {0, 0, 0, 2}, {SweetFactory, End, End}, Land},       // SugarMine
 	}};
 }
+
+/** Do its trees belong to it? */
+constexpr bool IsPlantation(IndustryKind kind) { return kind == IndustryKind::Forest || kind == IndustryKind::FruitPlantation || kind == IndustryKind::RubberPlantation || kind == IndustryKind::CandyflossForest; }
 
 /** Does it have fields around it? */
 constexpr bool HasFields(IndustryKind kind) { return kind == IndustryKind::Farm || kind == IndustryKind::TropicFarm; }

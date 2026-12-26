@@ -39,6 +39,7 @@ Riverfold itself is available under the GNU General Public License version 2, li
 | Names of towns (`src/townname.cpp`, `src/table/townname.h`) | Adapted in `src/sim/town_names.cpp`: 20 of the 21 styles, straight from the tables of OpenTTD. The names of the original game are left out | Every language that players know | `generation` |
 | Places for industries (`GenerateIndustries`, `src/industry_cmd.cpp`) | Adapted: the same numbers, chances and forbidden neighbours. New: out of a few possible places, the best one | Mines belong at hills, power stations near water, farms on gentle land | `generation` |
 | Fields and trees (`PlantFarmField`, `src/tree_cmd.cpp`) | Adapted: fields with straight sides at any angle, woods with curved edges, and more trees in the hills | A farm needs farmland, and a forester needs a forest | `generation` counts both |
+| Fields that change (`PlantRandomFarmField`, `TileLoop_Clear`) | Adapted in `src/sim/fields.cpp`: the same times and chances, for whole fields. Clearing one costs as much as in OpenTTD | A farm must look alive, and a track over farmland has a price | `mechanics` ripens fields and closes a farm |
 | Lighthouses and transmitters (`GenerateObjects`, `src/object_cmd.cpp`) | Adapted: the same numbers and rules. New: they prefer points of land and hilltops | Known landmarks help players to find their way | `generation` |
 | Changes, openings and closures of industries (`ChangeIndustryProduction`, `IndustryBuildData`, `src/industry_cmd.cpp`) | Adapted in `src/sim/industry.cpp`, with the smooth, original and frozen economy. Rates are 1.2 times higher, for periods of 100 steps. A closed industry keeps its number | The map must stay alive for many years. Sites can have any place and direction | `mechanics` runs 25 years |
 | Companies (`src/economy.cpp`, `src/company_cmd.cpp`, `src/misc_cmd.cpp`) | Adapted in `src/sim/finance.cpp`: loans, interest, inflation, recessions, quarters, performance, headquarters, sale and bankruptcy. Amounts of money are 12 times higher | Known rules that keep the game exciting. The money at the start is the first loan | `mechanics` |
@@ -101,13 +102,18 @@ Players choose 2, 4, 8, 16 or 32 km for each side. The default is 8 km. OpenTTD 
 
 - `MapPlan` looks at the whole map once, with a point every 32 m: 20 ms for 2 km and about 1.2 s for 32 km on one processor core. The streets and houses of all towns then take about 0.5 s for 8 km and 7 s for 32 km on four cores. Heights between the points follow from the plan and a place, so blocks are still made when somebody needs them, in about 0.3 ms.
 - `Land::WaterAt()` gives the height of water. The sea is at `WATER_LEVEL`. Lakes are higher and flat, and rivers go down to the sea.
+- Two in three larger lakes are wetlands: pools between rough land, half of them with trees (`MapPlan::WetlandAt`). `MapSettings::wetlands`, `river_length` and `river_bends` change this. Maps from before number 1005 have no wetlands.
 - `Land::Towns()`, `Industries()` and `Fields()` tell what is where. `Land::CoverAt()` tells what the ground looks like.
+- Fields change during the game, so draw `World::Fields()` or `GroundView::fields`, and use `GroundView::CoverAt()` and `FieldAt()` instead of those of `Land`. `World::FieldRevision()` goes up when a field changes. A field with `gone` is grass.
 - `riverfold_map FILE.ppm seed=5 width=8 terrain=3` draws a map as a picture.
 - `MapSettings::climate` chooses the temperate, arctic or sub-tropical climate. In the arctic one, `Land::SnowLine()` is the height above which `snow_percent` of the land has snow, and `Land::SnowAt()` tells how much snow lies at a place. Forests stand above the line and farms below it. Trees of kind 3 (pine) and 4 (spruce) only grow there. `IndustryPlacement` has the chances of each industry for each climate, and `HouseSpec::places` tells where a house can stand.
 - In the sub-tropical climate, `Land::ZoneAt()` tells whether a place is desert, rainforest or neither, and `Land::DesertAt()` how much sand lies there. `desert_percent` of the land is desert: the lowest ground that is about 100 m from water. Rivers keep a green strip. Trees of kinds 5 to 9 only grow there.
 - Towns on the snow with more than 90 people only grow in a month after food arrived. Towns in the desert with more than 60 people need food and water (`World::NeedsFood` and `World::NeedsWater`). Water goes to a water tower.
+- Toyland (`Climate::Toyland`) has eleven industries, ten cargoes and eighteen houses of its own. Its trees have kinds 10 to 12, and it has no groves, lighthouses or transmitters. Houses there take sweets instead of goods, and shops fizzy drinks. There are no vehicles for its cargoes yet.
+- `MapSettings::rules` holds the number of the rules that a map was made with. A saved game keeps it.
 - A lumber mill (`IndustrySpec::cuts_trees`) makes wood from the trees around it, and closes some years after the last one. Only companies build it.
 - Gold banks, diamond banks and water towers need a house in a town, so `World::FoundTowns` opens them after the towns are built (`MapPlan::TownIndustries`).
+- A map can take its hills from a height picture, as in OpenTTD's scenario tools. `ReadHeightPicture` reads a PNG or BMP file, and `UsePicture` puts a copy that fits the map in `MapSettings::picture`. Black is sea and white is the highest land. `MapSettings::terrain` and `highest_level` choose how high that is. The picture is part of the saved game, so the file is not needed later. Rivers, towns and industries come as on every new map. To try one: `riverfold_map FILE.ppm width=8 picture=hills.png turns=1`.
 - `MapPlan::VERSION` must go up when the same settings give another map. The `generation` test has a fingerprint that fails then.
 
 ### River Bend
@@ -170,12 +176,17 @@ The icons in `src/app/icons.cpp` are new drawings, made by the game for the pixe
 - `World::CrossingStates` follows the trains. A crossing closes 10 seconds before a train arrives. A vehicle that stands on it is hit.
 - Houses take passengers, mail, goods and food. Food counts for the town of the station (`Facility::town`), and towns on the snow need it to grow.
 - Bus stops only take passengers, and truck stops everything else. Both sides of the road are served.
+- A stop with vehicles in it costs a path more, up to 128 m when it is full, so vehicles choose the least busy stop of a station.
 
 A road can be one-way (`Road::one_way`, set with `SetRoadDirection`). Vehicles only turn around against that direction at a dead end. `DriveLeft` moves all traffic to the other side of the road, while there are no vehicles.
+
+Tram tracks lie in a road (`Road::tram`), and stops and depots beside it then also serve trams. `SetTramTracks` lays or removes them, also in the streets of a town, and `RoadDraft::tram` builds a road with them. A tram is a `RoadVehicle` with `IsTram()`: it stays on the tracks, does not overtake, and only turns around where the tracks end. Long vehicles consist of parts that bend, and `PartsOf` gives the place of each. OpenTTD only has trams in add-ons, so the models and their values are our own.
 
 ## Town tools and settings
 
 `town_commands.cpp` has the names of towns, single houses, growing and removing whole towns in Creative mode, one-way roads and planting trees. What towns and companies may do follows `GameSettings`: the growth speed, the mood of councils, streets and level crossings by towns, founding towns, placing houses, and what companies can ask of a council. The defaults are those of OpenTTD.
+
+`PlaceHouse` can take the place of the house that stands there, and `PlaceHouses` fills a box with small houses. OpenTTD also limits planting and house placing over time, but its limit is full again after two seconds. Here only the size of one command is limited.
 
 Planted trees are in `World::planted`. Their numbers follow those of the trees of the land in the same block, so `ForTreesIn()` and `GroundView::TreesIn()` give both. They are fully grown after six months. Each month, planted trees may die or get young ones beside them, and felled trees of the land come back where others stand close by. The woods of the land itself do not change, because in OpenTTD as many trees come as go there.
 

@@ -10,6 +10,7 @@
 #ifndef RIVERFOLD_APP_MESHES_H
 #define RIVERFOLD_APP_MESHES_H
 
+#include "sim/map_plan.h"
 #include "sim/world.h"
 
 #include <array>
@@ -49,6 +50,8 @@ struct MeshData {
 	void AddQuad(Vec3 a, Vec3 b, Vec3 c, Vec3 d, Vec3 normal, Colour colour);
 	/** Add a beam between two points, with a given width and height. */
 	void AddBeam(Vec3 from, Vec3 to, double width, double height, Colour colour);
+	/** Add a copy of another mesh, placed in a frame. */
+	void Append(const MeshData &other, const struct Frame &frame);
 };
 
 /** Local axes to build things in. */
@@ -108,11 +111,31 @@ struct TileModel {
 };
 TileModel BuildTile(const GroundView &view, TileKey key);
 
+/** Everything of the towns in one square: roads, junctions, houses and level crossings. */
+struct TownModel {
+	MeshData matte;
+	MeshData steel;
+	MeshData glass;
+	MeshData leaves;
+};
+constexpr double TOWN_CELL = 256; ///< Size of such a square in metres.
+/** What stands in a square. When this number changes, the model has to be made again. */
+uint64_t TownCellState(const World &world, int x, int z);
+/** The model has its origin at the south-west corner of the square, at height 0. A simple one is for the distance. */
+TownModel BuildTownCell(const World &world, int x, int z, bool simple);
+
+/** Water of a new map. */
+MeshData BuildFlowMesh(const River &river, size_t from, size_t to);
+MeshData BuildLakeMesh(const Land &land, const Lake &lake);
+MeshData BuildSeaMesh(Vec2 low, Vec2 high);
+
 /** Build the surface of a stretch of a river. */
 MeshData BuildRiverMesh(const Land &land, int river, double from, double to);
 
 /** Build a ribbon that shows a planned track. Stretches with a problem are red. */
 MeshData BuildPlanRibbon(const TrackPlan &plan);
+MeshData BuildRoadRibbon(const RoadPlan &plan);
+MeshData BuildRibbon(const Alignment &a, const std::vector<StructureSpan> &spans, const std::vector<Issue> &issues, double inner, double outer);
 
 /** Build an overlay that shows where the ground will be raised or lowered. */
 MeshData BuildEarthworkOverlay(const World &world, const std::vector<TerrainChange> &changes);

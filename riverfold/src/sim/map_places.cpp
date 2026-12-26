@@ -228,6 +228,7 @@ bool MapPlan::Suits(IndustryKind kind, Vec2 p, double height) const
 		case IndustryKind::WaterSupply:
 		case IndustryKind::WaterTower: return this->ZoneAt(p) == LandZone::Desert;
 		case IndustryKind::LumberMill: return this->ZoneAt(p) == LandZone::Rainforest;
+		case IndustryKind::BubbleGenerator: return height <= WATER + placement::HIGHEST_BUBBLES;
 		default: return true;
 	}
 }
@@ -242,6 +243,11 @@ std::optional<double> MapPlan::SiteScore(IndustryKind kind, Vec2 p) const
 	if (rules.ground == IndustryGround::MapEdge || rules.ground == IndustryGround::Sea) {
 		const double x = IndustryEdgeDistance(this->width), z = IndustryEdgeDistance(this->depth);
 		if (p.x > x && p.x < this->width - x && p.z > z && p.z < this->depth - z) return std::nullopt;
+	}
+	if (rules.ground == IndustryGround::NearTown) {
+		if (this->towns.empty()) return std::nullopt;
+		const TownSite &near = this->towns[this->TownNear(p)];
+		if (Distance(p, near.centre) > near.radius + radius + 90) return std::nullopt;
 	}
 	if (this->IsClaimed(p, radius + 20)) return std::nullopt;
 	bool conflict = false;
@@ -269,9 +275,8 @@ std::optional<double> MapPlan::SiteScore(IndustryKind kind, Vec2 p) const
 		return -above / 14;
 	}
 	const double water = this->to_water[node];
-	const bool hilly = kind == IndustryKind::CoalMine || kind == IndustryKind::IronOreMine || kind == IndustryKind::GoldMine || kind == IndustryKind::CopperMine || kind == IndustryKind::DiamondMine;
-	const bool plantation = kind == IndustryKind::Forest || kind == IndustryKind::FruitPlantation || kind == IndustryKind::RubberPlantation;
-	const bool rural = hilly || plantation || kind == IndustryKind::LumberMill || kind == IndustryKind::OilWells;
+	const bool hilly = kind == IndustryKind::CoalMine || kind == IndustryKind::IronOreMine || kind == IndustryKind::GoldMine || kind == IndustryKind::CopperMine || kind == IndustryKind::DiamondMine || kind == IndustryKind::SugarMine || kind == IndustryKind::ToffeeQuarry;
+	const bool rural = hilly || IsPlantation(kind) || kind == IndustryKind::LumberMill || kind == IndustryKind::OilWells || kind == IndustryKind::ColaWells;
 	const double slope = this->Slope(node);
 	if (water < radius + 8 || slope > (rural ? 0.2 : 0.13)) return std::nullopt;
 	const double flat = this->FlatShare(p, radius, rural ? LEVEL * 1.3 : LEVEL * 0.8);
@@ -290,7 +295,9 @@ std::optional<double> MapPlan::SiteScore(IndustryKind kind, Vec2 p) const
 		case IndustryKind::IronOreMine:
 		case IndustryKind::GoldMine:
 		case IndustryKind::CopperMine:
-		case IndustryKind::DiamondMine: {
+		case IndustryKind::DiamondMine:
+		case IndustryKind::SugarMine:
+		case IndustryKind::ToffeeQuarry: {
 			/* At the foot of a hill, and high up. */
 			double highest_near = 0;
 			for (int i = 0; i < 12; i++) highest_near = std::max<double>(highest_near, this->ground[this->NodeNear(p + FromHeading(i * PI / 6) * 260)]);
@@ -304,6 +311,9 @@ std::optional<double> MapPlan::SiteScore(IndustryKind kind, Vec2 p) const
 		case IndustryKind::TropicFactory:
 		case IndustryKind::TropicFoodPlant:
 		case IndustryKind::PrintingWorks:
+		case IndustryKind::SweetFactory:
+		case IndustryKind::ToyFactory:
+		case IndustryKind::FizzyDrinkFactory:
 		case IndustryKind::SteelMill: score += Smooth(2500, 400, town) + 0.6 * Smooth(1200, 100, water) + this->FlatShare(p, 160, LEVEL * 0.8); break;
 		case IndustryKind::Farm:
 		case IndustryKind::TropicFarm: {
@@ -331,6 +341,7 @@ std::optional<double> MapPlan::SiteScore(IndustryKind kind, Vec2 p) const
 		}
 		case IndustryKind::FruitPlantation:
 		case IndustryKind::RubberPlantation:
+		case IndustryKind::CandyflossForest:
 			if (this->FlatShare(p, 180, LEVEL * 3) < 0.75) return std::nullopt;
 			for (int i = 0; i < 8; i++) score += this->ZoneAt(p + FromHeading(i * PI / 4) * 220) == LandZone::Desert ? -0.15 : 0;
 			score += Smooth(200, 900, town);
@@ -380,6 +391,10 @@ bool MapPlan::PlaceIndustry(IndustryKind kind, Dice &dice, bool try_hard, std::v
 				case 2: p.z = in; break;
 				default: p.z = this->depth - in; break;
 			}
+		} else if (rules.ground == IndustryGround::NearTown) {
+			const TownSite &town = this->towns[dice.Pick(this->towns.size())];
+			const double angle = dice.Between(-PI, PI);
+			p = town.centre + FromHeading(angle) * (town.radius + site.radius + dice.Between(20, 90));
 		}
 		const std::optional<double> score = this->SiteScore(kind, p);
 		if (!score) continue;
@@ -437,7 +452,9 @@ void MapPlan::PlaceIndustries()
 	const bool tropic = this->settings.climate == Climate::Tropic;
 	if (arctic) this->town_industries = {IndustryKind::GoldBank};
 	if (tropic) this->town_industries = {IndustryKind::DiamondBank, IndustryKind::WaterTower};
-	for (IndustryKind kind : arctic ? std::vector{IndustryKind::Forest, IndustryKind::Farm, IndustryKind::CoalMine, IndustryKind::PowerStation, IndustryKind::PaperMill, IndustryKind::PrintingWorks, IndustryKind::FoodPlant, IndustryKind::GoldMine, IndustryKind::OilWells, IndustryKind::OilRefinery}
+	const bool toyland = this->settings.climate == Climate::Toyland;
+	for (IndustryKind kind : toyland ? std::vector{IndustryKind::CandyflossForest, IndustryKind::ToyShop, IndustryKind::SugarMine, IndustryKind::ToffeeQuarry, IndustryKind::SweetFactory, IndustryKind::BatteryFarm, IndustryKind::PlasticFountains, IndustryKind::ToyFactory, IndustryKind::ColaWells, IndustryKind::BubbleGenerator, IndustryKind::FizzyDrinkFactory}
+			: arctic ? std::vector{IndustryKind::Forest, IndustryKind::Farm, IndustryKind::CoalMine, IndustryKind::PowerStation, IndustryKind::PaperMill, IndustryKind::PrintingWorks, IndustryKind::FoodPlant, IndustryKind::GoldMine, IndustryKind::OilWells, IndustryKind::OilRefinery}
 			: tropic ? std::vector{IndustryKind::RubberPlantation, IndustryKind::TropicFarm, IndustryKind::FruitPlantation, IndustryKind::CopperMine, IndustryKind::WaterSupply, IndustryKind::TropicFoodPlant, IndustryKind::TropicFactory, IndustryKind::DiamondMine, IndustryKind::OilWells, IndustryKind::OilRefinery}
 			: std::vector{IndustryKind::Forest, IndustryKind::CoalMine, IndustryKind::PowerStation, IndustryKind::Sawmill, IndustryKind::Farm, IndustryKind::IronOreMine, IndustryKind::SteelMill, IndustryKind::Factory, IndustryKind::OilWells, IndustryKind::OilRefinery}) {
 		this->PlaceIndustry(kind, dice, true, towns_with);
@@ -469,6 +486,7 @@ void MapPlan::PlaceIndustries()
 		const auto both = [&](IndustryKind a, IndustryKind b) { return has[static_cast<size_t>(a)] && has[static_cast<size_t>(b)] ? 1.0 : 0.0; };
 		const double edge = std::min({town.centre.x, town.centre.z, this->width - town.centre.x, this->depth - town.centre.z});
 		const double score = 2 * both(IndustryKind::CoalMine, IndustryKind::PowerStation) + 2 * both(IndustryKind::RubberPlantation, IndustryKind::TropicFactory) + both(IndustryKind::CopperMine, IndustryKind::TropicFactory) + both(IndustryKind::FruitPlantation, IndustryKind::TropicFoodPlant) + both(IndustryKind::Forest, arctic ? IndustryKind::PaperMill : IndustryKind::Sawmill) + both(IndustryKind::Farm, arctic ? IndustryKind::FoodPlant : IndustryKind::Factory)
+			+ both(IndustryKind::SugarMine, IndustryKind::SweetFactory) + both(IndustryKind::ToffeeQuarry, IndustryKind::SweetFactory) + both(IndustryKind::ColaWells, IndustryKind::FizzyDrinkFactory) + both(IndustryKind::PlasticFountains, IndustryKind::ToyFactory)
 			+ Smooth(0, 3000, town.people) + 1.5 * Smooth(0, 1500, edge);
 		if (score <= best) continue;
 		best = score;
@@ -478,7 +496,7 @@ void MapPlan::PlaceIndustries()
 
 /* ---- Fields. After PlantFarmField() in src/industry_cmd.cpp. ---- */
 
-Blob MapPlan::MakeBlob(Dice &dice, Vec2 centre, double radius) const
+Blob MapPlan::MakeBlob(Dice &dice, Vec2 centre, double radius)
 {
 	Blob blob{centre, radius, {}, {}};
 	double size = 0.13;
@@ -491,7 +509,7 @@ Blob MapPlan::MakeBlob(Dice &dice, Vec2 centre, double radius) const
 }
 
 /** Is a point inside a shape with four corners, given counterclockwise? */
-static bool IsIn(const Field &f, Vec2 p)
+bool IsIn(const Field &f, Vec2 p)
 {
 	for (size_t i = 0; i < 4; i++) {
 		if (Cross(f.corners[(i + 1) % 4] - f.corners[i], p - f.corners[i]) < 0) return false;
@@ -499,43 +517,66 @@ static bool IsIn(const Field &f, Vec2 p)
 	return true;
 }
 
-void MapPlan::PlaceFields()
+Dice FarmLand::DiceFor(uint32_t seed, Vec2 farm)
+{
+	return Dice(seed, static_cast<int>(farm.x), static_cast<int>(farm.z), 24);
+}
+
+FarmLand::FarmLand(Dice &dice, Vec2 farm, double heading, Climate climate) : land(MapPlan::MakeBlob(dice, farm, dice.Between(520, 760)))
+{
+	const Vec2 along = FromHeading(heading), left = LeftOf(along);
+	/* Arctic fields are larger, but the snow leaves them less room. */
+	const double larger = climate == Climate::Arctic ? 1.2 : 1;
+	const double wide = dice.Between(66, 108) * larger, deep = dice.Between(66, 108) * larger;
+	for (int j = 0; j <= SIDE; j++) {
+		for (int i = 0; i <= SIDE; i++) {
+			/* The farm itself lies in the middle of a square. */
+			const double x = (i - REACH - 0.5 + dice.Between(-0.13, 0.13)) * wide, z = (j - REACH - 0.5 + dice.Between(-0.13, 0.13)) * deep;
+			this->corners[static_cast<size_t>(j)][static_cast<size_t>(i)] = farm + along * x + left * z;
+		}
+	}
+}
+
+Field FarmLand::FieldOn(int column, int row) const
+{
+	const size_t i = static_cast<size_t>(column), j = static_cast<size_t>(row);
+	const Vec2 square[4] = {this->corners[j][i], this->corners[j][i + 1], this->corners[j + 1][i + 1], this->corners[j + 1][i]};
+	const Vec2 middle = (square[0] + square[1] + square[2] + square[3]) * 0.25;
+	Field field;
+	for (size_t k = 0; k < 4; k++) field.corners[k] = square[k] + (middle - square[k]) * (3.5 / Distance(middle, square[k]));
+	return field;
+}
+
+uint8_t FarmLand::PickFence(uint32_t roll, Climate climate)
 {
 	static constexpr uint8_t FENCES[16] = {1, 1, 1, 1, 1, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6};
+	return climate == Climate::Arctic ? 3 : FENCES[roll % 16];
+}
+
+void MapPlan::PlaceFields()
+{
 	std::vector<std::vector<uint32_t>> centres(this->claim_buckets.size());
 	std::vector<std::pair<uint32_t, uint32_t>> pairs;
 	for (uint32_t number = 0; number < this->industries.size(); number++) {
 		const IndustrySite &farm = this->industries[number];
 		if (!HasFields(farm.kind)) continue;
-		Dice dice(this->seed, static_cast<int>(farm.pos.x), static_cast<int>(farm.pos.z), 24);
-		const Blob land = this->MakeBlob(dice, farm.pos, dice.Between(520, 760));
-		const Vec2 along = FromHeading(farm.heading), left = LeftOf(along);
-		/* Arctic fields are larger, but the snow leaves them less room. */
+		Dice dice = FarmLand::DiceFor(this->seed, farm.pos);
+		const FarmLand squares(dice, farm.pos, farm.heading, this->settings.climate);
 		const double larger = this->settings.climate == Climate::Arctic ? 1.2 : 1;
-		const double wide = dice.Between(66, 108) * larger, deep = dice.Between(66, 108) * larger;
-		constexpr int REACH = 5;
-		std::array<std::array<Vec2, 2 * REACH + 2>, 2 * REACH + 2> corners;
-		for (int j = 0; j < 2 * REACH + 2; j++) {
-			for (int i = 0; i < 2 * REACH + 2; i++) {
-				/* The farm itself lies in the middle of a square. */
-				const double x = (i - REACH - 0.5 + dice.Between(-0.13, 0.13)) * wide, z = (j - REACH - 0.5 + dice.Between(-0.13, 0.13)) * deep;
-				corners[static_cast<size_t>(j)][static_cast<size_t>(i)] = farm.pos + along * x + left * z;
-			}
-		}
 		/* First with the rules for good ground, and only when that gives too little, also on slopes. */
 		for (double steepest : {0.13, 0.22, 0.35}) {
 			size_t mine = 0;
-			for (size_t j = 0; j < 2 * REACH + 1; j++) {
-				for (size_t i = 0; i < 2 * REACH + 1; i++) {
-					const Vec2 square[4] = {corners[j][i], corners[j][i + 1], corners[j + 1][i + 1], corners[j + 1][i]};
+			for (size_t j = 0; j < FarmLand::SIDE; j++) {
+				for (size_t i = 0; i < FarmLand::SIDE; i++) {
+					const Vec2 square[4] = {squares.corners[j][i], squares.corners[j][i + 1], squares.corners[j + 1][i + 1], squares.corners[j + 1][i]};
 					const Vec2 middle = (square[0] + square[1] + square[2] + square[3]) * 0.25;
 					const uint8_t crop = static_cast<uint8_t>(dice.Pick(9));
-					const uint8_t fence = FENCES[dice.Pick(16)];
-					if (dice.Next() < 0.06 || land.Reach(middle) > 1 || !this->IsInside(middle, 70)) continue;
+					const uint8_t fence = FarmLand::PickFence(static_cast<uint32_t>(dice.Pick(16)), this->settings.climate);
+					if (dice.Next() < 0.06 || squares.land.Reach(middle) > 1 || !this->IsInside(middle, 70)) continue;
 					Field field;
 					field.industry = number;
 					field.crop = crop;
-					field.fence = this->settings.climate == Climate::Arctic ? 3 : fence;
+					field.fence = fence;
 					bool good = this->SuitsField(this->NodeNear(middle)) && !this->IsClaimed(middle, 45, number) && this->Slope(this->NodeNear(middle)) < steepest && this->to_water[this->NodeNear(middle)] > 30;
 					for (size_t k = 0; k < 4 && good; k++) {
 						/* Paths of 5 m between the fields. */
@@ -544,7 +585,7 @@ void MapPlan::PlaceFields()
 						const size_t node = this->NodeNear(corner);
 						good = this->DesertAt(corner) < 0.5 && this->to_water[node] > 18 && this->ToWater((square[k] + square[(k + 1) % 4]) * 0.5) > 14 && this->Slope(node) < steepest * 1.3 && Distance(corner, farm.pos) > farm.radius * 0.7 && !this->IsClaimed(corner, 4, number);
 					}
-					if (!good || (i == REACH && j == REACH)) continue;
+					if (!good || (i == FarmLand::REACH && j == FarmLand::REACH)) continue;
 					this->ForNear(centres, middle, 170 * larger, [&](uint32_t f) {
 						const Field &other = this->fields[f];
 						const Vec2 centre = (other.corners[0] + other.corners[1] + other.corners[2] + other.corners[3]) * 0.25;
@@ -626,8 +667,9 @@ void MapPlan::PlaceLandmarks()
 {
 	if (this->towns.empty()) return;
 	Dice dice(this->seed, 0, 0, 27);
-	/* Beside towns that are low and have a coast. */
-	for (const TownSite &town : this->towns) {
+	/* Beside towns that are low and have a coast. Deserts and toyland have none. */
+	const bool lighthouses = this->settings.rules < 1005 || this->settings.climate == Climate::Temperate || this->settings.climate == Climate::Arctic;
+	if (lighthouses) for (const TownSite &town : this->towns) {
 		if (this->ground[this->NodeNear(town.centre)] <= WATER + 4 * LEVEL && this->IsNearSea(town.centre, town.radius + 500)) this->PlaceLighthouse(town.centre, town.radius + 500, dice);
 	}
 	/* And 8 on a map of 4 km, for the part of its edge that is sea. */
@@ -638,7 +680,7 @@ void MapPlan::PlaceLandmarks()
 		const Vec2 p = i % 4 == 0 ? Vec2{along * this->width, 0} : i % 4 == 1 ? Vec2{along * this->width, this->depth} : i % 4 == 2 ? Vec2{0, along * this->depth} : Vec2{this->width, along * this->depth};
 		sea += this->ground[this->NodeNear(p)] < WATER;
 	}
-	for (int left = static_cast<int>(8 * (this->width + this->depth) / 8192 * sea / SAMPLES); left > 0; left--) {
+	for (int left = lighthouses ? static_cast<int>(8 * (this->width + this->depth) / 8192 * sea / SAMPLES) : 0; left > 0; left--) {
 		/* Walk inwards from the edge until there is land. */
 		const size_t side = dice.Pick(4);
 		const double along = dice.Between(0, side < 2 ? this->width : this->depth);
@@ -649,6 +691,7 @@ void MapPlan::PlaceLandmarks()
 		if (this->IsInside(p, 0)) this->PlaceLighthouse(p, 300, dice);
 	}
 
+	if (this->settings.climate == Climate::Toyland) return;
 	/* Transmitters stand on land that is at least four levels high, 15 on a map of 4 km. */
 	std::vector<Vec2> masts;
 	const int wanted = static_cast<int>(std::ceil(15 * this->PerBlock4km()));
@@ -687,11 +730,17 @@ void MapPlan::PlaceWoods()
 			this->wood_kinds.push_back(site.kind == IndustryKind::FruitPlantation ? 8 : 9);
 			continue;
 		}
+		if (site.kind == IndustryKind::CandyflossForest) {
+			this->woods.push_back(this->MakeBlob(dice, site.pos, dice.Between(300, 460)));
+			this->wood_kinds.push_back(12);
+			continue;
+		}
 		if (site.kind != IndustryKind::Forest) continue;
 		this->woods.push_back(this->MakeBlob(dice, site.pos, dice.Between(420, 620)));
 		this->wood_kinds.push_back(static_cast<uint8_t>(1 + dice.Pick(2)));
 	}
-	const int groves = static_cast<int>(std::lround((25 + static_cast<int>(dice.Pick(32))) * this->PerBlock4km() * WOOD_SHARE[static_cast<size_t>(this->settings.trees)]));
+	/* OpenTTD plants no groups of trees in toyland. */
+	const int groves = this->settings.climate == Climate::Toyland ? 0 : static_cast<int>(std::lround((25 + static_cast<int>(dice.Pick(32))) * this->PerBlock4km() * WOOD_SHARE[static_cast<size_t>(this->settings.trees)]));
 	for (int i = 0; i < groves; i++) {
 		/* One number at a time, because compilers may work out arguments in any order. */
 		Vec2 p{dice.Between(0, this->width), 0};
@@ -720,7 +769,7 @@ double MapPlan::Wood(Vec2 p) const
 	if (this->DesertAt(p) > 0.5) return -1;
 	/* More trees on higher land, as in OpenTTD, and few on the highest tops. */
 	const double above = this->ground[this->NodeNear(p)] - WATER;
-	double wood = this->WoodNoise(p) - LESS[static_cast<size_t>(this->settings.trees)] + 0.35 * Smooth(15, 70, above) - 0.9 * Smooth(230, 330, above);
+	double wood = this->settings.climate == Climate::Toyland ? -1 : this->WoodNoise(p) - LESS[static_cast<size_t>(this->settings.trees)] + 0.35 * Smooth(15, 70, above) - 0.9 * Smooth(230, 330, above);
 	/* There are more trees on the snow. */
 	if (this->settings.trees != TreeAmount::None) wood += 0.25 * Smooth(-8, 24, above + WATER - this->snow_line);
 	if (this->settings.trees != TreeAmount::None) wood += 0.8 * this->ZoneShare(p, LandZone::Rainforest);
@@ -737,7 +786,8 @@ std::vector<Tree> MapPlan::TreesIn(int bx, int bz) const
 	std::vector<Tree> trees;
 	Dice dice(this->seed, bx, bz, 26);
 	constexpr int SIDE = 16;
-	const double lone = 0.012 * WOOD_SHARE[static_cast<size_t>(this->settings.trees)];
+	const bool toyland = this->settings.climate == Climate::Toyland;
+	const double lone = (toyland ? 0.05 : 0.012) * WOOD_SHARE[static_cast<size_t>(this->settings.trees)];
 	/* In a block with many trees, take them from everywhere. */
 	for (int i = 0; i < SIDE * SIDE; i++) {
 		const double x = (i % SIDE + dice.Next()) * (BLOCK / SIDE);
@@ -751,12 +801,16 @@ std::vector<Tree> MapPlan::TreesIn(int bx, int bz) const
 		const double wood = this->Wood(p);
 		double density = wood > 0.25 ? Smooth(0.2, 0.5, wood) * 0.9 : lone;
 		if (water < 40 && this->settings.trees != TreeAmount::None) density = std::max(density, 0.07);
+		const Lake *wetland = this->WetlandAt(p);
+		if (wetland != nullptr) density = wetland->kind == LakeKind::WoodedWetland && this->settings.trees != TreeAmount::None ? 0.4 : 0;
 		if (chance > density) continue;
 		const Ground here = this->At(p);
 		if (here.IsWet() || here.height < WATER + 0.7) continue;
 		if (this->FieldAt(p) != nullptr || this->IsClaimed(p, 2)) continue;
 		uint8_t kind = static_cast<uint8_t>(pick < 0.86 ? 1 : 2);
-		if (water < 40 && wood <= 0.25) {
+		if (wetland != nullptr) {
+			if (pick < 0.6) kind = 0;
+		} else if (water < 40 && wood <= 0.25) {
 			if (this->At(p + Vec2{14, 0}).IsWet() || this->At(p - Vec2{14, 0}).IsWet() || this->At(p + Vec2{0, 14}).IsWet() || this->At(p - Vec2{0, 14}).IsWet()) kind = 0;
 			else if (chance > lone) continue;
 		} else {
@@ -770,6 +824,7 @@ std::vector<Tree> MapPlan::TreesIn(int bx, int bz) const
 		if (this->settings.climate == Climate::Tropic && kind != 0 && kind < 8) {
 			kind = this->DesertAt(p) > 0.5 ? 7 : this->ZoneShare(p, LandZone::Rainforest) > 0.5 && pick < 0.85 ? 6 : 5;
 		}
+		if (toyland && kind != 12) kind = pick < 0.5 ? 10 : 11;
 		trees.push_back({p, static_cast<float>(tree_size), kind});
 	}
 	return trees;
@@ -782,6 +837,7 @@ GroundCover MapPlan::CoverAt(Vec2 p) const
 	const size_t node = this->NodeNear(p);
 	if (here.height < WATER + 1.2 && this->ToWater(p) < 34) return GroundCover::Shore;
 	if (this->FieldAt(p) != nullptr) return GroundCover::Field;
+	if (this->WetlandAt(p) != nullptr) return GroundCover::Rough;
 	if (this->IsClaimed(p, 0)) return GroundCover::Grass;
 	/* About 3.5% rocks and 5% rough land, as from GenerateClearTile(). Rocks are more often on steep land. */
 	const double rocks = GradientNoise(p * (1 / 55.0), this->seed + 81) + 0.4 * GradientNoise(p * (1 / 19.0), this->seed + 82);

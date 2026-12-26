@@ -7,20 +7,19 @@
 
 /** @file meshes.cpp Implementation of the triangle builders. */
 
-#include "meshes.h"
+#include "mesh_tools.h"
 
 namespace rf {
 
-static Vec3 Cross(Vec3 a, Vec3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
-static Vec3 Normalise(Vec3 v)
+Vec3 Cross(Vec3 a, Vec3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+Vec3 Normalise(Vec3 v)
 {
 	const double l = Length(v);
 	return l < 1e-12 ? Vec3{0, 1, 0} : v * (1 / l);
 }
 static Vec3 Up3(Vec2 p, double y) { return {p.x, y, p.z}; }
 
-/** Repeatable number from 0 to 1. */
-static double Hash01(uint32_t a, uint32_t b = 0)
+double Hash01(uint32_t a, uint32_t b)
 {
 	uint32_t h = a * 0x9E3779B1u ^ (b + 0x7F4A7C15u) * 0x85EBCA77u;
 	h = (h ^ (h >> 15)) * 0x2C1B3C6Du;
@@ -128,14 +127,7 @@ void AddCylinder(MeshData &mesh, Vec3 from, Vec3 to, double radius, double end_r
 	}
 }
 
-/** Point of a cross-section: distance to the right, height above the rails, and colour. */
-struct ProfilePoint {
-	double x, y;
-	Colour colour;
-};
-
-/** Pull a cross-section along a track. Each side of it is flat. */
-static void Extrude(MeshData &mesh, const Alignment &a, double from, double to, double step, const std::vector<ProfilePoint> &profile)
+void Extrude(MeshData &mesh, const Alignment &a, double from, double to, double step, const std::vector<ProfilePoint> &profile)
 {
 	const int count = std::max(1, static_cast<int>(std::ceil((to - from) / step)));
 	const size_t sides = profile.size() - 1;
@@ -166,9 +158,6 @@ static constexpr Colour BALLAST{0.23f, 0.20f, 0.17f};
 static constexpr Colour SLEEPER{0.10f, 0.075f, 0.055f};
 static constexpr Colour RAIL_TOP{0.62f, 0.62f, 0.63f};
 static constexpr Colour RAIL_SIDE{0.17f, 0.085f, 0.05f};
-static constexpr Colour DARK_STEEL{0.045f, 0.06f, 0.062f};
-static constexpr Colour STONE{0.36f, 0.33f, 0.28f};
-static constexpr Colour STONE_DARK{0.22f, 0.20f, 0.17f};
 
 static constexpr double RAIL_OFFSET = 0.7175 + 0.035; ///< Centre of a rail head at standard gauge.
 
@@ -460,9 +449,37 @@ static Colour GroundColour(const Land &land, Vec2 p, double height, double slope
 	Colour c = Mix(lush, dry, 0.32 + patch * 0.55 + broad * 0.22);
 	c = Mix(c, dark, std::clamp(-patch * 0.7 + 0.05, 0.0, 0.5));
 
+	const bool planned = land.Plan() != nullptr;
+	double above = height - World::WATER_LEVEL;
+	if (planned) {
+		if (step < 32) c = Mix(c, {0.075f, 0.105f, 0.032f}, std::clamp((land.Wood(p) - 0.15) * 2.5, 0.0, 0.6)); // Shade of trees.
+		const std::optional<double> water = land.WaterAt(p);
+		if (water.has_value()) {
+			above = height - *water;
+		} else {
+			/* Rivers and lakes can be higher than the sea. */
+			if (above > 2) above = 2;
+			switch (land.CoverAt(p)) {
+				case GroundCover::Shore: above = std::min(above, 0.35); break;
+				case GroundCover::Rough: c = Mix(c, {0.20f, 0.185f, 0.095f}, 0.35 + patch * 0.4); break;
+				case GroundCover::Rocks: c = Mix(c, {0.29f, 0.27f, 0.235f}, std::clamp(0.5 + patch * 1.2, 0.0, 1.0)); break;
+				case GroundCover::Field:
+					if (const Field *field = land.Plan()->FieldAt(p); field != nullptr) {
+						static constexpr Colour CROPS[] = {{0.19f, 0.125f, 0.07f}, {0.20f, 0.155f, 0.08f}, {0.15f, 0.18f, 0.05f}, {0.11f, 0.20f, 0.04f}, {0.13f, 0.22f, 0.045f}, {0.23f, 0.25f, 0.06f}, {0.36f, 0.30f, 0.09f}, {0.42f, 0.33f, 0.11f}, {0.30f, 0.23f, 0.10f}};
+						const Vec2 along = field->corners[1] - field->corners[0];
+						const double across = Cross(along * (1 / Length(along)), p);
+						const double row = step > 2 ? 0.5 : 0.5 + 0.5 * std::sin(across * 1.55);
+						c = CROPS[std::min<size_t>(field->crop, std::size(CROPS) - 1)] * static_cast<float>(0.88 + 0.18 * row + patch * 0.12);
+					}
+					break;
+				default: break;
+			}
+		}
+	}
+
 	/* Fields on the open valley floor, with slightly different crops. */
 	double away = 0;
-	(void)land.NearestRiver(p, away);
+	if (!planned) (void)land.NearestRiver(p, away);
 	away = std::abs(away);
 	if (away > 150 && away < 420 && slope < 0.12) {
 		const double angle = 0.32;
@@ -485,7 +502,6 @@ static Colour GroundColour(const Land &land, Vec2 p, double height, double slope
 	const Colour soil{0.24f, 0.165f, 0.095f}, rock{0.30f, 0.275f, 0.235f}, gravel{0.30f, 0.26f, 0.19f}, mud{0.095f, 0.085f, 0.055f};
 	c = Mix(c, soil, std::clamp((slope - 0.42 + patch * 0.14) * 4, 0.0, 0.85));
 	c = Mix(c, rock, std::clamp((slope - 0.85) * 3, 0.0, 0.9));
-	const double above = height - World::WATER_LEVEL;
 	c = Mix(c, gravel, std::clamp((0.75 + patch * 0.5 - above) * 1.6, 0.0, 1.0));
 	c = Mix(c, mud, std::clamp((0.08 - above) * 2, 0.0, 1.0));
 	/* Trees that are too far away to draw. */
@@ -495,8 +511,6 @@ static Colour GroundColour(const Land &land, Vec2 p, double height, double slope
 	if (outside > 0) c = Mix(c, {0.115f, 0.125f, 0.115f}, 0.5);
 	return c;
 }
-
-static void AddLeaves(MeshData &mesh, Vec3 centre, Vec3 size, Colour colour, uint32_t seed, int detail);
 
 /** A tree for the distance, with the size and colours of the real ones. */
 static void AddCrown(MeshData &mesh, const Tree &tree, double ground, int detail, double scale)
@@ -509,6 +523,40 @@ static void AddCrown(MeshData &mesh, const Tree &tree, double ground, int detail
 		case 0: AddLeaves(mesh, at + Vec3{0, 4.4 * s, 0}, {2.1 * s, 2.5 * s, 2.1 * s}, Colour{0.18f, 0.22f, 0.085f} * light, seed, detail); break;
 		case 1: AddLeaves(mesh, at + Vec3{0, 5.9 * s, 0}, {3.3 * s, 3.2 * s, 3.3 * s}, Colour{0.09f, 0.13f, 0.03f} * light, seed, detail); break;
 		default: AddLeaves(mesh, at + Vec3{0, 7.0 * s, 0}, {1.3 * s, 6.0 * s, 1.3 * s}, Colour{0.09f, 0.137f, 0.037f} * light, seed, detail); break;
+	}
+}
+
+/** Hedges, fences and walls around the fields in a tile. */
+static void AddFences(MeshData &mesh, const GroundView &view, TileKey key)
+{
+	const double size = key.Size(), x0 = key.x * size, z0 = key.z * size;
+	for (const Field &field : view.land->Fields()) {
+		if (field.fence == 0) continue;
+		if (Distance((field.corners[0] + field.corners[2]) * 0.5, {x0 + size / 2, z0 + size / 2}) > size + 400) continue;
+		for (size_t side = 0; side < 4; side++) {
+			const Vec2 a = field.corners[side], b = field.corners[(side + 1) % 4];
+			const double length = Distance(a, b);
+			const int count = std::max(1, static_cast<int>(length / 6));
+			for (int i = 0; i < count; i++) {
+				const Vec2 p = a + (b - a) * (static_cast<double>(i) / count), q = a + (b - a) * (static_cast<double>(i + 1) / count), mid = (p + q) * 0.5;
+				if (mid.x < x0 || mid.z < z0 || mid.x >= x0 + size || mid.z >= z0 + size) continue;
+				if (field.fence == 2 && side == 0 && i == count / 2) continue; // The gate.
+				const int cx = static_cast<int>(std::floor(mid.x / Land::SPACING + 0.5)), cz = static_cast<int>(std::floor(mid.z / Land::SPACING + 0.5));
+				if (view.IsLocked(cx, cz) || view.land->WaterAt(cx, cz).has_value()) continue;
+				const Vec3 low = Up3(p, view.HeightAt(p)), high = Up3(q, view.HeightAt(q));
+				if (field.fence == 1 || field.fence == 2 || field.fence == 5) {
+					const double tall = field.fence == 5 ? 2.2 : 1.3;
+					const float light = 0.85f + 0.3f * static_cast<float>(Hash01(static_cast<uint32_t>(i), static_cast<uint32_t>(side)));
+					mesh.AddBeam(low + Vec3{0, tall / 2 - 0.2, 0}, high + Vec3{0, tall / 2 - 0.2, 0}, 1.1, tall + 0.4, Colour{0.055f, 0.09f, 0.025f} * light);
+				} else if (field.fence == 4) {
+					mesh.AddBeam(low + Vec3{0, 0.4, 0}, high + Vec3{0, 0.4, 0}, 0.45, 1.2, STONE_DARK);
+				} else {
+					const Colour wood = field.fence == 3 ? Colour{0.16f, 0.115f, 0.075f} : Colour{0.32f, 0.31f, 0.29f};
+					for (double y : {0.55, 1.05}) mesh.AddBeam(low + Vec3{0, y, 0}, high + Vec3{0, y, 0}, 0.06, 0.12, wood);
+					mesh.AddBeam(low + Vec3{0, -0.3, 0}, low + Vec3{0, 1.25, 0}, 0.13, 0.13, wood);
+				}
+			}
+		}
 	}
 }
 
@@ -529,8 +577,15 @@ TileModel BuildTile(const GroundView &view, TileKey key)
 			double h = view.SampleHeight(x, z);
 			if (step >= 8) {
 				/* Large triangles would jump over a river, so make its bed wide enough for them. */
-				double away = 0;
-				(void)land.NearestRiver({x * Land::SPACING, z * Land::SPACING}, away);
+				double away = INFINITY;
+				if (land.Plan() == nullptr) {
+					(void)land.NearestRiver({x * Land::SPACING, z * Land::SPACING}, away);
+				} else {
+					const int half = step / 2;
+					for (const auto &[ax, az] : {std::pair(0, 0), {half, half}, {-half, half}, {half, -half}, {-half, -half}}) {
+						if (const std::optional<double> water = land.WaterAt(x + ax, z + az); water.has_value()) h = std::min(h, *water - 1.0);
+					}
+				}
 				if (std::abs(away) < Land::RIVER_HALF_WIDTH + spacing * 1.3) h = std::min(h, Land::WATER_LEVEL - 1.5);
 			}
 			heights[j * WIDE + i] = h;
@@ -569,6 +624,7 @@ TileModel BuildTile(const GroundView &view, TileKey key)
 		}
 	}
 
+	if (key.level <= 2 && land.Plan() != nullptr) AddFences(model.crowns, view, key);
 	if (key.level > 3) return model;
 	for (int bz = key.z * step; bz < (key.z + 1) * step; bz++) {
 		for (int bx = key.x * step; bx < (key.x + 1) * step; bx++) {
@@ -614,24 +670,26 @@ MeshData BuildRiverMesh(const Land &land, int river, double from, double to)
 	return mesh;
 }
 
-MeshData BuildPlanRibbon(const TrackPlan &plan)
+MeshData BuildPlanRibbon(const TrackPlan &plan) { return BuildRibbon(plan.alignment, plan.spans, plan.issues, 0.55, 1.9); }
+MeshData BuildRoadRibbon(const RoadPlan &plan) { return plan.shape == nullptr ? MeshData{} : BuildRibbon(plan.shape->alignment, plan.shape->spans, plan.issues, 0.2, 3.5); }
+
+MeshData BuildRibbon(const Alignment &a, const std::vector<StructureSpan> &spans, const std::vector<Issue> &issues, double inner, double outer)
 {
 	MeshData mesh;
-	const Alignment &a = plan.alignment;
 	if (!a.IsValid()) return mesh;
 	const double length = a.HorizontalLength();
 	const int count = std::max(1, static_cast<int>(length / 2));
 	for (int i = 0; i < count; i++) {
 		const double s0 = length * i / count, s1 = length * (i + 1) / count, mid = (s0 + s1) / 2;
 		Colour c{0.75f, 0.9f, 1.0f, 0.75f};
-		if (plan.StructureAt(mid) == StructureType::Bridge) c = {1.0f, 0.72f, 0.25f, 0.8f};
-		if (plan.StructureAt(mid) == StructureType::Tunnel) c = {0.72f, 0.5f, 1.0f, 0.8f};
-		for (const Issue &issue : plan.issues) {
+		if (StructureAt(spans, mid) == StructureType::Bridge) c = {1.0f, 0.72f, 0.25f, 0.8f};
+		if (StructureAt(spans, mid) == StructureType::Tunnel) c = {0.72f, 0.5f, 1.0f, 0.8f};
+		for (const Issue &issue : issues) {
 			if (issue.type != IssueType::Money && s1 >= issue.from - 2 && s0 <= issue.to + 2) c = {1.0f, 0.10f, 0.06f, 0.9f};
 		}
 		const Frame f0 = Frame::OnTrack(a.AtStation(s0)), f1 = Frame::OnTrack(a.AtStation(s1));
 		for (double side : {-1.0, 1.0}) {
-			const double in = side * 0.55, out = side * 1.9;
+			const double in = side * inner, out = side * outer;
 			mesh.AddQuad(f0.At(in, 0.35, 0), f0.At(out, 0.35, 0), f1.At(out, 0.35, 0), f1.At(in, 0.35, 0), {0, 1, 0}, c);
 		}
 	}
@@ -785,8 +843,7 @@ MeshData BuildWheelset()
 	return m;
 }
 
-/** Add a window with a frame that sticks out a little from the wall. */
-static void AddWindow(BuildingModel &m, Vec3 centre, Vec3 out, double width, double height)
+void AddWindow(BuildingModel &m, Vec3 centre, Vec3 out, double width, double height)
 {
 	const Vec3 side = Cross({0, 1, 0}, out);
 	const Colour frame{0.62f, 0.58f, 0.50f}, glass{0.025f, 0.035f, 0.045f};
@@ -803,8 +860,7 @@ static void AddWindow(BuildingModel &m, Vec3 centre, Vec3 out, double width, dou
 	AddBox(m.walls, f, {-width / 2 - 0.15, -0.08, 0}, {width / 2 + 0.15, 0.04, 0.16}, frame);
 }
 
-/** Add walls and a pitched roof with the ridge along z. */
-static void AddGabled(BuildingModel &m, double hx, double hz, double eaves, double ridge, Colour wall, Colour roof)
+void AddGabled(BuildingModel &m, double hx, double hz, double eaves, double ridge, Colour wall, Colour roof)
 {
 	const Frame f;
 	const Colour plinth = wall * 0.6f;
@@ -908,12 +964,13 @@ BuildingModel BuildBuilding(const Building &b, uint32_t variant)
 			for (int i = 1; i < 8; i++) AddCylinder(m.roof, {0, b.height * i / 8, 0}, {0, b.height * i / 8 + 0.14, 0}, 3.37, 3.37, 28, {0.34f, 0.35f, 0.35f}, true);
 			AddCylinder(m.roof, {0, b.height, 0}, {0, b.height + 2.1, 0}, 3.45, 0.35, 28, {0.42f, 0.44f, 0.44f});
 			break;
+
+		default: AddIndustryBuilding(m, b, variant); break;
 	}
 	return m;
 }
 
-/** Add an uneven ball of leaves. */
-static void AddLeaves(MeshData &mesh, Vec3 centre, Vec3 size, Colour colour, uint32_t seed, int detail)
+void AddLeaves(MeshData &mesh, Vec3 centre, Vec3 size, Colour colour, uint32_t seed, int detail)
 {
 	const int rings = detail, sides = detail * 2;
 	const uint32_t first = static_cast<uint32_t>(mesh.vertices.size());

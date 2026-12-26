@@ -845,6 +845,13 @@ private:
 		add("Embankments", this->plan.fill, "m3", this->plan.fill * rules::EARTH_PER_CUBIC_METRE);
 		add("Clearing trees", static_cast<double>(this->plan.trees.size()), "", static_cast<double>(this->plan.trees.size()) * rules::PER_TREE);
 
+		constexpr double STEP = 8;
+		double fields = 0;
+		for (double s = STEP / 2; s < a.Length(); s += STEP) {
+			if (this->plan.StructureAt(s) == StructureType::Earth && this->world.FieldAt(a.AtStation(s).pos.Flat()) != nullptr) fields += STEP;
+		}
+		add("Clearing fields", fields, "m", fields * rules::FIELD_PER_METRE);
+
 		const Money balance = this->world.Balance(this->company);
 		if (!this->world.CanPay(this->company, this->plan.total)) {
 			const Money short_by = this->plan.total - balance;
