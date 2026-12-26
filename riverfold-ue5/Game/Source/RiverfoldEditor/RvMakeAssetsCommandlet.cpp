@@ -175,8 +175,10 @@ return col;
 		Connect(E->Roughness, C, 2);
 		K.Finish(false, false);
 	}
+	/* The sea lies below the land everywhere, so only narrow water may move towards the camera. */
+	for (bool bRiver : {false, true})
 	{
-		FMaterialMaker K(TEXT("M_Water"));
+		FMaterialMaker K(bRiver ? TEXT("M_River") : TEXT("M_Water"));
 		K.M->bTangentSpaceNormal = false;
 		auto* C = K.Code(TEXT(R"(
 float2 P = RvD(WP).xy * 0.01; float dist = length(RvD(Cam) - RvD(WP)) * 0.01; float t = View.GameTime;
@@ -191,6 +193,7 @@ return lerp(float3(0.010, 0.050, 0.055), float3(0.018, 0.075, 0.072), RvFbm(P / 
 		Connect(E->BaseColor, C, 0);
 		Connect(E->Normal, C, 1);
 		Connect(E->Roughness, C, 2);
+		if (bRiver) K.PullForward();
 		K.Finish(false, false);
 	}
 	{

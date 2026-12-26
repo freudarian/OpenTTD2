@@ -11,7 +11,14 @@
 #include "Components/VolumetricCloudComponent.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/IConsoleManager.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/Paths.h"
 #include "Materials/MaterialInterface.h"
+
+#pragma push_macro("PI")
+#undef PI
+#include "rv/save.h"
+#pragma pop_macro("PI")
 
 using namespace rv;
 
@@ -35,7 +42,7 @@ ARvWorld::ARvWorld()
 	auto Material = [](const TCHAR* Name) { return LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Generated/%s.%s"), Name, Name)); };
 	auto Mesh = [](const TCHAR* Name) { return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Generated/%s.%s"), Name, Name)); };
 	if (HasAnyFlags(RF_ClassDefaultObject)) return;
-	LandMaterial = Material(TEXT("M_Land")); WaterMaterial = Material(TEXT("M_Water")); RoadMaterial = Material(TEXT("M_Road"));
+	LandMaterial = Material(TEXT("M_Land")); WaterMaterial = Material(TEXT("M_Water")); RiverMaterial = Material(TEXT("M_River")); FieldMaterial = Material(TEXT("M_Field")); RoadMaterial = Material(TEXT("M_Road"));
 	PavementMaterial = Material(TEXT("M_Pavement")); BallastMaterial = Material(TEXT("M_Ballast")); RailMaterial = Material(TEXT("M_Rail"));
 	PreviewMaterial = Material(TEXT("M_Preview"));
 	CloudMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst"));
@@ -61,7 +68,8 @@ void ARvWorld::Setup()
 	Housed = MakeShared<TQueue<FRvHomes, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	Laid = MakeShared<TQueue<FRvLines, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	Thought = MakeShared<TQueue<FPlanned, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
-	Shared->World = MakeUnique<rv::World>(20261226, Many);
+	Written = MakeShared<TQueue<FString, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
+	MakeWorld();
 
 	/* All pieces of land have the same triangles: a grid, and a skirt that hangs down around it and hides the seams. */
 	TArray<uint32> Index;
@@ -87,15 +95,132 @@ void ARvWorld::Setup()
 	BuildWater();
 	PreviewPart = AddPatch(PreviewMaterial, false);
 	PreviewPart->TranslucencySortPriority = 100;
-	FollowNetwork();
 	MoveTrains(0);
 	FRvNode Root{-ROOT / 2, -ROOT / 2, ROOT};
 	Nodes.Add(Root);
 	UE_LOG(LogTemp, Display, TEXT("Riverfold: region ready in %.0f ms"), (FPlatformTime::Seconds() - Start) * 1000);
 }
 
+/** Copies what the picture needs. Runs where the rules run. */
+static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRvMoment* Before)
+{
+	auto M = MakeShared<FRvMoment, ESPMode::ThreadSafe>();
+	M->Net = W.Net();
+	M->Houses = W.Houses();
+	M->Trains = W.trains;
+	M->Map = W.Map();
+	const Economy* E = W.Money();
+	if (!E) return M;
+	M->Homes = W.Homes();
+	M->Trees = W.Trees();
+	M->Around = W.Around();
+	M->Layout = M->Around->layout;
+	M->Sites = E->Sites();
+	const bool bSlow = !Before || !Before->Life || W.tick % 40 == 0;
+	if (bSlow)
+	{
+		auto Life = std::make_shared<std::map<uint32_t, int>>();
+		for (const auto& [Id, I] : E->industries) (*Life)[Id] = E->LifeOf(I);
+		M->Life = Life;
+		M->Towns = std::make_shared<const std::vector<TownSpot>>(W.Here().towns);
+	}
+	else { M->Life = Before->Life; M->Towns = Before->Towns; }
+	M->Day = E->clock.day;
+	M->Date = E->Today();
+	const auto C = E->companies.find(1);
+	if (C != E->companies.end()) { M->Cash = C->second.cash; M->Loan = C->second.loan; M->Company = C->second.name; }
+	for (auto N = E->news.rbegin(); N != E->news.rend(); ++N) if (N->weight > 0 && (N->company == 0 || N->company == 1)) { M->News = *N; break; }
+	return M;
+}
+
+static FString LoadName; ///< The saved game with which the world starts.
+static std::filesystem::path SaveFile(const FString& Name)
+{
+	const FString File = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("SaveGames") / Name + TEXT(".riverfold"));
+	return std::filesystem::path(*File);
+}
+
+bool ARvWorld::Save(const FString& Name)
+{
+	Settle();
+	const auto Frozen = Shared->World->Freeze();
+	if (!Frozen) return false;
+	UE::Tasks::Launch(TEXT("RvSave"), [Frozen, Name, Written = Written] {
+		SaveCard Card;
+		Card.name = TCHAR_TO_UTF8(*Name);
+		Card.saved = FDateTime::UtcNow().ToUnixTimestamp();
+		const std::filesystem::path File = SaveFile(Name);
+		std::error_code Code;
+		std::filesystem::create_directories(File.parent_path(), Code);
+		std::string Problem;
+		const bool bOk = WriteSave(File, Pack(*Frozen, Card, 1, Many), Problem);
+		Written->Enqueue(bOk ? FString(TEXT("The game is saved")) : FString(UTF8_TO_TCHAR(Problem.c_str())));
+	}, UE::Tasks::ETaskPriority::BackgroundNormal);
+	return true;
+}
+
+bool ARvWorld::Load(const UObject* Context, const FString& Name)
+{
+	std::error_code Code;
+	if (!std::filesystem::exists(SaveFile(Name), Code)) return false;
+	LoadName = Name;
+	UGameplayStatics::OpenLevel(Context, FName(*UGameplayStatics::GetCurrentLevelName(Context)));
+	return true;
+}
+
+void ARvWorld::MakeWorld()
+{
+	const TCHAR* Line = FCommandLine::Get();
+	if (!LoadName.IsEmpty())
+	{
+		std::vector<uint8_t> Bytes;
+		std::string Problem;
+		std::unique_ptr<rv::World> Old;
+		if (ReadSave(SaveFile(LoadName), Bytes, Problem)) Old = Unpack(Bytes, Many, Problem);
+		if (Old) Shared->World = std::move(Old);
+		Report = Shared->World ? FString(TEXT("The game is loaded")) : FString(UTF8_TO_TCHAR(Problem.c_str()));
+		LoadName.Empty();
+	}
+	if (!Shared->World && FParse::Param(Line, TEXT("RvRegion"))) Shared->World = std::make_unique<rv::World>(20261226, Many);
+	if (!Shared->World)
+	{
+		NewGame Game;
+		MapChoices Choices;
+		int32 Seed = 0, Climate = 0, Relief = 1;
+		if (FParse::Value(Line, TEXT("RvMap="), Seed))
+		{
+			Choices.seed = Seed;
+			Choices.width = Choices.depth = 32;
+			if (FParse::Value(Line, TEXT("RvClimate="), Climate)) Choices.climate = rv::Climate(FMath::Clamp(Climate, 0, 3));
+			if (FParse::Value(Line, TEXT("RvRelief="), Relief)) Choices.relief = rv::Relief(FMath::Clamp(Relief, 0, 3));
+			Game.map = MapPlan::Make(Choices, Many);
+		}
+		else Game = TheFirstGame(Many);
+		Shared->World = std::make_unique<rv::World>(Game, Many);
+	}
+	World& W = *Shared->World;
+	W.changed.clear();
+	HomePlace = W.town;
+	if (const auto Map = W.Map())
+	{
+		if (!Map->Towns().empty()) HomePlace = Map->Towns()[0].p;
+		if (!Map->Choices().town_wishes.empty()) HomePlace = {double(Map->Choices().town_wishes[0].x), double(Map->Choices().town_wishes[0].y)};
+		/* Every tree of the map has a model of its own. */
+		for (int32& Slot : PlantSlot) Slot = -1;
+		PlantMeshes.Empty();
+		for (int32 Kind = 0; Kind < int32(TreeKind::COUNT); Kind++) for (int32 State = 0; State < 4; State++) for (uint32 Pick = 0; Pick < 8; Pick++)
+		{
+			const int32 Piece = art::TreePiece(art::Wild(Kind), State & 1, State & 2, Pick);
+			if (PlantSlot[Piece] < 0) PlantSlot[Piece] = PlantMeshes.Add(PieceMeshes[Piece]);
+		}
+	}
+	SparePlants.SetNum(PlantMeshes.Num());
+	Moment = Take(W, nullptr);
+}
+
 void ARvWorld::EndPlay(const EEndPlayReason::Type Reason)
 {
+	if (Stepping.IsValid()) Stepping.Wait();
 	if (Shared) Shared->bStop = true;
 	Nodes.Empty();
 	Super::EndPlay(Reason);
@@ -193,12 +318,39 @@ void ARvWorld::BuildWater()
 		Gpu->Upload();
 		AddPatch(WaterMaterial, false)->Show(Gpu, FVector(x + 0.5, y + 0.5, 0) * SIDE * 100);
 	}
+	/* Rivers and lakes lie higher. */
+	const auto Map = Shared->World->Map();
+	if (!Map) return;
+	constexpr int32 SQUARE = 1024;
+	const int32 Side = FMath::CeilToInt(FMath::Max(Map->Half().x, Map->Half().y) * 2 / SQUARE) + 2;
+	TArray<TSharedPtr<FRvGpuMesh>> Squares;
+	Squares.SetNum(Side * Side);
+	auto Corner = [&](int32 k) { return FVector2D((k % Side - Side / 2) * SQUARE, (k / Side - Side / 2) * SQUARE); };
+	ParallelFor(Side * Side, [&](int32 k) {
+		const FVector2D From = Corner(k);
+		const WaterShape W = Map->WaterIn(From.X, From.Y, SQUARE);
+		if (W.indices.empty()) return;
+		FRvMesh M;
+		for (size_t i = 0; i < W.points.size(); i++)
+		{
+			const FVector3f P(Cm(W.points[i]) - FVector(From.X, From.Y, 0) * 100);
+			M.Positions.Add(P); M.Normals.Add(FVector3f(0, 0, 1)); M.UVs.Add(FVector2f(W.flow[i].x, W.flow[i].y)); M.Colours.Add(FColor::White); M.Box += P;
+		}
+		for (size_t i = 0; i < W.indices.size(); i += 3) M.Indices.Append({W.indices[i], W.indices[i + 2], W.indices[i + 1]});
+		Squares[k] = FRvGpuMesh::Make(M, nullptr);
+	});
+	for (int32 k = 0; k < Squares.Num(); k++)
+	{
+		if (!Squares[k]) continue;
+		Squares[k]->Upload();
+		AddPatch(RiverMaterial, false)->Show(Squares[k], FVector(Corner(k), 0) * 100);
+	}
 }
 
-/** Finds what changed in the roads, tracks and houses since the last time. */
+/** Finds what changed in the roads, tracks, houses and industries since the last time. */
 void ARvWorld::FollowNetwork()
 {
-	const NetworkPtr Now = Shared->World->Net();
+	const NetworkPtr Now = Moment->Net;
 	if (Now != ShownNet)
 	{
 		static const Network Nothing;
@@ -226,17 +378,17 @@ void ARvWorld::FollowNetwork()
 		ShownNet = Now;
 		Changes++;
 	}
-	if (Shared->World->Houses() != ShownHouses)
+	if (Moment->Houses != ShownHouses)
 	{
-		ShownHouses = Shared->World->Houses();
+		ShownHouses = Moment->Houses;
 		TMap<int32, TArray<House>> Now;
 		for (const House& H : *ShownHouses) Now.FindOrAdd(LineCell(H.p.XY())).Add(H);
 		/* To measure: more streets around the town, with 20 houses each. */
 		static int32 Streets = -1;
 		if (Streets < 0) { Streets = 0; FParse::Value(FCommandLine::Get(), TEXT("RvStreets="), Streets); }
-		for (int32 i = 0; i < Streets; i++) for (int32 k = 0; k < 20; k++)
+		if (!Moment->Map) for (int32 i = 0; i < Streets; i++) for (int32 k = 0; k < 20; k++)
 		{
-			const double X = Shared->World->town.x + 420 + (i % 6) * 62 + (k & 1 ? 11 : -11), Y = Shared->World->town.y - 420 + (i / 6) * 145 + (k / 2) * 13.5;
+			const double X = HomePlace.x + 420 + (i % 6) * 62 + (k & 1 ? 11 : -11), Y = HomePlace.y - 420 + (i / 6) * 145 + (k / 2) * 13.5;
 			const House H{{X, Y, Shared->World->land.Height(X, Y)}, float(k & 1 ? UE_PI : 0), 1, uint8((i + k) % 4)};
 			Now.FindOrAdd(LineCell(H.p.XY())).Add(H);
 		}
@@ -253,9 +405,42 @@ void ARvWorld::FollowNetwork()
 		}
 		Changes++;
 	}
+	if (Moment->Homes != ShownHomes)
+	{
+		static const std::map<int, Buildings::ListPtr> None;
+		const auto &Old = ShownHomes ? ShownHomes->Cells() : None, &New = Moment->Homes->Cells();
+		auto Mark = [&](int32 Cell) { const LandRect R = Buildings::RectOf(Cell); HomeCells.FindOrAdd(LineCell({(R.x0 + R.x1) / 2.0, (R.y0 + R.y1) / 2.0})).Wanted++; };
+		auto A = Old.begin(); auto B = New.begin();
+		while (A != Old.end() || B != New.end())
+		{
+			if (B == New.end() || (A != Old.end() && A->first < B->first)) { Mark(A->first); ++A; }
+			else if (A == Old.end() || B->first < A->first) { Mark(B->first); ++B; }
+			else { if (A->second != B->second) Mark(A->first); ++A; ++B; }
+		}
+		ShownHomes = Moment->Homes;
+		Changes++;
+	}
+	if (Moment->Sites != ShownSites)
+	{
+		TMap<int32, TArray<SitePtr>> Now;
+		for (const SitePtr& S : *Moment->Sites) Now.FindOrAdd(LineCell(S->Middle())).Add(S);
+		for (auto& [Key, C] : HomeCells) if (C.Sites.Num() && !Now.Contains(Key)) Now.Add(Key);
+		for (auto& [Key, Sites] : Now) { FRvHomeCell& C = HomeCells.FindOrAdd(Key); if (C.Sites != Sites) { C.Sites = MoveTemp(Sites); C.Wanted++; } }
+		ShownSites = Moment->Sites;
+		Changes++;
+	}
+	/* The fields of a farm change when it wakes up. */
+	if (Moment->Life) for (const SitePtr& S : *Moment->Sites)
+	{
+		if (!SpecOf(S->kind).fields) continue;
+		const auto L = Moment->Life->find(S->id);
+		const bool bAwake = L != Moment->Life->end() && L->second > 0;
+		bool& bWas = Awake[S->id];
+		if (bWas != bAwake) { bWas = bAwake; HomeCells.FindOrAdd(LineCell(S->Middle())).Wanted++; }
+	}
 }
 
-/** Puts houses together on worker threads, and shows them piece by piece, so that no frame has much to do. */
+/** Puts houses and industries together on worker threads, and shows them piece by piece, so that no frame has much to do. */
 void ARvWorld::UpdateHomes()
 {
 	FRvHomes Done;
@@ -264,45 +449,103 @@ void ARvWorld::UpdateHomes()
 		BusyHomes--;
 		FRvHomeCell& C = HomeCells[Done.Cell];
 		C.bBusy = false;
-		C.Waiting = MoveTemp(Done);
+		C.Content = MoveTemp(Done);
+		C.Version++;
 		C.Next = 0;
+		if (C.Content.Fields) C.Content.Fields->Upload();
+		if (C.Content.Fields && !C.Fields) C.Fields = AddPatch(FieldMaterial, false);
+		if (C.Fields) C.Fields->Show(C.Content.Fields, C.Content.Origin);
 	}
-	/* How far away each group of pieces is still drawn. The walls, the roof and what stands out of it always are. */
-	static constexpr int32 Far[] = {0, 0, 120000, 30000};
-	const double Start = FPlatformTime::Seconds();
+	static const TArray<int32> Levels = [] { TArray<int32> L; for (int32 i = 0; i < art::piece::COUNT; i++) L.Add(FMath::Max(1, LevelOf(i))); return L; }();
+	/* Metres up to which each level is shown. */
+	static constexpr double Far[] = {1e9, 9000, 1300, 330};
+	const double Start = FPlatformTime::Seconds(), High = FMath::Max(0.0, ViewPoint.Z - Shared->World->land.Height(FMath::Clamp(ViewPoint.X, -15999.0, 15998.0), FMath::Clamp(ViewPoint.Y, -15999.0, 15998.0)));
 	for (auto& [Key, C] : HomeCells)
 	{
-		for (; C.Next < art::piece::COUNT && FPlatformTime::Seconds() - Start < 0.001; C.Next++)
-		{
-			const int32 k = C.Next;
-			auto& Part = C.Parts[k];
-			if (!Part && C.Waiting.Where[k].IsEmpty()) continue;
-			if (!Part)
-			{
-				Part = AddInstances(PieceMeshes[k], {});
-				Part->SetNumCustomDataFloats(3);
-				if (const int32 D = Far[FMath::Clamp(art::DetailOf(k), 0, 3)]) Part->SetCullDistances(D * 9 / 10, D);
-			}
-			else Part->ClearInstances();
-			Part->AddInstances(C.Waiting.Where[k], false, true, false);
-			if (!C.Waiting.Where[k].IsEmpty()) Part->SetCustomData(0, C.Waiting.Where[k].Num() - 1, C.Waiting.Tint[k], true);
-		}
-		if (C.Next < art::piece::COUNT) bComplete = false;
-		else if (!C.bBusy && C.Asked != C.Wanted)
+		const FBox2D Square(FVector2D(Key % 125, Key / 125) * LINES - REGION_HALF, FVector2D(Key % 125 + 1, Key / 125 + 1) * LINES - REGION_HALF);
+		const double Away = FMath::Sqrt(Square.ComputeSquaredDistanceToPoint(FVector2D(ViewPoint)) + High * High);
+		int32 Level = 0;
+		while (Level < 3 && Away < Far[Level + 1] * (C.Level > Level ? 1.15 : 1)) Level++;
+		if (Level > 0 && C.Content.Until <= Moment->Day) { C.Content.Until = MAX_int32; C.Wanted++; }
+		if (Level > 0 && !C.bBusy && C.Asked != C.Wanted && C.Next >= art::piece::COUNT && BusyHomes < 8)
 		{
 			C.Asked = C.Wanted;
 			C.bBusy = true;
 			BusyHomes++;
-			UE::Tasks::Launch(TEXT("RvHomes"), [Shared = Shared, Housed = Housed, Net = ShownNet, Key, Houses = C.Houses] {
+			static const bool bTrees = FCString::Strifind(FCommandLine::Get(), TEXT("RvStreets=")) != nullptr;
+			UE::Tasks::Launch(TEXT("RvHomes"), [Shared = Shared, Housed = Housed, Key, W = FRvHomesWanted{Moment, Square, C.Houses, C.Sites, bTrees}] {
 				if (Shared->bStop) return;
-				static const bool bTrees = FCString::Strifind(FCommandLine::Get(), TEXT("RvStreets=")) != nullptr;
-				FRvHomes H = MakeHomes(Shared->World->land, *Net, Houses, bTrees);
+				FRvHomes H = MakeHomes(Shared->World->land, W);
 				H.Cell = Key;
 				Housed->Enqueue(MoveTemp(H));
 			}, UE::Tasks::ETaskPriority::BackgroundHigh);
 		}
+		if (Level > 0 && C.Asked != C.Wanted) bComplete = false;
+		if (C.Next >= art::piece::COUNT && Level != C.Level) { C.Level = Level; C.Next = 0; }
+		for (; C.Next < art::piece::COUNT && FPlatformTime::Seconds() - Start < 0.001; C.Next++)
+		{
+			const int32 k = C.Next;
+			FRvHomeCell::FPart* Part = C.Parts.Find(k);
+			const TArray<FTransform>& Where = C.Content.Where[k];
+			if (Levels[k] > C.Level || Where.IsEmpty())
+			{
+				if (!Part) continue;
+				Part->Component->ClearInstances();
+				SparePieces.FindOrAdd(k).Add(Part->Component);
+				C.Parts.Remove(k);
+				continue;
+			}
+			if (Part && Part->Version == C.Version) continue;
+			if (!Part)
+			{
+				TArray<UInstancedStaticMeshComponent*>& Spares = SparePieces.FindOrAdd(k);
+				UInstancedStaticMeshComponent* New = Spares.Num() ? Spares.Pop(EAllowShrinking::No) : nullptr;
+				if (!New) { New = AddInstances(PieceMeshes[k], {}); New->SetNumCustomDataFloats(3); }
+				Part = &C.Parts.Add(k, {New, 0});
+			}
+			else Part->Component->ClearInstances();
+			Part->Version = C.Version;
+			Part->Component->AddInstances(Where, false, true, false);
+			Part->Component->SetCustomData(0, Where.Num() - 1, C.Content.Tint[k], true);
+		}
+		if (C.Next < art::piece::COUNT) bComplete = false;
 	}
 	if (BusyHomes > 0) bComplete = false;
+}
+
+/** Wheels, belts and animals of the industries near the camera. */
+void ARvWorld::UpdateMovers(float Delta)
+{
+	TMap<int32, TArray<FTransform>> Where;
+	if (Moment->Life) for (auto& [Key, C] : HomeCells)
+	{
+		if (C.Level < 2 || C.Content.Movers.IsEmpty() || FVector::Dist2D(C.Content.Origin / 100, ViewPoint) > 900) continue;
+		uint32 Last = 0;
+		int32 Busy = 0;
+		double Run = 0;
+		for (const FRvMover& M : C.Content.Movers)
+		{
+			if (M.Site != Last)
+			{
+				Last = M.Site;
+				const auto L = Moment->Life->find(Last);
+				Busy = L == Moment->Life->end() ? 0 : L->second;
+				Run = Runs.FindOrAdd(Last) += Delta * Busy / 100.0;
+			}
+			if (Busy < M.Mover.least) continue;
+			art::Placement P = M.Mover.part;
+			P.frame = art::MovedAt(M.Mover, Run);
+			Where.FindOrAdd(P.piece).Add(PlaceOf(P));
+		}
+	}
+	for (auto& [Piece, Part] : MoverParts) if (!Where.Contains(Piece) && Part->GetInstanceCount()) Part->ClearInstances();
+	for (auto& [Piece, List] : Where)
+	{
+		UInstancedStaticMeshComponent*& Part = MoverParts.FindOrAdd(Piece);
+		if (!Part) Part = AddInstances(PieceMeshes[Piece], {});
+		if (Part->GetInstanceCount() == List.Num()) Part->BatchUpdateInstancesTransforms(0, List, true, true, false);
+		else { Part->ClearInstances(); Part->AddInstances(List, false, true, false); }
+	}
 }
 
 /** Makes roads and tracks on worker threads, and shows them when they are ready. */
@@ -384,8 +627,8 @@ void ARvWorld::UpdatePreview()
 	{
 		bPlanning = true;
 		PlannedChanges = Changes;
-		UE::Tasks::Launch(TEXT("RvPlan"), [Shared = Shared, Thought = Thought, Net = ShownNet, Houses = ShownHouses, Draft = *Drawing] {
-			if (!Shared->bStop) Thought->Enqueue(FPlanned{MakePreview(Shared->World->land, *Net, *Houses, Draft)});
+		UE::Tasks::Launch(TEXT("RvPlan"), [Shared = Shared, Thought = Thought, Now = Moment, Draft = *Drawing] {
+			if (!Shared->bStop) Thought->Enqueue(FPlanned{MakePreview(Shared->World->land, *Now->Net, *Now->Houses, Draft, Now->Around.get())});
 		}, UE::Tasks::ETaskPriority::High);
 	}
 	const TSharedPtr<FRvPreview>& Now = Drawing ? Preview : Mark;
@@ -404,7 +647,7 @@ static TSharedPtr<FRvGpuMesh> MakeLand(const FRvShared& Shared, int32 X, int32 Y
 	for (int32 j = 0; j < W; j++) for (int32 i = 0; i < W; i++) H[j * W + i] = Land.Sample(X + (i - 1) * Step, Y + (j - 1) * Step);
 	FRvMesh M;
 	const int32 Count = N * N + 4 * N;
-	M.Positions.SetNumUninitialized(Count); M.Normals.SetNumUninitialized(Count); M.UVs.SetNumZeroed(Count); M.Colours.SetNumUninitialized(Count);
+	M.Positions.SetNumUninitialized(Count); M.Normals.SetNumUninitialized(Count); M.UVs.SetNumZeroed(Count); M.Colours.SetNumUninitialized(Count); M.More.SetNumUninitialized(Count);
 	const float Half = Size * 50.f;
 	for (int32 j = 0; j < N; j++) for (int32 i = 0; i < N; i++)
 	{
@@ -412,7 +655,10 @@ static TSharedPtr<FRvGpuMesh> MakeLand(const FRvShared& Shared, int32 X, int32 Y
 		const int32 K = j * N + i;
 		M.Positions[K] = FVector3f(i * Step * 100.f - Half, j * Step * 100.f - Half, *P * 100);
 		M.Normals[K] = FVector3f(P[-1] - P[1], P[-W] - P[W], 2.f * Step).GetUnsafeNormal();
-		M.Colours[K] = Pack(Land.CoverAt(X + i * Step, Y + j * Step, *P));
+		const Cover C = Land.CoverAt(X + i * Step, Y + j * Step, *P);
+		M.Colours[K] = Pack(C);
+		M.UVs[K] = FVector2f(C.jungle, 0);
+		M.More[K] = FVector4f(C.rock, C.marsh, C.snow, C.desert);
 		M.Box += M.Positions[K];
 	}
 	const float Deep = Step * 90.f + 60;
@@ -423,6 +669,8 @@ static TSharedPtr<FRvGpuMesh> MakeLand(const FRvShared& Shared, int32 X, int32 Y
 			M.Positions[To] = M.Positions[From] - FVector3f(0, 0, Deep);
 			M.Normals[To] = M.Normals[From];
 			M.Colours[To] = M.Colours[From];
+			M.UVs[To] = M.UVs[From];
+			M.More[To] = M.More[From];
 		}
 	};
 	Skirt(0, 0, 1); Skirt(1, Grid * N, 1); Skirt(2, 0, N); Skirt(3, Grid, N);
@@ -564,12 +812,10 @@ void ARvWorld::Touch(int32 Index, const LandRect& Rect)
 	if (Node.Child[0] >= 0) for (int32 Child : Node.Child) Touch(Child, Rect);
 }
 
-Result ARvWorld::Do(const std::variant<Sculpt, Build, Remove, PlaceTrain, Undo>& What)
+void ARvWorld::TouchTiles(const std::vector<int>& Tiles)
 {
-	const double Start = FPlatformTime::Seconds();
-	Result R = Shared->World->Do(Command{1, What}, Many);
-	if (!R.tiles.empty()) Changes++;
-	for (int Tile : R.tiles)
+	if (!Tiles.empty()) Changes++;
+	for (int Tile : Tiles)
 	{
 		const LandRect Rect = TileRect(Tile);
 		Touch(0, Rect);
@@ -583,10 +829,61 @@ Result ARvWorld::Do(const std::variant<Sculpt, Build, Remove, PlaceTrain, Undo>&
 			const Edge& E = *ShownNet->GetEdge(Id);
 			if (std::find(E.bridge.begin(), E.bridge.end(), 1) != E.bridge.end()) LineCells.FindOrAdd(LineCell(E.line[E.line.size() / 2])).Wanted++;
 		}
+		/* Fields lie on the land, and houses stand on it. */
+		for (int32 y = -1; y <= 1; y++) for (int32 x = -1; x <= 1; x++)
+			if (FRvHomeCell* C = HomeCells.Find(LineCell({Rect.x0 + 32.0 + x * LINES, Rect.y0 + 32.0 + y * LINES}))) if ((x == 0 && y == 0 && C->Houses.IsEmpty()) || C->Content.Fields) C->Wanted++;
 	}
+}
+
+/** Shows a newer moment. */
+void ARvWorld::Adopt(const FRvStepped& Step)
+{
+	Moment = Step.Now;
 	FollowNetwork();
+	TouchTiles(Step.Tiles);
+}
+
+/** The rules work out the next step on another thread, while the picture shows the last one. */
+void ARvWorld::StartStep()
+{
+	Stepping = UE::Tasks::Launch(TEXT("RvStep"), [Shared = Shared, Before = Moment] {
+		FRvStepped Out;
+		static const Parallel Threads = Many;
+		World& W = *Shared->World;
+		W.Step(&Threads);
+		Out.Tiles.swap(W.changed);
+		Out.Now = Take(W, Before.Get());
+		return Out;
+	}, UE::Tasks::ETaskPriority::High);
+}
+
+void ARvWorld::Settle()
+{
+	if (!Stepping.IsValid()) return;
+	Stepping.Wait();
+	Adopt(Stepping.GetResult());
+	Stepping = {};
+	SimTime -= World::STEP;
+}
+
+Result ARvWorld::Do(const decltype(Command::what)& What)
+{
+	const double Start = FPlatformTime::Seconds();
+	Settle();
+	Result R = Shared->World->Do(Command{1, What, 1}, Many);
+	Adopt({Take(*Shared->World, Moment.Get()), R.tiles});
 	BrushMs += (FPlatformTime::Seconds() - Start) * 1000;
 	return R;
+}
+
+double ARvWorld::Surface(double X, double Y) const
+{
+	const Terrain& Land = Shared->World->land;
+	X = FMath::Clamp(X, -15999.0, 15998.0); Y = FMath::Clamp(Y, -15999.0, 15998.0);
+	const double High = Land.Height(X, Y);
+	if (!Land.Map()) return FMath::Max(0.0, High);
+	const double Water = Land.Water(X, Y, High);
+	return Water == Terrain::NO_WATER ? High : FMath::Max(High, Water);
 }
 
 void ARvWorld::UpdatePlants()
@@ -599,7 +896,8 @@ void ARvWorld::UpdatePlants()
 		if (!C) continue;
 		C->bBusy = false;
 		C->Made = Done.Version;
-		for (int32 k = 0; k < 4; k++) C->Waiting[k] = MoveTemp(Done.Kinds[k]);
+		C->Waiting = MoveTemp(Done.Kinds);
+		C->Parts.SetNumZeroed(PlantMeshes.Num());
 		C->Next = 0;
 	}
 	const double Far = CVarPlants.GetValueOnGameThread(), High = FMath::Max(0.0, ViewPoint.Z);
@@ -612,7 +910,7 @@ void ARvWorld::UpdatePlants()
 	for (auto It = Cells.CreateIterator(); It && Dropped < 3; ++It)
 	{
 		if (It->Value.bBusy || Distance(It->Key) < Far * 1.25) continue;
-		for (int32 k = 0; k < 4; k++) if (auto& Part = It->Value.Parts[k]) { Part->ClearInstances(); SparePlants[k].Add(Part); Part = nullptr; }
+		for (int32 k = 0; k < It->Value.Parts.Num(); k++) if (auto& Part = It->Value.Parts[k]) { Part->ClearInstances(); SparePlants[k].Add(Part); Part = nullptr; }
 		It.RemoveCurrent();
 		Dropped++;
 	}
@@ -620,11 +918,11 @@ void ARvWorld::UpdatePlants()
 	const double Start = FPlatformTime::Seconds();
 	for (auto& [Key, C] : Cells)
 	{
-		if (C.Next >= 4) continue;
+		while (C.Next < PlantMeshes.Num() && !C.Parts[C.Next] && C.Waiting[C.Next].IsEmpty()) C.Next++;
+		if (C.Next >= PlantMeshes.Num()) continue;
 		if (FPlatformTime::Seconds() - Start > 0.0012) { bComplete = false; break; }
 		const int32 k = C.Next++;
 		auto& Part = C.Parts[k];
-		if (!Part && C.Waiting[k].IsEmpty()) continue;
 		if (!Part)
 		{
 			if (SparePlants[k].Num()) Part = SparePlants[k].Pop(EAllowShrinking::No);
@@ -645,14 +943,30 @@ void ARvWorld::UpdatePlants()
 			const int32 Key = y * CELLS + x;
 			if (Distance(Key) > Far) continue;
 			FRvCell& C = Cells.FindOrAdd(Key);
-			if (C.bBusy || C.Asked == C.Wanted || C.Next < 4) continue;
+			if (Moment->Trees && C.Asked && Moment->Trees->month - C.Month >= 6 + Key % 6) C.Wanted++;
+			if (C.bBusy || C.Asked == C.Wanted || C.Next < PlantMeshes.Num()) continue;
 			C.Asked = C.Wanted;
+			C.Month = Moment->Trees ? Moment->Trees->month : 0;
 			C.bBusy = true;
 			BusyPlants++;
-			UE::Tasks::Launch(TEXT("RvPlants"), [Shared = Shared, Grown = Grown, Key, Version = C.Wanted, X = x * CELL - ROOT / 2, Y = y * CELL - ROOT / 2, Net = ShownNet] {
+			UE::Tasks::Launch(TEXT("RvPlants"), [Shared = Shared, Grown = Grown, Key, Version = C.Wanted, X = x * CELL - ROOT / 2, Y = y * CELL - ROOT / 2, Now = Moment, Slots = TArray<int32>(PlantSlot, UE_ARRAY_COUNT(PlantSlot)), Kinds = PlantMeshes.Num()] {
 				if (Shared->bStop) return;
 				FRvPlants P{Key, Version};
-				for (const Plant& Q : PlantsIn(Shared->World->land, *Net, X, Y, CELL))
+				P.Kinds.SetNum(Kinds);
+				if (Now->Trees)
+				{
+					const Terrain& Land = Shared->World->land;
+					const double Winter = FMath::Cos((Now->Date.day_of_year - 15) * UE_DOUBLE_TWO_PI / 365);
+					for (const GrownPlant& Q : PlantsIn(Land, *Now->Trees, X, Y, CELL))
+					{
+						if (FMath::Max(FMath::Abs(Q.p.x), FMath::Abs(Q.p.y)) > REGION_HALF - 2) continue;
+						const uint32 Pick = uint32(FMath::FloorToInt(Q.p.x * 7) * 31 + FMath::FloorToInt(Q.p.y * 7));
+						const bool bSnow = Now->Map->SnowAt(Q.p.x, Q.p.y, Q.p.z, Winter) > 0.5;
+						P.Kinds[Slots[art::TreePiece(art::Wild(Q.kind), bSnow, Q.dying, Pick % 8)]].Add(FTransform(FRotator(0, FMath::RadiansToDegrees(Q.turn), 0), Cm(Q.p), FVector(Q.size)));
+					}
+				}
+				else
+				for (const Plant& Q : PlantsIn(Shared->World->land, *Now->Net, X, Y, CELL))
 				{
 					if (FMath::Max(FMath::Abs(Q.p.x), FMath::Abs(Q.p.y)) > REGION_HALF - 2) continue;
 					P.Kinds[Q.kind].Add(FTransform(FRotator(0, FMath::RadiansToDegrees(Q.turn), 0), Cm(Q.p), FVector(Q.size)));
@@ -701,7 +1015,7 @@ void ARvWorld::UpdateGrass()
 				const float Z = Land.Sample(X, Y);
 				const Cover C = Land.CoverAt(X, Y, Z);
 				const FVector N = FVector(Land.Sample(X - 1, Y) - Land.Sample(X + 1, Y), Land.Sample(X, Y - 1) - Land.Sample(X, Y + 1), 2).GetSafeNormal();
-				if (C.sand > 0.25f || C.farm > 0.55f || N.Z < 0.86) continue;
+				if (C.sand > 0.25f || C.farm > 0.55f || C.rock > 0.5f || C.snow > 0.4f || C.desert > 0.35f || N.Z < 0.86 || Land.Water(X, Y, Z) != Terrain::NO_WATER) continue;
 				const double Size = 1 - 0.55 * C.forest - 0.35 * C.town;
 				G.Tufts.Add(FTransform(FRotationMatrix::MakeFromZX(N, FVector(FMath::Cos(X * 2.3 + Y), FMath::Sin(X * 2.3 + Y), 0)).ToQuat(), FVector(X, Y, Z) * 100, FVector(1.05, 1.05, Size)));
 			}
@@ -712,6 +1026,7 @@ void ARvWorld::UpdateGrass()
 
 void ARvWorld::TrainPlace(FVector& Place, FVector& Forward, int32 Train) const
 {
+	if (Vehicles.IsEmpty()) { Place = FVector(HomePlace.x, HomePlace.y, Surface(HomePlace.x, HomePlace.y)); Forward = FVector(1, 0, 0); return; }
 	const UStaticMeshComponent* C = Vehicles[FMath::Min(Train * Train::VEHICLES, Vehicles.Num() - 1)];
 	Place = C->GetComponentLocation() / 100;
 	Forward = C->GetForwardVector();
@@ -719,11 +1034,19 @@ void ARvWorld::TrainPlace(FVector& Place, FVector& Forward, int32 Train) const
 
 void ARvWorld::MoveTrains(float Delta)
 {
-	/* The world moves in fixed steps of 1/20 s. What you see lies between the last two steps. */
-	World& W = *Shared->World;
+	/* The world moves in fixed steps of 1/20 s. What you see lies between the last two steps. The next one starts early, so that it is ready in time. */
 	SimTime += FMath::Min(Delta, 0.25f);
-	while (SimTime >= World::STEP) { W.Step(); SimTime -= World::STEP; }
-	for (int32 v = 0; v < int32(W.trains.size()) * Train::VEHICLES; v++)
+	while (SimTime >= World::STEP)
+	{
+		if (!Stepping.IsValid()) StartStep();
+		if (!Stepping.IsCompleted() && SimTime < 3 * World::STEP) break;
+		Settle();
+	}
+	if (!Stepping.IsValid() && SimTime > World::STEP * 0.3) StartStep();
+	const std::vector<Train>& Trains = Moment->Trains;
+	const double Behind = FMath::Max(0.0, World::STEP - SimTime);
+	for (int32 v = int32(Trains.size()) * Train::VEHICLES; v < Vehicles.Num(); v++) Vehicles[v]->SetVisibility(false);
+	for (int32 v = 0; v < int32(Trains.size()) * Train::VEHICLES; v++)
 	{
 		if (v >= Vehicles.Num())
 		{
@@ -734,9 +1057,9 @@ void ARvWorld::MoveTrains(float Delta)
 			C->RegisterComponent();
 			Vehicles.Add(C);
 		}
-		const Train& T = W.trains[v / Train::VEHICLES];
+		const Train& T = Trains[v / Train::VEHICLES];
 		Vec3 F, B;
-		T.Place(*W.Net(), v % Train::VEHICLES, T.speed * (World::STEP - SimTime), F, B);
+		T.Place(*Moment->Net, v % Train::VEHICLES, T.speed * Behind, F, B);
 		const FVector Front = Cm(F), Back = Cm(B);
 		Vehicles[v]->SetWorldLocationAndRotation((Front + Back) / 2 + FVector(0, 0, RAIL_TOP * 100), (Front - Back).Rotation());
 	}
@@ -747,12 +1070,14 @@ void ARvWorld::Tick(float Delta)
 	Super::Tick(Delta);
 	Frame++;
 	MoveTrains(Delta);
+	Written->Dequeue(Report);
 	/* Clouds must not hide the map. */
 	if (Cloud) Cloud->SetVisibility(ViewPoint.Z < 2600);
 	const double Start = FPlatformTime::Seconds();
 	UpdateLand();
 	UpdateLines();
 	UpdateHomes();
+	UpdateMovers(Delta);
 	UpdatePreview();
 	UpdatePlants();
 	UpdateGrass();
@@ -761,8 +1086,7 @@ void ARvWorld::Tick(float Delta)
 
 bool ARvWorld::Pick(const FVector& Start, const FVector& Direction, FVector& Hit) const
 {
-	const Terrain& Land = Shared->World->land;
-	auto Above = [&](double T) { const FVector P = Start + Direction * T; return P.Z - FMath::Max(0.0, Land.Height(FMath::Clamp(P.X, -15999.0, 15998.0), FMath::Clamp(P.Y, -15999.0, 15998.0))); };
+	auto Above = [&](double T) { const FVector P = Start + Direction * T; return P.Z - Surface(P.X, P.Y); };
 	double T = 0, Before = 0, Room = Above(0);
 	if (Room < 0) return false;
 	for (int32 i = 0; i < 400 && T < 60000; i++)
@@ -773,7 +1097,7 @@ bool ARvWorld::Pick(const FVector& Start, const FVector& Direction, FVector& Hit
 		if (Room > 0) continue;
 		for (int32 k = 0; k < 18; k++) { const double M = (Before + T) / 2; (Above(M) > 0 ? Before : T) = M; }
 		Hit = Start + Direction * T;
-		return FMath::Max(FMath::Abs(Hit.X), FMath::Abs(Hit.Y)) < REGION_HALF;
+		return FMath::Max(FMath::Abs(Hit.X), FMath::Abs(Hit.Y)) < Reach();
 	}
 	return false;
 }

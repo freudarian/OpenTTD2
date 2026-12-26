@@ -14,6 +14,7 @@ struct FRvMesh
 {
 	TArray<FVector3f> Positions, Normals;
 	TArray<FVector2f> UVs;
+	TArray<FVector4f> More;   ///< Two more pairs of texture coordinates, or nothing.
 	TArray<FColor> Colours;
 	TArray<uint32> Indices;   ///< Empty when the triangles are shared.
 	FBox3f Box = FBox3f(ForceInit);

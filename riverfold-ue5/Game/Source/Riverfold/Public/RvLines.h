@@ -27,6 +27,6 @@ struct FRvPreview
 	TSharedPtr<FRvGpuMesh> Mesh;
 	bool bUploaded = false;
 };
-TSharedPtr<FRvPreview> MakePreview(const rv::Terrain& Land, const rv::Network& Net, const std::vector<rv::House>& Houses, const rv::Draft& Draft);
+TSharedPtr<FRvPreview> MakePreview(const rv::Terrain& Land, const rv::Network& Net, const std::vector<rv::House>& Houses, const rv::Draft& Draft, const rv::Surroundings* Around);
 /** A ribbon over an existing road or track. */
 TSharedPtr<FRvPreview> MakeMark(const rv::Edge& Edge);

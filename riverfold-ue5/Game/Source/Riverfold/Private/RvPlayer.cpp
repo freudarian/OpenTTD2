@@ -23,7 +23,7 @@ static Sculpt MakeSculpt(Brush Brush, const FVector2D& At, double Radius, double
 {
 	return {Brush, Mm(At.X), Mm(At.Y), Mm(Radius), 1000, int32(FMath::Min(Seconds, 0.1) * 1e6), Mm(Level), Stroke};
 }
-static int32 CountEdges(const ARvWorld* World) { int32 N = 0; for (const EdgePtr& E : World->Sim().Net()->edges) N += E != nullptr; return N; }
+static int32 CountEdges(const ARvWorld* World) { int32 N = 0; for (const EdgePtr& E : World->Now().Net->edges) N += E != nullptr; return N; }
 
 static double Follow(double Now, double Want, double Speed, double Delta) { return FMath::Lerp(Now, Want, 1 - FMath::Exp(-Speed * Delta)); }
 
@@ -41,7 +41,8 @@ void ARvPlayer::BeginPlay()
 {
 	Super::BeginPlay();
 	for (TActorIterator<ARvWorld> It(GetWorld()); It; ++It) World = *It;
-	const Vec2 Town = World->Sim().town;
+	const Vec2 Town = World->Home();
+	FindPlaces();
 	Focus = WantedFocus = FVector(Town.x, Town.y, 0);
 	const TCHAR* Line = FCommandLine::Get();
 	bTest = FParse::Value(Line, TEXT("RvTest="), TestName);
@@ -65,11 +66,43 @@ void ARvPlayer::BeginPlay()
 	PlaceCamera(0);
 }
 
-void ARvPlayer::PlaceCamera(float Delta)
+/** Looks for free and quite level land near the first town, for the tests. */
+void ARvPlayer::FindPlaces()
 {
 	const Terrain& Land = World->Land();
-	const double Limit = REGION_HALF - 10;
-	auto Ground = [&](double X, double Y) { return FMath::Max(0.0, Land.Height(FMath::Clamp(X, -Limit, Limit), FMath::Clamp(Y, -Limit, Limit))); };
+	const Vec2 T = World->Home();
+	if (!Land.Map())
+	{
+		Building = FVector2D(-5000, Land.RiverY(-5000) + 500);
+		Shaping = FVector2D(-2600, Land.RiverY(-2600) + 700);
+		return;
+	}
+	const FRvMoment& Now = World->Now();
+	int32 Found = 0;
+	Building = Shaping = FVector2D(T.x, T.y);
+	for (double R = 700; R < 9000 && Found < 2; R += 150) for (int32 k = 0; k < 24 && Found < 2; k++)
+	{
+		const Vec2 P{T.x + R * FMath::Cos(k * UE_DOUBLE_TWO_PI / 24), T.y + R * FMath::Sin(k * UE_DOUBLE_TWO_PI / 24)};
+		if (!Now.Map->Inside(P.x, P.y, 900) || (Found == 1 && FVector2D::Distance(Building, FVector2D(P.x, P.y)) < 1200)) continue;
+		double Low = 1e9, High = -1e9;
+		bool bFree = Now.Net->Near(P.x - 450, P.y - 550, P.x + 950, P.y + 450).empty();
+		for (const SitePtr& S : *Now.Sites) bFree &= (S->Middle() - P).Length() > 900;
+		for (double Y = -500; Y <= 400 && bFree; Y += 60) for (double X = -400; X <= 900; X += 60)
+		{
+			const double H = Land.Height(P.x + X, P.y + Y);
+			Low = FMath::Min(Low, H); High = FMath::Max(High, H);
+			bFree &= H > 3 && Land.Water(P.x + X, P.y + Y, H) == Terrain::NO_WATER;
+		}
+		if (!bFree || High - Low > (Found ? 60 : 35)) continue;
+		(Found++ ? Shaping : Building) = FVector2D(P.x, P.y);
+	}
+	UE_LOG(LogTemp, Display, TEXT("Riverfold: %d places for the tests, %.0f, %.0f and %.0f, %.0f"), Found, Building.X, Building.Y, Shaping.X, Shaping.Y);
+}
+
+void ARvPlayer::PlaceCamera(float Delta)
+{
+	const double Limit = World->Reach() - 10;
+	auto Ground = [&](double X, double Y) { return World->Surface(X, Y); };
 	WantedFocus.X = FMath::Clamp(WantedFocus.X, -Limit, Limit);
 	WantedFocus.Y = FMath::Clamp(WantedFocus.Y, -Limit, Limit);
 	const double D = Delta > 0 ? Delta : 10;
@@ -107,9 +140,15 @@ void ARvPlayer::Play(float Delta)
 	if (Down(EKeys::Q)) WantedYaw += 75 * Delta;
 	if (Down(EKeys::E)) WantedYaw -= 75 * Delta;
 	if (Hit(EKeys::T)) bFollow = !bFollow;
-	if (Hit(EKeys::H)) { WantedFocus = FVector(World->Sim().town.x, World->Sim().town.y, 0); WantedDistance = 700; bFollow = false; }
+	if (Hit(EKeys::H)) { WantedFocus = FVector(World->Home().x, World->Home().y, 0); WantedDistance = 700; bFollow = false; }
 	if (Hit(EKeys::L)) World->SetLumen(!World->IsLumenOn());
 	if (Hit(EKeys::F1)) bHelp = !bHelp;
+	if (Hit(EKeys::F5)) { if (World->Save(TEXT("quick"))) Tell(TEXT("Saving..."), true); else Tell(TEXT("The test region cannot be saved"), false); }
+	if (Hit(EKeys::F9) && !ARvWorld::Load(this, TEXT("quick"))) Tell(TEXT("There is no saved game yet. F5 makes one."), false);
+	if (!World->Report.IsEmpty()) { Tell(World->Report, true); World->Report.Empty(); }
+	/* Every ten minutes, in turn under three names. */
+	SinceSave += Delta;
+	if (SinceSave > 600 && !bTest && !bChain) { SinceSave = 0; World->Save(FString::Printf(TEXT("autosave-%d"), ++Saves % 3 + 1)); }
 	const FKey Tools[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight};
 	for (int32 i = 0; i < 8; i++) if (Hit(Tools[i])) ChooseTool(Tool == i + 1 ? RvLook : i + 1);
 	if (Hit(EKeys::Escape)) { if (bChain) EndChain(); else ChooseTool(RvLook); }
@@ -160,10 +199,10 @@ void ARvPlayer::Play(float Delta)
 	if (Down(EKeys::LeftBracket)) Radius = FMath::Max(8.0, Radius / (1 + Delta));
 
 	UseTool(Delta, Start / 100, Sight);
-	if (bFollow)
+	if (bFollow && !World->Now().Trains.empty())
 	{
 		FVector P, F;
-		World->TrainPlace(P, F, World->Sim().trains.size() - 1);
+		World->TrainPlace(P, F, World->Now().Trains.size() - 1);
 		WantedFocus = Focus = FVector(P.X, P.Y, 0);
 	}
 	PlaceCamera(Delta);
@@ -204,7 +243,7 @@ Draft ARvPlayer::MakeDraft(const FVector2D& To) const
 /** The place below the mouse. A bridge near the line of sight comes before the ground behind it. */
 FVector2D ARvPlayer::Aim(const FVector& Start, const FVector& Direction) const
 {
-	const NetworkPtr Net = World->Sim().Net();
+	const NetworkPtr Net = World->Now().Net;
 	FVector2D Found(Point);
 	double Best = 5;
 	if (Direction.Z > -0.05) return Found;
@@ -291,7 +330,7 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 			const Result R = World->Do(Remove{Mm(At.X), Mm(At.Y)});
 			if (!R.ok) Tell(UTF8_TO_TCHAR(R.message.c_str()), false);
 		}
-		Target = FindTarget(*World->Sim().Net(), *World->Sim().Houses(), {At.X, At.Y});
+		Target = FindTarget(*World->Now().Net, *World->Now().Houses, {At.X, At.Y}, World->Now().Around.get());
 		World->WantMark(Target.edge);
 	}
 }
@@ -317,7 +356,7 @@ void ARvPlayer::PressKeys(float Delta)
 	Steps.Add(Hold(EKeys::Q, 0.6, TEXT("Q turns the camera"), [this] { return WantedYaw > OldYaw + 20; }));
 	Steps.Add(Hold(EKeys::MouseScrollUp, 0.1, TEXT("the wheel zooms in"), [this] { return WantedDistance < OldDistance * 0.9; }));
 	Steps.Add(Hold(EKeys::MouseScrollDown, 0.1, TEXT("the wheel zooms out"), [this] { return WantedDistance > OldDistance * 1.1; }));
-	Steps.Add({0.5, [this] { WantedFocus = FVector(-2600, World->Land().RiverY(-2600) + 900, 0); WantedDistance = 500; }, [] {}});
+	Steps.Add({0.5, [this] { WantedFocus = FVector(Shaping.X, Shaping.Y + 200, 0); WantedDistance = 500; }, [] {}});
 	Steps.Add({0.7, [] {}, [] {}});
 	Steps.Append(Brushing(EKeys::One, TEXT("raising land"), 1));
 	Steps.Append(Brushing(EKeys::Two, TEXT("lowering land"), -1));
@@ -328,7 +367,7 @@ void ARvPlayer::PressKeys(float Delta)
 	auto Move = [&](double X, double Y) { return FStep{0.25, [=] { PC->SetMouseLocation(Size.X * X, Size.Y * Y); }, [] {}}; };
 	auto Click = [&](double X, double Y) { Steps.Add(Move(X, Y)); Steps.Add(Tap(EKeys::LeftMouseButton)); Steps.Add({0.2, [] {}, [] {}}); };
 	auto Count = [&](int32 More, const TCHAR* Name) { Steps.Add({0.1, [] {}, [=, this] { const int32 N = CountEdges(World); KeyReport += FString::Printf(TEXT("       %d parts, %s\n"), N, *Message); Check(N == OldCount + More, Name); OldCount = N; }}); };
-	Steps.Add({0.5, [this] { WantedFocus = FVector(-5000, World->Land().RiverY(-5000) + 500, 0); WantedDistance = 500; WantedYaw = -90; OldCount = CountEdges(World); }, [] {}});
+	Steps.Add({0.5, [this] { WantedFocus = FVector(Building, 0); WantedDistance = 500; WantedYaw = -90; OldCount = CountEdges(World); }, [] {}});
 	Steps.Add({0.7, [] {}, [] {}});
 	Steps.Add(Tap(EKeys::Five));
 	Click(0.4, 0.6);
@@ -348,9 +387,10 @@ void ARvPlayer::PressKeys(float Delta)
 	Click(0.3, 0.75);
 	Click(0.66, 0.75);
 	Count(1, TEXT("two clicks build a track"));
+	Steps.Add({0.05, [this] { OldTrains = World->Now().Trains.size(); }, [] {}});
 	Steps.Add(Tap(EKeys::Seven));
 	Click(0.5, 0.75);
-	Steps.Add({0.1, [] {}, [=, this] { Check(World->Sim().trains.size() == 2, TEXT("a click puts a train on the track")); }});
+	Steps.Add({0.1, [] {}, [=, this] { Check(World->Now().Trains.size() == size_t(OldTrains + 1), TEXT("a click puts a train on the track")); }});
 	Steps.Add(Tap(EKeys::Eight));
 	Click(0.5, 0.75);
 	Count(0, TEXT("a track below a train stays"));
@@ -361,9 +401,9 @@ void ARvPlayer::PressKeys(float Delta)
 	Steps.Add({0.1, [] {}, [=, this] { Check(Tool == RvDrawTrack, TEXT("a click on the bar chooses a tool")); ChooseTool(RvLook); }});
 	Steps.Add({0.6, [=, this] { OldYaw = ARvWorld::IsLumenOn(); Key(EKeys::L, true); }, [=, this] { Key(EKeys::L, false); Check(ARvWorld::IsLumenOn() != (OldYaw != 0), TEXT("L switches Lumen")); }});
 	Steps.Add(Tap(EKeys::T));
-	Steps.Add({1, [] {}, [=, this] { FVector P, F; World->TrainPlace(P, F, World->Sim().trains.size() - 1); Check(bFollow && FVector::Dist2D(P, WantedFocus) < 5, TEXT("T follows the train")); }});
+	Steps.Add({1, [] {}, [=, this] { FVector P, F; World->TrainPlace(P, F, World->Now().Trains.size() - 1); Check(bFollow && FVector::Dist2D(P, WantedFocus) < 5, TEXT("T follows the train")); }});
 	Steps.Add(Tap(EKeys::H));
-	Steps.Add({0.5, [] {}, [=, this] { Check(!bFollow && FVector::Dist2D(WantedFocus, FVector(World->Sim().town.x, World->Sim().town.y, 0)) < 5, TEXT("H goes back to the town")); }});
+	Steps.Add({0.5, [] {}, [=, this] { Check(!bFollow && FVector::Dist2D(WantedFocus, FVector(World->Home().x, World->Home().y, 0)) < 5, TEXT("H goes back to the town")); }});
 
 	if (KeyTime == 0) Steps[KeyStep].Begin();
 	KeyTime += Delta;
@@ -389,10 +429,10 @@ struct FShot { double X, Y, Distance, Yaw, Pitch; const TCHAR* Name; };
  */
 void ARvPlayer::Load(float Delta)
 {
-	const Vec2 T = World->Sim().town;
+	const Vec2 T = World->Home();
 	FVector P, F;
 	World->TrainPlace(P, F);
-	const double TrainYaw = FMath::RadiansToDegrees(FMath::Atan2(F.Y, F.X)), River = World->Land().RiverY(T.x);
+	const double TrainYaw = FMath::RadiansToDegrees(FMath::Atan2(F.Y, F.X)), River = World->Land().Map() ? T.y + 250 : World->Land().RiverY(T.x);
 	const FShot Views[] = {{0, 0, 21000, -90, -50}, {0, 0, 9000, -60, -40}, {T.x, T.y, 4200, -70, -28}, {T.x, T.y, 2000, -65, -32}, {T.x, T.y, 1100, -60, -36}, {T.x, T.y, 620, -55, -36},
 		{T.x, T.y, 300, -60, -40}, {T.x, T.y, 95, 35, -48}, {T.x, T.y, 28, -70, -9}, {T.x, T.y, 28, 110, -9}, {P.X, P.Y, 32, TrainYaw + 140, -13}, {P.X, P.Y, 12, TrainYaw + 90, -3},
 		{T.x, River, 160, 12, -14}, {T.x, River, 14, 100, -5}, {8200, -6400, 900, 45, -20}, {-15500, 15500, 500, -40, -25}, {T.x, T.y, 700, -60, -35}};
@@ -420,32 +460,46 @@ void ARvPlayer::Load(float Delta)
 void ARvPlayer::RunTest(float Delta)
 {
 	const Terrain& Land = World->Land();
-	Vec2 T = World->Sim().town;
+	Vec2 T = World->Home();
 	/* With -RvStreets=N the test looks at the added houses. */
 	static const bool bStreets = FCString::Strifind(FCommandLine::Get(), TEXT("RvStreets=")) != nullptr;
 	if (bStreets && !bShots) T = {T.x + 544, T.y - 90};
 	auto Set = [&](double X, double Y, double D, double InYaw, double InPitch) {
 		Focus = WantedFocus = FVector(X, Y, 0); Distance = WantedDistance = D; Yaw = WantedYaw = InYaw; Pitch = WantedPitch = InPitch;
-		FocusHeight = FMath::Max(0.0, Land.Height(FMath::Clamp(X, -15990.0, 15990.0), FMath::Clamp(Y, -15990.0, 15990.0)));
+		FocusHeight = World->Surface(X, Y);
 	};
 	if (bShots)
 	{
 		FVector P, F;
 		World->TrainPlace(P, F);
 		const double TrainYaw = FMath::RadiansToDegrees(FMath::Atan2(F.Y, F.X));
-		const FShot Shots[] = {{0, 0, 21000, -90, -50, TEXT("1-region")}, {T.x, T.y, 4200, -70, -28, TEXT("2-valley")}, {T.x, T.y, 620, -55, -36, TEXT("3-town")},
+		const TArray<FShot> OfRegion = {{0, 0, 21000, -90, -50, TEXT("1-region")}, {T.x, T.y, 4200, -70, -28, TEXT("2-valley")}, {T.x, T.y, 620, -55, -36, TEXT("3-town")},
 			{T.x - 120, T.y + 178, 95, 35, -48, TEXT("4-crossing")}, {T.x + 210, T.y + 30, 130, -20, -70, TEXT("5-crossing-from-above")}, {T.x, T.y, 24, 18, -7, TEXT("6-street")},
 			{P.X, P.Y, 34, TrainYaw + 140, -13, TEXT("7-train")}, {8200, -6400, 1500, 30, -16, TEXT("8-hills")}, {-2600, Land.RiverY(-2600) + 260, 160, 12, -24, TEXT("9-shaped-land")}, {T.x, Land.RiverY(T.x) + 40, 240, 10, -9, TEXT("10-river")},
 			{-4900, Land.RiverY(-5000) + 480, 430, -60, -42, TEXT("11-drawn")}, {-4840, Land.RiverY(-5000) + 500, 130, -35, -20, TEXT("12-bridge")}, {-4900, Land.RiverY(-5000) + 600, 520, -60, -42, TEXT("13-preview")}, {-4900, Land.RiverY(-5000) + 600, 520, -60, -42, TEXT("14-wrong")}, {-5064, Land.RiverY(-5000) + 500, 40, -50, -24, TEXT("15-level-crossing")},
 			{T.x + 60, T.y - 6, 26, -160, -14, TEXT("16-houses")}, {T.x + 90, T.y + 12, 60, 60, -30, TEXT("17-gardens")}, {T.x + 575, T.y - 100, 420, -60, -34, TEXT("18-streets")}, {T.x + 418, T.y - 330, 45, 0, -14, TEXT("19-garden-trees")}};
+		TArray<FShot> OfMap;
+		if (World->Now().Map)
+		{
+			const FRvMoment& Now = World->Now();
+			auto Nearest = [&](std::initializer_list<Works> Kinds) { Vec2 Best = T; double Far = 1e9; for (const SitePtr& S : *Now.Sites) for (Works K : Kinds) if (S->kind == K && (S->Middle() - T).Length() < Far) { Far = (S->Middle() - T).Length(); Best = S->Middle(); } return Best; };
+			auto Water = [&] { Vec2 Best = T; double Far = 1e9; for (const River& R : Now.Map->Rivers()) for (const RiverPoint& P : R.points) if (!P.lake && (P.p.XY() - T).Length() < Far) { Far = (P.p.XY() - T).Length(); Best = P.p.XY(); } return Best; };
+			auto Coast = [&] { for (double R = 500; R < 30000; R += 100) for (int32 k = 0; k < 24; k++) { const Vec2 P{T.x + R * FMath::Cos(k * 0.2618), T.y + R * FMath::Sin(k * 0.2618)}; if (Now.Map->Inside(P.x, P.y, 300) && Now.Map->Height(P.x, P.y) < -1 && Now.Map->Water(P.x, P.y) < 0.5) return P; } return T; };
+			auto Second = [&] { const auto& L = Now.Map->Towns(); return L.empty() ? T : L[0].p; };
+			const Vec2 Mine = Nearest({Works::CoalMine}), Power = Nearest({Works::PowerStation}), Farm = Nearest({Works::Farm}), Mill = Nearest({Works::Mill}), R = Water(), Sea = Coast(), City = Second();
+			OfMap = {{0, 0, 24000, -90, -55, TEXT("1-map")}, {T.x, T.y, 4200, -70, -28, TEXT("2-valley")}, {T.x, T.y, 700, -55, -36, TEXT("3-town")}, {T.x, T.y, 60, 20, -14, TEXT("4-street")}, {Farm.x, Farm.y, 330, 60, -28, TEXT("5-farm")},
+				{Farm.x, Farm.y, 70, 30, -16, TEXT("6-barns")}, {Mill.x, Mill.y, 130, -40, -20, TEXT("7-mill")}, {Mine.x, Mine.y, 190, 40, -20, TEXT("8-mine")}, {Power.x, Power.y, 260, -30, -16, TEXT("9-power")}, {R.x, R.y, 180, 30, -14, TEXT("10-river")},
+				{Sea.x, Sea.y, 900, 160, -16, TEXT("11-coast")}, {City.x, City.y, 1100, -60, -32, TEXT("12-city")}, {City.x, City.y, 90, 100, -16, TEXT("13-city-street")}, {T.x + 2600, T.y - 1500, 260, 10, -12, TEXT("14-wild")}, {City.x, City.y, 9000, -100, -30, TEXT("15-far")}};
+		}
+		const TArray<FShot>& Shots = OfMap.Num() ? OfMap : OfRegion;
 		const FShot& S = Shots[Shot];
-		if (TestWait == 0 && Shot == 8)
+		if (TestWait == 0 && Shot == 8 && OfMap.IsEmpty())
 		{
 			for (int32 i = 0; i < 240; i++) World->Do(MakeSculpt(Brush::Raise, FVector2D(S.X, S.Y), 60, 1 / 60.0, 0, 1));
 			for (int32 i = 0; i < 160; i++) World->Do(MakeSculpt(Brush::Lower, FVector2D(S.X + 60 + i * 0.5, S.Y - 85), 35, 1 / 60.0, 0, 1));
 			for (int32 i = 0; i < 200; i++) World->Do(MakeSculpt(Brush::Flatten, FVector2D(S.X, S.Y), 32, 1 / 60.0, Land.Height(S.X, S.Y) - 6, 1));
 		}
-		if (TestWait == 0 && Shot >= 10 && Shot < 15)
+		if (TestWait == 0 && Shot >= 10 && Shot < 15 && OfMap.IsEmpty())
 		{
 			const FVector2D O(-5000, Land.RiverY(-5000) + 500);
 			if (TestBuilt++ == 0)
@@ -477,7 +531,7 @@ void ARvPlayer::RunTest(float Delta)
 		if (TestWait > 1000.6)
 		{
 			TestWait = 0; Settled = 0;
-			if (++Shot >= UE_ARRAY_COUNT(Shots) || bOneShot) FGenericPlatformMisc::RequestExit(false);
+			if (++Shot >= Shots.Num() || bOneShot) FGenericPlatformMisc::RequestExit(false);
 		}
 		return;
 	}
@@ -510,12 +564,12 @@ void ARvPlayer::RunTest(float Delta)
 		case 2: Set(T.x + 30 * FMath::Cos(U * 6), T.y + 30 * FMath::Sin(U * 6), 28 + 20 * U, -70 + 200 * U, -9); break;
 		case 3: { FVector P, F; World->TrainPlace(P, F); Set(P.X, P.Y, 32, FMath::RadiansToDegrees(FMath::Atan2(F.Y, F.X)) + 140 - 40 * U, -13); break; }
 		case 4: Set(-15000 + 30000 * U, -15000 + 30000 * U, 900, 45, -20); break;
-		case 5: Set(13000 - 5200 * U, -4000 + 2600 * U, 160, 152, -12); break;
+		case 5: if (World->Now().Map) Set(T.x + 5200 * U - 2600, T.y + 2600 * U - 3000, 160, 20, -12); else Set(13000 - 5200 * U, -4000 + 2600 * U, 160, 152, -12); break;
 		case 6: Set(-15500, 15500, 500, -40 + 30 * U, -25); break;
 		case 7:
 		{
-			const double X = -2600 + 260 * FMath::Sin(U * 9), Y = Land.RiverY(-2600) + 700 + 160 * FMath::Cos(U * 7);
-			Set(-2600, Land.RiverY(-2600) + 700, 520, 20 + 15 * U, -33);
+			const double X = Shaping.X + 260 * FMath::Sin(U * 9), Y = Shaping.Y + 160 * FMath::Cos(U * 7);
+			Set(Shaping.X, Shaping.Y, 520, 20 + 15 * U, -33);
 			World->Do(MakeSculpt(U < 0.4 ? Brush::Raise : U < 0.65 ? Brush::Lower : U < 0.85 ? Brush::Flatten : Brush::Smooth, FVector2D(X, Y), U < 0.5 ? 60 : 110, Delta, 24, 1 + int32(U * 6)));
 			break;
 		}
@@ -523,7 +577,7 @@ void ARvPlayer::RunTest(float Delta)
 		{
 			/* A line grows and winds, first as a road and then as a track. The preview follows the mouse, and each second a part is built. */
 			const int32 Turn = int32(At), Row = Turn / 6;
-			const double Part1 = At - Turn, X0 = -5000, Y0 = Land.RiverY(-5000) + 500 + Row * 130, Long = Row ? 170 : 90;
+			const double Part1 = At - Turn, X0 = Building.X, Y0 = Building.Y + Row * 130, Long = Row ? 170 : 90;
 			Set(X0 + 250, Y0, 700, 70 + 20 * U, -36);
 			if (Tool != RvDrawRoad + Row) { ChooseTool(RvDrawRoad + Row); From = FVector2D(X0, Y0); bChain = true; }
 			const double Step = Turn % 6 + FMath::Min(1.0, Part1 * 1.3);
@@ -533,7 +587,7 @@ void ARvPlayer::RunTest(float Delta)
 			LastTurn = Turn;
 			break;
 		}
-		case 9: if (Tool) ChooseTool(RvLook); Set(-2600 * (1 - Soft), 0, 520 * FMath::Pow(40.0, Soft), 35 - 60 * U, -33 - 17 * U); break;
+		case 9: if (Tool) ChooseTool(RvLook); Set(Shaping.X * (1 - Soft), Shaping.Y * (1 - Soft), 520 * FMath::Pow(40.0, Soft), 35 - 60 * U, -33 - 17 * U); break;
 	}
 	PlaceCamera(Delta);
 	TestTime += FMath::Min(Delta, 0.25f);
@@ -601,7 +655,7 @@ void ARvHud::Ring(const ARvPlayer& P, const FVector& Middle, double Radius, FLin
 	for (int32 i = 0; i <= 72; i++)
 	{
 		const double A = i * UE_TWO_PI / 72, X = Middle.X + FMath::Cos(A) * Radius, Y = Middle.Y + FMath::Sin(A) * Radius;
-		const double Z = bOnLand ? FMath::Max(0.0, P.World->Land().Height(FMath::Clamp(X, -15999.0, 15998.0), FMath::Clamp(Y, -15999.0, 15998.0))) : Middle.Z;
+		const double Z = bOnLand ? P.World->Surface(X, Y) : Middle.Z;
 		const FVector Q = Project(FVector(X, Y, Z + 0.4) * 100);
 		if (i > 0 && Q.Z > 0 && Before.Z > 0) AHUD::DrawLine(Before.X, Before.Y, Q.X, Q.Y, Colour, Thick);
 		Before = Q;
@@ -617,7 +671,7 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 	{
 		/* Show where a line would join. */
 		if (!P.bHasPoint) return;
-		const Snap Join = FindSnap(*P.World->Sim().Net(), Kind, {P.Point.X, P.Point.Y});
+		const Snap Join = FindSnap(*P.World->Now().Net, Kind, {P.Point.X, P.Point.Y});
 		if (Join.type) Ring(P, FVector(Join.p.x, Join.p.y, Join.p.z), Dot * 1.6, Blue, 3 * S, false);
 		else Ring(P, P.Point, Dot, Warm, 2 * S, true);
 	}
@@ -711,6 +765,36 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 	DrawText(Text, Pale, X, Y, Font, S * 1.1f);
 }
 
+/** The money, the date and the newest line of news, at the top. */
+void ARvHud::DrawCompany(const ARvPlayer& P, float S)
+{
+	const FRvMoment& Now = P.World->Now();
+	UFont* Font = GEngine->GetMediumFont();
+	const FString Money = TEXT("$ ") + FString(UTF8_TO_TCHAR(MoneyText(Now.Cash).c_str())), Date = UTF8_TO_TCHAR(TextOf(Now.Date).c_str());
+	const FString Loan = Now.Loan ? TEXT("loan $ ") + FString(UTF8_TO_TCHAR(MoneyText(Now.Loan).c_str())) : FString();
+	float W[3], H = 0;
+	GetTextSize(Money, W[0], H, Font, 1.35f * S);
+	GetTextSize(Loan, W[1], H, Font, S);
+	GetTextSize(Date, W[2], H, Font, 1.1f * S);
+	const float Gap = 22 * S, All = W[0] + W[1] + W[2] + 4 * Gap;
+	float X = (Canvas->ClipX - All) / 2;
+	const float Y = 14 * S;
+	DrawRect(Panel, X, Y, All, 38 * S);
+	DrawText(Money, Now.Cash < 0 ? Red : Warm, X + Gap, Y + 8 * S, Font, 1.35f * S);
+	X += W[0] + 2 * Gap;
+	DrawText(Loan, Pale.CopyWithNewOpacity(0.7f), X, Y + 12 * S, Font, S);
+	X += W[1] + Gap;
+	DrawText(Date, Pale, X, Y + 10 * S, Font, 1.1f * S);
+	/* News stays for a while. */
+	if (Now.News.id != NewsId) { NewsId = Now.News.id; NewsTime = GetWorld()->GetTimeSeconds(); }
+	if (!NewsId || GetWorld()->GetTimeSeconds() - NewsTime > 14) return;
+	const FString Text = UTF8_TO_TCHAR(Now.News.text.c_str());
+	float Tw = 0, Th = 0;
+	GetTextSize(Text, Tw, Th, Font, S);
+	DrawRect(Panel, (Canvas->ClipX - Tw) / 2 - 12 * S, Y + 46 * S, Tw + 24 * S, Th + 12 * S);
+	DrawText(Text, Pale, (Canvas->ClipX - Tw) / 2, Y + 52 * S, Font, S);
+}
+
 void ARvHud::DrawHUD()
 {
 	Super::DrawHUD();
@@ -729,12 +813,15 @@ void ARvHud::DrawHUD()
 	if (P->bTest && !P->bShowPanels) return;
 	if (P->Tool >= RvRaise && P->Tool <= RvFlatten && P->bHasPoint) Ring(*P, P->Point, P->Radius, Warm, 2 * S, true);
 	if (P->Tool == RvDrawRoad || P->Tool == RvDrawTrack) DrawLine(*P, S);
-	if (P->Tool == RvRemove && P->Target.house >= 0 && P->Target.house < int32(P->World->Sim().Houses()->size()))
+	if (P->Tool == RvRemove && P->Target.house >= 0 && P->Target.house < int32(P->World->Now().Houses->size()))
 	{
-		const House& H = (*P->World->Sim().Houses())[P->Target.house];
+		const House& H = (*P->World->Now().Houses)[P->Target.house];
 		Ring(*P, FVector(H.p.x, H.p.y, H.p.z), 9, Red, 3 * S, true);
 	}
+	if (P->Tool == RvRemove && P->Target.building && P->World->Now().Homes)
+		if (const BuildingPtr H = P->World->Now().Homes->Find(P->Target.building, {P->Point.X, P->Point.Y})) Ring(*P, FVector(H->p.x, H->p.y, H->p.z), FMath::Max(H->width, H->depth) * 0.6, Red, 3 * S, true);
 	DrawBar(*P, S);
+	if (P->World->Now().Map) DrawCompany(*P, S);
 
 	UFont* Font = GEngine->GetMediumFont();
 	double Sum = 0, Worst = 0;
@@ -743,7 +830,7 @@ void ARvHud::DrawHUD()
 	DrawText(FString::Printf(TEXT("%.0f fps   longest %.0f ms   Lumen %s"), P->Recent.Num() * 1000 / FMath::Max(1.0, Sum), Worst, P->World->IsLumenOn() ? TEXT("on") : TEXT("off")), Pale, 22 * S, 20 * S, Font, S);
 	if (!P->bHelp) return;
 	const TCHAR* Help[] = {TEXT("W A S D   move (Shift: faster)"), TEXT("Wheel   zoom to the mouse"), TEXT("Hold right mouse, Q, E   turn"), TEXT("1 - 8   tools, left mouse to use"), TEXT("Ctrl + wheel   brush size, or height"), TEXT("R F   end of the line up or down"), TEXT("X   straight or smooth road"), TEXT("Pull from the start   direction"), TEXT("Right click, Esc   end the line"), TEXT("Ctrl + Z   undo"),
-		TEXT("T   follow the train"), TEXT("H   back to the town"), TEXT("L   Lumen on or off"), TEXT("F1   hide this"), TEXT("Alt + F4   stop")};
+		TEXT("T   follow the train"), TEXT("H   back to the town"), TEXT("L   Lumen on or off"), TEXT("F5   save     F9   load"), TEXT("F1   hide this"), TEXT("Alt + F4   stop")};
 	DrawRect(Panel, 14 * S, 52 * S, 270 * S, 10 * S + UE_ARRAY_COUNT(Help) * 20 * S);
 	for (int32 i = 0; i < UE_ARRAY_COUNT(Help); i++) DrawText(Help[i], Pale, 22 * S, (57 + i * 20) * S, Font, S);
 }

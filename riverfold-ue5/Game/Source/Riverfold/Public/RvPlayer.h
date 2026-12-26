@@ -52,6 +52,7 @@ private:
 	void RunTest(float Delta);
 	void FinishTest();
 	void PlaceCamera(float Delta);
+	void FindPlaces();
 	void UseTool(float Delta, const FVector& Start, const FVector& Direction);
 	void ChooseTool(int32 NewTool);
 	void EndChain();
@@ -83,6 +84,9 @@ private:
 	double KeyTime = 0, OldYaw = 0, OldDistance = 0, OldHeight = 0;
 	FVector OldFocus = FVector::ZeroVector, Spot = FVector::ZeroVector;
 	FString KeyReport;
+	FVector2D Building = FVector2D::ZeroVector, Shaping = FVector2D::ZeroVector; ///< Free land for the tests.
+	double SinceSave = 0;
+	int32 Saves = 0, OldTrains = 0;
 	int32 OldCount = 0, LastTurn = -1, TestBuilt = 0;
 	TArray<FRvFrame> Frames;
 };
@@ -96,6 +100,9 @@ public:
 private:
 	void DrawLine(const ARvPlayer& P, float S);   ///< The panel, the side view and the marks for a road or track.
 	void DrawBar(const ARvPlayer& P, float S);
+	void DrawCompany(const ARvPlayer& P, float S);
+	uint32 NewsId = 0;
+	double NewsTime = 0;
 	void Ring(const ARvPlayer& P, const FVector& Middle, double Radius, FLinearColor Colour, float Thick, bool bOnLand);
 };
 

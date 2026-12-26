@@ -181,10 +181,10 @@ static void AddRibbon(FStrip& Out, const std::vector<Vec3>& Line, TFunctionRef<F
 	}
 }
 
-TSharedPtr<FRvPreview> MakePreview(const Terrain& Land, const Network& Net, const std::vector<House>& Houses, const Draft& Draft)
+TSharedPtr<FRvPreview> MakePreview(const Terrain& Land, const Network& Net, const std::vector<House>& Houses, const Draft& Draft, const Surroundings* Around)
 {
 	auto Out = MakeShared<FRvPreview>();
-	Out->Plan = MakePlan(Land, Net, Houses, Draft);
+	Out->Plan = MakePlan(Land, Net, Houses, Draft, Around);
 	const Plan& P = Out->Plan;
 	if (P.line.size() < 2) return Out;
 	FStrip Strip;

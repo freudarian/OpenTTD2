@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "RvHomes.h"
 #include "RvLines.h"
+#include "Tasks/Task.h"
 #include "RvWorld.generated.h"
 
 class UInstancedStaticMeshComponent;
@@ -13,7 +14,7 @@ class UStaticMesh;
 /** What a worker thread needs to go on when the level is already gone. */
 struct FRvShared
 {
-	TUniquePtr<rv::World> World;
+	std::unique_ptr<rv::World> World;
 	TSharedPtr<FRvTriangles> Grid;
 	std::atomic<bool> bStop{false};
 };
@@ -30,7 +31,7 @@ struct FRvNode
 };
 
 struct FRvMade { int32 Node; uint32 Version; TSharedPtr<FRvGpuMesh> Mesh; };
-struct FRvPlants { int32 Cell; uint32 Version; TArray<FTransform> Kinds[4]; };
+struct FRvPlants { int32 Cell; uint32 Version; TArray<TArray<FTransform>> Kinds; }; ///< For each of the PlantMeshes.
 struct FRvGrass { FIntPoint Cell; uint32 Version; TArray<FTransform> Tufts; };
 struct FRvTuft { FIntPoint Cell{MAX_int32, 0}; uint32 Wanted = 1; bool bBusy = false; TObjectPtr<UInstancedStaticMeshComponent> Part; };
 
@@ -38,9 +39,10 @@ struct FRvCell
 {
 	uint32 Wanted = 1, Asked = 0, Made = 0;
 	bool bBusy = false;
-	TArray<FTransform> Waiting[4];
-	TObjectPtr<UInstancedStaticMeshComponent> Parts[4];
-	int32 Next = 4;
+	TArray<TArray<FTransform>> Waiting;
+	TArray<UInstancedStaticMeshComponent*> Parts; ///< KeptPlants holds them.
+	int32 Next = MAX_int32;
+	int32 Month = 0;                 ///< Trees grow, so the picture is made again after some months.
 };
 
 /** A square of the map with its roads and tracks. */
@@ -53,16 +55,24 @@ struct FRvLineCell
 	TObjectPtr<UInstancedStaticMeshComponent> Sleepers, Piers;
 };
 
-/** A square of the map with its houses. */
+/** A square of the map with its houses, industries and fields. */
 struct FRvHomeCell
 {
 	uint32 Wanted = 0, Asked = 0;
 	bool bBusy = false;
 	TArray<rv::House> Houses;
-	FRvHomes Waiting;
+	TArray<rv::SitePtr> Sites;
+	FRvHomes Content;
+	uint32 Version = 0;              ///< Of the content.
+	int32 Level = 0;                 ///< How much of it is shown: 0 nothing, 3 everything.
 	int32 Next = rv::art::piece::COUNT;
-	TObjectPtr<UInstancedStaticMeshComponent> Parts[rv::art::piece::COUNT];
+	struct FPart { UInstancedStaticMeshComponent* Component; uint32 Version; };
+	TMap<int32, FPart> Parts;        ///< KeptPlants holds the components.
+	URvPatchComponent* Fields = nullptr;
 };
+
+/** The world after a step. */
+struct FRvStepped { TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Now; std::vector<int> Tiles; };
 
 UCLASS()
 class ARvWorld : public AActor
@@ -74,9 +84,15 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void Tick(float Delta) override;
 
-	const rv::World& Sim() const { return *Shared->World; }
+	const FRvMoment& Now() const { return *Moment; }     ///< The moment that the picture shows.
+	rv::Vec2 Home() const { return HomePlace; }          ///< Where the player begins.
+	double Surface(double X, double Y) const;            ///< The land, or the water above it. Metres.
+	double Reach() const { return FMath::Min(Land().Reach().x, Land().Reach().y); } ///< Half the side of the map.
+	bool Save(const FString& Name);                      ///< Writes the game in the background. False in the test region.
+	static bool Load(const UObject* Context, const FString& Name); ///< Starts again with a saved game. False if there is none.
+	FString Report;                                      ///< What saving or loading has to say. The player empties it.
 	const rv::Terrain& Land() const { return Shared->World->land; }
-	rv::Result Do(const std::variant<rv::Sculpt, rv::Build, rv::Remove, rv::PlaceTrain, rv::Undo>& What); ///< The only way for a player to change something.
+	rv::Result Do(const decltype(rv::Command::what)& What); ///< The only way for a player to change something.
 	void WantPlan(const rv::Draft* Draft);   ///< Call in each frame: what the player is drawing now, or nothing.
 	void WantMark(uint32 Edge);              ///< Shows a road or track in red. 0 is nothing.
 	const rv::Plan* Plan() const { return Preview && Planned.IsSet() ? &Preview->Plan : nullptr; } ///< The last plan that is ready.
@@ -95,6 +111,12 @@ protected:
 	static constexpr int32 GridSize = 64;
 	void BuildSky();
 	void BuildWater();
+	void MakeWorld();
+	void StartStep();
+	void Settle();                           ///< Waits until the rules have nothing to do.
+	void Adopt(const FRvStepped& Step);
+	void TouchTiles(const std::vector<int>& Tiles);
+	void UpdateMovers(float Delta);
 	void UpdateLines();
 	void UpdateHomes();
 	void FollowNetwork();
@@ -119,15 +141,26 @@ protected:
 	TArray<FRvNode> Nodes;
 	TArray<int32> Asking;
 	TMap<int32, FRvCell> Cells;
-	TArray<TObjectPtr<UInstancedStaticMeshComponent>> SparePlants[4];
+	TArray<TArray<UInstancedStaticMeshComponent*>> SparePlants;
 	int32 Busy = 0, BusyPlants = 0, Frame = 0;
 	bool bComplete = false;
 	double SimTime = 0;
+	TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Moment;
+	UE::Tasks::TTask<FRvStepped> Stepping;
+	TSharedPtr<TQueue<FString, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Written; ///< Answers of the saving.
+	rv::Vec2 HomePlace;
+	int32 PlantSlot[rv::art::piece::COUNT];
 
 	TSharedPtr<TQueue<FRvLines, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Laid;
 	TMap<int32, FRvLineCell> LineCells;
 	rv::NetworkPtr ShownNet;
 	rv::HousesPtr ShownHouses;
+	std::shared_ptr<const rv::Buildings> ShownHomes;
+	rv::SitesPtr ShownSites;
+	std::map<uint32_t, bool> Awake;
+	TMap<uint32, double> Runs;               ///< How long each industry has worked, for its wheels.
+	TMap<int32, UInstancedStaticMeshComponent*> MoverParts;
+	TMap<int32, TArray<UInstancedStaticMeshComponent*>> SparePieces;
 	int32 BusyLines = 0;
 	TSharedPtr<TQueue<FRvHomes, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Housed;
 	TMap<int32, FRvHomeCell> HomeCells;
@@ -157,6 +190,8 @@ protected:
 	UPROPERTY() TObjectPtr<UStaticMesh> PlaneMesh;
 	UPROPERTY() TObjectPtr<UMaterialInterface> LandMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> WaterMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> RiverMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> FieldMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> RoadMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> PavementMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> BallastMaterial;
