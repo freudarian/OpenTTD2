@@ -2,9 +2,31 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <cfloat>
 #include <cstdint>
 
+/*
+ * Every computer must get exactly the same numbers. So:
+ * - No fused multiply-add and no extra digits: see also the options in CMakeLists.txt and Riverfold.Build.cs.
+ * - Only + - * / std::sqrt std::floor std::ceil std::abs std::fmod std::lround and std::ldexp are the same everywhere.
+ *   Use Sin, Cos, Atan2, Acos, Tan and Exp from here in place of those in std.
+ */
+#if defined(_MSC_VER) && !defined(__clang__)
+#pragma fp_contract(off)
+#elif defined(__clang__)
+#pragma STDC FP_CONTRACT OFF
+#endif
+static_assert(FLT_EVAL_METHOD == 0, "The rules need plain 64-bit floating point");
+
 namespace rv {
+
+constexpr double PI = 3.14159265358979323846;
+double Sin(double x); ///< For angles up to about 100,000.
+double Cos(double x);
+double Tan(double x);
+double Atan2(double y, double x);
+double Acos(double x);
+double Exp(double x);
 
 struct Vec2 {
 	double x = 0, y = 0;
@@ -35,6 +57,13 @@ inline uint32_t Hash(int32_t x, int32_t y, uint32_t seed)
 	return h ^ (h >> 15);
 }
 inline double Hash01(int32_t x, int32_t y, uint32_t seed) { return Hash(x, y, seed) * (1.0 / 4294967296.0); }
+
+/** Random numbers that are part of the world. Use each number in its own statement, because C++ does not fix the order within one. */
+struct Random {
+	uint64_t state = 0;
+	uint32_t Next() { this->state += 0x9E3779B97F4A7C15ull; uint64_t z = this->state; z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull; z = (z ^ (z >> 27)) * 0x94D049BB133111EBull; return uint32_t(z >> 32); }
+	uint32_t Below(uint32_t limit) { return uint32_t((uint64_t(this->Next()) * limit) >> 32); }
+};
 
 /** Smooth noise from -1 to 1, about one hill for each unit. */
 double Noise(double x, double y, uint32_t seed);

@@ -1,423 +1,651 @@
-// Riverfold: roads, crossings, the railway and what stands beside them.
-#include "rv/network.h"
-#include <cassert>
-#include <numbers>
+// Riverfold: the network of roads and tracks, and the plan for a new part of it.
+#include "rv/surface.h"
+#include <cstdio>
+#include <set>
 
 namespace rv {
 
-static Vec2 Bezier(Vec2 a, Vec2 b, Vec2 c, Vec2 d, double t)
+const Rules &RulesOf(Kind kind)
 {
-	double s = 1 - t;
-	return a * (s * s * s) + b * (3 * s * s * t) + c * (3 * s * t * t) + d * (t * t * t);
+	static const Rules road{14, 0.09, ROAD_HALF + PAVEMENT + 1.5, 0.3, ROAD_HALF + PAVEMENT, 16, 3.5, 5.5, 12, 60000, 900000};
+	static const Rules track{90, 0.028, 3.2, 0.55, 2.2, 20, 5.0, 6.5, 40, 80000, 1400000};
+	return kind == Kind::Road ? road : track;
 }
 
-/** Points of equal distance along a line of many small pieces. */
-static std::vector<Vec2> Even(const std::vector<Vec2> &in, double step, double &length)
+/* ---------------------------------------------------------------- Parts */
+
+double Edge::Z(double s) const
 {
-	length = 0;
-	for (size_t i = 1; i < in.size(); i++) length += (in[i] - in[i - 1]).Length();
-	int count = std::max(2, int(std::ceil(length / step)));
-	std::vector<Vec2> out{in[0]};
-	double walked = 0;
-	size_t i = 1;
-	for (int k = 1; k < count; k++) {
-		double want = length * k / count;
-		while (i < in.size() - 1 && walked + (in[i] - in[i - 1]).Length() < want) { walked += (in[i] - in[i - 1]).Length(); i++; }
-		double piece = (in[i] - in[i - 1]).Length();
-		out.push_back(in[i - 1] + (in[i] - in[i - 1]) * (piece > 0 ? (want - walked) / piece : 0));
+	double f = std::clamp(s / this->Spacing(), 0.0, double(this->z.size() - 1));
+	size_t i = std::min(size_t(f), this->z.size() - 2);
+	return Lerp(this->z[i], this->z[i + 1], f - i);
+}
+
+double Edge::Slope(double s) const
+{
+	size_t i = std::min(size_t(std::max(s, 0.0) / this->Spacing()), this->z.size() - 2);
+	return (this->z[i + 1] - this->z[i]) / this->Spacing();
+}
+
+bool Edge::OnBridge(double s) const { return this->bridge[std::min(size_t(std::max(s, 0.0) / this->Spacing() + 0.5), this->bridge.size() - 1)] != 0; }
+
+static constexpr int CELL = 256, CELLS = 128;
+static int CellOf(double v) { return std::clamp(int(std::floor((v + CELL * CELLS / 2) / CELL)), 0, CELLS - 1); }
+
+void Network::Index(const Edge &edge, bool add)
+{
+	std::set<int> where;
+	for (Vec2 p : edge.line) where.insert(CellOf(p.y) * CELLS + CellOf(p.x));
+	for (int cell : where) {
+		if (add) this->cells[cell].push_back(edge.id);
+		else std::erase(this->cells[cell], edge.id);
 	}
-	out.push_back(in.back());
+}
+
+void Network::Link(uint32_t node, uint32_t edge, bool add)
+{
+	auto now = std::make_shared<Node>(*this->nodes[node]);
+	if (add) now->edges.push_back(edge); else std::erase(now->edges, edge);
+	if (now->edges.empty()) this->nodes[node] = nullptr; else this->nodes[node] = now;
+}
+
+std::vector<uint32_t> Network::Near(double x0, double y0, double x1, double y1) const
+{
+	std::set<uint32_t> found;
+	for (int y = CellOf(y0 - 2); y <= CellOf(y1 + 2); y++) {
+		for (int x = CellOf(x0 - 2); x <= CellOf(x1 + 2); x++) {
+			if (auto it = this->cells.find(y * CELLS + x); it != this->cells.end()) found.insert(it->second.begin(), it->second.end());
+		}
+	}
+	return {found.begin(), found.end()};
+}
+
+/** The nearest place on a row of points. */
+static Hit NearestOn(const std::vector<Vec2> &line, double spacing, Vec2 p)
+{
+	Hit best;
+	double square = 1e30;
+	for (size_t i = 0; i + 1 < line.size(); i++) {
+		Vec2 d = line[i + 1] - line[i], to = p - line[i];
+		double t = Clamp01(to.Dot(d) / d.Dot(d));
+		Vec2 off = to - d * t;
+		if (off.Dot(off) < square) { square = off.Dot(off); best.s = (i + t) * spacing; }
+	}
+	best.distance = std::sqrt(square);
+	return best;
+}
+
+Hit Network::Nearest(Vec2 p, double reach, Kind kind) const
+{
+	Hit best;
+	for (uint32_t id : this->Near(p.x - reach, p.y - reach, p.x + reach, p.y + reach)) {
+		const Edge &e = *this->edges[id];
+		if (e.kind != kind) continue;
+		Hit h = NearestOn(e.line, e.Spacing(), p);
+		if (h.distance <= reach && h.distance < best.distance) best = {id, h.s, h.distance};
+	}
+	return best;
+}
+
+uint32_t Network::AddNode(Vec3 p)
+{
+	auto n = std::make_shared<Node>();
+	n->id = uint32_t(this->nodes.size());
+	n->p = p;
+	this->nodes.push_back(n);
+	return n->id;
+}
+
+uint32_t Network::AddEdge(Kind kind, uint32_t a, uint32_t b, const Path &path, const std::vector<double> &z, const std::vector<uint8_t> &bridge)
+{
+	auto e = std::make_shared<Edge>();
+	e->id = uint32_t(this->edges.size());
+	e->kind = kind;
+	e->a = a; e->b = b;
+	e->path = path;
+	e->line = path.Points(int(z.size()));
+	e->z = z;
+	e->bridge = bridge;
+	this->edges.push_back(e);
+	this->Index(*e, true);
+	this->Link(a, e->id, true);
+	this->Link(b, e->id, true);
+	return e->id;
+}
+
+void Network::RemoveEdge(uint32_t id)
+{
+	EdgePtr e = this->edges[id];
+	this->Index(*e, false);
+	this->Link(e->a, id, false);
+	this->Link(e->b, id, false);
+	this->edges[id] = nullptr;
+}
+
+static int PointsFor(double length) { return std::max(3, int(std::ceil(length / 2)) + 1); }
+
+void Network::Split(uint32_t id, const std::vector<double> &at, std::vector<uint32_t> &made, std::vector<uint32_t> &parts)
+{
+	EdgePtr old = this->edges[id];
+	for (double s : at) made.push_back(this->AddNode(old->At(s)));
+	for (size_t i = 0; i <= at.size(); i++) {
+		double from = i == 0 ? 0 : at[i - 1], to = i == at.size() ? old->Length() : at[i];
+		std::vector<double> z;
+		std::vector<uint8_t> bridge;
+		int count = PointsFor(to - from);
+		for (int k = 0; k < count; k++) {
+			double s = Lerp(from, to, double(k) / (count - 1));
+			z.push_back(old->Z(s));
+			bridge.push_back(old->OnBridge(s));
+		}
+		uint32_t part = this->AddEdge(old->kind, i == 0 ? old->a : made[i - 1], i == at.size() ? old->b : made[i], old->path.Part(from, to), z, bridge);
+		auto e = std::make_shared<Edge>(*this->edges[part]);
+		if (i == 0) e->cut_a = old->cut_a;
+		if (i == at.size()) e->cut_b = old->cut_b;
+		for (double s : old->crossings) if (s >= from && s < to) e->crossings.push_back(s - from);
+		this->Replace(e);
+		parts.push_back(part);
+	}
+	this->RemoveEdge(id);
+}
+
+Corridor CorridorOf(const Edge &edge)
+{
+	Corridor c{{}, edge.bridge, RulesOf(edge.kind).flat, RulesOf(edge.kind).drop};
+	for (size_t i = 0; i < edge.line.size(); i++) c.line.push_back({edge.line[i].x, edge.line[i].y, edge.z[i]});
+	return c;
+}
+
+static bool Folds(const Surface &m)
+{
+	for (size_t i = 0; i < m.indices.size(); i += 3) {
+		Vec2 a = m.vertices[m.indices[i]].p.XY(), b = m.vertices[m.indices[i + 1]].p.XY(), c = m.vertices[m.indices[i + 2]].p.XY();
+		if ((b - a).Cross(c - a) < -0.01) return true;
+	}
+	return false;
+}
+
+/* ---------------------------------------------------------------- Planning */
+
+Snap FindSnap(const Network &net, Kind kind, Vec2 p)
+{
+	bool road = kind == Kind::Road;
+	Hit h = net.Nearest(p, road ? 9 : 5, kind);
+	if (h.edge == 0) return {};
+	const Edge &e = *net.GetEdge(h.edge);
+	double ends = std::min(road ? 18.0 : 21.0, e.Length() * 0.5);
+	uint32_t node = h.s < ends ? e.a : h.s > e.Length() - ends ? e.b : 0;
+	if (node) return {Snap::AtNode, node, 0, net.GetNode(node)->p};
+	return {Snap::OnEdge, h.edge, h.s, e.At(h.s)};
+}
+
+/** Directions in which a new line can go on from a place that exists. */
+static std::vector<Vec2> WaysOn(const Network &net, Kind kind, const Snap &snap)
+{
+	std::vector<Vec2> out;
+	if (snap.type == Snap::AtNode) {
+		const Node &n = *net.GetNode(snap.id);
+		if (kind == Kind::Road && n.edges.size() != 1) return out;
+		for (uint32_t id : n.edges) out.push_back(net.GetEdge(id)->Away(n.id) * -1);
+	} else if (snap.type == Snap::OnEdge && kind == Kind::Track) {
+		Vec2 d = net.GetEdge(snap.id)->path.Direction(snap.s);
+		out.push_back(d);
+		out.push_back(d * -1);
+	}
 	return out;
 }
 
-/** One end of a road, seen from its crossing. */
-struct Arm {
-	Road *road;
-	bool from_b;
-	double angle;
-	double cut = 0;
-	double Spacing() const { return road->length / (road->line.size() - 1); }
-	Vec2 Point(double s) const
-	{
-		double f = std::clamp(s / Spacing(), 0.0, double(road->line.size() - 1));
-		size_t i = std::min(size_t(f), road->line.size() - 2);
-		if (from_b) { size_t n = road->line.size() - 1; return road->line[n - i] + (road->line[n - i - 1] - road->line[n - i]) * (f - i); }
-		return road->line[i] + (road->line[i + 1] - road->line[i]) * (f - i);
-	}
-	Vec2 Forward(double s) const { double e = Spacing() * 0.5, lo = std::max(0.0, s - e), hi = std::min(road->length, s + e); return (Point(hi) - Point(lo)).Unit(); }
-	Vec2 Edge(double s, double side) const { return Point(s) + Forward(s).Left() * side; }
-};
-
-static void Quad(Surface &m, uint32_t a, uint32_t b, uint32_t c, uint32_t d) { m.indices.insert(m.indices.end(), {a, b, c, a, c, d}); }
-
-/** A pavement with a kerb. The line runs along the road with the pavement on its left. */
-static void AddPavement(Surface &m, const std::vector<Vec3> &inner, const std::vector<Vec2> &left)
+/** Rise for each metre when going on from a place in a direction. */
+static bool SlopeAt(const Network &net, const Snap &snap, Vec2 way, double &slope)
 {
-	uint32_t base = uint32_t(m.vertices.size());
-	double along = 0;
-	for (size_t i = 0; i < inner.size(); i++) {
-		if (i > 0) along += (inner[i].XY() - inner[i - 1].XY()).Length();
-		Vec3 p = inner[i];
-		Vec2 o = p.XY() + left[i] * RoadNetwork::PAVEMENT;
-		double top = p.z + RoadNetwork::KERB;
-		m.vertices.push_back({{p.x, p.y, p.z - 0.05}, -0.2, along});
-		m.vertices.push_back({{p.x, p.y, top}, 0, along});
-		m.vertices.push_back({{o.x, o.y, top}, RoadNetwork::PAVEMENT, along});
-		m.vertices.push_back({{o.x, o.y, p.z - 0.6}, RoadNetwork::PAVEMENT + 0.7, along});
-		if (i == 0) continue;
-		uint32_t n = base + uint32_t(i) * 4, q = n - 4;
-		for (uint32_t k = 0; k < 3; k++) Quad(m, q + k, n + k, n + k + 1, q + k + 1);
-	}
+	double best = 0.95;
+	bool found = false;
+	auto look = [&](const Edge &e, double s) {
+		double along = e.path.Direction(s).Dot(way);
+		if (std::abs(along) <= best) return;
+		best = std::abs(along); found = true;
+		slope = e.Slope(std::min(s, e.Length() - 0.01)) * (along > 0 ? 1 : -1);
+	};
+	if (snap.type == Snap::OnEdge) look(*net.GetEdge(snap.id), snap.s);
+	if (snap.type == Snap::AtNode) for (uint32_t id : net.GetNode(snap.id)->edges) { const Edge &e = *net.GetEdge(id); look(e, e.a == snap.id ? 0 : e.Length()); }
+	return found;
 }
 
-void RoadNetwork::Build(const Terrain &land)
+static const Vec2 *BestWay(const std::vector<Vec2> &ways, Vec2 to)
 {
-	this->asphalt = {};
-	this->pavement = {};
-	for (RoadNode &n : this->nodes) {
-		double sum = 0;
-		int count = 0;
-		for (int dy = -24; dy <= 24; dy += 8) for (int dx = -24; dx <= 24; dx += 8) { sum += land.Generated(n.p.x + dx, n.p.y + dy); count++; }
-		n.z = std::max(sum / count, 3.5);
+	const Vec2 *best = nullptr;
+	for (const Vec2 &w : ways) if (!best || w.Dot(to) > best->Dot(to)) best = &w;
+	return best;
+}
+
+namespace {
+
+struct Planner {
+	const Terrain &land;
+	const Network &net;
+	const std::vector<House> &houses;
+	Plan plan;
+	const Rules &rules;
+	double spacing = 1;
+
+	struct Cross { double s; uint32_t edge; double other; Vec2 p; bool level; };
+	std::vector<Cross> crosses;
+
+	Planner(const Terrain &land, const Network &net, const std::vector<House> &houses, const Draft &draft) : land(land), net(net), houses(houses), rules(RulesOf(draft.kind)) { this->plan.draft = draft; }
+
+	bool Road() const { return this->plan.draft.kind == Kind::Road; }
+	int Last() const { return int(this->plan.line.size()) - 1; }
+
+	template <class... T> void Fail(Vec3 where, const char *format, T... values)
+	{
+		if (!this->plan.problem.empty()) return;
+		char text[256];
+		std::snprintf(text, sizeof text, format, values...);
+		this->plan.problem = text;
+		this->plan.where = where;
 	}
-	for (Road &r : this->roads) {
-		Vec2 a = this->nodes[r.a].p, d = this->nodes[r.b].p;
-		double reach = (d - a).Length() * 0.38;
-		std::vector<Vec2> raw;
-		for (int i = 0; i <= 400; i++) raw.push_back(Bezier(a, a + r.tangent_a.Unit() * reach, d + r.tangent_b.Unit() * reach, d, i / 400.0));
-		r.line = Even(raw, 2.0, r.length);
+	/** Paints a stretch red. */
+	void Wrong(double from, double to)
+	{
+		for (int i = 0; i <= this->Last(); i++) if (i * this->spacing >= from && i * this->spacing <= to) this->plan.state[i] = 2;
 	}
 
-	/* Crossings. */
-	for (size_t n = 0; n < this->nodes.size(); n++) {
-		std::vector<Arm> arms;
-		for (Road &r : this->roads) {
-			if (r.a == int(n)) arms.push_back({&r, false, 0});
-			if (r.b == int(n)) arms.push_back({&r, true, 0});
+	bool FindPath()
+	{
+		const Draft &d = this->plan.draft;
+		Vec2 a{d.ax / 1000.0, d.ay / 1000.0}, b{d.bx / 1000.0, d.by / 1000.0};
+		constexpr double EDGE = REGION_HALF - 45;
+		if (std::max({std::abs(a.x), std::abs(a.y), std::abs(b.x), std::abs(b.y)}) > EDGE) { this->Fail({a.x, a.y, 0}, "This is too close to the edge of the map."); return false; }
+		this->plan.a = FindSnap(this->net, d.kind, a);
+		this->plan.b = FindSnap(this->net, d.kind, b);
+		if (this->plan.a.type) a = this->plan.a.p.XY();
+		if (this->plan.b.type) b = this->plan.b.p.XY();
+		Vec2 way = b - a;
+		double distance = way.Length();
+		if (distance < this->rules.shortest) { this->Fail({b.x, b.y, 0}, "Too short. Make it at least %.0f m long.", this->rules.shortest); if (distance < 1) return false; }
+
+		std::vector<Vec2> from = WaysOn(this->net, d.kind, this->plan.a), to = WaysOn(this->net, d.kind, this->plan.b);
+		if (d.straight && this->Road()) { from.clear(); to.clear(); }
+		if (from.empty() && d.has_dir) {
+			Vec2 pull = Vec2{d.dx / 1000.0, d.dy / 1000.0} - a;
+			if (pull.Length() > 1) from.push_back(pull.Unit());
 		}
-		for (Arm &a : arms) { Vec2 d = a.Point(8) - a.Point(0); a.angle = std::atan2(d.y, d.x); }
-		std::sort(arms.begin(), arms.end(), [](const Arm &a, const Arm &b) { return a.angle < b.angle; });
-		size_t count = arms.size();
-		if (count == 1) continue; // The end of a road is simply cut off.
+		for (Vec2 &w : to) w = w * -1; // Arriving goes against the way on.
+		const Vec2 *start = BestWay(from, way), *end = BestWay(to, way);
+		if (start && !end) {
+			double ahead = way.Dot(*start);
+			/* A line that is almost straight becomes quite straight. */
+			if (!this->plan.b.type && ahead > 0 && std::abs(start->Cross(way)) < 0.026 * distance) b = a + *start * ahead;
+			this->plan.path = Path::Bend(a, *start, b);
+		} else if (start) {
+			this->plan.path = Path::Join(a, *start, b, *end);
+		} else if (end) {
+			this->plan.path = Path::Bend(b, *end * -1, a).Reversed();
+		} else {
+			this->plan.path = Path::Straight(a, b);
+		}
+		if (this->plan.path.arcs.empty() || this->plan.path.Turn() > 4.4 || this->plan.path.length > 6000) { this->Fail({b.x, b.y, 0}, "This bend turns too far. Draw it in two parts."); return false; }
+		return true;
+	}
 
-		/* Where the left edge of an arm meets the right edge of the next one, and how far the round corner goes. */
-		struct Corner { double s = 0, t = 0, f = 0; bool meets = false; Vec2 p; };
-		std::vector<Corner> corners(count);
-		for (size_t i = 0; i < count; i++) {
-			Arm &a = arms[i], &b = arms[(i + 1) % count];
-			Corner &c = corners[i];
-			double la = std::min(70.0, a.road->length * 0.45), lb = std::min(70.0, b.road->length * 0.45);
-			for (double s = 0; s < la && !c.meets; s += 0.5) {
-				Vec2 p = a.Edge(s, HALF), pd = a.Edge(s + 0.5, HALF) - p;
-				for (double t = 0; t < lb; t += 0.5) {
-					Vec2 q = b.Edge(t, -HALF), qd = b.Edge(t + 0.5, -HALF) - q;
-					double det = pd.Cross(qd);
+	void FindCrosses()
+	{
+		const std::vector<Vec3> &line = this->plan.line;
+		double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+		for (const Vec3 &p : line) { x0 = std::min(x0, p.x); y0 = std::min(y0, p.y); x1 = std::max(x1, p.x); y1 = std::max(y1, p.y); }
+		for (uint32_t id : this->net.Near(x0 - 20, y0 - 20, x1 + 20, y1 + 20)) {
+			const Edge &e = *this->net.GetEdge(id);
+			for (int i = 0; i < this->Last(); i++) {
+				Vec2 p = line[i].XY(), d = line[i + 1].XY() - p;
+				for (size_t k = 0; k + 1 < e.line.size(); k++) {
+					Vec2 q = e.line[k], f = e.line[k + 1] - q, off = q - p;
+					if (std::abs(off.x) > 6 || std::abs(off.y) > 6) continue;
+					double det = d.Cross(f);
 					if (std::abs(det) < 1e-9) continue;
-					double u = (q - p).Cross(qd) / det, v = (q - p).Cross(pd) / det;
-					if (u < 0 || u > 1 || v < 0 || v > 1) continue;
-					c = {s + 0.5 * u, t + 0.5 * v, 0, true, p + pd * u};
-					break;
+					double u = off.Cross(f) / det, v = off.Cross(d) / det;
+					if (u < 0 || u >= 1 || v < 0 || v >= 1) continue;
+					double s = (i + u) * this->spacing, other = (k + v) * e.Spacing();
+					/* From the rows of points to the exact curves. */
+					for (int round = 0; round < 4; round++) {
+						Vec2 gap = e.path.At(other) - this->plan.path.At(s), ds = this->plan.path.Direction(s), dt = e.path.Direction(other);
+						double turn = ds.Cross(dt);
+						if (std::abs(turn) < 0.02) break;
+						s = std::clamp(s + gap.Cross(dt) / turn, 0.0, this->plan.length);
+						other = std::clamp(other + gap.Cross(ds) / turn, 0.0, e.Length());
+					}
+					if (this->Joined(e, s, other, 4)) continue;
+					this->crosses.push_back({s, id, other, this->plan.path.At(s), false});
 				}
 			}
-			if (c.meets) {
-				double turn = std::acos(std::clamp(a.Forward(c.s).Dot(b.Forward(c.t)), -1.0, 1.0));
-				c.f = std::clamp(6.0 / std::max(0.12, std::tan(turn / 2)), 0.8, 26.0);
+		}
+		std::sort(this->crosses.begin(), this->crosses.end(), [](const Cross &a, const Cross &b) { return a.s != b.s ? a.s < b.s : a.edge < b.edge; });
+	}
+
+	/** Whether a place on the new line is close to where it joins an edge. */
+	bool Joined(const Edge &e, double s, double other, double reach) const
+	{
+		auto at = [&](const Snap &snap, double from_end) {
+			if (from_end > reach) return false;
+			if (snap.type == Snap::OnEdge) return snap.id == e.id && std::abs(other - snap.s) < reach * 1.2 + 4;
+			if (snap.type != Snap::AtNode) return false;
+			return (e.a == snap.id && other < reach * 1.2 + 4) || (e.b == snap.id && other > e.Length() - reach * 1.2 - 4);
+		};
+		return at(this->plan.a, s) || at(this->plan.b, this->plan.length - s);
+	}
+
+	Vec3 Point(double s) const { return this->plan.line[std::clamp(int(s / this->spacing + 0.5), 0, this->Last())]; }
+
+	/** Height of the new line when it crosses something at the same height. */
+	double LevelZ(const Cross &c) const
+	{
+		const Edge &e = *this->net.GetEdge(c.edge);
+		double z = e.Z(c.other);
+		if (this->Road() && e.kind == Kind::Track) z += LEVEL_CROSSING;
+		if (!this->Road() && e.kind == Kind::Road) z -= LEVEL_CROSSING;
+		return z;
+	}
+
+	/** Free height that is needed between the new line and an edge. */
+	double Room(const Edge &e, bool new_is_above) const { return new_is_above ? RulesOf(e.kind).room : this->rules.room; }
+
+	void FindHeights()
+	{
+		Plan &p = this->plan;
+		ProfileWish wish;
+		wish.spacing = this->spacing;
+		wish.limit = this->rules.grade;
+		wish.soft = this->rules.soft;
+		auto end = [&](const Snap &snap, double ground, int32_t up) { return snap.type ? snap.p.z : std::max(ground + this->rules.drop, this->rules.water) + up / 1000.0; };
+		double za = end(p.a, p.ground.front(), p.draft.a_up), zb = end(p.b, p.ground.back(), p.draft.b_up);
+		double ua = p.a.type ? za - std::max(p.ground.front() + this->rules.drop, this->rules.water) : p.draft.a_up / 1000.0, ub = p.b.type ? zb - std::max(p.ground.back() + this->rules.drop, this->rules.water) : p.draft.b_up / 1000.0;
+		for (int i = 0; i <= this->Last(); i++) wish.ground.push_back(std::max(p.ground[i] + this->rules.drop, this->rules.water) + Lerp(ua, ub, double(i) / this->Last()));
+		wish.fixed[0] = za;
+		wish.fixed[this->Last()] = zb;
+		wish.has_start = SlopeAt(this->net, p.a, p.path.Direction(0), wish.start);
+		wish.has_end = SlopeAt(this->net, p.b, p.path.Direction(p.length), wish.end);
+		/* Beside a switch both tracks lie on the same bed, so they stay at the same height until there is room between them. */
+		if (!this->Road()) for (const Snap *snap : {&p.a, &p.b}) {
+			std::vector<uint32_t> joined;
+			if (snap->type == Snap::OnEdge) joined = {snap->id};
+			if (snap->type == Snap::AtNode) joined = this->net.GetNode(snap->id)->edges;
+			for (int k = 1; k < this->Last(); k++) {
+				int i = snap == &p.a ? k : this->Last() - k;
+				Hit best;
+				for (uint32_t id : joined) {
+					const Edge &e = *this->net.GetEdge(id);
+					Hit h = NearestOn(e.line, e.Spacing(), p.line[i].XY());
+					/* A track that only goes on from the end of another has nothing beside it. */
+					if (h.distance < best.distance && h.s > 0.01 && h.s < e.Length() - 0.01) best = {id, h.s, h.distance};
+				}
+				if (best.distance > 5.5) break;
+				wish.fixed[i] = this->net.GetEdge(best.edge)->Z(best.s);
 			}
-			a.cut = std::max(a.cut, c.s + c.f + 0.5);
-			b.cut = std::max(b.cut, c.t + c.f + 0.5);
 		}
-		for (Arm &a : arms) {
-			a.cut = std::min(std::max(a.cut, 5.0), a.road->length * 0.48);
-			(a.from_b ? a.road->cut_b : a.road->cut_a) = a.cut;
-		}
-
-		double z = this->nodes[n].z;
-		uint32_t base = uint32_t(this->asphalt.vertices.size());
-		Vec2 middle = this->nodes[n].p;
-		this->asphalt.vertices.push_back({{middle.x, middle.y, z}, 100, 0});
-		auto add = [&](Vec2 p) { this->asphalt.vertices.push_back({{p.x, p.y, z}, 100, 0}); };
-		for (size_t i = 0; i < count; i++) {
-			const Arm &a = arms[i], &b = arms[(i + 1) % count];
-			const Corner &c = corners[i];
-			add(a.Edge(a.cut, -HALF));
-			std::vector<Vec2> edge{a.Edge(a.cut, HALF)};
-			double sa = std::min(c.s + c.f, a.cut), sb = std::min(c.t + c.f, b.cut);
-			for (double s = a.cut - 1.5; s > sa + 0.3; s -= 1.5) edge.push_back(a.Edge(s, HALF));
-			Vec2 p = a.Edge(sa, HALF), q = b.Edge(sb, -HALF);
-			if (c.meets) {
-				for (int k = 0; k <= 12; k++) { double t = k / 12.0; edge.push_back(p * ((1 - t) * (1 - t)) + c.p * (2 * t * (1 - t)) + q * (t * t)); }
-			} else {
-				edge.push_back(p);
-				edge.push_back(q);
+		/* Crossings without enough room above or below become crossings at the same height, one after the other. */
+		for (size_t round = 0;; round++) {
+			std::vector<double> z = Profile(wish);
+			for (int i = 0; i <= this->Last(); i++) p.line[i].z = z[i];
+			bool again = false;
+			for (Cross &c : this->crosses) {
+				if (c.level) continue;
+				const Edge &e = *this->net.GetEdge(c.edge);
+				double up = z[int(c.s / this->spacing)] - e.Z(c.other);
+				if (up >= this->Room(e, true) || -up >= this->Room(e, false)) continue;
+				c.level = again = true;
+				int near = int(c.s / this->spacing + 0.5), wide = e.kind != p.draft.kind && this->Road() ? 2 : 1;
+				for (int i = std::max(1, near - wide); i <= std::min(this->Last() - 1, near + wide); i++) wish.fixed[i] = this->LevelZ(c);
+				break;
 			}
-			for (double s = sb + 1.5; s < b.cut - 0.3; s += 1.5) edge.push_back(b.Edge(s, -HALF));
-			edge.push_back(b.Edge(b.cut, -HALF));
-			std::vector<Vec2> clean;
-			for (Vec2 e : edge) if (clean.empty() || (e - clean.back()).Length() > 0.05) clean.push_back(e);
-			clean.back() = edge.back();
-			for (size_t k = 0; k + 1 < clean.size(); k++) add(clean[k]);
-			/* The last point of this corner is the first of the next arm, so it is added there. */
+			if (!again) break;
+		}
+	}
 
-			/* Seen in this direction the pavement is on the right, so go the other way. */
-			std::vector<Vec3> inner;
-			std::vector<Vec2> left;
-			for (size_t k = clean.size(); k-- > 0;) {
-				Vec2 d;
-				if (k == 0) d = a.Forward(a.cut);
-				else if (k + 1 == clean.size()) d = b.Forward(b.cut) * -1;
-				else d = clean[k - 1] - clean[k + 1];
-				inner.push_back({clean[k].x, clean[k].y, z});
-				left.push_back(d.Unit().Left());
+	void CheckShape()
+	{
+		Plan &p = this->plan;
+		p.radius = p.path.SmallestRadius();
+		if (p.radius < this->rules.radius - 0.01) {
+			double at = 0;
+			for (const Arc &a : p.path.arcs) {
+				if (std::abs(a.curve) > 1 / this->rules.radius + 1e-6) { this->Wrong(at, at + a.length); this->Fail(this->Point(at + a.length / 2), "This bend is too tight: %.0f m. It needs at least %.0f m.", p.radius, this->rules.radius); }
+				at += a.length;
 			}
-			AddPavement(this->pavement, inner, left);
 		}
-		uint32_t rim = uint32_t(this->asphalt.vertices.size()) - base - 1;
-		for (uint32_t k = 0; k < rim; k++) this->asphalt.indices.insert(this->asphalt.indices.end(), {base, base + 1 + k, base + 1 + (k + 1) % rim});
-	}
-
-	/* Roads between the crossings. The ends are flat, so they meet the crossings exactly. */
-	for (Road &r : this->roads) {
-		double za = this->nodes[r.a].z, zb = this->nodes[r.b].z;
-		auto height = [&](double s) { return Lerp(za, zb, SmoothStep(r.cut_a + 1, r.length - r.cut_b - 1, s)); };
-		r.z.clear();
-		for (size_t i = 0; i < r.line.size(); i++) r.z.push_back(height(r.length * i / (r.line.size() - 1)));
-		Arm arm{&r, false, 0};
-		double from = r.cut_a, to = r.length - r.cut_b;
-		int pieces = std::max(1, int(std::ceil((to - from) / 2)));
-		std::vector<Vec3> right_side, left_side;
-		std::vector<Vec2> right_out, left_out;
-		uint32_t base = uint32_t(this->asphalt.vertices.size());
-		Arm back{&r, true, 0};
-		for (int i = 0; i <= pieces; i++) {
-			double s = Lerp(from, to, double(i) / pieces), z = height(s);
-			/* At the far end use the same sum as the crossing there, so that the points are the same. */
-			Vec2 l = i == pieces && r.cut_b > 0 ? back.Edge(r.cut_b, -HALF) : arm.Edge(s, HALF);
-			Vec2 e = i == pieces && r.cut_b > 0 ? back.Edge(r.cut_b, HALF) : arm.Edge(s, -HALF);
-			Vec2 m = arm.Point(s), out = arm.Forward(s).Left();
-			this->asphalt.vertices.push_back({{e.x, e.y, z}, -HALF, s});
-			this->asphalt.vertices.push_back({{m.x, m.y, z}, 0, s});
-			this->asphalt.vertices.push_back({{l.x, l.y, z}, HALF, s});
-			left_side.push_back({l.x, l.y, z}); left_out.push_back(out);
-			right_side.push_back({e.x, e.y, z}); right_out.push_back(out * -1);
-			if (i == 0) continue;
-			uint32_t n = base + uint32_t(i) * 3, q = n - 3;
-			Quad(this->asphalt, q, n, n + 1, q + 1);
-			Quad(this->asphalt, q + 1, n + 1, n + 2, q + 2);
+		for (int i = 0; i < this->Last(); i++) {
+			double grade = std::abs(p.line[i + 1].z - p.line[i].z) / this->spacing;
+			p.grade = std::max(p.grade, grade);
+			if (grade <= this->rules.grade * 1.04) continue;
+			p.state[i] = p.state[i + 1] = 2;
 		}
-		AddPavement(this->pavement, left_side, left_out);
-		std::reverse(right_side.begin(), right_side.end());
-		std::reverse(right_out.begin(), right_out.end());
-		AddPavement(this->pavement, right_side, right_out);
+		if (p.grade <= this->rules.grade * 1.04) return;
+		int first = 0, last = this->Last();
+		auto steep = [&](int i) { return std::abs(p.line[i + 1].z - p.line[i].z) / this->spacing > this->rules.grade * 1.04; };
+		while (!steep(first)) first++;
+		for (last = first; last < this->Last() && steep(last); last++) {}
+		double rise = std::abs(p.line[last].z - p.line[first].z), longer = rise / this->rules.grade - (last - first) * this->spacing;
+		this->Fail(p.line[(first + last) / 2], "Too steep here: %.1f%%, and at most %.1f%% is possible. Make the climb about %.0f m longer.", p.grade * 100, this->rules.grade * 100, std::max(10.0, std::ceil(longer / 10) * 10));
 	}
-	/* Pavements run with the road on their right, so their triangles turn the other way. */
-	for (size_t i = 0; i < this->pavement.indices.size(); i += 3) {
-		auto &ix = this->pavement.indices;
-		const Vec3 &a = this->pavement.vertices[ix[i]].p, &b = this->pavement.vertices[ix[i + 1]].p, &c = this->pavement.vertices[ix[i + 2]].p;
-		if ((b.XY() - a.XY()).Cross(c.XY() - a.XY()) < -1e-9) std::swap(ix[i + 1], ix[i + 2]);
-	}
-}
 
-std::vector<Corridor> RoadNetwork::Corridors() const
-{
-	std::vector<Corridor> out;
-	for (const Road &r : this->roads) {
-		Corridor c{{}, HALF + PAVEMENT + 1.5, 0.3};
-		for (size_t i = 0; i < r.line.size(); i++) c.line.push_back({r.line[i].x, r.line[i].y, r.z[i]});
-		out.push_back(std::move(c));
-	}
-	for (size_t i = 0; i < this->nodes.size(); i++) {
-		/* The flat part of the roads covers the rest of the crossing. */
-		double flat = 1e9;
-		for (const Road &r : this->roads) { if (r.a == int(i)) flat = std::min(flat, r.cut_a); if (r.b == int(i)) flat = std::min(flat, r.cut_b); }
-		const RoadNode &n = this->nodes[i];
-		out.push_back({{{n.p.x, n.p.y, n.z}}, flat, 0.3});
-	}
-	return out;
-}
-
-double RoadNetwork::Distance(Vec2 p) const
-{
-	double best = 1e18;
-	for (const Road &r : this->roads) for (Vec2 q : r.line) best = std::min(best, (p - q).Dot(p - q));
-	return std::sqrt(best);
-}
-
-/** Smooth a closed line of values. */
-static void Relax(std::vector<double> &v, int reach, int times)
-{
-	int n = int(v.size());
-	std::vector<double> next(n);
-	for (int k = 0; k < times; k++) {
-		double sum = 0;
-		for (int i = -reach; i <= reach; i++) sum += v[(i + n) % n];
-		for (int i = 0; i < n; i++) {
-			next[i] = sum / (2 * reach + 1);
-			sum += v[(i + reach + 1) % n] - v[(i - reach + n) % n];
+	void CheckGround()
+	{
+		Plan &p = this->plan;
+		for (const Cross &c : this->crosses) {
+			if (c.level) continue;
+			const Edge &e = *this->net.GetEdge(c.edge);
+			if (this->Point(c.s).z > e.Z(c.other)) {
+				for (int i = 0; i <= this->Last(); i++) if (std::abs(i * this->spacing - c.s) < 14 && p.state[i] == 0) p.state[i] = 1;
+			} else if (!e.OnBridge(c.other)) {
+				this->Wrong(c.s - 14, c.s + 14);
+				this->Fail(this->Point(c.s), "There is a bank of earth in the way. Go over it, or rebuild that part as a bridge.");
+			}
 		}
-		v.swap(next);
-	}
-}
-
-void Railway::Build(const std::vector<Vec2> &through, const Terrain &land)
-{
-	/* A closed line through the points, then made rounder until all bends are wide. */
-	int n = int(through.size());
-	std::vector<Vec2> raw;
-	for (int i = 0; i < n; i++) {
-		Vec2 p0 = through[(i + n - 1) % n], p1 = through[i], p2 = through[(i + 1) % n], p3 = through[(i + 2) % n];
-		for (int k = 0; k < 200; k++) raw.push_back(Bezier(p1, p1 + (p2 - p0) * (1 / 6.0), p2 - (p3 - p1) * (1 / 6.0), p2, k / 200.0));
-	}
-	raw.push_back(raw[0]);
-	std::vector<Vec2> even = Even(raw, STEP, this->length);
-	even.pop_back();
-	std::vector<double> xs, ys, zs;
-	for (Vec2 p : even) { xs.push_back(p.x); ys.push_back(p.y); }
-	Relax(xs, 280, 3);
-	Relax(ys, 280, 3);
-	raw.clear();
-	for (size_t i = 0; i < xs.size(); i++) raw.push_back({xs[i], ys[i]});
-	raw.push_back(raw[0]);
-	even = Even(raw, STEP, this->length);
-	even.pop_back();
-	for (Vec2 p : even) zs.push_back(std::max(land.Generated(p.x, p.y), 11.0));
-	Relax(zs, 260, 3);
-
-	this->line.clear();
-	size_t count = even.size();
-	for (size_t i = 0; i < count; i++) this->line.push_back({even[i].x, even[i].y, zs[i]});
-	this->line.push_back(this->line[0]);
-	double step = this->length / count;
-	for (size_t i = 0; i < count; i++) {
-		this->steepest = std::max(this->steepest, std::abs(this->line[i + 1].z - this->line[i].z) / step);
-		Vec2 a = even[(i + count - 10) % count], b = even[i], c = even[(i + 10) % count];
-		double turn = std::abs((b - a).Unit().Cross((c - b).Unit()));
-		if (turn > 1e-9) this->tightest = std::min(this->tightest, 10 * step / turn);
-	}
-}
-
-Vec3 Railway::At(double s) const
-{
-	s = std::fmod(s, this->length);
-	if (s < 0) s += this->length;
-	double f = s / this->length * (this->line.size() - 1);
-	size_t i = std::min(size_t(f), this->line.size() - 2);
-	const Vec3 &a = this->line[i], &b = this->line[i + 1];
-	return {Lerp(a.x, b.x, f - i), Lerp(a.y, b.y, f - i), Lerp(a.z, b.z, f - i)};
-}
-
-Vec2 Railway::Direction(double s) const { return (this->At(s + 1).XY() - this->At(s - 1).XY()).Unit(); }
-
-void Train::Step(const Railway &track, double seconds)
-{
-	/* 25 m/s, slower uphill. */
-	double slope = (track.At(this->s + 5).z - track.At(this->s - 5).z) / 10;
-	double wanted = std::clamp(25 - slope * 500, 9.0, 27.0);
-	this->speed += std::clamp(wanted - this->speed, -0.5 * seconds, 0.35 * seconds);
-	this->s = std::fmod(this->s + this->speed * seconds, track.length);
-}
-
-void Train::Place(const Railway &track, int vehicle, Vec3 &front, Vec3 &back) const
-{
-	double middle = this->s - vehicle * SPACING;
-	front = track.At(middle + BOGIES / 2);
-	back = track.At(middle - BOGIES / 2);
-}
-
-Region::Region(uint32_t seed, const Parallel &parallel) : land(seed)
-{
-	this->town = {900, this->land.RiverY(900) + 760};
-	this->land.SetTown(this->town, 470);
-	auto at = [&](double x, double y) { return this->town + Vec2{x, y}; };
-	auto dir = [](double degrees) { double a = degrees * std::numbers::pi / 180; return Vec2{std::cos(a), std::sin(a)}; };
-
-	RoadNetwork &r = this->roads;
-	int square = r.AddNode(at(0, 0)), east = r.AddNode(at(210, 30)), north = r.AddNode(at(30, 215)), west = r.AddNode(at(-225, 45)), south = r.AddNode(at(-20, -190));
-	int ne = r.AddNode(at(330, 270)), nw = r.AddNode(at(-250, 260)), se = r.AddNode(at(260, -170)), sw = r.AddNode(at(-260, -150)), fork = r.AddNode(at(125, 330));
-	r.AddRoad(square, east, dir(-12), dir(200));
-	r.AddRoad(square, north, dir(75), dir(-110));
-	r.AddRoad(square, west, dir(150), dir(-15));
-	r.AddRoad(square, south, dir(-80), dir(100));
-	int mid = r.AddNode(at(-120, 178));
-	r.AddRoad(square, mid, dir(112), dir(-50));
-	r.AddRoad(mid, nw, dir(135), dir(-25));
-	r.AddRoad(east, north, dir(110), dir(-10));
-	r.AddRoad(north, mid, dir(165), dir(30));
-	r.AddRoad(mid, west, dir(215), dir(55));
-	r.AddRoad(west, south, dir(-75), dir(170));
-	r.AddRoad(south, east, dir(-5), dir(-80));
-	r.AddRoad(east, ne, dir(20), dir(-85));
-	r.AddRoad(ne, fork, dir(150), dir(-5));
-	r.AddRoad(north, fork, dir(70), dir(-115));
-	r.AddRoad(fork, nw, dir(165), dir(35));
-	r.AddRoad(east, se, dir(-35), dir(75));
-	r.AddRoad(se, south, dir(-160), dir(-50));
-	r.AddRoad(south, sw, dir(-140), dir(-20));
-	r.AddRoad(sw, west, dir(95), dir(-130));
-	r.AddRoad(west, nw, dir(130), dir(-95));
-	r.Build(this->land);
-
-	double river = this->land.RiverY(900) - 900;
-	std::vector<Vec2> loop{{2000, this->land.RiverY(2000) + 420}, {1750, this->town.y + 600}, {800, this->town.y + 780}, {-250, this->town.y + 560}, {-900, this->land.RiverY(-900) + 380},
-		{-1150, this->land.RiverY(-1150) - 420}, {-300, std::min(river, this->land.RiverY(-300) - 750)}, {900, river}, {1900, this->land.RiverY(1900) - 620}, {2350, this->land.RiverY(2350) - 200}};
-	this->railway.Build(loop, this->land);
-
-	std::vector<Corridor> corridors = r.Corridors();
-	corridors.push_back(this->railway.GetCorridor());
-	this->land.Shape(corridors, parallel);
-}
-
-std::vector<Plant> PlantsIn(const Region &region, int x0, int y0, int size)
-{
-	std::vector<Plant> out;
-	constexpr int STEP = 9;
-	/* Whole steps from the corner of the region, so neighbouring squares fit together. */
-	auto first = [](int v) { int n = v + REGION_HALF; return (n + STEP - 1) / STEP; };
-	for (int j = first(y0); j < first(y0 + size); j++) {
-		for (int i = first(x0); i < first(x0 + size); i++) {
-			double x = (i + 0.1 + 0.8 * Hash01(i, j, 101)) * STEP - REGION_HALF, y = (j + 0.1 + 0.8 * Hash01(i, j, 102)) * STEP - REGION_HALF;
-			double ground = region.land.Generated(x, y);
-			if (ground < 1.5) continue;
-			Cover c = region.land.CoverAt(x, y, ground);
-			double chance = c.forest * 0.9 + 0.012 + 0.05 * c.town;
-			if (region.land.RiverDistance(x, y) < 120) chance += 0.10;
-			if (Hash01(i, j, 103) > chance || region.land.Kept(int(std::floor(x)), int(std::floor(y))) > 20) continue;
-			if ((Vec2{x, y} - region.town).Length() < 560 && region.roads.Distance({x, y}) < 34) continue;
-			double z = region.land.Height(x, y);
-			if (z < 1.2) continue;
-			double pine = SmoothStep(90, 230, z) + 0.12, pick = Hash01(i, j, 104);
-			uint8_t kind = pick < pine ? 2 : Hash01(i, j, 105) < 0.18 ? 3 : Hash01(i, j, 106) < 0.55 ? 0 : 1;
-			out.push_back({{x, y, z - 0.15}, float(Hash01(i, j, 107) * 2 * std::numbers::pi), float(0.75 + 0.6 * Hash01(i, j, 108)), kind});
+		for (int i = 0; i <= this->Last(); i++) {
+			double high = p.line[i].z - this->rules.drop - p.ground[i];
+			if (p.state[i] == 0 && (high > 6 || p.ground[i] < 0.8)) p.state[i] = 1;
+			if (high < -20) { p.state[i] = 2; this->Fail(p.line[i], "This goes %.0f m below the ground. Tunnels are not possible yet, so go around or higher.", -high); }
 		}
 	}
-	return out;
-}
 
-std::vector<House> HousesAlong(const Region &region)
-{
-	std::vector<House> out;
-	const RoadNetwork &net = region.roads;
-	for (size_t k = 0; k < net.roads.size(); k++) {
-		const Road &r = net.roads[k];
-		double spacing = r.length / (r.line.size() - 1);
-		for (int side = -1; side <= 1; side += 2) {
-			double s = r.cut_a + 9;
-			for (int n = 0; s < r.length - r.cut_b - 9; n++) {
-				size_t i = std::clamp(size_t(s / spacing), size_t(1), r.line.size() - 2);
-				Vec2 forward = (r.line[i + 1] - r.line[i - 1]).Unit(), out_way = forward.Left() * side;
-				uint32_t seed = uint32_t(k * 1000 + n * 2 + (side > 0));
-				int kind = int(Hash(int(seed), 1, 7) % 4);
-				double width = kind == 3 ? 15 : 11, back = RoadNetwork::HALF + RoadNetwork::PAVEMENT + 7.5 + 2.5 * Hash01(int(seed), 2, 7);
-				Vec2 p = r.line[i] + out_way * back;
-				s += width + 1.5 + 5 * Hash01(int(seed), 3, 7);
-				bool free = net.Distance(p) > back - 1.5;
-				for (const House &h : out) free &= (h.p.XY() - p).Length() > (kind == 3 || h.kind == 3 ? 17.5 : 14.5);
-				if (!free) continue;
-				/* Stand on the lowest corner; the walls go on below the ground. */
-				out.push_back({{p.x, p.y, r.z[i] + 0.05}, float(std::atan2(-out_way.y, -out_way.x)), 1.0f, uint8_t(kind)});
+	void CheckCrosses()
+	{
+		Plan &p = this->plan;
+		for (const Cross &c : this->crosses) {
+			if (!c.level) continue;
+			const Edge &e = *this->net.GetEdge(c.edge);
+			double angle = Acos(std::abs(p.path.Direction(c.s).Dot(e.path.Direction(c.other)))) * 180 / PI, needed = e.kind != p.draft.kind ? 35 : this->Road() ? 25 : 12;
+			if (angle < needed) { this->Wrong(c.s - 15, c.s + 15); this->Fail(this->Point(c.s), "These cross at too sharp an angle: %.0f degrees, and at least %.0f is needed.", angle, needed); }
+			if (e.OnBridge(c.other)) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "Crossings on a bridge are not possible yet."); }
+			if (this->Road() && e.kind == Kind::Road) {
+				p.joints.push_back({c.p.x, c.p.y, e.Z(c.other)});
+				if (c.other < 16 || c.other > e.Length() - 16) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "Too close to another crossing. End the road on that crossing, and go on from there."); }
+			}
+			double road_slope = this->Road() ? std::abs(p.line[std::min(int(c.s / this->spacing) + 2, this->Last())].z - this->Point(c.s).z) / (2 * this->spacing) : std::abs(e.Slope(c.other));
+			if (e.kind != p.draft.kind && road_slope > 0.05) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "The road is too steep here for a level crossing."); }
+		}
+		for (size_t i = 0; i < this->crosses.size(); i++) {
+			const Cross &c = this->crosses[i];
+			const Edge &e = *this->net.GetEdge(c.edge);
+			if (!c.level || !this->Road() || e.kind != Kind::Road) continue;
+			auto close = [&](double s) { if (std::abs(c.s - s) < 16) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "Two crossings would be too close together."); } };
+			if (i > 0 && this->crosses[i - 1].level) close(this->crosses[i - 1].s);
+			close(0);
+			close(p.length);
+		}
+		/* New roads must leave a crossing at a clear angle from the others. */
+		if (this->Road()) for (int end = 0; end < 2; end++) {
+			const Snap &snap = end ? p.b : p.a;
+			Vec2 out = end ? p.path.Direction(p.length) * -1 : p.path.Direction(0);
+			std::vector<Vec2> others;
+			if (snap.type == Snap::OnEdge) { Vec2 d = this->net.GetEdge(snap.id)->path.Direction(snap.s); others = {d, d * -1}; }
+			if (snap.type == Snap::AtNode) for (uint32_t id : this->net.GetNode(snap.id)->edges) others.push_back(this->net.GetEdge(id)->Away(snap.id));
+			for (Vec2 d : others) if (d.Dot(out) > 0.906) { this->Wrong(end ? p.length - 25 : 0, end ? p.length : 25); this->Fail(snap.p, "This leaves the crossing at too sharp an angle."); }
+			if (others.size() > 5) this->Fail(snap.p, "This crossing already has %d roads, which is the most.", int(others.size()));
+		}
+		for (const Snap &snap : {p.a, p.b}) if (snap.type == Snap::OnEdge && this->net.GetEdge(snap.id)->OnBridge(snap.s)) this->Fail(snap.p, "Joining on a bridge is not possible yet.");
+		for (const Snap &snap : {p.a, p.b}) if (!this->Road() && snap.type == Snap::AtNode && this->net.GetNode(snap.id)->edges.size() > 3) this->Fail(snap.p, "This switch is full. Join the track a little further on.");
+		if (p.a.type && p.a.type == p.b.type && p.a.id == p.b.id && (p.a.type == Snap::AtNode || std::abs(p.a.s - p.b.s) < 40)) this->Fail(p.b.p, "It cannot end where it starts. Draw it in two parts.");
+	}
+
+	void CheckNeighbours()
+	{
+		Plan &p = this->plan;
+		double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+		for (const Vec3 &q : p.line) { x0 = std::min(x0, q.x); y0 = std::min(y0, q.y); x1 = std::max(x1, q.x); y1 = std::max(y1, q.y); }
+		for (uint32_t id : this->net.Near(x0 - 20, y0 - 20, x1 + 20, y1 + 20)) {
+			const Edge &e = *this->net.GetEdge(id);
+			bool both_tracks = !this->Road() && e.kind == Kind::Track;
+			double needed = both_tracks ? 4.2 : this->rules.side + RulesOf(e.kind).side + 0.8, zone = both_tracks ? 160 : 70;
+			for (int i = 0; i <= this->Last(); i++) {
+				double s = i * this->spacing;
+				Hit h = NearestOn(e.line, e.Spacing(), p.line[i].XY());
+				if (h.distance > 40) { i += int((h.distance - 30) / this->spacing); continue; }
+				if (h.distance >= std::max(needed, this->rules.flat + RulesOf(e.kind).flat + 3)) continue;
+				double up = p.line[i].z - e.Z(h.s);
+				if (up >= this->Room(e, true) - 1) { if (p.state[i] == 0) p.state[i] = 1; continue; } // No bank on top of something else.
+				if (-up >= this->Room(e, false) - 1) {
+					if (e.OnBridge(h.s)) continue;
+					p.state[i] = 2;
+					this->Fail(p.line[i], "There is a bank of earth in the way. Go over it, or rebuild that part as a bridge.");
+					continue;
+				}
+				if (h.distance >= needed) continue;
+				if (this->Joined(e, s, h.s, zone)) continue;
+				bool crossing = false;
+				for (const Cross &c : this->crosses) crossing |= c.edge == id && std::abs(c.s - s) < 45;
+				if (crossing) continue;
+				p.state[i] = 2;
+				this->Fail(p.line[i], both_tracks ? "Too close to another track. Keep at least 4.2 m between them." : "Too close to another %s.", e.kind == Kind::Road ? "road" : "track");
+			}
+		}
+		/* A short piece of ground between two bridges becomes bridge as well. */
+		for (int i = 1, from = -1; i <= this->Last(); i++) {
+			if (p.state[i - 1] == 1 && p.state[i] == 0) from = i;
+			if (from > 0 && p.state[i] == 1) { if (i - from < 8) for (int k = from; k < i; k++) p.state[k] = 1; from = -1; }
+		}
+		for (const House &h : this->houses) {
+			if (h.p.x < x0 - 20 || h.p.x > x1 + 20 || h.p.y < y0 - 20 || h.p.y > y1 + 20) continue;
+			for (int i = 0; i <= this->Last(); i++) {
+				if ((p.line[i].XY() - h.p.XY()).Length() > this->rules.side + (h.kind == 3 ? 7.5 : 6) || p.line[i].z > h.p.z + 16) continue;
+				p.state[i] = 2;
+				this->Fail(h.p, "A house is in the way. Go around it, or remove the house first.");
 			}
 		}
 	}
-	return out;
-}
+
+	void Price()
+	{
+		Plan &p = this->plan;
+		double metres = 0, high = 0, earth = 0;
+		for (int i = 0; i < this->Last(); i++) {
+			if (p.state[i] == 1) { high += this->spacing; continue; }
+			double h = std::abs(p.line[i].z - this->rules.drop - p.ground[i]);
+			metres += this->spacing;
+			earth += this->spacing * h * (2 * this->rules.flat + 1.5 * h);
+		}
+		/* 12.00 for each cubic metre of earth. */
+		p.cost = std::llround(metres) * this->rules.price + std::llround(high) * this->rules.bridge + std::llround(earth) * 1200;
+	}
+
+	/** Makes the network as it will be. */
+	void Make()
+	{
+		Plan &p = this->plan;
+		p.after = std::make_shared<Network>(this->net);
+		Network &net = *p.after;
+		/* Divide the edges that this line joins or crosses. */
+		struct Cut { double s; double at; };
+		std::map<uint32_t, std::vector<Cut>> cuts; // For each edge: place on it, and place on the new line.
+		if (p.a.type == Snap::OnEdge) cuts[p.a.id].push_back({p.a.s, 0});
+		if (p.b.type == Snap::OnEdge) cuts[p.b.id].push_back({p.b.s, p.length});
+		for (const Cross &c : this->crosses) if (c.level && this->Road() && this->net.GetEdge(c.edge)->kind == Kind::Road) cuts[c.edge].push_back({c.other, c.s});
+		std::map<double, uint32_t> stops; // Nodes along the new line.
+		for (auto &[id, list] : cuts) {
+			std::sort(list.begin(), list.end(), [](const Cut &a, const Cut &b) { return a.s < b.s; });
+			for (size_t i = 1; i < list.size(); i++) if (list[i].s - list[i - 1].s < this->rules.shortest) { this->Fail(this->Point(list[i].at), "Two crossings would be too close together."); return; }
+			std::vector<double> at;
+			for (const Cut &c : list) at.push_back(c.s);
+			std::vector<uint32_t> made;
+			net.Split(id, at, made, p.split[id]);
+			for (size_t i = 0; i < list.size(); i++) stops[list[i].at] = made[i];
+		}
+		if (!stops.contains(0)) stops[0] = p.a.type ? p.a.id : net.AddNode(p.line.front());
+		if (!stops.contains(p.length)) stops[p.length] = p.b.type ? p.b.id : net.AddNode(p.line.back());
+
+		for (auto a = stops.begin(), b = std::next(a); b != stops.end(); a = b++) {
+			double from = a->first, to = b->first;
+			int count = PointsFor(to - from);
+			std::vector<double> z;
+			std::vector<uint8_t> bridge;
+			for (int k = 0; k < count; k++) {
+				double f = std::clamp(Lerp(from, to, double(k) / (count - 1)) / this->spacing, 0.0, double(this->Last()));
+				int i = std::min(int(f), this->Last() - 1);
+				z.push_back(Lerp(p.line[i].z, p.line[i + 1].z, f - i));
+				bridge.push_back(p.state[int(f + 0.5)] == 1);
+			}
+			z.front() = net.GetNode(a->second)->p.z;
+			z.back() = net.GetNode(b->second)->p.z;
+			uint32_t id = net.AddEdge(p.draft.kind, a->second, b->second, p.path.Part(from, to), z, bridge);
+			if (this->Road()) {
+				auto e = std::make_shared<Edge>(*net.GetEdge(id));
+				for (const Cross &c : this->crosses) if (c.level && c.s > from && c.s < to && this->net.GetEdge(c.edge)->kind == Kind::Track) e->crossings.push_back(c.s - from);
+				net.Replace(e);
+			}
+			p.fresh.push_back(id);
+		}
+		if (this->Road()) {
+			for (auto &[s, node] : stops) {
+				p.touched.push_back(node);
+				if (!UpdateCuts(net, node)) { this->Fail(net.GetNode(node)->p, "There is not enough room for this crossing. Leave more space to the next one."); return; }
+				RoadSurface shape;
+				AddCrossing(shape, net, node);
+				if (Folds(shape.asphalt) || Folds(shape.pavement)) this->Fail(net.GetNode(node)->p, "These roads are too close beside each other for a crossing. Choose a wider angle.");
+			}
+		} else {
+			for (const Cross &c : this->crosses) {
+				if (!c.level || this->net.GetEdge(c.edge)->kind != Kind::Road) continue;
+				auto e = std::make_shared<Edge>(*net.GetEdge(c.edge));
+				if (c.other < e->cut_a + 5 || c.other > e->Length() - e->cut_b - 5) this->Fail(this->Point(c.s), "Too close to a crossing of roads.");
+				e->crossings.push_back(c.other);
+				net.Replace(e);
+			}
+		}
+		for (uint32_t id : p.fresh) for (double s : net.GetEdge(id)->crossings) {
+			const Edge &e = *net.GetEdge(id);
+			if (s < e.cut_a + 5 || s > e.Length() - e.cut_b - 5) this->Fail(e.At(s), "The track is too close to a crossing of roads.");
+		}
+	}
+
+	Plan Run()
+	{
+		Plan &p = this->plan;
+		if (!this->FindPath()) return std::move(p);
+		p.length = p.path.length;
+		int count = PointsFor(p.length);
+		this->spacing = p.length / (count - 1);
+		for (Vec2 q : p.path.Points(count)) {
+			p.line.push_back({q.x, q.y, 0});
+			constexpr double EDGE = REGION_HALF - 40;
+			if (std::abs(q.x) > EDGE || std::abs(q.y) > EDGE) { this->Fail({q.x, q.y, 0}, "This is too close to the edge of the map."); q = {std::clamp(q.x, -EDGE, EDGE), std::clamp(q.y, -EDGE, EDGE)}; }
+			p.ground.push_back(this->land.Sample(int(std::lround(q.x)), int(std::lround(q.y))));
+		}
+		p.state.assign(count, 0);
+		if (p.length > 3000) this->Fail(p.line.back(), "Too long for one part. Build at most 3 km at once.");
+		this->FindCrosses();
+		this->FindHeights();
+		this->CheckGround();
+		this->CheckCrosses();
+		this->CheckShape();
+		this->CheckNeighbours();
+		this->Price();
+		if (p.problem.empty()) this->Make();
+		p.ok = p.problem.empty();
+		if (!p.ok) { p.after = nullptr; p.fresh.clear(); p.touched.clear(); p.split.clear(); }
+		return std::move(p);
+	}
+};
+
+} // namespace
+
+Plan MakePlan(const Terrain &land, const Network &net, const std::vector<House> &houses, const Draft &draft) { return Planner(land, net, houses, draft).Run(); }
 
 } // namespace rv

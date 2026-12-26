@@ -1,7 +1,8 @@
 // Riverfold: generated land, brushes, and land that follows roads and tracks.
 #include "rv/terrain.h"
+#include <bit>
 #include <cstring>
-#include <unordered_map>
+#include <map>
 
 namespace rv {
 
@@ -36,12 +37,12 @@ Terrain::Terrain(uint32_t seed) : seed(seed), tiles(size_t(TILE_COUNT) * TILE_CO
 
 double Terrain::RiverY(double x) const
 {
-	return 2300 * std::sin(x / 5400 + 0.4) + 900 * std::sin(x / 2150 + 1.9) + 190 * std::sin(x / 640);
+	return 2300 * Sin(x / 5400 + 0.4) + 900 * Sin(x / 2150 + 1.9) + 190 * Sin(x / 640);
 }
 
 double Terrain::RiverDistance(double x, double y) const
 {
-	double slope = 2300 / 5400.0 * std::cos(x / 5400 + 0.4) + 900 / 2150.0 * std::cos(x / 2150 + 1.9) + 190 / 640.0 * std::cos(x / 640);
+	double slope = 2300 / 5400.0 * Cos(x / 5400 + 0.4) + 900 / 2150.0 * Cos(x / 2150 + 1.9) + 190 / 640.0 * Cos(x / 640);
 	return std::abs(y - this->RiverY(x)) / std::sqrt(1 + slope * slope);
 }
 
@@ -59,7 +60,7 @@ double Terrain::Generated(double x, double y) const
 	hills += fine * rough;
 
 	/* The valley: a river bed, low meadows, then up to the hills. */
-	double width = 48 + 10 * std::sin(x / 900);
+	double width = 48 + 10 * Sin(x / 900);
 	double meadow = 3.2 + river * 0.006 + 0.5 * Noise(x / 210, y / 210, seed + 8);
 	double valley = Lerp(-6.5, meadow, SmoothStep(width * 0.55, width * 1.35, river));
 	double h = Lerp(valley, std::max(hills, 9.0), SmoothStep(700, 3300, river));
@@ -69,7 +70,7 @@ double Terrain::Generated(double x, double y) const
 	return Lerp(-28, h, SmoothStep(-1500, 1100, coast));
 }
 
-Terrain::TilePtr Terrain::Find(int tx, int ty) const
+TilePtr Terrain::Find(int tx, int ty) const
 {
 	if (tx < 0 || ty < 0 || tx >= TILE_COUNT || ty >= TILE_COUNT) return nullptr;
 	return this->tiles[size_t(ty) * TILE_COUNT + tx].load(std::memory_order_acquire);
@@ -137,13 +138,13 @@ static void Blur(const std::vector<float> &in, std::vector<float> &out, int w, i
 	});
 }
 
-LandRect Terrain::Apply(Brush brush, double x, double y, double radius, double strength, double seconds, double level, const Parallel &parallel)
+void Terrain::Apply(Brush brush, double x, double y, double radius, double strength, double seconds, double level, const Parallel &parallel, std::vector<LandChange> &log)
 {
 	/* A long frame must not make a jump. */
 	seconds = std::clamp(seconds, 0.0, 0.05);
 	int r = int(std::ceil(radius)), cx = int(std::lround(x)), cy = int(std::lround(y));
 	LandRect rect{std::max(cx - r, -REGION_HALF + 1), std::max(cy - r, -REGION_HALF + 1), std::min(cx + r, REGION_HALF - 2), std::min(cy + r, REGION_HALF - 2)};
-	if (rect.x0 > rect.x1 || rect.y0 > rect.y1) return {0, 0, -1, -1};
+	if (rect.x0 > rect.x1 || rect.y0 > rect.y1) return;
 
 	int tx0 = TileOf(rect.x0 - 1), ty0 = TileOf(rect.y0 - 1), tx1 = TileOf(rect.x1 + 1), ty1 = TileOf(rect.y1 + 1);
 	int nx = tx1 - tx0 + 1, ny = ty1 - ty0 + 1, w = nx * TILE, h = ny * TILE;
@@ -170,7 +171,7 @@ LandRect Terrain::Apply(Brush brush, double x, double y, double radius, double s
 		int k = (TileOf(py) - ty0) * nx + TileOf(px) - tx0;
 		return q * q * (1 - work[k]->keep[InTile(py) * TILE + InTile(px)] / 255.0);
 	};
-	double rate = strength * (2 + radius * 0.16) * seconds, pull = 1 - std::exp(-strength * 5 * seconds);
+	double rate = strength * (2 + radius * 0.16) * seconds, pull = 1 - Exp(-strength * 5 * seconds);
 	const std::vector<float> start = brush == Brush::Flatten ? land : std::vector<float>{};
 	/* Sides of flattened ground rise from the rim of the brush, which never moves. So the rim cannot become a cliff. */
 	auto flat = [&](int px, int py) {
@@ -225,55 +226,178 @@ LandRect Terrain::Apply(Brush brush, double x, double y, double radius, double s
 	}
 
 	parallel(nx * ny, [&](int k) {
-		int tx = tx0 + k % nx, ty = ty0 + k / nx;
-		if (tx < 0 || ty < 0 || tx >= TILE_COUNT || ty >= TILE_COUNT) return;
 		for (int j = 0; j < TILE; j++) std::memcpy(&work[k]->height[j * TILE], &land[size_t(k / nx * TILE + j) * w + k % nx * TILE], TILE * sizeof(float));
-		if (!this->tiles[size_t(ty) * TILE_COUNT + tx].exchange(work[k], std::memory_order_acq_rel)) this->edited++;
 	});
-	return rect;
+	for (int k = 0; k < nx * ny; k++) {
+		int tx = tx0 + k % nx, ty = ty0 + k / nx;
+		if (tx >= 0 && ty >= 0 && tx < TILE_COUNT && ty < TILE_COUNT) this->Put(ty * TILE_COUNT + tx, work[k], log);
+	}
 }
 
-void Terrain::Shape(const std::vector<Corridor> &corridors, const Parallel &parallel)
+LandRect TileRect(int tile)
 {
-	constexpr double REACH = 34;
-	struct Near { const Corridor *c; const Vec3 *p; };
-	std::unordered_map<int, std::vector<Near>> lists;
+	int x = tile % TILE_COUNT * TILE - REGION_HALF, y = tile / TILE_COUNT * TILE - REGION_HALF;
+	return {x, y, x + TILE - 1, y + TILE - 1};
+}
+
+/** Puts new land in the map. A second change of the same tile joins the first one in the log. */
+void Terrain::Put(int tile, TilePtr now, std::vector<LandChange> &log)
+{
+	TilePtr before = this->tiles[tile].exchange(now, std::memory_order_acq_rel);
+	if (!before && now) this->edited++;
+	if (before && !now) this->edited--;
+	for (LandChange &c : log) if (c.tile == tile) { c.after = now; return; }
+	log.push_back({tile, before, now});
+}
+
+bool Terrain::Restore(const std::vector<LandChange> &changes, std::vector<int> &changed)
+{
+	for (const LandChange &c : changes) if (this->tiles[c.tile].load(std::memory_order_acquire) != c.after) return false;
+	std::vector<LandChange> log;
+	for (const LandChange &c : changes) { this->Put(c.tile, c.before, log); changed.push_back(c.tile); }
+	return true;
+}
+
+uint64_t Terrain::Digest() const
+{
+	uint64_t h = 1469598103934665603ull;
+	for (size_t i = 0; i < this->tiles.size(); i++) {
+		TilePtr t = this->tiles[i].load(std::memory_order_acquire);
+		if (!t) continue;
+		h = (h ^ i) * 1099511628211ull;
+		for (float v : t->height) h = (h ^ std::bit_cast<uint32_t>(v)) * 1099511628211ull;
+		for (uint8_t v : t->keep) h = (h ^ v) * 1099511628211ull;
+	}
+	return h;
+}
+
+static constexpr double REACH = 34; ///< Roads and tracks change the land up to here.
+
+static uint8_t Keep(double from_side) { return uint8_t(255 * (1 - SmoothStep(1, 14, from_side))); }
+
+struct Near { const Corridor *c; size_t i; };
+static std::map<int, std::vector<Near>> NearTiles(const std::vector<Corridor> &corridors)
+{
+	std::map<int, std::vector<Near>> lists;
 	for (const Corridor &c : corridors) {
-		for (const Vec3 &p : c.line) {
+		for (size_t i = 0; i < c.line.size(); i++) {
+			if (c.old && c.bridge[i]) continue;
+			const Vec3 &p = c.line[i];
 			int x0 = TileOf(int(std::floor(p.x - REACH))), x1 = TileOf(int(std::ceil(p.x + REACH)));
 			int y0 = TileOf(int(std::floor(p.y - REACH))), y1 = TileOf(int(std::ceil(p.y + REACH)));
 			for (int ty = std::max(0, y0); ty <= std::min(TILE_COUNT - 1, y1); ty++) {
-				for (int tx = std::max(0, x0); tx <= std::min(TILE_COUNT - 1, x1); tx++) lists[ty * TILE_COUNT + tx].push_back({&c, &p});
+				for (int tx = std::max(0, x0); tx <= std::min(TILE_COUNT - 1, x1); tx++) lists[ty * TILE_COUNT + tx].push_back({&c, i});
 			}
 		}
 	}
+	return lists;
+}
+
+std::vector<int> Terrain::TilesAround(const Corridor &corridor)
+{
+	std::vector<int> out;
+	for (auto &[tile, list] : NearTiles({corridor})) out.push_back(tile);
+	return out;
+}
+
+/** The nearest point of any corridor, and the distance from its side. */
+static const Near *Closest(const std::vector<Near> &list, double x, double y, double &best, bool only_new = false)
+{
+	const Near *near = nullptr;
+	best = 1e18;
+	for (const Near &q : list) {
+		if (only_new && q.c->old) continue;
+		double dx = q.c->line[q.i].x - x, dy = q.c->line[q.i].y - y, square = dx * dx + dy * dy, reach = best + q.c->half_width;
+		if (near && square >= reach * reach) continue;
+		double d = std::sqrt(square) - q.c->half_width;
+		if (d < best) { best = d; near = &q; }
+	}
+	return near;
+}
+
+void Terrain::Shape(const std::vector<Corridor> &corridors, const Parallel &parallel, std::vector<LandChange> &log)
+{
+	auto lists = NearTiles(corridors);
 	std::vector<std::pair<int, const std::vector<Near> *>> jobs;
-	for (auto &[key, list] : lists) jobs.push_back({key, &list});
+	for (auto &[key, list] : lists) if (std::any_of(list.begin(), list.end(), [](const Near &q) { return !q.c->old; })) jobs.push_back({key, &list});
+	std::vector<std::shared_ptr<LandTile>> made(jobs.size());
 	parallel(int(jobs.size()), [&](int n) {
 		int tx = jobs[n].first % TILE_COUNT, ty = jobs[n].first / TILE_COUNT;
 		auto tile = this->CopyOrGenerate(tx, ty);
+		bool changed = false;
 		for (int j = 0; j < TILE; j++) {
 			for (int i = 0; i < TILE; i++) {
-				double x = tx * TILE + i - REGION_HALF, y = ty * TILE + j - REGION_HALF;
-				double best = 1e18;
-				const Near *near = nullptr;
-				for (const Near &q : *jobs[n].second) {
-					double dx = q.p->x - x, dy = q.p->y - y, d = std::sqrt(dx * dx + dy * dy) - q.c->half_width;
-					if (d < best) { best = d; near = &q; }
+				double x = tx * TILE + i - REGION_HALF, y = ty * TILE + j - REGION_HALF, best;
+				const Near *near = Closest(*jobs[n].second, x, y, best);
+				if (best > REACH || near->c->bridge[near->i] || (near->c->old && best <= 0)) continue;
+				if (near->c->old) {
+					/* Beside an old line the nearest new one still makes its bank. */
+					near = Closest(*jobs[n].second, x, y, best, true);
+					if (!near || best > REACH || near->c->bridge[near->i]) continue;
 				}
 				float &land = tile->height[j * TILE + i];
-				double level = near->p->z - near->c->drop, change = level - land;
-				if (near->c->bridges && (change > 6 || land < 0.8)) continue;
+				uint8_t &keep = tile->keep[j * TILE + i];
+				double level = near->c->line[near->i].z - near->c->drop, change = level - land;
 				double bank = std::clamp(std::abs(change) * 2, 5.0, REACH - 6);
 				double f = 1 - SmoothStep(0, bank, best);
-				if (f <= 0) continue;
-				land = float(land + change * f);
-				uint8_t &keep = tile->keep[j * TILE + i];
-				keep = std::max(keep, uint8_t(255 * (1 - SmoothStep(1, 14, best))));
+				if (best > 0) f *= 1 - keep / 255.0;
+				if (f > 0) { land = float(land + change * f); changed = true; }
+				uint8_t own = Keep(best);
+				if (own > keep) { keep = own; changed = true; }
 			}
 		}
-		if (!this->tiles[jobs[n].first].exchange(tile, std::memory_order_acq_rel)) this->edited++;
+		if (changed) made[n] = tile;
 	});
+	for (size_t n = 0; n < jobs.size(); n++) if (made[n]) this->Put(jobs[n].first, made[n], log);
+}
+
+void Terrain::Release(const std::vector<int> &which, const std::vector<Corridor> &corridors, std::vector<LandChange> &log)
+{
+	auto lists = NearTiles(corridors);
+	for (int tile : which) {
+		if (!this->tiles[tile].load(std::memory_order_acquire)) continue;
+		auto now = this->CopyOrGenerate(tile % TILE_COUNT, tile / TILE_COUNT);
+		auto found = lists.find(tile);
+		LandRect rect = TileRect(tile);
+		for (int j = 0; j < TILE; j++) {
+			for (int i = 0; i < TILE; i++) {
+				double best = 1e18;
+				const Near *near = found == lists.end() ? nullptr : Closest(found->second, rect.x0 + i, rect.y0 + j, best);
+				now->keep[j * TILE + i] = near ? Keep(best) : 0;
+			}
+		}
+		this->Put(tile, now, log);
+	}
+}
+
+void Terrain::Clear(const std::vector<Triangle> &triangles, double below, std::vector<LandChange> &log)
+{
+	constexpr double MARGIN = 1.5; // A point of the land also carries the metre beside it.
+	std::map<int, std::shared_ptr<LandTile>> open;
+	for (const Triangle &t : triangles) {
+		Vec2 a = t.a.XY(), b = t.b.XY(), c = t.c.XY();
+		double area = (b - a).Cross(c - a);
+		if (std::abs(area) < 1e-3) continue;
+		double sign = area > 0 ? 1 : -1, ab = (b - a).Length(), bc = (c - b).Length(), ca = (a - c).Length();
+		double lowest = std::min({t.a.z, t.b.z, t.c.z}), highest = std::max({t.a.z, t.b.z, t.c.z});
+		int x0 = int(std::floor(std::min({a.x, b.x, c.x}) - MARGIN)), x1 = int(std::ceil(std::max({a.x, b.x, c.x}) + MARGIN));
+		int y0 = int(std::floor(std::min({a.y, b.y, c.y}) - MARGIN)), y1 = int(std::ceil(std::max({a.y, b.y, c.y}) + MARGIN));
+		for (int y = std::max(y0, -REGION_HALF); y <= std::min(y1, REGION_HALF - 1); y++) {
+			for (int x = std::max(x0, -REGION_HALF); x <= std::min(x1, REGION_HALF - 1); x++) {
+				Vec2 p{double(x), double(y)};
+				double u = sign * (b - a).Cross(p - a), v = sign * (c - b).Cross(p - b), w = sign * (a - c).Cross(p - c);
+				if (u < -MARGIN * ab || v < -MARGIN * bc || w < -MARGIN * ca) continue;
+				double z = std::clamp((t.c.z * u + t.a.z * v + t.b.z * w) / std::abs(area), lowest, highest) - below;
+				if (this->Sample(x, y) <= z) continue;
+				int tile = TileOf(y) * TILE_COUNT + TileOf(x);
+				auto &land = open[tile];
+				if (!land) land = this->CopyOrGenerate(TileOf(x), TileOf(y));
+				float &h = land->height[InTile(y) * TILE + InTile(x)];
+				h = std::min(h, float(z));
+			}
+		}
+	}
+	for (auto &[tile, land] : open) this->Put(tile, land, log);
 }
 
 } // namespace rv

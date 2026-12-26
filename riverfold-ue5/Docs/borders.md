@@ -1,0 +1,76 @@
+# Borders between rules, picture and controls
+
+Riverfold has three parts. Each can be changed without touching the others.
+
+| Part | Folder | Knows about | Never does |
+| --- | --- | --- | --- |
+| Rules | `Sim/` | Nothing but C++20 | Use Unreal, the clock, files, the network or the camera |
+| Picture | `Game/Source/Riverfold`: `RvWorld`, `RvPatch` | Rules (reading only) | Change the world, or decide anything that matters to the game |
+| Controls | `Game/Source/Riverfold`: `RvPlayer` | Rules and picture | Change the world in any other way than with a command |
+
+`Game/Source/RiverfoldEditor` makes the models and materials. `Art/` holds new shapes, also without Unreal.
+
+## Rules
+
+`rv::World` in `Sim/include/rv/world.h` is the whole state of a game. Only two calls change it:
+
+- `Do(command)` runs one action of a player. It gives a `Result`: whether it worked, and otherwise a sentence for the player. A refused command changes nothing at all.
+- `Step()` lets 1/20 of a second pass.
+
+The same start, the same commands and the same steps give the same world, to the last bit, on every computer. Multiplayer, replays and saved games depend on this. `Digest()` gives a fingerprint to compare worlds.
+
+### To keep every computer the same
+
+1. Commands hold whole numbers only: millimetres, cents, microseconds.
+2. Use `rv::Sin`, `Cos`, `Tan`, `Atan2`, `Acos` and `Exp` from `math.h`. Those of `std` differ between computers. `std::sqrt`, `floor`, `ceil`, `abs`, `fmod` and `lround` are fine. Don't use `pow`, `log` or `hypot`.
+3. Use `rv::Random` with its state in the world, one number per statement. C++ doesn't fix the order within one statement.
+4. Never let the order of `unordered_map`, of pointers or of threads decide anything. `std::sort` needs a clear order for equal values, for example by id.
+5. Work on several threads only when each part writes its own result.
+6. Never read the time, the frame rate or the camera.
+7. Money is a whole number of cents.
+
+`TestSame` in `Sim/tests/test.cpp` plays a long game and compares its fingerprint. GitHub does this with four different compilers and computers at each push. When a rule changes on purpose, put the new number there. Do that only after all four give the same new number.
+
+### Files
+
+| File | What it does |
+| --- | --- |
+| `math.h` | Vectors, exact functions, random numbers |
+| `path.h` | Lines made of arcs, and heights along them |
+| `terrain.h` | Land of 32 x 32 km, brushes, land that follows roads and tracks |
+| `network.h` | Roads, tracks, crossings and switches, and `MakePlan` |
+| `surface.h` | The exact shape of roads, crossings and bridges |
+| `world.h` | Commands, steps, undo, trains, trees |
+
+New subjects get their own files: `station.h`, `signal.h`, `cargo.h`, `town.h`, `company.h`. Each adds its own state to `World`, its own commands to `Command`, its own part of `Step()` and `Digest()`, and its own part in the tests. Agree on changes in `network.h` and `world.h` before two people edit them at the same time.
+
+### Reading from other threads
+
+- `World::Net()` and `World::Houses()` give a pointer to something that never changes. Copy the pointer on the game thread and use it anywhere. After a change the world has a new one, and all parts that did not change are shared. To see what changed, compare the pointers in the old and the new list. This also works for undo.
+- Heights of the land (`Sample`, `Height`, `CoverAt`, `Kept`) can be read on any thread. After an edit, `Result::tiles` says where to look again.
+- Everything else belongs to the game thread.
+
+### Ids
+
+The id of a road, track or node is its place in the list. Ids are never used again. A road that gets a crossing in the middle becomes two new roads with new ids.
+
+## Preview
+
+The controls make a `Draft`: what the player draws, in whole numbers. `MakePlan` works out everything: the line, the bridges, the price, or the reason and the place of a problem. The preview shows that plan, and the command `Build` makes the same plan again and carries it out. So the preview can never promise something else than what gets built. Never check a rule in the picture or the controls.
+
+## Picture
+
+- Metres in the rules, centimetres in Unreal: convert once, with `Cm()`. The axes are the same: x, y, and z up.
+- What moves is shown between the last two steps, so it is smooth at every frame rate.
+- Shapes are made on worker threads, and at most a few are put on the graphics card in each frame.
+- A piece stays visible until everything that takes its place is ready.
+
+## Speed
+
+Limits on Joris's computer at 3440 x 1440: 95% of frames within 18 ms, 99% within 25 ms, and none over 50 ms. Run `Scripts/dev.sh test NAME -RenderOffscreen` before and after adding something big, with nothing else running, and report the longest frame too.
+
+## Tests
+
+`Scripts/sim.sh` builds the rules and runs all tests at the same time in about a minute. `Scripts/sim.sh drawing` runs one part. On Linux: `cmake -S Sim -B build && cmake --build build -j && ctest --test-dir build -j 8`.
+
+`TestWild` draws and removes thousands of random things and checks the whole network after each one. Add new kinds of commands to `Wild`, and new things that must always hold to `Healthy`.

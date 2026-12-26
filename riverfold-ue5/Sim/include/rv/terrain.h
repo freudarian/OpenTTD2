@@ -20,6 +20,10 @@ struct LandTile {
 };
 
 struct LandRect { int x0, y0, x1, y1; }; ///< Metres. The end is included.
+using TilePtr = std::shared_ptr<const LandTile>;
+struct LandChange { int tile; TilePtr before, after; }; ///< Without a tile the land is as it was generated.
+LandRect TileRect(int tile);
+struct Triangle { Vec3 a, b, c; };
 
 enum class Brush : uint8_t { Raise, Lower, Smooth, Flatten };
 
@@ -28,10 +32,11 @@ struct Cover { float forest, farm, sand, town; };
 
 /** A line on the ground that the land must follow. */
 struct Corridor {
-	std::vector<Vec3> line; ///< Points about 1 m apart.
+	std::vector<Vec3> line; ///< Points at most 2 m apart.
+	std::vector<uint8_t> bridge; ///< Leave the land alone at these points.
 	double half_width;      ///< Flat part on each side.
 	double drop;            ///< How far the land lies below the line.
-	bool bridges = false;   ///< Leave the land alone where the line is high above it.
+	bool old = false;       ///< It is already there: land that is closest to it stays as it is.
 };
 
 /** Runs work(0) to work(count - 1), possibly at the same time. */
@@ -52,19 +57,27 @@ public:
 	/**
 	 * Use a brush for a short time. The result does not depend on the number of frames in that time.
 	 * @param level Height for Brush::Flatten.
-	 * @return The metres that changed.
+	 * @param log Gets each tile that changed.
 	 */
-	LandRect Apply(Brush brush, double x, double y, double radius, double strength, double seconds, double level, const Parallel &parallel);
+	void Apply(Brush brush, double x, double y, double radius, double strength, double seconds, double level, const Parallel &parallel, std::vector<LandChange> &log);
 
-	void Shape(const std::vector<Corridor> &corridors, const Parallel &parallel); ///< Fit the land to roads and tracks.
+	/** Fits the land to roads and tracks. Ground below other roads and tracks stays as it is. */
+	void Shape(const std::vector<Corridor> &corridors, const Parallel &parallel, std::vector<LandChange> &log);
+	/** Takes away land that would come through these triangles. */
+	void Clear(const std::vector<Triangle> &triangles, double below, std::vector<LandChange> &log);
+	/** Works out again where brushes may work, after something is gone. Give everything that is near. */
+	void Release(const std::vector<int> &tiles, const std::vector<Corridor> &corridors, std::vector<LandChange> &log);
+	bool Restore(const std::vector<LandChange> &changes, std::vector<int> &tiles); ///< Undoes changes, unless the land changed again after them.
+	uint64_t Digest() const;
+	static std::vector<int> TilesAround(const Corridor &corridor);
 
 	void SetTown(Vec2 centre, double radius) { this->town = centre; this->town_radius = radius; }
 	size_t EditedTiles() const { return this->edited.load(); }
 
 private:
-	using TilePtr = std::shared_ptr<const LandTile>;
 	TilePtr Find(int tx, int ty) const;
 	std::shared_ptr<LandTile> CopyOrGenerate(int tx, int ty) const;
+	void Put(int tile, TilePtr now, std::vector<LandChange> &log);
 
 	uint32_t seed;
 	Vec2 town{1e9, 1e9};
