@@ -63,6 +63,7 @@ static bool WithSetting(Tsettings &s, SettingID id, Tfunc func)
 		case SettingID::FreightWeight: return func(s.freight_weight, 1, 255);
 		case SettingID::SeveralIndustries: return func(s.several_industries, 0, 1);
 		case SettingID::OnlyRawIndustries: return func(s.only_raw_industries, 0, 1);
+		case SettingID::TreesSpread: return func(s.trees_spread, 0, 1);
 		default: return false;
 	}
 }

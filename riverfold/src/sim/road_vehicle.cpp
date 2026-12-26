@@ -209,7 +209,7 @@ private:
 		}
 		for (auto [it, end] = this->world.RoadFacilitiesOn(lane.road); it != end; ++it) {
 			const Facility &f = this->world.Facilities().at(it->second);
-			if (it->second != goal && f.IsStation() && f.from < high && f.to > low) cost += STOP_PENALTY;
+			if (it->second != goal && f.TakesCargo() && f.from < high && f.to > low) cost += STOP_PENALTY;
 		}
 		return cost;
 	}
@@ -249,9 +249,10 @@ private:
 		/* At a dead end, a vehicle turns around on a one-way road too. */
 		const bool dead_end = std::none_of(arms.begin(), arms.end(), [&](RoadID id) {
 			const Road &next = *this->roads.Get(id);
-			return (next.start == node && next.MayDrive(false)) || (next.end == node && next.MayDrive(true));
+			return !this->world.HasRoadWorks(id) && ((next.start == node && next.MayDrive(false)) || (next.end == node && next.MayDrive(true)));
 		});
 		for (RoadID id : arms) {
+			if (this->world.HasRoadWorks(id)) continue;
 			const Road &next = *this->roads.Get(id);
 			for (bool reversed : {false, true}) {
 				const RoadLane lane{id, reversed};
@@ -632,12 +633,16 @@ static std::optional<double> WayToTarget(const World &world, const RoadVehicle &
 static std::optional<std::pair<FacilityID, double>> StopOnTheWay(const World &world, const RoadVehicle &v, double sight)
 {
 	std::optional<std::pair<FacilityID, double>> best;
+	auto station_of = [&world](FacilityID id) {
+		auto it = world.Facilities().find(id);
+		return it == world.Facilities().end() || it->second.main == INVALID_ID ? id : it->second.main;
+	};
 	double offset = -v.at;
 	for (size_t i = 0; i <= v.path.size() && offset < sight && !best.has_value(); i++) {
 		const RoadLane lane = i == 0 ? v.lane : v.path[i - 1];
 		for (auto [it, end] = world.RoadFacilitiesOn(lane.road); it != end; ++it) {
 			const Facility &f = world.Facilities().at(it->second);
-			if (it->second == v.target || it->second == v.last_stop || f.owner != v.owner || !f.IsStation() || !f.Handles(v.vehicles[0].cargo_type)) continue;
+			if (f.owner != v.owner || !f.Fits(v.vehicles[0].cargo_type) || station_of(it->second) == station_of(v.target) || station_of(it->second) == station_of(v.last_stop)) continue;
 			const double stop = offset + StopOnLane(world, f, lane);
 			if (stop > -0.05 && stop < sight && (!best.has_value() || stop < best->second)) best = {it->second, std::max(0.0, stop)};
 		}
@@ -750,7 +755,8 @@ void World::TickRoadVehicle(TrainID id, RoadVehicle &v)
 			targets = RoadDepotsOf(*this, v.owner);
 			if (targets.empty()) skip_order();
 		} else {
-			targets.push_back(order.station);
+			targets = this->PlatformsFor(order.station, v);
+			if (targets.empty()) skip_order(); // All its stops are gone, but not its platforms.
 		}
 	}
 	if (this->TickDepotDoor(id, v, targets)) return;
@@ -840,7 +846,7 @@ void World::TickRoadVehicle(TrainID id, RoadVehicle &v)
 						standstill = std::max(0.0, room);
 						/* Someone who queues inside a stop can load there as well. */
 						auto f = this->facilities.find(stop_at);
-						const bool inside = stop.has_value() && f != this->facilities.end() && f->second.IsStation() && f->second.road == v.lane.road && *stop < f->second.to - f->second.from - v.Spec().length + 0.5;
+						const bool inside = stop.has_value() && f != this->facilities.end() && f->second.TakesCargo() && f->second.road == v.lane.road && *stop < f->second.to - f->second.from - v.Spec().length + 0.5;
 						if (!inside) stop.reset();
 					}
 				}
@@ -959,7 +965,10 @@ std::string World::RoadInUse(const std::map<RoadID, Road> &gone, const std::map<
 /** Move stops and vehicles to the new pieces of roads that were cut or joined. */
 void World::FollowRoads(const std::map<RoadID, Road> &gone, const std::map<RoadID, Road> &added)
 {
-	for (const auto &[id, road] : gone) this->traffic.Forget(id);
+	for (const auto &[id, road] : gone) {
+		this->traffic.Forget(id);
+		this->road_works.erase(id);
+	}
 	if (gone.empty() || (this->road_facilities.empty() && this->road_vehicles.empty())) return;
 
 	for (const auto &[old_id, old] : gone) {

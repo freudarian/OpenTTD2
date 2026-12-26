@@ -409,7 +409,7 @@ void World::PlanService(TrainID train_id, Train &train, bool only_ahead)
 	auto next = this->facilities.find(train.orders[train.current_order].station);
 	if (next == this->facilities.end()) return;
 	std::optional<double> goal;
-	for (FacilityID platform : this->PlatformsOf(next->first)) {
+	for (FacilityID platform : this->PlatformsFor(next->first, train)) {
 		const std::optional<double> way = this->WayTo(train_id, platform);
 		if (way.has_value() && (!goal.has_value() || *way < *goal)) goal = way;
 	}

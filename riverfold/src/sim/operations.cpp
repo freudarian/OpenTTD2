@@ -142,15 +142,45 @@ std::vector<FacilityID> World::PlatformsOf(FacilityID station) const
 	return platforms;
 }
 
+std::vector<FacilityID> World::PlatformsFor(FacilityID station, const Carrier &carrier) const
+{
+	std::vector<FacilityID> platforms = this->PlatformsOf(station);
+	const bool on_road = IsRoadVehicle(carrier.vehicles[0].kind);
+	std::erase_if(platforms, [&](FacilityID id) {
+		auto it = this->facilities.find(id);
+		if (it == this->facilities.end()) return true;
+		const Facility &f = it->second;
+		return f.IsOnRoad() != on_road || (on_road && f.TakesCargo() && !f.Fits(carrier.vehicles[0].cargo_type));
+	});
+	return platforms;
+}
+
 /** Tell the first platform of each station where the others are. */
 void World::UpdatePlaces()
 {
-	for (auto &[id, f] : this->facilities) f.places.clear();
+	for (auto &[id, f] : this->facilities) {
+		f.places.clear();
+		f.shares.clear();
+		f.parts = 0;
+	}
 	for (auto &[id, f] : this->facilities) {
 		if (f.main == INVALID_ID) continue;
 		Facility &first = this->facilities.at(f.main);
-		if (first.places.empty()) first.places.push_back(first.pos);
+		if (first.places.empty()) {
+			first.places.push_back(first.pos);
+			first.parts = static_cast<uint8_t>(1 << static_cast<uint8_t>(first.kind));
+		}
 		first.places.push_back(f.pos);
+		first.parts |= static_cast<uint8_t>(1 << static_cast<uint8_t>(f.kind));
+	}
+	for (auto &[id, f] : this->facilities) {
+		if (f.places.empty()) continue;
+		f.shares.push_back(f.OwnCatchment() / f.Catchment());
+	}
+	for (auto &[id, f] : this->facilities) {
+		if (f.main == INVALID_ID) continue;
+		Facility &first = this->facilities.at(f.main);
+		first.shares.push_back(f.OwnCatchment() / first.Catchment());
 	}
 }
 
@@ -464,8 +494,16 @@ void World::Arrive(Carrier &train, FacilityID platform)
 	/* The first platform stands for the whole station. */
 	const FacilityID id = this->facilities.at(platform).main == INVALID_ID ? platform : this->facilities.at(platform).main;
 	Facility &f = this->facilities.at(id);
-	if (f.arrivals++ == 0) {
-		this->AddNews(f.kind == FacilityKind::BusStop ? NewsType::FirstBus : f.kind == FacilityKind::TruckStop ? NewsType::FirstTruck : NewsType::FirstTrain, train.owner, f.name);
+	const FacilityKind kind = this->facilities.at(platform).kind;
+	/* A station can have its first train and its first bus. */
+	bool first = f.arrivals++ == 0;
+	if (platform != id) {
+		first |= kind != f.kind;
+		for (FacilityID other : this->PlatformsOf(id)) first &= other == id || this->facilities.at(other).kind != kind || this->facilities.at(other).arrivals == 0;
+		this->facilities.at(platform).arrivals++;
+	}
+	if (first) {
+		this->AddNews(kind == FacilityKind::BusStop ? NewsType::FirstBus : kind == FacilityKind::TruckStop ? NewsType::FirstTruck : NewsType::FirstTrain, train.owner, f.name);
 		this->LinkNews(train, id);
 	}
 	train.at_station = id;
@@ -548,7 +586,7 @@ uint32_t World::ReservedCargo(const Carrier &train, CargoType cargo) const
 		}
 	};
 	const Facility &station = this->facilities.at(train.at_station);
-	if (station.IsOnRoad()) count(this->road_vehicles);
+	if (station.IsOnRoad() || !station.places.empty()) count(this->road_vehicles);
 	if (!station.places.empty()) count(this->trains);
 	return reserved;
 }
@@ -562,7 +600,7 @@ void World::PassStation(TrainID id, Train &train, bool stopped)
 	const uint32_t next = (train.current_order + 1) % static_cast<uint32_t>(train.orders.size());
 	if (!stopped) {
 		const Order &order = train.orders[next];
-		if (order.kind == OrderKind::Conditional || order.station == INVALID_ID || !this->CanGoOn(id, train, this->PlatformsOf(order.station))) return;
+		if (order.kind == OrderKind::Conditional || order.station == INVALID_ID || !this->CanGoOn(id, train, this->PlatformsFor(order.station, train))) return;
 	}
 	this->UpdateTimetable(train, true);
 	train.current_order = next;
@@ -767,7 +805,8 @@ void World::TickTrain(TrainID id, Train &train)
 			add_depots();
 			if (goals.empty()) skip_order();
 		} else {
-			goals = this->PlatformsOf(order.station);
+			goals = this->PlatformsFor(order.station, train);
+			if (goals.empty()) skip_order(); // All its platforms are gone, but not its stops.
 			via = order.via && order.kind == OrderKind::Station;
 		}
 	}
