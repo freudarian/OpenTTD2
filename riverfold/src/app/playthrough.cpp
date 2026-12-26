@@ -43,6 +43,8 @@ public:
 			this->Towns();
 		} else if (part == "houses") {
 			this->Houses();
+		} else if (part == "options") {
+			this->Options();
 		} else if (part == "look") {
 			this->LookAround();
 		} else if (part == "buses") {
@@ -103,6 +105,7 @@ private:
 	double total = 0;
 	int done = 0;
 	int failures = 0;
+	uint64_t arrivals_before = 0; ///< Something to compare with later.
 
 	/* Notes between steps. */
 	uint64_t hash = 0;
@@ -325,6 +328,7 @@ private:
 	void Buses();
 	void Houses();
 	void LookAround();
+	void Options();
 	void Saves();
 	void Windows();
 	void Crossing();
@@ -438,6 +442,9 @@ void Playthrough::Together(bool host)
 		this->Do([this] { this->Check("after leaving, we keep a copy and go on alone", !this->game.IsWithOthers() && this->game.Me() == 2, this->game.GetMessage()); });
 	} else {
 		this->Do([this] { this->Check("the guest has left", this->game.CountPlayers() == 1); });
+		this->ClickButton("Close");
+		this->Wait(0.5);
+		this->Do([this, w] { this->Check("the host closes a company that nobody plays for", w().Companies().at(1).gone, this->game.GetMessage()); });
 	}
 }
 
@@ -1004,6 +1011,59 @@ void Playthrough::Buses()
 }
 
 /** The models of houses at all distances, how long a frame takes, trams, and a town in toyland. */
+/** Other ways to make a new map: flat land, land as in the original, and towns from a file. */
+void Playthrough::Options()
+{
+	auto w = [this]() -> const World & { return this->game.GetWorld(); };
+	auto start = [this, w] {
+		this->Do([this, w] { this->arrivals_before = w().GetLand().Checksum(); });
+		this->ClickButton("Start creative");
+		this->WaitUntil([this, w] { return w().GetLand().Checksum() != this->arrivals_before; }, 15);
+		this->Wait(1);
+	};
+	auto heights = [w] {
+		double low = 1e9, high = -1e9;
+		for (double x = 700; x < w().Ground().SizeX() - 700; x += 60) {
+			for (double z = 700; z < w().Ground().SizeZ() - 700; z += 60) {
+				low = std::min(low, w().Ground().HeightAt({x, z}));
+				high = std::max(high, w().Ground().HeightAt({x, z}));
+			}
+		}
+		return high - low;
+	};
+	auto see = [this, w](const char *name) {
+		this->Look([this, w] { return this->Ground({w().Ground().SizeX() / 2, w().Ground().SizeZ() / 2}); }, 0.6, 0.6, 3300);
+		this->Wait(1);
+		this->Shot(name);
+	};
+	this->Wait(1);
+	this->ClickButton("New game");
+	this->Wait(0.2);
+	this->ClickButton("Land next");
+	this->Shot("150-original-choice");
+	start();
+	this->Do([this, heights] { this->Check("land as in the original has hills", heights() > 20, Number(heights()) + " m"); });
+	see("151-original");
+	this->ClickButton("New game");
+	this->Wait(0.2);
+	this->ClickButton("Land next");
+	this->Do([this] {
+		std::ofstream(this->folder / "towns.json") << R"([{"name": "Northwood", "population": 2400, "city": true, "x": 0.5, "y": 0.4}, {"name": "Eastham", "population": 700, "city": false, "x": 0.75, "y": 0.6}, {"name": "Westley", "population": 300, "city": false, "x": 0.3, "y": 0.7}])";
+		this->game.ReadTowns(this->folder / "towns.json");
+	});
+	this->ClickButton("Towns and industries");
+	this->Wait(0.2);
+	this->Shot("152-towns-choice");
+	start();
+	this->Do([this, w, heights] {
+		this->Check("flat land is flat", heights() < 12, Number(heights()) + " m");
+		std::string names;
+		for (const auto &[id, t] : w().Towns()) names += t.name + " " + std::to_string(t.population) + ", ";
+		this->Check("the three towns of the file are there", w().Towns().size() == 3 && names.find("Northwood") != std::string::npos && names.find("Westley") != std::string::npos, names);
+	});
+	see("153-flat");
+}
+
 /** Pictures of the land itself, to judge its light and colours. */
 void Playthrough::LookAround()
 {
@@ -1012,6 +1072,25 @@ void Playthrough::LookAround()
 		const Town *best = nullptr;
 		for (const auto &[id, t] : w().Towns()) if (best == nullptr || t.population > best->population) best = &t;
 		return this->Ground(best->centre);
+	};
+	/* The place with the most trees, and the industry with the most buildings close together. */
+	auto forest = [this, w] {
+		Vec2 best;
+		size_t most = 0;
+		for (int z = 1; z < w().Ground().ChunksZ() - 1; z++) {
+			for (int x = 1; x < w().Ground().ChunksX() - 1; x++) {
+				if (const size_t n = w().ViewGround(x, z, x + 1, z + 1).TreesIn(x, z).size(); n > most) {
+					most = n;
+					best = Vec2{x + 0.5, z + 0.5} * TileKey{0}.Size();
+				}
+			}
+		}
+		return this->Ground(best);
+	};
+	auto works = [this, w](IndustryKind kind) {
+		const Industry *best = nullptr;
+		for (const Industry &i : w().Industries()) if (i.kind == kind || best == nullptr) best = &i;
+		return this->Ground(best->pos);
 	};
 	auto farm = [this, w] {
 		const Vec2 middle{w().Ground().SizeX() / 2, w().Ground().SizeZ() / 2};
@@ -1036,6 +1115,28 @@ void Playthrough::LookAround()
 		this->Wait(1.5);
 		this->Shot(std::string("140-") + name);
 	}
+	auto measure = [this](const std::string &name) {
+		this->Wait(1);
+		this->Do([this] { this->frames = 0; });
+		this->steps.push_back([this, name](Input &) {
+			this->frames++;
+			if (this->time < 1.5) return false;
+			const double ms = this->time * 1000 / this->frames;
+			this->Check(name + " runs at 30 frames per second or more", ms < 33.4, Number(ms) + " ms for each frame");
+			return true;
+		});
+		this->Shot("141-" + name);
+	};
+	for (const auto &[name, distance, pitch] : std::initializer_list<std::tuple<const char *, double, double>>{{"forest-close", 40, 0.2}, {"forest", 150, 0.4}, {"forest-far", 600, 0.4}}) {
+		this->Look(forest, 0.6, pitch, distance);
+		measure(name);
+	}
+	for (const auto &[name, kind] : std::initializer_list<std::pair<const char *, IndustryKind>>{{"refinery", IndustryKind::OilRefinery}, {"steel-mill", IndustryKind::SteelMill}, {"power-station", IndustryKind::PowerStation}, {"farm-yard", IndustryKind::Farm}, {"coal-mine", IndustryKind::CoalMine}, {"sawmill", IndustryKind::Sawmill}}) {
+		this->Look([works, kind] { return works(kind); }, 0.6, 0.4, 130);
+		measure(name);
+	}
+	this->Look([works] { return works(IndustryKind::SteelMill); }, 0.6, 0.35, 420);
+	measure("industry-middle");
 }
 
 void Playthrough::Houses()
@@ -1341,6 +1442,47 @@ void Playthrough::Rails()
 	this->Key(SPACE);
 	click('0', at(530, 0));
 	this->Do([this, w] { this->Check("a signal is removed with a click", w().Signals().size() == 1 && w().Sections().size() == 4, this->game.GetMessage()); });
+	/* Where to stop at a platform, an order with a condition, and service when a train gets less reliable. */
+	auto vehicle = [this, w]() -> const Train & { return *this->Followed(); };
+	this->Key('1');
+	this->Wait(0.2);
+	this->ClickButton("Order 1");
+	this->Wait(0.1);
+	this->ClickButton("In the middle");
+	this->Wait(0.2);
+	this->Do([this, vehicle] { this->Check("a train can stop at the end of a platform", vehicle().orders.at(0).stop != StopPlace::Middle, this->game.GetMessage()); });
+	this->ClickButton("Condition");
+	this->Wait(0.2);
+	this->ClickButton("Condition of the order");
+	this->Wait(0.2);
+	this->ClickButton("at least");
+	this->Wait(0.2);
+	this->Shot("75-condition");
+	this->Do([this, vehicle] {
+		const Order &o = vehicle().orders.back();
+		this->Check("an order gets a condition", vehicle().orders.size() == 3 && o.kind == OrderKind::Conditional && o.condition == OrderCondition::Reliability && o.comparator != OrderComparator::MoreOrEqual, this->game.GetMessage());
+	});
+	this->ClickButton("Details");
+	this->Wait(0.2);
+	this->ClickButton("By its reliability");
+	this->Wait(0.2);
+	this->Shot("76-service");
+	this->Do([this, vehicle] {
+		this->Check("a train gets its service by reliability", vehicle().life.service_percent != 0, this->game.GetMessage());
+		this->arrivals_before = 0;
+		for (const auto &[id, f] : this->game.GetWorld().Facilities()) this->arrivals_before += f.arrivals;
+	});
+	this->Key(SPACE);
+	this->WaitUntil([this, w] {
+		uint64_t arrivals = 0;
+		for (const auto &[id, f] : w().Facilities()) arrivals += f.arrivals;
+		return arrivals >= this->arrivals_before + 2;
+	}, 40);
+	this->Do([this, w] {
+		uint64_t arrivals = 0;
+		for (const auto &[id, f] : w().Facilities()) arrivals += f.arrivals;
+		this->Check("the trains go on with these orders", arrivals >= this->arrivals_before + 2);
+	});
 }
 
 void Playthrough::Draw()

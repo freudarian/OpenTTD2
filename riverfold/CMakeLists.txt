@@ -204,7 +204,6 @@ if(RIVERFOLD_APP AND WIN32)
         src/app/windows.cpp
         src/app/online.cpp
         src/app/ui.h
-        src/app/building_meshes.cpp
         src/app/scenery.cpp
         src/app/tiles.cpp
         src/app/tiles.h

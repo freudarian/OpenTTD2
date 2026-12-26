@@ -8,6 +8,7 @@
 /** @file meshes.cpp Implementation of the triangle builders. */
 
 #include "mesh_tools.h"
+#include "art/trees.h"
 
 namespace rf {
 
@@ -569,28 +570,28 @@ static Colour GroundColour(const GroundView &view, Vec2 p, double height, double
 	return c;
 }
 
-/** A tree for the distance, with the size and colours of the real ones. */
-static void AddCrown(MeshData &mesh, const Tree &tree, double ground, int detail, double scale)
+/** Tree for the distance. All of them are made once, and any thread can use them. */
+static const MeshData &FarTree(int kind, int shape, bool snow)
 {
-	const double s = tree.size * scale;
-	const Vec3 at{tree.pos.x, ground, tree.pos.z};
-	const uint32_t seed = static_cast<uint32_t>(tree.pos.x * 7 + tree.pos.z * 131) % 64;
-	const float light = 1.25f + 0.4f * static_cast<float>(Hash01(seed, 3));
-	switch (tree.kind) {
-		case 0: AddLeaves(mesh, at + Vec3{0, 4.4 * s, 0}, {2.1 * s, 2.5 * s, 2.1 * s}, Colour{0.18f, 0.22f, 0.085f} * light, seed, detail); break;
-		case 1: AddLeaves(mesh, at + Vec3{0, 5.9 * s, 0}, {3.3 * s, 3.2 * s, 3.3 * s}, Colour{0.09f, 0.13f, 0.03f} * light, seed, detail); break;
-		case 3: case 4:
-			AddCylinder(mesh, at + Vec3{0, 1.6 * s, 0}, at + Vec3{0, 10.5 * s, 0}, (tree.kind == 3 ? 1.9 : 2.4) * s, 0.05, 5, Colour{0.030f, 0.065f, 0.032f} * light, false);
-			break;
-		case 5: AddLeaves(mesh, at + Vec3{0, 8.2 * s, 0}, {2.3 * s, 0.9 * s, 2.3 * s}, Colour{0.09f, 0.16f, 0.035f} * light, seed, detail); break;
-		case 6: AddLeaves(mesh, at + Vec3{0, 7.2 * s, 0}, {3.4 * s, 3.4 * s, 3.4 * s}, Colour{0.035f, 0.095f, 0.022f} * light, seed, detail); break;
-		case 7: AddCylinder(mesh, at, at + Vec3{0, 4.2 * s, 0}, 0.35 * s, 0.3 * s, 5, Colour{0.07f, 0.14f, 0.045f} * light, false); break;
-		case 8: AddLeaves(mesh, at + Vec3{0, 3.4 * s, 0}, {2.0 * s, 1.7 * s, 2.0 * s}, Colour{0.08f, 0.16f, 0.03f} * light, seed, detail); break;
-		case 9: AddLeaves(mesh, at + Vec3{0, 7.0 * s, 0}, {2.2 * s, 2.6 * s, 2.2 * s}, Colour{0.07f, 0.135f, 0.035f} * light, seed, detail); break;
-		case 10: AddCylinder(mesh, at, at + Vec3{0, 7.6 * s, 0}, 0.35 * s, 0.35 * s, 5, Colour{0.76f, 0.35f, 0.33f} * light, true); break;
-		case 11: AddLeaves(mesh, at + Vec3{0, 6.6 * s, 0}, {2.0 * s, 2.0 * s, 0.6 * s}, Colour{0.75f, 0.20f, 0.15f} * light, seed, detail); break;
-		case 12: AddLeaves(mesh, at + Vec3{0, 5.3 * s, 0}, {2.1 * s, 1.8 * s, 2.1 * s}, Colour{0.75f, 0.36f, 0.50f} * light, seed, detail); break;
-		default: AddLeaves(mesh, at + Vec3{0, 7.0 * s, 0}, {1.3 * s, 6.0 * s, 1.3 * s}, Colour{0.09f, 0.137f, 0.037f} * light, seed, detail); break;
+	static const std::vector<MeshData> all = [] {
+		std::vector<MeshData> made;
+		for (int k = 0; k < TREE_KINDS; k++) {
+			for (int s = 0; s < art::TREE_SHAPES * 2; s++) made.push_back(FlattenModel(art::BuildTree(k, s / 2, art::Detail::Far, s % 2 == 1)));
+		}
+		return made;
+	}();
+	return all[static_cast<size_t>((kind * art::TREE_SHAPES + shape) * 2 + (snow ? 1 : 0))];
+}
+
+/** Put a smaller or larger copy of a mesh somewhere. */
+static void AppendScaled(MeshData &to, const MeshData &mesh, const Frame &f, double scale)
+{
+	const uint32_t first = static_cast<uint32_t>(to.vertices.size());
+	const float s = static_cast<float>(scale);
+	to.Append(mesh, f);
+	const float at[] = {static_cast<float>(f.origin.x), static_cast<float>(f.origin.y), static_cast<float>(f.origin.z)};
+	for (size_t i = first; i < to.vertices.size(); i++) {
+		for (int k = 0; k < 3; k++) to.vertices[i].pos[k] = at[k] + (to.vertices[i].pos[k] - at[k]) * s;
 	}
 }
 
@@ -694,17 +695,21 @@ TileModel BuildTile(const GroundView &view, TileKey key)
 
 	if (key.level <= 2 && land.Plan() != nullptr) AddFences(model.crowns, view, key);
 	if (key.level > 3) return model;
+	const bool arctic = land.Plan() != nullptr && land.GetClimate() == Climate::Arctic;
 	for (int bz = key.z * step; bz < (key.z + 1) * step; bz++) {
 		for (int bx = key.x * step; bx < (key.x + 1) * step; bx++) {
 			uint32_t number = 0;
 			for (const Tree &t : view.TreesIn(bx, bz)) {
 				number++;
 				const double ground = view.HeightAt(t.pos);
+				const double turn = std::abs(t.pos.x * 1.7 + t.pos.z * 2.3);
+				const Frame f = Frame::Upright({t.pos.x, ground, t.pos.z}, std::fmod(turn, 2 * PI));
+				const uint8_t shape = static_cast<uint8_t>(static_cast<int>(turn) % art::TREE_SHAPES);
+				const bool snow = arctic && land.SnowAt(t.pos, ground) > 0.5;
 				if (key.level <= 1) {
-					const double turn = t.pos.x * 1.7 + t.pos.z * 2.3;
-					model.trees.push_back({Frame::Upright({t.pos.x, ground, t.pos.z}, std::fmod(turn, 2 * PI)), t.size, t.kind, static_cast<uint8_t>(static_cast<int>(std::abs(turn)) % TREE_VARIANTS)});
+					model.trees.push_back({f, t.size, t.kind, shape, snow});
 				} else if (key.level == 2 || number % 2 == 0) {
-					AddCrown(model.crowns, t, ground, key.level == 2 ? 4 : 3, key.level == 2 ? 1.0 : 1.3);
+					AppendScaled(model.crowns, FarTree(t.kind, shape, snow), f, t.size * (key.level == 2 ? 1.0 : 1.3));
 				}
 			}
 		}
@@ -959,88 +964,6 @@ void AddGabled(BuildingModel &m, double hx, double hz, double eaves, double ridg
 	AddBox(m.roof, f, {-0.14, ridge + 0.08, -hz - over}, {0.14, ridge + 0.28, hz + over}, roof * 0.75f);
 }
 
-BuildingModel BuildBuilding(const Building &b, uint32_t variant)
-{
-	BuildingModel m;
-	const Frame f;
-	/* Along the heading is z in the model. */
-	const double hx = b.half_size.z, hz = b.half_size.x;
-	const float shade = static_cast<float>(0.88 + 0.24 * Hash01(variant, 3));
-	const Colour brick = Mix({0.42f, 0.265f, 0.175f}, {0.50f, 0.38f, 0.27f}, Hash01(variant, 4)) * shade;
-	const Colour copper{0.17f, 0.36f, 0.30f}, tile{0.21f, 0.085f, 0.055f}, slate{0.085f, 0.095f, 0.11f};
-
-	switch (b.kind) {
-		case BuildingKind::House: {
-			AddGabled(m, hx, hz, b.height, b.height + 3.3, brick, Hash01(variant, 5) < 0.6 ? tile : slate);
-			for (double x : {-1.0, 1.0}) {
-				for (double y : {1.75, 4.2}) {
-					for (double z : {-0.62, 0.62}) AddWindow(m, {x * hx, y, z * hz}, {x, 0, 0}, 1.1, 1.35);
-				}
-			}
-			for (double z : {-1.0, 1.0}) {
-				for (double x : {-0.5, 0.5}) AddWindow(m, {x * hx, 4.2, z * hz}, {0, 0, z}, 0.95, 1.3);
-				AddWindow(m, {0, 6.6, z * hz}, {0, 0, z}, 0.7, 0.9);
-			}
-			const double door = Hash01(variant, 6) < 0.5 ? 1 : -1;
-			AddBox(m.walls, f, {std::min(door * hx, door * (hx + 0.08)), 0.1, -0.5}, {std::max(door * hx, door * (hx + 0.08)), 2.3, 0.5}, Mix({0.03f, 0.09f, 0.10f}, {0.20f, 0.03f, 0.02f}, Hash01(variant, 7)));
-			AddBox(m.walls, f, {-0.35, b.height + 1.5, hz * 0.55}, {0.35, b.height + 4.5, hz * 0.55 + 0.7}, brick * 0.8f);
-			break;
-		}
-
-		case BuildingKind::Mill: {
-			const Colour mill = Colour{0.40f, 0.235f, 0.155f};
-			AddGabled(m, hx, hz, b.height, b.height + 6, mill, copper);
-			for (int floor = 0; floor < 4; floor++) {
-				const double y = 2.6 + floor * 3.9;
-				for (int i = 0; i < 8; i++) {
-					for (double x : {-1.0, 1.0}) AddWindow(m, {x * hx, y, -hz + hz * 2 * (i + 0.5) / 8}, {x, 0, 0}, 1.5, 2.1);
-				}
-				for (int i = 0; i < 4; i++) {
-					for (double z : {-1.0, 1.0}) AddWindow(m, {-hx + hx * 2 * (i + 0.5) / 4, y, z * hz}, {0, 0, z}, 1.4, 2.1);
-				}
-				AddBox(m.walls, f, {-hx - 0.12, y + 1.75, -hz - 0.12}, {hx + 0.12, y + 2.0, hz + 0.12}, mill * 0.8f);
-			}
-			/* Hoist house on the ridge, and a tall chimney. */
-			AddBox(m.walls, f, {-2.2, b.height + 2, -3}, {2.2, b.height + 8.2, 3}, mill * 1.05f);
-			AddBox(m.roof, f, {-2.6, b.height + 8.2, -3.4}, {2.6, b.height + 8.6, 3.4}, copper);
-			AddWindow(m, {2.2, b.height + 6.6, 0}, {1, 0, 0}, 1.4, 1.6);
-			AddWindow(m, {-2.2, b.height + 6.6, 0}, {-1, 0, 0}, 1.4, 1.6);
-			AddBox(m.walls, f, {hx - 3.2, -1.5, hz - 0.2}, {hx, 5, hz + 3.6}, mill * 0.85f);
-			AddCylinder(m.walls, {hx - 1.6, 5, hz + 1.7}, {hx - 1.6, 33, hz + 1.7}, 1.35, 0.85, 20, mill * 0.9f);
-			AddCylinder(m.walls, {hx - 1.6, 31.6, hz + 1.7}, {hx - 1.6, 32.4, hz + 1.7}, 1.15, 1.15, 20, mill * 0.65f);
-			break;
-		}
-
-		case BuildingKind::Warehouse:
-			AddGabled(m, hx, hz, b.height, b.height + 4.2, Colour{0.36f, 0.20f, 0.135f}, slate);
-			for (int i = 0; i < 5; i++) {
-				const double z = -hz + hz * 2 * (i + 0.5) / 5;
-				for (double x : {-1.0, 1.0}) {
-					if (i % 2 == 0) {
-						AddWindow(m, {x * hx, 5.6, z}, {x, 0, 0}, 1.8, 1.7);
-					} else {
-						AddBox(m.walls, f, {std::min(x * hx, x * (hx + 0.1)), 0, z - 1.5}, {std::max(x * hx, x * (hx + 0.1)), 3.6, z + 1.5}, {0.03f, 0.085f, 0.075f});
-					}
-				}
-			}
-			break;
-
-		case BuildingKind::Barn:
-			AddGabled(m, hx, hz, b.height, b.height + 4.8, {0.15f, 0.085f, 0.05f}, tile);
-			for (double z : {-1.0, 1.0}) AddBox(m.walls, f, {-2.1, 0, std::min(z * hz, z * (hz + 0.1))}, {2.1, 4.4, std::max(z * hz, z * (hz + 0.1))}, {0.07f, 0.04f, 0.025f});
-			break;
-
-		case BuildingKind::Silo:
-			AddCylinder(m.roof, {0, -1.5, 0}, {0, b.height, 0}, 3.3, 3.3, 28, {0.50f, 0.52f, 0.52f}, false);
-			for (int i = 1; i < 8; i++) AddCylinder(m.roof, {0, b.height * i / 8, 0}, {0, b.height * i / 8 + 0.14, 0}, 3.37, 3.37, 28, {0.34f, 0.35f, 0.35f}, true);
-			AddCylinder(m.roof, {0, b.height, 0}, {0, b.height + 2.1, 0}, 3.45, 0.35, 28, {0.42f, 0.44f, 0.44f});
-			break;
-
-		default: AddIndustryBuilding(m, b, variant); break;
-	}
-	return m;
-}
-
 void AddLeaves(MeshData &mesh, Vec3 centre, Vec3 size, Colour colour, uint32_t seed, int detail)
 {
 	const int rings = detail, sides = detail * 2;
@@ -1065,147 +988,6 @@ void AddLeaves(MeshData &mesh, Vec3 centre, Vec3 size, Colour colour, uint32_t s
 			mesh.AddTriangle(v, v + sides + 2, v + sides + 1);
 		}
 	}
-}
-
-MeshData BuildTree(int kind, int variant)
-{
-	MeshData m;
-	const uint32_t seed = static_cast<uint32_t>(kind * 10 + variant + 1);
-	const Colour bark{0.095f, 0.068f, 0.045f};
-	auto random = [seed, i = 0u]() mutable { return Hash01(seed * 131, i++); };
-
-	if (kind == 0) {
-		/* Pollarded willow: a thick short trunk with a round head. */
-		const Colour leaf = Mix({0.165f, 0.215f, 0.075f}, {0.20f, 0.225f, 0.10f}, random());
-		AddCylinder(m, {0, -0.6, 0}, {0.1, 2.7, 0}, 0.48, 0.42, 10, bark, false);
-		AddLeaves(m, {0.1, 2.7, 0}, {0.7, 0.5, 0.7}, bark, seed, 6);
-		for (int i = 0; i < 7; i++) {
-			const double a = 2 * PI * (i + random() * 0.5) / 7;
-			AddLeaves(m, {std::cos(a) * 1.15, 4.2 + random() * 0.8, std::sin(a) * 1.15}, {1.15, 1.7 + random() * 0.5, 1.15}, leaf, seed + i, 7);
-		}
-		AddLeaves(m, {0, 5.3, 0}, {1.4, 1.5, 1.4}, leaf, seed + 9, 8);
-	} else if (kind == 1) {
-		/* Broadleaf tree with a wide crown. */
-		const Colour leaf = Mix({0.065f, 0.115f, 0.026f}, {0.125f, 0.145f, 0.035f}, random());
-		AddCylinder(m, {0, -0.6, 0}, {0, 4.5, 0}, 0.34, 0.2, 8, bark, false);
-		for (int i = 0; i < 6; i++) {
-			const double a = 2 * PI * (i + random() * 0.6) / 6;
-			const double r = 1.5 + random() * 0.6;
-			AddLeaves(m, {std::cos(a) * r, 5 + random() * 1.6, std::sin(a) * r}, {1.9, 1.6 + random() * 0.4, 1.9}, leaf * static_cast<float>(0.88 + random() * 0.24), seed + i, 7);
-		}
-		AddLeaves(m, {0.2, 7.4, 0}, {2.1, 2.0, 2.1}, leaf * 1.08f, seed + 8, 8);
-	} else if (kind == 3 || kind == 4) {
-		/* Pine with some bare trunk, and spruce with branches to the ground. */
-		const bool pine = kind == 3;
-		const Colour needles = Mix({0.026f, 0.058f, 0.028f}, {0.045f, 0.080f, 0.040f}, random());
-		AddCylinder(m, {0, -0.6, 0}, {0, 9.5, 0}, 0.26, 0.05, 8, bark, false);
-		const int rings = pine ? 5 : 7;
-		const double low = pine ? 3.2 : 0.9, reach = pine ? 2.0 : 2.5;
-		for (int i = 0; i < rings; i++) {
-			const double part = static_cast<double>(i) / rings, y = low + (10.2 - low) * part, r = reach * (1 - part * 0.82) * (0.92 + random() * 0.16);
-			AddCylinder(m, {0, y, 0}, {(random() - 0.5) * 0.15, y + (10.6 - low) / rings * 1.55, (random() - 0.5) * 0.15}, r, 0.06, 9, needles * static_cast<float>(0.85 + random() * 0.3), true);
-		}
-	} else if (kind == 5) {
-		/* Palm with a slightly bent trunk. */
-		const Colour leaf = Mix({0.075f, 0.140f, 0.028f}, {0.120f, 0.170f, 0.045f}, random());
-		const double lean = 0.5 + random();
-		Vec3 last{0, -0.5, 0};
-		for (int i = 1; i <= 5; i++) {
-			const double t = i / 5.0;
-			const Vec3 next{lean * t * t, 8.2 * t, 0};
-			AddCylinder(m, last, next, 0.26 - 0.10 * (t - 0.2), 0.25 - 0.10 * t, 7, Colour{0.20f, 0.15f, 0.10f}, false);
-			last = next;
-		}
-		for (int i = 0; i < 11; i++) {
-			const double a = 2 * PI * (i + random() * 0.4) / 11, rise = 0.5 + random() * 0.6;
-			const Vec3 way{std::cos(a), 0, std::sin(a)}, across{-way.z, 0, way.x};
-			Vec3 from = last;
-			for (int k = 1; k <= 4; k++) {
-				const double t = k / 4.0, w0 = 0.42 * std::sin(PI * (t - 0.25) * 0.8 + 0.4), w1 = k == 4 ? 0.03 : 0.42 * std::sin(PI * t * 0.8 + 0.4);
-				const Vec3 to = last + way * (3.2 * t) + Vec3{0, rise * std::sin(t * 2.2) * 1.1 - 2.1 * t * t, 0};
-				for (double side : {-1.0, 1.0}) {
-					const Vec3 droop{0, -0.16, 0};
-					m.AddQuad(from, to, to + across * (side * w1) + droop, from + across * (side * w0) + droop, Normalise(Vec3{0, 1, 0} + across * (side * 0.4)), leaf);
-				}
-				from = to;
-			}
-		}
-	} else if (kind == 6 || kind == 9) {
-		/* Tall trees of the rainforest, and slim rubber trees with a light trunk. */
-		const bool rubber = kind == 9;
-		const Colour leaf = rubber ? Mix({0.060f, 0.120f, 0.030f}, {0.090f, 0.150f, 0.040f}, random()) : Mix({0.022f, 0.075f, 0.018f}, {0.050f, 0.115f, 0.028f}, random());
-		AddCylinder(m, {0, -0.6, 0}, {0, 6.5, 0}, rubber ? 0.2 : 0.42, rubber ? 0.13 : 0.24, 8, rubber ? Colour{0.26f, 0.23f, 0.19f} : bark, false);
-		if (rubber) AddCylinder(m, {0.15, 1.1, 0}, {0.15, 1.35, 0}, 0.12, 0.14, 7, {0.5f, 0.48f, 0.42f});
-		const double wide = rubber ? 1.1 : 2.1;
-		for (int i = 0; i < (rubber ? 4 : 7); i++) {
-			const double a = 2 * PI * (i + random() * 0.7) / (rubber ? 4 : 7);
-			AddLeaves(m, {std::cos(a) * wide, 6.3 + random() * 1.8, std::sin(a) * wide}, {wide * 0.95, 1.2 + random() * 0.4, wide * 0.95}, leaf * static_cast<float>(0.8 + random() * 0.4), seed + i, 7);
-		}
-		AddLeaves(m, {0, 8.6, 0}, {wide, 1.4, wide}, leaf * 1.15f, seed + 9, 8);
-	} else if (kind == 7) {
-		/* Cactus with two or three arms. */
-		const Colour green = Mix({0.055f, 0.120f, 0.040f}, {0.095f, 0.150f, 0.060f}, random());
-		AddCylinder(m, {0, -0.4, 0}, {0, 4.4, 0}, 0.36, 0.30, 11, green, true);
-		AddLeaves(m, {0, 4.4, 0}, {0.3, 0.3, 0.3}, green, seed, 6);
-		for (int i = 0; i < 2 + variant % 2; i++) {
-			const double a = 2.4 * i + random(), y = 1.3 + random() * 1.1, tall = 1.1 + random() * 0.9;
-			const Vec3 elbow{std::cos(a) * 1.0, y + 0.15, std::sin(a) * 1.0};
-			AddCylinder(m, {0, y, 0}, elbow, 0.2, 0.2, 9, green, true);
-			AddCylinder(m, elbow, elbow + Vec3{0, tall, 0}, 0.21, 0.17, 9, green, true);
-			AddLeaves(m, elbow + Vec3{0, tall, 0}, {0.17, 0.2, 0.17}, green, seed + i, 5);
-			AddLeaves(m, elbow, {0.22, 0.22, 0.22}, green, seed + i, 5);
-		}
-	} else if (kind == 8) {
-		/* Low fruit tree. */
-		const Colour leaf = Mix({0.060f, 0.130f, 0.022f}, {0.090f, 0.165f, 0.035f}, random());
-		AddCylinder(m, {0, -0.4, 0}, {0, 2.4, 0}, 0.18, 0.13, 7, bark, false);
-		for (int i = 0; i < 5; i++) {
-			const double a = 2 * PI * (i + random() * 0.5) / 5;
-			AddLeaves(m, {std::cos(a) * 0.95, 3.1 + random() * 0.6, std::sin(a) * 0.95}, {1.1, 1.0, 1.1}, leaf * static_cast<float>(0.88 + random() * 0.24), seed + i, 7);
-		}
-		for (int i = 0; i < 16; i++) {
-			const double a = random() * 2 * PI, y = 2.6 + random() * 1.5;
-			AddLeaves(m, {std::cos(a) * 1.95, y, std::sin(a) * 1.95}, {0.13, 0.13, 0.13}, {0.62f, 0.24f, 0.03f}, seed + i, 3);
-		}
-	} else if (kind == 10) {
-		/* Sugar stick: a striped cane with a hook. */
-		Vec3 last{0, -0.4, 0};
-		for (int i = 0; i < 16; i++) {
-			const double bend = std::max(0, i - 10) * 0.55;
-			const Vec3 next = i < 11 ? Vec3{0, (i + 1) * 0.62, 0} : Vec3{1.1 - 1.1 * std::cos(bend), 6.8 + 1.1 * std::sin(bend), 0};
-			AddCylinder(m, last, next, 0.3, 0.3, 10, i % 2 == 0 ? Colour{0.75f, 0.05f, 0.05f} : Colour{0.80f, 0.78f, 0.72f}, true);
-			last = next;
-		}
-	} else if (kind == 11) {
-		/* Lollipop with rings. */
-		static constexpr Colour SWEET[] = {{0.75f, 0.08f, 0.12f}, {0.85f, 0.45f, 0.05f}, {0.10f, 0.45f, 0.65f}};
-		AddCylinder(m, {0, -0.4, 0}, {0, 5, 0}, 0.14, 0.14, 8, {0.78f, 0.76f, 0.70f}, true);
-		for (int i = 0; i < 4; i++) AddCylinder(m, {0, 6.6, -0.32 - i * 0.05}, {0, 6.6, 0.32 + i * 0.05}, 2.0 - i * 0.5, 2.0 - i * 0.5, 22, i % 2 == 0 ? SWEET[variant % 3] : Colour{0.80f, 0.78f, 0.72f}, true);
-	} else if (kind == 12) {
-		/* Candyfloss on a paper cone. */
-		const Colour floss = Mix({0.80f, 0.32f, 0.45f}, {0.40f, 0.55f, 0.80f}, variant == 1 ? 1 : 0);
-		AddCylinder(m, {0, -0.4, 0}, {0, 3.6, 0}, 0.1, 0.5, 9, {0.78f, 0.74f, 0.62f}, true);
-		for (int i = 0; i < 6; i++) {
-			const double a = 2 * PI * i / 6;
-			AddLeaves(m, {std::cos(a) * 1.0, 4.6 + random() * 1.4, std::sin(a) * 1.0}, {1.35, 1.2, 1.35}, floss * static_cast<float>(0.92 + random() * 0.16), seed + i, 8);
-		}
-		AddLeaves(m, {0, 6.4, 0}, {1.4, 1.2, 1.4}, floss, seed + 9, 8);
-	} else {
-		/* Slim poplar. */
-		const Colour leaf = Mix({0.075f, 0.125f, 0.030f}, {0.105f, 0.150f, 0.045f}, random());
-		AddCylinder(m, {0, -0.6, 0}, {0, 4, 0}, 0.25, 0.16, 8, bark, false);
-		for (int i = 0; i < 4; i++) {
-			AddLeaves(m, {(random() - 0.5) * 0.5, 3.6 + i * 2.6, (random() - 0.5) * 0.5}, {1.35 - i * 0.17, 2.4, 1.35 - i * 0.17}, leaf, seed + i, 8);
-		}
-	}
-	if (kind < 10) {
-		for (MeshData::Vertex &v : m.vertices) {
-			uint32_t bright = v.colour & 0xFF000000;
-			for (int shift : {0, 8, 16}) bright |= std::min(255u, (v.colour >> shift & 255) * 3 / 2) << shift;
-			v.colour = bright;
-		}
-	}
-	return m;
 }
 
 MeshData BuildMarker()

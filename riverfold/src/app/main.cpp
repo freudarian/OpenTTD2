@@ -135,7 +135,7 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR command_line, int sh
 	wi::initializer::WaitForInitializationsToFinish();
 
 	bool failed = false;
-	const bool on_new_map = !testing || part == "towns" || part == "houses" || part == "look" || part == "buses" || part == "windows" || part == "crossing" || part == "host" || part == "guest" || part == "size";
+	const bool on_new_map = !testing || part == "towns" || part == "houses" || part == "look" || part == "options" || part == "buses" || part == "windows" || part == "crossing" || part == "host" || part == "guest" || part == "size";
 	const rf::MapSize size = !testing ? rf::MapSize{rf::DEFAULT_MAP_SIZE, rf::DEFAULT_MAP_SIZE} : on_new_map ? rf::MapSize{4, 4} : rf::MapSize{};
 	rf::Game game(testing ? report_folder / "saves" : SaveFolder() / "Riverfold", size, on_new_map);
 	game.init(_application.canvas);
