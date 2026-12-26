@@ -5,10 +5,10 @@
  * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
  */
 
-/** @file world.h The simulated world and the commands that change it. */
 /** @file town.cpp Implementation of towns: numbers, opinions, actions and the passing of time. */
 
 #include "town.h"
+#include "road_vehicle.h"
 #include "town_builder.h"
 #include "world.h"
 
@@ -121,16 +121,21 @@ void World::CountHouse(const House &house, int change)
 	this->UpdateTownZones(town);
 }
 
-bool IsServed(const Facility &station)
+bool IsServed(const World &world, FacilityID id)
 {
-	return station.kind == FacilityKind::Station && std::any_of(station.cargo.begin(), station.cargo.end(), [](const StationCargo &c) { return c.rated && c.since_pickup <= 20; });
+	const Facility &station = world.Facilities().at(id);
+	if (!station.IsStation()) return false;
+	/* Bringing something counts as much as taking something away. */
+	const std::optional<uint64_t> unloaded = world.LastUnloaded(id);
+	if (unloaded.has_value() && world.TickCount() - *unloaded <= 20 * scale::CARGO_AGING_TICKS) return true;
+	return std::any_of(station.cargo.begin(), station.cargo.end(), [](const StationCargo &c) { return c.rated && c.since_pickup <= 20; });
 }
 
 std::vector<FacilityID> World::StationsOf(const Town &town) const
 {
 	std::vector<FacilityID> stations;
 	for (const auto &[id, f] : this->facilities) {
-		if (f.kind == FacilityKind::Station && Distance(f.pos, town.centre) < town.Radius()) stations.push_back(id);
+		if (f.IsStation() && Distance(f.pos, town.centre) < town.Radius()) stations.push_back(id);
 	}
 	return stations;
 }
@@ -142,7 +147,7 @@ void World::UpdateGrowthRate(Town &town)
 		{320, 420, 300, 220, 160, 100}, // Without service there is a handicap in UpdateGrowth().
 	};
 	size_t served = 0;
-	for (FacilityID id : this->StationsOf(town)) served += IsServed(this->facilities.at(id));
+	for (FacilityID id : this->StationsOf(town)) served += IsServed(*this, id);
 	uint32_t rate = RATES[town.fund_months != 0 ? 0 : 1][std::min<size_t>(served, 5)] >> 1;
 	if (town.city) rate /= 2;
 	const uint32_t before = town.growth_rate;
@@ -155,7 +160,7 @@ void World::UpdateGrowth(Town &town)
 	this->UpdateGrowthRate(town);
 	town.growing = town.fund_months != 0;
 	if (town.growing) return;
-	for (FacilityID id : this->StationsOf(town)) town.growing |= IsServed(this->facilities.at(id));
+	for (FacilityID id : this->StationsOf(town)) town.growing |= IsServed(*this, id);
 	/* A town without service still grows a little. */
 	if (!town.growing) town.growing = this->Random() % 12 == 0;
 }
@@ -173,10 +178,10 @@ void World::ChangeRating(Town &town, CompanyID company, int change, int limit)
 	town.have_ratings |= static_cast<uint8_t>(1u << (company - 1u));
 }
 
-TownID TownNear(const World &world, Vec2 pos)
+TownID TownNear(const World &world, Vec2 pos, double reach)
 {
 	TownID best = INVALID_ID;
-	double closest = rules::TOWN_DISTANCE;
+	double closest = reach;
 	for (const auto &[id, town] : world.Towns()) {
 		const Vec2 rel = pos - town.centre;
 		const double distance = std::abs(rel.x) + std::abs(rel.z);
@@ -375,10 +380,11 @@ CommandResult World::Run(const DemolishRoad &command, CompanyID company)
 		edit.town = town->first;
 		edit.rating_change = std::min(0, std::max(now + change, bridge ? rating::BRIDGE_MINIMUM : rating::ROAD_MINIMUM) - now);
 	}
-	const Money cost = this->mode == GameMode::Creative ? 0 : static_cast<Money>(std::llround(road->Length() * rules::ROAD_DEMOLITION_PER_METRE));
+	const Money cost = this->mode == GameMode::Creative ? 0 : this->Inflated(static_cast<Money>(std::llround(road->Length() * rules::ROAD_DEMOLITION_PER_METRE)));
 	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
 	edit.cost = cost;
 	edit.removed_roads.emplace(command.road, *road);
+	if (std::string problem = this->RoadInUse(edit.removed_roads, {}); !problem.empty()) return {std::move(problem)};
 	this->Commit(std::move(edit));
 	return {{}, cost};
 }
@@ -393,7 +399,7 @@ CommandResult World::Run(const DemolishHouse &command, CompanyID company)
 	if (spec.special == HouseSpec::Special::Statue) return {"A statue of a company is protected."};
 	const int now = town.Rating(company);
 	if (spec.rating_loss > now) return {TalkRefused(town)};
-	const Money cost = this->mode == GameMode::Creative ? 0 : (rules::HOUSE_REMOVAL_PRICE * spec.removal_cost >> 8) * scale::PRICE_LEVEL;
+	const Money cost = this->mode == GameMode::Creative ? 0 : this->Inflated((rules::HOUSE_REMOVAL_PRICE * spec.removal_cost >> 8) * scale::PRICE_LEVEL);
 	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
 	Edit edit;
 	edit.company = company;
@@ -443,14 +449,14 @@ std::string CheckTownAction(const World &world, TownID id, TownAction action, Co
 			break;
 		default: break;
 	}
-	if (!world.CanPay(company, TownActionPrice(action))) return "There is not enough money for this.";
+	if (!world.CanPay(company, world.Inflated(TownActionPrice(action)))) return "There is not enough money for this.";
 	return {};
 }
 
 void World::BoostRatings(const Town &town, CompanyID company, int amount, int tiles)
 {
 	for (auto &[id, f] : this->facilities) {
-		if (f.owner != company || f.kind != FacilityKind::Station) continue;
+		if (f.owner != company || !f.IsStation()) continue;
 		if (std::abs(f.pos.x - town.centre.x) + std::abs(f.pos.z - town.centre.z) > tiles * scale::METRES_PER_TILE) continue;
 		for (StationCargo &c : f.cargo) {
 			if (c.rated) c.rating = static_cast<uint8_t>(std::clamp(c.rating + amount, 0, 255));
@@ -462,7 +468,7 @@ CommandResult World::Run(const DoTownAction &command, CompanyID company)
 {
 	if (std::string error = CheckTownAction(*this, command.town, command.action, company); !error.empty()) return {std::move(error)};
 	Town &town = this->towns.at(command.town);
-	const Money cost = this->mode == GameMode::Creative ? 0 : TownActionPrice(command.action);
+	const Money cost = this->mode == GameMode::Creative ? 0 : this->Inflated(TownActionPrice(command.action));
 	std::string message;
 	switch (command.action) {
 		case TownAction::AdvertiseSmall: this->BoostRatings(town, company, 0x40, 10); break;
@@ -527,7 +533,7 @@ CommandResult World::Run(const BuildTown &command, CompanyID company)
 {
 	const TownSeed &seed = command.seed;
 	if (seed.name.empty() || seed.size < 1 || seed.size > 35 || seed.layout >= TownLayout::End) return {"This town is not possible."};
-	const Money cost = this->mode == GameMode::Creative ? 0 : FoundTownPrice(seed.size, seed.city);
+	const Money cost = this->mode == GameMode::Creative ? 0 : this->Inflated(FoundTownPrice(seed.size, seed.city));
 	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
 	const double edge = rules::TOWN_EDGE_DISTANCE;
 	if (!(seed.centre.x >= edge && seed.centre.z >= edge && seed.centre.x <= this->terrain.SizeX() - edge && seed.centre.z <= this->terrain.SizeZ() - edge)) return {"This is too close to the edge of the map."};
@@ -634,19 +640,70 @@ std::vector<TownSeed> PlaceTowns(const World &world)
 	return seeds;
 }
 
+/* ---- Stations and companies. ---- */
+
+void World::AddFacility(FacilityID id, const Facility &facility)
+{
+	Facility &f = this->facilities.emplace(id, facility).first->second;
+	if (f.IsOnRoad()) this->road_facilities.emplace(f.road, id);
+	if (f.kind == FacilityKind::RoadDepot) {
+		ForSamplesInBox(this->terrain, f.pos, f.heading, ROAD_DEPOT_HALF_SIZE, [this](int x, int z) {
+			this->ChangeLock(x, z, 1);
+			return true;
+		});
+	}
+}
+
+void World::RemoveFacility(FacilityID id)
+{
+	const Facility &f = this->facilities.at(id);
+	if (f.kind == FacilityKind::RoadDepot) {
+		ForSamplesInBox(this->terrain, f.pos, f.heading, ROAD_DEPOT_HALF_SIZE, [this](int x, int z) {
+			this->ChangeLock(x, z, -1);
+			return true;
+		});
+	}
+	std::erase_if(this->road_facilities, [id](const auto &item) { return item.second == id; });
+	this->facilities.erase(id);
+}
+
+/** Give what towns think of a company, and its rights and statues, to its new owner, or forget them. */
+void World::ForgetCompanyInTowns(CompanyID from, CompanyID to)
+{
+	auto bit = [](CompanyID company) { return company == 0 ? 0u : 1u << (company - 1u); };
+	for (auto &[id, town] : this->towns) {
+		if (to != 0 && (town.have_ratings & bit(from)) != 0) {
+			town.ratings[to - 1u] = (town.have_ratings & bit(to)) != 0 ? std::max(town.ratings[to - 1u], town.ratings[from - 1u]) : town.ratings[from - 1u];
+			town.have_ratings |= static_cast<decltype(town.have_ratings)>(bit(to));
+		}
+		if ((town.statues & bit(from)) != 0) town.statues |= static_cast<decltype(town.statues)>(bit(to));
+		town.statues &= static_cast<decltype(town.statues)>(~bit(from));
+		town.have_ratings &= static_cast<decltype(town.have_ratings)>(~bit(from));
+		town.ratings[from - 1u] = rating::INITIAL;
+		town.unwanted[from - 1u] = 0;
+		if (town.exclusive == from) {
+			town.exclusive = to;
+			if (to == 0) town.exclusive_months = 0;
+		}
+	}
+	for (auto &[id, house] : this->houses) {
+		if (house.owner == from) house.owner = to;
+	}
+}
+
 /* ---- Time. ---- */
 
 void World::MakeTownCargo(Town &town, TownID id, TownSupply &supply, CargoType cargo, uint32_t rate, Vec2 pos)
 {
 	const uint32_t dice = this->Random();
 	const uint32_t people = (rate + 7) / 8;
-	const uint32_t amount = static_cast<uint32_t>(std::popcount(dice & (people >= 32 ? UINT32_MAX : (1u << people) - 1)));
+	uint32_t amount = static_cast<uint32_t>(std::popcount(dice & (people >= 32 ? UINT32_MAX : (1u << people) - 1)));
 	if (amount == 0) return;
+	if (this->IsInRecession()) amount = (amount + 1) / 2;
 	supply.made += amount;
 	std::vector<FacilityID> stations;
 	for (const auto &[station, f] : this->facilities) {
-		if (f.kind != FacilityKind::Station || (town.exclusive != 0 && town.exclusive != f.owner)) continue;
-		if (std::abs(f.pos.x - pos.x) <= rules::HOUSE_CATCHMENT && Distance(f.pos, pos) <= rules::HOUSE_CATCHMENT) stations.push_back(station);
+		if (f.IsStation() && std::abs(f.pos.x - pos.x) <= f.HouseCatchment() && Distance(f.pos, pos) <= f.HouseCatchment()) stations.push_back(station);
 	}
 	if (!stations.empty()) supply.moved += this->MoveCargo(cargo, amount, stations, {SourceKind::Town, id});
 }
@@ -666,7 +723,7 @@ void World::TickHouse(HouseID id)
 		this->revision++;
 		return;
 	}
-	if ((this->tick >> 8 & 3) == (id >> 8 & 3)) {
+	if (this->tick / rules::HOUSE_TICKS % 4 == id / rules::HOUSE_TICKS % 4) {
 		if (spec.population > 0) this->MakeTownCargo(town, house.town, town.passengers, CargoType::Passengers, spec.population, house.pos);
 		if (spec.mail > 0) this->MakeTownCargo(town, house.town, town.mail, CargoType::Mail, spec.mail, house.pos);
 	}
@@ -700,7 +757,7 @@ void World::TickTowns()
 
 	if (this->tick % scale::MONTH != 0) return;
 	for (const auto &[id, road] : this->roads.Roads()) {
-		if (road.owner != 0) this->Book(road.owner, LedgerKind::Maintenance, -static_cast<Money>(road.Length() / 2) * rules::TRACK_UPKEEP);
+		if (road.owner != 0) this->Book(road.owner, LedgerKind::Maintenance, -this->Inflated(static_cast<Money>(road.Length() / 2) * rules::TRACK_UPKEEP));
 	}
 	for (auto &[id, town] : this->towns) {
 		if (town.road_work_months > 0) town.road_work_months--;
@@ -718,7 +775,7 @@ void World::TickTowns()
 		for (FacilityID station : this->StationsOf(town)) {
 			const Facility &f = this->facilities.at(station);
 			int16_t &value = town.ratings[f.owner - 1u];
-			value = static_cast<int16_t>(std::clamp(value + (IsServed(f) ? rating::STATION_UP : rating::STATION_DOWN), rating::MINIMUM, rating::MAXIMUM));
+			value = static_cast<int16_t>(std::clamp(value + (IsServed(*this, station) ? rating::STATION_UP : rating::STATION_DOWN), rating::MINIMUM, rating::MAXIMUM));
 			town.have_ratings |= static_cast<uint8_t>(1u << (f.owner - 1u));
 		}
 	}

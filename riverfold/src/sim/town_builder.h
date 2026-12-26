@@ -5,7 +5,6 @@
  * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
  */
 
-/** @file world.h The simulated world and the commands that change it. */
 /** @file town_builder.h Decides where a town builds its next street or house. */
 
 #ifndef RIVERFOLD_SIM_TOWN_BUILDER_H

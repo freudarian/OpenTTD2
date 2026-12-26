@@ -55,10 +55,12 @@ enum class NewsType : uint8_t {
 	TrainOld,           ///< value is 0 when it gets old, 1 when it is old, and 2 a year or more later.
 	RenewalFailed,      ///< value is 0 for a model that is not for sale, 1 for a train that gets too long, and 2 for a lack of money.
 	TrainInDepot,       ///< It waits there.
+	FirstBus, FirstTruck, ///< Of item.company, at the stop item.place.
+	RoadVehicleHit,     ///< A train hit item.place. value is the number of people.
 	End
 };
 
-enum class NewsLinkKind : uint8_t { None, Train, Station, Industry, Town, Company, Place, End };
+enum class NewsLinkKind : uint8_t { None, Train, Station, Industry, Town, Company, Place, RoadVehicle, End };
 
 /** What a news item is about. A click on the news goes there. */
 struct NewsLink {

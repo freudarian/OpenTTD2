@@ -100,10 +100,11 @@ bool World::CanBuyModel(VehicleKind kind, CompanyID company) const
 }
 
 /** Has a company any vehicle of this kind? */
-static bool Uses(const std::map<TrainID, Train> &trains, CompanyID company, VehicleKind kind)
+static bool Uses(const World &world, CompanyID company, VehicleKind kind)
 {
-	return std::any_of(trains.begin(), trains.end(), [company, kind](const auto &item) {
-		const Train &t = item.second;
+	const std::vector<std::pair<TrainID, const Carrier *>> carriers = world.Carriers();
+	return std::any_of(carriers.begin(), carriers.end(), [company, kind](const auto &item) {
+		const Carrier &t = *item.second;
 		return t.owner == company && std::any_of(t.vehicles.begin(), t.vehicles.end(), [kind](const Vehicle &v) { return v.kind == kind; });
 	});
 }
@@ -111,6 +112,7 @@ static bool Uses(const std::map<TrainID, Train> &trains, CompanyID company, Vehi
 /** The best company that has not had the offer yet, or 0. */
 CompanyID World::FindPreviewCompany(const VehicleModel &model) const
 {
+	const std::vector<std::pair<TrainID, const Carrier *>> carriers = this->Carriers();
 	CompanyID best = 0;
 	int64_t best_performance = -1;
 	for (size_t i = 0; i < this->companies.size(); i++) {
@@ -118,7 +120,7 @@ CompanyID World::FindPreviewCompany(const VehicleModel &model) const
 		const Company &c = this->companies[i];
 		const int64_t performance = c.quarters.empty() ? 0 : c.quarters[0].performance;
 		if (c.gone || c.preview_pause != 0 || (model.asked & Bit(id)) != 0 || performance <= best_performance) continue;
-		const bool has_trains = std::any_of(this->trains.begin(), this->trains.end(), [id](const auto &item) { return item.second.owner == id && !item.second.test && item.second.Capacity() > 0; });
+		const bool has_trains = std::any_of(carriers.begin(), carriers.end(), [id](const auto &item) { return item.second->owner == id && item.second->Capacity() > 0; });
 		if (!has_trains) continue;
 		best = id;
 		best_performance = performance;
@@ -170,7 +172,7 @@ void World::TickModelsMonth()
 			if (m.stage == ModelStage::Preview) {
 				for (size_t c = 0; c < this->companies.size(); c++) {
 					const CompanyID id = static_cast<CompanyID>(c + 1);
-					if ((m.preview_for & Bit(id)) != 0 && !Uses(this->trains, id, kind)) this->companies[c].preview_pause = rules::PREVIEW_PAUSE;
+					if ((m.preview_for & Bit(id)) != 0 && !Uses(*this, id, kind)) this->companies[c].preview_pause = rules::PREVIEW_PAUSE;
 				}
 			}
 			m.stage = ModelStage::ForSale;
@@ -221,13 +223,13 @@ Vehicle World::MakeVehicle(VehicleKind kind) const
 	return v;
 }
 
-void Train::UpdateValue()
+void Carrier::UpdateValue()
 {
 	this->value = 0;
 	for (const Vehicle &v : this->vehicles) this->value += v.life.value;
 }
 
-double Train::TopSpeed() const
+double Carrier::TopSpeed() const
 {
 	double speed = 1000;
 	for (const Vehicle &v : this->vehicles) {
@@ -277,6 +279,7 @@ CommandResult World::Run(const BuyVehicles &command, CompanyID company)
 	const FacilityID depot = this->DepotOf(*t);
 	if (depot == INVALID_ID) return {"Vehicles can only be added in a depot."};
 	if (!this->CanBuyModel(command.kind, company)) return {"This model is not for sale."};
+	if (IsRoadVehicle(command.kind)) return {"Buses and trucks cannot run on rails."};
 	if (command.count < 1 || command.count > 100) return {"Choose how many to buy."};
 	std::vector<Vehicle> vehicles = t->vehicles;
 	const Vehicle bought = this->MakeVehicle(command.kind);
@@ -326,11 +329,11 @@ CommandResult World::Run(const MoveVehicle &command, CompanyID company)
 
 CommandResult World::Run(const RenameTrain &command, CompanyID company)
 {
-	Train *t = this->OwnTrain(command.train, company);
-	if (t == nullptr) return {"There is no train."};
+	Carrier *t = this->OwnCarrier(command.train, company);
+	if (t == nullptr) return {"There is no such vehicle."};
 	if (command.name.empty() || command.name.size() > MAX_VEHICLE_NAME) return {"Choose a name of 1 to 40 characters."};
-	for (const auto &[id, other] : this->trains) {
-		if (id != command.train && other.owner == company && other.name == command.name) return {"Another train has this name."};
+	for (const auto &[id, other] : this->Carriers()) {
+		if (id != command.train && other->owner == company && other->name == command.name) return {"Another vehicle has this name."};
 	}
 	t->name = command.name;
 	return {};
@@ -339,7 +342,7 @@ CommandResult World::Run(const RenameTrain &command, CompanyID company)
 /* ---- Breakdowns and servicing. ---- */
 
 /** Wear and breakdowns of a day. */
-void World::CheckBreakdown(Train &train)
+void World::CheckBreakdown(Carrier &train)
 {
 	const BreakdownLevel level = this->settings.breakdowns;
 	if (level == BreakdownLevel::None) return;
@@ -353,6 +356,17 @@ void World::CheckBreakdown(Train &train)
 	}
 }
 
+/** Count down to a breakdown. @return True while the vehicle is broken. */
+bool World::IsBroken(Carrier &carrier)
+{
+	TrainLife &life = carrier.life;
+	if (life.breaks_in > 0 && carrier.at_station == INVALID_ID && carrier.running && --life.breaks_in == 0) {
+		life.broken_for = BrokenFor(this->Random());
+		life.breakdowns++;
+	}
+	return life.broken_for > 0;
+}
+
 /**
  * Let a train break down, and stand still until it is repaired.
  * @return True while it is broken.
@@ -360,11 +374,7 @@ void World::CheckBreakdown(Train &train)
 bool World::TickBreakdown(Train &train)
 {
 	TrainLife &life = train.life;
-	if (life.breaks_in > 0 && train.at_station == INVALID_ID && train.running && --life.breaks_in == 0) {
-		life.broken_for = BrokenFor(this->Random());
-		life.breakdowns++;
-	}
-	if (life.broken_for == 0) return false;
+	if (!this->IsBroken(train)) return false;
 	if (train.speed > 0) {
 		train.speed = std::max(0.0, train.speed - EMERGENCY_BRAKING / TICKS_PER_SECOND);
 		train.position += train.direction * train.speed / TICKS_PER_SECOND;
@@ -377,7 +387,7 @@ bool World::TickBreakdown(Train &train)
 }
 
 /** Everything in a depot gets a service, like VehicleServiceInDepot() in OpenTTD. */
-void World::ServiceTrain(Train &train)
+void World::ServiceTrain(Carrier &train)
 {
 	train.life.serviced = this->tick;
 	train.life.breaks_in = train.life.broken_for = train.life.breakdowns = 0;
@@ -386,7 +396,7 @@ void World::ServiceTrain(Train &train)
 	}
 }
 
-bool World::NeedsService(const Train &train) const
+bool World::NeedsService(const Carrier &train) const
 {
 	if (train.test || !train.running || train.life.service_days == 0) return false;
 	if (this->tick - train.life.serviced < uint64_t{train.life.service_days} * calendar::DAY) return false;
@@ -433,10 +443,10 @@ void World::EnterDepot(TrainID id, Train &train)
 	this->AddTrainNews(NewsType::TrainInDepot, id, train);
 }
 
-void World::AddTrainNews(NewsType type, TrainID id, const Train &train, int32_t value)
+void World::AddTrainNews(NewsType type, TrainID id, const Carrier &train, int32_t value)
 {
 	NewsItem item{this->tick, type, train.owner, train.name};
-	item.link = {NewsLinkKind::Train, id, {}};
+	item.link = {this->road_vehicles.contains(id) ? NewsLinkKind::RoadVehicle : NewsLinkKind::Train, id, {}};
 	item.value = value;
 	this->AddNews(std::move(item));
 }
@@ -444,8 +454,8 @@ void World::AddTrainNews(NewsType type, TrainID id, const Train &train, int32_t 
 /** Adapted from AgeVehicle() and Train::OnNewEconomyDay() in OpenTTD. */
 void World::TickVehiclesDay()
 {
-	for (auto &[id, t] : this->trains) {
-		if (t.test) continue;
+	for (const auto &[id, carrier] : this->Carriers()) {
+		Carrier &t = *carrier;
 		this->CheckBreakdown(t);
 		for (size_t i = 0; i < t.vehicles.size(); i++) {
 			Vehicle &v = t.vehicles[i];
@@ -461,8 +471,8 @@ void World::TickVehiclesDay()
 
 CommandResult World::Run(const SetServiceDays &command, CompanyID company)
 {
-	Train *t = this->OwnTrain(command.train, company);
-	if (t == nullptr) return {"There is no train."};
+	Carrier *t = this->OwnCarrier(command.train, company);
+	if (t == nullptr) return {"There is no such vehicle."};
 	if (command.days != 0 && (command.days < 5 || command.days > 800)) return {"Choose 5 to 800 days, or 0 for never."};
 	t->life.service_days = command.days;
 	return {};
@@ -470,7 +480,7 @@ CommandResult World::Run(const SetServiceDays &command, CompanyID company)
 
 /* ---- Renewing and replacing. ---- */
 
-const ReplaceRule *World::FindRule(const Train &train, VehicleKind kind) const
+const ReplaceRule *World::FindRule(const Carrier &train, VehicleKind kind) const
 {
 	const std::vector<ReplaceRule> &rules = this->GetCompany(train.owner).replacements;
 	const auto rule = std::find_if(rules.begin(), rules.end(), [kind](const ReplaceRule &r) { return r.from == kind; });
@@ -478,7 +488,7 @@ const ReplaceRule *World::FindRule(const Train &train, VehicleKind kind) const
 }
 
 /** Adapted from GetNewEngineType() in OpenTTD's src/autoreplace_cmd.cpp. @return VehicleKind::End when it can stay. */
-VehicleKind World::ReplacementFor(const Train &train, const Vehicle &vehicle) const
+VehicleKind World::ReplacementFor(const Carrier &train, const Vehicle &vehicle) const
 {
 	const RenewSettings &renew = this->GetCompany(train.owner).renew;
 	const bool old = IsEngine(vehicle) && static_cast<int>(vehicle.life.age) - static_cast<int>(vehicle.life.old_at) >= renew.months * 30;
@@ -545,6 +555,7 @@ CommandResult World::Run(const ReplaceModel &command, CompanyID company)
 	std::erase_if(rules, [&command](const ReplaceRule &r) { return r.from == command.rule.from; });
 	/* The same model in both places only ends the rule. */
 	if (command.rule.from == command.rule.to) return {};
+	if (IsRoadVehicle(command.rule.from) != IsRoadVehicle(command.rule.to)) return {"A road vehicle cannot take the place of a train."};
 	const VehicleSpec &from = GetVehicleSpec(command.rule.from), &to = GetVehicleSpec(command.rule.to);
 	if (from.IsEngine() != to.IsEngine()) return {"A locomotive cannot take the place of a wagon."};
 	if (from.capacity > 0 && (to.capacity == 0 || from.cargo != to.cargo)) return {"The new model does not carry the same cargo."};

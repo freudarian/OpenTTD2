@@ -21,6 +21,8 @@ namespace rf {
 constexpr uint32_t MECHANICS_SAVE_VERSION = 8;
 /** The same for the models and the life of vehicles. */
 constexpr uint32_t VEHICLES_SAVE_VERSION = 10;
+/** The same for buses and trucks. */
+constexpr uint32_t ROAD_VEHICLES_SAVE_VERSION = 11;
 
 /** Is this the class that reads a save? Only that one can fail. */
 template <typename Tio>
@@ -267,19 +269,29 @@ struct MechanicsAccess {
 			}
 		}
 		for (auto &[id, t] : w.trains) {
-			io(t.life.serviced);
-			for (uint32_t *v : {&t.life.service_days, &t.life.breaks_in, &t.life.broken_for, &t.life.breakdowns}) io(*v);
-			io(t.life.to_service);
-			for (Vehicle &v : t.vehicles) {
-				io(v.life.built);
-				io(v.life.value);
-				io(v.life.age);
-				io(v.life.old_at);
-				io(v.life.reliability);
-				io(v.life.decay);
-				io(v.life.strain);
-			}
+			Life(io, t.life);
+			for (Vehicle &v : t.vehicles) Life(io, v.life);
 		}
+	}
+
+	template <typename Tio>
+	static void Life(Tio &io, TrainLife &life)
+	{
+		io(life.serviced);
+		for (uint32_t *v : {&life.service_days, &life.breaks_in, &life.broken_for, &life.breakdowns}) io(*v);
+		io(life.to_service);
+	}
+
+	template <typename Tio>
+	static void Life(Tio &io, VehicleLife &life)
+	{
+		io(life.built);
+		io(life.value);
+		io(life.age);
+		io(life.old_at);
+		io(life.reliability);
+		io(life.decay);
+		io(life.strain);
 	}
 
 	/** The world has models already, but for the first day of the game. */
@@ -387,7 +399,7 @@ struct MechanicsAccess {
 		for (const Subsidy &s : w.subsidies) {
 			if (s.cargo >= CargoType::End || s.company > w.companies.size() || s.months == 0) return false;
 			for (const CargoSource &place : {s.from, s.to}) {
-				if (place.kind != SourceKind::Industry || place.index >= w.industries.size()) return false;
+				if (place.kind == SourceKind::Industry ? place.index >= w.industries.size() : place.kind != SourceKind::Town || !w.towns.contains(place.index)) return false;
 			}
 		}
 		for (const NewsItem &n : w.news) {

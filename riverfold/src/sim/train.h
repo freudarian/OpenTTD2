@@ -45,6 +45,10 @@ enum class TrainStatus : uint8_t {
 	WaitingForRoom,  ///< The mill has no room.
 	NoOrders,        ///< It needs at least two stations.
 	NoRoute,         ///< The track does not lead to the next station.
+	InQueue,         ///< Behind other vehicles on a road, or at a junction.
+	AtCrossing,      ///< A road vehicle lets a train pass.
+	InDepot,         ///< A road vehicle.
+	Wrecked,         ///< A road vehicle that a train has hit.
 	End,
 };
 
@@ -76,16 +80,13 @@ struct Vehicle {
 	double CargoMass() const; ///< kg
 };
 
-struct Train {
+/** What trains, buses and trucks have in common: vehicles with cargo, orders and a balance. */
+struct Carrier {
 	CompanyID owner = FIRST_COMPANY;
 	bool test = false; ///< The free test train. It shuttles between the ends of the track.
 	std::string name;
 	std::vector<Vehicle> vehicles;
-	std::vector<RouteLeg> route;
-	double position = 0;  ///< Distance along the route of the end with the locomotive.
 	double speed = 0;     ///< m/s, never negative.
-	int8_t direction = 1; ///< 1 when the locomotive leads, -1 when it pushes back.
-	uint32_t wait_ticks = 0;
 	bool running = true;
 	TrainStatus status = TrainStatus::Stopped;
 
@@ -111,6 +112,14 @@ struct Train {
 	double Length() const;
 	double TopSpeed() const; ///< km/h, of the slowest vehicle.
 	void UpdateValue();
+};
+
+struct Train : Carrier {
+	std::vector<RouteLeg> route;
+	double position = 0;  ///< Distance along the route of the end with the locomotive.
+	int8_t direction = 1; ///< 1 when the locomotive leads, -1 when it pushes back.
+	uint32_t wait_ticks = 0;
+
 	double RouteLength() const { return this->route.empty() ? 0 : this->route.back().start + this->route.back().length; }
 };
 
