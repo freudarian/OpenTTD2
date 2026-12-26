@@ -6,5 +6,5 @@ CM=$(command -v cmake || ls -d "/c/Program Files/Microsoft Visual Studio/18/"*/C
 "$CM" --build build --config Release > build/log.txt 2>&1 || { grep -E "error" build/log.txt | sort -u | head -20; exit 1; }
 grep -E "warning C" build/log.txt | sort -u | head
 out=$(mktemp -d)
-for p in ${@:-math region brushes drawing wild1 wild2 wild3 wild4 wild5 same}; do (timeout 110 build/Release/rv_test.exe $p > $out/$p 2>&1 || echo "$p FAILED" >> $out/$p) & done; wait
+for p in ${@:-math region brushes drawing wild1 wild2 wild3 wild4 wild5 short same}; do (timeout 110 build/Release/rv_test.exe $p > $out/$p 2>&1 || echo "$p FAILED" >> $out/$p) & done; wait
 grep -hv "^ok\|^0 failed" $out/*

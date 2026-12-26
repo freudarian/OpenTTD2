@@ -1,0 +1,20 @@
+#include "kit.h"
+
+namespace rv::art {
+
+Shape MakePiece(int i)
+{
+	Shape s;
+	if (i < piece::ROOFS) MakeWalls(s, static_cast<Body>(i / FINISHES), static_cast<Finish>(i % FINISHES));
+	else if (i < piece::FEET) MakeRoof(s, static_cast<Body>((i - piece::ROOFS) / COVERS), static_cast<Cover>((i - piece::ROOFS) % COVERS));
+	else if (i < piece::WINDOW) MakeFoot(s, static_cast<Body>(i - piece::FEET));
+	else if (i >= piece::BEECH) MakeFarTree(s, i);
+	else if (i >= piece::EDGE) MakeStation(s, i);
+	else if (i >= piece::HAZEL) MakeNature(s, i);
+	else if (i >= piece::OAK) MakeTree(s, i);
+	else if (i >= piece::PICKETS && i < piece::STREET_LAMP) MakeGarden(s, i);
+	else MakeFitting(s, i);
+	return s;
+}
+
+} // namespace rv::art

@@ -90,7 +90,8 @@ Path Path::Bend(Vec2 a, Vec2 dir, Vec2 b)
 {
 	Vec2 way = b - a;
 	double ahead = way.Dot(dir), side = dir.Cross(way), square = way.Dot(way);
-	if (std::abs(side) < 1e-6 && ahead > 0) return Straight(a, b);
+	/* No arc ends straight behind its start. */
+	if (std::abs(side) < 1e-6) return ahead > 0 ? Straight(a, b) : Path{};
 	double curve = 2 * side / std::max(square, 1e-9), turn = 2 * Atan2(side, ahead);
 	Path out;
 	out.Add({a, dir, curve, turn / curve});
@@ -107,6 +108,7 @@ Path Path::Join(Vec2 a, Vec2 dir_a, Vec2 b, Vec2 dir_b)
 	else d = std::sqrt(square);
 	Vec2 middle = (a + dir_a * d + b - dir_b * d) * 0.5;
 	Path first = Bend(a, dir_a, middle), last = Bend(b, dir_b * -1, middle).Reversed(), out;
+	if (first.arcs.empty() || last.arcs.empty()) return out;
 	for (const Arc &arc : first.arcs) out.Add(arc);
 	for (const Arc &arc : last.arcs) out.Add(arc);
 	return out;
