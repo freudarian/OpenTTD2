@@ -43,6 +43,8 @@ public:
 			this->Towns();
 		} else if (part == "houses") {
 			this->Houses();
+		} else if (part == "look") {
+			this->LookAround();
 		} else if (part == "buses") {
 			this->Buses();
 		} else if (part == "host" || part == "guest") {
@@ -322,6 +324,7 @@ private:
 	void Towns();
 	void Buses();
 	void Houses();
+	void LookAround();
 	void Saves();
 	void Windows();
 	void Crossing();
@@ -1001,6 +1004,40 @@ void Playthrough::Buses()
 }
 
 /** The models of houses at all distances, how long a frame takes, trams, and a town in toyland. */
+/** Pictures of the land itself, to judge its light and colours. */
+void Playthrough::LookAround()
+{
+	auto w = [this]() -> const World & { return this->game.GetWorld(); };
+	auto town = [this, w] {
+		const Town *best = nullptr;
+		for (const auto &[id, t] : w().Towns()) if (best == nullptr || t.population > best->population) best = &t;
+		return this->Ground(best->centre);
+	};
+	auto farm = [this, w] {
+		const Vec2 middle{w().Ground().SizeX() / 2, w().Ground().SizeZ() / 2};
+		Vec2 best = middle;
+		double nearest = 1e9;
+		for (const FarmField &f : w().Fields()) {
+			if (const double d = Distance(f.Middle(), middle); !f.gone && d < nearest) {
+				nearest = d;
+				best = f.Middle();
+			}
+		}
+		return this->Ground(best);
+	};
+	this->Wait(1);
+	this->StartCreative();
+	for (const auto &[name, far_off, at_farm, turn, pitch] : std::initializer_list<std::tuple<const char *, double, bool, double, double>>{{"wide", 1500, false, 0.6, 0.22}, {"above", 900, false, 2.6, 0.8}, {"street", 60, false, 2.2, 0.2}, {"farm", 330, true, 0.6, 0.35}, {"meadow", 45, true, 3.4, 0.15}, {"horizon", 700, true, 4.2, 0.12}}) {
+		if (at_farm) {
+			this->Look(farm, turn, pitch, far_off);
+		} else {
+			this->Look(town, turn, pitch, far_off);
+		}
+		this->Wait(1.5);
+		this->Shot(std::string("140-") + name);
+	}
+}
+
 void Playthrough::Houses()
 {
 	auto w = [this]() -> const World & { return this->game.GetWorld(); };
@@ -1799,9 +1836,12 @@ void Playthrough::Size()
 		if (size == DEFAULT_MAP_SIZE) this->Shot("50-new-game");
 		this->Do([this] { this->started = std::chrono::steady_clock::now(); });
 		this->ClickButton("Start creative");
-		this->Do([this, w, name, size] {
+		this->steps.push_back([this, w, name, size](Input &) {
 			const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - this->started).count();
-			this->Check("a map of " + name + " opens", w().GetLand().Size() == MapSize{size, size} && seconds < 10, Number(seconds) + " s");
+			const bool opened = w().GetLand().Size() == MapSize{size, size};
+			if (!opened && seconds < 10) return false;
+			this->Check("a map of " + name + " opens", opened, Number(seconds) + " s");
+			return true;
 		});
 		this->Look([this, w] { return this->Ground({w().Ground().SizeX() / 2, w().Ground().SizeZ() / 2}); }, 0.4, 0.75, std::min(size * 900.0, 20000.0));
 		measure(name + " from above");
