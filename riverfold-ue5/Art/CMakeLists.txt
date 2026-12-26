@@ -6,7 +6,7 @@ if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 # shape.cpp, plans.cpp, compose.cpp and platform.cpp run in the game. The other files are only needed to make the meshes.
-add_library(rvart STATIC src/shape.cpp src/plans.cpp src/compose.cpp src/bodies.cpp src/fittings.cpp src/garden.cpp src/trees.cpp src/nature.cpp src/platform.cpp src/station.cpp src/pieces.cpp)
+add_library(rvart STATIC src/shape.cpp src/plans.cpp src/compose.cpp src/bodies.cpp src/fittings.cpp src/garden.cpp src/trees.cpp src/nature.cpp src/far_trees.cpp src/platform.cpp src/station.cpp src/pieces.cpp)
 target_include_directories(rvart PUBLIC include)
 if(MSVC)
     target_compile_options(rvart PRIVATE /W4 /utf-8)

@@ -148,6 +148,14 @@ static void Platforms()
 	}
 }
 
+static void Trees()
+{
+	for (int kind = 0; kind < static_cast<int>(Wild::End); kind++) for (int k = 0; k < 16; k++) {
+		const int i = TreePiece(static_cast<Wild>(kind), k % 2 != 0, k / 2 % 2 != 0, k / 4);
+		CHECK(i >= 0 && i < piece::COUNT && (PieceAt(i).name.starts_with("Tree_") || PieceAt(i).name.starts_with("Plant_")), "kind %d has no tree", kind);
+	}
+}
+
 int main()
 {
 	Pieces();
@@ -155,6 +163,7 @@ int main()
 	Rules();
 	Street();
 	Platforms();
+	Trees();
 	std::printf(failed == 0 ? "All good\n" : "%d checks failed\n", failed);
 	return failed != 0;
 }

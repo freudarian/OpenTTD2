@@ -2,7 +2,7 @@
 
 Houses, gardens and trees made by code, in C++20 without Unreal. Everything here is written new for this folder. No code, lists or textures come from OpenTTD, from the older `riverfold/` folder or from another game.
 
-- **Pieces.** `MakePiece(index)` makes one of the 122 models: walls, a roof and a foot for each of five houses and a station, and separate windows, doors, chimneys, flower boxes, fences and so on, seven kinds of trees, six wild plants, three kinds of rocks and a stump. The last 21 are for platforms, see [STATIONS.md](STATIONS.md). Walls come in four finishes and roofs in two.
+- **Pieces.** `MakePiece(index)` makes one of the 136 models: walls, a roof and a foot for each of five houses and a station, and separate windows, doors, chimneys, flower boxes, fences and so on, 14 kinds of trees, six wild plants, three kinds of rocks and a stump. 21 are for platforms, see [STATIONS.md](STATIONS.md). Walls come in four finishes and roofs in two.
 - **Rules.** `BuildHouse(site)` picks and places pieces, so that each house looks different. It takes the land into account: the foot reaches 3 m down, the door gets as many steps as it needs, and fences follow the ground. The same site and seed always give the same house.
 
 These rules are part of the picture. Nothing in the game may depend on them.
@@ -10,14 +10,14 @@ These rules are part of the picture. Nothing in the game may depend on them.
 | File | Used by |
 | --- | --- |
 | `src/shape.cpp`, `src/plans.cpp`, `src/compose.cpp`, `src/platform.cpp` | The game and the editor |
-| `src/bodies.cpp`, `src/fittings.cpp`, `src/garden.cpp`, `src/trees.cpp`, `src/nature.cpp`, `src/station.cpp`, `src/pieces.cpp` | Only the editor, to make the meshes |
+| `src/bodies.cpp`, `src/fittings.cpp`, `src/garden.cpp`, `src/trees.cpp`, `src/nature.cpp`, `src/far_trees.cpp`, `src/station.cpp`, `src/pieces.cpp` | Only the editor, to make the meshes |
 | `tools/`, `tests/` | Only here |
 
 ## Test and look
 
 ```
 cmake -S Art -B build-art && cmake --build build-art -j && ctest --test-dir build-art
-build-art/rvart_export street.bin 5 7        # houses on each side, seed. 0 houses gives wild land, -1 a station
+build-art/rvart_export street.bin 5 7        # houses on each side, seed. 0 houses gives wild land, -1 a station, -2 all trees
 python Art/tools/preview.py street.bin out.png  6.5 -9 8.5  -4 15 2.2  28  1600 900 40   # needs the bpy module
 ```
 
@@ -34,7 +34,7 @@ For each index from 0 to `piece::COUNT - 1`, make the mesh `SM_` + `PieceAt(i).n
 - `M_Art`: colour = vertex colour, times the colour of the instance where `x` is 1. That colour is linear and comes from three floats of custom data for each instance. Metallic is 1 for `Surface::Metal`. `Surface::Lamp` is for lights at night, later. No textures and no transparency. If there is time left over, add fine grain by surface.
 - Triangles of `Surface::Leaf` are flat leaves with one side. Add them twice, the second time turned around with the same normals, and with `bLoose`, as `FShape::Crown` does.
 - `MakeMesh(..., PieceAt(i).leaves)` for the setting of the distance field.
-- Nanite on. All pieces together have about 1.9 million triangles.
+- Nanite on. All pieces together have about 2.2 million triangles.
 
 ### In the game
 
@@ -75,6 +75,28 @@ Trees, plants and rocks stand on their own: one instance each, turned at random,
 | Poplar | In rows along roads and fields |
 | Willow, reeds | Beside water |
 | Apple | In gardens and orchards |
+
+#### Trees of the maps
+
+`TreePiece(kind, snow, dying, pick)` gives the piece for a tree of `rv::Woods`. `Wild` has the same order as `rv::TreeKind`, so a number can be turned into the other. `dying` is that of the tree, `pick` any number that stays the same for this tree, and `snow` is true where the picture has snow on the ground.
+
+| `rv::TreeKind` | Piece | With snow | Dying |
+| --- | --- | --- | --- |
+| Round | `Tree_Oak` | same | `Tree_Bare` |
+| Tall | `Tree_Beech` | same | `Tree_Bare` |
+| Pine | `Tree_Pine` | `Tree_Pine_Snow` | `Tree_Bare_Spruce` |
+| Bush | `Plant_Hazel`, one in four `Plant_Gorse` | `Plant_Hazel_Snow` | same |
+| Willow | `Tree_Willow` | `Tree_Willow_Snow` | `Tree_Bare` |
+| Spruce | `Tree_Spruce` | `Tree_Spruce_Snow` | `Tree_Bare_Spruce` |
+| Birch | `Tree_Birch` | `Tree_Birch_Snow` | `Tree_Bare` |
+| Palm | `Tree_Palm` | same | same |
+| Acacia | `Tree_Acacia` | same | `Tree_Bare` |
+| Cactus | `Tree_Cactus` | same | same |
+| Jungle | `Tree_Jungle` | same | `Tree_Bare` |
+| Lolly | `Tree_Lolly` | same | same |
+| Cone | `Tree_Cone` | same | same |
+
+Use the size of the tree as the scale: 1 is a grown one of 7 to 11 m, a cactus 5 m and a bush 2 m. `Tree_Poplar` and `Tree_Apple` are not in the woods. They are for roads, gardens and orchards. `SampleTrees()` shows all kinds in rows.
 
 ### To measure
 
