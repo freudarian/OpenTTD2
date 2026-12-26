@@ -706,6 +706,7 @@ CommandResult World::Run(const BuildHeadquarters &command, CompanyID company)
 
 CommandResult World::Run(const ChangeSetting &command, CompanyID)
 {
+	if (command.setting == SettingID::DriveLeft && !this->road_vehicles.empty()) return {"Sell all buses and trucks first. They cannot change to the other side of the road."};
 	if (!ChangeSettingValue(this->settings, command.setting, command.value)) return {"This setting is not possible."};
 	return {};
 }

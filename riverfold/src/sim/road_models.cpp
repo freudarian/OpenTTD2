@@ -46,12 +46,22 @@ const VehicleSpec &GetRoadVehicleSpec(VehicleKind kind)
 		TRUCKS("Badger armoured truck", "Marten armoured truck", "Otter armoured truck", CargoType::Valuables, 12, 15, 16, 145, 170, 180, 1981, 2012),
 		TRUCKS("Badger food truck", "Marten food truck", "Otter food truck", CargoType::Food, 17, 20, 22, 112, 134, 144, 1971, 2004),
 		TRUCKS("Badger paper truck", "Marten paper truck", "Otter paper truck", CargoType::Paper, 15, 18, 20, 112, 135, 145, 1978, 2007),
+		/* From GoldTruck1 on. */
+		TRUCKS("Badger gold truck", "Marten gold truck", "Otter gold truck", CargoType::Gold, 12, 15, 16, 145, 170, 180, 1981, 2012),
+		TRUCKS("Badger maize truck", "Marten maize truck", "Otter maize truck", CargoType::Maize, 20, 25, 30, 114, 133, 143, 1978, 2010),
+		TRUCKS("Badger fruit truck", "Marten fruit truck", "Otter fruit truck", CargoType::Fruit, 18, 20, 23, 118, 148, 158, 1978, 2012),
+		TRUCKS("Badger rubber truck", "Marten rubber truck", "Otter rubber truck", CargoType::Rubber, 17, 19, 22, 117, 147, 157, 1976, 2010),
+		TRUCKS("Badger copper ore truck", "Marten copper ore truck", "Otter copper ore truck", CargoType::CopperOre, 22, 25, 27, 121, 140, 150, 1977, 2011),
+		TRUCKS("Badger diamond truck", "Marten diamond truck", "Otter diamond truck", CargoType::Diamonds, 12, 15, 16, 145, 170, 180, 1981, 2012),
+		TRUCKS("Badger water tanker", "Marten water tanker", "Otter water tanker", CargoType::Water, 21, 25, 27, 111, 141, 151, 1977, 2011),
 	};
-	constexpr size_t FIRST = static_cast<size_t>(FIRST_ROAD_KIND);
-	static_assert(std::size(specs) == static_cast<size_t>(AFTER_ROAD_KINDS) - FIRST);
-	return specs[static_cast<size_t>(kind) - FIRST];
+	constexpr size_t FIRST = static_cast<size_t>(FIRST_ROAD_KIND), LATER = static_cast<size_t>(FIRST_LATER_TRUCK);
+	constexpr size_t COUNT = static_cast<size_t>(AFTER_ROAD_KINDS) - FIRST;
+	static_assert(std::size(specs) == COUNT + static_cast<size_t>(LAST_LATER_TRUCK) + 1 - LATER);
+	const size_t index = static_cast<size_t>(kind);
+	return specs[kind < AFTER_ROAD_KINDS ? index - FIRST : index - LATER + COUNT];
 }
 
-bool IsRoadVehicle(VehicleKind kind) { return kind >= FIRST_ROAD_KIND && kind < AFTER_ROAD_KINDS; }
+bool IsRoadVehicle(VehicleKind kind) { return (kind >= FIRST_ROAD_KIND && kind < AFTER_ROAD_KINDS) || (kind >= FIRST_LATER_TRUCK && kind <= LAST_LATER_TRUCK); }
 
 } // namespace rf

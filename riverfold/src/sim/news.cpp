@@ -64,6 +64,7 @@ std::string NewsText(const World &world, const NewsItem &item)
 		case NewsType::NoRoute: return (item.link.kind == NewsLinkKind::RoadVehicle ? "A driver of " : "A train of ") + company + " finds no way to " + item.place + ".";
 		case NewsType::FirstBus: return "The whole street waves as the first bus of " + company + " stops at " + item.place + "!";
 		case NewsType::FirstTruck: return "The first truck of " + company + " rolls into " + item.place + "!";
+		case NewsType::UfoHitsVehicle: return "An UFO destroys " + item.place + " of " + company + "!";
 		case NewsType::RoadVehicleHit: return "A train hits " + item.place + " of " + company + " on a level crossing. " + (item.value == 1 ? "The driver does not survive." : std::to_string(item.value) + " people do not survive.");
 		case NewsType::InDebt: return company + " has run out of money.";
 		case NewsType::IndustryOpens:
@@ -127,6 +128,7 @@ NewsGroup GetNewsGroup(const NewsItem &item, uint8_t viewer)
 {
 	const bool own = viewer != 0 && (item.served >> (viewer - 1) & 1) != 0;
 	switch (item.type) {
+		case NewsType::UfoHitsVehicle:
 		case NewsType::RoadVehicleHit: return item.company == viewer ? NewsGroup::Accident : NewsGroup::AccidentOther;
 		case NewsType::FirstBus:
 		case NewsType::FirstTruck:

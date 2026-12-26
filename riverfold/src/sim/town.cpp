@@ -183,7 +183,7 @@ void World::UpdateGrowthRate(Town &town)
 	};
 	size_t served = 0;
 	for (FacilityID id : this->StationsOf(town)) served += IsServed(*this, id);
-	uint32_t rate = RATES[town.fund_months != 0 ? 0 : 1][std::min<size_t>(served, 5)] >> (this->settings.town_growth == 0 ? 1 : this->settings.town_growth - 1);
+	uint32_t rate = RATES[town.fund_months != 0 ? 0 : 1][std::min<size_t>(served, 5)] >> (this->settings.town_growth != 0 ? this->settings.town_growth - 1 : 1);
 	if (town.city) rate /= 2;
 	const uint32_t before = town.growth_rate;
 	town.growth_rate = static_cast<uint16_t>((rate / (town.houses / 50 + 1) + 1) * rules::TOWN_GROWTH_TICKS - 1);
@@ -204,17 +204,12 @@ void World::UpdateGrowth(Town &town)
 {
 	this->UpdateGrowthRate(town);
 	town.growing = town.fund_months != 0;
-	if (town.growing || this->settings.town_growth == 0) return;
-	if (this->NeedsFood(town) && town.last_food == 0) return;
+	if (town.growing) return;
+	if (this->settings.town_growth == 0 || (this->NeedsFood(town) && town.last_food == 0)) return;
 	if (this->NeedsWater(town) && town.last_water == 0) return;
 	for (FacilityID id : this->StationsOf(town)) town.growing |= IsServed(*this, id);
 	/* A town without service still grows a little. */
 	if (!town.growing) town.growing = this->Random() % 12 == 0;
-}
-
-bool World::RefusesStation(TownID town, CompanyID company) const
-{
-	return town != INVALID_ID && this->settings.council != CouncilAttitude::Permissive && this->towns.at(town).Rating(company) <= rating::VERY_POOR;
 }
 
 void World::ChangeRating(Town &town, CompanyID company, int change, int limit)
@@ -242,6 +237,15 @@ TownID TownNear(const World &world, Vec2 pos, double reach)
 		closest = distance;
 	}
 	return best;
+}
+
+const Town *CouncilAgainstStation(const World &world, Vec2 pos, CompanyID company)
+{
+	if (world.Settings().councils == CouncilMood::Permissive) return nullptr;
+	const TownID id = TownNear(world, pos);
+	if (id == INVALID_ID) return nullptr;
+	const Town &town = world.Towns().at(id);
+	return town.Rating(company) <= rating::VERY_POOR ? &town : nullptr;
 }
 
 /** How much of a cargo one house accepts, in eighths. */
@@ -451,7 +455,7 @@ CommandResult World::Run(const DemolishRoad &command, CompanyID company)
 	if (road->owner == 0 && town != this->towns.end()) {
 		const bool bridge = std::any_of(road->shape->spans.begin(), road->shape->spans.end(), [&](const StructureSpan &s) { return s.type != StructureType::Earth && s.from < road->to && s.to > road->from; });
 		const int now = town->second.Rating(company);
-		if (now < (bridge ? rating::BRIDGE_NEEDED : rating::ROAD_NEEDED)[static_cast<size_t>(this->settings.council)]) return {TalkRefused(town->second)};
+		if (now < (bridge ? rating::BRIDGE_NEEDED : rating::ROAD_NEEDED)[static_cast<size_t>(this->settings.councils)]) return {TalkRefused(town->second)};
 		/* A piece at the end of a street matters less. */
 		const bool edge = this->roads.GetNode(road->start)->roads.size() == 1 || this->roads.GetNode(road->end)->roads.size() == 1;
 		const int tiles = std::max(1, static_cast<int>(std::lround(road->Length() / scale::METRES_PER_TILE)));
@@ -477,7 +481,7 @@ CommandResult World::Run(const DemolishHouse &command, CompanyID company)
 	const HouseSpec &spec = GetHouseSpec(house.type);
 	if (spec.special == HouseSpec::Special::Statue) return {"A statue of a company is protected."};
 	const int now = town.Rating(company);
-	if (spec.rating_loss > now && this->settings.council != CouncilAttitude::Permissive) return {TalkRefused(town)};
+	if (spec.rating_loss > now && this->settings.councils != CouncilMood::Permissive) return {TalkRefused(town)};
 	const Money cost = this->mode == GameMode::Creative ? 0 : this->ConstructionPrice((rules::HOUSE_REMOVAL_PRICE * spec.removal_cost >> 8) * scale::PRICE_LEVEL);
 	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
 	Edit edit;
@@ -516,17 +520,23 @@ std::string CheckTownAction(const World &world, TownID id, TownAction action, Co
 	if (it == world.Towns().end() || action >= TownAction::End) return "This town does not exist.";
 	const Town &town = it->second;
 	if (town.unwanted[company - 1u] > 0) return "The council of " + town.name + " still remembers the bribe, and does not want to talk.";
-	const GameSettings &settings = world.Settings();
-	if ((action == TownAction::RoadWorks && !settings.fund_road_works) || (action == TownAction::FundBuildings && !settings.fund_buildings) || (action == TownAction::ExclusiveRights && !settings.exclusive_rights) || (action == TownAction::Bribe && !settings.bribes)) return "This is switched off in the settings of this game.";
 	switch (action) {
+		case TownAction::RoadWorks:
+			if (!world.Settings().pay_for_road_works) return "Nobody can pay for road works in this game.";
+			break;
+		case TownAction::FundBuildings:
+			if (!world.Settings().pay_for_buildings) return "Nobody can pay for new buildings in this game.";
+			break;
+		case TownAction::Bribe:
+			if (!world.Settings().bribes) return "No council takes bribes in this game.";
+			if (town.Rating(company) >= rating::BRIBE_MAXIMUM && (town.exclusive == 0 || town.exclusive == company)) return "The council already thinks very highly of you.";
+			break;
 		case TownAction::Statue:
 			if (town.statues >> (company - 1) & 1) return "Your statue already stands in " + town.name + ".";
 			break;
 		case TownAction::ExclusiveRights:
+			if (!world.Settings().exclusive_rights) return "Nobody can buy this right in this game.";
 			if (town.exclusive != 0) return world.GetCompany(town.exclusive).name + " already has this right.";
-			break;
-		case TownAction::Bribe:
-			if (town.Rating(company) >= rating::BRIBE_MAXIMUM && (town.exclusive == 0 || town.exclusive == company)) return "The council already thinks very highly of you.";
 			break;
 		default: break;
 	}
@@ -534,11 +544,11 @@ std::string CheckTownAction(const World &world, TownID id, TownAction action, Co
 	return {};
 }
 
-void World::BoostRatings(const Town &town, CompanyID company, int amount, int tiles)
+void World::ChangeStationRatings(Vec2 pos, CompanyID company, int amount, int tiles)
 {
 	for (auto &[id, f] : this->facilities) {
 		if (f.owner != company || !f.IsStation()) continue;
-		if (std::abs(f.pos.x - town.centre.x) + std::abs(f.pos.z - town.centre.z) > tiles * scale::METRES_PER_TILE) continue;
+		if (std::abs(f.pos.x - pos.x) + std::abs(f.pos.z - pos.z) > tiles * scale::METRES_PER_TILE) continue;
 		for (StationCargo &c : f.cargo) {
 			if (c.rated) c.rating = static_cast<uint8_t>(std::clamp(c.rating + amount, 0, 255));
 		}
@@ -552,9 +562,9 @@ CommandResult World::Run(const DoTownAction &command, CompanyID company)
 	const Money cost = this->mode == GameMode::Creative ? 0 : this->ConstructionPrice(TownActionPrice(command.action));
 	std::string message;
 	switch (command.action) {
-		case TownAction::AdvertiseSmall: this->BoostRatings(town, company, 0x40, 10); break;
-		case TownAction::AdvertiseMedium: this->BoostRatings(town, company, 0x70, 15); break;
-		case TownAction::AdvertiseLarge: this->BoostRatings(town, company, 0xA0, 20); break;
+		case TownAction::AdvertiseSmall: this->ChangeStationRatings(town.centre, company, 0x40, 10); break;
+		case TownAction::AdvertiseMedium: this->ChangeStationRatings(town.centre, company, 0x70, 15); break;
+		case TownAction::AdvertiseLarge: this->ChangeStationRatings(town.centre, company, 0xA0, 20); break;
 		case TownAction::RoadWorks:
 			town.road_work_months = 6;
 			this->AddNews(NewsType::RoadWorks, company, town.name);
@@ -572,7 +582,7 @@ CommandResult World::Run(const DoTownAction &command, CompanyID company)
 		case TownAction::ExclusiveRights:
 			town.exclusive = company;
 			town.exclusive_months = 12;
-			this->BoostRatings(town, company, 130, 17);
+			this->ChangeStationRatings(town.centre, company, 130, 17);
 			this->AddNews(NewsType::ExclusiveRights, company, town.name);
 			break;
 		case TownAction::Bribe:
@@ -614,6 +624,11 @@ CommandResult World::Run(const BuildTown &command, CompanyID company)
 {
 	const TownSeed &seed = command.seed;
 	if (seed.name.empty() || seed.size < 1 || seed.size > 35 || seed.layout >= TownLayout::End) return {"This town is not possible."};
+	if (this->mode != GameMode::Creative) {
+		if (this->settings.found_towns == TownFounding::No) return {"Companies cannot found towns in this game."};
+		if (seed.size >= 27) return {"A company can only found small and medium towns."};
+		if (this->settings.found_towns != TownFounding::AnyLayout && seed.layout != TownLayout::Winding) return {"Companies cannot choose how the streets run in this game."};
+	}
 	const Money cost = this->mode == GameMode::Creative ? 0 : this->ConstructionPrice(FoundTownPrice(seed.size, seed.city));
 	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
 	const double edge = rules::TOWN_EDGE_DISTANCE;
@@ -906,7 +921,7 @@ void World::TickHouse(HouseID id)
 		if (spec.mail > 0) this->MakeTownCargo(house.town, town.mail, CargoType::Mail, spec.mail, house.pos);
 	}
 	/* Now and then, a growing town replaces a building. */
-	if (!town.growing || spec.special == HouseSpec::Special::Statue || --town.time_until_rebuild > 0) return;
+	if (!town.growing || house.keep || spec.special == HouseSpec::Special::Statue || --town.time_until_rebuild > 0) return;
 	const uint32_t dice = this->Random();
 	town.time_until_rebuild = static_cast<uint16_t>((dice >> 16 & 255) + 192);
 	const TownID town_id = house.town;
@@ -934,6 +949,7 @@ void World::TickTowns()
 	}
 
 	if (this->tick % scale::MONTH != 0) return;
+	this->GrowTrees();
 	for (const auto &[id, road] : this->roads.Roads()) {
 		if (road.owner != 0) this->Book(road.owner, LedgerKind::Maintenance, -this->RunningPrice(static_cast<Money>(road.Length() / 2) * rules::TRACK_UPKEEP));
 	}

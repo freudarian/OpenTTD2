@@ -62,6 +62,7 @@ add_library(riverfold_sim STATIC
     src/sim/town.h
     src/sim/town_builder.cpp
     src/sim/town_builder.h
+    src/sim/town_commands.cpp
     src/sim/town_names.cpp
     src/sim/town_names.h
     src/sim/train.cpp

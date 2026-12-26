@@ -41,12 +41,16 @@ enum class VehicleKind : uint8_t {
 	Raven,
 	Puffin, Skua, Eider, Petrel, Tern, Albatross, Goshawk,
 	GoldVan, MaizeWagon, FruitWagon, RubberWagon, CopperOreWagon, DiamondVan, WaterTanker,
+	/* Trucks for the other climates. */
+	GoldTruck1, GoldTruck2, GoldTruck3, MaizeTruck1, MaizeTruck2, MaizeTruck3, FruitTruck1, FruitTruck2, FruitTruck3, RubberTruck1, RubberTruck2, RubberTruck3,
+	CopperOreTruck1, CopperOreTruck2, CopperOreTruck3, DiamondTruck1, DiamondTruck2, DiamondTruck3, WaterTruck1, WaterTruck2, WaterTruck3,
 	End
 };
 
 constexpr size_t VEHICLE_KINDS = static_cast<size_t>(VehicleKind::End);
 constexpr VehicleKind FIRST_ROAD_KIND = VehicleKind::RobinBus;
 constexpr VehicleKind AFTER_ROAD_KINDS = VehicleKind::Raven; ///< Trains again.
+constexpr VehicleKind FIRST_LATER_TRUCK = VehicleKind::GoldTruck1, LAST_LATER_TRUCK = VehicleKind::WaterTruck3;
 
 constexpr uint8_t ClimateBit(Climate climate) { return static_cast<uint8_t>(1 << static_cast<uint8_t>(climate)); }
 

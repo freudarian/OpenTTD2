@@ -171,6 +171,14 @@ The icons in `src/app/icons.cpp` are new drawings, made by the game for the pixe
 - Houses take passengers, mail, goods and food. Food counts for the town of the station (`Facility::town`), and towns on the snow need it to grow.
 - Bus stops only take passengers, and truck stops everything else. Both sides of the road are served.
 
+A road can be one-way (`Road::one_way`, set with `SetRoadDirection`). Vehicles only turn around against that direction at a dead end. `DriveLeft` moves all traffic to the other side of the road, while there are no vehicles.
+
+## Town tools and settings
+
+`town_commands.cpp` has the names of towns, single houses, growing and removing whole towns in Creative mode, one-way roads and planting trees. What towns and companies may do follows `GameSettings`: the growth speed, the mood of councils, streets and level crossings by towns, founding towns, placing houses, and what companies can ask of a council. The defaults are those of OpenTTD.
+
+Planted trees are in `World::planted`. Their numbers follow those of the trees of the land in the same block, so `ForTreesIn()` and `GroundView::TreesIn()` give both. They are fully grown after six months.
+
 ## Disasters, land and signs
 
 - `disaster.h` has the visitors: airships, UFOs, aircraft that attack an industry, and submarines. The years, times and speeds follow `src/disaster_vehicle.cpp` of OpenTTD, and so does the setting, which is off at first. The game draws what is in `World::Visitors()`.

@@ -169,8 +169,8 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 		return plan;
 	}
 	/* The council of the closest town must agree, as in CheckIfAuthorityAllowsNewStation(). */
-	if (const TownID town = TownNear(world, f.pos); f.kind == FacilityKind::Station && world.RefusesStation(town, company)) {
-		plan.error = "The council of " + world.Towns().at(town).name + " does not want a station of yours.";
+	if (const Town *town = f.kind == FacilityKind::Station ? CouncilAgainstStation(world, f.pos, company) : nullptr; town != nullptr) {
+		plan.error = "The council of " + town->name + " does not want a station of yours.";
 		plan.fix = "Improve its opinion of you, or build further away.";
 		return plan;
 	}

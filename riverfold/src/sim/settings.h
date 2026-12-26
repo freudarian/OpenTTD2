@@ -34,12 +34,14 @@ enum class BreakdownLevel : uint8_t { None, Reduced, Normal, End };
 /** Level of a group of prices. OpenTTD: low, medium and high. */
 enum class PriceLevel : uint8_t { Low, Medium, High, End };
 
-/** How soon a council refuses what a company does, like TownCouncilAttitudes in OpenTTD. */
-enum class CouncilAttitude : uint8_t {
-	Lenient, Tolerant, Hostile,
-	Permissive, ///< It never refuses anything.
-	End
-};
+/** How much a council puts up with, like TownCouncilAttitude in OpenTTD. */
+enum class CouncilMood : uint8_t { Lenient, Tolerant, Hostile, Permissive, End };
+
+/** Can companies found towns? */
+enum class TownFounding : uint8_t { No, Yes, AnyLayout, End };
+
+/** Can companies place houses? */
+enum class HousePlacing : uint8_t { No, UnderConstruction, Finished, End };
 
 /** Everything here is saved with the game. Numbers can be changed with the command ChangeSetting. */
 struct GameSettings {
@@ -62,6 +64,18 @@ struct GameSettings {
 	int32_t end_year = 2051;    ///< The best company of all is named when this year begins, and the game goes on. 0: never.
 	bool costly_networks = false; ///< Tracks, roads and stations cost more to keep the more a company has.
 	bool infinite_money = false;
+	uint8_t town_growth = 2;      ///< 0: towns only grow when somebody pays, 1: slow, 2: normal, 3: fast, 4: very fast.
+	CouncilMood councils = CouncilMood::Lenient;
+	bool town_streets = true;     ///< Do towns build streets of their own?
+	bool town_crossings = true;   ///< May they cross tracks at the same height?
+	bool cross_competitors = true; ///< May companies build level crossings with each other's tracks and roads?
+	TownFounding found_towns = TownFounding::No; ///< By companies. In Creative mode it is always possible.
+	HousePlacing place_houses = HousePlacing::No; ///< The same for single houses.
+	bool bribes = true;
+	bool exclusive_rights = true;
+	bool pay_for_buildings = true;
+	bool pay_for_road_works = true;
+	bool drive_left = false;      ///< It can only change while there are no buses or trucks.
 	PriceLevel construction_costs = PriceLevel::Medium; ///< Of everything that is built, bought and demolished.
 	PriceLevel running_costs = PriceLevel::Medium;      ///< Of vehicles and networks.
 	uint16_t town_cargo = 100;      ///< Per cent of what towns normally make.
@@ -76,22 +90,15 @@ struct GameSettings {
 	uint8_t freight_weight = 1;     ///< Freight in trains weighs this many times as much, for heavier trains.
 	bool several_industries = false; ///< Can a town have more than one industry of a kind?
 	bool only_raw_industries = false; ///< Do only industries that make cargo from nothing open by themselves?
-	CouncilAttitude council = CouncilAttitude::Lenient;
-	uint8_t town_growth = 2;        ///< 0: none, 1: slow, 2: normal, 3: fast, 4: very fast.
-	bool bribes = true;
-	bool exclusive_rights = true;
-	bool fund_buildings = true;
-	bool fund_road_works = true;
-	bool town_streets = true;       ///< Can towns build streets?
-	bool town_crossings = true;     ///< Can those streets cross tracks?
 };
 
 /** Settings that can be changed during the game. */
 enum class SettingID : uint8_t {
 	Economy, RawIndustries, NewIndustries, Recessions, Inflation, Bankruptcy, GiveMoney, Subsidies, SubsidyMultiplier, SubsidyYears, Interest, MaxLoan,
 	Breakdowns, NeverExpire, Disasters, EndYear, CostlyNetworks, InfiniteMoney,
+	TownGrowth, Councils, TownStreets, TownCrossings, CrossCompetitors, FoundTowns, PlaceHouses, Bribes, ExclusiveRights, PayForBuildings, PayForRoadWorks, DriveLeft,
 	ConstructionCosts, RunningCosts, TownCargo, IndustryCargo, CargoAging, FeederShare, MaxTrains, MaxRoadVehicles, ServiceWithoutBreakdowns, ImprovedLoading, StationSpread, FreightWeight,
-	SeveralIndustries, OnlyRawIndustries, Council, TownGrowth, Bribes, ExclusiveRights, FundBuildings, FundRoadWorks, TownStreets, TownCrossings, End
+	SeveralIndustries, OnlyRawIndustries, End
 };
 
 /** Set a value. @return False if it is out of range. */

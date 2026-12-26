@@ -31,15 +31,35 @@ bool TownBuilder::MayFollow(const Road &road) const { return road.owner != 0 || 
 bool TownBuilder::Found(int size)
 {
 	this->founding = this->world.tick == 0;
-	this->starting = true;
 	if (!this->BuildFirstStreet()) return false;
 	/* A bigger town plans for more, so its zones are larger from the start. */
 	this->town.houses += static_cast<uint32_t>(size);
 	this->world.UpdateTownZones(this->town);
+	this->may_build = true;
 	for (int i = 0; i < size * 4; i++) this->Grow();
+	this->may_build = false;
 	this->town.houses -= static_cast<uint32_t>(size);
 	this->world.UpdateTownZones(this->town);
 	return true;
+}
+
+void TownBuilder::Expand(uint32_t amount)
+{
+	this->may_build = this->founding = true;
+	if (amount != 0) {
+		for (; amount > 0; amount--) {
+			for (int tries = 0; tries < 25 && !this->Grow(); tries++) {}
+		}
+	} else {
+		/* The more houses, the more it grows. */
+		const uint32_t extra = this->Pick(this->town.houses / 10 + 1) + 3;
+		this->town.houses += extra;
+		this->world.UpdateTownZones(this->town);
+		for (uint32_t i = 0; i < extra * 10; i++) this->Grow();
+		this->town.houses -= extra;
+	}
+	this->world.UpdateTownZones(this->town);
+	this->may_build = this->founding = false;
 }
 
 bool TownBuilder::BuildFirstStreet()
@@ -80,7 +100,7 @@ bool TownBuilder::Grow()
 	if (roads.GetNode(this->town.heart) == nullptr) {
 		/* Somebody removed the middle of the town. */
 		const RoadNetwork::Place place = roads.Closest(this->town.centre, 3 * STEP);
-		if (place.road == INVALID_ID) return this->BuildFirstStreet();
+		if (place.road == INVALID_ID) return (this->may_build || this->world.settings.town_streets) && this->BuildFirstStreet();
 		this->town.heart = roads.Get(place.road)->start;
 	}
 	static constexpr uint32_t NINTHS[] = {4, 2, 1, 1};
@@ -180,6 +200,7 @@ bool TownBuilder::HasRoom(const RoadEnd &start, Vec3 from, Vec2 p, double along,
 /** Build one block of a street, if there is a sensible route for it. */
 TownBuilder::Outcome TownBuilder::TryStreet(const RoadEnd &start, Vec3 from, double heading, bool may_turn)
 {
+	if (!this->may_build && !this->world.settings.town_streets) return Outcome::NotAllowed;
 	const Terrain &ground = this->world.Ground();
 	const RoadNetwork &roads = this->world.Roads();
 	const Vec2 origin = from.Flat();
@@ -239,6 +260,7 @@ TownBuilder::Outcome TownBuilder::TryStreet(const RoadEnd &start, Vec3 from, dou
 			const Alignment &a = this->world.GetSection(id)->alignment;
 			for (double s = 0; s <= a.HorizontalLength() && !track; s += 4) track = Distance(a.AtStation(s).pos.Flat(), p) < 9;
 		}
+		if (track && !this->world.settings.town_crossings) return Outcome::NotAllowed;
 		if (track) {
 			tracks_until = d + 18;
 			length = std::max(length, d + 30);
@@ -327,11 +349,8 @@ TownBuilder::Outcome TownBuilder::TryBridge(const RoadEnd &start, Vec3 from, dou
 
 bool TownBuilder::BuildStreet(const RoadDraft &draft)
 {
-	const GameSettings &settings = this->world.Settings();
-	if (!this->starting && !settings.town_streets) return false;
 	const RoadPlan plan = PlanRoad(this->world, draft, 0);
 	if (!plan.CanBuild()) return false;
-	if (!settings.town_crossings && std::any_of(plan.meets.begin(), plan.meets.end(), [](const RoadMeet &m) { return m.track; })) return false;
 	const World::Edit edit = this->world.PrepareRoad(plan, 0, this->id);
 	for (const auto &[id, road] : edit.removed_roads) this->world.RemoveRoad(id);
 	this->world.Reshape(edit.terrain, edit.trees);
