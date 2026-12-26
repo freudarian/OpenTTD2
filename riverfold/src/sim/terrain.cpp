@@ -5,44 +5,97 @@
  * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
  */
 
+
 /** @file terrain.cpp Implementation of the editable ground. */
 
 #include "terrain.h"
 
+#include <algorithm>
+
 namespace rf {
+
+Terrain::Terrain(std::shared_ptr<const Land> land) :
+	land(std::move(land)),
+	samples_x(this->land == nullptr ? 1025 : this->land->CellsX() + 1),
+	samples_z(this->land == nullptr ? 1025 : this->land->CellsZ() + 1),
+	blocks(static_cast<size_t>(this->ChunksX() + 1) * (this->ChunksZ() + 1)),
+	chunk_revisions(static_cast<size_t>(this->ChunksX()) * this->ChunksZ(), 1)
+{
+}
+
+void Terrain::LoadBlock(uint32_t block) const
+{
+	/* Forget the oldest block. A changed one is no longer in this list. */
+	while (this->order.size() >= MAX_UNCHANGED) {
+		if (!this->originals.contains(this->order.front())) this->blocks[this->order.front()].reset();
+		this->order.pop_front();
+	}
+	const int bx = static_cast<int>(block % static_cast<uint32_t>(this->BlocksX())), bz = static_cast<int>(block / static_cast<uint32_t>(this->BlocksX()));
+	this->blocks[block] = this->land == nullptr ? std::make_shared<LandBlock>() : this->land->MakeBlock(bx, bz);
+	this->order.push_back(block);
+}
+
+std::shared_ptr<const LandBlock> Terrain::GetBlock(uint32_t block) const
+{
+	(void)this->Block(block);
+	return this->blocks[block];
+}
+
+std::shared_ptr<const LandBlock> Terrain::GetChangedBlock(uint32_t block) const
+{
+	return this->originals.contains(block) ? this->blocks[block] : nullptr;
+}
 
 double Terrain::HeightAt(Vec2 p) const
 {
-	const double gx = std::clamp(p.x / SPACING, 0.0, SAMPLES - 1.0);
-	const double gz = std::clamp(p.z / SPACING, 0.0, SAMPLES - 1.0);
-	const int x = std::min(static_cast<int>(gx), SAMPLES - 2);
-	const int z = std::min(static_cast<int>(gz), SAMPLES - 2);
-	const double fx = gx - x;
-	const double fz = gz - z;
-	const double h00 = this->SampleHeight(x, z);
-	const double h11 = this->SampleHeight(x + 1, z + 1);
-	/* Each cell is split along the diagonal from (0, 0) to (1, 1). */
-	if (fx >= fz) {
-		const double h10 = this->SampleHeight(x + 1, z);
-		return h00 + (h10 - h00) * fx + (h11 - h10) * fz;
+	const double gx = std::clamp(p.x / SPACING, 0.0, this->samples_x - 1.0);
+	const double gz = std::clamp(p.z / SPACING, 0.0, this->samples_z - 1.0);
+	const int x = std::min(static_cast<int>(gx), this->samples_x - 2);
+	const int z = std::min(static_cast<int>(gz), this->samples_z - 2);
+	return InterpolateHeight(this->SampleHeight(x, z), this->SampleHeight(x + 1, z), this->SampleHeight(x, z + 1), this->SampleHeight(x + 1, z + 1), gx - x, gz - z);
+}
+
+double Terrain::PeekHeightAt(Vec2 p) const
+{
+	const double gx = std::clamp(p.x / SPACING, 0.0, this->samples_x - 1.0);
+	const double gz = std::clamp(p.z / SPACING, 0.0, this->samples_z - 1.0);
+	const int x = std::min(static_cast<int>(gx), this->samples_x - 2);
+	const int z = std::min(static_cast<int>(gz), this->samples_z - 2);
+	auto at = [this](int sx, int sz) {
+		const auto &block = this->blocks[this->BlockOf(sx, sz)];
+		if (block != nullptr || this->land == nullptr) return this->SampleHeight(sx, sz);
+		return this->land->At(sx, sz).height / 1000.0;
+	};
+	return InterpolateHeight(at(x, z), at(x + 1, z), at(x, z + 1), at(x + 1, z + 1), gx - x, gz - z);
+}
+
+void Terrain::Touch(int x, int z)
+{
+	/* A sample next to a border also shapes the normals of the neighbouring chunk. */
+	this->revision++;
+	const int x0 = std::max(0, (x - 2) / CHUNK_CELLS), x1 = std::min(this->ChunksX() - 1, (x + 1) / CHUNK_CELLS);
+	const int z0 = std::max(0, (z - 2) / CHUNK_CELLS), z1 = std::min(this->ChunksZ() - 1, (z + 1) / CHUNK_CELLS);
+	for (int cz = z0; cz <= z1; cz++) {
+		for (int cx = x0; cx <= x1; cx++) this->chunk_revisions[static_cast<size_t>(cz) * this->ChunksX() + cx]++;
 	}
-	const double h01 = this->SampleHeight(x, z + 1);
-	return h00 + (h01 - h00) * fz + (h11 - h01) * fx;
 }
 
 void Terrain::SetRaw(uint32_t index, int32_t height)
 {
-	if (this->heights[index] == height) return;
-	this->heights[index] = height;
+	const int x = this->ColumnOf(index), z = this->RowOf(index);
+	const uint32_t number = this->BlockOf(x, z);
+	if (this->Block(number).heights[Within(x, z)] == height) return;
 
-	/* A sample next to a border also shapes the normals of the neighbouring chunk. */
-	const int x = static_cast<int>(index % SAMPLES);
-	const int z = static_cast<int>(index / SAMPLES);
-	const int x0 = std::max(0, (x - 2) / CHUNK_CELLS), x1 = std::min(CHUNKS - 1, (x + 1) / CHUNK_CELLS);
-	const int z0 = std::max(0, (z - 2) / CHUNK_CELLS), z1 = std::min(CHUNKS - 1, (z + 1) / CHUNK_CELLS);
-	for (int cz = z0; cz <= z1; cz++) {
-		for (int cx = x0; cx <= x1; cx++) this->chunk_revisions[cz * CHUNKS + cx]++;
+	std::shared_ptr<LandBlock> &block = this->blocks[number];
+	const bool first = !this->originals.contains(number);
+	if (first) {
+		this->originals.emplace(number, block);
+		std::erase(this->order, number);
 	}
+	/* Somebody may still be looking at this block, such as the thread that draws it or a copy of the world. */
+	if (first || block.use_count() > 1) block = std::make_shared<LandBlock>(*block);
+	block->heights[Within(x, z)] = height;
+	this->Touch(x, z);
 }
 
 void Terrain::Apply(const std::vector<TerrainChange> &changes)
@@ -55,25 +108,17 @@ void Terrain::Revert(const std::vector<TerrainChange> &changes)
 	for (const TerrainChange &c : changes) this->SetRaw(c.index, c.before);
 }
 
-double ValueNoise(Vec2 p, uint32_t seed)
+std::vector<TerrainChange> Terrain::Changes() const
 {
-	auto lattice = [seed](int x, int z) {
-		uint32_t h = seed ^ (static_cast<uint32_t>(x) * 0x9E3779B1u) ^ (static_cast<uint32_t>(z) * 0x85EBCA77u);
-		h = (h ^ (h >> 15)) * 0x2C1B3C6Du;
-		h = (h ^ (h >> 12)) * 0x297A2D39u;
-		h ^= h >> 15;
-		return h / 2147483647.5 - 1;
-	};
-	const double x = std::floor(p.x);
-	const double z = std::floor(p.z);
-	auto ease = [](double t) { return t * t * t * (t * (t * 6 - 15) + 10); };
-	const double fx = ease(p.x - x);
-	const double fz = ease(p.z - z);
-	const int ix = static_cast<int>(x);
-	const int iz = static_cast<int>(z);
-	const double low = lattice(ix, iz) * (1 - fx) + lattice(ix + 1, iz) * fx;
-	const double high = lattice(ix, iz + 1) * (1 - fx) + lattice(ix + 1, iz + 1) * fx;
-	return low * (1 - fz) + high * fz;
+	std::vector<TerrainChange> changes;
+	for (const auto &[number, original] : this->originals) {
+		const LandBlock &now = *this->blocks[number];
+		const int x0 = static_cast<int>(number % static_cast<uint32_t>(this->BlocksX())) * CHUNK_CELLS, z0 = static_cast<int>(number / static_cast<uint32_t>(this->BlocksX())) * CHUNK_CELLS;
+		for (int i = 0; i < CHUNK_CELLS * CHUNK_CELLS; i++) {
+			if (now.heights[i] != original->heights[i]) changes.push_back({this->Index(x0 + i % CHUNK_CELLS, z0 + i / CHUNK_CELLS), original->heights[i], now.heights[i]});
+		}
+	}
+	return changes;
 }
 
 } // namespace rf

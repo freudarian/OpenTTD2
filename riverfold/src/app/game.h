@@ -49,7 +49,7 @@ struct Camera {
 
 class Game : public wi::RenderPath3D {
 public:
-	explicit Game(std::filesystem::path save_folder);
+	explicit Game(std::filesystem::path save_folder, MapSize size);
 
 	void Load() override;
 	void Update(float dt) override;
@@ -61,6 +61,7 @@ public:
 
 	/* For the playthrough test. */
 	const World &GetWorld() const { return *this->world; }
+	const WorldView &GetScenery() const { return this->scenery; }
 	const TrackDraft &GetDraft() const { return this->draft; }
 	const TrackPlan &GetPlan() const { return this->plan; }
 	const FacilityPlan &GetFacilityPlan() const { return this->facility_plan; }
@@ -167,6 +168,10 @@ private:
 	void Say(const std::string &text, bool bad = false);
 	void Report(const CommandResult &result, const std::string &success);
 	void SetWorld(std::unique_ptr<World> next);
+	void GoHome(); ///< Look at the River Bend.
+	double FarthestView() const;
+	MapSize new_size;
+	uint32_t new_seed = 1;
 
 	void UpdateShortcuts();
 	void CycleFollow();

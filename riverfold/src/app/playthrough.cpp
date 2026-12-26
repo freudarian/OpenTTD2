@@ -14,8 +14,10 @@
 
 #include "game.h"
 
+#include <chrono>
 #include <deque>
 #include <fstream>
+#include <psapi.h>
 
 namespace rf {
 
@@ -34,6 +36,8 @@ public:
 			this->Limits();
 		} else if (part == "slope") {
 			this->Slope();
+		} else if (part == "size") {
+			this->Size();
 		} else if (part == "speed") {
 			this->Speed();
 		} else {
@@ -92,6 +96,8 @@ private:
 	double worst_wheel = 0, worst_jump = 0, travelled = 0;
 	double top_speed = 0;
 	int frames = 0;
+	double longest = 0, total_before = 0; ///< Seconds.
+	std::chrono::steady_clock::time_point started;
 
 	void Check(const std::string &name, bool good, const std::string &detail = {})
 	{
@@ -133,7 +139,7 @@ private:
 			c.yaw = yaw;
 			c.pitch = pitch;
 			c.distance = distance;
-			return this->time > 0.5;
+			return this->time > 0.5 && (this->game.GetScenery().IsSettled() || this->time > 5);
 		});
 	}
 
@@ -232,6 +238,8 @@ private:
 
 	void Shot(const std::string &name)
 	{
+		this->WaitUntil([this] { return this->game.GetScenery().IsSettled(); }, 5);
+		this->Wait(0.05);
 		this->steps.push_back([this, name](Input &) {
 			const auto picture = wi::graphics::GetDevice()->GetBackBuffer(&this->application.swapChain);
 			const bool saved = wi::helper::saveTextureToFile(picture, (this->folder / (name + ".png")).string());
@@ -293,6 +301,7 @@ private:
 	void Draw();
 	void Earn();
 	void Slope();
+	void Size();
 	void StartCreative()
 	{
 		this->ClickButton("New game");
@@ -305,7 +314,7 @@ private:
 
 	/* Places for the first track. It leaves at 17 degrees and bends over the river and back. */
 	static constexpr double APPROACH = 17 * PI / 180;
-	static Vec2 River(double x, double off) { return {x, World::RiverCentre(x) + off}; }
+	static Vec2 River(double x, double off) { return {x, Land::HomeRiverCentre(x) + off}; }
 	static Vec2 Second() { return River(760, -110); }
 };
 
@@ -403,7 +412,7 @@ void Playthrough::Draw()
 		this->Check("it crosses the river on a bridge", std::any_of(p.spans.begin(), p.spans.end(), [](const StructureSpan &s) { return s.type == StructureType::Bridge; }));
 		this->Check("it is an S-curve", p.alignment.Corners().size() == 4 && p.alignment.Corners()[1].deflection * p.alignment.Corners()[2].deflection < 0);
 	});
-	this->Look([this] { return this->Ground({900, World::RiverCentre(900)}); }, 0.3, 0.6, 620);
+	this->Look([this] { return this->Ground({900, Land::HomeRiverCentre(900)}); }, 0.3, 0.6, 620);
 	this->Wait(0.5);
 	this->Shot("04-plan");
 	this->Do([this, w] { this->balance = w().Balance(); this->height = static_cast<double>(this->game.GetPlan().total); });
@@ -771,9 +780,66 @@ void Playthrough::Limits()
 	this->Key('F');
 	this->Key('F');
 	this->Key('L');
-	this->Look([this] { return this->Ground({900, World::RiverCentre(900)}); }, 0.9, 0.3, 700);
+	this->Look([this] { return this->Ground({900, Land::HomeRiverCentre(900)}); }, 0.9, 0.3, 700);
 	this->Wait(1);
 	this->Shot("10-evening");
+}
+
+/** Makes a map of every size through the panel, and looks at it from far and near. */
+void Playthrough::Size()
+{
+	auto w = [this]() -> const World & { return this->game.GetWorld(); };
+	auto measure = [this](const std::string &name) {
+		this->Do([this] { this->frames = 0; this->worst_jump = 0; });
+		this->steps.push_back([this, name](Input &) {
+			this->frames++;
+			if (this->time < 1.2) return false;
+			const double ms = this->time * 1000 / this->frames;
+			PROCESS_MEMORY_COUNTERS memory{sizeof(memory)};
+			GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory));
+			this->Check(name + " runs at 30 frames per second or more", ms < 33.4, Number(ms) + " ms for each frame, " + std::to_string(memory.WorkingSetSize >> 20) + " MB, " + std::to_string(this->game.GetScenery().CountTiles()) + " tiles");
+			return true;
+		});
+	};
+	this->Wait(1);
+	for (int size : MAP_SIZES) {
+		const std::string name = std::to_string(size) + " km";
+		this->ClickButton("New game");
+		this->Wait(0.1);
+		this->ClickButton("Width in km " + std::to_string(size));
+		this->ClickButton("Height in km " + std::to_string(size));
+		if (size == DEFAULT_MAP_SIZE) this->Shot("50-new-game");
+		this->Do([this] { this->started = std::chrono::steady_clock::now(); });
+		this->ClickButton("Start creative");
+		this->Do([this, w, name, size] {
+			const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - this->started).count();
+			this->Check("a map of " + name + " opens", w().GetLand().Size() == MapSize{size, size} && seconds < 10, Number(seconds) + " s");
+		});
+		this->Look([this, w] { return this->Ground({w().Ground().SizeX() / 2, w().Ground().SizeZ() / 2}); }, 0.4, 0.75, std::min(size * 900.0, 20000.0));
+		measure(name + " from above");
+		this->Shot("51-size-" + std::to_string(size));
+	}
+	/* Fly over the largest map. */
+	this->Look([this] { return this->Ground({16000, 16000}); }, 0.6, 0.35, 3000);
+	this->Shot("52-far");
+	this->Look([this] { return this->Ground({16000, 16000}); }, 0.6, 0.3, 700);
+	this->Shot("53-near");
+	this->Do([this] { this->frames = 0; this->worst_jump = 0; this->longest = 0; this->total_before = this->total; });
+	this->steps.push_back([this](Input &) {
+		this->frames++;
+		this->longest = std::max(this->longest, this->total - this->total_before);
+		this->total_before = this->total;
+		Camera &c = this->game.GetCamera();
+		c.target = {8000 + this->time * 800, c.target.y, 9000 + this->time * 500};
+		if (this->time < 10) return false;
+		const double ms = this->time * 1000 / this->frames;
+		this->Check("flying over the land at 3,400 km/h is smooth", ms < 33.4, Number(ms) + " ms for each frame, the longest " + Number(this->longest * 1000) + " ms");
+		return true;
+	});
+	this->Shot("54-after-flight");
+	/* The edge of the map. */
+	this->Look([this] { return this->Ground({32700, 16000}); }, 1.2, 0.3, 900);
+	this->Shot("55-edge");
 }
 
 void Playthrough::Speed()
@@ -792,7 +858,7 @@ void Playthrough::Speed()
 	this->Wait(2);
 	this->Look([] { return Vec3{950, 12, 960}; }, 0.35, 0.5, 900);
 	measure("the overview");
-	this->Look([this] { return this->Ground({1070, World::RiverCentre(1070)}); }, 0.5, 0.15, 180);
+	this->Look([this] { return this->Ground({1070, Land::HomeRiverCentre(1070)}); }, 0.5, 0.15, 180);
 	measure("the mill by the river");
 	this->Key(wi::input::KEYBOARD_BUTTON_F3);
 	this->Wait(1.5);

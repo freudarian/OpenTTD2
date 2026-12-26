@@ -102,6 +102,7 @@ public:
 		return count;
 	}
 
+	void Fail() { this->failed = true; }
 	bool Succeeded() const { return !this->failed && this->at == this->end; }
 	bool Failed() const { return this->failed; }
 
@@ -207,6 +208,8 @@ struct SaveAccess {
 			io(n.type);
 			io(n.company);
 			io(n.place);
+			if (io.version < 4 && n.place == "The old mill") n.place = "the old mill";
+			if (io.version < 4 && n.place == "Hill Farm barn") n.place = "Hill Farm";
 			io(n.amount);
 		}
 		io(w.wasted);
@@ -282,28 +285,71 @@ struct SaveAccess {
 	static void Whole(Tio &io, World &w)
 	{
 		io(w.seed);
+		if (io.version >= 4) {
+			MapSize size = w.land->Size();
+			uint32_t land_version = Land::VERSION;
+			io(size.width);
+			io(size.height);
+			io(land_version);
+		}
 		io(w.random_state);
 		io(w.tick);
 		if (io.version < 2) io(w.companies[0].money);
 		io(w.next_id);
-
-		std::vector<int32_t> heights = w.terrain.Raw();
-		for (int32_t &h : heights) io(h);
-		if constexpr (std::is_same_v<Tio, Reader>) {
-			for (uint32_t i = 0; i < heights.size(); i++) w.terrain.SetRaw(i, heights[i]);
-		}
-
-		std::vector<bool> standing;
-		for (const Tree &t : w.trees) standing.push_back(t.standing);
-		standing.resize(io.Count(standing.size()));
-		for (size_t i = 0; i < standing.size(); i++) {
-			bool s = standing[i];
-			io(s);
-			if (i < w.trees.size()) w.trees[i].standing = s;
+		if (io.version >= 4) {
+			Changes(io, w);
+		} else if constexpr (std::is_same_v<Tio, Reader>) {
+			OldLand(io, w);
 		}
 	}
 
-	static const std::vector<uint8_t> &Locks(const World &world) { return world.locks; }
+	/** What players changed about the land. */
+	template <typename Tio>
+	static void Changes(Tio &io, World &w)
+	{
+		std::vector<TerrainChange> changes = w.terrain.Changes();
+		changes.resize(io.Count(changes.size()));
+		std::vector<TreeID> felled(w.felled.begin(), w.felled.end());
+		for (TerrainChange &c : changes) {
+			io(c.index);
+			io(c.after);
+		}
+		felled.resize(io.Count(felled.size()));
+		for (TreeID &t : felled) io(t);
+
+		if constexpr (std::is_same_v<Tio, Reader>) {
+			const uint32_t samples = static_cast<uint32_t>(w.terrain.SamplesX()) * static_cast<uint32_t>(w.terrain.SamplesZ());
+			for (const TerrainChange &c : changes) {
+				if (c.index >= samples || std::abs(c.after) > 1000000) return io.Fail();
+				w.terrain.SetRaw(c.index, c.after);
+			}
+			for (TreeID t : felled) {
+				if (t / 256 >= w.locks.size() || t % 256 >= w.terrain.GetBlock(t / 256)->trees.size()) return io.Fail();
+				w.felled.insert(t);
+			}
+		}
+	}
+
+	/** Versions 1 to 3 hold the height of every sample of the River Bend. */
+	static void OldLand(Reader &io, World &w)
+	{
+		for (uint32_t i = 0; i < 1025 * 1025; i++) {
+			int32_t height;
+			io(height);
+			if (std::abs(height) > 1000000) return io.Fail();
+			w.terrain.SetRaw(i, height);
+		}
+		const std::vector<TreeID> &trees = w.land->HomeTrees();
+		const uint32_t count = io.Count(0);
+		if (count != trees.size()) return io.Fail();
+		for (uint32_t i = 0; i < count; i++) {
+			bool standing;
+			io(standing);
+			if (!standing) w.felled.insert(trees[i]);
+		}
+	}
+
+	static const std::vector<std::shared_ptr<LockBlock>> &Locks(const World &world) { return world.locks; }
 
 	static std::vector<uint8_t> Pack(const World &world)
 	{
@@ -330,12 +376,12 @@ struct SaveAccess {
 		return std::move(io.data);
 	}
 
-	static bool IsSane(const TrackSection &s)
+	static bool IsSane(const World &w, const TrackSection &s)
 	{
 		if (s.owner == 0 || s.start == INVALID_ID || s.end == INVALID_ID || s.start == s.end || s.draft.points.size() < 2 || s.draft.mode > StructureMode::Tunnel) return false;
 		for (const ControlPoint &p : s.draft.points) {
 			/* Written so that it is false for NaN. */
-			if (!(Terrain::Contains(p.pos) && std::abs(p.height) < 1000 && p.radius >= 0 && p.radius < LIMIT)) return false;
+			if (!(w.terrain.Contains(p.pos) && std::abs(p.height) < 1000 && p.radius >= 0 && p.radius < LIMIT)) return false;
 		}
 		for (const StructureSpan &span : s.spans) {
 			if (span.type > StructureType::Tunnel || !(span.from >= 0 && span.to >= span.from && span.to < LIMIT)) return false;
@@ -352,7 +398,7 @@ struct SaveAccess {
 			if (!is_company(s.owner)) return false;
 		}
 		for (const Industry &i : w.industries) {
-			if (i.kind > IndustryKind::Mill || i.building >= w.buildings.size()) return false;
+			if (i.kind > IndustryKind::Mill || i.building >= w.Buildings().size()) return false;
 		}
 		for (const NewsItem &n : w.news) {
 			if (n.type >= NewsType::End) return false;
@@ -360,7 +406,7 @@ struct SaveAccess {
 		for (const auto &[id, f] : w.facilities) {
 			const TrackSection *s = w.GetSection(f.section);
 			if (id == INVALID_ID || s == nullptr || f.kind > FacilityKind::Depot || !is_company(f.owner)) return false;
-			if (!(f.from >= 0 && f.to > f.from && f.to <= s->alignment.Length() && Terrain::Contains(f.pos) && std::abs(f.heading) < 10 && std::abs(f.height) < 1000)) return false;
+			if (!(f.from >= 0 && f.to > f.from && f.to <= s->alignment.Length() && w.terrain.Contains(f.pos) && std::abs(f.heading) < 10 && std::abs(f.height) < 1000)) return false;
 		}
 		std::set<SectionID> used;
 		for (const auto &[id, t] : w.trains) {
@@ -377,10 +423,11 @@ struct SaveAccess {
 		return true;
 	}
 
-	static std::unique_ptr<World> Unpack(Reader &io, uint32_t seed)
+	static std::unique_ptr<World> Unpack(Reader &io, uint32_t seed, MapSize size)
 	{
-		auto w = std::make_unique<World>(seed);
+		auto w = std::make_unique<World>(seed, GameMode::Company, size);
 		Whole(io, *w);
+		if (io.Failed()) return nullptr;
 		const uint32_t count = io.Count(0);
 		for (uint32_t i = 0; i < count; i++) {
 			SectionID id;
@@ -388,7 +435,7 @@ struct SaveAccess {
 			TrackSection section;
 			std::vector<Levelling> levellings;
 			Section(io, section, levellings);
-			if (io.Failed() || id == INVALID_ID || w->sections.contains(id) || !IsSane(section)) return nullptr;
+			if (io.Failed() || id == INVALID_ID || w->sections.contains(id) || !IsSane(*w, section)) return nullptr;
 			section.alignment = Alignment(section.draft.points, section.start_grade, section.end_grade);
 			if (!section.alignment.IsValid()) return nullptr;
 			if (!levellings.empty()) {
@@ -438,7 +485,16 @@ uint64_t World::Hash() const
 		hash ^= hash >> 29;
 	}
 	for (; i < state.size(); i++) hash = (hash ^ state[i]) * 0x100000001B3ull;
-	for (uint8_t l : SaveAccess::Locks(*this)) hash = (hash ^ l) * 0x100000001B3ull;
+	/* A block without locks counts the same as no block. */
+	const auto &blocks = SaveAccess::Locks(*this);
+	for (size_t b = 0; b < blocks.size(); b++) {
+		if (blocks[b] == nullptr) continue;
+		for (size_t s = 0; s < blocks[b]->size(); s++) {
+			if ((*blocks[b])[s] != 0) hash = (hash ^ (b << 20 | s << 8 | (*blocks[b])[s])) * 0x100000001B3ull;
+		}
+	}
+	/* The land itself is not in the save, so check that it is the same too. */
+	hash = (hash ^ this->land->Checksum()) * 0x100000001B3ull;
 	return hash;
 }
 
@@ -478,9 +534,24 @@ std::unique_ptr<World> UnpackWorld(const std::vector<uint8_t> &data, std::string
 	Reader seed_reader(data.data() + HEADER, data.size() - HEADER, version);
 	uint32_t seed;
 	seed_reader(seed);
+	MapSize size_of_map;
+	uint32_t land_version = Land::VERSION;
+	if (version >= 4) {
+		seed_reader(size_of_map.width);
+		seed_reader(size_of_map.height);
+		seed_reader(land_version);
+	}
+	if (!IsValid(size_of_map)) {
+		error = "This save is damaged.";
+		return nullptr;
+	}
+	if (land_version != Land::VERSION) {
+		error = "This save was made by a version of Riverfold with other land.";
+		return nullptr;
+	}
 
 	Reader io(data.data() + HEADER, data.size() - HEADER, version);
-	auto world = SaveAccess::Unpack(io, seed);
+	auto world = SaveAccess::Unpack(io, seed, size_of_map);
 	if (world == nullptr) error = "This save is damaged.";
 	return world;
 }

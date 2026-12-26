@@ -451,7 +451,8 @@ MeshData BuildGrainHeap(const World &world, const Facility &facility)
 	return m;
 }
 
-static Colour GroundColour(const World &world, Vec2 p, double height, double slope)
+/** @param step Metres between the points that get a colour. Finer patterns are left out. */
+static Colour GroundColour(const Land &land, Vec2 p, double height, double slope, double step)
 {
 	const double patch = ValueNoise(p * (1 / 46.0), 11) * 0.5 + ValueNoise(p * (1 / 13.0), 12) * 0.3 + ValueNoise(p * (1 / 4.1), 13) * 0.2;
 	const double broad = ValueNoise(p * (1 / 210.0), 14);
@@ -460,7 +461,9 @@ static Colour GroundColour(const World &world, Vec2 p, double height, double slo
 	c = Mix(c, dark, std::clamp(-patch * 0.7 + 0.05, 0.0, 0.5));
 
 	/* Fields on the open valley floor, with slightly different crops. */
-	const double away = std::abs(p.z - World::RiverCentre(p.x));
+	double away = 0;
+	(void)land.NearestRiver(p, away);
+	away = std::abs(away);
 	if (away > 150 && away < 420 && slope < 0.12) {
 		const double angle = 0.32;
 		const double u = p.x * std::cos(angle) + p.z * std::sin(angle), v = -p.x * std::sin(angle) + p.z * std::cos(angle);
@@ -469,7 +472,7 @@ static Colour GroundColour(const World &world, Vec2 p, double height, double slo
 		const double eu = u / 145 - fu, ev = v / 95 - fv;
 		const double edge = std::min({eu * 145, (1 - eu) * 145, ev * 95, (1 - ev) * 95});
 		if (kind < 0.62 && edge > 3) {
-			const double row = 0.5 + 0.5 * std::sin(v * 1.55);
+			const double row = step > 2 ? 0.5 : 0.5 + 0.5 * std::sin(v * 1.55);
 			Colour crop = kind < 0.2 ? Colour{0.40f, 0.31f, 0.10f} : (kind < 0.4 ? Colour{0.17f, 0.22f, 0.045f} : Colour{0.21f, 0.145f, 0.085f});
 			const double fade = std::clamp((edge - 3) / 3, 0.0, 1.0) * std::clamp((away - 150) / 25, 0.0, 1.0) * std::clamp((420 - away) / 25, 0.0, 1.0);
 			c = Mix(c, crop * static_cast<float>(0.88 + 0.18 * row + patch * 0.12), fade * 0.9);
@@ -485,35 +488,65 @@ static Colour GroundColour(const World &world, Vec2 p, double height, double slo
 	const double above = height - World::WATER_LEVEL;
 	c = Mix(c, gravel, std::clamp((0.75 + patch * 0.5 - above) * 1.6, 0.0, 1.0));
 	c = Mix(c, mud, std::clamp((0.08 - above) * 2, 0.0, 1.0));
-	(void)world;
+	/* Trees that are too far away to draw. */
+	if (step >= 32) c = Mix(c, {0.050f, 0.082f, 0.024f}, std::clamp((land.Wood(p) - 0.2) * 3, 0.0, 0.7) * std::clamp((above - 2) / 3, 0.0, 1.0));
+	/* Nobody can build outside the map. */
+	const double outside = std::max({-p.x, -p.z, p.x - land.CellsX() * Land::SPACING, p.z - land.CellsZ() * Land::SPACING});
+	if (outside > 0) c = Mix(c, {0.115f, 0.125f, 0.115f}, 0.5);
 	return c;
 }
 
-/** Colour of ground that was shaped for a track. */
-static bool IsFormation(const World &world, uint32_t index)
+static void AddLeaves(MeshData &mesh, Vec3 centre, Vec3 size, Colour colour, uint32_t seed, int detail);
+
+/** A tree for the distance, with the size and colours of the real ones. */
+static void AddCrown(MeshData &mesh, const Tree &tree, double ground, int detail, double scale)
 {
-	return world.IsLocked(index);
+	const double s = tree.size * scale;
+	const Vec3 at{tree.pos.x, ground, tree.pos.z};
+	const uint32_t seed = static_cast<uint32_t>(tree.pos.x * 7 + tree.pos.z * 131) % 64;
+	const float light = 0.8f + 0.3f * static_cast<float>(Hash01(seed, 3));
+	switch (tree.kind) {
+		case 0: AddLeaves(mesh, at + Vec3{0, 4.4 * s, 0}, {2.1 * s, 2.5 * s, 2.1 * s}, Colour{0.18f, 0.22f, 0.085f} * light, seed, detail); break;
+		case 1: AddLeaves(mesh, at + Vec3{0, 5.9 * s, 0}, {3.3 * s, 3.2 * s, 3.3 * s}, Colour{0.09f, 0.13f, 0.03f} * light, seed, detail); break;
+		default: AddLeaves(mesh, at + Vec3{0, 7.0 * s, 0}, {1.3 * s, 6.0 * s, 1.3 * s}, Colour{0.09f, 0.137f, 0.037f} * light, seed, detail); break;
+	}
 }
 
-MeshData BuildTerrainMesh(const World &world, int cx, int cz)
+TileModel BuildTile(const GroundView &view, TileKey key)
 {
-	MeshData mesh;
-	const Terrain &t = world.Ground();
-	constexpr int N = Terrain::CHUNK_CELLS;
-	mesh.vertices.reserve((N + 1) * (N + 1));
-	mesh.indices.reserve(N * N * 6);
-	auto height = [&t](int x, int z) { return t.SampleHeight(std::clamp(x, 0, Terrain::SAMPLES - 1), std::clamp(z, 0, Terrain::SAMPLES - 1)); };
+	TileModel model;
+	MeshData &mesh = model.ground;
+	const Land &land = *view.land;
+	constexpr int N = LandBlock::CELLS, WIDE = N + 3;
+	const int step = key.Blocks(), x0 = key.x * N * step, z0 = key.z * N * step;
+	const double spacing = step * Land::SPACING;
 
+	/* One more row on each side, for the normals. */
+	std::vector<double> heights(WIDE * WIDE);
+	for (int j = 0; j < WIDE; j++) {
+		for (int i = 0; i < WIDE; i++) {
+			const int x = x0 + (i - 1) * step, z = z0 + (j - 1) * step;
+			double h = view.SampleHeight(x, z);
+			if (step >= 8) {
+				/* Large triangles would jump over a river, so make its bed wide enough for them. */
+				double away = 0;
+				(void)land.NearestRiver({x * Land::SPACING, z * Land::SPACING}, away);
+				if (std::abs(away) < Land::RIVER_HALF_WIDTH + spacing * 1.3) h = std::min(h, Land::WATER_LEVEL - 1.5);
+			}
+			heights[j * WIDE + i] = h;
+		}
+	}
+	mesh.vertices.reserve((N + 1) * (N + 5));
+	mesh.indices.reserve((N * N + 4 * N) * 6);
 	for (int j = 0; j <= N; j++) {
 		for (int i = 0; i <= N; i++) {
-			const int x = cx * N + i, z = cz * N + j;
-			const double h = height(x, z);
-			const double dx = (height(x + 1, z) - height(x - 1, z)) / (2 * Terrain::SPACING);
-			const double dz = (height(x, z + 1) - height(x, z - 1)) / (2 * Terrain::SPACING);
-			const Vec2 p{x * Terrain::SPACING, z * Terrain::SPACING};
-			Colour c = GroundColour(world, p, h, std::sqrt(dx * dx + dz * dz));
-			if (IsFormation(world, Terrain::Index(x, z))) c = Mix(c, {0.20f, 0.17f, 0.125f}, 0.55);
-			mesh.AddVertex({p.x, h, p.z}, Normalise({-dx, 1, -dz}), c, p.x / 8, p.z / 8);
+			const int at = (j + 1) * WIDE + i + 1;
+			const double dx = (heights[at + 1] - heights[at - 1]) / (2 * spacing), dz = (heights[at + WIDE] - heights[at - WIDE]) / (2 * spacing);
+			const int x = x0 + i * step, z = z0 + j * step;
+			const Vec2 p{x * Land::SPACING, z * Land::SPACING};
+			Colour c = GroundColour(land, p, view.SampleHeight(x, z), std::sqrt(dx * dx + dz * dz), spacing);
+			if (view.IsLocked(x, z)) c = Mix(c, {0.20f, 0.17f, 0.125f}, 0.55);
+			mesh.AddVertex({p.x, heights[at], p.z}, Normalise({-dx, 1, -dz}), c, p.x / 8, p.z / 8);
 		}
 	}
 	for (int j = 0; j < N; j++) {
@@ -523,89 +556,59 @@ MeshData BuildTerrainMesh(const World &world, int cx, int cz)
 			mesh.indices.insert(mesh.indices.end(), {v, v + 1, v + N + 2, v, v + N + 2, v + N + 1});
 		}
 	}
-	return mesh;
-}
-
-MeshData BuildRiverMesh()
-{
-	MeshData mesh;
-	constexpr int ACROSS = 12;
-	constexpr double HALF = World::RIVER_HALF_WIDTH + 7;
-	double along = 0;
-	Vec2 last{0, World::RiverCentre(0)};
-	int rows = 0;
-	for (double x = 0; x <= Terrain::SIZE; x += 6, rows++) {
-		const Vec2 c{x, World::RiverCentre(x)};
-		along += Distance(c, last);
-		last = c;
-		const double slope = (World::RiverCentre(x + 1) - World::RiverCentre(x - 1)) / 2;
-		const Vec2 side = LeftOf(Vec2{1, slope} * (1 / std::sqrt(1 + slope * slope)));
-		for (int k = 0; k <= ACROSS; k++) {
-			Vec2 p = c + side * (HALF * (2.0 * k / ACROSS - 1));
-			p.x = std::clamp(p.x, 0.0, Terrain::SIZE);
-			mesh.AddVertex(Up3(p, World::WATER_LEVEL), {0, 1, 0}, {}, along / 14, k * (2 * HALF / 14) / ACROSS);
+	/* A skirt hides the gaps beside a tile with larger triangles. */
+	for (int side = 0; side < 4; side++) {
+		auto edge = [side](int k) { return static_cast<uint32_t>(side == 0 ? k : side == 1 ? k * (N + 1) + N : side == 2 ? N * (N + 1) + N - k : (N - k) * (N + 1)); };
+		for (int k = 0; k <= N; k++) {
+			MeshData::Vertex v = mesh.vertices[edge(k)];
+			v.pos[1] -= static_cast<float>(1 + spacing);
+			mesh.vertices.push_back(v);
+			if (k == 0) continue;
+			const uint32_t low = static_cast<uint32_t>(mesh.vertices.size()) - 1, a = edge(k - 1), b = edge(k);
+			mesh.indices.insert(mesh.indices.end(), {a, low - 1, low, a, low, b});
 		}
 	}
-	for (int r = 0; r + 1 < rows; r++) {
+
+	if (key.level > 3) return model;
+	for (int bz = key.z * step; bz < (key.z + 1) * step; bz++) {
+		for (int bx = key.x * step; bx < (key.x + 1) * step; bx++) {
+			uint32_t number = 0;
+			for (const Tree &t : view.TreesIn(bx, bz)) {
+				number++;
+				const double ground = view.HeightAt(t.pos);
+				if (key.level <= 1) {
+					const double turn = t.pos.x * 1.7 + t.pos.z * 2.3;
+					model.trees.push_back({Frame::Upright({t.pos.x, ground, t.pos.z}, std::fmod(turn, 2 * PI)), t.size, t.kind, static_cast<uint8_t>(static_cast<int>(std::abs(turn)) % TREE_VARIANTS)});
+				} else if (key.level == 2 || number % 2 == 0) {
+					AddCrown(model.crowns, t, ground, key.level == 2 ? 4 : 3, key.level == 2 ? 1.0 : 1.3);
+				}
+			}
+		}
+	}
+	return model;
+}
+
+MeshData BuildRiverMesh(const Land &land, int river, double from, double to)
+{
+	MeshData mesh;
+	constexpr int ACROSS = 4;
+	constexpr double HALF = World::RIVER_HALF_WIDTH + 7, STEP = 16;
+	const int rows = static_cast<int>(std::lround((to - from) / STEP));
+	for (int r = 0; r <= rows; r++) {
+		const double x = from + r * STEP;
+		const Vec2 c{x, land.RiverCentre(river, x)};
+		const double slope = (land.RiverCentre(river, x + 2) - land.RiverCentre(river, x - 2)) / 4;
+		const Vec2 side = LeftOf(Vec2{1, slope} * (1 / std::sqrt(1 + slope * slope)));
+		for (int k = 0; k <= ACROSS; k++) {
+			const Vec2 p = c + side * (HALF * (2.0 * k / ACROSS - 1));
+			mesh.AddVertex(Up3(p, World::WATER_LEVEL), {0, 1, 0}, {}, x / 14, k * (2 * HALF / 14) / ACROSS);
+		}
+	}
+	for (int r = 0; r < rows; r++) {
 		for (uint32_t k = 0; k < ACROSS; k++) {
 			const uint32_t v = static_cast<uint32_t>(r) * (ACROSS + 1) + k;
 			mesh.AddTriangle(v, v + 1, v + ACROSS + 2);
 			mesh.AddTriangle(v, v + ACROSS + 2, v + ACROSS + 1);
-		}
-	}
-	return mesh;
-}
-
-/** Point outside the map, along a straight line from its middle. */
-static Vec2 BeyondEdge(int k, double away)
-{
-	constexpr int SIDE = Terrain::SAMPLES - 1;
-	const int side = (k / SIDE) % 4, i = k % SIDE;
-	const double along = i * Terrain::SPACING;
-	const Vec2 edge = side == 0 ? Vec2{along, 0} : side == 1 ? Vec2{Terrain::SIZE, along} : side == 2 ? Vec2{Terrain::SIZE - along, Terrain::SIZE} : Vec2{0, Terrain::SIZE - along};
-	const Vec2 middle{Terrain::SIZE / 2, Terrain::SIZE / 2};
-	return middle + (edge - middle) * (1 + away / (Terrain::SIZE / 2));
-}
-
-MeshData BuildBackdropMesh(const World &world, bool water)
-{
-	MeshData mesh;
-	static constexpr double RINGS[] = {0, 12, 30, 60, 110, 190, 320, 520, 800, 1200, 1800, 2700, 4200, 7000, 15000};
-	const int rings = water ? 8 : static_cast<int>(std::size(RINGS));
-	constexpr int AROUND = 4 * (Terrain::SAMPLES - 1);
-	auto surface = [&](int k, double away) {
-		const Vec2 edge = BeyondEdge(k, 0), p = BeyondEdge(k, away);
-		const double own = world.Ground().HeightAt({std::clamp(edge.x, 0.0, Terrain::SIZE), std::clamp(edge.z, 0.0, Terrain::SIZE)});
-		const double hills = 44 + 26 * ValueNoise(p * (1 / 900.0), 31) + 13 * ValueNoise(p * (1 / 330.0), 32) + std::min(away, 5000.0) * 0.012;
-		const double t = std::clamp(away / 750, 0.0, 1.0);
-		return Vec3{p.x, own + (hills - own) * t * t * (3 - 2 * t), p.z};
-	};
-	for (int r = 0; r < rings; r++) {
-		for (int k = 0; k < AROUND; k++) {
-			const Vec3 p = surface(k, RINGS[r]);
-			if (water) {
-				mesh.AddVertex({p.x, World::WATER_LEVEL, p.z}, {0, 1, 0}, {}, p.x / 14, p.z / 14);
-				continue;
-			}
-			/* Across and outward, for the normal. */
-			const Vec3 side = surface((k + 4) % AROUND, RINGS[r]) - surface((k + AROUND - 4) % AROUND, RINGS[r]);
-			const Vec3 out = surface(k, RINGS[r] + 4) - surface(k, std::max(0.0, RINGS[r] - 4));
-			Vec3 normal = Normalise(Cross(side, out));
-			if (normal.y < 0) normal = normal * -1;
-			const Vec2 edge = BeyondEdge(k, 0);
-			Colour c = GroundColour(world, edge, p.y, std::sqrt(1 - normal.y * normal.y) / normal.y);
-			const double wood = std::clamp(ValueNoise(p.Flat() * (1 / 260.0), 33) * 3 + 0.4, 0.0, 1.0);
-			c = Mix(c, Mix(Colour{0.15f, 0.18f, 0.05f}, Colour{0.045f, 0.08f, 0.022f}, wood), RINGS[r] / 240);
-			mesh.AddVertex(p, normal, c, p.x / 8, p.z / 8);
-		}
-	}
-	for (int r = 0; r + 1 < rings; r++) {
-		for (int k = 0; k < AROUND; k++) {
-			const int next = (k + 1) % AROUND;
-			if (water && world.Ground().HeightAt(BeyondEdge(k, 0)) > World::WATER_LEVEL + 1.5) continue;
-			const uint32_t a = static_cast<uint32_t>(r * AROUND + k), b = static_cast<uint32_t>(r * AROUND + next);
-			mesh.AddTriangle(a, b, b + AROUND);
-			mesh.AddTriangle(a, b + AROUND, a + AROUND);
 		}
 	}
 	return mesh;
@@ -644,17 +647,17 @@ MeshData BuildEarthworkOverlay(const World &world, const std::vector<TerrainChan
 		return it != changes.end() && it->index == index ? &*it : nullptr;
 	};
 	for (const TerrainChange &c : changes) {
-		const uint32_t x = c.index % Terrain::SAMPLES, z = c.index / Terrain::SAMPLES;
-		if (x + 1 >= Terrain::SAMPLES || z + 1 >= Terrain::SAMPLES || std::abs(c.after - c.before) < 60) continue;
+		const int x = t.ColumnOf(c.index), z = t.RowOf(c.index);
+		if (x + 1 >= t.SamplesX() || z + 1 >= t.SamplesZ() || std::abs(c.after - c.before) < 60) continue;
 		Vec3 p[4];
 		double top[4];
 		for (uint32_t k = 0; k < 4; k++) {
-			const uint32_t index = c.index + (k == 1 || k == 2 ? 1 : 0) + (k >= 2 ? Terrain::SAMPLES : 0);
+			const uint32_t index = c.index + (k == 1 || k == 2 ? 1 : 0) + (k >= 2 ? static_cast<uint32_t>(t.SamplesX()) : 0);
 			const TerrainChange *change = find(index);
 			const double now = t.RawHeight(index) / 1000.0;
 			const double after = change == nullptr ? now : change->after / 1000.0;
 			top[k] = std::max(now, after) + 0.12;
-			p[k] = Up3(Terrain::SamplePos(index), top[k]);
+			p[k] = Up3(t.SamplePos(index), top[k]);
 		}
 		const Colour colour = c.after > c.before ? Colour{0.95f, 0.6f, 0.2f, 0.38f} : Colour{0.25f, 0.6f, 0.95f, 0.38f};
 		mesh.AddQuad(p[0], p[1], p[2], p[3], {0, 1, 0}, colour);

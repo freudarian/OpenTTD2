@@ -18,146 +18,100 @@ namespace rf {
 /** Undo steps to remember. */
 static constexpr size_t MAX_UNDO = 100;
 
-World::World(uint32_t seed, GameMode mode) : seed(seed), random_state(0x9E3779B97F4A7C15ull ^ seed), mode(mode)
+/* ---- Picture of the ground. ---- */
+
+static int BlockOf(int sample) { return sample >= 0 ? sample / LandBlock::CELLS : -((LandBlock::CELLS - 1 - sample) / LandBlock::CELLS); }
+
+double GroundView::SampleHeight(int x, int z) const
+{
+	if (!this->changed.empty()) {
+		auto block = this->changed.find({BlockOf(x), BlockOf(z)});
+		if (block != this->changed.end()) return block->second->heights[Terrain::Within(x, z)] / 1000.0;
+	}
+	return this->land->At(x, z).height / 1000.0;
+}
+
+double GroundView::HeightAt(Vec2 p) const
+{
+	const double gx = p.x / Land::SPACING, gz = p.z / Land::SPACING;
+	const int x = static_cast<int>(std::floor(gx)), z = static_cast<int>(std::floor(gz));
+	return InterpolateHeight(this->SampleHeight(x, z), this->SampleHeight(x + 1, z), this->SampleHeight(x, z + 1), this->SampleHeight(x + 1, z + 1), gx - x, gz - z);
+}
+
+bool GroundView::IsLocked(int x, int z) const
+{
+	if (this->locks.empty()) return false;
+	auto block = this->locks.find({BlockOf(x), BlockOf(z)});
+	return block != this->locks.end() && (*block->second)[Terrain::Within(x, z)] != 0;
+}
+
+std::vector<Tree> GroundView::TreesIn(int bx, int bz) const
+{
+	std::vector<Tree> trees = this->land->TreesIn(bx, bz);
+	if (this->felled.empty() || bx < 0 || bz < 0 || bx >= this->land->BlocksX() || bz >= this->land->BlocksZ()) return trees;
+	const TreeID first = static_cast<TreeID>(bz * this->land->BlocksX() + bx) * 256;
+	size_t kept = 0;
+	for (uint32_t i = 0; i < trees.size(); i++) {
+		if (!this->felled.contains(first + i)) trees[kept++] = trees[i];
+	}
+	trees.resize(kept);
+	return trees;
+}
+
+GroundView World::ViewGround(int bx0, int bz0, int bx1, int bz1) const
+{
+	GroundView view;
+	view.land = this->land;
+	for (int bz = std::max(bz0, 0); bz <= std::min(bz1, this->land->BlocksZ() - 1); bz++) {
+		const uint32_t row = static_cast<uint32_t>(bz) * static_cast<uint32_t>(this->land->BlocksX());
+		for (int bx = std::max(bx0, 0); bx <= std::min(bx1, this->land->BlocksX() - 1); bx++) {
+			const uint32_t block = row + static_cast<uint32_t>(bx);
+			if (auto changed = this->terrain.GetChangedBlock(block); changed != nullptr) view.changed.emplace(std::pair(bx, bz), std::move(changed));
+			if (this->locks[block] != nullptr) view.locks.emplace(std::pair(bx, bz), this->locks[block]);
+		}
+		if (bx1 < 0 || bx0 >= this->land->BlocksX()) continue;
+		auto from = this->felled.lower_bound((row + static_cast<uint32_t>(std::max(bx0, 0))) * 256), to = this->felled.lower_bound((row + static_cast<uint32_t>(std::min(bx1, this->land->BlocksX() - 1)) + 1) * 256);
+		view.felled.insert(from, to);
+	}
+	return view;
+}
+
+/* ---- The world. ---- */
+
+World::World(uint32_t seed, GameMode mode, MapSize size) :
+	seed(seed), random_state(0x9E3779B97F4A7C15ull ^ seed), mode(mode), land(std::make_shared<Land>(seed, size)), terrain(land),
+	locks(static_cast<size_t>(land->BlocksX()) * land->BlocksZ())
 {
 	this->companies.push_back({"River Bend Railway", START_MONEY});
-	this->Generate();
 	this->LockBuildings();
-	for (uint32_t i = 0; i < this->buildings.size(); i++) {
-		if (this->buildings[i].kind == BuildingKind::Barn) this->industries.push_back({IndustryKind::Farm, i, rules::FARM_START, rules::FARM_START, true});
-		if (this->buildings[i].kind == BuildingKind::Mill) this->industries.push_back({IndustryKind::Mill, i});
+	const std::vector<Building> &buildings = this->Buildings();
+	for (uint32_t i = 0; i < buildings.size(); i++) {
+		if (buildings[i].kind == BuildingKind::Barn) this->industries.push_back({IndustryKind::Farm, i, rules::FARM_START, rules::FARM_START, true});
+		if (buildings[i].kind == BuildingKind::Mill) this->industries.push_back({IndustryKind::Mill, i});
 	}
 }
 
-double World::Random()
+void World::ChangeLock(int x, int z, int change)
 {
-	this->random_state ^= this->random_state << 13;
-	this->random_state ^= this->random_state >> 7;
-	this->random_state ^= this->random_state << 17;
-	return static_cast<double>(this->random_state >> 11) / 9007199254740992.0;
-}
-
-double World::RiverCentre(double x)
-{
-	return 930 + 250 * Sin((x - 420) / 420) + 40 * Sin(x / 150);
-}
-
-/** Even step from 0 to 1. */
-static double Smooth(double from, double to, double value)
-{
-	const double t = std::clamp((value - from) / (to - from), 0.0, 1.0);
-	return t * t * (3 - 2 * t);
-}
-
-void World::Generate()
-{
-	std::vector<Vec2> centre;
-	for (double x = -200; x <= Terrain::SIZE + 200; x += 8) centre.push_back({x, RiverCentre(x)});
-
-	/* Buildings stand on the inside of the big bend, close to the river. */
-	auto on_bank = [](double x, double away) { return Vec2{x, RiverCentre(x) + away}; };
-	const double mill_x = 1070;
-	auto bank_heading = [](double x) { return Atan2(RiverCentre(x + 1) - RiverCentre(x - 1), 2.0); };
-	this->buildings = {
-		{BuildingKind::Mill, "The old mill", on_bank(mill_x, 58), bank_heading(mill_x), {17, 9}, 17},
-		{BuildingKind::Warehouse, "The brick warehouse", on_bank(mill_x + 62, 62), bank_heading(mill_x + 62), {14, 8}, 8},
-		{BuildingKind::Barn, "Hill Farm barn", {520, 1560}, 0.35, {14, 7}, 6},
-		{BuildingKind::House, "Hill Farm house", {556, 1590}, 0.35, {6, 4.5}, 5.5},
-		{BuildingKind::Silo, "Hill Farm silo", {496, 1540}, 0, {3.5, 3.5}, 13},
-	};
-	static const char *const HOUSES[] = {"Mill Lane 1", "Mill Lane 2", "Mill Lane 3", "Mill Lane 4", "Mill Lane 5", "Mill Lane 6", "Mill Lane 7"};
-	for (int i = 0; i < 7; i++) {
-		const double x = 1190 + i * 27;
-		this->buildings.push_back({BuildingKind::House, HOUSES[i], on_bank(x, 120 + (i % 3) * 5), bank_heading(x) + (i % 2 == 0 ? 0.05 : -0.08), {5.5, 4.5}, 5.5});
+	std::shared_ptr<LockBlock> &block = this->locks[this->terrain.BlockOf(x, z)];
+	if (block == nullptr) {
+		block = std::make_shared<LockBlock>();
+	} else if (block.use_count() > 1) {
+		block = std::make_shared<LockBlock>(*block);
 	}
-
-	this->river.assign(static_cast<size_t>(Terrain::SAMPLES) * Terrain::SAMPLES, 0);
-	this->locks.assign(this->river.size(), 0);
-	std::vector<double> river_distance(this->river.size());
-
-	for (int z = 0; z < Terrain::SAMPLES; z++) {
-		for (int x = 0; x < Terrain::SAMPLES; x++) {
-			const uint32_t index = Terrain::Index(x, z);
-			const Vec2 p = Terrain::SamplePos(index);
-
-			/* The closest point of the river is never much further than straight north or south. */
-			const double direct = std::abs(p.z - RiverCentre(p.x));
-			double nearest = direct;
-			const int middle = static_cast<int>((p.x + 200) / 8);
-			const int range = std::min(static_cast<int>(direct / 8) + 1, 45);
-			for (int i = std::max(0, middle - range); i + 1 < static_cast<int>(centre.size()) && i <= middle + range; i++) {
-				const Vec2 a = centre[i], d = centre[i + 1] - a;
-				const double t = std::clamp(Dot(p - a, d) / Dot(d, d), 0.0, 1.0);
-				nearest = std::min(nearest, Distance(p, a + d * t));
-			}
-			river_distance[index] = nearest;
-
-			const bool north = p.z > RiverCentre(p.x);
-			const double noise = ValueNoise(p * (1 / 310.0), this->seed) + 0.45 * ValueNoise(p * (1 / 120.0), this->seed + 1) + 0.12 * ValueNoise(p * (1 / 37.0), this->seed + 2);
-			double height;
-			if (nearest < RIVER_HALF_WIDTH) {
-				const double t = nearest / RIVER_HALF_WIDTH;
-				height = WATER_LEVEL - 3.2 * (1 - t * t * t) - 0.2;
-			} else {
-				const double away = nearest - RIVER_HALF_WIDTH;
-				height = WATER_LEVEL - 0.2 + 3.4 * Smooth(0, 16, away);
-				height += Smooth(30, 220, away) * (1.5 + noise * 1.6);
-				height += Smooth(north ? 230 : 300, north ? 900 : 1000, away) * ((north ? 62 : 40) + noise * 22);
-				height += Smooth(60, 500, away) * noise * 2;
-				height = std::max(height, WATER_LEVEL + 0.4 * std::min(1.0, away / 4));
-			}
-			this->terrain.SetRaw(index, static_cast<int32_t>(std::lround(height * 1000)));
-			this->river[index] = nearest < RIVER_HALF_WIDTH + 1;
-		}
-	}
-
-	/* Level the ground under each building. */
-	for (const Building &b : this->buildings) {
-		const double ground = this->terrain.HeightAt(b.pos);
-		const double inner = Length(b.half_size) + 3;
-		const double outer = inner + 14;
-		for (int z = static_cast<int>((b.pos.z - outer) / Terrain::SPACING); z <= (b.pos.z + outer) / Terrain::SPACING; z++) {
-			for (int x = static_cast<int>((b.pos.x - outer) / Terrain::SPACING); x <= (b.pos.x + outer) / Terrain::SPACING; x++) {
-				const uint32_t index = Terrain::Index(x, z);
-				if (this->river[index]) continue;
-				const double t = 1 - Smooth(inner, outer, Distance(Terrain::SamplePos(index), b.pos));
-				const double now = this->terrain.SampleHeight(x, z);
-				this->terrain.SetRaw(index, static_cast<int32_t>(std::lround((now + (ground - now) * t) * 1000)));
-			}
-		}
-	}
-
-	/* Willows on the banks, woods on the hills, and a few trees between the fields. */
-	for (int attempt = 0; attempt < 60000 && this->trees.size() < 4200; attempt++) {
-		const Vec2 p{8 + this->Random() * (Terrain::SIZE - 16), 8 + this->Random() * (Terrain::SIZE - 16)};
-		const double chance = this->Random();
-		const double size = 0.75 + this->Random() * 0.55;
-		const double pick = this->Random();
-		const uint32_t index = Terrain::Index(static_cast<int>(p.x / Terrain::SPACING), static_cast<int>(p.z / Terrain::SPACING));
-		const double away = river_distance[index] - RIVER_HALF_WIDTH;
-		if (away < 3) continue;
-
-		const double wood = ValueNoise(p * (1 / 170.0), this->seed + 7) + 0.4 * ValueNoise(p * (1 / 60.0), this->seed + 8);
-		double density = 0.004;
-		if (away < 14) density = 0.10;
-		if (away > 220 && wood > 0.25) density = 0.75;
-		if (chance > density) continue;
-		if (std::any_of(this->buildings.begin(), this->buildings.end(), [p](const Building &b) { return Distance(b.pos, p) < Length(b.half_size) + 7; })) continue;
-
-		const uint8_t kind = away < 14 ? 0 : (pick < 0.86 ? 1 : 2);
-		this->trees.push_back({p, static_cast<float>(size), kind, true});
-	}
+	uint8_t &lock = (*block)[Terrain::Within(x, z)];
+	lock = static_cast<uint8_t>(lock + change);
 }
 
 void World::LockBuildings()
 {
-	for (const Building &b : this->buildings) {
+	for (const Building &b : this->Buildings()) {
 		const Vec2 along = FromHeading(b.heading);
 		const double reach = Length(b.half_size) + 3;
 		for (int z = static_cast<int>((b.pos.z - reach) / Terrain::SPACING); z <= (b.pos.z + reach) / Terrain::SPACING; z++) {
 			for (int x = static_cast<int>((b.pos.x - reach) / Terrain::SPACING); x <= (b.pos.x + reach) / Terrain::SPACING; x++) {
-				const Vec2 rel = Terrain::SamplePos(Terrain::Index(x, z)) - b.pos;
-				if (std::abs(Dot(rel, along)) <= b.half_size.x + 3 && std::abs(Dot(rel, LeftOf(along))) <= b.half_size.z + 3) this->locks[Terrain::Index(x, z)]++;
+				const Vec2 rel = Vec2{x * Terrain::SPACING, z * Terrain::SPACING} - b.pos;
+				if (std::abs(Dot(rel, along)) <= b.half_size.x + 3 && std::abs(Dot(rel, LeftOf(along))) <= b.half_size.z + 3) this->ChangeLock(x, z, 1);
 			}
 		}
 	}
@@ -171,9 +125,9 @@ const TrackSection *World::GetSection(SectionID id) const
 
 bool World::IsRiver(Vec2 pos) const
 {
-	const int x = std::clamp(static_cast<int>(std::lround(pos.x / Terrain::SPACING)), 0, Terrain::SAMPLES - 1);
-	const int z = std::clamp(static_cast<int>(std::lround(pos.z / Terrain::SPACING)), 0, Terrain::SAMPLES - 1);
-	return this->IsRiver(Terrain::Index(x, z));
+	const int x = std::clamp(static_cast<int>(std::lround(pos.x / Terrain::SPACING)), 0, this->terrain.SamplesX() - 1);
+	const int z = std::clamp(static_cast<int>(std::lround(pos.z / Terrain::SPACING)), 0, this->terrain.SamplesZ() - 1);
+	return this->IsRiver(this->terrain.Index(x, z));
 }
 
 std::optional<TrackPose> World::OpenEnd(NodeID id) const
@@ -189,7 +143,7 @@ std::optional<TrackPose> World::OpenEnd(NodeID id) const
 	return pose;
 }
 
-std::vector<uint32_t> World::SamplesUnder(const TrackSection &section)
+std::vector<uint32_t> World::SamplesUnder(const TrackSection &section) const
 {
 	/* Mark each sample once, however many points of the track are close to it. */
 	std::vector<uint32_t> samples;
@@ -200,8 +154,8 @@ std::vector<uint32_t> World::SamplesUnder(const TrackSection &section)
 			const Vec2 p = section.alignment.AtStation(std::min(s, span.to)).pos.Flat();
 			for (int z = static_cast<int>(std::ceil((p.z - REACH) / Terrain::SPACING)); z <= (p.z + REACH) / Terrain::SPACING; z++) {
 				for (int x = static_cast<int>(std::ceil((p.x - REACH) / Terrain::SPACING)); x <= (p.x + REACH) / Terrain::SPACING; x++) {
-					const uint32_t index = Terrain::Index(x, z);
-					if (Distance(Terrain::SamplePos(index), p) <= REACH) samples.push_back(index);
+					const uint32_t index = this->terrain.Index(x, z);
+					if (Distance(this->terrain.SamplePos(index), p) <= REACH) samples.push_back(index);
 				}
 			}
 			if (s >= span.to) break;
@@ -214,7 +168,7 @@ std::vector<uint32_t> World::SamplesUnder(const TrackSection &section)
 
 void World::ChangeLocks(const TrackSection &section, int change)
 {
-	for (uint32_t index : SamplesUnder(section)) this->locks[index] = static_cast<uint8_t>(this->locks[index] + change);
+	for (uint32_t index : SamplesUnder(section)) this->ChangeLock(this->terrain.ColumnOf(index), this->terrain.RowOf(index), change);
 }
 
 void World::AddSection(SectionID id, const TrackSection &section)
@@ -261,7 +215,15 @@ void World::ApplyEdit(const Edit &edit, bool forward)
 		this->facilities.emplace(id, f);
 		this->wasted -= f.waiting;
 	}
-	for (uint32_t tree : edit.trees) this->trees[tree].standing = !forward;
+	for (TreeID tree : edit.trees) {
+		if (forward) {
+			this->felled.insert(tree);
+		} else {
+			this->felled.erase(tree);
+		}
+		const int block = static_cast<int>(tree / 256);
+		this->terrain.Touch(block % this->terrain.BlocksX() * Terrain::CHUNK_CELLS + 32, block / this->terrain.BlocksX() * Terrain::CHUNK_CELLS + 32);
+	}
 	this->Book(edit.company, LedgerKind::Construction, forward ? -edit.cost : edit.cost);
 	if (!edit.brush) this->revision++;
 	this->UpdateRoutes();

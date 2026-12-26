@@ -16,6 +16,7 @@
 
 #include <map>
 #include <optional>
+#include <set>
 #include <variant>
 
 namespace rf {
@@ -37,24 +38,6 @@ struct TrackSection {
 	std::optional<double> end_grade;
 	std::vector<StructureSpan> spans;
 	Alignment alignment;
-};
-
-struct Tree {
-	Vec2 pos;
-	float size = 1;
-	uint8_t kind = 0; ///< 0: willow, 1: broadleaf, 2: poplar.
-	bool standing = true;
-};
-
-enum class BuildingKind : uint8_t { House, Mill, Barn, Silo, Warehouse };
-
-struct Building {
-	BuildingKind kind;
-	const char *name;
-	Vec2 pos;
-	double heading = 0;
-	Vec2 half_size; ///< x along the heading, z across.
-	double height = 0; ///< To the eaves.
 };
 
 struct BuildTrack { TrackDraft draft; };
@@ -83,17 +66,39 @@ struct CommandResult {
 	bool Succeeded() const { return this->error.empty(); }
 };
 
+/** Tracks and buildings on each sample of a block. */
+using LockBlock = std::array<uint8_t, LandBlock::CELLS * LandBlock::CELLS>;
+
+/**
+ * Picture of a part of the ground at one moment. It never changes, so another thread can draw it
+ * while the game goes on.
+ */
+class GroundView {
+public:
+	std::shared_ptr<const Land> land;
+	std::map<std::pair<int, int>, std::shared_ptr<const LandBlock>> changed;
+	std::map<std::pair<int, int>, std::shared_ptr<const LockBlock>> locks;
+	std::set<TreeID> felled;
+
+	/* These work for samples outside the map too. */
+	double SampleHeight(int x, int z) const;
+	double HeightAt(Vec2 p) const;
+	bool IsLocked(int x, int z) const;
+	/** Trees of a block that stand. */
+	std::vector<Tree> TreesIn(int bx, int bz) const;
+};
+
 /** The game state. Everything that changes goes through Execute(), Undo(), Redo() and Tick(). */
 class World {
 public:
-	static constexpr double WATER_LEVEL = 10;
-	static constexpr double RIVER_HALF_WIDTH = 24;
+	static constexpr double WATER_LEVEL = Land::WATER_LEVEL;
+	static constexpr double RIVER_HALF_WIDTH = Land::RIVER_HALF_WIDTH;
 	static constexpr Money START_MONEY = 3000000;
 	static constexpr size_t MAX_NEWS = 40;
 	static constexpr size_t MAX_DELIVERIES = 20;
 
-	/** Make the River Bend map. */
-	explicit World(uint32_t seed = 1, GameMode mode = GameMode::Company);
+	/** Make a map with the River Bend in the middle. */
+	explicit World(uint32_t seed = 1, GameMode mode = GameMode::Company, MapSize size = {});
 
 	/**
 	 * Do what a player asks. The same commands in the same steps always give the same world,
@@ -111,6 +116,10 @@ public:
 	void Tick();
 
 	const Terrain &Ground() const { return this->terrain; }
+	const Land &GetLand() const { return *this->land; }
+	std::shared_ptr<const Land> ShareLand() const { return this->land; }
+	/** Picture of the ground from one block to another, both included. */
+	GroundView ViewGround(int bx0, int bz0, int bx1, int bz1) const;
 	GameMode Mode() const { return this->mode; }
 	const std::vector<Company> &Companies() const { return this->companies; } ///< Company 1 comes first.
 	const Company &GetCompany(CompanyID company) const { return this->companies.at(company - 1u); }
@@ -129,24 +138,39 @@ public:
 	const std::map<NodeID, TrackNode> &Nodes() const { return this->nodes; }
 	const std::map<SectionID, TrackSection> &Sections() const { return this->sections; }
 	const TrackSection *GetSection(SectionID id) const;
-	const std::vector<Tree> &Trees() const { return this->trees; }
-	const std::vector<Building> &Buildings() const { return this->buildings; }
+	bool IsStanding(TreeID tree) const { return !this->felled.contains(tree); }
+	size_t FelledTrees() const { return this->felled.size(); }
+	/** Call a function with the number and the tree for each tree that stands in a block. */
+	template <typename Tfunc>
+	void ForTreesIn(uint32_t block, Tfunc func) const
+	{
+		const std::shared_ptr<const LandBlock> land_block = this->terrain.GetBlock(block);
+		for (uint32_t i = 0; i < land_block->trees.size(); i++) {
+			if (this->IsStanding(block * 256 + i)) func(block * 256 + i, land_block->trees[i]);
+		}
+	}
+	const std::vector<Building> &Buildings() const { return this->land->Buildings(); }
 	uint32_t Revision() const { return this->revision; } ///< Goes up when tracks or trees change.
 
 	/** Does the sample carry a track or building? */
-	bool IsLocked(uint32_t index) const { return this->locks[index] != 0; }
+	bool IsLocked(uint32_t index) const { return this->LocksOn(index) != 0; }
 	/** Number of tracks and buildings on a sample. */
-	int LocksOn(uint32_t index) const { return this->locks[index]; }
+	int LocksOn(uint32_t index) const
+	{
+		const int x = this->terrain.ColumnOf(index), z = this->terrain.RowOf(index);
+		const auto &block = this->locks[this->terrain.BlockOf(x, z)];
+		return block == nullptr ? 0 : (*block)[Terrain::Within(x, z)];
+	}
 	/** Ground samples that a track on the ground keeps, in order. */
-	static std::vector<uint32_t> SamplesUnder(const TrackSection &section);
-	bool IsRiver(uint32_t index) const { return this->river[index] != 0; }
+	std::vector<uint32_t> SamplesUnder(const TrackSection &section) const;
+	bool IsRiver(uint32_t index) const { return this->terrain.IsRiver(index); }
 	bool IsRiver(Vec2 pos) const;
 
 	/** Outward direction and grade of a track end. Empty unless the node has exactly one section. */
 	std::optional<TrackPose> OpenEnd(NodeID id) const;
 
-	/** Centre of the river at a position from west to east. */
-	static double RiverCentre(double x);
+	/** Centre of the river of the River Bend, on a map of the smallest size. */
+	static double RiverCentre(double x) { return Land::HomeRiverCentre(x); }
 
 	/** Fingerprint of the complete state. Computers in the same game compare it to know that they agree. */
 	uint64_t Hash() const;
@@ -158,7 +182,7 @@ private:
 	struct Edit {
 		CompanyID company = FIRST_COMPANY;
 		std::vector<TerrainChange> terrain;
-		std::vector<uint32_t> trees;
+		std::vector<TreeID> trees;
 		std::map<SectionID, TrackSection> added;
 		std::map<SectionID, TrackSection> removed;
 		std::map<SectionID, std::pair<double, double>> levelled; ///< Changed distances of sections that are both removed and added.
@@ -169,7 +193,7 @@ private:
 	};
 
 	uint32_t seed = 1;
-	uint64_t random_state = 1;
+	uint64_t random_state = 1; ///< Not used yet, but kept in saves.
 	uint64_t tick = 0;
 	GameMode mode = GameMode::Company;
 	std::vector<Company> companies;
@@ -177,28 +201,26 @@ private:
 	std::vector<Industry> industries;
 	std::vector<NewsItem> news;
 	uint32_t wasted = 0;
+	std::shared_ptr<const Land> land;
 	Terrain terrain;
-	std::vector<uint8_t> river;
-	std::vector<uint8_t> locks;
+	std::vector<std::shared_ptr<LockBlock>> locks; ///< For each block, or nullptr when it is free.
 	std::map<NodeID, TrackNode> nodes;
 	std::map<SectionID, TrackSection> sections;
 	uint32_t next_id = 1;
-	std::vector<Tree> trees;
-	std::vector<Building> buildings;
+	std::set<TreeID> felled;
 	std::map<TrainID, Train> trains;
 	uint32_t revision = 1;
 
 	std::vector<Edit> undo_stack;
 	std::vector<Edit> redo_stack;
 
-	double Random();
-	void Generate();
 	void ApplyEdit(const Edit &edit, bool forward);
 	void Commit(Edit &&edit);
 	bool Blocked(const Edit &edit, bool forward) const;
 	bool LinesAreShared() const;
 	void AddSection(SectionID id, const TrackSection &section);
 	void RemoveSection(SectionID id);
+	void ChangeLock(int x, int z, int change);
 	void ChangeLocks(const TrackSection &section, int change);
 	void LockBuildings();
 	void UpdateRoutes();

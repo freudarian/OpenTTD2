@@ -67,7 +67,20 @@ The network is not built yet. It will come after milestone 3, first with a compa
 
 ## Map sizes
 
-Players will choose the size of the map: 2, 4, 8, 16 or 32 km for each side. The large sizes are optional. The land must then be loaded in pieces around the camera, drawn coarser in the distance, and saved as changes only. This is the next step after milestone 2.
+Players choose 2, 4, 8, 16 or 32 km for each side. The default is 8 km. OpenTTD goes up to 4096 tiles, which is 64 km at our scale. The land code can do that size too, but it is not tested in the game.
+
+- `Land` works out every height, river and tree from the number of the land and a place, so nothing has to be stored. `Terrain` makes blocks of 128 m when somebody needs them, and only keeps the ones that were changed. A saved game holds just those changes.
+- The land around the map comes from the same rules, up to 16 km away.
+- The game draws the ground in square tiles. A tile near the camera is 128 m wide, and one in the distance up to 16 km, with the same number of triangles. Other threads make the tiles.
+- `Land::VERSION` must go up when the rules for the land change, because an older save would no longer fit. Saves of versions 1 to 3, with one map of 2 km, still open.
+
+| Size | Farms and mills | Time to open | Frame from above | Memory |
+| --- | --- | --- | --- | --- |
+| 2 km | 1 and 1 | 1.8 s | 13 ms | 1.2 GB |
+| 8 km | 9 and 4 | 1.8 s | 7 ms | 1.2 GB |
+| 32 km | 207 and 105 | 1.9 s | 7 ms | 1.2 GB |
+
+These were measured with an RTX 5060 Ti and a picture of 2560 by 1440. During a fast flight, single frames can take up to 0.1 s.
 
 ## Sound packs
 
@@ -81,7 +94,6 @@ There is no sound yet. The plan:
 
 - A line can hold one train until signals come in milestone 3.
 - The playthrough replaces the mouse and keyboard inside the program. The physical devices are not part of that test.
-
 - Hardware ray tracing is not used and not tested. That is part of milestone 4.
 - Tracks can only join end to end. Switches come with milestone 3.
 - The game with 1440p graphics is measured by `tools/playtest.cmd`. On an RTX 5060 Ti, the overview of the whole valley took 12 ms for each frame, and a view near the ground 8 ms.

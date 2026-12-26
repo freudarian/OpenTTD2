@@ -57,7 +57,7 @@ TEST(world, MapIsRepeatable)
 	CHECK(World(7).Hash() == World(7).Hash());
 	CHECK(World(7).Hash() != World(8).Hash());
 	const World w = FreshWorld();
-	CHECK(w.Trees().size() > 1500);
+	CHECK(w.GetLand().HomeTrees().size() > 1500);
 	CHECK(Ground(w, {1000, World::RiverCentre(1000)}) < World::WATER_LEVEL - 2);
 }
 
@@ -222,8 +222,6 @@ TEST(world, UndoAndRedoRestoreEverything)
 	World w = FreshWorld();
 	std::vector<uint64_t> hashes{0};
 	std::vector<Money> money{w.Balance()};
-	const uint32_t trees = static_cast<uint32_t>(std::count_if(w.Trees().begin(), w.Trees().end(), [](const Tree &t) { return t.standing; }));
-	auto heights = w.Ground().Raw();
 	REQUIRE(w.Execute(TerrainBrush{BrushMode::Raise, {600, 700}, 40, 2}).Succeeded());
 	const CommandResult built = w.Execute(BuildTrack{RiverCrossing()});
 	REQUIRE(built.Succeeded());
@@ -231,9 +229,9 @@ TEST(world, UndoAndRedoRestoreEverything)
 	const uint64_t last = w.Hash();
 	CHECK(w.Undo() && w.Undo() && w.Undo() && !w.Undo());
 	CHECK(w.Balance() == World::START_MONEY);
-	CHECK(w.Ground().Raw() == heights);
+	CHECK(w.Ground().Changes().empty());
 	CHECK(w.Sections().empty() && w.Nodes().empty());
-	CHECK(trees == static_cast<uint32_t>(std::count_if(w.Trees().begin(), w.Trees().end(), [](const Tree &t) { return t.standing; })));
+	CHECK(w.FelledTrees() == 0);
 	CHECK(w.Redo() && w.Redo() && w.Redo() && !w.Redo());
 	CHECK(w.Hash() == last);
 	/* Once time passes, edits are final. */

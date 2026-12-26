@@ -79,14 +79,37 @@ struct TrackMeshes {
 /** Build a stretch of a track. All parts follow the alignment that the trains use. */
 TrackMeshes BuildTrackMeshes(const World &world, const TrackSection &section, double from, double to);
 
-/** Build one chunk of the ground. */
-MeshData BuildTerrainMesh(const World &world, int cx, int cz);
+/**
+ * Square piece of the ground. A piece of level 0 is one block of the land, and each next level has
+ * twice the size with the same number of triangles.
+ */
+struct TileKey {
+	int level = 0;
+	int x = 0, z = 0; ///< In sizes of this level. Land outside the map has tiles too.
 
-/** Build the surface of the river. */
-MeshData BuildRiverMesh();
+	static constexpr int MAX_LEVEL = 7;
+	auto operator<=>(const TileKey &) const = default;
+	int Blocks() const { return 1 << this->level; } ///< On each side.
+	double Size() const { return LandBlock::CELLS * Land::SPACING * this->Blocks(); }
+};
 
-/** Hills around the map that nobody can build on, or the water between them. */
-MeshData BuildBackdropMesh(const World &world, bool water);
+struct TreePlace {
+	Frame frame;
+	double size;
+	uint8_t kind;
+	uint8_t variant;
+};
+
+/** Everything that grows from the land in one tile. It does not use the engine, so any thread can make it. */
+struct TileModel {
+	MeshData ground;
+	MeshData crowns; ///< Simple trees for a tile in the distance.
+	std::vector<TreePlace> trees; ///< Trees nearby.
+};
+TileModel BuildTile(const GroundView &view, TileKey key);
+
+/** Build the surface of a stretch of a river. */
+MeshData BuildRiverMesh(const Land &land, int river, double from, double to);
 
 /** Build a ribbon that shows a planned track. Stretches with a problem are red. */
 MeshData BuildPlanRibbon(const TrackPlan &plan);

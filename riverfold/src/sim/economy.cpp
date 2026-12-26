@@ -38,6 +38,12 @@ bool Serves(const World &world, const Facility &station, const Industry &industr
 	return station.kind == FacilityKind::Station && Distance(station.pos, world.Buildings()[industry.building].pos) <= rules::CATCHMENT;
 }
 
+std::string IndustryName(const World &world, const Industry &industry)
+{
+	const std::string &place = world.Buildings()[industry.building].place;
+	return place == "Old Mill" ? "the old mill" : place;
+}
+
 /** Name after the closest place, with a number if it is taken. */
 static std::string FacilityName(const World &world, const Facility &f)
 {
@@ -47,12 +53,7 @@ static std::string FacilityName(const World &world, const Facility &f)
 		const double d = Distance(b.pos, f.pos);
 		if (d >= nearest) continue;
 		nearest = d;
-		switch (b.kind) {
-			case BuildingKind::House: base = b.name[0] == 'H' ? "Hill Farm" : "Mill Lane"; break;
-			case BuildingKind::Mill:
-			case BuildingKind::Warehouse: base = "Old Mill"; break;
-			default: base = "Hill Farm"; break;
-		}
+		base = b.place;
 	}
 	if (f.kind == FacilityKind::Depot) base += " Depot";
 	auto taken = [&world](const std::string &name) {
@@ -102,6 +103,10 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 		return plan;
 	}
 	double steepest = 0;
+	std::vector<const Building *> near_buildings;
+	for (const Building &b : world.Buildings()) {
+		if (Distance(b.pos, f.pos) < rules::FACILITY_LENGTH + 40) near_buildings.push_back(&b);
+	}
 	for (double d = f.from; d <= f.to; d += 2) {
 		const TrackPose p = a.AtDistance(d);
 		if (StructureAt(section->spans, a.StationFromDistance(d)) != StructureType::Earth) {
@@ -118,10 +123,11 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 		const Vec2 sideways = LeftOf(FromHeading(p.heading));
 		for (double off : {-6.5, 6.5}) {
 			const Vec2 q = p.pos.Flat() + sideways * off;
-			for (const Building &b : world.Buildings()) {
+			for (const Building *near_building : near_buildings) {
+				const Building &b = *near_building;
 				const Vec2 along = FromHeading(b.heading), rel = q - b.pos;
 				if (std::abs(Dot(rel, along)) > b.half_size.x + 1 || std::abs(Dot(rel, LeftOf(along))) > b.half_size.z + 1) continue;
-				plan.error = std::string(b.name) + " is in the way.";
+				plan.error = b.name + " is in the way.";
 				plan.fix = "Move further along the track.";
 				return plan;
 			}
@@ -162,23 +168,28 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 		for (const Industry &i : world.Industries()) {
 			if (!Serves(world, f, i)) continue;
 			if (!plan.serves.empty()) plan.serves += " ";
-			plan.serves += i.kind == IndustryKind::Farm ? "Collects grain from Hill Farm." : "The old mill takes grain here.";
+			plan.serves += (i.kind == IndustryKind::Farm ? "Collects grain from " : "Grain is delivered here to ") + IndustryName(world, i) + ".";
 		}
 		if (plan.serves.empty()) plan.serves = "No farm or mill within 200 m.";
 	} else {
 		plan.serves = "You can buy a train here.";
 	}
-	for (uint32_t t = 0; t < world.Trees().size(); t++) {
-		const Tree &tree = world.Trees()[t];
-		if (!tree.standing) continue;
-		bool clear = f.Blocks(tree.pos, 4);
-		if (!clear && plan.level.has_value()) {
-			const auto &ground = plan.level->terrain;
-			const uint32_t index = Terrain::Index(static_cast<int>(std::lround(tree.pos.x / Terrain::SPACING)), static_cast<int>(std::lround(tree.pos.z / Terrain::SPACING)));
-			auto it = std::lower_bound(ground.begin(), ground.end(), index, [](const TerrainChange &c, uint32_t i) { return c.index < i; });
-			clear = it != ground.end() && it->index == index && std::abs(it->after - it->before) > 250;
+	const Terrain &terrain = world.Ground();
+	constexpr double SIZE = Terrain::CHUNK_CELLS * Terrain::SPACING;
+	const double reach = plan.level.has_value() ? 420 : rules::FACILITY_LENGTH / 2 + 12;
+	for (int z = std::max(0, static_cast<int>((f.pos.z - reach) / SIZE)); z <= std::min(terrain.ChunksZ() - 1, static_cast<int>((f.pos.z + reach) / SIZE)); z++) {
+		for (int x = std::max(0, static_cast<int>((f.pos.x - reach) / SIZE)); x <= std::min(terrain.ChunksX() - 1, static_cast<int>((f.pos.x + reach) / SIZE)); x++) {
+			world.ForTreesIn(static_cast<uint32_t>(z * terrain.BlocksX() + x), [&](TreeID id, const Tree &tree) {
+				bool clear = f.Blocks(tree.pos, 4);
+				if (!clear && plan.level.has_value()) {
+					const auto &ground = plan.level->terrain;
+					const uint32_t index = terrain.Index(static_cast<int>(std::lround(tree.pos.x / Terrain::SPACING)), static_cast<int>(std::lround(tree.pos.z / Terrain::SPACING)));
+					auto it = std::lower_bound(ground.begin(), ground.end(), index, [](const TerrainChange &c, uint32_t i) { return c.index < i; });
+					clear = it != ground.end() && it->index == index && std::abs(it->after - it->before) > 250;
+				}
+				if (clear) plan.trees.push_back(id);
+			});
 		}
-		if (clear) plan.trees.push_back(t);
 	}
 	plan.total += static_cast<Money>(plan.trees.size()) * rules::PER_TREE;
 	if (!world.CanPay(company, plan.total)) {
@@ -194,9 +205,9 @@ std::string NewsText(const World &world, const NewsItem &item)
 	switch (item.type) {
 		case NewsType::FirstTrain: return "Crowds cheer as the first train of " + company + " reaches " + item.place + "!";
 		case NewsType::FirstDelivery: return company + " delivers its first grain to " + item.place + ".";
-		case NewsType::MillStarts: return "The millstones turn again! Grain arrives at the old mill.";
-		case NewsType::MillStops: return "The old mill falls silent. It has no grain left.";
-		case NewsType::FarmFull: return "The barns of Hill Farm are full. The harvest waits for transport.";
+		case NewsType::MillStarts: return "The millstones turn again! Grain arrives at " + item.place + ".";
+		case NewsType::MillStops: return "The millstones fall silent. There is no grain left at " + item.place + ".";
+		case NewsType::FarmFull: return "The barns of " + item.place + " are full. The harvest waits for transport.";
 		case NewsType::NoRoute: return "A train of " + company + " finds no way to " + item.place + ".";
 		case NewsType::InDebt: return company + " has run out of money.";
 		default: return {};

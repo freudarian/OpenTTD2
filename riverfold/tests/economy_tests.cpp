@@ -462,7 +462,7 @@ TEST(level, StationsOnASlope)
 		CHECK_NEAR(loaded->GetSection(id)->alignment.AtStation(300).pos.y, s.alignment.AtStation(300).pos.y, 0);
 		const uint64_t after = w.Hash();
 		CHECK(w.Undo());
-		CHECK(w.GetSection(id)->alignment.Levellings().empty() && w.Ground().Raw() != loaded->Ground().Raw());
+		CHECK(w.GetSection(id)->alignment.Levellings().empty() && w.Ground().Changes() != loaded->Ground().Changes());
 		CHECK(w.Redo());
 		CHECK(w.Hash() == after);
 		CHECK(w.Undo());

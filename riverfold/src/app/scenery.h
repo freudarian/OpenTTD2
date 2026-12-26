@@ -10,11 +10,12 @@
 #ifndef RIVERFOLD_APP_SCENERY_H
 #define RIVERFOLD_APP_SCENERY_H
 
-#include "meshes.h"
+#include "tiles.h"
 
 #include "WickedEngine.h"
 
 #include <map>
+#include <memory>
 
 namespace rf {
 
@@ -26,11 +27,14 @@ enum class Daylight { Noon, Evening };
 /** Scene objects for the world. It reads the world and never changes it. */
 class WorldView {
 public:
-	/** Fill an empty scene. */
-	void Create(const World &world);
+	/** Fill an empty scene, with all the land that can be seen from a place. */
+	void Create(const World &world, Vec3 eye);
 
 	/** Update everything that changed since the last call. */
-	void Sync(const World &world);
+	void Sync(const World &world, Vec3 eye);
+	/** Is all the land that can be seen from here ready, in full detail? */
+	bool IsSettled() const { return this->missing == 0; }
+	size_t CountTiles() const { return this->tiles.size(); }
 
 	/**
 	 * Move the trains.
@@ -44,11 +48,27 @@ public:
 	void ShowMarkers(const std::vector<Vec3> &positions, int selected, double scale);
 
 	void SetDaylight(Daylight daylight);
+	/** High above the land there are no clouds and little haze, or they would hide the map. */
+	void SetAltitude(double altitude);
 
 	/** Largest distance in metres between the drawn wheels and the rails under them. */
 	double LargestWheelOffset(const World &world) const;
 
 private:
+	/** A piece of the ground, with the trees on it. */
+	struct Tile {
+		bool ready = false;
+		bool shown = false;
+		uint32_t revision = 0; ///< Of the ground when this was made.
+		uint64_t used = 0;     ///< Last frame in which somebody needed it.
+		wi::ecs::Entity ground = wi::ecs::INVALID_ENTITY;
+		wi::ecs::Entity crowns = wi::ecs::INVALID_ENTITY;
+		std::vector<wi::ecs::Entity> trees;
+	};
+	struct Wish {
+		TileKey key;
+		double urgency; ///< Lower is more urgent.
+	};
 	struct SectionView {
 		std::vector<wi::ecs::Entity> entities;
 	};
@@ -67,10 +87,18 @@ private:
 
 	wi::ecs::Entity materials[static_cast<size_t>(Surface::Count)]{};
 	wi::ecs::Entity sun = wi::ecs::INVALID_ENTITY;
-	std::vector<wi::ecs::Entity> chunks;
+	std::map<TileKey, Tile> tiles;
+	std::map<TileKey, uint32_t> changed_tiles; ///< Tiles that somebody built in, and when.
 	std::vector<uint32_t> chunk_revisions;
-	std::vector<wi::ecs::Entity> trees;
-	std::vector<uint8_t> tree_shown;
+	uint32_t ground_revision = 0;
+	std::unique_ptr<TileWorkers> workers;
+	std::vector<TileKey> visible, next_visible;
+	std::vector<Wish> wishes;
+	size_t missing = 0;
+	uint64_t frame = 0;
+	float haze = 0; ///< Density near the ground.
+	wi::ecs::Entity tree_meshes[TREE_KINDS][TREE_VARIANTS]{};
+	std::map<uint32_t, std::vector<wi::ecs::Entity>> buildings; ///< The ones nearby.
 	std::map<SectionID, SectionView> sections;
 	std::map<TrainID, std::vector<VehicleView>> trains;
 	std::map<FacilityID, FacilityView> facilities;
@@ -82,6 +110,14 @@ private:
 	wi::ecs::Entity marker_mesh = wi::ecs::INVALID_ENTITY;
 	uint32_t shown_revision = 0;
 
+	void StreamGround(const World &world, Vec3 eye, double milliseconds);
+	void ShowTile(const World &world, Vec3 eye, TileKey key);
+	uint32_t WantedRevision(TileKey key) const;
+	bool IsReady(TileKey key) const;
+	void FillTile(const TileWorkers::Result &result);
+	void SetShown(Tile &tile, bool shown);
+	void RemoveTile(Tile &tile);
+	void StreamBuildings(const World &world, Vec3 eye, size_t most);
 	void CreateMaterials();
 	wi::ecs::Entity CreateMesh(const MeshData &data, Surface surface);
 	void FillMesh(wi::ecs::Entity entity, const MeshData &data, Surface surface);

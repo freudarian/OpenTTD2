@@ -110,8 +110,8 @@ TEST(geometry, JoinsTheGradeOfAnExistingTrack)
 TEST(geometry, GroundMatchesItsTriangles)
 {
 	Terrain t;
-	t.SetRaw(Terrain::Index(10, 10), 1000);
-	t.SetRaw(Terrain::Index(11, 11), 3000);
+	t.SetRaw(t.Index(10, 10), 1000);
+	t.SetRaw(t.Index(11, 11), 3000);
 	CHECK_NEAR(t.HeightAt({20, 20}), 1, 1e-12);
 	CHECK_NEAR(t.HeightAt({21, 21}), 2, 1e-12); // Halfway the shared diagonal.
 	CHECK_NEAR(t.HeightAt({21, 20}), 0.5, 1e-12);
@@ -121,11 +121,11 @@ TEST(geometry, SharedChunkBorder)
 {
 	Terrain t;
 	const int border = Terrain::CHUNK_CELLS;
-	t.SetRaw(Terrain::Index(border, 5), 1000);
+	t.SetRaw(t.Index(border, 5), 1000);
 	CHECK(t.ChunkRevision(0, 0) == 2);
 	CHECK(t.ChunkRevision(1, 0) == 2);
 	CHECK(t.ChunkRevision(2, 0) == 1);
-	t.SetRaw(Terrain::Index(border + 20, 5), 1000);
+	t.SetRaw(t.Index(border + 20, 5), 1000);
 	CHECK(t.ChunkRevision(0, 0) == 2);
 	CHECK(t.ChunkRevision(1, 0) == 3);
 }

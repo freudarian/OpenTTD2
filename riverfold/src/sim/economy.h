@@ -154,6 +154,9 @@ std::string NewsText(const World &world, const NewsItem &item);
 /** Check a station or depot, and work out its price. */
 FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, CompanyID company = FIRST_COMPANY);
 
+/** Name of a farm or mill in a sentence. */
+std::string IndustryName(const World &world, const Industry &industry);
+
 /** Does the station handle cargo of the industry? */
 bool Serves(const World &world, const Facility &station, const Industry &industry);
 

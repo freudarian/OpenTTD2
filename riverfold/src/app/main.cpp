@@ -9,10 +9,40 @@
 
 #include "game.h"
 
+#include <dbghelp.h>
 #include <shellapi.h>
 #include <shlobj.h>
 
 static wi::Application _application;
+
+/** Write down where the program stopped, in crash.txt next to it. */
+static LONG WINAPI WriteCrash(EXCEPTION_POINTERS *info)
+{
+	FILE *file = nullptr;
+	if (fopen_s(&file, "crash.txt", "w") != 0 || file == nullptr) return EXCEPTION_CONTINUE_SEARCH;
+	const HANDLE process = GetCurrentProcess();
+	SymSetOptions(SYMOPT_LOAD_LINES | SYMOPT_UNDNAME);
+	SymInitialize(process, nullptr, TRUE);
+	std::fprintf(file, "exception %08lx\n", info->ExceptionRecord->ExceptionCode);
+	CONTEXT context = *info->ContextRecord;
+	STACKFRAME64 frame{};
+	frame.AddrPC = {context.Rip, 0, AddrModeFlat};
+	frame.AddrFrame = {context.Rbp, 0, AddrModeFlat};
+	frame.AddrStack = {context.Rsp, 0, AddrModeFlat};
+	for (int i = 0; i < 40 && StackWalk64(IMAGE_FILE_MACHINE_AMD64, process, GetCurrentThread(), &frame, &context, nullptr, SymFunctionTableAccess64, SymGetModuleBase64, nullptr); i++) {
+		alignas(SYMBOL_INFO) char memory[sizeof(SYMBOL_INFO) + 512]{};
+		SYMBOL_INFO *symbol = reinterpret_cast<SYMBOL_INFO *>(memory);
+		symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
+		symbol->MaxNameLen = 511;
+		IMAGEHLP_LINE64 line{sizeof(line)};
+		DWORD offset = 0;
+		const bool named = SymFromAddr(process, frame.AddrPC.Offset, nullptr, symbol);
+		const bool has_line = SymGetLineFromAddr64(process, frame.AddrPC.Offset, &offset, &line);
+		std::fprintf(file, "%s %s:%lu\n", named ? symbol->Name : "?", has_line ? line.FileName : "", has_line ? line.LineNumber : 0);
+	}
+	std::fclose(file);
+	return EXCEPTION_CONTINUE_SEARCH;
+}
 
 static LRESULT CALLBACK WindowProcedure(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
@@ -70,6 +100,7 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR command_line, int sh
 	}
 	LocalFree(argv);
 	std::filesystem::current_path(program_folder);
+	SetUnhandledExceptionFilter(WriteCrash);
 
 	SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 	wi::arguments::Parse(command_line);
@@ -101,7 +132,7 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR command_line, int sh
 	wi::initializer::WaitForInitializationsToFinish();
 
 	bool failed = false;
-	rf::Game game(testing ? report_folder / "saves" : SaveFolder() / "Riverfold");
+	rf::Game game(testing ? report_folder / "saves" : SaveFolder() / "Riverfold", testing ? rf::MapSize{} : rf::MapSize{rf::DEFAULT_MAP_SIZE, rf::DEFAULT_MAP_SIZE});
 	game.init(_application.canvas);
 	game.Load();
 	if (testing) game.script = rf::MakePlaythrough(game, _application, part, report_folder, failed);

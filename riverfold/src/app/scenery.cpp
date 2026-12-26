@@ -9,6 +9,8 @@
 
 #include "scenery.h"
 
+#include <chrono>
+
 using namespace wi::ecs;
 using namespace wi::scene;
 
@@ -214,48 +216,231 @@ Entity WorldView::CreateObject(const MeshData &data, Surface surface, const Fram
 	return this->CreateObject(this->CreateMesh(data, surface), frame);
 }
 
-void WorldView::Create(const World &world)
+/* ---- Land. ---- */
+
+void WorldView::SetAltitude(double altitude)
+{
+	Scene &scene = GetScene();
+	if (scene.weathers.GetCount() == 0) return;
+	WeatherComponent &w = scene.weathers[0];
+	/* Two limits, so that it does not flicker between them. */
+	const bool high = altitude > (w.IsVolumetricClouds() ? 1300 : 1100);
+	w.SetVolumetricClouds(!high);
+	w.SetRealisticSkyAerialPerspective(!high);
+	w.fogDensity = this->haze * static_cast<float>(high ? 1200 / altitude : 1);
+}
+
+/** Distance from the eye to the closest point of a tile. */
+static double DistanceTo(TileKey key, Vec3 eye)
+{
+	const double size = key.Size(), x = key.x * size, z = key.z * size;
+	const double dx = std::max({0.0, x - eye.x, eye.x - x - size}), dz = std::max({0.0, z - eye.z, eye.z - z - size}), dy = std::max(0.0, eye.y - 200);
+	return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+uint32_t WorldView::WantedRevision(TileKey key) const
+{
+	auto changed = this->changed_tiles.find(key);
+	return changed == this->changed_tiles.end() ? 0 : changed->second;
+}
+
+bool WorldView::IsReady(TileKey key) const
+{
+	auto tile = this->tiles.find(key);
+	return tile != this->tiles.end() && tile->second.ready;
+}
+
+/** Show a tile, or the four smaller ones in its place when it is close. */
+void WorldView::ShowTile(const World &world, Vec3 eye, TileKey key)
+{
+	Tile &tile = this->tiles[key];
+	tile.used = this->frame;
+	const double distance = DistanceTo(key, eye);
+	if (!tile.ready || tile.revision != this->WantedRevision(key)) this->wishes.push_back({key, distance / key.Size() - (tile.ready ? 0 : 1)});
+
+	/* Track on a bank needs small triangles, or the ground covers it. */
+	const double reach = key.level <= 3 && this->changed_tiles.contains(key) ? 5.0 : 1.6;
+	if (key.level > 0 && distance < reach * key.Size()) {
+		bool complete = true;
+		for (int i = 0; i < 4; i++) {
+			const TileKey child{key.level - 1, key.x * 2 + i % 2, key.z * 2 + i / 2};
+			if (this->IsReady(child)) continue;
+			complete = false;
+			this->tiles[child].used = this->frame;
+			this->wishes.push_back({child, distance / key.Size()});
+		}
+		if (complete) {
+			for (int i = 0; i < 4; i++) this->ShowTile(world, eye, {key.level - 1, key.x * 2 + i % 2, key.z * 2 + i / 2});
+			return;
+		}
+	}
+	if (tile.ready) this->next_visible.push_back(key);
+}
+
+void WorldView::SetShown(Tile &tile, bool shown)
+{
+	if (tile.shown == shown) return;
+	tile.shown = shown;
+	Scene &scene = GetScene();
+	auto set = [&](Entity e) { if (e != INVALID_ENTITY) scene.objects.GetComponent(e)->SetRenderable(shown); };
+	set(tile.ground);
+	set(tile.crowns);
+	for (Entity e : tile.trees) set(e);
+}
+
+void WorldView::RemoveTile(Tile &tile)
+{
+	if (tile.ground != INVALID_ENTITY) this->Remove(tile.ground);
+	if (tile.crowns != INVALID_ENTITY) this->Remove(tile.crowns);
+	for (Entity e : tile.trees) GetScene().Entity_Remove(e);
+}
+
+void WorldView::FillTile(const TileWorkers::Result &result)
+{
+	auto found = this->tiles.find(result.key);
+	if (found == this->tiles.end()) return;
+	Tile &tile = found->second;
+	if (tile.ready && result.revision < tile.revision) return;
+	Scene &scene = GetScene();
+	const bool shown = tile.shown;
+	if (tile.ground == INVALID_ENTITY) {
+		tile.ground = this->CreateObject(result.model.ground, Surface::Ground);
+		if (result.key.level > 4) scene.objects.GetComponent(tile.ground)->SetCastShadow(false);
+	} else {
+		this->FillMesh(scene.objects.GetComponent(tile.ground)->meshID, result.model.ground, Surface::Ground);
+	}
+	if (tile.crowns != INVALID_ENTITY) this->Remove(tile.crowns);
+	tile.crowns = result.model.crowns.IsEmpty() ? INVALID_ENTITY : this->CreateObject(result.model.crowns, Surface::Leaves);
+	for (Entity e : tile.trees) scene.Entity_Remove(e);
+	tile.trees.clear();
+	for (const TreePlace &t : result.model.trees) tile.trees.push_back(this->CreateObject(this->tree_meshes[t.kind][t.variant], t.frame, t.size));
+	tile.ready = true;
+	tile.revision = result.revision;
+	/* New objects are always shown. */
+	tile.shown = true;
+	this->SetShown(tile, shown);
+}
+
+/** @param milliseconds Time to spend on tiles that are ready. */
+void WorldView::StreamGround(const World &world, Vec3 eye, double milliseconds)
+{
+	this->frame++;
+	const Terrain &t = world.Ground();
+	if (this->ground_revision != t.Revision()) {
+		this->ground_revision = t.Revision();
+		for (int cz = 0; cz < t.ChunksZ(); cz++) {
+			for (int cx = 0; cx < t.ChunksX(); cx++) {
+				uint32_t &seen = this->chunk_revisions[static_cast<size_t>(cz) * t.ChunksX() + cx];
+				if (seen == t.ChunkRevision(cx, cz)) continue;
+				seen = t.ChunkRevision(cx, cz);
+				for (int level = 0; level <= TileKey::MAX_LEVEL; level++) this->changed_tiles[{level, cx >> level, cz >> level}] = this->ground_revision;
+			}
+		}
+	}
+
+	const auto start = std::chrono::steady_clock::now();
+	do {
+		const std::vector<TileWorkers::Result> results = this->workers->Take(1);
+		if (results.empty()) break;
+		this->FillTile(results[0]);
+	} while (std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() < milliseconds);
+
+	this->wishes.clear();
+	this->next_visible.clear();
+	const double size = TileKey{TileKey::MAX_LEVEL}.Size();
+	const int across = static_cast<int>(std::ceil((t.SizeX() + Land::BEYOND) / size)), up = static_cast<int>(std::ceil((t.SizeZ() + Land::BEYOND) / size));
+	for (int z = -1; z < up; z++) {
+		for (int x = -1; x < across; x++) this->ShowTile(world, eye, {TileKey::MAX_LEVEL, x, z});
+	}
+	for (TileKey key : this->visible) {
+		if (std::find(this->next_visible.begin(), this->next_visible.end(), key) == this->next_visible.end()) this->SetShown(this->tiles.at(key), false);
+	}
+	for (TileKey key : this->next_visible) this->SetShown(this->tiles.at(key), true);
+	std::swap(this->visible, this->next_visible);
+
+	this->missing = this->wishes.size();
+	std::sort(this->wishes.begin(), this->wishes.end(), [](const Wish &a, const Wish &b) { return a.urgency < b.urgency; });
+	std::vector<TileWorkers::Job> jobs;
+	for (const Wish &wish : this->wishes) {
+		if (jobs.size() >= 48) break;
+		const uint32_t revision = this->WantedRevision(wish.key);
+		if (this->workers->IsBusyWith(wish.key, revision)) continue;
+		TileWorkers::Job job{wish.key, revision, {}};
+		if (revision == 0) {
+			job.view.land = world.ShareLand();
+		} else {
+			const int n = wish.key.Blocks();
+			job.view = world.ViewGround(wish.key.x * n - 1, wish.key.z * n - 1, (wish.key.x + 1) * n, (wish.key.z + 1) * n);
+		}
+		jobs.push_back(std::move(job));
+	}
+	this->workers->SetWork(std::move(jobs));
+
+	/* Forget land that nobody has looked at for a while. */
+	if (this->frame % 60 == 0) {
+		for (auto it = this->tiles.begin(); it != this->tiles.end();) {
+			if (it->second.used + 600 > this->frame) {
+				++it;
+				continue;
+			}
+			this->RemoveTile(it->second);
+			it = this->tiles.erase(it);
+		}
+	}
+}
+
+/** Show the buildings within a few kilometres. */
+void WorldView::StreamBuildings(const World &world, Vec3 eye, size_t most)
+{
+	constexpr double SHOW = 4500, HIDE = 5200;
+	const std::vector<Building> &all = world.Buildings();
+	for (auto it = this->buildings.begin(); it != this->buildings.end();) {
+		if (Distance(all[it->first].pos, eye.Flat()) < HIDE) {
+			++it;
+			continue;
+		}
+		for (Entity e : it->second) this->Remove(e);
+		it = this->buildings.erase(it);
+	}
+	for (uint32_t i = 0; i < all.size() && most > 0; i++) {
+		const Building &b = all[i];
+		if (Distance(b.pos, eye.Flat()) > SHOW || this->buildings.contains(i)) continue;
+		most--;
+		const BuildingModel model = BuildBuilding(b, i);
+		const Frame f = Frame::Upright({b.pos.x, world.Ground().HeightAt(b.pos), b.pos.z}, b.heading);
+		std::vector<Entity> &parts = this->buildings[i];
+		if (!model.walls.IsEmpty()) parts.push_back(this->CreateObject(model.walls, Surface::Matte, f));
+		if (!model.roof.IsEmpty()) parts.push_back(this->CreateObject(model.roof, Surface::Matte, f));
+		if (!model.glass.IsEmpty()) parts.push_back(this->CreateObject(model.glass, Surface::Glass, f));
+	}
+}
+
+void WorldView::Create(const World &world, Vec3 eye)
 {
 	Scene &scene = GetScene();
 	scene.Clear();
 	*this = WorldView();
 	this->CreateMaterials();
-
-	/* Ground. */
-	for (int cz = 0; cz < Terrain::CHUNKS; cz++) {
-		for (int cx = 0; cx < Terrain::CHUNKS; cx++) {
-			this->chunks.push_back(this->CreateObject(BuildTerrainMesh(world, cx, cz), Surface::Ground));
-			this->chunk_revisions.push_back(world.Ground().ChunkRevision(cx, cz));
-		}
-	}
-
-	const Entity backdrop = this->CreateObject(BuildBackdropMesh(world, false), Surface::Ground);
-	scene.objects.GetComponent(backdrop)->SetCastShadow(false);
-	for (const MeshData &mesh : {BuildRiverMesh(), BuildBackdropMesh(world, true)}) {
-		const Entity river = this->CreateObject(mesh, Surface::Water);
-		scene.objects.GetComponent(river)->SetCastShadow(false);
-		scene.objects.GetComponent(river)->SetRequestPlanarReflection(true);
-	}
-
-	uint32_t variant = 0;
-	for (const Building &b : world.Buildings()) {
-		const BuildingModel model = BuildBuilding(b, variant++);
-		const Frame f = Frame::Upright({b.pos.x, world.Ground().HeightAt(b.pos), b.pos.z}, b.heading);
-		if (!model.walls.IsEmpty()) this->CreateObject(model.walls, Surface::Matte, f);
-		if (!model.roof.IsEmpty()) this->CreateObject(model.roof, Surface::Matte, f);
-		if (!model.glass.IsEmpty()) this->CreateObject(model.glass, Surface::Glass, f);
-	}
-
-	Entity tree_meshes[TREE_KINDS][TREE_VARIANTS];
 	for (int k = 0; k < TREE_KINDS; k++) {
-		for (int v = 0; v < TREE_VARIANTS; v++) tree_meshes[k][v] = this->CreateMesh(BuildTree(k, v), Surface::Leaves);
+		for (int v = 0; v < TREE_VARIANTS; v++) this->tree_meshes[k][v] = this->CreateMesh(BuildTree(k, v), Surface::Leaves);
 	}
-	uint32_t number = 0;
-	for (const Tree &t : world.Trees()) {
-		const Frame f = Frame::Upright({t.pos.x, world.Ground().HeightAt(t.pos), t.pos.z}, number * 2.4);
-		this->trees.push_back(this->CreateObject(tree_meshes[t.kind][number % TREE_VARIANTS], f, t.size));
-		this->tree_shown.push_back(1);
-		number++;
+
+	this->workers = std::make_unique<TileWorkers>();
+	this->chunk_revisions.assign(static_cast<size_t>(world.Ground().ChunksX()) * world.Ground().ChunksZ(), 1);
+	do {
+		this->StreamGround(world, eye, 1000);
+		if (!this->IsSettled()) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+	} while (!this->IsSettled());
+	this->StreamBuildings(world, eye, SIZE_MAX);
+
+	const Land &land = world.GetLand();
+	constexpr double STRIP = 1024;
+	for (int river = land.FirstRiver(); river <= land.LastRiver(); river++) {
+		for (double x = -Land::BEYOND; x < world.Ground().SizeX() + Land::BEYOND; x += STRIP) {
+			const Entity water = this->CreateObject(BuildRiverMesh(land, river, x, x + STRIP), Surface::Water);
+			scene.objects.GetComponent(water)->SetCastShadow(false);
+			scene.objects.GetComponent(water)->SetRequestPlanarReflection(true);
+		}
 	}
 
 	this->bogie_mesh = this->CreateMesh(BuildBogie(), Surface::Steel);
@@ -265,9 +450,9 @@ void WorldView::Create(const World &world)
 	this->sun = scene.Entity_CreateLight("sun", XMFLOAT3(0, 0, 0), XMFLOAT3(1, 1, 1), 8, 100, LightComponent::DIRECTIONAL);
 	LightComponent &light = *scene.lights.GetComponent(this->sun);
 	light.SetCastShadow(true);
-	light.cascade_distances = {40, 160, 600, 2200};
+	light.cascade_distances = {40, 160, 700, 3200};
 	this->SetDaylight(Daylight::Noon);
-	this->Sync(world);
+	this->Sync(world, eye);
 }
 
 void WorldView::SetDaylight(Daylight daylight)
@@ -283,7 +468,7 @@ void WorldView::SetDaylight(Daylight daylight)
 	w.volumetricCloudParameters.layerFirst.coverageAmount = noon ? 0.75f : 1.0f;
 	w.ambient = noon ? XMFLOAT3(0.30f, 0.36f, 0.45f) : XMFLOAT3(0.24f, 0.24f, 0.30f);
 	w.fogStart = 700;
-	w.fogDensity = noon ? 0.00006f : 0.00014f;
+	w.fogDensity = this->haze = noon ? 0.00006f : 0.00014f;
 	w.windDirection = XMFLOAT3(0.6f, 0, 0.2f);
 	w.windSpeed = 1.2f;
 
@@ -296,18 +481,12 @@ void WorldView::SetDaylight(Daylight daylight)
 	light.intensity = noon ? 9.0f : 10.0f;
 }
 
-void WorldView::Sync(const World &world)
+void WorldView::Sync(const World &world, Vec3 eye)
 {
-	Scene &scene = GetScene();
-	bool ground_changed = false;
-	for (size_t i = 0; i < this->chunks.size(); i++) {
-		const int cx = static_cast<int>(i % Terrain::CHUNKS), cz = static_cast<int>(i / Terrain::CHUNKS);
-		const uint32_t revision = world.Ground().ChunkRevision(cx, cz);
-		if (revision == this->chunk_revisions[i]) continue;
-		this->chunk_revisions[i] = revision;
-		ground_changed = true;
-		this->FillMesh(scene.objects.GetComponent(this->chunks[i])->meshID, BuildTerrainMesh(world, cx, cz), Surface::Ground);
-	}
+	/* Changes near the player show at once, and new land appears a little later. */
+	this->StreamGround(world, eye, 3);
+	this->StreamBuildings(world, eye, 3);
+
 	/* Grain on the platforms. */
 	for (auto &[id, view] : this->facilities) {
 		auto f = world.Facilities().find(id);
@@ -318,25 +497,8 @@ void WorldView::Sync(const World &world)
 		view.heap = heap.IsEmpty() ? INVALID_ENTITY : this->CreateObject(heap, Surface::Matte);
 	}
 
-	const bool tracks_changed = this->shown_revision != world.Revision();
-	if (!ground_changed && !tracks_changed) return;
+	if (this->shown_revision == world.Revision()) return;
 	this->shown_revision = world.Revision();
-
-	/* Trees follow the ground. */
-	for (size_t i = 0; i < this->trees.size(); i++) {
-		const Tree &tree = world.Trees()[i];
-		if ((this->tree_shown[i] != 0) != tree.standing) {
-			this->tree_shown[i] = tree.standing;
-			scene.objects.GetComponent(this->trees[i])->SetRenderable(tree.standing);
-		}
-		TransformComponent &t = *scene.transforms.GetComponent(this->trees[i]);
-		const float y = static_cast<float>(world.Ground().HeightAt(tree.pos));
-		if (t.translation_local.y != y) {
-			t.translation_local.y = y;
-			t.SetDirty();
-		}
-	}
-	if (!tracks_changed) return;
 
 	/* Tracks are few, so make all of them again. Neighbours decide where buffer stops go. */
 	for (auto &[id, view] : this->sections) {

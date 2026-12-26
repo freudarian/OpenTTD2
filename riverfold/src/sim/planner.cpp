@@ -10,6 +10,7 @@
 #include "planner.h"
 #include "world.h"
 
+#include <map>
 #include <cstdarg>
 #include <cstdio>
 #include <limits>
@@ -55,16 +56,16 @@ StructureType TrackPlan::StructureAt(double station) const
 
 /** Call a function for each ground sample within a distance of a point. */
 template <typename Tfunc>
-static void ForSamplesNear(Vec2 centre, double radius, Tfunc func)
+static void ForSamplesNear(const Terrain &terrain, Vec2 centre, double radius, Tfunc func)
 {
 	const int x0 = std::max(0, static_cast<int>(std::ceil((centre.x - radius) / Terrain::SPACING)));
-	const int x1 = std::min(Terrain::SAMPLES - 1, static_cast<int>(std::floor((centre.x + radius) / Terrain::SPACING)));
+	const int x1 = std::min(terrain.SamplesX() - 1, static_cast<int>(std::floor((centre.x + radius) / Terrain::SPACING)));
 	const int z0 = std::max(0, static_cast<int>(std::ceil((centre.z - radius) / Terrain::SPACING)));
-	const int z1 = std::min(Terrain::SAMPLES - 1, static_cast<int>(std::floor((centre.z + radius) / Terrain::SPACING)));
+	const int z1 = std::min(terrain.SamplesZ() - 1, static_cast<int>(std::floor((centre.z + radius) / Terrain::SPACING)));
 	for (int z = z0; z <= z1; z++) {
 		for (int x = x0; x <= x1; x++) {
-			const uint32_t index = Terrain::Index(x, z);
-			const Vec2 pos = Terrain::SamplePos(index);
+			const uint32_t index = terrain.Index(x, z);
+			const Vec2 pos = terrain.SamplePos(index);
 			if (Distance(pos, centre) <= radius) func(index, pos);
 		}
 	}
@@ -82,7 +83,7 @@ static HeightLimitMap FindHeightLimits(const World &world, Vec2 low, Vec2 high)
 			for (double s = span.from; s < span.to; s += 2) {
 				const Vec3 pos = section.alignment.AtStation(s).pos;
 				if (pos.x < low.x - 8 || pos.z < low.z - 8 || pos.x > high.x + 8 || pos.z > high.z + 8) continue;
-				ForSamplesNear(pos.Flat(), 5, [&](uint32_t index, Vec2) {
+				ForSamplesNear(world.Ground(), pos.Flat(), 5, [&](uint32_t index, Vec2) {
 					HeightLimits &l = limits[index];
 					if (span.type == StructureType::Bridge) {
 						l.high = std::min(l.high, ToMillimetres(pos.y - 2));
@@ -140,7 +141,7 @@ static Earthworks ShapeGround(const World &world, const std::vector<TrackPose> &
 		const double depth = std::abs(formation - terrain.HeightAt(pose.pos.Flat()));
 		const double reach = std::min(CORE + 6 + depth * 2.5, 60.0);
 		const Vec2 dir = FromHeading(pose.heading);
-		ForSamplesNear(pose.pos.Flat(), reach, [&](uint32_t index, Vec2 pos) {
+		ForSamplesNear(terrain, pose.pos.Flat(), reach, [&](uint32_t index, Vec2 pos) {
 			const Vec2 rel = pos - pose.pos.Flat();
 			const double distance = Length(rel);
 			Nearest &n = samples[index];
@@ -166,9 +167,9 @@ static Earthworks ShapeGround(const World &world, const std::vector<TrackPose> &
 		if (target == before) continue;
 		if (is_locked(index)) {
 			const double off = std::abs(target - before) / 1000.0;
-			if (off > works.worst && off > 0.3 && !is_near_join(Terrain::SamplePos(index))) {
+			if (off > works.worst && off > 0.3 && !is_near_join(terrain.SamplePos(index))) {
 				works.worst = off;
-				works.worst_pos = Terrain::SamplePos(index);
+				works.worst_pos = terrain.SamplePos(index);
 				works.worst_station = n.station;
 			}
 			continue;
@@ -314,7 +315,7 @@ private:
 		constexpr double MARGIN = 20;
 		for (size_t i = 0; i < this->count; i++) {
 			const Vec3 &p = this->poses[i].pos;
-			if (p.x >= MARGIN && p.z >= MARGIN && p.x <= Terrain::SIZE - MARGIN && p.z <= Terrain::SIZE - MARGIN) continue;
+			if (p.x >= MARGIN && p.z >= MARGIN && p.x <= this->world.Ground().SizeX() - MARGIN && p.z <= this->world.Ground().SizeZ() - MARGIN) continue;
 			Issue issue{IssueType::OutsideMap, this->Station(i), this->Station(i), p};
 			issue.message = "The track leaves the map.";
 			issue.fix = "Keep it at least 20 m from the edge.";
@@ -609,8 +610,15 @@ private:
 	void CheckBuildings()
 	{
 		const auto &buildings = this->world.Buildings();
+		Vec2 low = this->poses[0].pos.Flat(), high = low;
+		for (size_t i = 0; i < this->count; i++) {
+			const Vec3 &p = this->poses[i].pos;
+			low = {std::min(low.x, p.x), std::min(low.z, p.z)};
+			high = {std::max(high.x, p.x), std::max(high.z, p.z)};
+		}
 		for (uint32_t b = 0; b < buildings.size(); b++) {
 			const Building &building = buildings[b];
+			if (building.pos.x < low.x - 60 || building.pos.z < low.z - 60 || building.pos.x > high.x + 60 || building.pos.z > high.z + 60) continue;
 			const Vec2 along = FromHeading(building.heading);
 			const double top = this->world.Ground().HeightAt(building.pos) + building.height + 5;
 			for (size_t i = 0; i < this->count; i++) {
@@ -625,7 +633,7 @@ private:
 
 				this->plan.buildings.push_back(b);
 				Issue issue{IssueType::Building, this->Station(i), this->Station(i), p};
-				issue.message = Format("%s is in the way.", building.name);
+				issue.message = Format("%s is in the way.", building.name.c_str());
 				issue.fix = "Bend the track around it, or cross high above it on a bridge.";
 				this->plan.issues.push_back(std::move(issue));
 				break;
@@ -661,23 +669,48 @@ private:
 
 	void FindTrees()
 	{
-		const auto &trees = this->world.Trees();
-		for (uint32_t t = 0; t < trees.size(); t++) {
-			if (!trees[t].standing) continue;
-			const Vec2 pos = trees[t].pos;
-			bool clear = false;
-			for (size_t i = 0; i < this->count && !clear; i += 4) {
-				const Vec3 &p = this->poses[i].pos;
-				if (std::abs(p.x - pos.x) > 8 || std::abs(p.z - pos.z) > 8 || Distance(p.Flat(), pos) > 8) continue;
-				const StructureType type = this->plan.StructureAt(this->Station(i));
-				clear = type == StructureType::Earth || (type == StructureType::Bridge && p.y - this->world.Ground().HeightAt(pos) < 16);
+		/* Look only at blocks near the track, and there only at the part of the track that is near. */
+		const Terrain &terrain = this->world.Ground();
+		std::map<uint32_t, std::vector<size_t>> blocks;
+		constexpr double SIZE = Terrain::CHUNK_CELLS * Terrain::SPACING;
+		for (size_t i = 0; i < this->count; i += 4) {
+			const Vec3 &p = this->poses[i].pos;
+			auto range = [](double at, int chunks) { return std::pair(std::max(0, static_cast<int>((at - 8) / SIZE)), std::min(chunks - 1, static_cast<int>((at + 8) / SIZE))); };
+			const auto [x0, x1] = range(p.x, terrain.ChunksX());
+			const auto [z0, z1] = range(p.z, terrain.ChunksZ());
+			for (int z = z0; z <= z1; z++) {
+				for (int x = x0; x <= x1; x++) blocks[static_cast<uint32_t>(z * terrain.BlocksX() + x)].push_back(i);
 			}
-			if (!clear) {
-				const uint32_t index = Terrain::Index(static_cast<int>(std::lround(pos.x / Terrain::SPACING)), static_cast<int>(std::lround(pos.z / Terrain::SPACING)));
-				auto it = std::lower_bound(this->plan.terrain.begin(), this->plan.terrain.end(), index, [](const TerrainChange &c, uint32_t i) { return c.index < i; });
-				clear = it != this->plan.terrain.end() && it->index == index && std::abs(it->after - it->before) > 250;
+		}
+		for (const TerrainChange &c : this->plan.terrain) {
+			/* The closest sample of a tree can be in the next block. */
+			const int x = terrain.ColumnOf(c.index), z = terrain.RowOf(c.index);
+			for (int dz : {0, 1}) {
+				for (int dx : {0, 1}) {
+					const int bx = std::max(0, x - dx) / Terrain::CHUNK_CELLS, bz = std::max(0, z - dz) / Terrain::CHUNK_CELLS;
+					if (bx < terrain.ChunksX() && bz < terrain.ChunksZ()) blocks.try_emplace(static_cast<uint32_t>(bz * terrain.BlocksX() + bx));
+				}
 			}
-			if (clear) this->plan.trees.push_back(t);
+		}
+
+		for (const auto &[block, near_poses] : blocks) {
+			this->world.ForTreesIn(block, [&](TreeID id, const Tree &tree) {
+				const Vec2 pos = tree.pos;
+				bool clear = false;
+				for (size_t i : near_poses) {
+					const Vec3 &p = this->poses[i].pos;
+					if (std::abs(p.x - pos.x) > 8 || std::abs(p.z - pos.z) > 8 || Distance(p.Flat(), pos) > 8) continue;
+					const StructureType type = this->plan.StructureAt(this->Station(i));
+					clear = type == StructureType::Earth || (type == StructureType::Bridge && p.y - terrain.HeightAt(pos) < 16);
+					if (clear) break;
+				}
+				if (!clear) {
+					const uint32_t index = terrain.Index(static_cast<int>(std::lround(pos.x / Terrain::SPACING)), static_cast<int>(std::lround(pos.z / Terrain::SPACING)));
+					auto it = std::lower_bound(this->plan.terrain.begin(), this->plan.terrain.end(), index, [](const TerrainChange &c, uint32_t i) { return c.index < i; });
+					clear = it != this->plan.terrain.end() && it->index == index && std::abs(it->after - it->before) > 250;
+				}
+				if (clear) this->plan.trees.push_back(id);
+			});
 		}
 	}
 
@@ -828,7 +861,7 @@ LevelPlan PlanLevelling(const World &world, SectionID id, double from, double to
 	const double step = (last - first) / static_cast<double>(count - 1);
 	std::vector<TrackPose> poses;
 	for (size_t i = 0; i < count; i++) poses.push_back(plan.alignment.AtStation(first + step * static_cast<double>(i)));
-	const std::vector<uint32_t> own = World::SamplesUnder(section);
+	const std::vector<uint32_t> own = world.SamplesUnder(section);
 	Earthworks works = ShapeGround(world, poses, step,
 		[&](double station) { return StructureAt(section.spans, station) == StructureType::Earth; },
 		[&](double station) { return station >= level.from && station <= level.to; },
@@ -864,7 +897,7 @@ TerrainPlan PlanTerrain(const World &world, const TerrainBrush &brush, CompanyID
 	const Vec2 centre = brush.pos + axis * 0.5;
 	const HeightLimitMap limits = FindHeightLimits(world, centre - Vec2{reach, reach}, centre + Vec2{reach, reach});
 
-	ForSamplesNear(centre, reach, [&](uint32_t index, Vec2 pos) {
+	ForSamplesNear(terrain, centre, reach, [&](uint32_t index, Vec2 pos) {
 		double along = 0;
 		if (ramp) along = std::clamp(Dot(pos - brush.pos, axis) / (axis_length * axis_length), 0.0, 1.0);
 		const double distance = Distance(pos, brush.pos + axis * along);
@@ -884,12 +917,12 @@ TerrainPlan PlanTerrain(const World &world, const TerrainBrush &brush, CompanyID
 			case BrushMode::Flatten: wanted = now + (brush.height - now) * share; break;
 			case BrushMode::Ramp: wanted = now + (brush.height + (brush.ramp_end_height - brush.height) * along - now) * share; break;
 			case BrushMode::Smooth: {
-				const int x = static_cast<int>(index % Terrain::SAMPLES), z = static_cast<int>(index / Terrain::SAMPLES);
+				const int x = terrain.ColumnOf(index), z = terrain.RowOf(index);
 				double sum = 0;
 				int number = 0;
 				for (int dz = -2; dz <= 2; dz++) {
 					for (int dx = -2; dx <= 2; dx++) {
-						if (x + dx < 0 || z + dz < 0 || x + dx >= Terrain::SAMPLES || z + dz >= Terrain::SAMPLES) continue;
+						if (x + dx < 0 || z + dz < 0 || x + dx >= terrain.SamplesX() || z + dz >= terrain.SamplesZ()) continue;
 						sum += terrain.SampleHeight(x + dx, z + dz);
 						number++;
 					}

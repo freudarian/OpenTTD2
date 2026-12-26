@@ -240,7 +240,6 @@ void World::TickIndustries()
 {
 	if (this->tick % rules::INDUSTRY_TICKS != 0) return;
 	for (Industry &industry : this->industries) {
-		const char *name = this->buildings[industry.building].name;
 		if (industry.kind == IndustryKind::Mill) {
 			const uint32_t ground = std::min(industry.stock, std::max(rules::MILL_SPEED, industry.stock / 10));
 			industry.stock -= ground;
@@ -255,7 +254,7 @@ void World::TickIndustries()
 			});
 			if (ground == 0 && served) continue;
 			industry.working = ground > 0;
-			this->AddNews(industry.working ? NewsType::MillStarts : NewsType::MillStops, 0, name);
+			this->AddNews(industry.working ? NewsType::MillStarts : NewsType::MillStops, 0, IndustryName(*this, industry));
 			continue;
 		}
 
@@ -263,7 +262,9 @@ void World::TickIndustries()
 		industry.stock += harvest;
 		industry.total += harvest;
 		if (industry.working && harvest == 0) {
-			this->AddNews(NewsType::FarmFull, 0, name);
+			/* On a big map, only farms with a station make news. */
+			const bool served = std::any_of(this->facilities.begin(), this->facilities.end(), [&](const auto &f) { return Serves(*this, f.second, industry); });
+			if (served) this->AddNews(NewsType::FarmFull, 0, IndustryName(*this, industry));
 			industry.working = false;
 		} else if (industry.stock < rules::FARM_CAPACITY / 2) {
 			industry.working = true;

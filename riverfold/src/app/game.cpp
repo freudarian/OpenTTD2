@@ -9,6 +9,7 @@
 
 #include "game.h"
 
+#include <random>
 #include <cstdarg>
 
 using namespace wi::scene;
@@ -49,13 +50,29 @@ static const char *ToolName(Tool tool)
 	return names[static_cast<size_t>(tool)];
 }
 
-Game::Game(std::filesystem::path save_folder) : world(std::make_unique<World>(1)), save_path(std::move(save_folder) / "riverbend.rvf")
+Game::Game(std::filesystem::path save_folder, MapSize size) : world(std::make_unique<World>(1, GameMode::Company, size)), save_path(std::move(save_folder) / "riverbend.rvf"), new_size(size)
 {
+	this->GoHome();
+}
+
+void Game::GoHome()
+{
+	this->view = {};
+	const Vec2 home = this->world->GetLand().Home();
+	this->view.target = this->view.target + Vec3{home.x, 0, home.z};
+	this->shown_view = this->view;
+	this->eye = this->view.target;
+}
+
+/** Far enough to see most of the map. */
+double Game::FarthestView() const
+{
+	return std::clamp(0.9 * std::max(this->world->Ground().SizeX(), this->world->Ground().SizeZ()), 2600.0, 20000.0);
 }
 
 void Game::Load()
 {
-	this->scenery.Create(*this->world);
+	this->scenery.Create(*this->world, this->eye);
 	this->setAO(AO_MSAO);
 	this->setAOPower(1.1f);
 	this->setBloomEnabled(true);
@@ -75,7 +92,7 @@ void Game::Load()
 void Game::ResizeLayout()
 {
 	RenderPath3D::ResizeLayout();
-	this->camera->CreatePerspective(this->GetLogicalWidth(), this->GetLogicalHeight(), 0.4f, 16000.0f, XM_PI / 4.2f);
+	this->camera->CreatePerspective(this->GetLogicalWidth(), this->GetLogicalHeight(), 0.4f, 45000.0f, XM_PI / 4.2f);
 }
 
 void Game::SetWorld(std::unique_ptr<World> next)
@@ -94,7 +111,10 @@ void Game::SetWorld(std::unique_ptr<World> next)
 	this->latest_news = this->world->News().empty() ? NewsItem{} : this->world->News().back();
 	const auto &deliveries = this->world->GetCompany(FIRST_COMPANY).deliveries;
 	this->last_paid = deliveries.empty() ? 0 : deliveries.back().tick;
-	this->scenery.Create(*this->world);
+	this->new_size = this->world->GetLand().Size();
+	this->new_seed = this->world->Seed();
+	this->GoHome();
+	this->scenery.Create(*this->world, this->eye);
 	this->scenery.SetDaylight(this->daylight);
 }
 
@@ -108,7 +128,8 @@ void Game::Say(const std::string &text, bool bad)
 void Game::Report(const CommandResult &result, const std::string &success)
 {
 	if (result.Succeeded()) {
-		this->Say(result.cost > 0 ? success + " " + FormatMoney(result.cost) + "." : success);
+		const bool priced = success.ends_with(" for");
+		this->Say(!priced ? success : result.cost > 0 ? success + " " + FormatMoney(result.cost) + "." : success.substr(0, success.size() - 4) + ".");
 	} else {
 		this->Say(result.error, true);
 	}
@@ -156,13 +177,14 @@ std::optional<Vec3> Game::PickGround() const
 {
 	Vec3 origin, direction;
 	this->Ray(origin, direction);
-	auto surface = [this](Vec3 p) { return std::max(this->world->Ground().HeightAt(p.Flat()), World::WATER_LEVEL); };
+	if (!std::isfinite(direction.x + direction.y + direction.z + origin.x)) return {}; // The first frame has no camera yet.
+	auto surface = [this](Vec3 p) { return std::max(this->world->Ground().PeekHeightAt(p.Flat()), World::WATER_LEVEL); };
 	double t = 0;
 	double step = 0.5;
-	for (int i = 0; i < 4000 && t < 6000; i++) {
+	for (int i = 0; i < 1500 && t < 45000; i++) {
 		const Vec3 p = origin + direction * t;
 		const double above = p.y - surface(p);
-		if (above <= 0 && Terrain::Contains(p.Flat())) {
+		if (above <= 0 && this->world->Ground().Contains(p.Flat())) {
 			/* Close in on the surface. */
 			double low = std::max(0.0, t - step), high = t;
 			for (int k = 0; k < 24; k++) {
@@ -175,7 +197,7 @@ std::optional<Vec3> Game::PickGround() const
 			return q;
 		}
 		if (p.y > 250 && direction.y >= 0) return {};
-		step = std::clamp(above * 0.4, 0.25, 40.0);
+		step = std::max(above * 0.4, 0.25 + t * 0.001);
 		t += step;
 	}
 	return {};
@@ -502,12 +524,12 @@ void Game::UpdateCamera(float dt)
 	}
 	if (move != Vec2{}) {
 		this->follow = FollowMode::Free;
-		this->view.target.x = std::clamp(this->view.target.x + move.x, 0.0, Terrain::SIZE);
-		this->view.target.z = std::clamp(this->view.target.z + move.z, 0.0, Terrain::SIZE);
+		this->view.target.x = std::clamp(this->view.target.x + move.x, 0.0, this->world->Ground().SizeX());
+		this->view.target.z = std::clamp(this->view.target.z + move.z, 0.0, this->world->Ground().SizeZ());
 	}
 	if (in.wheel != 0 && !shift && !this->mouse_on_ui) {
 		const double before = this->view.distance;
-		this->view.distance = std::clamp(before * std::pow(0.86, in.wheel), 6.0, 2600.0);
+		this->view.distance = std::clamp(before * std::pow(0.86, in.wheel), 6.0, this->FarthestView());
 		if (this->cursor.has_value() && this->follow == FollowMode::Free && this->view.distance < before) {
 			/* Zoom towards the cursor. */
 			const Vec2 to = this->cursor->Flat() - this->view.target.Flat();
@@ -516,6 +538,9 @@ void Game::UpdateCamera(float dt)
 			this->view.target.z = shifted.z;
 		}
 	}
+
+	/* From far above, look down at the map and not past its edge. */
+	if (this->follow == FollowMode::Free) this->view.pitch = std::max(this->view.pitch, std::clamp((this->view.distance - 2600) / 5000, 0.03, 0.8));
 
 	const TrainID followed = this->Followed();
 	if (followed == INVALID_ID) this->follow = FollowMode::Free;
@@ -674,7 +699,7 @@ void Game::UpdateTrackTool()
 		this->Ray(origin, direction);
 		Vec2 pos = this->cursor->Flat();
 		if (direction.y < -0.02) pos = (origin + direction * ((points[i].height - origin.y) / direction.y)).Flat();
-		if (Terrain::Contains(pos)) {
+		if (this->world->Ground().Contains(pos)) {
 			points[i].pos = pos;
 			for (bool end : {false, true}) {
 				if (i != (end ? points.size() - 1 : 0)) continue;
@@ -964,7 +989,8 @@ void Game::Update(float dt)
 	this->UpdateNews(dt);
 	this->UpdateCamera(dt);
 	this->UpdatePlan();
-	this->scenery.Sync(*this->world);
+	this->scenery.SetAltitude(this->eye.y);
+	this->scenery.Sync(*this->world, this->eye);
 	std::map<TrainID, Train> shown;
 	for (const auto &[id, t] : this->world->Trains()) shown.emplace(id, this->ShownTrain(id));
 	this->scenery.ShowTrains(*this->world, shown);
@@ -1404,25 +1430,39 @@ void Game::FacilityToolPanel(double x, double &y, double width)
 /** Names over stations and businesses. */
 void Game::WorldLabels()
 {
-	auto label = [this](Vec3 at, const std::string &name, const std::string &detail) {
+	/* From far above there is only room for some of the names. */
+	const bool high = this->eye.y > 900;
+	const double range = high ? this->eye.y * 2.5 : 1500;
+	std::vector<Rect> taken;
+	auto label = [&](Vec3 at, const std::string &name, const std::string &full_detail) {
+		const std::string detail = high ? "" : full_detail;
 		const std::optional<Vec2> s = this->ToScreen(at);
-		if (!s.has_value() || Distance(at, this->eye) > 1500) return;
+		if (!s.has_value() || Distance(at, this->eye) > range) return;
 		wi::font::Params p;
 		p.size = 15;
 		const double w = std::max(wi::font::TextWidth(name, p), wi::font::TextWidth(detail, p)) + 18, h = detail.empty() ? 24 : 42;
 		for (const Rect &r : this->panels) {
 			if (s->x + w / 2 > r.x && s->x - w / 2 < r.x + r.w && s->z > r.y && s->z - h < r.y + r.h) return;
 		}
-		this->rects.push_back({{s->x - w / 2, s->z - h, w, h}, wi::Color(18, 24, 26, 170), 5});
+		const Rect box{s->x - w / 2, s->z - h, w, h};
+		if (box.x + w < 0 || box.y + h < 0 || box.x > this->GetLogicalWidth() || box.y > this->GetLogicalHeight()) return;
+		for (const Rect &r : taken) {
+			if (high && box.x < r.x + r.w + 8 && r.x < box.x + w + 8 && box.y < r.y + r.h + 4 && r.y < box.y + h + 4) return;
+		}
+		taken.push_back(box);
+		this->rects.push_back({box, wi::Color(18, 24, 26, 170), 5});
 		this->Text(s->x, s->z - h + 12, name, 15, INK, wi::font::WIFALIGN_CENTER);
 		if (!detail.empty()) this->Text(s->x, s->z - 12, detail, 14, INK_DIM, wi::font::WIFALIGN_CENTER);
 	};
 	for (const auto &[id, f] : this->world->Facilities()) {
 		label({f.pos.x, f.height + 11, f.pos.z}, f.kind == FacilityKind::Depot ? f.name : f.name + " Station", f.kind == FacilityKind::Depot ? "" : Format("%u t waiting", f.waiting));
 	}
-	for (const Industry &i : this->world->Industries()) {
+	std::vector<Industry> industries = this->world->Industries();
+	std::stable_partition(industries.begin(), industries.end(), [](const Industry &i) { return i.kind == IndustryKind::Mill; });
+	for (const Industry &i : industries) {
 		const Building &b = this->world->Buildings()[i.building];
-		label({b.pos.x, this->world->Ground().HeightAt(b.pos) + b.height + 9, b.pos.z}, i.kind == IndustryKind::Farm ? "Hill Farm" : b.name, Format("%u t of grain", i.stock));
+		if (Distance(b.pos, this->eye.Flat()) > range) continue;
+		label({b.pos.x, this->world->Ground().PeekHeightAt(b.pos) + b.height + 9, b.pos.z}, i.kind == IndustryKind::Farm ? IndustryName(*this->world, i) : b.name, Format("%u t of grain", i.stock));
 	}
 }
 
@@ -1491,11 +1531,25 @@ void Game::LeftPanel()
 		this->Paragraph(left, y, w - 32, "This replaces the current game. Save it first if you want to keep it.", 15, INK_DIM);
 		this->Paragraph(left, y, w - 32, "Company: start with £3,000,000 and earn the rest.\nCreative: build without money, with a free test train.", 15, INK_DIM);
 		y += 6;
+		auto choose = [&](const char *name, int &value) {
+			this->Text(left, y + 7, name, 16, INK_DIM);
+			for (size_t i = 0; i < MAP_SIZES.size(); i++) {
+				if (this->Button({left + 118 + i * 58.0, y, 54, 32}, Format("%d", MAP_SIZES[i]), value == MAP_SIZES[i])) value = MAP_SIZES[i];
+				this->buttons.back().label = Format("%s %d", name, MAP_SIZES[i]);
+			}
+			y += 38;
+		};
+		choose("Width in km", this->new_size.width);
+		choose("Height in km", this->new_size.height);
+		this->Text(left, y + 7, "Land", 16, INK_DIM);
+		this->Text(left + 118, y + 7, Format("number %u", this->new_seed), 16, INK);
+		if (this->Button({left + 292, y, 112, 32}, "Other land")) this->new_seed = std::random_device()() % 1000000;
+		y += 46;
 		for (GameMode mode : {GameMode::Company, GameMode::Creative}) {
 			const bool company = mode == GameMode::Company;
 			if (!this->Button({left + (company ? 0 : 172), y, 164, 34}, company ? "Start company" : "Start creative")) continue;
 			this->side_panel = SidePanel::None;
-			this->SetWorld(std::make_unique<World>(this->world->Seed(), mode));
+			this->SetWorld(std::make_unique<World>(this->new_seed, mode, this->new_size));
 			this->Say(company ? "A new company starts." : "Creative mode: nothing costs money.");
 			return;
 		}
