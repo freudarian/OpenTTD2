@@ -32,6 +32,10 @@ enum class Style : uint8_t {
 	Site,    ///< Building yard: boards, a tower crane and a house that is half done.
 	Bank,    ///< Pale stone with columns.
 	Paper,   ///< Light bricks, logs and rolls of paper. For paper works and printers.
+	Gems,    ///< Sand coloured boards and red tiles. For mines of gems.
+	Fruit,   ///< White boards, orange trees and boxes with fruit.
+	Rubber,  ///< Green boards, and trees with cups.
+	Spring,  ///< Blue and white, with wind pumps. Also for the water tower.
 	Fishing, ///< Boards in the colours of a harbour. Its yard has boats and nets.
 	End
 };
@@ -48,6 +52,8 @@ enum class Trade : uint8_t {
 /** What to fill in WorksArt for a kind of industry. */
 Style StyleOf(Trade trade);
 V3 GoodsOf(Trade trade);
+enum class Grow : uint8_t;
+Grow GrowOf(Trade trade); ///< For its fields.
 /** Whether its models are finished. The others get the nearest style for now, and some parts are missing. */
 bool IsDone(Trade trade);
 
@@ -100,9 +106,12 @@ WorksLook BuildWorks(const WorksArt &works);
 
 /** How a field looks, in the order of rv::FieldLook. */
 enum class Crop : uint8_t { Ploughed, Green, Ripe, Harvested, Meadow };
+/** What grows on a field. An orchard keeps its trees all year: only Crop::Ripe has fruit on them. */
+enum class Grow : uint8_t { Grain, Fruit };
 struct FieldArt {
 	V3 corner[4];     ///< Counterclockwise seen from above. Only x and y count.
 	Crop crop = Crop::Green;
+	Grow grow = Grow::Grain; ///< See GrowOf.
 	uint64_t seed = 0;
 	std::function<double(double x, double y)> ground; ///< Height of the land. Empty when it is flat.
 };
@@ -110,8 +119,8 @@ std::vector<Placement> BuildField(const FieldArt &field);
 /** Hedges and trees around a field. They stay when the crop changes. */
 std::vector<Placement> BuildHedges(const FieldArt &field);
 
-constexpr int WORKS_SAMPLES = 19;
-/** Industries to look at and to measure: 0 coal mine, 1 power station, 2 farm with fields, 3 mill, 4 iron ore mine, 5 quarry, 6 forest, 7 sawmill, 8 oil field, 9 steelworks, 10 factory, 11 food works, 12 fishing ground, 13 refinery, 14 export port, 15 building yard, 16 bank, 17 paper works and 18 printing works. `run` is the time that it has worked, or less than 0 when it is asleep. */
+constexpr int WORKS_SAMPLES = 25;
+/** Industries to look at and to measure: 0 coal mine, 1 power station, 2 farm with fields, 3 mill, 4 iron ore mine, 5 quarry, 6 forest, 7 sawmill, 8 oil field, 9 steelworks, 10 factory, 11 food works, 12 fishing ground, 13 refinery, 14 export port, 15 building yard, 16 bank, 17 paper works 18 printing works, 19 gold mine, 20 fruit farm, 21 rubber farm, 22 gem mine, 23 spring and 24 water tower. `run` is the time that it has worked, or less than 0 when it is asleep. */
 std::vector<Placement> SampleWorks(int which, double run);
 
 } // namespace rv::art

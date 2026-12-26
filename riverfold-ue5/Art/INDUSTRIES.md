@@ -1,6 +1,6 @@
 # Industries
 
-`include/rvart/industry.h` puts industries together from pieces. `IsDone(trade)` tells which kinds are finished: coal, iron and copper mine, power station, farm with fields, mill, quarry, forest, sawmill, lumber works, oil field, steelworks, copper smelter, factory, workshop, food works, fishing ground, refinery, export port, building yard, bank, paper works and printing works. The others already work, with the nearest style, but miss some parts.
+`include/rvart/industry.h` puts industries together from pieces. `IsDone(trade)` tells which kinds are finished: coal, iron and copper mine, power station, farm with fields, mill, quarry, forest, sawmill, lumber works, oil field, steelworks, copper smelter, factory, workshop, food works, fishing ground, refinery, export port, building yard, bank, paper works, printing works, gold mine, gem mine, fruit farm, rubber farm, spring and water tower. The eight of the toy world are left. The others already work, with the nearest style, but miss some parts.
 
 Halls, barns, sheds and offices are built from bays of 4 m, so one kit fits every size in `SpecOf(Works)`. Bays, roofs and rings of chimneys are stretched a little to fit exactly.
 
@@ -30,6 +30,7 @@ Halls, barns, sheds and offices are built from bays of 4 m, so one kit fits ever
 | Tops of cranes | Swing around z |
 | Beam of an oil pump, and its wheels | Sway around y, and turn around x, in step |
 | Wagons that carry ore up the furnace | Along y and back |
+| Water wheel at a mine | Turn around x |
 | Vents on roofs | Turn around x, which points up there |
 | Giant can of a food works | Turns around z |
 | Logs that roll into the sawmill | Slide along y |
@@ -38,17 +39,20 @@ Halls, barns, sheds and offices are built from bays of 4 m, so one kit fits ever
 
 `BuildField` fills one `rv::Field` with patches of 4 m that follow the land. `Crop` has the order of `rv::FieldLook`. `BuildHedges` makes the hedges and trees around it once. Build a field again only when `LookOf` changes. Use `Crop::Meadow` for a farm that is asleep, so that crops appear when transport starts.
 
+Set `grow` from `GrowOf(trade)`: a fruit farm has orange trees in rows. They stay when the crop changes, with fruit on them for `Crop::Ripe`, and boxes between them for `Crop::Harvested`.
+
 A farm has 18 fields of up to 350 patches. Make only those near the camera, and give the land the colour of the crop from about 400 m.
 
 ## Things to know
 
 - The floor of each part must be flat, as `PadsOf` makes it. Walls go 1.8 m into the ground.
-- Windmills, towers other than furnaces and columns, ponds and piers come with the other kinds, and give nothing yet.
+- Water in a pond lies above the ground inside a ring of stones, so the land needs no hole.
+- Windmills and piers come with the other kinds, and give nothing yet.
 - The front of a bank is on the side of -y of its part, 3.2 m deep. If the rules turn it another way in a town, turn the part.
 - The top of the tower crane of a building yard reaches 17 m, at 23 m high.
 - `Worn_Ground` lies on the grass under yards, heaps, cranes and pumps, up to 9 cm high, with a ragged edge. It needs no change to the land.
 - The yard of a quarry is a pit: walls of rock stand up to 5.7 m high along three sides, and grass slopes down behind them, up to 3 m outside the part.
-- `rvart_export works.bin -30` to `-38` writes an industry, busy, and `-60` to `-78` the same asleep. The order is that of `SampleWorks`.
+- `rvart_export works.bin -30` to `-38` writes an industry, busy, and `-60` to `-84` the same asleep. The order is that of `SampleWorks`.
 
 ## Not tried yet
 

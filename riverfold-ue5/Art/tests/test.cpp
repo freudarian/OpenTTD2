@@ -43,7 +43,7 @@ static void Pieces()
 		CHECK(bad == 0, "%s has %d corners that are not sound", name.c_str(), bad);
 		CHECK(away == 0, "%s has %d corners that are lit from the wrong side", name.c_str(), away);
 		CHECK(colour == 0, "%s has %d wrong colours", name.c_str(), colour);
-		CHECK(i < piece::WINDOW || i == piece::COOLER || i == piece::HEADFRAME || i == piece::HEAP || i == piece::FURNACE || i == piece::TOWER_JIB || i == piece::BANK_FRONT || i == piece::COACH || (high.z - low.z < 16 && high.x - low.x < 16), "%s is too large", name.c_str());
+		CHECK(i < piece::WINDOW || i == piece::COOLER || i == piece::HEADFRAME || i == piece::HEAP || i == piece::FURNACE || i == piece::TOWER_JIB || i == piece::BANK_FRONT || i == piece::TOWN_TANK || i == piece::COACH || (high.z - low.z < 16 && high.x - low.x < 16), "%s is too large", name.c_str());
 		std::printf("%-24s %7zu triangles\n", name.c_str(), s.triangles.size());
 		sizes.push_back(s.triangles.size());
 		all += s.triangles.size();
@@ -180,6 +180,10 @@ static void Industries()
 		{{Part::Yard, 1, 34, 24, 0}, {Part::Crane, 1, 7, 7, 26}, {Part::Shed, 2, 14, 9, 6}, {Part::Heap, 2, 10, 10, 4}, {Part::Office, 1, 10, 8, 6}},
 		{{Part::Office, 1, 20, 16, 16}},
 		{{Part::Hall, 2, 40, 18, 12}, {Part::Hall, 1, 38, 20, 11}, {Part::Office, 1, 18, 10, 13}, {Part::Chimney, 1, 5, 5, 36}, {Part::Chimney, 1, 4, 4, 20}, {Part::Tank, 2, 9, 9, 9}, {Part::Heap, 2, 14, 7, 4}, {Part::Office, 1, 12, 9, 7}, {Part::Yard, 1, 14, 12, 0}},
+		{{Part::Headframe, 1, 8, 8, 16}, {Part::Hall, 1, 18, 12, 8}, {Part::Pond, 1, 16, 11, 0}, {Part::Pond, 1, 14, 10, 0}, {Part::Heap, 1, 13, 12, 5}, {Part::Tower, 1, 5, 5, 11}},
+		{{Part::Shed, 2, 16, 10, 6}, {Part::Office, 1, 12, 9, 6}, {Part::Yard, 1, 16, 12, 0}, {Part::Tank, 1, 5, 5, 7}},
+		{{Part::Shed, 3, 15, 9, 6}, {Part::Tank, 1, 6, 6, 6}, {Part::Yard, 1, 16, 12, 0}},
+		{{Part::Pump, 2, 6, 5, 6}, {Part::Tank, 1, 10, 10, 7}, {Part::Shed, 1, 9, 7, 4}, {Part::Tower, 1, 11, 11, 24}},
 		{{Part::Shed, 3, 11, 8, 6}, {Part::Yard, 1, 20, 12, 0}, {Part::Crane, 1, 4, 4, 8}},
 	};
 	for (int style = 0; style < static_cast<int>(Style::End); style++) for (int seed = 0; seed < 40; seed++) {
