@@ -9,7 +9,7 @@
 
 using namespace rv;
 static int failures = 0;
-static void Check(bool ok, const char *what, double value = 0) { std::printf("%s  %s (%.4g)\n", ok ? "ok  " : "FAIL", what, value); failures += !ok; }
+static void Check(bool ok, const std::string &what, double value = 0) { std::printf("%s  %s (%.4g)\n", ok ? "ok  " : "FAIL", what.c_str(), value); failures += !ok; }
 static void Threads(int count, const std::function<void(int)> &work)
 {
 	if (count < 8) { for (int i = 0; i < count; i++) work(i); return; }

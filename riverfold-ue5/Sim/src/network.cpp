@@ -1,6 +1,6 @@
 // Riverfold: the network of roads and tracks, and the plan for a new part of it.
+#include "rv/around.h"
 #include "rv/surface.h"
-#include "rv/woods.h"
 #include <cstdio>
 #include <set>
 
@@ -227,7 +227,7 @@ struct Planner {
 	const std::vector<House> &houses;
 	Plan plan;
 	const Rules &rules;
-	const Woods *woods;
+	const Surroundings *around;
 	double spacing = 1;
 	std::vector<uint8_t> wet;    ///< For each point: water, so this must be a bridge.
 	std::vector<double> lowest;  ///< For each point: the lowest height above the water.
@@ -235,7 +235,7 @@ struct Planner {
 	struct Cross { double s; uint32_t edge; double other; Vec2 p; bool level; };
 	std::vector<Cross> crosses;
 
-	Planner(const Terrain &land, const Network &net, const std::vector<House> &houses, const Draft &draft, const Woods *woods) : land(land), net(net), houses(houses), rules(RulesOf(draft.kind)), woods(woods) { this->plan.draft = draft; }
+	Planner(const Terrain &land, const Network &net, const std::vector<House> &houses, const Draft &draft, const Surroundings *around) : land(land), net(net), houses(houses), rules(RulesOf(draft.kind)), around(around) { this->plan.draft = draft; }
 
 	bool Road() const { return this->plan.draft.kind == Kind::Road; }
 	int Last() const { return int(this->plan.line.size()) - 1; }
@@ -541,6 +541,10 @@ struct Planner {
 			if (p.state[i - 1] == 1 && p.state[i] == 0) from = i;
 			if (from > 0 && p.state[i] == 1) { if (i - from < 8) for (int k = from; k < i; k++) p.state[k] = 1; from = -1; }
 		}
+		if (this->around) for (int i = 0; i <= this->Last(); i++) if (const char *what = this->around->InTheWay(p.line[i].XY(), this->rules.side + 1)) {
+			p.state[i] = 2;
+			this->Fail(p.line[i], "%s is in the way. Go around it.", what);
+		}
 		for (const House &h : this->houses) {
 			if (h.p.x < x0 - 20 || h.p.x > x1 + 20 || h.p.y < y0 - 20 || h.p.y > y1 + 20) continue;
 			for (int i = 0; i <= this->Last(); i++) {
@@ -563,15 +567,16 @@ struct Planner {
 		}
 		/* 12.00 for each cubic metre of earth. */
 		p.cost = std::llround(metres) * this->rules.price + std::llround(high) * this->rules.bridge + std::llround(earth) * 1200;
-		if (!this->woods) return;
+		if (!this->around) return;
 		/* Marsh, rock and fields cost more than grass. */
 		double extra = 0;
-		for (int i = 0; i < this->Last(); i++) if (p.state[i] != 1) extra += this->spacing * (GroundCost(this->land.Map()->GroundAt(p.line[i].x, p.line[i].y, p.ground[i])) - 1);
+		for (int i = 0; i < this->Last(); i++) if (p.state[i] != 1) extra += this->spacing * (GroundCost(this->around->map->GroundAt(p.line[i].x, p.line[i].y, p.ground[i])) - 1);
 		p.cost += std::llround(extra * double(this->rules.price));
 		std::vector<Vec2> line;
 		for (const Vec3 &q : p.line) line.push_back(q.XY());
-		p.trees = this->woods->CountAlong(line, TreeRoom(p.draft.kind));
+		p.trees = this->around->woods->CountAlong(line, TreeRoom(p.draft.kind));
 		p.cost += p.trees * TREE_PRICE;
+		p.cost = p.cost / 1000 * this->around->rate / 1000;
 	}
 
 	/** Makes the network as it will be. */
@@ -682,6 +687,6 @@ struct Planner {
 
 } // namespace
 
-Plan MakePlan(const Terrain &land, const Network &net, const std::vector<House> &houses, const Draft &draft, const Woods *woods) { return Planner(land, net, houses, draft, woods).Run(); }
+Plan MakePlan(const Terrain &land, const Network &net, const std::vector<House> &houses, const Draft &draft, const Surroundings *around) { return Planner(land, net, houses, draft, around).Run(); }
 
 } // namespace rv

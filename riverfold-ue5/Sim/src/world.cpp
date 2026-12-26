@@ -1,5 +1,6 @@
 // Riverfold: commands, steps, undo and the first region.
 #include "rv/surface.h"
+#include "rv/tuning.h"
 #include "rv/world.h"
 #include <bit>
 #include <set>
@@ -65,7 +66,14 @@ static void AddTiles(Result &r, const std::vector<LandChange> &log) { for (const
 
 Result World::Do(const Command &command, const Parallel &parallel)
 {
-	return std::visit([&](const auto &c) { return this->Run(command.player, c, parallel); }, command.what);
+	const size_t old = this->changed.size();
+	this->payer = command.company;
+	this->workers = &parallel;
+	Result r = std::visit([&](const auto &c) { return this->Run(command.player, c, parallel); }, command.what);
+	this->workers = nullptr;
+	/* An industry that a company founds changes the land as well. */
+	if (r.ok) { r.tiles.insert(r.tiles.end(), this->changed.begin() + long(old), this->changed.end()); this->changed.resize(old); }
+	return r;
 }
 
 void World::Remember(uint8_t player, Past &&now)
@@ -111,14 +119,14 @@ Result World::Run(uint8_t player, const Sculpt &c, const Parallel &parallel)
 Result World::Run(uint8_t player, const Build &c, const Parallel &parallel)
 {
 	Result r;
-	Plan plan = MakePlan(this->land, *this->net, *this->houses, c.draft, this->woods.get());
+	Plan plan = MakePlan(this->land, *this->net, *this->houses, c.draft, this->LookAround({std::shared_ptr<void>(), this->woods.get()}).get());
 	if (!plan.ok) { r.message = plan.problem; return r; }
+	if (r.message = this->CannotPay(plan.cost); !r.message.empty()) return r;
 	r.end = plan.line.back();
 	Past p;
 	p.net_before = this->net;
 	p.net_after = this->net = plan.after;
-	p.cost = plan.cost;
-	this->spent += r.cost = plan.cost;
+	this->Pay(plan.cost, p, r);
 	FitLand(this->land, *this->net, plan.fresh, plan.touched, parallel, p.land);
 	if (this->woods) {
 		this->woods->Log(&p.woods);
@@ -177,6 +185,11 @@ Result World::Run(uint8_t player, const Remove &c, const Parallel &parallel)
 	Vec2 at{c.x / 1000.0, c.y / 1000.0};
 	Target target = FindTarget(*this->net, *this->houses, at);
 	if (target.edge == 0 && target.house < 0) { r.message = "There is nothing to remove here."; return r; }
+	int64_t cost = 0;
+	if (this->economy) {
+		cost = this->economy->Cost(target.house >= 0 ? 800000 : std::llround(this->net->GetEdge(target.edge)->Length()) * 5000);
+		if (r.message = this->CannotPay(cost); !r.message.empty()) return r;
+	}
 	Past p;
 	p.net_before = p.net_after = this->net;
 	p.houses_before = p.houses_after = this->houses;
@@ -184,7 +197,7 @@ Result World::Run(uint8_t player, const Remove &c, const Parallel &parallel)
 		auto left = std::make_shared<std::vector<House>>(*this->houses);
 		left->erase(left->begin() + target.house);
 		this->houses = p.houses_after = left;
-		p.cost = 800000;
+		if (!this->economy) cost = 800000;
 		if (this->woods) { this->scars.Log(&p.scars); this->scars.MarkAlong({(*p.houses_before)[target.house].p.XY()}, 12, this->woods->month); this->scars.Log(nullptr); }
 	} else {
 		EdgePtr e = this->net->edges[target.edge];
@@ -216,12 +229,13 @@ Result World::Run(uint8_t player, const Remove &c, const Parallel &parallel)
 		Vec2 lo = e->line[0], hi = lo;
 		for (Vec2 q : e->line) { lo = {std::min(lo.x, q.x), std::min(lo.y, q.y)}; hi = {std::max(hi.x, q.x), std::max(hi.y, q.y)}; }
 		for (uint32_t id : now->Near(lo.x - 200, lo.y - 200, hi.x + 200, hi.y + 200)) { around.push_back(CorridorOf(*now->GetEdge(id))); around.back().old = true; }
+		for (Corridor &c : this->PadsNear(lo - Vec2{200, 200}, hi + Vec2{200, 200})) around.push_back(std::move(c));
 		this->land.Release(tiles, around, p.land);
 		FitLand(this->land, *now, {}, touched, parallel, p.land);
-		p.cost = std::llround(e->Length()) * 5000;
+		if (!this->economy) cost = std::llround(e->Length()) * 5000;
 		if (this->woods) { this->scars.Log(&p.scars); this->scars.MarkAlong(e->line, RulesOf(e->kind).flat + 3, this->woods->month); this->scars.Log(nullptr); }
 	}
-	this->spent += r.cost = p.cost;
+	this->Pay(cost, p, r);
 	AddTiles(r, p.land);
 	this->Remember(player, std::move(p));
 	r.ok = true;
@@ -281,8 +295,7 @@ Result World::Run(uint8_t player, const Undo &, const Parallel &)
 	if (p.houses_before) this->houses = p.houses_before;
 	if (this->woods && !p.woods.empty()) { this->woods->Undo(p.woods); this->woods_copy = nullptr; }
 	this->scars.Undo(p.scars);
-	this->spent -= p.cost;
-	r.cost = -p.cost;
+	if (this->economy) this->economy->Post(p.company, Row::Building, -(r.cost = -p.cost)); else this->spent += r.cost = -p.cost;
 	list.pop_back();
 	r.ok = true;
 	return r;
@@ -292,7 +305,110 @@ void World::Step()
 {
 	for (Train &t : this->trains) t.Step(*this->net);
 	this->tick++;
+	if (this->economy) this->economy->Step(*this);
 	if (this->woods && this->tick % MONTH == 0) this->NextMonth();
+}
+
+/* ---------------------------------------------------------------- Money and industries */
+
+void World::Pay(int64_t cents, Past &p, Result &r, Row row)
+{
+	r.cost = p.cost = cents;
+	p.company = this->payer;
+	if (!this->economy) { this->spent += cents; return; }
+	this->economy->Post(this->payer, row, -cents);
+	/* The first thing that a company builds gives it a name. */
+	const TownSpot *near = nullptr;
+	for (const TownSpot &t : this->spots) if (!near || (t.centre - r.end.XY()).Length() < (near->centre - r.end.XY()).Length()) near = &t;
+	if (near && p.net_after) this->economy->Settle(this->payer, near->name);
+}
+
+Result World::Run(uint8_t, const EconomyCommand &c, const Parallel &)
+{
+	Result r;
+	if (!this->economy) { r.message = "There is no money here."; return r; }
+	Answer a = this->economy->Do(this->payer, c, *this);
+	r.ok = a.ok; r.message = a.message; r.cost = a.cost; r.id = a.id;
+	return r;
+}
+
+Place World::Here() const { return {&this->land, *this->net, *this->houses, this->spots, this->map.get()}; }
+
+int World::Fell(Vec2 middle, double radius, int most)
+{
+	this->woods_copy = nullptr;
+	return this->woods->Fell(middle, radius, most, true);
+}
+
+/** Headquarters as a site with one part, for everything that has to go around it. */
+static SitePtr SiteOf(const Company &c)
+{
+	auto site = std::make_shared<WorksSite>();
+	site->x = c.head.x; site->y = c.head.y; site->turn = c.head.turn; site->id = c.id;
+	site->parts.push_back({PartKind::Office, {c.head.x / 1000.0, c.head.y / 1000.0, c.head.z}, c.head.turn, 2 * Headquarters::HALF, 2 * Headquarters::HALF, 10});
+	return site;
+}
+
+void World::SiteChanged(const Party &party)
+{
+	SitePtr site;
+	if (party.type == Party::Type::Industry) { if (auto i = this->economy->industries.find(party.id); i != this->economy->industries.end()) site = i->second.site; }
+	if (party.type == Party::Type::Head) { if (auto c = this->economy->companies.find(uint8_t(party.id)); c != this->economy->companies.end() && c->second.head.built) site = SiteOf(c->second); }
+	/* What is gone leaves its flat ground behind. */
+	if (!site) return;
+	std::vector<LandChange> log;
+	const Parallel serial = [](int count, const std::function<void(int)> &work) { for (int i = 0; i < count; i++) work(i); };
+	this->land.Shape(PadsOf(*site), this->workers ? *this->workers : serial, log);
+	for (const LandChange &c : log) this->changed.push_back(c.tile);
+	bool head = party.type == Party::Type::Head;
+	Vec2 half = head ? Vec2{Headquarters::HALF, Headquarters::HALF} : Vec2{double(SpecOf(site->kind).half_width), double(SpecOf(site->kind).half_depth)};
+	double round = half.Length() + 4;
+	auto inside = [&](Vec2 p) {
+		if (!head) return site->Distance(p) < 3;
+		Vec2 q = p - site->Middle(), way{Cos(site->turn), Sin(site->turn)};
+		return std::abs(q.Dot(way)) < half.x + 3 && std::abs(q.Dot(way.Left())) < half.y + 3;
+	};
+	this->woods->Clear(site->Middle() - Vec2{round, round}, site->Middle() + Vec2{round, round}, inside);
+	this->scars.Mark(site->Middle() - Vec2{round, round}, site->Middle() + Vec2{round, round}, this->woods->month, inside);
+	this->woods_copy = nullptr;
+}
+
+std::vector<Corridor> World::PadsNear(Vec2 low, Vec2 high) const
+{
+	std::vector<Corridor> out;
+	if (!this->economy) return out;
+	auto add = [&](const SitePtr &s) {
+		Vec2 p = s->Middle();
+		if (p.x < low.x || p.y < low.y || p.x > high.x || p.y > high.y) return;
+		for (Corridor &c : PadsOf(*s)) { c.old = true; out.push_back(std::move(c)); }
+	};
+	for (const SitePtr &s : *this->economy->Sites()) add(s);
+	for (auto &[id, c] : this->economy->companies) if (c.head.built) add(SiteOf(c));
+	return out;
+}
+
+std::shared_ptr<Surroundings> World::LookAround(std::shared_ptr<const Woods> trees) const
+{
+	if (!this->map) return nullptr;
+	auto out = std::make_shared<Surroundings>();
+	out->map = this->map;
+	out->woods = std::move(trees);
+	out->sites = this->economy->Sites();
+	for (auto &[id, c] : this->economy->companies) if (c.head.built) out->heads.push_back(SiteOf(c));
+	out->rate = this->economy->Cost(1000000);
+	return out;
+}
+
+std::shared_ptr<const Surroundings> World::Around() const { return this->LookAround(this->Trees()); }
+
+const char *Surroundings::InTheWay(Vec2 p, double room) const
+{
+	for (const SitePtr &s : *this->sites) if (std::abs(s->x / 1000.0 - p.x) < 150 && std::abs(s->y / 1000.0 - p.y) < 150 && s->Distance(p) < room) return "An industry";
+	for (const SitePtr &s : this->heads) {
+		Vec2 q = p - s->Middle(), way{Cos(s->turn), Sin(s->turn)};
+		if (std::max(std::abs(q.Dot(way)), std::abs(q.Dot(way.Left()))) < Headquarters::HALF + room) return "The headquarters of a company";
+	}
+	return nullptr;
 }
 
 /* ---------------------------------------------------------------- Trees */
@@ -310,6 +426,7 @@ bool World::FreeForTree(Vec2 p) const
 	if (z < 0.8 || this->land.Water(p.x, p.y, z) != Terrain::NO_WATER) return false;
 	for (Kind kind : {Kind::Road, Kind::Track}) if (this->net->Nearest(p, TreeRoom(kind), kind).edge != 0) return false;
 	for (const House &h : *this->houses) if (std::abs(h.p.x - p.x) < 11 && std::abs(h.p.y - p.y) < 11) return false;
+	for (const SitePtr &s : *this->economy->Sites()) if (s->Distance(p) < 3) return false;
 	return true;
 }
 
@@ -335,11 +452,14 @@ Result World::Run(uint8_t player, const PlantTrees &c, const Parallel &)
 	if ((c.kind >= TreeKind::COUNT && c.kind != TreeKind::Mix) || c.thick < 1 || c.thick > 100) return r;
 	Past p;
 	this->woods->Log(&p.woods);
+	const std::shared_ptr<const Woods> before = this->Trees();
 	int n = this->woods->Plant({c.x / 1000.0, c.y / 1000.0}, c.radius / 1000.0, c.kind, c.thick, [this](Vec2 q) { return this->FreeForTree(q); });
 	this->woods->Log(nullptr);
 	if (n == 0) { r.message = "There is no room for more trees here."; return r; }
+	const int64_t cost = this->economy->Cost(n * PLANT_PRICE);
+	if (r.message = this->CannotPay(cost); !r.message.empty()) { *this->woods = *before; return r; }
 	this->woods_copy = nullptr;
-	this->spent += r.cost = p.cost = n * PLANT_PRICE;
+	this->Pay(cost, p, r);
 	this->Remember(player, std::move(p));
 	r.ok = true;
 	return r;
@@ -351,11 +471,14 @@ Result World::Run(uint8_t player, const FellTrees &c, const Parallel &)
 	if (!GoodCircle(this->map.get(), c.x, c.y, c.radius, r)) return r;
 	Past p;
 	this->woods->Log(&p.woods);
+	const std::shared_ptr<const Woods> before = this->Trees();
 	int n = this->woods->Fell({c.x / 1000.0, c.y / 1000.0}, c.radius / 1000.0);
 	this->woods->Log(nullptr);
 	if (n == 0) { r.message = "There are no trees here."; return r; }
+	const int64_t cost = this->economy->Cost(n * TREE_PRICE);
+	if (r.message = this->CannotPay(cost); !r.message.empty()) { *this->woods = *before; return r; }
 	this->woods_copy = nullptr;
-	this->spent += r.cost = p.cost = n * TREE_PRICE;
+	this->Pay(cost, p, r);
 	this->Remember(player, std::move(p));
 	r.ok = true;
 	return r;
@@ -379,7 +502,7 @@ uint64_t World::Digest() const
 	}
 	for (const House &p : *this->houses) { real(p.p.x); real(p.p.y); real(p.p.z); real(p.turn); add(p.kind); }
 	for (const Train &t : this->trains) { real(t.head); real(t.speed); add(t.pushing); add(uint64_t(t.wait)); add(t.random.state); for (Train::Part p : t.path) add(p.edge * 2 + p.forward); }
-	if (this->map) { add(this->map_digest); add(this->woods->Digest()); add(this->scars.Digest()); }
+	if (this->map) { add(this->map_digest); add(this->woods->Digest()); add(this->scars.Digest()); add(this->economy->Digest()); }
 	return h;
 }
 
@@ -426,11 +549,32 @@ static void Relax(std::vector<double> &v, int reach, int times)
 
 World::World(uint32_t seed, const Parallel &parallel) : land(seed) { this->MakeRegion(parallel); }
 
-World::World(std::shared_ptr<const MapPlan> plan) : land(plan), map(std::move(plan)), map_digest(map->Digest()), woods(std::make_unique<Woods>(map))
+World::World(const NewGame &game, const Parallel &parallel) : land(game.map), map(game.map), map_digest(map->Digest()), woods(std::make_unique<Woods>(map))
 {
 	this->net = std::make_shared<Network>();
 	this->houses = std::make_shared<const std::vector<House>>();
-	if (!this->map->Towns().empty()) this->town = this->map->Towns()[0].p;
+	this->spots = TownsOf(*this->map);
+	if (!this->spots.empty()) this->town = this->spots[0].centre;
+	Settings settings = game.settings;
+	settings[Setting::Climate] = int32_t(this->map->Choices().climate);
+	Vec2 half = this->map->Half();
+	this->economy = std::make_unique<Economy>(this->map->Choices().seed, settings, Area{-half.x, -half.y, half.x, half.y});
+	this->workers = &parallel;
+	for (auto &[kind, p] : game.first) this->economy->Begin(kind, p, *this);
+	this->economy->Populate(*this);
+	this->economy->Do(1, StartCompany{}, *this);
+	this->workers = nullptr;
+	this->changed.clear();
+}
+
+NewGame TheFirstGame(const Parallel &parallel)
+{
+	FirstMap first = TheRiverBend();
+	NewGame game;
+	game.map = MapPlan::Make(first.choices, parallel);
+	game.settings[Setting::FirstYear] = first.choices.first_year;
+	game.first = {{Works::Farm, first.farm}, {Works::Mill, first.mill}, {Works::ExportPort, first.port}};
+	return game;
 }
 
 void World::MakeRegion(const Parallel &parallel)

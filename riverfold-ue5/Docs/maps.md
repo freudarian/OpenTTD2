@@ -46,10 +46,10 @@ A map can also begin with a picture of heights (`MapChoices::picture`), a list o
 
 ## In the world
 
-`World(plan)` starts a game on a new map: no roads, tracks or trains. `World(seed, parallel)` is still the test region with its town and railway. It never changes, so speed can be compared.
+`World(NewGame{plan, settings}, parallel)` starts a game on a new map: industries and company 1 are there, but no roads, tracks or trains. `TheFirstGame(parallel)` gives The River Bend with its farm, mill and port. `World(seed, parallel)` is still the test region with its town and railway. It never changes, so speed can be compared.
 
 - `Terrain` reads the map. `land.Reach()` is where players may work, `land.Water(x, y, ground)` the water above a place.
-- Roads and tracks become bridges over rivers and lakes at any height, and stay above the water. `MakePlan` gets `World::Trees()` as its last value: then the preview shows the same price as the building, with the trees in it (`Plan::trees`).
+- Roads and tracks become bridges over rivers and lakes at any height, and stay above the water. `MakePlan` gets `World::Around().get()` as its last value: then the preview knows the trees (`Plan::trees`), industries, headquarters and today's prices, just like the building.
 - `World::Trees()` gives a copy of the woods that any thread can read. Ask for it on the thread of the game. `World::Bare()` is the bare earth.
 - Building fells the trees below it, and undo gives them back. The commands `PlantTrees` and `FellTrees` are for the player.
 - `PlantsIn(land, woods, ...)` gives the trees of a square. `SimpleShape(kind)` gives one of the first four shapes, for kinds without a model.

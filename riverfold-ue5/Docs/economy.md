@@ -13,20 +13,17 @@
 
 `Sim/tests/economy.cpp` shows how to use all of it, with simple stations and trains (`struct Town`).
 
-## Joining it with the world
+## In the world
 
-1. `World` gets a member `Economy economy`. At the start: towns with their streets first (a bank needs a street), then `economy.Populate(outside)`. For `TheRiverBend()`: before it `Begin(Works::Farm, first.farm, outside)`, and the same for `Mill` and `ExportPort`. The setting `Climate` must be the same as in `MapChoices`.
-2. `Command` gets `EconomyCommand`. `World::Do` passes it to `economy.Do(company, command, outside)`. The number is the company, not the player: several people can run one company.
-3. `World::Step` calls `economy.Step(outside)` once. `World::Digest` adds `economy.Digest()`.
-4. `World::spent` goes away. Before building: `CannotPay(company, price)`. After it: `Post(company, Row::Building, -price)`. Undo posts the same sum back. Prices for the preview: `Cost(base)`.
-5. The first thing that a company builds: `Settle(company, town)`. This gives the company its name.
-6. `MakePlan` must refuse roads and tracks through `Sites()` (`WorksSite::Distance(p)` is 0 inside) and headquarters. Fields are no obstacle: `FieldsOf` leaves out what a road, track or house has taken.
-7. `Outside::SiteChanged` says that an industry or headquarters came, opened or went. For a new one: `land.Shape(PadsOf(site), ...)`. When land is released beside a road that goes, the pads must be among the corridors, or brushes could dig under a building.
-8. In Unreal the new files of `Sim/src` need a file each that includes them, like `SimNetwork.cpp`: `cargo`, `industry`, `company`, `economy`, `finance`, and the `map_` files.
+A `World` on a new map holds an `Economy` (`World::Money()`, only to read) and is its `Outside`. The test region has none.
 
-9. `Outside::Fell` gives the lumber works of the south the trees of `rv::Woods`: `woods.Fell(middle, radius, most, true)`.
-
-`Outside::Here()` gives land, roads, houses and towns. With a map from `MapPlan`, set `Place::map` too. `Place::land` can be null as long as `Terrain` doesn't stand on that map.
+- `Command::company` says who pays. Several players can work for one company. `EconomyCommand` goes through `World::Do` like everything else.
+- Building asks `CannotPay` first and then posts the price. Undo posts the same sum back. The first thing that a company builds gives it its name.
+- `World::Around()` holds what stands in the way and today's prices, for the preview on any thread.
+- New industries and headquarters shape the land under them (`SiteChanged`) and fell the trees. Land that changes in `Step` comes in `World::changed`: whoever draws the land empties that list.
+- Lumber works fell the real trees of `Woods`.
+- Still missing: `Claims`, `Arrive`, `FactsOf` need stations and vehicles, `Merged` and `Closed` need owners of roads and tracks.
+- In Unreal the new files of `Sim/src` need a file each that includes them, like `SimNetwork.cpp`.
 
 ## Cargo from the mine to the money
 
