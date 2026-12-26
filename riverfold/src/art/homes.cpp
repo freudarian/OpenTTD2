@@ -368,7 +368,7 @@ void AddHome(Builder &b, uint64_t seed, const Place &place, const HomeStyle &sty
 
 /* ---- Gardens. ---- */
 
-void AddBoundary(Builder &b, const Place &place, int kind, Vec2 from, Vec2 to, Tint colour)
+void AddBoundary(Builder &b, const Place &place, int kind, Vec2 from, Vec2 to, Tint colour, bool first_post, bool last_post)
 {
 	const double length = Distance(from, to);
 	if (b.Far() || length < .4) return;
@@ -401,7 +401,9 @@ void AddBoundary(Builder &b, const Place &place, int kind, Vec2 from, Vec2 to, T
 			b.Polygon({p - w + UP * .75 + back, p + UP * .86 + back, p + w + UP * .75 + back, p + w + back, p - w + back}, paint);
 		}
 	}
-	for (double s : {0.0, length}) if (kind == 0 || kind == 3) b.Beam(at(s, -.3), at(s, 1.0), .11, .11, paint);
+	if (kind == 1 || kind == 2) return;
+	if (first_post) b.Beam(at(0, -.3), at(0, 1), .11, .11, paint);
+	if (last_post) b.Beam(at(length, -.3), at(length, 1), .11, .11, paint);
 }
 
 /* Things that people left outside. */
@@ -510,8 +512,8 @@ void AddGarden(Builder &b, Dice &plan, const Place &place, double door, double p
 	}
 	AddBoundary(b, place, kind, {-hx + .1, front}, {door - GATE, front}, colour);
 	AddBoundary(b, place, kind, {door + GATE, front}, {hx - .1, front}, colour);
-	if (!place.left) AddBoundary(b, place, kind, {-hx + .1, side_y}, {-hx + .1, front}, colour);
-	AddBoundary(b, place, kind, {hx - .1, front}, {hx - .1, side_y}, colour);
+	if (!place.left) AddBoundary(b, place, kind, {-hx + .1, side_y}, {-hx + .1, front}, colour, true, false);
+	AddBoundary(b, place, kind, {hx - .1, front}, {hx - .1, side_y}, colour, false);
 
 	/* Gate where the path meets the fence, sometimes under an arch with roses. */
 	for (double s : {-1.0, 1.0}) {

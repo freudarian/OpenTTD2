@@ -24,7 +24,7 @@
 namespace rf::art {
 
 /** Materials of all models. Each repeats, except Window and Leaves. art/textures.py draws them. */
-enum class Material : uint8_t { BrickRed, BrickBuff, Stone, Plaster, Boards, Slate, Clay, Concrete, Paint, Window, Foliage, Leaves, Paving, Bark, Lawn, End };
+enum class Material : uint8_t { BrickRed, BrickBuff, Stone, Plaster, Boards, Slate, Clay, Concrete, Paint, Window, Foliage, Leaves, Paving, Bark, Lawn, Glow, End }; // Glow is the glass of lamps, which can light up at night, like Window.
 constexpr size_t MATERIALS = static_cast<size_t>(Material::End);
 const char *MaterialName(Material material); ///< Start of the names of its texture files.
 double TextureSize(Material material);       ///< Metres that one repeat of the texture covers.
@@ -58,8 +58,15 @@ struct Part {
 	std::vector<uint32_t> indices; ///< Clockwise seen from outside, in the left-handed axes of the game.
 };
 
+/** Place in a model where the game can add light or smoke later, in the axes of `Part`. */
+struct Anchor {
+	enum class Kind : uint8_t { Lamp, Smoke } kind;
+	Vec3 pos;
+};
+
 struct Model {
 	std::array<Part, MATERIALS> parts;
+	std::vector<Anchor> anchors; ///< The same in each detail.
 
 	size_t Triangles() const;
 	const Part &Of(Material m) const { return this->parts[static_cast<size_t>(m)]; }
@@ -133,6 +140,7 @@ public:
 	bool snow = false;             ///< Snow lies on everything that points up.
 	Model model;
 
+	void Mark(Anchor::Kind kind, P3 at) { this->model.anchors.push_back({kind, {-at.y, at.z, at.x}}); }
 	bool Near() const { return this->detail == Detail::Near; }
 	bool Far() const { return this->detail == Detail::Far; }
 	double Bell(double size);
@@ -179,6 +187,7 @@ public:
 	/** Foot of the walls, down to the lowest ground below. */
 	void Foot(const Place &place, double x0, double x1, double y0, double y1, Finish f = {Material::Stone, {}});
 	double Steps(const Place &place, double x, double y, double width, double landing = .8); ///< Returns y at the end of the steps.
+	void Path(const Place &place, double x0, double x1, double y0, double y1); ///< Pavement that follows the ground.
 	void Dormer(P3 origin, P3 u, double width, double height, double deep, Tint tint = look::WHITE);
 
 	void Leaf(P3 at, P3 towards, double half, Tint tint = {.95, 1, .9}, double lean = .35);

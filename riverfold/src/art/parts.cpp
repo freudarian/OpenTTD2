@@ -17,14 +17,14 @@ using enum Material;
 
 const char *MaterialName(Material material)
 {
-	static constexpr const char *NAMES[] = {"brick_red", "brick_buff", "stone", "plaster", "boards", "slate", "clay", "concrete", "paint", "window", "foliage", "leaves", "paving", "bark", "grass"};
+	static constexpr const char *NAMES[] = {"brick_red", "brick_buff", "stone", "plaster", "boards", "slate", "clay", "concrete", "paint", "window", "foliage", "leaves", "paving", "bark", "grass", "glow"};
 	static_assert(std::size(NAMES) == MATERIALS);
 	return NAMES[static_cast<size_t>(material)];
 }
 
 double TextureSize(Material material)
 {
-	static constexpr double SIZES[] = {1.8, 1.8, 2.4, 3.0, 2.0, 2.4, 2.4, 3.0, 2.0, 1.0, 2.0, 1.0, 2.4, 1.0, 6.0};
+	static constexpr double SIZES[] = {1.8, 1.8, 2.4, 3.0, 2.0, 2.4, 2.4, 3.0, 2.0, 1.0, 2.0, 1.0, 2.4, 1.0, 6.0, 1.0};
 	static_assert(std::size(SIZES) == MATERIALS);
 	return SIZES[static_cast<size_t>(material)];
 }
@@ -56,7 +56,7 @@ void Builder::Polygon(std::span<const P3> p, Finish f, const Vec2 *uv, const P3 
 	for (size_t i = 0; i < p.size(); i++) n = n + Cross(p[i], p[(i + 1) % p.size()]); // Also right when two corners are at one place.
 	if (Length(n) < 1e-9) return;
 	n = Unit(n);
-	if (this->snow && n.z > .4 && f.material != Window && f.material != Leaves) f = {Plaster, {.97, .98, 1}};
+	if (this->snow && n.z > .4 && f.material != Window && f.material != Glow && f.material != Leaves) f = {Plaster, {.97, .98, 1}};
 	const P3 u = std::abs(n.z) > 0.999 ? RIGHT : Unit(Cross(UP, n)), v = Cross(n, u);
 	const double size = TextureSize(f.material);
 	Part &part = this->model.parts[static_cast<size_t>(f.material)];
@@ -445,6 +445,7 @@ void Builder::Spire(double x, double y, double half, double z0, double z1, Finis
 void Builder::Chimney(double x, double y, double z0, double z1, Material wall, double w, double d, int pots)
 {
 	this->Block({x - w / 2, y - d / 2, z0}, {x + w / 2, y + d / 2, z1}, {wall, PLAIN * .92}, "d");
+	this->Mark(Anchor::Kind::Smoke, {x, y, z1 + (pots > 0 ? .45 : .1)});
 	if (!this->Near()) return;
 	const double t = .07 * look::TRIM;
 	this->Block({x - w / 2 - t, y - d / 2 - t, z1 - .28}, {x + w / 2 + t, y + d / 2 + t, z1 - .12}, {wall, PLAIN * .85});
@@ -514,6 +515,20 @@ double Builder::Steps(const Place &place, double x, double y, double width, doub
 	return out;
 }
 
+void Builder::Path(const Place &place, double x0, double x1, double y0, double y1)
+{
+	if (this->Far()) return;
+	const int nx = std::max(1, static_cast<int>(std::lround((x1 - x0) / 4))), ny = std::max(1, static_cast<int>(std::lround((y1 - y0) / 2)));
+	auto at = [&](int i, int j, double up) { const double x = x0 + (x1 - x0) * i / nx, y = y0 + (y1 - y0) * j / ny; return P3{x, y, place.Ground(x, y) + up}; };
+	constexpr double TOP = .08, LOW = -.3;
+	for (int i = 0; i < nx; i++) for (int j = 0; j < ny; j++) this->Polygon({at(i, j, TOP), at(i + 1, j, TOP), at(i + 1, j + 1, TOP), at(i, j + 1, TOP)}, {Paving, {}});
+	for (int j = 0; j < ny; j++) {
+		this->Polygon({at(0, j + 1, LOW), at(0, j, LOW), at(0, j, TOP), at(0, j + 1, TOP)}, {Paving, PLAIN * .8});
+		this->Polygon({at(nx, j, LOW), at(nx, j + 1, LOW), at(nx, j + 1, TOP), at(nx, j, TOP)}, {Paving, PLAIN * .8});
+	}
+	for (int i = 0; i < nx; i++) this->Polygon({at(i, 0, LOW), at(i + 1, 0, LOW), at(i + 1, 0, TOP), at(i, 0, TOP)}, {Paving, PLAIN * .8});
+}
+
 void Builder::Rail(P3 a, P3 b, double height, Tint colour)
 {
 	const Finish f{Paint, colour};
@@ -524,10 +539,11 @@ void Builder::Rail(P3 a, P3 b, double height, Tint colour)
 
 void Builder::Lamp(P3 at, P3 out)
 {
-	if (!this->Near()) return;
 	const P3 end = at + out * .22;
+	this->Mark(Anchor::Kind::Lamp, end + UP * .13);
+	if (!this->Near()) return;
 	this->Beam(at + UP * .3, end + UP * .3, .04, .04, {Paint, look::DARK});
-	this->Cylinder(end, end + UP * .26, .07, .10, 6, {Paint, {1, .90, .62}});
+	this->Cylinder(end, end + UP * .26, .07, .10, 6, {Glow, {1, .90, .62}});
 	this->Cylinder(end + UP * .26, end + UP * .4, .13, .02, 6, {Paint, look::DARK});
 }
 

@@ -143,7 +143,7 @@ void Works::Bench(P3 at, bool towards)
 
 void Works::RoofGarden(P3 low, P3 high, double z)
 {
-	b.Block({low.x + .5, low.y + .5, z}, {high.x - .5, high.y - .5, z + .12}, {Lawn, TURF}, "d");
+	b.Block({low.x + .5, low.y + .5, z}, {high.x - .5, high.y - .5, z + .12}, {Material::Lawn, TURF}, "d");
 	const double area = (high.x - low.x) * (high.y - low.y);
 	for (int i = 0; i < std::min(7, static_cast<int>(area / 14)); i++) {
 		const P3 at{this->plan.Between(low.x + 1.3, high.x - 1.3), this->plan.Between(low.y + 1.3, high.y - 1.3), z + .1};
@@ -153,7 +153,7 @@ void Works::RoofGarden(P3 low, P3 high, double z)
 
 void Works::FlatRoof(P3 low, P3 high, Tint edge, bool things)
 {
-	const double z = high.z;
+	const double z = high.z + .03; // Above the ledge.
 	b.Block({low.x + .2, low.y + .2, z - .5}, {high.x - .2, high.y - .2, z}, {Concrete, {.86, .84, .80}}, "dfblr");
 	const double e = .10 * look::TRIM;
 	if (b.Far()) return;
@@ -355,8 +355,11 @@ void Works::Add(const Volume &v)
 		}
 		b.Body({v.low.x, v.low.y, 0}, {v.high.x, v.high.y, v.ground}, v.foot, front, Row(along, depth, .95, std::min(1.2, depth / along * .55), h, low), plain, Row(along, depth, .95, std::min(1.2, depth / along * .55), h, low));
 		b.Foot(this->place, v.low.x, v.high.x, v.low.y, v.high.y);
+		const bool wide = v.street != Street::Homes; // Shops and offices have no lawn at the street.
+		const double middle = (v.low.x + v.high.x) / 2, edge = -this->hy - this->place.front + .02;
+		b.Path(this->place, wide ? v.low.x : middle - 1.1, wide ? v.high.x : middle + 1.1, edge, v.low.y);
 		if (v.street != Street::Shops) b.Steps(this->place, (v.low.x + v.high.x) / 2, v.low.y, 2.4, .5);
-		for (double s : {-1.6, 1.6}) if (v.street != Street::Shops && b.Near()) b.Lamp({(v.low.x + v.high.x) / 2 + s, v.low.y, 2.1}, -AWAY);
+		for (double s : {-1.6, 1.6}) if (v.street != Street::Shops ) b.Lamp({(v.low.x + v.high.x) / 2 + s, v.low.y, 2.1}, -AWAY);
 		if (v.street != Street::Shops && b.Near()) for (double s : {-1.0, 1.0}) if (this->Chance(.6)) b.Bush({(v.low.x + v.high.x) / 2 + s * (width / 2 - .9), v.low.y - .6, this->place.Ground(0, v.low.y - .6)}, .7);
 		if (!b.Far()) b.Block({v.low.x - .2, v.low.y - .2, v.ground - .1}, {v.high.x + .2, v.high.y + .2, v.ground + .14}, {Plaster, v.band});
 	}
@@ -388,7 +391,7 @@ void Works::Add(const Volume &v)
 			break;
 		}
 		case Crown::Stepped: { // Gable with steps at the street.
-			b.AddGable({v.low.x, v.high.x, v.low.y + .1, v.high.y, v.high.z, 40, v.wall, v.roof, v.band, false, true, true, .1});
+			b.AddGable({v.low.x, v.high.x, v.low.y + .42, v.high.y, v.high.z, 40, v.wall, v.roof, v.band, false, false, true, .1});
 			const double rise = width / 2 * std::tan(40 * PI / 180) + .9;
 			constexpr int STAIRS = 5;
 			for (int i = 0; i < STAIRS; i++) {
@@ -506,14 +509,14 @@ void Works::Park(bool formal)
 	this->Lawn(.2);
 	auto ground = [&](double x, double y) { return P3{x, y, this->place.Ground(x, y)}; };
 	auto path = [&](Vec2 p, Vec2 q, double w) { b.Beam(ground(p.x, p.z) + UP * -.06, ground(q.x, q.z) + UP * -.06, w, .28, {Paving, {}}); };
-	path({0, -hy + .1}, {0, hy - .3}, 1.5);
+	path({0, -hy - this->place.front + .05}, {0, hy - .3}, 1.5);
 	path({-hx + .3, 0}, {hx - .3, 0}, 1.3);
 	const int kind = formal ? 2 : static_cast<int>(this->plan.Pick(3)) + 1;
 	const Tint colour = this->Chance(.5) ? look::DARK : look::WHITE;
 	AddBoundary(b, this->place, kind, {-hx + .2, -hy + .2}, {-1.1, -hy + .2}, colour);
 	AddBoundary(b, this->place, kind, {1.1, -hy + .2}, {hx - .2, -hy + .2}, colour);
-	AddBoundary(b, this->place, kind, {-hx + .2, hy - .3}, {-hx + .2, -hy + .2}, colour);
-	AddBoundary(b, this->place, kind, {hx - .2, -hy + .2}, {hx - .2, hy - .3}, colour);
+	AddBoundary(b, this->place, kind, {-hx + .2, hy - .3}, {-hx + .2, -hy + .2}, colour, false, false);
+	AddBoundary(b, this->place, kind, {hx - .2, -hy + .2}, {hx - .2, hy - .3}, colour, false, false);
 	AddBoundary(b, this->place, kind, {hx - .2, hy - .3}, {-hx + .2, hy - .3}, colour);
 	const size_t middle = this->plan.Pick(3);
 	if (formal || middle == 0) { // Bed with flowers.
@@ -533,10 +536,12 @@ void Works::Park(bool formal)
 		if (formal) b.Bush(ground(x * 2.3, y * (hy - 1.5)), .9);
 	}
 	for (double s : {-1.0, 1.0}) this->Bench(ground(s * 2.9, 1.2), true);
-	if (b.Near()) for (double s : {-1.0, 1.0}) {
+	for (double s : {-1.0, 1.0}) {
 		const P3 p = ground(s * 1.1, -hy + .6);
+		b.Mark(Anchor::Kind::Lamp, p + UP * 3.6);
+		if (!b.Near()) continue;
 		b.Cylinder(p - UP * .3, p + UP * 3.4, .07, .05, 6, {Paint, look::DARK});
-		b.Cylinder(p + UP * 3.4, p + UP * 3.8, .13, .18, 6, {Paint, {1, .96, .82}});
+		b.Cylinder(p + UP * 3.4, p + UP * 3.8, .13, .18, 6, {Glow, {1, .96, .82}});
 		b.Cylinder(p + UP * 3.8, p + UP * 4.05, .24, .03, 6, {Paint, look::DARK});
 	}
 }
@@ -568,6 +573,7 @@ void Works::Church(Finish wall, Finish roof, Tint spire, bool round_top)
 	b.Body({-t, ty, 0}, {t, ty + 2 * t, tz}, wall, front + bells, bells, bells, bells);
 	b.Foot(this->place, -t, t, ty, ty + 2 * t);
 	b.Steps(this->place, 0, ty, 2.6, .5);
+	b.Path(this->place, -1.2, 1.2, -this->hy - this->place.front + .02, ty - .4);
 	if (!b.Far()) {
 		b.Block({-t - .15, ty - .15, tz - 3.4}, {t + .15, ty + 2 * t + .15, tz - 3.2}, {Plaster, look::STONE});
 		b.Block({-t - .25, ty - .25, tz - .1}, {t + .25, ty + 2 * t + .25, tz + .2}, {Plaster, look::STONE});
@@ -579,7 +585,7 @@ void Works::Church(Finish wall, Finish roof, Tint spire, bool round_top)
 	if (round_top) {
 		b.Turned({0, ty + t, tz + .2}, {{t, 0}, {t * .95, .8}, {t * .6, 1.8}, {0, 2.3}}, 8, {Plaster, spire});
 	} else {
-		b.Spire(0, ty + t, t + .15, tz + .2, tz + 6.5, {spire.g > .6 ? Paint : Slate, spire});
+		b.Spire(0, ty + t, t + .15, tz + .2, tz + 6.5, {spire.r > .99 ? Slate : Paint, spire});
 	}
 	if (!b.Near()) return;
 	for (int i = 0; i < 6; i++) { // Old graves.
@@ -649,6 +655,7 @@ void Works::TownRow()
 		if (!b.Far()) b.Block({d - .85, y0 - .62, 3.02}, {d + .85, y0, 3.16}, {Paint, look::WHITE});
 		if (dormers) b.Dormer({a + w / 2, y0 + 1.3, h + 1.2}, RIGHT, 1.25, 1.35, 1.7);
 		b.Steps(this->place, d, y0, 1.4, .55);
+		b.Path(this->place, d - .6, d + .6, -this->hy - this->place.front + .02, y0 - .5);
 		b.Lamp({d + (flip ? -.8 : .8), y0, 1.9}, -AWAY);
 	}
 	b.Foot(this->place, -hx + .1, hx - .1, y0, y1);
@@ -696,8 +703,8 @@ void Works::Stadium(bool modern)
 		b.Wall(o - u * half, u, half * 2, -1, high, wall, holes);
 		for (int i = 0; i < rows; i++) {
 			const double in = deep - deep * i / rows, z = .7 + (high - .9) * (i + 1) / rows;
-			b.Box({-half, -in, -.5}, {half, -in + deep / rows + .02, z}, {Concrete, look::WHITE}, "bd", o, -u);
-			b.Box({-half, -in, z - .02}, {half, -in + deep / rows * .5, z + .28}, {Paint, i % 3 == 2 ? look::WHITE : seats}, "bd", o, -u);
+			b.Box({-half, in - deep / rows - .02, -.5}, {half, in, z}, {Concrete, look::WHITE}, "d", o, -u);
+			b.Box({-half, in - deep / rows, z - .02}, {half, in - deep / rows * .5, z + .28}, {Paint, i % 3 == 2 ? look::WHITE : seats}, "d", o, -u);
 		}
 		b.Box({-half, -.35, high - .4}, {half, .05, high + .9}, wall, "d", o, u);
 		if (!x_side && !modern) continue;
@@ -711,8 +718,9 @@ void Works::Stadium(bool modern)
 	}
 	for (double x : {-1.0, 1.0}) for (double y : {-1.0, 1.0}) { // Lights on masts.
 		const P3 p{x * (hx - .8), y * (hy - .8), 0};
+		b.Mark(Anchor::Kind::Lamp, p + UP * (h + 3));
 		b.Cylinder(p, p + UP * (h + 3), .2, .12, 6, {Paint, STEEL});
-		b.Beam(p + UP * (h + 3) + P3{-.9, 0, 0}, p + UP * (h + 3) + P3{.9, 0, 0}, .2, 1.1, {Paint, {1, .97, .85}});
+		b.Beam(p + UP * (h + 3) + P3{-.9, 0, 0}, p + UP * (h + 3) + P3{.9, 0, 0}, .2, 1.1, {Glow, {1, .97, .85}});
 		if (b.Near() && x * y > 0) this->Flag({p.x * .9, p.y, high + .5}, 3);
 	}
 }
@@ -766,7 +774,7 @@ void Works::Cinema()
 	if (b.Far()) return;
 	for (int i = 0; i < 6; i++) b.Box({-.5, 0, 0}, {.5, .06, .8}, {Paint, look::WHITE}, "b", {0, -hy + .5, 5 + i * (h - 4.5) / 6}, RIGHT);
 	b.Box({-hx + 1, 0, 0}, {hx - 1, .05, .34}, {Paint, neon}, "b", {0, -hy - .2, 3.73}, RIGHT);
-	if (b.Near()) for (double x = -hx + .8; x < hx - .7; x += .45) b.Ball({x, -hy - .24, 3.62}, {.07, .07, .07}, 4, {Paint, {1, .92, .6}});
+	if (b.Near()) for (double x = -hx + .8; x < hx - .7; x += .45) b.Ball({x, -hy - .24, 3.62}, {.07, .07, .07}, 4, {Glow, {1, .92, .6}});
 }
 
 void Works::Storehouse()
@@ -877,7 +885,12 @@ bool Works::Toy(uint8_t type, double h)
 			b.Turned({-hx + 5.5, 0, 0}, {{5, .5}, {4.7, 3}, {4.2, h - 1}, {4.5, h - .6}, {4.5, h}, {3.9, h}}, round, leather, .82);
 			b.Spire(-hx + 5.5, 0, 4.6, h, h + 3.6, {Clay, {}}, 8);
 			b.Chimney(-hx + 4.2, 1.2, h + 1, h + 4.2, BrickRed);
-			for (int i = 0; i < 4 && !b.Far(); i++) b.Beam({-1.9 + i * 1.0, -1.7, h - 2.6 - i * .75}, {-1.5 + i * 1.0, 1.7, h - 2.6 - i * .75}, .18, .18, {Paint, look::WHITE});
+			const P3 back{-hx + 5.5, 0, 3.2}, tip{hx - 4.6, 0, 1.6}; // The upper side slopes down to the toe.
+			b.Beam(back, tip, 6.4, 4, leather);
+			for (int i = 0; i < 4 && !b.Far(); i++) {
+				const P3 p = back + (tip - back) * (.47 + i * .12) + UP * 2.12;
+				b.Beam(p + P3{-.25, -1.6, 0}, p + P3{.25, 1.6, 0}, .2, .2, {Paint, look::WHITE});
+			}
 			door({-hx + 5.5, -4.1, .5}, d);
 			for (double x : {-2.4, 2.4}) window({-hx + 5.5 + x, -3.35, h * .62}, .9);
 			window({hx - 5.6, -3.72, 2.2}, .9);
@@ -986,7 +999,7 @@ bool Works::Toy(uint8_t type, double h)
 			b.Turned({}, {{1.86 * s, 5.8 * s}, {1.93 * s, 6.3 * s}}, round, {Paint, look::WHITE}, .77);
 			b.Ball({0, 0, 10.2 * s}, P3{1.25, 1.25, 1.3} * s, round, {Paint, {.99, .84, .70}});
 			b.Turned({}, {{1.35 * s, 10.9 * s}, {1.4 * s, 13.4 * s}, {.9 * s, 14 * s}, {0, 14.1 * s}}, round, {Paint, look::DARK});
-			door({0, -1.42 * s, 4.9 * s * 0 + .62}, d);
+			door({0, -1.42 * s, .62}, d);
 			return true;
 		}
 		case 77: { // Teapot.
@@ -1005,7 +1018,7 @@ bool Works::Toy(uint8_t type, double h)
 		case 78: { // Pig that saves money.
 			const Finish pig{Paint, {.97, .68, .72}};
 			b.Ball({0, .3, 3.2}, {5, 3.6, 2.9}, round, pig);
-			for (double x : {-2.6, 2.6}) for (double y : {-1.4, 2}) b.Cylinder({x, y, -1}, {x, y, 1.8}, .8, 1, 8, pig);
+			for (double x : {-2.6, 2.6}) for (double y : {-1.4, 2.0}) b.Cylinder({x, y, -1}, {x, y, 1.8}, .8, 1, 8, pig);
 			b.Cylinder({4.6, .3, 3.4}, {6.1, .3, 3.4}, 1.2, 1.1, round, pig);
 			for (double y : {-.1, .7}) b.Box({-.14, 0, -.2}, {.14, .04, .2}, {Paint, look::DARK}, "b", {6.1, y, 3.4}, AWAY);
 			for (double y : {-1.2, 1.8}) b.Spire(3, y, .6, 5.2, 6.7, pig, 4);
@@ -1324,15 +1337,15 @@ Place PlaceOf(const World &world, const House &house)
 	place.half_x = half.x;
 	place.half_y = half.z;
 	place.ground = [&world, pos = house.pos, along, back, height = house.height](double x, double y) { return world.Ground().PeekHeightAt(pos + along * x + back * y) - height; };
-	const Land &land = world.Ground().Base();
+	const Land &land = world.GetLand();
 	place.snow = land.GetClimate() == Climate::Arctic && house.height > land.SnowLine();
 	for (double side : {-1.0, 1.0}) {
-		const Vec2 middle = house.pos + along * (side * (half.x + 1.5));
+		const Vec2 middle = house.pos + along * (side * (half.x + 2));
 		const Vec2 reach{20, 20};
 		for (HouseID id : world.HousesNear(middle - reach, middle + reach)) {
 			const House &other = world.Houses().at(id);
 			if (other.pos == house.pos || GetHouseSpec(other.type).height < 4.5) continue;
-			if (DistanceToBox(middle, other.pos, other.heading, GetHouseSpec(other.type).half_size) > .8) continue;
+			if (DistanceToBox(middle, other.pos, other.heading, GetHouseSpec(other.type).half_size) > 1.5) continue;
 			(side < 0 ? place.left : place.right) = true;
 			break;
 		}

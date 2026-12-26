@@ -50,8 +50,8 @@ struct HomeStyle {
 };
 void AddHome(Builder &b, uint64_t seed, const Place &place, const HomeStyle &style);
 void AddGarden(Builder &b, Dice &plan, const Place &place, double door, double path, double x0, double x1, double y0);
-/** Fence, wall or hedge that follows the ground. Kinds: 0 pickets, 1 wall, 2 hedge, 3 rails. */
-void AddBoundary(Builder &b, const Place &place, int kind, Vec2 from, Vec2 to, Tint colour);
+/** Fence, wall or hedge that follows the ground. Kinds: 0 pickets, 1 wall, 2 hedge, 3 rails. Two that meet share a post, so one leaves it out. */
+void AddBoundary(Builder &b, const Place &place, int kind, Vec2 from, Vec2 to, Tint colour, bool first_post = true, bool last_post = true);
 
 } // namespace rf::art
 

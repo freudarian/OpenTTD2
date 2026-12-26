@@ -6,11 +6,12 @@ Each material gets NAME_color.jpg, NAME_normal.jpg (OpenGL, green is up) and NAM
 (4 by 4 different windows) and `leaves` (a PNG with holes).
 """
 import os
+import sys
 
 import numpy as np
 from PIL import Image, ImageDraw
 
-# Metres that one repeat covers. kit.py makes the texture coordinates with it.
+# Metres that one repeat covers. TextureSize() in src/art/parts.cpp must say the same.
 SIZE = {"brick_red": 1.8, "brick_buff": 1.8, "stone": 2.4, "plaster": 3.0, "slate": 2.4, "clay": 2.4, "concrete": 3.0,
         "paint": 2.0, "boards": 2.0, "asphalt": 4.0, "paving": 2.4, "grass": 6.0, "bark": 1.0, "foliage": 2.0}
 N = 1024
@@ -252,5 +253,4 @@ def draw_all(folder, mini):
 
 if __name__ == "__main__":
     here = os.path.dirname(os.path.abspath(__file__))
-    for look in ("realistic", "miniature"):
-        draw_all(os.path.join(here, "textures", look), look == "miniature")
+    draw_all(sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, "..", "assets", "textures"), True)
