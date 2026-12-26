@@ -308,6 +308,16 @@ void WorldView::Sync(const World &world)
 		ground_changed = true;
 		this->FillMesh(scene.objects.GetComponent(this->chunks[i])->meshID, BuildTerrainMesh(world, cx, cz), Surface::Ground);
 	}
+	/* Grain on the platforms. */
+	for (auto &[id, view] : this->facilities) {
+		auto f = world.Facilities().find(id);
+		if (f == world.Facilities().end() || f->second.waiting / 4 == view.waiting / 4) continue;
+		view.waiting = f->second.waiting;
+		if (view.heap != INVALID_ENTITY) this->Remove(view.heap);
+		const MeshData heap = BuildGrainHeap(world, f->second);
+		view.heap = heap.IsEmpty() ? INVALID_ENTITY : this->CreateObject(heap, Surface::Matte);
+	}
+
 	const bool tracks_changed = this->shown_revision != world.Revision();
 	if (!ground_changed && !tracks_changed) return;
 	this->shown_revision = world.Revision();
@@ -330,13 +340,24 @@ void WorldView::Sync(const World &world)
 
 	/* Tracks are few, so make all of them again. Neighbours decide where buffer stops go. */
 	for (auto &[id, view] : this->sections) {
-		for (Entity e : view.entities) {
-			const Entity mesh = scene.objects.GetComponent(e)->meshID;
-			scene.Entity_Remove(e);
-			scene.Entity_Remove(mesh);
-		}
+		for (Entity e : view.entities) this->Remove(e);
 	}
 	this->sections.clear();
+	for (auto &[id, view] : this->facilities) {
+		for (Entity e : view.entities) this->Remove(e);
+		if (view.heap != INVALID_ENTITY) this->Remove(view.heap);
+	}
+	this->facilities.clear();
+	for (const auto &[id, f] : world.Facilities()) {
+		FacilityView &view = this->facilities[id];
+		const FacilityModel model = BuildFacilityModel(world, f);
+		view.entities.push_back(this->CreateObject(model.matte, Surface::Matte));
+		view.entities.push_back(this->CreateObject(model.steel, Surface::Steel));
+		view.entities.push_back(this->CreateObject(model.glass, Surface::Glass));
+		view.waiting = f.waiting;
+		const MeshData heap = BuildGrainHeap(world, f);
+		if (!heap.IsEmpty()) view.heap = this->CreateObject(heap, Surface::Matte);
+	}
 	constexpr double STRETCH = 200;
 	for (const auto &[id, section] : world.Sections()) {
 		SectionView &view = this->sections[id];
@@ -350,35 +371,55 @@ void WorldView::Sync(const World &world)
 	}
 }
 
-void WorldView::ShowTrain(const World &world, const Train *train)
+void WorldView::Remove(Entity object)
 {
 	Scene &scene = GetScene();
-	const size_t wanted = train == nullptr ? 0 : train->vehicles.size();
-	while (this->vehicles.size() > wanted) {
-		const VehicleView &v = this->vehicles.back();
-		for (Entity e : v.body) {
-			scene.Entity_Remove(scene.objects.GetComponent(e)->meshID);
-			scene.Entity_Remove(e);
-		}
-		for (Entity e : v.bogies) scene.Entity_Remove(e);
-		for (Entity e : v.wheelsets) scene.Entity_Remove(e);
-		this->vehicles.pop_back();
-	}
-	while (this->vehicles.size() < wanted) {
-		const VehicleModel model = BuildVehicleBody(train->vehicles[this->vehicles.size()]);
-		VehicleView v;
-		v.body[0] = this->CreateObject(model.paint, Surface::Paint);
-		v.body[1] = this->CreateObject(model.metal, Surface::Steel);
-		for (Entity &e : v.bogies) e = this->CreateObject(this->bogie_mesh, {});
-		for (Entity &e : v.wheelsets) e = this->CreateObject(this->wheel_mesh, {});
-		this->vehicles.push_back(v);
-	}
-	if (train == nullptr) return;
+	const Entity mesh = scene.objects.GetComponent(object)->meshID;
+	scene.Entity_Remove(object);
+	scene.Entity_Remove(mesh);
+}
 
-	const std::vector<VehiclePose> poses = TrainPoses(world, *train);
+void WorldView::ShowTrains(const World &world, const std::map<TrainID, Train> &shown)
+{
+	Scene &scene = GetScene();
+	for (auto it = this->trains.begin(); it != this->trains.end();) {
+		auto train = shown.find(it->first);
+		const bool same = train != shown.end() && std::equal(it->second.begin(), it->second.end(), train->second.vehicles.begin(), train->second.vehicles.end(), [](const VehicleView &a, const Vehicle &b) { return a.kind == b.kind; });
+		if (same) {
+			++it;
+			continue;
+		}
+		for (const VehicleView &v : it->second) {
+			for (Entity e : v.body) this->Remove(e);
+			if (v.load != INVALID_ENTITY) this->Remove(v.load);
+			for (Entity e : v.bogies) scene.Entity_Remove(e);
+			for (Entity e : v.wheelsets) scene.Entity_Remove(e);
+		}
+		it = this->trains.erase(it);
+	}
+	for (const auto &[id, train] : shown) {
+		std::vector<VehicleView> &vehicles = this->trains[id];
+		while (vehicles.size() < train.vehicles.size()) {
+			const VehicleKind kind = train.vehicles[vehicles.size()].kind;
+			const VehicleModel model = BuildVehicleBody(kind);
+			VehicleView v{kind};
+			v.body[0] = this->CreateObject(model.paint, Surface::Paint);
+			v.body[1] = this->CreateObject(model.metal, Surface::Steel);
+			v.load = model.load.IsEmpty() ? INVALID_ENTITY : this->CreateObject(model.load, Surface::Matte);
+			for (Entity &e : v.bogies) e = this->CreateObject(this->bogie_mesh, {});
+			for (Entity &e : v.wheelsets) e = this->CreateObject(this->wheel_mesh, {});
+			vehicles.push_back(v);
+		}
+		this->MoveTrain(world, train, vehicles);
+	}
+}
+
+void WorldView::MoveTrain(const World &world, const Train &train, const std::vector<VehicleView> &vehicles)
+{
+	const std::vector<VehiclePose> poses = TrainPoses(world, train);
 	for (size_t i = 0; i < poses.size(); i++) {
 		const VehiclePose &p = poses[i];
-		const VehicleView &v = this->vehicles[i];
+		const VehicleView &v = vehicles[i];
 
 		/* The body rests on both bogies and does not bend. */
 		Frame body;
@@ -389,6 +430,13 @@ void WorldView::ShowTrain(const World &world, const Train *train)
 		body.right = {body.forward.z / flat, 0, -body.forward.x / flat};
 		body.up = {-body.forward.y * body.forward.x / flat, flat, -body.forward.y * body.forward.z / flat};
 		for (Entity e : v.body) this->Place(e, body);
+		if (v.load != INVALID_ENTITY) {
+			const double full = train.test ? 1 : static_cast<double>(train.vehicles[i].Tonnes()) / GetVehicleSpec(v.kind).capacity;
+			GetScene().objects.GetComponent(v.load)->SetRenderable(full > 0);
+			Frame load = body;
+			load.origin = load.origin - load.up * (1.45 * (1 - full));
+			this->Place(v.load, load);
+		}
 
 		for (int b = 0; b < 2; b++) {
 			const TrackPose &pivot = b == 0 ? p.front : p.rear;
@@ -397,7 +445,7 @@ void WorldView::ShowTrain(const World &world, const Train *train)
 			for (int w = 0; w < 2; w++) {
 				/* Each axle sits on the rail itself, and turns by the distance it has rolled. */
 				const double at = distance + (w == 0 ? WHEELBASE / 2 : -WHEELBASE / 2);
-				Frame f = Frame::OnTrack(RoutePose(world, *train, at));
+				Frame f = Frame::OnTrack(RoutePose(world, train, at));
 				f.origin = f.origin + f.up * WHEEL_RADIUS;
 				const double angle = std::fmod(at / WHEEL_RADIUS, 2 * PI);
 				const Vec3 forward = f.forward * std::cos(angle) - f.up * std::sin(angle);
@@ -413,8 +461,12 @@ double WorldView::LargestWheelOffset(const World &world) const
 {
 	const Scene &scene = GetScene();
 	double largest = 0;
-	for (const VehicleView &v : this->vehicles) {
-		for (Entity e : v.wheelsets) {
+	std::vector<Entity> wheelsets;
+	for (const auto &[id, vehicles] : this->trains) {
+		for (const VehicleView &v : vehicles) wheelsets.insert(wheelsets.end(), std::begin(v.wheelsets), std::end(v.wheelsets));
+	}
+	{
+		for (Entity e : wheelsets) {
 			const XMFLOAT3 &t = scene.transforms.GetComponent(e)->translation_local;
 			const Vec3 centre{t.x, t.y, t.z};
 			double nearest = INFINITY;

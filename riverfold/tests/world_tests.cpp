@@ -18,11 +18,14 @@
 using namespace rf;
 
 /** Making the map takes a moment, so the tests share copies of one. */
-static World FreshWorld()
+static World FreshWorld(GameMode mode = GameMode::Company)
 {
-	static const World world(1);
-	return world;
+	static const World company(1), creative(1, GameMode::Creative);
+	return mode == GameMode::Company ? company : creative;
 }
+
+/** The only train in these tests. */
+static const Train *OnlyTrain(const World &w) { return &w.Trains().begin()->second; }
 
 static double Ground(const World &w, Vec2 p) { return w.Ground().HeightAt(p); }
 
@@ -265,15 +268,15 @@ TEST(world, ContinuesAnExistingTrackSmoothly)
 /** Run a train over a track and check that it stays exactly on it. */
 static void CheckRide(World &w, int ticks)
 {
-	std::vector<VehiclePose> last = TrainPoses(w, *w.GetTrain());
+	std::vector<VehiclePose> last = TrainPoses(w, *OnlyTrain(w));
 	double worst_offset = 0, worst_body = 0, worst_jump = 0, worst_gap = 0;
 	int reversals = 0;
 	double top_speed = 0;
 	for (int t = 0; t < ticks; t++) {
-		const int8_t direction = w.GetTrain()->direction;
-		const double position = w.GetTrain()->position;
+		const int8_t direction = OnlyTrain(w)->direction;
+		const double position = OnlyTrain(w)->position;
 		w.Tick();
-		const Train &train = *w.GetTrain();
+		const Train &train = *OnlyTrain(w);
 		reversals += train.direction != direction;
 		top_speed = std::max(top_speed, train.speed);
 		const std::vector<VehiclePose> poses = TrainPoses(w, train);
@@ -305,7 +308,7 @@ static void CheckRide(World &w, int ticks)
 
 TEST(world, SlowTrainInTheTightestBend)
 {
-	World w = FreshWorld();
+	World w = FreshWorld(GameMode::Creative);
 	const Vec2 corner{520, 300};
 	TrackDraft draft{{{{300, 300}, 40}, {corner, 40, rules::MIN_RADIUS}, {corner + FromHeading(1.5) * 220, 42}}, INVALID_ID, INVALID_ID, StructureMode::Viaduct};
 	const TrackPlan plan = PlanTrack(w, draft);
@@ -318,7 +321,7 @@ TEST(world, SlowTrainInTheTightestBend)
 	double in_bend = 0;
 	for (int i = 0; i < 1600; i++) {
 		w.Tick();
-		const Train &t = *w.GetTrain();
+		const Train &t = *OnlyTrain(w);
 		for (double d = 0; d < t.Length(); d += 5) {
 			if (std::abs(RoutePose(w, t, t.position - d).curvature) > 0.999 / rules::MIN_RADIUS) in_bend = std::max(in_bend, t.speed);
 		}
@@ -330,7 +333,7 @@ TEST(world, SlowTrainInTheTightestBend)
 
 TEST(world, RidesTheRiverCrossing)
 {
-	World w = FreshWorld();
+	World w = FreshWorld(GameMode::Creative);
 	const CommandResult built = w.Execute(BuildTrack{RiverCrossing()});
 	REQUIRE(built.Succeeded());
 	REQUIRE(w.Execute(PlaceTrain{built.id}).Succeeded());
@@ -341,11 +344,11 @@ TEST(world, RidesTheRiverCrossing)
 
 TEST(world, TrainCrossesAJoint)
 {
-	World w = FreshWorld();
+	World w = FreshWorld(GameMode::Creative);
 	const CommandResult first = w.Execute(BuildTrack{Flat(w, {300, 250}, {600, 300})});
 	const NodeID start = w.GetSection(first.id)->start;
 	REQUIRE(w.Execute(PlaceTrain{first.id}).Succeeded());
-	const Vec3 front = TrainPoses(w, *w.GetTrain())[0].front.pos;
+	const Vec3 front = TrainPoses(w, *OnlyTrain(w))[0].front.pos;
 	/* Extend the start of the line, which moves the origin of the route. The train must not move. */
 	const TrackPose open = *w.OpenEnd(start);
 	const Vec2 ahead = open.pos.Flat() + FromHeading(open.heading) * 180;
@@ -353,14 +356,14 @@ TEST(world, TrainCrossesAJoint)
 	PrintIssues(plan);
 	const CommandResult second = w.Execute(BuildTrack{plan.draft});
 	REQUIRE(second.Succeeded());
-	CHECK_NEAR(Distance(TrainPoses(w, *w.GetTrain())[0].front.pos, front), 0, 1e-6);
-	CHECK(w.GetTrain()->route.size() == 2);
+	CHECK_NEAR(Distance(TrainPoses(w, *OnlyTrain(w))[0].front.pos, front), 0, 1e-6);
+	CHECK(OnlyTrain(w)->route.size() == 2);
 	CheckRide(w, 5000);
 	/* While on both sections, neither can go. */
 	bool both = false;
 	for (int i = 0; i < 6000 && !both; i++) {
 		w.Tick();
-		both = OccupiedSections(*w.GetTrain()).size() == 2;
+		both = OccupiedSections(*OnlyTrain(w)).size() == 2;
 	}
 	CHECK(both);
 	CHECK(!w.Execute(DemolishTrack{first.id}).Succeeded());
@@ -369,7 +372,7 @@ TEST(world, TrainCrossesAJoint)
 
 TEST(world, ReloadMidTripContinuesTheSame)
 {
-	World w = FreshWorld();
+	World w = FreshWorld(GameMode::Creative);
 	const CommandResult built = w.Execute(BuildTrack{RiverCrossing()});
 	REQUIRE(built.Succeeded());
 	REQUIRE(w.Execute(TerrainBrush{BrushMode::Smooth, {600, 500}, 30, 1}).Succeeded());
@@ -378,7 +381,7 @@ TEST(world, ReloadMidTripContinuesTheSame)
 	/* Stop the clock halfway across the bridge. */
 	const TrackSection &s = *w.GetSection(built.id);
 	auto on_bridge = [&] {
-		const Train &t = *w.GetTrain();
+		const Train &t = *OnlyTrain(w);
 		return StructureAt(s.spans, s.alignment.StationFromDistance(t.position - t.Length() / 2)) == StructureType::Bridge;
 	};
 	for (int i = 0; i < 6000 && !on_bridge(); i++) w.Tick();
@@ -416,7 +419,7 @@ TEST(world, ReloadMidTripContinuesTheSame)
 
 TEST(world, RejectsDamagedSaves)
 {
-	const World w = FreshWorld();
+	const World w = FreshWorld(GameMode::Creative);
 	std::vector<uint8_t> data = PackWorld(w);
 	std::string error;
 	CHECK(UnpackWorld(data, error) != nullptr);

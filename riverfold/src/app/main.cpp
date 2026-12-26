@@ -43,11 +43,12 @@ static LRESULT CALLBACK WindowProcedure(HWND window, UINT message, WPARAM wparam
 	return DefWindowProcW(window, message, wparam, lparam);
 }
 
-static std::filesystem::path DocumentsFolder()
+/** Windows can protect Documents from new programs, and Saved Games is meant for this. */
+static std::filesystem::path SaveFolder()
 {
 	PWSTR path = nullptr;
 	std::filesystem::path folder = ".";
-	if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &path))) folder = path;
+	if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_SavedGames, 0, nullptr, &path))) folder = path;
 	CoTaskMemFree(path);
 	return folder;
 }
@@ -100,7 +101,7 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR command_line, int sh
 	wi::initializer::WaitForInitializationsToFinish();
 
 	bool failed = false;
-	rf::Game game(testing ? report_folder / "saves" : DocumentsFolder() / "Riverfold");
+	rf::Game game(testing ? report_folder / "saves" : SaveFolder() / "Riverfold");
 	game.init(_application.canvas);
 	game.Load();
 	if (testing) game.script = rf::MakePlaythrough(game, _application, part, report_folder, failed);

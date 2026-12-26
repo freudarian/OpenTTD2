@@ -33,10 +33,10 @@ public:
 	void Sync(const World &world);
 
 	/**
-	 * Move the train.
-	 * @param train State to show, which may lie between two simulation steps.
+	 * Move the trains.
+	 * @param trains State to show, which may lie between two simulation steps.
 	 */
-	void ShowTrain(const World &world, const Train *train);
+	void ShowTrains(const World &world, const std::map<TrainID, Train> &trains);
 
 	/** Show a planned track, or hide it with nullptr. */
 	void ShowPlan(const World &world, const TrackPlan *plan);
@@ -52,8 +52,15 @@ private:
 	struct SectionView {
 		std::vector<wi::ecs::Entity> entities;
 	};
+	struct FacilityView {
+		std::vector<wi::ecs::Entity> entities;
+		wi::ecs::Entity heap = wi::ecs::INVALID_ENTITY;
+		uint32_t waiting = 0; ///< Tonnes in the heap that is shown.
+	};
 	struct VehicleView {
+		VehicleKind kind;
 		wi::ecs::Entity body[2];
+		wi::ecs::Entity load;
 		wi::ecs::Entity bogies[2];
 		wi::ecs::Entity wheelsets[4];
 	};
@@ -65,7 +72,8 @@ private:
 	std::vector<wi::ecs::Entity> trees;
 	std::vector<uint8_t> tree_shown;
 	std::map<SectionID, SectionView> sections;
-	std::vector<VehicleView> vehicles;
+	std::map<TrainID, std::vector<VehicleView>> trains;
+	std::map<FacilityID, FacilityView> facilities;
 	wi::ecs::Entity bogie_mesh = wi::ecs::INVALID_ENTITY;
 	wi::ecs::Entity wheel_mesh = wi::ecs::INVALID_ENTITY;
 	wi::ecs::Entity plan_ribbon = wi::ecs::INVALID_ENTITY;
@@ -80,6 +88,8 @@ private:
 	wi::ecs::Entity CreateObject(wi::ecs::Entity mesh, const Frame &frame, double scale = 1);
 	wi::ecs::Entity CreateObject(const MeshData &data, Surface surface, const Frame &frame = {});
 	void Place(wi::ecs::Entity entity, const Frame &frame, double scale = 1);
+	void Remove(wi::ecs::Entity object); ///< With its mesh, so not for shared meshes.
+	void MoveTrain(const World &world, const Train &train, const std::vector<VehicleView> &vehicles);
 	void UpdateOverlay(wi::ecs::Entity &entity, const MeshData &data);
 };
 

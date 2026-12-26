@@ -44,15 +44,15 @@ double CornerTangentRatio(double deflection)
 	if (delta < MIN_DEFLECTION) return 0;
 	const double theta = TransitionAngle(delta);
 	const Vec2 end = TransitionOffset(2 * theta, theta); // For radius 1 the transition is 2 * theta long.
-	const double shift = end.z - (1 - std::cos(theta));
-	const double advance = end.x - std::sin(theta);
-	return (1 + shift) * std::tan(delta / 2) + advance;
+	const double shift = end.z - (1 - Cos(theta));
+	const double advance = end.x - Sin(theta);
+	return (1 + shift) * Tan(delta / 2) + advance;
 }
 
 Vec3 TrackPose::Forward() const
 {
 	const double scale = 1 / std::sqrt(1 + this->grade * this->grade);
-	return {std::cos(this->heading) * scale, this->grade * scale, std::sin(this->heading) * scale};
+	return {Cos(this->heading) * scale, this->grade * scale, Sin(this->heading) * scale};
 }
 
 /** Position and heading at a distance u into an element. */
@@ -68,7 +68,7 @@ static void EvaluateElement(const Element &e, double u, Vec2 &pos, double &headi
 		} else {
 			/* The chord of an arc, written so that it stays exact for large radii. */
 			const double half = e.k0 * u / 2;
-			pos = e.origin + FromHeading(e.heading + half) * (u * (std::abs(half) < 1e-9 ? 1 : std::sin(half) / half));
+			pos = e.origin + FromHeading(e.heading + half) * (u * (std::abs(half) < 1e-9 ? 1 : Sin(half) / half));
 		}
 	} else if (e.k0 == 0) {
 		const Vec2 local = TransitionOffset(u, curvature * u / 2);
@@ -106,7 +106,7 @@ void Alignment::BuildHorizontal()
 	std::vector<double> lengths(count - 1);
 	for (size_t i = 0; i + 1 < count; i++) {
 		const Vec2 d = this->points[i + 1].pos - this->points[i].pos;
-		headings[i] = std::atan2(d.z, d.x);
+		headings[i] = Atan2(d.z, d.x);
 		lengths[i] = rf::Length(d);
 	}
 

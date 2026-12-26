@@ -18,6 +18,16 @@ namespace rf {
 
 constexpr double PI = 3.14159265358979323846;
 
+/*
+ * Sine, cosine and arctangent of the simulation. The ones of the system give different last digits on
+ * different processors, and then two computers in one game would slowly drift apart. These use only
+ * operations that the IEEE 754 standard fixes to the last bit.
+ */
+double Sin(double angle);
+double Cos(double angle);
+double Atan2(double y, double x);
+inline double Tan(double angle) { return Sin(angle) / Cos(angle); }
+
 /** Position or direction on the map. */
 struct Vec2 {
 	double x = 0;
@@ -33,7 +43,7 @@ constexpr double Dot(Vec2 a, Vec2 b) { return a.x * b.x + a.z * b.z; }
 constexpr double Cross(Vec2 a, Vec2 b) { return a.x * b.z - a.z * b.x; }
 inline double Length(Vec2 a) { return std::sqrt(Dot(a, a)); }
 inline double Distance(Vec2 a, Vec2 b) { return Length(a - b); }
-inline Vec2 FromHeading(double heading) { return {std::cos(heading), std::sin(heading)}; }
+inline Vec2 FromHeading(double heading) { return {Cos(heading), Sin(heading)}; }
 constexpr Vec2 LeftOf(Vec2 a) { return {-a.z, a.x}; }
 
 /** Wrap an angle to the range [-pi, pi]. */

@@ -10,7 +10,7 @@
 #ifndef RIVERFOLD_SIM_TRAIN_H
 #define RIVERFOLD_SIM_TRAIN_H
 
-#include "planner.h"
+#include "economy.h"
 
 #include <span>
 
@@ -23,9 +23,11 @@ struct VehicleSpec {
 	const char *name;
 	double length;        ///< Over the couplings, in metres.
 	double bogie_spacing; ///< Between the pivots of the bogies.
-	double mass;          ///< kg, as the test train runs.
+	double mass;          ///< kg, without cargo.
+	uint32_t capacity;    ///< Tonnes of cargo.
 	double power;         ///< W
 	double tractive_effort; ///< N
+	Money price;
 };
 
 const VehicleSpec &GetVehicleSpec(VehicleKind kind);
@@ -47,11 +49,55 @@ struct VehiclePose {
 	double rear_distance = 0;
 };
 
-enum class TrainStatus : uint8_t { Running, Braking, WaitingAtEnd, Stopped };
+enum class TrainStatus : uint8_t {
+	Running,
+	Braking,
+	WaitingAtEnd,
+	Stopped,
+	Loading,
+	Unloading,
+	WaitingForCargo, ///< The order says to wait for a full load.
+	WaitingForRoom,  ///< The mill has no room.
+	NoOrders,        ///< It needs at least two stations.
+	NoRoute,         ///< The track does not lead to the next station.
+	End,
+};
 
-/** The test train. It shuttles between the ends of the track. */
+/** What to pick up at a station. The values are those of OrderLoadType in OpenTTD's src/order_type.h. */
+enum class OrderLoad : uint8_t { IfPossible = 0, Full = 2, None = 4 };
+
+/** What to drop at a station. The values are those of OrderUnloadType in OpenTTD's src/order_type.h. */
+enum class OrderUnload : uint8_t { IfPossible = 0, None = 4 };
+
+struct Order {
+	FacilityID station = INVALID_ID;
+	OrderLoad load = OrderLoad::IfPossible;
+	OrderUnload unload = OrderUnload::IfPossible;
+
+	bool operator==(const Order &) const = default;
+};
+
+/** Cargo that was loaded at one station in one ageing period, like CargoPacket in OpenTTD. */
+struct CargoPacket {
+	uint32_t tonnes = 0;
+	FacilityID origin = INVALID_ID;
+	Vec2 origin_pos;      ///< Kept, because the station may be gone when the cargo arrives.
+	uint32_t periods = 0; ///< Time in transit.
+};
+
+struct Vehicle {
+	VehicleKind kind = VehicleKind::Locomotive;
+	std::vector<CargoPacket> cargo;
+
+	uint32_t Tonnes() const;
+	uint32_t Room() const { return GetVehicleSpec(this->kind).capacity - this->Tonnes(); }
+};
+
 struct Train {
-	std::vector<VehicleKind> vehicles;
+	CompanyID owner = FIRST_COMPANY;
+	bool test = false; ///< The free test train. It shuttles between the ends of the track.
+	std::string name;
+	std::vector<Vehicle> vehicles;
 	std::vector<RouteLeg> route;
 	double position = 0;  ///< Distance along the route of the end with the locomotive.
 	double speed = 0;     ///< m/s, never negative.
@@ -60,6 +106,22 @@ struct Train {
 	bool running = true;
 	TrainStatus status = TrainStatus::Stopped;
 
+	std::vector<Order> orders;
+	uint32_t current_order = 0;
+	FacilityID at_station = INVALID_ID; ///< Station where it is loading or unloading.
+	bool to_depot = false;
+	uint32_t stop_ticks = 0;  ///< Time at the station.
+	uint32_t age_ticks = 0;   ///< Counts to the next ageing of the cargo.
+	std::vector<CargoPacket> unloaded; ///< Delivered during this stop, and not paid yet.
+
+	Money value = 0; ///< What it can be sold for.
+	Money income = 0;
+	Money costs = 0;
+	uint32_t trips = 0;       ///< Paid deliveries.
+	uint32_t waited = 0;      ///< Steps spent waiting for cargo or room.
+
+	uint32_t Tonnes() const;
+	uint32_t Capacity() const;
 	double Length() const;
 	double RouteLength() const { return this->route.empty() ? 0 : this->route.back().start + this->route.back().length; }
 };
@@ -78,7 +140,25 @@ std::vector<SectionID> OccupiedSections(const Train &train);
 /** Track that a train on the given section can reach without leaving the line. */
 std::vector<RouteLeg> TraceRoute(const World &world, SectionID section, bool reversed);
 
-void TickTrain(const World &world, Train &train);
+/** Distance along the route of the middle of a station or depot, if the train can get there. */
+std::optional<double> PlaceOnRoute(const Train &train, const Facility &facility);
+
+/** Position in which the train stands centred in a station or depot. */
+std::optional<double> StopPosition(const Train &train, const Facility &facility);
+
+/**
+ * Move a train for one step.
+ * @param remaining Distance in the direction of travel to the place where it must stand still.
+ * @param go Is it allowed to move? If not, it brakes.
+ * @return True when it arrived.
+ */
+bool DriveTrain(const World &world, Train &train, double remaining, bool go);
+
+/** Drive the test train up and down the track. */
+void TickTestTrain(const World &world, Train &train);
+
+/** Why the train does what it does, in one sentence. */
+std::string DescribeTrain(const World &world, const Train &train);
 
 } // namespace rf
 

@@ -14,6 +14,7 @@
 #include "sim/save.h"
 
 #include <functional>
+#include <map>
 #include <set>
 #include <string>
 
@@ -31,7 +32,10 @@ struct Input {
 	bool IsPressed(int key) const { return this->pressed.contains(key); }
 };
 
-enum class Tool { Select, Track, Raise, Lower, Smooth, Flatten, Slope, Demolish, Count };
+enum class Tool { Select, Track, Station, Depot, Raise, Lower, Smooth, Flatten, Slope, Demolish, Count };
+
+/** Panel at the left. */
+enum class SidePanel { None, Ledger, News, NewGame };
 
 enum class FollowMode { Free, Ride, Trackside };
 
@@ -58,6 +62,9 @@ public:
 	const World &GetWorld() const { return *this->world; }
 	const TrackDraft &GetDraft() const { return this->draft; }
 	const TrackPlan &GetPlan() const { return this->plan; }
+	const FacilityPlan &GetFacilityPlan() const { return this->facility_plan; }
+	TrainID GetFollowed() const { return this->Followed(); }
+	FacilityID GetSelectedFacility() const { return this->selected_facility; }
 	Camera &GetCamera() { return this->view; }
 	Tool GetTool() const { return this->tool; }
 	bool IsPaused() const { return this->paused; }
@@ -100,7 +107,7 @@ private:
 	bool paused = true;
 	int speed = 1;
 	double tick_time = 0;
-	double last_position = 0; ///< Train position before the last step, for smooth movement.
+	std::map<TrainID, double> last_positions; ///< Train positions before the last step, for smooth movement.
 
 	Tool tool = Tool::Select;
 	TrackDraft draft;
@@ -114,7 +121,17 @@ private:
 	std::vector<Money> alternative_costs;
 	TrackDraft last_planned;
 	uint64_t last_planned_state = 0;
-	SectionID selected_section = INVALID_ID;
+	SectionID selected_section = INVALID_ID; ///< At most one of these is set.
+	FacilityID selected_facility = INVALID_ID;
+	TrainID selected_train = INVALID_ID;
+	FacilityDraft facility_draft;
+	FacilityPlan facility_plan;
+	bool facility_shown = false;
+	double wagons = 3;
+	SidePanel side_panel = SidePanel::None;
+	NewsItem latest_news;
+	double news_time = 0;
+	uint64_t last_paid = 0; ///< Step of the last delivery that was reported.
 
 	double brush_radius = 22;
 	double brush_strength = 0.5;
@@ -144,18 +161,26 @@ private:
 	void SetWorld(std::unique_ptr<World> next);
 
 	void UpdateShortcuts();
+	void CycleFollow();
 	void UpdateCamera(float dt);
 	void UpdateSimulation(float dt);
 	void UpdateTools(float dt);
 	void UpdateTrackTool();
 	void UpdateBrush(float dt);
 	void UpdatePlan();
+	void UpdateFacilityTool();
+	void UpdateNews(float dt);
 	void UpdateMarkers();
 
 	std::optional<Vec3> PickGround() const;
 	void Ray(Vec3 &origin, Vec3 &direction) const;
 	NodeID FindOpenNode(Vec3 pos) const;
 	SectionID FindSection(Vec3 pos) const;
+	FacilityID FindFacility(Vec3 pos) const;
+	TrainID FindTrain(Vec3 pos) const;
+	TrainID Followed() const;
+	void ClearSelection();
+	void RememberPositions();
 	double DefaultHeight(Vec2 pos) const;
 	TrackDraft DraftWithCursor() const;
 	void SnapToTangent(TrackDraft &d, size_t handle) const;
@@ -165,7 +190,7 @@ private:
 	void PlaceTestTrain();
 	void Save();
 	void Load_();
-	Train ShownTrain() const;
+	Train ShownTrain(TrainID id) const;
 
 	void UpdatePanels();
 	void Panel(const Rect &rect);
@@ -174,12 +199,19 @@ private:
 	/** Number that can be stepped with buttons or typed. */
 	bool NumberField(double x, double y, double width, const std::string &label, double &value, double step, const char *format);
 	void TrackPanel();
-	void TrainPanel(double x, double &y, double width);
+	void TrainPanel(TrainID id, double x, double &y, double width);
+	void OrderList(TrainID id, const Train &train, double x, double &y, double width);
+	void FacilityPanel(FacilityID id, double x, double &y, double width);
+	void FacilityToolPanel(double x, double &y, double width);
+	void LeftPanel();
+	void WorldLabels();
+	/** Text over as many lines as it needs. Moves y below it. */
+	void Paragraph(double x, double &y, double width, const std::string &text, int size, wi::Color colour);
 };
 
 /**
  * Commands of the playthrough test, which plays the first milestone and writes a report.
- * @param part "draw" for the S-curve and the train, "limits" for the crossing and the tightest bend, or "speed" for the frame time.
+ * @param part "draw" for the S-curve and the train, "earn" for the first payment, "limits" for the crossing and the tightest bend, or "speed" for the frame time.
  */
 std::function<bool(Input &, float)> MakePlaythrough(Game &game, wi::Application &application, const std::string &part, const std::filesystem::path &folder, bool &failed);
 

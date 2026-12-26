@@ -3,7 +3,7 @@
 A 3D railway and town builder. You shape the land, draw tracks at any angle, and watch trains run on exactly what you drew.
 The rules of money and movement come from OpenTTD. The world, the tracks and the graphics are new.
 
-This is milestone 1, "Draw and drive". There is one map, the River Bend, with a test train. Stations, cargo, income and towns are not in the game yet.
+This is milestone 2, "Earn the first payment". There is one map, the River Bend. You connect Hill Farm to the old mill, build stations and a depot, buy a train, give it orders and earn money with grain. A second train on the same line, signals, towns, sound and multiplayer are not in the game yet.
 
 ## Build and start
 
@@ -23,30 +23,36 @@ The first command downloads the engine at a fixed revision. The first start take
 | --- | --- |
 | Turn, move, zoom | Right mouse button, middle mouse button or W A S D, wheel |
 | Plan view, evening light | N, L |
-| Tools | 1 to 8, or the bar at the bottom |
+| Tools | 1 to 9 and 0, or the bar at the bottom |
+| Look at a train, station, depot or track | 1, then click it |
+| Build a station or depot | 3 or 4, then point at a track and click. The orange ring shows what the station serves |
+| Buy a train | Click the depot, choose the number of wagons, and press Buy train |
+| Give orders | Click the train and add stations. The button beside an order changes how it loads |
+| Ledger, news, new game | The buttons at the top |
 | Draw a track | 2, then click for each handle. Enter or right click ends the drawing. Enter again builds it |
 | Change the height | Shift and wheel, or Q and E. You can also type the height in the panel |
 | Change a drawing | Drag a handle. Ctrl and click adds one, Backspace removes one |
 | Continue an existing track | Start or end in a green ring. Hold Alt to switch snapping off |
 | Compare versions | "Compare" keeps this version and lets you change a copy |
 | Brush size | Shift and wheel |
-| Test train | T places it, Space lets time run, F follows it. Press F again to stand beside the track |
+| Let time run, follow the train | Space, F. Press F again to stand beside the track |
+| Test train | T, only in a Creative game |
 | Undo, redo | Ctrl Z, Ctrl Y. Undo works until time runs |
-| Save, load | F5, F9. The game is in `Documents\Riverfold` |
+| Save, load | F5, F9. The game is in `Saved Games\Riverfold`, in your user folder |
 | Hide the panels, frame times | F2, F3 |
 
 ## A short playtest
 
-1. Press 3 and drag over the grass to raise an embankment. Press Ctrl Z to undo it.
-2. Press 2. Click twice south of the river, and twice north of it, so that the track bends both ways. Press Enter.
-3. Click the third handle, click its height in the panel, type 32 and press Enter. The steep stretches turn red, and the panel says how to fix them.
-4. Set the height to 17. The track crosses the river on a bridge. Press Enter to build it.
-5. Press T, Space and F, and ride along.
-6. Press F5, change something, and press F9.
+1. Press 2. Click a few times from the fields south-west of Hill Farm, over the river, to the south bank opposite the old mill. Press Enter. Keep the first 170 m and the last 150 m straight and almost level, and stay within 200 m of the farm and of the mill.
+2. Red stretches are too steep or bend too sharply, and the panel says how to fix them. Set the heights a little lower with each handle toward the river. Press Enter to build.
+3. Press 3. Build a station near the farm and one opposite the mill. Press 4 and build a depot at the end of the line near the farm.
+4. Press Buy train. Add Hill Farm and Old Mill to the orders, and press Go and then Space.
+5. The train waits for a full load, crosses the bridge and unloads. The mill pays when the grain has been unloaded. Open the ledger and the news.
+6. Press F5 while the train is on the bridge. Wait for the payment, press F9, and see the same payment again.
 
 ## Tests
 
-`build\bin\riverfold_tests.exe geometry`, `world` and `income` test the rules without a graphics card.
-`tools\playtest.cmd` starts the real game and plays the acceptance tests with a simulated mouse and keyboard. It takes about two minutes, and puts reports and pictures in `screenshots`.
+`build\bin\riverfold_tests.exe geometry`, `world`, `income` and `economy` test the rules without a graphics card.
+`tools\playtest.cmd` starts the real game and plays the acceptance tests with a simulated mouse and keyboard. It takes about three minutes, and puts reports and pictures in `screenshots`.
 
 See [docs/FOUNDATION.md](docs/FOUNDATION.md) for what comes from OpenTTD, which revisions are used, and the licences.

@@ -22,6 +22,7 @@ std::vector<TestCase> &AllTests()
 
 int main(int argc, char **argv)
 {
+	std::setvbuf(stdout, nullptr, _IONBF, 0); // Show how far it came if a test crashes.
 	int run = 0;
 	int failed = 0;
 	for (const TestCase &test : AllTests()) {

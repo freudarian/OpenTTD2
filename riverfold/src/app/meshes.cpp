@@ -329,6 +329,128 @@ TrackMeshes BuildTrackMeshes(const World &world, const TrackSection &section, do
 	return out;
 }
 
+FacilityModel BuildFacilityModel(const World &world, const Facility &facility)
+{
+	FacilityModel out;
+	const TrackSection &section = *world.GetSection(facility.section);
+	const Alignment &a = section.alignment;
+	const double from = a.StationFromDistance(facility.from), to = a.StationFromDistance(facility.to);
+	const Colour brick{0.36f, 0.20f, 0.125f}, brick_dark{0.25f, 0.13f, 0.085f}, copper{0.17f, 0.34f, 0.27f}, paving{0.40f, 0.37f, 0.32f}, edge{0.66f, 0.62f, 0.50f}, glass{0.10f, 0.14f, 0.15f}, cream{0.60f, 0.53f, 0.38f};
+
+	if (facility.kind == FacilityKind::Depot) {
+		/* A brick shed over the track, open at both ends. */
+		constexpr double W = 3.7, WALL = 0.35, EAVES = 5.4, RIDGE = 7.6;
+		for (double side : {-1.0, 1.0}) {
+			const double x0 = side < 0 ? -W : W - WALL, x1 = x0 + WALL;
+			Extrude(out.matte, a, from, to, 4, {{x0, -1.6, brick_dark}, {x0, EAVES, brick}, {x1, EAVES, brick}, {x1, -1.6, brick_dark}});
+		}
+		Extrude(out.matte, a, from, to, 4, {{-W - 0.5, EAVES - 0.25, copper}, {0, RIDGE, copper}, {W + 0.5, EAVES - 0.25, copper}});
+		Extrude(out.matte, a, from, to, 4, {{W + 0.5, EAVES - 0.4, brick_dark}, {0, RIDGE - 0.15, brick_dark}, {-W - 0.5, EAVES - 0.4, brick_dark}});
+		Extrude(out.steel, a, from, to, 4, {{-0.5, RIDGE - 0.1, DARK_STEEL}, {-0.5, RIDGE + 0.5, DARK_STEEL}, {0.5, RIDGE + 0.5, DARK_STEEL}, {0.5, RIDGE - 0.1, DARK_STEEL}});
+		for (bool far_end : {false, true}) {
+			const Frame f = Frame::OnTrack(a.AtStation(far_end ? to : from));
+			const Vec3 n = f.forward * (far_end ? 1.0 : -1.0);
+			for (double out_of_wall : {0.0, 0.25}) {
+				const double z = (far_end ? 1 : -1) * (0.02 - out_of_wall);
+				const Vec3 face = out_of_wall == 0 ? n : n * -1;
+				out.matte.AddQuad(f.At(-W, EAVES - 0.6, z), f.At(W, EAVES - 0.6, z), f.At(W, EAVES, z), f.At(-W, EAVES, z), face, cream);
+				const uint32_t v = out.matte.AddVertex(f.At(-W, EAVES, z), face, brick);
+				out.matte.AddVertex(f.At(W, EAVES, z), face, brick);
+				out.matte.AddVertex(f.At(0, RIDGE - 0.15, z), face, brick);
+				out.matte.AddTriangle(v, v + 1, v + 2);
+			}
+		}
+		const int windows = 11;
+		for (int i = 0; i < windows; i++) {
+			const Frame f = Frame::OnTrack(a.AtStation(from + (to - from) * (i + 0.5) / windows));
+			for (double side : {-1.0, 1.0}) {
+				const double x = side * W;
+				AddBox(out.glass, f, {std::min(x, x + side * 0.03), 1.5, -1.3}, {std::max(x, x + side * 0.03), 4.2, 1.3}, glass);
+				AddBox(out.matte, f, {std::min(x, x + side * 0.12), 4.2, -1.5}, {std::max(x, x + side * 0.12), 4.5, 1.5}, cream);
+				AddBox(out.matte, f, {std::min(x, x + side * 0.12), 1.3, -1.5}, {std::max(x, x + side * 0.12), 1.5, 1.5}, cream);
+				for (double z : {-0.45, 0.45}) AddBox(out.steel, f, {std::min(x, x + side * 0.06), 1.5, z - 0.04}, {std::max(x, x + side * 0.06), 4.2, z + 0.04}, DARK_STEEL);
+				/* Buttresses between the windows. */
+				AddBox(out.matte, f, {std::min(x, x + side * 0.35), -1.6, 2.9}, {std::max(x, x + side * 0.35), EAVES - 0.7, 3.5}, brick_dark);
+			}
+		}
+		return out;
+	}
+
+	/* Platform, from the track outward. */
+	const double side = facility.side;
+	constexpr double TOP = 0.75, NEAR_EDGE = 1.75, FAR_EDGE = 6.2;
+	auto strip = [&](double x0, double x1, double y0, double y1, Colour colour) {
+		/* Points run from left to right, so mirror them for a platform on the left. */
+		if (side > 0) {
+			Extrude(out.matte, a, from, to, 2, {{x0, y0, colour}, {x0, y1, colour}, {x1, y1, colour}, {x1, y0, colour}});
+		} else {
+			Extrude(out.matte, a, from, to, 2, {{-x1, y0, colour}, {-x1, y1, colour}, {-x0, y1, colour}, {-x0, y0, colour}});
+		}
+	};
+	strip(NEAR_EDGE + 0.2, FAR_EDGE, -1.8, TOP, paving);
+	strip(NEAR_EDGE, NEAR_EDGE + 0.55, 0.35, TOP + 0.02, edge);
+	for (double s : {from, to}) {
+		const Frame f = Frame::OnTrack(a.AtStation(s));
+		AddBox(out.matte, f, {std::min(side * NEAR_EDGE, side * FAR_EDGE), -1.8, -0.15}, {std::max(side * NEAR_EDGE, side * FAR_EDGE), TOP + 0.01, 0.15}, STONE);
+	}
+
+	/* Canopy on iron posts over the middle, with a patterned edge. */
+	const double middle = (from + to) / 2;
+	auto across = [side](const Frame &f, double x, double y, double z) { return f.At(side * x, y, z); };
+	constexpr double BAY = 6;
+	for (int i = -3; i < 3; i++) {
+		const Frame f0 = Frame::OnTrack(a.AtStation(middle + i * BAY)), f1 = Frame::OnTrack(a.AtStation(middle + (i + 1) * BAY));
+		for (double lift : {0.0, 0.12}) {
+			const Vec3 n = f0.up * (lift > 0 ? 1.0 : -1.0);
+			out.matte.AddQuad(across(f0, 2.1, 4.5 + lift, 0), across(f1, 2.1, 4.5 + lift, 0), across(f1, 4.2, 3.9 + lift, 0), across(f0, 4.2, 3.9 + lift, 0), n, copper);
+			out.matte.AddQuad(across(f0, 4.2, 3.9 + lift, 0), across(f1, 4.2, 3.9 + lift, 0), across(f1, 6.0, 4.4 + lift, 0), across(f0, 6.0, 4.4 + lift, 0), n, copper);
+		}
+		constexpr int TEETH = 12;
+		for (int t = 0; t < TEETH; t++) {
+			const Vec3 step = (f1.origin - f0.origin) * (1.0 / TEETH);
+			const Vec3 p = across(f0, 2.1, 4.5, 0) + step * t;
+			AddBox(out.matte, {p, f0.right, f0.up, f0.forward}, {-0.03, t % 2 == 0 ? -0.55 : -0.32, 0}, {0.03, 0.1, BAY / TEETH}, t % 2 == 0 ? cream : copper);
+		}
+	}
+	for (int i = -3; i <= 3; i++) {
+		const Frame f = Frame::OnTrack(a.AtStation(middle + i * BAY));
+		AddCylinder(out.steel, across(f, 4.2, TOP, 0), across(f, 4.2, 3.95, 0), 0.10, 0.08, 10, DARK_STEEL);
+		out.steel.AddBeam(across(f, 4.2, 3.0, 0), across(f, 2.3, 4.4, 0), 0.07, 0.09, DARK_STEEL);
+		out.steel.AddBeam(across(f, 4.2, 3.0, 0), across(f, 5.8, 4.3, 0), 0.07, 0.09, DARK_STEEL);
+	}
+	/* Brick office, lamps and benches. */
+	const Frame office = Frame::OnTrack(a.AtStation(middle + 24));
+	auto box = [&](MeshData &mesh, const Frame &f, Vec3 lo, Vec3 hi, Colour colour) { AddBox(mesh, f, {std::min(side * lo.x, side * hi.x), lo.y, lo.z}, {std::max(side * lo.x, side * hi.x), hi.y, hi.z}, colour); };
+	box(out.matte, office, {3.7, TOP, -4}, {6.2, 3.7, 4}, brick);
+	box(out.matte, office, {3.4, 3.7, -4.4}, {6.4, 3.95, 4.4}, copper);
+	for (double z : {-2.6, 0.9, 2.7}) box(out.glass, office, {3.66, 1.6, z - 0.5}, {3.72, 3.0, z + 0.5}, glass);
+	box(out.matte, office, {3.64, TOP, -1.3}, {3.72, 2.9, -0.3}, {0.05f, 0.12f, 0.09f});
+	for (double at : {-32.0, -24.0, 32.0}) {
+		const Frame f = Frame::OnTrack(a.AtStation(middle + at));
+		AddCylinder(out.steel, across(f, 5.6, TOP, 0), across(f, 5.6, 4.6, 0), 0.07, 0.05, 8, DARK_STEEL);
+		box(out.steel, f, {5.35, 4.6, -0.2}, {5.85, 5.0, 0.2}, cream);
+	}
+	for (int i : {-2, 0, 2}) {
+		const Frame f = Frame::OnTrack(a.AtStation(middle + i * BAY + 3));
+		box(out.matte, f, {4.7, TOP + 0.4, -0.9}, {5.2, TOP + 0.48, 0.9}, SLEEPER * 1.6f);
+		box(out.matte, f, {5.2, TOP + 0.4, -0.9}, {5.27, TOP + 0.95, 0.9}, SLEEPER * 1.6f);
+		for (double z : {-0.8, 0.8}) box(out.steel, f, {4.75, TOP, z - 0.04}, {5.2, TOP + 0.4, z + 0.04}, DARK_STEEL);
+	}
+	return out;
+}
+
+MeshData BuildGrainHeap(const World &world, const Facility &facility)
+{
+	MeshData m;
+	if (facility.waiting == 0) return m;
+	const Alignment &a = world.GetSection(facility.section)->alignment;
+	const Frame f = Frame::OnTrack(a.AtDistance((facility.from + facility.to) / 2 - 27));
+	/* A cone holds a third of its base times its height. */
+	const double size = std::cbrt(std::min(facility.waiting, 240u) / 240.0);
+	AddCylinder(m, f.At(facility.side * 4.2, 0.74, 0), f.At(facility.side * 4.2, 0.74 + 1.9 * size, 0), 2.0 * size + 0.2, 0.05, 20, {0.55f, 0.37f, 0.12f});
+	return m;
+}
+
 static Colour GroundColour(const World &world, Vec2 p, double height, double slope)
 {
 	const double patch = ValueNoise(p * (1 / 46.0), 11) * 0.5 + ValueNoise(p * (1 / 13.0), 12) * 0.3 + ValueNoise(p * (1 / 4.1), 13) * 0.2;
@@ -618,7 +740,7 @@ VehicleModel BuildVehicleBody(VehicleKind kind)
 			const double a0 = z0 + 0.1 + (z1 - z0 - 0.2) * i / steps, a1 = z0 + 0.1 + (z1 - z0 - 0.2) * (i + 1) / steps;
 			auto crown = [&](int k) { return 3.05 + 0.42 * std::sin(PI * k / steps) + 0.05 * Hash01(static_cast<uint32_t>(k)); };
 			for (double x : {-1.33, 1.33}) {
-				m.paint.AddQuad({0, crown(i), a0}, {0, crown(i + 1), a1}, {x, 3.0, a1}, {x, 3.0, a0}, Normalise({x * 0.25, 1, 0}), grain);
+				m.load.AddQuad({0, crown(i), a0}, {0, crown(i + 1), a1}, {x, 3.0, a1}, {x, 3.0, a0}, Normalise({x * 0.25, 1, 0}), grain);
 			}
 		}
 	}

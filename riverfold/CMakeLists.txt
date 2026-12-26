@@ -11,6 +11,9 @@ add_library(riverfold_sim STATIC
     src/sim/alignment.h
     src/sim/cargo_income.cpp
     src/sim/cargo_income.h
+    src/sim/economy.cpp
+    src/sim/economy.h
+    src/sim/operations.cpp
     src/sim/planner.cpp
     src/sim/planner.h
     src/sim/save.cpp
@@ -19,6 +22,7 @@ add_library(riverfold_sim STATIC
     src/sim/terrain.h
     src/sim/train.cpp
     src/sim/train.h
+    src/sim/vec.cpp
     src/sim/vec.h
     src/sim/world.cpp
     src/sim/world.h
@@ -33,7 +37,7 @@ else()
 endif()
 
 enable_testing()
-add_executable(riverfold_tests tests/main.cpp tests/test.h tests/geometry_tests.cpp tests/world_tests.cpp tests/income_tests.cpp)
+add_executable(riverfold_tests tests/main.cpp tests/test.h tests/geometry_tests.cpp tests/world_tests.cpp tests/income_tests.cpp tests/economy_tests.cpp)
 target_link_libraries(riverfold_tests PRIVATE riverfold_sim)
 
 # The income test runs the original function, taken from the OpenTTD source in this repository.
@@ -51,7 +55,7 @@ math(EXPR income_end "${income_end} + 3")
 string(SUBSTRING "${economy_text}" 0 ${income_end} economy_text)
 file(CONFIGURE OUTPUT generated/openttd_income.inc CONTENT "${economy_text}" @ONLY)
 target_include_directories(riverfold_tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
-foreach(suite geometry world income)
+foreach(suite geometry world income economy)
     add_test(NAME riverfold_${suite} COMMAND riverfold_tests ${suite})
 endforeach()
 

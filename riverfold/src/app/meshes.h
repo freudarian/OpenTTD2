@@ -98,6 +98,7 @@ MeshData BuildEarthworkOverlay(const World &world, const std::vector<TerrainChan
 struct VehicleModel {
 	MeshData paint;
 	MeshData metal;
+	MeshData load; ///< Full load of a wagon. It sinks into the wagon when there is less.
 };
 VehicleModel BuildVehicleBody(VehicleKind kind);
 MeshData BuildBogie();    ///< Origin on top of the rails below the pivot.
@@ -112,6 +113,16 @@ struct BuildingModel {
 };
 /** Model of a building, with its origin on the ground and z along the heading. */
 BuildingModel BuildBuilding(const Building &building, uint32_t variant);
+
+struct FacilityModel {
+	MeshData matte;
+	MeshData steel;
+	MeshData glass;
+};
+/** Model of a station or depot, which follows its track. */
+FacilityModel BuildFacilityModel(const World &world, const Facility &facility);
+/** Heap of grain that waits at a station, or nothing. */
+MeshData BuildGrainHeap(const World &world, const Facility &facility);
 
 /** Model of a tree of about 10 m. The origin is on the ground. */
 MeshData BuildTree(int kind, int variant);

@@ -20,10 +20,14 @@ Riverfold itself is available under the GNU General Public License version 2, li
 | Speed in curves (`Train::GetCurveSpeedLimit`, `src/train_cmd.cpp`) | Replaced by a limit from the true radius | The original counts turns of 45 degrees between vehicles | `geometry`, `world` |
 | Tile map, track pieces and viewport | Replaced by a height field, free alignments and a 3D engine | Tracks must run at any angle, with smooth bends and slopes | `geometry`, `world`, and the playthrough |
 | Saved games (`src/saveload`) | Replaced by a small format with a checksum and a backup | None of the original data is in the world | `world`, and the playthrough |
-| Orders, stations, cargo packets, station ratings | Planned for milestone 2 | They need depots and stations first | None yet |
+| Loading, unloading and full-load orders (`LoadUnloadVehicle`, `src/economy.cpp`) | Adapted in `src/sim/operations.cpp` | Known behaviour: gradual loading, waiting for a full load, a list of orders that repeats | `economy`, and the playthrough |
+| Cargo packets and ageing (`src/cargopacket.cpp`, `CargoPayment`, `AgeCargo`) | Adapted: each packet remembers its station, place and age | Cargo must never appear, vanish or be paid twice | `economy` counts all grain every seven steps during four trips |
+| Months and running costs | Adapted: a month is one minute | Costs must be visible within a short session | `economy` |
+| News (`src/news_gui.cpp`) | New and small: a headline and a list | The news that players know depends on towns, dates and more vehicles | The playthrough |
+| Station ratings | Planned with more stations and companies | One farm and one train give nothing to compare | None yet |
 | Signals and path finding (YAPF) | Planned for milestone 3 | They need more than one train | None yet |
 
-The income formula is tested, but the game does not pay any income yet. No code in Riverfold calls into the OpenTTD program, and no OpenTTD graphics, sounds or names of the original game are used. All models, textures and texts are made by the code in `src/app`.
+No code in Riverfold calls into the OpenTTD program, and no OpenTTD graphics, sounds or names of the original game are used. All models, textures and texts are made by the code in `src/app`.
 
 ## Licences of the engine parts
 
@@ -45,8 +49,37 @@ This is a careful reading by a programmer, and not legal advice.
 - The world moves in 20 steps for each second. Positions are in metres, with x to the east, z to the north and y up. Money is a whole number of pounds, and ground heights are whole millimetres.
 - A track is a list of handles. The exact line follows from them: straight, easing curve, arc, easing curve, straight. The preview, the construction, the rails and the train all use that same line.
 
+## From tiles to metres
+
+One OpenTTD tile counts as 16 m, and one step of the world as one OpenTTD tick. Prices are multiplied by 12 to match the cost of land and track here. All these numbers are in `src/sim/economy.h`.
+
+OpenTTD measures the paid distance in tiles along both axes, so a diagonal trip pays up to 41% more than its true length. Riverfold uses the straight line between the two stations, so the direction on the map does not matter. A detour never earns more: in the test, a line of 1,082 m earns £36,660, and a winding line of 1,219 m between the same stations earns £36,396.
+
+## Multiplayer
+
+The network is not built yet. It will come after milestone 3, first with a company for each player, and then with several players in one company. The world is ready for it:
+
+- Every change goes through `World::Execute(command, company)`, so computers only have to exchange commands, as in OpenTTD.
+- `World::Hash()` shows whether two computers still have the same world. The `economy` tests compare three worlds: one that uses newer processor instructions, one that does not, and one that joins later from a saved game.
+- The standard sine of Windows gives different answers on different processors. That is why `src/sim/vec.cpp` has its own.
+
+## Map sizes
+
+Players will choose the size of the map: 2, 4, 8, 16 or 32 km for each side. The large sizes are optional. The land must then be loaded in pieces around the camera, drawn coarser in the distance, and saved as changes only. This is the next step after milestone 2.
+
+## Sound packs
+
+There is no sound yet. The plan:
+
+- A pack is a folder in `soundpacks` with sound files and a text file that names its author and licence, and links events such as "train leaves" or "grain is loaded" to files. Players choose a pack in the game. A missing sound falls back to the next pack, or to silence.
+- The first pack will hold sounds from OpenSFX. That collection is under the Creative Commons Attribution-ShareAlike 3.0 licence, and `src/opensfx.psfo` in its repository lists the author and licence of each file. It stays a separate pack with its own licence and credits, and is not mixed into the program. The licence of each file must be checked before it goes in.
+- The sounds of the original Transport Tycoon Deluxe are not free, so they are never included.
+
 ## Known limits
+
+- A line can hold one train until signals come in milestone 3.
+- The playthrough replaces the mouse and keyboard inside the program. The physical devices are not part of that test.
 
 - Hardware ray tracing is not used and not tested. That is part of milestone 4.
 - Tracks can only join end to end. Switches come with milestone 3.
-- The game with 1440p graphics is measured by `tools/playtest.cmd`. On an RTX 5060 Ti, the overview of the whole valley took 26 ms for each frame, and a view near the ground 17 ms.
+- The game with 1440p graphics is measured by `tools/playtest.cmd`. On an RTX 5060 Ti, the overview of the whole valley took 12 ms for each frame, and a view near the ground 8 ms.

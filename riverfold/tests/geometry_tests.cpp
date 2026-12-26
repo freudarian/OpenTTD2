@@ -129,3 +129,18 @@ TEST(geometry, SharedChunkBorder)
 	CHECK(t.ChunkRevision(0, 0) == 2);
 	CHECK(t.ChunkRevision(1, 0) == 3);
 }
+
+TEST(geometry, AnglesMatchTheSystem)
+{
+	double worst = 0;
+	for (int i = -40000; i <= 40000; i++) {
+		const double a = i * 0.00037;
+		worst = std::max({worst, std::abs(Sin(a) - std::sin(a)), std::abs(Cos(a) - std::cos(a))});
+		const double x = std::cos(a) * (1 + (i & 7)), y = std::sin(a) * (1 + (i & 7));
+		worst = std::max(worst, std::abs(WrapAngle(Atan2(y, x) - std::atan2(y, x))));
+	}
+	std::printf("    largest difference %.2g\n", worst);
+	CHECK(worst < 2e-15);
+	CHECK(Atan2(0, 0) == 0);
+	CHECK(Atan2(0, -1) == PI);
+}

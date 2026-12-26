@@ -24,6 +24,9 @@ using NodeID = uint32_t;
 using SectionID = uint32_t;
 constexpr uint32_t INVALID_ID = 0; ///< IDs start at 1 and are never reused.
 
+using CompanyID = uint8_t;
+constexpr CompanyID FIRST_COMPANY = 1; ///< Company 0 means that nobody is the owner.
+
 /** Construction limits and prices. */
 namespace rules {
 	constexpr double MAX_GRADE = 0.03;
@@ -157,8 +160,8 @@ struct TerrainPlan {
 	std::string error;
 };
 
-TrackPlan PlanTrack(const World &world, const TrackDraft &draft);
-TerrainPlan PlanTerrain(const World &world, const TerrainBrush &brush);
+TrackPlan PlanTrack(const World &world, const TrackDraft &draft, CompanyID company = FIRST_COMPANY);
+TerrainPlan PlanTerrain(const World &world, const TerrainBrush &brush, CompanyID company = FIRST_COMPANY);
 
 /** Speed that is comfortable at a curvature. */
 double CurveSpeed(double curvature);

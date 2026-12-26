@@ -99,7 +99,7 @@ static HeightLimitMap FindHeightLimits(const World &world, Vec2 low, Vec2 high)
 /** Collects the parts of a track plan. */
 class TrackPlanner {
 public:
-	TrackPlanner(const World &world, const TrackDraft &draft) : world(world) { this->plan.draft = draft; }
+	TrackPlanner(const World &world, const TrackDraft &draft, CompanyID company) : world(world), company(company) { this->plan.draft = draft; }
 
 	TrackPlan Run()
 	{
@@ -128,6 +128,7 @@ public:
 		this->CheckCrossings();
 		this->ChooseStructures();
 		this->CheckBuildings();
+		this->CheckFacilities();
 		this->PlanEarthworks();
 		this->FindTrees();
 		this->AddCosts();
@@ -137,6 +138,7 @@ public:
 
 private:
 	const World &world;
+	CompanyID company;
 	TrackPlan plan;
 	size_t count = 0;
 	double step = 1;
@@ -168,12 +170,21 @@ private:
 				this->plan.issues.push_back(std::move(issue));
 				return {};
 			}
+			const TrackSection &old = *this->world.GetSection(this->world.Nodes().at(node).sections[0]);
+			if (old.owner != this->company) {
+				Issue issue{IssueType::Join, 0, 0, this->HandlePos(end)};
+				issue.control = static_cast<int>(end);
+				issue.message = "This track belongs to another company.";
+				issue.fix = "Keep your own track next to it.";
+				this->plan.issues.push_back(std::move(issue));
+				return {};
+			}
 			draft.points[end].pos = open->pos.Flat();
 			draft.points[end].height = open->pos.y;
 
 			const Vec2 out = FromHeading(open->heading);
 			const Vec2 to_next = draft.points[next].pos - draft.points[end].pos;
-			const double angle = std::atan2(Cross(out, to_next), Dot(out, to_next));
+			const double angle = Atan2(Cross(out, to_next), Dot(out, to_next));
 			if (std::abs(angle) > rules::JOIN_ANGLE) {
 				Issue issue{IssueType::Join, 0, 0, this->HandlePos(end)};
 				issue.value = std::abs(angle);
@@ -197,6 +208,16 @@ private:
 			end_grade = connect(draft.end_node, draft.points.size() - 1, draft.points.size() - 2);
 			if (!end_grade.has_value()) return false;
 			*end_grade = -*end_grade;
+		}
+		if (draft.start_node != INVALID_ID && draft.end_node != INVALID_ID) {
+			const TrainID a = this->world.TrainOnLine(this->world.Nodes().at(draft.start_node).sections[0]);
+			const TrainID b = this->world.TrainOnLine(this->world.Nodes().at(draft.end_node).sections[0]);
+			if (a != INVALID_ID && b != INVALID_ID && a != b) {
+				Issue issue{IssueType::Join, 0, 0, this->HandlePos(0)};
+				issue.message = "Both lines have a train, and there are no signals yet to keep them apart.";
+				issue.fix = "Sell one of the trains first.";
+				this->plan.issues.push_back(std::move(issue));
+			}
 		}
 		return true;
 	}
@@ -372,6 +393,22 @@ private:
 			issue.fix = Format("%s the track by %.1f m here.", gap[worst] >= 0 ? "Raise" : "Lower", issue.change);
 			this->plan.issues.push_back(std::move(issue));
 			i = last;
+		}
+	}
+
+	/** Platforms and depots need the ground beside their track. */
+	void CheckFacilities()
+	{
+		for (const auto &[id, f] : this->world.Facilities()) {
+			for (size_t i = 0; i < this->count; i++) {
+				const Vec3 p = this->poses[i].pos;
+				if (!f.Blocks(p.Flat(), rules::TRACK_SPACING / 2) || std::abs(p.y - f.height) >= rules::TRACK_CLEARANCE) continue;
+				Issue issue{IssueType::Building, this->Station(i), this->Station(i), p};
+				issue.message = "The track runs through " + f.name + ".";
+				issue.fix = "Move it to the other side, or further away.";
+				this->plan.issues.push_back(std::move(issue));
+				break;
+			}
 		}
 	}
 
@@ -641,9 +678,10 @@ private:
 		add("Embankments", this->plan.fill, "m3", this->plan.fill * rules::EARTH_PER_CUBIC_METRE);
 		add("Clearing trees", static_cast<double>(this->plan.trees.size()), "", static_cast<double>(this->plan.trees.size()) * rules::PER_TREE);
 
-		if (this->plan.total > this->world.Balance()) {
-			const Money short_by = this->plan.total - this->world.Balance();
-			Issue issue{IssueType::Money, 0, 0, this->poses[0].pos, static_cast<double>(this->plan.total), static_cast<double>(this->world.Balance())};
+		const Money balance = this->world.Balance(this->company);
+		if (!this->world.CanPay(this->company, this->plan.total)) {
+			const Money short_by = this->plan.total - balance;
+			Issue issue{IssueType::Money, 0, 0, this->poses[0].pos, static_cast<double>(this->plan.total), static_cast<double>(balance)};
 			issue.message = Format("This costs %lld pounds more than you have.", static_cast<long long>(short_by));
 			issue.fix = "Follow the ground more closely, or shorten bridges and tunnels.";
 			this->plan.issues.push_back(std::move(issue));
@@ -651,12 +689,12 @@ private:
 	}
 };
 
-TrackPlan PlanTrack(const World &world, const TrackDraft &draft)
+TrackPlan PlanTrack(const World &world, const TrackDraft &draft, CompanyID company)
 {
-	return TrackPlanner(world, draft).Run();
+	return TrackPlanner(world, draft, company).Run();
 }
 
-TerrainPlan PlanTerrain(const World &world, const TerrainBrush &brush)
+TerrainPlan PlanTerrain(const World &world, const TerrainBrush &brush, CompanyID company)
 {
 	TerrainPlan plan;
 	const Terrain &terrain = world.Ground();
@@ -732,7 +770,7 @@ TerrainPlan PlanTerrain(const World &world, const TerrainBrush &brush)
 	plan.total = static_cast<Money>(std::llround(plan.volume * rules::EARTH_PER_CUBIC_METRE));
 	if (plan.changes.empty()) {
 		plan.error = plan.locked > 0 ? "This ground is river bed or carries a track or building, so it stays as it is." : "Nothing to change here.";
-	} else if (plan.total > world.Balance()) {
+	} else if (!world.CanPay(company, plan.total)) {
 		plan.error = "There is not enough money for this.";
 	}
 	return plan;

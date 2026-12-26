@@ -12,6 +12,7 @@
 #include <array>
 #include <cstring>
 #include <fstream>
+#include <set>
 #include <system_error>
 
 namespace rf {
@@ -37,6 +38,7 @@ static uint32_t Checksum(const uint8_t *data, size_t size)
 /** Writes values one after another. */
 class Writer {
 public:
+	uint32_t version = SAVE_VERSION;
 	std::vector<uint8_t> data;
 
 	template <typename T>
@@ -46,6 +48,12 @@ public:
 		const size_t at = this->data.size();
 		this->data.resize(at + sizeof(T));
 		std::memcpy(this->data.data() + at, &value, sizeof(T));
+	}
+
+	void operator()(const std::string &text)
+	{
+		this->Count(text.size());
+		this->data.insert(this->data.end(), text.begin(), text.end());
 	}
 
 	/** Write the size of a list. */
@@ -59,7 +67,9 @@ public:
 /** Reads the values back in the same order. */
 class Reader {
 public:
-	Reader(const uint8_t *data, size_t size) : at(data), end(data + size) {}
+	const uint32_t version;
+
+	Reader(const uint8_t *data, size_t size, uint32_t version) : version(version), at(data), end(data + size) {}
 
 	template <typename T>
 	void operator()(T &value)
@@ -71,6 +81,13 @@ public:
 		}
 		std::memcpy(&value, this->at, sizeof(T));
 		this->at += sizeof(T);
+	}
+
+	void operator()(std::string &text)
+	{
+		const uint32_t size = this->Count(0);
+		text.assign(reinterpret_cast<const char *>(this->at), size);
+		this->at += size;
 	}
 
 	/** Read the size of a list, in which each item takes at least one byte. */
@@ -112,6 +129,7 @@ struct SaveAccess {
 	template <typename Tio>
 	static void Section(Tio &io, TrackSection &s)
 	{
+		if (io.version >= 2) io(s.owner);
 		io(s.start);
 		io(s.end);
 		io(s.draft.start_node);
@@ -135,10 +153,86 @@ struct SaveAccess {
 	}
 
 	template <typename Tio>
+	static void Packets(Tio &io, std::vector<CargoPacket> &packets)
+	{
+		packets.resize(io.Count(packets.size()));
+		for (CargoPacket &p : packets) {
+			io(p.tonnes);
+			io(p.origin);
+			io(p.origin_pos.x);
+			io(p.origin_pos.z);
+			io(p.periods);
+		}
+	}
+
+	/** Companies, stations, businesses and news. */
+	template <typename Tio>
+	static void Economy(Tio &io, World &w)
+	{
+		io(w.mode);
+		w.companies.resize(io.Count(w.companies.size()));
+		for (Company &c : w.companies) {
+			io(c.name);
+			io(c.money);
+			for (Money &total : c.totals) io(total);
+			c.deliveries.resize(io.Count(c.deliveries.size()));
+			for (Delivery &d : c.deliveries) {
+				io(d.tick);
+				io(d.origin);
+				io(d.destination);
+				io(d.tonnes);
+				io(d.metres);
+				io(d.periods);
+				io(d.income);
+			}
+			io(c.delivered);
+			io(c.trains_bought);
+		}
+		w.industries.resize(io.Count(w.industries.size()));
+		for (Industry &i : w.industries) {
+			io(i.kind);
+			io(i.building);
+			io(i.stock);
+			io(i.total);
+			io(i.working);
+		}
+		w.news.resize(io.Count(w.news.size()));
+		for (NewsItem &n : w.news) {
+			io(n.tick);
+			io(n.type);
+			io(n.company);
+			io(n.place);
+			io(n.amount);
+		}
+		io(w.wasted);
+	}
+
+	template <typename Tio>
+	static void FacilityState(Tio &io, Facility &f)
+	{
+		io(f.kind);
+		io(f.owner);
+		io(f.section);
+		io(f.from);
+		io(f.to);
+		io(f.side);
+		io(f.name);
+		io(f.pos.x);
+		io(f.pos.z);
+		io(f.heading);
+		io(f.height);
+		io(f.waiting);
+		io(f.arrivals);
+	}
+
+	template <typename Tio>
 	static void TrainState(Tio &io, Train &t)
 	{
 		t.vehicles.resize(io.Count(t.vehicles.size()));
-		for (VehicleKind &kind : t.vehicles) io(kind);
+		for (Vehicle &v : t.vehicles) {
+			io(v.kind);
+			if (io.version >= 2) Packets(io, v.cargo);
+		}
 		t.route.resize(io.Count(t.route.size()));
 		for (RouteLeg &leg : t.route) {
 			io(leg.section);
@@ -152,6 +246,31 @@ struct SaveAccess {
 		io(t.wait_ticks);
 		io(t.running);
 		io(t.status);
+		if (io.version < 2) {
+			t.test = true;
+			t.name = "Test train";
+			return;
+		}
+		io(t.owner);
+		io(t.test);
+		io(t.name);
+		t.orders.resize(io.Count(t.orders.size()));
+		for (Order &o : t.orders) {
+			io(o.station);
+			io(o.load);
+			io(o.unload);
+		}
+		io(t.current_order);
+		io(t.at_station);
+		io(t.to_depot);
+		io(t.stop_ticks);
+		io(t.age_ticks);
+		Packets(io, t.unloaded);
+		io(t.value);
+		io(t.income);
+		io(t.costs);
+		io(t.trips);
+		io(t.waited);
 	}
 
 	template <typename Tio>
@@ -160,7 +279,7 @@ struct SaveAccess {
 		io(w.seed);
 		io(w.random_state);
 		io(w.tick);
-		io(w.money);
+		if (io.version < 2) io(w.companies[0].money);
 		io(w.next_id);
 
 		std::vector<int32_t> heights = w.terrain.Raw();
@@ -179,6 +298,8 @@ struct SaveAccess {
 		}
 	}
 
+	static const std::vector<uint8_t> &Locks(const World &world) { return world.locks; }
+
 	static std::vector<uint8_t> Pack(const World &world)
 	{
 		World &w = const_cast<World &>(world); // Shared with reading. Writing does not change anything.
@@ -189,15 +310,23 @@ struct SaveAccess {
 			io(id);
 			Section(io, section);
 		}
-		const bool has_train = w.train.has_value();
-		io(has_train);
-		if (has_train) TrainState(io, *w.train);
+		Economy(io, w);
+		io.Count(w.facilities.size());
+		for (auto &[id, facility] : w.facilities) {
+			io(id);
+			FacilityState(io, facility);
+		}
+		io.Count(w.trains.size());
+		for (auto &[id, train] : w.trains) {
+			io(id);
+			TrainState(io, train);
+		}
 		return std::move(io.data);
 	}
 
 	static bool IsSane(const TrackSection &s)
 	{
-		if (s.start == INVALID_ID || s.end == INVALID_ID || s.start == s.end || s.draft.points.size() < 2 || s.draft.mode > StructureMode::Tunnel) return false;
+		if (s.owner == 0 || s.start == INVALID_ID || s.end == INVALID_ID || s.start == s.end || s.draft.points.size() < 2 || s.draft.mode > StructureMode::Tunnel) return false;
 		for (const ControlPoint &p : s.draft.points) {
 			/* Written so that it is false for NaN. */
 			if (!(Terrain::Contains(p.pos) && std::abs(p.height) < 1000 && p.radius >= 0 && p.radius < LIMIT)) return false;
@@ -206,6 +335,40 @@ struct SaveAccess {
 			if (span.type > StructureType::Tunnel || !(span.from >= 0 && span.to >= span.from && span.to < LIMIT)) return false;
 		}
 		return !s.spans.empty();
+	}
+
+	/** Check everything that other code relies on, so that a damaged save cannot crash the game. */
+	static bool IsSane(const World &w)
+	{
+		if (w.mode > GameMode::Creative || w.companies.empty() || w.companies.size() > MAX_COMPANIES) return false;
+		auto is_company = [&w](CompanyID id) { return id >= 1 && id <= w.companies.size(); };
+		for (const auto &[id, s] : w.sections) {
+			if (!is_company(s.owner)) return false;
+		}
+		for (const Industry &i : w.industries) {
+			if (i.kind > IndustryKind::Mill || i.building >= w.buildings.size()) return false;
+		}
+		for (const NewsItem &n : w.news) {
+			if (n.type >= NewsType::End) return false;
+		}
+		for (const auto &[id, f] : w.facilities) {
+			const TrackSection *s = w.GetSection(f.section);
+			if (id == INVALID_ID || s == nullptr || f.kind > FacilityKind::Depot || !is_company(f.owner)) return false;
+			if (!(f.from >= 0 && f.to > f.from && f.to <= s->alignment.Length() && Terrain::Contains(f.pos) && std::abs(f.heading) < 10 && std::abs(f.height) < 1000)) return false;
+		}
+		std::set<SectionID> used;
+		for (const auto &[id, t] : w.trains) {
+			if (id == INVALID_ID || t.vehicles.empty() || t.route.empty() || std::abs(t.direction) != 1 || t.status >= TrainStatus::End || !is_company(t.owner)) return false;
+			for (const Vehicle &v : t.vehicles) {
+				if (v.kind > VehicleKind::GrainWagon || v.Tonnes() > GetVehicleSpec(v.kind).capacity) return false;
+			}
+			for (const RouteLeg &leg : t.route) {
+				if (!w.sections.contains(leg.section) || !used.insert(leg.section).second || !(leg.start >= 0 && leg.length > 0)) return false;
+			}
+			if (!(t.speed >= 0 && t.speed < 200 && t.position >= 0 && t.position <= t.RouteLength())) return false;
+			if (t.current_order > t.orders.size() || (t.at_station != INVALID_ID && !w.facilities.contains(t.at_station))) return false;
+		}
+		return true;
 	}
 
 	static std::unique_ptr<World> Unpack(Reader &io, uint32_t seed)
@@ -226,25 +389,45 @@ struct SaveAccess {
 				if (w->nodes.at(node).sections.size() > 2) return nullptr;
 			}
 		}
-		bool has_train = false;
-		io(has_train);
-		if (has_train) {
-			Train t;
-			TrainState(io, t);
-			if (t.vehicles.empty() || t.route.empty() || std::abs(t.direction) != 1 || t.status > TrainStatus::Stopped) return nullptr;
-			for (VehicleKind kind : t.vehicles) {
-				if (kind > VehicleKind::GrainWagon) return nullptr;
+		if (io.version < 2) {
+			bool has_train = false;
+			io(has_train);
+			if (has_train) TrainState(io, w->trains[w->next_id++]);
+		} else {
+			Economy(io, *w);
+			for (uint32_t n = io.Count(0); n > 0 && !io.Failed(); n--) {
+				FacilityID id;
+				io(id);
+				FacilityState(io, w->facilities[id]);
 			}
-			for (const RouteLeg &leg : t.route) {
-				if (!w->sections.contains(leg.section)) return nullptr;
+			for (uint32_t n = io.Count(0); n > 0 && !io.Failed(); n--) {
+				TrainID id;
+				io(id);
+				TrainState(io, w->trains[id]);
 			}
-			if (!(t.speed >= 0 && t.speed < 200 && t.position >= 0 && t.position <= t.RouteLength())) return nullptr;
-			w->train = std::move(t);
 		}
+		if (!io.Succeeded() || !IsSane(*w)) return nullptr;
 		w->revision++;
-		return io.Succeeded() ? std::move(w) : nullptr;
+		return w;
 	}
 };
+
+uint64_t World::Hash() const
+{
+	/* Everything that is saved counts, so nothing can be forgotten here. */
+	uint64_t hash = 0xCBF29CE484222325ull;
+	const std::vector<uint8_t> state = SaveAccess::Pack(*this);
+	size_t i = 0;
+	for (; i + 8 <= state.size(); i += 8) {
+		uint64_t word;
+		std::memcpy(&word, &state[i], 8);
+		hash = (hash ^ word) * 0x100000001B3ull;
+		hash ^= hash >> 29;
+	}
+	for (; i < state.size(); i++) hash = (hash ^ state[i]) * 0x100000001B3ull;
+	for (uint8_t l : SaveAccess::Locks(*this)) hash = (hash ^ l) * 0x100000001B3ull;
+	return hash;
+}
 
 std::vector<uint8_t> PackWorld(const World &world)
 {
@@ -265,7 +448,7 @@ std::unique_ptr<World> UnpackWorld(const std::vector<uint8_t> &data, std::string
 		error = "This is not a Riverfold save.";
 		return nullptr;
 	}
-	Reader header(data.data() + sizeof(MAGIC), HEADER - sizeof(MAGIC));
+	Reader header(data.data() + sizeof(MAGIC), HEADER - sizeof(MAGIC), SAVE_VERSION);
 	uint32_t version, checksum;
 	uint64_t size;
 	header(version);
@@ -279,11 +462,11 @@ std::unique_ptr<World> UnpackWorld(const std::vector<uint8_t> &data, std::string
 		error = "This save is damaged.";
 		return nullptr;
 	}
-	Reader seed_reader(data.data() + HEADER, data.size() - HEADER);
+	Reader seed_reader(data.data() + HEADER, data.size() - HEADER, version);
 	uint32_t seed;
 	seed_reader(seed);
 
-	Reader io(data.data() + HEADER, data.size() - HEADER);
+	Reader io(data.data() + HEADER, data.size() - HEADER, version);
 	auto world = SaveAccess::Unpack(io, seed);
 	if (world == nullptr) error = "This save is damaged.";
 	return world;

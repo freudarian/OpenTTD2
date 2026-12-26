@@ -7,7 +7,7 @@
 
 
 /**
- * @file playthrough.cpp Plays the first milestone through the normal controls.
+ * @file playthrough.cpp Plays the milestones through the normal controls.
  * The mouse and keyboard are replaced, and nothing else: every change to the world goes through the same
  * clicks, keys and panels that a player uses. Only the camera is put in place directly.
  */
@@ -28,7 +28,9 @@ public:
 	{
 		std::filesystem::create_directories(folder);
 		this->log.open(folder / ("report-" + part + ".txt"), std::ios::trunc);
-		if (part == "limits") {
+		if (part == "earn") {
+			this->Earn();
+		} else if (part == "limits") {
 			this->Limits();
 		} else if (part == "speed") {
 			this->Speed();
@@ -83,6 +85,8 @@ private:
 	double height = 0;
 	uint64_t last_tick = 0;
 	double last_position = 0;
+	Money income = 0;
+	uint64_t paid_at = 0;
 	double worst_wheel = 0, worst_jump = 0, travelled = 0;
 	double top_speed = 0;
 	int frames = 0;
@@ -144,6 +148,19 @@ private:
 		});
 		this->steps.push_back([](Input &in) { in.left = true; return true; });
 		this->steps.push_back([](Input &in) { in.left = false; return true; });
+	}
+
+	/** Point at a place without clicking. */
+	void PointAt(std::function<Vec3()> at)
+	{
+		this->steps.push_back([this, at](Input &in) {
+			const auto s = this->game.ToScreen(at());
+			if (s.has_value()) {
+				in.x = s->x;
+				in.y = s->z;
+			}
+			return this->time > 0.05;
+		});
 	}
 
 	Vec3 Ground(Vec2 p) const { return {p.x, std::max(this->game.GetWorld().Ground().HeightAt(p), World::WATER_LEVEL), p.z}; }
@@ -226,6 +243,8 @@ private:
 		return std::any_of(issues.begin(), issues.end(), [type](const Issue &i) { return i.type == type; });
 	}
 
+	const Train *Followed() const { return this->game.GetWorld().GetTrain(this->game.GetFollowed()); }
+
 	/** Look at the train in every frame until it has covered a distance. */
 	void WatchTrain(const std::string &name, double distance, double limit)
 	{
@@ -233,11 +252,11 @@ private:
 			this->worst_wheel = this->worst_jump = this->travelled = this->top_speed = 0;
 			this->frames = 0;
 			this->last_tick = this->game.GetWorld().TickCount();
-			if (this->game.GetWorld().GetTrain().has_value()) this->last_position = this->game.GetWorld().GetTrain()->position;
+			if (const Train *t = this->Followed()) this->last_position = t->position;
 		});
 		this->WaitUntil([this, distance] {
-			const auto &train = this->game.GetWorld().GetTrain();
-			if (!train.has_value()) return false;
+			const Train *train = this->Followed();
+			if (train == nullptr) return false;
 			const uint64_t ticks = this->game.GetWorld().TickCount() - this->last_tick;
 			const double moved = std::abs(train->position - this->last_position);
 			this->top_speed = std::max(this->top_speed, train->speed);
@@ -257,6 +276,14 @@ private:
 	}
 
 	void Draw();
+	void Earn();
+	void StartCreative()
+	{
+		this->ClickButton("New");
+		this->Wait(0.1);
+		this->ClickButton("Start creative");
+		this->Wait(0.5);
+	}
 	void Limits();
 	void Speed();
 
@@ -380,11 +407,27 @@ void Playthrough::Draw()
 	this->Wait(0.1);
 	this->Do([this, w] { this->Check("redo builds the same track", w().Hash() == this->hash); });
 
+	/* The free test train belongs to Creative mode, so start such a game and draw the same track. */
+	this->StartCreative();
+	this->Do([this, w] { this->Check("a creative game starts with an empty map", w().Mode() == GameMode::Creative && w().Sections().empty()); });
+	this->Key('2');
+	for (Vec2 p : handles) this->ClickGround(p);
+	this->Key(ENTER);
+	const double heights[] = {15, 17, 17, 16};
+	for (size_t i = 0; i < 4; i++) {
+		this->ClickHandle(i);
+		this->Type("Height", heights[i]);
+	}
+	this->Wait(0.1);
+	this->Key(ENTER);
+	this->Wait(0.2);
+	this->Do([this, w] { this->Check("the track is built, and it is free", w().Sections().size() == 1 && w().Balance() == World::START_MONEY, this->game.GetMessage()); });
+
 	/* Run the test train. */
 	this->Key('1');
 	this->Key('T');
 	this->Wait(0.1);
-	this->Do([this, w] { this->Check("a locomotive and three wagons are on the track", w().GetTrain().has_value() && w().GetTrain()->vehicles.size() == 4, this->game.GetMessage()); });
+	this->Do([this, w] { this->Check("a locomotive and three wagons are on the track", this->Followed() != nullptr && this->Followed()->vehicles.size() == 4, this->game.GetMessage()); });
 	this->Key('F');
 	this->Do([this] { this->Check("F follows the train", this->game.GetFollowMode() == FollowMode::Ride); });
 	this->Key(wi::input::KEYBOARD_BUTTON_SPACE);
@@ -398,7 +441,7 @@ void Playthrough::Draw()
 	this->WatchTrain("on the bridge", 55, 20);
 	this->Shot("06-trackside");
 	this->Key('F');
-	this->Look([this, w] { const Train &t = *w().GetTrain(); return RoutePose(w(), t, t.position - t.Length() / 2).pos; }, 0.45, 0.42, 330);
+	this->Look([this, w] { const Train &t = *this->Followed(); return RoutePose(w(), t, t.position - t.Length() / 2).pos; }, 0.45, 0.42, 330);
 	this->Wait(0.5);
 	this->Shot("07-overview");
 	this->Key(wi::input::KEYBOARD_BUTTON_F2);
@@ -426,6 +469,147 @@ void Playthrough::Draw()
 
 }
 
+/** The second milestone: from an empty map to the first payment, and again from a save on the bridge. */
+void Playthrough::Earn()
+{
+	auto w = [this]() -> const World & { return this->game.GetWorld(); };
+	constexpr int ENTER = wi::input::KEYBOARD_BUTTON_ENTER;
+	constexpr int SPACE = wi::input::KEYBOARD_BUTTON_SPACE;
+	struct Handle { Vec2 pos; double height, radius; };
+	static const Handle handles[] = {{{370, 1440}, 27, 0}, {{640, 1440}, 25, 160}, {{790, 1320}, 20, 0}, {{870, 1010}, 16, 160}, {{1240, 1125}, 15, 0}};
+
+	this->Wait(2);
+	this->Do([this, w] { this->balance = w().Balance(); });
+	this->Key('2');
+	for (const Handle &h : handles) this->ClickGround(h.pos);
+	this->Key(ENTER);
+	for (size_t i = 0; i < std::size(handles); i++) {
+		this->ClickHandle(i);
+		this->Type("Height", handles[i].height);
+		if (handles[i].radius > 0) this->Type("Radius", handles[i].radius);
+	}
+	this->Wait(0.1);
+	this->DescribePlan("farm to mill");
+	this->Look([this] { return this->Ground({800, 1250}); }, 0.4, 0.6, 850);
+	this->Wait(0.3);
+	this->Shot("20-line-plan");
+	this->Key(ENTER);
+	this->Wait(0.3);
+	this->Do([this, w] { this->Check("the line is built", w().Sections().size() == 1, this->game.GetMessage()); });
+
+	/* A place beside the track, some way along it. */
+	auto beside = [this, w](double distance, bool from_end, double off) {
+		if (w().Sections().empty()) return Vec3{};
+		const Alignment &a = w().Sections().begin()->second.alignment;
+		const TrackPose p = a.AtDistance(from_end ? a.Length() - distance : distance);
+		return this->Ground(p.pos.Flat() + LeftOf(FromHeading(p.heading)) * off);
+	};
+	auto place = [this, beside](int tool, double distance, bool from_end, double off, const char *shot) {
+		this->Key(tool);
+		auto at = [=] { return beside(distance, from_end, off); };
+		this->Look(at, 0.3, 1.0, 230);
+		this->PointAt(at);
+		this->Wait(0.2);
+		if (shot != nullptr) this->Shot(shot);
+		this->ClickWorld(at);
+		this->Wait(0.2);
+	};
+	place('3', 130, false, -8, "21-station-plan");
+	place('3', 105, true, 8, nullptr);
+	place('4', 45, false, 3, nullptr);
+	this->Do([this, w] {
+		this->Check("two stations and a depot are built", w().Facilities().size() == 3, this->game.GetMessage());
+		std::string names;
+		for (const auto &[id, f] : w().Facilities()) names += (names.empty() ? "" : ", ") + f.name;
+		this->Check("they are named after their place", names == "Hill Farm, Old Mill, Hill Farm Depot", names);
+		this->Check("the depot is selected", w().Facilities().contains(this->game.GetSelectedFacility()) && w().Facilities().at(this->game.GetSelectedFacility()).kind == FacilityKind::Depot);
+		this->balance = w().Balance();
+	});
+	this->Shot("22-depot");
+	this->ClickButton("Buy train");
+	this->Wait(0.2);
+	this->Do([this, w] { this->Check("a train is bought for the price that was shown", w().Trains().size() == 1 && this->balance - w().Balance() == TrainPrice(3), this->game.GetMessage()); });
+	this->ClickButton("+ Hill Farm");
+	this->Wait(0.1);
+	this->ClickButton("+ Old Mill");
+	this->Wait(0.1);
+	this->Do([this, w] {
+		const std::vector<Order> &o = w().Trains().begin()->second.orders;
+		this->Check("the train waits for a full load at the farm, and unloads at the mill", o.size() == 2 && o[0].load == OrderLoad::Full && o[1].load == OrderLoad::None);
+	});
+	this->ClickButton("Go");
+	this->Key(SPACE);
+	this->ClickButton("4x");
+	this->Look([beside] { return beside(130, false, 0); }, 0.8, 0.30, 95);
+	this->WaitUntil([this] { return this->Followed() != nullptr && this->Followed()->Tonnes() >= 70; }, 40);
+	this->Do([this] { this->Check("grain is loaded at the farm", this->Followed()->Tonnes() >= 70, DescribeTrain(this->game.GetWorld(), *this->Followed())); });
+	this->Shot("23-loading");
+
+	auto on_bridge = [this, w] {
+		const Train *t = this->Followed();
+		if (t == nullptr || t->Tonnes() < 120) return false;
+		const TrackSection &s = w().Sections().begin()->second;
+		return StructureAt(s.spans, s.alignment.StationFromDistance(t->position - t->Length() / 2)) == StructureType::Bridge;
+	};
+	this->WaitUntil(on_bridge, 40);
+	this->Key(SPACE);
+	this->Key(wi::input::KEYBOARD_BUTTON_F5);
+	this->Wait(0.2);
+	this->Do([this, w, on_bridge] {
+		this->Check("the game is saved with the loaded train on the bridge", on_bridge() && w().GetCompany(1).delivered == 0, this->game.GetMessage());
+		this->hash = w().Hash();
+	});
+	this->Look([this] { const Train &t = *this->Followed(); return RoutePose(this->game.GetWorld(), t, t.position - t.Length() / 2).pos; }, 0.5, 0.25, 130);
+	this->Wait(0.6);
+	this->Shot("24-bridge");
+
+	auto until_paid = [this, w] {
+		this->Key(SPACE);
+		this->ClickButton("4x");
+		this->WaitUntil([w] { return !w().GetCompany(1).deliveries.empty(); }, 40);
+		this->Key(SPACE);
+		this->Wait(0.1);
+	};
+	until_paid();
+	this->Do([this, w] {
+		const Company &c = w().GetCompany(1);
+		this->Check("the first delivery is paid", c.deliveries.size() == 1 && c.deliveries[0].tonnes == 120 && c.deliveries[0].income > 0, this->game.GetMessage());
+		if (c.deliveries.empty()) return;
+		this->income = c.Total(LedgerKind::CargoIncome);
+		this->paid_at = c.deliveries[0].tick;
+		this->balance = c.money;
+		this->Check("the ledger adds up to the balance", World::START_MONEY + c.Total(LedgerKind::Construction) + c.Total(LedgerKind::Vehicles) + c.Total(LedgerKind::RunningCosts) + c.Total(LedgerKind::Maintenance) + c.Total(LedgerKind::CargoIncome) == c.money);
+	});
+	this->Look([beside] { return beside(105, true, 0); }, 0.55, 0.35, 150);
+	this->Wait(0.6);
+	this->Shot("25-first-payment");
+	this->ClickButton("Ledger");
+	this->Wait(0.2);
+	this->Shot("26-ledger");
+	this->ClickButton("News");
+	this->Wait(0.2);
+	this->Shot("27-news");
+	this->ClickButton("News");
+
+	this->Key(wi::input::KEYBOARD_BUTTON_F9);
+	this->Wait(0.5);
+	this->Do([this, w] { this->Check("loading brings the train back on the bridge", w().Hash() == this->hash && w().GetCompany(1).deliveries.empty()); });
+	until_paid();
+	this->Do([this, w] {
+		const Company &c = w().GetCompany(1);
+		this->Check("after loading, the same delivery earns the same at the same moment", c.deliveries.size() == 1 && c.Total(LedgerKind::CargoIncome) == this->income && c.deliveries[0].tick == this->paid_at && c.money == this->balance);
+	});
+
+	/* A second trip, with the camera beside the track. */
+	this->Key(SPACE);
+	this->ClickButton("8x");
+	this->WaitUntil([w] { return w().GetCompany(1).deliveries.size() >= 2; }, 60);
+	this->Do([this, w] { this->Check("the train goes back for the next load by itself", w().GetCompany(1).deliveries.size() >= 2); });
+	this->Look([beside] { return beside(45, false, 0); }, 2.4, 0.3, 110);
+	this->Wait(0.6);
+	this->Shot("28-depot-close");
+}
+
 void Playthrough::Limits()
 {
 	auto w = [this]() -> const World & { return this->game.GetWorld(); };
@@ -435,6 +619,7 @@ void Playthrough::Limits()
 
 	/* A straight track, and a second track over it. */
 	this->Wait(2);
+	this->StartCreative();
 	this->Key('2');
 	this->ClickGround(second - FromHeading(approach) * 200);
 	this->ClickGround(second + FromHeading(approach) * 60);

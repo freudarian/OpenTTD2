@@ -9,6 +9,8 @@
 
 #include "world.h"
 
+#include <set>
+
 #include <cstring>
 
 namespace rf {
@@ -16,10 +18,15 @@ namespace rf {
 /** Undo steps to remember. */
 static constexpr size_t MAX_UNDO = 100;
 
-World::World(uint32_t seed) : seed(seed), random_state(0x9E3779B97F4A7C15ull ^ seed)
+World::World(uint32_t seed, GameMode mode) : seed(seed), random_state(0x9E3779B97F4A7C15ull ^ seed), mode(mode)
 {
+	this->companies.push_back({"River Bend Railway", START_MONEY});
 	this->Generate();
 	this->LockBuildings();
+	for (uint32_t i = 0; i < this->buildings.size(); i++) {
+		if (this->buildings[i].kind == BuildingKind::Barn) this->industries.push_back({IndustryKind::Farm, i, rules::FARM_START, rules::FARM_START, true});
+		if (this->buildings[i].kind == BuildingKind::Mill) this->industries.push_back({IndustryKind::Mill, i});
+	}
 }
 
 double World::Random()
@@ -32,7 +39,7 @@ double World::Random()
 
 double World::RiverCentre(double x)
 {
-	return 930 + 250 * std::sin((x - 420) / 420) + 40 * std::sin(x / 150);
+	return 930 + 250 * Sin((x - 420) / 420) + 40 * Sin(x / 150);
 }
 
 /** Even step from 0 to 1. */
@@ -50,7 +57,7 @@ void World::Generate()
 	/* Buildings stand on the inside of the big bend, close to the river. */
 	auto on_bank = [](double x, double away) { return Vec2{x, RiverCentre(x) + away}; };
 	const double mill_x = 1070;
-	auto bank_heading = [](double x) { return std::atan2(RiverCentre(x + 1) - RiverCentre(x - 1), 2.0); };
+	auto bank_heading = [](double x) { return Atan2(RiverCentre(x + 1) - RiverCentre(x - 1), 2.0); };
 	this->buildings = {
 		{BuildingKind::Mill, "The old mill", on_bank(mill_x, 58), bank_heading(mill_x), {17, 9}, 17},
 		{BuildingKind::Warehouse, "The brick warehouse", on_bank(mill_x + 62, 62), bank_heading(mill_x + 62), {14, 8}, 8},
@@ -241,36 +248,82 @@ void World::ApplyEdit(const Edit &edit, bool forward)
 		this->terrain.Revert(edit.terrain);
 	}
 	for (const auto &[id, section] : forward ? edit.added : edit.removed) this->AddSection(id, section);
+	for (const auto &[id, f] : forward ? edit.removed_facilities : edit.added_facilities) {
+		this->wasted += this->facilities.at(id).waiting;
+		this->facilities.erase(id);
+	}
+	for (const auto &[id, f] : forward ? edit.added_facilities : edit.removed_facilities) {
+		this->facilities.emplace(id, f);
+		this->wasted -= f.waiting;
+	}
 	for (uint32_t tree : edit.trees) this->trees[tree].standing = !forward;
-	this->money -= forward ? edit.cost : -edit.cost;
+	this->Book(edit.company, LedgerKind::Construction, forward ? -edit.cost : edit.cost);
 	if (!edit.brush) this->revision++;
-	this->UpdateRoute();
+	this->UpdateRoutes();
 }
 
-void World::UpdateRoute()
+/** Carry out a new edit and remember it for undo. */
+void World::Commit(Edit &&edit)
 {
-	if (!this->train.has_value()) return;
-	Train &t = *this->train;
-	/* Hold on to a section under the train, and trace the rest again. */
-	const SectionID anchor = OccupiedSections(t).front();
-	const RouteLeg old = *std::find_if(t.route.begin(), t.route.end(), [anchor](const RouteLeg &l) { return l.section == anchor; });
-	t.route = TraceRoute(*this, anchor, old.reversed);
-	const RouteLeg now = *std::find_if(t.route.begin(), t.route.end(), [anchor](const RouteLeg &l) { return l.section == anchor; });
-	t.position += now.start - old.start;
+	this->ApplyEdit(edit, true);
+	this->undo_stack.push_back(std::move(edit));
+	if (this->undo_stack.size() > MAX_UNDO) this->undo_stack.erase(this->undo_stack.begin());
+	this->redo_stack.clear();
 }
 
-CommandResult World::Execute(const Command &command)
+void World::UpdateRoutes()
 {
-	return std::visit([this](const auto &c) { return this->Run(c); }, command);
+	for (auto &[id, t] : this->trains) {
+		/* Hold on to a section under the train, and trace the rest again. */
+		const SectionID anchor = OccupiedSections(t).front();
+		const RouteLeg old = *std::find_if(t.route.begin(), t.route.end(), [anchor](const RouteLeg &l) { return l.section == anchor; });
+		t.route = TraceRoute(*this, anchor, old.reversed);
+		const RouteLeg now = *std::find_if(t.route.begin(), t.route.end(), [anchor](const RouteLeg &l) { return l.section == anchor; });
+		t.position += now.start - old.start;
+	}
 }
 
-CommandResult World::Run(const BuildTrack &command)
+/** Is there a train on something that would disappear? */
+bool World::Blocked(const Edit &edit, bool forward) const
 {
-	TrackPlan plan = PlanTrack(*this, command.draft);
+	const auto &gone = forward ? edit.removed : edit.added;
+	for (const auto &[id, t] : this->trains) {
+		for (SectionID section : OccupiedSections(t)) {
+			if (gone.contains(section)) return true;
+		}
+	}
+	for (const auto &[id, f] : forward ? edit.removed_facilities : edit.added_facilities) {
+		if (this->TrainAt(f) != INVALID_ID) return true;
+	}
+	return false;
+}
+
+/** Can two trains meet on the same line? */
+bool World::LinesAreShared() const
+{
+	std::set<SectionID> seen;
+	for (const auto &[id, t] : this->trains) {
+		for (const RouteLeg &leg : t.route) {
+			if (!seen.insert(leg.section).second) return true;
+		}
+	}
+	return false;
+}
+
+CommandResult World::Execute(const Command &command, CompanyID company)
+{
+	if ((company == 0 || company > this->companies.size()) && !std::holds_alternative<FoundCompany>(command)) return {"This company does not exist."};
+	return std::visit([this, company](const auto &c) { return this->Run(c, company); }, command);
+}
+
+CommandResult World::Run(const BuildTrack &command, CompanyID company)
+{
+	TrackPlan plan = PlanTrack(*this, command.draft, company);
 	if (!plan.CanBuild()) return {plan.issues.empty() ? "This track cannot be built." : plan.issues.front().message};
 
 	const SectionID id = this->next_id++;
 	TrackSection section;
+	section.owner = company;
 	section.start = plan.draft.start_node != INVALID_ID ? plan.draft.start_node : this->next_id++;
 	section.end = plan.draft.end_node != INVALID_ID ? plan.draft.end_node : this->next_id++;
 	if (plan.draft.start_node != INVALID_ID) section.start_grade = this->OpenEnd(plan.draft.start_node)->grade;
@@ -283,27 +336,28 @@ CommandResult World::Run(const BuildTrack &command)
 	edit.terrain = std::move(plan.terrain);
 	edit.trees = std::move(plan.trees);
 	edit.added.emplace(id, std::move(section));
-	edit.cost = plan.total;
-	this->ApplyEdit(edit, true);
-	this->undo_stack.push_back(std::move(edit));
-	if (this->undo_stack.size() > MAX_UNDO) this->undo_stack.erase(this->undo_stack.begin());
-	this->redo_stack.clear();
-	return {{}, plan.total, id};
+	edit.company = company;
+	edit.cost = this->mode == GameMode::Creative ? 0 : plan.total;
+	const Money cost = edit.cost;
+	this->Commit(std::move(edit));
+	return {{}, cost, id};
 }
 
-CommandResult World::Run(const TerrainBrush &command)
+CommandResult World::Run(const TerrainBrush &command, CompanyID company)
 {
-	TerrainPlan plan = PlanTerrain(*this, command);
+	TerrainPlan plan = PlanTerrain(*this, command, company);
 	if (!plan.error.empty()) return {plan.error};
 
 	Edit edit;
 	edit.brush = true;
+	edit.company = company;
 	edit.terrain = std::move(plan.changes);
-	edit.cost = plan.total;
+	edit.cost = this->mode == GameMode::Creative ? 0 : plan.total;
+	const Money cost = edit.cost;
 	this->ApplyEdit(edit, true);
 	this->redo_stack.clear();
 
-	if (command.continue_stroke && !this->undo_stack.empty() && this->undo_stack.back().brush) {
+	if (command.continue_stroke && !this->undo_stack.empty() && this->undo_stack.back().brush && this->undo_stack.back().company == company) {
 		/* Merge, and keep the oldest height of each sample. Both lists are sorted by index. */
 		Edit &last = this->undo_stack.back();
 		std::vector<TerrainChange> merged;
@@ -327,139 +381,65 @@ CommandResult World::Run(const TerrainBrush &command)
 		this->undo_stack.push_back(std::move(edit));
 		if (this->undo_stack.size() > MAX_UNDO) this->undo_stack.erase(this->undo_stack.begin());
 	}
-	return {{}, plan.total};
-}
-
-CommandResult World::Run(const DemolishTrack &command)
-{
-	const TrackSection *section = this->GetSection(command.section);
-	if (section == nullptr) return {"There is no track here."};
-	if (this->train.has_value()) {
-		const std::vector<SectionID> occupied = OccupiedSections(*this->train);
-		if (std::find(occupied.begin(), occupied.end(), command.section) != occupied.end()) return {"A train is on this track. Move or remove it first."};
-	}
-	const Money cost = static_cast<Money>(std::llround(section->alignment.Length() * rules::DEMOLITION_PER_METRE));
-	if (cost > this->money) return {"There is not enough money for this."};
-
-	Edit edit;
-	edit.removed.emplace(command.section, *section);
-	edit.cost = cost;
-	this->ApplyEdit(edit, true);
-	this->undo_stack.push_back(std::move(edit));
-	this->redo_stack.clear();
 	return {{}, cost};
 }
 
-CommandResult World::Run(const PlaceTrain &command)
+CommandResult World::Run(const DemolishTrack &command, CompanyID company)
 {
-	if (this->GetSection(command.section) == nullptr) return {"Choose a track first."};
-	Train t;
-	t.vehicles = {VehicleKind::Locomotive, VehicleKind::GrainWagon, VehicleKind::GrainWagon, VehicleKind::GrainWagon};
-	t.route = TraceRoute(*this, command.section, false);
-	const double length = t.Length();
-	if (t.RouteLength() < length + 20) return {"The track is too short for the test train. It needs at least 75 m."};
-	t.position = length + 5;
-	this->train = std::move(t);
-	return {};
-}
-
-CommandResult World::Run(const RemoveTrain &)
-{
-	if (!this->train.has_value()) return {"There is no train."};
-	this->train.reset();
-	return {};
-}
-
-CommandResult World::Run(const SetTrainRunning &command)
-{
-	if (!this->train.has_value()) return {"There is no train."};
-	this->train->running = command.running;
-	return {};
-}
-
-bool World::Undo()
-{
-	if (this->undo_stack.empty()) return false;
-	if (this->train.has_value()) {
-		for (SectionID id : OccupiedSections(*this->train)) {
-			if (this->undo_stack.back().added.contains(id)) return false;
-		}
+	const TrackSection *section = this->GetSection(command.section);
+	if (section == nullptr) return {"There is no track here."};
+	if (section->owner != company) return {"This track belongs to another company."};
+	for (const auto &[id, f] : this->facilities) {
+		if (f.section == command.section) return {f.name + " stands on this track. Remove it first."};
 	}
+	Edit edit;
+	edit.company = company;
+	edit.removed.emplace(command.section, *section);
+	if (this->Blocked(edit, true)) return {"A train is on this track. Move or remove it first."};
+	const Money cost = this->mode == GameMode::Creative ? 0 : static_cast<Money>(std::llround(section->alignment.Length() * rules::DEMOLITION_PER_METRE));
+	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
+	edit.cost = cost;
+	this->Commit(std::move(edit));
+	return {{}, cost};
+}
+
+bool World::Undo(CompanyID company)
+{
+	if (!this->CanUndo(company) || this->Blocked(this->undo_stack.back(), false)) return false;
 	this->ApplyEdit(this->undo_stack.back(), false);
+	if (this->LinesAreShared()) {
+		this->ApplyEdit(this->undo_stack.back(), true);
+		return false;
+	}
 	this->redo_stack.push_back(std::move(this->undo_stack.back()));
 	this->undo_stack.pop_back();
 	return true;
 }
 
-bool World::Redo()
+bool World::Redo(CompanyID company)
 {
-	if (this->redo_stack.empty()) return false;
-	if (this->train.has_value()) {
-		for (SectionID id : OccupiedSections(*this->train)) {
-			if (this->redo_stack.back().removed.contains(id)) return false;
-		}
-	}
+	if (!this->CanRedo(company) || this->Blocked(this->redo_stack.back(), true)) return false;
+	if (!this->CanPay(company, this->redo_stack.back().cost)) return false;
 	this->ApplyEdit(this->redo_stack.back(), true);
+	if (this->LinesAreShared()) {
+		this->ApplyEdit(this->redo_stack.back(), false);
+		return false;
+	}
 	this->undo_stack.push_back(std::move(this->redo_stack.back()));
 	this->redo_stack.pop_back();
 	return true;
 }
 
-void World::Tick()
+CommandResult World::Run(const UndoEdit &, CompanyID company)
 {
-	this->undo_stack.clear();
-	this->redo_stack.clear();
-	this->tick++;
-	if (this->train.has_value()) TickTrain(*this, *this->train);
+	if (this->Undo(company)) return {};
+	return {this->CanUndo(company) ? "A train is in the way." : "There is nothing to undo."};
 }
 
-uint64_t World::Hash() const
+CommandResult World::Run(const RedoEdit &, CompanyID company)
 {
-	uint64_t hash = 0xCBF29CE484222325ull;
-	auto add = [&hash](const auto &value) {
-		unsigned char bytes[sizeof(value)];
-		std::memcpy(bytes, &value, sizeof(value));
-		for (unsigned char b : bytes) hash = (hash ^ b) * 0x100000001B3ull;
-	};
-	add(this->seed);
-	add(this->random_state);
-	add(this->tick);
-	add(this->money);
-	add(this->next_id);
-	for (int32_t h : this->terrain.Raw()) add(h);
-	for (uint8_t l : this->locks) add(l);
-	for (const Tree &t : this->trees) add(t.standing);
-	for (const auto &[id, s] : this->sections) {
-		add(id);
-		add(s.start);
-		add(s.end);
-		add(s.alignment.Length());
-		for (const ControlPoint &p : s.draft.points) {
-			add(p.pos.x);
-			add(p.pos.z);
-			add(p.height);
-			add(p.radius);
-		}
-		for (const StructureSpan &span : s.spans) {
-			add(span.type);
-			add(span.from);
-			add(span.to);
-		}
-	}
-	if (this->train.has_value()) {
-		add(this->train->position);
-		add(this->train->speed);
-		add(this->train->direction);
-		add(this->train->wait_ticks);
-		add(this->train->running);
-		add(this->train->status);
-		for (const RouteLeg &leg : this->train->route) {
-			add(leg.section);
-			add(leg.reversed);
-			add(leg.start);
-		}
-	}
-	return hash;
+	if (this->Redo(company)) return {};
+	return {this->CanRedo(company) ? "This is not possible now." : "There is nothing to redo."};
 }
 
 } // namespace rf
