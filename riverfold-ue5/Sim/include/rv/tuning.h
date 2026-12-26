@@ -86,6 +86,7 @@ constexpr double PLATFORM_RADIUS = 300;   ///< See Art/STATIONS.md.
 constexpr double PLATFORM_LEAST = 20, PLATFORM_MOST = 450; ///< One wagon, up to a train of 22 wagons.
 constexpr double STOP_LENGTH = 14, STOP_SLOPE = 0.045; ///< Room for one long bus.
 constexpr double JOIN_NEAR = 70;          ///< Metres to a station that takes a new part by itself: across a square.
+constexpr double STATION_NEAR = 120;     ///< So far from its nearest part the place of a station may lie. Trips are paid from there.
 constexpr double STATION_SPREAD = 900;    ///< Largest distance between two parts: two long platforms in a row.
 constexpr double REACH_RAIL = 420, REACH_BUS = 170, REACH_TRUCK = 200; ///< Walking distance: five minutes to a train, two to a bus.
 constexpr int64_t PLATFORM_PRICE = 45000; ///< For each square metre: 100 m of 4 m wide costs 180,000.

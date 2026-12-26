@@ -142,6 +142,7 @@ RailPlan PlanRails(const Place &place, const TracksPtr &tracks, const LayoutPtr 
 /** After tracks were divided: the same signals on the new edges. Null when it can't be done: something was built on to a depot, or a switch lies under a signal. */
 RailsPtr FollowSplit(const RailsPtr &rails, const Network &after, const std::map<uint32_t, std::vector<uint32_t>> &split);
 std::vector<Corridor> PadsOf(const Depot &depot);
+bool InDepot(const Depot &depot, Vec2 p, double room); ///< Closer than room to the building.
 bool OnDepot(const Rails &rails, Vec2 p, double room); ///< For everything that may not come through.
 bool HoldsRails(const Rails &rails, const Network &net, uint32_t edge); ///< A depot or waypoint would lose its track. Signals disappear with it.
 /** Undo: the present state without the change from @p before to @p after. Null when something of it was changed later. */

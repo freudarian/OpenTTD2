@@ -1,4 +1,5 @@
 // Riverfold: platforms and stops: what a new one looks like, where it fits, and what it costs.
+#include "rv/rails.h"
 #include "rv/station.h"
 #include "rv/tuning.h"
 #include <cstdio>
@@ -94,12 +95,13 @@ bool Surroundings::OnStation(Vec3 p, double room) const
 	return false;
 }
 
-std::vector<Paved> PavedIn(const Layout &layout, Vec2 low, Vec2 high)
+std::vector<Paved> PavedIn(const Layout *layout, const Rails *rails, Vec2 low, Vec2 high)
 {
 	std::vector<Paved> out;
 	auto add = [&](Vec2 p, double radius) { if (p.x > low.x - radius && p.y > low.y - radius && p.x < high.x + radius && p.y < high.y + radius) out.push_back({p, radius}); };
 	constexpr double FAR = PLATFORM_MOST + 30;
-	for (auto &[id, s] : layout.slabs) {
+	if (rails) for (auto &[id, d] : rails->depots) for (double at = 2; at < SHED; at += 4) add(d.p.XY() + d.in * at, SHED_HALF + 0.8);
+	if (layout) for (auto &[id, s] : layout->slabs) {
 		Vec2 a = s.line.front();
 		if (a.x < low.x - FAR || a.y < low.y - FAR || a.x > high.x + FAR || a.y > high.y + FAR) continue;
 		for (Vec2 p : s.line) add(p, s.width / 2 + 0.3);
@@ -280,6 +282,7 @@ struct Builder {
 			return false;
 		};
 		for (const House &h : this->place.houses) if (touches(h.p.XY(), h.kind == 3 ? 7.5 : 6)) return this->Fail(h.p.XY(), "A house is in the way. Choose another place, or remove the house first.");
+		if (this->around) for (const Ground &g : this->ground) if (this->around->ForeignLand(g.p)) return this->Fail(g.p, "This land belongs to another company.");
 		if (this->around) for (const Ground &g : this->ground) if (const char *what = this->around->InTheWay({g.p.x, g.p.y, g.height}, 2)) return this->Fail(g.p, std::string(what) + " is in the way. Choose another place.");
 		for (auto &[id, s] : this->old.slabs) for (const Ground &g : this->ground) if (OnSlab(s, g.p, 1)) return this->Fail(g.p, "Another platform is in the way.");
 		for (uint32_t id : this->place.net.Near(x0 - 12, y0 - 12, x1 + 12, y1 + 12)) {
@@ -606,6 +609,10 @@ struct Builder {
 			for (const std::vector<Vec2> &line : this->plan.felling) this->plan.trees += this->around->woods->CountAlong(line, this->plan.clear);
 			this->plan.cost += this->plan.trees * TREE_PRICE;
 			this->plan.cost = this->plan.cost / 1000 * this->around->rate / 1000;
+		}
+		if (this->plan.ok && this->plan.after && this->around && this->around->rails && !rv::FollowSplit(this->around->rails, *this->plan.after, {})) {
+			this->plan.ok = false;
+			this->plan.problem = "A depot stands at the end of this track. Choose another place.";
 		}
 		if (this->plan.ok) this->plan.layout = this->now;
 		else { this->plan.after = nullptr; this->plan.fresh.clear(); this->plan.pads.clear(); this->plan.station = 0; }

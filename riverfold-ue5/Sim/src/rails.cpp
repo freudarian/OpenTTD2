@@ -452,7 +452,8 @@ struct RailBuilder {
 			for (const House &house : this->place.houses) if (std::abs(house.p.x - p.x) < 40 && (house.p.XY() - p).Length() < SHED_HALF + 7 * house.size) return this->Fail(q, "There is a house where the depot would stand.");
 			if (OnPlatform(this->stations, p, SHED_HALF)) return this->Fail(q, "There is a platform where the depot would stand.");
 			if (OnDepot(*this->now, p, 2.2)) return this->Fail(q, "There is another depot here.");
-			if (this->around) if (const char *what = this->around->InTheWay({p.x, p.y, d.p.z}, SHED_HALF)) return this->Fail(q, std::string("There is ") + what + " where the depot would stand.");
+			if (this->around && this->around->ForeignLand(p, SHED_HALF)) return this->Fail(q, "This land belongs to another company.");
+			if (this->around) if (const char *what = this->around->InTheWay({p.x, p.y, d.p.z}, SHED_HALF)) return this->Fail(q, std::string(what) + " is in the way of the depot.");
 		}
 		d.name = this->NameFor(d.p.XY(), "Depot");
 		this->now->depots[d.id] = d;
@@ -594,13 +595,16 @@ std::vector<Corridor> PadsOf(const Depot &d)
 	return {c};
 }
 
+bool InDepot(const Depot &d, Vec2 p, double room)
+{
+	const Vec2 to = p - d.p.XY();
+	const double along = to.Dot(d.in);
+	return along > -1 && along < SHED + room && std::abs(to.Cross(d.in)) < SHED_HALF + room;
+}
+
 bool OnDepot(const Rails &rails, Vec2 p, double room)
 {
-	for (auto &[id, d] : rails.depots) {
-		Vec2 to = p - d.p.XY();
-		double along = to.Dot(d.in), aside = std::abs(to.Cross(d.in));
-		if (along > -1 && along < SHED + room && aside < SHED_HALF + room) return true;
-	}
+	for (auto &[id, d] : rails.depots) if (InDepot(d, p, room)) return true;
 	return false;
 }
 

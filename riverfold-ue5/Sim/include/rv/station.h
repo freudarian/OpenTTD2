@@ -297,6 +297,7 @@ private:
 	uint32_t next_way = 0, next_look = 0;  ///< Where the work goes on in the next tick.
 
 	std::string NameFor(const Station &station, StopKind kind, const Economy &economy, const Place &place) const;
+	void Follow(Station &station);
 	void Look(Station &station, Economy &economy, const Place &place);
 	void Rate(Station &station, Economy &economy);
 	void Travel(Station &station, Economy &economy);

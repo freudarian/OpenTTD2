@@ -65,6 +65,12 @@ target_link_libraries(world_test PRIVATE rv Threads::Threads)
 foreach(part join economy property lines beside wild1 wild2 wild3 same)
     add_test(NAME world_${part} COMMAND world_test ${part})
 endforeach()
+# Trains in a whole game.
+add_executable(rail_test tests/rail_test.cpp)
+target_link_libraries(rail_test PRIVATE rv Threads::Threads)
+foreach(part line area wild1 wild2 wild3 same)
+    add_test(NAME rail_${part} COMMAND rail_test ${part})
+endforeach()
 # Towns: see Docs/towns.md.
 add_executable(rv_town tools/town_picture.cpp)
 target_link_libraries(rv_town PRIVATE rv Threads::Threads)

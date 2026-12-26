@@ -14,7 +14,7 @@ enum class Setting : uint8_t {
 	Climate, FirstYear, LastYear, Industries, Production, Founding,
 	StartLoan, MostLoan, Interest, BuildingCosts, RunningCosts, Unlimited, Creative,
 	Inflation, Recessions, NetworkCosts, Subsidies, SubsidyFactor, SubsidyYears, BuyHealthy,
-	Breakdowns, Councils, Rivals, Disasters, DayLength,
+	Breakdowns, Councils, Rivals, Disasters, DayLength, LevelCrossings,
 	COUNT
 };
 constexpr int SETTINGS = int(Setting::COUNT);

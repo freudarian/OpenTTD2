@@ -8,6 +8,9 @@ namespace rv {
 
 struct Layout;
 using LayoutPtr = std::shared_ptr<const Layout>;
+struct Rails;
+struct Lands;
+using RailsPtr = std::shared_ptr<const Rails>;
 
 struct Surroundings {
 	std::shared_ptr<const MapPlan> map;
@@ -16,12 +19,16 @@ struct Surroundings {
 	std::vector<SitePtr> heads;             ///< Headquarters, as sites with one part.
 	std::shared_ptr<const Buildings> buildings; ///< Of the towns.
 	LayoutPtr layout;                       ///< Platforms and stops.
+	RailsPtr rails;                         ///< Signals, depots and waypoints.
+	std::shared_ptr<const Lands> lands;     ///< That companies have bought.
+	bool level_crossings = true;            ///< Whether roads and tracks may cross at the same height.
 	uint8_t company = 0;                    ///< Who builds. 0: a town.
 	int32_t year = 1930;                    ///< Of the calendar.
 	int64_t rate = 1000000;                 ///< What building costs now, in millionths of the normal price.
 
 	/** What stands here, or closer than @p room metres. Empty when it is free. */
 	const char *InTheWay(Vec3 p, double room) const;
+	bool ForeignLand(Vec2 p, double room = 0) const; ///< Bought by somebody else than who builds.
 	bool OnStation(Vec3 p, double room) const; ///< Platforms and station buildings. Far above them is free.
 };
 

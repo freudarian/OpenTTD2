@@ -20,22 +20,38 @@ Facts World::FactsOf(uint8_t company) const
 	double track = 0, road = 0;
 	for (const EdgePtr &e : this->net->edges) if (e && e->owner == company) (e->kind == Kind::Track ? track : road) += e->Length();
 	facts.track = std::llround(track); facts.road = std::llround(road);
+	const Facts trains = this->railway->FactsOf(company, this->economy->clock.day);
+	facts.vehicles = trains.vehicles; facts.earning = trains.earning; facts.losing = trains.losing;
+	facts.old_vehicles = trains.old_vehicles; facts.worst = trains.worst;
+	int64_t squares = 0;
+	for (auto &[at, owner] : this->lands->owner) squares += owner == company;
+	facts.property = trains.property + this->economy->Cost(squares * LAND_PRICE / 2); facts.signals = trains.signals;
 	return facts;
 }
 
 void World::Merged(uint8_t from, uint8_t to)
 {
+	this->railway->Merged(from, to);
+	this->PassProperty(from, to);
 	this->stations->Merged(from, to);
 	this->towns->Merged(from, to);
 	auto now = std::make_shared<Network>(*this->net);
 	for (const EdgePtr &e : this->net->edges) if (e && e->owner == from) { auto copy = std::make_shared<Edge>(*e); copy->owner = to; now->Replace(copy); }
-	this->net = now;
+	this->SetNet(now);
 	this->again.clear();
 	this->past.clear(); // What was built by the old company cannot be undone for the new one.
 }
 
 void World::Closed(uint8_t company)
 {
+	this->PassProperty(company, 0);
+	std::vector<Corridor> sheds;
+	for (auto &[id, d] : this->railway->Plan()->depots) if (d.company == company) for (Corridor &c : PadsOf(d)) sheds.push_back(std::move(c));
+	{
+		const Place place = this->Here();
+		Railway::Scene scene{*this->economy, *this->stations, place};
+		this->railway->Closed(company, scene);
+	}
 	auto now = std::make_shared<Layout>(*this->stations->Plan());
 	auto gone = [&](uint32_t station) { return now->owners.at(station) == company; };
 	std::erase_if(now->berths, [&](const auto &b) { return gone(b.second.station); });
@@ -49,14 +65,17 @@ void World::Closed(uint8_t company)
 	std::vector<uint32_t> touched;
 	for (const EdgePtr &e : this->net->edges) {
 		if (!e || e->owner != company) continue;
-		if (e->kind == Kind::Track && !this->TrainOn(e->id)) { tracks.push_back(e); this->DropEdge(*net, *e, touched); continue; }
+		if (e->kind == Kind::Track && this->InUse(*e, true).empty()) { tracks.push_back(e); this->DropEdge(*net, *e, touched); continue; }
 		auto copy = std::make_shared<Edge>(*net->GetEdge(e->id));
 		copy->owner = 0;
 		net->Replace(copy);
 	}
-	this->net = net;
+	RailsPtr rails = this->railway->Plan();
+	for (const EdgePtr &e : tracks) rails = WithoutEdge(rails, e->id);
+	this->SetNet(net, rails);
 	std::vector<LandChange> log;
 	this->FreeLand(tracks, log);
+	for (const Corridor &c : sheds) this->FreeGround({c}, log);
 	for (const LandChange &c : log) this->changed.push_back(c.tile);
 	for (const EdgePtr &e : tracks) this->scars.MarkAlong(e->line, RulesOf(e->kind).flat + 3, this->woods->month);
 	this->again.clear();
@@ -97,7 +116,7 @@ Result World::Run(uint8_t player, const BuildStation &c, const Parallel &paralle
 	if (!plan.ok) { r.message = plan.problem; return r; }
 	if (r.message = this->CannotPay(plan.cost); !r.message.empty()) return r;
 	Past p;
-	if (plan.after) { p.net_before = this->net; p.net_after = this->net = plan.after; }
+	if (plan.after) { p.net_before = this->net; p.net_after = plan.after; this->SetNet(plan.after); }
 	p.layout_before = this->stations->Plan();
 	p.layout_after = plan.layout;
 	this->Platforms(plan.layout, plan.style);
@@ -133,16 +152,7 @@ Result World::RemovePlatform(uint8_t player, uint32_t part, Vec2 at)
 	this->Pay(plan.cost, p, r);
 	/* Brushes may work here again, except beside what is still there. */
 	if (auto slab = old->slabs.find(part); slab != old->slabs.end()) {
-		std::vector<int> tiles;
-		for (const Corridor &c : PadsOf(slab->second)) for (int tile : Terrain::TilesAround(c)) tiles.push_back(tile);
-		std::sort(tiles.begin(), tiles.end());
-		tiles.erase(std::unique(tiles.begin(), tiles.end()), tiles.end());
-		Vec2 low = slab->second.line.front(), high = low;
-		for (Vec2 q : slab->second.line) { low = {std::min(low.x, q.x), std::min(low.y, q.y)}; high = {std::max(high.x, q.x), std::max(high.y, q.y)}; }
-		std::vector<Corridor> beside = this->PadsNear(low - Vec2{200, 200}, high + Vec2{200, 200});
-		for (uint32_t id : this->net->Near(low.x - 200, low.y - 200, high.x + 200, high.y + 200)) { beside.push_back(CorridorOf(*this->net->GetEdge(id))); beside.back().old = true; }
-		this->land.Release(tiles, beside, p.land);
-		this->KeepPads(tiles, p.land);
+		this->FreeGround(PadsOf(slab->second), p.land);
 		this->scars.Log(&p.scars);
 		this->scars.MarkAlong(slab->second.line, slab->second.width / 2 + 1, this->woods->month);
 		this->scars.Log(nullptr);

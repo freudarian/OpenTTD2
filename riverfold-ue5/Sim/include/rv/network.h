@@ -11,6 +11,7 @@ namespace rv {
 
 struct Surroundings;
 struct Layout;
+struct Rails;
 
 enum class Kind : uint8_t { Road, Track, COUNT };
 
@@ -46,11 +47,12 @@ struct BridgeSpec {
 	int32_t highest;         ///< Metres above the ground.
 	int32_t speed;           ///< Kilometres an hour.
 	int32_t span;            ///< About how far its pillars stand apart, for the picture.
+	double room;             ///< Metres that its arch or cables stand out beyond the deck, on each side.
 };
 const BridgeSpec &SpecOf(BridgeKind kind);
 /** Why this kind cannot be built, or empty. */
-std::string Unfit(BridgeKind kind, int32_t year, double length, double height);
-BridgeKind BestBridge(int32_t year, double length, double height); ///< What Auto means. Auto: nothing fits.
+std::string Unfit(BridgeKind kind, int32_t year, double length, double height, double room = 100); ///< Room: see RoomBeside.
+BridgeKind BestBridge(int32_t year, double length, double height, double room = 100); ///< What Auto means. Auto: nothing fits.
 
 /** Kinds of track. A later kind also carries the trains of an earlier one, except for the last two. */
 enum class Rail : uint8_t { Plain, Electric, Monorail, Maglev, COUNT };
@@ -153,6 +155,8 @@ using NetworkPtr = std::shared_ptr<const Network>;
 struct House { Vec3 p; float turn, size; uint8_t kind; };
 using HousesPtr = std::shared_ptr<const std::vector<House>>;
 
+Hit NearestOf(const Edge &edge, Vec2 p); ///< The place on this edge.
+
 constexpr int32_t TRACK_APART = 5500;  ///< Millimetres between two tracks beside each other: room for signals and for two bridges.
 
 /** What the player draws. Whole numbers, so that every computer builds the same. */
@@ -206,14 +210,29 @@ struct Plan {
 	std::vector<uint32_t> touched;   ///< Nodes with another crossing than before.
 	std::map<uint32_t, std::vector<uint32_t>> split; ///< Old edges, and the parts that took their place.
 	std::shared_ptr<const Layout> layout; ///< Platforms and stops, on the new edges. Null when the surroundings have none.
+	std::shared_ptr<const Rails> rails;   ///< Signals, depots and waypoints, in the same way.
 };
 
 constexpr double FASTEST = 28;
 inline double BendSpeed(double curve) { return curve < 1e-6 ? FASTEST : std::min(FASTEST, std::sqrt(1.6 / curve)); }
 inline double ClimbSpeed(double climb) { return std::clamp(26 - climb * 500, 9.0, FASTEST); }
 
+/** How far a bridge can stand out beyond its deck before it touches what is beside it. Less than 0: the bridge beside it stands out too far. @param self An edge that does not count. */
+double RoomBeside(const Network &net, Kind kind, const std::vector<Vec3> &line, const std::vector<uint8_t> &beds, uint32_t self = 0);
+
+/** An end of a tunnel in the open air. */
+struct Mouth {
+	uint32_t edge = 0;
+	double s = 0;                    ///< Where the tunnel begins, along the edge.
+	Vec3 p;                          ///< The height of the road or track.
+	Vec2 in;                         ///< The way into the ground.
+	int group = 0;                   ///< Mouths with the same number belong together: they need one wall with a wide opening, or openings beside each other.
+};
+constexpr double MOUTHS_TOGETHER = 7.5, MOUTHS_APART = 13; ///< Metres between two tracks. In between there is no room for two walls, so that is refused.
+std::vector<Mouth> MouthsIn(const Network &net, Vec2 low, Vec2 high); ///< Those of all edges that touch this rectangle, from left to right in each group.
+
 /** What the command Remove would take away at a place: an edge, a house, or nothing. */
-struct Target { uint32_t edge = 0; int house = -1; uint32_t building = 0; uint32_t platform = 0; }; ///< Platform: a Slab, or the Berth of a stop on a road.
+struct Target { uint32_t edge = 0; int house = -1; uint32_t building = 0; uint32_t platform = 0, depot = 0; }; ///< Platform: a Slab, or the Berth of a stop on a road.
 Target FindTarget(const Network &net, const std::vector<House> &houses, Vec2 p, const Surroundings *around = nullptr);
 
 Snap FindSnap(const Network &net, Kind kind, Vec2 p);
