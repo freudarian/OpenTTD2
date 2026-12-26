@@ -64,7 +64,9 @@ CommandResult World::Run(const PlaceHouse &command, CompanyID)
 	house.stage = placing == HousePlacing::Finished ? House::STAGES : 0;
 	house.built = this->tick;
 	Edit edit;
-	edit.terrain = PlanPad(*this, house.pos, house.heading, spec.half_size, house.height).terrain;
+	PadPlan pad = PlanPad(*this, house.pos, house.heading, spec.half_size, house.height);
+	if (pad.gap > rules::HOUSE_MAX_GAP) return {"The ground is too steep here."};
+	edit.terrain = std::move(pad.terrain);
 	edit.trees = TreesNear(*this, house.pos, house.heading, spec.half_size, 2.5);
 	this->ApplyEdit(edit, true);
 	const HouseID id = this->next_id++;

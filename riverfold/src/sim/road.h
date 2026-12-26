@@ -210,6 +210,7 @@ double RoadCurveSpeed(double curvature);
 struct PadPlan {
 	std::vector<TerrainChange> terrain;
 	double worst = 0; ///< Largest change below the rectangle, in metres.
+	double gap = 0;   ///< How far the ground beside it stays below the pad, because it cannot change there.
 };
 
 /** Level the ground below a rectangle, with slopes around it. Ground that carries something stays as it is. */

@@ -362,7 +362,7 @@ void World::AddHouse(HouseID id, const House &house)
 	this->houses.emplace(id, house);
 	const auto [low, high] = BoxAround(house);
 	this->house_index.Add(id, low, high);
-	ForSamplesInBox(this->terrain, house.pos, house.heading, GetHouseSpec(house.type).half_size + Vec2{0.5, 0.5}, [this](int x, int z) {
+	ForSamplesInBox(this->terrain, house.pos, house.heading, GetHouseSpec(house.type).half_size + Vec2{rules::HOUSE_MARGIN, rules::HOUSE_MARGIN}, [this](int x, int z) {
 		this->ChangeLock(x, z, 1);
 		return true;
 	});
@@ -376,7 +376,7 @@ void World::RemoveHouse(HouseID id)
 	const House house = this->houses.at(id);
 	const auto [low, high] = BoxAround(house);
 	this->house_index.Remove(id, low, high);
-	ForSamplesInBox(this->terrain, house.pos, house.heading, GetHouseSpec(house.type).half_size + Vec2{0.5, 0.5}, [this](int x, int z) {
+	ForSamplesInBox(this->terrain, house.pos, house.heading, GetHouseSpec(house.type).half_size + Vec2{rules::HOUSE_MARGIN, rules::HOUSE_MARGIN}, [this](int x, int z) {
 		this->ChangeLock(x, z, -1);
 		return true;
 	});

@@ -8,6 +8,7 @@
 /** @file scenery.cpp Implementation of the 3D scene. */
 
 #include "scenery.h"
+#include "mesh_tools.h"
 
 #include <chrono>
 
@@ -407,8 +408,9 @@ void WorldView::StreamBuildings(const World &world, Vec3 eye, size_t most)
 		const Building &b = all[i];
 		if (Distance(b.pos, eye.Flat()) > SHOW || this->buildings.contains(i)) continue;
 		most--;
-		const BuildingModel model = BuildBuilding(b, i);
+		BuildingModel model = BuildBuilding(b, i);
 		const Frame f = Frame::Upright({b.pos.x, b.kind == BuildingKind::RigPlatform ? Land::WATER_LEVEL : world.Ground().HeightAt(b.pos), b.pos.z}, b.heading);
+		if (b.kind != BuildingKind::RigPlatform) AddFoundation(model.walls, world.Ground(), f, {}, b.half_size.z, b.half_size.x, {0.24f, 0.225f, 0.20f});
 		BuildingView &view = this->buildings[i];
 		view.pos = b.pos;
 		view.height = b.height;
@@ -519,6 +521,7 @@ void WorldView::Create(const World &world, Vec3 eye)
 
 	this->bogie_mesh = this->CreateMesh(BuildBogie(), Surface::Steel);
 	this->wheel_mesh = this->CreateMesh(BuildWheelset(), Surface::Steel);
+	this->barrier_mesh = this->CreateMesh(BuildBarrier(), Surface::Paint);
 	this->marker_mesh = this->CreateMesh(BuildMarker(), Surface::Marker);
 	for (int i = 0; i < 2; i++) this->lamp_meshes[i] = this->CreateMesh(BuildLamp(i == 1), Surface::Marker);
 
@@ -556,6 +559,15 @@ void WorldView::SetDaylight(Daylight daylight)
 	light.intensity = noon ? 9.0f : 10.0f;
 }
 
+/** A number that changes when the pile on a platform has to look different. */
+static uint64_t WaitingState(const Facility &f)
+{
+	uint64_t state = 0;
+	if (!f.IsStation()) return state;
+	for (size_t c = 0; c < CARGO_TYPES; c++) state = state * 1099511628211ull + (f.Cargo(static_cast<CargoType>(c)).Waiting() + 3) / 4;
+	return state;
+}
+
 void WorldView::Sync(const World &world, Vec3 eye)
 {
 	/* Changes near the player show at once, and new land appears a little later. */
@@ -563,13 +575,15 @@ void WorldView::Sync(const World &world, Vec3 eye)
 	this->StreamBuildings(world, eye, 3);
 	this->StreamTowns(world, eye, false);
 
-	/* Grain on the platforms. */
+	this->UpdateCrossings(world);
+
+	/* Cargo and people on the platforms. */
 	for (auto &[id, view] : this->facilities) {
 		auto f = world.Facilities().find(id);
-		if (f == world.Facilities().end() || f->second.Waiting() / 4 == view.waiting / 4) continue;
-		view.waiting = f->second.Waiting();
+		if (f == world.Facilities().end() || WaitingState(f->second) == view.waiting) continue;
+		view.waiting = WaitingState(f->second);
 		if (view.heap != INVALID_ENTITY) this->Remove(view.heap);
-		const MeshData heap = BuildGrainHeap(world, f->second);
+		const MeshData heap = BuildWaiting(world, f->second);
 		view.heap = heap.IsEmpty() ? INVALID_ENTITY : this->CreateObject(heap, Surface::Matte);
 	}
 
@@ -599,12 +613,12 @@ void WorldView::Sync(const World &world, Vec3 eye)
 	this->facilities.clear();
 	for (const auto &[id, f] : world.Facilities()) {
 		FacilityView &view = this->facilities[id];
-		const FacilityModel model = BuildFacilityModel(world, f);
+		const FacilityModel model = f.IsOnRoad() ? BuildRoadFacilityModel(world, f) : BuildFacilityModel(world, f);
 		view.entities.push_back(this->CreateObject(model.matte, Surface::Matte));
 		view.entities.push_back(this->CreateObject(model.steel, Surface::Steel));
 		view.entities.push_back(this->CreateObject(model.glass, Surface::Glass));
-		view.waiting = f.Waiting();
-		const MeshData heap = BuildGrainHeap(world, f);
+		view.waiting = WaitingState(f);
+		const MeshData heap = BuildWaiting(world, f);
 		if (!heap.IsEmpty()) view.heap = this->CreateObject(heap, Surface::Matte);
 	}
 	constexpr double STRETCH = 200;
@@ -633,12 +647,123 @@ uint64_t WorldView::CountTracks(const World &world) const
 		number(s.alignment.AtStation(0).pos.y);
 	}
 	for (const auto &[id, n] : world.Nodes()) add(uint64_t{id} << 8 | n.sections.size());
-	for (const auto &[id, f] : world.Facilities()) add(id);
+	for (const auto &[id, f] : world.Facilities()) {
+		add(id);
+		add(world.GetCompany(f.owner).colour);
+	}
 	for (const auto &[id, s] : world.Signals()) {
 		add(uint64_t{id} << 16 | static_cast<uint64_t>(s.type) << 8 | s.faces);
 		number(s.at);
 	}
 	return state;
+}
+
+/** Lights and barriers where a road crosses a track. */
+void WorldView::UpdateCrossings(const World &world)
+{
+	Scene &scene = GetScene();
+	const std::vector<LevelCrossing> &all = world.Roads().Crossings();
+	if (all != this->shown_crossings) {
+		for (const CrossingView &v : this->crossings) {
+			for (Entity e : v.barriers) if (e != INVALID_ENTITY) scene.Entity_Remove(e);
+			for (Entity e : v.lamps) if (e != INVALID_ENTITY) scene.Entity_Remove(e);
+		}
+		this->crossings.clear();
+		this->shown_crossings = all;
+		for (const LevelCrossing &c : all) {
+			CrossingView v;
+			for (const Frame &post : CrossingPosts(world, c)) {
+				if (v.count == 2) break;
+				v.posts[v.count] = post;
+				v.posts[v.count].origin = post.At(0, 0.98, 0);
+				v.barriers[v.count] = this->CreateObject(this->barrier_mesh, v.posts[v.count]);
+				for (int lamp = 0; lamp < 2; lamp++) {
+					Frame f = post;
+					f.origin = post.At(8.6 + (lamp == 0 ? -0.2 : 0.2), 2.45, 0.14);
+					v.lamps[v.count * 2 + lamp] = this->CreateObject(this->lamp_meshes[0], f, 0.8);
+					scene.objects.GetComponent(v.lamps[v.count * 2 + lamp])->SetRenderable(false);
+				}
+				v.count++;
+			}
+			v.raised = -1; // To place it for the first time.
+			this->crossings.push_back(v);
+		}
+	}
+	for (size_t i = 0; i < this->crossings.size() && i < world.CrossingStates().size(); i++) {
+		CrossingView &v = this->crossings[i];
+		const bool closed = world.CrossingStates()[i] != CrossingState::Open;
+		const bool left = world.TickCount() / 10 % 2 == 0;
+		for (int k = 0; k < v.count * 2; k++) scene.objects.GetComponent(v.lamps[k])->SetRenderable(closed && (k % 2 == 0) == left);
+		const double goal = closed ? 0 : 1;
+		if (v.raised == goal) continue;
+		v.raised = v.raised < 0 ? goal : std::clamp(v.raised + (closed ? -1 : 1) * static_cast<double>(scene.dt) * 0.6, 0.0, 1.0);
+		const double angle = v.raised * 1.45;
+		for (int k = 0; k < v.count; k++) {
+			Frame f = v.posts[k];
+			const Vec3 right = f.right;
+			f.right = right * std::cos(angle) + f.up * std::sin(angle);
+			f.up = f.up * std::cos(angle) - right * std::sin(angle);
+			this->Place(v.barriers[k], f);
+		}
+	}
+}
+
+void WorldView::ShowRoadVehicles(const World &world, const std::map<TrainID, RoadVehiclePose> &shown)
+{
+	Scene &scene = GetScene();
+	auto remove = [&scene](RoadVehicleView &v) {
+		for (Entity &e : v.parts) {
+			if (e != INVALID_ENTITY) scene.Entity_Remove(e);
+			e = INVALID_ENTITY;
+		}
+	};
+	for (auto it = this->road_vehicles.begin(); it != this->road_vehicles.end();) {
+		if (shown.contains(it->first)) {
+			++it;
+			continue;
+		}
+		remove(it->second);
+		it = this->road_vehicles.erase(it);
+	}
+	for (const auto &[id, pose] : shown) {
+		const RoadVehicle &vehicle = world.RoadVehicles().at(id);
+		const std::pair<VehicleKind, uint8_t> key{vehicle.vehicles[0].kind, world.ColourOf(vehicle)};
+		auto [it, is_new] = this->road_vehicles.try_emplace(id);
+		RoadVehicleView &v = it->second;
+		if (is_new || v.model != key) {
+			remove(v);
+			v.model = key;
+			auto [model, missing_model] = this->road_models.try_emplace(key);
+			if (missing_model) {
+				const VehicleMeshes meshes = BuildRoadVehicleBody(key.first, key.second);
+				model->second = {this->CreateMesh(meshes.paint, Surface::Paint), this->CreateMesh(meshes.metal, Surface::Steel), meshes.load.IsEmpty() ? INVALID_ENTITY : this->CreateMesh(meshes.load, Surface::Matte)};
+			}
+			for (int i = 0; i < 3; i++) if (model->second[i] != INVALID_ENTITY) v.parts[i] = this->CreateObject(model->second[i], Frame{});
+		}
+
+		/* The body rests on both axles. */
+		Frame body;
+		body.origin = (pose.front + pose.rear) * 0.5;
+		const Vec3 along = pose.front - pose.rear;
+		body.forward = along * (1 / std::max(0.01, Length(along)));
+		const double flat = std::max(0.01, std::hypot(body.forward.x, body.forward.z));
+		body.right = {body.forward.z / flat, 0, -body.forward.x / flat};
+		body.up = {-body.forward.y * body.forward.x / flat, flat, -body.forward.y * body.forward.z / flat};
+		if (vehicle.wreck_ticks > 0) {
+			/* On its side. */
+			const Vec3 right = body.right;
+			body.right = right * std::cos(1.35) + body.up * std::sin(1.35);
+			body.up = body.up * std::cos(1.35) - right * std::sin(1.35);
+			body.origin.y += 1.2;
+		}
+		for (int i = 0; i < 2; i++) this->Place(v.parts[i], body);
+		if (v.parts[2] != INVALID_ENTITY) {
+			const double full = static_cast<double>(vehicle.Amount()) / std::max(1u, vehicle.Spec().capacity);
+			scene.objects.GetComponent(v.parts[2])->SetRenderable(full > 0);
+			body.origin = body.origin - body.up * (0.9 * (1 - full));
+			this->Place(v.parts[2], body);
+		}
+	}
 }
 
 /** Make the signals and the motors of switches. */
@@ -691,7 +816,7 @@ void WorldView::ShowTrains(const World &world, const std::map<TrainID, Train> &s
 	Scene &scene = GetScene();
 	for (auto it = this->trains.begin(); it != this->trains.end();) {
 		auto train = shown.find(it->first);
-		const bool same = train != shown.end() && std::equal(it->second.begin(), it->second.end(), train->second.vehicles.begin(), train->second.vehicles.end(), [](const VehicleView &a, const Vehicle &b) { return a.kind == b.kind; });
+		const bool same = train != shown.end() && std::equal(it->second.begin(), it->second.end(), train->second.vehicles.begin(), train->second.vehicles.end(), [colour = train == shown.end() ? uint8_t{0} : world.ColourOf(train->second)](const VehicleView &a, const Vehicle &b) { return a.kind == b.kind && a.colour == colour; });
 		if (same) {
 			++it;
 			continue;
@@ -708,8 +833,9 @@ void WorldView::ShowTrains(const World &world, const std::map<TrainID, Train> &s
 		std::vector<VehicleView> &vehicles = this->trains[id];
 		while (vehicles.size() < train.vehicles.size()) {
 			const VehicleKind kind = train.vehicles[vehicles.size()].kind;
-			const VehicleMeshes model = BuildVehicleBody(kind);
-			VehicleView v{kind};
+			const uint8_t colour = world.ColourOf(train);
+			const VehicleMeshes model = BuildVehicleBody(kind, colour);
+			VehicleView v{kind, colour};
 			v.body[0] = this->CreateObject(model.paint, Surface::Paint);
 			v.body[1] = this->CreateObject(model.metal, Surface::Steel);
 			v.load = model.load.IsEmpty() ? INVALID_ENTITY : this->CreateObject(model.load, Surface::Matte);

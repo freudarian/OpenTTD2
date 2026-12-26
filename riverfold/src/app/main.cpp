@@ -132,7 +132,7 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR command_line, int sh
 	wi::initializer::WaitForInitializationsToFinish();
 
 	bool failed = false;
-	rf::Game game(testing ? report_folder / "saves" : SaveFolder() / "Riverfold", testing ? part == "towns" ? rf::MapSize{4, 4} : rf::MapSize{} : rf::MapSize{rf::DEFAULT_MAP_SIZE, rf::DEFAULT_MAP_SIZE}, !testing || part == "towns");
+	rf::Game game(testing ? report_folder / "saves" : SaveFolder() / "Riverfold", testing ? (part == "towns" || part == "buses") ? rf::MapSize{4, 4} : rf::MapSize{} : rf::MapSize{rf::DEFAULT_MAP_SIZE, rf::DEFAULT_MAP_SIZE}, !testing || (part == "towns" || part == "buses"));
 	game.init(_application.canvas);
 	game.Load();
 	if (testing) game.script = rf::MakePlaythrough(game, _application, part, report_folder, failed);

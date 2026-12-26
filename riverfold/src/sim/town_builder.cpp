@@ -481,6 +481,15 @@ bool TownBuilder::PlaceHouse(uint8_t type, const Places &places, int side, Compa
 		});
 		if (!free || this->IsCovered(pos, reach) || this->world.LandOwnerNear(pos, reach, 0) != 0) continue;
 
+		/* Beside a road that goes down, the house stands a little lower, or it would hang in the air at one end. */
+		double height = pose.pos.y;
+		PadPlan pad = PlanPad(this->world, pos, heading, spec.half_size, height);
+		if (pad.gap > 2 * rules::HOUSE_MAX_GAP) continue;
+		if (pad.gap > rules::HOUSE_MAX_GAP / 2) {
+			height -= pad.gap - rules::HOUSE_MAX_GAP / 2;
+			pad = PlanPad(this->world, pos, heading, spec.half_size, height);
+		}
+
 		House house;
 		house.town = this->id;
 		house.type = type;
@@ -488,7 +497,7 @@ bool TownBuilder::PlaceHouse(uint8_t type, const Places &places, int side, Compa
 		house.owner = owner;
 		house.pos = pos;
 		house.heading = heading;
-		house.height = pose.pos.y;
+		house.height = height;
 		house.stage = House::STAGES;
 		house.built = this->world.tick;
 		if (!this->founding) {
@@ -498,7 +507,6 @@ bool TownBuilder::PlaceHouse(uint8_t type, const Places &places, int side, Compa
 			house.progress = house.stage == House::STAGES ? 0 : static_cast<uint8_t>(this->Pick(4));
 		}
 		if (owner != 0) house.stage = House::STAGES;
-		const PadPlan pad = PlanPad(this->world, pos, heading, spec.half_size, pose.pos.y);
 		this->world.Reshape(pad.terrain, TreesNear(this->world, pos, heading, spec.half_size, 2.5));
 		this->world.AddHouse(this->world.next_id++, house);
 		return true;

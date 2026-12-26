@@ -131,7 +131,7 @@ static void AddRoadMesh(const World &world, RoadID id, const Road &road, bool si
 			Vec2 along = q.inner.Flat() - p.inner.Flat();
 			if (Length(along) < 0.001) along = q.outer.Flat() - p.outer.Flat();
 			const Vec2 l = LeftOf(along * (side / std::max(0.001, Length(along))));
-			const Vec3 outward{l.x, 0, l.z}, down{0, -0.9, 0}, kerb{0, -PAVEMENT_HEIGHT - 0.03, 0};
+			const Vec3 outward{l.x, 0, l.z}, down{0, -2, 0}, kerb{0, -PAVEMENT_HEIGHT - 0.03, 0};
 			out.matte.AddQuad(p.outer, q.outer, q.outer + down, p.outer + down, outward, top * 0.7f);
 			if (!street) continue;
 			out.matte.AddQuad(p.inner, q.inner, q.inner + kerb, p.inner + kerb, outward * -1, KERB);
@@ -268,6 +268,7 @@ static void AddLevelCrossing(const World &world, const LevelCrossing &c, TownMod
 			AddBox(out.matte, f, {0.2 * turn - 0.1, 2.35, 0.08}, {0.2 * turn + 0.1, 2.55, 0.14}, red);
 		}
 		AddBox(out.matte, f, {-0.4, 2.28, 0.02}, {0.4, 2.62, 0.08}, DARK_STEEL);
+		AddBox(out.steel, f, {-8.6 - 0.18, -0.3, -0.18}, {-8.6 + 0.18, 1.15, 0.18}, white); // Motor of the barrier. The posts are at 4.3 on both sides.
 	}
 }
 
@@ -769,6 +770,8 @@ TownModel BuildTownCell(const World &world, int x, int z, bool simple)
 			const HouseModel house = BuildHouse(h, simple);
 			const Frame f = Frame::Upright(Vec3{h.pos.x, h.height, h.pos.z} - corner, h.heading);
 			model.matte.Append(house.walls, f);
+			const Vec2 half = GetHouseSpec(h.type).half_size;
+			AddFoundation(model.matte, world.Ground(), Frame::Upright({h.pos.x, h.height, h.pos.z}, h.heading), f, half.z, half.x, {0.12f, 0.155f, 0.05f});
 			model.matte.Append(house.roof, f);
 			model.glass.Append(house.glass, f);
 			model.leaves.Append(house.leaves, f);

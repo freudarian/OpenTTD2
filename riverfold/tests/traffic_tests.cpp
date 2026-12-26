@@ -215,11 +215,11 @@ TEST(traffic, BusesInATown)
 	const TownID town = w.FoundTown(PlaceTowns(w).at(0));
 	REQUIRE(town != INVALID_ID);
 	const uint32_t people = w.Towns().at(town).population;
-	/* The first stop that fits, the one furthest away from it, and a depot. */
+	/* The two stops that are furthest apart but still count for the growth of the town, and a depot. */
 	std::vector<FacilityDraft> stops;
 	for (const auto &[id, road] : w.Roads().Roads()) {
 		const FacilityDraft draft{FacilityKind::BusStop, INVALID_ID, road.Length() / 2, 1, id};
-		if (PlanFacility(w, draft, 1).error.empty()) stops.push_back(draft);
+		if (Distance(road.At(draft.middle).pos.Flat(), w.Towns().at(town).centre) < w.Towns().at(town).Radius() - 10 && PlanFacility(w, draft, 1).error.empty()) stops.push_back(draft);
 	}
 	std::printf("    %zu of %zu streets have room for a stop\n", stops.size(), w.Roads().Roads().size());
 	REQUIRE(stops.size() >= 2);
@@ -493,10 +493,11 @@ TEST(traffic, TheSmallUfo)
 
 TEST(traffic, TrucksForEachClimate)
 {
-	for (Climate climate : {Climate::Temperate, Climate::Arctic, Climate::Tropic}) {
+	for (Climate climate : {Climate::Temperate, Climate::Arctic, Climate::Tropic, Climate::Toyland}) {
 		MapSettings settings;
 		settings.climate = climate;
 		const World w(1, GameMode::Creative, {4, 4}, settings);
+		CHECK(w.CanBuyModel(VehicleKind::RobinBus, FIRST_COMPANY) == (climate != Climate::Toyland));
 		/* Each cargo that is there can go by road, and nothing else can. */
 		std::array<bool, CARGO_TYPES> road{};
 		for (size_t i = 0; i < VEHICLE_KINDS; i++) {
@@ -506,6 +507,7 @@ TEST(traffic, TrucksForEachClimate)
 		for (size_t i = 0; i < CARGO_TYPES; i++) CHECK(road[i] == ((ClimatesWith(static_cast<CargoType>(i)) & ClimateBit(climate)) != 0));
 	}
 	CHECK(IsRoadVehicle(VehicleKind::WaterTruck3) && !IsRoadVehicle(VehicleKind::WaterTanker) && !IsRoadVehicle(VehicleKind::Raven));
+	CHECK(GetVehicleSpec(VehicleKind::BubbleTruck3).cargo == CargoType::Bubbles && GetVehicleSpec(VehicleKind::ToyTruck1).cargo == CargoType::Toys);
 	CHECK(GetVehicleSpec(VehicleKind::GoldTruck1).cargo == CargoType::Gold && GetVehicleSpec(VehicleKind::WaterTruck3).cargo == CargoType::Water);
 }
 

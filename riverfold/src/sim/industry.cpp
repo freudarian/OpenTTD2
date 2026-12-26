@@ -367,7 +367,7 @@ HouseID World::FindHouseFor(IndustryKind kind, Vec2 pos) const
 		if (x < 0 || z < 0 || x >= this->terrain.SamplesX() || z >= this->terrain.SamplesZ()) return false;
 		const uint32_t index = this->terrain.Index(x, z);
 		const Vec2 rel = this->terrain.SamplePos(index) - house.pos;
-		const int own = std::abs(Dot(rel, along)) <= spec.half_size.x + 0.5 && std::abs(Dot(rel, LeftOf(along))) <= spec.half_size.z + 0.5;
+		const int own = std::abs(Dot(rel, along)) <= spec.half_size.x + rules::HOUSE_MARGIN && std::abs(Dot(rel, LeftOf(along))) <= spec.half_size.z + rules::HOUSE_MARGIN;
 		return this->LocksOn(index) <= own && !this->IsRiver(index) && std::abs(this->terrain.SampleHeight(x, z) - house.height) < 4;
 	});
 	return free ? nearest : INVALID_ID;

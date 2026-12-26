@@ -476,10 +476,35 @@ TEST(town, WoodsGrow)
 	auto standing = [&]() { return std::count_if(w.PlantedTrees().begin(), w.PlantedTrees().end(), [&](const auto &p) { return w.IsStanding(p.first); }); };
 	const auto before = standing();
 	for (int i = 0; i < 5 * static_cast<int>(rules::YEAR); i++) w.Tick();
-	std::printf("    %zd trees became %zd in five years\n", static_cast<ssize_t>(before), static_cast<ssize_t>(standing()));
+	std::printf("    %td trees became %td in five years\n", static_cast<std::ptrdiff_t>(before), static_cast<std::ptrdiff_t>(standing()));
 	CHECK(standing() > before);
 	std::string error;
 	const auto loaded = UnpackWorld(PackWorld(w), error);
 	REQUIRE(loaded != nullptr);
 	CHECK(loaded->Hash() == w.Hash());
+}
+
+TEST(town, HousesOnSlopesTouchTheGround)
+{
+	MapSettings settings;
+	settings.terrain = TerrainType::Mountainous;
+	World w(1, GameMode::Creative, {4, 4}, settings);
+	w.FoundTowns(PlaceTowns(w));
+	size_t open = 0, hanging = 0;
+	for (const auto &[id, h] : w.Houses()) {
+		const Vec2 half = GetHouseSpec(h.type).half_size, along = FromHeading(h.heading), across = LeftOf(along);
+		double gap = 0;
+		for (int i = -8; i <= 8; i++) {
+			for (int side : {-1, 1}) {
+				gap = std::max(gap, h.height - w.Ground().HeightAt(h.pos + along * (half.x * i / 8) + across * (half.z * side)));
+				gap = std::max(gap, h.height - w.Ground().HeightAt(h.pos + along * (half.x * side) + across * (half.z * i / 8)));
+			}
+		}
+		open += gap > 0.15;
+		hanging += gap > 0.8;
+	}
+	std::printf("    %zu of %zu houses have more than 15 cm of air below a wall\n", open, w.Houses().size());
+	REQUIRE(w.Houses().size() > 100);
+	CHECK(open * 20 < w.Houses().size());
+	CHECK(hanging == 0);
 }
