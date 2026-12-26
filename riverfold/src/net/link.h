@@ -45,8 +45,11 @@ public:
 	virtual uint16_t Port() const = 0;
 };
 
-/** @param port 0 for any that is free. */
-std::unique_ptr<Listener> Listen(uint16_t port, std::string &error);
+/**
+ * @param port 0 for any that is free.
+ * @param only_here Only programs on this computer can connect.
+ */
+std::unique_ptr<Listener> Listen(uint16_t port, std::string &error, bool only_here = false);
 
 struct Message {
 	MessageType type = MessageType::End;

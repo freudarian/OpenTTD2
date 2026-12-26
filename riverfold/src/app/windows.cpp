@@ -18,13 +18,14 @@ namespace rf {
 
 /* ---- Parts of windows. ---- */
 
-bool Game::TextField(const Rect &box, const std::string &id, std::string &value, const std::string &empty)
+bool Game::TextField(const Rect &box, const std::string &id, std::string &value, const std::string &empty, bool secret)
 {
 	const bool typing = this->field == id;
 	this->field_drawn |= typing;
 	const bool over = box.Contains(this->input.x, this->input.y);
 	this->rects.push_back({box, typing ? wi::Color(70, 52, 30, 255) : over ? BUTTON_HOVER : BUTTON, 5});
-	const std::string shown = typing ? this->field_text + "|" : value.empty() ? empty : value;
+	auto hide = [secret](const std::string &text) { return secret ? std::string(text.size(), '*') : text; };
+	const std::string shown = typing ? hide(this->field_text) + "|" : value.empty() ? empty : hide(value);
 	this->Text(box.x + 9, box.y + box.h / 2 - 9, shown, 16, value.empty() && !typing ? INK_DIM : INK);
 	this->buttons.push_back({id, box});
 	if (!typing) {
@@ -99,7 +100,7 @@ static const std::vector<SettingRow> &SettingRows(int page)
 	static const std::vector<SettingRow> PAGES[] = {
 		{
 			{SettingID::Interest, "Interest", "On the loan, for each year.", {}, 1, "%lld%%"},
-			{SettingID::MaxLoan, "Highest loan", "Before inflation.", {}, 1000000, "£"},
+			{SettingID::MaxLoan, "Highest loan", "Before inflation.", {}, 1000000, "\u00A3"},
 			{SettingID::Inflation, "Inflation", "Prices rise for 170 years, and income rises more slowly.", SWITCH},
 			{SettingID::Recessions, "Recessions", "Now and then there is much less cargo for some months.", SWITCH},
 			{SettingID::ConstructionCosts, "Building costs", "Of everything that is built, bought and demolished.", LEVELS},
@@ -165,9 +166,9 @@ void Game::SettingsPanel(double x, double &y, double width)
 		if (Rect{x, y, width, 30}.Contains(this->input.x, this->input.y)) help = std::string(r.name) + ". " + r.help;
 		int64_t next = value;
 		if (r.values.empty()) {
-			const bool money = std::string_view(r.unit) == "£";
+			const bool money = std::string_view(r.unit) == "\u00A3";
 			double number = static_cast<double>(value);
-			if (this->NumberField(x, y, width, r.name, number, static_cast<double>(r.step), money ? "£%.0f" : "%.0f")) next = std::llround(number);
+			if (this->NumberField(x, y, width, r.name, number, static_cast<double>(r.step), money ? "\u00A3%.0f" : "%.0f")) next = std::llround(number);
 			/* Show the unit in the box too. */
 			if (!money && this->field != r.name) this->texts[this->texts.size() - 2].text = Format(r.unit, static_cast<long long>(value));
 		} else {
@@ -176,8 +177,7 @@ void Game::SettingsPanel(double x, double &y, double width)
 			this->buttons.back().label = r.name;
 		}
 		if (next != value) {
-			const CommandResult result = this->world->Execute(ChangeSetting{r.id, next});
-			if (!result.Succeeded()) this->Say(result.error, true);
+			this->Do(ChangeSetting{r.id, next}, [this](const CommandResult &result) { if (!result.Succeeded()) this->Say(result.error, true); });
 		}
 		y += 32;
 	}
@@ -191,14 +191,14 @@ void Game::SettingsPanel(double x, double &y, double width)
 static std::string ShortMoney(Money money)
 {
 	const double size = std::abs(static_cast<double>(money));
-	if (size >= 1e7) return Format("%s£%.1fm", money < 0 ? "-" : "", size / 1e6);
-	if (size >= 1e4) return Format("%s£%.0fk", money < 0 ? "-" : "", size / 1e3);
+	if (size >= 1e7) return Format("%s\u00A3%.1fm", money < 0 ? "-" : "", size / 1e6);
+	if (size >= 1e4) return Format("%s\u00A3%.0fk", money < 0 ? "-" : "", size / 1e3);
 	return FormatMoney(money);
 }
 
 void Game::FinancePage(double x, double &y, double width)
 {
-	const Company &c = this->world->GetCompany(FIRST_COMPANY);
+	const Company &c = this->world->GetCompany(this->me);
 	static const char *const NAMES[] = {"Construction", "Vehicles", "Running costs", "Maintenance", "Income from cargo", "Interest", "Buildings", "Other"};
 	const double step = 96, last = x + width;
 	const int year = this->world->Today().year;
@@ -227,8 +227,8 @@ void Game::FinancePage(double x, double &y, double width)
 	};
 	row("Loan", c.loan, 16);
 	row("Balance", c.money, 19);
-	if (this->Button({x, y, 120, 32}, "Borrow", false, c.loan < this->world->MostToBorrow())) this->Report(this->world->Execute(BorrowMoney{}), "The bank lends you money.");
-	if (this->Button({x + 128, y, 120, 32}, "Repay", false, c.loan > 0)) this->Report(this->world->Execute(RepayMoney{}), "Part of the loan is paid back.");
+	if (this->Button({x, y, 120, 32}, "Borrow", false, c.loan < this->world->MostToBorrow())) this->Do(BorrowMoney{}, "The bank lends you money.");
+	if (this->Button({x + 128, y, 120, 32}, "Repay", false, c.loan > 0)) this->Do(RepayMoney{}, "Part of the loan is paid back.");
 	this->Text(last, y + 8, Format("%.1f%% interest, up to %s", static_cast<double>(this->world->Settings().interest), ShortMoney(this->world->MostToBorrow()).c_str()), 14, INK_DIM, wi::font::WIFALIGN_RIGHT);
 	y += 44;
 	this->Text(x, y, std::string("Deliveries"), 17, INK);
@@ -258,7 +258,7 @@ void Game::GraphPage(double x, double &y, double width)
 		if (this->Button({x + i * (w + 6), y, w, 28}, NAMES[i], this->graph == i)) this->graph = i;
 	}
 	y += 40;
-	const Company &c = this->world->GetCompany(FIRST_COMPANY);
+	const Company &c = this->world->GetCompany(this->me);
 	/* Oldest first, and the quarter that is not over yet at the end. */
 	std::vector<double> values;
 	auto value = [&](const Quarter &q) -> double {
@@ -329,7 +329,7 @@ void Game::GraphPage(double x, double &y, double width)
 
 void Game::PerformancePage(double x, double &y, double width)
 {
-	const Score score = this->world->GetScore(FIRST_COMPANY);
+	const Score score = this->world->GetScore(this->me);
 	for (size_t i = 0; i < SCORE_KINDS; i++) {
 		const ScoreKind kind = static_cast<ScoreKind>(i);
 		const ScoreSpec &spec = GetScoreSpec(kind);
@@ -351,7 +351,7 @@ void Game::PerformancePage(double x, double &y, double width)
 	int place = 1;
 	for (CompanyID id : this->world->Ranking()) {
 		const Company &c = this->world->GetCompany(id);
-		this->Text(x, y, Format("%d. %s", place++, c.name.c_str()), 15, id == FIRST_COMPANY ? INK : INK_DIM);
+		this->Text(x, y, Format("%d. %s", place++, c.name.c_str()), 15, id == this->me ? INK : INK_DIM);
 		this->Text(x + width, y, c.quarters.empty() ? std::string("new") : Format("%u points", c.quarters[0].performance), 15, INK_DIM, wi::font::WIFALIGN_RIGHT);
 		y += 22;
 	}
@@ -381,16 +381,16 @@ void Game::SubsidyPage(double x, double &y, double width)
 
 void Game::CompanyPage(double x, double &y, double width)
 {
-	const Company c = this->world->GetCompany(FIRST_COMPANY);
+	const Company c = this->world->GetCompany(this->me);
 	auto name = [&](const char *label, const char *id, std::string value, auto command) {
 		this->Text(x, y + 6, label, 15, INK_DIM);
-		if (this->TextField({x + 130, y, width - 130, 30}, id, value, "Click to write a name")) this->Report(this->world->Execute(command(value)), "The name is changed.");
+		if (this->TextField({x + 130, y, width - 130, 30}, id, value, "Click to write a name")) this->Do(command(value), "The name is changed.");
 		y += 38;
 	};
 	name("Company", "Name of the company", c.name, [](const std::string &v) { return RenameCompany{v}; });
 	name("Manager", "Name of the manager", c.president, [](const std::string &v) { return RenamePresident{v}; });
-	if (const int colour = this->ColourChoice(x, y, width, "First colour", c.colour); colour >= 0) this->Report(this->world->Execute(SetCompanyColour{static_cast<uint8_t>(colour)}), "New paint for all vehicles.");
-	if (const int colour = this->ColourChoice(x, y, width, "Second colour", c.second_colour); colour >= 0) this->Report(this->world->Execute(SetCompanyColour{static_cast<uint8_t>(colour), true}), "New paint for all vehicles.");
+	if (const int colour = this->ColourChoice(x, y, width, "First colour", c.colour); colour >= 0) this->Do(SetCompanyColour{static_cast<uint8_t>(colour)}, "New paint for all vehicles.");
+	if (const int colour = this->ColourChoice(x, y, width, "Second colour", c.second_colour); colour >= 0) this->Do(SetCompanyColour{static_cast<uint8_t>(colour), true}, "New paint for all vehicles.");
 	y += 6;
 
 	/* Some kinds of vehicles can look different. */
@@ -401,11 +401,11 @@ void Game::CompanyPage(double x, double &y, double width)
 	if (this->Button({x + width - 120, y, 30, 28}, ">")) this->paint_scheme = (this->paint_scheme + 1) % 9;
 	const PaintScheme scheme = static_cast<PaintScheme>(this->paint_scheme);
 	Paint paint = c.paint[static_cast<size_t>(this->paint_scheme)];
-	if (this->Button({x + width - 84, y, 84, 28}, "As all", paint.colour == Paint::FOLLOW)) (void)this->world->Execute(SetPaint{scheme, {}});
+	if (this->Button({x + width - 84, y, 84, 28}, "As all", paint.colour == Paint::FOLLOW)) this->Do(SetPaint{scheme, {}});
 	y += 36;
 	if (const int colour = this->ColourChoice(x, y, width, "Its colour", paint.colour); colour >= 0) {
 		paint.colour = static_cast<uint8_t>(colour);
-		(void)this->world->Execute(SetPaint{scheme, paint});
+		this->Do(SetPaint{scheme, paint});
 	}
 	y += 8;
 	auto row = [&](const char *label, const std::string &value) {
@@ -414,14 +414,14 @@ void Game::CompanyPage(double x, double &y, double width)
 		y += 22;
 	};
 	uint32_t trains = 0, road = 0, stations = 0;
-	for (const auto &[id, t] : this->world->Trains()) trains += t.owner == FIRST_COMPANY && !t.test;
-	for (const auto &[id, v] : this->world->RoadVehicles()) road += v.owner == FIRST_COMPANY;
-	for (const auto &[id, f] : this->world->Facilities()) stations += f.owner == FIRST_COMPANY && f.IsStation();
+	for (const auto &[id, t] : this->world->Trains()) trains += t.owner == this->me && !t.test;
+	for (const auto &[id, v] : this->world->RoadVehicles()) road += v.owner == this->me;
+	for (const auto &[id, f] : this->world->Facilities()) stations += f.owner == this->me && f.IsStation();
 	row("Founded", this->DateText(c.founded));
 	row("Vehicles", Format("%u trains, %u buses and trucks", trains, road));
 	row("Stations and stops", Format("%u", stations));
-	row("Value of the company", FormatMoney(this->world->CompanyValue(FIRST_COMPANY)));
-	const NetworkCosts net = this->world->GetNetworkCosts(FIRST_COMPANY);
+	row("Value of the company", FormatMoney(this->world->CompanyValue(this->me)));
+	const NetworkCosts net = this->world->GetNetworkCosts(this->me);
 	if (net.Total() != 0) row("Upkeep of the network", FormatMoney(net.Total()) + " a month");
 	y += 8;
 	const bool built = c.headquarters != INVALID_ID;
@@ -434,17 +434,17 @@ void Game::CompanyPage(double x, double &y, double width)
 	/* The others: sell-offs and offers. */
 	for (CompanyID id = 1; id <= this->world->Companies().size(); id++) {
 		const Company &other = this->world->GetCompany(id);
-		if (id == FIRST_COMPANY || other.gone) continue;
+		if (id == this->me || other.gone) continue;
 		this->Text(x, y + 6, other.name, 15, INK);
-		const bool offered = other.offered_to == FIRST_COMPANY, buy = offered || other.computer;
-		if (buy && this->Button({x + width - 210, y, 210, 28}, "Buy for " + ShortMoney(offered ? other.sale_value : this->world->TakeoverPrice(id)))) this->Report(this->world->Execute(BuyCompany{id, !offered}), "Bought for");
+		const bool offered = other.offered_to == this->me, buy = offered || other.computer;
+		if (buy && this->Button({x + width - 210, y, 210, 28}, "Buy for " + ShortMoney(offered ? other.sale_value : this->world->TakeoverPrice(id)))) this->Do(BuyCompany{id, !offered}, "Bought for");
 		y += 34;
 	}
 }
 
 void Game::CompanyPanel(double x, double &y, double width)
 {
-	this->Text(x, y, this->world->GetCompany(FIRST_COMPANY).name, 21, INK);
+	this->Text(x, y, this->world->GetCompany(this->me).name, 21, INK);
 	y += 36;
 	this->company_page = this->Tabs(x, y, width, {"Money", "Graphs", "Score", "Subsidies", "Owner"}, this->company_page);
 	switch (this->company_page) {
@@ -466,7 +466,7 @@ void Game::VehicleList(double x, double &y, double width)
 
 	/* Groups. */
 	std::vector<uint32_t> groups{0};
-	for (const auto &[id, g] : this->world->Groups()) if (g.owner == FIRST_COMPANY) groups.push_back(id);
+	for (const auto &[id, g] : this->world->Groups()) if (g.owner == this->me) groups.push_back(id);
 	size_t at = static_cast<size_t>(std::find(groups.begin(), groups.end(), this->shown_group) - groups.begin()) % groups.size();
 	if (this->Button({x, y, 30, 30}, "<")) at = (at + groups.size() - 1) % groups.size();
 	this->buttons.back().label = "Group before";
@@ -477,23 +477,23 @@ void Game::VehicleList(double x, double &y, double width)
 		this->Text(x + 36 + (width - 188) / 2, y + 15, "All groups", 16, INK, wi::font::WIFALIGN_CENTER);
 	} else {
 		TrainGroup to = this->world->Groups().at(this->shown_group);
-		if (this->TextField({x + 36, y, width - 188, 30}, "Name of the group", to.name)) this->Report(this->world->Execute(ChangeGroup{this->shown_group, to}), "The name is changed.");
+		if (this->TextField({x + 36, y, width - 188, 30}, "Name of the group", to.name)) this->Do(ChangeGroup{this->shown_group, to}, "The name is changed.");
 	}
 	if (this->Button({x + width - 110, y, 110, 30}, "New group")) {
-		if (const CommandResult result = this->world->Execute(CreateGroup{}); result.Succeeded()) this->shown_group = result.id;
+		this->Do(CreateGroup{}, [this](const CommandResult &result) { if (result.Succeeded()) this->shown_group = result.id; });
 	}
 	y += 38;
 	if (this->shown_group != 0 && this->world->Groups().contains(this->shown_group)) {
 		TrainGroup to = this->world->Groups().at(this->shown_group);
 		if (const int colour = this->ColourChoice(x, y, width, "Colour", to.colour); colour >= 0) {
 			to.colour = to.colour == colour ? TrainGroup::NO_COLOUR : static_cast<uint8_t>(colour);
-			(void)this->world->Execute(ChangeGroup{this->shown_group, to});
+			this->Do(ChangeGroup{this->shown_group, to});
 		}
 		const double b = (width - 12) / 3;
-		if (this->Button({x, y, b, 30}, "Start all")) this->Report(this->world->Execute(RunVehiclesIn{this->shown_group, true}), "They are on their way.");
-		if (this->Button({x + b + 6, y, b, 30}, "Stop all")) this->Report(this->world->Execute(RunVehiclesIn{this->shown_group, false}), "They stop.");
+		if (this->Button({x, y, b, 30}, "Start all")) this->Do(RunVehiclesIn{this->shown_group, true}, "They are on their way.");
+		if (this->Button({x + b + 6, y, b, 30}, "Stop all")) this->Do(RunVehiclesIn{this->shown_group, false}, "They stop.");
 		if (this->Button({x + 2 * (b + 6), y, b, 30}, "Delete group")) {
-			(void)this->world->Execute(DeleteGroup{this->shown_group});
+			this->Do(DeleteGroup{this->shown_group});
 			this->shown_group = 0;
 		}
 		y += 38;
@@ -504,7 +504,7 @@ void Game::VehicleList(double x, double &y, double width)
 	for (const auto &[id, t] : std::as_const(*this->world).Carriers()) {
 		const auto road = this->world->RoadVehicles().find(id);
 		const int kind = road == this->world->RoadVehicles().end() ? 1 : road->second.IsBus() ? 2 : 3;
-		if (t->owner != FIRST_COMPANY || (this->vehicle_kind != 0 && kind != this->vehicle_kind)) continue;
+		if (t->owner != this->me || (this->vehicle_kind != 0 && kind != this->vehicle_kind)) continue;
 		if (this->shown_group != 0 && !this->world->IsInGroup(t->group, this->shown_group)) continue;
 		rows.push_back({id, t, this->world->ProfitThisYear(id)});
 	}
@@ -557,26 +557,26 @@ void Game::VehicleDetails(TrainID id, double x, double &y, double width)
 	const Carrier t = *this->world->GetCarrier(id);
 	std::string name = t.name;
 	this->Text(x, y + 6, "Name", 15, INK_DIM);
-	if (this->TextField({x + 90, y, width - 90, 30}, "Name of the vehicle", name)) this->Report(this->world->Execute(RenameTrain{id, name}), "The name is changed.");
+	if (this->TextField({x + 90, y, width - 90, 30}, "Name of the vehicle", name)) this->Do(RenameTrain{id, name}, "The name is changed.");
 	y += 38;
 
 	std::vector<uint32_t> groups{0};
-	for (const auto &[number, g] : this->world->Groups()) if (g.owner == FIRST_COMPANY) groups.push_back(number);
+	for (const auto &[number, g] : this->world->Groups()) if (g.owner == this->me) groups.push_back(number);
 	const size_t at = static_cast<size_t>(std::find(groups.begin(), groups.end(), t.group) - groups.begin()) % groups.size();
 	size_t next = at;
 	this->Text(x, y + 6, "Group", 15, INK_DIM);
 	if (this->Button({x + 90, y, 30, 28}, "<")) next = (at + groups.size() - 1) % groups.size();
 	this->Text(x + 90 + (width - 200) / 2, y + 14, t.group == 0 ? std::string("None") : this->world->Groups().at(t.group).name, 15, INK, wi::font::WIFALIGN_CENTER);
 	if (this->Button({x + width - 110, y, 30, 28}, ">")) next = (at + 1) % groups.size();
-	if (next != at) (void)this->world->Execute(AddToGroup{id, groups[next]});
-	if (this->Button({x + width - 74, y, 74, 28}, "New")) this->Report(this->world->Execute(AddToGroup{id, NEW_GROUP}), "It has a new group.");
+	if (next != at) this->Do(AddToGroup{id, groups[next]});
+	if (this->Button({x + width - 74, y, 74, 28}, "New")) this->Do(AddToGroup{id, NEW_GROUP}, "It has a new group.");
 	this->buttons.back().label = "New group for this vehicle";
 	y += 38;
 
 	double days = t.life.service_days;
 	if (this->NumberField(x, y, width, "Service, days", days, 10, "%.0f")) {
 		days = std::round(days);
-		this->Report(this->world->Execute(SetServiceDays{id, static_cast<uint32_t>(days < 5 ? 0 : std::min(days, 800.0))}), "It goes to a depot that often.");
+		this->Do(SetServiceDays{id, static_cast<uint32_t>(days < 5 ? 0 : std::min(days, 800.0))}, "It goes to a depot that often.");
 	}
 	y += 36;
 	auto row = [&](const char *label, const std::string &value, wi::Color colour = INK) {
@@ -593,7 +593,7 @@ void Game::VehicleDetails(TrainID id, double x, double &y, double width)
 	row("Profit last year", FormatMoney(this->world->GetTrainResult(id).last_year));
 	y += 6;
 	if (const Train *train = this->world->GetTrain(id); train != nullptr) {
-		if (this->Button({x, y, width, 30}, "Pass the next red signal", train->pass_red)) this->Report(this->world->Execute(PassRedSignal{id, !train->pass_red}), "It goes on carefully at the next red signal.");
+		if (this->Button({x, y, width, 30}, "Pass the next red signal", train->pass_red)) this->Do(PassRedSignal{id, !train->pass_red}, "It goes on carefully at the next red signal.");
 		y += 38;
 		this->Text(x, y, Format("%u vehicles, %.0f m", static_cast<uint32_t>(t.vehicles.size()), t.Length()), 15, INK_DIM);
 		y += 22;
@@ -603,9 +603,9 @@ void Game::VehicleDetails(TrainID id, double x, double &y, double width)
 			this->Text(x + 6, y + 4, this->world->ModelName(v.kind), 14, INK);
 			this->Text(x + width - (in_depot ? 70 : 0), y + 4, GetVehicleSpec(v.kind).capacity == 0 ? std::string() : CargoText(GetVehicleSpec(v.kind).cargo, v.Amount()), 14, INK_DIM, wi::font::WIFALIGN_RIGHT);
 			if (in_depot && t.vehicles.size() > 1) {
-				if (i > 0 && this->Button({x + width - 62, y, 28, 24}, "^")) (void)this->world->Execute(MoveVehicle{id, static_cast<uint32_t>(i), static_cast<uint32_t>(i - 1)});
+				if (i > 0 && this->Button({x + width - 62, y, 28, 24}, "^")) this->Do(MoveVehicle{id, static_cast<uint32_t>(i), static_cast<uint32_t>(i - 1)});
 				if (this->Button({x + width - 28, y, 28, 24}, "x")) {
-					this->Report(this->world->Execute(SellVehicle{id, static_cast<uint32_t>(i)}), "Sold for");
+					this->Do(SellVehicle{id, static_cast<uint32_t>(i)}, "Sold for");
 					return;
 				}
 			}
@@ -614,7 +614,7 @@ void Game::VehicleDetails(TrainID id, double x, double &y, double width)
 		if (in_depot) {
 			y += 4;
 			this->ModelChooser("wagon", this->wagon_model, this->ModelsForSale(false), x, y, width);
-			if (this->Button({x, y, width, 30}, "Add this wagon for " + FormatMoney(this->world->ModelPrice(this->wagon_model)))) this->Report(this->world->Execute(BuyVehicles{id, this->wagon_model, 1}), "Bought for");
+			if (this->Button({x, y, width, 30}, "Add this wagon for " + FormatMoney(this->world->ModelPrice(this->wagon_model)))) this->Do(BuyVehicles{id, this->wagon_model, 1}, "Bought for");
 			y += 38;
 		}
 	}
@@ -636,11 +636,11 @@ void Game::TimetablePage(TrainID id, double x, double &y, double width)
 		y += 22;
 		const uint32_t number = static_cast<uint32_t>(i);
 		double travel = seconds(o.TimetabledTravel());
-		if (this->NumberField(x + 10, y, width - 10, Format("%u. Way there, s", number + 1), travel, 5, "%.0f")) this->Report(this->world->Execute(SetTimetable{id, number, TimetableField::Travel, static_cast<uint32_t>(std::max(0.0, travel) * TICKS_PER_SECOND), travel > 0}), "The timetable is changed.");
+		if (this->NumberField(x + 10, y, width - 10, Format("%u. Way there, s", number + 1), travel, 5, "%.0f")) this->Do(SetTimetable{id, number, TimetableField::Travel, static_cast<uint32_t>(std::max(0.0, travel) * TICKS_PER_SECOND), travel > 0}, "The timetable is changed.");
 		y += 31;
 		if (o.kind == OrderKind::Station && !o.via) {
 			double wait = seconds(o.TimetabledWait());
-			if (this->NumberField(x + 10, y, width - 10, Format("%u. Stay, s", number + 1), wait, 5, "%.0f")) this->Report(this->world->Execute(SetTimetable{id, number, TimetableField::Wait, static_cast<uint32_t>(std::max(0.0, wait) * TICKS_PER_SECOND), wait > 0}), "The timetable is changed.");
+			if (this->NumberField(x + 10, y, width - 10, Format("%u. Stay, s", number + 1), wait, 5, "%.0f")) this->Do(SetTimetable{id, number, TimetableField::Wait, static_cast<uint32_t>(std::max(0.0, wait) * TICKS_PER_SECOND), wait > 0}, "The timetable is changed.");
 			y += 31;
 		}
 	}
@@ -656,11 +656,11 @@ void Game::TimetablePage(TrainID id, double x, double &y, double width)
 	}
 	y += 28;
 	const double b = (width - 8) / 2;
-	if (this->Button({x, y, b, 30}, t.clock.measuring ? "Measuring" : "Measure a round", t.clock.measuring)) this->Report(this->world->Execute(MeasureTimetable{id, !t.clock.measuring}), "The next round fills in the times.");
-	if (this->Button({x + b + 8, y, b, 30}, "Forget the delay", false, t.clock.late != 0)) this->Report(this->world->Execute(ForgetLateness{id}), "It is on time again.");
+	if (this->Button({x, y, b, 30}, t.clock.measuring ? "Measuring" : "Measure a round", t.clock.measuring)) this->Do(MeasureTimetable{id, !t.clock.measuring}, "The next round fills in the times.");
+	if (this->Button({x + b + 8, y, b, 30}, "Forget the delay", false, t.clock.late != 0)) this->Do(ForgetLateness{id}, "It is on time again.");
 	y += 36;
-	if (this->Button({x, y, b, 30}, "Start tomorrow", false, round != 0)) this->Report(this->world->Execute(StartTimetable{id, this->world->TickCount() + calendar::DAY}), "The timetable starts tomorrow.");
-	if (this->Button({x + b + 8, y, b, 30}, "Spread all evenly", false, round != 0 && t.sharing != 0)) this->Report(this->world->Execute(StartTimetable{id, this->world->TickCount() + calendar::DAY, true}), "All with these orders start one after the other.");
+	if (this->Button({x, y, b, 30}, "Start tomorrow", false, round != 0)) this->Do(StartTimetable{id, this->world->TickCount() + calendar::DAY}, "The timetable starts tomorrow.");
+	if (this->Button({x + b + 8, y, b, 30}, "Spread all evenly", false, round != 0 && t.sharing != 0)) this->Do(StartTimetable{id, this->world->TickCount() + calendar::DAY, true}, "All with these orders start one after the other.");
 	y += 40;
 }
 
@@ -722,13 +722,13 @@ void Game::LandPanel(double x, double &y, double width)
 			auto sign = this->world->Signs().find(this->selected_sign);
 			if (sign == this->world->Signs().end()) break;
 			std::string text = sign->second.text;
-			if (this->TextField({x, y, width - 100, 30}, "Text of the sign", text)) this->Report(this->world->Execute(ChangeSign{this->selected_sign, text}), text.empty() ? "The sign is gone." : "The sign is changed.");
-			if (this->Button({x + width - 94, y, 94, 30}, "Remove")) (void)this->world->Execute(ChangeSign{this->selected_sign, ""});
+			if (this->TextField({x, y, width - 100, 30}, "Text of the sign", text)) this->Do(ChangeSign{this->selected_sign, text}, text.empty() ? "The sign is gone." : "The sign is changed.");
+			if (this->Button({x + width - 94, y, 94, 30}, "Remove")) this->Do(ChangeSign{this->selected_sign, ""});
 			y += 40;
 			break;
 		}
 		case Tool::Headquarters:
-			this->Paragraph(x, y, width, this->world->GetCompany(FIRST_COMPANY).headquarters == INVALID_ID ? "Click where the building must stand. The first time is free." : "Click the new place. Moving costs 1% of the value of the company.", 15, INK_DIM);
+			this->Paragraph(x, y, width, this->world->GetCompany(this->me).headquarters == INVALID_ID ? "Click where the building must stand. The first time is free." : "Click the new place. Moving costs 1% of the value of the company.", 15, INK_DIM);
 			break;
 		case Tool::Industry: {
 			const std::vector<IndustryKind> kinds = this->IndustriesToBuild();
@@ -748,8 +748,9 @@ void Game::LandPanel(double x, double &y, double width)
 			this->Paragraph(x, y, width, (in.empty() ? "" : in + ". ") + (out.empty() ? "" : out + ". ") + "It costs " + price + ".", 15, INK);
 			if (spec.IsRaw() && this->world->Settings().raw_industries == RawIndustryFunding::Prospect) {
 				if (this->Button({x, y, width, 32}, "Search for a place")) {
-					const CommandResult result = this->world->Execute(ProspectIndustry{this->industry_kind});
-					this->Report(result, result.id == INVALID_ID ? "Nothing was found. The search cost" : "Found! It cost");
+					this->Do(ProspectIndustry{this->industry_kind}, [this](const CommandResult &result) {
+						this->Report(result, (result.id == INVALID_ID ? "Nothing was found. The search cost " : "Found! It cost ") + FormatMoney(result.cost) + ".");
+					});
 				}
 				y += 40;
 			} else {
@@ -808,6 +809,16 @@ uint32_t Game::FindSign(double x, double y) const
 	return INVALID_ID;
 }
 
+/** Let the player type the text of a sign. */
+void Game::WriteSign(uint32_t sign)
+{
+	this->selected_sign = sign;
+	this->side_panel = SidePanel::Land;
+	this->field = "Text of the sign";
+	const std::string &text = this->world->Signs().at(sign).text;
+	this->field_text = text == "Sign" ? "" : text;
+}
+
 void Game::UpdateLandTool()
 {
 	if (this->input.IsPressed(wi::input::KEYBOARD_BUTTON_ESCAPE)) {
@@ -827,48 +838,49 @@ void Game::UpdateLandTool()
 		const Vec2 from = *this->box_start;
 		this->box_start.reset();
 		if (this->tool == Tool::Trees) {
-			this->Report(this->world->Execute(PlantTrees{from, at, this->tree_kind}), "Trees planted for");
+			this->Do(PlantTrees{from, at, this->tree_kind}, "Trees planted for");
 		} else if (this->input.IsHeld(wi::input::KEYBOARD_BUTTON_LCONTROL) || this->input.IsHeld(wi::input::KEYBOARD_BUTTON_RCONTROL)) {
-			const CommandResult result = this->world->Execute(SellLand{from, at});
-			this->Report(result, "Land sold for " + FormatMoney(-result.cost) + ".");
+			this->Do(SellLand{from, at}, [this](const CommandResult &result) { this->Report(result, "Land sold for " + FormatMoney(-result.cost) + "."); });
 		} else {
-			this->Report(this->world->Execute(BuyLand{from, at}), "Land bought for");
+			this->Do(BuyLand{from, at}, "Land bought for");
 		}
 		return;
 	}
-	if (this->tool == Tool::Industry) this->land_error = CheckIndustrySite(*this->world, this->industry_kind, at, heading, FIRST_COMPANY);
+	if (this->tool == Tool::Industry) this->land_error = CheckIndustrySite(*this->world, this->industry_kind, at, heading, this->me);
 	if (!this->left_pressed) return;
 	switch (this->tool) {
 		case Tool::Sign: {
 			this->selected_sign = this->FindSign(this->input.x, this->input.y);
 			if (this->selected_sign == INVALID_ID) {
-				const CommandResult result = this->world->Execute(PlaceSign{at, "Sign"});
-				if (!result.Succeeded()) return this->Say(result.error, true);
-				this->selected_sign = result.id;
+				this->Do(PlaceSign{at, "Sign"}, [this](const CommandResult &result) {
+					if (!result.Succeeded()) return this->Say(result.error, true);
+					this->WriteSign(result.id);
+				});
+			} else {
+				this->WriteSign(this->selected_sign);
 			}
-			this->side_panel = SidePanel::Land;
-			this->field = "Text of the sign";
-			this->field_text = this->world->Signs().at(this->selected_sign).text == "Sign" ? "" : this->world->Signs().at(this->selected_sign).text;
 			break;
 		}
 		case Tool::Headquarters: {
-			const CommandResult result = this->world->Execute(BuildHeadquarters{at, heading});
-			this->Report(result, result.cost == 0 ? "The headquarters opens its doors." : "The headquarters moves for");
-			if (result.Succeeded()) this->tool = Tool::Select;
+			this->Do(BuildHeadquarters{at, heading}, [this](const CommandResult &result) {
+				this->Report(result, result.cost == 0 ? "The headquarters opens its doors." : "The headquarters moves for");
+				if (result.Succeeded()) this->tool = Tool::Select;
+			});
 			break;
 		}
 		case Tool::Industry:
-			this->Report(this->world->Execute(BuildIndustry{this->industry_kind, at, heading}), "Built for");
+			this->Do(BuildIndustry{this->industry_kind, at, heading}, "Built for");
 			break;
 		case Tool::Town: {
 			this->town_seed.centre = at;
-			const CommandResult result = this->world->Execute(BuildTown{this->town_seed});
-			this->Report(result, "Founded for");
-			if (result.Succeeded()) this->town_seed.name.clear();
+			this->Do(BuildTown{this->town_seed}, [this](const CommandResult &result) {
+				this->Report(result, "Founded for");
+				if (result.Succeeded()) this->town_seed.name.clear();
+			});
 			break;
 		}
 		case Tool::House:
-			this->Report(this->world->Execute(PlaceHouse{this->house_type, at}), "The house is placed.");
+			this->Do(PlaceHouse{this->house_type, at}, "The house is placed.");
 			break;
 		default: break;
 	}
@@ -889,12 +901,11 @@ void Game::SelectedRoadPanel(double x, double &y, double width)
 		const double w = (width - 12) / 3;
 		for (int8_t way = -1; way <= 1; way++) {
 			if (!this->Button({x + (way + 1) * (w + 6), y, w, 30}, NAMES[way + 1], road.one_way == way) || road.one_way == way) continue;
-			const CommandResult result = this->world->Execute(SetRoadDirection{this->selected_road, way});
-			this->Report(result, "The arrows on the road show the direction.");
+			this->Do(SetRoadDirection{this->selected_road, way}, "The arrows on the road show the direction.");
 		}
 		y += 40;
 	}
-	if (this->IconButton({x, y, 82, 36}, Icon::Demolish, "Demolish road")) this->Report(this->world->Execute(DemolishRoad{this->selected_road}), "Road removed for");
+	if (this->IconButton({x, y, 82, 36}, Icon::Demolish, "Demolish road")) this->Do(DemolishRoad{this->selected_road}, "Road removed for");
 	y += 48;
 }
 
