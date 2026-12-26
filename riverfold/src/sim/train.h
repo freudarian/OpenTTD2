@@ -11,27 +11,11 @@
 #define RIVERFOLD_SIM_TRAIN_H
 
 #include "economy.h"
+#include "vehicle_models.h"
 
 #include <span>
 
 namespace rf {
-
-enum class VehicleKind : uint8_t { Locomotive, GrainWagon };
-
-/** Fixed properties of a vehicle. */
-struct VehicleSpec {
-	const char *name;
-	double length;        ///< Over the couplings, in metres.
-	double bogie_spacing; ///< Between the pivots of the bogies.
-	double mass;          ///< kg, without cargo.
-	CargoType cargo;      ///< That it carries when it is new.
-	uint32_t capacity;    ///< Units of that cargo.
-	double power;         ///< W
-	double tractive_effort; ///< N
-	Money price;
-};
-
-const VehicleSpec &GetVehicleSpec(VehicleKind kind);
 
 /** Track section in the route of a train. */
 struct RouteLeg {
@@ -82,6 +66,7 @@ struct Vehicle {
 	VehicleKind kind = VehicleKind::Locomotive;
 	CargoType cargo_type = CargoType::Grain; ///< It can carry only this.
 	std::vector<CargoPacket> cargo;
+	VehicleLife life;
 
 	Vehicle() = default;
 	explicit Vehicle(VehicleKind kind) : kind(kind), cargo_type(GetVehicleSpec(kind).cargo) {}
@@ -118,11 +103,14 @@ struct Train {
 	uint64_t built = 0;       ///< Step in which it was bought.
 	uint32_t trips = 0;       ///< Paid deliveries.
 	uint32_t waited = 0;      ///< Steps spent waiting for cargo or room.
+	TrainLife life;
 
 	uint32_t Amount() const;
 	uint32_t Capacity() const;
 	std::string CargoText() const; ///< What it carries, and how much fits.
 	double Length() const;
+	double TopSpeed() const; ///< km/h, of the slowest vehicle.
+	void UpdateValue();
 	double RouteLength() const { return this->route.empty() ? 0 : this->route.back().start + this->route.back().length; }
 };
 

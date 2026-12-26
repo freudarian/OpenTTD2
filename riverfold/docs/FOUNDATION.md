@@ -129,3 +129,9 @@ There is no sound yet. The plan:
 ## Icons
 
 The icons in `src/app/icons.cpp` are new drawings, made by the game for the pixels of the screen. The subjects follow the toolbars of OpenTTD, but no pictures of OpenTTD, OpenGFX or Transport Tycoon are used.
+
+## Vehicles
+
+- `vehicle_models.h` has the table of everything that can be bought, and `VehicleModel`: how far a model is in this game, and how reliable. The numbers follow `src/table/engines.h` and `src/engine.cpp` of OpenTTD. The Kestrel and all wagons are always for sale. Electric locomotives wait for overhead wires (`VehicleSpec::HasTrack`).
+- `vehicle_life.h` has the rules for one vehicle: ageing, wear, breakdowns and services. Trains and road vehicles share them.
+- A train is changed in a depot, where it also gets its service, renewal and replacement (`World::EnterDepot`). A train that needs a service goes to a depot when it leaves a station, if that is not far out of its way. The later the service is, the further it goes.

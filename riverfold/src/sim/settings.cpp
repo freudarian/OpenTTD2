@@ -31,6 +31,8 @@ static bool WithSetting(Tsettings &s, SettingID id, Tfunc func)
 		case SettingID::SubsidyYears: return func(s.subsidy_years, 1, 50);
 		case SettingID::Interest: return func(s.interest, 2, 4);
 		case SettingID::MaxLoan: return func(s.max_loan, 3000000, 60000000);
+		case SettingID::Breakdowns: return func(s.breakdowns, 0, 2);
+		case SettingID::NeverExpire: return func(s.never_expire, 0, 1);
 		default: return false;
 	}
 }

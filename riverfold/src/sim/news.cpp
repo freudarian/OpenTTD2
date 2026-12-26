@@ -100,6 +100,14 @@ std::string NewsText(const World &world, const NewsItem &item)
 		case NewsType::TownFounded: return company + " founds the new town of " + item.place + ".";
 		case NewsType::RoadWorks: return "Traffic chaos in " + item.place + "! " + company + " pays for half a year of road works.";
 		case NewsType::ExclusiveRights: return item.place + " signs with " + company + ": for one year, nobody else may carry its passengers and cargo.";
+		case NewsType::PreviewOffered: return "The builders of the " + item.place + " offer it to " + company + " a year before anyone else.";
+		case NewsType::NewModel: return "New on the rails: the " + item.place + " is now for sale!";
+		case NewsType::TrainOld: return item.place + (item.value == 0 ? " is getting old." : item.value == 1 ? " is old, and will break down more often." : " is very old, and needs to be replaced urgently.");
+		case NewsType::RenewalFailed: {
+			static const char *const reasons[] = {" is no longer for sale.", " would make the train too long.", " costs too much now."};
+			return item.place + " cannot be renewed. The new model" + reasons[std::clamp(item.value, 0, 2)];
+		}
+		case NewsType::TrainInDepot: return item.place + " waits in the depot.";
 		default: return {};
 	}
 }
@@ -115,6 +123,9 @@ NewsGroup GetNewsGroup(const NewsItem &item, uint8_t viewer)
 		case NewsType::TownFounded: return NewsGroup::IndustryOpen;
 		case NewsType::NoRoute:
 		case NewsType::TrainLosesMoney:
+		case NewsType::TrainOld:
+		case NewsType::RenewalFailed:
+		case NewsType::TrainInDepot:
 		case NewsType::InDebt: return NewsGroup::Advice;
 		case NewsType::IndustryOpens: return NewsGroup::IndustryOpen;
 		case NewsType::IndustryCloses: return own ? NewsGroup::IndustryCloseOwn : item.served != 0 ? NewsGroup::IndustryCloseOther : NewsGroup::IndustryCloseNobody;
@@ -125,6 +136,8 @@ NewsGroup GetNewsGroup(const NewsItem &item, uint8_t viewer)
 		case NewsType::ProductionDown:
 		case NewsType::ProductionDoubles:
 		case NewsType::ProductionHalves: return own ? NewsGroup::IndustryOwn : item.served != 0 ? NewsGroup::IndustryOther : NewsGroup::IndustryNobody;
+		case NewsType::PreviewOffered:
+		case NewsType::NewModel: return NewsGroup::NewVehicles;
 		case NewsType::NowAccepts:
 		case NewsType::NoLongerAccepts: return NewsGroup::Acceptance;
 		case NewsType::RecessionStarts:

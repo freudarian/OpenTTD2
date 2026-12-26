@@ -705,7 +705,7 @@ struct SaveAccess {
 		for (const auto &[id, t] : w.trains) {
 			if (id == INVALID_ID || t.vehicles.empty() || t.route.empty() || std::abs(t.direction) != 1 || t.status >= TrainStatus::End || !is_company(t.owner)) return false;
 			for (const Vehicle &v : t.vehicles) {
-				if (v.kind > VehicleKind::GrainWagon || v.cargo_type >= CargoType::End || !is_cargo(v.cargo) || v.Amount() > GetVehicleSpec(v.kind).capacity) return false;
+				if (v.kind >= VehicleKind::End || v.cargo_type >= CargoType::End || !is_cargo(v.cargo) || v.Amount() > GetVehicleSpec(v.kind).capacity) return false;
 			}
 			if (!is_cargo(t.unloaded)) return false;
 			for (const RouteLeg &leg : t.route) {

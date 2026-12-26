@@ -15,6 +15,7 @@
 
 #include "industry.h"
 #include "industry_sites.h"
+#include "map_plan.h"
 #include "world.h"
 
 #include <unordered_set>
@@ -437,10 +438,12 @@ void World::PlanIndustries()
 /** Look for a place at random. @return Number of the industry, or INVALID_ID. */
 uint32_t World::PlaceIndustry(IndustryKind kind, uint32_t tries, CompanyID founder)
 {
+	const MapPlan *plan = this->land->Plan(); // It knows where towns and ground suit an industry.
 	for (; tries > 0; tries--) {
 		const double x = this->RandomBelow(static_cast<uint32_t>(this->terrain.SizeX()));
 		const double z = this->RandomBelow(static_cast<uint32_t>(this->terrain.SizeZ()));
 		const double heading = this->RandomBelow(628) / 100.0;
+		if (plan != nullptr && !plan->SiteScore(kind, {x, z}).has_value()) continue;
 		if (CheckIndustrySite(*this, kind, {x, z}, WrapAngle(heading)).empty()) return this->OpenIndustry(kind, {x, z}, WrapAngle(heading), founder);
 	}
 	return INVALID_ID;

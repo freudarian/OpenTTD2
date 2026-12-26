@@ -107,6 +107,7 @@ World::World(uint32_t seed, GameMode mode, std::shared_ptr<const Land> new_land)
 		this->industries.push_back(std::move(industry));
 	}
 	this->industry_planner.wanted = static_cast<uint32_t>(this->industries.size()) << 16;
+	this->StartModels();
 }
 
 void World::ChangeLock(int x, int z, int change)
