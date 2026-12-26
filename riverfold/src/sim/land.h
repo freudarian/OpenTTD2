@@ -68,6 +68,9 @@ enum class BuildingKind : uint8_t {
 	RigPlatform,  ///< Stands in the sea.
 	Bank,
 	Headquarters, ///< Of a company. The height tells how far it has grown.
+	/* These stand on new maps from the start. */
+	Lighthouse,
+	Transmitter,  ///< Thin mast on a hill.
 	End
 };
 
