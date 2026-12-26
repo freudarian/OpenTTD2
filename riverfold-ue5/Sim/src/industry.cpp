@@ -1,0 +1,414 @@
+// Riverfold: kinds of industries, chains, and where they can stand.
+#include "rv/industry.h"
+#include "rv/tuning.h"
+
+namespace rv {
+
+/* ---------------------------------------------------------------- Kinds */
+
+/*
+ * Amounts: a mine makes 100 tonnes in a month, which three or four early trains carry over 5 km. Factories and users can
+ * work about four times as fast as one producer, so one of them serves a whole district. The product of a factory
+ * weighs less than its supplies but pays more for each unit.
+ */
+const WorksSpec &SpecOf(Works kind)
+{
+	using C = Cargo;
+	using P = PartKind;
+	constexpr auto MAKE = WorksClass::Producer;
+	constexpr auto WORK = WorksClass::Factory;
+	constexpr auto USE = WorksClass::User;
+	constexpr uint8_t M = 1, N = 2, S = 4, T = 8;
+	constexpr int64_t MILLION = 100000000;
+	static const WorksSpec specs[WORKS] = {
+		{"coal mine", MAKE, M | N, Siting::Hills, 55, 40, 10, 26 * MILLION, {{{}, {{C::Coal, 1}}, 100}}, {{P::Headframe, 1, 9, 9, 24}, {P::Hall, 1, 26, 14, 10}, {P::Heap, 2, 18, 18, 7}, {P::Belt, 1, 24, 3, 9}, {P::Shed, 2, 10, 7, 5}, {P::Chimney, 1, 4, 4, 26}}, 0},
+		{"iron ore mine", MAKE, M, Siting::Hills, 55, 45, 7, 26 * MILLION, {{{}, {{C::IronOre, 1}}, 90}}, {{P::Headframe, 1, 9, 9, 20}, {P::Hall, 1, 24, 16, 11}, {P::Heap, 2, 20, 16, 6}, {P::Crane, 1, 6, 6, 18}, {P::Shed, 2, 9, 7, 5}, {}}, 0},
+		{"quarry", MAKE, M | N, Siting::Hills, 60, 50, 5, 18 * MILLION, {{{}, {{C::Stone, 1}}, 110}}, {{P::Yard, 1, 44, 36, 0}, {P::Crane, 1, 6, 6, 16}, {P::Belt, 1, 26, 3, 8}, {P::Heap, 2, 14, 14, 6}, {P::Shed, 1, 10, 7, 5}, {}}, 0},
+		{"forest", MAKE, M | N, Siting::Woods, 70, 60, 8, 16 * MILLION, {{{}, {{C::Wood, 1}}, 80}}, {{P::Shed, 2, 12, 8, 5}, {P::Yard, 1, 24, 16, 0}, {P::Heap, 2, 12, 6, 3}, {P::Crane, 1, 5, 5, 9}, {}, {}}, 0},
+		{"farm", MAKE, M | N | S, Siting::Farmland, 42, 36, 11, 14 * MILLION, {{{}, {{C::Grain, 1}}, 60}, {{}, {{C::Animals, 1}}, 45}}, {{P::Barn, 2, 22, 12, 9}, {P::Office, 1, 12, 9, 7}, {P::Silo, 2, 6, 6, 13}, {P::Yard, 1, 18, 14, 0}, {P::Shed, 1, 10, 7, 4}, {}}, 18},
+		{"fishing ground", MAKE, M | N | S, Siting::Shore, 40, 26, 3, 14 * MILLION, {{{}, {{C::Fish, 1}}, 55}}, {{P::Shed, 3, 11, 8, 6}, {P::Yard, 1, 20, 12, 0}, {P::Crane, 1, 4, 4, 8}, {}, {}, {}}, 0},
+		{"oil field", MAKE, M | N | S, Siting::Wells, 55, 45, 5, 32 * MILLION, {{{}, {{C::Oil, 1}}, 110}}, {{P::Pump, 4, 9, 4, 8}, {P::Tank, 2, 12, 12, 9}, {P::Shed, 1, 10, 7, 5}, {}, {}, {}}, 0},
+
+		{"power station", USE, M | N, Siting::AwayFromHouses, 70, 50, 6, 20 * MILLION, {{{{C::Coal, 1}}, {}, 420}}, {{P::Hall, 1, 46, 24, 22}, {P::Chimney, 2, 6, 6, 60}, {P::Cooler, 1, 28, 28, 42}, {P::Heap, 1, 24, 18, 7}, {P::Belt, 1, 28, 3, 12}, {P::Office, 1, 14, 9, 8}}, 0},
+		{"steelworks", WORK, M, Siting::Flat, 80, 55, 4, 24 * MILLION, {{{{C::IronOre, 3}, {C::Coal, 2}}, {{C::Steel, 3}}, 110}}, {{P::Hall, 2, 52, 24, 18}, {P::Tower, 1, 14, 14, 36}, {P::Chimney, 2, 5, 5, 44}, {P::Heap, 2, 20, 14, 6}, {P::Crane, 1, 8, 8, 22}, {P::Office, 1, 14, 9, 8}}, 0},
+		{"sawmill", WORK, M, Siting::Flat, 48, 36, 5, 14 * MILLION, {{{{C::Wood, 4}}, {{C::Planks, 3}}, 85}}, {{P::Hall, 1, 32, 16, 9}, {P::Yard, 1, 24, 18, 0}, {P::Heap, 2, 12, 6, 3}, {P::Chimney, 1, 3, 3, 18}, {P::Shed, 1, 10, 7, 5}, {}}, 0},
+		{"mill", WORK, M | N | S, Siting::NearWater, 38, 28, 5, 13 * MILLION, {{{{C::Grain, 5}}, {{C::Food, 4}}, 55}}, {{P::Hall, 1, 26, 15, 17}, {P::Silo, 3, 7, 7, 18}, {P::Chimney, 1, 4, 4, 24}, {P::Shed, 1, 12, 8, 5}, {P::Yard, 1, 14, 10, 0}, {}}, 0},
+		{"food works", WORK, M | N | S, Siting::Flat, 50, 38, 5, 16 * MILLION, {{{{C::Animals, 5}}, {{C::Food, 2}}, 45}, {{{C::Fish, 4}}, {{C::Food, 3}}, 60}, {{{C::Fruit, 5}}, {{C::Food, 4}}, 60}}, {{P::Hall, 2, 34, 18, 10}, {P::Chimney, 1, 4, 4, 22}, {P::Tank, 1, 8, 8, 10}, {P::Office, 1, 12, 9, 7}, {P::Yard, 1, 18, 14, 0}, {}}, 0},
+		{"refinery", WORK, M | N | S, Siting::NearWater, 85, 60, 3, 30 * MILLION, {{{{C::Oil, 10}}, {{C::Fuel, 6}, {C::Chemicals, 3}}, 42}}, {{P::Tower, 3, 7, 7, 34}, {P::Tank, 4, 18, 18, 12}, {P::Chimney, 1, 4, 4, 48}, {P::Hall, 1, 26, 14, 9}, {P::Office, 1, 14, 9, 8}, {}}, 0},
+		{"factory", WORK, M, Siting::Flat, 65, 45, 5, 22 * MILLION, {{{{C::Steel, 2}}, {{C::Goods, 3}}, 110}, {{{C::Planks, 2}}, {{C::Goods, 3}}, 90}, {{{C::Chemicals, 2}}, {{C::Goods, 3}}, 80}}, {{P::Hall, 2, 44, 24, 13}, {P::Chimney, 2, 4, 4, 32}, {P::Office, 1, 18, 10, 11}, {P::Yard, 1, 22, 16, 0}, {P::Crane, 1, 6, 6, 12}, {}}, 0},
+		{"building yard", USE, M | N, Siting::Flat, 48, 38, 3, 12 * MILLION, {{{{C::Planks, 1}}, {}, 160}, {{{C::Stone, 1}}, {}, 300}, {{{C::Steel, 1}}, {}, 160}}, {{P::Yard, 1, 34, 24, 0}, {P::Crane, 1, 7, 7, 26}, {P::Shed, 2, 14, 9, 6}, {P::Heap, 2, 10, 10, 4}, {P::Office, 1, 10, 8, 6}, {}}, 0},
+		{"export port", USE, M | N | S, Siting::Shore, 75, 38, 2, 28 * MILLION, {{{{C::Goods, 1}}, {}, 260}, {{{C::Grain, 1}}, {}, 260}, {{{C::Steel, 1}}, {}, 200}, {{{C::Chemicals, 1}}, {}, 200}}, {{P::Crane, 2, 10, 10, 30}, {P::Hall, 1, 40, 18, 11}, {P::Yard, 1, 36, 20, 0}, {P::Silo, 2, 8, 8, 20}, {P::Office, 1, 12, 9, 9}, {}}, 0},
+		{"bank", USE, M | N | S, Siting::InTown, 13, 11, 3, 12 * MILLION, {{{{C::Valuables, 1}}, {}, 60}, {{}, {{C::Valuables, 1}}, 9}, {{{C::Gold, 1}}, {}, 80}, {{{C::Gems, 1}}, {}, 80}}, {{P::Office, 1, 20, 16, 16}, {}, {}, {}, {}, {}}, 0},
+
+		{"paper works", WORK, N, Siting::NearWater, 60, 42, 5, 20 * MILLION, {{{{C::Wood, 4}}, {{C::Paper, 3}}, 85}}, {{P::Hall, 2, 40, 18, 12}, {P::Chimney, 1, 5, 5, 36}, {P::Tank, 2, 9, 9, 9}, {P::Heap, 2, 14, 7, 4}, {P::Office, 1, 12, 9, 7}, {}}, 0},
+		{"printing works", WORK, N, Siting::Flat, 42, 32, 4, 17 * MILLION, {{{{C::Paper, 2}}, {{C::Goods, 3}}, 110}, {{{C::Chemicals, 2}}, {{C::Goods, 3}}, 80}}, {{P::Hall, 1, 38, 20, 11}, {P::Office, 1, 18, 10, 13}, {P::Chimney, 1, 4, 4, 20}, {P::Yard, 1, 14, 12, 0}, {}, {}}, 0},
+		{"gold mine", MAKE, N, Siting::Hills, 42, 34, 3, 30 * MILLION, {{{}, {{C::Gold, 1}}, 26}}, {{P::Headframe, 1, 8, 8, 17}, {P::Hall, 1, 18, 12, 8}, {P::Heap, 1, 14, 12, 5}, {P::Pond, 1, 14, 10, 0}, {P::Shed, 1, 9, 6, 4}, {}}, 0},
+
+		{"fruit farm", MAKE, S, Siting::Farmland, 40, 34, 7, 14 * MILLION, {{{}, {{C::Fruit, 1}}, 75}}, {{P::Shed, 2, 16, 10, 6}, {P::Office, 1, 12, 9, 6}, {P::Yard, 1, 16, 12, 0}, {P::Tank, 1, 5, 5, 7}, {}, {}}, 16},
+		{"copper ore mine", MAKE, S, Siting::Hills, 55, 42, 7, 26 * MILLION, {{{}, {{C::CopperOre, 1}}, 90}}, {{P::Headframe, 1, 9, 9, 20}, {P::Hall, 1, 24, 14, 10}, {P::Heap, 2, 18, 15, 6}, {P::Belt, 1, 22, 3, 8}, {P::Shed, 1, 9, 7, 5}, {}}, 0},
+		{"copper smelter", WORK, S, Siting::Flat, 60, 42, 4, 21 * MILLION, {{{{C::CopperOre, 4}}, {{C::Copper, 3}}, 85}}, {{P::Hall, 1, 42, 22, 15}, {P::Chimney, 2, 5, 5, 46}, {P::Heap, 2, 15, 12, 5}, {P::Office, 1, 12, 9, 7}, {}, {}}, 0},
+		{"rubber farm", MAKE, S, Siting::Woods, 55, 45, 5, 16 * MILLION, {{{}, {{C::Rubber, 1}}, 70}}, {{P::Shed, 3, 15, 9, 6}, {P::Tank, 1, 6, 6, 6}, {P::Yard, 1, 16, 12, 0}, {}, {}, {}}, 0},
+		{"gem mine", MAKE, S, Siting::Hills, 42, 34, 3, 32 * MILLION, {{{}, {{C::Gems, 1}}, 22}}, {{P::Headframe, 1, 8, 8, 16}, {P::Hall, 1, 18, 12, 8}, {P::Pond, 1, 16, 11, 0}, {P::Heap, 1, 13, 12, 5}, {P::Tower, 1, 5, 5, 11}, {}}, 0},
+		{"spring", MAKE, S, Siting::NearWater, 26, 22, 5, 9 * MILLION, {{{}, {{C::Water, 1}}, 120}}, {{P::Pump, 2, 6, 5, 6}, {P::Tank, 1, 10, 10, 7}, {P::Shed, 1, 9, 7, 4}, {}, {}, {}}, 0},
+		{"water tower", USE, S, Siting::InTown, 12, 12, 4, 6 * MILLION, {{{{C::Water, 1}}, {}, 420}}, {{P::Tower, 1, 11, 11, 24}, {}, {}, {}, {}, {}}, 0},
+		{"lumber works", MAKE, S, Siting::Woods, 42, 34, 4, 13 * MILLION, {{{}, {{C::Planks, 1}}, 60}}, {{P::Hall, 1, 28, 14, 8}, {P::Yard, 1, 20, 14, 0}, {P::Heap, 2, 12, 6, 3}, {P::Chimney, 1, 3, 3, 14}, {}, {}}, 0},
+		{"workshop", WORK, S, Siting::Flat, 55, 40, 5, 20 * MILLION, {{{{C::Copper, 2}}, {{C::Goods, 3}}, 100}, {{{C::Rubber, 2}}, {{C::Goods, 3}}, 90}, {{{C::Planks, 2}}, {{C::Goods, 3}}, 80}}, {{P::Hall, 2, 34, 20, 11}, {P::Chimney, 1, 4, 4, 26}, {P::Office, 1, 14, 9, 9}, {P::Yard, 1, 18, 13, 0}, {}, {}}, 0},
+
+		{"button hill", MAKE, T, Siting::Hills, 45, 36, 8, 18 * MILLION, {{{}, {{C::Buttons, 1}}, 95}}, {{P::Headframe, 1, 9, 9, 15}, {P::Heap, 3, 14, 13, 7}, {P::Shed, 2, 9, 7, 6}, {P::Belt, 1, 20, 3, 8}, {}, {}}, 0},
+		{"yarn meadow", MAKE, T, Siting::Farmland, 42, 36, 8, 15 * MILLION, {{{}, {{C::Yarn, 1}}, 95}}, {{P::Barn, 2, 18, 11, 9}, {P::Heap, 2, 9, 9, 7}, {P::Windmill, 1, 8, 8, 16}, {}, {}, {}}, 12},
+		{"paint spring", MAKE, T, Siting::Flat, 38, 32, 6, 16 * MILLION, {{{}, {{C::Paint, 1}}, 85}}, {{P::Pond, 3, 12, 11, 0}, {P::Pump, 2, 6, 5, 7}, {P::Tank, 2, 8, 8, 8}, {}, {}, {}}, 0},
+		{"moonberry grove", MAKE, T, Siting::Woods, 48, 42, 7, 14 * MILLION, {{{}, {{C::Moonberries, 1}}, 80}}, {{P::Shed, 2, 11, 8, 7}, {P::Tower, 1, 6, 6, 14}, {P::Yard, 1, 14, 12, 0}, {}, {}, {}}, 0},
+		{"kite works", WORK, T, Siting::Flat, 48, 36, 5, 18 * MILLION, {{{{C::Yarn, 2}, {C::Paint, 1}}, {{C::Kites, 3}}, 120}}, {{P::Hall, 1, 32, 18, 12}, {P::Tower, 1, 8, 8, 24}, {P::Windmill, 1, 7, 7, 18}, {P::Yard, 1, 18, 14, 0}, {}, {}}, 0},
+		{"plush works", WORK, T, Siting::Flat, 48, 38, 5, 18 * MILLION, {{{{C::Yarn, 2}, {C::Buttons, 1}}, {{C::Plush, 2}}, 130}}, {{P::Hall, 2, 28, 17, 13}, {P::Chimney, 1, 5, 5, 22}, {P::Office, 1, 12, 10, 10}, {}, {}, {}}, 0},
+		{"jam kitchen", WORK, T, Siting::NearWater, 38, 30, 5, 15 * MILLION, {{{{C::Moonberries, 5}}, {{C::Jam, 4}}, 65}}, {{P::Hall, 1, 26, 16, 11}, {P::Tank, 2, 9, 9, 12}, {P::Chimney, 2, 4, 4, 17}, {}, {}, {}}, 0},
+		{"breeze tower", USE, T, Siting::Hills, 28, 28, 4, 12 * MILLION, {{{{C::Kites, 1}}, {}, 340}}, {{P::Windmill, 1, 14, 14, 38}, {P::Yard, 1, 18, 14, 0}, {P::Shed, 1, 9, 7, 6}, {}, {}, {}}, 0},
+	};
+	return specs[std::min(int(kind), WORKS - 1)];
+}
+
+bool LivesIn(Works kind, Climate climate) { return SpecOf(kind).climates >> int(climate) & 1; }
+
+const Slots &SlotsOf(Works kind)
+{
+	static const std::vector<Slots> all = [] {
+		std::vector<Slots> out(WORKS);
+		for (int k = 0; k < WORKS; k++) for (const Recipe &r : SpecOf(Works(k)).recipes) {
+			for (Recipe::Flow f : r.in) if (f.amount && out[k].In(f.kind) < 0) out[k].in.push_back(f.kind);
+			for (Recipe::Flow f : r.out) if (f.amount && out[k].Out(f.kind) < 0) out[k].out.push_back(f.kind);
+		}
+		return out;
+	}();
+	return all[std::min(int(kind), WORKS - 1)];
+}
+
+static int32_t InStock(int32_t in_a_month, int32_t one_round) { return std::max({in_a_month * tune::STOCK_DAYS / 30, one_round * 4, 20}); }
+
+int32_t MostIn(Works kind, int slot)
+{
+	int32_t month = 0, once = 0;
+	for (const Recipe &r : SpecOf(kind).recipes) for (Recipe::Flow f : r.in) if (f.amount && f.kind == SlotsOf(kind).in[slot]) { month += f.amount * r.rounds; once = std::max(once, f.amount); }
+	return InStock(month, once);
+}
+
+int32_t MostOut(Works kind, int slot)
+{
+	int32_t month = 0, once = 0;
+	for (const Recipe &r : SpecOf(kind).recipes) for (Recipe::Flow f : r.out) if (f.amount && f.kind == SlotsOf(kind).out[slot]) { month += f.amount * r.rounds; once = std::max(once, f.amount); }
+	return InStock(month, once);
+}
+
+/* ---------------------------------------------------------------- Chains */
+
+std::vector<Works> MakersOf(Cargo kind, Climate climate)
+{
+	std::vector<Works> out;
+	for (int k = 0; k < WORKS; k++) if (LivesIn(Works(k), climate) && SlotsOf(Works(k)).Out(kind) >= 0) out.push_back(Works(k));
+	return out;
+}
+
+std::vector<Works> TakersOf(Cargo kind, Climate climate)
+{
+	std::vector<Works> out;
+	for (int k = 0; k < WORKS; k++) if (LivesIn(Works(k), climate) && SlotsOf(Works(k)).In(kind) >= 0) out.push_back(Works(k));
+	return out;
+}
+
+bool TownTakes(Cargo kind)
+{
+	switch (kind) {
+		case Cargo::People: case Cargo::Mail: case Cargo::Food: case Cargo::Goods: case Cargo::Fuel: case Cargo::Kites: case Cargo::Plush: case Cargo::Jam: return true;
+		default: return false;
+	}
+}
+
+std::vector<Cargo> NeedsOf(Works kind, Climate climate)
+{
+	std::vector<Cargo> out;
+	for (Cargo c : SlotsOf(kind).in) if (!MakersOf(c, climate).empty()) out.push_back(c);
+	return out;
+}
+
+std::vector<Works> ChainOf(Works kind, Climate climate)
+{
+	std::vector<bool> in(WORKS, false);
+	std::vector<Works> todo{kind};
+	in[int(kind)] = true;
+	/* Up to everything that supplies it, and down to everything that uses its products. Not up again from there. */
+	for (bool up : {true, false}) {
+		std::vector<Works> from{kind};
+		while (!from.empty()) {
+			Works at = from.back();
+			from.pop_back();
+			const Slots &slots = SlotsOf(at);
+			for (Cargo c : up ? slots.in : slots.out) for (Works w : up ? MakersOf(c, climate) : TakersOf(c, climate)) {
+				if (in[int(w)]) continue;
+				in[int(w)] = true;
+				todo.push_back(w);
+				from.push_back(w);
+			}
+		}
+	}
+	std::stable_sort(todo.begin(), todo.end(), [](Works a, Works b) { return SpecOf(a).type != SpecOf(b).type ? SpecOf(a).type < SpecOf(b).type : a < b; });
+	return todo;
+}
+
+/* ---------------------------------------------------------------- History */
+
+Industry::Month Industry::Sum(int months) const
+{
+	Month sum;
+	for (size_t n = this->past.size() - std::min(this->past.size(), size_t(std::max(months, 0))); n < this->past.size(); n++) {
+		const Month &m = this->past[n];
+		for (int i = 0; i < INS; i++) { sum.got[i] += m.got[i]; sum.used[i] += m.used[i]; }
+		for (int i = 0; i < OUTS; i++) { sum.could[i] += m.could[i]; sum.made[i] += m.made[i]; sum.taken[i] += m.taken[i]; }
+	}
+	return sum;
+}
+
+int Industry::Carried(int months) const
+{
+	Month sum = this->Sum(months);
+	int64_t could = 0, taken = 0;
+	for (int i = 0; i < OUTS; i++) { could += sum.could[i]; taken += std::min(sum.taken[i], sum.could[i]); }
+	return could ? int(taken * 100 / could) : 0;
+}
+
+/* ---------------------------------------------------------------- Places */
+
+static Vec2 Turned(Vec2 p, double turn) { double c = Cos(turn), s = Sin(turn); return {p.x * c - p.y * s, p.x * s + p.y * c}; }
+
+double Site::Distance(Vec2 p) const
+{
+	const WorksSpec &spec = SpecOf(this->kind);
+	Vec2 q = Turned(p - this->Middle(), -this->turn);
+	return Vec2{std::max(std::abs(q.x) - spec.half_width, 0.0), std::max(std::abs(q.y) - spec.half_depth, 0.0)}.Length();
+}
+
+/** Whether two rectangles that are turned come closer than some metres. */
+static bool Touch(Vec2 a, Vec2 half_a, double turn_a, Vec2 b, Vec2 half_b, double turn_b, double room)
+{
+	half_a = half_a + Vec2{room, room};
+	for (double turn : {turn_a, turn_b}) for (int k = 0; k < 2; k++) {
+		Vec2 axis = Turned(k ? Vec2{0, 1} : Vec2{1, 0}, turn);
+		auto reach = [&](Vec2 half, double t) { return half.x * std::abs(axis.Dot(Turned({1, 0}, t))) + half.y * std::abs(axis.Dot(Turned({0, 1}, t))); };
+		if (std::abs((b - a).Dot(axis)) > reach(half_a, turn_a) + reach(half_b, turn_b)) return false;
+	}
+	return true;
+}
+
+static std::string Capital(std::string text) { if (!text.empty() && text[0] >= 'a' && text[0] <= 'z') text[0] = char(text[0] - 32); return text; }
+static std::string An(const char *name) { return std::string(std::string("aeiou").find(name[0]) != std::string::npos ? "an " : "a ") + name; }
+
+SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const Area &area, Works kind, int32_t x, int32_t y, uint32_t seed)
+{
+	SitePlan plan;
+	const WorksSpec &spec = SpecOf(kind);
+	plan.cost = spec.price;
+	Site &site = plan.site;
+	site.kind = kind; site.x = x; site.y = y; site.seed = seed;
+	Vec2 p = site.Middle(), half{double(spec.half_width), double(spec.half_depth)};
+	double round = half.Length();
+	auto fail = [&](Vec2 at, const std::string &why) { plan.problem = why; plan.where = {at.x, at.y, place.land.Height(at.x, at.y)}; return plan; };
+	const std::string name = Capital(An(spec.name));
+
+	/* The cheap questions first, because new maps ask them for thousands of places. */
+	if (p.x - round < area.x0 + 8 || p.y - round < area.y0 + 8 || p.x + round > area.x1 - 8 || p.y + round > area.y1 - 8) return plan.problem = "This is too close to the edge of the map.", plan;
+	double middle = place.land.Height(p.x, p.y);
+	if (middle < 1.8) return fail(p, name + " needs dry ground.");
+
+	const TownSpot *town = nullptr;
+	double town_far = 1e18;
+	for (const TownSpot &t : place.towns) { double d = (t.centre - p).Length() - t.radius; if (d < town_far) { town_far = d; town = &t; } }
+	auto around = [&](double reach, double &low, double &high) {
+		low = 1e9; high = -1e9;
+		for (int k = 0; k < 12; k++) { Vec2 q = p + Vec2{Cos(k * PI / 6), Sin(k * PI / 6)} * (k % 2 ? reach : reach * 0.6); double h = place.land.Height(q.x, q.y); low = std::min(low, h); high = std::max(high, h); }
+	};
+	double low, high;
+	Cover cover = place.land.CoverAt(p.x, p.y, middle);
+	switch (spec.siting) {
+		case Siting::Hills:
+			around(500, low, high);
+			if (high - std::max(low, 0.0) < 16) return fail(p, name + " needs hills, and this land is too flat.");
+			break;
+		case Siting::Farmland:
+			if (cover.farm < 0.5) return fail(p, name + " needs good open farmland.");
+			break;
+		case Siting::Woods:
+			if (cover.forest < 0.5) return fail(p, name + " needs woods around it.");
+			break;
+		case Siting::Shore:
+			around(round + 45, low, high);
+			if (low > 0) return fail(p, name + " must stand beside the water.");
+			break;
+		case Siting::Wells: {
+			double edge = std::min({p.x - area.x0, p.y - area.y0, area.x1 - p.x, area.y1 - p.y}), size = std::min(area.x1 - area.x0, area.y1 - area.y0);
+			around(500, low, high);
+			if (edge > size * 0.16 && low > 0) return fail(p, "Oil lies only near the edge of the map or near the water.");
+			break;
+		}
+		case Siting::NearWater:
+			around(420, low, high);
+			if (low > 0) return fail(p, name + " needs water within 400 m.");
+			break;
+		case Siting::InTown:
+			if (!town || town_far > 0) return fail(p, name + " belongs inside a town.");
+			if (kind == Works::Bank && town->people < 1000) return fail(p, town->name + " is too small for a bank. It needs 1,000 people.");
+			break;
+		case Siting::Flat: case Siting::AwayFromHouses: break;
+	}
+	if (spec.siting == Siting::AwayFromHouses && town_far < 250) return fail(p, name + " must be 250 m away from " + town->name + ".");
+	if (spec.siting != Siting::InTown && town_far < 0) return fail(p, name + " cannot stand inside a town.");
+
+	/* Others. Similar ones keep some distance, but less on a small map. */
+	double apart = std::min(1200.0, std::min(area.x1 - area.x0, area.y1 - area.y0) * 0.12);
+	if (spec.siting == Siting::InTown) apart = 350;
+	for (const SitePtr &s : sites) if (s->kind == kind && (s->Middle() - p).Length() < apart) return fail(s->Middle(), "Another " + std::string(spec.name) + " is too close.");
+
+	/* The land: turn the long side along the slope. */
+	double dx = place.land.Height(p.x + half.x, p.y) - place.land.Height(p.x - half.x, p.y), dy = place.land.Height(p.x, p.y + half.x) - place.land.Height(p.x, p.y - half.x);
+	site.turn = dx * dx + dy * dy > 0.25 ? Atan2(dx, -dy) : Hash01(int32_t(seed), 1, 31) * PI;
+	if (spec.siting == Siting::InTown) {
+		/* Beside a street, with the front towards it. */
+		Hit road = place.net.Nearest(p, 60, Kind::Road);
+		if (road.edge == 0) return fail(p, name + " needs a street.");
+		Vec2 way = place.net.GetEdge(road.edge)->path.Direction(road.s);
+		site.turn = Atan2(way.y, way.x);
+	}
+	low = 1e9; high = -1e9;
+	for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
+		Vec2 q = p + Turned({half.x * i / 2, half.y * j / 2}, site.turn);
+		double h = place.land.Height(q.x, q.y);
+		if (h < 1.2) return fail(q, "A part of the site is under water.");
+		low = std::min(low, h); high = std::max(high, h);
+	}
+	double steep = (high - low) / (2 * round), limit = spec.siting == Siting::Hills ? 0.16 : spec.siting == Siting::Woods ? 0.14 : 0.08;
+	if (steep > limit) { char text[96]; std::snprintf(text, sizeof text, "The land is too steep here: %d%%. At most %d%% is possible.", int(steep * 100 + 0.99), int(limit * 100)); return fail(p, text); }
+
+	/* What stands there. */
+	for (const SitePtr &s : sites) {
+		const WorksSpec &other = SpecOf(s->kind);
+		if ((s->Middle() - p).Length() < round + Vec2{double(other.half_width), double(other.half_depth)}.Length() + 25 && Touch(p, half, site.turn, s->Middle(), {double(other.half_width), double(other.half_depth)}, s->turn, 20)) return fail(s->Middle(), "Another industry is in the way.");
+	}
+	double houses = spec.siting == Siting::AwayFromHouses ? 180 : 3;
+	for (const House &h : place.houses) {
+		if (std::abs(h.p.x - p.x) > round + houses + 12 || std::abs(h.p.y - p.y) > round + houses + 12) continue;
+		if (site.Distance(h.p.XY()) < houses + 8) return fail(h.p.XY(), spec.siting == Siting::AwayFromHouses ? name + " must not stand next to houses." : "A house is in the way.");
+	}
+	for (uint32_t id : place.net.Near(p.x - round - 10, p.y - round - 10, p.x + round + 10, p.y + round + 10)) {
+		const Edge &e = *place.net.GetEdge(id);
+		double free = (e.kind == Kind::Road ? ROAD_HALF + PAVEMENT : 2.5) + 1;
+		for (Vec2 q : e.line) if (site.Distance(q) < free) return fail(q, e.kind == Kind::Road ? "A road is in the way." : "A track is in the way.");
+	}
+
+	/* Buildings, yards and chimneys: large ones first, each in a free place that is flat enough. */
+	int32_t number = 0;
+	for (const PartSpec &part : spec.parts) for (int n = 0; n < part.count; n++) {
+		bool done = false;
+		for (int attempt = 0; attempt < 40 && !done; attempt++) {
+			number++;
+			Vec2 size{double(part.width), double(part.depth)};
+			bool across = Hash01(number, 2, seed) < 0.3 && spec.siting != Siting::InTown;
+			if (across) std::swap(size.x, size.y);
+			Vec2 room{half.x - size.x / 2 - 2, half.y - size.y / 2 - 2};
+			if (room.x < 0 || room.y < 0) { if (spec.siting != Siting::InTown) continue; room = {std::max(room.x, 0.0), std::max(room.y, 0.0)}; }
+			/* From the middle outwards, so that it looks like one place. */
+			double wide = 0.35 + 0.65 * std::min(1.0, attempt / 12.0);
+			Vec2 local{(Hash01(number, 3, seed) * 2 - 1) * room.x * wide, (Hash01(number, 4, seed) * 2 - 1) * room.y * wide};
+			Vec2 at = p + Turned(local, site.turn);
+			bool free = true;
+			for (const Site::Part &o : site.parts) {
+				/* A chimney may stand close to a hall. */
+				double gap = part.kind == PartKind::Chimney || part.kind == PartKind::Silo || part.kind == PartKind::Belt ? 1.5 : 4;
+				free &= !Touch(at, size * 0.5, site.turn, o.p.XY(), {o.width / 2, o.depth / 2}, site.turn + (o.turn - site.turn), gap);
+			}
+			if (!free) continue;
+			double sum = 0, lowest = 1e9, highest = -1e9;
+			for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { Vec2 q = at + Turned({size.x * i / 2, size.y * j / 2}, site.turn); double h = place.land.Height(q.x, q.y); sum += h; lowest = std::min(lowest, h); highest = std::max(highest, h); }
+			if (highest - lowest > 5) continue;
+			double height = part.height * (0.9 + 0.2 * Hash01(number, 5, seed));
+			site.parts.push_back({part.kind, {at.x, at.y, sum / 9}, across ? site.turn + PI / 2 : site.turn, double(part.width), double(part.depth), height});
+			done = true;
+		}
+		if (!done && n == 0) return fail(p, "There is no room for all buildings here. Try a flatter place.");
+	}
+	plan.ok = true;
+	return plan;
+}
+
+std::vector<Corridor> PadsOf(const Site &site)
+{
+	std::vector<Corridor> out;
+	for (const Site::Part &part : site.parts) {
+		Corridor c;
+		/* A line along the longer side. */
+		bool deep = part.depth > part.width;
+		double length = std::max(part.width, part.depth) + 1, wide = std::min(part.width, part.depth);
+		Vec2 way = Turned(deep ? Vec2{0, 1} : Vec2{1, 0}, part.turn);
+		int count = std::max(2, int(std::ceil(length / 2)) + 1);
+		for (int i = 0; i < count; i++) { Vec2 q = part.p.XY() + way * (length * (double(i) / (count - 1) - 0.5)); c.line.push_back({q.x, q.y, part.p.z}); }
+		c.bridge.assign(c.line.size(), 0);
+		c.half_width = wide / 2 + 1;
+		c.drop = 0;
+		out.push_back(std::move(c));
+	}
+	return out;
+}
+
+/* ---------------------------------------------------------------- Fields */
+
+std::vector<Field> FieldsOf(const Site &site, const Terrain &land, const Network &net, const std::vector<House> &houses)
+{
+	const WorksSpec &spec = SpecOf(site.kind);
+	std::vector<Field> out;
+	constexpr double WIDE = 92, DEEP = 68, HEDGE = 3;
+	/* Places in a grid around the site, the nearest first. */
+	struct Spot { double far; int i, j; };
+	std::vector<Spot> spots;
+	for (int j = -4; j <= 4; j++) for (int i = -4; i <= 4; i++) spots.push_back({(Vec2{i * WIDE, j * DEEP}).Length() + 40 * Hash01(i, j, site.seed + 1), i, j});
+	std::sort(spots.begin(), spots.end(), [](const Spot &a, const Spot &b) { return a.far != b.far ? a.far < b.far : a.j != b.j ? a.j < b.j : a.i < b.i; });
+	for (const Spot &s : spots) {
+		if (int(out.size()) >= spec.fields) break;
+		Field f;
+		f.seed = Hash(s.i, s.j, site.seed);
+		bool ok = true;
+		Vec2 middle{s.i * WIDE, s.j * DEEP};
+		for (int k = 0; k < 4; k++) {
+			/* Neighbours share their corners, so hedges meet although nothing is straight. */
+			int ci = s.i + (k == 1 || k == 2), cj = s.j + (k >= 2);
+			Vec2 corner{(ci - 0.5) * WIDE + 22 * (Hash01(ci, cj, site.seed + 2) - 0.5), (cj - 0.5) * DEEP + 18 * (Hash01(ci, cj, site.seed + 3) - 0.5)};
+			corner = corner + (middle - corner).Unit() * HEDGE;
+			f.corner[k] = site.Middle() + Turned(corner, site.turn);
+		}
+		double low = 1e9, high = -1e9;
+		for (int j = 0; j <= 3 && ok; j++) for (int i = 0; i <= 3; i++) {
+			Vec2 a = f.corner[0] + (f.corner[1] - f.corner[0]) * (i / 3.0), b = f.corner[3] + (f.corner[2] - f.corner[3]) * (i / 3.0), q = a + (b - a) * (j / 3.0);
+			double h = land.Height(q.x, q.y);
+			low = std::min(low, h); high = std::max(high, h);
+			if (h < 2.2 || site.Distance(q) < 4 || std::abs(q.x) > REGION_HALF - 10 || std::abs(q.y) > REGION_HALF - 10) { ok = false; break; }
+			if (land.CoverAt(q.x, q.y, h).forest > 0.6) { ok = false; break; }
+		}
+		if (!ok || high - low > 9) continue;
+		auto inside = [&](Vec2 q, double room) { for (int k = 0; k < 4; k++) { Vec2 a = f.corner[k], b = f.corner[(k + 1) % 4]; if ((b - a).Unit().Cross(q - a) < -room) return false; } return true; };
+		Vec2 lo = f.corner[0], hi = lo;
+		for (Vec2 c : f.corner) { lo = {std::min(lo.x, c.x), std::min(lo.y, c.y)}; hi = {std::max(hi.x, c.x), std::max(hi.y, c.y)}; }
+		for (uint32_t id : net.Near(lo.x - 8, lo.y - 8, hi.x + 8, hi.y + 8)) { const Edge &e = *net.GetEdge(id); for (Vec2 q : e.line) if (inside(q, e.kind == Kind::Road ? 7 : 5)) { ok = false; break; } }
+		for (const House &h : houses) if (h.p.x > lo.x - 12 && h.p.x < hi.x + 12 && h.p.y > lo.y - 12 && h.p.y < hi.y + 12 && inside(h.p.XY(), 9)) { ok = false; break; }
+		if (ok) out.push_back(f);
+	}
+	return out;
+}
+
+FieldLook LookOf(const Field &field, int day, int year)
+{
+	/* Each field has its own crop in each year, and rests now and then. */
+	uint32_t crop = Hash(int32_t(field.seed), year, 5) % 7;
+	if (crop == 0) return FieldLook::Meadow;
+	int late = int(field.seed % 25) + (crop > 3 ? 20 : 0);
+	if (day < 70 + late) return crop % 2 ? FieldLook::Ploughed : FieldLook::Green; // Winter grain is green early.
+	if (day < 175 + late) return FieldLook::Green;
+	if (day < 215 + late) return FieldLook::Ripe;
+	if (day < 280 + late) return FieldLook::Harvested;
+	return FieldLook::Ploughed;
+}
+
+} // namespace rv
