@@ -43,7 +43,7 @@ public:
 	void ShowTrains(const World &world, const std::map<TrainID, Train> &trains);
 
 	/** Move the buses and trucks. The places may lie between two simulation steps. */
-	void ShowRoadVehicles(const World &world, const std::map<TrainID, RoadVehiclePose> &vehicles);
+	void ShowRoadVehicles(const World &world, const std::map<TrainID, std::vector<RoadVehiclePose>> &vehicles);
 
 	/** Show a planned track, or hide it with nullptr. */
 	void ShowPlan(const World &world, const TrackPlan *plan);
@@ -100,7 +100,7 @@ private:
 	};
 	/** A bus or truck. The meshes are shared. */
 	struct RoadVehicleView {
-		std::pair<VehicleKind, uint8_t> model;
+		std::tuple<VehicleKind, uint8_t, uint8_t> model; ///< With the number of the part, for a long tram.
 		wi::ecs::Entity parts[3]{}; ///< Paint, metal and load.
 	};
 	struct CrossingView {
@@ -146,8 +146,8 @@ private:
 	std::multimap<SignalID, SignalView> signals;
 	wi::ecs::Entity lamp_meshes[2]{};
 	wi::ecs::Entity barrier_mesh = wi::ecs::INVALID_ENTITY;
-	std::map<TrainID, RoadVehicleView> road_vehicles;
-	std::map<std::pair<VehicleKind, uint8_t>, std::array<wi::ecs::Entity, 3>> road_models;
+	std::map<std::pair<TrainID, uint8_t>, RoadVehicleView> road_vehicles;
+	std::map<std::tuple<VehicleKind, uint8_t, uint8_t>, std::array<wi::ecs::Entity, 3>> road_models;
 	std::vector<LevelCrossing> shown_crossings;
 	std::vector<CrossingView> crossings;
 	struct VisitorView {

@@ -506,7 +506,7 @@ bool World::Blocked(const Edit &edit, bool forward) const
 
 CommandResult World::Execute(const Command &command, CompanyID company)
 {
-	if (!this->HasCompany(company) && !std::holds_alternative<FoundCompany>(command)) return {"This company does not exist."};
+	if (!this->HasCompany(company) && !std::holds_alternative<FoundCompany>(command) && !std::holds_alternative<CloseCompany>(command)) return {"This company does not exist."};
 	return std::visit([this, company](const auto &c) { return this->Run(c, company); }, command);
 }
 
@@ -690,7 +690,7 @@ CommandResult World::Run(const BuildSignals &command, CompanyID company)
 		id = old != INVALID_ID ? old : this->next_id++;
 		if (edit.added_signals.contains(id)) return {};
 		if (old != INVALID_ID) edit.removed_signals.emplace(old, this->signals.at(old));
-		edit.added_signals.emplace(id, Signal{company, on, at, command.type, faces});
+		edit.added_signals.emplace(id, Signal{company, on, at, command.type, command.semaphore, faces});
 		count++;
 		return {};
 	};

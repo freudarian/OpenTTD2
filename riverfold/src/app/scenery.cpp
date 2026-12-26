@@ -790,7 +790,7 @@ void WorldView::UpdateCrossings(const World &world)
 	}
 }
 
-void WorldView::ShowRoadVehicles(const World &world, const std::map<TrainID, RoadVehiclePose> &shown)
+void WorldView::ShowRoadVehicles(const World &world, const std::map<TrainID, std::vector<RoadVehiclePose>> &shown)
 {
 	Scene &scene = GetScene();
 	auto remove = [&scene](RoadVehicleView &v) {
@@ -800,24 +800,25 @@ void WorldView::ShowRoadVehicles(const World &world, const std::map<TrainID, Roa
 		}
 	};
 	for (auto it = this->road_vehicles.begin(); it != this->road_vehicles.end();) {
-		if (shown.contains(it->first)) {
+		if (auto still = shown.find(it->first.first); still != shown.end() && it->first.second < still->second.size()) {
 			++it;
 			continue;
 		}
 		remove(it->second);
 		it = this->road_vehicles.erase(it);
 	}
-	for (const auto &[id, pose] : shown) {
+	for (const auto &[id, poses] : shown) for (size_t part = 0; part < poses.size(); part++) {
+		const RoadVehiclePose &pose = poses[part];
 		const RoadVehicle &vehicle = world.RoadVehicles().at(id);
-		const std::pair<VehicleKind, uint8_t> key{vehicle.vehicles[0].kind, world.ColourOf(vehicle)};
-		auto [it, is_new] = this->road_vehicles.try_emplace(id);
+		const std::tuple<VehicleKind, uint8_t, uint8_t> key{vehicle.vehicles[0].kind, world.ColourOf(vehicle), static_cast<uint8_t>(part)};
+		auto [it, is_new] = this->road_vehicles.try_emplace({id, static_cast<uint8_t>(part)});
 		RoadVehicleView &v = it->second;
 		if (is_new || v.model != key) {
 			remove(v);
 			v.model = key;
 			auto [model, missing_model] = this->road_models.try_emplace(key);
 			if (missing_model) {
-				const VehicleMeshes meshes = BuildRoadVehicleBody(key.first, key.second);
+				const VehicleMeshes meshes = BuildRoadVehicleBody(std::get<0>(key), std::get<1>(key), std::get<2>(key));
 				model->second = {this->CreateMesh(meshes.paint, Surface::Paint), this->CreateMesh(meshes.metal, Surface::Steel), meshes.load.IsEmpty() ? INVALID_ENTITY : this->CreateMesh(meshes.load, Surface::Matte)};
 			}
 			for (int i = 0; i < 3; i++) if (model->second[i] != INVALID_ENTITY) v.parts[i] = this->CreateObject(model->second[i], Frame{});

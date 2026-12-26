@@ -87,14 +87,15 @@ struct BuyVehicles { TrainID train; VehicleKind kind; uint32_t count = 1; }; ///
 struct SellVehicle { TrainID train; uint32_t index; };
 struct MoveVehicle { TrainID train; uint32_t from; uint32_t to; };
 struct RenameTrain { TrainID train; std::string name; };
-struct SetServiceDays { TrainID train; uint32_t days; bool own = true; }; ///< Not own: follow the choice of the company.
-struct SetCompanyServiceDays { bool road; uint32_t days; }; ///< For all trains, or for all buses and trucks.
+struct SetServiceDays { TrainID train; uint32_t days; bool own = true; bool percent = false; }; ///< Not own: follow the choice of the company. Percent: days is the part of the reliability that it may lose.
+struct SetCompanyServiceDays { bool road; uint32_t days; bool percent = false; }; ///< For all trains, or for all buses and trucks.
 struct PassRedSignal { TrainID train; bool pass = true; };  ///< Let a train go on at the next red signal, on sight.
 struct RunVehiclesIn { uint32_t place; bool running; };     ///< Start or stop all vehicles in a depot or group.
 struct SellVehiclesIn { FacilityID depot; };                ///< All that stand still there.
 struct RenewVehiclesIn { FacilityID depot; };               ///< Follow the rules for renewal now, for all that stand still there.
 struct SetManagerFace { ManagerFace face; };
 struct SetPaint { PaintScheme scheme; Paint paint; };
+struct CloseCompany { CompanyID company; }; ///< Sell everything that a company had. Only the host of a game can do this.
 struct ReplaceModel { ReplaceRule rule; }; ///< The same model twice ends the rule for it.
 struct SetRenewal { RenewSettings settings; };
 struct BuyRoadVehicle { FacilityID depot; VehicleKind kind = VehicleKind::RobinBus; };
@@ -130,6 +131,7 @@ struct BuildSignals {
 	SignalType type = SignalType::PathOneWay;
 	uint8_t faces = FACES_FORWARD;
 	double spacing = 0; ///< Repeat them this far apart, up to the next switches. 0 places one.
+	bool semaphore = false; ///< Arms instead of lights.
 };
 struct RemoveSignal { SignalID signal; };
 struct TurnTrain { TrainID train; }; ///< Look for a way in the other direction.
@@ -149,7 +151,7 @@ using Command = std::variant<BuildTrack, TerrainBrush, DemolishTrack, PlaceTrain
 	InsertOrder, DeleteOrder, MoveOrder, ChangeOrder, CopyOrders, CloneTrain, SetTimetable, StartTimetable, MeasureTimetable, ForgetLateness, CreateGroup, ChangeGroup, DeleteGroup, AddToGroup,
 	RenameFacility, BuyLand, SellLand, PlaceSign, ChangeSign, MoveSign,
 	BuyRoadVehicle, TurnRoadVehicle, SetRoadDirection, SetTramTracks, RenameTown, PlaceHouse, PlaceHouses, ExpandTown, DeleteTown, PlantTrees,
-	SetCompanyServiceDays, PassRedSignal, RunVehiclesIn, SellVehiclesIn, RenewVehiclesIn, SetManagerFace, SetPaint>;
+	SetCompanyServiceDays, PassRedSignal, RunVehiclesIn, SellVehiclesIn, RenewVehiclesIn, SetManagerFace, SetPaint, CloseCompany>;
 
 namespace rules {
 	constexpr double PLOT_SIZE = 16;       ///< Metres, of each side of the land that companies buy.
@@ -658,6 +660,7 @@ private:
 	bool TickBreakdown(Train &train);
 	void ServiceTrain(Carrier &train);
 	bool NeedsService(const Carrier &train) const;
+	double ServicesMissed(const Carrier &train) const;
 	void PlanService(TrainID id, Train &train, bool only_ahead = false);
 	void EnterDepot(TrainID id, Train &train, FacilityID depot);
 	void TickVehiclesDay();
@@ -754,6 +757,7 @@ private:
 	CommandResult Run(const DeleteTown &command, CompanyID company);
 	CommandResult Run(const PlantTrees &command, CompanyID company);
 	CommandResult Run(const SetCompanyServiceDays &command, CompanyID company);
+	CommandResult Run(const CloseCompany &command, CompanyID company);
 	CommandResult Run(const PassRedSignal &command, CompanyID company);
 	CommandResult Run(const RunVehiclesIn &command, CompanyID company);
 	CommandResult Run(const SellVehiclesIn &command, CompanyID company);

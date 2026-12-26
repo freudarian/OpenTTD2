@@ -150,7 +150,7 @@ VehicleMeshes BuildVehicleBody(VehicleKind kind, uint8_t colour);
 /** Add the body of an engine or wagon. Returns false for the ones that BuildVehicleBody() makes itself. */
 bool AddRollingStock(VehicleMeshes &m, VehicleKind kind, Colour paint);
 /** Bus or truck with its wheels. The origin is on the road between the axles, with z forward. */
-VehicleMeshes BuildRoadVehicleBody(VehicleKind kind, uint8_t colour);
+VehicleMeshes BuildRoadVehicleBody(VehicleKind kind, uint8_t colour, int part = 0);
 /** One of the 16 colours of companies. */
 Colour CompanyPaint(uint8_t colour);
 MeshData BuildBogie();    ///< Origin on top of the rails below the pivot.

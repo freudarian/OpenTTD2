@@ -212,8 +212,65 @@ static void AddRoadWheel(MeshData &m, double x, double z, double radius)
 	AddCylinder(m, {x + 0.14 * out, radius, z}, {x + 0.155 * out, radius, z}, radius * 0.55, radius * 0.5, 14, CHROME * 0.8f, true);
 }
 
-VehicleMeshes BuildRoadVehicleBody(VehicleKind kind, uint8_t colour)
+/** One part of a tram. The first has the driver, and the last looks the same from behind. */
+static VehicleMeshes BuildTram(VehicleKind kind, Colour paint, int part)
 {
+	VehicleMeshes m;
+	const Frame f;
+	const VehicleSpec &spec = GetRoadVehicleSpec(kind);
+	const int age = static_cast<int>(kind) - static_cast<int>(VehicleKind::WagtailTram);
+	const bool first = part == 0, last = part + 1 == spec.parts;
+	const double half = spec.length / spec.parts / 2, w = 1.18, floor = age == 2 ? 0.3 : 0.55, top = age == 2 ? 3.25 : 3.05, axle = spec.bogie_spacing / 2;
+	/* Nothing sticks out of the ends between two parts. */
+	const double front = first ? half : half - 0.25, rear = last ? -half : -half + 0.25;
+	for (double z : {-axle, axle}) {
+		AddBox(m.metal, f, {-0.85, 0.2, z - 0.8}, {0.85, 0.5, z + 0.8}, BLACK);
+		for (double x : {-0.72, 0.72}) for (double dz : {-0.5, 0.5}) AddCylinder(m.metal, {x - 0.05, 0.34, z + dz}, {x + 0.05, 0.34, z + dz}, 0.32, 0.32, 14, DARK_STEEL, true);
+	}
+	AddBox(m.metal, f, {-1.0, floor - 0.12, rear + 0.1}, {1.0, floor, front - 0.1}, BLACK);
+	AddVan(m.paint, w, floor, top, rear, front, age == 2 ? Colour{0.62f, 0.62f, 0.60f} : paint, age == 0 ? CREAM * 0.8f : Colour{0.36f, 0.36f, 0.35f});
+	if (age == 2) {
+		AddBox(m.paint, f, {-w - 0.01, floor, rear + 0.02}, {w + 0.01, 1.15, front + 0.01}, paint);
+	} else {
+		AddBox(m.paint, f, {-w - 0.01, 1.45, rear - 0.01}, {w + 0.01, top - 0.2, front + 0.01}, CREAM);
+	}
+	const double low = age == 2 ? 1.2 : 1.55, high = top - 0.35;
+	AddSideWindows(m.metal, w + 0.012, low, high, rear + 0.35, front - 0.35, std::max(2, static_cast<int>(half * 2 / (age == 0 ? 1.2 : 1.7))));
+	for (double z : {-half * 0.45, half * 0.45}) for (double x : {-1.0, 1.0}) {
+		AddBox(m.metal, f, {std::min(x * w, x * (w + 0.022)), floor + 0.08, z - 0.6}, {std::max(x * w, x * (w + 0.022)), high, z + 0.6}, GLASS);
+	}
+	for (int end = 0; end < 2; end++) {
+		const bool outer = end == 0 ? first : last;
+		const double z = end == 0 ? front : rear, out = end == 0 ? 1 : -1;
+		auto slab = [&](MeshData &to, double x, double y0, double y1, double depth, Colour colour) { AddBox(to, f, {-x, y0, std::min(z, z + out * depth)}, {x, y1, std::max(z, z + out * depth)}, colour); };
+		if (!outer) {
+			slab(m.metal, w - 0.15, floor, top - 0.1, 0.25, {0.04f, 0.04f, 0.042f}); // Folds between the parts.
+			continue;
+		}
+		slab(m.metal, w - 0.15, low, high, 0.03, GLASS);
+		slab(m.metal, 0.65, high + 0.06, top - 0.06, 0.05, {0.45f, 0.35f, 0.08f});
+		slab(m.metal, 0.9, floor - 0.1, floor + 0.12, 0.12, DARK_STEEL);
+		const Colour lamp = end == 0 ? Colour{0.9f, 0.88f, 0.75f} : Colour{0.5f, 0.03f, 0.02f};
+		for (double x : {-0.8, 0.8}) AddCylinder(m.metal, {x, 0.95, z}, {x, 0.95, z + out * 0.05}, 0.12, 0.11, 12, lamp, true);
+	}
+	/* The wire hangs at 5.3 m. */
+	if (age == 0) {
+		AddBox(m.paint, f, {-0.6, top + 0.1, -half + 0.8}, {0.6, top + 0.4, half - 0.8}, CREAM * 0.8f);
+		m.metal.AddBeam({0, top + 0.4, 0.3}, {0, 5.28, -3.6}, 0.05, 0.05, DARK_STEEL);
+	} else if (part == spec.parts / 2) {
+		AddBox(m.metal, f, {-0.6, top + 0.1, -0.9}, {0.6, top + 0.3, 0.9}, DARK_STEEL);
+		for (double x : {-0.4, 0.4}) {
+			m.metal.AddBeam({x, top + 0.3, -0.6}, {x, 4.35, 0.7}, 0.05, 0.05, DARK_STEEL);
+			m.metal.AddBeam({x, 4.35, 0.7}, {x * 0.8, 5.24, -0.2}, 0.04, 0.04, DARK_STEEL);
+		}
+		m.metal.AddBeam({-0.8, 5.25, -0.2}, {0.8, 5.25, -0.2}, 0.07, 0.05, DARK_STEEL);
+	}
+	return m;
+}
+
+VehicleMeshes BuildRoadVehicleBody(VehicleKind kind, uint8_t colour, int part)
+{
+	if (GetRoadVehicleSpec(kind).tram) return BuildTram(kind, CompanyPaint(colour), part);
 	VehicleMeshes m;
 	const Frame f;
 	const VehicleSpec &spec = GetRoadVehicleSpec(kind);

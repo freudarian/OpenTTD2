@@ -558,6 +558,17 @@ void World::TransferCompany(CompanyID from, CompanyID to)
 	old = std::move(left);
 }
 
+/** Adapted from CmdCompanyCtrl() with CompanyCtrlAction::Delete. */
+CommandResult World::Run(const CloseCompany &command, CompanyID)
+{
+	if (!this->HasCompany(command.company)) return {"This company does not exist."};
+	if (this->CountCompanies() <= 1) return {"This is the last company."};
+	const std::string name = this->Owner(command.company).name;
+	this->TransferCompany(command.company, 0);
+	this->AddCompanyNews(NewsType::CompanyBankrupt, command.company, name);
+	return {};
+}
+
 CommandResult World::Run(const BuyCompany &command, CompanyID company)
 {
 	if (!this->HasCompany(command.company) || command.company == company) return {"This company cannot be bought."};

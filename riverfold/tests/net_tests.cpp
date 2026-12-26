@@ -283,6 +283,34 @@ TEST(net, PasswordsAndRules)
 	CHECK(info->Fits() && info->password && info->companies == 1 && info->most_players == 4 && info->year == 1950);
 }
 
+TEST(net, ClosesCompaniesNobodyPlays)
+{
+	ServerSettings settings;
+	settings.dedicated = true;
+	settings.clean_empty_after = 2;
+	settings.full_check_every = 100;
+	Party party(settings);
+	Client &ann = party.Join("Ann"), &ben = party.Join("Ben");
+	party.Run(10);
+	ann.MoveTo(NEW_COMPANY);
+	ben.MoveTo(NEW_COMPANY);
+	party.Run(10);
+	REQUIRE(party.world.CountCompanies() == 3);
+	/* A player cannot close a company. */
+	const uint32_t number = ann.Execute(CloseCompany{ben.Company()});
+	party.Run(5);
+	const CommandResult *refused = nullptr;
+	const std::vector<Event> events = ann.TakeEvents();
+	refused = ResultOf(events, number);
+	CHECK(refused != nullptr && !refused->Succeeded());
+	ben.MoveTo(SPECTATOR);
+	party.Run(2 * calendar::MONTH);
+	CHECK(party.world.CountCompanies() == 3);
+	party.Run(2 * calendar::MONTH);
+	CHECK(party.world.CountCompanies() == 1 && !party.world.GetCompany(ann.Company()).gone);
+	CHECK(party.AllSame());
+}
+
 TEST(net, JoinsBetweenEdits)
 {
 	/* What can be undone is not in a saved game, so a new player must not make a difference. */
