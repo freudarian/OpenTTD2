@@ -43,10 +43,10 @@ bool IsValid(MapSize size);
 struct Tree {
 	Vec2 pos;
 	float size = 1;
-	uint8_t kind = 0; ///< 0: willow, 1: broadleaf, 2: poplar, 3: pine, 4: spruce, 5: palm, 6: rainforest tree, 7: cactus, 8: fruit tree, 9: rubber tree.
+	uint8_t kind = 0; ///< 0: willow, 1: broadleaf, 2: poplar, 3: pine, 4: spruce, 5: palm, 6: rainforest tree, 7: cactus, 8: fruit tree, 9: rubber tree, 10: sugar stick, 11: lollipop, 12: candyfloss.
 };
 
-constexpr uint8_t LAND_TREE_KINDS = 10;
+constexpr uint8_t LAND_TREE_KINDS = 13;
 
 /** Number of a tree: 256 times its block, plus its place in the list of that block. */
 using TreeID = uint32_t;

@@ -315,7 +315,7 @@ std::vector<Tree> Land::TreesIn(int bx, int bz) const
 /* ---- New maps. ---- */
 
 const MapSettings *Land::Settings() const { return this->plan != nullptr ? &this->plan->Settings() : nullptr; }
-uint32_t Land::RulesVersion() const { return this->plan != nullptr ? MapPlan::VERSION : VERSION; }
+uint32_t Land::RulesVersion() const { return this->plan != nullptr ? this->plan->Settings().rules : VERSION; }
 
 const std::vector<TownSite> &Land::Towns() const
 {

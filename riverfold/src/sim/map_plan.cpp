@@ -32,7 +32,7 @@ bool MapSettings::IsValid() const
 		&& this->towns < TownAmount::End && this->town_number >= 1 && this->town_number <= 5000 && this->city_size >= 1 && this->city_size <= 10
 		&& this->town_distance >= 10 && this->town_distance <= 200 && this->town_names < CountTownNameStyles()
 		&& this->industries < IndustryAmount::End && this->industry_number >= 1 && this->industry_number <= 10000 && this->trees < TreeAmount::End
-		&& this->climate < Climate::End && this->snow_percent <= 100 && this->desert_percent <= 100;
+		&& this->climate < Climate::End && (this->climate != Climate::Toyland || this->rules >= 1005) && this->snow_percent <= 100 && this->desert_percent <= 100;
 }
 
 /* ---- Noise. ---- */

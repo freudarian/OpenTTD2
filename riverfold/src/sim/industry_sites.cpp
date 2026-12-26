@@ -191,6 +191,61 @@ static const SiteLayout &GetLayout(IndustryKind kind)
 			{Hall, "saw hall", {0, 0}, {15, 8}, 8},
 			{LogPile, "log pile", {0, 22}, {13, 6}, 4},
 		}},
+		{"Candyfloss Forest", {
+			{Cabin, "cabin", {0, 0}, {5, 4}, 4},
+			{Shed, "spinning shed", {18, 4}, {8, 5}, 5},
+			{Tank, "syrup tank", {-15, 6}, {4, 4}, 5},
+		}},
+		{"Sweet Factory", {
+			{Hall, "hall", {0, 0}, {24, 12}, 12},
+			{Column, "sugar tower", {-30, 0}, {4, 4}, 26},
+			{Column, "toffee tower", {-30, 12}, {4, 4}, 20},
+			{Warehouse, "wrapping hall", {4, 30}, {18, 9}, 9},
+		}},
+		{"Battery Farm", {
+			{Barn, "barn", {0, 0}, {13, 7}, 6},
+			{Tank, "charging tank", {24, 4}, {5, 5}, 9},
+			{Shed, "test shed", {-22, 8}, {6, 5}, 4},
+		}},
+		{"Cola Wells", {
+			{PumpJack, "pump", {0, 0}, {5, 2.5}, 8},
+			{PumpJack, "second pump", {26, 12}, {5, 2.5}, 8, 0.5},
+			{Tank, "cola tank", {4, 30}, {8, 8}, 8},
+		}},
+		{"Toy Shop", {
+			{Warehouse, "building", {0, 0}, {10, 8}, 11},
+		}},
+		{"Toy Factory", {
+			{Hall, "hall", {0, 0}, {26, 12}, 11},
+			{Hall, "paint hall", {-4, 30}, {20, 10}, 14},
+			{Chimney, "chimney", {24, 26}, {2, 2}, 32},
+			{Warehouse, "toy store", {44, 6}, {9, 14}, 8},
+		}},
+		{"Plastic Fountains", {
+			{Tank, "fountain", {0, 0}, {8, 8}, 5},
+			{Tank, "second fountain", {24, 8}, {8, 8}, 5},
+			{Shed, "pump house", {-20, 6}, {6, 5}, 5},
+		}},
+		{"Fizzy Drink Factory", {
+			{Hall, "bottling hall", {0, 0}, {24, 11}, 11},
+			{Tank, "mixing tank", {-32, 2}, {6, 6}, 14},
+			{Warehouse, "bottle store", {4, 28}, {16, 9}, 8},
+		}},
+		{"Bubble Generator", {
+			{Hall, "blower hall", {0, 0}, {12, 9}, 9},
+			{Column, "bubble pipe", {18, 0}, {3, 3}, 22},
+			{Tank, "soap tank", {0, 22}, {7, 7}, 7},
+		}},
+		{"Toffee Quarry", {
+			{Hall, "crusher", {0, 0}, {13, 8}, 13},
+			{Heap, "toffee heap", {4, 28}, {15, 12}, 8},
+			{Shed, "workshop", {-24, 4}, {7, 6}, 5},
+		}},
+		{"Sugar Mine", {
+			{Headframe, "headframe", {0, 0}, {6, 5}, 22},
+			{Hall, "refining hall", {28, 2}, {12, 8}, 13},
+			{Heap, "sugar heap", {18, 32}, {15, 11}, 10},
+		}},
 	};
 	static_assert(std::size(layouts) == INDUSTRY_KINDS);
 	return layouts[static_cast<size_t>(kind)];

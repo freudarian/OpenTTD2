@@ -144,6 +144,7 @@ void World::TouchBlock(uint32_t block)
 /** Can somebody plant this kind of tree here? The rules for the sub-tropical climate are those of CmdPlantTree() in OpenTTD. */
 static bool SuitsTree(const Land &land, Climate climate, uint8_t kind, Vec2 pos)
 {
+	if (climate == Climate::Toyland) return kind >= 10;
 	if (climate != Climate::Tropic) return kind < 5;
 	switch (land.ZoneAt(pos)) {
 		case LandZone::Desert: return kind == 7;
@@ -220,6 +221,7 @@ CommandResult World::Run(const PlantTrees &command, CompanyID company)
 			} else if (kind == 255) {
 				const LandZone zone = this->land->ZoneAt(pos);
 				if (climate == Climate::Tropic) kind = zone == LandZone::Desert ? 7 : zone == LandZone::Rainforest ? 6 : 5;
+				else if (climate == Climate::Toyland) kind = static_cast<uint8_t>(10 + this->RandomBelow(3));
 				else if (climate == Climate::Arctic) kind = static_cast<uint8_t>(3 + this->RandomBelow(2));
 				else kind = static_cast<uint8_t>(1 + this->RandomBelow(3));
 			} else if (!SuitsTree(*this->land, climate, kind, pos)) {

@@ -63,7 +63,7 @@ const char *RatingName(int value);
 enum class TownZone : uint8_t { Edge, Outskirt, Outer, Inner, Centre, End };
 
 /** Climates of houses. In the arctic one, other houses stand on the snow. */
-enum HousePlace : uint8_t { TEMPERATE = 1, BELOW_SNOW = 2, ON_SNOW = 4, TROPIC = 8 };
+enum HousePlace : uint8_t { TEMPERATE = 1, BELOW_SNOW = 2, ON_SNOW = 4, TROPIC = 8, TOYLAND = 16 };
 
 /** Kind of building that a town can build. */
 struct HouseSpec {
@@ -80,7 +80,7 @@ struct HouseSpec {
 	double height;         ///< To the eaves.
 	enum class Special : uint8_t { None, Church, Stadium, Statue } special;
 	uint8_t places = 1;    ///< One bit for each HousePlace.
-	bool eats = false;     ///< Accepts food instead of goods.
+	bool eats = false;     ///< Accepts food instead of goods, or in toyland fizzy drinks instead of sweets.
 };
 
 const HouseSpec &GetHouseSpec(uint8_t type);
