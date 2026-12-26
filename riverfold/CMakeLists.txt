@@ -33,6 +33,8 @@ add_library(riverfold_sim STATIC
     src/sim/network.cpp
     src/sim/network.h
     src/sim/map_places.cpp
+    src/sim/height_picture.cpp
+    src/sim/height_picture.h
     src/sim/map_plan.cpp
     src/sim/map_plan.h
     src/sim/map_settings.h

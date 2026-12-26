@@ -61,7 +61,7 @@ struct Blob {
 class MapPlan {
 public:
 	/** Goes up when the same settings give a different map. Numbers below 1000 belong to the River Bend. */
-	static constexpr uint32_t VERSION = 1003;
+	static constexpr uint32_t VERSION = 1004;
 	/** Since this version, maps with the older settings are still the same. */
 	static constexpr uint32_t OLDEST_VERSION = 1001;
 	static constexpr double CELL = 32;          ///< Metres between two points of the plan.
@@ -146,6 +146,7 @@ private:
 	double snow_line = std::numeric_limits<double>::infinity();
 	double forest_line = 0; ///< Forests stand above this in the arctic climate.
 	double farm_line = std::numeric_limits<double>::infinity(); ///< And farms below this.
+	int picture_x = 0, picture_z = 0; ///< Points of MapSettings::picture.
 	std::vector<float> control;     ///< Heights that the surface follows.
 	std::vector<float> ground;      ///< Height of the surface at each point.
 	std::vector<uint32_t> lake_of;  ///< Twice the number of the lake plus 2, and 1 more for a point on its shore.
@@ -190,9 +191,12 @@ private:
 	double Region(double level, Vec2 p) const;
 	double InsideCoast(Vec2 p) const;
 	double RawHeight(Vec2 p, double noise) const;
+	double PictureHeight(Vec2 p) const;
+	void MakeHillsFromPicture();
 	double Surface(Vec2 p) const;
 
 	void MakeHills();
+	void MakeGround();
 	void LimitSlopes();
 	void FindSnowLine();
 	void MakeRivers();
