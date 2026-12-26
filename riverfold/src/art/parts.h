@@ -157,12 +157,13 @@ public:
 	double flowers = 0;            ///< Chance of a box with flowers at each window.
 	std::optional<Tint> shutters;
 	bool snow = false;             ///< Snow lies on everything that points up.
+	std::function<P3(P3)> bend;    ///< Moves each corner, for things that follow a track or road.
 	Model model;
 
 	/** All that is added until Stop() belongs to a piece that moves. */
 	void Start(Piece::Motion motion, P3 pivot, P3 axis, double period, double reach = 0);
 	void Stop() { this->moving = false; }
-	void Mark(Anchor::Kind kind, P3 at) { this->model.anchors.push_back({kind, {-at.y, at.z, at.x}}); }
+	void Mark(Anchor::Kind kind, P3 at);
 	bool Near() const { return this->detail == Detail::Near; }
 	bool Far() const { return this->detail == Detail::Far; }
 	double Bell(double size);

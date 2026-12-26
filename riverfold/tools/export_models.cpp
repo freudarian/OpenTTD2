@@ -5,10 +5,11 @@
  * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
  */
 
-/** @file export_models.cpp Writes models for art/preview.py, which draws them. Usage: riverfold_models FILE DETAIL MODEL ..., where MODEL is TYPE:SEED[:SLOPE] for a house, iKIND:SEED[:SLOPE] for a whole industry, or tKIND:SHAPE[:1 for snow] for a tree. */
+/** @file export_models.cpp Writes models for art/preview.py, which draws them. Usage: riverfold_models FILE DETAIL MODEL ..., where MODEL is TYPE:SEED[:SLOPE] for a house, iKIND:SEED[:SLOPE] for a whole industry, tKIND:SHAPE[:1 for snow] for a tree, or sKIND:SEED[:SIZE.REGION] for a station or stop. */
 
 #include "art/houses.h"
 #include "art/industries.h"
+#include "art/stations.h"
 #include "art/trees.h"
 #include "sim/industry_sites.h"
 #include "sim/town.h"
@@ -61,12 +62,25 @@ int main(int argc, char **argv)
 	const auto detail = static_cast<art::Detail>(std::atoi(argv[2]));
 	number(static_cast<uint32_t>(argc - 3));
 	for (int i = 3; i < argc; i++) {
-		const bool site = argv[i][0] == 'i', tree = argv[i][0] == 't';
+		const bool site = argv[i][0] == 'i', tree = argv[i][0] == 't', stop = argv[i][0] == 's';
 		unsigned type = 0, seed = 0;
 		double slope = 0;
-		if (std::sscanf(argv[i] + (site || tree), "%u:%u:%lf", &type, &seed, &slope) < 2 || type >= (site ? INDUSTRY_KINDS : tree ? LAND_TREE_KINDS : CountHouseSpecs())) return 1;
+		if (std::sscanf(argv[i] + (site || tree || stop), "%u:%u:%lf", &type, &seed, &slope) < 2 || type >= (site ? INDUSTRY_KINDS : tree ? LAND_TREE_KINDS : stop ? 6 : CountHouseSpecs())) return 1;
 		art::Model model;
-		if (tree) {
+		if (stop) {
+			static constexpr art::Tint PAINTS[] = {{.16, .42, .50}, {.78, .24, .20}, {.25, .42, .68}, {.32, .55, .36}};
+			art::StopStyle style;
+			style.size = static_cast<int>(slope);
+			style.region = static_cast<art::StopStyle::Region>(std::lround((slope - style.size) * 10));
+			style.paint = PAINTS[seed % 4];
+			const auto kind = static_cast<FacilityKind>(type);
+			art::Place place;
+			place.half_x = 5.5;
+			place.half_y = 7;
+			if (kind == FacilityKind::BusStop || kind == FacilityKind::TruckStop) style.length = 28;
+			model = art::BuildStop(kind, style, seed, place, detail);
+			model.Freeze(.5);
+		} else if (tree) {
 			model = art::BuildTree(static_cast<int>(type), static_cast<int>(seed), detail, slope != 0);
 		} else if (site) {
 			model = BuildSite(static_cast<IndustryKind>(type), seed, slope, detail);
@@ -77,7 +91,7 @@ int main(int argc, char **argv)
 			if (slope != 0) place.ground = [slope, place](double x, double y) { return slope * (x - place.half_x + y - place.half_y); };
 			model = art::BuildHouse(static_cast<uint8_t>(type), seed, place, detail);
 		}
-		std::printf("%-24s seed %u: %zu triangles\n", tree ? "Tree" : site ? IndustrySiteName(static_cast<IndustryKind>(type), "").c_str() : GetHouseSpec(static_cast<uint8_t>(type)).name, seed, model.Triangles());
+		std::printf("%-24s seed %u: %zu triangles\n", tree ? "Tree" : stop ? "Stop" : site ? IndustrySiteName(static_cast<IndustryKind>(type), "").c_str() : GetHouseSpec(static_cast<uint8_t>(type)).name, seed, model.Triangles());
 		for (const art::Part &p : model.parts) {
 			number(static_cast<uint32_t>(p.vertices.size()));
 			number(static_cast<uint32_t>(p.indices.size()));

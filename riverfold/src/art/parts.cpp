@@ -80,6 +80,12 @@ static float Linear(double c)
 
 static P3 OutOf(P3 u) { return Cross(u, UP); }
 
+void Builder::Mark(Anchor::Kind kind, P3 at)
+{
+	if (this->bend) at = this->bend(at);
+	this->model.anchors.push_back({kind, {-at.y, at.z, at.x}});
+}
+
 double Builder::Bell(double size)
 {
 	/* Close enough to a bell curve for leaves. */
@@ -89,8 +95,13 @@ double Builder::Bell(double size)
 void Builder::Start(Piece::Motion motion, P3 at, P3 axis, double period, double reach)
 {
 	this->moving = true;
-	this->pivot = at;
 	axis = Unit(axis);
+	if (this->bend) {
+		const P3 to = this->bend(at);
+		axis = Unit(this->bend(at + axis * .01) - to);
+		at = to;
+	}
+	this->pivot = at;
 	this->model.pieces.push_back({motion, {-at.y, at.z, at.x}, {-axis.y, axis.z, axis.x}, reach, period, {}});
 }
 
@@ -108,10 +119,15 @@ void Builder::Polygon(std::span<const P3> p, Finish f, const Vec2 *uv, const P3 
 	const uint32_t first = static_cast<uint32_t>(part.vertices.size());
 	const float r = Linear(f.tint.r), g = Linear(f.tint.g), b = Linear(f.tint.b);
 	for (size_t i = 0; i < p.size(); i++) {
-		const P3 m = normals != nullptr ? normals[i] : n;
+		P3 m = normals != nullptr ? normals[i] : n, at = p[i];
 		const Vec2 t = uv != nullptr ? uv[i] : Vec2{Dot(p[i], u) / size, Dot(p[i], v) / size};
+		if (this->bend) {
+			at = this->bend(p[i]);
+			m = Unit(this->bend(p[i] + m * .01) - at);
+		}
+		at = at - from;
 		/* From the axes of the builders to those of the game. Images have their first row on top. */
-		part.vertices.push_back({{static_cast<float>(from.y - p[i].y), static_cast<float>(p[i].z - from.z), static_cast<float>(p[i].x - from.x)},
+		part.vertices.push_back({{static_cast<float>(-at.y), static_cast<float>(at.z), static_cast<float>(at.x)},
 			{static_cast<float>(-m.y), static_cast<float>(m.z), static_cast<float>(m.x)}, {static_cast<float>(t.x), static_cast<float>(1 - t.z)}, {r, g, b}});
 	}
 	for (uint32_t i = 2; i < p.size(); i++) part.indices.insert(part.indices.end(), {first, first + i, first + i - 1});

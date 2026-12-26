@@ -134,6 +134,8 @@ add_library(riverfold_art STATIC
     src/art/industries.h
     src/art/parts.cpp
     src/art/parts.h
+    src/art/stations.cpp
+    src/art/stations.h
     src/art/trees.cpp
     src/art/trees.h
 )

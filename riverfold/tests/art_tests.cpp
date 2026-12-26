@@ -11,6 +11,7 @@
 
 #include "art/houses.h"
 #include "art/industries.h"
+#include "art/stations.h"
 #include "art/trees.h"
 #include "sim/industry_sites.h"
 #include "sim/world.h"
@@ -264,4 +265,122 @@ TEST(art, EveryTreeHasLightModels)
 			CHECK(count[0] <= 1100 && count[1] <= 240 && count[2] <= 60);
 		}
 	}
+}
+
+/** Room that things may take beside the track or road: they stay out of the way of trains and vehicles. */
+static bool KeepsClear(FacilityKind kind, double y, double z, double front)
+{
+	const double side = std::abs(y);
+	switch (kind) {
+		case FacilityKind::Station: return y > 1.7 && y < 7;
+		case FacilityKind::Depot: return side < 5 && (side > 1.7 || z > 4.7);
+		case FacilityKind::Waypoint: return side > 2 && side < 3.6;
+		case FacilityKind::BusStop: case FacilityKind::TruckStop: return side < 6.6 && (z < .06 || side > 3.4);
+		default: return y > -ROAD_DEPOT_HALF_SIZE.z - front - .7 && y < ROAD_DEPOT_HALF_SIZE.z + .5;
+	}
+}
+
+TEST(art, StopsKeepTheTrackClear)
+{
+	art::Place place;
+	place.half_x = ROAD_DEPOT_HALF_SIZE.x;
+	place.half_y = ROAD_DEPOT_HALF_SIZE.z;
+	for (int k = 0; k < static_cast<int>(FacilityKind::End); k++) {
+		const auto kind = static_cast<FacilityKind>(k);
+		size_t most[3]{};
+		for (uint64_t seed = 0; seed < 24; seed++) {
+			art::StopStyle style;
+			style.size = static_cast<int>(seed % 4);
+			style.region = static_cast<art::StopStyle::Region>(seed / 4 % 4);
+			style.swap = seed % 5 == 0;
+			if (kind == FacilityKind::BusStop || kind == FacilityKind::TruckStop) style.length = seed % 2 == 0 ? 28 : 14;
+			size_t anchors[3]{}, pieces[3]{};
+			for (int d = 0; d < 3; d++) {
+				const art::Model model = art::BuildStop(kind, style, seed, place, static_cast<art::Detail>(d));
+				most[d] = std::max(most[d], model.Triangles());
+				anchors[d] = model.anchors.size();
+				pieces[d] = model.pieces.size();
+				int blocked = 0, unsound = 0;
+				for (const art::Part &p : model.parts) for (const art::Part::Vertex &v : p.vertices) {
+					blocked += !KeepsClear(kind, -v.pos[0], v.pos[1], place.front) || std::abs(v.pos[2]) > style.length / 2 + 1.2;
+					unsound += std::abs(v.normal[0] * v.normal[0] + v.normal[1] * v.normal[1] + v.normal[2] * v.normal[2] - 1) > .01 || !std::isfinite(v.uv[0] + v.uv[1]);
+				}
+				if (blocked + unsound > 0) std::printf("    kind %d, seed %d, detail %d: %d corners in the way, %d unsound\n", k, static_cast<int>(seed), d, blocked, unsound);
+				CHECK(blocked == 0 && unsound == 0);
+			}
+			CHECK(anchors[0] == anchors[1] && anchors[1] == anchors[2]);
+			CHECK(pieces[0] == pieces[1] && pieces[1] == pieces[2]);
+		}
+		std::printf("    kind %d: at most %zu, %zu and %zu triangles\n", k, most[0], most[1], most[2]);
+		CHECK(most[0] < 13000 && most[1] < 3500 && most[2] < 1000);
+	}
+}
+
+TEST(art, StopsFollowTheTrack)
+{
+	World w(1, GameMode::Creative);
+	for (const auto &place : PlaceTowns(w)) w.FoundTown(place);
+	auto ground = [&w](Vec2 p) { return ControlPoint{p, w.Ground().HeightAt(p) + rules::ROAD_DEPTH}; };
+	CHECK(w.Execute(BuildRoad{{{ground({1250, 1500}), ground({1400, 1530}), ground({1550, 1500})}}}).Succeeded());
+	const uint32_t line = w.Execute(BuildTrack{{{{{370, 1440}, 27}, {{640, 1440}, 25, 160}, {{790, 1320}, 20}, {{870, 1010}, 16, 160}, {{1240, 1125}, 15}}}}).id;
+	REQUIRE(line != INVALID_ID);
+	/* As many as fit along the line, also in its bends. */
+	const double length = w.GetSection(line)->alignment.Length();
+	int n = 0;
+	for (double at = 45; at < length - 45; at += 15) {
+		const FacilityKind kind = n % 3 == 1 ? FacilityKind::Depot : FacilityKind::Station;
+		const FacilityDraft draft{kind, line, at, static_cast<int8_t>(n % 2 == 0 ? 1 : -1)};
+		if (PlanFacility(w, draft).error.empty() && w.Execute(BuildFacility{draft}).Succeeded()) n++;
+	}
+	int stops[6]{};
+	for (const FacilityKind kind : {FacilityKind::BusStop, FacilityKind::TruckStop, FacilityKind::RoadDepot}) {
+		for (const auto &[id, road] : w.Roads().Roads()) {
+			for (double at = 12; at < road.Length() - 12 && stops[static_cast<int>(kind)] < 4; at += 9) {
+				const FacilityDraft draft{kind, INVALID_ID, at, static_cast<int8_t>(stops[static_cast<int>(kind)] % 2 == 0 ? 1 : -1), id};
+				if (PlanFacility(w, draft).error.empty() && w.Execute(BuildFacility{draft}).Succeeded()) stops[static_cast<int>(kind)]++;
+			}
+		}
+	}
+	std::printf("    %d along the track, %d bus stops, %d truck stops, %d road depots\n", n, stops[2], stops[3], stops[4]);
+	CHECK(n >= 4 && stops[2] > 0 && stops[3] > 0 && stops[4] > 0);
+
+	const uint64_t before = w.Hash();
+	for (const auto &[id, f] : w.Facilities()) {
+		for (int d = 0; d < 3; d++) {
+			const art::Placed made = art::BuildStop(w, f, {.2, .4, .6}, static_cast<art::Detail>(d));
+			REQUIRE(made.model.Triangles() > 0);
+			const Vec2 along = FromHeading(made.heading), left = LeftOf(along);
+			const TrackSection *section = f.IsOnRoad() ? nullptr : w.GetSection(f.section);
+			const Road *road = f.IsOnRoad() ? w.Roads().Get(f.road) : nullptr;
+			auto pose = [&](double at) { return section != nullptr ? section->alignment.AtDistance(at) : road->At(at); };
+			int blocked = 0;
+			Vec2 middle;
+			size_t count = 0;
+			for (const art::Part &p : made.model.parts) for (const art::Part::Vertex &v : p.vertices) {
+				const Vec2 at = made.origin.Flat() + along * double{v.pos[2]} - left * double{v.pos[0]};
+				middle = middle + at;
+				count++;
+				if (f.kind == FacilityKind::RoadDepot) continue;
+				/* The nearest place on the track. */
+				double s = (f.from + f.to) / 2;
+				for (int step = 0; step < 12; step++) {
+					s += Dot(at - pose(s).pos.Flat(), FromHeading(pose(s).heading)) * .8;
+					s = std::clamp(s, f.from - 3, f.to + 3);
+				}
+				const TrackPose q = pose(s);
+				const double beside = Dot(at - q.pos.Flat(), LeftOf(FromHeading(q.heading)));
+				blocked += !KeepsClear(f.kind, f.kind == FacilityKind::Station ? -beside * f.side : beside, made.origin.y + v.pos[1] - q.pos.y, 0);
+			}
+			middle = middle * (1.0 / static_cast<double>(count));
+			if (blocked > 0) std::printf("    kind %d, detail %d: %d of %zu corners in the way\n", static_cast<int>(f.kind), d, blocked, count);
+			CHECK(blocked == 0);
+			/* The model is where the simulation says it is. */
+			if (f.kind == FacilityKind::RoadDepot) {
+				CHECK(Distance(middle, f.pos) < 6);
+				const Vec2 door = made.origin.Flat() - left * (ROAD_DEPOT_HALF_SIZE.z + 1);
+				CHECK(Distance(door, pose(f.from).pos.Flat()) < Distance(f.pos, pose(f.from).pos.Flat()));
+			}
+		}
+	}
+	CHECK(w.Hash() == before);
 }
