@@ -296,7 +296,9 @@ void MapPlan::DrawMounds()
 		for (int64_t left = std::lround(number * blocks); left > 0; left--) {
 			Mound m;
 			m.top = LOWEST[kind] + static_cast<int>(dice.Pick(static_cast<size_t>(TALLEST[kind] - LOWEST[kind] + 1)));
-			const double radius = (9 + m.top * dice.Between(1.7, 2.9) + dice.Between(0, 8)) * TILE;
+			/* One draw on each line: compilers choose the order inside an expression themselves. */
+			const double slope = dice.Between(1.7, 2.9), extra = dice.Between(0, 8);
+			const double radius = (9 + m.top * slope + extra) * TILE;
 			Vec2 p{dice.Between(low.x, high.x), 0};
 			p.z = dice.Between(low.z, high.z);
 			const double x = p.x / this->width, z = p.z / this->depth;

@@ -69,6 +69,11 @@ public:
 
 	/* For the playthrough test. */
 	const World &GetWorld() const { return *this->world; }
+	CompanyID Me() const { return this->me; }
+	bool IsWatching() const { return this->watching; }
+	bool IsWithOthers() const { return this->IsOnline(); }
+	size_t CountPlayers() const { return this->server != nullptr ? this->server->Players().size() : this->client != nullptr ? this->client->Players().size() : 1; }
+	bool HasChat(const std::string &text) const { return std::any_of(this->chat.begin(), this->chat.end(), [&text](const ChatLine &l) { return l.text.find(text) != std::string::npos; }); }
 	const WorldView &GetScenery() const { return this->scenery; }
 	const TrackDraft &GetDraft() const { return this->draft; }
 	const TrackPlan &GetPlan() const { return this->plan; }
