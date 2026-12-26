@@ -209,7 +209,8 @@ TEST(generation, EverySettingWorks)
 	for (const MapSettings &settings : all) {
 		REQUIRE(settings.IsValid());
 		const int failures = _failures;
-		const Land land(seed++, {2 + 2 * static_cast<int>(seed % 2), 4}, settings);
+		seed++;
+		const Land land(seed - 1, {2 + 2 * static_cast<int>(seed % 2), 4}, settings);
 		CheckPlaces(land, settings);
 		if (_failures != failures) std::printf("    seed %u, setting %d\n", seed - 1, static_cast<int>(&settings - all.data()));
 		if (settings.industries == IndustryAmount::None) CHECK(land.Industries().empty());
