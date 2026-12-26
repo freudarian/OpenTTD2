@@ -1,8 +1,11 @@
 # This file is part of Riverfold, a game derived from OpenTTD. Licence: GNU GPL version 2, see COPYING.md.
-"""Draws houses that the C++ rules in src/art made, in rows on a lawn.
+"""Draws houses and industries that the C++ rules in src/art made, in rows on a lawn.
 
     build/bin/riverfold_models houses.bin 0 23:1 23:2 14:5
     python art/preview.py houses.bin out.png [columns] [width] [samples] [spacing]
+
+    build/bin/riverfold_models mine.bin 0 i2:1
+    python art/preview.py mine.bin out.png 1
 
 With 0 columns, the first half stands along one side of a street and the rest along the other.
 """
@@ -191,6 +194,13 @@ def main(source, out, columns=5, width=1600, samples=16, spacing=17):
     scene.collection.objects.link(to_object(g.finish(), mats))
     wide, deep = columns * spacing, (rows - 1) * (spacing + 4)
     tall = max(float(p[1]["pos"][:, 1].max()) for parts in houses for p in parts)
+    if columns == 1:  # One industry fills the picture.
+        points = np.concatenate([p[1]["pos"] for parts in houses for p in parts])
+        low, high = points.min(0), points.max(0)
+        low[1] = max(low[1], 0)
+        middle, size = V(((low[2] + high[2]) / 2, -(low[0] + high[0]) / 2, (low[1] + high[1]) / 2)), float(np.linalg.norm(high - low))
+        way = V((-.42, -.80, .50)).normalized()
+        return light(scene, middle + way * size * 1.2, middle - V((0, 0, size * .06)), 36, width, samples, out)
     light(scene, (-wide * .22, -wide * .92 - 8, wide * .52 + tall * .5), (0, deep * .5 - 1, tall * .30), 36, width, samples, out)
 
 
