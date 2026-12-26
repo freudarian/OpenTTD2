@@ -2,22 +2,22 @@
 
 Houses, gardens and trees made by code, in C++20 without Unreal. Everything here is written new for this folder. No code, lists or textures come from OpenTTD, from the older `riverfold/` folder or from another game.
 
-- **Pieces.** `MakePiece(index)` makes one of the 209 models: walls, a roof and a foot for each of five houses and a station, and separate windows, doors, chimneys, flower boxes, fences and so on, 14 kinds of trees, six wild plants, three kinds of rocks and a stump. 21 are for platforms, see [STATIONS.md](STATIONS.md), and 59 for industries, see [INDUSTRIES.md](INDUSTRIES.md). 14 are for trains, see [TRAINS.md](TRAINS.md). Walls come in four finishes and roofs in two.
+- **Pieces.** `MakePiece(index)` makes one of the 244 models: walls, a roof and a foot for each of five houses and a station, and separate windows, doors, chimneys, flower boxes, fences and so on, 14 kinds of trees, six wild plants, three kinds of rocks and a stump. 21 are for platforms, see [STATIONS.md](STATIONS.md), and 59 for industries, see [INDUSTRIES.md](INDUSTRIES.md). 14 are for trains, see [TRAINS.md](TRAINS.md), and 35 for signals, depots, level crossings and bridges, see [TRACKSIDE.md](TRACKSIDE.md). Walls come in four finishes and roofs in two.
 - **Rules.** `BuildHouse(site)` picks and places pieces, so that each house looks different. It takes the land into account: the foot reaches 3 m down, the door gets as many steps as it needs, and fences follow the ground. The same site and seed always give the same house.
 
 These rules are part of the picture. Nothing in the game may depend on them.
 
 | File | Used by |
 | --- | --- |
-| `src/shape.cpp`, `src/plans.cpp`, `src/compose.cpp`, `src/platform.cpp`, `src/industry.cpp`, `src/train.cpp` | The game and the editor |
-| `src/bodies.cpp`, `src/fittings.cpp`, `src/garden.cpp`, `src/trees.cpp`, `src/nature.cpp`, `src/far_trees.cpp`, `src/station.cpp`, `src/works_walls.cpp`, `src/works_parts.cpp`, `src/works_yard.cpp`, `src/train_models.cpp`, `src/pieces.cpp` | Only the editor, to make the meshes |
+| `src/shape.cpp`, `src/plans.cpp`, `src/compose.cpp`, `src/platform.cpp`, `src/industry.cpp`, `src/train.cpp`, `src/line.cpp` | The game and the editor |
+| `src/bodies.cpp`, `src/fittings.cpp`, `src/garden.cpp`, `src/trees.cpp`, `src/nature.cpp`, `src/far_trees.cpp`, `src/station.cpp`, `src/works_walls.cpp`, `src/works_parts.cpp`, `src/works_yard.cpp`, `src/train_models.cpp`, `src/line_models.cpp`, `src/pieces.cpp` | Only the editor, to make the meshes |
 | `tools/`, `tests/` | Only here |
 
 ## Test and look
 
 ```
 cmake -S Art -B build-art && cmake --build build-art -j && ctest --test-dir build-art
-build-art/rvart_export street.bin 5 7        # houses on each side, seed. 0 houses gives wild land, -1 a station, -2 all trees, -3 to -6 an industry, -7 trains
+build-art/rvart_export street.bin 5 7        # houses on each side, seed. 0 houses gives wild land, -1 a station, -2 all trees, -3 to -6 an industry, -7 trains, -8 bridges, -9 a depot and signals
 python Art/tools/preview.py street.bin out.png  6.5 -9 8.5  -4 15 2.2  28  1600 900 40   # needs the bpy module
 ```
 
@@ -34,7 +34,7 @@ For each index from 0 to `piece::COUNT - 1`, make the mesh `SM_` + `PieceAt(i).n
 - `M_Art`: colour = vertex colour, times the colour of the instance where `x` is 1. That colour is linear and comes from three floats of custom data for each instance. Metallic is 1 for `Surface::Metal`. `Surface::Lamp` is for lights at night, later. No textures and no transparency. If there is time left over, add fine grain by surface.
 - Triangles of `Surface::Leaf` are flat leaves with one side. Add them twice, the second time turned around with the same normals, and with `bLoose`, as `FShape::Crown` does.
 - `MakeMesh(..., PieceAt(i).leaves)` for the setting of the distance field.
-- Nanite on. All pieces together have about 2.7 million triangles.
+- Nanite on. All pieces together have about 2.8 million triangles.
 
 ### In the game
 

@@ -400,12 +400,79 @@ void Foot(Shape &s)
 	}
 }
 
+/** Front of a depot for one track, 6.5 m wide, with a gable and a large opening. */
+void DepotFront(Shape &s)
+{
+	Random r(7110);
+	constexpr double WIDE = 3.25, WALL = 2 * STOREY, RISE = 2.35;
+	const Bow bow{0, 2.05, 0, 4.35, .72};
+	auto top = [&](double y) { return WALL + (1 - std::abs(y) / WIDE) * RISE; };
+	std::vector<double> cuts{-WIDE, WIDE};
+	for (int i = 0; i <= 16; i++) cuts.push_back(bow.w * (i / 8.0 - 1));
+	std::sort(cuts.begin(), cuts.end());
+	for (size_t i = 0; i + 1 < cuts.size(); i++) {
+		const double a = cuts[i], b = cuts[i + 1];
+		const bool gap = std::abs((a + b) / 2) < bow.w;
+		const double za = gap ? bow.Top(a) : 0, zb = gap ? bow.Top(b) : 0;
+		s.Quad({0, a, za}, {0, b, zb}, {0, b, top(b)}, {0, a, top(a)}, Mortar);
+		s.Quad({-THICK, b, zb}, {-THICK, a, za}, {-THICK, a, top(a)}, {-THICK, b, top(b)}, Dark);
+		if (gap) s.Quad({0, a, za}, {0, b, zb}, {-THICK, b, zb}, {-THICK, a, za}, Brick.Times(.8));
+	}
+	s.Quad({0, -bow.w, 0}, {0, -bow.w, bow.spring}, {-THICK, -bow.w, bow.spring}, {-THICK, -bow.w, 0}, Brick.Times(.8));
+	s.Quad({-THICK, bow.w, 0}, {-THICK, bow.w, bow.spring}, {0, bow.w, bow.spring}, {0, bow.w, 0}, Brick.Times(.8));
+	Bricks(s, 0, -WIDE, WIDE, 0, WALL, [](double) { return 1e9; }, &bow, r);
+	Bricks(s, 0, -WIDE, WIDE, WALL + .17, WALL + RISE, [&](double z) { return WIDE * (1 - (z - WALL) / RISE); }, nullptr, r);
+	for (double k : {-1.0, 1.0}) {
+		s.Box({-.02, k > 0 ? 2.72 : -WIDE, 0}, {.11, k > 0 ? WIDE : -2.72, WALL}, Vary(Brick.Times(.92), r, .02), .015);
+		for (int i = 0; i < 9; i++) s.Box({-.02, k * 2.23 - (i % 2 == 0 ? .19 : .12), .02 + i * .48}, {.085, k * 2.23 + (i % 2 == 0 ? .19 : .12), .47 + i * .48}, Vary(Limestone, r, .06), .02);
+		s.Lathe({.16, k * 2.12, 0}, {{.17, 0}, {.15, .5}, {.08, .75}, {0, .8}}, 12, Rubble);
+	}
+	Arch(s, bow, r);
+	for (int i = 0; i < 7; i++) s.Box({-.02, -WIDE + i * 2 * WIDE / 7 + .003, WALL}, {.15, -WIDE + (i + 1) * 2 * WIDE / 7 - .003, WALL + .165}, Vary(Limestone, r, .05), .015);
+	Bow light = bow;
+	light.z0 = 4.33; light.spring = 4.35;
+	Panes(s, light, 8, .5, r);
+	s.Box({-.25, -bow.w, 4.22}, {-.02, bow.w, 4.36}, GateGreen.Times(1.2), .015);
+	s.Bar({-.02, 0, WALL + .95}, {.08, 0, WALL + .95}, .52, .52, 28, Limestone);
+	s.Bar({.07, 0, WALL + .95}, {.10, 0, WALL + .95}, .40, .40, 28, Glass);
+	for (int i = 0; i < 4; i++) { const double t = i * Pi / 4; s.Beam({.105, -.4 * std::cos(t), WALL + .95 - .4 * std::sin(t)}, {.105, .4 * std::cos(t), WALL + .95 + .4 * std::sin(t)}, {1, 0, 0}, .03, .045, Frames, .005); }
+	const V3 peak{-.11, 0, WALL + RISE + .36};
+	for (double k : {-1.0, 1.0}) {
+		const V3 foot{-.11, k * (WIDE + .0), WALL + .28};
+		for (int i = 0; i < 4; i++) s.Beam(Mix(foot, peak, (i + .01) / 4), Mix(foot, peak, (i + .99) / 4), {1, 0, 0}, .52, .24, Vary(Limestone, r, .05), .02);
+	}
+	s.Box({-.36, -.24, WALL + RISE + .1}, {.15, .24, WALL + RISE + .70}, Limestone, .025);
+	s.Lathe({-.10, 0, WALL + RISE + .69}, {{.13, 0}, {.08, .07}, {.17, .22}, {.17, .30}, {.08, .43}, {0, .46}}, 14, Limestone);
+}
+
+/** Leaf of the door of a depot, along y from its hinge. It looks the same from both sides. */
+void DepotDoor(Shape &s)
+{
+	Random r(7120);
+	constexpr double W = 2.035, H = 4.20;
+	const Paint green = Made(Surface::Wood, 0xFFFFFF, .65, true);
+	for (int i = 0; i < 9; i++) { const double a = .01 + i * (W - .01) / 9; s.Box({-.03, a + .004, .06}, {.03 + r.Around(.003), a + (W - .01) / 9 - .004, H}, Vary(green, r, .07), .008); }
+	for (double k : {-1.0, 1.0}) {
+		auto x = [&](double a, double b) { return V3{std::min(k * a, k * b), 0, std::max(k * a, k * b)}; };
+		const V3 f = x(.025, .075), iron = x(.07, .088);
+		for (double z : {.24, 2.1, H - .16}) s.Box({f.x, .03, z - .11}, {f.z, W - .03, z + .11}, green.Times(1.15), .014);
+		for (double y : {.13, W - .13}) s.Box({f.x + .002, y - .10, .07}, {f.z - .002, y + .10, H - .01}, green.Times(1.15), .014);
+		for (int i = 0; i < 2; i++) s.Beam({k * .048, .22, i == 0 ? .36 : 2.24}, {k * .048, W - .22, i == 0 ? 1.98 : H - .28}, {1, 0, 0}, .045, .17, green.Times(1.08), .012);
+		for (double z : {.24, 2.1, H - .16}) s.Box({iron.x, .0, z - .04}, {iron.z, 1.25, z + .04}, Iron, .005);
+		s.Bar({k * .08, W - .13, 1.2}, {k * .13, W - .13, 1.2}, .02, .02, 8, Iron);
+		s.Bar({k * .13, W - .13, 1.02}, {k * .13, W - .13, 1.38}, .02, .02, 8, Iron);
+	}
+	for (double z : {.24, 2.1, H - .16}) s.Bar({0, 0, z - .13}, {0, 0, z + .13}, .05, .05, 12, Iron);
+}
+
 } // namespace
 
 void MakeWorksWall(Shape &s, int i)
 {
 	switch (i) {
 		case piece::BRICK_BLANK: case piece::BRICK_WINDOW: case piece::BRICK_DOOR: case piece::BRICK_TALL: case piece::BRICK_GATE: BrickBay(s, i); break;
+		case piece::DEPOT_FRONT: DepotFront(s); break;
+		case piece::DEPOT_DOOR: DepotDoor(s); break;
 		case piece::BRICK_CORNER: BrickCorner(s); break;
 		case piece::BRICK_GABLE_SMALL: Gable(s, SPAN_SMALL, true); break;
 		case piece::BRICK_GABLE_LARGE: Gable(s, SPAN_LARGE, true); break;

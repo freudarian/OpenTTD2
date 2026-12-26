@@ -59,6 +59,7 @@ void MakeWorksPart(Shape &s, int index);  ///< Chimneys, towers and belts.
 void MakeWorksYard(Shape &s, int index);  ///< Things in yards, animals and crops.
 
 void MakeTrain(Shape &s, int index);
+void MakeLine(Shape &s, int index); ///< Signals, crossings and bridges.
 
 struct Lobe { V3 c, r; }; ///< Round part of a crown.
 struct Leafage {

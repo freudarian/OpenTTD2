@@ -170,6 +170,9 @@ Piece PieceAt(int i)
 		"Paving", "Rails", "Tub_Coal", "Sacks", "Sack", "Hay", "Trough", "Fence", "Cart", "Cow", "Cow_Head", "Cow_Tail", "Cow_Lying", "Hen",
 		"Crop_Green", "Crop_Ripe", "Crop_Stubble", "Crop_Furrows", "Stook", "Scarecrow",
 		"Kestrel", "Kestrel_Axle", "Kestrel_Axle_Small", "Kestrel_Coupling", "Kestrel_Rod", "Kestrel_Piston", "Kestrel_Coal", "Coach", "Wagon_Coal", "Wagon_Grain", "Bogie", "Bogie_Axle", "Load_Lumps", "Load_Grain",
+		"Signal_Post", "Signal_Post_Low", "Signal_Lamp", "Signal_Arm_Path", "Signal_Arm_Block", "Signal_Arm_Entrance", "Signal_Arm_Exit", "Signal_Mast", "Signal_Mast_Low", "Signal_Head", "Signal_Lens", "Signal_Plate", "Signal_Arrow", "Gantry", "Gantry_Leg",
+		"Depot_Front", "Depot_Door", "Depot_Sign", "WaterTower", "WaterCrane", "Crossing_Post", "Crossing_Arm", "Crossing_Sign", "Crossing_Planks",
+		"Bridge_Arch", "Bridge_Vault", "Bridge_Pier", "Bridge_Pier_Cap", "Bridge_Parapet", "Bridge_Parapet_Post", "Bridge_Parapet_Lamp", "Bridge_Girder", "Bridge_Floor", "Bridge_Railing", "Bridge_Railing_Post",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) return {std::string("Wall_") + BODY[i / FINISHES] + "_" + FINISH[i % FINISHES]};
@@ -209,6 +212,8 @@ int DetailOf(int i)
 	if (i < piece::WINDOW) return 0;
 	if (i == piece::DORMER || (i >= piece::CHIMNEY && i < piece::VANE) || (i >= piece::OAK && i < piece::HAZEL)) return 1;
 	if ((i >= piece::CANOPY && i <= piece::CANOPY_SLIM_POSTS) || i == piece::STAIRS || i == piece::FOOTBRIDGE || (i >= piece::BEECH && i < piece::BRICK_BLANK)) return 1;
+	if (i >= piece::ARCH) return i == piece::PARAPET_LAMP || i == piece::RAILING || i == piece::RAILING_POST || i == piece::PARAPET_POST ? 1 : 0;
+	if (i >= piece::SIGNAL_POST) return i == piece::DEPOT_FRONT ? 0 : i == piece::SIGNAL_PLATE || i == piece::SIGNAL_ARROW || i == piece::DEPOT_SIGN ? 2 : 1;
 	if (i >= piece::KESTREL) return i == piece::KESTREL || (i >= piece::COACH && i <= piece::GRAIN_WAGON) || i >= piece::LOAD_LUMPS ? 0 : 1;
 	if (i >= piece::CROP_GREEN && i <= piece::FURROWS) return 1;
 	if (i >= piece::COW || (i >= piece::PAVING && i <= piece::CART)) return 3;

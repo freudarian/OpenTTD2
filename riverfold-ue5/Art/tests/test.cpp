@@ -1,5 +1,6 @@
 // Riverfold: checks the pieces and the rules that place them.
 #include "rvart/industry.h"
+#include "rvart/line.h"
 #include "rvart/station.h"
 #include "rvart/train.h"
 #include <algorithm>
@@ -271,6 +272,106 @@ static void Trains()
 	}
 }
 
+/** Calls `f` with every corner of a placed piece. */
+template <class F> static void Corners(const Placement &p, F f)
+{
+	if (p.piece < 0) return;
+	static std::map<int, Shape> made;
+	if (!made.count(p.piece)) made[p.piece] = MakePiece(p.piece);
+	for (const Triangle &t : made[p.piece].triangles) for (const V3 &q : t.p) f(p.frame.At(V3{q.x * p.stretch.x, q.y * p.stretch.y, q.z * p.stretch.z} * p.scale));
+}
+
+static void Line()
+{
+	/* Signals always have the same number of pieces, stay clear of trains, and change colour once. */
+	for (int kind = 0; kind < static_cast<int>(SignalArt::Kind::End); kind++) for (int look = 0; look < 2; look++) for (bool hanging : {false, true}) {
+		size_t count = 0;
+		for (int i = 0; i <= 4; i++) {
+			const SignalArt signal{static_cast<SignalArt::Kind>(kind), static_cast<SignalArt::Look>(look), i / 4.0, hanging};
+			std::vector<Placement> all;
+			PoseSignal(signal, {}, all);
+			CHECK(count == 0 || count == all.size(), "the number of pieces of a signal changes");
+			count = all.size();
+			const auto lights = LightsOf(signal);
+			CHECK(!lights.empty(), "a signal without light");
+			for (const SignalLight &l : lights) CHECK((l.colour.y > l.colour.x) == (i >= 2), "a signal shows the wrong colour");
+			double near = -1e9, low = 1e9;
+			/* A signal on the right of its track: the middle of the track lies at y = -SIGNAL_BESIDE, seen from the train. On the left it is at the other side. */
+			for (const Placement &p : all) Corners(p, [&](V3 q) { if (q.z < 4.5 && q.z > 0) near = std::max(near, std::abs(q.y)); low = std::min(low, q.z); });
+			CHECK(hanging || SIGNAL_BESIDE - near > 1.6, "signal %d reaches %.2f m to the side", kind, near);
+			CHECK(low > (hanging ? -.01 : -1), "signal %d reaches down to %.2f m", kind, low);
+		}
+	}
+	for (const Placement &p : BuildGantry({0, -2.6, 0}, {0, 9.4, -.8})) Corners(p, [&](V3 q) { CHECK(q.z > 5.5 || q.y < -1.9 || q.y > 8.7, "a gantry stands in the way"); });
+
+	/* A depot leaves room for trains and for its open doors. */
+	for (int tracks : {1, 2, 5}) {
+		DepotArt depot;
+		depot.tracks = tracks;
+		std::vector<Placement> all = BuildDepot(depot, {}).still;
+		for (int t = 0; t < tracks; t++) PoseDoors(depot, {}, t, 1, all);
+		int hit = 0;
+		for (const Placement &p : all) Corners(p, [&](V3 q) { for (int t = 0; t < tracks; t++) if (std::abs(q.y - t * DEPOT_TRACK) < 1.75 && q.z > .05 && q.z < 4.2 && q.x > -depot.length + .6) hit++; });
+		CHECK(hit == 0, "%d corners of a depot with %d tracks are in the way", hit, tracks);
+	}
+
+	/* Level crossings at every angle that the rules allow, for one to three tracks. */
+	for (int angle = 35; angle <= 145; angle += 5) for (int tracks = 1; tracks <= 3; tracks++) {
+		CrossingArt c;
+		c.road = [](double s) { Frame f; f.o = {s, 0, 0}; return f; };
+		c.angle = angle * Pi / 180;
+		c.tracks.clear();
+		for (int i = 0; i < tracks; i++) c.tracks.push_back((i - (tracks - 1) / 2.0) * 5);
+		auto beside = [&](V3 q) { double d = 1e9; for (double y : c.tracks) d = std::min(d, std::abs(q.x * std::sin(c.angle) - q.y * std::cos(c.angle) - y)); return d; };
+		std::vector<Placement> still = BuildCrossing(c), shut, open;
+		PoseCrossing(c, 1, 0, shut);
+		PoseCrossing(c, 0, 0, open);
+		CHECK(shut.size() == open.size() && shut.size() == 12, "a crossing has %zu moving pieces", shut.size());
+		double near = 1e9, middle = 1e9, road = 1e9;
+		for (const Placement &p : still) if (p.piece == piece::CROSS_PLANKS) Corners(p, [&](V3 q) { CHECK(q.z < .02 && beside(q) < 1.45 && std::abs(q.y) < 4.05, "planks at %.2f, %.2f are not on the crossing", q.x, q.y); }); else Corners(p, [&](V3 q) { near = std::min(near, beside(q)); road = std::min(road, std::abs(q.y)); });
+		for (const Placement &p : shut) Corners(p, [&](V3 q) { near = std::min(near, beside(q)); middle = std::min(middle, std::abs(q.y)); });
+		CHECK(near > 2.2, "a gate comes within %.2f m of a track at %d degrees", near, angle);
+		CHECK(middle > .1 && middle < .6, "the gates end %.2f m from the middle", middle);
+		CHECK(road > 6.4 || road > 6.2, "a post stands %.2f m from the middle of the road", road);
+		for (const Placement &p : open) Corners(p, [&](V3 q) { CHECK(std::abs(q.y) > 4.2 && beside(q) > 2.0, "an open gate is in the way at %.2f", q.y); });
+	}
+
+	/* Bridges in bends and on slopes: free above, pillars only where they may stand, and down to the ground. */
+	for (bool road : {false, true}) for (int style = 0; style < 3; style++) for (double radius : {1e6, 90.0, -90.0, 30.0}) for (double slope : {0.0, .028, -.08}) {
+		if (!road && (std::abs(radius) < 90 || slope < 0)) continue;
+		for (double length : {7.0, 31.0, 75.0}) {
+			BridgeArt b;
+			b.road = road;
+			b.style = static_cast<BridgeArt::Style>(style);
+			b.along = [=](double s) { const double a = s / radius; Frame f; f.o = {radius * std::sin(a), radius - radius * std::cos(a), 10 + s * slope}; f.x = Norm({std::cos(a), std::sin(a), slope}); f.y = {-std::sin(a), std::cos(a), 0}; f.z = Cross(f.x, f.y); return f; };
+			b.from = 3; b.to = 3 + length;
+			b.ground = [](double, double) { return 0.0; };
+			b.free = [](double s) { return s < 34 || s > 40; };
+			const BridgeLook look = BuildBridge(b);
+			for (double s : look.pillars) CHECK(b.style == BridgeArt::Style::Stone || b.free(s), "a pillar stands on a line at %.1f", s);
+			CHECK(length < 40 || !look.pillars.empty(), "a long bridge without pillars");
+			CHECK(!look.still.empty(), "an empty bridge");
+			int above = 0;
+			double low = 1e9, wide = 0;
+			for (const Placement &p : look.still) Corners(p, [&](V3 q) {
+				const double a = std::atan2(q.x / radius, 1 - q.y / radius), s = a * radius;
+				const double side = radius > 0 ? radius - std::hypot(q.x, q.y - radius) : radius + std::hypot(q.x, q.y - radius), z = q.z - 10 - s * slope;
+				low = std::min(low, q.z);
+				wide = std::max(wide, std::abs(side));
+				if (std::abs(side) < (road ? 6.0 : 1.9) && z > .01) above++;
+			});
+			CHECK(above == 0, "%d corners of a bridge stand on the line (road %d, style %d, radius %.0f, slope %.3f, length %.0f)", above, road, style, radius, slope, length);
+			CHECK(low < -.5, "a bridge ends %.2f m above the ground", low);
+			CHECK(wide < BridgeHalf(road) + (std::abs(radius) < 50 ? .9 : .7), "a bridge is %.2f m wide (road %d, style %d, radius %.0f)", wide, road, style, radius);
+		}
+	}
+	Shape body;
+	size_t triangles = 0;
+	const auto bridges = SampleBridges(body);
+	for (const Placement &p : bridges) if (p.piece >= piece::ARCH) triangles += sizes[p.piece];
+	std::printf("Two bridges of 68 m: %zu triangles when all are drawn in full\n", triangles);
+}
+
 int main()
 {
 	Pieces();
@@ -281,6 +382,7 @@ int main()
 	Trees();
 	Works();
 	Trains();
+	Line();
 	std::printf(failed == 0 ? "All good\n" : "%d checks failed\n", failed);
 	return failed != 0;
 }
