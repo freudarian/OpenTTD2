@@ -135,6 +135,7 @@ static uint32_t OpeningChance(const World &world, IndustryKind kind)
 {
 	if (!IsIndustryAvailable(world, kind)) return 0;
 	const int year = world.Today().year;
+	if (world.Settings().only_raw_industries && !GetIndustrySpec(kind).IsRaw()) return 0;
 	if (kind == IndustryKind::OilWells && year > placement::LAST_OIL_WELL_YEAR) return 0;
 	if (kind == IndustryKind::OilRig && year < placement::FIRST_OIL_RIG_YEAR) return 0;
 	return GetIndustryPlacement(kind).game_chance[static_cast<size_t>(world.GetLand().GetClimate())];
@@ -144,7 +145,7 @@ Money IndustryPrice(const World &world, IndustryKind kind)
 {
 	const IndustrySpec &spec = GetIndustrySpec(kind);
 	const Money base = Money{1000000} * scale::PRICE_LEVEL * (world.Settings().raw_industries == RawIndustryFunding::Fund && spec.IsRaw() ? 8 : 1);
-	return world.Inflated(base * spec.cost / 256);
+	return world.ConstructionPrice(base * spec.cost / 256);
 }
 
 std::string NameOfPlace(const World &world, Vec2 pos)
@@ -258,6 +259,7 @@ std::string CheckIndustrySite(const World &world, IndustryKind kind, Vec2 pos, d
 		std::string error = CheckBuildingSite(world, b, company);
 		if (!error.empty()) return error;
 	}
+	if (world.Settings().several_industries) return {};
 	const std::string name = IndustrySiteName(kind, NameOfPlace(world, pos));
 	for (const Industry &i : world.Industries()) {
 		if (!i.closed && world.Buildings()[i.building].place == name) return "There is already " + name + ".";
@@ -355,7 +357,7 @@ HouseID World::FindHouseFor(IndustryKind kind, Vec2 pos) const
 	const std::string name = IndustrySiteName(kind, town.name);
 	for (const Industry &i : this->industries) {
 		if (i.closed) continue;
-		if (this->buildings[i.building].place == name) return INVALID_ID;
+		if (this->buildings[i.building].place == name && !this->settings.several_industries) return INVALID_ID;
 		const auto &conflicts = GetIndustryPlacement(kind).conflicts;
 		if (std::find(conflicts.begin(), conflicts.end(), i.kind) != conflicts.end() && std::max(std::abs(i.pos.x - pos.x), std::abs(i.pos.z - pos.z)) <= placement::CONFLICT_DISTANCE) return INVALID_ID;
 	}
@@ -382,7 +384,10 @@ uint32_t World::OpenIndustry(IndustryKind kind, Vec2 pos, double heading, Compan
 		heading = house.heading;
 		this->RemoveHouse(id);
 	}
-	const std::string name = IndustrySiteName(kind, town);
+	const std::string base = IndustrySiteName(kind, town);
+	std::string name = base;
+	auto taken = [&](const Industry &i) { return !i.closed && this->buildings[i.building].place == name; };
+	for (int i = 2; std::any_of(this->industries.begin(), this->industries.end(), taken); i++) name = base + " " + std::to_string(i);
 	const uint32_t first = static_cast<uint32_t>(this->buildings.size());
 	std::vector<uint32_t> parts;
 	for (Building &b : IndustryBuildings(kind, name, name, pos, heading)) parts.push_back(this->AddBuilding(std::move(b)));
@@ -402,6 +407,8 @@ uint32_t World::OpenIndustry(IndustryKind kind, Vec2 pos, double heading, Compan
 	item.link = {NewsLinkKind::Industry, index, pos};
 	item.industry = kind;
 	this->AddNews(std::move(item));
+	/* The first fields, like IndustryBehaviour::PlantOnBuild. */
+	for (int i = 0; HasFields(kind) && i < 50; i++) this->PlantField(index);
 	return index;
 }
 
@@ -420,6 +427,7 @@ void World::RemoveIndustry(uint32_t index)
 	industry.working = false;
 	this->DeleteNewsAbout(NewsLinkKind::Industry, index);
 	this->DeleteSubsidiesWith({SourceKind::Industry, index});
+	this->LeaveFields(index);
 	this->ReleaseVisitors(index);
 }
 
@@ -688,7 +696,7 @@ void World::TickIndustry(Industry &industry, uint32_t index)
 	for (IndustryStore &s : industry.outputs) {
 		if (s.rate == 0) continue;
 		const uint32_t capacity = StoreCapacity(s);
-		const uint32_t harvest = std::min(this->IsInRecession() ? (s.rate + 1) / 2 : s.rate, capacity - std::min(s.amount, capacity));
+		const uint32_t harvest = std::min(this->ScaleCargo(this->IsInRecession() ? (s.rate + 1) / 2 : s.rate, this->settings.industry_cargo), capacity - std::min(s.amount, capacity));
 		s.amount += harvest;
 		s.total += harvest;
 		s.made += harvest;
@@ -771,8 +779,11 @@ void World::TickIndustries()
 	if (this->tick % calendar::DAY == 0) this->TickIndustryDay();
 	if (this->tick % rules::INDUSTRY_TICKS != 0) return;
 	for (uint32_t i = 0; i < this->industries.size(); i++) {
-		if (!this->industries[i].closed) this->TickIndustry(this->industries[i], i);
+		if (this->industries[i].closed) continue;
+		this->TickIndustry(this->industries[i], i);
+		if (HasFields(this->industries[i].kind) && this->RandomBelow(8) == 0) this->PlantField(i);
 	}
+	this->TickFields();
 }
 
 CommandResult World::Run(const BuildIndustry &command, CompanyID company)

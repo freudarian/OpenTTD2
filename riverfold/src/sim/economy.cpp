@@ -125,7 +125,7 @@ static void JoinStation(const World &world, const FacilityDraft &draft, Facility
 		plan.error = "Choose one of your own stations to join.";
 		return;
 	}
-	if (SpreadWith(station->second, f) > rules::STATION_SPREAD) {
+	if (SpreadWith(station->second, f) > world.Settings().station_spread * scale::METRES_PER_TILE) {
 		if (draft.join == INVALID_ID) return; // It is a station of its own then.
 		plan.error = station->second.name + " would get too large.";
 		plan.fix = "Build closer to it.";
@@ -276,7 +276,8 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 		}
 	}
 	plan.total += static_cast<Money>(plan.trees.size()) * rules::PER_TREE;
-	plan.total = world.Inflated(plan.total);
+	plan.total += std::llround(FieldsUnder(world, f.pos, f.heading, {rules::FACILITY_LENGTH / 2, 8}) * rules::FIELD_PER_SQUARE_METRE);
+	plan.total = world.ConstructionPrice(plan.total);
 	if (!world.CanPay(company, plan.total)) {
 		plan.error = "There is not enough money for this.";
 		plan.fix = "Wait for the next delivery.";

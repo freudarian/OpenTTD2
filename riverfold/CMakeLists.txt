@@ -22,6 +22,7 @@ add_library(riverfold_sim STATIC
     src/sim/estate.cpp
     src/sim/finance.cpp
     src/sim/finance.h
+    src/sim/fields.cpp
     src/sim/industry.cpp
     src/sim/industry.h
     src/sim/industry_sites.cpp

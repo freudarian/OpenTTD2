@@ -483,7 +483,7 @@ CommandResult World::Run(const DemolishRoad &command, CompanyID company)
 		edit.town = town->first;
 		edit.rating_change = std::min(0, std::max(now + change, bridge ? rating::BRIDGE_MINIMUM : rating::ROAD_MINIMUM) - now);
 	}
-	const Money cost = this->mode == GameMode::Creative ? 0 : this->Inflated(static_cast<Money>(std::llround(road->Length() * rules::ROAD_DEMOLITION_PER_METRE)));
+	const Money cost = this->mode == GameMode::Creative ? 0 : this->ConstructionPrice(static_cast<Money>(std::llround(road->Length() * rules::ROAD_DEMOLITION_PER_METRE)));
 	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
 	edit.cost = cost;
 	edit.removed_roads.emplace(command.road, *road);
@@ -502,7 +502,7 @@ CommandResult World::Run(const DemolishHouse &command, CompanyID company)
 	if (spec.special == HouseSpec::Special::Statue) return {"A statue of a company is protected."};
 	const int now = town.Rating(company);
 	if (spec.rating_loss > now && this->settings.councils != CouncilMood::Permissive) return {TalkRefused(town)};
-	const Money cost = this->mode == GameMode::Creative ? 0 : this->Inflated((rules::HOUSE_REMOVAL_PRICE * spec.removal_cost >> 8) * scale::PRICE_LEVEL);
+	const Money cost = this->mode == GameMode::Creative ? 0 : this->ConstructionPrice((rules::HOUSE_REMOVAL_PRICE * spec.removal_cost >> 8) * scale::PRICE_LEVEL);
 	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
 	Edit edit;
 	edit.company = company;
@@ -560,7 +560,7 @@ std::string CheckTownAction(const World &world, TownID id, TownAction action, Co
 			break;
 		default: break;
 	}
-	if (!world.CanPay(company, world.Inflated(TownActionPrice(action)))) return "There is not enough money for this.";
+	if (!world.CanPay(company, world.ConstructionPrice(TownActionPrice(action)))) return "There is not enough money for this.";
 	return {};
 }
 
@@ -579,7 +579,7 @@ CommandResult World::Run(const DoTownAction &command, CompanyID company)
 {
 	if (std::string error = CheckTownAction(*this, command.town, command.action, company); !error.empty()) return {std::move(error)};
 	Town &town = this->towns.at(command.town);
-	const Money cost = this->mode == GameMode::Creative ? 0 : this->Inflated(TownActionPrice(command.action));
+	const Money cost = this->mode == GameMode::Creative ? 0 : this->ConstructionPrice(TownActionPrice(command.action));
 	std::string message;
 	switch (command.action) {
 		case TownAction::AdvertiseSmall: this->ChangeStationRatings(town.centre, company, 0x40, 10); break;
@@ -649,7 +649,7 @@ CommandResult World::Run(const BuildTown &command, CompanyID company)
 		if (seed.size >= 27) return {"A company can only found small and medium towns."};
 		if (this->settings.found_towns != TownFounding::AnyLayout && seed.layout != TownLayout::Winding) return {"Companies cannot choose how the streets run in this game."};
 	}
-	const Money cost = this->mode == GameMode::Creative ? 0 : this->Inflated(FoundTownPrice(seed.size, seed.city));
+	const Money cost = this->mode == GameMode::Creative ? 0 : this->ConstructionPrice(FoundTownPrice(seed.size, seed.city));
 	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
 	const double edge = rules::TOWN_EDGE_DISTANCE;
 	if (!(seed.centre.x >= edge && seed.centre.z >= edge && seed.centre.x <= this->terrain.SizeX() - edge && seed.centre.z <= this->terrain.SizeZ() - edge)) return {"This is too close to the edge of the map."};
@@ -910,6 +910,8 @@ void World::MakeTownCargo(TownID id, TownSupply &supply, CargoType cargo, uint32
 	uint32_t amount = static_cast<uint32_t>(std::popcount(dice & (people >= 32 ? UINT32_MAX : (1u << people) - 1)));
 	if (amount == 0) return;
 	if (this->IsInRecession()) amount = (amount + 1) / 2;
+	amount = this->ScaleCargo(amount, this->settings.town_cargo);
+	if (amount == 0) return;
 	supply.made += amount;
 	std::vector<FacilityID> stations;
 	for (const auto &[station, f] : this->facilities) {
@@ -969,7 +971,7 @@ void World::TickTowns()
 	if (this->tick % scale::MONTH != 0) return;
 	this->GrowTrees();
 	for (const auto &[id, road] : this->roads.Roads()) {
-		if (road.owner != 0) this->Book(road.owner, LedgerKind::Maintenance, -this->Inflated(static_cast<Money>(road.Length() / 2) * rules::TRACK_UPKEEP));
+		if (road.owner != 0) this->Book(road.owner, LedgerKind::Maintenance, -this->RunningPrice(static_cast<Money>(road.Length() / 2) * rules::TRACK_UPKEEP));
 	}
 	for (auto &[id, town] : this->towns) {
 		if (town.road_work_months > 0) town.road_work_months--;

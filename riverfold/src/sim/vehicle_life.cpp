@@ -393,7 +393,7 @@ bool World::NeedsService(const Carrier &train) const
 {
 	if (train.test || !train.running || train.life.service_days == 0) return false;
 	if (this->tick - train.life.serviced < uint64_t{train.life.service_days} * calendar::DAY) return false;
-	if (this->settings.breakdowns != BreakdownLevel::None) return true;
+	if (this->settings.breakdowns != BreakdownLevel::None || this->settings.service_without_breakdowns) return true;
 	/* Without breakdowns, only to renew something. */
 	return std::any_of(train.vehicles.begin(), train.vehicles.end(), [&](const Vehicle &v) {
 		const VehicleKind kind = this->ReplacementFor(train, v);

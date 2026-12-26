@@ -10,6 +10,7 @@
 #ifndef RIVERFOLD_SIM_WORLD_H
 #define RIVERFOLD_SIM_WORLD_H
 
+#include "fields.h"
 #include "finance.h"
 #include "disaster.h"
 #include "planner.h"
@@ -199,11 +200,15 @@ public:
 	std::map<std::pair<int, int>, std::shared_ptr<const LockBlock>> locks;
 	std::set<TreeID> felled;
 	std::map<TreeID, PlantedTree> planted;
+	std::vector<FarmField> fields; ///< Those that touch these blocks.
 
 	/* These work for samples outside the map too. */
 	double SampleHeight(int x, int z) const;
 	double HeightAt(Vec2 p) const;
 	bool IsLocked(int x, int z) const;
+	const FarmField *FieldAt(Vec2 p) const;
+	/** What the ground looks like now. Land::CoverAt() only knows the fields of the first day. */
+	GroundCover CoverAt(Vec2 p) const;
 	/** Trees of a block that stand. */
 	std::vector<Tree> TreesIn(int bx, int bz) const;
 };
@@ -304,6 +309,10 @@ public:
 	size_t FelledTrees() const { return this->felled.size(); }
 	const std::map<TreeID, PlantedTree> &PlantedTrees() const { return this->planted; } ///< Some may be felled again.
 	Vec2 PlaceOfTree(TreeID tree) const;
+	/** Fields of farms, those that are gone included. First those of the land. Only on new maps. */
+	const std::vector<FarmField> &Fields() const { return this->fields; }
+	const FarmField *FieldAt(Vec2 pos) const;
+	uint32_t FieldRevision() const { return this->field_revision; } ///< Goes up when a field changes.
 	/** Call a function with the number and the tree for each tree that stands in a block. */
 	template <typename Tfunc>
 	void ForTreesIn(uint32_t block, Tfunc func) const
@@ -326,7 +335,7 @@ public:
 	const VehicleModel &Model(VehicleKind kind) const { return this->models[static_cast<size_t>(kind)]; }
 	std::string ModelName(VehicleKind kind) const;
 	/** Of one vehicle, in the money of today. */
-	Money ModelPrice(VehicleKind kind) const { return this->mode == GameMode::Creative ? 0 : this->Inflated(GetVehicleSpec(kind).price); }
+	Money ModelPrice(VehicleKind kind) const { return this->mode == GameMode::Creative ? 0 : this->ConstructionPrice(GetVehicleSpec(kind).price); }
 	bool CanBuyModel(VehicleKind kind, CompanyID company) const;
 	FacilityID DepotOf(const Train &train) const; ///< Where the train stands still, or INVALID_ID.
 	const std::map<uint32_t, Visitor> &Visitors() const { return this->visitors; } ///< Airships, UFOs and other strange things.
@@ -353,6 +362,10 @@ public:
 	bool IsInRecession() const { return this->economy.months_to_change <= 0; }
 	/** A price in the money of today. */
 	Money Inflated(Money price) const { return this->economy.prices == EconomyState::ONE ? price : static_cast<Money>(price * static_cast<double>(this->economy.prices) / EconomyState::ONE); }
+	/** Price now of something that is built, bought or demolished. */
+	Money ConstructionPrice(Money price) const { return AtLevel(this->Inflated(price), this->settings.construction_costs); }
+	/** Price now of what costs money all the time. */
+	Money RunningPrice(Money price) const { return AtLevel(this->Inflated(price), this->settings.running_costs); }
 	uint32_t CountIndustries(IndustryKind kind = IndustryKind::End) const; ///< That are open. IndustryKind::End counts all kinds.
 	CompanyMask ServedBy(const Industry &industry) const; ///< Companies with trains for it: bit 0 for company 1, and so on.
 	uint32_t Revision() const { return this->revision; } ///< Goes up when tracks or trees change.
@@ -475,6 +488,7 @@ private:
 	uint32_t next_id = 1;
 	std::set<TreeID> felled;
 	std::map<TreeID, PlantedTree> planted; ///< Their numbers come after those of the land.
+	std::vector<FarmField> fields;
 	std::map<TrainID, Train> trains;
 	std::map<SignalID, Signal> signals;
 	Network network; ///< Follows from the tracks and signals, so it is not saved.
@@ -488,7 +502,9 @@ private:
 	std::vector<CrossingState> crossing_states;
 	AreaIndex section_index;
 	AreaIndex house_index;
+	AreaIndex field_index;
 	std::array<std::vector<HouseID>, rules::HOUSE_TICKS> house_turns; ///< Houses to visit in each step, in order.
+	uint32_t field_revision = 1;
 	uint32_t revision = 1;
 
 	std::vector<Edit> undo_stack;
@@ -546,6 +562,12 @@ private:
 	uint32_t MoveCargo(CargoType cargo, uint32_t amount, const std::vector<FacilityID> &stations, CargoSource source);
 	void TickRatings();
 	bool CutTreeNear(Vec2 pos);
+	void StartFields();
+	void IndexFields();
+	bool SuitsField(const Field &field) const;
+	void PlantField(uint32_t farm);
+	void LeaveFields(uint32_t farm);
+	void TickFields();
 	void TickIndustry(Industry &industry, uint32_t index);
 	void TickIndustries();
 	void ChangeBuildingLocks(const Building &building, int change);
@@ -639,6 +661,9 @@ private:
 	void PassStation(TrainID id, Train &train, bool stopped);
 	uint32_t ReservedCargo(const Carrier &train, CargoType cargo) const;
 	void UpdatePlaces();
+	/** Three quarters of a price, the price itself, or nine eighths of it, as in OpenTTD. */
+	static Money AtLevel(Money price, PriceLevel level) { return level == PriceLevel::Medium ? price : price * (level == PriceLevel::Low ? 6 : 9) / 8; }
+	uint32_t ScaleCargo(uint32_t amount, uint32_t percentage);
 	void AddFacility(FacilityID id, const Facility &facility);
 	void RemoveFacility(FacilityID id);
 	void ForgetCompanyInTowns(CompanyID from, CompanyID to);

@@ -31,6 +31,9 @@ enum class RawIndustryFunding : uint8_t { No, Fund, Prospect, End };
 /** How often trains break down, like VehicleBreakdowns in OpenTTD. */
 enum class BreakdownLevel : uint8_t { None, Reduced, Normal, End };
 
+/** Level of a group of prices. OpenTTD: low, medium and high. */
+enum class PriceLevel : uint8_t { Low, Medium, High, End };
+
 /** How much a council puts up with, like TownCouncilAttitude in OpenTTD. */
 enum class CouncilMood : uint8_t { Lenient, Tolerant, Hostile, Permissive, End };
 
@@ -73,13 +76,29 @@ struct GameSettings {
 	bool pay_for_buildings = true;
 	bool pay_for_road_works = true;
 	bool drive_left = false;      ///< It can only change while there are no buses or trucks.
+	PriceLevel construction_costs = PriceLevel::Medium; ///< Of everything that is built, bought and demolished.
+	PriceLevel running_costs = PriceLevel::Medium;      ///< Of vehicles and networks.
+	uint16_t town_cargo = 100;      ///< Per cent of what towns normally make.
+	uint16_t industry_cargo = 100;  ///< The same for industries.
+	uint8_t cargo_aging = 100;      ///< Per cent of the normal loss of income for each day in transit.
+	uint8_t feeder_share = 75;      ///< Per cent of the income of a leg that a vehicle gets when it transfers cargo.
+	uint16_t max_trains = 500;      ///< Of each company.
+	uint16_t max_road_vehicles = 500;
+	bool service_without_breakdowns = false; ///< Do vehicles visit depots for a service when nothing ever breaks down?
+	bool improved_loading = true;   ///< Do vehicles that came first get the cargo first?
+	uint8_t station_spread = 12;    ///< Tiles of 16 metres.
+	uint8_t freight_weight = 1;     ///< Freight in trains weighs this many times as much, for heavier trains.
+	bool several_industries = false; ///< Can a town have more than one industry of a kind?
+	bool only_raw_industries = false; ///< Do only industries that make cargo from nothing open by themselves?
 };
 
 /** Settings that can be changed during the game. */
 enum class SettingID : uint8_t {
 	Economy, RawIndustries, NewIndustries, Recessions, Inflation, Bankruptcy, GiveMoney, Subsidies, SubsidyMultiplier, SubsidyYears, Interest, MaxLoan,
 	Breakdowns, NeverExpire, Disasters, EndYear, CostlyNetworks, InfiniteMoney,
-	TownGrowth, Councils, TownStreets, TownCrossings, CrossCompetitors, FoundTowns, PlaceHouses, Bribes, ExclusiveRights, PayForBuildings, PayForRoadWorks, DriveLeft, End
+	TownGrowth, Councils, TownStreets, TownCrossings, CrossCompetitors, FoundTowns, PlaceHouses, Bribes, ExclusiveRights, PayForBuildings, PayForRoadWorks, DriveLeft,
+	ConstructionCosts, RunningCosts, TownCargo, IndustryCargo, CargoAging, FeederShare, MaxTrains, MaxRoadVehicles, ServiceWithoutBreakdowns, ImprovedLoading, StationSpread, FreightWeight,
+	SeveralIndustries, OnlyRawIndustries, End
 };
 
 /** Set a value. @return False if it is out of range. */

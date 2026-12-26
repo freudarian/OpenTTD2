@@ -164,7 +164,7 @@ CommandResult World::Run(const PlantTrees &command, CompanyID company)
 	const int x0 = static_cast<int>(std::min(command.from.x, command.to.x) / TILE), x1 = static_cast<int>(std::max(command.from.x, command.to.x) / TILE);
 	const int z0 = static_cast<int>(std::min(command.from.z, command.to.z) / TILE), z1 = static_cast<int>(std::max(command.from.z, command.to.z) / TILE);
 	if (static_cast<int64_t>(x1 - x0 + 1) * (z1 - z0 + 1) > rules::TREES_AT_ONCE) return {"This is too much land in one go."};
-	const Money one = this->mode == GameMode::Creative ? 0 : this->Inflated(rules::TREE_PRICE);
+	const Money one = this->mode == GameMode::Creative ? 0 : this->ConstructionPrice(rules::TREE_PRICE);
 
 	/* The numbers of felled trees can be used again when nothing brings those trees back. */
 	this->undo_stack.clear();

@@ -8,6 +8,7 @@
 /** @file world.cpp Implementation of the world and its commands. */
 
 #include "world.h"
+#include "map_plan.h"
 
 #include <set>
 
@@ -77,7 +78,23 @@ GroundView World::ViewGround(int bx0, int bz0, int bx1, int bz1) const
 		view.felled.insert(from, to);
 		view.planted.insert(this->planted.lower_bound((row + static_cast<uint32_t>(std::max(bx0, 0))) * 256), this->planted.lower_bound((row + static_cast<uint32_t>(std::min(bx1, this->land->BlocksX() - 1)) + 1) * 256));
 	}
+	const double size = Terrain::CHUNK_CELLS * Terrain::SPACING;
+	for (uint32_t i : this->field_index.Find({bx0 * size, bz0 * size}, {(bx1 + 1) * size, (bz1 + 1) * size})) view.fields.push_back(this->fields[i]);
 	return view;
+}
+
+const FarmField *GroundView::FieldAt(Vec2 p) const
+{
+	auto it = std::find_if(this->fields.begin(), this->fields.end(), [p](const FarmField &f) { return IsIn(f, p); });
+	return it == this->fields.end() ? nullptr : &*it;
+}
+
+GroundCover GroundView::CoverAt(Vec2 p) const
+{
+	const GroundCover first = this->land->CoverAt(p);
+	if (first == GroundCover::Water || first == GroundCover::Shore) return first;
+	if (this->FieldAt(p) != nullptr) return GroundCover::Field;
+	return first == GroundCover::Field ? GroundCover::Grass : first;
 }
 
 /* ---- The world. ---- */
@@ -118,6 +135,7 @@ World::World(uint32_t seed, GameMode mode, std::shared_ptr<const Land> new_land)
 	}
 	this->industry_planner.wanted = static_cast<uint32_t>(this->industries.size()) << 16;
 	this->StartModels();
+	this->StartFields();
 }
 
 void World::ChangeLock(int x, int z, int change)
@@ -580,7 +598,7 @@ CommandResult World::Run(const DemolishTrack &command, CompanyID company)
 		if (s.section == command.section) edit.removed_signals.emplace(id, s);
 	}
 	if (this->Blocked(edit, true)) return {"A train is on this track. Move or remove it first."};
-	const Money cost = this->mode == GameMode::Creative ? 0 : this->Inflated(static_cast<Money>(std::llround(section->alignment.Length() * rules::DEMOLITION_PER_METRE)));
+	const Money cost = this->mode == GameMode::Creative ? 0 : this->ConstructionPrice(static_cast<Money>(std::llround(section->alignment.Length() * rules::DEMOLITION_PER_METRE)));
 	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
 	edit.cost = cost;
 	this->Commit(std::move(edit));

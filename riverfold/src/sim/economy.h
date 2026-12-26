@@ -40,7 +40,6 @@ namespace rules {
 	constexpr double FACILITY_LENGTH = 72;
 	constexpr double FACILITY_GRADE = 0.011;  ///< Up to here the track stays as it is.
 	constexpr double FACILITY_RADIUS = 250;
-	constexpr double STATION_SPREAD = 12 * 16; ///< Longest side of the box around the platforms of one station.
 	constexpr double CATCHMENT = 200;          ///< From the middle of the platform to the building.
 	constexpr Money STATION_PRICE = 45000;
 	constexpr Money DEPOT_PRICE = 30000;

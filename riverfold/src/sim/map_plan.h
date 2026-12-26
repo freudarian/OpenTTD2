@@ -58,6 +58,26 @@ struct Blob {
 	double Reach(Vec2 p) const;
 };
 
+/** Ground around a farm, divided in squares that can become fields. It follows from the place of the farm, so later fields fit between the first ones. */
+struct FarmLand {
+	static constexpr int REACH = 5;            ///< Squares on each side of the farm.
+	static constexpr int SIDE = 2 * REACH + 1; ///< Squares next to each other.
+
+	Blob land;
+	std::array<std::array<Vec2, SIDE + 1>, SIDE + 1> corners;
+
+	/** @param dice From DiceFor(). It is changed. */
+	FarmLand(Dice &dice, Vec2 farm, double heading, Climate climate);
+
+	static Dice DiceFor(uint32_t seed, Vec2 farm);
+	/** A field with this place, inside the paths of 5 m. */
+	Field FieldOn(int column, int row) const;
+	/** Fences as from PlantFarmField() in OpenTTD. */
+	static uint8_t PickFence(uint32_t roll, Climate climate);
+};
+
+bool IsIn(const Field &f, Vec2 p);
+
 /**
  * Plan of a map that is made by the rules of OpenTTD (src/tgp.cpp, src/landscape.cpp, src/town_cmd.cpp,
  * src/industry_cmd.cpp and src/tree_cmd.cpp).
@@ -84,6 +104,8 @@ public:
 	};
 
 	MapPlan(uint32_t seed, MapSize size, const MapSettings &settings);
+
+	static Blob MakeBlob(Dice &dice, Vec2 centre, double radius);
 
 	const MapSettings &Settings() const { return this->settings; }
 	/** Ground without the levelling for buildings, also outside the map. */
@@ -218,7 +240,6 @@ private:
 	template <typename Tfunc>
 	void ForNear(const std::vector<std::vector<uint32_t>> &buckets, Vec2 p, double radius, Tfunc func) const;
 	void AddClaim(Vec2 p, double radius, uint32_t number);
-	Blob MakeBlob(Dice &dice, Vec2 centre, double radius) const;
 	bool IsWetNode(size_t node) const { return this->ground[node] < Land::WATER_LEVEL || (this->lake_of[node] != 0 && this->lake_of[node] % 2 == 0); }
 	bool IsNearSea(Vec2 p, double radius) const;
 	int CountSeaAround(Vec2 p, double distance) const;

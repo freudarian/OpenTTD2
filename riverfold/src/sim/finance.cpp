@@ -192,7 +192,7 @@ NetworkCosts World::GetNetworkCosts(CompanyID company) const
 	auto cost = [this](double price, uint32_t number) {
 		uint32_t root = 0;
 		while ((root + 1) * (root + 1) <= number) root++;
-		return this->Inflated(static_cast<Money>(price * number * (1 + root) * scale::PRICE_LEVEL));
+		return this->RunningPrice(static_cast<Money>(price * number * (1 + root) * scale::PRICE_LEVEL));
 	};
 	NetworkCosts n;
 	for (const auto &[id, s] : this->sections) {
@@ -349,6 +349,7 @@ void World::TickHeadquarters()
 				if (bits >= most / 4 / (6 - level)) continue;
 				uint32_t amount = bits / 32 + 1;
 				if (this->IsInRecession()) amount = (amount + 1) / 2;
+				amount = this->ScaleCargo(amount, this->settings.town_cargo);
 				this->wasted[cargo] += amount - this->MoveCargo(cargo, amount, stations, {SourceKind::Headquarters, id});
 			}
 		}

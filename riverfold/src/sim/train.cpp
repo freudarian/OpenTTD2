@@ -131,7 +131,7 @@ bool DriveTrain(const World &world, Train &train, double remaining, bool go)
 	double at = train.position;
 	for (const Vehicle &vehicle : train.vehicles) {
 		const VehicleSpec &spec = GetVehicleSpec(vehicle.kind);
-		const double weight = spec.mass + (train.test ? 62.5 * spec.capacity * GetCargoSpec(vehicle.cargo_type).weight : vehicle.CargoMass());
+		const double weight = spec.mass + (train.test ? 62.5 * spec.capacity * GetCargoSpec(vehicle.cargo_type).weight : vehicle.CargoMass() * (GetCargoSpec(vehicle.cargo_type).freight ? world.Settings().freight_weight : 1));
 		const TrackPose pose = RoutePose(world, train, at - spec.length / 2);
 		at -= spec.length;
 		mass += weight;

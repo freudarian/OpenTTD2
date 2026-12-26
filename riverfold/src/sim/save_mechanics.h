@@ -29,6 +29,8 @@ constexpr uint32_t ESTATE_SAVE_VERSION = 13;
 constexpr uint32_t ROAD_VEHICLES_SAVE_VERSION = 16;
 /** The same for stations with several platforms. */
 constexpr uint32_t PLATFORMS_SAVE_VERSION = 19;
+/** The same for fields that change. */
+constexpr uint32_t FIELDS_SAVE_VERSION = 24;
 
 /** Is this the class that reads a save? Only that one can fail. */
 template <typename Tio>
@@ -40,6 +42,7 @@ struct MechanicsAccess {
 	static std::vector<Subsidy> &OpenSubsidies(World &w) { return w.subsidies; }
 	static void Send(World &w, VisitorKind kind) { w.SendVisitor(kind); }
 	static void SinkMine(World &w) { w.SinkMine(); }
+	static void Close(World &w, uint32_t industry) { w.RemoveIndustry(industry); }
 	static void Destroy(World &w, Vec2 low, Vec2 high) { w.DestroyGround(low, high); }
 
 	static std::map<FacilityID, Facility> &Facilities(World &w) { return w.facilities; }
@@ -421,6 +424,40 @@ struct MechanicsAccess {
 		for (auto &[id, t] : w.trains) OnTheWay(io, t);
 	}
 
+	/** Fields of farms. The place of the first ones follows from the land, so for those one byte is enough. */
+	template <typename Tio>
+	static void Fields(Tio &io, World &w)
+	{
+		constexpr uint8_t GONE = 15;
+		const size_t first = w.land->Fields().size();
+		w.fields.resize(io.Count(w.fields.size()));
+		if constexpr (IS_READER<Tio>) {
+			if (w.fields.size() < first) return io.Fail();
+		}
+		for (size_t i = 0; i < w.fields.size(); i++) {
+			FarmField &f = w.fields[i];
+			uint8_t state = static_cast<uint8_t>((f.gone ? GONE : f.crop) | f.age << 4 | (f.HasFarm() ? 0x80 : 0));
+			io(state);
+			if (i >= first) {
+				io(f.industry);
+				io(f.fence);
+				for (Vec2 &c : f.corners) {
+					io(c.x);
+					io(c.z);
+				}
+			}
+			if constexpr (IS_READER<Tio>) {
+				f.gone = (state & 15) == GONE;
+				f.crop = f.gone ? 0 : state & 15;
+				f.age = state >> 4 & 7;
+				if ((state & 0x80) == 0) f.industry = FarmField::NO_FARM;
+				const bool inside = std::all_of(f.corners.begin(), f.corners.end(), [&w](Vec2 c) { return w.terrain.Contains(c); });
+				if (!inside || f.crop >= FarmField::CROPS || f.fence > 6 || (f.HasFarm() && f.industry >= w.industries.size())) return io.Fail();
+			}
+		}
+		if constexpr (IS_READER<Tio>) w.IndexFields();
+	}
+
 	static bool IsEstateSane(const World &w)
 	{
 		/* Written so that it is false for NaN. */
@@ -513,6 +550,13 @@ struct MechanicsAccess {
 		}
 		if (io.version >= ORDERS_SAVE_VERSION) Orders(io, w);
 		if (io.version >= PLATFORMS_SAVE_VERSION) Platforms(io, w);
+		if (io.version >= FIELDS_SAVE_VERSION) {
+			Fields(io, w);
+		} else if constexpr (IS_READER<Tio>) {
+			for (size_t i = 0; i < w.industries.size(); i++) {
+				if (w.industries[i].closed) w.LeaveFields(static_cast<uint32_t>(i));
+			}
+		}
 		if (io.version >= ESTATE_SAVE_VERSION) return Estate(io, w);
 		for (Company &c : w.companies) c.second_colour = c.colour;
 	}
