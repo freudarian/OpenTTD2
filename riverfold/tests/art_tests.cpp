@@ -79,7 +79,8 @@ TEST(art, HousesReachTheGround)
 	place.ground = [](double x, double) { return -.15 * (x + 6); };
 	for (uint64_t seed = 0; seed < 20; seed++) {
 		double low = 0;
-		for (const art::Part::Vertex &v : art::BuildHouse(23, seed, place, art::Detail::Far).Of(art::Material::Stone).vertices) low = std::min(low, double{v.pos[1]});
+		const art::Model model = art::BuildHouse(23, seed, place, art::Detail::Far); // Keep it as long as its triangles are used.
+		for (const art::Part::Vertex &v : model.Of(art::Material::Stone).vertices) low = std::min(low, double{v.pos[1]});
 		CHECK(low < -1);
 	}
 }

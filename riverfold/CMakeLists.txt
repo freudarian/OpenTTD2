@@ -206,10 +206,11 @@ if(RIVERFOLD_APP AND WIN32)
         src/app/tiles.h
         src/app/scenery.h
     )
-    target_link_libraries(riverfold PRIVATE riverfold_net WickedEngine dbghelp)
+    target_link_libraries(riverfold PRIVATE riverfold_art riverfold_net WickedEngine dbghelp)
     target_compile_definitions(riverfold PRIVATE WIN32=1 _HAS_EXCEPTIONS=0 NOMINMAX
         RIVERFOLD_SHADER_SOURCE="${engine_dir}/WickedEngine/shaders/")
     target_compile_options(riverfold PRIVATE /W3 /utf-8 /bigobj)
     add_custom_command(TARGET riverfold POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${engine_dir}/WickedEngine/dxcompiler.dll" $<TARGET_FILE_DIR:riverfold>)
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${engine_dir}/WickedEngine/dxcompiler.dll" $<TARGET_FILE_DIR:riverfold>
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/assets/textures" "$<TARGET_FILE_DIR:riverfold>/assets/textures")
 endif()

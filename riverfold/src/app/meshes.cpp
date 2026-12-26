@@ -366,6 +366,18 @@ FacilityModel BuildFacilityModel(const World &world, const Facility &facility)
 	const double from = a.StationFromDistance(facility.from), to = a.StationFromDistance(facility.to);
 	const Colour brick{0.36f, 0.20f, 0.125f}, brick_dark{0.25f, 0.13f, 0.085f}, copper{0.17f, 0.34f, 0.27f}, paving{0.40f, 0.37f, 0.32f}, edge{0.66f, 0.62f, 0.50f}, glass{0.10f, 0.14f, 0.15f}, cream{0.60f, 0.53f, 0.38f};
 
+	if (facility.kind == FacilityKind::Waypoint) {
+		/* A white board with a blue edge on a post, on both sides of the track. */
+		const Frame middle = Frame::OnTrack(a.AtStation((from + to) / 2));
+		for (double side : {-1.0, 1.0}) {
+			const double x = side * 2.7;
+			AddCylinder(out.steel, middle.At(x, -1, 0), middle.At(x, 3.1, 0), 0.06, 0.05, 8, DARK_STEEL, true);
+			AddBox(out.matte, middle, {x - 0.55, 2.05, -0.03}, {x + 0.55, 3.0, 0.03}, {0.03f, 0.10f, 0.32f});
+			AddBox(out.matte, middle, {x - 0.45, 2.15, -0.045}, {x + 0.45, 2.9, 0.045}, {0.72f, 0.72f, 0.68f});
+			AddBox(out.matte, middle, {x - 0.28, 2.44, -0.055}, {x + 0.28, 2.61, 0.055}, {0.03f, 0.10f, 0.32f});
+		}
+		return out;
+	}
 	if (facility.kind == FacilityKind::Depot) {
 		/* A brick shed over the track, open at both ends. */
 		constexpr double W = 3.7, WALL = 0.35, EAVES = 5.4, RIDGE = 7.6;
@@ -1225,8 +1237,28 @@ static Frame SignalFoot(const World &world, const Signal &signal, bool reversed)
 Frame SignalLamp(const World &world, const Signal &signal, bool reversed, bool green)
 {
 	Frame f = SignalFoot(world, signal, reversed);
+	if (signal.semaphore) {
+		f.origin = f.At(0, 4.7, 0.12);
+		return f;
+	}
 	f.origin = f.At(0, green ? 4.35 : 3.75, 0.16);
 	return f;
+}
+
+MeshData BuildSignalArm(bool green)
+{
+	/* It points at the track. An arm that hangs down means that the train may go. */
+	MeshData mesh;
+	Frame f;
+	const double angle = green ? 0.8 : 0;
+	f.right = {std::cos(angle), -std::sin(angle), 0};
+	f.up = {std::sin(angle), std::cos(angle), 0};
+	const Colour red{0.55f, 0.03f, 0.02f}, white{0.75f, 0.75f, 0.71f};
+	AddBox(mesh, f, {-0.35, -0.13, 0}, {1.35, 0.13, 0.04}, red);
+	AddBox(mesh, f, {0.98, -0.131, -0.001}, {1.12, 0.131, 0.041}, white);
+	AddBox(mesh, f, {-0.42, -0.2, -0.02}, {-0.12, 0.2, 0.02}, {0.03f, 0.03f, 0.032f});
+	AddCylinder(mesh, f.At(-0.27, 0, 0.02), f.At(-0.27, 0, 0.06), 0.11, 0.11, 12, green ? Colour{0.10f, 0.8f, 0.3f} : Colour{0.9f, 0.06f, 0.03f}, true);
+	return mesh;
 }
 
 MeshData BuildLamp(bool green)
@@ -1247,8 +1279,17 @@ FacilityModel BuildSignalModel(const World &world, const Signal &signal)
 		const double ground = std::min(-0.4, world.Ground().HeightAt(f.origin.Flat()) - f.origin.y - 0.2);
 		AddBox(out.matte, f, {-0.3, std::max(-1.6, ground), -0.3}, {0.3, -0.1, 0.3}, STONE);
 		AddCylinder(out.steel, f.At(0, -0.1, 0), f.At(0, 4.8, 0), 0.07, 0.06, 10, {0.4f, 0.41f, 0.42f}, true);
-		AddBox(out.matte, f, {-0.3, 3.35, -0.02}, {0.3, 4.75, 0.14}, black);
-		for (double y : {3.75, 4.35}) AddBox(out.matte, f, {-0.2, y + 0.18, 0.14}, {0.2, y + 0.22, 0.42}, black);
+		if (signal.semaphore) {
+			/* The arm turns at the top, with a rod and a weight below it. */
+			AddCylinder(out.steel, f.At(0, 4.8, 0), f.At(0, 5.35, 0), 0.06, 0.05, 10, {0.4f, 0.41f, 0.42f}, true);
+			AddCylinder(out.steel, f.At(0, 5.35, 0), f.At(0, 5.6, 0), 0.09, 0.01, 10, {0.55f, 0.03f, 0.02f}, true);
+			AddCylinder(out.steel, f.At(0, 4.7, 0), f.At(0, 4.7, 0.17), 0.05, 0.05, 8, DARK_STEEL, true);
+			AddBox(out.steel, f, {-0.29, 0.6, 0.06}, {-0.26, 4.65, 0.09}, DARK_STEEL);
+			AddBox(out.steel, f, {-0.42, 0.45, 0.03}, {-0.05, 0.65, 0.12}, DARK_STEEL);
+		} else {
+			AddBox(out.matte, f, {-0.3, 3.35, -0.02}, {0.3, 4.75, 0.14}, black);
+		}
+		if (!signal.semaphore) for (double y : {3.75, 4.35}) AddBox(out.matte, f, {-0.2, y + 0.18, 0.14}, {0.2, y + 0.22, 0.42}, black);
 		/* A plate under the lamps shows the type. */
 		auto plate = [&](double y, Colour colour) { AddBox(out.matte, f, {-0.26, y, 0.06}, {0.26, y + 0.28, 0.1}, colour); };
 		if (signal.IsEntry()) plate(2.95, yellow);

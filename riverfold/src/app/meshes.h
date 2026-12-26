@@ -10,6 +10,7 @@
 #ifndef RIVERFOLD_APP_MESHES_H
 #define RIVERFOLD_APP_MESHES_H
 
+#include "art/parts.h"
 #include "sim/map_plan.h"
 #include "sim/world.h"
 
@@ -119,10 +120,15 @@ struct TownModel {
 	MeshData leaves;
 };
 constexpr double TOWN_CELL = 256; ///< Size of such a square in metres.
+constexpr int TOWN_PARTS = 4;     ///< Its houses are in so many by so many parts, because those close by take a while to make.
 /** What stands in a square. When this number changes, the model has to be made again. */
 uint64_t TownCellState(const World &world, int x, int z);
 /** The model has its origin at the south-west corner of the square, at height 0. A simple one is for the distance. */
-TownModel BuildTownCell(const World &world, int x, int z, bool simple);
+TownModel BuildTownCell(const World &world, int x, int z, bool simple, bool with_houses);
+/** Finished houses in one part of a square, for each material. */
+using HouseParts = std::array<MeshData, art::MATERIALS>;
+uint64_t HousesState(const World &world, int x, int z, int part);
+HouseParts BuildHouses(const World &world, int x, int z, int part, bool near_by);
 
 /** Water of a new map. */
 MeshData BuildFlowMesh(const River &river, size_t from, size_t to);
@@ -176,6 +182,9 @@ FacilityModel BuildFacilityModel(const World &world, const Facility &facility);
 /** Model of the masts of a signal, without the lamps. */
 FacilityModel BuildSignalModel(const World &world, const Signal &signal);
 /** Place of the lamp for trains in one direction, looking at them. */
+/** Arm of an old signal, in the frame of SignalLamp(). */
+MeshData BuildSignalArm(bool green);
+/** Place of a lamp, or of the arm. */
 Frame SignalLamp(const World &world, const Signal &signal, bool reversed, bool green);
 MeshData BuildLamp(bool green);
 /** Levers and marks at a switch. */

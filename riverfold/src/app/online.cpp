@@ -338,7 +338,12 @@ void Game::OnlinePanel(double x, double &y, double width)
 		if (c.gone) continue;
 		const bool closed = std::find(locked.begin(), locked.end(), id) != locked.end();
 		this->Text(x + 6, y + 4, c.name + (closed ? " (password)" : ""), 15, id == mine ? INK_GOOD : INK);
-		this->Text(x + width - 110, y + 4, FormatMoney(c.money), 15, INK_DIM, wi::font::WIFALIGN_RIGHT);
+		const bool used = std::any_of(players.begin(), players.end(), [id](const net::Player &p) { return p.company == id; });
+		if (this->server != nullptr && id != mine && !used && this->Button({x + width - 172, y, 66, 26}, "Close")) {
+			this->Do(CloseCompany{id}, c.name + " is closed.");
+			return;
+		}
+		this->Text(x + width - (this->server != nullptr ? 180 : 110), y + 4, FormatMoney(c.money), 15, INK_DIM, wi::font::WIFALIGN_RIGHT);
 		if (this->Button({x + width - 100, y, 100, 26}, id == mine ? "Yours" : "Play for it", id == mine, id != mine)) {
 			move(id);
 			return;

@@ -115,7 +115,12 @@ bool TownBuilder::Grow()
 		if (arrival != INVALID_ID && arms.size() == 1) {
 			/* A street here is longer than a tile, so first use some of the room beside it. */
 			const double length = roads.Get(arrival)->Length();
-			if (this->Chance(3, 4) && this->TryHouse(arrival, this->Between(0, length), this->Chance(1, 2) ? 1 : -1)) return true;
+			if (this->Chance(3, 4)) {
+				/* One draw in each statement: compilers choose the order inside one themselves. */
+				const int side = this->Chance(1, 2) ? 1 : -1;
+				const double at = this->Between(0, length);
+				if (this->TryHouse(arrival, at, side)) return true;
+			}
 			return this->Extend(node, ahead);
 		}
 
@@ -222,7 +227,10 @@ TownBuilder::Outcome TownBuilder::TryStreet(const RoadEnd &start, Vec3 from, dou
 		}
 		heading = may_turn ? heading : best_heading; // The end of a street goes on smoothly, and bends later.
 		bend = may_turn ? WrapAngle(best_heading - heading) * 1.6 : this->Between(-freedom, freedom);
-		if (may_turn && this->Chance(1, 6)) bend = (this->Chance(1, 2) ? 1 : -1) * this->Between(0.9, 1.4);
+		if (may_turn && this->Chance(1, 6)) {
+			const int side = this->Chance(1, 2) ? 1 : -1;
+			bend = side * this->Between(0.9, 1.4);
+		}
 	} else if (may_turn && this->Chance(1, 4)) {
 		return Outcome::NotAllowed;
 	}
