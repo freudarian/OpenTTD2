@@ -26,7 +26,7 @@ constexpr size_t MAX_COMPANIES = 8;
 /** How metres, steps and pounds relate to the tiles, ticks and pounds of OpenTTD. */
 namespace scale {
 	constexpr double METRES_PER_TILE = 16;   ///< For the straight-line distance in the income.
-	constexpr uint32_t CARGO_AGING_TICKS = 185; ///< One step here counts as one tick there.
+	constexpr uint32_t CARGO_AGING_TICKS = 100; ///< A twelfth of a month, as the 185 ticks of OpenTTD are.
 	constexpr Money PRICE_LEVEL = 12;        ///< Building costs here are about this many times those of OpenTTD, so income is too.
 	constexpr uint32_t MONTH = 1200;         ///< Steps between two payments of the upkeep. One minute.
 }
@@ -46,7 +46,7 @@ namespace rules {
 	constexpr uint32_t FARM_HARVEST = 8;       ///< Tonnes in each of those periods.
 	constexpr uint32_t FARM_START = 200;       ///< Tonnes in the barns of a new map.
 	constexpr uint32_t CART_LOAD = 30;         ///< Tonnes that carts bring to a station in each of those periods.
-	constexpr uint32_t MILL_SPEED = 2;         ///< Tonnes in each of those periods.
+	constexpr uint32_t MILL_SPEED = 8;         ///< Tonnes in each of those periods, or a tenth of the stock if that is more.
 	constexpr uint32_t MILL_CAPACITY = 600;
 	constexpr uint32_t LOAD_TICKS = 4;         ///< Steps to load or unload LOAD_AMOUNT.
 	constexpr uint32_t LOAD_AMOUNT = 2;

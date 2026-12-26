@@ -22,6 +22,7 @@ Riverfold itself is available under the GNU General Public License version 2, li
 | Saved games (`src/saveload`) | Replaced by a small format with a checksum and a backup | None of the original data is in the world | `world`, and the playthrough |
 | Loading, unloading and full-load orders (`LoadUnloadVehicle`, `src/economy.cpp`) | Adapted in `src/sim/operations.cpp` | Known behaviour: gradual loading, waiting for a full load, a list of orders that repeats | `economy`, and the playthrough |
 | Cargo packets and ageing (`src/cargopacket.cpp`, `CargoPayment`, `AgeCargo`) | Adapted: each packet remembers its station, place and age | Cargo must never appear, vanish or be paid twice | `economy` counts all grain every seven steps during four trips |
+| Industries that process deliveries (`TriggerIndustryProduction`) | Adapted: the mill keeps a real stock, and grinds faster when it is full | The plan asks for real inventories, but a train must never wait for a mill | `economy` runs an hour and checks the waiting time |
 | Months and running costs | Adapted: a month is one minute | Costs must be visible within a short session | `economy` |
 | News (`src/news_gui.cpp`) | New and small: a headline and a list | The news that players know depends on towns, dates and more vehicles | The playthrough |
 | Levelling for stations (autoslope and foundations, `src/autoslope.h`) | Adapted: a platform on a climb of up to 3% is levelled to 1% or less, with ramps of up to 4% beside it | Track is not on tiles, so the rails and the earth change together | `level` checks the rails, the ground, joints, undo and a loaded save |
@@ -54,7 +55,7 @@ This is a careful reading by a programmer, and not legal advice.
 
 One OpenTTD tile counts as 16 m, and one step of the world as one OpenTTD tick. Prices are multiplied by 12 to match the cost of land and track here. All these numbers are in `src/sim/economy.h`.
 
-OpenTTD measures the paid distance in tiles along both axes, so a diagonal trip pays up to 41% more than its true length. Riverfold uses the straight line between the two stations, so the direction on the map does not matter. A detour never earns more: in the test, a line of 1,082 m earns £36,660, and a winding line of 1,219 m between the same stations earns £36,396.
+OpenTTD measures the paid distance in tiles along both axes, so a diagonal trip pays up to 41% more than its true length. Riverfold uses the straight line between the two stations, so the direction on the map does not matter. A detour never earns more: in the test, a line of 1,082 m earns £35,364, and a winding line of 1,219 m between the same stations earns £34,884.
 
 ## Multiplayer
 

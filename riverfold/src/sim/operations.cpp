@@ -242,11 +242,20 @@ void World::TickIndustries()
 	for (Industry &industry : this->industries) {
 		const char *name = this->buildings[industry.building].name;
 		if (industry.kind == IndustryKind::Mill) {
-			const uint32_t ground = std::min(industry.stock, rules::MILL_SPEED);
+			const uint32_t ground = std::min(industry.stock, std::max(rules::MILL_SPEED, industry.stock / 10));
 			industry.stock -= ground;
 			industry.total += ground;
-			if (industry.working != (ground > 0)) this->AddNews(ground > 0 ? NewsType::MillStarts : NewsType::MillStops, 0, name);
+			if (industry.working == (ground > 0)) continue;
+			/* Waiting for the next train is not news. A mill that nobody serves any more is. */
+			const bool served = std::any_of(this->trains.begin(), this->trains.end(), [&](const auto &t) {
+				return t.second.running && std::any_of(t.second.orders.begin(), t.second.orders.end(), [&](const Order &o) {
+					auto f = this->facilities.find(o.station);
+					return f != this->facilities.end() && Serves(*this, f->second, industry);
+				});
+			});
+			if (ground == 0 && served) continue;
 			industry.working = ground > 0;
+			this->AddNews(industry.working ? NewsType::MillStarts : NewsType::MillStops, 0, name);
 			continue;
 		}
 

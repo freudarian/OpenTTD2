@@ -168,6 +168,28 @@ TEST(economy, FirstPayment)
 	CHECK(types.contains(NewsType::MillStarts));
 }
 
+TEST(economy, MillKeepsUp)
+{
+	World w = NewWorld();
+	const Line line = BuildBusiness(w, FarmToMill());
+	REQUIRE(line.train != 0);
+	uint32_t most = 0;
+	for (int i = 0; i < 72000; i++) {
+		w.Tick();
+		for (const Industry &industry : w.Industries()) {
+			if (industry.kind == IndustryKind::Mill) most = std::max(most, industry.stock);
+		}
+	}
+	std::printf("    %u trips in an hour, at most %u t at the mill, %d news items\n", w.GetTrain(line.train)->trips, most, static_cast<int>(w.News().size()));
+	CHECK(most <= 240);
+	CHECK(w.GetTrain(line.train)->trips >= 15);
+	auto stops = [&w] { return std::count_if(w.News().begin(), w.News().end(), [](const NewsItem &n) { return n.type == NewsType::MillStops; }); };
+	CHECK(stops() == 0);
+	Do(w, SetTrainRunning{line.train, false});
+	for (int i = 0; i < 6000; i++) w.Tick();
+	CHECK(stops() == 1);
+}
+
 TEST(economy, DetourDoesNotEarnMore)
 {
 	World direct = NewWorld(), winding = NewWorld();
