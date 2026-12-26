@@ -43,7 +43,7 @@ static void Pieces()
 		CHECK(bad == 0, "%s has %d corners that are not sound", name.c_str(), bad);
 		CHECK(away == 0, "%s has %d corners that are lit from the wrong side", name.c_str(), away);
 		CHECK(colour == 0, "%s has %d wrong colours", name.c_str(), colour);
-		CHECK(i < piece::WINDOW || i == piece::COOLER || i == piece::HEADFRAME || i == piece::HEAP || i == piece::COACH || (high.z - low.z < 16 && high.x - low.x < 16), "%s is too large", name.c_str());
+		CHECK(i < piece::WINDOW || i == piece::COOLER || i == piece::HEADFRAME || i == piece::HEAP || i == piece::FURNACE || i == piece::TOWER_JIB || i == piece::BANK_FRONT || i == piece::TOWN_TANK || i == piece::BREEZE_BODY || i == piece::TOY_MILL || i == piece::TOY_TOWER || i == piece::COACH || (high.z - low.z < 16 && high.x - low.x < 16), "%s is too large", name.c_str());
 		std::printf("%-24s %7zu triangles\n", name.c_str(), s.triangles.size());
 		sizes.push_back(s.triangles.size());
 		all += s.triangles.size();
@@ -159,7 +159,7 @@ static void Trees()
 	}
 }
 
-static void Works()
+static void Industries()
 {
 	struct Size { Part kind; int count; double width, depth, height; };
 	/* Sizes that the rules ask for. */
@@ -168,6 +168,31 @@ static void Works()
 		{{Part::Hall, 1, 46, 24, 22}, {Part::Chimney, 2, 6, 6, 60}, {Part::Cooler, 1, 28, 28, 42}, {Part::Heap, 1, 24, 18, 7}, {Part::Belt, 1, 28, 3, 12}, {Part::Office, 1, 14, 9, 8}},
 		{{Part::Barn, 2, 22, 12, 9}, {Part::Office, 1, 12, 9, 7}, {Part::Silo, 2, 6, 6, 13}, {Part::Yard, 1, 18, 14, 0}, {Part::Shed, 1, 10, 7, 4}},
 		{{Part::Hall, 1, 26, 15, 17}, {Part::Silo, 3, 7, 7, 18}, {Part::Chimney, 1, 4, 4, 24}, {Part::Shed, 1, 12, 8, 5}, {Part::Yard, 1, 14, 10, 0}},
+		{{Part::Headframe, 1, 9, 9, 20}, {Part::Hall, 1, 24, 16, 11}, {Part::Heap, 2, 20, 16, 6}, {Part::Crane, 1, 6, 6, 18}, {Part::Shed, 2, 9, 7, 5}},
+		{{Part::Yard, 1, 44, 36, 0}, {Part::Crane, 1, 6, 6, 16}, {Part::Belt, 1, 26, 3, 8}, {Part::Heap, 2, 14, 14, 6}, {Part::Shed, 1, 10, 7, 5}},
+		{{Part::Shed, 2, 12, 8, 5}, {Part::Yard, 1, 24, 16, 0}, {Part::Heap, 2, 12, 6, 3}, {Part::Crane, 1, 5, 5, 9}},
+		{{Part::Hall, 1, 32, 16, 9}, {Part::Yard, 1, 24, 18, 0}, {Part::Heap, 2, 12, 6, 3}, {Part::Chimney, 1, 3, 3, 18}, {Part::Shed, 1, 10, 7, 5}},
+		{{Part::Pump, 4, 9, 4, 8}, {Part::Tank, 4, 18, 18, 12}, {Part::Tank, 2, 12, 12, 9}, {Part::Shed, 1, 10, 7, 5}, {Part::Tower, 3, 7, 7, 34}, {Part::Chimney, 1, 4, 4, 48}, {Part::Hall, 1, 26, 14, 9}, {Part::Office, 1, 14, 9, 8}},
+		{{Part::Hall, 2, 52, 24, 18}, {Part::Tower, 1, 14, 14, 36}, {Part::Chimney, 2, 5, 5, 44}, {Part::Heap, 2, 20, 14, 6}, {Part::Crane, 1, 8, 8, 22}, {Part::Office, 1, 14, 9, 8}, {Part::Hall, 1, 42, 22, 15}},
+		{{Part::Hall, 2, 44, 24, 13}, {Part::Hall, 2, 34, 20, 11}, {Part::Chimney, 2, 4, 4, 32}, {Part::Office, 1, 18, 10, 11}, {Part::Yard, 1, 22, 16, 0}, {Part::Crane, 1, 6, 6, 12}},
+		{{Part::Hall, 2, 34, 18, 10}, {Part::Chimney, 1, 4, 4, 22}, {Part::Tank, 1, 8, 8, 10}, {Part::Office, 1, 12, 9, 7}, {Part::Yard, 1, 18, 14, 0}},
+		{{Part::Crane, 2, 10, 10, 30}, {Part::Hall, 1, 40, 18, 11}, {Part::Yard, 1, 36, 20, 0}, {Part::Silo, 2, 8, 8, 20}, {Part::Office, 1, 12, 9, 9}},
+		{{Part::Yard, 1, 34, 24, 0}, {Part::Crane, 1, 7, 7, 26}, {Part::Shed, 2, 14, 9, 6}, {Part::Heap, 2, 10, 10, 4}, {Part::Office, 1, 10, 8, 6}},
+		{{Part::Office, 1, 20, 16, 16}},
+		{{Part::Hall, 2, 40, 18, 12}, {Part::Hall, 1, 38, 20, 11}, {Part::Office, 1, 18, 10, 13}, {Part::Chimney, 1, 5, 5, 36}, {Part::Chimney, 1, 4, 4, 20}, {Part::Tank, 2, 9, 9, 9}, {Part::Heap, 2, 14, 7, 4}, {Part::Office, 1, 12, 9, 7}, {Part::Yard, 1, 14, 12, 0}},
+		{{Part::Headframe, 1, 8, 8, 16}, {Part::Hall, 1, 18, 12, 8}, {Part::Pond, 1, 16, 11, 0}, {Part::Pond, 1, 14, 10, 0}, {Part::Heap, 1, 13, 12, 5}, {Part::Tower, 1, 5, 5, 11}},
+		{{Part::Shed, 2, 16, 10, 6}, {Part::Office, 1, 12, 9, 6}, {Part::Yard, 1, 16, 12, 0}, {Part::Tank, 1, 5, 5, 7}},
+		{{Part::Shed, 3, 15, 9, 6}, {Part::Tank, 1, 6, 6, 6}, {Part::Yard, 1, 16, 12, 0}},
+		{{Part::Pump, 2, 6, 5, 6}, {Part::Tank, 1, 10, 10, 7}, {Part::Shed, 1, 9, 7, 4}, {Part::Tower, 1, 11, 11, 24}},
+		{{Part::Shed, 3, 11, 8, 6}, {Part::Yard, 1, 20, 12, 0}, {Part::Crane, 1, 4, 4, 8}},
+		{{Part::Headframe, 1, 9, 9, 15}, {Part::Heap, 3, 14, 13, 7}, {Part::Shed, 2, 9, 7, 6}, {Part::Belt, 1, 20, 3, 8}},
+		{{Part::Barn, 2, 18, 11, 9}, {Part::Heap, 2, 9, 9, 7}, {Part::Windmill, 1, 8, 8, 16}},
+		{{Part::Pond, 3, 12, 11, 0}, {Part::Pump, 2, 6, 5, 7}, {Part::Tank, 2, 8, 8, 8}},
+		{{Part::Shed, 2, 11, 8, 7}, {Part::Tower, 1, 6, 6, 14}, {Part::Yard, 1, 14, 12, 0}},
+		{{Part::Hall, 1, 32, 18, 12}, {Part::Tower, 1, 8, 8, 24}, {Part::Windmill, 1, 7, 7, 18}, {Part::Yard, 1, 18, 14, 0}},
+		{{Part::Hall, 2, 28, 17, 13}, {Part::Chimney, 1, 5, 5, 22}, {Part::Office, 1, 12, 10, 10}},
+		{{Part::Hall, 1, 26, 16, 11}, {Part::Tank, 2, 9, 9, 12}, {Part::Chimney, 2, 4, 4, 17}},
+		{{Part::Windmill, 1, 14, 14, 38}, {Part::Yard, 1, 18, 14, 0}, {Part::Shed, 1, 9, 7, 6}},
 	};
 	for (int style = 0; style < static_cast<int>(Style::End); style++) for (int seed = 0; seed < 40; seed++) {
 		Random r(seed * 31 + style);
@@ -182,11 +207,11 @@ static void Works()
 		}
 		const WorksLook a = BuildWorks(w), b = BuildWorks(w);
 		CHECK(a.still.size() == b.still.size() && a.moving.size() == b.moving.size() && a.marks.size() == b.marks.size(), "an industry is not the same the second time");
-		CHECK(!a.moving.empty() && !a.marks.empty(), "an industry has nothing that moves, or no lamps");
+		CHECK((!a.moving.empty() || w.style == Style::Bank) && !a.marks.empty(), "an industry has nothing that moves, or no lamps");
 		int smoke = 0;
 		size_t triangles = 0;
 		for (const Mark &m : a.marks) smoke += m.kind == Mark::Kind::Smoke;
-		CHECK(smoke > 0, "an industry has no place for smoke");
+		CHECK(smoke > 0 || w.style == Style::Oil || std::none_of(w.parts.begin(), w.parts.end(), [](const WorksPart &q) { return q.kind == Part::Chimney; }), "an industry has no place for smoke");
 		std::vector<int> found(w.parts.size());
 		auto check = [&](const Placement &p) {
 			triangles += sizes[p.piece];
@@ -419,7 +444,7 @@ int main()
 	Street();
 	Platforms();
 	Trees();
-	Works();
+	Industries();
 	Trains();
 	Line();
 	std::printf(failed == 0 ? "All good\n" : "%d checks failed\n", failed);

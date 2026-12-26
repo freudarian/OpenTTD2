@@ -2,7 +2,7 @@
 
 Houses, gardens and trees made by code, in C++20 without Unreal. Everything here is written new for this folder. No code, lists or textures come from OpenTTD, from the older `riverfold/` folder or from another game.
 
-- **Pieces.** `MakePiece(index)` makes one of the 334 models: walls, a roof and a foot for each of eleven buildings and a station, and separate windows, doors, chimneys, flower boxes, fences and so on, 14 kinds of trees, six wild plants, three kinds of rocks and a stump. 21 are for platforms, see [STATIONS.md](STATIONS.md), and 59 for industries, see [INDUSTRIES.md](INDUSTRIES.md). 14 are for trains, see [TRAINS.md](TRAINS.md), and 64 for signals, depots, level crossings, bridges, tunnels and overhead wires, see [TRACKSIDE.md](TRACKSIDE.md). Walls come in five finishes and roofs in two.
+- **Pieces.** `MakePiece(index)` makes one of the 399 models: walls, a roof and a foot for each of eleven buildings and a station, and separate windows, doors, chimneys, flower boxes, fences and so on, 14 kinds of trees, six wild plants, three kinds of rocks and a stump. 21 are for platforms, see [STATIONS.md](STATIONS.md), and 124 for industries, see [INDUSTRIES.md](INDUSTRIES.md). 14 are for trains, see [TRAINS.md](TRAINS.md), and 64 for signals, depots, level crossings, bridges, tunnels and overhead wires, see [TRACKSIDE.md](TRACKSIDE.md). Walls come in five finishes and roofs in two.
 - **Rules.** `BuildHouse(site)` picks and places pieces, so that each house looks different. It takes the land into account: the foot reaches 3 m down, the door gets as many steps as it needs, and fences follow the ground. The same site and seed always give the same house.
 
 These rules are part of the picture. Nothing in the game may depend on them.
@@ -34,7 +34,7 @@ For each index from 0 to `piece::COUNT - 1`, make the mesh `SM_` + `PieceAt(i).n
 - `M_Art`: colour = vertex colour, times the colour of the instance where `x` is 1. That colour is linear and comes from three floats of custom data for each instance. Metallic is 1 for `Surface::Metal`. `Surface::Lamp` is for lights at night, later. No textures and no transparency. If there is time left over, add fine grain by surface.
 - Triangles of `Surface::Leaf` are flat leaves with one side. Add them twice, the second time turned around with the same normals, and with `bLoose`, as `FShape::Crown` does.
 - `MakeMesh(..., PieceAt(i).leaves)` for the setting of the distance field.
-- Nanite on. All pieces together have about 5.6 million triangles.
+- Nanite on. All pieces together have about 6.4 million triangles.
 
 ### In the game
 
@@ -100,7 +100,7 @@ Use the size of the tree as the scale: 1 is a grown one of 7 to 11 m, a cactus 5
 
 ### To measure
 
-`SampleStreet(10, 7)` gives a street of 20 houses with trees and lamps, and `SampleGround(x, y)` its land. It has about 1,400 instances and 5.6 million triangles if all were drawn in full. Placing it many times over gives a town.
+`SampleStreet(10, 7)` gives a street of 20 houses with trees and lamps, and `SampleGround(x, y)` its land. It has about 1,400 instances and 5.9 million triangles if all were drawn in full. Placing it many times over gives a town.
 
 ### Good to know
 

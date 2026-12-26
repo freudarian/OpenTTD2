@@ -20,8 +20,48 @@ enum class Style : uint8_t {
 	Power, ///< Dark red bricks with high windows.
 	Farm,  ///< Painted boards and red tiles.
 	Mill,  ///< Pale bricks and red tiles.
+	Ore,     ///< Dark bricks, slate and red steel. For mines of iron and copper.
+	Quarry,  ///< Pale stone colours. Its yard is a pit with walls of rock.
+	Forest,  ///< Sheds of dark boards, and logs.
+	Sawmill, ///< Painted boards, logs and planks.
+	Oil,     ///< Light boards and green steel. For oil fields and refineries.
+	Steel,   ///< Dark bricks and dark steel, with a furnace.
+	Factory, ///< Red bricks, roofs like the teeth of a saw.
+	Food,    ///< Cream bricks, and a giant can in the yard.
+	Port,    ///< Red bricks and cranes on legs, with cargo on the quay.
+	Site,    ///< Building yard: boards, a tower crane and a house that is half done.
+	Bank,    ///< Pale stone with columns.
+	Paper,   ///< Light bricks, logs and rolls of paper. For paper works and printers.
+	Gems,    ///< Sand coloured boards and red tiles. For mines of gems.
+	Fruit,   ///< White boards, orange trees and boxes with fruit.
+	Rubber,  ///< Green boards, and trees with cups.
+	Spring,  ///< Blue and white, with wind pumps. Also for the water tower.
+	Fishing, ///< Boards in the colours of a harbour. Its yard has boats and nets.
+	Buttons, ///< From here on for the toy world, in bright colours: a hill of buttons,
+	Yarn,    ///< balls of yarn,
+	Paint,   ///< ponds of paint,
+	Berries, ///< bushes with berries that shine,
+	Kites,
+	Plush,   ///< a large bear,
+	Jam,     ///< jars of jam,
+	Breeze,  ///< and a very large pinwheel.
 	End
 };
+
+/** All kinds of industries, in the order of rv::Works. */
+enum class Trade : uint8_t {
+	CoalMine, IronMine, Quarry, Forest, Farm, FishingGround, OilWells,
+	PowerStation, Steelworks, Sawmill, Mill, FoodWorks, Refinery, Factory, BuildingYard, ExportPort, Bank,
+	PaperWorks, Printer, GoldMine,
+	FruitFarm, CopperMine, Smelter, RubberFarm, GemMine, Spring, WaterTower, LumberWorks, Workshop,
+	ButtonHill, YarnMeadow, PaintSpring, MoonberryGrove, KiteWorks, PlushWorks, JamKitchen, BreezeTower,
+	End
+};
+/** What to fill in WorksArt for a kind of industry. */
+Style StyleOf(Trade trade);
+V3 GoodsOf(Trade trade);
+enum class Grow : uint8_t;
+Grow GrowOf(Trade trade); ///< For its fields.
 
 struct WorksPart {
 	Part kind = Part::Hall;
@@ -45,6 +85,7 @@ struct Mover {
 		Slide, ///< Along the y axis, from its place over `range` metres, and then again from the start. `speed` in metres for each second.
 		Lift,  ///< Up along z over `range` metres and down again.
 		Shuttle, ///< The same along y.
+		Swing, ///< To both sides around the z axis, as Sway.
 		Sway,  ///< To both sides around the y axis, over `range` radians. `speed` in swings for each second.
 	} way = Way::Turn;
 	Placement part;
@@ -56,7 +97,7 @@ Frame MovedAt(const Mover &mover, double run);
 
 /** Place for something that the engine makes. */
 struct Mark {
-	enum class Kind : uint8_t { Smoke, Steam, Dust, Lamp } kind = Kind::Smoke;
+	enum class Kind : uint8_t { Smoke, Steam, Dust, Lamp, Flame } kind = Kind::Smoke;
 	V3 at;
 	double size = 1; ///< Radius of the opening, or how far a lamp reaches.
 };
@@ -71,9 +112,12 @@ WorksLook BuildWorks(const WorksArt &works);
 
 /** How a field looks, in the order of rv::FieldLook. */
 enum class Crop : uint8_t { Ploughed, Green, Ripe, Harvested, Meadow };
+/** What grows on a field. An orchard keeps its trees all year: only Crop::Ripe has fruit on them. */
+enum class Grow : uint8_t { Grain, Fruit, Yarn };
 struct FieldArt {
 	V3 corner[4];     ///< Counterclockwise seen from above. Only x and y count.
 	Crop crop = Crop::Green;
+	Grow grow = Grow::Grain; ///< See GrowOf.
 	uint64_t seed = 0;
 	std::function<double(double x, double y)> ground; ///< Height of the land. Empty when it is flat.
 };
@@ -81,7 +125,8 @@ std::vector<Placement> BuildField(const FieldArt &field);
 /** Hedges and trees around a field. They stay when the crop changes. */
 std::vector<Placement> BuildHedges(const FieldArt &field);
 
-/** The first four industries, to look at and to measure: 0 coal mine, 1 power station, 2 farm with fields and 3 mill. `run` is the time that it has worked, or less than 0 when it is asleep. */
+constexpr int WORKS_SAMPLES = 33;
+/** Industries to look at and to measure: 0 coal mine, 1 power station, 2 farm with fields, 3 mill, 4 iron ore mine, 5 quarry, 6 forest, 7 sawmill, 8 oil field, 9 steelworks, 10 factory, 11 food works, 12 fishing ground, 13 refinery, 14 export port, 15 building yard, 16 bank, 17 paper works 18 printing works, 19 gold mine, 20 fruit farm, 21 rubber farm, 22 gem mine, 23 spring, 24 water tower, 25 button hill, 26 yarn meadow, 27 paint spring, 28 moonberry grove, 29 kite works, 30 plush works, 31 jam kitchen and 32 breeze tower. `run` is the time that it has worked, or less than 0 when it is asleep. */
 std::vector<Placement> SampleWorks(int which, double run);
 
 } // namespace rv::art
