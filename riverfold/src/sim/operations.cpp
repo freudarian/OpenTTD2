@@ -479,7 +479,7 @@ void World::PayDelivery(Carrier &train)
 		const double metres = Distance(p.origin_pos, to);
 		auto bill = std::find_if(bills.begin(), bills.end(), [&p](const Delivery &d) { return d.origin == p.origin && d.cargo == p.cargo; });
 		if (bill == bills.end()) bill = bills.insert(bills.end(), Delivery{this->tick, p.origin, train.at_station, p.cargo, 0, static_cast<uint32_t>(std::lround(metres))});
-		const Money income = this->WithSubsidy(DeliveryIncome(p.cargo, p.amount, metres, p.periods), p.cargo, p.source, station->second, train.owner);
+		const Money income = this->WithSubsidy(DeliveryIncome(p.cargo, p.amount, metres, p.periods, this->land->GetClimate()), p.cargo, p.source, station->second, train.owner);
 		bill->amount += p.amount;
 		bill->periods = std::max(bill->periods, p.periods);
 		bill->income += income;
@@ -507,7 +507,7 @@ void World::TransferCargo(Carrier &train, Facility &station, CargoPacket part)
 {
 	/* The company is paid at the end. This only shows which train did what part of the work. */
 	constexpr int SHARE = 75; // Per cent.
-	const Money worth = DeliveryIncome(part.cargo, part.amount, Distance(part.origin_pos, station.pos), part.periods);
+	const Money worth = DeliveryIncome(part.cargo, part.amount, Distance(part.origin_pos, station.pos), part.periods, this->land->GetClimate());
 	const Money earned = (worth - part.earned) * SHARE / 100;
 	part.earned += earned;
 	train.income += earned;

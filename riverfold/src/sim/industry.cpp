@@ -616,7 +616,7 @@ void World::TickIndustryMonth()
 	for (uint32_t index = 0; index < this->industries.size(); index++) {
 		Industry &i = this->industries[index];
 		if (i.closed) continue;
-		if (std::any_of(i.outputs.begin(), i.outputs.end(), [](const IndustryStore &s) { return s.made > 0; })) i.last_worked = this->tick;
+		if (std::any_of(i.outputs.begin(), i.outputs.end(), [](const IndustryStore &s) { return s.made > 0; }) || (GetIndustrySpec(i.kind).cuts_trees && i.working)) i.last_worked = this->tick;
 		for (auto *stores : {&i.outputs, &i.inputs}) {
 			for (IndustryStore &s : *stores) {
 				s.last_made = std::exchange(s.made, 0);
@@ -691,8 +691,8 @@ void World::TickIndustry(Industry &industry, uint32_t index)
 				wood.total += WOOD_OF_TREE;
 				wood.made += WOOD_OF_TREE;
 			}
-		} else if (cuts) {
-			cuts = industry.working;
+		} else {
+			cuts = industry.working; // A full store is no reason to close.
 		}
 	}
 	uint32_t used = 0;

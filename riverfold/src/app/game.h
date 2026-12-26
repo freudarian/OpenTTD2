@@ -15,6 +15,7 @@
 #include "sim/save.h"
 
 #include <functional>
+#include <future>
 #include <map>
 #include <set>
 #include <string>
@@ -33,10 +34,10 @@ struct Input {
 	bool IsPressed(int key) const { return this->pressed.contains(key); }
 };
 
-enum class Tool { Select, Track, Station, Depot, Raise, Lower, Smooth, Flatten, Slope, Demolish, Signal, Count };
+enum class Tool { Select, Track, Station, Depot, Raise, Lower, Smooth, Flatten, Slope, Demolish, Signal, Road, Count };
 
 /** Panel at the left. */
-enum class SidePanel { None, Ledger, News, NewGame, Help };
+enum class SidePanel { None, Ledger, News, NewGame, Help, Towns };
 
 enum class FollowMode { Free, Ride, Trackside };
 
@@ -49,7 +50,8 @@ struct Camera {
 
 class Game : public wi::RenderPath3D {
 public:
-	explicit Game(std::filesystem::path save_folder, MapSize size);
+	/** @param new_map Start on a new map with towns, instead of in the River Bend. */
+	Game(std::filesystem::path save_folder, MapSize size, bool new_map);
 
 	void Load() override;
 	void Update(float dt) override;
@@ -64,6 +66,9 @@ public:
 	const WorldView &GetScenery() const { return this->scenery; }
 	const TrackDraft &GetDraft() const { return this->draft; }
 	const TrackPlan &GetPlan() const { return this->plan; }
+	const RoadPlan &GetRoadPlan() const { return this->road_plan; }
+	bool HasSelection() const { return this->selected_section != INVALID_ID || this->selected_facility != INVALID_ID || this->selected_train != INVALID_ID || this->selected_town != INVALID_ID || this->selected_industry != NO_INDUSTRY; }
+	TownID GetSelectedTown() const { return this->selected_town; }
 	const FacilityPlan &GetFacilityPlan() const { return this->facility_plan; }
 	TrainID GetFollowed() const { return this->Followed(); }
 	FacilityID GetSelectedFacility() const { return this->selected_facility; }
@@ -127,6 +132,17 @@ private:
 	SectionID selected_section = INVALID_ID; ///< At most one of these is set.
 	FacilityID selected_facility = INVALID_ID;
 	TrainID selected_train = INVALID_ID;
+	TownID selected_town = INVALID_ID;
+	static constexpr uint32_t NO_INDUSTRY = UINT32_MAX; ///< Industries are numbered from 0, unlike everything else.
+	uint32_t selected_industry = NO_INDUSTRY;
+	RoadDraft road_draft;
+	RoadDraft last_road;
+	RoadPlan road_plan;
+	uint64_t last_road_state = 0;
+	bool road_shown = false;
+	size_t town_page = 0;
+	VehicleKind engine_model = VehicleKind::Locomotive;
+	VehicleKind wagon_model = VehicleKind::GrainWagon;
 	FacilityDraft facility_draft;
 	FacilityPlan facility_plan;
 	BuildSignals signal_draft;
@@ -138,7 +154,7 @@ private:
 	FacilityDraft last_facility_draft;
 	uint64_t last_facility_state = 0;
 	bool facility_shown = false;
-	double wagons = 3;
+	double wagon_count = 3;
 	SidePanel side_panel = SidePanel::None;
 	NewsItem latest_news;
 	double news_time = 0;
@@ -179,6 +195,11 @@ private:
 	double FarthestView() const;
 	MapSize new_size;
 	uint32_t new_seed = 1;
+	MapSettings new_settings;
+	bool new_river_bend = false;
+	std::future<std::unique_ptr<World>> coming; ///< New game that is being made.
+	void StartNewGame(GameMode mode);
+	void NewGamePanel(double left, double &y, double width);
 
 	void UpdateShortcuts();
 	void CycleFollow();
@@ -186,6 +207,18 @@ private:
 	void UpdateSimulation(float dt);
 	void UpdateTools(float dt);
 	void UpdateTrackTool();
+	void UpdateRoadTool();
+	RoadEnd FindRoadEnd(Vec3 pos) const;
+	RoadDraft RoadDraftWithCursor() const;
+	void BuildRoadDraft();
+	void RoadPanel();
+	void TownPanel(TownID id, double x, double &y, double width);
+	void IndustryPanel(uint32_t index, double x, double &y, double width);
+	void TownList(double left, double &y, double width);
+	HouseID FindHouse(Vec3 pos) const;
+	uint32_t FindIndustry(Vec3 pos) const;
+	void LookAt(Vec2 pos, double distance);
+	void OpenLink(const NewsLink &link);
 	void UpdateBrush(float dt);
 	void UpdatePlan();
 	void UpdateFacilityTool();

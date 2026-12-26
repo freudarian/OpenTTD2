@@ -278,6 +278,22 @@ std::vector<uint8_t> DrawIcon(Icon icon, int size)
 			for (int i = 0; i < 8; i++) c.Line({{25, 5.5}, {25 + 4.4 * std::cos(i * 0.785), 5.5 + 4.4 * std::sin(i * 0.785)}}, 1.3, GOLD);
 			c.Circle({25, 5.5}, 1.9, WHITE);
 			break;
+		case Icon::Road:
+			c.Shape({{2, 30}, {11, 3}, {21, 3}, {30, 30}}, DARK);
+			c.Polygon({{2.6, 29.4}, {5.6, 20.4}, {6.8, 20.4}, {4.4, 29.4}}, GREY);
+			c.Polygon({{29.4, 29.4}, {26.4, 20.4}, {25.2, 20.4}, {27.6, 29.4}}, GREY);
+			c.Polygon({{14.6, 29}, {17.4, 29}, {17, 22.5}, {15, 22.5}}, WHITE);
+			c.Polygon({{15.1, 19}, {16.9, 19}, {16.7, 14}, {15.3, 14}}, WHITE);
+			c.Polygon({{15.4, 11}, {16.6, 11}, {16.5, 7}, {15.5, 7}}, WHITE);
+			break;
+		case Icon::Towns:
+			c.Box(3, 12, 13, 28, GREY);
+			c.Box(19, 6, 29, 28, STEEL);
+			for (double y : {9.0, 13.5, 18.0}) for (double x : {21.0, 25.0}) c.Fill(x, y, x + 2.2, y + 2.6, BLUE);
+			c.Box(9, 18, 22, 28, BRICK);
+			c.Shape({{7, 19}, {15.5, 11}, {24, 19}}, RED);
+			c.Fill(13.8, 22, 17.2, 28, OUTLINE);
+			break;
 		case Icon::Undo:
 			DrawTurn(c, true);
 			break;

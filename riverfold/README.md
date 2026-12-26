@@ -3,7 +3,7 @@
 A 3D railway and town builder. You shape the land, draw tracks at any angle, and watch trains run on exactly what you drew.
 The rules of money and movement come from OpenTTD. The world, the tracks and the graphics are new.
 
-Milestone 3, "Networks and towns", is being built now. A new game starts in the River Bend, in the middle of a map of 2 to 32 km. You connect Hill Farm to the old mill, build stations and a depot, buy trains, give them orders and earn money with grain. Tracks can branch, join and cross, and signals let several trains share a line. Towns, roads, sound and multiplayer are not in the game yet.
+Milestone 3, "Networks and towns", is being built now. A new game starts on a new map of 2 to 32 km, with growing towns, streets, farms, forests, mines, factories, lakes, rivers and seas. You build tracks, stations and a depot, buy trains, give them orders and earn money with cargo and passengers. Tracks can branch, join and cross, and signals let several trains share a line. You can also build roads (R), borrow money, and deal with the council of a town. The first map, the River Bend, is still a choice under "New game". Vehicles on the road, sound and multiplayer are not in the game yet.
 
 ## Build and start
 

@@ -44,6 +44,7 @@ public:
 
 	/** Show a planned track, or hide it with nullptr. */
 	void ShowPlan(const World &world, const TrackPlan *plan);
+	void ShowRoadPlan(const World &world, const RoadPlan *plan);
 	/** Show handles. The selected one is larger. */
 	void ShowMarkers(const std::vector<Vec3> &positions, int selected, double scale);
 
@@ -68,6 +69,17 @@ private:
 	struct Wish {
 		TileKey key;
 		double urgency; ///< Lower is more urgent.
+	};
+	/** Houses and roads of one square, or nothing yet. */
+	struct TownCell {
+		uint64_t state = 0;
+		bool simple = false;
+		std::vector<wi::ecs::Entity> entities;
+	};
+	struct BuildingView {
+		std::vector<wi::ecs::Entity> entities;
+		Vec2 pos;
+		double height;
 	};
 	struct SectionView {
 		std::vector<wi::ecs::Entity> entities;
@@ -104,7 +116,11 @@ private:
 	uint64_t frame = 0;
 	float haze = 0; ///< Density near the ground.
 	wi::ecs::Entity tree_meshes[TREE_KINDS][TREE_VARIANTS]{};
-	std::map<uint32_t, std::vector<wi::ecs::Entity>> buildings; ///< The ones nearby.
+	std::map<uint32_t, BuildingView> buildings; ///< The ones nearby.
+	std::map<std::pair<int, int>, TownCell> town_cells;
+	std::vector<std::pair<int, int>> town_places; ///< Squares that can hold something, to look at in turn.
+	size_t next_town_place = 0;
+	uint32_t town_revision = 0;
 	std::map<SectionID, SectionView> sections;
 	std::vector<wi::ecs::Entity> trackside; ///< Masts and motors.
 	std::multimap<SignalID, SignalView> signals;
@@ -119,6 +135,7 @@ private:
 	std::vector<wi::ecs::Entity> markers;
 	wi::ecs::Entity marker_mesh = wi::ecs::INVALID_ENTITY;
 	uint32_t shown_revision = 0;
+	uint64_t shown_tracks = 0;
 
 	void StreamGround(const World &world, Vec3 eye, double milliseconds);
 	void ShowTile(const World &world, Vec3 eye, TileKey key);
@@ -128,6 +145,10 @@ private:
 	void SetShown(Tile &tile, bool shown);
 	void RemoveTile(Tile &tile);
 	void StreamBuildings(const World &world, Vec3 eye, size_t most);
+	/** @param all Do not stop until every square nearby is right. */
+	void StreamTowns(const World &world, Vec3 eye, bool all);
+	void AddWater(const World &world);
+	uint64_t CountTracks(const World &world) const;
 	void CreateMaterials();
 	wi::ecs::Entity CreateMesh(const MeshData &data, Surface surface);
 	void FillMesh(wi::ecs::Entity entity, const MeshData &data, Surface surface);

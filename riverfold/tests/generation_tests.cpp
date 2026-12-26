@@ -346,6 +346,11 @@ TEST(generation, SubTropicalClimate)
 	for (uint32_t i = 0; i < 3 * scale::MONTH; i++) w.Tick();
 	std::printf("    the lumber mill cut %d trees\n", static_cast<int>(w.FelledTrees() - felled));
 	CHECK(w.Industries()[built.id].outputs[0].total >= 45 * 5);
+	/* It keeps working when its store is full. */
+	for (uint32_t i = 0; i < 2 * scale::MONTH; i++) w.Tick();
+	CHECK(w.Industries()[built.id].outputs[0].made == 0 && w.Industries()[built.id].working);
+	CHECK(w.TickCount() - w.Industries()[built.id].last_worked <= scale::MONTH);
+	CHECK(DeliveryIncome(CargoType::Wood, 100, 1600, 5, Climate::Tropic) > DeliveryIncome(CargoType::Wood, 100, 1600, 5));
 	for (const auto &[id, t] : w.Towns()) CHECK(!(w.NeedsWater(t) && t.growing));
 	std::string error;
 	const auto loaded = UnpackWorld(PackWorld(w), error);
