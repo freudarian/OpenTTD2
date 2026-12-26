@@ -9,7 +9,7 @@
 /**
  * @file industry.cpp Industries: what they make, and how they open, change and close.
  * The table is the temperate part of OpenTTD's src/table/build_industry.h. The changes are those of ChangeIndustryProduction() and
- * IndustryBuildData in its src/industry_cmd.cpp. Rates are 1.2 times those of OpenTTD, because a period here is longer.
+ * IndustryBuildData in its src/industry_cmd.cpp. Rates and periods are the same.
  * Unlike in OpenTTD, an industry keeps real stocks, and only makes what fits.
  */
 
@@ -34,19 +34,19 @@ const IndustrySpec &GetIndustrySpec(IndustryKind kind)
 	using enum CargoType;
 	using enum IndustryLife;
 	static const IndustrySpec specs[] = {
-		{"Farm", {{Grain, 12}, {Livestock, 12}}, {}, Organic, 250, 0xD9999999},
+		{"Farm", {{Grain, 10}, {Livestock, 10}}, {}, Organic, 250, 0xD9999999},
 		{"Mill", {{Food, 0}}, {{Grain, Food, 16}}, Processing, 208},
-		{"Coal Mine", {{Coal, 18}}, {}, Extractive, 210, 0xB3333333},
+		{"Coal Mine", {{Coal, 15}}, {}, Extractive, 210, 0xB3333333},
 		{"Power Station", {}, {{Coal, End, 0}}, Permanent, 240},
 		{"Sawmill", {{Goods, 0}}, {{Wood, Goods, 16}}, Processing, 224},
-		{"Forest", {{Wood, 16}}, {}, Organic, 200, 0xBFFFFFFF},
+		{"Forest", {{Wood, 13}}, {}, Organic, 200, 0xBFFFFFFF},
 		{"Oil Refinery", {{Goods, 0}}, {{Oil, Goods, 16}}, Processing, 244},
-		{"Oil Rig", {{Oil, 18}, {Passengers, 2}}, {}, Extractive, 240, 0x99999999},
+		{"Oil Rig", {{Oil, 15}, {Passengers, 2}}, {}, Extractive, 240, 0x99999999},
 		{"Factory", {{Goods, 0}}, {{Livestock, Goods, 16}, {Grain, Goods, 16}, {Steel, Goods, 16}}, Processing, 208},
 		{"Steel Mill", {{Steel, 0}}, {{IronOre, Steel, 16}}, Processing, 215},
-		{"Oil Wells", {{Oil, 14}}, {}, Extractive, 220, 0x99999999, true},
-		{"Bank", {{Valuables, 7}}, {{Valuables, End, 0}}, Permanent, 255, 0xA6666666},
-		{"Iron Ore Mine", {{IronOre, 12}}, {}, Extractive, 220, 0xB3333333},
+		{"Oil Wells", {{Oil, 12}}, {}, Extractive, 220, 0x99999999, true},
+		{"Bank", {{Valuables, 6}}, {{Valuables, End, 0}}, Permanent, 255, 0xA6666666},
+		{"Iron Ore Mine", {{IronOre, 10}}, {}, Extractive, 220, 0xB3333333},
 	};
 	static_assert(std::size(specs) == INDUSTRY_KINDS);
 	return specs[static_cast<size_t>(kind)];
@@ -325,18 +325,18 @@ uint32_t World::CountIndustries(IndustryKind kind) const
 }
 
 /** Companies with a running train that brings or takes cargo of this industry, like WhoCanServiceIndustry(). */
-uint8_t World::ServedBy(const Industry &industry) const
+CompanyMask World::ServedBy(const Industry &industry) const
 {
 	std::vector<FacilityID> stations;
 	for (const auto &[id, f] : this->facilities) {
 		if (Serves(*this, f, industry)) stations.push_back(id);
 	}
-	uint8_t companies = 0;
+	CompanyMask companies = 0;
 	if (stations.empty()) return companies;
 	for (const auto &[id, t] : this->trains) {
 		if ((companies >> (t.owner - 1) & 1) != 0) continue;
 		if (std::none_of(t.vehicles.begin(), t.vehicles.end(), [&](const Vehicle &v) { return GetVehicleSpec(v.kind).capacity > 0 && (industry.Input(v.cargo_type) != nullptr || industry.Output(v.cargo_type) != nullptr); })) continue;
-		if (std::any_of(t.orders.begin(), t.orders.end(), [&](const Order &o) { return std::find(stations.begin(), stations.end(), o.station) != stations.end(); })) companies |= static_cast<uint8_t>(1 << (t.owner - 1));
+		if (std::any_of(t.orders.begin(), t.orders.end(), [&](const Order &o) { return std::find(stations.begin(), stations.end(), o.station) != stations.end(); })) companies |= static_cast<CompanyMask>(1 << (t.owner - 1));
 	}
 	return companies;
 }
@@ -392,7 +392,7 @@ void World::ChangeIndustry(uint32_t index, bool monthly)
 				const uint32_t change = std::max(1u, (this->RandomBelow(50) + 10) * old / 256);
 				rate = up ? old + change : old - std::min(old, change);
 			}
-			rate = std::clamp(rate, 1u, s.cargo == CargoType::Passengers ? 19u : 306u);
+			rate = std::clamp(rate, 1u, s.cargo == CargoType::Passengers ? 16u : 255u);
 			if (rate == old && old > 1) {
 				close = false;
 				continue;

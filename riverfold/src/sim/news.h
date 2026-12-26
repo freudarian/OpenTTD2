@@ -77,7 +77,7 @@ struct NewsItem {
 	NewsLink link, link2 = {}; ///< The first one is where a click goes.
 	std::string place2 = {};
 	uint8_t other = 0;     ///< Another company, or 0.
-	uint8_t served = 0;    ///< Bit 0 for company 1, and so on: companies with trains to the industry of this news.
+	CompanyMask served = 0;   ///< Bit 0 for company 1, and so on: companies with trains to the industry of this news.
 	int32_t value = 0;
 	IndustryKind industry = IndustryKind::Farm;
 };

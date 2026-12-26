@@ -295,6 +295,7 @@ void World::TickRatings()
 				/* Nobody came for a very long time, so nobody brings it any more. */
 				c.rated = false;
 				c.last_speed = 0;
+				c.crowd = 0;
 				MovePackets(c.packets, lost, c.Waiting());
 				continue;
 			}
@@ -309,6 +310,7 @@ void World::TickRatings()
 			}
 			if (waiting > 4096) gone += std::max(waiting - std::min(waiting, 32768u), (waiting - 4096) / 64);
 			if (gone > 0) MovePackets(c.packets, lost, std::min(gone, waiting));
+			c.crowd = gone > 0 ? 0 : waiting / 2;
 		}
 	}
 	for (const CargoPacket &p : lost) this->wasted[p.cargo] += p.amount;

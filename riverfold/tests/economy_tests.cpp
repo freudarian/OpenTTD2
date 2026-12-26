@@ -188,7 +188,7 @@ TEST(economy, MillKeepsUp)
 	}
 	std::printf("    %u trips in an hour, at most %u t at the mill, %d news items\n", w.GetTrain(line.train)->trips, most, static_cast<int>(w.News().size()));
 	CHECK(most <= 240);
-	CHECK(w.GetTrain(line.train)->trips >= 15);
+	CHECK(w.GetTrain(line.train)->trips >= 12);
 	auto stops = [&w] { return std::count_if(w.News().begin(), w.News().end(), [](const NewsItem &n) { return n.type == NewsType::MillStops; }); };
 	CHECK(stops() == 0);
 	Do(w, SetTrainRunning{line.train, false});
@@ -204,7 +204,7 @@ TEST(economy, RatingFollowsService)
 	c.last_age = 0;
 	c.since_pickup = 0;
 	CHECK(DeservedRating(c) == 3 + 130 - 90 + 130 + 33);
-	c.packets.push_back({CargoType::Grain, 601});
+	c.crowd = 601;
 	c.since_pickup = 22;
 	c.last_age = 9;
 	CHECK(DeservedRating(c) == 3 - 90 + 90);

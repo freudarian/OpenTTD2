@@ -349,7 +349,7 @@ void World::CheckBankruptcy(CompanyID company)
 		return;
 	}
 	c.months_in_trouble++;
-	const uint8_t self = static_cast<uint8_t>(1 << (company - 1));
+	const CompanyMask self = static_cast<CompanyMask>(1 << (company - 1));
 	if (c.months_in_trouble == 4) this->AddCompanyNews(NewsType::CompanyInTrouble, company);
 	if (c.months_in_trouble == 7) {
 		c.sale_value = this->CompanyValue(company, false);
@@ -381,7 +381,7 @@ void World::OfferCompany(CompanyID company)
 		c.offered_to = other;
 	}
 	if (c.offered_to == 0) return;
-	c.asked |= static_cast<uint8_t>(1 << (c.offered_to - 1));
+	c.asked |= static_cast<CompanyMask>(1 << (c.offered_to - 1));
 	c.offer_until = this->tick + PATIENCE;
 	this->AddCompanyNews(NewsType::CompanyForSale, company, {}, c.sale_value, c.offered_to);
 }
@@ -438,7 +438,7 @@ void World::TransferCompany(CompanyID from, CompanyID to)
 	for (Industry &i : this->industries) {
 		if (i.founder == from) i.founder = to;
 	}
-	const uint8_t mask = static_cast<uint8_t>(~(1 << (from - 1)));
+	const CompanyMask mask = static_cast<CompanyMask>(~(1 << (from - 1)));
 	for (Company &c : this->companies) {
 		c.asked &= mask;
 		if (c.offered_to == from) c.offered_to = 0;

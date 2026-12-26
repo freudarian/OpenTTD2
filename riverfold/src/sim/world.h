@@ -225,7 +225,7 @@ public:
 	/** A price in the money of today. */
 	Money Inflated(Money price) const { return this->economy.prices == EconomyState::ONE ? price : static_cast<Money>(price * static_cast<double>(this->economy.prices) / EconomyState::ONE); }
 	uint32_t CountIndustries(IndustryKind kind = IndustryKind::End) const; ///< That are open. IndustryKind::End counts all kinds.
-	uint8_t ServedBy(const Industry &industry) const; ///< Companies with trains for it: bit 0 for company 1, and so on.
+	CompanyMask ServedBy(const Industry &industry) const; ///< Companies with trains for it: bit 0 for company 1, and so on.
 	uint32_t Revision() const { return this->revision; } ///< Goes up when tracks or trees change.
 
 	/** Does the sample carry a track or building? */
