@@ -64,6 +64,7 @@ enum class NewsType : uint8_t {
 	RoadVehicleHit,     ///< A train hit item.place. value is the number of people.
 	UfoHitsVehicle,     ///< The same for an UFO.
 	RefitFailed,        ///< item.place stays in the depot, because its order to refit was not possible.
+	TrainsCollide,      ///< item.place of item.company and item.place2. value is the number of people.
 	End
 };
 

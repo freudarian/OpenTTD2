@@ -508,7 +508,13 @@ bool World::Blocked(const Edit &edit, bool forward) const
 CommandResult World::Execute(const Command &command, CompanyID company)
 {
 	if (!this->HasCompany(company) && !std::holds_alternative<FoundCompany>(command) && !std::holds_alternative<CloseCompany>(command)) return {"This company does not exist."};
-	return std::visit([this, company](const auto &c) { return this->Run(c, company); }, command);
+	return std::visit([this, company](const auto &c) -> CommandResult {
+		if constexpr (requires { TrainID{c.train}; }) {
+			const Train *train = this->GetTrain(c.train);
+			if (train != nullptr && train->wreck_ticks > 0) return {"This train has crashed."};
+		}
+		return this->Run(c, company);
+	}, command);
 }
 
 CommandResult World::Run(const BuildTrack &command, CompanyID company)

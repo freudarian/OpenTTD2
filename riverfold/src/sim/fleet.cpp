@@ -47,7 +47,7 @@ CommandResult World::Run(const SetCompanyServiceDays &command, CompanyID company
 	return {};
 }
 
-/** Adapted from CmdForceTrainProceed(). A train never drives into another one here. */
+/** Adapted from CmdForceTrainProceed(). The train goes on to the next signal, whatever stands in between, so this is the only way to a collision. */
 CommandResult World::Run(const PassRedSignal &command, CompanyID company)
 {
 	Train *t = this->OwnTrain(command.train, company);
@@ -75,7 +75,7 @@ CommandResult World::Run(const RunVehiclesIn &command, CompanyID company)
 	}
 	/* What cannot start, such as a wreck, stays as it is. */
 	for (TrainID id : vehicles) {
-		if (this->GetCarrier(id)->running != command.running) this->Run(SetTrainRunning{id, command.running}, company);
+		if (this->GetCarrier(id)->running != command.running) this->Execute(SetTrainRunning{id, command.running}, company);
 	}
 	return {};
 }

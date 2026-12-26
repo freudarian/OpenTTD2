@@ -38,7 +38,7 @@ constexpr uint32_t TRAMS_SAVE_VERSION = 27;
 
 /** The same for places to stop, semaphores and services by reliability. */
 constexpr uint32_t STOPS_SAVE_VERSION = 29;
-/** The same for overhead wires and orders to refit. */
+/** The same for overhead wires, orders to refit, and crashes. */
 constexpr uint32_t WIRES_SAVE_VERSION = 32;
 
 /** Is this the class that reads a save? Only that one can fail. */
@@ -469,13 +469,15 @@ struct MechanicsAccess {
 		}
 	}
 
-	/** Overhead wires, and orders to refit. */
+	/** Overhead wires, orders to refit, and crashes. */
 	template <typename Tio>
 	static void Railways(Tio &io, World &w)
 	{
 		for (auto &[id, s] : w.sections) io(s.draft.wires);
 		for (auto &[id, t] : w.trains) {
 			for (Order &o : t.orders) io(o.refit);
+			io(t.unprotected);
+			io(t.wreck_ticks);
 		}
 	}
 

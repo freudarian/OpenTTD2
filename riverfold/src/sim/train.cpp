@@ -211,6 +211,7 @@ std::string DescribeTrain(const World &world, const Train &train)
 		case TrainStatus::NoOrders: return "Needs orders for at least two stations.";
 		case TrainStatus::WaitingForTrack: return train.waiting < 60 * TICKS_PER_SECOND ? "Waits until the track ahead is free." : "Has waited long for another train. A passing loop with signals lets them get past each other.";
 		case TrainStatus::InDepot: return train.running ? "Waits in the depot until the track is free." : "Stands in the depot. Press Go to start it.";
+		case TrainStatus::Wrecked: return "Crashed into another train.";
 		case TrainStatus::NoRoute: return "Finds no track to " + next + ".";
 		default: return "Stands still. Press Go to start it.";
 	}

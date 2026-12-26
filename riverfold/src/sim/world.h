@@ -732,6 +732,9 @@ private:
 	bool HandleCargo(Carrier &train);
 	void PayDelivery(Carrier &train);
 	void PutInDepot(Train &train, FacilityID depot);
+	uint32_t WreckTrain(Train &train);
+	void TickCollisions();
+	void TickWrecks();
 	void TransferCargo(Carrier &train, Facility &station, CargoPacket part);
 
 	CommandResult Run(const BuildTrack &command, CompanyID company);

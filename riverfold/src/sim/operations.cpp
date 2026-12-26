@@ -769,8 +769,91 @@ void World::TickTestTrain(TrainID id, Train &train)
 	train.wait_ticks = WAIT_AT_END;
 }
 
+/** Is any part of a train as close to another one as it only gets in a collision? */
+static bool AreTouching(const World &world, const Train &a, const Train &b)
+{
+	constexpr double STEP = 2;
+	const double reach = a.Length() + b.Length() + STEP;
+	if (Distance(RoutePose(world, a, a.position).pos, RoutePose(world, b, b.position).pos) > reach) return false;
+	std::vector<Vec3> parts;
+	for (double d = 0; d <= b.Length(); d += STEP) parts.push_back(RoutePose(world, b, b.position - d).pos);
+	for (double d = 0; d <= a.Length(); d += STEP) {
+		const Vec3 p = RoutePose(world, a, a.position - d).pos;
+		if (std::any_of(parts.begin(), parts.end(), [&p](const Vec3 &q) { return Distance(p, q) < rules::CRASH_DISTANCE; })) return true;
+	}
+	return false;
+}
+
+/** Adapted from Train::Crash() in OpenTTD's src/train_cmd.cpp. @return Number of victims. */
+uint32_t World::WreckTrain(Train &train)
+{
+	if (train.wreck_ticks > 0) return 0;
+	uint32_t passengers = 0;
+	this->PayDelivery(train);
+	for (Vehicle &v : train.vehicles) {
+		if (v.cargo_type == CargoType::Passengers) passengers += v.Amount();
+		this->WasteCargo(v);
+		v.cargo.clear();
+	}
+	train.wreck_ticks = 1;
+	train.speed = 0;
+	train.limit = train.Leading();
+	train.arriving = train.at_station = INVALID_ID;
+	train.running = train.to_depot = train.pass_red = train.unprotected = false;
+	train.life.breaks_in = train.life.broken_for = 0;
+	train.clock.ForgetDistance();
+	train.status = TrainStatus::Wrecked;
+	/* Two people drive a train. */
+	return 2 + this->RandomBelow(passengers + 1);
+}
+
+/** Adapted from CheckTrainCollision(). Trains that obey their signals never meet, so only the others need a look. */
+void World::TickCollisions()
+{
+	for (auto &[id, t] : this->trains) {
+		if (!t.unprotected || t.wreck_ticks > 0 || t.depot != INVALID_ID) continue;
+		for (auto &[other_id, other] : this->trains) {
+			if (other_id == id || other.depot != INVALID_ID || other.owner != t.owner || (t.speed == 0 && other.speed == 0) || !AreTouching(*this, t, other)) continue;
+			const Vec2 pos = RoutePose(*this, t, t.Leading()).pos.Flat();
+			uint32_t people = this->WreckTrain(t);
+			people += this->WreckTrain(other);
+			NewsItem item{this->tick, NewsType::TrainsCollide, t.owner, t.name};
+			item.place2 = other.name;
+			item.value = static_cast<int32_t>(people);
+			item.link = {NewsLinkKind::Place, 0, pos};
+			this->AddNews(std::move(item));
+			this->ChangeStationRatings(pos, t.owner, -160, 30);
+			break;
+		}
+	}
+}
+
+/** Adapted from HandleCrashedTrain(): after some time, one vehicle after another is taken away. */
+void World::TickWrecks()
+{
+	for (auto it = this->trains.begin(); it != this->trains.end();) {
+		Train &t = it->second;
+		if (t.wreck_ticks == 0 || ++t.wreck_ticks < rules::TRAIN_WRECK_TICKS || (t.wreck_ticks - rules::TRAIN_WRECK_TICKS) % rules::WRECK_PART_TICKS != 0) {
+			++it;
+			continue;
+		}
+		if (t.vehicles.size() > 1) {
+			/* The end of the train moves up, also when that is the end that went first. */
+			t.vehicles.pop_back();
+			t.limit = t.Leading();
+			t.UpdateValue();
+			++it;
+			continue;
+		}
+		this->train_results.erase(it->first);
+		this->DeleteNewsAbout(NewsLinkKind::Train, it->first);
+		it = this->trains.erase(it);
+	}
+}
+
 void World::TickTrain(TrainID id, Train &train)
 {
+	if (train.wreck_ticks > 0) return;
 	if (train.test) return this->TickTestTrain(id, train);
 
 	this->TickCarrier(train);
@@ -874,6 +957,8 @@ void World::Tick()
 	}
 	for (const auto &[id, t] : this->Carriers()) this->PruneOrders(*t);
 	for (auto &[id, t] : this->trains) this->TickTrain(id, t);
+	this->TickCollisions();
+	this->TickWrecks();
 	this->TickRoadVehicles();
 	this->TickMonth();
 	this->TickTowns();

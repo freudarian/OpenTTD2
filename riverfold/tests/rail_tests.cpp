@@ -455,13 +455,49 @@ TEST(rail, PassesARedSignalByHand)
 	CHECK(before < 700 && w.GetTrain(s.trains[1])->speed == 0);
 	Do(w, PassRedSignal{s.trains[1]});
 	CHECK(w.GetTrain(s.trains[1])->pass_red);
-	std::string error;
-	auto loaded = UnpackWorld(PackWorld(w), error);
-	REQUIRE(loaded != nullptr);
-	CHECK(loaded->Hash() == w.Hash());
-	space = std::min(space, Run(w, 3000));
-	std::printf("    from %.0f to %.0f m, space %.1f m\n", before, place(1), space);
-	CHECK(place(1) > 710 && space > 4 && !w.GetTrain(s.trains[1])->pass_red);
+	CheckSave(w);
+	CHECK(space > 4);
+
+	/* Behind the signal stands the first train, so this ends badly, as in OpenTTD. */
+	const size_t news = w.News().size();
+	int steps = 0;
+	for (; steps < 3000 && w.GetTrain(s.trains[1])->wreck_ticks == 0; steps++) w.Tick();
+	std::printf("    from %.0f to %.0f m in %d steps\n", before, place(1), steps);
+	for (size_t i = news; i < w.News().size(); i++) std::printf("    %s\n", NewsText(w, w.News()[i]).c_str());
+	for (TrainID t : s.trains) {
+		CHECK(w.GetTrain(t)->wreck_ticks > 0 && w.GetTrain(t)->Amount() == 0);
+		CHECK(!w.Execute(SetTrainRunning{t, true}).Succeeded() && !w.Execute(TurnTrain{t}).Succeeded());
+	}
+	CHECK(std::any_of(w.News().begin(), w.News().end(), [](const NewsItem &n) { return n.type == NewsType::TrainsCollide && n.value >= 4; }));
+	CheckSave(w);
+	for (int i = 0; i < 2000; i++) w.Tick();
+	CHECK(w.Trains().size() == 2);
+	const SectionID line = w.Sections().begin()->first;
+	CHECK(!w.Execute(DemolishTrack{line}).Succeeded());
+	/* Another train waits until everything is gone, and then uses the line. */
+	const TrainID next = Do(w, BuyTrain{s.depot, 2});
+	Do(w, SetOrders{next, {{s.west}, {s.east}}});
+	Do(w, SetTrainRunning{next, true});
+	const uint32_t arrivals = w.Facilities().at(s.east).arrivals;
+	for (int i = 0; i < 3000; i++) w.Tick();
+	CHECK(w.Trains().size() == 1 && w.Trains().contains(next));
+	CHECK(w.Facilities().at(s.east).arrivals > arrivals);
+	CheckSave(w);
+}
+
+TEST(rail, PassesARedSignalWithoutHarm)
+{
+	/* When the track behind the signal is free again, the train is as safe as any other. */
+	World w = Fields();
+	Do(w, ChangeSetting{SettingID::Breakdowns, 0});
+	Straight(w, 1700);
+	SignalAt(w, {700, 1700}, SignalType::Block, FACES_BOTH);
+	const Shuttle s = BuildShuttle(w, 1700, 1);
+	while (w.GetTrain(s.trains[0])->depot != INVALID_ID) w.Tick();
+	Do(w, PassRedSignal{s.trains[0]});
+	for (int i = 0; i < 6000; i++) w.Tick();
+	CHECK(w.GetTrain(s.trains[0])->wreck_ticks == 0 && !w.GetTrain(s.trains[0])->unprotected);
+	CHECK(w.Facilities().at(s.east).arrivals >= 2);
 }
 
 /** Wait until there are electric locomotives. */

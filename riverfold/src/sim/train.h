@@ -50,7 +50,7 @@ enum class TrainStatus : uint8_t {
 	InDepot,
 	InQueue,         ///< Behind other vehicles on a road, or at a junction.
 	AtCrossing,      ///< A road vehicle lets a train pass.
-	Wrecked,         ///< A road vehicle that a train has hit.
+	Wrecked,         ///< A road vehicle that a train has hit, or a train after a collision.
 	End,
 };
 
@@ -118,6 +118,8 @@ struct Train : Carrier {
 	bool may_turn = false;    ///< It stands where trains can turn around.
 	bool lost = false;        ///< It found no way at the last attempt.
 	bool pass_red = false;    ///< It may pass the next red signal, because a player says so.
+	bool unprotected = false; ///< It has passed one, so there can be another train on its track. Only then can trains collide.
+	uint32_t wreck_ticks = 0; ///< Time since it crashed, or 0.
 	uint32_t retry = 0;       ///< Steps until it looks for a free way again.
 	uint32_t waiting = 0;     ///< Steps spent waiting for other trains.
 	uint32_t wait_ticks = 0;
@@ -129,6 +131,12 @@ struct Train : Carrier {
 };
 
 constexpr int TICKS_PER_SECOND = 20;
+
+namespace rules {
+	constexpr uint32_t TRAIN_WRECK_TICKS = 2400; ///< Steps before a crashed train is taken away: 4440 ticks of OpenTTD.
+	constexpr uint32_t WRECK_PART_TICKS = 17;    ///< Steps for each vehicle, from the last one to the first.
+	constexpr double CRASH_DISTANCE = 2;         ///< Between the middles of two trains.
+}
 
 /** Pose at a distance along a route. */
 TrackPose RoutePose(const World &world, const Train &train, double distance);

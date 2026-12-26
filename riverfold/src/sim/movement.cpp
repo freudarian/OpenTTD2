@@ -443,15 +443,11 @@ static Extension Extend(const World &world, TrainID id, Train &train, const Goal
 	if (train.depot != INVALID_ID) track = HoldsBetween(next, next.Trailing(), next.limit);
 	if (!track.empty() && world.TrainHolding(track, id) != INVALID_ID) {
 		if (!forced) return Extension::Blocked;
-		/* It drives on sight, as far as the track is free. */
-		constexpr double STEP = 10;
+		/* As in OpenTTD, nothing stops it before the next signal. */
 		next.pass_red = false;
-		next.arriving = INVALID_ID;
-		do {
-			limit -= STEP;
-			if (limit < STEP) return Extension::Blocked;
-			next.limit = train.limit + dir * limit;
-		} while (world.TrainHolding(HoldsBetween(next, train.limit, next.limit), id) != INVALID_ID);
+		next.unprotected = true;
+	} else if (next.unprotected) {
+		next.unprotected = world.TrainHolding(HeldTrack(next), id) != INVALID_ID;
 	}
 	next.depot = INVALID_ID;
 	train = std::move(next);
