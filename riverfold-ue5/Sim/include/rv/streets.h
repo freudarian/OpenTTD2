@@ -99,6 +99,7 @@ class Lanes {
 public:
 	const NetworkPtr net;
 	const StreetsPtr streets;
+	double fastest = 1;                    ///< Of all roads, in metres a second.
 	/** @param before The one before a change, so that only new parts take work. May be null. */
 	Lanes(NetworkPtr net, StreetsPtr streets, const Lanes *before);
 

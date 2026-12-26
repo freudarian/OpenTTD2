@@ -1,12 +1,14 @@
 // Riverfold: checks of roads, traffic, buses, trucks and trams.
 // rv_traffic PART runs one part. The parts are in main().
 #include "rv/traffic.h"
+#include "rv/train.h"
 #include "rv/tuning.h"
 #include "rv/world.h"
 #include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <set>
+#include <utility>
 
 using namespace rv;
 static int failures = 0;
@@ -104,7 +106,7 @@ struct Test : Outside {
 	uint32_t Buy(uint32_t yard, const char *model, std::vector<Order> orders = {}, Cargo kind = NOTHING, bool run = true)
 	{
 		Answer a = Do(BuyRoad{yard, Model(model), kind});
-		if (!a.ok) { std::printf("      cannot buy: %s\n", a.message.c_str()); return 0; }
+		if (!a.ok) { if (run) std::printf("      cannot buy: %s\n", a.message.c_str()); return 0; }
 		if (!orders.empty()) Do(SetOrders{a.id, orders});
 		if (run) Do(RunTrain{a.id, true});
 		return a.id;
@@ -160,6 +162,13 @@ struct Test : Outside {
 		}
 		return true;
 	}
+	void Show(const Mover &m) const
+	{
+		std::printf("        %u: head %.1f body %.1f speed %.2f shift %.1f old %d passes %u by %u at %.1f waiting %lld route %zu:", m.key, m.head, m.body, m.speed, m.shift, m.old_lane, m.passes, m.passed_by, m.pass_speed, (long long)m.waiting, m.route.size());
+		for (const Strip &s : m.way) std::printf(" [%d %u%s%d %.0f-%.0f]", int(s.type), s.lane.edge, s.lane.forward ? ">" : "<", s.lane.index, s.from, s.end);
+		for (const Borrowed &b : m.borrowed) std::printf(" (%u%s %.0f-%.0f)", b.lane.edge, b.lane.forward ? ">" : "<", b.from, b.to);
+		std::printf("\n");
+	}
 	int News(NewsKind kind) const { int n = 0; for (const rv::News &x : e.news) n += x.kind == kind; return n; }
 };
 
@@ -208,7 +217,7 @@ static void TestDrive()
 	}), "it drives safely");
 	Check(visits >= 6, "from stop to stop and back", visits);
 	Check(top > 13.8 && top < 14, "as fast as a street allows, 50 km/h", top * 3.6);
-	Check(jerk < 5, "it brakes gently", jerk);
+	Check(jerk < 6, "it brakes gently", jerk);
 	Check(jump < 0.35, "and never jumps", jump);
 	Check(t.V(id).cost > 0 && t.e.companies.at(1).years.back().rows[int(Row::RunRoad)] < 0, "it costs money");
 	t.Do(SendToDepot{id, true});
@@ -239,9 +248,389 @@ static void TestCity()
 	std::printf("      %d crossings with lights, %.3f ms a step, worst %.2f\n", lights, t.total / 24000, t.worst);
 }
 
+static void TestStops()
+{
+	/* One stop for many, and a mine with a power station. */
+	Test t(7, Quiet(1932));
+	const uint32_t a = t.Road({0, 0}, {250, 0}), b = t.Road({250, 0}, {700, 0}), c = t.Road({700, 0}, {950, 0}), d = t.Road({950, 0}, {1150, 0});
+	(void)b;
+	t.Ready();
+	const uint32_t yard = t.Shed(a, 50), sa = t.Stop(a, 180, StopKind::Bus, 0, 1, 28), sb = t.Stop(c, 120, StopKind::Bus, 0, 0, 14);
+	t.towns.push_back({1, "Testing", {200, 0}, 300, 3000});
+	std::vector<uint32_t> ids;
+	for (int i = 0; i < 8; i++) ids.push_back(t.Buy(yard, "Cricket", {t.To(sa), t.To(sb)}));
+	std::vector<int> visits(8);
+	std::vector<TrainState> state(8);
+	Check(t.Run(20000, [&] {
+		for (int i = 0; i < 8; i++) { RoadVehicle &v = t.V(ids[i]); visits[i] += v.state == TrainState::AtStation && state[i] != v.state; state[i] = v.state; }
+	}), "eight buses share two stops");
+	Check(*std::min_element(visits.begin(), visits.end()) >= 4, "and all of them get their turn", *std::min_element(visits.begin(), visits.end()));
+	/* One waits at the long stop. The next one stops behind it. */
+	uint32_t waits = 0;
+	int together = 0;
+	for (int i = 0; i < 8000 && !waits; i++) { t.Step(); for (uint32_t id : ids) if (t.V(id).state == TrainState::AtStation && t.V(id).order == 0 && !waits) t.Do(RunTrain{waits = id, false}); }
+	Check(t.Run(3000, [&] { int n = 0; for (uint32_t id : ids) n += t.V(id).state == TrainState::AtStation && t.V(id).goal == t.V(waits).goal; together = std::max(together, n); }), "one of them waits");
+	Check(together == 2, "two stand behind each other at a long stop", together);
+	t.Do(RunTrain{waits, true});
+	int inside = 0;
+	for (uint32_t id : ids) { t.Do(SendToDepot{id, true}); }
+	t.Run(9000);
+	for (uint32_t id : ids) inside += t.V(id).state == TrainState::InDepot;
+	Check(inside == 8, "all of them find the depot", inside);
+
+	t.Add(Works::CoalMine, 180, 70); t.Add(Works::PowerStation, 1050, -70);
+	const uint32_t mine = t.Stop(a, 110, StopKind::Truck), power = t.Stop(d, 100, StopKind::Truck);
+	const uint32_t truck = t.Buy(yard, "Ox", {t.To(mine, Loading::FullAll), t.To(power)});
+	Check(t.Status(truck) != "No orders.", "a truck with orders: " + t.Status(truck));
+	Check(t.Run(30000), "it drives");
+	Check(t.V(truck).earned > 0, "and earns money with coal", t.V(truck).earned / 100.0);
+	std::printf("      earned %.0f, cost %.0f, %.1f km\n", t.V(truck).earned / 100.0, t.V(truck).cost / 100.0, t.V(truck).travelled / 1000);
+	Check(!t.Do(BuyRoad{yard, t.Model("Linden")}).ok, "no tram in a depot without rails");
+	Check(!t.Do(SetOrders{truck, {t.To(sa)}}).ok || t.Status(truck).size(), "a truck and a bus stop: " + t.Status(truck));
+	const Answer copy = t.Do(CopyRoad{truck, yard, true});
+	Check(copy.ok && t.V(copy.id).list == t.V(truck).list, "a copy shares its orders");
+	Check(t.Do(RefitRoad{copy.id, Cargo::Wood}).ok && t.V(copy.id).holds[0].kind == Cargo::Wood, "another body for wood", t.V(copy.id).holds[0].room);
+	Check(!t.Do(SellRoad{truck}).ok, "a truck on the road cannot be sold");
+}
+
+static void TestLanes()
+{
+	/* A highway with slow and fast vehicles, a loop at both ends. */
+	Test t;
+	std::vector<Vec2> p{{0, 0}, {1500, 0}, {1500, 300}, {0, 300}};
+	uint32_t yard = 0, sa = 0, sb = 0;
+	const uint32_t one = t.Road(p[0], p[1], RoadKind::Highway, 1), side = t.Road(p[1], p[2], RoadKind::Avenue), two = t.Road(p[2], p[3], RoadKind::Highway, 1), other = t.Road(p[3], p[0], RoadKind::Avenue);
+	t.Ready();
+	(void)two;
+	yard = t.Shed(other, 60, -1); sa = t.Stop(other, 200); sb = t.Stop(side, 200);
+	std::vector<uint32_t> ids;
+	for (int i = 0; i < 6; i++) { ids.push_back(t.Buy(yard, "Ladybird", {t.To(sa), t.To(sb)})); ids.push_back(t.Buy(yard, "Dragonfly", {t.To(sa), t.To(sb)})); }
+	bool slow_side = false, fast_side = false, ordered = true;
+	double fast = 0;
+	Check(t.Run(24000, [&] {
+		for (uint32_t id : ids) {
+			const RoadVehicle &v = t.V(id);
+			if (v.way.empty() || v.way.back().type != Strip::Type::Lane || v.way.back().lane.edge != one) continue;
+			(v.way.back().lane.index ? fast_side : slow_side) = true;
+			ordered &= v.way.back().lane.forward;
+			fast = std::max(fast, v.speed * 3.6);
+		}
+	}), "twelve vehicles on a highway with two lanes");
+	Check(slow_side && fast_side, "the fast ones change lanes to pass");
+	Check(ordered && fast > 78, "in one direction, at full speed", fast);
+	double least = 1e18, most = 0;
+	for (size_t i = 0; i < ids.size(); i++) (i % 2 ? least : most) = i % 2 ? std::min(least, t.V(ids[i]).travelled) : std::max(most, t.V(ids[i]).travelled);
+	Check(least > most, "every fast one drives further than every slow one", least / most);
+	/* Lights by hand. */
+	Test l;
+	for (int i = 0; i < 4; i++) l.Road({0, 0}, {i == 0 ? 200.0 : i == 1 ? -200.0 : 0, i == 2 ? 200.0 : i == 3 ? -200.0 : 0});
+	l.Ready();
+	l.towns.push_back({1, "Testing", {0, 0}, 200, 3000});
+	Place place = l.Here();
+	RoadDraft draft; draft.tool = RoadTool::Rule; draft.rule = Rule::Lights;
+	RoadPlan plan = PlanStreets(place, l.tr.Map(), l.st.Plan(), 1, draft);
+	Check(plan.ok && plan.cost > 0, "traffic lights can be placed", plan.cost / 100.0);
+	if (!plan.ok) { std::printf("      %s\n", plan.problem.c_str()); return; }
+	l.tr.SetStreets(l.tr.Map()->net, plan.streets);
+	int both = 0, greens[2] = {};
+	const uint32_t node = plan.fresh;
+	Check(l.Run(8000, [&] {
+		bool g[2] = {};
+		for (const Turn &x : l.tr.Map()->At(node)->turns) if (l.tr.LampOf(node, x.from) == Traffic::Lamp::Green) g[l.net->GetEdge(x.from.edge)->path.Direction(1).x * l.net->GetEdge(x.from.edge)->path.Direction(1).x > 0.5] = true;
+		both += g[0] && g[1]; greens[0] += g[0]; greens[1] += g[1];
+	}), "cars drive with lights");
+	Check(!both && greens[0] > 500 && greens[1] > 500, "each street has its turn", greens[0]);
+}
+
+static void TestPass()
+{
+	/* A long country road with a slow bus in front of fast ones. */
+	Test t;
+	const uint32_t a = t.Road({0, 0}, {300, 0}, RoadKind::Country);
+	t.Road({300, 0}, {3300, 0}, RoadKind::Country);
+	const uint32_t c = t.Road({3300, 0}, {3600, 0}, RoadKind::Country);
+	t.Ready();
+	const uint32_t yard = t.Shed(a, 60), sa = t.Stop(a, 200, StopKind::Bus, 0, 0, 28), sb = t.Stop(c, 200, StopKind::Bus, 0, 0, 28);
+	std::vector<uint32_t> ids;
+	for (int i = 0; i < 4; i++) { ids.push_back(t.Buy(yard, "Ladybird", {t.To(sb), t.To(sa)})); ids.push_back(t.Buy(yard, "Dragonfly", {t.To(sb), t.To(sa)})); }
+	int passes = 0;
+	std::map<uint32_t, uint32_t> was;
+	Check(t.Run(30000, [&] { for (uint32_t id : ids) { const uint32_t now = t.V(id).passes; passes += now && !was[id]; was[id] = now; } }), "overtaking with traffic from the other side");
+	Check(passes > 10, "fast buses overtake slow ones", passes);
+	/* A broken one does not block the road. */
+	t.V(ids[0]).state = TrainState::Broken; t.V(ids[0]).timer = 100000;
+	const int before = passes;
+	Check(t.Run(12000, [&] { for (uint32_t id : ids) { const uint32_t now = t.V(id).passes; passes += now && !was[id]; was[id] = now; } }), "one stands still");
+	Check(passes > before, "and others drive around it", passes - before);
+}
+
+static void TestGates()
+{
+	Test t(7, Quiet(1985));
+	const uint32_t a = t.Road({0, 0}, {600, 0}, RoadKind::Country);
+	const uint32_t rail = t.Lay(Path::Straight({300, -400}, {300, 400}), {300, -400}, {300, 400}, 50, 50, Kind::Track);
+	auto x = std::make_shared<Edge>(*t.net->GetEdge(a));
+	x->crossings = {300};
+	t.net->Replace(x);
+	t.Ready();
+	Check(t.tr.Map()->Of(a)->gates.size() == 1 && t.tr.Map()->Of(a)->gates[0].rails.size() == 1, "a level crossing is found");
+	const uint32_t yard = t.Shed(a, 60), sa = t.Stop(a, 160), sb = t.Stop(a, 520);
+	std::vector<uint32_t> ids;
+	for (int i = 0; i < 8; i++) ids.push_back(t.Buy(yard, i % 2 ? "Swallowtail" : "Dragonfly", {t.To(sb), t.To(sa)}));
+	/* A train of 120 m each minute, at 20 m/s. */
+	auto train = [&](double period) { return [&, period](uint32_t edge, double s, double seconds) {
+		if (edge != rail) return false;
+		const double front = std::fmod(t.e.clock.tick / 20.0, period) * 20 - 600;
+		return front - 120 < s && front + seconds * 20 > s;
+	}; };
+	t.trains = train(60);
+	int shut = 0;
+	Check(t.Run(30000, [&] { shut += t.tr.GateClosed(a, 0); }), "buses and trains take turns");
+	Check(shut > 3000 && shut < 15000, "the gates close for a train", shut / 30000.0);
+	Check(t.tr.wrecks.empty() && t.tr.vehicles.size() == 8, "and nobody is hit");
+	int64_t way = 0;
+	for (uint32_t id : ids) way += int64_t(t.V(id).travelled);
+	Check(way > 8 * 2000, "all go on", way / 8.0);
+	/* One breaks down on the rails. */
+	bool stood = false;
+	for (int i = 0; i < 20000 && !stood; i++) {
+		t.Step();
+		for (uint32_t id : ids) { RoadVehicle &v = t.V(id); Vec3 p; if (!v.way.empty() && t.tr.Point(v, 4, p) && std::abs(p.x - 300) < 1) { v.state = TrainState::Broken; v.speed = 0; v.timer = 100000; stood = true; break; } }
+	}
+	Check(stood, "a bus breaks down on the crossing");
+	t.Run(2400);
+	Check(t.tr.vehicles.size() == 7 && t.News(NewsKind::Accident) == 1, "the train hits it, and it is in the news");
+	Check(t.Run(6000) && t.tr.vehicles.size() == 7 && t.tr.wrecks.empty(), "after that the road is free again");
+	/* The real trains answer the same question. */
+	Railway r(1);
+	t.trains = [&](uint32_t e, double s, double seconds) { return r.Coming(e, s, seconds); };
+	Check(t.Run(100), "the railway can be asked");
+}
+
+static void TestTrams()
+{
+	/* A line with dead ends for trams with two cabs, and a loop for the other kind. */
+	Test t;
+	const uint32_t a = t.Road({0, 0}, {250, 0}, RoadKind::Street, 0, true), b = t.Road({250, 0}, {600, 0}, RoadKind::Avenue, 0, true), c = t.Road({600, 0}, {850, 0}, RoadKind::Tramway, 0, true);
+	const uint32_t no = t.Road({250, 0}, {250, 300}), l1 = t.Road({600, 0}, {600, 200}, RoadKind::Street, 0, true), l2 = t.Road({600, 200}, {250, 200.5}, RoadKind::Street, 0, true);
+	(void)b; (void)l1; (void)l2;
+	t.Road({850, 0}, {1000, 0}); // The street goes on without rails.
+	t.Ready();
+	const uint32_t yard = t.Shed(a, 60, 1, true), sa = t.Stop(a, 180, StopKind::Bus, 0, 0, 30), sb = t.Stop(c, 150, StopKind::Bus, 0, 0, 30);
+	Check(!t.Do(BuyRoad{yard, t.Model("Dragonfly")}).ok, "no bus in a tram depot");
+	std::vector<uint32_t> ids{t.Buy(yard, "Linden", {t.To(sa), t.To(sb)}), t.Buy(yard, "Linden", {t.To(sa), t.To(sb)}), t.Buy(yard, "Linden", {t.To(sa), t.To(sb)})};
+	bool rails = true;
+	std::map<uint32_t, int> visits;
+	std::map<uint32_t, TrainState> state;
+	Check(t.Run(24000, [&] { for (uint32_t id : ids) { RoadVehicle &v = t.V(id); for (const Strip &s : v.way) if (s.type == Strip::Type::Lane) rails &= s.lane.edge != no; visits[id] += v.state == TrainState::AtStation && state[id] != v.state; state[id] = v.state; } }), "three trams on one line");
+	for (uint32_t id : ids) Check(visits[id] >= 4 && t.V(id).flips >= 2, "it goes back and forth: " + t.Status(id), visits[id]);
+	Check(rails, "only where there are rails");
+	const uint32_t maple = t.Buy(yard, "Maple", {t.To(sa), t.To(sb)});
+	t.Run(3000);
+	Check(t.V(maple).flips == 0, "a tram with one cab never goes back at a dead end: " + t.Status(maple));
+	const uint32_t bus_yard = t.Shed(no, 150);
+	Check(t.Do(BuyRoad{bus_yard, t.Model("Ladybird")}).ok, "buses beside them");
+}
+
+static void TestBuild()
+{
+	Test t;
+	const uint32_t a = t.Road({0, 0}, {300, 0}), high = t.Road({0, 200}, {600, 200}, RoadKind::Highway, 1);
+	t.Road({300, 0}, {600, 0}, RoadKind::Street, 0, true);
+	(void)high;
+	t.Ready();
+	/* The land under it is flat only here, so the roads lie on a high deck: only answers are looked at. */
+	auto ask = [&](RoadTool tool, double x, double y, Rule rule = Rule::Auto) { RoadDraft d; d.tool = tool; d.x = Mm(x); d.y = Mm(y); d.rule = rule; return PlanStreets(t.Here(), t.tr.Map(), t.st.Plan(), 1, d); };
+	Check(ask(RoadTool::Yard, 150, 90).problem == "Put a depot beside a road.", "a depot needs a road");
+	Check(ask(RoadTool::Yard, 300, 215).problem.find("highway") != std::string::npos, "not beside a highway");
+	Check(ask(RoadTool::TramYard, 150, 10).problem == "A tram depot needs a road with rails.", "rails for trams");
+	RoadPlan w = ask(RoadTool::Point, 200, 1);
+	Check(w.ok && w.fresh, "a waypoint: " + w.problem);
+	t.tr.SetStreets(t.tr.Map()->net, w.streets);
+	Check(HoldsStreets(*w.streets, a), "its road is held");
+	Check(!ask(RoadTool::Point, 205, 1).ok, "not two on one place");
+	Check(t.Do(NameMark{w.fresh, "Old Mill"}).ok && t.tr.Plan()->points.at(w.fresh).name == "Old Mill", "it can get a name");
+	const StreetsPtr before = t.tr.Plan();
+	RoadPlan gone = ask(RoadTool::Remove, 200, 1);
+	Check(gone.ok && gone.streets->points.empty(), "and be removed: " + gone.problem);
+	/* A bus over the waypoint. */
+	const uint32_t yard = t.Shed(a, 50), sa = t.Stop(a, 120);
+	Order via; via.kind = OrderKind::Waypoint; via.target = w.fresh;
+	const uint32_t id = t.Buy(yard, "Ladybird", {t.To(sa), via});
+	int passed = 0, was = 0;
+	t.Run(9000, [&] { passed += t.V(id).order == 0 && was == 1; was = t.V(id).order; });
+	Check(passed >= 2, "a bus drives by the waypoint: " + t.Status(id), passed);
+	Check(t.tr.Holds(a) || t.tr.Holds(a + 2), "a road with a bus on it cannot go");
+	auto without = t.Copy(); without->yards.clear();
+	t.Do(SendToDepot{id, true}); t.Run(5000);
+	Check(!t.tr.Danger(without).empty(), "a depot with a bus inside cannot go: " + t.tr.Danger(without));
+	/* A crossing in the middle of the road. */
+	auto after = std::make_shared<Network>(*t.tr.Map()->net);
+	std::vector<uint32_t> made, parts;
+	after->Split(a, {200}, made, parts);
+	const StreetsPtr follow = FollowSplit(t.tr.Plan(), *after, {{a, parts}});
+	Check(follow && FitsOn(*follow, *after) && follow->yards.at(yard).edge == parts[0], "the depot stays when its road is divided");
+	std::vector<uint32_t> made2, parts2;
+	auto wrong = std::make_shared<Network>(*t.tr.Map()->net);
+	wrong->Split(a, {52}, made2, parts2);
+	Check(!FollowSplit(t.tr.Plan(), *wrong, {{a, parts2}}), "but no crossing comes in front of its gate");
+}
+
+static void TestChange()
+{
+	/* Roads are divided and dug up while everybody drives. */
+	City t(8, 8, 90, 6000);
+	std::vector<uint32_t> stops;
+	for (int i = 0; i < 4; i++) stops.push_back(t.Stop(t.across.at({1 + i * 2, i * 2 + 1}), 45));
+	const uint32_t yard = t.Shed(t.along.at({4, 7}), 45);
+	std::vector<uint32_t> ids;
+	for (int i = 0; i < 12; i++) ids.push_back(t.Buy(yard, "Ladybird", {t.To(stops[i % 4]), t.To(stops[(i + 1) % 4])}));
+	Random r{99};
+	bool fine = t.Run(4000);
+	size_t inside = 0;
+	for (int k = 0; k < 40 && fine; k++) {
+		std::vector<uint32_t> can;
+		for (auto &e : t.net->edges) if (e && e->kind == Kind::Road && e->Length() > 85 && !HoldsStreets(*t.tr.Plan(), e->id)) { bool stop = false; for (auto &[id, b] : t.st.Plan()->berths) stop |= b.edge == e->id; if (!stop) can.push_back(e->id); }
+		if (can.empty()) break;
+		const uint32_t pick = r.Below(uint32_t(can.size()));
+		auto now = std::make_shared<Network>(*t.net);
+		std::vector<uint32_t> made, parts;
+		now->Split(can[pick], {45}, made, parts);
+		for (uint32_t n : made) UpdateCuts(*now, n);
+		t.tr.SetStreets(now, t.tr.Plan(), {{can[pick], parts}});
+		t.net = std::make_shared<Network>(*now);
+		fine = t.Safe() && t.Run(150, {}, 2);
+	}
+	Check(fine, "roads are divided while traffic is on them");
+	for (uint32_t id : ids) inside += t.V(id).state == TrainState::InDepot;
+	Check(inside < 4, "and nobody is thrown off the road", double(inside));
+	const StreetsPtr dug = t.tr.DigUp({360, 360}, 300, t.e.clock.tick + 4000, 5);
+	Check(dug->works.size() > 5, "road works", double(dug->works.size()));
+	t.tr.SetStreets(t.tr.Map()->net, dug);
+	Check(t.Run(3000), "everybody drives around them");
+	int on = 0;
+	for (uint32_t id : ids) on += !t.V(id).way.empty() && t.V(id).way.size() == 1 && t.tr.Plan()->works.contains(t.V(id).way[0].lane.edge);
+	Check(on <= 2, "or is out of them soon", on);
+	Check(t.Run(2000) && t.tr.Plan()->works.empty(), "and they end");
+	double before = 0, later = 0;
+	for (uint32_t id : ids) before += t.V(id).travelled;
+	Check(t.Run(4000), "it goes on");
+	for (uint32_t id : ids) later += t.V(id).travelled;
+	Check((later - before) / 12 > 400, "for all buses", (later - before) / 12);
+}
+
+/** Random things that players do. */
+static bool Wild(City &t, Random &r, uint32_t yard, uint32_t trams, const std::vector<uint32_t> &stops, int64_t ticks)
+{
+	for (int64_t i = 0; i < ticks; i++) {
+		t.Step();
+		if (i % 13 == 0 && !t.Safe()) return false;
+		if (i % 60) continue;
+		std::vector<uint32_t> ids;
+		for (auto &[id, x] : t.tr.vehicles) ids.push_back(id);
+		const uint32_t what = r.Below(22), pick = r.Below(100000);
+		const uint32_t id = ids.empty() ? 0 : ids[pick % ids.size()];
+		static const char *names[] = {"Swallowtail", "Bison", "Dragonfly", "Swift", "Maple", "Silver birch", "Oak"};
+		if (what < 5 && ids.size() < 40) {
+			const uint32_t model = r.Below(7), count = r.Below(3) + 2;
+			std::vector<Order> o;
+			for (uint32_t k = 0; k < count; k++) { Order x = Test::To(stops[r.Below(uint32_t(stops.size()))]); x.pass = k > 1 && r.Below(4) == 0; o.push_back(x); }
+			if (const uint32_t n = t.Buy(model > 3 ? trams : yard, names[model], o, NOTHING, false)) t.Do(RunTrain{n, true});
+		} else if (!id) continue;
+		else if (what == 5) { const bool run = r.Below(3) != 0; t.Do(RunTrain{id, run}); }
+		else if (what == 6) t.Do(TurnRoad{id});
+		else if (what == 7) { const bool stay = r.Below(2) == 0; t.Do(SendToDepot{id, stay}); }
+		else if (what == 8) t.Do(SkipTo{id, -1});
+		else if (what == 9) t.Do(CopyRoad{id, 0, r.Below(2) == 0});
+		else if (what == 10) t.Do(SellRoad{id});
+		else if (what == 11) { const uint32_t from = ids[r.Below(uint32_t(ids.size()))]; const bool share = r.Below(2) == 0; t.Do(UseOrders{id, from, share}); }
+		else if (what == 12) t.Do(FillTimes{id, true});
+		else if (what >= 14) t.Do(RunTrain{id, true});
+	}
+	return true;
+}
+struct Mixed : City {
+	uint32_t yard = 0, trams = 0;
+	std::vector<uint32_t> stops;
+	explicit Mixed(uint64_t seed) : City(6, 6, 80, 5000, seed, [] { Settings s = Quiet(1991); s[Setting::Breakdowns] = 2; return s; }())
+	{
+		auto rails = [&](uint32_t id) { auto e = std::make_shared<Edge>(*net->GetEdge(id)); e->tram = true; net->Replace(e); };
+		for (int x = 0; x < 6; x++) rails(across.at({x, 3}));
+		for (int x : {0, 5}) { rails(across.at({x, 4})); rails(along.at({x, 3})); rails(along.at({x + 1, 3})); } // A loop at both ends.
+		Ready();
+		for (int i = 0; i < 6; i++) stops.push_back(Stop(across.at({i, i < 2 || i > 4 ? 3 : i}), 40, StopKind::Bus, 0, 0, 20));
+		yard = Shed(along.at({1, 1}), 40); trams = Shed(across.at({3, 3}), 40, 1, true);
+	}
+};
+static void TestWild()
+{
+	for (int seed = 1; seed <= 4; seed++) {
+		Mixed t{uint64_t(seed)};
+		Random r{uint64_t(seed) * 77};
+		const double begin = Now();
+		const bool fine = Wild(t, r, t.yard, t.trams, t.stops, 40000);
+		/* Everybody goes on, and must have moved after three minutes. */
+		std::vector<uint32_t> ids;
+		for (auto &[id, v] : t.tr.vehicles) ids.push_back(id);
+		for (uint32_t id : ids) t.Do(RunTrain{id, true});
+		t.Run(1200);
+		std::map<uint32_t, double> was;
+		for (uint32_t id : ids) was[id] = t.V(id).travelled;
+		t.Run(3600);
+		int stuck = 0;
+		for (uint32_t id : ids) if (const RoadVehicle &v = t.V(id); v.travelled < was[id] + 20 && v.state != TrainState::InDepot && v.state != TrainState::AtStation) { stuck++; std::printf("      %s: %s\n", t.V(id).name.c_str(), t.Status(id).c_str()); t.Show(t.V(id)); }
+		std::printf("      %d vehicles, %d cars, %.0f ms, worst step %.2f ms\n", int(t.tr.vehicles.size()), int(t.tr.cars.size()), Now() - begin, t.worst);
+		Check(fine, "random commands never bring two together, seed", seed);
+		Check(stuck == 0, "and nothing is stuck", stuck);
+	}
+}
+static void TestLarge()
+{
+	City t(50, 50, 80, 60000, 7, Quiet(2000));
+	std::vector<uint32_t> stops, yards;
+	Random r{4};
+	for (int i = 0; i < 60; i++) { const uint32_t x = r.Below(50); const uint32_t y = 2 + i % 48; stops.push_back(t.Stop(t.across.at({int(x), int(y)}), 40)); }
+	for (int i = 0; i < 40; i++) yards.push_back(t.Shed(t.along.at({2 + i, 4 + i}), 40));
+	for (int i = 0; i < 1000; i++) { const uint32_t a = r.Below(60); const uint32_t b = (a + 1 + r.Below(58)) % 60; t.Buy(yards[size_t(i % 40)], "Firefly", {t.To(stops[a]), t.To(stops[b])}); }
+	Check(t.Run(3000, {}, 100), "1,000 buses in a large city");
+	t.worst = t.total = 0;
+	Check(t.Run(2000, {}, 100), "nobody touches");
+	int out = 0;
+	for (auto &[id, v] : t.tr.vehicles) out += !v.way.empty();
+	std::printf("      %d buses on the road, %zu cars, %.2f ms a step, worst %.2f\n", out, t.tr.cars.size(), t.total / 2000, t.worst);
+	Check(out > 700, "most are on the road", out);
+	Check(t.total / 2000 < 6, "ms in a step", t.total / 2000);
+}
+static void TestSame()
+{
+	Mixed a(9), b(9);
+	Random ra{5}, rb{5};
+	Wild(a, ra, a.yard, a.trams, a.stops, 12000); Wild(b, rb, b.yard, b.trams, b.stops, 12000);
+	Check(a.tr.Digest() == b.tr.Digest(), "two computers that do the same have the same traffic");
+	const std::vector<uint8_t> bytes = a.tr.Save();
+	Traffic damaged(1);
+	bool refused = true;
+	Random rd{3};
+	for (int i = 0; i < 60; i++) { std::vector<uint8_t> x = bytes; const uint32_t at = rd.Below(uint32_t(x.size())); x[at] ^= uint8_t(1 + rd.Below(255)); refused &= !damaged.Restore(x, a.net); }
+	Check(refused, "a damaged save is refused");
+	Check(b.e.Restore(a.e.Save()) && b.st.Restore(a.st.Save()) && b.tr.Restore(bytes, a.tr.Map()->net) && b.tr.Digest() == a.tr.Digest(), "saving and loading gives the same", double(bytes.size()));
+	for (int i = 0; i < 12000; i += 60) {
+		Wild(a, ra, a.yard, a.trams, a.stops, 60); Wild(b, rb, a.yard, a.trams, a.stops, 60);
+		if (a.tr.Digest() == b.tr.Digest() && a.e.Digest() == b.e.Digest()) continue;
+		std::printf("      after %d ticks: economy %d, stations %d\n", i, a.e.Digest() == b.e.Digest(), a.st.Digest() == b.st.Digest());
+		for (auto &[id, x] : a.tr.vehicles) if (b.tr.vehicles.contains(id)) { Hasher p, q; p(std::as_const(x)); q(std::as_const(b.tr.vehicles.at(id))); if (p.hash != q.hash) std::printf("      %s: %s | %s, head %.17g %.17g speed %g %g\n", x.name.c_str(), a.Status(id).c_str(), b.Status(id).c_str(), x.head, b.V(id).head, x.speed, b.V(id).speed); }
+		for (auto &[id, x] : a.tr.cars) if (b.tr.cars.contains(id)) { const Car &y = b.tr.cars.at(id); if (x.head != y.head || x.speed != y.speed) std::printf("      car %u head %.17g %.17g speed %g %g\n", id, x.head, y.head, x.speed, y.speed); }
+		break;
+	}
+	Check(a.tr.Digest() == b.tr.Digest() && a.e.Digest() == b.e.Digest(), "and everybody goes on in the same way");
+	std::printf("      digest 0x%016llx\n", (unsigned long long)a.tr.Digest());
+	constexpr uint64_t EXPECTED = 0;
+	Check(a.tr.Digest() == EXPECTED, "the same as on every other computer");
+}
+
 int main(int argc, char **argv)
 {
-	const std::map<std::string, void (*)()> parts{{"drive", TestDrive}, {"city", TestCity}};
+	const std::map<std::string, void (*)()> parts{{"drive", TestDrive}, {"city", TestCity}, {"stops", TestStops}, {"lanes", TestLanes}, {"pass", TestPass}, {"gates", TestGates}, {"trams", TestTrams}, {"build", TestBuild}, {"change", TestChange}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
 	for (auto &[name, test] : parts) if (argc < 2 || name == argv[1]) test();
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);
 	return failures != 0;

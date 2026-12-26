@@ -70,10 +70,11 @@ struct Mover {
 	uint32_t passed_by = 0;                ///< And who overtakes it.
 	double pass_speed = 0;                 ///< Not faster than this while somebody overtakes it.
 	int64_t waiting = -1;                  ///< Tick since which it stands at a crossing.
+	uint32_t blocker = 0;                  ///< Who was in the way when it asked for the last time.
 	int64_t entered = 0;                   ///< Tick when it came on to this road.
 	uint32_t key = 0;                      ///< Its own number, as in `passes`.
 	double Tail() const { return this->head - this->body; }
-	template <class S, class A> static void Moving(S &s, A &a) { a(s.body, s.way, s.route, s.head, s.speed, s.travelled, s.shift, s.old_lane, s.borrowed, s.passes, s.passed_by, s.pass_speed, s.waiting, s.entered, s.key); }
+	template <class S, class A> static void Moving(S &s, A &a) { a(s.body, s.way, s.route, s.head, s.speed, s.travelled, s.shift, s.old_lane, s.borrowed, s.passes, s.passed_by, s.pass_speed, s.waiting, s.blocker, s.entered, s.key); }
 
 	/* Not saved. */
 	int ghost = -1;                        ///< The queue of the old lane.
@@ -81,6 +82,7 @@ struct Mover {
 	double pull = 12;                      ///< Watts for each kilogram.
 };
 constexpr uint32_t CAR = 1u << 31;
+constexpr uint32_t NOBODY = ~0u;            ///< In `passes`: it is on the other side of the road, and comes back where there is room.
 /** Somebody's own car. It comes out of a driveway, drives around, and goes into another one. */
 struct Car : Mover {
 	int32_t left = 0;                      ///< Metres that it still wants to drive.
@@ -208,6 +210,7 @@ private:
 	std::vector<uint32_t> gated;           ///< Roads with level crossings.
 	std::map<Lane, std::vector<std::pair<uint32_t, Borrowed>>, bool (*)(const Lane &, const Lane &)> borrowed{[](const Lane &a, const Lane &b) { return a.edge != b.edge ? a.edge < b.edge : a.forward != b.forward ? a.forward < b.forward : a.index < b.index; }};
 	LayoutPtr seen;
+	mutable int64_t searches = 0;          ///< To see who has looked for a way.
 	std::map<uint32_t, uint32_t> gate_of;  ///< Who drives in or out of each depot.
 
 	struct Goal { RoadVehicle::Aim aim = RoadVehicle::Aim::None; uint32_t id = 0; Way way; double s = 0; double extra = 0; };
@@ -231,7 +234,7 @@ private:
 	void GiveBack(Mover &mover);
 	/* Driving */
 	void Ask(int64_t tick);                ///< Who may cross where.
-	bool Grant(Mover &mover, int64_t tick, bool &conflict, uint16_t &turn);
+	bool Grant(Mover &mover, bool force, bool &conflict, uint16_t &turn);
 	bool Choose(Mover &mover, uint16_t &turn);
 	void Drive(Mover &mover, double stop_at, bool halt, int64_t tick);
 	double Allowed(Mover &mover, double stop_at, double &rest) const;
@@ -253,7 +256,10 @@ private:
 	void Move(RoadVehicle &vehicle, Scene &scene);
 	void Arrive(RoadVehicle &vehicle, Scene &scene);
 	void AtStop(RoadVehicle &vehicle, Scene &scene);
-	void Inside(RoadVehicle &vehicle, Scene &scene);
+	void Inside(RoadVehicle &vehicle, uint32_t yard, Scene &scene);
+	bool Jammed(const Mover &mover) const; ///< It waits for somebody who waits for it.
+	void Tow(RoadVehicle &vehicle, Scene &scene);
+	void LeaveYards(Scene &scene);
 	void Watch(Scene &scene);
 	void Day(RoadVehicle &vehicle, Scene &scene);
 	void Fit(RoadVehicle &vehicle, Scene &scene);

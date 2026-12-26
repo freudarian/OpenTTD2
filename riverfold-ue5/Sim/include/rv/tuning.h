@@ -186,11 +186,14 @@ constexpr double DRIVEWAY = 9;            ///< Metres along the lane for the ben
 constexpr double DRIVEWAY_SPEED = 3.5;
 constexpr int ROAD_PATIENCE = 600;        ///< Ticks at a crossing, after which somebody goes before the larger road.
 constexpr int ROAD_LOST = 1500;           ///< Ticks, after which somebody takes any way that is free, so that no jam lasts for ever.
+constexpr int ROAD_STUCK = 3000;          ///< Ticks. When all in a circle have waited so long for each other, one is towed to a depot.
+constexpr double WAY_HASTE = 1.2;         ///< How much a search prefers roads towards the goal. With 1 it finds the very best way, but looks at five times as many roads.
 constexpr int GATE_SECONDS = 9;           ///< A level crossing closes so long before the train: a slow truck of 16 m needs six.
 constexpr int GREEN_TICKS = 200, GREEN_MOST = 600; ///< Of traffic lights: 10 seconds, and up to 30 while more come.
 constexpr int BUSY_LIGHTS = 1500, BUSY_CALM = 150; ///< Ticks that vehicles have waited lately, for lights to come and to go.
 constexpr int LIGHTS_YEAR = 1920;
 constexpr int ROAD_SEARCH = 60;           ///< Ticks until somebody without a way looks again.
+constexpr int ROAD_SEARCH_LOST = 300;     ///< The same after it has found none: looking everywhere takes time.
 constexpr double QUEUE_COST = 12;         ///< Seconds for each vehicle that is on its way to the same stop.
 constexpr double BACK_COST = 22, GATE_COST = 5, CROSSING_COST = 2; ///< Seconds for turning around, a level crossing, and a crossing.
 constexpr double ROAD_DETOUR = 180;       ///< Seconds to a depot that a vehicle goes to by itself.

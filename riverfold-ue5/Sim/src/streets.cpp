@@ -146,10 +146,12 @@ std::shared_ptr<const Crossing> Lanes::MakeCrossing(const Node &node) const
 		for (const Way &o : in) {
 			const Way to{o.edge, !o.forward};
 			const bool back = o == w;
-			if (!this->LanesOf(to) || (back && in.size() == 2)) continue;
+			if (!this->LanesOf(to)) continue;
 			const Vec2 after = this->Direction(to, this->Begin(to));
 			exits.push_back({to, Atan2(before.Cross(after), before.Dot(after)) * this->Kerb(), back});
 		}
+		/* Where a road only goes on, nobody turns around, unless it goes on as a one-way road from the other side. */
+		if (in.size() == 2 && exits.size() == 2) std::erase_if(exits, [](const Exit &x) { return x.back; });
 		int choices = 0;
 		for (const Exit &x : exits) choices += !x.back;
 		for (int i = 0; i < have; i++) for (const Exit &x : exits) {
@@ -197,6 +199,7 @@ Lanes::Lanes(NetworkPtr n, StreetsPtr s, const Lanes *before) : net(std::move(n)
 		if (!e || e->kind != Kind::Road) continue;
 		/* The number of a track below it may be another one now. */
 		if (edge_same(id) && node_same(e->a) && node_same(e->b) && e->crossings.empty()) this->street[id] = before->street[id]; else this->street[id] = this->MakeStreet(*e);
+		this->fastest = std::max(this->fastest, this->street[id]->speed);
 	}
 	for (uint32_t id = 1; id < now.nodes.size(); id++) {
 		const Node *n = now.GetNode(id);

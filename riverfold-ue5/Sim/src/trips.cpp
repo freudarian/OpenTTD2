@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <cstdio>
 #include <queue>
-#include <unordered_map>
 
 namespace rv {
 
@@ -60,16 +59,21 @@ Traffic::Found Traffic::Find(const RoadVehicle &v, Way from, double s, const std
 {
 	Found out;
 	if (goals.empty() || !this->lanes->Of(from.edge)) return out;
+	this->searches++;
 	const Lanes &l = *this->lanes;
 	const bool tram = v.Model().tram;
 	const double top = std::max(v.top, 1.0);
 	std::vector<Vec2> ends;
 	for (const Goal &g : goals) ends.push_back(l.Point(Lane(g.way, 0), g.s).XY());
-	auto still = [&](Vec2 p) { double best = 1e18; for (Vec2 e : ends) best = std::min(best, (e - p).Length()); return best / std::max(top, 14.0) * 0.98; };
+	auto still = [&](Way w) { const Vec2 p = l.net->GetNode(l.EndOf(w))->p.XY(); double best = 1e18; for (Vec2 e : ends) best = std::min(best, (e - p).Length()); return std::max(0.0, best - 12) / std::min(top, l.fastest) * WAY_HASTE; };
 	struct Open { double guess, cost; uint32_t state; bool operator>(const Open &o) const { return this->guess != o.guess ? this->guess > o.guess : this->state > o.state; } };
 	std::priority_queue<Open, std::vector<Open>, std::greater<>> open;
-	struct Seen { double cost; uint32_t before; };
-	std::unordered_map<uint32_t, Seen> seen; // Only looked up, so its order never matters.
+	/* One place for each direction of each road. Kept between searches, because clearing them all takes longer than most searches. */
+	struct Seen { double cost; uint32_t before, search; };
+	static thread_local std::vector<Seen> seen;
+	static thread_local uint32_t search = 0;
+	if (++search == 0) { seen.clear(); search = 1; }
+	if (seen.size() < (l.net->edges.size() + 1) * 2) seen.resize((l.net->edges.size() + 1) * 2);
 	auto state = [](Way w) { return w.edge * 2 + (w.forward ? 1u : 0u); };
 	double best = 1e18;
 	uint32_t last = 0;
@@ -83,23 +87,29 @@ Traffic::Found Traffic::Find(const RoadVehicle &v, Way from, double s, const std
 		const Street &street = *l.Of(w.edge);
 		const Crossing *c = l.At(l.EndOf(w));
 		if (!c) return;
-		for (const Turn &t : c->turns) {
-			if (!(static_cast<const Way &>(t.from) == w) || (only && !(t.from == *only))) continue;
-			const Street &to = *l.Of(t.to.edge);
-			if (tram ? !to.tram : !to.cars) continue;
-			if (tram && t.back && !(v.Model().cab && c->arms == 1 && street.to - street.from > v.body)) continue;
-			if (l.streets->works.contains(t.to.edge) && t.to.edge != w.edge) continue;
-			const uint32_t next = state(t.to);
-			if (next == state(from)) continue;
-			double more = CROSSING_COST * (c->open ? 0 : 1) + std::abs(t.bend) * 1.5 + (t.back ? BACK_COST : 0);
-			more += double(to.gates.size()) * GATE_COST + (to.to - to.from) / std::min(top, to.speed);
-			if (auto p = this->pace.find(t.to); p != this->pace.end()) more += p->second / 20.0;
+		auto go = [&](Way way, double price) {
+			const Street &to = *l.Of(way.edge);
+			const uint32_t next = state(way);
+			if (next == state(from)) return;
+			double more = price + double(to.gates.size()) * GATE_COST + (to.to - to.from) / std::min(top, to.speed);
+			if (auto p = this->pace.find(way); p != this->pace.end()) more += p->second / 20.0;
 			const double sum = cost + more;
-			auto [f, fresh] = seen.try_emplace(next, Seen{sum, id});
-			if (!fresh) { if (f->second.cost <= sum) continue; f->second = {sum, id}; }
-			open.push({sum + still(l.Point(Lane(t.to, 0), l.End(t.to)).XY()), sum, next});
-			arrive(t.to, l.Begin(t.to), sum - (to.to - to.from) / std::min(top, to.speed), next);
+			Seen &there = seen[next];
+			if (there.search == search && there.cost <= sum) return;
+			there = {sum, id, search};
+			open.push({sum + still(way), sum, next});
+			arrive(way, l.Begin(way), sum - (to.to - to.from) / std::min(top, to.speed), next);
+		};
+		bool rails = false; // They go on after the crossing.
+		for (const Turn &t : c->turns) {
+			if (!(static_cast<const Way &>(t.from) == w)) continue;
+			const Street &to = *l.Of(t.to.edge);
+			rails |= !t.back && to.tram;
+			if ((only && !(t.from == *only)) || (tram ? !to.tram || t.back : !to.cars) || (l.streets->works.contains(t.to.edge) && t.to.edge != w.edge)) continue;
+			go(t.to, CROSSING_COST * (c->open ? 0 : 1) + std::abs(t.bend) * 1.5 + (t.back ? BACK_COST : 0));
 		}
+		/* Where the rails end, the driver of a tram goes to the other cab. */
+		if (const Way back{w.edge, !w.forward}; tram && v.Model().cab && !rails && l.LanesOf(back) && street.to - street.from > v.body) go(back, BACK_COST);
 	};
 	arrive(from, s, 0, 0);
 	/* Too close to its end to change to another lane. */
@@ -109,12 +119,12 @@ Traffic::Found Traffic::Find(const RoadVehicle &v, Way from, double s, const std
 		const Open o = open.top();
 		open.pop();
 		if (o.guess >= best) break;
-		if (seen.at(o.state).cost < o.cost) continue;
+		if (seen[o.state].cost < o.cost) continue;
 		spread({o.state / 2, (o.state & 1) != 0}, o.cost, o.state, nullptr);
 	}
 	if (!goal) return out;
 	out.found = true; out.goal = *goal; out.cost = best;
-	for (uint32_t id = last; id; id = seen.at(id).before) out.route.push_front({id / 2, (id & 1) != 0});
+	for (uint32_t id = last; id; id = seen[id].before) out.route.push_front({id / 2, (id & 1) != 0});
 	return out;
 }
 
@@ -144,12 +154,16 @@ bool Traffic::DriveOut(RoadVehicle &v, Scene &scene)
 {
 	const int64_t tick = scene.economy.clock.tick;
 	auto y = this->lanes->streets->yards.find(v.depot);
-	if (y == this->lanes->streets->yards.end() || this->gate_of.contains(v.depot) || tick - v.searched < ROAD_SEARCH / 3) return false;
+	if (y == this->lanes->streets->yards.end() || this->gate_of.contains(v.depot)) return false;
 	v.searched = tick;
 	Unit::Trouble trouble;
 	if (!this->Decide(v, v.order, scene, trouble)) { this->Vex(v, trouble, scene); return false; }
+	v.speed = 0;
 	const Way near{y->second.edge, (y->second.side == 1) == (this->lanes->Kerb() == 1)}, far{near.edge, !near.forward};
 	const Street &street = *this->lanes->Of(near.edge);
+	/* Looking for a way takes much more work than looking out of the gate. */
+	auto may = [&](Way w) { const Lane l(w, 0); const double join = this->lanes->OnEdge(w, y->second.s) + DRIVEWAY; return this->lanes->LanesOf(w) && this->MayJoin(v, l, join - this->Driveway(y->second, l, true).end); };
+	if (v.trouble == Unit::Trouble::None && !may(near) && !(street.plain && may(far))) return false;
 	const std::vector<Goal> goals = this->GoalsOf(v, scene);
 	Found best;
 	Way way;
@@ -195,15 +209,23 @@ void Traffic::Move(RoadVehicle &v, Scene &scene)
 	const int64_t tick = scene.economy.clock.tick;
 	const bool inside = v.way.back().type == Strip::Type::In;
 	if (!inside && !v.stopped) {
-		if (v.aim == Aim::None ? tick - v.searched >= ROAD_SEARCH : v.waiting >= 0 && tick - v.waiting > ROAD_PATIENCE && tick - v.searched > ROAD_PATIENCE) this->Seek(v, scene);
+		if (v.aim == Aim::None ? tick - v.searched >= (v.trouble == Unit::Trouble::None ? ROAD_SEARCH : ROAD_SEARCH_LOST) : v.waiting >= 0 && tick - v.waiting > ROAD_PATIENCE && tick - v.searched > ROAD_PATIENCE) this->Seek(v, scene);
 	}
 	double stop = -1;
 	bool halt = v.stopped || v.state == TrainState::Broken;
 	Strip &s = v.way.back();
 	const bool here = !inside && v.aim != Aim::None && v.route.empty() && static_cast<const Way &>(s.lane) == v.goal_way;
-	if (!inside && v.aim == Aim::None && !v.stopped) {
-		/* Nowhere to go: to the side, before the next crossing. */
-		if (v.trouble != Unit::Trouble::None) halt = true;
+	if (!inside && v.aim == Aim::None && !v.stopped && v.route.empty() && v.trouble != Unit::Trouble::None) {
+		/* Nowhere to go: it drives around, so that it does not block the road for everybody. */
+		std::vector<uint16_t> can;
+		const Crossing &c = *this->lanes->At(this->lanes->EndOf(s.lane));
+		this->lanes->TurnsFrom(s.lane, {}, can);
+		const bool tram = v.Model().tram;
+		std::erase_if(can, [&](uint16_t i) { const Turn &t = c.turns[i]; return !this->MayUse(v, t.to.edge) || (tram && t.back) || this->lanes->streets->works.contains(t.to.edge); });
+		if (std::vector<uint16_t> on = can; std::erase_if(on, [&](uint16_t i) { return c.turns[i].back; }), !on.empty()) can = on;
+		if (!can.empty()) { const uint32_t luck = this->random.Below(uint32_t(can.size())); v.route.push_back(c.turns[can[luck]].to); }
+		else if (const Way back{s.lane.edge, !s.lane.forward}; tram && v.Model().cab && this->lanes->LanesOf(back)) v.route.push_back(back);
+		else halt = true;
 	}
 	const double place = inside ? 0 : this->PlaceIn(v, s.queue);
 	if (here && v.aim == Aim::Berth) stop = v.goal_s;
@@ -214,7 +236,10 @@ void Traffic::Move(RoadVehicle &v, Scene &scene)
 			const bool far = (y.side == 1) == (this->lanes->Kerb() == 1) ? !s.lane.forward : s.lane.forward;
 			const Way near{y.edge, far ? !s.lane.forward : s.lane.forward};
 			const double at = this->lanes->OnEdge(near, y.s);
-			if (!far || this->Borrow(v, Lane(near, 0), at - DRIVEWAY - 3, at + DRIVEWAY + 3)) {
+			/* Who stands just behind the gate must be gone, or its corner touches them in the bend. */
+			const Mover *u = this->Before(s.queue, place, &v);
+			const bool clear = !u || this->PlaceIn(*u, s.queue) - u->body > v.goal_s + DRIVEWAY;
+			if (clear && (!far || this->Borrow(v, Lane(near, 0), at - DRIVEWAY - 3, at + DRIVEWAY + 3))) {
 				Strip in = this->Driveway(y, s.lane, false);
 				in.end += v.body;
 				s.end = std::max(v.goal_s, place);
@@ -227,11 +252,22 @@ void Traffic::Move(RoadVehicle &v, Scene &scene)
 	/* A tram with two cabs at the end of the track: the driver walks to the other end. */
 	const bool flips = !inside && v.Model().tram && v.Model().cab && !v.route.empty() && v.route.front().edge == s.lane.edge;
 	this->Drive(v, stop, halt, tick);
+	if (here && v.aim == Aim::Yard && v.way.back().type == Strip::Type::Lane && v.speed == 0 && !halt && v.goal_s - this->PlaceIn(v, v.way.back().queue) < 1) {
+		/* The gate is busy for too long: once around, so that those behind it get on. Otherwise all could wait for each other. */
+		if (v.waiting < 0) v.waiting = tick;
+		if (auto g = this->gate_of.find(v.goal); g != this->gate_of.end()) v.blocker = g->second;
+		if (tick - v.waiting > ROAD_PATIENCE) {
+			const Found f = this->Find(v, v.way.back().lane, v.goal_s + 1, this->GoalsOf(v, scene));
+			if (f.found) { v.aim = f.goal.aim; v.goal = f.goal.id; v.goal_way = f.goal.way; v.goal_s = f.goal.s; v.route = f.route; }
+			v.waiting = -1;
+		}
+		return;
+	}
 	if (v.state == TrainState::Broken) { if (v.speed == 0 && --v.timer <= 0) v.state = TrainState::Driving; return; }
 	if (v.way.back().type == Strip::Type::In) {
 		double whole = 0;
 		for (const Strip &x : v.way) whole += x.Length();
-		if (v.head >= whole - 0.02) this->Inside(v, scene);
+		if (v.head >= whole - 0.02) this->Inside(v, v.way.back().yard, scene);
 		return;
 	}
 	if (!here) {
@@ -293,13 +329,13 @@ void Traffic::AtStop(RoadVehicle &v, Scene &scene)
 	}
 }
 
-void Traffic::Inside(RoadVehicle &v, Scene &scene)
+void Traffic::Inside(RoadVehicle &v, uint32_t yard, Scene &scene)
 {
 	this->Unregister(v);
-	v.depot = v.way.back().yard;
+	v.depot = yard;
 	v.way.clear(); v.route.clear();
 	v.head = v.speed = v.shift = 0;
-	v.old_lane = -1;
+	v.old_lane = -1; v.passes = v.passed_by = v.blocker = 0;
 	v.aim = Aim::None; v.goal = 0;
 	v.state = TrainState::InDepot;
 	v.timer = DEPOT_TICKS;
@@ -309,6 +345,39 @@ void Traffic::Inside(RoadVehicle &v, Scene &scene)
 	this->Replace(v, scene);
 	if (refit != NOTHING) { Answer a; this->ChangeFor(v, refit, scene, a); }
 	this->Serviced(v, stay, scene);
+}
+
+/** Out of a jam that would last for ever, to the nearest depot. */
+void Traffic::Tow(RoadVehicle &v, Scene &scene)
+{
+	const Vec2 p = this->HeadOf(v).XY();
+	uint32_t yard = 0;
+	double best = 1e18;
+	for (auto &[id, y] : this->lanes->streets->yards) if (y.company == v.company && y.tram == v.Model().tram) if (double d = (y.p.XY() - p).Length(); d < best) { best = d; yard = id; }
+	if (!yard) return;
+	this->Tell(v, NewsKind::TrainJam, 1, v.name + " was stuck in a jam where everybody waited for each other. It was towed to " + this->lanes->streets->yards.at(yard).name + ". Fewer vehicles, or another road, would help here.", scene);
+	this->Inside(v, yard, scene);
+}
+
+/** From each depot one vehicle at a time: the one that has waited longest since it looked out. */
+void Traffic::LeaveYards(Scene &scene)
+{
+	const int64_t tick = scene.economy.clock.tick;
+	std::map<uint32_t, std::vector<RoadVehicle *>> all;
+	for (auto &[id, v] : this->vehicles) {
+		if (v.state != TrainState::InDepot) continue;
+		if (v.timer > 0) { v.timer--; continue; }
+		if ((tick + v.depot * 7) % (ROAD_SEARCH / 3) == 0 && !v.stopped && (v.trouble != Unit::Trouble::NoWay || tick - v.searched >= ROAD_SEARCH_LOST)) all[v.depot].push_back(&v);
+	}
+	for (auto &[yard, list] : all) {
+		std::stable_sort(list.begin(), list.end(), [](const RoadVehicle *a, const RoadVehicle *b) { return a->searched < b->searched; });
+		for (RoadVehicle *v : list) {
+			const int64_t before = this->searches;
+			if (this->gate_of.contains(yard)) break;
+			if (this->MayGo(*v, scene)) this->DriveOut(*v, scene);
+			if (this->searches != before) break;
+		}
+	}
 }
 
 void Traffic::Forget(Unit &unit)
@@ -351,11 +420,7 @@ void Traffic::Step(Scene &scene, const Trains &trains)
 
 	this->Gates(scene, trains);
 	this->Lights(tick);
-	for (auto &[id, v] : this->vehicles) {
-		if (v.state != TrainState::InDepot) continue;
-		if (v.timer > 0) { v.timer--; continue; }
-		if (!v.stopped && this->MayGo(v, scene)) this->DriveOut(v, scene);
-	}
+	this->LeaveYards(scene);
 	this->Ask(tick);
 	for (auto &[id, v] : this->vehicles) switch (v.state) {
 		case TrainState::Driving: case TrainState::Broken: this->Move(v, scene); break;
@@ -381,6 +446,7 @@ void Traffic::Step(Scene &scene, const Trains &trains)
 		}
 		default: break;
 	}
+	for (auto &[id, v] : this->vehicles) if ((tick + id * 13) % 200 == 0 && v.waiting >= 0 && tick - v.waiting > ROAD_STUCK && this->Jammed(v)) this->Tow(v, scene);
 	this->StepCars(scene);
 }
 
@@ -692,6 +758,7 @@ std::string Traffic::StatusOf(const RoadVehicle &v, const Scene &scene) const
 	if (v.trouble == Unit::Trouble::Endless) return "Its orders never arrive anywhere.";
 	if (v.state == TrainState::InDepot) return "Waiting for a gap in the traffic.";
 	const int seconds = v.waiting < 0 ? 0 : int((scene.economy.clock.tick - v.waiting) / 20);
+	if (seconds > 3 && v.aim == Aim::Yard && v.route.empty()) return "Waiting until the gate of the depot is free.";
 	if (seconds > 3) return Text("Waiting at a crossing for %d seconds.", seconds);
 	return Text("On the way to %s, %d km/h.", goal.c_str(), kmh);
 }
@@ -740,11 +807,11 @@ bool Traffic::Healthy() const
 		if (v.id != id || v.key != id || (id & CAR) || v.model >= RoadModels().size() || !this->lists.contains(v.list) || !fine(v) || v.way.empty() != (v.state == TrainState::InDepot)) return false;
 		if (v.aim != Aim::None && !v.route.empty() && !l.Of(v.goal_way.edge)) return false;
 		if (const int n = int(this->lists.at(v.list).orders.size()); v.order < 0 || (n ? v.order >= n : v.order != 0)) return false;
-		for (uint32_t o : {v.passes, v.passed_by}) if (o && !(o & CAR ? this->cars.contains(o & ~CAR) : this->vehicles.contains(o))) return false;
+		for (uint32_t o : {v.passes, v.passed_by}) if (o && o != NOBODY && !(o & CAR ? this->cars.contains(o & ~CAR) : this->vehicles.contains(o))) return false;
 	}
 	for (auto &[id, c] : this->cars) {
 		if (c.key != (id | CAR) || c.way.empty() || !fine(c) || c.way.back().type != Strip::Type::Lane) return false;
-		for (uint32_t o : {c.passes, c.passed_by}) if (o && !(o & CAR ? this->cars.contains(o & ~CAR) : this->vehicles.contains(o))) return false;
+		for (uint32_t o : {c.passes, c.passed_by}) if (o && o != NOBODY && !(o & CAR ? this->cars.contains(o & ~CAR) : this->vehicles.contains(o))) return false;
 	}
 	return true;
 }
