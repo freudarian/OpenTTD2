@@ -73,7 +73,8 @@ const VehicleSpec &GetVehicleSpec(VehicleKind kind)
 		Wagon("Food van", CargoType::Food, 33, 25, 18000),
 		Wagon("Paper van", CargoType::Paper, 27, 21, 18000),
 	};
-	static_assert(std::size(specs) == VEHICLE_KINDS);
+	static_assert(std::size(specs) == static_cast<size_t>(FIRST_ROAD_KIND));
+	if (IsRoadVehicle(kind)) return GetRoadVehicleSpec(kind);
 	return specs[static_cast<size_t>(kind)];
 }
 

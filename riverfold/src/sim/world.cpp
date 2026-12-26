@@ -369,6 +369,7 @@ void World::ApplyEdit(Edit &edit, bool forward)
 	}
 	for (const auto &[id, section] : forward ? edit.added : edit.removed) this->AddSection(id, section);
 	for (const auto &[id, road] : forward ? edit.added_roads : edit.removed_roads) this->AddRoad(id, road);
+	this->FollowRoads(forward ? edit.removed_roads : edit.added_roads, forward ? edit.added_roads : edit.removed_roads);
 	if (!forward) {
 		for (const auto &[id, house] : edit.removed_houses) this->AddHouse(id, house);
 	}
@@ -377,10 +378,10 @@ void World::ApplyEdit(Edit &edit, bool forward)
 		for (const StationCargo &c : this->facilities.at(id).cargo) {
 			for (const CargoPacket &p : c.packets) this->wasted[p.cargo] += p.amount;
 		}
-		this->facilities.erase(id);
+		this->RemoveFacility(id);
 	}
 	for (const auto &[id, f] : forward ? edit.added_facilities : edit.removed_facilities) {
-		this->facilities.emplace(id, f);
+		this->AddFacility(id, f);
 		for (const StationCargo &c : f.cargo) {
 			for (const CargoPacket &p : c.packets) this->wasted[p.cargo] -= p.amount;
 		}
@@ -409,6 +410,21 @@ void World::ApplyEdit(Edit &edit, bool forward)
 /** Carry out a new edit and remember it for undo. */
 void World::Commit(Edit &&edit)
 {
+	/* A town does not like it when trees disappear: this much for each square of 16 m with trees, as for a tile in OpenTTD. */
+	if (edit.town == INVALID_ID && !edit.trees.empty() && !this->towns.empty()) {
+		std::map<TownID, std::set<std::pair<int, int>>> squares;
+		for (TreeID tree : edit.trees) {
+			const Vec2 pos = this->terrain.GetBlock(tree / 256)->trees[tree % 256].pos;
+			const TownID town = TownNear(*this, pos);
+			if (town != INVALID_ID) squares[town].emplace(static_cast<int>(pos.x / scale::METRES_PER_TILE), static_cast<int>(pos.z / scale::METRES_PER_TILE));
+		}
+		const auto most = std::max_element(squares.begin(), squares.end(), [](const auto &a, const auto &b) { return a.second.size() < b.second.size(); });
+		if (most != squares.end()) {
+			const int now = this->towns.at(most->first).Rating(edit.company);
+			edit.town = most->first;
+			edit.rating_change = std::max(now + rating::TREE_DOWN * static_cast<int>(most->second.size()), rating::MINIMUM) - now;
+		}
+	}
 	this->ApplyEdit(edit, true);
 	this->undo_stack.push_back(std::move(edit));
 	if (this->undo_stack.size() > MAX_UNDO) this->undo_stack.erase(this->undo_stack.begin());
@@ -454,9 +470,9 @@ bool World::Blocked(const Edit &edit, bool forward) const
 		}
 	}
 	for (const auto &[id, f] : forward ? edit.removed_facilities : edit.added_facilities) {
-		if (this->TrainAt(id) != INVALID_ID) return true;
+		if (f.IsOnRoad() ? std::any_of(this->road_vehicles.begin(), this->road_vehicles.end(), [facility = id](const auto &v) { return v.second.depot == facility || v.second.at_station == facility; }) : this->TrainAt(id) != INVALID_ID) return true;
 	}
-	return false;
+	return !this->RoadInUse(forward ? edit.removed_roads : edit.added_roads, forward ? edit.added_roads : edit.removed_roads).empty();
 }
 
 CommandResult World::Execute(const Command &command, CompanyID company)
@@ -582,7 +598,7 @@ bool World::Redo(CompanyID company)
 CommandResult World::Run(const UndoEdit &, CompanyID company)
 {
 	if (this->Undo(company)) return {};
-	return {this->CanUndo(company) ? "A train is in the way." : "There is nothing to undo."};
+	return {this->CanUndo(company) ? "A vehicle is in the way." : "There is nothing to undo."};
 }
 
 CommandResult World::Run(const RedoEdit &, CompanyID company)

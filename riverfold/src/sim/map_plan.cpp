@@ -716,13 +716,13 @@ void MapPlan::FindDeserts()
 	}
 }
 
-double MapPlan::DesertAt(Vec2 p) const
+double MapPlan::ZoneShare(Vec2 p, LandZone zone) const
 {
 	if (this->zones.empty()) return 0;
 	const double gx = std::clamp((p.x - this->origin.x) / CELL, 0.0, this->nodes_x - 1.001), gz = std::clamp((p.z - this->origin.z) / CELL, 0.0, this->nodes_z - 1.001);
 	const int x = static_cast<int>(gx), z = static_cast<int>(gz);
-	auto sand = [&](int dx, int dz) { return this->zones[this->Node(x + dx, z + dz)] == LandZone::Desert ? 1.0 : 0.0; };
-	const double inside = (sand(0, 0) * (1 - gx + x) + sand(1, 0) * (gx - x)) * (1 - gz + z) + (sand(0, 1) * (1 - gx + x) + sand(1, 1) * (gx - x)) * (gz - z);
+	auto part = [&](int dx, int dz) { return this->zones[this->Node(x + dx, z + dz)] == zone ? 1.0 : 0.0; };
+	const double inside = (part(0, 0) * (1 - gx + x) + part(1, 0) * (gx - x)) * (1 - gz + z) + (part(0, 1) * (1 - gx + x) + part(1, 1) * (gx - x)) * (gz - z);
 	if (inside == 0 || inside == 1) return inside;
 	return std::clamp(inside * 1.6 - 0.3 + 0.35 * GradientNoise(p * (1 / 23.0), this->seed + 93), 0.0, 1.0);
 }

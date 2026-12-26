@@ -5,7 +5,6 @@
  * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
  */
 
-/** @file world.h The simulated world and the commands that change it. */
 /** @file town_builder.cpp The growth of towns, after GrowTown() and TryBuildTownHouse() in OpenTTD's src/town_cmd.cpp. */
 
 #include "town_builder.h"
@@ -333,6 +332,7 @@ bool TownBuilder::BuildStreet(const RoadDraft &draft)
 	for (const auto &[id, road] : edit.removed_roads) this->world.RemoveRoad(id);
 	this->world.Reshape(edit.terrain, edit.trees);
 	for (const auto &[id, road] : edit.added_roads) this->world.AddRoad(id, road);
+	this->world.FollowRoads(edit.removed_roads, edit.added_roads);
 	return true;
 }
 

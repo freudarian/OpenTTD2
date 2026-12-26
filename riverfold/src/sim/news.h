@@ -60,10 +60,12 @@ enum class NewsType : uint8_t {
 	IndustryAttacked,   ///< item.place must be built up again.
 	MineSinks,          ///< The ground under item.place gives way.
 	GameEnds,           ///< The last year is over. item.company did best, with item.value points.
+	FirstBus, FirstTruck, ///< Of item.company, at the stop item.place.
+	RoadVehicleHit,     ///< A train hit item.place. value is the number of people.
 	End
 };
 
-enum class NewsLinkKind : uint8_t { None, Train, Station, Industry, Town, Company, Place, End };
+enum class NewsLinkKind : uint8_t { None, Train, Station, Industry, Town, Company, Place, RoadVehicle, End };
 
 /** What a news item is about. A click on the news goes there. */
 struct NewsLink {

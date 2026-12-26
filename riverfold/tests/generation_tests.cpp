@@ -282,7 +282,7 @@ TEST(generation, SubTropicalClimate)
 {
 	MapSettings settings;
 	settings.climate = Climate::Tropic;
-	World w(9, GameMode::Company, {8, 8}, settings);
+	World w(9, GameMode::Creative, {8, 8}, settings);
 	const Land &land = w.GetLand();
 	CheckPlaces(land, settings);
 	int zones[3] = {}, dry = 0;
@@ -365,7 +365,7 @@ TEST(generation, SameSeedSameMap)
 	settings.climate = Climate::Tropic;
 	const uint64_t tropic = Fingerprint(Land(42, {4, 8}, settings));
 	std::printf("    sub-tropical fingerprint 0x%016llX\n", static_cast<unsigned long long>(tropic));
-	CHECK(tropic == 0);
+	CHECK(tropic == 0xE98CC4A6FBE458C2ull);
 
 	const auto start = std::chrono::steady_clock::now();
 	const auto first = a.MakeBlock(3, 4);

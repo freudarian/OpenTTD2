@@ -5,7 +5,6 @@
  * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
  */
 
-/** @file world.h The simulated world and the commands that change it. */
 /** @file town.h Towns that build their own streets and houses, as in OpenTTD's src/town_cmd.cpp. */
 
 #ifndef RIVERFOLD_SIM_TOWN_H
@@ -23,8 +22,7 @@ namespace rf {
 
 namespace rules {
 	constexpr uint32_t TOWN_GROWTH_TICKS = 38;     ///< Unit of the growth rate. The same part of a month as the 70 ticks of OpenTTD.
-	constexpr uint32_t HOUSE_TICKS = 256;          ///< Steps between two visits to a house.
-	constexpr double HOUSE_CATCHMENT = 100;        ///< From the middle of a platform to a house.
+	constexpr uint32_t HOUSE_TICKS = 138;          ///< Steps between two visits to a house: 256 ticks of OpenTTD, the same part of a month.
 	constexpr uint32_t FIRST_YEAR = 1950;
 	constexpr Money TOWN_ACTION_PRICE = 1000000;   ///< For 256 parts, before the price level.
 	constexpr Money FOUND_TOWN_PRICE = 1000000;
@@ -182,10 +180,10 @@ std::vector<TownSeed> PlaceTowns(const World &world);
 Money FoundTownPrice(int size, bool city);
 
 /** Town whose edge is closest, or INVALID_ID when none is within reach of the place. */
-TownID TownNear(const World &world, Vec2 pos);
+TownID TownNear(const World &world, Vec2 pos, double reach = rules::TOWN_DISTANCE);
 
 /** Does a station get regular visits? */
-bool IsServed(const Facility &station);
+bool IsServed(const World &world, uint32_t station);
 
 /** How much of a cargo the houses around a place accept, in eighths. A station accepts it from 8 on. */
 uint32_t AcceptanceAround(const World &world, Vec2 pos, double reach, CargoType cargo);

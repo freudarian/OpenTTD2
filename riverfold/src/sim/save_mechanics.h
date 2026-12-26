@@ -25,6 +25,8 @@ constexpr uint32_t VEHICLES_SAVE_VERSION = 10;
 constexpr uint32_t ORDERS_SAVE_VERSION = 12;
 /** The same for disasters, land and signs. */
 constexpr uint32_t ESTATE_SAVE_VERSION = 13;
+/** The same for buses and trucks. */
+constexpr uint32_t ROAD_VEHICLES_SAVE_VERSION = 16;
 
 /** Is this the class that reads a save? Only that one can fail. */
 template <typename Tio>
@@ -37,6 +39,8 @@ struct MechanicsAccess {
 	static void Send(World &w, VisitorKind kind) { w.SendVisitor(kind); }
 	static void SinkMine(World &w) { w.SinkMine(); }
 	static void Destroy(World &w, Vec2 low, Vec2 high) { w.DestroyGround(low, high); }
+
+	static std::map<FacilityID, Facility> &Facilities(World &w) { return w.facilities; }
 
 	template <typename Tio, typename T>
 	static void Vector(Tio &io, T &pos)
@@ -286,19 +290,29 @@ struct MechanicsAccess {
 			}
 		}
 		for (auto &[id, t] : w.trains) {
-			io(t.life.serviced);
-			for (uint32_t *v : {&t.life.service_days, &t.life.breaks_in, &t.life.broken_for, &t.life.breakdowns}) io(*v);
-			io(t.life.to_service);
-			for (Vehicle &v : t.vehicles) {
-				io(v.life.built);
-				io(v.life.value);
-				io(v.life.age);
-				io(v.life.old_at);
-				io(v.life.reliability);
-				io(v.life.decay);
-				io(v.life.strain);
-			}
+			Life(io, t.life);
+			for (Vehicle &v : t.vehicles) Life(io, v.life);
 		}
+	}
+
+	template <typename Tio>
+	static void Life(Tio &io, TrainLife &life)
+	{
+		io(life.serviced);
+		for (uint32_t *v : {&life.service_days, &life.breaks_in, &life.broken_for, &life.breakdowns}) io(*v);
+		io(life.to_service);
+	}
+
+	template <typename Tio>
+	static void Life(Tio &io, VehicleLife &life)
+	{
+		io(life.built);
+		io(life.value);
+		io(life.age);
+		io(life.old_at);
+		io(life.reliability);
+		io(life.decay);
+		io(life.strain);
 	}
 
 	template <typename Tio>
@@ -318,25 +332,29 @@ struct MechanicsAccess {
 		for (Company &c : w.companies) {
 			for (ReplaceRule &r : c.replacements) io(r.group);
 		}
-		for (auto &[id, t] : w.trains) {
-			io(t.sharing);
-			io(t.group);
-			for (Order &o : t.orders) {
-				io(o.kind);
-				io(o.depot);
-				io(o.condition);
-				io(o.comparator);
-				for (uint32_t *v : {&o.value, &o.jump, &o.wait, &o.travel, &o.top_speed}) io(*v);
-				io(o.wait_fixed);
-				io(o.travel_fixed);
-			}
-			TrainClock &c = t.clock;
-			io(c.time);
-			io(c.late);
-			for (uint64_t *v : {&c.start, &c.last_departure, &c.next_departure}) io(*v);
-			io(c.round_trip);
-			for (bool *v : {&c.started, &c.measuring, &c.keep_waits, &c.emptied, &c.unbunching}) io(*v);
+		for (auto &[id, t] : w.trains) OrdersOf(io, t);
+	}
+
+	template <typename Tio>
+	static void OrdersOf(Tio &io, Carrier &t)
+	{
+		io(t.sharing);
+		io(t.group);
+		for (Order &o : t.orders) {
+			io(o.kind);
+			io(o.depot);
+			io(o.condition);
+			io(o.comparator);
+			for (uint32_t *v : {&o.value, &o.jump, &o.wait, &o.travel, &o.top_speed}) io(*v);
+			io(o.wait_fixed);
+			io(o.travel_fixed);
 		}
+		TrainClock &c = t.clock;
+		io(c.time);
+		io(c.late);
+		for (uint64_t *v : {&c.start, &c.last_departure, &c.next_departure}) io(*v);
+		io(c.round_trip);
+		for (bool *v : {&c.started, &c.measuring, &c.keep_waits, &c.emptied, &c.unbunching}) io(*v);
 	}
 
 	/** Disasters, land and signs. */
@@ -411,8 +429,9 @@ struct MechanicsAccess {
 				parent = it->second.parent;
 			}
 		}
-		std::map<uint32_t, const Train *> sharers;
-		for (const auto &[id, t] : w.trains) {
+		std::map<uint32_t, const Carrier *> sharers;
+		for (const auto &[id, carrier] : w.Carriers()) {
+			const Carrier &t = *carrier;
 			if (t.group != 0 && (!w.groups.contains(t.group) || w.groups.at(t.group).owner != t.owner)) return false;
 			for (const Order &o : t.orders) {
 				if (o.kind >= OrderKind::End || o.depot >= DepotAction::End || o.condition >= OrderCondition::End || o.comparator >= OrderComparator::End) return false;
@@ -540,7 +559,7 @@ struct MechanicsAccess {
 		for (const Subsidy &s : w.subsidies) {
 			if (s.cargo >= CargoType::End || s.company > w.companies.size() || s.months == 0) return false;
 			for (const CargoSource &place : {s.from, s.to}) {
-				if (place.kind != SourceKind::Industry || place.index >= w.industries.size()) return false;
+				if (place.kind == SourceKind::Industry ? place.index >= w.industries.size() : place.kind != SourceKind::Town || !w.towns.contains(place.index)) return false;
 			}
 		}
 		for (const NewsItem &n : w.news) {

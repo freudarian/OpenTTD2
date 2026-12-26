@@ -33,7 +33,7 @@ Colour LandColour(const MapPlan &plan, Vec2 p, double height)
 		case GroundCover::Water: return {};
 		case GroundCover::Shore: return {214, 200, 154};
 		case GroundCover::Field: return CROPS[plan.FieldAt(p)->crop];
-		case GroundCover::Wood: return plan.ZoneAt(p) == LandZone::Rainforest ? Colour{34, 88, 40} : Colour{58, 96, 52};
+		case GroundCover::Wood: return plan.ZoneShare(p, LandZone::Rainforest) > 0.5 ? Colour{34, 88, 40} : Colour{58, 96, 52};
 		case GroundCover::Desert: return {222, 196, 134};
 		case GroundCover::Rocks: return {146, 142, 134};
 		case GroundCover::Rough: return {140, 146, 88};

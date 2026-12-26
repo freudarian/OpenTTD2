@@ -102,7 +102,9 @@ public:
 	bool Suits(IndustryKind kind, Vec2 p, double height) const;
 	/** Part of the sub-tropical climate. */
 	LandZone ZoneAt(Vec2 p) const { return this->zones.empty() ? LandZone::Normal : this->zones[this->NodeNear(p)]; }
-	double DesertAt(Vec2 p) const;
+	/** How much of the ground around here belongs to a zone: from 0 to 1. The edge is not a straight line. */
+	double ZoneShare(Vec2 p, LandZone zone) const;
+	double DesertAt(Vec2 p) const { return this->ZoneShare(p, LandZone::Desert); }
 	Vec2 Start() const { return this->start; } ///< A good place to begin.
 
 private:

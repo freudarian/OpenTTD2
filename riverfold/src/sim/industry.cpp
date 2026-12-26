@@ -99,8 +99,8 @@ Industry MakeIndustry(IndustryKind kind, uint32_t building)
 bool Serves(const World &world, const Facility &station, const Industry &industry)
 {
 	constexpr double LARGEST = 100; // From the middle of a site to its furthest building.
-	if (station.kind != FacilityKind::Station || industry.closed || Distance(station.pos, industry.pos) > rules::CATCHMENT + LARGEST) return false;
-	return std::any_of(industry.buildings.begin(), industry.buildings.end(), [&](uint32_t b) { return Distance(station.pos, world.Buildings()[b].pos) <= rules::CATCHMENT; });
+	if (!station.IsStation() || industry.closed || Distance(station.pos, industry.pos) > station.Catchment() + LARGEST) return false;
+	return std::any_of(industry.buildings.begin(), industry.buildings.end(), [&](uint32_t b) { return Distance(station.pos, world.Buildings()[b].pos) <= station.Catchment(); });
 }
 
 std::string IndustryName(const World &world, const Industry &industry)
@@ -421,7 +421,8 @@ CompanyMask World::ServedBy(const Industry &industry) const
 	}
 	CompanyMask companies = 0;
 	if (stations.empty()) return companies;
-	for (const auto &[id, t] : this->trains) {
+	for (const auto &[id, carrier] : this->Carriers()) {
+		const Carrier &t = *carrier;
 		if ((companies >> (t.owner - 1) & 1) != 0) continue;
 		if (std::none_of(t.vehicles.begin(), t.vehicles.end(), [&](const Vehicle &v) { return GetVehicleSpec(v.kind).capacity > 0 && (industry.Input(v.cargo_type) != nullptr || industry.Output(v.cargo_type) != nullptr); })) continue;
 		if (std::any_of(t.orders.begin(), t.orders.end(), [&](const Order &o) { return std::find(stations.begin(), stations.end(), o.station) != stations.end(); })) companies |= static_cast<CompanyMask>(1 << (t.owner - 1));
@@ -724,8 +725,9 @@ void World::TickIndustry(Industry &industry, uint32_t index)
 		}
 	} else if (industry.working != (used > 0)) {
 		/* Waiting for the next train is not news. An industry that nobody serves any more is. */
-		const bool served = std::any_of(this->trains.begin(), this->trains.end(), [&](const auto &t) {
-			return t.second.running && std::any_of(t.second.orders.begin(), t.second.orders.end(), [&](const Order &o) { return std::find(stations.begin(), stations.end(), o.station) != stations.end(); });
+		const std::vector<std::pair<TrainID, Carrier *>> carriers = this->Carriers();
+		const bool served = std::any_of(carriers.begin(), carriers.end(), [&](const auto &t) {
+			return t.second->running && std::any_of(t.second->orders.begin(), t.second->orders.end(), [&](const Order &o) { return std::find(stations.begin(), stations.end(), o.station) != stations.end(); });
 		});
 		if (used > 0 || !served) {
 			industry.working = used > 0;

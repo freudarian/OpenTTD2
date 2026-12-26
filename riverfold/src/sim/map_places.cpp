@@ -723,7 +723,7 @@ double MapPlan::Wood(Vec2 p) const
 	double wood = this->WoodNoise(p) - LESS[static_cast<size_t>(this->settings.trees)] + 0.35 * Smooth(15, 70, above) - 0.9 * Smooth(230, 330, above);
 	/* There are more trees on the snow. */
 	if (this->settings.trees != TreeAmount::None) wood += 0.25 * Smooth(-8, 24, above + WATER - this->snow_line);
-	if (this->settings.trees != TreeAmount::None && this->ZoneAt(p) == LandZone::Rainforest) wood += 0.7;
+	if (this->settings.trees != TreeAmount::None) wood += 0.8 * this->ZoneShare(p, LandZone::Rainforest);
 	const auto [first, last] = this->ItemsAt(this->block_woods, p);
 	for (const uint32_t *i = first; i != last; i++) {
 		const double reach = this->woods[*i].Reach(p);
@@ -768,8 +768,7 @@ std::vector<Tree> MapPlan::TreesIn(int bx, int bz) const
 		/* Needle trees, but some others grow low in the valleys. */
 		if (this->settings.climate == Climate::Arctic && (kind != 0 || here.height > this->snow_line) && pick < Smooth(this->snow_line - 45, this->snow_line - 5, here.height) + 0.55) kind = chance * 7919 - std::floor(chance * 7919) < Smooth(this->snow_line - 20, this->snow_line + 20, here.height) * 0.8 + 0.1 ? 4 : 3;
 		if (this->settings.climate == Climate::Tropic && kind != 0 && kind < 8) {
-			const LandZone zone = this->ZoneAt(p);
-			kind = this->DesertAt(p) > 0.5 ? 7 : zone == LandZone::Rainforest && pick < 0.85 ? 6 : 5;
+			kind = this->DesertAt(p) > 0.5 ? 7 : this->ZoneShare(p, LandZone::Rainforest) > 0.5 && pick < 0.85 ? 6 : 5;
 		}
 		trees.push_back({p, static_cast<float>(tree_size), kind});
 	}
