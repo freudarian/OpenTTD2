@@ -624,7 +624,7 @@ static void TestSame()
 	}
 	Check(a.tr.Digest() == b.tr.Digest() && a.e.Digest() == b.e.Digest(), "and everybody goes on in the same way");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)a.tr.Digest());
-	constexpr uint64_t EXPECTED = 0;
+	constexpr uint64_t EXPECTED = 0x8e6538644fdada8a;
 	Check(a.tr.Digest() == EXPECTED, "the same as on every other computer");
 }
 
