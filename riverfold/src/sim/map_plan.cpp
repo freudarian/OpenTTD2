@@ -31,7 +31,8 @@ bool MapSettings::IsValid() const
 		&& this->sea < SeaLevel::End && this->sea_percent >= 2 && this->sea_percent <= 90 && this->sea_sides <= SIDES_RANDOM && this->rivers < RiverAmount::End
 		&& this->towns < TownAmount::End && this->town_number >= 1 && this->town_number <= 5000 && this->city_size >= 1 && this->city_size <= 10
 		&& this->town_distance >= 10 && this->town_distance <= 200 && this->town_names < CountTownNameStyles()
-		&& this->industries < IndustryAmount::End && this->industry_number >= 1 && this->industry_number <= 10000 && this->trees < TreeAmount::End;
+		&& this->industries < IndustryAmount::End && this->industry_number >= 1 && this->industry_number <= 10000 && this->trees < TreeAmount::End
+		&& this->climate < Climate::End && this->snow_percent <= 100 && this->desert_percent <= 100;
 }
 
 /* ---- Noise. ---- */
@@ -170,7 +171,9 @@ double MapPlan::Noise(Vec2 p) const
 /** More low or more high land, from the sine transforms of HeightMapSineTransform(). Takes and gives a part from 0 to 1. */
 double MapPlan::Shape(double h) const
 {
-	switch (this->settings.shape) {
+	LandShape shape = this->settings.shape;
+	if (shape == LandShape::Auto) shape = this->settings.climate == Climate::Arctic ? LandShape::Plateaus : this->settings.climate == Climate::Tropic ? LandShape::Lowlands : LandShape::Normal;
+	switch (shape) {
 		case LandShape::Lowlands: {
 			if (h <= 0.5) return h / 2;
 			constexpr double M = 0.25;
@@ -287,6 +290,28 @@ void MapPlan::LimitSlopes()
 			if (x > 0 && z + 1 < d) here = std::min(here, h[this->Node(x - 1, z + 1)] + diagonal);
 		}
 	}
+}
+
+/** Snow covers the chosen part of the land, from CalculateCoverageLine() in src/landscape.cpp. */
+void MapPlan::FindSnowLine()
+{
+	if (this->settings.climate != Climate::Arctic) return;
+	std::vector<float> land;
+	for (int z = MARGIN; z < this->nodes_z - MARGIN; z++) {
+		for (int x = MARGIN; x < this->nodes_x - MARGIN; x++) {
+			if (const float h = this->ground[this->Node(x, z)]; h >= WATER) land.push_back(h);
+		}
+	}
+	/* Never on the coast. */
+	this->snow_line = WATER + 2 * LEVEL;
+	if (land.empty()) return;
+	const auto line = land.begin() + static_cast<ptrdiff_t>((100 - this->settings.snow_percent) / 100.0 * static_cast<double>(land.size() - 1));
+	std::nth_element(land.begin(), line, land.end());
+	const double top = *std::max_element(land.begin(), land.end());
+	this->snow_line = std::max(this->snow_line, *line + (this->settings.snow_percent == 0 ? 4 * LEVEL : 0));
+	/* OpenTTD keeps two levels between the snow and forests or farms. Low land has less room for that. */
+	this->forest_line = this->snow_line + std::clamp((top - this->snow_line) / 4, 0.0, 2 * LEVEL);
+	this->farm_line = this->snow_line - std::min((this->snow_line - WATER) / 4, 2 * LEVEL);
 }
 
 /** Smooth surface through the points of the plan. Far outside the map, every place is worked out by itself. */
@@ -623,6 +648,85 @@ void MapPlan::MeasureWater()
 	}
 }
 
+/**
+ * Deserts are low, and away from water. Everything that is far enough from them is rainforest.
+ * After CreateDesertOrRainForest() and CalculateDesertLine() in src/landscape.cpp.
+ */
+void MapPlan::FindDeserts()
+{
+	if (this->settings.climate != Climate::Tropic) return;
+	constexpr int REACH = 3; // About six tiles.
+	constexpr double RIVER_GREEN = 5 * TILE;
+	const int w = this->nodes_x, d = this->nodes_z;
+	/* The largest value in a square around each point. First along x, then along z. */
+	auto spread = [w, d](std::vector<float> &values) {
+		std::vector<float> rows(values.size());
+		const size_t row = static_cast<size_t>(w);
+		for (int z = 0; z < d; z++) {
+			const float *from = &values[static_cast<size_t>(z) * row];
+			for (int x = 0; x < w; x++) rows[static_cast<size_t>(z) * row + static_cast<size_t>(x)] = *std::max_element(from + std::max(0, x - REACH), from + std::min(w, x + REACH + 1));
+		}
+		for (int z = 0; z < d; z++) {
+			for (size_t x = 0; x < row; x++) {
+				float most = rows[static_cast<size_t>(z) * row + x];
+				for (int other = std::max(0, z - REACH); other <= std::min(d - 1, z + REACH); other++) most = std::max(most, rows[static_cast<size_t>(other) * row + x]);
+				values[static_cast<size_t>(z) * row + x] = most;
+			}
+		}
+	};
+	constexpr float NEVER = 1e6f;
+	std::vector<float> high(this->ground);
+	for (size_t i = 0; i < high.size(); i++) {
+		if (this->IsWetNode(i)) high[i] = NEVER;
+	}
+	spread(high);
+
+	/* Take the lowest line that gives enough desert. */
+	std::vector<float> can_be;
+	size_t land = 0;
+	for (int z = MARGIN; z < d - MARGIN; z++) {
+		for (int x = MARGIN; x < w - MARGIN; x++) {
+			const size_t node = this->Node(x, z);
+			if (this->IsWetNode(node)) continue;
+			land++;
+			if (high[node] < NEVER) can_be.push_back(high[node]);
+		}
+	}
+	float line = 0;
+	const size_t wanted = land * this->settings.desert_percent / 100;
+	if (wanted >= can_be.size()) {
+		line = NEVER;
+	} else if (wanted > 0) {
+		std::nth_element(can_be.begin(), can_be.begin() + static_cast<ptrdiff_t>(wanted), can_be.end());
+		line = can_be[wanted];
+	}
+
+	std::vector<float> desert(high.size());
+	for (size_t i = 0; i < high.size(); i++) desert[i] = high[i] < line ? 1.0f : 0.0f;
+	std::vector<float> near = desert;
+	spread(near);
+	this->zones.assign(high.size(), LandZone::Normal);
+	for (size_t i = 0; i < high.size(); i++) {
+		if (this->IsWetNode(i)) continue;
+		if (near[i] == 0) {
+			this->zones[i] = LandZone::Rainforest;
+		} else if (desert[i] != 0 && this->to_water[i] > RIVER_GREEN) {
+			this->zones[i] = LandZone::Desert;
+		}
+	}
+}
+
+double MapPlan::ZoneShare(Vec2 p, LandZone zone) const
+{
+	if (this->zones.empty()) return 0;
+	const double gx = std::clamp((p.x - this->origin.x) / CELL, 0.0, this->nodes_x - 1.001), gz = std::clamp((p.z - this->origin.z) / CELL, 0.0, this->nodes_z - 1.001);
+	const int x = static_cast<int>(gx), z = static_cast<int>(gz);
+	auto part = [&](int dx, int dz) { return this->zones[this->Node(x + dx, z + dz)] == zone ? 1.0 : 0.0; };
+	const double inside = (part(0, 0) * (1 - gx + x) + part(1, 0) * (gx - x)) * (1 - gz + z) + (part(0, 1) * (1 - gx + x) + part(1, 1) * (gx - x)) * (gz - z);
+	if (inside == 0 || inside == 1) return inside;
+	return std::clamp(inside * 1.6 - 0.3 + 0.35 * GradientNoise(p * (1 / 23.0), this->seed + 93), 0.0, 1.0);
+}
+
 double MapPlan::ToWater(Vec2 p) const
 {
 	const double gx = std::clamp((p.x - this->origin.x) / CELL, 0.0, this->nodes_x - 1.001), gz = std::clamp((p.z - this->origin.z) / CELL, 0.0, this->nodes_z - 1.001);
@@ -755,8 +859,10 @@ MapPlan::MapPlan(uint32_t seed, MapSize size, const MapSettings &settings) :
 	nodes_x(size.width * 32 + 1 + 2 * MARGIN), nodes_z(size.height * 32 + 1 + 2 * MARGIN), origin{-MARGIN * CELL, -MARGIN * CELL}
 {
 	this->MakeHills();
+	this->FindSnowLine();
 	this->MakeRivers();
 	this->MeasureWater();
+	this->FindDeserts();
 	this->buckets_x = size.width * 2 + 1;
 	this->buckets_z = size.height * 2 + 1;
 	for (auto *buckets : {&this->town_buckets, &this->claim_buckets, &this->industry_buckets}) buckets->resize(static_cast<size_t>(this->buckets_x) * static_cast<size_t>(this->buckets_z));

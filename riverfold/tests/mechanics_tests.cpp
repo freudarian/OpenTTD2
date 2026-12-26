@@ -219,7 +219,13 @@ TEST(mechanics, a_subsidy_pays_more)
 		std::printf("    performance %u, value %lld, profit of the train last year %lld\n", w.GetCompany(1).quarters[0].performance, static_cast<long long>(w.GetCompany(1).quarters[0].value), static_cast<long long>(w.GetTrainResult(train).last_year));
 		for (const NewsItem &n : w.News()) std::printf("    %s\n", NewsText(w, n).c_str());
 		CheckSave(w);
-		CHECK(w.Execute(DemolishFacility{from}).Succeeded());
+		/* As soon as the train is out of it. */
+		bool gone = false;
+		for (int i = 0; i < 4000 && !gone; i++) {
+			gone = w.Execute(DemolishFacility{from}).Succeeded();
+			w.Tick();
+		}
+		CHECK(gone);
 		Pass(w, calendar::DAY);
 		for (const NewsItem &n : w.News()) CHECK(n.link.kind != NewsLinkKind::Station || n.link.id != from);
 	}
@@ -326,7 +332,12 @@ TEST(mechanics, models_come_and_go)
 	}
 	std::printf("    %zu models were offered first, %zu were for sale\n", offered.size(), sold.size());
 	CHECK(!offered.empty());
-	CHECK(sold.size() == VEHICLE_KINDS - 4);
+	/* The game is in 1995 now. Four locomotives follow rails that nobody can build yet. */
+	for (size_t k = 0; k < VEHICLE_KINDS; k++) {
+		const VehicleKind kind = static_cast<VehicleKind>(k);
+		const VehicleSpec &spec = GetVehicleSpec(kind);
+		if (spec.HasTrack() && spec.first_year < 1990) CHECK(sold.contains(kind));
+	}
 	CHECK(w.Model(VehicleKind::Wren).stage == ModelStage::Retired);
 	CHECK(w.CanBuyModel(VehicleKind::Locomotive, 1) && w.CanBuyModel(VehicleKind::CoalWagon, 1));
 	CheckSave(w);
@@ -427,5 +438,323 @@ TEST(mechanics, industries_change_on_a_generated_map)
 	}
 	std::printf("    %zu industries became %u, %zu opened, %zu subsidies\n", before, w.CountIndustries(), w.Industries().size() - listed, w.Subsidies().size());
 	CHECK(w.Industries().size() > listed);
+	CheckSave(w);
+}
+
+/** Runs until the train has made some more trips. */
+static bool RunTrips(World &w, uint32_t train, uint32_t trips, int limit = 60000)
+{
+	const uint32_t goal = w.GetTrain(train)->trips + trips;
+	for (int i = 0; i < limit && w.GetTrain(train)->trips < goal; i++) w.Tick();
+	return w.GetTrain(train)->trips >= goal;
+}
+
+TEST(mechanics, lists_of_orders)
+{
+	World w;
+	const Business b = OpenBusiness(w);
+	const uint32_t line = w.Execute(BuildTrack{{{{{300, 300}, 20}, {{700, 300}, 20}}}}).id;
+	REQUIRE(line != INVALID_ID);
+	const uint32_t depot = w.Execute(BuildFacility{{FacilityKind::Depot, line, 100, 1}}).id;
+	REQUIRE(depot != INVALID_ID);
+	const uint32_t copy = w.Execute(CloneTrain{b.train, depot, true}).id;
+	REQUIRE(copy != INVALID_ID);
+	const Train &t = *w.GetTrain(b.train), &c = *w.GetTrain(copy);
+	CHECK(c.orders == t.orders && c.sharing == t.sharing && c.sharing != 0);
+
+	Order skip;
+	skip.kind = OrderKind::Conditional;
+	skip.condition = OrderCondition::Load;
+	skip.comparator = OrderComparator::More;
+	skip.value = 50;
+	skip.jump = 1;
+	CHECK(w.Execute(InsertOrder{copy, 0, skip}).Succeeded());
+	CHECK(t.orders.size() == 3 && t.orders[0].jump == 2 && t.orders == c.orders);
+	CHECK(t.current_order == 0);
+	CHECK(w.Execute(MoveOrder{b.train, 2, 0}).Succeeded());
+	CHECK(t.orders[1].kind == OrderKind::Conditional && t.orders[1].jump == 0 && t.orders[0].station == b.to);
+	skip.value = 101;
+	CHECK(!w.Execute(ChangeOrder{b.train, 1, skip}).Succeeded());
+	CHECK(w.Execute(DeleteOrder{b.train, 1}).Succeeded());
+	CHECK(t.orders.size() == 2 && c.orders.size() == 2);
+	CHECK(w.Execute(CopyOrders{copy, INVALID_ID, false}).Succeeded());
+	CHECK(w.Execute(DeleteOrder{copy, 0}).Succeeded());
+	CHECK(t.orders.size() == 2 && c.orders.size() == 1);
+	CHECK(w.Execute(CopyOrders{copy, b.train, true}).Succeeded());
+
+	/* Groups, and a rule that only counts for one of them. */
+	const uint32_t north = w.Execute(CreateGroup{"North"}).id;
+	const uint32_t coast = w.Execute(CreateGroup{"Coast", north}).id;
+	TrainGroup changed = w.Groups().at(north);
+	changed.colour = 9;
+	CHECK(w.Execute(ChangeGroup{north, changed}).Succeeded());
+	changed.parent = coast;
+	CHECK(!w.Execute(ChangeGroup{north, changed}).Succeeded());
+	CHECK(w.Execute(AddToGroup{b.train, coast, true}).Succeeded());
+	CHECK(t.group == coast && c.group == coast && w.IsInGroup(coast, north));
+	CHECK(w.ColourOf(t) == 9);
+	CHECK(w.Execute(ReplaceModel{{VehicleKind::Locomotive, VehicleKind::Heron, false, coast}}).Succeeded());
+	CheckSave(w);
+
+	/* The station is gone, and so are its orders. */
+	CHECK(w.Execute(DemolishFacility{b.to}).Succeeded());
+	w.Tick();
+	CHECK(t.orders.size() == 1 && c.orders.size() == 1);
+	CHECK(w.Execute(DeleteGroup{north}).Succeeded());
+	CHECK(w.Groups().empty() && t.group == 0 && w.GetCompany(1).replacements.empty());
+	CheckSave(w);
+}
+
+TEST(mechanics, depot_orders_and_conditions)
+{
+	World w;
+	const Business b = OpenBusiness(w);
+	CHECK(w.Execute(ChangeSetting{SettingID::Breakdowns, 0}).Succeeded());
+	const Train &t = *w.GetTrain(b.train);
+	Order depot;
+	depot.kind = OrderKind::Depot;
+	CHECK(w.Execute(InsertOrder{b.train, 2, depot}).Succeeded());
+	CHECK(w.Execute(SetTrainRunning{b.train, true}).Succeeded());
+	CHECK(RunTrips(w, b.train, 1));
+	const uint64_t before = t.life.serviced;
+	CHECK(RunTrips(w, b.train, 1));
+	CHECK(t.life.serviced > before);
+
+	depot.depot = DepotAction::Stop;
+	CHECK(w.Execute(ChangeOrder{b.train, 2, depot}).Succeeded());
+	for (int i = 0; i < 20000 && t.running; i++) w.Tick();
+	CHECK(!t.running && t.current_order == 0 && w.DepotOf(t) == b.depot);
+	CHECK(w.News().back().type == NewsType::TrainInDepot);
+
+	/* A full train skips the depot, and here it is always empty after the mill: so it always stops there. */
+	Order skip;
+	skip.kind = OrderKind::Conditional;
+	skip.jump = 0;
+	CHECK(w.Execute(InsertOrder{b.train, 2, skip}).Succeeded());
+	CHECK(w.Execute(SetTrainRunning{b.train, true}).Succeeded());
+	CHECK(RunTrips(w, b.train, 2));
+	CHECK(t.running);
+	skip.condition = OrderCondition::Load;
+	skip.comparator = OrderComparator::More;
+	skip.value = 10;
+	CHECK(w.Execute(ChangeOrder{b.train, 2, skip}).Succeeded());
+	for (int i = 0; i < 20000 && t.running; i++) w.Tick();
+	CHECK(!t.running);
+	for (const Order &o : t.orders) std::printf("    %s\n", OrderText(w, o).c_str());
+	CheckSave(w);
+
+	/* Conditions that lead nowhere do no harm. */
+	Order loop;
+	loop.kind = OrderKind::Conditional;
+	CHECK(w.Execute(SetOrders{b.train, {loop, {b.from}, {b.to}}}).Succeeded());
+	CHECK(w.Execute(SetTrainRunning{b.train, true}).Succeeded());
+	Pass(w, 100);
+	CHECK(t.status == TrainStatus::NoOrders);
+}
+
+TEST(mechanics, a_timetable_keeps_time)
+{
+	World w;
+	const Business b = OpenBusiness(w);
+	CHECK(w.Execute(ChangeSetting{SettingID::Breakdowns, 0}).Succeeded());
+	const Train &t = *w.GetTrain(b.train);
+	CHECK(w.Execute(SetOrders{b.train, {{b.from}, {b.to, OrderLoad::None}}}).Succeeded());
+	CHECK(w.Execute(MeasureTimetable{b.train, true}).Succeeded());
+	CHECK(w.Execute(SetTrainRunning{b.train, true}).Succeeded());
+	for (int i = 0; i < 40000 && t.clock.measuring; i++) w.Tick();
+	CHECK(!t.clock.measuring);
+	const uint32_t round = TimetableLength(t.orders);
+	std::printf("    a round takes %u s: stays %u s and %u s, travels %u s and %u s\n", round / 20, t.orders[0].wait / 20, t.orders[1].wait / 20, t.orders[0].travel / 20, t.orders[1].travel / 20);
+	CHECK(round > 0);
+	/* With some room in the timetable, the train is on time from then on. */
+	CHECK(w.Execute(SetTimetable{b.train, 0, TimetableField::Wait, t.orders[0].wait + 400}).Succeeded());
+	CHECK(w.Execute(SetTimetable{b.train, 1, TimetableField::Wait, t.orders[1].wait + 200}).Succeeded());
+	std::vector<uint64_t> arrivals;
+	uint32_t last = t.at_station;
+	for (int i = 0; i < 40000; i++) {
+		w.Tick();
+		if (t.at_station == b.from && last != b.from) arrivals.push_back(w.TickCount());
+		last = t.at_station;
+	}
+	REQUIRE(arrivals.size() >= 4);
+	const uint64_t a = arrivals[arrivals.size() - 1] - arrivals[arrivals.size() - 2];
+	std::printf("    planned %u steps, took %llu, late %d\n", TimetableLength(t.orders), static_cast<unsigned long long>(a), t.clock.late);
+	CHECK(std::abs(static_cast<int64_t>(a) - static_cast<int64_t>(TimetableLength(t.orders))) <= 40);
+	CHECK(std::abs(t.clock.late) < 500);
+	CheckSave(w);
+	/* A lower speed takes longer. */
+	CHECK(w.Execute(SetTimetable{b.train, INVALID_ORDER, TimetableField::TopSpeed, 30}).Succeeded());
+	double fastest = 0;
+	Pass(w, 1000);
+	for (int i = 0; i < 5000; i++) {
+		w.Tick();
+		fastest = std::max(fastest, t.speed * 3.6);
+	}
+	CHECK(fastest < 30.01);
+}
+
+TEST(mechanics, cargo_changes_trains)
+{
+	/* A train leaves grain on a platform in the middle, and brings it to the mill later. */
+	World w;
+	const Business b = OpenBusiness(w);
+	CHECK(w.Execute(ChangeSetting{SettingID::Breakdowns, 0}).Succeeded());
+	const Train &t = *w.GetTrain(b.train);
+	const uint32_t line = w.Facilities().at(b.from).section;
+	uint32_t middle = INVALID_ID;
+	for (double at = 260; at < 1100 && middle == INVALID_ID; at += 20) middle = w.Execute(BuildFacility{{FacilityKind::Station, line, at, 1}}).id;
+	REQUIRE(middle != INVALID_ID);
+	CHECK(w.Execute(SetOrders{b.train, {{b.from, OrderLoad::Full}, {middle, OrderLoad::None, OrderUnload::Transfer}}}).Succeeded());
+	CHECK(w.Execute(SetTrainRunning{b.train, true}).Succeeded());
+	for (int i = 0; i < 40000 && w.Facilities().at(middle).Waiting() < 120; i++) w.Tick();
+	CHECK(w.Facilities().at(middle).Waiting() == 120);
+	CHECK(w.GetCompany(1).Total(LedgerKind::CargoIncome) == 0);
+	const Money share = t.income;
+	CHECK(share > 0);
+	CheckSave(w);
+	CHECK(w.Execute(SetOrders{b.train, {{middle, OrderLoad::Full}, {b.to, OrderLoad::None}}}).Succeeded());
+	CHECK(RunTrips(w, b.train, 1));
+	const Money paid = w.GetCompany(1).Total(LedgerKind::CargoIncome);
+	std::printf("    the first train counts %lld, both together %lld, the company got %lld\n", static_cast<long long>(share), static_cast<long long>(t.income), static_cast<long long>(paid));
+	CHECK(t.income == paid);
+	/* The way is that from the farm. */
+	CHECK(w.GetCompany(1).deliveries[0].origin == b.from);
+	CHECK(IsLedgerRight(w));
+}
+
+TEST(mechanics, visitors_and_sinking_mines)
+{
+	MapSettings settings;
+	World w(5, GameMode::Creative, {4, 4}, settings);
+	CHECK(w.Execute(ChangeSetting{SettingID::Breakdowns, 0}).Succeeded());
+	auto count_news = [&w](NewsType type) { return std::count_if(w.News().begin(), w.News().end(), [type](const NewsItem &n) { return n.type == type; }); };
+
+	/* All of them come and go. */
+	for (VisitorKind kind : {VisitorKind::Airship, VisitorKind::SmallUfo, VisitorKind::Jet, VisitorKind::Helicopter, VisitorKind::BigUfo}) MechanicsAccess::Send(w, kind);
+	const size_t sent = w.Visitors().size();
+	CHECK(sent >= 3);
+	Pass(w, 500);
+	CheckSave(w);
+	bool burnt = false;
+	for (int i = 0; i < 40000 && !w.Visitors().empty(); i++) {
+		w.Tick();
+		for (const auto &[id, v] : w.Visitors()) {
+			if (v.stage != VisitorStage::Burning) continue;
+			burnt = true;
+			CHECK(w.Industries()[v.target].unfinished > 0);
+		}
+	}
+	CHECK(w.Visitors().empty());
+	CHECK(burnt == (count_news(NewsType::IndustryAttacked) > 0));
+	std::printf("    %zu visitors, %ld attacks\n", sent, static_cast<long>(count_news(NewsType::IndustryAttacked)));
+
+	const size_t trees = w.FelledTrees();
+	MechanicsAccess::SinkMine(w);
+	CHECK((count_news(NewsType::MineSinks) == 1) == (w.CountIndustries(IndustryKind::CoalMine) > 0));
+	CHECK(w.FelledTrees() >= trees);
+	Pass(w, 10);
+	CheckSave(w);
+}
+
+TEST(mechanics, disasters_come_by_themselves)
+{
+	World w;
+	Pass(w, 3 * calendar::YEAR);
+	CHECK(w.Visitors().empty());
+	CHECK(w.Execute(ChangeSetting{SettingID::Disasters, 1}).Succeeded());
+	bool seen = false;
+	for (uint64_t i = 0; i < 20ull * calendar::YEAR && !seen; i++) {
+		w.Tick();
+		seen = !w.Visitors().empty();
+	}
+	CHECK(seen);
+}
+
+TEST(mechanics, a_big_ufo_stops_trains_and_tracks_break)
+{
+	World w;
+	const Business b = OpenBusiness(w);
+	CHECK(w.Execute(ChangeSetting{SettingID::Breakdowns, 0}).Succeeded());
+	CHECK(w.Execute(SetTrainRunning{b.train, true}).Succeeded());
+	CHECK(RunTrips(w, b.train, 1));
+	MechanicsAccess::Send(w, VisitorKind::BigUfo);
+	bool landed = false, stopped = false, hunted = false;
+	for (int i = 0; i < 40000 && !w.Visitors().empty(); i++) {
+		w.Tick();
+		for (const auto &[id, v] : w.Visitors()) {
+			landed |= v.stage == VisitorStage::Landed;
+			hunted |= v.kind == VisitorKind::UfoHunter && v.stage == VisitorStage::Leaving;
+		}
+		stopped |= w.GetTrain(b.train)->life.broken_for > 0;
+	}
+	CHECK(landed && hunted && w.Visitors().empty());
+	CHECK(w.News().size() > 0);
+	std::printf("    the train %s, and %zu pieces of track are left\n", stopped ? "stopped" : "drove on", w.Sections().size());
+	CheckSave(w);
+
+	/* Break the line in the middle. Wait until the train is not there. */
+	const size_t before = w.Sections().size();
+	for (int i = 0; i < 20000 && w.Sections().size() == before; i++) {
+		w.Tick();
+		if (i % 100 == 0) MechanicsAccess::Destroy(w, {780, 1100}, {900, 1200});
+	}
+	CHECK(w.Sections().size() == before + 1);
+	Pass(w, 5000);
+	CheckSave(w);
+	CHECK(w.GetTrain(b.train)->status == TrainStatus::NoRoute);
+	/* What is left of it goes away as well. */
+	MechanicsAccess::Destroy(w, {0, 0}, {2048, 2048});
+	Pass(w, 1000);
+	CHECK(w.Facilities().size() == 3);
+	CheckSave(w);
+}
+
+TEST(mechanics, land_and_signs)
+{
+	World w;
+	const CompanyID other = static_cast<CompanyID>(w.Execute(FoundCompany{"Other Lines"}, 0).id);
+	const Money before = w.Balance();
+	const CommandResult bought = w.Execute(BuyLand{{600, 1420}, {660, 1460}});
+	CHECK(bought.Succeeded());
+	CHECK(!w.Plots().empty());
+	CHECK(bought.cost == static_cast<Money>(w.Plots().size()) * rules::PLOT_PRICE && w.Balance() == before - bought.cost);
+	CHECK(!w.Execute(BuyLand{{600, 1420}, {660, 1460}}, other).Succeeded());
+	CHECK(!w.Execute(SellLand{{600, 1420}, {660, 1460}}, other).Succeeded());
+	const TrackDraft across{{{{370, 1440}, 27}, {{640, 1440}, 25, 160}, {{790, 1320}, 20}}};
+	CHECK(PlanTrack(w, across, other).CanBuild() == false);
+	CHECK(PlanTrack(w, across).CanBuild());
+	CheckSave(w);
+	CHECK(w.Execute(SellLand{{600, 1420}, {660, 1460}}).cost == -bought.cost / 5);
+	CHECK(w.Plots().empty());
+	CHECK(PlanTrack(w, across, other).CanBuild());
+
+	const uint32_t sign = w.Execute(PlaceSign{{500, 500}, "Build here"}).id;
+	CHECK(w.Execute(ChangeSign{sign, "Not here"}, other).Succeeded());
+	CHECK(w.Signs().at(sign).owner == other);
+	CHECK(w.Execute(MoveSign{sign, {600, 600}}).Succeeded());
+	CHECK(!w.Execute(MoveSign{sign, {-5, 600}}).Succeeded());
+	CheckSave(w);
+	CHECK(w.Execute(ChangeSign{sign, ""}).Succeeded());
+	CHECK(w.Signs().empty());
+}
+
+TEST(mechanics, the_last_year_and_costly_networks)
+{
+	World w;
+	OpenBusiness(w);
+	const NetworkCosts costs = w.GetNetworkCosts(FIRST_COMPANY);
+	CHECK(costs.track_pieces > 60 && costs.station_pieces == 10 && costs.Total() > 0);
+	std::printf("    a network of %u pieces costs %lld a month\n", costs.track_pieces, static_cast<long long>(costs.Total()));
+	CHECK(w.Execute(ChangeSetting{SettingID::EndYear, 1951}).Succeeded());
+	CHECK(w.Execute(ChangeSetting{SettingID::CostlyNetworks, 1}).Succeeded());
+	CHECK(w.Execute(SetCompanyColour{5, true}).Succeeded());
+	Pass(w, calendar::YEAR + 10);
+	CHECK(std::count_if(w.News().begin(), w.News().end(), [](const NewsItem &n) { return n.type == NewsType::GameEnds; }) == 1);
+	CHECK(w.Ranking().size() == 1 && w.GetCompany(FIRST_COMPANY).second_colour == 5);
+	CHECK(std::string(PerformanceTitle(1000)) == "Tycoon of the century" && std::string(PerformanceTitle(0)) == "Shopkeeper");
+	/* Without a limit, a company can buy anything. */
+	CHECK(!w.CanPay(FIRST_COMPANY, 1000000000));
+	CHECK(w.Execute(ChangeSetting{SettingID::InfiniteMoney, 1}).Succeeded());
+	CHECK(w.CanPay(FIRST_COMPANY, 1000000000));
 	CheckSave(w);
 }

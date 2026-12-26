@@ -69,6 +69,16 @@ public:
 	void SetRaw(uint32_t index, int32_t height);
 	void Apply(const std::vector<TerrainChange> &changes);
 	void Revert(const std::vector<TerrainChange> &changes);
+	/** A block that changed, before and after. */
+	struct ChangedBlock {
+		uint32_t block = 0;
+		std::shared_ptr<const LandBlock> before;
+		std::shared_ptr<LandBlock> after;
+	};
+	/** This was a copy. Make all ground as in the original again, and return what was different. */
+	std::vector<ChangedBlock> TakeChanges(const Terrain &original);
+	/** Make the changes from a copy here. */
+	void Merge(std::vector<ChangedBlock> changes);
 	/** All samples that differ from the land as it was made. */
 	std::vector<TerrainChange> Changes() const;
 

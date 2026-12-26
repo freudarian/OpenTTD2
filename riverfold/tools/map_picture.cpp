@@ -26,12 +26,15 @@ Colour Mix(Colour a, Colour b, double t) { return {a.r + (b.r - a.r) * t, a.g + 
 
 Colour LandColour(const MapPlan &plan, Vec2 p, double height)
 {
+	/* The game adds noise to this line, see Land::SnowAt(). */
+	if (height > plan.SnowLine() && plan.CoverAt(p) != GroundCover::Water && plan.CoverAt(p) != GroundCover::Field) return plan.CoverAt(p) == GroundCover::Wood ? Colour{168, 184, 176} : Colour{236, 240, 246};
 	static constexpr Colour CROPS[9] = {{122, 92, 62}, {134, 104, 66}, {116, 128, 66}, {104, 142, 62}, {128, 158, 70}, {164, 170, 82}, {196, 178, 88}, {206, 184, 104}, {176, 156, 96}};
 	switch (plan.CoverAt(p)) {
 		case GroundCover::Water: return {};
 		case GroundCover::Shore: return {214, 200, 154};
 		case GroundCover::Field: return CROPS[plan.FieldAt(p)->crop];
-		case GroundCover::Wood: return {58, 96, 52};
+		case GroundCover::Wood: return plan.ZoneShare(p, LandZone::Rainforest) > 0.5 ? Colour{34, 88, 40} : Colour{58, 96, 52};
+		case GroundCover::Desert: return {222, 196, 134};
 		case GroundCover::Rocks: return {146, 142, 134};
 		case GroundCover::Rough: return {140, 146, 88};
 		default: return Mix({126, 162, 84}, {172, 160, 122}, Smooth(20, 260, height));
@@ -40,7 +43,7 @@ Colour LandColour(const MapPlan &plan, Vec2 p, double height)
 
 } // namespace
 
-/** map_picture FILE.ppm [seed=N] [width=KM] [height=KM] [metres=PER PIXEL] [x=M z=M side=M] [terrain=N] [highest=N] [roughness=N] [shape=N] [variety=N] [sea=N] [sides=N] [rivers=N] [towns=N] [industries=N] [trees=N] */
+/** map_picture FILE.ppm [seed=N] [width=KM] [height=KM] [metres=PER PIXEL] [x=M z=M side=M] [terrain=N] [climate=N] [snow=N] [desert=N] [highest=N] [roughness=N] [shape=N] [variety=N] [sea=N] [sides=N] [rivers=N] [towns=N] [industries=N] [trees=N] */
 int main(int argc, char **argv)
 {
 	if (argc < 2) {
@@ -56,7 +59,7 @@ int main(int argc, char **argv)
 	};
 	MapSettings s;
 	auto choose = [&](const char *name, auto &setting) { setting = static_cast<std::remove_reference_t<decltype(setting)>>(static_cast<int>(value(name, static_cast<double>(setting)))); };
-	choose("terrain", s.terrain); choose("highest", s.highest_level); choose("roughness", s.roughness); choose("shape", s.shape); choose("variety", s.variety);
+	choose("terrain", s.terrain); choose("climate", s.climate); choose("snow", s.snow_percent); choose("desert", s.desert_percent); choose("highest", s.highest_level); choose("roughness", s.roughness); choose("shape", s.shape); choose("variety", s.variety);
 	choose("sea", s.sea); choose("sides", s.sea_sides); choose("rivers", s.rivers); choose("towns", s.towns);
 	choose("industries", s.industries); choose("trees", s.trees); choose("names", s.town_names);
 	const MapSize size{static_cast<int>(value("width", 8)), static_cast<int>(value("height", value("width", 8)))};
@@ -114,7 +117,9 @@ int main(int argc, char **argv)
 			}
 		}
 	};
-	static constexpr Colour KINDS[] = {{250, 250, 250}, {200, 200, 200}, {20, 20, 20}, {250, 230, 60}, {170, 110, 50}, {20, 70, 20}, {120, 50, 140}, {240, 60, 200}, {240, 140, 30}, {70, 90, 170}, {90, 60, 90}, {250, 210, 90}, {150, 50, 30}};
+	static constexpr Colour KINDS[] = {{250, 250, 250}, {200, 200, 200}, {20, 20, 20}, {250, 230, 60}, {170, 110, 50}, {20, 70, 20}, {120, 50, 140}, {240, 60, 200}, {240, 140, 30}, {70, 90, 170}, {90, 60, 90}, {250, 210, 90}, {150, 50, 30}, {255, 170, 170}, {225, 225, 170}, {90, 200, 220}, {255, 200, 0}, {200, 160, 0},
+		{255, 255, 180}, {255, 90, 90}, {230, 230, 230}, {60, 150, 110}, {150, 230, 255}, {40, 90, 255}, {240, 140, 30}, {255, 170, 170}, {120, 200, 255}, {0, 0, 200}, {90, 60, 20}};
+	static_assert(std::size(KINDS) == INDUSTRY_KINDS);
 	for (const TownSite &t : plan.Towns()) disc(t.centre, t.radius, t.city ? Colour{200, 40, 40} : Colour{180, 90, 80}, false);
 	for (const IndustrySite &i : plan.Industries()) {
 		disc(i.pos, std::max(i.radius, step * 3.5), KINDS[static_cast<size_t>(i.kind)], false);

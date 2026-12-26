@@ -5,10 +5,10 @@
  * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
  */
 
-/** @file world.h The simulated world and the commands that change it. */
 /** @file road.cpp Implementation of the road network and the planning of roads. */
 
 #include "road.h"
+#include "road_vehicle.h"
 #include "world.h"
 
 #include <algorithm>
@@ -190,6 +190,13 @@ void RoadNetwork::DropCrossings(SectionID section)
 	std::erase_if(this->crossings, [section](const LevelCrossing &c) { return c.section == section; });
 }
 
+void RoadNetwork::ChangeOwner(CompanyID from, CompanyID to)
+{
+	for (auto &[id, road] : this->roads) {
+		if (road.owner == from) road.owner = to;
+	}
+}
+
 void RoadNetwork::FindCrossings(const World &world, const std::vector<RoadID> &changed)
 {
 	const size_t before = this->crossings.size();
@@ -300,6 +307,7 @@ public:
 		this->CheckSpace();
 		this->ChooseStructures();
 		this->CheckBuildings();
+		this->CheckLand();
 		if (this->company == 0 && !this->plan.issues.empty()) return std::move(this->plan); // A town just tries something else.
 		this->ShapeGround();
 		this->FindTrees();
@@ -690,6 +698,17 @@ private:
 		}
 	}
 
+	/** Nobody can build on land that another company bought. Bridges and tunnels are fine. */
+	void CheckLand()
+	{
+		for (size_t i = 0; i < this->poses.size(); i++) {
+			const CompanyID owner = this->world.LandOwnerNear(this->poses[i].pos.Flat(), rules::ROAD_HALF_WIDTH, this->company);
+			if (owner == 0 || StructureAt(this->spans, this->Station(i)) != StructureType::Earth) continue;
+			this->AddIssue(IssueType::Building, this->Station(i), this->Station(i), this->poses[i].pos, this->world.LandProblem(owner), "Bend the road around it, or cross it on a bridge.");
+			return;
+		}
+	}
+
 	void CheckBuildings()
 	{
 		const rf::Trace own(this->alignment, 0, this->alignment.HorizontalLength(), 4);
@@ -713,6 +732,16 @@ private:
 			const House &h = this->world.Houses().at(id);
 			const HouseSpec &spec = GetHouseSpec(h.type);
 			if (check(h.pos, h.heading, spec.half_size, h.height + spec.height + 3, std::string("A building (") + spec.name + ")", "Bend the road around it, or demolish it first.")) this->plan.houses.push_back(id);
+		}
+		/* No junctions inside a stop, or in front of the door of a depot. */
+		auto check_stop = [&](RoadID road, double at, double station) {
+			const FacilityID f = RoadFacilityAt(this->world, road, at - 7, at + 7);
+			if (f != INVALID_ID) this->AddIssue(IssueType::Building, station, station, this->alignment.AtStation(station).pos, this->world.Facilities().at(f).name + " is in the way.", "Join the road further away from it, or demolish it first.");
+		};
+		if (this->plan.draft.start.road != INVALID_ID) check_stop(this->plan.draft.start.road, this->plan.draft.start.at, 0);
+		if (this->plan.draft.end.road != INVALID_ID) check_stop(this->plan.draft.end.road, this->plan.draft.end.at, this->alignment.HorizontalLength());
+		for (const RoadMeet &meet : this->plan.meets) {
+			if (!meet.track) check_stop(meet.id, meet.other_at, meet.station);
 		}
 		for (const auto &[id, f] : this->world.Facilities()) {
 			if (!own.IsNear(f.pos, 100)) continue;
@@ -876,6 +905,10 @@ void CheckTrackAgainstTowns(const World &world, TrackPlan &plan)
 					failed = true;
 					fail(IssueType::TrackClearance, station, "The track crosses the road at too small an angle, or on a junction.", "Cross it at more than 35 degrees, between two junctions.");
 				}
+				if (const FacilityID f = RoadFacilityAt(world, id, at - 14, at + 14); f != INVALID_ID && !failed) {
+					failed = true;
+					fail(IssueType::TrackClearance, station, "The track is too close to " + world.Facilities().at(f).name + ".", "Cross the road further away from it.");
+				}
 				level.push_back(station);
 				plan.crossings.push_back(pose.pos.Flat());
 			} else {
@@ -896,6 +929,18 @@ void CheckTrackAgainstTowns(const World &world, TrackPlan &plan)
 				fail(IssueType::TrackClearance, station, "The track is too close to a road.", "Move it further away, or pass above it.");
 				break;
 			}
+		}
+	}
+
+	for (const auto &[road, id] : world.RoadFacilities()) {
+		const Facility &f = world.Facilities().at(id);
+		if (f.kind != FacilityKind::RoadDepot || !own.IsNear(f.pos, 20)) continue;
+		for (size_t i = 0; i < own.points.size(); i++) {
+			const double station = own.step * static_cast<double>(i);
+			const StructureType type = plan.StructureAt(station);
+			if (type == StructureType::Tunnel || (type == StructureType::Bridge && own.points[i].y - 2 > f.height + 8) || DistanceToBox(own.points[i].Flat(), f.pos, f.heading, ROAD_DEPOT_HALF_SIZE) >= 4) continue;
+			fail(IssueType::Building, station, f.name + " is in the way.", "Bend the track around it, or demolish it first.");
+			break;
 		}
 	}
 

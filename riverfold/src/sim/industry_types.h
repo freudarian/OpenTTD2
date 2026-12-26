@@ -11,6 +11,7 @@
 #ifndef RIVERFOLD_SIM_INDUSTRY_TYPES_H
 #define RIVERFOLD_SIM_INDUSTRY_TYPES_H
 
+#include "map_settings.h"
 #include "vec.h"
 
 #include <array>
@@ -21,7 +22,14 @@ namespace rf {
 
 /** Saved games hold these numbers, so add new kinds at the end. The Mill is only on the River Bend. */
 enum class IndustryKind : uint8_t {
-	Farm, Mill, CoalMine, PowerStation, Sawmill, Forest, OilRefinery, OilRig, Factory, SteelMill, OilWells, Bank, IronOreMine, End
+	Farm, Mill, CoalMine, PowerStation, Sawmill, Forest, OilRefinery, OilRig, Factory, SteelMill, OilWells, Bank, IronOreMine,
+	/* Only in the arctic climate. */
+	FoodPlant, PaperMill, PrintingWorks, GoldMine, GoldBank, ///< This bank only takes gold.
+	/* Only in the sub-tropical climate. */
+	TropicFarm, FruitPlantation, RubberPlantation, CopperMine, DiamondMine, WaterSupply, TropicFactory, TropicFoodPlant,
+	DiamondBank, WaterTower, ///< These stand in towns.
+	LumberMill, ///< Cuts trees in the rainforest. Only companies build it.
+	End
 };
 
 constexpr size_t INDUSTRY_KINDS = static_cast<size_t>(IndustryKind::End);
@@ -31,7 +39,8 @@ enum class IndustryGround : uint8_t {
 	Land,
 	MapEdge, ///< Dry land close to the edge of the map.
 	Sea,     ///< In water, close to the edge of the map.
-	BigTown, ///< In a town with at least placement::BANK_TOWN people.
+	BigTown, ///< In a town with at least placement::BANK_TOWN people, instead of a house.
+	Town,    ///< In any town, instead of a house.
 };
 
 namespace placement {
@@ -44,31 +53,52 @@ namespace placement {
 
 /** Where and how often a kind of industry appears. */
 struct IndustryPlacement {
-	uint8_t map_chance;  ///< When a map is made. 0: never.
-	uint8_t game_chance; ///< During the game. 0: never.
-	std::array<IndustryKind, 2> conflicts; ///< Not close to these. IndustryKind::End means none.
+	std::array<uint8_t, CLIMATES> map_chance;  ///< When a map is made, for each climate. 0: never.
+	std::array<uint8_t, CLIMATES> game_chance; ///< During the game. 0: never.
+	std::array<IndustryKind, 3> conflicts; ///< Not close to these. IndustryKind::End means none.
 	IndustryGround ground;
+
+	bool IsInTown() const { return this->ground == IndustryGround::BigTown || this->ground == IndustryGround::Town; }
 };
 
 namespace detail {
 	using enum IndustryKind;
 	using enum IndustryGround;
 	inline constexpr std::array<IndustryPlacement, INDUSTRY_KINDS> INDUSTRY_PLACEMENTS = {{
-		{9, 2, {Factory, Mill}, Land},          // Farm
-		{0, 0, {Farm, End}, Land},              // Mill
-		{8, 2, {PowerStation, End}, Land},      // CoalMine
-		{5, 2, {CoalMine, End}, Land},          // PowerStation
-		{5, 2, {Forest, End}, Land},            // Sawmill
-		{5, 3, {Sawmill, End}, Land},           // Forest
-		{4, 2, {OilRig, End}, MapEdge},         // OilRefinery
-		{0, 6, {OilRefinery, End}, Sea},        // OilRig
-		{5, 2, {Farm, SteelMill}, Land},        // Factory
-		{5, 2, {IronOreMine, Factory}, Land},   // SteelMill
-		{4, 0, {OilRefinery, End}, Land},       // OilWells
-		{0, 7, {Bank, End}, BigTown},           // Bank
-		{5, 2, {SteelMill, End}, Land},         // IronOreMine
+		{{9, 9, 0}, {2, 4, 0}, {Factory, FoodPlant, Mill}, Land},      // Farm
+		{{0, 0, 0}, {0, 0, 0}, {Farm, End, End}, Land},               // Mill
+		{{8, 8, 0}, {2, 3, 0}, {PowerStation, End, End}, Land},       // CoalMine
+		{{5, 5, 0}, {2, 2, 0}, {CoalMine, End, End}, Land},           // PowerStation
+		{{5, 0, 0}, {2, 0, 0}, {Forest, End, End}, Land},             // Sawmill
+		{{5, 5, 0}, {3, 4, 0}, {Sawmill, PaperMill, End}, Land},      // Forest
+		{{4, 4, 4}, {2, 2, 2}, {OilRig, End, End}, MapEdge},          // OilRefinery
+		{{0, 0, 0}, {6, 0, 0}, {OilRefinery, End, End}, Sea},         // OilRig
+		{{5, 0, 0}, {2, 0, 0}, {Farm, SteelMill, End}, Land},         // Factory
+		{{5, 0, 0}, {2, 0, 0}, {IronOreMine, Factory, End}, Land},    // SteelMill
+		{{4, 5, 5}, {0, 5, 3}, {OilRefinery, End, End}, Land},        // OilWells
+		{{0, 0, 0}, {7, 0, 0}, {Bank, End, End}, BigTown},            // Bank
+		{{5, 0, 0}, {2, 0, 0}, {SteelMill, End, End}, Land},          // IronOreMine
+		{{0, 3, 0}, {0, 2, 0}, {Farm, End, End}, Land},               // FoodPlant
+		{{0, 5, 0}, {0, 2, 0}, {Forest, PrintingWorks, End}, Land},   // PaperMill
+		{{0, 5, 0}, {0, 2, 0}, {PaperMill, End, End}, Land},          // PrintingWorks
+		{{0, 4, 0}, {0, 3, 0}, {GoldBank, End, End}, Land},           // GoldMine
+		{{0, 6, 0}, {0, 3, 0}, {GoldMine, End, End}, Town},           // GoldBank
+		{{0, 0, 2}, {0, 0, 1}, {TropicFoodPlant, End, End}, Land},          // TropicFarm
+		{{0, 0, 4}, {0, 0, 2}, {TropicFoodPlant, End, End}, Land},          // FruitPlantation
+		{{0, 0, 4}, {0, 0, 3}, {TropicFactory, End, End}, Land},            // RubberPlantation
+		{{0, 0, 4}, {0, 0, 3}, {TropicFactory, End, End}, Land},            // CopperMine
+		{{0, 0, 4}, {0, 0, 3}, {DiamondBank, End, End}, Land},              // DiamondMine
+		{{0, 0, 4}, {0, 0, 3}, {WaterTower, End, End}, Land},               // WaterSupply
+		{{0, 0, 4}, {0, 0, 2}, {RubberPlantation, CopperMine, LumberMill}, Land}, // TropicFactory
+		{{0, 0, 4}, {0, 0, 2}, {FruitPlantation, TropicFarm, End}, Land},   // TropicFoodPlant
+		{{0, 0, 5}, {0, 0, 3}, {DiamondMine, End, End}, Town},              // DiamondBank
+		{{0, 0, 8}, {0, 0, 4}, {WaterSupply, End, End}, Town},              // WaterTower
+		{{0, 0, 0}, {0, 0, 0}, {TropicFactory, End, End}, Land},            // LumberMill
 	}};
 }
+
+/** Does it have fields around it? */
+constexpr bool HasFields(IndustryKind kind) { return kind == IndustryKind::Farm || kind == IndustryKind::TropicFarm; }
 
 constexpr const IndustryPlacement &GetIndustryPlacement(IndustryKind kind) { return detail::INDUSTRY_PLACEMENTS[static_cast<size_t>(kind)]; }
 

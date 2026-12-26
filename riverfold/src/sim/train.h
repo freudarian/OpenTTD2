@@ -11,6 +11,7 @@
 #define RIVERFOLD_SIM_TRAIN_H
 
 #include "economy.h"
+#include "orders.h"
 #include "vehicle_models.h"
 
 #include <span>
@@ -47,21 +48,10 @@ enum class TrainStatus : uint8_t {
 	NoRoute,         ///< The track does not lead to the next station.
 	WaitingForTrack, ///< Another train is in the way, or a signal is red.
 	InDepot,
+	InQueue,         ///< Behind other vehicles on a road, or at a junction.
+	AtCrossing,      ///< A road vehicle lets a train pass.
+	Wrecked,         ///< A road vehicle that a train has hit.
 	End,
-};
-
-/** What to pick up at a station. The values are those of OrderLoadType in OpenTTD's src/order_type.h. */
-enum class OrderLoad : uint8_t { IfPossible = 0, Full = 2, None = 4 };
-
-/** What to drop at a station. The values are those of OrderUnloadType in OpenTTD's src/order_type.h. */
-enum class OrderUnload : uint8_t { IfPossible = 0, None = 4 };
-
-struct Order {
-	FacilityID station = INVALID_ID;
-	OrderLoad load = OrderLoad::IfPossible;
-	OrderUnload unload = OrderUnload::IfPossible;
-
-	bool operator==(const Order &) const = default;
 };
 
 struct Vehicle {
@@ -78,23 +68,13 @@ struct Vehicle {
 	double CargoMass() const; ///< kg
 };
 
-struct Train {
+/** What trains, buses and trucks have in common: vehicles with cargo, orders and a balance. */
+struct Carrier {
 	CompanyID owner = FIRST_COMPANY;
 	bool test = false; ///< The free test train. It shuttles between the ends of the track.
 	std::string name;
 	std::vector<Vehicle> vehicles;
-	std::vector<RouteLeg> route;
-	double position = 0;  ///< Place on the route of the end with the locomotive. Places can be negative.
 	double speed = 0;     ///< m/s, never negative.
-	int8_t direction = 1; ///< 1 when the locomotive leads, -1 when it pushes back.
-	double limit = 0;     ///< Place on the route up to where the leading end may go. The track up to there is kept free for it.
-	FacilityID arriving = INVALID_ID; ///< Station or depot at the limit, if it is the goal.
-	FacilityID depot = INVALID_ID;    ///< Depot in which it stands, out of the way of others.
-	bool may_turn = false;    ///< It stands where trains can turn around.
-	bool lost = false;        ///< It found no way at the last attempt.
-	uint32_t retry = 0;       ///< Steps until it looks for a free way again.
-	uint32_t waiting = 0;     ///< Steps spent waiting for other trains.
-	uint32_t wait_ticks = 0;
 	bool running = true;
 	TrainStatus status = TrainStatus::Stopped;
 
@@ -113,13 +93,33 @@ struct Train {
 	uint32_t trips = 0;       ///< Paid deliveries.
 	uint32_t waited = 0;      ///< Steps spent waiting for cargo or room.
 	TrainLife life;
+	TrainClock clock;
+	uint32_t sharing = 0;     ///< Trains with the same number, unless it is 0, always have the same orders.
+	uint32_t group = 0;       ///< In World::Groups(), or 0.
 
 	uint32_t Amount() const;
 	uint32_t Capacity() const;
 	std::string CargoText() const; ///< What it carries, and how much fits.
 	double Length() const;
 	double TopSpeed() const; ///< km/h, of the slowest vehicle.
+	bool HasGoals() const;   ///< Are there two places to go to?
+	bool HasDepotOrder() const;
 	void UpdateValue();
+};
+
+struct Train : Carrier {
+	std::vector<RouteLeg> route;
+	double position = 0;  ///< Place on the route of the end with the locomotive. Places can be negative.
+	int8_t direction = 1; ///< 1 when the locomotive leads, -1 when it pushes back.
+	double limit = 0;     ///< Place on the route up to where the leading end may go. The track up to there is kept free for it.
+	FacilityID arriving = INVALID_ID; ///< Station or depot at the limit, if it is the goal.
+	FacilityID depot = INVALID_ID;    ///< Depot in which it stands, out of the way of others.
+	bool may_turn = false;    ///< It stands where trains can turn around.
+	bool lost = false;        ///< It found no way at the last attempt.
+	uint32_t retry = 0;       ///< Steps until it looks for a free way again.
+	uint32_t waiting = 0;     ///< Steps spent waiting for other trains.
+	uint32_t wait_ticks = 0;
+
 	double RouteStart() const { return this->route.empty() ? 0 : this->route.front().start; }
 	double RouteEnd() const { return this->route.empty() ? 0 : this->route.back().start + this->route.back().length; }
 	double Leading() const;  ///< Place of the end that goes first.

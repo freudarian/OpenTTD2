@@ -59,25 +59,29 @@ std::string NewsText(const World &world, const NewsItem &item)
 			if (item.industry == IndustryKind::Mill || item.link.kind == NewsLinkKind::None) return "The millstones fall silent. There is no grain left at " + item.place + ".";
 			return "All is quiet at " + item.place + ". The supplies have run out.";
 		case NewsType::FarmFull:
-			if (item.industry == IndustryKind::Farm) return "The barns of " + item.place + " are full. The harvest waits for transport.";
+			if (HasFields(item.industry)) return "The barns of " + item.place + " are full. The harvest waits for transport.";
 			return "There is no more room for " + cargo + " at " + item.place + ". It waits for transport.";
-		case NewsType::NoRoute: return "A train of " + company + " finds no way to " + item.place + ".";
+		case NewsType::NoRoute: return (item.link.kind == NewsLinkKind::RoadVehicle ? "A driver of " : "A train of ") + company + " finds no way to " + item.place + ".";
+		case NewsType::FirstBus: return "The whole street waves as the first bus of " + company + " stops at " + item.place + "!";
+		case NewsType::FirstTruck: return "The first truck of " + company + " rolls into " + item.place + "!";
+		case NewsType::RoadVehicleHit: return "A train hits " + item.place + " of " + company + " on a level crossing. " + (item.value == 1 ? "The driver does not survive." : std::to_string(item.value) + " people do not survive.");
 		case NewsType::InDebt: return company + " has run out of money.";
 		case NewsType::IndustryOpens:
-			if (item.industry == IndustryKind::Forest) return "Young trees go into the ground at " + item.place + ".";
+			if (item.industry == IndustryKind::Forest || item.industry == IndustryKind::FruitPlantation || item.industry == IndustryKind::RubberPlantation) return "Young trees go into the ground at " + item.place + ".";
 			return (company.empty() ? "Builders are at work on a new " : company + " founds a new ") + AnIndustry(item.industry) + ": " + item.place + ".";
 		case NewsType::IndustryCloses:
+			if (item.industry == IndustryKind::LumberMill) return Capital(item.place) + " has no trees left around it, and will close within a month.";
 			if (item.value == 1) return Capital(item.place) + " has had no supplies for years, and will close within a month.";
 			return Capital(item.place) + " will close within a month.";
 		case NewsType::ProductionUp: return Capital(item.place) + " makes " + std::to_string(item.value) + "% more " + cargo + ".";
 		case NewsType::ProductionDown: return Capital(item.place) + " makes " + std::to_string(item.value) + "% less " + cargo + ".";
 		case NewsType::ProductionDoubles:
-			if (item.industry == IndustryKind::CoalMine || item.industry == IndustryKind::IronOreMine) return "Miners strike a rich new seam at " + item.place + ". Production doubles!";
+			if (item.industry == IndustryKind::CoalMine || item.industry == IndustryKind::IronOreMine || item.industry == IndustryKind::GoldMine || item.industry == IndustryKind::CopperMine || item.industry == IndustryKind::DiamondMine) return "Miners strike a rich new seam at " + item.place + ". Production doubles!";
 			if (item.industry == IndustryKind::OilRig || item.industry == IndustryKind::OilWells) return "More oil is found at " + item.place + ". Production doubles!";
-			if (item.industry == IndustryKind::Farm) return "New ways of farming double the harvest at " + item.place + "!";
+			if (HasFields(item.industry)) return "New ways of farming double the harvest at " + item.place + "!";
 			return Capital(item.place) + " doubles its production!";
 		case NewsType::ProductionHalves:
-			if (item.industry == IndustryKind::Farm || item.industry == IndustryKind::Forest) return "Pests spoil half of the harvest at " + item.place + ".";
+			if (HasFields(item.industry) || item.industry == IndustryKind::Forest || item.industry == IndustryKind::FruitPlantation || item.industry == IndustryKind::RubberPlantation) return "Pests spoil half of the harvest at " + item.place + ".";
 			return Capital(item.place) + " halves its production.";
 		case NewsType::RecessionStarts: return "A recession begins. Industries and towns bring only half as much cargo.";
 		case NewsType::RecessionEnds: return "The recession is over, and business picks up again!";
@@ -108,6 +112,13 @@ std::string NewsText(const World &world, const NewsItem &item)
 			return item.place + " cannot be renewed. The new model" + reasons[std::clamp(item.value, 0, 2)];
 		}
 		case NewsType::TrainInDepot: return item.place + " waits in the depot.";
+		case NewsType::OrdersNeedWork: return item.place + (item.value == 0 ? " needs orders for at least two places." : " has the same order at the start and the end of its list.");
+		case NewsType::UfoLands: return "Something from another world lands on the railway near " + item.place + "!";
+		case NewsType::IndustryAttacked:
+			if (item.industry == IndustryKind::OilRefinery) return "A fighter jet mistakes " + item.place + " for an enemy, and sets it on fire!";
+			return "Something suspicious was seen at " + item.place + ". A helicopter leaves it in ruins!";
+		case NewsType::MineSinks: return "The ground gives way at " + item.place + ", and leaves a trail of damage!";
+		case NewsType::GameEnds: return company + " goes down in history as the greatest company of its time, with " + std::to_string(item.value) + " points.";
 		default: return {};
 	}
 }
@@ -116,6 +127,9 @@ NewsGroup GetNewsGroup(const NewsItem &item, uint8_t viewer)
 {
 	const bool own = viewer != 0 && (item.served >> (viewer - 1) & 1) != 0;
 	switch (item.type) {
+		case NewsType::RoadVehicleHit: return item.company == viewer ? NewsGroup::Accident : NewsGroup::AccidentOther;
+		case NewsType::FirstBus:
+		case NewsType::FirstTruck:
 		case NewsType::FirstTrain: return item.company == viewer ? NewsGroup::ArrivalOwn : NewsGroup::ArrivalOther;
 		case NewsType::FirstDelivery:
 		case NewsType::RoadWorks:
@@ -126,7 +140,12 @@ NewsGroup GetNewsGroup(const NewsItem &item, uint8_t viewer)
 		case NewsType::TrainOld:
 		case NewsType::RenewalFailed:
 		case NewsType::TrainInDepot:
+		case NewsType::OrdersNeedWork:
 		case NewsType::InDebt: return NewsGroup::Advice;
+		case NewsType::UfoLands:
+		case NewsType::IndustryAttacked:
+		case NewsType::MineSinks: return NewsGroup::Accident;
+		case NewsType::GameEnds: return NewsGroup::CompanyInfo;
 		case NewsType::IndustryOpens: return NewsGroup::IndustryOpen;
 		case NewsType::IndustryCloses: return own ? NewsGroup::IndustryCloseOwn : item.served != 0 ? NewsGroup::IndustryCloseOther : NewsGroup::IndustryCloseNobody;
 		case NewsType::MillStarts:
@@ -187,17 +206,19 @@ void World::AddNews(NewsType type, CompanyID company, std::string place, Money a
 	this->AddNews(NewsItem{this->tick, type, company, std::move(place), amount, cargo});
 }
 
-/** Let a click on the latest news go to a train or a station. */
-void World::LinkNews(const Train &train, FacilityID station)
+/** Let a click on the latest news go to a vehicle or a station. */
+void World::LinkNews(const Carrier &carrier, FacilityID station)
 {
-	const auto it = std::find_if(this->trains.begin(), this->trains.end(), [&train](const auto &item) { return &item.second == &train; });
-	const NewsLink to_train = it == this->trains.end() ? NewsLink{} : NewsLink{NewsLinkKind::Train, it->first, {}};
+	NewsLink to_vehicle;
+	for (const auto &[id, c] : this->Carriers()) {
+		if (c == &carrier) to_vehicle = {this->road_vehicles.contains(id) ? NewsLinkKind::RoadVehicle : NewsLinkKind::Train, id, {}};
+	}
 	const NewsLink to_station{NewsLinkKind::Station, station, this->facilities.at(station).pos};
 	NewsItem &item = this->news.back();
-	/* Trouble is with the train, and good news is at the station. */
+	/* Trouble is with the vehicle, and good news is at the station. */
 	const bool trouble = item.type == NewsType::NoRoute;
-	item.link = trouble ? to_train : to_station;
-	item.link2 = trouble ? to_station : to_train;
+	item.link = trouble ? to_vehicle : to_station;
+	item.link2 = trouble ? to_station : to_vehicle;
 }
 
 /** Forget news about something that is gone, so that no click leads nowhere. */

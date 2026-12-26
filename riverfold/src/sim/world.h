@@ -11,8 +11,10 @@
 #define RIVERFOLD_SIM_WORLD_H
 
 #include "finance.h"
+#include "disaster.h"
 #include "planner.h"
 #include "road.h"
+#include "road_vehicle.h"
 #include "settings.h"
 #include "subsidy.h"
 #include "terrain.h"
@@ -56,7 +58,8 @@ struct DemolishFacility { FacilityID facility; };
 struct BuyTrain { FacilityID depot; uint32_t wagons; VehicleKind engine = VehicleKind::Locomotive; VehicleKind wagon = VehicleKind::GrainWagon; };
 struct SellTrain { TrainID train; };
 struct SetOrders { TrainID train; std::vector<Order> orders; };
-struct SkipOrder { TrainID train; };
+constexpr uint32_t INVALID_ORDER = 0xFFFFFFFF;
+struct SkipOrder { TrainID train; uint32_t to = INVALID_ORDER; }; ///< To the next order, or to another one.
 struct SendToDepot { TrainID train; };
 struct FoundCompany { std::string name; bool computer = false; };
 struct BorrowMoney { LoanChoice choice = LoanChoice::Step; Money amount = 0; };
@@ -64,7 +67,7 @@ struct RepayMoney { LoanChoice choice = LoanChoice::Step; Money amount = 0; };
 struct GiveMoney { CompanyID to; Money amount; };
 struct RenameCompany { std::string name; };
 struct RenamePresident { std::string name; };
-struct SetCompanyColour { uint8_t colour; };
+struct SetCompanyColour { uint8_t colour; bool second = false; }; ///< Second: the other colour of its vehicles, which can be the same as that of another company.
 struct BuildHeadquarters { Vec2 pos; double heading; }; ///< The first time is free. Moving costs 1% of the value of the company.
 struct BuyCompany { CompanyID company; bool hostile = false; }; ///< Hostile: buy a healthy company of the computer.
 struct BuildIndustry { IndustryKind kind; Vec2 pos; double heading; };
@@ -85,6 +88,24 @@ struct RenameTrain { TrainID train; std::string name; };
 struct SetServiceDays { TrainID train; uint32_t days; };
 struct ReplaceModel { ReplaceRule rule; }; ///< The same model twice ends the rule for it.
 struct SetRenewal { RenewSettings settings; };
+struct BuyRoadVehicle { FacilityID depot; VehicleKind kind = VehicleKind::RobinBus; };
+struct TurnRoadVehicle { TrainID vehicle; }; ///< Turn around at the next junction.
+/* Trains that share orders also share every change to them. */
+struct InsertOrder { TrainID train; uint32_t index; Order order; }; ///< Before the order with this number, or at the end.
+struct DeleteOrder { TrainID train; uint32_t index; };
+struct MoveOrder { TrainID train; uint32_t from; uint32_t to; };
+struct ChangeOrder { TrainID train; uint32_t index; Order order; };
+struct CopyOrders { TrainID train; TrainID from; bool share; }; ///< From INVALID_ID: keep the orders, but stop sharing them.
+struct CloneTrain { TrainID train; FacilityID depot; bool share; };
+struct SetTimetable { TrainID train; uint32_t order; TimetableField field; uint32_t value; bool fixed = true; }; ///< Order INVALID_ORDER: all of them. Not fixed: measure it.
+struct StartTimetable { TrainID train; uint64_t start; bool spread = false; }; ///< Spread: all trains that share these orders, with equal distances.
+struct MeasureTimetable { TrainID train; bool on; bool keep_waits = false; }; ///< Fill in the timetable during the next round.
+struct ForgetLateness { TrainID train; bool all = false; };
+constexpr uint32_t NEW_GROUP = 0xFFFFFFFF;
+struct CreateGroup { std::string name = {}; uint32_t parent = 0; };
+struct ChangeGroup { uint32_t group; TrainGroup to; }; ///< The owner stays the same.
+struct DeleteGroup { uint32_t group; };
+struct AddToGroup { TrainID train; uint32_t group; bool sharers = false; }; ///< Group 0: no group. Sharers: with all trains that share its orders.
 /** Place signals on a track, or change the one that is there. */
 struct BuildSignals {
 	SectionID section;
@@ -95,6 +116,11 @@ struct BuildSignals {
 };
 struct RemoveSignal { SignalID signal; };
 struct TurnTrain { TrainID train; }; ///< Look for a way in the other direction.
+struct BuyLand { Vec2 from; Vec2 to; };  ///< All free plots between two corners. Nobody else can build there.
+struct SellLand { Vec2 from; Vec2 to; }; ///< The company's own plots.
+struct PlaceSign { Vec2 pos; std::string text; };
+struct ChangeSign { uint32_t sign; std::string text; }; ///< Without text it goes away.
+struct MoveSign { uint32_t sign; Vec2 pos; };
 struct UndoEdit {};
 struct RedoEdit {};
 using Command = std::variant<BuildTrack, TerrainBrush, DemolishTrack, PlaceTrain, RemoveTrain, SetTrainRunning,
@@ -102,7 +128,31 @@ using Command = std::variant<BuildTrack, TerrainBrush, DemolishTrack, PlaceTrain
 	BuildIndustry, ProspectIndustry, ChangeSetting,
 	BorrowMoney, RepayMoney, GiveMoney, RenameCompany, RenamePresident, SetCompanyColour, BuildHeadquarters, BuyCompany,
 	BuildRoad, DemolishRoad, DemolishHouse, DoTownAction, BuildTown,
-	AcceptPreview, HideModel, RenameModel, BuyVehicles, SellVehicle, MoveVehicle, RenameTrain, SetServiceDays, ReplaceModel, SetRenewal>;
+	AcceptPreview, HideModel, RenameModel, BuyVehicles, SellVehicle, MoveVehicle, RenameTrain, SetServiceDays, ReplaceModel, SetRenewal,
+	InsertOrder, DeleteOrder, MoveOrder, ChangeOrder, CopyOrders, CloneTrain, SetTimetable, StartTimetable, MeasureTimetable, ForgetLateness, CreateGroup, ChangeGroup, DeleteGroup, AddToGroup,
+	BuyLand, SellLand, PlaceSign, ChangeSign, MoveSign,
+	BuyRoadVehicle, TurnRoadVehicle>;
+
+namespace rules {
+	constexpr double PLOT_SIZE = 16;       ///< Metres, of each side of the land that companies buy.
+	constexpr Money PLOT_PRICE = 4800;
+	constexpr int64_t MOST_PLOTS = 4096;   ///< In one go.
+	constexpr size_t MOST_SIGNS = 64000;
+}
+
+/** Column and row of a piece of land. */
+using PlotKey = std::pair<int32_t, int32_t>;
+
+PlotKey PlotAt(Vec2 pos);
+
+/** Text that a player puts on the map. */
+struct Sign {
+	static constexpr size_t MAX_TEXT = 124; ///< Bytes.
+
+	CompanyID owner = FIRST_COMPANY; ///< 0 when the company is gone.
+	Vec2 pos;
+	std::string text;
+};
 
 struct CommandResult {
 	std::string error; ///< Empty when the command succeeded.
@@ -174,13 +224,28 @@ public:
 	const std::vector<Company> &Companies() const { return this->companies; } ///< Company 1 comes first.
 	const Company &GetCompany(CompanyID company) const { return this->companies.at(company - 1u); }
 	Money Balance(CompanyID company = FIRST_COMPANY) const { return this->GetCompany(company).money; }
-	bool CanPay(CompanyID company, Money cost) const { return cost <= 0 || this->mode == GameMode::Creative || cost <= this->Balance(company); }
+	bool CanPay(CompanyID company, Money cost) const { return cost <= 0 || this->mode == GameMode::Creative || this->settings.infinite_money || cost <= this->Balance(company); }
 	const std::map<FacilityID, Facility> &Facilities() const { return this->facilities; }
 	const std::vector<Industry> &Industries() const { return this->industries; }
 	const std::vector<NewsItem> &News() const { return this->news; } ///< Oldest first.
 	uint32_t Wasted(CargoType cargo) const { return this->wasted[cargo]; } ///< Lost by bad service, sold trains and demolished stations.
 	const std::map<TrainID, Train> &Trains() const { return this->trains; }
 	const Train *GetTrain(TrainID id) const;
+	/** Buses and trucks. Most commands for trains also work for them, with their number. */
+	const std::map<TrainID, RoadVehicle> &RoadVehicles() const { return this->road_vehicles; }
+	/** Step of the last delivery to a station, if there was one. */
+	std::optional<uint64_t> LastUnloaded(FacilityID station) const
+	{
+		auto it = this->last_unloaded.find(station);
+		return it == this->last_unloaded.end() ? std::nullopt : std::optional(it->second);
+	}
+	const Carrier *GetCarrier(TrainID id) const; ///< Train, bus or truck.
+	std::vector<std::pair<TrainID, const Carrier *>> Carriers() const; ///< All trains, buses and trucks, but no test trains.
+	/** For each of Roads().Crossings(): are the lights on? */
+	const std::vector<CrossingState> &CrossingStates() const { return this->crossing_states; }
+	/** Stops and road depots, with the road that they stand on. */
+	const std::multimap<RoadID, FacilityID> &RoadFacilities() const { return this->road_facilities; }
+	auto RoadFacilitiesOn(RoadID road) const { return this->road_facilities.equal_range(road); }
 	const std::map<SignalID, Signal> &Signals() const { return this->signals; }
 	const Network &GetNetwork() const { return this->network; }
 	/** May a train pass a signal? */
@@ -206,7 +271,7 @@ public:
 	const std::map<HouseID, House> &Houses() const { return this->houses; }
 	/** Houses that could be near a box, in order. */
 	std::vector<HouseID> HousesNear(Vec2 low, Vec2 high) const { return this->house_index.Find(low, high); }
-	uint32_t Year() const { return rules::FIRST_YEAR + static_cast<uint32_t>(this->tick / rules::YEAR); }
+	uint32_t Year() const { return static_cast<uint32_t>(this->Today().year); }
 	/** Height of the water at a place. */
 	double WaterHeight(Vec2 pos) const { return this->land->WaterAt(pos).value_or(WATER_LEVEL); }
 	bool IsStanding(TreeID tree) const { return !this->felled.contains(tree); }
@@ -224,12 +289,23 @@ public:
 	const std::vector<Building> &Buildings() const { return this->buildings; }
 	const GameSettings &Settings() const { return this->settings; }
 	Date Today() const { return DateOf(this->tick, this->settings.start_year); }
+	const std::map<uint32_t, TrainGroup> &Groups() const { return this->groups; }
+	bool IsInGroup(uint32_t group, uint32_t parent) const; ///< Also in a group inside a group.
+	uint8_t ColourOf(const Carrier &train) const; ///< Of its group, or of the company.
 	const VehicleModel &Model(VehicleKind kind) const { return this->models[static_cast<size_t>(kind)]; }
 	std::string ModelName(VehicleKind kind) const;
 	/** Of one vehicle, in the money of today. */
 	Money ModelPrice(VehicleKind kind) const { return this->mode == GameMode::Creative ? 0 : this->Inflated(GetVehicleSpec(kind).price); }
 	bool CanBuyModel(VehicleKind kind, CompanyID company) const;
 	FacilityID DepotOf(const Train &train) const; ///< Where the train stands still, or INVALID_ID.
+	const std::map<uint32_t, Visitor> &Visitors() const { return this->visitors; } ///< Airships, UFOs and other strange things.
+	const std::map<uint32_t, Sign> &Signs() const { return this->signs; }
+	const std::map<PlotKey, CompanyID> &Plots() const { return this->plots; } ///< Land that companies bought.
+	CompanyID LandOwner(Vec2 pos) const; ///< Company that bought this land, or 0.
+	CompanyID LandOwnerNear(Vec2 pos, double reach, CompanyID company) const; ///< Company other than the given one that owns land in a square around a place, or 0.
+	std::string LandProblem(CompanyID owner) const; ///< Why nobody else can build on land of this company.
+	std::vector<CompanyID> Ranking() const; ///< Companies, with the best performance of the last quarter first.
+	NetworkCosts GetNetworkCosts(CompanyID company) const;
 	const EconomyState &Economy() const { return this->economy; }
 	const std::vector<Subsidy> &Subsidies() const { return this->subsidies; }
 	Money MostToBorrow() const; ///< The highest loan that a company can have now.
@@ -286,6 +362,12 @@ public:
 	TownID FoundTown(const TownSeed &seed);
 	/** Build all towns of a new map. This is faster than one by one. */
 	void FoundTowns(const std::vector<TownSeed> &seeds);
+
+	/** Does a town only grow when it gets food? Those on the snow do, once they are more than a hamlet. */
+	bool NeedsFood(const Town &town) const;
+	bool NeedsWater(const Town &town) const; ///< The same for water, in the desert.
+	/** House that could make room for a bank at a place, or INVALID_ID. */
+	HouseID FindHouseFor(IndustryKind kind, Vec2 pos) const;
 
 	/** Fingerprint of the complete state. Computers in the same game compare it to know that they agree. */
 	uint64_t Hash() const;
@@ -344,6 +426,11 @@ private:
 	EconomyState economy;
 	IndustryPlanner industry_planner;
 	std::vector<Subsidy> subsidies;
+	std::map<uint32_t, Visitor> visitors;
+	uint32_t days_to_disaster = 0; ///< 0: not planned yet.
+	std::map<uint32_t, Sign> signs;
+	std::map<PlotKey, CompanyID> plots;
+	std::map<uint32_t, TrainGroup> groups;
 	std::vector<VehicleModel> models; ///< One for each VehicleKind.
 	std::map<TrainID, TrainResult> train_results;
 	std::map<FacilityID, uint32_t> station_accepts; ///< What each station accepted when that was last looked at.
@@ -360,9 +447,13 @@ private:
 	std::map<SignalID, Signal> signals;
 	Network network; ///< Follows from the tracks and signals, so it is not saved.
 	RoadNetwork roads;
+	std::map<TrainID, RoadVehicle> road_vehicles; ///< Their numbers are different from those of the trains.
 	std::map<TownID, Town> towns;
 	std::map<HouseID, House> houses;
 	/* These follow from the rest. */
+	std::multimap<RoadID, FacilityID> road_facilities;
+	RoadTraffic traffic;
+	std::vector<CrossingState> crossing_states;
 	AreaIndex section_index;
 	AreaIndex house_index;
 	std::array<std::vector<HouseID>, rules::HOUSE_TICKS> house_turns; ///< Houses to visit in each step, in order.
@@ -387,7 +478,7 @@ private:
 	void Book(CompanyID company, LedgerKind kind, Money amount);
 	void AddNews(NewsType type, CompanyID company, std::string place, Money amount = 0, CargoType cargo = CargoType::Grain);
 	void AddNews(NewsItem item);
-	void LinkNews(const Train &train, FacilityID station);
+	void LinkNews(const Carrier &carrier, FacilityID station);
 	void DeleteNewsAbout(NewsLinkKind kind, uint32_t id);
 	void TickNewsDay();
 	bool HasCompany(CompanyID company) const { return company >= 1 && company <= this->companies.size() && !this->companies[company - 1u].gone; }
@@ -406,15 +497,23 @@ private:
 	Vec2 PlaceOf(CargoSource source) const;
 	void AddSubsidyNews(NewsType type, const Subsidy &subsidy);
 	bool OfferSubsidy(const Subsidy &subsidy);
+	const std::pair<const TownID, Town> *RandomTown();
+	bool FindPassengerSubsidy();
+	bool FindTownSubsidy();
+	bool FindSubsidyDestination(CargoType cargo, CargoSource from);
 	bool FindIndustrySubsidy();
+	bool ServesTown(const Facility &station, TownID town) const;
 	void TickSubsidies();
 	void DeleteSubsidiesWith(CargoSource place);
 	Money WithSubsidy(Money income, CargoType cargo, CargoSource source, const Facility &station, CompanyID company);
 	Train *OwnTrain(TrainID id, CompanyID company);
+	Carrier *OwnCarrier(TrainID id, CompanyID company);
+	std::vector<std::pair<TrainID, Carrier *>> Carriers();
 	uint32_t Random();
 	uint32_t RandomBelow(uint32_t limit) { return static_cast<uint32_t>(uint64_t{this->Random()} * limit >> 32); }
 	uint32_t MoveCargo(CargoType cargo, uint32_t amount, const std::vector<FacilityID> &stations, CargoSource source);
 	void TickRatings();
+	bool CutTreeNear(Vec2 pos);
 	void TickIndustry(Industry &industry, uint32_t index);
 	void TickIndustries();
 	void ChangeBuildingLocks(const Building &building, int change);
@@ -448,31 +547,90 @@ private:
 	std::vector<FacilityID> StationsOf(const Town &town) const;
 	void TickTowns();
 	void TickHouse(HouseID id);
-	void MakeTownCargo(Town &town, TownID id, TownSupply &supply, CargoType cargo, uint32_t rate, Vec2 pos);
+	void MakeTownCargo(TownID id, TownSupply &supply, CargoType cargo, uint32_t rate, Vec2 pos);
+	Vec2 RandomPlace();
+	void AddDisasterNews(NewsType type, std::string place, Vec2 pos);
+	void DestroyGround(Vec2 low, Vec2 high);
+	void DestroyTracks(Vec2 low, Vec2 high);
+	bool DestroyTrack(SectionID &section, double from, double to);
+	uint32_t PickVictim(IndustryKind kind);
+	void SinkMine();
+	void SendVisitor(VisitorKind kind);
+	void StartDisaster();
+	void TickDisasterDay();
+	void ReleaseVisitors(uint32_t industry);
+	bool ChooseLandingPlace(Visitor &ufo);
+	void LandUfo(uint32_t id, Visitor &ufo);
+	bool TickVisitor(uint32_t id, Visitor &v);
+	void TickVisitors();
+	void EndGame();
+	bool IsPlotFree(PlotKey plot) const;
+	void TransferEstate(CompanyID from, CompanyID to);
 	void StartModels();
 	CompanyID FindPreviewCompany(const VehicleModel &model) const;
 	void AddModelNews(NewsType type, VehicleKind kind, CompanyID company);
-	void AddTrainNews(NewsType type, TrainID id, const Train &train, int32_t value = 0);
+	void AddTrainNews(NewsType type, TrainID id, const Carrier &train, int32_t value = 0);
 	void TickModelsDay();
 	void TickModelsMonth();
 	Vehicle MakeVehicle(VehicleKind kind) const;
 	void ChangeVehicles(Train &train, FacilityID depot, std::vector<Vehicle> vehicles);
 	void WasteCargo(const Vehicle &vehicle);
-	void CheckBreakdown(Train &train);
+	void CheckBreakdown(Carrier &train);
 	bool TickBreakdown(Train &train);
-	void ServiceTrain(Train &train);
-	bool NeedsService(const Train &train) const;
+	void ServiceTrain(Carrier &train);
+	bool NeedsService(const Carrier &train) const;
 	void PlanService(TrainID id, Train &train);
 	void EnterDepot(TrainID id, Train &train, FacilityID depot);
 	void TickVehiclesDay();
-	const ReplaceRule *FindRule(const Train &train, VehicleKind kind) const;
-	VehicleKind ReplacementFor(const Train &train, const Vehicle &vehicle) const;
+	const ReplaceRule *FindRule(const Carrier &train, VehicleKind kind) const;
+	VehicleKind ReplacementFor(const Carrier &train, const Vehicle &vehicle) const;
 	void RenewTrain(TrainID id, Train &train);
+	void TickCarrier(Carrier &carrier);
+	bool StaysAtStation(Carrier &carrier);
+	bool IsBroken(Carrier &carrier);
+	CommandResult BuildTrain(FacilityID depot, const std::vector<VehicleKind> &kinds, CompanyID company);
+	void RenewCarrier(TrainID id, Carrier &carrier);
+	bool IsConditionTrue(const Carrier &train, const Order &order) const;
+	bool ProcessOrders(Carrier &train);
+	void FollowDepotOrder(TrainID id, Carrier &train);
+	bool TickUnbunching(Carrier &train);
+	uint32_t StepsToStay(const Carrier &train) const;
+	void UpdateTimetable(Carrier &train, bool travelling);
+	std::vector<Carrier *> SharersOf(Carrier &train);
+	std::string CheckOrder(const Order &order, const Carrier &carrier) const;
+	void PruneOrders(Carrier &train);
+	void TakeOrders(Carrier &train, Carrier &from, bool share);
+	void ReviewOrders(TrainID id, Carrier &train);
+	TrainGroup *OwnGroup(uint32_t id, CompanyID company);
+	void EraseGroup(uint32_t id);
 	void TickTrain(TrainID id, Train &train);
-	void Arrive(Train &train, FacilityID id);
-	bool HandleCargo(Train &train);
+	void AddFacility(FacilityID id, const Facility &facility);
+	void RemoveFacility(FacilityID id);
+	void ForgetCompanyInTowns(CompanyID from, CompanyID to);
+	void EnterTraffic(TrainID id, const RoadVehicle &v);
+	void LeaveTraffic(TrainID id, const RoadVehicle &v);
+	void TrimRoadVehicle(TrainID id, RoadVehicle &v);
+	void TickCrossings();
+	void WreckRoadVehicle(TrainID id, RoadVehicle &v);
+	void RemoveRoadVehicle(TrainID id);
+	double RoomAhead(TrainID id, const RoadVehicle &v, double sight, TrainID &leader) const;
+	bool GivesWay(TrainID id, const RoadVehicle &v) const;
+	void TryOvertake(TrainID id, RoadVehicle &v, TrainID leader, double room, double top);
+	void TickOvertaking(TrainID id, RoadVehicle &v);
+	void PlanRoadVehicle(RoadVehicle &v, const std::vector<FacilityID> &targets);
+	void PlanRoadService(RoadVehicle &v);
+	void RenewRoadVehicle(TrainID id, RoadVehicle &v);
+	bool TickDepotDoor(TrainID id, RoadVehicle &v, const std::vector<FacilityID> &targets);
+	void TickRoadVehicle(TrainID id, RoadVehicle &v);
+	void TickRoadVehicles();
+	CommandResult SendRoadVehicleToDepot(RoadVehicle &v);
+	std::string RoadInUse(const std::map<RoadID, Road> &gone, const std::map<RoadID, Road> &added) const;
+	void FollowRoads(const std::map<RoadID, Road> &gone, const std::map<RoadID, Road> &added);
+	void Arrive(Carrier &train, FacilityID id);
+	bool HandleCargo(Carrier &train);
+	void PayDelivery(Carrier &train);
 	void PutInDepot(Train &train, FacilityID depot);
-	void PayDelivery(Train &train);
+	void TransferCargo(Carrier &train, Facility &station, CargoPacket part);
 
 	CommandResult Run(const BuildTrack &command, CompanyID company);
 	CommandResult Run(const TerrainBrush &command, CompanyID company);
@@ -496,6 +654,8 @@ private:
 	CommandResult Run(const DemolishHouse &command, CompanyID company);
 	CommandResult Run(const DoTownAction &command, CompanyID company);
 	CommandResult Run(const BuildTown &command, CompanyID company);
+	CommandResult Run(const BuyRoadVehicle &command, CompanyID company);
+	CommandResult Run(const TurnRoadVehicle &command, CompanyID company);
 	CommandResult Run(const UndoEdit &command, CompanyID company);
 	CommandResult Run(const RedoEdit &command, CompanyID company);
 	CommandResult Run(const BuildIndustry &command, CompanyID company);
@@ -519,6 +679,25 @@ private:
 	CommandResult Run(const SetServiceDays &command, CompanyID company);
 	CommandResult Run(const ReplaceModel &command, CompanyID company);
 	CommandResult Run(const SetRenewal &command, CompanyID company);
+	CommandResult Run(const InsertOrder &command, CompanyID company);
+	CommandResult Run(const DeleteOrder &command, CompanyID company);
+	CommandResult Run(const MoveOrder &command, CompanyID company);
+	CommandResult Run(const ChangeOrder &command, CompanyID company);
+	CommandResult Run(const CopyOrders &command, CompanyID company);
+	CommandResult Run(const CloneTrain &command, CompanyID company);
+	CommandResult Run(const SetTimetable &command, CompanyID company);
+	CommandResult Run(const StartTimetable &command, CompanyID company);
+	CommandResult Run(const MeasureTimetable &command, CompanyID company);
+	CommandResult Run(const ForgetLateness &command, CompanyID company);
+	CommandResult Run(const CreateGroup &command, CompanyID company);
+	CommandResult Run(const ChangeGroup &command, CompanyID company);
+	CommandResult Run(const DeleteGroup &command, CompanyID company);
+	CommandResult Run(const AddToGroup &command, CompanyID company);
+	CommandResult Run(const BuyLand &command, CompanyID company);
+	CommandResult Run(const SellLand &command, CompanyID company);
+	CommandResult Run(const PlaceSign &command, CompanyID company);
+	CommandResult Run(const ChangeSign &command, CompanyID company);
+	CommandResult Run(const MoveSign &command, CompanyID company);
 };
 
 } // namespace rf

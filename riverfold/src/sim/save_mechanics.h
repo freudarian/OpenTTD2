@@ -21,6 +21,12 @@ namespace rf {
 constexpr uint32_t MECHANICS_SAVE_VERSION = 8;
 /** The same for the models and the life of vehicles. */
 constexpr uint32_t VEHICLES_SAVE_VERSION = 10;
+/** The same for what orders can do, timetables and groups. */
+constexpr uint32_t ORDERS_SAVE_VERSION = 12;
+/** The same for disasters, land and signs. */
+constexpr uint32_t ESTATE_SAVE_VERSION = 13;
+/** The same for buses and trucks. */
+constexpr uint32_t ROAD_VEHICLES_SAVE_VERSION = 16;
 
 /** Is this the class that reads a save? Only that one can fail. */
 template <typename Tio>
@@ -30,6 +36,11 @@ constexpr bool IS_READER = requires(Tio &io) { io.Fail(); };
 struct MechanicsAccess {
 	/** For tests, which cannot wait for a certain offer. */
 	static std::vector<Subsidy> &OpenSubsidies(World &w) { return w.subsidies; }
+	static void Send(World &w, VisitorKind kind) { w.SendVisitor(kind); }
+	static void SinkMine(World &w) { w.SinkMine(); }
+	static void Destroy(World &w, Vec2 low, Vec2 high) { w.DestroyGround(low, high); }
+
+	static std::map<FacilityID, Facility> &Facilities(World &w) { return w.facilities; }
 
 	template <typename Tio, typename T>
 	static void Vector(Tio &io, T &pos)
@@ -279,19 +290,158 @@ struct MechanicsAccess {
 			}
 		}
 		for (auto &[id, t] : w.trains) {
-			io(t.life.serviced);
-			for (uint32_t *v : {&t.life.service_days, &t.life.breaks_in, &t.life.broken_for, &t.life.breakdowns}) io(*v);
-			io(t.life.to_service);
-			for (Vehicle &v : t.vehicles) {
-				io(v.life.built);
-				io(v.life.value);
-				io(v.life.age);
-				io(v.life.old_at);
-				io(v.life.reliability);
-				io(v.life.decay);
-				io(v.life.strain);
+			Life(io, t.life);
+			for (Vehicle &v : t.vehicles) Life(io, v.life);
+		}
+	}
+
+	template <typename Tio>
+	static void Life(Tio &io, TrainLife &life)
+	{
+		io(life.serviced);
+		for (uint32_t *v : {&life.service_days, &life.breaks_in, &life.broken_for, &life.breakdowns}) io(*v);
+		io(life.to_service);
+	}
+
+	template <typename Tio>
+	static void Life(Tio &io, VehicleLife &life)
+	{
+		io(life.built);
+		io(life.value);
+		io(life.age);
+		io(life.old_at);
+		io(life.reliability);
+		io(life.decay);
+		io(life.strain);
+	}
+
+	template <typename Tio>
+	static void Orders(Tio &io, World &w)
+	{
+		std::vector<std::pair<uint32_t, TrainGroup>> groups(w.groups.begin(), w.groups.end());
+		groups.resize(io.Count(groups.size()));
+		for (auto &[id, g] : groups) {
+			io(id);
+			io(g.name);
+			io(g.owner);
+			io(g.parent);
+			io(g.colour);
+			io(g.protect);
+		}
+		if constexpr (IS_READER<Tio>) w.groups = {groups.begin(), groups.end()};
+		for (Company &c : w.companies) {
+			for (ReplaceRule &r : c.replacements) io(r.group);
+		}
+		for (auto &[id, t] : w.trains) OrdersOf(io, t);
+	}
+
+	template <typename Tio>
+	static void OrdersOf(Tio &io, Carrier &t)
+	{
+		io(t.sharing);
+		io(t.group);
+		for (Order &o : t.orders) {
+			io(o.kind);
+			io(o.depot);
+			io(o.condition);
+			io(o.comparator);
+			for (uint32_t *v : {&o.value, &o.jump, &o.wait, &o.travel, &o.top_speed}) io(*v);
+			io(o.wait_fixed);
+			io(o.travel_fixed);
+		}
+		TrainClock &c = t.clock;
+		io(c.time);
+		io(c.late);
+		for (uint64_t *v : {&c.start, &c.last_departure, &c.next_departure}) io(*v);
+		io(c.round_trip);
+		for (bool *v : {&c.started, &c.measuring, &c.keep_waits, &c.emptied, &c.unbunching}) io(*v);
+	}
+
+	/** Disasters, land and signs. */
+	template <typename Tio>
+	static void Estate(Tio &io, World &w)
+	{
+		io(w.days_to_disaster);
+		std::vector<std::pair<uint32_t, Visitor>> visitors(w.visitors.begin(), w.visitors.end());
+		visitors.resize(io.Count(visitors.size()));
+		for (auto &[id, v] : visitors) {
+			io(id);
+			io(v.kind);
+			io(v.stage);
+			Vector(io, v.pos);
+			io(v.height);
+			io(v.heading);
+			Vector(io, v.goal);
+			io(v.age);
+			io(v.target);
+		}
+		std::vector<std::pair<uint32_t, Sign>> signs(w.signs.begin(), w.signs.end());
+		signs.resize(io.Count(signs.size()));
+		for (auto &[id, s] : signs) {
+			io(id);
+			io(s.owner);
+			Vector(io, s.pos);
+			io(s.text);
+		}
+		std::vector<std::pair<PlotKey, CompanyID>> plots(w.plots.begin(), w.plots.end());
+		plots.resize(io.Count(plots.size()));
+		for (auto &[key, owner] : plots) {
+			io(key.first);
+			io(key.second);
+			io(owner);
+		}
+		if constexpr (IS_READER<Tio>) {
+			w.visitors = {visitors.begin(), visitors.end()};
+			w.signs = {signs.begin(), signs.end()};
+			w.plots = {plots.begin(), plots.end()};
+		}
+		for (Company &c : w.companies) io(c.second_colour);
+		for (Industry &i : w.industries) io(i.unfinished);
+	}
+
+	static bool IsEstateSane(const World &w)
+	{
+		/* Written so that it is false for NaN. */
+		auto is_place = [](Vec2 p) { return std::abs(p.x) < 1e6 && std::abs(p.z) < 1e6; };
+		for (const auto &[id, v] : w.visitors) {
+			if (v.kind >= VisitorKind::End || v.stage >= VisitorStage::End || !is_place(v.pos) || !is_place(v.goal) || !(std::abs(v.height) < 1e5) || !(std::abs(v.heading) < 10)) return false;
+			const bool attacks = v.kind == VisitorKind::Jet || v.kind == VisitorKind::Helicopter;
+			if (attacks && v.target >= w.industries.size() && v.stage != VisitorStage::Passing) return false;
+		}
+		for (const auto &[id, s] : w.signs) {
+			if (s.owner > w.companies.size() || !w.terrain.Contains(s.pos) || s.text.size() > Sign::MAX_TEXT) return false;
+		}
+		for (const auto &[key, owner] : w.plots) {
+			if (owner == 0 || owner > w.companies.size()) return false;
+		}
+		return std::all_of(w.companies.begin(), w.companies.end(), [](const Company &c) { return c.second_colour < 16; });
+	}
+
+	static bool AreOrdersSane(const World &w)
+	{
+		for (const auto &[id, g] : w.groups) {
+			if (id == INVALID_ID || g.owner == 0 || g.owner > w.companies.size() || (g.colour != TrainGroup::NO_COLOUR && g.colour >= 16)) return false;
+			/* Every group is in the end part of no group. */
+			size_t steps = 0;
+			for (uint32_t parent = g.parent; parent != 0; steps++) {
+				auto it = w.groups.find(parent);
+				if (it == w.groups.end() || it->second.owner != g.owner || steps > w.groups.size()) return false;
+				parent = it->second.parent;
 			}
 		}
+		std::map<uint32_t, const Carrier *> sharers;
+		for (const auto &[id, carrier] : w.Carriers()) {
+			const Carrier &t = *carrier;
+			if (t.group != 0 && (!w.groups.contains(t.group) || w.groups.at(t.group).owner != t.owner)) return false;
+			for (const Order &o : t.orders) {
+				if (o.kind >= OrderKind::End || o.depot >= DepotAction::End || o.condition >= OrderCondition::End || o.comparator >= OrderComparator::End) return false;
+				if (o.kind == OrderKind::Conditional && o.jump >= t.orders.size()) return false;
+			}
+			if (t.sharing == 0) continue;
+			const auto [first, is_new] = sharers.emplace(t.sharing, &t);
+			if (!is_new && (first->second->orders.size() != t.orders.size() || first->second->owner != t.owner)) return false;
+		}
+		return true;
 	}
 
 	/** The world has models already, but for the first day of the game. */
@@ -334,6 +484,9 @@ struct MechanicsAccess {
 		} else {
 			UpgradeVehicles(w);
 		}
+		if (io.version >= ORDERS_SAVE_VERSION) Orders(io, w);
+		if (io.version >= ESTATE_SAVE_VERSION) return Estate(io, w);
+		for (Company &c : w.companies) c.second_colour = c.colour;
 	}
 
 	template <typename Tio>
@@ -389,6 +542,7 @@ struct MechanicsAccess {
 				if (s.rate > 10000) return false;
 			}
 		}
+		if (!AreOrdersSane(w) || !IsEstateSane(w)) return false;
 		if (std::all_of(w.companies.begin(), w.companies.end(), [](const Company &c) { return c.gone; })) return false;
 		for (const Company &c : w.companies) {
 			if (c.loan < 0 || c.colour >= 16 || c.headquarters_level > 4 || c.offered_to > w.companies.size() || c.quarters.size() > rules::MAX_QUARTERS) return false;
@@ -405,7 +559,7 @@ struct MechanicsAccess {
 		for (const Subsidy &s : w.subsidies) {
 			if (s.cargo >= CargoType::End || s.company > w.companies.size() || s.months == 0) return false;
 			for (const CargoSource &place : {s.from, s.to}) {
-				if (place.kind != SourceKind::Industry || place.index >= w.industries.size()) return false;
+				if (place.kind == SourceKind::Industry ? place.index >= w.industries.size() : place.kind != SourceKind::Town || !w.towns.contains(place.index)) return false;
 			}
 		}
 		for (const NewsItem &n : w.news) {

@@ -20,12 +20,12 @@
 namespace rf {
 
 /** Saved games hold these numbers, so add new kinds at the end. */
-enum class CargoType : uint8_t { Passengers, Coal, Mail, Oil, Livestock, Goods, Grain, Wood, IronOre, Steel, Valuables, Food, Paper, End };
+enum class CargoType : uint8_t { Passengers, Coal, Mail, Oil, Livestock, Goods, Grain, Wood, IronOre, Steel, Valuables, Food, Paper, Gold, Maize, Fruit, Rubber, CopperOre, Diamonds, Water, End };
 
 constexpr size_t CARGO_TYPES = static_cast<size_t>(CargoType::End);
 
 /** What delivering a cargo does for a town, like TownAcceptanceEffect in OpenTTD. */
-enum class TownEffect : uint8_t { None, Passengers, Mail, Goods, Food };
+enum class TownEffect : uint8_t { None, Passengers, Mail, Goods, Food, Water };
 
 struct CargoSpec {
 	const char *name;     ///< Lower case, as in "grain".
@@ -70,7 +70,11 @@ struct CargoPacket {
 	Vec2 origin_pos;      ///< Kept, because the station may be gone when the cargo arrives.
 	uint32_t periods = 0; ///< Time in transit.
 	CargoSource source;
+	int64_t earned = 0;   ///< Money that earlier trains count as theirs, because they brought it part of the way.
 };
+
+/** Take some units out of a packet. */
+CargoPacket TakeCargo(CargoPacket &from, uint32_t amount);
 
 uint32_t CountCargo(const std::vector<CargoPacket> &packets);
 

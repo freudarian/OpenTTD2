@@ -76,6 +76,18 @@ struct TrainResult {
 	Money last_year = 0;
 };
 
+/** What a company pays each month for all it has built, with GameSettings::costly_networks. */
+struct NetworkCosts {
+	uint32_t track_pieces = 0, signals = 0, road_pieces = 0, station_pieces = 0; ///< Of about 16 metres. Bridges and tunnels count four times.
+	Money tracks = 0; ///< With the signals.
+	Money roads = 0, stations = 0;
+
+	Money Total() const { return this->tracks + this->roads + this->stations; }
+};
+
+/** How history remembers a company with this performance. */
+const char *PerformanceTitle(uint32_t performance);
+
 /** How much to borrow or to pay back. */
 enum class LoanChoice : uint8_t { Step, Most, Amount };
 

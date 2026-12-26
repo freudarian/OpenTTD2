@@ -61,7 +61,9 @@ struct Blob {
 class MapPlan {
 public:
 	/** Goes up when the same settings give a different map. Numbers below 1000 belong to the River Bend. */
-	static constexpr uint32_t VERSION = 1001;
+	static constexpr uint32_t VERSION = 1003;
+	/** Since this version, maps with the older settings are still the same. */
+	static constexpr uint32_t OLDEST_VERSION = 1001;
 	static constexpr double CELL = 32;          ///< Metres between two points of the plan.
 	static constexpr double TILE = 16;          ///< One tile of OpenTTD.
 	static constexpr double LEVEL = 8;          ///< One step of height of OpenTTD.
@@ -92,6 +94,17 @@ public:
 	const std::vector<Building> &Buildings() const { return this->buildings; }
 	/** How well does an industry fit here? Nothing when the rules of OpenTTD forbid it. Higher is better. */
 	std::optional<double> SiteScore(IndustryKind kind, Vec2 p) const;
+	/** Snow lies above this height. Infinity when there is none. */
+	double SnowLine() const { return this->snow_line; }
+	/** Industries that open in the towns when these are built, because they need the place of a house. */
+	const std::vector<IndustryKind> &TownIndustries() const { return this->town_industries; }
+	/** Can an industry stand on this ground? Forests need snow and farms none, plantations stand outside the desert, and so on. */
+	bool Suits(IndustryKind kind, Vec2 p, double height) const;
+	/** Part of the sub-tropical climate. */
+	LandZone ZoneAt(Vec2 p) const { return this->zones.empty() ? LandZone::Normal : this->zones[this->NodeNear(p)]; }
+	/** How much of the ground around here belongs to a zone: from 0 to 1. The edge is not a straight line. */
+	double ZoneShare(Vec2 p, LandZone zone) const;
+	double DesertAt(Vec2 p) const { return this->ZoneShare(p, LandZone::Desert); }
 	Vec2 Start() const { return this->start; } ///< A good place to begin.
 
 private:
@@ -130,10 +143,14 @@ private:
 	double water_noise = 0; ///< Noise at the coast.
 	double noise_to_level = 1;
 	uint8_t sea_sides = 0;
+	double snow_line = std::numeric_limits<double>::infinity();
+	double forest_line = 0; ///< Forests stand above this in the arctic climate.
+	double farm_line = std::numeric_limits<double>::infinity(); ///< And farms below this.
 	std::vector<float> control;     ///< Heights that the surface follows.
 	std::vector<float> ground;      ///< Height of the surface at each point.
 	std::vector<uint32_t> lake_of;  ///< Twice the number of the lake plus 2, and 1 more for a point on its shore.
 	std::vector<float> to_water;    ///< Metres to sea, river or lake.
+	std::vector<LandZone> zones;    ///< Of each point. Empty in other climates than the sub-tropical one.
 	std::vector<Segment> segments;
 	BlockLists block_segments, block_woods, block_fields;
 	std::vector<River> rivers;
@@ -149,6 +166,7 @@ private:
 	std::vector<Claim> claims; ///< Towns and industries.
 	double widest_claim = 0;
 	Vec2 start;
+	std::vector<IndustryKind> town_industries;
 	/* Lists for squares of 512 m: what is there? */
 	int buckets_x = 0, buckets_z = 0;
 	std::vector<std::vector<uint32_t>> town_buckets, claim_buckets, industry_buckets;
@@ -176,8 +194,10 @@ private:
 
 	void MakeHills();
 	void LimitSlopes();
+	void FindSnowLine();
 	void MakeRivers();
 	void MeasureWater();
+	void FindDeserts();
 
 	size_t Bucket(Vec2 p) const;
 	/** Call a function with the numbers in all lists that can hold something this close. */
@@ -194,6 +214,7 @@ private:
 	/** Is it too close to a town or industry? One of them may be left out. */
 	bool IsClaimed(Vec2 p, double radius, uint32_t except = UINT32_MAX) const;
 	double WoodNoise(Vec2 p) const;
+	bool SuitsField(size_t node) const { return this->ground[node] < this->farm_line && (this->zones.empty() || this->zones[node] != LandZone::Desert); }
 	bool PlaceIndustry(IndustryKind kind, Dice &dice, bool try_hard, std::vector<std::vector<uint32_t>> &towns_with);
 	void PlaceTowns();
 	void PlaceIndustries();

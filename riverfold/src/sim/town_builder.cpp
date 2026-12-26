@@ -5,7 +5,6 @@
  * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
  */
 
-/** @file world.h The simulated world and the commands that change it. */
 /** @file town_builder.cpp The growth of towns, after GrowTown() and TryBuildTownHouse() in OpenTTD's src/town_cmd.cpp. */
 
 #include "town_builder.h"
@@ -333,6 +332,7 @@ bool TownBuilder::BuildStreet(const RoadDraft &draft)
 	for (const auto &[id, road] : edit.removed_roads) this->world.RemoveRoad(id);
 	this->world.Reshape(edit.terrain, edit.trees);
 	for (const auto &[id, road] : edit.added_roads) this->world.AddRoad(id, road);
+	this->world.FollowRoads(edit.removed_roads, edit.added_roads);
 	return true;
 }
 
@@ -371,15 +371,18 @@ bool TownBuilder::TryHouse(RoadID id, double at, int side, int fixed_type, Compa
 	const Road road = *this->world.Roads().Get(id);
 	const TrackPose pose = road.At(at);
 	const Vec2 out = LeftOf(FromHeading(pose.heading)) * side;
-	if (fixed_type >= 0) return this->PlaceHouse(static_cast<uint8_t>(fixed_type), road, at, side, owner);
+	const Places places = FindPlaces(road, at);
+	if (fixed_type >= 0) return this->PlaceHouse(static_cast<uint8_t>(fixed_type), places, side, owner);
 
 	const TownZone zone = this->town.ZoneAt(pose.pos.Flat() + out * 14);
 	std::array<uint8_t, 64> types;
 	uint32_t count = 0;
 	const uint32_t year = this->world.Year();
+	const Land &land = this->world.GetLand();
+	const uint8_t place = land.GetClimate() == Climate::Temperate ? TEMPERATE : land.GetClimate() == Climate::Tropic ? TROPIC : pose.pos.y > land.SnowLine() ? ON_SNOW : BELOW_SNOW;
 	for (size_t i = 0; i < CountHouseSpecs(); i++) {
 		const HouseSpec &spec = GetHouseSpec(static_cast<uint8_t>(i));
-		if (!(spec.zones >> static_cast<uint8_t>(zone) & 1) || year < spec.first_year || year > spec.last_year) continue;
+		if (!(spec.zones >> static_cast<uint8_t>(zone) & 1) || (spec.places & place) == 0 || year < spec.first_year || year > spec.last_year) continue;
 		if (spec.special == HouseSpec::Special::Church && this->town.has_church) continue;
 		if (spec.special == HouseSpec::Special::Stadium && this->town.has_stadium) continue;
 		types[count++] = static_cast<uint8_t>(i);
@@ -390,21 +393,30 @@ bool TownBuilder::TryHouse(RoadID id, double at, int side, int fixed_type, Compa
 		types[i] = types[--count];
 		/* Parks and statues are small, and would otherwise end up in every gap. */
 		if (!first && GetHouseSpec(type).population == 0) continue;
-		if (this->PlaceHouse(type, road, at, side, 0)) return true;
+		if (this->PlaceHouse(type, places, side, 0)) return true;
 	}
 	return false;
 }
 
+TownBuilder::Places TownBuilder::FindPlaces(const Road &road, double at)
+{
+	Places places;
+	for (size_t i = 0; i < Places::SHIFTS.size(); i++) {
+		const double s = at + Places::SHIFTS[i];
+		if (s >= 0 && s <= road.Length() && road.StructureAt(s) == StructureType::Earth) places.poses[i] = road.At(s);
+	}
+	return places;
+}
+
 /** Try to fit a building beside a street. */
-bool TownBuilder::PlaceHouse(uint8_t type, const Road &road, double at, int side, CompanyID owner)
+bool TownBuilder::PlaceHouse(uint8_t type, const Places &places, int side, CompanyID owner)
 {
 	const Terrain &ground = this->world.Ground();
 	const HouseSpec &spec = GetHouseSpec(type);
 	const double front = rules::ROAD_HALF_WIDTH + 2;
-	for (double shift : {0.0, 4.0, -4.0, 8.0, -8.0}) {
-		if (at + shift < 0 || at + shift > road.Length()) continue;
-		const TrackPose pose = road.At(at + shift);
-		if (road.StructureAt(at + shift) != StructureType::Earth) continue;
+	for (const std::optional<TrackPose> &place : places.poses) {
+		if (!place) continue;
+		const TrackPose &pose = *place;
 		const Vec2 pos = pose.pos.Flat() + LeftOf(FromHeading(pose.heading)) * (side * (front + spec.half_size.z));
 		const double heading = WrapAngle(side > 0 ? pose.heading : pose.heading + PI);
 		const double most = this->Chance(1, 6) ? 4.5 : 2.5; // Metres of earth to move.
@@ -414,7 +426,7 @@ bool TownBuilder::PlaceHouse(uint8_t type, const Road &road, double at, int side
 			const uint32_t index = ground.Index(x, z);
 			return !this->world.IsLocked(index) && !this->world.IsRiver(index) && std::abs(ground.SampleHeight(x, z) - pose.pos.y) <= most;
 		});
-		if (!free || this->IsCovered(pos, reach)) continue;
+		if (!free || this->IsCovered(pos, reach) || this->world.LandOwnerNear(pos, reach, 0) != 0) continue;
 
 		House house;
 		house.town = this->id;

@@ -15,8 +15,11 @@ add_library(riverfold_sim STATIC
     src/sim/cargo_income.cpp
     src/sim/cargo_income.h
     src/sim/dice.h
+    src/sim/disaster.cpp
+    src/sim/disaster.h
     src/sim/economy.cpp
     src/sim/economy.h
+    src/sim/estate.cpp
     src/sim/finance.cpp
     src/sim/finance.h
     src/sim/industry.cpp
@@ -35,11 +38,17 @@ add_library(riverfold_sim STATIC
     src/sim/map_settings.h
     src/sim/news.cpp
     src/sim/news.h
+    src/sim/orders.cpp
+    src/sim/orders.h
     src/sim/operations.cpp
     src/sim/planner.cpp
     src/sim/planner.h
     src/sim/road.cpp
     src/sim/road.h
+    src/sim/road_models.cpp
+    src/sim/road_stop.cpp
+    src/sim/road_vehicle.cpp
+    src/sim/road_vehicle.h
     src/sim/save.cpp
     src/sim/save.h
     src/sim/save_mechanics.h
@@ -82,8 +91,9 @@ add_executable(riverfold_map tools/map_picture.cpp)
 target_link_libraries(riverfold_map PRIVATE riverfold_sim)
 
 enable_testing()
-add_executable(riverfold_tests tests/main.cpp tests/test.h tests/geometry_tests.cpp tests/map_tests.cpp tests/generation_tests.cpp tests/world_tests.cpp tests/income_tests.cpp tests/economy_tests.cpp tests/mechanics_tests.cpp tests/town_tests.cpp tests/rail_tests.cpp)
+add_executable(riverfold_tests tests/main.cpp tests/test.h tests/geometry_tests.cpp tests/map_tests.cpp tests/generation_tests.cpp tests/world_tests.cpp tests/income_tests.cpp tests/economy_tests.cpp tests/mechanics_tests.cpp tests/town_tests.cpp tests/traffic_tests.cpp tests/rail_tests.cpp)
 target_link_libraries(riverfold_tests PRIVATE riverfold_sim)
+target_compile_definitions(riverfold_tests PRIVATE TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/")
 
 # The income test runs the original function, taken from the OpenTTD source in this repository.
 set(economy_source "${CMAKE_CURRENT_SOURCE_DIR}/../src/economy.cpp")
@@ -100,7 +110,7 @@ math(EXPR income_end "${income_end} + 3")
 string(SUBSTRING "${economy_text}" 0 ${income_end} economy_text)
 file(CONFIGURE OUTPUT generated/openttd_income.inc CONTENT "${economy_text}" @ONLY)
 target_include_directories(riverfold_tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
-foreach(suite geometry map generation world income economy level mechanics road town)
+foreach(suite geometry map generation world income economy level mechanics road town rail)
     add_test(NAME riverfold_${suite} COMMAND riverfold_tests ${suite})
 endforeach()
 

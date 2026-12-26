@@ -5,7 +5,6 @@
  * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
  */
 
-/** @file world.h The simulated world and the commands that change it. */
 /** @file town.h Towns that build their own streets and houses, as in OpenTTD's src/town_cmd.cpp. */
 
 #ifndef RIVERFOLD_SIM_TOWN_H
@@ -23,8 +22,7 @@ namespace rf {
 
 namespace rules {
 	constexpr uint32_t TOWN_GROWTH_TICKS = 38;     ///< Unit of the growth rate. The same part of a month as the 70 ticks of OpenTTD.
-	constexpr uint32_t HOUSE_TICKS = 256;          ///< Steps between two visits to a house.
-	constexpr double HOUSE_CATCHMENT = 100;        ///< From the middle of a platform to a house.
+	constexpr uint32_t HOUSE_TICKS = 138;          ///< Steps between two visits to a house: 256 ticks of OpenTTD, the same part of a month.
 	constexpr uint32_t FIRST_YEAR = 1950;
 	constexpr Money TOWN_ACTION_PRICE = 1000000;   ///< For 256 parts, before the price level.
 	constexpr Money FOUND_TOWN_PRICE = 1000000;
@@ -60,6 +58,9 @@ const char *RatingName(int value);
 /** Part of a town. Bigger buildings stand closer to the middle. */
 enum class TownZone : uint8_t { Edge, Outskirt, Outer, Inner, Centre, End };
 
+/** Climates of houses. In the arctic one, other houses stand on the snow. */
+enum HousePlace : uint8_t { TEMPERATE = 1, BELOW_SNOW = 2, ON_SNOW = 4, TROPIC = 8 };
+
 /** Kind of building that a town can build. */
 struct HouseSpec {
 	const char *name;
@@ -68,12 +69,14 @@ struct HouseSpec {
 	uint8_t mail;          ///< Mail that it makes, compared with the population.
 	uint8_t removal_cost;  ///< In 256ths of rules::HOUSE_REMOVAL_PRICE, before the price level.
 	uint16_t rating_loss;  ///< Opinion that a company loses when it demolishes this.
-	uint8_t passengers_accepted, mail_accepted, goods_accepted; ///< In eighths. A station accepts a cargo from 8 on.
+	uint8_t passengers_accepted, mail_accepted, goods_accepted; ///< In eighths. The last one can be food. A station accepts a cargo from 8 on.
 	uint8_t zones;         ///< One bit for each TownZone.
 	uint8_t tiles;         ///< Ground that it took in OpenTTD: 1, 2 or 4 tiles.
 	Vec2 half_size;        ///< x along the street, z away from it.
 	double height;         ///< To the eaves.
 	enum class Special : uint8_t { None, Church, Stadium, Statue } special;
+	uint8_t places = 1;    ///< One bit for each HousePlace.
+	bool eats = false;     ///< Accepts food instead of goods.
 };
 
 const HouseSpec &GetHouseSpec(uint8_t type);
@@ -137,6 +140,8 @@ struct Town {
 	CompanyMask have_ratings = 0;    ///< Companies that the town has an opinion about, one bit each.
 	std::array<uint8_t, MAX_COMPANIES> unwanted{}; ///< Months in which the town does not talk to a company.
 	TownSupply passengers, mail;
+	uint32_t food = 0, last_food = 0; ///< Delivered in this month and in the last one.
+	uint32_t water = 0, last_water = 0;
 
 	/* These follow from the houses. */
 	uint32_t houses = 0;
@@ -175,10 +180,10 @@ std::vector<TownSeed> PlaceTowns(const World &world);
 Money FoundTownPrice(int size, bool city);
 
 /** Town whose edge is closest, or INVALID_ID when none is within reach of the place. */
-TownID TownNear(const World &world, Vec2 pos);
+TownID TownNear(const World &world, Vec2 pos, double reach = rules::TOWN_DISTANCE);
 
 /** Does a station get regular visits? */
-bool IsServed(const Facility &station);
+bool IsServed(const World &world, uint32_t station);
 
 /** How much of a cargo the houses around a place accept, in eighths. A station accepts it from 8 on. */
 uint32_t AcceptanceAround(const World &world, Vec2 pos, double reach, CargoType cargo);
