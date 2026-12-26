@@ -1,6 +1,7 @@
 // Riverfold: checks the pieces and the rules that place them.
 #include "rvart/industry.h"
 #include "rvart/station.h"
+#include "rvart/train.h"
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -41,7 +42,7 @@ static void Pieces()
 		CHECK(bad == 0, "%s has %d corners that are not sound", name.c_str(), bad);
 		CHECK(away == 0, "%s has %d corners that are lit from the wrong side", name.c_str(), away);
 		CHECK(colour == 0, "%s has %d wrong colours", name.c_str(), colour);
-		CHECK(i == piece::COOLER || i == piece::HEADFRAME || i == piece::HEAP || (high.z - low.z < 16 && high.x - low.x < 16), "%s is too large", name.c_str());
+		CHECK(i == piece::COOLER || i == piece::HEADFRAME || i == piece::HEAP || i == piece::COACH || (high.z - low.z < 16 && high.x - low.x < 16), "%s is too large", name.c_str());
 		std::printf("%-24s %7zu triangles\n", name.c_str(), s.triangles.size());
 		sizes.push_back(s.triangles.size());
 		all += s.triangles.size();
@@ -52,8 +53,8 @@ static void Pieces()
 /** Two faces in one place that look the same way flicker, or show the wrong one. */
 static void NoDoubles()
 {
-	for (int i = 0; i < piece::OAK; i++) {
-		if (PieceAt(i).leaves) continue;
+	for (int i = 0; i < piece::COUNT; i++) {
+		if (PieceAt(i).leaves || (i >= piece::OAK && i < piece::BRICK_BLANK)) continue;
 		std::map<std::array<long, 9>, int> seen;
 		int twice = 0;
 		for (const Triangle &t : MakePiece(i).triangles) {
@@ -217,6 +218,59 @@ static void Works()
 	CHECK(BuildHedges(field).size() > 100, "a field has no hedge");
 }
 
+static void Trains()
+{
+	for (int kind = 0; kind < static_cast<int>(Car::End); kind++) {
+		const CarSize size = SizeOf(static_cast<Car>(kind));
+		CHECK(size.length <= 20 && size.pivot * 2 <= 14, "vehicle %d is longer than what platforms are made for", kind);
+		size_t count = 0;
+		for (int k = 0; k < 60; k++) {
+			CarArt car;
+			car.car = static_cast<Car>(kind);
+			car.fill = k % 5 * .25;
+			car.turned = k % 2 != 0;
+			const double radius = 150, travelled = k * .173 - 4;
+			auto track = [=](double s) { const double a = s / radius; Frame f; f.o = {radius * std::sin(a), radius - radius * std::cos(a), 0}; return f.Turned(a); };
+			const Frame front = track(size.pivot), back = track(-size.pivot), body = BodyOf(car, front, back);
+			std::vector<Placement> all;
+			PoseCar(car, front, back, travelled, all);
+			CHECK(count == 0 || count == all.size(), "the number of pieces changes");
+			count = all.size();
+			std::vector<V3> pins;
+			double half = 0, below = 0, reach = 0, low = 1e9;
+			for (const Placement &p : all) {
+				if (p.piece < 0) { CHECK(car.fill == 0, "a load is missing"); continue; }
+				CHECK(car.fill > 0 || (p.piece != piece::LOAD_LUMPS && p.piece != piece::LOAD_GRAIN), "an empty wagon has a load");
+				const bool axle = p.piece == piece::KESTREL_AXLE || p.piece == piece::KESTREL_AXLE_SMALL || p.piece == piece::BOGIE_AXLE;
+				if (axle) {
+					const double radius_of = p.piece == piece::KESTREL_AXLE ? .80 : p.piece == piece::KESTREL_AXLE_SMALL ? .48 : .46;
+					CHECK(std::abs(p.frame.o.z - radius_of) < 1e-9, "a wheel is not on the rail");
+					/* Rails may be this far from the middle of a wheel, because the locomotive does not bend. */
+					CHECK(std::abs(Len(p.frame.o - V3{0, radius, p.frame.o.z}) - radius) < .06, "an axle is %.3f m beside the track", Len(p.frame.o - V3{0, radius, p.frame.o.z}) - radius);
+				}
+				if (p.piece == piece::KESTREL_ROD) { pins.push_back(p.frame.At({2.5, 0, 0})); CHECK(std::abs(Dot(p.frame.o - body.o, body.z) - .80) <= .3201, "a rod left its crank"); }
+				if (p.piece == piece::KESTREL_PISTON) {
+					CHECK(!pins.empty() && std::abs(Dot(pins.back() - p.frame.o, body.x)) < 1e-9 && std::abs(Dot(pins.back() - p.frame.o, body.z)) < 1e-9, "a rod does not meet its cross head");
+					const double x = Dot(p.frame.o - body.o, body.x);
+					CHECK(x > 2.17 && x < 2.83, "a cross head left its bars");
+				}
+				if (k > 1) continue;
+				for (const Triangle &t : MakePiece(p.piece).triangles) for (const V3 &q : t.p) { const V3 d = p.frame.At(q) - body.o; half = std::max(half, std::abs(Dot(d, body.y))); if (d.z < 1.0) below = std::max(below, std::abs(Dot(d, body.y))); reach = std::max(reach, std::abs(Dot(d, body.x))); low = std::min(low, d.z); }
+			}
+			if (k > 1) continue;
+			std::printf("Vehicle %d: %.3f m to the side, %.3f m beside a platform\n", kind, half, below);
+			CHECK(below < EdgeDistance(1e9) - .06, "vehicle %d touches a platform", kind);
+			CHECK(half <= 1.501, "vehicle %d is %.3f m wide on one side", kind, half);
+			CHECK(std::abs(reach - size.length / 2) < .08, "vehicle %d ends at %.3f m", kind, reach);
+			CHECK(low > -.05, "vehicle %d reaches %.3f m below the rails", kind, low);
+		}
+		int smoke = 0;
+		const std::vector<CarMark> marks = MarksOf(static_cast<Car>(kind));
+		for (const CarMark &m : marks) smoke += m.kind == CarMark::Kind::Smoke;
+		CHECK(marks.size() >= 8 && smoke == (kind == 0), "vehicle %d misses lamps or smoke", kind);
+	}
+}
+
 int main()
 {
 	Pieces();
@@ -226,6 +280,7 @@ int main()
 	Platforms();
 	Trees();
 	Works();
+	Trains();
 	std::printf(failed == 0 ? "All good\n" : "%d checks failed\n", failed);
 	return failed != 0;
 }

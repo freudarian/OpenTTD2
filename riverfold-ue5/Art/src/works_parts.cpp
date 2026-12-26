@@ -47,7 +47,7 @@ void StackFoot(Shape &s)
 			if (b - a > .05) s.Box({2.33, a, z}, {2.375 + r.Around(.005), b, z + .118}, Vary(Brick, r, .11), .010);
 		}
 		for (double k : {-1.0, 1.0}) for (int i = 0; i < 4; i++) { const double w = i % 2 == 0 ? .62 : .42; s.Box({2.30, k * 2.40 - (k > 0 ? w : 0), .32 + i * .6}, {2.41, k * 2.40 + (k > 0 ? 0 : w), .88 + i * .6}, Vary(Limestone, r, .06), .02); }
-		s.Box({1.9, -2.5, 2.68}, {2.5, 2.5, 2.92}, Limestone, .03);
+		s.Box({1.9, side % 2 == 0 ? -2.5 : -1.89, 2.68}, {2.5, side % 2 == 0 ? 2.5 : 1.89, 2.92}, Limestone, .03);
 	}
 	/* Slope from the square to the round part. */
 	constexpr int N = 48;
@@ -276,7 +276,7 @@ void ConveyorHead(Shape &s)
 			if (!gap || !mouth) s.Box({x - .08, a + .005, 0}, {x, b - .005, gap ? 1.15 : H}, p, .008);
 			if (gap) s.Box({x - .08, a + .005, z0}, {x, b - .005, H}, p, .008);
 		}
-		for (double k : {-1.0, 1.0}) s.Box({x - .1, k * w - (k > 0 ? .1 : -.0), 0}, {x + .03, k * w + (k > 0 ? 0 : .1), H}, Steel, .01);
+		if (side % 2 == 0) for (double k : {-1.0, 1.0}) s.Box({x - .1, k * w - (k > 0 ? .1 : .03), 0}, {x + .03, k * w + (k > 0 ? .03 : .1), H}, Steel, .01);
 		if (!mouth) {
 			s.Quad({x - .06, -.62, 1.15}, {x - .06, .62, 1.15}, {x - .06, .62, 2.15}, {x - .06, -.62, 2.15}, Glass);
 			for (double y : {-.62, 0.0, .62}) s.Box({x - .06, y - .035, 1.15}, {x + .02, y + .035, 2.15}, White, .008);
