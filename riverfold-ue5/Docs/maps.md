@@ -1,0 +1,48 @@
+# New maps
+
+`rv::MapPlan` in `Sim/include/rv/map.h` makes a landscape from the choices of a player: land, sea, rivers, lakes, ground, towns and places for industries. It is written new, with well-known methods from the study of landscapes. It never changes after it is made, so every thread can read it.
+
+```cpp
+MapChoices choices;                       // seed, size, relief, sea, climate ...
+if (choices.Problem().empty()) auto plan = MapPlan::Make(choices, parallel, progress);
+```
+
+Making a map of 8 x 8 km takes about 0.15 s and one of 32 x 32 km about 2.5 s on four cores. The picture for the window with choices is therefore the real map: `plan->Picture(...)`. `progress` gets the name of each step, and stops the work when it gives false.
+
+## How it works
+
+1. Broad shapes say where the ground rises (plains, hills, ranges) and where the sea is. The coast moves until the sea has the share that the player chose.
+2. Water flows over the land and wears it down, on grids of 128, 64 and 32 m. This makes valleys that all lead to the sea or beyond the edge.
+3. Lakes are dug along valleys and fill up to their lowest edge.
+4. Rivers follow the most water. They get a smooth line, bends on level land, a level valley floor, and a height that never rises. Near the sea they are wide and level, for ships. One to three large rivers come from beyond the edge.
+5. Towns take the best places: beside a river, at a bay, on level land. First cities, then towns, villages and hamlets.
+6. Industries get places that suit them. Farms have fields around them, loggers have woods.
+
+## What a map gives
+
+| Question | Call |
+| --- | --- |
+| Height of the land | `Height(x, y)`, about 0.1 microseconds |
+| Height of the water, or none | `Water(x, y)`, or `Water(x, y, ground)` where the land was changed |
+| Shapes of rivers and lakes for the picture | `WaterIn(x0, y0, size)`. The sea is a flat sheet at height 0 |
+| What covers the land | `GroundAt(x, y, height)`: forest, farm, sand, town, rock, marsh, snow, desert, jungle |
+| Towns, with size, people and name | `Towns()` |
+| Places for industries | `Sites()`. For new ones during the game: `Suits(use, place)` and `FindSite(...)` |
+| Whether a player may build here | `Inside(x, y, margin)`. The land goes on for about 1 km beyond the edge |
+
+A map can also begin with a picture of heights (`MapChoices::picture`), a list of towns (`ReadTowns`) or flat empty land (`empty`). `Heights()` gives the picture back. Reading and writing files is work for the game, not for the rules.
+
+## Rules to keep
+
+- The same choices must give the same map on every computer: see [borders.md](borders.md). `map_test same` compares four maps with known numbers. Change those numbers only when all four computers of the test on GitHub agree.
+- A saved game keeps the choices, not the land. So a change to these files changes old saved games. As soon as saved games exist, keep a version number in `MapChoices` and the old way beside the new one.
+
+## Look at a map without the game
+
+`rv_map FILE.ppm seed=7 size=8 relief=1 climate=0` draws one. `at=X,Y,METRES` shows a part from near by. All words are at the top of `Sim/tools/map_picture.cpp`.
+
+## Chosen by us
+
+- Sizes: 2 to 32 km for each side. On small maps the highest mountains are lower, because they would not fit.
+- Large cities have 4,000 people or more at the start, hamlets fewer than 200. An 8 km map has about 13 towns and a 32 km map about 90.
+- Snow and desert are shares of the land. The snow line follows from them.

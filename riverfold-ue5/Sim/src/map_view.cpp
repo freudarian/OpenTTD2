@@ -1,0 +1,328 @@
+// Riverfold: reading a finished map: heights, water, ground and pictures.
+#include "map_maker.h"
+#include <bit>
+
+namespace rv {
+
+double MapPlan::Between(const std::vector<float> &grid, double x, double y) const
+{
+	double u = std::clamp((x - this->corner.x) / CELL, 0.0, this->w - 1.001), v = std::clamp((y - this->corner.y) / CELL, 0.0, this->h - 1.001);
+	int i = int(u), j = int(v);
+	u -= i; v -= j;
+	const float *a = grid.data() + size_t(j) * this->w + i, *b = a + this->w;
+	return Lerp(Lerp(a[0], a[1], u), Lerp(b[0], b[1], u), v);
+}
+
+/** Smooth in height and slope, and never beyond the points of the grid around it. */
+double MapPlan::Spline(const std::vector<float> &grid, double x, double y) const
+{
+	double u = std::clamp((x - this->corner.x) / CELL, 0.0, this->w - 1.001), v = std::clamp((y - this->corner.y) / CELL, 0.0, this->h - 1.001);
+	int i = int(u), j = int(v);
+	u -= i; v -= j;
+	auto weights = [](double t, double *k) { double s = 1 - t; k[0] = s * s * s / 6; k[1] = (3 * t * t * t - 6 * t * t + 4) / 6; k[3] = t * t * t / 6; k[2] = 1 - k[0] - k[1] - k[3]; };
+	double kx[4], ky[4];
+	weights(u, kx); weights(v, ky);
+	double sum = 0;
+	for (int b = 0; b < 4; b++) {
+		const float *row = grid.data() + size_t(std::clamp(j + b - 1, 0, this->h - 1)) * this->w;
+		double line = 0;
+		if (i >= 1 && i + 2 < this->w) line = kx[0] * row[i - 1] + kx[1] * row[i] + kx[2] * row[i + 1] + kx[3] * row[i + 2];
+		else for (int a = 0; a < 4; a++) line += kx[a] * row[std::clamp(i + a - 1, 0, this->w - 1)];
+		sum += ky[b] * line;
+	}
+	return sum;
+}
+
+double MapPlan::Land(double x, double y) const
+{
+	double z = this->Spline(this->height, x, y);
+	double bump = this->Between(this->bumps, x, y);
+	if (bump > 0) z += bump * (Noise(x / 88, y / 88, this->choices.seed + 101) + 0.42 * Noise(x / 35, y / 35, this->choices.seed + 102)) * SmoothStep(0, 5, std::abs(z));
+	return z;
+}
+
+double MapPlan::Height(double x, double y) const { return this->Shaped(x, y, this->Land(x, y)); }
+
+/** The land with the banks and beds of rivers. */
+double MapPlan::Shaped(double x, double y, double z) const
+{
+	/* Close to a river: first banks that hold the water, then the bed. */
+	int bi = int(std::floor((x - this->corner.x) / 64)), bj = int(std::floor((y - this->corner.y) / 64));
+	if (bi < 0 || bj < 0 || bi >= this->bw || bj >= this->bh) return z;
+	size_t b = size_t(bj) * this->bw + bi;
+	double lift = -1e9, cut = 1e9;
+	for (uint32_t k = this->bucket_start[b]; k < this->bucket_start[b + 1]; k++) {
+		const Reach &r = this->reaches[this->bucket[k]];
+		Vec2 way = r.b - r.a, from = Vec2{x, y} - r.a;
+		double t = Clamp01(from.Dot(way) / std::max(1e-6, way.Dot(way)));
+		double d = (from - way * t).Length(), half = Lerp(r.wa, r.wb, t) / 2, level = Lerp(r.za, r.zb, t), quiet = Lerp(r.quiet_a, r.quiet_b, t);
+		if (d > half + RIVER_BANK) continue;
+		if (quiet > 0.01) lift = std::max(lift, level + 0.9 * quiet - 0.2 - std::max(0.0, d - half - 14) * 0.10 - (1 - quiet) * 4);
+		double deep = std::min(5.5, 0.7 + half * 0.10);
+		/* The water ends at half: there the bed is exactly at its level. */
+		double q = d / half;
+		cut = std::min(cut, q < 1 ? level - deep * (1 - q * q) : level + (d - half) * 0.30 + (d - half) * (d - half) * 0.012);
+	}
+	if (lift > z) {
+		/* Banks may not grow into a lake. */
+		double lake = this->LakeAt(x, y);
+		z += (lift - z) * (lake == NO_WATER ? 1 : SmoothStep(0, 0.6, z - lake));
+	}
+	return std::min(z, cut);
+}
+
+/** The level of the lake in this square of the grid, also where its shore is higher. */
+double MapPlan::LakeAt(double x, double y) const
+{
+	double level = NO_WATER;
+	if (this->lakes.empty()) return level;
+	int i = std::clamp(int((x - this->corner.x) / CELL), 0, this->w - 2), j = std::clamp(int((y - this->corner.y) / CELL), 0, this->h - 2);
+	for (int k = 0; k < 4; k++) if (int id = this->lake_of[size_t(j + (k >> 1)) * this->w + i + (k & 1)]; id >= 0) level = std::max(level, this->lakes[id].level);
+	return level;
+}
+
+double MapPlan::Water(double x, double y, double ground) const
+{
+	double level = NO_WATER, land = this->Land(x, y);
+	int bi = int(std::floor((x - this->corner.x) / 64)), bj = int(std::floor((y - this->corner.y) / 64));
+	if (bi >= 0 && bj >= 0 && bi < this->bw && bj < this->bh) {
+		size_t b = size_t(bj) * this->bw + bi;
+		double near = 1;
+		for (uint32_t k = this->bucket_start[b]; k < this->bucket_start[b + 1]; k++) {
+			const Reach &r = this->reaches[this->bucket[k]];
+			Vec2 way = r.b - r.a, from = Vec2{x, y} - r.a;
+			double t = Clamp01(from.Dot(way) / std::max(1e-6, way.Dot(way)));
+			double q = (from - way * t).Length() / (Lerp(r.wa, r.wb, t) / 2);
+			if (q < near) { near = q; level = Lerp(r.za, r.zb, t); }
+		}
+	}
+	if (double lake = this->LakeAt(x, y); lake > land) level = std::max(level, lake);
+	if (ground < 0 && level < 0) level = 0;
+	return level > ground ? level : NO_WATER;
+}
+
+WaterShape MapPlan::WaterIn(double x0, double y0, double size) const
+{
+	WaterShape out;
+	auto here = [&](double x, double y) { return x >= x0 && y >= y0 && x < x0 + size && y < y0 + size; };
+	auto quad = [&](uint32_t a) { for (uint32_t k : {0u, 1u, 2u, 2u, 1u, 3u}) out.indices.push_back(a + k); };
+	int i0 = std::max(0, int(std::floor((x0 - this->corner.x) / CELL)) - 1), i1 = std::min(this->w - 2, int((x0 + size - this->corner.x) / CELL) + 1);
+	int j0 = std::max(0, int(std::floor((y0 - this->corner.y) / CELL)) - 1), j1 = std::min(this->h - 2, int((y0 + size - this->corner.y) / CELL) + 1);
+	for (int j = j0; j <= j1 && !this->lakes.empty(); j++) for (int i = i0; i <= i1; i++) {
+		double x = this->corner.x + i * CELL, y = this->corner.y + j * CELL;
+		if (!here(x, y)) continue;
+		double level = this->LakeAt(x + 0.5, y + 0.5);
+		if (level == NO_WATER) continue;
+		uint32_t a = uint32_t(out.points.size());
+		for (int k = 0; k < 4; k++) { out.points.push_back({x + (k & 1) * CELL, y + (k >> 1) * CELL, level}); out.flow.push_back({}); }
+		quad(a);
+	}
+	for (const River &r : this->rivers) {
+		int n = int(r.points.size());
+		/* The water reaches a little into the bank. */
+		auto side = [&](int i) { return (r.points[std::min(i + 1, n - 1)].p.XY() - r.points[std::max(i - 1, 0)].p.XY()).Unit().Left() * (r.points[i].width * 0.5 + 0.4); };
+		for (int i = 0; i + 1 < n; i++) {
+			const RiverPoint &a = r.points[i], &b = r.points[i + 1];
+			if (!here(a.p.x, a.p.y) || (a.lake && b.lake)) continue;
+			uint32_t first = uint32_t(out.points.size());
+			Vec2 way = b.p.XY() - a.p.XY();
+			double speed = std::min(3.0, 0.35 + 22 * (a.p.z - b.p.z) / std::max(1.0, way.Length()));
+			for (int k = 0; k < 4; k++) {
+				const RiverPoint &p = k & 2 ? b : a;
+				Vec2 at = p.p.XY() + side(k & 2 ? i + 1 : i) * (k & 1 ? 1 : -1);
+				/* A hair below a lake or the sea, so that the two never fight for the same place. */
+				out.points.push_back({at.x, at.y, p.p.z - 0.01});
+				out.flow.push_back(way.Unit() * speed);
+			}
+			/* Seen along the river: right, left, right ahead, left ahead. */
+			for (uint32_t k : {0u, 2u, 1u, 1u, 2u, 3u}) out.indices.push_back(first + k);
+		}
+	}
+	return out;
+}
+
+double MapPlan::RiverDistance(double x, double y) const { return this->Between(this->river_away, x, y); }
+
+double MapPlan::Slope(double x, double y) const
+{
+	double e = CELL;
+	double sx = this->Spline(this->height, x + e, y) - this->Spline(this->height, x - e, y), sy = this->Spline(this->height, x, y + e) - this->Spline(this->height, x, y - e);
+	return std::sqrt(sx * sx + sy * sy) / (2 * e);
+}
+
+/** The town here. @p share is 1 in the middle and 0 outside. */
+const TownPlace *MapPlan::TownNear(double x, double y, double &share) const
+{
+	share = 0;
+	const TownPlace *best = nullptr;
+	int i = int(std::floor((x - this->corner.x) / 512)), j = int(std::floor((y - this->corner.y) / 512));
+	if (i < 0 || j < 0 || i >= this->pw || j >= this->ph) return nullptr;
+	for (uint16_t id : this->town_near[size_t(j) * this->pw + i]) {
+		const TownPlace &t = this->towns[id];
+		double s = 1 - (Vec2{x, y} - t.p).Length() / t.radius;
+		if (s > share) { share = s; best = &t; }
+	}
+	return best;
+}
+
+Ground MapPlan::GroundAt(double x, double y, double z) const
+{
+	Ground g{};
+	const MapChoices &c = this->choices;
+	const uint32_t s = c.seed;
+	double slope = this->Slope(x, y), wet = this->Between(this->wet, x, y), river = this->Between(this->river_away, x, y);
+	double patch = Noise(x / 330, y / 330, s + 111), small = Noise(x / 92, y / 92, s + 112), broad = Noise(x / 1500, y / 1500, s + 113);
+	double town;
+	this->TownNear(x, y, town);
+	g.town = float(SmoothStep(0.0, 0.22, town));
+	double free = 1 - g.town;
+	g.rock = float(SmoothStep(0.42, 0.62, slope + 0.10 * small));
+	double shore = this->Between(this->shore, x, y);
+	g.sand = float((1 - SmoothStep(0.7, 2.4, z)) * (1 - SmoothStep(30, 75, shore + 25 * small)) * (1 - g.rock));
+	if (z < 0.2 && shore < 100) g.sand = float(1 - g.rock);
+
+	if (!this->dry.empty()) {
+		double dry = this->Between(this->dry, x, y) + 0.05 * patch;
+		g.desert = float(SmoothStep(-0.03, 0.05, dry));
+		g.jungle = float((1 - SmoothStep(-0.52, -0.34, dry)) * SmoothStep(0.35, 0.6, wet));
+	}
+	if (this->snow_line < 1e8) {
+		double range = std::max(12.0, this->highest * 0.06);
+		g.snow = float(SmoothStep(-0.35, 0.35, (z - this->snow_line) / range + 0.8 * broad + 0.3 * small) * (1 - 0.6 * SmoothStep(0.6, 0.85, slope)));
+	}
+	/* Marsh: low and level, close to water. */
+	if (c.wetlands != Amount::None) {
+		double much = c.wetlands == Amount::Few ? 0.30 : c.wetlands == Amount::Normal ? 0.08 : -0.18;
+		double soft = Noise(x / 2600, y / 2600, s + 114) + 0.45 * patch;
+		g.marsh = float(SmoothStep(much, much + 0.25, soft) * (1 - SmoothStep(0.012, 0.035, slope)) * (1 - SmoothStep(110, 420, river + (z < 6 ? 0 : 60))) * free * (1 - g.desert) * (1 - g.sand));
+	}
+
+	/* Fields lie around farms and towns, never on slopes, sand or marsh. */
+	double field = 0, wood = 0;
+	int i = int(std::floor((x - this->corner.x) / 512)), j = int(std::floor((y - this->corner.y) / 512));
+	if (i >= 0 && j >= 0 && i < this->pw && j < this->ph) {
+		for (uint16_t id : this->site_near[size_t(j) * this->pw + i]) {
+			const Site &site = this->sites[id];
+			double d = (Vec2{x, y} - site.p).Length() / site.radius + 0.22 * patch;
+			if (site.use == Use::Farm || site.use == Use::Plantation) field = std::max(field, 1 - SmoothStep(0.82, 0.92, d));
+			if (site.use == Use::Forest) wood = std::max(wood, 1 - SmoothStep(0.7, 1.05, d));
+		}
+		for (uint16_t id : this->town_near[size_t(j) * this->pw + i]) {
+			const TownPlace &t = this->towns[id];
+			double d = ((Vec2{x, y} - t.p).Length() - t.radius) / (170 + t.radius * 0.35) + 0.5 * patch;
+			field = std::max(field, 0.9 * (1 - SmoothStep(0.55, 0.8, d)) * SmoothStep(0.25, 0.45, wet));
+		}
+	}
+	double good = (1 - SmoothStep(0.055, 0.10, slope)) * (1 - g.sand) * (1 - g.marsh) * (1 - SmoothStep(0.3, 0.7, g.snow)) * free;
+	g.farm = float(field * good * SmoothStep(16, 30, river) * (1 - 0.9 * g.desert * (1 - SmoothStep(150, 420, river))));
+
+	/* Woods like wet land and slopes that nobody ploughs. */
+	double many = c.trees == Amount::None ? -9 : c.trees == Amount::Few ? -0.26 : c.trees == Amount::Normal ? 0 : 0.26;
+	double woods = 0.75 * broad + 0.42 * patch + 0.18 * small + 0.75 * (wet - 0.5) + 0.9 * std::min(slope, 0.35) - 0.10 + many;
+	if (!this->dry.empty()) woods += 0.9 * g.jungle - 0.22 - 1.4 * g.desert * SmoothStep(25, 130, river);
+	double line = c.climate == Climate::North ? this->snow_line + this->highest * 0.30 : 420 + 90 * broad;
+	double top = 1 - SmoothStep(line, line + 80, z);
+	woods = std::max(SmoothStep(0.04, 0.20, woods), c.trees == Amount::None ? 0 : wood * SmoothStep(-0.45, -0.25, small));
+	g.forest = float(woods * top * (1 - g.farm) * (1 - g.sand) * free * (1 - 0.8 * g.rock) * (1 - 0.75 * g.marsh) * SmoothStep(0.5, 2.5, z));
+	return g;
+}
+
+uint64_t MapPlan::Digest() const
+{
+	uint64_t h = 1469598103934665603ull;
+	auto add = [&](uint64_t v) { h = (h ^ v) * 1099511628211ull; h ^= h >> 29; };
+	auto real = [&](double v) { add(std::bit_cast<uint64_t>(v)); };
+	for (const auto *grid : {&this->height, &this->bumps, &this->river_away, &this->wet, &this->dry}) for (float v : *grid) add(std::bit_cast<uint32_t>(v));
+	for (const River &r : this->rivers) for (const RiverPoint &p : r.points) { real(p.p.x); real(p.p.y); real(p.p.z); real(p.width); add(p.lake); }
+	for (const Lake &l : this->lakes) { real(l.level); add(uint64_t(l.cells)); }
+	for (const TownPlace &t : this->towns) { real(t.p.x); real(t.p.y); real(t.radius); add(uint64_t(t.people)); for (char ch : t.name) add(uint8_t(ch)); }
+	for (const Site &s : this->sites) { add(uint64_t(s.use)); real(s.p.x); real(s.p.y); real(s.radius); }
+	real(this->snow_line);
+	return h;
+}
+
+/* ---------------------------------------------------------------- Pictures */
+
+struct Paint { double r, g, b; };
+static Paint Mix(Paint a, Paint b, double t) { return {Lerp(a.r, b.r, t), Lerp(a.g, b.g, t), Lerp(a.b, b.b, t)}; }
+
+std::vector<uint8_t> MapPlan::Picture(Vec2 low, Vec2 high, int width, int height, const Parallel &parallel, bool dots) const
+{
+	std::vector<uint8_t> out(size_t(width) * height * 3);
+	double sx = (high.x - low.x) / width, sy = (high.y - low.y) / height;
+	const Climate climate = this->choices.climate;
+	parallel(height, [&](int row) {
+		for (int col = 0; col < width; col++) {
+			double x = (col + 0.5) * sx + low.x, y = high.y - (row + 0.5) * sy;
+			double z = this->Height(x, y), water = this->Water(x, y);
+			Paint c;
+			/* A river stays visible from far away. */
+			double e = std::max(12.0, sx * 0.75);
+			if (water == NO_WATER && sx > 10 && this->RiverDistance(x, y) < 60) for (int k = 0; k < 4 && water == NO_WATER; k++) water = this->Water(x + (k == 0 ? sx : k == 1 ? -sx : 0) * 0.4, y + (k == 2 ? sy : k == 3 ? -sy : 0) * 0.4);
+			if (water != NO_WATER) {
+				c = Mix({104, 160, 178}, {38, 86, 122}, Clamp01((water - z) / 22));
+			} else {
+				Ground g = this->GroundAt(x, y, z);
+				double up = Clamp01(z / std::max(120.0, this->highest));
+				c = Mix({142, 168, 92}, {172, 166, 112}, up);
+				if (climate == Climate::South) c = Mix({186, 176, 98}, {176, 150, 100}, up);
+				if (climate == Climate::Toy) c = Mix({150, 208, 110}, {236, 186, 206}, up);
+				c = Mix(c, {78, 130, 88}, g.marsh * 0.7);
+				c = Mix(c, {226, 200, 144}, g.desert);
+				if (g.farm > 0.05) {
+					int32_t fi = int32_t(std::floor((x + 0.35 * y) / 170)), fj = int32_t(std::floor((y - 0.35 * x) / 120));
+					double pick = Hash01(fi, fj, 9);
+					Paint crop = pick < 0.35 ? Paint{218, 194, 104} : pick < 0.6 ? Paint{168, 186, 88} : pick < 0.8 ? Paint{166, 134, 92} : Paint{192, 204, 108};
+					c = Mix(c, crop, g.farm);
+				}
+				c = Mix(c, climate == Climate::North ? Paint{62, 96, 74} : climate == Climate::Toy ? Paint{220, 120, 160} : g.jungle > 0.4 ? Paint{40, 104, 52} : Paint{74, 112, 60}, g.forest * 0.92);
+				c = Mix(c, {234, 238, 244}, g.snow * (1 - 0.35 * g.forest));
+				c = Mix(c, {148, 138, 126}, g.rock * 0.85);
+				c = Mix(c, {232, 216, 168}, g.sand);
+				c = Mix(c, {196, 122, 98}, g.town * 0.85);
+				/* Light from the north west. */
+				double dx = this->Height(x + e, y) - this->Height(x - e, y), dy = this->Height(x, y + e) - this->Height(x, y - e);
+				double light = std::clamp(1 + (dy - dx) / (2 * e) * 1.5, 0.45, 1.4);
+				c = {c.r * light, c.g * light, c.b * light};
+			}
+			uint8_t *p = out.data() + (size_t(row) * width + col) * 3;
+			p[0] = uint8_t(std::clamp(c.r, 0.0, 255.0)); p[1] = uint8_t(std::clamp(c.g, 0.0, 255.0)); p[2] = uint8_t(std::clamp(c.b, 0.0, 255.0));
+		}
+	});
+	if (!dots) return out;
+	auto dot = [&](Vec2 at, int size, Paint c) {
+		int cx = int(std::floor((at.x - low.x) / sx)), cy = int(std::floor((high.y - at.y) / sy));
+		for (int j = -size; j <= size; j++) for (int i = -size; i <= size; i++) {
+			int a = cx + i, b = cy + j;
+			if (a < 0 || b < 0 || a >= width || b >= height || i * i + j * j > size * size + 1) continue;
+			bool edge = i * i + j * j > (size - 1) * (size - 1);
+			uint8_t *p = out.data() + (size_t(b) * width + a) * 3;
+			p[0] = edge ? 30 : uint8_t(c.r); p[1] = edge ? 30 : uint8_t(c.g); p[2] = edge ? 30 : uint8_t(c.b);
+		}
+	};
+	static const Paint COLOUR[] = {{60, 60, 60}, {150, 150, 150}, {120, 70, 160}, {240, 210, 60}, {240, 150, 60}, {40, 170, 60}, {220, 90, 40}, {60, 130, 240}, {250, 250, 120}, {20, 230, 230}};
+	for (const Site &s : this->sites) dot(s.p, 3, COLOUR[int(s.use)]);
+	for (const TownPlace &t : this->towns) dot(t.p, 2 + int(t.size) * 2, {255, 255, 255});
+	return out;
+}
+
+HeightPicture MapPlan::Heights(int width, int height, const Parallel &parallel) const
+{
+	HeightPicture out;
+	out.width = width; out.height = height;
+	out.grey.resize(size_t(width) * height);
+	/* A tenth of the greys for the sea. */
+	constexpr double SEA_GREY = 6554, DEEP = 40;
+	out.highest = std::max(1, int(std::ceil(this->highest + 4)));
+	out.sea_level = uint16_t(SEA_GREY);
+	parallel(height, [&](int row) {
+		for (int col = 0; col < width; col++) {
+			double x = col * 2 * this->half.x / std::max(1, width - 1) - this->half.x, y = this->half.y - row * 2 * this->half.y / std::max(1, height - 1);
+			double z = this->Height(x, y), grey = z >= 0 ? SEA_GREY + z / out.highest * (65535 - SEA_GREY) : SEA_GREY - 1 + std::max(z, -DEEP) / DEEP * (SEA_GREY - 1);
+			out.grey[size_t(row) * width + col] = uint16_t(std::clamp(grey, 0.0, 65535.0));
+		}
+	});
+	return out;
+}
+
+} // namespace rv
