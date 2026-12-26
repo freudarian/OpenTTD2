@@ -24,6 +24,26 @@ HouseLife LifeOf(const House &house)
 	return {8 + 2 * house.kind, 3, 1};
 }
 
+HouseLife LifeOf(const Building &b, int32_t day)
+{
+	if (b.empty || StepOf(b, day) != BuildStep::Finished) return {};
+	HouseLife life{b.Homes(), b.Jobs(), 0, 0};
+	switch (b.kind) {
+		case BuildingKind::Shop: life.shops = 5; break;
+		case BuildingKind::Inn: life.shops = 3; life.visits = 25; break;
+		case BuildingKind::MarketHall: life.shops = 20; break;
+		case BuildingKind::DepartmentStore: life.shops = 30; break;
+		case BuildingKind::Supermarket: life.shops = 25; break;
+		case BuildingKind::Workshop: case BuildingKind::Offices: case BuildingKind::GlassTower: life.shops = 1; break;
+		case BuildingKind::Church: case BuildingKind::School: case BuildingKind::Park: case BuildingKind::Square: life.visits = 40; break;
+		case BuildingKind::Museum: case BuildingKind::Hospital: life.visits = 90; break;
+		case BuildingKind::Theatre: life.visits = 140; break;
+		case BuildingKind::Stadium: life.visits = 400; break;
+		default: break;
+	}
+	return life;
+}
+
 /* ---------------------------------------------------------------- Names */
 
 std::string Stations::NameFor(const Station &station, StopKind kind, const Economy &economy, const Place &place) const
@@ -146,21 +166,21 @@ void Stations::Look(Station &station, Economy &economy, const Place &place)
 	int64_t homes = 0, pull = 0, shops = 0, neighbours = 0;
 	auto rating = [](const Station &s) { auto r = s.rated.find(Cargo::People); return r == s.rated.end() ? 0 : int64_t(r->second.rating); };
 	const int64_t own = std::max<int64_t>(rating(station), 1);
-	if (!station.only) for (const House &h : place.houses) {
-		Vec2 p = h.p.XY();
-		if (p.x < x0 || p.y < y0 || p.x > x1 || p.y > y1) continue;
+	auto count = [&](Vec2 p, const HouseLife &life) {
+		if (p.x < x0 || p.y < y0 || p.x > x1 || p.y > y1) return;
 		bool people = false, goods = false;
 		for (const Berth *b : mine) if (b->Distance(p) <= ReachOf(b->kind)) { people |= Carries(b->kind, Cargo::People); goods |= Carries(b->kind, Cargo::Food); }
-		HouseLife life = LifeOf(h);
 		if (goods) { neighbours += life.people; shops += life.shops; }
-		if (!people) continue;
-		pull += life.people / 3 + life.jobs + life.shops * 3;
+		if (!people) return;
+		pull += life.people / 3 + life.jobs + life.shops * 3 + life.visits;
 		/* Who lives between two stations chooses the better one more often. */
 		int64_t sum = own;
 		const Station *last = nullptr;
 		for (auto &[s, b] : others) if (s != last && !s->only && b->Distance(p) <= ReachOf(b->kind)) { sum += rating(*s); last = s; }
 		homes += life.people * 100 * own / sum;
-	}
+	};
+	if (!station.only) for (const House &h : place.houses) count(h.p.XY(), LifeOf(h));
+	if (!station.only && place.buildings) for (const BuildingPtr &b : place.buildings->Near({x0, y0}, {x1, y1})) count(b->p.XY(), LifeOf(*b, economy.clock.day));
 	if (station.town == 0) homes = pull = shops = neighbours = 0;
 	bool people = false;
 	for (const Berth *b : mine) people |= Carries(b->kind, Cargo::People);
@@ -420,6 +440,7 @@ void Stations::Begin(Caller &c, uint32_t berth, int32_t train_length, std::vecto
 		r.last = tick; r.kmh = c.kmh; r.age = c.age;
 	}
 	s.here[c.vehicle] = here;
+	if (s.town) this->heard.push_back({Heard::Type::Visit, s.town, s.id, c.company, Cargo::People, 1});
 
 	if (auto l = this->lines.find(c.line); l != this->lines.end()) {
 		Service &line = l->second;
@@ -480,6 +501,7 @@ bool Stations::Unload(Station &s, Caller &c, Hold &hold, Economy &economy, int32
 			const Packet before = part;
 			Paid paid = economy.Deliver(drop, part);
 			c.total += paid.total; c.earned += paid.vehicle;
+			if (paid.town > 0) this->heard.push_back({Heard::Type::Got, s.town, s.id, c.company, before.kind, paid.town});
 			if (paid.amount > 0 && before.goal && !before.home && before.kind == Cargo::People) s.back[before.station] += paid.amount;
 			if (part.amount > 0 && before.goal) economy.Lose(part);
 			else if (part.amount > 0) { units += part.amount; hold.load.Add(std::move(part)); if (paid.amount == 0) break; }
@@ -521,6 +543,7 @@ bool Stations::LoadUp(Station &s, Caller &c, Hold &hold, Economy &economy, int32
 		if (units <= 0) { more = true; break; }
 		Packet part = Split(p, std::min(units, room));
 		units -= part.amount; room -= part.amount;
+		if (part.from.type == Party::Type::Town && part.credits.empty() && !part.home) this->heard.push_back({Heard::Type::Left, part.from.id, s.id, c.company, part.kind, part.amount});
 		part.line = 0;
 		taken.Add(std::move(part));
 		if (p.amount > 0) more = room > 0;

@@ -24,7 +24,7 @@ NewsGroup GroupOf(NewsKind kind)
 		case NewsKind::StationAccepts: case NewsKind::StationGone: return NewsGroup::Stations;
 		case NewsKind::VehicleNew: return NewsGroup::Vehicles;
 		case NewsKind::Accident: case NewsKind::Disaster: return NewsGroup::Accidents;
-		case NewsKind::TownNew: return NewsGroup::Towns;
+		case NewsKind::TownNew: case NewsKind::TownGrows: case NewsKind::TownBuilding: case NewsKind::TownWorks: case NewsKind::TownBribe: return NewsGroup::Towns;
 		default: return NewsGroup::Money;
 	}
 }
@@ -62,6 +62,10 @@ static const std::vector<const char *> &HeadlinesOf(NewsKind kind)
 		{NewsKind::TownNew, {"@ is on the map", "First houses in @", "A town is born: @"}},
 		{NewsKind::Disaster, {"Disaster strikes @", "@ will not forget this day", "What happened last night?"}},
 		{NewsKind::RightsGiven, {"@ has the town to itself", "Town hall chooses @"}},
+		{NewsKind::TownGrows, {"@ keeps growing", "Full houses in @", "@ needs a larger map"}},
+		{NewsKind::TownBuilding, {"Something to be proud of in @", "Scaffolding down in @", "@ builds"}},
+		{NewsKind::TownWorks, {"Mind the hole in @", "Shovels out in @", "Detours in @"}},
+		{NewsKind::TownBribe, {"An envelope too many in @", "Red faces at the town hall of @", "Council of @ counts its change"}},
 		{NewsKind::StationGone, {"@ disappears from the timetable", "No more trains at @"}},
 	};
 	static const std::vector<const char *> none{"News"};

@@ -59,7 +59,8 @@ enum class NewsKind : uint8_t {
 	CompanyNew, CompanyWarning, CompanyForSale, CompanyBought, CompanyClosed, GameOver, YearEnds, Final,
 	SubsidyOffered, SubsidyWon, SubsidyOver, RecessionStarts, RecessionEnds, PricesStop,
 	FirstArrival, StationAccepts,
-	VehicleNew, Accident, TownNew, Disaster, RightsGiven, StationGone, ///< For the parts that vehicles and towns will tell.
+	VehicleNew, Accident, TownNew, Disaster, RightsGiven, StationGone, ///< Some wait for the parts that will tell them.
+	TownGrows, TownBuilding, TownWorks, TownBribe,
 	COUNT
 };
 struct News {
@@ -141,6 +142,7 @@ struct Paid {
 	int64_t total = 0;       ///< For the whole trip: the floating number.
 	int64_t vehicle = 0;     ///< For this vehicle, after the shares of the ones before it. Can be negative.
 	int64_t extra = 0;       ///< From a subsidy, also part of the total.
+	int32_t town = 0;        ///< Part of the amount, for the houses of a town.
 	std::string why;         ///< Why something was not accepted, for the player.
 };
 
@@ -195,6 +197,8 @@ public:
 	uint64_t Digest() const;
 	std::vector<uint8_t> Save() const;
 	bool Restore(const std::vector<uint8_t> &bytes); ///< Changes nothing when the bytes are damaged.
+
+	/** Puts something in the news. */
 
 	/* Money. */
 	int64_t Cost(int64_t base, Setting which = Setting::BuildingCosts) const; ///< With difficulty and the rise of costs.

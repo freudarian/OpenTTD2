@@ -337,11 +337,16 @@ SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const A
 		if (std::abs(h.p.x - p.x) > round + houses + 12 || std::abs(h.p.y - p.y) > round + houses + 12) continue;
 		if (site.Distance(h.p.XY()) < houses + 8) return fail(h.p.XY(), spec.siting == Siting::AwayFromHouses ? name + " must not stand next to houses." : "A house is in the way.");
 	}
+	if (place.buildings) for (const BuildingPtr &b : place.buildings->Near(p - Vec2{round + houses + 60, round + houses + 60}, p + Vec2{round + houses + 60, round + houses + 60})) {
+		if (site.Distance(b->p.XY()) < houses + std::max(b->width, b->depth) / 2 + 1) return fail(b->p.XY(), spec.siting == Siting::AwayFromHouses ? name + " must not stand next to houses." : "A house is in the way.");
+	}
 	for (uint32_t id : place.net.Near(p.x - round - 10, p.y - round - 10, p.x + round + 10, p.y + round + 10)) {
 		const Edge &e = *place.net.GetEdge(id);
 		double free = (e.kind == Kind::Road ? ROAD_HALF + PAVEMENT : 2.5) + 1;
 		for (Vec2 q : e.line) if (site.Distance(q) < free) return fail(q, e.kind == Kind::Road ? "A road is in the way." : "A track is in the way.");
 	}
+
+	if (place.layout) for (const Paved &c : PavedIn(*place.layout, p - Vec2{round + 10, round + 10}, p + Vec2{round + 10, round + 10})) if (site.Distance(c.p) < c.radius + 1) return fail(c.p, "A station is in the way.");
 
 	/* Buildings, yards and chimneys: large ones first, each in a free place that is flat enough. */
 	int32_t number = 0;
@@ -453,6 +458,8 @@ std::vector<Field> FieldsOf(const WorksSite &site, const Place &place)
 		for (Vec2 c : f.corner) { lo = {std::min(lo.x, c.x), std::min(lo.y, c.y)}; hi = {std::max(hi.x, c.x), std::max(hi.y, c.y)}; }
 		for (uint32_t id : place.net.Near(lo.x - 8, lo.y - 8, hi.x + 8, hi.y + 8)) { const Edge &e = *place.net.GetEdge(id); for (Vec2 q : e.line) if (inside(q, e.kind == Kind::Road ? 7 : 5)) { ok = false; break; } }
 		for (const House &h : place.houses) if (h.p.x > lo.x - 12 && h.p.x < hi.x + 12 && h.p.y > lo.y - 12 && h.p.y < hi.y + 12 && inside(h.p.XY(), 9)) { ok = false; break; }
+		if (ok && place.buildings) for (const BuildingPtr &b : place.buildings->Near(lo - Vec2{16, 16}, hi + Vec2{16, 16})) if (inside(b->p.XY(), std::max(b->width, b->depth) / 2 + 2)) { ok = false; break; }
+		if (ok && place.layout) for (const Paved &c : PavedIn(*place.layout, lo - Vec2{10, 10}, hi + Vec2{10, 10})) if (inside(c.p, c.radius + 1)) { ok = false; break; }
 		if (ok) out.push_back(f);
 	}
 	return out;

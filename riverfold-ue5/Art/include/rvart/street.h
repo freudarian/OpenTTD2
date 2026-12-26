@@ -1,0 +1,128 @@
+// Riverfold: houses put together from pieces by rules. The engine makes a mesh of each piece once, and the game only places them.
+#pragma once
+#include "shape.h"
+#include <string>
+
+namespace rv::art {
+
+/* ---- Pieces. ---- */
+
+/** Bodies of houses, chosen for what small towns are made of. */
+enum class Body : uint8_t {
+	Gable,   ///< Narrow house with its gable to the street. The upper floor sticks out.
+	Cottage, ///< Low and wide, with rooms under the roof.
+	Merchant, ///< Tall and narrow, with a stepped gable.
+	Shop,    ///< Shop with a home above it.
+	Corner,  ///< House with a wing to the street, and its door in the corner.
+	Station, ///< Railway station between two low wings, with a door on both sides. See station.h.
+	End
+};
+enum class Finish : uint8_t { Plaster, Brick, Timber, Boards, End };
+enum class Cover : uint8_t { Pantile, Slate, End };
+
+constexpr int BODIES = static_cast<int>(Body::End), FINISHES = static_cast<int>(Finish::End), COVERS = static_cast<int>(Cover::End);
+constexpr int HOUSES = 5; ///< The bodies before the station.
+constexpr int WINDOWS = 4, DOORS = 4, CHIMNEYS = 3, SIGNS = 4;
+
+/** Numbers of the pieces. Walls, roofs and feet come first, for each body. */
+namespace piece {
+	constexpr int WALLS = 0, ROOFS = WALLS + BODIES * FINISHES, FEET = ROOFS + BODIES * COVERS;
+	enum : int {
+		WINDOW = FEET + BODIES,
+		ATTIC = WINDOW + WINDOWS, ///< Small window in a gable.
+		SHOP_WINDOW, BLIND,       ///< Blind: a niche in place of a window, where a neighbour stands close.
+		DOOR,
+		SHUTTERS = DOOR + DOORS, FLOWER_BOX,
+		DORMER, ORIEL, HOOD, PORCH, WALL_LAMP, AWNING,
+		SIGN,
+		CHIMNEY = SIGN + SIGNS,
+		VANE = CHIMNEY + CHIMNEYS, STEP, IVY,
+		PICKETS, GATE, HEDGE, BUSH, FLOWERS, BENCH, BARREL, POTS, LOGS, CRATES, BICYCLE, LAUNDRY, STREET_LAMP,
+		OAK, BIRCH, SPRUCE, PINE, POPLAR, WILLOW, APPLE,
+		HAZEL, GORSE, FERN, REEDS, GRASS, MEADOW,          ///< Wild plants.
+		BOULDER, ROCKS, LEDGE, STUMP,
+		EDGE,                                              ///< 1 m of the edge of a platform. See station.h for all below.
+		CANOPY, CANOPY_END, CANOPY_POSTS, CANOPY_SLIM, CANOPY_SLIM_END, CANOPY_SLIM_POSTS, ///< Bays of 5 m, a gable for each end, and posts between them.
+		PLATFORM_LAMP, CLOCK, HAND_HOUR, HAND_MINUTE, WALL_CLOCK, NAME_BOARD, NAME_SIGN, TIMETABLE,
+		PLATFORM_BENCH, TUB, LUGGAGE, BIN,
+		STAIRS, FOOTBRIDGE,
+		BEECH, PALM, ACACIA, CACTUS, JUNGLE, LOLLY, CONE,  ///< Trees for the other climates.
+		SPRUCE_SNOW, PINE_SNOW, BIRCH_SNOW, WILLOW_SNOW, HAZEL_SNOW,
+		BARE, BARE_SPRUCE,                                 ///< Trees in their last years.
+		COUNT
+	};
+}
+
+struct Piece {
+	std::string name; ///< For the asset, such as "Wall_Gable_Brick".
+	bool leaves = false; ///< Many small loose parts: keep their area from far away.
+};
+Piece PieceAt(int index);
+/** How soon a piece may be left out far away: 0 never (walls, roof, foot), 1 seen in the outline (chimneys, dormers, trees), 2 on the walls, 3 small things in the garden. */
+int DetailOf(int index);
+/** Kinds of trees on the maps, in the order of rv::TreeKind. */
+enum class Wild : uint8_t { Round, Tall, Pine, Bush, Willow, Spruce, Birch, Palm, Acacia, Cactus, Jungle, Lolly, Cone, End };
+/** The piece for a tree. Give every tree a `pick` of its own, from its place: some kinds have more than one model. */
+int TreePiece(Wild kind, bool snow, bool dying, uint32_t pick);
+/** The model of a piece. x points out of the wall or to the street, y along it and z up. The same number always gives the same model. */
+Shape MakePiece(int index);
+
+/* ---- Plans of the bodies. Both the models and the rules read them. ---- */
+
+struct Volume {
+	double x0, x1, y0, y1, z0, z1;
+	enum class Roof : uint8_t { None, AlongX, AlongY, Hipped } roof = Roof::None;
+	double pitch = 1;     ///< Height for each metre inwards.
+	bool stepped = false; ///< Its gables rise above the roof in steps.
+	double join_low = 0, join_high = 0; ///< Metres of its ends that lie inside a higher part of the house.
+	double Rise() const { return (this->roof == Roof::AlongX ? this->y1 - this->y0 : this->x1 - this->x0) / 2 * this->pitch; }
+};
+
+/** Place for a piece. */
+struct Slot {
+	enum class Kind : uint8_t { Window, Attic, ShopWindow, Door, Dormer, Chimney } kind;
+	V3 at;          ///< For an opening: the middle of its lower edge, on the outside of the wall.
+	double yaw = 0; ///< Way that it looks, from x to y.
+	int floor = 0;
+	int volume = 0, side = 0; ///< Sides: 0 looks along x (to the street), 1 along y, 2 along -x and 3 along -y.
+};
+V3 OpeningSize(Slot::Kind kind); ///< y wide and z high.
+
+struct Plan {
+	std::vector<Volume> volumes;
+	std::vector<Slot> slots;
+	V3 Low() const;
+	V3 High() const; ///< Of the walls.
+};
+const Plan &PlanOf(Body body);
+
+/* ---- Putting them together. This runs in the game, and is safe on any thread. ---- */
+
+struct Placement {
+	int piece = 0;
+	Frame frame;           ///< Its axes always stand square to each other.
+	double scale = 1;
+	V3 tint{1, 1, 1};      ///< For paint that is tinted.
+};
+
+struct Site {
+	Body body = Body::Gable;
+	uint64_t seed = 0;     ///< Take it from the place, so that a house always looks the same.
+	Frame frame;           ///< Middle of the house at the height of `ground(0, 0)`, with x to the street.
+	bool left = false, right = false; ///< A neighbour stands close, on the side of -y or y.
+	double floor = NAN;    ///< Height of the ground floor in `frame`, when it must meet something such as a platform.
+	double front = 3;      ///< Depth of the garden before the house, or less than 1 for none.
+	std::function<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
+};
+std::vector<Placement> BuildHouse(const Site &site);
+
+/** A street to look at and to measure: `houses` on each side, over a hill. */
+std::vector<Placement> SampleStreet(int houses, uint64_t seed);
+/** Its land. The street runs along y, from x = -3 to 3, with pavements up to 5 m. */
+double SampleGround(double x, double y);
+/** A bit of wild land with all trees, plants and rocks. */
+std::vector<Placement> SampleWoods(uint64_t seed);
+/** All trees of the maps in rows, by climate. */
+std::vector<Placement> SampleTrees();
+
+} // namespace rv::art

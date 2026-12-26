@@ -52,6 +52,9 @@ struct Layout {
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.berths, s.slabs, s.owners, s.next, s.next_station); }
 };
 using LayoutPtr = std::shared_ptr<const Layout>;
+uint32_t PartAt(const Layout &layout, Vec2 p, double room); ///< The platform, or the stop on a road, at a place. 0: none.
+/** Undo: the present layout without the change from @p before to @p after. Null when something else was changed later. */
+LayoutPtr LayoutWithout(const LayoutPtr &now, const Layout &before, const Layout &after);
 
 constexpr uint32_t JOIN_NEAREST = 0, JOIN_NONE = 0xFFFFFFFF;
 
@@ -164,8 +167,19 @@ struct Service {
 
 /* ---------------------------------------------------------------- Stations */
 
-struct HouseLife { int32_t people = 0, jobs = 0, shops = 0; };
-HouseLife LifeOf(const House &house);      ///< Until the towns have their own houses.
+struct HouseLife { int32_t people = 0, jobs = 0, shops = 0, visits = 0; }; ///< Visits: more places that people go to, as in jobs.
+HouseLife LifeOf(const House &house);      ///< In the test region.
+HouseLife LifeOf(const Building &building, int32_t day); ///< Nothing when it is empty or not finished.
+
+/** Something that a town wants to know. The world passes it on after the vehicles. */
+struct Heard {
+	enum class Type : uint8_t { Visit, Left, Got };
+	Type type = Type::Visit;
+	uint32_t town = 0, station = 0;
+	uint8_t company = 0;
+	Cargo kind = Cargo::People;
+	int32_t amount = 0;
+};
 
 struct Station {
 	/** One kind of cargo here. It begins when the first vehicle comes that can carry it. */
@@ -226,6 +240,8 @@ public:
 	std::map<uint32_t, Service> lines;
 	uint64_t real = 1ull << int(Cargo::People) | 1ull << int(Cargo::Mail); ///< Kinds with a real destination.
 	Random random;
+	std::map<uint32_t, uint8_t> rights;    ///< Towns where only one company may take new people and mail.
+	std::vector<Heard> heard;              ///< Whoever steps the vehicles empties this in the same tick, so it is not saved.
 
 	explicit Stations(uint64_t seed) { this->random.state = seed; }
 	LayoutPtr Plan() const { return this->layout; } ///< Take a copy of the pointer before using it on another thread.
@@ -266,7 +282,7 @@ public:
 	uint64_t Digest() const;
 	std::vector<uint8_t> Save() const;
 	bool Restore(const std::vector<uint8_t> &bytes);
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.all, s.lines, s.real, s.random.state, s.layout, s.ways, s.next_way, s.next_look); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.all, s.lines, s.real, s.rights, s.random.state, s.layout, s.ways, s.next_way, s.next_look); }
 
 private:
 	/** The time from each station to one goal. */

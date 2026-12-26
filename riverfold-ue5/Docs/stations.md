@@ -2,26 +2,21 @@
 
 The rules of gameplay file 05 and the rest of file 07. Code: `Sim/include/rv/station.h`, `src/layout.cpp` (where a platform fits), `src/station.cpp` (names, reach, ratings, loading) and `src/travel.cpp` (where people go). All numbers and their reasons are in `tuning.h`. Tests: `rv_station`.
 
-Nothing here is connected to `World` or to the game yet. This file says how.
+`World` has the stations since 26 December 2026 (`station_world.cpp`, test `service_test`). Vehicles and the picture are not connected yet. This file says how.
 
 ## What there is
 
 - **Layout**: every platform and stop. It never changes once it is in the world, like the network, so a thread can keep reading it. `Berth` is a stretch of track or road where vehicles stop. `Slab` is the platform itself, with the numbers that `Art` needs.
 - **Stations**: everything that changes: names, ratings, waiting cargo, lines, and the ways of travellers.
 
-## For the world (maps thread)
+## In the world
 
-1. Hold a `Stations`. Give `Economy` an `Outside` that calls it: `Claims` and `Arrive` go to the functions with the same names, `FactsOf` uses `Parts` and `Served`, `Merged` calls `Merged`. In `Closed`, take the parts of that company out of the layout and call `SetLayout`.
-2. In each step: `economy.Step`, then `stations.Step`, then the vehicles.
-3. A command "build a station" holds a `StationDraft`. It calls `PlanStation` with `Around()`, as for `MakePlan`, checks `CannotPay(plan.cost)`, pays, fells the trees (`ClearAlong` with each line in `plan.felling` and `plan.clear`), puts `plan.after` into the world as the network when it is there, shapes the land with `CorridorOf` each edge in `plan.fresh` and with `plan.pads`, and calls `SetLayout(plan.layout, ..., plan.style)`. The preview uses the same plan on another thread.
-4. Removing: `PlanRemoval`. Refuse when `Busy(berth)` is true for a berth that is missing in the new layout.
-5. Undo keeps the layout beside the network. A station that comes back starts without cargo and ratings.
-6. Other building commands need three questions. All are cheap.
-   - After `MakePlan` divided tracks or roads: `FollowSplit(layout, before, after, plan.split)`. Null means a switch or crossing inside a platform: refuse it. Otherwise it is the new layout.
-   - Before removing an edge: `HoldsStop(layout, edge)`.
-   - For new roads, tracks, houses and industries: `OnPlatform(layout, point, room)`.
-7. Add `Stations::Digest`, `Save` and `Restore` to those of the world. `GoalRule` is for the host only.
-8. Towns with houses of their own can replace `LifeOf(House)`: people, jobs and shops for each house.
+- Commands: `BuildStation{draft}`, `StationCommand`, and `Remove`, which takes a platform or stop when it is the nearest thing. `Undo` works for all.
+- `World::Stops()` gives stations, lines and `Plan()`, the layout. `World::Around()` has the layout as well, so `PlanStation(world.Here(), world.Stops()->Plan(), company, draft, area, around)` is the preview.
+- `MakePlan` keeps roads and tracks away from platforms, and gives `Plan::layout` with stops on the new edges. A switch or crossing beside a platform is refused. Bridges may cross 9 m above it.
+- Houses, industries and headquarters stay away from platforms (`PavedIn`).
+- Vehicles belong in `World::Step`, between `stations->Step` and `TellTowns`.
+- `GoalRule` is for the host only.
 
 ## For trains and other vehicles (game thread)
 

@@ -138,7 +138,8 @@ void Stations::Travel(Station &s, Economy &economy)
 		s.waiting.Add(std::move(p));
 	};
 	constexpr int64_t ONE = 1000ll * 1000 * 1000 * MONTH_TICKS / WORK_TICKS;
-	for (Cargo kind : {Cargo::People, Cargo::Mail}) {
+	const auto right = this->rights.find(s.town);
+	if (right == this->rights.end() || right->second == s.company) for (Cargo kind : {Cargo::People, Cargo::Mail}) {
 		auto r = s.rated.find(kind);
 		if (r == s.rated.end()) continue;
 		r->second.part += int64_t(s.homes) * (kind == Cargo::People ? TRIPS : LETTERS) * r->second.rating * economy.Activity();

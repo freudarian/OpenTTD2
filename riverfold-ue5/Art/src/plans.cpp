@@ -1,0 +1,215 @@
+#include "rvart/street.h"
+#include <algorithm>
+
+namespace rv::art {
+
+using Kind = Slot::Kind;
+using Roof = Volume::Roof;
+
+V3 OpeningSize(Kind kind)
+{
+	switch (kind) {
+		case Kind::Window: return {0, 1.0, 1.4};
+		case Kind::Attic: return {0, .7, .8};
+		case Kind::ShopWindow: return {0, 2.5, 2.0};
+		case Kind::Door: return {0, 1.1, 2.25};
+		default: return {};
+	}
+}
+
+V3 Plan::Low() const
+{
+	V3 v{1e9, 1e9, 1e9};
+	for (const Volume &q : this->volumes) v = {std::min(v.x, q.x0), std::min(v.y, q.y0), std::min(v.z, q.z0)};
+	return v;
+}
+
+V3 Plan::High() const
+{
+	V3 v{-1e9, -1e9, -1e9};
+	for (const Volume &q : this->volumes) v = {std::max(v.x, q.x1), std::max(v.y, q.y1), std::max(v.z, q.z1)};
+	return v;
+}
+
+namespace {
+
+/** Adds openings to one side of a volume. `along` counts from the middle of that side, counterclockwise around the house seen from above. */
+void Openings(Plan &plan, int volume, int side, int floor, Kind kind, double z, std::initializer_list<double> along)
+{
+	const Volume &v = plan.volumes[volume];
+	const V3 mid{(v.x0 + v.x1) / 2, (v.y0 + v.y1) / 2, 0};
+	for (double s : along) {
+		Slot slot{kind, {}, side * Pi / 2, floor, volume, side};
+		switch (side) {
+			case 0: slot.at = {v.x1, mid.y + s, z}; break;
+			case 1: slot.at = {mid.x - s, v.y1, z}; break;
+			case 2: slot.at = {v.x0, mid.y - s, z}; break;
+			default: slot.at = {mid.x + s, v.y0, z}; break;
+		}
+		plan.slots.push_back(slot);
+	}
+}
+
+/** On a roof, at a height above the walls. */
+void OnRoof(Plan &plan, int volume, Kind kind, V3 at, double yaw) { plan.slots.push_back({kind, at, yaw, 9, volume, 0}); }
+
+std::vector<Plan> MakePlans()
+{
+	std::vector<Plan> all(BODIES);
+	{
+		Plan &p = all[static_cast<int>(Body::Gable)];
+		p.volumes = {{-4.2, 4.0, -3.0, 3.0, 0, 2.95}, {-4.2, 4.4, -3.0, 3.0, 2.95, 5.6, Roof::AlongX, 1.22}};
+		Openings(p, 0, 0, 0, Kind::Door, .12, {-1.75});
+		Openings(p, 0, 0, 0, Kind::Window, 1.0, {.15, 1.75});
+		Openings(p, 1, 0, 1, Kind::Window, 3.75, {-1.75, 0, 1.75});
+		Openings(p, 1, 0, 2, Kind::Attic, 6.6, {0});
+		for (int side : {1, 3}) {
+			Openings(p, 0, side, 0, Kind::Window, 1.0, {-2.1, 1.6});
+			Openings(p, 1, side, 1, Kind::Window, 3.75, {-2.3, 0, 2.3});
+		}
+		Openings(p, 0, 2, 0, Kind::Window, 1.0, {-1.5, 1.5});
+		Openings(p, 1, 2, 1, Kind::Window, 3.75, {-1.5, 1.5});
+		OnRoof(p, 1, Kind::Chimney, {-1.6, .75, 5.6 + 2.25 * 1.22}, 0);
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::Cottage)];
+		p.volumes = {{-3.3, 3.3, -4.9, 4.9, 0, 2.85, Roof::AlongY, 1.12}};
+		Openings(p, 0, 0, 0, Kind::Door, .12, {0});
+		Openings(p, 0, 0, 0, Kind::Window, 1.0, {-3.55, -1.9, 1.9, 3.55});
+		Openings(p, 0, 2, 0, Kind::Window, 1.0, {-3.0, 0, 3.0});
+		for (int side : {1, 3}) {
+			Openings(p, 0, side, 0, Kind::Window, 1.0, {-1.5, 1.5});
+			Openings(p, 0, side, 1, Kind::Window, 3.55, {0});
+		}
+		for (double y : {-2.7, 2.7}) OnRoof(p, 0, Kind::Dormer, {2.55, y, 2.85 + .75 * 1.12}, 0);
+		OnRoof(p, 0, Kind::Chimney, {-.7, -3.9, 2.85 + 2.6 * 1.12}, 0);
+		OnRoof(p, 0, Kind::Chimney, {-.7, 3.9, 2.85 + 2.6 * 1.12}, 0);
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::Merchant)];
+		p.volumes = {{-4.4, 4.4, -3.2, 3.2, 0, 8.5, Roof::AlongX, 1.2, true}};
+		Openings(p, 0, 0, 0, Kind::Door, .12, {-1.9});
+		Openings(p, 0, 0, 0, Kind::Window, 1.05, {.1, 1.8});
+		Openings(p, 0, 0, 1, Kind::Window, 4.0, {-1.8, 0, 1.8});
+		Openings(p, 0, 0, 2, Kind::Window, 6.6, {-1.8, 0, 1.8});
+		Openings(p, 0, 0, 3, Kind::Attic, 9.5, {0});
+		for (int side : {1, 3}) for (int floor = 0; floor < 3; floor++) Openings(p, 0, side, floor, Kind::Window, floor == 0 ? 1.05 : floor == 1 ? 4.0 : 6.6, {-2.4, 0, 2.4});
+		for (int floor = 0; floor < 3; floor++) Openings(p, 0, 2, floor, Kind::Window, floor == 0 ? 1.05 : floor == 1 ? 4.0 : 6.6, {-1.6, 1.6});
+		OnRoof(p, 0, Kind::Chimney, {.6, 1.5, 8.5 + 1.7 * 1.2}, 0);
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::Shop)];
+		p.volumes = {{-4.1, 4.1, -4.3, 4.3, 0, 6.15, Roof::Hipped, .95}};
+		Openings(p, 0, 0, 0, Kind::Door, .12, {0});
+		Openings(p, 0, 0, 0, Kind::ShopWindow, .65, {-2.35, 2.35});
+		Openings(p, 0, 0, 1, Kind::Window, 4.1, {-3.0, 0, 3.0});
+		Openings(p, 0, 2, 0, Kind::Window, 1.0, {-2.5, 2.5});
+		Openings(p, 0, 2, 1, Kind::Window, 4.1, {-2.5, 0, 2.5});
+		for (int side : {1, 3}) {
+			Openings(p, 0, side, 0, Kind::Window, 1.0, {-2.2, 1.4});
+			Openings(p, 0, side, 1, Kind::Window, 4.1, {-2.5, 0, 2.5});
+		}
+		OnRoof(p, 0, Kind::Dormer, {3.2, 0, 6.15 + .9 * .95}, 0);
+		OnRoof(p, 0, Kind::Chimney, {-1.5, -2.2, 6.15 + 2.0 * .95}, 0);
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::Corner)];
+		p.volumes = {{-4.5, 1.3, -4.7, 4.7, 0, 5.5, Roof::AlongY, 1.1}, {-1.4, 4.3, .5, 4.7, 0, 5.2, Roof::AlongX, 1.2, false, 2.7}};
+		Openings(p, 0, 0, 0, Kind::Door, .12, {-.75});
+		Openings(p, 0, 0, 0, Kind::Window, 1.0, {-3.1});
+		Openings(p, 0, 0, 1, Kind::Window, 3.75, {-3.2, -.95});
+		Openings(p, 1, 0, 0, Kind::Window, 1.0, {-1.0, 1.0});
+		Openings(p, 1, 0, 1, Kind::Window, 3.55, {-1.0, 1.0});
+		Openings(p, 1, 0, 2, Kind::Attic, 5.75, {0});
+		Openings(p, 1, 3, 1, Kind::Window, 3.55, {1.35});
+		Openings(p, 1, 3, 0, Kind::Window, 1.0, {1.35});
+		Openings(p, 0, 2, 0, Kind::Window, 1.0, {-3.0, 0, 3.0});
+		Openings(p, 0, 2, 1, Kind::Window, 3.75, {-3.0, 0, 3.0});
+		Openings(p, 0, 3, 0, Kind::Window, 1.0, {-1.4, 1.4});
+		Openings(p, 0, 3, 1, Kind::Window, 3.75, {-1.4, 1.4});
+		Openings(p, 0, 1, 0, Kind::Window, 1.0, {1.6});
+		Openings(p, 0, 1, 1, Kind::Window, 3.75, {1.6});
+		Openings(p, 1, 1, 0, Kind::Window, 1.0, {-1.3});
+		OnRoof(p, 0, Kind::Chimney, {-2.3, -3.7, 5.5 + 2.2 * 1.1}, 0);
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::Station)];
+		p.volumes = {{-4, 4, -5, 5, 0, 6.3, Roof::Hipped, .85}, {-3, 3, 4, 11.5, 0, 3.5, Roof::AlongY, .85, false, 1, 0}, {-3, 3, -11.5, -4, 0, 3.5, Roof::AlongY, .85, false, 0, 1}};
+		for (int side : {0, 2}) { // The street, and the platform.
+			Openings(p, 0, side, 0, Kind::Door, .12, {0});
+			Openings(p, 0, side, 0, Kind::Window, 1.0, {-3.5, -1.8, 1.8, 3.5});
+			Openings(p, 0, side, 1, Kind::Window, 4.2, {-3.4, -1.75, 1.75, 3.4});
+			const double k = side == 0 ? 1 : -1;
+			Openings(p, 1, side, 0, Kind::Window, 1.0, {k * -1.2, k * .75, k * 2.7});
+			Openings(p, 2, side, 0, Kind::Window, 1.0, {k * 1.2, k * -.75, k * -2.7});
+		}
+		for (int v : {1, 2}) {
+			Openings(p, v, v == 1 ? 1 : 3, 0, Kind::Window, 1.0, {-1.4, 1.4});
+			Openings(p, v, v == 1 ? 1 : 3, 1, Kind::Attic, 3.75, {0});
+		}
+		OnRoof(p, 0, Kind::Chimney, {-1.2, -2.6, 6.3 + 2.4 * .85}, 0);
+		OnRoof(p, 0, Kind::Chimney, {-1.2, 2.6, 6.3 + 2.4 * .85}, 0);
+	}
+	return all;
+}
+
+} // namespace
+
+Piece PieceAt(int i)
+{
+	static const char *const BODY[] = {"Gable", "Cottage", "Merchant", "Shop", "Corner", "Station"}, *const FINISH[] = {"Plaster", "Brick", "Timber", "Boards"}, *const COVER[] = {"Pantile", "Slate"};
+	static const char *const OTHER[] = {
+		"Window_Casement", "Window_Sash", "Window_Leaded", "Window_Tall", "Window_Attic", "Window_Shop", "Window_Blind", "Door_Panels", "Door_Planks", "Door_Glass", "Door_Half", "Shutters", "FlowerBox", "Dormer", "Oriel", "Hood", "Porch", "WallLamp", "Awning",
+		"Sign_Baker", "Sign_Cafe", "Sign_Florist", "Sign_Books", "Chimney_Two", "Chimney_Wide", "Chimney_One", "Vane", "Step", "Ivy", "Pickets", "Gate", "Hedge", "Bush", "Flowers", "Bench", "Barrel", "Pots", "Logs", "Crates", "Bicycle", "Laundry", "StreetLamp", "Tree_Oak", "Tree_Birch", "Tree_Spruce", "Tree_Pine", "Tree_Poplar", "Tree_Willow", "Tree_Apple", "Plant_Hazel", "Plant_Gorse", "Plant_Fern", "Plant_Reeds", "Plant_Grass", "Plant_Meadow", "Rock_Boulder", "Rock_Group", "Rock_Ledge", "Stump",
+		"Platform_Edge", "Canopy", "Canopy_End", "Canopy_Posts", "CanopySlim", "CanopySlim_End", "CanopySlim_Posts", "Platform_Lamp", "Clock", "Clock_Hour", "Clock_Minute", "Clock_Wall", "NameBoard", "NameSign", "Timetable", "Platform_Bench", "Tub", "Luggage", "Bin", "Stairs", "Footbridge",
+		"Tree_Beech", "Tree_Palm", "Tree_Acacia", "Tree_Cactus", "Tree_Jungle", "Tree_Lolly", "Tree_Cone", "Tree_Spruce_Snow", "Tree_Pine_Snow", "Tree_Birch_Snow", "Tree_Willow_Snow", "Plant_Hazel_Snow", "Tree_Bare", "Tree_Bare_Spruce",
+	};
+	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
+	if (i < piece::ROOFS) return {std::string("Wall_") + BODY[i / FINISHES] + "_" + FINISH[i % FINISHES]};
+	if (i < piece::FEET) return {std::string("Roof_") + BODY[(i - piece::ROOFS) / COVERS] + "_" + COVER[(i - piece::ROOFS) % COVERS]};
+	if (i < piece::WINDOW) return {std::string("Foot_") + BODY[i - piece::FEET]};
+	const bool leaves = i == piece::IVY || i == piece::HEDGE || i == piece::BUSH || i == piece::FLOWERS || i == piece::FLOWER_BOX || i == piece::POTS || (i >= piece::OAK && i < piece::BOULDER) || i == piece::TUB || (i >= piece::BEECH && i < piece::BARE && i != piece::CACTUS && i != piece::LOLLY && i != piece::CONE);
+	return {OTHER[i - piece::WINDOW], leaves};
+}
+
+int TreePiece(Wild kind, bool snow, bool dying, uint32_t pick)
+{
+	switch (kind) {
+		case Wild::Bush: return snow ? piece::HAZEL_SNOW : pick % 4 == 0 ? piece::GORSE : piece::HAZEL;
+		case Wild::Cactus: return piece::CACTUS;
+		case Wild::Lolly: return piece::LOLLY;
+		case Wild::Cone: return piece::CONE;
+		case Wild::Pine: case Wild::Spruce:
+			if (dying) return piece::BARE_SPRUCE;
+			return kind == Wild::Pine ? (snow ? piece::PINE_SNOW : piece::PINE) : snow ? piece::SPRUCE_SNOW : piece::SPRUCE;
+		default: break;
+	}
+	/* A palm keeps its leaves until it falls. */
+	if (dying && kind != Wild::Palm) return piece::BARE;
+	switch (kind) {
+		case Wild::Tall: return piece::BEECH;
+		case Wild::Willow: return snow ? piece::WILLOW_SNOW : piece::WILLOW;
+		case Wild::Birch: return snow ? piece::BIRCH_SNOW : piece::BIRCH;
+		case Wild::Palm: return piece::PALM;
+		case Wild::Acacia: return piece::ACACIA;
+		case Wild::Jungle: return piece::JUNGLE;
+		default: return piece::OAK;
+	}
+}
+
+int DetailOf(int i)
+{
+	if (i < piece::WINDOW) return 0;
+	if (i == piece::DORMER || (i >= piece::CHIMNEY && i < piece::VANE) || (i >= piece::OAK && i < piece::HAZEL)) return 1;
+	if ((i >= piece::CANOPY && i <= piece::CANOPY_SLIM_POSTS) || i == piece::STAIRS || i == piece::FOOTBRIDGE || i >= piece::BEECH) return 1;
+	if (i < piece::PICKETS || i == piece::HEDGE || i == piece::STREET_LAMP || i == piece::HAZEL || i == piece::GORSE || (i >= piece::BOULDER && i < piece::STUMP) || i == piece::EDGE || i == piece::PLATFORM_LAMP) return 2;
+	return 3;
+}
+
+const Plan &PlanOf(Body body)
+{
+	static const std::vector<Plan> plans = MakePlans();
+	return plans[static_cast<int>(body)];
+}
+
+} // namespace rv::art

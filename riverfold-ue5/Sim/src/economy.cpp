@@ -620,6 +620,7 @@ Paid Economy::Deliver(const Drop &drop, Packet &packet)
 		}
 		Packet part = Split(packet, room);
 		this->delivered[int(part.kind)] += part.amount;
+		if (to.type == Party::Type::Town) paid.town += part.amount;
 		if (to.type == Party::Type::Industry) {
 			Industry &i = this->industries.at(to.id);
 			int s = SlotsOf(i.kind).In(part.kind);

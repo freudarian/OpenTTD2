@@ -1,0 +1,44 @@
+// Riverfold: writes the pieces and the sample street to a file, to look at them without the engine.
+#include "rvart/station.h"
+#include <cstdio>
+#include <cstdlib>
+#include <set>
+
+using namespace rv::art;
+
+static void Put(FILE *f, std::initializer_list<double> all) { for (double v : all) { const float x = static_cast<float>(v); std::fwrite(&x, 4, 1, f); } }
+static void Number(FILE *f, int v) { std::fwrite(&v, 4, 1, f); }
+
+int main(int argc, char **argv)
+{
+	const char *path = argc > 1 ? argv[1] : "street.bin";
+	const int houses = argc > 2 ? std::atoi(argv[2]) : 5;
+	const uint64_t seed = argc > 3 ? std::strtoull(argv[3], nullptr, 10) : 7;
+	/* 0 houses gives a bit of wild land, -1 a station and -2 all trees. */
+	Shape body;
+	std::vector<Placement> street = houses > 0 ? SampleStreet(houses, seed) : houses == 0 ? SampleWoods(seed) : houses == -2 ? SampleTrees() : SampleStation(body);
+	if (houses == -1) street.push_back({piece::COUNT, {}, 1, {1, 1, 1}});
+	std::set<int> used;
+	for (const Placement &p : street) used.insert(p.piece);
+	FILE *f = std::fopen(path, "wb");
+	if (f == nullptr) return 1;
+	Number(f, static_cast<int>(used.size()));
+	for (int i : used) {
+		const Shape s = i == piece::COUNT ? body : MakePiece(i);
+		Number(f, i);
+		Number(f, static_cast<int>(s.triangles.size()));
+		for (const Triangle &t : s.triangles) {
+			for (int k = 0; k < 3; k++) Put(f, {t.p[k].x, t.p[k].y, t.p[k].z, t.n[k].x, t.n[k].y, t.n[k].z});
+			Put(f, {t.paint.rgb.x, t.paint.rgb.y, t.paint.rgb.z, t.paint.rough, static_cast<double>(t.paint.surface), t.paint.tinted ? 1.0 : 0.0});
+		}
+	}
+	Number(f, static_cast<int>(street.size()));
+	for (const Placement &p : street) {
+		Number(f, p.piece);
+		for (V3 v : {p.frame.o, p.frame.x * p.scale, p.frame.y * p.scale, p.frame.z * p.scale, p.tint}) Put(f, {v.x, v.y, v.z});
+	}
+	for (int i = 0; i <= 160; i++) for (int k = 0; k <= 160; k++) Put(f, {houses == -1 ? 0 : SampleGround(-60 + i * .75, -30 + k * .75)});
+	Number(f, houses != -1); // Whether there is a street.
+	std::fclose(f);
+	return 0;
+}

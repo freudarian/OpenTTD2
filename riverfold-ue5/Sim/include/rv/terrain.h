@@ -41,6 +41,9 @@ struct Corridor {
 	bool old = false;       ///< It is already there: land that is closest to it stays as it is.
 };
 
+/** Flat ground below a building. */
+struct Pad { Vec2 p; double turn, half_width, half_depth, z; }; ///< The width lies across the direction of turn.
+
 /** Runs work(0) to work(count - 1), possibly at the same time. */
 using Parallel = std::function<void(int count, const std::function<void(int)> &work)>;
 
@@ -72,12 +75,15 @@ public:
 
 	/** Fits the land to roads and tracks. Ground below other roads and tracks stays as it is. */
 	void Shape(const std::vector<Corridor> &corridors, const Parallel &parallel, std::vector<LandChange> &log);
+	/** Makes the ground below buildings flat, with a short bank. Ground below roads stays. @param only_keep Changes no heights, only where brushes may work. */
+	void Level(const std::vector<Pad> &pads, bool only_keep, const Parallel &parallel, std::vector<LandChange> &log);
 	/** Takes away land that would come through these triangles. */
 	void Clear(const std::vector<Triangle> &triangles, double below, std::vector<LandChange> &log);
 	/** Works out again where brushes may work, after something is gone. Give everything that is near. */
 	void Release(const std::vector<int> &tiles, const std::vector<Corridor> &corridors, std::vector<LandChange> &log);
 	bool Restore(const std::vector<LandChange> &changes, std::vector<int> &tiles); ///< Undoes changes, unless the land changed again after them.
 	uint64_t Digest() const;
+	bool Prepare(int tile); ///< Works out the heights of a tile that nobody changed yet. Then changing it takes less time. False: that was done before.
 	static std::vector<int> TilesAround(const Corridor &corridor);
 
 	void SetTown(Vec2 centre, double radius) { this->town = centre; this->town_radius = radius; }

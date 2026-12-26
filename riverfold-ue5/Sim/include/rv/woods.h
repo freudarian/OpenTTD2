@@ -48,7 +48,7 @@ public:
 	int CountAlong(const std::vector<Vec2> &line, double reach) const;
 	int ClearAlong(const std::vector<Vec2> &line, double reach);
 
-	void NextMonth(const Free &free);
+	void NextMonth(const Free &free, int part = 0, int parts = 1); ///< The month begins with part 0. The other parts can come in later steps.
 	size_t Patches() const { return this->patches.size(); }
 	uint64_t Digest() const;
 

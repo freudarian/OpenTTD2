@@ -88,6 +88,61 @@ static bool OnSlab(const Slab &s, Vec2 p, double room)
 }
 bool OnPlatform(const Layout &layout, Vec2 p, double room) { for (auto &[id, s] : layout.slabs) if (OnSlab(s, p, room)) return true; return false; }
 
+bool Surroundings::OnStation(Vec3 p, double room) const
+{
+	if (this->layout) for (auto &[id, s] : this->layout->slabs) if (p.z < s.z + 9 && OnSlab(s, p.XY(), room)) return true;
+	return false;
+}
+
+std::vector<Paved> PavedIn(const Layout &layout, Vec2 low, Vec2 high)
+{
+	std::vector<Paved> out;
+	auto add = [&](Vec2 p, double radius) { if (p.x > low.x - radius && p.y > low.y - radius && p.x < high.x + radius && p.y < high.y + radius) out.push_back({p, radius}); };
+	constexpr double FAR = PLATFORM_MOST + 30;
+	for (auto &[id, s] : layout.slabs) {
+		Vec2 a = s.line.front();
+		if (a.x < low.x - FAR || a.y < low.y - FAR || a.x > high.x + FAR || a.y > high.y + FAR) continue;
+		for (Vec2 p : s.line) add(p, s.width / 2 + 0.3);
+		if (s.hall >= 0) for (int i = -1; i <= 1; i++) add(s.HallAt().XY() + s.HallFront().Left() * (i * 7.5), 6);
+	}
+	return out;
+}
+
+uint32_t PartAt(const Layout &layout, Vec2 p, double room)
+{
+	uint32_t found = 0;
+	double best = room;
+	for (auto &[id, s] : layout.slabs) if (double d = Far(s.line, p) - s.width / 2; d < best) { best = d; found = id; }
+	for (auto &[id, b] : layout.berths) if (double d = b.Distance(p) - 3; b.kind != StopKind::Rail && d < best) { best = d; found = id; }
+	return found;
+}
+
+LayoutPtr LayoutWithout(const LayoutPtr &now, const Layout &before, const Layout &after)
+{
+	auto out = std::make_shared<Layout>(*now);
+	bool possible = true;
+	auto back = [&](auto &list, const auto &old, const auto &made, auto same) {
+		for (auto &[id, x] : made) if (!old.contains(id)) list.erase(id);
+		for (auto &[id, x] : old) {
+			auto m = made.find(id);
+			if (m != made.end() && same(m->second, x)) continue;
+			if (auto n = list.find(id); m != made.end() && (n == list.end() || !same(n->second, m->second))) possible = false;
+			list.insert_or_assign(id, x);
+		}
+	};
+	back(out->berths, before.berths, after.berths, [](const Berth &a, const Berth &b) { return a.edge == b.edge && a.from == b.from && a.to == b.to && a.station == b.station; });
+	back(out->slabs, before.slabs, after.slabs, [](const Slab &a, const Slab &b) { return a.left == b.left && a.right == b.right && a.hall == b.hall && a.stairs == b.stairs && a.station == b.station; });
+	/* A station stays as long as it has a part, also when that part came later. */
+	for (auto &[id, company] : before.owners) if (!after.owners.contains(id)) out->owners.insert_or_assign(id, company);
+	for (auto &[id, company] : after.owners) if (!before.owners.contains(id)) {
+		bool left = false;
+		for (auto &[n, b] : out->berths) left |= b.station == id;
+		if (!left) out->owners.erase(id);
+	}
+	for (auto &[id, b] : out->berths) possible &= out->owners.contains(b.station);
+	return possible ? out : nullptr;
+}
+
 LayoutPtr FollowSplit(const LayoutPtr &layout, const Network &before, const Network &after, const std::map<uint32_t, std::vector<uint32_t>> &split)
 {
 	std::shared_ptr<Layout> now;
@@ -225,7 +280,7 @@ struct Builder {
 			return false;
 		};
 		for (const House &h : this->place.houses) if (touches(h.p.XY(), h.kind == 3 ? 7.5 : 6)) return this->Fail(h.p.XY(), "A house is in the way. Choose another place, or remove the house first.");
-		if (this->around) for (const Ground &g : this->ground) if (const char *what = this->around->InTheWay(g.p, 2)) return this->Fail(g.p, std::string(what) + " is in the way. Choose another place.");
+		if (this->around) for (const Ground &g : this->ground) if (const char *what = this->around->InTheWay({g.p.x, g.p.y, g.height}, 2)) return this->Fail(g.p, std::string(what) + " is in the way. Choose another place.");
 		for (auto &[id, s] : this->old.slabs) for (const Ground &g : this->ground) if (OnSlab(s, g.p, 1)) return this->Fail(g.p, "Another platform is in the way.");
 		for (uint32_t id : this->place.net.Near(x0 - 12, y0 - 12, x1 + 12, y1 + 12)) {
 			if (std::find(mine.begin(), mine.end(), id) != mine.end()) continue;
@@ -321,6 +376,7 @@ struct Builder {
 		Hit h = net.Nearest(a, 14, Kind::Road);
 		if (h.edge == 0) return this->Fail(a, "Put a stop on a road.");
 		const Edge &e = *net.GetEdge(h.edge);
+		if (e.owner && e.owner != this->company) return this->Fail(a, "This road belongs to another company.");
 		double lo = std::max(e.cut_a, 2.0) + 3 + STOP_LENGTH / 2, hi = e.Length() - std::max(e.cut_b, 2.0) - 3 - STOP_LENGTH / 2;
 		if (lo > hi) return this->Fail(a, "This piece of road is too short for a stop.");
 		double s = std::clamp(h.s, lo, hi), from = s - STOP_LENGTH / 2, to = s + STOP_LENGTH / 2;
@@ -367,6 +423,7 @@ struct Builder {
 		Path path;
 		if (snap.type == Snap::AtNode && net.GetNode(snap.id)->edges.size() == 1) {
 			const Edge &e = *net.GetEdge(net.GetNode(snap.id)->edges[0]);
+			if (e.owner && e.owner != this->company) return this->Fail(a, "This track belongs to another company.");
 			Vec2 way = e.Away(snap.id) * -1;
 			a = snap.p.XY();
 			double ahead = (b - a).Dot(way);
@@ -429,7 +486,7 @@ struct Builder {
 			Vec2 p = line.At(0), q = line.At(line.length);
 			uint32_t from = i == 0 && snap.type ? snap.id : this->plan.after->AddNode({p.x, p.y, z}), to = this->plan.after->AddNode({q.x, q.y, z});
 			int count = std::max(3, int(std::ceil(line.length / 2)) + 1);
-			uint32_t id = this->plan.after->AddEdge(Kind::Track, from, to, line, std::vector<double>(count, z), std::vector<uint8_t>(count, 0));
+			uint32_t id = this->plan.after->AddEdge(Kind::Track, from, to, line, std::vector<double>(count, z), std::vector<uint8_t>(count, 0), this->company);
 			this->plan.fresh.push_back(id);
 			this->plan.cost += std::llround(line.length) * rules.price;
 			berths.push_back(this->AddBerth(StopKind::Rail, id, line, 0, line.length, 0));
@@ -458,6 +515,7 @@ struct Builder {
 		if (ha.edge == 0) return this->Fail(a, "Begin beside a track.");
 		if (hb.edge != ha.edge) return this->Fail(b, "Stay beside one track, without switches.");
 		const Edge &e = *net.GetEdge(ha.edge);
+		if (e.owner && e.owner != this->company) return this->Fail(a, "This track belongs to another company.");
 		double from = std::min(ha.s, hb.s), to = std::max(ha.s, hb.s);
 		Vec2 middle = e.path.At((from + to) / 2);
 		this->plan.length = to - from;
@@ -566,11 +624,11 @@ StationPlan PlanRemoval(const LayoutPtr &layout, uint8_t company, Vec2 p, int64_
 {
 	StationPlan plan;
 	plan.where = {p.x, p.y, 0};
-	const Slab *slab = nullptr;
-	const Berth *stop = nullptr;
-	double best = 3;
-	for (auto &[id, s] : layout->slabs) if (double d = Far(s.line, p) - s.width / 2; d < best) { best = d; slab = &s; }
-	for (auto &[id, b] : layout->berths) if (double d = b.Distance(p) - 3; b.kind != StopKind::Rail && d < best) { best = d; stop = &b; slab = nullptr; }
+	const uint32_t part = PartAt(*layout, p, 3);
+	const auto on_slab = layout->slabs.find(part);
+	const auto on_stop = layout->berths.find(part);
+	const Slab *slab = on_slab == layout->slabs.end() ? nullptr : &on_slab->second;
+	const Berth *stop = slab || on_stop == layout->berths.end() ? nullptr : &on_stop->second;
 	if (!slab && !stop) { plan.problem = "There is no platform or stop here."; return plan; }
 	plan.station = slab ? slab->station : stop->station;
 	if (layout->owners.at(plan.station) != company) { plan.problem = "This belongs to another company."; return plan; }

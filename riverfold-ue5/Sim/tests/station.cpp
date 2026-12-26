@@ -328,7 +328,7 @@ static void TestMap()
 		wet += p.problem.find("water") != std::string::npos;
 		if (!p.ok) continue;
 		good++; trees += p.trees;
-		for (auto &[id, s] : p.layout->slabs) for (double at = 0; at < s.Length(); at += 10) { Vec2 q = s.At(at).XY(); free &= !around->InTheWay(q, 1); double h = place.Height(q); dry &= !place.Wet(q) && s.z > h - 8 && h > 0.5; }
+		for (auto &[id, s] : p.layout->slabs) for (double at = 0; at < s.Length(); at += 10) { Vec2 q = s.At(at).XY(); free &= !around->InTheWay({q.x, q.y, place.Height(q)}, 1); double h = place.Height(q); dry &= !place.Wet(q) && s.z > h - 8 && h > 0.5; }
 	}
 	Check(good > 100 && free && dry, "on a new map stations fit between industries and rivers", good);
 	Check(blocked > 5 && wet > 5 && trees > 50, "industries and water are in the way, trees go", trees);
@@ -780,7 +780,7 @@ static void TestSame()
 		if (p.ok) h(std::as_const(*p.layout));
 	}
 	std::printf("      digest 0x%016llx\n", (unsigned long long)h.hash);
-	constexpr uint64_t EXPECTED = 0xda8744984afb378e;
+	constexpr uint64_t EXPECTED = 0x95b1fc18e0980307;
 	Check(h.hash == EXPECTED, "the same as on every other computer");
 }
 

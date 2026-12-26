@@ -90,7 +90,7 @@ constexpr double STATION_SPREAD = 900;    ///< Largest distance between two part
 constexpr double REACH_RAIL = 420, REACH_BUS = 170, REACH_TRUCK = 200; ///< Walking distance: five minutes to a train, two to a bus.
 constexpr int64_t PLATFORM_PRICE = 45000; ///< For each square metre: 100 m of 4 m wide costs 180,000.
 constexpr int64_t STOP_PRICE = 4000000;   ///< 40,000 for one side of a street.
-constexpr int64_t STATION_EARTH = 1200;   ///< For each cubic metre, as for tracks.
+constexpr int64_t STATION_EARTH = 1200;   ///< For each cubic metre, as for tracks: EARTH_PRICE.
 
 /* Ratings, in thousandths. Together 1,000 without a statue. */
 constexpr int RATE_BASE = 200;
