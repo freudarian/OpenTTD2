@@ -157,7 +157,7 @@ CommandResult World::Run(const PlantTrees &command, CompanyID company)
 	constexpr double TILE = scale::METRES_PER_TILE;
 	constexpr size_t MOST = 4;
 	const Climate climate = this->land->Settings() != nullptr ? this->land->Settings()->climate : Climate::Temperate;
-	if (command.kind != 255 && command.kind >= TREE_KINDS) return {"This kind of tree is not possible."};
+	if (command.kind != 255 && command.kind >= LAND_TREE_KINDS) return {"This kind of tree is not possible."};
 	const double sides[] = {command.from.x, command.from.z, command.to.x, command.to.z};
 	if (std::any_of(std::begin(sides), std::end(sides), [&](double v) { return !(v >= 0 && v <= std::max(this->terrain.SizeX(), this->terrain.SizeZ())); })) return {"This is outside the map."};
 	const int x0 = static_cast<int>(std::min(command.from.x, command.to.x) / TILE), x1 = static_cast<int>(std::max(command.from.x, command.to.x) / TILE);

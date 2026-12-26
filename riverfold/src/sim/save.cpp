@@ -605,7 +605,7 @@ struct SaveAccess {
 				io(p.age);
 				if constexpr (std::is_same_v<Tio, Reader>) {
 					const Vec2 at = p.tree.pos;
-					if (id / 256 >= w.locks.size() || !(at.x >= 0 && at.z >= 0 && at.x <= w.terrain.SizeX() && at.z <= w.terrain.SizeZ()) || !(p.tree.size > 0 && p.tree.size < 2) || p.tree.kind >= TREE_KINDS || p.age > PlantedTree::GROWN || id % 256 < w.terrain.GetBlock(id / 256)->trees.size()) return io.Fail();
+					if (id / 256 >= w.locks.size() || !(at.x >= 0 && at.z >= 0 && at.x <= w.terrain.SizeX() && at.z <= w.terrain.SizeZ()) || !(p.tree.size > 0 && p.tree.size < 2) || p.tree.kind >= LAND_TREE_KINDS || p.age > PlantedTree::GROWN || id % 256 < w.terrain.GetBlock(id / 256)->trees.size()) return io.Fail();
 					w.planted.emplace(id, p);
 				}
 			}
