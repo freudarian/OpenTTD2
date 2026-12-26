@@ -1,0 +1,63 @@
+// Riverfold: colours and helpers that the makers of pieces share. Not for the game itself.
+#pragma once
+#include "rvart/street.h"
+#include <algorithm>
+
+namespace rv::art {
+
+namespace colour {
+	inline const Paint Cream = Made(Surface::Plaster, 0xFBF6EA, .9, true), Mortar = Made(Surface::Plaster, 0xD9CBB4, .95), Limestone = Made(Surface::Stone, 0xE9DCC3, .88), Rubble = Made(Surface::Stone, 0xBCAF9B, .92);
+	inline const Paint RedBrick = Made(Surface::Brick, 0xC4694A, .9), PaleBrick = Made(Surface::Brick, 0xE3B27A, .9), Oak = Made(Surface::Wood, 0x7A5236, .8), Pine = Made(Surface::Wood, 0xC08D58, .8), DarkOak = Made(Surface::Wood, 0x4E3627, .8);
+	inline const Paint Clay = Made(Surface::Tile, 0xCF6240, .78), Slate = Made(Surface::Tile, 0x5E7186, .62), White = Made(Surface::Plain, 0xF6F1E4, .55), Joinery = Made(Surface::Plain, 0xFFFFFF, .5, true);
+	inline const Paint Iron = Made(Surface::Metal, 0x30353B, .5), Zinc = Made(Surface::Metal, 0x8C979F, .42), Brass = Made(Surface::Metal, 0xE0AC45, .3), Glass = Made(Surface::Glass, 0x2C4452, .08), Light = Made(Surface::Lamp, 0xFFE2A6, .4);
+	inline const Paint Green = Made(Surface::Leaf, 0x5E8F35, .75), DeepGreen = Made(Surface::Leaf, 0x3F6F33, .78), Soil = Made(Surface::Plain, 0x5A4030, .95), Bark = Made(Surface::Wood, 0x80654C, .95);
+}
+
+inline Paint Vary(Paint p, Random &r, double size)
+{
+	const double all = 1 + r.Around(size), warm = r.Around(size * .35);
+	p.rgb = {p.rgb.x * all * (1 + warm), p.rgb.y * all, p.rgb.z * all * (1 - warm)};
+	return p;
+}
+
+/** Something that changes how a shape is placed, until the end of the block. */
+class Placed {
+public:
+	Placed(Shape &shape, const Frame &frame) : shape(shape), before(shape.at) { shape.at = frame; }
+	~Placed() { this->shape.at = this->before; }
+	Placed(const Placed &) = delete;
+	Placed &operator=(const Placed &) = delete;
+private:
+	Shape &shape;
+	Frame before;
+};
+
+void Leaf(Shape &s, V3 at, V3 way, V3 up, double length, double width, const Paint &paint); ///< Folded along its middle.
+void Bloom(Shape &s, V3 at, V3 way, double size, const Paint &petals);
+
+void MakeWalls(Shape &s, Body body, Finish finish);
+void MakeRoof(Shape &s, Body body, Cover cover);
+void MakeFoot(Shape &s, Body body);
+/** Tiles over a flat part of a roof. a and b are the ends of its lower edge, from left to right seen from outside, and c and d those above b and a. */
+void TilePlane(Shape &s, V3 a, V3 b, V3 c, V3 d, Cover cover, Random &r);
+void RidgeTiles(Shape &s, V3 a, V3 b, Cover cover, Random &r);
+
+void MakeFitting(Shape &s, int index); ///< Windows, doors and all else on a house.
+void MakeGarden(Shape &s, int index);
+void MakeTree(Shape &s, int index);
+void MakeNature(Shape &s, int index); ///< Wild plants and rocks.
+
+struct Lobe { V3 c, r; }; ///< Round part of a crown.
+struct Leafage {
+	Paint shade, leaf, sun;
+	double low, high;            ///< Heights between which the colour goes from leaf to sun.
+	double length = .20, width = .13; ///< Of a leaf.
+	double spacing = .42;        ///< Between twigs.
+	int count = 27;              ///< Leaves on a twig.
+};
+/** Bent branch. */
+void Branch(Shape &s, V3 a, V3 b, double r0, double r1, double bend, int sides, const Paint &p, Random &r);
+/** Leaves all around a set of lobes. `forks` has the place in each lobe where its twigs begin. */
+void Foliage(Shape &s, const std::vector<Lobe> &lobes, const std::vector<V3> &forks, const Leafage &style, const Paint &bark, Random &r);
+
+} // namespace rv::art
