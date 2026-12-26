@@ -40,6 +40,16 @@ const CargoSpec &GetCargoSpec(CargoType cargo)
 		{"copper ore", "t of copper ore", "t of copper ore", 16, {4892, {12, 255}}, true, TownEffect::None, {0.25f, 0.45f, 0.38f}},
 		{"diamonds", "bags of diamonds", "bag of diamonds", 2, {5802, {10, 255}}, true, TownEffect::None, {0.70f, 0.85f, 0.92f}},
 		{"water", "thousand litres of water", "thousand litres of water", 16, {4664, {20, 80}}, true, TownEffect::Water, {0.25f, 0.50f, 0.75f}},
+		{"sugar", "t of sugar", "t of sugar", 16, {4437, {20, 255}}, true, TownEffect::None, {0.93f, 0.93f, 0.95f}},
+		{"toys", "toys", "toy", 2, {5574, {25, 255}}, true, TownEffect::None, {0.80f, 0.12f, 0.16f}},
+		{"batteries", "batteries", "battery", 4, {4322, {2, 30}}, true, TownEffect::None, {0.20f, 0.60f, 0.25f}},
+		{"sweets", "bags of sweets", "bag of sweets", 5, {6144, {8, 40}}, true, TownEffect::Goods, {0.85f, 0.35f, 0.65f}},
+		{"toffee", "t of toffee", "t of toffee", 16, {4778, {14, 60}}, true, TownEffect::None, {0.62f, 0.34f, 0.10f}},
+		{"cola", "thousand litres of cola", "thousand litres of cola", 16, {4892, {5, 75}}, true, TownEffect::None, {0.22f, 0.08f, 0.04f}},
+		{"candyfloss", "t of candyfloss", "t of candyfloss", 16, {5005, {10, 25}}, true, TownEffect::None, {0.96f, 0.62f, 0.78f}},
+		{"bubbles", "bubbles", "bubble", 1, {5077, {20, 80}}, true, TownEffect::None, {0.70f, 0.90f, 0.95f}},
+		{"plastic", "thousand litres of plastic", "thousand litres of plastic", 16, {4664, {30, 255}}, true, TownEffect::None, {0.95f, 0.75f, 0.15f}},
+		{"fizzy drinks", "fizzy drinks", "fizzy drink", 2, {6250, {30, 50}}, true, TownEffect::Food, {0.95f, 0.50f, 0.10f}},
 	};
 	static_assert(std::size(specs) == CARGO_TYPES);
 	return specs[static_cast<size_t>(cargo)];

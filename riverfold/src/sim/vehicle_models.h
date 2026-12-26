@@ -57,13 +57,15 @@ constexpr uint8_t ClimateBit(Climate climate) { return static_cast<uint8_t>(1 <<
 /** Climates in which there is something of a cargo to carry, as bits. */
 constexpr uint8_t ClimatesWith(CargoType cargo)
 {
-	constexpr uint8_t TEMPERATE = ClimateBit(Climate::Temperate), ARCTIC = ClimateBit(Climate::Arctic), TROPIC = ClimateBit(Climate::Tropic);
+	constexpr uint8_t TEMPERATE = ClimateBit(Climate::Temperate), ARCTIC = ClimateBit(Climate::Arctic), TROPIC = ClimateBit(Climate::Tropic), TOYLAND = ClimateBit(Climate::Toyland);
 	switch (cargo) {
 		case CargoType::Coal: case CargoType::Livestock: case CargoType::Grain: return TEMPERATE | ARCTIC;
 		case CargoType::IronOre: case CargoType::Steel: case CargoType::Valuables: return TEMPERATE;
 		case CargoType::Paper: case CargoType::Gold: return ARCTIC;
 		case CargoType::Food: return ARCTIC | TROPIC;
 		case CargoType::Maize: case CargoType::Fruit: case CargoType::Rubber: case CargoType::CopperOre: case CargoType::Diamonds: case CargoType::Water: return TROPIC;
+		case CargoType::Passengers: case CargoType::Mail: return TEMPERATE | ARCTIC | TROPIC | TOYLAND;
+		case CargoType::Sugar: case CargoType::Toys: case CargoType::Batteries: case CargoType::Candy: case CargoType::Toffee: case CargoType::Cola: case CargoType::Candyfloss: case CargoType::Bubbles: case CargoType::Plastic: case CargoType::FizzyDrinks: return TOYLAND;
 		default: return TEMPERATE | ARCTIC | TROPIC;
 	}
 }

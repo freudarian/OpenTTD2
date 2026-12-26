@@ -63,6 +63,17 @@ const IndustrySpec &GetIndustrySpec(IndustryKind kind)
 		{"Diamond Bank", {}, {{Diamonds, End, 0}}, Permanent, 151, 0xA6666666},
 		{"Water Tower", {}, {{Water, End, 0}}, Permanent, 115},
 		{"Lumber Mill", {{Wood, 0}}, {}, Processing, 135, 0xFFFFFFFF, false, true},
+		{"Candyfloss Forest", {{Candyfloss, 13}}, {}, Organic, 195, 0xBFFFFFFF},
+		{"Sweet Factory", {{Candy, 0}}, {{Sugar, Candy, 16}, {Toffee, Candy, 16}, {Candyfloss, Candy, 16}}, Processing, 206},
+		{"Battery Farm", {{Batteries, 11}}, {}, Organic, 187, 0xB3333333},
+		{"Cola Wells", {{Cola, 12}}, {}, Extractive, 193, 0x99999999},
+		{"Toy Shop", {}, {{Toys, End, 0}}, Permanent, 133},
+		{"Toy Factory", {{Toys, 0}}, {{Plastic, Toys, 16}, {Batteries, Toys, 16}}, Processing, 163},
+		{"Plastic Fountains", {{Plastic, 14}}, {}, Extractive, 192, 0xA6666666},
+		{"Fizzy Drink Factory", {{FizzyDrinks, 0}}, {{Cola, FizzyDrinks, 16}, {Bubbles, FizzyDrinks, 16}}, Processing, 177},
+		{"Bubble Generator", {{Bubbles, 13}}, {}, Extractive, 203, 0xB3333333},
+		{"Toffee Quarry", {{Toffee, 10}}, {}, Extractive, 213, 0xCCCCCCCC},
+		{"Sugar Mine", {{Sugar, 11}}, {}, Extractive, 210, 0xBFFFFFFF},
 	};
 	static_assert(std::size(specs) == INDUSTRY_KINDS);
 	return specs[static_cast<size_t>(kind)];
@@ -222,10 +233,15 @@ std::string CheckIndustrySite(const World &world, IndustryKind kind, Vec2 pos, d
 			case IndustryKind::WaterSupply:
 			case IndustryKind::WaterTower: return "This can only be built in the desert.";
 			case IndustryKind::LumberMill: return "This can only be built in the rainforest.";
+			case IndustryKind::BubbleGenerator: return "This can only be built on low land.";
 			default: return "This cannot be built in the desert.";
 		}
 	}
 	if (rules.IsInTown()) return world.FindHouseFor(kind, pos) == INVALID_ID ? "This can only take the place of a house in a town that is large enough." : "";
+	if (rules.ground == IndustryGround::NearTown) {
+		constexpr Vec2 REACH{placement::NEAR_TOWN, placement::NEAR_TOWN};
+		if (world.HousesNear(pos - REACH, pos + REACH).empty()) return "This can only be built beside a town.";
+	}
 	if (rules.ground == IndustryGround::MapEdge || rules.ground == IndustryGround::Sea) {
 		const double x = IndustryEdgeDistance(ground.SizeX()), z = IndustryEdgeDistance(ground.SizeZ());
 		if (pos.x > x && pos.x < ground.SizeX() - x && pos.z > z && pos.z < ground.SizeZ() - z) return "This can only stand close to the edge of the map.";
