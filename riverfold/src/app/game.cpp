@@ -1743,7 +1743,7 @@ void Game::FacilityPanel(FacilityID id, double x, double &y, double width)
 		for (size_t c = 0; c < CARGO_TYPES; c++) {
 			if ((accepted >> c & 1) != 0) names += (names.empty() ? "" : ", ") + std::string(GetCargoSpec(static_cast<CargoType>(c)).name);
 		}
-		const bool houses = AcceptanceAround(*this->world, f.pos, rules::HOUSE_CATCHMENT, CargoType::Passengers) > 0;
+		const bool houses = AcceptanceAround(*this->world, f.pos, f.HouseCatchment(), CargoType::Passengers) > 0;
 		if (!names.empty()) this->Paragraph(x, y, width, "Accepts " + names + ".", 15, INK_DIM);
 		if (!farm && !mill && !houses) this->Paragraph(x, y, width, "There are no industries within 200 m and no houses within 100 m, so there is nothing to load or deliver.", 15, INK_BAD);
 		if ((farm || houses) && f.arrivals == 0) this->Paragraph(x, y, width, "Cargo comes here once a train has called to load it. Trains that come often get a bigger share.", 15, INK_DIM);
