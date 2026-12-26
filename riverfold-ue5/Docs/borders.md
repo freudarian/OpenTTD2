@@ -41,6 +41,7 @@ The same start, the same commands and the same steps give the same world, to the
 | `network.h` | Roads, tracks, crossings and switches, and `MakePlan` |
 | `surface.h` | The exact shape of roads, crossings and bridges |
 | `world.h` | Commands, steps, undo, trains, trees |
+| `map.h`, `woods.h` | New maps, and trees that grow: see [maps.md](maps.md) |
 
 New subjects get their own files: `station.h`, `signal.h`, `cargo.h`, `town.h`, `company.h`. Each adds its own state to `World`, its own commands to `Command`, its own part of `Step()` and `Digest()`, and its own part in the tests. Agree on changes in `network.h` and `world.h` before two people edit them at the same time.
 

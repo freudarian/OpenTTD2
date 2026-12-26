@@ -90,7 +90,68 @@ void Woods::Put(int i, int j, Own now)
 	int id = PatchOf(i, j);
 	auto patch = this->Open(id);
 	(*patch)[InPatch(i, j)] = now;
-	this->patches[id] = patch;
+	this->Set(id, patch);
+}
+
+void Woods::Set(int id, PatchPtr now)
+{
+	PatchPtr &place = this->patches[id];
+	if (this->log) this->log->push_back({id, place, now});
+	place = std::move(now);
+}
+
+void Woods::Undo(const std::vector<Change> &changes)
+{
+	for (size_t n = changes.size(); n-- > 0;) {
+		const Change &c = changes[n];
+		auto now = this->patches.find(c.patch);
+		if (now == this->patches.end()) continue;
+		if (now->second == c.after) {
+			if (c.before) now->second = c.before; else this->patches.erase(now);
+			continue;
+		}
+		auto mixed = std::make_shared<Patch>(*now->second);
+		int left = c.patch % PATCHES * SIDE, low = c.patch / PATCHES * SIDE;
+		for (int k = 0; k < SIDE * SIDE; k++) {
+			Own old = c.before ? (*c.before)[k] : this->Natural(left + k % SIDE, low + k / SIDE);
+			if ((*mixed)[k] == (*c.after)[k]) (*mixed)[k] = old;
+		}
+		now->second = mixed;
+	}
+}
+
+/** Spots with their place close to a line, in order. */
+std::vector<std::pair<int, int>> Woods::Along(const std::vector<Vec2> &line, double reach) const
+{
+	std::vector<std::pair<int, int>> out;
+	for (Vec2 q : line) for (int j = SpotOf(q.y - reach); j <= SpotOf(q.y + reach); j++) for (int i = SpotOf(q.x - reach); i <= SpotOf(q.x + reach); i++) {
+		if ((this->Place(i, j) - q).Length() < reach) out.push_back({j, i});
+	}
+	std::sort(out.begin(), out.end());
+	out.erase(std::unique(out.begin(), out.end()), out.end());
+	return out;
+}
+
+int Woods::CountAlong(const std::vector<Vec2> &line, double reach) const
+{
+	int n = 0;
+	for (auto [j, i] : this->Along(line, reach)) n += this->At(i, j).state != 0;
+	return n;
+}
+
+int Woods::ClearAlong(const std::vector<Vec2> &line, double reach)
+{
+	int felled = 0;
+	std::map<int, std::shared_ptr<Patch>> open;
+	for (auto [j, i] : this->Along(line, reach)) {
+		auto &patch = open[PatchOf(i, j)];
+		if (!patch) patch = this->Open(PatchOf(i, j));
+		Own &t = (*patch)[InPatch(i, j)];
+		felled += t.state != 0;
+		t = {};
+	}
+	for (auto &[id, patch] : open) this->Set(id, patch);
+	return felled;
 }
 
 std::vector<Tree> Woods::In(Vec2 low, Vec2 high) const
@@ -137,7 +198,7 @@ int Woods::Plant(Vec2 middle, double radius, TreeKind kind, int thick, const Fre
 		(*patch)[InPatch(i, j)] = {this->month, uint8_t(now), 2};
 		planted++;
 	}
-	for (auto &[id, patch] : open) this->patches[id] = patch;
+	for (auto &[id, patch] : open) this->Set(id, patch);
 	return planted;
 }
 
@@ -159,7 +220,7 @@ int Woods::Fell(Vec2 middle, double radius, int most, bool only_grown)
 		if (!patch) patch = this->Open(PatchOf(f.i, f.j));
 		(*patch)[InPatch(f.i, f.j)] = {};
 	}
-	for (auto &[id, patch] : open) this->patches[id] = patch;
+	for (auto &[id, patch] : open) this->Set(id, patch);
 	return int(found.size());
 }
 
@@ -177,7 +238,7 @@ int Woods::Clear(Vec2 low, Vec2 high, const std::function<bool(Vec2)> &gone)
 		felled += t.state != 0;
 		t = {};
 	}
-	for (auto &[id, patch] : open) this->patches[id] = patch;
+	for (auto &[id, patch] : open) this->Set(id, patch);
 	return felled;
 }
 
@@ -251,7 +312,32 @@ void Scars::Mark(Vec2 low, Vec2 high, int32_t month, const std::function<bool(Ve
 {
 	auto cell = [](double metre) { return std::clamp(int(std::floor((metre + REGION_HALF) / CELL)), 0, ROW - 1); };
 	for (int j = cell(low.y); j <= cell(high.y); j++) for (int i = cell(low.x); i <= cell(high.x); i++) {
-		if (dug({(i + 0.5) * CELL - REGION_HALF, (j + 0.5) * CELL - REGION_HALF})) this->cells[j * ROW + i] = month;
+		if (dug({(i + 0.5) * CELL - REGION_HALF, (j + 0.5) * CELL - REGION_HALF})) this->Set(j * ROW + i, month);
+	}
+}
+
+void Scars::MarkAlong(const std::vector<Vec2> &line, double reach, int32_t month)
+{
+	for (size_t k = 0; k < line.size(); k += 2) {
+		Vec2 q = line[k], side{reach, reach};
+		this->Mark(q - side, q + side, month, [&](Vec2 p) { return (p - q).Length() < reach; });
+	}
+}
+
+void Scars::Set(int32_t cell, int32_t month)
+{
+	auto [place, fresh] = this->cells.try_emplace(cell, month);
+	if (!fresh && place->second == month) return;
+	if (this->log) this->log->push_back({cell, fresh ? NEVER : place->second, month});
+	place->second = month;
+}
+
+void Scars::Undo(const std::vector<Change> &changes)
+{
+	for (size_t n = changes.size(); n-- > 0;) {
+		auto now = this->cells.find(changes[n].cell);
+		if (now == this->cells.end() || now->second != changes[n].after) continue;
+		if (changes[n].before == NEVER) this->cells.erase(now); else now->second = changes[n].before;
 	}
 }
 

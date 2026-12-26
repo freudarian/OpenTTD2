@@ -15,6 +15,26 @@ static std::vector<Triangle> TrianglesOf(const RoadSurface &s)
 	return out;
 }
 
+/** Takes away land that comes through these roads, tracks and crossings. */
+static void Uncover(Terrain &land, const Network &net, const std::set<uint32_t> &edges, std::set<uint32_t> crossings, std::vector<LandChange> &log)
+{
+	RoadSurface surface;
+	std::vector<Triangle> beds;
+	for (uint32_t id : edges) {
+		const Edge &e = *net.GetEdge(id);
+		if (e.kind == Kind::Road) { AddRoad(surface, e); crossings.insert(e.a); crossings.insert(e.b); continue; }
+		for (size_t i = 0; i + 1 < e.line.size(); i++) {
+			Vec2 a = e.line[i], b = e.line[i + 1], side = (b - a).Unit().Left() * 2.2;
+			Vec3 p{a.x + side.x, a.y + side.y, e.z[i]}, q{a.x - side.x, a.y - side.y, e.z[i]}, r{b.x + side.x, b.y + side.y, e.z[i + 1]}, t{b.x - side.x, b.y - side.y, e.z[i + 1]};
+			beds.push_back({p, q, r});
+			beds.push_back({q, t, r});
+		}
+	}
+	for (uint32_t id : crossings) AddCrossing(surface, net, id);
+	land.Clear(TrianglesOf(surface), 0.15, log);
+	land.Clear(beds, 0.35, log);
+}
+
 /** Fits the land to new roads, tracks and crossings. */
 static void FitLand(Terrain &land, const Network &net, const std::vector<uint32_t> &edges, const std::vector<uint32_t> &nodes, const Parallel &parallel, std::vector<LandChange> &log)
 {
@@ -38,21 +58,7 @@ static void FitLand(Terrain &land, const Network &net, const std::vector<uint32_
 		for (uint32_t id : beside) if (!fresh.contains(id)) { corridors.push_back(CorridorOf(*net.GetEdge(id))); corridors.back().old = true; }
 		land.Shape(corridors, parallel, log);
 	}
-	RoadSurface surface;
-	std::vector<Triangle> beds;
-	for (uint32_t id : beside) {
-		const Edge &e = *net.GetEdge(id);
-		if (e.kind == Kind::Road) { AddRoad(surface, e); crossings.insert(e.a); crossings.insert(e.b); continue; }
-		for (size_t i = 0; i + 1 < e.line.size(); i++) {
-			Vec2 a = e.line[i], b = e.line[i + 1], side = (b - a).Unit().Left() * 2.2;
-			Vec3 p{a.x + side.x, a.y + side.y, e.z[i]}, q{a.x - side.x, a.y - side.y, e.z[i]}, r{b.x + side.x, b.y + side.y, e.z[i + 1]}, t{b.x - side.x, b.y - side.y, e.z[i + 1]};
-			beds.push_back({p, q, r});
-			beds.push_back({q, t, r});
-		}
-	}
-	for (uint32_t id : crossings) AddCrossing(surface, net, id);
-	land.Clear(TrianglesOf(surface), 0.15, log);
-	land.Clear(beds, 0.35, log);
+	Uncover(land, net, beside, crossings, log);
 }
 
 static void AddTiles(Result &r, const std::vector<LandChange> &log) { for (const LandChange &c : log) r.tiles.push_back(c.tile); }
@@ -72,9 +78,18 @@ void World::Remember(uint8_t player, Past &&now)
 Result World::Run(uint8_t player, const Sculpt &c, const Parallel &parallel)
 {
 	Result r;
+	if (this->map && !this->map->Inside(c.x / 1000.0, c.y / 1000.0)) { r.message = "This is beyond the edge of the map."; return r; }
 	if (c.radius < 1000 || c.radius > 400000 || c.strength < 0 || c.strength > 10000 || c.microseconds < 0) return r;
 	std::vector<LandChange> log;
 	this->land.Apply(c.brush, c.x / 1000.0, c.y / 1000.0, c.radius / 1000.0, c.strength / 1000.0, c.microseconds / 1e6, c.level / 1000.0, parallel, log);
+	/* Brushes work below bridges, but the ground may not come up through them. */
+	double x = c.x / 1000.0, y = c.y / 1000.0, reach = c.radius / 1000.0 + 3;
+	std::set<uint32_t> bridges;
+	if (!log.empty() && c.brush != Brush::Lower) for (uint32_t id : this->net->Near(x - reach, y - reach, x + reach, y + reach)) {
+		const Edge &e = *this->net->GetEdge(id);
+		for (size_t i = 0; i < e.line.size(); i++) if (e.bridge[i] && (e.line[i] - Vec2{x, y}).Length() < reach) { bridges.insert(id); break; }
+	}
+	if (!bridges.empty()) Uncover(this->land, *this->net, bridges, {}, log);
 	AddTiles(r, log);
 	r.ok = true;
 	auto &list = this->past[player];
@@ -96,15 +111,29 @@ Result World::Run(uint8_t player, const Sculpt &c, const Parallel &parallel)
 Result World::Run(uint8_t player, const Build &c, const Parallel &parallel)
 {
 	Result r;
-	Plan plan = MakePlan(this->land, *this->net, *this->houses, c.draft);
+	Plan plan = MakePlan(this->land, *this->net, *this->houses, c.draft, this->woods.get());
 	if (!plan.ok) { r.message = plan.problem; return r; }
 	r.end = plan.line.back();
 	Past p;
 	p.net_before = this->net;
 	p.net_after = this->net = plan.after;
 	p.cost = plan.cost;
-	this->spent += plan.cost;
+	this->spent += r.cost = plan.cost;
 	FitLand(this->land, *this->net, plan.fresh, plan.touched, parallel, p.land);
+	if (this->woods) {
+		this->woods->Log(&p.woods);
+		this->scars.Log(&p.scars);
+		for (uint32_t id : plan.fresh) {
+			const Edge &e = *this->net->GetEdge(id);
+			this->woods->ClearAlong(e.line, TreeRoom(e.kind));
+			std::vector<Vec2> ground;
+			for (size_t i = 0; i < e.line.size(); i++) if (!e.bridge[i]) ground.push_back(e.line[i]);
+			this->scars.MarkAlong(ground, RulesOf(e.kind).flat + 7, this->woods->month);
+		}
+		this->woods->Log(nullptr);
+		this->scars.Log(nullptr);
+		this->woods_copy = nullptr;
+	}
 	/* Trains on a track that got a switch now stand on its parts. */
 	for (Train &t : this->trains) {
 		std::deque<Train::Part> path;
@@ -156,6 +185,7 @@ Result World::Run(uint8_t player, const Remove &c, const Parallel &parallel)
 		left->erase(left->begin() + target.house);
 		this->houses = p.houses_after = left;
 		p.cost = 800000;
+		if (this->woods) { this->scars.Log(&p.scars); this->scars.MarkAlong({(*p.houses_before)[target.house].p.XY()}, 12, this->woods->month); this->scars.Log(nullptr); }
 	} else {
 		EdgePtr e = this->net->edges[target.edge];
 		if (e->kind == Kind::Track && this->TrainOn(e->id)) { r.message = "A train is on this track, or on its way there. Try again when it has passed."; return r; }
@@ -189,8 +219,9 @@ Result World::Run(uint8_t player, const Remove &c, const Parallel &parallel)
 		this->land.Release(tiles, around, p.land);
 		FitLand(this->land, *now, {}, touched, parallel, p.land);
 		p.cost = std::llround(e->Length()) * 5000;
+		if (this->woods) { this->scars.Log(&p.scars); this->scars.MarkAlong(e->line, RulesOf(e->kind).flat + 3, this->woods->month); this->scars.Log(nullptr); }
 	}
-	this->spent += p.cost;
+	this->spent += r.cost = p.cost;
 	AddTiles(r, p.land);
 	this->Remember(player, std::move(p));
 	r.ok = true;
@@ -248,7 +279,10 @@ Result World::Run(uint8_t player, const Undo &, const Parallel &)
 	if (!this->land.Restore(p.land, r.tiles)) { r.message = "The land has changed after this, so it cannot be undone any more."; return r; }
 	if (p.net_before) this->net = p.net_before;
 	if (p.houses_before) this->houses = p.houses_before;
+	if (this->woods && !p.woods.empty()) { this->woods->Undo(p.woods); this->woods_copy = nullptr; }
+	this->scars.Undo(p.scars);
 	this->spent -= p.cost;
+	r.cost = -p.cost;
 	list.pop_back();
 	r.ok = true;
 	return r;
@@ -258,6 +292,73 @@ void World::Step()
 {
 	for (Train &t : this->trains) t.Step(*this->net);
 	this->tick++;
+	if (this->woods && this->tick % MONTH == 0) this->NextMonth();
+}
+
+/* ---------------------------------------------------------------- Trees */
+
+std::shared_ptr<const Woods> World::Trees() const
+{
+	if (this->woods && !this->woods_copy) this->woods_copy = std::make_shared<const Woods>(*this->woods);
+	return this->woods_copy;
+}
+
+bool World::FreeForTree(Vec2 p) const
+{
+	if (!this->map->Inside(p.x, p.y, 10) || this->land.Kept(int(std::floor(p.x)), int(std::floor(p.y))) > 20) return false;
+	double z = this->land.Height(p.x, p.y);
+	if (z < 0.8 || this->land.Water(p.x, p.y, z) != Terrain::NO_WATER) return false;
+	for (Kind kind : {Kind::Road, Kind::Track}) if (this->net->Nearest(p, TreeRoom(kind), kind).edge != 0) return false;
+	for (const House &h : *this->houses) if (std::abs(h.p.x - p.x) < 11 && std::abs(h.p.y - p.y) < 11) return false;
+	return true;
+}
+
+void World::NextMonth()
+{
+	this->woods->NextMonth([this](Vec2 p) { return this->FreeForTree(p); });
+	this->scars.NextMonth(this->woods->month);
+	this->woods_copy = nullptr;
+}
+
+static bool GoodCircle(const MapPlan *map, int32_t x, int32_t y, int32_t radius, Result &r)
+{
+	if (!map) r.message = "There are no woods to work in here.";
+	else if (radius < 1000 || radius > 400000) r.message = "This circle has a wrong size.";
+	else if (!map->Inside(x / 1000.0, y / 1000.0)) r.message = "This is beyond the edge of the map.";
+	return r.message.empty();
+}
+
+Result World::Run(uint8_t player, const PlantTrees &c, const Parallel &)
+{
+	Result r;
+	if (!GoodCircle(this->map.get(), c.x, c.y, c.radius, r)) return r;
+	if ((c.kind >= TreeKind::COUNT && c.kind != TreeKind::Mix) || c.thick < 1 || c.thick > 100) return r;
+	Past p;
+	this->woods->Log(&p.woods);
+	int n = this->woods->Plant({c.x / 1000.0, c.y / 1000.0}, c.radius / 1000.0, c.kind, c.thick, [this](Vec2 q) { return this->FreeForTree(q); });
+	this->woods->Log(nullptr);
+	if (n == 0) { r.message = "There is no room for more trees here."; return r; }
+	this->woods_copy = nullptr;
+	this->spent += r.cost = p.cost = n * PLANT_PRICE;
+	this->Remember(player, std::move(p));
+	r.ok = true;
+	return r;
+}
+
+Result World::Run(uint8_t player, const FellTrees &c, const Parallel &)
+{
+	Result r;
+	if (!GoodCircle(this->map.get(), c.x, c.y, c.radius, r)) return r;
+	Past p;
+	this->woods->Log(&p.woods);
+	int n = this->woods->Fell({c.x / 1000.0, c.y / 1000.0}, c.radius / 1000.0);
+	this->woods->Log(nullptr);
+	if (n == 0) { r.message = "There are no trees here."; return r; }
+	this->woods_copy = nullptr;
+	this->spent += r.cost = p.cost = n * TREE_PRICE;
+	this->Remember(player, std::move(p));
+	r.ok = true;
+	return r;
 }
 
 uint64_t World::Digest() const
@@ -278,6 +379,7 @@ uint64_t World::Digest() const
 	}
 	for (const House &p : *this->houses) { real(p.p.x); real(p.p.y); real(p.p.z); real(p.turn); add(p.kind); }
 	for (const Train &t : this->trains) { real(t.head); real(t.speed); add(t.pushing); add(uint64_t(t.wait)); add(t.random.state); for (Train::Part p : t.path) add(p.edge * 2 + p.forward); }
+	if (this->map) { add(this->map_digest); add(this->woods->Digest()); add(this->scars.Digest()); }
 	return h;
 }
 
@@ -323,6 +425,13 @@ static void Relax(std::vector<double> &v, int reach, int times)
 }
 
 World::World(uint32_t seed, const Parallel &parallel) : land(seed) { this->MakeRegion(parallel); }
+
+World::World(std::shared_ptr<const MapPlan> plan) : land(plan), map(std::move(plan)), map_digest(map->Digest()), woods(std::make_unique<Woods>(map))
+{
+	this->net = std::make_shared<Network>();
+	this->houses = std::make_shared<const std::vector<House>>();
+	if (!this->map->Towns().empty()) this->town = this->map->Towns()[0].p;
+}
 
 void World::MakeRegion(const Parallel &parallel)
 {
