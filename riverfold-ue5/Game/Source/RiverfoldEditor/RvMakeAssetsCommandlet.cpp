@@ -1,0 +1,663 @@
+#include "RvMakeAssetsCommandlet.h"
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "Factories/WorldFactory.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialExpressionCameraPositionWS.h"
+#include "Materials/MaterialExpressionCustom.h"
+#include "Materials/MaterialExpressionPerInstanceRandom.h"
+#include "Materials/MaterialExpressionTextureCoordinate.h"
+#include "Materials/MaterialExpressionVertexColor.h"
+#include "Materials/MaterialExpressionVertexNormalWS.h"
+#include "Materials/MaterialExpressionWorldPosition.h"
+#include "MeshDescription.h"
+#include "Misc/PackageName.h"
+#include "StaticMeshAttributes.h"
+#include "UObject/SavePackage.h"
+
+static bool Save(UObject* Asset)
+{
+	UPackage* Package = Asset->GetPackage();
+	Package->MarkPackageDirty();
+	FAssetRegistryModule::AssetCreated(Asset);
+	FSavePackageArgs Args;
+	Args.TopLevelFlags = RF_Public | RF_Standalone;
+	const FString File = FPackageName::LongPackageNameToFilename(Package->GetName(), Asset->IsA<UWorld>() ? FPackageName::GetMapPackageExtension() : FPackageName::GetAssetPackageExtension());
+	const bool bOk = UPackage::SavePackage(Package, Asset, *File, Args);
+	UE_LOG(LogTemp, Display, TEXT("%s %s"), bOk ? TEXT("Saved") : TEXT("COULD NOT SAVE"), *Package->GetName());
+	return bOk;
+}
+
+/* ---------------------------------------------------------------- Materials */
+
+/** Noise and random numbers that the materials share. */
+static const TCHAR* Helpers = TEXT(R"(
+#ifndef RV_HELPERS
+#define RV_HELPERS
+float3 RvD(float3 v) { return v; }
+float3 RvD(FWSVector3 v) { return WSDemote(v); }
+float RvHash(float2 p) { uint2 q = uint2(int2(floor(p))); uint h = q.x * 0x9E3779B1u + q.y * 0x85EBCA77u; h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 13; h *= 0x297A2D39u; h ^= h >> 15; return float(h >> 8) / 16777216.0; }
+float RvNoise(float2 p) { float2 i = floor(p), f = p - i; f = f * f * (3 - 2 * f); return lerp(lerp(RvHash(i), RvHash(i + float2(1, 0)), f.x), lerp(RvHash(i + float2(0, 1)), RvHash(i + 1), f.x), f.y); }
+float RvFbm(float2 p) { return RvNoise(p) * 0.5 + RvNoise(p * 2.03 + 17.1) * 0.3 + RvNoise(p * 4.1 + 5.7) * 0.2; }
+/* A line of a width in metres that does not flicker far away. */
+float RvLine(float d, float w) { float a = max(fwidth(d), 1e-4); return saturate((w - abs(d)) / a + 0.5) * saturate(2 * w / a + 0.15); }
+#endif
+)");
+
+struct FMaterialMaker
+{
+	UMaterial* M;
+	FMaterialMaker(const TCHAR* Name)
+	{
+		UPackage* Package = CreatePackage(*FString::Printf(TEXT("/Game/Generated/%s"), Name));
+		Package->FullyLoad();
+		M = NewObject<UMaterial>(Package, Name, RF_Public | RF_Standalone);
+	}
+	template<class T> T* Add() { T* E = NewObject<T>(M); M->GetExpressionCollection().AddExpression(E); return E; }
+	UMaterialExpressionCustom* Code(const TCHAR* Text, ECustomMaterialOutputType Type, std::initializer_list<TPair<FName, UMaterialExpression*>> Inputs, std::initializer_list<TPair<FName, ECustomMaterialOutputType>> Outputs = {})
+	{
+		auto* C = Add<UMaterialExpressionCustom>();
+		C->Code = Text;
+		C->Preamble = Helpers;
+		C->OutputType = Type;
+		C->ContainsClipInstruction = CMCI_No;
+		C->Inputs.Reset();
+		for (auto& I : Inputs) { FCustomInput In; In.InputName = I.Key; In.Input.Expression = I.Value; C->Inputs.Add(In); }
+		for (auto& O : Outputs) { FCustomOutput Out; Out.OutputName = O.Key; Out.OutputType = O.Value; C->AdditionalOutputs.Add(Out); }
+		C->RebuildOutputs();
+		return C;
+	}
+	/** Moves far surfaces a little towards the camera, so that coarse land never covers them. The picture stays in place. */
+	void PullForward()
+	{
+		auto* C = Code(TEXT("float3 d = (RvD(Cam) - RvD(WP)); float l = length(d); return d / max(l, 1) * clamp((l - 8000) * 0.006, 0, 9000);"), CMOT_Float3,
+			{{"WP", Add<UMaterialExpressionWorldPosition>()}, {"Cam", Add<UMaterialExpressionCameraPositionWS>()}});
+		M->GetEditorOnlyData()->WorldPositionOffset.Expression = C;
+	}
+	void Finish(bool bInstances, bool bNanite)
+	{
+		if (bInstances) M->SetUsageByFlag(MATUSAGE_InstancedStaticMeshes, true);
+		if (bNanite) M->SetUsageByFlag(MATUSAGE_Nanite, true);
+		M->PreEditChange(nullptr);
+		M->PostEditChange();
+		Save(M);
+	}
+};
+
+static void Connect(FExpressionInput& In, UMaterialExpression* E, int32 Output = 0) { In.Expression = E; In.OutputIndex = Output; }
+
+static void MakeMaterials()
+{
+	{
+		FMaterialMaker K(TEXT("M_Land"));
+		K.M->bTangentSpaceNormal = false;
+		auto* C = K.Code(TEXT(R"(
+float2 P = RvD(WP).xy * 0.01; float H = RvD(WP).z * 0.01;
+float dist = length((RvD(Cam) - RvD(WP))) * 0.01;
+float forest = VC.r, farm = VC.g, sand = VC.b, town = VC.a;
+float big = RvFbm(P / 420), mid = RvFbm(P / 60 + 3), near1 = RvNoise(P * 0.9), near2 = RvNoise(P * 4.3);
+float close = saturate(1 - dist / 260), closer = saturate(1 - dist / 70);
+
+float3 meadow = lerp(float3(0.070, 0.118, 0.024), float3(0.128, 0.158, 0.042), saturate(big * 1.3 - 0.15));
+meadow = lerp(meadow, float3(0.185, 0.175, 0.062), saturate(mid * 1.7 - 1.0) * 0.6);
+meadow *= lerp(1, 0.72 + 0.56 * near1, close * 0.6);
+meadow *= lerp(1, 0.66 + 0.68 * near2, closer * 0.7);
+
+/* Fields: turned blocks of land, each with its own crop, rows and hedge. */
+float2 block = floor(P / 1500); float turn = RvHash(block) * 1.4;
+float2 F = float2(P.x * cos(turn) - P.y * sin(turn), P.x * sin(turn) + P.y * cos(turn));
+F += (RvNoise(P / 160) - 0.5) * 16;
+float2 size = float2(210, 135); float shift = RvHash(float2(floor(F.y / size.y), 7)) * size.x;
+float2 id = float2(floor((F.x + shift) / size.x), floor(F.y / size.y));
+float2 in2 = float2(F.x + shift, F.y) - id * size;
+float edge = min(min(in2.x, size.x - in2.x), min(in2.y, size.y - in2.y));
+float pick = RvHash(id + block * 31);
+float3 crop = pick < 0.24 ? float3(0.31, 0.225, 0.085) : pick < 0.42 ? float3(0.098, 0.148, 0.034) : pick < 0.56 ? float3(0.128, 0.084, 0.050) : pick < 0.66 ? float3(0.34, 0.285, 0.060) : pick < 0.86 ? float3(0.074, 0.128, 0.027) : meadow;
+float rows = sin((pick > 0.5 ? F.x : F.y) * 4.2);
+crop *= 1 + 0.11 * rows * saturate(1 - dist / 220) + 0.16 * (mid - 0.5);
+crop *= lerp(1, 0.75 + 0.5 * near2, closer * 0.5);
+float hedge = saturate((3.2 - edge) / max(fwidth(edge), 0.8) + 0.5) * saturate(9 / max(fwidth(edge), 0.01));
+crop = lerp(crop, float3(0.045, 0.095, 0.018), hedge * 0.85);
+float3 col = lerp(meadow, crop, saturate(farm * 3 - 1.2));
+
+/* Woods: a dark floor near the camera, and the look of tree tops where trees are too small to draw. */
+float tops = RvNoise(P / 7) * 0.6 + RvNoise(P / 3.1) * 0.4;
+float3 floor3 = lerp(float3(0.050, 0.070, 0.018), float3(0.085, 0.066, 0.030), near1);
+float3 crowns = lerp(float3(0.022, 0.044, 0.010), float3(0.068, 0.100, 0.022), lerp(0.45, tops, saturate(1 - dist / 6000)) * 0.7 + big * 0.3);
+crowns = lerp(crowns, float3(0.022, 0.058, 0.028), saturate((H - 100) / 120));
+float wood = saturate(forest * 1.5 - 0.15 + (mid - 0.5) * 0.7 * saturate(forest * 4));
+col = lerp(col, lerp(floor3, crowns, smoothstep(2300, 3300, dist)), wood);
+
+col = lerp(col, lerp(float3(0.075, 0.125, 0.026), float3(0.118, 0.160, 0.040), mid), town * 0.85);
+float3 rock = lerp(float3(0.115, 0.102, 0.088), float3(0.215, 0.195, 0.168), RvFbm(float2(P.x + P.y, H * 3) / 6)) * (0.82 + 0.36 * near1);
+float steep = 1 - normalize(N).z;
+float stony = smoothstep(0.17, 0.30, steep + (mid - 0.5) * 0.09);
+float earth = smoothstep(0.10, 0.17, steep + (near1 - 0.5) * 0.05);
+col = lerp(col, float3(0.215, 0.150, 0.088) * (0.8 + 0.4 * near1), earth * 0.55 * saturate(1 - (H - 150) / 150));
+col = lerp(col, rock, stony);
+col = lerp(col, float3(0.150, 0.150, 0.098) * (0.8 + 0.4 * mid), saturate((H - 300) / 130) * (1 - stony));
+col = lerp(col, float3(0.40, 0.32, 0.205) * (0.86 + 0.28 * near2), sand * (1 - stony));
+col = lerp(col, float3(0.10, 0.095, 0.060), saturate(-H / 3));
+
+/* Small bumps close by. */
+float e = 0.12; float amount = 0.16 * closer * (1 - 0.6 * town) + 0.10 * close;
+float a = RvNoise(P * 2.3), bx = RvNoise((P + float2(e, 0)) * 2.3), by = RvNoise((P + float2(0, e)) * 2.3);
+Bump = normalize(normalize(N) - float3(bx - a, by - a, 0) * amount * 2.6);
+Rough = lerp(0.92, 0.80, stony);
+return col;
+)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", nullptr}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}}, {{"Bump", CMOT_Float3}, {"Rough", CMOT_Float1}});
+		auto* Join = K.Code(TEXT("return float4(RGB, A);"), CMOT_Float4, {{"RGB", nullptr}, {"A", nullptr}});
+		auto* V = K.Add<UMaterialExpressionVertexColor>();
+		Connect(Join->Inputs[0].Input, V, 0);
+		Connect(Join->Inputs[1].Input, V, 4);
+		Connect(C->Inputs[2].Input, Join);
+		auto* E = K.M->GetEditorOnlyData();
+		Connect(E->BaseColor, C, 0);
+		Connect(E->Normal, C, 1);
+		Connect(E->Roughness, C, 2);
+		K.Finish(false, false);
+	}
+	{
+		FMaterialMaker K(TEXT("M_Water"));
+		K.M->bTangentSpaceNormal = false;
+		auto* C = K.Code(TEXT(R"(
+float2 P = RvD(WP).xy * 0.01; float dist = length(RvD(Cam) - RvD(WP)) * 0.01; float t = View.GameTime;
+float2 s = 0, Q = P * 0.42 + float2(t * 0.35, t * 0.11), R = P * 1.15 - float2(t * 0.28, t * 0.42);
+s += float2(RvNoise(Q + float2(0.3, 0)) - RvNoise(Q), RvNoise(Q + float2(0, 0.3)) - RvNoise(Q)) * 0.10;
+s += float2(RvNoise(R + float2(0.3, 0)) - RvNoise(R), RvNoise(R + float2(0, 0.3)) - RvNoise(R)) * 0.06 * saturate(1 - dist / 400);
+Rough = lerp(0.06, 0.42, saturate(dist / 9000));
+Bump = normalize(float3(s * saturate(1 - dist / 2500), 1));
+return lerp(float3(0.010, 0.050, 0.055), float3(0.018, 0.075, 0.072), RvFbm(P / 90));
+)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}}, {{"Bump", CMOT_Float3}, {"Rough", CMOT_Float1}});
+		auto* E = K.M->GetEditorOnlyData();
+		Connect(E->BaseColor, C, 0);
+		Connect(E->Normal, C, 1);
+		Connect(E->Roughness, C, 2);
+		K.Finish(false, false);
+	}
+	auto Ground = [](const TCHAR* Name, const TCHAR* Text) {
+		FMaterialMaker K(Name);
+		auto* C = K.Code(Text, CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}});
+		auto* E = K.M->GetEditorOnlyData();
+		Connect(E->BaseColor, C, 0);
+		Connect(E->Roughness, C, 1);
+		Connect(E->Metallic, C, 2);
+		K.PullForward();
+		K.Finish(false, false);
+	};
+	Ground(TEXT("M_Road"), TEXT(R"(
+float2 P = RvD(WP).xy * 0.01;
+float3 col = lerp(float3(0.052, 0.052, 0.056), float3(0.088, 0.085, 0.082), RvFbm(P / 5)) * (0.86 + 0.28 * RvNoise(P * 9) * saturate(0.35 / max(fwidth(P.x) + fwidth(P.y), 0.01)));
+float road = step(UV.x, 50);
+float dash = step(frac(UV.y / 7), 0.45);
+float paint = road * (RvLine(UV.x, 0.07) * dash + RvLine(abs(UV.x) - 3.55, 0.06));
+col = lerp(col, float3(0.62, 0.60, 0.54), saturate(paint) * 0.85);
+Rough = 0.78; Metal = 0;
+return col;
+)"));
+	Ground(TEXT("M_Pavement"), TEXT(R"(
+float2 P = RvD(WP).xy * 0.01;
+float2 cell = float2(floor(UV.y / 0.6), floor(UV.x / 0.6));
+float3 col = lerp(float3(0.33, 0.30, 0.255), float3(0.43, 0.395, 0.34), RvHash(cell)) * (0.9 + 0.2 * RvFbm(P));
+float2 g = abs(frac(float2(UV.y, UV.x) / 0.6) - 0.5) * 0.6;
+float joint = saturate((max(g.x, g.y) - 0.285) / max(fwidth(UV.y) + fwidth(UV.x), 0.004)) * saturate(0.05 / max(fwidth(UV.y), 1e-3));
+col = lerp(col, float3(0.16, 0.145, 0.12), joint * 0.7);
+col = lerp(col, float3(0.50, 0.48, 0.44), step(UV.x, 0.18));
+Rough = 0.85; Metal = 0;
+return col;
+)"));
+	Ground(TEXT("M_Ballast"), TEXT(R"(
+float2 P = RvD(WP).xy * 0.01;
+float sharp = saturate(0.12 / max(fwidth(P.x) + fwidth(P.y), 1e-3));
+float stones = lerp(0.5, RvHash(P * 14) * 0.6 + RvNoise(P * 9) * 0.4, sharp);
+Rough = 0.95; Metal = 0;
+return lerp(float3(0.13, 0.115, 0.10), float3(0.33, 0.30, 0.265), stones) * (0.85 + 0.3 * RvFbm(P / 3));
+)"));
+	Ground(TEXT("M_Rail"), TEXT("float top = step(0.5, UV.x); Rough = lerp(0.7, 0.24, top); Metal = lerp(0.2, 1, top); return lerp(float3(0.16, 0.085, 0.05), float3(0.55, 0.54, 0.52), top);"));
+	{
+		/* For all models. The colour of a point says how it looks, its alpha how rough it is. U = 1 is paint that differs for each house, U = 2 is a leaf. */
+		FMaterialMaker K(TEXT("M_Model"));
+		auto* V = K.Add<UMaterialExpressionVertexColor>();
+		auto* C = K.Code(TEXT(R"(
+float3 col = pow(max(RGB, 0), 2.2); float r = Random; /* Bytes hold sRGB. */
+if (UV.x > 0.5 && UV.x < 1.5) {
+	float3 paint = r < 0.2 ? float3(0.80, 0.66, 0.45) : r < 0.4 ? float3(0.76, 0.42, 0.28) : r < 0.6 ? float3(0.84, 0.79, 0.68) : r < 0.8 ? float3(0.55, 0.62, 0.60) : float3(0.86, 0.60, 0.34);
+	col *= paint * 0.72;
+}
+if (UV.x > 1.5) col *= lerp(float3(0.72, 0.86, 0.75), float3(1.38, 1.14, 0.85), r);
+Rough = max(A, 0.08);
+return col;
+)"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}}, {{"Rough", CMOT_Float1}});
+		Connect(C->Inputs[0].Input, V, 0);
+		Connect(C->Inputs[1].Input, V, 4);
+		auto* E = K.M->GetEditorOnlyData();
+		Connect(E->BaseColor, C, 0);
+		Connect(E->Roughness, C, 1);
+		K.Finish(true, true);
+	}
+}
+
+/* ------------------------------------------------------------------- Models */
+
+struct FColour { FVector3f RGB; float Rough = 0.8f; float Kind = 0; };
+
+/** A model made of simple parts. Metres. */
+struct FShape
+{
+	struct FTri { FVector3f P[3], N[3]; FColour C; bool bLoose = false; };
+	bool bLoose = false; ///< For leaves: they do not share points, so far away they get wider instead of vanishing.
+	TArray<FTri> Tris;
+	FMatrix44f At = FMatrix44f::Identity;
+
+	void Tri(FVector3f A, FVector3f B, FVector3f C, const FColour& Col) { const FVector3f N = FVector3f::CrossProduct(B - A, C - A).GetSafeNormal(); Tri(A, B, C, N, N, N, Col); }
+	/** The points turn from x to y, seen from the side of the normal. */
+	void Tri(FVector3f A, FVector3f B, FVector3f C, FVector3f NA, FVector3f NB, FVector3f NC, const FColour& Col)
+	{
+		auto P = [&](FVector3f V) { return FVector3f(At.TransformPosition(V)); };
+		auto N = [&](FVector3f V) { return FVector3f(At.TransformVector(V)).GetSafeNormal(); };
+		if ((P(B) - P(A)).Cross(P(C) - P(A)).SizeSquared() < 1e-14f) return;
+		Tris.Add({{P(A), P(B), P(C)}, {N(NA), N(NB), N(NC)}, Col, bLoose});
+	}
+	void Quad(FVector3f A, FVector3f B, FVector3f C, FVector3f D, const FColour& Col) { Tri(A, B, C, Col); Tri(A, C, D, Col); }
+	void Box(FVector3f Lo, FVector3f Hi, const FColour& C)
+	{
+		const FVector3f a(Lo.X, Lo.Y, Lo.Z), b(Hi.X, Lo.Y, Lo.Z), c(Hi.X, Hi.Y, Lo.Z), d(Lo.X, Hi.Y, Lo.Z), e(Lo.X, Lo.Y, Hi.Z), f(Hi.X, Lo.Y, Hi.Z), g(Hi.X, Hi.Y, Hi.Z), h(Lo.X, Hi.Y, Hi.Z);
+		Quad(e, f, g, h, C); Quad(d, c, b, a, C); Quad(a, b, f, e, C); Quad(c, d, h, g, C); Quad(b, c, g, f, C); Quad(d, a, e, h, C);
+	}
+	/** A round bar from A to B. */
+	void Bar(FVector3f A, FVector3f B, float RA, float RB, int32 Sides, const FColour& C, bool bCaps = true)
+	{
+		const FVector3f D = (B - A).GetSafeNormal(), X = FVector3f::CrossProduct(FMath::Abs(D.Z) < 0.9f ? FVector3f(0, 0, 1) : FVector3f(1, 0, 0), D).GetSafeNormal(), Y = FVector3f::CrossProduct(D, X);
+		for (int32 i = 0; i < Sides; i++)
+		{
+			const float a = i * UE_TWO_PI / Sides, b = (i + 1) * UE_TWO_PI / Sides;
+			const FVector3f u = X * FMath::Cos(a) + Y * FMath::Sin(a), v = X * FMath::Cos(b) + Y * FMath::Sin(b);
+			Tri(A + u * RA, A + v * RA, B + v * RB, u, v, v, C);
+			Tri(A + u * RA, B + v * RB, B + u * RB, u, v, u, C);
+			if (bCaps) { Tri(B, B + u * RB, B + v * RB, C); Tri(A, A + v * RA, A + u * RA, C); }
+		}
+	}
+	/** A lump of leaves: a dark heart with many small leaves around it. */
+	void Crown(FVector3f Middle, FVector3f Size, int32 Leaves, float Leaf, FVector3f Dark, FVector3f Light, FRandomStream& R)
+	{
+		constexpr int32 U = 14, V = 8;
+		auto Point = [&](int32 u, int32 v) {
+			const float a = (u % U) * UE_TWO_PI / U, b = v * UE_PI / V;
+			const FVector3f D(FMath::Cos(a) * FMath::Sin(b), FMath::Sin(a) * FMath::Sin(b), FMath::Cos(b));
+			return D * (0.84f + 0.08f * FMath::Sin(a * 3 + Middle.X * 5) * FMath::Sin(b * 4));
+		};
+		for (int32 v = 0; v < V; v++) for (int32 u = 0; u < U; u++)
+		{
+			const FVector3f A = Point(u, v), B = Point(u, v + 1), C = Point(u + 1, v + 1), D = Point(u + 1, v);
+			auto P = [&](FVector3f Q) { return Middle + Q * Size; };
+			const FColour Col{Dark, 0.9f, 2};
+			Tri(P(A), P(B), P(C), A, B, C, Col);
+			Tri(P(A), P(C), P(D), A, C, D, Col);
+		}
+		bLoose = true;
+		for (int32 i = 0; i < Leaves; i++)
+		{
+			const FVector3f D = FVector3f(R.GetUnitVector());
+			if (D.Z < -0.75f) continue;
+			const FVector3f C = Middle + D * Size * R.FRandRange(0.82f, 1.05f);
+			/* Leaves point outwards and a bit down. */
+			FVector3f Side = FVector3f(R.GetUnitVector()); Side = (Side - D * D.Dot(Side)).GetSafeNormal();
+			const FVector3f N = (D + FVector3f(R.GetUnitVector()) * 0.55f).GetSafeNormal(), Long = (Side - N * N.Dot(Side)).GetSafeNormal(), Wide = FVector3f::CrossProduct(N, Long);
+			const float L = Leaf * R.FRandRange(0.7f, 1.3f), W = L * 0.55f;
+			const float T = FMath::Clamp(0.42f + 0.38f * D.Z + R.FRandRange(-0.25f, 0.25f), 0.f, 1.f);
+			const FColour Col{FMath::Lerp(Dark, Light, T), 0.72f, 2};
+			/* Light falls on leaves as on the whole crown. */
+			const FVector3f Shine = (D * 0.8f + N * 0.2f).GetSafeNormal();
+			const FVector3f a = C - Long * L, b = C - Wide * W, c = C + Long * L, d = C + Wide * W;
+			Tri(a, b, c, Shine, Shine, Shine, Col); Tri(a, c, d, Shine, Shine, Shine, Col);
+			Tri(c, b, a, Shine, Shine, Shine, Col); Tri(d, c, a, Shine, Shine, Shine, Col);
+		}
+		bLoose = false;
+	}
+};
+
+static FColour Paint(float R, float G, float B, float Rough = 0.8f) { return {FVector3f(R, G, B), Rough, 0}; }
+
+static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = false)
+{
+	UPackage* Package = CreatePackage(*FString::Printf(TEXT("/Game/Generated/%s"), Name));
+	Package->FullyLoad();
+	auto* Mesh = NewObject<UStaticMesh>(Package, Name, RF_Public | RF_Standalone);
+	Mesh->SetNumSourceModels(1);
+	FMeshDescription* D = Mesh->CreateMeshDescription(0);
+	FStaticMeshAttributes A(*D);
+	A.Register();
+	const FPolygonGroupID Group = D->CreatePolygonGroup();
+	A.GetPolygonGroupMaterialSlotNames()[Group] = TEXT("Model");
+	TMap<FIntVector, FVertexID> Points;
+	for (const auto& T : Shape.Tris)
+	{
+		FVertexInstanceID V[3];
+		/* Unreal wants the points the other way around. */
+		constexpr int32 Order[3] = {0, 2, 1};
+		for (int32 k = 0; k < 3; k++)
+		{
+			const FVector3f P = T.P[Order[k]] * 100;
+			const FIntVector Key(FMath::RoundToInt(P.X * 20), FMath::RoundToInt(P.Y * 20), FMath::RoundToInt(P.Z * 20));
+			const FVertexID* Old = T.bLoose ? nullptr : Points.Find(Key);
+			const FVertexID Id = Old ? *Old : D->CreateVertex();
+			if (!Old) { A.GetVertexPositions()[Id] = P; if (!T.bLoose) Points.Add(Key, Id); }
+			V[k] = D->CreateVertexInstance(Id);
+			A.GetVertexInstanceNormals()[V[k]] = T.N[Order[k]];
+			A.GetVertexInstanceUVs().Set(V[k], 0, FVector2f(T.C.Kind, 0));
+			/* The engine stores these as sRGB bytes. */
+			const FLinearColor Col(T.C.RGB.X, T.C.RGB.Y, T.C.RGB.Z, T.C.Rough);
+			A.GetVertexInstanceColors()[V[k]] = FVector4f(Col);
+		}
+		if (D->GetVertexInstanceVertex(V[0]) == D->GetVertexInstanceVertex(V[1]) || D->GetVertexInstanceVertex(V[1]) == D->GetVertexInstanceVertex(V[2]) || D->GetVertexInstanceVertex(V[0]) == D->GetVertexInstanceVertex(V[2])) continue;
+		D->CreateTriangle(Group, {V[0], V[1], V[2]});
+	}
+	Mesh->SetStaticMaterials({FStaticMaterial(LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Generated/M_Model.M_Model")), TEXT("Model"), TEXT("Model"))});
+	FStaticMeshSourceModel& Model = Mesh->GetSourceModel(0);
+	Model.BuildSettings.bRecomputeNormals = false;
+	Model.BuildSettings.bRecomputeTangents = true;
+	Model.BuildSettings.bGenerateLightmapUVs = false;
+	Model.BuildSettings.bUseFullPrecisionUVs = false;
+	Model.BuildSettings.DistanceFieldResolutionScale = bLeaves ? 0.6f : 1.5f;
+	FMeshNaniteSettings Nanite = Mesh->GetNaniteSettings();
+	Nanite.bEnabled = true;
+	Mesh->SetNaniteSettings(Nanite);
+	Mesh->CommitMeshDescription(0);
+	Mesh->Build(true);
+	UE_LOG(LogTemp, Display, TEXT("%s: %d triangles"), Name, Shape.Tris.Num());
+	Mesh->PostEditChange();
+	Save(Mesh);
+}
+
+/** Kinds: 0 cottage, 1 tall house, 2 long house, 3 shop. The front looks along x. */
+static FShape MakeHouse(int32 Kind)
+{
+	FShape S;
+	const float W = Kind == 3 ? 6.6f : Kind == 1 ? 4.2f : 4.9f, D = Kind == 1 ? 4.6f : 4.2f, H = Kind == 1 ? 8.4f : Kind == 0 ? 3.4f : 5.9f, Rise = Kind == 2 ? 3.2f : 3.7f, Over = 0.55f;
+	const int32 Floors = Kind == 1 ? 3 : Kind == 0 ? 1 : 2;
+	const FColour Wall{FVector3f(1, 1, 1), 0.88f, 1}, Stone = Paint(0.30f, 0.27f, 0.23f, 0.9f), Frame = Paint(0.80f, 0.77f, 0.69f, 0.6f), Glass = Paint(0.035f, 0.05f, 0.065f, 0.1f), Wood = Paint(0.17f, 0.085f, 0.04f, 0.65f), Brick = Paint(0.34f, 0.13f, 0.075f, 0.9f);
+	const FVector3f Tile = Kind == 1 ? FVector3f(0.15f, 0.16f, 0.19f) : Kind == 2 ? FVector3f(0.20f, 0.085f, 0.055f) : FVector3f(0.27f, 0.098f, 0.055f);
+	S.Box({-D, -W, -3}, {D, W, 0.5f}, Stone);
+	S.Box({-D + 0.08f, -W + 0.08f, 0.5f}, {D - 0.08f, W - 0.08f, H}, Wall);
+	const float d = D - 0.08f, w = W - 0.08f;
+	/* Gables at both ends, and a roof with rows of thick tiles. */
+	for (int32 k = -1; k <= 1; k += 2)
+	{
+		const FVector3f a(-d, k * w, H), b(d, k * w, H), c(0, k * w, H + Rise * d / D);
+		if (k > 0) S.Tri(b, a, c, Wall); else S.Tri(a, b, c, Wall);
+	}
+	FRandomStream R(Kind + 11);
+	const int32 Rows = 11, Columns = FMath::RoundToInt((W + Over) * 2 / 0.62f);
+	const float Slope = Rise / D, Eave = D + Over;
+	for (int32 k = -1; k <= 1; k += 2)
+	{
+		for (int32 i = 0; i < Rows; i++)
+		{
+			const float x0 = Eave * (1 - float(i) / Rows), x1 = Eave * (1 - float(i + 1) / Rows) - 0.12f;
+			for (int32 j = 0; j < Columns; j++)
+			{
+				const float y0 = -W - Over + j * 2 * (W + Over) / Columns, y1 = y0 + 2 * (W + Over) / Columns - 0.018f;
+				const FColour C{Tile * R.FRandRange(0.78f, 1.22f), 0.75f, 0};
+				auto Z = [&](float x) { return H + Rise - Slope * x; };
+				const float Thick = 0.15f, Lift = R.FRandRange(0, 0.02f);
+				const FVector3f a(k * x0, y0, Z(x0) + Thick + Lift), b(k * x0, y1, Z(x0) + Thick + Lift), c(k * FMath::Max(x1, 0.f), y1, Z(FMath::Max(x1, 0.f)) + 0.05f), e(k * FMath::Max(x1, 0.f), y0, Z(FMath::Max(x1, 0.f)) + 0.05f);
+				const FVector3f a0(k * x0, y0, Z(x0) - 0.02f), b0(k * x0, y1, Z(x0) - 0.02f), c0(c.X, c.Y, c.Z - 0.10f), e0(e.X, e.Y, e.Z - 0.10f);
+				if (k > 0) { S.Quad(a, b, c, e, C); S.Quad(a0, b0, b, a, C); S.Quad(e0, a0, a, e, C); S.Quad(b0, c0, c, b, C); }
+				else { S.Quad(b, a, e, c, C); S.Quad(b0, a0, a, b, C); S.Quad(a0, e0, e, a, C); S.Quad(c0, b0, b, c, C); }
+			}
+		}
+		/* The underside. */
+		const FVector3f a(k * Eave, -W - Over, H + Rise - Slope * Eave - 0.03f), b(k * Eave, W + Over, a.Z), c(0, W + Over, H + Rise - 0.03f), e(0, -W - Over, c.Z);
+		if (k > 0) S.Quad(e, c, b, a, Wood); else S.Quad(a, b, c, e, Wood);
+	}
+	S.Bar({0, -W - Over, H + Rise + 0.06f}, {0, W + Over, H + Rise + 0.06f}, 0.16f, 0.16f, 8, {Tile * 0.85f, 0.75f, 0});
+	S.Box({-1.5f, w * 0.45f, H + 0.4f}, {-0.6f, w * 0.45f + 0.95f, H + Rise + 1.15f}, Brick);
+	S.Box({-1.62f, w * 0.45f - 0.12f, H + Rise + 1.15f}, {-0.48f, w * 0.45f + 1.07f, H + Rise + 1.33f}, Stone);
+	S.Bar({-1.05f, w * 0.45f + 0.47f, H + Rise + 1.33f}, {-1.05f, w * 0.45f + 0.47f, H + Rise + 1.75f}, 0.2f, 0.17f, 10, Paint(0.38f, 0.16f, 0.09f));
+
+	/** A window in a wall. Face 0 looks along x, 1 along -x, 2 along y and 3 along -y. */
+	auto Window = [&](int32 Face, float Along, float Z, float Wide, float High) {
+		auto Put = [&](float Out0, float Out1, float a0, float a1, float z0, float z1, const FColour& C) {
+			FVector3f Lo, Hi;
+			if (Face < 2) { const float s = Face ? -1 : 1; Lo = {s * (d + Out0), a0, z0}; Hi = {s * (d + Out1), a1, z1}; }
+			else { const float s = Face == 3 ? -1 : 1; Lo = {a0, s * (w + Out0), z0}; Hi = {a1, s * (w + Out1), z1}; }
+			S.Box(FVector3f(FMath::Min(Lo.X, Hi.X), FMath::Min(Lo.Y, Hi.Y), z0), FVector3f(FMath::Max(Lo.X, Hi.X), FMath::Max(Lo.Y, Hi.Y), z1), C);
+		};
+		const float L = Along - Wide / 2, Q = Along + Wide / 2;
+		Put(-0.02f, 0.02f, L, Q, Z, Z + High, Glass);
+		for (float t : {L - 0.09f, Q - 0.03f}) Put(-0.02f, 0.08f, t, t + 0.12f, Z - 0.09f, Z + High + 0.09f, Frame);
+		for (float t : {Z - 0.09f, Z + High - 0.03f}) Put(-0.02f, 0.08f, L, Q, t, t + 0.12f, Frame);
+		Put(0, 0.05f, Along - 0.03f, Along + 0.03f, Z, Z + High, Frame);
+		Put(0, 0.05f, L, Q, Z + High * 0.62f, Z + High * 0.62f + 0.05f, Frame);
+		Put(0, 0.2f, L - 0.18f, Q + 0.18f, Z - 0.2f, Z - 0.09f, Stone);
+	};
+	const float Storey = (H - 0.5f) / Floors;
+	for (int32 f = 0; f < Floors; f++)
+	{
+		const float Z = 0.5f + f * Storey + 0.95f;
+		const int32 Count = Kind == 3 ? 4 : 3;
+		for (int32 i = 0; i < Count; i++)
+		{
+			const float y = (i - (Count - 1) / 2.f) * (2 * W / Count);
+			const bool bDoor = f == 0 && i == (Kind == 0 ? 1 : 0);
+			if (Kind == 3 && f == 0 && !bDoor) Window(0, y, 0.95f, 2.3f, 1.95f);
+			else if (!bDoor) Window(0, y, Z, 1.0f, 1.35f);
+			Window(1, y, Z, 1.0f, 1.35f);
+			if (bDoor)
+			{
+				S.Box({d, y - 0.62f, 0.3f}, {d + 0.09f, y + 0.62f, 2.85f}, Frame);
+				S.Box({d + 0.05f, y - 0.48f, 0.4f}, {d + 0.13f, y + 0.48f, 2.65f}, Kind == 1 ? Paint(0.05f, 0.12f, 0.13f, 0.4f) : Wood);
+				S.Box({D - 0.05f, y - 0.9f, -1}, {D + 0.75f, y + 0.9f, 0.2f}, Stone);
+				S.Box({D - 0.05f, y - 0.8f, 0.2f}, {D + 0.35f, y + 0.8f, 0.38f}, Stone);
+				S.Box({d, y - 0.95f, 2.95f}, {d + 0.85f, y + 0.95f, 3.05f}, {Tile, 0.75f, 0});
+			}
+		}
+		for (float x : {-1.75f, 1.75f}) { Window(2, x, Z, 0.9f, 1.3f); Window(3, x, Z, 0.9f, 1.3f); }
+	}
+	if (Kind == 3)
+	{
+		/* A striped awning. */
+		for (int32 i = 0; i < 18; i++)
+		{
+			const float y0 = -W + 3.3f + i * (2 * W - 3.6f) / 18, y1 = y0 + (2 * W - 3.6f) / 18;
+			const FColour C = i % 2 ? Paint(0.80f, 0.76f, 0.66f) : Paint(0.52f, 0.10f, 0.06f);
+			S.Quad({d, y0, 3.55f}, {d + 1.5f, y0, 3.02f}, {d + 1.5f, y1, 3.02f}, {d, y1, 3.55f}, C);
+			S.Quad({d, y1, 3.53f}, {d + 1.5f, y1, 3.0f}, {d + 1.5f, y0, 3.0f}, {d, y0, 3.53f}, C);
+			S.Quad({d + 1.5f, y0, 2.78f}, {d + 1.5f, y1, 2.78f}, {d + 1.5f, y1, 3.02f}, {d + 1.5f, y0, 3.02f}, C);
+		}
+	}
+	return S;
+}
+
+/** Wheels, frame and bogies that the locomotive and the wagons share. x is forward, z = 0 is the top of the rail. */
+static void Running(FShape& S, float Length)
+{
+	const FColour Iron = Paint(0.045f, 0.045f, 0.05f, 0.5f), Steel = Paint(0.42f, 0.41f, 0.40f, 0.3f);
+	for (float b : {-4.5f, 4.5f})
+	{
+		S.Box({b - 1.6f, -0.98f, 0.38f}, {b + 1.6f, -0.86f, 0.72f}, Iron);
+		S.Box({b - 1.6f, 0.86f, 0.38f}, {b + 1.6f, 0.98f, 0.72f}, Iron);
+		S.Box({b - 0.3f, -0.98f, 0.5f}, {b + 0.3f, 0.98f, 0.95f}, Iron);
+		for (float a : {-1.0f, 1.0f})
+		{
+			S.Bar({b + a, -0.8f, 0.45f}, {b + a, 0.8f, 0.45f}, 0.07f, 0.07f, 10, Steel);
+			for (float y : {-0.75f, 0.75f})
+			{
+				const float k = y > 0 ? 1.f : -1.f;
+				S.Bar({b + a, y - 0.06f, 0.45f}, {b + a, y + 0.06f, 0.45f}, 0.45f, 0.45f, 28, Steel);
+				S.Bar({b + a, y - k * 0.09f, 0.45f}, {b + a, y - k * 0.05f, 0.45f}, 0.49f, 0.49f, 28, Steel);
+				S.Bar({b + a, y + k * 0.05f, 0.45f}, {b + a, y + k * 0.075f, 0.45f}, 0.34f, 0.3f, 20, Iron);
+			}
+		}
+	}
+	S.Box({-Length / 2, -1.25f, 0.95f}, {Length / 2, 1.25f, 1.18f}, Iron);
+	for (float x : {-Length / 2, Length / 2})
+	{
+		const float k = x > 0 ? 1.f : -1.f;
+		for (float y : {-0.85f, 0.85f}) { S.Bar({x, y, 1.05f}, {x + k * 0.38f, y, 1.05f}, 0.09f, 0.09f, 10, Steel); S.Bar({x + k * 0.38f, y, 1.05f}, {x + k * 0.44f, y, 1.05f}, 0.24f, 0.24f, 16, Steel); }
+		S.Box({FMath::Min(x, x + k * 0.6f), -0.09f, 0.95f}, {FMath::Max(x, x + k * 0.6f), 0.09f, 1.1f}, Iron);
+	}
+}
+
+static void MakeModels()
+{
+	{
+		FRandomStream R(1);
+		FShape T;
+		const FColour Bark = Paint(0.105f, 0.066f, 0.038f, 0.95f);
+		T.Bar({0, 0, -0.6f}, {0.1f, 0, 3.6f}, 0.34f, 0.2f, 9, Bark);
+		const FVector3f Dark(0.032f, 0.075f, 0.012f), Light(0.17f, 0.27f, 0.045f);
+		const FVector3f Lumps[] = {{0, 0, 5.6f}, {1.5f, 0.5f, 4.7f}, {-1.4f, 0.8f, 4.9f}, {0.2f, -1.6f, 4.6f}, {-0.5f, 1.4f, 6.2f}, {0.7f, -0.6f, 6.9f}};
+		for (FVector3f L : Lumps) { T.Bar({0.1f, 0, 2.6f}, L, 0.14f, 0.05f, 5, Bark, false); T.Crown(L, FVector3f(1.75f, 1.75f, 1.45f), 420, 0.2f, Dark, Light, R); }
+		MakeMesh(TEXT("SM_TreeRound"), T, true);
+	}
+	{
+		FRandomStream R(2);
+		FShape T;
+		T.Bar({0, 0, -0.6f}, {0, 0, 7}, 0.27f, 0.12f, 9, Paint(0.33f, 0.30f, 0.25f, 0.9f));
+		for (int32 i = 0; i < 6; i++)
+		{
+			const float a = i * 2.4f, r = i == 5 ? 0 : 0.55f, z = 3.4f + i * 1.25f;
+			T.Crown({FMath::Cos(a) * r, FMath::Sin(a) * r, z}, FVector3f(1.5f - i * 0.12f, 1.5f - i * 0.12f, 1.35f), 340, 0.17f, FVector3f(0.05f, 0.095f, 0.014f), FVector3f(0.25f, 0.31f, 0.055f), R);
+		}
+		MakeMesh(TEXT("SM_TreeTall"), T, true);
+	}
+	{
+		FRandomStream R(3);
+		FShape T;
+		T.Bar({0, 0, -0.6f}, {0, 0, 9.6f}, 0.25f, 0.03f, 8, Paint(0.10f, 0.058f, 0.034f, 0.95f));
+		/* Branches that hang down, in rings. */
+		T.bLoose = true;
+		for (int32 Ring = 0; Ring < 17; Ring++)
+		{
+			const float f = Ring / 16.f, z = 1.5f + f * 7.9f, Long = 2.35f * (1 - f) + 0.22f;
+			const int32 Count = 13 - int32(f * 6);
+			for (int32 i = 0; i < Count; i++)
+			{
+				const float a = (i + R.FRandRange(-0.2f, 0.2f)) * UE_TWO_PI / Count + Ring * 0.7f;
+				const FVector3f D(FMath::Cos(a), FMath::Sin(a), 0), Side(-D.Y, D.X, 0), From(0, 0, z + 0.25f);
+				for (int32 k = 0; k < 7; k++)
+				{
+					const float t0 = 0.12f + k * 0.126f, t1 = t0 + 0.2f, w = 0.34f * Long * (1 - t0) * 0.6f + 0.1f;
+					auto P = [&](float t, float s) { return From + D * (t * Long) + Side * s - FVector3f(0, 0, 0.42f * t * t * Long + FMath::Abs(s) * 0.35f); };
+					const FColour C{FMath::Lerp(FVector3f(0.018f, 0.050f, 0.020f), FVector3f(0.062f, 0.125f, 0.042f), FMath::Clamp(t0 * 0.8f + R.FRandRange(-0.1f, 0.25f), 0.f, 1.f)), 0.8f, 2};
+					const FVector3f N = (D * 0.7f + FVector3f(0, 0, 0.75f)).GetSafeNormal();
+					for (int32 s = -1; s <= 1; s += 2)
+					{
+						const FVector3f A = P(t0, 0), B = P(t0 + 0.05f, s * w), E = P(t1, 0);
+						T.Tri(A, B, E, N, N, N, C); T.Tri(E, B, A, N, N, N, C);
+					}
+				}
+			}
+		}
+		MakeMesh(TEXT("SM_TreePine"), T, true);
+	}
+	{
+		FRandomStream R(4);
+		FShape T;
+		T.Crown({0, 0, 0.55f}, {0.95f, 0.85f, 0.75f}, 300, 0.11f, {0.035f, 0.075f, 0.014f}, {0.15f, 0.23f, 0.04f}, R);
+		T.Crown({0.75f, 0.35f, 0.4f}, {0.65f, 0.65f, 0.55f}, 180, 0.11f, {0.035f, 0.075f, 0.014f}, {0.17f, 0.25f, 0.045f}, R);
+		MakeMesh(TEXT("SM_Bush"), T, true);
+	}
+	{
+		/* A patch of 2 m with blades of grass. */
+		FRandomStream R(5);
+		FShape T;
+		T.bLoose = true;
+		for (int32 i = 0; i < 210; i++)
+		{
+			const float a = R.FRandRange(0, UE_TWO_PI), Lean = R.FRandRange(0.03f, 0.2f), High = R.FRandRange(0.10f, 0.34f), w = R.FRandRange(0.008f, 0.016f);
+			const FVector3f P(R.FRandRange(-1.f, 1.f), R.FRandRange(-1.f, 1.f), -0.05f), D(FMath::Cos(a), FMath::Sin(a), 0), S(-D.Y * w, D.X * w, 0);
+			const FVector3f M = P + D * Lean * 0.35f + FVector3f(0, 0, High * 0.6f), Top = P + D * Lean + FVector3f(0, 0, High), N(0, 0, 1);
+			const FColour Low{FVector3f(0.040f, 0.070f, 0.014f), 0.85f, 2}, Up{FMath::Lerp(FVector3f(0.085f, 0.130f, 0.026f), FVector3f(0.165f, 0.170f, 0.050f), R.FRand()), 0.75f, 2};
+			for (int32 k = 0; k < 2; k++)
+			{
+				const FVector3f s = k ? S * -1.f : S;
+				T.Tri(P - s, P + s, M + s, N, N, N, Low); T.Tri(P - s, M + s, M - s, N, N, N, Low); T.Tri(M - s, M + s, Top, N, N, N, Up);
+			}
+		}
+		MakeMesh(TEXT("SM_Grass"), T, true);
+	}
+	for (int32 k = 0; k < 4; k++) MakeMesh(*FString::Printf(TEXT("SM_House%d"), k), MakeHouse(k));
+	{
+		FShape S;
+		Running(S, 14);
+		const FColour Green = Paint(0.028f, 0.12f, 0.085f, 0.3f), Cream = Paint(0.72f, 0.62f, 0.42f, 0.35f), Roof = Paint(0.10f, 0.10f, 0.105f, 0.5f), Glass = Paint(0.02f, 0.03f, 0.04f, 0.08f), Red = Paint(0.5f, 0.05f, 0.03f, 0.4f), Lamp = Paint(0.9f, 0.85f, 0.7f, 0.1f);
+		S.Box({-6.9f, -1.38f, 1.18f}, {6.9f, 1.38f, 1.42f}, Red);
+		S.Box({-6.2f, -1.02f, 1.42f}, {2.4f, 1.02f, 3.0f}, Green);
+		S.Box({-6.22f, -1.04f, 1.95f}, {2.4f, 1.04f, 2.12f}, Cream);
+		S.Bar({-6.15f, 0, 2.95f}, {2.4f, 0, 2.95f}, 0.98f, 0.98f, 28, Green);
+		for (int32 i = 0; i < 9; i++) S.Box({-5.6f + i * 0.62f, -1.05f, 2.25f}, {-5.22f + i * 0.62f, 1.05f, 2.85f}, Roof);
+		for (float x : {-4.6f, -2.4f}) { S.Bar({x, 0, 3.8f}, {x, 0, 4.02f}, 0.48f, 0.48f, 20, Roof); S.Bar({x, 0, 4.02f}, {x, 0, 4.06f}, 0.4f, 0.4f, 20, Paint(0.25f, 0.25f, 0.25f, 0.4f)); }
+		S.Box({0.7f, -0.2f, 3.85f}, {1.2f, 0.2f, 4.22f}, Roof);
+		/* The cab, with a sloping nose. */
+		S.Box({2.4f, -1.38f, 1.42f}, {5.5f, 1.38f, 2.55f}, Green);
+		S.Box({2.4f, -1.4f, 1.95f}, {5.52f, 1.4f, 2.12f}, Cream);
+		S.Box({2.5f, -1.3f, 2.55f}, {5.3f, 1.3f, 3.6f}, Cream);
+		S.Box({2.7f, -1.33f, 2.72f}, {3.75f, 1.33f, 3.42f}, Glass);
+		S.Box({3.95f, -1.33f, 2.72f}, {5.0f, 1.33f, 3.42f}, Glass);
+		S.Box({5.28f, -1.12f, 2.72f}, {5.34f, -0.08f, 3.42f}, Glass);
+		S.Box({5.28f, 0.08f, 2.72f}, {5.34f, 1.12f, 3.42f}, Glass);
+		S.Box({2.25f, -1.5f, 3.6f}, {5.6f, 1.5f, 3.74f}, Roof);
+		S.Box({5.5f, -1.1f, 1.42f}, {6.75f, 1.1f, 2.45f}, Green);
+		S.Box({5.5f, -1.12f, 1.95f}, {6.77f, 1.12f, 2.12f}, Cream);
+		for (float y : {-0.8f, 0.8f}) S.Bar({6.7f, y, 1.68f}, {6.85f, y, 1.68f}, 0.15f, 0.15f, 16, Lamp);
+		S.Bar({5.32f, 0, 3.9f}, {5.45f, 0, 3.9f}, 0.14f, 0.14f, 16, Lamp);
+		for (float y : {-1.33f, 1.33f}) for (float x : {-6.6f, -4.4f, -2.2f, 0.f, 2.1f}) S.Bar({x, y, 1.42f}, {x, y, 2.35f}, 0.022f, 0.022f, 6, Cream);
+		for (float y : {-1.33f, 1.33f}) S.Bar({-6.6f, y, 2.35f}, {2.1f, y, 2.35f}, 0.022f, 0.022f, 6, Cream);
+		MakeMesh(TEXT("SM_Loco"), S);
+	}
+	{
+		FShape S;
+		Running(S, 13.6f);
+		const FColour Body = Paint(0.42f, 0.12f, 0.06f, 0.55f), Rib = Paint(0.33f, 0.09f, 0.045f, 0.6f), Pale = Paint(0.70f, 0.64f, 0.52f, 0.6f), Grain = Paint(0.62f, 0.42f, 0.12f, 0.95f);
+		S.Box({-6.5f, -1.4f, 1.7f}, {6.5f, 1.4f, 3.35f}, Body);
+		for (float k : {-1.f, 1.f}) for (int32 i = 0; i < 3; i++)
+		{
+			/* Funnels below the body. */
+			const float x = -4.2f + i * 4.2f;
+			if (k > 0) S.Box({x - 0.5f, -0.5f, 1.05f}, {x + 0.5f, 0.5f, 1.25f}, Rib);
+			S.Quad({x - 1.9f, k * 1.35f, 1.7f}, {x - 0.5f, k * 0.5f, 1.2f}, {x + 0.5f, k * 0.5f, 1.2f}, {x + 1.9f, k * 1.35f, 1.7f}, Rib);
+			S.Quad({x + 1.9f, k * 1.35f, 1.7f}, {x + 0.5f, k * 0.5f, 1.2f}, {x - 0.5f, k * 0.5f, 1.2f}, {x - 1.9f, k * 1.35f, 1.7f}, Rib);
+		}
+		for (int32 i = 0; i <= 12; i++) { const float x = -6.45f + i * 1.075f; S.Box({x - 0.05f, -1.48f, 1.7f}, {x + 0.05f, 1.48f, 3.4f}, Rib); }
+		S.Box({-6.6f, -1.52f, 3.3f}, {6.6f, -1.3f, 3.45f}, Rib);
+		S.Box({-6.6f, 1.3f, 3.3f}, {6.6f, 1.52f, 3.45f}, Rib);
+		S.Box({-6.6f, -1.52f, 3.3f}, {-6.38f, 1.52f, 3.45f}, Rib);
+		S.Box({6.38f, -1.52f, 3.3f}, {6.6f, 1.52f, 3.45f}, Rib);
+		S.Box({-1.5f, -1.425f, 2.2f}, {1.5f, 1.425f, 2.85f}, Pale);
+		/* Grain in heaps. */
+		auto Heap = [](float x, float y) { return 3.36f + 0.32f * (1 - y * y / 1.7f) * (0.65f + 0.35f * FMath::Cos(x * 1.48f)); };
+		for (int32 i = 0; i < 48; i++) for (int32 j = 0; j < 10; j++)
+		{
+			const float x0 = -6.4f + i * 12.8f / 48, x1 = x0 + 12.8f / 48, y0 = -1.3f + j * 0.26f, y1 = y0 + 0.26f;
+			S.Quad({x0, y0, Heap(x0, y0)}, {x1, y0, Heap(x1, y0)}, {x1, y1, Heap(x1, y1)}, {x0, y1, Heap(x0, y1)}, Grain);
+		}
+		MakeMesh(TEXT("SM_Wagon"), S);
+	}
+	{
+		FShape S;
+		S.Box({-0.13f, -1.3f, -0.2f}, {0.13f, 1.3f, -0.015f}, Paint(0.13f, 0.085f, 0.055f, 0.9f));
+		for (float y : {-0.75f, 0.75f}) { S.Box({-0.11f, y - 0.17f, -0.015f}, {0.11f, y + 0.17f, 0.012f}, Paint(0.12f, 0.07f, 0.05f, 0.6f)); for (float k : {-0.1f, 0.1f}) S.Bar({0, y + k, 0.012f}, {0, y + k, 0.05f}, 0.025f, 0.02f, 6, Paint(0.12f, 0.07f, 0.05f, 0.6f)); }
+		MakeMesh(TEXT("SM_Sleeper"), S);
+	}
+	{
+		/* One metre high; the game makes it longer. */
+		FShape S;
+		S.Box({-0.9f, -1.9f, 0}, {0.9f, 1.9f, 1}, Paint(0.36f, 0.32f, 0.27f, 0.9f));
+		MakeMesh(TEXT("SM_Pier"), S);
+	}
+}
+
+int32 URvMakeAssetsCommandlet::Main(const FString& Params)
+{
+	MakeMaterials();
+	MakeModels();
+	if (FPackageName::DoesPackageExist(TEXT("/Game/Maps/Region"))) return 0;
+	UPackage* Package = CreatePackage(TEXT("/Game/Maps/Region"));
+	UWorldFactory* Factory = NewObject<UWorldFactory>();
+	Factory->WorldType = EWorldType::Inactive;
+	UObject* World = Factory->FactoryCreateNew(UWorld::StaticClass(), Package, TEXT("Region"), RF_Public | RF_Standalone, nullptr, GWarn);
+	return Save(World) ? 0 : 1;
+}

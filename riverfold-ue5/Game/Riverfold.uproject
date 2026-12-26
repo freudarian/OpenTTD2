@@ -1,0 +1,15 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.9",
+	"Category": "",
+	"Description": "Riverfold, a railway and town builder",
+	"Modules": [
+		{ "Name": "Riverfold", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "RiverfoldEditor", "Type": "Editor", "LoadingPhase": "Default" }
+	],
+	"Plugins": [
+		{ "Name": "ModelingToolsEditorMode", "Enabled": false },
+		{ "Name": "AndroidFileServer", "Enabled": false }
+	],
+	"TargetPlatforms": [ "Windows" ]
+}

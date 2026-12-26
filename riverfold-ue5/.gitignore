@@ -1,0 +1,13 @@
+Game/Binaries/
+Game/Build/
+Game/DerivedDataCache/
+Game/Intermediate/
+Game/Saved/
+Packaged/
+Results/
+Sim/build/
+*.sln
+*.slnx
+.vs/
+Game/Content/Developers/
+Game/Content/Collections/

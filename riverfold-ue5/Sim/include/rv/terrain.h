@@ -1,0 +1,76 @@
+// Riverfold: the land of the whole 32 x 32 km region.
+#pragma once
+#include "rv/math.h"
+#include <array>
+#include <atomic>
+#include <functional>
+#include <memory>
+#include <vector>
+
+namespace rv {
+
+constexpr int REGION_HALF = 16000;                 ///< The region runs from -16,000 to 16,000 m.
+constexpr int TILE = 64;                           ///< Edited land is kept in tiles of 64 m, with a height for each metre.
+constexpr int TILE_COUNT = 2 * REGION_HALF / TILE; ///< Tiles along one side.
+
+/** Heights that differ from the generated land. Never changed once it is in the map, so other threads can read it. */
+struct LandTile {
+	std::array<float, TILE * TILE> height;
+	std::array<uint8_t, TILE * TILE> keep; ///< 255 below a road or track, where brushes do nothing.
+};
+
+struct LandRect { int x0, y0, x1, y1; }; ///< Metres. The end is included.
+
+enum class Brush : uint8_t { Raise, Lower, Smooth, Flatten };
+
+/** What grows or lies on the land, each from 0 to 1. */
+struct Cover { float forest, farm, sand, town; };
+
+/** A line on the ground that the land must follow. */
+struct Corridor {
+	std::vector<Vec3> line; ///< Points about 1 m apart.
+	double half_width;      ///< Flat part on each side.
+	double drop;            ///< How far the land lies below the line.
+	bool bridges = false;   ///< Leave the land alone where the line is high above it.
+};
+
+/** Runs work(0) to work(count - 1), possibly at the same time. */
+using Parallel = std::function<void(int count, const std::function<void(int)> &work)>;
+
+class Terrain {
+public:
+	explicit Terrain(uint32_t seed);
+
+	double Generated(double x, double y) const;     ///< Land before any edit.
+	float Sample(int x, int y) const;               ///< Height at a whole metre. Safe on any thread.
+	double Height(double x, double y) const;        ///< Height between the whole metres.
+	uint8_t Kept(int x, int y) const;
+	Cover CoverAt(double x, double y, double height) const;
+	double RiverY(double x) const;                  ///< Middle of the river.
+	double RiverDistance(double x, double y) const;
+
+	/**
+	 * Use a brush for a short time. The result does not depend on the number of frames in that time.
+	 * @param level Height for Brush::Flatten.
+	 * @return The metres that changed.
+	 */
+	LandRect Apply(Brush brush, double x, double y, double radius, double strength, double seconds, double level, const Parallel &parallel);
+
+	void Shape(const std::vector<Corridor> &corridors, const Parallel &parallel); ///< Fit the land to roads and tracks.
+
+	void SetTown(Vec2 centre, double radius) { this->town = centre; this->town_radius = radius; }
+	size_t EditedTiles() const { return this->edited.load(); }
+
+private:
+	using TilePtr = std::shared_ptr<const LandTile>;
+	TilePtr Find(int tx, int ty) const;
+	std::shared_ptr<LandTile> CopyOrGenerate(int tx, int ty) const;
+
+	uint32_t seed;
+	Vec2 town{1e9, 1e9};
+	double town_radius = 1;
+	std::vector<std::atomic<TilePtr>> tiles;
+	std::atomic<size_t> edited = 0;
+};
+
+} // namespace rv
