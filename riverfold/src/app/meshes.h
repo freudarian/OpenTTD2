@@ -102,6 +102,7 @@ struct TreePlace {
 	double size;
 	uint8_t kind;
 	uint8_t variant;
+	bool snow;
 };
 
 /** Everything that grows from the land in one tile. It does not use the engine, so any thread can make it. */
@@ -169,8 +170,6 @@ struct BuildingModel {
 	MeshData roof;
 	MeshData glass;
 };
-/** Model of a building, with its origin on the ground and z along the heading. */
-BuildingModel BuildBuilding(const Building &building, uint32_t variant);
 
 struct FacilityModel {
 	MeshData matte;
@@ -198,10 +197,11 @@ MeshData BuildBarrier();
 /** Places of the barriers at a level crossing, on the road beside the lane. z points away from the track. */
 std::vector<Frame> CrossingPosts(const World &world, const LevelCrossing &crossing);
 
-/** Model of a tree of about 10 m. The origin is on the ground. */
-MeshData BuildTree(int kind, int variant);
+/** The triangles of a model for each material, for the engine. */
+HouseParts SplitModel(const art::Model &model);
+/** A model for the distance as one mesh, in which each texture is only its average colour. */
+MeshData FlattenModel(const art::Model &model);
 constexpr int TREE_KINDS = LAND_TREE_KINDS;
-constexpr int TREE_VARIANTS = 3;
 
 /** Airship, UFO or another visitor, with its nose along z. */
 MeshData BuildVisitor(VisitorKind kind);

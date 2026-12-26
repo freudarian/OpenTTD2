@@ -1073,6 +1073,25 @@ void Playthrough::LookAround()
 		for (const auto &[id, t] : w().Towns()) if (best == nullptr || t.population > best->population) best = &t;
 		return this->Ground(best->centre);
 	};
+	/* The place with the most trees, and the industry with the most buildings close together. */
+	auto forest = [this, w] {
+		Vec2 best;
+		size_t most = 0;
+		for (int z = 1; z < w().Ground().ChunksZ() - 1; z++) {
+			for (int x = 1; x < w().Ground().ChunksX() - 1; x++) {
+				if (const size_t n = w().ViewGround(x, z, x + 1, z + 1).TreesIn(x, z).size(); n > most) {
+					most = n;
+					best = Vec2{x + 0.5, z + 0.5} * TileKey{0}.Size();
+				}
+			}
+		}
+		return this->Ground(best);
+	};
+	auto works = [this, w](IndustryKind kind) {
+		const Industry *best = nullptr;
+		for (const Industry &i : w().Industries()) if (i.kind == kind || best == nullptr) best = &i;
+		return this->Ground(best->pos);
+	};
 	auto farm = [this, w] {
 		const Vec2 middle{w().Ground().SizeX() / 2, w().Ground().SizeZ() / 2};
 		Vec2 best = middle;
@@ -1096,6 +1115,28 @@ void Playthrough::LookAround()
 		this->Wait(1.5);
 		this->Shot(std::string("140-") + name);
 	}
+	auto measure = [this](const std::string &name) {
+		this->Wait(1);
+		this->Do([this] { this->frames = 0; });
+		this->steps.push_back([this, name](Input &) {
+			this->frames++;
+			if (this->time < 1.5) return false;
+			const double ms = this->time * 1000 / this->frames;
+			this->Check(name + " runs at 30 frames per second or more", ms < 33.4, Number(ms) + " ms for each frame");
+			return true;
+		});
+		this->Shot("141-" + name);
+	};
+	for (const auto &[name, distance, pitch] : std::initializer_list<std::tuple<const char *, double, double>>{{"forest-close", 40, 0.2}, {"forest", 150, 0.4}, {"forest-far", 600, 0.4}}) {
+		this->Look(forest, 0.6, pitch, distance);
+		measure(name);
+	}
+	for (const auto &[name, kind] : std::initializer_list<std::pair<const char *, IndustryKind>>{{"refinery", IndustryKind::OilRefinery}, {"steel-mill", IndustryKind::SteelMill}, {"power-station", IndustryKind::PowerStation}, {"farm-yard", IndustryKind::Farm}, {"coal-mine", IndustryKind::CoalMine}, {"sawmill", IndustryKind::Sawmill}}) {
+		this->Look([works, kind] { return works(kind); }, 0.6, 0.4, 130);
+		measure(name);
+	}
+	this->Look([works] { return works(IndustryKind::SteelMill); }, 0.6, 0.35, 420);
+	measure("industry-middle");
 }
 
 void Playthrough::Houses()
