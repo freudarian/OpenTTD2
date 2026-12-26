@@ -295,6 +295,8 @@ public:
 	bool Pose(const RealTrain &train, int car, double behind, Vec3 &front, Vec3 &back) const;
 	bool Turned(const RealTrain &train, int car) const { return train.cars[car].turned != train.flipped; }
 	Vec3 HeadOf(const RealTrain &train) const; ///< In a depot: its door.
+	struct Front { uint32_t edge = 0; double s = 0; bool forward = true; };
+	Front Where(const RealTrain &train) const; ///< Its front. Edge 0: in a depot.
 	std::string StatusOf(const RealTrain &train, const Scene &scene) const; ///< One clear sentence.
 	std::string NameOf(const Order &order, const Scene &scene) const;
 	struct Light { bool green; uint32_t train; }; ///< For whom it is green, or because of whom it is red.
@@ -338,7 +340,7 @@ private:
 		bool turns = false;                ///< It ends at the end of a track, to go on in the other direction.
 	};
 	/** The next piece of the way, up to a place where the train can wait without harm. */
-	struct Step_ {
+	struct Ahead {
 		bool found = false;
 		double cost = 0;
 		std::vector<Part> parts;           ///< New ones.
@@ -353,12 +355,12 @@ private:
 	/* railway.cpp */
 	Route Find(const RealTrain &train, Part from, double s, const Goal &goal) const;
 	bool GoalOf(const RealTrain &train, int32_t order, const Scene &scene, Goal &goal) const;
-	Step_ Look(const RealTrain &train, Part from, double s, const Scene &scene) const;
+	Ahead Look(const RealTrain &train, Part from, double s, const Scene &scene) const;
 	uint32_t Blocker(const RealTrain &train, const std::vector<Stretch> &track, bool turned = false, double *x = nullptr, double *y = nullptr) const;
 	bool ExitFree(const Signal &entrance, uint32_t train, int depth) const;
 	bool PieceFree(int piece, uint32_t train, uint32_t *who = nullptr) const;
 	bool Extend(RealTrain &train, Scene &scene);
-	void Commit(RealTrain &train, const Step_ &step);
+	void Commit(RealTrain &train, const Ahead &step);
 	void Index(const RealTrain &train, bool add);
 	void Release(RealTrain &train);
 	void Turn(RealTrain &train);           ///< Begins to turn around.

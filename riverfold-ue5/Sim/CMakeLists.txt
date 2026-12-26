@@ -38,7 +38,7 @@ endforeach()
 # Trains, signals, orders and timetables.
 add_executable(rv_railway tests/railway.cpp)
 target_link_libraries(rv_railway PRIVATE rv Threads::Threads)
-foreach(part drive earn signals crash orders times yard wild same)
+foreach(part drive earn signals crash orders times yard build wild same)
     add_test(NAME railway_${part} COMMAND rv_railway ${part})
 endforeach()
 # The newspaper.

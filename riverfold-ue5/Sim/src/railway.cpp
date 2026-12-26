@@ -330,9 +330,9 @@ Railway::Route Railway::Find(const RealTrain &t, Part from, double start, const 
 }
 
 /** The next piece of track that the train needs: up to a signal, its goal, or the end of the track. */
-Railway::Step_ Railway::Look(const RealTrain &t, Part from, double start, const Scene &scene) const
+Railway::Ahead Railway::Look(const RealTrain &t, Part from, double start, const Scene &scene) const
 {
-	Step_ out;
+	Ahead out;
 	out.order = t.order;
 	const OrderList *list = nullptr;
 	if (auto l = this->lists.find(t.list); l != this->lists.end()) list = &l->second;
@@ -401,7 +401,7 @@ void Railway::Vex(RealTrain &t, RealTrain::Trouble trouble, Scene &scene)
 	scene.economy.Tell(trouble == RealTrain::Trouble::NoWay || trouble == RealTrain::Trouble::NoDepot ? NewsKind::TrainLost : NewsKind::TrainOrders, 1, t.company, {}, int32_t(std::lround(p.x * 1000)), int32_t(std::lround(p.y * 1000)), t.name + text, t.name, t.company, int32_t(t.id));
 }
 
-void Railway::Commit(RealTrain &t, const Step_ &step)
+void Railway::Commit(RealTrain &t, const Ahead &step)
 {
 	this->Index(t, false);
 	for (Part p : step.parts) t.way.push_back(p);
@@ -434,11 +434,11 @@ bool Railway::Extend(RealTrain &t, Scene &scene)
 	t.want.clear();
 	if (!t.to_depot && !this->Decide(t, order, scene, trouble)) { t.blocker = 0; this->Vex(t, trouble, scene); return false; }
 	Spot end = this->At(t, t.claim);
-	Step_ step = this->Look(t, {end.edge->id, end.forward}, end.s, scene);
+	Ahead step = this->Look(t, {end.edge->id, end.forward}, end.s, scene);
 	/* Standing, it can also go back. */
 	if (still && (t.may_turn || !step.found) && t.Tail() > -LITTLE) {
 		Spot tail = this->At(t, t.Tail());
-		Step_ back = this->Look(t, {tail.edge->id, !tail.forward}, tail.s, scene);
+		Ahead back = this->Look(t, {tail.edge->id, !tail.forward}, tail.s, scene);
 		if (back.found && (!step.found || (t.may_turn && t.wish == Side::Turn) || (t.may_turn && t.wish == Side::Choose && back.cost + TURN_COST < step.cost))) { this->Turn(t); return false; }
 	}
 	if (!step.found) {
@@ -518,7 +518,7 @@ bool Railway::CanBackOut(const RealTrain &t, const Scene &scene, bool &depot) co
 {
 	if (t.speed != 0 || t.Tail() < 0 || t.way.empty() || t.state != TrainState::Driving) return false;
 	Spot tail = this->At(t, t.Tail());
-	Step_ back = this->Look(t, {tail.edge->id, !tail.forward}, tail.s, scene);
+	Ahead back = this->Look(t, {tail.edge->id, !tail.forward}, tail.s, scene);
 	depot = !back.found;
 	if (!back.found) {
 		RealTrain sent = t;
@@ -904,6 +904,13 @@ bool Railway::Pose(const RealTrain &t, int car, double behind, Vec3 &front, Vec3
 	back = at(middle - pivot);
 	if (this->Turned(t, car)) std::swap(front, back);
 	return true;
+}
+
+Railway::Front Railway::Where(const RealTrain &t) const
+{
+	if (t.way.empty()) return {};
+	Spot s = this->At(t, t.head);
+	return {s.edge->id, s.s, s.forward};
 }
 
 Vec3 Railway::HeadOf(const RealTrain &t) const

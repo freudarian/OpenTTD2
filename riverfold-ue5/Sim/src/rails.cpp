@@ -95,18 +95,20 @@ Tracks::Tracks(NetworkPtr now, RailsPtr on_it, const Tracks *before) : net(std::
 			if (other == id || !this->Get(other) || (other < id && !same(other))) continue; // Two new ones meet once.
 			const Edge &o = *this->Get(other);
 			std::vector<Foul> found;
-			FindFouls(*e, o, found);
+			/* Always from the lower number to the higher one, so that a loaded game finds exactly the same. */
+			const Edge &low = id < other ? *e : o, &high = id < other ? o : *e;
+			FindFouls(low, high, found);
 			for (const Foul &f : found) {
-				if (GoesOn(*e, o, f)) continue;
-				mine(id).push_back(f);
-				mine(other).push_back({f.other_from, f.other_to, id, f.from, f.to});
+				if (GoesOn(low, high, f)) continue;
+				mine(low.id).push_back(f);
+				mine(high.id).push_back({f.other_from, f.other_to, low.id, f.from, f.to});
 			}
 		}
 	}
 	for (uint32_t id = 1; id < count; id++) {
 		if (!this->Get(id)) continue;
 		if (fresh[id]) {
-			std::sort(fresh[id]->begin(), fresh[id]->end(), [](const Foul &a, const Foul &b) { return a.other != b.other ? a.other < b.other : a.from < b.from; });
+			std::sort(fresh[id]->begin(), fresh[id]->end(), [](const Foul &a, const Foul &b) { return a.other != b.other ? a.other < b.other : a.from != b.from ? a.from < b.from : a.other_from < b.other_from; });
 			this->on[id].fouls = fresh[id];
 		} else if (same(id)) this->on[id].fouls = before->on[id].fouls;
 	}
