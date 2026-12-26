@@ -20,6 +20,9 @@ namespace rf {
  */
 static constexpr double HORSEPOWER = 746;
 
+static constexpr uint8_t TEMPERATE = 1 << static_cast<uint8_t>(Climate::Temperate);
+static constexpr uint8_t ARCTIC = 1 << static_cast<uint8_t>(Climate::Arctic);
+
 /** Pulling force: three tenths of the weight, as in OpenTTD. */
 static constexpr double Pull(double tonnes)
 {
@@ -31,16 +34,23 @@ static constexpr VehicleSpec Engine(const char *name, double length, double bogi
 	return {name, length, bogies, tonnes * 1000, cargo, capacity, horsepower * HORSEPOWER, Pull(tonnes), price, traction, speed, upkeep, year, lifespan, sold_for};
 }
 
-static constexpr VehicleSpec Wagon(const char *name, CargoType cargo, uint32_t capacity, double tonnes, int64_t price)
+/** The same vehicle, but sold in other climates. */
+static constexpr VehicleSpec SoldIn(uint8_t climates, VehicleSpec spec)
 {
-	return {name, 12.6, 8.0, tonnes * 1000, cargo, capacity, 0, 0, price, Traction::None, 0, 0, 1925, 20, 0};
+	spec.climates = climates;
+	return spec;
+}
+
+static constexpr VehicleSpec Wagon(const char *name, CargoType cargo, uint32_t capacity, double tonnes, int64_t price, uint8_t climates = TEMPERATE | ARCTIC)
+{
+	return {name, 12.6, 8.0, tonnes * 1000, cargo, capacity, 0, 0, price, Traction::None, 0, 0, 1925, 20, 0, climates};
 }
 
 const VehicleSpec &GetVehicleSpec(VehicleKind kind)
 {
 	using enum Traction;
 	static constexpr VehicleSpec specs[] = {
-		{"Kestrel locomotive", 15.4, 8.6, 78000, CargoType::Grain, 0, 1200000, 230000, 140000, Diesel, 100, 900, 1945, 20, 0},
+		{"Kestrel locomotive", 15.4, 8.6, 78000, CargoType::Grain, 0, 1200000, 230000, 140000, Diesel, 100, 900, 1945, 20, 0, TEMPERATE | ARCTIC},
 		Wagon("Grain wagon", CargoType::Grain, 40, 22, 16000),
 
 		Engine("Wren tank engine", 11.0, 6.0, Steam, 1925, 64, 300, 47, 125000, 1090, 15, 30),
@@ -67,11 +77,21 @@ const VehicleSpec &GetVehicleSpec(VehicleKind kind)
 		Wagon("Livestock van", CargoType::Livestock, 33, 23, 18000),
 		Wagon("Goods van", CargoType::Goods, 33, 24, 18000),
 		Wagon("Wood wagon", CargoType::Wood, 40, 18, 17000),
-		Wagon("Ore wagon", CargoType::IronOre, 40, 22, 17000),
-		Wagon("Steel wagon", CargoType::Steel, 27, 21, 18000),
-		Wagon("Valuables van", CargoType::Valuables, 27, 35, 24000),
-		Wagon("Food van", CargoType::Food, 33, 25, 18000),
-		Wagon("Paper van", CargoType::Paper, 27, 21, 18000),
+		Wagon("Ore wagon", CargoType::IronOre, 40, 22, 17000, TEMPERATE),
+		Wagon("Steel wagon", CargoType::Steel, 27, 21, 18000, TEMPERATE),
+		Wagon("Valuables van", CargoType::Valuables, 27, 35, 24000, TEMPERATE),
+		Wagon("Food van", CargoType::Food, 33, 25, 18000, ARCTIC),
+		Wagon("Paper van", CargoType::Paper, 27, 21, 18000, ARCTIC),
+
+		SoldIn(ARCTIC, Engine("Raven steam locomotive", 19.0, 11.4, Steam, 1944, 88, 1100, 145, 263000, 2840, 20, 30)),
+		SoldIn(ARCTIC, Engine("Puffin diesel locomotive", 13.6, 7.8, Diesel, 1955, 80, 600, 65, 150000, 1420, 22, 30)),
+		SoldIn(ARCTIC, Engine("Skua diesel locomotive", 17.0, 10.2, Diesel, 1958, 104, 1500, 110, 338000, 2290, 22, 30)),
+		SoldIn(ARCTIC, Engine("Eider diesel locomotive", 19.0, 12.0, Diesel, 1961, 96, 4000, 150, 432000, 2950, 20, 25)),
+		SoldIn(ARCTIC, Engine("Petrel diesel locomotive", 18.0, 11.0, Diesel, 1964, 104, 2200, 120, 394000, 3170, 22, 30)),
+		SoldIn(ARCTIC, Engine("Tern diesel locomotive", 18.0, 11.0, Diesel, 1965, 112, 2400, 120, 300000, 2290, 20, 30)),
+		SoldIn(ARCTIC, Engine("Albatross diesel locomotive", 22.0, 14.0, Diesel, 1972, 112, 6600, 207, 563000, 3390, 22, 30)),
+		SoldIn(ARCTIC, Engine("Goshawk express diesel", 18.4, 11.8, Diesel, 1976, 160, 3500, 95, 657000, 4480, 22, 30)),
+		Wagon("Gold van", CargoType::Gold, 27, 35, 24000, ARCTIC),
 	};
 	static_assert(std::size(specs) == VEHICLE_KINDS);
 	return specs[static_cast<size_t>(kind)];
@@ -103,7 +123,7 @@ static uint32_t Mix(uint32_t seed, uint32_t value)
 }
 
 /** Adapted from StartupOneEngine() in OpenTTD's src/engine.cpp. */
-VehicleModel MakeModel(VehicleKind kind, uint32_t seed, int start_year, int32_t month, bool never_expire)
+VehicleModel MakeModel(VehicleKind kind, uint32_t seed, int start_year, int32_t month, bool never_expire, Climate climate)
 {
 	const VehicleSpec &spec = GetVehicleSpec(kind);
 	VehicleModel m;
@@ -122,7 +142,7 @@ VehicleModel MakeModel(VehicleKind kind, uint32_t seed, int start_year, int32_t 
 	/* Those that are there at the start have had their year of previews. */
 	const int32_t now = std::min(month, (rules::LAST_MODEL_YEAR - start_year) * 12);
 	const bool known = m.appears <= 0 ? true : m.appears + rules::PREVIEW_MONTHS <= now;
-	if (known && spec.HasTrack()) {
+	if (known && spec.IsSoldIn(climate)) {
 		m.stage = ModelStage::ForSale;
 		m.age = static_cast<uint32_t>(std::max(0, now - m.appears - (m.appears > 0 ? rules::PREVIEW_MONTHS : 0)));
 	}

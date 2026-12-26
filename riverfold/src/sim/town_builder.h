@@ -70,7 +70,13 @@ private:
 	bool HasRoom(const RoadEnd &start, Vec3 from, Vec2 p, double along, RoadID target) const;
 	bool BuildStreet(const RoadDraft &draft);
 	bool TryHouse(RoadID road, double at, int side, int type = -1, CompanyID owner = 0);
-	bool PlaceHouse(uint8_t type, const Road &road, double at, int side, CompanyID owner);
+	/** A few places along a street where a building could stand. */
+	struct Places {
+		static constexpr std::array<double, 5> SHIFTS = {0, 4, -4, 8, -8};
+		std::array<std::optional<TrackPose>, SHIFTS.size()> poses;
+	};
+	static Places FindPlaces(const Road &road, double at);
+	bool PlaceHouse(uint8_t type, const Places &places, int side, CompanyID owner);
 	bool IsCovered(Vec2 pos, double reach) const;
 };
 

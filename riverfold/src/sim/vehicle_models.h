@@ -11,6 +11,7 @@
 #ifndef RIVERFOLD_SIM_VEHICLE_MODELS_H
 #define RIVERFOLD_SIM_VEHICLE_MODELS_H
 
+#include "map_settings.h"
 #include "cargo.h"
 #include "vec.h"
 
@@ -30,6 +31,10 @@ enum class VehicleKind : uint8_t {
 	/* Electric. */
 	Kite, Merlin, Peregrine, Gyrfalcon,
 	PassengerCoach, MailVan, CoalWagon, OilTanker, LivestockVan, GoodsVan, WoodWagon, OreWagon, SteelWagon, ValuablesVan, FoodVan, PaperVan,
+	/* Only in the arctic climate. */
+	Raven,
+	Puffin, Skua, Eider, Petrel, Tern, Albatross, Goshawk,
+	GoldVan,
 	End
 };
 
@@ -55,10 +60,13 @@ struct VehicleSpec {
 	int32_t first_year;   ///< In which it is about to appear.
 	uint32_t lifespan;    ///< Years until a vehicle is old.
 	uint32_t sold_for;    ///< Years for which the model does well, or 0: it is always for sale.
+	uint8_t climates = 1 << static_cast<uint8_t>(Climate::Temperate); ///< A bit for each climate in which it is sold.
 
 	bool IsEngine() const { return this->traction != Traction::None; }
 	/** Is there track for it? Overhead wires cannot be built yet. */
 	bool HasTrack() const { return this->traction != Traction::Electric; }
+	/** Can companies ever buy it on a map with this climate? */
+	bool IsSoldIn(Climate climate) const { return this->HasTrack() && (this->climates >> static_cast<uint8_t>(climate) & 1) != 0; }
 };
 
 const VehicleSpec &GetVehicleSpec(VehicleKind kind);
@@ -103,7 +111,7 @@ namespace rules {
 }
 
 /** A model at a moment of the game. The same seed always gives the same history. */
-VehicleModel MakeModel(VehicleKind kind, uint32_t seed, int start_year, int32_t month, bool never_expire);
+VehicleModel MakeModel(VehicleKind kind, uint32_t seed, int start_year, int32_t month, bool never_expire, Climate climate = Climate::Temperate);
 
 /** What happens to one vehicle over the years. */
 struct VehicleLife {

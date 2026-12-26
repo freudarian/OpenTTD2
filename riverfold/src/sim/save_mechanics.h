@@ -25,6 +25,8 @@ constexpr uint32_t VEHICLES_SAVE_VERSION = 10;
 constexpr uint32_t ORDERS_SAVE_VERSION = 12;
 /** The same for disasters, land and signs. */
 constexpr uint32_t ESTATE_SAVE_VERSION = 13;
+/** The same for stations with several platforms. */
+constexpr uint32_t PLATFORMS_SAVE_VERSION = 17;
 
 /** Is this the class that reads a save? Only that one can fail. */
 template <typename Tio>
@@ -259,6 +261,7 @@ struct MechanicsAccess {
 	{
 		/* A later version may know more models. This one leaves them out. */
 		const uint32_t count = io.Count(w.models.size());
+		if (count < w.models.size()) w.StartModels(); // The save knows fewer.
 		for (uint32_t i = 0; i < count; i++) {
 			VehicleModel none;
 			VehicleModel &m = i < w.models.size() ? w.models[i] : none;
@@ -378,6 +381,13 @@ struct MechanicsAccess {
 			w.plots = {plots.begin(), plots.end()};
 		}
 		for (Company &c : w.companies) io(c.second_colour);
+		for (Industry &i : w.industries) io(i.unfinished);
+	}
+
+	/** Stations with several platforms, and orders to pass a station. */
+	template <typename Tio>
+	static void Platforms(Tio &io, World &w)
+	{
 		for (auto &[id, f] : w.facilities) io(f.main);
 		for (auto &[id, t] : w.trains) {
 			for (Order &o : t.orders) {
@@ -385,7 +395,6 @@ struct MechanicsAccess {
 				io(o.calls);
 			}
 		}
-		for (Industry &i : w.industries) io(i.unfinished);
 	}
 
 	static bool IsEstateSane(const World &w)
@@ -478,6 +487,7 @@ struct MechanicsAccess {
 			UpgradeVehicles(w);
 		}
 		if (io.version >= ORDERS_SAVE_VERSION) Orders(io, w);
+		if (io.version >= PLATFORMS_SAVE_VERSION) Platforms(io, w);
 		if (io.version >= ESTATE_SAVE_VERSION) return Estate(io, w);
 		for (Company &c : w.companies) c.second_colour = c.colour;
 	}

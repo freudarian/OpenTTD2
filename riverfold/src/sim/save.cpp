@@ -418,7 +418,7 @@ struct SaveAccess {
 			io(land_version);
 			if (const MapSettings *chosen = w.land->Settings(); chosen != nullptr) {
 				MapSettings settings = *chosen;
-				MapSettings::ForEach(settings, [&io](auto &value) { io(value); });
+				MapSettings::ForEach(settings, land_version, [&io](auto &value) { io(value); });
 			}
 		}
 		io(w.random_state);
@@ -582,6 +582,10 @@ struct SaveAccess {
 		for (size_t i = 0; i < companies; i++) io(t.unwanted[i]);
 		for (TownSupply *s : {&t.passengers, &t.mail}) {
 			for (uint32_t *v : {&s->made, &s->moved, &s->last_made, &s->last_moved}) io(*v);
+		}
+		if (io.version >= 14) {
+			io(t.food);
+			io(t.last_food);
 		}
 	}
 
@@ -923,10 +927,10 @@ std::unique_ptr<World> UnpackWorld(const std::vector<uint8_t> &data, std::string
 		error = "This save is damaged.";
 		return nullptr;
 	}
-	const bool new_map = land_version == MapPlan::VERSION;
+	const bool new_map = land_version >= MapPlan::OLDEST_VERSION && land_version <= MapPlan::VERSION;
 	MapSettings settings;
 	if (new_map) {
-		MapSettings::ForEach(settings, [&seed_reader](auto &value) { seed_reader(value); });
+		MapSettings::ForEach(settings, land_version, [&seed_reader](auto &value) { seed_reader(value); });
 		if (seed_reader.Failed() || !settings.IsValid()) {
 			error = "This save is damaged.";
 			return nullptr;

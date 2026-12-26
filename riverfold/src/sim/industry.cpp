@@ -47,6 +47,11 @@ const IndustrySpec &GetIndustrySpec(IndustryKind kind)
 		{"Oil Wells", {{Oil, 12}}, {}, Extractive, 220, 0x99999999, true},
 		{"Bank", {{Valuables, 6}}, {{Valuables, End, 0}}, Permanent, 255, 0xA6666666},
 		{"Iron Ore Mine", {{IronOre, 10}}, {}, Extractive, 220, 0xB3333333},
+		{"Food Processing Plant", {{Food, 0}}, {{Livestock, Food, 16}, {Grain, Food, 16}}, Processing, 206},
+		{"Paper Mill", {{Paper, 0}}, {{Wood, Paper, 16}}, Processing, 227},
+		{"Printing Works", {{Goods, 0}}, {{Paper, Goods, 16}}, Processing, 208},
+		{"Gold Mine", {{Gold, 7}}, {}, Extractive, 208, 0x99999999},
+		{"Gold Bank", {}, {{Gold, End, 0}}, Permanent, 151, 0xA6666666},
 	};
 	static_assert(std::size(specs) == INDUSTRY_KINDS);
 	return specs[static_cast<size_t>(kind)];
@@ -93,10 +98,13 @@ std::string IndustryName(const World &world, const Industry &industry)
 	return place == "Old Mill" ? "the old mill" : place;
 }
 
-bool IsIndustryAvailable([[maybe_unused]] const World &world, IndustryKind kind)
+bool IsIndustryAvailable(const World &world, IndustryKind kind)
 {
-	/* Rigs wait for ships, and banks for towns. */
-	return kind < IndustryKind::End && kind != IndustryKind::Mill && kind != IndustryKind::OilRig && kind != IndustryKind::Bank;
+	/* Rigs wait for ships. */
+	if (kind >= IndustryKind::End || kind == IndustryKind::OilRig) return false;
+	const IndustryPlacement &placement = GetIndustryPlacement(kind);
+	const size_t climate = static_cast<size_t>(world.GetLand().GetClimate());
+	return placement.map_chance[climate] != 0 || placement.game_chance[climate] != 0;
 }
 
 /** Chance that a new industry is of this kind, like GetIndustryGamePlayProbability(). */
@@ -106,7 +114,7 @@ static uint32_t OpeningChance(const World &world, IndustryKind kind)
 	const int year = world.Today().year;
 	if (kind == IndustryKind::OilWells && year > placement::LAST_OIL_WELL_YEAR) return 0;
 	if (kind == IndustryKind::OilRig && year < placement::FIRST_OIL_RIG_YEAR) return 0;
-	return GetIndustryPlacement(kind).game_chance;
+	return GetIndustryPlacement(kind).game_chance[static_cast<size_t>(world.GetLand().GetClimate())];
 }
 
 Money IndustryPrice(const World &world, IndustryKind kind)
@@ -195,6 +203,11 @@ std::string CheckIndustrySite(const World &world, IndustryKind kind, Vec2 pos, d
 	constexpr double HIGHEST = 12;
 	const IndustryPlacement &rules = GetIndustryPlacement(kind);
 	const Terrain &ground = world.Ground();
+	if (rules.IsInTown()) return world.FindHouseFor(kind, pos) == INVALID_ID ? "This can only take the place of a house in a town that is large enough." : "";
+	/* In the arctic climate, forests stand on the snow and farms below it. */
+	if (const MapPlan *plan = world.GetLand().Plan(); plan != nullptr && !plan->SuitsHeight(kind, ground.PeekHeightAt(pos))) {
+		return kind == IndustryKind::Forest ? "Forests can only be planted above the snow line." : "There is too much snow here.";
+	}
 	if (rules.ground == IndustryGround::MapEdge || rules.ground == IndustryGround::Sea) {
 		const double x = IndustryEdgeDistance(ground.SizeX()), z = IndustryEdgeDistance(ground.SizeZ());
 		if (pos.x > x && pos.x < ground.SizeX() - x && pos.z > z && pos.z < ground.SizeZ() - z) return "This can only stand close to the edge of the map.";
@@ -278,9 +291,63 @@ void World::RemoveBuilding(uint32_t index)
 	this->revision++;
 }
 
+/** Where a building stands when it takes the place of a house, with its front along the same street. */
+static Building InsteadOf(const House &house, Building building)
+{
+	building.heading = house.heading;
+	building.pos = house.pos + LeftOf(FromHeading(house.heading)) * (building.half_size.z - GetHouseSpec(house.type).half_size.z);
+	return building;
+}
+
+HouseID World::FindHouseFor(IndustryKind kind, Vec2 pos) const
+{
+	constexpr double REACH = 14;
+	HouseID nearest = INVALID_ID;
+	double distance = REACH;
+	for (HouseID id : this->HousesNear(pos - Vec2{REACH, REACH}, pos + Vec2{REACH, REACH})) {
+		const double d = Distance(this->houses.at(id).pos, pos);
+		if (d >= distance) continue;
+		distance = d;
+		nearest = id;
+	}
+	if (nearest == INVALID_ID) return INVALID_ID;
+	const House &house = this->houses.at(nearest);
+	const HouseSpec &spec = GetHouseSpec(house.type);
+	if (!house.IsFinished() || spec.special != HouseSpec::Special::None) return INVALID_ID;
+	const Town &town = this->towns.at(house.town);
+	if (GetIndustryPlacement(kind).ground == IndustryGround::BigTown && town.population < placement::BANK_TOWN) return INVALID_ID;
+	const Building building = InsteadOf(house, IndustryBuildings(kind, "", "", house.pos, 0)[0]);
+	const std::string name = IndustrySiteName(kind, town.name);
+	for (const Industry &i : this->industries) {
+		if (i.closed) continue;
+		if (this->buildings[i.building].place == name) return INVALID_ID;
+		const auto &conflicts = GetIndustryPlacement(kind).conflicts;
+		if (std::find(conflicts.begin(), conflicts.end(), i.kind) != conflicts.end() && std::max(std::abs(i.pos.x - pos.x), std::abs(i.pos.z - pos.z)) <= placement::CONFLICT_DISTANCE) return INVALID_ID;
+	}
+	/* The house itself is the only thing in the way. */
+	const Vec2 along = FromHeading(house.heading);
+	const bool free = ForSamplesNear(building, 0.5, [&](int x, int z, double) {
+		if (x < 0 || z < 0 || x >= this->terrain.SamplesX() || z >= this->terrain.SamplesZ()) return false;
+		const uint32_t index = this->terrain.Index(x, z);
+		const Vec2 rel = this->terrain.SamplePos(index) - house.pos;
+		const int own = std::abs(Dot(rel, along)) <= spec.half_size.x + 0.5 && std::abs(Dot(rel, LeftOf(along))) <= spec.half_size.z + 0.5;
+		return this->LocksOn(index) <= own && !this->IsRiver(index) && std::abs(this->terrain.SampleHeight(x, z) - house.height) < 4;
+	});
+	return free ? nearest : INVALID_ID;
+}
+
 uint32_t World::OpenIndustry(IndustryKind kind, Vec2 pos, double heading, CompanyID founder)
 {
-	const std::string name = IndustrySiteName(kind, NameOfPlace(*this, pos));
+	std::string town = NameOfPlace(*this, pos);
+	if (GetIndustryPlacement(kind).IsInTown()) {
+		const HouseID id = this->FindHouseFor(kind, pos);
+		const House house = this->houses.at(id);
+		town = this->towns.at(house.town).name;
+		pos = InsteadOf(house, IndustryBuildings(kind, "", "", house.pos, 0)[0]).pos;
+		heading = house.heading;
+		this->RemoveHouse(id);
+	}
+	const std::string name = IndustrySiteName(kind, town);
 	const uint32_t first = static_cast<uint32_t>(this->buildings.size());
 	std::vector<uint32_t> parts;
 	for (Building &b : IndustryBuildings(kind, name, name, pos, heading)) parts.push_back(this->AddBuilding(std::move(b)));
@@ -365,13 +432,15 @@ void World::ChangeIndustry(uint32_t index, bool monthly)
 	Industry &industry = this->industries[index];
 	const IndustrySpec &spec = GetIndustrySpec(industry.kind);
 	const bool original = this->settings.economy == EconomyKind::Original;
+	/* Arctic oil wells are as good as other industries. */
+	const bool only_decreases = spec.only_decreases && this->land->GetClimate() == Climate::Temperate;
 	if (monthly == original || this->settings.economy == EconomyKind::Frozen || spec.life == IndustryLife::Permanent) return;
 
 	bool close = false;
 	if (spec.IsRaw() && original) {
-		if (!spec.only_decreases && this->RandomBelow(3) != 0) return;
+		if (!only_decreases && this->RandomBelow(3) != 0) return;
 		const bool served = industry.outputs[0].PercentMoved() > 60;
-		const bool up = !spec.only_decreases && served != (this->RandomBelow(3) == 0);
+		const bool up = !only_decreases && served != (this->RandomBelow(3) == 0);
 		if (!up && industry.level <= Industry::LOWEST_LEVEL) {
 			close = true;
 		} else if (!up || industry.level < Industry::HIGHEST_LEVEL) {
@@ -390,7 +459,7 @@ void World::ChangeIndustry(uint32_t index, bool monthly)
 			if (this->RandomBelow(22) == 0) {
 				const uint32_t moved = s.PercentMoved();
 				const uint32_t dice = this->RandomBelow(6);
-				const bool up = !spec.only_decreases && dice < (moved <= 60 ? 2u : moved <= 80 ? 4u : 5u);
+				const bool up = !only_decreases && dice < (moved <= 60 ? 2u : moved <= 80 ? 4u : 5u);
 				const uint32_t change = std::max(1u, (this->RandomBelow(50) + 10) * old / 256);
 				rate = up ? old + change : old - std::min(old, change);
 			}
@@ -408,7 +477,7 @@ void World::ChangeIndustry(uint32_t index, bool monthly)
 		close = this->RandomBelow(original ? 2 : 180) == 0;
 	}
 	/* The last one of its kind stays, except for oil wells. */
-	if (!close || (!spec.only_decreases && this->CountIndustries(industry.kind) <= 1)) return;
+	if (!close || (!only_decreases && this->CountIndustries(industry.kind) <= 1)) return;
 	industry.closing = true;
 	this->AddIndustryNews(NewsType::IndustryCloses, index, industry.outputs[0].cargo, spec.IsRaw() ? 0 : 1);
 }
@@ -440,6 +509,14 @@ void World::PlanIndustries()
 /** Look for a place at random. @return Number of the industry, or INVALID_ID. */
 uint32_t World::PlaceIndustry(IndustryKind kind, uint32_t tries, CompanyID founder)
 {
+	if (GetIndustryPlacement(kind).IsInTown()) {
+		for (; tries > 0 && !this->houses.empty(); tries--) {
+			auto house = std::next(this->houses.begin(), this->RandomBelow(static_cast<uint32_t>(this->houses.size())));
+			const Vec2 pos = house->second.pos;
+			if (this->FindHouseFor(kind, pos) == house->first) return this->OpenIndustry(kind, pos, 0, founder);
+		}
+		return INVALID_ID;
+	}
 	const MapPlan *plan = this->land->Plan(); // It knows where towns and ground suit an industry.
 	for (; tries > 0; tries--) {
 		const double x = this->RandomBelow(static_cast<uint32_t>(this->terrain.SizeX()));

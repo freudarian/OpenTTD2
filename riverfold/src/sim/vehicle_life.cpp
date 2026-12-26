@@ -83,7 +83,7 @@ void World::StartModels()
 {
 	this->models.clear();
 	const int32_t month = static_cast<int32_t>(this->tick / calendar::MONTH);
-	for (size_t i = 0; i < VEHICLE_KINDS; i++) this->models.push_back(MakeModel(static_cast<VehicleKind>(i), this->seed, this->settings.start_year, month, this->settings.never_expire));
+	for (size_t i = 0; i < VEHICLE_KINDS; i++) this->models.push_back(MakeModel(static_cast<VehicleKind>(i), this->seed, this->settings.start_year, month, this->settings.never_expire, this->land->GetClimate()));
 }
 
 std::string World::ModelName(VehicleKind kind) const
@@ -94,7 +94,7 @@ std::string World::ModelName(VehicleKind kind) const
 
 bool World::CanBuyModel(VehicleKind kind, CompanyID company) const
 {
-	if (kind >= VehicleKind::End) return false;
+	if (kind >= VehicleKind::End || !GetVehicleSpec(kind).IsSoldIn(this->land->GetClimate())) return false;
 	const VehicleModel &m = this->Model(kind);
 	return m.stage == ModelStage::ForSale || (m.stage == ModelStage::Preview && (m.preview_for & Bit(company)) != 0);
 }
@@ -165,7 +165,7 @@ void World::TickModelsMonth()
 			m.Update(this->settings.never_expire || spec.sold_for == 0);
 			continue;
 		}
-		if (m.stage == ModelStage::Retired || !spec.HasTrack()) continue;
+		if (m.stage == ModelStage::Retired || !spec.IsSoldIn(this->land->GetClimate())) continue;
 		if (month >= m.appears + rules::PREVIEW_MONTHS) {
 			if (m.stage == ModelStage::Preview) {
 				for (size_t c = 0; c < this->companies.size(); c++) {
