@@ -1039,6 +1039,45 @@ uint64_t World::Hash() const
 	return hash;
 }
 
+uint64_t World::QuickHash() const
+{
+	uint64_t hash = 0xCBF29CE484222325ull;
+	auto add = [&hash](auto value) {
+		uint64_t word = 0;
+		static_assert(sizeof(value) <= sizeof(word));
+		std::memcpy(&word, &value, sizeof(value));
+		hash = (hash ^ word) * 0x100000001B3ull;
+		hash ^= hash >> 29;
+	};
+	add(this->tick);
+	add(this->random_state);
+	add(this->next_id);
+	add(this->economy.prices);
+	for (size_t count : {this->sections.size(), this->facilities.size(), this->signals.size(), this->roads.Roads().size(), this->houses.size(), this->felled.size(), this->planted.size(), this->buildings.size(), this->signs.size(), this->plots.size()}) add(count);
+	for (const Company &c : this->companies) add(c.money);
+	for (const auto &[id, town] : this->towns) add(town.population);
+	for (const Industry &i : this->industries) {
+		for (const IndustryStore &s : i.outputs) add(s.amount);
+	}
+	for (const auto &[id, t] : this->trains) {
+		add(t.position);
+		add(t.speed);
+		add(t.Amount());
+	}
+	for (const auto &[id, v] : this->road_vehicles) {
+		add(v.at);
+		add(v.speed);
+		add(v.Amount());
+	}
+	return hash;
+}
+
+void World::ForgetEdits()
+{
+	this->undo_stack.clear();
+	this->redo_stack.clear();
+}
+
 std::vector<uint8_t> PackWorld(const World &world)
 {
 	const std::vector<uint8_t> body = SaveAccess::Pack(world);
