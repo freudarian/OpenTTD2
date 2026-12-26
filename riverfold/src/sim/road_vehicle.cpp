@@ -1116,6 +1116,7 @@ CommandResult World::Run(const BuyRoadVehicle &command, CompanyID company)
 	v.status = TrainStatus::InDepot;
 	v.value = price;
 	v.built = v.life.serviced = this->tick;
+	v.life.service_days = this->Owner(company).road_service_days;
 	this->Book(company, LedgerKind::Vehicles, -price);
 	const TrainID id = this->next_id++;
 	this->road_vehicles.emplace(id, std::move(v));

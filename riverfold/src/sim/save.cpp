@@ -389,6 +389,7 @@ struct SaveAccess {
 		if (io.version < PLATFORMS_SAVE_VERSION) return;
 		MechanicsAccess::OnTheWay(io, v);
 		io(v.last_stop);
+		if (io.version >= FLEET_SAVE_VERSION) io(v.life.own_service_days);
 	}
 
 	static bool IsSane(const World &w, const RoadVehicle &v)

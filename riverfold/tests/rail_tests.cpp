@@ -389,3 +389,28 @@ TEST(rail, PassesAndCallsAtStations)
 	CHECK(w.GetTrain(t)->status != TrainStatus::NoRoute);
 	CheckSave(w);
 }
+
+TEST(rail, PassesARedSignalByHand)
+{
+	World w = Fields();
+	Do(w, ChangeSetting{SettingID::Breakdowns, 0});
+	Straight(w, 1700);
+	SignalAt(w, {700, 1700}, SignalType::Block, FACES_BOTH);
+	const Shuttle s = BuildShuttle(w, 1700, 2);
+	/* The first train stands behind the signal, and the second waits in front of it. */
+	auto place = [&](size_t i) { return RoutePose(w, *w.GetTrain(s.trains[i]), w.GetTrain(s.trains[i])->Leading()).pos.x; };
+	for (int i = 0; i < 6000 && place(0) < 960; i++) w.Tick();
+	Do(w, SetTrainRunning{s.trains[0], false});
+	double space = Run(w, 3000);
+	const double before = place(1);
+	CHECK(before < 700 && w.GetTrain(s.trains[1])->speed == 0);
+	Do(w, PassRedSignal{s.trains[1]});
+	CHECK(w.GetTrain(s.trains[1])->pass_red);
+	std::string error;
+	auto loaded = UnpackWorld(PackWorld(w), error);
+	REQUIRE(loaded != nullptr);
+	CHECK(loaded->Hash() == w.Hash());
+	space = std::min(space, Run(w, 3000));
+	std::printf("    from %.0f to %.0f m, space %.1f m\n", before, place(1), space);
+	CHECK(place(1) > 710 && space > 4 && !w.GetTrain(s.trains[1])->pass_red);
+}

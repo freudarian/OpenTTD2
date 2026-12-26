@@ -160,10 +160,14 @@ struct VehicleLife {
 	uint8_t strain = 0;       ///< The chance of a breakdown grows with it.
 };
 
+/** 0 means never. */
+constexpr bool IsServiceTime(uint32_t days) { return days == 0 || (days >= 5 && days <= 800); }
+
 /** What happens to a whole train. */
 struct TrainLife {
 	uint64_t serviced = 0;       ///< Step of the last service.
 	uint32_t service_days = 150; ///< Between two services, or 0: never by itself.
+	bool own_service_days = false; ///< It does not follow the choice of the company.
 	uint32_t breaks_in = 0;      ///< Steps to the breakdown that is coming, or 0.
 	uint32_t broken_for = 0;     ///< Steps of standing still that are left, or 0.
 	uint32_t breakdowns = 0;     ///< Since the last service.
