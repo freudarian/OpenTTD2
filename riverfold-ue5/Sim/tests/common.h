@@ -62,6 +62,10 @@ static bool Healthy(const World &w, std::string &why)
 			double grade = std::abs(e->z[i + 1] - e->z[i]) / e->Spacing();
 			if (grade > rules.grade * 1.35) return bad("too steep", e->At(i * e->Spacing()), grade);
 		}
+		for (size_t i = 0; i < e->line.size(); i++) if (e->bridge[i] == uint8_t(Bed::Tunnel)) {
+			double above = w.land.Height(e->line[i].x, e->line[i].y) - e->z[i];
+			if (above < 5) return bad("a tunnel without ground above it", e->At(i * e->Spacing()), above);
+		}
 		for (size_t i = 0; i < e->line.size(); i++) if (!e->bridge[i]) {
 			/* On a crossing the surface is checked below. */
 			if (e->kind == Kind::Road && (i * e->Spacing() < e->cut_a || i * e->Spacing() > e->Length() - e->cut_b)) continue;
@@ -90,6 +94,7 @@ static bool Healthy(const World &w, std::string &why)
 	for (const Surface *m : {&s.asphalt, &s.pavement}) { Vec3 at; double area = Folded(*m, at); if (area < -0.02) return bad(m == &s.asphalt ? "folded asphalt" : "folded pavement", at, area); }
 	for (const Vertex &v : s.asphalt.vertices) {
 		double d = v.p.z - w.land.Height(v.p.x, v.p.y);
+		if (d < 0.03) if (Hit h = net->Nearest(v.p.XY(), 12, Kind::Road, true); h.edge && (net->GetEdge(h.edge)->InTunnel(h.s - 3) || net->GetEdge(h.edge)->InTunnel(h.s + 3))) continue;
 		if (d < 0.03) return bad("land comes through the asphalt", v.p, d);
 	}
 	return true;
@@ -120,11 +125,22 @@ static Command Wild(const World &w, Random &r, Vec2 middle, double size)
 		else { double turn = number(0, 6.28); double far = number(20, kind == Kind::Road ? 260 : 420); b = a + Vec2{Cos(turn), Sin(turn)} * far; }
 		double up_a = r.Below(4) ? 0 : number(-3, 12);
 		double up_b = r.Below(4) ? 0 : number(-3, 12);
-		return Line(kind, a, b, up_a, up_b);
+		Command line = Line(kind, a, b, up_a, up_b);
+		Draft &d = std::get<Build>(line.what).draft;
+		const uint32_t how = r.Below(24);
+		if (how < 6) { d.steady = how < 4; d.wish = Draft::Wish(how % 3); if (how == 5) d.a_up = -12000; }
+		if (how == 7) d.bridge = BridgeKind(r.Below(int(BridgeKind::COUNT)));
+		if (how == 8 && kind == Kind::Track) d.rail = Rail::Electric;
+		return line;
 	}
 	if (what < 93) { Vec2 p = place(r.Below(2) ? Kind::Road : Kind::Track); return {1, Remove{Mm(p.x), Mm(p.y)}}; }
 	if (what < 95) { Vec2 p = place(Kind::Track); return {1, PlaceTrain{Mm(p.x), Mm(p.y)}}; }
-	if (what < 97) return {1, Undo{}};
+	if (what < 96) return {1, Undo{}};
+	if (what < 97) {
+		Vec2 p = place(Kind::Track);
+		if (r.Below(2)) return {1, NewBridge{Mm(p.x), Mm(p.y), BridgeKind(1 + r.Below(int(BridgeKind::COUNT) - 1))}};
+		return {1, ChangeRail{Mm(p.x), Mm(p.y), Mm(p.x + 200), Mm(p.y + 100), Rail(r.Below(2))}};
+	}
 	Vec2 p = place(Kind::Road);
 	Brush brush = Brush(r.Below(4));
 	double radius = number(20, 90);

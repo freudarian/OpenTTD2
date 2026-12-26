@@ -381,7 +381,7 @@ struct Builder {
 		if (lo > hi) return this->Fail(a, "This piece of road is too short for a stop.");
 		double s = std::clamp(h.s, lo, hi), from = s - STOP_LENGTH / 2, to = s + STOP_LENGTH / 2;
 		Vec3 p = e.At(s);
-		for (double at : {from, s, to}) if (e.OnBridge(at)) return this->Fail(p.XY(), "A stop on a bridge is not possible.");
+		for (double at : {from, s, to}) if (e.On(at) != Bed::Ground) return this->Fail(p.XY(), "A stop on a bridge or in a tunnel is not possible.");
 		this->plan.slope = std::abs(e.Slope(s));
 		if (this->plan.slope > STOP_SLOPE) return this->Fail(p.XY(), Text("The road is too steep for a stop: %.1f%%, and at most %.1f%% is possible.", this->plan.slope * 100, STOP_SLOPE * 100));
 		for (double c : e.crossings) if (c > from - 12 && c < to + 12) return this->Fail(p.XY(), "Too close to a level crossing.");
@@ -523,7 +523,7 @@ struct Builder {
 		Path path = e.path.Part(from, to);
 		if (!this->CheckRadius(middle, path.SmallestRadius())) return false;
 		for (double s : e.crossings) if (s > from - 8 && s < to + 8) return this->Fail(e.path.At(s), "A level crossing is in the way.");
-		for (double s = from; s <= to; s += 2) if (e.OnBridge(s)) return this->Fail(e.path.At(s), "A platform on a bridge is not possible.");
+		for (double s = from; s <= to; s += 2) if (e.On(s) != Bed::Ground) return this->Fail(e.path.At(s), "A platform on a bridge or in a tunnel is not possible.");
 		for (uint32_t id : net.Near(middle.x - 300, middle.y - 300, middle.x + 300, middle.y + 300)) if (const Edge &r = *net.GetEdge(id); r.kind == Kind::Road) {
 			/* The road keeps no list on the track, so look where it crosses. */
 			for (double s : r.crossings) if (Hit h = net.Nearest(r.path.At(s), 1, Kind::Track); h.edge == e.id && h.s > from - 8 && h.s < to + 8) return this->Fail(r.path.At(s), "A level crossing is in the way.");

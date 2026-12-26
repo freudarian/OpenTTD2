@@ -17,6 +17,7 @@ struct Surroundings {
 	std::shared_ptr<const Buildings> buildings; ///< Of the towns.
 	LayoutPtr layout;                       ///< Platforms and stops.
 	uint8_t company = 0;                    ///< Who builds. 0: a town.
+	int32_t year = 1930;                    ///< Of the calendar.
 	int64_t rate = 1000000;                 ///< What building costs now, in millionths of the normal price.
 
 	/** What stands here, or closer than @p room metres. Empty when it is free. */
