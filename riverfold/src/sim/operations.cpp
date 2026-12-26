@@ -130,27 +130,40 @@ CommandResult World::Run(const SetTrainRunning &command, CompanyID company)
 	if (t == nullptr) return {"There is no train."};
 	t->running = command.running;
 	t->to_depot = false;
+	if (!command.running) t->clock.ForgetDistance();
 	return {};
 }
 
 CommandResult World::Run(const BuyTrain &command, CompanyID company)
 {
-	auto depot = this->facilities.find(command.depot);
-	if (depot == this->facilities.end() || depot->second.kind != FacilityKind::Depot || depot->second.owner != company) return {"Choose one of your depots first."};
-	if (!this->CanBuyModel(command.engine, company) || !GetVehicleSpec(command.engine).IsEngine()) return {"This locomotive is not for sale."};
+	if (command.engine >= VehicleKind::End || !GetVehicleSpec(command.engine).IsEngine()) return {"Choose a locomotive."};
+	if (command.wagon >= VehicleKind::End || GetVehicleSpec(command.wagon).IsEngine()) return {"Choose a wagon."};
 	/* A railcar carries passengers by itself. */
 	const uint32_t fewest = GetVehicleSpec(command.engine).capacity > 0 ? 0 : 1;
 	if (command.wagons < fewest || command.wagons > rules::MAX_WAGONS) return {"A train has 1 to 4 wagons."};
-	if (!this->CanBuyModel(command.wagon, company) || GetVehicleSpec(command.wagon).IsEngine()) return {"This wagon is not for sale."};
+	std::vector<VehicleKind> kinds(command.wagons, command.wagon);
+	kinds.insert(kinds.begin(), command.engine);
+	return this->BuildTrain(command.depot, kinds, company);
+}
+
+/** Buy a whole train. */
+CommandResult World::BuildTrain(FacilityID depot_id, const std::vector<VehicleKind> &kinds, CompanyID company)
+{
+	auto depot = this->facilities.find(depot_id);
+	if (depot == this->facilities.end() || depot->second.kind != FacilityKind::Depot || depot->second.owner != company) return {"Choose one of your depots first."};
+	Train t;
+	Money price = 0;
+	for (VehicleKind kind : kinds) {
+		if (!this->CanBuyModel(kind, company)) return {"The " + this->ModelName(kind) + " is not for sale."};
+		t.vehicles.push_back(this->MakeVehicle(kind));
+		price += t.vehicles.back().life.value;
+	}
+	if (t.Length() > rules::FACILITY_LENGTH) return {"The train would not fit along a platform."};
 	if (this->TrainOnLine(depot->second.section) != INVALID_ID) return {"There is already a train on this line, and there are no signals yet to keep two apart."};
-	const Money price = this->ModelPrice(command.engine) + command.wagons * this->ModelPrice(command.wagon);
 	if (!this->CanPay(company, price)) return {"There is not enough money for this."};
 
-	Train t;
 	t.owner = company;
 	t.name = "Train " + std::to_string(++this->Owner(company).trains_bought);
-	t.vehicles.push_back(this->MakeVehicle(command.engine));
-	for (uint32_t i = 0; i < command.wagons; i++) t.vehicles.push_back(this->MakeVehicle(command.wagon));
 	t.route = TraceRoute(*this, depot->second.section, false);
 	t.position = *StopPosition(t, depot->second);
 	t.running = false;
@@ -175,31 +188,6 @@ CommandResult World::Run(const SellTrain &command, CompanyID company)
 	this->DeleteNewsAbout(NewsLinkKind::Train, command.train);
 	this->trains.erase(command.train);
 	return {{}, -value};
-}
-
-CommandResult World::Run(const SetOrders &command, CompanyID company)
-{
-	Train *t = this->OwnTrain(command.train, company);
-	if (t == nullptr || t->test) return {"There is no train."};
-	if (command.orders.size() > rules::MAX_ORDERS) return {"A train can have at most 20 orders."};
-	for (const Order &o : command.orders) {
-		auto it = this->facilities.find(o.station);
-		if (it == this->facilities.end() || it->second.kind != FacilityKind::Station || it->second.owner != company) return {"Choose one of your own stations."};
-		if (o.load != OrderLoad::IfPossible && o.load != OrderLoad::Full && o.load != OrderLoad::None) return {"This order is not possible."};
-		if (o.unload != OrderUnload::IfPossible && o.unload != OrderUnload::None) return {"This order is not possible."};
-	}
-	t->orders = command.orders;
-	if (t->current_order >= t->orders.size()) t->current_order = 0;
-	return {};
-}
-
-CommandResult World::Run(const SkipOrder &command, CompanyID company)
-{
-	Train *t = this->OwnTrain(command.train, company);
-	if (t == nullptr) return {"There is no train."};
-	if (t->orders.size() < 2) return {"This train has no other order."};
-	t->current_order = (t->current_order + 1) % static_cast<uint32_t>(t->orders.size());
-	return {};
 }
 
 CommandResult World::Run(const SendToDepot &command, CompanyID company)
@@ -350,6 +338,8 @@ void World::Arrive(Train &train, FacilityID id)
 	}
 	train.at_station = id;
 	train.stop_ticks = 0;
+	train.clock.emptied = false;
+	this->UpdateTimetable(train, true);
 }
 
 /** Pay for everything that was unloaded during this stop, once. */
@@ -364,6 +354,7 @@ void World::PayDelivery(Train &train)
 
 	std::vector<Delivery> bills;
 	Money sum = 0;
+	Money earned = 0; // By trains that brought it part of the way.
 	for (const CargoPacket &p : packets) {
 		const double metres = Distance(p.origin_pos, to);
 		auto bill = std::find_if(bills.begin(), bills.end(), [&p](const Delivery &d) { return d.origin == p.origin && d.cargo == p.cargo; });
@@ -373,6 +364,7 @@ void World::PayDelivery(Train &train)
 		bill->periods = std::max(bill->periods, p.periods);
 		bill->income += income;
 		sum += income;
+		earned += p.earned;
 	}
 	if (company.delivered.Total() == 0) {
 		this->AddNews(NewsType::FirstDelivery, train.owner, station->second.name, sum, packets[0].cargo);
@@ -386,8 +378,20 @@ void World::PayDelivery(Train &train)
 	}
 	this->last_unloaded[train.at_station] = this->tick;
 	this->Book(train.owner, LedgerKind::CargoIncome, sum);
-	train.income += sum;
+	train.income += sum - earned;
 	train.trips++;
+}
+
+/** Put cargo on a platform for another train. Adapted from CargoPayment::PayTransfer() in OpenTTD's src/economy.cpp. */
+void World::TransferCargo(Train &train, Facility &station, CargoPacket part)
+{
+	/* The company is paid at the end. This only shows which train did what part of the work. */
+	constexpr int SHARE = 75; // Per cent.
+	const Money worth = DeliveryIncome(part.cargo, part.amount, Distance(part.origin_pos, station.pos), part.periods);
+	const Money earned = (worth - part.earned) * SHARE / 100;
+	part.earned += earned;
+	train.income += earned;
+	AddPacket(station.Cargo(part.cargo).packets, part);
 }
 
 /**
@@ -401,41 +405,43 @@ bool World::HandleCargo(Train &train)
 	Facility &station = this->facilities.at(id);
 	train.stop_ticks++;
 
-	if (order.unload != OrderUnload::None) {
+	if (order.unload != OrderUnload::None && !train.clock.emptied) {
 		/* Cargo that was loaded here stays on the train. */
 		auto is_for_here = [id](const CargoPacket &p) { return p.origin != id; };
 		for (Vehicle &wagon : train.vehicles) {
 			auto packet = std::find_if(wagon.cargo.begin(), wagon.cargo.end(), is_for_here);
 			if (packet == wagon.cargo.end()) continue;
 			auto user = std::find_if(this->industries.begin(), this->industries.end(), [&](const Industry &i) { return i.Input(packet->cargo) != nullptr && Serves(*this, station, i); });
-			if (user == this->industries.end()) {
-				if (!this->Consumes(station, packet->cargo)) continue;
-				train.status = TrainStatus::Unloading;
-				if (train.stop_ticks % rules::LOAD_TICKS != 0) return false;
-				CargoPacket part = *packet;
-				part.amount = std::min(part.amount, rules::LOAD_AMOUNT);
-				packet->amount -= part.amount;
-				if (packet->amount == 0) wagon.cargo.erase(packet);
-				AddPacket(train.unloaded, part);
-				return false;
-			}
-			IndustryStore &store = *std::find_if(user->inputs.begin(), user->inputs.end(), [&](const IndustryStore &s) { return s.cargo == packet->cargo; });
-			if (store.amount >= rules::MILL_CAPACITY) {
-				train.status = TrainStatus::WaitingForRoom;
-				train.waited++;
-				return false;
+			const bool wanted = order.unload != OrderUnload::Transfer && (user != this->industries.end() || this->Consumes(station, packet->cargo));
+			if (!wanted && order.unload == OrderUnload::IfPossible) continue;
+
+			uint32_t amount = rules::LOAD_AMOUNT;
+			IndustryStore *store = nullptr;
+			if (wanted && user != this->industries.end()) {
+				store = &*std::find_if(user->inputs.begin(), user->inputs.end(), [&](const IndustryStore &s) { return s.cargo == packet->cargo; });
+				if (store->amount >= rules::MILL_CAPACITY) {
+					train.status = TrainStatus::WaitingForRoom;
+					train.waited++;
+					return false;
+				}
+				amount = std::min(amount, rules::MILL_CAPACITY - store->amount);
 			}
 			train.status = TrainStatus::Unloading;
 			if (train.stop_ticks % rules::LOAD_TICKS != 0) return false;
-			CargoPacket part = *packet;
-			part.amount = std::min({part.amount, rules::LOAD_AMOUNT, rules::MILL_CAPACITY - store.amount});
-			packet->amount -= part.amount;
+			CargoPacket part = TakeCargo(*packet, amount);
 			if (packet->amount == 0) wagon.cargo.erase(packet);
-			store.amount += part.amount;
-			store.moved += part.amount;
-			AddPacket(train.unloaded, part);
+			if (store != nullptr) {
+				store->amount += part.amount;
+				store->moved += part.amount;
+			}
+			if (wanted) {
+				AddPacket(train.unloaded, part);
+			} else {
+				this->TransferCargo(train, station, part);
+			}
 			return false;
 		}
+		train.clock.emptied = true;
 	}
 	this->PayDelivery(train);
 
@@ -457,7 +463,17 @@ bool World::HandleCargo(Train &train)
 			if (train.stop_ticks % rules::LOAD_TICKS == 0) MovePackets(station.Cargo(next->cargo_type).packets, next->cargo, std::min(next->Room(), rules::LOAD_AMOUNT));
 			return false;
 		}
-		if (room && order.load == OrderLoad::Full) {
+		if (room && order.load == OrderLoad::FullAny) {
+			/* Is there a kind of cargo for which every wagon is full? */
+			std::array<uint32_t, CARGO_TYPES> wagons{}, full{};
+			for (const Vehicle &v : train.vehicles) {
+				if (GetVehicleSpec(v.kind).capacity == 0) continue;
+				wagons[static_cast<size_t>(v.cargo_type)]++;
+				if (v.Room() == 0) full[static_cast<size_t>(v.cargo_type)]++;
+			}
+			for (size_t c = 0; c < CARGO_TYPES; c++) room &= wagons[c] == 0 || full[c] < wagons[c];
+		}
+		if (room && (order.load == OrderLoad::Full || order.load == OrderLoad::FullAny)) {
 			train.status = TrainStatus::WaitingForCargo;
 			train.waited++;
 			return false;
@@ -480,38 +496,35 @@ void World::TickTrain(TrainID id, Train &train)
 		}
 	}
 
+	if (train.running) train.clock.time++;
 	if (this->TickBreakdown(train)) return;
+	if (train.running && this->TickUnbunching(train)) return;
 
-	/* Forget orders for stations that are gone. */
-	for (size_t i = 0; i < train.orders.size();) {
-		if (this->facilities.contains(train.orders[i].station)) {
-			i++;
-			continue;
-		}
-		train.orders.erase(train.orders.begin() + static_cast<ptrdiff_t>(i));
-		if (train.current_order > i) train.current_order--;
-	}
-	if (train.current_order >= train.orders.size()) train.current_order = 0;
-
-	const bool has_orders = train.orders.size() >= 2;
+	const bool has_orders = train.HasGoals();
 	if (train.at_station != INVALID_ID) {
 		if (!train.running) {
 			train.status = TrainStatus::Stopped;
 			return;
 		}
-		const bool stay = has_orders && !train.to_depot && train.orders[train.current_order].station == train.at_station;
-		if (stay && !this->HandleCargo(train)) return;
+		const bool stay = has_orders && !train.to_depot && train.orders[train.current_order].kind == OrderKind::Station && train.orders[train.current_order].station == train.at_station;
+		if (stay) {
+			const bool ready = this->HandleCargo(train);
+			if (!ready || train.clock.time < this->StepsToStay(train)) return;
+		}
 		this->PayDelivery(train);
-		if (stay) train.current_order = (train.current_order + 1) % static_cast<uint32_t>(train.orders.size());
+		if (stay) {
+			this->UpdateTimetable(train, false);
+			train.current_order = (train.current_order + 1) % static_cast<uint32_t>(train.orders.size());
+		}
 		train.at_station = INVALID_ID;
-		this->PlanService(train);
+		if (has_orders && this->ProcessOrders(train)) this->PlanService(train);
 	}
 
 	/* Where to? */
 	FacilityID target = INVALID_ID;
 	std::optional<double> stop;
 	TrainStatus problem = TrainStatus::Stopped;
-	if (train.to_depot) {
+	auto find_depot = [&]() {
 		for (const auto &[depot, f] : this->facilities) {
 			if (f.kind != FacilityKind::Depot || f.owner != train.owner) continue;
 			const std::optional<double> place = StopPosition(train, f);
@@ -519,13 +532,28 @@ void World::TickTrain(TrainID id, Train &train)
 			stop = place;
 			target = depot;
 		}
+	};
+	bool depot_order = false;
+	if (train.to_depot) {
+		find_depot();
 		if (target == INVALID_ID) train.to_depot = train.life.to_service = false;
-	} else if (!has_orders) {
+	} else if (!has_orders || !this->ProcessOrders(train)) {
 		problem = TrainStatus::NoOrders;
 	} else {
-		target = train.orders[train.current_order].station;
-		stop = StopPosition(train, this->facilities.at(target));
-		if (!stop.has_value()) problem = TrainStatus::NoRoute;
+		const Order &order = train.orders[train.current_order];
+		depot_order = order.kind == OrderKind::Depot;
+		target = order.station;
+		if (target == INVALID_ID) {
+			find_depot();
+			if (target == INVALID_ID) {
+				/* As in OpenTTD, a train without a depot nearby goes on with the next order. */
+				this->UpdateTimetable(train, true);
+				train.current_order = (train.current_order + 1) % static_cast<uint32_t>(train.orders.size());
+			}
+		} else {
+			stop = StopPosition(train, this->facilities.at(target));
+			if (!stop.has_value()) problem = TrainStatus::NoRoute;
+		}
 	}
 
 	bool go = train.running && stop.has_value();
@@ -539,6 +567,8 @@ void World::TickTrain(TrainID id, Train &train)
 		if (!DriveTrain(*this, train, std::abs(*stop - train.position), true)) return;
 		if (train.to_depot) {
 			this->EnterDepot(id, train);
+		} else if (depot_order) {
+			this->FollowDepotOrder(id, train);
 		} else {
 			this->Arrive(train, target);
 		}
@@ -571,6 +601,7 @@ void World::Tick()
 		this->TickModelsDay();
 		this->TickVehiclesDay();
 	}
+	for (auto &[id, t] : this->trains) this->PruneOrders(t);
 	for (auto &[id, t] : this->trains) this->TickTrain(id, t);
 	this->TickMonth();
 	this->TickTowns();

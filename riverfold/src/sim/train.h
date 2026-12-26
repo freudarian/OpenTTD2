@@ -11,6 +11,7 @@
 #define RIVERFOLD_SIM_TRAIN_H
 
 #include "economy.h"
+#include "orders.h"
 #include "vehicle_models.h"
 
 #include <span>
@@ -46,20 +47,6 @@ enum class TrainStatus : uint8_t {
 	NoOrders,        ///< It needs at least two stations.
 	NoRoute,         ///< The track does not lead to the next station.
 	End,
-};
-
-/** What to pick up at a station. The values are those of OrderLoadType in OpenTTD's src/order_type.h. */
-enum class OrderLoad : uint8_t { IfPossible = 0, Full = 2, None = 4 };
-
-/** What to drop at a station. The values are those of OrderUnloadType in OpenTTD's src/order_type.h. */
-enum class OrderUnload : uint8_t { IfPossible = 0, None = 4 };
-
-struct Order {
-	FacilityID station = INVALID_ID;
-	OrderLoad load = OrderLoad::IfPossible;
-	OrderUnload unload = OrderUnload::IfPossible;
-
-	bool operator==(const Order &) const = default;
 };
 
 struct Vehicle {
@@ -104,12 +91,17 @@ struct Train {
 	uint32_t trips = 0;       ///< Paid deliveries.
 	uint32_t waited = 0;      ///< Steps spent waiting for cargo or room.
 	TrainLife life;
+	TrainClock clock;
+	uint32_t sharing = 0;     ///< Trains with the same number, unless it is 0, always have the same orders.
+	uint32_t group = 0;       ///< In World::Groups(), or 0.
 
 	uint32_t Amount() const;
 	uint32_t Capacity() const;
 	std::string CargoText() const; ///< What it carries, and how much fits.
 	double Length() const;
 	double TopSpeed() const; ///< km/h, of the slowest vehicle.
+	bool HasGoals() const;   ///< Are there two places to go to?
+	bool HasDepotOrder() const;
 	void UpdateValue();
 	double RouteLength() const { return this->route.empty() ? 0 : this->route.back().start + this->route.back().length; }
 };

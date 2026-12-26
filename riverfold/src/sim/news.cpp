@@ -108,6 +108,7 @@ std::string NewsText(const World &world, const NewsItem &item)
 			return item.place + " cannot be renewed. The new model" + reasons[std::clamp(item.value, 0, 2)];
 		}
 		case NewsType::TrainInDepot: return item.place + " waits in the depot.";
+		case NewsType::OrdersNeedWork: return item.place + (item.value == 0 ? " needs orders for at least two places." : " has the same order at the start and the end of its list.");
 		default: return {};
 	}
 }
@@ -126,6 +127,7 @@ NewsGroup GetNewsGroup(const NewsItem &item, uint8_t viewer)
 		case NewsType::TrainOld:
 		case NewsType::RenewalFailed:
 		case NewsType::TrainInDepot:
+		case NewsType::OrdersNeedWork:
 		case NewsType::InDebt: return NewsGroup::Advice;
 		case NewsType::IndustryOpens: return NewsGroup::IndustryOpen;
 		case NewsType::IndustryCloses: return own ? NewsGroup::IndustryCloseOwn : item.served != 0 ? NewsGroup::IndustryCloseOther : NewsGroup::IndustryCloseNobody;

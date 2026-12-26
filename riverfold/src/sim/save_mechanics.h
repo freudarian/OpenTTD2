@@ -21,6 +21,8 @@ namespace rf {
 constexpr uint32_t MECHANICS_SAVE_VERSION = 8;
 /** The same for the models and the life of vehicles. */
 constexpr uint32_t VEHICLES_SAVE_VERSION = 10;
+/** The same for what orders can do, timetables and groups. */
+constexpr uint32_t ORDERS_SAVE_VERSION = 12;
 
 /** Is this the class that reads a save? Only that one can fail. */
 template <typename Tio>
@@ -294,6 +296,70 @@ struct MechanicsAccess {
 		}
 	}
 
+	template <typename Tio>
+	static void Orders(Tio &io, World &w)
+	{
+		std::vector<std::pair<uint32_t, TrainGroup>> groups(w.groups.begin(), w.groups.end());
+		groups.resize(io.Count(groups.size()));
+		for (auto &[id, g] : groups) {
+			io(id);
+			io(g.name);
+			io(g.owner);
+			io(g.parent);
+			io(g.colour);
+			io(g.protect);
+		}
+		if constexpr (IS_READER<Tio>) w.groups = {groups.begin(), groups.end()};
+		for (Company &c : w.companies) {
+			for (ReplaceRule &r : c.replacements) io(r.group);
+		}
+		for (auto &[id, t] : w.trains) {
+			io(t.sharing);
+			io(t.group);
+			for (Order &o : t.orders) {
+				io(o.kind);
+				io(o.depot);
+				io(o.condition);
+				io(o.comparator);
+				for (uint32_t *v : {&o.value, &o.jump, &o.wait, &o.travel, &o.top_speed}) io(*v);
+				io(o.wait_fixed);
+				io(o.travel_fixed);
+			}
+			TrainClock &c = t.clock;
+			io(c.time);
+			io(c.late);
+			for (uint64_t *v : {&c.start, &c.last_departure, &c.next_departure}) io(*v);
+			io(c.round_trip);
+			for (bool *v : {&c.started, &c.measuring, &c.keep_waits, &c.emptied, &c.unbunching}) io(*v);
+		}
+	}
+
+	static bool AreOrdersSane(const World &w)
+	{
+		for (const auto &[id, g] : w.groups) {
+			if (id == INVALID_ID || g.owner == 0 || g.owner > w.companies.size() || (g.colour != TrainGroup::NO_COLOUR && g.colour >= 16)) return false;
+			/* Every group is in the end part of no group. */
+			size_t steps = 0;
+			for (uint32_t parent = g.parent; parent != 0; steps++) {
+				auto it = w.groups.find(parent);
+				if (it == w.groups.end() || it->second.owner != g.owner || steps > w.groups.size()) return false;
+				parent = it->second.parent;
+			}
+		}
+		std::map<uint32_t, const Train *> sharers;
+		for (const auto &[id, t] : w.trains) {
+			if (t.group != 0 && (!w.groups.contains(t.group) || w.groups.at(t.group).owner != t.owner)) return false;
+			for (const Order &o : t.orders) {
+				if (o.kind >= OrderKind::End || o.depot >= DepotAction::End || o.condition >= OrderCondition::End || o.comparator >= OrderComparator::End) return false;
+				if (o.kind == OrderKind::Conditional && o.jump >= t.orders.size()) return false;
+			}
+			if (t.sharing == 0) continue;
+			const auto [first, is_new] = sharers.emplace(t.sharing, &t);
+			if (!is_new && (first->second->orders.size() != t.orders.size() || first->second->owner != t.owner)) return false;
+		}
+		return true;
+	}
+
 	/** The world has models already, but for the first day of the game. */
 	static void UpgradeVehicles(World &w)
 	{
@@ -334,6 +400,7 @@ struct MechanicsAccess {
 		} else {
 			UpgradeVehicles(w);
 		}
+		if (io.version >= ORDERS_SAVE_VERSION) Orders(io, w);
 	}
 
 	template <typename Tio>
@@ -389,6 +456,7 @@ struct MechanicsAccess {
 				if (s.rate > 10000) return false;
 			}
 		}
+		if (!AreOrdersSane(w)) return false;
 		if (std::all_of(w.companies.begin(), w.companies.end(), [](const Company &c) { return c.gone; })) return false;
 		for (const Company &c : w.companies) {
 			if (c.loan < 0 || c.colour >= 16 || c.headquarters_level > 4 || c.offered_to > w.companies.size() || c.quarters.size() > rules::MAX_QUARTERS) return false;

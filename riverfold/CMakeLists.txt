@@ -32,6 +32,8 @@ add_library(riverfold_sim STATIC
     src/sim/map_settings.h
     src/sim/news.cpp
     src/sim/news.h
+    src/sim/orders.cpp
+    src/sim/orders.h
     src/sim/operations.cpp
     src/sim/planner.cpp
     src/sim/planner.h
