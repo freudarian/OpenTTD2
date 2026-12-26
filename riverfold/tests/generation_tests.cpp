@@ -430,7 +430,7 @@ TEST(generation, OlderMapsStillOpen)
 {
 	/* A saved game for every older MapPlan::VERSION, with the checksum of its land. Add one when the version goes up. */
 	struct OldMap { const char *file; uint64_t checksum; size_t towns, industries, houses; };
-	const OldMap maps[] = {{"map_1001.save", 0x67078BC391B7550Aull, 5, 10, 181}, {"map_1002.save", 0x5940FC620E5B91E9ull, 5, 11, 187}, {"map_1003.save", 0x328ACE0508DA4D29ull, 5, 11, 229}};
+	const OldMap maps[] = {{"map_1001.save", 0x67078BC391B7550Aull, 5, 10, 181}, {"map_1002.save", 0x5940FC620E5B91E9ull, 5, 11, 187}, {"map_1003.save", 0x328ACE0508DA4D29ull, 5, 11, 229}, {"map_1004.save", 0x6C06B8CEB598FDBCull, 3, 10, 199}};
 	CHECK(std::size(maps) == MapPlan::VERSION - MapPlan::OLDEST_VERSION);
 	for (const OldMap &map : maps) {
 		const std::vector<uint8_t> data = ReadTestFile(map.file);
@@ -461,7 +461,7 @@ TEST(generation, SameSeedSameMap)
 	settings.climate = Climate::Tropic;
 	const uint64_t tropic = Fingerprint(Land(42, {4, 8}, settings));
 	std::printf("    sub-tropical fingerprint 0x%016llX\n", static_cast<unsigned long long>(tropic));
-	CHECK(tropic == 0xE98CC4A6FBE458C2ull);
+	CHECK(tropic == 0xEFA33BCBCE2BBF03ull);
 
 	const auto start = std::chrono::steady_clock::now();
 	const auto first = a.MakeBlock(3, 4);
@@ -530,6 +530,47 @@ TEST(generation, WaterFlowsDownAndStaysIn)
 		CHECK(walls * 20000 <= wet && highest_wall < 1.5);
 		CHECK(cliffs * 200000 <= all);
 	}
+}
+
+TEST(generation, WetlandsAndRiverSettings)
+{
+	MapSettings settings;
+	settings.terrain = TerrainType::Hilly;
+	int found[3] = {}, dry = 0, wet = 0, trees[2] = {};
+	for (uint32_t seed = 1; seed <= 6; seed++) {
+		const Land land(seed, {8, 8}, settings);
+		const MapPlan &plan = *land.Plan();
+		for (const Lake &lake : plan.Lakes()) {
+			if (lake.high.x - lake.low.x < 250 || lake.high.z - lake.low.z < 250) continue;
+			found[static_cast<size_t>(lake.kind)]++;
+		}
+		for (int i = 0; i < 512 * 512; i++) {
+			const Vec2 p{(i % 512 + 0.5) * 16, (i / 512 + 0.5) * 16};
+			if (plan.WetlandAt(p) == nullptr) continue;
+			(plan.At(p).IsWet() ? wet : dry)++;
+			CHECK(plan.At(p).IsWet() || plan.CoverAt(p) == GroundCover::Rough || plan.CoverAt(p) == GroundCover::Shore);
+		}
+		for (int i = 0; i < 64 * 64; i++) {
+			for (const Tree &tree : plan.TreesIn(i % 64, i / 64)) {
+				if (const Lake *lake = plan.WetlandAt(tree.pos); lake != nullptr) trees[lake->kind == LakeKind::WoodedWetland]++;
+			}
+		}
+	}
+	std::printf("    %d open lakes, %d wetlands with grass and %d with trees, %d%% water\n", found[0], found[1], found[2], wet * 100 / (wet + dry));
+	CHECK(found[0] > 0 && found[1] > 0 && found[2] > 0);
+	CHECK(wet * 100 / (wet + dry) >= 25 && wet * 100 / (wet + dry) <= 45);
+	CHECK(trees[0] == 0 && trees[1] > 100);
+
+	/* Longer rivers, or none. */
+	settings.wetlands = false;
+	settings.river_length = 60;
+	settings.river_bends = 1;
+	const Land land(3, {8, 8}, settings);
+	for (const Lake &lake : land.Plan()->Lakes()) CHECK(lake.kind == LakeKind::Open);
+	CHECK(!land.Plan()->Rivers().empty());
+	for (const River &r : land.Plan()->Rivers()) CHECK(Distance(r.points.front().pos, r.points.back().pos) > 60 * 16 - 100);
+	settings.river_length = 1;
+	CHECK(!settings.IsValid());
 }
 
 TEST(generation, SavesRememberTheSettings)

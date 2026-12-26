@@ -46,6 +46,9 @@ struct MapSettings {
 	uint8_t sea_percent = 20;             ///< From 2 to 90, only for SeaLevel::Custom.
 	uint8_t sea_sides = SIDES_RANDOM;     ///< Values of MapSide.
 	RiverAmount rivers = RiverAmount::Medium;
+	uint8_t river_length = 16;            ///< Shortest river, from 2 to 255 times 16 m. One in ten is at least four times as long.
+	uint8_t river_bends = 5;              ///< From 1 to 255: straight or winding. OpenTTD: river route random.
+	bool wetlands = true;                 ///< Two in three larger lakes are shallow, with pools between rough land and trees.
 	TownAmount towns = TownAmount::Normal;
 	uint16_t town_number = 20;            ///< From 1 to 5000, only for TownAmount::Custom.
 	uint8_t city_share = 4;               ///< One in so many towns is a city. 0 means no cities.
@@ -66,6 +69,14 @@ struct MapSettings {
 	std::vector<uint16_t> picture;
 	static constexpr int PICTURE_POINTS = 32;
 
+	/** What the settings that an older map does not have stood for. */
+	static MapSettings ForOlderMap(uint32_t version)
+	{
+		MapSettings s;
+		if (version < 1005) s.wetlands = false;
+		return s;
+	}
+
 	bool operator==(const MapSettings &) const = default;
 	/** Are all values in their range? A damaged save may not reach the generator. */
 	bool IsValid() const;
@@ -84,6 +95,7 @@ struct MapSettings {
 		if (version >= 1002) { func(s.climate); func(s.snow_percent); }
 		if (version >= 1003) func(s.desert_percent);
 		if (version >= 1004) func(s.picture);
+		if (version >= 1005) { func(s.river_length); func(s.river_bends); func(s.wetlands); }
 	}
 };
 

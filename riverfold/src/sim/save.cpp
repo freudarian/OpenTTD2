@@ -1073,7 +1073,7 @@ std::unique_ptr<World> UnpackWorld(const std::vector<uint8_t> &data, std::string
 		return nullptr;
 	}
 	const bool new_map = land_version >= MapPlan::OLDEST_VERSION && land_version <= MapPlan::VERSION;
-	MapSettings settings;
+	MapSettings settings = MapSettings::ForOlderMap(land_version);
 	if (new_map) {
 		MapSettings::ForEach(settings, land_version, [&seed_reader](auto &value) { seed_reader(value); });
 		const size_t points = static_cast<size_t>(size_of_map.width * MapSettings::PICTURE_POINTS + 1) * static_cast<size_t>(size_of_map.height * MapSettings::PICTURE_POINTS + 1);

@@ -28,7 +28,7 @@ static constexpr uint32_t NONE = UINT32_MAX;
 bool MapSettings::IsValid() const
 {
 	return this->terrain < TerrainType::End && this->highest_level >= 2 && this->highest_level <= 100 && this->roughness < Roughness::End && this->shape < LandShape::End && this->variety <= 5
-		&& this->sea < SeaLevel::End && this->sea_percent >= 2 && this->sea_percent <= 90 && this->sea_sides <= SIDES_RANDOM && this->rivers < RiverAmount::End
+		&& this->sea < SeaLevel::End && this->sea_percent >= 2 && this->sea_percent <= 90 && this->sea_sides <= SIDES_RANDOM && this->rivers < RiverAmount::End && this->river_length >= 2 && this->river_bends >= 1
 		&& this->towns < TownAmount::End && this->town_number >= 1 && this->town_number <= 5000 && this->city_size >= 1 && this->city_size <= 10
 		&& this->town_distance >= 10 && this->town_distance <= 200 && this->town_names < CountTownNameStyles()
 		&& this->industries < IndustryAmount::End && this->industry_number >= 1 && this->industry_number <= 10000 && this->trees < TreeAmount::End
@@ -466,7 +466,10 @@ void MapPlan::MakeRivers()
 	std::vector<std::vector<uint32_t>> basins(1);
 	auto add_lake = [&](const std::vector<uint32_t> &points, double level) {
 		const uint32_t number = static_cast<uint32_t>(this->lakes.size());
-		Lake lake{level, this->NodePos(this->nodes_x, this->nodes_z), this->origin};
+		Lake lake{level, LakeKind::Open, this->NodePos(this->nodes_x, this->nodes_z), this->origin};
+		/* As in TryMakeRiverTerminus(): one in three is a lake, one a wetland with trees, and one a wetland with grass. */
+		constexpr size_t SMALLEST_WETLAND = 30;
+		if (this->settings.wetlands && points.size() >= SMALLEST_WETLAND) lake.kind = static_cast<LakeKind>(Dice(this->seed, static_cast<int>(number), 0, 27).Pick(3));
 		for (uint32_t p : points) {
 			this->lake_of[p] = number * 2 + 2;
 			const Vec2 pos = this->NodePos(static_cast<int>(p % static_cast<uint32_t>(w)), static_cast<int>(p / static_cast<uint32_t>(w)));
@@ -561,6 +564,7 @@ void MapPlan::MakeRivers()
 	std::vector<RiverPoint> river_points;
 	auto pos_of = [&](uint32_t p) { return this->NodePos(static_cast<int>(p % static_cast<uint32_t>(w)), static_cast<int>(p / static_cast<uint32_t>(w))); };
 	constexpr uint32_t SPRING_AREA = 24;
+	constexpr int MOST_BENDS = 12; // Further away from its valley, a river would cut through hills.
 	auto try_river = [&](double shortest) {
 		const Vec2 place{dice.Between(100, this->width - 100), dice.Between(100, this->depth - 100)};
 		uint32_t node = static_cast<uint32_t>(this->NodeNear(place));
@@ -610,7 +614,7 @@ void MapPlan::MakeRivers()
 		std::vector<RiverPoint> points(n);
 		for (size_t i = 0; i < n; i++) {
 			const Vec2 pos = pos_of(path[i]);
-			points[i].pos = pos + Vec2{GradientNoise(pos * (1 / 170.0), this->seed + 51), GradientNoise(pos * (1 / 170.0), this->seed + 52)} * 20;
+			points[i].pos = pos + Vec2{GradientNoise(pos * (1 / 170.0), this->seed + 51), GradientNoise(pos * (1 / 170.0), this->seed + 52)} * (4.0 * std::min<int>(this->settings.river_bends, MOST_BENDS));
 			points[i].half_width = std::clamp(1.6 + 4.6 * std::sqrt(area[path[i]] * CELL * CELL / 1e6), 2.4, 26.0);
 			double surface = std::max(lowest[i], this->ground[path[i]] - 0.9);
 			if (i > 0) surface = std::min(surface, points[i - 1].surface);
@@ -655,7 +659,7 @@ void MapPlan::MakeRivers()
 	const int wells = std::max(1, static_cast<int>(std::ceil((4 << static_cast<int>(this->settings.rivers)) * this->PerBlock4km())));
 	const int long_rivers = std::max(1, wells / 10);
 	for (int i = 0; i < wells; i++) {
-		const double shortest = (i < long_rivers ? 64 : 16) * TILE;
+		const double shortest = (i < long_rivers ? 4 : 1) * this->settings.river_length * TILE;
 		for (int tries = i < long_rivers ? 512 : 128; tries > 0 && !try_river(shortest); tries--) {}
 	}
 
@@ -839,6 +843,14 @@ std::pair<const uint32_t *, const uint32_t *> MapPlan::ItemsAt(const BlockLists 
 
 /* ---- One place. ---- */
 
+const Lake *MapPlan::WetlandAt(Vec2 p) const
+{
+	const uint32_t lake = this->lake_of[this->NodeNear(p)];
+	if (lake == 0 || lake % 2 != 0) return nullptr;
+	const Lake &l = this->lakes[lake / 2 - 1];
+	return l.kind == LakeKind::Open ? nullptr : &l;
+}
+
 MapPlan::Ground MapPlan::At(Vec2 p) const
 {
 	double height = this->Surface(p);
@@ -865,6 +877,8 @@ MapPlan::Ground MapPlan::At(Vec2 p) const
 		}
 		if (lake != 0) {
 			const double level = this->lakes[lake / 2 - 1].level;
+			/* A third of a wetland is water. The rest is just above it. */
+			if (this->lakes[lake / 2 - 1].kind != LakeKind::Open) height = std::max(height, level + std::clamp(2.2 * (GradientNoise(p * (1 / 47.0), this->seed + 53) + 0.4 * GradientNoise(p * (1 / 21.0), this->seed + 54)) + 0.3, -1.3, 0.6));
 			if (height < level) water = level;
 		} else if (shore > 0) {
 			/* The shore holds the water, also where a bump would let it out. */
