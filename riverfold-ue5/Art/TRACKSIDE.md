@@ -72,8 +72,9 @@ rv::art::PoseSignal({Kind::Path, Look::Arms, clear, hanging}, frame, out);
 `BuildTunnel` gives a mouth of stone at each end, walls that hold the hill beside the cutting, and the inside for 48 m behind each mouth.
 
 - `along`, `from` and `to` are as for a bridge: the tunnel starts where the rules' part `2` starts. Set `first` or `last` to false when the tunnel goes on in the next edge.
+- `kind` is `Track`, `Road` or `Double`. `Double` is one tunnel for two tracks 4.5 to 6.5 m apart: `along` is the line in the middle between them, and `between` their distance. Its mouth is 8.5 m to each side and 9.7 m high, and the hole 5.5 m to each side and 7.6 m high. Use it when both tracks go into the hill at nearly the same place, and give each track its own wire.
 - The land needs a hole between the mouth and the place where the hill is above the inside: 3 m to each side and 7.2 m high for a track, 7.3 m and 7 m for a road. Its steep face must stay behind the wall, which is 1.2 m thick, 5.9 m to each side and 9.3 m high for a track, and 10.4 m and 9.1 m for a road.
-- The side walls come 9.6 m out of the hill and spread 3 m. Two tracks with separate mouths need 13 m between them. Tracks that are closer need one mouth for both, which doesn't exist yet.
+- The side walls come 9.6 m out of the hill and spread 3 m. Tracks and roads with separate mouths need these walls to stay apart: 13 m between two tracks.
 - Lamps are in `marks`. Hide trains and cars deeper than 48 m from both mouths.
 
 ## Overhead wire

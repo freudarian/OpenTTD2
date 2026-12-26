@@ -456,9 +456,12 @@ WorksLook BuildTunnel(const TunnelArt &t)
 	WorksLook out;
 	const double length = t.to - t.from;
 	if (length < 1) return out;
+	const bool road = t.kind == TunnelArt::Kind::Road, twin = t.kind == TunnelArt::Kind::Double;
+	const int mouth = road ? piece::MOUTH_ROAD : twin ? piece::MOUTH_DOUBLE : piece::MOUTH_TRACK, lining = road ? piece::LINING_ROAD : twin ? piece::LINING_DOUBLE : piece::LINING_TRACK;
+	const double wide = twin ? (TunnelHalf(t.kind) + (t.between - 5) / 2) / TunnelHalf(t.kind) : 1;
 	auto up = [&](double s) { return Upright(t.along(s)); };
-	if (t.first) Add(out.still, t.road ? piece::MOUTH_ROAD : piece::MOUTH_TRACK, up(t.from).Turned(Pi));
-	if (t.last) Add(out.still, t.road ? piece::MOUTH_ROAD : piece::MOUTH_TRACK, up(t.to));
+	if (t.first) Add(out.still, mouth, up(t.from).Turned(Pi), PLAIN, {1, wide, 1});
+	if (t.last) Add(out.still, mouth, up(t.to), PLAIN, {1, wide, 1});
 	/* The wall of a mouth is 1.2 m thick. */
 	const double from = t.from + (t.first ? 1.2 : 0), inner = t.to - (t.last ? 1.2 : 0) - from;
 	if (inner < .5) return out;
@@ -467,9 +470,9 @@ WorksLook BuildTunnel(const TunnelArt &t)
 		const double a = from + i * inner / count, b = a + inner / count;
 		if ((!t.first || a - t.from > TUNNEL_SEEN) && (!t.last || t.to - b > TUNNEL_SEEN)) continue;
 		const Frame f = Side(t.along(a).o, t.along(b).o);
-		const double half = TunnelHalf(t.road), longest = std::max(Len(up(b).At({0, half, 0}) - up(a).At({0, half, 0})), Len(up(b).At({0, -half, 0}) - up(a).At({0, -half, 0})));
-		Add(out.still, t.road ? piece::LINING_ROAD : piece::LINING_TRACK, f, PLAIN, {1, longest / 4, 1});
-		if (i % 3 == 1) out.marks.push_back({Mark::Kind::Lamp, f.At({0, 0, TunnelHigh(t.road) - .7}), 9});
+		const double half = TunnelHalf(t.kind) * wide, longest = std::max(Len(up(b).At({0, half, 0}) - up(a).At({0, half, 0})), Len(up(b).At({0, -half, 0}) - up(a).At({0, -half, 0})));
+		Add(out.still, lining, f, PLAIN, {wide, longest / 4, 1});
+		if (i % 3 == 1) out.marks.push_back({Mark::Kind::Lamp, f.At({0, 0, TunnelHigh(t.kind) - .7}), 9});
 	}
 	return out;
 }
@@ -738,10 +741,10 @@ std::vector<Placement> SampleKinds(Shape &body, bool far)
 
 double SampleHill(double x, double y)
 {
-	if (y > 21 && y < 28 && (std::abs(x + 14) < TunnelHalf(false) + .3 || std::abs(x - 14) < TunnelHalf(true) + .3)) return -1000; // A hole behind the mouth.
+	if (y > 21 && y < 28 && (std::abs(x + 14) < TunnelHalf(TunnelArt::Kind::Double) + .3 || std::abs(x - 14) < TunnelHalf(TunnelArt::Kind::Road) + .3)) return -1000; // A hole behind the mouth.
 	const double t = std::clamp((y - 24) / 3.0, 0.0, 1.0), hill = 9 * t + 7 * std::clamp((y - 24) / 40, 0.0, 1.0) + .5 * std::sin(x * .15);
 	/* Outside the cutting the hill comes further. */
-	const double beside = std::max(std::abs(x + 14) - 7.5, 0.0) , other = std::max(std::abs(x - 14) - 11.5, 0.0), out = std::min(beside, other), before = std::clamp((y - 6) / 24, 0.0, 1.0) * std::clamp(out / 6, 0.0, 1.0);
+	const double beside = std::max(std::abs(x + 14) - 9.5, 0.0) , other = std::max(std::abs(x - 14) - 11.5, 0.0), out = std::min(beside, other), before = std::clamp((y - 6) / 24, 0.0, 1.0) * std::clamp(out / 6, 0.0, 1.0);
 	return std::max(hill * t, 9 * before) - .3;
 }
 
@@ -749,22 +752,25 @@ std::vector<Placement> SampleTunnels(Shape &body)
 {
 	std::vector<Placement> out;
 	auto line = [](double x) { return [=](double s) { Frame f; f.o = {x, s, .25}; f.x = {0, 1, 0}; f.y = {-1, 0, 0}; return f; }; };
-	DrawTrack(body, line(-14), -28, 60, true);
+	for (double x : {-16.5, -11.5}) DrawTrack(body, line(x), -28, 60, true);
 	DrawRoad(body, line(14), -28, 60);
 	for (bool road : {false, true}) {
 		TunnelArt t;
-		t.road = road;
+		t.kind = road ? TunnelArt::Kind::Road : TunnelArt::Kind::Double;
 		t.along = line(road ? 14 : -14);
 		t.from = 21.5; t.to = 60;
 		t.last = false;
 		for (const Placement &p : BuildTunnel(t).still) out.push_back(p);
 	}
-	WireArt w;
-	w.along = line(-14);
-	w.from = -28; w.to = 60;
-	w.roof = [](double s) { return s > 21; };
-	for (const Placement &p : BuildWires(w)) out.push_back(p);
-	auto rail = [&](double s) { Frame f = line(-14)(s); f.o.z += .15; f.x = -f.x; f.y = -f.y; return f; };
+	for (double x : {-16.5, -11.5}) {
+		WireArt w;
+		w.along = line(x);
+		w.side = x < -14 ? 1 : -1;
+		w.from = -28; w.to = 60;
+		w.roof = [](double s) { return s > 21; };
+		for (const Placement &p : BuildWires(w)) out.push_back(p);
+	}
+	auto rail = [&](double s) { Frame f = line(-11.5)(s); f.o.z += .15; f.x = -f.x; f.y = -f.y; return f; };
 	PoseCar({Car::Kestrel, Rgb(0xA8342E), {}, 0, false}, rail(8), rail(16), 1.3, out);
 	PoseCar({Car::Coach, Rgb(0xA8342E), {}, 0, false}, rail(21), rail(33.2), 1.3, out);
 	std::erase_if(out, [](const Placement &p) { return p.piece < 0; });

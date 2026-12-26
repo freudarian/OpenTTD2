@@ -366,19 +366,21 @@ static void Line()
 		}
 	}
 	/* Tunnels: nothing within the room for the traffic, also in a bend. */
-	for (bool road : {false, true}) for (double radius : {1e6, 90.0, -90.0}) {
+	for (TunnelArt::Kind kind : {TunnelArt::Kind::Track, TunnelArt::Kind::Road, TunnelArt::Kind::Double}) for (double radius : {1e6, 90.0, -90.0}) {
+		const bool road = kind == TunnelArt::Kind::Road, twin = kind == TunnelArt::Kind::Double;
 		TunnelArt t;
-		t.road = road;
+		t.kind = kind;
+		if (radius < 0) t.between = 6;
 		t.along = [=](double s) { const double a = s / radius; Frame f; f.o = {radius * std::sin(a), radius - radius * std::cos(a), 0}; f.x = {std::cos(a), std::sin(a), 0}; f.y = {-std::sin(a), std::cos(a), 0}; return f; };
 		t.to = 150;
 		const WorksLook look = BuildTunnel(t);
 		CHECK(look.marks.size() >= 4, "a tunnel without lamps");
 		int inside = 0, mouths = 0;
 		for (const Placement &p : look.still) {
-			mouths += p.piece == piece::MOUTH_ROAD || p.piece == piece::MOUTH_TRACK;
-			Corners(p, [&](V3 q) { const double side = radius > 0 ? radius - std::hypot(q.x, q.y - radius) : radius + std::hypot(q.x, q.y - radius); inside += std::abs(side) < (road ? 4.2 : 1.7) && q.z > .01 && q.z < 5.4; inside += road && std::abs(side) < 6.2 && q.z > .01 && q.z < 3; /* People walk beside the road. */ });
+			mouths += p.piece == piece::MOUTH_ROAD || p.piece == piece::MOUTH_TRACK || p.piece == piece::MOUTH_DOUBLE;
+			Corners(p, [&](V3 q) { const double side = radius > 0 ? radius - std::hypot(q.x, q.y - radius) : radius + std::hypot(q.x, q.y - radius); inside += std::abs(side) < (road ? 4.2 : twin ? t.between / 2 + 1.6 : 1.7) && q.z > .01 && q.z < 5.4; inside += road && std::abs(side) < 6.2 && q.z > .01 && q.z < 3; /* People walk beside the road. */ });
 		}
-		CHECK(mouths == 2 && inside == 0, "%d mouths, and %d corners stand in a tunnel (road %d, radius %.0f)", mouths, inside, road, radius);
+		CHECK(mouths == 2 && inside == 0, "%d mouths, and %d corners stand in a tunnel (kind %d, radius %.0f)", mouths, inside, static_cast<int>(kind), radius);
 	}
 	/* Wires: always above the middle of the train, masts beside it, and no gaps. */
 	for (double radius : {1e6, 90.0, -90.0, 300.0}) for (double length : {5.0, 60.0, 400.0}) {

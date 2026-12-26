@@ -83,14 +83,15 @@ constexpr double BridgeHalf(bool road) { return road ? 6.78 : 2.62; }
 /* ---- Tunnels. ---- */
 
 struct TunnelArt {
-	bool road = false;                    ///< Or a track.
-	std::function<Frame(double s)> along; ///< As for a bridge.
+	enum class Kind : uint8_t { Track, Road, Double } kind = Kind::Track; ///< Double: two tracks beside each other in one tunnel.
+	std::function<Frame(double s)> along; ///< As for a bridge. Of two tracks, the line in the middle between them.
+	double between = 5;                   ///< Metres from track to track, 4.5 to 6.5.
 	double from = 0, to = 100;            ///< The part that is a tunnel, from mouth to mouth.
 	bool first = true, last = true;       ///< Whether there is a mouth at each end.
 };
 /** From the middle to the side of a tunnel, and its height above the line in the middle. */
-constexpr double TunnelHalf(bool road) { return road ? 7.0 : 2.75; }
-constexpr double TunnelHigh(bool road) { return road ? 7.0 : 7.2; }
+constexpr double TunnelHalf(TunnelArt::Kind kind) { return kind == TunnelArt::Kind::Road ? 7.0 : kind == TunnelArt::Kind::Double ? 5.25 : 2.75; } ///< For two tracks at 5 m.
+constexpr double TunnelHigh(TunnelArt::Kind kind) { return kind == TunnelArt::Kind::Road ? 7.0 : kind == TunnelArt::Kind::Double ? 7.6 : 7.2; }
 constexpr double TUNNEL_SEEN = 48; ///< So far from a mouth the inside is there. Trains and cars are hidden beyond it.
 WorksLook BuildTunnel(const TunnelArt &tunnel);
 

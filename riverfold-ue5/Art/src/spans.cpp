@@ -224,10 +224,12 @@ void Tube(Shape &s, bool road)
 
 /* ---- Tunnels. ---- */
 
+using Bore = TunnelArt::Kind;
+
 /** Inside of a tunnel, from the floor on the right over the top to the left. */
-std::vector<V3> Vault(bool road, double grow, int parts)
+std::vector<V3> Vault(Bore bore, double grow, int parts)
 {
-	const double w = TunnelHalf(road) + grow, h = TunnelHigh(road) + grow, spring = road ? 2.2 : h - w;
+	const double w = TunnelHalf(bore) + grow, h = TunnelHigh(bore) + grow, spring = bore == Bore::Road ? 2.2 : bore == Bore::Double ? 3.0 : h - w;
 	std::vector<V3> o{{0, w, -.6}, {0, w, spring}};
 	for (int i = 1; i < parts; i++) { const double t = Pi * i / parts; o.push_back({0, w * std::cos(t), spring + (h - spring) * std::sin(t)}); }
 	o.push_back({0, -w, spring});
@@ -235,11 +237,12 @@ std::vector<V3> Vault(bool road, double grow, int parts)
 	return o;
 }
 
-void Lining(Shape &s, bool road)
+void Lining(Shape &s, Bore bore)
 {
 	/* 4 m along y. The faces look inwards. */
+	const bool road = bore == Bore::Road;
 	Random r(road ? 8410 : 8400);
-	const auto o = Vault(road, 0, 20);
+	const auto o = Vault(bore, 0, 20);
 	const Frame turned = s.at.Turned(Pi / 2); // x along the line now.
 	const Placed placed(s, turned);
 	const Paint wall = road ? Made(Surface::Tile, 0xE6DEC8, .35) : Made(Surface::Brick, 0x8A5A48, .95);
@@ -250,24 +253,25 @@ void Lining(Shape &s, bool road)
 		const bool side = i == 0 || i + 2 == o.size();
 		s.Quad(a, b, c, d, Vary(road && !side ? Made(Surface::Stone, 0x9A9184, .9) : wall, r, .10));
 	}
-	const auto rib = Vault(road, -.09, 20);
+	const auto rib = Vault(bore, -.09, 20);
 	std::vector<V3> p(rib.begin() + 1, rib.end() - 1);
 	for (V3 &q : p) q.x = -2 + .12;
 	s.Tube(p, .10, .10, 6, road ? Made(Surface::Stone, 0xB5AB9A, .9) : Made(Surface::Brick, 0xA86A52, .9));
 	for (double k : {-1.0, 1.0}) {
-		const double w = TunnelHalf(road);
+		const double w = TunnelHalf(bore);
 		s.Tube(std::vector<V3>{{-2, k * (w - .10), 2.35}, {0, k * (w - .10), 2.28}, {2, k * (w - .10), 2.35}}, .04, .04, 6, Black); // Cable that sags.
 	}
-	s.Box({-.55, -.14, TunnelHigh(road) - .30}, {.55, .14, TunnelHigh(road) - .14}, Black, .02);
-	s.Box({-.48, -.10, TunnelHigh(road) - .335}, {.48, .10, TunnelHigh(road) - .295}, Light, .01);
+	s.Box({-.55, -.14, TunnelHigh(bore) - .30}, {.55, .14, TunnelHigh(bore) - .14}, Black, .02);
+	s.Box({-.48, -.10, TunnelHigh(bore) - .335}, {.48, .10, TunnelHigh(bore) - .295}, Light, .01);
 }
 
-void Mouth(Shape &s, bool road)
+void Mouth(Shape &s, Bore bore)
 {
 	/* The wall around a mouth, across the line: x points out of the hill, y along the wall. */
-	Random r(road ? 8430 : 8420);
-	const double half = road ? 10.4 : 5.9, top = road ? 9.1 : 9.3, w = TunnelHalf(road);
-	const auto o = Vault(road, 0, 20);
+	const bool road = bore == Bore::Road, twin = bore == Bore::Double;
+	Random r(road ? 8430 : twin ? 8440 : 8420);
+	const double half = road ? 10.4 : twin ? 8.5 : 5.9, top = road ? 9.1 : twin ? 9.7 : 9.3, w = TunnelHalf(bore);
+	const auto o = Vault(bore, 0, 20);
 	/* Wall with the hole, in strips up to the top. */
 	auto vault = [&](double y) { double z = -1e9; for (size_t i = 0; i + 1 < o.size(); i++) { const V3 a = o[i], b = o[i + 1]; if (std::abs(a.y - b.y) < 1e-9 || (y - a.y) * (y - b.y) > 0) continue; z = std::max(z, a.z + (b.z - a.z) * (y - a.y) / (b.y - a.y)); } return z; };
 	std::vector<double> cuts{-half, half, -w, w};
@@ -284,11 +288,11 @@ void Mouth(Shape &s, bool road)
 	}
 	for (double k : {-1.0, 1.0}) { const V3 a{0, k * w, -.6}, b{0, k * w, o[1].z}, in{-1.2, 0, 0}; if (k < 0) s.Quad(a + in, b + in, b, a, Rubble.Times(.85)); else s.Quad(a, b, b + in, a + in, Rubble.Times(.85)); }
 	/* Rough stones in rows, cut off by the ring. */
-	const double ring = road ? .85 : .7;
-	const auto outer = Vault(road, ring * .7, 40);
+	const double ring = road || twin ? .85 : .7;
+	const auto outer = Vault(bore, ring * .7, 40);
 	auto open = [&](double z) { double y = 0; for (size_t i = 0; i + 1 < outer.size() / 2 + 1; i++) { const V3 a = outer[i], b = outer[i + 1]; if ((z - a.z) * (z - b.z) <= 0 && std::abs(b.z - a.z) > 1e-9) y = std::max(y, a.y + (b.y - a.y) * (z - a.z) / (b.z - a.z)); } return y; };
 	for (double z = -3; z < top - .1;) {
-		const double tall = z < -.6 ? .8 : r.In(.36, .50), z1 = std::min(z + tall, top), hole = z < outer.back().z ? w + ring * .7 : std::max(open(z), z1 < TunnelHigh(road) + ring * .7 ? open(z1) : 0);
+		const double tall = z < -.6 ? .8 : r.In(.36, .50), z1 = std::min(z + tall, top), hole = z < outer.back().z ? w + ring * .7 : std::max(open(z), z1 < TunnelHigh(bore) + ring * .7 ? open(z1) : 0);
 		for (double k : {-1.0, 1.0}) for (double y = hole; y < half - .02;) {
 			double end = y + r.In(.55, 1.15);
 			if (half - end < .35) end = half;
@@ -298,7 +302,7 @@ void Mouth(Shape &s, bool road)
 		z = z1;
 	}
 	/* Ring of long stones around the mouth. */
-	const auto in = Vault(road, -.02, 27), out = Vault(road, ring, 27);
+	const auto in = Vault(bore, -.02, 27), out = Vault(bore, ring, 27);
 	for (size_t i = 1; i + 2 < in.size(); i++) {
 		const bool key = i == in.size() / 2 - 1;
 		const double grow = key ? 1.35 : i % 2 == 0 ? 1 : .88;
@@ -315,7 +319,7 @@ void Mouth(Shape &s, bool road)
 		s.Box({-1.0, k * half - .72, top + 1.24}, {.45, k * half + .72, top + 1.46}, Limestone, .04);
 		s.Blob({-.28, k * half, top + 1.78}, {.36, .36, .38}, 18, Limestone);
 	}
-	const int blocks = road ? 20 : 11;
+	const int blocks = road ? 20 : twin ? 16 : 11;
 	for (int i = 0; i < blocks; i++) {
 		const double a = -half + .8 + (2 * half - 1.6) * i / blocks, b = a + (2 * half - 1.6) / blocks;
 		s.Box({-1.2, a + .006, top - .02}, {.36, b - .006, top + .26}, Vary(Limestone, r, .06), .035);
@@ -426,10 +430,12 @@ void MakeSpan(Shape &s, int i)
 		case piece::RAIL_TIMBER: RailTimber(s); break;
 		case piece::TUBE_TRACK: Tube(s, false); break;
 		case piece::TUBE_ROAD: Tube(s, true); break;
-		case piece::MOUTH_TRACK: Mouth(s, false); break;
-		case piece::MOUTH_ROAD: Mouth(s, true); break;
-		case piece::LINING_TRACK: Lining(s, false); break;
-		case piece::LINING_ROAD: Lining(s, true); break;
+		case piece::MOUTH_TRACK: Mouth(s, Bore::Track); break;
+		case piece::MOUTH_ROAD: Mouth(s, Bore::Road); break;
+		case piece::LINING_TRACK: Lining(s, Bore::Track); break;
+		case piece::LINING_ROAD: Lining(s, Bore::Road); break;
+		case piece::MOUTH_DOUBLE: Mouth(s, Bore::Double); break;
+		case piece::LINING_DOUBLE: Lining(s, Bore::Double); break;
 		case piece::MAST: Mast(s); break;
 		case piece::MAST_ARM: MastArm(s); break;
 		case piece::MAST_DROP: MastDrop(s); break;
