@@ -280,7 +280,7 @@ Railway::Route Railway::Find(const RealTrain &t, Part from, double start, const 
 		};
 		std::vector<Part> next = tr.After(p);
 		for (Part n : next) {
-			if (uint8_t o = net.GetEdge(n.edge)->owner; o && o != t.company) continue;
+			if (!t.May(*net.GetEdge(n.edge))) continue;
 			double more = 0;
 			if (auto l = this->on.find(n.edge); l != this->on.end()) for (uint32_t id : l->second) if (id != t.id) { more = TAKEN_COST; break; }
 			reach(n, more, false);
@@ -585,6 +585,12 @@ void Railway::Drive(RealTrain &t, Scene &scene)
 				const double safe = std::sqrt(BEND_PULL / std::abs(a.curve)), ahead = from - t.head;
 				allowed = std::min(allowed, ahead <= 0 ? safe : std::sqrt(safe * safe + 2 * BRAKING * ahead));
 			}
+			for (const Tracks::Slow &b : this->tracks->SlowOf(p.edge)) {
+				const double from = at + (p.forward ? b.from : e.Length() - b.to), to = from + b.to - b.from;
+				if (to < t.Tail() || from > t.head + look) continue;
+				const double ahead = from - t.head;
+				allowed = std::min(allowed, ahead <= 0 ? b.speed : std::sqrt(b.speed * b.speed + 2 * BRAKING * ahead));
+			}
 		}
 		at += e.Length();
 	}
@@ -800,6 +806,10 @@ void Railway::Step(Scene &scene)
 	const int64_t tick = scene.economy.clock.tick;
 	if (this->seen != scene.stations.Plan()) this->Watch(scene);
 	if (int32_t y = DateOf(scene.economy.clock.day).year; y != this->year) { if (this->year) this->NewYear(scene); this->year = y; }
+	if (int32_t y = scene.economy.Today().year; y != this->model_year) {
+		if (this->model_year) for (size_t i = 0; i < TrainModels().size(); i++) if (const TrainModel &m = TrainModels()[i]; m.from == y) scene.economy.Tell(NewsKind::VehicleNew, 2, 0, {}, 0, 0, std::string("A new ") + (m.engine ? "engine" : "wagon") + " can be bought: the " + m.name + ". " + m.about, m.name, 0, int32_t(i));
+		this->model_year = y;
+	}
 	std::vector<uint32_t> gone;
 	for (auto &[id, t] : this->trains) {
 		if ((tick + id * 7) % DAY_TICKS == 0) this->Day(t, scene);
@@ -940,9 +950,10 @@ bool Railway::Healthy() const
 {
 	const Network &net = *this->tracks->net;
 	auto track = [&](uint32_t id) { const Edge *e = net.GetEdge(id); return e && e->kind == Kind::Track; };
-	for (auto &[id, x] : this->rails->signals) if (x.id != id || !track(x.edge)) return false;
-	for (auto &[id, w] : this->rails->waypoints) if (w.id != id || !track(w.edge)) return false;
-	for (auto &[id, d] : this->rails->depots) if (d.id != id || !net.GetNode(d.node)) return false;
+	if (!FitsOn(*this->rails, net)) return false;
+	for (auto &[id, x] : this->rails->signals) if (x.id != id) return false;
+	for (auto &[id, w] : this->rails->waypoints) if (w.id != id) return false;
+	for (auto &[id, d] : this->rails->depots) if (d.id != id) return false;
 	for (auto &[id, l] : this->lists) if (l.id != id) return false;
 	for (auto &[id, t] : this->trains) {
 		if (t.id != id || t.cars.empty() || !this->lists.contains(t.list) || t.holds.size() != t.hold_car.size()) return false;

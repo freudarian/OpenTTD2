@@ -90,6 +90,9 @@ public:
 	bool ByPath(int piece) const { return this->by_path[piece] != 0; } ///< A path signal leads into it, so that more trains can use it at once.
 	size_t Pieces() const { return this->by_path.size(); }
 
+	/** Bridges with a speed limit. */
+	struct Slow { double from, to, speed; };
+	const std::vector<Slow> &SlowOf(uint32_t edge) const { return this->on[edge].slow; }
 	/** Metres from a place to the next switch or crossing in a direction. Looking back from a signal: the longest train that can wait there. 1e9: none near. */
 	double RoomBehind(Part p, double s) const;
 	bool Fouled(uint32_t edge, double s) const; ///< A train that ends here would touch one on another track.
@@ -97,6 +100,7 @@ public:
 private:
 	struct OnEdge {
 		std::shared_ptr<const std::vector<Foul>> fouls;
+		std::vector<Slow> slow;
 		std::vector<const Signal *> signals;
 		std::vector<double> cuts;          ///< Places of signals.
 		std::vector<int> pieces;           ///< One more than cuts.
@@ -140,6 +144,9 @@ RailsPtr FollowSplit(const RailsPtr &rails, const Network &after, const std::map
 std::vector<Corridor> PadsOf(const Depot &depot);
 bool OnDepot(const Rails &rails, Vec2 p, double room); ///< For everything that may not come through.
 bool HoldsRails(const Rails &rails, const Network &net, uint32_t edge); ///< A depot or waypoint would lose its track. Signals disappear with it.
+/** Undo: the present state without the change from @p before to @p after. Null when something of it was changed later. */
+RailsPtr RailsWithout(const RailsPtr &now, const Rails &before, const Rails &after);
+bool FitsOn(const Rails &rails, const Network &net); ///< Everything stands on a track that exists. After loading and undo.
 RailsPtr WithoutEdge(const RailsPtr &rails, uint32_t edge); ///< The signals of a track that is removed are gone too.
 
 } // namespace rv

@@ -30,6 +30,7 @@ struct TrainModel {
 	Cargo load;              ///< NOTHING for an engine that carries nothing.
 	int32_t room, speed;     ///< Units, and units loaded in a second.
 	uint32_t looks;          ///< One bit for each CargoLook that it can be changed for.
+	Rail needs;              ///< The track that it needs. Electric: with wires.
 	int32_t partner;         ///< Sold together with this model, and never taken apart. -1: alone.
 	bool Takes(Cargo kind) const { return kind != NOTHING && (kind == this->load || (this->looks >> int(SpecOf(kind).look) & 1)); }
 };
@@ -168,8 +169,9 @@ struct RealTrain {
 	int64_t round_from = -1;               ///< Tick at the first stop.
 
 	/* Follows from the cars and the load. Not saved. */
-	struct Made { double length = 0, mass = 0; int32_t kmh = 0, power = 0, pull = 0; bool cab = false; } made;
+	struct Made { double length = 0, mass = 0; int32_t kmh = 0, power = 0, pull = 0; bool cab = false; Rail needs = Rail::Plain; } made;
 	void Refresh();
+	bool May(const Edge &edge) const { return edge.rail >= this->made.needs && (edge.owner == 0 || edge.owner == this->company); } ///< Drive there.
 	bool Moves() const { return this->state != TrainState::InDepot; }
 	double Tail() const { return this->head - this->made.length; }
 	std::string WhyNot() const;            ///< Empty when the train is complete.
@@ -314,13 +316,14 @@ public:
 	std::vector<uint8_t> Save() const;
 	bool Restore(const std::vector<uint8_t> &bytes, NetworkPtr net); ///< Changes nothing when the bytes are damaged.
 	bool Loaded(NetworkPtr net); ///< After reading Fields: finds the rest again. False: the numbers do not fit together, so throw it away.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.trains, s.lists, s.groups, s.swaps, s.habits, s.random.state, s.rails, s.turn_when_stuck, s.weight, s.hills, s.most_trains, s.next, s.year, s.wrecks, s.jams); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.trains, s.lists, s.groups, s.swaps, s.habits, s.random.state, s.rails, s.turn_when_stuck, s.weight, s.hills, s.most_trains, s.next, s.year, s.model_year, s.wrecks, s.jams); }
 
 private:
 	RailsPtr rails = std::make_shared<const Rails>();
 	TracksPtr tracks = std::make_shared<const Tracks>(std::make_shared<const Network>(), std::make_shared<const Rails>(), nullptr);
 	uint32_t next = 1;                     ///< For trains, cars, lists and groups.
 	int32_t year = 0;                      ///< Of the money clock.
+	int32_t model_year = 0;                ///< Of the calendar: new models until then are known.
 	/* These follow from the trains and the stations. */
 	std::map<uint32_t, std::vector<uint32_t>> on; ///< Trains with a claim on each edge.
 	std::map<int, std::vector<uint32_t>> in;      ///< Trains that were in each piece since they came on their present edges. Check with PiecesOf.

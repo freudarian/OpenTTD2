@@ -113,6 +113,16 @@ Tracks::Tracks(NetworkPtr now, RailsPtr on_it, const Tracks *before) : net(std::
 		} else if (same(id)) this->on[id].fouls = before->on[id].fouls;
 	}
 
+	for (uint32_t id = 1; id < count; id++) if (const Edge *e = this->Get(id); e && e->bridge_kind != BridgeKind::Auto) {
+		std::vector<Slow> &slow = this->on[id].slow;
+		const double step = e->Spacing();
+		for (size_t i = 0; i < e->bridge.size(); i++) {
+			if (e->bridge[i] != uint8_t(Bed::Bridge)) continue;
+			const double from = std::max(0.0, (double(i) - 0.5) * step), to = std::min(e->Length(), (double(i) + 0.5) * step);
+			if (!slow.empty() && slow.back().to > from - 0.01) slow.back().to = to; else slow.push_back({from, to, SpecOf(e->bridge_kind).speed / 3.6});
+		}
+	}
+
 	/* Signals divide the track into pieces, and switches join them. */
 	for (auto &[id, s] : this->rails->signals) if (this->Get(s.edge)) this->on[s.edge].signals.push_back(&s);
 	for (auto &[id, d] : this->rails->depots) this->depot_at[d.node] = id;
@@ -254,6 +264,7 @@ struct RailBuilder {
 		const Edge &e = *this->tracks.Get(edge);
 		if (!this->Mine(e)) return "This track belongs to another company.";
 		if (s < 3 || s > e.Length() - 3) return "Too close to the end of the track, or to a switch.";
+		if (e.InTunnel(s)) return "No signal can stand in a tunnel.";
 		if (this->tracks.Fouled(edge, s)) return "Too close to a switch or crossing: a waiting train would block the other track.";
 		for (double c : e.crossings) if (std::abs(c - s) < 9) return "Too close to a level crossing.";
 		for (auto &[id, b] : this->stations.berths) if (b.kind == StopKind::Rail && b.edge == edge && s > b.from + 2 && s < b.to - 2) return "Not beside a platform. Put it at the end of it.";
@@ -607,6 +618,37 @@ RailsPtr WithoutEdge(const RailsPtr &rails, uint32_t edge)
 	auto now = std::make_shared<Rails>(*rails);
 	std::erase_if(now->signals, [&](auto &x) { return x.second.edge == edge; });
 	return now;
+}
+
+RailsPtr RailsWithout(const RailsPtr &now, const Rails &before, const Rails &after)
+{
+	auto out = std::make_shared<Rails>(*now);
+	bool possible = true;
+	auto print = [](const auto &x) { Hasher h; h(x); return h.hash; };
+	auto undo = [&](auto &have, const auto &was, const auto &became) {
+		for (auto &[id, x] : was) {
+			auto y = became.find(id);
+			if (y != became.end() && print(y->second) == print(x)) continue;
+			/* Changed or removed then. It must still be so. */
+			auto h = have.find(id);
+			possible &= (h == have.end()) == (y == became.end()) && (h == have.end() || print(h->second) == print(y->second));
+			have.insert_or_assign(id, x);
+		}
+		for (auto &[id, x] : became) if (!was.contains(id)) { auto h = have.find(id); possible &= h != have.end() && print(h->second) == print(x); have.erase(id); }
+	};
+	undo(out->signals, before.signals, after.signals);
+	undo(out->depots, before.depots, after.depots);
+	undo(out->waypoints, before.waypoints, after.waypoints);
+	return possible ? RailsPtr(out) : nullptr;
+}
+
+bool FitsOn(const Rails &rails, const Network &net)
+{
+	auto track = [&](uint32_t id, double s) { const Edge *e = net.GetEdge(id); return e && e->kind == Kind::Track && s >= 0 && s <= e->Length(); };
+	for (auto &[id, x] : rails.signals) if (!track(x.edge, x.s)) return false;
+	for (auto &[id, w] : rails.waypoints) if (!track(w.edge, w.s)) return false;
+	for (auto &[id, d] : rails.depots) { const Node *n = net.GetNode(d.node); if (!n || n->edges.size() != 1 || !net.GetEdge(n->edges[0]) || net.GetEdge(n->edges[0])->kind != Kind::Track) return false; }
+	return true;
 }
 
 } // namespace rv

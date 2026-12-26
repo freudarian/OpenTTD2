@@ -138,6 +138,7 @@ Answer Railway::BuyInto(uint8_t company, uint32_t depot, uint32_t train, const s
 		if (models[i] >= TrainModels().size()) return No("This model does not exist.");
 		const TrainModel &m = TrainModels()[models[i]];
 		if (!OnSale(m, year)) return No(std::string("The ") + m.name + " is not for sale now.");
+		if (const Node *n = this->tracks->net->GetNode(d->second.node); n && !n->edges.empty() && this->tracks->net->GetEdge(n->edges[0])->rail < m.needs) return No(std::string("The ") + m.name + " needs wires above the track of this depot.");
 		RailCar c;
 		c.model = models[i]; c.built = scene.economy.clock.day; c.kind = kinds && i < kinds->size() && m.Takes((*kinds)[i]) ? (*kinds)[i] : m.load;
 		c.value = scene.economy.Cost(m.price, Setting::BuildingCosts);
@@ -654,6 +655,7 @@ void Railway::Replace(RealTrain &t, Scene &scene)
 		};
 		const TrainModel &n = TrainModels()[to];
 		if (!OnSale(n, year)) { tell(std::string("The ") + n.name + " is not for sale any more, so the old ones go on."); continue; }
+		if (const Node *node = this->tracks->net->GetNode(this->rails->depots.at(t.depot).node); node && !node->edges.empty() && this->tracks->net->GetEdge(node->edges[0])->rail < n.needs) { tell(std::string("The ") + n.name + " needs wires above the track, so the old ones go on."); continue; }
 		const int64_t price = e.Cost(n.price, Setting::BuildingCosts), cost = price - WorthOf(c, day);
 		const Company &company = e.companies.at(t.company);
 		if (!e.CannotPay(t.company, cost).empty() || (!rule && !e.settings[Setting::Unlimited] && company.cash - cost < habit.keep)) { tell("There is not enough money to replace old vehicles, so they go on."); continue; }

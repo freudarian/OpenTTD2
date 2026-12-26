@@ -222,6 +222,38 @@ static void TestDrive()
 	Check(std::abs(most - (3200 + 148)) < 1, "it stops in the middle of the platform", most);
 	Check(t.T(id).cost > 0 && t.e.companies.at(1).years.back().rows[int(Row::RunTrains)] < 0, "it costs money");
 
+	/* Wires and bridges. */
+	{
+		Settings s = Quiet();
+		s[Setting::FirstYear] = 1935;
+		Test w(7, s);
+		std::vector<uint32_t> all{w.Track({-150, 0}, {0, 0}), w.Track({0, 0}, {200, 0}), w.Track({200, 0}, {2200, 0}), w.Track({2200, 0}, {2400, 0})};
+		w.Ready();
+		uint32_t a = w.Platform(all[1]), b = w.Platform(all[3]), d = w.Shed(-150, 0);
+		Check(!w.Do(BuyTrain{d, {Test::Model("Bluebell")}, 0}).ok, "an electric engine needs wires");
+		auto wires = [&](size_t count) {
+			auto now = std::make_shared<Network>(*w.net);
+			for (size_t i = 0; i < count; i++) {
+				auto x = std::make_shared<Edge>(*now->GetEdge(all[i]));
+				x->rail = Rail::Electric;
+				if (i == 2) { x->bridge_kind = BridgeKind::Timber; for (size_t k = 400; k < 500; k++) x->bridge[k] = uint8_t(Bed::Bridge); }
+				now->Replace(x);
+			}
+			w.rail.SetRails(now, w.rail.Plan());
+			w.net = std::make_shared<Network>(*now);
+		};
+		wires(3);
+		uint32_t y = w.Buy(d, "Bluebell", "Coach", 3);
+		w.Do(SetOrders{y, {w.To(a), w.To(b)}});
+		w.Run(3000);
+		Check(w.T(y).trouble == RealTrain::Trouble::NoWay && w.Status(y).find("No way") == 0, "and finds no way where they end");
+		wires(4);
+		double on = 0, before = 0;
+		const double limit = SpecOf(BridgeKind::Timber).speed / 3.6;
+		bool fine = w.Run(9000, [&] { const RealTrain &t = w.T(y); if (t.order != 1 || t.way.empty() || t.flipped) return; double x = w.rail.HeadOf(t).x; if (x > 1000 && x < 1190 + t.made.length) on = std::max(on, t.speed); if (x > 500 && x < 900) before = std::max(before, t.speed); });
+		Check(fine && on <= limit + 0.01 && on > limit - 1 && before > limit + 1, "it keeps to the limit of a bridge until its last wagon has left it", on * 3.6);
+	}
+
 	/* The same engine with four and with twenty wagons on a hill. */
 	double slow[2], quick[2];
 	std::string why;
@@ -939,7 +971,7 @@ static void TestSame()
 	}
 	Check(a.rail.Digest() == b.rail.Digest() && a.e.Digest() == b.e.Digest(), "and every train goes on in the same way");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)a.rail.Digest());
-	constexpr uint64_t EXPECTED = 0x346b13825330d744;
+	constexpr uint64_t EXPECTED = 0xb8ddfb598d3e2fc6;
 	Check(a.rail.Digest() == EXPECTED, "the same as on every other computer");
 }
 
@@ -1012,6 +1044,17 @@ static void TestBuild()
 	Check(HoldsRails(*t.rail.Plan(), *t.net, edge), "the track cannot be removed while a depot stands on it");
 	Check(!plan(RailTool::Signal, at(300, 40), none).ok, "no signal without a track");
 
+	{
+		RailsPtr one = t.rail.Plan();
+		plan(RailTool::Remove, at(320, 1), none);
+		RailsPtr two = t.rail.Plan();
+		RailPlan more = plan(RailTool::Waypoint, at(150, 1), none);
+		RailsPtr undone = RailsWithout(t.rail.Plan(), *one, *two);
+		Check(more.ok && two->signals.size() + 1 == one->signals.size() && undone && undone->signals.size() == one->signals.size() && undone->waypoints.size() == 2, "undo of one thing keeps what came after it");
+		Check(FitsOn(*undone, *t.net) && !RailsWithout(one, *one, *two), "and an undo that no longer fits is refused");
+		if (undone) t.rail.SetRails(t.net, undone);
+	}
+
 	/* A new switch in the middle: signals stay where they are. */
 	std::vector<double> before;
 	for (auto &[id, s] : t.rail.Plan()->signals) { Vec2 q = e.path.At(s.s); before.push_back(q.x); }
@@ -1067,10 +1110,84 @@ static void TestBuild()
 	Check(fine && cut >= 3, "a train keeps its place when the track below it is divided", cut);
 }
 
+/** 60 lines with 5 trains each, all in one network. */
+static void TestLarge()
+{
+	Test t;
+	std::vector<uint32_t> firsts;
+	std::vector<std::array<uint32_t, 6>> made;
+	for (int k = 0; k < 60; k++) {
+		const double y = k * 60 - 1800;
+		uint32_t in = t.Track({-7300, y}, {-7000, y});
+		uint32_t p[2], q[2];
+		p[0] = t.Track({-6880, y}, {-6680, y}); t.Track({-7000, y}, {-6880, y}); t.Track({-6680, y}, {-6560, y});
+		t.Swerve({-7000, y}, {-6880, y + 6}); p[1] = t.Track({-6880, y + 6}, {-6680, y + 6}); t.Swerve({-6680, y + 6}, {-6560, y});
+		/* Two loops on the way. */
+		double x = -6560;
+		for (int i = 0; i < 6; i++) {
+			t.Track({x, y}, {x + 1500, y}); t.Track({x + 1500, y}, {x + 1900, y});
+			t.Swerve({x + 1500, y}, {x + 1620, y + 6}); t.Track({x + 1620, y + 6}, {x + 1780, y + 6}); t.Swerve({x + 1780, y + 6}, {x + 1900, y});
+			x += 1900;
+		}
+		t.Track({x, y}, {x + 120, y}); q[0] = t.Track({x + 120, y}, {x + 320, y});
+		t.Swerve({x, y}, {x + 120, y + 6}); q[1] = t.Track({x + 120, y + 6}, {x + 320, y + 6});
+		made.push_back({in, p[0], p[1], q[0], q[1], 0});
+	}
+	double begin = Now();
+	t.Ready();
+	std::printf("      %d tracks, ready after %.0f ms\n", int(t.net->edges.size()), Now() - begin);
+	auto layout = std::make_shared<Layout>();
+	std::vector<std::pair<uint32_t, uint32_t>> ends;
+	for (auto &m : made) {
+		uint32_t s[2];
+		for (int k = 0; k < 2; k++) {
+			s[k] = layout->next_station++;
+			layout->owners[s[k]] = 1;
+			for (int i = 0; i < 2; i++) { Berth b; const Edge &e = *t.net->GetEdge(m[1 + k * 2 + i]); b.id = layout->next++; b.station = s[k]; b.edge = e.id; b.to = e.Length(); b.line = {e.path.At(0), e.path.At(b.to)}; layout->berths[b.id] = b; }
+		}
+		ends.push_back({s[0], s[1]});
+	}
+	t.st.SetLayout(layout, t.e, t.Here());
+	auto r = std::make_shared<Rails>();
+	std::vector<uint32_t> sheds;
+	for (auto &m : made) { Depot d; d.id = r->next++; d.company = 1; d.node = t.net->GetEdge(m[0])->a; d.p = t.net->GetNode(d.node)->p; d.in = {-1, 0}; d.name = std::to_string(d.id); r->depots[d.id] = d; sheds.push_back(d.id); }
+	auto put = [&](double x, double y, bool forward) { Hit h = t.net->Nearest({x, y}, 2, Kind::Track); if (!h.edge) std::abort(); rv::Signal s; s.id = r->next++; s.company = 1; s.edge = h.edge; s.s = h.s; s.forward = forward; r->signals[s.id] = s; };
+	for (int k = 0; k < 60; k++) for (double off : {0.0, 6.0}) {
+		const double y = k * 60 - 1800 + off;
+		put(-6677, y, true); put(-6883, y, false);
+		double x = -6560;
+		for (int i = 0; i < 6; i++) { put(x + 1777, y, true); put(x + 1623, y, false); x += 1900; }
+		put(x + 123, y, false);
+	}
+	t.rail.SetRails(t.net, r);
+	for (int k = 0; k < 60; k++) {
+		uint32_t x = t.Buy(sheds[k], "Kestrel", "Coal wagon", 6);
+		t.Do(SetOrders{x, {t.To(ends[k].first), t.To(ends[k].second)}});
+		for (int i = 0; i < 4; i++) t.Do(RunTrain{t.Do(CopyTrain{x, 0, true}).id, true});
+	}
+	bool fine = t.Run(8000, {}, 100);
+	int moving = 0;
+	t.worst = 0;
+	begin = Now();
+	double inside = 0;
+	for (int i = 0; i < 1500; i++) { double a = Now(); t.Step(); inside += Now() - a; }
+	for (auto &[id, x] : t.rail.trains) moving += x.speed > 0;
+	std::printf("      %d trains, %d drive, all rules %.2f ms in a step, trains at worst %.2f ms\n", int(t.rail.trains.size()), moving, inside / 1500, t.worst);
+	Check(fine && t.rail.jams.empty() && moving > 100, "300 trains on 60 lines go on driving", moving);
+	Check(inside / 1500 < 4, "in little time, ms in each step", inside / 1500);
+	const Tracks *before = t.rail.Map().get();
+	begin = Now();
+	auto again = std::make_shared<Rails>(*t.rail.Plan());
+	again->signals.erase(again->signals.begin());
+	Tracks changed(t.rail.Map()->net, again, before);
+	const double took = Now() - begin;
+	Check(took < 20, "one signal more or less takes little time, ms", took);
+}
+
 int main(int argc, char **argv)
 {
 	struct Part_ { const char *name; void (*run)(); };
-	static const Part_ parts[] = {{"drive", TestDrive}, {"earn", TestEarn}, {"signals", TestSignals}, {"crash", TestCrash}, {"orders", TestOrders}, {"times", TestTimes}, {"yard", TestYard}, {"build", TestBuild}, {"wild", TestWild}, {"same", TestSame}};
+	static const Part_ parts[] = {{"drive", TestDrive}, {"earn", TestEarn}, {"signals", TestSignals}, {"crash", TestCrash}, {"orders", TestOrders}, {"times", TestTimes}, {"yard", TestYard}, {"build", TestBuild}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
 	bool found = false;
 	for (const Part_ &p : parts) if (argc < 2 || !std::strcmp(argv[1], p.name)) { p.run(); found = true; }
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);
