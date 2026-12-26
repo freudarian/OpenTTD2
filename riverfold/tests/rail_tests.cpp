@@ -301,3 +301,91 @@ TEST(rail, CrossingOnTheLevel)
 	CHECK(w.Facilities().at(b).arrivals >= 4);
 	CHECK(w.Facilities().at(d).arrivals >= 4);
 }
+
+static void CheckSave(const World &w)
+{
+	std::string error;
+	const auto loaded = UnpackWorld(PackWorld(w), error);
+	REQUIRE(loaded != nullptr);
+	CHECK(loaded->Hash() == w.Hash());
+}
+
+TEST(rail, StationWithTwoPlatforms)
+{
+	World w = Fields();
+	const SectionID line = Straight(w, 1700);
+	REQUIRE(Draw(w, Loop(line, 1700, 300, 250, 610, 9)) != INVALID_ID);
+	const FacilityID west = Place(w, FacilityKind::Station, {345, 1700}), east = Place(w, FacilityKind::Station, {1055, 1700});
+	const FacilityID depot = Place(w, FacilityKind::Depot, {450, 1700});
+	const FacilityID middle = Place(w, FacilityKind::Station, {740, 1700}, 1);
+	const FacilityID second = Place(w, FacilityKind::Station, {740, 1709}, -1);
+	CHECK(w.Facilities().at(second).main == middle && w.Facilities().at(second).name == w.Facilities().at(middle).name);
+	CHECK(w.PlatformsOf(middle).size() == 2 && w.PlatformsOf(west).size() == 1);
+	/* A station can only get so large. */
+	CHECK(!w.Execute(BuildFacility{{FacilityKind::Station, SectionAt(w, {500, 1700}), 200, 1, west}}).Succeeded());
+
+	/* Two trains that wait for cargo do not get in the way of each other, because each has a platform. */
+	TrainID trains[2];
+	for (TrainID &t : trains) {
+		t = Do(w, BuyTrain{depot, 1});
+		CHECK(!w.Execute(SetOrders{t, {{second}, {west}}}).Succeeded());
+		Do(w, SetOrders{t, {{middle, OrderLoad::Full}, {west}}});
+		Do(w, SetTrainRunning{t, true});
+	}
+	Run(w, 6000);
+	Describe(w);
+	for (TrainID t : trains) CHECK(w.GetTrain(t)->at_station == middle);
+	CHECK(w.TrainAt(middle) != INVALID_ID && w.TrainAt(second) != INVALID_ID);
+	CheckSave(w);
+
+	/* The station keeps its number and its orders when the first platform goes. */
+	for (TrainID t : trains) Do(w, SetOrders{t, {{west}, {east}}});
+	Do(w, SetTrainRunning{trains[1], true});
+	for (int i = 0; i < 20000 && (w.TrainAt(middle) != INVALID_ID || w.TrainAt(second) != INVALID_ID); i++) w.Tick();
+	Do(w, RenameFacility{second, "Midway"});
+	const Vec2 other = w.Facilities().at(second).pos;
+	Do(w, DemolishFacility{middle});
+	CHECK(!w.Facilities().contains(second) && w.Facilities().at(middle).pos == other && w.Facilities().at(middle).name == "Midway");
+	CHECK(w.PlatformsOf(middle).size() == 1);
+	CHECK(w.Undo() && w.PlatformsOf(middle).size() == 2);
+	CheckSave(w);
+}
+
+TEST(rail, PassesAndCallsAtStations)
+{
+	World w = Fields();
+	Do(w, ChangeSetting{SettingID::Breakdowns, 0});
+	Straight(w, 1700);
+	const FacilityID west = Place(w, FacilityKind::Station, {345, 1700}), depot = Place(w, FacilityKind::Depot, {450, 1700});
+	const FacilityID middle = Place(w, FacilityKind::Station, {700, 1700}), east = Place(w, FacilityKind::Station, {1055, 1700});
+	const TrainID t = Do(w, BuyTrain{depot, 1});
+	Order via{middle};
+	via.via = true;
+	Do(w, SetOrders{t, {{west}, via, {east}, via}});
+	Do(w, SetTrainRunning{t, true});
+	double slowest = 100;
+	for (int i = 0; i < 12000; i++) {
+		w.Tick();
+		const Train &train = *w.GetTrain(t);
+		if (w.Facilities().at(west).arrivals > 0 && w.TrainAt(middle) == t) slowest = std::min(slowest, train.speed);
+	}
+	std::printf("    arrivals %u, %u, %u, at least %.0f m/s in the middle\n", w.Facilities().at(west).arrivals, w.Facilities().at(middle).arrivals, w.Facilities().at(east).arrivals, slowest);
+	CHECK(w.Facilities().at(west).arrivals >= 3 && w.Facilities().at(east).arrivals >= 3);
+	CHECK(w.Facilities().at(middle).arrivals == 0);
+	CHECK(slowest > 5);
+	CheckSave(w);
+
+	Order to_east{east}, to_west{west};
+	to_east.calls = to_west.calls = true;
+	Do(w, SetOrders{t, {to_west, to_east}});
+	const uint32_t before = w.Facilities().at(east).arrivals + w.Facilities().at(west).arrivals;
+	for (int i = 0; i < 12000; i++) w.Tick();
+	const uint32_t ends = w.Facilities().at(east).arrivals + w.Facilities().at(west).arrivals - before, stops = w.Facilities().at(middle).arrivals;
+	std::printf("    %u arrivals at the ends, %u stops on the way\n", ends, stops);
+	CHECK(ends >= 4 && stops + 2 >= ends && stops <= ends + 2);
+	/* Turning around at a station that a train only passes takes a stop. */
+	Do(w, SetOrders{t, {{west}, {middle, OrderLoad::IfPossible, OrderUnload::IfPossible}, via}});
+	for (int i = 0; i < 8000; i++) w.Tick();
+	CHECK(w.GetTrain(t)->status != TrainStatus::NoRoute);
+	CheckSave(w);
+}

@@ -203,7 +203,7 @@ NetworkCosts World::GetNetworkCosts(CompanyID company) const
 		if (r.owner == company) n.road_pieces += 2 * (static_cast<uint32_t>(r.Length() / PIECE) + 1);
 	}
 	for (const auto &[id, f] : this->facilities) {
-		if (f.owner == company) (f.kind == FacilityKind::Station ? n.station_pieces : n.track_pieces) += f.kind == FacilityKind::Station ? STATION_PIECES : 1;
+		if (f.owner == company) (f.TakesCargo() ? n.station_pieces : f.IsOnRoad() ? n.road_pieces : n.track_pieces) += f.kind == FacilityKind::Station ? STATION_PIECES : f.kind == FacilityKind::RoadDepot ? 2 : 1;
 	}
 	n.tracks = cost(RAIL, n.track_pieces) + cost(SIGNAL, n.signals);
 	n.roads = cost(ROAD, n.road_pieces);
@@ -340,7 +340,7 @@ void World::TickHeadquarters()
 		const Vec2 pos = this->buildings[this->Owner(id).headquarters].pos;
 		std::vector<FacilityID> stations;
 		for (const auto &[f, facility] : this->facilities) {
-			if (facility.IsStation() && Distance(facility.pos, pos) <= facility.Catchment()) stations.push_back(f);
+			if (facility.IsStation() && facility.IsWithin(pos, facility.Catchment())) stations.push_back(f);
 		}
 		const uint32_t level = this->Owner(id).headquarters_level + 1u;
 		for (int part = 0; part < 4; part++) {
@@ -359,9 +359,9 @@ bool World::Consumes(const Facility &station, CargoType cargo) const
 {
 	if (!station.IsStation() || GetCargoSpec(cargo).effect == TownEffect::None) return false;
 	/* Each building takes some eighths, and a station needs eight. */
-	uint32_t eighths = AcceptanceAround(*this, station.pos, station.HouseCatchment(), cargo);
+	uint32_t eighths = AcceptanceAround(*this, station, cargo);
 	for (const Company &c : this->companies) {
-		if (c.gone || c.headquarters == INVALID_ID || Distance(station.pos, this->buildings[c.headquarters].pos) > station.Catchment()) continue;
+		if (c.gone || c.headquarters == INVALID_ID || !station.IsWithin(this->buildings[c.headquarters].pos, station.Catchment())) continue;
 		/* Each of the four tiles in OpenTTD takes this many. */
 		const uint32_t level = c.headquarters_level + 1u;
 		if (cargo == CargoType::Passengers) eighths += 4 * level;

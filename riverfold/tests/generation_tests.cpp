@@ -231,6 +231,23 @@ static uint64_t Fingerprint(const Land &land)
 	return hash;
 }
 
+/** There is a wagon for every cargo that an industry makes, and for none of the others. */
+static void CheckVehicles(const World &w)
+{
+	std::set<CargoType> made{CargoType::Passengers, CargoType::Mail}, carried;
+	for (size_t k = 0; k < static_cast<size_t>(IndustryKind::End); k++) {
+		const IndustryKind kind = static_cast<IndustryKind>(k);
+		if (!IsIndustryAvailable(w, kind)) continue;
+		for (const auto &o : GetIndustrySpec(kind).outputs) made.insert(o.cargo);
+	}
+	for (size_t k = 0; k < VEHICLE_KINDS; k++) {
+		const VehicleKind kind = static_cast<VehicleKind>(k);
+		const VehicleSpec &spec = GetVehicleSpec(kind);
+		if (!spec.IsEngine() && w.CanBuyModel(kind, 1)) carried.insert(spec.cargo);
+	}
+	CHECK(carried == made);
+}
+
 TEST(generation, ArcticClimate)
 {
 	MapSettings settings;
@@ -253,6 +270,10 @@ TEST(generation, ArcticClimate)
 	std::printf("    snow above %.0f m, on %d%% of the land\n", land.SnowLine(), snow * 100 / dry);
 	CHECK(std::abs(snow * 100 / dry - 40) <= 4);
 	CHECK(kinds.size() == 11 && kinds[IndustryKind::GoldBank] == static_cast<int>(w.Industries().size() - before));
+	/* Its own locomotives. */
+	CheckVehicles(w);
+	CHECK(w.CanBuyModel(VehicleKind::Locomotive, 1) && w.CanBuyModel(VehicleKind::Raven, 1) && w.CanBuyModel(VehicleKind::GoldVan, 1) && w.CanBuyModel(VehicleKind::FoodVan, 1) && w.CanBuyModel(VehicleKind::PaperVan, 1));
+	CHECK(!w.CanBuyModel(VehicleKind::Heron, 1) && !w.CanBuyModel(VehicleKind::SteelWagon, 1) && w.Model(VehicleKind::Heron).stage == ModelStage::Unknown);
 	CHECK(kinds[IndustryKind::GoldBank] * 3 >= static_cast<int>(land.Plan()->TownIndustries().size()));
 	CHECK(w.News().empty());
 
@@ -301,6 +322,8 @@ TEST(generation, SubTropicalClimate)
 	for (const Industry &i : w.Industries()) kinds[i.kind]++;
 	for (const auto &[kind, count] : kinds) std::printf("    %d %s\n", count, GetIndustrySpec(kind).name);
 	CHECK(kinds.size() == 12 && !kinds.contains(IndustryKind::LumberMill));
+	CheckVehicles(w);
+	CHECK(w.CanBuyModel(VehicleKind::Raven, 1) && !w.CanBuyModel(VehicleKind::Heron, 1) && !w.CanBuyModel(VehicleKind::CoalWagon, 1) && !w.CanBuyModel(VehicleKind::GoldVan, 1));
 	size_t wrong = 0, thirsty = 0;
 	for (const auto &[id, h] : w.Houses()) wrong += (GetHouseSpec(h.type).places & TROPIC) == 0;
 	CHECK(wrong == 0);

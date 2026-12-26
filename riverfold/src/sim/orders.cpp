@@ -22,7 +22,7 @@ uint32_t TimetableLength(const std::vector<Order> &orders)
 	uint32_t length = 0;
 	for (const Order &o : orders) {
 		if (o.kind == OrderKind::Conditional) continue;
-		if (!o.travel_fixed || (o.kind == OrderKind::Station && !o.wait_fixed)) return 0;
+		if (!o.travel_fixed || (o.kind == OrderKind::Station && !o.via && !o.wait_fixed)) return 0;
 		length += o.travel + o.TimetabledWait();
 	}
 	return length;
@@ -32,6 +32,8 @@ std::string OrderText(const World &world, const Order &order)
 {
 	auto place = world.Facilities().find(order.station);
 	const std::string name = place == world.Facilities().end() ? "a place that is gone" : place->second.name;
+	const std::string on_the_way = order.calls && order.kind != OrderKind::Conditional ? ", and stop at stations on the way" : "";
+	if (order.kind == OrderKind::Station && order.via) return "Pass " + name + on_the_way;
 	if (order.kind == OrderKind::Station) {
 		std::string text = "Go to " + name;
 		if (order.unload == OrderUnload::Everything) text += ", unload everything";
@@ -40,7 +42,7 @@ std::string OrderText(const World &world, const Order &order)
 		if (order.load == OrderLoad::Full) text += ", wait for a full load";
 		if (order.load == OrderLoad::FullAny) text += ", wait for a full load of any cargo";
 		if (order.load == OrderLoad::None) text += ", load nothing";
-		return text;
+		return text + on_the_way;
 	}
 	if (order.kind == OrderKind::Depot) {
 		const std::string where = order.station == INVALID_ID ? "the nearest depot" : name;
@@ -271,7 +273,7 @@ CommandResult World::Run(const SetTimetable &command, CompanyID company)
 		for (size_t i = 0; i < sharer->orders.size(); i++) {
 			if (command.order != INVALID_ORDER && command.order != i) continue;
 			Order &o = sharer->orders[i];
-			if (o.kind == OrderKind::Conditional || (command.field == TimetableField::Wait && o.kind != OrderKind::Station)) continue;
+			if (o.kind == OrderKind::Conditional || (command.field == TimetableField::Wait && (o.kind != OrderKind::Station || o.via))) continue;
 			changed = true;
 			if (command.field == TimetableField::TopSpeed) {
 				o.top_speed = command.value;
@@ -367,7 +369,8 @@ std::string World::CheckOrder(const Order &order, const Carrier &carrier) const
 	if (order.kind == OrderKind::Depot) {
 		if (!found || it->second.kind != (on_road ? FacilityKind::RoadDepot : FacilityKind::Depot)) return on_road ? "Choose one of your own road depots." : "Choose one of your own depots.";
 	} else {
-		if (!found || !it->second.IsStation()) return "Choose one of your own stations.";
+		if (!found || !it->second.TakesCargo()) return "Choose one of your own stations.";
+		if (!it->second.IsStation()) return "Choose the station, and not one of its other platforms.";
 		if (it->second.IsOnRoad() != on_road) return on_road ? "Buses and trucks only go to stops along a road." : "Trains only go to railway stations.";
 		if (on_road && !it->second.Handles(carrier.vehicles[0].cargo_type)) return it->second.kind == FacilityKind::BusStop ? "Only buses can use a bus stop." : "Buses need a bus stop.";
 	}
@@ -550,7 +553,7 @@ CommandResult World::Run(const CloneTrain &command, CompanyID company)
 void World::ReviewOrders(TrainID id, Carrier &train)
 {
 	if (!train.running || train.life.to_service || &train != this->SharersOf(train)[0]) return;
-	if (!train.HasGoals()) {
+	if (std::count_if(train.orders.begin(), train.orders.end(), [](const Order &o) { return o.kind == OrderKind::Station; }) < 2) {
 		this->AddTrainNews(NewsType::OrdersNeedWork, id, train, 0);
 	} else if (train.orders.front().kind == OrderKind::Station && train.orders.front() == train.orders.back()) {
 		this->AddTrainNews(NewsType::OrdersNeedWork, id, train, 1);

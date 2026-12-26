@@ -132,6 +132,31 @@ TEST(traffic, DrivesBetweenStops)
 	CHECK(w.RoadVehicles().size() == count - 1);
 }
 
+TEST(traffic, PassesAndCallsAtStops)
+{
+	World w(1, GameMode::Creative);
+	Do(w, ChangeSetting{SettingID::Breakdowns, 0});
+	const Line l = BuildLine(w, FacilityKind::TruckStop);
+	const FacilityID middle = Do(w, BuildFacility{{FacilityKind::TruckStop, INVALID_ID, 185, 1, l.road}}).id;
+	REQUIRE(l.depot != INVALID_ID && middle != INVALID_ID);
+	const TrainID truck = BuyOn(w, l, VehicleKind::GrainTruck1);
+	auto arrivals = [&w](FacilityID f) { return w.Facilities().at(f).arrivals; };
+	Order via{middle}, to_first{l.first}, to_second{l.second};
+	via.via = true;
+	Do(w, SetOrders{truck, {to_first, via, to_second, via}});
+	for (int i = 0; i < 8000; i++) w.Tick();
+	std::printf("    passing: %u, %u and %u stops\n", arrivals(l.first), arrivals(middle), arrivals(l.second));
+	CHECK(arrivals(l.first) >= 3 && arrivals(l.second) >= 3 && arrivals(middle) == 0);
+	to_first.calls = to_second.calls = true;
+	Do(w, SetOrders{truck, {to_first, to_second}});
+	const uint32_t before = arrivals(l.first) + arrivals(l.second);
+	for (int i = 0; i < 8000; i++) w.Tick();
+	const uint32_t ends = arrivals(l.first) + arrivals(l.second) - before;
+	std::printf("    calling: %u at the ends, %u in the middle\n", ends, arrivals(middle));
+	CHECK(ends >= 6 && arrivals(middle) + 2 >= ends && arrivals(middle) <= ends + 2);
+	CheckSave(w);
+}
+
 TEST(traffic, FollowsRoadsThatAreCut)
 {
 	World w(1, GameMode::Creative);

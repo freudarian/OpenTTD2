@@ -27,6 +27,8 @@ constexpr uint32_t ORDERS_SAVE_VERSION = 12;
 constexpr uint32_t ESTATE_SAVE_VERSION = 13;
 /** The same for buses and trucks. */
 constexpr uint32_t ROAD_VEHICLES_SAVE_VERSION = 16;
+/** The same for stations with several platforms. */
+constexpr uint32_t PLATFORMS_SAVE_VERSION = 19;
 
 /** Is this the class that reads a save? Only that one can fail. */
 template <typename Tio>
@@ -263,6 +265,7 @@ struct MechanicsAccess {
 	{
 		/* A later version may know more models. This one leaves them out. */
 		const uint32_t count = io.Count(w.models.size());
+		if (count < w.models.size()) w.StartModels(); // The save knows fewer.
 		for (uint32_t i = 0; i < count; i++) {
 			VehicleModel none;
 			VehicleModel &m = i < w.models.size() ? w.models[i] : none;
@@ -399,6 +402,24 @@ struct MechanicsAccess {
 		for (Industry &i : w.industries) io(i.unfinished);
 	}
 
+	/** What orders say about stations on the way. */
+	template <typename Tio>
+	static void OnTheWay(Tio &io, Carrier &carrier)
+	{
+		for (Order &o : carrier.orders) {
+			io(o.via);
+			io(o.calls);
+		}
+	}
+
+	/** Stations with several platforms, and orders to pass a station. */
+	template <typename Tio>
+	static void Platforms(Tio &io, World &w)
+	{
+		for (auto &[id, f] : w.facilities) io(f.main);
+		for (auto &[id, t] : w.trains) OnTheWay(io, t);
+	}
+
 	static bool IsEstateSane(const World &w)
 	{
 		/* Written so that it is false for NaN. */
@@ -413,6 +434,11 @@ struct MechanicsAccess {
 		}
 		for (const auto &[key, owner] : w.plots) {
 			if (owner == 0 || owner > w.companies.size()) return false;
+		}
+		for (const auto &[id, f] : w.facilities) {
+			if (f.main == INVALID_ID) continue;
+			const auto first = w.facilities.find(f.main);
+			if (first == w.facilities.end() || f.kind != FacilityKind::Station || !first->second.IsStation() || first->second.owner != f.owner) return false;
 		}
 		return std::all_of(w.companies.begin(), w.companies.end(), [](const Company &c) { return c.second_colour < 16; });
 	}
@@ -485,6 +511,7 @@ struct MechanicsAccess {
 			UpgradeVehicles(w);
 		}
 		if (io.version >= ORDERS_SAVE_VERSION) Orders(io, w);
+		if (io.version >= PLATFORMS_SAVE_VERSION) Platforms(io, w);
 		if (io.version >= ESTATE_SAVE_VERSION) return Estate(io, w);
 		for (Company &c : w.companies) c.second_colour = c.colour;
 	}

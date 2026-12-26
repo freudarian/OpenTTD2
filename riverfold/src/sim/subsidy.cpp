@@ -135,12 +135,8 @@ void World::DeleteSubsidiesWith(CargoSource place)
 /** Does a station reach a house of a town? */
 bool World::ServesTown(const Facility &station, TownID town) const
 {
-	const double reach = station.HouseCatchment();
-	const std::vector<HouseID> near = this->HousesNear(station.pos - Vec2{reach, reach}, station.pos + Vec2{reach, reach});
-	return std::any_of(near.begin(), near.end(), [&](HouseID id) {
-		const House &h = this->houses.at(id);
-		return h.town == town && Distance(h.pos, station.pos) <= reach;
-	});
+	const std::vector<HouseID> near = HousesAround(*this, station);
+	return std::any_of(near.begin(), near.end(), [&](HouseID id) { return this->houses.at(id).town == town; });
 }
 
 /** Income with the inflation and the subsidy, if there is one. The first company that delivers wins an open offer. */

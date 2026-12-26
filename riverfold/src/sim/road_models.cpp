@@ -18,7 +18,7 @@ namespace rf {
  */
 static constexpr VehicleSpec RoadVehicleSpec(const char *name, CargoType cargo, int year, uint32_t sold_for, double length, double speed, uint32_t capacity, double tonnes, double horsepower, int64_t cost, int64_t running, uint32_t lifespan = 15)
 {
-	return {name, length, length * 0.55, tonnes * 1000, cargo, capacity, horsepower * 746, tonnes * 1000 * 9.81 * 0.3, 14000 * cost / 256 * 12, Traction::Diesel, speed, 1600 * running / 256, year, lifespan, sold_for};
+	return {name, length, length * 0.55, tonnes * 1000, cargo, capacity, horsepower * 746, tonnes * 1000 * 9.81 * 0.3, 14000 * cost / 256 * 12, Traction::Diesel, speed, 1600 * running / 256, year, lifespan, sold_for, ClimatesWith(cargo)};
 }
 
 /** Three generations of trucks for one cargo. */
@@ -47,10 +47,11 @@ const VehicleSpec &GetRoadVehicleSpec(VehicleKind kind)
 		TRUCKS("Badger food truck", "Marten food truck", "Otter food truck", CargoType::Food, 17, 20, 22, 112, 134, 144, 1971, 2004),
 		TRUCKS("Badger paper truck", "Marten paper truck", "Otter paper truck", CargoType::Paper, 15, 18, 20, 112, 135, 145, 1978, 2007),
 	};
-	static_assert(std::size(specs) == VEHICLE_KINDS - static_cast<size_t>(FIRST_ROAD_KIND));
-	return specs[static_cast<size_t>(kind) - static_cast<size_t>(FIRST_ROAD_KIND)];
+	constexpr size_t FIRST = static_cast<size_t>(FIRST_ROAD_KIND);
+	static_assert(std::size(specs) == static_cast<size_t>(AFTER_ROAD_KINDS) - FIRST);
+	return specs[static_cast<size_t>(kind) - FIRST];
 }
 
-bool IsRoadVehicle(VehicleKind kind) { return kind >= FIRST_ROAD_KIND && kind < VehicleKind::End; }
+bool IsRoadVehicle(VehicleKind kind) { return kind >= FIRST_ROAD_KIND && kind < AFTER_ROAD_KINDS; }
 
 } // namespace rf

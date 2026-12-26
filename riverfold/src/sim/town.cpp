@@ -170,7 +170,7 @@ std::vector<FacilityID> World::StationsOf(const Town &town) const
 {
 	std::vector<FacilityID> stations;
 	for (const auto &[id, f] : this->facilities) {
-		if (f.IsStation() && Distance(f.pos, town.centre) < town.Radius()) stations.push_back(id);
+		if (f.IsStation() && f.IsWithin(town.centre, town.Radius())) stations.push_back(id);
 	}
 	return stations;
 }
@@ -239,21 +239,47 @@ TownID TownNear(const World &world, Vec2 pos, double reach)
 	return best;
 }
 
+/** How much of a cargo one house accepts, in eighths. */
+static uint32_t AcceptanceOf(const House &house, CargoType cargo)
+{
+	if (!house.IsFinished()) return 0;
+	const HouseSpec &spec = GetHouseSpec(house.type);
+	switch (cargo) {
+		case CargoType::Passengers: return spec.passengers_accepted * spec.tiles;
+		case CargoType::Mail: return spec.mail_accepted * spec.tiles;
+		case CargoType::Goods: return spec.eats ? 0 : spec.goods_accepted * spec.tiles;
+		case CargoType::Food: return spec.eats ? spec.goods_accepted * spec.tiles : 0;
+		default: return 0;
+	}
+}
+
 uint32_t AcceptanceAround(const World &world, Vec2 pos, double reach, CargoType cargo)
 {
 	uint32_t sum = 0;
 	for (HouseID id : world.HousesNear(pos - Vec2{reach, reach}, pos + Vec2{reach, reach})) {
 		const House &h = world.Houses().at(id);
-		if (!h.IsFinished() || Distance(h.pos, pos) > reach) continue;
-		const HouseSpec &spec = GetHouseSpec(h.type);
-		switch (cargo) {
-			case CargoType::Passengers: sum += spec.passengers_accepted * spec.tiles; break;
-			case CargoType::Mail: sum += spec.mail_accepted * spec.tiles; break;
-			case CargoType::Goods: sum += spec.eats ? 0 : spec.goods_accepted * spec.tiles; break;
-			case CargoType::Food: sum += spec.eats ? spec.goods_accepted * spec.tiles : 0; break;
-			default: return 0;
-		}
+		if (Distance(h.pos, pos) <= reach) sum += AcceptanceOf(h, cargo);
 	}
+	return sum;
+}
+
+std::vector<HouseID> HousesAround(const World &world, const Facility &station)
+{
+	const double reach = station.HouseCatchment();
+	Vec2 low = station.pos, high = station.pos;
+	for (Vec2 p : station.places) {
+		low = {std::min(low.x, p.x), std::min(low.z, p.z)};
+		high = {std::max(high.x, p.x), std::max(high.z, p.z)};
+	}
+	std::vector<HouseID> houses = world.HousesNear(low - Vec2{reach, reach}, high + Vec2{reach, reach});
+	std::erase_if(houses, [&](HouseID id) { return !station.IsWithin(world.Houses().at(id).pos, reach); });
+	return houses;
+}
+
+uint32_t AcceptanceAround(const World &world, const Facility &station, CargoType cargo)
+{
+	uint32_t sum = 0;
+	for (HouseID id : HousesAround(world, station)) sum += AcceptanceOf(world.Houses().at(id), cargo);
 	return sum;
 }
 
@@ -845,7 +871,8 @@ void World::MakeTownCargo(TownID id, TownSupply &supply, CargoType cargo, uint32
 	supply.made += amount;
 	std::vector<FacilityID> stations;
 	for (const auto &[station, f] : this->facilities) {
-		if (f.IsStation() && std::abs(f.pos.x - pos.x) <= f.HouseCatchment() && Distance(f.pos, pos) <= f.HouseCatchment()) stations.push_back(station);
+		if (!f.IsStation()) continue;
+		if ((!f.places.empty() || std::abs(f.pos.x - pos.x) <= f.HouseCatchment()) && f.IsWithin(pos, f.HouseCatchment())) stations.push_back(station);
 	}
 	if (!stations.empty()) supply.moved += this->MoveCargo(cargo, amount, stations, {SourceKind::Town, id});
 }

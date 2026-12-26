@@ -622,6 +622,24 @@ static std::optional<double> WayToTarget(const World &world, const RoadVehicle &
 	return std::nullopt;
 }
 
+/** The next stop of the company before the target, where a vehicle can call on its way, and the distance to it. */
+static std::optional<std::pair<FacilityID, double>> StopOnTheWay(const World &world, const RoadVehicle &v, double sight)
+{
+	std::optional<std::pair<FacilityID, double>> best;
+	double offset = -v.at;
+	for (size_t i = 0; i <= v.path.size() && offset < sight && !best.has_value(); i++) {
+		const RoadLane lane = i == 0 ? v.lane : v.path[i - 1];
+		for (auto [it, end] = world.RoadFacilitiesOn(lane.road); it != end; ++it) {
+			const Facility &f = world.Facilities().at(it->second);
+			if (it->second == v.target || it->second == v.last_stop || f.owner != v.owner || !f.IsStation() || !f.Handles(v.vehicles[0].cargo_type)) continue;
+			const double stop = offset + StopOnLane(world, f, lane);
+			if (stop > -0.05 && stop < sight && (!best.has_value() || stop < best->second)) best = {it->second, std::max(0.0, stop)};
+		}
+		offset += world.Roads().Get(lane.road)->Length();
+	}
+	return best;
+}
+
 static std::vector<FacilityID> RoadDepotsOf(const World &world, CompanyID company)
 {
 	std::vector<FacilityID> depots;
@@ -752,6 +770,18 @@ void World::TickRoadVehicle(TrainID id, RoadVehicle &v)
 	const double sight = v.speed * v.speed / (2 * rules::ROAD_BRAKING) + 12;
 	double own_top = v.Spec().top_speed / 3.6;
 	if (!v.to_depot && v.current_order < v.orders.size() && v.orders[v.current_order].top_speed > 0) own_top = std::min(own_top, v.orders[v.current_order].top_speed / 3.6);
+	FacilityID stop_at = v.target;
+	if (stop.has_value() || !v.path.empty()) {
+		const Order now = !v.to_depot && has_orders && !v.turn_back && !v.lost ? v.orders[v.current_order] : Order{};
+		if (now.via && now.kind == OrderKind::Station && stop.has_value() && *stop < sight - 10) {
+			/* It only has to pass here. */
+			skip_order();
+			stop.reset();
+		} else if (const auto call = now.calls && v.running ? StopOnTheWay(*this, v, sight) : std::nullopt; call.has_value() && call->second < stop.value_or(1e9)) {
+			stop_at = call->first;
+			stop = call->second;
+		}
+	}
 	double limit = own_top, offset = -v.at, standstill = stop.value_or(1e9);
 	auto slow_for = [&](double speed, double distance) { limit = std::min(limit, std::sqrt(speed * speed + 2 * rules::ROAD_BRAKING * std::max(0.0, distance))); };
 	bool at_crossing = false;
@@ -802,7 +832,7 @@ void World::TickRoadVehicle(TrainID id, RoadVehicle &v)
 					if (u.speed == 0) {
 						standstill = std::max(0.0, room);
 						/* Someone who queues inside a stop can load there as well. */
-						auto f = this->facilities.find(v.target);
+						auto f = this->facilities.find(stop_at);
 						const bool inside = stop.has_value() && f != this->facilities.end() && f->second.IsStation() && f->second.road == v.lane.road && *stop < f->second.to - f->second.from - v.Spec().length + 0.5;
 						if (!inside) stop.reset();
 					}
@@ -862,7 +892,8 @@ void World::TickRoadVehicle(TrainID id, RoadVehicle &v)
 		v.speed = 0;
 		v.overtaking = false;
 		if (!v.to_depot && !depot_order) {
-			this->Arrive(v, v.target);
+			this->Arrive(v, stop_at);
+			v.last_stop = stop_at;
 		} else if (v.side == 0) {
 			v.depot = v.target;
 			v.entering = true;
