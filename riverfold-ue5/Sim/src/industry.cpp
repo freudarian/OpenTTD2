@@ -44,10 +44,10 @@ const WorksSpec &SpecOf(Works kind)
 		{"printing works", WORK, N, Siting::Flat, 42, 32, 4, 17 * MILLION, {{{{C::Paper, 2}}, {{C::Goods, 3}}, 110}, {{{C::Chemicals, 2}}, {{C::Goods, 3}}, 80}}, {{P::Hall, 1, 38, 20, 11}, {P::Office, 1, 18, 10, 13}, {P::Chimney, 1, 4, 4, 20}, {P::Yard, 1, 14, 12, 0}, {}, {}}, 0},
 		{"gold mine", MAKE, N, Siting::Hills, 42, 34, 3, 30 * MILLION, {{{}, {{C::Gold, 1}}, 26}}, {{P::Headframe, 1, 8, 8, 17}, {P::Hall, 1, 18, 12, 8}, {P::Heap, 1, 14, 12, 5}, {P::Pond, 1, 14, 10, 0}, {P::Shed, 1, 9, 6, 4}, {}}, 0},
 
-		{"fruit farm", MAKE, S, Siting::Farmland, 40, 34, 7, 14 * MILLION, {{{}, {{C::Fruit, 1}}, 75}}, {{P::Shed, 2, 16, 10, 6}, {P::Office, 1, 12, 9, 6}, {P::Yard, 1, 16, 12, 0}, {P::Tank, 1, 5, 5, 7}, {}, {}}, 16},
+		{"fruit farm", MAKE, S, Siting::Warm, 40, 34, 7, 14 * MILLION, {{{}, {{C::Fruit, 1}}, 75}}, {{P::Shed, 2, 16, 10, 6}, {P::Office, 1, 12, 9, 6}, {P::Yard, 1, 16, 12, 0}, {P::Tank, 1, 5, 5, 7}, {}, {}}, 16},
 		{"copper ore mine", MAKE, S, Siting::Hills, 55, 42, 7, 26 * MILLION, {{{}, {{C::CopperOre, 1}}, 90}}, {{P::Headframe, 1, 9, 9, 20}, {P::Hall, 1, 24, 14, 10}, {P::Heap, 2, 18, 15, 6}, {P::Belt, 1, 22, 3, 8}, {P::Shed, 1, 9, 7, 5}, {}}, 0},
 		{"copper smelter", WORK, S, Siting::Flat, 60, 42, 4, 21 * MILLION, {{{{C::CopperOre, 4}}, {{C::Copper, 3}}, 85}}, {{P::Hall, 1, 42, 22, 15}, {P::Chimney, 2, 5, 5, 46}, {P::Heap, 2, 15, 12, 5}, {P::Office, 1, 12, 9, 7}, {}, {}}, 0},
-		{"rubber farm", MAKE, S, Siting::Woods, 55, 45, 5, 16 * MILLION, {{{}, {{C::Rubber, 1}}, 70}}, {{P::Shed, 3, 15, 9, 6}, {P::Tank, 1, 6, 6, 6}, {P::Yard, 1, 16, 12, 0}, {}, {}, {}}, 0},
+		{"rubber farm", MAKE, S, Siting::Warm, 55, 45, 5, 16 * MILLION, {{{}, {{C::Rubber, 1}}, 70}}, {{P::Shed, 3, 15, 9, 6}, {P::Tank, 1, 6, 6, 6}, {P::Yard, 1, 16, 12, 0}, {}, {}, {}}, 0},
 		{"gem mine", MAKE, S, Siting::Hills, 42, 34, 3, 32 * MILLION, {{{}, {{C::Gems, 1}}, 22}}, {{P::Headframe, 1, 8, 8, 16}, {P::Hall, 1, 18, 12, 8}, {P::Pond, 1, 16, 11, 0}, {P::Heap, 1, 13, 12, 5}, {P::Tower, 1, 5, 5, 11}, {}}, 0},
 		{"spring", MAKE, S, Siting::NearWater, 26, 22, 5, 9 * MILLION, {{{}, {{C::Water, 1}}, 120}}, {{P::Pump, 2, 6, 5, 6}, {P::Tank, 1, 10, 10, 7}, {P::Shed, 1, 9, 7, 4}, {}, {}, {}}, 0},
 		{"water tower", USE, S, Siting::InTown, 12, 12, 4, 6 * MILLION, {{{{C::Water, 1}}, {}, 420}}, {{P::Tower, 1, 11, 11, 24}, {}, {}, {}, {}, {}}, 0},
@@ -67,6 +67,22 @@ const WorksSpec &SpecOf(Works kind)
 }
 
 bool LivesIn(Works kind, Climate climate) { return SpecOf(kind).climates >> int(climate) & 1; }
+
+Use UseOf(Works kind)
+{
+	if (kind == Works::Quarry) return Use::Quarry;
+	switch (SpecOf(kind).siting) {
+		case Siting::Hills: return Use::Mine;
+		case Siting::Farmland: return Use::Farm;
+		case Siting::Warm: return Use::Plantation;
+		case Siting::Woods: return Use::Forest;
+		case Siting::Shore: case Siting::NearWater: return Use::Waterside;
+		case Siting::Wells: return Use::Wells;
+		case Siting::Flat: return Use::Works;
+		case Siting::AwayFromHouses: return Use::Power;
+		default: return Use::COUNT;
+	}
+}
 
 const Slots &SlotsOf(Works kind)
 {
@@ -175,9 +191,30 @@ int Industry::Carried(int months) const
 
 /* ---------------------------------------------------------------- Places */
 
+double Place::Woods(Vec2 p) const
+{
+	double h = this->Height(p);
+	if (!this->map) return this->land->CoverAt(p.x, p.y, h).forest;
+	Ground g = this->map->GroundAt(p.x, p.y, h);
+	return std::max(g.forest, g.jungle);
+}
+
+double Place::Farmland(Vec2 p) const
+{
+	double h = this->Height(p);
+	return this->map ? this->map->GroundAt(p.x, p.y, h).farm : this->land->CoverAt(p.x, p.y, h).farm;
+}
+
+std::vector<TownSpot> TownsOf(const MapPlan &map)
+{
+	std::vector<TownSpot> out;
+	for (const TownPlace &t : map.Towns()) out.push_back({uint32_t(out.size() + 1), t.name, t.p, t.radius, t.people});
+	return out;
+}
+
 static Vec2 Turned(Vec2 p, double turn) { double c = Cos(turn), s = Sin(turn); return {p.x * c - p.y * s, p.x * s + p.y * c}; }
 
-double Site::Distance(Vec2 p) const
+double WorksSite::Distance(Vec2 p) const
 {
 	const WorksSpec &spec = SpecOf(this->kind);
 	Vec2 q = Turned(p - this->Middle(), -this->turn);
@@ -199,62 +236,68 @@ static bool Touch(Vec2 a, Vec2 half_a, double turn_a, Vec2 b, Vec2 half_b, doubl
 static std::string Capital(std::string text) { if (!text.empty() && text[0] >= 'a' && text[0] <= 'z') text[0] = char(text[0] - 32); return text; }
 static std::string An(const char *name) { return std::string(std::string("aeiou").find(name[0]) != std::string::npos ? "an " : "a ") + name; }
 
+/** What the land does not have. Empty when it suits. */
+static std::string Lack(const Place &place, const Area &area, const WorksSpec &spec, Vec2 p, double round)
+{
+	const char *lack = "";
+	switch (spec.siting) {
+		case Siting::Hills: lack = "needs hills, and this land is too flat."; break;
+		case Siting::Farmland: lack = "needs good flat farmland."; break;
+		case Siting::Woods: lack = "needs woods around it."; break;
+		case Siting::Shore: lack = "must stand beside the water."; break;
+		case Siting::Wells: lack = "needs quiet land far from the middle of the map, or a desert."; break;
+		case Siting::NearWater: lack = "needs water within 400 m."; break;
+		case Siting::Warm: lack = "needs warm and wet land."; break;
+		default: return "";
+	}
+	double low = 1e9, high = 0;
+	bool water = false;
+	auto around = [&](double reach) {
+		for (int k = 0; k < 12; k++) { Vec2 q = p + Vec2{Cos(k * PI / 6), Sin(k * PI / 6)} * (k % 2 ? reach : reach * 0.6); double h = std::max(place.Height(q), 0.0); low = std::min(low, h); high = std::max(high, h); water |= place.Wet(q); }
+	};
+	bool ok = true;
+	switch (spec.siting) {
+		case Siting::Hills: around(500); ok = high - low >= 16; break;
+		case Siting::Farmland: ok = place.map ? place.map->Suits(Use::Farm, p) > 0.12 : place.Farmland(p) >= 0.5; break;
+		case Siting::Woods: ok = place.Woods(p) >= 0.5; break;
+		case Siting::Shore: around(round + 45); ok = water; break;
+		case Siting::NearWater: around(420); ok = water; break;
+		case Siting::Warm: ok = place.map ? place.map->Suits(Use::Plantation, p) > 0.12 : place.Farmland(p) + place.Woods(p) >= 0.5; break;
+		case Siting::Wells:
+			if (place.map) { ok = place.map->Suits(Use::Wells, p) > 0.12; break; }
+			around(500);
+			ok = water || std::min({p.x - area.x0, p.y - area.y0, area.x1 - p.x, area.y1 - p.y}) <= std::min(area.x1 - area.x0, area.y1 - area.y0) * 0.16;
+			break;
+		default: break;
+	}
+	return ok ? "" : lack;
+}
+
 SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const Area &area, Works kind, int32_t x, int32_t y, uint32_t seed)
 {
 	SitePlan plan;
 	const WorksSpec &spec = SpecOf(kind);
 	plan.cost = spec.price;
-	Site &site = plan.site;
+	WorksSite &site = plan.site;
 	site.kind = kind; site.x = x; site.y = y; site.seed = seed;
 	Vec2 p = site.Middle(), half{double(spec.half_width), double(spec.half_depth)};
 	double round = half.Length();
-	auto fail = [&](Vec2 at, const std::string &why) { plan.problem = why; plan.where = {at.x, at.y, place.land.Height(at.x, at.y)}; return plan; };
+	auto fail = [&](Vec2 at, const std::string &why) { plan.problem = why; plan.where = {at.x, at.y, place.Height(at)}; return plan; };
 	const std::string name = Capital(An(spec.name));
 
 	/* The cheap questions first, because new maps ask them for thousands of places. */
 	if (p.x - round < area.x0 + 8 || p.y - round < area.y0 + 8 || p.x + round > area.x1 - 8 || p.y + round > area.y1 - 8) return plan.problem = "This is too close to the edge of the map.", plan;
-	double middle = place.land.Height(p.x, p.y);
-	if (middle < 1.8) return fail(p, name + " needs dry ground.");
+	double middle = place.Height(p);
+	if (middle < 1.8 || place.Wet(p)) return fail(p, name + " needs dry ground.");
 
 	const TownSpot *town = nullptr;
 	double town_far = 1e18;
 	for (const TownSpot &t : place.towns) { double d = (t.centre - p).Length() - t.radius; if (d < town_far) { town_far = d; town = &t; } }
-	auto around = [&](double reach, double &low, double &high) {
-		low = 1e9; high = -1e9;
-		for (int k = 0; k < 12; k++) { Vec2 q = p + Vec2{Cos(k * PI / 6), Sin(k * PI / 6)} * (k % 2 ? reach : reach * 0.6); double h = place.land.Height(q.x, q.y); low = std::min(low, h); high = std::max(high, h); }
-	};
-	double low, high;
-	Cover cover = place.land.CoverAt(p.x, p.y, middle);
-	switch (spec.siting) {
-		case Siting::Hills:
-			around(500, low, high);
-			if (high - std::max(low, 0.0) < 16) return fail(p, name + " needs hills, and this land is too flat.");
-			break;
-		case Siting::Farmland:
-			if (cover.farm < 0.5) return fail(p, name + " needs good open farmland.");
-			break;
-		case Siting::Woods:
-			if (cover.forest < 0.5) return fail(p, name + " needs woods around it.");
-			break;
-		case Siting::Shore:
-			around(round + 45, low, high);
-			if (low > 0) return fail(p, name + " must stand beside the water.");
-			break;
-		case Siting::Wells: {
-			double edge = std::min({p.x - area.x0, p.y - area.y0, area.x1 - p.x, area.y1 - p.y}), size = std::min(area.x1 - area.x0, area.y1 - area.y0);
-			around(500, low, high);
-			if (edge > size * 0.16 && low > 0) return fail(p, "Oil lies only near the edge of the map or near the water.");
-			break;
-		}
-		case Siting::NearWater:
-			around(420, low, high);
-			if (low > 0) return fail(p, name + " needs water within 400 m.");
-			break;
-		case Siting::InTown:
-			if (!town || town_far > 0) return fail(p, name + " belongs inside a town.");
-			if (kind == Works::Bank && town->people < 1000) return fail(p, town->name + " is too small for a bank. It needs 1,000 people.");
-			break;
-		case Siting::Flat: case Siting::AwayFromHouses: break;
+	const std::string lack = Lack(place, area, spec, p, round);
+	if (!lack.empty()) return fail(p, name + " " + lack);
+	if (spec.siting == Siting::InTown) {
+		if (!town || town_far > 0) return fail(p, name + " belongs inside a town.");
+		if (kind == Works::Bank && town->people < 1000) return fail(p, town->name + " is too small for a bank. It needs 1,000 people.");
 	}
 	if (spec.siting == Siting::AwayFromHouses && town_far < 250) return fail(p, name + " must be 250 m away from " + town->name + ".");
 	if (spec.siting != Siting::InTown && town_far < 0) return fail(p, name + " cannot stand inside a town.");
@@ -265,7 +308,7 @@ SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const A
 	for (const SitePtr &s : sites) if (s->kind == kind && (s->Middle() - p).Length() < apart) return fail(s->Middle(), "Another " + std::string(spec.name) + " is too close.");
 
 	/* The land: turn the long side along the slope. */
-	double dx = place.land.Height(p.x + half.x, p.y) - place.land.Height(p.x - half.x, p.y), dy = place.land.Height(p.x, p.y + half.x) - place.land.Height(p.x, p.y - half.x);
+	double dx = place.Height({p.x + half.x, p.y}) - place.Height({p.x - half.x, p.y}), dy = place.Height({p.x, p.y + half.x}) - place.Height({p.x, p.y - half.x});
 	site.turn = dx * dx + dy * dy > 0.25 ? Atan2(dx, -dy) : Hash01(int32_t(seed), 1, 31) * PI;
 	if (spec.siting == Siting::InTown) {
 		/* Beside a street, with the front towards it. */
@@ -274,11 +317,11 @@ SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const A
 		Vec2 way = place.net.GetEdge(road.edge)->path.Direction(road.s);
 		site.turn = Atan2(way.y, way.x);
 	}
-	low = 1e9; high = -1e9;
+	double low = 1e9, high = -1e9;
 	for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
 		Vec2 q = p + Turned({half.x * i / 2, half.y * j / 2}, site.turn);
-		double h = place.land.Height(q.x, q.y);
-		if (h < 1.2) return fail(q, "A part of the site is under water.");
+		double h = place.Height(q);
+		if (h < 1.2 || place.Wet(q)) return fail(q, "A part of the site is under water.");
 		low = std::min(low, h); high = std::max(high, h);
 	}
 	double steep = (high - low) / (2 * round), limit = spec.siting == Siting::Hills ? 0.16 : spec.siting == Siting::Woods ? 0.14 : 0.08;
@@ -316,14 +359,14 @@ SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const A
 			Vec2 local{(Hash01(number, 3, seed) * 2 - 1) * room.x * wide, (Hash01(number, 4, seed) * 2 - 1) * room.y * wide};
 			Vec2 at = p + Turned(local, site.turn);
 			bool free = true;
-			for (const Site::Part &o : site.parts) {
+			for (const WorksSite::Part &o : site.parts) {
 				/* A chimney may stand close to a hall. */
 				double gap = part.kind == PartKind::Chimney || part.kind == PartKind::Silo || part.kind == PartKind::Belt ? 1.5 : 4;
 				free &= !Touch(at, size * 0.5, site.turn, o.p.XY(), {o.width / 2, o.depth / 2}, site.turn + (o.turn - site.turn), gap);
 			}
 			if (!free) continue;
 			double sum = 0, lowest = 1e9, highest = -1e9;
-			for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { Vec2 q = at + Turned({size.x * i / 2, size.y * j / 2}, site.turn); double h = place.land.Height(q.x, q.y); sum += h; lowest = std::min(lowest, h); highest = std::max(highest, h); }
+			for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { Vec2 q = at + Turned({size.x * i / 2, size.y * j / 2}, site.turn); double h = place.Height(q); sum += h; lowest = std::min(lowest, h); highest = std::max(highest, h); }
 			if (highest - lowest > 5) continue;
 			double height = part.height * (0.9 + 0.2 * Hash01(number, 5, seed));
 			site.parts.push_back({part.kind, {at.x, at.y, sum / 9}, across ? site.turn + PI / 2 : site.turn, double(part.width), double(part.depth), height});
@@ -331,32 +374,49 @@ SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const A
 		}
 		if (!done && n == 0) return fail(p, "There is no room for all buildings here. Try a flatter place.");
 	}
+	/* Buildings that stand close together stand at the same height. Farther apart there is room for a bank. */
+	struct Pair { size_t a, b; double most; };
+	std::vector<Pair> pairs;
+	for (size_t a = 0; a < site.parts.size(); a++) for (size_t b = a + 1; b < site.parts.size(); b++) {
+		const WorksSite::Part &q = site.parts[a], &o = site.parts[b];
+		for (double gap : {4.5, 7.0, 10.0, 15.0}) if (Touch(q.p.XY(), {q.width / 2, q.depth / 2}, q.turn, o.p.XY(), {o.width / 2, o.depth / 2}, o.turn, gap)) { pairs.push_back({a, b, gap < 5 ? 0 : (gap - 5.5) * 0.4}); break; }
+	}
+	for (int n = 0; n < 200; n++) for (const Pair &q : pairs) {
+		double &a = site.parts[q.a].p.z, &b = site.parts[q.b].p.z, over = std::abs(a - b) - q.most;
+		if (over <= 0) continue;
+		double move = a > b ? over / 2 : -over / 2;
+		a -= move; b += move;
+	}
 	plan.ok = true;
 	return plan;
 }
 
-std::vector<Corridor> PadsOf(const Site &site)
+std::vector<Corridor> PadsOf(const WorksSite &site)
 {
+	/* Strips beside each other. One wide line would reach too far beyond its round ends. */
+	constexpr double HALF = 2.5;
 	std::vector<Corridor> out;
-	for (const Site::Part &part : site.parts) {
-		Corridor c;
-		/* A line along the longer side. */
-		bool deep = part.depth > part.width;
-		double length = std::max(part.width, part.depth) + 1, wide = std::min(part.width, part.depth);
-		Vec2 way = Turned(deep ? Vec2{0, 1} : Vec2{1, 0}, part.turn);
-		int count = std::max(2, int(std::ceil(length / 2)) + 1);
-		for (int i = 0; i < count; i++) { Vec2 q = part.p.XY() + way * (length * (double(i) / (count - 1) - 0.5)); c.line.push_back({q.x, q.y, part.p.z}); }
-		c.bridge.assign(c.line.size(), 0);
-		c.half_width = wide / 2 + 1;
-		c.drop = 0;
-		out.push_back(std::move(c));
+	for (const WorksSite::Part &part : site.parts) {
+		const bool deep = part.depth > part.width;
+		const double length = std::max(part.width, part.depth) - 2, wide = std::max(0.0, std::min(part.width, part.depth) - 3);
+		const Vec2 way = Turned(deep ? Vec2{0, 1} : Vec2{1, 0}, part.turn);
+		const int count = std::max(2, int(std::ceil(length / 2)) + 1), strips = int(std::ceil(wide / 4)) + 1;
+		for (int n = 0; n < strips; n++) {
+			Corridor c;
+			Vec2 middle = part.p.XY() + way.Left() * (strips > 1 ? wide * (double(n) / (strips - 1) - 0.5) : 0);
+			for (int i = 0; i < count; i++) { Vec2 q = middle + way * (length * (double(i) / (count - 1) - 0.5)); c.line.push_back({q.x, q.y, part.p.z}); }
+			c.bridge.assign(c.line.size(), 0);
+			c.half_width = HALF;
+			c.drop = 0;
+			out.push_back(std::move(c));
+		}
 	}
 	return out;
 }
 
 /* ---------------------------------------------------------------- Fields */
 
-std::vector<Field> FieldsOf(const Site &site, const Terrain &land, const Network &net, const std::vector<House> &houses)
+std::vector<Field> FieldsOf(const WorksSite &site, const Place &place)
 {
 	const WorksSpec &spec = SpecOf(site.kind);
 	std::vector<Field> out;
@@ -382,17 +442,17 @@ std::vector<Field> FieldsOf(const Site &site, const Terrain &land, const Network
 		double low = 1e9, high = -1e9;
 		for (int j = 0; j <= 3 && ok; j++) for (int i = 0; i <= 3; i++) {
 			Vec2 a = f.corner[0] + (f.corner[1] - f.corner[0]) * (i / 3.0), b = f.corner[3] + (f.corner[2] - f.corner[3]) * (i / 3.0), q = a + (b - a) * (j / 3.0);
-			double h = land.Height(q.x, q.y);
+			double h = place.Height(q);
 			low = std::min(low, h); high = std::max(high, h);
-			if (h < 2.2 || site.Distance(q) < 4 || std::abs(q.x) > REGION_HALF - 10 || std::abs(q.y) > REGION_HALF - 10) { ok = false; break; }
-			if (land.CoverAt(q.x, q.y, h).forest > 0.6) { ok = false; break; }
+			if (h < 2.2 || place.Wet(q) || site.Distance(q) < 4 || std::abs(q.x) > REGION_HALF - 10 || std::abs(q.y) > REGION_HALF - 10) { ok = false; break; }
+			if (place.Woods(q) > 0.6) { ok = false; break; }
 		}
 		if (!ok || high - low > 9) continue;
 		auto inside = [&](Vec2 q, double room) { for (int k = 0; k < 4; k++) { Vec2 a = f.corner[k], b = f.corner[(k + 1) % 4]; if ((b - a).Unit().Cross(q - a) < -room) return false; } return true; };
 		Vec2 lo = f.corner[0], hi = lo;
 		for (Vec2 c : f.corner) { lo = {std::min(lo.x, c.x), std::min(lo.y, c.y)}; hi = {std::max(hi.x, c.x), std::max(hi.y, c.y)}; }
-		for (uint32_t id : net.Near(lo.x - 8, lo.y - 8, hi.x + 8, hi.y + 8)) { const Edge &e = *net.GetEdge(id); for (Vec2 q : e.line) if (inside(q, e.kind == Kind::Road ? 7 : 5)) { ok = false; break; } }
-		for (const House &h : houses) if (h.p.x > lo.x - 12 && h.p.x < hi.x + 12 && h.p.y > lo.y - 12 && h.p.y < hi.y + 12 && inside(h.p.XY(), 9)) { ok = false; break; }
+		for (uint32_t id : place.net.Near(lo.x - 8, lo.y - 8, hi.x + 8, hi.y + 8)) { const Edge &e = *place.net.GetEdge(id); for (Vec2 q : e.line) if (inside(q, e.kind == Kind::Road ? 7 : 5)) { ok = false; break; } }
+		for (const House &h : place.houses) if (h.p.x > lo.x - 12 && h.p.x < hi.x + 12 && h.p.y > lo.y - 12 && h.p.y < hi.y + 12 && inside(h.p.XY(), 9)) { ok = false; break; }
 		if (ok) out.push_back(f);
 	}
 	return out;

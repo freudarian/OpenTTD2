@@ -173,9 +173,9 @@ HeadPlan Economy::PlanHead(uint8_t company, int32_t x, int32_t y, const Outside 
 	constexpr double ROUND = Headquarters::HALF * 1.42;
 	if (p.x < this->area.x0 + 30 || p.y < this->area.y0 + 30 || p.x > this->area.x1 - 30 || p.y > this->area.y1 - 30) return plan.problem = "This is too close to the edge of the map.", plan;
 	double low = 1e9, high = -1e9, sum = 0;
-	for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { double h = place.land.Height(p.x + i * Headquarters::HALF, p.y + j * Headquarters::HALF); low = std::min(low, h); high = std::max(high, h); sum += h; }
+	for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { double h = place.Height({p.x + i * Headquarters::HALF, p.y + j * Headquarters::HALF}); low = std::min(low, h); high = std::max(high, h); sum += h; }
 	plan.z = sum / 9;
-	if (low < 1.2) return plan.problem = "The headquarters needs dry ground.", plan;
+	if (low < 1.2 || place.Wet(p)) return plan.problem = "The headquarters needs dry ground.", plan;
 	if (high - low > 4) return plan.problem = "The land is too steep for the headquarters.", plan;
 	for (const House &h : place.houses) if ((h.p.XY() - p).Length() < ROUND + 9) return plan.problem = "A house is in the way.", plan;
 	for (uint32_t id : place.net.Near(p.x - 40, p.y - 40, p.x + 40, p.y + 40)) for (Vec2 q : place.net.GetEdge(id)->line) if ((q - p).Length() < ROUND + 7.5) return plan.problem = place.net.GetEdge(id)->kind == Kind::Road ? "A road is in the way." : "A track is in the way.", plan;

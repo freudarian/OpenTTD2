@@ -1,11 +1,10 @@
 // Riverfold: kinds of industries, their places on the land, and their stocks.
 #pragma once
 #include "rv/cargo.h"
+#include "rv/map.h"
 #include "rv/network.h"
 
 namespace rv {
-
-enum class Climate : uint8_t { Mild, North, South, Toy, COUNT };
 
 /** New kinds only at the end, because saved games hold these numbers. */
 enum class Works : uint8_t {
@@ -19,7 +18,7 @@ enum class Works : uint8_t {
 constexpr int WORKS = int(Works::COUNT);
 
 enum class WorksClass : uint8_t { Producer, Factory, User };
-enum class Siting : uint8_t { Hills, Farmland, Woods, Shore, Wells, NearWater, Flat, AwayFromHouses, InTown };
+enum class Siting : uint8_t { Hills, Farmland, Woods, Shore, Wells, NearWater, Flat, AwayFromHouses, InTown, Warm };
 
 /** Amounts of one round of work. All that goes in is needed. */
 struct Recipe {
@@ -46,6 +45,7 @@ struct WorksSpec {
 };
 const WorksSpec &SpecOf(Works kind);
 bool LivesIn(Works kind, Climate climate);
+Use UseOf(Works kind); ///< The kind of place on a new map. Use::COUNT inside towns.
 
 /** The kinds of cargo of an industry, each once. The place in these lists is the place of the stock. */
 struct Slots {
@@ -58,7 +58,7 @@ int32_t MostIn(Works kind, int slot);  ///< Room of a store.
 int32_t MostOut(Works kind, int slot);
 
 /** Everything about the place, which never changes. The picture can read it on any thread. */
-struct Site {
+struct WorksSite {
 	struct Part {
 		PartKind kind = PartKind::Hall;
 		Vec3 p;              ///< Middle of its floor.
@@ -77,7 +77,7 @@ struct Site {
 	double Distance(Vec2 p) const; ///< From the edge of the site. 0 inside.
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.kind, s.x, s.y, s.turn, s.seed, s.parts); }
 };
-using SitePtr = std::shared_ptr<const Site>;
+using SitePtr = std::shared_ptr<const WorksSite>;
 using SitesPtr = std::shared_ptr<const std::vector<SitePtr>>; ///< In order of id.
 
 enum class WorkState : uint8_t { Building, Working, Waiting, Full, Resting, COUNT }; ///< Resting: nothing to do, and nobody comes.
@@ -128,11 +128,19 @@ struct TownSpot { uint32_t id = 0; std::string name; Vec2 centre; double radius 
 
 /** The world as industries and companies see it. */
 struct Place {
-	const Terrain &land;
+	const Terrain *land;     ///< With everything that was changed. Null: the map as it was made.
 	const Network &net;
 	const std::vector<House> &houses;
 	const std::vector<TownSpot> &towns;
+	const MapPlan *map = nullptr; ///< Null only for the first region, which is not made by MapPlan.
+
+	double Height(Vec2 p) const { return this->land ? this->land->Height(p.x, p.y) : this->map->Height(p.x, p.y); }
+	bool Wet(Vec2 p) const { double h = this->Height(p); return this->map ? this->map->Water(p.x, p.y, h) != MapPlan::NO_WATER : h < 0; }
+	double Woods(Vec2 p) const;
+	double Farmland(Vec2 p) const;
 };
+/** The towns of a new map, with numbers from 1. */
+std::vector<TownSpot> TownsOf(const MapPlan &map);
 
 /** What a new industry would be. The preview and the command use the same plan. */
 struct SitePlan {
@@ -140,18 +148,18 @@ struct SitePlan {
 	std::string problem;     ///< For the player.
 	Vec3 where;              ///< The place of the problem.
 	int64_t cost = 0;
-	Site site;
+	WorksSite site;
 };
 /** Where the world may be used, in metres. */
 struct Area { double x0 = -REGION_HALF, y0 = -REGION_HALF, x1 = REGION_HALF, y1 = REGION_HALF; };
 SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const Area &area, Works kind, int32_t x, int32_t y, uint32_t seed);
 
 /** Ground that must be flat, as short lines for Terrain::Shape. */
-std::vector<Corridor> PadsOf(const Site &site);
+std::vector<Corridor> PadsOf(const WorksSite &site);
 
 /** A field of a farm. Fields follow from the land, the roads and the houses, so they are never saved. */
 struct Field { Vec2 corner[4]; uint32_t seed = 0; };
-std::vector<Field> FieldsOf(const Site &site, const Terrain &land, const Network &net, const std::vector<House> &houses); ///< Safe on any thread.
+std::vector<Field> FieldsOf(const WorksSite &site, const Place &place); ///< Safe on any thread.
 enum class FieldLook : uint8_t { Ploughed, Green, Ripe, Harvested, Meadow };
 FieldLook LookOf(const Field &field, int day_of_year, int year);
 

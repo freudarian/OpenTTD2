@@ -220,7 +220,7 @@ public:
 	template <class S, class A> static void Fields(S &s, A &a)
 	{
 		a(s.settings, s.clock, s.random.state, s.area.x0, s.area.y0, s.area.x1, s.area.y1, s.industries, s.companies, s.subsidies, s.flows, s.news);
-		a(s.made, s.delivered, s.lost, s.recession, s.costs_index, s.pay_index, s.next_industry, s.next_subsidy, s.next_news, s.first_day, s.quiet_months, s.finished);
+		a(s.made, s.delivered, s.lost, s.recession, s.costs_index, s.pay_index, s.next_industry, s.next_subsidy, s.next_news, s.first_day, s.quiet_months, s.map_sites, s.finished);
 	}
 
 private:
@@ -228,6 +228,7 @@ private:
 	uint32_t next_industry = 1, next_subsidy = 1, next_news = 1;
 	int32_t first_day = 0;
 	int32_t quiet_months = 0;                ///< Without a recession.
+	int32_t map_sites = 0;                   ///< How many places the map had. 0: no map.
 	bool finished = false;
 
 	Answer Run(uint8_t company, const StartCompany &c, Outside &outside);
@@ -251,6 +252,7 @@ private:
 	int Target() const;
 	Works NextKind(const std::vector<bool> &skip); ///< Works::COUNT when there is none.
 	bool Healthy() const;
+	uint32_t OpenNear(Works kind, Vec2 p, Outside &outside, int days);
 	uint32_t OpenAnywhere(Works kind, Outside &outside, int attempts, int days);
 	uint32_t Open(const SitePlan &plan, Outside &outside, int days);
 	void Close(uint32_t id, Outside &outside, const std::string &why);

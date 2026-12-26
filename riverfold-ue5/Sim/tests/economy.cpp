@@ -26,6 +26,9 @@ struct Town : Outside {
 	std::vector<TownSpot> towns;
 	std::vector<uint8_t> closed;
 	int changed = 0;
+	std::shared_ptr<const MapPlan> map; ///< In place of the first region.
+	Network none;
+	std::vector<House> no_houses;
 
 	Town()
 	{
@@ -33,7 +36,7 @@ struct Town : Outside {
 		const char *names[] = {"Oakford", "Millhaven", "Stonewick", "Larkfield", "Eastmere", "Birchdale"};
 		for (int i = 0; i < 6; i++) { double x = -8000 + 3600 * i; towns.push_back({uint32_t(i + 2), names[i], {x, Region().land.RiverY(x) + (i % 2 ? 900 : -900)}, 260, 700 + 300 * i}); }
 	}
-	Place Here() const override { return {Region().land, *Region().Net(), *Region().Houses(), towns}; }
+	Place Here() const override { if (map) return {nullptr, none, no_houses, towns, map.get()}; return {&Region().land, *Region().Net(), *Region().Houses(), towns}; }
 	void Claims(const Party &from, Cargo, std::vector<Claim> &out) const override
 	{
 		for (auto &[id, s] : stations) if (from.type == Party::Type::Industry && s.industries.contains(from.id)) out.push_back({id, s.company, s.rating, s.x, s.y});
@@ -54,7 +57,7 @@ static uint32_t Put(Economy &e, Works kind, int32_t x, int32_t y)
 	uint32_t id = e.industries.empty() ? 1 : e.industries.rbegin()->first + 1;
 	Industry i;
 	i.id = id; i.kind = kind; i.name = std::string(SpecOf(kind).name) + " " + std::to_string(id); i.state = WorkState::Waiting; i.opens = e.clock.day;
-	auto site = std::make_shared<Site>();
+	auto site = std::make_shared<WorksSite>();
 	site->id = id; site->kind = kind; site->x = x; site->y = y;
 	i.site = site;
 	e.industries.emplace(id, i);
@@ -140,8 +143,6 @@ static void TestCargo()
 		int64_t cash = e.companies.at(me).cash, cash2 = e.companies.at(other).cash;
 		Packet p = e.Make(Cargo::Coal, 100, {Party::Type::Industry, mine});
 		e.Leave(p);
-		auto wait = [&](int ticks) { for (int i = 0; i < ticks; i++) e.Step(t); };
-		Economy keep = e;
 		e.clock.tick += 3000;
 		int64_t sum = e.Transfer(me, 2000000, 1000000, p);
 		e.clock.tick += 3000;
@@ -150,7 +151,6 @@ static void TestCargo()
 		e.clock.tick += slow ? 60000 : 3000;
 		Drop d; d.company = me; d.x = 9000000; d.industries = {power};
 		Paid paid = e.Deliver(d, p);
-		(void)wait; (void)keep;
 		Check(paid.amount == 100 && sum + paid.vehicle == paid.total && paid.total == UnitPay(Cargo::Coal, 9000, slow ? 66000 : 9000) * 100, slow ? "after a slow end the shares still add up" : "all shares of a chain are exactly the payment", double(paid.vehicle));
 		Check((e.companies.at(me).cash - cash) + (e.companies.at(other).cash - cash2) == paid.total && e.companies.at(me).cash >= cash, "both companies together get exactly this");
 		Check(slow || e.companies.at(other).cash - cash2 == theirs, "the other company gets its share");
@@ -186,7 +186,7 @@ static void TestPlaces()
 			have[i.kind]++;
 			parts += i.site->parts.size();
 			for (const PartSpec &p : SpecOf(i.kind).parts) wanted += p.count;
-			if (SpecOf(i.kind).fields) { farms++; fields += int(FieldsOf(*i.site, Region().land, *Region().Net(), *Region().Houses()).size()); }
+			if (SpecOf(i.kind).fields) { farms++; fields += int(FieldsOf(*i.site, t.Here()).size()); }
 		}
 		int kinds = 0;
 		std::string missing;
@@ -214,6 +214,51 @@ static void TestPlaces()
 		for (auto &[id, i] : e.industries) for (Cargo c : SlotsOf(i.kind).out) { bool taken = TownTakes(c); for (auto &[id2, j] : e.industries) taken |= SlotsOf(j.kind).In(c) >= 0; complete += taken; }
 		Check(e.industries.size() >= 4 && complete >= 2, "a map of " + std::to_string(int(half / 500)) + " km has chains", double(e.industries.size()));
 	}
+	/* The land under the buildings, as the world will shape it. */
+	{
+		World w(SEED, Serial);
+		Town t;
+		Economy e(7, Settings(), {});
+		e.Populate(t);
+		double off = 0, steep = 0;
+		std::vector<LandChange> log;
+		int n = 0;
+		for (auto &[id, i] : e.industries) { if (++n > 40) break; w.land.Shape(PadsOf(*i.site), Serial, log); }
+		n = 0;
+		for (auto &[id, i] : e.industries) {
+			if (++n > 40) break;
+			for (const WorksSite::Part &p : i.site->parts) for (double dx : {-0.4, 0.0, 0.4}) for (double dy : {-0.4, 0.0, 0.4}) {
+				Vec2 q = p.p.XY() + Vec2{Cos(p.turn), Sin(p.turn)} * (p.width * dx) + Vec2{-Sin(p.turn), Cos(p.turn)} * (p.depth * dy);
+				off = std::max(off, std::abs(w.land.Height(q.x, q.y) - p.p.z));
+			}
+			for (int y = -60; y <= 60; y += 2) for (int x = -60; x <= 60; x += 2) { int px = int(i.site->Middle().x) + x, py = int(i.site->Middle().y) + y; steep = std::max(steep, double(std::abs(w.land.Sample(px + 1, py) - w.land.Sample(px, py)))); }
+		}
+		Check(off < 0.6, "the land under each building is flat", off);
+		Check(steep < 2.5, "without cliffs between them", steep);
+	}
+	/* New maps. */
+	for (int size : {2, 4, 8, 16, 32}) for (int c = 0; c < (size == 8 ? 4 : 1); c++) {
+		MapChoices choices;
+		choices.seed = 40 + size + c; choices.width = choices.depth = size; choices.climate = Climate(c);
+		Town t;
+		t.map = MapPlan::Make(choices, Serial);
+		t.towns = TownsOf(*t.map);
+		Settings s;
+		s[Setting::Climate] = c;
+		Economy e(size + c, s, {-t.map->Half().x, -t.map->Half().y, t.map->Half().x, t.map->Half().y});
+		double start = Now();
+		e.Populate(t);
+		int links = 0;
+		std::map<Works, int> have;
+		for (auto &[id, i] : e.industries) { have[i.kind]++; for (Cargo o : SlotsOf(i.kind).out) { bool taken = TownTakes(o); for (auto &[id2, j] : e.industries) taken |= SlotsOf(j.kind).In(o) >= 0; links += taken; } }
+		std::printf("map of %d km, climate %d: %zu industries for %zu places in %.0f ms: ", size, c, e.industries.size(), t.map->Sites().size(), Now() - start);
+		for (auto &[k, n] : have) std::printf("%d %s, ", n, SpecOf(k).name);
+		std::printf("\n");
+		std::string alone;
+		for (int o = 0; o < CARGOS; o++) { bool made = false, taken = TownTakes(Cargo(o)); for (auto &[id, i] : e.industries) { made |= SlotsOf(i.kind).Out(Cargo(o)) >= 0; taken |= SlotsOf(i.kind).In(Cargo(o)) >= 0; } if (made && !taken) alone += std::string(" ") + SpecOf(Cargo(o)).name; }
+		Check(alone.empty(), "somebody takes everything that is made" + alone);
+		Check(e.industries.size() * 10 >= t.map->Sites().size() * 8 && links >= 2, "a new map has industries with chains", links);
+	}
 	/* A company chooses a place. */
 	Town t;
 	Economy e(5, Settings(), {});
@@ -224,7 +269,7 @@ static void TestPlaces()
 		Check(!a.ok && a.message.find(part) != std::string::npos && e.Digest() == before, std::string(name) + ": " + a.message);
 	};
 	Vec2 town = Region().town;
-	refuse("a mine on flat land", Works::CoalMine, {900, Region().land.RiverY(900) - 350}, "too flat");
+	refuse("a mine on flat land", Works::CoalMine, {900, Region().land.RiverY(900) - 150}, "too flat");
 	refuse("a power station in the town", Works::PowerStation, town, "250 m");
 	refuse("a mill in the river", Works::Mill, {900, Region().land.RiverY(900)}, "dry");
 	refuse("a factory in the north", Works::PaperWorks, {900, 900}, "climate");
@@ -532,7 +577,9 @@ struct Chaos {
 			auto i = std::next(e.industries.begin(), r.Below(uint32_t(e.industries.size())));
 			uint32_t id = 1 + r.Below(120);
 			if (auto old = t.stations.find(id); old != t.stations.end()) for (Packet &p : old->second.waiting.packets) e.Lose(p);
-			t.Add(id, uint8_t(1 + r.Below(5)), i->second, int32_t(r.Below(1000)));
+			uint8_t owner = uint8_t(1 + r.Below(5));
+			int32_t rating = int32_t(r.Below(1000));
+			t.Add(id, owner, i->second, rating);
 		}
 		if (r.Below(60) == 0 && !t.stations.empty()) {
 			auto a = std::next(t.stations.begin(), r.Below(uint32_t(t.stations.size())));
@@ -583,7 +630,9 @@ struct Chaos {
 			Answer a = e.Do(who, c, t);
 			if (a.ok) done++; else { refused++; clean &= !a.message.empty(); exact &= e.Digest() == before; }
 			/* Some earn a lot, and some lose everything. */
-			e.Post(who, r.Below(3) ? Row::EarnShips : Row::Building, (int64_t(r.Below(1000)) - 480) * 3000000);
+			Row row = r.Below(3) ? Row::EarnShips : Row::Building;
+			int64_t sum = (int64_t(r.Below(1000)) - 480) * 3000000;
+			e.Post(who, row, sum);
 		}
 	}
 	bool Balance() { int64_t moving[CARGOS] = {}; for (const Train &q : trains) for (const Packet &p : q.load.packets) moving[int(p.kind)] += p.amount; return Balanced(e, t, moving); }
@@ -626,7 +675,7 @@ static void TestWild()
 /** The same on every computer, see TestSame in test.cpp. */
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0;
+	constexpr uint64_t EXPECTED = 0x5510c91efb2c7280;
 	Chaos c(12);
 	for (int i = 0; i < 8 * YEAR; i++) c.Tick();
 	std::printf("digest: 0x%016llx\n", static_cast<unsigned long long>(c.e.Digest()));

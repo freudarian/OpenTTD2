@@ -1,0 +1,181 @@
+// Riverfold: new maps. The choices of a player become a whole landscape with water, towns and places for industries.
+// The same choices give the same map on every computer. See Docs/maps.md.
+#pragma once
+#include "rv/terrain.h"
+#include <string>
+
+namespace rv {
+
+enum class Relief : uint8_t { Flat, Hilly, Mountains, HighMountains };
+enum class Climate : uint8_t { Mild, North, South, Toy };
+enum class Amount : uint8_t { None, Few, Normal, Many };
+enum class NameStyle : uint8_t { English, Dutch, German, French, Nordic, Spanish, Invented };
+
+/** Heights from a picture: 0 is dark, 65535 is light. The first row is the north side (largest y). */
+struct HeightPicture {
+	int width = 0, height = 0;
+	std::vector<uint16_t> grey;
+	int32_t highest = 400;    ///< Metres of the lightest grey.
+	uint16_t sea_level = 0;   ///< Darker than this is sea.
+	uint8_t turns = 0;        ///< Quarter turns to the left.
+};
+
+/** A town that must be on the map. */
+struct TownWish {
+	std::string name;         ///< Empty: choose one.
+	int32_t x = 0, y = 0;     ///< Metres.
+	int32_t people = 500;
+};
+
+struct MapChoices {
+	static constexpr uint8_t WEST = 1, EAST = 2, SOUTH = 4, NORTH = 8, ANY_SIDES = 16;
+	uint32_t seed = 1;             ///< The number for chance.
+	int32_t width = 8, depth = 8;  ///< Kilometres from west to east and from south to north: 2, 4, 8, 16 or 32.
+	Relief relief = Relief::Hilly;
+	uint8_t roughness = 50;        ///< 0 to 100.
+	uint8_t variety = 60;          ///< 0 to 100: how different the regions are.
+	uint8_t sea = 25;              ///< 0 to 100: about how much of the map is sea.
+	uint8_t sea_sides = ANY_SIDES; ///< Sides with sea. ANY_SIDES: chance chooses.
+	Amount rivers = Amount::Normal, lakes = Amount::Normal, wetlands = Amount::Normal;
+	Amount towns = Amount::Normal, industries = Amount::Normal, trees = Amount::Normal;
+	uint8_t cities = 255;          ///< How many towns are large. 255: what fits the size of the map.
+	Climate climate = Climate::Mild;
+	uint8_t snow = 35;             ///< North: percent of the land with snow.
+	uint8_t desert = 35;           ///< South: percent of the land that is desert.
+	NameStyle names = NameStyle::English;
+	int32_t first_year = 1930;
+	std::shared_ptr<const HeightPicture> picture; ///< Takes the place of the made land.
+	std::vector<TownWish> town_wishes;
+	bool empty = false;            ///< Flat land without towns, water and industries, for builders.
+
+	std::string Problem() const;   ///< Why these choices cannot be used, for the player. Empty if they can.
+};
+
+/** What covers the land, each from 0 to 1. */
+struct Ground { float forest, farm, sand, town, rock, marsh, snow, desert, jungle; };
+
+struct RiverPoint { Vec3 p; float width; bool lake; }; ///< z is the water. In a lake the river has no bed of its own.
+struct River {
+	std::vector<RiverPoint> points; ///< From the spring down. The water never rises.
+	int into = -1;                  ///< The river that it joins, or -1: the sea, or beyond the edge.
+	bool to_sea = false;
+};
+struct WaterShape {
+	std::vector<Vec3> points;
+	std::vector<Vec2> flow;         ///< How fast the water moves, in metres a second.
+	std::vector<uint32_t> indices;  ///< Triangles turn from x to y, seen from above.
+};
+struct Lake { double level; Vec2 low, high; int cells; }; ///< low and high are the corners of the area around it.
+
+struct TownPlace {
+	enum class Size : uint8_t { Hamlet, Village, Town, City };
+	Vec2 p;
+	double radius;       ///< About how far the houses go.
+	int32_t people;
+	Size size;
+	std::string name;
+	bool river, coast;
+};
+
+/** What an industry needs from its place. The industries themselves are made elsewhere. */
+enum class Use : uint8_t {
+	Mine,       ///< In hills or at the foot of a mountain.
+	Quarry,     ///< On rocky slopes.
+	Wells,      ///< In quiet land far from the middle of the map; in the desert in the south.
+	Farm,       ///< Flat fertile land, with fields around it.
+	Plantation, ///< Like a farm, in warm and wet land.
+	Forest,     ///< In real woods.
+	Works,      ///< Level ground, not far from a town.
+	Waterside,  ///< Level ground beside deep water: refinery, port.
+	Power,      ///< Beside a river or lake, away from houses.
+	Offshore,   ///< In the sea: oil, fishing grounds.
+	COUNT
+};
+struct Site { Use use; Vec2 p; double radius; }; ///< Farms: how far the fields go. Forests: how far the woods go.
+
+/** Called with the name of a step and how much is done, from 0 to 1. Give false to stop. */
+using MapProgress = std::function<bool(const char *step, double done)>;
+
+/** A finished map. It never changes, so every thread can read it. */
+class MapPlan {
+public:
+	static constexpr int CELL = 32;           ///< Metres between the points of the grid.
+	static constexpr double NO_WATER = -1e9;
+
+	/** Makes a map. Gives nothing if progress stopped it. The choices must have no Problem(). */
+	static std::shared_ptr<const MapPlan> Make(const MapChoices &choices, const Parallel &parallel, const MapProgress &progress = {});
+
+	double Height(double x, double y) const;  ///< The land, anywhere. Beyond the map it goes on as scenery.
+	/** Height of the river, lake or sea here, or NO_WATER. */
+	double Water(double x, double y) const { return this->Water(x, y, this->Height(x, y)); }
+	double Water(double x, double y, double ground) const; ///< The same, where a player has changed the land.
+	/** Rivers and lakes of a square as triangles, for the picture. Each triangle belongs to one square of a tiling. The sea is not in it. */
+	WaterShape WaterIn(double x0, double y0, double size) const;
+	Ground GroundAt(double x, double y, double height) const;
+	double RiverDistance(double x, double y) const; ///< To the nearest river, at most 1,500 m.
+	double Slope(double x, double y) const;   ///< Of the land around here, without small bumps. 0.1 is 10%.
+	bool Inside(double x, double y, double margin = 0) const { return std::abs(x) <= this->half.x - margin && std::abs(y) <= this->half.y - margin; }
+
+	/** How good a place is, from 0 (impossible) to 1. Also for industries that open during the game. */
+	double Suits(Use use, Vec2 p) const;
+	/** Looks for a good free place, at least @p apart metres from the others of the same use. False if there is none. */
+	bool FindSite(Use use, double apart, const std::vector<Site> &others, Random &random, Site &out) const;
+
+	const MapChoices &Choices() const { return this->choices; }
+	Vec2 Half() const { return this->half; }  ///< The map runs from -half to half.
+	const std::vector<River> &Rivers() const { return this->rivers; }
+	const std::vector<Lake> &Lakes() const { return this->lakes; }
+	const std::vector<TownPlace> &Towns() const { return this->towns; }
+	const std::vector<Site> &Sites() const { return this->sites; }
+	const std::vector<TownWish> &MissedTowns() const { return this->missed; } ///< Wishes that stood in water or outside the map.
+	double Highest() const { return this->highest; }
+	double SnowLine() const { return this->snow_line; }
+	uint64_t Digest() const;
+
+	/** The land between two corners from above, 3 bytes (red, green, blue) for each point, north at the top. Dots show towns and places. */
+	std::vector<uint8_t> Picture(Vec2 low, Vec2 high, int width, int height, const Parallel &parallel, bool dots = true) const;
+	std::vector<uint8_t> Picture(int width, int height, const Parallel &parallel, bool dots = true) const { return this->Picture(this->half * -1, this->half, width, height, parallel, dots); }
+	/** The heights as a picture that can be loaded again. */
+	HeightPicture Heights(int width, int height, const Parallel &parallel) const;
+
+private:
+	friend class MapMaker;
+	struct Reach { Vec2 a, b; float za, zb, wa, wb; bool lake_a, lake_b; float quiet_a, quiet_b; }; ///< A piece of river.
+	struct Around { Vec2 at; int i, j; double u, v; };
+
+	double Land(double x, double y) const;
+	double LakeAt(double x, double y) const;
+	double Shaped(double x, double y, double z) const;
+	double Spline(const std::vector<float> &grid, double x, double y) const;
+	double Between(const std::vector<float> &grid, double x, double y) const;
+	const TownPlace *TownNear(double x, double y, double &share) const;
+
+	MapChoices choices;
+	Vec2 half, corner;               ///< corner: the first point of the grid, beyond the edge of the map.
+	int w = 0, h = 0;
+	std::vector<float> height;       ///< Without small bumps and river beds.
+	std::vector<float> bumps;        ///< How large the small bumps are, in metres.
+	std::vector<float> river_away;   ///< Metres to the nearest river, at most 1,500.
+	std::vector<float> shore;        ///< Metres to the sea or a lake, at most 200.
+	std::vector<float> wet;          ///< From 0 (dry) to 1.
+	std::vector<float> dry;          ///< Larger than 0 in a desert, only in the south.
+	std::vector<int32_t> lake_of;    ///< Number of the lake, or -1.
+	std::vector<Lake> lakes;
+	std::vector<River> rivers;
+	std::vector<Reach> reaches;
+	int bw = 0, bh = 0;              ///< Squares of 64 m, each with the pieces of river that shape it.
+	std::vector<uint32_t> bucket_start, bucket;
+	std::vector<TownPlace> towns;
+	std::vector<Site> sites;
+	std::vector<TownWish> missed;
+	int pw = 0, ph = 0;              ///< Squares of 512 m, each with the towns and fields that touch it.
+	std::vector<std::vector<uint16_t>> town_near, site_near;
+	double highest = 0, snow_line = 1e9;
+};
+
+/** A new name for a town. @p used holds all names so far. */
+std::string TownName(NameStyle style, bool river, bool coast, bool hill, Random &random, const std::vector<std::string> &used);
+/** Reads lines like "Name, x, y, people", in metres from the middle of the map. False with the number of the wrong line. */
+bool ReadTowns(const std::string &text, std::vector<TownWish> &out, int &wrong_line);
+
+} // namespace rv

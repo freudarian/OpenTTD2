@@ -216,7 +216,7 @@ uint32_t Economy::Open(const SitePlan &plan, Outside &outside, int days)
 	Industry i;
 	i.id = this->next_industry++;
 	i.kind = plan.site.kind;
-	auto site = std::make_shared<Site>(plan.site);
+	auto site = std::make_shared<WorksSite>(plan.site);
 	site->id = i.id;
 	i.site = site;
 	i.opens = this->clock.day + days;
@@ -235,7 +235,7 @@ uint32_t Economy::Open(const SitePlan &plan, Outside &outside, int days)
 	if (i.kind == Works::LumberWorks) {
 		/* The woods around it, from a few samples. */
 		double woods = 0;
-		for (int k = 0; k < 48; k++) { Vec2 q = site->Middle() + Vec2{Cos(k * 2.4), Sin(k * 2.4)} * (30 + 6.5 * k); woods += place.land.CoverAt(q.x, q.y, place.land.Height(q.x, q.y)).forest; }
+		for (int k = 0; k < 48; k++) { Vec2 q = site->Middle() + Vec2{Cos(k * 2.4), Sin(k * 2.4)} * (30 + 6.5 * k); woods += place.Woods(q); }
 		i.trees = i.trees_full = int32_t(woods * 200);
 	}
 	uint32_t id = i.id;
@@ -261,6 +261,7 @@ void Economy::Close(uint32_t id, Outside &outside, const std::string &why)
 
 int Economy::Target() const
 {
+	if (this->map_sites > 0) return this->map_sites * this->settings[Setting::Industries] / 100;
 	double km = (this->area.x1 - this->area.x0) * (this->area.y1 - this->area.y0) / 1e6;
 	/* Small maps need a few more, or no chain would be complete. */
 	return int((km / tune::LAND_FOR_ONE + 5) * this->settings[Setting::Industries] / 100);
@@ -281,8 +282,13 @@ Works Economy::NextKind(const std::vector<bool> &skip)
 		int64_t score = int64_t(SpecOf(Works(k)).often) * 1000 / (have[k] + 1);
 		/* Chains must be complete: first the ones that somebody waits for, and nothing without supplies. */
 		bool wanted = false, useful = slots.in.empty();
-		for (Cargo c : slots.in) { useful |= made[int(c)]; wanted |= made[int(c)] && !taken[int(c)] && !TownTakes(c); }
+		for (Cargo c : slots.in) { useful |= made[int(c)] || slots.Out(c) >= 0; wanted |= made[int(c)] && !taken[int(c)] && !TownTakes(c); }
 		for (Cargo c : slots.out) wanted |= taken[int(c)] && !made[int(c)];
+		/* Gold needs a bank, and a bank needs a town with streets. So the bank must come first. */
+		for (Cargo c : slots.out) if (!taken[int(c)] && !TownTakes(c)) {
+			std::vector<Works> takers = TakersOf(c, climate);
+			if (std::all_of(takers.begin(), takers.end(), [&](Works w) { return w != Works(k) && SpecOf(w).siting == Siting::InTown; })) score = 0;
+		}
 		if (!useful) score /= 20;
 		if (wanted) score *= 10;
 		uint32_t chance = this->random.Below(500);
@@ -292,10 +298,35 @@ Works Economy::NextKind(const std::vector<bool> &skip)
 	return best;
 }
 
+/** The place itself, or one a little beside it. */
+uint32_t Economy::OpenNear(Works kind, Vec2 p, Outside &outside, int days)
+{
+	for (int n = 0; n < 14; n++) {
+		double turn = n * 2.4, far = n * 14;
+		Vec2 q = p + Vec2{Cos(turn), Sin(turn)} * far;
+		SitePlan plan = this->Plan(kind, int32_t(std::lround(q.x)) * 1000, int32_t(std::lround(q.y)) * 1000, outside.Here());
+		if (plan.ok) return this->Open(plan, outside, days);
+	}
+	return 0;
+}
+
 uint32_t Economy::OpenAnywhere(Works kind, Outside &outside, int attempts, int days)
 {
 	Place place = outside.Here();
 	if (SpecOf(kind).siting == Siting::InTown && place.towns.empty()) return 0;
+	const Use use = UseOf(kind);
+	if (place.map && use != Use::COUNT) {
+		/* The map knows good places. */
+		std::vector<Site> others;
+		for (auto &[id, i] : this->industries) others.push_back({UseOf(i.kind), i.site->Middle(), 60});
+		for (int n = 0; n < std::max(2, attempts / 12); n++) {
+			Site found;
+			if (!place.map->FindSite(use, 2000, others, this->random, found)) return 0;
+			if (uint32_t id = this->OpenNear(kind, found.p, outside, days)) return id;
+			others.push_back(found);
+		}
+		return 0;
+	}
 	if (SpecOf(kind).siting == Siting::InTown) attempts *= 4; // Free places between houses are rare.
 	for (int n = 0; n < attempts; n++) {
 		double u = this->random.Below(1000000) / 1e6;
@@ -310,10 +341,10 @@ uint32_t Economy::OpenAnywhere(Works kind, Outside &outside, int attempts, int d
 			double turn = this->random.Below(1000000) / 1e6 * 2 * PI;
 			Vec2 way{Cos(turn), Sin(turn)};
 			int step = 0;
-			if (place.land.Height(p.x, p.y) < 0) continue;
-			while (step < 60) { p = p + way * 40; step++; if (p.x < this->area.x0 || p.y < this->area.y0 || p.x > this->area.x1 || p.y > this->area.y1) step = 60; else if (place.land.Height(p.x, p.y) < 0) break; }
+			if (place.Wet(p)) continue;
+			while (step < 60) { p = p + way * 40; step++; if (p.x < this->area.x0 || p.y < this->area.y0 || p.x > this->area.x1 || p.y > this->area.y1) step = 60; else if (place.Wet(p)) break; }
 			if (step >= 60) continue;
-			while (place.land.Height(p.x, p.y) < 0) p = p - way * 5;
+			while (place.Wet(p)) p = p - way * 5;
 			p = p - way * (Vec2{double(SpecOf(kind).half_width), double(SpecOf(kind).half_depth)}.Length() + 15);
 		}
 		SitePlan plan = this->Plan(kind, int32_t(std::lround(p.x)) * 1000, int32_t(std::lround(p.y)) * 1000, place);
@@ -325,11 +356,40 @@ uint32_t Economy::OpenAnywhere(Works kind, Outside &outside, int attempts, int d
 void Economy::Populate(Outside &outside)
 {
 	std::vector<bool> skip(WORKS, false);
+	this->map_sites = 0;
+	for (int k = 0; k < WORKS; k++) if (SpecOf(Works(k)).siting == Siting::InTown && LivesIn(Works(k), Climate(this->settings[Setting::Climate])) && this->Target() >= 20) for (int n = 0; n < 2; n++) this->OpenAnywhere(Works(k), outside, 300, 0);
+	if (const MapPlan *map = outside.Here().map) {
+		/* The map has the places, and chooses their number. Here each gets the kind that the chains need most. */
+		this->map_sites = int32_t(map->Sites().size());
+		const int most = this->Target();
+		for (const Site &site : map->Sites()) {
+			if (int(this->industries.size()) >= most) break;
+			std::vector<bool> other(WORKS, false);
+			for (int k = 0; k < WORKS; k++) other[k] = UseOf(Works(k)) != site.use;
+			for (int tries = 0; tries < 2; tries++) {
+				Works kind = this->NextKind(other);
+				if (kind == Works::COUNT || this->OpenNear(kind, site.p, outside, 0)) break;
+				other[int(kind)] = true;
+			}
+		}
+	}
 	int target = this->Target();
 	while (int(this->industries.size()) < target) {
 		Works kind = this->NextKind(skip);
 		if (kind == Works::COUNT) break;
 		if (!this->OpenAnywhere(kind, outside, 300, 0)) skip[int(kind)] = true;
+	}
+	/* On a small map something may still be made that nobody takes. Then there is one more. */
+	const Climate climate = Climate(this->settings[Setting::Climate]);
+	for (int c = 0; c < CARGOS && target > 0; c++) {
+		if (TownTakes(Cargo(c))) continue;
+		bool made = false, taken = false;
+		for (auto &[id, i] : this->industries) { made |= SlotsOf(i.kind).Out(Cargo(c)) >= 0; taken |= SlotsOf(i.kind).In(Cargo(c)) >= 0; }
+		if (!made || taken) continue;
+		std::vector<Works> takers = TakersOf(Cargo(c), climate);
+		/* First the ones that need nothing else. */
+		std::stable_sort(takers.begin(), takers.end(), [](Works a, Works b) { bool one = SpecOf(a).recipes[0].in[1].amount > 0, two = SpecOf(b).recipes[0].in[1].amount > 0; return one != two ? two : SpecOf(a).often > SpecOf(b).often; });
+		for (Works kind : takers) if (this->OpenAnywhere(kind, outside, 300, 0)) break;
 	}
 }
 
@@ -673,8 +733,15 @@ void Economy::MonthOfIndustries(Outside &outside)
 	const int short_of = frozen ? 0 : this->Target() - int(this->industries.size());
 	for (int n = 0; n < (short_of > 0 ? 1 + short_of / tune::OPEN_MORE : 0); n++) {
 		if (!this->Chance(tune::OPEN_MONTHS)) continue;
-		Works kind = this->NextKind(std::vector<bool>(WORKS, false));
-		uint32_t id = kind == Works::COUNT ? 0 : this->OpenAnywhere(kind, outside, 60, tune::BUILD_DAYS);
+		/* When there is no place for the best kind, take another one. */
+		std::vector<bool> skip(WORKS, false);
+		uint32_t id = 0;
+		for (int tries = 0; tries < 4 && !id; tries++) {
+			Works kind = this->NextKind(skip);
+			if (kind == Works::COUNT) break;
+			skip[int(kind)] = true;
+			id = this->OpenAnywhere(kind, outside, 60, tune::BUILD_DAYS);
+		}
 		if (id) { const Industry &i = this->industries.at(id); this->Tell(NewsKind::IndustryPlanned, 1, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, i.name + " is being built."); }
 	}
 }
