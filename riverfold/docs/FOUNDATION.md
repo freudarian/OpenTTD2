@@ -102,6 +102,7 @@ Players choose 2, 4, 8, 16 or 32 km for each side. The default is 8 km. OpenTTD 
 
 - `MapPlan` looks at the whole map once, with a point every 32 m: 20 ms for 2 km and about 1.2 s for 32 km on one processor core. The streets and houses of all towns then take about 0.5 s for 8 km and 7 s for 32 km on four cores. Heights between the points follow from the plan and a place, so blocks are still made when somebody needs them, in about 0.3 ms.
 - `Land::WaterAt()` gives the height of water. The sea is at `WATER_LEVEL`. Lakes are higher and flat, and rivers go down to the sea.
+- Two in three larger lakes are wetlands: pools between rough land, half of them with trees (`MapPlan::WetlandAt`). `MapSettings::wetlands`, `river_length` and `river_bends` change this. Maps from before number 1005 have no wetlands.
 - `Land::Towns()`, `Industries()` and `Fields()` tell what is where. `Land::CoverAt()` tells what the ground looks like.
 - Fields change during the game, so draw `World::Fields()` or `GroundView::fields`, and use `GroundView::CoverAt()` and `FieldAt()` instead of those of `Land`. `World::FieldRevision()` goes up when a field changes. A field with `gone` is grass.
 - `riverfold_map FILE.ppm seed=5 width=8 terrain=3` draws a map as a picture.
@@ -180,7 +181,11 @@ A road can be one-way (`Road::one_way`, set with `SetRoadDirection`). Vehicles o
 
 `town_commands.cpp` has the names of towns, single houses, growing and removing whole towns in Creative mode, one-way roads and planting trees. What towns and companies may do follows `GameSettings`: the growth speed, the mood of councils, streets and level crossings by towns, founding towns, placing houses, and what companies can ask of a council. The defaults are those of OpenTTD.
 
-Planted trees are in `World::planted`. Their numbers follow those of the trees of the land in the same block, so `ForTreesIn()` and `GroundView::TreesIn()` give both. They are fully grown after six months.
+Planted trees are in `World::planted`. Their numbers follow those of the trees of the land in the same block, so `ForTreesIn()` and `GroundView::TreesIn()` give both. They are fully grown after six months. Each month, planted trees may die or get young ones beside them, and felled trees of the land come back where others stand close by. The woods of the land itself do not change, because in OpenTTD as many trees come as go there.
+
+A town with road works closes streets for a while (`World::RoadWorks()`). OpenTTD does this for each tile. Here it is a whole street between two junctions, and only while nobody is on it, so vehicles find another way before they get there.
+
+A stop can be a platform of a station (`Facility::main`), also of a railway station. `Has()` tells which parts a station has, `Handles()` what cargo it takes, `Fits()` who can use one stop, and `PlatformsFor()` gives the platforms for a vehicle.
 
 ## Disasters, land and signs
 

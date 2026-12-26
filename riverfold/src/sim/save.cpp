@@ -606,7 +606,7 @@ struct SaveAccess {
 				io(p.age);
 				if constexpr (std::is_same_v<Tio, Reader>) {
 					const Vec2 at = p.tree.pos;
-					if (id / 256 >= w.locks.size() || !(at.x >= 0 && at.z >= 0 && at.x <= w.terrain.SizeX() && at.z <= w.terrain.SizeZ()) || !(p.tree.size > 0 && p.tree.size < 2) || p.tree.kind >= TREE_KINDS || p.age > PlantedTree::GROWN || id % 256 < w.terrain.GetBlock(id / 256)->trees.size()) return io.Fail();
+					if (id / 256 >= w.locks.size() || !(at.x >= 0 && at.z >= 0 && at.x <= w.terrain.SizeX() && at.z <= w.terrain.SizeZ()) || !(p.tree.size > 0 && p.tree.size < 2) || p.tree.kind >= LAND_TREE_KINDS || p.age > PlantedTree::GROWN || id % 256 < w.terrain.GetBlock(id / 256)->trees.size()) return io.Fail();
 					w.planted.emplace(id, p);
 				}
 			}
@@ -752,6 +752,11 @@ struct SaveAccess {
 			RoadShape shape{road.shape->points, road.shape->spans, {}};
 			RoadState(io, r, shape);
 		}
+		io.Count(w.road_works.size());
+		for (auto &[id, until] : w.road_works) {
+			io(id);
+			io(until);
+		}
 		io.Count(w.towns.size());
 		for (auto &[id, town] : w.towns) {
 			io(id);
@@ -795,6 +800,14 @@ struct SaveAccess {
 				if (!(p.x >= 10 && p.z >= 10 && p.x <= w.terrain.SizeX() - 10 && p.z <= w.terrain.SizeZ() - 10)) return false;
 			}
 			w.AddRoad(id, r);
+		}
+		for (uint32_t n = io.version == 23 || io.version >= 25 ? io.Count(0) : 0; n > 0; n--) {
+			RoadID id;
+			uint64_t until;
+			io(id);
+			io(until);
+			if (io.Failed() || w.roads.Get(id) == nullptr) return false;
+			w.road_works.emplace(id, until);
 		}
 		for (uint32_t n = io.Count(0); n > 0; n--) {
 			TownID id;
@@ -1074,7 +1087,7 @@ std::unique_ptr<World> UnpackWorld(const std::vector<uint8_t> &data, std::string
 		return nullptr;
 	}
 	const bool new_map = land_version >= MapPlan::OLDEST_VERSION && land_version <= MapPlan::VERSION;
-	MapSettings settings;
+	MapSettings settings = MapSettings::ForOlderMap(land_version);
 	if (new_map) {
 		MapSettings::ForEach(settings, land_version, [&seed_reader](auto &value) { seed_reader(value); });
 		const size_t points = static_cast<size_t>(size_of_map.width * MapSettings::PICTURE_POINTS + 1) * static_cast<size_t>(size_of_map.height * MapSettings::PICTURE_POINTS + 1);

@@ -774,12 +774,16 @@ std::vector<Tree> MapPlan::TreesIn(int bx, int bz) const
 		const double wood = this->Wood(p);
 		double density = wood > 0.25 ? Smooth(0.2, 0.5, wood) * 0.9 : lone;
 		if (water < 40 && this->settings.trees != TreeAmount::None) density = std::max(density, 0.07);
+		const Lake *wetland = this->WetlandAt(p);
+		if (wetland != nullptr) density = wetland->kind == LakeKind::WoodedWetland && this->settings.trees != TreeAmount::None ? 0.4 : 0;
 		if (chance > density) continue;
 		const Ground here = this->At(p);
 		if (here.IsWet() || here.height < WATER + 0.7) continue;
 		if (this->FieldAt(p) != nullptr || this->IsClaimed(p, 2)) continue;
 		uint8_t kind = static_cast<uint8_t>(pick < 0.86 ? 1 : 2);
-		if (water < 40 && wood <= 0.25) {
+		if (wetland != nullptr) {
+			if (pick < 0.6) kind = 0;
+		} else if (water < 40 && wood <= 0.25) {
 			if (this->At(p + Vec2{14, 0}).IsWet() || this->At(p - Vec2{14, 0}).IsWet() || this->At(p + Vec2{0, 14}).IsWet() || this->At(p - Vec2{0, 14}).IsWet()) kind = 0;
 			else if (chance > lone) continue;
 		} else {
@@ -805,6 +809,7 @@ GroundCover MapPlan::CoverAt(Vec2 p) const
 	const size_t node = this->NodeNear(p);
 	if (here.height < WATER + 1.2 && this->ToWater(p) < 34) return GroundCover::Shore;
 	if (this->FieldAt(p) != nullptr) return GroundCover::Field;
+	if (this->WetlandAt(p) != nullptr) return GroundCover::Rough;
 	if (this->IsClaimed(p, 0)) return GroundCover::Grass;
 	/* About 3.5% rocks and 5% rough land, as from GenerateClearTile(). Rocks are more often on steep land. */
 	const double rocks = GradientNoise(p * (1 / 55.0), this->seed + 81) + 0.4 * GradientNoise(p * (1 / 19.0), this->seed + 82);

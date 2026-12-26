@@ -62,7 +62,7 @@ int main(int argc, char **argv)
 	MapSettings s;
 	auto choose = [&](const char *name, auto &setting) { setting = static_cast<std::remove_reference_t<decltype(setting)>>(static_cast<int>(value(name, static_cast<double>(setting)))); };
 	choose("terrain", s.terrain); choose("climate", s.climate); choose("snow", s.snow_percent); choose("desert", s.desert_percent); choose("highest", s.highest_level); choose("roughness", s.roughness); choose("shape", s.shape); choose("variety", s.variety);
-	choose("sea", s.sea); choose("sides", s.sea_sides); choose("rivers", s.rivers); choose("towns", s.towns);
+	choose("sea", s.sea); choose("sides", s.sea_sides); choose("rivers", s.rivers); choose("length", s.river_length); choose("bends", s.river_bends); choose("wetlands", s.wetlands); choose("towns", s.towns);
 	choose("industries", s.industries); choose("trees", s.trees); choose("names", s.town_names);
 	const MapSize size{static_cast<int>(value("width", 8)), static_cast<int>(value("height", value("width", 8)))};
 	if (!s.IsValid() || !IsValid(size)) {

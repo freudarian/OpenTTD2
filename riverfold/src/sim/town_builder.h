@@ -69,6 +69,7 @@ private:
 	bool GrowAt(RoadNodeID node, double ahead);
 	bool Extend(RoadNodeID node, double ahead);
 	Outcome TryStreet(const RoadEnd &start, Vec3 from, double heading, bool may_turn);
+	Outcome TryTunnel(const RoadEnd &start, Vec3 from, double heading);
 	Outcome TryBridge(const RoadEnd &start, Vec3 from, double heading, double water);
 	bool HasRoom(const RoadEnd &start, Vec3 from, Vec2 p, double along, RoadID target) const;
 	bool BuildStreet(const RoadDraft &draft);

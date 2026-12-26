@@ -32,7 +32,7 @@ constexpr uint32_t PLATFORMS_SAVE_VERSION = 19;
 /** The same for fields that change. */
 constexpr uint32_t FIELDS_SAVE_VERSION = 24;
 /** The same for the looks and service times of a company. */
-constexpr uint32_t FLEET_SAVE_VERSION = 25;
+constexpr uint32_t FLEET_SAVE_VERSION = 26;
 
 /** Is this the class that reads a save? Only that one can fail. */
 template <typename Tio>
@@ -510,7 +510,7 @@ struct MechanicsAccess {
 		for (const auto &[id, f] : w.facilities) {
 			if (f.main == INVALID_ID) continue;
 			const auto first = w.facilities.find(f.main);
-			if (first == w.facilities.end() || f.kind != FacilityKind::Station || !first->second.IsStation() || first->second.owner != f.owner) return false;
+			if (first == w.facilities.end() || !f.TakesCargo() || !first->second.IsStation() || first->second.owner != f.owner) return false;
 		}
 		return std::all_of(w.companies.begin(), w.companies.end(), [](const Company &c) { return c.second_colour < 16; });
 	}

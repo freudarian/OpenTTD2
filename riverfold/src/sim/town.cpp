@@ -170,7 +170,7 @@ std::vector<FacilityID> World::StationsOf(const Town &town) const
 {
 	std::vector<FacilityID> stations;
 	for (const auto &[id, f] : this->facilities) {
-		if (f.IsStation() && f.IsWithin(town.centre, town.Radius())) stations.push_back(id);
+		if (f.IsStation() && f.IsWithin(town.centre, 0, town.Radius())) stations.push_back(id);
 	}
 	return stations;
 }
@@ -435,6 +435,9 @@ CommandResult World::Run(const BuildRoad &command, CompanyID company)
 	RoadPlan plan = PlanRoad(*this, command.draft, company);
 	if (!plan.CanBuild()) return {plan.issues.empty() ? "This road cannot be built." : plan.issues.front().message};
 	Edit edit = this->PrepareRoad(plan, company, INVALID_ID);
+	for (const auto &[id, road] : edit.removed_roads) {
+		if (this->HasRoadWorks(id)) return {"There are road works where this road would begin or end. Wait until they are done."};
+	}
 	edit.company = company;
 	edit.cost = this->mode == GameMode::Creative ? 0 : plan.total;
 	const Money cost = edit.cost;
@@ -448,6 +451,7 @@ CommandResult World::Run(const DemolishRoad &command, CompanyID company)
 	const Road *road = this->roads.Get(command.road);
 	if (road == nullptr) return {"There is no road here."};
 	if (road->owner != 0 && road->owner != company) return {"This road belongs to another company."};
+	if (this->HasRoadWorks(command.road)) return {"There are road works here. Wait until they are done."};
 
 	Edit edit;
 	edit.company = company;
@@ -948,6 +952,7 @@ void World::TickTowns()
 		if (grown) this->revision++;
 	}
 
+	this->TickRoadWorks();
 	if (this->tick % scale::MONTH != 0) return;
 	this->GrowTrees();
 	for (const auto &[id, road] : this->roads.Roads()) {

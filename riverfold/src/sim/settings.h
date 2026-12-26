@@ -75,6 +75,7 @@ struct GameSettings {
 	bool exclusive_rights = true;
 	bool pay_for_buildings = true;
 	bool pay_for_road_works = true;
+	bool trees_spread = true;     ///< Do planted woods grow, and do felled trees come back?
 	bool drive_left = false;      ///< It can only change while there are no buses or trucks.
 	PriceLevel construction_costs = PriceLevel::Medium; ///< Of everything that is built, bought and demolished.
 	PriceLevel running_costs = PriceLevel::Medium;      ///< Of vehicles and networks.
@@ -98,7 +99,7 @@ enum class SettingID : uint8_t {
 	Breakdowns, NeverExpire, Disasters, EndYear, CostlyNetworks, InfiniteMoney,
 	TownGrowth, Councils, TownStreets, TownCrossings, CrossCompetitors, FoundTowns, PlaceHouses, Bribes, ExclusiveRights, PayForBuildings, PayForRoadWorks, DriveLeft,
 	ConstructionCosts, RunningCosts, TownCargo, IndustryCargo, CargoAging, FeederShare, MaxTrains, MaxRoadVehicles, ServiceWithoutBreakdowns, ImprovedLoading, StationSpread, FreightWeight,
-	SeveralIndustries, OnlyRawIndustries, End
+	SeveralIndustries, OnlyRawIndustries, TreesSpread, End
 };
 
 /** Set a value. @return False if it is out of range. */

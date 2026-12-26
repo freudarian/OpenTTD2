@@ -295,7 +295,7 @@ TownBuilder::Outcome TownBuilder::TryStreet(const RoadEnd &start, Vec3 from, dou
 	} else {
 		const double wanted = ground.HeightAt(end) + rules::ROAD_DEPTH;
 		end_height = std::clamp(wanted, from.y - 0.09 * length, from.y + 0.09 * length);
-		if (std::abs(end_height - wanted) > (this->Chance(1, 6) ? 5 : 2.5)) return Outcome::Failed;
+		if (std::abs(end_height - wanted) > (this->Chance(1, 6) ? 5 : 2.5)) return wanted > end_height ? this->TryTunnel(start, from, heading) : Outcome::Failed;
 	}
 	if (std::abs(bend) > 0.02 && length > corner + 14) {
 		const Vec2 middle = point(corner);
@@ -303,6 +303,36 @@ TownBuilder::Outcome TownBuilder::TryStreet(const RoadEnd &start, Vec3 from, dou
 		draft.points.push_back({middle, std::clamp(ground.HeightAt(middle) + rules::ROAD_DEPTH, even - 0.015 * length, even + 0.015 * length)});
 	}
 	draft.points.push_back({end, end_height});
+	return this->BuildStreet(draft) ? Outcome::Built : target.road == INVALID_ID ? this->TryTunnel(start, from, heading) : Outcome::Failed;
+}
+
+/** Go through a hill that a street cannot climb. Adapted from GrowTownWithTunnel() in OpenTTD's src/town_cmd.cpp. */
+TownBuilder::Outcome TownBuilder::TryTunnel(const RoadEnd &start, Vec3 from, double heading)
+{
+	constexpr double STEEP = 0.11, DEEP = 12;
+	const Terrain &ground = this->world.Ground();
+	const Vec2 origin = from.Flat(), dir = FromHeading(heading);
+	/* A tunnel is a last resort for a big hill, so the land has to go up for four tiles. */
+	for (int i = 1; i <= 4; i++) {
+		const Vec2 p = origin + dir * (i * STEP);
+		if (!ground.Contains(p) || ground.HeightAt(p) - ground.HeightAt(p - dir * STEP) < STEEP * STEP) return Outcome::Failed;
+	}
+	const double longest = (this->town.population / 1000 + 7) * STEP;
+	double far = 0, top = 0;
+	for (double d = 4 * STEP; d <= longest && far == 0; d += 4) {
+		const Vec2 p = origin + dir * d;
+		if (!ground.Contains(p + dir * 80) || this->world.IsRiver(p)) return Outcome::Failed;
+		const double above = ground.HeightAt(p) - from.y;
+		top = std::max(top, above);
+		if (above < 3) far = d;
+	}
+	if (far == 0 || top < DEEP) return Outcome::Failed;
+	const Vec2 end = origin + dir * (far + 24);
+	const double land = ground.HeightAt(end) + rules::ROAD_DEPTH;
+	if (this->world.IsRiver(end) || std::abs(land - from.y) > 5) return Outcome::Failed;
+	RoadDraft draft;
+	draft.start = start;
+	draft.points = {{origin, from.y}, {end, land}};
 	return this->BuildStreet(draft) ? Outcome::Built : Outcome::Failed;
 }
 

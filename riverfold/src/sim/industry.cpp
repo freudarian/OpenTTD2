@@ -99,7 +99,7 @@ Industry MakeIndustry(IndustryKind kind, uint32_t building)
 bool Serves(const World &world, const Facility &station, const Industry &industry)
 {
 	constexpr double LARGEST = 100; // From the middle of a site to its furthest building.
-	if (!station.IsStation() || industry.closed || !station.IsWithin(industry.pos, station.Catchment() + LARGEST)) return false;
+	if (!station.IsStation() || industry.closed || !station.IsWithin(industry.pos, station.Catchment(), LARGEST)) return false;
 	return std::any_of(industry.buildings.begin(), industry.buildings.end(), [&](uint32_t b) { return station.IsWithin(world.Buildings()[b].pos, station.Catchment()); });
 }
 

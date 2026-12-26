@@ -499,7 +499,7 @@ bool World::Blocked(const Edit &edit, bool forward) const
 		}
 	}
 	for (const auto &[id, f] : forward ? edit.removed_facilities : edit.added_facilities) {
-		if (f.IsOnRoad() ? std::any_of(this->road_vehicles.begin(), this->road_vehicles.end(), [facility = id](const auto &v) { return v.second.depot == facility || v.second.at_station == facility; }) : this->TrainAt(id) != INVALID_ID) return true;
+		if (f.IsOnRoad() ? std::any_of(this->road_vehicles.begin(), this->road_vehicles.end(), [&facility = f, id = id](const auto &v) { return v.second.depot == id || (facility.TakesCargo() && v.second.at_station == (facility.main == INVALID_ID ? id : facility.main) && v.second.lane.road == facility.road); }) : this->TrainAt(id) != INVALID_ID) return true;
 	}
 	return !this->RoadInUse(forward ? edit.removed_roads : edit.added_roads, forward ? edit.added_roads : edit.removed_roads).empty();
 }

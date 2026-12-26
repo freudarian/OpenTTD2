@@ -34,9 +34,17 @@ struct River {
 	std::vector<RiverPoint> points;
 };
 
+/** What a lake looks like. */
+enum class LakeKind : uint8_t {
+	Open,      ///< Only water.
+	Wetland,   ///< Pools between rough land.
+	WoodedWetland, ///< The same, with trees.
+};
+
 /** Lake with a flat surface. */
 struct Lake {
 	double level = 0;
+	LakeKind kind = LakeKind::Open;
 	Vec2 low, high; ///< Corners of a box around it.
 };
 
@@ -81,7 +89,7 @@ bool IsIn(const Field &f, Vec2 p);
 class MapPlan {
 public:
 	/** Goes up when the same settings give a different map. Numbers below 1000 belong to the River Bend. */
-	static constexpr uint32_t VERSION = 1004;
+	static constexpr uint32_t VERSION = 1005;
 	/** Since this version, maps with the older settings are still the same. */
 	static constexpr uint32_t OLDEST_VERSION = 1001;
 	static constexpr double CELL = 32;          ///< Metres between two points of the plan.
@@ -110,6 +118,8 @@ public:
 
 	const std::vector<River> &Rivers() const { return this->rivers; }
 	const std::vector<Lake> &Lakes() const { return this->lakes; }
+	/** The wetland at a place, or nullptr. */
+	const Lake *WetlandAt(Vec2 p) const;
 	const std::vector<TownSite> &Towns() const { return this->towns; }
 	const std::vector<IndustrySite> &Industries() const { return this->industries; }
 	const std::vector<Field> &Fields() const { return this->fields; }

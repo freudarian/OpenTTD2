@@ -293,6 +293,9 @@ public:
 	TrainID TrainHolding(const std::vector<TrackHold> &track, TrainID except = INVALID_ID) const;
 	bool CanReach(TrainID train, FacilityID facility) const { return this->WayTo(train, facility).has_value(); }
 	/** Metres to a station or depot, with the extra costs for what is on the way. */
+	std::vector<FacilityID> PlatformsFor(FacilityID station, const Carrier &carrier) const; ///< The platforms or stops that a vehicle can use.
+	bool HasRoadWorks(RoadID road) const { return this->road_works.contains(road); } ///< Then nobody can drive there.
+	const std::map<RoadID, uint64_t> &RoadWorks() const { return this->road_works; } ///< Closed roads, and until when.
 	std::vector<FacilityID> PlatformsOf(FacilityID station) const; ///< The first platform and the others. A depot has only one.
 	/** Can the train reach any of these places without turning, from where it may go now? */
 	bool CanGoOn(TrainID id, const Train &train, const std::vector<FacilityID> &places) const;
@@ -502,6 +505,7 @@ private:
 	std::map<SignalID, Signal> signals;
 	Network network; ///< Follows from the tracks and signals, so it is not saved.
 	RoadNetwork roads;
+	std::map<RoadID, uint64_t> road_works;
 	std::map<TrainID, RoadVehicle> road_vehicles; ///< Their numbers are different from those of the trains.
 	std::map<TownID, Town> towns;
 	std::map<HouseID, House> houses;
@@ -741,6 +745,10 @@ private:
 	CommandResult Run(const SetManagerFace &command, CompanyID company);
 	CommandResult Run(const SetPaint &command, CompanyID company);
 	void GrowTrees();
+	void RegrowTrees();
+	void SpreadTrees();
+	bool AddTree(Vec2 pos, uint8_t kind);
+	void TickRoadWorks();
 	void TouchBlock(uint32_t block);
 	CommandResult Run(const UndoEdit &command, CompanyID company);
 	CommandResult Run(const RedoEdit &command, CompanyID company);

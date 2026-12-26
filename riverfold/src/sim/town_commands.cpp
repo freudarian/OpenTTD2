@@ -12,7 +12,7 @@
 #include "world.h"
 
 #include <algorithm>
-#include <set>
+#include <map>
 
 namespace rf {
 
@@ -119,6 +119,7 @@ CommandResult World::Run(const SetRoadDirection &command, CompanyID company)
 	const Road *road = this->roads.Get(command.road);
 	if (road == nullptr) return {"There is no road here."};
 	if (road->town != INVALID_ID) return {"This street belongs to a town."};
+	if (this->HasRoadWorks(command.road)) return {"There are road works here. Wait until they are done."};
 	if (road->owner != 0 && road->owner != company) return {"This road belongs to another company."};
 	if (command.one_way < -1 || command.one_way > 1) return {"This direction is not possible."};
 	Edit edit;
@@ -151,13 +152,41 @@ static bool SuitsTree(const Land &land, Climate climate, uint8_t kind, Vec2 pos)
 	}
 }
 
+/** Plant a small tree. @return False when the block has no number left for it. */
+bool World::AddTree(Vec2 pos, uint8_t kind)
+{
+	constexpr double BLOCK = Terrain::CHUNK_CELLS * Terrain::SPACING;
+	const uint32_t block = static_cast<uint32_t>(static_cast<int>(pos.z / BLOCK) * this->terrain.BlocksX() + static_cast<int>(pos.x / BLOCK));
+	TreeID id = block * 256 + static_cast<uint32_t>(this->terrain.GetBlock(block)->trees.size());
+	for (; id / 256 == block && this->planted.contains(id); id++) {
+		if (this->felled.erase(id) == 0) continue;
+		this->planted.erase(id);
+		break;
+	}
+	if (id / 256 != block) return false;
+	PlantedTree tree;
+	tree.tree = {pos, static_cast<float>(0.75 + this->RandomBelow(56) * 0.01), kind};
+	this->planted.emplace(id, tree);
+	this->TouchBlock(block);
+	return true;
+}
+
+/** Is there room for the trunk of a tree? */
+static bool IsFreeForTree(const World &world, Vec2 pos)
+{
+	const Terrain &ground = world.Ground();
+	if (!(pos.x > 2 && pos.z > 2 && pos.x < ground.SizeX() - 2 && pos.z < ground.SizeZ() - 2)) return false;
+	const uint32_t index = ground.Index(static_cast<int>(std::lround(pos.x / Terrain::SPACING)), static_cast<int>(std::lround(pos.z / Terrain::SPACING)));
+	return !world.IsLocked(index) && !world.IsRiver(index) && world.FieldAt(pos) == nullptr && ground.HeightAt(pos) >= world.WaterHeight(pos) + 0.3;
+}
+
 /** Adapted from CmdPlantTree() in OpenTTD's src/tree_cmd.cpp. */
 CommandResult World::Run(const PlantTrees &command, CompanyID company)
 {
 	constexpr double TILE = scale::METRES_PER_TILE;
 	constexpr size_t MOST = 4;
 	const Climate climate = this->land->Settings() != nullptr ? this->land->Settings()->climate : Climate::Temperate;
-	if (command.kind != 255 && command.kind >= TREE_KINDS) return {"This kind of tree is not possible."};
+	if (command.kind != 255 && command.kind >= LAND_TREE_KINDS) return {"This kind of tree is not possible."};
 	const double sides[] = {command.from.x, command.from.z, command.to.x, command.to.z};
 	if (std::any_of(std::begin(sides), std::end(sides), [&](double v) { return !(v >= 0 && v <= std::max(this->terrain.SizeX(), this->terrain.SizeZ())); })) return {"This is outside the map."};
 	const int x0 = static_cast<int>(std::min(command.from.x, command.to.x) / TILE), x1 = static_cast<int>(std::max(command.from.x, command.to.x) / TILE);
@@ -171,15 +200,12 @@ CommandResult World::Run(const PlantTrees &command, CompanyID company)
 	Money cost = 0;
 	int count = 0;
 	bool too_expensive = false, wrong_kind = false;
-	std::set<uint32_t> blocks;
 	for (int z = z0; z <= z1 && !too_expensive; z++) {
 		for (int x = x0; x <= x1; x++) {
 			const Vec2 low{x * TILE, z * TILE};
 			const Vec2 pos = low + Vec2{1 + this->RandomBelow(1000) * 0.001 * (TILE - 2), 1 + this->RandomBelow(1000) * 0.001 * (TILE - 2)};
-			if (pos.x >= this->terrain.SizeX() || pos.z >= this->terrain.SizeZ()) continue;
-			const int sx = static_cast<int>(std::lround(pos.x / Terrain::SPACING)), sz = static_cast<int>(std::lround(pos.z / Terrain::SPACING));
-			const uint32_t index = this->terrain.Index(sx, sz), block = static_cast<uint32_t>(static_cast<int>(pos.z / (Terrain::CHUNK_CELLS * Terrain::SPACING)) * this->terrain.BlocksX() + static_cast<int>(pos.x / (Terrain::CHUNK_CELLS * Terrain::SPACING)));
-			if (block >= this->locks.size() || this->IsLocked(index) || this->IsRiver(index) || this->terrain.HeightAt(pos) < this->WaterHeight(pos) + 0.3) continue;
+			if (!IsFreeForTree(*this, pos)) continue;
+			const uint32_t block = static_cast<uint32_t>(static_cast<int>(pos.z / (Terrain::CHUNK_CELLS * Terrain::SPACING)) * this->terrain.BlocksX() + static_cast<int>(pos.x / (Terrain::CHUNK_CELLS * Terrain::SPACING)));
 			const CompanyID owner = this->LandOwnerNear(pos, 0, company);
 			if (owner != 0 && owner != company) continue;
 
@@ -206,19 +232,7 @@ CommandResult World::Run(const PlantTrees &command, CompanyID company)
 				break;
 			}
 
-			TreeID id = block * 256 + static_cast<uint32_t>(this->terrain.GetBlock(block)->trees.size());
-			for (; id / 256 == block; id++) {
-				if (!this->planted.contains(id)) break;
-				if (this->felled.erase(id) != 0) {
-					this->planted.erase(id);
-					break;
-				}
-			}
-			if (id / 256 != block) continue;
-			PlantedTree tree;
-			tree.tree = {pos, static_cast<float>(0.75 + this->RandomBelow(56) * 0.01), kind};
-			this->planted.emplace(id, tree);
-			blocks.insert(block);
+			if (!this->AddTree(pos, kind)) continue;
 			cost += price;
 			count++;
 			if (here.empty() && this->mode != GameMode::Creative) {
@@ -230,15 +244,18 @@ CommandResult World::Run(const PlantTrees &command, CompanyID company)
 		}
 	}
 	if (count == 0) return {too_expensive ? "There is not enough money for this." : wrong_kind ? "This kind of tree does not grow here." : "There is no room for trees here."};
-	for (uint32_t block : blocks) this->TouchBlock(block);
 	this->Book(company, LedgerKind::Construction, -cost);
 	this->revision++;
 	return {{}, cost};
 }
 
-/** Each month, young trees are a bit bigger. */
+/** Each month, young trees are a bit bigger, and woods grow. */
 void World::GrowTrees()
 {
+	if (this->settings.trees_spread) {
+		this->SpreadTrees();
+		this->RegrowTrees();
+	}
 	uint32_t last = UINT32_MAX;
 	for (auto &[id, p] : this->planted) {
 		if (p.age >= PlantedTree::GROWN) continue;
@@ -246,6 +263,120 @@ void World::GrowTrees()
 		if (id / 256 != last) this->TouchBlock(last = id / 256);
 	}
 	if (last != UINT32_MAX) this->revision++;
+}
+
+/**
+ * Felled trees come back where others still stand close by and the ground is free. In OpenTTD, a tile next to a wood gets
+ * new trees after a year and a half or so.
+ */
+void World::RegrowTrees()
+{
+	constexpr uint32_t MONTHS = 18;
+	constexpr double CLOSE = 24;
+	std::vector<TreeID> back;
+	for (TreeID id : this->felled) {
+		if (this->planted.contains(id) || this->RandomBelow(MONTHS) != 0) continue;
+		const Vec2 pos = this->PlaceOfTree(id);
+		if (!IsFreeForTree(*this, pos) || this->LandOwnerNear(pos, 0, 0) != 0) continue;
+		bool close = false;
+		this->ForTreesIn(id / 256, [&](TreeID, const Tree &t) { close |= Distance(t.pos, pos) < CLOSE; });
+		if (close) back.push_back(id);
+	}
+	for (TreeID id : back) {
+		this->felled.erase(id);
+		this->TouchBlock(id / 256);
+	}
+	if (!back.empty()) this->revision++;
+}
+
+/**
+ * Planted trees die, and get young ones beside them. Adapted from TileLoop_Trees() in OpenTTD's src/tree_cmd.cpp.
+ * The woods of the land itself stay as they are: there, as many trees come as go.
+ */
+void World::SpreadTrees()
+{
+	constexpr double TILE = scale::METRES_PER_TILE;
+	constexpr uint32_t MONTHS = 15; // Eight times the time between two visits of a tile.
+	std::map<std::pair<int, int>, std::vector<TreeID>> squares;
+	for (const auto &[id, p] : this->planted) {
+		if (this->IsStanding(id)) squares[{static_cast<int>(p.tree.pos.x / TILE), static_cast<int>(p.tree.pos.z / TILE)}].push_back(id);
+	}
+	bool changed = false;
+	auto seed = [&](int x, int z, uint8_t kind) {
+		const Vec2 low{x * TILE, z * TILE};
+		const Vec2 pos = low + Vec2{1 + this->RandomBelow(1000) * 0.001 * (TILE - 2), 1 + this->RandomBelow(1000) * 0.001 * (TILE - 2)};
+		if (!IsFreeForTree(*this, pos) || this->LandOwnerNear(pos, 0, 0) != 0) return;
+		if (const MapSettings *s = this->land->Settings(); !SuitsTree(*this->land, s != nullptr ? s->climate : Climate::Temperate, kind, pos)) return;
+		int count = 0;
+		constexpr double BLOCK = Terrain::CHUNK_CELLS * Terrain::SPACING;
+		this->ForTreesIn(static_cast<uint32_t>(static_cast<int>(pos.z / BLOCK) * this->terrain.BlocksX() + static_cast<int>(pos.x / BLOCK)), [&](TreeID, const Tree &t) {
+			count += t.pos.x >= low.x && t.pos.z >= low.z && t.pos.x < low.x + TILE && t.pos.z < low.z + TILE;
+		});
+		if (count < 4) changed |= this->AddTree(pos, kind);
+	};
+	for (const auto &[square, trees] : squares) {
+		const PlantedTree &oldest = this->planted.at(trees[0]);
+		if (oldest.age < PlantedTree::GROWN) continue;
+		const uint8_t kind = oldest.tree.kind;
+		const auto [x, z] = square;
+		switch (this->RandomBelow(MONTHS)) {
+			case 0:
+				/* The last one of a square makes room for a young one. */
+				this->felled.insert(trees[0]);
+				if (trees.size() == 1) seed(x, z, kind);
+				this->TouchBlock(trees[0] / 256);
+				changed = true;
+				break;
+
+			case 1:
+				if (trees.size() < 4) {
+					seed(x, z, kind);
+					break;
+				}
+				[[fallthrough]];
+
+			case 2: {
+				static constexpr int SIDES[8][2] = {{1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}, {0, -1}, {1, -1}};
+				const auto &side = SIDES[this->RandomBelow(8)];
+				if (x + side[0] >= 0 && z + side[1] >= 0) seed(x + side[0], z + side[1], kind);
+				break;
+			}
+
+			default: break;
+		}
+	}
+	if (changed) this->revision++;
+}
+
+/**
+ * A town that somebody pays for road works closes a street here and there. Adapted from TileLoop_Road() in OpenTTD's
+ * src/road_cmd.cpp, where that is a tile and not a street between two junctions.
+ */
+void World::TickRoadWorks()
+{
+	constexpr double PLACE = 14; // Room for the works.
+	if (this->tick % rules::HOUSE_TICKS != 0) return;
+	const size_t before = this->road_works.size();
+	std::erase_if(this->road_works, [this](const auto &w) { return w.second <= this->tick; });
+	bool changed = this->road_works.size() != before;
+	for (const auto &[town_id, town] : this->towns) {
+		if (town.road_work_months == 0) continue;
+		const double reach = std::max(town.Radius(), 8.0 * scale::METRES_PER_TILE);
+		for (RoadID id : this->roads.Near(town.centre - Vec2{reach, reach}, town.centre + Vec2{reach, reach})) {
+			const Road &road = *this->roads.Get(id);
+			const Vec2 middle = road.At(road.Length() / 2).pos.Flat();
+			const bool central = std::abs(middle.x - town.centre.x) + std::abs(middle.z - town.centre.z) < 8 * scale::METRES_PER_TILE;
+			if ((!central && town.ZoneAt(middle) == TownZone::Edge) || TownNear(*this, middle, 1e9) != town_id) continue;
+			if (this->RandomBelow(40) >= static_cast<uint32_t>(road.Length() / scale::METRES_PER_TILE) || road.Length() < PLACE) continue;
+			if (this->HasRoadWorks(id) || road.StructureAt(road.Length() / 2) != StructureType::Earth || std::abs(road.At(road.Length() / 2).grade) > 0.05) continue;
+			/* Nobody may be there, or be about to come. */
+			if (RoadFacilityAt(*this, id, 0, road.Length()) != INVALID_ID || !this->traffic.On({id, false}).empty() || !this->traffic.On({id, true}).empty()) continue;
+			if (std::any_of(this->road_vehicles.begin(), this->road_vehicles.end(), [id](const auto &v) { return std::any_of(v.second.path.begin(), v.second.path.end(), [id](RoadLane l) { return l.road == id; }); })) continue;
+			this->road_works.emplace(id, this->tick + rules::ROAD_WORKS_TICKS);
+			changed = true;
+		}
+	}
+	if (changed) this->revision++;
 }
 
 } // namespace rf
