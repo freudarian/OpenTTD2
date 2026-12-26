@@ -217,7 +217,7 @@ public:
 		this->ChooseStructures();
 		this->CheckBuildings();
 		this->CheckLand();
-		CheckTrackAgainstTowns(this->world, this->plan);
+		CheckTrackAgainstTowns(this->world, this->plan, this->company);
 		this->CheckFacilities();
 		this->PlanEarthworks();
 		this->FindTrees();

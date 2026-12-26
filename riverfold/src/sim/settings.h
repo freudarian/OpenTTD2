@@ -31,6 +31,15 @@ enum class RawIndustryFunding : uint8_t { No, Fund, Prospect, End };
 /** How often trains break down, like VehicleBreakdowns in OpenTTD. */
 enum class BreakdownLevel : uint8_t { None, Reduced, Normal, End };
 
+/** How much a council puts up with, like TownCouncilAttitude in OpenTTD. */
+enum class CouncilMood : uint8_t { Lenient, Tolerant, Hostile, Permissive, End };
+
+/** Can companies found towns? */
+enum class TownFounding : uint8_t { No, Yes, AnyLayout, End };
+
+/** Can companies place houses? */
+enum class HousePlacing : uint8_t { No, UnderConstruction, Finished, End };
+
 /** Everything here is saved with the game. Numbers can be changed with the command ChangeSetting. */
 struct GameSettings {
 	int32_t start_year = calendar::START_YEAR;
@@ -52,12 +61,25 @@ struct GameSettings {
 	int32_t end_year = 2051;    ///< The best company of all is named when this year begins, and the game goes on. 0: never.
 	bool costly_networks = false; ///< Tracks, roads and stations cost more to keep the more a company has.
 	bool infinite_money = false;
+	uint8_t town_growth = 2;      ///< 0: towns only grow when somebody pays, 1: slow, 2: normal, 3: fast, 4: very fast.
+	CouncilMood councils = CouncilMood::Lenient;
+	bool town_streets = true;     ///< Do towns build streets of their own?
+	bool town_crossings = true;   ///< May they cross tracks at the same height?
+	bool cross_competitors = true; ///< May companies build level crossings with each other's tracks and roads?
+	TownFounding found_towns = TownFounding::No; ///< By companies. In Creative mode it is always possible.
+	HousePlacing place_houses = HousePlacing::No; ///< The same for single houses.
+	bool bribes = true;
+	bool exclusive_rights = true;
+	bool pay_for_buildings = true;
+	bool pay_for_road_works = true;
+	bool drive_left = false;      ///< It can only change while there are no buses or trucks.
 };
 
 /** Settings that can be changed during the game. */
 enum class SettingID : uint8_t {
 	Economy, RawIndustries, NewIndustries, Recessions, Inflation, Bankruptcy, GiveMoney, Subsidies, SubsidyMultiplier, SubsidyYears, Interest, MaxLoan,
-	Breakdowns, NeverExpire, Disasters, EndYear, CostlyNetworks, InfiniteMoney, End
+	Breakdowns, NeverExpire, Disasters, EndYear, CostlyNetworks, InfiniteMoney,
+	TownGrowth, Councils, TownStreets, TownCrossings, CrossCompetitors, FoundTowns, PlaceHouses, Bribes, ExclusiveRights, PayForBuildings, PayForRoadWorks, DriveLeft, End
 };
 
 /** Set a value. @return False if it is out of range. */

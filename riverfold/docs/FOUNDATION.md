@@ -108,6 +108,7 @@ Players choose 2, 4, 8, 16 or 32 km for each side. The default is 8 km. OpenTTD 
 - Towns on the snow with more than 90 people only grow in a month after food arrived. Towns in the desert with more than 60 people need food and water (`World::NeedsFood` and `World::NeedsWater`). Water goes to a water tower.
 - A lumber mill (`IndustrySpec::cuts_trees`) makes wood from the trees around it, and closes some years after the last one. Only companies build it.
 - Gold banks, diamond banks and water towers need a house in a town, so `World::FoundTowns` opens them after the towns are built (`MapPlan::TownIndustries`).
+- A map can take its hills from a height picture, as in OpenTTD's scenario tools. `ReadHeightPicture` reads a PNG or BMP file, and `UsePicture` puts a copy that fits the map in `MapSettings::picture`. Black is sea and white is the highest land. `MapSettings::terrain` and `highest_level` choose how high that is. The picture is part of the saved game, so the file is not needed later. Rivers, towns and industries come as on every new map. To try one: `riverfold_map FILE.ppm width=8 picture=hills.png turns=1`.
 - `MapPlan::VERSION` must go up when the same settings give another map. The `generation` test has a fingerprint that fails then.
 
 ### River Bend
@@ -170,6 +171,14 @@ The icons in `src/app/icons.cpp` are new drawings, made by the game for the pixe
 - `World::CrossingStates` follows the trains. A crossing closes 10 seconds before a train arrives. A vehicle that stands on it is hit.
 - Houses take passengers, mail, goods and food. Food counts for the town of the station (`Facility::town`), and towns on the snow need it to grow.
 - Bus stops only take passengers, and truck stops everything else. Both sides of the road are served.
+
+A road can be one-way (`Road::one_way`, set with `SetRoadDirection`). Vehicles only turn around against that direction at a dead end. `DriveLeft` moves all traffic to the other side of the road, while there are no vehicles.
+
+## Town tools and settings
+
+`town_commands.cpp` has the names of towns, single houses, growing and removing whole towns in Creative mode, one-way roads and planting trees. What towns and companies may do follows `GameSettings`: the growth speed, the mood of councils, streets and level crossings by towns, founding towns, placing houses, and what companies can ask of a council. The defaults are those of OpenTTD.
+
+Planted trees are in `World::planted`. Their numbers follow those of the trees of the land in the same block, so `ForTreesIn()` and `GroundView::TreesIn()` give both. They are fully grown after six months.
 
 ## Disasters, land and signs
 

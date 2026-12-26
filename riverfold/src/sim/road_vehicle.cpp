@@ -122,8 +122,8 @@ public:
 	{
 		RoadPath result;
 		if (this->goals.empty()) return result;
-		this->Start(lane, at);
-		if (both_ways) this->Start(lane.Back(), this->roads.Get(lane.road)->Length() - at);
+		if (!both_ways || this->roads.Get(lane.road)->MayDrive(lane.reversed)) this->Start(lane, at);
+		if (both_ways && this->roads.Get(lane.road)->MayDrive(!lane.reversed)) this->Start(lane.Back(), this->roads.Get(lane.road)->Length() - at);
 
 		uint32_t closest = NOBODY;
 		double closest_distance = 1e18;
@@ -246,11 +246,16 @@ private:
 		const Road &road = *this->roads.Get(from.lane.road);
 		const RoadNodeID node = EndOf(road, from.lane);
 		const std::vector<RoadID> &arms = this->roads.GetNode(node)->roads;
+		/* At a dead end, a vehicle turns around on a one-way road too. */
+		const bool dead_end = std::none_of(arms.begin(), arms.end(), [&](RoadID id) {
+			const Road &next = *this->roads.Get(id);
+			return (next.start == node && next.MayDrive(false)) || (next.end == node && next.MayDrive(true));
+		});
 		for (RoadID id : arms) {
 			const Road &next = *this->roads.Get(id);
 			for (bool reversed : {false, true}) {
 				const RoadLane lane{id, reversed};
-				if (StartOf(next, lane) != node) continue;
+				if (StartOf(next, lane) != node || (!next.MayDrive(reversed) && !(dead_end && lane == from.lane.Back()))) continue;
 				double cost = from.cost;
 				if (lane == from.lane.Back()) {
 					if (arms.size() > 1) cost += TURN_BACK_PENALTY;
@@ -295,7 +300,7 @@ static Vec3 PointBehind(const World &world, const RoadVehicle &v, double back)
 	while (at < 0 && index > 0) at += road(--index).Length();
 	at = std::max(at, 0.0);
 
-	const double offset = rules::ROAD_LANE * (1 - 2 * v.side);
+	const double offset = rules::ROAD_LANE * (1 - 2 * v.side) * (world.Settings().drive_left ? -1 : 1);
 	auto beside = [&](size_t i, double s) {
 		const TrackPose pose = PoseOnLane(road(i), lanes[i], std::clamp(s, 0.0, road(i).Length()));
 		const Vec2 right = LeftOf(FromHeading(pose.heading)) * -offset;
@@ -332,7 +337,7 @@ RoadVehiclePose PoseOf(const World &world, const RoadVehicle &v)
 	const Facility &depot = world.Facilities().at(v.depot);
 	const Road &road = *world.Roads().Get(v.lane.road);
 	const TrackPose on_road = PoseOnLane(road, v.lane, std::clamp(v.at, 0.0, road.Length()));
-	const Vec2 along = FromHeading(on_road.heading), lane = on_road.pos.Flat() - LeftOf(along) * rules::ROAD_LANE;
+	const Vec2 along = FromHeading(on_road.heading), lane = on_road.pos.Flat() - LeftOf(along) * (world.Settings().drive_left ? -rules::ROAD_LANE : rules::ROAD_LANE);
 	const Vec2 to_shed = depot.pos - on_road.pos.Flat(), into = to_shed * (1 / std::max(Length(to_shed), 0.1));
 	const Vec2 a = lane - along * overhang, d = depot.pos + into * (spec.length / 2);
 	auto point = [&](double t) {
@@ -440,7 +445,7 @@ void World::TickCrossings()
 					for (TrainID vehicle : this->traffic.On(lane)) {
 						RoadVehicle &v = this->road_vehicles.at(vehicle);
 						const double front = FrontOnLane(*this, v, lane);
-						if (v.wreck_ticks == 0 && front > place - 1.5 && front - v.Spec().length < place + 1.5) this->WreckRoadVehicle(vehicle, v);
+						if (v.wreck_ticks == 0 && front > place - 1.5 && front - v.Spec().length < place + 1.5) this->WreckRoadVehicle(vehicle, v, NewsType::RoadVehicleHit);
 					}
 				}
 			}
@@ -448,7 +453,7 @@ void World::TickCrossings()
 	}
 }
 
-void World::WreckRoadVehicle(TrainID id, RoadVehicle &v)
+void World::WreckRoadVehicle(TrainID id, RoadVehicle &v, NewsType cause)
 {
 	/* The driver counts too. */
 	const uint32_t people = 1 + (v.IsBus() ? v.Amount() : 0);
@@ -460,11 +465,12 @@ void World::WreckRoadVehicle(TrainID id, RoadVehicle &v)
 	v.speed = 0;
 	v.status = TrainStatus::Wrecked;
 	v.at_station = INVALID_ID;
-	NewsItem item{this->tick, NewsType::RoadVehicleHit, v.owner, v.name};
+	NewsItem item{this->tick, cause, v.owner, v.name};
 	item.value = static_cast<int32_t>(people);
 	const Vec3 pos = PoseOf(*this, v).front;
 	item.link = {NewsLinkKind::Place, id, pos.Flat()};
 	this->AddNews(std::move(item));
+	if (cause == NewsType::RoadVehicleHit) this->ChangeStationRatings(pos.Flat(), v.owner, -160, 22);
 }
 
 /** Take a vehicle out of the game. */
@@ -693,6 +699,7 @@ bool World::TickDepotDoor(TrainID id, RoadVehicle &v, const std::vector<Facility
 	const double middle = (depot.from + depot.to) / 2;
 	const RoadPath path = FindRoadPath(*this, lane, middle, targets, true);
 	lane.reversed = path.reversed;
+	if (!road.MayDrive(lane.reversed)) lane.reversed = !lane.reversed;
 	const double at = lane.reversed ? road.Length() - middle : middle;
 	v.status = TrainStatus::InQueue;
 	for (TrainID other : this->traffic.On(lane)) {
@@ -1112,6 +1119,7 @@ CommandResult World::Run(const TurnRoadVehicle &command, CompanyID company)
 	if (it == this->road_vehicles.end() || it->second.owner != company) return {"There is no vehicle."};
 	RoadVehicle &v = it->second;
 	if (!v.running || v.wreck_ticks > 0 || v.depot != INVALID_ID || v.at_station != INVALID_ID) return {"It can only turn around while it drives."};
+	if (!this->roads.Get(v.lane.road)->MayDrive(!v.lane.reversed)) return {"This is a one-way road."};
 	v.turn_back = true;
 	return {};
 }

@@ -43,6 +43,7 @@ struct MechanicsAccess {
 	static void Destroy(World &w, Vec2 low, Vec2 high) { w.DestroyGround(low, high); }
 
 	static std::map<FacilityID, Facility> &Facilities(World &w) { return w.facilities; }
+	static std::map<uint32_t, Visitor> &Visitors(World &w) { return w.visitors; }
 
 	template <typename Tio, typename T>
 	static void Vector(Tio &io, T &pos)

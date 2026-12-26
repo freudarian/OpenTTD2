@@ -26,6 +26,8 @@ namespace rules {
 	constexpr uint32_t FIRST_YEAR = 1950;
 	constexpr Money TOWN_ACTION_PRICE = 1000000;   ///< For 256 parts, before the price level.
 	constexpr Money FOUND_TOWN_PRICE = 1000000;
+	constexpr Money TREE_PRICE = 240;        ///< Twice as much where trees stand already.
+	constexpr int TREES_AT_ONCE = 4096;      ///< Squares of 16 m.
 	constexpr Money HOUSE_REMOVAL_PRICE = 1600;
 	constexpr double TOWN_EDGE_DISTANCE = 12 * scale::METRES_PER_TILE;
 	constexpr double TOWN_DISTANCE = 20 * scale::METRES_PER_TILE; ///< East-west and north-south distance added up.
@@ -47,8 +49,10 @@ namespace rating {
 	constexpr int GROWTH_UP = 5;       ///< Each month, up to MEDIOCRE.
 	constexpr int STATION_UP = 12;     ///< Each month, for each station that is served.
 	constexpr int STATION_DOWN = -15;  ///< The same for a station without service.
-	constexpr int ROAD_DOWN_INNER = -50, ROAD_DOWN_EDGE = -18, ROAD_MINIMUM = -100, ROAD_NEEDED = 16;
-	constexpr int BRIDGE_DOWN = -250, BRIDGE_MINIMUM = 0, BRIDGE_NEEDED = 144;
+	constexpr int ROAD_DOWN_INNER = -50, ROAD_DOWN_EDGE = -18, ROAD_MINIMUM = -100;
+	constexpr int ROAD_NEEDED[] = {16, 64, 112, MINIMUM}; ///< One for each CouncilMood.
+	constexpr int BRIDGE_DOWN = -250, BRIDGE_MINIMUM = 0;
+	constexpr int BRIDGE_NEEDED[] = {144, 208, 400, MINIMUM};
 	constexpr int BRIBE_UP = 200, BRIBE_MAXIMUM = 800, BRIBE_DOWN_TO = -50;
 }
 
@@ -94,6 +98,7 @@ struct House {
 	uint8_t stage = 0;      ///< 0 to 2 while it is being built.
 	uint8_t progress = 0;   ///< Visits in this stage.
 	CompanyID owner = 0;    ///< Of a statue.
+	bool keep = false;      ///< The town never replaces it.
 	Vec2 pos;
 	double heading = 0;     ///< Along the street. The left side of this direction is the back of the building.
 	double height = 0;      ///< Of the ground floor.
@@ -186,6 +191,9 @@ TownID TownNear(const World &world, Vec2 pos, double reach = rules::TOWN_DISTANC
 bool IsServed(const World &world, uint32_t station);
 
 /** How much of a cargo the houses around a place accept, in eighths. A station accepts it from 8 on. */
+/** Town whose council refuses a new station at a place, or nullptr. Like CheckIfAuthorityAllowsNewStation() in OpenTTD. */
+const Town *CouncilAgainstStation(const World &world, Vec2 pos, CompanyID company);
+
 uint32_t AcceptanceAround(const World &world, Vec2 pos, double reach, CargoType cargo);
 uint32_t AcceptanceAround(const World &world, const Facility &station, CargoType cargo);
 
