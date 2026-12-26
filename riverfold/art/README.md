@@ -36,6 +36,13 @@ The look is the warm miniature one that Joris chose on 2026-12-26.
 - To save draw calls, call `m.Freeze(0)` first: then the pieces are part of the model. Do that at least for Far and for industries that stand still.
 - A smoke anchor on a chimney is where smoke starts later.
 
+### Building sites
+
+    art::Model m = art::BuildSite(world, i, art::Detail::Near); // While Industry::unfinished is not 0.
+
+- The walls grow with each period, so make the model again when `unfinished` changes: 12 times in all.
+- Use it for all buildings of the industry. The crane and the mixer are pieces that can move.
+
 ### Trees
 
     art::Model m = art::BuildTree(tree.kind, shape, art::Detail::Near, snow); // Once for each kind and shape, not for each tree.
