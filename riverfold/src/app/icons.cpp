@@ -243,6 +243,122 @@ std::vector<uint8_t> DrawIcon(Icon icon, int size)
 			c.Circle({16, 7.8}, 3.2, {120, 40, 34});
 			c.Circle({16, 15.2}, 3.6, GREEN);
 			break;
+		case Icon::BusStop:
+			c.Stroke({{27, 29}, {27, 5}}, 2, STEEL);
+			c.Box(21.5, 3, 31, 11, GOLD, 1.5);
+			c.Box(2, 11, 20, 25, BRICK, 2);
+			for (double x : {4.0, 9.3, 14.6}) c.Fill(x, 13.5, x + 3.8, 18, {190, 226, 238});
+			c.Fill(2.5, 20, 19.5, 21.4, WHITE);
+			for (double x : {6.0, 15.5}) {
+				c.Circle({x, 25.5}, 3.4, DARK);
+				c.Circle({x, 25.5}, 1.4, GREY);
+			}
+			break;
+		case Icon::TruckStop:
+			c.Box(1.5, 8, 18, 22.5, COPPER, 1);
+			c.Shape({{19, 12.5}, {25.5, 12.5}, {30, 17.5}, {30, 23.5}, {19, 23.5}}, GREEN);
+			c.Fill(21, 14, 24.8, 18, {190, 226, 238});
+			for (double x : {6.5, 13.0, 25.0}) {
+				c.Circle({x, 25}, 3.5, DARK);
+				c.Circle({x, 25}, 1.4, GREY);
+			}
+			break;
+		case Icon::RoadDepot:
+			c.Shape({{2, 13}, {16, 4}, {30, 13}, {30, 28}, {2, 28}}, BRICK);
+			c.Box(7, 14, 25, 28, DARK);
+			c.Box(10, 17, 22, 26, GOLD, 2);
+			c.Fill(11.5, 18.5, 20.5, 22, {190, 226, 238});
+			for (double x : {12.0, 20.0}) c.Circle({x, 26.4}, 2, GREY);
+			break;
+		case Icon::Settings:
+			for (int k = 0; k < 8; k++) c.Stroke({{16, 16}, {16 + 11.5 * std::cos(k * 0.7854), 16 + 11.5 * std::sin(k * 0.7854)}}, 4.6, STEEL);
+			c.Circle({16, 16}, 9.4, OUTLINE);
+			c.Circle({16, 16}, 8.6, STEEL);
+			c.Circle({16, 16}, 4.4, OUTLINE);
+			c.Circle({16, 16}, 3.4, DARK);
+			break;
+		case Icon::Vehicles:
+			c.Box(3, 5, 22, 13, GREEN);
+			c.Fill(5, 6.5, 9, 9.5, {190, 226, 238});
+			c.Fill(3, 10.4, 22, 11.6, GOLD);
+			c.Box(10, 17, 29, 25, BRICK);
+			for (double x : {12.0, 17.0, 22.0}) c.Fill(x, 18.6, x + 3.6, 21.8, {190, 226, 238});
+			for (Point p : {Point{8, 14}, Point{17, 14}, Point{15, 26}, Point{24, 26}}) {
+				c.Circle(p, 2.9, OUTLINE);
+				c.Circle(p, 1.7, GREY);
+			}
+			break;
+		case Icon::Land:
+			DrawGround(c, {{2, 22}, {9, 19}, {17, 21}, {23, 18}, {30, 20}});
+			c.Stroke({{8, 19}, {8, 14}}, 1.6, WOOD);
+			c.Circle({8, 10}, 6, OUTLINE);
+			c.Circle({8, 10}, 5, GRASS);
+			c.Box(18, 11, 28, 20, PAPER, 1.6);
+			c.Shape({{16.5, 11.5}, {23, 5}, {29.5, 11.5}}, RED, 1.6);
+			c.Fill(21.6, 14.5, 24.4, 20, DARK);
+			break;
+		case Icon::Trees:
+			for (Point p : {Point{22, 13}, Point{10, 15}}) {
+				c.Stroke({{p.x, 28}, {p.x, p.y}}, 2.4, WOOD);
+				c.Circle(p, p.x > 16 ? 8 : 7, OUTLINE);
+				c.Circle(p, p.x > 16 ? 7 : 6, p.x > 16 ? Ink{84, 146, 56} : GRASS);
+				c.Circle({p.x - 2, p.y - 2}, 2.2, {150, 204, 98});
+			}
+			break;
+		case Icon::BuyLand:
+			c.Shape({{3, 20}, {16, 13}, {29, 20}, {16, 28}}, GRASS);
+			for (Point p : {Point{3, 20}, Point{16, 13}, Point{29, 20}, Point{16, 28}}) c.Stroke({p, {p.x, p.y - 6}}, 1.6, PAPER);
+			DrawCoin(c, {22, 9}, 6.5);
+			break;
+		case Icon::Sign:
+			c.Stroke({{16, 29}, {16, 6}}, 2.8, WOOD);
+			c.Shape({{5, 5}, {24, 5}, {29, 10.5}, {24, 16}, {5, 16}}, PAPER);
+			c.Line({{8.5, 8.8}, {21.5, 8.8}}, 1.5, DARK);
+			c.Line({{8.5, 12.4}, {18, 12.4}}, 1.5, DARK);
+			break;
+		case Icon::Headquarters:
+			c.Box(8, 6, 24, 29, STEEL);
+			for (double y : {9.0, 13.0, 17.0, 21.0}) for (double x : {10.6, 14.9, 19.2}) c.Fill(x, y, x + 2.6, y + 2.4, BLUE);
+			c.Fill(13.6, 25, 18.4, 29, OUTLINE);
+			c.Stroke({{16, 6}, {16, 1.5}}, 1.2, STEEL);
+			c.Shape({{16.6, 1.6}, {23, 3}, {16.6, 5}}, RED, 1);
+			break;
+		case Icon::Industry:
+			c.Box(21, 4, 26, 18, BRICK);
+			c.Circle({20, 4}, 2.6, GREY);
+			c.Circle({15.5, 3.4}, 2, GREY);
+			c.Shape({{3, 28}, {3, 14}, {10, 18.5}, {10, 14}, {17, 18.5}, {17, 14}, {29, 18.5}, {29, 28}}, GREY);
+			for (double x : {6.0, 13.0, 20.0}) c.Fill(x, 21.5, x + 4, 25, GOLD);
+			break;
+		case Icon::Players:
+			for (Point p : {Point{22, 10}, Point{10.5, 12}}) {
+				const Ink shirt = p.x > 16 ? BLUE : RED;
+				c.Shape({{p.x - 7.5, 28}, {p.x - 6, 19}, {p.x, 16.4}, {p.x + 6, 19}, {p.x + 7.5, 28}}, shirt);
+				c.Circle(p, 5, OUTLINE);
+				c.Circle(p, 4, {236, 190, 150});
+			}
+			break;
+		case Icon::House:
+			c.Box(6, 15, 26, 28, PAPER);
+			c.Box(21, 5, 24.6, 13, BRICK, 1.4);
+			c.Shape({{3, 16}, {16, 5}, {29, 16}}, RED);
+			c.Fill(9, 18.5, 13.6, 23, BLUE);
+			c.Fill(17.6, 19, 22.4, 28, WOOD);
+			break;
+		case Icon::Turn:
+			DrawTurn(c, true);
+			break;
+		case Icon::Copy:
+			c.Box(3, 4, 20, 22, GREY, 1.5);
+			c.Box(11, 11, 29, 29, WHITE, 1.5);
+			for (double y : {16.0, 20.0, 24.0}) c.Fill(14, y - 0.8, 26, y + 0.8, STEEL);
+			break;
+		case Icon::Orders:
+			for (double y : {7.0, 16.0, 25.0}) {
+				c.Circle({6, y}, 2.6, GOLD);
+				c.Stroke({{12, y}, {28, y}}, 2.4, WHITE);
+			}
+			break;
 		case Icon::Depot:
 			DrawDepot(c);
 			break;

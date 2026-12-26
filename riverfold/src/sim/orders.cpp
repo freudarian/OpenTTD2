@@ -361,7 +361,7 @@ std::string World::CheckOrder(const Order &order, const Carrier &carrier) const
 		const bool yes_or_no = order.comparator == OrderComparator::IsTrue || order.comparator == OrderComparator::IsFalse;
 		if (order.condition != OrderCondition::Always && yes_or_no != (order.condition == OrderCondition::NeedsService)) return "This condition is not possible.";
 		const bool percent = order.condition == OrderCondition::Load || order.condition == OrderCondition::Reliability || order.condition == OrderCondition::BestReliability;
-		if (order.value > (percent ? 100 : 2047)) return "This number is too high.";
+		if (order.value > (percent ? 100u : 2047u)) return "This number is too high.";
 		return {};
 	}
 	if (order.kind >= OrderKind::End || order.depot >= DepotAction::End || order.stop >= StopPlace::End) return "This order is not possible.";

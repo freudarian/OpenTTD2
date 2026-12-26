@@ -8,6 +8,7 @@
 /** @file map_plan.cpp Hills, sea, lakes and rivers of new maps. */
 
 #include "map_plan.h"
+#include "parallel.h"
 
 #include "dice.h"
 #include "town_names.h"
@@ -23,6 +24,7 @@ static constexpr int FADE = 12;         ///< Over so many points, the plan chang
 static constexpr int DOMAIN_EDGE = 14;  ///< Rivers stay so many points away from the edge of the plan.
 static constexpr double RIVER_REACH = 100; ///< A river shapes the land up to here, from its bank.
 static constexpr double SEA_DEPTH = 14;
+static constexpr double MOUND_BUCKET = 512; ///< Side of the squares with lists of mounds, in metres.
 static constexpr uint32_t NONE = UINT32_MAX;
 
 bool MapSettings::IsValid() const
@@ -32,7 +34,9 @@ bool MapSettings::IsValid() const
 		&& this->towns < TownAmount::End && this->town_number >= 1 && this->town_number <= 5000 && this->city_size >= 1 && this->city_size <= 10
 		&& this->town_distance >= 10 && this->town_distance <= 200 && this->town_names < CountTownNameStyles()
 		&& this->industries < IndustryAmount::End && this->industry_number >= 1 && this->industry_number <= 10000 && this->trees < TreeAmount::End
-		&& this->climate < Climate::End && (this->climate != Climate::Toyland || this->rules >= 1005) && this->snow_percent <= 100 && this->desert_percent <= 100;
+		&& this->climate < Climate::End && (this->climate != Climate::Toyland || this->rules >= 1005) && this->snow_percent <= 100 && this->desert_percent <= 100
+		&& this->land < LandMaker::End && this->flat_level >= 1 && this->flat_level <= 15 && this->refinery_distance >= 12 && this->refinery_distance <= 128 && this->town_list.size() <= MOST_LISTED_TOWNS
+		&& std::all_of(this->town_list.begin(), this->town_list.end(), [](const ListedTown &t) { return !t.name.empty() && t.name.size() <= MAX_TOWN_NAME && t.x >= 0 && t.x <= 1e6 && t.z >= 0 && t.z <= 1e6; });
 }
 
 /* ---- Noise. ---- */
@@ -129,15 +133,14 @@ void MapPlan::MakeHills()
 	const double sea = this->settings.sea == SeaLevel::Custom ? this->settings.sea_percent / 100.0 : SEA[static_cast<size_t>(this->settings.sea)];
 	const size_t count = static_cast<size_t>(this->nodes_x) * static_cast<size_t>(this->nodes_z);
 	std::vector<float> noise(count);
+	const size_t rows = static_cast<size_t>(this->nodes_z);
+	ForAll(rows, 64, [&](size_t row) {
+		const int z = static_cast<int>(row);
+		for (int x = 0; x < this->nodes_x; x++) noise[this->Node(x, z)] = static_cast<float>(this->Noise(this->NodePos(x, z)));
+	});
 	std::vector<float> inside;
 	inside.reserve(count);
-	for (int z = 0; z < this->nodes_z; z++) {
-		for (int x = 0; x < this->nodes_x; x++) {
-			const float n = static_cast<float>(this->Noise(this->NodePos(x, z)));
-			noise[this->Node(x, z)] = n;
-			if (x >= MARGIN && z >= MARGIN && x < this->nodes_x - MARGIN && z < this->nodes_z - MARGIN) inside.push_back(n);
-		}
-	}
+	for (int z = MARGIN; z < this->nodes_z - MARGIN; z++) inside.insert(inside.end(), noise.begin() + static_cast<ptrdiff_t>(this->Node(MARGIN, z)), noise.begin() + static_cast<ptrdiff_t>(this->Node(this->nodes_x - MARGIN, z)));
 	const auto coast = inside.begin() + static_cast<ptrdiff_t>(sea * static_cast<double>(inside.size() - 1));
 	std::nth_element(inside.begin(), coast, inside.end());
 	this->water_noise = *coast;
@@ -147,9 +150,10 @@ void MapPlan::MakeHills()
 	this->sea_sides = this->settings.sea_sides == SIDES_RANDOM ? static_cast<uint8_t>(dice.Pick(16)) : this->settings.sea_sides;
 
 	this->control.resize(count);
-	for (int z = 0; z < this->nodes_z; z++) {
+	ForAll(rows, 64, [&](size_t row) {
+		const int z = static_cast<int>(row);
 		for (int x = 0; x < this->nodes_x; x++) this->control[this->Node(x, z)] = static_cast<float>(this->RawHeight(this->NodePos(x, z), noise[this->Node(x, z)]));
-	}
+	});
 	this->LimitSlopes();
 	this->MakeGround();
 }
@@ -158,9 +162,10 @@ void MapPlan::MakeHills()
 void MapPlan::MakeGround()
 {
 	this->ground.resize(this->control.size());
-	for (int z = 0; z < this->nodes_z; z++) {
+	ForAll(static_cast<size_t>(this->nodes_z), 64, [this](size_t row) {
+		const int z = static_cast<int>(row);
 		for (int x = 0; x < this->nodes_x; x++) this->ground[this->Node(x, z)] = static_cast<float>(this->Surface(this->NodePos(x, z)));
-	}
+	});
 }
 
 double MapPlan::Noise(Vec2 p) const
@@ -270,16 +275,103 @@ double MapPlan::PictureHeight(Vec2 p) const
 	return WATER + 1.6 + LEVEL * this->highest * (height / land / 65535) * (1 - 0.95 * Smooth(0, 6000, outside));
 }
 
-/** Hills from a picture. After GreyscaleToMapHeights() in src/heightmap.cpp. */
-void MapPlan::MakeHillsFromPicture()
+/**
+ * Many single hills on a flat sea, and the highest one counts where they meet. After GenerateTerrain() and GenerateLandscape()
+ * in src/landscape.cpp, with the same numbers of hills. OpenTTD takes their shapes from its graphics, and here they are drawn by dice.
+ */
+void MapPlan::DrawMounds()
 {
-	this->highest = this->settings.terrain == TerrainType::Custom ? this->settings.highest_level : HighestLevel(this->settings.terrain, this->size);
+	/* Kinds of hills: four for the terrain types, and the high ones of the arctic climate. */
+	static constexpr int LOWEST[5] = {1, 1, 1, 1, 6}, TALLEST[5] = {3, 5, 7, 9, 12};
+	Dice dice(this->seed, 0, 0, 34);
+	/* Also outside the map, up to the edge of the plan. */
+	const Vec2 low = this->origin, high{this->width - this->origin.x, this->depth - this->origin.z};
+	const double blocks = (high.x - low.x) * (high.z - low.z) / (4096.0 * 4096.0);
+	this->mounds_x = static_cast<int>((high.x - low.x) / MOUND_BUCKET) + 1;
+	this->mounds_z = static_cast<int>((high.z - low.z) / MOUND_BUCKET) + 1;
+	this->mound_buckets.resize(static_cast<size_t>(this->mounds_x) * static_cast<size_t>(this->mounds_z));
+
+	/* The part is a triangle between two corners of the map, or -1 for the whole map. */
+	auto draw = [&](size_t kind, int number, int part) {
+		for (int64_t left = std::lround(number * blocks); left > 0; left--) {
+			Mound m;
+			m.top = LOWEST[kind] + static_cast<int>(dice.Pick(static_cast<size_t>(TALLEST[kind] - LOWEST[kind] + 1)));
+			/* One draw on each line: compilers choose the order inside an expression themselves. */
+			const double slope = dice.Between(1.7, 2.9), extra = dice.Between(0, 8);
+			const double radius = (9 + m.top * slope + extra) * TILE;
+			Vec2 p{dice.Between(low.x, high.x), 0};
+			p.z = dice.Between(low.z, high.z);
+			const double x = p.x / this->width, z = p.z / this->depth;
+			constexpr double GAP = 0.125;
+			const bool elsewhere = (part == 0 && x + z > 1 - GAP) || (part == 1 && z < x + GAP) || (part == 2 && x + z < 1 + GAP) || (part == 3 && x < z + GAP);
+			m.shape = MakeBlob(dice, p, radius);
+			m.steepness = dice.Between(1.1, 1.8);
+			if (elsewhere) continue;
+			const uint32_t number_of = static_cast<uint32_t>(this->mounds.size());
+			this->mounds.push_back(m);
+			auto bucket = [](double v, int most) { return std::clamp(static_cast<int>(v / MOUND_BUCKET), 0, most - 1); };
+			for (int bz = bucket(p.z - radius - low.z, this->mounds_z); bz <= bucket(p.z + radius - low.z, this->mounds_z); bz++) {
+				for (int bx = bucket(p.x - radius - low.x, this->mounds_x); bx <= bucket(p.x + radius - low.x, this->mounds_x); bx++) {
+					this->mound_buckets[static_cast<size_t>(bz) * static_cast<size_t>(this->mounds_x) + static_cast<size_t>(bx)].push_back(number_of);
+				}
+			}
+		}
+	};
+	const int more = static_cast<int>(dice.Pick(128)), part = static_cast<int>(dice.Pick(4));
+	if (this->settings.climate == Climate::Arctic) {
+		this->highest = TALLEST[4];
+		draw(2, 950 + more, -1);
+		draw(4, 450 + static_cast<int>(dice.Pick(128)), part);
+	} else if (this->settings.climate == Climate::Tropic) {
+		this->highest = TALLEST[3];
+		draw(0, 170 + more, -1);
+		draw(0, 1700 + static_cast<int>(dice.Pick(256)), part);
+		draw(3, 410 + static_cast<int>(dice.Pick(128)), part ^ 2);
+	} else {
+		const size_t kind = std::min<size_t>(static_cast<size_t>(this->settings.terrain), 3);
+		const int sea = this->settings.sea == SeaLevel::Custom ? (this->settings.sea_percent < 12 ? 0 : this->settings.sea_percent < 22 ? 1 : this->settings.sea_percent < 34 ? 2 : 3) : static_cast<int>(this->settings.sea);
+		this->highest = TALLEST[kind];
+		draw(kind, (3 - sea) * 256 + 100 + more, -1);
+	}
+}
+
+/** Height of the original or flat land. Outside the plan, it goes on like its edge. */
+double MapPlan::SimpleHeight(Vec2 p) const
+{
+	double level = this->settings.flat_level;
+	if (this->settings.land == LandMaker::Original) {
+		const Vec2 q{std::clamp(p.x, this->origin.x, this->width - this->origin.x), std::clamp(p.z, this->origin.z, this->depth - this->origin.z)};
+		const size_t bx = static_cast<size_t>((q.x - this->origin.x) / MOUND_BUCKET), bz = static_cast<size_t>((q.z - this->origin.z) / MOUND_BUCKET);
+		level = 0;
+		for (uint32_t i : this->mound_buckets[bz * static_cast<size_t>(this->mounds_x) + bx]) {
+			const Mound &m = this->mounds[i];
+			const double reach = m.shape.Reach(q);
+			if (reach < 1) level = std::max(level, m.top * std::min(1.0, (1 - reach) * m.steepness));
+		}
+	}
+	const double tiles = this->InsideCoast(p) / TILE;
+	if (level <= 0 || tiles <= 0) return WATER - SEA_DEPTH;
+	return WATER + 1.6 + LEVEL * std::min(level, (4 * tiles + tiles * tiles / 2) / 16);
+}
+
+/** Hills from a picture, after GreyscaleToMapHeights() in src/heightmap.cpp, and original or flat land. */
+void MapPlan::MakeGivenHills()
+{
 	this->picture_x = this->size.width * MapSettings::PICTURE_POINTS + 1;
 	this->picture_z = this->size.height * MapSettings::PICTURE_POINTS + 1;
-	this->control.resize(static_cast<size_t>(this->nodes_x) * static_cast<size_t>(this->nodes_z));
-	for (int z = 0; z < this->nodes_z; z++) {
-		for (int x = 0; x < this->nodes_x; x++) this->control[this->Node(x, z)] = static_cast<float>(this->PictureHeight(this->NodePos(x, z)));
+	if (!this->settings.picture.empty()) {
+		this->highest = this->settings.terrain == TerrainType::Custom ? this->settings.highest_level : HighestLevel(this->settings.terrain, this->size);
+	} else {
+		Dice dice(this->seed, 0, 0, 35);
+		this->sea_sides = this->settings.sea_sides == SIDES_RANDOM ? static_cast<uint8_t>(dice.Pick(16)) : this->settings.sea_sides;
+		this->highest = this->settings.flat_level;
+		if (this->settings.land == LandMaker::Original) this->DrawMounds();
 	}
+	this->control.resize(static_cast<size_t>(this->nodes_x) * static_cast<size_t>(this->nodes_z));
+	ForAll(static_cast<size_t>(this->nodes_z), 64, [this](size_t row) {
+		const int z = static_cast<int>(row);
+		for (int x = 0; x < this->nodes_x; x++) this->control[this->Node(x, z)] = static_cast<float>(this->RawHeight(this->NodePos(x, z), 0));
+	});
 	/* The sea gets deeper away from the coast. */
 	std::vector<float> &h = this->control;
 	constexpr float DEEPER = 3, FIRST = 1;
@@ -307,6 +399,7 @@ void MapPlan::MakeHillsFromPicture()
 double MapPlan::RawHeight(Vec2 p, double noise) const
 {
 	if (!this->settings.picture.empty()) return this->PictureHeight(p);
+	if (this->settings.land != LandMaker::Regions) return this->SimpleHeight(p);
 	double level = (noise - this->water_noise) * this->noise_to_level; // Above the sea.
 	const double coast = this->InsideCoast(p);
 	if (coast < 1200) {
@@ -415,7 +508,8 @@ void MapPlan::MakeRivers()
 {
 	const size_t count = this->ground.size();
 	this->lake_of.assign(count, 0);
-	if (this->settings.rivers == RiverAmount::None) return;
+	/* Water would not know its way on flat land. */
+	if (this->settings.rivers == RiverAmount::None || (this->settings.picture.empty() && this->settings.land == LandMaker::Flat)) return;
 
 	const int w = this->nodes_x;
 	const int around[8] = {-1, 1, -w, w, -w - 1, -w + 1, w - 1, w + 1};
@@ -564,6 +658,9 @@ void MapPlan::MakeRivers()
 	std::vector<RiverPoint> river_points;
 	auto pos_of = [&](uint32_t p) { return this->NodePos(static_cast<int>(p % static_cast<uint32_t>(w)), static_cast<int>(p / static_cast<uint32_t>(w))); };
 	constexpr uint32_t SPRING_AREA = 24;
+	constexpr double WIDENS = 0.8, WIDE = 3; ///< Square kilometres of land that a river drains, where it gets much wider.
+	const bool widens = this->settings.rules >= 1006 && (this->settings.land != LandMaker::Original || !this->settings.picture.empty());
+	constexpr double SHIP_WIDTH = 30, HIGHEST_FALL = 2.5;
 	constexpr int MOST_BENDS = 12; // Further away from its valley, a river would cut through hills.
 	auto try_river = [&](double shortest) {
 		const Vec2 place{dice.Between(100, this->width - 100), dice.Between(100, this->depth - 100)};
@@ -612,10 +709,18 @@ void MapPlan::MakeRivers()
 			if (lake != 0) lowest[i] = std::max(lowest[i], this->lakes[lake / 2 - 1].level - (is_lake(path[i]) ? 0 : 0.1));
 		}
 		std::vector<RiverPoint> points(n);
+		double along = 0;
+		const double long_length = 4 * this->settings.river_length * TILE;
 		for (size_t i = 0; i < n; i++) {
 			const Vec2 pos = pos_of(path[i]);
 			points[i].pos = pos + Vec2{GradientNoise(pos * (1 / 170.0), this->seed + 51), GradientNoise(pos * (1 / 170.0), this->seed + 52)} * (4.0 * std::min<int>(this->settings.river_bends, MOST_BENDS));
 			points[i].half_width = std::clamp(1.6 + 4.6 * std::sqrt(area[path[i]] * CELL * CELL / 1e6), 2.4, 26.0);
+			/* From YapfBuildRiver(): a river to the sea gets wider with its length. Here one that drains much land does so too. */
+			if (widens) {
+				if (i > 0) along += Distance(pos, pos_of(path[i - 1]));
+				const double wide = Smooth(WIDENS, WIDE, area[path[i]] * CELL * CELL / 1e6), main = is_sea(last) ? Smooth(long_length / 4, long_length, along) : 0;
+				points[i].half_width = std::min(points[i].half_width + 17 * std::max(wide, main), 32.0);
+			}
 			double surface = std::max(lowest[i], this->ground[path[i]] - 0.9);
 			if (i > 0) surface = std::min(surface, points[i - 1].surface);
 			points[i].surface = std::max(surface, lowest[i]);
@@ -638,6 +743,15 @@ void MapPlan::MakeRivers()
 				points[i].pos = before[i - 1].pos * 0.25 + before[i].pos * 0.5 + before[i + 1].pos * 0.25;
 				points[i].half_width = before[i - 1].half_width * 0.25 + before[i].half_width * 0.5 + before[i + 1].half_width * 0.25;
 				if (pass < 4 && !is_lake(path[i]) && !is_lake(path[i - 1]) && !is_lake(path[i + 1])) points[i].surface = before[i - 1].surface * 0.25 + before[i].surface * 0.5 + before[i + 1].surface * 0.25;
+			}
+		}
+		if (widens) {
+			/* A wide river is level between short falls, as in OpenTTD, so that ships can use it. A level stretch is as high as its lower end. */
+			double level = points[n - 1].surface;
+			for (size_t i = n - 1; i-- > 0;) {
+				RiverPoint &p = points[i];
+				if (is_lake(path[i]) || p.half_width < SHIP_WIDTH / 2 || p.surface - level > HIGHEST_FALL || lowest[i] > level || p.surface < level) level = p.surface;
+				p.surface = level;
 			}
 		}
 		for (size_t i = 0; i + 1 < n; i++) {
@@ -929,10 +1043,10 @@ MapPlan::MapPlan(uint32_t seed, MapSize size, const MapSettings &settings) :
 	seed(seed), size(size), settings(settings), width(size.width * 1024.0), depth(size.height * 1024.0),
 	nodes_x(size.width * 32 + 1 + 2 * MARGIN), nodes_z(size.height * 32 + 1 + 2 * MARGIN), origin{-MARGIN * CELL, -MARGIN * CELL}
 {
-	if (this->settings.picture.empty()) {
+	if (this->settings.picture.empty() && this->settings.land == LandMaker::Regions) {
 		this->MakeHills();
 	} else {
-		this->MakeHillsFromPicture();
+		this->MakeGivenHills();
 	}
 	this->FindSnowLine();
 	this->MakeRivers();

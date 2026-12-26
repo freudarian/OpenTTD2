@@ -354,7 +354,7 @@ static std::optional<HeightPicture> ReadBmp(std::span<const uint8_t> file, std::
 	std::array<uint8_t, 256> heights{};
 	if (bits <= 8) {
 		size_t size = old ? 0 : number(46);
-		if (size == 0 || size > (1u << bits)) size = 1u << bits;
+		if (size == 0 || size > (size_t{1} << bits)) size = size_t{1} << bits;
 		const size_t entry = old ? 3 : 4, first = 14 + header;
 		if (first > file.size() || file.size() - first < size * entry) return std::nullopt;
 		Palette palette{};

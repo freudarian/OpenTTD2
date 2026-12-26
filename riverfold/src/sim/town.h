@@ -179,6 +179,7 @@ struct TownSeed {
 	int size = 15;     ///< As in OpenTTD: 3 is small, 19 medium, 35 large, and random ones are 8 to 23.
 	bool city = false; ///< Twice as big, and it grows twice as fast.
 	TownLayout layout = TownLayout::Winding;
+	uint32_t people = 0; ///< Let it grow at once until so many live there. 0: only as its size says.
 };
 
 /** Places for the towns of a new game: those of Land::Towns(), or beside the villages of the River Bend. */
