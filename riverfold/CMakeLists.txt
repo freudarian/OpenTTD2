@@ -9,6 +9,8 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 add_library(riverfold_sim STATIC
     src/sim/alignment.cpp
     src/sim/alignment.h
+    src/sim/bridge.cpp
+    src/sim/bridge.h
     src/sim/calendar.h
     src/sim/cargo.cpp
     src/sim/cargo.h
@@ -58,6 +60,9 @@ add_library(riverfold_sim STATIC
     src/sim/save.h
     src/sim/save_mechanics.h
     src/sim/settings.cpp
+    src/sim/ship.cpp
+    src/sim/ship.h
+    src/sim/ship_models.cpp
     src/sim/settings.h
     src/sim/subsidy.cpp
     src/sim/subsidy.h
@@ -74,8 +79,12 @@ add_library(riverfold_sim STATIC
     src/sim/town_names.h
     src/sim/train.cpp
     src/sim/train.h
+    src/sim/canal.cpp
+    src/sim/dock.cpp
     src/sim/vehicle_life.cpp
     src/sim/vehicle_life.h
+    src/sim/water.cpp
+    src/sim/water.h
     src/sim/vehicle_models.cpp
     src/sim/vehicle_models.h
     src/sim/vec.cpp
@@ -155,7 +164,7 @@ add_executable(riverfold_map tools/map_picture.cpp)
 target_link_libraries(riverfold_map PRIVATE riverfold_sim)
 
 enable_testing()
-add_executable(riverfold_tests tests/art_tests.cpp tests/main.cpp tests/test.h tests/geometry_tests.cpp tests/map_tests.cpp tests/generation_tests.cpp tests/world_tests.cpp tests/income_tests.cpp tests/economy_tests.cpp tests/mechanics_tests.cpp tests/town_tests.cpp tests/traffic_tests.cpp tests/rail_tests.cpp tests/net_tests.cpp)
+add_executable(riverfold_tests tests/art_tests.cpp tests/main.cpp tests/test.h tests/geometry_tests.cpp tests/map_tests.cpp tests/generation_tests.cpp tests/world_tests.cpp tests/income_tests.cpp tests/economy_tests.cpp tests/mechanics_tests.cpp tests/town_tests.cpp tests/traffic_tests.cpp tests/ship_tests.cpp tests/rail_tests.cpp tests/net_tests.cpp)
 target_link_libraries(riverfold_tests PRIVATE riverfold_art riverfold_net)
 target_compile_definitions(riverfold_tests PRIVATE TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/")
 

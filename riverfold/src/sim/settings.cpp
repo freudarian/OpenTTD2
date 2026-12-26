@@ -57,6 +57,15 @@ static bool WithSetting(Tsettings &s, SettingID id, Tfunc func)
 		case SettingID::FeederShare: return func(s.feeder_share, 0, 100);
 		case SettingID::MaxTrains: return func(s.max_trains, 0, 10000);
 		case SettingID::MaxRoadVehicles: return func(s.max_road_vehicles, 0, 10000);
+		case SettingID::LongestBridge: return func(s.longest_bridge, 1, 4096);
+		case SettingID::HighestBridge: return func(s.highest_bridge, 1, 250);
+		case SettingID::LongestTunnel: return func(s.longest_tunnel, 1, 4096);
+		case SettingID::TrainSlopes: return func(s.train_slopes, 0, 10);
+		case SettingID::RoadSlopes: return func(s.road_slopes, 0, 10);
+		case SettingID::LongerLife: return func(s.longer_life, 0, 100);
+		case SettingID::MaxShips: return func(s.max_ships, 0, 5000);
+		case SettingID::StopsOnTownRoads: return func(s.stops_on_town_roads, 0, 1);
+		case SettingID::StopsOnCompetitorRoads: return func(s.stops_on_competitor_roads, 0, 1);
 		case SettingID::ServiceWithoutBreakdowns: return func(s.service_without_breakdowns, 0, 1);
 		case SettingID::ImprovedLoading: return func(s.improved_loading, 0, 1);
 		case SettingID::StationSpread: return func(s.station_spread, 4, 64);

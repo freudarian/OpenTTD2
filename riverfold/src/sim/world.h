@@ -20,8 +20,10 @@
 #include "subsidy.h"
 #include "terrain.h"
 #include "network.h"
+#include "ship.h"
 #include "town.h"
 #include "train.h"
+#include "water.h"
 
 #include <map>
 #include <optional>
@@ -88,7 +90,7 @@ struct SellVehicle { TrainID train; uint32_t index; };
 struct MoveVehicle { TrainID train; uint32_t from; uint32_t to; };
 struct RenameTrain { TrainID train; std::string name; };
 struct SetServiceDays { TrainID train; uint32_t days; bool own = true; bool percent = false; }; ///< Not own: follow the choice of the company. Percent: days is the part of the reliability that it may lose.
-struct SetCompanyServiceDays { bool road; uint32_t days; bool percent = false; }; ///< For all trains, or for all buses and trucks.
+struct SetCompanyServiceDays { bool road; uint32_t days; bool percent = false; bool ship = false; }; ///< For all trains, for all buses and trucks, or for all ships.
 struct PassRedSignal { TrainID train; bool pass = true; };  ///< Let a train go on at the next red signal, on sight.
 struct RunVehiclesIn { uint32_t place; bool running; };     ///< Start or stop all vehicles in a depot or group.
 struct SellVehiclesIn { FacilityID depot; };                ///< All that stand still there.
@@ -99,6 +101,11 @@ struct CloseCompany { CompanyID company; }; ///< Sell everything that a company 
 struct ReplaceModel { ReplaceRule rule; }; ///< The same model twice ends the rule for it.
 struct SetRenewal { RenewSettings settings; };
 struct BuyRoadVehicle { FacilityID depot; VehicleKind kind = VehicleKind::RobinBus; };
+struct BuyShip { FacilityID depot; VehicleKind kind = VehicleKind::PuffinFerry; CargoType cargo = CargoType::End; }; ///< CargoType::End: what the model normally carries.
+struct RefitShip { TrainID ship; CargoType cargo; }; ///< In a depot. What is on board is lost.
+struct BuildCanal { CanalDraft draft; };
+struct DemolishCanal { CanalID canal; };
+struct ReplaceBridge { bool road; uint32_t way; double at; BridgeKind kind; }; ///< The bridge at a distance from the start of a road, or at a station on a track.
 struct SetRoadDirection { RoadID road; int8_t one_way = 0; }; ///< As Road::one_way.
 struct SetTramTracks { RoadID road; bool tram = true; }; ///< Lay tram tracks in a road, or take them out.
 struct RenameTown { TownID town; std::string name; };
@@ -151,7 +158,8 @@ using Command = std::variant<BuildTrack, TerrainBrush, DemolishTrack, PlaceTrain
 	InsertOrder, DeleteOrder, MoveOrder, ChangeOrder, CopyOrders, CloneTrain, SetTimetable, StartTimetable, MeasureTimetable, ForgetLateness, CreateGroup, ChangeGroup, DeleteGroup, AddToGroup,
 	RenameFacility, BuyLand, SellLand, PlaceSign, ChangeSign, MoveSign,
 	BuyRoadVehicle, TurnRoadVehicle, SetRoadDirection, SetTramTracks, RenameTown, PlaceHouse, PlaceHouses, ExpandTown, DeleteTown, PlantTrees,
-	SetCompanyServiceDays, PassRedSignal, RunVehiclesIn, SellVehiclesIn, RenewVehiclesIn, SetManagerFace, SetPaint, CloseCompany>;
+	SetCompanyServiceDays, PassRedSignal, RunVehiclesIn, SellVehiclesIn, RenewVehiclesIn, SetManagerFace, SetPaint, CloseCompany,
+	BuyShip, RefitShip, BuildCanal, DemolishCanal, ReplaceBridge>;
 
 namespace rules {
 	constexpr double PLOT_SIZE = 16;       ///< Metres, of each side of the land that companies buy.
@@ -273,6 +281,11 @@ public:
 	const Train *GetTrain(TrainID id) const;
 	/** Buses and trucks. Most commands for trains also work for them, with their number. */
 	const std::map<TrainID, RoadVehicle> &RoadVehicles() const { return this->road_vehicles; }
+	const std::map<TrainID, Ship> &Ships() const { return this->ships; }
+	const std::map<CanalID, Canal> &Canals() const { return this->canals; }
+	const WaterMap &Water() const { return this->water; } ///< Where ships can sail, apart from canals.
+	/** The way that a ship would take. */
+	WaterPath FindWaterPath(const WaterPlace &from, const std::vector<WaterPlace> &goals) const { return this->water.FindPath(*this, from, goals); }
 	/** Vehicles with their front on a lane. */
 	const std::vector<TrainID> &VehiclesOn(RoadLane lane) const { return this->traffic.On(lane); }
 	/** Step of the last delivery to a station, if there was one. */
@@ -281,8 +294,8 @@ public:
 		auto it = this->last_unloaded.find(station);
 		return it == this->last_unloaded.end() ? std::nullopt : std::optional(it->second);
 	}
-	const Carrier *GetCarrier(TrainID id) const; ///< Train, bus or truck.
-	std::vector<std::pair<TrainID, const Carrier *>> Carriers() const; ///< All trains, buses and trucks, but no test trains.
+	const Carrier *GetCarrier(TrainID id) const; ///< Train, bus, truck or ship.
+	std::vector<std::pair<TrainID, const Carrier *>> Carriers() const; ///< All trains, buses, trucks and ships, but no test trains.
 	/** For each of Roads().Crossings(): are the lights on? */
 	const std::vector<CrossingState> &CrossingStates() const { return this->crossing_states; }
 	/** Stops and road depots, with the road that they stand on. */
@@ -321,7 +334,7 @@ public:
 	std::vector<HouseID> HousesNear(Vec2 low, Vec2 high) const { return this->house_index.Find(low, high); }
 	uint32_t Year() const { return static_cast<uint32_t>(this->Today().year); }
 	/** Height of the water at a place. */
-	double WaterHeight(Vec2 pos) const { return this->land->WaterAt(pos).value_or(WATER_LEVEL); }
+	double WaterHeight(Vec2 pos) const;
 	bool IsStanding(TreeID tree) const { return !this->felled.contains(tree); }
 	size_t FelledTrees() const { return this->felled.size(); }
 	const std::map<TreeID, PlantedTree> &PlantedTrees() const { return this->planted; } ///< Some may be felled again.
@@ -370,6 +383,7 @@ public:
 	Score GetScore(CompanyID company) const; ///< Performance at this moment.
 	Money CompanyValue(CompanyID company, bool with_loan = true) const;
 	Money TakeoverPrice(CompanyID company) const; ///< Of a healthy company.
+	bool HasRoomForFleet(CompanyID company, CompanyID other) const; ///< Can a company have the vehicles of another one too?
 	TrainResult GetTrainResult(TrainID train) const;
 	Money ProfitThisYear(TrainID train) const;
 	/** Cargo that can be unloaded here: bit 0 for the first kind, and so on. */
@@ -399,7 +413,8 @@ public:
 	}
 	/** Ground samples that a track on the ground keeps, in order. */
 	std::vector<uint32_t> SamplesUnder(const TrackSection &section) const;
-	bool IsRiver(uint32_t index) const { return this->terrain.IsRiver(index); }
+	/** Is there water, natural or in a canal? */
+	bool IsRiver(uint32_t index) const { return this->terrain.IsRiver(index) || (!this->canal_water.empty() && this->canal_water.contains(index)); }
 	bool IsRiver(Vec2 pos) const;
 
 	/** Outward direction and grade of a track end. Empty unless the node has exactly one section. */
@@ -473,6 +488,8 @@ private:
 		std::map<RoadID, Road> added_roads;
 		std::map<RoadID, Road> removed_roads;
 		std::map<HouseID, House> removed_houses;
+		std::map<CanalID, Canal> added_canals;
+		std::map<CanalID, Canal> removed_canals;
 		TownID town = INVALID_ID; ///< Town that thinks differently about the company.
 		int rating_change = 0;
 		Money cost = 0;
@@ -519,7 +536,11 @@ private:
 	std::map<TrainID, RoadVehicle> road_vehicles; ///< Their numbers are different from those of the trains.
 	std::map<TownID, Town> towns;
 	std::map<HouseID, House> houses;
+	std::map<CanalID, Canal> canals;
+	std::map<TrainID, Ship> ships;
 	/* These follow from the rest. */
+	WaterMap water;
+	std::unordered_map<uint32_t, float> canal_water; ///< Height of the water on each sample in a canal.
 	std::multimap<RoadID, FacilityID> road_facilities;
 	RoadTraffic traffic;
 	std::vector<CrossingState> crossing_states;
@@ -549,6 +570,7 @@ private:
 	void Book(CompanyID company, LedgerKind kind, Money amount);
 	void AddNews(NewsType type, CompanyID company, std::string place, Money amount = 0, CargoType cargo = CargoType::Grain);
 	void AddNews(NewsItem item);
+	NewsLink LinkTo(TrainID vehicle) const;
 	void LinkNews(const Carrier &carrier, FacilityID station);
 	void DeleteNewsAbout(NewsLinkKind kind, uint32_t id);
 	void TickNewsDay();
@@ -713,6 +735,17 @@ private:
 	bool TickDepotDoor(TrainID id, RoadVehicle &v, const std::vector<FacilityID> &targets);
 	void TickRoadVehicle(TrainID id, RoadVehicle &v);
 	void TickRoadVehicles();
+	void AddCanal(CanalID id, const Canal &canal);
+	void RemoveCanal(CanalID id);
+	void FillCanalWater(const Canal &canal);
+	void LockDock(const Facility &dock, int change);
+	void RemoveShip(TrainID id);
+	void PlanShip(Ship &s, const std::vector<FacilityID> &targets);
+	void PlanShipService(Ship &s);
+	void EnterShipDepot(TrainID id, Ship &s);
+	void RenewShip(TrainID id, Ship &s);
+	void TickShip(TrainID id, Ship &s);
+	CommandResult SendShipToDepot(Ship &s);
 	CommandResult SendRoadVehicleToDepot(RoadVehicle &v);
 	std::string RoadInUse(const std::map<RoadID, Road> &gone, const std::map<RoadID, Road> &added) const;
 	void FollowRoads(const std::map<RoadID, Road> &gone, const std::map<RoadID, Road> &added);
@@ -747,6 +780,11 @@ private:
 	CommandResult Run(const BuyRoadVehicle &command, CompanyID company);
 	CommandResult Run(const TurnRoadVehicle &command, CompanyID company);
 	CommandResult Run(const SetRoadDirection &command, CompanyID company);
+	CommandResult Run(const BuyShip &command, CompanyID company);
+	CommandResult Run(const ReplaceBridge &command, CompanyID company);
+	CommandResult Run(const RefitShip &command, CompanyID company);
+	CommandResult Run(const BuildCanal &command, CompanyID company);
+	CommandResult Run(const DemolishCanal &command, CompanyID company);
 	CommandResult Run(const SetTramTracks &command, CompanyID company);
 	CommandResult Run(const RenameTown &command, CompanyID company);
 	CommandResult Run(const PlaceHouse &command, CompanyID company);

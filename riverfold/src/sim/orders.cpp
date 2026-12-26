@@ -367,17 +367,24 @@ std::string World::CheckOrder(const Order &order, const Carrier &carrier) const
 	if (order.kind >= OrderKind::End || order.depot >= DepotAction::End || order.stop >= StopPlace::End) return "This order is not possible.";
 	if (order.kind == OrderKind::Depot && order.station == INVALID_ID) return {};
 	auto it = this->facilities.find(order.station);
-	const bool on_road = IsRoadVehicle(carrier.vehicles[0].kind), found = it != this->facilities.end() && it->second.owner == carrier.owner;
+	const VehicleClass type = ClassOf(carrier.vehicles[0].kind);
+	const bool on_road = type == VehicleClass::Road, by_ship = type == VehicleClass::Ship;
+	const bool buoy = it != this->facilities.end() && it->second.kind == FacilityKind::Buoy;
+	const bool found = it != this->facilities.end() && (buoy || it->second.owner == carrier.owner);
+	if (by_ship && order.calls) return "Ships do not stop on their way.";
+	if (buoy && !by_ship) return "Only ships can go by a buoy.";
 	if (order.kind == OrderKind::Depot) {
-		if (!found || it->second.kind != (on_road ? FacilityKind::RoadDepot : FacilityKind::Depot)) return on_road ? "Choose one of your own road depots." : "Choose one of your own depots.";
+		if (by_ship && (!found || it->second.kind != FacilityKind::ShipDepot)) return "Choose one of your own ship depots.";
+		if (!by_ship && (!found || it->second.kind != (on_road ? FacilityKind::RoadDepot : FacilityKind::Depot))) return on_road ? "Choose one of your own road depots." : "Choose one of your own depots.";
 	} else if (found && it->second.kind == FacilityKind::Waypoint) {
-		if (on_road) return "Only trains can go past a waypoint.";
+		if (type != VehicleClass::Train) return "Only trains can go past a waypoint.";
 		if (!it->second.IsWaypoint()) return "Choose the first track of this waypoint.";
 		if (!order.via) return "Trains cannot stop at a waypoint.";
-	} else {
+	} else if (!buoy) {
 		if (!found || !it->second.TakesCargo()) return "Choose one of your own stations.";
 		if (!it->second.IsStation()) return "Choose the station, and not one of its other platforms.";
-		if (!on_road && !it->second.Has(FacilityKind::Station)) return "Trains only go to railway stations.";
+		if (by_ship && !it->second.Has(FacilityKind::Dock)) return "Ships only go to stations with a dock.";
+		if (type == VehicleClass::Train && !it->second.Has(FacilityKind::Station)) return "Trains only go to railway stations.";
 		if (on_road && !it->second.Has(FacilityKind::BusStop) && !it->second.Has(FacilityKind::TruckStop)) return "Buses and trucks only go to stops along a road.";
 		if (on_road && this->PlatformsFor(order.station, carrier).empty() && GetVehicleSpec(carrier.vehicles[0].kind).tram) return "Trams need a stop for passengers on a road with tram tracks.";
 		if (on_road && this->PlatformsFor(order.station, carrier).empty()) return it->second.Has(FacilityKind::BusStop) ? "Only buses can use a bus stop." : "Buses need a bus stop.";
@@ -547,7 +554,7 @@ CommandResult World::Run(const CloneTrain &command, CompanyID company)
 	if (from == nullptr || from->test) return {"There is no such vehicle."};
 	std::vector<VehicleKind> kinds;
 	for (const Vehicle &v : from->vehicles) kinds.push_back(v.kind);
-	const CommandResult result = IsRoadVehicle(kinds[0]) ? this->Run(BuyRoadVehicle{command.depot, kinds[0]}, company) : this->BuildTrain(command.depot, kinds, company);
+	const CommandResult result = IsShip(kinds[0]) ? this->Run(BuyShip{command.depot, kinds[0], from->vehicles[0].cargo_type}, company) : IsRoadVehicle(kinds[0]) ? this->Run(BuyRoadVehicle{command.depot, kinds[0]}, company) : this->BuildTrain(command.depot, kinds, company);
 	if (!result.Succeeded()) return result;
 	Carrier &t = *this->OwnCarrier(result.id, company);
 	from = this->OwnCarrier(command.train, company);

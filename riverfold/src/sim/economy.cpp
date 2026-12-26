@@ -55,6 +55,7 @@ bool Facility::Blocks(Vec2 p, double space) const
 	if (this->kind == FacilityKind::RoadDepot) return DistanceToBox(p, this->pos, this->heading, ROAD_DEPOT_HALF_SIZE) <= space;
 	if (this->IsOnRoad()) return false; // It is part of the road.
 	if (this->kind == FacilityKind::Waypoint) return Distance(p, this->pos) <= 1.5 + space;
+	if (this->IsOnWater()) return this->kind != FacilityKind::Buoy && DistanceToBox(p, this->pos, this->heading, WATER_FACILITY_HALF_SIZE) <= space;
 	const Vec2 along = FromHeading(this->heading), rel = p - this->pos;
 	return std::abs(Dot(rel, along)) <= rules::FACILITY_LENGTH / 2 + space && std::abs(Dot(rel, LeftOf(along))) <= 2.4 + space;
 }
@@ -105,8 +106,8 @@ static double SpreadWith(const Facility &station, const Facility &f)
 static bool Touch(const Facility &a, const Facility &b)
 {
 	constexpr double SPACE = 24; // Two tracks with a platform at both outer sides.
-	if (a.IsOnRoad() || b.IsOnRoad()) {
-		/* Roads and tracks can lie in any direction. */
+	if (a.IsOnRoad() || b.IsOnRoad() || a.IsOnWater() || b.IsOnWater()) {
+		/* Roads, tracks and docks can lie in any direction. */
 		for (int i = 0; i <= 8; i++) {
 			const Vec2 p = a.pos + FromHeading(a.heading) * ((a.to - a.from) * (i / 8.0 - 0.5));
 			const Vec2 dir = FromHeading(b.heading);
@@ -153,8 +154,15 @@ void JoinStation(const World &world, const FacilityDraft &draft, FacilityPlan &p
 
 FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, CompanyID company)
 {
-	if (Facility{draft.kind}.IsOnRoad()) return PlanRoadFacility(world, draft, company);
 	FacilityPlan plan;
+	if (draft.kind >= FacilityKind::End) {
+		plan.error = "There is no such thing to build.";
+		return plan;
+	}
+	Facility kind;
+	kind.kind = draft.kind;
+	if (kind.IsOnWater()) return PlanWaterFacility(world, draft, company);
+	if (kind.IsOnRoad()) return PlanRoadFacility(world, draft, company);
 	const TrackSection *section = world.GetSection(draft.section);
 	if (section == nullptr) {
 		plan.error = "This must stand along a track.";

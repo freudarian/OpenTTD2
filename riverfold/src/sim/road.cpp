@@ -8,6 +8,7 @@
 /** @file road.cpp Implementation of the road network and the planning of roads. */
 
 #include "road.h"
+#include "bridge.h"
 #include "road_vehicle.h"
 #include "world.h"
 
@@ -191,6 +192,13 @@ void RoadNetwork::DropCrossings(SectionID section)
 	std::erase_if(this->crossings, [section](const LevelCrossing &c) { return c.section == section; });
 }
 
+void RoadNetwork::ReplaceShape(const std::shared_ptr<const RoadShape> &from, const std::shared_ptr<const RoadShape> &to)
+{
+	for (auto &[id, road] : this->roads) {
+		if (road.shape == from) road.shape = to;
+	}
+}
+
 void RoadNetwork::ChangeOwner(CompanyID from, CompanyID to)
 {
 	for (auto &[id, road] : this->roads) {
@@ -312,6 +320,7 @@ public:
 		this->CheckGrades();
 		this->CheckAngles();
 		this->CheckSpace();
+		if (const std::optional<double> hit = HitsAqueduct(this->world, this->alignment, rules::ROAD_CLEARANCE)) this->AddIssue(IssueType::WaterClearance, *hit, *hit, this->alignment.AtStation(*hit).pos, "An aqueduct is in the way.", "Lead the road lower below it, or above it.");
 		this->ChooseStructures();
 		this->CheckBuildings();
 		this->CheckLand();
@@ -700,6 +709,7 @@ private:
 		for_runs([&](size_t from, size_t end) {
 			this->spans.push_back({types[from], this->Station(from), end == count ? this->alignment.HorizontalLength() : this->Station(end)});
 		});
+		ChooseBridges(this->world, this->alignment, this->spans, this->plan.draft.bridge, rules::FAST_ROAD, this->plan.issues);
 		for (const RoadMeet &meet : this->plan.meets) {
 			if (StructureAt(this->spans, meet.station) == StructureType::Earth) continue;
 			this->AddIssue(IssueType::Join, meet.station, meet.station, this->alignment.AtStation(meet.station).pos, "Two ways cannot meet on a bridge or in a tunnel.", "Cross further on, or pass above it.");
@@ -857,7 +867,7 @@ private:
 			if (type != StructureType::Bridge) continue;
 			bridge += this->step;
 			const Vec3 &p = this->poses[i].pos;
-			bridge_cost += this->step * (rules::ROAD_BRIDGE_PER_METRE + rules::BRIDGE_PER_METRE_HEIGHT * std::max(0.0, p.y - this->world.Ground().HeightAt(p.Flat())));
+			bridge_cost += this->step * (rules::ROAD_BRIDGE_PER_METRE * BridgePriceAt(this->spans, this->Station(i) + this->step / 2) + rules::BRIDGE_PER_METRE_HEIGHT * std::max(0.0, p.y - this->world.Ground().HeightAt(p.Flat())));
 		}
 		const double crossings = static_cast<double>(std::count_if(this->plan.meets.begin(), this->plan.meets.end(), [](const RoadMeet &m) { return m.track; }));
 		add("Road surface", this->alignment.Length(), "m", this->alignment.Length() * rules::ROAD_PER_METRE);
@@ -885,6 +895,12 @@ RoadPlan PlanRoad(const World &world, const RoadDraft &draft, CompanyID company)
 
 void CheckTrackAgainstTowns(const World &world, TrackPlan &plan, CompanyID company)
 {
+	if (const std::optional<double> hit = HitsAqueduct(world, plan.alignment, rules::TRACK_CLEARANCE)) {
+		Issue issue{IssueType::WaterClearance, *hit, *hit, plan.alignment.AtStation(*hit).pos};
+		issue.message = "An aqueduct is in the way.";
+		issue.fix = "Lead the track lower below it, or above it.";
+		plan.issues.push_back(std::move(issue));
+	}
 	if (world.Roads().Roads().empty() && world.Houses().empty()) return;
 	const Trace own(plan.alignment, 0, plan.alignment.HorizontalLength());
 	auto fail = [&](IssueType type, double station, std::string message, std::string fix) {

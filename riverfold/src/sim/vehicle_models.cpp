@@ -120,8 +120,9 @@ const VehicleSpec &GetVehicleSpec(VehicleKind kind)
 	/* The road vehicles stand between the trains in two places. */
 	constexpr size_t ROAD_KINDS = static_cast<size_t>(AFTER_ROAD_KINDS) - static_cast<size_t>(FIRST_ROAD_KIND);
 	constexpr size_t LATER_KINDS = static_cast<size_t>(FIRST_LAST_TRAIN) - static_cast<size_t>(FIRST_LATER_TRUCK);
-	static_assert(std::size(specs) == VEHICLE_KINDS - ROAD_KINDS - LATER_KINDS);
+	static_assert(std::size(specs) == static_cast<size_t>(FIRST_SHIP) - ROAD_KINDS - LATER_KINDS);
 	if (IsRoadVehicle(kind)) return GetRoadVehicleSpec(kind);
+	if (IsShip(kind)) return GetShipSpec(kind);
 	return specs[static_cast<size_t>(kind) - (kind < AFTER_ROAD_KINDS ? 0 : ROAD_KINDS) - (kind < FIRST_LAST_TRAIN ? 0 : LATER_KINDS)];
 }
 

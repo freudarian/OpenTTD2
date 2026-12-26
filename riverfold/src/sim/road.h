@@ -41,6 +41,7 @@ namespace rules {
 	constexpr size_t ROAD_MAX_ARMS = 5;          ///< Roads at one junction.
 	constexpr Money ROAD_PER_METRE = 145;        ///< 190 for a tile of 16 m in OpenTTD, at the price level of Riverfold.
 	constexpr Money ROAD_BRIDGE_PER_METRE = 900;
+	constexpr int FAST_ROAD = 112;               ///< km/h of the fastest bus or truck.
 	constexpr Money ROAD_TUNNEL_PER_METRE = 2200;
 	constexpr Money ROAD_DEMOLITION_PER_METRE = 60;
 }
@@ -139,6 +140,8 @@ public:
 	void Add(RoadID id, const Road &road);
 	void Remove(RoadID id);
 	void ChangeOwner(CompanyID from, CompanyID to);
+	/** Give all pieces with this curve another one, which runs the same way. */
+	void ReplaceShape(const std::shared_ptr<const RoadShape> &from, const std::shared_ptr<const RoadShape> &to);
 	/** Look again for level crossings. The world does this after tracks or roads changed. */
 	void FindCrossings(const World &world, const std::vector<RoadID> &changed);
 	void DropCrossings(SectionID section);
@@ -166,6 +169,7 @@ struct RoadDraft {
 	RoadEnd end;
 	StructureMode mode = StructureMode::Auto;
 	bool tram = false; ///< With tram tracks from the start.
+	BridgeKind bridge = BridgeKind::Any; ///< Take this kind for each bridge where it fits.
 };
 
 /** Place where the new road crosses another way at the same height. */

@@ -107,15 +107,16 @@ void MovePackets(std::vector<CargoPacket> &from, std::vector<CargoPacket> &to, u
 	}
 }
 
-int DeservedRating(const StationCargo &cargo)
+int DeservedRating(const StationCargo &cargo, bool by_ship)
 {
+	const int waited = by_ship ? cargo.since_pickup / 4 : cargo.since_pickup;
 	int rating = 0;
 	if (cargo.last_speed > 85) rating += (cargo.last_speed - 85) / 4;
 
-	if (cargo.since_pickup <= 21) rating += 25;
-	if (cargo.since_pickup <= 12) rating += 25;
-	if (cargo.since_pickup <= 6) rating += 45;
-	if (cargo.since_pickup <= 3) rating += 35;
+	if (waited <= 21) rating += 25;
+	if (waited <= 12) rating += 25;
+	if (waited <= 6) rating += 45;
+	if (waited <= 3) rating += 35;
 
 	rating -= 90;
 	if (cargo.crowd <= 1500) rating += 55;

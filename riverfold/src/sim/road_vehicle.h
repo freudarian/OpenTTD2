@@ -101,6 +101,7 @@ class RoadTraffic {
 public:
 	void Clear() { this->lanes.clear(); this->limits.clear(); }
 	void Forget(RoadID road) { this->limits.erase(road); }
+	void ForgetLimits() { this->limits.clear(); }
 	void Enter(TrainID vehicle, RoadLane lane) { this->lanes[lane.Key()].push_back(vehicle); }
 	void Leave(TrainID vehicle, RoadLane lane);
 	const std::vector<TrainID> &On(RoadLane lane) const;

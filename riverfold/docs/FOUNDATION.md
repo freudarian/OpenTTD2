@@ -26,7 +26,7 @@ Riverfold itself is available under the GNU General Public License version 2, li
 | Months and running costs | Adapted: a month is one minute | Costs must be visible within a short session | `economy` |
 | News (`src/news_gui.cpp`) | Adapted: the same groups and ages, links to a train, station, industry or company, and no news about things that are gone. The texts are new | A click on the news must always lead somewhere | `mechanics`, and the playthrough |
 | Levelling for stations (autoslope and foundations, `src/autoslope.h`) | Adapted: a platform on a climb of up to 3% is levelled to 1% or less, with ramps of up to 4% beside it | Track is not on tiles, so the rails and the earth change together | `level` checks the rails, the ground, joints, undo and a loaded save |
-| Station ratings (`UpdateStationRating`, `MoveGoodsToStation`, `src/station_cmd.cpp`) | Adapted: the same points, steps, sharing and losses. Statues and ships come later | Good service must pay off. A period is 100 steps instead of 185 ticks, as for the age of cargo | `economy` checks the points, and a farm that loses its train |
+| Station ratings (`UpdateStationRating`, `MoveGoodsToStation`, `src/station_cmd.cpp`) | Adapted: the same points, steps, sharing and losses, also the longer patience for ships | Good service must pay off. A period is 100 steps instead of 185 ticks, as for the age of cargo | `economy` checks the points, and a farm that loses its train |
 | Kinds of cargo (`src/table/cargo_const.h`) | Adapted: `src/sim/cargo.h` has the same payments, weights and effects on towns | Passengers, mail and goods work the same way as grain | `income`, `economy` |
 | Industries (`src/table/build_industry.h`) | Adapted: `GetIndustrySpec` is a table of what each kind makes and uses | A new industry is one row. The mill turns grain into food, which towns will want | `economy` counts grain and food |
 | Finding a way (YAPF, `src/pathfinder/yapf`) | Adapted in `src/sim/movement.cpp`: the cheapest way, with the same extra costs for stations, busy track, slopes and path signals from behind | Trains must choose by themselves, on tracks of any shape | `rail`, and the playthrough |
@@ -47,12 +47,16 @@ Riverfold itself is available under the GNU General Public License version 2, li
 | Changes, openings and closures of industries (`ChangeIndustryProduction`, `IndustryBuildData`, `src/industry_cmd.cpp`) | Adapted in `src/sim/industry.cpp`, with the smooth, original and frozen economy. Rates are 1.2 times higher, for periods of 100 steps. A closed industry keeps its number | The map must stay alive for many years. Sites can have any place and direction | `mechanics` runs 25 years |
 | Companies (`src/economy.cpp`, `src/company_cmd.cpp`, `src/misc_cmd.cpp`) | Adapted in `src/sim/finance.cpp`: loans, interest, inflation, recessions, quarters, performance, headquarters, sale and bankruptcy. Amounts of money are 12 times higher | Known rules that keep the game exciting. The money at the start is the first loan | `mechanics` |
 | Subsidies (`src/subsidy.cpp`) | Adapted in `src/sim/subsidy.cpp` for passengers, mail and cargo of industries | Reasons to build somewhere new | `mechanics` compares the income with and without |
+| Kinds of bridges (`src/table/bridge_land.h`, `src/tunnelbridge_cmd.cpp`) | Adapted, on free curves: `src/sim/bridge.cpp` | Same years, lengths, prices and highest speeds | `traffic`, `rail` |
 | Roads (`src/road_cmd.cpp`) | Replaced by a network of free curves with junctions, bridges, tunnels and level crossings: `src/sim/road.cpp` | Streets must bend with the land. A new road adjusts its height by itself to meet what it crosses | `road` |
 | Growth of towns (`GrowTown`, `TryBuildTownHouse`, `src/town_cmd.cpp`) | Adapted in `src/sim/town_builder.cpp`: the same walk along the streets, chances, zones and choice of houses, but with curved streets that follow the slope | Growth must feel familiar, without a grid | `town` |
 | Growth rate, opinions and town actions (`src/town_cmd.cpp`) | Adapted in `src/sim/town.cpp`: the same numbers. The unit of growth is 38 steps instead of 70 ticks, the same part of a month | A town grows because stations serve it, or because somebody pays | `town` |
 | Houses (`src/table/town_land.h`) | Adapted: people, mail, years, zones and acceptance are the same, and sizes and names are new | These numbers balance the game | `town` |
 | Buses and trucks (`src/roadveh_cmd.cpp`, `src/table/engines.h`) | Adapted in `src/sim/road_vehicle.cpp`: queues, overtaking, giving way, breakdowns and accidents at level crossings. The numbers of the models are the same, and the names are new | Vehicles move freely along curved streets, so distances take the place of tiles | `traffic` checks that no two vehicles are in the same place |
 | Finding a way on roads (`src/pathfinder/yapf/yapf_road.cpp`) | Adapted: the cheapest way, with the same extra costs for curves, slopes, crossings and stops on the way | Drivers must choose by themselves | `traffic` |
+| Ships, docks, ship depots and buoys (`src/ship_cmd.cpp`, `CmdBuildDock`, `src/table/engines.h`) | Adapted in `src/sim/ship.cpp` and `src/sim/dock.cpp`: orders, buoys, refits, services and fewer breakdowns than on land. The numbers of the models are the same, and the names are new. Docks at oil rigs belong to the company that builds them | Ships turn and sail in any direction | `ship` |
+| Finding a way over water (`src/pathfinder/water_regions.cpp`, `yapf_ship.cpp`) | Adapted in `src/sim/water.cpp`: first over blocks of 16 by 16 squares, then over squares of 16 m, and then in straight lines with round corners | A way over a large map must be found within one step | `ship` compares with the shortest way, and measures the time |
+| Canals, locks and aqueducts (`src/water_cmd.cpp`) | Replaced by free curves in `src/sim/canal.cpp`. The planner chooses the height of the water, the locks and the aqueducts so that they cost the least. A lock lifts ships by up to 8 m, one level of OpenTTD | A canal must follow the land without single tiles | `ship` sails over a hill |
 
 No code in Riverfold calls into the OpenTTD program, and no graphics, sounds or town names of the original game are used. The tables with town names come from OpenTTD, and are under the same licence as Riverfold. All models, textures and texts are made by the code in `src/app`.
 
@@ -194,6 +198,25 @@ The icons in `src/app/icons.cpp` are new drawings, made by the game for the pixe
 A road can be one-way (`Road::one_way`, set with `SetRoadDirection`). Vehicles only turn around against that direction at a dead end. `DriveLeft` moves all traffic to the other side of the road, while there are no vehicles.
 
 Tram tracks lie in a road (`Road::tram`), and stops and depots beside it then also serve trams. `SetTramTracks` lays or removes them, also in the streets of a town, and `RoadDraft::tram` builds a road with them. A tram is a `RoadVehicle` with `IsTram()`: it stays on the tracks, does not overtake, and only turns around where the tracks end. Long vehicles consist of parts that bend, and `PartsOf` gives the place of each. OpenTTD only has trams in add-ons, so the models and their values are our own.
+
+## Kinds of bridges
+
+- `src/sim/bridge.h` has the 13 kinds of `src/table/bridge_land.h`, with the same years, lengths, prices and highest speeds. A price of 192 is the usual one. The two ends of a bridge take a tile (16 m) each, as in OpenTTD, so a bridge of 64 m has a length of two.
+- `StructureSpan::bridge` holds the kind. Bridges from saves before version 33 are `BridgeKind::Any`, and so are aqueducts. These have no highest speed.
+- `TrackDraft::bridge` and `RoadDraft::bridge` hold the player's wish. Where that kind does not fit, or without a wish, tracks get the fastest kind and roads the cheapest one of at least 112 km/h. Where nothing is that fast, a road gets the fastest. `BridgesFor` lists what fits a length, for a window. The spans of a plan hold the kinds that would be built.
+- `ReplaceBridge` builds another kind in the same place, while vehicles are on it. A bridge of a town cannot become slower.
+- Trains slow down before a slow bridge, and keep to its speed until the last wagon is off it. Buses and trucks do the same.
+- Towns take any kind that fits, by chance.
+- Settings: `LongestBridge`, `LongestTunnel` and `HighestBridge` (in tiles and levels of OpenTTD), `TrainSlopes` and `RoadSlopes` (how much hills slow vehicles down), and `LongerLife` (years added to the life of new vehicles).
+
+## Ships and canals
+
+- `World::Water()` knows where ships fit: natural water with 9 m free at each side, in squares of 16 m. `World::FindWaterPath` gives the way as points. Two points above each other are a lock. Water that falls more than 0.3 m from one square to the next stops ships, so rapids do.
+- `BuildFacility` builds docks, ship depots and buoys, with only `FacilityDraft::kind` and `pos`. `Facility::berth` is where the ship lies. A dock joins a station like a platform does, and takes every cargo from 250 m around. Nobody owns a buoy.
+- `BuyShip`, `RefitShip` and the commands for all vehicles control ships. `World::Ships()` has their place, heading and way, and `DescribeShip` says what they do. `Ship::place.level` is the height of the water below them, also in a lock.
+- `BuildCanal` takes the points of a curve. Its ends connect to water within 40 m, or to a canal within 24 m. `PlanCanal` shows it before. In `Canal::shape`, a bridge is an aqueduct. `Canal::locks` has the place of each lock, with the level at both sides. `World::WaterHeight` and `World::IsRiver` know canals too.
+- Canals may be used by all companies. A road or track crosses one on a bridge, 4 m above the water. An aqueduct leads over a road or track only where the land at both sides is high enough, as in OpenTTD.
+- Left out: water that floods low land, because players cannot dig below the sea.
 
 ## Town tools and settings
 

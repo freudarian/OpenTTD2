@@ -25,6 +25,9 @@ std::vector<TrainID> World::VehiclesIn(FacilityID depot, bool standing) const
 	for (const auto &[id, v] : this->road_vehicles) {
 		if (v.InDepot() && v.depot == depot && !(standing && v.running)) found.push_back(id);
 	}
+	for (const auto &[id, s] : this->ships) {
+		if (s.depot == depot && !(standing && s.running)) found.push_back(id);
+	}
 	return found;
 }
 
@@ -34,12 +37,13 @@ CommandResult World::Run(const SetCompanyServiceDays &command, CompanyID company
 	if (command.percent && !IsServicePercent(command.days)) return {"Choose 5 to 90 per cent."};
 	if (!command.percent && !IsServiceTime(command.days)) return {"Choose 5 to 800 days, or 0 for never."};
 	Company &c = this->Owner(company);
-	uint32_t &days = command.road ? c.road_service_days : c.train_service_days;
-	uint8_t &percent = command.road ? c.road_service_percent : c.train_service_percent;
+	const VehicleClass type = command.ship ? VehicleClass::Ship : command.road ? VehicleClass::Road : VehicleClass::Train;
+	uint32_t &days = c.ServiceDays(type);
+	uint8_t &percent = c.ServicePercent(type);
 	if (!command.percent) days = command.days;
 	percent = static_cast<uint8_t>(command.percent ? command.days : 0);
 	for (const auto &[id, carrier] : this->Carriers()) {
-		if (carrier->owner == company && !carrier->life.own_service_days && this->road_vehicles.contains(id) == command.road) {
+		if (carrier->owner == company && !carrier->life.own_service_days && ClassOf(carrier->vehicles[0].kind) == type) {
 			carrier->life.service_days = days;
 			carrier->life.service_percent = percent;
 		}
@@ -125,6 +129,7 @@ static PaintScheme SchemeOf(const Carrier &carrier, const Vehicle &vehicle)
 {
 	const VehicleSpec &spec = GetVehicleSpec(vehicle.kind);
 	const bool people = spec.capacity > 0 && spec.cargo == CargoType::Passengers;
+	if (IsShip(vehicle.kind)) return people ? PaintScheme::PassengerShip : PaintScheme::FreightShip;
 	if (IsRoadVehicle(vehicle.kind)) return people ? PaintScheme::Bus : PaintScheme::Truck;
 	const bool carriage = people || spec.cargo == CargoType::Mail;
 	if (!spec.IsEngine() && !carriage) return PaintScheme::FreightWagon;
