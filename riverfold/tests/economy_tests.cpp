@@ -384,3 +384,127 @@ TEST(economy, ComputersStayInStep)
 	CHECK(here.GetCompany(1).delivered > 0);
 	std::printf("    compared %d times over 9000 steps, %u t delivered\n", compared, here.GetCompany(1).delivered);
 }
+
+/** Straight track over even ground, that climbs all the way. */
+static SectionID BuildClimb(World &w, double grade, double x0 = 300, double x1 = 900, NodeID node = INVALID_ID)
+{
+	const double z = 1700, base = 45;
+	if (node == INVALID_ID) Do(w, TerrainBrush{BrushMode::Ramp, {290, z}, 45, 1, 0.3, base - 10 * grade - rules::BALLAST_DEPTH, {1010, z}, base + 710 * grade - rules::BALLAST_DEPTH});
+	return Do(w, BuildTrack{{{{{x0, z}, base + (x0 - 300) * grade}, {{x1, z}, base + (x1 - 300) * grade}}, node}});
+}
+
+/** Check that rails are smooth and lie on the ground, and return the steepest grade. */
+static double CheckRails(const World &w, const TrackSection &s)
+{
+	const Alignment &a = s.alignment;
+	double steepest = 0;
+	TrackPose last = a.AtStation(0);
+	for (double at = 0.5; at <= a.HorizontalLength(); at += 0.5) {
+		const TrackPose now = a.AtStation(at);
+		steepest = std::max(steepest, std::abs(now.grade));
+		CHECK_NEAR(now.pos.y - last.pos.y, (now.grade + last.grade) / 4, 0.0005);
+		CHECK(std::abs(now.grade - last.grade) < 0.5 / rules::MIN_VERTICAL_RADIUS);
+		if (StructureAt(s.spans, at) == StructureType::Earth) CHECK_NEAR(w.Ground().HeightAt(now.pos.Flat()), now.pos.y - rules::BALLAST_DEPTH, 0.12);
+		last = now;
+	}
+	return steepest;
+}
+
+TEST(level, StationsOnASlope)
+{
+	for (double grade : {0.012, -0.012, 0.02, 0.03, -0.03}) {
+		World w = NewWorld(GameMode::Creative);
+		const SectionID id = BuildClimb(w, grade);
+		REQUIRE(id != INVALID_ID);
+		const uint64_t before = w.Hash();
+		const FacilityPlan plan = PlanFacility(w, {FacilityKind::Station, id, 300, 1});
+		std::printf("    %.1f%%: %s %s\n", grade * 100, plan.error.c_str(), plan.fix.c_str());
+		REQUIRE(plan.error.empty() && plan.level.has_value());
+		const FacilityID station = Do(w, BuildFacility{{FacilityKind::Station, id, 300, 1}});
+		REQUIRE(station != INVALID_ID);
+		const Facility &f = w.Facilities().at(station);
+		const TrackSection &s = *w.GetSection(id);
+		for (double d = f.from; d <= f.to; d += 1) CHECK(std::abs(s.alignment.AtDistance(d).grade) <= rules::LEVEL_GRADE + 1e-9);
+		const Levelling &l = s.alignment.Levellings().at(0);
+		const double steepest = CheckRails(w, s);
+		std::printf("    changed %.0f to %.0f m, steepest %.2f%%, %.0f m3\n", l.from, l.to, steepest * 100, plan.level->volume);
+		CHECK(steepest <= rules::RAMP_GRADE + 1e-9);
+		/* The rest stays where it was. */
+		CHECK_NEAR(s.alignment.AtStation(l.to).pos.y, 45 + l.to * grade, 1e-4);
+		CHECK_NEAR(s.alignment.AtStation(590).pos.y, 45 + 590 * grade, 1e-6);
+
+		std::string error;
+		const auto loaded = UnpackWorld(PackWorld(w), error);
+		REQUIRE(loaded != nullptr);
+		CHECK(loaded->Hash() == w.Hash());
+		CHECK_NEAR(loaded->GetSection(id)->alignment.AtStation(300).pos.y, s.alignment.AtStation(300).pos.y, 0);
+		const uint64_t after = w.Hash();
+		CHECK(w.Undo());
+		CHECK(w.GetSection(id)->alignment.Levellings().empty() && w.Ground().Raw() != loaded->Ground().Raw());
+		CHECK(w.Redo());
+		CHECK(w.Hash() == after);
+		CHECK(w.Undo());
+		CHECK(before != after);
+	}
+}
+
+TEST(level, EndsAndJoints)
+{
+	World w = NewWorld(GameMode::Creative);
+	const SectionID first = BuildClimb(w, 0.03, 300, 700);
+	REQUIRE(first != INVALID_ID);
+	/* At an open end, the end itself moves, and new track continues from there. */
+	REQUIRE(Do(w, BuildFacility{{FacilityKind::Station, first, 0, 1}}) != INVALID_ID);
+	const NodeID end = w.GetSection(first)->end;
+	const SectionID second = BuildClimb(w, 0.03, 700, 1000, end);
+	REQUIRE(second != INVALID_ID);
+	const double joint = w.GetSection(first)->alignment.AtStation(400).pos.y;
+	/* Next to a joint, the joint stays. */
+	int built = 0;
+	for (double middle : {50.0, 80.0, 120.0, 150.0}) {
+		const FacilityPlan plan = PlanFacility(w, {FacilityKind::Depot, second, middle, 1});
+		std::printf("    depot %.0f m from the joint: %s\n", middle, plan.error.empty() ? "fits" : plan.error.c_str());
+		if (!plan.error.empty() || built > 0) continue;
+		Do(w, BuildFacility{{FacilityKind::Depot, second, middle, 1}});
+		built++;
+	}
+	CHECK(built == 1);
+	/* A depot close to a station on the same climb takes part of the ramp of the station. */
+	World tight = NewWorld(GameMode::Creative);
+	const SectionID line = BuildClimb(tight, 0.03, 300, 700);
+	REQUIRE(Do(tight, BuildFacility{{FacilityKind::Station, line, 200, 1}}) != INVALID_ID);
+	REQUIRE(Do(tight, BuildFacility{{FacilityKind::Depot, line, 50, 1}}) != INVALID_ID);
+	CHECK(CheckRails(tight, *tight.GetSection(line)) <= rules::RAMP_GRADE + 1e-9);
+	CHECK_NEAR(w.GetSection(second)->alignment.AtStation(0).pos.y, joint, 1e-6);
+	CheckRails(w, *w.GetSection(first));
+	CheckRails(w, *w.GetSection(second));
+}
+
+TEST(level, TrainsClimbTheRamps)
+{
+	World w = NewWorld(GameMode::Creative);
+	const SectionID id = BuildClimb(w, 0.03);
+	REQUIRE(id != INVALID_ID);
+	const FacilityID low = Do(w, BuildFacility{{FacilityKind::Depot, id, 50, 1}});
+	REQUIRE(low != INVALID_ID);
+	const FacilityID high = Do(w, BuildFacility{{FacilityKind::Station, id, 320, 1}});
+	REQUIRE(high != INVALID_ID);
+	const TrainID train = Do(w, BuyTrain{low, 3});
+	REQUIRE(train != INVALID_ID);
+	/* The train stands far from here, so this is allowed. Next to the train it is not. */
+	const FacilityID top = Do(w, BuildFacility{{FacilityKind::Station, id, 555, 1}});
+	REQUIRE(top != INVALID_ID);
+	CHECK(!w.Execute(DemolishFacility{low}).Succeeded());
+	Do(w, SetOrders{train, {{high, OrderLoad::None, OrderUnload::IfPossible}, {top, OrderLoad::None, OrderUnload::IfPossible}}});
+	Do(w, SetTrainRunning{train, true});
+	bool seen_high = false, seen_top = false;
+	for (int i = 0; i < 12000 && !(seen_high && seen_top); i++) {
+		w.Tick();
+		seen_high = seen_high || w.GetTrain(train)->at_station == high;
+		seen_top = seen_top || w.GetTrain(train)->at_station == top;
+	}
+	CHECK(seen_high);
+	CHECK(seen_top);
+	std::string error;
+	CHECK(UnpackWorld(PackWorld(w), error) != nullptr);
+}

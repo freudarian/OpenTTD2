@@ -135,6 +135,10 @@ public:
 
 	/** Does the sample carry a track or building? */
 	bool IsLocked(uint32_t index) const { return this->locks[index] != 0; }
+	/** Number of tracks and buildings on a sample. */
+	int LocksOn(uint32_t index) const { return this->locks[index]; }
+	/** Ground samples that a track on the ground keeps, in order. */
+	static std::vector<uint32_t> SamplesUnder(const TrackSection &section);
 	bool IsRiver(uint32_t index) const { return this->river[index] != 0; }
 	bool IsRiver(Vec2 pos) const;
 
@@ -157,6 +161,7 @@ private:
 		std::vector<uint32_t> trees;
 		std::map<SectionID, TrackSection> added;
 		std::map<SectionID, TrackSection> removed;
+		std::map<SectionID, std::pair<double, double>> levelled; ///< Changed distances of sections that are both removed and added.
 		std::map<FacilityID, Facility> added_facilities;
 		std::map<FacilityID, Facility> removed_facilities;
 		Money cost = 0;

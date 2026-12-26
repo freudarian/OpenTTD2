@@ -126,6 +126,8 @@ private:
 	TrainID selected_train = INVALID_ID;
 	FacilityDraft facility_draft;
 	FacilityPlan facility_plan;
+	FacilityDraft last_facility_draft;
+	uint64_t last_facility_state = 0;
 	bool facility_shown = false;
 	double wagons = 3;
 	SidePanel side_panel = SidePanel::None;
@@ -211,7 +213,7 @@ private:
 
 /**
  * Commands of the playthrough test, which plays the first milestone and writes a report.
- * @param part "draw" for the S-curve and the train, "earn" for the first payment, "limits" for the crossing and the tightest bend, or "speed" for the frame time.
+ * @param part "draw" for the S-curve and the train, "earn" for the first payment, "slope" for stations on a climb, "limits" for the crossing and the tightest bend, or "speed" for the frame time.
  */
 std::function<bool(Input &, float)> MakePlaythrough(Game &game, wi::Application &application, const std::string &part, const std::filesystem::path &folder, bool &failed);
 

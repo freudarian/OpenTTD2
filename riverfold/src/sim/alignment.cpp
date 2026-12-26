@@ -85,7 +85,66 @@ static void EvaluateElement(const Element &e, double u, Vec2 &pos, double &headi
 	}
 }
 
-Alignment::Alignment(std::vector<ControlPoint> points, std::optional<double> start_grade, std::optional<double> end_grade) : points(std::move(points))
+/** Height gained on a ramp with a vertical curve at each side. */
+static double RampRise(double length, double before, double middle, double after)
+{
+	return middle * length - Levelling::RADIUS / 2 * ((middle - before) * std::abs(middle - before) + (middle - after) * std::abs(middle - after));
+}
+
+static double RampCurves(double before, double middle, double after)
+{
+	return Levelling::RADIUS * (std::abs(middle - before) + std::abs(middle - after));
+}
+
+std::optional<double> FindRampGrade(double length, double rise, double before, double after, double limit)
+{
+	double low = -limit, high = limit;
+	for (int i = 0; i < 48; i++) {
+		const double middle = (low + high) / 2;
+		(RampRise(length, before, middle, after) < rise ? low : high) = middle;
+	}
+	const double middle = (low + high) / 2;
+	if (std::abs(RampRise(length, before, middle, after) - rise) > 1e-6 || RampCurves(before, middle, after) > length) return {};
+	return middle;
+}
+
+static void EvaluateRamp(double u, double length, double before, double middle, double after, double &height, double &grade)
+{
+	const double curve = Levelling::RADIUS * std::abs(middle - before), last = Levelling::RADIUS * std::abs(after - middle);
+	if (u < curve) {
+		grade = before + (middle - before) * u / curve;
+		height += (before + grade) / 2 * u;
+		return;
+	}
+	height += (before + middle) / 2 * curve + middle * (u - curve);
+	grade = middle;
+	const double into = u - (length - last);
+	if (into <= 0 || last == 0) return;
+	grade += (after - middle) * into / last;
+	height += (grade - middle) / 2 * into;
+}
+
+void Levelling::Evaluate(double station, double &height, double &slope) const
+{
+	height = this->from_height;
+	if (station < this->start) return EvaluateRamp(station - this->from, this->start - this->from, this->from_grade, this->ramp_before, this->grade, height, slope);
+	height += RampRise(this->start - this->from, this->from_grade, this->ramp_before, this->grade) + this->grade * (std::min(station, this->end) - this->start);
+	slope = this->grade;
+	if (station > this->end) EvaluateRamp(station - this->end, this->to - this->end, this->grade, this->ramp_after, this->to_grade, height, slope);
+}
+
+bool Levelling::IsSane(double length) const
+{
+	/* Written so that it is false for NaN. */
+	if (!(this->from >= 0 && this->start >= this->from && this->end > this->start && this->to >= this->end && this->to <= length + 1e-6 && std::abs(this->from_height) < 1000)) return false;
+	for (double g : {this->from_grade, this->ramp_before, this->grade, this->ramp_after, this->to_grade}) {
+		if (!(std::abs(g) < 0.1)) return false;
+	}
+	return RampCurves(this->from_grade, this->ramp_before, this->grade) <= this->start - this->from + 1e-6 && RampCurves(this->grade, this->ramp_after, this->to_grade) <= this->to - this->end + 1e-6;
+}
+
+Alignment::Alignment(std::vector<ControlPoint> points, std::optional<double> start_grade, std::optional<double> end_grade, std::vector<Levelling> levellings) :
+	points(std::move(points)), levellings(std::move(levellings))
 {
 	if (this->points.size() < 2) return;
 	for (size_t i = 1; i < this->points.size(); i++) {
@@ -206,6 +265,9 @@ void Alignment::BuildDistances()
 
 void Alignment::EvaluateHeight(double station, double &height, double &grade) const
 {
+	for (auto l = this->levellings.rbegin(); l != this->levellings.rend(); ++l) {
+		if (station >= l->from && station <= l->to) return l->Evaluate(station, height, grade);
+	}
 	const auto &gp = this->grade_points;
 	auto it = std::upper_bound(gp.begin() + 1, gp.end() - 1, station, [](double s, const GradePoint &p) { return s < p.station; });
 	const size_t next = static_cast<size_t>(it - gp.begin());

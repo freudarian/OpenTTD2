@@ -24,6 +24,7 @@ Riverfold itself is available under the GNU General Public License version 2, li
 | Cargo packets and ageing (`src/cargopacket.cpp`, `CargoPayment`, `AgeCargo`) | Adapted: each packet remembers its station, place and age | Cargo must never appear, vanish or be paid twice | `economy` counts all grain every seven steps during four trips |
 | Months and running costs | Adapted: a month is one minute | Costs must be visible within a short session | `economy` |
 | News (`src/news_gui.cpp`) | New and small: a headline and a list | The news that players know depends on towns, dates and more vehicles | The playthrough |
+| Levelling for stations (autoslope and foundations, `src/autoslope.h`) | Adapted: a platform on a climb of up to 3% is levelled to 1% or less, with ramps of up to 4% beside it | Track is not on tiles, so the rails and the earth change together | `level` checks the rails, the ground, joints, undo and a loaded save |
 | Station ratings | Planned with more stations and companies | One farm and one train give nothing to compare | None yet |
 | Signals and path finding (YAPF) | Planned for milestone 3 | They need more than one train | None yet |
 

@@ -31,6 +31,8 @@ constexpr CompanyID FIRST_COMPANY = 1; ///< Company 0 means that nobody is the o
 namespace rules {
 	constexpr double MAX_GRADE = 0.03;
 	constexpr double MIN_RADIUS = 120;
+	constexpr double LEVEL_GRADE = 0.01;         ///< Steepest platform after levelling.
+	constexpr double RAMP_GRADE = 0.04;          ///< Steepest short ramp beside a levelled platform.
 	constexpr double MIN_VERTICAL_RADIUS = 400;
 	constexpr double TRACK_CLEARANCE = 7.0;      ///< Rail to rail, where tracks cross.
 	constexpr double WATER_CLEARANCE = 4.0;      ///< Rail above the river.
@@ -162,6 +164,24 @@ struct TerrainPlan {
 
 TrackPlan PlanTrack(const World &world, const TrackDraft &draft, CompanyID company = FIRST_COMPANY);
 TerrainPlan PlanTerrain(const World &world, const TerrainBrush &brush, CompanyID company = FIRST_COMPANY);
+
+/** What it takes to make a stretch of built track flat enough for a platform. */
+struct LevelPlan {
+	std::string error;
+	std::string fix;
+	Alignment alignment; ///< The whole section, with the new stretch.
+	std::vector<TerrainChange> terrain;
+	double volume = 0;   ///< m3 moved.
+	double before = 0;   ///< Steepest grade of the platform before.
+	double after = 0;    ///< Grade of the platform afterwards, always positive.
+};
+
+/**
+ * Level a stretch of track, with ramps at both sides, and shape the ground under it.
+ * @param from Station where the platform starts.
+ * @param to Station where the platform ends.
+ */
+LevelPlan PlanLevelling(const World &world, SectionID section, double from, double to);
 
 /** Speed that is comfortable at a curvature. */
 double CurveSpeed(double curvature);

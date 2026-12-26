@@ -72,6 +72,39 @@ struct GradePoint {
 };
 
 /**
+ * A stretch that was made flatter for a platform, after the track was built. Between "start" and "end"
+ * the slope is even. At each side a ramp leads back to the old height and slope.
+ */
+struct Levelling {
+	double from = 0;  ///< Stations.
+	double start = 0;
+	double end = 0;
+	double to = 0;
+	double from_height = 0;
+	double from_grade = 0;
+	double ramp_before = 0; ///< Grade in the middle of the first ramp.
+	double grade = 0;       ///< Between start and end.
+	double ramp_after = 0;
+	double to_grade = 0;
+
+	static constexpr double RADIUS = 800; ///< Of the vertical curves in the ramps.
+
+	/** Do the vertical curves fit in the ramps, and are all values possible? */
+	bool IsSane(double length) const;
+	void Evaluate(double station, double &height, double &slope) const;
+};
+
+/**
+ * Find the grade for the middle of a ramp.
+ * @param length Length of the ramp.
+ * @param rise Difference in height between the ends.
+ * @param before Grade where the ramp starts.
+ * @param after Grade where the ramp ends.
+ * @param limit Steepest grade that is allowed.
+ */
+std::optional<double> FindRampGrade(double length, double rise, double before, double after, double limit);
+
+/**
  * Track centre line with exact position, direction and curvature.
  * A "station" is the horizontal distance from the start. A "distance" is measured along the
  * sloping rail, so a train that covers 10 m of distance per second really moves at 10 m/s.
@@ -88,8 +121,9 @@ public:
 	 * @param points At least two handles.
 	 * @param start_grade Grade to join at the start, if the track continues an existing one.
 	 * @param end_grade Grade to join at the end.
+	 * @param levellings Stretches that were made flatter. Later ones win.
 	 */
-	explicit Alignment(std::vector<ControlPoint> points, std::optional<double> start_grade = {}, std::optional<double> end_grade = {});
+	explicit Alignment(std::vector<ControlPoint> points, std::optional<double> start_grade = {}, std::optional<double> end_grade = {}, std::vector<Levelling> levellings = {});
 
 	bool IsValid() const { return !this->elements.empty(); }
 	double HorizontalLength() const { return this->horizontal_length; }
@@ -102,13 +136,14 @@ public:
 
 	/** Tightest radius on the track, or infinity for a straight track. */
 	double TightestRadius() const;
-	/** Steepest grade, always positive. */
+	/** Steepest grade between the handles, always positive. */
 	double SteepestGrade() const;
 
 	const std::vector<ControlPoint> &Points() const { return this->points; }
 	const std::vector<Element> &Elements() const { return this->elements; }
 	const std::vector<Corner> &Corners() const { return this->corners; } ///< One for each handle.
 	const std::vector<GradePoint> &GradePoints() const { return this->grade_points; }
+	const std::vector<Levelling> &Levellings() const { return this->levellings; }
 	bool Overlaps() const { return this->overlaps; } ///< Do two corners need the same piece of straight?
 
 private:
@@ -116,6 +151,7 @@ private:
 	std::vector<Element> elements;
 	std::vector<Corner> corners;
 	std::vector<GradePoint> grade_points;
+	std::vector<Levelling> levellings;
 	std::vector<double> distances; ///< Distance at each multiple of table_step.
 	double table_step = 1;
 	double horizontal_length = 0;

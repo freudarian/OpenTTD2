@@ -82,6 +82,17 @@ CommandResult World::Run(const BuildFacility &command, CompanyID company)
 	Edit edit;
 	edit.company = company;
 	edit.trees = std::move(plan.trees);
+	if (plan.level.has_value()) {
+		const TrackSection &old = this->sections.at(command.draft.section);
+		const Levelling &level = plan.level->alignment.Levellings().back();
+		edit.levelled.emplace(command.draft.section, std::pair(old.alignment.DistanceFromStation(level.from), old.alignment.DistanceFromStation(level.to)));
+		edit.removed.emplace(command.draft.section, old);
+		TrackSection section = old;
+		section.alignment = std::move(plan.level->alignment);
+		edit.added.emplace(command.draft.section, std::move(section));
+		edit.terrain = std::move(plan.level->terrain);
+		if (this->Blocked(edit, true)) return {"The track must be levelled here, but a train is on it. Try again when it has passed."};
+	}
 	edit.added_facilities.emplace(id, std::move(plan.facility));
 	edit.cost = cost;
 	this->Commit(std::move(edit));

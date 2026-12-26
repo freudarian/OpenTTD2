@@ -127,7 +127,7 @@ struct SaveAccess {
 
 	/** The same code reads and writes, so the two cannot differ. */
 	template <typename Tio>
-	static void Section(Tio &io, TrackSection &s)
+	static void Section(Tio &io, TrackSection &s, std::vector<Levelling> &levellings)
 	{
 		if (io.version >= 2) io(s.owner);
 		io(s.start);
@@ -149,6 +149,11 @@ struct SaveAccess {
 			io(span.type);
 			io(span.from);
 			io(span.to);
+		}
+		if (io.version < 3) return;
+		levellings.resize(io.Count(levellings.size()));
+		for (Levelling &l : levellings) {
+			for (double *v : {&l.from, &l.start, &l.end, &l.to, &l.from_height, &l.from_grade, &l.ramp_before, &l.grade, &l.ramp_after, &l.to_grade}) io(*v);
 		}
 	}
 
@@ -308,7 +313,8 @@ struct SaveAccess {
 		io.Count(w.sections.size());
 		for (auto &[id, section] : w.sections) {
 			io(id);
-			Section(io, section);
+			std::vector<Levelling> levellings = section.alignment.Levellings();
+			Section(io, section, levellings);
 		}
 		Economy(io, w);
 		io.Count(w.facilities.size());
@@ -380,10 +386,17 @@ struct SaveAccess {
 			SectionID id;
 			io(id);
 			TrackSection section;
-			Section(io, section);
+			std::vector<Levelling> levellings;
+			Section(io, section, levellings);
 			if (io.Failed() || id == INVALID_ID || w->sections.contains(id) || !IsSane(section)) return nullptr;
 			section.alignment = Alignment(section.draft.points, section.start_grade, section.end_grade);
 			if (!section.alignment.IsValid()) return nullptr;
+			if (!levellings.empty()) {
+				for (const Levelling &l : levellings) {
+					if (!l.IsSane(section.alignment.HorizontalLength())) return nullptr;
+				}
+				section.alignment = Alignment(section.draft.points, section.start_grade, section.end_grade, std::move(levellings));
+			}
 			w->AddSection(id, section);
 			for (NodeID node : {section.start, section.end}) {
 				if (w->nodes.at(node).sections.size() > 2) return nullptr;

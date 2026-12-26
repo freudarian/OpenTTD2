@@ -43,16 +43,16 @@ The first command downloads the engine at a fixed revision. The first start take
 
 ## A short playtest
 
-1. Press 2. Click a few times from the fields south-west of Hill Farm, over the river, to the south bank opposite the old mill. Press Enter. Keep the first 170 m and the last 150 m straight and almost level, and stay within 200 m of the farm and of the mill.
+1. Press 2. Click a few times from the fields south-west of Hill Farm, over the river, to the south bank opposite the old mill. Press Enter. Keep the first 170 m and the last 150 m straight, and stay within 200 m of the farm and of the mill.
 2. Red stretches are too steep or bend too sharply, and the panel says how to fix them. Set the heights a little lower with each handle toward the river. Press Enter to build.
-3. Press 3. Build a station near the farm and one opposite the mill. Press 4 and build a depot at the end of the line near the farm.
+3. Press 3. Build a station near the farm and one opposite the mill. On a climb of up to 3%, the track and the earth under the platform are levelled for you, and the panel shows what that costs. Press 4 and build a depot at the end of the line near the farm.
 4. Press Buy train. Add Hill Farm and Old Mill to the orders, and press Go and then Space.
 5. The train waits for a full load, crosses the bridge and unloads. The mill pays when the grain has been unloaded. Open the ledger and the news.
 6. Press F5 while the train is on the bridge. Wait for the payment, press F9, and see the same payment again.
 
 ## Tests
 
-`build\bin\riverfold_tests.exe geometry`, `world`, `income` and `economy` test the rules without a graphics card.
+`build\bin\riverfold_tests.exe geometry`, `world`, `income`, `economy` and `level` test the rules without a graphics card.
 `tools\playtest.cmd` starts the real game and plays the acceptance tests with a simulated mouse and keyboard. It takes about three minutes, and puts reports and pictures in `screenshots`.
 
 See [docs/FOUNDATION.md](docs/FOUNDATION.md) for what comes from OpenTTD, which revisions are used, and the licences.

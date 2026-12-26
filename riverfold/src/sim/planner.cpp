@@ -96,6 +96,93 @@ static HeightLimitMap FindHeightLimits(const World &world, Vec2 low, Vec2 high)
 	return limits;
 }
 
+/** New shape of the ground along a track. */
+struct Earthworks {
+	std::vector<TerrainChange> changes; ///< Sorted by index.
+	double cut = 0;
+	double fill = 0;
+	double worst = 0; ///< Metres by which protected ground would have to move.
+	Vec2 worst_pos;
+	double worst_station = 0;
+};
+
+/**
+ * Make embankments and cuttings.
+ * @param poses Track at even steps.
+ * @param first Station of the first pose.
+ * @param is_earth Does the track lie on the ground at a station?
+ * @param is_wanted Should the ground next to a station change?
+ * @param is_locked Does a sample carry something else?
+ * @param is_near_join Is a place next to a track that this one joins?
+ */
+template <typename Tearth, typename Twanted, typename Tlocked, typename Tjoin>
+static Earthworks ShapeGround(const World &world, const std::vector<TrackPose> &poses, double step, Tearth is_earth, Twanted is_wanted, Tlocked is_locked, Tjoin is_near_join, double first = 0)
+{
+	struct Nearest {
+		double distance = std::numeric_limits<double>::infinity();
+		double ground = 0;
+		double station = 0;
+	};
+	Earthworks works;
+	std::unordered_map<uint32_t, Nearest> samples;
+	const Terrain &terrain = world.Ground();
+	constexpr double CORE = rules::FORMATION_HALF_WIDTH;
+
+	Vec2 low = poses[0].pos.Flat(), high = low;
+	for (size_t i = 0; i < poses.size(); i++) {
+		const TrackPose &pose = poses[i];
+		const double station = first + step * static_cast<double>(i);
+		low = {std::min(low.x, pose.pos.x), std::min(low.z, pose.pos.z)};
+		high = {std::max(high.x, pose.pos.x), std::max(high.z, pose.pos.z)};
+		if (!is_earth(station)) continue;
+
+		const double formation = pose.pos.y - rules::BALLAST_DEPTH;
+		const double depth = std::abs(formation - terrain.HeightAt(pose.pos.Flat()));
+		const double reach = std::min(CORE + 6 + depth * 2.5, 60.0);
+		const Vec2 dir = FromHeading(pose.heading);
+		ForSamplesNear(pose.pos.Flat(), reach, [&](uint32_t index, Vec2 pos) {
+			const Vec2 rel = pos - pose.pos.Flat();
+			const double distance = Length(rel);
+			Nearest &n = samples[index];
+			if (distance >= n.distance) return;
+			n.distance = distance;
+			n.ground = formation + pose.grade * std::clamp(Dot(rel, dir), -step, step);
+			n.station = station;
+		});
+	}
+	if (samples.empty()) return works;
+
+	const HeightLimitMap limits = FindHeightLimits(world, low - Vec2{60, 60}, high + Vec2{60, 60});
+	for (const auto &[index, n] : samples) {
+		if (!is_wanted(n.station)) continue;
+		const double now = terrain.RawHeight(index) / 1000.0;
+		const double out = std::max(0.0, n.distance - CORE);
+		const double wanted = std::clamp(now, n.ground - out / rules::FILL_SLOPE, n.ground + out / rules::CUT_SLOPE);
+		int32_t target = ToMillimetres(wanted);
+		if (world.IsRiver(index)) continue;
+		if (auto it = limits.find(index); it != limits.end()) target = std::clamp(target, it->second.low, std::max(it->second.low, it->second.high));
+
+		const int32_t before = terrain.RawHeight(index);
+		if (target == before) continue;
+		if (is_locked(index)) {
+			const double off = std::abs(target - before) / 1000.0;
+			if (off > works.worst && off > 0.3 && !is_near_join(Terrain::SamplePos(index))) {
+				works.worst = off;
+				works.worst_pos = Terrain::SamplePos(index);
+				works.worst_station = n.station;
+			}
+			continue;
+		}
+		works.changes.push_back({index, before, target});
+	}
+	std::sort(works.changes.begin(), works.changes.end(), [](const TerrainChange &a, const TerrainChange &b) { return a.index < b.index; });
+	for (const TerrainChange &c : works.changes) {
+		const double volume = (c.after - c.before) / 1000.0 * Terrain::SPACING * Terrain::SPACING;
+		(volume > 0 ? works.fill : works.cut) += std::abs(volume);
+	}
+	return works;
+}
+
 /** Collects the parts of a track plan. */
 class TrackPlanner {
 public:
@@ -548,73 +635,17 @@ private:
 
 	void PlanEarthworks()
 	{
-		struct Nearest {
-			double distance = std::numeric_limits<double>::infinity();
-			double ground = 0;
-			double station = 0;
-		};
-		std::unordered_map<uint32_t, Nearest> samples;
-		const Terrain &terrain = this->world.Ground();
-		constexpr double CORE = rules::FORMATION_HALF_WIDTH;
-
-		Vec2 low = this->poses[0].pos.Flat(), high = low;
-		for (size_t i = 0; i < this->count; i++) {
-			const TrackPose &pose = this->poses[i];
-			low = {std::min(low.x, pose.pos.x), std::min(low.z, pose.pos.z)};
-			high = {std::max(high.x, pose.pos.x), std::max(high.z, pose.pos.z)};
-			if (this->plan.StructureAt(this->Station(i)) != StructureType::Earth) continue;
-
-			const double formation = pose.pos.y - rules::BALLAST_DEPTH;
-			const double depth = std::abs(formation - terrain.HeightAt(pose.pos.Flat()));
-			const double reach = std::min(CORE + 6 + depth * 2.5, 60.0);
-			const Vec2 dir = FromHeading(pose.heading);
-			ForSamplesNear(pose.pos.Flat(), reach, [&](uint32_t index, Vec2 pos) {
-				const Vec2 rel = pos - pose.pos.Flat();
-				const double distance = rf::Length(rel);
-				Nearest &n = samples[index];
-				if (distance >= n.distance) return;
-				n.distance = distance;
-				n.ground = formation + pose.grade * std::clamp(Dot(rel, dir), -this->step, this->step);
-				n.station = this->Station(i);
-			});
-		}
-		if (samples.empty()) return;
-
-		const HeightLimitMap limits = FindHeightLimits(this->world, low - Vec2{60, 60}, high + Vec2{60, 60});
-		double worst = 0;
-		uint32_t worst_index = 0;
-		double worst_station = 0;
-		for (const auto &[index, n] : samples) {
-			const double now = terrain.RawHeight(index) / 1000.0;
-			const double out = std::max(0.0, n.distance - CORE);
-			const double wanted = std::clamp(now, n.ground - out / rules::FILL_SLOPE, n.ground + out / rules::CUT_SLOPE);
-			int32_t target = ToMillimetres(wanted);
-			if (this->world.IsRiver(index)) continue;
-			if (auto it = limits.find(index); it != limits.end()) target = std::clamp(target, it->second.low, std::max(it->second.low, it->second.high));
-
-			const int32_t before = terrain.RawHeight(index);
-			if (target == before) continue;
-			if (this->world.IsLocked(index)) {
-				const double off = std::abs(target - before) / 1000.0;
-				if (off > worst && off > 0.3 && !this->IsNearJoin(Terrain::SamplePos(index))) {
-					worst = off;
-					worst_index = index;
-					worst_station = n.station;
-				}
-				continue;
-			}
-			this->plan.terrain.push_back({index, before, target});
-		}
-		std::sort(this->plan.terrain.begin(), this->plan.terrain.end(), [](const TerrainChange &a, const TerrainChange &b) { return a.index < b.index; });
-		for (const TerrainChange &c : this->plan.terrain) {
-			const double volume = (c.after - c.before) / 1000.0 * Terrain::SPACING * Terrain::SPACING;
-			(volume > 0 ? this->plan.fill : this->plan.cut) += std::abs(volume);
-		}
-
-		if (worst > 0) {
-			const Vec2 pos = Terrain::SamplePos(worst_index);
-			Issue issue{IssueType::ProtectedGround, worst_station, worst_station, {pos.x, terrain.HeightAt(pos), pos.z}, worst, 0.3};
-			issue.message = Format("The earthworks would move ground under a building or another track by %.1f m.", worst);
+		Earthworks works = ShapeGround(this->world, this->poses, this->step,
+			[this](double station) { return this->plan.StructureAt(station) == StructureType::Earth; },
+			[](double) { return true; },
+			[this](uint32_t index) { return this->world.IsLocked(index); },
+			[this](Vec2 pos) { return this->IsNearJoin(pos); });
+		this->plan.terrain = std::move(works.changes);
+		this->plan.cut = works.cut;
+		this->plan.fill = works.fill;
+		if (works.worst > 0) {
+			Issue issue{IssueType::ProtectedGround, works.worst_station, works.worst_station, {works.worst_pos.x, this->world.Ground().HeightAt(works.worst_pos), works.worst_pos.z}, works.worst, 0.3};
+			issue.message = Format("The earthworks would move ground under a building or another track by %.1f m.", works.worst);
 			issue.fix = "Move the track away from it, match its height, or use a bridge.";
 			this->plan.issues.push_back(std::move(issue));
 		}
@@ -692,6 +723,125 @@ private:
 TrackPlan PlanTrack(const World &world, const TrackDraft &draft, CompanyID company)
 {
 	return TrackPlanner(world, draft, company).Run();
+}
+
+/** Ramp at one side of a platform. */
+struct Ramp {
+	double length = 0;
+	double middle = 0; ///< Grade.
+	double grade = 0;  ///< Of the old track, where the ramp ends.
+	double height = 0;
+};
+
+LevelPlan PlanLevelling(const World &world, SectionID id, double from, double to)
+{
+	LevelPlan plan;
+	const TrackSection &section = *world.GetSection(id);
+	const Alignment &a = section.alignment;
+	constexpr double MAX_RAMP = 300, STEP = 4, OPEN_END = 60;
+
+	/* A platform keeps the direction of the slope, but no more of it than is needed. */
+	const double grade = std::clamp((a.AtStation(to).pos.y - a.AtStation(from).pos.y) / (to - from), -rules::LEVEL_GRADE, rules::LEVEL_GRADE);
+	for (double s = from; s < to; s += 2) plan.before = std::max(plan.before, std::abs(a.AtStation(s).grade));
+	plan.after = std::abs(grade);
+
+	/* The ramps stay on the same embankment, and away from other platforms. */
+	double low = 0, high = a.HorizontalLength();
+	for (const StructureSpan &span : section.spans) {
+		if (span.type == StructureType::Earth && span.from <= from && span.to >= to) {
+			low = span.from;
+			high = span.to;
+		}
+	}
+	for (const auto &[facility, f] : world.Facilities()) {
+		if (f.section != id) continue;
+		const double f_from = a.StationFromDistance(f.from) - 4, f_to = a.StationFromDistance(f.to) + 4;
+		if (f_to <= from) low = std::max(low, f_to);
+		if (f_from >= to) high = std::min(high, f_from);
+	}
+	const bool free_start = low == 0 && from <= OPEN_END && world.Nodes().at(section.start).sections.size() == 1;
+	const bool free_end = high == a.HorizontalLength() && high - to <= OPEN_END && world.Nodes().at(section.end).sections.size() == 1;
+
+	/* The old track at every place where a ramp could end. */
+	std::vector<TrackPose> before, after;
+	for (double d = STEP; d <= std::min(MAX_RAMP, from - low); d += STEP) before.push_back(a.AtStation(from - d));
+	for (double d = STEP; d <= std::min(MAX_RAMP, high - to); d += STEP) after.push_back(a.AtStation(to + d));
+
+	const double middle = a.AtStation((from + to) / 2).pos.y, half = grade * (to - from) / 2;
+	double best = std::numeric_limits<double>::infinity();
+	Levelling level;
+	/* Shift the platform up or down when that needs shorter ramps. Steeper ramps must save a good length. */
+	for (double limit : {rules::MAX_GRADE, 0.035, rules::RAMP_GRADE}) {
+		for (int shift = -40; shift <= 40; shift++) {
+			const double height = middle + shift * 0.05, start_height = height - half, end_height = height + half;
+			std::optional<Ramp> first, last;
+			for (size_t i = 0; i < before.size() && !first.has_value(); i++) {
+				const double length = STEP * static_cast<double>(i + 1);
+				const auto g = FindRampGrade(length, start_height - before[i].pos.y, before[i].grade, grade, limit);
+				if (g.has_value()) first = {length, *g, before[i].grade, before[i].pos.y};
+			}
+			for (size_t i = 0; i < after.size() && !last.has_value(); i++) {
+				const double length = STEP * static_cast<double>(i + 1);
+				const auto g = FindRampGrade(length, after[i].pos.y - end_height, grade, after[i].grade, limit);
+				if (g.has_value()) last = {length, *g, after[i].grade, after[i].pos.y};
+			}
+			/* An open end can simply move up or down. */
+			if (free_start && (!first.has_value() || first->length > from)) first = {from, grade, grade, start_height - grade * from};
+			if (free_end && (!last.has_value() || last->length > high - to)) last = {high - to, grade, grade};
+			if (!first.has_value() || !last.has_value()) continue;
+			const double cost = first->length + last->length + std::abs(shift) + (limit - rules::MAX_GRADE) * 12000;
+			if (cost >= best) continue;
+			best = cost;
+			level = {from - first->length, from, to, to + last->length, first->height, first->grade, first->middle, grade, last->middle, last->grade};
+		}
+	}
+	if (best == std::numeric_limits<double>::infinity()) {
+		plan.error = Format("The track is too steep here, at %.1f%%, and there is no room to level it.", plan.before * 100);
+		plan.fix = "Move away from bridges, tunnels, other stations and joints in the track.";
+		return plan;
+	}
+
+	std::vector<Levelling> levellings = a.Levellings();
+	levellings.push_back(level);
+	plan.alignment = Alignment(section.draft.points, section.start_grade, section.end_grade, std::move(levellings));
+
+	/* Trains on tracks above or below still need their space. */
+	const Vec3 centre = a.AtStation((from + to) / 2).pos;
+	for (const auto &[other_id, other] : world.Sections()) {
+		if (other_id == id) continue;
+		for (double s = 0; s <= other.alignment.HorizontalLength(); s += 2) {
+			const Vec3 q = other.alignment.AtStation(s).pos;
+			if (Distance(q.Flat(), centre.Flat()) > MAX_RAMP + rules::TRACK_SPACING + (to - from) / 2) continue;
+			for (double t = level.from; t <= level.to; t += 2) {
+				const Vec3 p = plan.alignment.AtStation(t).pos;
+				if (Distance(p.Flat(), q.Flat()) >= rules::TRACK_SPACING || std::abs(p.y - q.y) >= rules::TRACK_CLEARANCE) continue;
+				if (std::abs(p.y - a.AtStation(t).pos.y) < 0.01) continue; // As it was.
+				plan.error = "Another track is too close to level this one.";
+				plan.fix = "Move further along the track.";
+				return plan;
+			}
+		}
+	}
+
+	const double first = std::max(0.0, level.from - 60), last = std::min(a.HorizontalLength(), level.to + 60);
+	const size_t count = static_cast<size_t>(std::ceil(last - first)) + 1;
+	const double step = (last - first) / static_cast<double>(count - 1);
+	std::vector<TrackPose> poses;
+	for (size_t i = 0; i < count; i++) poses.push_back(plan.alignment.AtStation(first + step * static_cast<double>(i)));
+	const std::vector<uint32_t> own = World::SamplesUnder(section);
+	Earthworks works = ShapeGround(world, poses, step,
+		[&](double station) { return StructureAt(section.spans, station) == StructureType::Earth; },
+		[&](double station) { return station >= level.from && station <= level.to; },
+		[&](uint32_t index) { return world.LocksOn(index) > (std::binary_search(own.begin(), own.end(), index) ? 1 : 0); },
+		[](Vec2) { return false; }, first);
+	if (works.worst > 0) {
+		plan.error = "Levelling the ground here would move a building or another track.";
+		plan.fix = "Move further along the track.";
+		return plan;
+	}
+	plan.terrain = std::move(works.changes);
+	plan.volume = works.cut + works.fill;
+	return plan;
 }
 
 TerrainPlan PlanTerrain(const World &world, const TerrainBrush &brush, CompanyID company)

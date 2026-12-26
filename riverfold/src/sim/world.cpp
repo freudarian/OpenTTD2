@@ -189,7 +189,7 @@ std::optional<TrackPose> World::OpenEnd(NodeID id) const
 	return pose;
 }
 
-void World::ChangeLocks(const TrackSection &section, int change)
+std::vector<uint32_t> World::SamplesUnder(const TrackSection &section)
 {
 	/* Mark each sample once, however many points of the track are close to it. */
 	std::vector<uint32_t> samples;
@@ -209,20 +209,25 @@ void World::ChangeLocks(const TrackSection &section, int change)
 	}
 	std::sort(samples.begin(), samples.end());
 	samples.erase(std::unique(samples.begin(), samples.end()), samples.end());
-	for (uint32_t index : samples) this->locks[index] = static_cast<uint8_t>(this->locks[index] + change);
+	return samples;
+}
+
+void World::ChangeLocks(const TrackSection &section, int change)
+{
+	for (uint32_t index : SamplesUnder(section)) this->locks[index] = static_cast<uint8_t>(this->locks[index] + change);
 }
 
 void World::AddSection(SectionID id, const TrackSection &section)
 {
-	auto connect = [&](NodeID node, const ControlPoint &point) {
+	auto connect = [&](NodeID node, Vec2 pos, double height) {
 		TrackNode &n = this->nodes[node];
-		n.pos = point.pos;
-		n.height = point.height;
+		n.pos = pos;
+		n.height = height;
 		n.sections.push_back(id);
 		std::sort(n.sections.begin(), n.sections.end());
 	};
-	connect(section.start, section.draft.points.front());
-	connect(section.end, section.draft.points.back());
+	connect(section.start, section.draft.points.front().pos, section.alignment.AtStation(0).pos.y);
+	connect(section.end, section.draft.points.back().pos, section.alignment.AtStation(section.alignment.HorizontalLength()).pos.y);
 	this->sections.emplace(id, section);
 	this->ChangeLocks(section, 1);
 }
@@ -279,7 +284,7 @@ void World::UpdateRoutes()
 		const RouteLeg old = *std::find_if(t.route.begin(), t.route.end(), [anchor](const RouteLeg &l) { return l.section == anchor; });
 		t.route = TraceRoute(*this, anchor, old.reversed);
 		const RouteLeg now = *std::find_if(t.route.begin(), t.route.end(), [anchor](const RouteLeg &l) { return l.section == anchor; });
-		t.position += now.start - old.start;
+		t.position = std::min(t.position + now.start - old.start, t.RouteLength());
 	}
 }
 
@@ -289,7 +294,18 @@ bool World::Blocked(const Edit &edit, bool forward) const
 	const auto &gone = forward ? edit.removed : edit.added;
 	for (const auto &[id, t] : this->trains) {
 		for (SectionID section : OccupiedSections(t)) {
-			if (gone.contains(section)) return true;
+			if (!gone.contains(section)) continue;
+			auto level = edit.levelled.find(section);
+			if (level == edit.levelled.end()) return true;
+			/* This track only changes in one place. */
+			const RouteLeg &leg = *std::find_if(t.route.begin(), t.route.end(), [section](const RouteLeg &l) { return l.section == section; });
+			double head = t.position - leg.start, tail = head - t.Length();
+			if (leg.reversed) {
+				std::swap(head, tail);
+				head = leg.length - head;
+				tail = leg.length - tail;
+			}
+			if (head > level->second.first - 2 && tail < level->second.second + 2) return true;
 		}
 	}
 	for (const auto &[id, f] : forward ? edit.removed_facilities : edit.added_facilities) {

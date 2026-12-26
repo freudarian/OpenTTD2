@@ -32,6 +32,8 @@ public:
 			this->Earn();
 		} else if (part == "limits") {
 			this->Limits();
+		} else if (part == "slope") {
+			this->Slope();
 		} else if (part == "speed") {
 			this->Speed();
 		} else {
@@ -277,6 +279,7 @@ private:
 
 	void Draw();
 	void Earn();
+	void Slope();
 	void StartCreative()
 	{
 		this->ClickButton("New");
@@ -608,6 +611,70 @@ void Playthrough::Earn()
 	this->Look([beside] { return beside(45, false, 0); }, 2.4, 0.3, 110);
 	this->Wait(0.6);
 	this->Shot("28-depot-close");
+}
+
+/** Stations on a track that climbs 3%. */
+void Playthrough::Slope()
+{
+	auto w = [this]() -> const World & { return this->game.GetWorld(); };
+	constexpr int ENTER = wi::input::KEYBOARD_BUTTON_ENTER;
+	const double heights[] = {13.9, 25.8};
+
+	this->Wait(2);
+	this->Key('2');
+	this->ClickGround({280, 940});
+	this->ClickGround({280, 1340});
+	this->Key(ENTER);
+	for (size_t i = 0; i < 2; i++) {
+		this->ClickHandle(i);
+		this->Type("Height", heights[i]);
+	}
+	this->Key(ENTER);
+	this->Wait(0.3);
+	this->Do([this, w] {
+		this->Check("the climbing track is built", w().Sections().size() == 1, this->game.GetMessage());
+		this->balance = w().Balance();
+	});
+	auto beside = [this](double distance) { return this->Ground({272, 940 + distance}); };
+	auto place = [this, beside](int tool, double distance, const char *shot) {
+		this->Key(tool);
+		auto at = [=] { return beside(distance); };
+		this->Look(at, 0.3, 0.55, 260);
+		this->PointAt(at);
+		this->Wait(0.2);
+		if (shot != nullptr) this->Shot(shot);
+		if (shot != nullptr) {
+			this->Do([this] {
+				const FacilityPlan &p = this->game.GetFacilityPlan();
+				this->Check("the station can be built on a slope of 3%", p.error.empty() && p.level.has_value() && p.level->before > 0.025, p.error);
+			});
+		}
+		this->ClickWorld(at);
+		this->Wait(0.3);
+	};
+	place('3', 200, "40-slope-plan");
+	this->Do([this, w] {
+		this->Check("the station is built", w().Facilities().size() == 1 && w().Balance() < this->balance, this->game.GetMessage());
+		if (w().Facilities().empty()) return;
+		const Facility &f = w().Facilities().begin()->second;
+		double steepest = 0;
+		for (double d = f.from; d <= f.to; d += 1) steepest = std::max(steepest, std::abs(w().GetSection(f.section)->alignment.AtDistance(d).grade));
+		this->Check("its platform is almost level", steepest < 0.0101, std::to_string(steepest * 100) + "%");
+	});
+	this->Key('1');
+	this->Look([beside] { return beside(200); }, 0.0, 0.16, 210);
+	this->Wait(0.6);
+	this->Shot("41-slope-station");
+	this->Key('Z', {wi::input::KEYBOARD_BUTTON_LCONTROL});
+	this->Wait(0.2);
+	this->Do([this, w] { this->Check("undo brings back the slope and the money", w().Facilities().empty() && w().Sections().begin()->second.alignment.Levellings().empty() && w().Balance() == this->balance); });
+	this->Key('Y', {wi::input::KEYBOARD_BUTTON_LCONTROL});
+	this->Wait(0.2);
+	place('4', 50, nullptr);
+	this->Do([this, w] { this->Check("a depot is built on the same slope", w().Facilities().size() == 2, this->game.GetMessage()); });
+	this->Look([beside] { return beside(130); }, -0.5, 0.35, 330);
+	this->Wait(0.6);
+	this->Shot("42-slope-line");
 }
 
 void Playthrough::Limits()

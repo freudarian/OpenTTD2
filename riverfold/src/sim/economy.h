@@ -13,6 +13,7 @@
 
 #include "planner.h"
 
+#include <optional>
 #include <array>
 
 namespace rf {
@@ -32,7 +33,7 @@ namespace scale {
 
 namespace rules {
 	constexpr double FACILITY_LENGTH = 72;
-	constexpr double FACILITY_GRADE = 0.011;
+	constexpr double FACILITY_GRADE = 0.011;  ///< Up to here the track stays as it is.
 	constexpr double FACILITY_RADIUS = 250;
 	constexpr double CATCHMENT = 200;          ///< From the middle of the platform to the building.
 	constexpr Money STATION_PRICE = 45000;
@@ -112,6 +113,8 @@ struct FacilityDraft {
 	SectionID section = INVALID_ID;
 	double middle = 0; ///< Distance along the section.
 	int8_t side = 1;
+
+	bool operator==(const FacilityDraft &) const = default;
 };
 
 struct FacilityPlan {
@@ -119,6 +122,7 @@ struct FacilityPlan {
 	std::string fix;
 	Facility facility;
 	std::vector<uint32_t> trees; ///< Trees that must be cleared.
+	std::optional<LevelPlan> level; ///< How to flatten the track, if it is needed.
 	Money total = 0;
 	std::string serves; ///< In words, what the station is good for.
 };

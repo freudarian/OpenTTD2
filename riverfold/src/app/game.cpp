@@ -80,6 +80,7 @@ void Game::ResizeLayout()
 
 void Game::SetWorld(std::unique_ptr<World> next)
 {
+	this->last_facility_draft = {};
 	this->world = std::move(next);
 	this->ClearDraft();
 	this->alternatives.clear();
@@ -791,7 +792,12 @@ void Game::UpdateFacilityTool()
 			this->facility_draft.side = Dot(off, LeftOf(FromHeading(p.heading))) < 0 ? 1 : -1;
 		}
 	}
-	this->facility_plan = PlanFacility(*this->world, this->facility_draft);
+	const uint64_t state = static_cast<uint64_t>(this->world->Balance()) * 1000003 + this->world->Revision();
+	if (this->facility_draft != this->last_facility_draft || state != this->last_facility_state) {
+		this->facility_plan = PlanFacility(*this->world, this->facility_draft);
+		this->last_facility_draft = this->facility_draft;
+		this->last_facility_state = state;
+	}
 	this->facility_shown = this->facility_draft.section != INVALID_ID;
 	if (!this->left_pressed) return;
 	const std::string name = this->facility_plan.facility.name;
@@ -825,6 +831,7 @@ void Game::UpdateNews(float dt)
 
 void Game::UpdatePlan()
 {
+	if (this->tool != Tool::Station && this->tool != Tool::Depot) this->last_facility_draft = {}; // The ground can change now.
 	const bool show = this->tool == Tool::Track && !this->draft.points.empty();
 	if (!show) {
 		if (this->plan_shown) this->scenery.ShowPlan(*this->world, nullptr);
@@ -886,7 +893,8 @@ void Game::UpdateMarkers()
 	if (this->facility_shown && (this->tool == Tool::Station || this->tool == Tool::Depot)) {
 		const Facility &f = this->facility_plan.facility;
 		const XMFLOAT4 colour = this->facility_plan.error.empty() ? XMFLOAT4(0.4f, 1, 0.6f, 1) : XMFLOAT4(1, 0.35f, 0.25f, 1);
-		const Alignment &a = this->world->GetSection(f.section)->alignment;
+		const auto &level = this->facility_plan.level;
+		const Alignment &a = level.has_value() && level->alignment.IsValid() ? level->alignment : this->world->GetSection(f.section)->alignment;
 		const double low = f.kind == FacilityKind::Depot ? -3.7 : f.side * 1.75, high = f.kind == FacilityKind::Depot ? 3.7 : f.side * 6.2;
 		Frame last = Frame::OnTrack(a.AtDistance(f.from));
 		for (double y : {0.8, 4.0}) line(last.At(low, y, 0), last.At(high, y, 0), colour);
@@ -1345,6 +1353,7 @@ void Game::FacilityToolPanel(double x, double &y, double width)
 		this->Paragraph(x, y, width, p.fix, 15, INK);
 	} else {
 		this->Paragraph(x, y, width, p.serves, 15, INK_DIM);
+		if (p.level.has_value()) this->Paragraph(x, y, width, Format("The track climbs %.1f%% here. It is levelled to %.1f%% for you, which moves %.0f m3 of earth. That is in the price.", p.level->before * 100, p.level->after * 100, p.level->volume), 15, INK);
 		this->Paragraph(x, y, width, "Click to build.", 16, INK_GOOD);
 	}
 	y += 6;

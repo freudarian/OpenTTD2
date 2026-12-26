@@ -101,6 +101,7 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 		plan.fix = "A platform takes " + std::to_string(static_cast<int>(rules::FACILITY_LENGTH + 2 * MARGIN)) + " m of track.";
 		return plan;
 	}
+	double steepest = 0;
 	for (double d = f.from; d <= f.to; d += 2) {
 		const TrackPose p = a.AtDistance(d);
 		if (StructureAt(section->spans, a.StationFromDistance(d)) != StructureType::Earth) {
@@ -108,13 +109,7 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 			plan.fix = "Move along the track to solid ground.";
 			return plan;
 		}
-		if (std::abs(p.grade) > rules::FACILITY_GRADE) {
-			char buffer[80];
-			std::snprintf(buffer, sizeof(buffer), "The track is too steep here, at %.1f%%.", std::abs(p.grade) * 100);
-			plan.error = buffer;
-			plan.fix = "Find a stretch of 1% or less.";
-			return plan;
-		}
+		steepest = std::max(steepest, std::abs(p.grade));
 		if (std::abs(p.curvature) > 1 / rules::FACILITY_RADIUS) {
 			plan.error = "The bend is too tight here.";
 			plan.fix = "Find a stretch that is straighter than 250 m radius.";
@@ -148,6 +143,21 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 		plan.fix = "Move further along the track.";
 		return plan;
 	}
+	/* Track never climbs more than 3%, except on a ramp beside another platform. */
+	if (steepest > rules::FACILITY_GRADE) {
+		const double from = a.StationFromDistance(f.from), to = a.StationFromDistance(f.to);
+		plan.level = PlanLevelling(world, f.section, from, to);
+		if (!plan.level->error.empty()) {
+			plan.error = plan.level->error;
+			plan.fix = plan.level->fix;
+			return plan;
+		}
+		const Alignment &now = plan.level->alignment;
+		f.from = now.DistanceFromStation(from);
+		f.to = now.DistanceFromStation(to);
+		f.height = now.AtStation((from + to) / 2).pos.y;
+		plan.total += static_cast<Money>(std::llround(plan.level->volume * rules::EARTH_PER_CUBIC_METRE));
+	}
 	if (f.kind == FacilityKind::Station) {
 		for (const Industry &i : world.Industries()) {
 			if (!Serves(world, f, i)) continue;
@@ -159,7 +169,16 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 		plan.serves = "You can buy a train here.";
 	}
 	for (uint32_t t = 0; t < world.Trees().size(); t++) {
-		if (world.Trees()[t].standing && f.Blocks(world.Trees()[t].pos, 4)) plan.trees.push_back(t);
+		const Tree &tree = world.Trees()[t];
+		if (!tree.standing) continue;
+		bool clear = f.Blocks(tree.pos, 4);
+		if (!clear && plan.level.has_value()) {
+			const auto &ground = plan.level->terrain;
+			const uint32_t index = Terrain::Index(static_cast<int>(std::lround(tree.pos.x / Terrain::SPACING)), static_cast<int>(std::lround(tree.pos.z / Terrain::SPACING)));
+			auto it = std::lower_bound(ground.begin(), ground.end(), index, [](const TerrainChange &c, uint32_t i) { return c.index < i; });
+			clear = it != ground.end() && it->index == index && std::abs(it->after - it->before) > 250;
+		}
+		if (clear) plan.trees.push_back(t);
 	}
 	plan.total += static_cast<Money>(plan.trees.size()) * rules::PER_TREE;
 	if (!world.CanPay(company, plan.total)) {
