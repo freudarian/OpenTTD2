@@ -200,8 +200,9 @@ template <> Answer Railway::Run(uint8_t company, const MoveCars &c, Scene &scene
 		for (size_t i = 0; i + 1 < moved.size(); i++) if (moved[i + 1].tied) { moved[i].tied = true; moved[i + 1].tied = false; i++; }
 	}
 	std::vector<RailCar> target = to == t ? rest : to ? to->cars : std::vector<RailCar>{};
-	int place = std::clamp(c.place, 0, int(target.size()));
+	int place = c.place;
 	if (to == t && place > first) place = std::max(first, place - count);
+	place = std::clamp(place, 0, int(target.size()));
 	while (place > 0 && place < int(target.size()) && target[place - 1].tied) place++;
 	target.insert(target.begin() + place, moved.begin(), moved.end());
 	if (!this->Fits(target)) return No("This train would be too long. The longest one is " + std::to_string(int(TRAIN_LONGEST)) + " m.");
@@ -290,6 +291,17 @@ template <> Answer Railway::Run(uint8_t company, const TurnTrain &c, Scene &)
 	if (t->state == TrainState::InDepot || t->state == TrainState::AtStation) return No(t->name + " can turn around on the track.");
 	if (t->Tail() < 0 || (t->aim == Aim::Depot && t->head > t->claim)) return No(t->name + " is partly in the depot.");
 	if (t->state != TrainState::Turning) t->turn_after = !t->turn_after;
+	return {true, "", 0, t->id};
+}
+template <> Answer Railway::Run(uint8_t company, const SolveJam &c, Scene &scene)
+{
+	Answer a;
+	RealTrain *t = this->Mine(company, c.train, a);
+	if (!t) return a;
+	bool depot = false;
+	if (!this->CanBackOut(*t, scene, depot)) return No(t->name + " cannot go back: the track behind it is not free.");
+	t->to_depot |= depot;
+	this->Turn(*t);
 	return {true, "", 0, t->id};
 }
 template <> Answer Railway::Run(uint8_t company, const PassRed &c, Scene &)

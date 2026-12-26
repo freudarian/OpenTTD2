@@ -513,11 +513,18 @@ void Railway::Flip(RealTrain &t)
 	this->Release(t);
 }
 
-bool Railway::CanBackOut(const RealTrain &t, const Scene &scene) const
+/** Whether the track behind a waiting train is free. @param depot It can only go to a depot there. */
+bool Railway::CanBackOut(const RealTrain &t, const Scene &scene, bool &depot) const
 {
 	if (t.speed != 0 || t.Tail() < 0 || t.way.empty() || t.state != TrainState::Driving) return false;
 	Spot tail = this->At(t, t.Tail());
 	Step_ back = this->Look(t, {tail.edge->id, !tail.forward}, tail.s, scene);
+	depot = !back.found;
+	if (!back.found) {
+		RealTrain sent = t;
+		sent.to_depot = true;
+		back = this->Look(sent, {tail.edge->id, !tail.forward}, tail.s, scene);
+	}
 	return back.found && !this->Blocker(t, back.track, true);
 }
 
@@ -583,7 +590,7 @@ void Railway::Drive(RealTrain &t, Scene &scene)
 	}
 	if (t.aim == Aim::Depot && rest < t.made.length + 60) allowed = std::min(allowed, std::max(DEPOT_SPEED, std::sqrt(DEPOT_SPEED * DEPOT_SPEED + 2 * BRAKING * std::max(0.0, rest - t.made.length))));
 	if (t.Tail() < 0) allowed = std::min(allowed, DEPOT_SPEED);
-	allowed = std::min(allowed, std::max(0.35, std::sqrt(2 * BRAKING * std::max(0.0, rest))));
+	allowed = std::min(allowed, std::max(0.12, std::sqrt(2 * BRAKING * std::max(0.0, rest))));
 	if (rest <= 0) allowed = 0;
 
 	/* Pull against weight, air and hills. */
@@ -758,7 +765,7 @@ void Railway::FindJams(Scene &scene)
 		for (const Jam &old : this->jams) if (old.trains == jam.trains) { jam = old; break; }
 		const bool fresh = jam.why.empty();
 		jam.turn = 0;
-		for (uint32_t id : jam.trains) if (this->CanBackOut(this->trains.at(id), scene)) { jam.turn = id; break; }
+		for (uint32_t id : jam.trains) if (this->CanBackOut(this->trains.at(id), scene, jam.depot)) { jam.turn = id; break; }
 		if (!fresh) continue;
 		std::string names;
 		for (size_t i = 0; i < jam.trains.size(); i++) names += (i == 0 ? "" : i + 1 == jam.trains.size() ? " and " : ", ") + this->trains.at(jam.trains[i]).name;
@@ -769,7 +776,7 @@ void Railway::FindJams(Scene &scene)
 		}
 		jam.why = names + " wait for each other. " + (face ? "They stand face to face, and there is no place to pass between them." : "Each one stands where another must go. Longer distances between the signals and the switches, or path signals before the switches, prevent this.");
 		const RealTrain &first = this->trains.at(jam.trains[0]);
-		std::string way = jam.turn ? " " + this->trains.at(jam.turn).name + " can turn around." : "";
+		std::string way = jam.turn ? " " + this->trains.at(jam.turn).name + (jam.depot ? " can go back to a depot." : " can turn around.") : "";
 		scene.economy.Tell(NewsKind::TrainJam, 1, first.company, {}, int32_t(std::lround(first.block_x * 1000)), int32_t(std::lround(first.block_y * 1000)), jam.why + way, first.name, first.company, int32_t(first.id));
 	}
 	this->jams = std::move(now);
@@ -815,7 +822,10 @@ void Railway::Step(Scene &scene)
 	for (auto [since, id] : ask) {
 		RealTrain &t = this->trains.at(id);
 		if (t.state == TrainState::InDepot) this->Leave(t, scene);
-		else if (t.aim == Aim::None && !this->Extend(t, scene) && this->turn_when_stuck && t.state == TrainState::Driving && t.speed == 0 && t.blocker && tick - t.waiting_since > STUCK_TICKS && this->CanBackOut(t, scene)) this->Turn(t);
+		else if (t.aim == Aim::None && !this->Extend(t, scene) && this->turn_when_stuck && t.state == TrainState::Driving && t.speed == 0 && t.blocker && tick - t.waiting_since > STUCK_TICKS && (tick + id) % SEARCH_TICKS == 0) {
+			bool depot = false;
+			if (this->CanBackOut(t, scene, depot)) { t.to_depot |= depot; this->Turn(t); }
+		}
 	}
 	for (auto &[id, t] : this->trains) switch (t.state) {
 		case TrainState::Driving: this->Drive(t, scene); break;
@@ -917,15 +927,7 @@ bool Railway::Coming(uint32_t edge, double s, double seconds) const
 /* ---------------------------------------------------------------- Saving */
 
 uint64_t Railway::Digest() const { Hasher h; h(*this); return h.hash; }
-static uint64_t Seal(const std::vector<uint8_t> &bytes, size_t count) { Hasher h; for (size_t i = 0; i < count; i++) h.Add(bytes[i]); return h.hash; }
-
-std::vector<uint8_t> Railway::Save() const
-{
-	Saver s;
-	s(*this);
-	s.Number(Seal(s.bytes, s.bytes.size()));
-	return std::move(s.bytes);
-}
+std::vector<uint8_t> Railway::Save() const { Saver s; s(*this); return Sealed(std::move(s)); }
 
 bool Railway::Healthy() const
 {
@@ -958,11 +960,8 @@ bool Railway::Loaded(NetworkPtr net)
 
 bool Railway::Restore(const std::vector<uint8_t> &bytes, NetworkPtr net)
 {
-	if (bytes.size() < 8) return false;
-	std::vector<uint8_t> inside(bytes.begin(), bytes.end() - 8);
-	uint64_t seal = 0;
-	for (int i = 7; i >= 0; i--) seal = seal << 8 | bytes[inside.size() + i];
-	if (seal != Seal(inside, inside.size())) return false;
+	std::vector<uint8_t> inside;
+	if (!Unseal(bytes, inside)) return false;
 	Railway copy(0);
 	Loader l(inside);
 	l(copy);

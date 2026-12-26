@@ -6,6 +6,10 @@
 
 namespace rv {
 
+/** Saves a kind of cargo that can also be NOTHING. */
+template <class A> void MaybeCargo(A &a, const Cargo &kind) { const uint8_t n = uint8_t(kind); a(n); }
+template <class A> void MaybeCargo(A &a, Cargo &kind) { uint8_t n = uint8_t(kind); a(n); kind = Cargo(std::min(n, uint8_t(NOTHING))); }
+
 /* ---------------------------------------------------------------- Models */
 
 /** New ones only at the end, because saved games hold their numbers. */
@@ -65,7 +69,8 @@ struct Order {
 	bool operator==(const Order &) const = default;
 	template <class S, class A> static void Fields(S &s, A &a)
 	{
-		a(s.kind, s.target, s.berth, s.load, s.unload, s.calls, s.pass, s.place, s.turn, s.only_due, s.stay, s.even, s.refit, s.ask, s.less, s.value, s.jump, s.travel, s.stand, s.most_kmh);
+		a(s.kind, s.target, s.berth, s.load, s.unload, s.calls, s.pass, s.place, s.turn, s.only_due, s.stay, s.even, s.ask, s.less, s.value, s.jump, s.travel, s.stand, s.most_kmh);
+		MaybeCargo(a, s.refit);
 	}
 };
 /** One list for one or more trains. */
@@ -93,7 +98,7 @@ struct RailCar {
 	int32_t built = 0;                     ///< Day.
 	int64_t value = 0;                     ///< What was paid for it.
 	Cargo kind = NOTHING;                  ///< What it carries now.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.model, s.turned, s.tied, s.built, s.value, s.kind); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.model, s.turned, s.tied, s.built, s.value); MaybeCargo(a, s.kind); }
 };
 
 enum class TrainState : uint8_t { InDepot, Driving, AtStation, Turning, Broken, Crashed, COUNT };
@@ -202,8 +207,9 @@ struct ReplaceModel { uint32_t group = 0; uint16_t from = 0, to = 0; bool stop =
 struct Renewal { bool on = true; int64_t keep = 0; };                  ///< Same model, when old, as long as so much money is left.
 struct ServiceEvery { uint32_t train = 0; int32_t days = 0; };         ///< Train 0: the company. Days 0 for a train: as the company.
 struct NameOrders { uint32_t train = 0; std::string name; };
+struct SolveJam { uint32_t train = 0; };                                ///< The way out that a Jam offers.
 struct ChooseTurning { bool on = false; };                             ///< Trains may turn around by themselves after a long wait. In multiplayer only the host.
-using TrainCommand = std::variant<BuyTrain, SellCars, MoveCars, CopyTrain, RunTrain, TurnTrain, PassRed, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, Refit, FillTimes, Spacing, NameMark, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders, ChooseTurning>;
+using TrainCommand = std::variant<BuyTrain, SellCars, MoveCars, CopyTrain, RunTrain, TurnTrain, PassRed, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, Refit, FillTimes, Spacing, NameMark, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders, ChooseTurning, SolveJam>;
 
 struct Group {
 	uint32_t id = 0, parent = 0;
@@ -242,8 +248,9 @@ struct Wreck {
 struct Jam {
 	std::vector<uint32_t> trains;          ///< Each one waits for the next.
 	std::string why;                       ///< For the player.
-	uint32_t turn = 0;                     ///< This one can turn around and let the others pass. 0: none can.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.trains, s.why, s.turn); }
+	uint32_t turn = 0;                     ///< This one can turn around and let the others pass: command SolveJam. 0: none can.
+	bool depot = false;                    ///< It must go to a depot for that, because its goal lies on the other side.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.trains, s.why, s.turn, s.depot); }
 };
 
 /* ---------------------------------------------------------------- All trains */
@@ -356,7 +363,7 @@ private:
 	void Release(RealTrain &train);
 	void Turn(RealTrain &train);           ///< Begins to turn around.
 	void Flip(RealTrain &train);
-	bool CanBackOut(const RealTrain &train, const Scene &scene) const;
+	bool CanBackOut(const RealTrain &train, const Scene &scene, bool &depot) const;
 	bool Leave(RealTrain &train, Scene &scene);
 	void Drive(RealTrain &train, Scene &scene);
 	void Arrive(RealTrain &train, Scene &scene);
