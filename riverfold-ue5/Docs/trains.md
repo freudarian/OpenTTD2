@@ -10,17 +10,19 @@ The rules of gameplay files 03, 04 and 06. Code: `Sim/include/rv/rails.h` and `s
 - **Tracks**: what follows from the network and the signals: where a train can go on, which pieces of track belong together, where two tracks lie too close together. Never saved.
 - **Railway**: everything that changes: trains, lists of orders, groups, rules for replacement, accidents.
 
-## In the world (maps thread)
+## In the world
 
-1. Keep one `Railway`. Seed it from the map, like `Stations`. Save it as one block through `Fields`. After reading call `Loaded(net)`, which finds the rest again and gives false when something does not fit. All fields are numbers.
-2. In `Step`, between `stations->Step` and `TellTowns`: `Railway::Scene s{*economy, *stations, place}; railway->Step(s);`
-3. **After every change of the network**: `SetRails(net, rails, split)`. `split` is that of `Plan`. Before that, `FollowSplit(rails, after, split)` gives the signals on the new edges. Null means that the plan must be refused: "There is a signal, a waypoint or a depot in the way."
-4. Commands: `BuildRails{RailDraft}` makes `PlanRails(place, railway->Map(), layout, company, draft, railway->LongestOf(company), around)`. When it is `ok`, ask `Danger(plan.rails)`; when that is empty, pay `cost`, shape the land for `pads` (only a depot has them), and call `SetRails`. `TrainCommand` goes to `Do(company, command, scene)`, which pays by itself. `ChooseTurning` is for the host only.
-5. An edge cannot be removed, changed or lifted while `Holds(edge)`: a train has claimed it. Also not while `HoldsRails(rails, net, edge)`: a depot or waypoint would lose its track. Signals on an edge that is removed go with it: `WithoutEdge`.
-6. Roads, tracks, houses, industries and platforms stay off a depot: `OnDepot(rails, p, room)`, next to `OnStation`. `PadsOf(depot)` is its ground.
-7. Undo: `RailsWithout(now, before, after)`, and `Danger` and `FitsOn` before it is used.
-8. `Merged` and `Closed` as for the stations. In `Closed`, first the trains, then the tracks. `FactsOf(company, day)` gives vehicles, property and signals for the value and performance of a company: add the numbers of the stations and lines to it.
-9. A platform cannot be removed while `Stations::Busy(berth)`. That is so already.
+`World` keeps one `Railway` on a new map; `World::Rail()` shows it. In the test region it is null, and the simple `Train` stays there for the speed test. The code is in `Sim/src/train_world.cpp`.
+
+- **Commands.** `BuildRails{RailDraft}`: signals, a depot, a waypoint, or taking them away. `TrainCommand`: everything that happens in a depot, and orders. The answer has the new number in `Result::id`. `Remove` at a depot takes the depot away.
+- **Preview.** `PlanRails(world.Here(), rail->Map(), stops->Plan(), company, draft, rail->LongestOf(company), around)`, with `around` from `World::Around(company)`. `FindTarget` gives `Target::depot`.
+- **Every change of roads and tracks** goes through `World::SetNet`, so that trains, signals and depots follow. `Plan::rails` holds the signals on the new edges; a plan that would divide a depot from its track is refused.
+- A track cannot go or lose its wires while a train has claimed it (`World::InUse`), nor go while it carries a depot or a waypoint. Its signals go with it, and come back with undo.
+- Roads, tracks, houses, industries, platforms and trees stay off a depot: `Surroundings::InTheWay`, `PavedIn` and `FreeForTree` know them.
+- Undo refuses when the signals were changed later, or when a train is in the way.
+- When a company stops, first its trains go, then its depots and tracks. The buyer of a company gets them.
+- A save has the section `rail`.
+- `PlaceTrain` still works on a map, for as long as the picture uses the simple train. Simple trains and real ones do not see each other.
 
 `Find` leaves out tracks of other companies, and plain tracks for electric engines.
 
