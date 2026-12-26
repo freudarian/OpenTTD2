@@ -390,6 +390,55 @@ TEST(rail, PassesAndCallsAtStations)
 	CheckSave(w);
 }
 
+TEST(rail, WaypointsAndPlacesToStop)
+{
+	/* Two ways from west to east, with a waypoint on the longer one. */
+	World w = Fields();
+	Do(w, ChangeSetting{SettingID::Breakdowns, 0});
+	const SectionID line = Straight(w, 1700);
+	Draw(w, Loop(line, 1700, 300, 260, 560, 12));
+	const FacilityID west = Place(w, FacilityKind::Station, {345, 1700}), depot = Place(w, FacilityKind::Depot, {450, 1700}), east = Place(w, FacilityKind::Station, {1055, 1700});
+	const FacilityID away = Place(w, FacilityKind::Waypoint, {710, 1712}), straight = Place(w, FacilityKind::Waypoint, {640, 1700});
+	CHECK(w.Facilities().at(straight).main == INVALID_ID || w.Facilities().at(straight).main == away);
+	if (w.Facilities().at(straight).main == away) Do(w, DemolishFacility{straight});
+	const TrainID t = Do(w, BuyTrain{depot, 1});
+	Order past{away}, to_east{east}, to_west{west};
+	CHECK(!w.Execute(SetOrders{t, {{west}, past, {east}}}).Succeeded());
+	past.via = true;
+	to_east.stop = StopPlace::Far;
+	to_west.stop = StopPlace::Near;
+	Do(w, SetOrders{t, {to_west, past, to_east}});
+	Do(w, SetTrainRunning{t, true});
+	uint32_t passed = 0, stood = 0;
+	double nose_east = 0, nose_west = 0;
+	bool was = false;
+	for (int i = 0; i < 12000; i++) {
+		w.Tick();
+		const Train &train = *w.GetTrain(t);
+		const bool here = w.TrainAt(away) == t;
+		passed += here && !was;
+		stood += here && train.speed == 0;
+		was = here;
+		if (train.at_station == east) nose_east = RoutePose(w, train, train.Leading()).pos.x;
+		if (train.at_station == west) nose_west = RoutePose(w, train, train.Leading()).pos.x;
+	}
+	const Facility &e = w.Facilities().at(east), &a = w.Facilities().at(west);
+	std::printf("    %u times past the waypoint, arrivals %u and %u, stops at %.1f and %.1f\n", passed, a.arrivals, e.arrivals, nose_east, nose_west);
+	CHECK(e.arrivals >= 3 && passed + 1 >= e.arrivals && stood == 0);
+	/* The far end of the platform in the east. In the west it comes from the east, and stops when its end is at the platform. */
+	CHECK(std::abs(nose_east - (e.pos.x + rules::FACILITY_LENGTH / 2)) < 0.5);
+	CHECK(std::abs(nose_west - (a.pos.x + rules::FACILITY_LENGTH / 2 - w.GetTrain(t)->Length())) < 0.5);
+	double at = 0;
+	const SectionID section = SectionAt(w, {520, 1700}, &at);
+	Do(w, BuildSignals{section, at, SignalType::PathOneWay, FACES_FORWARD, 0, true});
+	CHECK(w.Signals().begin()->second.semaphore);
+	/* The same signal with lights. */
+	const Signal old = w.Signals().begin()->second;
+	Do(w, BuildSignals{old.section, old.at, SignalType::Block, FACES_BOTH});
+	CHECK(w.Signals().size() == 1 && !w.Signals().begin()->second.semaphore && w.Signals().begin()->second.type == SignalType::Block);
+	CheckSave(w);
+}
+
 TEST(rail, PassesARedSignalByHand)
 {
 	World w = Fields();

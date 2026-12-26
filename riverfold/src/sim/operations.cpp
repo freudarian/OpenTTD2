@@ -280,6 +280,7 @@ CommandResult World::BuildTrain(FacilityID depot_id, const std::vector<VehicleKi
 	t.value = price;
 	t.built = t.life.serviced = this->tick;
 	t.life.service_days = this->Owner(company).train_service_days;
+	t.life.service_percent = this->Owner(company).train_service_percent;
 	this->Book(company, LedgerKind::Vehicles, -price);
 	const TrainID id = this->next_id++;
 	this->trains.emplace(id, std::move(t));

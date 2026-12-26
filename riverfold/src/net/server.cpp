@@ -16,7 +16,7 @@ namespace rf::net {
 /** Commands that change the rules or names for everybody, like CommandFlag::Server in OpenTTD. FoundCompany comes from Move() instead. */
 static bool IsOnlyForHost(const Command &c)
 {
-	return std::holds_alternative<ChangeSetting>(c) || std::holds_alternative<RenameModel>(c) || std::holds_alternative<RenameTown>(c) || std::holds_alternative<FoundCompany>(c);
+	return std::holds_alternative<ChangeSetting>(c) || std::holds_alternative<RenameModel>(c) || std::holds_alternative<RenameTown>(c) || std::holds_alternative<FoundCompany>(c) || std::holds_alternative<CloseCompany>(c);
 }
 
 Server::Server(World &world, ServerSettings settings) : world(world), settings(std::move(settings))
@@ -276,6 +276,28 @@ bool Server::IsPaused() const
 	return this->settings.pause_on_join && std::any_of(this->clients.begin(), this->clients.end(), [](const auto &c) { return c.second->state == State::Loading; });
 }
 
+/** Companies that nobody plays for since a while. Adapted from NetworkAutoCleanCompanies(). */
+std::vector<CompanyID> Server::Unused()
+{
+	std::vector<CompanyID> unused;
+	const uint64_t now = this->world.TickCount();
+	if ((this->settings.clean_after == 0 && this->settings.clean_empty_after == 0) || now == 0 || now % calendar::MONTH != 0 || now == this->cleaned) return unused;
+	this->cleaned = now;
+	for (CompanyID id = 1; id <= this->world.Companies().size(); id++) {
+		const Company &c = this->world.GetCompany(id);
+		const bool played = this->host.company == id || std::any_of(this->clients.begin(), this->clients.end(), [id](const auto &client) { return client.second->player.company == id; });
+		if (c.gone || c.computer || played) {
+			this->months_empty.erase(id);
+			continue;
+		}
+		const uint32_t months = ++this->months_empty[id];
+		auto has_some = [id](const auto &vehicles) { return std::any_of(vehicles.begin(), vehicles.end(), [id](const auto &v) { return v.second.owner == id; }); };
+		const bool vehicles = has_some(this->world.Trains()) || has_some(this->world.RoadVehicles());
+		if ((this->settings.clean_after != 0 && months > this->settings.clean_after) || (this->settings.clean_empty_after != 0 && months > this->settings.clean_empty_after && !vehicles)) unused.push_back(id);
+	}
+	return unused;
+}
+
 void Server::Step()
 {
 	if (this->closed) return;
@@ -306,12 +328,14 @@ void Server::Step()
 		const Player *player = this->FindPlayer(id);
 		if (player != nullptr) next.commands.push_back({id, 0, SPECTATOR, FoundCompany{this->CompanyNameFor(*player)}});
 	}
+	for (CompanyID company : this->Unused()) next.commands.push_back({HOST, 0, SPECTATOR, CloseCompany{company}});
 	take(this->host, this->host_commands, this->host_commands.size());
 	for (auto &[id, c] : this->clients) take(c->player, c->commands, this->settings.commands_per_frame);
 	this->SendAll(MessageType::Frame, next);
 
 	for (const FrameCommand &c : next.commands) {
 		CommandResult result = this->world.Execute(c.command, c.company);
+		if (std::holds_alternative<CloseCompany>(c.command)) continue;
 		if (c.company == SPECTATOR) {
 			const std::string password = this->founding[c.client];
 			this->founding.erase(c.client);

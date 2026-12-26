@@ -96,6 +96,7 @@ OpenTTD measures the paid distance in tiles along both axes, so a diagonal trip 
 - In the game: call `Server::Step()` or `Client::Step()` 20 times per second instead of `World::Tick()`, `Execute()` of the server or client instead of that of the world, and show what `TakeEvents()` returns. After `EventKind::NewWorld`, `Client::GetWorld()` is another object.
 - `riverfold_server port=3969 name=... password=...` is a server without a screen. It keeps the game in `server.save`.
 - All players need the same program. Windows and Linux together are not tested.
+- The server can close companies that nobody plays for (`ServerSettings::clean_after` and `clean_empty_after`), as OpenTTD does.
 - Not there yet: finding games in the local network, a public list of servers, and connecting without opening a port in the router.
 - The standard sine of Windows gives different answers on different processors. That is why `src/sim/vec.cpp` has its own.
 
@@ -121,7 +122,7 @@ Players choose 2, 4, 8, 16 or 32 km for each side. The default is 8 km. OpenTTD 
 - `MapSettings::climate` chooses the temperate, arctic or sub-tropical climate. In the arctic one, `Land::SnowLine()` is the height above which `snow_percent` of the land has snow, and `Land::SnowAt()` tells how much snow lies at a place. Forests stand above the line and farms below it. Trees of kind 3 (pine) and 4 (spruce) only grow there. `IndustryPlacement` has the chances of each industry for each climate, and `HouseSpec::places` tells where a house can stand.
 - In the sub-tropical climate, `Land::ZoneAt()` tells whether a place is desert, rainforest or neither, and `Land::DesertAt()` how much sand lies there. `desert_percent` of the land is desert: the lowest ground that is about 100 m from water. Rivers keep a green strip. Trees of kinds 5 to 9 only grow there.
 - Towns on the snow with more than 90 people only grow in a month after food arrived. Towns in the desert with more than 60 people need food and water (`World::NeedsFood` and `World::NeedsWater`). Water goes to a water tower.
-- Toyland (`Climate::Toyland`) has eleven industries, ten cargoes and eighteen houses of its own. Its trees have kinds 10 to 12, and it has no groves, lighthouses or transmitters. Houses there take sweets instead of goods, and shops fizzy drinks. There are no vehicles for its cargoes yet.
+- Toyland (`Climate::Toyland`) has eleven industries, ten cargoes and eighteen houses of its own. Its trees have kinds 10 to 12, and it has no groves, lighthouses or transmitters. Houses there take sweets instead of goods, and shops fizzy drinks. It has five locomotives, three buses, and wagons and trucks for all its cargoes.
 - `MapSettings::rules` holds the number of the rules that a map was made with. A saved game keeps it.
 - A lumber mill (`IndustrySpec::cuts_trees`) makes wood from the trees around it, and closes some years after the last one. Only companies build it.
 - Gold banks, diamond banks and water towers need a house in a town, so `World::FoundTowns` opens them after the towns are built (`MapPlan::TownIndustries`).

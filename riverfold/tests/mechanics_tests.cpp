@@ -859,6 +859,11 @@ TEST(mechanics, a_fleet_and_its_looks)
 	CHECK(w.GetTrain(b.train)->life.service_days == 200 && w.GetTrain(second)->life.service_days == 90);
 	CHECK(w.Execute(SetServiceDays{second, 0, false}).Succeeded());
 	CHECK(w.GetTrain(second)->life.service_days == 200);
+	CHECK(!w.Execute(SetCompanyServiceDays{false, 95, true}).Succeeded());
+	CHECK(w.Execute(SetCompanyServiceDays{false, 50, true}).Succeeded());
+	CHECK(w.GetTrain(second)->life.service_percent == 50 && w.GetTrain(second)->life.service_days == 200);
+	CHECK(w.Execute(SetServiceDays{second, 20, true, true}).Succeeded());
+	CHECK(w.GetTrain(second)->life.service_percent == 20 && w.GetTrain(b.train)->life.service_percent == 50);
 
 	const uint32_t group = w.Execute(CreateGroup{"Grain"}).id;
 	CHECK(w.Execute(AddToGroup{second, group}).Succeeded());
