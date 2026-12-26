@@ -42,11 +42,13 @@ Riverfold itself is available under the GNU General Public License version 2, li
 | Lighthouses and transmitters (`GenerateObjects`, `src/object_cmd.cpp`) | Adapted: the same numbers and rules. New: they prefer points of land and hilltops | Known landmarks help players to find their way | `generation` |
 | Changes, openings and closures of industries (`ChangeIndustryProduction`, `IndustryBuildData`, `src/industry_cmd.cpp`) | Adapted in `src/sim/industry.cpp`, with the smooth, original and frozen economy. Rates are 1.2 times higher, for periods of 100 steps. A closed industry keeps its number | The map must stay alive for many years. Sites can have any place and direction | `mechanics` runs 25 years |
 | Companies (`src/economy.cpp`, `src/company_cmd.cpp`, `src/misc_cmd.cpp`) | Adapted in `src/sim/finance.cpp`: loans, interest, inflation, recessions, quarters, performance, headquarters, sale and bankruptcy. Amounts of money are 12 times higher | Known rules that keep the game exciting. The money at the start is the first loan | `mechanics` |
-| Subsidies (`src/subsidy.cpp`) | Adapted in `src/sim/subsidy.cpp` for industries. Towns follow | Reasons to build somewhere new | `mechanics` compares the income with and without |
+| Subsidies (`src/subsidy.cpp`) | Adapted in `src/sim/subsidy.cpp` for passengers, mail and cargo of industries | Reasons to build somewhere new | `mechanics` compares the income with and without |
 | Roads (`src/road_cmd.cpp`) | Replaced by a network of free curves with junctions, bridges, tunnels and level crossings: `src/sim/road.cpp` | Streets must bend with the land. A new road adjusts its height by itself to meet what it crosses | `road` |
 | Growth of towns (`GrowTown`, `TryBuildTownHouse`, `src/town_cmd.cpp`) | Adapted in `src/sim/town_builder.cpp`: the same walk along the streets, chances, zones and choice of houses, but with curved streets that follow the slope | Growth must feel familiar, without a grid | `town` |
 | Growth rate, opinions and town actions (`src/town_cmd.cpp`) | Adapted in `src/sim/town.cpp`: the same numbers. The unit of growth is 38 steps instead of 70 ticks, the same part of a month | A town grows because stations serve it, or because somebody pays | `town` |
 | Houses (`src/table/town_land.h`) | Adapted: people, mail, years, zones and acceptance are the same, and sizes and names are new | These numbers balance the game | `town` |
+| Buses and trucks (`src/roadveh_cmd.cpp`, `src/table/engines.h`) | Adapted in `src/sim/road_vehicle.cpp`: queues, overtaking, giving way, breakdowns and accidents at level crossings. The numbers of the models are the same, and the names are new | Vehicles move freely along curved streets, so distances take the place of tiles | `traffic` checks that no two vehicles are in the same place |
+| Finding a way on roads (`src/pathfinder/yapf/yapf_road.cpp`) | Adapted: the cheapest way, with the same extra costs for curves, slopes, crossings and stops on the way | Drivers must choose by themselves | `traffic` |
 
 No code in Riverfold calls into the OpenTTD program, and no graphics, sounds or town names of the original game are used. The tables with town names come from OpenTTD, and are under the same licence as Riverfold. All models, textures and texts are made by the code in `src/app`.
 
@@ -123,7 +125,7 @@ There is no sound yet. The plan:
 
 ## Known limits
 
-- Trains cannot crash yet, because nothing lets them pass a red signal. Breakdowns, and ignoring signals, come later.
+- Trains cannot crash into each other yet, because nothing lets them pass a red signal. Breakdowns, and ignoring signals, come later.
 - On a single track without a loop, trains that come from both sides wait for each other until the player helps.
 - A station has one platform.
 - The playthrough replaces the mouse and keyboard inside the program. The physical devices are not part of that test.
@@ -140,3 +142,18 @@ The icons in `src/app/icons.cpp` are new drawings, made by the game for the pixe
 - `vehicle_models.h` has the table of everything that can be bought, and `VehicleModel`: how far a model is in this game, and how reliable. The numbers follow `src/table/engines.h` and `src/engine.cpp` of OpenTTD. The Kestrel and all wagons are always for sale. Electric locomotives wait for overhead wires (`VehicleSpec::HasTrack`).
 - `vehicle_life.h` has the rules for one vehicle: ageing, wear, breakdowns and services. Trains and road vehicles share them.
 - A train is changed in a depot, where it also gets its service, renewal and replacement (`World::EnterDepot`). A train that needs a service goes to a depot when it leaves a station, if that is not far out of its way. The later the service is, the further it goes.
+
+## Orders
+
+- `orders.h` has all kinds of orders. The numbers and rules follow `src/order_cmd.cpp`, `src/timetable_cmd.cpp` and `src/group_cmd.cpp` of OpenTTD. Every train has its own copy of its list. Trains with the same `Train::sharing` get every change at the same time, which `World::SharersOf` takes care of.
+- `World::ProcessOrders` follows conditions, and skips a depot that is not needed. `World::UpdateTimetable` runs at each arrival and departure.
+- Cargo that a train leaves for another one keeps its origin and age. The company is paid at the end. `CargoPacket::earned` is the part that earlier trains count as theirs.
+- Trains do not stop at stations on their way. Orders to pass a certain place, and where to stop along a platform, are not there yet.
+
+## Buses and trucks
+
+- `RoadVehicle` and `Train` are both a `Carrier`, with the same orders, cargo, income, life and groups. Commands for trains also work with the number of a bus or truck. `World::Carriers()` lists them all.
+- A vehicle is at a distance along a lane (`RoadLane`: a road and a direction), and keeps the lanes behind and ahead of it. `PoseOf` gives the place of its axles, also in a turn, while it overtakes and in the door of a depot.
+- Stops and road depots are facilities that hold on to a road. When a road is cut or joined, `World::FollowRoads` moves them and the vehicles along, so nobody notices.
+- `World::CrossingStates` follows the trains. A crossing closes 10 seconds before a train arrives. A vehicle that stands on it is hit.
+- Bus stops only take passengers, and truck stops everything else. Both sides of the road are served.

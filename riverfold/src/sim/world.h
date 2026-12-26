@@ -57,7 +57,8 @@ struct DemolishFacility { FacilityID facility; };
 struct BuyTrain { FacilityID depot; uint32_t wagons; VehicleKind engine = VehicleKind::Locomotive; VehicleKind wagon = VehicleKind::GrainWagon; };
 struct SellTrain { TrainID train; };
 struct SetOrders { TrainID train; std::vector<Order> orders; };
-struct SkipOrder { TrainID train; };
+constexpr uint32_t INVALID_ORDER = 0xFFFFFFFF;
+struct SkipOrder { TrainID train; uint32_t to = INVALID_ORDER; }; ///< To the next order, or to another one.
 struct SendToDepot { TrainID train; };
 struct FoundCompany { std::string name; bool computer = false; };
 struct BorrowMoney { LoanChoice choice = LoanChoice::Step; Money amount = 0; };
@@ -88,6 +89,22 @@ struct ReplaceModel { ReplaceRule rule; }; ///< The same model twice ends the ru
 struct SetRenewal { RenewSettings settings; };
 struct BuyRoadVehicle { FacilityID depot; VehicleKind kind = VehicleKind::RobinBus; };
 struct TurnRoadVehicle { TrainID vehicle; }; ///< Turn around at the next junction.
+/* Trains that share orders also share every change to them. */
+struct InsertOrder { TrainID train; uint32_t index; Order order; }; ///< Before the order with this number, or at the end.
+struct DeleteOrder { TrainID train; uint32_t index; };
+struct MoveOrder { TrainID train; uint32_t from; uint32_t to; };
+struct ChangeOrder { TrainID train; uint32_t index; Order order; };
+struct CopyOrders { TrainID train; TrainID from; bool share; }; ///< From INVALID_ID: keep the orders, but stop sharing them.
+struct CloneTrain { TrainID train; FacilityID depot; bool share; };
+struct SetTimetable { TrainID train; uint32_t order; TimetableField field; uint32_t value; bool fixed = true; }; ///< Order INVALID_ORDER: all of them. Not fixed: measure it.
+struct StartTimetable { TrainID train; uint64_t start; bool spread = false; }; ///< Spread: all trains that share these orders, with equal distances.
+struct MeasureTimetable { TrainID train; bool on; bool keep_waits = false; }; ///< Fill in the timetable during the next round.
+struct ForgetLateness { TrainID train; bool all = false; };
+constexpr uint32_t NEW_GROUP = 0xFFFFFFFF;
+struct CreateGroup { std::string name = {}; uint32_t parent = 0; };
+struct ChangeGroup { uint32_t group; TrainGroup to; }; ///< The owner stays the same.
+struct DeleteGroup { uint32_t group; };
+struct AddToGroup { TrainID train; uint32_t group; bool sharers = false; }; ///< Group 0: no group. Sharers: with all trains that share its orders.
 /** Place signals on a track, or change the one that is there. */
 struct BuildSignals {
 	SectionID section;
@@ -106,6 +123,7 @@ using Command = std::variant<BuildTrack, TerrainBrush, DemolishTrack, PlaceTrain
 	BorrowMoney, RepayMoney, GiveMoney, RenameCompany, RenamePresident, SetCompanyColour, BuildHeadquarters, BuyCompany,
 	BuildRoad, DemolishRoad, DemolishHouse, DoTownAction, BuildTown,
 	AcceptPreview, HideModel, RenameModel, BuyVehicles, SellVehicle, MoveVehicle, RenameTrain, SetServiceDays, ReplaceModel, SetRenewal,
+	InsertOrder, DeleteOrder, MoveOrder, ChangeOrder, CopyOrders, CloneTrain, SetTimetable, StartTimetable, MeasureTimetable, ForgetLateness, CreateGroup, ChangeGroup, DeleteGroup, AddToGroup,
 	BuyRoadVehicle, TurnRoadVehicle>;
 
 struct CommandResult {
@@ -243,6 +261,9 @@ public:
 	const std::vector<Building> &Buildings() const { return this->buildings; }
 	const GameSettings &Settings() const { return this->settings; }
 	Date Today() const { return DateOf(this->tick, this->settings.start_year); }
+	const std::map<uint32_t, TrainGroup> &Groups() const { return this->groups; }
+	bool IsInGroup(uint32_t group, uint32_t parent) const; ///< Also in a group inside a group.
+	uint8_t ColourOf(const Carrier &train) const; ///< Of its group, or of the company.
 	const VehicleModel &Model(VehicleKind kind) const { return this->models[static_cast<size_t>(kind)]; }
 	std::string ModelName(VehicleKind kind) const;
 	/** Of one vehicle, in the money of today. */
@@ -363,6 +384,7 @@ private:
 	EconomyState economy;
 	IndustryPlanner industry_planner;
 	std::vector<Subsidy> subsidies;
+	std::map<uint32_t, TrainGroup> groups;
 	std::vector<VehicleModel> models; ///< One for each VehicleKind.
 	std::map<TrainID, TrainResult> train_results;
 	std::map<FacilityID, uint32_t> station_accepts; ///< What each station accepted when that was last looked at.
@@ -478,7 +500,7 @@ private:
 	std::vector<FacilityID> StationsOf(const Town &town) const;
 	void TickTowns();
 	void TickHouse(HouseID id);
-	void MakeTownCargo(Town &town, TownID id, TownSupply &supply, CargoType cargo, uint32_t rate, Vec2 pos);
+	void MakeTownCargo(TownID id, TownSupply &supply, CargoType cargo, uint32_t rate, Vec2 pos);
 	void StartModels();
 	CompanyID FindPreviewCompany(const VehicleModel &model) const;
 	void AddModelNews(NewsType type, VehicleKind kind, CompanyID company);
@@ -501,6 +523,21 @@ private:
 	void TickCarrier(Carrier &carrier);
 	bool StaysAtStation(Carrier &carrier);
 	bool IsBroken(Carrier &carrier);
+	CommandResult BuildTrain(FacilityID depot, const std::vector<VehicleKind> &kinds, CompanyID company);
+	void RenewCarrier(TrainID id, Carrier &carrier);
+	bool IsConditionTrue(const Carrier &train, const Order &order) const;
+	bool ProcessOrders(Carrier &train);
+	void FollowDepotOrder(TrainID id, Carrier &train);
+	bool TickUnbunching(Carrier &train);
+	uint32_t StepsToStay(const Carrier &train) const;
+	void UpdateTimetable(Carrier &train, bool travelling);
+	std::vector<Carrier *> SharersOf(Carrier &train);
+	std::string CheckOrder(const Order &order, const Carrier &carrier) const;
+	void PruneOrders(Carrier &train);
+	void TakeOrders(Carrier &train, Carrier &from, bool share);
+	void ReviewOrders(TrainID id, Carrier &train);
+	TrainGroup *OwnGroup(uint32_t id, CompanyID company);
+	void EraseGroup(uint32_t id);
 	void TickTrain(TrainID id, Train &train);
 	void AddFacility(FacilityID id, const Facility &facility);
 	void RemoveFacility(FacilityID id);
@@ -528,6 +565,7 @@ private:
 	bool HandleCargo(Carrier &train);
 	void PayDelivery(Carrier &train);
 	void PutInDepot(Train &train, FacilityID depot);
+	void TransferCargo(Carrier &train, Facility &station, CargoPacket part);
 
 	CommandResult Run(const BuildTrack &command, CompanyID company);
 	CommandResult Run(const TerrainBrush &command, CompanyID company);
@@ -576,6 +614,20 @@ private:
 	CommandResult Run(const SetServiceDays &command, CompanyID company);
 	CommandResult Run(const ReplaceModel &command, CompanyID company);
 	CommandResult Run(const SetRenewal &command, CompanyID company);
+	CommandResult Run(const InsertOrder &command, CompanyID company);
+	CommandResult Run(const DeleteOrder &command, CompanyID company);
+	CommandResult Run(const MoveOrder &command, CompanyID company);
+	CommandResult Run(const ChangeOrder &command, CompanyID company);
+	CommandResult Run(const CopyOrders &command, CompanyID company);
+	CommandResult Run(const CloneTrain &command, CompanyID company);
+	CommandResult Run(const SetTimetable &command, CompanyID company);
+	CommandResult Run(const StartTimetable &command, CompanyID company);
+	CommandResult Run(const MeasureTimetable &command, CompanyID company);
+	CommandResult Run(const ForgetLateness &command, CompanyID company);
+	CommandResult Run(const CreateGroup &command, CompanyID company);
+	CommandResult Run(const ChangeGroup &command, CompanyID company);
+	CommandResult Run(const DeleteGroup &command, CompanyID company);
+	CommandResult Run(const AddToGroup &command, CompanyID company);
 };
 
 } // namespace rf

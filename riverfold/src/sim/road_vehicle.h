@@ -64,6 +64,7 @@ struct RoadVehicle : Carrier {
 	std::vector<RoadLane> path;   ///< Lanes to follow after this one.
 	FacilityID target = INVALID_ID; ///< Where the path leads to.
 	FacilityID depot = INVALID_ID;  ///< Depot that it stands in, enters or leaves.
+	bool entering = false;        ///< It drives into the depot, and not out of it.
 	uint32_t door = 0;            ///< 0 on the road, and rules::DEPOT_DOOR_TICKS in the depot.
 	bool lost = false;            ///< No road leads to the target.
 	bool turn_back = false;       ///< Turn around as soon as there is room for it.

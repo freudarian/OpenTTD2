@@ -421,6 +421,7 @@ void World::TickCrossings()
 	std::multimap<SectionID, size_t> on_section;
 	for (size_t i = 0; i < crossings.size(); i++) on_section.emplace(crossings[i].section, i);
 	for (const auto &[id, t] : this->trains) {
+		if (t.depot != INVALID_ID) continue;
 		const double tail = t.position - t.Length(), warning = t.speed * rules::CROSSING_WARNING + (t.speed > 0 ? 15 : 2);
 		const double from = tail - (t.direction < 0 ? warning : 2), to = t.position + (t.direction > 0 ? warning : 2);
 		for (const RouteLeg &leg : t.route) {
@@ -621,23 +622,37 @@ static std::optional<double> WayToTarget(const World &world, const RoadVehicle &
 	return std::nullopt;
 }
 
+static std::vector<FacilityID> RoadDepotsOf(const World &world, CompanyID company)
+{
+	std::vector<FacilityID> depots;
+	for (const auto &[id, f] : world.Facilities()) {
+		if (f.kind == FacilityKind::RoadDepot && f.owner == company) depots.push_back(id);
+	}
+	return depots;
+}
+
 /** Drive in or out of a depot. @return True while it is busy with that. */
 bool World::TickDepotDoor(TrainID id, RoadVehicle &v, const std::vector<FacilityID> &targets)
 {
 	if (v.depot == INVALID_ID) return false;
 	v.speed = 0;
-	if (v.to_depot) {
+	if (v.entering) {
 		v.status = TrainStatus::Running;
 		if (++v.door < rules::DEPOT_DOOR_TICKS) return true;
+		v.entering = false;
 		v.door = rules::DEPOT_DOOR_TICKS;
 		this->LeaveTraffic(id, v);
 		v.behind.clear();
 		v.path.clear();
-		v.to_depot = false;
 		v.status = TrainStatus::InDepot;
+		const bool sent = std::exchange(v.to_depot, false);
+		if (!sent && v.current_order < v.orders.size() && v.orders[v.current_order].kind == OrderKind::Depot) {
+			this->FollowDepotOrder(id, v);
+			return true;
+		}
 		this->RenewRoadVehicle(id, v);
 		this->ServiceTrain(v);
-		if (!std::exchange(v.life.to_service, false)) {
+		if (!std::exchange(v.life.to_service, false) && sent) {
 			v.running = false;
 			this->AddTrainNews(NewsType::TrainInDepot, id, v);
 		}
@@ -684,21 +699,34 @@ void World::TickRoadVehicle(TrainID id, RoadVehicle &v)
 		return;
 	}
 	this->TickCarrier(v);
-	const bool has_orders = v.orders.size() >= 2;
 	const bool broken = this->IsBroken(v);
+	if (v.InDepot() && v.running && this->TickUnbunching(v)) return;
+	const bool has_orders = v.HasGoals();
 	if (v.at_station != INVALID_ID) {
 		if (this->StaysAtStation(v)) return;
-		this->PlanRoadService(v);
+		if (has_orders && this->ProcessOrders(v)) this->PlanRoadService(v);
 	}
 
 	std::vector<FacilityID> targets;
+	bool depot_order = false, any_depot = false;
+	auto skip_order = [&]() {
+		this->UpdateTimetable(v, true);
+		v.current_order = (v.current_order + 1) % static_cast<uint32_t>(v.orders.size());
+		v.lost = false;
+	};
 	if (v.to_depot) {
-		for (const auto &[f, facility] : this->facilities) {
-			if (facility.kind == FacilityKind::RoadDepot && facility.owner == v.owner) targets.push_back(f);
-		}
+		targets = RoadDepotsOf(*this, v.owner);
 		if (targets.empty()) v.to_depot = v.life.to_service = false;
-	} else if (has_orders) {
-		targets.push_back(v.orders[v.current_order].station);
+	} else if (has_orders && this->ProcessOrders(v)) {
+		const Order &order = v.orders[v.current_order];
+		depot_order = order.kind == OrderKind::Depot;
+		any_depot = depot_order && order.station == INVALID_ID;
+		if (any_depot) {
+			targets = RoadDepotsOf(*this, v.owner);
+			if (targets.empty()) skip_order();
+		} else {
+			targets.push_back(order.station);
+		}
 	}
 	if (this->TickDepotDoor(id, v, targets)) return;
 	this->TickOvertaking(id, v);
@@ -711,13 +739,19 @@ void World::TickRoadVehicle(TrainID id, RoadVehicle &v)
 		const bool known = std::find(targets.begin(), targets.end(), v.target) != targets.end();
 		const bool in_sight = known && WayToTarget(*this, v).has_value();
 		if (!in_sight && (!known || v.path.size() < 2) && (!v.lost || !known || (this->tick + id) % 40 == 0)) this->PlanRoadVehicle(v, targets);
+		/* As in OpenTTD, a vehicle without a depot nearby goes on with the next order. */
+		if (any_depot && v.lost) {
+			skip_order();
+			return;
+		}
 	}
 	std::optional<double> stop = v.turn_back || targets.empty() ? std::nullopt : WayToTarget(*this, v);
 	const bool go = v.running && !broken && (!targets.empty() || v.turn_back);
 
 	/* The road, its bends and the junctions. */
 	const double sight = v.speed * v.speed / (2 * rules::ROAD_BRAKING) + 12;
-	const double own_top = v.Spec().top_speed / 3.6;
+	double own_top = v.Spec().top_speed / 3.6;
+	if (!v.to_depot && v.current_order < v.orders.size() && v.orders[v.current_order].top_speed > 0) own_top = std::min(own_top, v.orders[v.current_order].top_speed / 3.6);
 	double limit = own_top, offset = -v.at, standstill = stop.value_or(1e9);
 	auto slow_for = [&](double speed, double distance) { limit = std::min(limit, std::sqrt(speed * speed + 2 * rules::ROAD_BRAKING * std::max(0.0, distance))); };
 	bool at_crossing = false;
@@ -827,10 +861,11 @@ void World::TickRoadVehicle(TrainID id, RoadVehicle &v)
 	if (stop.has_value() && standstill - step < 0.05) {
 		v.speed = 0;
 		v.overtaking = false;
-		if (!v.to_depot) {
+		if (!v.to_depot && !depot_order) {
 			this->Arrive(v, v.target);
 		} else if (v.side == 0) {
 			v.depot = v.target;
+			v.entering = true;
 			v.door = 0;
 		}
 		return;
@@ -959,22 +994,24 @@ void World::FollowRoads(const std::map<RoadID, Road> &gone, const std::map<RoadI
 
 /* ---- Services. ---- */
 
-static std::vector<FacilityID> RoadDepotsOf(const World &world, CompanyID company)
-{
-	std::vector<FacilityID> depots;
-	for (const auto &[id, f] : world.Facilities()) {
-		if (f.kind == FacilityKind::RoadDepot && f.owner == company) depots.push_back(id);
-	}
-	return depots;
-}
-
 /** Send a vehicle that leaves a stop to a depot, when it needs a service and there is one near enough. */
 void World::PlanRoadService(RoadVehicle &v)
 {
-	if (v.to_depot || v.orders.size() < 2 || !this->NeedsService(v)) return;
+	/* Whoever gives a depot order wants to decide about it. */
+	if (v.to_depot || v.HasDepotOrder() || !this->NeedsService(v)) return;
 	const RoadPath path = FindRoadPath(*this, v.lane, v.at, RoadDepotsOf(*this, v.owner), false);
 	const uint64_t late = (this->tick - v.life.serviced) / (uint64_t{v.life.service_days} * calendar::DAY);
 	if (path.found && path.cost <= rules::ROAD_SERVICE_DETOUR * static_cast<double>(late)) v.to_depot = v.life.to_service = true;
+}
+
+void World::RenewCarrier(TrainID id, Carrier &carrier)
+{
+	auto it = this->road_vehicles.find(id);
+	if (it != this->road_vehicles.end()) {
+		this->RenewRoadVehicle(id, it->second);
+	} else {
+		this->RenewTrain(id, static_cast<Train &>(carrier));
+	}
 }
 
 /** Buy a new vehicle for an old one, or another model. */

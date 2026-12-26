@@ -144,6 +144,7 @@ struct ReplaceRule {
 	VehicleKind from = VehicleKind::Locomotive;
 	VehicleKind to = VehicleKind::Locomotive;
 	bool when_old = false; ///< Only when it is old.
+	uint32_t group = 0;    ///< Only for trains in this group, or 0 for all.
 };
 
 /** How a company renews old trains. */

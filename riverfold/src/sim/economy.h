@@ -44,7 +44,7 @@ namespace rules {
 	constexpr Money STATION_PRICE = 45000;
 	constexpr Money DEPOT_PRICE = 30000;
 	constexpr uint32_t MAX_WAGONS = 4;
-	constexpr size_t MAX_ORDERS = 20;
+	constexpr size_t MAX_ORDERS = 254;
 	constexpr uint32_t STORE_CAPACITY = 500;   ///< Of an industry, for each cargo that it makes.
 	constexpr uint32_t INDUSTRY_TICKS = 138;   ///< Steps between two harvests or two loads of the millstones: the 256 ticks of OpenTTD.
 	constexpr uint32_t STORE_START = 200;      ///< In the stores of a new map.

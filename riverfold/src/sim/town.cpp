@@ -693,7 +693,7 @@ void World::ForgetCompanyInTowns(CompanyID from, CompanyID to)
 
 /* ---- Time. ---- */
 
-void World::MakeTownCargo(Town &town, TownID id, TownSupply &supply, CargoType cargo, uint32_t rate, Vec2 pos)
+void World::MakeTownCargo(TownID id, TownSupply &supply, CargoType cargo, uint32_t rate, Vec2 pos)
 {
 	const uint32_t dice = this->Random();
 	const uint32_t people = (rate + 7) / 8;
@@ -724,8 +724,8 @@ void World::TickHouse(HouseID id)
 		return;
 	}
 	if (this->tick / rules::HOUSE_TICKS % 4 == id / rules::HOUSE_TICKS % 4) {
-		if (spec.population > 0) this->MakeTownCargo(town, house.town, town.passengers, CargoType::Passengers, spec.population, house.pos);
-		if (spec.mail > 0) this->MakeTownCargo(town, house.town, town.mail, CargoType::Mail, spec.mail, house.pos);
+		if (spec.population > 0) this->MakeTownCargo(house.town, town.passengers, CargoType::Passengers, spec.population, house.pos);
+		if (spec.mail > 0) this->MakeTownCargo(house.town, town.mail, CargoType::Mail, spec.mail, house.pos);
 	}
 	/* Now and then, a growing town replaces a building. */
 	if (!town.growing || spec.special == HouseSpec::Special::Statue || --town.time_until_rebuild > 0) return;

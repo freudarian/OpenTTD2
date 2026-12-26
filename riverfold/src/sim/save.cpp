@@ -178,6 +178,7 @@ struct SaveAccess {
 			if (io.version < 5) continue;
 			io(p.source.kind);
 			io(p.source.index);
+			if (io.version >= 12) io(p.earned);
 		}
 	}
 
@@ -346,6 +347,7 @@ struct SaveAccess {
 			io(o.load);
 			io(o.unload);
 		}
+		MechanicsAccess::OrdersOf(io, v);
 		io(v.current_order);
 		io(v.at_station);
 		io(v.to_depot);
@@ -369,7 +371,7 @@ struct SaveAccess {
 		}
 		for (FacilityID *id : {&v.target, &v.depot}) io(*id);
 		io(v.side);
-		for (bool *b : {&v.lost, &v.turn_back, &v.overtaking}) io(*b);
+		for (bool *b : {&v.lost, &v.turn_back, &v.overtaking, &v.entering}) io(*b);
 		for (uint32_t *n : {&v.door, &v.overtake_ticks, &v.blocked_ticks, &v.wreck_ticks}) io(*n);
 	}
 

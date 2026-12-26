@@ -48,7 +48,6 @@ static void CheckTraffic(const World &w)
 			const bool squeezes = all[i - 1].second->blocked_ticks > rules::JUNCTION_PATIENCE;
 			if (gap < -0.5 && !squeezes) {
 				std::printf("    %s is %.1f m inside %s\n", all[i - 1].second->name.c_str(), -gap, all[i].second->name.c_str());
-				for (const RoadVehicle *v : {all[i - 1].second, all[i].second}) std::printf("    DEBUG at %.2f speed %.2f depot %u door %u path %zu overtake %u blocked %u behind %zu len %.1f road %.1f %s\n", v->at, v->speed, v->depot, v->door, v->path.size(), v->overtake_ticks, v->blocked_ticks, v->behind.size(), v->Length(), w.Roads().Get(v->lane.road)->Length(), DescribeRoadVehicle(w, *v).c_str());
 			}
 			CHECK(gap >= -0.5 || squeezes);
 		}
@@ -249,37 +248,110 @@ TEST(traffic, BusesInATown)
 TEST(traffic, GrainByTruck)
 {
 	World w(1, GameMode::Company);
-	/* A farm and the industry that wants its grain, with a road between them. */
 	const auto farm = std::find_if(w.Industries().begin(), w.Industries().end(), [](const Industry &i) { return i.Output(CargoType::Grain) != nullptr; });
 	const auto mill = std::find_if(w.Industries().begin(), w.Industries().end(), [](const Industry &i) { return i.Input(CargoType::Grain) != nullptr; });
 	REQUIRE(farm != w.Industries().end() && mill != w.Industries().end());
-	std::printf("    farm at %.0f, %.0f and mill at %.0f, %.0f\n", farm->pos.x, farm->pos.z, mill->pos.x, mill->pos.z);
+	const Vec2 along = (mill->pos - farm->pos) * (1 / Distance(mill->pos, farm->pos));
+	const uint32_t from = static_cast<uint32_t>(farm - w.Industries().begin());
+	Line l;
+	l.road = Do(w, BuildRoad{{{OnGround(w, farm->pos + along * 60), OnGround(w, mill->pos - along * 60)}}}).id;
+	REQUIRE(l.road != INVALID_ID);
+	const double length = w.Roads().Get(l.road)->Length();
+	auto find = [&](FacilityKind kind, double at, double step) -> FacilityID {
+		for (; at > 0 && at < length; at += step) {
+			const FacilityDraft draft{kind, INVALID_ID, at, 1, l.road};
+			const FacilityPlan plan = PlanFacility(w, draft, 1);
+			if (!plan.error.empty()) continue;
+			std::printf("    %s at %.0f of %.0f m: %s\n", plan.facility.name.c_str(), at, length, plan.serves.c_str());
+			return Do(w, BuildFacility{draft}).id;
+		}
+		return INVALID_ID;
+	};
+	l.first = find(FacilityKind::TruckStop, 25, 5);
+	l.second = find(FacilityKind::TruckStop, length - 25, -5);
+	l.depot = find(FacilityKind::RoadDepot, 80, 5);
+	REQUIRE(l.first != INVALID_ID && l.second != INVALID_ID && l.depot != INVALID_ID);
+	CHECK(!w.Execute(BuyRoadVehicle{l.depot, VehicleKind::GrainTruck3}).Succeeded()); // Not yet invented.
+	const TrainID truck = BuyOn(w, l, VehicleKind::GrainTruck1);
+	REQUIRE(truck != INVALID_ID);
+	/* The orders of trains work here too, with sharing and depots. */
+	REQUIRE(Do(w, SetOrders{truck, {{l.first, OrderLoad::Full}, {l.second}}}).Succeeded());
+	Order service;
+	service.kind = OrderKind::Depot;
+	service.station = l.depot;
+	REQUIRE(Do(w, InsertOrder{truck, 2, service}).Succeeded());
+	const CommandResult copy = Do(w, CloneTrain{truck, l.depot, true});
+	REQUIRE(copy.Succeeded());
+	CHECK(Get(w, copy.id).orders.size() == 3 && Get(w, copy.id).sharing == Get(w, truck).sharing);
+	Do(w, SetTrainRunning{copy.id, true});
+	CHECK(!w.Execute(SetOrders{truck, {{l.first}, {l.depot}}}).Succeeded());
+
+	const uint64_t bought = Get(w, truck).life.serviced;
+	for (int i = 0; i < 12 * static_cast<int>(scale::MONTH); i++) {
+		w.Tick();
+		if (i % 50 == 0) CheckTraffic(w);
+	}
+	for (TrainID id : {truck, copy.id}) {
+		const RoadVehicle &v = Get(w, id);
+		std::printf("    %s: %u trips, %lld pounds income, %lld costs. %s\n", v.name.c_str(), v.trips, static_cast<long long>(v.income), static_cast<long long>(v.costs), DescribeRoadVehicle(w, v).c_str());
+		CHECK(v.income > 0);
+		CHECK(v.life.serviced > bought);
+	}
+	CHECK(w.Industries()[from].Output(CargoType::Grain)->last_moved + w.Industries()[from].Output(CargoType::Grain)->moved > 0);
+	CheckSave(w);
 }
 
 TEST(traffic, WreckOnTheCrossing)
 {
 	World w(1, GameMode::Creative);
-	const CommandResult track = Do(w, BuildTrack{{{{{370, 1440}, 27}, {{640, 1440}, 25, 160}, {{790, 1320}, 20}}}});
+	const Line l = BuildLine(w, FacilityKind::TruckStop);
+	REQUIRE(l.depot != INVALID_ID && l.first != INVALID_ID && l.second != INVALID_ID);
+	const double y = w.Roads().Get(l.road)->At(200).pos.y;
+	const TrackPlan plan = PlanTrack(w, {{{{1450, 1300}, y}, {{1450, 1700}, y}}});
+	const CommandResult track = Do(w, BuildTrack{plan.draft});
 	REQUIRE(track.Succeeded());
-	const CommandResult road = Do(w, BuildRoad{{{OnGround(w, {480, 1340}), OnGround(w, {480, 1540})}}});
-	for (int x = 380; x < 760; x += 40) { std::printf("DEBUG x %d:", x); for (int z = 1240; z < 1700; z += 20) std::printf(" %.0f", w.Ground().HeightAt({double(x), double(z)})); std::puts(""); }
-	REQUIRE(road.Succeeded());
-	const LevelCrossing c = w.Roads().Crossings().at(0);
-	auto refused = PlanFacility(w, {FacilityKind::TruckStop, INVALID_ID, c.road_at, 1, road.id}, 1);
+	REQUIRE(w.Roads().Crossings().size() == 1);
+	const LevelCrossing c = w.Roads().Crossings()[0];
+	const FacilityPlan refused = PlanFacility(w, {FacilityKind::TruckStop, INVALID_ID, c.road_at, 1, l.road}, 1);
 	std::printf("    %s %s\n", refused.error.c_str(), refused.fix.c_str());
 	CHECK(!refused.error.empty());
-	Line l;
-	auto build = [&](FacilityKind kind, double at) { return Do(w, BuildFacility{{kind, INVALID_ID, at, 1, road.id}}).id; };
-	l.first = build(FacilityKind::TruckStop, 30);
-	l.second = build(FacilityKind::TruckStop, 170);
-	l.depot = build(FacilityKind::RoadDepot, 60);
-	REQUIRE(l.first != INVALID_ID && l.second != INVALID_ID && l.depot != INVALID_ID);
-	const TrainID truck = BuyOn(w, l, VehicleKind::GrainTruck1);
-	bool crossed = false;
-	for (int i = 0; i < 4000; i++) {
+	std::vector<TrainID> trucks;
+	for (int i = 0; i < 4; i++) trucks.push_back(BuyOn(w, l, VehicleKind::GrainTruck1));
+	REQUIRE(Do(w, PlaceTrain{track.id}).Succeeded());
+
+	/* Everybody waits for the train. */
+	std::map<CrossingState, int> states;
+	uint32_t waits = 0;
+	for (int i = 0; i < 10000; i++) {
 		w.Tick();
-		crossed |= Get(w, truck).at > c.road_at + 10 && !Get(w, truck).lane.reversed;
+		REQUIRE(w.CrossingStates().size() == 1);
+		states[w.CrossingStates()[0]]++;
+		for (TrainID id : trucks) waits += Get(w, id).status == TrainStatus::AtCrossing;
+		if (i % 20 == 0) CheckTraffic(w);
 	}
-	CHECK(crossed);
-	CHECK(w.CrossingStates().size() == 1 && w.CrossingStates()[0] == CrossingState::Open);
+	std::printf("    open %d, closed %d, with a train %d. Trucks waited %u steps\n", states[CrossingState::Open], states[CrossingState::Closed], states[CrossingState::Train], waits);
+	CHECK(states[CrossingState::Open] > 1000 && states[CrossingState::Closed] > 0 && states[CrossingState::Train] > 0 && waits > 0);
+	for (TrainID id : trucks) CHECK(Get(w, id).wreck_ticks == 0);
+	CheckSave(w);
+
+	/* Someone who stands still on the crossing is hit. */
+	TrainID victim = INVALID_ID;
+	for (int i = 0; i < 10000 && victim == INVALID_ID; i++) {
+		w.Tick();
+		for (TrainID id : trucks) {
+			const RoadVehicle &v = Get(w, id);
+			const double line = v.lane.reversed ? w.Roads().Get(l.road)->Length() - c.road_at : c.road_at;
+			const double stop = v.at + v.speed * v.speed / (2 * rules::ROAD_FULL_BRAKING);
+			if (v.OnRoad() && v.at < line && stop > line + 1 && stop < line + 5) victim = id;
+		}
+	}
+	REQUIRE(victim != INVALID_ID);
+	REQUIRE(Do(w, SetTrainRunning{victim, false}).Succeeded());
+	for (int i = 0; i < 6000 && Get(w, victim).wreck_ticks == 0; i++) w.Tick();
+	CHECK(Get(w, victim).wreck_ticks > 0);
+	CHECK(std::any_of(w.News().begin(), w.News().end(), [](const NewsItem &n) { return n.type == NewsType::RoadVehicleHit; }));
+	std::printf("    %s %s\n", Get(w, victim).name.c_str(), DescribeRoadVehicle(w, Get(w, victim)).c_str());
+	CheckSave(w);
+	for (uint32_t i = 0; i <= rules::WRECK_TICKS; i++) w.Tick();
+	CHECK(!w.RoadVehicles().contains(victim));
 }

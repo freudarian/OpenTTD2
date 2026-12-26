@@ -70,7 +70,11 @@ struct CargoPacket {
 	Vec2 origin_pos;      ///< Kept, because the station may be gone when the cargo arrives.
 	uint32_t periods = 0; ///< Time in transit.
 	CargoSource source;
+	int64_t earned = 0;   ///< Money that earlier trains count as theirs, because they brought it part of the way.
 };
+
+/** Take some units out of a packet. */
+CargoPacket TakeCargo(CargoPacket &from, uint32_t amount);
 
 uint32_t CountCargo(const std::vector<CargoPacket> &packets);
 
