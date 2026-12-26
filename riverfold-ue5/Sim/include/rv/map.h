@@ -6,10 +6,10 @@
 
 namespace rv {
 
-enum class Relief : uint8_t { Flat, Hilly, Mountains, HighMountains };
-enum class Climate : uint8_t { Mild, North, South, Toy };
-enum class Amount : uint8_t { None, Few, Normal, Many };
-enum class NameStyle : uint8_t { English, Dutch, German, French, Nordic, Spanish, Invented };
+enum class Relief : uint8_t { Flat, Hilly, Mountains, HighMountains, COUNT };
+enum class Climate : uint8_t { Mild, North, South, Toy, COUNT };
+enum class Amount : uint8_t { None, Few, Normal, Many, COUNT };
+enum class NameStyle : uint8_t { English, Dutch, German, French, Nordic, Spanish, Invented, COUNT };
 
 /** Heights from a picture: 0 is dark, 65535 is light. The first row is the north side (largest y). */
 struct HeightPicture {
@@ -18,6 +18,7 @@ struct HeightPicture {
 	int32_t highest = 400;    ///< Metres of the lightest grey.
 	uint16_t sea_level = 0;   ///< Darker than this is sea.
 	uint8_t turns = 0;        ///< Quarter turns to the left.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.width, s.height, s.grey, s.highest, s.sea_level, s.turns); }
 };
 
 /** A town that must be on the map. */
@@ -25,6 +26,7 @@ struct TownWish {
 	std::string name;         ///< Empty: choose one.
 	int32_t x = 0, y = 0;     ///< Metres.
 	int32_t people = 500;
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.name, s.x, s.y, s.people); }
 };
 
 /** What an industry needs from its place. The industries themselves are made elsewhere. */
@@ -41,7 +43,10 @@ enum class Use : uint8_t {
 	Offshore,   ///< In the sea: oil, fishing grounds.
 	COUNT
 };
-struct Site { Use use; Vec2 p; double radius; }; ///< Farms: how far the fields go. Forests: how far the woods go.
+struct Site {
+	Use use; Vec2 p; double radius;
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.use, s.p.x, s.p.y, s.radius); }
+}; ///< Farms: how far the fields go. Forests: how far the woods go.
 
 struct MapChoices {
 	static constexpr uint8_t WEST = 1, EAST = 2, SOUTH = 4, NORTH = 8, ANY_SIDES = 16;
@@ -66,6 +71,12 @@ struct MapChoices {
 	bool empty = false;            ///< Flat land without towns, water and industries, for builders.
 
 	std::string Problem() const;   ///< Why these choices cannot be used, for the player. Empty if they can.
+	/** The picture is saved apart. */
+	template <class S, class A> static void Fields(S &s, A &a)
+	{
+		a(s.seed, s.width, s.depth, s.relief, s.roughness, s.variety, s.sea, s.sea_sides, s.rivers, s.lakes, s.wetlands, s.towns, s.industries, s.trees);
+		a(s.cities, s.climate, s.snow, s.desert, s.names, s.first_year, s.town_wishes, s.site_wishes, s.empty);
+	}
 };
 
 /** What covers the land, each from 0 to 1. */

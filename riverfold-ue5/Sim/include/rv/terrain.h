@@ -1,5 +1,6 @@
 // Riverfold: the land of the whole 32 x 32 km region.
 #pragma once
+#include "rv/archive.h"
 #include "rv/math.h"
 #include <array>
 #include <atomic>
@@ -23,6 +24,9 @@ struct LandTile {
 
 struct LandRect { int x0, y0, x1, y1; }; ///< Metres. The end is included.
 using TilePtr = std::shared_ptr<const LandTile>;
+/** One tile in few bytes: only what differs from the map. */
+void SaveTile(Saver &s, const MapPlan &map, int tile, const LandTile &land);
+bool LoadTile(Loader &l, const MapPlan &map, int tile, LandTile &land);
 struct LandChange { int tile; TilePtr before, after; }; ///< Without a tile the land is as it was generated.
 LandRect TileRect(int tile);
 struct Triangle { Vec3 a, b, c; };
@@ -84,6 +88,8 @@ public:
 	bool Restore(const std::vector<LandChange> &changes, std::vector<int> &tiles); ///< Undoes changes, unless the land changed again after them.
 	uint64_t Digest() const;
 	bool Prepare(int tile); ///< Works out the heights of a tile that nobody changed yet. Then changing it takes less time. False: that was done before.
+	std::vector<std::pair<int, TilePtr>> Edited() const;           ///< All land that differs from the map.
+	void Load(int tile, TilePtr now);                              ///< Only while a game is being loaded.
 	static std::vector<int> TilesAround(const Corridor &corridor);
 
 	void SetTown(Vec2 centre, double radius) { this->town = centre; this->town_radius = radius; }

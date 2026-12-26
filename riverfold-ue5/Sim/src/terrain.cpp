@@ -281,6 +281,75 @@ bool Terrain::Restore(const std::vector<LandChange> &changes, std::vector<int> &
 	return true;
 }
 
+std::vector<std::pair<int, TilePtr>> Terrain::Edited() const
+{
+	std::vector<std::pair<int, TilePtr>> out;
+	out.reserve(this->edited.load());
+	for (size_t i = 0; i < this->tiles.size() && out.size() < this->edited.load(); i++) if (TilePtr t = this->tiles[i].load(std::memory_order_acquire)) out.push_back({int(i), t});
+	return out;
+}
+
+void Terrain::Load(int tile, TilePtr now)
+{
+	std::vector<LandChange> log;
+	this->Put(tile, std::move(now), log);
+}
+
+/** Numbers of which many are equal to the one before, or close to it. A row of equal ones is a 0 and how many more follow. */
+template <class F> static void SaveRow(Saver &s, int count, const F &value)
+{
+	int64_t last = 0;
+	for (int i = 0; i < count;) {
+		int64_t now = value(i++), step = now - last;
+		s.Number(step);
+		last = now;
+		if (step != 0) continue;
+		const int first = i;
+		while (i < count && value(i) == now) i++;
+		s.Short(uint64_t(i - first));
+	}
+}
+
+template <class F> static bool LoadRow(Loader &l, int count, const F &put)
+{
+	int64_t last = 0;
+	for (int i = 0; i < count && l.Good();) {
+		int64_t step = 0;
+		l(step);
+		last = int64_t(uint64_t(last) + uint64_t(step));
+		if (!put(i++, last)) return false;
+		if (step != 0) continue;
+		uint64_t more = l.Short();
+		if (more > uint64_t(count - i)) return false;
+		for (; more > 0; more--) if (!put(i++, last)) return false;
+	}
+	return l.Good();
+}
+
+static uint32_t MapBits(const MapPlan &map, const LandRect &r, int i) { return std::bit_cast<uint32_t>(float(map.Height(r.x0 + i % TILE, r.y0 + i / TILE))); }
+
+void SaveTile(Saver &s, const MapPlan &map, int tile, const LandTile &land)
+{
+	const LandRect r = TileRect(tile);
+	std::array<int64_t, TILE * TILE> differs;
+	for (int i = 0; i < TILE * TILE; i++) differs[size_t(i)] = int64_t(std::bit_cast<uint32_t>(land.height[size_t(i)])) - MapBits(map, r, i);
+	SaveRow(s, TILE * TILE, [&](int i) { return differs[size_t(i)]; });
+	SaveRow(s, TILE * TILE, [&](int i) { return int64_t(land.keep[size_t(i)]); });
+}
+
+bool LoadTile(Loader &l, const MapPlan &map, int tile, LandTile &land)
+{
+	const LandRect r = TileRect(tile);
+	bool ok = LoadRow(l, TILE * TILE, [&](int i, int64_t v) {
+		if (v < -int64_t(UINT32_MAX) || v > int64_t(UINT32_MAX)) return false;
+		int64_t bits = v + MapBits(map, r, i);
+		if (bits < 0 || bits > int64_t(UINT32_MAX)) return false;
+		land.height[size_t(i)] = std::bit_cast<float>(uint32_t(bits));
+		return bool(std::isfinite(land.height[size_t(i)]));
+	});
+	return ok && LoadRow(l, TILE * TILE, [&](int i, int64_t v) { land.keep[size_t(i)] = uint8_t(v); return v >= 0 && v <= 255; });
+}
+
 uint64_t Terrain::Digest() const
 {
 	uint64_t h = 1469598103934665603ull;

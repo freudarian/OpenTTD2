@@ -197,6 +197,7 @@ public:
 	uint64_t Digest() const;
 	std::vector<uint8_t> Save() const;
 	bool Restore(const std::vector<uint8_t> &bytes); ///< Changes nothing when the bytes are damaged.
+	bool Loaded();                           ///< Call after a Loader has filled in the fields. False when they make no sense.
 
 	/** Puts something in the news. */
 

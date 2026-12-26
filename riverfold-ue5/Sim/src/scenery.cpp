@@ -9,8 +9,15 @@ std::vector<Plant> PlantsIn(const Terrain &land, const Network &net, int x0, int
 	constexpr int STEP = 9;
 	/* Whole steps from the corner of the region, so neighbouring squares fit together. */
 	auto first = [](int v) { int n = v + REGION_HALF; return (n + STEP - 1) / STEP; };
+	constexpr double CROWN = 14; // Below a bridge that is lower than this there is no room for a tree.
 	std::vector<const Edge *> roads;
-	for (uint32_t id : net.Near(x0 - 40, y0 - 40, x0 + size + 40, y0 + size + 40)) if (net.GetEdge(id)->kind == Kind::Road) roads.push_back(net.GetEdge(id));
+	struct Deck { Vec3 p; double room; };
+	std::vector<Deck> decks;
+	for (uint32_t id : net.Near(x0 - 40, y0 - 40, x0 + size + 40, y0 + size + 40)) {
+		const Edge &e = *net.GetEdge(id);
+		if (e.kind == Kind::Road) roads.push_back(&e);
+		for (size_t k = 0; k < e.line.size(); k++) if (e.bridge[k]) decks.push_back({{e.line[k].x, e.line[k].y, e.z[k]}, TreeRoom(e.kind)});
+	}
 	for (int j = first(y0); j < first(y0 + size); j++) {
 		for (int i = first(x0); i < first(x0 + size); i++) {
 			double x = (i + 0.1 + 0.8 * Hash01(i, j, 101)) * STEP - REGION_HALF, y = (j + 0.1 + 0.8 * Hash01(i, j, 102)) * STEP - REGION_HALF;
@@ -23,6 +30,7 @@ std::vector<Plant> PlantsIn(const Terrain &land, const Network &net, int x0, int
 			bool free = true;
 			if (c.town > 0.3) for (const Edge *e : roads) for (size_t k = 0; k < e->line.size() && free; k += 4) free = (e->line[k] - Vec2{x, y}).Length() > 34;
 			double z = land.Height(x, y);
+			for (const Deck &d : decks) if (d.p.z < z + CROWN && std::abs(d.p.x - x) < d.room && std::abs(d.p.y - y) < d.room && (d.p.XY() - Vec2{x, y}).Length() < d.room) free = false;
 			if (!free || z < 1.2) continue;
 			double pine = SmoothStep(90, 230, z) + 0.12, pick = Hash01(i, j, 104);
 			uint8_t kind = pick < pine ? 2 : Hash01(i, j, 105) < 0.18 ? 3 : Hash01(i, j, 106) < 0.55 ? 0 : 1;
