@@ -50,6 +50,10 @@ void MakeNature(Shape &s, int index); ///< Wild plants and rocks.
 void MakeStation(Shape &s, int index);
 void Lantern(Shape &s, V3 at, double size); ///< Hangs from `at`.
 
+void MakeFarTree(Shape &s, int index); ///< Trees of the other climates, with snow, and bare ones.
+/** Trunk with a wide foot and roots. */
+void Trunk(Shape &s, std::span<const V3> path, double r0, double r1, int roots, const Paint &bark, Random &r);
+
 struct Lobe { V3 c, r; }; ///< Round part of a crown.
 struct Leafage {
 	Paint shade, leaf, sun;

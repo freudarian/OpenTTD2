@@ -162,20 +162,46 @@ Piece PieceAt(int i)
 		"Window_Casement", "Window_Sash", "Window_Leaded", "Window_Tall", "Window_Attic", "Window_Shop", "Window_Blind", "Door_Panels", "Door_Planks", "Door_Glass", "Door_Half", "Shutters", "FlowerBox", "Dormer", "Oriel", "Hood", "Porch", "WallLamp", "Awning",
 		"Sign_Baker", "Sign_Cafe", "Sign_Florist", "Sign_Books", "Chimney_Two", "Chimney_Wide", "Chimney_One", "Vane", "Step", "Ivy", "Pickets", "Gate", "Hedge", "Bush", "Flowers", "Bench", "Barrel", "Pots", "Logs", "Crates", "Bicycle", "Laundry", "StreetLamp", "Tree_Oak", "Tree_Birch", "Tree_Spruce", "Tree_Pine", "Tree_Poplar", "Tree_Willow", "Tree_Apple", "Plant_Hazel", "Plant_Gorse", "Plant_Fern", "Plant_Reeds", "Plant_Grass", "Plant_Meadow", "Rock_Boulder", "Rock_Group", "Rock_Ledge", "Stump",
 		"Platform_Edge", "Canopy", "Canopy_End", "Canopy_Posts", "CanopySlim", "CanopySlim_End", "CanopySlim_Posts", "Platform_Lamp", "Clock", "Clock_Hour", "Clock_Minute", "Clock_Wall", "NameBoard", "NameSign", "Timetable", "Platform_Bench", "Tub", "Luggage", "Bin", "Stairs", "Footbridge",
+		"Tree_Beech", "Tree_Palm", "Tree_Acacia", "Tree_Cactus", "Tree_Jungle", "Tree_Lolly", "Tree_Cone", "Tree_Spruce_Snow", "Tree_Pine_Snow", "Tree_Birch_Snow", "Tree_Willow_Snow", "Plant_Hazel_Snow", "Tree_Bare", "Tree_Bare_Spruce",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) return {std::string("Wall_") + BODY[i / FINISHES] + "_" + FINISH[i % FINISHES]};
 	if (i < piece::FEET) return {std::string("Roof_") + BODY[(i - piece::ROOFS) / COVERS] + "_" + COVER[(i - piece::ROOFS) % COVERS]};
 	if (i < piece::WINDOW) return {std::string("Foot_") + BODY[i - piece::FEET]};
-	const bool leaves = i == piece::IVY || i == piece::HEDGE || i == piece::BUSH || i == piece::FLOWERS || i == piece::FLOWER_BOX || i == piece::POTS || (i >= piece::OAK && i < piece::BOULDER) || i == piece::TUB;
+	const bool leaves = i == piece::IVY || i == piece::HEDGE || i == piece::BUSH || i == piece::FLOWERS || i == piece::FLOWER_BOX || i == piece::POTS || (i >= piece::OAK && i < piece::BOULDER) || i == piece::TUB || (i >= piece::BEECH && i < piece::BARE && i != piece::CACTUS && i != piece::LOLLY && i != piece::CONE);
 	return {OTHER[i - piece::WINDOW], leaves};
+}
+
+int TreePiece(Wild kind, bool snow, bool dying, uint32_t pick)
+{
+	switch (kind) {
+		case Wild::Bush: return snow ? piece::HAZEL_SNOW : pick % 4 == 0 ? piece::GORSE : piece::HAZEL;
+		case Wild::Cactus: return piece::CACTUS;
+		case Wild::Lolly: return piece::LOLLY;
+		case Wild::Cone: return piece::CONE;
+		case Wild::Pine: case Wild::Spruce:
+			if (dying) return piece::BARE_SPRUCE;
+			return kind == Wild::Pine ? (snow ? piece::PINE_SNOW : piece::PINE) : snow ? piece::SPRUCE_SNOW : piece::SPRUCE;
+		default: break;
+	}
+	/* A palm keeps its leaves until it falls. */
+	if (dying && kind != Wild::Palm) return piece::BARE;
+	switch (kind) {
+		case Wild::Tall: return piece::BEECH;
+		case Wild::Willow: return snow ? piece::WILLOW_SNOW : piece::WILLOW;
+		case Wild::Birch: return snow ? piece::BIRCH_SNOW : piece::BIRCH;
+		case Wild::Palm: return piece::PALM;
+		case Wild::Acacia: return piece::ACACIA;
+		case Wild::Jungle: return piece::JUNGLE;
+		default: return piece::OAK;
+	}
 }
 
 int DetailOf(int i)
 {
 	if (i < piece::WINDOW) return 0;
 	if (i == piece::DORMER || (i >= piece::CHIMNEY && i < piece::VANE) || (i >= piece::OAK && i < piece::HAZEL)) return 1;
-	if ((i >= piece::CANOPY && i <= piece::CANOPY_SLIM_POSTS) || i == piece::STAIRS || i == piece::FOOTBRIDGE) return 1;
+	if ((i >= piece::CANOPY && i <= piece::CANOPY_SLIM_POSTS) || i == piece::STAIRS || i == piece::FOOTBRIDGE || i >= piece::BEECH) return 1;
 	if (i < piece::PICKETS || i == piece::HEDGE || i == piece::STREET_LAMP || i == piece::HAZEL || i == piece::GORSE || (i >= piece::BOULDER && i < piece::STUMP) || i == piece::EDGE || i == piece::PLATFORM_LAMP) return 2;
 	return 3;
 }

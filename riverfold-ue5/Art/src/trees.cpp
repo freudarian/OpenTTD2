@@ -58,9 +58,6 @@ void Foliage(Shape &s, const std::vector<Lobe> &lobes, const std::vector<V3> &fo
 	}
 }
 
-namespace {
-
-/** Trunk with a wide foot and roots. */
 void Trunk(Shape &s, std::span<const V3> path, double r0, double r1, int roots, const Paint &bark, Random &r)
 {
 	s.Tube(path, r0, r1, 14, bark);
@@ -71,6 +68,8 @@ void Trunk(Shape &s, std::span<const V3> path, double r0, double r1, int roots, 
 		s.Tube(root, .16 * k, .06 * k, 8, bark);
 	}
 }
+
+namespace {
 
 void Oak(Shape &s)
 {

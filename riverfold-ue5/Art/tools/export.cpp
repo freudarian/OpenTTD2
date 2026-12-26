@@ -14,10 +14,10 @@ int main(int argc, char **argv)
 	const char *path = argc > 1 ? argv[1] : "street.bin";
 	const int houses = argc > 2 ? std::atoi(argv[2]) : 5;
 	const uint64_t seed = argc > 3 ? std::strtoull(argv[3], nullptr, 10) : 7;
-	/* 0 houses gives a bit of wild land, and -1 a station. */
+	/* 0 houses gives a bit of wild land, -1 a station and -2 all trees. */
 	Shape body;
-	std::vector<Placement> street = houses > 0 ? SampleStreet(houses, seed) : houses == 0 ? SampleWoods(seed) : SampleStation(body);
-	if (houses < 0) street.push_back({piece::COUNT, {}, 1, {1, 1, 1}});
+	std::vector<Placement> street = houses > 0 ? SampleStreet(houses, seed) : houses == 0 ? SampleWoods(seed) : houses == -2 ? SampleTrees() : SampleStation(body);
+	if (houses == -1) street.push_back({piece::COUNT, {}, 1, {1, 1, 1}});
 	std::set<int> used;
 	for (const Placement &p : street) used.insert(p.piece);
 	FILE *f = std::fopen(path, "wb");
@@ -37,8 +37,8 @@ int main(int argc, char **argv)
 		Number(f, p.piece);
 		for (V3 v : {p.frame.o, p.frame.x * p.scale, p.frame.y * p.scale, p.frame.z * p.scale, p.tint}) Put(f, {v.x, v.y, v.z});
 	}
-	for (int i = 0; i <= 160; i++) for (int k = 0; k <= 160; k++) Put(f, {houses < 0 ? 0 : SampleGround(-60 + i * .75, -30 + k * .75)});
-	Number(f, houses >= 0); // Whether there is a street.
+	for (int i = 0; i <= 160; i++) for (int k = 0; k <= 160; k++) Put(f, {houses == -1 ? 0 : SampleGround(-60 + i * .75, -30 + k * .75)});
+	Number(f, houses != -1); // Whether there is a street.
 	std::fclose(f);
 	return 0;
 }

@@ -46,6 +46,9 @@ namespace piece {
 		PLATFORM_LAMP, CLOCK, HAND_HOUR, HAND_MINUTE, WALL_CLOCK, NAME_BOARD, NAME_SIGN, TIMETABLE,
 		PLATFORM_BENCH, TUB, LUGGAGE, BIN,
 		STAIRS, FOOTBRIDGE,
+		BEECH, PALM, ACACIA, CACTUS, JUNGLE, LOLLY, CONE,  ///< Trees for the other climates.
+		SPRUCE_SNOW, PINE_SNOW, BIRCH_SNOW, WILLOW_SNOW, HAZEL_SNOW,
+		BARE, BARE_SPRUCE,                                 ///< Trees in their last years.
 		COUNT
 	};
 }
@@ -57,6 +60,10 @@ struct Piece {
 Piece PieceAt(int index);
 /** How soon a piece may be left out far away: 0 never (walls, roof, foot), 1 seen in the outline (chimneys, dormers, trees), 2 on the walls, 3 small things in the garden. */
 int DetailOf(int index);
+/** Kinds of trees on the maps, in the order of rv::TreeKind. */
+enum class Wild : uint8_t { Round, Tall, Pine, Bush, Willow, Spruce, Birch, Palm, Acacia, Cactus, Jungle, Lolly, Cone, End };
+/** The piece for a tree. Give every tree a `pick` of its own, from its place: some kinds have more than one model. */
+int TreePiece(Wild kind, bool snow, bool dying, uint32_t pick);
 /** The model of a piece. x points out of the wall or to the street, y along it and z up. The same number always gives the same model. */
 Shape MakePiece(int index);
 
@@ -115,5 +122,7 @@ std::vector<Placement> SampleStreet(int houses, uint64_t seed);
 double SampleGround(double x, double y);
 /** A bit of wild land with all trees, plants and rocks. */
 std::vector<Placement> SampleWoods(uint64_t seed);
+/** All trees of the maps in rows, by climate. */
+std::vector<Placement> SampleTrees();
 
 } // namespace rv::art

@@ -272,6 +272,23 @@ std::vector<Placement> SampleStreet(int houses, uint64_t seed)
 	return all;
 }
 
+std::vector<Placement> SampleTrees()
+{
+	std::vector<Placement> all;
+	auto put = [&](Wild kind, bool snow, bool dying, double x, double y, uint32_t pick) {
+		Placement p;
+		p.piece = TreePiece(kind, snow, dying, pick);
+		p.frame.o = {x, y, SampleGround(x, y)};
+		p.frame = p.frame.Turned(x + y);
+		all.push_back(p);
+	};
+	for (int i = 0; i < static_cast<int>(Wild::End); i++) put(static_cast<Wild>(i), false, false, 10 + i % 2 * 2, i * 6.5 - 10, 1);
+	for (int i = 0; i < 5; i++) { constexpr Wild COLD[] = {Wild::Spruce, Wild::Pine, Wild::Birch, Wild::Willow, Wild::Bush}; put(COLD[i], true, false, 20, i * 6.5 - 10, 1); }
+	put(Wild::Round, false, true, 20, 23, 1);
+	put(Wild::Spruce, false, true, 20, 28, 1);
+	return all;
+}
+
 std::vector<Placement> SampleWoods(uint64_t seed)
 {
 	std::vector<Placement> all;
