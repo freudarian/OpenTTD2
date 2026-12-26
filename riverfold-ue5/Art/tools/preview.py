@@ -130,8 +130,8 @@ def strip(name, x0, x1, lift, colour, rough=.95, step=None):
     scene.collection.objects.link(o)
 
 
-if count:
-    strip("grass", None, None, 0, (.10, .19, .035))
+strip("grass", None, None, 0, (.10, .19, .035))
+if ints[at + N * N]:
     strip("road", -3, 3, .03, (.22, .19, .16), step=7)
     for k in (-1, 1):
         strip("pavement", min(k * 3, k * 5), max(k * 3, k * 5), .09, (.42, .35, .26), step=4)

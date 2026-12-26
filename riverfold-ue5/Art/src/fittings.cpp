@@ -370,18 +370,6 @@ void Porch(Shape &s)
 	s.Blob({D + .23, 0, top + .2}, {.055, .055, .10}, 10, White);
 }
 
-/** Lantern that hangs from a hook. `at` is its top. */
-void Lantern(Shape &s, V3 at, double k)
-{
-	s.Lathe(at - V3{0, 0, .52 * k}, {{0, 0}, {.05 * k, .01 * k}, {.09 * k, .05 * k}}, 6, Iron);
-	s.Lathe(at - V3{0, 0, .47 * k}, {{.085 * k, 0}, {.13 * k, .28 * k}}, 6, Light);
-	for (int i = 0; i < 6; i++) {
-		const double t = i * Pi / 3;
-		s.Bar(at + V3{.09 * k * std::cos(t), .09 * k * std::sin(t), -.47 * k}, at + V3{.135 * k * std::cos(t), .135 * k * std::sin(t), -.19 * k}, .010 * k, .010 * k, 5, Iron);
-	}
-	s.Lathe(at - V3{0, 0, .20 * k}, {{0, 0}, {.17 * k, 0}, {.17 * k, .02 * k}, {.07 * k, .12 * k}, {.07 * k, .15 * k}, {.03 * k, .18 * k}, {0, .20 * k}}, 6, Iron);
-}
-
 void WallLamp(Shape &s)
 {
 	s.Box({-.01, -.05, -.16}, {.025, .05, .16}, Iron, .01);
@@ -557,6 +545,17 @@ void Ivy(Shape &s)
 }
 
 } // namespace
+
+void Lantern(Shape &s, V3 at, double k)
+{
+	s.Lathe(at - V3{0, 0, .52 * k}, {{0, 0}, {.05 * k, .01 * k}, {.09 * k, .05 * k}}, 6, Iron);
+	s.Lathe(at - V3{0, 0, .47 * k}, {{.085 * k, 0}, {.13 * k, .28 * k}}, 6, Light);
+	for (int i = 0; i < 6; i++) {
+		const double t = i * Pi / 3;
+		s.Bar(at + V3{.09 * k * std::cos(t), .09 * k * std::sin(t), -.47 * k}, at + V3{.135 * k * std::cos(t), .135 * k * std::sin(t), -.19 * k}, .010 * k, .010 * k, 5, Iron);
+	}
+	s.Lathe(at - V3{0, 0, .20 * k}, {{0, 0}, {.17 * k, 0}, {.17 * k, .02 * k}, {.07 * k, .12 * k}, {.07 * k, .15 * k}, {.03 * k, .18 * k}, {0, .20 * k}}, 6, Iron);
+}
 
 void MakeFitting(Shape &s, int index)
 {

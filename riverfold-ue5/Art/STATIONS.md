@@ -1,6 +1,6 @@
-# Plan for stations along curved tracks
+# Stations along curved tracks
 
-A proposal. Nothing of this is built yet. It follows the description of stations in the project file `riverfold-rules/05-stations.md`, and `Docs/borders.md` for who does what.
+The village style is built here, and tested without Unreal. The rules of the game for stations are not. It follows the description of stations in the project file `riverfold-rules/05-stations.md`, and `Docs/borders.md` for who does what.
 
 ## In short
 
@@ -35,31 +35,27 @@ With 20 m, 14 m and 300 m both are 8 to 9 cm. So trains never touch the platform
 | Part | Where | Task |
 | --- | --- | --- |
 | Rules | `Sim/station.h` | Which part of which track has a platform, on which side, how long and wide, its style. Checks radius, slope and room |
-| Surface | `Sim/surface.h`, next to `AddRoad` | `AddPlatform(out, edge, from, to, side, width)`: top, walls, ramps at the ends |
-| Pieces and placing | `Art/` | Models, and `BuildPlatform(site)`: a list of placements, like `BuildHouse` |
+| Surface, pieces and placing | `Art/`, `include/rvart/station.h` | `PlatformBody(site)`: the swept body with paving, walls and ramps. `BuildPlatform(site)`: a list of placements, like `BuildHouse`. `BuildFootbridge(a, b)` between two stairs |
 | Drawing | `Game/Source/Riverfold` | Draws the surface and the instances |
 
-`Art` doesn't need to know the rules. It gets a function:
+`Art` doesn't need to know the rules. `PlatformSite` has the length, the width, the sides with a track, where stairs begin, and a function `along(s)` that gives the middle of the platform at each distance.
 
-```cpp
-struct PlatformSite {
-	double length, width;
-	std::function<Frame(double s)> along; // Middle of the platform at distance s: y along the track, x to the right-hand side, z up.
-	bool left, right;                     // Sides with a track.
-	uint64_t seed;
-	Style style;                          // Wooden halt, village, town, glass hall.
-	double canopy;                        // Part that is covered, 0 to 1.
-	std::vector<double> stairs;           // Places for footbridges and tunnels.
-};
-std::vector<Placement> BuildPlatform(const PlatformSite &site);
-```
+`PlatformBody` gives triangles with colours, like a piece. It is different for each platform, so the game makes a mesh of it on a worker thread, as for roads. For 110 m it has about 12,000 triangles. The land has to come up to the platform by itself.
+
+**The building** is one of the bodies, `Body::Station`, 23 m wide and 8 m deep. Its middle stands 6.1 m or more behind the edge of a platform of 4 m, with paving between. Set `site.floor` to the height of the platform minus 0.12, turn its front (x) to the street, and its back door opens to the platform. The front door gets steps by itself.
+
+**Clocks:** the pieces `HAND_HOUR` and `HAND_MINUTE` point up when they are not turned. They show ten past ten now. For the time of the game, turn each one around its x axis.
+
+**Names:** `NAME_BOARD` and `NAME_SIGN` have an empty white face. The game writes the name on it: 2.0 x 0.33 m at 1.8 m high on the board, on both sides, and 2.8 x 0.33 m on the sign.
+
+`SampleStation(body)` gives a station of three tracks in a bend of 300 m, to look at and to measure. `rvart_export station.bin -1` writes it for `preview.py`.
 
 ## Pieces for the first style (village)
 
 | Piece | Every | On a bend |
 | --- | --- | --- |
 | Edge stone, 1 m | 1 m | The joint opens by a few millimetres, on top of the swept body, so no hole shows |
-| Canopy bay with two posts, 5 m | 5 m | Bays overlap by 0.2 m, with every second one 3 cm lower. Enough for 7 m wide at 300 m (12 cm) |
+| Canopy bay of 5 m, with separate posts | 5 m | Bays overlap by 0.2 m, with every second one 3 cm lower. Enough for 7 m wide at 300 m (12 cm) |
 | Lamp, bench, clock, name board, flower tub, luggage cart, bin | 10 to 40 m, by rules | Stand free, no problem |
 | End of a canopy with carved boards | Both ends | No problem |
 | Footbridge with stairs | Where the rules say | Straight, across the tracks |
@@ -74,12 +70,11 @@ A long platform gets more of each piece, never stretched ones. The rules keep be
 - Waiting people and cargo stand on places that `BuildPlatform` can give as well: free spots along the edge, in order of distance.
 - Flags for the first arrival: a piece that is only placed for the celebration.
 
-## Order of work
+## What comes next
 
-1. The widest wagon and the smallest radius are agreed with whoever writes `station.h`.
-2. The swept surface, straight and on a radius of 300 m.
-3. The village style: about 14 pieces, and the rules that place them. Pictures first.
-4. Measure a town with a station of four tracks.
-5. The other styles use the same rules with other pieces.
+1. `station.h` with the rules, and the check of the radius in the controls. The largest wagon is 3.0 m wide and 20 m long, with 14 m between the bogies. `EdgeDistance(radius)` gives the place of the edge from that.
+2. The game draws the body and places the pieces.
+3. Measure a town with a station of four tracks.
+4. The other styles (wooden halt, town, glass hall) use the same rules with other pieces.
 
 Sources: [TSI Infrastructure, sections 4.2.9.1 to 4.2.9.4](https://www.legislation.gov.uk/eur/2014/1299/annexes/2020-01-31), and the [same rules at the European railway agency](https://era.europa.eu/system/files/2022-10/Annex%203%20-%20TSI%20INF.pdf).

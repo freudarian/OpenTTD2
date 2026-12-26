@@ -1,5 +1,5 @@
 // Riverfold: checks the pieces and the rules that place them.
-#include "rvart/street.h"
+#include "rvart/station.h"
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -112,12 +112,49 @@ static void Street()
 	CHECK(parts > 400, "the street is empty");
 }
 
+static void Platforms()
+{
+	CHECK(std::abs(EdgeDistance(1e9) - 1.58) < 1e-3 && std::abs(EdgeDistance(300) - 1.665) < 1e-3, "the edge of a platform lies in the wrong place");
+	for (int seed = 0; seed < 40; seed++) {
+		PlatformSite site;
+		site.length = 40 + seed * 7;
+		site.width = seed % 2 == 0 ? 4 : 7;
+		site.left = seed % 3 == 0;
+		site.seed = seed;
+		site.canopy = (seed % 5) * .25;
+		if (seed % 4 == 1 && site.length > 60) site.stairs = {site.length * .6};
+		const double radius = seed % 3 == 1 ? 300 : 1e6;
+		site.along = [=](double s) { Frame f; f.o = {radius * std::cos(s / radius) - radius, radius * std::sin(s / radius), 1}; return f.Turned(s / radius); };
+		const std::vector<Placement> all = BuildPlatform(site), again = BuildPlatform(site);
+		CHECK(all.size() == again.size() && all.size() > site.length * .6, "a platform is not the same the second time, or empty");
+		std::vector<std::pair<double, int>> stands;
+		int posts = 0, bays = 0, ends = 0;
+		for (const Placement &p : all) {
+			const double s = std::atan2(p.frame.o.y, p.frame.o.x + radius) * radius, x = Len({p.frame.o.x + radius, p.frame.o.y, 0}) - radius;
+			CHECK(std::abs(x) < site.width / 2 + 1e-6 && s > 0 && s < site.length, "%s stands beside the platform", PieceAt(p.piece).name.c_str());
+			posts += p.piece == piece::CANOPY_POSTS || p.piece == piece::CANOPY_SLIM_POSTS;
+			bays += p.piece == piece::CANOPY || p.piece == piece::CANOPY_SLIM;
+			ends += p.piece == piece::CANOPY_END || p.piece == piece::CANOPY_SLIM_END;
+			if (p.piece > piece::CANOPY_SLIM_POSTS && p.piece != piece::HAND_HOUR && p.piece != piece::HAND_MINUTE && p.piece != piece::STAIRS) stands.push_back({s, p.piece});
+			for (double from : site.stairs) CHECK(p.piece <= piece::CANOPY_SLIM_POSTS || p.piece == piece::STAIRS || s < from - .5 || s > from + STAIRS_LENGTH, "%s stands in the stairs", PieceAt(p.piece).name.c_str());
+		}
+		CHECK(ends % 2 == 0 && posts == bays + ends / 2, "a roof is not closed, or has no posts");
+		std::sort(stands.begin(), stands.end());
+		for (size_t i = 1; i < stands.size(); i++) CHECK(stands[i].first - stands[i - 1].first > .8, "%s and %s stand in each other", PieceAt(stands[i].second).name.c_str(), PieceAt(stands[i - 1].second).name.c_str());
+		const Shape body = PlatformBody(site);
+		int bad = 0;
+		for (const Triangle &t : body.triangles) for (int k = 0; k < 3; k++) bad += !Finite(t.p[k]) || t.p[k].z > 1.02;
+		CHECK(bad == 0 && body.triangles.size() > 100, "the body of a platform is not sound");
+	}
+}
+
 int main()
 {
 	Pieces();
 	NoDoubles();
 	Rules();
 	Street();
+	Platforms();
 	std::printf(failed == 0 ? "All good\n" : "%d checks failed\n", failed);
 	return failed != 0;
 }

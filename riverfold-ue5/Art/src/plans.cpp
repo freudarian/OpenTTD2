@@ -114,7 +114,7 @@ std::vector<Plan> MakePlans()
 	}
 	{
 		Plan &p = all[static_cast<int>(Body::Corner)];
-		p.volumes = {{-4.5, 1.3, -4.7, 4.7, 0, 5.5, Roof::AlongY, 1.1}, {-1.4, 4.3, .5, 4.7, 0, 5.2, Roof::AlongX, 1.2}};
+		p.volumes = {{-4.5, 1.3, -4.7, 4.7, 0, 5.5, Roof::AlongY, 1.1}, {-1.4, 4.3, .5, 4.7, 0, 5.2, Roof::AlongX, 1.2, false, 2.7}};
 		Openings(p, 0, 0, 0, Kind::Door, .12, {-.75});
 		Openings(p, 0, 0, 0, Kind::Window, 1.0, {-3.1});
 		Openings(p, 0, 0, 1, Kind::Window, 3.75, {-3.2, -.95});
@@ -132,6 +132,24 @@ std::vector<Plan> MakePlans()
 		Openings(p, 1, 1, 0, Kind::Window, 1.0, {-1.3});
 		OnRoof(p, 0, Kind::Chimney, {-2.3, -3.7, 5.5 + 2.2 * 1.1}, 0);
 	}
+	{
+		Plan &p = all[static_cast<int>(Body::Station)];
+		p.volumes = {{-4, 4, -5, 5, 0, 6.3, Roof::Hipped, .85}, {-3, 3, 4, 11.5, 0, 3.5, Roof::AlongY, .85, false, 1, 0}, {-3, 3, -11.5, -4, 0, 3.5, Roof::AlongY, .85, false, 0, 1}};
+		for (int side : {0, 2}) { // The street, and the platform.
+			Openings(p, 0, side, 0, Kind::Door, .12, {0});
+			Openings(p, 0, side, 0, Kind::Window, 1.0, {-3.5, -1.8, 1.8, 3.5});
+			Openings(p, 0, side, 1, Kind::Window, 4.2, {-3.4, -1.75, 1.75, 3.4});
+			const double k = side == 0 ? 1 : -1;
+			Openings(p, 1, side, 0, Kind::Window, 1.0, {k * -1.2, k * .75, k * 2.7});
+			Openings(p, 2, side, 0, Kind::Window, 1.0, {k * 1.2, k * -.75, k * -2.7});
+		}
+		for (int v : {1, 2}) {
+			Openings(p, v, v == 1 ? 1 : 3, 0, Kind::Window, 1.0, {-1.4, 1.4});
+			Openings(p, v, v == 1 ? 1 : 3, 1, Kind::Attic, 3.75, {0});
+		}
+		OnRoof(p, 0, Kind::Chimney, {-1.2, -2.6, 6.3 + 2.4 * .85}, 0);
+		OnRoof(p, 0, Kind::Chimney, {-1.2, 2.6, 6.3 + 2.4 * .85}, 0);
+	}
 	return all;
 }
 
@@ -139,16 +157,17 @@ std::vector<Plan> MakePlans()
 
 Piece PieceAt(int i)
 {
-	static const char *const BODY[] = {"Gable", "Cottage", "Merchant", "Shop", "Corner"}, *const FINISH[] = {"Plaster", "Brick", "Timber", "Boards"}, *const COVER[] = {"Pantile", "Slate"};
+	static const char *const BODY[] = {"Gable", "Cottage", "Merchant", "Shop", "Corner", "Station"}, *const FINISH[] = {"Plaster", "Brick", "Timber", "Boards"}, *const COVER[] = {"Pantile", "Slate"};
 	static const char *const OTHER[] = {
 		"Window_Casement", "Window_Sash", "Window_Leaded", "Window_Tall", "Window_Attic", "Window_Shop", "Window_Blind", "Door_Panels", "Door_Planks", "Door_Glass", "Door_Half", "Shutters", "FlowerBox", "Dormer", "Oriel", "Hood", "Porch", "WallLamp", "Awning",
 		"Sign_Baker", "Sign_Cafe", "Sign_Florist", "Sign_Books", "Chimney_Two", "Chimney_Wide", "Chimney_One", "Vane", "Step", "Ivy", "Pickets", "Gate", "Hedge", "Bush", "Flowers", "Bench", "Barrel", "Pots", "Logs", "Crates", "Bicycle", "Laundry", "StreetLamp", "Tree_Oak", "Tree_Birch", "Tree_Spruce", "Tree_Pine", "Tree_Poplar", "Tree_Willow", "Tree_Apple", "Plant_Hazel", "Plant_Gorse", "Plant_Fern", "Plant_Reeds", "Plant_Grass", "Plant_Meadow", "Rock_Boulder", "Rock_Group", "Rock_Ledge", "Stump",
+		"Platform_Edge", "Canopy", "Canopy_End", "Canopy_Posts", "CanopySlim", "CanopySlim_End", "CanopySlim_Posts", "Platform_Lamp", "Clock", "Clock_Hour", "Clock_Minute", "Clock_Wall", "NameBoard", "NameSign", "Timetable", "Platform_Bench", "Tub", "Luggage", "Bin", "Stairs", "Footbridge",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) return {std::string("Wall_") + BODY[i / FINISHES] + "_" + FINISH[i % FINISHES]};
 	if (i < piece::FEET) return {std::string("Roof_") + BODY[(i - piece::ROOFS) / COVERS] + "_" + COVER[(i - piece::ROOFS) % COVERS]};
 	if (i < piece::WINDOW) return {std::string("Foot_") + BODY[i - piece::FEET]};
-	const bool leaves = i == piece::IVY || i == piece::HEDGE || i == piece::BUSH || i == piece::FLOWERS || i == piece::FLOWER_BOX || i == piece::POTS || (i >= piece::OAK && i < piece::BOULDER);
+	const bool leaves = i == piece::IVY || i == piece::HEDGE || i == piece::BUSH || i == piece::FLOWERS || i == piece::FLOWER_BOX || i == piece::POTS || (i >= piece::OAK && i < piece::BOULDER) || i == piece::TUB;
 	return {OTHER[i - piece::WINDOW], leaves};
 }
 
@@ -156,7 +175,8 @@ int DetailOf(int i)
 {
 	if (i < piece::WINDOW) return 0;
 	if (i == piece::DORMER || (i >= piece::CHIMNEY && i < piece::VANE) || (i >= piece::OAK && i < piece::HAZEL)) return 1;
-	if (i < piece::PICKETS || i == piece::HEDGE || i == piece::STREET_LAMP || i == piece::HAZEL || i == piece::GORSE || (i >= piece::BOULDER && i < piece::STUMP)) return 2;
+	if ((i >= piece::CANOPY && i <= piece::CANOPY_SLIM_POSTS) || i == piece::STAIRS || i == piece::FOOTBRIDGE) return 1;
+	if (i < piece::PICKETS || i == piece::HEDGE || i == piece::STREET_LAMP || i == piece::HAZEL || i == piece::GORSE || (i >= piece::BOULDER && i < piece::STUMP) || i == piece::EDGE || i == piece::PLATFORM_LAMP) return 2;
 	return 3;
 }
 

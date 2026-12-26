@@ -133,7 +133,7 @@ void Boards(Shape &s, const Side &w, double low, double high, Random &r)
 	}
 	/* Corner posts cover the ends. */
 	const Paint post = Made(Surface::Wood, 0xF6F1E4, .7);
-	for (double k : {-1.0, 1.0}) s.Box({-.02, k * w.half - (k > 0 ? .13 : .05), low}, {.07, k * w.half + (k > 0 ? .05 : .13), std::min(high, w.v.z1)}, post);
+	if (std::min(high, w.v.z1) > low + .1) for (double k : {-1.0, 1.0}) s.Box({-.02, k * w.half - (k > 0 ? .13 : .05), low}, {.07, k * w.half + (k > 0 ? .05 : .13), std::min(high, w.v.z1)}, post);
 }
 
 /** Beams with plaster between them. They are a bit crooked, as the carpenter left them. */
@@ -286,7 +286,7 @@ void Dentils(Shape &s, const Side &w, const Paint &paint)
 
 double FloorLine(Body body)
 {
-	constexpr double LINES[] = {2.95, 0, 3.45, 3.35, 3.05};
+	constexpr double LINES[] = {2.95, 0, 3.45, 3.35, 3.05, 3.55};
 	return LINES[static_cast<int>(body)];
 }
 
@@ -434,7 +434,6 @@ void MakeRoof(Shape &s, Body body, Cover cover)
 	for (const Volume &v : plan.volumes) {
 		if (v.roof == Volume::Roof::None) continue;
 		const double drop = EAVES * v.pitch, low = v.z1 - drop, high = v.z1 + v.Rise();
-		const bool inner = &v != plan.volumes.data() && plan.volumes.size() > 1 && v.z0 < 1; // It ends inside another roof.
 		auto edge = [&](V3 a, V3 b, V3 out) { // Rafters, gutter and pipe along a lower edge.
 			const V3 d = Norm(b - a);
 			const double length = Len(b - a);
@@ -476,7 +475,7 @@ void MakeRoof(Shape &s, Body body, Cover cover)
 		f.o = mid;
 		if (along_x) f = f.Turned(-Pi / 2); // y becomes x of the house.
 		auto at = [&](double across, double along, double z) { return f.At({across, along, z}); };
-		const double back = inner ? -length : -reach;
+		const double back = v.join_low > 0 ? -length : -reach, ahead = v.join_high > 0 ? length : reach;
 		s.warp = [=](V3 p) { // An old ridge hangs a bit in the middle.
 			const V3 q = p - f.o;
 			const double t = std::clamp((Dot(q, f.y) + length) / (2 * length), 0.0, 1.0), h = std::clamp((p.z - low) / (high - low), 0.0, 1.0);
@@ -484,11 +483,11 @@ void MakeRoof(Shape &s, Body body, Cover cover)
 			return p;
 		};
 		const double wide = half + EAVES;
-		TilePlane(s, at(wide, back, low), at(wide, reach, low), at(0, reach, high), at(0, back, high), cover, r);
-		TilePlane(s, at(-wide, reach, low), at(-wide, back, low), at(0, back, high), at(0, reach, high), cover, r);
-		RidgeTiles(s, at(0, back, high + .1), at(0, reach, high + .1), cover, r);
-		for (double e : {back, reach}) {
-			if (v.stepped || (inner && e == back)) continue;
+		TilePlane(s, at(wide, back, low), at(wide, ahead, low), at(0, ahead, high), at(0, back, high), cover, r);
+		TilePlane(s, at(-wide, ahead, low), at(-wide, back, low), at(0, back, high), at(0, ahead, high), cover, r);
+		RidgeTiles(s, at(0, back, high + .1), at(0, ahead, high + .1), cover, r);
+		for (double e : {back, ahead}) {
+			if (v.stepped || (e < 0 ? v.join_low : v.join_high) > 0) continue;
 			const double out = e > 0 ? .03 : -.03;
 			for (double k : {-1.0, 1.0}) {
 				/* Board along the edge, with a smaller one on it. */
@@ -501,16 +500,10 @@ void MakeRoof(Shape &s, Body body, Cover cover)
 			s.Blob(at(0, e + out * 2, high + .68), {.075, .075, .09}, 10, colour::White);
 		}
 		s.warp = nullptr;
-		if (v.stepped) {
-			edge(at(wide, back, low), at(wide, reach, low), f.x);
-			edge(at(-wide, reach, low), at(-wide, back, low), -f.x);
-		} else if (!inner) {
-			edge(at(wide, back, low), at(wide, reach, low), f.x);
-			edge(at(-wide, reach, low), at(-wide, back, low), -f.x);
-		} else {
-			edge(at(wide, back + 2.8, low), at(wide, reach, low), f.x);
-			edge(at(-wide, reach, low), at(-wide, back + 2.8, low), -f.x);
-		}
+		/* Gutters begin where the roof comes out of a higher part. */
+		const double first = back + (v.join_low > 0 ? v.join_low + .1 : 0), last = ahead - (v.join_high > 0 ? v.join_high + .1 : 0);
+		edge(at(wide, first, low), at(wide, last, low), f.x);
+		edge(at(-wide, last, low), at(-wide, first, low), -f.x);
 	}
 }
 
