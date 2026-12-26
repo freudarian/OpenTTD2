@@ -217,7 +217,7 @@ public:
 		this->ChooseStructures();
 		this->CheckBuildings();
 		this->CheckLand();
-		CheckTrackAgainstTowns(this->world, this->plan);
+		CheckTrackAgainstTowns(this->world, this->plan, this->company);
 		this->CheckFacilities();
 		this->PlanEarthworks();
 		this->FindTrees();
@@ -821,7 +821,7 @@ private:
 		auto add = [this](const char *name, double quantity, const char *unit, double cost) {
 			if (quantity <= 0) return;
 			this->plan.costs.push_back({name, quantity, unit, static_cast<Money>(std::llround(cost))});
-			this->plan.costs.back().cost = this->world.Inflated(this->plan.costs.back().cost);
+			this->plan.costs.back().cost = this->world.ConstructionPrice(this->plan.costs.back().cost);
 			this->plan.total += this->plan.costs.back().cost;
 		};
 
@@ -844,6 +844,13 @@ private:
 		add("Cuttings", this->plan.cut, "m3", this->plan.cut * rules::EARTH_PER_CUBIC_METRE);
 		add("Embankments", this->plan.fill, "m3", this->plan.fill * rules::EARTH_PER_CUBIC_METRE);
 		add("Clearing trees", static_cast<double>(this->plan.trees.size()), "", static_cast<double>(this->plan.trees.size()) * rules::PER_TREE);
+
+		constexpr double STEP = 8;
+		double fields = 0;
+		for (double s = STEP / 2; s < a.Length(); s += STEP) {
+			if (this->plan.StructureAt(s) == StructureType::Earth && this->world.FieldAt(a.AtStation(s).pos.Flat()) != nullptr) fields += STEP;
+		}
+		add("Clearing fields", fields, "m", fields * rules::FIELD_PER_METRE);
 
 		const Money balance = this->world.Balance(this->company);
 		if (!this->world.CanPay(this->company, this->plan.total)) {
@@ -1058,7 +1065,7 @@ TerrainPlan PlanTerrain(const World &world, const TerrainBrush &brush, CompanyID
 		plan.volume += std::abs(target - before) / 1000.0 * Terrain::SPACING * Terrain::SPACING;
 	});
 
-	plan.total = world.Inflated(static_cast<Money>(std::llround(plan.volume * rules::EARTH_PER_CUBIC_METRE)));
+	plan.total = world.ConstructionPrice(static_cast<Money>(std::llround(plan.volume * rules::EARTH_PER_CUBIC_METRE)));
 	if (plan.changes.empty()) {
 		plan.error = plan.locked > 0 ? "This ground is river bed or carries a track or building, so it stays as it is." : "Nothing to change here.";
 	} else if (!world.CanPay(company, plan.total)) {

@@ -62,6 +62,7 @@ enum class NewsType : uint8_t {
 	GameEnds,           ///< The last year is over. item.company did best, with item.value points.
 	FirstBus, FirstTruck, ///< Of item.company, at the stop item.place.
 	RoadVehicleHit,     ///< A train hit item.place. value is the number of people.
+	UfoHitsVehicle,     ///< The same for an UFO.
 	End
 };
 

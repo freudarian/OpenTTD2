@@ -37,6 +37,33 @@ static bool WithSetting(Tsettings &s, SettingID id, Tfunc func)
 		case SettingID::EndYear: return func(s.end_year, 0, 1000000);
 		case SettingID::CostlyNetworks: return func(s.costly_networks, 0, 1);
 		case SettingID::InfiniteMoney: return func(s.infinite_money, 0, 1);
+		case SettingID::TownGrowth: return func(s.town_growth, 0, 4);
+		case SettingID::Councils: return func(s.councils, 0, 3);
+		case SettingID::TownStreets: return func(s.town_streets, 0, 1);
+		case SettingID::TownCrossings: return func(s.town_crossings, 0, 1);
+		case SettingID::CrossCompetitors: return func(s.cross_competitors, 0, 1);
+		case SettingID::FoundTowns: return func(s.found_towns, 0, 2);
+		case SettingID::PlaceHouses: return func(s.place_houses, 0, 2);
+		case SettingID::Bribes: return func(s.bribes, 0, 1);
+		case SettingID::ExclusiveRights: return func(s.exclusive_rights, 0, 1);
+		case SettingID::PayForBuildings: return func(s.pay_for_buildings, 0, 1);
+		case SettingID::PayForRoadWorks: return func(s.pay_for_road_works, 0, 1);
+		case SettingID::DriveLeft: return func(s.drive_left, 0, 1);
+		case SettingID::ConstructionCosts: return func(s.construction_costs, 0, 2);
+		case SettingID::RunningCosts: return func(s.running_costs, 0, 2);
+		case SettingID::TownCargo: return func(s.town_cargo, 15, 500);
+		case SettingID::IndustryCargo: return func(s.industry_cargo, 15, 500);
+		case SettingID::CargoAging: return func(s.cargo_aging, 0, 250);
+		case SettingID::FeederShare: return func(s.feeder_share, 0, 100);
+		case SettingID::MaxTrains: return func(s.max_trains, 0, 10000);
+		case SettingID::MaxRoadVehicles: return func(s.max_road_vehicles, 0, 10000);
+		case SettingID::ServiceWithoutBreakdowns: return func(s.service_without_breakdowns, 0, 1);
+		case SettingID::ImprovedLoading: return func(s.improved_loading, 0, 1);
+		case SettingID::StationSpread: return func(s.station_spread, 4, 64);
+		case SettingID::FreightWeight: return func(s.freight_weight, 1, 255);
+		case SettingID::SeveralIndustries: return func(s.several_industries, 0, 1);
+		case SettingID::OnlyRawIndustries: return func(s.only_raw_industries, 0, 1);
+		case SettingID::TreesSpread: return func(s.trees_spread, 0, 1);
 		default: return false;
 	}
 }

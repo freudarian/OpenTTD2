@@ -7,6 +7,7 @@
 
 /** @file map_picture.cpp Draws a new map as a picture, to see what the settings do without starting the game. */
 
+#include "../src/sim/height_picture.h"
 #include "../src/sim/industry.h"
 #include "../src/sim/map_plan.h"
 
@@ -15,6 +16,7 @@
 #include <cstring>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 
 using namespace rf;
 
@@ -33,7 +35,7 @@ Colour LandColour(const MapPlan &plan, Vec2 p, double height)
 		case GroundCover::Water: return {};
 		case GroundCover::Shore: return {214, 200, 154};
 		case GroundCover::Field: return CROPS[plan.FieldAt(p)->crop];
-		case GroundCover::Wood: return plan.ZoneShare(p, LandZone::Rainforest) > 0.5 ? Colour{34, 88, 40} : Colour{58, 96, 52};
+		case GroundCover::Wood: return plan.ZoneShare(p, LandZone::Rainforest) > 0.5 ? Colour{34, 88, 40} : plan.Settings().climate == Climate::Toyland ? Colour{244, 170, 204} : Colour{58, 96, 52};
 		case GroundCover::Desert: return {222, 196, 134};
 		case GroundCover::Rocks: return {146, 142, 134};
 		case GroundCover::Rough: return {140, 146, 88};
@@ -43,7 +45,7 @@ Colour LandColour(const MapPlan &plan, Vec2 p, double height)
 
 } // namespace
 
-/** map_picture FILE.ppm [seed=N] [width=KM] [height=KM] [metres=PER PIXEL] [x=M z=M side=M] [terrain=N] [climate=N] [snow=N] [desert=N] [highest=N] [roughness=N] [shape=N] [variety=N] [sea=N] [sides=N] [rivers=N] [towns=N] [industries=N] [trees=N] */
+/** map_picture FILE.ppm [seed=N] [width=KM] [height=KM] [metres=PER PIXEL] [x=M z=M side=M] [terrain=N] [climate=N] [snow=N] [desert=N] [highest=N] [roughness=N] [shape=N] [variety=N] [sea=N] [sides=N] [rivers=N] [towns=N] [industries=N] [trees=N] [picture=FILE turns=N] */
 int main(int argc, char **argv)
 {
 	if (argc < 2) {
@@ -60,12 +62,24 @@ int main(int argc, char **argv)
 	MapSettings s;
 	auto choose = [&](const char *name, auto &setting) { setting = static_cast<std::remove_reference_t<decltype(setting)>>(static_cast<int>(value(name, static_cast<double>(setting)))); };
 	choose("terrain", s.terrain); choose("climate", s.climate); choose("snow", s.snow_percent); choose("desert", s.desert_percent); choose("highest", s.highest_level); choose("roughness", s.roughness); choose("shape", s.shape); choose("variety", s.variety);
-	choose("sea", s.sea); choose("sides", s.sea_sides); choose("rivers", s.rivers); choose("towns", s.towns);
+	choose("sea", s.sea); choose("sides", s.sea_sides); choose("rivers", s.rivers); choose("length", s.river_length); choose("bends", s.river_bends); choose("wetlands", s.wetlands); choose("towns", s.towns);
 	choose("industries", s.industries); choose("trees", s.trees); choose("names", s.town_names);
 	const MapSize size{static_cast<int>(value("width", 8)), static_cast<int>(value("height", value("width", 8)))};
 	if (!s.IsValid() || !IsValid(size)) {
 		std::cerr << "These settings are not possible\n";
 		return 1;
+	}
+	for (int i = 2; i < argc; i++) {
+		if (std::strncmp(argv[i], "picture=", 8) != 0) continue;
+		std::ifstream file(argv[i] + 8, std::ios::binary);
+		const std::vector<uint8_t> data{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+		std::string error;
+		const auto picture = ReadHeightPicture(data, error);
+		if (!picture) {
+			std::cerr << error << '\n';
+			return 1;
+		}
+		UsePicture(s, size, *picture, static_cast<int>(value("turns", 0)));
 	}
 	const auto start = std::chrono::steady_clock::now();
 	const MapPlan plan(static_cast<uint32_t>(value("seed", 1)), size, s);
@@ -118,7 +132,8 @@ int main(int argc, char **argv)
 		}
 	};
 	static constexpr Colour KINDS[] = {{250, 250, 250}, {200, 200, 200}, {20, 20, 20}, {250, 230, 60}, {170, 110, 50}, {20, 70, 20}, {120, 50, 140}, {240, 60, 200}, {240, 140, 30}, {70, 90, 170}, {90, 60, 90}, {250, 210, 90}, {150, 50, 30}, {255, 170, 170}, {225, 225, 170}, {90, 200, 220}, {255, 200, 0}, {200, 160, 0},
-		{255, 255, 180}, {255, 90, 90}, {230, 230, 230}, {60, 150, 110}, {150, 230, 255}, {40, 90, 255}, {240, 140, 30}, {255, 170, 170}, {120, 200, 255}, {0, 0, 200}, {90, 60, 20}};
+		{255, 255, 180}, {255, 90, 90}, {230, 230, 230}, {60, 150, 110}, {150, 230, 255}, {40, 90, 255}, {240, 140, 30}, {255, 170, 170}, {120, 200, 255}, {0, 0, 200}, {90, 60, 20},
+		{255, 150, 200}, {200, 60, 160}, {60, 160, 70}, {70, 30, 15}, {255, 60, 60}, {210, 20, 40}, {250, 200, 40}, {255, 140, 30}, {150, 230, 245}, {170, 100, 30}, {245, 245, 255}};
 	static_assert(std::size(KINDS) == INDUSTRY_KINDS);
 	for (const TownSite &t : plan.Towns()) disc(t.centre, t.radius, t.city ? Colour{200, 40, 40} : Colour{180, 90, 80}, false);
 	for (const IndustrySite &i : plan.Industries()) {

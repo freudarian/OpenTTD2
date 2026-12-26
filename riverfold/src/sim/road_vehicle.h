@@ -34,6 +34,7 @@ namespace rules {
 	constexpr double ROAD_FULL_BRAKING = 4;       ///< m/s2 in an emergency.
 	constexpr double ROAD_GAP = 2.5;              ///< Metres between two vehicles that stand in a queue.
 	constexpr double ROAD_TURN_REACH = 7;         ///< Metres before and after a junction in which a vehicle turns.
+	constexpr uint32_t ROAD_WORKS_TICKS = 16 * 138; ///< How long a street is closed.
 	constexpr double ROAD_WORKS_SPEED = 4;        ///< m/s in a town with road works.
 	constexpr double CROSSING_WARNING = 10;       ///< Seconds before a train arrives that a level crossing closes.
 	constexpr uint32_t ROAD_PATIENCE = 800;       ///< Steps in a jam after which a vehicle squeezes through. 1,480 ticks in OpenTTD, the same part of a month.
@@ -41,7 +42,6 @@ namespace rules {
 	constexpr uint32_t WRECK_TICKS = 1200;        ///< Steps before a wreck is taken away.
 	constexpr uint32_t DEPOT_DOOR_TICKS = 40;     ///< Steps to drive in or out of a depot.
 	constexpr size_t ROAD_PATH = 8;               ///< Roads that a vehicle plans ahead.
-	constexpr uint32_t MAX_ROAD_VEHICLES = 500;   ///< For each company.
 }
 
 enum class CrossingState : uint8_t { Open, Closed, Train };

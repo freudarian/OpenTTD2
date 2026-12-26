@@ -393,7 +393,7 @@ bool World::NeedsService(const Carrier &train) const
 {
 	if (train.test || !train.running || train.life.service_days == 0) return false;
 	if (this->tick - train.life.serviced < uint64_t{train.life.service_days} * calendar::DAY) return false;
-	if (this->settings.breakdowns != BreakdownLevel::None) return true;
+	if (this->settings.breakdowns != BreakdownLevel::None || this->settings.service_without_breakdowns) return true;
 	/* Without breakdowns, only to renew something. */
 	return std::any_of(train.vehicles.begin(), train.vehicles.end(), [&](const Vehicle &v) {
 		const VehicleKind kind = this->ReplacementFor(train, v);
@@ -409,7 +409,7 @@ void World::PlanService(TrainID train_id, Train &train, bool only_ahead)
 	auto next = this->facilities.find(train.orders[train.current_order].station);
 	if (next == this->facilities.end()) return;
 	std::optional<double> goal;
-	for (FacilityID platform : this->PlatformsOf(next->first)) {
+	for (FacilityID platform : this->PlatformsFor(next->first, train)) {
 		const std::optional<double> way = this->WayTo(train_id, platform);
 		if (way.has_value() && (!goal.has_value() || *way < *goal)) goal = way;
 	}

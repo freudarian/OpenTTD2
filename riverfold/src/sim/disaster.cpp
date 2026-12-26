@@ -333,6 +333,25 @@ void World::LandUfo(uint32_t id, Visitor &ufo)
 	this->visitors.emplace(this->next_id++, hunter);
 }
 
+/** The small UFO follows a bus or a truck, stops it, and comes down on it. @return False when it is gone. */
+bool World::ChaseVehicle(Visitor &ufo)
+{
+	constexpr double CLOSE = 16, SINKING = 1.0;
+	constexpr uint32_t STANDS_STILL = 140 * 100 / 185, EXPLODES = 50;
+	auto it = this->road_vehicles.find(ufo.target);
+	if (it == this->road_vehicles.end()) return false;
+	RoadVehicle &v = it->second;
+	const Vec3 place = PoseOf(*this, v).front;
+	ufo.goal = place.Flat();
+	const bool hidden = v.InDepot(), here = FlyToGoal(*this, ufo, CLOSE);
+	if (!here) return true;
+	if (!hidden && v.life.broken_for == 0) v.life.broken_for = STANDS_STILL;
+	ufo.height = std::max(ufo.height - SINKING, place.y);
+	if (ufo.height > place.y) return true;
+	if (ufo.age++ == 0 && !hidden && v.wreck_ticks == 0) this->WreckRoadVehicle(ufo.target, v, NewsType::UfoHitsVehicle);
+	return ufo.age <= EXPLODES;
+}
+
 /** @return False when it is gone. */
 bool World::TickVisitor(uint32_t id, Visitor &v)
 {
@@ -344,11 +363,18 @@ bool World::TickVisitor(uint32_t id, Visitor &v)
 			return v.pos.z <= size_z + OUTSIDE;
 
 		case VisitorKind::SmallUfo:
+			if (v.stage != VisitorStage::Passing) return this->ChaseVehicle(v);
 			if (!FlyToGoal(*this, v, 16)) return true;
-			/* It would chase a bus or a truck now, but there are none yet. */
-			if (++v.age >= UFO_PLACES) return false;
-			v.goal = this->RandomPlace();
-			return true;
+			if (++v.age < UFO_PLACES) {
+				v.goal = this->RandomPlace();
+				return true;
+			}
+			/* Now it chases a bus or a truck. */
+			if (this->road_vehicles.empty()) return false;
+			v.target = std::next(this->road_vehicles.begin(), this->RandomBelow(static_cast<uint32_t>(this->road_vehicles.size())))->first;
+			v.stage = VisitorStage::Attacking;
+			v.age = 0;
+			return this->road_vehicles.at(v.target).wreck_ticks == 0;
 
 		case VisitorKind::Jet:
 		case VisitorKind::Helicopter: {

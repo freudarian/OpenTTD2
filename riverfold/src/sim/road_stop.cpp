@@ -72,6 +72,7 @@ FacilityPlan PlanRoadFacility(const World &world, const FacilityDraft &draft, Co
 		return plan;
 	};
 	const Road *road = world.Roads().Get(draft.road);
+	if (road != nullptr && world.HasRoadWorks(draft.road)) return fail("There are road works here.", "Wait until they are done, or build along another road.");
 	if (road == nullptr) return fail("This must stand along a road.", "Point at a street or road.");
 
 	const bool depot = draft.kind == FacilityKind::RoadDepot;
@@ -108,7 +109,7 @@ FacilityPlan PlanRoadFacility(const World &world, const FacilityDraft &draft, Co
 
 	if (!depot) {
 		/* The council of the closest town must agree, as in CheckIfAuthorityAllowsNewStation(). */
-		if (const TownID town = TownNear(world, f.pos); town != INVALID_ID && world.Towns().at(town).Rating(company) <= rating::VERY_POOR) return fail("The council of " + world.Towns().at(town).name + " does not want a stop of yours.", "Improve its opinion of you, or build further away.");
+		if (const Town *town = CouncilAgainstStation(world, f.pos, company); town != nullptr) return fail("The council of " + town->name + " does not want a stop of yours.", "Improve its opinion of you, or build further away.");
 		std::string accepts;
 		const uint32_t accepted = world.AcceptedCargo(f);
 		for (size_t i = 0; i < CARGO_TYPES; i++) {
@@ -165,8 +166,11 @@ FacilityPlan PlanRoadFacility(const World &world, const FacilityDraft &draft, Co
 		plan.terrain = std::move(pad.terrain);
 		plan.trees = TreesNear(world, f.pos, f.heading, ROAD_DEPOT_HALF_SIZE, 2);
 		plan.total += static_cast<Money>(plan.trees.size()) * rules::PER_TREE;
+		plan.total += std::llround(FieldsUnder(world, f.pos, f.heading, ROAD_DEPOT_HALF_SIZE) * rules::FIELD_PER_SQUARE_METRE);
 	}
-	plan.total = world.Inflated(plan.total);
+	JoinStation(world, draft, plan);
+	if (!plan.error.empty()) return plan;
+	plan.total = world.ConstructionPrice(plan.total);
 	if (!world.CanPay(company, plan.total)) return fail("There is not enough money for this.", "Wait for the next delivery.");
 	return plan;
 }

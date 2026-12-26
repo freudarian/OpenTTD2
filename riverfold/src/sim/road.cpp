@@ -573,6 +573,7 @@ private:
 			}
 			if (meet.track) {
 				const TrackSection &section = *this->world.GetSection(meet.id);
+				if (this->company != 0 && section.owner != this->company && !this->world.Settings().cross_competitors) fail(IssueType::TrackClearance, "The track belongs to another company.", "Cross it on a bridge or in a tunnel.");
 				if (meet.other_at < 12 || meet.other_at > section.alignment.HorizontalLength() - 12) fail(IssueType::TrackClearance, "The road crosses the track too close to a joint.", "Cross it at least 12 m further on.");
 				const double distance = section.alignment.DistanceFromStation(meet.other_at);
 				for (const auto &[id, f] : this->world.Facilities()) {
@@ -838,13 +839,14 @@ private:
 		if (this->company == 0) return;
 		auto add = [this](const char *name, double quantity, const char *unit, double cost) {
 			if (quantity <= 0) return;
-			this->plan.costs.push_back({name, quantity, unit, static_cast<Money>(std::llround(cost))});
+			this->plan.costs.push_back({name, quantity, unit, this->world.ConstructionPrice(static_cast<Money>(std::llround(cost)))});
 			this->plan.total += this->plan.costs.back().cost;
 		};
-		double bridge = 0, bridge_cost = 0, tunnel = 0;
+		double bridge = 0, bridge_cost = 0, tunnel = 0, fields = 0;
 		for (size_t i = 0; i + 1 < this->poses.size(); i++) {
 			const StructureType type = StructureAt(this->spans, this->Station(i) + this->step / 2);
 			if (type == StructureType::Tunnel) tunnel += this->step;
+			if (type == StructureType::Earth && this->world.FieldAt(this->poses[i].pos.Flat()) != nullptr) fields += this->step;
 			if (type != StructureType::Bridge) continue;
 			bridge += this->step;
 			const Vec3 &p = this->poses[i].pos;
@@ -858,6 +860,7 @@ private:
 		add("Cuttings", this->plan.cut, "m3", this->plan.cut * rules::EARTH_PER_CUBIC_METRE);
 		add("Embankments", this->plan.fill, "m3", this->plan.fill * rules::EARTH_PER_CUBIC_METRE);
 		add("Clearing trees", static_cast<double>(this->plan.trees.size()), "", static_cast<double>(this->plan.trees.size()) * rules::PER_TREE);
+		add("Clearing fields", fields, "m", fields * rules::FIELD_PER_METRE);
 		if (!this->world.CanPay(this->company, this->plan.total)) {
 			const Money balance = this->world.Balance(this->company);
 			Issue &issue = this->AddIssue(IssueType::Money, 0, 0, this->poses[0].pos, Format("This costs %lld pounds more than you have.", static_cast<long long>(this->plan.total - balance)), "Follow the ground more closely, or shorten bridges and tunnels.");
@@ -872,7 +875,7 @@ RoadPlan PlanRoad(const World &world, const RoadDraft &draft, CompanyID company)
 	return RoadPlanner(world, draft, company).Run();
 }
 
-void CheckTrackAgainstTowns(const World &world, TrackPlan &plan)
+void CheckTrackAgainstTowns(const World &world, TrackPlan &plan, CompanyID company)
 {
 	if (world.Roads().Roads().empty() && world.Houses().empty()) return;
 	const Trace own(plan.alignment, 0, plan.alignment.HorizontalLength());
@@ -908,6 +911,10 @@ void CheckTrackAgainstTowns(const World &world, TrackPlan &plan)
 				if (const FacilityID f = RoadFacilityAt(world, id, at - 14, at + 14); f != INVALID_ID && !failed) {
 					failed = true;
 					fail(IssueType::TrackClearance, station, "The track is too close to " + world.Facilities().at(f).name + ".", "Cross the road further away from it.");
+				}
+				if (road.owner != 0 && road.owner != company && !world.Settings().cross_competitors && !failed) {
+					failed = true;
+					fail(IssueType::TrackClearance, station, "The road belongs to another company.", "Cross it on a bridge or in a tunnel.");
 				}
 				level.push_back(station);
 				plan.crossings.push_back(pose.pos.Flat());

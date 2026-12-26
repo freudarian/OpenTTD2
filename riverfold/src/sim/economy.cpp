@@ -17,10 +17,16 @@
 
 namespace rf {
 
-Money DeliveryIncome(CargoType cargo, uint32_t amount, double metres, uint32_t periods)
+Money DeliveryIncome(CargoType cargo, uint32_t amount, double metres, uint32_t periods, Climate climate)
 {
+	CargoTerms terms = GetCargoSpec(cargo).terms;
+	if (climate == Climate::Tropic) {
+		/* These two pay more here, see _default_cargo. */
+		if (cargo == CargoType::Oil) terms.payment = 4892;
+		if (cargo == CargoType::Wood) terms.payment = 7964;
+	}
 	const uint32_t tiles = static_cast<uint32_t>(std::lround(metres / scale::METRES_PER_TILE));
-	return TransportIncome(amount, tiles, static_cast<uint16_t>(std::min(periods, 65535u)), GetCargoSpec(cargo).terms) * scale::PRICE_LEVEL;
+	return TransportIncome(amount, tiles, static_cast<uint16_t>(std::min(periods, 65535u)), terms) * scale::PRICE_LEVEL;
 }
 
 Money TrainPrice(uint32_t wagons)
@@ -35,10 +41,13 @@ uint32_t Facility::Waiting() const
 	return amount;
 }
 
-bool Facility::IsWithin(Vec2 p, double reach) const
+bool Facility::IsWithin(Vec2 p, double reach, double space) const
 {
-	if (this->places.empty()) return Distance(this->pos, p) <= reach;
-	return std::any_of(this->places.begin(), this->places.end(), [p, reach](Vec2 place) { return Distance(place, p) <= reach; });
+	if (this->places.empty()) return Distance(this->pos, p) <= reach + space;
+	for (size_t i = 0; i < this->places.size(); i++) {
+		if (Distance(this->places[i], p) <= reach * this->shares[i] + space) return true;
+	}
+	return false;
 }
 
 bool Facility::Blocks(Vec2 p, double space) const
@@ -73,15 +82,15 @@ static std::string FacilityName(const World &world, const Facility &f)
 static double SpreadWith(const Facility &station, const Facility &f)
 {
 	Vec2 low{1e300, 1e300}, high{-1e300, -1e300};
-	auto add = [&](Vec2 pos, double heading) {
+	auto add = [&](Vec2 pos, double heading, double length) {
 		for (double end : {-0.5, 0.5}) {
-			const Vec2 p = pos + FromHeading(heading) * (end * rules::FACILITY_LENGTH);
+			const Vec2 p = pos + FromHeading(heading) * (end * length);
 			low = {std::min(low.x, p.x), std::min(low.z, p.z)};
 			high = {std::max(high.x, p.x), std::max(high.z, p.z)};
 		}
 	};
-	add(f.pos, f.heading);
-	add(station.pos, station.heading);
+	add(f.pos, f.heading, f.to - f.from);
+	add(station.pos, station.heading, station.to - station.from);
 	/* The direction of the other platforms does not matter much. */
 	for (Vec2 p : station.places) {
 		low = {std::min(low.x, p.x), std::min(low.z, p.z)};
@@ -94,21 +103,30 @@ static double SpreadWith(const Facility &station, const Facility &f)
 static bool Touch(const Facility &a, const Facility &b)
 {
 	constexpr double SPACE = 24; // Two tracks with a platform at both outer sides.
+	if (a.IsOnRoad() || b.IsOnRoad()) {
+		/* Roads and tracks can lie in any direction. */
+		for (int i = 0; i <= 8; i++) {
+			const Vec2 p = a.pos + FromHeading(a.heading) * ((a.to - a.from) * (i / 8.0 - 0.5));
+			const Vec2 dir = FromHeading(b.heading);
+			const double half = (b.to - b.from) / 2;
+			if (Distance(p, b.pos + dir * std::clamp(Dot(p - b.pos, dir), -half, half)) <= SPACE) return true;
+		}
+		return false;
+	}
 	const Vec2 rel = a.pos - b.pos, along = FromHeading(b.heading);
 	if (std::abs(Dot(FromHeading(a.heading), along)) < 0.9) return false;
 	const double ahead = std::abs(Dot(rel, along)), aside = std::abs(Dot(rel, LeftOf(along)));
 	return (ahead < rules::FACILITY_LENGTH && aside <= SPACE) || (ahead <= rules::FACILITY_LENGTH + SPACE && aside < 8);
 }
 
-/** Find the station that a new platform joins, like FindJoiningStation() in OpenTTD. */
-static void JoinStation(const World &world, const FacilityDraft &draft, FacilityPlan &plan)
+void JoinStation(const World &world, const FacilityDraft &draft, FacilityPlan &plan)
 {
 	Facility &f = plan.facility;
-	if (f.kind != FacilityKind::Station || draft.alone) return;
+	if (!f.TakesCargo() || draft.alone) return;
 	FacilityID found = draft.join;
 	if (found == INVALID_ID) {
 		for (const auto &[id, other] : world.Facilities()) {
-			if (other.kind != FacilityKind::Station || other.owner != f.owner || !Touch(f, other)) continue;
+			if (!other.TakesCargo() || other.owner != f.owner || !Touch(f, other)) continue;
 			found = other.main == INVALID_ID ? id : other.main;
 			break;
 		}
@@ -119,7 +137,7 @@ static void JoinStation(const World &world, const FacilityDraft &draft, Facility
 		plan.error = "Choose one of your own stations to join.";
 		return;
 	}
-	if (SpreadWith(station->second, f) > rules::STATION_SPREAD) {
+	if (SpreadWith(station->second, f) > world.Settings().station_spread * scale::METRES_PER_TILE) {
 		if (draft.join == INVALID_ID) return; // It is a station of its own then.
 		plan.error = station->second.name + " would get too large.";
 		plan.fix = "Build closer to it.";
@@ -169,8 +187,8 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 		return plan;
 	}
 	/* The council of the closest town must agree, as in CheckIfAuthorityAllowsNewStation(). */
-	if (const TownID town = TownNear(world, f.pos); f.kind == FacilityKind::Station && town != INVALID_ID && world.Towns().at(town).Rating(company) <= rating::VERY_POOR) {
-		plan.error = "The council of " + world.Towns().at(town).name + " does not want a station of yours.";
+	if (const Town *town = f.kind == FacilityKind::Station ? CouncilAgainstStation(world, f.pos, company) : nullptr; town != nullptr) {
+		plan.error = "The council of " + town->name + " does not want a station of yours.";
 		plan.fix = "Improve its opinion of you, or build further away.";
 		return plan;
 	}
@@ -270,7 +288,8 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 		}
 	}
 	plan.total += static_cast<Money>(plan.trees.size()) * rules::PER_TREE;
-	plan.total = world.Inflated(plan.total);
+	plan.total += std::llround(FieldsUnder(world, f.pos, f.heading, {rules::FACILITY_LENGTH / 2, 8}) * rules::FIELD_PER_SQUARE_METRE);
+	plan.total = world.ConstructionPrice(plan.total);
 	if (!world.CanPay(company, plan.total)) {
 		plan.error = "There is not enough money for this.";
 		plan.fix = "Wait for the next delivery.";

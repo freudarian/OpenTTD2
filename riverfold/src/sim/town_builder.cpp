@@ -35,10 +35,31 @@ bool TownBuilder::Found(int size)
 	/* A bigger town plans for more, so its zones are larger from the start. */
 	this->town.houses += static_cast<uint32_t>(size);
 	this->world.UpdateTownZones(this->town);
+	this->may_build = true;
 	for (int i = 0; i < size * 4; i++) this->Grow();
+	this->may_build = false;
 	this->town.houses -= static_cast<uint32_t>(size);
 	this->world.UpdateTownZones(this->town);
 	return true;
+}
+
+void TownBuilder::Expand(uint32_t amount)
+{
+	this->may_build = this->founding = true;
+	if (amount != 0) {
+		for (; amount > 0; amount--) {
+			for (int tries = 0; tries < 25 && !this->Grow(); tries++) {}
+		}
+	} else {
+		/* The more houses, the more it grows. */
+		const uint32_t extra = this->Pick(this->town.houses / 10 + 1) + 3;
+		this->town.houses += extra;
+		this->world.UpdateTownZones(this->town);
+		for (uint32_t i = 0; i < extra * 10; i++) this->Grow();
+		this->town.houses -= extra;
+	}
+	this->world.UpdateTownZones(this->town);
+	this->may_build = this->founding = false;
 }
 
 bool TownBuilder::BuildFirstStreet()
@@ -79,7 +100,7 @@ bool TownBuilder::Grow()
 	if (roads.GetNode(this->town.heart) == nullptr) {
 		/* Somebody removed the middle of the town. */
 		const RoadNetwork::Place place = roads.Closest(this->town.centre, 3 * STEP);
-		if (place.road == INVALID_ID) return this->BuildFirstStreet();
+		if (place.road == INVALID_ID) return (this->may_build || this->world.settings.town_streets) && this->BuildFirstStreet();
 		this->town.heart = roads.Get(place.road)->start;
 	}
 	static constexpr uint32_t NINTHS[] = {4, 2, 1, 1};
@@ -179,6 +200,7 @@ bool TownBuilder::HasRoom(const RoadEnd &start, Vec3 from, Vec2 p, double along,
 /** Build one block of a street, if there is a sensible route for it. */
 TownBuilder::Outcome TownBuilder::TryStreet(const RoadEnd &start, Vec3 from, double heading, bool may_turn)
 {
+	if (!this->may_build && !this->world.settings.town_streets) return Outcome::NotAllowed;
 	const Terrain &ground = this->world.Ground();
 	const RoadNetwork &roads = this->world.Roads();
 	const Vec2 origin = from.Flat();
@@ -238,6 +260,7 @@ TownBuilder::Outcome TownBuilder::TryStreet(const RoadEnd &start, Vec3 from, dou
 			const Alignment &a = this->world.GetSection(id)->alignment;
 			for (double s = 0; s <= a.HorizontalLength() && !track; s += 4) track = Distance(a.AtStation(s).pos.Flat(), p) < 9;
 		}
+		if (track && !this->world.settings.town_crossings) return Outcome::NotAllowed;
 		if (track) {
 			tracks_until = d + 18;
 			length = std::max(length, d + 30);
@@ -272,7 +295,7 @@ TownBuilder::Outcome TownBuilder::TryStreet(const RoadEnd &start, Vec3 from, dou
 	} else {
 		const double wanted = ground.HeightAt(end) + rules::ROAD_DEPTH;
 		end_height = std::clamp(wanted, from.y - 0.09 * length, from.y + 0.09 * length);
-		if (std::abs(end_height - wanted) > (this->Chance(1, 6) ? 5 : 2.5)) return Outcome::Failed;
+		if (std::abs(end_height - wanted) > (this->Chance(1, 6) ? 5 : 2.5)) return wanted > end_height ? this->TryTunnel(start, from, heading) : Outcome::Failed;
 	}
 	if (std::abs(bend) > 0.02 && length > corner + 14) {
 		const Vec2 middle = point(corner);
@@ -280,6 +303,36 @@ TownBuilder::Outcome TownBuilder::TryStreet(const RoadEnd &start, Vec3 from, dou
 		draft.points.push_back({middle, std::clamp(ground.HeightAt(middle) + rules::ROAD_DEPTH, even - 0.015 * length, even + 0.015 * length)});
 	}
 	draft.points.push_back({end, end_height});
+	return this->BuildStreet(draft) ? Outcome::Built : target.road == INVALID_ID ? this->TryTunnel(start, from, heading) : Outcome::Failed;
+}
+
+/** Go through a hill that a street cannot climb. Adapted from GrowTownWithTunnel() in OpenTTD's src/town_cmd.cpp. */
+TownBuilder::Outcome TownBuilder::TryTunnel(const RoadEnd &start, Vec3 from, double heading)
+{
+	constexpr double STEEP = 0.11, DEEP = 12;
+	const Terrain &ground = this->world.Ground();
+	const Vec2 origin = from.Flat(), dir = FromHeading(heading);
+	/* A tunnel is a last resort for a big hill, so the land has to go up for four tiles. */
+	for (int i = 1; i <= 4; i++) {
+		const Vec2 p = origin + dir * (i * STEP);
+		if (!ground.Contains(p) || ground.HeightAt(p) - ground.HeightAt(p - dir * STEP) < STEEP * STEP) return Outcome::Failed;
+	}
+	const double longest = (this->town.population / 1000 + 7) * STEP;
+	double far = 0, top = 0;
+	for (double d = 4 * STEP; d <= longest && far == 0; d += 4) {
+		const Vec2 p = origin + dir * d;
+		if (!ground.Contains(p + dir * 80) || this->world.IsRiver(p)) return Outcome::Failed;
+		const double above = ground.HeightAt(p) - from.y;
+		top = std::max(top, above);
+		if (above < 3) far = d;
+	}
+	if (far == 0 || top < DEEP) return Outcome::Failed;
+	const Vec2 end = origin + dir * (far + 24);
+	const double land = ground.HeightAt(end) + rules::ROAD_DEPTH;
+	if (this->world.IsRiver(end) || std::abs(land - from.y) > 5) return Outcome::Failed;
+	RoadDraft draft;
+	draft.start = start;
+	draft.points = {{origin, from.y}, {end, land}};
 	return this->BuildStreet(draft) ? Outcome::Built : Outcome::Failed;
 }
 
@@ -379,7 +432,7 @@ bool TownBuilder::TryHouse(RoadID id, double at, int side, int fixed_type, Compa
 	uint32_t count = 0;
 	const uint32_t year = this->world.Year();
 	const Land &land = this->world.GetLand();
-	const uint8_t place = land.GetClimate() == Climate::Temperate ? TEMPERATE : land.GetClimate() == Climate::Tropic ? TROPIC : pose.pos.y > land.SnowLine() ? ON_SNOW : BELOW_SNOW;
+	const uint8_t place = land.GetClimate() == Climate::Temperate ? TEMPERATE : land.GetClimate() == Climate::Tropic ? TROPIC : land.GetClimate() == Climate::Toyland ? TOYLAND : pose.pos.y > land.SnowLine() ? ON_SNOW : BELOW_SNOW;
 	for (size_t i = 0; i < CountHouseSpecs(); i++) {
 		const HouseSpec &spec = GetHouseSpec(static_cast<uint8_t>(i));
 		if (!(spec.zones >> static_cast<uint8_t>(zone) & 1) || (spec.places & place) == 0 || year < spec.first_year || year > spec.last_year) continue;

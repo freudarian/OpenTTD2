@@ -45,6 +45,9 @@ public:
 	/** Build something new where a building was. */
 	bool Rebuild(Vec2 pos);
 	bool BuildStatue(CompanyID company);
+	/** Let a town grow at once. */
+	void Expand(uint32_t amount);
+	bool IsCovered(Vec2 pos, double reach) const;
 
 private:
 	enum class Outcome : uint8_t { NotAllowed, Failed, Built };
@@ -53,6 +56,7 @@ private:
 	const TownID id;
 	Town &town;
 	bool founding = false;
+	bool may_build = false; ///< Streets, whatever the settings say.
 
 	bool Chance(uint32_t part, uint32_t whole) { return this->Pick(whole) < part; }
 	uint32_t Pick(uint32_t count);
@@ -65,6 +69,7 @@ private:
 	bool GrowAt(RoadNodeID node, double ahead);
 	bool Extend(RoadNodeID node, double ahead);
 	Outcome TryStreet(const RoadEnd &start, Vec3 from, double heading, bool may_turn);
+	Outcome TryTunnel(const RoadEnd &start, Vec3 from, double heading);
 	Outcome TryBridge(const RoadEnd &start, Vec3 from, double heading, double water);
 	bool HasRoom(const RoadEnd &start, Vec3 from, Vec2 p, double along, RoadID target) const;
 	bool BuildStreet(const RoadDraft &draft);
@@ -76,7 +81,6 @@ private:
 	};
 	static Places FindPlaces(const Road &road, double at);
 	bool PlaceHouse(uint8_t type, const Places &places, int side, CompanyID owner);
-	bool IsCovered(Vec2 pos, double reach) const;
 };
 
 } // namespace rf

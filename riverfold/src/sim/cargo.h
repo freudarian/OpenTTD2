@@ -20,7 +20,12 @@
 namespace rf {
 
 /** Saved games hold these numbers, so add new kinds at the end. */
-enum class CargoType : uint8_t { Passengers, Coal, Mail, Oil, Livestock, Goods, Grain, Wood, IronOre, Steel, Valuables, Food, Paper, Gold, Maize, Fruit, Rubber, CopperOre, Diamonds, Water, End };
+enum class CargoType : uint8_t {
+	Passengers, Coal, Mail, Oil, Livestock, Goods, Grain, Wood, IronOre, Steel, Valuables, Food, Paper, Gold, Maize, Fruit, Rubber, CopperOre, Diamonds, Water,
+	/* Only in toyland. */
+	Sugar, Toys, Batteries, Candy, Toffee, Cola, Candyfloss, Bubbles, Plastic, FizzyDrinks,
+	End
+};
 
 constexpr size_t CARGO_TYPES = static_cast<size_t>(CargoType::End);
 

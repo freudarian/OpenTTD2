@@ -10,6 +10,7 @@
 #ifndef RIVERFOLD_SIM_WORLD_H
 #define RIVERFOLD_SIM_WORLD_H
 
+#include "fields.h"
 #include "finance.h"
 #include "disaster.h"
 #include "planner.h"
@@ -90,6 +91,12 @@ struct SetServiceDays { TrainID train; uint32_t days; };
 struct ReplaceModel { ReplaceRule rule; }; ///< The same model twice ends the rule for it.
 struct SetRenewal { RenewSettings settings; };
 struct BuyRoadVehicle { FacilityID depot; VehicleKind kind = VehicleKind::RobinBus; };
+struct SetRoadDirection { RoadID road; int8_t one_way = 0; }; ///< As Road::one_way.
+struct RenameTown { TownID town; std::string name; };
+struct PlaceHouse { uint8_t type; Vec2 pos; bool keep = false; }; ///< It faces the closest street.
+struct ExpandTown { TownID town; uint32_t amount = 0; }; ///< In Creative mode. 0: more for a bigger town.
+struct DeleteTown { TownID town; };
+struct PlantTrees { Vec2 from, to; uint8_t kind = 255; }; ///< One on each square of 16 m in a box. 255: what suits the place. See Tree::kind.
 struct TurnRoadVehicle { TrainID vehicle; }; ///< Turn around at the next junction.
 /* Trains that share orders also share every change to them. */
 struct InsertOrder { TrainID train; uint32_t index; Order order; }; ///< Before the order with this number, or at the end.
@@ -132,7 +139,7 @@ using Command = std::variant<BuildTrack, TerrainBrush, DemolishTrack, PlaceTrain
 	AcceptPreview, HideModel, RenameModel, BuyVehicles, SellVehicle, MoveVehicle, RenameTrain, SetServiceDays, ReplaceModel, SetRenewal,
 	InsertOrder, DeleteOrder, MoveOrder, ChangeOrder, CopyOrders, CloneTrain, SetTimetable, StartTimetable, MeasureTimetable, ForgetLateness, CreateGroup, ChangeGroup, DeleteGroup, AddToGroup,
 	RenameFacility, BuyLand, SellLand, PlaceSign, ChangeSign, MoveSign,
-	BuyRoadVehicle, TurnRoadVehicle>;
+	BuyRoadVehicle, TurnRoadVehicle, SetRoadDirection, RenameTown, PlaceHouse, ExpandTown, DeleteTown, PlantTrees>;
 
 namespace rules {
 	constexpr double PLOT_SIZE = 16;       ///< Metres, of each side of the land that companies buy.
@@ -164,6 +171,21 @@ struct CommandResult {
 	bool Succeeded() const { return this->error.empty(); }
 };
 
+/** A tree that somebody planted. It starts small. */
+struct PlantedTree {
+	static constexpr uint8_t GROWN = 6; ///< Months until it is as big as the others, as in OpenTTD.
+
+	Tree tree;
+	uint8_t age = 0; ///< Months, up to GROWN.
+
+	Tree Now() const
+	{
+		Tree now = this->tree;
+		now.size = static_cast<float>(now.size * (0.4 + 0.1 * this->age));
+		return now;
+	}
+};
+
 /** Tracks and buildings on each sample of a block. */
 using LockBlock = std::array<uint8_t, LandBlock::CELLS * LandBlock::CELLS>;
 
@@ -177,11 +199,16 @@ public:
 	std::map<std::pair<int, int>, std::shared_ptr<const LandBlock>> changed;
 	std::map<std::pair<int, int>, std::shared_ptr<const LockBlock>> locks;
 	std::set<TreeID> felled;
+	std::map<TreeID, PlantedTree> planted;
+	std::vector<FarmField> fields; ///< Those that touch these blocks.
 
 	/* These work for samples outside the map too. */
 	double SampleHeight(int x, int z) const;
 	double HeightAt(Vec2 p) const;
 	bool IsLocked(int x, int z) const;
+	const FarmField *FieldAt(Vec2 p) const;
+	/** What the ground looks like now. Land::CoverAt() only knows the fields of the first day. */
+	GroundCover CoverAt(Vec2 p) const;
 	/** Trees of a block that stand. */
 	std::vector<Tree> TreesIn(int bx, int bz) const;
 };
@@ -258,6 +285,9 @@ public:
 	TrainID TrainHolding(const std::vector<TrackHold> &track, TrainID except = INVALID_ID) const;
 	bool CanReach(TrainID train, FacilityID facility) const { return this->WayTo(train, facility).has_value(); }
 	/** Metres to a station or depot, with the extra costs for what is on the way. */
+	std::vector<FacilityID> PlatformsFor(FacilityID station, const Carrier &carrier) const; ///< The platforms or stops that a vehicle can use.
+	bool HasRoadWorks(RoadID road) const { return this->road_works.contains(road); } ///< Then nobody can drive there.
+	const std::map<RoadID, uint64_t> &RoadWorks() const { return this->road_works; } ///< Closed roads, and until when.
 	std::vector<FacilityID> PlatformsOf(FacilityID station) const; ///< The first platform and the others. A depot has only one.
 	/** Can the train reach any of these places without turning, from where it may go now? */
 	bool CanGoOn(TrainID id, const Train &train, const std::vector<FacilityID> &places) const;
@@ -280,6 +310,12 @@ public:
 	double WaterHeight(Vec2 pos) const { return this->land->WaterAt(pos).value_or(WATER_LEVEL); }
 	bool IsStanding(TreeID tree) const { return !this->felled.contains(tree); }
 	size_t FelledTrees() const { return this->felled.size(); }
+	const std::map<TreeID, PlantedTree> &PlantedTrees() const { return this->planted; } ///< Some may be felled again.
+	Vec2 PlaceOfTree(TreeID tree) const;
+	/** Fields of farms, those that are gone included. First those of the land. Only on new maps. */
+	const std::vector<FarmField> &Fields() const { return this->fields; }
+	const FarmField *FieldAt(Vec2 pos) const;
+	uint32_t FieldRevision() const { return this->field_revision; } ///< Goes up when a field changes.
 	/** Call a function with the number and the tree for each tree that stands in a block. */
 	template <typename Tfunc>
 	void ForTreesIn(uint32_t block, Tfunc func) const
@@ -287,6 +323,9 @@ public:
 		const std::shared_ptr<const LandBlock> land_block = this->terrain.GetBlock(block);
 		for (uint32_t i = 0; i < land_block->trees.size(); i++) {
 			if (this->IsStanding(block * 256 + i)) func(block * 256 + i, land_block->trees[i]);
+		}
+		for (auto it = this->planted.lower_bound(block * 256); it != this->planted.end() && it->first / 256 == block; ++it) {
+			if (this->IsStanding(it->first)) func(it->first, it->second.Now());
 		}
 	}
 	/** All buildings: first those of the land, then those that were added. A building that is gone lies far outside the map. */
@@ -299,7 +338,7 @@ public:
 	const VehicleModel &Model(VehicleKind kind) const { return this->models[static_cast<size_t>(kind)]; }
 	std::string ModelName(VehicleKind kind) const;
 	/** Of one vehicle, in the money of today. */
-	Money ModelPrice(VehicleKind kind) const { return this->mode == GameMode::Creative ? 0 : this->Inflated(GetVehicleSpec(kind).price); }
+	Money ModelPrice(VehicleKind kind) const { return this->mode == GameMode::Creative ? 0 : this->ConstructionPrice(GetVehicleSpec(kind).price); }
 	bool CanBuyModel(VehicleKind kind, CompanyID company) const;
 	FacilityID DepotOf(const Train &train) const; ///< Where the train stands still, or INVALID_ID.
 	const std::map<uint32_t, Visitor> &Visitors() const { return this->visitors; } ///< Airships, UFOs and other strange things.
@@ -326,6 +365,10 @@ public:
 	bool IsInRecession() const { return this->economy.months_to_change <= 0; }
 	/** A price in the money of today. */
 	Money Inflated(Money price) const { return this->economy.prices == EconomyState::ONE ? price : static_cast<Money>(price * static_cast<double>(this->economy.prices) / EconomyState::ONE); }
+	/** Price now of something that is built, bought or demolished. */
+	Money ConstructionPrice(Money price) const { return AtLevel(this->Inflated(price), this->settings.construction_costs); }
+	/** Price now of what costs money all the time. */
+	Money RunningPrice(Money price) const { return AtLevel(this->Inflated(price), this->settings.running_costs); }
 	uint32_t CountIndustries(IndustryKind kind = IndustryKind::End) const; ///< That are open. IndustryKind::End counts all kinds.
 	CompanyMask ServedBy(const Industry &industry) const; ///< Companies with trains for it: bit 0 for company 1, and so on.
 	uint32_t Revision() const { return this->revision; } ///< Goes up when tracks or trees change.
@@ -447,10 +490,13 @@ private:
 	std::map<SectionID, TrackSection> sections;
 	uint32_t next_id = 1;
 	std::set<TreeID> felled;
+	std::map<TreeID, PlantedTree> planted; ///< Their numbers come after those of the land.
+	std::vector<FarmField> fields;
 	std::map<TrainID, Train> trains;
 	std::map<SignalID, Signal> signals;
 	Network network; ///< Follows from the tracks and signals, so it is not saved.
 	RoadNetwork roads;
+	std::map<RoadID, uint64_t> road_works;
 	std::map<TrainID, RoadVehicle> road_vehicles; ///< Their numbers are different from those of the trains.
 	std::map<TownID, Town> towns;
 	std::map<HouseID, House> houses;
@@ -460,7 +506,9 @@ private:
 	std::vector<CrossingState> crossing_states;
 	AreaIndex section_index;
 	AreaIndex house_index;
+	AreaIndex field_index;
 	std::array<std::vector<HouseID>, rules::HOUSE_TICKS> house_turns; ///< Houses to visit in each step, in order.
+	uint32_t field_revision = 1;
 	uint32_t revision = 1;
 
 	std::vector<Edit> undo_stack;
@@ -518,6 +566,12 @@ private:
 	uint32_t MoveCargo(CargoType cargo, uint32_t amount, const std::vector<FacilityID> &stations, CargoSource source);
 	void TickRatings();
 	bool CutTreeNear(Vec2 pos);
+	void StartFields();
+	void IndexFields();
+	bool SuitsField(const Field &field) const;
+	void PlantField(uint32_t farm);
+	void LeaveFields(uint32_t farm);
+	void TickFields();
 	void TickIndustry(Industry &industry, uint32_t index);
 	void TickIndustries();
 	void ChangeBuildingLocks(const Building &building, int change);
@@ -547,7 +601,7 @@ private:
 	void UpdateGrowthRate(Town &town);
 	void UpdateGrowth(Town &town);
 	void ChangeRating(Town &town, CompanyID company, int change, int limit);
-	void BoostRatings(const Town &town, CompanyID company, int amount, int tiles);
+	void ChangeStationRatings(Vec2 pos, CompanyID company, int amount, int tiles);
 	std::vector<FacilityID> StationsOf(const Town &town) const;
 	void TickTowns();
 	void TickHouse(HouseID id);
@@ -611,6 +665,9 @@ private:
 	void PassStation(TrainID id, Train &train, bool stopped);
 	uint32_t ReservedCargo(const Carrier &train, CargoType cargo) const;
 	void UpdatePlaces();
+	/** Three quarters of a price, the price itself, or nine eighths of it, as in OpenTTD. */
+	static Money AtLevel(Money price, PriceLevel level) { return level == PriceLevel::Medium ? price : price * (level == PriceLevel::Low ? 6 : 9) / 8; }
+	uint32_t ScaleCargo(uint32_t amount, uint32_t percentage);
 	void AddFacility(FacilityID id, const Facility &facility);
 	void RemoveFacility(FacilityID id);
 	void ForgetCompanyInTowns(CompanyID from, CompanyID to);
@@ -618,7 +675,8 @@ private:
 	void LeaveTraffic(TrainID id, const RoadVehicle &v);
 	void TrimRoadVehicle(TrainID id, RoadVehicle &v);
 	void TickCrossings();
-	void WreckRoadVehicle(TrainID id, RoadVehicle &v);
+	void WreckRoadVehicle(TrainID id, RoadVehicle &v, NewsType cause);
+	bool ChaseVehicle(Visitor &ufo);
 	void RemoveRoadVehicle(TrainID id);
 	double RoomAhead(TrainID id, const RoadVehicle &v, double sight, TrainID &leader) const;
 	bool GivesWay(TrainID id, const RoadVehicle &v) const;
@@ -663,6 +721,18 @@ private:
 	CommandResult Run(const BuildTown &command, CompanyID company);
 	CommandResult Run(const BuyRoadVehicle &command, CompanyID company);
 	CommandResult Run(const TurnRoadVehicle &command, CompanyID company);
+	CommandResult Run(const SetRoadDirection &command, CompanyID company);
+	CommandResult Run(const RenameTown &command, CompanyID company);
+	CommandResult Run(const PlaceHouse &command, CompanyID company);
+	CommandResult Run(const ExpandTown &command, CompanyID company);
+	CommandResult Run(const DeleteTown &command, CompanyID company);
+	CommandResult Run(const PlantTrees &command, CompanyID company);
+	void GrowTrees();
+	void RegrowTrees();
+	void SpreadTrees();
+	bool AddTree(Vec2 pos, uint8_t kind);
+	void TickRoadWorks();
+	void TouchBlock(uint32_t block);
 	CommandResult Run(const UndoEdit &command, CompanyID company);
 	CommandResult Run(const RedoEdit &command, CompanyID company);
 	CommandResult Run(const BuildIndustry &command, CompanyID company);

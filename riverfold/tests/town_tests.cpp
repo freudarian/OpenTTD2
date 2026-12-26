@@ -315,3 +315,171 @@ TEST(town, ManyTownsOnABigMap)
 	REQUIRE(loaded != nullptr);
 	CHECK(loaded->Hash() == w.Hash());
 }
+
+TEST(town, SettingsNamesAndCreativeTools)
+{
+	World w(1, GameMode::Creative);
+	std::vector<TownSeed> seeds = PlaceTowns(w);
+	REQUIRE(!seeds.empty());
+	const TownID first = w.FoundTown(seeds[0]);
+	seeds.push_back(seeds[0]);
+	seeds[1].name = "Farfield";
+	TownID second = INVALID_ID;
+	for (int i = 0; i < 100 && second == INVALID_ID; i++) {
+		seeds[1].centre = {300 + i % 10 * w.Ground().SizeX() / 11, 300 + i / 10 * w.Ground().SizeZ() / 11};
+		const CommandResult result = w.Execute(BuildTown{seeds[1]});
+		if (result.Succeeded()) second = result.id;
+	}
+	REQUIRE(first != INVALID_ID && second != INVALID_ID);
+	CHECK(Do(w, RenameTown{first, "Newbridge"}).Succeeded());
+	CHECK(w.Towns().at(first).name == "Newbridge");
+	CHECK(!w.Execute(RenameTown{second, "Newbridge"}).Succeeded());
+	CHECK(!w.Execute(RenameTown{second, ""}).Succeeded());
+
+	/* More houses at once. */
+	const uint32_t houses = w.Towns().at(first).houses, people = w.Towns().at(first).population;
+	CHECK(Do(w, ExpandTown{first}).Succeeded());
+	std::printf("    %u houses became %u, %u people became %u\n", houses, w.Towns().at(first).houses, people, w.Towns().at(first).population);
+	CHECK(w.Towns().at(first).houses > houses);
+	CheckTowns(w);
+
+	/* A house in the field that stays. */
+	CommandResult house{"No place for a house."};
+	const Vec2 centre = w.Towns().at(first).centre;
+	for (int i = 0; i < 400 && !house.Succeeded(); i++) house = w.Execute(PlaceHouse{3, centre + Vec2{200.0 + i % 20 * 15, 100.0 + i / 20 * 15}, true});
+	if (!house.Succeeded()) std::printf("    %s\n", house.error.c_str());
+	REQUIRE(house.Succeeded());
+	CHECK(w.Houses().at(house.id).keep && w.Houses().at(house.id).IsFinished());
+	CHECK(!w.Execute(PlaceHouse{3, w.Houses().at(house.id).pos}).Succeeded());
+	CheckTowns(w);
+
+	/* Without streets of their own, towns only fill the ones they have. */
+	CHECK(Do(w, ChangeSetting{SettingID::TownStreets, 0}).Succeeded());
+	const size_t streets = w.Roads().Roads().size();
+	for (int i = 0; i < 3 * static_cast<int>(scale::MONTH); i++) w.Tick();
+	CHECK(w.Roads().Roads().size() == streets);
+	CHECK(w.Houses().contains(house.id));
+
+	std::string error;
+	const auto loaded = UnpackWorld(PackWorld(w), error);
+	REQUIRE(loaded != nullptr);
+	CHECK(loaded->Hash() == w.Hash());
+	CHECK(loaded->Houses().at(house.id).keep);
+
+	/* A town goes with all it has. */
+	CHECK(Do(w, DeleteTown{first}).Succeeded());
+	CHECK(!w.Towns().contains(first));
+	CHECK(std::none_of(w.Houses().begin(), w.Houses().end(), [&](const auto &h) { return h.second.town == first; }));
+	CHECK(std::none_of(w.Roads().Roads().begin(), w.Roads().Roads().end(), [&](const auto &r) { return r.second.town == first; }));
+	CheckTowns(w);
+	for (int i = 0; i < 2000; i++) w.Tick();
+	CheckTowns(w);
+
+	/* What the settings forbid to companies. */
+	World c(1, GameMode::Company);
+	const TownID town = c.FoundTown(PlaceTowns(c).at(0));
+	CHECK(!c.Execute(ExpandTown{town}).Succeeded());
+	CHECK(!c.Execute(DeleteTown{town}).Succeeded());
+	CHECK(!c.Execute(PlaceHouse{3, centre}).Succeeded());
+	CHECK(!c.Execute(BuildTown{seeds[1]}).Succeeded());
+	CHECK(Do(c, ChangeSetting{SettingID::Bribes, 0}).Succeeded());
+	CHECK(!c.Execute(DoTownAction{town, TownAction::Bribe}).Succeeded());
+	/* No growth at all, unless somebody pays. */
+	CHECK(Do(c, ChangeSetting{SettingID::TownGrowth, 0}).Succeeded());
+	for (int i = 0; i < 2 * static_cast<int>(scale::MONTH); i++) c.Tick();
+	const uint32_t before = c.Towns().at(town).houses;
+	for (int i = 0; i < 6 * static_cast<int>(scale::MONTH); i++) c.Tick();
+	CHECK(c.Towns().at(town).houses <= before);
+}
+
+TEST(town, PlantTrees)
+{
+	World w(1, GameMode::Company);
+	const TownID town = w.FoundTown(PlaceTowns(w).at(0));
+	REQUIRE(town != INVALID_ID);
+	const Vec2 centre = w.Towns().at(town).centre;
+	/* A council that thinks well of a company cares little for trees, so annoy it first. */
+	while (w.Towns().at(town).Rating(1) > 0) {
+		HouseID next = INVALID_ID;
+		for (const auto &[id, house] : w.Houses()) {
+			if (GetHouseSpec(house.type).rating_loss > 0 && GetHouseSpec(house.type).rating_loss <= w.Towns().at(town).Rating(1)) next = id;
+		}
+		if (next == INVALID_ID || !w.Execute(DemolishHouse{next}).Succeeded()) break;
+	}
+	const int before = w.Towns().at(town).Rating(1);
+	REQUIRE(before < rating::TREE_MAXIMUM);
+	const Money money = w.Balance(1);
+	const PlantTrees order{centre + Vec2{-200, -200}, centre + Vec2{200, 200}};
+	const CommandResult first = Do(w, order);
+	REQUIRE(first.Succeeded());
+	const size_t count = w.PlantedTrees().size();
+	std::printf("    %zu trees for %lld pounds, the council went from %d to %d\n", count, static_cast<long long>(first.cost), before, w.Towns().at(town).Rating(1));
+	CHECK(count > 100 && w.Balance(1) == money - first.cost);
+	CHECK(w.Towns().at(town).Rating(1) > before && w.Towns().at(town).Rating(1) <= rating::TREE_MAXIMUM);
+	CHECK(!w.Execute(PlantTrees{{0, 0}, {5000, 5000}}).Succeeded());
+	/* Not more than four on a square. */
+	for (int i = 0; i < 6; i++) w.Execute(order);
+	std::map<std::pair<int, int>, int> squares;
+	for (const auto &[id, p] : w.PlantedTrees()) squares[{static_cast<int>(p.tree.pos.x / 16), static_cast<int>(p.tree.pos.z / 16)}]++;
+	CHECK(std::all_of(squares.begin(), squares.end(), [](const auto &s) { return s.second <= 4; }));
+
+	for (int i = 0; i < 3 * static_cast<int>(scale::MONTH); i++) w.Tick();
+	CHECK(w.PlantedTrees().begin()->second.age == 3);
+	std::string error;
+	const auto loaded = UnpackWorld(PackWorld(w), error);
+	REQUIRE(loaded != nullptr);
+	CHECK(loaded->Hash() == w.Hash());
+	const Terrain &ground = w.Ground();
+	size_t seen = 0;
+	const GroundView view = w.ViewGround(0, 0, ground.ChunksX() - 1, ground.ChunksZ() - 1);
+	const int bx = static_cast<int>(centre.x / 128), bz = static_cast<int>(centre.z / 128);
+	w.ForTreesIn(static_cast<uint32_t>(bz * ground.BlocksX() + bx), [&](TreeID, const Tree &) { seen++; });
+	CHECK(view.TreesIn(bx, bz).size() == seen);
+}
+
+TEST(town, RoadWorksCloseStreets)
+{
+	World w(1, GameMode::Creative);
+	const TownID town = w.FoundTown(PlaceTowns(w).at(0));
+	REQUIRE(town != INVALID_ID);
+	CHECK(Do(w, DoTownAction{town, TownAction::RoadWorks}).Succeeded());
+	size_t most = 0;
+	bool saved = false;
+	for (int i = 0; i < 7 * static_cast<int>(scale::MONTH); i++) {
+		w.Tick();
+		most = std::max(most, w.RoadWorks().size());
+		if (w.RoadWorks().empty() || saved) continue;
+		saved = true;
+		CHECK(!w.Execute(DemolishRoad{w.RoadWorks().begin()->first}).Succeeded());
+		std::string error;
+		const auto loaded = UnpackWorld(PackWorld(w), error);
+		REQUIRE(loaded != nullptr);
+		CHECK(loaded->Hash() == w.Hash() && loaded->RoadWorks() == w.RoadWorks());
+	}
+	std::printf("    up to %zu of %zu streets closed\n", most, w.Roads().Roads().size());
+	CHECK(most > 0);
+	for (int i = 0; i < 2 * static_cast<int>(scale::MONTH); i++) w.Tick();
+	CHECK(w.RoadWorks().empty());
+	CheckTowns(w);
+}
+
+TEST(town, WoodsGrow)
+{
+	World w(1, GameMode::Creative);
+	const Vec2 middle{w.Ground().SizeX() / 2, w.Ground().SizeZ() / 2};
+	CommandResult planted{"no"};
+	Vec2 at;
+	for (int i = 0; i < 100 && (!planted.Succeeded() || w.PlantedTrees().size() < 30); i++) {
+		at = middle + Vec2{i % 10 * 200.0 - 1000, i / 10 * 200.0 - 1000};
+		planted = w.Execute(PlantTrees{at, at + Vec2{96, 96}});
+	}
+	auto standing = [&]() { return std::count_if(w.PlantedTrees().begin(), w.PlantedTrees().end(), [&](const auto &p) { return w.IsStanding(p.first); }); };
+	const auto before = standing();
+	for (int i = 0; i < 5 * static_cast<int>(rules::YEAR); i++) w.Tick();
+	std::printf("    %zd trees became %zd in five years\n", static_cast<ssize_t>(before), static_cast<ssize_t>(standing()));
+	CHECK(standing() > before);
+	std::string error;
+	const auto loaded = UnpackWorld(PackWorld(w), error);
+	REQUIRE(loaded != nullptr);
+	CHECK(loaded->Hash() == w.Hash());
+}

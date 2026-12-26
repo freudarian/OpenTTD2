@@ -266,7 +266,8 @@ TEST(traffic, BusesInATown)
 	for (int i = 0; i < 4 * 12 * static_cast<int>(scale::MONTH); i++) w.Tick();
 	for (int i = 0; i < 5 * 12 * static_cast<int>(scale::MONTH); i++) alone.Tick();
 	std::printf("    after five years: %u people with buses, %u without\n", w.Towns().at(town).population, alone.Towns().at(town).population);
-	CHECK(w.Towns().at(town).houses > alone.Towns().at(town).houses);
+	/* Chance decides how many houses fit, so look at the speed. In all of eight towns together, those with buses gain more houses. */
+	CHECK(w.Towns().at(town).growth_rate < alone.Towns().at(town).growth_rate);
 	CheckTraffic(w);
 }
 
@@ -428,4 +429,147 @@ TEST(traffic, FoodForTheMountains)
 		return;
 	}
 	CHECK(false); // No such town.
+}
+
+TEST(traffic, OneWayRoads)
+{
+	World w(1, GameMode::Creative);
+	const Line l = BuildLine(w, FacilityKind::TruckStop);
+	REQUIRE(l.depot != INVALID_ID && l.first != INVALID_ID && l.second != INVALID_ID);
+	const TrainID truck = BuyOn(w, l, VehicleKind::GrainTruck1);
+	for (int i = 0; i < 400; i++) w.Tick();
+	REQUIRE(Get(w, truck).OnRoad());
+	const RoadLane lane = Get(w, truck).lane;
+	const int8_t along = lane.reversed ? -1 : 1;
+	/* Not against the traffic that is there. */
+	CHECK(!w.Execute(SetRoadDirection{lane.road, static_cast<int8_t>(-along)}).Succeeded());
+	REQUIRE(Do(w, SetRoadDirection{lane.road, along}).Succeeded());
+	CHECK(!w.Execute(TurnRoadVehicle{truck}).Succeeded());
+	/* A dead end still lets it out. */
+	uint32_t visits = 0;
+	FacilityID last = INVALID_ID;
+	for (int i = 0; i < 12000; i++) {
+		w.Tick();
+		const FacilityID at = Get(w, truck).at_station;
+		if (at != INVALID_ID && at != last) visits++, last = at;
+	}
+	std::printf("    %u stops on a one-way road without a way back\n", visits);
+	CHECK(visits >= 4);
+	CheckSave(w);
+
+	/* The side of the road can change when all vehicles are gone. */
+	CHECK(!w.Execute(ChangeSetting{SettingID::DriveLeft, 1}).Succeeded());
+	World empty(1, GameMode::Creative);
+	CHECK(Do(empty, ChangeSetting{SettingID::DriveLeft, 1}).Succeeded());
+}
+
+TEST(traffic, TheSmallUfo)
+{
+	World w(1, GameMode::Creative);
+	const Line l = BuildLine(w, FacilityKind::TruckStop);
+	REQUIRE(l.depot != INVALID_ID);
+	const TrainID truck = BuyOn(w, l, VehicleKind::GrainTruck1);
+	for (int i = 0; i < 400; i++) w.Tick();
+	Visitor ufo;
+	ufo.kind = VisitorKind::SmallUfo;
+	ufo.stage = VisitorStage::Attacking;
+	ufo.pos = Get(w, truck).OnRoad() ? w.Roads().Get(Get(w, truck).lane.road)->At(0).pos.Flat() + Vec2{300, 300} : Vec2{300, 300};
+	ufo.height = 200;
+	ufo.target = truck;
+	MechanicsAccess::Visitors(w).emplace(900000, ufo);
+	bool hit = false;
+	for (int i = 0; i < 6000 && !MechanicsAccess::Visitors(w).empty(); i++) {
+		w.Tick();
+		auto it = w.RoadVehicles().find(truck);
+		hit |= it != w.RoadVehicles().end() && it->second.wreck_ticks > 0;
+	}
+	CHECK(hit);
+	CHECK(MechanicsAccess::Visitors(w).empty());
+	CHECK(std::any_of(w.News().begin(), w.News().end(), [](const NewsItem &n) { return n.type == NewsType::UfoHitsVehicle; }));
+	for (int i = 0; i < 4000; i++) w.Tick();
+	CHECK(w.RoadVehicles().empty());
+	CheckSave(w);
+}
+
+TEST(traffic, TrucksForEachClimate)
+{
+	for (Climate climate : {Climate::Temperate, Climate::Arctic, Climate::Tropic}) {
+		MapSettings settings;
+		settings.climate = climate;
+		const World w(1, GameMode::Creative, {4, 4}, settings);
+		/* Each cargo that is there can go by road, and nothing else can. */
+		std::array<bool, CARGO_TYPES> road{};
+		for (size_t i = 0; i < VEHICLE_KINDS; i++) {
+			const VehicleKind kind = static_cast<VehicleKind>(i);
+			if (IsRoadVehicle(kind) && w.CanBuyModel(kind, FIRST_COMPANY)) road[static_cast<size_t>(GetVehicleSpec(kind).cargo)] = true;
+		}
+		for (size_t i = 0; i < CARGO_TYPES; i++) CHECK(road[i] == ((ClimatesWith(static_cast<CargoType>(i)) & ClimateBit(climate)) != 0));
+	}
+	CHECK(IsRoadVehicle(VehicleKind::WaterTruck3) && !IsRoadVehicle(VehicleKind::WaterTanker) && !IsRoadVehicle(VehicleKind::Raven));
+	CHECK(GetVehicleSpec(VehicleKind::GoldTruck1).cargo == CargoType::Gold && GetVehicleSpec(VehicleKind::WaterTruck3).cargo == CargoType::Water);
+}
+
+/** A bus stop beside a railway station is a part of it. */
+TEST(traffic, BusStopAtTheStation)
+{
+	World w(1, GameMode::Creative);
+	const Line l = BuildLine(w, FacilityKind::BusStop);
+	REQUIRE(l.first != INVALID_ID && l.second != INVALID_ID && l.depot != INVALID_ID);
+	/* A railway platform beside the stop joins it. */
+	auto rail_at = [&w](double x) { return ControlPoint{{x, 1518}, w.Ground().HeightAt({x, 1518}) + 0.6}; };
+	TrackDraft track;
+	track.points = {rail_at(1180), rail_at(1400), rail_at(1620)};
+	const SectionID section = Do(w, BuildTrack{track}).id;
+	REQUIRE(w.GetSection(section) != nullptr);
+	const Vec2 stop = w.Facilities().at(l.first).pos;
+	double middle = 0;
+	for (double at = 0; at < w.GetSection(section)->alignment.Length(); at += 2) {
+		if (Distance(w.GetSection(section)->alignment.AtDistance(at).pos.Flat(), stop) < Distance(w.GetSection(section)->alignment.AtDistance(middle).pos.Flat(), stop)) middle = at;
+	}
+	const FacilityID platform = Do(w, BuildFacility{{FacilityKind::Station, section, middle, -1}}).id;
+	REQUIRE(platform != INVALID_ID);
+	CHECK(w.Facilities().at(platform).main == l.first);
+	CHECK(w.Facilities().at(l.first).Has(FacilityKind::Station) && w.Facilities().at(l.first).Catchment() == rules::CATCHMENT);
+	CHECK(w.Facilities().at(l.first).Handles(CargoType::Coal) && !w.Facilities().at(l.first).Fits(CargoType::Coal));
+	/* The part with the bus stop still reaches less far. */
+	const Vec2 beyond = stop - Vec2{0, rules::CATCHMENT - 2};
+	CHECK(!w.Facilities().at(l.first).IsWithin(beyond, w.Facilities().at(l.first).Catchment()));
+	CHECK(Do(w, DemolishFacility{platform}).Succeeded());
+	CHECK(!w.Facilities().at(l.first).Has(FacilityKind::Station));
+
+	const FacilityPlan apart = PlanFacility(w, {FacilityKind::TruckStop, INVALID_ID, w.Facilities().at(l.first).to + 20, 1, w.Facilities().at(l.first).road, INVALID_ID, true});
+	FacilityDraft draft{FacilityKind::TruckStop, INVALID_ID, w.Facilities().at(l.first).to + 20, 1, w.Facilities().at(l.first).road};
+	CHECK(apart.error.empty() && apart.facility.main == INVALID_ID);
+	const FacilityID yard = Do(w, BuildFacility{draft}).id;
+	REQUIRE(yard != INVALID_ID);
+	const Facility &station = w.Facilities().at(l.first);
+	CHECK(w.Facilities().at(yard).main == l.first && w.Facilities().at(yard).name == station.name);
+	CHECK(station.Handles(CargoType::Passengers) && station.Handles(CargoType::Mail) && !station.Fits(CargoType::Mail));
+	CHECK(w.PlatformsOf(l.first).size() == 2);
+
+	/* A bus and a truck go to the same station, each to its own stop. */
+	const TrainID bus = BuyOn(w, l, VehicleKind::RobinBus);
+	const TrainID truck = Do(w, BuyRoadVehicle{l.depot, VehicleKind::MailTruck1}).id;
+	CHECK(w.PlatformsFor(l.first, Get(w, bus)) == std::vector<FacilityID>{l.first});
+	CHECK(w.PlatformsFor(l.first, Get(w, truck)) == std::vector<FacilityID>{yard});
+	Order order;
+	order.station = l.first;
+	CHECK(Do(w, SetOrders{truck, {order}}).Succeeded());
+	order.station = l.second;
+	CHECK(!w.Execute(SetOrders{truck, {order}}).Succeeded());
+	uint32_t visits = 0;
+	for (int i = 0; i < 6000; i++) {
+		w.Tick();
+		visits += Get(w, bus).at_station == l.first;
+	}
+	CHECK(visits > 0);
+	CheckSave(w);
+
+	/* Without its first stop, the station goes on with the other, and the bus skips it. */
+	for (int i = 0; i < 4000 && !w.Execute(DemolishFacility{l.first}).Succeeded(); i++) w.Tick();
+	REQUIRE(w.Facilities().contains(l.first) && !w.Facilities().contains(yard));
+	CHECK(w.Facilities().at(l.first).kind == FacilityKind::TruckStop);
+	CHECK(w.PlatformsFor(l.first, Get(w, bus)).empty());
+	for (int i = 0; i < 3000; i++) w.Tick();
+	CheckSave(w);
 }

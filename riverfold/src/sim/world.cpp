@@ -8,6 +8,7 @@
 /** @file world.cpp Implementation of the world and its commands. */
 
 #include "world.h"
+#include "map_plan.h"
 
 #include <set>
 
@@ -48,13 +49,16 @@ bool GroundView::IsLocked(int x, int z) const
 std::vector<Tree> GroundView::TreesIn(int bx, int bz) const
 {
 	std::vector<Tree> trees = this->land->TreesIn(bx, bz);
-	if (this->felled.empty() || bx < 0 || bz < 0 || bx >= this->land->BlocksX() || bz >= this->land->BlocksZ()) return trees;
+	if ((this->felled.empty() && this->planted.empty()) || bx < 0 || bz < 0 || bx >= this->land->BlocksX() || bz >= this->land->BlocksZ()) return trees;
 	const TreeID first = static_cast<TreeID>(bz * this->land->BlocksX() + bx) * 256;
 	size_t kept = 0;
 	for (uint32_t i = 0; i < trees.size(); i++) {
 		if (!this->felled.contains(first + i)) trees[kept++] = trees[i];
 	}
 	trees.resize(kept);
+	for (auto it = this->planted.lower_bound(first); it != this->planted.end() && it->first < first + 256; ++it) {
+		if (!this->felled.contains(it->first)) trees.push_back(it->second.Now());
+	}
 	return trees;
 }
 
@@ -72,11 +76,34 @@ GroundView World::ViewGround(int bx0, int bz0, int bx1, int bz1) const
 		if (bx1 < 0 || bx0 >= this->land->BlocksX()) continue;
 		auto from = this->felled.lower_bound((row + static_cast<uint32_t>(std::max(bx0, 0))) * 256), to = this->felled.lower_bound((row + static_cast<uint32_t>(std::min(bx1, this->land->BlocksX() - 1)) + 1) * 256);
 		view.felled.insert(from, to);
+		view.planted.insert(this->planted.lower_bound((row + static_cast<uint32_t>(std::max(bx0, 0))) * 256), this->planted.lower_bound((row + static_cast<uint32_t>(std::min(bx1, this->land->BlocksX() - 1)) + 1) * 256));
 	}
+	const double size = Terrain::CHUNK_CELLS * Terrain::SPACING;
+	for (uint32_t i : this->field_index.Find({bx0 * size, bz0 * size}, {(bx1 + 1) * size, (bz1 + 1) * size})) view.fields.push_back(this->fields[i]);
 	return view;
 }
 
+const FarmField *GroundView::FieldAt(Vec2 p) const
+{
+	auto it = std::find_if(this->fields.begin(), this->fields.end(), [p](const FarmField &f) { return IsIn(f, p); });
+	return it == this->fields.end() ? nullptr : &*it;
+}
+
+GroundCover GroundView::CoverAt(Vec2 p) const
+{
+	const GroundCover first = this->land->CoverAt(p);
+	if (first == GroundCover::Water || first == GroundCover::Shore) return first;
+	if (this->FieldAt(p) != nullptr) return GroundCover::Field;
+	return first == GroundCover::Field ? GroundCover::Grass : first;
+}
+
 /* ---- The world. ---- */
+
+Vec2 World::PlaceOfTree(TreeID tree) const
+{
+	auto it = this->planted.find(tree);
+	return it != this->planted.end() ? it->second.tree.pos : this->terrain.GetBlock(tree / 256)->trees[tree % 256].pos;
+}
 
 World::World(uint32_t seed, GameMode mode, MapSize size) : World(seed, mode, std::make_shared<Land>(seed, size)) {}
 World::World(uint32_t seed, GameMode mode, MapSize size, const MapSettings &settings) : World(seed, mode, std::make_shared<Land>(seed, size, settings)) {}
@@ -108,6 +135,7 @@ World::World(uint32_t seed, GameMode mode, std::shared_ptr<const Land> new_land)
 	}
 	this->industry_planner.wanted = static_cast<uint32_t>(this->industries.size()) << 16;
 	this->StartModels();
+	this->StartFields();
 }
 
 void World::ChangeLock(int x, int z, int change)
@@ -415,7 +443,7 @@ void World::Commit(Edit &&edit)
 	if (edit.town == INVALID_ID && !edit.trees.empty() && !this->towns.empty()) {
 		std::map<TownID, std::set<std::pair<int, int>>> squares;
 		for (TreeID tree : edit.trees) {
-			const Vec2 pos = this->terrain.GetBlock(tree / 256)->trees[tree % 256].pos;
+			const Vec2 pos = this->PlaceOfTree(tree);
 			const TownID town = TownNear(*this, pos);
 			if (town != INVALID_ID) squares[town].emplace(static_cast<int>(pos.x / scale::METRES_PER_TILE), static_cast<int>(pos.z / scale::METRES_PER_TILE));
 		}
@@ -471,7 +499,7 @@ bool World::Blocked(const Edit &edit, bool forward) const
 		}
 	}
 	for (const auto &[id, f] : forward ? edit.removed_facilities : edit.added_facilities) {
-		if (f.IsOnRoad() ? std::any_of(this->road_vehicles.begin(), this->road_vehicles.end(), [facility = id](const auto &v) { return v.second.depot == facility || v.second.at_station == facility; }) : this->TrainAt(id) != INVALID_ID) return true;
+		if (f.IsOnRoad() ? std::any_of(this->road_vehicles.begin(), this->road_vehicles.end(), [&facility = f, id = id](const auto &v) { return v.second.depot == id || (facility.TakesCargo() && v.second.at_station == (facility.main == INVALID_ID ? id : facility.main) && v.second.lane.road == facility.road); }) : this->TrainAt(id) != INVALID_ID) return true;
 	}
 	return !this->RoadInUse(forward ? edit.removed_roads : edit.added_roads, forward ? edit.added_roads : edit.removed_roads).empty();
 }
@@ -570,7 +598,7 @@ CommandResult World::Run(const DemolishTrack &command, CompanyID company)
 		if (s.section == command.section) edit.removed_signals.emplace(id, s);
 	}
 	if (this->Blocked(edit, true)) return {"A train is on this track. Move or remove it first."};
-	const Money cost = this->mode == GameMode::Creative ? 0 : this->Inflated(static_cast<Money>(std::llround(section->alignment.Length() * rules::DEMOLITION_PER_METRE)));
+	const Money cost = this->mode == GameMode::Creative ? 0 : this->ConstructionPrice(static_cast<Money>(std::llround(section->alignment.Length() * rules::DEMOLITION_PER_METRE)));
 	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
 	edit.cost = cost;
 	this->Commit(std::move(edit));

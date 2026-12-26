@@ -371,8 +371,9 @@ std::string World::CheckOrder(const Order &order, const Carrier &carrier) const
 	} else {
 		if (!found || !it->second.TakesCargo()) return "Choose one of your own stations.";
 		if (!it->second.IsStation()) return "Choose the station, and not one of its other platforms.";
-		if (it->second.IsOnRoad() != on_road) return on_road ? "Buses and trucks only go to stops along a road." : "Trains only go to railway stations.";
-		if (on_road && !it->second.Handles(carrier.vehicles[0].cargo_type)) return it->second.kind == FacilityKind::BusStop ? "Only buses can use a bus stop." : "Buses need a bus stop.";
+		if (!on_road && !it->second.Has(FacilityKind::Station)) return "Trains only go to railway stations.";
+		if (on_road && !it->second.Has(FacilityKind::BusStop) && !it->second.Has(FacilityKind::TruckStop)) return "Buses and trucks only go to stops along a road.";
+		if (on_road && this->PlatformsFor(order.station, carrier).empty()) return it->second.Has(FacilityKind::BusStop) ? "Only buses can use a bus stop." : "Buses need a bus stop.";
 	}
 	if (order.load != OrderLoad::IfPossible && order.load != OrderLoad::Full && order.load != OrderLoad::FullAny && order.load != OrderLoad::None) return "This order is not possible.";
 	if (order.unload != OrderUnload::IfPossible && order.unload != OrderUnload::Everything && order.unload != OrderUnload::Transfer && order.unload != OrderUnload::None) return "This order is not possible.";
