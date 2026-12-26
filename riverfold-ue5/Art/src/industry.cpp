@@ -143,6 +143,22 @@ public:
 		this->Yardside(p, f, front);
 	}
 
+	/** Worn ground over a part, with patches that lie over each other. They end a bit outside it. */
+	void Ground(const WorksPart &p)
+	{
+		const Frame f = FrameOf(p);
+		const Style style = this->works.style;
+		const V3 earth = style == Style::Quarry ? Rgb(0xCDBE9E) : style == Style::Ore ? Rgb(0x9A6A4C) : style == Style::Mine || style == Style::Power ? Rgb(0x8C7A66) : Rgb(0xA98A62);
+		const double more = p.kind == Part::Yard ? -1 : 1.2, w = p.width / 2 + more, d = p.depth / 2 + more;
+		const int nx = std::max(1, static_cast<int>(std::ceil(w * 2 / 7.2))), ny = std::max(1, static_cast<int>(std::ceil(d * 2 / 7.2)));
+		int count = 0;
+		for (int i = 0; i < nx; i++) for (int k = 0; k < ny; k++) {
+			const double x = nx > 1 ? -w + 4 + (2 * w - 8) * i / (nx - 1) : 0, y = ny > 1 ? -d + 4 + (2 * d - 8) * k / (ny - 1) : 0, turn = this->r.In(0, 2 * Pi), size = this->r.In(.92, 1.10);
+			/* Each a little higher than the last, so that no two lie in one plane. */
+			this->Add(piece::WORN, f.Moved({x, y, .004 + .009 * (count++ % 5)}).Turned(turn), earth, {1, 1, 1}, size);
+		}
+	}
+
 	/** Things that people left along the front of a building. */
 	void Yardside(const WorksPart &p, const Frame &f, bool front)
 	{
@@ -295,7 +311,7 @@ public:
 		for (int i = 0; i < 9; i++) {
 			const double x = (i % 3 - 1) * w * .42 + this->r.Around(1.2), y = -d * .35 + (i / 3) * d * .42 + this->r.Around(.8), turn = this->r.Around(.25);
 			if (i == 4) { this->Add(piece::DERRICK, f.Moved({x, y, 0}), this->c.steel); this->out.moving.push_back({Mover::Way::Swing, {piece::DERRICK_TOP, f.Moved({x, y, 0}), 1, this->c.steel, {1, 1, 1}}, .03, 1.4, .3, 0}); continue; }
-			this->Add(i % 4 == 3 ? piece::CART : piece::STONES, f.Moved({x, y, 0}).Turned(turn), i % 4 == 3 ? V3{1, 1, 1} : this->works.goods);
+			this->Add(piece::STONES, f.Moved({x, y, 0}).Turned(turn), this->works.goods);
 		}
 		const Frame track = f.Moved({w * .21, -d + 7, 0});
 		const int rails = static_cast<int>((p.depth - 9) / 2);
@@ -323,10 +339,10 @@ public:
 				if (k == ny / 2 || this->r.Chance(.12)) continue;
 				this->Add(piece::PLANKS, f.Moved({(i + .5 - nx / 2.0) * p.width / nx, (k + .5 - ny / 2.0) * p.depth / ny, 0}).Turned(turn), {1, 1, 1}, {1, 1, z});
 			}
-			this->Add(piece::CART, f.Moved({p.width * .22, (ny / 2 + .5 - ny / 2.0) * p.depth / ny, 0}).Turned(.1));
+			this->Add(piece::TIMBER_CART, f.Moved({p.width * .22, (ny / 2 + .5 - ny / 2.0) * p.depth / ny, 0}).Turned(.1));
 		} else {
 			this->Add(piece::SAW_BENCH, f.Moved({-p.width * .18, p.depth * .12, 0}).Turned(.3));
-			this->Add(piece::CART, f.Moved({p.width * .24, -p.depth * .16, 0}).Turned(2.8));
+			this->Add(piece::TIMBER_CART, f.Moved({p.width * .24, -p.depth * .16, 0}).Turned(2.8));
 			this->Add(piece::LOG_STACK, f.Moved({p.width * .16, p.depth * .34, 0}), {1, 1, 1}, {.6, .55, .6});
 			for (int i = 0; i < 7; i++) {
 				const double x = this->r.Around(p.width * .46), y = this->r.Around(p.depth * .44), turn = this->r.In(0, 6);
@@ -456,6 +472,7 @@ public:
 		const V3 dark = this->c.wall * .93;
 		for (const WorksPart &p : this->works.parts) {
 			const Style style = this->works.style;
+			if (p.kind == Part::Headframe || p.kind == Part::Heap || p.kind == Part::Crane || p.kind == Part::Pump || p.kind == Part::Tank || (p.kind == Part::Yard && (this->Wood() || style == Style::Quarry))) this->Ground(p);
 			switch (p.kind) {
 				case Part::Hall: this->Hall(p, this->c.hall, this->c.wall, this->c.cover, style != Style::Mill, style == Style::Power || style == Style::Mine || style == Style::Ore); if (style == Style::Sawmill) this->Rollers(p); break;
 				case Part::Barn: this->Hall(p, Walls::Wood, this->c.wall, this->c.cover, false, false); break;
@@ -536,7 +553,7 @@ V3 GoodsOf(Trade trade)
 {
 	switch (trade) {
 		case Trade::CoalMine: case Trade::PowerStation: return Rgb(0x2A2B2E);
-		case Trade::IronMine: case Trade::Steelworks: return Rgb(0x9A4B32);
+		case Trade::IronMine: case Trade::Steelworks: return Rgb(0x8E5742);
 		case Trade::CopperMine: case Trade::Smelter: return Rgb(0x5E9A80);
 		case Trade::Quarry: case Trade::BuildingYard: return Rgb(0xD6C8AC);
 		case Trade::GoldMine: return Rgb(0xC9A45A);

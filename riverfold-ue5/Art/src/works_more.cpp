@@ -374,7 +374,7 @@ void RockFace(Shape &s)
 		const V3 a = top(xs[i], k) + V3{0, 0, zs[i]}, b = top(xs[i], k + 1) + V3{0, 0, zs[i]}, c = top(xs[i + 1], k + 1) + V3{0, 0, zs[i + 1]}, d = top(xs[i + 1], k) + V3{0, 0, zs[i + 1]};
 		s.Quad(a, b, c, d, Vary(Turf, r, .06));
 	}
-	for (int end : {0, N}) for (int i = 0; i < 5; i++) { const V3 a = top(xs[i], end) + V3{0, 0, zs[i]}, b = top(xs[i + 1], end) + V3{0, 0, zs[i + 1]}, d{a.x, a.y, i < 3 ? 4.5 : -1.4}, e{b.x, b.y, i < 3 ? 4.5 : -1.4}; if (end == 0) s.Quad(a, b, e, d, Soil); else s.Quad(d, e, b, a, Soil); }
+	for (int end : {0, N}) for (int i = 0; i < 5; i++) { const V3 a = top(xs[i], end) + V3{0, 0, zs[i]}, b = top(xs[i + 1], end) + V3{0, 0, zs[i + 1]}, d{a.x, a.y, i < 3 ? 4.5 : -1.4}, e{b.x, b.y, i < 3 ? 4.5 : -1.4}; if (end == 0) s.Quad(a, b, e, d, Turf.Times(.9)); else s.Quad(d, e, b, a, Turf.Times(.9)); }
 	for (int i = 0; i < 90; i++) { const double y = r.Around(1.9), x = -2.05 - r.In(0, 2.2), size = r.In(.10, .26), t = r.In(0, 6); Leaf(s, {x, y, 4.93}, {std::cos(t) * .5, std::sin(t) * .5, 1}, {std::cos(t), std::sin(t), 0}, size, .035, Vary(Turf, r, .15)); }
 	/* Broken stones at the foot. */
 	for (int i = 0; i < 14; i++) { const double y = r.Around(1.8), x = r.In(-.1, .7), size = r.In(.08, .26), t = r.In(0, 3); const Placed placed(s, s.at.Moved({x, y, size * .3}).Turned(t).Tipped(t * .1)); s.Box({-size, -size * .8, -size}, {size, size * .7, size * .7}, Vary(Stuff, r, .12), size * .25); }
@@ -394,6 +394,53 @@ void Stones(Shape &s)
 	s.Tube(ring, .018, .018, 6, Iron);
 	s.Bar({1.72, .2, .03}, {1.52, .1, 1.0}, .02, .024, 8, Pine);
 	s.Box({1.64, .02, .02}, {1.80, .38, .14}, Iron, .02);
+}
+
+/** Ground without grass, about 10 m wide, with a ragged edge, wheel tracks and small stones. It lies up to 5 cm high. */
+void Worn(Shape &s)
+{
+	Random r(8650);
+	constexpr int N = 64, ROWS = 9;
+	auto reach = [](double t) { return 4.55 + .30 * std::sin(t * 3 + .7) + .22 * std::sin(t * 7 + 2) + .13 * std::sin(t * 17); };
+	auto high = [&](double x, double y, double q) { return .045 * (1 - q * q) + .008 * std::sin(x * 2.3 + y) * std::sin(y * 1.9) - (std::abs(std::abs(x + .3 * std::sin(y * .5)) - .75) < .16 ? .014 : 0) - (q > .999 ? .06 : 0); };
+	std::vector<std::vector<V3>> p(ROWS + 1);
+	for (int row = 0; row <= ROWS; row++) for (int i = 0; i < N; i++) { const double t = 2 * Pi * i / N, q = static_cast<double>(row) / ROWS, x = q * reach(t) * std::cos(t), y = q * reach(t) * std::sin(t); p[row].push_back({x, y, high(x, y, q)}); }
+	for (int row = 0; row < ROWS; row++) for (int i = 0; i < N; i++) {
+		const int k = (i + 1) % N;
+		const Paint paint = Vary(Made(Surface::Plain, 0xFFFFFF, .95, true).Times(row == ROWS - 1 ? .86 : .92), r, .035);
+		const V3 up{0, 0, 1};
+		s.Tri(p[row][i], p[row + 1][i], p[row + 1][k], up, up, up, paint);
+		if (row > 0) s.Tri(p[row][i], p[row + 1][k], p[row][k], up, up, up, paint);
+	}
+	for (int i = 0; i < 110; i++) { const double t = r.In(0, 2 * Pi), q = std::sqrt(r.Unit()) * .98, size = r.In(.02, .065), x = q * reach(t) * std::cos(t), y = q * reach(t) * std::sin(t); s.Blob({x, y, .03}, {size, size * .8, size * .6}, 6, Vary(Stuff.Times(.8), r, .15)); }
+	for (int i = 0; i < 150; i++) { const double t = r.In(0, 2 * Pi), q = reach(t) * r.In(.93, 1.03), a = r.In(0, 6), size = r.In(.10, .24); Leaf(s, {q * std::cos(t), q * std::sin(t), -.01}, {std::cos(a) * .5, std::sin(a) * .5, 1}, {std::cos(a), std::sin(a), 0}, size, .03, Vary(Turf, r, .15)); }
+}
+
+void TimberCart(Shape &s)
+{
+	/* Two axles with a long pole, and three logs on them. Along x. */
+	Random r(8660);
+	for (double x : {-1.7, 1.5}) {
+		s.Bar({x, -.82, .52}, {x, .82, .52}, .06, .06, 8, DarkOak);
+		s.Box({x - .10, -.72, .56}, {x + .10, .72, .74}, Vary(Oak, r, .1), .015);
+		for (double k : {-1.0, 1.0}) {
+			s.Beam({x, k * .66, .70}, {x, k * .74, 1.42}, {1, 0, 0}, .08, .07, Oak, .01);
+			std::vector<V3> rim;
+			for (int i = 0; i <= 20; i++) rim.push_back({x + .47 * std::cos(Pi * i / 10), k * .86, .52 + .47 * std::sin(Pi * i / 10)});
+			s.Tube(rim, .05, .05, 6, Made(Surface::Wood, 0xA8483A, .7));
+			for (int i = 0; i < 10; i++) s.Bar({x, k * .86, .52}, rim[i * 2], .028, .022, 6, Made(Surface::Wood, 0xA8483A, .7), false);
+			s.Bar({x, k * .78, .52}, {x, k * .97, .52}, .10, .08, 10, DarkOak);
+		}
+	}
+	s.Bar({-1.8, 0, .50}, {1.7, 0, .50}, .06, .06, 8, Oak);
+	for (double k : {-1.0, 1.0}) s.Bar({1.6, k * .35, .50}, {3.7, k * .42, .38}, .045, .035, 8, Pine);
+	{
+		const Placed placed(s, s.at.Turned(Pi / 2));
+		Log(s, {-.31, -2.7, 1.0}, {-.31, 2.4, 1.0}, .27, .25, r);
+		Log(s, {.31, -2.5, 1.0}, {.31, 2.55, 1.0}, .28, .25, r);
+		Log(s, {0, -2.6, 1.47}, {0, 2.5, 1.47}, .26, .23, r);
+	}
+	for (double x : {-1.2, 1.0}) { const V3 chain[] = {{x, -.70, .85}, {x, -.60, 1.30}, {x, -.18, 1.74}, {x, .18, 1.74}, {x, .60, 1.30}, {x, .70, .85}}; s.Tube(chain, .02, .02, 6, Iron); }
 }
 
 } // namespace
@@ -417,7 +464,9 @@ void MakeWorksMore(Shape &s, int i)
 		case piece::LOG: OneLog(s); break;
 		case piece::SAW_BENCH: SawBench(s); break;
 		case piece::ROCK_FACE: RockFace(s); break;
-		default: Stones(s); break;
+		case piece::STONES: Stones(s); break;
+		case piece::WORN: Worn(s); break;
+		default: TimberCart(s); break;
 	}
 }
 

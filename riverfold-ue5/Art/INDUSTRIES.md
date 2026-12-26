@@ -1,12 +1,12 @@
 # Industries
 
-`include/rvart/industry.h` puts industries together from pieces. The first four are done: coal mine, power station, farm with fields, and mill. The other kinds follow after the measurements in Unreal.
+`include/rvart/industry.h` puts industries together from pieces. `IsDone(trade)` tells which kinds are finished: coal, iron and copper mine, power station, farm with fields, mill, quarry, forest, sawmill, lumber works and oil field. The others already work, with the nearest style, but miss some parts.
 
 Halls, barns, sheds and offices are built from bays of 4 m, so one kit fits every size in `SpecOf(Works)`. Bays, roofs and rings of chimneys are stretched a little to fit exactly.
 
 ## In the game
 
-1. Fill `WorksArt` from `rv::WorksSite`: one `WorksPart` for each part, with the same place, turn and size. `Part` has the order of `rv::PartKind`. Use `site.seed`, and the colour of the cargo for `goods`.
+1. Fill `WorksArt` from `rv::WorksSite`: one `WorksPart` for each part, with the same place, turn and size. `Part` has the order of `rv::PartKind`. `Trade` has the order of `rv::Works`: take `style` from `StyleOf(trade)` and `goods` from `GoodsOf(trade)`. Use `site.seed`.
 2. Call `BuildWorks` once, on any thread. It gives three lists:
 
 | List | What to do with it |
@@ -27,6 +27,9 @@ Halls, barns, sheds and offices are built from bays of 4 m, so one kit fits ever
 | Tubs on the narrow track | Along y and back |
 | Sack at the mill | Up and down |
 | Heads and tails of cows, hens | Sway around y |
+| Tops of cranes | Swing around z |
+| Beam of an oil pump, and its wheels | Sway around y, and turn around x, in step |
+| Logs that roll into the sawmill | Slide along y |
 
 ## Fields
 
@@ -37,9 +40,10 @@ A farm has 18 fields of up to 350 patches. Make only those near the camera, and 
 ## Things to know
 
 - The floor of each part must be flat, as `PadsOf` makes it. Walls go 1.8 m into the ground.
-- `Style` chooses walls, roofs and colours. For now: `Mine`, `Power`, `Farm` and `Mill`. Pits, tanks, cranes, pumps, piers and windmills come with the other kinds, and give nothing yet.
-- The land under yards and around buildings looks better with worn earth than with grass. That is up to the material of the land.
-- `rvart_export works.bin -3` to `-6` writes one of the four, busy. `-13` to `-16` writes it asleep.
+- Windmills, towers, ponds and piers come with the other kinds, and give nothing yet.
+- `Worn_Ground` lies on the grass under yards, heaps, cranes and pumps, up to 9 cm high, with a ragged edge. It needs no change to the land.
+- The yard of a quarry is a pit: walls of rock stand up to 5.7 m high along three sides, and grass slopes down behind them, up to 3 m outside the part.
+- `rvart_export works.bin -30` to `-38` writes an industry, busy, and `-60` to `-68` the same asleep. The order is that of `SampleWorks`.
 
 ## Not tried yet
 
