@@ -1,0 +1,868 @@
+// Riverfold: how industries work, change, open and close, and how cargo is handed over and paid.
+#include "rv/economy.h"
+#include "rv/tuning.h"
+
+namespace rv {
+
+/* ---------------------------------------------------------------- Settings and time */
+
+const SettingSpec &SpecOf(Setting setting)
+{
+	static const SettingSpec specs[SETTINGS] = {
+		{"Climate", "Mild, north, south or toy world.", 0, 3, false, {0, 0, 0}},
+		{"First year", "The year in which the game starts.", 1850, 2100, false, {1925, 1925, 1925}},
+		{"Last year", "The final result is shown after this year. You can go on after it. 0: never.", 0, 3000, true, {2050, 2050, 2050}},
+		{"Number of industries", "Per cent of the normal number.", 0, 400, true, {120, 100, 80}},
+		{"Changes of production", "Frozen, smooth, or lively with jumps.", 0, 2, true, {1, 1, 1}},
+		{"New industries by companies", "Not possible, on a place that you choose, mines only by searching, or both.", 0, 3, true, {3, 3, 2}},
+		{"Loan at the start", "In thousands.", 0, 100000, false, {12000, 9000, 8000}},
+		{"Highest loan", "In thousands. It rises with the costs.", 0, 1000000, true, {30000, 20000, 14000}},
+		{"Interest", "In hundredths of a per cent for each year.", 0, 2000, true, {200, 350, 550}},
+		{"Building costs", "Per cent of the normal price.", 10, 500, true, {80, 100, 130}},
+		{"Running costs", "Per cent of the normal costs.", 10, 500, true, {80, 100, 130}},
+		{"Unlimited money", "You can always pay, also without money.", 0, 1, true, {0, 0, 0}},
+		{"Creative", "Everything is free.", 0, 1, true, {0, 0, 0}},
+		{"Inflation", "Costs rise faster than payments.", 0, 1, true, {0, 0, 1}},
+		{"Recessions", "Now and then everybody makes half for some months.", 0, 1, true, {0, 0, 1}},
+		{"Costs of large networks", "Tracks, roads, signals, canals and airports cost money each month.", 0, 1, true, {0, 0, 1}},
+		{"Subsidies", "Extra payment for the first connection between two places.", 0, 1, true, {1, 1, 1}},
+		{"Payment with a subsidy", "Per cent of the normal payment.", 150, 500, true, {400, 300, 200}},
+		{"Years of a subsidy", "How long the winner gets it.", 1, 10, true, {2, 1, 1}},
+		{"Buying healthy companies", "Without this only companies in trouble can be bought.", 0, 1, true, {0, 0, 0}},
+		{"Breakdowns", "None, few or many.", 0, 2, true, {0, 1, 2}},
+		{"Councils", "Friendly, normal or strict.", 0, 2, true, {0, 1, 2}},
+		{"Computer rivals", "The largest number.", 0, 14, true, {0, 2, 4}},
+		{"Disasters", "Rare accidents.", 0, 1, true, {0, 0, 0}},
+		{"Length of a day", "Of the calendar, in twentieths of a second. 0: the calendar stands still. Money and vehicles go on as usual.", 0, 5000, true, {tune::DAY_TICKS, tune::DAY_TICKS, tune::DAY_TICKS}},
+	};
+	return specs[std::min(int(setting), SETTINGS - 1)];
+}
+
+static bool Leap(int32_t y) { return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0; }
+static int32_t DaysBefore(int32_t year) { int32_t y = year - 1; return y * 365 + y / 4 - y / 100 + y / 400; }
+static constexpr int32_t MONTHS[13] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365};
+static int32_t Before(int32_t month, bool leap) { return MONTHS[month] + (leap && month >= 2); }
+
+Date DateOf(int32_t day)
+{
+	Date d;
+	d.year = int32_t(int64_t(day) * 400 / 146097) + 1;
+	while (DaysBefore(d.year) > day) d.year--;
+	while (DaysBefore(d.year + 1) <= day) d.year++;
+	d.day_of_year = day - DaysBefore(d.year);
+	d.month = 1;
+	while (Before(d.month, Leap(d.year)) <= d.day_of_year) d.month++;
+	d.day = d.day_of_year - Before(d.month - 1, Leap(d.year)) + 1;
+	return d;
+}
+
+int32_t DayOf(int32_t year, int32_t month, int32_t day) { return DaysBefore(year) + Before(month - 1, Leap(year)) + day - 1; }
+
+std::string TextOf(const Date &d)
+{
+	static const char *names[] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
+	return std::to_string(d.day) + " " + names[d.month - 1] + " " + std::to_string(d.year);
+}
+
+/* ---------------------------------------------------------------- Start, saving, fingerprint */
+
+Economy::Economy(uint64_t seed, const Settings &chosen, const Area &area) : settings(chosen), area(area)
+{
+	this->random.state = seed;
+	for (int i = 0; i < SETTINGS; i++) this->settings.value[i] = std::clamp(this->settings.value[i], SpecOf(Setting(i)).least, SpecOf(Setting(i)).most);
+	this->first_day = this->clock.day = this->clock.calendar = DayOf(this->settings[Setting::FirstYear], 1, 1);
+}
+
+uint64_t Economy::Digest() const { Hasher h; h(*this); return h.hash; }
+
+static uint64_t Seal(const std::vector<uint8_t> &bytes, size_t count) { Hasher h; for (size_t i = 0; i < count; i++) h.Add(bytes[i]); return h.hash; }
+
+std::vector<uint8_t> Economy::Save() const
+{
+	Saver s;
+	s(*this);
+	s.Number(Seal(s.bytes, s.bytes.size()));
+	return std::move(s.bytes);
+}
+
+bool Economy::Healthy() const
+{
+	for (int i = 0; i < SETTINGS; i++) if (this->settings.value[i] < SpecOf(Setting(i)).least || this->settings.value[i] > SpecOf(Setting(i)).most) return false;
+	if (this->clock.day < 0 || this->clock.calendar < 0 || this->costs_index <= 0 || this->pay_index <= 0) return false;
+	for (auto &[id, i] : this->industries) {
+		if (id == 0 || id >= this->next_industry || i.id != id || i.site->id != id || i.site->kind != i.kind) return false;
+		for (size_t s = 0; s < SlotsOf(i.kind).in.size(); s++) if (i.in[s] < 0 || i.in[s] > MostIn(i.kind, int(s))) return false;
+		for (size_t s = 0; s < SlotsOf(i.kind).out.size(); s++) if (i.out[s] < 0 || i.out[s] > MostOut(i.kind, int(s))) return false;
+	}
+	for (auto &[id, c] : this->companies) if (id == 0 || c.id != id || c.years.empty() || c.years.back().start + c.years.back().Total() != c.cash) return false;
+	return true;
+}
+
+bool Economy::Restore(const std::vector<uint8_t> &bytes)
+{
+	/* The last 8 bytes show damage. The checks after it are for saves that a wrong version has written. */
+	if (bytes.size() < 8) return false;
+	std::vector<uint8_t> inside(bytes.begin(), bytes.end() - 8);
+	uint64_t seal = 0;
+	for (int i = 7; i >= 0; i--) seal = seal << 8 | bytes[inside.size() + i];
+	if (seal != Seal(inside, inside.size())) return false;
+	Economy copy = *this;
+	Loader l(inside);
+	l(copy);
+	if (!l.Good() || !l.AtEnd() || !copy.Healthy()) return false;
+	*this = std::move(copy);
+	this->RebuildSites();
+	return true;
+}
+
+void Economy::RebuildSites()
+{
+	auto list = std::make_shared<std::vector<SitePtr>>();
+	for (auto &[id, i] : this->industries) list->push_back(i.site);
+	this->sites = list;
+}
+
+/* ---------------------------------------------------------------- Words */
+
+static std::string Capital(std::string text) { if (!text.empty() && text[0] >= 'a' && text[0] <= 'z') text[0] = char(text[0] - 32); return text; }
+/** "a, b and c" */
+static std::string Listed(const std::vector<Cargo> &kinds, const char *last)
+{
+	std::string out;
+	for (size_t i = 0; i < kinds.size(); i++) out += (i == 0 ? "" : i + 1 == kinds.size() ? std::string(" ") + last + " " : ", ") + SpecOf(kinds[i]).name;
+	return out;
+}
+
+void Economy::Tell(NewsKind kind, int weight, uint8_t company, Party about, int32_t x, int32_t y, std::string text)
+{
+	this->news.push_back({this->next_news++, this->clock.calendar, kind, uint8_t(weight), company, about, x, y, std::move(text)});
+	if (this->news.size() > 400) this->news.pop_front();
+}
+
+void Economy::TellServed(const Industry &i, NewsKind kind, const std::string &text)
+{
+	for (auto &[company, day] : i.companies) if (this->companies.contains(company)) this->Tell(kind, 1, company, {Party::Type::Industry, i.id}, i.site->x, i.site->y, text);
+}
+
+std::string Economy::NameOf(const Party &p, const Place &place) const
+{
+	if (p.type == Party::Type::Industry) { auto i = this->industries.find(p.id); return i == this->industries.end() ? "an industry that has closed" : i->second.name; }
+	if (p.type == Party::Type::Head) { auto c = this->companies.find(uint8_t(p.id)); return c == this->companies.end() ? "a company that has closed" : "Headquarters of " + c->second.name; }
+	for (const TownSpot &t : place.towns) if (t.id == p.id) return t.name;
+	return "somewhere";
+}
+
+std::string Economy::StatusOf(const Industry &i) const
+{
+	const Slots &slots = SlotsOf(i.kind);
+	const WorksSpec &spec = SpecOf(i.kind);
+	switch (i.state) {
+		case WorkState::Building: return "It is being built, and opens on " + TextOf(DateOf(this->clock.calendar + std::max(0, i.opens - this->clock.day))) + ".";
+		case WorkState::Working: return this->recession > 0 ? "It works at half speed because of the recession." : "It works.";
+		case WorkState::Resting: return "It rests. Its store is full, and no station collects the " + Listed(slots.out, "and") + ".";
+		case WorkState::Full: {
+			std::vector<Cargo> full;
+			for (size_t s = 0; s < slots.out.size(); s++) if (i.blocked >> s & 1) full.push_back(slots.out[s]);
+			return "It stands still, because its store for " + Listed(full, "and") + " is full.";
+		}
+		default: break;
+	}
+	if (i.kind == Works::LumberWorks) return "It stands still, because there are no trees left around it.";
+	/* With one recipe that needs two things, say which one is there. */
+	std::vector<Cargo> has, waits;
+	const std::vector<Cargo> needs = NeedsOf(i.kind, Climate(this->settings[Setting::Climate]));
+	for (size_t s = 0; s < slots.in.size(); s++) if (std::find(needs.begin(), needs.end(), slots.in[s]) != needs.end()) (i.missing >> s & 1 ? waits : has).push_back(slots.in[s]);
+	bool together = spec.recipes[0].in[1].amount > 0;
+	if (together && !has.empty()) return "Has " + Listed(has, "and") + ", waits for " + Listed(waits, "and") + ".";
+	return "Waits for " + Listed(waits, together ? "and" : "or") + ".";
+}
+
+int Economy::LifeOf(const Industry &i) const
+{
+	if (i.state == WorkState::Building) return 0;
+	int64_t some = 0, full = 0;
+	Industry::Month m = i.past.empty() ? i.now : i.past.back();
+	if (SpecOf(i.kind).type == WorksClass::Producer) {
+		if (this->clock.day - i.last_taken > tune::AWAKE_DAYS) return 0;
+		for (int s = 0; s < Industry::OUTS; s++) { some += std::max(m.taken[s], i.now.taken[s]); full += m.could[s]; }
+		return int(std::clamp<int64_t>(full ? some * 100 / full : 20, 20, 100));
+	}
+	if (i.state != WorkState::Working) return 0;
+	for (int s = 0; s < Industry::INS; s++) some += std::max(m.used[s], i.now.used[s]);
+	for (const Recipe &r : SpecOf(i.kind).recipes) { int64_t sum = 0; for (Recipe::Flow f : r.in) sum += int64_t(f.amount) * r.rounds; full = std::max(full, sum); }
+	/* A factory is at full life with a third of its greatest speed, because one good mine gives about a quarter. */
+	return int(std::clamp<int64_t>(full ? some * 300 / full : 0, some > 0 ? 20 : 0, 100));
+}
+
+/* ---------------------------------------------------------------- Opening and closing */
+
+SitePlan Economy::Plan(Works kind, int32_t x, int32_t y, const Place &place) const
+{
+	SitePlan plan = PlanSite(place, *this->sites, this->area, kind, x, y, Hash(x, y, uint32_t(kind) * 77 + 5));
+	plan.cost = this->Cost(plan.cost);
+	const WorksSpec &spec = SpecOf(kind);
+	double round = Vec2{double(spec.half_width), double(spec.half_depth)}.Length();
+	if (plan.ok) for (auto &[id, c] : this->companies) {
+		if (!c.head.built || (Vec2{c.head.x / 1000.0, c.head.y / 1000.0} - plan.site.Middle()).Length() > round + 22) continue;
+		plan.ok = false;
+		plan.problem = "The headquarters of " + c.name + " is in the way.";
+		plan.where = {c.head.x / 1000.0, c.head.y / 1000.0, c.head.z};
+	}
+	return plan;
+}
+
+uint32_t Economy::Open(const SitePlan &plan, Outside &outside, int days)
+{
+	Industry i;
+	i.id = this->next_industry++;
+	i.kind = plan.site.kind;
+	auto site = std::make_shared<WorksSite>(plan.site);
+	site->id = i.id;
+	i.site = site;
+	i.opens = this->clock.day + days;
+	i.state = days > 0 ? WorkState::Building : WorkState::Waiting;
+	i.change_day = this->clock.day;
+	/* Mines differ from the start. */
+	if (SpecOf(i.kind).type == WorksClass::Producer) { int32_t more = int32_t(this->random.Below(601)); i.level = 700 + more; }
+	Place place = outside.Here();
+	const TownSpot *near = nullptr;
+	double best = 1e18;
+	for (const TownSpot &t : place.towns) { double d = (t.centre - site->Middle()).Length(); if (d < best) { best = d; near = &t; } }
+	std::string name = Capital(SpecOf(i.kind).name) + (near ? (best < near->radius ? " in " : " near ") + near->name : "");
+	auto taken = [&](const std::string &n) { for (auto &[id, o] : this->industries) if (o.name == n) return true; return false; };
+	i.name = name;
+	for (int n = 2; taken(i.name); n++) i.name = name + " " + std::to_string(n);
+	if (i.kind == Works::LumberWorks) {
+		/* The woods around it, from a few samples. */
+		double woods = 0;
+		for (int k = 0; k < 48; k++) { Vec2 q = site->Middle() + Vec2{Cos(k * 2.4), Sin(k * 2.4)} * (30 + 6.5 * k); woods += place.Woods(q); }
+		i.trees = i.trees_full = int32_t(woods * 200);
+	}
+	uint32_t id = i.id;
+	this->industries.emplace(id, std::move(i));
+	this->RebuildSites();
+	outside.SiteChanged({Party::Type::Industry, id});
+	return id;
+}
+
+void Economy::Close(uint32_t id, Outside &outside, const std::string &why)
+{
+	Industry i = this->industries.at(id);
+	const Slots &slots = SlotsOf(i.kind);
+	for (size_t s = 0; s < slots.out.size(); s++) this->lost[int(slots.out[s])] += i.out[s];
+	this->Tell(NewsKind::IndustryCloses, 2, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, i.name + " closes. " + why);
+	this->industries.erase(id);
+	Party gone{Party::Type::Industry, id};
+	std::erase_if(this->subsidies, [&](const auto &s) { return s.second.from == gone || s.second.to == gone; });
+	std::erase_if(this->flows, [&](const auto &f) { return f.first.from == gone || f.first.to == gone; });
+	this->RebuildSites();
+	outside.SiteChanged(gone);
+}
+
+int Economy::Target() const
+{
+	if (this->map_sites > 0) return this->map_sites * this->settings[Setting::Industries] / 100;
+	double km = (this->area.x1 - this->area.x0) * (this->area.y1 - this->area.y0) / 1e6;
+	/* Small maps need a few more, or no chain would be complete. */
+	return int((km / tune::LAND_FOR_ONE + 5) * this->settings[Setting::Industries] / 100);
+}
+
+Works Economy::NextKind(const std::vector<bool> &skip)
+{
+	Climate climate = Climate(this->settings[Setting::Climate]);
+	std::array<int, WORKS> have{};
+	for (auto &[id, i] : this->industries) have[int(i.kind)]++;
+	std::array<bool, CARGOS> made{}, taken{};
+	for (int k = 0; k < WORKS; k++) if (have[k]) { for (Cargo c : SlotsOf(Works(k)).out) made[int(c)] = true; for (Cargo c : SlotsOf(Works(k)).in) taken[int(c)] = true; }
+	Works best = Works::COUNT;
+	int64_t most = 0;
+	for (int k = 0; k < WORKS; k++) {
+		if (!LivesIn(Works(k), climate) || skip[k]) continue;
+		const Slots &slots = SlotsOf(Works(k));
+		int64_t score = int64_t(SpecOf(Works(k)).often) * 1000 / (have[k] + 1);
+		/* Chains must be complete: first the ones that somebody waits for, and nothing without supplies. */
+		bool wanted = false, useful = slots.in.empty();
+		for (Cargo c : slots.in) { useful |= made[int(c)] || slots.Out(c) >= 0; wanted |= made[int(c)] && !taken[int(c)] && !TownTakes(c); }
+		for (Cargo c : slots.out) wanted |= taken[int(c)] && !made[int(c)];
+		/* Gold needs a bank, and a bank needs a town with streets. So the bank must come first. */
+		for (Cargo c : slots.out) if (!taken[int(c)] && !TownTakes(c)) {
+			std::vector<Works> takers = TakersOf(c, climate);
+			if (std::all_of(takers.begin(), takers.end(), [&](Works w) { return w != Works(k) && SpecOf(w).siting == Siting::InTown; })) score = 0;
+		}
+		if (!useful) score /= 20;
+		if (wanted) score *= 10;
+		uint32_t chance = this->random.Below(500);
+		score = score * (750 + chance) / 1000;
+		if (score > most) { most = score; best = Works(k); }
+	}
+	return best;
+}
+
+/** The place itself, or one a little beside it. */
+uint32_t Economy::OpenNear(Works kind, Vec2 p, Outside &outside, int days)
+{
+	for (int n = 0; n < 14; n++) {
+		double turn = n * 2.4, far = n * 14;
+		Vec2 q = p + Vec2{Cos(turn), Sin(turn)} * far;
+		SitePlan plan = this->Plan(kind, int32_t(std::lround(q.x)) * 1000, int32_t(std::lround(q.y)) * 1000, outside.Here());
+		if (plan.ok) return this->Open(plan, outside, days);
+	}
+	return 0;
+}
+
+uint32_t Economy::OpenAnywhere(Works kind, Outside &outside, int attempts, int days)
+{
+	Place place = outside.Here();
+	if (SpecOf(kind).siting == Siting::InTown && place.towns.empty()) return 0;
+	const Use use = UseOf(kind);
+	if (place.map && use != Use::COUNT) {
+		/* The map knows good places. */
+		std::vector<Site> others;
+		for (auto &[id, i] : this->industries) others.push_back({UseOf(i.kind), i.site->Middle(), 60});
+		for (int n = 0; n < std::max(2, attempts / 12); n++) {
+			Site found;
+			if (!place.map->FindSite(use, 2000, others, this->random, found)) return 0;
+			if (uint32_t id = this->OpenNear(kind, found.p, outside, days)) return id;
+			others.push_back(found);
+		}
+		return 0;
+	}
+	if (SpecOf(kind).siting == Siting::InTown) attempts *= 4; // Free places between houses are rare.
+	for (int n = 0; n < attempts; n++) {
+		double u = this->random.Below(1000000) / 1e6;
+		double v = this->random.Below(1000000) / 1e6;
+		Vec2 p{Lerp(this->area.x0, this->area.x1, u), Lerp(this->area.y0, this->area.y1, v)};
+		if (SpecOf(kind).siting == Siting::InTown) {
+			const TownSpot &t = place.towns[this->random.Below(uint32_t(place.towns.size()))];
+			p = t.centre + Vec2{Cos(u * 2 * PI), Sin(u * 2 * PI)} * (t.radius * 0.8 * v);
+		}
+		if (SpecOf(kind).siting == Siting::Shore) {
+			/* Go in some direction until there is water, and a little back. */
+			double turn = this->random.Below(1000000) / 1e6 * 2 * PI;
+			Vec2 way{Cos(turn), Sin(turn)};
+			int step = 0;
+			if (place.Wet(p)) continue;
+			while (step < 60) { p = p + way * 40; step++; if (p.x < this->area.x0 || p.y < this->area.y0 || p.x > this->area.x1 || p.y > this->area.y1) step = 60; else if (place.Wet(p)) break; }
+			if (step >= 60) continue;
+			while (place.Wet(p)) p = p - way * 5;
+			p = p - way * (Vec2{double(SpecOf(kind).half_width), double(SpecOf(kind).half_depth)}.Length() + 15);
+		}
+		SitePlan plan = this->Plan(kind, int32_t(std::lround(p.x)) * 1000, int32_t(std::lround(p.y)) * 1000, place);
+		if (plan.ok) return this->Open(plan, outside, days);
+	}
+	return 0;
+}
+
+uint32_t Economy::Begin(Works kind, Vec2 p, Outside &outside) { return this->OpenNear(kind, p, outside, 0); }
+
+void Economy::Populate(Outside &outside)
+{
+	std::vector<bool> skip(WORKS, false);
+	this->map_sites = 0;
+	for (int k = 0; k < WORKS; k++) if (SpecOf(Works(k)).siting == Siting::InTown && LivesIn(Works(k), Climate(this->settings[Setting::Climate])) && this->Target() >= 20) for (int n = 0; n < 2; n++) this->OpenAnywhere(Works(k), outside, 300, 0);
+	if (const MapPlan *map = outside.Here().map) {
+		/* The map has the places, and chooses their number. Here each gets the kind that the chains need most. */
+		this->map_sites = int32_t(map->Sites().size());
+		const int most = this->Target();
+		for (const Site &site : map->Sites()) {
+			if (int(this->industries.size()) >= most) break;
+			std::vector<bool> other(WORKS, false);
+			for (int k = 0; k < WORKS; k++) other[k] = UseOf(Works(k)) != site.use;
+			for (int tries = 0; tries < 2; tries++) {
+				Works kind = this->NextKind(other);
+				if (kind == Works::COUNT || this->OpenNear(kind, site.p, outside, 0)) break;
+				other[int(kind)] = true;
+			}
+		}
+	}
+	int target = this->Target();
+	while (int(this->industries.size()) < target) {
+		Works kind = this->NextKind(skip);
+		if (kind == Works::COUNT) break;
+		if (!this->OpenAnywhere(kind, outside, 300, 0)) skip[int(kind)] = true;
+	}
+	/* On a small map something may still be made that nobody takes. Then there is one more. */
+	const Climate climate = Climate(this->settings[Setting::Climate]);
+	for (int c = 0; c < CARGOS && target > 0; c++) {
+		if (TownTakes(Cargo(c))) continue;
+		bool made = false, taken = false;
+		for (auto &[id, i] : this->industries) { made |= SlotsOf(i.kind).Out(Cargo(c)) >= 0; taken |= SlotsOf(i.kind).In(Cargo(c)) >= 0; }
+		if (!made || taken) continue;
+		std::vector<Works> takers = TakersOf(Cargo(c), climate);
+		/* First the ones that need nothing else. */
+		std::stable_sort(takers.begin(), takers.end(), [](Works a, Works b) { bool one = SpecOf(a).recipes[0].in[1].amount > 0, two = SpecOf(b).recipes[0].in[1].amount > 0; return one != two ? two : SpecOf(a).often > SpecOf(b).often; });
+		for (Works kind : takers) if (this->OpenAnywhere(kind, outside, 300, 0)) break;
+	}
+}
+
+/* ---------------------------------------------------------------- Work */
+
+void Economy::Work(Industry &i, Outside &outside)
+{
+	const WorksSpec &spec = SpecOf(i.kind);
+	const Slots &slots = SlotsOf(i.kind);
+	const Party me{Party::Type::Industry, i.id};
+	if (i.opens > this->clock.day) return;
+	if (i.state == WorkState::Building) {
+		this->Tell(NewsKind::IndustryOpens, 2, 0, me, i.site->x, i.site->y, i.name + " opens.");
+		i.state = WorkState::Waiting;
+		outside.SiteChanged(me);
+	}
+	const bool producer = spec.type == WorksClass::Producer;
+	const int64_t speed = int64_t(producer ? i.level : 1000) * this->Activity() / 1000;
+	constexpr int64_t ONE = 1000ll * tune::MONTH_TICKS;
+	std::array<int32_t, Industry::OUTS> could{}, made{};
+	i.missing = i.blocked = 0;
+	bool works = false;
+	for (int r = 0; r < Industry::RECIPES; r++) {
+		const Recipe &recipe = spec.recipes[r];
+		if (recipe.rounds == 0) continue;
+		i.round[r] += recipe.rounds * speed * tune::WORK_TICKS;
+		int32_t wish = int32_t(i.round[r] / ONE), can = 1 << 20;
+		i.round[r] %= ONE;
+		for (Recipe::Flow f : recipe.in) if (f.amount) {
+			int s = slots.In(f.kind);
+			can = std::min(can, i.in[s] / f.amount);
+			if (i.in[s] < f.amount) i.missing |= uint8_t(1 << s);
+		}
+		for (Recipe::Flow f : recipe.out) if (f.amount) {
+			int s = slots.Out(f.kind);
+			int32_t room = (MostOut(i.kind, s) - i.out[s]) / f.amount;
+			can = std::min(can, room);
+			if (room < 1) i.blocked |= uint8_t(1 << s);
+		}
+		bool real = false; // Trees of the world itself.
+		if (i.kind == Works::LumberWorks) {
+			if (can > 0 && wish > 0) if (int felled = outside.Fell(i.site->Middle(), tune::TREES_AROUND, std::min(can, wish) * tune::TREES_EACH); felled >= 0) { i.trees = felled; real = true; }
+			/* Between two rounds the last number tells whether there are trees. */
+			if (wish > 0) can = std::min(can, i.trees / tune::TREES_EACH); else if (i.trees < tune::TREES_EACH) can = 0;
+		}
+		works |= can > 0;
+		can = std::min(can, wish);
+		for (Recipe::Flow f : recipe.in) if (f.amount) { int s = slots.In(f.kind); i.in[s] -= can * f.amount; i.now.used[s] += can * f.amount; }
+		for (Recipe::Flow f : recipe.out) if (f.amount) {
+			int s = slots.Out(f.kind);
+			i.out[s] += can * f.amount;
+			made[s] += can * f.amount;
+			could[s] += (producer ? wish : can) * f.amount;
+			this->made[int(f.kind)] += can * f.amount;
+		}
+		if (i.kind == Works::LumberWorks && !real) i.trees = std::max(0, i.trees - can * tune::TREES_EACH);
+	}
+	if (works) i.state = WorkState::Working;
+	else if (i.blocked) i.state = producer && this->clock.day - i.last_taken > tune::AWAKE_DAYS ? WorkState::Resting : WorkState::Full;
+	else i.state = WorkState::Waiting;
+
+	/* Stations take their share. The rest stays in the store until there is no more room. */
+	std::vector<Claim> claims;
+	for (size_t s = 0; s < slots.out.size(); s++) {
+		i.now.could[s] += could[s];
+		i.now.made[s] += made[s];
+		if (i.out[s] == 0) continue;
+		claims.clear();
+		outside.Claims(me, slots.out[s], claims);
+		std::erase_if(claims, [](const Claim &c) { return c.rating <= 0; });
+		if (claims.empty()) continue;
+		int32_t best = 0;
+		for (const Claim &c : claims) best = std::max(best, std::min(c.rating, 1000));
+		int64_t flow = producer ? could[s] * 1000ll : made[s] * 1000ll + i.out[s] * 1000ll * tune::WORK_TICKS / (tune::DAY_TICKS * tune::DRAIN_DAYS);
+		i.share[s] += flow * best / 1000 * (1000 + tune::EXTRA_TAKE) / 1000;
+		int32_t take = std::min(int32_t(i.share[s] / 1000), i.out[s]);
+		i.share[s] = std::min<int64_t>(i.share[s] - take * 1000ll, 3000);
+		if (take == 0) continue;
+		i.out[s] -= take;
+		i.now.taken[s] += take;
+		i.last_taken = this->clock.day;
+		std::vector<int32_t> parts = this->Divide(take, claims);
+		for (size_t c = 0; c < claims.size(); c++) {
+			if (parts[c] == 0) continue;
+			i.companies[claims[c].company] = this->clock.day;
+			Packet p;
+			p.kind = slots.out[s]; p.amount = parts[c]; p.from = me; p.station = claims[c].station; p.x = claims[c].x; p.y = claims[c].y;
+			outside.Arrive(claims[c].station, std::move(p));
+		}
+	}
+}
+
+/** Each station gets a part by its rating. Parts smaller than one are given by chance, so nobody is left out for ever. */
+std::vector<int32_t> Economy::Divide(int32_t amount, const std::vector<Claim> &claims)
+{
+	int64_t all = 0;
+	for (const Claim &c : claims) all += c.rating;
+	std::vector<int32_t> out;
+	int32_t left = amount;
+	for (const Claim &c : claims) { out.push_back(int32_t(int64_t(amount) * c.rating / all)); left -= out.back(); }
+	for (; left > 0; left--) {
+		int64_t pick = this->random.Below(uint32_t(all));
+		size_t n = 0;
+		while (pick >= claims[n].rating) pick -= claims[n++].rating;
+		out[n]++;
+	}
+	return out;
+}
+
+void Economy::WorkHead(Company &c, Outside &outside)
+{
+	if (!c.head.built) return;
+	const Party me{Party::Type::Head, c.id};
+	constexpr int64_t ONE = 1000ll * tune::MONTH_TICKS;
+	std::vector<Claim> claims;
+	for (int k = 0; k < 2; k++) {
+		c.head.made[k] += int64_t(tune::HEAD_PEOPLE[c.head.size]) * (k ? 250 : 1000) * tune::WORK_TICKS;
+		Cargo kind = k ? Cargo::Mail : Cargo::People;
+		claims.clear();
+		if (c.head.made[k] < ONE) continue;
+		outside.Claims(me, kind, claims);
+		std::erase_if(claims, [](const Claim &q) { return q.rating <= 0; });
+		int32_t best = 0;
+		for (const Claim &q : claims) best = std::max(best, std::min(q.rating, 1000));
+		/* Without a station they walk. */
+		if (best == 0) { c.head.made[k] %= ONE; continue; }
+		int32_t amount = int32_t(c.head.made[k] * best / 1000 / ONE);
+		if (amount == 0) continue;
+		c.head.made[k] -= amount * ONE * 1000 / best;
+		std::vector<int32_t> parts = this->Divide(amount, claims);
+		for (size_t n = 0; n < claims.size(); n++) {
+			if (parts[n] == 0) continue;
+			Packet p = this->Make(kind, parts[n], me);
+			p.station = claims[n].station; p.x = claims[n].x; p.y = claims[n].y;
+			outside.Arrive(claims[n].station, std::move(p));
+		}
+	}
+}
+
+/* ---------------------------------------------------------------- Handing over */
+
+Packet Economy::Make(Cargo kind, int32_t amount, Party from)
+{
+	Packet p;
+	p.kind = kind; p.amount = std::max(amount, 0); p.from = from;
+	this->made[int(kind)] += p.amount;
+	return p;
+}
+
+void Economy::Leave(Packet &p) const { if (p.left < 0) p.left = this->clock.tick / tune::LEAVE_TICKS * tune::LEAVE_TICKS; }
+
+void Economy::PutInto(Load &vehicle, Load cargo) const { for (Packet &p : cargo.packets) { this->Leave(p); vehicle.Add(std::move(p)); } }
+
+void Economy::Lose(Packet &p) { this->lost[int(p.kind)] += p.amount; p.amount = 0; p.credits.clear(); }
+
+bool Economy::Accepts(const Drop &drop, const Packet &p, std::string *why) const
+{
+	auto say = [&](std::string text) { if (why) *why = std::move(text); return false; };
+	const bool free = p.to.type == Party::Type::None;
+	if (drop.town && TownTakes(p.kind) && (free || p.to == Party{Party::Type::Town, drop.town})) return true;
+	if (p.kind == Cargo::People || p.kind == Cargo::Mail) for (uint8_t h : drop.heads) if (free ? p.from != Party{Party::Type::Head, h} : p.to == Party{Party::Type::Head, h}) return true;
+	std::string full;
+	for (uint32_t id : drop.industries) {
+		auto i = this->industries.find(id);
+		Party party{Party::Type::Industry, id};
+		if (i == this->industries.end() || i->second.state == WorkState::Building || p.from == party || (!free && p.to != party)) continue;
+		int s = SlotsOf(i->second.kind).In(p.kind);
+		if (s < 0) continue;
+		if (i->second.in[s] < MostIn(i->second.kind, s)) return true;
+		full = i->second.name;
+	}
+	if (!full.empty()) return say("The store for " + std::string(SpecOf(p.kind).name) + " is full: " + full + ".");
+	if (!free) return say("This cargo wants to go somewhere else.");
+	return say("Nobody here takes " + std::string(SpecOf(p.kind).name) + ".");
+}
+
+int64_t Economy::Worth(const Packet &p, int32_t x, int32_t y) const
+{
+	return UnitPay(p.kind, Metres(p.x, p.y, x, y), p.left < 0 ? 0 : this->clock.tick - p.left, this->pay_index) * p.amount;
+}
+
+int64_t Economy::Transfer(uint8_t company, int32_t x, int32_t y, Packet &p) const
+{
+	int64_t share = this->Worth(p, x, y) - p.Credited();
+	for (Credit &c : p.credits) if (c.company == company) { c.cents += share; return share; }
+	p.credits.push_back({company, share});
+	return share;
+}
+
+Paid Economy::Deliver(const Drop &drop, Packet &packet)
+{
+	Paid paid;
+	while (packet.amount > 0 && this->Accepts(drop, packet, &paid.why)) {
+		/* The emptiest store first, then houses. */
+		const bool free = packet.to.type == Party::Type::None;
+		Party to;
+		int32_t room = 0;
+		int64_t emptiest = -1;
+		for (uint32_t id : drop.industries) {
+			auto found = this->industries.find(id);
+			Party party{Party::Type::Industry, id};
+			if (found == this->industries.end() || found->second.state == WorkState::Building || packet.from == party || (!free && packet.to != party)) continue;
+			const Industry &i = found->second;
+			int s = SlotsOf(i.kind).In(packet.kind);
+			if (s < 0) continue;
+			int32_t most = MostIn(i.kind, s), left = most - i.in[s];
+			if (left > 0 && left * 1000ll / most > emptiest) { emptiest = left * 1000ll / most; room = left; to = party; }
+		}
+		if (to.type == Party::Type::None) {
+			room = packet.amount;
+			if (packet.to.type != Party::Type::None) to = packet.to;
+			else if (drop.town && TownTakes(packet.kind)) to = {Party::Type::Town, drop.town};
+			else for (uint8_t h : drop.heads) if (packet.from != Party{Party::Type::Head, h}) { to = {Party::Type::Head, h}; break; }
+		}
+		Packet part = Split(packet, room);
+		this->delivered[int(part.kind)] += part.amount;
+		if (to.type == Party::Type::Industry) {
+			Industry &i = this->industries.at(to.id);
+			int s = SlotsOf(i.kind).In(part.kind);
+			i.in[s] += part.amount;
+			i.now.got[s] += part.amount;
+			i.last_got = this->clock.day;
+			i.companies[drop.company] = this->clock.day;
+		}
+
+		const int64_t total = this->Worth(part, drop.x, drop.y);
+		/* Other companies that carried it get their share. If the end of the trip was so slow that not enough is left, all get less. */
+		int64_t others = 0, given = 0;
+		for (const Credit &c : part.credits) if (c.company != drop.company && this->companies.contains(c.company)) others += std::max<int64_t>(c.cents, 0);
+		for (const Credit &c : part.credits) {
+			if (c.company == drop.company || !this->companies.contains(c.company) || c.cents <= 0) continue;
+			int64_t share = others > total ? MulDiv(c.cents, total, others) : c.cents;
+			given += share;
+			this->Post(c.company, Row::Transfers, share, {Reason::Type::Company, drop.company});
+		}
+		this->Post(drop.company, EarnRow(drop.fleet), total - given, drop.vehicle);
+
+		int64_t extra = 0;
+		for (auto &[id, s] : this->subsidies) {
+			if (s.kind != part.kind || s.from != part.from || s.to != to || (s.winner && s.winner != drop.company)) continue;
+			auto c = this->companies.find(drop.company);
+			if (c == this->companies.end()) continue;
+			if (s.winner == 0) {
+				s.winner = drop.company;
+				s.until = this->clock.day + 365 * this->settings[Setting::SubsidyYears];
+				this->Tell(NewsKind::SubsidyWon, 2, 0, to, drop.x, drop.y, c->second.name + " wins the subsidy for " + SpecOf(s.kind).name + ", and gets " + std::to_string(s.factor) + "% of the normal payment until " + TextOf(DateOf(this->clock.calendar + s.until - this->clock.day)) + ".");
+			}
+			extra += MulDiv(total, s.factor - 100, 100);
+			break;
+		}
+		this->Post(drop.company, Row::Subsidies, extra, drop.vehicle);
+		if (auto c = this->companies.find(drop.company); c != this->companies.end()) {
+			c->second.now.delivered += part.amount;
+			c->second.now.kinds |= 1ull << int(part.kind);
+			c->second.delivered_ever += part.amount;
+		}
+		Flowed &flow = this->flows[{part.kind, part.from, to}];
+		flow.last = this->clock.day;
+		flow.now += part.amount;
+		paid.amount += part.amount;
+		paid.total += total + extra;
+		paid.extra += extra;
+		paid.vehicle += total + extra - part.Credited();
+	}
+	return paid;
+}
+
+/* ---------------------------------------------------------------- Each month */
+
+bool Economy::ChangeLevel(Industry &i)
+{
+	const int mode = this->settings[Setting::Production];
+	const bool lively = mode == PRODUCTION_LIVELY;
+	const bool big = this->Chance(lively ? tune::LIVELY_BIG_MONTHS : tune::BIG_MONTHS);
+	const bool small = this->Chance(lively ? tune::LIVELY_MONTHS : tune::SMOOTH_MONTHS);
+	if (!big && !small) return false;
+	const int share = i.Carried(3);
+	const bool up = int(this->random.Below(100)) < tune::UP_LEAST + tune::UP_SERVED * share / 100;
+	int64_t size = big ? tune::BIG_LEAST + this->random.Below(tune::BIG_MORE + 1) : tune::SMOOTH_LEAST + this->random.Below(tune::SMOOTH_MORE + 1);
+	if (lively && !big) size *= 2;
+	int64_t level = i.level * (1000 + (up ? size : -size)) / 1000;
+	if (!up && share >= tune::GOOD_SHARE) level = std::max<int64_t>(level, std::min(i.level, tune::SAFE_LEVEL));
+	level = std::clamp<int64_t>(level, 50, tune::MOST_LEVEL);
+	int per_cent = int(std::abs(level - i.level) * 100 / i.level);
+	if (per_cent == 0) return false;
+	i.level = int32_t(level);
+	i.change_day = this->clock.day;
+
+	std::string why;
+	if (big) switch (SpecOf(i.kind).siting) {
+		case Siting::Hills: why = up ? "A rich new layer was found" : "The best layer is used up"; break;
+		case Siting::Farmland: why = up ? "This was the best harvest for years" : "Insects have eaten a large part of the harvest"; break;
+		case Siting::Woods: why = up ? "A new part of the woods is ready" : "A storm has thrown down many trees"; break;
+		case Siting::Shore: why = up ? "Large shoals have come to the coast" : "The fish have moved to other waters"; break;
+		case Siting::Wells: why = up ? "The wells have reached a new layer" : "The pressure in the wells has fallen"; break;
+		default: why = up ? "A new source was found" : "An accident has destroyed a part of it"; break;
+	} else if (up) why = share >= tune::GOOD_SHARE ? "Most of its cargo is carried away" : "Business is good";
+	else why = share >= tune::GOOD_SHARE ? "Demand is a little lower" : share > 0 ? "Too little of its cargo is carried away" : "Nobody carries its cargo away";
+	i.change = why + ": production " + (up ? "rises" : "falls") + " by " + std::to_string(per_cent) + "%.";
+	NewsKind kind = up ? NewsKind::IndustryGrows : NewsKind::IndustryShrinks;
+	if (big) this->Tell(kind, 2, 0, {Party::Type::Industry, i.id}, i.site->x, i.site->y, i.name + ": " + i.change);
+	else this->TellServed(i, kind, i.name + ": " + i.change);
+	return true;
+}
+
+void Economy::MonthOfIndustries(Outside &outside)
+{
+	const bool frozen = this->settings[Setting::Production] == PRODUCTION_FROZEN;
+	std::array<int, WORKS> have{};
+	for (auto &[id, i] : this->industries) have[int(i.kind)]++;
+	std::vector<uint32_t> closing;
+	for (auto &[id, i] : this->industries) {
+		if (i.state == WorkState::Building) continue;
+		const Party me{Party::Type::Industry, id};
+		i.past.push_back(i.now);
+		if (i.past.size() > Industry::HISTORY) i.past.pop_front();
+		i.now = {};
+		std::erase_if(i.companies, [&](const auto &c) { return this->clock.day - c.second > 365; });
+		if (i.trees > 0 && i.trees < i.trees_full) i.trees += std::max(1, (i.trees_full - i.trees) / (tune::TREES_BACK * 12));
+		if (frozen) continue;
+		if (SpecOf(i.kind).type == WorksClass::Producer) {
+			this->ChangeLevel(i);
+			const bool good = i.Carried(3) >= tune::GOOD_SHARE;
+			if (i.warned >= 0 && (good || i.level > tune::WARN_LEVEL + 100)) i.warned = -1;
+			else if (i.warned >= 0) i.warned++;
+			else if (!good && i.level <= tune::WARN_LEVEL) {
+				i.warned = 0;
+				this->Tell(NewsKind::IndustryWarning, 1, 0, me, i.site->x, i.site->y, i.name + " makes very little now. Without good transport it will close.");
+			}
+			if (i.warned > tune::WARN_MONTHS && i.level <= tune::CLOSE_LEVEL) closing.push_back(id);
+		} else {
+			const Industry::Month &m = i.past.back();
+			bool used = false;
+			for (int32_t n : m.got) used |= n > 0;
+			for (int32_t n : m.taken) used |= n > 0;
+			if (used) { i.unused = 0; i.warned = -1; continue; }
+			if (++i.unused < tune::UNUSED_MONTHS || have[int(i.kind)] < 2) continue;
+			if (i.warned < 0) {
+				i.warned = 0;
+				this->TellServed(i, NewsKind::IndustryWarning, i.name + " has had no supplies for years, and may close.");
+				this->Tell(NewsKind::IndustryWarning, 0, 0, me, i.site->x, i.site->y, i.name + " has had no supplies for years, and may close.");
+			} else if (++i.warned > tune::WARN_MONTHS && this->Chance(tune::UNUSED_CLOSE)) { closing.push_back(id); have[int(i.kind)]--; }
+		}
+	}
+	for (uint32_t id : closing) this->Close(id, outside, SpecOf(this->industries.at(id).kind).type == WorksClass::Producer ? "There is nothing left that is worth the work." : "Nobody has brought supplies for years.");
+	const int short_of = frozen ? 0 : this->Target() - int(this->industries.size());
+	for (int n = 0; n < (short_of > 0 ? 1 + short_of / tune::OPEN_MORE : 0); n++) {
+		if (!this->Chance(tune::OPEN_MONTHS)) continue;
+		/* When there is no place for the best kind, take another one. */
+		std::vector<bool> skip(WORKS, false);
+		uint32_t id = 0;
+		for (int tries = 0; tries < 4 && !id; tries++) {
+			Works kind = this->NextKind(skip);
+			if (kind == Works::COUNT) break;
+			skip[int(kind)] = true;
+			id = this->OpenAnywhere(kind, outside, 60, tune::BUILD_DAYS);
+		}
+		if (id) { const Industry &i = this->industries.at(id); this->Tell(NewsKind::IndustryPlanned, 1, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, i.name + " is being built."); }
+	}
+}
+
+bool Economy::TakesNow(const Party &p, Cargo kind) const
+{
+	if (p.type == Party::Type::Town) return TownTakes(kind);
+	auto i = this->industries.find(p.id);
+	return p.type == Party::Type::Industry && i != this->industries.end() && i->second.state != WorkState::Building && SlotsOf(i->second.kind).In(kind) >= 0;
+}
+
+void Economy::MonthOfSubsidies(Outside &outside)
+{
+	const int32_t day = this->clock.day;
+	for (auto &[flow, f] : this->flows) { f.month = f.now; f.now = 0; }
+	std::erase_if(this->flows, [&](const auto &f) { return day - f.second.last > 730; });
+	Place place = outside.Here();
+	for (auto s = this->subsidies.begin(); s != this->subsidies.end();) {
+		if (s->second.until > day) { ++s; continue; }
+		const Subsidy &old = s->second;
+		this->Tell(NewsKind::SubsidyOver, old.winner ? 1 : 0, old.winner, old.to, 0, 0, std::string(old.winner ? "The subsidy is over: " : "Nobody won the subsidy: ") + SpecOf(old.kind).name + " from " + this->NameOf(old.from, place) + " to " + this->NameOf(old.to, place) + ".");
+		s = this->subsidies.erase(s);
+	}
+	int open = 0;
+	for (auto &[id, s] : this->subsidies) open += s.winner == 0;
+	if (!this->settings[Setting::Subsidies] || open >= tune::OFFERS || !this->Chance(tune::OFFER_MONTHS)) return;
+
+	std::vector<const Industry *> all;
+	for (auto &[id, i] : this->industries) if (i.state != WorkState::Building) all.push_back(&i);
+	for (int attempt = 0; attempt < 60; attempt++) {
+		Subsidy s;
+		Vec2 a, b;
+		const bool people = place.towns.size() > 1 && this->random.Below(4) == 0;
+		if (people) {
+			const TownSpot &from = place.towns[this->random.Below(uint32_t(place.towns.size()))];
+			const TownSpot &to = place.towns[this->random.Below(uint32_t(place.towns.size()))];
+			s.kind = Cargo::People; s.from = {Party::Type::Town, from.id}; s.to = {Party::Type::Town, to.id};
+			a = from.centre; b = to.centre;
+		} else {
+			if (all.empty()) return;
+			const Industry &from = *all[this->random.Below(uint32_t(all.size()))];
+			const Slots &slots = SlotsOf(from.kind);
+			if (slots.out.empty()) continue;
+			s.kind = slots.out[this->random.Below(uint32_t(slots.out.size()))];
+			s.from = {Party::Type::Industry, from.id};
+			a = from.site->Middle();
+			/* A factory only when it has something to give. */
+			if (SpecOf(from.kind).type == WorksClass::Factory && from.unused > 0) continue;
+			uint32_t pick = this->random.Below(uint32_t(all.size() + place.towns.size()));
+			if (pick < all.size()) { s.to = {Party::Type::Industry, all[pick]->id}; b = all[pick]->site->Middle(); }
+			else { const TownSpot &t = place.towns[pick - all.size()]; s.to = {Party::Type::Town, t.id}; b = t.centre; }
+		}
+		double far = (b - a).Length();
+		if (s.from == s.to || far < tune::OFFER_NEAR || far > tune::OFFER_FAR || !this->TakesNow(s.to, s.kind) || this->flows.contains({s.kind, s.from, s.to})) continue;
+		bool twice = false;
+		for (auto &[id, o] : this->subsidies) twice |= o.kind == s.kind && o.from == s.from && o.to == s.to;
+		if (twice) continue;
+		s.id = this->next_subsidy++;
+		s.until = day + tune::OFFER_DAYS;
+		s.factor = this->settings[Setting::SubsidyFactor];
+		this->Tell(NewsKind::SubsidyOffered, 1, 0, s.from, int32_t(a.x * 1000), int32_t(a.y * 1000), std::string("Who brings ") + SpecOf(s.kind).name + " from " + this->NameOf(s.from, place) + " to " + this->NameOf(s.to, place) + "? The first company gets " + std::to_string(s.factor) + "% of the normal payment.");
+		this->subsidies.emplace(s.id, s);
+		return;
+	}
+}
+
+void Economy::MonthOfTimes()
+{
+	if (this->settings[Setting::Inflation]) {
+		const int32_t years = this->MoneyDate().year - DateOf(this->first_day).year;
+		if (years < tune::RISE_YEARS) {
+			this->costs_index += MulDiv(this->costs_index, tune::COSTS_RISE, 1000000);
+			this->pay_index += MulDiv(this->pay_index, tune::PAYMENT_RISE, 1000000);
+		} else if (years == tune::RISE_YEARS && this->MoneyDate().month == 1) this->Tell(NewsKind::PricesStop, 1, 0, {}, 0, 0, "Prices do not rise any more.");
+	}
+	if (this->recession > 0) {
+		if (--this->recession == 0) { this->quiet_months = 0; this->Tell(NewsKind::RecessionEnds, 2, 0, {}, 0, 0, "The recession is over. Towns and industries work as before."); }
+	} else if (++this->quiet_months > 24 && this->settings[Setting::Recessions] && this->Chance(tune::RECESSION_MONTHS)) {
+		this->recession = tune::RECESSION_LEAST + int32_t(this->random.Below(tune::RECESSION_MORE));
+		this->Tell(NewsKind::RecessionStarts, 2, 0, {}, 0, 0, "A recession begins. For some months towns and industries make only half.");
+	}
+}
+
+/* ---------------------------------------------------------------- Steps */
+
+void Economy::Step(Outside &outside)
+{
+	this->clock.tick++;
+	const uint32_t turn = uint32_t(this->clock.tick % tune::WORK_TICKS);
+	for (auto &[id, i] : this->industries) if (id % tune::WORK_TICKS == turn) this->Work(i, outside);
+	for (auto &[id, c] : this->companies) if (id % tune::WORK_TICKS == turn) this->WorkHead(c, outside);
+
+	/* The calendar. */
+	if (int32_t length = this->settings[Setting::DayLength]; length > 0 && ++this->clock.part >= length) {
+		this->clock.part = 0;
+		int32_t before = this->Today().year;
+		this->clock.calendar++;
+		int32_t last = this->settings[Setting::LastYear];
+		if (last > 0 && before == last && this->Today().year > last && !this->finished) {
+			this->finished = true;
+			this->Tell(NewsKind::Final, 2, 0, {}, 0, 0, "This was the last year. Here is the result. You can go on as long as you like.");
+		}
+	}
+	/* The money clock. The end of a month still belongs to that month. */
+	if (this->clock.tick % tune::DAY_TICKS != 0) return;
+	Date today = this->MoneyDate(), next = DateOf(this->clock.day + 1);
+	if (today.month != next.month) {
+		this->MonthOfIndustries(outside);
+		this->MonthOfSubsidies(outside);
+		this->MonthOfCompanies(outside);
+		this->MonthOfTimes();
+		if (today.year != next.year) this->NewYear(outside);
+	}
+	this->clock.day++;
+}
+
+} // namespace rv

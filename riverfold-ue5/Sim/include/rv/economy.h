@@ -1,0 +1,276 @@
+// Riverfold: industries, companies, subsidies, the calendar and the news. A part of the world, see Docs/economy.md.
+// The same rules as for World: it changes only with Do, with Step, and when cargo is handed over.
+#pragma once
+#include "rv/company.h"
+#include "rv/industry.h"
+#include <variant>
+
+namespace rv {
+
+/* ---------------------------------------------------------------- Settings */
+
+/** New ones only at the end. Some belong to other parts of the game, but they are chosen with the difficulty. */
+enum class Setting : uint8_t {
+	Climate, FirstYear, LastYear, Industries, Production, Founding,
+	StartLoan, MostLoan, Interest, BuildingCosts, RunningCosts, Unlimited, Creative,
+	Inflation, Recessions, NetworkCosts, Subsidies, SubsidyFactor, SubsidyYears, BuyHealthy,
+	Breakdowns, Councils, Rivals, Disasters, DayLength,
+	COUNT
+};
+constexpr int SETTINGS = int(Setting::COUNT);
+struct SettingSpec {
+	const char *name, *help;
+	int32_t least, most;
+	bool later;              ///< May be changed while playing.
+	int32_t level[3];        ///< Easy, normal, hard.
+};
+const SettingSpec &SpecOf(Setting setting);
+struct Settings {
+	std::array<int32_t, SETTINGS> value;
+	explicit Settings(int level = 1) { for (int i = 0; i < SETTINGS; i++) this->value[i] = SpecOf(Setting(i)).level[std::clamp(level, 0, 2)]; }
+	int32_t operator[](Setting s) const { return this->value[int(s)]; }
+	int32_t &operator[](Setting s) { return this->value[int(s)]; }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.value); }
+};
+/* Values of some settings. */
+constexpr int PRODUCTION_FROZEN = 0, PRODUCTION_SMOOTH = 1, PRODUCTION_LIVELY = 2;
+constexpr int FOUNDING_OFF = 0, FOUNDING_CHOOSE = 1, FOUNDING_SEARCH = 2, FOUNDING_BOTH = 3; ///< Search: mines and wells only by searching.
+
+/* ---------------------------------------------------------------- Time */
+
+struct Date { int32_t year = 1, month = 1, day = 1; int32_t day_of_year = 0; };
+Date DateOf(int32_t day);                       ///< Days since 1 January of the year 1.
+int32_t DayOf(int32_t year, int32_t month, int32_t day);
+std::string TextOf(const Date &date);           ///< "3 March 1925"
+
+/** The money clock always runs at the same speed. The calendar decides seasons and models, and can run slower or stand still. */
+struct Clock {
+	int64_t tick = 0;
+	int32_t day = 0;         ///< Of the money clock.
+	int32_t calendar = 0;    ///< Day of the calendar.
+	int32_t part = 0;        ///< Ticks of the calendar in this day.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.tick, s.day, s.calendar, s.part); }
+};
+
+/* ---------------------------------------------------------------- News and subsidies */
+
+enum class NewsKind : uint8_t {
+	IndustryPlanned, IndustryOpens, IndustryGrows, IndustryShrinks, IndustryWarning, IndustryCloses,
+	CompanyNew, CompanyWarning, CompanyForSale, CompanyBought, CompanyClosed, GameOver, YearEnds, Final,
+	SubsidyOffered, SubsidyWon, SubsidyOver, RecessionStarts, RecessionEnds, PricesStop,
+	COUNT
+};
+struct News {
+	uint32_t id = 0;
+	int32_t day = 0;         ///< Of the calendar.
+	NewsKind kind = NewsKind::IndustryOpens;
+	uint8_t weight = 1;      ///< 0: only in the list, 1: one line, 2: a page of the newspaper.
+	uint8_t company = 0;     ///< Only for this company. 0: for all.
+	Party about;             ///< Party::Head: a company, for the face of its manager.
+	int32_t x = 0, y = 0;    ///< The place, in millimetres.
+	std::string text;
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.day, s.kind, s.weight, s.company, s.about, s.x, s.y, s.text); }
+};
+
+struct Subsidy {
+	uint32_t id = 0;
+	Cargo kind = Cargo::Coal;
+	Party from, to;
+	int32_t until = 0;       ///< Day of the money clock.
+	uint8_t winner = 0;      ///< 0: still open.
+	int32_t factor = 0;      ///< Payment for the winner, in per cent.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.kind, s.from, s.to, s.until, s.winner, s.factor); }
+};
+
+/** A connection that was used. */
+struct Flow {
+	Cargo kind = Cargo::Coal;
+	Party from, to;
+	auto operator<=>(const Flow &) const = default;
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.from, s.to); }
+};
+struct Flowed {
+	int32_t last = 0;        ///< Day.
+	int32_t now = 0, month = 0; ///< Amount in this month, and in the last one.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.last, s.now, s.month); }
+};
+
+/* ---------------------------------------------------------------- Handing over cargo */
+
+/** A station that wants the products of an industry. */
+struct Claim { uint32_t station = 0; uint8_t company = 0; int32_t rating = 0; int32_t x = 0, y = 0; }; ///< Rating in thousandths. x, y: the sign of the station, in millimetres.
+
+/** The rest of the world, as the economy needs it. */
+class Outside {
+public:
+	virtual ~Outside() = default;
+	virtual Place Here() const = 0;
+	/** Stations that reach this industry or headquarters and have a rating for this cargo. In order of their id. */
+	virtual void Claims(const Party &, Cargo, std::vector<Claim> &) const {}
+	/** Cargo comes to a station. Choose a destination here for people and mail. */
+	virtual void Arrive(uint32_t /*station*/, Packet) {}
+	/** A lumber works fells trees: gives how many there were, at most @p most. -1: the world has no trees of its own yet. */
+	virtual int Fell(Vec2 /*middle*/, double /*radius*/, int /*most*/) { return -1; }
+	virtual Facts FactsOf(uint8_t /*company*/) const { return {}; }
+	/** Everything of one company now belongs to another. */
+	virtual void Merged(uint8_t /*from*/, uint8_t /*to*/) {}
+	/** The company is gone: remove its property. */
+	virtual void Closed(uint8_t /*company*/) {}
+	/** An industry or headquarters appears or disappears: shape the land under it, and show it. */
+	virtual void SiteChanged(const Party &) {}
+};
+
+/** Who brings something, where and with what. */
+struct Drop {
+	uint8_t company = 0;
+	Fleet fleet = Fleet::Trains;
+	Reason vehicle;
+	uint32_t station = 0;
+	int32_t x = 0, y = 0;    ///< The same place as in Claim.
+	std::vector<uint32_t> industries; ///< In reach of the station, in order of id.
+	uint32_t town = 0;       ///< 0 when no houses in reach take this cargo.
+	std::vector<uint8_t> heads; ///< Headquarters in reach.
+};
+struct Paid {
+	int32_t amount = 0;      ///< What was accepted. The rest stays in the packet.
+	int64_t total = 0;       ///< For the whole trip: the floating number.
+	int64_t vehicle = 0;     ///< For this vehicle, after the shares of the ones before it. Can be negative.
+	int64_t extra = 0;       ///< From a subsidy, also part of the total.
+	std::string why;         ///< Why something was not accepted, for the player.
+};
+
+/* ---------------------------------------------------------------- Commands */
+
+struct StartCompany { bool computer = false; };
+struct Borrow { int64_t cents = 0; };                 ///< Whole steps. 0: as much as possible.
+struct Repay { int64_t cents = 0; };                  ///< 0: as much as possible.
+struct NameCompany { std::string name, manager; };    ///< Empty: stays the same.
+struct Paint { uint8_t first = 0, second = 0; Livery kind = Livery::COUNT; bool reset = false; }; ///< Livery::COUNT: the whole company.
+struct SetFace { std::array<uint8_t, FACE_PARTS> face{}; bool random = false; };
+struct PlaceHead { int32_t x = 0, y = 0; int32_t turn = 0; }; ///< Millimetres, thousandths of a degree.
+struct BuyCompany { uint8_t company = 0; };
+struct GiveMoney { uint8_t company = 0; int64_t cents = 0; };
+struct FoundIndustry { Works kind = Works::CoalMine; int32_t x = 0, y = 0; };
+struct SearchIndustry { Works kind = Works::CoalMine; };
+struct ChangeSetting { Setting setting = Setting::Industries; int32_t value = 0; }; ///< In multiplayer the world must check that the host does it.
+using EconomyCommand = std::variant<StartCompany, Borrow, Repay, NameCompany, Paint, SetFace, PlaceHead, BuyCompany, GiveMoney, FoundIndustry, SearchIndustry, ChangeSetting>;
+
+struct Answer {
+	bool ok = false;
+	std::string message;     ///< Why not, or what happened.
+	int64_t cost = 0;
+	uint32_t id = 0;         ///< The new company or industry.
+};
+struct HeadPlan { bool ok = false; std::string problem; int64_t cost = 0; double z = 0; };
+struct Score { uint8_t company; std::string name, manager; int32_t rating; int64_t value; const char *title; };
+
+/* ---------------------------------------------------------------- The economy */
+
+class Economy {
+public:
+	Settings settings;
+	Clock clock;
+	Random random;
+	Area area;
+	std::map<uint32_t, Industry> industries; ///< Closed ones are removed. Ids are never used again.
+	std::map<uint8_t, Company> companies;
+	std::map<uint32_t, Subsidy> subsidies;
+	std::map<Flow, Flowed> flows;
+	std::deque<News> news;
+	std::array<int64_t, CARGOS> made{}, delivered{}, lost{}; ///< Everything that ever was. Checks that nothing appears or disappears.
+	int32_t recession = 0;                   ///< Months that are left.
+	int64_t costs_index = 1000000, pay_index = 1000000; ///< Rise of prices, in millionths.
+
+	Economy(uint64_t seed, const Settings &settings, const Area &area);
+	void Populate(Outside &outside);         ///< Puts industries on a new map. Towns must be there already.
+	uint32_t Begin(Works kind, Vec2 p, Outside &outside); ///< One at a chosen place, or close to it, before Populate. For made maps. 0: no room.
+	Answer Do(uint8_t company, const EconomyCommand &command, Outside &outside);
+	void Step(Outside &outside);
+	uint64_t Digest() const;
+	std::vector<uint8_t> Save() const;
+	bool Restore(const std::vector<uint8_t> &bytes); ///< Changes nothing when the bytes are damaged.
+
+	/* Money. */
+	int64_t Cost(int64_t base, Setting which = Setting::BuildingCosts) const; ///< With difficulty and the rise of costs.
+	std::string CannotPay(uint8_t company, int64_t cents) const; ///< Empty when it can. Otherwise a sentence for the player.
+	void Post(uint8_t company, Row row, int64_t cents, Reason why = {}); ///< Costs are negative.
+	int64_t MostLoan() const;
+	int64_t PriceOf(uint8_t company, const Outside &outside) const; ///< To buy the whole company.
+	void Settle(uint8_t company, const std::string &town); ///< The first thing it builds is here: gives the company its name.
+
+	/* Cargo. */
+	Packet Make(Cargo kind, int32_t amount, Party from); ///< For houses. Industries do it by themselves.
+	void Leave(Packet &packet) const;        ///< Call when a packet is loaded at its first station: now the time runs.
+	void PutInto(Load &vehicle, Load cargo) const; ///< Leave, and put it into a vehicle.
+	bool Accepts(const Drop &drop, const Packet &packet, std::string *why = nullptr) const;
+	Paid Deliver(const Drop &drop, Packet &packet);
+	int64_t Transfer(uint8_t company, int32_t x, int32_t y, Packet &packet) const; ///< Gives the share of this vehicle, which is not paid yet.
+	int64_t Worth(const Packet &packet, int32_t x, int32_t y) const; ///< What the trip has earned if it ended here now.
+	void Lose(Packet &packet);               ///< Went home, spoiled, or disappeared with its vehicle.
+
+	/* To look at. */
+	SitesPtr Sites() const { return this->sites; } ///< Take a copy of the pointer before using it on another thread.
+	SitePlan Plan(Works kind, int32_t x, int32_t y, const Place &place) const;
+	HeadPlan PlanHead(uint8_t company, int32_t x, int32_t y, const Outside &outside) const;
+	std::string StatusOf(const Industry &industry) const; ///< "Has iron ore, waits for coal."
+	int LifeOf(const Industry &industry) const; ///< 0 asleep, to 100 very busy: smoke, wheels, people.
+	std::string NameOf(const Party &party, const Place &place) const;
+	Date Today() const { return DateOf(this->clock.calendar); }
+	std::vector<Score> League(const Outside &outside) const; ///< The best first.
+	bool CanChange(Setting setting, std::string *why = nullptr) const;
+	int32_t Activity() const { return this->recession > 0 ? 500 : 1000; } ///< Thousandths of what houses and industries normally make.
+
+	template <class S, class A> static void Fields(S &s, A &a)
+	{
+		a(s.settings, s.clock, s.random.state, s.area.x0, s.area.y0, s.area.x1, s.area.y1, s.industries, s.companies, s.subsidies, s.flows, s.news);
+		a(s.made, s.delivered, s.lost, s.recession, s.costs_index, s.pay_index, s.next_industry, s.next_subsidy, s.next_news, s.first_day, s.quiet_months, s.map_sites, s.finished);
+	}
+
+private:
+	SitesPtr sites = std::make_shared<const std::vector<SitePtr>>();
+	uint32_t next_industry = 1, next_subsidy = 1, next_news = 1;
+	int32_t first_day = 0;
+	int32_t quiet_months = 0;                ///< Without a recession.
+	int32_t map_sites = 0;                   ///< How many places the map had. 0: no map.
+	bool finished = false;
+
+	Answer Run(uint8_t company, const StartCompany &c, Outside &outside);
+	Answer Run(uint8_t company, const Borrow &c, Outside &outside);
+	Answer Run(uint8_t company, const Repay &c, Outside &outside);
+	Answer Run(uint8_t company, const NameCompany &c, Outside &outside);
+	Answer Run(uint8_t company, const Paint &c, Outside &outside);
+	Answer Run(uint8_t company, const SetFace &c, Outside &outside);
+	Answer Run(uint8_t company, const PlaceHead &c, Outside &outside);
+	Answer Run(uint8_t company, const BuyCompany &c, Outside &outside);
+	Answer Run(uint8_t company, const GiveMoney &c, Outside &outside);
+	Answer Run(uint8_t company, const FoundIndustry &c, Outside &outside);
+	Answer Run(uint8_t company, const SearchIndustry &c, Outside &outside);
+	Answer Run(uint8_t company, const ChangeSetting &c, Outside &outside);
+
+	bool Chance(uint32_t one_in) { return this->random.Below(one_in) == 0; }
+	Date MoneyDate() const { return DateOf(this->clock.day); }
+	void Tell(NewsKind kind, int weight, uint8_t company, Party about, int32_t x, int32_t y, std::string text);
+	void TellServed(const Industry &i, NewsKind kind, const std::string &text);
+	void RebuildSites();
+	int Target() const;
+	Works NextKind(const std::vector<bool> &skip); ///< Works::COUNT when there is none.
+	bool Healthy() const;
+	uint32_t OpenNear(Works kind, Vec2 p, Outside &outside, int days);
+	uint32_t OpenAnywhere(Works kind, Outside &outside, int attempts, int days);
+	uint32_t Open(const SitePlan &plan, Outside &outside, int days);
+	void Close(uint32_t id, Outside &outside, const std::string &why);
+	void Work(Industry &i, Outside &outside);
+	void WorkHead(Company &c, Outside &outside);
+	std::vector<int32_t> Divide(int32_t amount, const std::vector<Claim> &claims);
+	void MonthOfIndustries(Outside &outside);
+	void MonthOfCompanies(Outside &outside);
+	void MonthOfSubsidies(Outside &outside);
+	void MonthOfTimes();
+	void NewYear(Outside &outside);
+	bool ChangeLevel(Industry &i);
+	void EndCompany(uint8_t id, Outside &outside);
+	void NewBook(Company &c, int32_t year) const;
+	bool TakesNow(const Party &party, Cargo kind) const;
+};
+
+} // namespace rv

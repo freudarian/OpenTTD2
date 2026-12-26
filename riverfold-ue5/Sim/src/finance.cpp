@@ -1,0 +1,376 @@
+// Riverfold: commands of companies, loans, trouble, takeovers and the end of a year.
+#include "rv/economy.h"
+#include "rv/tuning.h"
+
+namespace rv {
+
+/* ---------------------------------------------------------------- Money */
+
+int64_t Economy::Cost(int64_t base, Setting which) const
+{
+	if (this->settings[Setting::Creative]) return 0;
+	return MulDiv(MulDiv(base, this->settings[which], 100), this->costs_index, 1000000);
+}
+
+std::string Economy::CannotPay(uint8_t company, int64_t cents) const
+{
+	if (cents <= 0 || this->settings[Setting::Unlimited] || this->settings[Setting::Creative]) return "";
+	auto c = this->companies.find(company);
+	if (c == this->companies.end()) return "This company does not exist.";
+	if (c->second.cash >= cents) return "";
+	return "This costs " + MoneyText(cents) + ", and you have " + MoneyText(c->second.cash) + ".";
+}
+
+void Economy::Post(uint8_t company, Row row, int64_t cents, Reason why)
+{
+	if (auto c = this->companies.find(company); c != this->companies.end()) c->second.Post(row, cents, why);
+}
+
+int64_t Economy::MostLoan() const { return MulDiv(this->settings[Setting::MostLoan] * 100000ll, this->costs_index, 1000000) / tune::LOAN_STEP * tune::LOAN_STEP; }
+
+int64_t Economy::PriceOf(uint8_t company, const Outside &outside) const
+{
+	auto found = this->companies.find(company);
+	if (found == this->companies.end()) return 0;
+	const Company &c = found->second;
+	int64_t value = ValueOf(c, outside.FactsOf(company));
+	if (c.for_sale) return value;
+	int64_t profit = 0;
+	for (size_t i = c.quarters.size() - std::min<size_t>(c.quarters.size(), 4); i < c.quarters.size(); i++) profit += c.quarters[i].income + c.quarters[i].costs;
+	return MulDiv(value, tune::HEALTHY_PRICE, 100) + std::max<int64_t>(profit, 0) * tune::HEALTHY_YEARS;
+}
+
+void Economy::NewBook(Company &c, int32_t year) const
+{
+	Year y;
+	y.year = year;
+	y.start = c.cash;
+	c.years.push_back(std::move(y));
+	if (c.years.size() > 3) c.years[c.years.size() - 4].detail.clear();
+	if (c.years.size() > 200) c.years.pop_front();
+}
+
+void Economy::Settle(uint8_t company, const std::string &town)
+{
+	auto found = this->companies.find(company);
+	if (found == this->companies.end() || found->second.named || town.empty()) return;
+	for (const char *word : {" Transport", " Lines", " Carriers", " Railway", " Haulage", " Express"}) {
+		std::string name = town + word;
+		bool taken = false;
+		for (auto &[id, c] : this->companies) taken |= c.name == name;
+		if (taken) continue;
+		found->second.name = name;
+		found->second.named = true;
+		return;
+	}
+	found->second.named = true;
+}
+
+/* ---------------------------------------------------------------- Commands */
+
+Answer Economy::Do(uint8_t company, const EconomyCommand &command, Outside &outside)
+{
+	if (!std::holds_alternative<StartCompany>(command) && !std::holds_alternative<ChangeSetting>(command) && !this->companies.contains(company)) return {false, "This company does not exist."};
+	return std::visit([&](const auto &c) { return this->Run(company, c, outside); }, command);
+}
+
+Answer Economy::Run(uint8_t, const StartCompany &c, Outside &)
+{
+	int id = this->companies.empty() ? 1 : this->companies.rbegin()->first + 1;
+	if (id > 250) for (id = 1; id <= 250 && this->companies.contains(uint8_t(id)); id++) {}
+	/* Each company has a colour of its own. */
+	if (id > 250 || this->companies.size() >= COLOURS - 1) return {false, "There are as many companies as possible."};
+	static const char *first[] = {"Ada", "Bram", "Cleo", "Dirk", "Edda", "Finn", "Greta", "Hugo", "Iris", "Joost", "Kaya", "Lars", "Mila", "Nils", "Olga", "Piet"};
+	static const char *last[] = {"Appelman", "Brook", "Castell", "Duin", "Ember", "Fairway", "Grove", "Hazel", "Iversen", "Kestrel", "Lindqvist", "Marsh", "Northam", "Overbeek", "Plume", "Wheelwright"};
+	Company made;
+	made.id = uint8_t(id);
+	made.name = "Company " + std::to_string(id);
+	uint32_t a = this->random.Below(16);
+	uint32_t b = this->random.Below(16);
+	made.manager = std::string(first[a]) + " " + last[b];
+	uint32_t colour = this->random.Below(COLOURS);
+	auto taken = [&] { for (auto &[other, o] : this->companies) if (o.colours[0] == colour) return true; return false; };
+	while (taken()) colour = (colour + 5) % COLOURS;
+	made.colours = {uint8_t(colour), uint8_t(colour)};
+	for (uint8_t &part : made.face) part = uint8_t(this->random.Below(256));
+	made.founded = this->clock.day;
+	made.computer = c.computer;
+	this->NewBook(made, this->MoneyDate().year);
+	made.loan = std::min(MulDiv(this->settings[Setting::StartLoan] * 100000ll, this->costs_index, 1000000) / tune::LOAN_STEP * tune::LOAN_STEP, this->MostLoan());
+	made.Post(Row::Loan, made.loan);
+	this->Tell(NewsKind::CompanyNew, 1, 0, {Party::Type::Head, uint32_t(id)}, 0, 0, made.manager + " starts a company.");
+	this->companies.emplace(uint8_t(id), std::move(made));
+	return {true, "", 0, uint32_t(id)};
+}
+
+Answer Economy::Run(uint8_t company, const Borrow &c, Outside &)
+{
+	Company &me = this->companies.at(company);
+	int64_t room = (this->MostLoan() - me.loan) / tune::LOAN_STEP * tune::LOAN_STEP;
+	if (room <= 0) return {false, "The loan is already as high as possible: " + MoneyText(me.loan) + "."};
+	int64_t amount = c.cents == 0 ? room : std::min(c.cents, room);
+	if (amount < 0 || amount % tune::LOAN_STEP) return {false, "Borrow in steps of " + MoneyText(tune::LOAN_STEP) + "."};
+	me.loan += amount;
+	me.Post(Row::Loan, amount);
+	return {true, "", 0, 0};
+}
+
+Answer Economy::Run(uint8_t company, const Repay &c, Outside &)
+{
+	Company &me = this->companies.at(company);
+	if (me.loan == 0) return {false, "There is no loan."};
+	int64_t most = std::min(me.cash >= me.loan ? me.loan : me.cash / tune::LOAN_STEP * tune::LOAN_STEP, me.loan);
+	if (most <= 0) return {false, "Paying back starts at " + MoneyText(std::min(me.loan, tune::LOAN_STEP)) + ", and you have " + MoneyText(me.cash) + "."};
+	int64_t amount = c.cents == 0 ? most : c.cents;
+	if (amount < 0 || (amount % tune::LOAN_STEP && amount != me.loan)) return {false, "Pay back in steps of " + MoneyText(tune::LOAN_STEP) + "."};
+	amount = std::min(amount, most);
+	me.loan -= amount;
+	me.Post(Row::Loan, -amount);
+	return {true, "", 0, 0};
+}
+
+Answer Economy::Run(uint8_t company, const NameCompany &c, Outside &)
+{
+	Company &me = this->companies.at(company);
+	for (const std::string *text : {&c.name, &c.manager}) {
+		if (text->size() > 48) return {false, "This name is too long."};
+		for (char q : *text) if (uint8_t(q) < 32) return {false, "This name has a sign that cannot be used."};
+		if (!text->empty() && text->find_first_not_of(' ') == std::string::npos) return {false, "A name needs at least one letter."};
+	}
+	for (auto &[id, o] : this->companies) if (id != company && !c.name.empty() && o.name == c.name) return {false, "Another company has this name."};
+	if (!c.name.empty()) { me.name = c.name; me.named = true; }
+	if (!c.manager.empty()) me.manager = c.manager;
+	return {true, "", 0, 0};
+}
+
+Answer Economy::Run(uint8_t company, const Paint &c, Outside &)
+{
+	Company &me = this->companies.at(company);
+	if (c.first >= COLOURS || c.second >= COLOURS || c.kind > Livery::COUNT) return {false, "This colour does not exist."};
+	if (c.kind != Livery::COUNT) { if (c.reset) me.liveries.erase(c.kind); else me.liveries[c.kind] = {c.first, c.second}; return {true, "", 0, 0}; }
+	for (auto &[id, o] : this->companies) if (id != company && o.colours[0] == c.first) return {false, o.name + " already has this colour. Choose another first colour."};
+	me.colours = {c.first, c.second};
+	return {true, "", 0, 0};
+}
+
+Answer Economy::Run(uint8_t company, const SetFace &c, Outside &)
+{
+	Company &me = this->companies.at(company);
+	if (c.random) for (uint8_t &part : me.face) part = uint8_t(this->random.Below(256)); else me.face = c.face;
+	return {true, "", 0, 0};
+}
+
+HeadPlan Economy::PlanHead(uint8_t company, int32_t x, int32_t y, const Outside &outside) const
+{
+	HeadPlan plan;
+	auto found = this->companies.find(company);
+	if (found == this->companies.end()) return plan.problem = "This company does not exist.", plan;
+	const Company &me = found->second;
+	Place place = outside.Here();
+	plan.cost = this->Cost(tune::HEAD_COST);
+	if (me.head.built && plan.cost > 0) plan.cost = std::max(plan.cost, ValueOf(me, outside.FactsOf(company)) * tune::HEAD_MOVE / 100);
+	Vec2 p{x / 1000.0, y / 1000.0};
+	constexpr double ROUND = Headquarters::HALF * 1.42;
+	if (p.x < this->area.x0 + 30 || p.y < this->area.y0 + 30 || p.x > this->area.x1 - 30 || p.y > this->area.y1 - 30) return plan.problem = "This is too close to the edge of the map.", plan;
+	double low = 1e9, high = -1e9, sum = 0;
+	for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { double h = place.Height({p.x + i * Headquarters::HALF, p.y + j * Headquarters::HALF}); low = std::min(low, h); high = std::max(high, h); sum += h; }
+	plan.z = sum / 9;
+	if (low < 1.2 || place.Wet(p)) return plan.problem = "The headquarters needs dry ground.", plan;
+	if (high - low > 4) return plan.problem = "The land is too steep for the headquarters.", plan;
+	for (const House &h : place.houses) if ((h.p.XY() - p).Length() < ROUND + 9) return plan.problem = "A house is in the way.", plan;
+	for (uint32_t id : place.net.Near(p.x - 40, p.y - 40, p.x + 40, p.y + 40)) for (Vec2 q : place.net.GetEdge(id)->line) if ((q - p).Length() < ROUND + 7.5) return plan.problem = place.net.GetEdge(id)->kind == Kind::Road ? "A road is in the way." : "A track is in the way.", plan;
+	for (const SitePtr &s : *this->sites) if (s->Distance(p) < ROUND + 3) return plan.problem = "An industry is in the way.", plan;
+	for (auto &[id, c] : this->companies) if (id != company && c.head.built && (Vec2{c.head.x / 1000.0, c.head.y / 1000.0} - p).Length() < 2 * ROUND + 3) return plan.problem = "The headquarters of " + c.name + " is in the way.", plan;
+	plan.ok = true;
+	return plan;
+}
+
+Answer Economy::Run(uint8_t company, const PlaceHead &c, Outside &outside)
+{
+	HeadPlan plan = this->PlanHead(company, c.x, c.y, outside);
+	if (!plan.ok) return {false, plan.problem};
+	if (std::string no = this->CannotPay(company, plan.cost); !no.empty()) return {false, no};
+	Company &me = this->companies.at(company);
+	me.Post(Row::Headquarters, -plan.cost);
+	me.head.built = true;
+	me.head.x = c.x; me.head.y = c.y; me.head.z = plan.z;
+	me.head.turn = (c.turn % 360000) / 180000.0 * PI;
+	outside.SiteChanged({Party::Type::Head, company});
+	return {true, "", plan.cost, 0};
+}
+
+Answer Economy::Run(uint8_t company, const BuyCompany &c, Outside &outside)
+{
+	if (c.company == company) return {false, "This is your own company."};
+	auto found = this->companies.find(c.company);
+	if (found == this->companies.end()) return {false, "This company does not exist."};
+	if (!found->second.for_sale && !this->settings[Setting::BuyHealthy]) return {false, found->second.name + " is not for sale."};
+	/* The buyer must also be able to pay the debts. */
+	int64_t price = this->PriceOf(c.company, outside), all = price + std::max<int64_t>(-found->second.cash, 0);
+	if (std::string no = this->CannotPay(company, all); !no.empty()) return {false, no};
+	Company old = found->second;
+	Company &me = this->companies.at(company);
+	me.Post(Row::Takeovers, -price, {Reason::Type::Company, c.company});
+	me.Post(Row::Takeovers, old.cash, {Reason::Type::Company, c.company});
+	me.loan += old.loan;
+	this->Tell(NewsKind::CompanyBought, 2, 0, {Party::Type::Head, company}, 0, 0, me.name + " buys " + old.name + " for " + MoneyText(price) + ".");
+	outside.Merged(c.company, company);
+	this->companies.erase(c.company);
+	for (auto &[id, s] : this->subsidies) if (s.winner == c.company) s.winner = company;
+	for (auto &[id, i] : this->industries) if (auto q = i.companies.find(c.company); q != i.companies.end()) { int32_t day = q->second; i.companies.erase(q); i.companies[company] = std::max(i.companies[company], day); }
+	if (old.head.built) outside.SiteChanged({Party::Type::Head, c.company});
+	return {true, "", price, 0};
+}
+
+Answer Economy::Run(uint8_t company, const GiveMoney &c, Outside &)
+{
+	Company &me = this->companies.at(company);
+	auto other = this->companies.find(c.company);
+	if (c.company == company || other == this->companies.end()) return {false, "Choose another company."};
+	/* Borrowed money stays, or a company could be started only to give its loan away. */
+	int64_t own = me.cash - me.loan;
+	if (c.cents <= 0) return {false, "Choose an amount."};
+	if (c.cents > own) return {false, own > 0 ? "You can give at most " + MoneyText(own) + ", because the rest is borrowed." : "You have no money of your own to give."};
+	me.Post(Row::Gifts, -c.cents, {Reason::Type::Company, c.company});
+	other->second.Post(Row::Gifts, c.cents, {Reason::Type::Company, company});
+	return {true, "", c.cents, 0};
+}
+
+static bool Hidden(Works kind) { const WorksSpec &s = SpecOf(kind); return s.type == WorksClass::Producer && (s.siting == Siting::Hills || s.siting == Siting::Wells); }
+
+Answer Economy::Run(uint8_t company, const FoundIndustry &c, Outside &outside)
+{
+	const int way = this->settings[Setting::Founding];
+	if (c.kind >= Works::COUNT || !LivesIn(c.kind, Climate(this->settings[Setting::Climate]))) return {false, "This industry does not exist in this climate."};
+	if (way == FOUNDING_OFF) return {false, "Companies cannot build industries in this game."};
+	if (way == FOUNDING_SEARCH && Hidden(c.kind)) return {false, "Mines and wells can only be found with a search."};
+	SitePlan plan = this->Plan(c.kind, c.x, c.y, outside.Here());
+	if (!plan.ok) return {false, plan.problem};
+	if (std::string no = this->CannotPay(company, plan.cost); !no.empty()) return {false, no};
+	uint32_t id = this->Open(plan, outside, tune::BUILD_DAYS);
+	Industry &i = this->industries.at(id);
+	i.founder = company;
+	this->Post(company, Row::Industries, -plan.cost, {Reason::Type::Industry, id});
+	this->Tell(NewsKind::IndustryPlanned, 1, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, this->companies.at(company).name + " pays for a new industry: " + i.name + ".");
+	return {true, "", plan.cost, id};
+}
+
+Answer Economy::Run(uint8_t company, const SearchIndustry &c, Outside &outside)
+{
+	const int way = this->settings[Setting::Founding];
+	if (c.kind >= Works::COUNT || !LivesIn(c.kind, Climate(this->settings[Setting::Climate]))) return {false, "This industry does not exist in this climate."};
+	if (way != FOUNDING_SEARCH && way != FOUNDING_BOTH) return {false, "Searching is not possible in this game."};
+	if (!Hidden(c.kind)) return {false, "Only mines and wells can be found with a search."};
+	int64_t cost = this->Cost(tune::FOUND_SEARCH);
+	if (std::string no = this->CannotPay(company, cost); !no.empty()) return {false, no};
+	uint32_t id = 0;
+	if (int(this->random.Below(100)) < tune::SEARCH_CHANCE) id = this->OpenAnywhere(c.kind, outside, 300, tune::BUILD_DAYS);
+	this->Post(company, Row::Industries, -cost, {Reason::Type::Industry, id});
+	if (!id) return {true, "The search has found nothing.", cost, 0};
+	Industry &i = this->industries.at(id);
+	i.founder = company;
+	this->Tell(NewsKind::IndustryPlanned, 2, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, this->companies.at(company).name + " has searched with success: " + i.name + " is being built.");
+	return {true, "The search was successful: " + i.name + ".", cost, id};
+}
+
+bool Economy::CanChange(Setting setting, std::string *why) const
+{
+	if (SpecOf(setting).later) return true;
+	if (why) *why = std::string(SpecOf(setting).name) + " can only be chosen before the game starts, because the world was made with it.";
+	return false;
+}
+
+Answer Economy::Run(uint8_t, const ChangeSetting &c, Outside &)
+{
+	std::string why;
+	if (c.setting >= Setting::COUNT) return {false, "This setting does not exist."};
+	if (!this->CanChange(c.setting, &why)) return {false, why};
+	const SettingSpec &spec = SpecOf(c.setting);
+	if (c.value < spec.least || c.value > spec.most) return {false, std::string(spec.name) + ": choose a number from " + std::to_string(spec.least) + " to " + std::to_string(spec.most) + "."};
+	this->settings[c.setting] = c.value;
+	return {true, "", 0, 0};
+}
+
+/* ---------------------------------------------------------------- Each month and year */
+
+void Economy::EndCompany(uint8_t id, Outside &outside)
+{
+	const Company old = this->companies.at(id);
+	outside.Closed(id);
+	this->companies.erase(id);
+	for (auto &[n, i] : this->industries) i.companies.erase(id);
+	std::erase_if(this->subsidies, [&](const auto &s) { return s.second.winner == id; });
+	if (old.head.built) outside.SiteChanged({Party::Type::Head, id});
+	this->Tell(NewsKind::CompanyClosed, 2, 0, {Party::Type::Head, id}, 0, 0, old.name + " is bankrupt. Its property disappears.");
+	bool people = false;
+	for (auto &[n, c] : this->companies) people |= !c.computer;
+	if (!people && !old.computer) this->Tell(NewsKind::GameOver, 2, 0, {Party::Type::Head, id}, 0, 0, old.manager + " built something out of nothing, and that remains worth remembering. Load an earlier game, or go on in Creative.");
+}
+
+void Economy::MonthOfCompanies(Outside &outside)
+{
+	const bool rich = this->settings[Setting::Unlimited] || this->settings[Setting::Creative];
+	const int64_t interest = this->settings[Setting::Interest];
+	const bool quarter = this->MoneyDate().month % 3 == 0;
+	std::vector<uint8_t> closing;
+	for (auto &[id, c] : this->companies) {
+		Facts facts = outside.FactsOf(id);
+		if (!rich) {
+			c.Post(Row::Interest, -MulDiv(c.loan, interest, 120000));
+			if (c.cash < 0) c.Post(Row::Interest, MulDiv(c.cash, interest + tune::DEBT_EXTRA, 120000));
+		}
+		c.Post(Row::Stations, -this->Cost(facts.stations * tune::STATION_MONTH, Setting::RunningCosts));
+		if (this->settings[Setting::NetworkCosts]) c.Post(Row::Network, -this->Cost(NetworkCost(facts), Setting::RunningCosts));
+
+		if (quarter) {
+			c.now.value = ValueOf(c, facts);
+			c.quarters.push_back(c.now);
+			if (c.quarters.size() > 800) c.quarters.pop_front();
+			c.now = {};
+			int32_t rating = c.quarters.back().rating = RatingOf(c, facts, this->costs_index).total;
+			/* The headquarters grows with the company, and shrinks only when things go clearly worse. */
+			uint8_t size = c.head.size;
+			while (size < 4 && rating >= tune::HEAD_RATING[size]) size++;
+			while (size > 0 && rating < tune::HEAD_RATING[size - 1] - 80) size--;
+			if (size != c.head.size) { c.head.size = size; if (c.head.built) outside.SiteChanged({Party::Type::Head, id}); }
+		}
+
+		if (c.cash >= 0 || rich) { c.debt_months = 0; c.for_sale = false; continue; }
+		c.debt_months++;
+		const Party me{Party::Type::Head, id};
+		std::string help = c.loan < this->MostLoan() ? "Borrow more" : "";
+		if (facts.losing > 0) help += std::string(help.empty() ? "Stop" : ", stop") + " the " + std::to_string(facts.losing) + " vehicles that lose money";
+		if (facts.vehicles > 0) help += std::string(help.empty() ? "Sell" : ", or sell") + " what you do not need";
+		if (help.empty()) help = "Find somebody who gives you money";
+		if (c.debt_months == tune::WARN_DEBT[0]) this->Tell(NewsKind::CompanyWarning, 1, id, me, 0, 0, c.name + " has debts of " + MoneyText(-c.cash) + ". " + help + ".");
+		else if (c.debt_months == tune::WARN_DEBT[1]) this->Tell(NewsKind::CompanyWarning, 2, 0, me, 0, 0, c.name + " has been in debt for half a year. " + help + ".");
+		else if (c.debt_months == tune::WARN_DEBT[2]) this->Tell(NewsKind::CompanyWarning, 2, 0, me, 0, 0, "Last warning: in three months " + c.name + " will be for sale. " + help + ".");
+		else if (c.debt_months == tune::SALE_DEBT) { c.for_sale = true; this->Tell(NewsKind::CompanyForSale, 2, 0, me, 0, 0, c.name + " is for sale. If nobody buys it within three months, it closes."); }
+		else if (c.debt_months >= tune::CLOSE_DEBT) closing.push_back(id);
+	}
+	for (uint8_t id : closing) this->EndCompany(id, outside);
+}
+
+void Economy::NewYear(Outside &)
+{
+	const int32_t year = this->MoneyDate().year;
+	for (auto &[id, c] : this->companies) {
+		int64_t profit = c.years.back().Profit();
+		this->Tell(NewsKind::YearEnds, 1, id, {Party::Type::Head, id}, 0, 0, std::to_string(year) + " ends with a " + (profit >= 0 ? "profit of " + MoneyText(profit) : "loss of " + MoneyText(-profit)) + ".");
+		this->NewBook(c, year + 1);
+	}
+}
+
+std::vector<Score> Economy::League(const Outside &outside) const
+{
+	std::vector<Score> out;
+	for (auto &[id, c] : this->companies) {
+		Facts facts = outside.FactsOf(id);
+		int32_t rating = RatingOf(c, facts, this->costs_index).total;
+		out.push_back({id, c.name, c.manager, rating, ValueOf(c, facts), TitleOf(rating)});
+	}
+	std::sort(out.begin(), out.end(), [](const Score &a, const Score &b) { return a.rating != b.rating ? a.rating > b.rating : a.value != b.value ? a.value > b.value : a.company < b.company; });
+	return out;
+}
+
+} // namespace rv
