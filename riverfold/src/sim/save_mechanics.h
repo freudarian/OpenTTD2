@@ -31,6 +31,8 @@ constexpr uint32_t ROAD_VEHICLES_SAVE_VERSION = 16;
 constexpr uint32_t PLATFORMS_SAVE_VERSION = 19;
 /** The same for fields that change. */
 constexpr uint32_t FIELDS_SAVE_VERSION = 24;
+/** The same for the looks and service times of a company. */
+constexpr uint32_t FLEET_SAVE_VERSION = 25;
 
 /** Is this the class that reads a save? Only that one can fail. */
 template <typename Tio>
@@ -424,6 +426,38 @@ struct MechanicsAccess {
 		for (auto &[id, t] : w.trains) OnTheWay(io, t);
 	}
 
+	/** The looks of companies, and what players choose for their vehicles. */
+	template <typename Tio>
+	static void Fleet(Tio &io, World &w)
+	{
+		for (Company &c : w.companies) {
+			io(c.train_service_days);
+			io(c.road_service_days);
+			io(c.face.style);
+			io(c.face.bits);
+			for (Paint &p : c.paint) {
+				io(p.colour);
+				io(p.second);
+			}
+		}
+		for (auto &[id, g] : w.groups) io(g.second_colour);
+		for (auto &[id, t] : w.trains) {
+			io(t.life.own_service_days);
+			io(t.pass_red);
+		}
+	}
+
+	static bool IsFleetSane(const World &w)
+	{
+		auto is_colour = [](uint8_t c) { return c < 16 || c == Paint::FOLLOW; };
+		for (const auto &[id, g] : w.groups) {
+			if (!is_colour(g.second_colour)) return false;
+		}
+		return std::all_of(w.companies.begin(), w.companies.end(), [&](const Company &c) {
+			return IsServiceTime(c.train_service_days) && IsServiceTime(c.road_service_days) && c.face.style < ManagerFace::STYLES && std::all_of(c.paint.begin(), c.paint.end(), [&](const Paint &p) { return is_colour(p.colour) && is_colour(p.second); });
+		});
+	}
+
 	/** Fields of farms. The place of the first ones follows from the land, so for those one byte is enough. */
 	template <typename Tio>
 	static void Fields(Tio &io, World &w)
@@ -557,6 +591,7 @@ struct MechanicsAccess {
 				if (w.industries[i].closed) w.LeaveFields(static_cast<uint32_t>(i));
 			}
 		}
+		if (io.version >= FLEET_SAVE_VERSION) Fleet(io, w);
 		if (io.version >= ESTATE_SAVE_VERSION) return Estate(io, w);
 		for (Company &c : w.companies) c.second_colour = c.colour;
 	}
@@ -614,7 +649,7 @@ struct MechanicsAccess {
 				if (s.rate > 10000) return false;
 			}
 		}
-		if (!AreOrdersSane(w) || !IsEstateSane(w)) return false;
+		if (!AreOrdersSane(w) || !IsEstateSane(w) || !IsFleetSane(w)) return false;
 		if (std::all_of(w.companies.begin(), w.companies.end(), [](const Company &c) { return c.gone; })) return false;
 		for (const Company &c : w.companies) {
 			if (c.loan < 0 || c.colour >= 16 || c.headquarters_level > 4 || c.offered_to > w.companies.size() || c.quarters.size() > rules::MAX_QUARTERS) return false;

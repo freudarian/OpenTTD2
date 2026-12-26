@@ -87,6 +87,25 @@ struct Delivery {
 	Money income = 0;
 };
 
+/** Kinds of vehicles that can have colours of their own, like LiveryScheme in OpenTTD. Saved games hold these numbers, so add new kinds at the end. */
+enum class PaintScheme : uint8_t { Steam, Diesel, Electric, SteamCarriage, DieselCarriage, ElectricCarriage, FreightWagon, Bus, Truck, End };
+
+/** Two colours of a vehicle. */
+struct Paint {
+	static constexpr uint8_t FOLLOW = 0xFF; ///< The same as for the whole company.
+
+	uint8_t colour = FOLLOW;
+	uint8_t second = FOLLOW;
+};
+
+/** Face of a manager, as numbers to draw it from. */
+struct ManagerFace {
+	static constexpr uint8_t STYLES = 4;
+
+	uint8_t style = 0;
+	uint32_t bits = 0; ///< Hair, eyes, clothes and so on.
+};
+
 /** A competitor. Several players can run one company together. */
 struct Company {
 	std::string name;
@@ -117,6 +136,10 @@ struct Company {
 	RenewSettings renew = {};
 	std::vector<ReplaceRule> replacements = {}; ///< At most one for each model.
 	uint32_t preview_pause = 0;       ///< Quarters without offers of new models.
+	uint32_t train_service_days = 150; ///< For vehicles without a choice of their own. 0: never by themselves.
+	uint32_t road_service_days = 150;
+	ManagerFace face = {};
+	std::array<Paint, static_cast<size_t>(PaintScheme::End)> paint{};
 
 	Money Total(LedgerKind kind) const { return this->totals[static_cast<size_t>(kind)]; }
 };

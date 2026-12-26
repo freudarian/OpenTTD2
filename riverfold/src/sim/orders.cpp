@@ -546,6 +546,7 @@ CommandResult World::Run(const CloneTrain &command, CompanyID company)
 	this->TakeOrders(t, *from, command.share);
 	t.group = from->group;
 	t.life.service_days = from->life.service_days;
+	t.life.own_service_days = from->life.own_service_days;
 	return result;
 }
 
@@ -604,7 +605,7 @@ CommandResult World::Run(const ChangeGroup &command, CompanyID company)
 	if (group == nullptr) return {"There is no such group."};
 	const TrainGroup &to = command.to;
 	if (to.name.empty() || to.name.size() > MAX_GROUP_NAME) return {"Choose a name of 1 to 40 characters."};
-	if (to.colour != TrainGroup::NO_COLOUR && to.colour >= 16) return {"There is no such colour."};
+	if ((to.colour != TrainGroup::NO_COLOUR && to.colour >= 16) || (to.second_colour != TrainGroup::NO_COLOUR && to.second_colour >= 16)) return {"There is no such colour."};
 	if (to.parent != 0 && (this->OwnGroup(to.parent, company) == nullptr || this->IsInGroup(to.parent, command.group))) return {"A group cannot be inside itself."};
 	*group = to;
 	group->owner = company;

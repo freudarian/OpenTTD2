@@ -591,6 +591,8 @@ CommandResult World::Run(const FoundCompany &command, CompanyID)
 	c.money = c.loan = START_MONEY;
 	c.computer = command.computer;
 	c.founded = this->tick;
+	c.face.style = static_cast<uint8_t>(this->RandomBelow(ManagerFace::STYLES));
+	c.face.bits = this->Random();
 	auto taken = [this](uint8_t colour) { return std::any_of(this->companies.begin(), this->companies.end(), [colour](const Company &o) { return !o.gone && o.colour == colour; }); };
 	while (taken(c.colour)) c.colour++;
 	/* What an earlier company in this place delivered stays in the books. */

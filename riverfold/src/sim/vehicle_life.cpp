@@ -475,8 +475,10 @@ CommandResult World::Run(const SetServiceDays &command, CompanyID company)
 {
 	Carrier *t = this->OwnCarrier(command.train, company);
 	if (t == nullptr) return {"There is no such vehicle."};
-	if (command.days != 0 && (command.days < 5 || command.days > 800)) return {"Choose 5 to 800 days, or 0 for never."};
-	t->life.service_days = command.days;
+	if (command.own && !IsServiceTime(command.days)) return {"Choose 5 to 800 days, or 0 for never."};
+	const Company &c = this->Owner(company);
+	t->life.own_service_days = command.own;
+	t->life.service_days = command.own ? command.days : this->road_vehicles.contains(command.train) ? c.road_service_days : c.train_service_days;
 	return {};
 }
 

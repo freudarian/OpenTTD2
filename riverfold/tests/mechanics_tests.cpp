@@ -845,3 +845,42 @@ TEST(mechanics, costs_and_limits_can_be_set)
 	CHECK(w.Execute(ChangeSetting{SettingID::MaxTrains, 0}).Succeeded());
 	CheckSave(w);
 }
+
+TEST(mechanics, a_fleet_and_its_looks)
+{
+	World w;
+	const Business b = OpenBusiness(w);
+	const uint32_t second = w.Execute(BuyTrain{b.depot, 2}).id;
+	REQUIRE(second != INVALID_ID);
+	/* A train with its own choice does not follow the company. */
+	CHECK(w.Execute(SetServiceDays{second, 90}).Succeeded());
+	CHECK(w.Execute(SetCompanyServiceDays{false, 200}).Succeeded());
+	CHECK(!w.Execute(SetCompanyServiceDays{false, 3}).Succeeded());
+	CHECK(w.GetTrain(b.train)->life.service_days == 200 && w.GetTrain(second)->life.service_days == 90);
+	CHECK(w.Execute(SetServiceDays{second, 0, false}).Succeeded());
+	CHECK(w.GetTrain(second)->life.service_days == 200);
+
+	const uint32_t group = w.Execute(CreateGroup{"Grain"}).id;
+	CHECK(w.Execute(AddToGroup{second, group}).Succeeded());
+	CHECK(w.Execute(SetPaint{PaintScheme::FreightWagon, {7, 8}}).Succeeded());
+	CHECK(!w.Execute(SetPaint{PaintScheme::Bus, {16, 0}}).Succeeded());
+	const Company &c = w.GetCompany(FIRST_COMPANY);
+	CHECK(w.PaintOf(*w.GetTrain(second), 0).colour == c.colour && w.PaintOf(*w.GetTrain(second), 1).colour == 7 && w.PaintOf(*w.GetTrain(second), 1).second == 8);
+	TrainGroup to = w.Groups().at(group);
+	to.second_colour = 3;
+	CHECK(w.Execute(ChangeGroup{group, to}).Succeeded());
+	CHECK(w.PaintOf(*w.GetTrain(second), 1).colour == 7 && w.PaintOf(*w.GetTrain(second), 1).second == 3);
+	CHECK(w.Execute(SetManagerFace{{2, 12345}}).Succeeded());
+	CHECK(!w.Execute(SetManagerFace{{ManagerFace::STYLES, 0}}).Succeeded());
+
+	CHECK(w.Execute(RunVehiclesIn{group, true}).Succeeded());
+	CHECK(w.GetTrain(second)->running && !w.GetTrain(b.train)->running);
+	CHECK(w.Execute(RunVehiclesIn{b.depot, false}).Succeeded());
+	CHECK(!w.GetTrain(second)->running);
+	CheckSave(w);
+	CHECK(w.Execute(RenewVehiclesIn{b.depot}).Succeeded());
+	const Money before = w.Balance(), worth = w.GetTrain(b.train)->value + w.GetTrain(second)->value;
+	CHECK(w.Execute(SellVehiclesIn{b.depot}).cost == -worth);
+	CHECK(w.Trains().empty() && w.Balance() == before + worth && IsLedgerRight(w));
+	CHECK(!w.Execute(SellVehiclesIn{b.depot}).Succeeded());
+}

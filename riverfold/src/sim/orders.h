@@ -123,6 +123,7 @@ struct TrainGroup {
 	CompanyID owner = 0;
 	uint32_t parent = 0;    ///< Another group, or 0.
 	uint8_t colour = NO_COLOUR; ///< Instead of the colour of the company or the parent.
+	uint8_t second_colour = NO_COLOUR; ///< The same for the second colour.
 	bool protect = false;   ///< Rules for all trains do not replace anything here.
 };
 
