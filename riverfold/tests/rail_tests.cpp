@@ -463,3 +463,139 @@ TEST(rail, PassesARedSignalByHand)
 	std::printf("    from %.0f to %.0f m, space %.1f m\n", before, place(1), space);
 	CHECK(place(1) > 710 && space > 4 && !w.GetTrain(s.trains[1])->pass_red);
 }
+
+/** Wait until there are electric locomotives. */
+static World FieldsLater()
+{
+	static const World world = [] {
+		World w = Fields();
+		while (!w.CanBuyModel(VehicleKind::Kite, 1)) w.Tick();
+		return w;
+	}();
+	return world;
+}
+
+TEST(rail, OverheadWires)
+{
+	World w = FieldsLater();
+	const SectionID line = Straight(w, 1700);
+	REQUIRE(Draw(w, Loop(line, 1700, 300, 250, 610, 9)) != INVALID_ID);
+	const FacilityID west = Place(w, FacilityKind::Station, {345, 1700}), east = Place(w, FacilityKind::Station, {1055, 1700}), depot = Place(w, FacilityKind::Depot, {430, 1700}, -1);
+	auto wired = [&w] { return std::count_if(w.Sections().begin(), w.Sections().end(), [](const auto &s) { return s.second.HasWires(); }); };
+
+	/* An electric locomotive comes from a depot with wires. */
+	const SectionID first = w.Facilities().at(depot).section;
+	CHECK(!w.Execute(BuyTrain{depot, 3, VehicleKind::Kite}).Succeeded());
+	Do(w, SetWires{first});
+	CHECK(wired() == 1);
+	CHECK(!w.Execute(SetWires{first}).Succeeded());
+	const TrainID train = Do(w, BuyTrain{depot, 3, VehicleKind::Kite});
+	Do(w, SetOrders{train, {{west}, {east}}});
+	CHECK(!w.CanReach(train, east) && w.CanReach(train, west));
+
+	/* All tracks at once, and back. */
+	Do(w, SetWires{first, true, true});
+	CHECK(wired() == 4);
+	REQUIRE(w.Undo());
+	CHECK(wired() == 1);
+	REQUIRE(w.Redo());
+	CHECK(wired() == 4 && w.CanReach(train, east));
+
+	/* It takes the way with wires. */
+	const SectionID straight = SectionAt(w, {730, 1700}), loop = SectionAt(w, {730, 1709});
+	Do(w, SetWires{straight, false});
+	Do(w, SetTrainRunning{train, true});
+	bool took_loop = false;
+	for (int i = 0; i < 12000; i++) {
+		w.Tick();
+		for (const TrackHold &h : HeldTrack(*w.GetTrain(train))) {
+			CHECK(h.section != straight);
+			took_loop |= h.section == loop;
+		}
+	}
+	CHECK(took_loop && w.Facilities().at(east).arrivals >= 2);
+	CheckSave(w);
+
+	/* Without wires it rolls on for a while, and stands still until they are back. */
+	while (w.GetTrain(train)->speed < 10) w.Tick();
+	Do(w, SetWires{first, false, true});
+	CHECK(wired() == 0);
+	for (int i = 0; i < 6000; i++) w.Tick();
+	CHECK(w.GetTrain(train)->speed == 0 && !w.HasPower(*w.GetTrain(train)));
+	std::printf("    %s\n", DescribeTrain(w, *w.GetTrain(train)).c_str());
+	CHECK(!w.Execute(SetTrainRunning{train, true}).Succeeded());
+	const uint32_t arrivals = w.Facilities().at(east).arrivals;
+	Do(w, SetWires{first, true, true});
+	for (int i = 0; i < 9000; i++) w.Tick();
+	CHECK(w.Facilities().at(east).arrivals > arrivals);
+
+	/* With the setting off, nobody needs wires. */
+	Do(w, SetWires{first, false, true});
+	Do(w, ChangeSetting{SettingID::OverheadWires, 0});
+	CHECK(w.HasPower(*w.GetTrain(train)) && w.CanReach(train, east));
+}
+
+TEST(rail, WiresCostMore)
+{
+	World w(1);
+	const TrackDraft main{{{{370, 1440}, 27}, {{640, 1440}, 25, 160}, {{790, 1320}, 20}, {{870, 1010}, 16, 160}, {{1240, 1125}, 15}}};
+	TrackDraft wired = main;
+	wired.wires = true;
+	const TrackPlan plain = PlanTrack(w, main), more = PlanTrack(w, wired);
+	const double length = plain.alignment.Length();
+	CHECK_NEAR(static_cast<double>(more.total - plain.total), length * 90, 1);
+	const SectionID line = Do(w, BuildTrack{main});
+	const uint32_t pieces = w.GetNetworkCosts(1).track_pieces;
+	const Money before = w.GetNetworkCosts(1).tracks, balance = w.Balance();
+	const CommandResult r = w.Execute(SetWires{line});
+	CHECK(r.Succeeded() && balance - w.Balance() == r.cost);
+	CHECK_NEAR(static_cast<double>(r.cost), length * 123, 1);
+	const NetworkCosts after = w.GetNetworkCosts(1);
+	CHECK(after.track_pieces == pieces && after.wire_pieces == pieces);
+	CHECK_NEAR(static_cast<double>(after.tracks), static_cast<double>(before) * 1.5, 2);
+}
+
+TEST(rail, Refit)
+{
+	World w = FieldsLater();
+	Straight(w, 1700);
+	const FacilityID west = Place(w, FacilityKind::Station, {345, 1700}), east = Place(w, FacilityKind::Station, {1055, 1700}), depot = Place(w, FacilityKind::Depot, {430, 1700}, -1);
+	const TrainID train = Do(w, BuyTrain{depot, 1, VehicleKind::Finch, VehicleKind::CoalWagon});
+	const Train &t = *w.GetTrain(train);
+	CHECK(t.vehicles[0].Capacity() == 50);
+	Do(w, RefitVehicles{train, CargoType::Mail});
+	/* As in OpenTTD, half as many mail bags as people fit in the same place, and a quarter as many tonnes. Wagons stay as they are. */
+	CHECK(t.vehicles[0].cargo_type == CargoType::Mail && t.vehicles[0].Capacity() == 25);
+	CHECK(t.vehicles[1].cargo_type == CargoType::Coal);
+	CHECK(!w.Execute(RefitVehicles{train, CargoType::Mail, 1}).Succeeded());
+	CHECK(!w.Execute(RefitVehicles{train, CargoType::Paper}).Succeeded()); // Not in this climate.
+	const TrainID copy = Do(w, CloneTrain{train, depot, false});
+	CHECK(w.GetTrain(copy)->vehicles[0].cargo_type == CargoType::Mail);
+	Do(w, SellTrain{copy});
+
+	/* It changes on its way, in every round. */
+	Order to_coal{depot}, to_mail{depot}, stop{depot};
+	to_coal.kind = to_mail.kind = stop.kind = OrderKind::Depot;
+	to_coal.refit = CargoType::Coal;
+	to_mail.refit = stop.refit = CargoType::Mail;
+	stop.depot = DepotAction::Stop;
+	Order at_station{west};
+	at_station.refit = CargoType::Coal;
+	CHECK(!w.Execute(SetOrders{train, {{west}, stop}}).Succeeded());
+	CHECK(!w.Execute(SetOrders{train, {at_station, {east}}}).Succeeded());
+	Do(w, SetOrders{train, {{west}, to_coal, {east}, to_mail}});
+	std::printf("    %s\n", OrderText(w, to_coal).c_str());
+	Do(w, SetTrainRunning{train, true});
+	int changes = 0;
+	CargoType now = t.vehicles[0].cargo_type;
+	for (int i = 0; i < 12000; i++) {
+		w.Tick();
+		if (t.vehicles[0].cargo_type == now) continue;
+		now = t.vehicles[0].cargo_type;
+		CHECK(t.vehicles[0].Capacity() == (now == CargoType::Coal ? 13 : 25));
+		changes++;
+	}
+	std::printf("    %d changes\n", changes);
+	CHECK(changes >= 4);
+	CheckSave(w);
+}

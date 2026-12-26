@@ -109,10 +109,11 @@ std::string NewsText(const World &world, const NewsItem &item)
 		case NewsType::NewModel: return "New on the rails: the " + item.place + " is now for sale!";
 		case NewsType::TrainOld: return item.place + (item.value == 0 ? " is getting old." : item.value == 1 ? " is old, and will break down more often." : " is very old, and needs to be replaced urgently.");
 		case NewsType::RenewalFailed: {
-			static const char *const reasons[] = {" is no longer for sale.", " would make the train too long.", " costs too much now."};
-			return item.place + " cannot be renewed. The new model" + reasons[std::clamp(item.value, 0, 2)];
+			static const char *const reasons[] = {" is no longer for sale.", " would make the train too long.", " costs too much now.", " needs overhead wires over the depot."};
+			return item.place + " cannot be renewed. The new model" + reasons[std::clamp(item.value, 0, 3)];
 		}
 		case NewsType::TrainInDepot: return item.place + " waits in the depot.";
+		case NewsType::RefitFailed: return item.place + " could not be refitted, and waits in the depot.";
 		case NewsType::OrdersNeedWork: return item.place + (item.value == 0 ? " needs orders for at least two places." : " has the same order at the start and the end of its list.");
 		case NewsType::UfoLands: return "Something from another world lands on the railway near " + item.place + "!";
 		case NewsType::IndustryAttacked:
@@ -143,6 +144,7 @@ NewsGroup GetNewsGroup(const NewsItem &item, uint8_t viewer)
 		case NewsType::RenewalFailed:
 		case NewsType::TrainInDepot:
 		case NewsType::OrdersNeedWork:
+		case NewsType::RefitFailed:
 		case NewsType::InDebt: return NewsGroup::Advice;
 		case NewsType::UfoLands:
 		case NewsType::IndustryAttacked:

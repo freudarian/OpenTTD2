@@ -45,6 +45,12 @@ struct CargoSpec {
 
 const CargoSpec &GetCargoSpec(CargoType cargo);
 
+/** Units that fit in the place of one unit of most kinds of cargo, as the multiplier in OpenTTD's src/table/cargo_const.h. */
+constexpr uint32_t CargoPerPlace(CargoType cargo)
+{
+	return cargo == CargoType::Passengers ? 4 : cargo == CargoType::Mail || cargo == CargoType::Goods || cargo == CargoType::Candy ? 2 : 1;
+}
+
 /** An amount in words, such as "120 t of grain". */
 std::string CargoText(CargoType cargo, uint32_t amount);
 

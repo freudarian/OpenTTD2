@@ -46,6 +46,29 @@ TrackPose RoutePose(const World &world, const Train &train, double distance)
 	return pose;
 }
 
+bool World::NeedsWires(const Carrier &train) const
+{
+	if (!this->settings.overhead_wires) return false;
+	return std::none_of(train.vehicles.begin(), train.vehicles.end(), [](const Vehicle &v) { return GetVehicleSpec(v.kind).IsEngine() && !GetVehicleSpec(v.kind).IsElectric(); });
+}
+
+/** Has a vehicle in a train wires, if it needs them? */
+static bool HasWires(const World &world, const Train &train, const VehicleSpec &spec, double place)
+{
+	return !spec.IsElectric() || !world.Settings().overhead_wires || world.GetSection(FindLeg(train, place).section)->HasWires();
+}
+
+bool World::HasPower(const Train &train) const
+{
+	double at = train.position;
+	for (const Vehicle &v : train.vehicles) {
+		const VehicleSpec &spec = GetVehicleSpec(v.kind);
+		if (spec.IsEngine() && HasWires(*this, train, spec, at - spec.length / 2)) return true;
+		at -= spec.length;
+	}
+	return false;
+}
+
 std::vector<VehiclePose> TrainPoses(const World &world, const Train &train)
 {
 	std::vector<VehiclePose> poses;
@@ -85,7 +108,7 @@ std::string Carrier::CargoText() const
 		for (const Vehicle &v : this->vehicles) {
 			if (v.cargo_type != static_cast<CargoType>(c)) continue;
 			amount += v.Amount();
-			capacity += GetVehicleSpec(v.kind).capacity;
+			capacity += v.Capacity();
 		}
 		if (capacity > 0) text += (text.empty() ? "" : ", ") + std::to_string(amount) + " of " + rf::CargoText(static_cast<CargoType>(c), capacity);
 	}
@@ -102,7 +125,7 @@ uint32_t Carrier::Amount() const
 uint32_t Carrier::Capacity() const
 {
 	uint32_t tonnes = 0;
-	for (const Vehicle &v : this->vehicles) tonnes += GetVehicleSpec(v.kind).capacity;
+	for (const Vehicle &v : this->vehicles) tonnes += v.Capacity();
 	return tonnes;
 }
 
@@ -131,12 +154,14 @@ bool DriveTrain(const World &world, Train &train, double remaining, bool go)
 	double at = train.position;
 	for (const Vehicle &vehicle : train.vehicles) {
 		const VehicleSpec &spec = GetVehicleSpec(vehicle.kind);
-		const double weight = spec.mass + (train.test ? 62.5 * spec.capacity * GetCargoSpec(vehicle.cargo_type).weight : vehicle.CargoMass() * (GetCargoSpec(vehicle.cargo_type).freight ? world.Settings().freight_weight : 1));
+		const double weight = spec.mass + (train.test ? 62.5 * vehicle.Capacity() * GetCargoSpec(vehicle.cargo_type).weight : vehicle.CargoMass() * (GetCargoSpec(vehicle.cargo_type).freight ? world.Settings().freight_weight : 1));
 		const TrackPose pose = RoutePose(world, train, at - spec.length / 2);
+		if (HasWires(world, train, spec, at - spec.length / 2)) {
+			power += spec.power;
+			tractive_effort += spec.tractive_effort;
+		}
 		at -= spec.length;
 		mass += weight;
-		power += spec.power;
-		tractive_effort += spec.tractive_effort;
 		/* Rolling, bend and slope resistance. */
 		resistance += weight * GRAVITY * (0.0018 + 0.65 * std::abs(pose.curvature) + pose.grade * train.direction);
 	}
@@ -170,6 +195,7 @@ std::string DescribeTrain(const World &world, const Train &train)
 	}
 	if (train.clock.unbunching && train.running) return "Waits in the depot for some distance to the train before it.";
 	if (train.life.broken_for > 0) return "Broken down. The crew repairs it.";
+	if (train.running && !world.HasPower(train)) return "Has no power. Its locomotive needs overhead wires here.";
 	switch (train.status) {
 		case TrainStatus::Running:
 		case TrainStatus::Braking:

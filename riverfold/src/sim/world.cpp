@@ -396,6 +396,7 @@ void World::ApplyEdit(Edit &edit, bool forward)
 		this->terrain.Revert(edit.terrain);
 	}
 	for (const auto &[id, section] : forward ? edit.added : edit.removed) this->AddSection(id, section);
+	for (SectionID id : edit.rewired) this->sections.at(id).draft.wires = forward == edit.wires;
 	for (const auto &[id, road] : forward ? edit.added_roads : edit.removed_roads) this->AddRoad(id, road);
 	this->FollowRoads(forward ? edit.removed_roads : edit.added_roads, forward ? edit.added_roads : edit.removed_roads);
 	if (!forward) {
@@ -602,6 +603,47 @@ CommandResult World::Run(const DemolishTrack &command, CompanyID company)
 	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
 	edit.cost = cost;
 	this->Commit(std::move(edit));
+	return {{}, cost};
+}
+
+/** Adapted from CmdConvertRail() in OpenTTD's src/rail_cmd.cpp. Trains can stay on the track. */
+CommandResult World::Run(const SetWires &command, CompanyID company)
+{
+	const TrackSection *section = this->GetSection(command.section);
+	if (section == nullptr) return {"There is no track here."};
+	if (section->owner != company) return {"This track belongs to another company."};
+	std::vector<SectionID> tracks = {command.section};
+	if (command.connected) {
+		std::set<SectionID> seen = {command.section};
+		for (size_t i = 0; i < tracks.size(); i++) {
+			const TrackSection &s = this->sections.at(tracks[i]);
+			for (NodeID node : {s.start, s.end}) {
+				for (SectionID next : this->nodes.at(node).sections) {
+					if (this->sections.at(next).owner == company && seen.insert(next).second) tracks.push_back(next);
+				}
+			}
+		}
+	}
+	std::erase_if(tracks, [&](SectionID id) { return this->sections.at(id).HasWires() == command.wires; });
+	if (tracks.empty()) return {command.wires ? "This track has overhead wires already." : "This track has no overhead wires."};
+
+	/* As RailConvertCost(): an eighth of the price of the new track for the work, and what the new track costs more. */
+	double length = 0;
+	for (SectionID id : tracks) length += this->sections.at(id).alignment.Length();
+	const Money metre = command.wires ? (rules::RAIL_PER_METRE + rules::WIRES_PER_METRE) / 8 + rules::WIRES_PER_METRE : rules::RAIL_PER_METRE / 8;
+	const Money cost = this->mode == GameMode::Creative ? 0 : this->ConstructionPrice(static_cast<Money>(std::llround(length * static_cast<double>(metre))));
+	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
+
+	Edit edit;
+	edit.company = company;
+	edit.cost = cost;
+	edit.wires = command.wires;
+	edit.rewired = std::move(tracks);
+	this->Commit(std::move(edit));
+	/* Electric trains look for another way. */
+	for (auto &[id, t] : this->trains) {
+		if (!command.wires && t.depot == INVALID_ID && this->NeedsWires(t)) StopAhead(t);
+	}
 	return {{}, cost};
 }
 

@@ -190,6 +190,8 @@ struct Goal {
 static std::optional<Way> FindWay(const World &world, TrainID train_id, const Train &train, SectionID section, bool reversed, double at, const Goal &goal)
 {
 	const Network &net = world.GetNetwork();
+	const bool needs_wires = world.NeedsWires(train);
+	if (needs_wires && !world.GetSection(section)->HasWires()) return {};
 	std::set<SectionID> busy;
 	for (const auto &[id, t] : world.Trains()) {
 		if (id == train_id) continue;
@@ -275,6 +277,7 @@ static std::optional<Way> FindWay(const World &world, TrainID train_id, const Tr
 		bool goes_on = false;
 		for (const TrackEnd &e : ends) {
 			if (e.side == mine.side || world.GetSection(e.section)->owner != train.owner) continue;
+			if (needs_wires && !world.GetSection(e.section)->HasWires()) continue;
 			goes_on = true;
 			push({cost, e.section, e.at_end, static_cast<int32_t>(index)});
 		}
@@ -311,6 +314,14 @@ void TrimRoute(Train &train, double margin)
 	const double tail = train.Trailing(), low = std::min({tail, train.Leading(), train.limit}) - margin, high = std::max({tail, train.Leading(), train.limit}) + margin;
 	while (train.route.size() > 1 && train.route.front().start + train.route.front().length <= low) train.route.erase(train.route.begin());
 	while (train.route.size() > 1 && train.route.back().start >= high) train.route.pop_back();
+}
+
+void StopAhead(Train &train)
+{
+	const double stop = train.Leading() + train.direction * train.speed * train.speed / (2 * BRAKING);
+	if ((train.limit - stop) * train.direction <= 0) return;
+	train.limit = stop;
+	train.arriving = INVALID_ID;
 }
 
 /** Turn a standing train around. The other end leads from now on. */
@@ -507,8 +518,7 @@ World::Movement World::MoveTrain(TrainID id, Train &train, const std::vector<Fac
 
 			if (back.has_value() && ahead_cost == std::numeric_limits<double>::infinity() && !standing) {
 				/* The goal lies behind. Brake first. */
-				const double stop = train.Leading() + train.direction * train.speed * train.speed / (2 * BRAKING);
-				if ((train.limit - stop) * train.direction > 0) train.limit = stop;
+				StopAhead(train);
 				got = Extension::Blocked;
 			} else {
 				for (bool turn : {prefer_back, !prefer_back}) {

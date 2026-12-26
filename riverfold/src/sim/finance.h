@@ -78,7 +78,7 @@ struct TrainResult {
 
 /** What a company pays each month for all it has built, with GameSettings::costly_networks. */
 struct NetworkCosts {
-	uint32_t track_pieces = 0, signals = 0, road_pieces = 0, station_pieces = 0; ///< Of about 16 metres. Bridges and tunnels count four times.
+	uint32_t track_pieces = 0, wire_pieces = 0, signals = 0, road_pieces = 0, station_pieces = 0; ///< Of about 16 metres. Bridges and tunnels count four times. The pieces with wires are among those of the tracks.
 	Money tracks = 0; ///< With the signals.
 	Money roads = 0, stations = 0;
 

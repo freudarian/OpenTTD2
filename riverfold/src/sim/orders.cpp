@@ -48,6 +48,7 @@ std::string OrderText(const World &world, const Order &order)
 	}
 	if (order.kind == OrderKind::Depot) {
 		const std::string where = order.station == INVALID_ID ? "the nearest depot" : name;
+		if (order.refit < CargoType::End) return "Go to " + where + " and refit for " + GetCargoSpec(order.refit).name;
 		switch (order.depot) {
 			case DepotAction::IfNeeded: return "Service at " + where + " if needed";
 			case DepotAction::Stop: return "Go to " + where + " and stop";
@@ -151,8 +152,19 @@ bool World::ProcessOrders(Carrier &train)
 void World::FollowDepotOrder(TrainID id, Carrier &train)
 {
 	const DepotAction action = train.orders[train.current_order].depot;
+	const CargoType refit = train.orders[train.current_order].refit;
 	this->RenewCarrier(id, train);
 	this->ServiceTrain(train);
+	if (refit != CargoType::End) {
+		const CommandResult result = this->Refit(train, refit);
+		if (result.Succeeded()) {
+			train.costs += result.cost;
+		} else {
+			train.running = false;
+			train.status = TrainStatus::InDepot;
+			this->AddTrainNews(NewsType::RefitFailed, id, train);
+		}
+	}
 	this->UpdateTimetable(train, true);
 	Advance(train);
 	TrainClock &clock = train.clock;
@@ -365,6 +377,13 @@ std::string World::CheckOrder(const Order &order, const Carrier &carrier) const
 		return {};
 	}
 	if (order.kind >= OrderKind::End || order.depot >= DepotAction::End || order.stop >= StopPlace::End) return "This order is not possible.";
+	/* As in CmdOrderRefit() of OpenTTD: a train always goes to a depot for this, and does not stay there. Only add-ons have vehicles that do it at a station. */
+	if (order.refit != CargoType::End) {
+		if (order.refit > CargoType::End) return "This order is not possible.";
+		if (order.kind != OrderKind::Depot) return "Vehicles can only be refitted in a depot.";
+		if (order.depot == DepotAction::IfNeeded || order.depot == DepotAction::Stop) return "A vehicle that is refitted always goes to the depot, and goes on after that.";
+		if (std::none_of(carrier.vehicles.begin(), carrier.vehicles.end(), [&](const Vehicle &v) { return CanRefit(v.kind, order.refit, this->land->GetClimate()); })) return "Nothing here can be refitted for " + std::string(GetCargoSpec(order.refit).name) + ".";
+	}
 	if (order.kind == OrderKind::Depot && order.station == INVALID_ID) return {};
 	auto it = this->facilities.find(order.station);
 	const bool on_road = IsRoadVehicle(carrier.vehicles[0].kind), found = it != this->facilities.end() && it->second.owner == carrier.owner;
@@ -547,8 +566,15 @@ CommandResult World::Run(const CloneTrain &command, CompanyID company)
 	if (from == nullptr || from->test) return {"There is no such vehicle."};
 	std::vector<VehicleKind> kinds;
 	for (const Vehicle &v : from->vehicles) kinds.push_back(v.kind);
-	const CommandResult result = IsRoadVehicle(kinds[0]) ? this->Run(BuyRoadVehicle{command.depot, kinds[0]}, company) : this->BuildTrain(command.depot, kinds, company);
+	CommandResult result = IsRoadVehicle(kinds[0]) ? this->Run(BuyRoadVehicle{command.depot, kinds[0]}, company) : this->BuildTrain(command.depot, kinds, company);
 	if (!result.Succeeded()) return result;
+	for (uint32_t i = 0; i < kinds.size(); i++) {
+		const CargoType cargo = this->GetCarrier(command.train)->vehicles[i].cargo_type;
+		if (this->GetCarrier(result.id)->vehicles[i].cargo_type == cargo) continue;
+		const CommandResult refitted = this->Refit(*this->OwnCarrier(result.id, company), cargo, i);
+		if (!refitted.Succeeded()) result.note = "There is not enough money to refit it for the same cargo.";
+		result.cost += refitted.cost;
+	}
 	Carrier &t = *this->OwnCarrier(result.id, company);
 	from = this->OwnCarrier(command.train, company);
 	this->TakeOrders(t, *from, command.share);

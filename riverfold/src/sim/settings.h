@@ -99,6 +99,7 @@ struct GameSettings {
 	uint8_t freight_weight = 1;     ///< Freight in trains weighs this many times as much, for heavier trains.
 	bool several_industries = false; ///< Can a town have more than one industry of a kind?
 	bool only_raw_industries = false; ///< Do only industries that make cargo from nothing open by themselves?
+	bool overhead_wires = true;     ///< Do electric locomotives need overhead wires?
 };
 
 /** Settings that can be changed during the game. */
@@ -107,7 +108,7 @@ enum class SettingID : uint8_t {
 	Breakdowns, NeverExpire, Disasters, EndYear, CostlyNetworks, InfiniteMoney,
 	TownGrowth, Councils, TownStreets, TownCrossings, CrossCompetitors, FoundTowns, PlaceHouses, Bribes, ExclusiveRights, PayForBuildings, PayForRoadWorks, DriveLeft,
 	ConstructionCosts, RunningCosts, TownCargo, IndustryCargo, CargoAging, FeederShare, MaxTrains, MaxRoadVehicles, ServiceWithoutBreakdowns, ImprovedLoading, StationSpread, FreightWeight,
-	SeveralIndustries, OnlyRawIndustries, TreesSpread, TownCargoMode, End
+	SeveralIndustries, OnlyRawIndustries, TreesSpread, TownCargoMode, OverheadWires, End
 };
 
 /** Set a value. @return False if it is out of range. */

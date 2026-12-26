@@ -56,7 +56,7 @@ enum class TrainStatus : uint8_t {
 
 struct Vehicle {
 	VehicleKind kind = VehicleKind::Locomotive;
-	CargoType cargo_type = CargoType::Grain; ///< It can carry only this.
+	CargoType cargo_type = CargoType::Grain; ///< It can carry only this, until it is refitted in a depot.
 	std::vector<CargoPacket> cargo;
 	VehicleLife life;
 
@@ -64,7 +64,8 @@ struct Vehicle {
 	explicit Vehicle(VehicleKind kind) : kind(kind), cargo_type(GetVehicleSpec(kind).cargo) {}
 
 	uint32_t Amount() const { return CountCargo(this->cargo); }
-	uint32_t Room() const { return GetVehicleSpec(this->kind).capacity - this->Amount(); }
+	uint32_t Capacity() const { return CapacityFor(this->kind, this->cargo_type); }
+	uint32_t Room() const { return this->Capacity() - this->Amount(); }
 	double CargoMass() const; ///< kg
 };
 
@@ -141,6 +142,9 @@ struct TrackHold {
 	double from = 0;
 	double to = 0;
 };
+
+/** Let a train stop as soon as it can, and give back the track beyond that. */
+void StopAhead(Train &train);
 
 /** Track under the route between two places. */
 std::vector<TrackHold> HoldsBetween(const Train &train, double a, double b);

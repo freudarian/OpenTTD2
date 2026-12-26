@@ -189,25 +189,29 @@ NetworkCosts World::GetNetworkCosts(CompanyID company) const
 		}
 		return static_cast<uint32_t>(metres / PIECE) + 1;
 	};
-	auto cost = [this](double price, uint32_t number) {
+	auto cost = [this](double price, uint32_t number, uint32_t all) {
 		uint32_t root = 0;
-		while ((root + 1) * (root + 1) <= number) root++;
+		while ((root + 1) * (root + 1) <= all) root++;
 		return this->RunningPrice(static_cast<Money>(price * number * (1 + root) * scale::PRICE_LEVEL));
 	};
 	NetworkCosts n;
 	for (const auto &[id, s] : this->sections) {
-		if (s.owner == company) n.track_pieces += pieces(s.alignment.Length(), s.spans);
+		if (s.owner != company) continue;
+		const uint32_t number = pieces(s.alignment.Length(), s.spans);
+		n.track_pieces += number;
+		if (s.HasWires()) n.wire_pieces += number;
 	}
 	for (const auto &[id, s] : this->signals) n.signals += s.owner == company;
 	for (const auto &[id, r] : this->roads.Roads()) {
 		if (r.owner == company) n.road_pieces += 2 * (static_cast<uint32_t>(r.Length() / PIECE) + 1);
 	}
 	for (const auto &[id, f] : this->facilities) {
+		if (f.owner == company && f.kind == FacilityKind::Depot && this->sections.at(f.section).HasWires()) n.wire_pieces++;
 		if (f.owner == company) (f.TakesCargo() ? n.station_pieces : f.IsOnRoad() ? n.road_pieces : n.track_pieces) += f.kind == FacilityKind::Station ? STATION_PIECES : f.kind == FacilityKind::RoadDepot ? 2 : 1;
 	}
-	n.tracks = cost(RAIL, n.track_pieces) + cost(SIGNAL, n.signals);
-	n.roads = cost(ROAD, n.road_pieces);
-	n.stations = cost(STATION, n.station_pieces);
+	n.tracks = cost(RAIL, n.track_pieces, n.track_pieces) + cost(RAIL / 2, n.wire_pieces, n.track_pieces) + cost(SIGNAL, n.signals, n.signals);
+	n.roads = cost(ROAD, n.road_pieces, n.road_pieces);
+	n.stations = cost(STATION, n.station_pieces, n.station_pieces);
 	return n;
 }
 

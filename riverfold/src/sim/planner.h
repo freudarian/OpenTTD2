@@ -53,6 +53,7 @@ namespace rules {
 	constexpr Money SWITCH_PRICE = 9000;
 	constexpr Money SIGNAL_PRICE = 1500;
 	constexpr Money RAIL_PER_METRE = 180;
+	constexpr Money WIRES_PER_METRE = RAIL_PER_METRE / 2; ///< Electrified rail costs one and a half times as much as rail in OpenTTD.
 	constexpr Money BRIDGE_PER_METRE = 1100;
 	constexpr Money BRIDGE_PER_METRE_HEIGHT = 60; ///< For each metre of length and metre of height.
 	constexpr Money TUNNEL_PER_METRE = 2600;
@@ -85,6 +86,7 @@ struct TrackDraft {
 	StructureMode mode = StructureMode::Auto;
 	TrackJoin start_on; ///< Start with a switch in the middle of a track, if there is no start node.
 	TrackJoin end_on;
+	bool wires = false; ///< Overhead wires, for electric locomotives. All other trains can use the track too.
 };
 
 enum class IssueType : uint8_t {

@@ -38,6 +38,8 @@ constexpr uint32_t TRAMS_SAVE_VERSION = 27;
 
 /** The same for places to stop, semaphores and services by reliability. */
 constexpr uint32_t STOPS_SAVE_VERSION = 29;
+/** The same for overhead wires and orders to refit. */
+constexpr uint32_t WIRES_SAVE_VERSION = 32;
 
 /** Is this the class that reads a save? Only that one can fail. */
 template <typename Tio>
@@ -467,6 +469,16 @@ struct MechanicsAccess {
 		}
 	}
 
+	/** Overhead wires, and orders to refit. */
+	template <typename Tio>
+	static void Railways(Tio &io, World &w)
+	{
+		for (auto &[id, s] : w.sections) io(s.draft.wires);
+		for (auto &[id, t] : w.trains) {
+			for (Order &o : t.orders) io(o.refit);
+		}
+	}
+
 	static bool IsFleetSane(const World &w)
 	{
 		auto is_colour = [](uint8_t c) { return c < 16 || c == Paint::FOLLOW; };
@@ -552,7 +564,7 @@ struct MechanicsAccess {
 			const Carrier &t = *carrier;
 			if (t.group != 0 && (!w.groups.contains(t.group) || w.groups.at(t.group).owner != t.owner)) return false;
 			for (const Order &o : t.orders) {
-				if (o.stop >= StopPlace::End || o.kind >= OrderKind::End || o.depot >= DepotAction::End || o.condition >= OrderCondition::End || o.comparator >= OrderComparator::End) return false;
+				if (o.stop >= StopPlace::End || o.refit > CargoType::End || o.kind >= OrderKind::End || o.depot >= DepotAction::End || o.condition >= OrderCondition::End || o.comparator >= OrderComparator::End) return false;
 				if (o.kind == OrderKind::Conditional && o.jump >= t.orders.size()) return false;
 			}
 			if (t.sharing == 0) continue;
@@ -613,6 +625,15 @@ struct MechanicsAccess {
 		}
 		if (io.version >= FLEET_SAVE_VERSION) Fleet(io, w);
 		if (io.version >= STOPS_SAVE_VERSION) Stops(io, w);
+		if (io.version >= WIRES_SAVE_VERSION) {
+			Railways(io, w);
+		} else {
+			/* Nobody could buy electric locomotives. Those that are known by now are for sale at once, without a year of offers. */
+			for (size_t i = 0; i < w.models.size(); i++) {
+				const VehicleKind kind = static_cast<VehicleKind>(i);
+				if (GetVehicleSpec(kind).IsElectric()) w.models[i] = MakeModel(kind, w.seed, w.settings.start_year, static_cast<int32_t>(w.tick / calendar::MONTH), w.settings.never_expire, w.land->GetClimate());
+			}
+		}
 		if (io.version >= ESTATE_SAVE_VERSION) return Estate(io, w);
 		for (Company &c : w.companies) c.second_colour = c.colour;
 	}

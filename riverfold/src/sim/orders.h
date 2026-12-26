@@ -88,6 +88,7 @@ struct Order {
 	bool calls = false;     ///< Stop at every station of the company on the way here.
 	uint32_t top_speed = 0; ///< km/h on the way here, or 0 for no limit.
 	StopPlace stop = StopPlace::Middle; ///< Only for trains.
+	CargoType refit = CargoType::End; ///< In a depot: make the train ready for this cargo. End: leave it as it is.
 
 	bool operator==(const Order &) const = default;
 	uint32_t TimetabledWait() const { return this->wait_fixed ? this->wait : 0; }

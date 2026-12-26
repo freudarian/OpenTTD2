@@ -838,6 +838,7 @@ private:
 			}
 		}
 		add("Rails and ballast", a.Length(), "m", a.Length() * rules::RAIL_PER_METRE);
+		add("Overhead wires", this->plan.draft.wires ? a.Length() : 0, "m", this->plan.draft.wires ? a.Length() * rules::WIRES_PER_METRE : 0);
 		add("Switches", this->switches, "", static_cast<double>(this->switches * rules::SWITCH_PRICE));
 		add("Bridges", bridge, "m", bridge_cost);
 		add("Tunnels", tunnel, "m", tunnel * rules::TUNNEL_PER_METRE);

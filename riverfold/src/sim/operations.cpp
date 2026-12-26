@@ -238,6 +238,7 @@ CommandResult World::Run(const SetTrainRunning &command, CompanyID company)
 	if (t == nullptr) return {"There is no such vehicle."};
 	auto road = this->road_vehicles.find(command.train);
 	if (road != this->road_vehicles.end() && road->second.wreck_ticks > 0) return {"This vehicle was hit by a train."};
+	if (command.running && road == this->road_vehicles.end() && !this->HasPower(this->trains.at(command.train))) return {"This train has no power here. Its locomotive needs overhead wires."};
 	t->running = command.running;
 	t->to_depot = false;
 	if (!command.running) t->clock.ForgetDistance();
@@ -267,6 +268,7 @@ CommandResult World::BuildTrain(FacilityID depot_id, const std::vector<VehicleKi
 	Money price = 0;
 	for (VehicleKind kind : kinds) {
 		if (!this->CanBuyModel(kind, company)) return {"The " + this->ModelName(kind) + " is not for sale."};
+		if (!this->FitsTrack(kind, depot_id)) return {"The " + this->ModelName(kind) + " needs overhead wires over the track of the depot."};
 		t.vehicles.push_back(this->MakeVehicle(kind));
 		price += t.vehicles.back().life.value;
 	}

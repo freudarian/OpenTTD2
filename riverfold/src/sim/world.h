@@ -47,10 +47,13 @@ struct TrackSection {
 	std::optional<double> end_grade;
 	std::vector<StructureSpan> spans;
 	Alignment alignment;
+
+	bool HasWires() const { return this->draft.wires; }
 };
 
 struct BuildTrack { TrackDraft draft; };
 struct DemolishTrack { SectionID section; };
+struct SetWires { SectionID section; bool wires = true; bool connected = false; }; ///< Hang overhead wires over a track, or take them down. Connected: also for all tracks of the company that hang together with it.
 struct PlaceTrain { SectionID section; }; ///< The free test train of Creative mode.
 struct RemoveTrain { TrainID train; };
 struct SetTrainRunning { TrainID train; bool running; };
@@ -86,6 +89,7 @@ struct RenameModel { VehicleKind kind; std::string name; }; ///< An empty name b
 struct BuyVehicles { TrainID train; VehicleKind kind; uint32_t count = 1; }; ///< For a train in a depot.
 struct SellVehicle { TrainID train; uint32_t index; };
 struct MoveVehicle { TrainID train; uint32_t from; uint32_t to; };
+struct RefitVehicles { TrainID train; CargoType cargo; uint32_t index = INVALID_ID; }; ///< Make one vehicle in a depot ready for another cargo, or every one that can carry it.
 struct RenameTrain { TrainID train; std::string name; };
 struct SetServiceDays { TrainID train; uint32_t days; bool own = true; bool percent = false; }; ///< Not own: follow the choice of the company. Percent: days is the part of the reliability that it may lose.
 struct SetCompanyServiceDays { bool road; uint32_t days; bool percent = false; }; ///< For all trains, or for all buses and trucks.
@@ -151,7 +155,7 @@ using Command = std::variant<BuildTrack, TerrainBrush, DemolishTrack, PlaceTrain
 	InsertOrder, DeleteOrder, MoveOrder, ChangeOrder, CopyOrders, CloneTrain, SetTimetable, StartTimetable, MeasureTimetable, ForgetLateness, CreateGroup, ChangeGroup, DeleteGroup, AddToGroup,
 	RenameFacility, BuyLand, SellLand, PlaceSign, ChangeSign, MoveSign,
 	BuyRoadVehicle, TurnRoadVehicle, SetRoadDirection, SetTramTracks, RenameTown, PlaceHouse, PlaceHouses, ExpandTown, DeleteTown, PlantTrees,
-	SetCompanyServiceDays, PassRedSignal, RunVehiclesIn, SellVehiclesIn, RenewVehiclesIn, SetManagerFace, SetPaint, CloseCompany>;
+	SetCompanyServiceDays, PassRedSignal, RunVehiclesIn, SellVehiclesIn, RenewVehiclesIn, SetManagerFace, SetPaint, CloseCompany, SetWires, RefitVehicles>;
 
 namespace rules {
 	constexpr double PLOT_SIZE = 16;       ///< Metres, of each side of the land that companies buy.
@@ -355,6 +359,10 @@ public:
 	/** Of one vehicle, in the money of today. */
 	Money ModelPrice(VehicleKind kind) const { return this->mode == GameMode::Creative ? 0 : this->ConstructionPrice(GetVehicleSpec(kind).price); }
 	bool CanBuyModel(VehicleKind kind, CompanyID company) const;
+	Money RefitPrice(VehicleKind kind) const; ///< Of one vehicle, in the money of today.
+	bool NeedsWires(const Carrier &train) const; ///< Is there no locomotive that can move it without overhead wires?
+	bool FitsTrack(VehicleKind kind, FacilityID depot) const; ///< Are there wires over a depot, if a locomotive needs them?
+	bool HasPower(const Train &train) const;     ///< Is there any locomotive that has power where it is now?
 	FacilityID DepotOf(const Train &train) const; ///< Where the train stands still, or INVALID_ID.
 	const std::map<uint32_t, Visitor> &Visitors() const { return this->visitors; } ///< Airships, UFOs and other strange things.
 	const std::map<uint32_t, Sign> &Signs() const { return this->signs; }
@@ -466,6 +474,8 @@ private:
 		std::map<SignalID, Signal> added_signals;
 		std::map<SignalID, Signal> removed_signals;
 		std::vector<Split> splits;
+		std::vector<SectionID> rewired; ///< Tracks that get wires, or lose them.
+		bool wires = false;
 		/** Places before a split, to bring them back exactly. */
 		std::map<TrainID, Train> old_trains;
 		std::map<FacilityID, Facility> old_facilities;
@@ -656,6 +666,7 @@ private:
 	Vehicle MakeVehicle(VehicleKind kind) const;
 	void ChangeVehicles(Train &train, FacilityID depot, std::vector<Vehicle> vehicles);
 	void WasteCargo(const Vehicle &vehicle);
+	CommandResult Refit(Carrier &carrier, CargoType cargo, uint32_t index = INVALID_ID);
 	void CheckBreakdown(Carrier &train);
 	bool TickBreakdown(Train &train);
 	void ServiceTrain(Carrier &train);
@@ -725,6 +736,8 @@ private:
 	CommandResult Run(const BuildTrack &command, CompanyID company);
 	CommandResult Run(const TerrainBrush &command, CompanyID company);
 	CommandResult Run(const DemolishTrack &command, CompanyID company);
+	CommandResult Run(const SetWires &command, CompanyID company);
+	CommandResult Run(const RefitVehicles &command, CompanyID company);
 	CommandResult Run(const PlaceTrain &command, CompanyID company);
 	CommandResult Run(const RemoveTrain &command, CompanyID company);
 	CommandResult Run(const SetTrainRunning &command, CompanyID company);

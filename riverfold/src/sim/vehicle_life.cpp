@@ -99,6 +99,11 @@ bool World::CanBuyModel(VehicleKind kind, CompanyID company) const
 	return m.stage == ModelStage::ForSale || (m.stage == ModelStage::Preview && (m.preview_for & Bit(company)) != 0);
 }
 
+bool World::FitsTrack(VehicleKind kind, FacilityID depot) const
+{
+	return !GetVehicleSpec(kind).IsElectric() || !this->settings.overhead_wires || this->sections.at(this->facilities.at(depot).section).HasWires();
+}
+
 /** Has a company any vehicle of this kind? */
 static bool Uses(const World &world, CompanyID company, VehicleKind kind)
 {
@@ -273,6 +278,7 @@ CommandResult World::Run(const BuyVehicles &command, CompanyID company)
 	if (depot == INVALID_ID) return {"Vehicles can only be added in a depot."};
 	if (!this->CanBuyModel(command.kind, company)) return {"This model is not for sale."};
 	if (IsRoadVehicle(command.kind)) return {"Buses and trucks cannot run on rails."};
+	if (!this->FitsTrack(command.kind, depot)) return {"This locomotive needs overhead wires over the track of the depot."};
 	if (command.count < 1 || command.count > 100) return {"Choose how many to buy."};
 	std::vector<Vehicle> vehicles = t->vehicles;
 	const Vehicle bought = this->MakeVehicle(command.kind);
@@ -318,6 +324,45 @@ CommandResult World::Run(const MoveVehicle &command, CompanyID company)
 	if (!IsEngine(vehicles[0])) return {"A train needs a locomotive in front."};
 	this->ChangeVehicles(*t, depot, std::move(vehicles));
 	return {};
+}
+
+Money World::RefitPrice(VehicleKind) const
+{
+	return this->mode == GameMode::Creative ? 0 : this->ConstructionPrice(rules::REFIT_PRICE);
+}
+
+/** Adapted from RefitVehicle() in OpenTTD's src/vehicle_cmd.cpp. */
+CommandResult World::Refit(Carrier &carrier, CargoType cargo, uint32_t index)
+{
+	Money price = 0;
+	bool any = false;
+	auto can = [&](const Vehicle &v, size_t i) { return (index == INVALID_ID || index == i) && CanRefit(v.kind, cargo, this->land->GetClimate()); };
+	for (size_t i = 0; i < carrier.vehicles.size(); i++) {
+		const Vehicle &v = carrier.vehicles[i];
+		if (!can(v, i)) continue;
+		any = true;
+		if (v.cargo_type != cargo) price += this->RefitPrice(v.kind);
+	}
+	if (!any) return {"Nothing here can be refitted for this cargo."};
+	if (!this->CanPay(carrier.owner, price)) return {"There is not enough money for this."};
+	for (size_t i = 0; i < carrier.vehicles.size(); i++) {
+		Vehicle &v = carrier.vehicles[i];
+		if (!can(v, i) || v.cargo_type == cargo) continue;
+		this->WasteCargo(v);
+		v.cargo.clear();
+		v.cargo_type = cargo;
+	}
+	this->Book(carrier.owner, LedgerKind::RunningCosts, -price);
+	return {{}, price};
+}
+
+CommandResult World::Run(const RefitVehicles &command, CompanyID company)
+{
+	Train *t = this->OwnTrain(command.train, company);
+	if (t == nullptr || t->test) return {"There is no train."};
+	if (t->depot == INVALID_ID || t->running) return {"The train must stand still in a depot."};
+	if (command.cargo >= CargoType::End || (command.index != INVALID_ID && command.index >= t->vehicles.size())) return {"There is no such vehicle."};
+	return this->Refit(*t, command.cargo, command.index);
 }
 
 CommandResult World::Run(const RenameTrain &command, CompanyID company)
@@ -545,12 +590,17 @@ void World::RenewTrain(TrainID id, Train &train)
 			continue;
 		}
 		if (!this->CanBuyModel(kind, train.owner)) return this->AddTrainNews(NewsType::RenewalFailed, id, train, 0);
+		if (!this->FitsTrack(kind, depot)) return this->AddTrainNews(NewsType::RenewalFailed, id, train, 3);
 		Vehicle fresh = this->MakeVehicle(kind);
 		price += fresh.life.value - v.life.value;
+		if (fresh.cargo_type != v.cargo_type && v.Capacity() > 0 && CanRefit(kind, v.cargo_type, this->land->GetClimate())) {
+			fresh.cargo_type = v.cargo_type;
+			price += this->RefitPrice(kind);
+		}
 		/* The cargo comes along as far as it fits. */
 		if (fresh.cargo_type == v.cargo_type) {
 			std::vector<CargoPacket> cargo = v.cargo;
-			MovePackets(cargo, fresh.cargo, std::min(v.Amount(), GetVehicleSpec(kind).capacity));
+			MovePackets(cargo, fresh.cargo, std::min(v.Amount(), fresh.Capacity()));
 		}
 		vehicles.push_back(std::move(fresh));
 		any = true;
@@ -592,7 +642,7 @@ CommandResult World::Run(const ReplaceModel &command, CompanyID company)
 	const VehicleSpec &from = GetVehicleSpec(command.rule.from), &to = GetVehicleSpec(command.rule.to);
 	if (from.tram != to.tram) return {"Only a tram can take the place of a tram."};
 	if (from.IsEngine() != to.IsEngine()) return {"A locomotive cannot take the place of a wagon."};
-	if (from.capacity > 0 && (to.capacity == 0 || from.cargo != to.cargo)) return {"The new model does not carry the same cargo."};
+	if (from.capacity > 0 && (to.capacity == 0 || (from.cargo != to.cargo && !CanRefit(command.rule.to, from.cargo, this->land->GetClimate())))) return {"The new model does not carry the same cargo."};
 	if (!this->CanBuyModel(command.rule.to, company)) return {"This model is not for sale."};
 	rules.push_back(command.rule);
 	return {};

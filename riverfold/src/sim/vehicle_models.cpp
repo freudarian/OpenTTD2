@@ -125,6 +125,21 @@ const VehicleSpec &GetVehicleSpec(VehicleKind kind)
 	return specs[static_cast<size_t>(kind) - (kind < AFTER_ROAD_KINDS ? 0 : ROAD_KINDS) - (kind < FIRST_LAST_TRAIN ? 0 : LATER_KINDS)];
 }
 
+bool CanRefit(VehicleKind kind, CargoType cargo, Climate climate)
+{
+	const VehicleSpec &spec = GetVehicleSpec(kind);
+	return !IsRoadVehicle(kind) && spec.IsEngine() && spec.capacity > 0 && cargo < CargoType::End && (ClimatesWith(cargo) & ClimateBit(climate)) != 0;
+}
+
+/** Adapted from Engine::DetermineCapacity() in OpenTTD's src/engine.cpp. */
+uint32_t CapacityFor(VehicleKind kind, CargoType cargo)
+{
+	const VehicleSpec &spec = GetVehicleSpec(kind);
+	if (cargo == spec.cargo) return spec.capacity;
+	const uint32_t normal = CargoPerPlace(spec.cargo);
+	return (spec.capacity * CargoPerPlace(cargo) + normal / 2) / normal;
+}
+
 /** Adapted from CalcEngineReliability() in OpenTTD's src/engine.cpp. */
 void VehicleModel::Update(bool never_expire)
 {

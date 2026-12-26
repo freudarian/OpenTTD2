@@ -53,7 +53,7 @@ enum class NewsType : uint8_t {
 	PreviewOffered,     ///< item.company may try the new model item.place. value is its VehicleKind.
 	NewModel,           ///< item.place is for sale. value is its VehicleKind.
 	TrainOld,           ///< value is 0 when it gets old, 1 when it is old, and 2 a year or more later.
-	RenewalFailed,      ///< value is 0 for a model that is not for sale, 1 for a train that gets too long, and 2 for a lack of money.
+	RenewalFailed,      ///< value is 0 for a model that is not for sale, 1 for a train that gets too long, 2 for a lack of money, and 3 for a depot without overhead wires.
 	TrainInDepot,       ///< It waits there.
 	OrdersNeedWork,     ///< value is 0 when a train has fewer than two places to go to, and 1 when the first order is also the last.
 	UfoLands,           ///< Near item.place.
@@ -63,6 +63,7 @@ enum class NewsType : uint8_t {
 	FirstBus, FirstTruck, ///< Of item.company, at the stop item.place.
 	RoadVehicleHit,     ///< A train hit item.place. value is the number of people.
 	UfoHitsVehicle,     ///< The same for an UFO.
+	RefitFailed,        ///< item.place stays in the depot, because its order to refit was not possible.
 	End
 };
 

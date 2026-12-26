@@ -106,16 +106,25 @@ struct VehicleSpec {
 	uint8_t parts = 1;    ///< Of the same length, that bend where they meet. The distance of the bogies is that in one part.
 
 	bool IsEngine() const { return this->traction != Traction::None; }
-	/** Is there track for it? Overhead wires cannot be built yet. */
-	bool HasTrack() const { return this->traction != Traction::Electric; }
+	/** Does it get its power from overhead wires? */
+	bool IsElectric() const { return this->traction == Traction::Electric; }
 	/** Can companies ever buy it on a map with this climate? */
-	bool IsSoldIn(Climate climate) const { return this->HasTrack() && (this->climates & ClimateBit(climate)) != 0; }
+	bool IsSoldIn(Climate climate) const { return (this->climates & ClimateBit(climate)) != 0; }
 };
 
 const VehicleSpec &GetVehicleSpec(VehicleKind kind);
 
 /** Is this a bus, truck or tram? */
 bool IsRoadVehicle(VehicleKind kind);
+
+/**
+ * Can a model be changed to carry another cargo? As CalculateRefitMasks() in OpenTTD does for the original vehicles:
+ * locomotives with room for something can carry everything, and wagons and trucks only what they are made for.
+ */
+bool CanRefit(VehicleKind kind, CargoType cargo, Climate climate);
+
+/** How much of a cargo fits in a vehicle that was changed for it. */
+uint32_t CapacityFor(VehicleKind kind, CargoType cargo);
 
 /** Properties of a bus, truck or tram. */
 const VehicleSpec &GetRoadVehicleSpec(VehicleKind kind);
@@ -154,6 +163,7 @@ struct VehicleModel {
 
 namespace rules {
 	constexpr int LAST_MODEL_YEAR = 2050; ///< Models stop ageing here, so that there is always something for sale.
+	constexpr int64_t REFIT_PRICE = 71000; ///< Of a locomotive: a 64th of the base price, which is four times 1/256 as the price of a new one.
 	constexpr uint32_t PREVIEW_DAYS = 20; ///< For one company to decide.
 	constexpr int32_t PREVIEW_MONTHS = 12;
 	constexpr uint32_t PREVIEW_PAUSE = 20; ///< Quarters without offers after not using one.
