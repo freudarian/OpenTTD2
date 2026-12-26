@@ -112,7 +112,7 @@ void WorldView::CreateMaterials()
 		return m;
 	};
 
-	const wi::Resource grain = CreateNoiseTexture(512, false, 0.13f, 1);
+	const wi::Resource grain = CreateNoiseTexture(512, false, 0.08f, 1);
 	const wi::Resource bumps = CreateNoiseTexture(512, true, 0.9f, 1);
 	const wi::Resource waves = CreateNoiseTexture(256, true, 1.3f, 5);
 
@@ -121,7 +121,7 @@ void WorldView::CreateMaterials()
 		MaterialComponent &ground = make(Surface::Ground, "ground", 0.94f, 0, 0.018f);
 		ground.textures[MaterialComponent::BASECOLORMAP].resource = grain;
 		ground.textures[MaterialComponent::NORMALMAP].resource = bumps;
-		ground.SetNormalMapStrength(0.8f);
+		ground.SetNormalMapStrength(0.45f);
 	}
 	make(Surface::Matte, "matte", 0.88f, 0, 0.02f).textures[MaterialComponent::BASECOLORMAP].resource = grain;
 	make(Surface::Paint, "paint", 0.34f, 0, 0.04f);
@@ -137,7 +137,7 @@ void WorldView::CreateMaterials()
 		MaterialComponent &water = make(Surface::Water, "water", 0.07f, 0, 0.022f);
 		water.shaderType = MaterialComponent::SHADERTYPE_WATER;
 		water.SetUseVertexColors(false);
-		water.SetBaseColor({0.030f, 0.052f, 0.040f, 0.62f});
+		water.SetBaseColor({0.030f, 0.105f, 0.105f, 0.62f});
 		water.SetSheenColor({0.55f, 0.24f, 0.30f});
 		water.SetRefractionAmount(0.035f);
 		water.SetNormalMapStrength(0.22f);
@@ -737,8 +737,8 @@ void WorldView::SetDaylight(Daylight daylight)
 	w.SetRealisticSkyAerialPerspective(true);
 	w.SetVolumetricClouds(true);
 	w.SetVolumetricCloudsCastShadow(false);
-	w.volumetricCloudParameters.layerFirst.coverageAmount = noon ? 0.75f : 1.0f;
-	w.ambient = noon ? XMFLOAT3(0.30f, 0.36f, 0.45f) : XMFLOAT3(0.24f, 0.24f, 0.30f);
+	w.volumetricCloudParameters.layerFirst.coverageAmount = noon ? 0.55f : 1.0f;
+	w.ambient = noon ? XMFLOAT3(0.42f, 0.41f, 0.42f) : XMFLOAT3(0.24f, 0.24f, 0.30f);
 	w.fogStart = 700;
 	w.fogDensity = this->haze = noon ? 0.00006f : 0.00014f;
 	w.windDirection = XMFLOAT3(0.6f, 0, 0.2f);
@@ -746,11 +746,11 @@ void WorldView::SetDaylight(Daylight daylight)
 
 	TransformComponent &t = *scene.transforms.GetComponent(this->sun);
 	t.ClearTransform();
-	t.RotateRollPitchYaw(noon ? XMFLOAT3(XMConvertToRadians(41), XMConvertToRadians(-38), 0) : XMFLOAT3(XMConvertToRadians(77), XMConvertToRadians(-68), 0));
+	t.RotateRollPitchYaw(noon ? XMFLOAT3(XMConvertToRadians(52), XMConvertToRadians(-38), 0) : XMFLOAT3(XMConvertToRadians(77), XMConvertToRadians(-68), 0));
 	t.SetDirty();
 	LightComponent &light = *scene.lights.GetComponent(this->sun);
-	light.color = noon ? XMFLOAT3(1.0f, 0.955f, 0.88f) : XMFLOAT3(1.0f, 0.86f, 0.70f);
-	light.intensity = noon ? 9.0f : 10.0f;
+	light.color = noon ? XMFLOAT3(1.0f, 0.90f, 0.74f) : XMFLOAT3(1.0f, 0.86f, 0.70f);
+	light.intensity = noon ? 10.5f : 10.0f;
 }
 
 /** A number that changes when the pile on a platform has to look different. */
