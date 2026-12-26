@@ -2,7 +2,7 @@
 
 Houses, gardens and trees made by code, in C++20 without Unreal. Everything here is written new for this folder. No code, lists or textures come from OpenTTD, from the older `riverfold/` folder or from another game.
 
-- **Pieces.** `MakePiece(index)` makes one of the 305 models: walls, a roof and a foot for each of eleven buildings and a station, and separate windows, doors, chimneys, flower boxes, fences and so on, 14 kinds of trees, six wild plants, three kinds of rocks and a stump. 21 are for platforms, see [STATIONS.md](STATIONS.md), and 59 for industries, see [INDUSTRIES.md](INDUSTRIES.md). 14 are for trains, see [TRAINS.md](TRAINS.md), and 35 for signals, depots, level crossings and bridges, see [TRACKSIDE.md](TRACKSIDE.md). Walls come in five finishes and roofs in two.
+- **Pieces.** `MakePiece(index)` makes one of the 332 models: walls, a roof and a foot for each of eleven buildings and a station, and separate windows, doors, chimneys, flower boxes, fences and so on, 14 kinds of trees, six wild plants, three kinds of rocks and a stump. 21 are for platforms, see [STATIONS.md](STATIONS.md), and 59 for industries, see [INDUSTRIES.md](INDUSTRIES.md). 14 are for trains, see [TRAINS.md](TRAINS.md), and 62 for signals, depots, level crossings, bridges, tunnels and overhead wires, see [TRACKSIDE.md](TRACKSIDE.md). Walls come in five finishes and roofs in two.
 - **Rules.** `BuildHouse(site)` picks and places pieces, so that each house looks different. It takes the land into account: the foot reaches 3 m down, the door gets as many steps as it needs, and fences follow the ground. The same site and seed always give the same house.
 
 These rules are part of the picture. Nothing in the game may depend on them.

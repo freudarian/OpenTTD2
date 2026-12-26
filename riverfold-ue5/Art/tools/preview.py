@@ -117,6 +117,7 @@ def strip(name, x0, x1, lift, colour, rough=.95, step=None):
             pts.append((p, q, float(np.interp(p, xs, row)) + lift))
     n = len(u)
     faces = [(j * n + i, j * n + i + 1, (j + 1) * n + i + 1, (j + 1) * n + i) for j in range(len(w) - 1) for i in range(n - 1)]
+    faces = [f for f in faces if all(pts[i][2] > -900 for i in f)]  # A tunnel makes a hole.
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(pts, [], faces)
     m = bpy.data.materials.new(name)

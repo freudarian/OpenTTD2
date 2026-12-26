@@ -117,8 +117,8 @@ void ConcreteDeck(Shape &s)
 	constexpr int N = 8;
 	for (int i = 0; i < N; i++) {
 		const V3 a = o[i], b = o[(i + 1) % N], y0{0, -2, 0}, y1{0, 2, 0};
-		s.Quad(b + y0, b + y1, a + y1, a + y0, Concrete.Times(i == N - 1 ? .7 : 1));
-		if (i > 0 && i + 1 < N) { s.Tri(o[0] + y1, a + y1, b + y1, Concrete); s.Tri(o[0] + y0, b + y0, a + y0, Concrete); }
+		s.Quad(a + y0, a + y1, b + y1, b + y0, Concrete.Times(i == N - 1 ? .7 : 1));
+		if (i > 0 && i + 1 < N) { s.Tri(o[0] + y1, b + y1, a + y1, Concrete); s.Tri(o[0] + y0, a + y0, b + y0, Concrete); }
 	}
 	/* A seam with a dark line, and an edge that drips. */
 	for (double k : {-1.0, 1.0}) { s.Box({k * 2.2 - .05, -1.99, -.40}, {k * 2.2 + .05, 1.99, .12}, Concrete.Times(1.04), .02); s.Box({k * 1.9 - .02, -1.985, -.475}, {k * 1.9 + .02, 1.985, -.40}, Concrete.Times(.8), .006); }
@@ -298,7 +298,7 @@ void Mouth(Shape &s, bool road)
 		z = z1;
 	}
 	/* Ring of long stones around the mouth. */
-	const auto in = Vault(road, 0, 27), out = Vault(road, ring, 27);
+	const auto in = Vault(road, -.02, 27), out = Vault(road, ring, 27);
 	for (size_t i = 1; i + 2 < in.size(); i++) {
 		const bool key = i == in.size() / 2 - 1;
 		const double grow = key ? 1.35 : i % 2 == 0 ? 1 : .88;
@@ -306,7 +306,7 @@ void Mouth(Shape &s, bool road)
 		const V3 p[] = {Mix(a, b, .015), Mix(d, c, .015), Mix(d, c, .985), Mix(a, b, .985)};
 		s.Plate(p, -.35, key ? .30 : .19 + r.In(0, .03), Vary(Limestone, r, .06));
 	}
-	for (double k : {-1.0, 1.0}) { int n = 0; for (double z = -1; z < in[1].z - .05; n++) { const double z1 = std::min(z + .52, in[1].z), g = n % 2 == 0 ? ring : ring * .75; s.Box({-.35, std::min(k * w, k * (w + g)), z + .005}, {.19 + r.In(0, .03), std::max(k * w, k * (w + g)), z1 - .005}, Vary(Limestone, r, .06), .025); z = z1; } }
+	for (double k : {-1.0, 1.0}) { int n = 0; for (double z = -1; z < in[1].z - .05; n++) { const double z1 = std::min(z + .52, in[1].z), g = n % 2 == 0 ? ring : ring * .75; s.Box({-.35, std::min(k * (w - .02), k * (w + g)), z + .005}, {.19 + r.In(0, .03), std::max(k * (w - .02), k * (w + g)), z1 - .005}, Vary(Limestone, r, .06), .025); z = z1; } }
 	/* Pillars at both ends, a ledge, and a low wall above it. */
 	for (double k : {-1.0, 1.0}) {
 		for (int i = 0; i < 24; i++) { const double z = -3 + i * (top + 3) / 24; s.Box({-.9, k * half - .62, z + .006}, {.34 - (i % 2) * .05, k * half + .62, z + (top + 3) / 24 - .006}, Vary(Limestone.Times(.96), r, .06), .03); }
@@ -398,7 +398,8 @@ void Wire(Shape &s)
 	auto high = [](double y) { return .42 + .78 * 4 * y * y; };
 	constexpr int PARTS = 16;
 	for (int i = 0; i < PARTS; i++) { const double a = -.5 + static_cast<double>(i) / PARTS, b = a + 1.0 / PARTS; s.Bar({0, a, high(a)}, {0, b, high(b)}, .016, .016, 6, copper, false); }
-	for (int i = 0; i < 7; i++) { const double y = -.43 + i * .86 / 6; s.Bar({0, y, 0}, {0, y, high(y)}, .006, .006, 4, copper, false); }
+	/* A span is up to 48 m, so along the line these must be very thin here. */
+	for (int i = 0; i < 7; i++) { const double y = -.43 + i * .86 / 6; s.Box({-.006, y - .00015, 0}, {.006, y + .00015, high(y)}, copper, 0); }
 }
 
 } // namespace

@@ -421,8 +421,15 @@ static BridgeLook BuildSpans(const BridgeArt &b)
 					continue;
 				}
 				const double lowest_at = first ? s0 : last ? s1 : (s0 + s1) / 2, reach = std::max(lowest_at - s0, s1 - lowest_at);
-				auto rise = [&](double s) { const double t = (s - lowest_at) / reach; return 1.7 + (high + .35 - 1.7) * t * t; };
+				auto rise = [&](double s) { const double t = (s - lowest_at) / reach, low = first || last ? .5 : 1.7; return low + (high + .35 - low) * t * t; };
 				const int parts = std::max(2, 2 * static_cast<int>(std::lround((s1 - s0) / 10)));
+				if (first || last) for (double k : {1.0, -1.0}) { // A block of stone that holds the cable.
+					Frame block = up(lowest_at).Moved({0, k * y, sink + 1.1});
+					const double tall = std::max(3.0, block.o.z - (ground(block.o) > -1e8 ? ground(block.o) : block.o.z - 12) + 1.5);
+					Add(out.still, piece::PIER_CAP, block, PLAIN, {.75, 1.1, 1});
+					const int layers = std::max(1, static_cast<int>(std::lround(tall / PIER_TALL)));
+					for (int n = 0; n < layers; n++) Add(out.still, piece::PIER, block.Moved({0, 0, -(n + 1) * tall / layers}), PLAIN, {.75, 1.1, tall / layers / PIER_TALL});
+				}
 				for (int n = 0; n < parts; n++) for (double k : {1.0, -1.0}) {
 					const double a = s0 + (s1 - s0) * n / parts, c = s0 + (s1 - s0) * (n + 1) / parts;
 					bar(piece::CABLE, on(a, k * y, rise(a)), on(c, k * y, rise(c)), 1, rope);
@@ -452,9 +459,12 @@ WorksLook BuildTunnel(const TunnelArt &t)
 	auto up = [&](double s) { return Upright(t.along(s)); };
 	if (t.first) Add(out.still, t.road ? piece::MOUTH_ROAD : piece::MOUTH_TRACK, up(t.from).Turned(Pi));
 	if (t.last) Add(out.still, t.road ? piece::MOUTH_ROAD : piece::MOUTH_TRACK, up(t.to));
-	const int count = std::max(1, static_cast<int>(std::ceil(length / 4)));
+	/* The wall of a mouth is 1.2 m thick. */
+	const double from = t.from + (t.first ? 1.2 : 0), inner = t.to - (t.last ? 1.2 : 0) - from;
+	if (inner < .5) return out;
+	const int count = std::max(1, static_cast<int>(std::ceil(inner / 4)));
 	for (int i = 0; i < count; i++) {
-		const double a = t.from + i * length / count, b = a + length / count;
+		const double a = from + i * inner / count, b = a + inner / count;
 		if ((!t.first || a - t.from > TUNNEL_SEEN) && (!t.last || t.to - b > TUNNEL_SEEN)) continue;
 		const Frame f = Side(t.along(a).o, t.along(b).o);
 		const double half = TunnelHalf(t.road), longest = std::max(Len(up(b).At({0, half, 0}) - up(a).At({0, half, 0})), Len(up(b).At({0, -half, 0}) - up(a).At({0, -half, 0})));
@@ -728,6 +738,7 @@ std::vector<Placement> SampleKinds(Shape &body, bool far)
 
 double SampleHill(double x, double y)
 {
+	if (y > 21 && y < 28 && (std::abs(x + 14) < TunnelHalf(false) + .3 || std::abs(x - 14) < TunnelHalf(true) + .3)) return -1000; // A hole behind the mouth.
 	const double t = std::clamp((y - 24) / 3.0, 0.0, 1.0), hill = 9 * t + 7 * std::clamp((y - 24) / 40, 0.0, 1.0) + .5 * std::sin(x * .15);
 	/* Outside the cutting the hill comes further. */
 	const double beside = std::max(std::abs(x + 14) - 7.5, 0.0) , other = std::max(std::abs(x - 14) - 11.5, 0.0), out = std::min(beside, other), before = std::clamp((y - 6) / 24, 0.0, 1.0) * std::clamp(out / 6, 0.0, 1.0);
