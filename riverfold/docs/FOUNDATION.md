@@ -180,6 +180,8 @@ The icons in `src/app/icons.cpp` are new drawings, made by the game for the pixe
 
 A road can be one-way (`Road::one_way`, set with `SetRoadDirection`). Vehicles only turn around against that direction at a dead end. `DriveLeft` moves all traffic to the other side of the road, while there are no vehicles.
 
+Tram tracks lie in a road (`Road::tram`), and stops and depots beside it then also serve trams. `SetTramTracks` lays or removes them, also in the streets of a town, and `RoadDraft::tram` builds a road with them. A tram is a `RoadVehicle` with `IsTram()`: it stays on the tracks, does not overtake, and only turns around where the tracks end. Long vehicles consist of parts that bend, and `PartsOf` gives the place of each. OpenTTD only has trams in add-ons, so the models and their values are our own.
+
 ## Town tools and settings
 
 `town_commands.cpp` has the names of towns, single houses, growing and removing whole towns in Creative mode, one-way roads and planting trees. What towns and companies may do follows `GameSettings`: the growth speed, the mood of councils, streets and level crossings by towns, founding towns, placing houses, and what companies can ask of a council. The defaults are those of OpenTTD.

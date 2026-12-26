@@ -427,6 +427,8 @@ World::Edit World::PrepareRoad(const RoadPlan &plan, CompanyID owner, TownID tow
 
 	Road road;
 	road.owner = owner;
+	road.tram = plan.draft.tram;
+	road.tram_owner = plan.draft.tram ? owner : CompanyID{0};
 	road.town = town;
 	road.shape = plan.shape;
 	road.to = plan.shape->alignment.HorizontalLength();
@@ -471,6 +473,7 @@ CommandResult World::Run(const DemolishRoad &command, CompanyID company)
 	const Road *road = this->roads.Get(command.road);
 	if (road == nullptr) return {"There is no road here."};
 	if (road->owner != 0 && road->owner != company) return {"This road belongs to another company."};
+	if (road->tram && road->tram_owner != 0 && road->tram_owner != company) return {"The tram tracks here belong to another company."};
 	if (this->HasRoadWorks(command.road)) return {"There are road works here. Wait until they are done."};
 
 	Edit edit;
@@ -981,7 +984,9 @@ void World::TickTowns()
 	if (this->tick % scale::MONTH != 0) return;
 	this->GrowTrees();
 	for (const auto &[id, road] : this->roads.Roads()) {
-		if (road.owner != 0) this->Book(road.owner, LedgerKind::Maintenance, -this->RunningPrice(static_cast<Money>(road.Length() / 2) * rules::TRACK_UPKEEP));
+		const Money upkeep = this->RunningPrice(static_cast<Money>(road.Length() / 2) * rules::TRACK_UPKEEP);
+		if (road.owner != 0) this->Book(road.owner, LedgerKind::Maintenance, -upkeep);
+		if (road.tram && road.tram_owner != 0) this->Book(road.tram_owner, LedgerKind::Maintenance, -upkeep);
 	}
 	for (auto &[id, town] : this->towns) {
 		if (town.road_work_months > 0) town.road_work_months--;

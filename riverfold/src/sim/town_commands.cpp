@@ -183,6 +183,7 @@ CommandResult World::Run(const SetRoadDirection &command, CompanyID company)
 	if (road->town != INVALID_ID) return {"This street belongs to a town."};
 	if (this->HasRoadWorks(command.road)) return {"There are road works here. Wait until they are done."};
 	if (road->owner != 0 && road->owner != company) return {"This road belongs to another company."};
+	if (road->tram && command.one_way != 0) return {"A road with tram tracks cannot be one-way."};
 	if (command.one_way < -1 || command.one_way > 1) return {"This direction is not possible."};
 	Edit edit;
 	edit.company = company;
@@ -195,6 +196,30 @@ CommandResult World::Run(const SetRoadDirection &command, CompanyID company)
 	edit.added_roads.emplace(command.road, std::move(changed));
 	this->Commit(std::move(edit));
 	return {};
+}
+
+CommandResult World::Run(const SetTramTracks &command, CompanyID company)
+{
+	const Road *road = this->roads.Get(command.road);
+	if (road == nullptr) return {"There is no road here."};
+	if (road->tram == command.tram) return {command.tram ? "This road already has tram tracks." : "This road has no tram tracks."};
+	if (this->HasRoadWorks(command.road)) return {"There are road works here. Wait until they are done."};
+	if (command.tram && road->one_way != 0) return {"A one-way road cannot have tram tracks."};
+	if (!command.tram && road->tram_owner != 0 && road->tram_owner != company) return {"The tram tracks here belong to another company."};
+	Edit edit;
+	edit.company = company;
+	edit.removed_roads.emplace(command.road, *road);
+	Road changed = *road;
+	changed.tram = command.tram;
+	changed.tram_owner = command.tram ? company : CompanyID{0};
+	edit.added_roads.emplace(command.road, std::move(changed));
+	if (std::string problem = this->RoadInUse(edit.removed_roads, edit.added_roads); !problem.empty()) return {std::move(problem)};
+	const double price = command.tram ? rules::ROAD_PER_METRE * rules::TRAM_PER_METRE_FACTOR : rules::ROAD_DEMOLITION_PER_METRE;
+	const Money cost = this->mode == GameMode::Creative ? 0 : this->ConstructionPrice(static_cast<Money>(std::llround(road->Length() * price)));
+	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
+	edit.cost = cost;
+	this->Commit(std::move(edit));
+	return {{}, cost, command.road};
 }
 
 void World::TouchBlock(uint32_t block)
