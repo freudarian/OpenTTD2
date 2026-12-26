@@ -910,8 +910,13 @@ void World::ForgetCompanyInTowns(CompanyID from, CompanyID to)
 void World::MakeTownCargo(TownID id, TownSupply &supply, CargoType cargo, uint32_t rate, Vec2 pos)
 {
 	const uint32_t dice = this->Random();
-	const uint32_t people = (rate + 7) / 8;
-	uint32_t amount = static_cast<uint32_t>(std::popcount(dice & (people >= 32 ? UINT32_MAX : (1u << people) - 1)));
+	uint32_t amount = 0;
+	if (this->settings.town_cargo_mode == TownCargoGeneration::Quadratic) {
+		if ((dice & 255) < rate) amount = (dice & 255) / 8 + 1;
+	} else {
+		const uint32_t people = (rate + 7) / 8;
+		amount = static_cast<uint32_t>(std::popcount(dice & (people >= 32 ? UINT32_MAX : (1u << people) - 1)));
+	}
 	if (amount == 0) return;
 	if (this->IsInRecession()) amount = (amount + 1) / 2;
 	amount = this->ScaleCargo(amount, this->settings.town_cargo);

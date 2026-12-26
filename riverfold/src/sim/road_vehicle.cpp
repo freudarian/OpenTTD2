@@ -157,6 +157,7 @@ private:
 	static constexpr double CLIMB_PENALTY = 180;     ///< For each metre. A tile that climbs costs 200 in OpenTTD.
 	static constexpr double CROSSING_PENALTY = 300;
 	static constexpr double STOP_PENALTY = 800;      ///< For driving through a stop.
+	static constexpr double FULL_STOP_PENALTY = 800; ///< More, for a stop that is full of vehicles.
 	static constexpr double TURN_BACK_PENALTY = 1e6; ///< Only when there is no other way.
 
 	/** A lane that can be reached. Its cost is that of the whole lane. */
@@ -197,6 +198,18 @@ private:
 		return nearest * PER_METRE;
 	}
 
+	/** Part of a stop that has vehicles on this side of the road, from 0 to 1. */
+	double Occupied(const Road &road, RoadLane lane, const Facility &stop) const
+	{
+		const double from = lane.reversed ? road.Length() - stop.to : stop.from, to = lane.reversed ? road.Length() - stop.from : stop.to;
+		double taken = 0;
+		for (TrainID id : this->world.VehiclesOn(lane)) {
+			const RoadVehicle &v = this->world.RoadVehicles().at(id);
+			taken += std::max(0.0, std::min(v.at, to) - std::max(v.at - v.Spec().length, from));
+		}
+		return std::min(1.0, taken / (to - from));
+	}
+
 	/** Cost of a part of a lane, without the stop at its end. */
 	double Cost(const Road &road, RoadLane lane, double from, double to, FacilityID goal) const
 	{
@@ -209,7 +222,9 @@ private:
 		}
 		for (auto [it, end] = this->world.RoadFacilitiesOn(lane.road); it != end; ++it) {
 			const Facility &f = this->world.Facilities().at(it->second);
-			if (it->second != goal && f.TakesCargo() && f.from < high && f.to > low) cost += STOP_PENALTY;
+			if (!f.TakesCargo() || f.from >= high || f.to <= low) continue;
+			if (it->second != goal) cost += STOP_PENALTY;
+			cost += FULL_STOP_PENALTY * this->Occupied(road, lane, f);
 		}
 		return cost;
 	}

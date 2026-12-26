@@ -353,6 +353,27 @@ TEST(town, SettingsNamesAndCreativeTools)
 	CHECK(!w.Execute(PlaceHouse{3, w.Houses().at(house.id).pos}).Succeeded());
 	CheckTowns(w);
 
+	/* Another house in its place, and many at once. */
+	const Vec2 place = w.Houses().at(house.id).pos;
+	const uint32_t before_houses = w.Towns().at(first).houses;
+	const CommandResult other = w.Execute(PlaceHouse{4, place, true, true});
+	if (!other.Succeeded()) std::printf("    %s\n", other.error.c_str());
+	CHECK(other.Succeeded() ? w.Houses().at(other.id).type == 4 && !w.Houses().contains(house.id) : w.Houses().contains(house.id));
+	CHECK(w.Towns().at(first).houses == before_houses);
+	if (other.Succeeded()) house = other;
+	uint8_t small = 0;
+	while (std::max(GetHouseSpec(small).half_size.x, GetHouseSpec(small).half_size.z) > 8 || GetHouseSpec(small).special != HouseSpec::Special::None) small++;
+	const size_t all = w.Houses().size();
+	CHECK(Do(w, PlaceHouses{small, centre + Vec2{200, 100}, centre + Vec2{400, 300}}).Succeeded());
+	std::printf("    %zu houses at once\n", w.Houses().size() - all);
+	CHECK(w.Houses().size() > all + 5);
+	/* What fails changes nothing. */
+	const uint64_t hash = w.Hash();
+	CHECK(!w.Execute(PlaceHouses{small, centre, centre + Vec2{2000, 2000}}).Succeeded());
+	CHECK(!w.Execute(PlaceHouse{255, place, false, true}).Succeeded());
+	CHECK(w.Hash() == hash);
+	CheckTowns(w);
+
 	/* Without streets of their own, towns only fill the ones they have. */
 	CHECK(Do(w, ChangeSetting{SettingID::TownStreets, 0}).Succeeded());
 	const size_t streets = w.Roads().Roads().size();
