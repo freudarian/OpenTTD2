@@ -46,12 +46,25 @@ The look is the warm miniature one that Joris chose on 2026-12-26.
 - `snow` is for places above `Land::SnowLine()` in the arctic climate.
 - The trunk goes 0.8 m below the ground, for slopes.
 
+### Stations, stops, depots and waypoints
+
+    art::Placed p = art::BuildStop(world, facility, paint, art::Detail::Near); // Each of World::Facilities().
+
+- `paint` is the colour of the company in sRGB. The table in `src/app/vehicle_meshes.cpp` is linear, so convert it first.
+- Turn `p.model` with `Frame::Upright(p.origin, p.heading)`. Only that: the model already follows the bends and slopes of its track or road.
+- It replaces all of `BuildFacilityModel` and `BuildRoadFacilityModel`. People and cargo stay the game's: the middle of the platform is free for them, 2.6 to 5 m from the track.
+- More platforms (`Facility::places`) give a larger station building; the fourth adds a clock tower. Only the first platform has the building. So make the model of the first platform again when a platform is added or removed.
+- The crane of a truck stop is a piece that swings. Freeze it when nothing is loaded.
+
 ## Triangles
 
 | | Near | Middle | Far |
 |---|---|---|---|
 | Town of 34 houses in `River Bend`, all together | 145,226 | 30,320 | 4,519 |
 | 12 buildings of farms and mills in `River Bend`, all together | 52,688 | 9,912 | 1,882 |
+| Railway station, at most | 13,000 | 3,100 | 800 |
+| Railway depot, at most | 5,500 | 1,400 | 800 |
+| Stop or road depot, at most | 2,300 | 1,000 | 300 |
 | One tree | 270 to 1,000 | 88 to 232 | 18 to 46 |
 | Largest whole industry, at most | 60,000 | 16,000 | 4,500 |
 
