@@ -176,6 +176,9 @@ FacilityModel BuildFacilityModel(const World &world, const Facility &facility);
 /** Model of the masts of a signal, without the lamps. */
 FacilityModel BuildSignalModel(const World &world, const Signal &signal);
 /** Place of the lamp for trains in one direction, looking at them. */
+/** Arm of an old signal, in the frame of SignalLamp(). */
+MeshData BuildSignalArm(bool green);
+/** Place of a lamp, or of the arm. */
 Frame SignalLamp(const World &world, const Signal &signal, bool reversed, bool green);
 MeshData BuildLamp(bool green);
 /** Levers and marks at a switch. */

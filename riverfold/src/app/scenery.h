@@ -145,6 +145,7 @@ private:
 	std::vector<wi::ecs::Entity> trackside; ///< Masts and motors.
 	std::multimap<SignalID, SignalView> signals;
 	wi::ecs::Entity lamp_meshes[2]{};
+	wi::ecs::Entity arm_meshes[2]{}; ///< Of old signals: stop and go.
 	wi::ecs::Entity barrier_mesh = wi::ecs::INVALID_ENTITY;
 	std::map<std::pair<TrainID, uint8_t>, RoadVehicleView> road_vehicles;
 	std::map<std::tuple<VehicleKind, uint8_t, uint8_t>, std::array<wi::ecs::Entity, 3>> road_models;

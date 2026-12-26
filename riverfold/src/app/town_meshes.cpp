@@ -574,7 +574,9 @@ static HouseModel BuildHouse(const House &house, bool simple)
 	auto random = [seed](uint32_t k) { return Hash01(seed, k); };
 	static constexpr Colour BRICKS[] = {{0.40f, 0.20f, 0.13f}, {0.46f, 0.30f, 0.20f}, {0.52f, 0.44f, 0.33f}, {0.33f, 0.155f, 0.105f}, {0.56f, 0.52f, 0.44f}, {0.47f, 0.41f, 0.36f}};
 	static constexpr Colour ROOFS[] = {{0.25f, 0.095f, 0.06f}, {0.20f, 0.08f, 0.055f}, {0.085f, 0.095f, 0.11f}, {0.12f, 0.115f, 0.11f}};
-	const Colour brick = BRICKS[house.variant % 6] * static_cast<float>(0.9 + 0.2 * random(1)), roof = ROOFS[(house.variant / 6) % 4];
+	static constexpr Colour TOYS[] = {{0.55f, 0.05f, 0.04f}, {0.05f, 0.20f, 0.55f}, {0.70f, 0.48f, 0.04f}, {0.08f, 0.42f, 0.12f}, {0.62f, 0.20f, 0.40f}, {0.70f, 0.28f, 0.04f}};
+	const bool toy = spec.places == TOYLAND;
+	const Colour brick = (toy ? TOYS[house.variant % 6] : BRICKS[house.variant % 6]) * static_cast<float>(0.9 + 0.2 * random(1)), roof = toy ? TOYS[(house.variant % 6 + 1 + house.variant / 6 % 5) % 6] : ROOFS[(house.variant / 6) % 4];
 	const Colour stone{0.47f, 0.43f, 0.355f}, plaster = Mix({0.60f, 0.56f, 0.47f}, {0.50f, 0.42f, 0.33f}, random(2)), concrete{0.44f, 0.435f, 0.41f};
 	const Colour door = Mix({0.03f, 0.09f, 0.10f}, {0.22f, 0.035f, 0.02f}, random(3));
 

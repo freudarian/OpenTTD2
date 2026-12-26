@@ -604,6 +604,7 @@ void WorldView::Create(const World &world, Vec3 eye)
 	this->barrier_mesh = this->CreateMesh(BuildBarrier(), Surface::Paint);
 	this->marker_mesh = this->CreateMesh(BuildMarker(), Surface::Marker);
 	for (int i = 0; i < 2; i++) this->lamp_meshes[i] = this->CreateMesh(BuildLamp(i == 1), Surface::Marker);
+	for (int i = 0; i < 2; i++) this->arm_meshes[i] = this->CreateMesh(BuildSignalArm(i == 1), Surface::Paint);
 
 	this->sun = scene.Entity_CreateLight("sun", XMFLOAT3(0, 0, 0), XMFLOAT3(1, 1, 1), 8, 100, LightComponent::DIRECTIONAL);
 	LightComponent &light = *scene.lights.GetComponent(this->sun);
@@ -865,7 +866,8 @@ void WorldView::ShowTrackside(const World &world)
 		this->trackside.push_back(this->CreateObject(model.steel, Surface::Steel));
 		for (bool reversed : {false, true}) {
 			if (!s.Faces(reversed)) continue;
-			this->signals.emplace(id, SignalView{reversed, false, this->CreateObject(this->lamp_meshes[0], SignalLamp(world, s, reversed, false)), this->CreateObject(this->lamp_meshes[1], SignalLamp(world, s, reversed, true))});
+			const Entity *const looks = s.semaphore ? this->arm_meshes : this->lamp_meshes;
+			this->signals.emplace(id, SignalView{reversed, false, this->CreateObject(looks[0], SignalLamp(world, s, reversed, false)), this->CreateObject(looks[1], SignalLamp(world, s, reversed, true))});
 		}
 	}
 	for (const auto &[id, node] : world.Nodes()) {

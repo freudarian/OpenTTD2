@@ -573,8 +573,14 @@ void Game::VehicleDetails(TrainID id, double x, double &y, double width)
 	this->buttons.back().label = "New group for this vehicle";
 	y += 38;
 
-	double days = t.life.service_days;
-	if (this->NumberField(x, y, width, "Service, days", days, 10, "%.0f")) {
+	const bool by_percent = t.life.service_percent != 0;
+	if (this->Button({x, y, (width - 6) / 2, 28}, "Service after a time", !by_percent) && by_percent) this->Do(SetServiceDays{id, 150});
+	if (this->Button({x + (width + 6) / 2, y, (width - 6) / 2, 28}, "By its reliability", by_percent) && !by_percent) this->Do(SetServiceDays{id, 20, true, true});
+	y += 34;
+	double days = by_percent ? t.life.service_percent : t.life.service_days;
+	if (by_percent) {
+		if (this->NumberField(x, y, width, "Service after losing", days, 5, "%.0f%%")) this->Do(SetServiceDays{id, static_cast<uint32_t>(std::clamp(std::round(days), 5.0, 90.0)), true, true}, "It goes to a depot when it needs one.");
+	} else if (this->NumberField(x, y, width, "Service, days", days, 10, "%.0f")) {
 		days = std::round(days);
 		this->Do(SetServiceDays{id, static_cast<uint32_t>(days < 5 ? 0 : std::min(days, 800.0))}, "It goes to a depot that often.");
 	}
