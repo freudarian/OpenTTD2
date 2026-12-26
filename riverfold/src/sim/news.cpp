@@ -97,6 +97,9 @@ std::string NewsText(const World &world, const NewsItem &item)
 		case NewsType::TrainLosesMoney: return item.place + " of " + company + " lost " + MoneyText(-item.amount) + " last year.";
 		case NewsType::NowAccepts: return item.place + " now takes " + CargoList(static_cast<uint32_t>(item.value)) + ".";
 		case NewsType::NoLongerAccepts: return item.place + " no longer takes " + CargoList(static_cast<uint32_t>(item.value)) + ".";
+		case NewsType::TownFounded: return company + " founds the new town of " + item.place + ".";
+		case NewsType::RoadWorks: return "Traffic chaos in " + item.place + "! " + company + " pays for half a year of road works.";
+		case NewsType::ExclusiveRights: return item.place + " signs with " + company + ": for one year, nobody else may carry its passengers and cargo.";
 		default: return {};
 	}
 }
@@ -106,7 +109,10 @@ NewsGroup GetNewsGroup(const NewsItem &item, uint8_t viewer)
 	const bool own = viewer != 0 && (item.served >> (viewer - 1) & 1) != 0;
 	switch (item.type) {
 		case NewsType::FirstTrain: return item.company == viewer ? NewsGroup::ArrivalOwn : NewsGroup::ArrivalOther;
-		case NewsType::FirstDelivery: return NewsGroup::General;
+		case NewsType::FirstDelivery:
+		case NewsType::RoadWorks:
+		case NewsType::ExclusiveRights: return NewsGroup::General;
+		case NewsType::TownFounded: return NewsGroup::IndustryOpen;
 		case NewsType::NoRoute:
 		case NewsType::TrainLosesMoney:
 		case NewsType::InDebt: return NewsGroup::Advice;

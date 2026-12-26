@@ -189,6 +189,19 @@ void World::ChangeLocks(const TrackSection &section, int change)
 	for (uint32_t index : SamplesUnder(section)) this->ChangeLock(this->terrain.ColumnOf(index), this->terrain.RowOf(index), change);
 }
 
+/** Box around a track, with a little space. */
+static std::pair<Vec2, Vec2> BoxAround(const Alignment &alignment)
+{
+	Vec2 low = alignment.AtStation(0).pos.Flat(), high = low;
+	for (double s = 0;; s += 8) {
+		const Vec2 p = alignment.AtStation(s).pos.Flat();
+		low = {std::min(low.x, p.x), std::min(low.z, p.z)};
+		high = {std::max(high.x, p.x), std::max(high.z, p.z)};
+		if (s >= alignment.HorizontalLength()) break;
+	}
+	return {low - Vec2{8, 8}, high + Vec2{8, 8}};
+}
+
 void World::AddSection(SectionID id, const TrackSection &section)
 {
 	auto connect = [&](NodeID node, Vec2 pos, double height) {
@@ -201,6 +214,9 @@ void World::AddSection(SectionID id, const TrackSection &section)
 	connect(section.start, section.draft.points.front().pos, section.alignment.AtStation(0).pos.y);
 	connect(section.end, section.draft.points.back().pos, section.alignment.AtStation(section.alignment.HorizontalLength()).pos.y);
 	this->sections.emplace(id, section);
+	const auto [low, high] = BoxAround(section.alignment);
+	this->section_index.Add(id, low, high);
+	if (!this->roads.Roads().empty()) this->roads.FindCrossings(*this, this->roads.Near(low, high));
 	this->ChangeLocks(section, 1);
 }
 
@@ -213,18 +229,30 @@ void World::RemoveSection(SectionID id)
 		if (n->second.sections.empty()) this->nodes.erase(n);
 	}
 	this->ChangeLocks(it->second, -1);
+	const auto [low, high] = BoxAround(it->second.alignment);
+	this->section_index.Remove(id, low, high);
+	this->roads.DropCrossings(id);
 	this->sections.erase(it);
 }
 
 void World::ApplyEdit(const Edit &edit, bool forward)
 {
 	for (const auto &[id, section] : forward ? edit.removed : edit.added) this->RemoveSection(id);
+	for (const auto &[id, road] : forward ? edit.removed_roads : edit.added_roads) this->RemoveRoad(id);
+	if (forward) {
+		for (const auto &[id, house] : edit.removed_houses) this->RemoveHouse(id);
+	}
 	if (forward) {
 		this->terrain.Apply(edit.terrain);
 	} else {
 		this->terrain.Revert(edit.terrain);
 	}
 	for (const auto &[id, section] : forward ? edit.added : edit.removed) this->AddSection(id, section);
+	for (const auto &[id, road] : forward ? edit.added_roads : edit.removed_roads) this->AddRoad(id, road);
+	if (!forward) {
+		for (const auto &[id, house] : edit.removed_houses) this->AddHouse(id, house);
+	}
+	if (edit.town != INVALID_ID) this->towns.at(edit.town).ratings[edit.company - 1u] += static_cast<int16_t>(forward ? edit.rating_change : -edit.rating_change);
 	for (const auto &[id, f] : forward ? edit.removed_facilities : edit.added_facilities) {
 		for (const StationCargo &c : this->facilities.at(id).cargo) {
 			for (const CargoPacket &p : c.packets) this->wasted[p.cargo] += p.amount;

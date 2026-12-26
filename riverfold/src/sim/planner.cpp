@@ -216,6 +216,7 @@ public:
 		this->CheckCrossings();
 		this->ChooseStructures();
 		this->CheckBuildings();
+		CheckTrackAgainstTowns(this->world, this->plan);
 		this->CheckFacilities();
 		this->PlanEarthworks();
 		this->FindTrees();
@@ -540,7 +541,7 @@ private:
 			} else if (river) {
 				types[i] = StructureType::Bridge;
 				fixed[i] = 1;
-				for (Vec2 at : {p.Flat(), p.Flat() + side, p.Flat() - side}) water[i] = std::max(water[i], this->world.GetLand().WaterAt(at).value_or(World::WATER_LEVEL));
+				for (Vec2 at : {p.Flat(), p.Flat() + side, p.Flat() - side}) water[i] = std::max(water[i], this->world.WaterHeight(at));
 				wet[i] = p.y < water[i] + rules::WATER_CLEARANCE;
 			} else if (above[i] - rules::BALLAST_DEPTH > bridge_from) {
 				types[i] = StructureType::Bridge;
@@ -665,6 +666,9 @@ private:
 	{
 		for (NodeID node : {this->plan.draft.start_node, this->plan.draft.end_node}) {
 			if (node != INVALID_ID && Distance(pos, this->world.Nodes().at(node).pos) < 16) return true;
+		}
+		for (Vec2 crossing : this->plan.crossings) {
+			if (Distance(pos, crossing) < 16) return true;
 		}
 		return false;
 	}

@@ -35,6 +35,8 @@ add_library(riverfold_sim STATIC
     src/sim/operations.cpp
     src/sim/planner.cpp
     src/sim/planner.h
+    src/sim/road.cpp
+    src/sim/road.h
     src/sim/save.cpp
     src/sim/save.h
     src/sim/save_mechanics.h
@@ -44,6 +46,10 @@ add_library(riverfold_sim STATIC
     src/sim/subsidy.h
     src/sim/terrain.cpp
     src/sim/terrain.h
+    src/sim/town.cpp
+    src/sim/town.h
+    src/sim/town_builder.cpp
+    src/sim/town_builder.h
     src/sim/town_names.cpp
     src/sim/town_names.h
     src/sim/train.cpp
@@ -54,6 +60,8 @@ add_library(riverfold_sim STATIC
     src/sim/world.h
 )
 target_include_directories(riverfold_sim PUBLIC src)
+find_package(Threads REQUIRED)
+target_link_libraries(riverfold_sim PUBLIC Threads::Threads)
 target_compile_features(riverfold_sim PUBLIC cxx_std_20)
 if(MSVC)
     # /fp:precise keeps the simulation repeatable; /EHsc- matches the engine build.
@@ -67,7 +75,7 @@ add_executable(riverfold_map tools/map_picture.cpp)
 target_link_libraries(riverfold_map PRIVATE riverfold_sim)
 
 enable_testing()
-add_executable(riverfold_tests tests/main.cpp tests/test.h tests/geometry_tests.cpp tests/map_tests.cpp tests/generation_tests.cpp tests/world_tests.cpp tests/income_tests.cpp tests/economy_tests.cpp tests/mechanics_tests.cpp)
+add_executable(riverfold_tests tests/main.cpp tests/test.h tests/geometry_tests.cpp tests/map_tests.cpp tests/generation_tests.cpp tests/world_tests.cpp tests/income_tests.cpp tests/economy_tests.cpp tests/mechanics_tests.cpp tests/town_tests.cpp)
 target_link_libraries(riverfold_tests PRIVATE riverfold_sim)
 
 # The income test runs the original function, taken from the OpenTTD source in this repository.
@@ -85,7 +93,7 @@ math(EXPR income_end "${income_end} + 3")
 string(SUBSTRING "${economy_text}" 0 ${income_end} economy_text)
 file(CONFIGURE OUTPUT generated/openttd_income.inc CONTENT "${economy_text}" @ONLY)
 target_include_directories(riverfold_tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
-foreach(suite geometry map generation world income economy level mechanics)
+foreach(suite geometry map generation world income economy level mechanics road town)
     add_test(NAME riverfold_${suite} COMMAND riverfold_tests ${suite})
 endforeach()
 

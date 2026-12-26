@@ -569,6 +569,7 @@ void World::Tick()
 	}
 	for (auto &[id, t] : this->trains) this->TickTrain(t);
 	this->TickMonth();
+	this->TickTowns();
 }
 
 } // namespace rf
