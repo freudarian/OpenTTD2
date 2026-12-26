@@ -284,7 +284,7 @@ struct Planner {
 		} else {
 			this->plan.path = Path::Straight(a, b);
 		}
-		if (this->plan.path.arcs.empty() || this->plan.path.Turn() > 4.4 || this->plan.path.length > 6000) { this->Fail({b.x, b.y, 0}, "This bend turns too far. Draw it in two parts."); return false; }
+		if (this->plan.path.arcs.empty() || !(this->plan.path.Turn() <= 4.4) || !(this->plan.path.length <= 6000)) { this->Fail({b.x, b.y, 0}, "This bend turns too far. Draw it in two parts."); return false; }
 		return true;
 	}
 

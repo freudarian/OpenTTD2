@@ -362,6 +362,29 @@ static void TestWild(uint64_t seed)
 }
 
 /** The fingerprint of a long game. It must be the same on every computer and with every compiler. */
+/** A preview must stay sane while the mouse is still close to where the line starts. */
+static void TestShort()
+{
+	World w(SEED, Threads);
+	const Vec2 o{-5000, w.land.RiverY(-5000) + 500};
+	auto sane = [](double v) { return std::abs(v) < 1e7; }; // Also false for what is not a number.
+	int bad = 0;
+	for (Kind kind : {Kind::Road, Kind::Track}) {
+		const double y = kind == Kind::Road ? 0 : 130;
+		Check(w.Do(Line(kind, {o.x, o.y + y}, {o.x + 170, o.y + y + 20}), Threads).ok, "a line to go on from");
+		const Result r = w.Do(Line(kind, {o.x + 170, o.y + y + 20}, {o.x + 340, o.y + y + 24}), Threads);
+		for (int turn = 0; turn < 24; turn++) for (double far : {0.0, 0.001, 0.4, 0.99, 1.0, 1.01, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 7.0, 9.0, 14.0, 20.0, 40.0, 90.0, 171.17}) for (int up : {0, 6}) {
+			const Vec2 from{r.end.x, r.end.y}, to = from + Vec2{Cos(turn * PI / 12), Sin(turn * PI / 12)} * far;
+			const Draft d = std::get<Build>(Line(kind, from, to, 0, up).what).draft;
+			const Plan p = MakePlan(w.land, *w.Net(), *w.Houses(), d);
+			bool ok = sane(p.length) && p.state.size() == p.line.size();
+			for (const Vec3 &v : p.line) ok &= sane(v.x) && sane(v.y) && sane(v.z);
+			if (!ok && bad++ < 8) std::printf("kind %d far %g turn %d up %d: length %g, %zu points, first %g %g %g, %s\n", int(kind), far, turn, up, p.length, p.line.size(), p.line.empty() ? 0 : p.line[0].x, p.line.empty() ? 0 : p.line[0].y, p.line.empty() ? 0 : p.line[0].z, p.problem.c_str());
+		}
+	}
+	Check(bad == 0, "very short lines have sane places", bad);
+}
+
 static void TestSame()
 {
 	constexpr uint64_t EXPECTED = 0x61676cfeb7f76cc5;
@@ -386,7 +409,7 @@ static void TestSame()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"math", TestMath}, {"region", TestRegion}, {"brushes", TestBrushes}, {"drawing", TestDrawing}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"wild4", [] { TestWild(4); }}, {"wild5", [] { TestWild(5); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"math", TestMath}, {"region", TestRegion}, {"brushes", TestBrushes}, {"drawing", TestDrawing}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"wild4", [] { TestWild(4); }}, {"wild5", [] { TestWild(5); }}, {"short", TestShort}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
