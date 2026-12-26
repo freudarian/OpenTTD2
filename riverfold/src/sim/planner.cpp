@@ -8,6 +8,7 @@
 /** @file planner.cpp Implementation of the construction checks and prices. */
 
 #include "planner.h"
+#include "bridge.h"
 #include "world.h"
 
 #include <map>
@@ -683,6 +684,7 @@ private:
 			const double last = end == this->count ? this->plan.alignment.HorizontalLength() : this->Station(end);
 			this->plan.spans.push_back({types[from], this->Station(from), last});
 		});
+		ChooseBridges(this->world, this->plan.alignment, this->plan.spans, this->plan.draft.bridge, rules::FAST_TRACK, this->plan.issues);
 	}
 
 	/** Nobody can build on land that another company bought. Bridges and tunnels are fine. */
@@ -831,7 +833,7 @@ private:
 			if (span.type == StructureType::Tunnel) tunnel += length;
 			if (span.type != StructureType::Bridge) continue;
 			bridge += length;
-			bridge_cost += length * rules::BRIDGE_PER_METRE;
+			bridge_cost += length * rules::BRIDGE_PER_METRE * GetBridgeSpec(span.bridge).price / 192.0;
 			for (double s = span.from; s < span.to; s += 1) {
 				const Vec3 pos = a.AtStation(s).pos;
 				bridge_cost += std::min(1.0, span.to - s) * rules::BRIDGE_PER_METRE_HEIGHT * std::max(0.0, pos.y - this->world.Ground().HeightAt(pos.Flat()));

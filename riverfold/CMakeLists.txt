@@ -15,6 +15,8 @@ add_library(riverfold_sim STATIC
     src/sim/airport_layouts.cpp
     src/sim/alignment.cpp
     src/sim/alignment.h
+    src/sim/bridge.cpp
+    src/sim/bridge.h
     src/sim/calendar.h
     src/sim/cargo.cpp
     src/sim/cargo.h
@@ -147,8 +149,12 @@ add_library(riverfold_art STATIC
     src/art/buildings.cpp
     src/art/homes.cpp
     src/art/houses.h
+    src/art/industries.cpp
+    src/art/industries.h
     src/art/parts.cpp
     src/art/parts.h
+    src/art/trees.cpp
+    src/art/trees.h
 )
 target_link_libraries(riverfold_art PUBLIC riverfold_sim)
 if(MSVC)
@@ -215,7 +221,6 @@ if(RIVERFOLD_APP AND WIN32)
         src/app/windows.cpp
         src/app/online.cpp
         src/app/ui.h
-        src/app/building_meshes.cpp
         src/app/scenery.cpp
         src/app/tiles.cpp
         src/app/tiles.h

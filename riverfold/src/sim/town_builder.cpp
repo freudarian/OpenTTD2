@@ -8,6 +8,7 @@
 /** @file town_builder.cpp The growth of towns, after GrowTown() and TryBuildTownHouse() in OpenTTD's src/town_cmd.cpp. */
 
 #include "town_builder.h"
+#include "bridge.h"
 #include "world.h"
 
 #include <algorithm>
@@ -382,6 +383,10 @@ TownBuilder::Outcome TownBuilder::TryBridge(const RoadEnd &start, Vec3 from, dou
 	RoadDraft draft;
 	draft.start = start;
 	draft.points = {{origin, from.y}, {near_bank, height}, {far_bank, height}, {end, std::clamp(land, height - 0.11 * (end_at - far_at), height + 0.11 * (end_at - far_at))}};
+	/* Any kind will do, except for the newest one. */
+	std::vector<BridgeKind> kinds = BridgesFor(far_at - near_at, this->world.Today().year);
+	std::erase(kinds, BridgeKind::CompositeTube);
+	draft.bridge = kinds[this->Pick(static_cast<uint32_t>(kinds.size()))];
 	return this->BuildStreet(draft) ? Outcome::Built : Outcome::Failed;
 }
 

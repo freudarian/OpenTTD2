@@ -64,11 +64,30 @@ struct Anchor {
 	Vec3 pos;
 };
 
+/** Part of a machine that can move. It rests as drawn at time 0, and the game decides when it runs. */
+struct Piece {
+	enum class Motion : uint8_t {
+		Turn,  ///< Round and round.
+		Swing, ///< Back and forth around the axis.
+		Slide, ///< Back and forth along the axis.
+	} motion;
+	Vec3 pivot;        ///< In the axes of `Part`.
+	Vec3 axis;         ///< Of length 1, in the axes of `Part`.
+	double reach = 0;  ///< Of Swing in radians, and of Slide in metres, to each side.
+	double period = 1; ///< Seconds until it is back at the start.
+	std::array<Part, MATERIALS> parts; ///< Seen from the pivot.
+
+	Vec3 Turned(Vec3 v, double time) const; ///< Direction, or place seen from the pivot, after this many seconds.
+	Vec3 At(Vec3 v, double time) const;     ///< Place in the model of a corner of `parts`.
+};
+
 struct Model {
 	std::array<Part, MATERIALS> parts;
 	std::vector<Anchor> anchors; ///< The same in each detail.
+	std::vector<Piece> pieces;
 
-	size_t Triangles() const;
+	size_t Triangles() const; ///< With those of the pieces.
+	void Freeze(double time); ///< Make the pieces a fixed part of the model, as they are at this time.
 	const Part &Of(Material m) const { return this->parts[static_cast<size_t>(m)]; }
 };
 
@@ -140,6 +159,9 @@ public:
 	bool snow = false;             ///< Snow lies on everything that points up.
 	Model model;
 
+	/** All that is added until Stop() belongs to a piece that moves. */
+	void Start(Piece::Motion motion, P3 pivot, P3 axis, double period, double reach = 0);
+	void Stop() { this->moving = false; }
 	void Mark(Anchor::Kind kind, P3 at) { this->model.anchors.push_back({kind, {-at.y, at.z, at.x}}); }
 	bool Near() const { return this->detail == Detail::Near; }
 	bool Far() const { return this->detail == Detail::Far; }
@@ -201,6 +223,9 @@ public:
 	void Lamp(P3 at, P3 out);
 
 private:
+	bool moving = false;
+	P3 pivot;
+
 	void AddOpening(P3 origin, P3 u, const Opening &w, Finish wall);
 	void Dress(P3 origin, P3 u, const Opening &w);
 };

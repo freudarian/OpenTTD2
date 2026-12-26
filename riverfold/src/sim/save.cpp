@@ -191,6 +191,7 @@ struct SaveAccess {
 			io(span.type);
 			io(span.from);
 			io(span.to);
+			if (io.version >= BRIDGES_SAVE_VERSION) io(span.bridge);
 		}
 		if (HasSignals(io)) {
 			io(part.first);
@@ -382,6 +383,7 @@ struct SaveAccess {
 			io(span.type);
 			io(span.from);
 			io(span.to);
+			if (io.version >= BRIDGES_SAVE_VERSION) io(span.bridge);
 		}
 	}
 
@@ -391,7 +393,7 @@ struct SaveAccess {
 			if (!(w.terrain.Contains(p.pos) && std::abs(p.height) < 1000 && p.radius >= 0 && p.radius < LIMIT)) return false;
 		}
 		for (const StructureSpan &span : shape.spans) {
-			if (span.type > StructureType::Tunnel || !(span.from >= 0 && span.to >= span.from && span.to < LIMIT)) return false;
+			if (span.type > StructureType::Tunnel || span.bridge >= BridgeKind::End || !(span.from >= 0 && span.to >= span.from && span.to < LIMIT)) return false;
 		}
 		return shape.points.size() >= 2 && !shape.spans.empty();
 	}
@@ -1148,7 +1150,7 @@ struct SaveAccess {
 			if (!(w.terrain.Contains(p.pos) && std::abs(p.height) < 1000 && p.radius >= 0 && p.radius < LIMIT)) return false;
 		}
 		for (const StructureSpan &span : s.spans) {
-			if (span.type > StructureType::Tunnel || !(span.from >= 0 && span.to >= span.from && span.to < LIMIT)) return false;
+			if (span.type > StructureType::Tunnel || span.bridge >= BridgeKind::End || !(span.from >= 0 && span.to >= span.from && span.to < LIMIT)) return false;
 		}
 		return !s.spans.empty();
 	}

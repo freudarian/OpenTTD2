@@ -9,6 +9,7 @@
 /** @file traffic_tests.cpp Tests of buses and trucks. */
 
 #include "test.h"
+#include "sim/bridge.h"
 #include "sim/save.h"
 #include "sim/save_mechanics.h"
 #include "sim/world.h"
@@ -665,4 +666,63 @@ TEST(traffic, TramsNeedTracks)
 		CHECK(w.Roads().Get(Get(w, tram).lane.road)->tram);
 	}
 	std::printf("    %s\n", DescribeRoadVehicle(w, Get(w, tram)).c_str());
+}
+
+TEST(traffic, BridgesHaveKinds)
+{
+	/* The table of OpenTTD: a length of 64 m is two tiles between the ends. */
+	CHECK(SuitsBridge(BridgeKind::Concrete, 64, 1950) && !SuitsBridge(BridgeKind::Concrete, 90, 1950));
+	CHECK(!SuitsBridge(BridgeKind::Tube, 200, 1994) && SuitsBridge(BridgeKind::Tube, 200, 1995));
+	CHECK(ChooseBridge(BridgeKind::Any, 400, 1950, rules::FAST_TRACK) == BridgeKind::HeavyCable);
+	CHECK(ChooseBridge(BridgeKind::Timber, 400, 1950, rules::FAST_TRACK) == BridgeKind::Timber);
+	CHECK(ChooseBridge(BridgeKind::Arch, 400, 1950, rules::FAST_ROAD) == BridgeKind::HeavyCable);
+	CHECK(ChooseBridge(BridgeKind::Any, 400, 1920, rules::FAST_ROAD) == BridgeKind::Timber);
+	CHECK(BridgesFor(60, 1950).back() == BridgeKind::Girder);
+
+	World w(1, GameMode::Creative);
+	Do(w, ChangeSetting{SettingID::Breakdowns, 0});
+	/* A road over the plain on a viaduct of timber. */
+	RoadDraft draft{{OnGround(w, {1250, 1500}), OnGround(w, {1320, 1500}), OnGround(w, {1400, 1500}), OnGround(w, {1480, 1500}), OnGround(w, {1550, 1500})}};
+	draft.points[2].height += 6;
+	draft.mode = StructureMode::Viaduct;
+	draft.bridge = BridgeKind::Timber;
+	const RoadPlan cheap = PlanRoad(w, draft);
+	draft.bridge = BridgeKind::Any;
+	const RoadPlan usual = PlanRoad(w, draft);
+	REQUIRE(cheap.CanBuild() && usual.CanBuild());
+	CHECK(cheap.total < usual.total);
+	draft.bridge = BridgeKind::Timber;
+	const RoadID road = Do(w, BuildRoad{draft}).id;
+	REQUIRE(w.Roads().Get(road) != nullptr);
+	auto kind = [&] { return BridgeSpeedAt(w.Roads().Get(road)->shape->spans, 150); };
+	CHECK(kind() == 32);
+	const FacilityID first = Do(w, BuildFacility{{FacilityKind::TruckStop, INVALID_ID, 20, 1, road}}).id, second = Do(w, BuildFacility{{FacilityKind::TruckStop, INVALID_ID, 280, 1, road}}).id;
+	const FacilityID depot = Do(w, BuildFacility{{FacilityKind::RoadDepot, INVALID_ID, 55, 1, road}}).id;
+	REQUIRE(first != INVALID_ID && second != INVALID_ID && depot != INVALID_ID);
+	const TrainID truck = Do(w, BuyRoadVehicle{depot, VehicleKind::GrainTruck1}).id;
+	Do(w, SetOrders{truck, {Order{first}, Order{second}}});
+	Do(w, SetTrainRunning{truck, true});
+	auto fastest = [&] {
+		double speed = 0;
+		for (int i = 0; i < 3000; i++) {
+			w.Tick();
+			if (Get(w, truck).at > 120 && Get(w, truck).at < 180) speed = std::max(speed, Get(w, truck).speed * 3.6);
+		}
+		return speed;
+	};
+	const double slow = fastest();
+	CHECK(slow > 25 && slow < 32.01);
+	CheckSave(w);
+
+	CHECK(!w.Execute(ReplaceBridge{true, road, 150, BridgeKind::Tube}).Succeeded());
+	CHECK(!w.Execute(ReplaceBridge{true, road, 5, BridgeKind::HeavyCable}).Succeeded());
+	CHECK(!w.Execute(ReplaceBridge{true, road, 150, BridgeKind::Timber}).Succeeded());
+	CHECK(Do(w, ReplaceBridge{true, road, 150, BridgeKind::HeavyCable}).Succeeded());
+	CHECK(kind() == 112);
+	CHECK(fastest() > slow + 5);
+
+	/* No longer than the settings say. */
+	Do(w, ChangeSetting{SettingID::LongestBridge, 5});
+	const RoadPlan refused = PlanRoad(w, draft);
+	CHECK(std::any_of(refused.issues.begin(), refused.issues.end(), [](const Issue &i) { return i.type == IssueType::Structure; }));
 }

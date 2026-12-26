@@ -53,6 +53,8 @@ namespace rules {
 	constexpr Money SWITCH_PRICE = 9000;
 	constexpr Money SIGNAL_PRICE = 1500;
 	constexpr Money RAIL_PER_METRE = 180;
+	constexpr double METRES_PER_LEVEL = 8;    ///< Of a hill in OpenTTD.
+	constexpr int FAST_TRACK = 1000;          ///< km/h. Trains get the fastest bridge that fits.
 	constexpr Money BRIDGE_PER_METRE = 1100;
 	constexpr Money BRIDGE_PER_METRE_HEIGHT = 60; ///< For each metre of length and metre of height.
 	constexpr Money TUNNEL_PER_METRE = 2600;
@@ -77,6 +79,13 @@ struct TrackJoin {
 	bool operator==(const TrackJoin &) const = default;
 };
 
+/** Saved games hold these numbers, so add new kinds at the end. See bridge.h. */
+enum class BridgeKind : uint8_t {
+	Any, ///< Not chosen. Bridges from older saves, and aqueducts, are of this kind, which has no highest speed.
+	Timber, Concrete, Beam, Arch, Cable, HeavyCable, LightTruss, Truss, HeavyTruss, Girder, Tube, FastTube, CompositeTube,
+	End
+};
+
 /** Track that the player is drawing. */
 struct TrackDraft {
 	std::vector<ControlPoint> points;
@@ -85,6 +94,7 @@ struct TrackDraft {
 	StructureMode mode = StructureMode::Auto;
 	TrackJoin start_on; ///< Start with a switch in the middle of a track, if there is no start node.
 	TrackJoin end_on;
+	BridgeKind bridge = BridgeKind::Any; ///< Take this kind for each bridge where it fits. Not kept after building.
 };
 
 enum class IssueType : uint8_t {
@@ -100,6 +110,7 @@ enum class IssueType : uint8_t {
 	Building,
 	ProtectedGround,
 	Money,
+	Structure, ///< A bridge or tunnel is too long or too high.
 };
 
 /** A problem that stops construction, with the exact stretch and a way to fix it. */
@@ -123,6 +134,7 @@ struct StructureSpan {
 	StructureType type;
 	double from = 0;
 	double to = 0;
+	BridgeKind bridge = BridgeKind::Any;
 
 	bool operator==(const StructureSpan &) const = default;
 };

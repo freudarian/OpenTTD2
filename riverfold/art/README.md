@@ -5,6 +5,8 @@ The look is the warm miniature one that Joris chose on 2026-12-26.
 
 - `src/art/parts.*` has the parts: walls with real openings, windows, doors, roofs, chimneys, balconies, plants.
 - `src/art/homes.cpp` puts small houses and their gardens together. `src/art/buildings.cpp` has the rules of all other kinds in `HOUSES` (src/sim/town.cpp). A new kind looks like brick offices until it gets its own rule.
+- `src/art/industries.cpp` has the rules of all buildings of industries (src/sim/industry_sites.cpp), of headquarters, lighthouses and transmitters. The table of styles gives each kind of industry its walls, roof and colours.
+- `src/art/trees.cpp` has the rules of the 13 kinds of tree of the simulation.
 - `art/textures.py` draws all textures with arithmetic into `assets/textures`. No photos or work of others are in them.
 - `art/preview.py` draws models with Blender's Cycles, without a window: `pip install bpy numpy pillow` with Python 3.13 (tested with bpy 5.3.1). `riverfold_models` writes the models for it.
 
@@ -24,10 +26,33 @@ The look is the warm miniature one that Joris chose on 2026-12-26.
 - The foot of each house and the steps reach the ground by themselves, so `AddFoundation` isn't needed for these.
 - A house's model depends on the ground around it and on tall neighbours: make it again when these change.
 
+### Industries
+
+    art::Model m = art::BuildBuilding(world, i, art::Detail::Near); // World::Buildings()[i]
+
+- The same axes, materials and anchors as houses: z along the heading and x to the right of it, so `Frame::Upright(ground, heading)` turns it. For a rig, the origin is on the surface of the sea. The feet reach the ground, so no `AddFoundation`.
+- Finished buildings only. `Industry::unfinished` tells which are being built.
+- `m.pieces` are the parts that can move: wheels of mines, pumps, saws, fans, sweets that turn. Draw them at rest until transport serves the industry. The place after some seconds: a turn of `Piece::Turned` around `Piece::pivot`, as `Piece::At` does; at time 0 it rests.
+- To save draw calls, call `m.Freeze(0)` first: then the pieces are part of the model. Do that at least for Far and for industries that stand still.
+- A smoke anchor on a chimney is where smoke starts later.
+
+### Trees
+
+    art::Model m = art::BuildTree(tree.kind, shape, art::Detail::Near, snow); // Once for each kind and shape, not for each tree.
+
+- There are `TREE_SHAPES` shapes of each kind. Choose one from the place of the tree, and turn it by its place too. Multiply it by `Tree::size`.
+- Near uses `Leaves` (alpha test) around solid clumps. Middle and Far are solid only, so they need no alpha test.
+- Far is for joining all trees of a tile into one mesh: at most 46 triangles, and 26 for most kinds. Without textures, multiply the colours by the average of each texture, as for houses.
+- `snow` is for places above `Land::SnowLine()` in the arctic climate.
+- The trunk goes 0.8 m below the ground, for slopes.
+
 ## Triangles
 
 | | Near | Middle | Far |
 |---|---|---|---|
 | Town of 34 houses in `River Bend`, all together | 145,226 | 30,320 | 4,519 |
+| 12 buildings of farms and mills in `River Bend`, all together | 52,688 | 9,912 | 1,882 |
+| One tree | 270 to 1,000 | 88 to 232 | 18 to 46 |
+| Largest whole industry, at most | 60,000 | 16,000 | 4,500 |
 
 Making all three takes 16 ms on one core of a cloud computer. Suggested: Near up to about 150 m, Middle up to 600 m, and Far after that. Not measured in the game yet.
