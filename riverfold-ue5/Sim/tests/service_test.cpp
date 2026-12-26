@@ -62,7 +62,7 @@ static World NewWorld(uint32_t seed, int size, int growth = 2)
 	return World(g, Threads);
 }
 static StationDraft BusStop(Vec2 p, StopKind kind = StopKind::Bus) { StationDraft d; d.kind = kind; d.ax = Mm(p.x); d.ay = Mm(p.y); d.join = JOIN_NONE; return d; }
-static StationDraft Tracks(Vec2 a, Vec2 b, int count) { StationDraft d; d.ax = Mm(a.x); d.ay = Mm(a.y); d.bx = Mm(b.x); d.by = Mm(b.y); d.tracks = uint8_t(count); return d; }
+static StationDraft Platforms(Vec2 a, Vec2 b, int count) { StationDraft d; d.ax = Mm(a.x); d.ay = Mm(a.y); d.bx = Mm(b.x); d.by = Mm(b.y); d.tracks = uint8_t(count); return d; }
 
 /** What must hold for stations in the world at any time. */
 static bool SoundStops(const World &w, std::string &why)
@@ -172,7 +172,7 @@ static void TestTracks()
 		double low = 1e9, high = -1e9;
 		for (double d = -350; d <= 550; d += 10) for (double side : {-60, 0, 60}) { double z = w.land.Height(x + d, y + side); low = std::min(low, z); high = std::max(high, z); }
 		if (high - low > 7 || !free(a - Vec2{260, 0}, b + Vec2{260, 0})) continue;
-		r = w.Do({1, BuildStation{Tracks(a, b, 3)}}, Threads);
+		r = w.Do({1, BuildStation{Platforms(a, b, 3)}}, Threads);
 	}
 	Check(r.ok, "a station with three tracks " + r.message);
 	if (!r.ok) return;
@@ -180,7 +180,7 @@ static void TestTracks()
 	sound("the station is sound");
 	std::printf("  %s, %d trees\n", w.Stops()->all.at(station).name.c_str(), w.Trees()->Count((a + b) * 0.5, 60));
 	Check(w.Do({1, Undo{}}, Threads).ok && w.Net()->edges.size() > 0 && w.Stops()->all.empty(), "undo takes it away");
-	r = w.Do({1, BuildStation{Tracks(a, b, 3)}}, Threads);
+	r = w.Do({1, BuildStation{Platforms(a, b, 3)}}, Threads);
 	Check(r.ok, "and it can be built again");
 
 	/* Tracks go on from both ends. */
@@ -284,7 +284,7 @@ static void TestWild(uint32_t seed)
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xbf4fc56203e6e6dd;
+	constexpr uint64_t EXPECTED = 0x4aaf26bf2c5da330;
 	uint64_t digest[2];
 	auto play = [&](int k) {
 		Parallel parallel = k ? Parallel(Serial) : Parallel(Threads);

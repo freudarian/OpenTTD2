@@ -22,7 +22,7 @@ NewsGroup GroupOf(NewsKind kind)
 		case NewsKind::CompanyNew: case NewsKind::CompanyWarning: case NewsKind::CompanyForSale: case NewsKind::CompanyBought: case NewsKind::CompanyClosed: case NewsKind::GameOver: case NewsKind::Final: case NewsKind::RightsGiven: return NewsGroup::Companies;
 		case NewsKind::FirstArrival: return NewsGroup::Arrivals;
 		case NewsKind::StationAccepts: case NewsKind::StationGone: return NewsGroup::Stations;
-		case NewsKind::VehicleNew: return NewsGroup::Vehicles;
+		case NewsKind::VehicleNew: case NewsKind::TrainLost: case NewsKind::TrainLoss: case NewsKind::TrainOld: case NewsKind::TrainWaits: case NewsKind::TrainOrders: case NewsKind::TrainJam: case NewsKind::TrainReplace: return NewsGroup::Vehicles;
 		case NewsKind::Accident: case NewsKind::Disaster: return NewsGroup::Accidents;
 		case NewsKind::TownNew: case NewsKind::TownGrows: case NewsKind::TownBuilding: case NewsKind::TownWorks: case NewsKind::TownBribe: return NewsGroup::Towns;
 		default: return NewsGroup::Money;
@@ -66,6 +66,13 @@ static const std::vector<const char *> &HeadlinesOf(NewsKind kind)
 		{NewsKind::TownBuilding, {"Something to be proud of in @", "Scaffolding down in @", "@ builds"}},
 		{NewsKind::TownWorks, {"Mind the hole in @", "Shovels out in @", "Detours in @"}},
 		{NewsKind::TownBribe, {"An envelope too many in @", "Red faces at the town hall of @", "Council of @ counts its change"}},
+		{NewsKind::TrainLost, {"Where is @?", "@ takes the scenic way"}},
+		{NewsKind::TrainLoss, {"@ costs more than it earns", "Empty seats, full bills: @"}},
+		{NewsKind::TrainOld, {"Many happy returns, @", "@ creaks at the joints"}},
+		{NewsKind::TrainWaits, {"@ waits in its shed"}},
+		{NewsKind::TrainOrders, {"Where to, asks @", "@ reads its orders twice"}},
+		{NewsKind::TrainJam, {"After you! No, after you!", "Nothing moves around @"}},
+		{NewsKind::TrainReplace, {"@ will have to do a little longer"}},
 		{NewsKind::StationGone, {"@ disappears from the timetable", "No more trains at @"}},
 	};
 	static const std::vector<const char *> none{"News"};

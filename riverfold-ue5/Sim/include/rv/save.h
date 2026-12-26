@@ -19,6 +19,7 @@ struct Frozen {
 	Economy economy;
 	Towns towns;
 	Stations stations;
+	Railway railway;
 	std::vector<TownSpot> spots;
 };
 

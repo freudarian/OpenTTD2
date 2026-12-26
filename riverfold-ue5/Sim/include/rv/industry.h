@@ -132,7 +132,7 @@ struct TownSpot { uint32_t id = 0; std::string name; Vec2 centre; double radius 
 struct Layout;
 /** A circle of ground below platforms and station buildings. */
 struct Paved { Vec2 p; double radius; };
-std::vector<Paved> PavedIn(const Layout &layout, Vec2 low, Vec2 high); ///< Circles that together cover everything in this rectangle.
+std::vector<Paved> PavedIn(const Layout *layout, const Rails *rails, Vec2 low, Vec2 high); ///< Circles that together cover all platforms and depots in this rectangle. Both may be null.
 
 /** The world as industries and companies see it. */
 struct Place {
@@ -143,6 +143,7 @@ struct Place {
 	const MapPlan *map = nullptr; ///< Null only for the first region, which is not made by MapPlan.
 	const Buildings *buildings = nullptr; ///< Of the towns, or null.
 	const Layout *layout = nullptr; ///< Platforms and stops, or null.
+	const Rails *rails = nullptr;   ///< Depots, or null.
 
 	double Height(Vec2 p) const { return this->land ? this->land->Height(p.x, p.y) : this->map->Height(p.x, p.y); }
 	bool Wet(Vec2 p) const { double h = this->Height(p); return this->map ? this->map->Water(p.x, p.y, h) != MapPlan::NO_WATER : h < 0; }

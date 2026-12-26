@@ -72,6 +72,17 @@ Path Path::Reversed() const
 	return out;
 }
 
+Path Path::Beside(double left) const
+{
+	Path out;
+	for (const Arc &a : this->arcs) {
+		const double share = 1 - a.curve * left;
+		if (share < 0.05) return {};
+		out.Add({a.start + a.dir.Left() * left, a.dir, a.curve / share, a.length * share});
+	}
+	return out;
+}
+
 std::vector<Vec2> Path::Points(int count) const
 {
 	std::vector<Vec2> out;

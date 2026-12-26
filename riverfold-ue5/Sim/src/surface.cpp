@@ -237,9 +237,9 @@ void AddRoad(RoadSurface &out, const Edge &road)
 	AddPavement(out.pavement, right_side, right_out, kerb);
 
 	for (size_t i = 0; i < road.bridge.size(); i++) {
-		if (!road.bridge[i]) continue;
+		if (road.bridge[i] != uint8_t(Bed::Bridge)) continue;
 		size_t end = i;
-		while (end + 1 < road.bridge.size() && road.bridge[end + 1]) end++;
+		while (end + 1 < road.bridge.size() && road.bridge[end + 1] == uint8_t(Bed::Bridge)) end++;
 		double a = std::max(from, (double(i) - 1) * road.Spacing()), b = std::min(to, (end + 1.0) * road.Spacing());
 		if (b > a + 1) AddDeck(out.deck, road, a, b);
 		i = end;

@@ -1,4 +1,5 @@
 // Riverfold: platforms and stops: what a new one looks like, where it fits, and what it costs.
+#include "rv/rails.h"
 #include "rv/station.h"
 #include "rv/tuning.h"
 #include <cstdio>
@@ -94,12 +95,13 @@ bool Surroundings::OnStation(Vec3 p, double room) const
 	return false;
 }
 
-std::vector<Paved> PavedIn(const Layout &layout, Vec2 low, Vec2 high)
+std::vector<Paved> PavedIn(const Layout *layout, const Rails *rails, Vec2 low, Vec2 high)
 {
 	std::vector<Paved> out;
 	auto add = [&](Vec2 p, double radius) { if (p.x > low.x - radius && p.y > low.y - radius && p.x < high.x + radius && p.y < high.y + radius) out.push_back({p, radius}); };
 	constexpr double FAR = PLATFORM_MOST + 30;
-	for (auto &[id, s] : layout.slabs) {
+	if (rails) for (auto &[id, d] : rails->depots) for (double at = 2; at < SHED; at += 4) add(d.p.XY() + d.in * at, SHED_HALF + 0.8);
+	if (layout) for (auto &[id, s] : layout->slabs) {
 		Vec2 a = s.line.front();
 		if (a.x < low.x - FAR || a.y < low.y - FAR || a.x > high.x + FAR || a.y > high.y + FAR) continue;
 		for (Vec2 p : s.line) add(p, s.width / 2 + 0.3);
@@ -381,7 +383,7 @@ struct Builder {
 		if (lo > hi) return this->Fail(a, "This piece of road is too short for a stop.");
 		double s = std::clamp(h.s, lo, hi), from = s - STOP_LENGTH / 2, to = s + STOP_LENGTH / 2;
 		Vec3 p = e.At(s);
-		for (double at : {from, s, to}) if (e.OnBridge(at)) return this->Fail(p.XY(), "A stop on a bridge is not possible.");
+		for (double at : {from, s, to}) if (e.On(at) != Bed::Ground) return this->Fail(p.XY(), "A stop on a bridge or in a tunnel is not possible.");
 		this->plan.slope = std::abs(e.Slope(s));
 		if (this->plan.slope > STOP_SLOPE) return this->Fail(p.XY(), Text("The road is too steep for a stop: %.1f%%, and at most %.1f%% is possible.", this->plan.slope * 100, STOP_SLOPE * 100));
 		for (double c : e.crossings) if (c > from - 12 && c < to + 12) return this->Fail(p.XY(), "Too close to a level crossing.");
@@ -523,7 +525,7 @@ struct Builder {
 		Path path = e.path.Part(from, to);
 		if (!this->CheckRadius(middle, path.SmallestRadius())) return false;
 		for (double s : e.crossings) if (s > from - 8 && s < to + 8) return this->Fail(e.path.At(s), "A level crossing is in the way.");
-		for (double s = from; s <= to; s += 2) if (e.OnBridge(s)) return this->Fail(e.path.At(s), "A platform on a bridge is not possible.");
+		for (double s = from; s <= to; s += 2) if (e.On(s) != Bed::Ground) return this->Fail(e.path.At(s), "A platform on a bridge or in a tunnel is not possible.");
 		for (uint32_t id : net.Near(middle.x - 300, middle.y - 300, middle.x + 300, middle.y + 300)) if (const Edge &r = *net.GetEdge(id); r.kind == Kind::Road) {
 			/* The road keeps no list on the track, so look where it crosses. */
 			for (double s : r.crossings) if (Hit h = net.Nearest(r.path.At(s), 1, Kind::Track); h.edge == e.id && h.s > from - 8 && h.s < to + 8) return this->Fail(r.path.At(s), "A level crossing is in the way.");
@@ -606,6 +608,10 @@ struct Builder {
 			for (const std::vector<Vec2> &line : this->plan.felling) this->plan.trees += this->around->woods->CountAlong(line, this->plan.clear);
 			this->plan.cost += this->plan.trees * TREE_PRICE;
 			this->plan.cost = this->plan.cost / 1000 * this->around->rate / 1000;
+		}
+		if (this->plan.ok && this->plan.after && this->around && this->around->rails && !rv::FollowSplit(this->around->rails, *this->plan.after, {})) {
+			this->plan.ok = false;
+			this->plan.problem = "A depot stands at the end of this track. Choose another place.";
 		}
 		if (this->plan.ok) this->plan.layout = this->now;
 		else { this->plan.after = nullptr; this->plan.fresh.clear(); this->plan.pads.clear(); this->plan.station = 0; }

@@ -16,14 +16,15 @@ std::shared_ptr<const Frozen> World::Freeze() const
 	if (!this->map) return nullptr;
 	std::map<uint8_t, uint32_t> train_of;
 	for (auto [player, train] : this->train_of) train_of[player] = uint32_t(train);
-	return std::make_shared<const Frozen>(Frozen{this->map, this->map_digest, this->tick, this->town, this->land.Edited(), this->net, this->trains, train_of, this->Trees(), this->scars, *this->economy, *this->towns, *this->stations, this->spots});
+	return std::make_shared<const Frozen>(Frozen{this->map, this->map_digest, this->tick, this->town, this->land.Edited(), this->net, this->trains, train_of, this->Trees(), this->scars, *this->economy, *this->towns, *this->stations, *this->railway, this->spots});
 }
 
-World::World(std::shared_ptr<const MapPlan> plan) : land(plan), map(std::move(plan)), map_digest(map->Digest()), economy(std::make_unique<Economy>(0, Settings{}, Area{})), towns(std::make_unique<Towns>()), stations(std::make_unique<Stations>(0)), woods(std::make_unique<Woods>(map)), houses(std::make_shared<const std::vector<House>>()) {}
+World::World(std::shared_ptr<const MapPlan> plan) : land(plan), map(std::move(plan)), map_digest(map->Digest()), economy(std::make_unique<Economy>(0, Settings{}, Area{})), towns(std::make_unique<Towns>()), stations(std::make_unique<Stations>(0)), railway(std::make_unique<Railway>(0)), woods(std::make_unique<Woods>(map)), houses(std::make_shared<const std::vector<House>>()) {}
 
 Result World::Run(uint8_t, const Settle &, const Parallel &)
 {
 	this->past.clear();
+	this->again.clear();
 	Result r;
 	r.ok = true;
 	return r;
@@ -77,6 +78,7 @@ std::vector<uint8_t> Pack(const Frozen &game, SaveCard card, uint8_t company, co
 	jobs.push_back({"econ", [&](Saver &s) { s(game.economy); }});
 	jobs.push_back({"town", [&](Saver &s) { game.towns.Save(s); }});
 	jobs.push_back({"stop", [&](Saver &s) { s(game.stations); }});
+	jobs.push_back({"rail", [&](Saver &s) { s(game.railway); }});
 	for (int part = 0; part < LAND_PARTS; part++) jobs.push_back({"land", [&, part](Saver &s) {
 		for (size_t i = size_t(part); i < game.tiles.size(); i += LAND_PARTS) {
 			s.Short(uint64_t(game.tiles[i].first) + 1);
@@ -154,7 +156,7 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 		if (!NextSlice(bytes, at, s)) return nullptr;
 		if (s.name == "land") land.push_back(std::move(s.bytes)); else parts[s.name] = std::move(s.bytes);
 	}
-	for (const char *name : {"map ", "main", "net ", "wood", "econ", "town", "stop"}) if (!parts.contains(name)) return nullptr;
+	for (const char *name : {"map ", "main", "net ", "wood", "econ", "town", "stop", "rail"}) if (!parts.contains(name)) return nullptr;
 	if (land.size() != LAND_PARTS) return nullptr;
 	auto read = [&](const char *name, const std::function<bool(Loader &)> &fill) {
 		Loader l(parts[name]);
@@ -195,6 +197,7 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 		[&] { return read("econ", [&](Loader &l) { l(*w->economy); return l.Good() && w->economy->Loaded(); }); },
 		[&] { return read("town", [&](Loader &l) { return w->towns->Load(l); }); },
 		[&] { return read("stop", [&](Loader &l) { l(*w->stations); return l.Good() && w->stations->Healthy(); }); },
+		[&] { return read("rail", [&](Loader &l) { l(*w->railway); return true; }); },
 	};
 	for (size_t part = 0; part < land.size(); part++) jobs.push_back([&, part] {
 		Loader l(land[part]);
@@ -212,7 +215,8 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 	for (auto &list : tiles) for (auto &[tile, now] : list) w->land.Load(tile, std::move(now));
 
 	/* What the parts say about each other. */
-	if (!w->Holds(*w->stations->Plan(), *w->net)) return nullptr;
+	if (!w->Holds(*w->stations->Plan(), *w->net) || !FitsOn(*w->railway->Plan(), *w->net) || !w->railway->Loaded(w->net)) return nullptr;
+	for (auto &[id, t] : w->railway->trains) if (!w->economy->companies.contains(t.company)) return nullptr;
 	for (const Train &t : w->trains) for (const Train::Part &p : t.path) if (!w->net->GetEdge(p.edge)) return nullptr;
 	problem.clear();
 	return w;

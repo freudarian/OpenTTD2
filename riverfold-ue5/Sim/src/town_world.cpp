@@ -93,7 +93,7 @@ void World::MakeTowns(const NewGame &game, const Parallel &parallel)
 	this->towns->next_town = uint32_t(places.size() + 1);
 
 	std::vector<uint32_t> edges, nodes;
-	for (const EdgePtr &e : this->net->edges) if (e) { edges.push_back(e->id); this->woods->ClearAlong(e->line, TreeRoom(e->kind)); }
+	for (const EdgePtr &e : this->net->edges) if (e) { edges.push_back(e->id); this->woods->ClearAlong(e->Open(), TreeRoom(e->kind)); }
 	for (const NodePtr &n : this->net->nodes) if (n) nodes.push_back(n->id);
 	std::vector<LandChange> log;
 	FitLand(this->land, *this->net, edges, nodes, parallel, log);
@@ -112,15 +112,15 @@ void World::RefreshSpots()
 
 void World::BuildStreet(const Plan &plan)
 {
-	this->net = plan.after;
+	this->SetNet(plan.after, plan.rails, plan.split);
 	if (plan.layout && plan.layout != this->stations->Plan()) this->Platforms(plan.layout);
 	std::vector<LandChange> log;
 	FitLand(this->land, *this->net, plan.fresh, plan.touched, this->Workers(), log);
 	for (const LandChange &c : log) this->changed.push_back(c.tile);
 	for (uint32_t id : plan.fresh) {
 		const Edge &e = *this->net->GetEdge(id);
-		this->woods->ClearAlong(e.line, TreeRoom(e.kind));
-		this->scars.MarkAlong(e.line, RulesOf(e.kind).flat + 7, this->woods->month);
+		this->woods->ClearAlong(e.Open(), TreeRoom(e.kind));
+		this->scars.MarkAlong(e.Open(), RulesOf(e.kind).flat + 7, this->woods->month);
 	}
 	this->woods_copy = nullptr;
 }
@@ -146,10 +146,16 @@ void World::Raise(Building b)
 	auto inside = [&](Vec2 q) { return b.Distance(q) < 2; };
 	this->woods->Clear(p - wide, p + wide, inside);
 	this->scars.Mark(p - wide, p + wide, this->woods->month, [&](Vec2 q) { return b.Distance(q) < 4; });
+	this->Stand(b);
+}
+
+/** A building on ground that is ready for it. */
+void World::Stand(const Building &b)
+{
 	TownData &t = this->towns->list.at(b.town);
 	t.begun += b.Homes(); t.buildings++; t.have[size_t(b.kind)]++;
 	this->towns->buildings.Add(std::make_shared<Building>(b));
-	this->Touch(p);
+	this->Touch(b.p.XY());
 	this->homes_copy = nullptr; this->woods_copy = nullptr;
 }
 

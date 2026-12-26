@@ -35,6 +35,12 @@ target_link_libraries(rv_station PRIVATE rv Threads::Threads)
 foreach(part platforms beside map stops reach rating loading travel wild large same)
     add_test(NAME station_${part} COMMAND rv_station ${part})
 endforeach()
+# Trains, signals, orders and timetables.
+add_executable(rv_railway tests/railway.cpp)
+target_link_libraries(rv_railway PRIVATE rv Threads::Threads)
+foreach(part drive earn signals crash orders times yard build wild large same)
+    add_test(NAME railway_${part} COMMAND rv_railway ${part})
+endforeach()
 # The newspaper.
 add_executable(rv_paper tests/paper.cpp)
 target_link_libraries(rv_paper PRIVATE rv Threads::Threads)
@@ -50,8 +56,14 @@ endforeach()
 # A whole game on a new map.
 add_executable(world_test tests/world_test.cpp)
 target_link_libraries(world_test PRIVATE rv Threads::Threads)
-foreach(part join economy property wild1 wild2 wild3 same)
+foreach(part join economy property lines beside wild1 wild2 wild3 same)
     add_test(NAME world_${part} COMMAND world_test ${part})
+endforeach()
+# Trains in a whole game.
+add_executable(rail_test tests/rail_test.cpp)
+target_link_libraries(rail_test PRIVATE rv Threads::Threads)
+foreach(part line wild1 wild2 wild3 same)
+    add_test(NAME rail_${part} COMMAND rail_test ${part})
 endforeach()
 # Towns: see Docs/towns.md.
 add_executable(rv_town tools/town_picture.cpp)
