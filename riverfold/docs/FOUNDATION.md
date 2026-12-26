@@ -97,10 +97,13 @@ Players choose 2, 4, 8, 16 or 32 km for each side. The default is 8 km. OpenTTD 
 
 `Land` can make two kinds of map. `Land(seed, size)` is the River Bend, for older saves and the lessons. `Land(seed, size, MapSettings)` is a new map by the rules of OpenTTD. The settings are those of OpenTTD's window for a new world: height, roughness, sea, rivers, towns, industries, trees and more. They are in the save, after the size.
 
-- `MapPlan` looks at the whole map once, with a point every 32 m: 20 ms for 2 km and about 1.2 s for 32 km on one processor core. The streets and houses of all towns then take about 1 s for 8 km and 17 s for 32 km. Heights between the points follow from the plan and a place, so blocks are still made when somebody needs them, in about 0.3 ms.
+- `MapPlan` looks at the whole map once, with a point every 32 m: 20 ms for 2 km and about 1.2 s for 32 km on one processor core. The streets and houses of all towns then take about 0.5 s for 8 km and 7 s for 32 km on four cores. Heights between the points follow from the plan and a place, so blocks are still made when somebody needs them, in about 0.3 ms.
 - `Land::WaterAt()` gives the height of water. The sea is at `WATER_LEVEL`. Lakes are higher and flat, and rivers go down to the sea.
 - `Land::Towns()`, `Industries()` and `Fields()` tell what is where. `Land::CoverAt()` tells what the ground looks like.
 - `riverfold_map FILE.ppm seed=5 width=8 terrain=3` draws a map as a picture.
+- `MapSettings::climate` chooses the temperate or the arctic climate. In the arctic one, `Land::SnowLine()` is the height above which `snow_percent` of the land has snow, and `Land::SnowAt()` tells how much snow lies at a place. Forests stand above the line and farms below it. Trees of kind 3 (pine) and 4 (spruce) only grow there. `IndustryPlacement` has the chances of each industry for each climate, and `HouseSpec::places` tells where a house can stand.
+- Towns on the snow with more than 90 people only grow in a month after food arrived (`World::NeedsFood`). Whoever delivers cargo to houses must add food to `Town::food`.
+- Gold banks need a house in a town, so `World::FoundTowns` opens them after the towns are built.
 - `MapPlan::VERSION` must go up when the same settings give another map. The `generation` test has a fingerprint that fails then.
 
 ### River Bend

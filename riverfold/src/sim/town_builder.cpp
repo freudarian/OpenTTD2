@@ -378,9 +378,11 @@ bool TownBuilder::TryHouse(RoadID id, double at, int side, int fixed_type, Compa
 	std::array<uint8_t, 64> types;
 	uint32_t count = 0;
 	const uint32_t year = this->world.Year();
+	const Land &land = this->world.GetLand();
+	const uint8_t place = land.GetClimate() == Climate::Temperate ? TEMPERATE : pose.pos.y > land.SnowLine() ? ON_SNOW : BELOW_SNOW;
 	for (size_t i = 0; i < CountHouseSpecs(); i++) {
 		const HouseSpec &spec = GetHouseSpec(static_cast<uint8_t>(i));
-		if (!(spec.zones >> static_cast<uint8_t>(zone) & 1) || year < spec.first_year || year > spec.last_year) continue;
+		if (!(spec.zones >> static_cast<uint8_t>(zone) & 1) || (spec.places & place) == 0 || year < spec.first_year || year > spec.last_year) continue;
 		if (spec.special == HouseSpec::Special::Church && this->town.has_church) continue;
 		if (spec.special == HouseSpec::Special::Stadium && this->town.has_stadium) continue;
 		types[count++] = static_cast<uint8_t>(i);

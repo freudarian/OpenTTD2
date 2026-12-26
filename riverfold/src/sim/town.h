@@ -60,6 +60,9 @@ const char *RatingName(int value);
 /** Part of a town. Bigger buildings stand closer to the middle. */
 enum class TownZone : uint8_t { Edge, Outskirt, Outer, Inner, Centre, End };
 
+/** Climates of houses. In the arctic one, other houses stand on the snow. */
+enum HousePlace : uint8_t { TEMPERATE = 1, BELOW_SNOW = 2, ON_SNOW = 4 };
+
 /** Kind of building that a town can build. */
 struct HouseSpec {
 	const char *name;
@@ -68,12 +71,14 @@ struct HouseSpec {
 	uint8_t mail;          ///< Mail that it makes, compared with the population.
 	uint8_t removal_cost;  ///< In 256ths of rules::HOUSE_REMOVAL_PRICE, before the price level.
 	uint16_t rating_loss;  ///< Opinion that a company loses when it demolishes this.
-	uint8_t passengers_accepted, mail_accepted, goods_accepted; ///< In eighths. A station accepts a cargo from 8 on.
+	uint8_t passengers_accepted, mail_accepted, goods_accepted; ///< In eighths. The last one can be food. A station accepts a cargo from 8 on.
 	uint8_t zones;         ///< One bit for each TownZone.
 	uint8_t tiles;         ///< Ground that it took in OpenTTD: 1, 2 or 4 tiles.
 	Vec2 half_size;        ///< x along the street, z away from it.
 	double height;         ///< To the eaves.
 	enum class Special : uint8_t { None, Church, Stadium, Statue } special;
+	uint8_t places = 1;    ///< One bit for each HousePlace.
+	bool eats = false;     ///< Accepts food instead of goods.
 };
 
 const HouseSpec &GetHouseSpec(uint8_t type);
@@ -137,6 +142,7 @@ struct Town {
 	CompanyMask have_ratings = 0;    ///< Companies that the town has an opinion about, one bit each.
 	std::array<uint8_t, MAX_COMPANIES> unwanted{}; ///< Months in which the town does not talk to a company.
 	TownSupply passengers, mail;
+	uint32_t food = 0, last_food = 0; ///< Delivered in this month and in the last one.
 
 	/* These follow from the houses. */
 	uint32_t houses = 0;

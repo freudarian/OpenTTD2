@@ -33,6 +33,7 @@ const CargoSpec &GetCargoSpec(CargoType cargo)
 		{"valuables", "bags of valuables", "bag of valuables", 2, {7509, {1, 32}}, true, TownEffect::None, {0.75f, 0.58f, 0.15f}},
 		{"food", "t of food", "t of food", 16, {5688, {0, 30}}, true, TownEffect::Food, {0.72f, 0.62f, 0.45f}},
 		{"paper", "t of paper", "t of paper", 16, {5461, {7, 60}}, true, TownEffect::None, {0.80f, 0.80f, 0.76f}},
+		{"gold", "bags of gold", "bag of gold", 8, {5802, {10, 40}}, true, TownEffect::None, {0.85f, 0.65f, 0.13f}},
 	};
 	static_assert(std::size(specs) == CARGO_TYPES);
 	return specs[static_cast<size_t>(cargo)];

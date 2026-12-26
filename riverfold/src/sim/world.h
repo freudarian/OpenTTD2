@@ -308,6 +308,11 @@ public:
 	/** Build all towns of a new map. This is faster than one by one. */
 	void FoundTowns(const std::vector<TownSeed> &seeds);
 
+	/** Does a town only grow when it gets food? Those on the snow do, once they are more than a hamlet. */
+	bool NeedsFood(const Town &town) const;
+	/** House that could make room for a bank at a place, or INVALID_ID. */
+	HouseID FindHouseFor(IndustryKind kind, Vec2 pos) const;
+
 	/** Fingerprint of the complete state. Computers in the same game compare it to know that they agree. */
 	uint64_t Hash() const;
 

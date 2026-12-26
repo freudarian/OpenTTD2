@@ -9,6 +9,7 @@
 /** @file town.cpp Implementation of towns: numbers, opinions, actions and the passing of time. */
 
 #include "town.h"
+#include "map_plan.h"
 #include "town_builder.h"
 #include "world.h"
 
@@ -33,24 +34,24 @@ static constexpr uint16_t ALWAYS = 65535;
  * so add new kinds at the end.
  */
 static const HouseSpec HOUSES[] = {
-	{"Company statue",       0,    ALWAYS, 0,   0,  65,  40,  2,  0, 0, 0,                 1, {3, 3},      6,   HouseSpec::Special::Statue},
+	{"Company statue",       0,    ALWAYS, 0,   0,  65,  40,  2,  0, 0, 0,                 1, {3, 3},      6,   HouseSpec::Special::Statue, TEMPERATE | BELOW_SNOW | ON_SNOW},
 	{"Office tower",         1963, ALWAYS, 187, 70, 150, 140, 8,  3, 4, C,                 1, {7.5, 7.5},  38,  HouseSpec::Special::None},
 	{"Brick offices",        1957, ALWAYS, 85,  55, 140, 130, 8,  3, 4, C | I,             1, {7.5, 6.5},  16,  HouseSpec::Special::None},
 	{"Small flats",          1968, ALWAYS, 40,  20, 100, 90,  8,  3, 1, I | O | S,         1, {7, 6},      10,  HouseSpec::Special::None},
 	{"Church",               0,    ALWAYS, 5,   2,  90,  230, 2,  0, 0, I | O | S | E,     1, {5.5, 10},   9,   HouseSpec::Special::Church},
-	{"Grand offices",        1975, ALWAYS, 220, 85, 160, 160, 10, 4, 6, C,                 1, {8, 8},      46,  HouseSpec::Special::None},
-	{"Curved offices",       1975, ALWAYS, 220, 85, 160, 160, 10, 4, 6, C,                 1, {8, 8},      42,  HouseSpec::Special::None},
+	{"Grand offices",        1975, ALWAYS, 220, 85, 160, 160, 10, 4, 6, C,                 1, {8, 8},      46,  HouseSpec::Special::None, TEMPERATE | BELOW_SNOW},
+	{"Curved offices",       1975, ALWAYS, 220, 85, 160, 160, 10, 4, 6, C,                 1, {8, 8},      42,  HouseSpec::Special::None, TEMPERATE | ON_SNOW},
 	{"Row of town houses",   0,    ALWAYS, 30,  12, 80,  80,  4,  1, 0, I | O | S | E,     1, {7.5, 5},    7,   HouseSpec::Special::None},
 	{"Hotel",                1959, ALWAYS, 140, 22, 180, 150, 6,  1, 2, C | O,             2, {14, 8},     22,  HouseSpec::Special::None},
-	{"Statue",               1945, ALWAYS, 0,   0,  65,  40,  2,  0, 0, C | I,             1, {5, 5},      5,   HouseSpec::Special::None},
-	{"Fountain",             1945, ALWAYS, 0,   0,  65,  40,  2,  0, 0, C,                 1, {6, 6},      3,   HouseSpec::Special::None},
+	{"Statue",               1945, ALWAYS, 0,   0,  65,  40,  2,  0, 0, C | I,             1, {5, 5},      5,   HouseSpec::Special::None, TEMPERATE | BELOW_SNOW},
+	{"Fountain",             1945, ALWAYS, 0,   0,  65,  40,  2,  0, 0, C,                 1, {6, 6},      3,   HouseSpec::Special::None, TEMPERATE | BELOW_SNOW},
 	{"Park",                 0,    ALWAYS, 0,   0,  60,  75,  2,  0, 0, O,                 1, {8, 8},      3,   HouseSpec::Special::None},
 	{"Garden",               1935, ALWAYS, 0,   0,  60,  75,  2,  0, 0, I,                 1, {7.5, 7.5},  3,   HouseSpec::Special::None},
 	{"Stone offices",        1951, ALWAYS, 150, 65, 130, 110, 8,  2, 4, C | I,             1, {7.5, 7.5},  26,  HouseSpec::Special::None},
 	{"Corner shops",         1930, 1960,   95,  48, 110, 100, 6,  2, 3, C | I | O,         1, {7.5, 6.5},  14,  HouseSpec::Special::None},
 	{"High street shops",    1930, 1960,   95,  48, 105, 100, 6,  2, 3, C | I | O,         1, {7, 6.5},    15,  HouseSpec::Special::None},
 	{"Arcade",               1930, 1960,   95,  48, 107, 100, 6,  2, 3, C | I | O,         1, {8, 6.5},    13,  HouseSpec::Special::None},
-	{"Glass offices",        1977, ALWAYS, 130, 50, 200, 150, 10, 3, 6, C,                 1, {8, 7.5},    30,  HouseSpec::Special::None},
+	{"Glass offices",        1977, ALWAYS, 130, 50, 200, 150, 10, 3, 6, C,                 1, {8, 7.5},    30,  HouseSpec::Special::None, TEMPERATE | BELOW_SNOW},
 	{"Storehouse",           1983, ALWAYS, 6,   10, 145, 110, 6,  3, 8, C,                 1, {8, 7.5},    12,  HouseSpec::Special::None},
 	{"Terraced offices",     1985, ALWAYS, 110, 55, 155, 110, 6,  2, 6, C,                 1, {8, 7},      24,  HouseSpec::Special::None},
 	{"Stadium",              0,    ALWAYS, 65,  5,  250, 300, 4,  0, 0, I | O | S | E,     4, {17, 15},    12,  HouseSpec::Special::Stadium},
@@ -62,10 +63,27 @@ static const HouseSpec HOUSES[] = {
 	{"Old department store", 0,    1955,   100, 40, 132, 135, 6,  2, 3, C | I | O,         1, {8, 7.5},    17,  HouseSpec::Special::None},
 	{"Department store",     1973, ALWAYS, 180, 64, 155, 180, 8,  3, 3, C | O,             1, {8, 7.5},    26,  HouseSpec::Special::None},
 	{"Theatre",              0,    ALWAYS, 35,  23, 220, 230, 8,  2, 2, C | I,             1, {7.5, 8},    14,  HouseSpec::Special::None},
-	{"Modern stadium",       1958, ALWAYS, 65,  5,  250, 300, 4,  0, 0, I | O | S | E,     4, {17, 15},    16,  HouseSpec::Special::Stadium},
-	{"New offices",          2000, ALWAYS, 140, 65, 170, 250, 8,  3, 2, C | I,             1, {7.5, 7.5},  32,  HouseSpec::Special::None},
+	{"Modern stadium",       1958, ALWAYS, 65,  5,  250, 300, 4,  0, 0, I | O | S | E,     4, {17, 15},    16,  HouseSpec::Special::Stadium, TEMPERATE | BELOW_SNOW},
+	{"New offices",          2000, ALWAYS, 140, 65, 170, 250, 8,  3, 2, C | I,             1, {7.5, 7.5},  32,  HouseSpec::Special::None, TEMPERATE | BELOW_SNOW},
 	{"Cinema",               1945, ALWAYS, 35,  23, 210, 230, 8,  2, 2, C | I | O,         1, {7.5, 8},    12,  HouseSpec::Special::None},
 	{"Shopping centre",      1983, ALWAYS, 180, 5,  250, 300, 8,  2, 3, C | I | O | S,     4, {17, 14},    13,  HouseSpec::Special::None},
+	/* Arctic houses. */
+	{"Timber cottages", 0, 1960, 15, 6, 70, 75, 3, 1, 1, S | E, 1, {6, 5}, 5, HouseSpec::Special::None, BELOW_SNOW | ON_SNOW, true},
+	{"Timber flats", 0, ALWAYS, 80, 20, 100, 90, 5, 2, 2, C | I | O, 1, {8, 6.5}, 14, HouseSpec::Special::None, BELOW_SNOW | ON_SNOW, true},
+	{"Timber houses", 0, ALWAYS, 16, 6, 70, 70, 3, 1, 2, I | O | S | E, 1, {6, 5}, 6, HouseSpec::Special::None, BELOW_SNOW | ON_SNOW, true},
+	{"Log houses", 0, 1963, 14, 6, 80, 70, 3, 1, 2, O | S | E, 1, {6, 5}, 5, HouseSpec::Special::None, BELOW_SNOW | ON_SNOW, true},
+	{"Granite offices", 1966, ALWAYS, 135, 60, 150, 120, 8, 3, 4, C | I, 1, {7.5, 7}, 26, HouseSpec::Special::None, BELOW_SNOW | ON_SNOW},
+	{"Tall granite offices", 1970, ALWAYS, 170, 70, 170, 130, 9, 3, 4, C | I, 1, {7.5, 7.5}, 32, HouseSpec::Special::None, BELOW_SNOW | ON_SNOW},
+	{"Granite tower", 1974, ALWAYS, 210, 80, 200, 140, 10, 3, 5, C | I, 1, {8, 8}, 40, HouseSpec::Special::None, BELOW_SNOW | ON_SNOW},
+	{"Log cabins", 0, ALWAYS, 10, 5, 60, 60, 2, 1, 1, E, 1, {5.5, 4.5}, 4, HouseSpec::Special::None, BELOW_SNOW | ON_SNOW, true},
+	{"Village shops", 0, ALWAYS, 25, 20, 100, 80, 3, 1, 1, C | I | O | S, 1, {7, 6}, 8, HouseSpec::Special::None, BELOW_SNOW | ON_SNOW, true},
+	{"Wooden church", 0, ALWAYS, 6, 2, 85, 230, 2, 0, 0, I | O | S | E, 1, {5.5, 9.5}, 9, HouseSpec::Special::Church, BELOW_SNOW | ON_SNOW},
+	{"Steep-roofed houses", 0, ALWAYS, 17, 7, 80, 80, 3, 1, 1, O | S | E, 1, {6, 5.5}, 6.5, HouseSpec::Special::None, BELOW_SNOW | ON_SNOW, true},
+	{"Old stores", 0, 1960, 90, 45, 140, 110, 6, 2, 3, C | I | O, 1, {7.5, 6.5}, 14, HouseSpec::Special::None, BELOW_SNOW | ON_SNOW},
+	{"Mountain hotel", 1972, ALWAYS, 140, 25, 160, 160, 6, 1, 3, C | I | O, 2, {14, 8}, 18, HouseSpec::Special::None, BELOW_SNOW | ON_SNOW, true},
+	{"New stores", 1963, ALWAYS, 105, 50, 130, 105, 7, 2, 3, C | I | O, 1, {7.5, 6.5}, 16, HouseSpec::Special::None, BELOW_SNOW | ON_SNOW},
+	{"Steel offices", 1978, ALWAYS, 190, 75, 190, 135, 9, 3, 4, C | I, 1, {8, 7.5}, 36, HouseSpec::Special::None, BELOW_SNOW | ON_SNOW},
+	{"Wide offices", 1967, ALWAYS, 250, 60, 140, 200, 7, 2, 2, C | I | O, 2, {14, 7.5}, 24, HouseSpec::Special::None, BELOW_SNOW | ON_SNOW},
 };
 
 const HouseSpec &GetHouseSpec(uint8_t type) { return HOUSES[type]; }
@@ -154,11 +172,17 @@ void World::UpdateGrowthRate(Town &town)
 	town.grow_counter = static_cast<uint16_t>((town.grow_counter * (town.growth_rate + 1u) + (before + 1) / 2) / (before + 1));
 }
 
+bool World::NeedsFood(const Town &town) const
+{
+	return town.population > 90 && this->land->SnowLine() <= this->land->HeightAt(town.centre);
+}
+
 void World::UpdateGrowth(Town &town)
 {
 	this->UpdateGrowthRate(town);
 	town.growing = town.fund_months != 0;
 	if (town.growing) return;
+	if (this->NeedsFood(town) && town.last_food == 0) return;
 	for (FacilityID id : this->StationsOf(town)) town.growing |= IsServed(this->facilities.at(id));
 	/* A town without service still grows a little. */
 	if (!town.growing) town.growing = this->Random() % 12 == 0;
@@ -201,7 +225,8 @@ uint32_t AcceptanceAround(const World &world, Vec2 pos, double reach, CargoType 
 		switch (cargo) {
 			case CargoType::Passengers: sum += spec.passengers_accepted * spec.tiles; break;
 			case CargoType::Mail: sum += spec.mail_accepted * spec.tiles; break;
-			case CargoType::Goods: sum += spec.goods_accepted * spec.tiles; break;
+			case CargoType::Goods: sum += spec.eats ? 0 : spec.goods_accepted * spec.tiles; break;
+			case CargoType::Food: sum += spec.eats ? spec.goods_accepted * spec.tiles : 0; break;
 			default: return 0;
 		}
 	}
@@ -676,6 +701,13 @@ void World::FoundTowns(const std::vector<TownSeed> &seeds)
 		}
 		wanted = std::move(again);
 	}
+	/* Then the banks of the arctic climate, which need a house in a town. */
+	const int banks = this->tick == 0 && this->land->Plan() != nullptr ? this->land->Plan()->Banks() : 0;
+	const size_t news_before = this->news.size();
+	for (int i = 0; i < banks; i++) {
+		if (this->PlaceIndustry(IndustryKind::GoldBank, 200, 0) != INVALID_ID) this->industry_planner.wanted += 1 << 16;
+	}
+	this->news.resize(news_before);
 	this->revision++;
 }
 
@@ -801,6 +833,7 @@ void World::TickTowns()
 			s->last_made = std::exchange(s->made, 0);
 			s->last_moved = std::exchange(s->moved, 0);
 		}
+		town.last_food = std::exchange(town.food, 0);
 		this->UpdateGrowth(town);
 		for (size_t c = 0; c < this->companies.size(); c++) {
 			if (town.ratings[c] < rating::MEDIOCRE) town.ratings[c] = static_cast<int16_t>(std::min(rating::MEDIOCRE, town.ratings[c] + rating::GROWTH_UP));
