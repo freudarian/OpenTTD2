@@ -1,5 +1,5 @@
-// Riverfold: orders, timetables, and what trains tell.
-#include "rv/train.h"
+// Riverfold: orders and timetables, for vehicles of every kind.
+#include "rv/dispatch.h"
 #include "rv/tuning.h"
 #include <algorithm>
 #include <cstdio>
@@ -12,7 +12,7 @@ template <class... T> static std::string Text(const char *format, T... values) {
 
 /* ---------------------------------------------------------------- The list */
 
-uint32_t Railway::NewList(uint8_t company, std::vector<Order> orders)
+uint32_t Dispatch::NewList(uint8_t company, std::vector<Order> orders)
 {
 	OrderList l;
 	l.id = this->next++; l.company = company; l.orders = std::move(orders);
@@ -21,14 +21,14 @@ uint32_t Railway::NewList(uint8_t company, std::vector<Order> orders)
 	return id;
 }
 
-void Railway::Clean()
+void Dispatch::Clean()
 {
 	std::map<uint32_t, int> used;
-	for (auto &[id, t] : this->trains) used[t.list]++;
+	this->Each([&](Unit &t) { used[t.list]++; });
 	std::erase_if(this->lists, [&](auto &l) { return !used.contains(l.first); });
 }
 
-int Railway::StopOf(const OrderList &list, int order) const
+int Dispatch::StopOf(const OrderList &list, int order) const
 {
 	int n = 0;
 	for (int i = 0; i < order; i++) n += list.orders[i].kind == OrderKind::Station && !list.orders[i].pass;
@@ -36,18 +36,18 @@ int Railway::StopOf(const OrderList &list, int order) const
 }
 
 /** Tells the stations which line this is, so that travellers know where it goes. */
-void Railway::SyncLine(uint32_t list, Scene &scene)
+void Dispatch::SyncLine(uint32_t list, Scene &scene)
 {
 	auto l = this->lists.find(list);
 	int vehicles = 0, kmh = 9999;
-	for (auto &[id, t] : this->trains) if (t.list == list) { vehicles++; kmh = std::min(kmh, t.made.kmh); }
+	this->Each([&](Unit &t) { if (t.list == list) { vehicles++; kmh = std::min(kmh, t.kmh); } });
 	if (l == this->lists.end() || !vehicles) { scene.stations.DropLine(list); return; }
 	std::vector<uint32_t> stops;
 	for (const Order &o : l->second.orders) if (o.kind == OrderKind::Station && !o.pass) stops.push_back(o.target);
 	scene.stations.SetLine(list, l->second.company, stops, vehicles, kmh);
 }
 
-bool Railway::Due(const RealTrain &t, const Scene &scene) const
+bool Dispatch::Due(const Unit &t, const Scene &scene) const
 {
 	if (scene.economy.settings[Setting::Breakdowns] == 0) return false;
 	int32_t days = DAYS_SERVICE;
@@ -56,9 +56,9 @@ bool Railway::Due(const RealTrain &t, const Scene &scene) const
 	return scene.economy.clock.day - t.serviced >= days;
 }
 
-bool Railway::Decide(const RealTrain &t, int32_t &order, const Scene &scene, RealTrain::Trouble &trouble) const
+bool Dispatch::Decide(const Unit &t, int32_t &order, const Scene &scene, Unit::Trouble &trouble) const
 {
-	trouble = RealTrain::Trouble::NoOrders;
+	trouble = Unit::Trouble::NoOrders;
 	auto l = this->lists.find(t.list);
 	if (l == this->lists.end() || l->second.orders.empty()) return false;
 	const std::vector<Order> &all = l->second.orders;
@@ -71,16 +71,14 @@ bool Railway::Decide(const RealTrain &t, int32_t &order, const Scene &scene, Rea
 		switch (o.kind) {
 			case OrderKind::If: {
 				int64_t have = 0;
-				int32_t built = scene.economy.clock.day, life = 99;
-				for (const RailCar &c : t.cars) { built = std::min(built, c.built); if (TrainModels()[c.model].engine) life = std::min<int32_t>(life, TrainModels()[c.model].life); }
-				const int32_t age = (scene.economy.clock.day - built) / 365;
+				const int32_t age = (scene.economy.clock.day - std::min(this->BuiltOf(t), scene.economy.clock.day)) / 365;
 				bool yes = false;
 				switch (o.ask) {
 					case Ask::Full: have = Stations::FullOf(t.holds); break;
 					case Ask::Reliability: have = t.reliability / 10000; break;
-					case Ask::Speed: have = t.made.kmh; break;
+					case Ask::Speed: have = t.kmh; break;
 					case Ask::Age: have = age; break;
-					case Ask::YearsLeft: have = std::max(0, life - age); break;
+					case Ask::YearsLeft: have = std::max(0, this->LifeOf(t) - age); break;
 					case Ask::ServiceDue: yes = this->Due(t, scene) != o.less; break;
 					default: yes = true; break;
 				}
@@ -93,10 +91,10 @@ bool Railway::Decide(const RealTrain &t, int32_t &order, const Scene &scene, Rea
 				if (scene.stations.all.contains(o.target)) return true;
 				break;
 			case OrderKind::Waypoint:
-				if (this->rails->waypoints.contains(o.target)) return true;
+				if (this->MarkOf(o.kind, o.target).there) return true;
 				break;
 			case OrderKind::Depot:
-				if (this->rails->depots.contains(o.target) && !(o.only_due && !this->Due(t, scene))) return true;
+				if (this->MarkOf(o.kind, o.target).there && !(o.only_due && !this->Due(t, scene))) return true;
 				break;
 			default:
 				if (!(o.only_due && !this->Due(t, scene))) return true;
@@ -104,11 +102,22 @@ bool Railway::Decide(const RealTrain &t, int32_t &order, const Scene &scene, Rea
 		}
 		order = on;
 	}
-	if (asked) trouble = RealTrain::Trouble::Endless;
+	if (asked) trouble = Unit::Trouble::Endless;
 	return false;
 }
 
-void Railway::NextOrder(RealTrain &t)
+const Order *Dispatch::OrderOf(const Unit &t) const
+{
+	auto l = this->lists.find(t.list);
+	return l != this->lists.end() && t.order < int(l->second.orders.size()) ? &l->second.orders[t.order] : nullptr;
+}
+bool Dispatch::PlansDepot(const Unit &t) const
+{
+	if (auto l = this->lists.find(t.list); l != this->lists.end()) for (const Order &o : l->second.orders) if (o.kind == OrderKind::Depot || o.kind == OrderKind::NearestDepot) return true;
+	return false;
+}
+
+void Dispatch::NextOrder(Unit &t)
 {
 	auto l = this->lists.find(t.list);
 	const int n = l == this->lists.end() ? 0 : int(l->second.orders.size());
@@ -116,7 +125,7 @@ void Railway::NextOrder(RealTrain &t)
 	t.visited = 0;
 }
 
-std::vector<std::string> Railway::OddOf(const OrderList &list, const Scene &scene) const
+std::vector<std::string> Dispatch::OddOf(const OrderList &list, const Scene &scene) const
 {
 	std::vector<std::string> out;
 	int stops = 0;
@@ -124,14 +133,14 @@ std::vector<std::string> Railway::OddOf(const OrderList &list, const Scene &scen
 	bool any_question = false;
 	for (const Order &o : list.orders) {
 		any_question |= o.kind == OrderKind::If;
-		if (o.kind == OrderKind::Waypoint && !this->rails->waypoints.contains(o.target)) out.push_back("A waypoint in the orders no longer exists.");
-		if (o.kind == OrderKind::Depot && !this->rails->depots.contains(o.target)) out.push_back("A depot in the orders no longer exists.");
+		if (o.kind == OrderKind::Waypoint && !this->MarkOf(o.kind, o.target).there) out.push_back("A waypoint in the orders no longer exists.");
+		if (o.kind == OrderKind::Depot && !this->MarkOf(o.kind, o.target).there) out.push_back("A depot in the orders no longer exists.");
 		if (o.kind != OrderKind::Station) continue;
 		auto s = scene.stations.all.find(o.target);
 		if (s == scene.stations.all.end()) { out.push_back("A station in the orders no longer exists."); continue; }
-		bool rail = false;
-		for (auto &[id, b] : scene.stations.Plan()->berths) rail |= b.station == o.target && b.kind == StopKind::Rail;
-		if (!rail) out.push_back("Trains cannot stop at " + s->second.name + ": it has no platform.");
+		bool can = false;
+		for (auto &[id, b] : scene.stations.Plan()->berths) can |= b.station == o.target && this->Stops(b.kind, list);
+		if (!can) out.push_back(this->NoStop(s->second.name));
 		if (o.pass) continue;
 		if (o.target == before) out.push_back(s->second.name + " comes twice after each other.");
 		if (!first) first = o.target;
@@ -160,7 +169,7 @@ std::vector<std::string> Railway::OddOf(const OrderList &list, const Scene &scen
 	}
 	/* Something to load for it somewhere. */
 	uint64_t carries = 0;
-	for (auto &[id, t] : this->trains) if (t.list == list.id) for (const Hold &h : t.holds) if (h.room > 0) carries |= 1ull << int(h.kind);
+	this->Each([&](const Unit &t) { if (t.list == list.id) for (const Hold &h : t.holds) if (h.room > 0) carries |= 1ull << int(h.kind); });
 	if (carries && stops > 1) {
 		bool loads = false, known = false;
 		for (const Order &o : list.orders) if (o.kind == OrderKind::Station && !o.pass && o.load != Loading::Nothing) if (auto s = scene.stations.all.find(o.target); s != scene.stations.all.end()) {
@@ -169,12 +178,12 @@ std::vector<std::string> Railway::OddOf(const OrderList &list, const Scene &scen
 			for (int c = 0; c < CARGOS; c++) if ((carries >> c & 1) && s->second.waiting.Amount(Cargo(c)) > 0) loads = true;
 			for (uint32_t i : s->second.industries) if (auto w = scene.economy.industries.find(i); w != scene.economy.industries.end()) for (int c = 0; c < CARGOS; c++) if ((carries >> c & 1) && SlotsOf(w->second.kind).Out(Cargo(c)) >= 0) loads = true;
 		}
-		if (known && !loads) out.push_back("There is nothing to load for this train at any of its stops.");
+		if (known && !loads) out.push_back(std::string("There is nothing to load for this ") + this->Word() + " at any of its stops.");
 	}
 	return out;
 }
 
-void Railway::TellOrders(OrderList &list, Scene &scene)
+void Dispatch::TellOrders(OrderList &list, Scene &scene)
 {
 	std::vector<std::string> odd = this->OddOf(list, scene);
 	if (odd.empty()) { list.told = 0; return; }
@@ -183,16 +192,14 @@ void Railway::TellOrders(OrderList &list, Scene &scene)
 	const uint8_t code = uint8_t(h.hash % 255 + 1);
 	if (list.told == code || list.orders.empty()) return;
 	list.told = code;
-	for (auto &[id, t] : this->trains) if (t.list == list.id) {
-		Vec3 p = this->HeadOf(t);
-		scene.economy.Tell(NewsKind::TrainOrders, 1, t.company, {}, int32_t(std::lround(p.x * 1000)), int32_t(std::lround(p.y * 1000)), "The orders of " + t.name + " look odd. " + odd[0], t.name, t.company, int32_t(id));
-		return;
-	}
+	const Unit *first = nullptr;
+	this->Each([&](Unit &t) { if (t.list == list.id && !first) first = &t; });
+	if (first) this->Tell(*first, NewsKind::TrainOrders, 1, "The orders of " + first->name + " look odd. " + odd[0], scene);
 }
 
 /* ---------------------------------------------------------------- Timetables */
 
-void Railway::CameTo(RealTrain &t, Scene &scene)
+void Dispatch::CameTo(Unit &t, Scene &scene)
 {
 	const int64_t tick = scene.economy.clock.tick;
 	OrderList &l = this->lists.at(t.list);
@@ -212,14 +219,14 @@ void Railway::CameTo(RealTrain &t, Scene &scene)
 }
 
 /** Asked in each tick while everything else is ready. True only once: then it leaves. */
-bool Railway::MayGo(RealTrain &t, Scene &scene)
+bool Dispatch::MayGo(Unit &t, Scene &scene)
 {
 	const int64_t tick = scene.economy.clock.tick;
 	auto found = this->lists.find(t.list);
 	if (found == this->lists.end() || t.order >= int(found->second.orders.size())) return true;
 	OrderList &l = found->second;
 	Order &o = l.orders[t.order];
-	auto gap = [&] { int64_t vehicles = 0; for (auto &[id, x] : this->trains) vehicles += x.list == t.list && !x.stopped; return l.round / std::max<int64_t>(1, vehicles); };
+	auto gap = [&] { int64_t vehicles = 0; this->Each([&](Unit &x) { vehicles += x.list == t.list && !x.stopped; }); return l.round / std::max<int64_t>(1, vehicles); };
 	if (t.state == TrainState::InDepot) {
 		if (!t.spread || l.round <= 0) return true;
 		if (l.depot_left >= 0 && tick < l.depot_left + gap()) return false;
@@ -259,13 +266,14 @@ bool Railway::MayGo(RealTrain &t, Scene &scene)
 	return true;
 }
 
-std::vector<Railway::Board> Railway::BoardOf(uint32_t station, const Scene &scene, int most) const
+std::vector<Dispatch::Board> Dispatch::BoardOf(uint32_t station, const Scene &scene, int most) const
 {
 	std::vector<Board> out;
 	const int64_t tick = scene.economy.clock.tick;
-	for (auto &[id, t] : this->trains) {
+	this->Each([&](const Unit &t) {
+		const uint32_t id = t.id;
 		auto l = this->lists.find(t.list);
-		if (l == this->lists.end() || l->second.orders.empty() || t.stopped || t.state == TrainState::Crashed) continue;
+		if (l == this->lists.end() || l->second.orders.empty() || t.stopped || t.state == TrainState::Crashed) return;
 		const std::vector<Order> &all = l->second.orders;
 		auto line = scene.stations.lines.find(t.list);
 		const int n = int(all.size());
@@ -287,7 +295,7 @@ std::vector<Railway::Board> Railway::BoardOf(uint32_t station, const Scene &scen
 			at += o.stand > 0 ? o.stand : 400;
 			if (o.target == station) out.push_back({id, std::max(at, tick), timed ? t.late : 0, true, next_stop(i)});
 		}
-	}
+	});
 	std::sort(out.begin(), out.end(), [](const Board &a, const Board &b) { return a.tick != b.tick ? a.tick < b.tick : a.train != b.train ? a.train < b.train : a.leaves < b.leaves; });
 	if (int(out.size()) > most) out.resize(most);
 	return out;
@@ -295,15 +303,14 @@ std::vector<Railway::Board> Railway::BoardOf(uint32_t station, const Scene &scen
 
 /* ---------------------------------------------------------------- Words */
 
-std::string Railway::NameOf(const Order &o, const Scene &scene) const
+std::string Dispatch::NameOf(const Order &o, const Scene &scene) const
 {
 	auto station = scene.stations.all.find(o.target);
-	auto depot = this->rails->depots.find(o.target);
-	auto point = this->rails->waypoints.find(o.target);
+	const Mark mark = this->MarkOf(o.kind, o.target);
 	switch (o.kind) {
 		case OrderKind::Station: return station == scene.stations.all.end() ? "a station that is gone" : station->second.name;
-		case OrderKind::Waypoint: return point == this->rails->waypoints.end() ? "a waypoint that is gone" : point->second.name;
-		case OrderKind::Depot: return depot == this->rails->depots.end() ? "a depot that is gone" : depot->second.name;
+		case OrderKind::Waypoint: return mark.there ? mark.name : "a waypoint that is gone";
+		case OrderKind::Depot: return mark.there ? mark.name : "a depot that is gone";
 		case OrderKind::NearestDepot: return "the nearest depot";
 		default: break;
 	}
@@ -315,46 +322,24 @@ std::string Railway::NameOf(const Order &o, const Scene &scene) const
 	return std::string("If ") + what[int(o.ask)] + (o.less ? " less than " : " at least ") + std::to_string(o.value) + unit[int(o.ask)] + then;
 }
 
-std::string Railway::StatusOf(const RealTrain &t, const Scene &scene) const
+std::string Dispatch::GoalText(const Unit &t, const Scene &scene) const
 {
-	const int64_t tick = scene.economy.clock.tick;
-	std::string goal = "its goal";
-	const auto l = this->lists.find(t.list);
-	if (t.to_depot) goal = "the nearest depot";
-	else if (l != this->lists.end() && t.order < int(l->second.orders.size())) goal = this->NameOf(l->second.orders[t.order], scene);
-	const int kmh = int(std::lround(t.speed * 3.6));
-	if (t.state == TrainState::Crashed) return "Wrecked.";
-	if (t.state == TrainState::Broken) return "Broken down.";
-	if (t.state == TrainState::AtStation) {
-		std::string name = "a station";
-		if (auto s = scene.stations.all.find(t.caller.station); s != scene.stations.all.end()) name = s->second.name;
-		if (t.stopped && t.caller.phase == Caller::Phase::Done) return "Stopped at " + name + ".";
-		if (t.caller.phase == Caller::Phase::Unloading) return "Unloading at " + name + ".";
-		if (t.caller.phase == Caller::Phase::Done) return t.late < 0 ? Text("Waiting at %s until it is time, in %d seconds.", name.c_str(), std::max(1, -t.late / 20)) : "Waiting at " + name + " until it is time.";
-		int32_t have = 0, room = 0;
-		Cargo kind = NOTHING;
-		for (const Hold &h : t.holds) { have += h.load.Amount(); room += h.room; if (h.room > 0) kind = h.kind; }
-		return kind == NOTHING ? "Standing at " + name + "." : Text("Loading at %s, %d of %d %s.", name.c_str(), have, room, SpecOf(kind).unit);
-	}
-	if (t.state == TrainState::InDepot) {
-		if (std::string why = t.WhyNot(); !why.empty()) return why;
-		if (t.stopped) return "Stopped in a depot.";
-		if (t.timer > 0) return "Being serviced.";
-	}
-	if (t.state == TrainState::Turning) return "Turning around.";
-	if (t.stopped) return t.speed > 0 ? "Stopping." : "Stopped.";
-	if (t.trouble == RealTrain::Trouble::NoWay) return "No way to " + goal + ".";
-	if (t.trouble == RealTrain::Trouble::NoOrders) return "No orders.";
-	if (t.trouble == RealTrain::Trouble::Endless) return "Its orders never arrive anywhere.";
-	if (t.speed == 0 && t.waiting_since >= 0) {
-		const int seconds = int((tick - t.waiting_since) / 20);
-		if (t.blocker == t.id) return Text("Waiting for %d seconds, because its own wagons are in the way.", seconds);
-		if (auto o = this->trains.find(t.blocker); o != this->trains.end()) return Text("Waiting for a free path for %d seconds, held by %s.", seconds, o->second.name.c_str());
-		return "Waiting for a free path.";
-	}
-	if (t.trouble == RealTrain::Trouble::Heavy) return Text("Too heavy for this hill: %d tonnes, %d km/h.", int(t.made.mass / 1000), kmh);
-	if (t.sight) return Text("Past a red signal, slowly, %d km/h.", kmh);
-	return Text("On the way to %s, %d km/h.", goal.c_str(), kmh);
+	if (t.to_depot) return "the nearest depot";
+	const Order *o = this->OrderOf(t);
+	return o ? this->NameOf(*o, scene) : "its goal";
+}
+
+std::string Dispatch::AtStopText(const Unit &t, const Scene &scene) const
+{
+	std::string name = "a station";
+	if (auto s = scene.stations.all.find(t.caller.station); s != scene.stations.all.end()) name = s->second.name;
+	if (t.stopped && t.caller.phase == Caller::Phase::Done) return "Stopped at " + name + ".";
+	if (t.caller.phase == Caller::Phase::Unloading) return "Unloading at " + name + ".";
+	if (t.caller.phase == Caller::Phase::Done) return t.late < 0 ? Text("Waiting at %s until it is time, in %d seconds.", name.c_str(), std::max(1, -t.late / 20)) : "Waiting at " + name + " until it is time.";
+	int32_t have = 0, room = 0;
+	Cargo kind = NOTHING;
+	for (const Hold &h : t.holds) { have += h.load.Amount(); room += h.room; if (h.room > 0) kind = h.kind; }
+	return kind == NOTHING ? "Standing at " + name + "." : Text("Loading at %s, %d of %d %s.", name.c_str(), have, room, SpecOf(kind).unit);
 }
 
 } // namespace rv
