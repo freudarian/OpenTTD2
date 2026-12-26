@@ -436,3 +436,50 @@ TEST(town, PlantTrees)
 	w.ForTreesIn(static_cast<uint32_t>(bz * ground.BlocksX() + bx), [&](TreeID, const Tree &) { seen++; });
 	CHECK(view.TreesIn(bx, bz).size() == seen);
 }
+
+TEST(town, RoadWorksCloseStreets)
+{
+	World w(1, GameMode::Creative);
+	const TownID town = w.FoundTown(PlaceTowns(w).at(0));
+	REQUIRE(town != INVALID_ID);
+	CHECK(Do(w, DoTownAction{town, TownAction::RoadWorks}).Succeeded());
+	size_t most = 0;
+	bool saved = false;
+	for (int i = 0; i < 7 * static_cast<int>(scale::MONTH); i++) {
+		w.Tick();
+		most = std::max(most, w.RoadWorks().size());
+		if (w.RoadWorks().empty() || saved) continue;
+		saved = true;
+		CHECK(!w.Execute(DemolishRoad{w.RoadWorks().begin()->first}).Succeeded());
+		std::string error;
+		const auto loaded = UnpackWorld(PackWorld(w), error);
+		REQUIRE(loaded != nullptr);
+		CHECK(loaded->Hash() == w.Hash() && loaded->RoadWorks() == w.RoadWorks());
+	}
+	std::printf("    up to %zu of %zu streets closed\n", most, w.Roads().Roads().size());
+	CHECK(most > 0);
+	for (int i = 0; i < 2 * static_cast<int>(scale::MONTH); i++) w.Tick();
+	CHECK(w.RoadWorks().empty());
+	CheckTowns(w);
+}
+
+TEST(town, WoodsGrow)
+{
+	World w(1, GameMode::Creative);
+	const Vec2 middle{w.Ground().SizeX() / 2, w.Ground().SizeZ() / 2};
+	CommandResult planted{"no"};
+	Vec2 at;
+	for (int i = 0; i < 100 && (!planted.Succeeded() || w.PlantedTrees().size() < 30); i++) {
+		at = middle + Vec2{i % 10 * 200.0 - 1000, i / 10 * 200.0 - 1000};
+		planted = w.Execute(PlantTrees{at, at + Vec2{96, 96}});
+	}
+	auto standing = [&]() { return std::count_if(w.PlantedTrees().begin(), w.PlantedTrees().end(), [&](const auto &p) { return w.IsStanding(p.first); }); };
+	const auto before = standing();
+	for (int i = 0; i < 5 * static_cast<int>(rules::YEAR); i++) w.Tick();
+	std::printf("    %zd trees became %zd in five years\n", static_cast<ssize_t>(before), static_cast<ssize_t>(standing()));
+	CHECK(standing() > before);
+	std::string error;
+	const auto loaded = UnpackWorld(PackWorld(w), error);
+	REQUIRE(loaded != nullptr);
+	CHECK(loaded->Hash() == w.Hash());
+}

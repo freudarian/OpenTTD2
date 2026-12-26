@@ -839,7 +839,7 @@ private:
 		if (this->company == 0) return;
 		auto add = [this](const char *name, double quantity, const char *unit, double cost) {
 			if (quantity <= 0) return;
-			this->plan.costs.push_back({name, quantity, unit, static_cast<Money>(std::llround(cost))});
+			this->plan.costs.push_back({name, quantity, unit, this->world.ConstructionPrice(static_cast<Money>(std::llround(cost)))});
 			this->plan.total += this->plan.costs.back().cost;
 		};
 		double bridge = 0, bridge_cost = 0, tunnel = 0;

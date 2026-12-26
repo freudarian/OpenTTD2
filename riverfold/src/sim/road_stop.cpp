@@ -72,6 +72,7 @@ FacilityPlan PlanRoadFacility(const World &world, const FacilityDraft &draft, Co
 		return plan;
 	};
 	const Road *road = world.Roads().Get(draft.road);
+	if (road != nullptr && world.HasRoadWorks(draft.road)) return fail("There are road works here.", "Wait until they are done, or build along another road.");
 	if (road == nullptr) return fail("This must stand along a road.", "Point at a street or road.");
 
 	const bool depot = draft.kind == FacilityKind::RoadDepot;
@@ -166,7 +167,9 @@ FacilityPlan PlanRoadFacility(const World &world, const FacilityDraft &draft, Co
 		plan.trees = TreesNear(world, f.pos, f.heading, ROAD_DEPOT_HALF_SIZE, 2);
 		plan.total += static_cast<Money>(plan.trees.size()) * rules::PER_TREE;
 	}
-	plan.total = world.Inflated(plan.total);
+	JoinStation(world, draft, plan);
+	if (!plan.error.empty()) return plan;
+	plan.total = world.ConstructionPrice(plan.total);
 	if (!world.CanPay(company, plan.total)) return fail("There is not enough money for this.", "Wait for the next delivery.");
 	return plan;
 }

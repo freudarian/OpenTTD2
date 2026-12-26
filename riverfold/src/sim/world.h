@@ -280,6 +280,9 @@ public:
 	TrainID TrainHolding(const std::vector<TrackHold> &track, TrainID except = INVALID_ID) const;
 	bool CanReach(TrainID train, FacilityID facility) const { return this->WayTo(train, facility).has_value(); }
 	/** Metres to a station or depot, with the extra costs for what is on the way. */
+	std::vector<FacilityID> PlatformsFor(FacilityID station, const Carrier &carrier) const; ///< The platforms or stops that a vehicle can use.
+	bool HasRoadWorks(RoadID road) const { return this->road_works.contains(road); } ///< Then nobody can drive there.
+	const std::map<RoadID, uint64_t> &RoadWorks() const { return this->road_works; } ///< Closed roads, and until when.
 	std::vector<FacilityID> PlatformsOf(FacilityID station) const; ///< The first platform and the others. A depot has only one.
 	/** Can the train reach any of these places without turning, from where it may go now? */
 	bool CanGoOn(TrainID id, const Train &train, const std::vector<FacilityID> &places) const;
@@ -326,7 +329,7 @@ public:
 	const VehicleModel &Model(VehicleKind kind) const { return this->models[static_cast<size_t>(kind)]; }
 	std::string ModelName(VehicleKind kind) const;
 	/** Of one vehicle, in the money of today. */
-	Money ModelPrice(VehicleKind kind) const { return this->mode == GameMode::Creative ? 0 : this->Inflated(GetVehicleSpec(kind).price); }
+	Money ModelPrice(VehicleKind kind) const { return this->mode == GameMode::Creative ? 0 : this->ConstructionPrice(GetVehicleSpec(kind).price); }
 	bool CanBuyModel(VehicleKind kind, CompanyID company) const;
 	FacilityID DepotOf(const Train &train) const; ///< Where the train stands still, or INVALID_ID.
 	const std::map<uint32_t, Visitor> &Visitors() const { return this->visitors; } ///< Airships, UFOs and other strange things.
@@ -353,6 +356,10 @@ public:
 	bool IsInRecession() const { return this->economy.months_to_change <= 0; }
 	/** A price in the money of today. */
 	Money Inflated(Money price) const { return this->economy.prices == EconomyState::ONE ? price : static_cast<Money>(price * static_cast<double>(this->economy.prices) / EconomyState::ONE); }
+	/** Price now of something that is built, bought or demolished. */
+	Money ConstructionPrice(Money price) const { return AtLevel(this->Inflated(price), this->settings.construction_costs); }
+	/** Price now of what costs money all the time. */
+	Money RunningPrice(Money price) const { return AtLevel(this->Inflated(price), this->settings.running_costs); }
 	uint32_t CountIndustries(IndustryKind kind = IndustryKind::End) const; ///< That are open. IndustryKind::End counts all kinds.
 	CompanyMask ServedBy(const Industry &industry) const; ///< Companies with trains for it: bit 0 for company 1, and so on.
 	uint32_t Revision() const { return this->revision; } ///< Goes up when tracks or trees change.
@@ -479,6 +486,7 @@ private:
 	std::map<SignalID, Signal> signals;
 	Network network; ///< Follows from the tracks and signals, so it is not saved.
 	RoadNetwork roads;
+	std::map<RoadID, uint64_t> road_works;
 	std::map<TrainID, RoadVehicle> road_vehicles; ///< Their numbers are different from those of the trains.
 	std::map<TownID, Town> towns;
 	std::map<HouseID, House> houses;
@@ -639,6 +647,9 @@ private:
 	void PassStation(TrainID id, Train &train, bool stopped);
 	uint32_t ReservedCargo(const Carrier &train, CargoType cargo) const;
 	void UpdatePlaces();
+	/** Three quarters of a price, the price itself, or nine eighths of it, as in OpenTTD. */
+	static Money AtLevel(Money price, PriceLevel level) { return level == PriceLevel::Medium ? price : price * (level == PriceLevel::Low ? 6 : 9) / 8; }
+	uint32_t ScaleCargo(uint32_t amount, uint32_t percentage);
 	void AddFacility(FacilityID id, const Facility &facility);
 	void RemoveFacility(FacilityID id);
 	void ForgetCompanyInTowns(CompanyID from, CompanyID to);
@@ -699,6 +710,10 @@ private:
 	CommandResult Run(const DeleteTown &command, CompanyID company);
 	CommandResult Run(const PlantTrees &command, CompanyID company);
 	void GrowTrees();
+	void RegrowTrees();
+	void SpreadTrees();
+	bool AddTree(Vec2 pos, uint8_t kind);
+	void TickRoadWorks();
 	void TouchBlock(uint32_t block);
 	CommandResult Run(const UndoEdit &command, CompanyID company);
 	CommandResult Run(const RedoEdit &command, CompanyID company);

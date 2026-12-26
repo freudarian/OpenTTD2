@@ -40,7 +40,6 @@ namespace rules {
 	constexpr double FACILITY_LENGTH = 72;
 	constexpr double FACILITY_GRADE = 0.011;  ///< Up to here the track stays as it is.
 	constexpr double FACILITY_RADIUS = 250;
-	constexpr double STATION_SPREAD = 12 * 16; ///< Longest side of the box around the platforms of one station.
 	constexpr double CATCHMENT = 200;          ///< From the middle of the platform to the building.
 	constexpr Money STATION_PRICE = 45000;
 	constexpr Money DEPOT_PRICE = 30000;
@@ -143,9 +142,17 @@ struct Facility {
 	std::array<StationCargo, CARGO_TYPES> cargo;
 	FacilityID main = INVALID_ID; ///< For one more platform of a station: the first platform, which has the name, the cargo and the orders.
 	std::vector<Vec2> places = {}; ///< Middles of all platforms, at the first platform of a station with several. World keeps this up to date.
+	std::vector<double> shares = {}; ///< How far each of these places reaches, as a part of Catchment().
+	uint8_t parts = 0;               ///< A bit for each kind among the platforms of a station with several.
 
-	/** Is any platform of this station this close to a place? */
-	bool IsWithin(Vec2 p, double reach) const;
+	/**
+	 * Is any platform of this station this close to a place?
+	 * @param reach Catchment(), HouseCatchment() or so. The stops of a railway station reach less far.
+	 * @param space Added for every platform.
+	 */
+	bool IsWithin(Vec2 p, double reach, double space = 0) const;
+	/** Does this station have a platform or stop of a kind? */
+	bool Has(FacilityKind part) const { return this->kind == part || (this->parts >> static_cast<uint8_t>(part) & 1) != 0; }
 
 	StationCargo &Cargo(CargoType type) { return this->cargo[static_cast<size_t>(type)]; }
 	const StationCargo &Cargo(CargoType type) const { return this->cargo[static_cast<size_t>(type)]; }
@@ -157,10 +164,13 @@ struct Facility {
 	bool TakesCargo() const { return this->kind == FacilityKind::Station || this->kind == FacilityKind::BusStop || this->kind == FacilityKind::TruckStop; }
 	bool IsOnRoad() const { return this->kind == FacilityKind::BusStop || this->kind == FacilityKind::TruckStop || this->kind == FacilityKind::RoadDepot; }
 	/** How far it reaches: four tiles for a railway station and three for a stop, as in OpenTTD. */
-	double Catchment() const { return this->IsOnRoad() ? rules::CATCHMENT * 3 / 4 : rules::CATCHMENT; }
+	double OwnCatchment() const { return this->IsOnRoad() ? rules::CATCHMENT * 3 / 4 : rules::CATCHMENT; }
+	double Catchment() const { return this->Has(FacilityKind::Station) ? rules::CATCHMENT : this->OwnCatchment(); }
 	double HouseCatchment() const { return this->Catchment() / 2; }
-	/** Passengers never wait at a truck stop, and other cargo never at a bus stop. */
-	bool Handles(CargoType type) const { return this->kind == FacilityKind::BusStop ? type == CargoType::Passengers : this->kind != FacilityKind::TruckStop || type != CargoType::Passengers; }
+	/** Passengers never wait at a truck stop, and other cargo never at a bus stop. A station with both, or with trains, takes everything. */
+	bool Handles(CargoType type) const { return this->Has(FacilityKind::Station) || this->Has(type == CargoType::Passengers ? FacilityKind::BusStop : FacilityKind::TruckStop); }
+	/** Can a bus or truck with this cargo use this stop itself? */
+	bool Fits(CargoType type) const { return this->kind == (type == CargoType::Passengers ? FacilityKind::BusStop : FacilityKind::TruckStop); }
 
 	/** Is a point on the ground that the platform or shed takes, with some space around it? */
 	bool Blocks(Vec2 p, double space) const;
@@ -189,6 +199,9 @@ struct FacilityPlan {
 	Money total = 0;
 	std::string serves; ///< In words, what the station is good for.
 };
+
+/** Let a new platform or stop join a station, like FindJoiningStation() in OpenTTD. */
+void JoinStation(const World &world, const FacilityDraft &draft, FacilityPlan &plan);
 
 /** Check a station or depot, and work out its price. */
 FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, CompanyID company = FIRST_COMPANY);

@@ -439,7 +439,7 @@ struct MechanicsAccess {
 		for (const auto &[id, f] : w.facilities) {
 			if (f.main == INVALID_ID) continue;
 			const auto first = w.facilities.find(f.main);
-			if (first == w.facilities.end() || f.kind != FacilityKind::Station || !first->second.IsStation() || first->second.owner != f.owner) return false;
+			if (first == w.facilities.end() || !f.TakesCargo() || !first->second.IsStation() || first->second.owner != f.owner) return false;
 		}
 		return std::all_of(w.companies.begin(), w.companies.end(), [](const Company &c) { return c.second_colour < 16; });
 	}

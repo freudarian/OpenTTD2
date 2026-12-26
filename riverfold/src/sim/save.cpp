@@ -739,6 +739,11 @@ struct SaveAccess {
 			RoadShape shape{road.shape->points, road.shape->spans, {}};
 			RoadState(io, r, shape);
 		}
+		io.Count(w.road_works.size());
+		for (auto &[id, until] : w.road_works) {
+			io(id);
+			io(until);
+		}
 		io.Count(w.towns.size());
 		for (auto &[id, town] : w.towns) {
 			io(id);
@@ -782,6 +787,14 @@ struct SaveAccess {
 				if (!(p.x >= 10 && p.z >= 10 && p.x <= w.terrain.SizeX() - 10 && p.z <= w.terrain.SizeZ() - 10)) return false;
 			}
 			w.AddRoad(id, r);
+		}
+		for (uint32_t n = io.version >= 23 ? io.Count(0) : 0; n > 0; n--) {
+			RoadID id;
+			uint64_t until;
+			io(id);
+			io(until);
+			if (io.Failed() || w.roads.Get(id) == nullptr) return false;
+			w.road_works.emplace(id, until);
 		}
 		for (uint32_t n = io.Count(0); n > 0; n--) {
 			TownID id;

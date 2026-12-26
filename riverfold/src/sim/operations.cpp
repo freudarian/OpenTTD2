@@ -124,7 +124,7 @@ CommandResult World::Run(const DemolishFacility &command, CompanyID company)
 	}
 	edit.removed_facilities.emplace(*it);
 	if (this->Blocked(edit, true)) return {(it->second.IsOnRoad() ? "A vehicle is in " : "A train is in ") + it->second.name + "."};
-	const Money cost = this->mode == GameMode::Creative ? 0 : this->Inflated(it->second.IsOnRoad() ? rules::ROAD_FACILITY_DEMOLITION : rules::FACILITY_DEMOLITION);
+	const Money cost = this->mode == GameMode::Creative ? 0 : this->ConstructionPrice(it->second.IsOnRoad() ? rules::ROAD_FACILITY_DEMOLITION : rules::FACILITY_DEMOLITION);
 	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
 	edit.cost = cost;
 	this->Commit(std::move(edit));
@@ -142,15 +142,45 @@ std::vector<FacilityID> World::PlatformsOf(FacilityID station) const
 	return platforms;
 }
 
+std::vector<FacilityID> World::PlatformsFor(FacilityID station, const Carrier &carrier) const
+{
+	std::vector<FacilityID> platforms = this->PlatformsOf(station);
+	const bool on_road = IsRoadVehicle(carrier.vehicles[0].kind);
+	std::erase_if(platforms, [&](FacilityID id) {
+		auto it = this->facilities.find(id);
+		if (it == this->facilities.end()) return true;
+		const Facility &f = it->second;
+		return f.IsOnRoad() != on_road || (on_road && f.TakesCargo() && !f.Fits(carrier.vehicles[0].cargo_type));
+	});
+	return platforms;
+}
+
 /** Tell the first platform of each station where the others are. */
 void World::UpdatePlaces()
 {
-	for (auto &[id, f] : this->facilities) f.places.clear();
+	for (auto &[id, f] : this->facilities) {
+		f.places.clear();
+		f.shares.clear();
+		f.parts = 0;
+	}
 	for (auto &[id, f] : this->facilities) {
 		if (f.main == INVALID_ID) continue;
 		Facility &first = this->facilities.at(f.main);
-		if (first.places.empty()) first.places.push_back(first.pos);
+		if (first.places.empty()) {
+			first.places.push_back(first.pos);
+			first.parts = static_cast<uint8_t>(1 << static_cast<uint8_t>(first.kind));
+		}
 		first.places.push_back(f.pos);
+		first.parts |= static_cast<uint8_t>(1 << static_cast<uint8_t>(f.kind));
+	}
+	for (auto &[id, f] : this->facilities) {
+		if (f.places.empty()) continue;
+		f.shares.push_back(f.OwnCatchment() / f.Catchment());
+	}
+	for (auto &[id, f] : this->facilities) {
+		if (f.main == INVALID_ID) continue;
+		Facility &first = this->facilities.at(f.main);
+		first.shares.push_back(f.OwnCatchment() / first.Catchment());
 	}
 }
 
@@ -231,6 +261,7 @@ CommandResult World::BuildTrain(FacilityID depot_id, const std::vector<VehicleKi
 {
 	auto depot = this->facilities.find(depot_id);
 	if (depot == this->facilities.end() || depot->second.kind != FacilityKind::Depot || depot->second.owner != company) return {"Choose one of your depots first."};
+	if (std::count_if(this->trains.begin(), this->trains.end(), [company](const auto &t) { return t.second.owner == company && !t.second.test; }) >= this->settings.max_trains) return {"You have the most trains that a company can have."};
 	Train t;
 	Money price = 0;
 	for (VehicleKind kind : kinds) {
@@ -328,6 +359,14 @@ uint32_t World::Random()
 	return static_cast<uint32_t>((z ^ (z >> 31)) >> 32);
 }
 
+/** More or less cargo, as the settings want. Adapted from ScaleByCargoScale() in OpenTTD's src/economy_func.h. */
+uint32_t World::ScaleCargo(uint32_t amount, uint32_t percentage)
+{
+	if (percentage == 100 || amount == 0) return amount;
+	const uint32_t scaled = amount * percentage / 100;
+	return scaled == 0 && this->RandomBelow(std::max(100 / percentage, 1u)) == 0 ? 1 : scaled;
+}
+
 /**
  * Bring cargo to stations. This is MoveGoodsToStation() of OpenTTD's src/station_cmd.cpp: the best rating decides how much
  * comes, companies share it by their best rating, and stations of one company by their own.
@@ -386,10 +425,13 @@ uint32_t World::MoveCargo(CargoType cargo, uint32_t amount, const std::vector<Fa
 /** Adapted from UpdateStationRating() in OpenTTD's src/station_cmd.cpp. */
 void World::TickRatings()
 {
+	constexpr int STATUE_RATING = 26;
 	if (this->tick % scale::CARGO_AGING_TICKS != 0) return;
 	std::vector<CargoPacket> lost;
 	for (auto &[id, f] : this->facilities) {
 		if (!f.IsStation()) continue;
+		const auto town = this->towns.find(f.town);
+		const bool statue = town != this->towns.end() && (town->second.statues >> (f.owner - 1) & 1) != 0;
 		for (StationCargo &c : f.cargo) {
 			if (!c.rated) {
 				if (c.rating < INITIAL_RATING) c.rating++;
@@ -404,7 +446,8 @@ void World::TickRatings()
 				MovePackets(c.packets, lost, c.Waiting());
 				continue;
 			}
-			c.rating = static_cast<uint8_t>(c.rating + std::clamp(DeservedRating(c) - c.rating, -2, 2));
+			const int deserved = std::min(255, DeservedRating(c) + (statue ? STATUE_RATING : 0));
+			c.rating = static_cast<uint8_t>(c.rating + std::clamp(deserved - c.rating, -2, 2));
 
 			const uint32_t waiting = c.Waiting();
 			uint32_t gone = 0;
@@ -433,13 +476,13 @@ void World::TickMonth()
 	for (const auto &[id, carrier] : this->Carriers()) {
 		Carrier &t = *carrier;
 		if (!t.running) continue;
-		const Money running = this->Inflated(std::accumulate(t.vehicles.begin(), t.vehicles.end(), Money{0}, [](Money sum, const Vehicle &v) { return sum + GetVehicleSpec(v.kind).upkeep; }));
+		const Money running = this->RunningPrice(std::accumulate(t.vehicles.begin(), t.vehicles.end(), Money{0}, [](Money sum, const Vehicle &v) { return sum + GetVehicleSpec(v.kind).upkeep; }));
 		if (this->mode == GameMode::Company) t.costs += running;
 		this->Book(t.owner, LedgerKind::RunningCosts, -running);
 	}
 	for (size_t i = 0; i < this->companies.size(); i++) {
 		const CompanyID company = static_cast<CompanyID>(i + 1);
-		this->Book(company, LedgerKind::Maintenance, -this->Inflated(upkeep[i]));
+		this->Book(company, LedgerKind::Maintenance, -this->RunningPrice(upkeep[i]));
 		if (before[i] >= 0 && this->companies[i].money < 0) this->AddNews(NewsType::InDebt, company, "");
 	}
 	this->TickFinanceMonth();
@@ -451,8 +494,16 @@ void World::Arrive(Carrier &train, FacilityID platform)
 	/* The first platform stands for the whole station. */
 	const FacilityID id = this->facilities.at(platform).main == INVALID_ID ? platform : this->facilities.at(platform).main;
 	Facility &f = this->facilities.at(id);
-	if (f.arrivals++ == 0) {
-		this->AddNews(f.kind == FacilityKind::BusStop ? NewsType::FirstBus : f.kind == FacilityKind::TruckStop ? NewsType::FirstTruck : NewsType::FirstTrain, train.owner, f.name);
+	const FacilityKind kind = this->facilities.at(platform).kind;
+	/* A station can have its first train and its first bus. */
+	bool first = f.arrivals++ == 0;
+	if (platform != id) {
+		first |= kind != f.kind;
+		for (FacilityID other : this->PlatformsOf(id)) first &= other == id || this->facilities.at(other).kind != kind || this->facilities.at(other).arrivals == 0;
+		this->facilities.at(platform).arrivals++;
+	}
+	if (first) {
+		this->AddNews(kind == FacilityKind::BusStop ? NewsType::FirstBus : kind == FacilityKind::TruckStop ? NewsType::FirstTruck : NewsType::FirstTrain, train.owner, f.name);
 		this->LinkNews(train, id);
 	}
 	train.at_station = id;
@@ -479,7 +530,7 @@ void World::PayDelivery(Carrier &train)
 		const double metres = Distance(p.origin_pos, to);
 		auto bill = std::find_if(bills.begin(), bills.end(), [&p](const Delivery &d) { return d.origin == p.origin && d.cargo == p.cargo; });
 		if (bill == bills.end()) bill = bills.insert(bills.end(), Delivery{this->tick, p.origin, train.at_station, p.cargo, 0, static_cast<uint32_t>(std::lround(metres))});
-		const Money income = this->WithSubsidy(DeliveryIncome(p.cargo, p.amount, metres, p.periods), p.cargo, p.source, station->second, train.owner);
+		const Money income = this->WithSubsidy(DeliveryIncome(p.cargo, p.amount, metres, p.periods * this->settings.cargo_aging / 100), p.cargo, p.source, station->second, train.owner);
 		bill->amount += p.amount;
 		bill->periods = std::max(bill->periods, p.periods);
 		bill->income += income;
@@ -506,9 +557,8 @@ void World::PayDelivery(Carrier &train)
 void World::TransferCargo(Carrier &train, Facility &station, CargoPacket part)
 {
 	/* The company is paid at the end. This only shows which train did what part of the work. */
-	constexpr int SHARE = 75; // Per cent.
-	const Money worth = DeliveryIncome(part.cargo, part.amount, Distance(part.origin_pos, station.pos), part.periods);
-	const Money earned = (worth - part.earned) * SHARE / 100;
+	const Money worth = DeliveryIncome(part.cargo, part.amount, Distance(part.origin_pos, station.pos), part.periods * this->settings.cargo_aging / 100);
+	const Money earned = (worth - part.earned) * this->settings.feeder_share / 100;
 	part.earned += earned;
 	train.income += earned;
 	AddPacket(station.Cargo(part.cargo).packets, part);
@@ -521,6 +571,7 @@ void World::TransferCargo(Carrier &train, Facility &station, CargoPacket part)
 uint32_t World::ReservedCargo(const Carrier &train, CargoType cargo) const
 {
 	uint32_t reserved = 0;
+	if (!this->settings.improved_loading) return reserved;
 	auto count = [&](const auto &carriers) {
 		bool passed = false; // Those with a lower number go first when they came at the same time.
 		for (const auto &[id, t] : carriers) {
@@ -535,7 +586,7 @@ uint32_t World::ReservedCargo(const Carrier &train, CargoType cargo) const
 		}
 	};
 	const Facility &station = this->facilities.at(train.at_station);
-	if (station.IsOnRoad()) count(this->road_vehicles);
+	if (station.IsOnRoad() || !station.places.empty()) count(this->road_vehicles);
 	if (!station.places.empty()) count(this->trains);
 	return reserved;
 }
@@ -549,7 +600,7 @@ void World::PassStation(TrainID id, Train &train, bool stopped)
 	const uint32_t next = (train.current_order + 1) % static_cast<uint32_t>(train.orders.size());
 	if (!stopped) {
 		const Order &order = train.orders[next];
-		if (order.kind == OrderKind::Conditional || order.station == INVALID_ID || !this->CanGoOn(id, train, this->PlatformsOf(order.station))) return;
+		if (order.kind == OrderKind::Conditional || order.station == INVALID_ID || !this->CanGoOn(id, train, this->PlatformsFor(order.station, train))) return;
 	}
 	this->UpdateTimetable(train, true);
 	train.current_order = next;
@@ -754,7 +805,8 @@ void World::TickTrain(TrainID id, Train &train)
 			add_depots();
 			if (goals.empty()) skip_order();
 		} else {
-			goals = this->PlatformsOf(order.station);
+			goals = this->PlatformsFor(order.station, train);
+			if (goals.empty()) skip_order(); // All its platforms are gone, but not its stops.
 			via = order.via && order.kind == OrderKind::Station;
 		}
 	}

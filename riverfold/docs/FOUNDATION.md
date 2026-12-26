@@ -177,7 +177,11 @@ A road can be one-way (`Road::one_way`, set with `SetRoadDirection`). Vehicles o
 
 `town_commands.cpp` has the names of towns, single houses, growing and removing whole towns in Creative mode, one-way roads and planting trees. What towns and companies may do follows `GameSettings`: the growth speed, the mood of councils, streets and level crossings by towns, founding towns, placing houses, and what companies can ask of a council. The defaults are those of OpenTTD.
 
-Planted trees are in `World::planted`. Their numbers follow those of the trees of the land in the same block, so `ForTreesIn()` and `GroundView::TreesIn()` give both. They are fully grown after six months.
+Planted trees are in `World::planted`. Their numbers follow those of the trees of the land in the same block, so `ForTreesIn()` and `GroundView::TreesIn()` give both. They are fully grown after six months. Each month, planted trees may die or get young ones beside them, and felled trees of the land come back where others stand close by. The woods of the land itself do not change, because in OpenTTD as many trees come as go there.
+
+A town with road works closes streets for a while (`World::RoadWorks()`). OpenTTD does this for each tile. Here it is a whole street between two junctions, and only while nobody is on it, so vehicles find another way before they get there.
+
+A stop can be a platform of a station (`Facility::main`), also of a railway station. `Has()` tells which parts a station has, `Handles()` what cargo it takes, `Fits()` who can use one stop, and `PlatformsFor()` gives the platforms for a vehicle.
 
 ## Disasters, land and signs
 

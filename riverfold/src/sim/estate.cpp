@@ -77,7 +77,7 @@ CommandResult World::Run(const BuyLand &command, CompanyID company)
 	if (free.empty()) return {"Choose a smaller piece of land on the map."};
 	std::erase_if(free, [this](PlotKey p) { return !this->IsPlotFree(p); });
 	if (free.empty()) return {"There is no free land here."};
-	const Money cost = this->mode == GameMode::Creative ? 0 : this->Inflated(rules::PLOT_PRICE) * static_cast<Money>(free.size());
+	const Money cost = this->mode == GameMode::Creative ? 0 : this->ConstructionPrice(rules::PLOT_PRICE) * static_cast<Money>(free.size());
 	if (!this->CanPay(company, cost)) return {"There is not enough money for this."};
 	this->Book(company, LedgerKind::Construction, -cost);
 	for (PlotKey p : free) this->plots.emplace(p, company);
