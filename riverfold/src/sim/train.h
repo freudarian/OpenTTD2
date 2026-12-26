@@ -116,6 +116,7 @@ struct Train : Carrier {
 	FacilityID depot = INVALID_ID;    ///< Depot in which it stands, out of the way of others.
 	bool may_turn = false;    ///< It stands where trains can turn around.
 	bool lost = false;        ///< It found no way at the last attempt.
+	bool pass_red = false;    ///< It may pass the next red signal, because a player says so.
 	uint32_t retry = 0;       ///< Steps until it looks for a free way again.
 	uint32_t waiting = 0;     ///< Steps spent waiting for other trains.
 	uint32_t wait_ticks = 0;

@@ -68,7 +68,7 @@ std::string NewsText(const World &world, const NewsItem &item)
 		case NewsType::RoadVehicleHit: return "A train hits " + item.place + " of " + company + " on a level crossing. " + (item.value == 1 ? "The driver does not survive." : std::to_string(item.value) + " people do not survive.");
 		case NewsType::InDebt: return company + " has run out of money.";
 		case NewsType::IndustryOpens:
-			if (item.industry == IndustryKind::Forest || item.industry == IndustryKind::FruitPlantation || item.industry == IndustryKind::RubberPlantation) return "Young trees go into the ground at " + item.place + ".";
+			if (IsPlantation(item.industry)) return "Young trees go into the ground at " + item.place + ".";
 			return (company.empty() ? "Builders are at work on a new " : company + " founds a new ") + AnIndustry(item.industry) + ": " + item.place + ".";
 		case NewsType::IndustryCloses:
 			if (item.industry == IndustryKind::LumberMill) return Capital(item.place) + " has no trees left around it, and will close within a month.";
@@ -77,12 +77,12 @@ std::string NewsText(const World &world, const NewsItem &item)
 		case NewsType::ProductionUp: return Capital(item.place) + " makes " + std::to_string(item.value) + "% more " + cargo + ".";
 		case NewsType::ProductionDown: return Capital(item.place) + " makes " + std::to_string(item.value) + "% less " + cargo + ".";
 		case NewsType::ProductionDoubles:
-			if (item.industry == IndustryKind::CoalMine || item.industry == IndustryKind::IronOreMine || item.industry == IndustryKind::GoldMine || item.industry == IndustryKind::CopperMine || item.industry == IndustryKind::DiamondMine) return "Miners strike a rich new seam at " + item.place + ". Production doubles!";
+			if (item.industry == IndustryKind::CoalMine || item.industry == IndustryKind::IronOreMine || item.industry == IndustryKind::GoldMine || item.industry == IndustryKind::CopperMine || item.industry == IndustryKind::DiamondMine || item.industry == IndustryKind::SugarMine) return "Miners strike a rich new seam at " + item.place + ". Production doubles!";
 			if (item.industry == IndustryKind::OilRig || item.industry == IndustryKind::OilWells) return "More oil is found at " + item.place + ". Production doubles!";
 			if (HasFields(item.industry)) return "New ways of farming double the harvest at " + item.place + "!";
 			return Capital(item.place) + " doubles its production!";
 		case NewsType::ProductionHalves:
-			if (HasFields(item.industry) || item.industry == IndustryKind::Forest || item.industry == IndustryKind::FruitPlantation || item.industry == IndustryKind::RubberPlantation) return "Pests spoil half of the harvest at " + item.place + ".";
+			if (HasFields(item.industry) || IsPlantation(item.industry)) return "Pests spoil half of the harvest at " + item.place + ".";
 			return Capital(item.place) + " halves its production.";
 		case NewsType::RecessionStarts: return "A recession begins. Industries and towns bring only half as much cargo.";
 		case NewsType::RecessionEnds: return "The recession is over, and business picks up again!";

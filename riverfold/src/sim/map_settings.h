@@ -17,7 +17,7 @@
 namespace rf {
 
 /** Kind of land. OpenTTD: landscape. */
-enum class Climate : uint8_t { Temperate, Arctic, Tropic, End };
+enum class Climate : uint8_t { Temperate, Arctic, Tropic, Toyland, End };
 constexpr size_t CLIMATES = static_cast<size_t>(Climate::End);
 /** Height of the highest hills. OpenTTD: terrain type. */
 enum class TerrainType : uint8_t { VeryFlat, Flat, Hilly, Mountainous, Alpine, Custom, End };
@@ -69,10 +69,15 @@ struct MapSettings {
 	std::vector<uint16_t> picture;
 	static constexpr int PICTURE_POINTS = 32;
 
+	/** Number of the rules that the map follows, as in MapPlan::VERSION. A saved game holds it before the other settings. */
+	static constexpr uint32_t NEWEST_RULES = 1005;
+	uint32_t rules = NEWEST_RULES;
+
 	/** What the settings that an older map does not have stood for. */
 	static MapSettings ForOlderMap(uint32_t version)
 	{
 		MapSettings s;
+		s.rules = version;
 		if (version < 1005) s.wetlands = false;
 		return s;
 	}

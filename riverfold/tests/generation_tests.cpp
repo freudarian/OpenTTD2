@@ -96,7 +96,7 @@ static void CheckPlaces(const Land &land, const MapSettings &settings)
 	CHECK(bad == 0);
 	for (const IndustrySite &i : land.Industries()) {
 		if (GetIndustryPlacement(i.kind).map_chance[static_cast<size_t>(settings.climate)] == 0) bad++;
-		if (settings.climate == Climate::Tropic) bad += !land.Plan()->Suits(i.kind, i.pos, land.HeightAt(i.pos));
+		if (settings.climate >= Climate::Tropic) bad += !land.Plan()->Suits(i.kind, i.pos, land.HeightAt(i.pos));
 		if (settings.climate != Climate::Arctic) continue;
 		if (i.kind == IndustryKind::Forest && land.HeightAt(i.pos) < land.SnowLine() - 3) bad++;
 		if (i.kind == IndustryKind::Farm && land.HeightAt(i.pos) > land.SnowLine() + 1) bad++;
@@ -196,6 +196,12 @@ TEST(generation, EverySettingWorks)
 		s.climate = Climate::Tropic;
 		s.terrain = static_cast<TerrainType>(terrain);
 		s.desert_percent = static_cast<uint8_t>(terrain * 20);
+		all.push_back(s);
+	}
+	for (int terrain = 0; terrain < 6; terrain++) {
+		s = {};
+		s.climate = Climate::Toyland;
+		s.terrain = static_cast<TerrainType>(terrain);
 		all.push_back(s);
 	}
 	uint32_t seed = 100;
@@ -358,6 +364,16 @@ TEST(generation, SubTropicalClimate)
 	CHECK(loaded->Hash() == w.Hash());
 }
 
+/** Play for two months, with new industries and all, and save. */
+static void CheckPlayAndSave(World &w)
+{
+	for (uint32_t i = 0; i < 2 * scale::MONTH; i++) w.Tick();
+	std::string error;
+	const auto loaded = UnpackWorld(PackWorld(w), error);
+	REQUIRE(loaded != nullptr);
+	CHECK(loaded->Hash() == w.Hash());
+}
+
 static std::vector<uint8_t> ReadTestFile(const char *name)
 {
 	std::ifstream file(std::string(TEST_DATA) + name, std::ios::binary);
@@ -438,6 +454,10 @@ TEST(generation, OlderMapsStillOpen)
 		const auto world = UnpackWorld(data, error);
 		REQUIRE(world != nullptr);
 		CHECK(world->GetLand().Checksum() == map.checksum);
+		/* Also after it is saved again. */
+		const auto again = UnpackWorld(PackWorld(*world), error);
+		REQUIRE(again != nullptr);
+		CHECK(again->GetLand().Checksum() == map.checksum && again->Hash() == world->Hash());
 		CHECK(world->Towns().size() == map.towns && world->Industries().size() == map.industries && world->Houses().size() == map.houses);
 	}
 }
@@ -460,8 +480,12 @@ TEST(generation, SameSeedSameMap)
 	CHECK(arctic == 0x862744FA41D05CD7ull);
 	settings.climate = Climate::Tropic;
 	const uint64_t tropic = Fingerprint(Land(42, {4, 8}, settings));
+	settings.climate = Climate::Toyland;
+	const uint64_t toyland = Fingerprint(Land(42, {4, 8}, settings));
+	std::printf("    toyland fingerprint 0x%016llX\n", static_cast<unsigned long long>(toyland));
+	CHECK(toyland == 0x161FA1C935558A37ull);
 	std::printf("    sub-tropical fingerprint 0x%016llX\n", static_cast<unsigned long long>(tropic));
-	CHECK(tropic == 0xEFA33BCBCE2BBF03ull);
+	CHECK(tropic == 0xD053163CA823B26Cull);
 
 	const auto start = std::chrono::steady_clock::now();
 	const auto first = a.MakeBlock(3, 4);
@@ -530,6 +554,44 @@ TEST(generation, WaterFlowsDownAndStaysIn)
 		CHECK(walls * 20000 <= wet && highest_wall < 1.5);
 		CHECK(cliffs * 200000 <= all);
 	}
+}
+
+TEST(generation, Toyland)
+{
+	MapSettings settings;
+	settings.climate = Climate::Toyland;
+	World w(9, GameMode::Creative, {8, 8}, settings);
+	const Land &land = w.GetLand();
+	CheckPlaces(land, settings);
+	w.FoundTowns(PlaceTowns(w));
+	std::map<IndustryKind, int> kinds;
+	for (const Industry &i : w.Industries()) kinds[i.kind]++;
+	for (const auto &[kind, count] : kinds) std::printf("    %d %s\n", count, GetIndustrySpec(kind).name);
+	CHECK(kinds.size() == 11);
+	size_t wrong = 0, away = 0;
+	double sweets = 0, drinks = 0;
+	for (const auto &[id, h] : w.Houses()) wrong += (GetHouseSpec(h.type).places & TOYLAND) == 0;
+	CHECK(wrong == 0 && w.Houses().size() > 500);
+	for (const auto &[id, t] : w.Towns()) {
+		sweets += AcceptanceAround(w, t.centre, 150, CargoType::Candy);
+		drinks += AcceptanceAround(w, t.centre, 150, CargoType::FizzyDrinks);
+		CHECK(AcceptanceAround(w, t.centre, 150, CargoType::Goods) == 0 && AcceptanceAround(w, t.centre, 150, CargoType::Food) == 0);
+	}
+	CHECK(sweets > 100 && drinks > 20);
+	for (const Industry &i : w.Industries()) {
+		if (i.kind != IndustryKind::ToyShop) continue;
+		away += w.HousesNear(i.pos - Vec2{250, 250}, i.pos + Vec2{250, 250}).empty();
+	}
+	CHECK(away == 0);
+	for (const Building &b : land.Buildings()) CHECK(b.kind != BuildingKind::Lighthouse && b.kind != BuildingKind::Transmitter);
+	for (int i = 0; i < 64 * 64; i++) {
+		for (const Tree &t : land.TreesIn(i % 64, i / 64)) wrong += t.kind < 10 || t.kind >= LAND_TREE_KINDS;
+	}
+	CHECK(wrong == 0);
+
+	CheckPlayAndSave(w);
+	settings.rules = 1004; // Older maps have no toyland.
+	CHECK(!settings.IsValid());
 }
 
 TEST(generation, WetlandsAndRiverSettings)

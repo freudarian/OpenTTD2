@@ -89,7 +89,7 @@ bool IsIn(const Field &f, Vec2 p);
 class MapPlan {
 public:
 	/** Goes up when the same settings give a different map. Numbers below 1000 belong to the River Bend. */
-	static constexpr uint32_t VERSION = 1005;
+	static constexpr uint32_t VERSION = MapSettings::NEWEST_RULES;
 	/** Since this version, maps with the older settings are still the same. */
 	static constexpr uint32_t OLDEST_VERSION = 1001;
 	static constexpr double CELL = 32;          ///< Metres between two points of the plan.

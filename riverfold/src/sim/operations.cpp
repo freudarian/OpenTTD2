@@ -278,6 +278,7 @@ CommandResult World::BuildTrain(FacilityID depot_id, const std::vector<VehicleKi
 	t.running = false;
 	t.value = price;
 	t.built = t.life.serviced = this->tick;
+	t.life.service_days = this->Owner(company).train_service_days;
 	this->Book(company, LedgerKind::Vehicles, -price);
 	const TrainID id = this->next_id++;
 	this->trains.emplace(id, std::move(t));
@@ -331,6 +332,7 @@ CommandResult World::Run(const TurnTrain &command, CompanyID company)
 	t->limit = t->Leading();
 	t->arriving = INVALID_ID;
 	t->retry = t->waiting = 0;
+	t->pass_red = false;
 	return {};
 }
 

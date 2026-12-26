@@ -215,11 +215,11 @@ TEST(traffic, BusesInATown)
 	const TownID town = w.FoundTown(PlaceTowns(w).at(0));
 	REQUIRE(town != INVALID_ID);
 	const uint32_t people = w.Towns().at(town).population;
-	/* The first stop that fits, the one furthest away from it, and a depot. */
+	/* The two stops that are furthest apart but still count for the growth of the town, and a depot. */
 	std::vector<FacilityDraft> stops;
 	for (const auto &[id, road] : w.Roads().Roads()) {
 		const FacilityDraft draft{FacilityKind::BusStop, INVALID_ID, road.Length() / 2, 1, id};
-		if (PlanFacility(w, draft, 1).error.empty()) stops.push_back(draft);
+		if (Distance(road.At(draft.middle).pos.Flat(), w.Towns().at(town).centre) < w.Towns().at(town).Radius() - 10 && PlanFacility(w, draft, 1).error.empty()) stops.push_back(draft);
 	}
 	std::printf("    %zu of %zu streets have room for a stop\n", stops.size(), w.Roads().Roads().size());
 	REQUIRE(stops.size() >= 2);

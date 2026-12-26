@@ -269,15 +269,19 @@ PadPlan PlanPad(const World &world, Vec2 pos, double heading, Vec2 half_size, do
 	PadPlan plan;
 	const Terrain &terrain = world.Ground();
 	const Vec2 along = FromHeading(heading), across = LeftOf(along);
-	ForSamplesNear(terrain, pos, Length(half_size) + 9, [&](uint32_t index, Vec2 p) {
+	ForSamplesNear(terrain, pos, Length(half_size) + 12, [&](uint32_t index, Vec2 p) {
 		const Vec2 rel = p - pos;
 		const double dx = std::max(0.0, std::abs(Dot(rel, along)) - half_size.x), dz = std::max(0.0, std::abs(Dot(rel, across)) - half_size.z);
-		const double out = std::max(0.0, Length(Vec2{dx, dz}) - 1);
+		const double out = std::max(0.0, Length(Vec2{dx, dz}) - 3);
 		if (out > 8) return;
 		const int32_t before = terrain.RawHeight(index);
 		const double now = before / 1000.0;
 		const int32_t after = ToMillimetres(std::clamp(now, height - out / rules::FILL_SLOPE, height + out / rules::CUT_SLOPE));
-		if (after == before || world.IsLocked(index) || world.IsRiver(index)) return;
+		if (after == before) return;
+		if (world.IsLocked(index) || world.IsRiver(index)) {
+			if (out == 0) plan.gap = std::max(plan.gap, height - now);
+			return;
+		}
 		if (out == 0) plan.worst = std::max(plan.worst, std::abs(after - before) / 1000.0);
 		plan.terrain.push_back({index, before, after});
 	});

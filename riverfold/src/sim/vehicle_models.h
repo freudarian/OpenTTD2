@@ -57,13 +57,15 @@ constexpr uint8_t ClimateBit(Climate climate) { return static_cast<uint8_t>(1 <<
 /** Climates in which there is something of a cargo to carry, as bits. */
 constexpr uint8_t ClimatesWith(CargoType cargo)
 {
-	constexpr uint8_t TEMPERATE = ClimateBit(Climate::Temperate), ARCTIC = ClimateBit(Climate::Arctic), TROPIC = ClimateBit(Climate::Tropic);
+	constexpr uint8_t TEMPERATE = ClimateBit(Climate::Temperate), ARCTIC = ClimateBit(Climate::Arctic), TROPIC = ClimateBit(Climate::Tropic), TOYLAND = ClimateBit(Climate::Toyland);
 	switch (cargo) {
 		case CargoType::Coal: case CargoType::Livestock: case CargoType::Grain: return TEMPERATE | ARCTIC;
 		case CargoType::IronOre: case CargoType::Steel: case CargoType::Valuables: return TEMPERATE;
 		case CargoType::Paper: case CargoType::Gold: return ARCTIC;
 		case CargoType::Food: return ARCTIC | TROPIC;
 		case CargoType::Maize: case CargoType::Fruit: case CargoType::Rubber: case CargoType::CopperOre: case CargoType::Diamonds: case CargoType::Water: return TROPIC;
+		case CargoType::Passengers: case CargoType::Mail: return TEMPERATE | ARCTIC | TROPIC | TOYLAND;
+		case CargoType::Sugar: case CargoType::Toys: case CargoType::Batteries: case CargoType::Candy: case CargoType::Toffee: case CargoType::Cola: case CargoType::Candyfloss: case CargoType::Bubbles: case CargoType::Plastic: case CargoType::FizzyDrinks: return TOYLAND;
 		default: return TEMPERATE | ARCTIC | TROPIC;
 	}
 }
@@ -158,10 +160,14 @@ struct VehicleLife {
 	uint8_t strain = 0;       ///< The chance of a breakdown grows with it.
 };
 
+/** 0 means never. */
+constexpr bool IsServiceTime(uint32_t days) { return days == 0 || (days >= 5 && days <= 800); }
+
 /** What happens to a whole train. */
 struct TrainLife {
 	uint64_t serviced = 0;       ///< Step of the last service.
 	uint32_t service_days = 150; ///< Between two services, or 0: never by itself.
+	bool own_service_days = false; ///< It does not follow the choice of the company.
 	uint32_t breaks_in = 0;      ///< Steps to the breakdown that is coming, or 0.
 	uint32_t broken_for = 0;     ///< Steps of standing still that are left, or 0.
 	uint32_t breakdowns = 0;     ///< Since the last service.
