@@ -61,6 +61,8 @@ void MakeWorksYard(Shape &s, int index);  ///< Things in yards, animals and crop
 
 void MakeWorksMore(Shape &s, int index);  ///< Tanks, pumps, cranes, wood and stone.
 
+void MakeWorksHeavy(Shape &s, int index); ///< Factories, steelworks, refineries and harbours.
+
 void MakeTrain(Shape &s, int index);
 void MakeSpan(Shape &s, int index); ///< Larger bridges, tunnels and overhead wires.
 void MakeLine(Shape &s, int index); ///< Signals, crossings and bridges.

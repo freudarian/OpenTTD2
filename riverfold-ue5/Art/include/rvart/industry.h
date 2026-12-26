@@ -24,7 +24,11 @@ enum class Style : uint8_t {
 	Quarry,  ///< Pale stone colours. Its yard is a pit with walls of rock.
 	Forest,  ///< Sheds of dark boards, and logs.
 	Sawmill, ///< Painted boards, logs and planks.
-	Oil,     ///< Light boards and green steel.
+	Oil,     ///< Light boards and green steel. For oil fields and refineries.
+	Steel,   ///< Dark bricks and dark steel, with a furnace.
+	Factory, ///< Red bricks, roofs like the teeth of a saw.
+	Food,    ///< Cream bricks, and a giant can in the yard.
+	Fishing, ///< Boards in the colours of a harbour. Its yard has boats and nets.
 	End
 };
 
@@ -77,7 +81,7 @@ Frame MovedAt(const Mover &mover, double run);
 
 /** Place for something that the engine makes. */
 struct Mark {
-	enum class Kind : uint8_t { Smoke, Steam, Dust, Lamp } kind = Kind::Smoke;
+	enum class Kind : uint8_t { Smoke, Steam, Dust, Lamp, Flame } kind = Kind::Smoke;
 	V3 at;
 	double size = 1; ///< Radius of the opening, or how far a lamp reaches.
 };
@@ -102,8 +106,8 @@ std::vector<Placement> BuildField(const FieldArt &field);
 /** Hedges and trees around a field. They stay when the crop changes. */
 std::vector<Placement> BuildHedges(const FieldArt &field);
 
-constexpr int WORKS_SAMPLES = 9;
-/** Industries to look at and to measure: 0 coal mine, 1 power station, 2 farm with fields, 3 mill, 4 iron ore mine, 5 quarry, 6 forest, 7 sawmill and 8 oil field. `run` is the time that it has worked, or less than 0 when it is asleep. */
+constexpr int WORKS_SAMPLES = 14;
+/** Industries to look at and to measure: 0 coal mine, 1 power station, 2 farm with fields, 3 mill, 4 iron ore mine, 5 quarry, 6 forest, 7 sawmill, 8 oil field, 9 steelworks, 10 factory, 11 food works, 12 fishing ground and 13 refinery. `run` is the time that it has worked, or less than 0 when it is asleep. */
 std::vector<Placement> SampleWorks(int which, double run);
 
 } // namespace rv::art

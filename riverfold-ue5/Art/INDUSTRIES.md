@@ -1,6 +1,6 @@
 # Industries
 
-`include/rvart/industry.h` puts industries together from pieces. `IsDone(trade)` tells which kinds are finished: coal, iron and copper mine, power station, farm with fields, mill, quarry, forest, sawmill, lumber works and oil field. The others already work, with the nearest style, but miss some parts.
+`include/rvart/industry.h` puts industries together from pieces. `IsDone(trade)` tells which kinds are finished: coal, iron and copper mine, power station, farm with fields, mill, quarry, forest, sawmill, lumber works, oil field, steelworks, copper smelter, factory, workshop, food works, fishing ground and refinery. The others already work, with the nearest style, but miss some parts.
 
 Halls, barns, sheds and offices are built from bays of 4 m, so one kit fits every size in `SpecOf(Works)`. Bays, roofs and rings of chimneys are stretched a little to fit exactly.
 
@@ -13,7 +13,7 @@ Halls, barns, sheds and offices are built from bays of 4 m, so one kit fits ever
 | --- | --- |
 | `still` | Instances, as for houses. **`Placement::stretch` is new**: the scale of an instance is `scale * stretch`, along its own axes. |
 | `moving` | Instances that move. Keep a number `run` for each industry and add `seconds * LifeOf / 100` to it in each frame. The place is `MovedAt(mover, run)`. |
-| `marks` | Places for smoke, steam, dust and lamps, with their size. |
+| `marks` | Places for smoke, steam, dust, lamps and flames, with their size. `Flame` is new: the burning gas of a refinery, and the glow where iron runs out of a furnace. |
 
 - **Asleep** (`LifeOf` is 0): `run` stops, so everything stands still. Leave out movers with `least` above 0 (cows, hens, the sack on its rope) and all smoke, steam and dust.
 - **Awake**: show a mover when `LifeOf >= least`. Cows come out one after the other as the farm gets busier. Let the amount of smoke follow `LifeOf`.
@@ -29,6 +29,8 @@ Halls, barns, sheds and offices are built from bays of 4 m, so one kit fits ever
 | Heads and tails of cows, hens | Sway around y |
 | Tops of cranes | Swing around z |
 | Beam of an oil pump, and its wheels | Sway around y, and turn around x, in step |
+| Wagons that carry ore up the furnace | Along y and back |
+| Giant can of a food works | Turns around z |
 | Logs that roll into the sawmill | Slide along y |
 
 ## Fields
@@ -40,10 +42,10 @@ A farm has 18 fields of up to 350 patches. Make only those near the camera, and 
 ## Things to know
 
 - The floor of each part must be flat, as `PadsOf` makes it. Walls go 1.8 m into the ground.
-- Windmills, towers, ponds and piers come with the other kinds, and give nothing yet.
+- Windmills, towers other than furnaces and columns, ponds and piers come with the other kinds, and give nothing yet.
 - `Worn_Ground` lies on the grass under yards, heaps, cranes and pumps, up to 9 cm high, with a ragged edge. It needs no change to the land.
 - The yard of a quarry is a pit: walls of rock stand up to 5.7 m high along three sides, and grass slopes down behind them, up to 3 m outside the part.
-- `rvart_export works.bin -30` to `-38` writes an industry, busy, and `-60` to `-68` the same asleep. The order is that of `SampleWorks`.
+- `rvart_export works.bin -30` to `-38` writes an industry, busy, and `-60` to `-73` the same asleep. The order is that of `SampleWorks`.
 
 ## Not tried yet
 
