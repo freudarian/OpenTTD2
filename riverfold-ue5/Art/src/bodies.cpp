@@ -24,7 +24,8 @@ public:
 		this->pitch = gable ? v.pitch : 0;
 		for (const Slot &slot : plan.slots) {
 			const V3 size = OpeningSize(slot.kind);
-			if (slot.volume != volume || slot.side != side || size.z == 0) continue;
+			/* A passage for coaches also goes through the walls behind it. */
+			if ((slot.volume != volume && slot.kind != Slot::Kind::CoachGate) || slot.side != side || size.z == 0) continue;
 			const double s = Dot(slot.at - this->frame.o, this->frame.y);
 			this->holes.push_back({s - size.y / 2, s + size.y / 2, slot.at.z, slot.at.z + size.z});
 		}
@@ -108,6 +109,53 @@ void Bricks(Shape &s, const Side &w, double low, double high, const Paint &paint
 			}
 		}
 	}
+}
+
+/** Rows of stones from the field, in many sizes and shades. */
+void Stones(Shape &s, const Side &w, double low, double high, Random &r)
+{
+	const Placed placed(s, w.frame);
+	const double top = std::min(high, w.Top());
+	for (double z = low; z + .1 < top;) {
+		const double tall = std::min(r.In(.20, .36), top - z);
+		for (const Span &span : w.Free(z, z + tall)) {
+			for (double at = span.from; at < span.to - .01;) {
+				double end = at + r.In(.28, .72);
+				if (span.to - end < .2) end = span.to;
+				const double out = r.In(.018, .05), e = .022, g = .008;
+				const Paint p = Vary(r.Chance(.15) ? colour::Limestone.Times(.92) : r.Chance(.12) ? colour::Rubble.Times(.75) : colour::Rubble.Times(1.12), r, .13);
+				if (end - at > .1) {
+					const double a = at + g, b = end - g, c = z + g, d = z + tall - g;
+					const V3 q[] = {{out, a + e, c + e}, {out, b - e, c + e}, {out, b - e, d - e}, {out, a + e, d - e}}, f[] = {{0, a, c}, {0, b, c}, {0, b, d}, {0, a, d}}, n[] = {{1, 0, 0}, {.6, 0, -.8}, {.6, .8, 0}, {.6, 0, .8}, {.6, -.8, 0}};
+					s.Quad({q[0], q[1], q[2], q[3]}, {n[0], n[0], n[0], n[0]}, p);
+					for (int k = 0; k < 4; k++) s.Quad({f[k], f[(k + 1) % 4], q[(k + 1) % 4], q[k]}, {n[k + 1], n[k + 1], n[0], n[0]}, p);
+				}
+				at = end;
+			}
+		}
+		z += tall;
+	}
+}
+
+/** A gable that rises a bit above the roof, with stones on top and a ball. Houses of a row stand with these against each other. */
+void Coping(Shape &s, const Side &w, bool row, const Paint &wall, Random &r)
+{
+	const Placed placed(s, w.frame);
+	const double out = row ? 0 : .07;
+	const V3 peak{-.17, 0, w.Top()};
+	for (double k : {-1.0, 1.0}) {
+		const V3 foot{-.17, k * w.half, w.v.z1}, d = Norm(peak - foot), up = Cross({1, 0, 0}, d), rise = up.z > 0 ? up : -up;
+		const double length = Len(peak - foot);
+		s.Beam(foot - d * .1 + rise * .06, peak + rise * .06, {1, 0, 0}, .338, .62, wall, .01);
+		const int count = std::max(2, static_cast<int>(length / .8));
+		const V3 shift{(out - .04) / 2 + (row ? .02 : 0), 0, 0};
+		for (int i = 0; i < count; i++) s.Beam(foot + rise * .42 + shift + d * (length * (i + .01) / count - .1), foot + rise * .42 + shift + d * (length * (i + .985) / count), {1, 0, 0}, .38 + out, .12, Vary(colour::Limestone, r, .06), .022);
+		/* A stone at the foot of the slope. */
+		s.Box({-.36, k * w.half - (k > 0 ? .30 : .12), w.v.z1 - .30}, {row ? -.002 : .06, k * w.half + (k > 0 ? .12 : .30), w.v.z1 + .32}, Vary(colour::Limestone, r, .05), .03);
+	}
+	s.Box({-.38, -.22, peak.z + .20}, {row ? -.001 : .085, .22, peak.z + .78}, colour::Limestone, .03);
+	if (row) return;
+	s.Lathe({-.16, 0, peak.z + .77}, {{.12, 0}, {.08, .06}, {.15, .19}, {.15, .25}, {.07, .36}, {0, .39}}, 14, colour::Limestone);
 }
 
 void Boards(Shape &s, const Side &w, double low, double high, Random &r)
@@ -286,7 +334,7 @@ void Dentils(Shape &s, const Side &w, const Paint &paint)
 
 double FloorLine(Body body)
 {
-	constexpr double LINES[] = {2.95, 0, 3.45, 3.35, 3.05, 3.55};
+	constexpr double LINES[] = {2.95, 0, 3.45, 3.35, 3.05, 3.55, 2.95, 3.2, 3.35, .95, 10.6, 3.45};
 	return LINES[static_cast<int>(body)];
 }
 
@@ -301,6 +349,8 @@ void MakeWalls(Shape &s, Body body, Finish finish)
 	for (int i = 0; i < static_cast<int>(plan.volumes.size()); i++) for (int side = 0; side < 4; side++) {
 		const Side w(plan, i, side);
 		const double z0 = w.v.z0, z1 = w.v.z1, full = w.Top();
+		const bool tower = z0 > 6; // It stands on the roof.
+		if (w.v.coped && w.pitch > 0) Coping(s, w, body == Body::Row, finish == Finish::Brick ? colour::RedBrick : finish == Finish::Stone ? colour::Rubble : finish == Finish::Boards && z0 < line && z1 < line + 1 ? colour::PaleBrick : colour::Cream, r);
 		switch (finish) {
 			case Finish::Brick:
 				Skin(s, w, colour::Mortar, inside);
@@ -324,16 +374,23 @@ void MakeWalls(Shape &s, Body body, Finish finish)
 				if (full > line + .1) Boards(s, w, std::max(z0, line), full, r);
 				if (w.v.stepped && side % 2 == 0) Steps(s, w, colour::PaleBrick, r);
 				break;
+			case Finish::Stone:
+				Skin(s, w, colour::Mortar, inside);
+				Stones(s, w, z0, full, r);
+				Quoins(s, w, z0 + (z0 < 1 ? .45 : .05), z1 - .15, r);
+				if (line > z0 && line < z1 - .5) Band(s, w, line, colour::Limestone);
+				Dentils(s, w, colour::Limestone);
+				break;
 			default:
 				Skin(s, w, colour::Cream, inside);
 				Quoins(s, w, z0 + (z0 < 1 ? .45 : .05), z1 - .15, r);
 				if (line > z0 && line < z1 - .5) Band(s, w, line, colour::Limestone);
-				Patches(s, w, z0 + .6, z1, r);
+				if (!tower) Patches(s, w, z0 + .6, std::min(z1, 9.0), r);
 				Dentils(s, w, colour::Limestone);
 				if (w.v.stepped && side % 2 == 0) Steps(s, w, colour::Cream, r);
 				break;
 		}
-		if (z0 < 1) continue;
+		if (z0 < 1 || tower) continue;
 		/* An upper floor that sticks out rests on the ends of its beams. */
 		if (side != 0) continue;
 		const Placed placed(s, w.frame);
@@ -431,27 +488,29 @@ void MakeRoof(Shape &s, Body body, Cover cover)
 {
 	const Plan &plan = PlanOf(body);
 	Random r(2000 + static_cast<int>(body) * 10 + static_cast<int>(cover));
-	constexpr double EAVES = .48, VERGE = .36;
+	constexpr double VERGE = .36;
 	for (const Volume &v : plan.volumes) {
+		const double eaves = v.eaves;
 		if (v.roof == Volume::Roof::None) continue;
-		const double drop = EAVES * v.pitch, low = v.z1 - drop, high = v.z1 + v.Rise();
+		const double drop = eaves * v.pitch, low = v.z1 - drop, high = v.z1 + v.Rise();
 		auto edge = [&](V3 a, V3 b, V3 out) { // Rafters, gutter and pipe along a lower edge.
 			const V3 d = Norm(b - a);
 			const double length = Len(b - a);
 			for (double t = .25; t < length - .1; t += .62) {
 				const V3 p = a + d * t + V3{0, 0, .0};
-				s.Beam(p - out * .02 + V3{0, 0, -.05}, p - out * (EAVES + .1) + V3{0, 0, drop + .1 * v.pitch - .05}, d, .09, .11, Vary(colour::DarkOak, r, .12), .012);
+				s.Beam(p - out * .02 + V3{0, 0, -.05}, p - out * (eaves + .1) + V3{0, 0, drop + .1 * v.pitch - .05}, d, .09, .11, Vary(colour::DarkOak, r, .12), .012);
 			}
 			const V3 g = out * .09 + V3{0, 0, .02};
 			s.Bar(a + g, b + g, .068, .068, 10, colour::Zinc);
 			for (double t = .4; t < length; t += 1.1) s.Bar(a + d * t + g, a + d * (t + .035) + g, .08, .08, 10, colour::Iron);
-			const V3 top = b - d * (VERGE + .16) + g, elbow = top - out * (EAVES + .02) - V3{0, 0, .32}, foot{elbow.x, elbow.y, .25};
+			if (v.z0 > 6) return; // A tower on the roof has no pipe.
+			const V3 top = b - d * (VERGE + .16) + g, elbow = top - out * (eaves + .02) - V3{0, 0, .32}, foot{elbow.x, elbow.y, .25};
 			const V3 pipe[] = {top, top - V3{0, 0, .12}, elbow, elbow - V3{0, 0, .2}, foot, foot + out * .12 - V3{0, 0, .08}};
 			s.Tube(pipe, .045, .045, 8, colour::Zinc);
 			for (double z = 1.2; z < elbow.z; z += 2) s.Bar({foot.x, foot.y, z}, {foot.x, foot.y, z + .05}, .065, .065, 8, colour::Iron);
 		};
 		if (v.roof == Volume::Roof::Hipped) {
-			const double x0 = v.x0 - EAVES, x1 = v.x1 + EAVES, y0 = v.y0 - EAVES, y1 = v.y1 + EAVES, half = std::min(x1 - x0, y1 - y0) / 2, top = low + half * v.pitch;
+			const double x0 = v.x0 - eaves, x1 = v.x1 + eaves, y0 = v.y0 - eaves, y1 = v.y1 + eaves, half = std::min(x1 - x0, y1 - y0) / 2, top = low + half * v.pitch;
 			const bool wide = y1 - y0 > x1 - x0;
 			const V3 p = wide ? V3{(x0 + x1) / 2, y0 + half, top} : V3{x0 + half, (y0 + y1) / 2, top}, q = wide ? V3{p.x, y1 - half, top} : V3{x1 - half, p.y, top};
 			const V3 a{x1, y0, low}, b{x1, y1, low}, c{x0, y1, low}, d{x0, y0, low};
@@ -465,13 +524,13 @@ void MakeRoof(Shape &s, Body body, Cover cover)
 			RidgeTiles(s, c + V3{0, 0, .1}, (wide ? q : p) + V3{0, 0, .1}, cover, r);
 			RidgeTiles(s, d + V3{0, 0, .1}, p + V3{0, 0, .1}, cover, r);
 			edge(a, b, {1, 0, 0}); edge(b, c, {0, 1, 0}); edge(c, d, {-1, 0, 0}); edge(d, a, {0, -1, 0});
-			for (const V3 &tip : {p, q}) s.Lathe(tip + V3{0, 0, .1}, {{.09, 0}, {.09, .12}, {.05, .16}, {.11, .28}, {.05, .4}, {.02, .72}, {0, .74}}, 12, colour::Zinc);
+			for (int i = 0; i < (Len(q - p) > .1 ? 2 : 1); i++) s.Lathe((i == 0 ? p : q) + V3{0, 0, .1}, {{.09, 0}, {.09, .12}, {.05, .16}, {.11, .28}, {.05, .4}, {.02, .72}, {0, .74}}, 12, colour::Zinc);
 			continue;
 		}
 		const bool along_x = v.roof == Volume::Roof::AlongX;
 		/* Work in axes where the ridge runs along y. */
 		const V3 mid{(v.x0 + v.x1) / 2, (v.y0 + v.y1) / 2, 0};
-		const double half = (along_x ? v.y1 - v.y0 : v.x1 - v.x0) / 2, length = (along_x ? v.x1 - v.x0 : v.y1 - v.y0) / 2, reach = v.stepped ? length - .32 : length + VERGE;
+		const double half = (along_x ? v.y1 - v.y0 : v.x1 - v.x0) / 2, length = (along_x ? v.x1 - v.x0 : v.y1 - v.y0) / 2, reach = v.stepped || v.coped ? length - .32 : length + VERGE;
 		Frame f;
 		f.o = mid;
 		if (along_x) f = f.Turned(-Pi / 2); // y becomes x of the house.
@@ -483,12 +542,12 @@ void MakeRoof(Shape &s, Body body, Cover cover)
 			p.z -= .075 * std::sin(Pi * t) * h;
 			return p;
 		};
-		const double wide = half + EAVES;
+		const double wide = half + eaves;
 		TilePlane(s, at(wide, back, low), at(wide, ahead, low), at(0, ahead, high), at(0, back, high), cover, r);
 		TilePlane(s, at(-wide, ahead, low), at(-wide, back, low), at(0, back, high), at(0, ahead, high), cover, r);
 		RidgeTiles(s, at(0, back, high + .1), at(0, ahead, high + .1), cover, r);
 		for (double e : {back, ahead}) {
-			if (v.stepped || (e < 0 ? v.join_low : v.join_high) > 0) continue;
+			if (v.stepped || v.coped || (e < 0 ? v.join_low : v.join_high) > 0) continue;
 			const double out = e > 0 ? .03 : -.03;
 			for (double k : {-1.0, 1.0}) {
 				/* Board along the edge, with a smaller one on it. */
