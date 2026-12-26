@@ -209,7 +209,13 @@ void ARvPlayer::Play(float Delta)
 	PlaceCamera(Delta);
 }
 
-void ARvPlayer::Tell(const FString& Text, bool bGood) { Message = Text; bGoodNews = bGood; MessageTime = 5; }
+void ARvPlayer::Tell(const FString& Text, bool bGood)
+{
+	if (bTest) UE_LOG(LogTemp, Display, TEXT("Riverfold says: %s"), *Text);
+	Message = Text;
+	bGoodNews = bGood;
+	MessageTime = 5;
+}
 
 void ARvPlayer::EndChain() { bChain = bHasWay = bPulling = false; }
 
@@ -285,7 +291,9 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 	{
 		if (!bHasPoint || !bDown) return;
 		if (bPressed) { Level = World->Land().Height(Point.X, Point.Y); Stroke++; }
-		if (Stroke) World->Do(MakeSculpt(Brush(Tool - RvRaise), FVector2D(Point), Radius, Delta, Level, Stroke));
+		if (!Stroke) return;
+		const Result R = World->Do(MakeSculpt(Brush(Tool - RvRaise), FVector2D(Point), Radius, Delta, Level, Stroke));
+		if (!R.ok && !R.message.empty()) Tell(UTF8_TO_TCHAR(R.message.c_str()), false);
 		return;
 	}
 	if (Tool == RvDrawRoad || Tool == RvDrawTrack)
@@ -808,7 +816,8 @@ void ARvHud::DrawCompany(const ARvPlayer& P, float S)
 	const FRvMoment& Now = P.World->Now();
 	UFont* Font = GEngine->GetMediumFont();
 	const FString Money = TEXT("$ ") + FString(UTF8_TO_TCHAR(MoneyText(Now.Cash).c_str())), Date = UTF8_TO_TCHAR(TextOf(Now.Date).c_str());
-	const FString Loan = Now.Loan ? TEXT("loan $ ") + FString(UTF8_TO_TCHAR(MoneyText(Now.Loan).c_str())) : FString();
+	FString Loan = Now.Loan ? TEXT("loan $ ") + FString(UTF8_TO_TCHAR(MoneyText(Now.Loan).c_str())) : FString();
+	if (Now.bUnlimited) Loan += TEXT("   no limit");
 	float W[3], H = 0;
 	GetTextSize(Money, W[0], H, Font, 1.35f * S);
 	GetTextSize(Loan, W[1], H, Font, S);

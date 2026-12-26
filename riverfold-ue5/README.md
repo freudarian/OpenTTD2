@@ -1,6 +1,6 @@
 # Riverfold on Unreal Engine 5.9
 
-A region of 32 x 32 km with one town, one railway and one train, where the player shapes the land and draws roads and curved tracks freely.
+A map of 32 x 32 km with rivers, lakes, towns, industries and farms, where the player shapes the land and draws roads and curved tracks freely.
 Everything in this folder is written new. No code or data from OpenTTD or from the older `riverfold/` folder may be copied here.
 
 - `Sim/`: the rules (land, roads, tracks, trains) in plain C++20, without Unreal. `Scripts/sim.sh [PART...]` builds and tests them.
@@ -23,15 +23,20 @@ W A S D move (Shift: faster), wheel zooms to the mouse, right mouse or Q / E tur
 | 7 | Put a train on a track |
 | 8 | Remove a road, track or train |
 | Ctrl + Z | Undo |
+| F5, F9 | Save, load. The game also saves itself every ten minutes |
 
-Not there yet: tunnels, signals, trains that stop for each other, and money. The price is only shown.
+Not there yet: tunnels, stations, signals, trains that stop for each other or crash, and income. Until trains earn money the company may go below zero (`-RvLimit` switches the limit on).
+
+Options for the start: `-RvRegion` for the old test region, `-RvMap=SEED -RvClimate=0..3 -RvRelief=0..3` for another map.
 
 ## Measured on 2026-12-26
 
-RTX 5060 Ti, i9-12900, 3440 x 1440 (drawn at 67% and scaled up by TSR), test of 80 seconds that also shapes land and draws roads and tracks, without a visible window and with nothing else running.
+RTX 5060 Ti, i9-12900, 3440 x 1440 (drawn at 67% and scaled up by TSR), test of 80 seconds that also shapes land and draws roads and tracks, with nothing else running.
 
 | | fps | 95% of frames | 99% of frames | longest frame |
 |---|---|---|---|---|
+| Lumen on, first real map (The River Bend) | 84 | 15.6 ms | 17.6 ms | 26.9 ms |
+| Lumen off, first real map | 99 | 13.1 ms | 14.3 ms | 18.7 ms |
 | Lumen on, town of 336 houses | 85 | 14.6 ms | 16.3 ms | 21.2 ms |
 | Lumen on, 1,016 houses (`-RvStreets=34`) | 86 | 14.5 ms | 15.8 ms | 22.3 ms |
 | Lumen off, 1,016 houses | 98 | 12.8 ms | 13.9 ms | 21.2 ms |

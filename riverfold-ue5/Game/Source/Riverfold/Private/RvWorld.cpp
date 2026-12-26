@@ -127,6 +127,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRv
 	else { M->Life = Before->Life; M->Towns = Before->Towns; }
 	M->Day = E->clock.day;
 	M->Date = E->Today();
+	M->bUnlimited = E->settings[Setting::Unlimited] != 0;
 	const auto C = E->companies.find(1);
 	if (C != E->companies.end()) { M->Cash = C->second.cash; M->Loan = C->second.loan; M->Company = C->second.name; }
 	for (auto N = E->news.rbegin(); N != E->news.rend(); ++N) if (N->weight > 0 && (N->company == 0 || N->company == 1)) { M->News = *N; break; }
@@ -196,6 +197,8 @@ void ARvWorld::MakeWorld()
 			Game.map = MapPlan::Make(Choices, Many);
 		}
 		else Game = TheFirstGame(Many);
+		/* Trains do not earn money yet, so for now the company may go below zero. */
+		Game.settings[Setting::Unlimited] = !FParse::Param(Line, TEXT("RvLimit"));
 		Shared->World = std::make_unique<rv::World>(Game, Many);
 	}
 	World& W = *Shared->World;
