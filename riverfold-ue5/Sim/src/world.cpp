@@ -825,7 +825,7 @@ uint64_t World::Digest() const
 	for (const NodePtr &n : this->net->nodes) if (n) { add(n->id); real(n->p.x); real(n->p.y); real(n->p.z); for (uint32_t e : n->edges) add(e); }
 	for (const EdgePtr &e : this->net->edges) {
 		if (!e) continue;
-		add(e->id); add(uint64_t(e->kind)); add(e->a); add(e->b); if (e->owner) add(e->owner); if (e->rail != Rail::Plain) add(1000 + uint64_t(e->rail)); if (e->bridge_kind != BridgeKind::Auto) add(2000 + uint64_t(e->bridge_kind)); real(e->cut_a); real(e->cut_b);
+		add(e->id); add(uint64_t(e->kind)); add(e->a); add(e->b); if (e->owner) add(e->owner); if (e->rail != Rail::Plain) add(1000 + uint64_t(e->rail)); if (e->bridge_kind != BridgeKind::Auto) add(2000 + uint64_t(e->bridge_kind)); if (e->road != RoadKind::Street || e->one_way || e->tram) add(3000 + uint64_t(e->road) * 6 + uint64_t(e->one_way + 1) * 2 + e->tram); real(e->cut_a); real(e->cut_b);
 		for (const Arc &a : e->path.arcs) { real(a.start.x); real(a.start.y); real(a.dir.x); real(a.dir.y); real(a.curve); real(a.length); }
 		for (double z : e->z) real(z);
 		for (uint8_t b : e->bridge) add(b);

@@ -2,12 +2,15 @@
 #include "rv/train.h"
 #include "rv/tuning.h"
 #include <algorithm>
+#include <cstdio>
 #include <queue>
 #include <set>
 
 namespace rv {
 
 using namespace tune;
+
+template <class... T> static std::string Text(const char *format, T... values) { char out[256]; std::snprintf(out, sizeof out, format, values...); return out; }
 constexpr double DT = 0.05, LITTLE = 0.01;
 
 /* ---------------------------------------------------------------- Places on the way of a train */
@@ -390,17 +393,6 @@ Railway::Ahead Railway::Look(const RealTrain &t, Part from, double start, const 
 	return out;
 }
 
-void Railway::Vex(RealTrain &t, RealTrain::Trouble trouble, Scene &scene)
-{
-	if (t.trouble != trouble) { t.trouble = trouble; t.trouble_since = scene.economy.clock.tick; if (trouble == RealTrain::Trouble::None) t.told = false; }
-	if (t.told || trouble == RealTrain::Trouble::None || trouble == RealTrain::Trouble::Heavy) return;
-	if (scene.economy.clock.tick - t.trouble_since < (trouble == RealTrain::Trouble::NoWay ? 600 : 0)) return;
-	t.told = true;
-	Vec3 p = this->HeadOf(t);
-	const char *text = trouble == RealTrain::Trouble::NoWay || trouble == RealTrain::Trouble::NoDepot ? " finds no way to its goal." : trouble == RealTrain::Trouble::NoOrders ? " has nowhere to go: its orders are empty." : " has orders that never arrive anywhere.";
-	scene.economy.Tell(trouble == RealTrain::Trouble::NoWay || trouble == RealTrain::Trouble::NoDepot ? NewsKind::TrainLost : NewsKind::TrainOrders, 1, t.company, {}, int32_t(std::lround(p.x * 1000)), int32_t(std::lround(p.y * 1000)), t.name + text, t.name, t.company, int32_t(t.id));
-}
-
 void Railway::Commit(RealTrain &t, const Ahead &step)
 {
 	this->Index(t, false);
@@ -466,8 +458,9 @@ bool Railway::Extend(RealTrain &t, Scene &scene)
 	return true;
 }
 
-void Railway::Forget(RealTrain &t)
+void Railway::Forget(Unit &unit)
 {
+	RealTrain &t = static_cast<RealTrain &>(unit);
 	if (t.state == TrainState::InDepot) { t.want.clear(); t.waiting_since = -1; return; }
 	if (t.state == TrainState::AtStation || t.state == TrainState::Crashed) return;
 	t.want.clear();
@@ -805,7 +798,7 @@ void Railway::Step(Scene &scene)
 {
 	const int64_t tick = scene.economy.clock.tick;
 	if (this->seen != scene.stations.Plan()) this->Watch(scene);
-	if (int32_t y = DateOf(scene.economy.clock.day).year; y != this->year) { if (this->year) this->NewYear(scene); this->year = y; }
+	if (int32_t y = DateOf(scene.economy.clock.day).year; y != this->year) { if (this->year) this->YearEnds(scene); this->year = y; }
 	if (int32_t y = scene.economy.Today().year; y != this->model_year) {
 		if (this->model_year) for (size_t i = 0; i < TrainModels().size(); i++) if (const TrainModel &m = TrainModels()[i]; m.from == y) scene.economy.Tell(NewsKind::VehicleNew, 2, 0, {}, 0, 0, std::string("A new ") + (m.engine ? "engine" : "wagon") + " can be bought: the " + m.name + ". " + m.about, m.name, 0, int32_t(i));
 		this->model_year = y;
@@ -891,6 +884,35 @@ std::string Railway::Danger(const RailsPtr &now) const
 }
 
 /* ---------------------------------------------------------------- To look at */
+
+std::string Railway::StatusOf(const RealTrain &t, const Scene &scene) const
+{
+	const int64_t tick = scene.economy.clock.tick;
+	const std::string goal = this->GoalText(t, scene);
+	const int kmh = int(std::lround(t.speed * 3.6));
+	if (t.state == TrainState::Crashed) return "Wrecked.";
+	if (t.state == TrainState::Broken) return "Broken down.";
+	if (t.state == TrainState::AtStation) return this->AtStopText(t, scene);
+	if (t.state == TrainState::InDepot) {
+		if (std::string why = t.WhyNot(); !why.empty()) return why;
+		if (t.stopped) return "Stopped in a depot.";
+		if (t.timer > 0) return "Being serviced.";
+	}
+	if (t.state == TrainState::Turning) return "Turning around.";
+	if (t.stopped) return t.speed > 0 ? "Stopping." : "Stopped.";
+	if (t.trouble == RealTrain::Trouble::NoWay) return "No way to " + goal + ".";
+	if (t.trouble == RealTrain::Trouble::NoOrders) return "No orders.";
+	if (t.trouble == RealTrain::Trouble::Endless) return "Its orders never arrive anywhere.";
+	if (t.speed == 0 && t.waiting_since >= 0) {
+		const int seconds = int((tick - t.waiting_since) / 20);
+		if (t.blocker == t.id) return Text("Waiting for %d seconds, because its own wagons are in the way.", seconds);
+		if (auto o = this->trains.find(t.blocker); o != this->trains.end()) return Text("Waiting for a free path for %d seconds, held by %s.", seconds, o->second.name.c_str());
+		return "Waiting for a free path.";
+	}
+	if (t.trouble == RealTrain::Trouble::Heavy) return Text("Too heavy for this hill: %d tonnes, %d km/h.", int(t.made.mass / 1000), kmh);
+	if (t.sight) return Text("Past a red signal, slowly, %d km/h.", kmh);
+	return Text("On the way to %s, %d km/h.", goal.c_str(), kmh);
+}
 
 bool Railway::Pose(const RealTrain &t, int car, double behind, Vec3 &front, Vec3 &back) const
 {

@@ -58,6 +58,22 @@ enum class Rail : uint8_t { Plain, Electric, Monorail, Maglev, COUNT };
 struct RailSpec { const char *name; int32_t from; int64_t extra; }; ///< Year, and what each metre costs more than plain track, in cents. Year 0: not made yet.
 const RailSpec &SpecOf(Rail rail);
 
+/** Kinds of roads. Town streets are what towns build. */
+enum class RoadKind : uint8_t { Street, Country, Avenue, Highway, Tramway, COUNT };
+struct RoadSpec {
+	const char *name;
+	int32_t from;            ///< Year.
+	int32_t lanes;           ///< For each direction. On a one-way road all lanes together: twice as many, except on a highway, which is always one-way.
+	double lane;             ///< Metres.
+	double half;             ///< Half the width of the asphalt.
+	double side;             ///< Pavement or verge beyond that, on each side.
+	int32_t kmh;             ///< Limit.
+	double radius, grade;    ///< Smallest bend and steepest slope.
+	int64_t extra;           ///< What each metre costs more than a street, in cents.
+	bool cars;               ///< Everybody may drive here. Otherwise only trams.
+};
+const RoadSpec &SpecOf(RoadKind road);
+
 /** One road or track between two nodes. */
 struct Edge {
 	uint32_t id = 0;
@@ -72,8 +88,11 @@ struct Edge {
 	uint8_t owner = 0;                ///< Company. 0: a town, or nobody.
 	BridgeKind bridge_kind = BridgeKind::Auto; ///< Of all its bridges. Auto when it has none.
 	Rail rail = Rail::Plain;
+	RoadKind road = RoadKind::Street;
+	int8_t one_way = 0;               ///< 1: only from a to b, -1: only from b to a.
+	bool tram = false;                ///< Rails for trams in the road, with wires.
 	/** The line follows from the path. */
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.a, s.b, s.path.arcs, s.path.length, s.z, s.bridge, s.crossings, s.cut_a, s.cut_b, s.owner, s.bridge_kind, s.rail); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.a, s.b, s.path.arcs, s.path.length, s.z, s.bridge, s.crossings, s.cut_a, s.cut_b, s.owner, s.bridge_kind, s.rail, s.road, s.one_way, s.tram); }
 
 	double Length() const { return this->path.length; }
 	double Spacing() const { return this->path.length / (this->line.size() - 1); }

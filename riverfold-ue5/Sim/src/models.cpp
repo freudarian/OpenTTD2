@@ -94,6 +94,7 @@ void RealTrain::Refresh()
 		m.cab = cab(this->cars.front(), !this->cars.front().turned) && cab(this->cars.back(), this->cars.back().turned);
 	}
 	this->made = m;
+	this->kmh = m.kmh;
 }
 
 std::string RealTrain::WhyNot() const

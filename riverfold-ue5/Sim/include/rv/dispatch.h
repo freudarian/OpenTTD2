@@ -1,0 +1,250 @@
+// Riverfold: what all vehicles of companies have in common, on rails and on roads: orders, timetables, groups, age, service
+// and replacement. A part of the world. See Docs/trains.md.
+#pragma once
+#include "rv/station.h"
+#include <functional>
+#include <variant>
+
+namespace rv {
+
+/** Saves a kind of cargo that can also be NOTHING. */
+template <class A> void MaybeCargo(A &a, const Cargo &kind) { const uint8_t n = uint8_t(kind); a(n); }
+template <class A> void MaybeCargo(A &a, Cargo &kind) { uint8_t n = uint8_t(kind); a(n); kind = Cargo(std::min(n, uint8_t(NOTHING))); }
+
+/* ---------------------------------------------------------------- Orders */
+
+enum class OrderKind : uint8_t { Station, Waypoint, Depot, NearestDepot, If, COUNT };
+enum class Ask : uint8_t { Full, Reliability, Speed, Age, YearsLeft, ServiceDue, Always, COUNT };
+enum class Side : uint8_t { Choose, Turn, Through, COUNT };
+struct Order {
+	OrderKind kind = OrderKind::Station;
+	uint32_t target = 0;                   ///< Of the station, waypoint or depot.
+	uint32_t berth = 0;                    ///< A platform chosen by hand. 0: any.
+	Loading load = Loading::Available;
+	Unloading unload = Unloading::Accepted;
+	bool calls = false;                    ///< Also stops at every own station on the way there.
+	bool pass = false;                     ///< Goes through the station without stopping.
+	uint8_t place = 1;                     ///< On a long platform: 0 near, 1 middle, 2 far.
+	Side turn = Side::Choose;
+	/* A depot. */
+	bool only_due = false;                 ///< Skipped when no service is due.
+	bool stay = false;                     ///< Stops there.
+	bool even = false;                     ///< Leaves with even distances to the others that share the list. For stations too.
+	Cargo refit = NOTHING;                 ///< Changes the wagons for this.
+	/* A question: if (ask) is less than (or at least) the value, go on with order `jump`. */
+	Ask ask = Ask::Full;
+	bool less = true;
+	int32_t value = 0;
+	int32_t jump = 0;
+	/* Timetable, in ticks. 0: none. */
+	int32_t travel = 0, stand = 0;
+	int32_t most_kmh = 0;                  ///< On the way there.
+	bool operator==(const Order &) const = default;
+	template <class S, class A> static void Fields(S &s, A &a)
+	{
+		a(s.kind, s.target, s.berth, s.load, s.unload, s.calls, s.pass, s.place, s.turn, s.only_due, s.stay, s.even, s.ask, s.less, s.value, s.jump, s.travel, s.stand, s.most_kmh);
+		MaybeCargo(a, s.refit);
+	}
+};
+/** One list for one or more trains. */
+struct OrderList {
+	uint32_t id = 0;
+	uint8_t company = 0;
+	std::string name;
+	std::vector<Order> orders;
+	int32_t every = 0;                     ///< Ticks between two trains at the first stop. 0: no spacing.
+	int64_t start = 0;                     ///< A tick at which one leaves.
+	int64_t last_left = -1;                ///< When the last one left the stop where the distances are kept.
+	int64_t depot_left = -1;               ///< And the depot.
+	int64_t round = 0;                     ///< Ticks for one round, as measured.
+	uint8_t told = 0;                      ///< The player knows that something is wrong with it.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.company, s.name, s.orders, s.every, s.start, s.last_left, s.depot_left, s.round, s.told); }
+};
+
+/* ---------------------------------------------------------------- Vehicles */
+
+enum class TrainState : uint8_t { InDepot, Driving, AtStation, Turning, Broken, Crashed, COUNT };
+
+/** A train, bus, truck or tram, with everything that does not depend on how it moves. */
+struct Unit {
+	uint32_t id = 0;
+	uint8_t company = 0;
+	std::string name;
+	uint32_t list = 0;                     ///< Its orders.
+	uint32_t group = 0;
+	std::vector<Hold> holds;               ///< Each car that carries something has one.
+	Caller caller;
+	TrainState state = TrainState::InDepot;
+	bool stopped = true;                   ///< By the player.
+	uint32_t depot = 0;                    ///< Where it stands inside, or where it drives in or out.
+	double speed = 0;                      ///< Metres in a second.
+	double travelled = 0;                  ///< For the wheels.
+	int32_t order = 0;                     ///< The one that it is on its way to, or that it carries out.
+	uint32_t calls_at = 0;                 ///< A station on the way where it stops without an order.
+	uint32_t visited = 0;                  ///< The last such station.
+	int32_t timer = 0;                     ///< Ticks: turning, a breakdown, a service.
+	TrainState before = TrainState::Driving; ///< A breakdown.
+	bool to_depot = false;                 ///< Sent to a depot, or a service is due.
+	bool stay = false;                     ///< And it stops there.
+	bool spread = false;                   ///< Leaves the depot with even distances to the others.
+	enum class Trouble : uint8_t { None, NoWay, NoOrders, Endless, NoDepot, Heavy, COUNT } trouble = Trouble::None;
+	int64_t trouble_since = 0;
+	bool told = false;                     ///< The player knows about the trouble.
+
+	int32_t reliability = 1000000;         ///< Now, in millionths.
+	int32_t serviced = 0;                  ///< Day.
+	int32_t service_days = 0;              ///< Its own time between services. 0: as the company.
+	int32_t breakdowns = 0;                ///< Since the last service.
+	Meter running;
+	int32_t day = 0;                       ///< Today, for its value.
+	int32_t told_day = -1000;              ///< That something can't be replaced.
+	bool whole_year = false;               ///< Last year counts.
+	int64_t earned = 0, cost = 0, earned_before = 0, cost_before = 0; ///< This year and last year.
+	/* Timetable. */
+	int64_t arrived = 0, left = 0;         ///< Ticks.
+	int32_t late = 0;                      ///< Ticks. Below 0: early.
+	bool fill = false;                     ///< Writes its times into the list.
+	int32_t fill_from = -1;                ///< The order where that began.
+	int64_t round_from = -1;               ///< Tick at the first stop.
+
+	int32_t kmh = 0;                       ///< The most that it can drive. Follows from its models, not saved.
+};
+
+/* ---------------------------------------------------------------- Commands for every kind of vehicle. `train` is the number of the vehicle */
+
+struct RunTrain { uint32_t train = 0; bool run = true; };
+struct SkipTo { uint32_t train = 0; int32_t order = -1; };             ///< -1: the next one.
+struct SetOrders { uint32_t train = 0; std::vector<Order> orders; };   ///< For all trains that share the list.
+struct UseOrders { uint32_t train = 0, from = 0; bool share = false; }; ///< From 0: leaves a shared list and keeps a copy.
+struct NameTrain { uint32_t train = 0; std::string name; };
+struct FillTimes { uint32_t train = 0; bool fill = true; };
+struct Spacing { uint32_t train = 0; int32_t every = 0; int32_t start = 0; }; ///< Start: ticks from now.
+struct NameMark { uint32_t id = 0; std::string name; };                ///< A depot or waypoint.
+struct MakeGroup { std::string name; uint32_t parent = 0; };
+struct ChangeGroup { uint32_t group = 0; std::string name; bool remove = false; int32_t colour = -1; };
+struct JoinGroup { uint32_t train = 0, group = 0; };
+struct GroupRun { uint32_t group = 0; enum What : uint8_t { Start, Stop, Service, COUNT } what = Start; };
+struct ReplaceModel { uint32_t group = 0; uint16_t from = 0, to = 0; bool stop = false; bool shorten = true; }; ///< Group 0: the whole company.
+struct Renewal { bool on = true; int64_t keep = 0; };                  ///< Same model, when old, as long as so much money is left.
+struct ServiceEvery { uint32_t train = 0; int32_t days = 0; };         ///< Train 0: the company. Days 0 for a train: as the company.
+struct NameOrders { uint32_t train = 0; std::string name; };
+struct SendToDepot { uint32_t train = 0; bool stay = true; };          ///< Again: never mind.
+
+struct Group {
+	uint32_t id = 0, parent = 0;
+	uint8_t company = 0;
+	std::string name;
+	int32_t colour = -1;
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.parent, s.company, s.name, s.colour); }
+};
+struct Swap {
+	uint8_t company = 0;
+	uint32_t group = 0;
+	uint16_t from = 0, to = 0;
+	bool shorten = true;
+	int32_t told = -1000;                  ///< Day of the last message that it doesn't work.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.company, s.group, s.from, s.to, s.shorten, s.told); }
+};
+struct Habits {
+	bool renew = true;
+	int64_t keep = 20000000;
+	int32_t service = 200;                 ///< Days.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.renew, s.keep, s.service); }
+};
+
+/** The part of Railway, and of the others, that knows orders and groups but not how vehicles move. */
+class Dispatch {
+public:
+	std::map<uint32_t, OrderList> lists;
+	std::map<uint32_t, Group> groups;
+	std::vector<Swap> swaps;
+	std::map<uint8_t, Habits> habits;
+
+	/** Everything around the vehicles during a step or a command. */
+	struct Scene {
+		Economy &economy;
+		Stations &stations;
+		const Place &place;
+	};
+	virtual ~Dispatch() = default;
+
+	std::string NameOf(const Order &order, const Scene &scene) const;
+	std::vector<std::string> OddOf(const OrderList &list, const Scene &scene) const; ///< What makes no sense in the orders.
+	struct Board { uint32_t train; int64_t tick; int32_t late; bool leaves; uint32_t to; };
+	std::vector<Board> BoardOf(uint32_t station, const Scene &scene, int most) const; ///< The next arrivals and departures.
+
+protected:
+	uint32_t next = 1;                     ///< For vehicles, their parts, lists and groups.
+
+	/* What each kind of vehicle adds. */
+	virtual void Each(const std::function<void(Unit &)> &visit) = 0; ///< In order of id.
+	virtual Unit *Get(uint32_t id) = 0;    ///< Null: gone.
+	virtual const char *Word() const = 0;  ///< "train"
+	struct Mark { bool there; uint8_t company; std::string name; };
+	virtual Mark MarkOf(OrderKind kind, uint32_t id) const = 0; ///< A waypoint or a depot.
+	virtual bool Stops(StopKind kind, const OrderList &list) const = 0; ///< Whether the vehicles of this list can stop at such a place.
+	virtual std::string NoStop(const std::string &station) const = 0;
+	virtual Vec3 PlaceOf(const Unit &unit) const = 0;
+	virtual int32_t BuiltOf(const Unit &unit) const = 0; ///< Day of its oldest part. A high number when it is empty.
+	virtual int32_t LifeOf(const Unit &unit) const = 0;  ///< Years.
+	virtual int32_t BestOf(const Unit &unit, int32_t year, int32_t day) const = 0; ///< Reliability after a service.
+	virtual std::string NotReady(const Unit &unit) const = 0;
+	virtual void Forget(Unit &unit) = 0;   ///< Its goal has changed.
+	virtual void Restart(Unit &unit) = 0;  ///< The player lets it drive again: it looks for its way at once.
+	virtual Answer ToDepot(uint8_t company, uint32_t unit, bool stay, Scene &scene) = 0;
+	virtual std::string BadSwap(uint16_t from, uint16_t to) const = 0;
+
+	const Unit *Get(uint32_t id) const { return const_cast<Dispatch *>(this)->Get(id); }
+	void Each(const std::function<void(const Unit &)> &visit) const { const_cast<Dispatch *>(this)->Each([&](Unit &u) { visit(u); }); }
+
+	/* orders.cpp */
+	bool Decide(const Unit &unit, int32_t &order, const Scene &scene, Unit::Trouble &trouble) const; ///< Follows questions and skips what is gone. False: nothing to do.
+	bool Due(const Unit &unit, const Scene &scene) const;
+	void NextOrder(Unit &unit);
+	const Order *OrderOf(const Unit &unit) const; ///< The present one, or null.
+	bool PlansDepot(const Unit &unit) const; ///< Its orders take it to a depot.
+	int StopOf(const OrderList &list, int order) const; ///< Its number in the line of the stations.
+	void SyncLine(uint32_t list, Scene &scene);
+	void Clean();                          ///< Lists without vehicles.
+	uint32_t NewList(uint8_t company, std::vector<Order> orders);
+	void TellOrders(OrderList &list, Scene &scene);
+	void CameTo(Unit &unit, Scene &scene); ///< Timetable: it has arrived.
+	bool MayGo(Unit &unit, Scene &scene);  ///< Timetable: it has to leave now.
+	std::string AtStopText(const Unit &unit, const Scene &scene) const;
+	std::string GoalText(const Unit &unit, const Scene &scene) const;
+
+	/* fleet.cpp */
+	std::string NewName(uint8_t company) const;
+	bool InGroup(uint32_t group, uint32_t in) const;
+	Swap *RuleFor(const Unit &unit, uint16_t model);
+	void Tell(const Unit &unit, NewsKind kind, int weight, const std::string &text, Scene &scene) const;
+	void Vex(Unit &unit, Unit::Trouble trouble, Scene &scene);
+	bool Wear(Unit &unit, bool moving, Random &random, Scene &scene); ///< Each day. True: it breaks down now.
+	bool CameInside(Unit &unit, Cargo &refit); ///< A depot: goes on with the orders. True: it stays there.
+	void Serviced(Unit &unit, bool stay, Scene &scene);
+	void YearEnds(Scene &scene);
+	void ListsMerged(uint8_t from, uint8_t to);
+	void ListsClosed(uint8_t company);
+	std::string CannotFollow(uint8_t company, const std::vector<Order> &orders, const Scene &scene) const;
+	bool GroupOf(uint8_t company, uint32_t group) const; ///< It exists, or it is 0.
+	Unit *Mine(uint8_t company, uint32_t unit, Answer &answer);
+	Unit *InShed(uint8_t company, uint32_t unit, Answer &answer); ///< It stands still in a depot.
+
+	Answer Shared(uint8_t company, const RunTrain &c, Scene &scene);
+	Answer Shared(uint8_t company, const SkipTo &c, Scene &scene);
+	Answer Shared(uint8_t company, const SetOrders &c, Scene &scene);
+	Answer Shared(uint8_t company, const UseOrders &c, Scene &scene);
+	Answer Shared(uint8_t company, const NameTrain &c, Scene &scene);
+	Answer Shared(uint8_t company, const NameOrders &c, Scene &scene);
+	Answer Shared(uint8_t company, const FillTimes &c, Scene &scene);
+	Answer Shared(uint8_t company, const Spacing &c, Scene &scene);
+	Answer Shared(uint8_t company, const MakeGroup &c, Scene &scene);
+	Answer Shared(uint8_t company, const ChangeGroup &c, Scene &scene);
+	Answer Shared(uint8_t company, const JoinGroup &c, Scene &scene);
+	Answer Shared(uint8_t company, const GroupRun &c, Scene &scene);
+	Answer Shared(uint8_t company, const ReplaceModel &c, Scene &scene);
+	Answer Shared(uint8_t company, const Renewal &c, Scene &scene);
+	Answer Shared(uint8_t company, const ServiceEvery &c, Scene &scene);
+};
+
+} // namespace rv
