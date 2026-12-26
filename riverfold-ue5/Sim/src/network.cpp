@@ -1,4 +1,5 @@
 // Riverfold: the network of roads and tracks, and the plan for a new part of it.
+#include "rv/around.h"
 #include "rv/surface.h"
 #include <cstdio>
 #include <set>
@@ -226,12 +227,15 @@ struct Planner {
 	const std::vector<House> &houses;
 	Plan plan;
 	const Rules &rules;
+	const Surroundings *around;
 	double spacing = 1;
+	std::vector<uint8_t> wet;    ///< For each point: water, so this must be a bridge.
+	std::vector<double> lowest;  ///< For each point: the lowest height above the water.
 
 	struct Cross { double s; uint32_t edge; double other; Vec2 p; bool level; };
 	std::vector<Cross> crosses;
 
-	Planner(const Terrain &land, const Network &net, const std::vector<House> &houses, const Draft &draft) : land(land), net(net), houses(houses), rules(RulesOf(draft.kind)) { this->plan.draft = draft; }
+	Planner(const Terrain &land, const Network &net, const std::vector<House> &houses, const Draft &draft, const Surroundings *around) : land(land), net(net), houses(houses), rules(RulesOf(draft.kind)), around(around) { this->plan.draft = draft; }
 
 	bool Road() const { return this->plan.draft.kind == Kind::Road; }
 	int Last() const { return int(this->plan.line.size()) - 1; }
@@ -254,8 +258,8 @@ struct Planner {
 	{
 		const Draft &d = this->plan.draft;
 		Vec2 a{d.ax / 1000.0, d.ay / 1000.0}, b{d.bx / 1000.0, d.by / 1000.0};
-		constexpr double EDGE = REGION_HALF - 45;
-		if (std::max({std::abs(a.x), std::abs(a.y), std::abs(b.x), std::abs(b.y)}) > EDGE) { this->Fail({a.x, a.y, 0}, "This is too close to the edge of the map."); return false; }
+		Vec2 edge = this->land.Reach() - Vec2{45, 45};
+		if (std::max(std::abs(a.x), std::abs(b.x)) > edge.x || std::max(std::abs(a.y), std::abs(b.y)) > edge.y) { this->Fail({a.x, a.y, 0}, "This is too close to the edge of the map."); return false; }
 		this->plan.a = FindSnap(this->net, d.kind, a);
 		this->plan.b = FindSnap(this->net, d.kind, b);
 		if (this->plan.a.type) a = this->plan.a.p.XY();
@@ -284,7 +288,8 @@ struct Planner {
 		} else {
 			this->plan.path = Path::Straight(a, b);
 		}
-		if (this->plan.path.arcs.empty() || this->plan.path.Turn() > 4.4 || this->plan.path.length > 6000) { this->Fail({b.x, b.y, 0}, "This bend turns too far. Draw it in two parts."); return false; }
+		/* Written so that it also refuses a length that is not a number, from a bend straight back. */
+		if (this->plan.path.arcs.empty() || !(this->plan.path.Turn() <= 4.4) || !(this->plan.path.length <= 6000)) { this->Fail({b.x, b.y, 0}, "This bend turns too far. Draw it in two parts."); return false; }
 		return true;
 	}
 
@@ -348,6 +353,17 @@ struct Planner {
 	/** Free height that is needed between the new line and an edge. */
 	double Room(const Edge &e, bool new_is_above) const { return new_is_above ? RulesOf(e.kind).room : this->rules.room; }
 
+	/** The water at the newest point. On a new map rivers and lakes have heights of their own. */
+	void AddWater(Vec2 q)
+	{
+		double ground = this->plan.ground.back(), level = this->land.Map() ? this->land.Water(q.x, q.y, ground) : 0;
+		this->wet.push_back(ground < 0.8 && level < 0.8 ? 1 : level > ground);
+		this->lowest.push_back((level == Terrain::NO_WATER ? 0 : level) + this->rules.water);
+	}
+
+	/** The lowest height of the line on the ground of point i. */
+	double OnGround(int i) const { return std::max(this->plan.ground[i] + this->rules.drop, this->lowest[i]); }
+
 	void FindHeights()
 	{
 		Plan &p = this->plan;
@@ -355,10 +371,10 @@ struct Planner {
 		wish.spacing = this->spacing;
 		wish.limit = this->rules.grade;
 		wish.soft = this->rules.soft;
-		auto end = [&](const Snap &snap, double ground, int32_t up) { return snap.type ? snap.p.z : std::max(ground + this->rules.drop, this->rules.water) + up / 1000.0; };
-		double za = end(p.a, p.ground.front(), p.draft.a_up), zb = end(p.b, p.ground.back(), p.draft.b_up);
-		double ua = p.a.type ? za - std::max(p.ground.front() + this->rules.drop, this->rules.water) : p.draft.a_up / 1000.0, ub = p.b.type ? zb - std::max(p.ground.back() + this->rules.drop, this->rules.water) : p.draft.b_up / 1000.0;
-		for (int i = 0; i <= this->Last(); i++) wish.ground.push_back(std::max(p.ground[i] + this->rules.drop, this->rules.water) + Lerp(ua, ub, double(i) / this->Last()));
+		auto end = [&](const Snap &snap, int i, int32_t up) { return snap.type ? snap.p.z : this->OnGround(i) + up / 1000.0; };
+		double za = end(p.a, 0, p.draft.a_up), zb = end(p.b, this->Last(), p.draft.b_up);
+		double ua = p.a.type ? za - this->OnGround(0) : p.draft.a_up / 1000.0, ub = p.b.type ? zb - this->OnGround(this->Last()) : p.draft.b_up / 1000.0;
+		for (int i = 0; i <= this->Last(); i++) wish.ground.push_back(this->OnGround(i) + Lerp(ua, ub, double(i) / this->Last()));
 		wish.fixed[0] = za;
 		wish.fixed[this->Last()] = zb;
 		wish.has_start = SlopeAt(this->net, p.a, p.path.Direction(0), wish.start);
@@ -443,7 +459,8 @@ struct Planner {
 		}
 		for (int i = 0; i <= this->Last(); i++) {
 			double high = p.line[i].z - this->rules.drop - p.ground[i];
-			if (p.state[i] == 0 && (high > 6 || p.ground[i] < 0.8)) p.state[i] = 1;
+			if (p.state[i] == 0 && (high > 6 || this->wet[i])) p.state[i] = 1;
+			if (this->land.Map() && this->wet[i] && p.line[i].z < this->lowest[i] - this->rules.water + 1) { p.state[i] = 2; this->Fail(p.line[i], "This is too low above the water. Make it higher."); }
 			if (high < -20) { p.state[i] = 2; this->Fail(p.line[i], "This goes %.0f m below the ground. Tunnels are not possible yet, so go around or higher.", -high); }
 		}
 	}
@@ -524,6 +541,10 @@ struct Planner {
 			if (p.state[i - 1] == 1 && p.state[i] == 0) from = i;
 			if (from > 0 && p.state[i] == 1) { if (i - from < 8) for (int k = from; k < i; k++) p.state[k] = 1; from = -1; }
 		}
+		if (this->around) for (int i = 0; i <= this->Last(); i++) if (const char *what = this->around->InTheWay(p.line[i].XY(), this->rules.side + 1)) {
+			p.state[i] = 2;
+			this->Fail(p.line[i], "%s is in the way. Go around it.", what);
+		}
 		for (const House &h : this->houses) {
 			if (h.p.x < x0 - 20 || h.p.x > x1 + 20 || h.p.y < y0 - 20 || h.p.y > y1 + 20) continue;
 			for (int i = 0; i <= this->Last(); i++) {
@@ -546,6 +567,16 @@ struct Planner {
 		}
 		/* 12.00 for each cubic metre of earth. */
 		p.cost = std::llround(metres) * this->rules.price + std::llround(high) * this->rules.bridge + std::llround(earth) * 1200;
+		if (!this->around) return;
+		/* Marsh, rock and fields cost more than grass. */
+		double extra = 0;
+		for (int i = 0; i < this->Last(); i++) if (p.state[i] != 1) extra += this->spacing * (GroundCost(this->around->map->GroundAt(p.line[i].x, p.line[i].y, p.ground[i])) - 1);
+		p.cost += std::llround(extra * double(this->rules.price));
+		std::vector<Vec2> line;
+		for (const Vec3 &q : p.line) line.push_back(q.XY());
+		p.trees = this->around->woods->CountAlong(line, TreeRoom(p.draft.kind));
+		p.cost += p.trees * TREE_PRICE;
+		p.cost = p.cost / 1000 * this->around->rate / 1000;
 	}
 
 	/** Makes the network as it will be. */
@@ -626,9 +657,17 @@ struct Planner {
 		this->spacing = p.length / (count - 1);
 		for (Vec2 q : p.path.Points(count)) {
 			p.line.push_back({q.x, q.y, 0});
-			constexpr double EDGE = REGION_HALF - 40;
-			if (std::abs(q.x) > EDGE || std::abs(q.y) > EDGE) { this->Fail({q.x, q.y, 0}, "This is too close to the edge of the map."); q = {std::clamp(q.x, -EDGE, EDGE), std::clamp(q.y, -EDGE, EDGE)}; }
+			Vec2 edge = this->land.Reach() - Vec2{40, 40};
+			if (std::abs(q.x) > edge.x || std::abs(q.y) > edge.y) { this->Fail({q.x, q.y, 0}, "This is too close to the edge of the map."); q = {std::clamp(q.x, -edge.x, edge.x), std::clamp(q.y, -edge.y, edge.y)}; }
 			p.ground.push_back(this->land.Sample(int(std::lround(q.x)), int(std::lround(q.y))));
+			this->AddWater(q);
+		}
+		/* Bridges on a new map begin a little before the water, so their banks stay out of it. */
+		if (this->land.Map()) {
+			std::vector<uint8_t> water = this->wet;
+			std::vector<double> low = this->lowest;
+			for (int i = 0; i < count; i++) for (int k = std::max(0, i - 2); k <= std::min(count - 1, i + 2); k++) this->wet[i] |= water[k];
+			for (int i = 0; i < count; i++) for (int k = std::max(0, i - 6); k <= std::min(count - 1, i + 6); k++) this->lowest[i] = std::max(this->lowest[i], low[k]);
 		}
 		p.state.assign(count, 0);
 		if (p.length > 3000) this->Fail(p.line.back(), "Too long for one part. Build at most 3 km at once.");
@@ -648,6 +687,6 @@ struct Planner {
 
 } // namespace
 
-Plan MakePlan(const Terrain &land, const Network &net, const std::vector<House> &houses, const Draft &draft) { return Planner(land, net, houses, draft).Run(); }
+Plan MakePlan(const Terrain &land, const Network &net, const std::vector<House> &houses, const Draft &draft, const Surroundings *around) { return Planner(land, net, houses, draft, around).Run(); }
 
 } // namespace rv

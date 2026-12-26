@@ -9,6 +9,8 @@
 
 namespace rv {
 
+class MapPlan;
+
 constexpr int REGION_HALF = 16000;                 ///< The region runs from -16,000 to 16,000 m.
 constexpr int TILE = 64;                           ///< Edited land is kept in tiles of 64 m, with a height for each metre.
 constexpr int TILE_COUNT = 2 * REGION_HALF / TILE; ///< Tiles along one side.
@@ -28,7 +30,7 @@ struct Triangle { Vec3 a, b, c; };
 enum class Brush : uint8_t { Raise, Lower, Smooth, Flatten };
 
 /** What grows or lies on the land, each from 0 to 1. */
-struct Cover { float forest, farm, sand, town; };
+struct Cover { float forest, farm, sand, town, rock, marsh, snow, desert, jungle; };
 
 /** A line on the ground that the land must follow. */
 struct Corridor {
@@ -44,14 +46,21 @@ using Parallel = std::function<void(int count, const std::function<void(int)> &w
 
 class Terrain {
 public:
-	explicit Terrain(uint32_t seed);
+	static constexpr double NO_WATER = -1e9;
+
+	explicit Terrain(uint32_t seed);                    ///< The test region.
+	explicit Terrain(std::shared_ptr<const MapPlan> map); ///< A new map.
 
 	double Generated(double x, double y) const;     ///< Land before any edit.
 	float Sample(int x, int y) const;               ///< Height at a whole metre. Safe on any thread.
 	double Height(double x, double y) const;        ///< Height between the whole metres.
 	uint8_t Kept(int x, int y) const;
 	Cover CoverAt(double x, double y, double height) const;
-	double RiverY(double x) const;                  ///< Middle of the river.
+	double RiverY(double x) const;                  ///< Middle of the river. Only in the test region.
+	/** Height of the river, lake or sea above this ground, or NO_WATER. */
+	double Water(double x, double y, double ground) const;
+	Vec2 Reach() const { return this->half; }       ///< The land that players can use runs from -Reach() to Reach().
+	const MapPlan *Map() const { return this->map.get(); } ///< Null in the test region.
 	double RiverDistance(double x, double y) const;
 
 	/**
@@ -80,6 +89,8 @@ private:
 	void Put(int tile, TilePtr now, std::vector<LandChange> &log);
 
 	uint32_t seed;
+	std::shared_ptr<const MapPlan> map;
+	Vec2 half{REGION_HALF, REGION_HALF};
 	Vec2 town{1e9, 1e9};
 	double town_radius = 1;
 	std::vector<std::atomic<TilePtr>> tiles;

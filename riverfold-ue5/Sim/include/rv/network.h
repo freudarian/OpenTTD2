@@ -8,6 +8,8 @@
 
 namespace rv {
 
+struct Surroundings;
+
 enum class Kind : uint8_t { Road, Track };
 
 /** Sizes and limits, in metres. */
@@ -112,6 +114,7 @@ struct Plan {
 	double length = 0, radius = 1e9, grade = 0;
 	double speed = 0;                ///< How fast a train can go everywhere on a track, in metres each second.
 	int64_t cost = 0;                ///< In cents.
+	int trees = 0;                   ///< That have to go. They are in the price.
 
 	/* Only when it can be built. */
 	std::shared_ptr<Network> after;
@@ -129,8 +132,10 @@ struct Target { uint32_t edge = 0; int house = -1; };
 Target FindTarget(const Network &net, const std::vector<House> &houses, Vec2 p);
 
 Snap FindSnap(const Network &net, Kind kind, Vec2 p);
-/** Works out what a draft would build. The preview and the building use the same plan. Safe on any thread. */
-Plan MakePlan(const Terrain &land, const Network &net, const std::vector<House> &houses, const Draft &draft);
+constexpr int64_t TREE_PRICE = 4000;  ///< Cents to fell one tree.
+inline double TreeRoom(Kind kind) { return RulesOf(kind).flat + 3; } ///< Trees closer to the middle of a line have to go.
+/** Works out what a draft would build. The preview and the building use the same plan. Safe on any thread. @param around World::Around(), null in the test region. */
+Plan MakePlan(const Terrain &land, const Network &net, const std::vector<House> &houses, const Draft &draft, const Surroundings *around = nullptr);
 bool UpdateCuts(Network &net, uint32_t node); ///< Makes room for a crossing. False if a road is too short.
 Corridor CorridorOf(const Edge &edge);
 

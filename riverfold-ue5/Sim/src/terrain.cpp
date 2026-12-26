@@ -1,4 +1,5 @@
 // Riverfold: generated land, brushes, and land that follows roads and tracks.
+#include "rv/map.h"
 #include "rv/terrain.h"
 #include <bit>
 #include <cstring>
@@ -34,6 +35,7 @@ double Noise(double x, double y, uint32_t seed)
 }
 
 Terrain::Terrain(uint32_t seed) : seed(seed), tiles(size_t(TILE_COUNT) * TILE_COUNT) {}
+Terrain::Terrain(std::shared_ptr<const MapPlan> plan) : seed(plan->Choices().seed), map(std::move(plan)), half(map->Half()), tiles(size_t(TILE_COUNT) * TILE_COUNT) {}
 
 double Terrain::RiverY(double x) const
 {
@@ -42,12 +44,20 @@ double Terrain::RiverY(double x) const
 
 double Terrain::RiverDistance(double x, double y) const
 {
+	if (this->map) return this->map->RiverDistance(x, y);
 	double slope = 2300 / 5400.0 * Cos(x / 5400 + 0.4) + 900 / 2150.0 * Cos(x / 2150 + 1.9) + 190 / 640.0 * Cos(x / 640);
 	return std::abs(y - this->RiverY(x)) / std::sqrt(1 + slope * slope);
 }
 
+double Terrain::Water(double x, double y, double ground) const
+{
+	if (this->map) return this->map->Water(x, y, ground);
+	return ground < 0 ? 0 : NO_WATER;
+}
+
 double Terrain::Generated(double x, double y) const
 {
+	if (this->map) return this->map->Height(x, y);
 	double river = this->RiverDistance(x, y);
 	double broad = Noise(x / 7800, y / 7800, seed) * 0.6 + Noise(x / 3700, y / 3700, seed + 1) * 0.4;
 	double mountain = SmoothStep(0.02, 0.55, broad);
@@ -101,6 +111,10 @@ double Terrain::Height(double x, double y) const
 Cover Terrain::CoverAt(double x, double y, double height) const
 {
 	Cover c{};
+	if (this->map) {
+		Ground g = this->map->GroundAt(x, y, height);
+		return {float(g.forest), float(g.farm), float(g.sand), float(g.town), float(g.rock), float(g.marsh), float(g.snow), float(g.desert), float(g.jungle)};
+	}
 	c.town = float(1 - SmoothStep(0.75, 1.15, (Vec2{x, y} - this->town).Length() / this->town_radius));
 	double woods = Noise(x / 1250, y / 1250, seed + 20) + 0.45 * Noise(x / 310, y / 310, seed + 21) + 0.2 * Noise(x / 90, y / 90, seed + 22);
 	double low = 1 - SmoothStep(45, 130, height);
@@ -143,7 +157,8 @@ void Terrain::Apply(Brush brush, double x, double y, double radius, double stren
 	/* A long frame must not make a jump. */
 	seconds = std::clamp(seconds, 0.0, 0.05);
 	int r = int(std::ceil(radius)), cx = int(std::lround(x)), cy = int(std::lround(y));
-	LandRect rect{std::max(cx - r, -REGION_HALF + 1), std::max(cy - r, -REGION_HALF + 1), std::min(cx + r, REGION_HALF - 2), std::min(cy + r, REGION_HALF - 2)};
+	int hx = int(this->half.x), hy = int(this->half.y);
+	LandRect rect{std::max(cx - r, -hx + 1), std::max(cy - r, -hy + 1), std::min(cx + r, hx - 2), std::min(cy + r, hy - 2)};
 	if (rect.x0 > rect.x1 || rect.y0 > rect.y1) return;
 
 	int tx0 = TileOf(rect.x0 - 1), ty0 = TileOf(rect.y0 - 1), tx1 = TileOf(rect.x1 + 1), ty1 = TileOf(rect.y1 + 1);
