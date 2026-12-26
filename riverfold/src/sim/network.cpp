@@ -12,6 +12,7 @@
 #include "world.h"
 
 #include <unordered_map>
+#include <utility>
 
 namespace rf {
 
@@ -140,7 +141,7 @@ Network BuildNetwork(const std::map<SectionID, TrackSection> &sections, const st
 
 	for (const auto &[id, signal] : signals) net.signals[signal.section].push_back(id);
 	for (auto &[section, list] : net.signals) {
-		std::sort(list.begin(), list.end(), [&signals](SignalID a, SignalID b) { return signals.at(a).at < signals.at(b).at; });
+		std::sort(list.begin(), list.end(), [&signals](SignalID a, SignalID b) { return std::pair(signals.at(a).at, a) < std::pair(signals.at(b).at, b); });
 	}
 
 	/* Pieces that touch without a signal between them are one block. */

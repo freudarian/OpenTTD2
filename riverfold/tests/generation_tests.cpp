@@ -209,7 +209,8 @@ TEST(generation, EverySettingWorks)
 	for (const MapSettings &settings : all) {
 		REQUIRE(settings.IsValid());
 		const int failures = _failures;
-		const Land land(seed++, {2 + 2 * static_cast<int>(seed % 2), 4}, settings);
+		seed++;
+		const Land land(seed - 1, {2 + 2 * static_cast<int>(seed % 2), 4}, settings);
 		CheckPlaces(land, settings);
 		if (_failures != failures) std::printf("    seed %u, setting %d\n", seed - 1, static_cast<int>(&settings - all.data()));
 		if (settings.industries == IndustryAmount::None) CHECK(land.Industries().empty());
@@ -834,4 +835,29 @@ TEST(generation, TownsGetStreetsAndHouses)
 		loaded->Tick();
 	}
 	CHECK(loaded->Hash() == w.Hash());
+}
+
+TEST(generation, SameTownsOnEveryComputer)
+{
+	/* Players of one game must get the same towns, with any compiler. Two draws in one expression are the usual mistake. */
+	World w(11, GameMode::Company, {4, 4}, MapSettings{});
+	w.FoundTowns(PlaceTowns(w));
+	uint64_t hash = 0xCBF29CE484222325ull;
+	auto add = [&hash](int64_t value) { hash = (hash ^ static_cast<uint64_t>(value)) * 0x100000001B3ull; };
+	for (int month = 0; month < 7; month++) {
+		if (month > 0) {
+			for (int i = 0; i < 1200; i++) w.Tick();
+		}
+		if (month % 6 != 0) continue;
+		for (const auto &[id, h] : w.Houses()) {
+			for (int64_t value : {int64_t{id}, int64_t{h.type}, int64_t{h.stage}, int64_t{std::lround(h.pos.x * 1000)}, int64_t{std::lround(h.pos.z * 1000)}}) add(value);
+		}
+		for (const auto &[id, road] : w.Roads().Roads()) {
+			add(id);
+			add(std::lround(road.Length() * 1000));
+		}
+		/* Change the numbers only when the rules for towns or new maps change. */
+		std::printf("    towns after %d months: %zu houses, fingerprint 0x%016llX\n", month, w.Houses().size(), static_cast<unsigned long long>(hash));
+		CHECK(hash == (month == 0 ? 0x540786914A1FD3F9ull : 0x18F9FF840790C068ull));
+	}
 }
