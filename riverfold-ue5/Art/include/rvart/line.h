@@ -62,7 +62,8 @@ constexpr double ARCH_SPAN = 12, ARCH_FOOT = 6.5, PIER_WIDE = 2.4, PIER_TALL = 3
 
 struct BridgeArt {
 	bool road = false;                    ///< Or a track.
-	enum class Style : uint8_t { Best, Stone, Steel } style = Style::Best; ///< Best: arches of stone where they fit, or else steel.
+	/** In the order of rv::BridgeKind. Auto: arches of stone where they fit, or else beams of iron. */
+	enum class Style : uint8_t { Auto, Timber, Stone, Iron, Steel, Concrete, SteelArch, Hanging, Cables, Tube, End } style = Style::Auto;
 	std::function<Frame(double s)> along; ///< The line at a distance along it: x forward and y to the left. Heights as in the rules.
 	double from = 0, to = 100;            ///< The part that is a bridge.
 	std::function<double(double x, double y)> ground;
@@ -73,16 +74,51 @@ struct BridgeLook {
 	std::vector<Mark> marks;
 	bool stone = false;
 	std::vector<double> pillars;          ///< Where they stand.
+	bool roof = false;                    ///< Overhead wires hang from it, so they need no masts there.
 };
 BridgeLook BuildBridge(const BridgeArt &bridge);
 /** From the middle to the outside of a bridge. */
 constexpr double BridgeHalf(bool road) { return road ? 6.78 : 2.62; }
+
+/* ---- Tunnels. ---- */
+
+struct TunnelArt {
+	enum class Kind : uint8_t { Track, Road, Double } kind = Kind::Track; ///< Double: two tracks beside each other in one tunnel.
+	std::function<Frame(double s)> along; ///< As for a bridge. Of two tracks, the line in the middle between them.
+	double between = 5;                   ///< Metres from track to track, 4.5 to 6.5.
+	double from = 0, to = 100;            ///< The part that is a tunnel, from mouth to mouth.
+	bool first = true, last = true;       ///< Whether there is a mouth at each end.
+};
+/** From the middle to the side of a tunnel, and its height above the line in the middle. */
+constexpr double TunnelHalf(TunnelArt::Kind kind) { return kind == TunnelArt::Kind::Road ? 7.0 : kind == TunnelArt::Kind::Double ? 5.25 : 2.75; } ///< For two tracks at 5 m.
+constexpr double TunnelHigh(TunnelArt::Kind kind) { return kind == TunnelArt::Kind::Road ? 7.0 : kind == TunnelArt::Kind::Double ? 7.6 : 7.2; }
+constexpr double TUNNEL_SEEN = 48; ///< So far from a mouth the inside is there. Trains and cars are hidden beyond it.
+WorksLook BuildTunnel(const TunnelArt &tunnel);
+
+/* ---- Overhead wire. ---- */
+
+struct WireArt {
+	std::function<Frame(double s)> along; ///< Of the track, as for a bridge.
+	double from = 0, to = 100;
+	double side = -1;                     ///< Masts on the right, or 1 for the left.
+	std::function<bool(double s)> free;   ///< Whether a mast can stand there. Empty: everywhere.
+	std::function<bool(double s)> roof;   ///< Whether a tunnel or a bridge holds the wire there. Empty: nowhere.
+};
+constexpr double WIRE_HIGH = 5.45; ///< Of the wire above the track. A train touches it here.
+constexpr double MAST_BESIDE = 2.95;
+/** Masts and wires. The wire starts and ends exactly at `from` and `to`, so that the next track can go on from there. */
+std::vector<Placement> BuildWires(const WireArt &wires);
 
 /* ---- Samples. ---- */
 
 /** A track over a valley on arches, and a road beside it on steel. `body` gets the road, the track and nothing else. */
 std::vector<Placement> SampleBridges(Shape &body);
 double SampleValley(double x, double y);
+/** All kinds of bridges beside each other. With `far`, the four that carry the longest spans. */
+std::vector<Placement> SampleKinds(Shape &body, bool far);
+/** A track and a road that go into a hill, and wires above the track. */
+std::vector<Placement> SampleTunnels(Shape &body);
+double SampleHill(double x, double y);
 /** A depot with two tracks, signals of all kinds, and a level crossing. */
 std::vector<Placement> SampleYard(Shape &body, double closed);
 

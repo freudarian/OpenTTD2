@@ -276,6 +276,10 @@ Piece PieceAt(int i)
 		"Bridge_Arch", "Bridge_Vault", "Bridge_Pier", "Bridge_Pier_Cap", "Bridge_Parapet", "Bridge_Parapet_Post", "Bridge_Parapet_Lamp", "Bridge_Girder", "Bridge_Floor", "Bridge_Railing", "Bridge_Railing_Post",
 		"Window_Arch", "Window_High", "Window_Rose", "Door_Great", "Door_Barn", "Gate_Coach", "Louvre", "Door_Hay", "Window_Wide",
 		"Buttress", "Cross", "Steps_Wide", "Ramp", "Sign_Inn", "Table_Garden", "Notice", "Swing", "Hopscotch",
+		"Bridge_Truss", "Bridge_Truss_Top", "Bridge_Portal", "Bridge_Rib", "Bridge_Hanger", "Bridge_Brace", "Bridge_Cable", "Bridge_Tower_Leg", "Bridge_Tower_Beam", "Bridge_Tower_Top",
+		"Bridge_Concrete_Deck", "Bridge_Concrete_Pier", "Bridge_Concrete_Head", "Bridge_Rail_Plain", "Bridge_Bent", "Bridge_Timber_Deck", "Bridge_Rail_Timber", "Bridge_Tube_Track", "Bridge_Tube_Road",
+		"Tunnel_Mouth_Track", "Tunnel_Mouth_Road", "Tunnel_Lining_Track", "Tunnel_Lining_Road", "Wire_Mast", "Wire_Arm", "Wire_Drop", "Wire_Span",
+		"Tunnel_Mouth_Double", "Tunnel_Lining_Double",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
@@ -315,6 +319,7 @@ int DetailOf(int i)
 	if (i < piece::WINDOW) return 0;
 	if (i == piece::DORMER || (i >= piece::CHIMNEY && i < piece::VANE) || (i >= piece::OAK && i < piece::HAZEL)) return 1;
 	if ((i >= piece::CANOPY && i <= piece::CANOPY_SLIM_POSTS) || i == piece::STAIRS || i == piece::FOOTBRIDGE || (i >= piece::BEECH && i < piece::BRICK_BLANK)) return 1;
+	if (i >= piece::TRUSS) return i == piece::RAIL_PLAIN || i == piece::RAIL_TIMBER || i == piece::HANGER || (i >= piece::MAST && i <= piece::WIRE) ? 1 : 0;
 	if (i >= piece::ARCH_WINDOW) return i == piece::BUTTRESS || i == piece::CROSS ? 1 : i >= piece::TABLE ? 3 : 2;
 	if (i >= piece::ARCH) return i == piece::PARAPET_LAMP || i == piece::RAILING || i == piece::RAILING_POST || i == piece::PARAPET_POST ? 1 : 0;
 	if (i >= piece::SIGNAL_POST) return i == piece::DEPOT_FRONT ? 0 : i == piece::SIGNAL_PLATE || i == piece::SIGNAL_ARROW || i == piece::DEPOT_SIGN ? 2 : 1;

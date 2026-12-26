@@ -19,8 +19,8 @@ int main(int argc, char **argv)
 	const uint64_t seed = argc > 3 ? std::strtoull(argv[3], nullptr, 10) : 7;
 	/* 0 houses gives a bit of wild land, -1 a station, -2 all trees, -3 to -6 an industry, -7 two trains, -8 bridges, -9 a depot, signals and a crossing, -10 a village, and -13 to -16 one that is asleep. */
 	Shape body;
-	std::vector<Placement> street = houses > 0 ? SampleStreet(houses, seed) : houses == 0 ? SampleWoods(seed) : houses == -10 ? SampleVillage(seed) : houses <= -13 ? SampleWorks(-houses - 13, -1) : houses == -7 ? SampleTrains(body) : houses == -8 ? SampleBridges(body) : houses == -9 ? SampleYard(body, 1) : houses <= -3 ? SampleWorks(-houses - 3, 5.3) : houses == -2 ? SampleTrees() : SampleStation(body);
-	if (houses == -1 || (houses <= -7 && houses >= -9)) street.push_back({piece::COUNT, {}, 1, {1, 1, 1}});
+	std::vector<Placement> street = houses > 0 ? SampleStreet(houses, seed) : houses == 0 ? SampleWoods(seed) : houses == -10 ? SampleVillage(seed) : houses == -11 ? SampleKinds(body, false) : houses == -12 ? SampleKinds(body, true) : houses == -20 ? SampleTunnels(body) : houses <= -13 && houses > -20 ? SampleWorks(-houses - 13, -1) : houses == -7 ? SampleTrains(body) : houses == -8 ? SampleBridges(body) : houses == -9 ? SampleYard(body, 1) : houses <= -3 ? SampleWorks(-houses - 3, 5.3) : houses == -2 ? SampleTrees() : SampleStation(body);
+	if (houses == -1 || (houses <= -7 && houses >= -9) || houses == -11 || houses == -12 || houses == -20) street.push_back({piece::COUNT, {}, 1, {1, 1, 1}});
 	std::set<int> used;
 	for (const Placement &p : street) used.insert(p.piece);
 	FILE *f = std::fopen(path, "wb");
@@ -40,7 +40,7 @@ int main(int argc, char **argv)
 		Number(f, p.piece);
 		for (V3 v : {p.frame.o, p.frame.x * (p.scale * p.stretch.x), p.frame.y * (p.scale * p.stretch.y), p.frame.z * (p.scale * p.stretch.z), p.tint}) Put(f, {v.x, v.y, v.z});
 	}
-	for (int i = 0; i <= 160; i++) for (int k = 0; k <= 160; k++) Put(f, {houses == -8 ? SampleValley(-60 + i * .75, -30 + k * .75) : houses == -1 || (houses < -2 && houses != -10) ? 0 : SampleGround(-60 + i * .75, -30 + k * .75)});
+	for (int i = 0; i <= 160; i++) for (int k = 0; k <= 160; k++) Put(f, {houses == -8 || houses == -11 || houses == -12 ? SampleValley(-60 + i * .75, -30 + k * .75) : houses == -20 ? SampleHill(-60 + i * .75, -30 + k * .75) : houses == -1 || (houses < -2 && houses != -10) ? 0 : SampleGround(-60 + i * .75, -30 + k * .75)});
 	Number(f, houses >= 0 || houses == -2 || houses == -10); // Whether there is a street.
 	std::fclose(f);
 	return 0;
