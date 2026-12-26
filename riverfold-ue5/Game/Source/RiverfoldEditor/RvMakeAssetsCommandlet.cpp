@@ -98,11 +98,13 @@ static void MakeMaterials()
 {
 	{
 		FMaterialMaker K(TEXT("M_Land"));
+		auto Uv = [&](int32 i) { auto* T = K.Add<UMaterialExpressionTextureCoordinate>(); T->CoordinateIndex = i; return T; };
 		K.M->bTangentSpaceNormal = false;
 		auto* C = K.Code(TEXT(R"(
 float2 P = RvD(WP).xy * 0.01; float H = RvD(WP).z * 0.01;
 float dist = length((RvD(Cam) - RvD(WP))) * 0.01;
 float forest = VC.r, farm = VC.g, sand = VC.b, town = VC.a;
+float jungle = UV0.x, bare = UV0.y, rocky = UV1.x, marsh = UV1.y, snow = UV2.x, desert = UV2.y;
 float big = RvFbm(P / 420), mid = RvFbm(P / 60 + 3), near1 = RvNoise(P * 0.9), near2 = RvNoise(P * 4.3);
 float close = saturate(1 - dist / 260), closer = saturate(1 - dist / 70);
 
@@ -126,6 +128,9 @@ crop *= 1 + 0.11 * rows * saturate(1 - dist / 220) + 0.16 * (mid - 0.5);
 crop *= lerp(1, 0.75 + 0.5 * near2, closer * 0.5);
 float hedge = saturate((3.2 - edge) / max(fwidth(edge), 0.8) + 0.5) * saturate(9 / max(fwidth(edge), 0.01));
 crop = lerp(crop, float3(0.045, 0.095, 0.018), hedge * 0.85);
+meadow = lerp(meadow, float3(0.060, 0.135, 0.022) * (0.8 + 0.4 * near1), jungle * 0.8);
+float puddle = smoothstep(0.52, 0.60, RvFbm(P / 11));
+meadow = lerp(meadow, lerp(float3(0.105, 0.115, 0.040), float3(0.040, 0.048, 0.030), puddle) * (0.8 + 0.4 * near1), marsh * 0.9);
 float3 col = lerp(meadow, crop, saturate(farm * 3 - 1.2));
 
 /* Woods: a dark floor near the camera, and the look of tree tops where trees are too small to draw. */
@@ -139,21 +144,26 @@ col = lerp(col, lerp(floor3, crowns, smoothstep(2300, 3300, dist)), wood);
 col = lerp(col, lerp(float3(0.075, 0.125, 0.026), float3(0.118, 0.160, 0.040), mid), town * 0.85);
 float3 rock = lerp(float3(0.115, 0.102, 0.088), float3(0.215, 0.195, 0.168), RvFbm(float2(P.x + P.y, H * 3) / 6)) * (0.82 + 0.36 * near1);
 float steep = 1 - normalize(N).z;
-float stony = smoothstep(0.17, 0.30, steep + (mid - 0.5) * 0.09);
+float stony = saturate(smoothstep(0.17, 0.30, steep + (mid - 0.5) * 0.09) + smoothstep(0.35, 0.75, rocky + (mid - 0.5) * 0.5));
+float ripple = sin(dot(P, float2(1.3, 0.7)) + 4 * RvNoise(P / 9)) * 0.06 * closer;
+col = lerp(col, lerp(float3(0.42, 0.29, 0.155), float3(0.54, 0.39, 0.22), mid) * (0.94 + 0.12 * near2 + ripple), smoothstep(0.25, 0.7, desert + (mid - 0.5) * 0.3));
 float earth = smoothstep(0.10, 0.17, steep + (near1 - 0.5) * 0.05);
 col = lerp(col, float3(0.215, 0.150, 0.088) * (0.8 + 0.4 * near1), earth * 0.55 * saturate(1 - (H - 150) / 150));
 col = lerp(col, rock, stony);
 col = lerp(col, float3(0.150, 0.150, 0.098) * (0.8 + 0.4 * mid), saturate((H - 300) / 130) * (1 - stony));
 col = lerp(col, float3(0.40, 0.32, 0.205) * (0.86 + 0.28 * near2), sand * (1 - stony));
+col = lerp(col, float3(0.200, 0.142, 0.086) * (0.75 + 0.5 * near2), bare * (0.75 + 0.25 * near1));
+float white = smoothstep(0.35, 0.65, snow + (mid - 0.5) * 0.35 - 0.25 * smoothstep(0.30, 0.45, steep));
+col = lerp(col, float3(0.72, 0.76, 0.82) * (0.93 + 0.07 * near1), white);
 col = lerp(col, float3(0.10, 0.095, 0.060), saturate(-H / 3));
 
 /* Small bumps close by. */
 float e = 0.12; float amount = 0.16 * closer * (1 - 0.6 * town) + 0.10 * close;
 float a = RvNoise(P * 2.3), bx = RvNoise((P + float2(e, 0)) * 2.3), by = RvNoise((P + float2(0, e)) * 2.3);
 Bump = normalize(normalize(N) - float3(bx - a, by - a, 0) * amount * 2.6);
-Rough = lerp(0.92, 0.80, stony);
+Rough = lerp(lerp(lerp(0.92, 0.80, stony), 0.62, white), 0.35, marsh * puddle * 0.8);
 return col;
-)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", nullptr}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}}, {{"Bump", CMOT_Float3}, {"Rough", CMOT_Float1}});
+)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", nullptr}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"UV0", Uv(0)}, {"UV1", Uv(1)}, {"UV2", Uv(2)}}, {{"Bump", CMOT_Float3}, {"Rough", CMOT_Float1}});
 		auto* Join = K.Code(TEXT("return float4(RGB, A);"), CMOT_Float4, {{"RGB", nullptr}, {"A", nullptr}});
 		auto* V = K.Add<UMaterialExpressionVertexColor>();
 		Connect(Join->Inputs[0].Input, V, 0);
@@ -237,6 +247,25 @@ float stones = lerp(0.5, RvHash(P * 14) * 0.6 + RvNoise(P * 9) * 0.4, sharp);
 Rough = 0.95; Metal = 0;
 return lerp(float3(0.13, 0.115, 0.10), float3(0.33, 0.30, 0.265), stones) * (0.85 + 0.3 * RvFbm(P / 3));
 )"));
+	{
+		/* Fields of a farm, painted over the land. The colour of a point is the crop, UV the metres along and across the rows. */
+		FMaterialMaker K(TEXT("M_Field"));
+		auto* V = K.Add<UMaterialExpressionVertexColor>();
+		auto* C = K.Code(TEXT(R"(
+float2 P = RvD(WP).xy * 0.01;
+float3 col = pow(max(RGB, 0), 2.2) * (0.82 + 0.36 * RvFbm(P / 14));
+float fine = saturate(0.5 / max(fwidth(UV.y), 1e-3));
+col *= 1 + 0.22 * sin(UV.y * 5.2) * fine * saturate(fine);
+col *= 0.85 + 0.3 * lerp(0.5, RvNoise(P * 3.1), saturate(0.4 / max(fwidth(P.x) + fwidth(P.y), 1e-3)));
+Rough = 0.93;
+return col;
+)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"RGB", V}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}}, {{"Rough", CMOT_Float1}});
+		auto* E = K.M->GetEditorOnlyData();
+		Connect(E->BaseColor, C, 0);
+		Connect(E->Roughness, C, 1);
+		K.PullForward();
+		K.Finish(false, false);
+	}
 	Ground(TEXT("M_Rail"), TEXT("float top = step(0.5, UV.x); Rough = lerp(0.7, 0.24, top); Metal = lerp(0.2, 1, top); return lerp(float3(0.16, 0.085, 0.05), float3(0.55, 0.54, 0.52), top);"));
 	{
 		/* For all models. The colour of a point says how it looks, its alpha how rough it is. U = 1 is paint that differs for each house, U = 2 is a leaf. */
@@ -260,7 +289,7 @@ return col;
 		K.Finish(true, true);
 	}
 	{
-		/* For the pieces of Art. U = 1 takes the paint of the instance. V = 1 is metal and V = -1 a leaf. From far away these numbers get mixed, so what lies between must make sense. */
+		/* For the pieces of Art. U = 1 takes the paint of the instance, U = -1 is a lamp and U = -2 a window, for the night. V = 1 is metal and V = -1 a leaf. From far away these numbers get mixed, so what lies between must make sense. */
 		FMaterialMaker K(TEXT("M_Art"));
 		auto* V = K.Add<UMaterialExpressionVertexColor>();
 		auto* Paint = K.Add<UMaterialExpressionPerInstanceCustomData3Vector>();
@@ -709,7 +738,7 @@ static void MakePieces()
 		for (const rv::art::Triangle& T : rv::art::MakePiece(i).triangles)
 		{
 			const FVector3f RGB(FMath::Min(T.paint.rgb.x, 1.0), FMath::Min(T.paint.rgb.y, 1.0), FMath::Min(T.paint.rgb.z, 1.0));
-			const FColour C{RGB, float(FMath::Min(T.paint.rough, 1.0)), T.paint.tinted ? 1.f : 0.f, T.paint.surface == rv::art::Surface::Metal ? 1.f : T.paint.surface == rv::art::Surface::Leaf ? -1.f : 0.f};
+			const FColour C{RGB, float(FMath::Min(T.paint.rough, 1.0)), T.paint.tinted ? 1.f : T.paint.surface == rv::art::Surface::Lamp ? -1.f : T.paint.surface == rv::art::Surface::Glass ? -2.f : 0.f, T.paint.surface == rv::art::Surface::Metal ? 1.f : T.paint.surface == rv::art::Surface::Leaf ? -1.f : 0.f};
 			S.bLoose = T.paint.surface == rv::art::Surface::Leaf;
 			S.Tri(F(T.p[0]), F(T.p[1]), F(T.p[2]), F(T.n[0]), F(T.n[1]), F(T.n[2]), C);
 			if (S.bLoose) S.Tri(F(T.p[2]), F(T.p[1]), F(T.p[0]), F(T.n[2]), F(T.n[1]), F(T.n[0]), C);
