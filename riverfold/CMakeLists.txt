@@ -41,6 +41,10 @@ add_library(riverfold_sim STATIC
     src/sim/terrain.h
     src/sim/train.cpp
     src/sim/train.h
+    src/sim/vehicle_life.cpp
+    src/sim/vehicle_life.h
+    src/sim/vehicle_models.cpp
+    src/sim/vehicle_models.h
     src/sim/vec.cpp
     src/sim/vec.h
     src/sim/world.cpp

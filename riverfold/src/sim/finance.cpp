@@ -230,6 +230,7 @@ void World::TickQuarter()
 		c.quarters.insert(c.quarters.begin(), std::exchange(c.quarter, {}));
 		if (c.quarters.size() > rules::MAX_QUARTERS) c.quarters.pop_back();
 		c.quarters[0].performance = this->GetScore(id).total;
+		if (c.preview_pause > 0) c.preview_pause--;
 		c.quarters[0].value = this->CompanyValue(id);
 
 		/* A better company gets a bigger headquarters. It never shrinks. */
@@ -399,9 +400,7 @@ void World::TransferCompany(CompanyID from, CompanyID to)
 		for (auto &[id, t] : this->trains) {
 			if (t.owner != from) continue;
 			this->PayDelivery(t);
-			for (const Vehicle &v : t.vehicles) {
-				for (const CargoPacket &p : v.cargo) this->wasted[p.cargo] += p.amount;
-			}
+			for (const Vehicle &v : t.vehicles) this->WasteCargo(v);
 			sold.push_back(id);
 		}
 		for (TrainID id : sold) {
@@ -443,6 +442,11 @@ void World::TransferCompany(CompanyID from, CompanyID to)
 	for (Company &c : this->companies) {
 		c.asked &= mask;
 		if (c.offered_to == from) c.offered_to = 0;
+	}
+	for (VehicleModel &m : this->models) {
+		m.hidden &= mask;
+		m.preview_for &= mask;
+		if (m.offered_to == from) m.offered_to = m.offer_days = 0;
 	}
 	Company left;
 	left.name = old.name;

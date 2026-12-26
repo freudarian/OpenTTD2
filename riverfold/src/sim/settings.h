@@ -28,6 +28,9 @@ enum class EconomyKind : uint8_t {
 /** Can companies build industries that make cargo from nothing? */
 enum class RawIndustryFunding : uint8_t { No, Fund, Prospect, End };
 
+/** How often trains break down, like VehicleBreakdowns in OpenTTD. */
+enum class BreakdownLevel : uint8_t { None, Reduced, Normal, End };
+
 /** Everything here is saved with the game. Numbers can be changed with the command ChangeSetting. */
 struct GameSettings {
 	int32_t start_year = calendar::START_YEAR;
@@ -43,11 +46,14 @@ struct GameSettings {
 	uint8_t subsidy_years = 1;
 	uint8_t interest = 2;       ///< Per cent a year.
 	int64_t max_loan = 9000000;
+	BreakdownLevel breakdowns = BreakdownLevel::Reduced;
+	bool never_expire = false;  ///< Can old models be bought for ever?
 };
 
 /** Settings that can be changed during the game. */
 enum class SettingID : uint8_t {
-	Economy, RawIndustries, NewIndustries, Recessions, Inflation, Bankruptcy, GiveMoney, Subsidies, SubsidyMultiplier, SubsidyYears, Interest, MaxLoan, End
+	Economy, RawIndustries, NewIndustries, Recessions, Inflation, Bankruptcy, GiveMoney, Subsidies, SubsidyMultiplier, SubsidyYears, Interest, MaxLoan,
+	Breakdowns, NeverExpire, End
 };
 
 /** Set a value. @return False if it is out of range. */

@@ -19,7 +19,7 @@ namespace rf {
 
 /** Oldest and newest save version that can be loaded. Add a version for each change of the format. */
 constexpr uint32_t OLDEST_SAVE_VERSION = 1;
-constexpr uint32_t SAVE_VERSION = 8; ///< 2: companies, stations, orders, cargo and news. 3: levelled stretches of track. 4: map size, and only the changes to the land. 5: kinds of cargo and station ratings. 8: changing industries, news with links, loans and settings.
+constexpr uint32_t SAVE_VERSION = 10; ///< 2: companies, stations, orders, cargo and news. 3: levelled stretches of track. 4: map size, and only the changes to the land. 5: kinds of cargo and station ratings. 8: changing industries, news with links, loans and settings. 9: kept for the map generator. 10: vehicle models and the life of vehicles.
 
 /** Pack the world in the save format. */
 std::vector<uint8_t> PackWorld(const World &world);

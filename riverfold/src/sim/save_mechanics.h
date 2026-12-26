@@ -19,6 +19,8 @@ namespace rf {
 
 /** Save version in which this part was added. */
 constexpr uint32_t MECHANICS_SAVE_VERSION = 8;
+/** The same for the models and the life of vehicles. */
+constexpr uint32_t VEHICLES_SAVE_VERSION = 10;
 
 /** Is this the class that reads a save? Only that one can fail. */
 template <typename Tio>
@@ -236,9 +238,89 @@ struct MechanicsAccess {
 	}
 
 	template <typename Tio>
+	static void Vehicles(Tio &io, World &w)
+	{
+		/* A later version may know more models. This one leaves them out. */
+		const uint32_t count = io.Count(w.models.size());
+		for (uint32_t i = 0; i < count; i++) {
+			VehicleModel none;
+			VehicleModel &m = i < w.models.size() ? w.models[i] : none;
+			io(m.stage);
+			io(m.name);
+			io(m.appears);
+			io(m.age);
+			for (uint16_t *v : {&m.reliability, &m.reliability_start, &m.reliability_best, &m.reliability_end}) io(*v);
+			for (uint32_t *v : {&m.growing, &m.steady, &m.declining}) io(*v);
+			for (uint8_t *v : {&m.hidden, &m.preview_for, &m.asked, &m.offered_to, &m.offer_days}) io(*v);
+		}
+		for (Company &c : w.companies) {
+			io(c.renew.active);
+			io(c.renew.months);
+			io(c.renew.money);
+			io(c.renew.keep_length);
+			io(c.preview_pause);
+			c.replacements.resize(io.Count(c.replacements.size()));
+			for (ReplaceRule &r : c.replacements) {
+				io(r.from);
+				io(r.to);
+				io(r.when_old);
+			}
+		}
+		for (auto &[id, t] : w.trains) {
+			io(t.life.serviced);
+			for (uint32_t *v : {&t.life.service_days, &t.life.breaks_in, &t.life.broken_for, &t.life.breakdowns}) io(*v);
+			io(t.life.to_service);
+			for (Vehicle &v : t.vehicles) {
+				io(v.life.built);
+				io(v.life.value);
+				io(v.life.age);
+				io(v.life.old_at);
+				io(v.life.reliability);
+				io(v.life.decay);
+				io(v.life.strain);
+			}
+		}
+	}
+
+	/** The world has models already, but for the first day of the game. */
+	static void UpgradeVehicles(World &w)
+	{
+		w.StartModels();
+		for (auto &[id, t] : w.trains) {
+			if (t.test || t.vehicles.empty()) continue;
+			t.life.serviced = w.tick;
+			Money price = 0;
+			for (const Vehicle &v : t.vehicles) price += GetVehicleSpec(v.kind).price;
+			Money left = t.value;
+			for (Vehicle &v : t.vehicles) {
+				v.life = w.MakeVehicle(v.kind).life;
+				v.life.built = t.built;
+				v.life.age = static_cast<uint32_t>((w.tick - std::min(t.built, w.tick)) / calendar::DAY);
+				v.life.value = t.value * GetVehicleSpec(v.kind).price / price;
+				left -= v.life.value;
+			}
+			t.vehicles[0].life.value += left;
+		}
+	}
+
+	template <typename Tio>
 	static void State(Tio &io, World &w)
 	{
-		if (io.version < MECHANICS_SAVE_VERSION) return Upgrade(w);
+		if (io.version >= MECHANICS_SAVE_VERSION) {
+			Mechanics(io, w);
+		} else {
+			Upgrade(w);
+		}
+		if (io.version >= VEHICLES_SAVE_VERSION) {
+			Vehicles(io, w);
+		} else {
+			UpgradeVehicles(w);
+		}
+	}
+
+	template <typename Tio>
+	static void Mechanics(Tio &io, World &w)
+	{
 		Settings(io, w.settings);
 		io(w.economy.months_to_change);
 		io(w.economy.prices);
@@ -293,6 +375,14 @@ struct MechanicsAccess {
 		for (const Company &c : w.companies) {
 			if (c.loan < 0 || c.colour >= 16 || c.headquarters_level > 4 || c.offered_to > w.companies.size() || c.quarters.size() > rules::MAX_QUARTERS) return false;
 			if (c.headquarters != INVALID_ID && c.headquarters >= w.buildings.size()) return false;
+		}
+		for (const VehicleModel &m : w.models) {
+			if (m.stage >= ModelStage::End || m.growing == 0 || m.declining == 0 || m.offered_to > w.companies.size() || (m.offered_to != 0 && m.offer_days == 0)) return false;
+		}
+		for (const Company &c : w.companies) {
+			for (const ReplaceRule &r : c.replacements) {
+				if (r.from >= VehicleKind::End || r.to >= VehicleKind::End) return false;
+			}
 		}
 		for (const Subsidy &s : w.subsidies) {
 			if (s.cargo >= CargoType::End || s.company > w.companies.size() || s.months == 0) return false;

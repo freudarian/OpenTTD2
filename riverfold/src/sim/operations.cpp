@@ -14,6 +14,7 @@
 
 #include "world.h"
 
+#include <numeric>
 #include <utility>
 
 namespace rf {
@@ -136,21 +137,25 @@ CommandResult World::Run(const BuyTrain &command, CompanyID company)
 {
 	auto depot = this->facilities.find(command.depot);
 	if (depot == this->facilities.end() || depot->second.kind != FacilityKind::Depot || depot->second.owner != company) return {"Choose one of your depots first."};
-	if (command.wagons < 1 || command.wagons > rules::MAX_WAGONS) return {"A train has 1 to 4 wagons."};
+	if (!this->CanBuyModel(command.engine, company) || !GetVehicleSpec(command.engine).IsEngine()) return {"This locomotive is not for sale."};
+	/* A railcar carries passengers by itself. */
+	const uint32_t fewest = GetVehicleSpec(command.engine).capacity > 0 ? 0 : 1;
+	if (command.wagons < fewest || command.wagons > rules::MAX_WAGONS) return {"A train has 1 to 4 wagons."};
+	if (!this->CanBuyModel(command.wagon, company) || GetVehicleSpec(command.wagon).IsEngine()) return {"This wagon is not for sale."};
 	if (this->TrainOnLine(depot->second.section) != INVALID_ID) return {"There is already a train on this line, and there are no signals yet to keep two apart."};
-	const Money price = this->mode == GameMode::Creative ? 0 : this->Inflated(TrainPrice(command.wagons));
+	const Money price = this->ModelPrice(command.engine) + command.wagons * this->ModelPrice(command.wagon);
 	if (!this->CanPay(company, price)) return {"There is not enough money for this."};
 
 	Train t;
 	t.owner = company;
 	t.name = "Train " + std::to_string(++this->Owner(company).trains_bought);
-	t.vehicles.push_back(Vehicle(VehicleKind::Locomotive));
-	for (uint32_t i = 0; i < command.wagons; i++) t.vehicles.push_back(Vehicle(VehicleKind::GrainWagon));
+	t.vehicles.push_back(this->MakeVehicle(command.engine));
+	for (uint32_t i = 0; i < command.wagons; i++) t.vehicles.push_back(this->MakeVehicle(command.wagon));
 	t.route = TraceRoute(*this, depot->second.section, false);
 	t.position = *StopPosition(t, depot->second);
 	t.running = false;
 	t.value = price;
-	t.built = this->tick;
+	t.built = t.life.serviced = this->tick;
 	this->Book(company, LedgerKind::Vehicles, -price);
 	const TrainID id = this->next_id++;
 	this->trains.emplace(id, std::move(t));
@@ -161,16 +166,9 @@ CommandResult World::Run(const SellTrain &command, CompanyID company)
 {
 	Train *t = this->OwnTrain(command.train, company);
 	if (t == nullptr) return {"There is no train."};
-	const bool in_depot = t->speed == 0 && std::any_of(this->facilities.begin(), this->facilities.end(), [t](const auto &item) {
-		if (item.second.kind != FacilityKind::Depot) return false;
-		const std::optional<double> stop = StopPosition(*t, item.second);
-		return stop.has_value() && std::abs(*stop - t->position) < 1;
-	});
-	if (!in_depot) return {"A train can only be sold in a depot."};
+	if (this->DepotOf(*t) == INVALID_ID) return {"A train can only be sold in a depot."};
 	this->PayDelivery(*t);
-	for (const Vehicle &v : t->vehicles) {
-		for (const CargoPacket &p : v.cargo) this->wasted[p.cargo] += p.amount;
-	}
+	for (const Vehicle &v : t->vehicles) this->WasteCargo(v);
 	const Money value = t->value;
 	this->train_results.erase(command.train);
 	this->Book(company, LedgerKind::Vehicles, value);
@@ -211,6 +209,7 @@ CommandResult World::Run(const SendToDepot &command, CompanyID company)
 	for (const auto &[id, f] : this->facilities) {
 		if (f.kind != FacilityKind::Depot || !PlaceOnRoute(*t, f).has_value()) continue;
 		t->to_depot = true;
+		t->life.to_service = false;
 		t->running = true;
 		return {};
 	}
@@ -319,15 +318,15 @@ void World::TickMonth()
 {
 	if (this->tick % scale::MONTH != 0) return;
 	this->TickIndustryMonth();
+	this->TickModelsMonth();
 	std::vector<Money> before, upkeep(this->companies.size());
 	for (const Company &c : this->companies) before.push_back(c.money);
 	for (const auto &[id, s] : this->sections) upkeep[s.owner - 1u] += static_cast<Money>(s.alignment.Length() / 2) * rules::TRACK_UPKEEP;
 	for (const auto &[id, f] : this->facilities) upkeep[f.owner - 1u] += rules::FACILITY_UPKEEP;
 	for (auto &[id, t] : this->trains) {
 		if (t.test) continue;
-		t.value -= t.value / 120;
 		if (!t.running) continue;
-		const Money running = this->Inflated(rules::TRAIN_UPKEEP);
+		const Money running = this->Inflated(std::accumulate(t.vehicles.begin(), t.vehicles.end(), Money{0}, [](Money sum, const Vehicle &v) { return sum + GetVehicleSpec(v.kind).upkeep; }));
 		if (this->mode == GameMode::Company) t.costs += running;
 		this->Book(t.owner, LedgerKind::RunningCosts, -running);
 	}
@@ -447,8 +446,8 @@ bool World::HandleCargo(Train &train)
 			StationCargo &c = station.Cargo(v.cargo_type);
 			c.rated = true;
 			c.since_pickup = 0;
-			c.last_speed = static_cast<uint8_t>(std::min(255.0, rules::LINE_SPEED * 3.6));
-			c.last_age = static_cast<uint8_t>(std::min<uint64_t>(255, (this->tick - train.built) / rules::YEAR));
+			c.last_speed = static_cast<uint8_t>(std::min(255.0, train.TopSpeed()));
+			c.last_age = static_cast<uint8_t>(std::min<uint64_t>(255, (this->tick - train.vehicles[0].life.built) / rules::YEAR));
 			if (next == nullptr && !c.packets.empty()) next = &v;
 		}
 		if (next != nullptr) {
@@ -465,7 +464,7 @@ bool World::HandleCargo(Train &train)
 	return train.stop_ticks >= SHORTEST_STOP;
 }
 
-void World::TickTrain(Train &train)
+void World::TickTrain(TrainID id, Train &train)
 {
 	if (train.test) {
 		TickTestTrain(*this, train);
@@ -478,6 +477,8 @@ void World::TickTrain(Train &train)
 			for (CargoPacket &p : v.cargo) p.periods++;
 		}
 	}
+
+	if (this->TickBreakdown(train)) return;
 
 	/* Forget orders for stations that are gone. */
 	for (size_t i = 0; i < train.orders.size();) {
@@ -501,6 +502,7 @@ void World::TickTrain(Train &train)
 		this->PayDelivery(train);
 		if (stay) train.current_order = (train.current_order + 1) % static_cast<uint32_t>(train.orders.size());
 		train.at_station = INVALID_ID;
+		this->PlanService(train);
 	}
 
 	/* Where to? */
@@ -508,14 +510,14 @@ void World::TickTrain(Train &train)
 	std::optional<double> stop;
 	TrainStatus problem = TrainStatus::Stopped;
 	if (train.to_depot) {
-		for (const auto &[id, f] : this->facilities) {
+		for (const auto &[depot, f] : this->facilities) {
 			if (f.kind != FacilityKind::Depot || f.owner != train.owner) continue;
 			const std::optional<double> place = StopPosition(train, f);
 			if (!place.has_value() || (stop.has_value() && std::abs(*stop - train.position) <= std::abs(*place - train.position))) continue;
 			stop = place;
-			target = id;
+			target = depot;
 		}
-		if (target == INVALID_ID) train.to_depot = false;
+		if (target == INVALID_ID) train.to_depot = train.life.to_service = false;
 	} else if (!has_orders) {
 		problem = TrainStatus::NoOrders;
 	} else {
@@ -534,9 +536,7 @@ void World::TickTrain(Train &train)
 	if (go) {
 		if (!DriveTrain(*this, train, std::abs(*stop - train.position), true)) return;
 		if (train.to_depot) {
-			train.to_depot = false;
-			train.running = false;
-			train.status = TrainStatus::Stopped;
+			this->EnterDepot(id, train);
 		} else {
 			this->Arrive(train, target);
 		}
@@ -566,8 +566,10 @@ void World::Tick()
 	if (this->tick % calendar::DAY == 0) {
 		this->TickFinanceDay();
 		this->TickNewsDay();
+		this->TickModelsDay();
+		this->TickVehiclesDay();
 	}
-	for (auto &[id, t] : this->trains) this->TickTrain(t);
+	for (auto &[id, t] : this->trains) this->TickTrain(id, t);
 	this->TickMonth();
 }
 

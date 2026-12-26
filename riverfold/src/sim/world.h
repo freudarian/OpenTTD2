@@ -50,7 +50,7 @@ struct RemoveTrain { TrainID train; };
 struct SetTrainRunning { TrainID train; bool running; };
 struct BuildFacility { FacilityDraft draft; };
 struct DemolishFacility { FacilityID facility; };
-struct BuyTrain { FacilityID depot; uint32_t wagons; };
+struct BuyTrain { FacilityID depot; uint32_t wagons; VehicleKind engine = VehicleKind::Locomotive; VehicleKind wagon = VehicleKind::GrainWagon; };
 struct SellTrain { TrainID train; };
 struct SetOrders { TrainID train; std::vector<Order> orders; };
 struct SkipOrder { TrainID train; };
@@ -67,12 +67,23 @@ struct BuyCompany { CompanyID company; bool hostile = false; }; ///< Hostile: bu
 struct BuildIndustry { IndustryKind kind; Vec2 pos; double heading; };
 struct ProspectIndustry { IndustryKind kind; }; ///< Pay for a search, which may find a place anywhere on the map, or nothing.
 struct ChangeSetting { SettingID setting; int64_t value; };
+struct AcceptPreview { VehicleKind kind; };
+struct HideModel { VehicleKind kind; bool hidden; };
+struct RenameModel { VehicleKind kind; std::string name; }; ///< An empty name brings the old one back.
+struct BuyVehicles { TrainID train; VehicleKind kind; uint32_t count = 1; }; ///< For a train in a depot.
+struct SellVehicle { TrainID train; uint32_t index; };
+struct MoveVehicle { TrainID train; uint32_t from; uint32_t to; };
+struct RenameTrain { TrainID train; std::string name; };
+struct SetServiceDays { TrainID train; uint32_t days; };
+struct ReplaceModel { ReplaceRule rule; }; ///< The same model twice ends the rule for it.
+struct SetRenewal { RenewSettings settings; };
 struct UndoEdit {};
 struct RedoEdit {};
 using Command = std::variant<BuildTrack, TerrainBrush, DemolishTrack, PlaceTrain, RemoveTrain, SetTrainRunning,
 	BuildFacility, DemolishFacility, BuyTrain, SellTrain, SetOrders, SkipOrder, SendToDepot, FoundCompany, UndoEdit, RedoEdit,
 	BuildIndustry, ProspectIndustry, ChangeSetting,
-	BorrowMoney, RepayMoney, GiveMoney, RenameCompany, RenamePresident, SetCompanyColour, BuildHeadquarters, BuyCompany>;
+	BorrowMoney, RepayMoney, GiveMoney, RenameCompany, RenamePresident, SetCompanyColour, BuildHeadquarters, BuyCompany,
+	AcceptPreview, HideModel, RenameModel, BuyVehicles, SellVehicle, MoveVehicle, RenameTrain, SetServiceDays, ReplaceModel, SetRenewal>;
 
 struct CommandResult {
 	std::string error; ///< Empty when the command succeeded.
@@ -170,6 +181,12 @@ public:
 	const std::vector<Building> &Buildings() const { return this->buildings; }
 	const GameSettings &Settings() const { return this->settings; }
 	Date Today() const { return DateOf(this->tick, this->settings.start_year); }
+	const VehicleModel &Model(VehicleKind kind) const { return this->models[static_cast<size_t>(kind)]; }
+	std::string ModelName(VehicleKind kind) const;
+	/** Of one vehicle, in the money of today. */
+	Money ModelPrice(VehicleKind kind) const { return this->mode == GameMode::Creative ? 0 : this->Inflated(GetVehicleSpec(kind).price); }
+	bool CanBuyModel(VehicleKind kind, CompanyID company) const;
+	FacilityID DepotOf(const Train &train) const; ///< Where the train stands still, or INVALID_ID.
 	const EconomyState &Economy() const { return this->economy; }
 	const std::vector<Subsidy> &Subsidies() const { return this->subsidies; }
 	Money MostToBorrow() const; ///< The highest loan that a company can have now.
@@ -244,6 +261,7 @@ private:
 	EconomyState economy;
 	IndustryPlanner industry_planner;
 	std::vector<Subsidy> subsidies;
+	std::vector<VehicleModel> models; ///< One for each VehicleKind.
 	std::map<TrainID, TrainResult> train_results;
 	std::map<FacilityID, uint32_t> station_accepts; ///< What each station accepted when that was last looked at.
 	std::map<FacilityID, uint64_t> last_unloaded; ///< Step of the last delivery to each station.
@@ -318,7 +336,26 @@ private:
 	void TickIndustryDay();
 	void TickIndustryMonth();
 	void TickMonth();
-	void TickTrain(Train &train);
+	void StartModels();
+	CompanyID FindPreviewCompany(const VehicleModel &model) const;
+	void AddModelNews(NewsType type, VehicleKind kind, CompanyID company);
+	void AddTrainNews(NewsType type, TrainID id, const Train &train, int32_t value = 0);
+	void TickModelsDay();
+	void TickModelsMonth();
+	Vehicle MakeVehicle(VehicleKind kind) const;
+	void ChangeVehicles(Train &train, FacilityID depot, std::vector<Vehicle> vehicles);
+	void WasteCargo(const Vehicle &vehicle);
+	void CheckBreakdown(Train &train);
+	bool TickBreakdown(Train &train);
+	void ServiceTrain(Train &train);
+	bool NeedsService(const Train &train) const;
+	void PlanService(Train &train);
+	void EnterDepot(TrainID id, Train &train);
+	void TickVehiclesDay();
+	const ReplaceRule *FindRule(const Train &train, VehicleKind kind) const;
+	VehicleKind ReplacementFor(const Train &train, const Vehicle &vehicle) const;
+	void RenewTrain(TrainID id, Train &train);
+	void TickTrain(TrainID id, Train &train);
 	void Arrive(Train &train, FacilityID id);
 	bool HandleCargo(Train &train);
 	void PayDelivery(Train &train);
@@ -350,6 +387,16 @@ private:
 	CommandResult Run(const SetCompanyColour &command, CompanyID company);
 	CommandResult Run(const BuildHeadquarters &command, CompanyID company);
 	CommandResult Run(const BuyCompany &command, CompanyID company);
+	CommandResult Run(const AcceptPreview &command, CompanyID company);
+	CommandResult Run(const HideModel &command, CompanyID company);
+	CommandResult Run(const RenameModel &command, CompanyID company);
+	CommandResult Run(const BuyVehicles &command, CompanyID company);
+	CommandResult Run(const SellVehicle &command, CompanyID company);
+	CommandResult Run(const MoveVehicle &command, CompanyID company);
+	CommandResult Run(const RenameTrain &command, CompanyID company);
+	CommandResult Run(const SetServiceDays &command, CompanyID company);
+	CommandResult Run(const ReplaceModel &command, CompanyID company);
+	CommandResult Run(const SetRenewal &command, CompanyID company);
 };
 
 } // namespace rf

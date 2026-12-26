@@ -16,6 +16,7 @@
 #include "industry.h"
 #include "news.h"
 #include "planner.h"
+#include "vehicle_models.h"
 
 #include <optional>
 #include <array>
@@ -55,7 +56,7 @@ namespace rules {
 	constexpr uint32_t YEAR = 12 * scale::MONTH;
 	constexpr Money TRACK_UPKEEP = 1;          ///< For each 2 metres and month.
 	constexpr Money FACILITY_UPKEEP = 300;
-	constexpr Money TRAIN_UPKEEP = 900;        ///< For each month in which it runs.
+	constexpr Money TRAIN_UPKEEP = 900;        ///< Of a Kestrel, for each month in which it runs.
 	constexpr Money FACILITY_DEMOLITION = 4000;
 }
 
@@ -110,6 +111,9 @@ struct Company {
 	uint64_t offer_until = 0;         ///< Step.
 	uint32_t headquarters = INVALID_ID; ///< In World::Buildings().
 	uint8_t headquarters_level = 0;   ///< 0 to 4.
+	RenewSettings renew = {};
+	std::vector<ReplaceRule> replacements = {}; ///< At most one for each model.
+	uint32_t preview_pause = 0;       ///< Quarters without offers of new models.
 
 	Money Total(LedgerKind kind) const { return this->totals[static_cast<size_t>(kind)]; }
 };

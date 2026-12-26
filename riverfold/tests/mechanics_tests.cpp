@@ -212,7 +212,8 @@ TEST(mechanics, a_subsidy_pays_more)
 		if (with == 0) continue;
 		CHECK(w.Subsidies().size() == 1 && w.Subsidies()[0].company == FIRST_COMPANY);
 		Pass(w, calendar::YEAR * 2);
-		CHECK(w.Subsidies().empty());
+		/* It ends after a year, and the same offer can come again. */
+		CHECK(std::any_of(w.News().begin(), w.News().end(), [](const NewsItem &n) { return n.type == NewsType::SubsidyEnds; }));
 		CHECK(w.GetCompany(1).quarters[0].performance > 0);
 		std::printf("    performance %u, value %lld, profit of the train last year %lld\n", w.GetCompany(1).quarters[0].performance, static_cast<long long>(w.GetCompany(1).quarters[0].value), static_cast<long long>(w.GetTrainResult(train).last_year));
 		for (const NewsItem &n : w.News()) std::printf("    %s\n", NewsText(w, n).c_str());
@@ -271,5 +272,144 @@ TEST(mechanics, headquarters_and_industries_of_a_sold_company)
 	CHECK(w.News().back().type == NewsType::CompanySold);
 	CHECK(w.Execute(FoundCompany{"New Lines"}, 0).id == robot);
 	Pass(w, 100);
+	CheckSave(w);
+}
+
+/** A farm, a mill, and a train between them. */
+struct Business {
+	uint32_t depot, from, to, train;
+};
+
+static Business OpenBusiness(World &w)
+{
+	const uint32_t line = w.Execute(BuildTrack{{{{{370, 1440}, 27}, {{640, 1440}, 25, 160}, {{790, 1320}, 20}, {{870, 1010}, 16, 160}, {{1240, 1125}, 15}}}}).id;
+	Business b{};
+	CHECK(line != INVALID_ID);
+	const double length = w.GetSection(line)->alignment.Length();
+	b.depot = w.Execute(BuildFacility{{FacilityKind::Depot, line, 45, -1}}).id;
+	b.from = w.Execute(BuildFacility{{FacilityKind::Station, line, 130, 1}}).id;
+	b.to = w.Execute(BuildFacility{{FacilityKind::Station, line, length - 105, -1}}).id;
+	b.train = w.Execute(BuyTrain{b.depot, 3}).id;
+	CHECK(b.train != INVALID_ID);
+	CHECK(w.Execute(SetOrders{b.train, {{b.from, OrderLoad::Full}, {b.to, OrderLoad::None}}}).Succeeded());
+	return b;
+}
+
+TEST(mechanics, models_come_and_go)
+{
+	World w(3);
+	for (size_t k = 0; k < VEHICLE_KINDS; k++) {
+		const VehicleKind kind = static_cast<VehicleKind>(k);
+		const VehicleSpec &spec = GetVehicleSpec(kind);
+		CHECK(spec.length > spec.bogie_spacing && spec.mass > 0 && spec.price > 0);
+		CHECK(spec.IsEngine() == (spec.power > 0));
+		/* In 1950, with a grain wagon for every train. */
+		CHECK(w.CanBuyModel(kind, 1) == (spec.first_year <= 1950 && spec.HasTrack()));
+	}
+	const Business b = OpenBusiness(w);
+	CHECK(!w.Execute(BuyTrain{b.depot, 1, VehicleKind::Falcon}).Succeeded());
+	std::set<VehicleKind> offered, sold;
+	/* An offer lasts for twenty days. */
+	for (int i = 0; i < 45 * 24; i++) {
+		Pass(w, calendar::MONTH / 2);
+		for (size_t k = 0; k < VEHICLE_KINDS; k++) {
+			const VehicleKind kind = static_cast<VehicleKind>(k);
+			const VehicleModel &m = w.Model(kind);
+			if (m.stage == ModelStage::ForSale) sold.insert(kind);
+			if (m.stage != ModelStage::Preview || m.offered_to != 1) continue;
+			CHECK(!w.CanBuyModel(kind, 1));
+			CHECK(w.Execute(AcceptPreview{kind}).Succeeded());
+			CHECK(w.CanBuyModel(kind, 1));
+			offered.insert(kind);
+		}
+	}
+	std::printf("    %zu models were offered first, %zu were for sale\n", offered.size(), sold.size());
+	CHECK(!offered.empty());
+	CHECK(sold.size() == VEHICLE_KINDS - 4);
+	CHECK(w.Model(VehicleKind::Wren).stage == ModelStage::Retired);
+	CHECK(w.CanBuyModel(VehicleKind::Locomotive, 1) && w.CanBuyModel(VehicleKind::CoalWagon, 1));
+	CheckSave(w);
+}
+
+TEST(mechanics, trains_change_in_a_depot)
+{
+	World w;
+	const Business b = OpenBusiness(w);
+	const Money before = w.Balance();
+	CHECK(w.Execute(BuyVehicles{b.train, VehicleKind::CoalWagon}).Succeeded());
+	CHECK(before - w.Balance() == GetVehicleSpec(VehicleKind::CoalWagon).price);
+	CHECK(!w.Execute(BuyVehicles{b.train, VehicleKind::CoalWagon}).Succeeded()); // Too long.
+	CHECK(w.Execute(SellVehicle{b.train, 1}).Succeeded());
+	CHECK(!w.Execute(SellVehicle{b.train, 0}).Succeeded());
+	CHECK(w.Execute(MoveVehicle{b.train, 3, 1}).Succeeded());
+	CHECK(!w.Execute(MoveVehicle{b.train, 0, 2}).Succeeded());
+	const Train &t = *w.GetTrain(b.train);
+	CHECK(t.vehicles.size() == 4 && t.vehicles[1].kind == VehicleKind::CoalWagon);
+	CHECK(w.DepotOf(t) == b.depot);
+	Money value = 0;
+	for (const Vehicle &v : t.vehicles) value += v.life.value;
+	CHECK(t.value == value);
+	CHECK(w.Execute(RenameTrain{b.train, "Night Harvest"}).Succeeded());
+	CHECK(w.Execute(RenameModel{VehicleKind::Heron, "Grey Lady"}).Succeeded());
+	CHECK(!w.Execute(RenameModel{VehicleKind::Wren, "Grey Lady"}).Succeeded());
+	CHECK(w.ModelName(VehicleKind::Heron) == "Grey Lady");
+	CHECK(IsLedgerRight(w));
+	CheckSave(w);
+	CHECK(w.Execute(SetTrainRunning{b.train, true}).Succeeded());
+	Pass(w, 200);
+	CHECK(!w.Execute(SellVehicle{b.train, 1}).Succeeded());
+}
+
+TEST(mechanics, breakdowns_and_service)
+{
+	uint32_t trips[4] = {};
+	for (int run = 0; run < 4; run++) {
+		World w;
+		const Business b = OpenBusiness(w);
+		CHECK(w.Execute(ChangeSetting{SettingID::Breakdowns, run == 0 ? 0 : run == 1 ? 1 : 2}).Succeeded());
+		if (run == 3) CHECK(w.Execute(SetServiceDays{b.train, 0}).Succeeded());
+		CHECK(w.Execute(SetTrainRunning{b.train, true}).Succeeded());
+		const Train &t = *w.GetTrain(b.train);
+		uint32_t stops = 0, services = 0, lowest = 0xFFFF;
+		for (uint64_t i = 0; i < 6ull * calendar::YEAR; i++) {
+			const TrainLife before = t.life;
+			w.Tick();
+			if (before.broken_for == 0 && t.life.broken_for > 0) stops++;
+			if (before.serviced != t.life.serviced) services++;
+			lowest = std::min<uint32_t>(lowest, t.vehicles[0].life.reliability);
+		}
+		trips[run] = t.trips;
+		std::printf("    breakdowns %d: %u trips, %u breakdowns, %u services, reliability at least %u%%\n", run, t.trips, stops, services, lowest * 100 / 0xFFFF);
+		CHECK((stops == 0) == (run == 0));
+		CHECK((services == 0) == (run == 0 || run == 3));
+		CHECK(t.running);
+		CheckSave(w);
+	}
+	CHECK(trips[0] > trips[2] && trips[2] > trips[3]);
+}
+
+TEST(mechanics, old_trains_are_renewed)
+{
+	World w;
+	const Business b = OpenBusiness(w);
+	CHECK(!w.Execute(ReplaceModel{{VehicleKind::Locomotive, VehicleKind::CoalWagon}}).Succeeded());
+	CHECK(!w.Execute(ReplaceModel{{VehicleKind::GrainWagon, VehicleKind::CoalWagon}}).Succeeded());
+	CHECK(w.Execute(SetTrainRunning{b.train, true}).Succeeded());
+	const Train &t = *w.GetTrain(b.train);
+	Pass(w, 19ull * calendar::YEAR);
+	CHECK(t.vehicles[0].life.built == 0);
+	CHECK(w.Execute(BorrowMoney{LoanChoice::Most}).Succeeded());
+	Pass(w, 3ull * calendar::YEAR);
+	CHECK(t.vehicles[0].life.built > 20ull * calendar::YEAR);
+	CHECK(t.vehicles[1].life.built == 0);
+	/* Another model takes over at the next service. */
+	CHECK(w.Execute(ReplaceModel{{VehicleKind::Locomotive, VehicleKind::Osprey}}).Succeeded());
+	Pass(w, calendar::YEAR);
+	CHECK(t.vehicles[0].kind == VehicleKind::Osprey);
+	CHECK(t.vehicles.size() == 4);
+	for (const NewsItem &n : w.News()) {
+		if (GetNewsGroup(n, 1) == NewsGroup::Advice || GetNewsGroup(n, 1) == NewsGroup::NewVehicles) std::printf("    %d: %s\n", DateOf(n.tick).year, NewsText(w, n).c_str());
+	}
+	CHECK(IsLedgerRight(w));
 	CheckSave(w);
 }

@@ -1,0 +1,565 @@
+/*
+ * This file is part of Riverfold, a game derived from OpenTTD.
+ * Riverfold is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 2.
+ * Riverfold is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with Riverfold. If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0>.
+ */
+
+
+/** @file vehicle_life.cpp New models, breakdowns, servicing, and the renewal of old vehicles. */
+
+#include "vehicle_life.h"
+#include "world.h"
+
+#include <algorithm>
+
+namespace rf {
+
+static constexpr double EMERGENCY_BRAKING = 2.5;  ///< m/s2 of a train that breaks down.
+static constexpr double SERVICE_DETOUR = 1000;    ///< Metres that a train goes back for a service. It goes further when the service is late.
+static constexpr size_t MAX_VEHICLE_NAME = 40;
+
+static size_t Number(VehicleKind kind) { return static_cast<size_t>(kind); }
+static uint8_t Bit(CompanyID company) { return static_cast<uint8_t>(1 << (company - 1)); }
+
+/* ---- The life of one vehicle. ---- */
+
+/** Adapted from _breakdown_chance in OpenTTD's src/vehicle.cpp: the strain at which a vehicle breaks down, for 64 steps of reliability. */
+static constexpr std::array<uint8_t, 64> BREAKING_STRAIN = {
+	3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7,
+	8, 8, 9, 9, 10, 10, 11, 11, 12, 13, 13, 13, 13, 14, 15, 16,
+	17, 19, 21, 25, 28, 31, 34, 37, 40, 44, 48, 52, 56, 60, 64, 68,
+	72, 80, 90, 100, 110, 120, 130, 140, 150, 170, 190, 210, 230, 250, 250, 250,
+};
+
+VehicleLife MakeLife(VehicleKind kind, const VehicleModel &model, uint64_t tick, int64_t price)
+{
+	const VehicleSpec &spec = GetVehicleSpec(kind);
+	VehicleLife life;
+	life.built = tick;
+	life.value = price;
+	life.old_at = spec.lifespan * DAYS_A_YEAR;
+	if (spec.IsEngine()) {
+		life.reliability = model.reliability;
+		life.decay = 80;
+	}
+	return life;
+}
+
+int32_t AgeVehicle(VehicleLife &life, bool engine)
+{
+	life.age++;
+	if (life.age % 8 == 0) life.value -= life.value / 256;
+	const int32_t past = static_cast<int32_t>(life.age) - static_cast<int32_t>(life.old_at);
+	if (engine && past >= 0 && past <= 4 * DAYS_A_YEAR && past % DAYS_A_YEAR == 0) life.decay = static_cast<uint16_t>(life.decay * 2);
+	return past;
+}
+
+void WearDown(VehicleLife &life, const VehicleModel &model)
+{
+	life.reliability = static_cast<uint16_t>(std::clamp<int>(life.reliability - life.decay, 0, model.reliability));
+}
+
+bool BreaksDown(VehicleLife &life, BreakdownLevel level, uint32_t dice)
+{
+	constexpr int HELP = 0x6666; // Added to the reliability with fewer breakdowns.
+	const int strain = life.strain + 1 + ((dice & 0xFFFF) < 0x10000 / 25 ? 25 : 0);
+	life.strain = static_cast<uint8_t>(std::min(strain, 255));
+	const int reliability = std::min(life.reliability + (level == BreakdownLevel::Reduced ? HELP : 0), 0xFFFF);
+	if (BREAKING_STRAIN[static_cast<size_t>(reliability >> 10)] > life.strain) return false;
+	life.strain = 0;
+	return true;
+}
+
+void ServiceVehicle(VehicleLife &life, const VehicleModel &model, BreakdownLevel level)
+{
+	life.reliability = model.reliability;
+	life.strain = level == BreakdownLevel::Reduced ? 0 : life.strain / 4;
+}
+
+/* ---- Models. ---- */
+
+void World::StartModels()
+{
+	this->models.clear();
+	const int32_t month = static_cast<int32_t>(this->tick / calendar::MONTH);
+	for (size_t i = 0; i < VEHICLE_KINDS; i++) this->models.push_back(MakeModel(static_cast<VehicleKind>(i), this->seed, this->settings.start_year, month, this->settings.never_expire));
+}
+
+std::string World::ModelName(VehicleKind kind) const
+{
+	const std::string &name = this->Model(kind).name;
+	return name.empty() ? GetVehicleSpec(kind).name : name;
+}
+
+bool World::CanBuyModel(VehicleKind kind, CompanyID company) const
+{
+	if (kind >= VehicleKind::End) return false;
+	const VehicleModel &m = this->Model(kind);
+	return m.stage == ModelStage::ForSale || (m.stage == ModelStage::Preview && (m.preview_for & Bit(company)) != 0);
+}
+
+/** Has a company any vehicle of this kind? */
+static bool Uses(const std::map<TrainID, Train> &trains, CompanyID company, VehicleKind kind)
+{
+	return std::any_of(trains.begin(), trains.end(), [company, kind](const auto &item) {
+		const Train &t = item.second;
+		return t.owner == company && std::any_of(t.vehicles.begin(), t.vehicles.end(), [kind](const Vehicle &v) { return v.kind == kind; });
+	});
+}
+
+/** The best company that has not had the offer yet, or 0. */
+CompanyID World::FindPreviewCompany(const VehicleModel &model) const
+{
+	CompanyID best = 0;
+	int64_t best_performance = -1;
+	for (size_t i = 0; i < this->companies.size(); i++) {
+		const CompanyID id = static_cast<CompanyID>(i + 1);
+		const Company &c = this->companies[i];
+		const int64_t performance = c.quarters.empty() ? 0 : c.quarters[0].performance;
+		if (c.gone || c.preview_pause != 0 || (model.asked & Bit(id)) != 0 || performance <= best_performance) continue;
+		const bool has_trains = std::any_of(this->trains.begin(), this->trains.end(), [id](const auto &item) { return item.second.owner == id && !item.second.test && item.second.Capacity() > 0; });
+		if (!has_trains) continue;
+		best = id;
+		best_performance = performance;
+	}
+	return best;
+}
+
+void World::AddModelNews(NewsType type, VehicleKind kind, CompanyID company)
+{
+	NewsItem item{this->tick, type, company, this->ModelName(kind)};
+	item.value = static_cast<int32_t>(kind);
+	this->AddNews(std::move(item));
+}
+
+/** Offer new models to one company after another. */
+void World::TickModelsDay()
+{
+	for (size_t i = 0; i < this->models.size(); i++) {
+		VehicleModel &m = this->models[i];
+		if (m.stage != ModelStage::Preview) continue;
+		if (m.offered_to != 0) {
+			if (--m.offer_days == 0) m.offered_to = 0;
+			continue;
+		}
+		m.offered_to = this->FindPreviewCompany(m);
+		if (m.offered_to == 0) continue;
+		m.asked |= Bit(m.offered_to);
+		m.offer_days = rules::PREVIEW_DAYS;
+		this->AddModelNews(NewsType::PreviewOffered, static_cast<VehicleKind>(i), m.offered_to);
+	}
+}
+
+/** Adapted from CalendarEnginesMonthlyLoop() in OpenTTD's src/engine.cpp. */
+void World::TickModelsMonth()
+{
+	if (this->Today().year >= rules::LAST_MODEL_YEAR) return;
+	const int32_t month = static_cast<int32_t>(this->tick / calendar::MONTH);
+	for (size_t i = 0; i < this->models.size(); i++) {
+		VehicleModel &m = this->models[i];
+		const VehicleKind kind = static_cast<VehicleKind>(i);
+		const VehicleSpec &spec = GetVehicleSpec(kind);
+		if (m.stage == ModelStage::ForSale) {
+			m.age++;
+			m.Update(this->settings.never_expire || spec.sold_for == 0);
+			continue;
+		}
+		if (m.stage == ModelStage::Retired || !spec.HasTrack()) continue;
+		if (month >= m.appears + rules::PREVIEW_MONTHS) {
+			if (m.stage == ModelStage::Preview) {
+				for (size_t c = 0; c < this->companies.size(); c++) {
+					const CompanyID id = static_cast<CompanyID>(c + 1);
+					if ((m.preview_for & Bit(id)) != 0 && !Uses(this->trains, id, kind)) this->companies[c].preview_pause = rules::PREVIEW_PAUSE;
+				}
+			}
+			m.stage = ModelStage::ForSale;
+			m.offered_to = m.offer_days = m.preview_for = 0;
+			if (spec.IsEngine()) this->AddModelNews(NewsType::NewModel, kind, 0);
+		} else if (m.stage == ModelStage::Unknown && month >= m.appears && spec.IsEngine()) {
+			m.stage = ModelStage::Preview;
+			m.asked = 0;
+		}
+	}
+}
+
+CommandResult World::Run(const AcceptPreview &command, CompanyID company)
+{
+	if (command.kind >= VehicleKind::End || this->Model(command.kind).stage != ModelStage::Preview || this->Model(command.kind).offered_to != company) return {"This offer has ended."};
+	VehicleModel &m = this->models[Number(command.kind)];
+	m.offered_to = m.offer_days = 0;
+	m.asked = 0xFF;
+	m.preview_for |= Bit(company);
+	return {};
+}
+
+CommandResult World::Run(const HideModel &command, CompanyID company)
+{
+	if (!this->CanBuyModel(command.kind, company)) return {"This model is not for sale."};
+	VehicleModel &m = this->models[Number(command.kind)];
+	m.hidden = static_cast<uint8_t>(command.hidden ? m.hidden | Bit(company) : m.hidden & ~Bit(company));
+	return {};
+}
+
+CommandResult World::Run(const RenameModel &command, CompanyID)
+{
+	if (command.kind >= VehicleKind::End) return {"There is no such model."};
+	if (command.name.size() > MAX_VEHICLE_NAME) return {"This name is too long."};
+	for (size_t i = 0; i < VEHICLE_KINDS && !command.name.empty(); i++) {
+		if (i != Number(command.kind) && this->ModelName(static_cast<VehicleKind>(i)) == command.name) return {"Another model has this name."};
+	}
+	this->models[Number(command.kind)].name = command.name;
+	return {};
+}
+
+/* ---- Buying and selling. ---- */
+
+Vehicle World::MakeVehicle(VehicleKind kind) const
+{
+	Vehicle v(kind);
+	v.life = MakeLife(kind, this->Model(kind), this->tick, this->ModelPrice(kind));
+	return v;
+}
+
+void Train::UpdateValue()
+{
+	this->value = 0;
+	for (const Vehicle &v : this->vehicles) this->value += v.life.value;
+}
+
+double Train::TopSpeed() const
+{
+	double speed = 1000;
+	for (const Vehicle &v : this->vehicles) {
+		if (const double own = GetVehicleSpec(v.kind).top_speed; own > 0) speed = std::min(speed, own);
+	}
+	return speed;
+}
+
+FacilityID World::DepotOf(const Train &train) const
+{
+	if (train.speed != 0) return INVALID_ID;
+	for (const auto &[id, f] : this->facilities) {
+		if (f.kind != FacilityKind::Depot || f.owner != train.owner) continue;
+		const std::optional<double> stop = StopPosition(train, f);
+		if (stop.has_value() && std::abs(*stop - train.position) < 1) return id;
+	}
+	return INVALID_ID;
+}
+
+/** Give a train in a depot other vehicles, and keep it in the middle of the depot. */
+void World::ChangeVehicles(Train &train, FacilityID depot, std::vector<Vehicle> vehicles)
+{
+	train.vehicles = std::move(vehicles);
+	train.position = StopPosition(train, this->facilities.at(depot)).value_or(train.position);
+	train.UpdateValue();
+}
+
+static double LengthOf(const std::vector<Vehicle> &vehicles)
+{
+	double length = 0;
+	for (const Vehicle &v : vehicles) length += GetVehicleSpec(v.kind).length;
+	return length;
+}
+
+static bool IsEngine(const Vehicle &v) { return GetVehicleSpec(v.kind).IsEngine(); }
+
+/** Drop the cargo of a vehicle that leaves the game. */
+void World::WasteCargo(const Vehicle &vehicle)
+{
+	for (const CargoPacket &p : vehicle.cargo) this->wasted[p.cargo] += p.amount;
+}
+
+CommandResult World::Run(const BuyVehicles &command, CompanyID company)
+{
+	Train *t = this->OwnTrain(command.train, company);
+	if (t == nullptr || t->test) return {"There is no train."};
+	const FacilityID depot = this->DepotOf(*t);
+	if (depot == INVALID_ID) return {"Vehicles can only be added in a depot."};
+	if (!this->CanBuyModel(command.kind, company)) return {"This model is not for sale."};
+	if (command.count < 1 || command.count > 100) return {"Choose how many to buy."};
+	std::vector<Vehicle> vehicles = t->vehicles;
+	const Vehicle bought = this->MakeVehicle(command.kind);
+	/* Locomotives stay together at the front. */
+	auto place = IsEngine(bought) ? std::find_if_not(vehicles.begin(), vehicles.end(), IsEngine) : vehicles.end();
+	vehicles.insert(place, command.count, bought);
+	if (LengthOf(vehicles) > rules::FACILITY_LENGTH) return {"The train would not fit along a platform."};
+	const Money price = bought.life.value * command.count;
+	if (!this->CanPay(company, price)) return {"There is not enough money for this."};
+	this->Book(company, LedgerKind::Vehicles, -price);
+	this->ChangeVehicles(*t, depot, std::move(vehicles));
+	return {{}, price, command.train};
+}
+
+CommandResult World::Run(const SellVehicle &command, CompanyID company)
+{
+	Train *t = this->OwnTrain(command.train, company);
+	if (t == nullptr || t->test) return {"There is no train."};
+	const FacilityID depot = this->DepotOf(*t);
+	if (depot == INVALID_ID) return {"Vehicles can only be sold in a depot."};
+	if (command.index >= t->vehicles.size()) return {"There is no such vehicle."};
+	std::vector<Vehicle> vehicles = t->vehicles;
+	const Vehicle sold = vehicles[command.index];
+	vehicles.erase(vehicles.begin() + command.index);
+	if (vehicles.empty() || !IsEngine(vehicles[0])) return {"A train needs a locomotive. Sell the whole train instead."};
+	this->WasteCargo(sold);
+	this->Book(company, LedgerKind::Vehicles, sold.life.value);
+	this->ChangeVehicles(*t, depot, std::move(vehicles));
+	return {{}, -sold.life.value};
+}
+
+CommandResult World::Run(const MoveVehicle &command, CompanyID company)
+{
+	Train *t = this->OwnTrain(command.train, company);
+	if (t == nullptr || t->test) return {"There is no train."};
+	const FacilityID depot = this->DepotOf(*t);
+	if (depot == INVALID_ID) return {"Vehicles can only be moved in a depot."};
+	if (command.from >= t->vehicles.size() || command.to >= t->vehicles.size()) return {"There is no such vehicle."};
+	std::vector<Vehicle> vehicles = t->vehicles;
+	const Vehicle moved = vehicles[command.from];
+	vehicles.erase(vehicles.begin() + command.from);
+	vehicles.insert(vehicles.begin() + command.to, moved);
+	if (!IsEngine(vehicles[0])) return {"A train needs a locomotive in front."};
+	this->ChangeVehicles(*t, depot, std::move(vehicles));
+	return {};
+}
+
+CommandResult World::Run(const RenameTrain &command, CompanyID company)
+{
+	Train *t = this->OwnTrain(command.train, company);
+	if (t == nullptr) return {"There is no train."};
+	if (command.name.empty() || command.name.size() > MAX_VEHICLE_NAME) return {"Choose a name of 1 to 40 characters."};
+	for (const auto &[id, other] : this->trains) {
+		if (id != command.train && other.owner == company && other.name == command.name) return {"Another train has this name."};
+	}
+	t->name = command.name;
+	return {};
+}
+
+/* ---- Breakdowns and servicing. ---- */
+
+/** Wear and breakdowns of a day. */
+void World::CheckBreakdown(Train &train)
+{
+	const BreakdownLevel level = this->settings.breakdowns;
+	if (level == BreakdownLevel::None) return;
+	if (level == BreakdownLevel::Reduced && train.at_station != INVALID_ID) return;
+	for (Vehicle &v : train.vehicles) {
+		if (!IsEngine(v)) continue;
+		WearDown(v.life, this->Model(v.kind));
+		if (train.life.breaks_in != 0 || train.life.broken_for != 0 || !train.running || train.speed < 2) continue;
+		const uint32_t dice = this->Random();
+		if (BreaksDown(v.life, level, dice)) train.life.breaks_in = BreaksIn(dice);
+	}
+}
+
+/**
+ * Let a train break down, and stand still until it is repaired.
+ * @return True while it is broken.
+ */
+bool World::TickBreakdown(Train &train)
+{
+	TrainLife &life = train.life;
+	if (life.breaks_in > 0 && train.at_station == INVALID_ID && train.running && --life.breaks_in == 0) {
+		life.broken_for = BrokenFor(this->Random());
+		life.breakdowns++;
+	}
+	if (life.broken_for == 0) return false;
+	if (train.speed > 0) {
+		train.speed = std::max(0.0, train.speed - EMERGENCY_BRAKING / TICKS_PER_SECOND);
+		train.position += train.direction * train.speed / TICKS_PER_SECOND;
+		train.status = TrainStatus::Braking;
+	} else {
+		life.broken_for--;
+		train.status = TrainStatus::Stopped;
+	}
+	return life.broken_for > 0;
+}
+
+/** Everything in a depot gets a service, like VehicleServiceInDepot() in OpenTTD. */
+void World::ServiceTrain(Train &train)
+{
+	train.life.serviced = this->tick;
+	train.life.breaks_in = train.life.broken_for = train.life.breakdowns = 0;
+	for (Vehicle &v : train.vehicles) {
+		if (IsEngine(v)) ServiceVehicle(v.life, this->Model(v.kind), this->settings.breakdowns);
+	}
+}
+
+bool World::NeedsService(const Train &train) const
+{
+	if (train.test || !train.running || train.life.service_days == 0) return false;
+	if (this->tick - train.life.serviced < uint64_t{train.life.service_days} * calendar::DAY) return false;
+	if (this->settings.breakdowns != BreakdownLevel::None) return true;
+	/* Without breakdowns, only to renew something. */
+	return std::any_of(train.vehicles.begin(), train.vehicles.end(), [&](const Vehicle &v) {
+		const VehicleKind kind = this->ReplacementFor(train, v);
+		return kind != VehicleKind::End && this->CanBuyModel(kind, train.owner);
+	});
+}
+
+/** Send a train that leaves a station to a depot, when it needs a service and there is one on its way or near it. */
+void World::PlanService(Train &train)
+{
+	if (train.to_depot || train.orders.size() < 2 || !this->NeedsService(train)) return;
+	auto next = this->facilities.find(train.orders[train.current_order].station);
+	if (next == this->facilities.end()) return;
+	const std::optional<double> goal = StopPosition(train, next->second);
+	if (!goal.has_value()) return;
+	const uint64_t late = (this->tick - train.life.serviced) / (uint64_t{train.life.service_days} * calendar::DAY);
+	for (const auto &[id, f] : this->facilities) {
+		if (f.kind != FacilityKind::Depot || f.owner != train.owner) continue;
+		const std::optional<double> stop = StopPosition(train, f);
+		if (!stop.has_value()) continue;
+		const double detour = std::abs(*stop - train.position) + std::abs(*goal - *stop) - std::abs(*goal - train.position);
+		if (detour > 2 * SERVICE_DETOUR * static_cast<double>(late)) continue;
+		train.to_depot = train.life.to_service = true;
+		return;
+	}
+}
+
+/** A train has reached a depot. */
+void World::EnterDepot(TrainID id, Train &train)
+{
+	train.to_depot = false;
+	this->RenewTrain(id, train);
+	this->ServiceTrain(train);
+	if (train.life.to_service) {
+		train.life.to_service = false;
+		return;
+	}
+	train.running = false;
+	train.status = TrainStatus::Stopped;
+	this->AddTrainNews(NewsType::TrainInDepot, id, train);
+}
+
+void World::AddTrainNews(NewsType type, TrainID id, const Train &train, int32_t value)
+{
+	NewsItem item{this->tick, type, train.owner, train.name};
+	item.link = {NewsLinkKind::Train, id, {}};
+	item.value = value;
+	this->AddNews(std::move(item));
+}
+
+/** Adapted from AgeVehicle() and Train::OnNewEconomyDay() in OpenTTD. */
+void World::TickVehiclesDay()
+{
+	for (auto &[id, t] : this->trains) {
+		if (t.test) continue;
+		this->CheckBreakdown(t);
+		for (size_t i = 0; i < t.vehicles.size(); i++) {
+			Vehicle &v = t.vehicles[i];
+			const int32_t past = AgeVehicle(v.life, IsEngine(v));
+			if (i != 0 || !t.running || past < -DAYS_A_YEAR || past % DAYS_A_YEAR != 0) continue;
+			/* Nobody needs to know when the vehicle is renewed anyway. */
+			if ((this->Owner(t.owner).renew.active && this->CanBuyModel(v.kind, t.owner)) || this->FindRule(t, v.kind) != nullptr) continue;
+			this->AddTrainNews(NewsType::TrainOld, id, t, past < 0 ? 0 : past == 0 ? 1 : 2);
+		}
+		t.UpdateValue();
+	}
+}
+
+CommandResult World::Run(const SetServiceDays &command, CompanyID company)
+{
+	Train *t = this->OwnTrain(command.train, company);
+	if (t == nullptr) return {"There is no train."};
+	if (command.days != 0 && (command.days < 5 || command.days > 800)) return {"Choose 5 to 800 days, or 0 for never."};
+	t->life.service_days = command.days;
+	return {};
+}
+
+/* ---- Renewing and replacing. ---- */
+
+const ReplaceRule *World::FindRule(const Train &train, VehicleKind kind) const
+{
+	const std::vector<ReplaceRule> &rules = this->GetCompany(train.owner).replacements;
+	const auto rule = std::find_if(rules.begin(), rules.end(), [kind](const ReplaceRule &r) { return r.from == kind; });
+	return rule == rules.end() ? nullptr : &*rule;
+}
+
+/** Adapted from GetNewEngineType() in OpenTTD's src/autoreplace_cmd.cpp. @return VehicleKind::End when it can stay. */
+VehicleKind World::ReplacementFor(const Train &train, const Vehicle &vehicle) const
+{
+	const RenewSettings &renew = this->GetCompany(train.owner).renew;
+	const bool old = IsEngine(vehicle) && static_cast<int>(vehicle.life.age) - static_cast<int>(vehicle.life.old_at) >= renew.months * 30;
+	const ReplaceRule *rule = this->FindRule(train, vehicle.kind);
+	if (rule != nullptr && (!rule->when_old || old) && this->CanBuyModel(rule->to, train.owner)) return rule->to;
+	return old && renew.active ? vehicle.kind : VehicleKind::End;
+}
+
+/** Buy new vehicles for old ones. Either everything is replaced, or nothing, as in ReplaceChain() of OpenTTD. */
+void World::RenewTrain(TrainID id, Train &train)
+{
+	const FacilityID depot = this->DepotOf(train);
+	if (depot == INVALID_ID) return;
+	const Company &company = this->Owner(train.owner);
+	std::vector<Vehicle> vehicles;
+	Money price = 0;
+	bool any = false;
+	for (const Vehicle &v : train.vehicles) {
+		const VehicleKind kind = this->ReplacementFor(train, v);
+		if (kind == VehicleKind::End) {
+			vehicles.push_back(v);
+			continue;
+		}
+		if (!this->CanBuyModel(kind, train.owner)) return this->AddTrainNews(NewsType::RenewalFailed, id, train, 0);
+		Vehicle fresh = this->MakeVehicle(kind);
+		price += fresh.life.value - v.life.value;
+		/* The cargo comes along as far as it fits. */
+		if (fresh.cargo_type == v.cargo_type) {
+			std::vector<CargoPacket> cargo = v.cargo;
+			MovePackets(cargo, fresh.cargo, std::min(v.Amount(), GetVehicleSpec(kind).capacity));
+		}
+		vehicles.push_back(std::move(fresh));
+		any = true;
+	}
+	if (!any) return;
+
+	const double before = train.Length();
+	if (company.renew.keep_length) {
+		/* Wagons go from behind the locomotives, as in OpenTTD. */
+		while (LengthOf(vehicles) > before) {
+			const auto wagon = std::find_if_not(vehicles.begin(), vehicles.end(), IsEngine);
+			if (wagon == vehicles.end()) return this->AddTrainNews(NewsType::RenewalFailed, id, train, 1);
+			/* A new wagon is not bought after all, and an old one is sold. */
+			price -= wagon->life.value;
+			vehicles.erase(wagon);
+		}
+	}
+	if (LengthOf(vehicles) > rules::FACILITY_LENGTH) return this->AddTrainNews(NewsType::RenewalFailed, id, train, 1);
+	if (this->mode == GameMode::Company && company.money - price < company.renew.money) return this->AddTrainNews(NewsType::RenewalFailed, id, train, 2);
+
+	/* What did not fit is lost. */
+	for (const Vehicle &v : train.vehicles) this->WasteCargo(v);
+	for (const Vehicle &v : vehicles) {
+		for (const CargoPacket &p : v.cargo) this->wasted[p.cargo] -= p.amount;
+	}
+	this->Book(train.owner, LedgerKind::Vehicles, -price);
+	this->ChangeVehicles(train, depot, std::move(vehicles));
+}
+
+CommandResult World::Run(const ReplaceModel &command, CompanyID company)
+{
+	if (command.rule.from >= VehicleKind::End || command.rule.to >= VehicleKind::End) return {"There is no such model."};
+	std::vector<ReplaceRule> &rules = this->Owner(company).replacements;
+	std::erase_if(rules, [&command](const ReplaceRule &r) { return r.from == command.rule.from; });
+	/* The same model in both places only ends the rule. */
+	if (command.rule.from == command.rule.to) return {};
+	const VehicleSpec &from = GetVehicleSpec(command.rule.from), &to = GetVehicleSpec(command.rule.to);
+	if (from.IsEngine() != to.IsEngine()) return {"A locomotive cannot take the place of a wagon."};
+	if (from.capacity > 0 && (to.capacity == 0 || from.cargo != to.cargo)) return {"The new model does not carry the same cargo."};
+	if (!this->CanBuyModel(command.rule.to, company)) return {"This model is not for sale."};
+	rules.push_back(command.rule);
+	return {};
+}
+
+CommandResult World::Run(const SetRenewal &command, CompanyID company)
+{
+	const RenewSettings &s = command.settings;
+	if (s.months < -12 || s.months > 12) return {"Choose up to 12 months before or after."};
+	if (s.money < 0 || s.money > 24000000) return {"Choose an amount up to " + MoneyText(24000000) + "."};
+	this->Owner(company).renew = s;
+	return {};
+}
+
+} // namespace rf

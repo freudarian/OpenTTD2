@@ -176,6 +176,7 @@ TEST(economy, FirstPayment)
 TEST(economy, MillKeepsUp)
 {
 	World w = NewWorld();
+	Do(w, ChangeSetting{SettingID::Breakdowns, 0}); // The mill gets the most grain when nothing breaks.
 	const Line line = BuildBusiness(w, FarmToMill());
 	REQUIRE(line.train != 0);
 	uint32_t most = 0;

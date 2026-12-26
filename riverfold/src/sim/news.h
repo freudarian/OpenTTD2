@@ -48,6 +48,11 @@ enum class NewsType : uint8_t {
 	TrainLosesMoney,    ///< item.place is its name, and item.amount the profit of last year.
 	NowAccepts,         ///< Station item.place takes the kinds of cargo with a bit in item.value.
 	NoLongerAccepts,
+	PreviewOffered,     ///< item.company may try the new model item.place. value is its VehicleKind.
+	NewModel,           ///< item.place is for sale. value is its VehicleKind.
+	TrainOld,           ///< value is 0 when it gets old, 1 when it is old, and 2 a year or more later.
+	RenewalFailed,      ///< value is 0 for a model that is not for sale, 1 for a train that gets too long, and 2 for a lack of money.
+	TrainInDepot,       ///< It waits there.
 	End
 };
 
