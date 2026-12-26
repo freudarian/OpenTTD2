@@ -16,15 +16,55 @@
 
 namespace rf {
 
-Money DeliveryIncome(uint32_t tonnes, double metres, uint32_t periods)
+Money DeliveryIncome(CargoType cargo, uint32_t amount, double metres, uint32_t periods)
 {
 	const uint32_t tiles = static_cast<uint32_t>(std::lround(metres / scale::METRES_PER_TILE));
-	return TransportIncome(tonnes, tiles, static_cast<uint16_t>(std::min(periods, 65535u)), GRAIN) * scale::PRICE_LEVEL;
+	return TransportIncome(amount, tiles, static_cast<uint16_t>(std::min(periods, 65535u)), GetCargoSpec(cargo).terms) * scale::PRICE_LEVEL;
 }
 
 Money TrainPrice(uint32_t wagons)
 {
 	return GetVehicleSpec(VehicleKind::Locomotive).price + wagons * GetVehicleSpec(VehicleKind::GrainWagon).price;
+}
+
+const IndustrySpec &GetIndustrySpec(IndustryKind kind)
+{
+	static const IndustrySpec specs[] = {
+		{"Farm", {{CargoType::Grain, 12}}, {}},
+		{"Mill", {{CargoType::Food, 0}}, {{CargoType::Grain, CargoType::Food, 16}}},
+	};
+	static_assert(std::size(specs) == static_cast<size_t>(IndustryKind::End));
+	return specs[static_cast<size_t>(kind)];
+}
+
+static const IndustryStore *FindStore(const std::vector<IndustryStore> &stores, CargoType cargo)
+{
+	for (const IndustryStore &s : stores) {
+		if (s.cargo == cargo) return &s;
+	}
+	return nullptr;
+}
+
+const IndustryStore *Industry::Output(CargoType cargo) const { return FindStore(this->outputs, cargo); }
+const IndustryStore *Industry::Input(CargoType cargo) const { return FindStore(this->inputs, cargo); }
+
+Industry MakeIndustry(IndustryKind kind, uint32_t building)
+{
+	Industry industry{kind, building};
+	for (const IndustrySpec::Output &o : GetIndustrySpec(kind).outputs) {
+		const uint32_t start = o.rate > 0 ? rules::STORE_START : 0;
+		industry.outputs.push_back({o.cargo, start, start});
+	}
+	for (const IndustrySpec::Input &i : GetIndustrySpec(kind).inputs) industry.inputs.push_back({i.cargo});
+	industry.working = industry.IsSupplier();
+	return industry;
+}
+
+uint32_t Facility::Waiting() const
+{
+	uint32_t amount = 0;
+	for (const StationCargo &c : this->cargo) amount += c.Waiting();
+	return amount;
 }
 
 bool Facility::Blocks(Vec2 p, double space) const
@@ -168,7 +208,11 @@ FacilityPlan PlanFacility(const World &world, const FacilityDraft &draft, Compan
 		for (const Industry &i : world.Industries()) {
 			if (!Serves(world, f, i)) continue;
 			if (!plan.serves.empty()) plan.serves += " ";
-			plan.serves += (i.kind == IndustryKind::Farm ? "Collects grain from " : "Grain is delivered here to ") + IndustryName(world, i) + ".";
+			std::string collects, accepts;
+			for (const IndustryStore &s : i.outputs) collects += (collects.empty() ? "" : " and ") + std::string(GetCargoSpec(s.cargo).name);
+			for (const IndustryStore &s : i.inputs) accepts += (accepts.empty() ? "" : " and ") + std::string(GetCargoSpec(s.cargo).name);
+			if (!accepts.empty()) plan.serves += "Brings " + accepts + " to " + IndustryName(world, i) + (collects.empty() ? "." : ", and collects " + collects + ".");
+			if (accepts.empty()) plan.serves += "Collects " + collects + " from " + IndustryName(world, i) + ".";
 		}
 		if (plan.serves.empty()) plan.serves = "No farm or mill within 200 m.";
 	} else {
@@ -204,7 +248,7 @@ std::string NewsText(const World &world, const NewsItem &item)
 	const std::string company = item.company != 0 && item.company <= world.Companies().size() ? world.Companies()[item.company - 1].name : "";
 	switch (item.type) {
 		case NewsType::FirstTrain: return "Crowds cheer as the first train of " + company + " reaches " + item.place + "!";
-		case NewsType::FirstDelivery: return company + " delivers its first grain to " + item.place + ".";
+		case NewsType::FirstDelivery: return company + " delivers its first " + GetCargoSpec(item.cargo).name + " to " + item.place + ".";
 		case NewsType::MillStarts: return "The millstones turn again! Grain arrives at " + item.place + ".";
 		case NewsType::MillStops: return "The millstones fall silent. There is no grain left at " + item.place + ".";
 		case NewsType::FarmFull: return "The barns of " + item.place + " are full. The harvest waits for transport.";

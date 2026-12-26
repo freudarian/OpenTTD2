@@ -9,7 +9,7 @@
 
 #include "test.h"
 
-#include "sim/cargo_income.h"
+#include "sim/cargo.h"
 
 /*
  * CMake copies the text of GetTransportedGoodsIncome() out of ../src/economy.cpp into
@@ -49,7 +49,7 @@ static uint16_t GetCargoCallback(int, uint32_t, uint32_t, const CargoSpec *) { r
 
 TEST(income, MatchesOpenTTDSource)
 {
-	const rf::CargoTerms cargoes[] = {rf::GRAIN, {3185, {0, 24}}, {5916, {7, 255}}, {5688, {0, 30}}, {7509, {1, 32}}, {5802, {10, 255}}, {4437, {25, 255}}};
+	const rf::CargoTerms cargoes[] = {rf::GetCargoSpec(rf::CargoType::Grain).terms, {3185, {0, 24}}, {5916, {7, 255}}, {5688, {0, 30}}, {7509, {1, 32}}, {5802, {10, 255}}, {4437, {25, 255}}};
 	int compared = 0;
 	for (const rf::CargoTerms &c : cargoes) {
 		const openttd::CargoSpec spec{c.payment, {static_cast<uint16_t>(c.transit_periods[0]), static_cast<uint16_t>(c.transit_periods[1])}, {}};
@@ -72,6 +72,6 @@ TEST(income, MatchesOpenTTDSource)
 TEST(income, KnownGrainDelivery)
 {
 	/* 120 t of grain over 40 reference units in 6 periods: (4778 * 40 * 253 * 120) >> 21. */
-	CHECK(rf::TransportIncome(120, 40, 6, rf::GRAIN) == 2766);
-	CHECK(rf::TransportIncome(0, 40, 6, rf::GRAIN) == 0);
+	CHECK(rf::TransportIncome(120, 40, 6, rf::GetCargoSpec(rf::CargoType::Grain).terms) == 2766);
+	CHECK(rf::TransportIncome(0, 40, 6, rf::GetCargoSpec(rf::CargoType::Grain).terms) == 0);
 }

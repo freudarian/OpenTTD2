@@ -22,8 +22,8 @@ static constexpr uint32_t WAIT_AT_END = 5 * TICKS_PER_SECOND;
 const VehicleSpec &GetVehicleSpec(VehicleKind kind)
 {
 	static const VehicleSpec specs[] = {
-		{"Kestrel locomotive", 15.4, 8.6, 78000, 0, 1200000, 230000, 140000},
-		{"Grain wagon", 12.6, 8.0, 22000, 40, 0, 0, 16000},
+		{"Kestrel locomotive", 15.4, 8.6, 78000, CargoType::Grain, 0, 1200000, 230000, 140000},
+		{"Grain wagon", 12.6, 8.0, 22000, CargoType::Grain, 40, 0, 0, 16000},
 	};
 	return specs[static_cast<size_t>(kind)];
 }
@@ -116,17 +116,32 @@ std::vector<RouteLeg> TraceRoute(const World &world, SectionID section, bool rev
 	return route;
 }
 
-uint32_t Vehicle::Tonnes() const
+double Vehicle::CargoMass() const
 {
-	uint32_t tonnes = 0;
-	for (const CargoPacket &p : this->cargo) tonnes += p.tonnes;
-	return tonnes;
+	double mass = 0;
+	for (const CargoPacket &p : this->cargo) mass += p.amount * 62.5 * GetCargoSpec(p.cargo).weight;
+	return mass;
 }
 
-uint32_t Train::Tonnes() const
+std::string Train::CargoText() const
+{
+	std::string text;
+	for (size_t c = 0; c < CARGO_TYPES; c++) {
+		uint32_t amount = 0, capacity = 0;
+		for (const Vehicle &v : this->vehicles) {
+			if (v.cargo_type != static_cast<CargoType>(c)) continue;
+			amount += v.Amount();
+			capacity += GetVehicleSpec(v.kind).capacity;
+		}
+		if (capacity > 0) text += (text.empty() ? "" : ", ") + std::to_string(amount) + " of " + rf::CargoText(static_cast<CargoType>(c), capacity);
+	}
+	return text;
+}
+
+uint32_t Train::Amount() const
 {
 	uint32_t tonnes = 0;
-	for (const Vehicle &v : this->vehicles) tonnes += v.Tonnes();
+	for (const Vehicle &v : this->vehicles) tonnes += v.Amount();
 	return tonnes;
 }
 
@@ -188,7 +203,7 @@ bool DriveTrain(const World &world, Train &train, double remaining, bool go)
 	double at = train.position;
 	for (const Vehicle &vehicle : train.vehicles) {
 		const VehicleSpec &spec = GetVehicleSpec(vehicle.kind);
-		const double weight = spec.mass + 1000.0 * (train.test ? spec.capacity : vehicle.Tonnes());
+		const double weight = spec.mass + (train.test ? 62.5 * spec.capacity * GetCargoSpec(vehicle.cargo_type).weight : vehicle.CargoMass());
 		const TrackPose pose = RoutePose(world, train, at - spec.length / 2);
 		at -= spec.length;
 		mass += weight;

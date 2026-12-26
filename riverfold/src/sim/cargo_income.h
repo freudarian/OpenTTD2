@@ -20,9 +20,6 @@ struct CargoTerms {
 	int transit_periods[2]{}; ///< Periods that are paid in full, and periods with a small reduction.
 };
 
-/** OpenTTD's default terms for grain (table/cargo_const.h). */
-constexpr CargoTerms GRAIN{4778, {4, 40}};
-
 /**
  * Income of a delivery. This is OpenTTD's GetTransportedGoodsIncome() without the NewGRF
  * callback and the cargo ageing setting. The tests compare it with the original source.

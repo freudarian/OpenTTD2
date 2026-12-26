@@ -490,8 +490,8 @@ void WorldView::Sync(const World &world, Vec3 eye)
 	/* Grain on the platforms. */
 	for (auto &[id, view] : this->facilities) {
 		auto f = world.Facilities().find(id);
-		if (f == world.Facilities().end() || f->second.waiting / 4 == view.waiting / 4) continue;
-		view.waiting = f->second.waiting;
+		if (f == world.Facilities().end() || f->second.Waiting() / 4 == view.waiting / 4) continue;
+		view.waiting = f->second.Waiting();
 		if (view.heap != INVALID_ENTITY) this->Remove(view.heap);
 		const MeshData heap = BuildGrainHeap(world, f->second);
 		view.heap = heap.IsEmpty() ? INVALID_ENTITY : this->CreateObject(heap, Surface::Matte);
@@ -516,7 +516,7 @@ void WorldView::Sync(const World &world, Vec3 eye)
 		view.entities.push_back(this->CreateObject(model.matte, Surface::Matte));
 		view.entities.push_back(this->CreateObject(model.steel, Surface::Steel));
 		view.entities.push_back(this->CreateObject(model.glass, Surface::Glass));
-		view.waiting = f.waiting;
+		view.waiting = f.Waiting();
 		const MeshData heap = BuildGrainHeap(world, f);
 		if (!heap.IsEmpty()) view.heap = this->CreateObject(heap, Surface::Matte);
 	}
@@ -593,7 +593,7 @@ void WorldView::MoveTrain(const World &world, const Train &train, const std::vec
 		body.up = {-body.forward.y * body.forward.x / flat, flat, -body.forward.y * body.forward.z / flat};
 		for (Entity e : v.body) this->Place(e, body);
 		if (v.load != INVALID_ENTITY) {
-			const double full = train.test ? 1 : static_cast<double>(train.vehicles[i].Tonnes()) / GetVehicleSpec(v.kind).capacity;
+			const double full = train.test ? 1 : static_cast<double>(train.vehicles[i].Amount()) / GetVehicleSpec(v.kind).capacity;
 			GetScene().objects.GetComponent(v.load)->SetRenderable(full > 0);
 			Frame load = body;
 			load.origin = load.origin - load.up * (1.45 * (1 - full));

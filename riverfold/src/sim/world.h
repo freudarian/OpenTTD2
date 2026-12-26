@@ -128,7 +128,7 @@ public:
 	const std::map<FacilityID, Facility> &Facilities() const { return this->facilities; }
 	const std::vector<Industry> &Industries() const { return this->industries; }
 	const std::vector<NewsItem> &News() const { return this->news; } ///< Oldest first.
-	uint32_t Wasted() const { return this->wasted; } ///< Tonnes of grain lost with sold trains and demolished stations.
+	uint32_t Wasted(CargoType cargo) const { return this->wasted[cargo]; } ///< Lost by bad service, sold trains and demolished stations.
 	const std::map<TrainID, Train> &Trains() const { return this->trains; }
 	const Train *GetTrain(TrainID id) const;
 	TrainID TrainOnLine(SectionID section) const; ///< Train that can reach the section, or INVALID_ID.
@@ -193,14 +193,14 @@ private:
 	};
 
 	uint32_t seed = 1;
-	uint64_t random_state = 1; ///< Not used yet, but kept in saves.
+	uint64_t random_state = 1;
 	uint64_t tick = 0;
 	GameMode mode = GameMode::Company;
 	std::vector<Company> companies;
 	std::map<FacilityID, Facility> facilities;
 	std::vector<Industry> industries;
 	std::vector<NewsItem> news;
-	uint32_t wasted = 0;
+	CargoAmounts wasted;
 	std::shared_ptr<const Land> land;
 	Terrain terrain;
 	std::vector<std::shared_ptr<LockBlock>> locks; ///< For each block, or nullptr when it is free.
@@ -226,8 +226,12 @@ private:
 	void UpdateRoutes();
 	Company &Owner(CompanyID company) { return this->companies.at(company - 1u); }
 	void Book(CompanyID company, LedgerKind kind, Money amount);
-	void AddNews(NewsType type, CompanyID company, std::string place, Money amount = 0);
+	void AddNews(NewsType type, CompanyID company, std::string place, Money amount = 0, CargoType cargo = CargoType::Grain);
 	Train *OwnTrain(TrainID id, CompanyID company);
+	uint32_t Random();
+	uint32_t MoveCargo(CargoType cargo, uint32_t amount, const std::vector<FacilityID> &stations, CargoSource source);
+	void TickRatings();
+	void TickIndustry(Industry &industry, uint32_t index);
 	void TickIndustries();
 	void TickMonth();
 	void TickTrain(Train &train);

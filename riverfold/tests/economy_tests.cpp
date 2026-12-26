@@ -44,23 +44,28 @@ static TrackDraft WindingFarmToMill()
 /** Everything that was harvested must be somewhere. */
 static bool IsCargoConserved(const World &w)
 {
-	uint32_t harvested = 0, stored = w.Wasted(), at_mill = 0, delivered = 0, unpaid = 0;
+	constexpr CargoType GRAIN = CargoType::Grain;
+	uint32_t harvested = 0, stored = w.Wasted(GRAIN), at_mill = 0, delivered = 0, unpaid = 0;
+	uint32_t food = 0, food_stored = w.Wasted(CargoType::Food);
 	for (const Industry &i : w.Industries()) {
-		stored += i.stock;
-		if (i.kind == IndustryKind::Farm) {
-			harvested += i.total;
-		} else {
-			stored += i.total;
-			at_mill += i.stock + i.total;
+		if (const IndustryStore *s = i.Output(GRAIN); s != nullptr) {
+			harvested += s->total;
+			stored += s->amount;
+		}
+		if (const IndustryStore *s = i.Input(GRAIN); s != nullptr) at_mill += s->amount + s->total;
+		if (const IndustryStore *s = i.Output(CargoType::Food); s != nullptr) {
+			food += s->total;
+			food_stored += s->amount;
 		}
 	}
-	for (const auto &[id, f] : w.Facilities()) stored += f.waiting;
+	stored += at_mill;
+	for (const auto &[id, f] : w.Facilities()) stored += f.Cargo(GRAIN).Waiting();
 	for (const auto &[id, t] : w.Trains()) {
-		stored += t.Tonnes();
-		for (const CargoPacket &p : t.unloaded) unpaid += p.tonnes;
+		stored += t.Amount();
+		unpaid += CountCargo(t.unloaded);
 	}
-	for (const Company &c : w.Companies()) delivered += c.delivered;
-	return harvested == stored && delivered + unpaid == at_mill;
+	for (const Company &c : w.Companies()) delivered += c.delivered[GRAIN];
+	return harvested == stored && delivered + unpaid == at_mill && food == food_stored;
 }
 
 /** The ledger explains every pound. */
@@ -136,16 +141,16 @@ TEST(economy, FirstPayment)
 	const Company &c = w.GetCompany(FIRST_COMPANY);
 	REQUIRE(c.deliveries.size() == 1);
 	const Delivery &d = c.deliveries[0];
-	std::printf("    paid after %d s: %u t over %u m in %u periods, %lld pounds\n", ticks / TICKS_PER_SECOND, d.tonnes, d.metres, d.periods, static_cast<long long>(d.income));
-	CHECK(d.tonnes == 120);
+	std::printf("    paid after %d s: %u t over %u m in %u periods, %lld pounds\n", ticks / TICKS_PER_SECOND, d.amount, d.metres, d.periods, static_cast<long long>(d.income));
+	CHECK(d.amount == 120);
 	CHECK(d.origin == line.farm);
 	CHECK(d.destination == line.mill);
 	CHECK(d.income > 0);
 	CHECK(c.Total(LedgerKind::CargoIncome) == d.income);
 	/* Cargo that waited in the first wagon is older than the last tonnes, so the income is between these. */
 	const double metres = Distance(w.Facilities().at(line.farm).pos, w.Facilities().at(line.mill).pos);
-	CHECK(d.income <= DeliveryIncome(d.tonnes, metres, 0));
-	CHECK(d.income >= DeliveryIncome(d.tonnes, metres, d.periods) - 200);
+	CHECK(d.income <= DeliveryIncome(CargoType::Grain, d.amount, metres, 0));
+	CHECK(d.income >= DeliveryIncome(CargoType::Grain, d.amount, metres, d.periods) - 200);
 	CHECK(IsLedgerRight(w));
 
 	/* The income does not come twice, also not while the train waits, or when it is stopped at the platform. */
@@ -157,7 +162,7 @@ TEST(economy, FirstPayment)
 
 	RunUntilPaid(w, 4);
 	CHECK(IsLedgerRight(w));
-	CHECK(w.GetCompany(FIRST_COMPANY).delivered == 480);
+	CHECK(w.GetCompany(FIRST_COMPANY).delivered[CargoType::Grain] == 480);
 	std::set<NewsType> types;
 	for (const NewsItem &n : w.News()) {
 		types.insert(n.type);
@@ -177,7 +182,7 @@ TEST(economy, MillKeepsUp)
 	for (int i = 0; i < 72000; i++) {
 		w.Tick();
 		for (const Industry &industry : w.Industries()) {
-			if (industry.kind == IndustryKind::Mill) most = std::max(most, industry.stock);
+			if (industry.kind == IndustryKind::Mill) most = std::max(most, industry.inputs[0].amount);
 		}
 	}
 	std::printf("    %u trips in an hour, at most %u t at the mill, %d news items\n", w.GetTrain(line.train)->trips, most, static_cast<int>(w.News().size()));
@@ -188,6 +193,38 @@ TEST(economy, MillKeepsUp)
 	Do(w, SetTrainRunning{line.train, false});
 	for (int i = 0; i < 6000; i++) w.Tick();
 	CHECK(stops() == 1);
+}
+
+TEST(economy, RatingFollowsService)
+{
+	/* Values from UpdateStationRating() in OpenTTD's src/station_cmd.cpp, worked out by hand. */
+	StationCargo c;
+	c.last_speed = 100;
+	c.last_age = 0;
+	c.since_pickup = 0;
+	CHECK(DeservedRating(c) == 3 + 130 - 90 + 130 + 33);
+	c.packets.push_back({CargoType::Grain, 601});
+	c.since_pickup = 22;
+	c.last_age = 9;
+	CHECK(DeservedRating(c) == 3 - 90 + 90);
+
+	World w = NewWorld();
+	const Line line = BuildBusiness(w, FarmToMill());
+	REQUIRE(line.train != 0);
+	auto grain = [&]() -> const StationCargo & { return w.Facilities().at(line.farm).Cargo(CargoType::Grain); };
+	CHECK(!grain().rated);
+	RunUntilPaid(w, 3);
+	const int good = grain().rating;
+	CHECK(grain().rated);
+	Do(w, SetTrainRunning{line.train, false});
+	for (int i = 0; i < 10000; i++) w.Tick();
+	std::printf("    rating %d%% with a train, %d%% without, %u t waiting, %u t lost\n", good * 100 / 255, grain().rating * 100 / 255, grain().Waiting(), w.Wasted(CargoType::Grain));
+	CHECK(grain().rating < good);
+	CHECK(IsCargoConserved(w));
+	for (int i = 0; i < 20000; i++) w.Tick();
+	CHECK(!grain().rated);
+	CHECK(grain().Waiting() == 0);
+	CHECK(IsCargoConserved(w));
 }
 
 TEST(economy, DetourDoesNotEarnMore)
@@ -207,10 +244,10 @@ TEST(economy, DetourDoesNotEarnMore)
 	std::printf("    direct %.0f m, %u periods, %lld pounds; winding %.0f m, %u periods, %lld pounds\n", la, x.periods, static_cast<long long>(x.income), lb, y.periods, static_cast<long long>(y.income));
 	CHECK(lb > la + 100);
 	CHECK(x.metres == y.metres);
-	CHECK(x.tonnes == y.tonnes);
+	CHECK(x.amount == y.amount);
 	CHECK(y.periods > x.periods);
 	CHECK(y.income <= x.income);
-	CHECK(DeliveryIncome(120, x.metres, 6) == DeliveryIncome(120, y.metres, 6));
+	CHECK(DeliveryIncome(CargoType::Grain, 120, x.metres, 6) == DeliveryIncome(CargoType::Grain, 120, y.metres, 6));
 }
 
 TEST(economy, ReloadOnTheBridge)
@@ -221,7 +258,7 @@ TEST(economy, ReloadOnTheBridge)
 	const TrackSection &s = *w.GetSection(line.section);
 	auto on_bridge = [&] {
 		const Train &t = *w.GetTrain(line.train);
-		return t.Tonnes() == 120 && StructureAt(s.spans, s.alignment.StationFromDistance(t.position - t.Length() / 2)) == StructureType::Bridge;
+		return t.Amount() == 120 && StructureAt(s.spans, s.alignment.StationFromDistance(t.position - t.Length() / 2)) == StructureType::Bridge;
 	};
 	for (int i = 0; i < 10000 && !on_bridge(); i++) w.Tick();
 	REQUIRE(on_bridge());
@@ -237,7 +274,7 @@ TEST(economy, ReloadOnTheBridge)
 	RunUntilPaid(w, 1);
 	RunUntilPaid(*loaded, 1);
 	CHECK(loaded->Balance() == w.Balance());
-	CHECK(loaded->GetCompany(1).delivered == w.GetCompany(1).delivered);
+	CHECK(loaded->GetCompany(1).delivered.amounts == w.GetCompany(1).delivered.amounts);
 	CHECK(loaded->Hash() == w.Hash());
 }
 
@@ -258,16 +295,17 @@ TEST(economy, DepotsAndOrders)
 	CHECK(w.Hash() == before);
 
 	/* A train that is half loaded can go home and be sold. Its grain is counted as lost. */
-	for (int i = 0; i < 10000 && w.GetTrain(line.train)->Tonnes() < 50; i++) w.Tick();
+	for (int i = 0; i < 10000 && w.GetTrain(line.train)->Amount() < 50; i++) w.Tick();
 	CHECK(!w.Execute(SellTrain{line.train}).Succeeded());
 	Do(w, SendToDepot{line.train});
 	for (int i = 0; i < 5000 && w.GetTrain(line.train)->running; i++) w.Tick();
 	CHECK(!w.GetTrain(line.train)->running);
-	const uint32_t onboard = w.GetTrain(line.train)->Tonnes();
+	const uint32_t onboard = w.GetTrain(line.train)->Amount();
 	CHECK(onboard >= 50);
+	const uint32_t wasted = w.Wasted(CargoType::Grain);
 	Do(w, SellTrain{line.train});
 	CHECK(w.Trains().empty());
-	CHECK(w.Wasted() == onboard);
+	CHECK(w.Wasted(CargoType::Grain) == wasted + onboard);
 	CHECK(IsCargoConserved(w));
 	CHECK(IsLedgerRight(w));
 
@@ -403,8 +441,8 @@ TEST(economy, ComputersStayInStep)
 	}
 	UseOldProcessor(false);
 	CHECK(compared == 30);
-	CHECK(here.GetCompany(1).delivered > 0);
-	std::printf("    compared %d times over 9000 steps, %u t delivered\n", compared, here.GetCompany(1).delivered);
+	CHECK(here.GetCompany(1).delivered.Total() > 0);
+	std::printf("    compared %d times over 9000 steps, %u t delivered\n", compared, here.GetCompany(1).delivered.Total());
 }
 
 /** Straight track over even ground, that climbs all the way. */

@@ -852,7 +852,7 @@ void Game::UpdateNews(float dt)
 	const Delivery &d = deliveries.back();
 	this->last_paid = d.tick;
 	auto to = this->world->Facilities().find(d.destination);
-	this->Say(FormatMoney(d.income) + Format(" earned for %u t of grain", d.tonnes) + (to == this->world->Facilities().end() ? "." : " to " + to->second.name + "."));
+	this->Say(FormatMoney(d.income) + " earned for " + CargoText(d.cargo, d.amount) + (to == this->world->Facilities().end() ? "." : " to " + to->second.name + "."));
 }
 
 void Game::UpdatePlan()
@@ -1297,7 +1297,7 @@ void Game::TrainPanel(TrainID id, double x, double &y, double width)
 		y += 22;
 	};
 	if (!t.test) {
-		row("Cargo", Format("%u of %u t of grain", t.Tonnes(), t.Capacity()));
+		row("Cargo", t.CargoText());
 		row("Paid deliveries", Format("%u", t.trips));
 		row("Income", FormatMoney(t.income));
 		row("Running costs", FormatMoney(t.costs));
@@ -1346,19 +1346,31 @@ void Game::FacilityPanel(FacilityID id, double x, double &y, double width)
 		bool farm = false, mill = false;
 		for (const Industry &i : this->world->Industries()) {
 			if (!Serves(*this->world, f, i)) continue;
-			(i.kind == IndustryKind::Farm ? farm : mill) = true;
-			this->Text(x, y, i.kind == IndustryKind::Farm ? "In the barns of Hill Farm" : "In the old mill", 15, INK_DIM);
-			this->Text(x + width, y, Format("%u t of grain", i.stock), 15, INK, wi::font::WIFALIGN_RIGHT);
+			(i.IsSupplier() ? farm : mill) = true;
+			for (const auto *stores : {&i.inputs, &i.outputs}) {
+				for (const IndustryStore &s : *stores) {
+					this->Text(x, y, "At " + IndustryName(*this->world, i), 15, INK_DIM);
+					this->Text(x + width, y, CargoText(s.cargo, s.amount), 15, INK, wi::font::WIFALIGN_RIGHT);
+					y += 22;
+				}
+			}
+		}
+		for (size_t c = 0; c < CARGO_TYPES; c++) {
+			const CargoType cargo = static_cast<CargoType>(c);
+			const StationCargo &here = f.Cargo(cargo);
+			if (!here.rated && here.packets.empty()) continue;
+			this->Text(x, y, "Waiting on the platform", 15, INK_DIM);
+			this->Text(x + width, y, CargoText(cargo, here.Waiting()), 15, INK, wi::font::WIFALIGN_RIGHT);
+			y += 22;
+			this->Text(x, y, Format("Rating for %s", GetCargoSpec(cargo).name), 15, INK_DIM);
+			this->Text(x + width, y, Format("%d%%", here.rating * 100 / 255), 15, here.rating < 128 ? INK_BAD : INK_GOOD, wi::font::WIFALIGN_RIGHT);
 			y += 22;
 		}
-		this->Text(x, y, "Waiting on the platform", 15, INK_DIM);
-		this->Text(x + width, y, Format("%u t of grain", f.waiting), 15, INK, wi::font::WIFALIGN_RIGHT);
-		y += 22;
 		this->Text(x, y, "Trains that called here", 15, INK_DIM);
 		this->Text(x + width, y, Format("%u", f.arrivals), 15, INK, wi::font::WIFALIGN_RIGHT);
 		y += 28;
 		if (!farm && !mill) this->Paragraph(x, y, width, "There is no farm or mill within 200 m, so there is nothing to load or deliver.", 15, INK_BAD);
-		if (farm && f.arrivals == 0) this->Paragraph(x, y, width, "The farm brings its grain here once the first train has called.", 15, INK_DIM);
+		if (farm && f.arrivals == 0) this->Paragraph(x, y, width, "Cargo comes here once a train has called to load it. Trains that come often get a bigger share.", 15, INK_DIM);
 		if (mill) this->Paragraph(x, y, width, "The mill pays for grain by weight, by the distance in a straight line from where it was loaded, and by how fresh it is.", 15, INK_DIM);
 	} else {
 		const TrainID here = this->world->TrainOnLine(f.section);
@@ -1382,7 +1394,7 @@ void Game::FacilityPanel(FacilityID id, double x, double &y, double width)
 			};
 			row(engine.name, FormatMoney(engine.price));
 			row(Format("%u x ", n) + wagon.name, FormatMoney(wagon.price * n));
-			row("Carries", Format("%u t of grain", n * wagon.capacity));
+			row("Carries", CargoText(wagon.cargo, n * wagon.capacity));
 			row("Running costs each minute", FormatMoney(rules::TRAIN_UPKEEP));
 			row("Total", FormatMoney(TrainPrice(n)), 18);
 			y += 6;
@@ -1455,14 +1467,14 @@ void Game::WorldLabels()
 		if (!detail.empty()) this->Text(s->x, s->z - 12, detail, 14, INK_DIM, wi::font::WIFALIGN_CENTER);
 	};
 	for (const auto &[id, f] : this->world->Facilities()) {
-		label({f.pos.x, f.height + 11, f.pos.z}, f.kind == FacilityKind::Depot ? f.name : f.name + " Station", f.kind == FacilityKind::Depot ? "" : Format("%u t waiting", f.waiting));
+		label({f.pos.x, f.height + 11, f.pos.z}, f.kind == FacilityKind::Depot ? f.name : f.name + " Station", f.kind == FacilityKind::Depot ? "" : Format("%u waiting", f.Waiting()));
 	}
 	std::vector<Industry> industries = this->world->Industries();
 	std::stable_partition(industries.begin(), industries.end(), [](const Industry &i) { return i.kind == IndustryKind::Mill; });
 	for (const Industry &i : industries) {
 		const Building &b = this->world->Buildings()[i.building];
 		if (Distance(b.pos, this->eye.Flat()) > range) continue;
-		label({b.pos.x, this->world->Ground().PeekHeightAt(b.pos) + b.height + 9, b.pos.z}, i.kind == IndustryKind::Farm ? IndustryName(*this->world, i) : b.name, Format("%u t of grain", i.stock));
+		label({b.pos.x, this->world->Ground().PeekHeightAt(b.pos) + b.height + 9, b.pos.z}, i.kind == IndustryKind::Farm ? IndustryName(*this->world, i) : b.name, i.IsSupplier() ? CargoText(i.outputs[0].cargo, i.outputs[0].amount) : CargoText(i.inputs[0].cargo, i.inputs[0].amount));
 	}
 }
 
@@ -1491,13 +1503,13 @@ void Game::LeftPanel()
 		row("Income from cargo", c.Total(LedgerKind::CargoIncome));
 		row("Balance", c.money, 19);
 		y += 8;
-		this->Text(left, y, Format("Deliveries, %u t in total", c.delivered), 17, INK);
+		this->Text(left, y, std::string("Deliveries"), 17, INK);
 		y += 27;
 		if (c.deliveries.empty()) this->Paragraph(left, y, w - 32, "Nothing has been delivered yet.", 15, INK_DIM);
 		for (size_t i = 0; i < std::min<size_t>(8, c.deliveries.size()); i++) {
 			const Delivery &d = c.deliveries[c.deliveries.size() - 1 - i];
 			const uint64_t at = d.tick / TICKS_PER_SECOND;
-			this->Text(left, y, Format("%02d:%02d   %u t over %u m in %.0f s", static_cast<int>(at / 60), static_cast<int>(at % 60), d.tonnes, d.metres, static_cast<double>(d.periods * scale::CARGO_AGING_TICKS) / TICKS_PER_SECOND), 15, INK_DIM);
+			this->Text(left, y, Format("%02d:%02d   %s, %u m in %.0f s", static_cast<int>(at / 60), static_cast<int>(at % 60), CargoText(d.cargo, d.amount).c_str(), d.metres, static_cast<double>(d.periods * scale::CARGO_AGING_TICKS) / TICKS_PER_SECOND), 15, INK_DIM);
 			this->Text(right, y, FormatMoney(d.income), 15, INK_GOOD, wi::font::WIFALIGN_RIGHT);
 			y += 22;
 		}

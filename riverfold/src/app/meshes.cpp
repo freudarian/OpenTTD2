@@ -442,11 +442,11 @@ FacilityModel BuildFacilityModel(const World &world, const Facility &facility)
 MeshData BuildGrainHeap(const World &world, const Facility &facility)
 {
 	MeshData m;
-	if (facility.waiting == 0) return m;
+	if (facility.Waiting() == 0) return m;
 	const Alignment &a = world.GetSection(facility.section)->alignment;
 	const Frame f = Frame::OnTrack(a.AtDistance((facility.from + facility.to) / 2 - 27));
 	/* A cone holds a third of its base times its height. */
-	const double size = std::cbrt(std::min(facility.waiting, 240u) / 240.0);
+	const double size = std::cbrt(std::min(facility.Waiting(), 240u) / 240.0);
 	AddCylinder(m, f.At(facility.side * 4.2, 0.74, 0), f.At(facility.side * 4.2, 0.74 + 1.9 * size, 0), 2.0 * size + 0.2, 0.05, 20, {0.55f, 0.37f, 0.12f});
 	return m;
 }

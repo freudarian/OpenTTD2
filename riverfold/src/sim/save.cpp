@@ -163,11 +163,47 @@ struct SaveAccess {
 	{
 		packets.resize(io.Count(packets.size()));
 		for (CargoPacket &p : packets) {
-			io(p.tonnes);
+			if (io.version >= 5) io(p.cargo);
+			io(p.amount);
 			io(p.origin);
 			io(p.origin_pos.x);
 			io(p.origin_pos.z);
 			io(p.periods);
+			if (io.version < 5) continue;
+			io(p.source.kind);
+			io(p.source.index);
+		}
+	}
+
+	/** Only kinds of cargo with an amount are kept. */
+	template <typename Tio>
+	static void Amounts(Tio &io, CargoAmounts &amounts)
+	{
+		if (io.version < 5) return io(amounts[CargoType::Grain]);
+		uint32_t kinds = 0;
+		for (uint32_t amount : amounts.amounts) kinds += amount != 0;
+		kinds = io.Count(kinds);
+		size_t at = 0;
+		for (uint32_t i = 0; i < kinds; i++, at++) {
+			while (at + 1 < CARGO_TYPES && amounts.amounts[at] == 0) at++;
+			CargoType cargo = static_cast<CargoType>(at);
+			uint32_t amount = at < CARGO_TYPES ? amounts.amounts[at] : 0;
+			io(cargo);
+			io(amount);
+			if constexpr (std::is_same_v<Tio, Reader>) {
+				if (cargo >= CargoType::End) return io.Fail();
+				amounts[cargo] = amount;
+			}
+		}
+	}
+
+	template <typename Tio>
+	static void Stores(Tio &io, std::vector<IndustryStore> &stores)
+	{
+		stores.resize(io.Count(stores.size()));
+		for (IndustryStore &s : stores) {
+			io(s.cargo);
+			for (uint32_t *v : {&s.amount, &s.total, &s.made, &s.moved, &s.last_made, &s.last_moved}) io(*v);
 		}
 	}
 
@@ -186,20 +222,36 @@ struct SaveAccess {
 				io(d.tick);
 				io(d.origin);
 				io(d.destination);
-				io(d.tonnes);
+				if (io.version >= 5) io(d.cargo);
+				io(d.amount);
 				io(d.metres);
 				io(d.periods);
 				io(d.income);
 			}
-			io(c.delivered);
+			Amounts(io, c.delivered);
 			io(c.trains_bought);
 		}
 		w.industries.resize(io.Count(w.industries.size()));
 		for (Industry &i : w.industries) {
 			io(i.kind);
 			io(i.building);
-			io(i.stock);
-			io(i.total);
+			if (io.version >= 5) {
+				Stores(io, i.outputs);
+				Stores(io, i.inputs);
+			} else {
+				/* A farm or mill that knew only grain. */
+				uint32_t stock = 0, total = 0;
+				io(stock);
+				io(total);
+				if (i.kind < IndustryKind::End) i = MakeIndustry(i.kind, i.building);
+				for (auto *stores : {&i.outputs, &i.inputs}) {
+					for (IndustryStore &s : *stores) {
+						if (s.cargo != CargoType::Grain) continue;
+						s.amount = stock;
+						s.total = total;
+					}
+				}
+			}
 			io(i.working);
 		}
 		w.news.resize(io.Count(w.news.size()));
@@ -211,12 +263,13 @@ struct SaveAccess {
 			if (io.version < 4 && n.place == "The old mill") n.place = "the old mill";
 			if (io.version < 4 && n.place == "Hill Farm barn") n.place = "Hill Farm";
 			io(n.amount);
+			if (io.version >= 5) io(n.cargo);
 		}
-		io(w.wasted);
+		Amounts(io, w.wasted);
 	}
 
 	template <typename Tio>
-	static void FacilityState(Tio &io, Facility &f)
+	static void FacilityState(Tio &io, [[maybe_unused]] FacilityID id, Facility &f)
 	{
 		io(f.kind);
 		io(f.owner);
@@ -229,8 +282,27 @@ struct SaveAccess {
 		io(f.pos.z);
 		io(f.heading);
 		io(f.height);
-		io(f.waiting);
+		if (io.version < 5) {
+			StationCargo &grain = f.Cargo(CargoType::Grain);
+			uint32_t waiting = 0;
+			io(waiting);
+			io(f.arrivals);
+			grain.rated = f.arrivals > 0;
+			grain.since_pickup = 0;
+			if (waiting > 0) grain.packets.push_back({CargoType::Grain, waiting, id, f.pos});
+			return;
+		}
 		io(f.arrivals);
+		const uint32_t kinds = io.Count(CARGO_TYPES);
+		if constexpr (std::is_same_v<Tio, Reader>) {
+			if (kinds > CARGO_TYPES) return io.Fail();
+		}
+		for (uint32_t i = 0; i < kinds; i++) {
+			StationCargo &c = f.cargo[i];
+			io(c.rated);
+			for (uint8_t *v : {&c.rating, &c.since_pickup, &c.last_speed, &c.last_age, &c.fraction}) io(*v);
+			Packets(io, c.packets);
+		}
 	}
 
 	template <typename Tio>
@@ -239,6 +311,7 @@ struct SaveAccess {
 		t.vehicles.resize(io.Count(t.vehicles.size()));
 		for (Vehicle &v : t.vehicles) {
 			io(v.kind);
+			if (io.version >= 5) io(v.cargo_type);
 			if (io.version >= 2) Packets(io, v.cargo);
 		}
 		t.route.resize(io.Count(t.route.size()));
@@ -279,6 +352,7 @@ struct SaveAccess {
 		io(t.costs);
 		io(t.trips);
 		io(t.waited);
+		if (io.version >= 5) io(t.built);
 	}
 
 	template <typename Tio>
@@ -366,7 +440,7 @@ struct SaveAccess {
 		io.Count(w.facilities.size());
 		for (auto &[id, facility] : w.facilities) {
 			io(id);
-			FacilityState(io, facility);
+			FacilityState(io, id, facility);
 		}
 		io.Count(w.trains.size());
 		for (auto &[id, train] : w.trains) {
@@ -398,22 +472,45 @@ struct SaveAccess {
 			if (!is_company(s.owner)) return false;
 		}
 		for (const Industry &i : w.industries) {
-			if (i.kind > IndustryKind::Mill || i.building >= w.Buildings().size()) return false;
+			if (i.kind >= IndustryKind::End || i.building >= w.Buildings().size()) return false;
+			/* The rules look up each cargo of the table. */
+			const IndustrySpec &spec = GetIndustrySpec(i.kind);
+			for (const auto *stores : {&i.outputs, &i.inputs}) {
+				for (const IndustryStore &s : *stores) {
+					if (s.cargo >= CargoType::End) return false;
+				}
+			}
+			for (const auto &o : spec.outputs) {
+				if (i.Output(o.cargo) == nullptr) return false;
+			}
+			for (const auto &o : spec.inputs) {
+				if (i.Input(o.cargo) == nullptr) return false;
+			}
 		}
 		for (const NewsItem &n : w.news) {
-			if (n.type >= NewsType::End) return false;
+			if (n.type >= NewsType::End || n.cargo >= CargoType::End) return false;
 		}
 		for (const auto &[id, f] : w.facilities) {
 			const TrackSection *s = w.GetSection(f.section);
 			if (id == INVALID_ID || s == nullptr || f.kind > FacilityKind::Depot || !is_company(f.owner)) return false;
 			if (!(f.from >= 0 && f.to > f.from && f.to <= s->alignment.Length() && w.terrain.Contains(f.pos) && std::abs(f.heading) < 10 && std::abs(f.height) < 1000)) return false;
 		}
+		auto is_cargo = [](const std::vector<CargoPacket> &packets) { return std::all_of(packets.begin(), packets.end(), [](const CargoPacket &p) { return p.cargo < CargoType::End; }); };
+		for (const auto &[id, f] : w.facilities) {
+			for (const StationCargo &c : f.cargo) {
+				if (!is_cargo(c.packets)) return false;
+			}
+		}
+		for (const Company &c : w.companies) {
+			if (std::any_of(c.deliveries.begin(), c.deliveries.end(), [](const Delivery &d) { return d.cargo >= CargoType::End; })) return false;
+		}
 		std::set<SectionID> used;
 		for (const auto &[id, t] : w.trains) {
 			if (id == INVALID_ID || t.vehicles.empty() || t.route.empty() || std::abs(t.direction) != 1 || t.status >= TrainStatus::End || !is_company(t.owner)) return false;
 			for (const Vehicle &v : t.vehicles) {
-				if (v.kind > VehicleKind::GrainWagon || v.Tonnes() > GetVehicleSpec(v.kind).capacity) return false;
+				if (v.kind > VehicleKind::GrainWagon || v.cargo_type >= CargoType::End || !is_cargo(v.cargo) || v.Amount() > GetVehicleSpec(v.kind).capacity) return false;
 			}
+			if (!is_cargo(t.unloaded)) return false;
 			for (const RouteLeg &leg : t.route) {
 				if (!w.sections.contains(leg.section) || !used.insert(leg.section).second || !(leg.start >= 0 && leg.length > 0)) return false;
 			}
@@ -458,7 +555,7 @@ struct SaveAccess {
 			for (uint32_t n = io.Count(0); n > 0 && !io.Failed(); n--) {
 				FacilityID id;
 				io(id);
-				FacilityState(io, w->facilities[id]);
+				FacilityState(io, id, w->facilities[id]);
 			}
 			for (uint32_t n = io.Count(0); n > 0 && !io.Failed(); n--) {
 				TrainID id;

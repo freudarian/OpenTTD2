@@ -26,7 +26,9 @@ Riverfold itself is available under the GNU General Public License version 2, li
 | Months and running costs | Adapted: a month is one minute | Costs must be visible within a short session | `economy` |
 | News (`src/news_gui.cpp`) | New and small: a headline and a list | The news that players know depends on towns, dates and more vehicles | The playthrough |
 | Levelling for stations (autoslope and foundations, `src/autoslope.h`) | Adapted: a platform on a climb of up to 3% is levelled to 1% or less, with ramps of up to 4% beside it | Track is not on tiles, so the rails and the earth change together | `level` checks the rails, the ground, joints, undo and a loaded save |
-| Station ratings | Planned with more stations and companies | One farm and one train give nothing to compare | None yet |
+| Station ratings (`UpdateStationRating`, `MoveGoodsToStation`, `src/station_cmd.cpp`) | Adapted: the same points, steps, sharing and losses. Statues and ships come later | Good service must pay off. A period is 100 steps instead of 185 ticks, as for the age of cargo | `economy` checks the points, and a farm that loses its train |
+| Kinds of cargo (`src/table/cargo_const.h`) | Adapted: `src/sim/cargo.h` has the same payments, weights and effects on towns | Passengers, mail and goods work the same way as grain | `income`, `economy` |
+| Industries (`src/table/build_industry.h`) | Adapted: `GetIndustrySpec` is a table of what each kind makes and uses | A new industry is one row. The mill turns grain into food, which towns will want | `economy` counts grain and food |
 | Signals and path finding (YAPF) | Planned for milestone 3 | They need more than one train | None yet |
 
 No code in Riverfold calls into the OpenTTD program, and no OpenTTD graphics, sounds or names of the original game are used. All models, textures and texts are made by the code in `src/app`.

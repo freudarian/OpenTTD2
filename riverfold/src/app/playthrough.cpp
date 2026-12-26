@@ -566,13 +566,13 @@ void Playthrough::Earn()
 	this->Key(SPACE);
 	this->ClickButton("4x");
 	this->Look([beside] { return beside(130, false, 0); }, 0.8, 0.30, 95);
-	this->WaitUntil([this] { return this->Followed() != nullptr && this->Followed()->Tonnes() >= 70; }, 40);
-	this->Do([this] { this->Check("grain is loaded at the farm", this->Followed()->Tonnes() >= 70, DescribeTrain(this->game.GetWorld(), *this->Followed())); });
+	this->WaitUntil([this] { return this->Followed() != nullptr && this->Followed()->Amount() >= 70; }, 40);
+	this->Do([this] { this->Check("grain is loaded at the farm", this->Followed()->Amount() >= 70, DescribeTrain(this->game.GetWorld(), *this->Followed())); });
 	this->Shot("23-loading");
 
 	auto on_bridge = [this, w] {
 		const Train *t = this->Followed();
-		if (t == nullptr || t->Tonnes() < 120) return false;
+		if (t == nullptr || t->Amount() < 120) return false;
 		const TrackSection &s = w().Sections().begin()->second;
 		return StructureAt(s.spans, s.alignment.StationFromDistance(t->position - t->Length() / 2)) == StructureType::Bridge;
 	};
@@ -581,7 +581,7 @@ void Playthrough::Earn()
 	this->Key(wi::input::KEYBOARD_BUTTON_F5);
 	this->Wait(0.2);
 	this->Do([this, w, on_bridge] {
-		this->Check("the game is saved with the loaded train on the bridge", on_bridge() && w().GetCompany(1).delivered == 0, this->game.GetMessage());
+		this->Check("the game is saved with the loaded train on the bridge", on_bridge() && w().GetCompany(1).delivered.Total() == 0, this->game.GetMessage());
 		this->hash = w().Hash();
 	});
 	this->Look([this] { const Train &t = *this->Followed(); return RoutePose(this->game.GetWorld(), t, t.position - t.Length() / 2).pos; }, 0.5, 0.25, 130);
@@ -598,7 +598,7 @@ void Playthrough::Earn()
 	until_paid();
 	this->Do([this, w] {
 		const Company &c = w().GetCompany(1);
-		this->Check("the first delivery is paid", c.deliveries.size() == 1 && c.deliveries[0].tonnes == 120 && c.deliveries[0].income > 0, this->game.GetMessage());
+		this->Check("the first delivery is paid", c.deliveries.size() == 1 && c.deliveries[0].amount == 120 && c.deliveries[0].income > 0, this->game.GetMessage());
 		if (c.deliveries.empty()) return;
 		this->income = c.Total(LedgerKind::CargoIncome);
 		this->paid_at = c.deliveries[0].tick;

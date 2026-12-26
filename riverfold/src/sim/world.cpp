@@ -86,8 +86,8 @@ World::World(uint32_t seed, GameMode mode, MapSize size) :
 	this->LockBuildings();
 	const std::vector<Building> &buildings = this->Buildings();
 	for (uint32_t i = 0; i < buildings.size(); i++) {
-		if (buildings[i].kind == BuildingKind::Barn) this->industries.push_back({IndustryKind::Farm, i, rules::FARM_START, rules::FARM_START, true});
-		if (buildings[i].kind == BuildingKind::Mill) this->industries.push_back({IndustryKind::Mill, i});
+		if (buildings[i].kind == BuildingKind::Barn) this->industries.push_back(MakeIndustry(IndustryKind::Farm, i));
+		if (buildings[i].kind == BuildingKind::Mill) this->industries.push_back(MakeIndustry(IndustryKind::Mill, i));
 	}
 }
 
@@ -208,12 +208,16 @@ void World::ApplyEdit(const Edit &edit, bool forward)
 	}
 	for (const auto &[id, section] : forward ? edit.added : edit.removed) this->AddSection(id, section);
 	for (const auto &[id, f] : forward ? edit.removed_facilities : edit.added_facilities) {
-		this->wasted += this->facilities.at(id).waiting;
+		for (const StationCargo &c : this->facilities.at(id).cargo) {
+			for (const CargoPacket &p : c.packets) this->wasted[p.cargo] += p.amount;
+		}
 		this->facilities.erase(id);
 	}
 	for (const auto &[id, f] : forward ? edit.added_facilities : edit.removed_facilities) {
 		this->facilities.emplace(id, f);
-		this->wasted -= f.waiting;
+		for (const StationCargo &c : f.cargo) {
+			for (const CargoPacket &p : c.packets) this->wasted[p.cargo] -= p.amount;
+		}
 	}
 	for (TreeID tree : edit.trees) {
 		if (forward) {

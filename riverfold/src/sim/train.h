@@ -24,7 +24,8 @@ struct VehicleSpec {
 	double length;        ///< Over the couplings, in metres.
 	double bogie_spacing; ///< Between the pivots of the bogies.
 	double mass;          ///< kg, without cargo.
-	uint32_t capacity;    ///< Tonnes of cargo.
+	CargoType cargo;      ///< That it carries when it is new.
+	uint32_t capacity;    ///< Units of that cargo.
 	double power;         ///< W
 	double tractive_effort; ///< N
 	Money price;
@@ -77,20 +78,17 @@ struct Order {
 	bool operator==(const Order &) const = default;
 };
 
-/** Cargo that was loaded at one station in one ageing period, like CargoPacket in OpenTTD. */
-struct CargoPacket {
-	uint32_t tonnes = 0;
-	FacilityID origin = INVALID_ID;
-	Vec2 origin_pos;      ///< Kept, because the station may be gone when the cargo arrives.
-	uint32_t periods = 0; ///< Time in transit.
-};
-
 struct Vehicle {
 	VehicleKind kind = VehicleKind::Locomotive;
+	CargoType cargo_type = CargoType::Grain; ///< It can carry only this.
 	std::vector<CargoPacket> cargo;
 
-	uint32_t Tonnes() const;
-	uint32_t Room() const { return GetVehicleSpec(this->kind).capacity - this->Tonnes(); }
+	Vehicle() = default;
+	explicit Vehicle(VehicleKind kind) : kind(kind), cargo_type(GetVehicleSpec(kind).cargo) {}
+
+	uint32_t Amount() const { return CountCargo(this->cargo); }
+	uint32_t Room() const { return GetVehicleSpec(this->kind).capacity - this->Amount(); }
+	double CargoMass() const; ///< kg
 };
 
 struct Train {
@@ -117,11 +115,13 @@ struct Train {
 	Money value = 0; ///< What it can be sold for.
 	Money income = 0;
 	Money costs = 0;
+	uint64_t built = 0;       ///< Step in which it was bought.
 	uint32_t trips = 0;       ///< Paid deliveries.
 	uint32_t waited = 0;      ///< Steps spent waiting for cargo or room.
 
-	uint32_t Tonnes() const;
+	uint32_t Amount() const;
 	uint32_t Capacity() const;
+	std::string CargoText() const; ///< What it carries, and how much fits.
 	double Length() const;
 	double RouteLength() const { return this->route.empty() ? 0 : this->route.back().start + this->route.back().length; }
 };

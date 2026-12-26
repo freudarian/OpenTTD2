@@ -14,6 +14,8 @@
 
 #include "world.h"
 
+#include <utility>
+
 namespace rf {
 
 static constexpr uint32_t SHORTEST_STOP = 3 * TICKS_PER_SECOND;
@@ -56,9 +58,9 @@ void World::Book(CompanyID company, LedgerKind kind, Money amount)
 	c.totals[static_cast<size_t>(kind)] += amount;
 }
 
-void World::AddNews(NewsType type, CompanyID company, std::string place, Money amount)
+void World::AddNews(NewsType type, CompanyID company, std::string place, Money amount, CargoType cargo)
 {
-	this->news.push_back({this->tick, type, company, std::move(place), amount});
+	this->news.push_back({this->tick, type, company, std::move(place), amount, cargo});
 	if (this->news.size() > MAX_NEWS) this->news.erase(this->news.begin());
 }
 
@@ -124,7 +126,7 @@ CommandResult World::Run(const PlaceTrain &command, CompanyID company)
 	t.owner = company;
 	t.test = true;
 	t.name = "Test train";
-	t.vehicles = {{VehicleKind::Locomotive}, {VehicleKind::GrainWagon}, {VehicleKind::GrainWagon}, {VehicleKind::GrainWagon}};
+	t.vehicles = {Vehicle(VehicleKind::Locomotive), Vehicle(VehicleKind::GrainWagon), Vehicle(VehicleKind::GrainWagon), Vehicle(VehicleKind::GrainWagon)};
 	t.route = TraceRoute(*this, command.section, false);
 	const double length = t.Length();
 	if (t.RouteLength() < length + 20) return {"The track is too short for the test train. It needs at least 75 m."};
@@ -168,12 +170,13 @@ CommandResult World::Run(const BuyTrain &command, CompanyID company)
 	Train t;
 	t.owner = company;
 	t.name = "Train " + std::to_string(++this->Owner(company).trains_bought);
-	t.vehicles.push_back({VehicleKind::Locomotive});
-	for (uint32_t i = 0; i < command.wagons; i++) t.vehicles.push_back({VehicleKind::GrainWagon});
+	t.vehicles.push_back(Vehicle(VehicleKind::Locomotive));
+	for (uint32_t i = 0; i < command.wagons; i++) t.vehicles.push_back(Vehicle(VehicleKind::GrainWagon));
 	t.route = TraceRoute(*this, depot->second.section, false);
 	t.position = *StopPosition(t, depot->second);
 	t.running = false;
 	t.value = price;
+	t.built = this->tick;
 	this->Book(company, LedgerKind::Vehicles, -price);
 	const TrainID id = this->next_id++;
 	this->trains.emplace(id, std::move(t));
@@ -191,7 +194,9 @@ CommandResult World::Run(const SellTrain &command, CompanyID company)
 	});
 	if (!in_depot) return {"A train can only be sold in a depot."};
 	this->PayDelivery(*t);
-	this->wasted += t->Tonnes();
+	for (const Vehicle &v : t->vehicles) {
+		for (const CargoPacket &p : v.cargo) this->wasted[p.cargo] += p.amount;
+	}
 	const Money value = t->value;
 	this->Book(company, LedgerKind::Vehicles, value);
 	this->trains.erase(command.train);
@@ -236,57 +241,189 @@ CommandResult World::Run(const SendToDepot &command, CompanyID company)
 	return {"There is no depot on this line."};
 }
 
+uint32_t World::Random()
+{
+	/* The splitmix64 generator. Only commands and steps may use it, never the view. */
+	this->random_state += 0x9E3779B97F4A7C15ull;
+	uint64_t z = this->random_state;
+	z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+	z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+	return static_cast<uint32_t>((z ^ (z >> 31)) >> 32);
+}
+
+/**
+ * Bring cargo to stations. This is MoveGoodsToStation() of OpenTTD's src/station_cmd.cpp: the best rating decides how much
+ * comes, companies share it by their best rating, and stations of one company by their own.
+ * @return Amount that reached a platform. The rest is lost.
+ */
+uint32_t World::MoveCargo(CargoType cargo, uint32_t amount, const std::vector<FacilityID> &stations, CargoSource source)
+{
+	struct Share {
+		FacilityID id;
+		Facility *station;
+		uint64_t amount;
+	};
+	std::vector<Share> shares;
+	for (FacilityID id : stations) {
+		Facility &f = this->facilities.at(id);
+		if (f.kind == FacilityKind::Station && f.Cargo(cargo).rated && f.Cargo(cargo).rating > 0) shares.push_back({id, &f, 0});
+	}
+	if (shares.empty() || amount == 0) return 0;
+
+	std::array<uint64_t, MAX_COMPANIES + 1> best{}, sum{};
+	uint64_t best_rating = 0, best_sum = 0;
+	for (const Share &s : shares) {
+		const uint64_t rating = s.station->Cargo(cargo).rating;
+		if (rating > best[s.station->owner]) {
+			best_sum += rating - best[s.station->owner];
+			best[s.station->owner] = rating;
+			best_rating = std::max(best_rating, rating);
+		}
+		sum[s.station->owner] += rating;
+	}
+	/* In parts of 1/256 from here. What is left by rounding goes to the best stations. */
+	const uint64_t parts = amount * (best_rating + 1);
+	uint64_t moving = 0;
+	for (Share &s : shares) {
+		s.amount = parts * best[s.station->owner] * s.station->Cargo(cargo).rating / best_sum / sum[s.station->owner];
+		moving += s.amount;
+	}
+	std::stable_sort(shares.begin(), shares.end(), [cargo](const Share &a, const Share &b) { return a.station->Cargo(cargo).rating > b.station->Cargo(cargo).rating; });
+	for (size_t i = 0; moving < parts; i = (i + 1) % shares.size(), moving++) shares[i].amount++;
+
+	uint32_t moved = 0;
+	for (const Share &s : shares) {
+		StationCargo &c = s.station->Cargo(cargo);
+		const uint64_t arriving = s.amount + c.fraction;
+		c.fraction = static_cast<uint8_t>(arriving % 256);
+		const uint32_t units = static_cast<uint32_t>(arriving / 256);
+		AddPacket(c.packets, {cargo, units, s.id, s.station->pos, 0, source});
+		moved += units;
+	}
+	return moved;
+}
+
+/** Adapted from UpdateStationRating() in OpenTTD's src/station_cmd.cpp. */
+void World::TickRatings()
+{
+	if (this->tick % scale::CARGO_AGING_TICKS != 0) return;
+	std::vector<CargoPacket> lost;
+	for (auto &[id, f] : this->facilities) {
+		if (f.kind != FacilityKind::Station) continue;
+		for (StationCargo &c : f.cargo) {
+			if (!c.rated) {
+				if (c.rating < INITIAL_RATING) c.rating++;
+				continue;
+			}
+			if (c.since_pickup < 255) c.since_pickup++;
+			if (c.since_pickup == 255) {
+				/* Nobody came for a very long time, so nobody brings it any more. */
+				c.rated = false;
+				c.last_speed = 0;
+				MovePackets(c.packets, lost, c.Waiting());
+				continue;
+			}
+			c.rating = static_cast<uint8_t>(c.rating + std::clamp(DeservedRating(c) - c.rating, -2, 2));
+
+			const uint32_t waiting = c.Waiting();
+			uint32_t gone = 0;
+			if (c.rating <= 64 && waiting >= 200) gone += (this->Random() & (waiting < 400 ? 7 : 31)) + 1;
+			if (c.rating <= 127 && waiting > 0) {
+				const uint32_t dice = this->Random();
+				if (c.rating <= (dice & 127)) gone += (dice >> 8 & 3) + 1;
+			}
+			if (waiting > 4096) gone += std::max(waiting - std::min(waiting, 32768u), (waiting - 4096) / 64);
+			if (gone > 0) MovePackets(c.packets, lost, std::min(gone, waiting));
+		}
+	}
+	for (const CargoPacket &p : lost) this->wasted[p.cargo] += p.amount;
+}
+
+void World::TickIndustry(Industry &industry, uint32_t index)
+{
+	const IndustrySpec &spec = GetIndustrySpec(industry.kind);
+	auto store = [](std::vector<IndustryStore> &stores, CargoType cargo) -> IndustryStore & {
+		return *std::find_if(stores.begin(), stores.end(), [cargo](const IndustryStore &s) { return s.cargo == cargo; });
+	};
+	std::vector<FacilityID> stations;
+	for (const auto &[id, f] : this->facilities) {
+		if (Serves(*this, f, industry)) stations.push_back(id);
+	}
+
+	if (industry.IsSupplier()) {
+		uint32_t made = 0;
+		for (const IndustrySpec::Output &o : spec.outputs) {
+			IndustryStore &s = store(industry.outputs, o.cargo);
+			const uint32_t harvest = std::min(o.rate, rules::STORE_CAPACITY - std::min(s.amount, rules::STORE_CAPACITY));
+			s.amount += harvest;
+			s.total += harvest;
+			s.made += harvest;
+			made += harvest;
+		}
+		if (industry.working && made == 0) {
+			/* On a big map, only farms with a station make news. */
+			if (!stations.empty()) this->AddNews(NewsType::FarmFull, 0, IndustryName(*this, industry), 0, industry.outputs[0].cargo);
+			industry.working = false;
+		} else if (std::any_of(industry.outputs.begin(), industry.outputs.end(), [](const IndustryStore &s) { return s.amount < rules::STORE_CAPACITY / 2; })) {
+			industry.working = true;
+		}
+	} else {
+		uint32_t used = 0;
+		for (const IndustrySpec::Input &i : spec.inputs) {
+			IndustryStore &s = store(industry.inputs, i.cargo);
+			const uint32_t ground = std::min(s.amount, std::max(rules::MILL_SPEED, s.amount / 10));
+			s.amount -= ground;
+			s.total += ground;
+			s.made += ground;
+			used += ground;
+			IndustryStore &result = store(industry.outputs, i.result);
+			const uint32_t made = ground * i.yield / 16;
+			const uint32_t kept = std::min(made, rules::STORE_CAPACITY - std::min(result.amount, rules::STORE_CAPACITY));
+			result.amount += kept;
+			result.total += made;
+			result.made += made;
+			this->wasted[i.result] += made - kept;
+		}
+		if (industry.working != (used > 0)) {
+			/* Waiting for the next train is not news. An industry that nobody serves any more is. */
+			const bool served = std::any_of(this->trains.begin(), this->trains.end(), [&](const auto &t) {
+				return t.second.running && std::any_of(t.second.orders.begin(), t.second.orders.end(), [&](const Order &o) { return std::find(stations.begin(), stations.end(), o.station) != stations.end(); });
+			});
+			if (used > 0 || !served) {
+				industry.working = used > 0;
+				this->AddNews(industry.working ? NewsType::MillStarts : NewsType::MillStops, 0, IndustryName(*this, industry), 0, industry.inputs[0].cargo);
+			}
+		}
+	}
+
+	/* Cargo only comes to stations where a vehicle has called for it. What the carts take and the station does not get is lost. */
+	for (IndustryStore &s : industry.outputs) {
+		if (std::none_of(stations.begin(), stations.end(), [&](FacilityID id) { return this->facilities.at(id).Cargo(s.cargo).rated; })) continue;
+		const uint32_t taken = std::min(rules::CART_LOAD, s.amount);
+		const uint32_t moved = this->MoveCargo(s.cargo, taken, stations, {SourceKind::Industry, index});
+		s.amount -= taken;
+		s.moved += moved;
+		this->wasted[s.cargo] += taken - moved;
+	}
+}
+
 void World::TickIndustries()
 {
 	if (this->tick % rules::INDUSTRY_TICKS != 0) return;
-	for (Industry &industry : this->industries) {
-		if (industry.kind == IndustryKind::Mill) {
-			const uint32_t ground = std::min(industry.stock, std::max(rules::MILL_SPEED, industry.stock / 10));
-			industry.stock -= ground;
-			industry.total += ground;
-			if (industry.working == (ground > 0)) continue;
-			/* Waiting for the next train is not news. A mill that nobody serves any more is. */
-			const bool served = std::any_of(this->trains.begin(), this->trains.end(), [&](const auto &t) {
-				return t.second.running && std::any_of(t.second.orders.begin(), t.second.orders.end(), [&](const Order &o) {
-					auto f = this->facilities.find(o.station);
-					return f != this->facilities.end() && Serves(*this, f->second, industry);
-				});
-			});
-			if (ground == 0 && served) continue;
-			industry.working = ground > 0;
-			this->AddNews(industry.working ? NewsType::MillStarts : NewsType::MillStops, 0, IndustryName(*this, industry));
-			continue;
-		}
-
-		const uint32_t harvest = std::min(rules::FARM_HARVEST, rules::FARM_CAPACITY - std::min(industry.stock, rules::FARM_CAPACITY));
-		industry.stock += harvest;
-		industry.total += harvest;
-		if (industry.working && harvest == 0) {
-			/* On a big map, only farms with a station make news. */
-			const bool served = std::any_of(this->facilities.begin(), this->facilities.end(), [&](const auto &f) { return Serves(*this, f.second, industry); });
-			if (served) this->AddNews(NewsType::FarmFull, 0, IndustryName(*this, industry));
-			industry.working = false;
-		} else if (industry.stock < rules::FARM_CAPACITY / 2) {
-			industry.working = true;
-		}
-
-		/* As in OpenTTD, cargo only comes to stations where a train has called. They share it evenly. */
-		std::vector<Facility *> stations;
-		for (auto &[id, f] : this->facilities) {
-			if (f.arrivals > 0 && Serves(*this, f, industry)) stations.push_back(&f);
-		}
-		for (Facility *f : stations) {
-			const uint32_t share = rules::CART_LOAD / static_cast<uint32_t>(stations.size());
-			const uint32_t load = std::min({share, industry.stock, rules::STATION_CAPACITY - std::min(f->waiting, rules::STATION_CAPACITY)});
-			industry.stock -= load;
-			f->waiting += load;
-		}
-	}
+	for (uint32_t i = 0; i < this->industries.size(); i++) this->TickIndustry(this->industries[i], i);
 }
 
 void World::TickMonth()
 {
 	if (this->tick % scale::MONTH != 0) return;
+	for (Industry &i : this->industries) {
+		for (auto *stores : {&i.outputs, &i.inputs}) {
+			for (IndustryStore &s : *stores) {
+				s.last_made = std::exchange(s.made, 0);
+				s.last_moved = std::exchange(s.moved, 0);
+			}
+		}
+	}
 	std::vector<Money> before, upkeep(this->companies.size());
 	for (const Company &c : this->companies) before.push_back(c.money);
 	for (const auto &[id, s] : this->sections) upkeep[s.owner - 1u] += static_cast<Money>(s.alignment.Length() / 2) * rules::TRACK_UPKEEP;
@@ -327,34 +464,23 @@ void World::PayDelivery(Train &train)
 	Money sum = 0;
 	for (const CargoPacket &p : packets) {
 		const double metres = Distance(p.origin_pos, to);
-		auto bill = std::find_if(bills.begin(), bills.end(), [&p](const Delivery &d) { return d.origin == p.origin; });
-		if (bill == bills.end()) bill = bills.insert(bills.end(), Delivery{this->tick, p.origin, train.at_station, 0, static_cast<uint32_t>(std::lround(metres))});
-		const Money income = DeliveryIncome(p.tonnes, metres, p.periods);
-		bill->tonnes += p.tonnes;
+		auto bill = std::find_if(bills.begin(), bills.end(), [&p](const Delivery &d) { return d.origin == p.origin && d.cargo == p.cargo; });
+		if (bill == bills.end()) bill = bills.insert(bills.end(), Delivery{this->tick, p.origin, train.at_station, p.cargo, 0, static_cast<uint32_t>(std::lround(metres))});
+		const Money income = DeliveryIncome(p.cargo, p.amount, metres, p.periods);
+		bill->amount += p.amount;
 		bill->periods = std::max(bill->periods, p.periods);
 		bill->income += income;
 		sum += income;
 	}
-	if (company.delivered == 0) this->AddNews(NewsType::FirstDelivery, train.owner, station->second.name, sum);
+	if (company.delivered.Total() == 0) this->AddNews(NewsType::FirstDelivery, train.owner, station->second.name, sum, packets[0].cargo);
 	for (const Delivery &d : bills) {
-		company.delivered += d.tonnes;
+		company.delivered[d.cargo] += d.amount;
 		company.deliveries.push_back(d);
 		if (company.deliveries.size() > MAX_DELIVERIES) company.deliveries.erase(company.deliveries.begin());
 	}
 	this->Book(train.owner, LedgerKind::CargoIncome, sum);
 	train.income += sum;
 	train.trips++;
-}
-
-/** Add cargo, together with cargo that has the same origin and age. */
-static void AddPacket(std::vector<CargoPacket> &list, const CargoPacket &packet)
-{
-	for (CargoPacket &p : list) {
-		if (p.origin != packet.origin || p.periods != packet.periods) continue;
-		p.tonnes += packet.tonnes;
-		return;
-	}
-	list.push_back(packet);
 }
 
 /**
@@ -369,24 +495,27 @@ bool World::HandleCargo(Train &train)
 	train.stop_ticks++;
 
 	if (order.unload != OrderUnload::None) {
-		auto mill = std::find_if(this->industries.begin(), this->industries.end(), [&](const Industry &i) { return i.kind == IndustryKind::Mill && Serves(*this, station, i); });
 		/* Cargo that was loaded here stays on the train. */
 		auto is_for_here = [id](const CargoPacket &p) { return p.origin != id; };
-		auto wagon = std::find_if(train.vehicles.begin(), train.vehicles.end(), [&](const Vehicle &v) { return std::any_of(v.cargo.begin(), v.cargo.end(), is_for_here); });
-		if (mill != this->industries.end() && wagon != train.vehicles.end()) {
-			if (mill->stock >= rules::MILL_CAPACITY) {
+		for (Vehicle &wagon : train.vehicles) {
+			auto packet = std::find_if(wagon.cargo.begin(), wagon.cargo.end(), is_for_here);
+			if (packet == wagon.cargo.end()) continue;
+			auto user = std::find_if(this->industries.begin(), this->industries.end(), [&](const Industry &i) { return i.Input(packet->cargo) != nullptr && Serves(*this, station, i); });
+			if (user == this->industries.end()) continue;
+			IndustryStore &store = *std::find_if(user->inputs.begin(), user->inputs.end(), [&](const IndustryStore &s) { return s.cargo == packet->cargo; });
+			if (store.amount >= rules::MILL_CAPACITY) {
 				train.status = TrainStatus::WaitingForRoom;
 				train.waited++;
 				return false;
 			}
 			train.status = TrainStatus::Unloading;
 			if (train.stop_ticks % rules::LOAD_TICKS != 0) return false;
-			auto packet = std::find_if(wagon->cargo.begin(), wagon->cargo.end(), is_for_here);
 			CargoPacket part = *packet;
-			part.tonnes = std::min({part.tonnes, rules::LOAD_AMOUNT, rules::MILL_CAPACITY - mill->stock});
-			packet->tonnes -= part.tonnes;
-			if (packet->tonnes == 0) wagon->cargo.erase(packet);
-			mill->stock += part.tonnes;
+			part.amount = std::min({part.amount, rules::LOAD_AMOUNT, rules::MILL_CAPACITY - store.amount});
+			packet->amount -= part.amount;
+			if (packet->amount == 0) wagon.cargo.erase(packet);
+			store.amount += part.amount;
+			store.moved += part.amount;
 			AddPacket(train.unloaded, part);
 			return false;
 		}
@@ -394,21 +523,27 @@ bool World::HandleCargo(Train &train)
 	this->PayDelivery(train);
 
 	if (order.load != OrderLoad::None) {
-		auto wagon = std::find_if(train.vehicles.begin(), train.vehicles.end(), [](const Vehicle &v) { return v.Room() > 0; });
-		if (wagon != train.vehicles.end()) {
-			if (station.waiting > 0) {
-				train.status = TrainStatus::Loading;
-				if (train.stop_ticks % rules::LOAD_TICKS != 0) return false;
-				const uint32_t amount = std::min({station.waiting, wagon->Room(), rules::LOAD_AMOUNT});
-				station.waiting -= amount;
-				AddPacket(wagon->cargo, {amount, id, station.pos, 0});
-				return false;
-			}
-			if (order.load == OrderLoad::Full) {
-				train.status = TrainStatus::WaitingForCargo;
-				train.waited++;
-				return false;
-			}
+		bool room = false;
+		Vehicle *next = nullptr;
+		for (Vehicle &v : train.vehicles) {
+			if (v.Room() == 0) continue;
+			room = true;
+			StationCargo &c = station.Cargo(v.cargo_type);
+			c.rated = true;
+			c.since_pickup = 0;
+			c.last_speed = static_cast<uint8_t>(std::min(255.0, rules::LINE_SPEED * 3.6));
+			c.last_age = static_cast<uint8_t>(std::min<uint64_t>(255, (this->tick - train.built) / rules::YEAR));
+			if (next == nullptr && !c.packets.empty()) next = &v;
+		}
+		if (next != nullptr) {
+			train.status = TrainStatus::Loading;
+			if (train.stop_ticks % rules::LOAD_TICKS == 0) MovePackets(station.Cargo(next->cargo_type).packets, next->cargo, std::min(next->Room(), rules::LOAD_AMOUNT));
+			return false;
+		}
+		if (room && order.load == OrderLoad::Full) {
+			train.status = TrainStatus::WaitingForCargo;
+			train.waited++;
+			return false;
 		}
 	}
 	return train.stop_ticks >= SHORTEST_STOP;
@@ -507,6 +642,7 @@ void World::Tick()
 	this->redo_stack.clear();
 	this->tick++;
 	this->TickIndustries();
+	this->TickRatings();
 	for (auto &[id, t] : this->trains) this->TickTrain(t);
 	this->TickMonth();
 }
