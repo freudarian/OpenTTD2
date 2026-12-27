@@ -79,6 +79,7 @@ void MakeCityPark(Shape &s, int index);  ///< Stadium, squares and parks.
 void MakeCityPart(Shape &s, int index);  ///< Their towers, columns, signs and the market hall.
 
 void MakeTrain(Shape &s, int index);
+void MakeSteam(Shape &s, int index); ///< More steam locomotives.
 void MakeSpan(Shape &s, int index); ///< Larger bridges, tunnels and overhead wires.
 void MakeLine(Shape &s, int index); ///< Signals, crossings and bridges.
 

@@ -1,5 +1,6 @@
 // Riverfold: how buses, trucks, trams and cars look. The rules say where each one is, what it carries and whose it is.
 #pragma once
+#include "goods.h"
 #include "street.h"
 #include <span>
 
@@ -7,9 +8,6 @@ namespace rv::art {
 
 /** In the order of rv::RoadModels(). */
 enum class Road : uint8_t { Cricket, Ladybird, Dragonfly, Swallowtail, Firefly, Magpie, Wagtail, Swift, Donkey, Ox, Bison, Mammoth, Hazel, Linden, Maple, SilverBirch, Oak, End };
-/** In the order of rv::CargoLook. */
-enum class Goods : uint8_t { People, Bags, Heap, Logs, Stack, Sacks, Animals, Tank, Crates, Containers, Rolls, Safe };
-
 constexpr double TRAM_WIRE = 5.2; ///< Height of the wire above the road for trams.
 
 struct RoadArt {

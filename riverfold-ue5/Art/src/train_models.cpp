@@ -1,4 +1,5 @@
 // Riverfold: models of trains. x points forward, y to the left, and z = 0 is the top of the rails.
+#include "hull.h"
 #include "rail_kit.h"
 #include "rvart/train.h"
 
@@ -8,77 +9,6 @@ namespace {
 
 using namespace colour;
 using namespace rail;
-
-
-Frame AlongY(const Frame &g) { Frame f = g; f.x = g.z; f.y = g.x; f.z = g.y; return f; }
-
-/** Two wheels on an axle along y. `crank` is the reach of its cranks, or 0. The left crank points up and the right one forward. */
-void Axle(Shape &s, double radius, int spokes, double crank, const Paint &paint)
-{
-	for (double k : {1.0, -1.0}) {
-		const Frame g = AlongY(s.at.Moved({0, k * .75, 0}));
-		const Placed placed(s, g); // Here z points to the left, x up and y forward.
-		auto z = [&](double out) { return k * out; };
-		auto ring = [&](std::vector<Shape::Ring> r, int sides, const Paint &p) {
-			if (k < 0) { std::reverse(r.begin(), r.end()); for (auto &q : r) q.z = -q.z; }
-			for (size_t i = 0; i + 1 < r.size(); i++) s.Lathe({0, 0, 0}, {r[i], r[i + 1]}, sides, p);
-		};
-		/* The tyre: a flange on the inside, and a tread that shines. */
-		const double in = radius * .87;
-		ring({{in, -.075}, {radius + .032, -.075}, {radius + .034, -.055}, {radius + .004, -.035}, {radius - .004, .065}, {in + .01, .070}, {in, .055}, {in, -.075}}, 44, Steel);
-		ring({{in - .06, -.05}, {in + .005, -.05}, {in + .005, .045}, {in - .06, .045}, {in - .06, -.05}}, 36, paint);
-		ring({{0, -.09}, {radius * .2, -.09}, {radius * .2, .10}, {radius * .13, .12}, {0, .12}}, 20, paint);
-		for (int i = 0; i < spokes; i++) {
-			const double t = 2 * Pi * (i + .5) / spokes;
-			const V3 d{std::cos(t), std::sin(t), 0}, side{-d.y, d.x, 0};
-			s.Beam(d * (radius * .15), d * (in - .03), side, radius * .075, .055, paint, .012);
-		}
-		if (crank <= 0) continue;
-		const V3 way = k > 0 ? V3{1, 0, 0} : V3{0, 1, 0}, across{-way.y, way.x, 0};
-		const double a = std::min(z(.05), z(.125)), b = std::max(z(.05), z(.125));
-		{ Frame f = s.at; f.x = s.at.Way(way); f.y = s.at.Way(across); const Placed arm(s, f); s.Box({-.16, -.14, a}, {crank + .11, .14, b}, paint, .04);
-			/* Weight on the other side. */
-			Frame flat = f;
-			flat.x = f.z; flat.y = f.x; flat.z = f.y;
-			const Placed weight(s, flat);
-			std::vector<V3> o;
-			for (int i = 0; i <= 12; i++) { const double t = Pi + (i / 6.0 - 1) * .92; o.push_back({0, (in - .04) * std::cos(t), (in - .04) * std::sin(t)}); }
-			s.Plate(o, a * .8, b * .8, paint);
-		}
-		s.Bar(way * crank + V3{0, 0, z(.10)}, way * crank + V3{0, 0, z(.42)}, .058, .058, 14, Steel);
-		s.Bar(way * crank + V3{0, 0, z(.40)}, way * crank + V3{0, 0, z(.44)}, .085, .075, 14, Steel);
-	}
-	s.Bar({0, -.75, 0}, {0, .75, 0}, radius > .6 ? .095 : .075, radius > .6 ? .095 : .075, 14, Steel);
-}
-
-void Coupling(Shape &s)
-{
-	/* Joins the three cranks on the left side. Its middle pin is at x = 0. */
-	constexpr double Y0 = .915, Y1 = .985, STEP = 1.9;
-	for (double k : {-1.0, 1.0}) s.Box({k > 0 ? .06 : -STEP + .06, Y0 + .01, -.052}, {k > 0 ? STEP - .06 : -.06, Y1 - .01, .052}, Steel, .014);
-	for (double x : {-STEP, 0.0, STEP}) { s.Bar({x, Y0, 0}, {x, Y1, 0}, .115, .115, 20, Steel); s.Bar({x, Y1 - .002, 0}, {x, Y1 + .012, 0}, .075, .07, 14, Brass); s.Bar({x, .95, .10}, {x, .95, .155}, .028, .022, 8, Brass); }
-	for (double x : {-STEP / 2, STEP / 2}) for (double y : {Y0 + .006, Y1 - .006}) s.Box({x - .72, y - .007, -.022}, {x + .72, y + .007, .022}, Signal, .003);
-}
-
-void Rod(Shape &s)
-{
-	/* From the crank pin at 0 to the cross head at x = 2.5. It fits on both sides. */
-	s.Beam({.08, 0, 0}, {2.44, 0, 0}, {0, 1, 0}, .055, .115, Steel, .014);
-	s.Bar({0, -.055, 0}, {0, .055, 0}, .135, .135, 22, Steel);
-	s.Box({-.16, -.045, -.11}, {.10, .045, .11}, Steel, .02);
-	s.Bar({2.5, -.05, 0}, {2.5, .05, 0}, .095, .095, 16, Steel);
-	for (double k : {-1.0, 1.0}) { s.Bar({0, k * .054, 0}, {0, k * .072, 0}, .075, .068, 14, Brass); s.Box({.34, k * .033 - .006, -.024}, {2.2, k * .033 + .006, .024}, Signal, .003); }
-	s.Bar({0, 0, .12}, {0, 0, .18}, .03, .022, 8, Brass);
-}
-
-void Piston(Shape &s)
-{
-	/* Cross head at x = 0, with its rod into the cylinder. */
-	s.Box({-.15, -.055, -.135}, {.17, .055, .135}, Steel, .02);
-	for (double z : {-.155, .155}) s.Box({-.19, -.07, z - .028}, {.21, .07, z + .028}, Black.Times(1.4), .012);
-	for (double k : {-1.0, 1.0}) s.Bar({0, k * .05, 0}, {0, k * .085, 0}, .06, .055, 12, Brass);
-	s.Bar({.15, 0, 0}, {1.35, 0, 0}, .038, .038, 12, Steel);
-}
 
 void Kestrel(Shape &s)
 {
@@ -387,9 +317,9 @@ void MakeTrain(Shape &s, int i)
 		case piece::KESTREL: Kestrel(s); break;
 		case piece::KESTREL_AXLE: Axle(s, .80, 14, .32, Livery); break;
 		case piece::KESTREL_AXLE_SMALL: Axle(s, .48, 10, 0, Livery); break;
-		case piece::KESTREL_COUPLING: Coupling(s); break;
-		case piece::KESTREL_ROD: Rod(s); break;
-		case piece::KESTREL_PISTON: Piston(s); break;
+		case piece::KESTREL_COUPLING: Coupling(s, 1.9); break;
+		case piece::KESTREL_ROD: Rod(s, 2.5); break;
+		case piece::KESTREL_PISTON: Piston(s, 1.35); break;
 		case piece::KESTREL_COAL: { const Placed placed(s, s.at.Moved({-4.75, 0, 2.86})); Mound(s, .77, 1.29, .42, 420, .10, Stuff, false, 7030); break; }
 		case piece::COACH: Coach(s); break;
 		case piece::COAL_WAGON: CoalWagon(s); break;

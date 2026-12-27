@@ -1,143 +1,280 @@
 // Riverfold: rules that put the pieces of trains on the track.
 #include "rvart/train.h"
+#include "cargo.h"
+#include "rvart/line.h"
 #include <algorithm>
+#include <functional>
 
 namespace rv::art {
 
 namespace {
 
-/* The locomotive. Its models use the same numbers. */
-constexpr double WHEEL = .80, SMALL = .48, CRANK = .32, ROD = 2.5, STEP = 1.9;
-constexpr double BOGIE_WHEEL = .46, BOGIE_HALF = 1.1;
+const V3 COAL = Rgb(0x2A2B2E);
 
-struct Load { int piece = -1; double low = 0, high = 0; }; ///< Heights of an almost empty and of a full wagon.
-Load LoadOf(Car car)
+/** Large wheels of a steam locomotive, three on each side, and the rods that turn them. The models use the same numbers. */
+struct Gear { int axle, coupling, rod, piston; double radius, crank, length, step; };
+const Gear KESTREL{piece::KESTREL_AXLE, piece::KESTREL_COUPLING, piece::KESTREL_ROD, piece::KESTREL_PISTON, .80, .32, 2.5, 1.9};
+const Gear MOLEHILL{piece::MOLEHILL_AXLE, piece::MOLEHILL_COUPLING, piece::MOLEHILL_ROD, piece::SHORT_PISTON, .56, .25, 2.0, 1.6};
+const Gear BADGER{piece::BADGER_AXLE, piece::BADGER_COUPLING, piece::BADGER_ROD, piece::SHORT_PISTON, .62, .28, 1.75, 1.45};
+const Gear MARIGOLD{piece::MARIGOLD_AXLE, piece::MARIGOLD_COUPLING, piece::MARIGOLD_ROD, piece::MARIGOLD_PISTON, .98, .34, 2.75, 2.1};
+
+/** A part that does not bend. It rests on two places on the track, `half` before and behind its middle. */
+struct Rigid {
+	int piece = -1;
+	double at = 0;              ///< Its middle, before that of the vehicle.
+	double half = 0;            ///< 0: it turns around one place.
+	bool back = false;          ///< It looks to the back of the vehicle.
+	const Gear *gear = nullptr;
+	double middle = 0;          ///< Place of the middle one of the large wheels.
+	int extra = -1;             ///< Another piece at the same place, such as coal.
+	V3 colour{};                ///< Of that one.
+};
+/** Wheels that follow the track, with a frame around them. */
+struct Truck { int piece; double at; std::vector<double> axles; double radius = .46; int axle = piece::BOGIE_AXLE; bool back = false; };
+struct Layout {
+	CarSize size;
+	std::vector<Rigid> parts;
+	std::vector<Truck> trucks;
+	struct { int piece = -1; double low = 0, high = 0, x = 1, y = 1; } load;             ///< Heights of an almost empty and of a full wagon.
+	struct { double length = 0, high = 0, half = 1.2; bool animals = false; int floors = 1; double rise = 0; } deck; ///< For goods in rows.
+	std::vector<double> bows;   ///< Places of the pieces that reach for the wire...
+	double roof = 0;            ///< ...and how high they stand.
+	std::vector<CarMark> marks;
+};
+
+using Kind = CarMark::Kind;
+void Lamps(Layout &p, double y, double z, double in = .42) { const double x = p.size.length / 2 - in; for (double u : {y, -y}) for (double k : {1.0, -1.0}) for (Kind kind : {Kind::Front, Kind::Rear}) p.marks.push_back({kind, {k * x, u, z}, {k, 0, 0}, .1}); }
+void Inside(Layout &p, std::initializer_list<double> xs, double z, double size = 2.5) { for (double x : xs) p.marks.push_back({Kind::Inside, {x, 0, z}, {0, 0, -1}, size}); }
+void Smoke(Layout &p, double x, double z, double size = .2) { p.marks.push_back({Kind::Smoke, {x, 0, z}, {0, 0, 1}, size}); }
+void Steam(Layout &p, double x, double z) { for (double y : {-1.2, 1.2}) p.marks.push_back({Kind::Steam, {x, y, z}, {x > 0 ? .5 : -.5, y, -.2}, .08}); }
+/** One body on two trucks. */
+void Simple(Layout &p, int body, int truck, std::vector<double> axles, double radius, int axle)
 {
+	p.parts = {{body, 0, p.size.pivot}};
+	for (double k : {1.0, -1.0}) p.trucks.push_back({truck, k * p.size.pivot, axles, radius, axle, k < 0});
+}
+
+Layout LayoutOf(Car car)
+{
+	Layout p;
 	switch (car) {
-		case Car::Coal: return {piece::LOAD_LUMPS, 1.62, 2.72};
-		case Car::Grain: return {piece::LOAD_GRAIN, 1.62, 2.92};
-		default: return {};
+		case Car::Kestrel:
+			p.size = {12.3, 3.9};
+			p.parts = {{piece::KESTREL, 0, 3.9, false, &KESTREL, 0, piece::KESTREL_COAL, COAL}};
+			for (double k : {1.0, -1.0}) p.trucks.push_back({-1, k * 3.9, {0}, .48, piece::KESTREL_AXLE_SMALL});
+			Smoke(p, 4.70, 4.12); Steam(p, 4.45, .55); Lamps(p, .95, 1.62); Inside(p, {-3.0}, 2.9, 1.2);
+			break;
+		case Car::Molehill:
+			p.size = {9.6, 2.6};
+			p.parts = {{piece::MOLEHILL, 0, 2.6, false, &MOLEHILL}};
+			Smoke(p, 3.36, 4.05, .16); Steam(p, 3.6, .35); Lamps(p, .92, 1.42, .52); Inside(p, {-2.4}, 2.7, 1.2);
+			break;
+		case Car::Badger:
+			p.size = {19.2, 6.2};
+			p.parts = {{piece::BADGER, 0, 6.2}, {piece::BADGER_FRONT, 6.2, 0, false, &BADGER, -.35}, {piece::BADGER_BACK, -6.2, 0, true, &BADGER, -.35}};
+			for (double k : {1.0, -1.0}) p.trucks.push_back({-1, k * 6.2, {2.45}, .44, piece::KESTREL_AXLE_SMALL, k < 0});
+			Smoke(p, 2.88, 4.17, .26); Steam(p, 9.0, .4); Steam(p, -9.0, .4); Lamps(p, .95, 1.70, .75); Inside(p, {-2.5}, 3.0, 1.3);
+			break;
+		case Car::Marigold:
+			p.size = {19.8, 6.6};
+			p.parts = {{piece::MARIGOLD, 3.2, 4.0, false, &MARIGOLD, -.15}, {piece::MARIGOLD_TENDER, -6.3, 2.0}};
+			p.trucks = {{-1, 7.5, {1.05, -1.05}, .46, piece::KESTREL_AXLE_SMALL}, {-1, -1.1, {0}, .54, piece::KESTREL_AXLE_SMALL}, {piece::BOGIE, -4.3, {1.1, -1.1}}, {piece::BOGIE, -8.3, {1.1, -1.1}}};
+			Smoke(p, 7.3, 4.10, .22); Steam(p, 7.9, .75); Lamps(p, .90, 1.62, .55); Inside(p, {-1.3}, 3.2, 1.2);
+			break;
+		case Car::Coal:
+			p.size = {10.4, 2.9};
+			Simple(p, piece::COAL_WAGON, piece::BOGIE, {1.1, -1.1}, .46, piece::BOGIE_AXLE);
+			p.load = {piece::LOAD_LUMPS, 1.62, 2.72};
+			Lamps(p, 1.1, 1.36);
+			break;
+		case Car::Grain:
+			p.size = {11.6, 3.5};
+			Simple(p, piece::GRAIN_WAGON, piece::BOGIE, {1.1, -1.1}, .46, piece::BOGIE_AXLE);
+			p.load = {piece::LOAD_GRAIN, 1.62, 2.92};
+			Lamps(p, 1.1, 1.36);
+			break;
+		default:
+			p.size = {18.7, 6.1};
+			Simple(p, piece::COACH, piece::BOGIE, {1.1, -1.1}, .46, piece::BOGIE_AXLE);
+			Lamps(p, 1.05, 1.75); Inside(p, {-6.0, -2.0, 2.0, 6.0}, 2.9);
+			break;
 	}
+	return p;
+}
+const Layout &Of(Car car)
+{
+	static const std::vector<Layout> all = [] { std::vector<Layout> v; for (int i = 0; i < static_cast<int>(Car::End); i++) v.push_back(LayoutOf(static_cast<Car>(i))); return v; }();
+	return all[static_cast<size_t>(car)];
 }
 
 Frame Around(const Frame &f) { Frame g = f; g.x = -f.x; g.y = -f.y; return g; }
 
+/** Axes from a way forward and a way that is about up. */
+Frame Upright(V3 o, V3 x, V3 up) { Frame f; f.o = o; f.x = Norm(x); f.z = Norm(up - f.x * Dot(up, f.x)); f.y = Cross(f.z, f.x); return f; }
+
+/** The track below a vehicle, as far as its two known places tell: a smooth line between them, and the same bend beyond. */
+Frame Track(const Frame &front, const Frame &back, double pivot, double s)
+{
+	if (s == pivot) return front;
+	if (s == -pivot) return back;
+	if (std::abs(s) < pivot) {
+		const double u = (s + pivot) / (2 * pivot), v = u * u, w = v * u, h = Len(front.o - back.o);
+		const V3 o = back.o * (2 * w - 3 * v + 1) + back.x * (h * (w - 2 * v + u)) + front.o * (3 * v - 2 * w) + front.x * (h * (w - v));
+		const V3 x = (back.o - front.o) * ((6 * v - 6 * u) / h) + back.x * (3 * v - 4 * u + 1) + front.x * (3 * v - 2 * u);
+		return Upright(o, x, back.z * (1 - u) + front.z * u);
+	}
+	const Frame &end = s > 0 ? front : back;
+	const double beyond = s > 0 ? s - pivot : s + pivot;
+	const V3 bend = (front.x - back.x) * (1 / (2 * pivot));
+	return Upright(end.o + end.x * beyond + bend * (beyond * beyond / 2), end.x + bend * beyond, end.z);
+}
+
 } // namespace
 
-CarSize SizeOf(Car car)
-{
-	switch (car) {
-		case Car::Kestrel: return {12.3, 3.9};
-		case Car::Coach: return {18.7, 6.1};
-		case Car::Coal: return {10.4, 2.9};
-		default: return {11.6, 3.5};
-	}
-}
+CarSize SizeOf(Car car) { return Of(car).size; }
 
 Frame BodyOf(const CarArt &car, const Frame &front, const Frame &back)
 {
-	Frame f;
-	f.o = (front.o + back.o) * .5;
-	f.x = Norm(front.o - back.o);
-	const V3 up = front.z + back.z;
-	f.z = Norm(up - f.x * Dot(up, f.x));
-	f.y = Cross(f.z, f.x);
+	const Frame f = Upright((front.o + back.o) * .5, front.o - back.o, front.z + back.z);
 	return car.turned ? Around(f) : f;
 }
 
 void PoseCar(const CarArt &car, const Frame &front, const Frame &back, double travelled, std::vector<Placement> &out)
 {
+	const Layout &p = Of(car.car);
 	const Frame body = BodyOf(car, front, back);
-	const Frame ends[] = {car.turned ? Around(back) : front, car.turned ? Around(front) : back};
+	const Frame first = car.turned ? Around(back) : front, last = car.turned ? Around(front) : back;
 	const double gone = car.turned ? -travelled : travelled;
-	auto add = [&](int piece, const Frame &f, V3 tint) { out.push_back({piece, f, 1, tint, {1, 1, 1}}); };
-	if (car.car == Car::Kestrel) {
-		add(piece::KESTREL, body, car.company);
-		add(piece::KESTREL_COAL, body, Rgb(0x2A2B2E));
-		for (const Frame &end : ends) add(piece::KESTREL_AXLE_SMALL, end.Moved({0, 0, SMALL}).Tipped(std::fmod(gone / SMALL, 2 * Pi)), car.company);
-		const double turn = std::fmod(gone / WHEEL, 2 * Pi);
-		for (int i = -1; i <= 1; i++) add(piece::KESTREL_AXLE, body.Moved({i * STEP, 0, WHEEL}).Tipped(turn), car.company);
+	auto track = [&](double s) { return Track(first, last, p.size.pivot, s); };
+	auto add = [&](int piece, const Frame &f, V3 tint, V3 stretch = {1, 1, 1}, double scale = 1) { out.push_back({piece, f, scale, tint, stretch}); };
+	auto wheels = [&](const Gear &g, const Frame &f, double way) {
+		const double turn = std::fmod(way / g.radius, 2 * Pi);
+		for (int i = -1; i <= 1; i++) add(g.axle, f.Moved({i * g.step, 0, g.radius}).Tipped(turn), car.company);
 		for (int side = 0; side < 2; side++) {
 			/* The cranks on the two sides stand a quarter apart, so that the engine can always start. */
-			const double a = turn + (side == 0 ? 0 : Pi / 2), px = CRANK * std::sin(a), pz = CRANK * std::cos(a), cross = px + std::sqrt(ROD * ROD - pz * pz);
-			const Frame f = side == 0 ? body : Around(body);
-			const double k = side == 0 ? 1 : -1; // The pieces for the right side are the same ones, turned around.
-			add(piece::KESTREL_COUPLING, f.Moved({k * px, 0, WHEEL + pz}), car.company);
-			/* These two have a front and a back, so they are mirrored in their models: they fit on both sides. */
-			add(piece::KESTREL_ROD, body.Moved({px, k * 1.08, WHEEL + pz}).Tipped(std::asin(pz / ROD)), car.company);
-			add(piece::KESTREL_PISTON, body.Moved({cross, k * 1.20, WHEEL}), car.company);
+			const double a = turn + (side == 0 ? 0 : Pi / 2), px = g.crank * std::sin(a), pz = g.crank * std::cos(a);
+			const double k = side == 0 ? 1 : -1; // The coupling on the right is the same one, turned around.
+			add(g.coupling, (side == 0 ? f : Around(f)).Moved({k * px, 0, g.radius + pz}), car.company);
+			if (g.rod < 0) continue;
+			const double cross = px + std::sqrt(g.length * g.length - pz * pz);
+			add(g.rod, f.Moved({px, k * 1.08, g.radius + pz}).Tipped(std::asin(pz / g.length)), car.company);
+			add(g.piston, f.Moved({cross, k * 1.20, g.radius}), car.company);
 		}
-		return;
+	};
+	for (const Rigid &part : p.parts) {
+		Frame f = part.half == p.size.pivot && part.at == 0 ? body : track(part.at);
+		if (part.half > 0 && part.at != 0) { const Frame a = track(part.at + part.half), b = track(part.at - part.half); f = Upright((a.o + b.o) * .5, a.o - b.o, a.z + b.z); }
+		if (part.back) f = Around(f);
+		add(part.piece, f, car.company);
+		if (part.extra >= 0) add(part.extra, f, part.colour);
+		if (part.gear != nullptr) wheels(*part.gear, f.Moved({part.middle, 0, 0}), part.back ? -gone : gone);
 	}
-	add(car.car == Car::Coach ? piece::COACH : car.car == Car::Coal ? piece::COAL_WAGON : piece::GRAIN_WAGON, body, car.company);
-	for (const Frame &end : ends) {
-		add(piece::BOGIE, end, car.company);
-		for (double x : {BOGIE_HALF, -BOGIE_HALF}) add(piece::BOGIE_AXLE, end.Moved({x, 0, BOGIE_WHEEL}).Tipped(std::fmod(gone / BOGIE_WHEEL, 2 * Pi)), car.company);
+	for (const Truck &t : p.trucks) {
+		const Frame f = t.back ? Around(track(t.at)) : track(t.at);
+		if (t.piece >= 0) add(t.piece, f, car.company);
+		const double made = t.axle == piece::KESTREL_AXLE_SMALL ? .48 : t.axle == piece::BOGIE_AXLE ? .46 : .50, size = t.radius / made;
+		for (double x : t.axles) add(t.axle, f.Moved({x, 0, t.radius}).Tipped(std::fmod((t.back ? -gone : gone) / t.radius, 2 * Pi)), car.company, {size, 1, size});
 	}
-	const Load load = LoadOf(car.car);
-	if (load.piece < 0) return;
 	const double fill = std::clamp(car.fill, 0.0, 1.0);
-	add(fill > .01 ? load.piece : -1, body.Moved({0, 0, load.low + (load.high - load.low) * fill}), car.goods);
 	/* A heap grows on top as the wagon fills. */
-	out.back().stretch.z = .35 + .65 * fill;
+	if (p.load.piece >= 0) add(fill > .01 ? p.load.piece : -1, body.Moved({0, 0, p.load.low + (p.load.high - p.load.low) * fill}), car.goods, {p.load.x, p.load.y, .35 + .65 * fill});
+	/* Goods in rows. The number of pieces does not depend on what lies there. */
+	if (p.deck.length > 0) {
+		size_t most = 0;
+		auto stow = [&](Goods look, const Adder &to) {
+			for (int i = 0; i < p.deck.floors; i++) Stow(look, look == Goods::Animals ? V3{1, 1, 1} : car.goods, std::clamp(fill * p.deck.floors - i, 0.0, 1.0), body.Moved({p.deck.length / 2, 0, p.deck.high + i * p.deck.rise}), p.deck.length, p.deck.half / 1.2, to);
+		};
+		size_t n = 0;
+		const Adder count = [&](int, const Frame &, V3, V3, double) { n++; };
+		const Goods look = p.deck.animals ? Goods::Animals : car.look;
+		if (!p.deck.animals) for (Goods g : {Goods::Logs, Goods::Stack, Goods::Rolls, Goods::Containers}) { n = 0; stow(g, count); most = std::max(most, n); }
+		n = 0;
+		const Adder place = [&](int piece, const Frame &at, V3 tint, V3 stretch, double scale) { n++; add(piece, at, tint, stretch, scale); };
+		stow(look, place);
+		for (; n < most; n++) add(-1, body, {1, 1, 1});
+	}
+	/* Only the last one of two reaches for the wire. */
+	for (size_t i = 0; i < p.bows.size(); i++) {
+		const bool up = car.wire && i + 1 == p.bows.size();
+		const Frame f = body.Moved({p.bows[i], 0, p.roof});
+		add(piece::PANTOGRAPH, i == 0 ? f : Around(f), car.company, {1, 1, up ? (WIRE_HIGH - p.roof) / 1.905 : .30});
+	}
 }
 
-std::vector<CarMark> MarksOf(Car car)
+std::vector<CarMark> MarksOf(Car car) { return Of(car).marks; }
+
+namespace {
+
+using Line = std::function<Frame(double)>;
+
+/** Rails with ballast and sleepers, for pictures. */
+void Rails(Shape &body, const Line &track, double from, double to)
 {
-	using Kind = CarMark::Kind;
-	const double end = SizeOf(car).length / 2;
-	std::vector<CarMark> out;
-	auto lamps = [&](double y, double z) { for (double k : {1.0, -1.0}) for (Kind kind : {Kind::Front, Kind::Rear}) out.push_back({kind, {k * (end - .42), y, z}, {k, 0, 0}, .1}); };
-	switch (car) {
-		case Car::Kestrel:
-			out.push_back({Kind::Smoke, {4.70, 0, 4.12}, {0, 0, 1}, .2});
-			for (double y : {-1.2, 1.2}) out.push_back({Kind::Steam, {4.45, y, .55}, {.5, y, -.2}, .08});
-			for (double y : {-.95, .95}) lamps(y, 1.62);
-			out.push_back({Kind::Inside, {-3.0, 0, 2.9}, {0, 0, -1}, 1.2});
-			break;
-		case Car::Coach:
-			for (double y : {-1.05, 1.05}) lamps(y, 1.75);
-			for (double x : {-6.0, -2.0, 2.0, 6.0}) out.push_back({Kind::Inside, {x, 0, 2.9}, {0, 0, -1}, 2.5});
-			break;
-		default: for (double y : {-1.1, 1.1}) lamps(y, 1.36); break;
+	const Paint ballast = Made(Surface::Stone, 0x9C9182, .95), sleeper = Made(Surface::Wood, 0x6B5240, .9), steel = Made(Surface::Metal, 0x9A9590, .35);
+	Random rnd(5);
+	for (double s = from; s < to; s += 1) {
+		const Frame a = track(s), b = track(s + 1);
+		const double y[] = {-2.2, -1.45, 1.45, 2.2}, z[] = {-.45, -.17, -.17, -.45};
+		for (int i = 0; i < 3; i++) body.Quad(a.At({0, y[i], z[i]}), b.At({0, y[i], z[i]}), b.At({0, y[i + 1], z[i + 1]}), a.At({0, y[i + 1], z[i + 1]}), ballast);
+		for (double k : {-.75, .75}) { body.Beam(a.At({0, k, -.07}), b.At({.005, k, -.07}), a.y, .07, .14, steel, .012); body.Beam(a.At({0, k, -.13}), b.At({.005, k, -.13}), a.y, .14, .02, steel.Times(.6), .004); }
+		for (int i = 0; i < 40; i++) { const double p = rnd.Unit(), q = rnd.Around(1.7), t = rnd.In(.03, .06); body.Box(a.At({p, q, -.19}) - V3{t, t, t}, a.At({p, q, -.17}) + V3{t, t, t * .8}, ballast.Times(rnd.In(.8, 1.15)), .02); }
 	}
-	return out;
+	for (double s = from; s < to; s += .62) { const Frame f = track(s); body.Beam(f.At({0, -1.25, -.17}), f.At({0, 1.25, -.17}), f.x, .25, .10, sleeper.Times(rnd.In(.85, 1.15)), .015); }
 }
+/** A train whose nose is at `head`. */
+void Drive(const std::vector<CarArt> &train, const Line &track, double head, double travelled, std::vector<Placement> &out)
+{
+	for (const CarArt &c : train) {
+		const CarSize size = SizeOf(c.car);
+		const double mid = head - size.length / 2;
+		PoseCar(c, track(mid + size.pivot), track(mid - size.pivot), travelled, out);
+		head -= size.length;
+	}
+}
+/** A bend to the right that begins at y = 0 and goes to y. `aside` is how far this track lies from the first one. */
+Line Bend(double radius, double aside)
+{
+	const double r = radius - aside;
+	return [=](double s) { const double a = s / r; Frame f; f.o = {aside + r - r * std::cos(a), r * std::sin(a), .42}; f.x = {std::sin(a), std::cos(a), 0}; f.y = {-std::cos(a), std::sin(a), 0}; return f; };
+}
+
+} // namespace
 
 std::vector<Placement> SampleTrains(Shape &body)
 {
-	constexpr double RADIUS = 300;
-	const Paint ballast = Made(Surface::Stone, 0x9C9182, .95), sleeper = Made(Surface::Wood, 0x6B5240, .9), steel = Made(Surface::Metal, 0x9A9590, .35);
 	std::vector<Placement> out;
+	const V3 green = Rgb(0x2F6B5E), red = Rgb(0xA8342E), corn = Rgb(0xE3B04B);
 	for (int line = 0; line < 2; line++) {
-		const double x0 = line * 5.5, r = RADIUS - x0;
-		/* x along the track. */
-		auto track = [=](double s) { const double a = s / r; Frame f; f.o = {x0 + r - r * std::cos(a), r * std::sin(a), .42}; f.x = {std::sin(a), std::cos(a), 0}; f.y = {-std::cos(a), std::sin(a), 0}; return f; };
-		Random rnd(5);
-		for (double s = -45; s < 110; s += 1) {
-			const Frame a = track(s), b = track(s + 1);
-			const double y[] = {-2.2, -1.45, 1.45, 2.2}, z[] = {-.45, -.17, -.17, -.45};
-			for (int i = 0; i < 3; i++) body.Quad(a.At({0, y[i], z[i]}), b.At({0, y[i], z[i]}), b.At({0, y[i + 1], z[i + 1]}), a.At({0, y[i + 1], z[i + 1]}), ballast);
-			for (double k : {-.75, .75}) { body.Beam(a.At({0, k, -.07}), b.At({.005, k, -.07}), a.y, .07, .14, steel, .012); body.Beam(a.At({0, k, -.13}), b.At({.005, k, -.13}), a.y, .14, .02, steel.Times(.6), .004); }
-			for (int i = 0; i < 40; i++) { const double p = rnd.Unit(), q = rnd.Around(1.7), t = rnd.In(.03, .06); body.Box(a.At({p, q, -.19}) - V3{t, t, t}, a.At({p, q, -.17}) + V3{t, t, t * .8}, ballast.Times(rnd.In(.8, 1.15)), .02); }
-		}
-		for (double s = -45; s < 110; s += .62) { const Frame f = track(s); body.Beam(f.At({0, -1.25, -.17}), f.At({0, 1.25, -.17}), f.x, .25, .10, sleeper.Times(rnd.In(.85, 1.15)), .015); }
-		std::vector<CarArt> train;
-		const V3 green = Rgb(0x2F6B5E), red = Rgb(0xA8342E), corn = Rgb(0xE3B04B), coal = Rgb(0x2A2B2E);
-		if (line == 0) { train.push_back({Car::Kestrel, green, coal, 0, false}); for (int i = 0; i < 3; i++) train.push_back({Car::Coach, green, coal, 0, i == 2}); }
-		else {
-			train.push_back({Car::Kestrel, red, coal, 0, false});
-			for (double fill : {1.0, .5, 0.0}) train.push_back({Car::Coal, red, coal, fill, false});
-			for (double fill : {1.0, .45, 0.0}) train.push_back({Car::Grain, red, corn, fill, false});
-		}
-		double head = line == 0 ? 52 : 48;
-		const double travelled = line == 0 ? .9 : 2.1;
-		for (const CarArt &c : train) {
-			const CarSize size = SizeOf(c.car);
-			const double mid = head - size.length / 2;
-			PoseCar(c, track(mid + size.pivot), track(mid - size.pivot), travelled, out);
-			head -= size.length;
-		}
+		const Line track = Bend(300, line * 5.5);
+		Rails(body, track, -45, 110);
+		std::vector<CarArt> train{{Car::Kestrel, line == 0 ? green : red}};
+		if (line == 0) for (int i = 0; i < 3; i++) train.push_back({Car::Coach, green, COAL, 0, i == 2});
+		else for (Car car : {Car::Coal, Car::Grain}) for (double fill : {1.0, .5, 0.0}) train.push_back({car, red, car == Car::Coal ? COAL : corn, fill});
+		Drive(train, track, line == 0 ? 52 : 48, line == 0 ? .9 : 2.1, out);
+	}
+	std::erase_if(out, [](const Placement &p) { return p.piece < 0; });
+	return out;
+}
+
+std::vector<Placement> SampleCars(int look, Shape &body)
+{
+	const V3 green = Rgb(0x2F6B5E), red = Rgb(0xA8342E), blue = Rgb(0x2E5E93), gold = Rgb(0xD9962E), corn = Rgb(0xE3B04B), wood = Rgb(0xC08A55), steel = Rgb(0x9AA3AA), teal = Rgb(0x2C8C8C), plum = Rgb(0x7A3B5E);
+	struct Row { std::vector<CarArt> train; double head; };
+	std::vector<Row> rows;
+	switch (look) {
+		case 0: rows = {{{{Car::Molehill, green}}, 9}, {{{Car::Marigold, gold}}, 13}, {{{Car::Badger, blue}}, 9}}; break;
+		case 1: rows = {{{{Car::Lantern, red}}, 9}, {{{Car::Juniper, green}}, 9}, {{{Car::Granite, blue}}, 10}}; break;
+		case 2: rows = {{{{Car::Comet, blue}}, 9}, {{{Car::Tundra, teal}}, 11}, {{{Car::Breeze, red}, {Car::Breeze, red, COAL, 0, true}}, 14}}; break;
+		case 3: rows = {{{{Car::Bluebell, blue}}, 8}, {{{Car::Thistle, plum}}, 10}, {{{Car::Larkspur, red}}, 12}}; break;
+		case 4: rows = {{{{Car::Van, red}, {Car::Flat, red, wood, 1, false, Goods::Logs}, {Car::Cattle, red, COAL, 1}}, 14}, {{{Car::Tank, green}, {Car::Flat, green, steel, .7, false, Goods::Rolls}, {Car::Flat, green, wood, .7, false, Goods::Stack}}, 16}}; break;
+		case 5: rows = {{{{Car::Hopper, blue, COAL, 1}, {Car::SlidingVan, blue}, {Car::LongFlat, blue, red, 1, false, Goods::Containers}}, 16}, {{{Car::GrainHopper, gold, corn, 1}, {Car::LongTank, gold}, {Car::Straw, gold, COAL, 1}}, 20}}; break;
+		default: rows = {{{{Car::Panorama, green}, {Car::Panorama, green}}, 16}, {{{Car::SwiftCoach, blue}, {Car::SwiftCoach, blue}}, 20}}; break;
+	}
+	std::vector<Placement> out;
+	for (size_t i = 0; i < rows.size(); i++) {
+		const Line track = Bend(400, i * 5.5);
+		Rails(body, track, -50, 60);
+		Drive(rows[i].train, track, rows[i].head, i * .6, out);
 	}
 	std::erase_if(out, [](const Placement &p) { return p.piece < 0; });
 	return out;

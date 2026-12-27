@@ -27,5 +27,15 @@ void Person(Shape &s, V3 at, double yaw, uint32_t coat, uint32_t cap);
 void Mound(Shape &s, double hx, double hy, double rise, int lumps, double size, const Paint &paint, bool ripples, uint64_t seed);
 /** Long beams below a wagon, with rods that hold them straight. */
 void Under(Shape &s, double beam, double pivot);
+/** Two wheels on an axle along y. `crank` is the reach of its cranks, or 0. The left crank points up and the right one forward. */
+void Axle(Shape &s, double radius, int spokes, double crank, const Paint &paint);
+/** Joins the three cranks on the left side, `step` apart. Its middle pin is at x = 0. */
+void Coupling(Shape &s, double step);
+/** From the crank pin at 0 to the cross head at x = length. It fits on both sides. */
+void Rod(Shape &s, double length);
+/** Cross head at x = 0, with its rod into the cylinder. */
+void Piston(Shape &s, double reach);
+/** Cylinder of a steam engine that begins at x, and the bars from `bars` that lead its cross head. `top` is the deck above it. */
+void Cylinder(Shape &s, double k, double x, double length, double z, double bars, double top);
 
 } // namespace rv::art

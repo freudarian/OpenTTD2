@@ -6,7 +6,7 @@ if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 # shape.cpp, plans.cpp, compose.cpp, platform.cpp, industry.cpp, train.cpp and line.cpp run in the game. The other files are only needed to make the meshes.
-add_library(rvart STATIC src/shape.cpp src/plans.cpp src/compose.cpp src/bodies.cpp src/fittings.cpp src/village.cpp src/garden.cpp src/trees.cpp src/nature.cpp src/far_trees.cpp src/platform.cpp src/station.cpp src/industry.cpp src/works_walls.cpp src/works_parts.cpp src/works_yard.cpp src/train.cpp src/train_models.cpp src/rail_kit.cpp src/line.cpp src/line_models.cpp src/spans.cpp src/works_more.cpp src/works_heavy.cpp src/works_trade.cpp src/works_warm.cpp src/works_toy.cpp src/city_walls.cpp src/city_parts.cpp src/hull.cpp src/road.cpp src/road_buses.cpp src/road_trucks.cpp src/road_trams.cpp src/road_cars.cpp src/city_modern.cpp src/city_park.cpp src/town.cpp src/pieces.cpp)
+add_library(rvart STATIC src/shape.cpp src/plans.cpp src/compose.cpp src/bodies.cpp src/fittings.cpp src/village.cpp src/garden.cpp src/trees.cpp src/nature.cpp src/far_trees.cpp src/platform.cpp src/station.cpp src/industry.cpp src/works_walls.cpp src/works_parts.cpp src/works_yard.cpp src/train.cpp src/train_models.cpp src/rail_kit.cpp src/train_steam.cpp src/cargo.cpp src/line.cpp src/line_models.cpp src/spans.cpp src/works_more.cpp src/works_heavy.cpp src/works_trade.cpp src/works_warm.cpp src/works_toy.cpp src/city_walls.cpp src/city_parts.cpp src/hull.cpp src/road.cpp src/road_buses.cpp src/road_trucks.cpp src/road_trams.cpp src/road_cars.cpp src/city_modern.cpp src/city_park.cpp src/town.cpp src/pieces.cpp)
 target_include_directories(rvart PUBLIC include)
 if(MSVC)
     target_compile_options(rvart PRIVATE /W4 /utf-8)
