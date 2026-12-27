@@ -72,6 +72,15 @@ void ARvWorld::UpdateMovers(float Delta)
 		double Run = 0;
 		if (Far < 900) for (const FRvMover& M : C.Content.Movers)
 		{
+			if (!M.Site)
+			{
+				/* Flags, lifts and fountains of a town. */
+				if (Far > 600) continue;
+				art::Placement P = M.Mover.part;
+				P.frame = art::MovedAt(M.Mover, Seconds);
+				Loose.Add(P);
+				continue;
+			}
 			if (M.Site != Last)
 			{
 				Last = M.Site;
@@ -238,6 +247,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 
 			if (Car.car != art::Car::Kestrel || Hit || FVector::Dist(Middle, ViewPoint) > 1600) continue;
 			const bool bWorks = T.State == TrainState::Driving && T.Speed > 0.3;
+			if (Shared->World->land.Height(Middle.X, Middle.Y) > Middle.Z + 6) continue; // In a tunnel.
 			const double Before = O ? O->Speed : T.Speed;
 			const bool bPulls = T.Speed > Before + 1e-4;
 			const double Every = !bWorks ? 0.8 : FMath::Clamp(0.75 / T.Speed, 0.05, bPulls ? 0.09 : 0.16);

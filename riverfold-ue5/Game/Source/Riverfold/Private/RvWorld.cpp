@@ -92,6 +92,7 @@ void ARvWorld::Setup()
 	};
 	Skirt(0, 0, 1, true); Skirt(1, GridSize * N, 1, false); Skirt(2, 0, N, false); Skirt(3, GridSize, N, true);
 	Shared->Grid = FRvTriangles::Make(Index);
+	Shared->Corners = MoveTemp(Index);
 
 	BuildSky();
 	BuildWater();
@@ -275,6 +276,7 @@ void ARvWorld::MakeWorld()
 		else Game = TheFirstGame(Many);
 		/* Trains do not earn money yet, so for now the company may go below zero. */
 		Game.settings[Setting::Unlimited] = !FParse::Param(Line, TEXT("RvLimit"));
+		if (int32 Year = 0; FParse::Value(Line, TEXT("RvYear="), Year)) Game.settings[Setting::FirstYear] = FMath::Clamp(Year, 1850, 2100);
 		Shared->World = std::make_unique<rv::World>(Game, Many);
 	}
 	World& W = *Shared->World;
@@ -453,6 +455,15 @@ void ARvWorld::FollowNetwork()
 			const Edge& E = B ? *B : *A;
 			Cell(E.line.front());
 			Cell(E.line.back());
+			auto Special = [](const Edge* Of) { return Of && std::any_of(Of->bridge.begin(), Of->bridge.end(), [](uint8 Bed) { return Bed != 0; }); };
+			if (Special(A)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*A))); C.Spans.Remove(i); C.Wanted++; }
+			if (Special(B)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*B))); C.Spans.Add(i); C.Wanted++; }
+			LandRect Rect{INT32_MAX, INT32_MAX, INT32_MIN, INT32_MIN};
+			for (const Vec2& P : E.line) { Rect.x0 = FMath::Min(Rect.x0, int32(P.x) - 14); Rect.y0 = FMath::Min(Rect.y0, int32(P.y) - 14); Rect.x1 = FMath::Max(Rect.x1, int32(P.x) + 14); Rect.y1 = FMath::Max(Rect.y1, int32(P.y) + 14); }
+			/* The pillars of a bridge above it move aside, and two tunnels may get one opening together. */
+			for (uint32_t Id : Now->Near(Rect.x0, Rect.y0, Rect.x1, Rect.y1)) if (Id != i && Special(Now->GetEdge(Id))) HomeCells.FindOrAdd(LineCell(Middle(*Now->GetEdge(Id)))).Wanted++;
+			auto Deep = [](const Edge* Of) { return Of && std::find(Of->bridge.begin(), Of->bridge.end(), uint8(Bed::Tunnel)) != Of->bridge.end(); };
+			if (Deep(A) || Deep(B)) Touch(0, Rect);
 		}
 		ShownNet = Now;
 		Changes++;
@@ -567,7 +578,7 @@ void ARvWorld::UpdateHomes()
 			C.bBusy = true;
 			BusyHomes++;
 			static const bool bTrees = FCString::Strifind(FCommandLine::Get(), TEXT("RvStreets=")) != nullptr;
-			UE::Tasks::Launch(TEXT("RvHomes"), [Shared = Shared, Housed = Housed, Key, W = FRvHomesWanted{Moment, Square, C.Houses, C.Sites, C.Slabs, C.Depots, bTrees}] {
+			UE::Tasks::Launch(TEXT("RvHomes"), [Shared = Shared, Housed = Housed, Key, W = FRvHomesWanted{Moment, Square, C.Houses, C.Sites, C.Slabs, C.Depots, C.Spans, bTrees}] {
 				if (Shared->bStop) return;
 				FRvHomes H = MakeHomes(Shared->World->land, W);
 				H.Cell = Key;
@@ -634,7 +645,6 @@ void ARvWorld::UpdateLines()
 		const bool bNew = !C.Sleepers;
 		Place(C.Sleepers, SleeperMesh, Done.Sleepers);
 		if (bNew && C.Sleepers) C.Sleepers->SetCullDistances(130000, 160000);
-		Place(C.Piers, PierMesh, Done.Piers);
 	}
 	for (auto& [Key, C] : LineCells)
 	{
@@ -697,7 +707,7 @@ void ARvWorld::UpdatePreview()
 }
 
 /** Makes one piece of land. Runs on a worker thread. */
-static TSharedPtr<FRvGpuMesh> MakeLand(const FRvShared& Shared, int32 X, int32 Y, int32 Size, int32 Grid)
+static TSharedPtr<FRvGpuMesh> MakeLand(const FRvShared& Shared, const Network* Net, int32 X, int32 Y, int32 Size, int32 Grid)
 {
 	const Terrain& Land = Shared.World->land;
 	const int32 Step = Size / Grid, N = Grid + 1, W = N + 2;
@@ -734,7 +744,37 @@ static TSharedPtr<FRvGpuMesh> MakeLand(const FRvShared& Shared, int32 X, int32 Y
 	};
 	Skirt(0, 0, 1); Skirt(1, Grid * N, 1); Skirt(2, 0, N); Skirt(3, Grid, N);
 	M.Box.Min.Z -= Deep;
-	return FRvGpuMesh::Make(M, Shared.Grid);
+	/* A tunnel needs a hole. The land in front of its wall lies low and the land behind it high, and the steep part between them goes away. */
+	if (Net && Step <= 4) for (const FRvPortal& P : PortalsIn(*Net, {X - 16.0, Y - 16.0}, {X + Size + 16.0, Y + Size + 16.0}))
+	{
+		using EKind = art::TunnelArt::Kind;
+		const double Half = art::TunnelHalf(P.Kind) + 0.35 + (P.Kind == EKind::Double ? (P.Between - 5) / 2 : 0), Wall = P.Kind == EKind::Road ? 10.1 : P.Kind == EKind::Double ? 8.2 : 5.6, High = art::TunnelHigh(P.Kind) + 1.1;
+		TArray<uint8> Side;
+		bool bAny = false;
+		const Vec2 Left = P.In.Left();
+		auto Across = [&](int32 K) { return (Vec2(X + (K % N) * Step, Y + (K / N) * Step) - P.P.XY()).Dot(Left); };
+		Side.SetNumZeroed(N * N);
+		for (int32 K = 0; K < N * N; K++)
+		{
+			const double In = (Vec2(X + (K % N) * Step, Y + (K / N) * Step) - P.P.XY()).Dot(P.In), Off = FMath::Abs(Across(K));
+			if (Off > Wall || In < -1.5 * Step || In > 6 + Step) continue;
+			float& Z = M.Positions[K].Z;
+			bAny = true;
+			if (In < 1.3) { Side[K] = 1; Z = FMath::Min(Z, float(P.P.z * 100 - 35)); }
+			else { Side[K] = 2; Z = FMath::Max(Z, float((P.P.z + High) * 100)); }
+			M.Box += M.Positions[K];
+		}
+		if (!bAny) continue;
+		if (M.Indices.IsEmpty()) M.Indices = Shared.Corners;
+		for (int32 i = M.Indices.Num() - 3; i >= 0; i -= 3)
+		{
+			const uint32* T = &M.Indices[i];
+			if (T[0] >= uint32(N * N) || T[1] >= uint32(N * N) || T[2] >= uint32(N * N)) continue;
+			const int32 Sides = Side[T[0]] | Side[T[1]] | Side[T[2]];
+			if (Sides == 3 && FMath::Min3(FMath::Abs(Across(T[0])), FMath::Abs(Across(T[1])), FMath::Abs(Across(T[2]))) < Half) M.Indices.RemoveAt(i, 3, EAllowShrinking::No);
+		}
+	}
+	return FRvGpuMesh::Make(M, M.Indices.Num() ? nullptr : Shared.Grid);
 }
 
 bool ARvWorld::WantsDetail(const FRvNode& Node) const
@@ -855,8 +895,8 @@ void ARvWorld::UpdateLand()
 		if (Node.Asked == Node.Wanted) continue;
 		Node.Asked = Node.Wanted;
 		Started++; Busy++;
-		UE::Tasks::Launch(TEXT("RvLand"), [Shared = Shared, Made = Made, Index, Version = Node.Wanted, X = Node.X, Y = Node.Y, Size = Node.Size] {
-			if (!Shared->bStop) Made->Enqueue(FRvMade{Index, Version, MakeLand(*Shared, X, Y, Size, GridSize)});
+		UE::Tasks::Launch(TEXT("RvLand"), [Shared = Shared, Made = Made, Net = ShownNet, Index, Version = Node.Wanted, X = Node.X, Y = Node.Y, Size = Node.Size] {
+			if (!Shared->bStop) Made->Enqueue(FRvMade{Index, Version, MakeLand(*Shared, Net.get(), X, Y, Size, GridSize)});
 		}, UE::Tasks::ETaskPriority::BackgroundHigh);
 	}
 	if (Busy > 0) bComplete = false;
@@ -886,7 +926,7 @@ void ARvWorld::TouchTiles(const std::vector<int>& Tiles)
 		for (uint32_t Id : ShownNet->Near(Rect.x0, Rect.y0, Rect.x1, Rect.y1))
 		{
 			const Edge& E = *ShownNet->GetEdge(Id);
-			if (std::find(E.bridge.begin(), E.bridge.end(), 1) != E.bridge.end()) LineCells.FindOrAdd(LineCell(E.line[E.line.size() / 2])).Wanted++;
+			if (std::find(E.bridge.begin(), E.bridge.end(), 1) != E.bridge.end()) HomeCells.FindOrAdd(LineCell(E.line[E.line.size() / 2])).Wanted++;
 		}
 		/* Fields lie on the land, and houses stand on it. */
 		for (int32 y = -1; y <= 1; y++) for (int32 x = -1; x <= 1; x++)

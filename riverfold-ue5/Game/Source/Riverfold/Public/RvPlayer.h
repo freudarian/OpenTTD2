@@ -41,7 +41,8 @@ public:
 	bool bChain = false;               ///< The first point is chosen.
 	FVector2D From = FVector2D::ZeroVector, Way = FVector2D::ZeroVector; ///< Metres. Way is a place in the direction to leave.
 	double FromUp = 0, Up = 0;         ///< Metres above the ground.
-	bool bHasWay = false, bPulling = false, bStraight = false, bOverBar = false;
+	rv::BridgeKind Bridge = rv::BridgeKind::Auto;
+	bool bHasWay = false, bPulling = false, bStraight = false, bSteady = false, bOverBar = false;
 	rv::Draft Draft;
 	rv::Target Target;                 ///< What the remove tool would take.
 	/* Stations, depots and signals. */
@@ -88,6 +89,7 @@ private:
 	bool HurryUntil(TFunctionRef<bool()> Good, int32 Most);
 	void ShootTrains(float Delta);
 	bool StageCrash();
+	void ShootSpans(float Delta);
 	FVector2D Stage = FVector2D::ZeroVector;
 	double StageTurn = 0;
 	TArray<uint32> StageIds;           ///< Stations.

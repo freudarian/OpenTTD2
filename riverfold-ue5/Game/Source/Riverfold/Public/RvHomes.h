@@ -4,6 +4,7 @@
 #include "RvPatch.h"
 #include "RvSim.h"
 #include "rvart/line.h"
+#include "rvart/town.h"
 #include "rvart/station.h"
 #include "rvart/train.h"
 
@@ -31,6 +32,7 @@ struct FRvHomesWanted
 	TArray<rv::House> Houses;                  ///< Of the test region.
 	TArray<rv::SitePtr> Sites;
 	TArray<uint32> Slabs, Depots;              ///< Platforms and depots that belong to this square.
+	TArray<uint32> Spans;                      ///< Roads and tracks with a bridge or a tunnel.
 	bool bTrees = false;                       ///< Gives each house of the test region a tree behind it, to measure gardens.
 };
 /** Runs on any thread. */

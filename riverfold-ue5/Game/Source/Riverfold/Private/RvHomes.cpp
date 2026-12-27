@@ -1,5 +1,6 @@
 #include "RvHomes.h"
 #include "RvLines.h"
+#include "RvLines.h"
 
 using namespace rv;
 
@@ -60,6 +61,8 @@ struct FBuilder
 	void AddFields(const WorksSite& Site, const FRvMoment& Now, FRvMesh& Mesh);
 	void AddPlatform(const Slab& S, const Layout& All, FRvMesh& Mesh);
 	void AddDepot(const Depot& D);
+	void AddBridges(const Edge& E);
+	void AddPortal(const FRvPortal& P);
 };
 
 art::Site SiteAt(const Terrain& Land, Vec2 P, double Turn, art::Body Body, uint64 Seed)
@@ -168,6 +171,28 @@ void FBuilder::AddBuilding(const Building& B, int32 Day)
 		int32 Next = Day + 1;
 		while (Next < Day + BUILD_DAYS && StepOf(B, Next) == Step) Next++;
 		Out.Until = FMath::Min(Out.Until, Next);
+	}
+	else
+	{
+		static_assert(int(art::Town::End) == int(BuildingKind::COUNT));
+		art::TownArt Art;
+		Art.kind = art::Town(B.kind);
+		Art.seed = B.seed;
+		Art.frame = FrameAt(B.p, B.Front());
+		Art.width = B.width; Art.depth = B.depth; Art.floors = B.floors; Art.base = B.base; Art.year = B.year;
+		Art.left = B.touches & 1; Art.right = B.touches & 2;
+		Art.front = B.zone == Zone::Core ? 0 : Garden(B.p.XY(), B.depth / 2, 12);
+		const art::Frame Frame = Art.frame;
+		Art.ground = [this, Frame](double X, double Y) { const art::V3 Q = Frame.At({X, Y, 0}); return Land.Height(Q.x, Q.y) - Frame.o.z; };
+		const art::TownLook Look = art::BuildTown(Art);
+		for (const art::Placement& Q : Look.still)
+		{
+			const int32 k = Q.piece;
+			if (B.empty && (k == art::piece::FLOWER_BOX || k == art::piece::FLOWERS || k == art::piece::POTS || k == art::piece::LAUNDRY || k == art::piece::BICYCLE || k == art::piece::BENCH || k == art::piece::AWNING)) continue;
+			Add(Q);
+		}
+		for (const art::Mover& M : Look.moving) Out.Movers.Add({0, M});
+		return;
 	}
 	switch (B.kind)
 	{
@@ -336,6 +361,100 @@ void FBuilder::AddFields(const WorksSite& Site, const FRvMoment& Now, FRvMesh& M
 
 } // namespace
 
+void FBuilder::AddBridges(const Edge& E)
+{
+	const int32 Count = int32(E.bridge.size());
+	for (int32 i = 0; i < Count; i++)
+	{
+		if (E.bridge[i] != uint8(Bed::Bridge)) continue;
+		int32 End = i;
+		while (End + 1 < Count && E.bridge[End + 1] == uint8(Bed::Bridge)) End++;
+		art::BridgeArt Art;
+		Art.road = E.kind == Kind::Road;
+		static_assert(int(art::BridgeArt::Style::End) == int(BridgeKind::COUNT));
+		Art.style = art::BridgeArt::Style(E.bridge_kind);
+		Art.along = [&E](double S) {
+			const double T = FMath::Clamp(S, 0.0, E.Length());
+			const Vec2 D = E.path.Direction(T);
+			const double Climb = E.Slope(T);
+			art::Frame F = FrameAt(E.At(T), D);
+			F.x = art::Norm({D.x, D.y, Climb});
+			F.z = art::Norm({-D.x * Climb, -D.y * Climb, 1});
+			return F;
+		};
+		/* A crossing at an end draws its own part. */
+		Art.from = FMath::Max(E.cut_a, (i - 1.0) * E.Spacing());
+		Art.to = FMath::Min(E.Length() - E.cut_b, (End + 1.0) * E.Spacing());
+		Art.ground = [this](double X, double Y) { return Land.Height(X, Y); };
+		Art.free = [this, &E](double S) { return IsFreeBelow(Net, E, S); };
+		for (const art::Placement& P : art::BuildBridge(Art).still) Add(P);
+		i = End;
+	}
+}
+
+/** A line into the ground, also where it goes on in the next piece. */
+struct FRvWay
+{
+	TArray<Vec3> Points;           ///< One for each metre.
+	bool bThrough = false;         ///< It comes out before the end.
+	FRvWay(const Network& Net, const Mouth& M, double Long)
+	{
+		uint32 Id = M.edge;
+		double S = M.s;
+		bool bUp = Net.GetEdge(Id)->path.Direction(S).Dot(M.in) > 0;
+		for (int32 i = 0; i <= Long; i++)
+		{
+			const Edge* E = Net.GetEdge(Id);
+			if (i > 1 && !E->InTunnel(FMath::Clamp(S, 0.0, E->Length()))) { bThrough = true; break; }
+			Points.Add(E->At(FMath::Clamp(S, 0.0, E->Length())));
+			S += bUp ? 1 : -1;
+			if (S >= 0 && S <= E->Length()) continue;
+			const uint32 Node = bUp ? E->b : E->a;
+			const double Over = bUp ? S - E->Length() : -S;
+			uint32 Next = 0;
+			for (uint32_t Other : Net.GetNode(Node)->edges) if (Other != Id && !Next) Next = Other;
+			if (!Next) break;
+			Id = Next;
+			E = Net.GetEdge(Id);
+			bUp = E->a == Node;
+			S = bUp ? Over : E->Length() - Over;
+		}
+	}
+	Vec3 At(double S) const
+	{
+		const int32 i = FMath::Clamp(FMath::FloorToInt(S), 0, FMath::Max(0, Points.Num() - 2));
+		return Points.Num() < 2 ? Points[0] : Mix(Points[i], Points[i + 1], S - i);
+	}
+};
+
+void FBuilder::AddPortal(const FRvPortal& P)
+{
+	const bool bTwo = P.B.edge != 0;
+	/* When it comes out before the end, the other side makes the other half. */
+	constexpr double LONG = 2400;
+	const FRvWay A(Net, P.A, LONG), B(Net, bTwo ? P.B : P.A, LONG);
+	const int32 Count = FMath::Min(A.Points.Num(), B.Points.Num());
+	if (Count < 4) return;
+	art::TunnelArt Art;
+	Art.kind = P.Kind;
+	Art.between = P.Between;
+	Art.last = false;
+	Art.along = [&](double S) {
+		const Vec3 Here = Mix(A.At(S), B.At(S), 0.5), Back = Mix(A.At(S - 0.5), B.At(S - 0.5), 0.5), Next = Mix(A.At(S + 0.5), B.At(S + 0.5), 0.5);
+		return FrameAt(Here, (Next.XY() - Back.XY()).Unit());
+	};
+	/* The model makes the first 48 m, so ask for one part after the other, or else daylight comes in. */
+	const double End = (A.bThrough || B.bThrough) ? (Count - 1) / 2.0 : FMath::Min(Count - 1.0, LONG / 2);
+	for (double S = 0; S < End; S += art::TUNNEL_SEEN)
+	{
+		Art.from = S > 0 ? S - 1.2 : 0;
+		Art.to = FMath::Min(S + art::TUNNEL_SEEN, End);
+		if (Art.to - Art.from < 1.8) break;
+		for (const art::Placement& Q : art::BuildTunnel(Art).still)
+			if (S == 0 || (Q.piece != art::piece::MOUTH_TRACK && Q.piece != art::piece::MOUTH_ROAD && Q.piece != art::piece::MOUTH_DOUBLE)) Add(Q);
+	}
+}
+
 FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 {
 	const FRvMoment& Now = *Wanted.Now;
@@ -353,6 +472,16 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	FRvMesh Bodies;
 	if (Now.Layout) for (uint32 Id : Wanted.Slabs) if (const auto S = Now.Layout->slabs.find(Id); S != Now.Layout->slabs.end()) B.AddPlatform(S->second, *Now.Layout, Bodies);
 	if (Now.Rails) for (uint32 Id : Wanted.Depots) if (const auto D = Now.Rails->depots.find(Id); D != Now.Rails->depots.end()) B.AddDepot(D->second);
+	for (uint32 Id : Wanted.Spans)
+	{
+		const Edge* E = B.Net.GetEdge(Id);
+		if (!E) continue;
+		B.AddBridges(*E);
+		if (std::find(E->bridge.begin(), E->bridge.end(), uint8(Bed::Tunnel)) == E->bridge.end()) continue;
+		Vec2 Low(1e9, 1e9), High(-1e9, -1e9);
+		for (const Vec2& P : E->line) { Low = {FMath::Min(Low.x, P.x), FMath::Min(Low.y, P.y)}; High = {FMath::Max(High.x, P.x), FMath::Max(High.y, P.y)}; }
+		for (const FRvPortal& P : PortalsIn(B.Net, Low - Vec2(12, 12), High + Vec2(12, 12))) if (P.A.edge == Id) B.AddPortal(P);
+	}
 	if (Fields.Indices.Num()) B.Out.Fields = FRvGpuMesh::Make(Fields, nullptr);
 	if (Bodies.Indices.Num()) B.Out.Bodies = FRvGpuMesh::Make(Bodies, nullptr);
 	return MoveTemp(B.Out);

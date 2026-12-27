@@ -562,3 +562,63 @@ void ARvPlayer::ShootTrains(float Delta)
 	}
 	if (TestWait > 1000.5) { TestWait = 0; Settled = 0; if (++Shot >= Count) { Shot = Count - 1; FGenericPlatformMisc::RequestExit(false); } }
 }
+
+/** Pictures of all bridges and of tunnels, with -RvShots -RvSpans -RvYear=2010. */
+void ARvPlayer::ShootSpans(float Delta)
+{
+	struct FView { const TCHAR* Name; double X, Y, Distance, Yaw, Pitch; bool bPanels; };
+	static const FView Views[] = {{TEXT("1-bridges"), 120, 110, 330, 60, -32, false}, {TEXT("2-early"), 60, 30, 90, 50, -14, false}, {TEXT("3-later"), 120, 95, 120, 50, -14, false}, {TEXT("4-tall"), 120, 180, 230, 40, -10, false},
+		{TEXT("5-hill"), 420, 20, 420, 30, -32, false}, {TEXT("6-mouths"), 455, 12, 75, 5, -14, false}, {TEXT("7-double"), 462, 0, 30, 10, -8, false}, {TEXT("8-road"), 462, 32, 32, 20, -10, false}, {TEXT("9-above"), 468, 12, 70, 200, -50, false}, {TEXT("10-preview"), 520, 80, 420, 60, -40, true}};
+	const FView& V = Views[Shot];
+	auto Line = [&](Kind K, double Ax, double Ay, double Bx, double By, double High, BridgeKind Style) {
+		rv::Draft D;
+		const FVector2D A = OnStage(Ax, Ay), B = OnStage(Bx, By);
+		D.kind = K; D.ax = Mm(A.X); D.ay = Mm(A.Y); D.bx = Mm(B.X); D.by = Mm(B.Y); D.a_up = D.b_up = Mm(High); D.straight = true; D.steady = true; D.bridge = Style;
+		return D;
+	};
+	if (TestWait == 0 && Shot == 0)
+	{
+		Stage = Building;
+		StageTurn = 0;
+		const double Height = World->Land().Height(Stage.X + 120, Stage.Y + 100);
+		for (double Y : {0.0, 60.0, 120.0, 180.0, 240.0}) MakeFlat(OnStage(-60, Y), OnStage(330, Y), Height);
+		for (double Y : {-40.0, 20.0, 80.0}) MakeFlat(OnStage(330, Y), OnStage(900, Y), Height);
+		for (double Y : {-20.0, 40.0}) MakeFlat(OnStage(540, Y), OnStage(690, Y), Height + 34);
+		auto Try = [&](const TCHAR* What, const rv::Draft& D) { const Result R = World->Do(Build{D}); UE_LOG(LogTemp, Display, TEXT("Riverfold spans: %s %s %s"), What, R.ok ? TEXT("ok") : TEXT("FAILED"), *Text(R.message)); };
+		for (int32 i = 1; i < int32(BridgeKind::COUNT); i++) Try(UTF8_TO_TCHAR(SpecOf(BridgeKind(i)).name), Line(i % 2 ? Kind::Track : Kind::Road, 0, i * 24 - 24, i == 1 ? 100 : i == 3 ? 240 : 260, i * 24 - 24, i == 1 ? 9 : 12, BridgeKind(i)));
+		Try(TEXT("tunnel"), Line(Kind::Track, 400, -3, 840, -3, 0, BridgeKind::Auto));
+		Try(TEXT("tunnel beside it"), Line(Kind::Track, 400, 2.6, 840, 2.6, 0, BridgeKind::Auto));
+		Try(TEXT("road tunnel"), Line(Kind::Road, 400, 32, 840, 32, 0, BridgeKind::Auto));
+	}
+	if (TestWait == 0 && Shot > 4 && Shot < 9)
+	{
+		for (const FRvPortal& P : PortalsIn(*World->Now().Net, {Stage.X + 300, Stage.Y - 60}, {Stage.X + 600, Stage.Y + 90})) UE_LOG(LogTemp, Display, TEXT("Riverfold spans: opening kind %d at %.0f, %.0f"), int32(P.Kind), P.P.x - Stage.X, P.P.y - Stage.Y);
+	}
+	if (Shot == 9)
+	{
+		ChooseTool(RvDrawTrack);
+		bChain = true; bSteady = true;
+		From = OnStage(400, 75);
+		Draft = Line(Kind::Track, 400, 75, 840, 75, 0, BridgeKind::Auto);
+		World->WantPlan(&Draft);
+	}
+	bShowPanels = V.bPanels;
+	FVector2D At = OnStage(V.X, V.Y);
+	/* The openings are where the hill begins. */
+	if (Shot > 4 && Shot < 9) for (const FRvPortal& P : PortalsIn(*World->Now().Net, {Stage.X + 300, Stage.Y - 60}, {Stage.X + 600, Stage.Y + 90}))
+		if (P.In.x > 0 && (P.Kind == art::TunnelArt::Kind::Road) == (Shot == 7)) At = FVector2D(P.P.x - (Shot == 8 ? 0 : 4), P.P.y + (Shot == 5 ? 14 : 0));
+	Focus = WantedFocus = FVector(At, 0);
+	Distance = WantedDistance = V.Distance;
+	Yaw = WantedYaw = V.Yaw;
+	Pitch = WantedPitch = V.Pitch;
+	FocusHeight = World->Surface(At.X, At.Y);
+	PlaceCamera(0);
+	TestWait += Delta;
+	Settled = World->IsComplete() ? Settled + 1 : 0;
+	if (TestWait < 1000 && TestWait > 2 && (Settled > 30 || TestWait > 15))
+	{
+		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + V.Name + TEXT(".png")), V.bPanels, false);
+		TestWait = 1000;
+	}
+	if (TestWait > 1000.5) { TestWait = 0; Settled = 0; if (++Shot >= UE_ARRAY_COUNT(Views)) { Shot = 0; FGenericPlatformMisc::RequestExit(false); } }
+}

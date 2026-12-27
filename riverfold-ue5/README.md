@@ -19,7 +19,7 @@ W A S D move (Shift: faster), wheel zooms to the mouse, right mouse or Q / E tur
 | Key | Tool |
 |---|---|
 | 1 2 3 4 | Raise, lower, smooth or flatten land. Ctrl + wheel changes the brush |
-| 5 6 | Draw a road or a track: click the start, click on. R / F or Ctrl + wheel changes the height of the end, X switches straight and smooth, right click or Esc stops |
+| 5 6 | Draw a road or a track: click the start, click on. R / F or Ctrl + wheel changes the height of the end, X switches straight and smooth, G lays an even slope with tunnels and bridges, B chooses the kind of bridge, right click or Esc stops |
 | 7 | Station: click one end of the platforms, then the other. R / F changes the number of tracks, X puts it beside an existing track |
 | 8 | Depot: click on the end of a track. Then choose the vehicles of a train, buy it, and click on its stations |
 | 9 | Signals: click beside a track, or pull along it for a row. V changes the kind, C makes the track one way, X puts one for each direction |
@@ -29,11 +29,13 @@ W A S D move (Shift: faster), wheel zooms to the mouse, right mouse or Q / E tur
 | Ctrl + Z | Undo |
 | F5, F9 | Save, load. The game also saves itself every ten minutes |
 
-Not there yet: tunnels, the nine kinds of bridges, windows for money and towns, and models for all 28 vehicles (the nearest shape is shown). For now the company may go below zero (`-RvLimit` switches the limit on).
+Not there yet: windows for money and towns, and models for all 28 vehicles (the nearest shape is shown). For now the company may go below zero (`-RvLimit` switches the limit on).
 
 `shots NAME -RvTrains` builds two lines that cross, lets two trains collide and takes pictures of it.
 
-Options for the start: `-RvRegion` for the old test region, `-RvMap=SEED -RvClimate=0..3 -RvRelief=0..3` for another map.
+`shots NAME -RvSpans -RvYear=2010` shows all bridges and some tunnels.
+
+Options for the start: `-RvYear=1850..2100`, `-RvRegion` for the old test region, `-RvMap=SEED -RvClimate=0..3 -RvRelief=0..3` for another map.
 
 ## Measured on 2026-12-26
 

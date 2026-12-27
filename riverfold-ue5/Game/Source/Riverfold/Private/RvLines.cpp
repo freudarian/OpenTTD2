@@ -52,7 +52,7 @@ static void AddTrack(const Edge& E, bool bOpenA, bool bOpenB, FStrip& Bed, FStri
 		const FVector Left(-D.y, D.x, 0);
 		const FVector3f L(Left);
 		/* The bed: slope, top, slope. On a bridge the sides are walls. */
-		const bool bHigh = E.bridge[i] != 0;
+		const bool bHigh = E.bridge[i] == uint8(Bed::Bridge);
 		const double Foot = bHigh ? 215 : 330, Deep = bHigh ? 150 : 75;
 		const FVector3f SideR = bHigh ? -L : (Up - L).GetUnsafeNormal(), SideL = bHigh ? L : (Up + L).GetUnsafeNormal();
 		const uint32 B = Bed.Add(P - Left * Foot - FVector(0, 0, Deep), SideR, -3.3, S);
@@ -63,7 +63,8 @@ static void AddTrack(const Edge& E, bool bOpenA, bool bOpenB, FStrip& Bed, FStri
 		Bed.Add(P + Left * Foot - FVector(0, 0, Deep), SideL, 3.3, S);
 		Bed.Add(P + Left * Foot - FVector(0, 0, Deep), -Up, 3.3, S);
 		Bed.Add(P - Left * Foot - FVector(0, 0, Deep), -Up, -3.3, S);
-		if (i > 0) for (uint32 k : {0u, 2u, 4u, 6u}) Bed.Quad(B + k - 8, B + k, B + k + 1, B + k - 7);
+		/* The model of the bridge has its own sides. */
+		if (i > 0) for (uint32 k : {0u, 2u, 4u, 6u}) if (k == 2 || !bHigh || E.bridge[i - 1] != uint8(Bed::Bridge)) Bed.Quad(B + k - 8, B + k, B + k + 1, B + k - 7);
 		const bool bFirst = i == 0 && bOpenA, bLast = i == Count - 1 && bOpenB;
 		if (bFirst || bLast)
 		{
@@ -95,33 +96,43 @@ static void AddTrack(const Edge& E, bool bOpenA, bool bOpenB, FStrip& Bed, FStri
 	}
 }
 
-/** Pillars below a bridge, but never on a road or a track that runs under it. */
-static void AddPiers(const Terrain& Land, const Network& Net, const Edge& E, TArray<FTransform>& Piers)
+/** Whether a pillar can stand below a line: never on a road or a track that runs under it. */
+bool IsFreeBelow(const Network& Net, const Edge& E, double S)
 {
-	const bool bRoad = E.kind == Kind::Road;
-	const int32 Count = FMath::Max(1, FMath::RoundToInt(E.Length() / 24));
-	for (int32 i = 0; i < Count; i++)
+	const Vec3 P = E.At(FMath::Clamp(S, 0.0, E.Length()));
+	for (uint32_t Id : Net.Near(P.x - 12, P.y - 12, P.x + 12, P.y + 12))
 	{
-		for (double Shift : {0.0, 5.0, -5.0, 9.0, -9.0})
-		{
-			const double S = (i + 0.5) * E.Length() / Count + Shift;
-			if (S < 1 || S > E.Length() - 1 || !E.OnBridge(S)) continue;
-			const Vec3 P = E.At(S);
-			const double Ground = Land.Height(P.x, P.y), High = P.z - 1.4 - Ground;
-			if (High < 1) break;
-			bool bFree = true;
-			for (uint32_t Id : Net.Near(P.x - 12, P.y - 12, P.x + 12, P.y + 12))
-			{
-				const Edge& Other = *Net.GetEdge(Id);
-				if (Id == E.id) continue;
-				const double Room = RulesOf(Other.kind).side + (bRoad ? 5.5 : 2.5);
-				for (size_t k = 0; k < Other.line.size() && bFree; k++) bFree = Other.z[k] > P.z - 1 || (Other.line[k] - P.XY()).Length() > Room;
-			}
-			if (!bFree) continue;
-			Piers.Add(FTransform(Along(E.path.Direction(S)), FVector(P.x, P.y, Ground - 3) * 100, FVector(1, bRoad ? 2.2 : 1, High + 3)));
-			break;
-		}
+		const Edge& Other = *Net.GetEdge(Id);
+		if (Id == E.id) continue;
+		const double Room = RulesOf(Other.kind).side + (E.kind == Kind::Road ? 5.5 : 2.5);
+		for (size_t k = 0; k < Other.line.size(); k++) if (Other.bridge[k] != uint8(Bed::Tunnel) && Other.z[k] < P.z - 1 && (Other.line[k] - P.XY()).Length() < Room) return false;
 	}
+	return true;
+}
+
+TArray<FRvPortal> PortalsIn(const Network& Net, Vec2 Low, Vec2 High)
+{
+	TArray<FRvPortal> Out;
+	const std::vector<Mouth> All = MouthsIn(Net, Low, High);
+	for (size_t i = 0; i < All.size(); i++)
+	{
+		const Mouth& M = All[i];
+		FRvPortal P;
+		P.A = M;
+		P.P = M.p;
+		P.In = M.in;
+		const bool bRoad = Net.GetEdge(M.edge)->kind == Kind::Road;
+		P.Kind = bRoad ? art::TunnelArt::Kind::Road : art::TunnelArt::Kind::Track;
+		if (!bRoad && i + 1 < All.size() && All[i + 1].group == M.group && Net.GetEdge(All[i + 1].edge)->kind == Kind::Track)
+		{
+			P.B = All[++i];
+			P.Kind = art::TunnelArt::Kind::Double;
+			P.P = Mix(M.p, P.B.p, 0.5);
+			P.Between = FMath::Clamp(FMath::Abs((M.p.XY() - P.B.p.XY()).Dot(M.in.Left())), 4.5, 7.5);
+		}
+		Out.Add(P);
+	}
+	return Out;
 }
 
 FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>& Edges, const TArray<uint32>& Nodes, const FVector& Origin)
@@ -134,9 +145,15 @@ FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>
 	for (uint32 Id : Edges)
 	{
 		const Edge& E = *Net.GetEdge(Id);
-		if (E.kind == Kind::Road) AddRoad(Roads, E);
+		if (E.kind == Kind::Road)
+		{
+			/* Without the plain sides of a bridge. */
+			const size_t Points = Roads.deck.vertices.size(), Corners = Roads.deck.indices.size();
+			AddRoad(Roads, E);
+			Roads.deck.vertices.resize(Points);
+			Roads.deck.indices.resize(Corners);
+		}
 		else AddTrack(E, Net.GetNode(E.a)->edges.size() == 1, Net.GetNode(E.b)->edges.size() == 1, Bed, Rails, Out.Sleepers);
-		AddPiers(Land, Net, E, Out.Piers);
 	}
 	for (uint32 Id : Nodes) AddCrossing(Roads, Net, Id);
 	Out.Parts[RvRoad] = FromSurface(Roads.asphalt, Origin);
@@ -147,7 +164,7 @@ FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>
 	return Out;
 }
 
-static const FColor GOOD(255, 176, 70, 200), HIGH(90, 190, 255, 200), WRONG(255, 28, 14, 230);
+static const FColor GOOD(255, 176, 70, 200), HIGH(90, 190, 255, 200), DEEP(190, 120, 255, 200), WRONG(255, 28, 14, 230);
 
 /** A ribbon just above a line, and a curtain down to the ground where it is a bridge. */
 static void AddRibbon(FStrip& Out, const std::vector<Vec3>& Line, TFunctionRef<FColor(int32)> Colour, const std::vector<double>* Ground, double Half)
@@ -189,7 +206,7 @@ TSharedPtr<FRvPreview> MakePreview(const Terrain& Land, const Network& Net, cons
 	if (P.line.size() < 2) return Out;
 	FStrip Strip;
 	Strip.Origin = Out->Origin = Cm(P.line[0]);
-	AddRibbon(Strip, P.line, [&](int32 i) { return P.state[i] == 2 ? WRONG : P.state[i] == 1 ? HIGH : GOOD; }, &P.ground, RulesOf(Draft.kind).side);
+	AddRibbon(Strip, P.line, [&](int32 i) { return P.state[i] == 2 ? WRONG : P.state[i] == 1 ? HIGH : P.state[i] == 3 ? DEEP : GOOD; }, &P.ground, RulesOf(Draft.kind).side);
 	Out->Mesh = Strip.Make();
 	return Out;
 }

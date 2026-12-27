@@ -16,6 +16,7 @@ struct FRvShared
 {
 	std::unique_ptr<rv::World> World;
 	TSharedPtr<FRvTriangles> Grid;
+	TArray<uint32> Corners;        ///< The same triangles, to take some away for a tunnel.
 	std::atomic<bool> bStop{false};
 };
 
@@ -52,7 +53,7 @@ struct FRvLineCell
 	bool bBusy = false;
 	TSet<uint32> Edges, Nodes;
 	TObjectPtr<URvPatchComponent> Parts[RvParts];
-	TObjectPtr<UInstancedStaticMeshComponent> Sleepers, Piers;
+	TObjectPtr<UInstancedStaticMeshComponent> Sleepers;
 };
 
 /** A square of the map with its houses, industries and fields. */
@@ -62,7 +63,7 @@ struct FRvHomeCell
 	bool bBusy = false;
 	TArray<rv::House> Houses;
 	TArray<rv::SitePtr> Sites;
-	TArray<uint32> Slabs, Depots;
+	TArray<uint32> Slabs, Depots, Spans;
 	FRvHomes Content;
 	uint32 Version = 0;              ///< Of the content.
 	int32 Level = 0;                 ///< How much of it is shown: 0 nothing, 3 everything.

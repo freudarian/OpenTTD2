@@ -155,6 +155,9 @@ void ARvPlayer::Play(float Delta)
 	if (Hit(EKeys::Escape)) { if (bChain) EndChain(); else ChooseTool(RvLook); }
 	if (Hit(EKeys::Z) && (Down(EKeys::LeftControl) || Down(EKeys::RightControl))) Undo();
 	if (Hit(EKeys::X) && Tool == RvDrawRoad) bStraight = !bStraight;
+	if (Hit(EKeys::G) && (Tool == RvDrawRoad || Tool == RvDrawTrack)) bSteady = !bSteady;
+	/* The next kind of bridge that exists in this year. */
+	if (Hit(EKeys::B) && (Tool == RvDrawRoad || Tool == RvDrawTrack)) do Bridge = BridgeKind((int32(Bridge) + 1) % int32(BridgeKind::COUNT)); while (Bridge != BridgeKind::Auto && SpecOf(Bridge).from > World->Now().Date.year);
 
 	FVector Start, Sight;
 	double X = 0, Y = 0;
@@ -252,6 +255,8 @@ Draft ARvPlayer::MakeDraft(const FVector2D& To) const
 	D.has_dir = bHasWay;
 	if (bHasWay) { D.dx = Mm(Way.X); D.dy = Mm(Way.Y); }
 	D.straight = bStraight;
+	D.steady = bSteady;
+	D.bridge = Bridge;
 	return D;
 }
 
@@ -441,6 +446,18 @@ void ARvPlayer::PressKeys(float Delta)
 	Count(1, TEXT("the next click goes on in a bend"));
 	Steps.Add(Tap(EKeys::Escape));
 	Steps.Add({0.1, [] {}, [=, this] { Check(!bChain && Tool == RvDrawRoad, TEXT("Escape ends the line and keeps the tool")); }});
+	/* From the road that is there, over a deep valley: with a chosen kind of bridge. */
+	Steps.Add(Tap(EKeys::G));
+	Steps.Add(Tap(EKeys::B));
+	Steps.Add({0.1, [] {}, [=, this] { Check(bSteady && Bridge == BridgeKind::Timber, TEXT("G chooses an even slope, and B a kind of bridge")); Up = 9; }});
+	Click(0.42, 0.42);
+	Steps.Add(Move(0.47, 0.42));
+	Steps.Add({0.5, [] {}, [=, this] { const Plan* P = World->Plan(); Check(P && P->bridge == BridgeKind::Timber && P->bridge_length > 10, TEXT("the preview shows that bridge")); if (P) KeyReport += FString::Printf(TEXT("       bridge of %.0f m, %.0f m high %s\n"), P->bridge_length, P->bridge_height, *Text(P->problem)); }});
+	Click(0.47, 0.42);
+	Count(1, TEXT("clicks build the bridge"));
+	Steps.Add(Tap(EKeys::Escape));
+	Steps.Add({0.1, [] {}, [=, this] { bSteady = false; Bridge = BridgeKind::Auto; Up = 0; Undo(); }});
+	Steps.Add({0.4, [] {}, [=, this] { OldCount = CountEdges(World); }});
 	Steps.Add({0.1, [=] { Key(EKeys::LeftControl, true); }, [] {}});
 	Steps.Add(Tap(EKeys::Z));
 	Steps.Add({0.1, [=] { Key(EKeys::LeftControl, false); }, [] {}});
@@ -592,6 +609,7 @@ void ARvPlayer::RunTest(float Delta)
 		FocusHeight = World->Surface(X, Y);
 	};
 	static const bool bTrains = FParse::Param(FCommandLine::Get(), TEXT("RvTrains"));
+	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvSpans"))) { ShootSpans(Delta); return; }
 	if (bShots && bTrains) { ShootTrains(Delta); return; }
 	if (bShots)
 	{
@@ -819,12 +837,14 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 		Y += 21 * S;
 	};
 	const bool bRoad = Kind == Kind::Road;
-	DrawRect(Panel, X, Y, W, (Plan && Plan->line.size() > 1 ? 322 : 98) * S);
+	DrawRect(Panel, X, Y, W, (Plan && Plan->line.size() > 1 ? 364 + (Plan->bridge_length > 0 ? 21 : 0) + (Plan->tunnel_length > 0 ? 21 : 0) : 140) * S);
 	Y += 9 * S;
 	DrawText(bRoad ? TEXT("Road") : TEXT("Track"), Warm, X + 12 * S, Y, Font, 1.25f * S);
 	Y += 28 * S;
 	Row(TEXT("Height of the end"), FString::Printf(TEXT("%+.0f m   (R, F)"), P.Up), Pale);
 	if (bRoad) Row(TEXT("Shape"), P.bStraight ? TEXT("straight   (X)") : TEXT("smooth   (X)"), Pale); else Row(TEXT("Next"), P.bChain ? TEXT("choose the end") : TEXT("choose the start"), Pale);
+	Row(TEXT("Slope"), P.bSteady ? TEXT("even, through hills   (G)") : TEXT("follows the land   (G)"), Pale);
+	Row(TEXT("Bridges"), (P.Bridge == BridgeKind::Auto ? FString(TEXT("best kind")) : FString(UTF8_TO_TCHAR(SpecOf(P.Bridge).name))) + TEXT("   (B)"), Pale);
 	if (!Plan || Plan->line.size() < 2) return;
 	const Rules& Limit = RulesOf(Kind);
 	Row(TEXT("Length"), FString::Printf(TEXT("%.0f m"), Plan->length), Pale);
@@ -832,6 +852,8 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 	Row(TEXT("Steepest slope"), FString::Printf(TEXT("%.1f %%"), Plan->grade * 100), Plan->grade > Limit.grade * 1.04 ? Red : Pale);
 	if (!bRoad) Row(TEXT("Trains can go"), FString::Printf(TEXT("%.0f km/h"), Plan->speed * 3.6), Pale);
 	else Row(TEXT("New crossings"), FString::FromInt(int32(Plan->joints.size())), Pale);
+	if (Plan->bridge_length > 0) Row(TEXT("Bridge"), FString::Printf(TEXT("%s, %.0f m, %.0f m high"), UTF8_TO_TCHAR(SpecOf(Plan->bridge).name), Plan->bridge_length, Plan->bridge_height), Blue);
+	if (Plan->tunnel_length > 0) Row(TEXT("Tunnel"), FString::Printf(TEXT("%.0f m"), Plan->tunnel_length), Blue);
 	Row(TEXT("Price"), Plan->ok ? TEXT("$ ") + FString::FormatAsNumber(int32(Plan->cost / 100)) : FString(TEXT("-")), Pale);
 
 	/* The heights from the side. */

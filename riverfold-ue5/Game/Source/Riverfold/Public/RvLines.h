@@ -2,8 +2,10 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "RvPatch.h"
+#include "rvart/line.h"
 #include "RvSim.h"
 
+inline rv::Vec3 Mix(const rv::Vec3& A, const rv::Vec3& B, double F) { return {A.x + (B.x - A.x) * F, A.y + (B.y - A.y) * F, A.z + (B.z - A.z) * F}; }
 inline FVector Cm(const rv::Vec3& P) { return FVector(P.x, P.y, P.z) * 100; }
 
 enum ERvPart { RvRoad, RvPavement, RvDeck, RvBed, RvRail, RvParts };
@@ -15,9 +17,21 @@ struct FRvLines
 	uint32 Version = 0;
 	FVector Origin = FVector::ZeroVector;
 	TSharedPtr<FRvGpuMesh> Parts[RvParts];
-	TArray<FTransform> Sleepers, Piers;
+	TArray<FTransform> Sleepers;
 };
 FRvLines MakeLines(const rv::Terrain& Land, const rv::Network& Net, const TArray<uint32>& Edges, const TArray<uint32>& Nodes, const FVector& Origin);
+
+/** An opening of a tunnel, for one line or for two tracks together. */
+struct FRvPortal
+{
+	rv::art::TunnelArt::Kind Kind = rv::art::TunnelArt::Kind::Track;
+	rv::Vec3 P;                    ///< The middle, at the height of the road or track.
+	rv::Vec2 In;                   ///< The way into the ground.
+	double Between = 5;            ///< Metres from track to track.
+	rv::Mouth A, B;                ///< B only for two tracks.
+};
+TArray<FRvPortal> PortalsIn(const rv::Network& Net, rv::Vec2 Low, rv::Vec2 High);
+bool IsFreeBelow(const rv::Network& Net, const rv::Edge& Edge, double S);
 
 /** What the player is drawing, with everything worked out. */
 struct FRvPreview
