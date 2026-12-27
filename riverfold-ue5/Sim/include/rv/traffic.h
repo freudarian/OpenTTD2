@@ -2,6 +2,7 @@
 // A part of the world. See Docs/roads.md.
 #pragma once
 #include "rv/dispatch.h"
+#include "rv/ring.h"
 #include "rv/streets.h"
 #include <optional>
 
@@ -164,6 +165,8 @@ public:
 	std::string Danger(const StreetsPtr &next) const; ///< Why this change must wait. Empty when it can be done now.
 	/** The same for another kind of road, another direction, or rails that go. The numbers of the edges must be the same. */
 	std::string Danger(const Network &next) const;
+	/** The same for a roundabout, asked before its roads are divided. Private cars on the crossing just disappear. */
+	std::string Danger(const RingPlan &plan) const;
 	/** Road works in a town: some of its streets are dug up. */
 	StreetsPtr DigUp(Vec2 centre, double radius, int64_t until, uint64_t seed) const;
 
@@ -237,6 +240,7 @@ private:
 	/* Driving */
 	void Ask(int64_t tick);                ///< Who may cross where.
 	bool Grant(Mover &mover, bool force, bool &conflict, uint16_t &turn);
+	bool RingFree(Mover &mover, Way from, Way to) const;
 	bool Choose(Mover &mover, uint16_t &turn);
 	void Drive(Mover &mover, double stop_at, bool halt, int64_t tick);
 	double Allowed(Mover &mover, double stop_at, double &rest) const;

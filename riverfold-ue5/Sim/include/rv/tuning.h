@@ -170,6 +170,11 @@ constexpr double YARD_CLEAR = 13;         ///< Metres of road without a crossing
 constexpr int64_t YARD_PRICE = 7000000;   ///< 70,000: less than half of a depot for trains, because everything is smaller.
 constexpr int64_t POINT_PRICE = 1000000;
 constexpr int64_t LIGHTS_PRICE = 2500000; ///< 25,000 for a crossing.
+constexpr double RING_SMALLEST = 16, RING_LARGEST = 40; ///< Radius of a roundabout, to the middle of the road. A bus of 18 m needs the smallest one.
+constexpr double RING_USUAL = 28;         ///< The size that is tried first. Four roads then leave room for a bus between them. Measured in a busy town with one at each second crossing: 28 m is about as fast as ordinary crossings (4.9 to 5.3 m/s against 5.2), 20 m a fifth slower, 16 m half as fast.
+constexpr double RING_ROOM = 1.5;         ///< Metres of the ring that must be left between two roads.
+constexpr double RING_SLOPE = 0.05;
+constexpr int64_t RING_PRICE = 60000;     ///< 600 for each metre: about 60,000 for the smallest one, three times as much as traffic lights.
 
 /* Traffic. */
 constexpr double ROAD_BRAKE = 3.0;        ///< m/s2 that everybody can brake with. The distances between vehicles count on it.

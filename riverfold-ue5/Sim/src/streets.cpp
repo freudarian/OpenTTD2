@@ -1,5 +1,5 @@
 // Riverfold: lanes and turns, as they follow from the roads, and what is built beside roads.
-#include "rv/streets.h"
+#include "rv/ring.h"
 #include "rv/tuning.h"
 #include <algorithm>
 
@@ -34,11 +34,12 @@ std::shared_ptr<const Street> Lanes::MakeStreet(const Edge &e) const
 	out->from = std::max(e.cut_a, ArmsAt(*this->net, *this->net->GetNode(e.a)) == 1 ? turn : 0);
 	out->to = e.Length() - std::max(e.cut_b, ArmsAt(*this->net, *this->net->GetNode(e.b)) == 1 ? turn : 0);
 	if (out->to < out->from + 0.5) out->from = out->to = (out->from + out->to) / 2;
-	const int all = e.one_way && e.road != RoadKind::Highway ? spec.lanes * 2 : spec.lanes;
+	const int all = OnRing(e) ? 1 : e.one_way && e.road != RoadKind::Highway ? spec.lanes * 2 : spec.lanes;
 	out->lanes[1] = e.one_way >= 0 ? all : 0;
 	out->lanes[0] = e.one_way <= 0 ? all : 0;
 	out->speed = spec.kmh / 3.6;
 	out->rank = e.road == RoadKind::Highway ? 5 : e.road == RoadKind::Avenue ? 4 : e.road == RoadKind::Country ? 3 : e.road == RoadKind::Street ? 2 : 1;
+	if (OnRing(e)) out->rank = 6;
 	out->cars = spec.cars;
 	out->tram = e.tram || !spec.cars;
 	out->plain = !e.one_way && spec.lanes == 1 && spec.cars;
@@ -134,6 +135,7 @@ std::shared_ptr<const Crossing> Lanes::MakeCrossing(const Node &node) const
 		for (double at : {0.0, e.Length()}) if ((at == 0 ? e.a : e.b) == node.id && e.OnBridge(at)) out->flat = false;
 	}
 	out->arms = int(in.size());
+	for (const Way &w : in) out->ring |= OnRing(this->Get(w.edge));
 	out->open = in.size() <= 2;
 	for (const Way &w : in) {
 		const int have = this->LanesOf(w);
@@ -337,6 +339,7 @@ struct StreetBuilder {
 			for (uint32_t n : {e.a, e.b}) if (const Crossing *c = this->lanes.At(n); c && !c->open) if (double d = (this->lanes.net->GetNode(n)->p.XY() - m).Length(); d < best) { best = d; node = n; }
 		}
 		if (!node) return this->FailHere("Choose a crossing of roads.");
+		if (this->lanes.At(node)->ring) return this->FailHere("On a roundabout, who drives around goes first.");
 		const Rule old = this->now->rules.contains(node) ? this->now->rules.at(node) : Rule::Auto;
 		if (this->draft.rule >= Rule::COUNT || old == this->draft.rule) return this->FailHere("This crossing has that rule already.");
 		if (this->draft.rule == Rule::Auto) this->now->rules.erase(node); else this->now->rules[node] = this->draft.rule;

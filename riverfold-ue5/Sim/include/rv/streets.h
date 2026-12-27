@@ -76,6 +76,7 @@ struct Crossing {
 	uint32_t node = 0;
 	std::vector<Turn> turns;               ///< In order of the lane where they begin.
 	int arms = 0;
+	bool ring = false;                     ///< Part of a roundabout: never lights.
 	bool open = false;                     ///< The road just goes on: nobody waits here.
 	bool flat = true;                      ///< Not on a bridge.
 };

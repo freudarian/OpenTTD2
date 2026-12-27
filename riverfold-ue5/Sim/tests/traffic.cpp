@@ -1,5 +1,6 @@
 // Riverfold: checks of roads, traffic, buses, trucks and trams.
 // rv_traffic PART runs one part. The parts are in main().
+#include "rv/ring.h"
 #include "rv/traffic.h"
 #include "rv/train.h"
 #include "rv/tuning.h"
@@ -656,9 +657,61 @@ static void TestSame()
 	Check(a.tr.Digest() == EXPECTED, "the same as on every other computer");
 }
 
+static void TestRing()
+{
+	/* Crossings in a busy town become roundabouts while everybody drives. */
+	City t(6, 6, 110, 6000);
+	std::vector<uint32_t> stops;
+	for (int i = 0; i < 4; i++) stops.push_back(t.Stop(t.across.at({i, i + 1}), 55));
+	const uint32_t yard = t.Shed(t.along.at({3, 5}), 55);
+	std::vector<uint32_t> ids;
+	for (int i = 0; i < 12; i++) ids.push_back(t.Buy(yard, "Ladybird", {t.To(stops[i % 4]), t.To(stops[(i + 1) % 4])}));
+	bool fine = t.Run(4000);
+	auto plan = [&](double x, double y, int radius = 0) { RingDraft d; d.x = Mm(x); d.y = Mm(y); d.radius = radius; return PlanRing(t.Here(), t.tr.Map(), t.st.Plan(), 1, d); };
+	Check(!plan(55, 55).ok, "not without a crossing: " + plan(55, 55).problem);
+	Check(!plan(0, 0).ok, "not where a road only goes on: " + plan(0, 0).problem);
+	double plain = 0;
+	for (uint32_t id : ids) plain -= t.V(id).travelled;
+	fine &= t.Run(6000);
+	for (uint32_t id : ids) plain += t.V(id).travelled;
+	plain /= 12 * 300;
+	int built = 0, waits = 0;
+	for (int y = 1; y < 6; y++) for (int x = 1; x < 6; x += 2) {
+		RingPlan p = plan(x * 110, y * 110);
+		if (!p.ok) { std::printf("      %s\n", p.problem.c_str()); continue; }
+		for (int tries = 0; tries < 400; tries++) {
+			if (!t.tr.Danger(p).empty()) { fine &= t.Run(20); waits++; continue; }
+			size_t inside = 0, after = 0;
+			for (auto &[id, v] : t.tr.vehicles) inside += v.way.empty();
+			t.tr.SetStreets(p.divided, p.streets, p.split);
+			t.st.SetLayout(p.layout, t.e, t.Here());
+			t.tr.SetStreets(p.after, p.streets);
+			t.net = std::make_shared<Network>(*p.after);
+			for (auto &[id, v] : t.tr.vehicles) after += v.way.empty();
+			Check(inside == after, "no vehicle loses its road", double(after) - double(inside));
+			built++;
+			break;
+		}
+		fine &= t.Run(200);
+	}
+	Check(built >= 12, "crossings become roundabouts", built);
+	Check(fine, "while traffic goes on", waits);
+	double before = 0, later = 0;
+	for (uint32_t id : ids) before += t.V(id).travelled;
+	size_t rings = 0;
+	bool backward = false;
+	Check(t.Run(12000, [&] { for (auto &[id, c] : t.tr.cars) if (const Strip &s = c.way.back(); s.type == Strip::Type::Lane && OnRing(*t.tr.Map()->net->GetEdge(s.lane.edge))) { rings++; backward |= !s.lane.forward; } }), "nobody touches on them");
+	for (uint32_t id : ids) later += t.V(id).travelled;
+	Check(rings > 1000 && !backward, "cars drive around in one direction", double(rings));
+	std::printf("      %.2f m/s before, %.2f with a roundabout at each second crossing\n", plain, (later - before) / 12 / 600);
+	Check((later - before) / 12 / 600 > plain * 0.8, "and buses get on, in metres a second", (later - before) / 12 / 600);
+	const RingPlan again = plan(110 + 28, 110);
+	Check(!again.ok, "not two at one place: " + again.problem);
+}
+
 int main(int argc, char **argv)
 {
-	const std::map<std::string, void (*)()> parts{{"drive", TestDrive}, {"city", TestCity}, {"stops", TestStops}, {"lanes", TestLanes}, {"pass", TestPass}, {"gates", TestGates}, {"trams", TestTrams}, {"build", TestBuild}, {"change", TestChange}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
+	const std::map<std::string, void (*)()> parts{{"drive", TestDrive}, {"city", TestCity}, {"stops", TestStops}, {"lanes", TestLanes}, {"pass", TestPass}, {"gates", TestGates}, {"trams", TestTrams}, {"ring", TestRing}, {"build", TestBuild}, {"change", TestChange}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
 	for (auto &[name, test] : parts) if (argc < 2 || name == argv[1]) test();
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);
 	return failures != 0;

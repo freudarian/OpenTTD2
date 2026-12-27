@@ -64,8 +64,17 @@ A test looks at each vehicle on its real place, all the time, and fails when two
 - Trams never turn on the road. With two cabs they go back where the rails end, with one they need a loop.
 - Service, breakdowns and age as for trains, but a depot must be within three minutes.
 
+## Roundabouts
+
+`PlanRing` (rv/ring.h) turns a crossing of three or more roads into a roundabout. It is a circle of ordinary one-way streets, so the picture and the traffic need nothing new; `OnRing(edge)` tells which ones.
+
+1. `Traffic::Danger(plan)`: why it must wait, for the player. Empty when it can be built now.
+2. `SetStreets(plan.divided, plan.streets, plan.split)`: the roads cut at the circle.
+3. `SetStreets(plan.after, plan.streets)`, with `plan.layout` for the stations: the middle is gone and the ring is there. `plan.fresh` and `plan.touched` are for `FitLand`.
+
+Choices: 28 m to the middle of the road if there is room, else 24, 20 or 16 m; the player can choose 16 to 40 m. Small ones cost speed: in a busy town with one at each second crossing, buses drove 5.2 m/s with ordinary crossings, 4.9 to 5.3 with 28 m, 4.3 with 20 m and 2.5 with 16 m. Who is on the ring goes first, there are never lights, and vehicles enter while it is less than half full. No trams, highways, bridges, stops or depots on it.
+
 ## Not there yet
 
-- Roundabouts, bus yards with bays, footpaths and cycle paths, tolls.
-- Roads of a rival that are closed for others.
+- Bus yards with bays, footpaths and cycle paths, tolls.
 - Drive-in stops at a station building.

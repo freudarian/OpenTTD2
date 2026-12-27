@@ -2,6 +2,7 @@
 //
 // Nobody can drive through somebody else, because of two rules. On a lane everybody keeps a distance from which braking is
 // enough. A crossing is only entered by who has a turn that no other one with a turn comes near, and room behind it.
+#include "rv/ring.h"
 #include "rv/traffic.h"
 #include "rv/tuning.h"
 #include <algorithm>
@@ -191,6 +192,24 @@ bool Traffic::Choose(Mover &m, uint16_t &turn)
 	return true;
 }
 
+/** On to a roundabout only while it is at most half full. When all its parts are taken, nobody there can drive on. */
+bool Traffic::RingFree(Mover &m, Way from, Way to) const
+{
+	if (!OnRing(this->lanes->Get(to.edge)) || OnRing(this->lanes->Get(from.edge))) return true;
+	double room = 0, used = 0;
+	Way w = to;
+	for (int k = 0; k < 16; k++) {
+		room += this->lanes->End(w) - this->lanes->Begin(w);
+		for (const Mover *u : this->queues[size_t(this->QueueOf(Lane(w, 0)))]) { used += u->body; m.blocker = u->key; }
+		const Crossing &c = *this->lanes->At(this->lanes->EndOf(w));
+		const Turn *on = nullptr;
+		for (const Turn &t : c.turns) if (static_cast<const Way &>(t.from) == w && OnRing(this->lanes->Get(t.to.edge))) on = &t;
+		if (!on || static_cast<const Way &>(on->to) == to) break;
+		w = on->to;
+	}
+	return used <= 0 || used + m.body < room / 2 + 1;
+}
+
 /** Takes the turn, and as many more as are needed until there is room for the whole vehicle. @param force Also when it will stand on the crossing. @param conflict Somebody else is in the way on the crossing. */
 bool Traffic::Grant(Mover &m, bool force, bool &conflict, uint16_t &turn)
 {
@@ -216,6 +235,7 @@ bool Traffic::Grant(Mover &m, bool force, bool &conflict, uint16_t &turn)
 			const int q = this->turn_base[node] + meet.other;
 			for (const Mover *u : this->queues[size_t(q)]) if (u != &m && this->PlaceIn(*u, q) - u->body < c.turns[meet.other].Meets(i)->clear) { conflict = k == 0; m.blocker = u->key; return false; }
 		}
+		if (k == 0 && !force && !this->RingFree(m, from, t.to)) return false;
 		/* How much of the next lane is free. Those who have a turn on to it, but are not there yet, need room as well. */
 		const double begin = this->lanes->Begin(t.to), end = this->lanes->End(t.to);
 		const int q = this->QueueOf(t.to);
@@ -275,7 +295,7 @@ void Traffic::Lights(int64_t tick)
 	std::vector<uint32_t> calm;
 	for (auto &[node, j] : this->junctions) {
 		const Crossing *c = this->lanes->At(node);
-		if (!c || c->arms < 3) { calm.push_back(node); continue; }
+		if (!c || c->arms < 3 || c->ring) { calm.push_back(node); continue; }
 		auto rule = this->lanes->streets->rules.find(node);
 		const Rule r = rule == this->lanes->streets->rules.end() ? Rule::Auto : rule->second;
 		if (tick % 200 == 0) j.busy -= j.busy / 12;
@@ -351,7 +371,7 @@ void Traffic::Ask(int64_t tick)
 		}
 		if (done || m.speed > 0.5) continue;
 		if (m.waiting < 0) m.waiting = tick;
-		if (c.arms > 2) this->junctions[node].busy++;
+		if (c.arms > 2 && !c.ring) this->junctions[node].busy++;
 		if (tick - m.waiting < ROAD_LOST || (tick + a.key) % 20) continue;
 		/* When all wait for each other in a circle, each drives as far as there is room, and stands on the crossing. That gives the one behind it some room, and so on. */
 		if (this->Choose(m, turn) && this->Grant(m, true, conflict, turn)) continue;
@@ -785,6 +805,17 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 		if (m.passes) if (Mover *u = this->Get(m.passes, true)) u->passed_by = 0;
 		if (m.passed_by) if (Mover *u = this->Get(m.passed_by, true)) { u->passes = 0; u->borrowed.clear(); }
 		m.passes = m.passed_by = 0; m.borrowed.clear(); m.old_lane = -1;
+
+		/* The road under it is gone. */
+		double along = 0;
+		for (const Strip &s : m.way) {
+			const double start = along;
+			along += s.Length();
+			if (along <= m.Tail() || start > m.head) continue;
+			bool gone_road = false;
+			for (const Lane *l : {&s.lane, &s.to}) if (l->edge && !(l == &s.to && s.type == Strip::Type::Lane)) { parts(*l, list); gone_road |= list.empty() || !next_lanes->LanesOf(l == &s.to ? list.front() : list.back()); }
+			if (gone_road) { lost.push_back(m.key); return; }
+		}
 
 		/* Where its front is, and every lane before and after that. */
 		std::vector<Strip> way;

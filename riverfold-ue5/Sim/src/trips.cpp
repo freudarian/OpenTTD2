@@ -733,6 +733,40 @@ std::string Traffic::Danger(const StreetsPtr &now) const
 	return "";
 }
 
+std::string Traffic::Danger(const RingPlan &plan) const
+{
+	/* What goes of each road, with the new crossing at its end. In metres from its start. */
+	std::map<uint32_t, std::pair<double, double>> gone;
+	for (auto &[id, parts] : plan.split) {
+		const Edge *old = this->lanes->net->GetEdge(id);
+		if (!old || parts.size() != 2) return "The roads have changed here. Try again.";
+		const bool first = std::find(plan.gone.begin(), plan.gone.end(), parts[0]) != plan.gone.end();
+		const Edge &stays = *plan.after->GetEdge(parts[first ? 1 : 0]);
+		gone[id] = first ? std::pair{0.0, old->Length() - stays.Length() + stays.cut_a} : std::pair{stays.Length() - stays.cut_b, old->Length()};
+	}
+	/* Whether a stretch of a lane, in the direction of travel, lies in what goes. */
+	auto hit = [&](const Lane &l, double from, double to) {
+		auto g = gone.find(l.edge);
+		if (g == gone.end()) return false;
+		const double length = this->lanes->net->GetEdge(l.edge)->Length();
+		if (!l.forward) { const double turned = length - to; to = length - from; from = turned; }
+		return to > g->second.first && from < g->second.second;
+	};
+	for (auto &[id, v] : this->vehicles) {
+		double at = 0;
+		for (const Strip &s : v.way) {
+			const double start = at, from = std::max(v.Tail() - 1, start), to = std::min(v.head + 1, start + s.Length());
+			at += s.Length();
+			if (from > to) continue;
+			bool on = false;
+			if (s.type == Strip::Type::Lane) on = hit(s.lane, s.from + from - start, s.from + to - start);
+			else if (s.type == Strip::Type::Turn) { const double end = this->lanes->net->GetEdge(s.lane.edge)->Length(); on = hit(s.lane, end - 0.1, end) || hit(s.to, 0, 0.1); }
+			if (on) return v.name + " is on this crossing. Try again when it has passed.";
+		}
+	}
+	return "";
+}
+
 std::string Traffic::Danger(const Network &next) const
 {
 	const Lanes &l = *this->lanes;
