@@ -17,9 +17,13 @@ void FRvLoose::Add(const art::Placement& P)
 	Tint[P.piece].Append({float(P.tint.x), float(P.tint.y), float(P.tint.z)});
 }
 
-/** Changes only what is different, so that things that stand still cost nothing. */
+/**
+ * Changes only what is different, so that things that stand still cost nothing.
+ * The number of instances only grows: the engine loses the speed of all of them when some are taken away, and then what moves gets smeared.
+ */
 void ARvWorld::ShowLoose()
 {
+	static const FTransform Hidden(FQuat::Identity, FVector(0, 0, -30000), FVector(0.001));
 	for (int32 k = 0; k < art::piece::COUNT; k++)
 	{
 		TArray<FTransform>& Where = Loose.Where[k];
@@ -27,20 +31,27 @@ void ARvWorld::ShowLoose()
 		TArray<FTransform>& Last = Loose.Last[k];
 		if (Where.IsEmpty() && Last.IsEmpty()) continue;
 		UInstancedStaticMeshComponent*& Part = Loose.Parts[k];
-		if (!Part) { Part = AddInstances(PieceMeshes[k], {}); Part->SetNumCustomDataFloats(3); }
-		const bool bNew = Where.Num() != Last.Num();
-		if (bNew)
+		if (!Part) { Part = AddInstances(PieceMeshes[k], {}); Part->SetNumCustomDataFloats(3); Part->SetHasPerInstancePrevTransforms(true); }
+		const int32 Before = Last.Num();
+		if (Where.Num() > Before)
 		{
-			Part->ClearInstances();
-			if (Where.Num()) Part->AddInstances(Where, false, true, false);
+			const int32 Room = FMath::Max(Where.Num(), Before * 3 / 2);
+			TArray<FTransform> More;
+			for (int32 i = Before; i < Room; i++) More.Add(Where.IsValidIndex(i) ? Where[i] : Hidden);
+			Part->AddInstances(More, false, true, false);
+			Last.Append(More);
 		}
-		else
+		while (Where.Num() < Last.Num()) { Where.Add(Hidden); Tint.Append({1, 1, 1}); }
+		bool bMoved = false;
+		for (int32 i = 0; i < Where.Num() && !bMoved; i++) bMoved = !Where[i].Equals(Last[i], 0.001);
+		/* With the places of the frame before. Once more after it has stopped. */
+		if (bMoved || Loose.bMoved[k])
 		{
-			bool bMoved = false;
-			for (int32 i = 0; i < Where.Num() && !bMoved; i++) bMoved = !Where[i].Equals(Last[i], 0.001);
-			if (bMoved) Part->BatchUpdateInstancesTransforms(0, Where, true, true, false);
+			for (int32 i = 0; i < Where.Num(); i++) if (FVector::DistSquared(Where[i].GetLocation(), Last[i].GetLocation()) > 1e6) Last[i] = Where[i];
+			Part->BatchUpdateInstancesTransforms(0, Where, Last, true, false, false);
 		}
-		if (Where.Num() && (bNew || Tint != Loose.Shown[k])) Part->SetCustomData(0, Where.Num() - 1, Tint, true);
+		Loose.bMoved[k] = bMoved;
+		if (Tint != Loose.Shown[k]) Part->SetCustomData(0, Where.Num() - 1, Tint, false);
 		::Swap(Where, Last);
 		::Swap(Tint, Loose.Shown[k]);
 		Where.Reset();
@@ -211,7 +222,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 				const double Age = FMath::Max(0.0, double(int64(Moment->Tick) - Hit->tick) * World::STEP + SimTime - World::STEP);
 				const double Move = 1 - FMath::Pow(1 - FMath::Clamp(Age / 1.1, 0.0, 1.0), 3);
 				const FVector Met(Hit->p.x, Hit->p.y, Hit->p.z);
-				const double Force = Move * FMath::Clamp(Hit->speed / 22, 0.2, 1.0) * FMath::Exp(-FVector::Dist(Met, Middle) / 45);
+				const double Force = Move * FMath::Clamp(Hit->speed / 18, 0.4, 1.0) * FMath::Exp(-FVector::Dist(Met, Middle) / 45);
 				const double Side = (c + T.Id) % 2 ? 1 : -1, A = Dice(T.Id, c), D = Dice(T.Id + 77, c);
 				const double Turn = Side * (0.15 + 0.6 * A) * Force, Roll = Side * (0.25 + 1.05 * D) * Force;
 				const FVector X = Way.RotateAngleAxis(FMath::RadiansToDegrees(Turn), FVector::UpVector);
@@ -229,12 +240,12 @@ void ARvWorld::UpdateTraffic(float Delta)
 			const bool bWorks = T.State == TrainState::Driving && T.Speed > 0.3;
 			const double Before = O ? O->Speed : T.Speed;
 			const bool bPulls = T.Speed > Before + 1e-4;
-			const double Every = !bWorks ? 1.3 : bPulls ? 0.11 : 0.2;
+			const double Every = !bWorks ? 0.8 : FMath::Clamp(0.75 / T.Speed, 0.05, bPulls ? 0.09 : 0.16);
 			if (FMath::FloorToDouble(Seconds / Every) == FMath::FloorToDouble((Seconds - Delta) / Every)) continue;
 			const art::Frame Body = art::BodyOf(Car, Front, Back);
 			for (const art::CarMark& K : art::MarksOf(Car.car))
 			{
-				if (K.kind == art::CarMark::Kind::Smoke) Puff(ToV(Body.At(K.at)), Way * T.Speed * 0.35 + FVector(0.4, 0.2, bWorks ? 3.2 : 1.1), 0.3f, bWorks ? 0.85f : 0.4f, bWorks ? 4.5f : 3.f, bPulls ? FLinearColor(0.34f, 0.33f, 0.32f, 0.42f) : FLinearColor(0.80f, 0.80f, 0.79f, bWorks ? 0.34f : 0.15f));
+				if (K.kind == art::CarMark::Kind::Smoke) Puff(ToV(Body.At(K.at)), Way * T.Speed * 0.35 + FVector(0.4, 0.2, bWorks ? 3.2 : 1.1), 0.42f, bWorks ? 0.8f : 0.4f, bWorks ? 4.5f : 3.f, bPulls ? FLinearColor(0.30f, 0.29f, 0.28f, 0.5f) : FLinearColor(0.80f, 0.80f, 0.79f, bWorks ? 0.42f : 0.22f));
 				if (K.kind == art::CarMark::Kind::Steam && bPulls && T.Speed < 5) Puff(ToV(Body.At(K.at)), ToV(Body.Way(K.way)) * 1.6, 0.18f, 0.9f, 1.4f, FLinearColor(0.93f, 0.94f, 0.95f, 0.3f));
 			}
 		}
@@ -248,11 +259,11 @@ void ARvWorld::UpdateTraffic(float Delta)
 		const double Age = double(int64(Moment->Tick) - W.tick) * World::STEP + SimTime, Strong = FMath::Clamp(1.15 - Age / 60, 0.15, 1.0);
 		auto Now = [&](double Every, int32 Shift) { return FMath::FloorToDouble((Seconds + Shift * 0.037) / Every) != FMath::FloorToDouble((Seconds - Delta + Shift * 0.037) / Every); };
 		auto Random = [] { return FVector(FMath::FRandRange(-1., 1.), FMath::FRandRange(-1., 1.), 0); };
-		if (Age < 0.5) for (int32 i = 0; i < 3; i++) Puff(At + Random() * 2 + FVector(0, 0, 1.5), Random() * 6 + FVector(0, 0, FMath::FRandRange(1., 5.)), 1, 2.4f, 2.6f, i ? FLinearColor(0.42f, 0.36f, 0.28f, 0.45f) : FLinearColor(1, 0.5f, 0.12f, 0.7f));
+		if (Age < 0.5) for (int32 i = 0; i < 3; i++) Puff(At + Random() * 2 + FVector(0, 0, 1.5), Random() * 6 + FVector(0, 0, FMath::FRandRange(1., 5.)), 0.8f, i ? 2.0f : 1.1f, i ? 3.2f : 0.9f, i ? FLinearColor(0.34f, 0.31f, 0.28f, 0.3f) : FLinearColor(1, 0.34f, 0.05f, 0.5f));
 		for (int32 i = 0; i < 3; i++)
 		{
 			const FVector Fire = At + FVector(Dice(W.id, i) - 0.5, Dice(W.id + 9, i) - 0.5, 0) * 9 + FVector(0, 0, 1);
-			if (Now(0.32, i * 3)) Puff(Fire + Random() * 0.7, Random() * 0.4 + FVector(1.1, 0.4, 3.0), 0.8f, 1.15f, 10, FLinearColor(0.035f, 0.033f, 0.033f, float(0.6 * Strong)));
+			if (Now(0.32, i * 3)) Puff(Fire + Random() * 0.7, Random() * 0.4 + FVector(1.1, 0.4, 3.0), 0.8f, 1.15f, 10, FLinearColor(0.035f, 0.033f, 0.033f, float(0.34 * Strong)));
 			if (Age < 42 && Now(0.09, i * 5)) Puff(Fire + Random() * 0.8, FVector(0.2, 0.1, 2.4), 0.75f, -0.55f, 0.8f, FLinearColor(1, 0.30f + 0.2f * FMath::FRand(), 0.03f, float(0.75 * Strong)));
 		}
 	}
@@ -305,7 +316,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 
 void ARvWorld::Puff(const FVector& Place, const FVector& Speed, float Size, float Grow, float Life, const FLinearColor& Colour)
 {
-	if (Puffs.Num() < 1200) Puffs.Add({Place, Speed, 0, Life * FMath::FRandRange(0.8f, 1.2f), Size, Grow, Colour});
+	if (Puffs.Num() < 2000) Puffs.Add({Place, Speed, 0, Life * FMath::FRandRange(0.8f, 1.2f), Size, Grow, Colour});
 }
 
 void ARvWorld::UpdateSmoke(float Delta)

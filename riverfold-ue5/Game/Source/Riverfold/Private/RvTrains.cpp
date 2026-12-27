@@ -4,6 +4,8 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "GameFramework/PlayerController.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
 
 using namespace rv;
 
@@ -393,4 +395,158 @@ void ARvHud::DrawRails(const ARvPlayer& P, float S)
 	const float Tx = FMath::Clamp(Mx + 22 * S, 0.f, Canvas->ClipX - Tw - 24 * S), Ty = My + 22 * S;
 	DrawRect(FLinearColor(0.16f, 0.02f, 0.012f, 0.86f), Tx, Ty, Tw + 20 * S, Th + 12 * S);
 	DrawText(A->Problem, Pale, Tx + 10 * S, Ty + 6 * S, Font, S);
+}
+
+/* -------------------------------------------------------- Pictures and the test */
+
+/** Makes a strip of land flat, so that the tests do not depend on the hills. */
+void ARvPlayer::MakeFlat(const FVector2D& A, const FVector2D& B, double Height)
+{
+	const int32 Count = FMath::CeilToInt(FVector2D::Distance(A, B) / 45);
+	for (int32 i = 0; i <= Count; i++)
+	{
+		const FVector2D P = FMath::Lerp(A, B, double(i) / Count);
+		for (int32 k = 0; k < 45; k++) World->Do(Sculpt{Brush::Flatten, Mm(P.X), Mm(P.Y), Mm(75), 1000, 100000, Mm(Height), 9000u + i});
+	}
+}
+
+/** Two lines that cross, with stations, depots, signals and a train on each. Tries some places near the wanted one. */
+bool ARvPlayer::StageLines()
+{
+	FString Why;
+	const double Height = World->Land().Height(Building.X + 300, Building.Y);
+	MakeFlat(Building + FVector2D(-160, 0), Building + FVector2D(800, 0), Height);
+	MakeFlat(Building + FVector2D(365, -400), Building + FVector2D(365, 400), Height);
+	for (int32 Try = 0; Try < 30; Try++)
+	{
+		const FVector2D O = Building + FVector2D((Try % 6) * 12.0, (Try / 6 % 5) * 8.0 - 16);
+		const double Turned = 0;
+		Stage = O; StageTurn = Turned;
+		int32 Built = 0;
+		auto At = [&](double X, double Y) { return OnStage(X, Y); };
+		auto Ok = [&](const Result& R) { if (R.ok) Built++; else Why = Text(R.message); return R.ok; };
+		auto Platform = [&](double Ax, double Ay, double Bx, double By) {
+			StationDraft D; const FVector2D A = At(Ax, Ay), B = At(Bx, By);
+			D.ax = Mm(A.X); D.ay = Mm(A.Y); D.bx = Mm(B.X); D.by = Mm(B.Y); D.tracks = 1; D.join = JOIN_NONE;
+			const Result R = World->Do(BuildStation{D}); StageIds.Add(R.id); return R;
+		};
+		auto Line = [&](double Ax, double Ay, double Bx, double By) {
+			rv::Draft D; const FVector2D A = At(Ax, Ay), B = At(Bx, By);
+			D.kind = Kind::Track; D.ax = Mm(A.X); D.ay = Mm(A.Y); D.bx = Mm(B.X); D.by = Mm(B.Y); D.straight = true;
+			return World->Do(Build{D});
+		};
+		auto Rail = [&](RailTool Tool, double X, double Y) { RailDraft D; const FVector2D P = At(X, Y); D.tool = Tool; D.ax = Mm(P.X); D.ay = Mm(P.Y); return World->Do(BuildRails{D}); };
+		StageIds.Reset();
+		if (Ok(Platform(0, 0, 130, 0)) && Ok(Platform(600, 0, 730, 0)) && Ok(Line(130, 0, 600, 0)) && Ok(Line(0, 0, -90, 0)) && Ok(Platform(365, 200, 365, 330)) && Ok(Line(365, 200, 365, -330)) && Ok(Rail(RailTool::Depot, -90, 0)) && Ok(Rail(RailTool::Depot, 365, -330))
+			&& Ok(Rail(RailTool::Signal, 300, -3)))
+		{
+			UE_LOG(LogTemp, Display, TEXT("Riverfold: the lines for the test are built, try %d"), Try);
+			return true;
+		}
+		while (Built-- > 0) World->Do(rv::Undo{});
+	}
+	UE_LOG(LogTemp, Error, TEXT("Riverfold: no place for the lines of the test: %s"), *Why);
+	return false;
+}
+
+FVector2D ARvPlayer::OnStage(double X, double Y) const { return Stage + FVector2D(X, Y).GetRotated(FMath::RadiansToDegrees(StageTurn)); }
+
+/** Buys the trains and lets them come to the crossing. Returns an error, or nothing. */
+FString ARvPlayer::StageTrains()
+{
+	auto Model = [](const char* Name) { const auto& M = TrainModels(); for (size_t i = 0; i < M.size(); i++) if (!strcmp(M[i].name, Name)) return uint16_t(i); return uint16_t(0); };
+	const auto& Depots = World->Now().Rails->depots;
+	if (Depots.size() < 2) return TEXT("no depots");
+	uint32 Sheds[2] = {0, 0};
+	for (const auto& [Id, D] : Depots) for (int32 i = 0; i < 2; i++) if (FVector2D::Distance(FVector2D(D.p.x, D.p.y), i ? OnStage(365, -330) : OnStage(-90, 0)) < 30) Sheds[i] = Id;
+	auto Buy = [&](uint32 Shed, int32 Coaches, std::vector<uint32> Stops) {
+		std::vector<uint16_t> Cars{Model("Kestrel")};
+		for (int32 i = 0; i < Coaches; i++) Cars.push_back(Model("Coach"));
+		const Result R = World->Do(TrainCommand{BuyTrain{Shed, Cars, 0}});
+		if (!R.ok) { Tell(Text(R.message), false); return 0u; }
+		std::vector<Order> List;
+		for (uint32 S : Stops) { Order O; O.target = S; List.push_back(O); }
+		World->Do(TrainCommand{SetOrders{R.id, List}});
+		return R.id;
+	};
+	StageTrain[0] = Buy(Sheds[0], 4, {uint32(StageIds[0]), uint32(StageIds[1])});
+	StageTrain[1] = Buy(Sheds[1], 9, {uint32(StageIds[2])});
+	if (!StageTrain[0] || !StageTrain[1]) return Message;
+	const Result R = World->Do(TrainCommand{RunTrain{StageTrain[1], true}});
+	return R.ok ? FString() : Text(R.message);
+}
+
+/** Goes on until something is true. */
+bool ARvPlayer::HurryUntil(TFunctionRef<bool()> Good, int32 Most)
+{
+	for (int32 i = 0; i < Most; i++) { if (Good()) return true; World->Hurry(1); }
+	return Good();
+}
+
+/** Pictures of the railway, with -RvShots -RvTrains. */
+void ARvPlayer::ShootTrains(float Delta)
+{
+	struct FView { const TCHAR* Name; double X, Y, Distance, Yaw, Pitch, Wait; bool bPanels; };
+	static const FView Views[] = {{TEXT("1-lines"), 330, 0, 560, -60, -40, 3, false}, {TEXT("2-station"), 65, 0, 75, 30, -20, 2, false}, {TEXT("3-depot"), -95, 0, 60, 215, -18, 2, false}, {TEXT("4-shop"), -95, 0, 160, 215, -35, 2, true},
+		{TEXT("5-leaving"), -80, 0, 55, 205, -16, 2, false}, {TEXT("6-train"), 0, 0, 34, 60, -12, 1.5, false}, {TEXT("7-window"), 0, 0, 200, 60, -30, 1.5, true}, {TEXT("8-red-signal"), 300, 0, 45, 130, -14, 1.5, false}, {TEXT("9-crossing"), 350, 0, 150, 120, -26, 2, false},
+		{TEXT("10-crash"), 365, 0, 70, 130, -22, 1.2, false}, {TEXT("11-wreck"), 365, 0, 60, 60, -20, 7, true}, {TEXT("12-preview"), 200, 120, 300, 40, -45, 1, true}};
+	const int32 Count = UE_ARRAY_COUNT(Views);
+	const double Turned = FMath::RadiansToDegrees(StageTurn);
+	auto Log = [](const TCHAR* What, bool bOk) { UE_LOG(LogTemp, Display, TEXT("Riverfold trains: %s %s"), What, bOk ? TEXT("ok") : TEXT("FAILED")); };
+	const FView& V = Views[Shot];
+	if (TestWait == 0)
+	{
+		auto Head = [&](int32 i) { const FRvTrainView* T = World->Train(StageTrain[i]); const FVector2D H = T ? FVector2D(T->Head) - Stage : FVector2D::ZeroVector; return H.GetRotated(-Turned); };
+		switch (Shot)
+		{
+			case 0: if (!StageLines()) { FGenericPlatformMisc::RequestExit(false); return; } break;
+			case 3: ChooseTool(RvTrain); OpenDepot(World->Now().Rails->depots.begin()->first); Basket = {0, 1, 1}; break;
+			case 4:
+			{
+				ChooseTool(RvLook);
+				const FString Why = StageTrains();
+				Log(*(TEXT("two trains ") + Why), Why.IsEmpty());
+				Log(TEXT("the long train is on the crossing"), HurryUntil([&] { return Head(1).Y > -45; }, 6000));
+				World->Do(TrainCommand{RunTrain{StageTrain[1], false}});
+				World->Do(TrainCommand{RunTrain{StageTrain[0], true}});
+				Log(TEXT("the train comes out"), HurryUntil([&] { return Head(0).X > -60; }, 2000));
+				break;
+			}
+			case 5: Log(TEXT("the train drives"), HurryUntil([&] { return Head(0).X > 170; }, 6000)); break;
+			case 6: ChooseTool(RvTrain); Chosen = StageTrain[0]; Depot = 0; break;
+			case 7:
+				ChooseTool(RvLook);
+				Log(TEXT("the first one waits at the signal"), HurryUntil([&] { const FRvTrainView* T = World->Train(StageTrain[0]); return T && T->Speed == 0 && Head(0).X > 200 && T->State == TrainState::Driving; }, 6000));
+				break;
+			case 9:
+			{
+				const Result R = World->Do(TrainCommand{PassRed{StageTrain[0]}});
+				Log(*(TEXT("sent past the red signal ") + Text(R.message)), R.ok);
+				Log(TEXT("collision"), HurryUntil([&] { return !World->Now().Wrecks.empty(); }, 4000));
+				break;
+			}
+			case 11: ChooseTool(RvStation); bChain = true; From = OnStage(150, 90); break;
+		}
+		if (const FRvTrainInfo* I = Info(StageTrain[0])) UE_LOG(LogTemp, Display, TEXT("Riverfold trains: %s, %s"), *I->Name, *I->Status);
+	}
+	if (Shot == 11) { FRvWish W; W.bStation = true; const FVector2D B = OnStage(280, 90); W.Station.ax = Mm(From.X); W.Station.ay = Mm(From.Y); W.Station.bx = Mm(B.X); W.Station.by = Mm(B.Y); World->WantSite(&W); }
+	bShowPanels = V.bPanels;
+	FVector P, F;
+	const bool bTrain = (Shot == 5 || Shot == 6) && World->TrainAt(StageTrain[0], P, F);
+	const FVector2D At = bTrain ? FVector2D(P) : OnStage(V.X, V.Y);
+	Focus = WantedFocus = FVector(At, 0);
+	Distance = WantedDistance = V.Distance;
+	Yaw = WantedYaw = V.Yaw + Turned;
+	Pitch = WantedPitch = V.Pitch;
+	FocusHeight = World->Surface(At.X, At.Y);
+	PlaceCamera(0);
+	TestWait += Delta;
+	Settled = World->IsComplete() ? Settled + 1 : 0;
+	/* What moves can't wait for everything. */
+	if (TestWait < 1000 && TestWait > V.Wait && (Settled > 20 || TestWait > (Shot == 9 ? V.Wait : 12)))
+	{
+		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + V.Name + TEXT(".png")), V.bPanels, false);
+		TestWait = 1000;
+	}
+	if (TestWait > 1000.5) { TestWait = 0; Settled = 0; if (++Shot >= Count) { Shot = Count - 1; FGenericPlatformMisc::RequestExit(false); } }
 }

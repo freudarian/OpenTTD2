@@ -80,6 +80,17 @@ private:
 	bool BuildDraft();
 	void Tell(const FString& Text, bool bGood);
 	void Undo();
+	/* The railway of the tests. */
+	void MakeFlat(const FVector2D& A, const FVector2D& B, double Height);
+	bool StageLines();
+	FString StageTrains();
+	FVector2D OnStage(double X, double Y) const;
+	bool HurryUntil(TFunctionRef<bool()> Good, int32 Most);
+	void ShootTrains(float Delta);
+	FVector2D Stage = FVector2D::ZeroVector;
+	double StageTurn = 0;
+	TArray<uint32> StageIds;           ///< Stations.
+	uint32 StageTrain[2] = {0, 0};
 	rv::Draft MakeDraft(const FVector2D& To) const;
 	FVector2D Aim(const FVector& Start, const FVector& Direction) const;
 

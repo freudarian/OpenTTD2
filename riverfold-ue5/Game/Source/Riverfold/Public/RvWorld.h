@@ -78,6 +78,7 @@ struct FRvLoose
 {
 	TArray<FTransform> Where[rv::art::piece::COUNT];
 	TArray<FTransform> Last[rv::art::piece::COUNT];
+	bool bMoved[rv::art::piece::COUNT] = {};
 	TArray<float> Tint[rv::art::piece::COUNT], Shown[rv::art::piece::COUNT];
 	UInstancedStaticMeshComponent* Parts[rv::art::piece::COUNT] = {};
 	void Add(const rv::art::Placement& P);

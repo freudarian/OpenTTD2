@@ -388,7 +388,7 @@ void ARvPlayer::PressKeys(float Delta)
 		/* The second part, after loading. */
 		KeyReport = LoadReport;
 		Check(CountEdges(World) == LoadEdges, TEXT("a loaded game has the same roads and tracks"));
-		Check(int32(World->Now().Trains.size()) == LoadTrains, TEXT("a loaded game has the same trains"));
+		Check(int32(World->Now().Trains.size()) + World->Now().Fleet.Num() * 100 == LoadTrains, TEXT("a loaded game has the same trains"));
 		Check(FMath::Abs(World->Now().Day - LoadDay) < 5, TEXT("a loaded game goes on at the same day"));
 		FFileHelper::SaveStringToFile(KeyReport, *(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT(".txt")));
 		bKeys = false;
@@ -468,9 +468,63 @@ void ARvPlayer::PressKeys(float Delta)
 	Steps.Add({0.5, [] {}, [=, this] { Check(!bFollow && FVector::Dist2D(WantedFocus, FVector(World->Home().x, World->Home().y, 0)) < 5, TEXT("H goes back to the town")); }});
 	if (World->Now().Map)
 	{
+		/* A whole railway, only with clicks. */
+		auto ClickLand = [&](double X, double Y) {
+			Steps.Add({0.3, [=, this] { FVector2D At; const double Gx = Building.X + X, Gy = Building.Y + Y; if (PC->ProjectWorldLocationToScreen(FVector(Gx, Gy, World->Land().Height(Gx, Gy)) * 100, At)) PC->SetMouseLocation(At.X, At.Y); }, [] {}});
+			Steps.Add(Tap(EKeys::LeftMouseButton));
+			Steps.Add({0.25, [] {}, [] {}});
+		};
+		auto ClickButton = [&](ERvAct Act, int32 Value) {
+			Steps.Add({0.2, [=, this] { for (const FRvButton& B : Buttons) if (B.Act == Act && (Value < 0 || B.Value == Value)) { const FVector2D C = B.Box.GetCenter(); PC->SetMouseLocation(C.X, C.Y); return; } Check(false, TEXT("a button is missing")); }, [] {}});
+			Steps.Add(Tap(EKeys::LeftMouseButton));
+			Steps.Add({0.2, [] {}, [] {}});
+		};
+		auto Model = [](const char* Name) { const auto& M = TrainModels(); for (size_t i = 0; i < M.size(); i++) if (!strcmp(M[i].name, Name)) return int32(i); return 0; };
+		auto Slabs = [this] { return World->Now().Layout ? int32(World->Now().Layout->slabs.size()) : 0; };
+		Steps.Add({0.8, [this] { WantedFocus = FVector(Building.X + 160, Building.Y - 250, 0); WantedDistance = 760; WantedYaw = -90; WantedPitch = -55; }, [] {}});
+		Steps.Add({1.2, [this] { MakeFlat(Building + FVector2D(-160, -250), Building + FVector2D(620, -250), World->Land().Height(Building.X + 200, Building.Y - 250)); }, [] {}});
+		Steps.Add({2, [] {}, [] {}});
+		Steps.Add(Tap(EKeys::Seven));
+		ClickLand(0, -250);
+		ClickLand(130, -250);
+		Steps.Add({0.1, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(Slabs() > 0, TEXT("two clicks build a station")); OldCount = Slabs(); }});
+		ClickLand(400, -250);
+		ClickLand(530, -250);
+		Steps.Add({0.1, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(Slabs() > OldCount, TEXT("and a second one")); }});
+		Steps.Add({0.1, [this] { Tracks = 1; }, [] {}});
+		Steps.Add(Tap(EKeys::Six));
+		Steps.Add({0.1, [this] { OldCount = CountEdges(World); }, [] {}});
+		ClickLand(130, -250);
+		ClickLand(400, -250);
+		Steps.Add(Tap(EKeys::Escape));
+		ClickLand(0, -250);
+		ClickLand(-90, -250);
+		Steps.Add(Tap(EKeys::Escape));
+		Steps.Add({0.1, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(CountEdges(World) >= OldCount + 2, TEXT("tracks join the platforms")); }});
+		Steps.Add(Tap(EKeys::Nine));
+		ClickLand(260, -255);
+		Steps.Add({0.1, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(World->Now().Rails->signals.size() == 1, TEXT("a click builds a signal")); }});
+		Steps.Add(Tap(EKeys::Eight));
+		ClickLand(-90, -250);
+		Steps.Add({0.1, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(World->Now().Rails->depots.size() == 1 && Tool == RvTrain && Depot, TEXT("a click builds a depot and opens it")); }});
+		ClickButton(ERvAct::Add, Model("Kestrel"));
+		ClickButton(ERvAct::Page, 1);
+		ClickButton(ERvAct::Add, Model("Coach"));
+		ClickButton(ERvAct::Add, Model("Coach"));
+		ClickButton(ERvAct::Buy, -1);
+		Steps.Add({0.1, [] {}, [=, this] { Check(World->Now().Fleet.Num() == 1 && Chosen, TEXT("buttons buy a train")); }});
+		ClickLand(65, -250);
+		ClickLand(465, -250);
+		Steps.Add({0.6, [] {}, [=, this] { const FRvTrainInfo* T = Info(Chosen); Check(T && T->Orders.size() == 2, TEXT("clicks on stations give orders")); }});
+		ClickButton(ERvAct::Run, -1);
+		Steps.Add({9, [] {}, [=, this] { const FRvTrainView* T = World->Train(Chosen); const FRvTrainInfo* I = Info(Chosen); KeyReport += TEXT("       ") + (I ? I->Name + TEXT(": ") + I->Status : FString()) + TEXT("\n"); Check(T && T->State != TrainState::InDepot && T->Travelled > 5, TEXT("the train leaves the depot")); }});
+		ClickButton(ERvAct::Watch, -1);
+		Steps.Add({0.8, [] {}, [=, this] { FVector P, F; Check(bFollow && World->TrainAt(Chosen, P, F) && FVector::Dist2D(P, WantedFocus) < 5, TEXT("the camera follows the train")); }});
+		ClickButton(ERvAct::Close, -1);
+		Steps.Add({0.1, [] {}, [=, this] { Check(Tool == RvLook, TEXT("the window closes")); bFollow = false; }});
 		Steps.Add({0.5, [this] { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT(".png"), true, false); }, [] {}});
 		Steps.Add(Tap(EKeys::F5));
-		Steps.Add({2, [] {}, [=, this] { Check(Message == TEXT("The game is saved"), TEXT("F5 saves the game")); KeyReport += TEXT("       ") + Message + TEXT("\n"); LoadReport = KeyReport; LoadEdges = CountEdges(World); LoadTrains = World->Now().Trains.size(); LoadDay = World->Now().Day; }});
+		Steps.Add({2, [] {}, [=, this] { Check(Message == TEXT("The game is saved"), TEXT("F5 saves the game")); KeyReport += TEXT("       ") + Message + TEXT("\n"); LoadReport = KeyReport; LoadEdges = CountEdges(World); LoadTrains = World->Now().Trains.size() + World->Now().Fleet.Num() * 100; LoadDay = World->Now().Day; }});
 		Steps.Add({5, [=] { Key(EKeys::F9, true); }, [=, this] { Key(EKeys::F9, false); Check(false, TEXT("F9 loads the game")); }});
 	}
 
@@ -537,6 +591,8 @@ void ARvPlayer::RunTest(float Delta)
 		Focus = WantedFocus = FVector(X, Y, 0); Distance = WantedDistance = D; Yaw = WantedYaw = InYaw; Pitch = WantedPitch = InPitch;
 		FocusHeight = World->Surface(X, Y);
 	};
+	static const bool bTrains = FParse::Param(FCommandLine::Get(), TEXT("RvTrains"));
+	if (bShots && bTrains) { ShootTrains(Delta); return; }
 	if (bShots)
 	{
 		FVector P, F;
