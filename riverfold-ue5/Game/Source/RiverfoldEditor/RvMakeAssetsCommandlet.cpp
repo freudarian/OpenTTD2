@@ -765,12 +765,16 @@ static void MakeModels()
 	}
 }
 
-/** Houses, gardens and plants, see Art/README.md. */
+/** Houses, gardens and plants, see Art/README.md. With -RvFrom=NAME only that piece and those after it. */
 static void MakePieces()
 {
+	FString First;
+	bool bHere = !FParse::Value(FCommandLine::Get(), TEXT("RvFrom="), First);
 	for (int32 i = 0; i < rv::art::piece::COUNT; i++)
 	{
 		const rv::art::Piece Piece = rv::art::PieceAt(i);
+		bHere |= First == UTF8_TO_TCHAR(Piece.name.c_str());
+		if (!bHere) continue;
 		FShape S;
 		auto F = [](rv::art::V3 V) { return FVector3f(V.x, V.y, V.z); };
 		for (const rv::art::Triangle& T : rv::art::MakePiece(i).triangles)

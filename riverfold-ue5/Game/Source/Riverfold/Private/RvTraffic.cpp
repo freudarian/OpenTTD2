@@ -113,19 +113,6 @@ void ARvWorld::UpdateMovers(float Delta)
 	}
 }
 
-/** The models of Art are fewer than those of the rules, so the nearest one is taken. */
-static art::Car CarOf(const TrainModel& M)
-{
-	if (M.engine) return art::Car::Kestrel;
-	if (M.load == NOTHING) return art::Car::Coal;
-	switch (SpecOf(M.load).look)
-	{
-		case CargoLook::People: case CargoLook::Bags: case CargoLook::Safe: return art::Car::Coach;
-		case CargoLook::Sacks: case CargoLook::Animals: case CargoLook::Crates: case CargoLook::Containers: case CargoLook::Rolls: return art::Car::Grain;
-		default: return art::Car::Coal;
-	}
-}
-
 static art::V3 GoodsColour(Cargo Kind)
 {
 	switch (Kind)
@@ -205,7 +192,9 @@ void ARvWorld::UpdateTraffic(float Delta)
 			const FRvCarView& C = T.Cars[c];
 			const TrainModel& M = Models[FMath::Min<size_t>(C.Model, Models.size() - 1)];
 			art::CarArt Car;
-			Car.car = CarOf(M);
+			Car.car = art::Car(FMath::Min<int32>(C.Model, int32(art::Car::End) - 1)); // In the same order.
+			if (Cargo(C.Cargo) != NOTHING) Car.look = art::Goods(SpecOf(Cargo(C.Cargo)).look);
+			else if (M.load != NOTHING) Car.look = art::Goods(SpecOf(M.load).look);
 			Car.company = CompanyColour;
 			Car.goods = GoodsColour(Cargo(C.Cargo));
 			Car.fill = C.Fill;
@@ -245,17 +234,17 @@ void ARvWorld::UpdateTraffic(float Delta)
 			art::PoseCar(Car, Front, Back, Travelled, Out);
 			for (const art::Placement& P : Out) Loose.Add(P);
 
-			if (Car.car != art::Car::Kestrel || Hit || FVector::Dist(Middle, ViewPoint) > 1600) continue;
+			if (!M.engine || Hit || FVector::Dist(Middle, ViewPoint) > 1600) continue;
 			const bool bWorks = T.State == TrainState::Driving && T.Speed > 0.3;
 			if (Shared->World->land.Height(Middle.X, Middle.Y) > Middle.Z + 6) continue; // In a tunnel.
 			const double Before = O ? O->Speed : T.Speed;
-			const bool bPulls = T.Speed > Before + 1e-4;
+			const bool bPulls = T.Speed > Before + 1e-4, bCoal = Car.car <= art::Car::Marigold;
 			const double Every = !bWorks ? 0.8 : FMath::Clamp(0.75 / T.Speed, 0.05, bPulls ? 0.09 : 0.16);
 			if (FMath::FloorToDouble(Seconds / Every) == FMath::FloorToDouble((Seconds - Delta) / Every)) continue;
 			const art::Frame Body = art::BodyOf(Car, Front, Back);
 			for (const art::CarMark& K : art::MarksOf(Car.car))
 			{
-				if (K.kind == art::CarMark::Kind::Smoke) Puff(ToV(Body.At(K.at)), Way * T.Speed * 0.35 + FVector(0.4, 0.2, bWorks ? 3.2 : 1.1), 0.42f, bWorks ? 0.8f : 0.4f, bWorks ? 4.5f : 3.f, bPulls ? FLinearColor(0.30f, 0.29f, 0.28f, 0.5f) : FLinearColor(0.80f, 0.80f, 0.79f, bWorks ? 0.42f : 0.22f));
+				if (K.kind == art::CarMark::Kind::Smoke) Puff(ToV(Body.At(K.at)), Way * T.Speed * 0.35 + FVector(0.4, 0.2, bWorks ? 3.2 : 1.1), bCoal ? 0.42f : 0.2f, (bWorks ? 0.8f : 0.4f) * (bCoal ? 1.f : 0.6f), (bWorks ? 4.5f : 3.f) * (bCoal ? 1.f : 0.5f), !bCoal ? FLinearColor(0.22f, 0.22f, 0.23f, bPulls ? 0.3f : 0.12f) : bPulls ? FLinearColor(0.30f, 0.29f, 0.28f, 0.5f) : FLinearColor(0.80f, 0.80f, 0.79f, bWorks ? 0.42f : 0.22f));
 				if (K.kind == art::CarMark::Kind::Steam && bPulls && T.Speed < 5) Puff(ToV(Body.At(K.at)), ToV(Body.Way(K.way)) * 1.6, 0.18f, 0.9f, 1.4f, FLinearColor(0.93f, 0.94f, 0.95f, 0.3f));
 			}
 		}
