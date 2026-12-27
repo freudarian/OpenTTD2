@@ -162,6 +162,8 @@ public:
 	bool Holds(uint32_t edge) const;       ///< A vehicle of a company is on it, so it cannot be removed. Private cars just disappear.
 	bool HoldsYard(uint32_t yard) const;   ///< Vehicles are inside, or on their way in or out.
 	std::string Danger(const StreetsPtr &next) const; ///< Why this change must wait. Empty when it can be done now.
+	/** The same for another kind of road, another direction, or rails that go. The numbers of the edges must be the same. */
+	std::string Danger(const Network &next) const;
 	/** Road works in a town: some of its streets are dug up. */
 	StreetsPtr DigUp(Vec2 centre, double radius, int64_t until, uint64_t seed) const;
 

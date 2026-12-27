@@ -464,6 +464,15 @@ static void TestBuild()
 	auto without = t.Copy(); without->yards.clear();
 	t.Do(SendToDepot{id, true}); t.Run(5000);
 	Check(!t.tr.Danger(without).empty(), "a depot with a bus inside cannot go: " + t.tr.Danger(without));
+	/* Another kind of road, or one direction. */
+	auto other = [&](uint32_t edge, RoadKind kind, int one_way) { Network now(*t.tr.Map()->net); auto x = std::make_shared<Edge>(*now.GetEdge(edge)); x->road = kind; x->one_way = int8_t(one_way); now.Replace(x); return t.tr.Danger(now); };
+	Check(other(a, RoadKind::Street, 1).empty(), "a road can get one direction when it fits: " + other(a, RoadKind::Street, 1));
+	Check(!other(a, RoadKind::Street, -1).empty(), "but not away from a depot: " + other(a, RoadKind::Street, -1));
+	Check(!other(a, RoadKind::Highway, 1).empty(), "no highway in front of it: " + other(a, RoadKind::Highway, 1));
+	t.Do(RunTrain{id, true}); t.Do(SkipTo{id, 0});
+	bool refused = false;
+	t.Run(3000, [&] { const RoadVehicle &v = t.V(id); if (!v.way.empty() && v.way.back().type == Strip::Type::Lane && v.way.size() == 1 && v.way[0].lane.edge == a + 2) refused |= !other(a + 2, RoadKind::Street, v.way[0].lane.forward ? -1 : 1).empty(); });
+	Check(refused, "nor against a bus that drives there");
 	/* A crossing in the middle of the road. */
 	auto after = std::make_shared<Network>(*t.tr.Map()->net);
 	std::vector<uint32_t> made, parts;

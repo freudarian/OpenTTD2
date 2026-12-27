@@ -733,6 +733,33 @@ std::string Traffic::Danger(const StreetsPtr &now) const
 	return "";
 }
 
+std::string Traffic::Danger(const Network &next) const
+{
+	const Lanes &l = *this->lanes;
+	/* What a road will be. */
+	auto changed = [&](uint32_t id) -> const Edge * {
+		const Edge *a = l.net->GetEdge(id), *b = next.GetEdge(id);
+		return a && b && a != b && a->kind == Kind::Road && (a->road != b->road || a->one_way != b->one_way || a->tram != b->tram) ? b : nullptr;
+	};
+	auto goes = [](const Edge &e, bool forward) { return !e.one_way || (e.one_way > 0) == forward; };
+	for (auto &[id, y] : l.streets->yards) {
+		const Edge *e = changed(y.edge);
+		if (!e) continue;
+		const RoadSpec &spec = SpecOf(e->road);
+		if (e->road == RoadKind::Highway) return y.name + " is beside this road. Nothing can drive out on to a highway.";
+		if (y.tram ? !(e->tram || e->road == RoadKind::Tramway) : !spec.cars) return y.name + " could not be reached any more.";
+		if (spec.half + spec.side > (y.p.XY() - e->path.At(y.s)).Length() + 0.5) return y.name + " stands too close beside this road for a wider one.";
+		if (!goes(*e, (y.side == 1) == (l.Kerb() == 1))) return y.name + " is on the other side of the road: nothing could drive in with this direction.";
+	}
+	for (auto &[id, v] : this->vehicles) for (const Strip &s : v.way) for (const Lane *lane : {&s.lane, &s.to}) {
+		const Edge *e = lane->edge ? changed(lane->edge) : nullptr;
+		if (!e) continue;
+		if (goes(*e, lane->forward) && (v.Model().tram ? e->tram || e->road == RoadKind::Tramway : SpecOf(e->road).cars)) continue;
+		return v.name + " is on this road and could not go on. Try again when it has passed.";
+	}
+	return "";
+}
+
 Vec3 Traffic::HeadOf(const RoadVehicle &v) const
 {
 	Vec3 p;
