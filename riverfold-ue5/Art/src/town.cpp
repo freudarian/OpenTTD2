@@ -52,6 +52,9 @@ public:
 			case Town::ModernFlats: this->Slab(w, d); break;
 			case Town::TerracedFlats: this->Terraces(w, d); break;
 			case Town::GlassTower: this->Glass(w, d); break;
+			case Town::Stadium: this->Stadium(w, d); break;
+			case Town::Square: this->Square(w, d); break;
+			case Town::Park: this->Park(w, d); break;
 			case Town::Supermarket: this->Super(w, d); break;
 			case Town::Warehouse: this->Warehouse(w, d); break;
 			default: this->Houses(); break;
@@ -584,6 +587,135 @@ private:
 		for (double k : {-1.0, 1.0}) { this->Add(piece::STREET_LAMP, this->At({front + 6.9, k * 2.6, .05})); this->Lamp({front + 6.9, k * 2.6, 3.4}, 11); this->Stand(piece::APPLE, front + 6.2, k * (w / 2 - .8), 0, .6); }
 	}
 
+	void Stadium(double w, double d)
+	{
+		constexpr double DEPTH = 12.5, BAY = 6;
+		const V3 club = this->Pick({0xD9483B, 0x2F6FA8, 0x3E8E6A, 0xE0A030, 0x7A4FA0});
+		const double lx = d / 2 - DEPTH - .6, ly = w / 2 - DEPTH - .6; // Half of the field. It lies along x.
+		/* Grass in stripes, and white lines. */
+		const int nx = std::max(2, static_cast<int>(std::lround(lx / 4))), ny = std::max(2, static_cast<int>(std::lround(ly / 4)));
+		const double tx = 2 * lx / nx, ty = 2 * ly / ny;
+		for (int i = 0; i < nx; i++) for (int k = 0; k < ny; k++) this->Add(piece::LAWN, this->At({-lx + (i + .5) * tx, -ly + (k + .5) * ty, 0}), i % 2 == 0 ? Rgb(0xFFFFFF) : Rgb(0xDDE8C8), {tx / 8, ty / 8, 1});
+		const double fx = lx - 2.6, fy = ly - 2.2;
+		auto line = [&](V3 a, V3 b) { const double length = Len(b - a); const int n = std::max(1, static_cast<int>(std::lround(length / 5))); for (int i = 0; i < n; i++) { const V3 p = Mix(a, b, (i + .5) / n); this->Add(piece::PARK_LINE, this->At(p + V3{0, 0, .035}, std::atan2(b.y - a.y, b.x - a.x)), WHITE, {length / n / 4.4, 1, 1}); } };
+		for (double k : {-1.0, 1.0}) {
+			line({-fx, k * fy, 0}, {fx, k * fy, 0});
+			line({k * fx, -fy, 0}, {k * fx, fy, 0});
+			line({k * fx, -8, 0}, {k * (fx - 8), -8, 0}); line({k * fx, 8, 0}, {k * (fx - 8), 8, 0}); line({k * (fx - 8), -8, 0}, {k * (fx - 8), 8, 0});
+			this->Add(piece::GOAL, this->At({k * fx, 0, .03}, k > 0 ? Pi : 0));
+			for (double q : {-1.0, 1.0}) this->Add(piece::LIGHT_MAST, this->At({k * (d / 2 - 6), q * (w / 2 - 6), 5.2}, std::atan2(-q * w, -k * d)));
+			for (double q : {-1.0, 1.0}) this->Lamp({k * (d / 2 - 8), q * (w / 2 - 8), 20}, 60);
+		}
+		line({0, -fy, 0}, {0, fy, 0});
+		this->Add(piece::CIRCLE, this->At({0, 0, .035}));
+		/* Stands on four sides, with a brick tower on each corner. */
+		const double down = this->art.base + .4;
+		for (int side = 0; side < 4; side++) {
+			const double away = side % 2 == 0 ? lx + .6 : ly + .6, length = 2 * (side % 2 == 0 ? ly + .6 : lx + .6);
+			const Frame f = this->At({0, 0, 0}, side * Pi / 2 + Pi).Moved({-away, 0, 0}); // x looks to the field.
+			const int n = std::max(1, static_cast<int>(std::lround(length / BAY)));
+			for (int i = 0; i < n; i++) {
+				const double k = length / n / BAY;
+				const Frame at = f.Moved({0, (i + .5) * length / n - length / 2, 0});
+				this->Add(piece::STAND, at, club, {1, k, 1});
+				for (int half = 0; half < 2; half++) this->Add(piece::CITY_FOOT, at.Moved({-DEPTH + .2, (half - .5) * length / n / 2, 0}).Turned(Pi), WHITE, {1, length / n / 2 / CITY_BAY, down / 2});
+			}
+			const Frame c = f.Moved({-DEPTH / 2, length / 2 + DEPTH / 2, 0});
+			this->Add(piece::STAND_CORNER, c, club, {1, 1, 1});
+			for (int turn = 0; turn < 4; turn++) for (int half = -1; half <= 1; half++) this->Add(piece::CITY_FOOT, c.Turned(turn * Pi / 2).Moved({6.0, half * 4.0, 0}), WHITE, {1, 1.25, down / 2});
+			this->Flag(this->Local(c, {side % 2 == 0 ? -3.0 : 3.0, 3.0, 5.2}), 1);
+		}
+		this->Add(piece::SCORE_BOARD, this->At({-lx - 9.5, 0, 9.1}), club);
+	}
+
+	/** Ground that follows the land: tiles that lean. */
+	void Tiles(int piece, double x0, double x1, double y0, double y1, double size, V3 tint, double lift)
+	{
+		const int nx = std::max(1, static_cast<int>(std::lround((x1 - x0) / size))), ny = std::max(1, static_cast<int>(std::lround((y1 - y0) / size)));
+		const double w = (x1 - x0) / nx, d = (y1 - y0) / ny;
+		for (int i = 0; i < nx; i++) for (int k = 0; k < ny; k++) this->Lean(piece, x0 + (i + .5) * w, y0 + (k + .5) * d, w, d, tint, {w / size, d / size, 1}, lift);
+	}
+	/** One piece that lies flat on the land. */
+	void Lean(int piece, double x, double y, double w, double d, V3 tint, V3 stretch, double lift)
+	{
+		const double ax = (this->Land(x + w / 2, y) - this->Land(x - w / 2, y)) / w, ay = (this->Land(x, y + d / 2) - this->Land(x, y - d / 2)) / d;
+		Frame f = this->At({x, y, (this->Land(x + w / 2, y) + this->Land(x - w / 2, y) + this->Land(x, y + d / 2) + this->Land(x, y - d / 2)) / 4 + lift});
+		const V3 z = Norm({-ax, -ay, 1}), u = Norm(V3{1, 0, 0} - z * z.x), v = Cross(z, u);
+		const Frame &a = this->art.frame;
+		f.x = a.Way(u); f.y = a.Way(v); f.z = a.Way(z);
+		this->Add(piece, f, tint, stretch);
+	}
+
+	void Square(double w, double d)
+	{
+		this->Tiles(piece::PAVING, -d / 2, d / 2, -w / 2, w / 2, 2, WHITE, .03);
+		const int what = this->r.Below(3);
+		if (what == 0) { this->Stand(piece::FOUNTAIN, 0, 0); this->out.moving.push_back({Mover::Way::Lift, {piece::SPOUT, this->At({0, 0, this->Land(0, 0) + 2.55}), 1, WHITE, WHITE}, .35, .12, 0, 0}); }
+		else if (what == 1) this->Stand(piece::STATUE, 0, 0, 0);
+		else this->Stand(piece::BANDSTAND, 0, 0, this->r.Below(8) * Pi / 4);
+		const V3 cloth[] = {Rgb(0xD9483B), Rgb(0x3E8E6A), Rgb(0x2F6FA8), Rgb(0xE0A030)};
+		for (double a : {-1.0, 1.0}) for (double b : {-1.0, 1.0}) {
+			const double x = a * (d / 2 - 3.2), y = b * (w / 2 - 3.2);
+			this->Stand(this->r.Chance(.5) ? piece::OAK : piece::BEECH, x, y, this->r.In(0, 6), .72);
+			this->Stand(piece::ROUND_BENCH, x, y);
+			this->Stand(piece::STREET_LAMP, a * (d / 2 - 6.6), b * (w / 2 - 1.2));
+			this->Lamp({a * (d / 2 - 6.6), b * (w / 2 - 1.2), 3.4}, 11);
+			this->Stand(piece::BENCH, a * 4.6, b * 2.2, a > 0 ? Pi : 0);
+			this->Stand(piece::TUB, a * 5.4, b * 4.6);
+		}
+		this->Stand(piece::KIOSK, -d / 2 + 2.6, -w * .16, 0, 1, cloth[this->r.Below(4)]);
+		this->Stand(piece::AD_COLUMN, d / 2 - 1.6, w * .22, this->r.In(0, 6));
+		for (int i = 0; i < 3; i++) this->Stand(piece::STALL, -d / 2 + 2.2, w * .02 + i * 3.4, 0, 1, cloth[i]);
+	}
+
+	void Park(double w, double d)
+	{
+		/* Two paths that cross, with something on their crossing. */
+		auto path = [&](V3 a, V3 b) { const double length = Len(b - a); const int n = std::max(1, static_cast<int>(length / 2)); for (int i = 0; i < n; i++) { const V3 p = Mix(a, b, (i + .5) / n); if (std::hypot(p.x, p.y) > 4.6) this->Lean(piece::FLAT_ROOF, p.x, p.y, std::abs(b.x - a.x) > 1 ? length / n : 2.2, std::abs(b.x - a.x) > 1 ? 2.2 : length / n, WHITE, std::abs(b.x - a.x) > 1 ? V3{length / n / 4, .55, 1} : V3{.55, length / n / 4, 1}, .035); } };
+		path({-d / 2, 0, 0}, {d / 2, 0, 0});
+		path({0, -w / 2, 0}, {0, w / 2, 0});
+		this->Stand(this->r.Chance(.5) ? piece::BANDSTAND : piece::FOUNTAIN, 0, 0);
+		/* Quarters: a pond, a playground, a rose garden and trees. */
+		const int turn = this->r.Below(4);
+		const double qx = d / 4 + .6, qy = w / 4 + .6;
+		for (int q = 0; q < 4; q++) {
+			const int k = (q + turn) % 4;
+			const double sx = k == 0 || k == 3 ? 1 : -1, sy = k < 2 ? 1 : -1, x = sx * qx, y = sy * qy;
+			switch (q) {
+				case 0:
+					this->Add(piece::POND, this->At({x, y, this->Land(x, y)}, Pi / 2), WHITE, {.78, .78, 1});
+					this->Stand(piece::WILLOW, x + sx * 4.8, y + sy * 6.2, 1, .7);
+					this->Stand(piece::BENCH, x - sx * 5.2, y, sx > 0 ? 0 : Pi);
+					break;
+				case 1:
+					this->Stand(piece::SLIDE, x + 1.5, y + 2.6, this->r.In(0, 6));
+					this->Stand(piece::SWING, x - 1.8, y - 3.4, 0, 1, Rgb(0xD9483B));
+					this->Stand(piece::SANDPIT, x + 2.6, y - 2.8);
+					this->Stand(piece::BENCH, x - 4.6, y + 2.6);
+					this->Stand(piece::BEECH, x + sx * 4.6, y + sy * 6.4, 2, .75);
+					break;
+				case 2:
+					for (int i = 0; i < 3; i++) this->Stand(piece::ROSE_ARCH, x, y + (i - 1) * 3.2, Pi / 2);
+					for (int i = 0; i < 8; i++) { const double a = i < 4 ? -1 : 1, fy = y + (i % 4 - 1.5) * 2.6; this->Stand(i % 2 == 0 ? piece::FLOWERS : piece::BUSH, x + a * 2.6, fy, this->r.In(0, 6), 1.2); }
+					this->Stand(piece::STATUE, x, y + sy * 6.6, 0, .62);
+					break;
+				default:
+					for (int i = 0; i < 5; i++) { const int tree[] = {piece::OAK, piece::BIRCH, piece::BEECH, piece::APPLE, piece::PINE}; const double tx = x + (i % 2 - .5) * 6 + this->r.Around(.8), ty = y + (i - 2) * 2.9, yaw = this->r.In(0, 6), size = this->r.In(.7, .95); this->Stand(tree[i], tx, ty, yaw, size); }
+					this->Stand(piece::TABLE, x, y + 1.2, 0, 1, Rgb(0x3E8E6A));
+					break;
+			}
+			this->Stand(piece::STREET_LAMP, sx * 5.6, sy * 1.7);
+			this->Lamp({sx * 5.6, sy * 1.7, 3.4}, 11);
+			this->Stand(piece::BENCH, sx * (d / 2 - 4.5), sy * 1.9, sy > 0 ? -Pi / 2 : Pi / 2);
+		}
+		/* A hedge around it, open where the paths come in. */
+		for (int side = 0; side < 4; side++) {
+			const double away = side % 2 == 0 ? d / 2 - .3 : w / 2 - .3, half = side % 2 == 0 ? w / 2 : d / 2, a = side * Pi / 2;
+			const int n = static_cast<int>((half - 1.8) / 1.5);
+			for (int k : {-1, 1}) for (int i = 0; i < n; i++) { const double at = k * (1.8 + (i + .5) * 1.5); this->Stand(piece::HEDGE, away * std::cos(a) - at * std::sin(a), away * std::sin(a) + at * std::cos(a), a); }
+		}
+	}
+
 	/** Boards and bricks from the kit of industries, with a hoist. */
 	void Warehouse(double w, double d)
 	{
@@ -656,7 +788,11 @@ std::vector<Placement> SampleTown(int which)
 		{{Town::GlassTower, 0, 22, 22, 13, false, false}},
 		{{Town::Supermarket, 0, 30, 22, 1, false, false}},
 		{{Town::Villa, -14, 12, 11, 2, false, false}, {Town::GardenHouse, 2, 13, 9, 2, false, false}, {Town::Workshop, 16, 10, 9, 1, false, false}},
+		{{Town::Stadium, 0, 70, 90, 1, false, false}},
+		{{Town::Square, 0, 26, 24, 1, false, false}},
+		{{Town::Park, 0, 38, 32, 1, false, false}},
 		{{Town::Museum, -22, 34, 22, 2, false, false}, {Town::Theatre, 16, 24, 30, 2, false, false}},
+		{{Town::Warehouse, -9, 16, 12, 2, false, false}, {Town::Warehouse, 9, 16, 12, 4, false, false}},
 	};
 	std::vector<Placement> out;
 	for (const Lot &l : all[std::clamp(which, 0, TOWN_SAMPLES - 1)]) {
