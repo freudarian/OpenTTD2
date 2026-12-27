@@ -765,6 +765,7 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 		if (!w.forward) std::reverse(out.begin(), out.end());
 	};
 	std::vector<uint32_t> lost;
+	std::vector<std::pair<Mover *, Vec3>> moved; ///< And where its front was.
 	auto move = [&](Mover &m) {
 		if (m.way.empty()) return;
 		std::vector<Way> list;
@@ -788,8 +789,7 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 		/* Where its front is, and every lane before and after that. */
 		std::vector<Strip> way;
 		double head = 0, at = 0, gone = 0;
-		bool placed = false;
-		double old_side = 0;
+		bool placed = false, ends = false;
 		std::optional<Lane> before;
 		auto put = [&](const Strip &s) { way.push_back(s); gone += s.Length(); };
 		for (const Strip &s : m.way) {
@@ -803,6 +803,7 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 				continue;
 			}
 			if (s.type != Strip::Type::Lane) { if (inside) { placed = true; head = gone + here; } put(s); if (s.type == Strip::Type::Out) before.reset(); continue; }
+			if (ends) break;
 			parts(s.lane, list);
 			double part = 0; // Where this one begins on the old road.
 			for (const Way &w : list) {
@@ -814,6 +815,13 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 				if (!way.empty() && way.back().type == Strip::Type::Out) lane.from = std::clamp(s.from - part, lane.from, lane.end);
 				if (before) {
 					const Turn *t = next_lanes->Find(*before, lane.lane);
+					if (!t) {
+						/* The same turn may start in another lane now, or end in another one. */
+						const Crossing *c = next_lanes->At(next_lanes->EndOf(*before));
+						if (c) for (const Turn &x : c->turns) if (static_cast<const Way &>(x.from) == static_cast<const Way &>(*before) && static_cast<const Way &>(x.to) == w && (!t || std::abs(x.from.index - before->index) < std::abs(t->from.index - before->index))) t = &x;
+						if (t) { if (!way.empty() && way.back().type == Strip::Type::Lane) way.back().lane = t->from; before = t->from; lane.lane = t->to; }
+					}
+					if (!t && placed && head >= 0) { ends = true; break; } // It has not come there yet, so it looks for another way.
 					if (t) {
 						Strip turn;
 						turn.type = Strip::Type::Turn; turn.lane = *before; turn.to = lane.lane; turn.end = t->length;
@@ -824,7 +832,7 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 				}
 				if (placed && head < 0) head = gone;
 				const bool here_now = inside && !placed && (s.from + here <= part + lane.end || &w == &list.back());
-				if (here_now) { placed = true; head = gone + std::clamp(s.from + here - part, lane.from, std::max(lane.end, s.from + here - part)) - lane.from; old_side = s.lane.edge ? old->OffsetOf(s.lane) - next_lanes->OffsetOf(lane.lane) : 0; }
+				if (here_now) { placed = true; head = gone + std::clamp(s.from + here - part, lane.from, std::max(lane.end, s.from + here - part)) - lane.from; }
 				put(lane);
 				before = lane.lane;
 				part += street.length;
@@ -842,10 +850,10 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 			}
 		}
 		if (way.empty() || !placed || head < 0 || (way.back().type == Strip::Type::Turn)) { lost.push_back(m.key); return; }
+		if (Vec3 p; this->Point(m, 0, p)) moved.push_back({&m, p});
 		m.way.assign(way.begin(), way.end());
 		m.head = head;
-		m.shift += old_side;
-		if (std::abs(m.shift) > 5) m.shift = 0;
+		if (ends) m.route.clear();
 		if (!(m.key & CAR)) { RoadVehicle &v = static_cast<RoadVehicle &>(m); if (v.aim != RoadVehicle::Aim::Yard || v.way.back().type != Strip::Type::In) { if (v.state != TrainState::AtStation) this->Forget(v); } }
 	};
 	for (auto &[id, v] : this->vehicles) move(v);
@@ -860,6 +868,16 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 	this->Reset();
 	for (auto &[id, v] : this->vehicles) this->Register(v);
 	for (auto &[id, c] : this->cars) this->Register(c);
+	/* Nobody jumps to the side: from where they are, they drive to the middle of their lane. */
+	for (auto &[m, was] : moved) {
+		size_t i = 0;
+		double at = m->head;
+		while (i + 1 < m->way.size() && at > m->way[i].Length()) at -= m->way[i++].Length();
+		const Strip &s = m->way[i];
+		if (s.type != Strip::Type::Lane) continue;
+		const Vec3 now = this->lanes->Point(s.lane, s.from + at);
+		m->shift = std::clamp((was.XY() - now.XY()).Dot(this->lanes->Direction(s.lane, s.from + at).Left()), -7.0, 7.0);
+	}
 	std::erase_if(this->pace, [&](auto &p) { return !this->lanes->Of(p.first.edge); });
 	std::erase_if(this->junctions, [&](auto &j) { return !this->lanes->At(j.first); });
 	for (auto &[id, v] : this->vehicles) if (v.way.empty() && !this->lanes->streets->yards.contains(v.depot)) for (auto &[yard, y] : this->lanes->streets->yards) if (y.company == v.company && y.tram == v.Model().tram) { v.depot = yard; break; }

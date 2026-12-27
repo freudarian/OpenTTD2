@@ -145,6 +145,7 @@ constexpr double TAKEN_COST = 600;        ///< Metres of detour for a track wher
 constexpr int SEARCH_TICKS = 60;          ///< A waiting train looks for another way each 3 seconds.
 constexpr int DEPOT_TICKS = 100;          ///< Time inside for a service.
 constexpr double DEPOT_DETOUR = 4000;     ///< Metres to a depot that a train goes to by itself.
+constexpr int STATUS_TICKS = 100;         ///< Five seconds without a way, before the window of the train says so.
 constexpr int STUCK_TICKS = 1200;         ///< A minute at a red signal, before a train may turn around by itself.
 constexpr int JAM_TICKS = 200;            ///< Trains that wait for each other are looked for each 10 seconds.
 constexpr double TRAIN_LONGEST = 450;     ///< As long as the longest platform.

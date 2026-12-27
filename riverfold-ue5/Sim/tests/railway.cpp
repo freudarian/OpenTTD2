@@ -1015,26 +1015,26 @@ static void TestBuild()
 	auto none = [](RailDraft &) {};
 	const Edge &e = *t.net->GetEdge(edge);
 	auto at = [&](double s, double left) { return e.path.At(s) + e.path.Direction(s).Left() * left; };
-	RailPlan p = plan(RailTool::Signal, at(300, -3), none);
+	RailPlan p = plan(RailTool::Signal, at(300, 3), none);
 	const auto &signals = t.rail.Plan()->signals;
 	Check(p.ok && t.rail.Plan()->signals.size() == 1 && t.rail.Plan()->signals.begin()->second.forward && p.cost == tune::SIGNAL_PRICE, "a click on the right side: for trains that go along the track");
 	(void)signals;
 	std::string forms;
 	for (int i = 0; i < 5; i++) {
-		plan(RailTool::Signal, at(300, -3), none);
+		plan(RailTool::Signal, at(300, 3), none);
 		const auto &all = t.rail.Plan()->signals;
 		forms += all.size() == 2 ? "=" : all.begin()->second.forward ? all.begin()->second.one_way ? "F" : "f" : all.begin()->second.one_way ? "B" : "b";
 	}
 	Check(forms == "bFB=f", "more clicks turn it, make it one-way, and make it for both directions: " + forms);
-	p = plan(RailTool::Signal, at(300, -3), [](RailDraft &d) { d.kind = SignalKind::Block; });
+	p = plan(RailTool::Signal, at(300, 3), [](RailDraft &d) { d.kind = SignalKind::Block; });
 	Check(p.ok && t.rail.Plan()->signals.begin()->second.kind == SignalKind::Block && p.cost < tune::SIGNAL_PRICE, "another kind without taking it away");
 	Check(plan(RailTool::Remove, at(301, 2), none).ok && t.rail.Plan()->signals.empty(), "one click takes it away");
-	p = plan(RailTool::Signal, at(50, -2), [&](RailDraft &d) { Vec2 q = at(853, -2); d.drag = true; d.bx = Mm(q.x); d.by = Mm(q.y); d.every = 200; });
+	p = plan(RailTool::Signal, at(50, 2), [&](RailDraft &d) { Vec2 q = at(853, 2); d.drag = true; d.bx = Mm(q.x); d.by = Mm(q.y); d.every = 200; });
 	Check(p.ok && p.fresh.size() == 5 && p.cost == 5 * tune::SIGNAL_PRICE, "a row at even distances", double(p.fresh.size()));
-	p = plan(RailTool::Signal, at(50, -2), [&](RailDraft &d) { Vec2 q = at(853, -2); d.drag = true; d.bx = Mm(q.x); d.by = Mm(q.y); d.every = 200; d.kind = SignalKind::Block; });
+	p = plan(RailTool::Signal, at(50, 2), [&](RailDraft &d) { Vec2 q = at(853, 2); d.drag = true; d.bx = Mm(q.x); d.by = Mm(q.y); d.every = 200; d.kind = SignalKind::Block; });
 	Check(p.ok && t.rail.Plan()->signals.size() == 5 && p.cost == 5 * tune::SIGNAL_PRICE / 5, "a drag over them changes their kind");
 	Check(plan(RailTool::Remove, at(10, 0), [&](RailDraft &d) { Vec2 q = at(860, 0); d.drag = true; d.bx = Mm(q.x); d.by = Mm(q.y); }).ok && t.rail.Plan()->signals.empty(), "and a drag removes them");
-	p = plan(RailTool::Signal, at(20, -2), [&](RailDraft &d) { d.fill = true; d.every = 100; });
+	p = plan(RailTool::Signal, at(20, 2), [&](RailDraft &d) { d.fill = true; d.every = 100; });
 	Check(p.ok && p.fresh.size() >= 8, "fill this line", double(p.fresh.size()));
 	p = plan(RailTool::Depot, e.path.At(e.Length()), none);
 	Check(p.ok && p.pads.size() == 1 && t.rail.Plan()->depots.size() == 1, "a depot at the end of the track");
@@ -1076,7 +1076,7 @@ static void TestBuild()
 	d.ax = Mm(415); d.ay = Mm(1.0);
 	RailPlan near = PlanRails(w.Here(), w.rail.Map(), w.st.Plan(), 1, d);
 	Check(!near.ok, "not on a switch: " + near.problem);
-	d.ax = Mm(560); d.ay = Mm(-1);
+	d.ax = Mm(560); d.ay = Mm(1);
 	RailPlan behind = PlanRails(w.Here(), w.rail.Map(), w.st.Plan(), 1, d, 200);
 	Check(behind.ok && behind.tight && behind.room < 160 && behind.room > 40, "too little room between a signal and the switch behind it: orange", behind.room);
 	d.ax = Mm(200); d.bx = Mm(890); d.by = Mm(-1); d.drag = true; d.every = 60;

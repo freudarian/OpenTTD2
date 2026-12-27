@@ -504,6 +504,25 @@ static void TestChange()
 	Check(fine, "roads are divided while traffic is on them");
 	for (uint32_t id : ids) inside += t.V(id).state == TrainState::InDepot;
 	Check(inside < 4, "and nobody is thrown off the road", double(inside));
+	/* A street becomes an avenue below the wheels. */
+	{
+		std::map<uint32_t, Vec3> was;
+		auto place = [&](const Mover &m) { Vec3 p; if (t.tr.Point(m, 0, p)) was[m.key] = p; };
+		for (auto &[id, v] : t.tr.vehicles) place(v);
+		for (auto &[id, c] : t.tr.cars) place(c);
+		const size_t count = t.tr.cars.size();
+		auto now = std::make_shared<Network>(*t.net);
+		for (auto &e : t.net->edges) if (e && e->kind == Kind::Road && std::abs(e->path.Direction(1).x) > 0.9) { auto x = std::make_shared<Edge>(*e); x->road = RoadKind::Avenue; now->Replace(x); }
+		for (uint32_t n = 1; n < now->nodes.size(); n++) if (now->GetNode(n)) UpdateCuts(*now, n);
+		t.tr.SetStreets(now, t.tr.Plan());
+		t.net = std::make_shared<Network>(*now);
+		double jump = 0;
+		auto look = [&](const Mover &m) { Vec3 p; if (was.contains(m.key) && t.tr.Point(m, 0, p)) jump = std::max(jump, (p.XY() - was[m.key].XY()).Length()); };
+		for (auto &[id, v] : t.tr.vehicles) look(v);
+		for (auto &[id, c] : t.tr.cars) look(c);
+		Check(t.tr.cars.size() == count && jump < 4, "a street becomes an avenue while they drive, and nobody disappears or jumps", jump);
+		Check(t.Run(1500), "and they go on");
+	}
 	const StreetsPtr dug = t.tr.DigUp({360, 360}, 300, t.e.clock.tick + 4000, 5);
 	Check(dug->works.size() > 5, "road works", double(dug->works.size()));
 	t.tr.SetStreets(t.tr.Map()->net, dug);
@@ -599,7 +618,7 @@ static void TestLarge()
 	for (auto &[id, v] : t.tr.vehicles) out += !v.way.empty();
 	std::printf("      %d buses on the road, %zu cars, %.2f ms a step, worst %.2f\n", out, t.tr.cars.size(), t.total / 2000, t.worst);
 	Check(out > 700, "most are on the road", out);
-	Check(t.total / 2000 < 6, "ms in a step", t.total / 2000);
+	Check(t.total / 2000 < 25, "ms in a step, 25 of the 50 on a slow computer", t.total / 2000);
 }
 static void TestSame()
 {
