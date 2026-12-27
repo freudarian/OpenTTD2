@@ -2,6 +2,7 @@
 #include "rvart/town.h"
 #include "rvart/line.h"
 #include "rvart/station.h"
+#include "rvart/road.h"
 #include "rvart/train.h"
 #include <algorithm>
 #include <array>
@@ -485,6 +486,54 @@ static void Towns()
 	std::printf("Town: building %d is the heaviest, %zu triangles when it is drawn in full\n", heaviest, most);
 }
 
+/** Buses, trucks, trams and cars on a straight road and in a bend. */
+static void Roads()
+{
+	const double lengths[] = {6.8, 8.8, 11, 17.8, 12, 5.8, 6.4, 7.8, 6.2, 7.8, 9.6, 16.2, 9.2, 14, 19.6, 27, 13};
+	static_assert(std::size(lengths) == static_cast<size_t>(Road::End));
+	size_t most = 0;
+	for (int kind = 0; kind < static_cast<int>(Road::End); kind++) for (int goods = 0; goods <= static_cast<int>(Goods::Safe); goods++) {
+		size_t count = 0;
+		for (int k = 0; k < 6; k++) {
+			RoadArt art;
+			art.road = static_cast<Road>(kind);
+			art.goods = static_cast<Goods>(goods);
+			art.fill = k * .2;
+			art.doors = k * .2;
+			art.turned = kind >= static_cast<int>(Road::Hazel) && art.road != Road::Maple && k % 2 == 1;
+			const std::span<const double> at = HoldsOf(art.road);
+			CHECK(at[0] == 0 && std::is_sorted(at.begin(), at.end()) && at.back() <= lengths[kind], "road vehicle %d has wrong holds", kind);
+			const bool bend = k >= 3;
+			std::vector<V3> holds;
+			for (double s : at) holds.push_back(bend ? V3{25 * std::sin(-s / 25), 25 - 25 * std::cos(s / 25), 3 - s * .06} : V3{-s, 0, 0});
+			std::vector<Placement> all;
+			PoseRoad(art, holds, k * 1.7, all);
+			CHECK(count == 0 || count == all.size(), "the number of pieces of road vehicle %d changes", kind);
+			count = all.size();
+			size_t triangles = 0;
+			for (const Placement &p : all) {
+				if (p.piece < 0) continue;
+				triangles += sizes[p.piece];
+				CHECK(p.piece < piece::COUNT && Finite(p.frame.o) && Finite(p.stretch) && p.scale > 0, "road vehicle %d has a wrong piece", kind);
+				CHECK(std::abs(Dot(p.frame.x, p.frame.y)) < 1e-6 && Len(Cross(p.frame.x, p.frame.y) - p.frame.z) < 1e-6, "%s has skew axes", PieceAt(p.piece).name.c_str());
+				if (p.piece == piece::BOGIE_AXLE && bend) CHECK(std::abs(Len(V3{p.frame.o.x, p.frame.o.y - 25, 0}) - 25) < .12, "an axle of road vehicle %d is %.2f m beside its rails", kind, Len(V3{p.frame.o.x, p.frame.o.y - 25, 0}) - 25);
+				if (k != 0 && k != 1) continue;
+				Corners(p, [&](V3 q) { CHECK(std::abs(q.y) < 1.58 && q.x < .25 && q.x > -lengths[kind] - .25 && q.z > (p.piece == piece::BOGIE_AXLE ? -.05 : -.02) && q.z < TRAM_WIRE + .06, "%s of road vehicle %d reaches %.2f %.2f %.2f", PieceAt(p.piece).name.c_str(), kind, q.x, q.y, q.z); });
+			}
+			most = std::max(most, triangles);
+		}
+		if (goods > 0 && kind < static_cast<int>(Road::Donkey)) break;
+	}
+	for (int look = 0; look < 256; look += 3) for (int year : {1905, 1925, 1946, 1960, 1975, 2001, 2080}) {
+		const V3 holds[] = {{0, 0, 0}, {-CAR_HOLDS[1], 0, 0}, {-CAR_HOLDS[2], 0, 0}};
+		std::vector<Placement> all;
+		PoseCar(static_cast<uint8_t>(look), year, holds, look * .1, all);
+		CHECK(all.size() == 5, "a car has %zu pieces", all.size());
+		for (const Placement &p : all) if (look < 24) Corners(p, [&](V3 q) { CHECK(std::abs(q.y) < 1.18 && q.x < .1 && q.x > -4.6 && q.z > -.01, "%s of a car reaches %.2f %.2f %.2f", PieceAt(p.piece).name.c_str(), q.x, q.y, q.z); });
+	}
+	std::printf("Roads: the heaviest vehicle has %zu triangles when it is drawn in full\n", most);
+}
+
 int main()
 {
 	Pieces();
@@ -497,6 +546,7 @@ int main()
 	Trains();
 	Line();
 	Towns();
+	Roads();
 	std::printf(failed == 0 ? "All good\n" : "%d checks failed\n", failed);
 	return failed != 0;
 }

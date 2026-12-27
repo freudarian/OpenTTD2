@@ -154,7 +154,10 @@ void Hull::Pane(Shape &s, const std::function<double(double, double)> &t, const 
 	/* The middle of an end is a border between left and right. */
 	if (u0 < -1e-6 && u1 > 1e-6) { bool there = false; for (double u : us) there = there || std::abs(u) < 1e-9; if (!there) { us.push_back(0); std::sort(us.begin(), us.end()); } }
 	auto cut = [&](double u) { const double d = std::min(u - u0, u1 - u); return corner < .004 || d >= corner ? 0 : corner - std::sqrt(std::max(0.0, corner * corner - (corner - d) * (corner - d))); };
-	const int rows = std::max(1, static_cast<int>(std::ceil((z1 - z0) / .14)));
+	int bends = 0;
+	for (const Level &l : this->levels) bends += l.z > z0 && l.z < z1;
+	/* Where the body is curved, small steps keep it above the skin. */
+	const int rows = std::max(1, static_cast<int>(std::ceil((z1 - z0) / (bends > 1 ? .03 : .14))));
 	auto at = [&](double u, double v, double k, double out, V3 *n) { const double c = cut(u), z = z0 + c + (z1 - z0 - 2 * c) * v, where = t(u, z); *n = this->Out(where, z, k); return this->P(where, z, k) + *n * out; };
 
 	for (size_t i = 0; i + 1 < us.size(); i++) {
