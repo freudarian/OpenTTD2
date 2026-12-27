@@ -56,6 +56,6 @@ RoadFrames FramesOf(const RoadArt &art, std::span<const V3> holds);
 
 /** Vehicles beside each other: `which` counts from 0. `body` gets the road. */
 std::vector<Placement> SampleRoad(int which, Shape &body);
-constexpr int ROAD_SAMPLES = 1;
+constexpr int ROAD_SAMPLES = 4;
 
 } // namespace rv::art

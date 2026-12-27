@@ -347,6 +347,9 @@ Piece PieceAt(int i)
 		"Planter", "Parasol", "Sun_Panels", "Market_Sign", "Trolleys", "Park_Line",
 		"Stand", "Stand_Corner", "Light_Mast", "Goal", "Lawn", "Circle", "Score_Board", "Fountain", "Statue", "Bandstand", "Kiosk", "Ad_Column", "Round_Bench", "Slide", "Sandpit", "Rose_Arch", "Spout",
 		"Wheel_Spokes", "Wheel_Disc", "Wheel_Truck", "Bus_Door", "Cricket", "Ladybird", "Dragonfly", "Swallowtail", "Swallowtail_Back", "Bus_Joint", "Firefly",
+		"Magpie", "Wagtail", "Swift", "Donkey", "Ox", "Bison", "Mammoth", "Trailer",
+		"Bed_Floor", "Bed_Tip", "Bed_Tip_End", "Bed_Stake", "Bed_Stake_End", "Bed_Low", "Bed_Low_End", "Bed_Head", "Bed_Pen", "Bed_Pen_End", "Bed_Tank", "Bed_Tank_End", "Bed_Box", "Bed_Box_End", "Bed_Safe", "Bed_Safe_End",
+		"Heap_Load", "Log_Load", "Stack_Load", "Sack_Load", "Crate_Load", "Roll_Load",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
@@ -386,7 +389,7 @@ int DetailOf(int i)
 	if (i < piece::WINDOW) return 0;
 	if (i == piece::DORMER || (i >= piece::CHIMNEY && i < piece::VANE) || (i >= piece::OAK && i < piece::HAZEL)) return 1;
 	if ((i >= piece::CANOPY && i <= piece::CANOPY_SLIM_POSTS) || i == piece::STAIRS || i == piece::FOOTBRIDGE || (i >= piece::BEECH && i < piece::BRICK_BLANK)) return 1;
-	if (i >= piece::WHEEL_SPOKES) return i <= piece::BUS_DOOR ? 2 : 1;
+	if (i >= piece::WHEEL_SPOKES) return i <= piece::BUS_DOOR || (i >= piece::BED_FLOOR && i <= piece::ROLL_LOAD) ? 2 : 1;
 	if (i >= piece::STAND) return i <= piece::STAND_CORNER || i == piece::LAWN ? 0 : i == piece::LIGHT_MAST || i == piece::BANDSTAND || i == piece::KIOSK || i == piece::FOUNTAIN || i == piece::STATUE || i == piece::SCORE_BOARD ? 1 : 2;
 	if (i >= piece::PLANTER) return i == piece::MARKET_SIGN || i == piece::PLANTER || i == piece::SUN_PANELS ? 2 : 3;
 	if (i >= piece::MODERN_BASE) return i >= piece::LIFT_RAIL ? 1 : 0;

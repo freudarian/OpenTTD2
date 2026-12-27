@@ -6,11 +6,8 @@ namespace rv::art {
 namespace {
 
 using namespace colour;
+using namespace vehicle;
 
-const Paint Livery = Made(Surface::Metal, 0xFFFFFF, .34, true), Ivory = Made(Surface::Metal, 0xF7EDD6, .36), Black = Made(Surface::Metal, 0x26272B, .5), Rubber = Made(Surface::Plain, 0x232122, .9), Chrome = Made(Surface::Metal, 0xDDE0E0, .16), Night = Made(Surface::Plain, 0x241E1A, .95), Red = Made(Surface::Lamp, 0xE8402E, .3), Amber = Made(Surface::Lamp, 0xF6A02C, .3), Seat = Made(Surface::Cloth, 0x9A5B3A, .85), Floor = Made(Surface::Wood, 0xA8784C, .8), Silver = Made(Surface::Metal, 0xB9BEC2, .35);
-
-/** Round thing with its axis along y. */
-Frame AlongY(const Frame &g) { Frame f = g; f.x = g.z; f.y = g.x; f.z = g.y; return f; }
 
 /* ---------------------------------------------------------------- Wheels: 1 m high, and .24 m wide */
 
@@ -63,71 +60,6 @@ void DoorLeaf(Shape &s)
 	for (double z : {.06, .72, 1.94}) s.Box({-.39, -.019, z - .06}, {.39, .019, z + .06}, Livery, .006);
 	s.Box({-.40, -.010, .10}, {.40, .010, 1.90}, Glass, .003);
 	for (double k : {-1.0, 1.0}) { s.Bar({-.40, k * .045, .95}, {-.40, k * .045, 1.45}, .014, .014, 8, Chrome); for (double z : {.97, 1.43}) s.Bar({-.40, k * .015, z}, {-.40, k * .05, z}, .012, .012, 6, Chrome); }
-}
-
-/* ---------------------------------------------------------------- Parts of buses */
-
-/** Dark opening behind a door, with a step. `k` as in Hull. */
-void Doorway(Shape &s, const Hull &h, double k, double x, double wide, double low, double high)
-{
-	h.Side(s, k, x - wide / 2 - .05, x + wide / 2 + .05, low - .04, high + .06, .03, .024, Black);
-	h.Side(s, k, x - wide / 2, x + wide / 2, low, high, .0, .028, Night);
-	const double y = h.At(low).half;
-	s.Box({x - wide / 2 + .02, std::min(k * (y - .1), k * (y + .035)), low - .05}, {x + wide / 2 - .02, std::max(k * (y - .1), k * (y + .035)), low + .02}, Silver, .006);
-	for (int i = 1; i < 3; i++) h.Side(s, k, x - wide / 2 + .04, x + wide / 2 - .04, low + i * .17, low + i * .17 + .025, 0, .034, Silver);
-	h.Side(s, k, x - .012, x + .012, low + .6, high - .3, 0, .034, Brass);
-}
-
-/** Board above the windscreen that says where the bus goes. Its letters are only shapes, so that it fits every language. */
-void Board(Shape &s, const Hull &h, bool back, double half, double z0, double z1, const Paint &letters, const Paint &frame)
-{
-	h.End(s, back, -half - .03, half + .03, z0 - .03, z1 + .03, .03, .024, frame);
-	h.End(s, back, -half, half, z0, z1, .01, .030, Night);
-	const double high = z1 - z0, a = z0 + high * .24, b = z1 - high * .24;
-	double u = half * .86;
-	const double w[] = {.11, .07, .09, .0, .08, .10, .05, .09, .07, .10};
-	int i = 0;
-	while (u > -half * .8 && i < 10) { const double wide = w[i] * high / .16; if (wide > 0) h.End(s, back, u - wide, u, a, i % 3 == 1 ? b - high * .12 : b, .0, .036, letters); u -= wide + .028 * high / .16 + (wide > 0 ? 0 : .06); i++; }
-}
-
-void Wiper(Shape &s, const Hull &h, double u, double z, double lean)
-{
-	const double z1 = z + .42, u1 = u + lean;
-	const V3 a = h.P(h.OnEnd(u, z, false), z, u >= 0 ? 1 : -1) + V3{.045, 0, 0}, b = h.P(h.OnEnd(u1, z1, false), z1, u1 >= 0 ? 1 : -1) + V3{.045, 0, 0};
-	s.Bar(a, b, .010, .008, 6, Black); s.Bar(Mix(a, b, .35) - V3{.015, 0, 0}, b + (b - a) * .25 - V3{.015, 0, 0}, .012, .010, 6, Rubber);
-	s.Bar(a - V3{.05, 0, 0}, a + V3{.01, 0, 0}, .02, .02, 8, Black);
-}
-
-void Mirror(Shape &s, V3 at, double k, double size)
-{
-	/* `at` is on the body, and the arm goes forward and out. */
-	const V3 arm[] = {at, at + V3{.10, k * .12, .08}, at + V3{.22, k * .20, .04}, at + V3{.25, k * .22, -.10}};
-	s.Tube(arm, .016, .014, 8, Black);
-	s.Box(at + V3{.20, std::min(k * .13, k * .33), -.10 - size}, at + V3{.27, std::max(k * .13, k * .33), -.08}, Black, .03);
-	s.Box(at + V3{.192, std::min(k * .15, k * .31), -.08 - size}, at + V3{.202, std::max(k * .15, k * .31), -.10}, Chrome, .002);
-}
-
-/** Person that sits, with the seat at the origin, looking along x. */
-void Person(Shape &s, V3 at, const Paint &coat, const Paint &hat, bool cap)
-{
-	const Placed placed(s, s.at.Moved(at));
-	const Paint skin = Made(Surface::Plain, 0xE8B48C, .7), trousers = Made(Surface::Cloth, 0x4B4A55, .9);
-	for (double k : {-1.0, 1.0}) { s.Bar({.0, k * .09, .07}, {.36, k * .10, .10}, .085, .065, 10, trousers); s.Bar({.36, k * .10, .09}, {.40, k * .10, -.28}, .06, .05, 10, trousers); s.Blob({.44, k * .10, -.31}, {.11, .05, .045}, 10, Black); }
-	s.Lathe({0, 0, .02}, {{.13, 0}, {.17, .10}, {.17, .30}, {.18, .42}, {.10, .53}, {.05, .55}}, 16, coat);
-	for (double k : {-1.0, 1.0}) { const V3 arm[] = {{0, k * .17, .46}, {.06, k * .22, .30}, {.22, k * .19, .24}, {.36, k * .13, .30}}; s.Tube(arm, .05, .04, 10, coat); s.Blob({.38, k * .12, .31}, {.045, .04, .045}, 8, skin); }
-	s.Bar({0, 0, .54}, {.01, 0, .62}, .05, .05, 10, skin);
-	s.Blob({.02, 0, .71}, {.105, .10, .125}, 16, skin);
-	s.Blob({.125, 0, .70}, {.03, .02, .02}, 8, skin);
-	if (cap) { s.Lathe({.01, 0, .76}, {{.11, 0}, {.115, .03}, {.14, .07}, {.12, .10}, {0, .11}}, 16, hat); s.Box({.08, -.07, .755}, {.19, .07, .775}, Black, .006); }
-	else s.Lathe({.01, 0, .77}, {{.17, 0}, {.17, .015}, {.105, .02}, {.10, .11}, {0, .12}}, 18, hat);
-}
-
-/** Bench along y, for two or more. It looks along x when `way` is 1. */
-void Bench(Shape &s, V3 at, double half, double way)
-{
-	s.Box(at + V3{-.21, -half, .36}, at + V3{.21, half, .43}, Floor, .015);
-	for (int i = 0; i < 3; i++) s.Box(at + V3{-way * .22 - .015, -half, .54 + i * .13}, at + V3{-way * .22 + .015, half, .63 + i * .13}, Floor, .008);
-	for (double k : {-1.0, 1.0}) { s.Box(at + V3{-way * .22 - .03, k * (half - .06) - .02, 0}, at + V3{-way * .22 + .02, k * (half - .06) + .02, .90}, Black, .006); s.Box(at + V3{way * .15 - .02, k * (half - .06) - .02, 0}, at + V3{way * .15 + .02, k * (half - .06) + .02, .37}, Black, .006); }
 }
 
 /* ---------------------------------------------------------------- The buses */
