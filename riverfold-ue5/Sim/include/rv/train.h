@@ -92,15 +92,15 @@ struct RealTrain : Unit {
 
 /* ---------------------------------------------------------------- Commands */
 
-struct BuyTrain { uint32_t depot = 0; std::vector<uint16_t> models; uint32_t train = 0; }; ///< A new one, or at the end of a train that stands in this depot.
-struct SellCars { uint32_t train = 0; int32_t from = 0, count = 0; };  ///< Count 0: the whole train.
-struct MoveCars { uint32_t train = 0; int32_t from = 0, count = 0; uint32_t to = 0; int32_t place = 0; bool turn = false; }; ///< Between trains in one depot. To 0: a new train.
-struct CopyTrain { uint32_t train = 0; uint32_t depot = 0; bool share = false; };
-struct TurnTrain { uint32_t train = 0; };
-struct PassRed { uint32_t train = 0; };
-struct Refit { uint32_t train = 0; Cargo kind = Cargo::Coal; int32_t car = -1; }; ///< -1: all that can.
-struct SolveJam { uint32_t train = 0; };                                ///< The way out that a Jam offers.
-struct ChooseTurning { bool on = false; };                             ///< Trains may turn around by themselves after a long wait. In multiplayer only the host.
+struct BuyTrain { uint32_t depot = 0; std::vector<uint16_t> models; uint32_t train = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.depot, s.models, s.train); } }; ///< A new one, or at the end of a train that stands in this depot.
+struct SellCars { uint32_t train = 0; int32_t from = 0, count = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.from, s.count); } };  ///< Count 0: the whole train.
+struct MoveCars { uint32_t train = 0; int32_t from = 0, count = 0; uint32_t to = 0; int32_t place = 0; bool turn = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.from, s.count, s.to, s.place, s.turn); } }; ///< Between trains in one depot. To 0: a new train.
+struct CopyTrain { uint32_t train = 0; uint32_t depot = 0; bool share = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.depot, s.share); } };
+struct TurnTrain { uint32_t train = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.train); } };
+struct PassRed { uint32_t train = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.train); } };
+struct Refit { uint32_t train = 0; Cargo kind = Cargo::Coal; int32_t car = -1; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.kind, s.car); } }; ///< -1: all that can.
+struct SolveJam { uint32_t train = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.train); } };                                ///< The way out that a Jam offers.
+struct ChooseTurning { bool on = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.on); } };                             ///< Trains may turn around by themselves after a long wait. In multiplayer only the host.
 using TrainCommand = std::variant<BuyTrain, SellCars, MoveCars, CopyTrain, RunTrain, TurnTrain, PassRed, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, Refit, FillTimes, Spacing, NameMark, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders, ChooseTurning, SolveJam>;
 
 /** An accident, for the picture and the news. It is in the list until the track is free again. */

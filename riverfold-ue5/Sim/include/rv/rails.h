@@ -125,6 +125,7 @@ struct RailDraft {
 	bool one_way = false, both = false;    ///< Of a new signal. Both: one for each direction.
 	int32_t every = 250;                   ///< Metres between signals in a row.
 	bool operator==(const RailDraft &) const = default;
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.tool, s.ax, s.ay, s.bx, s.by, s.drag, s.fill, s.kind, s.look, s.one_way, s.both, s.every); }
 };
 struct RailPlan {
 	bool ok = false;

@@ -79,7 +79,7 @@ Limits on Joris's computer at 3440 x 1440: 95% of frames within 18 ms, 99% withi
 ## Property, prices and undo
 
 - `Edge::owner` is a company, or 0 for a town or nobody. New lines belong to `Surroundings::company`, so ask `World::Around(company)` with the company that draws. Others cannot remove a line, join a track or cross it at the same height. When a company is bought its lines go along. When it closes, its tracks disappear and its roads are for everybody.
-- A brush costs `EARTH_PRICE` for each cubic metre, three times as much in water. `Result::cost` gives the price of each command, so add them up for the running price of a stroke. Without money the command is refused, and the land stays.
+- A brush costs `EARTH_PRICE` (0.50) for each cubic metre near the land as the map was made, twice as much 15 m above or below that, five times at 30 m, and three times as much in water. With the starting loan of 9 million: a round hill of 20 m costs 12,000, one of 35 m 120,000, and a mountain of 110 m 2 million. Tracks, roads and stations pay the same for their earth. `Result::cost` gives the price of each command, so add them up for the running price of a stroke. Without money the command is refused, and the land stays.
 - `Undo` works for `World::UNDO_STEPS`, a minute of play. Pausing does not count.
 - The test region has no companies: digging is free there, and undo has no end.
 

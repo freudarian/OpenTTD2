@@ -106,17 +106,17 @@ const char *OpinionWord(int32_t opinion); ///< "terrible" to "excellent"
 
 /* ---------------------------------------------------------------- Commands */
 
-struct FoundTown { int32_t x = 0, y = 0; int32_t people = 200; Pattern pattern = Pattern::Loose; std::string name; }; ///< Without a name it gets one.
-struct AskTown { uint32_t town = 0; Favour favour = Favour::SmallAdverts; };
-struct DrawDistrict { District district; bool remove = false; }; ///< Id 0: a new one.
-struct Protect { uint32_t building = 0; int32_t x = 0, y = 0; bool on = true; };
-struct FreezeTown { uint32_t town = 0; bool on = true; };
+struct FoundTown { int32_t x = 0, y = 0; int32_t people = 200; Pattern pattern = Pattern::Loose; std::string name; template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y, s.people, s.pattern, s.name); } }; ///< Without a name it gets one.
+struct AskTown { uint32_t town = 0; Favour favour = Favour::SmallAdverts; template <class S, class A> static void Fields(S &s, A &a) { a(s.town, s.favour); } };
+struct DrawDistrict { District district; bool remove = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.district, s.remove); } }; ///< Id 0: a new one.
+struct Protect { uint32_t building = 0; int32_t x = 0, y = 0; bool on = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.building, s.x, s.y, s.on); } };
+struct FreezeTown { uint32_t town = 0; bool on = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.town, s.on); } };
 /* Only in Creative. */
-struct PutBuilding { BuildingKind kind = BuildingKind::Cottage; int32_t x = 0, y = 0; }; ///< Beside the nearest street. Takes the place of what stands there.
-struct RenameTown { uint32_t town = 0; std::string name; };
-struct GrowTown { uint32_t town = 0; int32_t buildings = 10; };
-struct RemoveTown { uint32_t town = 0; };
-struct ChangeTownRules { TownRules rules; }; ///< In multiplayer the world must check that the host does it.
+struct PutBuilding { BuildingKind kind = BuildingKind::Cottage; int32_t x = 0, y = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.x, s.y); } }; ///< Beside the nearest street. Takes the place of what stands there.
+struct RenameTown { uint32_t town = 0; std::string name; template <class S, class A> static void Fields(S &s, A &a) { a(s.town, s.name); } };
+struct GrowTown { uint32_t town = 0; int32_t buildings = 10; template <class S, class A> static void Fields(S &s, A &a) { a(s.town, s.buildings); } };
+struct RemoveTown { uint32_t town = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.town); } };
+struct ChangeTownRules { TownRules rules; template <class S, class A> static void Fields(S &s, A &a) { a(s.rules); } }; ///< Only for the host.
 using TownCommand = std::variant<FoundTown, AskTown, DrawDistrict, Protect, FreezeTown, PutBuilding, RenameTown, GrowTown, RemoveTown, ChangeTownRules>;
 
 /* ---------------------------------------------------------------- Making plans */

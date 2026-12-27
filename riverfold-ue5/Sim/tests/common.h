@@ -43,7 +43,7 @@ static double Folded(const Surface &m, Vec3 &where)
 }
 
 /** Everything that must hold for a network at any time. */
-static bool Healthy(const World &w, std::string &why)
+[[maybe_unused]] static bool Healthy(const World &w, std::string &why)
 {
 	NetworkPtr net = w.Net();
 	char text[200];

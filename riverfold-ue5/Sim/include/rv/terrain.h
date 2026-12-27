@@ -88,7 +88,7 @@ public:
 	/** Works out again where brushes may work, after something is gone. Give everything that is near. */
 	void Release(const std::vector<int> &tiles, const std::vector<Corridor> &corridors, std::vector<LandChange> &log);
 	bool Restore(const std::vector<LandChange> &changes, std::vector<int> &tiles); ///< Undoes changes, unless the land changed again after them.
-	uint64_t Digest() const;
+	uint64_t Digest(size_t first = 0, size_t step = 1) const; ///< Of all land that was changed, or only of each so many tiles.
 	bool Prepare(int tile); ///< Works out the heights of a tile that nobody changed yet. Then changing it takes less time. False: that was done before.
 	std::vector<std::pair<int, TilePtr>> Edited() const;           ///< All land that differs from the map.
 	TilePtr At(int tile) const { return this->tiles[size_t(tile)].load(std::memory_order_acquire); } ///< Null when nobody changed it.
