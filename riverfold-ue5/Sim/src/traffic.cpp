@@ -480,7 +480,7 @@ double Traffic::Allowed(Mover &m, double stop_at, double &rest) const
 		if (last && stop_at >= 0) line(away(stop_at));
 	}
 	if (m.passed_by) allowed = std::min(allowed, m.pass_speed);
-	if (passed) for (const Borrowed &b : m.borrowed) {
+	if (m.passes) for (const Borrowed &b : m.borrowed) {
 		const double length = this->lanes->Of(b.lane.edge)->length;
 		line(length - b.from - 3 - this->PlaceIn(m, m.way.back().queue));
 	}
@@ -731,6 +731,7 @@ void Traffic::StepCars(Scene &scene)
 			}
 		}
 		this->Drive(c, -1, false, tick);
+		if (c.passes == NOBODY && c.speed < 0.05) { gone.push_back(id); continue; } // It stands on the wrong side, and nobody lets it in.
 		c.left -= c.head > was ? int32_t((c.head - was) * 1000) : 0;
 	}
 	for (uint32_t id : gone) { this->Unregister(this->cars.at(id)); this->cars.erase(id); }

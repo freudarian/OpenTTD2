@@ -150,6 +150,7 @@ Result World::RemovePlatform(uint8_t player, uint32_t part, Vec2 at)
 	StationPlan plan = PlanRemoval(old, this->payer, at, this->economy->Cost(1000000));
 	if (!plan.ok) { r.message = plan.problem; return r; }
 	for (auto &[id, b] : old->berths) if (!plan.layout->berths.contains(id) && this->stations->Busy(id)) { r.message = "A vehicle stands here. Try again when it has left."; return r; }
+	if (r.message = this->traffic->Danger(*plan.layout); !r.message.empty()) return r;
 	if (r.message = this->CannotPay(plan.cost); !r.message.empty()) return r;
 	Past p;
 	p.layout_before = old;

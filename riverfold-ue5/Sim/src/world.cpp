@@ -594,6 +594,7 @@ Result World::TakeBack(uint8_t player)
 		platforms = LayoutWithout(platforms, *p.layout_before, *p.layout_after);
 		if (!platforms) { r.message = "The station has changed after this, so it cannot be undone any more."; return r; }
 		for (auto &[id, b] : this->stations->Plan()->berths) if (!platforms->berths.contains(id) && this->stations->Busy(id)) { r.message = "A vehicle stands at this station. Try again when it has left."; return r; }
+		if (r.message = this->traffic->Danger(*platforms); !r.message.empty()) return r;
 		for (auto &[id, b] : platforms->berths) if (!this->stations->Plan()->berths.contains(id) && !this->economy->companies.contains(platforms->owners.at(b.station))) { r.message = "This company no longer exists."; return r; }
 	}
 	if (back && platforms && !this->Holds(*platforms, back == p.net_before && !p.net_before ? *this->net : *back)) { r.message = "There is a platform or a stop here. Remove that first."; return r; }

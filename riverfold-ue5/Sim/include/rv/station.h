@@ -26,7 +26,7 @@ struct Berth {
 	uint8_t bay = 0;                       ///< Its place in that yard, from where vehicles drive in.
 	double Length() const { return this->to - this->from; }
 	double Distance(Vec2 p) const;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.kind, s.edge, s.from, s.to, s.side); a.Pairs(s.line); a(s.yard, s.bay); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.kind, s.edge, s.from, s.to, s.side); a.Pairs(s.line); a.Since(2, s.yard); a.Since(2, s.bay); }
 };
 
 /** The platform itself, between two tracks or beside one. */
@@ -44,7 +44,7 @@ struct Slab {
 	/** The building: middle of its floor, and the direction of its front. Only when hall is not -1. */
 	Vec3 HallAt() const;
 	Vec2 HallFront() const;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.left, s.right, s.width, s.z, s.hall, s.stairs); a.Pairs(s.line); a(s.bays); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.left, s.right, s.width, s.z, s.hall, s.stairs); a.Pairs(s.line); a.Since(2, s.bays); }
 };
 
 struct Layout {
