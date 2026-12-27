@@ -31,7 +31,9 @@ struct LandChange { int tile; TilePtr before, after; }; ///< Without a tile the 
 LandRect TileRect(int tile);
 struct Triangle { Vec3 a, b, c; };
 
-enum class Brush : uint8_t { Raise, Lower, Smooth, Flatten };
+enum class Brush : uint8_t { Raise, Lower, Smooth, Flatten, Slope, COUNT };
+/** For Brush::Slope: the land goes evenly from the height of a to that of b, and stays level beyond them. */
+struct Ramp { Vec3 a, b; };
 
 /** What grows or lies on the land, each from 0 to 1. */
 struct Cover { float forest, farm, sand, town, rock, marsh, snow, desert, jungle; };
@@ -75,7 +77,7 @@ public:
 	 * @param level Height for Brush::Flatten.
 	 * @param log Gets each tile that changed.
 	 */
-	void Apply(Brush brush, double x, double y, double radius, double strength, double seconds, double level, const Parallel &parallel, std::vector<LandChange> &log);
+	void Apply(Brush brush, double x, double y, double radius, double strength, double seconds, double level, const Parallel &parallel, std::vector<LandChange> &log, const Ramp &ramp = {});
 
 	/** Fits the land to roads and tracks. Ground below other roads and tracks stays as it is. */
 	void Shape(const std::vector<Corridor> &corridors, const Parallel &parallel, std::vector<LandChange> &log);
@@ -86,7 +88,7 @@ public:
 	/** Works out again where brushes may work, after something is gone. Give everything that is near. */
 	void Release(const std::vector<int> &tiles, const std::vector<Corridor> &corridors, std::vector<LandChange> &log);
 	bool Restore(const std::vector<LandChange> &changes, std::vector<int> &tiles); ///< Undoes changes, unless the land changed again after them.
-	uint64_t Digest() const;
+	uint64_t Digest(size_t first = 0, size_t step = 1) const; ///< Of all land that was changed, or only of each so many tiles.
 	bool Prepare(int tile); ///< Works out the heights of a tile that nobody changed yet. Then changing it takes less time. False: that was done before.
 	std::vector<std::pair<int, TilePtr>> Edited() const;           ///< All land that differs from the map.
 	TilePtr At(int tile) const { return this->tiles[size_t(tile)].load(std::memory_order_acquire); } ///< Null when nobody changed it.

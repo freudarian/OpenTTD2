@@ -34,7 +34,7 @@ std::unique_ptr<World> world = Unpack(bytes, parallel, problem, progress);
 - Compare `card.add_ons` with what is active before loading. There are no add-ons yet.
 - The test region, `World(seed)`, cannot be saved: `Freeze` gives null.
 
-In multiplayer the host first gives the command `Settle`. It ends undo for everybody. Then the newcomer gets `Pack(*Freeze())`. Without `Settle` an undo would work on one computer, and not on the other.
+In multiplayer the host first gives the command `Settle`. It ends undo for everybody. Then the newcomer gets `Pack(*Freeze())`. Without `Settle` an undo would work on one computer, and not on the other. `rv/multiplayer.h` does all this: see multiplayer.md.
 
 ## For who changes the rules
 
@@ -55,3 +55,5 @@ A new part of the world, such as vehicles, needs one line in `Freeze`, `Pack` an
 ## The file
 
 8 letters `RIVERFLD`, the version (4 bytes), and then sections: 4 letters, size (8 bytes), seal (8 bytes), bytes. The first is the card. Whole numbers are short: 7 bits in each byte, the lowest first. The bytes can be made about half as large with a general way of packing, which Unreal has; put that around the whole file, but leave the card readable.
+
+Give `WriteSave` the map of the game (`World::Map()`) and the threads as well. Then it first loads the new bytes again, and when that fails it keeps the file that is there and says so.

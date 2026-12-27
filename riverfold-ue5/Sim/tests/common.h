@@ -43,7 +43,7 @@ static double Folded(const Surface &m, Vec3 &where)
 }
 
 /** Everything that must hold for a network at any time. */
-static bool Healthy(const World &w, std::string &why)
+[[maybe_unused]] static bool Healthy(const World &w, std::string &why)
 {
 	NetworkPtr net = w.Net();
 	char text[200];
@@ -64,7 +64,8 @@ static bool Healthy(const World &w, std::string &why)
 		}
 		for (size_t i = 0; i < e->line.size(); i++) if (e->bridge[i] == uint8_t(Bed::Tunnel)) {
 			double above = w.land.Height(e->line[i].x, e->line[i].y) - e->z[i];
-			if (above < 5) return bad("a tunnel without ground above it", e->At(i * e->Spacing()), above);
+			const bool mouth = (i > 0 && e->bridge[i - 1] != e->bridge[i]) || (i + 1 < e->bridge.size() && e->bridge[i + 1] != e->bridge[i]); // The hill begins beside it.
+			if (above < (mouth ? 3 : 5)) return bad("a tunnel without ground above it", e->At(i * e->Spacing()), above);
 		}
 		for (size_t i = 0; i < e->line.size(); i++) if (!e->bridge[i]) {
 			/* On a crossing the surface is checked below. */

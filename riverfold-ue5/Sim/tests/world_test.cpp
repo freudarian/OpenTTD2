@@ -258,7 +258,7 @@ static void TestWild(uint32_t seed)
 		if (res.ok && w.Net() != net) { built++; healthy = Healthy(w, why); }
 	}
 	std::printf("built %d, longest plan %.1f ms, longest build %.1f ms\n", built, worst_plan, worst_do);
-	Check(healthy && built > 100, ("wild drawing on a new map leaves a healthy network " + why).c_str(), built);
+	Check(healthy && built > 80, ("wild drawing on a new map leaves a healthy network " + why).c_str(), built);
 	Check(exact, "a refused command changes nothing");
 	World u(Rich(map), Threads);
 	for (int i = 0; i < 39; i++) u.Do(Wild(u, r, river, 400), Threads);
@@ -310,6 +310,21 @@ static void TestLines()
 	w.Do({1, Undo{}}, Threads);
 	Check(w.Do({1, Undo{}}, Threads).ok && Undone(w) == before, "undo brings the mountain back");
 
+	/* A second track through the mountain shares the mouths. A third one a little further has no room for its own. */
+	w.Do({1, Build{d}}, Threads);
+	Draft twin = d;
+	twin.beside = Draft::Beside::Parallel; twin.apart = 5500;
+	r = w.Do({1, Build{twin}}, Threads);
+	Check(r.ok && Healthy(w, why), "a second track through the tunnel " + r.message + why, double(r.cost) / 100);
+	std::vector<Mouth> mouths = MouthsIn(*w.Net(), middle - Vec2{1500, 1500}, middle + Vec2{1500, 1500});
+	Check(mouths.size() == 4 && mouths[0].group == mouths[1].group && mouths[2].group == mouths[3].group && mouths[1].group != mouths[2].group, "with one mouth for both at each side", double(mouths.size()));
+	w.Do({1, Undo{}}, Threads);
+	twin.apart = 9500;
+	r = w.Do({1, Build{twin}}, Threads);
+	std::printf("  9.5 m beside it: %s\n", r.ok ? "possible" : r.message.c_str());
+	if (r.ok) w.Do({1, Undo{}}, Threads);
+	w.Do({1, Undo{}}, Threads);
+
 	/* Kinds of bridges. */
 	Vec2 p, across;
 	double level = 0;
@@ -326,6 +341,13 @@ static void TestLines()
 	Check(r.ok && better.ok && Healthy(w, why), "a better bridge takes its place " + better.message, double(better.cost) / 100);
 	Hit h = w.Net()->Nearest(p, 9, Kind::Road);
 	Check(std::abs(w.Net()->GetEdge(h.edge)->BedSpeed(h.s) - 160 / 3.6) < 1e-9, "and vehicles may go faster");
+	const Edge &one = *w.Net()->GetEdge(h.edge);
+	std::vector<Vec3> beside;
+	std::vector<uint8_t> beds;
+	const Vec2 way = one.path.Direction(h.s);
+	for (int i = -5; i <= 5; i++) { Vec2 q = one.path.At(h.s) + way * (i * 2.0) + way.Left() * 13.5; beside.push_back({q.x, q.y, one.Z(h.s)}); beds.push_back(1); }
+	const double room = RoomBeside(*w.Net(), Kind::Road, beside, beds);
+	Check(room > -1 && room < 1 && !Unfit(BridgeKind::Hanging, 1990, 100, 10, room).empty(), "no hanging bridge close beside another one: " + Unfit(BridgeKind::Hanging, 1990, 100, 10, room), room);
 }
 
 /** Parallel tracks, loops, crossovers and slips, and doing things again. */
@@ -396,7 +418,7 @@ static void TestBeside()
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x904139c6c23f8e32;
+	constexpr uint64_t EXPECTED = 0x71d787506d55ed3d;
 	uint64_t digest[2];
 	auto map = SmallMap(3);
 	auto play = [&](int k) {

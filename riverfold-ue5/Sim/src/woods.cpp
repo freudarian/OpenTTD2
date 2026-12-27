@@ -260,7 +260,7 @@ void Woods::NextMonth(const Free &free, int part, int parts)
 			/* One spot each month: does a seed fall here from a grown tree near by? */
 			int k = int(Hash(id, 1, seed + now) % (SIDE * SIDE)), i = left + k % SIDE, j = low + k / SIDE;
 			Vec2 p = this->Place(i, j);
-			Ground g;
+			Ground g{};
 			const double here = (*old)[k].state == 0 ? this->Chance(p, g) : 0, luck = Hash01(i, j, seed + now + 2);
 			/* Even 24 parents would not be enough: then there is no need to count them. */
 			if (here > 0 && luck < here * 3.3 + 0.10) {
@@ -289,7 +289,7 @@ void Woods::NextMonth(const Free &free, int part, int parts)
 	}
 	for (auto [i, j] : sown) {
 		Vec2 p = this->Place(i, j);
-		Ground g;
+		Ground g{};
 		if (this->At(i, j).state != 0 || this->Chance(p, g) <= 0 || g.farm + g.town + g.sand + g.rock > 0.4 || !this->map->Inside(p.x, p.y) || !free(p)) continue;
 		g.forest = 1;
 		this->Put(i, j, {this->month, uint8_t(this->Choose(p, g, Hash01(i, j, seed + 212))), 2});

@@ -34,6 +34,7 @@ const SettingSpec &SpecOf(Setting setting)
 		{"Computer rivals", "The largest number.", 0, 14, true, {0, 2, 4}},
 		{"Disasters", "Rare accidents.", 0, 1, true, {0, 0, 0}},
 		{"Length of a day", "Of the calendar, in twentieths of a second. 0: the calendar stands still. Money and vehicles go on as usual.", 0, 5000, true, {tune::DAY_TICKS, tune::DAY_TICKS, tune::DAY_TICKS}},
+		{"Level crossings", "Whether new roads and tracks may cross at the same height. 0: only with a bridge or a tunnel.", 0, 1, true, {1, 1, 1}},
 	};
 	return specs[std::min(int(setting), SETTINGS - 1)];
 }

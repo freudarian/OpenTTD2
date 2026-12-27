@@ -4,6 +4,7 @@
 #include "rv/around.h"
 #include "rv/economy.h"
 #include "rv/network.h"
+#include "rv/property.h"
 #include "rv/station.h"
 #include "rv/town.h"
 #include "rv/train.h"
@@ -37,32 +38,37 @@ struct Sculpt {
 	int32_t microseconds = 0;     ///< How long the brush is used.
 	int32_t level = 0;            ///< Millimetres, for Brush::Flatten.
 	uint32_t stroke = 0;          ///< Commands with the same number are undone together.
+	int32_t from_x = 0, from_y = 0, to_x = 0, to_y = 0, to_level = 0; ///< Millimetres, for Brush::Slope: an even slope from `level` at the first place to `to_level` at the second.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.brush, s.x, s.y, s.radius, s.strength, s.microseconds, s.level, s.stroke, s.from_x, s.from_y, s.to_x, s.to_y, s.to_level); }
 };
-struct Build { Draft draft; std::vector<Draft> more{}; }; ///< All of them, or nothing. More: for instance both curves of SlipsAt(), or a second track beside the first. At most 30.
-struct Remove { int32_t x = 0, y = 0; };      ///< The nearest platform, stop, road, track or house. Millimetres.
-struct PlaceTrain { int32_t x = 0, y = 0; };  ///< Puts the train of the player on a track.
+struct Build { Draft draft; std::vector<Draft> more{}; template <class S, class A> static void Fields(S &s, A &a) { a(s.draft, s.more); } }; ///< All of them, or nothing. More: for instance both curves of SlipsAt(), or a second track beside the first. At most 30.
+struct Remove { int32_t x = 0, y = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y); } };      ///< The nearest platform, stop, road, track or house. Millimetres.
+struct PlaceTrain { int32_t x = 0, y = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y); } };  ///< Puts the train of the player on a track.
 /** Another kind for a bridge that exists, while the traffic goes on. */
-struct NewBridge { int32_t x = 0, y = 0; BridgeKind kind = BridgeKind::Stone; };
+struct NewBridge { int32_t x = 0, y = 0; BridgeKind kind = BridgeKind::Stone; template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y, s.kind); } };
 /** Another kind of track: the nearest stretch when a and b are the same place, or else everything in the rectangle between them. */
-struct ChangeRail { int32_t ax = 0, ay = 0, bx = 0, by = 0; Rail rail = Rail::Electric; }; ///< Millimetres.
-struct Undo {};
-struct Redo {};               ///< Does again what the last Undo took back.
+struct ChangeRail { int32_t ax = 0, ay = 0, bx = 0, by = 0; Rail rail = Rail::Electric; template <class S, class A> static void Fields(S &s, A &a) { a(s.ax, s.ay, s.bx, s.by, s.rail); } }; ///< Millimetres.
+struct Undo { template <class S, class A> static void Fields(S &, A &) {} };
+struct Redo { template <class S, class A> static void Fields(S &, A &) {} };               ///< Does again what the last Undo took back.
 struct PlantTrees {
 	int32_t x = 0, y = 0, radius = 0;           ///< Millimetres.
 	TreeKind kind = TreeKind::Mix;
 	int32_t thick = 100;                        ///< 1 to 100.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y, s.radius); a.OrNone(s.kind, TreeKind::Mix); a(s.thick); }
 };
-struct FellTrees { int32_t x = 0, y = 0, radius = 0; }; ///< Millimetres.
+struct FellTrees { int32_t x = 0, y = 0, radius = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y, s.radius); } }; ///< Millimetres.
 
-struct BuildStation { StationDraft draft; };  ///< Platforms with or without new tracks, or a stop on a road.
+struct BuildStation { StationDraft draft; template <class S, class A> static void Fields(S &s, A &a) { a(s.draft); } };  ///< Platforms with or without new tracks, or a stop on a road.
 
-struct BuildRails { RailDraft draft; };        ///< Signals, a depot or a waypoint, or taking them away. TrainCommand is for what happens in a depot, and for orders.
+struct BuildRails { RailDraft draft; template <class S, class A> static void Fields(S &s, A &a) { a(s.draft); } };        ///< Signals, a depot or a waypoint, or taking them away. TrainCommand is for what happens in a depot, and for orders.
 
 /** Forgets everything that could be undone, for every player. The host gives it before somebody joins: the newcomer loads the game, and knows nothing about undo. */
-struct Settle {};
+struct Settle { template <class S, class A> static void Fields(S &, A &) {} };
 
-/** One action. The company pays: several players can work for the same one. */
-struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo, BuildRails, TrainCommand> what; uint8_t company = 1; };
+/** One action, as it is also sent to others. The company pays: several players can work for the same one. */
+struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo, BuildRails, TrainCommand, Clear, BuyLand, PutSign> what; uint8_t company = 1; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.what, s.company); } };
+/** Changes the rules of the game, or concerns everybody. In multiplayer only the host may do it. */
+bool ForHost(const Command &command);
 
 /** How a game on a new map begins. */
 struct NewGame {
@@ -105,6 +111,9 @@ public:
 	/** Everything that must be saved, on the thread of the game. It takes little time. Any thread can then write it with Pack(). Null in the test region. */
 	std::shared_ptr<const Frozen> Freeze() const;
 	uint64_t Digest() const;    ///< A fingerprint of everything. Equal worlds have equal fingerprints.
+	/** A fingerprint of a small piece: another one for each number, and all money each time. Quick enough to compare worlds during the game. After PIECES in a row everything had its turn. */
+	uint64_t Piece(uint32_t number) const;
+	static constexpr uint32_t PIECES = 96;
 
 	NetworkPtr Net() const { return this->net; }          ///< Take a copy of the pointer before using it on another thread.
 	HousesPtr Houses() const { return this->houses; }
@@ -115,6 +124,8 @@ public:
 	const Towns *Cities() const { return this->towns.get(); } ///< All towns. Null in the test region.
 	const Stations *Stops() const { return this->stations.get(); } ///< Stations and lines. Null in the test region.
 	const Railway *Rail() const { return this->railway.get(); } ///< Trains, signals, depots and orders. Null in the test region.
+	std::shared_ptr<const Lands> Bought() const { return this->lands; } ///< Take a copy of the pointer before using it on another thread.
+	const std::map<uint32_t, Sign> &Signs() const { return this->signs; } ///< Don't show the `own` ones of others.
 	Towns *Service() { return this->towns.get(); }        ///< For tests. In a game the stations tell what vehicles do.
 	std::shared_ptr<const Buildings> Homes() const;       ///< All buildings of towns. The same rule about threads.
 	Place Here() const override;                          ///< The world as industries see it.
@@ -140,6 +151,8 @@ private:
 		BuildingPtr building;                            ///< That was removed.
 		std::vector<std::pair<int, TilePtr>> ground;     ///< The land below it.
 		uint32_t town = 0;
+		std::vector<std::pair<int32_t, uint8_t>> squares; ///< Of land that was bought or sold, with the owner before that.
+		uint8_t square_owner = 0;                        ///< And after it.
 		int32_t opinion = 0;                             ///< Of this town, and how it changed.
 	};
 	std::shared_ptr<const MapPlan> map;
@@ -153,6 +166,9 @@ private:
 	std::unique_ptr<Woods> woods;                        ///< Only on a new map.
 	mutable std::shared_ptr<const Woods> woods_copy;     ///< For other threads. Empty after a change.
 	Scars scars;
+	std::shared_ptr<const Lands> lands = std::make_shared<const Lands>();
+	std::map<uint32_t, Sign> signs;
+	uint32_t next_sign = 1;
 	NetworkPtr net;
 	HousesPtr houses;
 	std::map<uint8_t, std::deque<Past>> past;
@@ -177,6 +193,13 @@ private:
 	Result Run(uint8_t player, const Redo &c, const Parallel &parallel);
 	Result Run(uint8_t player, const BuildRails &c, const Parallel &parallel);
 	Result Run(uint8_t player, const TrainCommand &c, const Parallel &parallel);
+	/* Area, land, signs: see property.cpp. */
+	Result Run(uint8_t player, const Clear &c, const Parallel &parallel);
+	Result Run(uint8_t player, const BuyLand &c, const Parallel &parallel);
+	Result Run(uint8_t player, const PutSign &c, const Parallel &parallel);
+	Result DropPieces(uint8_t player, std::vector<ClearPlan::Piece> pieces, int &kept, const Parallel &parallel);
+	void FollowTrains(const std::map<uint32_t, std::vector<uint32_t>> &split);
+	void PassProperty(uint8_t from, uint8_t to);
 	Result Lay(uint8_t player, const Draft &draft, const Parallel &parallel);
 	Result TakeBack(uint8_t player);
 	Result Run(uint8_t player, const NewBridge &c, const Parallel &parallel);

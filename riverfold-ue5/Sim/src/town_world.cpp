@@ -378,6 +378,8 @@ Result World::Run(uint8_t, const AskTown &c)
 			if (t.random.Below(5) == 0) {
 				t.opinion[me] = std::min(t.OpinionOf(me), -700);
 				t.refused_until[me] = day + 700;
+				/* People hear about it too. Good service wins them back in the end. */
+				for (auto &[id, s] : this->stations->all) if (s.town == t.id && s.company == me) for (auto &[kind, rated] : s.rated) rated.rating = rated.rating * 3 / 5;
 				r.message = "Somebody has found out about the bribe.";
 				this->economy->Tell(NewsKind::TownBribe, 2, 0, {Party::Type::Town, t.id}, t.x, t.y, name + " tried to bribe the council of " + t.name + ".", t.name, me);
 			} else this->towns->Judge(t.id, me, 260);

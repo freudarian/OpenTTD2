@@ -1,6 +1,7 @@
 // Riverfold: checks of stations in the world: building, undo, and what service does for towns. The vehicles here are simple.
 // service_test PART runs one part. The parts are in main().
 #include "common.h"
+#include "rv/tuning.h"
 
 namespace rv {
 /** Vehicles that go straight from stop to stop. The world lets them reach its stations. */
@@ -139,6 +140,36 @@ static void TestTown()
 	const int after = [&] { int n = 0; for (auto &p : w.Stops()->ReasonsOf(first, Cargo::People, w.Money()->clock.tick)) n += p.points; return n; }();
 	Check(after - before > 180, "advertising and a statue help the stations", after - before);
 
+	/* A station cannot walk away from the place its trips are paid from. */
+	{
+		World walk = NewWorld(21, 6);
+		uint32_t me = 0;
+		Vec2 begin, last;
+		int steps = 0;
+		for (int k = 0; k < 4000 && steps < 6; k++) {
+			const Vec2 near = steps ? last + Vec2{double(k % 40) * 10, double(k / 40 % 21 - 10) * 20} : t->Centre();
+			Hit h = walk.Net()->Nearest(near, 60, Kind::Road);
+			if (!h.edge) continue;
+			const Vec2 p = walk.Net()->GetEdge(h.edge)->path.At(h.s);
+			if (steps && (p - begin).Length() < (last - begin).Length() + 60) continue;
+			StationDraft d = BusStop(p);
+			if (me) d.join = me;
+			Result one = walk.Do({1, BuildStation{d}}, Threads);
+			if (!one.ok) continue;
+			if (!me) { me = one.id; begin = p; }
+			else for (bool more = true; more;) {
+				more = false;
+				for (auto &[id, b] : walk.Stops()->Plan()->berths) if (b.Distance(last) < 4) { more = walk.Do({1, Remove{Mm(last.x), Mm(last.y)}}, Threads).ok; break; }
+			}
+			last = p;
+			steps++;
+		}
+		const Station &s = walk.Stops()->all.at(me);
+		const double off = (Vec2{s.x / 1000.0, s.y / 1000.0} - last).Length();
+		Check(steps >= 3 && (last - begin).Length() > 200 && off <= tune::STATION_NEAR + 60, "a station that moves takes its place along", off);
+		std::printf("  it walked %.0f m\n", (last - begin).Length());
+	}
+
 	/* A stop that goes, a road that must stay, and undo. */
 	const Berth berth = w.Stops()->Plan()->berths.at(v.BerthOf(stops[1]));
 	const Vec2 at = berth.line[berth.line.size() / 2];
@@ -205,6 +236,9 @@ static void TestTracks()
 	r = w.Do({1, Sculpt{Brush::Raise, Mm(m.x), Mm(m.y), 60000, 3000, 900000, 0, 0}}, Threads);
 	sound("a brush doesn't touch it");
 	w.Do({1, Undo{}}, Threads);
+
+	/* Numbers that do not exist. */
+	Check(!w.Do({1, StationCommand{SetStyle{w.Stops()->all.begin()->first, StationStyle(99)}}}, Threads).ok && !w.Do({1, StationCommand{GoalRule{Cargo(200), true}}}, Threads).ok && w.Stops()->all.begin()->second.style < StationStyle::COUNT, "a style and a cargo that do not exist are refused");
 
 	/* Another company. */
 	w.Do({2, EconomyCommand{StartCompany{}}, 2}, Threads);
@@ -284,7 +318,7 @@ static void TestWild(uint32_t seed)
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x4aaf26bf2c5da330;
+	constexpr uint64_t EXPECTED = 0x4633635a3991e83a;
 	uint64_t digest[2];
 	auto play = [&](int k) {
 		Parallel parallel = k ? Parallel(Serial) : Parallel(Threads);

@@ -14,7 +14,7 @@ enum class Setting : uint8_t {
 	Climate, FirstYear, LastYear, Industries, Production, Founding,
 	StartLoan, MostLoan, Interest, BuildingCosts, RunningCosts, Unlimited, Creative,
 	Inflation, Recessions, NetworkCosts, Subsidies, SubsidyFactor, SubsidyYears, BuyHealthy,
-	Breakdowns, Councils, Rivals, Disasters, DayLength,
+	Breakdowns, Councils, Rivals, Disasters, DayLength, LevelCrossings,
 	COUNT
 };
 constexpr int SETTINGS = int(Setting::COUNT);
@@ -149,19 +149,20 @@ struct Paid {
 
 /* ---------------------------------------------------------------- Commands */
 
-struct StartCompany { bool computer = false; };
-struct Borrow { int64_t cents = 0; };                 ///< Whole steps. 0: as much as possible.
-struct Repay { int64_t cents = 0; };                  ///< 0: as much as possible.
-struct NameCompany { std::string name, manager; };    ///< Empty: stays the same.
-struct Paint { uint8_t first = 0, second = 0; Livery kind = Livery::COUNT; bool reset = false; }; ///< Livery::COUNT: the whole company.
-struct SetFace { std::array<uint8_t, FACE_PARTS> face{}; bool random = false; };
-struct PlaceHead { int32_t x = 0, y = 0; int32_t turn = 0; }; ///< Millimetres, thousandths of a degree.
-struct BuyCompany { uint8_t company = 0; };
-struct GiveMoney { uint8_t company = 0; int64_t cents = 0; };
-struct FoundIndustry { Works kind = Works::CoalMine; int32_t x = 0, y = 0; };
-struct SearchIndustry { Works kind = Works::CoalMine; };
-struct ChangeSetting { Setting setting = Setting::Industries; int32_t value = 0; }; ///< In multiplayer the world must check that the host does it.
-using EconomyCommand = std::variant<StartCompany, Borrow, Repay, NameCompany, Paint, SetFace, PlaceHead, BuyCompany, GiveMoney, FoundIndustry, SearchIndustry, ChangeSetting>;
+struct StartCompany { bool computer = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.computer); } };
+struct Borrow { int64_t cents = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.cents); } };                 ///< Whole steps. 0: as much as possible.
+struct Repay { int64_t cents = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.cents); } };                  ///< 0: as much as possible.
+struct NameCompany { std::string name, manager; template <class S, class A> static void Fields(S &s, A &a) { a(s.name, s.manager); } };    ///< Empty: stays the same.
+struct Paint { uint8_t first = 0, second = 0; Livery kind = Livery::COUNT; bool reset = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.first, s.second); a.OrNone(s.kind, Livery::COUNT); a(s.reset); } }; ///< Livery::COUNT: the whole company.
+struct SetFace { std::array<uint8_t, FACE_PARTS> face{}; bool random = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.face, s.random); } };
+struct PlaceHead { int32_t x = 0, y = 0; int32_t turn = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y, s.turn); } }; ///< Millimetres, thousandths of a degree.
+struct BuyCompany { uint8_t company = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.company); } };
+struct GiveMoney { uint8_t company = 0; int64_t cents = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.company, s.cents); } };
+struct FoundIndustry { Works kind = Works::CoalMine; int32_t x = 0, y = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.x, s.y); } };
+struct SearchIndustry { Works kind = Works::CoalMine; template <class S, class A> static void Fields(S &s, A &a) { a(s.kind); } };
+struct ChangeSetting { Setting setting = Setting::Industries; int32_t value = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.setting, s.value); } }; ///< Only for the host.
+struct CloseCompany { uint8_t company = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.company); } }; ///< Its property disappears. Only for the host.
+using EconomyCommand = std::variant<StartCompany, Borrow, Repay, NameCompany, Paint, SetFace, PlaceHead, BuyCompany, GiveMoney, FoundIndustry, SearchIndustry, ChangeSetting, CloseCompany>;
 
 struct Answer {
 	bool ok = false;
@@ -260,6 +261,7 @@ private:
 	Answer Run(uint8_t company, const FoundIndustry &c, Outside &outside);
 	Answer Run(uint8_t company, const SearchIndustry &c, Outside &outside);
 	Answer Run(uint8_t company, const ChangeSetting &c, Outside &outside);
+	Answer Run(uint8_t company, const CloseCompany &c, Outside &outside);
 
 	bool Chance(uint32_t one_in) { return this->random.Below(one_in) == 0; }
 	Date MoneyDate() const { return DateOf(this->clock.day); }
@@ -281,7 +283,7 @@ private:
 	void MonthOfTimes();
 	void NewYear(Outside &outside);
 	bool ChangeLevel(Industry &i);
-	void EndCompany(uint8_t id, Outside &outside);
+	void EndCompany(uint8_t id, Outside &outside, bool bankrupt = true);
 	void NewBook(Company &c, int32_t year) const;
 	bool TakesNow(const Party &party, Cargo kind) const;
 };

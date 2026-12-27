@@ -130,6 +130,9 @@ static void TestFiles()
 	card.name = "one"; Check(WriteSave(file, SaveNow(w, card), why), "a first save " + why);
 	card.name = "two"; Check(WriteSave(file, SaveNow(w, card), why), "a second one " + why);
 	Check(ReadCard(file, read, why) && read.name == "two" && ReadCard(OlderSave(file), read, why) && read.name == "one", "the one before is still there");
+	std::vector<uint8_t> wrong = SaveNow(w, card);
+	wrong[wrong.size() / 2] ^= 1;
+	Check(!WriteSave(file, wrong, why, w.Map(), Threads) && ReadCard(file, read, why) && read.name == "two", "a save that cannot be loaded does not take the place of a good one");
 	{ std::ofstream half(file, std::ios::binary | std::ios::trunc); half << "RIVERFLD\1"; }
 	Check(!ReadCard(file, read, why) && !why.empty(), "a broken file is seen: " + why);
 	card.name = "three"; WriteSave(file, SaveNow(w, card), why);

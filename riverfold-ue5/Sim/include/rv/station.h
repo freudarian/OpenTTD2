@@ -70,6 +70,7 @@ struct StationDraft {
 	bool both_sides = true;                ///< Of a street.
 	uint32_t join = JOIN_NEAREST;          ///< Or the number of a station, or JOIN_NONE.
 	StationStyle style = StationStyle::Village;
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.has_dir, s.dx, s.dy, s.along, s.tracks, s.other_side, s.both_sides, s.join, s.style); }
 };
 
 struct StationPlan {
@@ -227,11 +228,11 @@ struct Station {
 	}
 };
 
-struct NameStation { uint32_t station = 0; std::string name; };
-struct MoveLabel { uint32_t station = 0; int32_t x = 0, y = 0; };
-struct ServeOnly { uint32_t station = 0, industry = 0; };  ///< 0: everything again.
-struct SetStyle { uint32_t station = 0; StationStyle style = StationStyle::Village; };
-struct GoalRule { Cargo kind = Cargo::People; bool real = true; }; ///< Whether this cargo has a real destination. The world must check that the host does it.
+struct NameStation { uint32_t station = 0; std::string name; template <class S, class A> static void Fields(S &s, A &a) { a(s.station, s.name); } };
+struct MoveLabel { uint32_t station = 0; int32_t x = 0, y = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.station, s.x, s.y); } };
+struct ServeOnly { uint32_t station = 0, industry = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.station, s.industry); } };  ///< 0: everything again.
+struct SetStyle { uint32_t station = 0; StationStyle style = StationStyle::Village; template <class S, class A> static void Fields(S &s, A &a) { a(s.station, s.style); } };
+struct GoalRule { Cargo kind = Cargo::People; bool real = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.real); } }; ///< Whether this cargo has a real destination. Only for the host.
 using StationCommand = std::variant<NameStation, MoveLabel, ServeOnly, SetStyle, GoalRule>;
 
 class Stations {
@@ -297,6 +298,7 @@ private:
 	uint32_t next_way = 0, next_look = 0;  ///< Where the work goes on in the next tick.
 
 	std::string NameFor(const Station &station, StopKind kind, const Economy &economy, const Place &place) const;
+	void Follow(Station &station);
 	void Look(Station &station, Economy &economy, const Place &place);
 	void Rate(Station &station, Economy &economy);
 	void Travel(Station &station, Economy &economy);

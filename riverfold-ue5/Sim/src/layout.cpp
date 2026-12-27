@@ -264,9 +264,9 @@ struct Builder {
 		for (const Ground &g : this->ground) {
 			double off = z - g.height;
 			if (std::abs(off) > STATION_CUT) return this->Fail(g.p, off > 0 ? Text("The ground lies %.0f m too low here for a level platform.", off) : Text("The ground lies %.0f m too high here for a level platform.", -off));
-			earth += std::abs(off) * g.metres;
+			earth += EarthPrice(std::abs(off)) * g.metres;
 		}
-		this->plan.cost += std::llround(earth) * STATION_EARTH;
+		this->plan.cost += std::llround(earth);
 		return true;
 	}
 
@@ -282,6 +282,7 @@ struct Builder {
 			return false;
 		};
 		for (const House &h : this->place.houses) if (touches(h.p.XY(), h.kind == 3 ? 7.5 : 6)) return this->Fail(h.p.XY(), "A house is in the way. Choose another place, or remove the house first.");
+		if (this->around) for (const Ground &g : this->ground) if (this->around->ForeignLand(g.p)) return this->Fail(g.p, "This land belongs to another company.");
 		if (this->around) for (const Ground &g : this->ground) if (const char *what = this->around->InTheWay({g.p.x, g.p.y, g.height}, 2)) return this->Fail(g.p, std::string(what) + " is in the way. Choose another place.");
 		for (auto &[id, s] : this->old.slabs) for (const Ground &g : this->ground) if (OnSlab(s, g.p, 1)) return this->Fail(g.p, "Another platform is in the way.");
 		for (uint32_t id : this->place.net.Near(x0 - 12, y0 - 12, x1 + 12, y1 + 12)) {
@@ -581,11 +582,11 @@ struct Builder {
 			this->plan.after = std::make_shared<Network>(net);
 			auto changed = std::make_shared<Edge>(e);
 			double earth = 0;
-			for (int i = 0; i <= last; i++) earth += std::abs(heights[i] - e.z[i]) * step * 2 * rules.flat;
+			for (int i = 0; i <= last; i++) earth += EarthPrice(std::abs(heights[i] - e.z[i])) * step * 2 * rules.flat;
 			changed->z = std::move(heights);
 			this->plan.after->Replace(changed);
 			this->plan.fresh.push_back(e.id);
-			this->plan.cost += std::llround(earth) * STATION_EARTH;
+			this->plan.cost += std::llround(earth);
 		}
 		Slab &slab = this->AddSlab(path, off, SLAB_ONE, z, side > 0 ? 0 : berth, side > 0 ? berth : 0);
 		this->AddHall(slab, {e.id});
