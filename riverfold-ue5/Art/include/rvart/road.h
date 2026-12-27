@@ -10,6 +10,8 @@ enum class Road : uint8_t { Cricket, Ladybird, Dragonfly, Swallowtail, Firefly, 
 /** In the order of rv::CargoLook. */
 enum class Goods : uint8_t { People, Bags, Heap, Logs, Stack, Sacks, Animals, Tank, Crates, Containers, Rolls, Safe };
 
+constexpr double TRAM_WIRE = 5.2; ///< Height of the wire above the road for trams.
+
 struct RoadArt {
 	Road road = Road::Cricket;
 	V3 company = Rgb(0xC8412F);
@@ -49,13 +51,14 @@ struct RoadMark {
 	int part = 0;                     ///< 0 for the first half, 1 for what comes behind a joint. See FramesOf.
 };
 std::vector<RoadMark> MarksOf(const RoadArt &art);
-std::vector<RoadMark> CarMarksOf(uint8_t look, int year);
+std::vector<RoadMark> CarMarksOf(); ///< The same for every car.
+Frame CarFrame(std::span<const V3> holds);
 /** Frames of both halves, for the marks and the camera. The second one is the same as the first when there is no joint. */
 struct RoadFrames { Frame part[2]; };
 RoadFrames FramesOf(const RoadArt &art, std::span<const V3> holds);
 
 /** Vehicles beside each other: `which` counts from 0. `body` gets the road. */
 std::vector<Placement> SampleRoad(int which, Shape &body);
-constexpr int ROAD_SAMPLES = 4;
+constexpr int ROAD_SAMPLES = 7;
 
 } // namespace rv::art

@@ -87,7 +87,10 @@ void Facing(Shape &s, V3 a, V3 b, V3 c, V3 d, V3 na, V3 nb, V3 nc, V3 nd, const 
 	auto tri = [&](V3 p, V3 q, V3 r, V3 np, V3 nq, V3 nr) {
 		const V3 face = Cross(q - p, r - p);
 		if (Len(face) < 1e-9) return;
-		if (Dot(face, np + nq + nr) > 0) s.Tri(p, q, r, np, nq, nr, paint); else s.Tri(p, r, q, np, nr, nq, paint);
+		const bool front = Dot(face, np + nq + nr) > 0;
+		const V3 flat = Norm(face) * (front ? 1.0 : -1.0);
+		for (V3 *n : {&np, &nq, &nr}) if (Dot(*n, flat) < .05) *n = flat; // At a sharp fold the face counts, not the curve.
+		if (front) s.Tri(p, q, r, np, nq, nr, paint); else s.Tri(p, r, q, np, nr, nq, paint);
 	};
 	tri(a, b, c, na, nb, nc);
 	tri(a, c, d, na, nc, nd);
@@ -300,9 +303,9 @@ void Board(Shape &s, const Hull &h, bool back, double half, double z0, double z1
 	while (u > -half * .8 && i < 10) { const double wide = w[i] * high / .16; if (wide > 0) h.End(s, back, u - wide, u, a, i % 3 == 1 ? b - high * .12 : b, .0, .036, letters); u -= wide + .028 * high / .16 + (wide > 0 ? 0 : .06); i++; }
 }
 
-void Wiper(Shape &s, const Hull &h, double u, double z, double lean)
+void Wiper(Shape &s, const Hull &h, double u, double z, double lean, double high)
 {
-	const double z1 = z + .42, u1 = u + lean;
+	const double z1 = z + high, u1 = u + lean;
 	const V3 a = h.P(h.OnEnd(u, z, false), z, u >= 0 ? 1 : -1) + V3{.045, 0, 0}, b = h.P(h.OnEnd(u1, z1, false), z1, u1 >= 0 ? 1 : -1) + V3{.045, 0, 0};
 	s.Bar(a, b, .010, .008, 6, Black); s.Bar(Mix(a, b, .35) - V3{.015, 0, 0}, b + (b - a) * .25 - V3{.015, 0, 0}, .012, .010, 6, Rubber);
 	s.Bar(a - V3{.05, 0, 0}, a + V3{.01, 0, 0}, .02, .02, 8, Black);

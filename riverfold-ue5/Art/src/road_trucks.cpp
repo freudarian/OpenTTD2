@@ -166,7 +166,7 @@ void Swift(Shape &s)
 	for (double k : {1.0, -1.0}) {
 		b.Arch(s, k, -1.30, .42, .51, Black); b.Arch(s, k, -5.75, .42, .51, Black);
 		/* Two bent stripes, fast as its name. */
-		for (int i = 0; i < 96; i++) { const double x = -7.7 + i * .0708, u = i / 95.0, z = 1.30 + .62 * (1 - u) * (1 - u); if (std::abs(x + 5.75) < .60 && z < 1.3) continue; b.Side(s, k, x, x + .0710, z - .30, z - .16, 0, .021, Ivory); b.Side(s, k, x, x + .0710, z - .12, z - .07, 0, .021, Amber); }
+		for (int i = 0; i < 96; i++) { const double x = -7.7 + i * .0708, u = i / 95.0, z = 1.30 + .62 * (1 - u) * (1 - u); if (std::abs(x + 5.75) < .60 && z < 1.3) continue; b.Side(s, k, x, x + .0735, z - .30, z - .16, 0, .021, Ivory); b.Side(s, k, x, x + .0735, z - .12, z - .07, 0, .021, Amber); }
 		b.Side(s, k, -2.45, -1.0, .52, 2.10, .08, .006, Livery.Times(.95)); b.Window(s, k, -2.30, -1.42, 1.32, 2.04, .10, Rubber); b.Side(s, k, -2.38, -2.18, 1.14, 1.19, .02, .03, Black);
 		b.Side(s, k, -3.86, -2.62, .50, 2.40, .05, .012, Livery.Times(.95)); b.Side(s, k, -7.4, -2.65, 1.98, 2.02, 0, .022, Silver); b.Side(s, k, -3.80, -3.74, 1.05, 1.30, .02, .034, Black);
 		Letter(s, b, k, -5.55, 2.06, 1.5);

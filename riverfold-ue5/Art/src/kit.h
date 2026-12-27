@@ -71,6 +71,8 @@ void MakeWorksToy(Shape &s, int index);   ///< The toy world.
 
 void MakeCityWall(Shape &s, int index);  ///< Walls and roofs of larger town buildings.
 void MakeCityModern(Shape &s, int index); ///< Modern flats, glass towers and the supermarket.
+void MakeRoadCar(Shape &s, int index);   ///< Private cars.
+void MakeRoadTram(Shape &s, int index);
 void MakeRoadTruck(Shape &s, int index); ///< Vans, trucks, their bodies and loads.
 void MakeRoadPart(Shape &s, int index);  ///< Buses, wheels and doors.
 void MakeCityPark(Shape &s, int index);  ///< Stadium, squares and parks.

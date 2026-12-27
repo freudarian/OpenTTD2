@@ -350,6 +350,8 @@ Piece PieceAt(int i)
 		"Magpie", "Wagtail", "Swift", "Donkey", "Ox", "Bison", "Mammoth", "Trailer",
 		"Bed_Floor", "Bed_Tip", "Bed_Tip_End", "Bed_Stake", "Bed_Stake_End", "Bed_Low", "Bed_Low_End", "Bed_Head", "Bed_Pen", "Bed_Pen_End", "Bed_Tank", "Bed_Tank_End", "Bed_Box", "Bed_Box_End", "Bed_Safe", "Bed_Safe_End",
 		"Heap_Load", "Log_Load", "Stack_Load", "Sack_Load", "Crate_Load", "Roll_Load",
+		"Hazel_Tram", "Linden_Tram", "Maple_Tram", "Maple_Tram_Back", "Birch_Tram", "Oak_Tram", "Tram_Joint", "Tram_Bogie", "Pantograph", "Trolley_Pole",
+		"Wheel_Car", "Car_Tourer", "Car_Saloon", "Car_Round", "Car_Wagon", "Car_Fins", "Car_Van", "Car_Boxy", "Car_Modern",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
