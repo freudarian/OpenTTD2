@@ -22,9 +22,11 @@ struct Berth {
 	double from = 0, to = 0;               ///< Distances along the edge.
 	int8_t side = 0;                       ///< Of a road: 1 is left of its direction, -1 right. A vehicle stops on the side where it drives.
 	std::vector<Vec2> line;                ///< Some points along it, for distances.
+	uint32_t yard = 0;                     ///< The slab of its yard, when this is a bay beside the road: `from` is where vehicles leave the road, or come back to it, and `to` the other one. See bays.h.
+	uint8_t bay = 0;                       ///< Its place in that yard, from where vehicles drive in.
 	double Length() const { return this->to - this->from; }
 	double Distance(Vec2 p) const;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.kind, s.edge, s.from, s.to, s.side); a.Pairs(s.line); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.kind, s.edge, s.from, s.to, s.side); a.Pairs(s.line); a(s.yard, s.bay); }
 };
 
 /** The platform itself, between two tracks or beside one. */
@@ -35,13 +37,14 @@ struct Slab {
 	double hall = -1;                      ///< Distance along it where the station building stands, on the side without a track. -1: none.
 	double stairs = -1;                    ///< Where the stairs of a footbridge begin. -1: none. The same place on each platform that was built together.
 	std::vector<Vec2> line;                ///< Its middle, at most 2 m apart.
+	uint8_t bays = 0;                      ///< Above 0 it is no platform but a yard with so many bays, and z is its ground.
 	Vec3 At(double s) const;
 	Vec2 Direction(double s) const;
 	double Length() const;
 	/** The building: middle of its floor, and the direction of its front. Only when hall is not -1. */
 	Vec3 HallAt() const;
 	Vec2 HallFront() const;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.left, s.right, s.width, s.z, s.hall, s.stairs); a.Pairs(s.line); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.left, s.right, s.width, s.z, s.hall, s.stairs); a.Pairs(s.line); a(s.bays); }
 };
 
 struct Layout {
@@ -70,7 +73,8 @@ struct StationDraft {
 	bool both_sides = true;                ///< Of a street.
 	uint32_t join = JOIN_NEAREST;          ///< Or the number of a station, or JOIN_NONE.
 	StationStyle style = StationStyle::Village;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.has_dir, s.dx, s.dy, s.along, s.tracks, s.other_side, s.both_sides, s.join, s.style); }
+	uint8_t bays = 0;                      ///< Of a bus or truck stop: a yard with 2 to 10 bays, on the side of the road where a is. 0: a stop in the street.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.has_dir, s.dx, s.dy, s.along, s.tracks, s.other_side, s.both_sides, s.join, s.style, s.bays); }
 };
 
 struct StationPlan {

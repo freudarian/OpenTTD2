@@ -451,7 +451,12 @@ double Traffic::Allowed(Mover &m, double stop_at, double &rest) const
 		if (s.type == Strip::Type::Turn) limit(start, s.turn->speed);
 		else if (s.type != Strip::Type::Lane) limit(start, DRIVEWAY_SPEED);
 		if (ahead && !found && s.queue >= 0) found = follow(s.queue, last);
-		if (s.type != Strip::Type::Lane) { if (last) rest = std::min(rest, at - m.head); continue; }
+		if (s.type != Strip::Type::Lane) {
+			if (last) rest = std::min(rest, at - m.head);
+			/* Behind the next one in a yard. */
+			if (last && s.court) { if (s.type == Strip::Type::In) line(std::max(0.0, start + this->CourtOf(s.court, me, -start).in - ROAD_GAP)); else line(std::max(0.0, at - m.head - this->CourtOf(s.court, me, m.head - at).out - ROAD_GAP)); }
+			continue;
+		}
 		const Street &street = *this->lanes->Of(s.lane.edge);
 		limit(start, street.speed);
 		auto away = [&](double place) { return start + place - s.from; };
@@ -490,7 +495,7 @@ void Traffic::Trim(Mover &m, int64_t tick)
 		const double first = m.way.front().Length();
 		/* Into a depot: its tail is beside the lane until it is around the bend. */
 		const Strip &next = m.way[1];
-		if (m.Tail() < first + (next.type == Strip::Type::In ? next.Length() - m.body : ROAD_GAP)) return; // Who comes behind it must see its tail while it stands on the crossing.
+		if (m.Tail() < first + (next.type != Strip::Type::In ? ROAD_GAP : next.court ? BAY_BEND * 1.5 : next.Length() - m.body)) return; // Who comes behind it must see its tail while it stands on the crossing.
 		this->Leave(m, m.way.front().queue);
 		if (m.way.front().yard) { this->gate_of.erase(m.way.front().yard); if (!m.passes) this->GiveBack(m); }
 		m.way.pop_front();
@@ -823,7 +828,9 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 		bool placed = false, ends = false;
 		std::optional<Lane> before;
 		auto put = [&](const Strip &s) { way.push_back(s); gone += s.Length(); };
+		int index = -1;
 		for (const Strip &s : m.way) {
+			index++;
 			const double here = m.head - at; // Its front, from the start of this strip.
 			const bool inside = !placed && (here <= s.Length() || &s == &m.way.back());
 			at += s.Length();
@@ -833,16 +840,36 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 				if (inside) { placed = true; head = -1 - std::clamp(here / std::max(s.Length(), 0.01), 0.0, 1.0); }
 				continue;
 			}
-			if (s.type != Strip::Type::Lane) { if (inside) { placed = true; head = gone + here; } put(s); if (s.type == Strip::Type::Out) before.reset(); continue; }
+			if (s.type != Strip::Type::Lane) {
+				if (inside) { placed = true; head = gone + here; }
+				/* The part of the road that it belongs to now. */
+				Strip here_now = s;
+				Lane &l = s.type == Strip::Type::Out ? here_now.to : here_now.lane;
+				parts(l, list);
+				auto y = next_lanes->streets->yards.find(s.yard);
+				double best = 1e18;
+				for (const Way &w : list) {
+					if (y != next_lanes->streets->yards.end() && y->second.edge != w.edge) continue;
+					double d = 0;
+					if (s.court) { const Path &path = next_lanes->Get(w.edge).path; const Vec2 p = s.type == Strip::Type::Out ? s.line.back().XY() : s.line.front().XY(); d = 1e18; for (double q = 0; q <= path.length; q += 4) d = std::min(d, (path.At(q) - p).Length()); }
+					if (d < best) { best = d; static_cast<Way &>(l) = w; }
+				}
+				put(here_now); if (s.type == Strip::Type::Out) before.reset();
+				continue;
+			}
 			if (ends) break;
 			parts(s.lane, list);
 			double part = 0; // Where this one begins on the old road.
+			const bool gate = &s != &m.way.back() && m.way[size_t(index) + 1].type == Strip::Type::In;
+			bool turns_in = false;
 			for (const Way &w : list) {
 				const Street &street = *next_lanes->Of(w.edge);
 				if (!next_lanes->LanesOf(w)) break;
 				Strip lane = s;
 				lane.lane = Lane(w, std::min<int>(s.lane.index, next_lanes->LanesOf(w) - 1));
 				lane.from = next_lanes->Begin(w); lane.end = next_lanes->End(w);
+				/* It leaves the lane on the way, for a depot or a yard. */
+				if (gate && s.end <= part + street.length) { turns_in = true; lane.end = std::clamp(s.end - part, lane.from, lane.end); }
 				if (!way.empty() && way.back().type == Strip::Type::Out) lane.from = std::clamp(s.from - part, lane.from, lane.end);
 				if (before) {
 					const Turn *t = next_lanes->Find(*before, lane.lane);
@@ -862,14 +889,15 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 					} else { way.clear(); gone = 0; }
 				}
 				if (placed && head < 0) head = gone;
-				const bool here_now = inside && !placed && (s.from + here <= part + lane.end || &w == &list.back());
+				const bool here_now = inside && !placed && (s.from + here <= part + lane.end || turns_in || &w == &list.back());
 				if (here_now) { placed = true; head = gone + std::clamp(s.from + here - part, lane.from, std::max(lane.end, s.from + here - part)) - lane.from; }
 				put(lane);
 				before = lane.lane;
 				part += street.length;
+				if (turns_in) break;
 				if (here_now && list.size() > 1 && &w != &list.back()) break; // The new crossing ahead must be asked for.
 			}
-			if (placed && !list.empty() && way.back().type == Strip::Type::Lane && !(list.back() == static_cast<const Way &>(way.back().lane))) {
+			if (placed && !turns_in && !list.empty() && way.back().type == Strip::Type::Lane && !(list.back() == static_cast<const Way &>(way.back().lane))) {
 				/* What it had claimed behind the new crossing is part of its route again. */
 				bool after = false;
 				std::deque<Way> again;
@@ -985,11 +1013,11 @@ bool Traffic::Point(const Mover &m, double behind, Vec3 &p) const
 	const std::vector<Vec3> *line = nullptr;
 	if (s->type == Strip::Type::Turn) line = s->turn ? &s->turn->line : nullptr;
 	else {
-		drive = this->DrivewayLine(*s);
+		if (s->court) drive.assign(s->line.begin(), s->line.end()); else drive = this->DrivewayLine(*s);
 		line = &drive;
 		/* The part inside comes before the bend, or after it. */
 		const double bend = LengthOf(drive);
-		if (s->type == Strip::Type::Out) at -= s->Length() - bend;
+		if (s->type == Strip::Type::Out && !s->court) at -= s->Length() - bend;
 		if (at < 0 || at > bend) return false;
 	}
 	if (!line || line->size() < 2) return false;

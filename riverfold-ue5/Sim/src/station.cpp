@@ -665,10 +665,13 @@ bool Stations::Healthy() const
 {
 	if (this->all.size() != this->layout->owners.size()) return false;
 	for (auto &[id, company] : this->layout->owners) if (id >= this->layout->next_station || !this->all.contains(id)) return false;
-	for (auto &[id, b] : this->layout->berths) if (id >= this->layout->next || b.id != id || b.line.size() < 2 || !this->all.contains(b.station)) return false;
+	for (auto &[id, b] : this->layout->berths) if (id >= this->layout->next || b.id != id || b.line.size() < 2 || !this->all.contains(b.station) || (b.yard && !this->layout->slabs.contains(b.yard))) return false;
 	for (auto &[id, s] : this->layout->slabs) {
 		if (id >= this->layout->next || s.id != id || s.line.size() < 2 || !this->all.contains(s.station)) return false;
 		for (uint32_t b : {s.left, s.right}) if (b && !this->layout->berths.contains(b)) return false;
+		int bays = 0;
+		for (auto &[n, b] : this->layout->berths) bays += b.yard == id;
+		if (bays != s.bays) return false;
 	}
 	for (auto &[id, l] : this->lines) for (size_t size : {l.ride.size(), l.every.size(), l.full.size(), l.left.size()}) if (size != l.stops.size()) return false;
 	for (auto &[key, w] : this->ways) if (w.from.size() != w.ticks.size()) return false;

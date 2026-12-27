@@ -367,7 +367,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xb15d52e5f9bd7735;
+	constexpr uint64_t EXPECTED = 0xed5b516eb83bc162;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);
@@ -377,9 +377,62 @@ static void TestSame()
 	Check(digest[0] == EXPECTED, "a game with trains is the same as on the other computers");
 }
 
+/** A bus yard in a world: its ground, its price, and taking it away again. */
+static void TestBays()
+{
+	World w = NewWorld(31, 6);
+	std::string why, first;
+	const Vec2 way{0, 1};
+	Vec2 p{};
+	Result r;
+	int roads = 0, built = 0;
+	double worst = 0, edge = 0;
+	for (double y = -3000; y < 3000 && built < 12; y += 260) for (double x = -3000; x < 3000 && built < 12; x += 260) {
+		p = {x, y};
+		if (w.land.Height(x, y) < 5 || w.Net()->Nearest(p, 200, Kind::Road).edge || w.Map()->Slope(x, y) > 0.03) continue;
+		if (!w.Do(Line(Kind::Road, p - way * 90, p + way * 90), Threads).ok) continue;
+		roads++;
+		StationDraft d;
+		d.kind = built % 2 ? StopKind::Truck : StopKind::Bus; d.bays = uint8_t(2 + built % 7); d.join = JOIN_NONE;
+		d.ax = Mm(x + (built % 3 ? 10 : -10)); d.ay = Mm(y);
+		const uint64_t before = Undone(w);
+		StationPlan plan = PlanStation(w.Here(), w.Stops()->Plan(), 1, d, {-1e5, -1e5, 1e5, 1e5}, w.Around().get());
+		r = w.Do({1, BuildStation{d}}, Threads);
+		if (!r.ok) { if (first.empty()) first = r.message; continue; }
+		built++;
+		const Slab yard = w.Stops()->Plan()->slabs.rbegin()->second;
+		for (double u = 1; u < yard.Length(); u += 6) for (double v = -yard.width / 2 + 1; v < yard.width / 2; v += 6) { const Vec2 q = yard.At(u).XY() + yard.Direction(u).Left() * v; double &most = std::abs(q.x - x) < 12 ? edge : worst; most = std::max(most, std::abs(w.land.Height(q.x, q.y) - yard.z)); }
+		if (r.cost != plan.cost || yard.bays != d.bays || !Healthy(w, why)) { Check(false, "price and health " + why, double(r.cost - plan.cost)); return; }
+		if (built > 1) continue;
+		std::printf("  a yard with %d bays costs %s, and is %.0f m long\n", d.bays, MoneyText(r.cost).c_str(), plan.length);
+		/* A house, a road or another yard has no place here. */
+		Check(!w.Do({1, BuildStation{d}}, Threads).ok, "not two at one place");
+		const Vec2 inside = yard.At(yard.Length() / 2).XY();
+		const Vec2 across = (inside - p).Unit();
+		Check(!w.Do(Line(Kind::Road, inside + across * 60, inside + across * 5), Threads).ok, "no road through it");
+		r = w.Do({1, Undo{}}, Threads);
+		Check(r.ok && Undone(w) == before, "undo " + r.message);
+		r = w.Do({1, Redo{}}, Threads);
+		Check(r.ok && w.Stops()->Plan()->slabs.size() == 1 && Healthy(w, why), "redo " + r.message + why);
+		r = w.Do({1, Remove{Mm(inside.x), Mm(inside.y)}}, Threads);
+		Check(r.ok && w.Stops()->Plan()->berths.empty() && w.Stops()->all.empty() && Healthy(w, why), "removed as a whole " + r.message + why);
+		r = w.Do({1, Undo{}}, Threads);
+		Check(r.ok && int(w.Stops()->Plan()->berths.size()) == d.bays, "and back " + r.message);
+		r = w.Do({1, Around(inside, 15)}, Threads);
+		Check(r.ok && w.Stops()->Plan()->berths.empty() && Healthy(w, why), "cleared with its area " + r.message + why);
+		r = w.Do({1, Undo{}}, Threads);
+		Check(r.ok && int(w.Stops()->Plan()->berths.size()) == d.bays && Healthy(w, why), "and back again " + r.message + why);
+	}
+	Check(built >= 8, "yards beside many roads" + (first.empty() ? "" : ", or else: " + first), double(built) / std::max(1, roads));
+	Check(worst < 0.35, "on level ground", worst);
+	Check(edge < 0.9, "that meets a road which climbs a little", edge);
+	Run(w, 60);
+	Check(Healthy(w, why), "and the world goes on " + why);
+}
+
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"area", TestArea}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

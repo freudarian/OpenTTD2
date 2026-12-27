@@ -101,6 +101,17 @@ struct Test : Outside {
 		st.SetLayout(l, e, Here());
 		return station;
 	}
+	/** A yard with bays. The number of its slab comes from `yard`. */
+	uint32_t Bays(uint32_t edge, double from, int count, int side = 1, StopKind kind = StopKind::Bus, uint32_t *yard = nullptr)
+	{
+		auto l = std::make_shared<Layout>(*st.Plan());
+		const uint32_t station = l->next_station++;
+		const Slab &s = AddBays(*l, station, kind, *net->GetEdge(edge), from, count, side, 50);
+		if (yard) *yard = s.id;
+		l->owners[station] = 1;
+		st.SetLayout(l, e, Here());
+		return station;
+	}
 	uint32_t Add(Works kind, double x, double y) { return e.Insert(kind, Mm(x), Mm(y)); }
 	Answer Do(const TrafficCommand &c, uint8_t company = 1) { Place p = Here(); Traffic::Scene s{e, st, p}; return tr.Do(company, c, s); }
 	static uint16_t Model(const char *name) { for (size_t i = 0; i < RoadModels().size(); i++) if (!std::strcmp(RoadModels()[i].name, name)) return uint16_t(i); std::abort(); }
@@ -653,7 +664,7 @@ static void TestSame()
 	}
 	Check(a.tr.Digest() == b.tr.Digest() && a.e.Digest() == b.e.Digest(), "and everybody goes on in the same way");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)a.tr.Digest());
-	constexpr uint64_t EXPECTED = 0x8e6538644fdada8a;
+	constexpr uint64_t EXPECTED = 0x489e4de4abb875d9;
 	Check(a.tr.Digest() == EXPECTED, "the same as on every other computer");
 }
 
@@ -709,9 +720,79 @@ static void TestRing()
 	Check(!again.ok, "not two at one place: " + again.problem);
 }
 
+static void TestYard()
+{
+	for (bool left : {false, true}) {
+		Test t(7, Quiet(1985));
+		const uint32_t a = t.Road({0, 0}, {300, 0}), b = t.Road({300, 0}, {600, 0}), c = t.Road({600, 0}, {900, 0});
+		(void)c;
+		t.Ready();
+		if (left) { auto s = t.Copy(); s->left_hand = true; t.tr.SetStreets(t.tr.Map()->net, s); }
+		uint32_t slab = 0;
+		const uint32_t depot = t.Shed(a, 60), yard = t.Bays(b, 100, 6, 1, StopKind::Bus, &slab), far = t.Stop(a, 200, StopKind::Bus, 0, 0, 28), other = t.Bays(b, 20, 4, -1);
+		std::vector<uint32_t> ids;
+		Order stand = t.To(yard);
+		stand.stand = 1200; // A minute, as if many people get in.
+		for (int i = 0; i < 14; i++) ids.push_back(t.Buy(depot, i % 3 ? "Dragonfly" : "Swallowtail", {stand, t.To(i % 2 ? other : far)}));
+		t.e.Step(t);
+		std::map<uint32_t, int> visits, bays;
+		std::map<uint32_t, TrainState> was;
+		size_t most = 0;
+		bool aside = true;
+		const bool fine = t.Run(24000, [&] {
+			std::set<uint32_t> taken;
+			for (uint32_t id : ids) {
+				RoadVehicle &v = t.V(id);
+				const bool now = v.state == TrainState::AtStation && !v.way.empty() && v.way.back().court == slab;
+				if (now && was[id] != v.state) { visits[id]++; bays[v.goal]++; }
+				if (now) { aside &= taken.insert(v.goal).second; Vec3 p; aside &= t.tr.Point(v, 0, p) && t.tr.Point(v, v.body, p) && OnBays(t.st.Plan()->slabs.at(slab), p.XY(), 0.1); }
+				was[id] = v.state;
+			}
+			most = std::max(most, taken.size());
+		});
+		Check(fine, left ? "a yard where they drive on the left" : "nobody touches in a yard");
+		int least = 1000;
+		for (uint32_t id : ids) least = std::min(least, visits[id]);
+		Check(least >= 3, "everybody gets a bay", least);
+		Check(aside, "each has its own bay, and stands beside the road");
+		Check(most >= 3 && bays.size() >= 4, "several at a time", double(most));
+		const std::vector<uint8_t> save = t.tr.Save();
+		Traffic copy(1);
+		Check(copy.Restore(save, t.tr.Map()->net) && copy.Save() == save, "saved with vehicles inside");
+		auto without = std::make_shared<Layout>(*t.st.Plan());
+		without->slabs.erase(slab);
+		while (t.tr.Danger(*without).empty() && t.e.clock.tick < 40000) t.Step();
+		Check(!t.tr.Danger(*without).empty(), "not away while somebody is inside: " + t.tr.Danger(*without));
+	}
+	/* A road is divided beside a yard while they drive in and out. */
+	Test t;
+	const uint32_t a = t.Road({0, 0}, {400, 0});
+	t.Ready();
+	const uint32_t depot = t.Shed(a, 40), yard = t.Bays(a, 200, 4), stop = t.Stop(a, 120);
+	std::vector<uint32_t> ids;
+	for (int i = 0; i < 6; i++) ids.push_back(t.Buy(depot, "Dragonfly", {t.To(yard), t.To(stop)}));
+	while (t.tr.vehicles.at(ids[3]).way.empty() || !t.V(ids[3]).way.back().court) t.Step();
+	std::vector<uint32_t> made, parts;
+	auto next = std::make_shared<Network>(*t.net);
+	next->Split(a, {160}, made, parts);
+	for (uint32_t n = 1; n < next->nodes.size(); n++) UpdateCuts(*next, n);
+	const std::map<uint32_t, std::vector<uint32_t>> split{{a, parts}};
+	t.st.SetLayout(FollowSplit(t.st.Plan(), *t.net, *next, split), t.e, t.Here());
+	StreetsPtr streets = FollowSplit(t.tr.Plan(), *next, split);
+	t.tr.SetStreets(next, streets, split);
+	t.net = std::make_shared<Network>(*next);
+	Traffic copy(1);
+	Check(copy.Restore(t.tr.Save(), t.tr.Map()->net), "a road divided beside a yard");
+	std::map<uint32_t, int64_t> last;
+	Check(t.Run(8000, [&] { for (uint32_t id : ids) if (t.V(id).state == TrainState::AtStation) last[id] = t.e.clock.tick; }), "and they go on");
+	int going = 0;
+	for (uint32_t id : ids) going += last[id] > t.e.clock.tick - 5000;
+	Check(going == 6, "all of them", going);
+}
+
 int main(int argc, char **argv)
 {
-	const std::map<std::string, void (*)()> parts{{"drive", TestDrive}, {"city", TestCity}, {"stops", TestStops}, {"lanes", TestLanes}, {"pass", TestPass}, {"gates", TestGates}, {"trams", TestTrams}, {"ring", TestRing}, {"build", TestBuild}, {"change", TestChange}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
+	const std::map<std::string, void (*)()> parts{{"drive", TestDrive}, {"city", TestCity}, {"stops", TestStops}, {"lanes", TestLanes}, {"pass", TestPass}, {"gates", TestGates}, {"trams", TestTrams}, {"ring", TestRing}, {"yard", TestYard}, {"build", TestBuild}, {"change", TestChange}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
 	for (auto &[name, test] : parts) if (argc < 2 || name == argv[1]) test();
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);
 	return failures != 0;
