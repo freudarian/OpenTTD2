@@ -56,7 +56,8 @@ ClearPlan PlanClear(const Network &net, const Surroundings &around, const Clear 
 			return true;
 		};
 		for (auto &[id, s] : l.slabs) if (take(id, s.station, s.At(s.Length() / 2).XY(), PlanRemoval(around.layout, around.company, s.At(s.Length() / 2).XY(), around.rate).cost)) for (uint32_t b : {s.left, s.right}) if (b && --used[b] == 0) berth_goes[b] = true;
-		for (auto &[id, b] : l.berths) if (b.kind != StopKind::Rail && take(id, b.station, b.line[b.line.size() / 2], tune::STOP_PRICE / 10 / 1000 * around.rate / 1000)) berth_goes[id] = true;
+		for (auto &[id, b] : l.berths) if (b.yard && std::find(plan.platforms.begin(), plan.platforms.end(), b.yard) != plan.platforms.end()) berth_goes[id] = true;
+		for (auto &[id, b] : l.berths) if (b.kind != StopKind::Rail && !b.yard && take(id, b.station, b.line[b.line.size() / 2], tune::STOP_PRICE / 10 / 1000 * around.rate / 1000)) berth_goes[id] = true;
 	}
 	if (around.rails && c.stations) for (auto &[id, d] : around.rails->depots) if (box.Has(d.p.XY() + d.in * (tune::SHED / 2))) {
 		if (d.company != around.company) { keep(FOREIGN); continue; }

@@ -189,6 +189,14 @@ constexpr double ROAD_QUICKEST = 1.6;     ///< m/s2 for getting going, with peop
 constexpr double ROAD_CREEP = 2.0;        ///< m/s. A full truck gets up every hill at walking speed.
 constexpr double ROAD_ROLLING = 0.010, ROAD_AIR = 2.6; ///< Rubber on a road, and wind as for trains.
 constexpr double DRIVEWAY = 9;            ///< Metres along the lane for the bend into a depot.
+constexpr double BAY_LONG = 19, BAY_WIDE = 5; ///< The longest bus is 17.8 m. Between two of them there is room for people.
+constexpr double BAY_BEND = 7;            ///< Radius of the ways in a yard: tight, but they drive slowly there.
+constexpr double BAYS_EDGE = 2.5;         ///< From the pavement to the middle of the lane along the front, and the same behind the lane at the back.
+constexpr double BAYS_DEEP = 2 * BAYS_EDGE + 2 * BAY_BEND + BAY_LONG;
+constexpr int BAYS_LEAST = 2, BAYS_MOST = 10;
+constexpr double BAYS_FALL = 1.2;         ///< Metres that the road may climb beside it, because the yard itself is level.
+constexpr double BAYS_BEND = 0.6;         ///< Metres that the road beside it may bend away from a straight line.
+constexpr int64_t BAYS_PRICE = 6000000, BAY_PRICE = 3000000; ///< 60,000 for the ground and the ways, and 30,000 for each bay: with many bays cheaper than stops along streets, but it needs the room.
 constexpr double DRIVEWAY_SPEED = 3.5;
 constexpr int ROAD_PATIENCE = 600;        ///< Ticks at a crossing, after which somebody goes before the larger road.
 constexpr int ROAD_LOST = 1500;           ///< Ticks, after which somebody takes any way that is free, so that no jam lasts for ever.

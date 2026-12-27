@@ -44,7 +44,7 @@ endforeach()
 # Buses, trucks, trams and traffic.
 add_executable(rv_traffic tests/traffic.cpp)
 target_link_libraries(rv_traffic PRIVATE rv Threads::Threads)
-foreach(part drive city stops lanes pass gates trams ring build change wild large same)
+foreach(part drive city stops lanes pass gates trams ring yard build change wild large same)
     add_test(NAME traffic_${part} COMMAND rv_traffic ${part})
 endforeach()
 # The newspaper.
@@ -80,7 +80,7 @@ endforeach()
 # Trains in a whole game.
 add_executable(rail_test tests/rail_test.cpp)
 target_link_libraries(rail_test PRIVATE rv Threads::Threads)
-foreach(part line area wild1 wild2 wild3 same)
+foreach(part line area bays wild1 wild2 wild3 same)
     add_test(NAME rail_${part} COMMAND rail_test ${part})
 endforeach()
 # Towns: see Docs/towns.md.

@@ -74,7 +74,19 @@ A test looks at each vehicle on its real place, all the time, and fails when two
 
 Choices: 28 m to the middle of the road if there is room, else 24, 20 or 16 m; the player can choose 16 to 40 m. Small ones cost speed: in a busy town with one at each second crossing, buses drove 5.2 m/s with ordinary crossings, 4.9 to 5.3 with 28 m, 4.3 with 20 m and 2.5 with 16 m. Who is on the ring goes first, there are never lights, and vehicles enter while it is less than half full. No trams, highways, bridges, stops or depots on it.
 
+## Yards with bays
+
+For busy stops of buses or trucks (rv/bays.h). `BuildStation` makes one when `StationDraft::bays` is 2 to 10; the mouse gives the road and its side. It joins a station like any other stop, also one with trains.
+
+- In the layout it is a `Slab` with `bays` above 0 (no platform: `z` is its ground, `line` its middle along the road, `width` how deep it is), and one `Berth` for each bay with `yard` and `bay`. So houses, roads, clearing, undo and removal treat it as they treat a platform, and it goes as a whole.
+- World, before a yard is removed or cleared, also by undo: `Traffic::Danger(next layout)`. Empty when nobody is inside. `Stations::Busy` only knows those who stand in a bay.
+- For the picture: `BayLine(lanes, berth, slab.z, part)` gives the ways, `Traffic::Point` the vehicles as everywhere. The ground is level inside, but the first metre beside the pavement follows the road, up to 0.8 m higher or lower: the asphalt should hide that.
+
+Vehicles come in at one end, drive around the back into a bay, and leave along the front at the other end. They follow each other at a distance, and who passes in front of a bay goes first. Whoever comes to a full yard waits on the road for 30 seconds, and then drives around once.
+
+Choices: 60,000 and 30,000 for each bay, plus earth. 55 m of straight road without a crossing for 2 bays, and 5 m more for each further one; 38 m deep. The road may climb 1.2 m along it. Only from the lane beside it: who comes from the other side turns around at the next crossing. No trams.
+
 ## Not there yet
 
-- Bus yards with bays, footpaths and cycle paths, tolls.
+- Footpaths and cycle paths, tolls. A yard cannot be reached across the road.
 - Drive-in stops at a station building.

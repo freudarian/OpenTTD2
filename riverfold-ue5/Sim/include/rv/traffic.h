@@ -1,10 +1,12 @@
 // Riverfold: buses, trucks, trams, and the cars of the people: what can be bought, and how everything drives together.
 // A part of the world. See Docs/roads.md.
 #pragma once
+#include "rv/bays.h"
 #include "rv/dispatch.h"
 #include "rv/ring.h"
 #include "rv/streets.h"
 #include <optional>
+#include <set>
 
 namespace rv {
 
@@ -44,7 +46,10 @@ struct Strip {
 	Lane to;                               ///< Of a turn and of the way out: where it goes.
 	uint32_t yard = 0;
 	double from = 0, end = 0;              ///< Along the lane, in the direction of travel. For the others 0 and the length.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.type, s.lane, s.to, s.yard, s.from, s.end); }
+	uint32_t court = 0, bay = 0;           ///< In a yard with bays: the slab, and the berth. The last part of the way out has no bay.
+	struct Spot : Vec3 { template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y, s.z); } };
+	std::vector<Spot> line;                ///< The way through it, with points at equal distances.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.type, s.lane, s.to, s.yard, s.from, s.end, s.court, s.bay, s.line); }
 	double Length() const { return this->end - this->from; }
 	/* These follow from the lanes. */
 	int queue = -1;                        ///< Everybody who is on it, or may come on to it.
@@ -167,6 +172,7 @@ public:
 	std::string Danger(const Network &next) const;
 	/** The same for a roundabout, asked before its roads are divided. Private cars on the crossing just disappear. */
 	std::string Danger(const RingPlan &plan) const;
+	std::string Danger(const Layout &next) const; ///< Somebody is in a yard with bays that would go.
 	/** Road works in a town: some of its streets are dug up. */
 	StreetsPtr DigUp(Vec2 centre, double radius, int64_t until, uint64_t seed) const;
 
@@ -267,6 +273,17 @@ private:
 	void Inside(RoadVehicle &vehicle, uint32_t yard, Scene &scene);
 	bool Jammed(const Mover &mover) const; ///< It waits for somebody who waits for it.
 	void Tow(RoadVehicle &vehicle, Scene &scene);
+	/* bays.cpp */
+	/** A yard now: the bays that are taken, and the tails that others must stay behind. All ways in share their first part, and all ways out their last one. */
+	struct Court {
+		std::set<uint32_t> bays;
+		double in = 1e9;                   ///< Metres from the start of the way in to the last tail that is not in its bay yet.
+		double out = -1e9;                 ///< Metres from the last tail to the edge of the road. Below 0: beyond it.
+	};
+	Court CourtOf(uint32_t slab, const Mover *not_me, double ahead_of) const; ///< @param ahead_of Only those in front of this place on the way in, or on the way out. Below -1e8: all.
+	Strip BayStrip(const Berth &bay, const Layout &layout, BayPart part) const;
+	bool IntoBay(RoadVehicle &vehicle, const Berth &any, Scene &scene); ///< From the lane, when a bay is free.
+	void InBay(RoadVehicle &vehicle, Scene &scene); ///< One step in the yard.
 	void LeaveYards(Scene &scene);
 	void Watch(Scene &scene);
 	void Day(RoadVehicle &vehicle, Scene &scene);
