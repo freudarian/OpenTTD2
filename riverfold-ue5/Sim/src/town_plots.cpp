@@ -76,6 +76,7 @@ BuildingKind Choose(const TownLand &w, const TownData &t, Vec2 p, bool work, Ran
 bool Fit(const TownLand &w, const TownData &t, BuildingKind kind, const Frontage &at, uint32_t seed, Building &b, uint32_t instead)
 {
 	const Edge &e = *w.net.GetEdge(at.edge);
+	if (e.road == RoadKind::Highway || e.road == RoadKind::Tramway) return false; // No doors there.
 	const BuildingSpec &spec = SpecOf(kind);
 	const double half = spec.width / 2.0;
 	/* A little away from the corner, where the pavement is round. */
@@ -86,7 +87,7 @@ bool Fit(const TownLand &w, const TownData &t, BuildingKind kind, const Frontage
 	b.town = t.id; b.kind = kind; b.seed = seed; b.width = spec.width; b.depth = spec.depth; b.started = w.day; b.year = w.year;
 	b.zone = ZoneAt(t, road + out * 15);
 	const double garden = FrontGarden(b.zone, seed), side = SideRoom(b.zone, kind, seed);
-	const Vec2 p = road + out * (ROAD_HALF + PAVEMENT + garden + spec.depth / 2.0);
+	const Vec2 p = road + out * (RulesOf(e).side + garden + spec.depth / 2.0);
 	b.turn = Atan2(-out.y, -out.x);
 	b.p = {p.x, p.y, 0};
 	const District *d = DistrictAt(w, p);
@@ -117,8 +118,8 @@ bool Fit(const TownLand &w, const TownData &t, BuildingKind kind, const Frontage
 	const double wide = std::max(hx, hy) + 12;
 	for (uint32_t id : w.net.Near(p.x - wide, p.y - wide, p.x + wide, p.y + wide)) {
 		const Edge &o = *w.net.GetEdge(id);
-		double free = o.kind == Kind::Road ? ROAD_HALF + PAVEMENT + 0.25 : 5.5;
-		const double drop = RulesOf(o.kind).drop;
+		double free = o.kind == Kind::Road ? RulesOf(o).side + 0.25 : 5.5;
+		const double drop = RulesOf(o).drop;
 		for (size_t k = 0; k < o.line.size(); k++) {
 			const Vec2 q = o.line[k];
 			if (std::abs(q.x - p.x) > wide || std::abs(q.y - p.y) > wide) continue;
@@ -310,7 +311,7 @@ bool PlanLarger(const TownLand &w, TownData &t, Building &out, std::vector<Build
 				return true;
 			}
 			/* Which neighbour is in the way? */
-			Vec2 p = e.path.At(at.s) + e.path.Direction(at.s).Left() * (at.side * (ROAD_HALF + PAVEMENT + 1 + spec.depth / 2.0));
+			Vec2 p = e.path.At(at.s) + e.path.Direction(at.s).Left() * (at.side * (RulesOf(e).side + 1 + spec.depth / 2.0));
 			Building want;
 			want.p = {p.x, p.y, 0}; want.turn = b->turn; want.width = spec.width; want.depth = spec.depth;
 			BuildingPtr next;

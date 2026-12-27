@@ -227,7 +227,7 @@ Result World::DropPieces(uint8_t player, std::vector<ClearPlan::Piece> pieces, i
 	this->FreeLand(dropped, p.land);
 	FitLand(this->land, *now, {}, touched, parallel, p.land);
 	this->scars.Log(&p.scars);
-	for (const EdgePtr &e : dropped) this->scars.MarkAlong(e->Open(), RulesOf(e->kind).flat + 3, this->woods->month);
+	for (const EdgePtr &e : dropped) this->scars.MarkAlong(e->Open(), RulesOf(*e).flat + 3, this->woods->month);
 	this->scars.Log(nullptr);
 	for (const LandChange &change : p.land) r.tiles.push_back(change.tile);
 	this->Remember(player, std::move(p));
@@ -347,10 +347,10 @@ Result World::Run(uint8_t player, const BuyLand &c, const Parallel &)
 			if (owner == this->payer) continue;
 			bool free = owner == 0 && !place.Wet(m);
 			auto inside = [&](Vec2 q, double room) { return q.x > low.x - room && q.y > low.y - room && q.x < high.x + room && q.y < high.y + room; };
-			if (free) for (uint32_t id : this->net->Near(low.x - 8, low.y - 8, high.x + 8, high.y + 8)) {
+			if (free) for (uint32_t id : this->net->Near(low.x - 11, low.y - 11, high.x + 11, high.y + 11)) {
 				const Edge &e = *this->net->GetEdge(id);
 				if (e.owner == this->payer) continue; // Land around one's own things.
-				for (size_t i = 0; i < e.line.size() && free; i++) free = e.bridge[i] || !inside(e.line[i], RulesOf(e.kind).side);
+				for (size_t i = 0; i < e.line.size() && free; i++) free = e.bridge[i] || !inside(e.line[i], RulesOf(e).side);
 			}
 			if (free) for (const BuildingPtr &b : this->towns->buildings.Near(low - far, high + far)) free &= b->Distance(m) > Lands::SQUARE * 0.71;
 			if (free) for (const SitePtr &s : *this->economy->Sites()) free &= s->Distance(m) > Lands::SQUARE * 0.71;

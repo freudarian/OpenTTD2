@@ -5,6 +5,7 @@
 #include "rv/economy.h"
 #include "rv/network.h"
 #include "rv/property.h"
+#include "rv/roadwork.h"
 #include "rv/station.h"
 #include "rv/town.h"
 #include "rv/train.h"
@@ -66,7 +67,7 @@ struct BuildRails { RailDraft draft; template <class S, class A> static void Fie
 struct Settle { template <class S, class A> static void Fields(S &, A &) {} };
 
 /** One action, as it is also sent to others. The company pays: several players can work for the same one. */
-struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo, BuildRails, TrainCommand, Clear, BuyLand, PutSign> what; uint8_t company = 1; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.what, s.company); } };
+struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo, BuildRails, TrainCommand, Clear, BuyLand, PutSign, ChangeRoad> what; uint8_t company = 1; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.what, s.company); } };
 /** Changes the rules of the game, or concerns everybody. In multiplayer only the host may do it. */
 bool ForHost(const Command &command);
 
@@ -202,8 +203,10 @@ private:
 	void PassProperty(uint8_t from, uint8_t to);
 	Result Lay(uint8_t player, const Draft &draft, const Parallel &parallel);
 	Result TakeBack(uint8_t player);
+	Result PullDown(uint8_t player, BuildingPtr building);
 	Result Run(uint8_t player, const NewBridge &c, const Parallel &parallel);
 	Result Run(uint8_t player, const ChangeRail &c, const Parallel &parallel);
+	Result Run(uint8_t player, const ChangeRoad &c, const Parallel &parallel); ///< See roadwork.cpp.
 	void Change(uint8_t player, const std::vector<std::shared_ptr<Edge>> &now, int64_t cost, Result &r);
 	Result Run(uint8_t player, const FoundTown &c);
 	Result Run(uint8_t player, const AskTown &c);

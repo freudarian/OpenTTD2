@@ -93,7 +93,7 @@ void World::MakeTowns(const NewGame &game, const Parallel &parallel)
 	this->towns->next_town = uint32_t(places.size() + 1);
 
 	std::vector<uint32_t> edges, nodes;
-	for (const EdgePtr &e : this->net->edges) if (e) { edges.push_back(e->id); this->woods->ClearAlong(e->Open(), TreeRoom(e->kind)); }
+	for (const EdgePtr &e : this->net->edges) if (e) { edges.push_back(e->id); this->woods->ClearAlong(e->Open(), TreeRoom(*e)); }
 	for (const NodePtr &n : this->net->nodes) if (n) nodes.push_back(n->id);
 	std::vector<LandChange> log;
 	FitLand(this->land, *this->net, edges, nodes, parallel, log);
@@ -119,8 +119,8 @@ void World::BuildStreet(const Plan &plan)
 	for (const LandChange &c : log) this->changed.push_back(c.tile);
 	for (uint32_t id : plan.fresh) {
 		const Edge &e = *this->net->GetEdge(id);
-		this->woods->ClearAlong(e.Open(), TreeRoom(e.kind));
-		this->scars.MarkAlong(e.Open(), RulesOf(e.kind).flat + 7, this->woods->month);
+		this->woods->ClearAlong(e.Open(), TreeRoom(e));
+		this->scars.MarkAlong(e.Open(), RulesOf(e).flat + 7, this->woods->month);
 	}
 	this->woods_copy = nullptr;
 }

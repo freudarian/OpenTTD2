@@ -288,7 +288,7 @@ struct Builder {
 		for (uint32_t id : this->place.net.Near(x0 - 12, y0 - 12, x1 + 12, y1 + 12)) {
 			if (std::find(mine.begin(), mine.end(), id) != mine.end()) continue;
 			const Edge &e = *this->place.net.GetEdge(id);
-			double room = e.kind == Kind::Road ? ROAD_HALF + PAVEMENT + 0.8 : 2.3;
+			double room = e.kind == Kind::Road ? RulesOf(e).side + 0.8 : 2.3;
 			for (size_t i = 0; i < e.line.size(); i++) {
 				if (e.bridge[i] && e.z[i] > z + 9) continue; // High above the roofs.
 				if (start && (e.line[i] - *start).Dot(way) <= 0.5 && (e.line[i] - *start).Length() < 200) continue;

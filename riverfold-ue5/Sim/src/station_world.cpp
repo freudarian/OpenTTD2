@@ -77,7 +77,7 @@ void World::Closed(uint8_t company)
 	this->FreeLand(tracks, log);
 	for (const Corridor &c : sheds) this->FreeGround({c}, log);
 	for (const LandChange &c : log) this->changed.push_back(c.tile);
-	for (const EdgePtr &e : tracks) this->scars.MarkAlong(e->line, RulesOf(e->kind).flat + 3, this->woods->month);
+	for (const EdgePtr &e : tracks) this->scars.MarkAlong(e->line, RulesOf(*e).flat + 3, this->woods->month);
 	this->again.clear();
 	this->past.clear();
 }

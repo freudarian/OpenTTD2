@@ -49,9 +49,9 @@ bool World::FreeForDepot(const Depot &d) const
 		const Vec2 p = d.p.XY() + d.in * at;
 		const Vec3 q{p.x, p.y, d.p.z};
 		if (around->InTheWay(q, tune::SHED_HALF) || around->OnStation(q, tune::SHED_HALF)) return false;
-		for (Kind kind : {Kind::Road, Kind::Track}) if (Hit h = this->net->Nearest(p, tune::SHED_HALF + RulesOf(kind).side, kind); h.edge) {
-			const Edge &e = *this->net->GetEdge(h.edge);
-			if (e.a != d.node && e.b != d.node) return false;
+		for (uint32_t id : this->net->Near(p.x - 20, p.y - 20, p.x + 20, p.y + 20)) {
+			const Edge &e = *this->net->GetEdge(id);
+			if (e.a != d.node && e.b != d.node && NearestOf(e, p, false).distance <= tune::SHED_HALF + RulesOf(e).side) return false;
 		}
 	}
 	return true;

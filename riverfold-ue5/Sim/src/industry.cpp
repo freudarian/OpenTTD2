@@ -341,9 +341,9 @@ SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const A
 	if (place.buildings) for (const BuildingPtr &b : place.buildings->Near(p - Vec2{round + houses + 60, round + houses + 60}, p + Vec2{round + houses + 60, round + houses + 60})) {
 		if (site.Distance(b->p.XY()) < houses + std::max(b->width, b->depth) / 2 + 1) return fail(b->p.XY(), spec.siting == Siting::AwayFromHouses ? name + " must not stand next to houses." : "A house is in the way.");
 	}
-	for (uint32_t id : place.net.Near(p.x - round - 10, p.y - round - 10, p.x + round + 10, p.y + round + 10)) {
+	for (uint32_t id : place.net.Near(p.x - round - 12, p.y - round - 12, p.x + round + 12, p.y + round + 12)) {
 		const Edge &e = *place.net.GetEdge(id);
-		double free = (e.kind == Kind::Road ? ROAD_HALF + PAVEMENT : 2.5) + 1;
+		double free = (e.kind == Kind::Road ? RulesOf(e).side : 2.5) + 1;
 		for (Vec2 q : e.line) if (site.Distance(q) < free) return fail(q, e.kind == Kind::Road ? "A road is in the way." : "A track is in the way.");
 	}
 
@@ -457,7 +457,7 @@ std::vector<Field> FieldsOf(const WorksSite &site, const Place &place)
 		auto inside = [&](Vec2 q, double room) { for (int k = 0; k < 4; k++) { Vec2 a = f.corner[k], b = f.corner[(k + 1) % 4]; if ((b - a).Unit().Cross(q - a) < -room) return false; } return true; };
 		Vec2 lo = f.corner[0], hi = lo;
 		for (Vec2 c : f.corner) { lo = {std::min(lo.x, c.x), std::min(lo.y, c.y)}; hi = {std::max(hi.x, c.x), std::max(hi.y, c.y)}; }
-		for (uint32_t id : place.net.Near(lo.x - 8, lo.y - 8, hi.x + 8, hi.y + 8)) { const Edge &e = *place.net.GetEdge(id); for (Vec2 q : e.line) if (inside(q, e.kind == Kind::Road ? 7 : 5)) { ok = false; break; } }
+		for (uint32_t id : place.net.Near(lo.x - 11, lo.y - 11, hi.x + 11, hi.y + 11)) { const Edge &e = *place.net.GetEdge(id); for (Vec2 q : e.line) if (inside(q, e.kind == Kind::Road ? RulesOf(e).side + 0.6 : 5)) { ok = false; break; } }
 		for (const House &h : place.houses) if (h.p.x > lo.x - 12 && h.p.x < hi.x + 12 && h.p.y > lo.y - 12 && h.p.y < hi.y + 12 && inside(h.p.XY(), 9)) { ok = false; break; }
 		if (ok && place.buildings) for (const BuildingPtr &b : place.buildings->Near(lo - Vec2{16, 16}, hi + Vec2{16, 16})) if (inside(b->p.XY(), std::max(b->width, b->depth) / 2 + 2)) { ok = false; break; }
 		for (Vec2 c : f.corner) ok &= OwnerOf(place.lands, c) == 0;

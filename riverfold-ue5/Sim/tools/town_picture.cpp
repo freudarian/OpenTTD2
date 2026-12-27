@@ -71,8 +71,8 @@ int main(int count, char **words)
 			for (uint32_t id : roads) {
 				const Edge &e = *net->GetEdge(id);
 				double d = 1e9;
-				for (size_t k = 0; k < e.line.size(); k++) if (std::abs(e.line[k].y - p.y) < 8) d = std::min(d, (e.line[k] - p).Length());
-				if (d < ROAD_HALF) { rgb[0] = 92; rgb[1] = 90; rgb[2] = 92; } else if (d < ROAD_HALF + PAVEMENT && rgb[0] != 92) { rgb[0] = rgb[1] = 196; rgb[2] = 188; }
+				for (size_t k = 0; k < e.line.size(); k++) if (std::abs(e.line[k].y - p.y) < 11) d = std::min(d, (e.line[k] - p).Length());
+				if (d < SpecOf(e.road).half) { rgb[0] = 92; rgb[1] = 90; rgb[2] = 92; } else if (d < RulesOf(e).side && rgb[0] != 92) { rgb[0] = rgb[1] = 196; rgb[2] = 188; }
 			}
 			for (const BuildingPtr &b : near) {
 				if (b->Distance(p) > 0) continue;

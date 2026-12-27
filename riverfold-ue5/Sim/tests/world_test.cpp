@@ -346,7 +346,7 @@ static void TestLines()
 	std::vector<uint8_t> beds;
 	const Vec2 way = one.path.Direction(h.s);
 	for (int i = -5; i <= 5; i++) { Vec2 q = one.path.At(h.s) + way * (i * 2.0) + way.Left() * 13.5; beside.push_back({q.x, q.y, one.Z(h.s)}); beds.push_back(1); }
-	const double room = RoomBeside(*w.Net(), Kind::Road, beside, beds);
+	const double room = RoomBeside(*w.Net(), DeckHalf(Kind::Road, RoadKind::Street), beside, beds);
 	Check(room > -1 && room < 1 && !Unfit(BridgeKind::Hanging, 1990, 100, 10, room).empty(), "no hanging bridge close beside another one: " + Unfit(BridgeKind::Hanging, 1990, 100, 10, room), room);
 }
 
