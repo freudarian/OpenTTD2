@@ -144,6 +144,7 @@ constexpr double TAKEN_COST = 600;        ///< Metres of detour for a track wher
 constexpr int SEARCH_TICKS = 60;          ///< A waiting train looks for another way each 3 seconds.
 constexpr int DEPOT_TICKS = 100;          ///< Time inside for a service.
 constexpr double DEPOT_DETOUR = 4000;     ///< Metres to a depot that a train goes to by itself.
+constexpr int STATUS_TICKS = 100;         ///< Five seconds without a way, before the window of the train says so.
 constexpr int STUCK_TICKS = 1200;         ///< A minute at a red signal, before a train may turn around by itself.
 constexpr int JAM_TICKS = 200;            ///< Trains that wait for each other are looked for each 10 seconds.
 constexpr double TRAIN_LONGEST = 450;     ///< As long as the longest platform.
@@ -157,5 +158,55 @@ constexpr int BROKEN_TICKS = 160;         ///< 8 seconds.
 constexpr int TEETHING_YEARS = 3;         ///< A new model loses up to a quarter of its reliability in its first years.
 constexpr int WRECK_TICKS = 1200;         ///< A minute until the track is free again.
 constexpr int GRIEF = -120, GRIEF_TICKS = 180 * DAY_TICKS; ///< Rating after an accident, for half a year.
+
+/* Roads. A town of the game has streets of 40 to 80 m between crossings, so everything about traffic is short and quick. */
+constexpr double ROAD_PULL = 2.4;         ///< m/s2 to the side: 21 km/h in the tightest bend of 14 m, 56 km/h with 100 m.
+constexpr double TURN_PULL = 2.8;         ///< The same at crossings, where people turn the wheel more: 15 km/h around a corner of 6 m.
+constexpr double TOUCH_ROAD = 2.75;       ///< Middles of two ways over a crossing closer than this: vehicles of 2.5 m would touch.
+constexpr double END_ROOM = 7;            ///< Metres at the end of a road where vehicles turn around.
+constexpr double GATE_ROOM = 5;           ///< Metres from the middle of a track to the line where vehicles wait.
+constexpr double YARD_WIDE = 18, YARD_DEEP = 16; ///< Ground of a road depot, along the road and away from it.
+constexpr double YARD_CLEAR = 13;         ///< Metres of road without a crossing on both sides of its gate, so that a long bus gets in.
+constexpr int64_t YARD_PRICE = 7000000;   ///< 70,000: less than half of a depot for trains, because everything is smaller.
+constexpr int64_t POINT_PRICE = 1000000;
+constexpr int64_t LIGHTS_PRICE = 2500000; ///< 25,000 for a crossing.
+constexpr double RING_SMALLEST = 16, RING_LARGEST = 40; ///< Radius of a roundabout, to the middle of the road. A bus of 18 m needs the smallest one.
+constexpr double RING_USUAL = 28;         ///< The size that is tried first. Four roads then leave room for a bus between them. Measured in a busy town with one at each second crossing: 28 m is about as fast as ordinary crossings (4.9 to 5.3 m/s against 5.2), 20 m a fifth slower, 16 m half as fast.
+constexpr double RING_ROOM = 1.5;         ///< Metres of the ring that must be left between two roads.
+constexpr double RING_SLOPE = 0.05;
+constexpr int64_t RING_PRICE = 60000;     ///< 600 for each metre: about 60,000 for the smallest one, three times as much as traffic lights.
+
+/* Traffic. */
+constexpr double ROAD_BRAKE = 3.0;        ///< m/s2 that everybody can brake with. The distances between vehicles count on it.
+constexpr double ROAD_EASE = 2.0;         ///< And what drivers use for a place where they know that they must stop.
+constexpr double REACTION = 0.6;          ///< Seconds. With it a queue leaves a light at about one car in two seconds.
+constexpr double ROAD_GAP = 2.0;          ///< Metres between two vehicles that stand.
+constexpr double STOP_LINE = 0.8;         ///< Metres before the crossing where the first one stands.
+constexpr double SIDEWAYS = 1.3;          ///< Metres a second to the side while changing lanes: two and a half seconds.
+constexpr double PASS_MOST = 190;         ///< Metres of the other lane that somebody borrows to overtake.
+constexpr double PASS_FASTER = 2.5;       ///< m/s. With less difference nobody overtakes.
+constexpr double ROAD_QUICKEST = 1.6;     ///< m/s2 for getting going, with people standing in the bus.
+constexpr double ROAD_CREEP = 2.0;        ///< m/s. A full truck gets up every hill at walking speed.
+constexpr double ROAD_ROLLING = 0.010, ROAD_AIR = 2.6; ///< Rubber on a road, and wind as for trains.
+constexpr double DRIVEWAY = 9;            ///< Metres along the lane for the bend into a depot.
+constexpr double DRIVEWAY_SPEED = 3.5;
+constexpr int ROAD_PATIENCE = 600;        ///< Ticks at a crossing, after which somebody goes before the larger road.
+constexpr int ROAD_LOST = 1500;           ///< Ticks, after which somebody takes any way that is free, so that no jam lasts for ever.
+constexpr int ROAD_STUCK = 3000;          ///< Ticks. When all in a circle have waited so long for each other, one is towed to a depot.
+constexpr double WAY_HASTE = 1.2;         ///< How much a search prefers roads towards the goal. With 1 it finds the very best way, but looks at five times as many roads.
+constexpr int GATE_SECONDS = 9;           ///< A level crossing closes so long before the train: a slow truck of 16 m needs six.
+constexpr int GREEN_TICKS = 200, GREEN_MOST = 600; ///< Of traffic lights: 10 seconds, and up to 30 while more come.
+constexpr int BUSY_LIGHTS = 1500, BUSY_CALM = 150; ///< Ticks that vehicles have waited lately, for lights to come and to go.
+constexpr int LIGHTS_YEAR = 1920;
+constexpr int ROAD_SEARCH = 60;           ///< Ticks until somebody without a way looks again.
+constexpr int ROAD_SEARCH_LOST = 300;     ///< The same after it has found none: looking everywhere takes time.
+constexpr double QUEUE_COST = 12;         ///< Seconds for each vehicle that is on its way to the same stop.
+constexpr double BACK_COST = 22, GATE_COST = 5, CROSSING_COST = 2; ///< Seconds for turning around, a level crossing, and a crossing.
+constexpr double ROAD_DETOUR = 180;       ///< Seconds to a depot that a vehicle goes to by itself.
+constexpr int FLIP_TICKS = 80;            ///< A tram driver walks to the other end.
+constexpr int CARS_FROM = 1905, CARS_ALL = 1965; ///< The years in which the people get their cars.
+constexpr int PEOPLE_FOR_CAR = 30;        ///< In the end one car is on the road for so many people: a town of 3,000 has 100. More would fill the short streets of a small town.
+constexpr int CARS_MOST = 2500;           ///< On the whole map, for the speed of the game.
+constexpr double DRIVEWAY_CAR = 4.6;      ///< Metres from the kerb lane to a parking place beside the house.
 
 } // namespace rv::tune

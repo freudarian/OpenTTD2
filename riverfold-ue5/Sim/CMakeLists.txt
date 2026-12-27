@@ -41,6 +41,12 @@ target_link_libraries(rv_railway PRIVATE rv Threads::Threads)
 foreach(part drive earn signals crash orders times yard build wild large same)
     add_test(NAME railway_${part} COMMAND rv_railway ${part})
 endforeach()
+# Buses, trucks, trams and traffic.
+add_executable(rv_traffic tests/traffic.cpp)
+target_link_libraries(rv_traffic PRIVATE rv Threads::Threads)
+foreach(part drive city stops lanes pass gates trams ring build change wild large same)
+    add_test(NAME traffic_${part} COMMAND rv_traffic ${part})
+endforeach()
 # The newspaper.
 add_executable(rv_paper tests/paper.cpp)
 target_link_libraries(rv_paper PRIVATE rv Threads::Threads)

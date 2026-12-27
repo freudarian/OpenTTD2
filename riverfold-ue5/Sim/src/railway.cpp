@@ -901,7 +901,8 @@ std::string Railway::StatusOf(const RealTrain &t, const Scene &scene) const
 	}
 	if (t.state == TrainState::Turning) return "Turning around.";
 	if (t.stopped) return t.speed > 0 ? "Stopping." : "Stopped.";
-	if (t.trouble == RealTrain::Trouble::NoWay) return "No way to " + goal + ".";
+	/* For a moment that is so each time before it turns around at the end of a line. */
+	if (t.trouble == RealTrain::Trouble::NoWay && tick - t.trouble_since >= STATUS_TICKS) return "No way to " + goal + ".";
 	if (t.trouble == RealTrain::Trouble::NoOrders) return "No orders.";
 	if (t.trouble == RealTrain::Trouble::Endless) return "Its orders never arrive anywhere.";
 	if (t.speed == 0 && t.waiting_since >= 0) {

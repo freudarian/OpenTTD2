@@ -49,7 +49,7 @@ A train claims up to the next signal in its direction, its platform, a depot, or
 - `TrainState::Broken`: dark smoke. `Turning`: the engine changes ends. `Spot` of the driver after passing a red signal: `sight`.
 - Doors of a depot open when `HoldsDepot(depot)` and a train is close, or is partly inside.
 - Level crossings: `Coming(edge, s, seconds)`. Close them when it is true for 10 seconds.
-- A signal stands 2.6 m beside the track, on the side that is chosen for the whole game. Tracks closer than 5.2 m need a gantry, see `Art/TRACKSIDE.md`.
+- A new signal is for trains that have the mouse on their right side. A signal stands 2.6 m beside the track, on the side that is chosen for the whole game. Tracks closer than 5.2 m need a gantry, see `Art/TRACKSIDE.md`.
 
 ## Accidents
 

@@ -365,8 +365,8 @@ struct RailBuilder {
 		const Edge &e = *this->tracks.Get(a.edge);
 		const Vec3 p = e.At(a.s);
 		if (!this->Mine(e)) return this->Fail(p, "This track belongs to another company.");
-		/* The mouse is on the right side of the trains that it is for. */
-		bool forward = e.path.Direction(a.s).Cross(this->A() - p.XY()) <= 0;
+		/* The mouse is on the right side of the trains that it is for. Left() is that side on the screen, see Vec2. */
+		bool forward = e.path.Direction(a.s).Cross(this->A() - p.XY()) >= 0;
 		if (!this->draft.drag && !this->draft.fill) {
 			if (std::vector<uint32_t> old = this->SignalsNear(a.edge, a.s, 8); !old.empty()) return this->Cycle(old);
 			if (const char *why = this->NoSignal(a.edge, a.s)) return this->Fail(p, why);
