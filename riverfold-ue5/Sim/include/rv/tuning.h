@@ -217,4 +217,10 @@ constexpr int PEOPLE_FOR_CAR = 30;        ///< In the end one car is on the road
 constexpr int CARS_MOST = 2500;           ///< On the whole map, for the speed of the game.
 constexpr double DRIVEWAY_CAR = 4.6;      ///< Metres from the kerb lane to a parking place beside the house.
 
+/* ---------------------------------------------------------------- Ships and water */
+constexpr double RAPIDS = 0.003;          ///< A river that falls more than 3 m in a kilometre is too fast. Large rivers with ships fall ten times less.
+constexpr double DECK_THICK = 1.4;        ///< Of a bridge, from the road or rails to its lowest beam.
+constexpr int KEEL_ROOM = 5, MAST_ROOM = 5; ///< Decimetres between a ship and the ground, and between it and a bridge.
+constexpr int SEA_ROOM = 4;               ///< Points of the chart, so 64 m: further from the shore is not safer.
+
 } // namespace rv::tune
