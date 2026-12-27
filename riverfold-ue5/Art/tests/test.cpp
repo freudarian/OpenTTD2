@@ -1,5 +1,5 @@
 // Riverfold: checks the pieces and the rules that place them.
-#include "rvart/industry.h"
+#include "rvart/town.h"
 #include "rvart/line.h"
 #include "rvart/station.h"
 #include "rvart/train.h"
@@ -43,7 +43,7 @@ static void Pieces()
 		CHECK(bad == 0, "%s has %d corners that are not sound", name.c_str(), bad);
 		CHECK(away == 0, "%s has %d corners that are lit from the wrong side", name.c_str(), away);
 		CHECK(colour == 0, "%s has %d wrong colours", name.c_str(), colour);
-		CHECK(i < piece::WINDOW || i == piece::COOLER || i == piece::HEADFRAME || i == piece::HEAP || i == piece::FURNACE || i == piece::TOWER_JIB || i == piece::BANK_FRONT || i == piece::TOWN_TANK || i == piece::BREEZE_BODY || i == piece::TOY_MILL || i == piece::TOY_TOWER || i == piece::COACH || (high.z - low.z < 16 && high.x - low.x < 16), "%s is too large", name.c_str());
+		CHECK(i < piece::WINDOW || i == piece::COOLER || i == piece::HEADFRAME || i == piece::HEAP || i == piece::FURNACE || i == piece::TOWER_JIB || i == piece::BANK_FRONT || i == piece::TOWN_TANK || i == piece::BREEZE_BODY || i == piece::TOY_MILL || i == piece::TOWN_SPIRE || i == piece::LIGHT_MAST || i == piece::MARKET_FRONT || i == piece::MARKET_ROOF || i == piece::TOY_TOWER || i == piece::COACH || (high.z - low.z < 16 && high.x - low.x < 16), "%s is too large", name.c_str());
 		std::printf("%-24s %7zu triangles\n", name.c_str(), s.triangles.size());
 		sizes.push_back(s.triangles.size());
 		all += s.triangles.size();
@@ -436,6 +436,55 @@ static void Line()
 	std::printf("Two bridges of 68 m: %zu triangles when all are drawn in full\n", triangles);
 }
 
+/** Every building of a town, on flat land and on a slope. */
+static void Towns()
+{
+	struct Plan { double width, depth; int low, high; };
+	const Plan plans[] = {{6, 9, 2, 2}, {10, 7, 1, 1}, {9, 9, 2, 2}, {6, 9, 3, 3}, {20, 10, 1, 1}, {5, 8, 2, 2}, {12, 11, 2, 2}, {13, 9, 2, 2}, {14, 12, 4, 5}, {18, 12, 4, 10}, {22, 16, 5, 8}, {9, 8, 2, 2}, {14, 10, 2, 3}, {10, 9, 1, 2}, {24, 16, 1, 1}, {24, 20, 4, 4}, {18, 14, 5, 7}, {22, 22, 10, 20}, {30, 22, 1, 1}, {16, 12, 2, 4}, {7, 12, 1, 1}, {14, 30, 1, 1}, {20, 16, 3, 3}, {22, 12, 2, 2}, {14, 12, 2, 2}, {24, 30, 2, 2}, {34, 22, 2, 2}, {32, 16, 3, 3}, {70, 90, 1, 1}, {18, 12, 2, 2}, {26, 24, 1, 1}, {38, 32, 1, 1}};
+	static_assert(std::size(plans) == static_cast<size_t>(Town::End));
+	size_t most = 0;
+	int heaviest = 0;
+	for (int kind = 0; kind < static_cast<int>(Town::End); kind++) for (int which = 0; which < 12; which++) {
+		const Plan &p = plans[kind];
+		const double size = which % 3 == 0 ? 1 : which % 3 == 1 ? .9 : 1.1, slope = which < 4 ? 0 : (which % 2 == 0 ? .06 : -.06);
+		TownArt art;
+		art.kind = static_cast<Town>(kind);
+		art.seed = 77 + which * 31;
+		art.frame = Frame{{300, -200, 40}}.Turned(which * .7);
+		art.width = p.width * size;
+		art.depth = p.depth * size;
+		art.floors = p.low + which % (p.high - p.low + 1);
+		art.base = .8 + std::abs(slope) * (p.width + p.depth) * .55;
+		art.front = which % 4;
+		art.left = which % 2 == 1;
+		art.right = which % 4 == 1;
+		art.year = 1880 + which * 12;
+		if (slope != 0) art.ground = [slope](double x, double y) { return -.2 + x * slope * .5 + y * slope; };
+		const TownLook look = BuildTown(art), again = BuildTown(art);
+		CHECK(look.still.size() > 5, "town building %d is empty", kind);
+		CHECK(look.still.size() == again.still.size() && look.moving.size() == again.moving.size() && look.marks.size() == again.marks.size(), "town building %d differs the second time", kind);
+		V3 low{1e9, 1e9, 1e9}, high{-1e9, -1e9, -1e9};
+		size_t triangles = 0;
+		auto look_at = [&](const Placement &q) {
+			CHECK(q.piece >= 0 && q.piece < piece::COUNT && Finite(q.frame.o) && q.scale > 0 && Finite(q.stretch), "town building %d has a wrong piece", kind);
+			CHECK(std::abs(Dot(q.frame.x, q.frame.y)) < 1e-6 && Len(Cross(q.frame.x, q.frame.y) - q.frame.z) < 1e-6 && std::abs(Len(q.frame.x) - 1) < 1e-6, "%s of town building %d has skew axes", PieceAt(q.piece).name.c_str(), kind);
+			CHECK(q.stretch.x > .3 && q.stretch.x < 3 && q.stretch.y > .3 && q.stretch.y < 3, "%s of town building %d is stretched %.2f x %.2f", PieceAt(q.piece).name.c_str(), kind, q.stretch.x, q.stretch.y);
+			const V3 d = q.frame.o - art.frame.o, at{Dot(d, art.frame.x), Dot(d, art.frame.y), d.z};
+			low = {std::min(low.x, at.x), std::min(low.y, at.y), std::min(low.z, at.z)};
+			high = {std::max(high.x, at.x), std::max(high.y, at.y), std::max(high.z, at.z)};
+			triangles += sizes[q.piece];
+		};
+		for (const Placement &q : look.still) look_at(q);
+		for (const Mover &m : look.moving) for (double t : {0.0, 7.3}) { Placement q = m.part; q.frame = MovedAt(m, t); look_at(q); }
+		for (size_t i = 0; i < std::min(look.still.size(), again.still.size()); i++) CHECK(look.still[i].piece == again.still[i].piece && Len(look.still[i].frame.o - again.still[i].frame.o) < 1e-9, "town building %d differs the second time", kind);
+		/* Gardens may be a little larger than the plot, but no more than that. */
+		CHECK(low.x > -art.depth / 2 - 7 && high.x < art.depth / 2 + art.front + 7 && low.y > -art.width / 2 - 5 && high.y < art.width / 2 + 5, "town building %d (%.0f x %.0f, front %.0f) goes from %.1f %.1f to %.1f %.1f", kind, art.width, art.depth, art.front, low.x, low.y, high.x, high.y);
+		CHECK(high.z < art.floors * 4.2 + 32, "town building %d is %.1f m high", kind, high.z);
+		if (triangles > most) { most = triangles; heaviest = kind; }
+	}
+	std::printf("Town: building %d is the heaviest, %zu triangles when it is drawn in full\n", heaviest, most);
+}
+
 int main()
 {
 	Pieces();
@@ -447,6 +496,7 @@ int main()
 	Industries();
 	Trains();
 	Line();
+	Towns();
 	std::printf(failed == 0 ? "All good\n" : "%d checks failed\n", failed);
 	return failed != 0;
 }

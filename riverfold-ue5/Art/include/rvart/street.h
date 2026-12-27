@@ -22,6 +22,9 @@ enum class Body : uint8_t {
 	Chapel,  ///< Small hall with a bell in a tower on its roof.
 	Church,  ///< Long hall with side arms and a tower with a spire.
 	School,  ///< Long house with large windows, a gable in the middle and a bell.
+	Villa,   ///< Large house with a gable and a tower on the corner.
+	Twin,    ///< Two houses under one wide roof.
+	Workshop, ///< Forge or joinery: a hall with a large door against a low house.
 	End
 };
 enum class Finish : uint8_t { Plaster, Brick, Timber, Boards, Stone, End };
@@ -30,7 +33,7 @@ enum class Cover : uint8_t { Pantile, Slate, End };
 constexpr int BODIES = static_cast<int>(Body::End), FINISHES = static_cast<int>(Finish::End), COVERS = static_cast<int>(Cover::End);
 constexpr int HOUSES = 5; ///< The bodies before the station.
 /** Finishes that each body can have, as bits. Only these walls are made. */
-constexpr uint8_t FINISHES_OF[BODIES] = {0b01111, 0b11111, 0b01111, 0b01111, 0b11111, 0b01111, 0b11111, 0b11011, 0b10111, 0b11011, 0b10011, 0b10011};
+constexpr uint8_t FINISHES_OF[BODIES] = {0b01111, 0b11111, 0b01111, 0b01111, 0b11111, 0b01111, 0b11111, 0b11011, 0b10111, 0b11011, 0b10011, 0b10011, 0b10011, 0b01011, 0b01110};
 constexpr bool Allows(Body body, Finish finish) { return FINISHES_OF[static_cast<int>(body)] >> static_cast<int>(finish) & 1; }
 /** Number of the piece for the walls of a body. */
 constexpr int WallPiece(int body, int finish)
@@ -93,6 +96,17 @@ namespace piece {
 		PORT_LEGS, BOLLARD, CARGO, TOWER_JIB, HOUSE_FRAME, MIXER, BANK_FRONT, PAPER_ROLLS, ROOF_VENT,
 		POND, WHEEL_STAND, WATER_WHEEL, WATCHTOWER, TOWN_TANK, CITRUS, CITRUS_GREEN, FRUIT_BOXES, RUBBER_TREE, RUBBER_SHEETS,
 		BUTTONS, YARN_BALL, TOY_MILL, TOY_SAILS, BREEZE_BODY, PINWHEEL, PAINT_POND, MOONBERRY, TOY_TOWER, KITE, BEAR, BEAR_HEAD, JAM_JAR, YARN_PLANT,
+		CITY_FOOT, BASE_BLANK, BASE_WINDOW, BASE_DOOR, BASE_SHOP, BASE_GATE, ///< Larger town buildings, in bays. See town.h for all below.
+		CITY_WALL,                                         ///< Blank, window, tall and balcony, for plaster, brick and stone.
+		CITY_CORNER = CITY_WALL + 12,                      ///< The same three, and the ground floor.
+		CITY_CORNICE = CITY_CORNER + 4, CITY_CORNICE_CORNER, MANSARD, MANSARD_DORMER, MANSARD_LOW, MANSARD_HIGH, BALUSTRADE, BALUSTRADE_POST, FLAT_ROOF, COPING, TURRET_FOOT, TURRET, TURRET_TOP, TOWER_ROOF,
+		STONE_PORCH, PORTICO, GRAND_STEPS, CLOCK_GABLE, TOWN_SPIRE, FLAG_POLE, FLAG, DOME, HORN_SIGN, CARE_SIGN, POST_BOX, ROOF_HUT, ROOF_TANK, MARKET_SIDE, MARKET_FRONT, MARKET_ROOF, STALL,
+		MODERN_BASE,                                       ///< Blank, window, door, shop and garage. Then blank, window, wide window and balcony.
+		MODERN_WALL = MODERN_BASE + 5,
+		MODERN_CORNER = MODERN_WALL + 4, MODERN_EDGE, MODERN_EDGE_CORNER, GLASS_BASE, GLASS_DOOR, GLASS_WALL, GLASS_CORNER_BASE, GLASS_CORNER, GLASS_EDGE_CORNER, GLASS_FOOT, LIFT_RAIL, LIFT_CAR,
+		PLANTER, PARASOL, SUN_PANELS, MARKET_SIGN, TROLLEYS, PARK_LINE,
+		STAND, STAND_CORNER, LIGHT_MAST, GOAL, LAWN, CIRCLE, SCORE_BOARD, FOUNTAIN, STATUE, BANDSTAND, KIOSK, AD_COLUMN, ROUND_BENCH, SLIDE, SANDPIT, ROSE_ARCH, SPOUT, ///< Stadium, squares and parks.
+		WHEEL_SPOKES, WHEEL_DISC, WHEEL_TRUCK, BUS_DOOR, CRICKET, LADYBIRD, DRAGONFLY, SWALLOWTAIL, SWALLOWTAIL_BACK, BUS_JOINT, FIREFLY, ///< Buses. See road.h.
 		COUNT
 	};
 }

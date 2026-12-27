@@ -117,7 +117,7 @@ void Builder::Entrance(const Slot &slot)
 	const bool shop = this->site.body == Body::Shop;
 	if (slot.side == 2) return; // To the platform.
 	if (this->site.body == Body::Station) for (double y : {-1.05, 1.05}) this->OnHouse(piece::WALL_LAMP, slot.at + V3{0, y, 1.85}, 0);
-	if (this->site.body == Body::Corner || (this->site.body == Body::Cottage && this->r.Chance(.5))) {
+	if (this->site.body == Body::Corner || this->site.body == Body::Villa || this->site.body == Body::Twin || (this->site.body == Body::Cottage && this->r.Chance(.5))) {
 		this->OnHouse(piece::PORCH, slot.at, slot.yaw, this->wall);
 		x = slot.at.x + 1.45;
 	} else if (!shop && this->site.body != Body::Gable && (this->site.body == Body::School || this->r.Chance(.6))) {
@@ -295,6 +295,24 @@ void Builder::Surroundings()
 			this->Fence({edge, .8, 0}, {edge, 11, 0}, piece::PICKETS, Rgb(0xFBF7EA));
 			break;
 		}
+		case Body::Workshop: {
+			this->OnGround(piece::LOGS, -4.5, -2.8, Pi);
+			this->OnGround(piece::BARREL, 4.7, -.1, 0);
+			this->OnGround(piece::CRATES, 4.8, -4.3, 0);
+			this->OnGround(piece::POTS, 3.4, 4.4, 0);
+			if (depth > 2) this->OnGround(piece::CART, 5.6, .6, -1.2, {1, 1, 1}, .85);
+			this->OnGround(piece::PLANKS, 1.5, -5.6, Pi / 2, {1, 1, 1}, .7);
+			for (double y : {-3.8, .2}) this->OnHouse(piece::WALL_LAMP, {4.2, y, 2.6}, 0);
+			this->OnHouse(piece::VANE, {4.2, -1.8, 4.0 + 3.1 + .3}, 0);
+			break;
+		}
+		case Body::Villa:
+			this->OnHouse(piece::VANE, {2.75, 3.95, 10.6 + 1.95 * 1.7 + .35}, 0, {1, 1, 1}, 1.2);
+			for (double k : {-1.0, 1.0}) this->OnGround(piece::TUB, 4.6, .5 + k * 1.0, 0);
+			if (!this->site.left) this->Add(piece::IVY, {3.6, -5.3, std::min(this->floor, this->Ground(3.6, -5.3) + .3)}, -Pi / 2);
+			this->OnGround(piece::BENCH, -5.4, 1.0, Pi, this->accent);
+			this->Garden();
+			break;
 		default: this->Garden(); break;
 	}
 }
