@@ -452,7 +452,7 @@ void ARvPlayer::PressKeys(float Delta)
 	Steps.Add({0.1, [] {}, [=, this] { Check(bSteady && Bridge == BridgeKind::Timber, TEXT("G chooses an even slope, and B a kind of bridge")); Up = 9; }});
 	Click(0.42, 0.42);
 	Steps.Add(Move(0.47, 0.42));
-	Steps.Add({0.5, [] {}, [=, this] { const Plan* P = World->Plan(); Check(P && P->bridge == BridgeKind::Timber && P->bridge_length > 10, TEXT("the preview shows that bridge")); if (P) KeyReport += FString::Printf(TEXT("       bridge of %.0f m, %.0f m high %s\n"), P->bridge_length, P->bridge_height, *Text(P->problem)); }});
+	Steps.Add({0.5, [] {}, [=, this] { const Plan* P = World->Plan(); Check(P && P->bridge == BridgeKind::Timber && P->bridge_length > 10, TEXT("the preview shows that bridge")); if (P) KeyReport += FString::Printf(TEXT("       bridge of %.0f m, %.0f m high %s\n"), P->bridge_length, P->bridge_height, UTF8_TO_TCHAR(P->problem.c_str())); }});
 	Click(0.47, 0.42);
 	Count(1, TEXT("clicks build the bridge"));
 	Steps.Add(Tap(EKeys::Escape));

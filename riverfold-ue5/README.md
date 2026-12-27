@@ -43,7 +43,7 @@ RTX 5060 Ti, i9-12900, 3440 x 1440 (drawn at 67% and scaled up by TSR), test of 
 
 | | fps | 95% of frames | 99% of frames | longest frame |
 |---|---|---|---|---|
-| Lumen on, real trains and a burning wreck (2026-12-27) | 81 | 15.9 ms | 18.5 ms | 24.0 ms |
+| Lumen on, new town buildings, real trains and a burning wreck (2026-12-27) | 80 | 16.0 ms | 18.0 ms | 22.5 ms |
 | Lumen on, first real map (The River Bend) | 84 | 15.6 ms | 17.6 ms | 26.9 ms |
 | Lumen off, first real map | 99 | 13.1 ms | 14.3 ms | 18.7 ms |
 | Lumen on, town of 336 houses | 85 | 14.6 ms | 16.3 ms | 21.2 ms |
