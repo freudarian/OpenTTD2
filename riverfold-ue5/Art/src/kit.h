@@ -69,6 +69,9 @@ void MakeWorksWarm(Shape &s, int index);  ///< Water, gold and gems, fruit and r
 
 void MakeWorksToy(Shape &s, int index);   ///< The toy world.
 
+void MakeCityWall(Shape &s, int index);  ///< Walls and roofs of larger town buildings.
+void MakeCityPart(Shape &s, int index);  ///< Their towers, columns, signs and the market hall.
+
 void MakeTrain(Shape &s, int index);
 void MakeSpan(Shape &s, int index); ///< Larger bridges, tunnels and overhead wires.
 void MakeLine(Shape &s, int index); ///< Signals, crossings and bridges.

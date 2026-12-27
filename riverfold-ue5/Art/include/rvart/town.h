@@ -1,0 +1,42 @@
+// Riverfold: every building of a town, put together from pieces by rules.
+#pragma once
+#include "industry.h"
+
+namespace rv::art {
+
+constexpr double CITY_BAY = 3.2, CITY_FLOOR = 3.3, CITY_BASE = 4.0, CITY_ROOF = 2.9; ///< Width of a bay; height of an upper floor, the ground floor and a steep roof.
+
+/** What stands on a plot, in the order of rv::BuildingKind. */
+enum class Town : uint8_t {
+	GableHouse, Cottage, WingHouse, Merchant, Farmhouse, WorkersRow, Villa, GardenHouse, TownFlats, ModernFlats, TerracedFlats,
+	Shop, Inn, Workshop, MarketHall, DepartmentStore, Offices, GlassTower, Supermarket, Warehouse,
+	Chapel, Church, TownHall, School, PostOffice, Theatre, Museum, Hospital, Stadium, FireStation, Square, Park,
+	End
+};
+
+struct TownArt {
+	Town kind = Town::Cottage;
+	uint64_t seed = 0;
+	Frame frame;                      ///< Middle of the plot at the height of the ground floor, with x to the street.
+	double width = 10, depth = 8;     ///< Of the plot. The width lies along the street.
+	int floors = 1;
+	double base = 1;                  ///< How far the walls must go down below the ground floor.
+	double front = 0;                 ///< Free depth between the plot and the pavement.
+	bool left = false, right = false; ///< A neighbour touches, on the side of -y or y.
+	int year = 1900;
+	std::function<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
+};
+
+struct TownLook {
+	std::vector<Placement> still;
+	std::vector<Mover> moving;        ///< Flags, sails, lifts. Use MovedAt with the time in seconds.
+	std::vector<Mark> marks;          ///< Lamps for the night.
+};
+/** Every kind works, with any size close to that of the rules. Safe on any thread. */
+TownLook BuildTown(const TownArt &art);
+
+/** Kinds to look at: `which` counts from 0 to TOWN_SAMPLES - 1. */
+std::vector<Placement> SampleTown(int which);
+constexpr int TOWN_SAMPLES = 8;
+
+} // namespace rv::art
