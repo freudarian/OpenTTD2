@@ -347,7 +347,7 @@ SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const A
 		for (Vec2 q : e.line) if (site.Distance(q) < free) return fail(q, e.kind == Kind::Road ? "A road is in the way." : "A track is in the way.");
 	}
 
-	for (const Paved &c : PavedIn(place.layout, place.rails, p - Vec2{round + 10, round + 10}, p + Vec2{round + 10, round + 10})) if (site.Distance(c.p) < c.radius + 1) return fail(c.p, "A station or depot is in the way.");
+	for (const Paved &c : PavedIn(place.layout, place.rails, place.streets, p - Vec2{round + 10, round + 10}, p + Vec2{round + 10, round + 10})) if (site.Distance(c.p) < c.radius + 1) return fail(c.p, "A station or depot is in the way.");
 
 	/* Buildings, yards and chimneys: large ones first, each in a free place that is flat enough. */
 	int32_t number = 0;
@@ -461,7 +461,7 @@ std::vector<Field> FieldsOf(const WorksSite &site, const Place &place)
 		for (const House &h : place.houses) if (h.p.x > lo.x - 12 && h.p.x < hi.x + 12 && h.p.y > lo.y - 12 && h.p.y < hi.y + 12 && inside(h.p.XY(), 9)) { ok = false; break; }
 		if (ok && place.buildings) for (const BuildingPtr &b : place.buildings->Near(lo - Vec2{16, 16}, hi + Vec2{16, 16})) if (inside(b->p.XY(), std::max(b->width, b->depth) / 2 + 2)) { ok = false; break; }
 		for (Vec2 c : f.corner) ok &= OwnerOf(place.lands, c) == 0;
-		if (ok) for (const Paved &c : PavedIn(place.layout, place.rails, lo - Vec2{10, 10}, hi + Vec2{10, 10})) if (inside(c.p, c.radius + 1)) { ok = false; break; }
+		if (ok) for (const Paved &c : PavedIn(place.layout, place.rails, place.streets, lo - Vec2{10, 10}, hi + Vec2{10, 10})) if (inside(c.p, c.radius + 1)) { ok = false; break; }
 		if (ok) out.push_back(f);
 	}
 	return out;

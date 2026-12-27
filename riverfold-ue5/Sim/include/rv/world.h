@@ -8,6 +8,7 @@
 #include "rv/roadwork.h"
 #include "rv/station.h"
 #include "rv/town.h"
+#include "rv/traffic.h"
 #include "rv/train.h"
 #include <deque>
 #include <variant>
@@ -63,11 +64,16 @@ struct BuildStation { StationDraft draft; template <class S, class A> static voi
 
 struct BuildRails { RailDraft draft; template <class S, class A> static void Fields(S &s, A &a) { a(s.draft); } };        ///< Signals, a depot or a waypoint, or taking them away. TrainCommand is for what happens in a depot, and for orders.
 
+struct BuildRoads { RoadDraft draft; template <class S, class A> static void Fields(S &s, A &a) { a(s.draft); } };        ///< A depot beside a road, a waypoint, who goes first at a crossing, or taking them away. TrafficCommand is for the vehicles.
+struct BuildRing { RingDraft draft; template <class S, class A> static void Fields(S &s, A &a) { a(s.draft); } };         ///< A roundabout in the place of a crossing.
+/** On which side everybody drives. Only while there are no vehicles. */
+struct DriveSide { bool left = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.left); } };
+
 /** Forgets everything that could be undone, for every player. The host gives it before somebody joins: the newcomer loads the game, and knows nothing about undo. */
 struct Settle { template <class S, class A> static void Fields(S &, A &) {} };
 
 /** One action, as it is also sent to others. The company pays: several players can work for the same one. */
-struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo, BuildRails, TrainCommand, Clear, BuyLand, PutSign, ChangeRoad> what; uint8_t company = 1; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.what, s.company); } };
+struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo, BuildRails, TrainCommand, Clear, BuyLand, PutSign, ChangeRoad, BuildRoads, BuildRing, DriveSide, TrafficCommand> what; uint8_t company = 1; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.what, s.company); } };
 /** Changes the rules of the game, or concerns everybody. In multiplayer only the host may do it. */
 bool ForHost(const Command &command);
 
@@ -125,6 +131,7 @@ public:
 	const Towns *Cities() const { return this->towns.get(); } ///< All towns. Null in the test region.
 	const Stations *Stops() const { return this->stations.get(); } ///< Stations and lines. Null in the test region.
 	const Railway *Rail() const { return this->railway.get(); } ///< Trains, signals, depots and orders. Null in the test region.
+	const Traffic *Roads() const { return this->traffic.get(); } ///< Buses, trucks, trams, private cars and their depots. Null in the test region.
 	std::shared_ptr<const Lands> Bought() const { return this->lands; } ///< Take a copy of the pointer before using it on another thread.
 	const std::map<uint32_t, Sign> &Signs() const { return this->signs; } ///< Don't show the `own` ones of others.
 	Towns *Service() { return this->towns.get(); }        ///< For tests. In a game the stations tell what vehicles do.
@@ -149,6 +156,7 @@ private:
 		uint8_t company = 1;
 		LayoutPtr layout_before, layout_after;
 		RailsPtr rails_before, rails_after;
+		StreetsPtr streets_before, streets_after;
 		BuildingPtr building;                            ///< That was removed.
 		std::vector<std::pair<int, TilePtr>> ground;     ///< The land below it.
 		uint32_t town = 0;
@@ -162,6 +170,7 @@ private:
 	std::unique_ptr<Towns> towns;                        ///< Only on a new map.
 	std::unique_ptr<Stations> stations;                  ///< Only on a new map.
 	std::unique_ptr<Railway> railway;                    ///< Only on a new map.
+	std::unique_ptr<Traffic> traffic;                    ///< Only on a new map.
 	mutable std::shared_ptr<const Buildings> homes_copy; ///< As for the woods.
 	std::vector<TownSpot> spots;                         ///< The towns, for the economy.
 	std::unique_ptr<Woods> woods;                        ///< Only on a new map.
@@ -227,10 +236,16 @@ private:
 	void Advertise(const TownData &town, const FavourSpec &spec);
 	friend struct TestVehicles;                          ///< Simple vehicles for the tests, as long as there are no others.
 	/* Trains: see train_world.cpp. */
-	void SetNet(NetworkPtr now, RailsPtr rails = nullptr, const std::map<uint32_t, std::vector<uint32_t>> &split = {});
+	void SetNet(NetworkPtr now, RailsPtr rails = nullptr, const std::map<uint32_t, std::vector<uint32_t>> &split = {}, StreetsPtr streets = nullptr);
 	std::string InUse(const Edge &edge, bool gone) const;
 	void FreeGround(const std::vector<Corridor> &gone, std::vector<LandChange> &log);
+	void Bare(Past &past, const std::vector<Corridor> &pads, bool trees);
 	void StepTrains();
+	bool FreeForYard(const Yard &yard) const;
+	Result Run(uint8_t player, const BuildRoads &c, const Parallel &parallel);
+	Result Run(uint8_t player, const BuildRing &c, const Parallel &parallel);
+	Result Run(uint8_t player, const DriveSide &c, const Parallel &parallel);
+	Result Run(uint8_t player, const TrafficCommand &c, const Parallel &parallel);
 	bool FreeForDepot(const Depot &depot) const;
 	/* Towns: see town_world.cpp. */
 	void MakeTowns(const NewGame &game, const Parallel &parallel);

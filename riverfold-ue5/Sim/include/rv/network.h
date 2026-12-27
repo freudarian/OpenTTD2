@@ -12,6 +12,7 @@ namespace rv {
 struct Surroundings;
 struct Layout;
 struct Rails;
+struct Streets;
 
 enum class Kind : uint8_t { Road, Track, COUNT };
 
@@ -188,7 +189,7 @@ struct Draft {
 	int8_t one_way = 0;                       ///< 1: only from a to b, -1: only from b to a. A highway always has a direction: 0 goes on in the direction of the highway that it joins, or else from a to b.
 	bool tram = false;                        ///< With rails for trams. A tram track always has them.
 	bool operator==(const Draft &) const = default;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.a_up, s.b_up, s.has_dir, s.dx, s.dy, s.straight, s.bridge, s.rail, s.wish, s.steady, s.beside, s.apart, s.slip, s.road, s.one_way, s.tram); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.a_up, s.b_up, s.has_dir, s.dx, s.dy, s.straight, s.bridge, s.rail, s.wish, s.steady, s.beside, s.apart, s.slip); a.Since(2, s.road); a.Since(2, s.one_way); a.Since(2, s.tram); }
 };
 /** The curves that let trains change from one track to the other where two tracks cross. One for a single slip, or two. Empty when that is not possible there. Build them with one command. */
 std::vector<Draft> SlipsAt(const Network &net, Vec2 p, bool both, std::string &problem);
@@ -225,6 +226,7 @@ struct Plan {
 	std::map<uint32_t, std::vector<uint32_t>> split; ///< Old edges, and the parts that took their place.
 	std::shared_ptr<const Layout> layout; ///< Platforms and stops, on the new edges. Null when the surroundings have none.
 	std::shared_ptr<const Rails> rails;   ///< Signals, depots and waypoints, in the same way.
+	std::shared_ptr<const Streets> streets; ///< Depots beside roads and their waypoints, in the same way.
 };
 
 constexpr double FASTEST = 28;
@@ -248,7 +250,7 @@ constexpr double MOUTHS_TOGETHER = 7.5, MOUTHS_APART = 13; ///< Metres between t
 std::vector<Mouth> MouthsIn(const Network &net, Vec2 low, Vec2 high); ///< Those of all edges that touch this rectangle, from left to right in each group.
 
 /** What the command Remove would take away at a place: an edge, a house, or nothing. */
-struct Target { uint32_t edge = 0; int house = -1; uint32_t building = 0; uint32_t platform = 0, depot = 0; }; ///< Platform: a Slab, or the Berth of a stop on a road.
+struct Target { uint32_t edge = 0; int house = -1; uint32_t building = 0; uint32_t platform = 0, depot = 0, yard = 0; }; ///< Platform: a Slab, or the Berth of a stop on a road. Yard: a depot beside a road.
 Target FindTarget(const Network &net, const std::vector<House> &houses, Vec2 p, const Surroundings *around = nullptr);
 
 Snap FindSnap(const Network &net, Kind kind, Vec2 p);

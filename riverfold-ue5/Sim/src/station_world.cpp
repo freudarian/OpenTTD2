@@ -23,15 +23,19 @@ Facts World::FactsOf(uint8_t company) const
 	const Facts trains = this->railway->FactsOf(company, this->economy->clock.day);
 	facts.vehicles = trains.vehicles; facts.earning = trains.earning; facts.losing = trains.losing;
 	facts.old_vehicles = trains.old_vehicles; facts.worst = trains.worst;
+	const Facts roads = this->traffic->FactsOf(company, this->economy->clock.day);
+	facts.worst = !roads.old_vehicles ? facts.worst : !facts.old_vehicles ? roads.worst : std::min(facts.worst, roads.worst);
+	facts.vehicles += roads.vehicles; facts.earning += roads.earning; facts.losing += roads.losing; facts.old_vehicles += roads.old_vehicles;
 	int64_t squares = 0;
 	for (auto &[at, owner] : this->lands->owner) squares += owner == company;
-	facts.property = trains.property + this->economy->Cost(squares * LAND_PRICE / 2); facts.signals = trains.signals;
+	facts.property = trains.property + roads.property + this->economy->Cost(squares * LAND_PRICE / 2); facts.signals = trains.signals;
 	return facts;
 }
 
 void World::Merged(uint8_t from, uint8_t to)
 {
 	this->railway->Merged(from, to);
+	this->traffic->Merged(from, to);
 	this->PassProperty(from, to);
 	this->stations->Merged(from, to);
 	this->towns->Merged(from, to);
@@ -47,10 +51,12 @@ void World::Closed(uint8_t company)
 	this->PassProperty(company, 0);
 	std::vector<Corridor> sheds;
 	for (auto &[id, d] : this->railway->Plan()->depots) if (d.company == company) for (Corridor &c : PadsOf(d)) sheds.push_back(std::move(c));
+	for (auto &[id, y] : this->traffic->Plan()->yards) if (y.company == company) for (Corridor &c : PadsOf(y)) sheds.push_back(std::move(c));
 	{
 		const Place place = this->Here();
 		Railway::Scene scene{*this->economy, *this->stations, place};
 		this->railway->Closed(company, scene);
+		this->traffic->Closed(company, scene);
 	}
 	auto now = std::make_shared<Layout>(*this->stations->Plan());
 	auto gone = [&](uint32_t station) { return now->owners.at(station) == company; };

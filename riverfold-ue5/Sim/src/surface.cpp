@@ -16,8 +16,8 @@ struct Arm {
 	const RoadSpec &Spec() const { return SpecOf(this->road->road); }
 };
 
-/** Where the left side of an arm meets the right side of the next one, and how far the round corner goes. Taper: the road goes on with another width, and changes to it over a length of s and t. */
-struct Corner { double s = 0, t = 0, f = 0; bool meets = false, taper = false; Vec2 p; };
+/** Where the left side of an arm meets the right side of the next one, and how far the round corner goes. Taper: the road goes on with another width, and changes to it over a length of s and t. Narrow: a sharp angle, and one of the roads ends before they are apart. */
+struct Corner { double s = 0, t = 0, f = 0; bool meets = false, taper = false; Vec2 p; bool narrow = false; };
 
 static bool SameWidth(const Arm &a, const Arm &b) { const RoadSpec &x = a.Spec(), &y = b.Spec(); return x.half == y.half && x.side == y.side && x.kerb == y.kerb; }
 /** Metres on each road in which its width changes to that of the other one. 0: not needed, or the bend between them is a real corner. */
@@ -86,6 +86,9 @@ static std::vector<Corner> CornersOf(std::vector<Arm> &arms)
 		if (c.meets) {
 			double turn = Acos(arms[i].Forward(c.s).Dot(arms[j].Forward(c.t)));
 			c.f = std::clamp(6.0 / std::max(0.12, Tan(turn / 2)), 0.8, 26.0);
+		} else {
+			const Vec2 a = arms[i].Forward(0), b = arms[j].Forward(0);
+			c.narrow = a.Dot(b) > 0.3 && a.Cross(b) > 0;
 		}
 		arms[i].cut = std::max(arms[i].cut, c.s + c.f + 0.5);
 		arms[j].cut = std::max(arms[j].cut, c.t + c.f + 0.5);
@@ -98,8 +101,8 @@ bool UpdateCuts(Network &net, uint32_t node)
 {
 	if (!net.GetNode(node)) return true;
 	std::vector<Arm> arms = ArmsOf(net, node);
-	if (arms.size() > 1 && !GoesOn(arms)) CornersOf(arms);
 	bool fits = true;
+	if (arms.size() > 1 && !GoesOn(arms)) for (const Corner &c : CornersOf(arms)) fits &= !c.narrow;
 	for (const Arm &a : arms) {
 		if ((a.from_b ? a.road->cut_b : a.road->cut_a) == a.cut) continue;
 		auto e = std::make_shared<Edge>(*a.road);

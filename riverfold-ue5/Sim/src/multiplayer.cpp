@@ -50,6 +50,29 @@ std::string TextOf(const Command &command)
 		[](const NewBridge &) { return "renews a bridge"; },
 		[](const ChangeRail &) { return "changes the kind of track"; },
 		[](const ChangeRoad &) { return "changes a road"; },
+		[](const BuildRing &) { return "builds a roundabout"; },
+		[](const DriveSide &) { return "chooses the side of the road"; },
+		[](const BuildRoads &c) {
+			switch (c.draft.tool) {
+				case RoadTool::Yard: case RoadTool::TramYard: return "builds a depot";
+				case RoadTool::Point: return "places a waypoint";
+				case RoadTool::Rule: return "changes a crossing";
+				default: return "removes a depot or a waypoint";
+			}
+		},
+		[](const TrafficCommand &c) {
+			return std::visit(Each{
+				[](const BuyRoad &) { return "buys a vehicle"; },
+				[](const SellRoad &) { return "sells a vehicle"; },
+				[](const CopyRoad &) { return "copies a vehicle"; },
+				[](const RunTrain &r) { return r.run ? "starts a vehicle" : "stops a vehicle"; },
+				[](const SendToDepot &) { return "sends a vehicle to a depot"; },
+				[](const SetOrders &) { return "changes orders"; },
+				[](const UseOrders &) { return "changes orders"; },
+				[](const CarsRule &) { return "changes the private cars"; },
+				[](const auto &) { return "changes something about vehicles"; },
+			}, c);
+		},
 		[](const Clear &) { return "clears an area"; },
 		[](const PutSign &c) { return c.text.empty() ? "removes a sign" : "puts up a sign"; },
 		[](const BuyLand &c) { return c.sell ? "sells land" : "buys land"; },

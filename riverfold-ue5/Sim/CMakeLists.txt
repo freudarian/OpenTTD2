@@ -65,13 +65,19 @@ target_link_libraries(world_test PRIVATE rv Threads::Threads)
 foreach(part join economy property lines beside wild1 wild2 wild3 same)
     add_test(NAME world_${part} COMMAND world_test ${part})
 endforeach()
-# Trains in a whole game.
+# Kinds of roads.
 add_executable(roadwork_test tests/roadwork_test.cpp)
 target_link_libraries(roadwork_test PRIVATE rv Threads::Threads)
 foreach(part crossings kinds highway change wild1 wild2 wild3 same)
     add_test(NAME roadwork_${part} COMMAND roadwork_test ${part})
 endforeach()
-
+# Buses, depots and roundabouts in a whole game.
+add_executable(street_test tests/street_test.cpp)
+target_link_libraries(street_test PRIVATE rv Threads::Threads)
+foreach(part line ring wild1 wild2 wild3 more same)
+    add_test(NAME street_${part} COMMAND street_test ${part})
+endforeach()
+# Trains in a whole game.
 add_executable(rail_test tests/rail_test.cpp)
 target_link_libraries(rail_test PRIVATE rv Threads::Threads)
 foreach(part line area wild1 wild2 wild3 same)

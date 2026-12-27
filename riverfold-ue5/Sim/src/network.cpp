@@ -2,6 +2,7 @@
 #include "rv/around.h"
 #include "rv/rails.h"
 #include "rv/station.h"
+#include "rv/streets.h"
 #include "rv/surface.h"
 #include <array>
 #include <cstdio>
@@ -1246,8 +1247,12 @@ struct Planner {
 			p.rails = FollowSplit(this->around->rails, *p.after, p.split);
 			if (!p.rails) this->Fail(p.line[p.line.size() / 2], "There is a signal, a waypoint or a depot in the way.");
 		}
+		if (p.problem.empty() && this->around && this->around->streets) {
+			p.streets = FollowSplit(this->around->streets, *p.after, p.split);
+			if (!p.streets) this->Fail(p.line[p.line.size() / 2], "This crossing would lie in front of the gate of a depot.");
+		}
 		p.ok = p.problem.empty();
-		if (!p.ok) { p.after = nullptr; p.fresh.clear(); p.touched.clear(); p.split.clear(); p.layout = nullptr; p.rails = nullptr; }
+		if (!p.ok) { p.after = nullptr; p.fresh.clear(); p.touched.clear(); p.split.clear(); p.layout = nullptr; p.rails = nullptr; p.streets = nullptr; }
 		return std::move(p);
 	}
 };
@@ -1265,6 +1270,7 @@ std::vector<Plan> MakePlans(const Terrain &land, const Network &net, const std::
 		if (!out.back().ok) break;
 		if (around && out.back().layout) now.layout = out.back().layout;
 		if (around && out.back().rails) now.rails = out.back().rails;
+		if (around && out.back().streets) now.streets = out.back().streets;
 	}
 	return out;
 }

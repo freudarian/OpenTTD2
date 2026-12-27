@@ -74,6 +74,7 @@ static double Folded(const Surface &m, Vec3 &where)
 			if (under < (e->kind == Kind::Road ? 0.05 : 0.15)) return bad("land above the line", e->At(i * e->Spacing()), under);
 			bool end = false; // The land ends beside a bridge.
 			for (size_t k = i < 2 ? 0 : i - 2; k < std::min(e->bridge.size(), i + 3); k++) end |= e->bridge[k] != 0;
+			for (uint32_t node : {e->a, e->b}) if (node == e->a ? i < 3 : i + 3 >= e->line.size()) for (uint32_t id : net->GetNode(node)->edges) { const Edge &o = *net->GetEdge(id); for (size_t k = 0; k < std::min<size_t>(3, o.bridge.size()); k++) end |= o.bridge[o.a == node ? k : o.bridge.size() - 1 - k] != 0; }
 			double water = w.land.Water(e->line[i].x, e->line[i].y, w.land.Height(e->line[i].x, e->line[i].y));
 			if (w.Map() && water > e->z[i]) return bad("a road or track under water", e->At(i * e->Spacing()), water - e->z[i]);
 			if (under > 1.6 && !end) return bad("no land below the line", e->At(i * e->Spacing()), under);

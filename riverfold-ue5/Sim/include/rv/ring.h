@@ -8,8 +8,9 @@ namespace rv {
 struct RingDraft {
 	int32_t x = 0, y = 0;                  ///< Millimetres. The nearest crossing becomes a roundabout.
 	int32_t radius = 0;                    ///< Millimetres, to the middle of the road. 0: 28 m, or the largest one below that which fits.
+	bool houses = false;                   ///< Pull down the houses in the way. Otherwise it is refused when there are any.
 	bool operator==(const RingDraft &) const = default;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y, s.radius); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y, s.radius, s.houses); }
 };
 struct RingPlan {
 	bool ok = false;
@@ -22,6 +23,7 @@ struct RingPlan {
 	std::map<uint32_t, std::vector<uint32_t>> split;
 	std::vector<uint32_t> gone;            ///< Of `divided`: they must be empty, see Traffic::Holds.
 	std::vector<uint32_t> fresh, touched;  ///< As in Plan.
+	std::vector<BuildingPtr> houses;       ///< That have to go. Their price is in the cost.
 	LayoutPtr layout;                      ///< Following `divided`. The same for the ring.
 	StreetsPtr streets;
 };

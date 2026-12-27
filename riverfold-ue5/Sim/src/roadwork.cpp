@@ -162,6 +162,7 @@ Result World::Run(uint8_t player, const ChangeRoad &c, const Parallel &parallel)
 	Result r;
 	const RoadChange plan = PlanRoadChange(*this->net, *this->houses, c, this->LookAround({std::shared_ptr<void>(), this->woods.get()}, this->payer).get());
 	if (!plan.ok) { r.message = plan.problem; return r; }
+	if (this->traffic) if (r.message = this->traffic->Danger(*plan.after); !r.message.empty()) return r;
 	const Edge &first = *this->net->GetEdge(plan.edges[0]);
 	const Vec3 middle = first.At(first.Length() / 2);
 	if (plan.town || !plan.houses.empty()) if (r.message = this->Council(middle.XY(), plan.houses.empty() ? "road works" : "demolishing"); !r.message.empty()) return r;

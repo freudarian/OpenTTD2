@@ -17,12 +17,17 @@ static std::vector<uint32_t> RoadsAt(const Network &net, const Node &n)
 	out.erase(std::unique(out.begin(), out.end()), out.end());
 	return out;
 }
-/** A road that comes back to the same crossing counts twice. */
-static int ArmsAt(const Network &net, const Node &n)
+/** Whether vehicles need room at this end of a road, also when there is no crossing: to turn around, or to get into other lanes where the road goes on in one direction only. */
+static bool NeedsRoom(const Network &net, const Edge &e, uint32_t node)
 {
 	int arms = 0;
-	for (uint32_t id : RoadsAt(net, n)) { const Edge &e = *net.GetEdge(id); arms += (e.a == n.id) + (e.b == n.id); }
-	return arms;
+	bool other = false;
+	for (uint32_t id : RoadsAt(net, *net.GetNode(node))) {
+		const Edge &o = *net.GetEdge(id);
+		arms += (o.a == node) + (o.b == node); // One that comes back to the same crossing counts twice.
+		if (id != e.id) other = (o.one_way != 0) != (e.one_way != 0) || (e.one_way && ((e.one_way > 0) == (e.b == node)) == ((o.one_way > 0) == (o.b == node)));
+	}
+	return arms == 1 || (arms == 2 && other);
 }
 
 std::shared_ptr<const Street> Lanes::MakeStreet(const Edge &e) const
@@ -31,8 +36,8 @@ std::shared_ptr<const Street> Lanes::MakeStreet(const Edge &e) const
 	const RoadSpec &spec = SpecOf(e.road);
 	out->length = e.Length();
 	const double turn = std::min(END_ROOM, e.Length() / 3);
-	out->from = std::max(e.cut_a, ArmsAt(*this->net, *this->net->GetNode(e.a)) == 1 ? turn : 0);
-	out->to = e.Length() - std::max(e.cut_b, ArmsAt(*this->net, *this->net->GetNode(e.b)) == 1 ? turn : 0);
+	out->from = std::max(e.cut_a, NeedsRoom(*this->net, e, e.a) ? turn : 0);
+	out->to = e.Length() - std::max(e.cut_b, NeedsRoom(*this->net, e, e.b) ? turn : 0);
 	if (out->to < out->from + 0.5) out->from = out->to = (out->from + out->to) / 2;
 	const int all = OnRing(e) ? 1 : e.one_way && e.road != RoadKind::Highway ? spec.lanes * 2 : spec.lanes;
 	out->lanes[1] = e.one_way >= 0 ? all : 0;
@@ -196,18 +201,24 @@ Lanes::Lanes(NetworkPtr n, StreetsPtr s, const Lanes *before) : net(std::move(n)
 	this->crossing.resize(now.nodes.size());
 	auto node_same = [&](uint32_t id) { return before && before->net->GetNode(id) == now.GetNode(id); };
 	auto edge_same = [&](uint32_t id) { return before && before->net->GetEdge(id) == now.GetEdge(id); };
+	/* Where a road just goes on, the other one matters too. */
+	auto end_same = [&](uint32_t id) {
+		if (!node_same(id)) return false;
+		const Node &n = *now.GetNode(id);
+		return n.edges.size() != 2 || (edge_same(n.edges[0]) && edge_same(n.edges[1]));
+	};
 	for (uint32_t id = 1; id < now.edges.size(); id++) {
 		const Edge *e = now.GetEdge(id);
 		if (!e || e->kind != Kind::Road) continue;
 		/* The number of a track below it may be another one now. */
-		if (edge_same(id) && node_same(e->a) && node_same(e->b) && e->crossings.empty()) this->street[id] = before->street[id]; else this->street[id] = this->MakeStreet(*e);
+		if (edge_same(id) && end_same(e->a) && end_same(e->b) && e->crossings.empty()) this->street[id] = before->street[id]; else this->street[id] = this->MakeStreet(*e);
 		this->fastest = std::max(this->fastest, this->street[id]->speed);
 	}
 	for (uint32_t id = 1; id < now.nodes.size(); id++) {
 		const Node *n = now.GetNode(id);
 		if (!n) continue;
 		bool same = node_same(id), road = false;
-		for (uint32_t e : n->edges) { const Edge *x = now.GetEdge(e); road |= x->kind == Kind::Road; same &= x->kind != Kind::Road || (edge_same(e) && node_same(x->a) && node_same(x->b)); }
+		for (uint32_t e : n->edges) { const Edge *x = now.GetEdge(e); road |= x->kind == Kind::Road; same &= x->kind != Kind::Road || (edge_same(e) && this->street[e]->from == before->street[e]->from && this->street[e]->to == before->street[e]->to); }
 		if (road) this->crossing[id] = same ? before->crossing[id] : this->MakeCrossing(*n);
 	}
 }
@@ -430,13 +441,16 @@ std::vector<Corridor> PadsOf(const Yard &y)
 	return {c};
 }
 
+bool InYard(const Yard &y, Vec2 p, double room)
+{
+	const Vec2 to = p - y.p.XY();
+	const double deep = to.Dot(y.in);
+	return deep > -room && deep < YARD_DEEP + room && std::abs(to.Cross(y.in)) < YARD_WIDE / 2 + room;
+}
+
 bool OnYard(const Streets &streets, Vec2 p, double room)
 {
-	for (auto &[id, y] : streets.yards) {
-		const Vec2 to = p - y.p.XY();
-		const double deep = to.Dot(y.in);
-		if (deep > -room && deep < YARD_DEEP + room && std::abs(to.Cross(y.in)) < YARD_WIDE / 2 + room) return true;
-	}
+	for (auto &[id, y] : streets.yards) if (InYard(y, p, room)) return true;
 	return false;
 }
 

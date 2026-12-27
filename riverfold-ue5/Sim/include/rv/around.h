@@ -11,6 +11,8 @@ using LayoutPtr = std::shared_ptr<const Layout>;
 struct Rails;
 struct Lands;
 using RailsPtr = std::shared_ptr<const Rails>;
+struct Streets;
+using StreetsPtr = std::shared_ptr<const Streets>;
 
 struct Surroundings {
 	std::shared_ptr<const MapPlan> map;
@@ -20,6 +22,7 @@ struct Surroundings {
 	std::shared_ptr<const Buildings> buildings; ///< Of the towns.
 	LayoutPtr layout;                       ///< Platforms and stops.
 	RailsPtr rails;                         ///< Signals, depots and waypoints.
+	StreetsPtr streets;                     ///< Depots beside roads and their waypoints.
 	std::shared_ptr<const Lands> lands;     ///< That companies have bought.
 	bool level_crossings = true;            ///< Whether roads and tracks may cross at the same height.
 	uint8_t company = 0;                    ///< Who builds. 0: a town.

@@ -93,7 +93,8 @@ bool ForHost(const Command &command)
 	if (const TownCommand *t = std::get_if<TownCommand>(&command.what)) return std::holds_alternative<ChangeTownRules>(*t);
 	if (const StationCommand *s = std::get_if<StationCommand>(&command.what)) return std::holds_alternative<GoalRule>(*s);
 	if (const TrainCommand *t = std::get_if<TrainCommand>(&command.what)) return std::holds_alternative<ChooseTurning>(*t);
-	return false;
+	if (const TrafficCommand *t = std::get_if<TrafficCommand>(&command.what)) return std::holds_alternative<CarsRule>(*t);
+	return std::holds_alternative<DriveSide>(command.what);
 }
 
 Result World::Do(const Command &command, const Parallel &parallel)
@@ -270,7 +271,8 @@ Result World::Lay(uint8_t player, const Draft &draft, const Parallel &parallel)
 	p.net_before = this->net;
 	p.net_after = plan.after;
 	if (plan.rails && plan.rails != this->railway->Plan()) { p.rails_before = this->railway->Plan(); p.rails_after = plan.rails; }
-	this->SetNet(plan.after, plan.rails, plan.split);
+	if (plan.streets && plan.streets != this->traffic->Plan()) { p.streets_before = this->traffic->Plan(); p.streets_after = plan.streets; }
+	this->SetNet(plan.after, plan.rails, plan.split, plan.streets);
 	if (plan.layout && plan.layout != this->stations->Plan()) { p.layout_before = this->stations->Plan(); p.layout_after = plan.layout; this->Platforms(plan.layout); }
 	this->Pay(plan.cost, p, r);
 	FitLand(this->land, *this->net, plan.fresh, plan.touched, parallel, p.land);
@@ -307,6 +309,7 @@ Target FindTarget(const Network &net, const std::vector<House> &houses, Vec2 p, 
 	if (around && around->buildings) if (BuildingPtr b = around->buildings->At(p, 0.5)) { Target t; t.building = b->id; return t; }
 	if (around && around->layout) if (uint32_t part = PartAt(*around->layout, p, 0.3)) { Target t; t.platform = part; return t; }
 	if (around && around->rails) for (auto &[id, d] : around->rails->depots) if (InDepot(d, p, 0.3)) { Target t; t.depot = id; return t; }
+	if (around && around->streets) for (auto &[id, y] : around->streets->yards) if (InYard(y, p, 0.3)) { Target t; t.yard = id; return t; }
 	Hit road = net.Nearest(p, 11, Kind::Road, true), track = net.Nearest(p, 5, Kind::Track, true);
 	const double beside = road.edge ? RulesOf(*net.GetEdge(road.edge)).side : 0;
 	if (road.distance > std::max(8.0, beside)) road = {};
@@ -375,6 +378,7 @@ Result World::Run(uint8_t player, const Remove &c, const Parallel &parallel)
 	Target target = FindTarget(*this->net, *this->houses, at, around.get());
 	if (target.platform) return this->RemovePlatform(player, target.platform, at);
 	if (target.depot) { BuildRails b; b.draft.tool = RailTool::Remove; b.draft.ax = c.x; b.draft.ay = c.y; return this->Run(player, b, parallel); }
+	if (target.yard) { BuildRoads b; b.draft.tool = RoadTool::Remove; b.draft.x = c.x; b.draft.y = c.y; return this->Run(player, b, parallel); }
 	if (target.building) {
 		if (r.message = this->Council(at, "demolishing"); !r.message.empty()) return r;
 		return this->PullDown(player, this->towns->buildings.Find(target.building, at));
@@ -602,6 +606,15 @@ Result World::TakeBack(uint8_t player)
 		/* The ground of a depot that comes back must still be free. */
 		for (auto &[id, d] : rails->depots) if (!this->railway->Plan()->depots.contains(id)) if (!this->FreeForDepot(d)) { r.message = "Something else was built here, so it cannot be undone any more."; return r; }
 	}
+	StreetsPtr streets = this->traffic ? this->traffic->Plan() : nullptr;
+	if (p.streets_after) {
+		streets = StreetsWithout(streets, *p.streets_before, *p.streets_after);
+		if (!streets) { r.message = "The depots have changed after this, so it cannot be undone any more."; return r; }
+		if (r.message = this->traffic->Danger(streets); !r.message.empty()) return r;
+		for (auto &[id, y] : streets->yards) if (!this->economy->companies.contains(y.company)) { r.message = "This company no longer exists."; return r; }
+		for (auto &[id, y] : streets->yards) if (!this->traffic->Plan()->yards.contains(id)) if (!this->FreeForYard(y)) { r.message = "Something else was built here, so it cannot be undone any more."; return r; }
+	}
+	if (streets && !FitsOn(*streets, p.net_before && back ? *back : *this->net)) { r.message = "There is a waypoint or a depot here. Remove that first."; return r; }
 	if (rails && !FitsOn(*rails, p.net_before && back ? *back : *this->net)) { r.message = "There is a signal, a waypoint or a depot here. Remove that first."; return r; }
 	if (p.net_after && p.net_after != p.net_before) {
 		if (this->map) for (size_t id = 1; id < p.net_after->edges.size(); id++) if (EdgePtr e = p.net_after->edges[id]; e && id >= p.net_before->edges.size() && e->kind == Kind::Road && this->net->edges[id] != e) { r.message = "Something else was built after this, so it cannot be undone any more."; return r; }
@@ -609,6 +622,10 @@ Result World::TakeBack(uint8_t player)
 			if (part.edge >= back->edges.size() || back->edges[part.edge] != this->net->edges[part.edge]) { r.message = "A train is on this track. Try again when it has passed."; return r; }
 		}
 		if (this->railway) for (size_t id = 1; id < this->net->edges.size(); id++) if (const EdgePtr &e = this->net->edges[id]; e && (id >= back->edges.size() || back->edges[id] != e)) if (r.message = this->InUse(*e, false); !r.message.empty()) return r;
+		if (this->traffic) {
+			for (size_t id = 1; id < this->net->edges.size(); id++) if (const EdgePtr &e = this->net->edges[id]; e && e->kind == Kind::Road && !back->GetEdge(uint32_t(id)) && this->traffic->Holds(e->id)) { r.message = "A vehicle is on this road. Try again when it has passed."; return r; }
+			if (r.message = this->traffic->Danger(*back); !r.message.empty()) return r;
+		}
 	}
 	/* A road that was made narrower needs its old room again. */
 	if (p.net_after && back) for (size_t id = 1; id < std::min(this->net->edges.size(), back->edges.size()); id++) {
@@ -620,7 +637,7 @@ Result World::TakeBack(uint8_t player)
 	}
 	for (auto [at, owner] : p.squares) if (this->lands->At(Lands::MiddleOf(at)) != p.square_owner || (owner && !this->economy->companies.contains(owner))) { r.message = "This land has another owner now, so it cannot be undone any more."; return r; }
 	if (!this->land.Restore(p.land, r.tiles)) { r.message = "The land has changed after this, so it cannot be undone any more."; return r; }
-	if (p.net_before || p.rails_after) this->SetNet(p.net_before ? back : this->net, rails);
+	if (p.net_before || p.rails_after || p.streets_after) this->SetNet(p.net_before ? back : this->net, rails, {}, streets);
 	if (p.layout_after) this->Platforms(platforms);
 	if (p.building) {
 		const bool same = std::all_of(p.ground.begin(), p.ground.end(), [&](const auto &g) { return this->land.At(g.first) == g.second; });
@@ -689,7 +706,7 @@ Result World::Run(uint8_t, const EconomyCommand &c, const Parallel &)
 	return r;
 }
 
-Place World::Here() const { return {&this->land, *this->net, *this->houses, this->spots, this->map.get(), this->towns ? &this->towns->buildings : nullptr, this->stations ? this->stations->Plan().get() : nullptr, this->railway ? this->railway->Plan().get() : nullptr, this->lands.get()}; }
+Place World::Here() const { return {&this->land, *this->net, *this->houses, this->spots, this->map.get(), this->towns ? &this->towns->buildings : nullptr, this->stations ? this->stations->Plan().get() : nullptr, this->railway ? this->railway->Plan().get() : nullptr, this->traffic ? this->traffic->Plan().get() : nullptr, this->lands.get()}; }
 
 int World::Fell(Vec2 middle, double radius, int most)
 {
@@ -747,6 +764,7 @@ std::vector<Corridor> World::PadsNear(Vec2 low, Vec2 high) const
 		for (Corridor &c : PadsOf(s)) { c.old = true; out.push_back(std::move(c)); }
 	}
 	for (auto &[id, d] : this->railway->Plan()->depots) if (d.p.x > low.x - 40 && d.p.y > low.y - 40 && d.p.x < high.x + 40 && d.p.y < high.y + 40) for (Corridor &c : PadsOf(d)) { c.old = true; out.push_back(std::move(c)); }
+	for (auto &[id, y] : this->traffic->Plan()->yards) if (y.p.x > low.x - 40 && y.p.y > low.y - 40 && y.p.x < high.x + 40 && y.p.y < high.y + 40) for (Corridor &c : PadsOf(y)) { c.old = true; out.push_back(std::move(c)); }
 	return out;
 }
 
@@ -763,6 +781,7 @@ std::shared_ptr<Surroundings> World::LookAround(std::shared_ptr<const Woods> tre
 	for (auto &[id, c] : this->economy->companies) if (c.head.built) out->heads.push_back(SiteOf(c));
 	out->layout = this->stations->Plan();
 	out->rails = this->railway->Plan();
+	out->streets = this->traffic->Plan();
 	out->lands = this->lands;
 	out->level_crossings = this->economy->settings[Setting::LevelCrossings] != 0;
 	out->year = this->economy->Today().year;
@@ -782,6 +801,7 @@ const char *Surroundings::InTheWay(Vec3 at, double room) const
 		if (std::max(std::abs(q.Dot(way)), std::abs(q.Dot(way.Left()))) < Headquarters::HALF + room) return "The headquarters of a company";
 	}
 	if (this->rails) for (auto &[id, d] : this->rails->depots) if (at.z < d.p.z + 9 && InDepot(d, p, room)) return "A depot";
+	if (this->streets) for (auto &[id, y] : this->streets->yards) if (at.z < y.p.z + 9 && InYard(y, p, room)) return "A depot";
 	return nullptr;
 }
 
@@ -801,7 +821,7 @@ bool World::FreeForTree(Vec2 p) const
 	for (uint32_t id : this->net->Near(p.x - 15, p.y - 15, p.x + 15, p.y + 15)) if (const Edge &e = *this->net->GetEdge(id); NearestOf(e, p, false).distance <= TreeRoom(e)) return false;
 	for (const House &h : *this->houses) if (std::abs(h.p.x - p.x) < 11 && std::abs(h.p.y - p.y) < 11) return false;
 	for (const SitePtr &s : *this->economy->Sites()) if (s->Distance(p) < 3) return false;
-	if (this->towns->buildings.At(p, 2.5) || OnDepot(*this->railway->Plan(), p, 2.5)) return false;
+	if (this->towns->buildings.At(p, 2.5) || OnDepot(*this->railway->Plan(), p, 2.5) || OnYard(*this->traffic->Plan(), p, 2.5)) return false;
 	return true;
 }
 
@@ -891,7 +911,7 @@ uint64_t World::Digest() const
 	h = net.hash;
 	for (const House &p : *this->houses) { real(p.p.x); real(p.p.y); real(p.p.z); real(p.turn); add(p.kind); }
 	for (const Train &t : this->trains) { real(t.head); real(t.speed); add(t.pushing); add(uint64_t(t.wait)); add(t.random.state); for (Train::Part p : t.path) add(p.edge * 2 + p.forward); }
-	if (this->map) { add(this->map_digest); add(this->woods->Digest()); add(this->scars.Digest()); add(this->economy->Digest()); add(this->towns->Digest()); add(this->stations->Digest()); add(this->railway->Digest()); if (!this->lands->owner.empty() || this->next_sign > 1) { Hasher more; more(*this->lands, this->signs, this->next_sign); add(more.hash); } }
+	if (this->map) { add(this->map_digest); add(this->woods->Digest()); add(this->scars.Digest()); add(this->economy->Digest()); add(this->towns->Digest()); add(this->stations->Digest()); add(this->railway->Digest()); add(this->traffic->Digest()); if (!this->lands->owner.empty() || this->next_sign > 1) { Hasher more; more(*this->lands, this->signs, this->next_sign); add(more.hash); } }
 	return h;
 }
 
@@ -910,6 +930,7 @@ uint64_t World::Piece(uint32_t number) const
 	if (n % 8 == 2) h.Add(this->towns->Digest());
 	if (n % 8 == 4) h.Add(this->stations->Digest());
 	if (n % 8 == 6) h.Add(this->railway->Digest());
+	if (n % 8 == 7) h.Add(this->traffic->Digest());
 	if (n == 1) { h.Add(this->woods->Digest()); h.Add(this->scars.Digest()); }
 	if (n == 3) h(*this->lands, this->signs, this->next_sign);
 	return h.hash;
@@ -968,6 +989,7 @@ World::World(const NewGame &game, const Parallel &parallel) : land(game.map), ma
 	this->economy = std::make_unique<Economy>(this->map->Choices().seed, settings, Area{-half.x, -half.y, half.x, half.y});
 	this->stations = std::make_unique<Stations>(uint64_t(this->map->Choices().seed) * 2654435761u + 5);
 	this->railway = std::make_unique<Railway>(uint64_t(this->map->Choices().seed) * 2654435761u + 6);
+	this->traffic = std::make_unique<Traffic>(uint64_t(this->map->Choices().seed) * 2654435761u + 7);
 	this->workers = &parallel;
 	this->MakeTowns(game, parallel);
 	this->SetNet(this->net);

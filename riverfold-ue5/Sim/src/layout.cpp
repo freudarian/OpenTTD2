@@ -1,5 +1,6 @@
 // Riverfold: platforms and stops: what a new one looks like, where it fits, and what it costs.
 #include "rv/rails.h"
+#include "rv/streets.h"
 #include "rv/station.h"
 #include "rv/tuning.h"
 #include <cstdio>
@@ -95,12 +96,13 @@ bool Surroundings::OnStation(Vec3 p, double room) const
 	return false;
 }
 
-std::vector<Paved> PavedIn(const Layout *layout, const Rails *rails, Vec2 low, Vec2 high)
+std::vector<Paved> PavedIn(const Layout *layout, const Rails *rails, const Streets *streets, Vec2 low, Vec2 high)
 {
 	std::vector<Paved> out;
 	auto add = [&](Vec2 p, double radius) { if (p.x > low.x - radius && p.y > low.y - radius && p.x < high.x + radius && p.y < high.y + radius) out.push_back({p, radius}); };
 	constexpr double FAR = PLATFORM_MOST + 30;
 	if (rails) for (auto &[id, d] : rails->depots) for (double at = 2; at < SHED; at += 4) add(d.p.XY() + d.in * at, SHED_HALF + 0.8);
+	if (streets) for (auto &[id, y] : streets->yards) for (double a : {-YARD_WIDE / 4, YARD_WIDE / 4}) for (double d : {YARD_DEEP / 4, YARD_DEEP * 3 / 4}) add(y.p.XY() + y.in * d + y.in.Left() * a, 6.1);
 	if (layout) for (auto &[id, s] : layout->slabs) {
 		Vec2 a = s.line.front();
 		if (a.x < low.x - FAR || a.y < low.y - FAR || a.x > high.x + FAR || a.y > high.y + FAR) continue;
@@ -388,6 +390,7 @@ struct Builder {
 		this->plan.slope = std::abs(e.Slope(s));
 		if (this->plan.slope > STOP_SLOPE) return this->Fail(p.XY(), Text("The road is too steep for a stop: %.1f%%, and at most %.1f%% is possible.", this->plan.slope * 100, STOP_SLOPE * 100));
 		for (double c : e.crossings) if (c > from - 12 && c < to + 12) return this->Fail(p.XY(), "Too close to a level crossing.");
+		if (this->around && this->around->streets) for (auto &[id, y] : this->around->streets->yards) if (y.edge == e.id && y.s > from - 9 && y.s < to + 9) return this->Fail(p.XY(), "Too close to a depot: waiting vehicles would stand before its gate.");
 		std::vector<int> sides{1, -1};
 		if (!this->draft.both_sides) sides = {this->draft.other_side ? -1 : 1};
 		for (auto &[id, b] : this->old.berths) {

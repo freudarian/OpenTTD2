@@ -20,6 +20,7 @@ struct Frozen {
 	Towns towns;
 	Stations stations;
 	Railway railway;
+	std::shared_ptr<const Traffic> traffic;
 	std::vector<TownSpot> spots;
 	std::shared_ptr<const Lands> lands;
 	std::map<uint32_t, Sign> signs;

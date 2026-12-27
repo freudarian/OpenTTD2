@@ -1,5 +1,6 @@
 // Riverfold: roundabouts.
 #include "rv/ring.h"
+#include "rv/roadwork.h"
 #include "rv/tuning.h"
 #include <algorithm>
 
@@ -18,6 +19,7 @@ struct RingBuilder {
 	const LayoutPtr &stations;
 	uint8_t company;
 	const Surroundings *around;
+	bool pull;                             ///< Houses may go.
 	RingPlan plan;
 
 	bool Fail(Vec3 where, const std::string &text) { this->plan.problem = text; this->plan.where = where; return false; }
@@ -65,9 +67,23 @@ struct RingBuilder {
 		}
 		if (arms.size() < 3) return this->Fail(n.p, "A roundabout needs a crossing of three roads or more.");
 		/* What stands in the way. */
+		std::vector<BuildingPtr> houses;
+		Surroundings rest;
+		const Surroundings *around = this->around;
 		const RoadSpec &spec = SpecOf(RoadKind::Street);
 		const double wide = radius + spec.half + spec.side;
 		for (const House &h : this->place.houses) if ((h.p.XY() - middle).Length() < wide + 1 + 7 * h.size) return this->Fail(h.p, "There is a house where the roundabout would be.");
+		if (around && around->buildings) {
+			const Vec2 far{wide + LONGEST, wide + LONGEST};
+			for (const BuildingPtr &b : around->buildings->Near(middle - far, middle + far)) {
+				if (b->Distance(middle) >= wide + 1 || n.p.z >= b->p.z + 4 + 3.3 * b->floors) continue;
+				if (SpecOf(b->kind).once) return this->Fail(b->p, "An important building of the town stands where the roundabout would be.");
+				houses.push_back(b);
+			}
+			rest = *around;
+			rest.buildings = nullptr;
+			around = &rest;
+		}
 		for (uint32_t id : net.Near(middle.x - wide - 6, middle.y - wide - 6, middle.x + wide + 6, middle.y + wide + 6)) {
 			const Edge &e = *net.GetEdge(id);
 			if (e.a == node || e.b == node) continue;
@@ -81,7 +97,10 @@ struct RingBuilder {
 			if (this->place.Wet(p)) return this->Fail(q, "There is water where the roundabout would be.");
 			if (OnPlatform(*this->stations, p, 1)) return this->Fail(q, "There is a platform where the roundabout would be.");
 			if (OnYard(*this->lanes.streets, p, 1)) return this->Fail(q, "There is a depot where the roundabout would be.");
-			if (this->around) if (const char *what = this->around->InTheWay(q, 1)) return this->Fail(q, std::string("There is ") + what + " where the roundabout would be.");
+			if (around) {
+				if (const char *what = around->InTheWay(q, 1)) return this->Fail(q, std::string(what) + " stands where the roundabout would be.");
+				if (around->ForeignLand(p, 1)) return this->Fail(q, "This land belongs to another company.");
+			}
 		}
 
 		/* First the roads are divided. */
@@ -139,14 +158,17 @@ struct RingBuilder {
 		for (uint32_t id : outer) { const Edge &e = *p.after->GetEdge(id); if (e.Length() - e.cut_a - e.cut_b < 8) return this->Fail(e.At(e.Length() / 2), "One of these roads is too short for a roundabout."); }
 		p.radius = radius;
 		p.cost = int64_t(std::lround(2 * PI * radius)) * RING_PRICE;
+		for (const BuildingPtr &b : houses) p.cost += PullPrice(*b);
+		p.houses = std::move(houses);
 		if (this->around) p.cost = p.cost / 1000 * this->around->rate / 1000;
+		if (!p.houses.empty() && !this->pull) { const std::vector<BuildingPtr> stand = p.houses; p = RingPlan{}; p.houses = stand; return this->Fail(stand[0]->p, stand.size() == 1 ? "A house would have to go for this roundabout." : std::to_string(stand.size()) + " houses would have to go for this roundabout."); }
 		return p.ok = true;
 	}
 };
 
 RingPlan PlanRing(const Place &place, const LanesPtr &lanes, const LayoutPtr &stations, uint8_t company, const RingDraft &draft, const Surroundings *around)
 {
-	RingBuilder b{place, *lanes, stations, company, around, {}};
+	RingBuilder b{place, *lanes, stations, company, around, draft.houses, {}};
 	const Vec2 m{draft.x / 1000.0, draft.y / 1000.0};
 	uint32_t node = 0;
 	double best = 20;
@@ -161,8 +183,14 @@ RingPlan PlanRing(const Place &place, const LanesPtr &lanes, const LayoutPtr &st
 		if (draft.radius < RING_SMALLEST * 1000 || draft.radius > RING_LARGEST * 1000) b.Fail({m.x, m.y, 0}, "A roundabout has a radius of 16 to 40 m."); else b.Try(node, draft.radius / 1000.0);
 		return b.plan;
 	}
-	for (double r = RING_USUAL; r >= RING_SMALLEST; r -= 4) if (b.Try(node, r)) return b.plan;
-	RingPlan none;
+	/* The largest one, but one that spares houses is better. */
+	RingPlan best_plan, none;
+	for (double r = RING_USUAL; r >= RING_SMALLEST; r -= 4) {
+		const bool ok = b.Try(node, r);
+		if (ok && b.plan.houses.empty()) return b.plan;
+		if (ok ? !best_plan.ok || b.plan.houses.size() < best_plan.houses.size() : !b.plan.houses.empty()) best_plan = b.plan;
+	}
+	if (best_plan.ok || !best_plan.houses.empty()) return best_plan;
 	none.problem = b.plan.problem; none.where = b.plan.where;
 	return none;
 }

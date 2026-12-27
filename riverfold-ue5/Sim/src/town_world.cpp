@@ -112,7 +112,7 @@ void World::RefreshSpots()
 
 void World::BuildStreet(const Plan &plan)
 {
-	this->SetNet(plan.after, plan.rails, plan.split);
+	this->SetNet(plan.after, plan.rails, plan.split, plan.streets);
 	if (plan.layout && plan.layout != this->stations->Plan()) this->Platforms(plan.layout);
 	std::vector<LandChange> log;
 	FitLand(this->land, *this->net, plan.fresh, plan.touched, this->Workers(), log);
@@ -365,6 +365,7 @@ Result World::Run(uint8_t, const AskTown &c)
 		case Favour::SmallAdverts: case Favour::Adverts: case Favour::LargeAdverts: this->Advertise(t, spec); break;
 		case Favour::RoadWorks:
 			t.works_until = day + spec.days;
+			this->SetNet(this->net, nullptr, {}, this->traffic->DigUp({t.x / 1000.0, t.y / 1000.0}, 400, this->economy->clock.tick + int64_t(spec.days) * tune::DAY_TICKS, uint64_t(this->tick) * 1000003 + t.id));
 			this->economy->Tell(NewsKind::TownWorks, 1, 0, {Party::Type::Town, t.id}, t.x, t.y, "Road works in " + t.name + ". " + name + " pays for them.", t.name, me);
 			break;
 		case Favour::Statue: t.statues.push_back(me); this->towns->Judge(t.id, me, 60); this->RefreshRights(t); break;

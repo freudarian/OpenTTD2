@@ -65,7 +65,7 @@ struct Test : Outside {
 };
 
 /** A vehicle that goes straight from stop to stop. */
-struct Car {
+struct TestCar {
 	Caller c;
 	std::vector<Hold> holds;
 	std::vector<uint32_t> stops;
@@ -78,7 +78,7 @@ struct Car {
 	int64_t longest = 0;
 	bool stopped = false;
 
-	Car(uint32_t id, uint32_t line, std::vector<uint32_t> s, Cargo kind, int32_t room, int wagons, int kmh = 60) : stops(std::move(s))
+	TestCar(uint32_t id, uint32_t line, std::vector<uint32_t> s, Cargo kind, int32_t room, int wagons, int kmh = 60) : stops(std::move(s))
 	{
 		c.vehicle = id; c.company = 1; c.line = line; c.kmh = kmh;
 		for (int i = 0; i < wagons; i++) { Hold h; h.kind = kind; h.room = room; h.from = 200 * i; h.to = 200 * i + 200; holds.push_back(h); }
@@ -105,17 +105,17 @@ struct Car {
 	}
 	int32_t Aboard() const { int32_t n = 0; for (const Hold &h : holds) n += h.load.Amount(); return n; }
 };
-static void Run(Test &t, std::vector<Car> &cars, int64_t ticks)
+static void Run(Test &t, std::vector<TestCar> &cars, int64_t ticks)
 {
-	for (int64_t i = 0; i < ticks; i++) { t.e.Step(t); t.st.Step(t.e, t.Here()); for (Car &c : cars) c.Step(t); }
+	for (int64_t i = 0; i < ticks; i++) { t.e.Step(t); t.st.Step(t.e, t.Here()); for (TestCar &c : cars) c.Step(t); }
 }
-static bool Balanced(const Test &t, const std::vector<Car> &cars)
+static bool Balanced(const Test &t, const std::vector<TestCar> &cars)
 {
 	for (int c = 0; c < CARGOS; c++) {
 		int64_t n = 0;
 		for (auto &[id, i] : t.e.industries) if (int s = SlotsOf(i.kind).Out(Cargo(c)); s >= 0) n += i.out[s];
 		for (auto &[id, s] : t.st.all) n += s.waiting.Amount(Cargo(c));
-		for (const Car &v : cars) for (const Hold &h : v.holds) n += h.load.Amount(Cargo(c));
+		for (const TestCar &v : cars) for (const Hold &h : v.holds) n += h.load.Amount(Cargo(c));
 		if (t.e.made[c] != n + t.e.delivered[c] + t.e.lost[c]) return false;
 	}
 	return true;
@@ -400,7 +400,7 @@ static void TestReach()
 	/* Only for its own industry. */
 	Check(!t.st.Do(1, ServeOnly{town, mine}).ok && t.st.Do(1, ServeOnly{near, mine}).ok, "a station can serve one industry only");
 	/* Nothing comes before the first vehicle. */
-	std::vector<Car> cars;
+	std::vector<TestCar> cars;
 	Run(t, cars, 3000);
 	Check(t.st.all.at(near).waiting.Amount() == 0 && t.st.all.at(town).waiting.Amount() == 0, "nothing waits before a vehicle has come");
 	Check(t.st.all.at(near).name.find("Coal Mine") != std::string::npos, "a station at a mine is named after it: " + t.st.all.at(near).name);
@@ -420,7 +420,7 @@ static void TestRating()
 	t.Add(Works::CoalMine, 0, 0);
 	t.Add(Works::PowerStation, 5000, 0);
 	uint32_t good = t.Add(0, 300), poor = t.Add(0, -300, StopKind::Rail, 200, 2), end = t.Add(5000, 300), end2 = t.Add(5000, -300, StopKind::Rail, 200, 2);
-	std::vector<Car> cars;
+	std::vector<TestCar> cars;
 	for (int i = 0; i < 3; i++) { cars.emplace_back(i + 1, 1, std::vector<uint32_t>{good, end}, Cargo::Coal, 25, 7); cars.back().wait = i * 2300; }
 	cars.emplace_back(9, 2, std::vector<uint32_t>{poor, end2}, Cargo::Coal, 25, 7);
 	cars.back().c.company = 2; cars.back().c.age = 12; cars.back().c.kmh = 40;
@@ -433,7 +433,7 @@ static void TestRating()
 	Check(cars[0].earned > 0 && Balanced(t, cars), "it earns, and nothing is lost");
 
 	/* Stop all trains, away from the station. */
-	for (Car &c : cars) c.wait = INT64_MAX;
+	for (TestCar &c : cars) c.wait = INT64_MAX;
 	std::vector<int32_t> pile, rating;
 	for (int m = 0; m < 30; m++) { Run(t, cars, tune::MONTH_TICKS); pile.push_back(t.st.all.at(good).waiting.Amount()); auto r = t.st.all.at(good).rated.find(Cargo::Coal); rating.push_back(r == t.st.all.at(good).rated.end() ? 0 : r->second.rating); }
 	int32_t most = 0; size_t when = 0;
@@ -451,7 +451,7 @@ static void TestRating()
 	Test b;
 	uint32_t s = b.Add(0, 0);
 	for (Cargo c : {Cargo::Coal, Cargo::People}) { b.st.all.at(s).rated[c].rating = 400; b.st.all.at(s).waiting.Add(b.e.Make(c, 1000, {})); }
-	std::vector<Car> none;
+	std::vector<TestCar> none;
 	Run(b, none, 3 * tune::MONTH_TICKS);
 	int32_t coal = b.st.all.at(s).waiting.Amount(Cargo::Coal), people = b.st.all.at(s).waiting.Amount(Cargo::People);
 	Check(coal > 700 && people < 450, "coal waits more patiently than people", people);
@@ -466,7 +466,7 @@ static void TestLoading()
 		uint32_t a = t.Add(0, 0, StopKind::Rail, run ? 240 : 120), b = t.Add(4000, 0, StopKind::Rail, 240);
 		t.st.all.at(a).rated[Cargo::Coal].rating = 990;
 		t.st.all.at(a).waiting.Add(t.e.Make(Cargo::Coal, 400, {}));
-		std::vector<Car> cars;
+		std::vector<TestCar> cars;
 		cars.emplace_back(1, 0, std::vector<uint32_t>{a, b}, Cargo::Coal, 25, 12);
 		std::string why;
 		while (cars[0].at == 0) { Run(t, cars, 1); if (!cars[0].c.why.empty()) why = cars[0].c.why; }
@@ -482,7 +482,7 @@ static void TestLoading()
 		uint32_t a = t.Add(0, 0), b = t.Add(4000, 0);
 		t.st.all.at(a).rated[Cargo::Coal].rating = 990;
 		if (waiting) t.st.all.at(a).waiting.Add(t.e.Make(Cargo::Coal, waiting, {}));
-		std::vector<Car> cars;
+		std::vector<TestCar> cars;
 		cars.emplace_back(1, 0, std::vector<uint32_t>{a, b}, Cargo::Coal, 20, 2);
 		Hold mail; mail.kind = Cargo::Mail; mail.room = 10; cars[0].holds.push_back(mail);
 		cars[0].orders[0].first = load;
@@ -498,7 +498,7 @@ static void TestLoading()
 	Test q;
 	uint32_t a = q.Add(0, 0), b = q.Add(4000, 0);
 	q.st.all.at(a).rated[Cargo::Coal].rating = 990;
-	std::vector<Car> cars;
+	std::vector<TestCar> cars;
 	for (int i = 0; i < 2; i++) { cars.emplace_back(i + 1, 0, std::vector<uint32_t>{a, b}, Cargo::Coal, 50, 2); cars[i].orders[0].first = Loading::FullAll; cars[i].wait = i ? 0 : 30; }
 	Run(q, cars, 60);
 	q.st.all.at(a).waiting.Add(q.e.Make(Cargo::Coal, 60, {}));
@@ -516,7 +516,7 @@ static void TestLoading()
 	Packet coal = f.e.Make(Cargo::Coal, 90, {});
 	coal.station = pit; coal.x = f.st.all.at(pit).x; coal.y = f.st.all.at(pit).y;
 	f.st.all.at(pit).waiting.Add(coal);
-	std::vector<Car> chain;
+	std::vector<TestCar> chain;
 	chain.emplace_back(1, 5, std::vector<uint32_t>{pit, yard}, Cargo::Coal, 30, 1);
 	chain[0].orders[1] = {Loading::Nothing, Unloading::Transfer};
 	chain.emplace_back(2, 6, std::vector<uint32_t>{yard, plant}, Cargo::Coal, 30, 3);
@@ -545,7 +545,7 @@ static void TestLoading()
 /** Three towns in a row, one line from A to B and one from B to C. */
 struct Three : Test {
 	uint32_t a, b, c;
-	std::vector<Car> cars;
+	std::vector<TestCar> cars;
 	explicit Three(bool third) : Test(21)
 	{
 		Town("Oakford", 0, 0, 260); Town("Millhaven", 5000, 0, 260); Town("Larkfield", 9000, 2500, 260);
@@ -565,7 +565,7 @@ struct Three : Test {
 		int32_t n = 0;
 		auto count = [&](const Load &l) { for (const Packet &p : l.packets) if (p.station == from && p.goal == to) n += p.amount; };
 		for (auto &[id, s] : st.all) count(s.waiting);
-		for (const Car &v : cars) for (const Hold &h : v.holds) count(h.load);
+		for (const TestCar &v : cars) for (const Hold &h : v.holds) count(h.load);
 		return n;
 	}
 };
@@ -583,7 +583,7 @@ static void TestTravel()
 	Check(wishes.size() == 1 && wishes[0].town == 3 && wishes[0].people > 0, "the window shows the wish for the third town", wishes.empty() ? 0 : wishes[0].people);
 	bool home = false;
 	for (const Packet &p : t.st.all.at(t.b).waiting.packets) home |= p.home && p.goal == t.a;
-	for (const Car &v : t.cars) for (const Hold &h : v.holds) for (const Packet &p : h.load.packets) home |= p.home;
+	for (const TestCar &v : t.cars) for (const Hold &h : v.holds) for (const Packet &p : h.load.packets) home |= p.home;
 	Check(home || !t.st.all.at(t.b).back.empty(), "visitors go home again");
 	std::printf("      rating %d, fullness of line 1: %d %d, waiting %d and %d\n", t.st.all.at(t.a).rated.at(Cargo::People).rating, t.st.lines.at(1).full[0], t.st.lines.at(1).full[1], t.st.all.at(t.a).waiting.Amount(), t.st.all.at(t.b).waiting.Amount());
 	Check(t.cars[0].earned > 0 && Balanced(t, t.cars), "it earns, and nobody is lost", t.cars[0].earned / 100.0);
@@ -600,20 +600,20 @@ static void TestTravel()
 
 	/* Money: what all trains show is what the company got. Shares of people who are still on the way come off. */
 	int64_t shown = 0, open = 0, got = 0;
-	for (const Car &v : t.cars) { shown += v.earned + (v.c.phase == Caller::Phase::Away ? 0 : v.c.earned); for (const Hold &h : v.holds) for (const Packet &p : h.load.packets) open += p.Credited(); }
+	for (const TestCar &v : t.cars) { shown += v.earned + (v.c.phase == Caller::Phase::Away ? 0 : v.c.earned); for (const Hold &h : v.holds) for (const Packet &p : h.load.packets) open += p.Credited(); }
 	for (auto &[id, s] : t.st.all) for (const Packet &p : s.waiting.packets) open += p.Credited();
 	for (const rv::Year &y : t.e.companies.at(1).years) got += y.rows[int(Row::EarnTrains)];
 	Check(shown >= got + open && shown - got - open < got / 5, "the shares agree with the payment, except of those who gave up", double(shown - got - open) / 100);
 
 	/* A train that goes the other way does not take them. */
 	bool right = true;
-	for (const Car &v : t.cars) for (const Hold &h : v.holds) for (const Packet &p : h.load.packets) if (v.c.line == 2) right &= p.goal == t.c || p.goal == t.b || p.goal == t.a;
-	for (const Car &v : t.cars) if (v.c.line == 1 && v.at == 0 && v.wait > 0) for (const Hold &h : v.holds) for (const Packet &p : h.load.packets) right &= p.goal == t.a;
+	for (const TestCar &v : t.cars) for (const Hold &h : v.holds) for (const Packet &p : h.load.packets) if (v.c.line == 2) right &= p.goal == t.c || p.goal == t.b || p.goal == t.a;
+	for (const TestCar &v : t.cars) if (v.c.line == 1 && v.at == 0 && v.wait > 0) for (const Hold &h : v.holds) for (const Packet &p : h.load.packets) right &= p.goal == t.a;
 	Check(right, "people only take trains that bring them closer");
 
 	/* The second line closes while people are on the way. */
-	std::vector<Car> left;
-	for (Car &v : t.cars) if (v.c.line == 1) left.push_back(v); else t.st.Vanish(v.c, v.holds, t.e);
+	std::vector<TestCar> left;
+	for (TestCar &v : t.cars) if (v.c.line == 1) left.push_back(v); else t.st.Vanish(v.c, v.holds, t.e);
 	t.cars = left;
 	t.st.DropLine(2);
 	Run(t, t.cars, YEAR);
@@ -640,7 +640,7 @@ static void TestTravel()
 }
 
 /** Many stations, lines and changes. */
-static void Wild(Test &t, std::vector<Car> &cars, Random &r, int64_t ticks)
+static void Wild(Test &t, std::vector<TestCar> &cars, Random &r, int64_t ticks)
 {
 	for (int64_t end = t.e.clock.tick + ticks; t.e.clock.tick < end;) {
 		Run(t, cars, 200);
@@ -691,7 +691,7 @@ static void TestWild()
 {
 	Test t(99);
 	Prepare(t);
-	std::vector<Car> cars;
+	std::vector<TestCar> cars;
 	Random r{17};
 	bool good = true;
 	for (int i = 0; i < 40; i++) { Wild(t, cars, r, 4000); good &= Balanced(t, cars); }
@@ -726,7 +726,7 @@ static void TestLarge()
 	t.st.SetLayout(l, t.e, t.Here());
 	std::printf("      building all: %.0f ms\n", Now() - begin);
 	Random r{3};
-	std::vector<Car> cars;
+	std::vector<TestCar> cars;
 	for (uint32_t line = 1; line <= 100; line++) {
 		std::vector<uint32_t> stops;
 		uint32_t row = r.Below(10);
@@ -741,7 +741,7 @@ static void TestLarge()
 		t.e.Step(t);
 		begin = Now();
 		t.st.Step(t.e, t.Here());
-		for (Car &c : cars) c.Step(t);
+		for (TestCar &c : cars) c.Step(t);
 		double took = Now() - begin;
 		all += took; worst = std::max(worst, took);
 	}
@@ -754,7 +754,7 @@ static void TestLarge()
 static void TestSame()
 {
 	Test a(4), b(4);
-	std::vector<Car> ca, cb;
+	std::vector<TestCar> ca, cb;
 	Random ra{8}, rb{8};
 	Prepare(a); Prepare(b);
 	Wild(a, ca, ra, 30000);

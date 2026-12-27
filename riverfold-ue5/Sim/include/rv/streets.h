@@ -138,6 +138,7 @@ struct RoadDraft {
 	int32_t x = 0, y = 0;                  ///< Millimetres. A depot comes on the side of the road where the mouse is.
 	Rule rule = Rule::Auto;
 	bool operator==(const RoadDraft &) const = default;
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.tool, s.x, s.y, s.rule); }
 };
 struct RoadPlan {
 	bool ok = false;
@@ -153,6 +154,7 @@ RoadPlan PlanStreets(const Place &place, const LanesPtr &lanes, const LayoutPtr 
 /** After roads were divided: the same things on the new edges. Null when a new crossing lies in front of a gate, so the plan must be refused. */
 StreetsPtr FollowSplit(const StreetsPtr &streets, const Network &after, const std::map<uint32_t, std::vector<uint32_t>> &split);
 std::vector<Corridor> PadsOf(const Yard &yard);
+bool InYard(const Yard &yard, Vec2 p, double room);
 bool OnYard(const Streets &streets, Vec2 p, double room); ///< For everything that may not come through.
 bool HoldsStreets(const Streets &streets, uint32_t edge); ///< A depot or waypoint would lose its road.
 StreetsPtr StreetsWithout(const StreetsPtr &now, const Streets &before, const Streets &after); ///< Undo. Null when something of it was changed later.
