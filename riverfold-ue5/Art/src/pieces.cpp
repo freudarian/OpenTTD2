@@ -9,6 +9,7 @@ Shape MakePiece(int i)
 	else if (i < piece::FEET) MakeRoof(s, static_cast<Body>((i - piece::ROOFS) / COVERS), static_cast<Cover>((i - piece::ROOFS) % COVERS));
 	else if (i < piece::WINDOW) MakeFoot(s, static_cast<Body>(i - piece::FEET));
 	else if (i == piece::DEPOT_FRONT || i == piece::DEPOT_DOOR) MakeWorksWall(s, i);
+	else if (i >= piece::MODERN_BASE) MakeCityModern(s, i);
 	else if (i >= piece::STONE_PORCH) MakeCityPart(s, i);
 	else if (i >= piece::CITY_FOOT) MakeCityWall(s, i);
 	else if (i >= piece::BUTTONS) MakeWorksToy(s, i);

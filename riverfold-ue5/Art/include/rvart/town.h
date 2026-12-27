@@ -5,6 +5,7 @@
 namespace rv::art {
 
 constexpr double CITY_BAY = 3.2, CITY_FLOOR = 3.3, CITY_BASE = 4.0, CITY_ROOF = 2.9; ///< Width of a bay; height of an upper floor, the ground floor and a steep roof.
+constexpr double GLASS_ROUND = 2.4; ///< Radius of the corners of a glass tower.
 
 /** What stands on a plot, in the order of rv::BuildingKind. */
 enum class Town : uint8_t {
@@ -37,6 +38,6 @@ TownLook BuildTown(const TownArt &art);
 
 /** Kinds to look at: `which` counts from 0 to TOWN_SAMPLES - 1. */
 std::vector<Placement> SampleTown(int which);
-constexpr int TOWN_SAMPLES = 8;
+constexpr int TOWN_SAMPLES = 12;
 
 } // namespace rv::art

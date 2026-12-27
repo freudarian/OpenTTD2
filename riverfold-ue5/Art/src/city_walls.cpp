@@ -326,7 +326,7 @@ void Cornice(Shape &s, bool corner)
 	const Paint p = Trim;
 	if (corner) {
 		Mitre(s, CORNICE, p);
-		s.Box({-.30, -.30, -.52}, {.085, .085, -.27}, p, .02);
+		s.Box({-.30, -.30, -.54}, {.105, .105, -.27}, p, .02);
 		s.Box({.17, .17, -.24}, {.33, .33, -.145}, p, .01);
 		return;
 	}
@@ -359,7 +359,7 @@ void Mansard(Shape &s, bool dormer, int side)
 		const Placed placed(s, s.at.Moved({face, 0, 0}));
 		for (double k : {-1.0, 1.0}) s.Box({-1.0, k * .68 - .15, .32}, {.02, k * .68 + .15, 2.02}, Trim, .02);
 		s.Box({-.6, -.54, .32}, {.03, .54, .55}, Trim, .02);
-		s.Box({.0, -.88, .30}, {.13, .88, .42}, Trim, .02);
+		s.Box({.0, -.88, .26}, {.24, .88, .42}, Trim, .02);
 		Sash(s, o, 2, .68, r);
 		std::vector<V3> cap;
 		for (int i = 0; i <= 14; i++) { const double t = Pi * i / 14; cap.push_back({0, .95 * std::cos(t), 2.10 + .52 * std::sin(t)}); }
