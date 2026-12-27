@@ -3,9 +3,12 @@
 #include "CoreMinimal.h"
 #include "RvPatch.h"
 #include "RvSim.h"
-#include "rvart/industry.h"
+#include "rvart/line.h"
+#include "rvart/station.h"
+#include "rvart/train.h"
 
 struct FRvMover { uint32 Site; rv::art::Mover Mover; };
+struct FRvSmoke { uint32 Site; rv::art::Mark Mark; };
 
 /** Everything that stands in one square of the map. */
 struct FRvHomes
@@ -14,7 +17,9 @@ struct FRvHomes
 	TArray<FTransform> Where[rv::art::piece::COUNT];
 	TArray<float> Tint[rv::art::piece::COUNT]; ///< Three for each instance.
 	TArray<FRvMover> Movers;                   ///< Wheels, belts and animals.
+	TArray<FRvSmoke> Smoke;                    ///< Chimneys, steam and dust.
 	TSharedPtr<FRvGpuMesh> Fields;             ///< The colour of the crops, for far away.
+	TSharedPtr<FRvGpuMesh> Bodies;             ///< Platforms, which bend with the tracks.
 	FVector Origin = FVector::ZeroVector;
 	int32 Until = MAX_int32;                   ///< The day on which something looks different: a building goes on, or a crop is ripe.
 };
@@ -25,10 +30,14 @@ struct FRvHomesWanted
 	FBox2D Square;                             ///< Metres.
 	TArray<rv::House> Houses;                  ///< Of the test region.
 	TArray<rv::SitePtr> Sites;
+	TArray<uint32> Slabs, Depots;              ///< Platforms and depots that belong to this square.
 	bool bTrees = false;                       ///< Gives each house of the test region a tree behind it, to measure gardens.
 };
 /** Runs on any thread. */
 FRvHomes MakeHomes(const rv::Terrain& Land, const FRvHomesWanted& Wanted);
 FTransform PlaceOf(const rv::art::Placement& P);
+/** x along a direction, z up. */
+rv::art::Frame FrameAt(const rv::Vec3& P, rv::Vec2 Way);
+const rv::art::V3 CompanyColour{0.028, 0.136, 0.112};
 /** How near a piece must be: 0 and 1 always, 2 within about a kilometre, 3 close by. */
 int32 LevelOf(int32 Piece);

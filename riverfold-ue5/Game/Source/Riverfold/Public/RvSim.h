@@ -13,6 +13,33 @@
 #pragma pop_macro("IN")
 #pragma pop_macro("PI")
 
+/** A vehicle of a train. Metres, at the top of the rails. */
+struct FRvCarView { uint16 Model = 0; bool bShown = false, bTurned = false; uint8 Cargo = 0; float Fill = 0; FVector Front = FVector::ZeroVector, Back = FVector::ZeroVector; };
+struct FRvTrainView
+{
+	uint32 Id = 0, Depot = 0;
+	uint8 Company = 0;
+	rv::TrainState State = rv::TrainState::InDepot;
+	bool bStopped = true, bFlipped = false;
+	double Speed = 0, Travelled = 0;
+	FVector Head = FVector::ZeroVector;
+	TArray<FRvCarView> Cars;
+};
+/** For the windows. Made a few times in a second. */
+struct FRvTrainInfo
+{
+	uint32 Id = 0, Depot = 0;
+	FString Name, Status, WhyNot;
+	bool bStopped = true, bInDepot = true, bToDepot = false;
+	int32 Kmh = 0, Most = 0, Full = 0, Order = 0;
+	int64 Earned = 0, Cost = 0, Value = 0;
+	std::vector<rv::Order> Orders;
+	TArray<FString> OrderNames, Odd;
+	TArray<uint16> Models;
+};
+struct FRvStationInfo { uint32 Id = 0; uint8 Company = 0; FString Name; FVector2D Place = FVector2D::ZeroVector; TArray<FString> Lines; };
+struct FRvInfos { TArray<FRvTrainInfo> Trains; TArray<FRvStationInfo> Stations; };
+
 /** What the picture and the windows need from one moment of the world. It never changes, so any thread can read it while the rules go on. */
 struct FRvMoment
 {
@@ -26,6 +53,14 @@ struct FRvMoment
 	std::shared_ptr<const std::map<uint32_t, int>> Life;     ///< How busy each industry is.
 	rv::SitesPtr Sites;
 	rv::LayoutPtr Layout;
+	rv::RailsPtr Rails;                                      ///< Signals, depots and waypoints.
+	rv::TracksPtr Tracks;
+	double Longest = 0;                                      ///< Metres, of the player's own trains.
+	uint64 Tick = 0;
+	TArray<FRvTrainView> Fleet;
+	std::shared_ptr<const std::map<uint32_t, bool>> Green;   ///< The signals that show green.
+	std::vector<rv::Wreck> Wrecks;
+	TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> Infos;
 	std::vector<rv::Train> Trains;
 	int32 Day = 0;                                           ///< Of the money clock.
 	rv::Date Date;

@@ -62,6 +62,7 @@ struct FRvHomeCell
 	bool bBusy = false;
 	TArray<rv::House> Houses;
 	TArray<rv::SitePtr> Sites;
+	TArray<uint32> Slabs, Depots;
 	FRvHomes Content;
 	uint32 Version = 0;              ///< Of the content.
 	int32 Level = 0;                 ///< How much of it is shown: 0 nothing, 3 everything.
@@ -69,6 +70,38 @@ struct FRvHomeCell
 	struct FPart { UInstancedStaticMeshComponent* Component; uint32 Version; };
 	TMap<int32, FPart> Parts;        ///< KeptPlants holds the components.
 	URvPatchComponent* Fields = nullptr;
+	URvPatchComponent* Bodies = nullptr;
+};
+
+/** Pieces that move. They are collected again in each frame, and the instances only change where needed. */
+struct FRvLoose
+{
+	TArray<FTransform> Where[rv::art::piece::COUNT];
+	TArray<FTransform> Last[rv::art::piece::COUNT];
+	TArray<float> Tint[rv::art::piece::COUNT], Shown[rv::art::piece::COUNT];
+	UInstancedStaticMeshComponent* Parts[rv::art::piece::COUNT] = {};
+	void Add(const rv::art::Placement& P);
+};
+/** A cloud of smoke. Metres and seconds. */
+struct FRvPuff { FVector Place, Speed; float Age = 0, Life = 1, Size = 1, Grow = 1; FLinearColor Colour; };
+
+/** What the player wants to build at a station or on the tracks, and what the rules say about it. */
+struct FRvWish
+{
+	bool bStation = false;
+	rv::StationDraft Station;
+	rv::RailDraft Rail;
+	bool Same(const FRvWish& O) const;
+};
+struct FRvAnswer
+{
+	FRvWish Wish;
+	bool bOk = false, bTight = false;
+	FString Problem, About;
+	int64 Cost = 0;
+	FVector Where = FVector::ZeroVector;
+	TSharedPtr<FRvPreview> Look;
+	TArray<FVector> Marks;                ///< New signals.
 };
 
 /** The world after a step. */
@@ -96,6 +129,11 @@ public:
 	void WantPlan(const rv::Draft* Draft);   ///< Call in each frame: what the player is drawing now, or nothing.
 	void WantMark(uint32 Edge);              ///< Shows a road or track in red. 0 is nothing.
 	const rv::Plan* Plan() const { return Preview && Planned.IsSet() ? &Preview->Plan : nullptr; } ///< The last plan that is ready.
+	void WantSite(const FRvWish* Wish);      ///< The same for stations, depots and signals.
+	const FRvAnswer* Answer() const { return Wished.IsSet() && Answered.IsValid() ? Answered.Get() : nullptr; }
+	const FRvTrainView* Train(uint32 Id) const { return Moment->Fleet.FindByPredicate([Id](const FRvTrainView& T) { return T.Id == Id; }); }
+	bool TrainAt(uint32 Id, FVector& Place, FVector& Forward) const; ///< Where the picture shows it now. Metres.
+	void Hurry(int32 Steps);                 ///< For tests: the rules go on without a picture.
 	bool Pick(const FVector& Start, const FVector& Direction, FVector& Hit) const; ///< Metres.
 	void TrainPlace(FVector& Place, FVector& Forward, int32 Train = 0) const;       ///< Metres.
 	void SetLumen(bool bOn);
@@ -117,6 +155,10 @@ protected:
 	void Adopt(const FRvStepped& Step);
 	void TouchTiles(const std::vector<int>& Tiles);
 	void UpdateMovers(float Delta);
+	void UpdateTraffic(float Delta);
+	void UpdateSmoke(float Delta);
+	void ShowLoose();
+	void Puff(const FVector& Place, const FVector& Speed, float Size, float Grow, float Life, const FLinearColor& Colour);
 	void UpdateLines();
 	void UpdateHomes();
 	void FollowNetwork();
@@ -159,7 +201,19 @@ protected:
 	rv::SitesPtr ShownSites;
 	std::map<uint32_t, bool> Awake;
 	TMap<uint32, double> Runs;               ///< How long each industry has worked, for its wheels.
-	TMap<int32, UInstancedStaticMeshComponent*> MoverParts;
+	FRvLoose Loose;
+	rv::LayoutPtr ShownLayout;
+	rv::RailsPtr ShownRails;
+	TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Earlier; ///< The step before this one.
+	TMap<uint32, float> Clear, Open;         ///< How far the arm of each signal and the doors of each depot have moved.
+	TArray<FRvPuff> Puffs;
+	UInstancedStaticMeshComponent* PuffPart = nullptr;
+	double Seconds = 0;
+	TOptional<FRvWish> Wished;
+	TSharedPtr<FRvAnswer> Answered;
+	TSharedPtr<TQueue<TSharedPtr<FRvAnswer>, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Answers;
+	uint32 AnsweredChanges = 0;
+	bool bAnswering = false;
 	TMap<int32, TArray<UInstancedStaticMeshComponent*>> SparePieces;
 	int32 BusyLines = 0;
 	TSharedPtr<TQueue<FRvHomes, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Housed;
@@ -188,6 +242,8 @@ protected:
 	UPROPERTY() TObjectPtr<UStaticMesh> SleeperMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> PierMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> PlaneMesh;
+	UPROPERTY() TObjectPtr<UStaticMesh> PuffMesh;
+	UPROPERTY() TObjectPtr<UMaterialInterface> ArtMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> LandMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> WaterMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> RiverMaterial;

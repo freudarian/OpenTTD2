@@ -194,6 +194,17 @@ TSharedPtr<FRvPreview> MakePreview(const Terrain& Land, const Network& Net, cons
 	return Out;
 }
 
+TSharedPtr<FRvPreview> MakeSite(const std::vector<std::vector<Vec3>>& Lines, double Half, bool bOk)
+{
+	auto Out = MakeShared<FRvPreview>();
+	if (Lines.empty() || Lines[0].size() < 2) return Out;
+	FStrip Strip;
+	Strip.Origin = Out->Origin = Cm(Lines[0][0]);
+	for (const std::vector<Vec3>& L : Lines) if (L.size() > 1) AddRibbon(Strip, L, [&](int32) { return bOk ? GOOD : WRONG; }, nullptr, Half);
+	Out->Mesh = Strip.Make();
+	return Out;
+}
+
 TSharedPtr<FRvPreview> MakeMark(const Edge& E)
 {
 	auto Out = MakeShared<FRvPreview>();

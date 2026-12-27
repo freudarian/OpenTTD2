@@ -11,7 +11,11 @@ class ARvWorld;
 class UCameraComponent;
 
 /** The numbers of the tools on the bar. The brushes come first, in the order of rv::Brush. */
-enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDrawTrack, RvTrain, RvRemove, RvUndo, RvTools };
+enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDrawTrack, RvStation, RvDepot, RvSignal, RvTrain, RvRemove, RvUndo, RvTools };
+
+/** What the buttons of the windows do. */
+enum class ERvAct : uint8 { OpenTrain, OpenDepot, Back, Close, Page, Add, Less, Buy, Run, Turn, Pass, ToDepot, Sell, Copy, Watch, Orders, Skip, Forget, Wait, Goto };
+struct FRvButton { FBox2D Box; ERvAct Act; int32 Value; };
 
 struct FRvFrame { float Time, Ms, Game, Render, Gpu, Brush, Stream; int32 Part; };
 
@@ -40,6 +44,18 @@ public:
 	bool bHasWay = false, bPulling = false, bStraight = false, bOverBar = false;
 	rv::Draft Draft;
 	rv::Target Target;                 ///< What the remove tool would take.
+	/* Stations, depots and signals. */
+	int32 Tracks = 2, SignalType = 0, Every = 250;
+	bool bAlong = false, bOther = false, bOneWay = false, bBoth = false;
+	/* The window for trains. The screen fills in where its buttons are. */
+	uint32 Chosen = 0, Depot = 0, Station = 0; ///< A train, or a depot to buy in, or a station.
+	TArray<uint16> Basket;             ///< Models of the new train.
+	int32 ShopPage = 0;
+	bool bOrdering = false;            ///< Clicks on stations become orders.
+	TArray<FRvButton> Buttons;
+	FBox2D Window = FBox2D(ForceInit);
+	const FRvTrainInfo* Info(uint32 Id) const;
+	void OpenDepot(uint32 Id);
 	FString Message;                   ///< Shown for a few seconds.
 	double MessageTime = 0;
 	bool bGoodNews = false, bShowPanels = false;
@@ -56,6 +72,10 @@ private:
 	const TCHAR* QuickName() const { return bTest ? TEXT("test") : TEXT("quick"); }
 	void UseTool(float Delta, const FVector& Start, const FVector& Direction);
 	void ChooseTool(int32 NewTool);
+	void UseRails(const FVector2D& At);
+	void Select(const FVector2D& At);
+	void Press(const FRvButton& Button);
+	bool Command(const rv::TrainCommand& What, const TCHAR* Done);
 	void EndChain();
 	bool BuildDraft();
 	void Tell(const FString& Text, bool bGood);
@@ -102,6 +122,9 @@ private:
 	void DrawLine(const ARvPlayer& P, float S);   ///< The panel, the side view and the marks for a road or track.
 	void DrawBar(const ARvPlayer& P, float S);
 	void DrawCompany(const ARvPlayer& P, float S);
+	void DrawTrains(ARvPlayer& P, float S);
+	void DrawRails(const ARvPlayer& P, float S);
+	void Button(ARvPlayer& P, const FString& Label, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan);
 	uint32 NewsId = 0;
 	double NewsTime = 0;
 	void Ring(const ARvPlayer& P, const FVector& Middle, double Radius, FLinearColor Colour, float Thick, bool bOnLand);

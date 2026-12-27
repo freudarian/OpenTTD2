@@ -28,5 +28,7 @@ struct FRvPreview
 	bool bUploaded = false;
 };
 TSharedPtr<FRvPreview> MakePreview(const rv::Terrain& Land, const rv::Network& Net, const std::vector<rv::House>& Houses, const rv::Draft& Draft, const rv::Surroundings* Around);
+/** Ribbons for a station or a depot that is not there yet. */
+TSharedPtr<FRvPreview> MakeSite(const std::vector<std::vector<rv::Vec3>>& Lines, double Half, bool bOk);
 /** A ribbon over an existing road or track. */
 TSharedPtr<FRvPreview> MakeMark(const rv::Edge& Edge);

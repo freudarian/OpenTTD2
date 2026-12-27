@@ -1,0 +1,396 @@
+// The tools for stations, depots and signals, and the window for trains.
+#include "RvPlayer.h"
+#include "RvWorld.h"
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "GameFramework/PlayerController.h"
+
+using namespace rv;
+
+static const FLinearColor Panel(0.02f, 0.03f, 0.03f, 0.78f), Pale(0.93f, 0.9f, 0.82f), Warm(1, 0.68f, 0.25f), Blue(0.35f, 0.75f, 1), Red(1, 0.25f, 0.16f), Good(0.45f, 0.85f, 0.4f);
+static int32 Mm(double Metres) { return int32(FMath::RoundToInt(Metres * 1000)); }
+static FString Text(const std::string& S) { return FString(UTF8_TO_TCHAR(S.c_str())); }
+static FString Dollars(int64 Cents) { return TEXT("$ ") + Text(MoneyText(Cents)); }
+
+const TCHAR* SignalName(int32 Kind)
+{
+	const TCHAR* Names[] = {TEXT("path"), TEXT("block"), TEXT("entrance"), TEXT("exit"), TEXT("combined")};
+	return Names[FMath::Clamp(Kind, 0, 4)];
+}
+
+/** Stations, depots and signals. The preview shows exactly what a click builds. */
+void ARvPlayer::UseRails(const FVector2D& At)
+{
+	auto* PC = Cast<APlayerController>(GetController());
+	auto Hit = [&](const FKey& K) { return PC->WasInputKeyJustPressed(K); };
+	const bool bPressed = Hit(EKeys::LeftMouseButton), bDown = PC->IsInputKeyDown(EKeys::LeftMouseButton);
+	FRvWish Wish;
+	if (Tool == RvStation)
+	{
+		if (Hit(EKeys::R)) Tracks = FMath::Min(12, Tracks + 1);
+		if (Hit(EKeys::F)) Tracks = FMath::Max(1, Tracks - 1);
+		if (Hit(EKeys::X)) bAlong = !bAlong;
+		if (Hit(EKeys::C)) bOther = !bOther;
+		if (!bChain)
+		{
+			World->WantSite(nullptr);
+			if (bPressed) { bChain = true; From = At; }
+			return;
+		}
+		Wish.bStation = true;
+		StationDraft& D = Wish.Station;
+		D.ax = Mm(From.X); D.ay = Mm(From.Y); D.bx = Mm(At.X); D.by = Mm(At.Y);
+		D.tracks = uint8(Tracks); D.along = bAlong; D.other_side = bOther;
+	}
+	else
+	{
+		RailDraft& D = Wish.Rail;
+		D.tool = Tool == RvDepot ? RailTool::Depot : RailTool::Signal;
+		D.ax = Mm(At.X); D.ay = Mm(At.Y);
+		if (Tool == RvSignal)
+		{
+			if (Hit(EKeys::V)) SignalType = (SignalType + 1) % 5;
+			if (Hit(EKeys::C)) bOneWay = !bOneWay;
+			if (Hit(EKeys::X)) bBoth = !bBoth;
+			if (Hit(EKeys::R)) Every = FMath::Min(1000, Every + 50);
+			if (Hit(EKeys::F)) Every = FMath::Max(50, Every - 50);
+			D.kind = SignalKind(SignalType); D.one_way = bOneWay; D.both = bBoth; D.every = Every;
+			/* Pulling along the track makes a row. */
+			if (bPressed) { bPulling = true; From = At; }
+			if (bPulling)
+			{
+				if (FVector2D::Distance(From, At) > 25) { D.drag = true; D.ax = Mm(From.X); D.ay = Mm(From.Y); D.bx = Mm(At.X); D.by = Mm(At.Y); }
+				if (bDown) { World->WantSite(&Wish); return; }
+				bPulling = false;
+				const Result R = World->Do(BuildRails{D});
+				if (!R.ok) Tell(Text(R.message), false); else MessageTime = 0;
+				return;
+			}
+		}
+	}
+	World->WantSite(&Wish);
+	if (!bPressed) return;
+	const Result R = Wish.bStation ? World->Do(BuildStation{Wish.Station}) : World->Do(BuildRails{Wish.Rail});
+	if (!R.ok) { Tell(Text(R.message), false); return; }
+	EndChain();
+	World->WantSite(nullptr);
+	if (Tool == RvDepot)
+	{
+		/* The next thing to do is to buy a train there. */
+		const uint32 Id = World->Now().Rails->depots.empty() ? 0 : World->Now().Rails->depots.rbegin()->first;
+		ChooseTool(RvTrain);
+		OpenDepot(Id);
+		Tell(TEXT("The depot is ready. Choose the vehicles of a train."), true);
+	}
+	else Tell(TEXT("The station is ready"), true);
+}
+
+void ARvPlayer::OpenDepot(uint32 Id) { Depot = Id; Chosen = 0; Basket.Empty(); bOrdering = false; ShopPage = 0; }
+
+/** A click on the land without a building tool: a train, a depot or a station. */
+void ARvPlayer::Select(const FVector2D& At)
+{
+	const FRvMoment& Now = World->Now();
+	if (!Now.Rails || !Now.Infos) return;
+	if (bOrdering && Chosen)
+	{
+		const FRvStationInfo* Best = nullptr;
+		double Near = 400;
+		if (Now.Layout) for (const auto& [Id, S] : Now.Layout->slabs)
+		{
+			const double Long = S.Length();
+			double Far = 1e9;
+			for (double s = 0; s <= Long; s += 10) { const Vec3 P = S.At(s); Far = FMath::Min(Far, FVector2D::Distance(At, FVector2D(P.x, P.y))); }
+			if (Far < Near) if (const FRvStationInfo* I = Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == S.station; })) { Near = Far; Best = I; }
+		}
+		if (!Best) { Tell(TEXT("Click on a station"), false); return; }
+		const FRvTrainInfo* T = Info(Chosen);
+		if (!T) return;
+		std::vector<Order> List = T->Orders;
+		Order O;
+		O.target = Best->Id;
+		List.push_back(O);
+		Command(SetOrders{Chosen, List}, *(TEXT("Next stop: ") + Best->Name));
+		return;
+	}
+	double Near = FMath::Max(14.0, Distance * 0.02);
+	uint32 Found = 0;
+	for (const FRvTrainView& T : Now.Fleet) if (T.State != TrainState::InDepot) for (const FRvCarView& C : T.Cars)
+		if (const double Far = FVector2D::Distance(At, FVector2D((C.Front + C.Back) / 2)); C.bShown && Far < Near) { Near = Far; Found = T.Id; }
+	if (Found) { ChooseTool(RvTrain); Chosen = Found; Depot = 0; return; }
+	for (const auto& [Id, D] : Now.Rails->depots) if (InDepot(D, {At.X, At.Y}, FMath::Max(4.0, Distance * 0.008))) { ChooseTool(RvTrain); OpenDepot(Id); return; }
+	Station = 0;
+	if (Now.Layout) for (const auto& [Id, S] : Now.Layout->slabs) for (double s = 0; s <= S.Length(); s += 8)
+	{
+		const Vec3 P = S.At(s);
+		if (FVector2D::Distance(At, FVector2D(P.x, P.y)) < FMath::Max(9.0, Distance * 0.012)) { Station = S.station; return; }
+	}
+}
+
+const FRvTrainInfo* ARvPlayer::Info(uint32 Id) const
+{
+	const auto& Infos = World->Now().Infos;
+	return Infos ? Infos->Trains.FindByPredicate([Id](const FRvTrainInfo& T) { return T.Id == Id; }) : nullptr;
+}
+
+bool ARvPlayer::Command(const TrainCommand& What, const TCHAR* Done)
+{
+	const Result R = World->Do(What);
+	if (!R.ok || Done) Tell(R.ok ? FString(Done) : Text(R.message), R.ok);
+	return R.ok;
+}
+
+/** What a button in the window does. */
+void ARvPlayer::Press(const FRvButton& B)
+{
+	const FRvTrainInfo* T = Info(Chosen);
+	switch (B.Act)
+	{
+		case ERvAct::OpenTrain: Chosen = B.Value; Depot = 0; bOrdering = false; break;
+		case ERvAct::OpenDepot: OpenDepot(B.Value); break;
+		case ERvAct::Back: Chosen = Depot = 0; Basket.Empty(); bOrdering = false; break;
+		case ERvAct::Close: ChooseTool(RvLook); Station = 0; break;
+		case ERvAct::Page: ShopPage = B.Value; break;
+		case ERvAct::Add: if (Basket.Num() < 40) Basket.Add(uint16(B.Value)); break;
+		case ERvAct::Less: if (Basket.Num()) Basket.Pop(); break;
+		case ERvAct::Buy:
+		{
+			const Result R = World->Do(TrainCommand{BuyTrain{Depot, std::vector<uint16_t>(Basket.GetData(), Basket.GetData() + Basket.Num()), 0}});
+			if (!R.ok) { Tell(Text(R.message), false); break; }
+			Basket.Empty();
+			Chosen = R.id;
+			Depot = 0;
+			bOrdering = true;
+			Tell(TEXT("Now click on the stations where the train must stop, one after another"), true);
+			break;
+		}
+		case ERvAct::Run: if (T) { bOrdering = false; Command(RunTrain{Chosen, T->bStopped}, T->bStopped ? TEXT("The train leaves") : TEXT("The train stops")); } break;
+		case ERvAct::Turn: Command(TurnTrain{Chosen}, TEXT("The train turns around")); break;
+		case ERvAct::Pass: Command(PassRed{Chosen}, TEXT("It goes on past the red signal. Take care!")); break;
+		case ERvAct::ToDepot: if (T) Command(SendToDepot{Chosen, T->bToDepot}, T->bToDepot ? TEXT("It goes on with its orders") : TEXT("It goes to the nearest depot")); break;
+		case ERvAct::Sell: if (Command(SellCars{Chosen, 0, 0}, TEXT("The train is sold"))) Chosen = 0; break;
+		case ERvAct::Copy: if (T) { const Result R = World->Do(TrainCommand{CopyTrain{Chosen, T->Depot, true}}); Tell(R.ok ? TEXT("The same train again, with the same orders") : Text(R.message), R.ok); if (R.ok) Chosen = R.id; } break;
+		case ERvAct::Watch: bFollow = !bFollow; if (bFollow) WantedDistance = FMath::Min(WantedDistance, 160.0); break;
+		case ERvAct::Orders: bOrdering = !bOrdering; break;
+		case ERvAct::Skip: Command(SkipTo{Chosen, B.Value}, nullptr); break;
+		case ERvAct::Forget: case ERvAct::Wait: if (T && B.Value < int32(T->Orders.size()))
+		{
+			std::vector<Order> List = T->Orders;
+			if (B.Act == ERvAct::Forget) List.erase(List.begin() + B.Value); else List[B.Value].load = List[B.Value].load == Loading::FullAny ? Loading::Available : Loading::FullAny;
+			Command(SetOrders{Chosen, List}, nullptr);
+			break;
+		}
+		break;
+		case ERvAct::Goto: { FVector P, F; if (World->TrainAt(Chosen, P, F)) { WantedFocus = FVector(P.X, P.Y, 0); WantedDistance = FMath::Min(WantedDistance, 400.0); } break; }
+	}
+}
+
+/* ------------------------------------------------------------------ Screen */
+
+void ARvHud::Button(ARvPlayer& P, const FString& Label, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan)
+{
+	UFont* Font = GEngine->GetMediumFont();
+	float W = 0, H = 0;
+	GetTextSize(Label, W, H, Font, S);
+	W += 18 * S;
+	const FBox2D Box(FVector2D(X, Y), FVector2D(X + W, Y + 25 * S));
+	float Mx = 0, My = 0;
+	const bool bOver = bCan && GetOwningPlayerController()->GetMousePosition(Mx, My) && Box.IsInside(FVector2D(Mx, My));
+	DrawRect(bOn ? Warm.CopyWithNewOpacity(0.9f) : FLinearColor(1, 1, 1, bOver ? 0.24f : bCan ? 0.11f : 0.04f), X, Y, W, 25 * S);
+	DrawText(Label, bOn ? FLinearColor::Black : Pale.CopyWithNewOpacity(bCan ? 1.f : 0.35f), X + 9 * S, Y + 4 * S, Font, S);
+	if (bCan) P.Buttons.Add({Box, Act, Value});
+	X += W + 6 * S;
+}
+
+/** The window for trains: a list, a depot or one train. Each frame also notes where its buttons are. */
+void ARvHud::DrawTrains(ARvPlayer& P, float S)
+{
+	const FRvMoment& Now = P.World->Now();
+	P.Buttons.Reset();
+	P.Window = FBox2D(ForceInit);
+	if (!Now.Infos || !Now.Rails) return;
+	UFont* Font = GEngine->GetMediumFont();
+	const float W = 520 * S, Left = 14 * S, X = Left + 12 * S, Top = 52 * S;
+	auto Open = [&](float High) { P.Window = FBox2D(FVector2D(Left, Top), FVector2D(Left + W, Top + High * S)); DrawRect(Panel, Left, Top, W, High * S); float A = Left + W - 32 * S; Button(P, TEXT("x"), A, Top + 7 * S, S, ERvAct::Close, 0, false, true); };
+	auto Line = [&](const FString& T, float Y, const FLinearColor& Ink, float Size = 1, float Dx = 0) { DrawText(T, Ink, X + Dx * S, Y, Font, Size * S); };
+	const FLinearColor Dim = Pale.CopyWithNewOpacity(0.65f);
+
+	if (P.Tool != RvTrain)
+	{
+		const FRvStationInfo* I = P.Station ? Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == P.Station; }) : nullptr;
+		if (!I) return;
+		Open(52 + I->Lines.Num() * 22);
+		float Y = Top + 9 * S;
+		Line(I->Name, Y, Warm, 1.25f);
+		Y += 32 * S;
+		for (const FString& L : I->Lines) { Line(L, Y, Pale); Y += 22 * S; }
+		return;
+	}
+	float Y = Top + 9 * S;
+	const std::vector<TrainModel>& Models = TrainModels();
+	if (P.Depot)
+	{
+		const auto D = Now.Rails->depots.find(P.Depot);
+		if (D == Now.Rails->depots.end()) { P.Depot = 0; return; }
+		TArray<int32> Shop;
+		for (int32 i = 0; i < int32(Models.size()); i++) if (Models[i].engine == (P.ShopPage == 0) && OnSale(Models[i], Now.Date.year)) Shop.Add(i);
+		TArray<const FRvTrainInfo*> Inside;
+		for (const FRvTrainInfo& T : Now.Infos->Trains) if (T.bInDepot && T.Depot == P.Depot) Inside.Add(&T);
+		const int32 Seen = FMath::Min(6, Inside.Num());
+		Open(236 + Shop.Num() * 44 + Seen * 29);
+		Line(Text(D->second.name), Y, Warm, 1.25f);
+		Y += 34 * S;
+		for (int32 i = 0; i < Seen; i++) { float Bx = X; Button(P, Inside[i]->Name + TEXT(":  ") + Inside[i]->Status.Left(44), Bx, Y, S, ERvAct::OpenTrain, Inside[i]->Id, false, true); Y += 29 * S; }
+		Line(TEXT("A new train"), Y, Pale, 1.1f);
+		Y += 26 * S;
+		float Bx = X;
+		Button(P, TEXT("Locomotives"), Bx, Y, S, ERvAct::Page, 0, P.ShopPage == 0, true);
+		Button(P, TEXT("Wagons"), Bx, Y, S, ERvAct::Page, 1, P.ShopPage == 1, true);
+		Y += 34 * S;
+		for (int32 i : Shop)
+		{
+			const TrainModel& M = Models[i];
+			Bx = X;
+			Button(P, TEXT("+"), Bx, Y + 4 * S, S, ERvAct::Add, i, false, true);
+			Line(Text(M.name), Y, Pale, 1.05f, 42);
+			Line(Dollars(M.price), Y, Warm, 1, 380);
+			FString About = M.engine ? FString::Printf(TEXT("%d km/h, %d kW, %d t"), M.kmh, M.power, M.tonnes) : M.load == NOTHING ? Text(M.about) : FString::Printf(TEXT("%d %s%s%s"), M.room, UTF8_TO_TCHAR(SpecOf(M.load).unit), SpecOf(M.load).unit[0] ? TEXT(" ") : TEXT(""), UTF8_TO_TCHAR(SpecOf(M.load).name));
+			Line(About, Y + 19 * S, Dim, 0.9f, 42);
+			Y += 44 * S;
+		}
+		int64 Price = 0;
+		int32 Long = 0;
+		TMap<uint16, int32> Count;
+		TArray<uint16> Order;
+		for (uint16 M : P.Basket) { Price += Models[M].price + (Models[M].partner >= 0 ? Models[Models[M].partner].price : 0); Long += Models[M].length; if (!Count.FindOrAdd(M)++) Order.Add(M); }
+		FString List;
+		for (uint16 M : Order) List += FString::Printf(TEXT("%s%d x %s"), List.IsEmpty() ? TEXT("") : TEXT(",  "), Count[M], UTF8_TO_TCHAR(Models[M].name));
+		Y += 6 * S;
+		Line(List.IsEmpty() ? FString(TEXT("Press + to add a locomotive, and then wagons")) : List.Left(62), Y, List.IsEmpty() ? Dim : Pale);
+		Y += 24 * S;
+		if (Long) Line(FString::Printf(TEXT("%.0f m long"), Long / 10.0), Y, Dim);
+		Y += 26 * S;
+		Bx = X;
+		Button(P, TEXT("Buy for ") + Dollars(Price), Bx, Y, S * 1.05f, ERvAct::Buy, 0, P.Basket.Num() > 0, P.Basket.Num() > 0);
+		Button(P, TEXT("Take one off"), Bx, Y, S * 1.05f, ERvAct::Less, 0, false, P.Basket.Num() > 0);
+		Button(P, TEXT("All trains"), Bx, Y, S * 1.05f, ERvAct::Back, 0, false, true);
+		return;
+	}
+	if (const FRvTrainInfo* T = P.Info(P.Chosen))
+	{
+		const int32 Stops = int32(T->Orders.size());
+		Open(246 + FMath::Max(1, Stops) * 30 + T->Odd.Num() * 21);
+		Line(T->Name, Y, Warm, 1.25f);
+		Y += 30 * S;
+		Line(T->Status.Left(66), Y, Pale);
+		Y += 23 * S;
+		Line(FString::Printf(TEXT("%d km/h,  %d%% full,  earned %s this year,  cost %s"), T->Kmh, T->Full, *Dollars(T->Earned), *Dollars(T->Cost)), Y, Dim, 0.95f);
+		Y += 28 * S;
+		float Bx = X;
+		Button(P, T->bStopped ? TEXT("Start") : TEXT("Stop"), Bx, Y, S, ERvAct::Run, 0, T->bStopped && T->WhyNot.IsEmpty() && Stops > 0, true);
+		Button(P, TEXT("Follow (T)"), Bx, Y, S, ERvAct::Watch, 0, P.bFollow, true);
+		Button(P, TEXT("Show"), Bx, Y, S, ERvAct::Goto, 0, false, true);
+		Button(P, TEXT("Turn"), Bx, Y, S, ERvAct::Turn, 0, false, !T->bInDepot);
+		Button(P, TEXT("Pass red signal"), Bx, Y, S, ERvAct::Pass, 0, false, !T->bInDepot);
+		Y += 31 * S;
+		Bx = X;
+		Button(P, TEXT("To a depot"), Bx, Y, S, ERvAct::ToDepot, 0, T->bToDepot, !T->bInDepot);
+		Button(P, TEXT("Copy"), Bx, Y, S, ERvAct::Copy, 0, false, T->bInDepot);
+		Button(P, TEXT("Sell for ") + Dollars(T->Value), Bx, Y, S, ERvAct::Sell, 0, false, T->bInDepot);
+		Button(P, TEXT("All trains"), Bx, Y, S, ERvAct::Back, 0, false, true);
+		Y += 38 * S;
+		Line(TEXT("Orders"), Y, Pale, 1.1f);
+		Bx = X + 90 * S;
+		Button(P, P.bOrdering ? TEXT("Ready") : TEXT("Add stations"), Bx, Y - 3 * S, S, ERvAct::Orders, 0, P.bOrdering, true);
+		if (P.bOrdering) DrawText(TEXT("click on stations in the world"), Dim, Bx + 4 * S, Y, Font, S);
+		Y += 32 * S;
+		if (!Stops) { Line(TEXT("None yet. A train needs at least two stations."), Y, Dim); Y += 30 * S; }
+		for (int32 i = 0; i < Stops; i++)
+		{
+			Bx = X;
+			Button(P, FString::FromInt(i + 1), Bx, Y, S, ERvAct::Skip, i, T->Order == i, true);
+			DrawText(T->OrderNames[i].Left(30), Pale, Bx + 2 * S, Y + 4 * S, Font, S);
+			Bx = X + 300 * S;
+			if (T->Orders[i].kind == OrderKind::Station) Button(P, T->Orders[i].load == Loading::FullAny ? TEXT("waits until full") : TEXT("does not wait"), Bx, Y, S, ERvAct::Wait, i, T->Orders[i].load == Loading::FullAny, true);
+			Bx = X + 460 * S;
+			Button(P, TEXT("-"), Bx, Y, S, ERvAct::Forget, i, false, true);
+			Y += 30 * S;
+		}
+		for (const FString& O : T->Odd) { Line(O.Left(70), Y, Red, 0.9f); Y += 21 * S; }
+		return;
+	}
+	P.Chosen = 0;
+	/* All trains and depots. */
+	const int32 Trains = FMath::Min(16, Now.Infos->Trains.Num()), Depots = FMath::Min<int32>(8, int32(Now.Rails->depots.size()));
+	Open(104 + FMath::Max(1, Trains) * 29 + FMath::Max(1, Depots) * 29);
+	Line(FString::Printf(TEXT("Trains (%d)"), Now.Infos->Trains.Num()), Y, Warm, 1.25f);
+	Y += 34 * S;
+	if (!Trains) Line(TEXT("None yet. A train is bought in a depot."), Y, Dim), Y += 29 * S;
+	for (int32 i = 0; i < Trains; i++)
+	{
+		const FRvTrainInfo& T = Now.Infos->Trains[i];
+		float Bx = X;
+		Button(P, T.Name, Bx, Y, S, ERvAct::OpenTrain, T.Id, false, true);
+		DrawText(T.Status.Left(int32((Left + W - Bx) / (8.2f * S))), Dim, Bx + 4 * S, Y + 4 * S, Font, 0.95f * S);
+		Y += 29 * S;
+	}
+	Y += 6 * S;
+	Line(TEXT("Depots"), Y, Pale, 1.1f);
+	Y += 28 * S;
+	if (!Depots) Line(TEXT("None yet. Press 8, and click on the end of a track."), Y, Dim);
+	int32 Shown = 0;
+	for (const auto& [Id, D] : Now.Rails->depots)
+	{
+		if (D.company != 1 || Shown++ >= Depots) continue;
+		float Bx = X;
+		Button(P, Text(D.name), Bx, Y, S, ERvAct::OpenDepot, Id, false, true);
+		Y += 29 * S;
+	}
+}
+
+/** The panel at the right for a station, a depot or signals. */
+void ARvHud::DrawRails(const ARvPlayer& P, float S)
+{
+	UFont* Font = GEngine->GetMediumFont();
+	const float W = 370 * S, X = Canvas->ClipX - W - 14 * S;
+	float Y = 14 * S;
+	const FRvAnswer* A = P.World->Answer();
+	const int32 Rows = (P.Tool == RvStation ? 3 : P.Tool == RvSignal ? 4 : 0) + (A ? 3 : 1);
+	DrawRect(Panel, X, Y, W, (48 + Rows * 21) * S);
+	Y += 9 * S;
+	DrawText(P.Tool == RvStation ? TEXT("Station") : P.Tool == RvDepot ? TEXT("Depot") : TEXT("Signals"), Warm, X + 12 * S, Y, Font, 1.25f * S);
+	Y += 28 * S;
+	auto Row = [&](const TCHAR* Name, const FString& Value, const FLinearColor& Ink) {
+		DrawText(Name, Pale.CopyWithNewOpacity(0.7f), X + 12 * S, Y, Font, S);
+		DrawText(Value, Ink, X + 130 * S, Y, Font, S);
+		Y += 21 * S;
+	};
+	if (P.Tool == RvStation)
+	{
+		Row(TEXT("Tracks"), P.bAlong ? FString(TEXT("beside your own track   (X)")) : FString::Printf(TEXT("%d new   (R, F)"), P.Tracks), Pale);
+		Row(TEXT("Side"), P.bOther ? TEXT("the other side   (C)") : TEXT("this side   (C)"), Pale);
+		Row(TEXT("New tracks"), P.bAlong ? TEXT("no   (X)") : TEXT("yes   (X)"), Pale);
+	}
+	if (P.Tool == RvSignal)
+	{
+		Row(TEXT("Kind"), FString(SignalName(P.SignalType)) + TEXT("   (V)"), Pale);
+		Row(TEXT("Direction"), P.bBoth ? TEXT("one for each direction   (X)") : TEXT("one direction   (X)"), Pale);
+		Row(TEXT("One way"), P.bOneWay ? TEXT("yes, nothing comes back   (C)") : TEXT("no   (C)"), Pale);
+		Row(TEXT("In a row"), FString::Printf(TEXT("every %d m   (R, F)"), P.Every), Pale);
+	}
+	if (!A) { Row(TEXT("Next"), P.Tool == RvStation ? TEXT("choose one end") : P.Tool == RvDepot ? TEXT("the end of a track") : TEXT("point beside a track"), Pale); return; }
+	Row(TEXT("Price"), A->bOk ? Dollars(A->Cost) : FString(TEXT("-")), Pale);
+	if (A->bOk) { Row(TEXT(""), A->About, A->bTight ? Red : Pale); }
+	else Row(TEXT(""), A->Problem.Left(34), Red);
+	const double Dot = FMath::Max(2.0, P.World->ViewPoint.Z * 0.008);
+	for (const FVector& M : A->Marks) Ring(P, M, Dot, A->bTight ? Warm : Good, 3 * S, false);
+	if (A->bOk) return;
+	if (!A->Where.IsZero()) Ring(P, A->Where, Dot * 1.6, Red, 3 * S, false);
+	float Mx = 0, My = 0;
+	if (P.bTest || A->Problem.IsEmpty() || !GetOwningPlayerController()->GetMousePosition(Mx, My)) return;
+	float Tw = 0, Th = 0;
+	GetTextSize(A->Problem, Tw, Th, Font, S);
+	const float Tx = FMath::Clamp(Mx + 22 * S, 0.f, Canvas->ClipX - Tw - 24 * S), Ty = My + 22 * S;
+	DrawRect(FLinearColor(0.16f, 0.02f, 0.012f, 0.86f), Tx, Ty, Tw + 20 * S, Th + 12 * S);
+	DrawText(A->Problem, Pale, Tx + 10 * S, Ty + 6 * S, Font, S);
+}

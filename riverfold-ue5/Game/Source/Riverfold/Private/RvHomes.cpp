@@ -10,6 +10,15 @@ FTransform PlaceOf(const art::Placement& P)
 	return FTransform(FQuat(FMatrix(V(F.x), V(F.y), V(F.z), FVector::ZeroVector)), V(F.o) * 100, V(P.stretch) * P.scale);
 }
 
+art::Frame FrameAt(const Vec3& P, Vec2 Way)
+{
+	art::Frame F;
+	F.o = {P.x, P.y, P.z};
+	F.x = {Way.x, Way.y, 0};
+	F.y = {-Way.y, Way.x, 0};
+	return F;
+}
+
 int32 LevelOf(int32 Piece)
 {
 	if (Piece >= art::piece::CROP_GREEN && Piece <= art::piece::SCARECROW) return 2;
@@ -49,6 +58,8 @@ struct FBuilder
 	void AddPark(const Building& B);
 	void AddWorks(const WorksSite& Site);
 	void AddFields(const WorksSite& Site, const FRvMoment& Now, FRvMesh& Mesh);
+	void AddPlatform(const Slab& S, const Layout& All, FRvMesh& Mesh);
+	void AddDepot(const Depot& D);
 };
 
 art::Site SiteAt(const Terrain& Land, Vec2 P, double Turn, art::Body Body, uint64 Seed)
@@ -177,40 +188,97 @@ void FBuilder::AddBuilding(const Building& B, int32 Day)
 	}
 }
 
-art::V3 ColourOf(Cargo Kind)
-{
-	auto RGB = [](double R, double G, double B) { return art::V3{R, G, B}; };
-	switch (Kind)
-	{
-		case Cargo::IronOre: return RGB(0.24, 0.085, 0.045);
-		case Cargo::CopperOre: return RGB(0.16, 0.20, 0.13);
-		case Cargo::Stone: return RGB(0.34, 0.32, 0.29);
-		case Cargo::Grain: return RGB(0.55, 0.36, 0.10);
-		case Cargo::Gold: return RGB(0.42, 0.33, 0.17);
-		case Cargo::Wood: case Cargo::Planks: return RGB(0.36, 0.22, 0.11);
-		default: return RGB(0.024, 0.025, 0.028);
-	}
-}
-
 void FBuilder::AddWorks(const WorksSite& Site)
 {
 	art::WorksArt Works;
-	const WorksSpec& Spec = SpecOf(Site.kind);
+	const art::Trade Trade = art::Trade(Site.kind);
+	static_assert(int32(art::Trade::End) == rv::WORKS && int32(art::Part::End) == int32(PartKind::COUNT));
 	Works.seed = Site.seed;
-	Works.style = Spec.fields ? art::Style::Farm : Site.kind == rv::Works::PowerStation || Site.kind == rv::Works::Steelworks || Site.kind == rv::Works::Refinery || Site.kind == rv::Works::Smelter ? art::Style::Power
-		: Site.kind == rv::Works::Mill || Site.kind == rv::Works::FoodWorks || Spec.type == WorksClass::User ? art::Style::Mill : art::Style::Mine;
-	const Slots& Goods = SlotsOf(Site.kind);
-	if (!Goods.out.empty()) Works.goods = ColourOf(Goods.out[0]);
-	else if (!Goods.in.empty()) Works.goods = ColourOf(Goods.in[0]);
+	Works.style = art::StyleOf(Trade);
+	Works.goods = art::GoodsOf(Trade);
 	for (const WorksSite::Part& P : Site.parts)
-	{
-		/* Tanks and towers have no model yet. */
-		const art::Part Kind = P.kind == PartKind::Tank || P.kind == PartKind::Tower ? art::Part::Silo : art::Part(P.kind);
-		Works.parts.push_back({Kind, {P.p.x, P.p.y, P.p.z}, P.turn, P.width, P.depth, P.height});
-	}
+		Works.parts.push_back({art::Part(P.kind), {P.p.x, P.p.y, P.p.z}, P.turn, P.width, P.depth, P.height});
 	const art::WorksLook Look = art::BuildWorks(Works);
 	for (const art::Placement& P : Look.still) Add(P);
 	for (const art::Mover& M : Look.moving) Out.Movers.Add({Site.id, M});
+	for (const art::Mark& M : Look.marks) if (M.kind != art::Mark::Kind::Lamp) Out.Smoke.Add({Site.id, M});
+}
+
+void FBuilder::AddDepot(const Depot& D)
+{
+	art::DepotArt Art;
+	Art.company = CompanyColour;
+	Art.seed = D.id;
+	for (const art::Placement& P : art::BuildDepot(Art, FrameAt(D.p, D.in * -1.0)).still) Add(P);
+}
+
+/** The same bytes as in the pieces, see RvMakeAssetsCommandlet. */
+void AddShape(FRvMesh& M, const art::Shape& S, const FVector& Origin)
+{
+	for (const art::Triangle& T : S.triangles)
+	{
+		auto Byte = [](double V) { return uint8(FMath::Clamp(FMath::Pow(FMath::Clamp(V, 0.0, 1.0), 1 / 2.2) * 255 + 0.5, 0.0, 255.0)); };
+		const FColor Colour(Byte(T.paint.rgb.x), Byte(T.paint.rgb.y), Byte(T.paint.rgb.z), uint8(FMath::Clamp(T.paint.rough, 0.0, 1.0) * 255));
+		const FVector2f UV(T.paint.surface == art::Surface::Lamp ? -1.f : T.paint.surface == art::Surface::Glass ? -2.f : 0.f, T.paint.surface == art::Surface::Metal ? 1.f : 0.f);
+		const uint32 First = M.Positions.Num();
+		for (int32 i = 0; i < 3; i++)
+		{
+			const FVector3f P(FVector(T.p[i].x, T.p[i].y, T.p[i].z) * 100 - Origin);
+			M.Positions.Add(P); M.Normals.Add(FVector3f(T.n[i].x, T.n[i].y, T.n[i].z)); M.UVs.Add(UV); M.Colours.Add(Colour); M.Box += P;
+		}
+		M.Indices.Append({First, First + 2, First + 1});
+	}
+}
+
+void FBuilder::AddPlatform(const Slab& S, const Layout& All, FRvMesh& Mesh)
+{
+	art::PlatformSite Site;
+	Site.length = S.Length();
+	Site.width = S.width;
+	Site.left = S.left != 0;
+	Site.right = S.right != 0;
+	Site.seed = S.id;
+	Site.accent = CompanyColour;
+	Site.along = [&S](double At) {
+		const Vec3 P = S.At(At);
+		const Vec2 Way = S.Direction(At);
+		art::Frame F;
+		F.o = {P.x, P.y, S.z};
+		F.x = {Way.y, -Way.x, 0};
+		F.y = {Way.x, Way.y, 0};
+		return F;
+	};
+	if (S.stairs >= 0) Site.stairs.push_back(S.stairs);
+	for (const art::Placement& P : art::BuildPlatform(Site)) Add(P);
+	AddShape(Mesh, art::PlatformBody(Site), Out.Origin);
+	if (S.stairs >= 0)
+	{
+		/* A bridge to the next platform on the right. */
+		const art::Frame Here = Site.along(S.stairs);
+		const Slab* Next = nullptr;
+		double Near = 40;
+		for (const auto& [Id, O] : All.slabs)
+		{
+			if (Id == S.id || O.station != S.station || O.stairs < 0) continue;
+			const Vec3 P = O.At(O.stairs);
+			const double Right = (P.x - Here.o.x) * Here.x.x + (P.y - Here.o.y) * Here.x.y, Ahead = (P.x - Here.o.x) * Here.y.x + (P.y - Here.o.y) * Here.y.y;
+			if (Right > 1 && Right < Near && FMath::Abs(Ahead) < 4) { Near = Right; Next = &O; }
+		}
+		if (Next)
+		{
+			art::Frame There = Here;
+			const Vec3 P = Next->At(Next->stairs);
+			There.o = {P.x, P.y, Next->z};
+			for (const art::Placement& Q : art::BuildFootbridge(Here, There, CompanyColour)) Add(Q);
+		}
+	}
+	if (S.hall < 0) return;
+	const Vec3 P = S.HallAt();
+	const Vec2 Front = S.HallFront();
+	art::Site House = SiteAt(Land, P.XY(), FMath::Atan2(Front.y, Front.x), art::Body::Station, S.id);
+	House.floor = S.z - 0.12 - House.frame.o.z;
+	House.front = 0;
+	for (const art::Placement& Q : art::BuildHouse(House)) Add(Q);
 }
 
 /** The colour of a crop, with bytes as in a picture. */
@@ -239,6 +307,7 @@ void FBuilder::AddFields(const WorksSite& Site, const FRvMoment& Now, FRvMesh& M
 		for (int32 k = 0; k < 4; k++) Art.corner[k] = {F.corner[k].x, F.corner[k].y, 0};
 		Art.crop = art::Crop(Look);
 		Art.seed = F.seed;
+		Art.grow = art::GrowOf(art::Trade(Site.kind));
 		Art.ground = [this](double X, double Y) { return Land.Height(X, Y); };
 		for (const art::Placement& P : art::BuildField(Art)) Add(P);
 		for (const art::Placement& P : art::BuildHedges(Art)) Add(P);
@@ -281,6 +350,10 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 		B.AddWorks(*S);
 		if (SpecOf(S->kind).fields) B.AddFields(*S, Now, Fields);
 	}
+	FRvMesh Bodies;
+	if (Now.Layout) for (uint32 Id : Wanted.Slabs) if (const auto S = Now.Layout->slabs.find(Id); S != Now.Layout->slabs.end()) B.AddPlatform(S->second, *Now.Layout, Bodies);
+	if (Now.Rails) for (uint32 Id : Wanted.Depots) if (const auto D = Now.Rails->depots.find(Id); D != Now.Rails->depots.end()) B.AddDepot(D->second);
 	if (Fields.Indices.Num()) B.Out.Fields = FRvGpuMesh::Make(Fields, nullptr);
+	if (Bodies.Indices.Num()) B.Out.Bodies = FRvGpuMesh::Make(Bodies, nullptr);
 	return MoveTemp(B.Out);
 }

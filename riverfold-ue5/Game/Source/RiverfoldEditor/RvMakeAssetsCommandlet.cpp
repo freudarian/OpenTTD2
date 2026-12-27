@@ -7,6 +7,8 @@
 #include "Materials/MaterialExpressionCameraPositionWS.h"
 #include "Materials/MaterialExpressionCustom.h"
 #include "Materials/MaterialExpressionPerInstanceCustomData.h"
+#include "Materials/MaterialExpressionVertexNormalWS.h"
+#include "Materials/MaterialExpressionCameraVectorWS.h"
 #include "Materials/MaterialExpressionPerInstanceRandom.h"
 #include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Materials/MaterialExpressionVertexColor.h"
@@ -213,6 +215,24 @@ return lerp(float3(0.010, 0.050, 0.055), float3(0.018, 0.075, 0.072), RvFbm(P / 
 		Connect(E->EmissiveColor, C);
 		Connect(E->Opacity, O);
 		K.Finish(false, false);
+	}
+	{
+		/* Smoke, steam and fire: balls with soft edges. Each has a colour, and the fourth number is how thick it is. */
+		FMaterialMaker K(TEXT("M_Smoke"));
+		K.M->BlendMode = BLEND_Translucent;
+		K.M->TranslucencyLightingMode = TLM_VolumetricNonDirectional;
+		auto* V = K.Add<UMaterialExpressionPerInstanceCustomData3Vector>();
+		V->ConstDefaultValue = FLinearColor::Gray;
+		auto* T = K.Add<UMaterialExpressionPerInstanceCustomData>();
+		T->DataIndex = 3;
+		T->ConstDefaultValue = 0.3f;
+		auto* O = K.Code(TEXT("float f = saturate(dot(normalize(N), normalize(C))); return saturate(Thick * f * f * 1.7);"), CMOT_Float1, {{"Thick", T}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"C", K.Add<UMaterialExpressionCameraVectorWS>()}});
+		auto* L = K.Code(TEXT("return RGB * step(0.95, RGB.r) * step(RGB.b, 0.3) * 9000;"), CMOT_Float3, {{"RGB", V}});
+		auto* E = K.M->GetEditorOnlyData();
+		Connect(E->BaseColor, V);
+		Connect(E->EmissiveColor, L);
+		Connect(E->Opacity, O);
+		K.Finish(true, false);
 	}
 	auto Ground = [](const TCHAR* Name, const TCHAR* Text) {
 		FMaterialMaker K(Name);
@@ -442,7 +462,7 @@ static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = fals
 	Model.BuildSettings.bUseFullPrecisionUVs = false;
 	Model.BuildSettings.DistanceFieldResolutionScale = bLeaves ? 0.6f : 1.5f;
 	FMeshNaniteSettings Nanite = Mesh->GetNaniteSettings();
-	Nanite.bEnabled = true;
+	Nanite.bEnabled = FCString::Strcmp(Material, TEXT("M_Smoke")) != 0;
 	if (bLeaves) Nanite.ShapePreservation = ENaniteShapePreservation::Voxelize; // Or crowns get bare from far away.
 	Mesh->SetNaniteSettings(Nanite);
 	Mesh->CommitMeshDescription(0);
@@ -729,6 +749,19 @@ static void MakeModels()
 		FShape S;
 		S.Box({-0.9f, -1.9f, 0}, {0.9f, 1.9f, 1}, Paint(0.36f, 0.32f, 0.27f, 0.9f));
 		MakeMesh(TEXT("SM_Pier"), S);
+	}
+	{
+		/* A ball of 1 m for smoke. */
+		FShape S;
+		constexpr int32 N = 14, R = 8;
+		auto P = [&](int32 i, int32 j) { const float A = i * UE_TWO_PI / N, B = j * UE_PI / R; return FVector3f(FMath::Sin(B) * FMath::Cos(A), FMath::Sin(B) * FMath::Sin(A), FMath::Cos(B)); };
+		for (int32 j = 0; j < R; j++) for (int32 i = 0; i < N; i++)
+		{
+			const FVector3f A = P(i, j), B = P(i, j + 1), C = P(i + 1, j + 1), D = P(i + 1, j);
+			if (j < R - 1) S.Tri(A, B, C, A, B, C, Paint(1, 1, 1));
+			if (j > 0) S.Tri(A, C, D, A, C, D, Paint(1, 1, 1));
+		}
+		MakeMesh(TEXT("SM_Puff"), S, false, TEXT(""), TEXT("M_Smoke"));
 	}
 }
 

@@ -150,8 +150,8 @@ void ARvPlayer::Play(float Delta)
 	/* Every ten minutes, in turn under three names. */
 	SinceSave += Delta;
 	if (SinceSave > 600 && !bTest && !bChain) { SinceSave = 0; World->Save(FString::Printf(TEXT("autosave-%d"), ++Saves % 3 + 1)); }
-	const FKey Tools[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight};
-	for (int32 i = 0; i < 8; i++) if (Hit(Tools[i])) ChooseTool(Tool == i + 1 ? RvLook : i + 1);
+	const FKey Tools[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero, EKeys::Delete};
+	for (int32 i = 0; i < 11; i++) if (Hit(Tools[i])) ChooseTool(Tool == i + 1 ? RvLook : i + 1);
 	if (Hit(EKeys::Escape)) { if (bChain) EndChain(); else ChooseTool(RvLook); }
 	if (Hit(EKeys::Z) && (Down(EKeys::LeftControl) || Down(EKeys::RightControl))) Undo();
 	if (Hit(EKeys::X) && Tool == RvDrawRoad) bStraight = !bStraight;
@@ -167,6 +167,11 @@ void ARvPlayer::Play(float Delta)
 		bOverBar = true;
 		if (!Hit(EKeys::LeftMouseButton)) continue;
 		if (i == RvUndo) Undo(); else ChooseTool(Tool == i ? RvLook : i);
+	}
+	if (bMouse && Window.bIsValid && Window.IsInside(Now))
+	{
+		bOverBar = true;
+		if (Hit(EKeys::LeftMouseButton)) for (const FRvButton& B : Buttons) if (B.Box.IsInside(Now)) { const FRvButton Copy = B; Press(Copy); break; }
 	}
 	bHasPoint = !bOverBar && bMouse && PC->DeprojectScreenPositionToWorld(X, Y, Start, Sight) && World->Pick(Start / 100, Sight, Point);
 	if (Down(EKeys::RightMouseButton) || Down(EKeys::MiddleMouseButton))
@@ -200,9 +205,10 @@ void ARvPlayer::Play(float Delta)
 	if (Down(EKeys::LeftBracket)) Radius = FMath::Max(8.0, Radius / (1 + Delta));
 
 	UseTool(Delta, Start / 100, Sight);
-	if (bFollow && !World->Now().Trains.empty())
+	FVector P, F;
+	if (bFollow && World->TrainAt(Chosen, P, F)) WantedFocus = Focus = FVector(P.X, P.Y, 0);
+	else if (bFollow && !World->Now().Trains.empty())
 	{
-		FVector P, F;
 		World->TrainPlace(P, F, World->Now().Trains.size() - 1);
 		WantedFocus = Focus = FVector(P.X, P.Y, 0);
 	}
@@ -225,7 +231,9 @@ void ARvPlayer::ChooseTool(int32 NewTool)
 	Up = 0;
 	Tool = NewTool;
 	World->WantPlan(nullptr);
+	World->WantSite(nullptr);
 	World->WantMark(0);
+	bOrdering = false;
 }
 
 void ARvPlayer::Undo()
@@ -323,6 +331,16 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 		if (bPressed) BuildDraft();
 		return;
 	}
+	if (Tool == RvStation || Tool == RvDepot || Tool == RvSignal)
+	{
+		if (bHasPoint) UseRails(Aim(Start, Direction)); else World->WantSite(nullptr);
+		return;
+	}
+	if ((Tool == RvLook || Tool == RvTrain) && World->Now().Map)
+	{
+		if (bHasPoint && bPressed) Select(Aim(Start, Direction));
+		return;
+	}
 	if (Tool == RvTrain || Tool == RvRemove)
 	{
 		if (!bHasPoint) { World->WantMark(0); Target = {}; return; }
@@ -341,6 +359,7 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 		}
 		Target = FindTarget(*World->Now().Net, *World->Now().Houses, {At.X, At.Y}, World->Now().Around.get());
 		World->WantMark(Target.edge);
+		if (Target.depot || Target.platform) World->WantMark(0);
 	}
 }
 
@@ -404,6 +423,11 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add(Tap(EKeys::LeftMouseButton));
 		Steps.Add({0.2, [] {}, [] {}});
 	};
+	auto Middle = [this](Kind What) {
+		const Edge* Newest = nullptr;
+		for (const EdgePtr& E : World->Now().Net->edges) if (E && E->kind == What && (!Newest || E->id > Newest->id)) Newest = E.get();
+		return Newest ? FVector2D(Newest->line[Newest->line.size() / 2].x, Newest->line[Newest->line.size() / 2].y) : FVector2D::ZeroVector;
+	};
 	auto Count = [&](int32 More, const TCHAR* Name) { Steps.Add({0.1, [] {}, [=, this] { const int32 N = CountEdges(World); KeyReport += FString::Printf(TEXT("       %d parts, %s\n"), N, *Message); Check(N == OldCount + More, Name); OldCount = N; }}); };
 	Steps.Add({0.5, [this] { WantedFocus = FVector(Building, 0); WantedDistance = 500; WantedYaw = -90; OldCount = CountEdges(World); }, [] {}});
 	Steps.Add({0.7, [] {}, [] {}});
@@ -426,10 +450,10 @@ void ARvPlayer::PressKeys(float Delta)
 	Click(0.66, 0.75);
 	Count(1, TEXT("two clicks build a track"));
 	Steps.Add({0.05, [this] { OldTrains = World->Now().Trains.size(); }, [] {}});
-	Steps.Add(Tap(EKeys::Seven));
-	ClickOn(Kind::Track);
+	if (World->Now().Map) Steps.Add({0.2, [=, this] { const FVector2D At = Middle(Kind::Track); World->Do(PlaceTrain{Mm(At.X), Mm(At.Y)}); }, [] {}}); else Steps.Add(Tap(EKeys::Zero));
+	if (!World->Now().Map) ClickOn(Kind::Track);
 	Steps.Add({0.1, [] {}, [=, this] { Check(World->Now().Trains.size() == size_t(OldTrains + 1), TEXT("a click puts a train on the track")); }});
-	Steps.Add(Tap(EKeys::Eight));
+	Steps.Add(Tap(EKeys::Delete));
 	ClickOn(Kind::Track);
 	Count(0, TEXT("a track below a train stays"));
 	ClickOn(Kind::Road);
@@ -688,9 +712,9 @@ static const FLinearColor Panel(0.02f, 0.03f, 0.03f, 0.62f), Pale(0.93f, 0.9f, 0
 
 FBox2D ARvPlayer::BarButton(int32 Tool, const FVector2D& Screen)
 {
-	const double S = Screen.Y / 1080, W = 92 * S, H = 58 * S, Gap = 8 * S, Group = 14 * S;
+	const double S = FMath::Min(Screen.Y / 1080, Screen.X / 1420), W = 92 * S, H = 58 * S, Gap = 8 * S, Group = 14 * S;
 	/* Three groups: land, building, undo. */
-	const double All = 9 * W + 8 * Gap + 2 * Group, Left = (Screen.X - All) / 2 + (Tool - 1) * (W + Gap) + (Tool >= RvDrawRoad ? Group : 0) + (Tool >= RvUndo ? Group : 0), Top = Screen.Y - H - 18 * S;
+	const double All = 12 * W + 11 * Gap + 2 * Group, Left = (Screen.X - All) / 2 + (Tool - 1) * (W + Gap) + (Tool >= RvDrawRoad ? Group : 0) + (Tool >= RvUndo ? Group : 0), Top = Screen.Y - H - 18 * S;
 	return FBox2D(FVector2D(Left, Top), FVector2D(Left + W, Top + H));
 }
 
@@ -788,7 +812,7 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 
 void ARvHud::DrawBar(const ARvPlayer& P, float S)
 {
-	const TCHAR* Names[] = {TEXT("Raise"), TEXT("Lower"), TEXT("Smooth"), TEXT("Flatten"), TEXT("Road"), TEXT("Track"), TEXT("Train"), TEXT("Remove"), TEXT("Undo")};
+	const TCHAR* Names[] = {TEXT("Raise"), TEXT("Lower"), TEXT("Smooth"), TEXT("Flatten"), TEXT("Road"), TEXT("Track"), TEXT("Station"), TEXT("Depot"), TEXT("Signals"), TEXT("Trains"), TEXT("Remove"), TEXT("Undo")};
 	UFont* Font = GEngine->GetMediumFont();
 	for (int32 i = 1; i < RvTools; i++)
 	{
@@ -796,11 +820,11 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 		const bool bOn = P.Tool == i;
 		DrawRect(bOn ? Warm.CopyWithNewOpacity(0.85f) : Panel, B.Min.X, B.Min.Y, B.GetSize().X, B.GetSize().Y);
 		const FLinearColor Ink = bOn ? FLinearColor::Black : Pale;
-		DrawText(i == RvUndo ? FString(TEXT("Ctrl+Z")) : FString::FromInt(i), Ink, B.Min.X + 7 * S, B.Min.Y + 4 * S, Font, S * 0.9f);
+		DrawText(i == RvUndo ? FString(TEXT("Ctrl+Z")) : i == RvRemove ? FString(TEXT("Delete")) : FString::FromInt(i % 10), Ink, B.Min.X + 7 * S, B.Min.Y + 4 * S, Font, S * 0.9f);
 		DrawText(Names[i - 1], Ink, B.Min.X + 14 * S, B.Min.Y + 28 * S, Font, S * 1.1f);
 	}
 	const TCHAR* Hints[] = {TEXT(""), TEXT("Hold the left mouse button. Ctrl + wheel: size"), TEXT("Hold the left mouse button. Ctrl + wheel: size"), TEXT("Hold the left mouse button. Ctrl + wheel: size"), TEXT("Hold the left mouse button. Ctrl + wheel: size"),
-		TEXT("Click where the road starts, then click on. Right click: ready"), TEXT("Click where the track starts, then click on. Right click: ready"), TEXT("Click on a track to put your train there"), TEXT("Click on a road, a track or a house")};
+		TEXT("Click where the road starts, then click on. Right click: ready"), TEXT("Click where the track starts, then click on. Right click: ready"), TEXT("Click where the platforms start, and then where they end"), TEXT("Click on the end of a track"), TEXT("Click beside a track, or pull along it for a row"), P.World->Now().Map ? TEXT("Click on a train or a depot, or choose one in the list") : TEXT("Click on a track to put your train there"), TEXT("Click on a road, a track, a platform, a depot or a house")};
 	FString Text = P.MessageTime > 0 ? P.Message : FString(Hints[P.Tool]);
 	if (Text.IsEmpty()) return;
 	float W = 0, H = 0;
@@ -859,6 +883,11 @@ void ARvHud::DrawHUD()
 	if (P->bTest && !P->bShowPanels) return;
 	if (P->Tool >= RvRaise && P->Tool <= RvFlatten && P->bHasPoint) Ring(*P, P->Point, P->Radius, Warm, 2 * S, true);
 	if (P->Tool == RvDrawRoad || P->Tool == RvDrawTrack) DrawLine(*P, S);
+	if (P->Tool == RvStation || P->Tool == RvDepot || P->Tool == RvSignal) DrawRails(*P, S);
+	if (P->Tool == RvRemove && P->World->Now().Rails)
+		if (const auto D = P->World->Now().Rails->depots.find(P->Target.depot); D != P->World->Now().Rails->depots.end()) Ring(*P, FVector(D->second.p.x + D->second.in.x * 12, D->second.p.y + D->second.in.y * 12, D->second.p.z), 14, Red, 3 * S, true);
+	if (P->Tool == RvRemove && P->World->Now().Layout)
+		if (const auto L = P->World->Now().Layout->slabs.find(P->Target.platform); L != P->World->Now().Layout->slabs.end()) for (double s = 0; s <= L->second.Length(); s += 12) { const Vec3 At = L->second.At(s); Ring(*P, FVector(At.x, At.y, At.z), 4, Red, 2 * S, false); }
 	if (P->Tool == RvRemove && P->Target.house >= 0 && P->Target.house < int32(P->World->Now().Houses->size()))
 	{
 		const House& H = (*P->World->Now().Houses)[P->Target.house];
@@ -868,14 +897,15 @@ void ARvHud::DrawHUD()
 		if (const BuildingPtr H = P->World->Now().Homes->Find(P->Target.building, {P->Point.X, P->Point.Y})) Ring(*P, FVector(H->p.x, H->p.y, H->p.z), FMath::Max(H->width, H->depth) * 0.6, Red, 3 * S, true);
 	DrawBar(*P, S);
 	if (P->World->Now().Map) DrawCompany(*P, S);
+	DrawTrains(*P, S);
 
 	UFont* Font = GEngine->GetMediumFont();
 	double Sum = 0, Worst = 0;
 	for (float Ms : P->Recent) { Sum += Ms; Worst = FMath::Max(Worst, double(Ms)); }
 	DrawRect(Panel, 14 * S, 14 * S, 270 * S, 30 * S);
 	DrawText(FString::Printf(TEXT("%.0f fps   longest %.0f ms   Lumen %s"), P->Recent.Num() * 1000 / FMath::Max(1.0, Sum), Worst, P->World->IsLumenOn() ? TEXT("on") : TEXT("off")), Pale, 22 * S, 20 * S, Font, S);
-	if (!P->bHelp) return;
-	const TCHAR* Help[] = {TEXT("W A S D   move (Shift: faster)"), TEXT("Wheel   zoom to the mouse"), TEXT("Hold right mouse, Q, E   turn"), TEXT("1 - 8   tools, left mouse to use"), TEXT("Ctrl + wheel   brush size, or height"), TEXT("R F   end of the line up or down"), TEXT("X   straight or smooth road"), TEXT("Pull from the start   direction"), TEXT("Right click, Esc   end the line"), TEXT("Ctrl + Z   undo"),
+	if (!P->bHelp || P->Window.bIsValid) return;
+	const TCHAR* Help[] = {TEXT("W A S D   move (Shift: faster)"), TEXT("Wheel   zoom to the mouse"), TEXT("Hold right mouse, Q, E   turn"), TEXT("1 - 0   tools, left mouse to use"), TEXT("Ctrl + wheel   brush size, or height"), TEXT("R F   end of the line up or down"), TEXT("X   straight or smooth road"), TEXT("Pull from the start   direction"), TEXT("Right click, Esc   end the line"), TEXT("Ctrl + Z   undo"), TEXT("Click on a train, depot or station"),
 		TEXT("T   follow the train"), TEXT("H   back to the town"), TEXT("L   Lumen on or off"), TEXT("F5   save     F9   load"), TEXT("F1   hide this"), TEXT("Alt + F4   stop")};
 	DrawRect(Panel, 14 * S, 52 * S, 270 * S, 10 * S + UE_ARRAY_COUNT(Help) * 20 * S);
 	for (int32 i = 0; i < UE_ARRAY_COUNT(Help); i++) DrawText(Help[i], Pale, 22 * S, (57 + i * 20) * S, Font, S);

@@ -1,0 +1,411 @@
+// Everything that moves: trains, signals, doors, wheels of the industries, and smoke.
+#include "RvWorld.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+
+using namespace rv;
+
+static FVector ToV(const art::V3& P) { return FVector(P.x, P.y, P.z); }
+static art::V3 ToA(const FVector& P) { return {P.X, P.Y, P.Z}; }
+/** A number from 0 to 1 that is always the same for the same A and B. */
+static double Dice(uint32 A, uint32 B) { return HashCombineFast(::GetTypeHash(A * 2654435761u + 7), ::GetTypeHash(B * 40503u + 3)) % 10007 / 10006.0; }
+
+void FRvLoose::Add(const art::Placement& P)
+{
+	if (P.piece < 0 || P.piece >= art::piece::COUNT) return;
+	Where[P.piece].Add(PlaceOf(P));
+	Tint[P.piece].Append({float(P.tint.x), float(P.tint.y), float(P.tint.z)});
+}
+
+/** Changes only what is different, so that things that stand still cost nothing. */
+void ARvWorld::ShowLoose()
+{
+	for (int32 k = 0; k < art::piece::COUNT; k++)
+	{
+		TArray<FTransform>& Where = Loose.Where[k];
+		TArray<float>& Tint = Loose.Tint[k];
+		TArray<FTransform>& Last = Loose.Last[k];
+		if (Where.IsEmpty() && Last.IsEmpty()) continue;
+		UInstancedStaticMeshComponent*& Part = Loose.Parts[k];
+		if (!Part) { Part = AddInstances(PieceMeshes[k], {}); Part->SetNumCustomDataFloats(3); }
+		const bool bNew = Where.Num() != Last.Num();
+		if (bNew)
+		{
+			Part->ClearInstances();
+			if (Where.Num()) Part->AddInstances(Where, false, true, false);
+		}
+		else
+		{
+			bool bMoved = false;
+			for (int32 i = 0; i < Where.Num() && !bMoved; i++) bMoved = !Where[i].Equals(Last[i], 0.001);
+			if (bMoved) Part->BatchUpdateInstancesTransforms(0, Where, true, true, false);
+		}
+		if (Where.Num() && (bNew || Tint != Loose.Shown[k])) Part->SetCustomData(0, Where.Num() - 1, Tint, true);
+		::Swap(Where, Last);
+		::Swap(Tint, Loose.Shown[k]);
+		Where.Reset();
+		Tint.Reset();
+	}
+}
+
+/** Wheels, belts and animals of the industries near the camera, and their smoke. */
+void ARvWorld::UpdateMovers(float Delta)
+{
+	if (Moment->Life) for (auto& [Key, C] : HomeCells)
+	{
+		if (C.Level < 2 || (C.Content.Movers.IsEmpty() && C.Content.Smoke.IsEmpty())) continue;
+		const double Far = FVector::Dist2D(C.Content.Origin / 100, ViewPoint);
+		if (Far > 1800) continue;
+		uint32 Last = 0;
+		int32 Busy = 0;
+		double Run = 0;
+		if (Far < 900) for (const FRvMover& M : C.Content.Movers)
+		{
+			if (M.Site != Last)
+			{
+				Last = M.Site;
+				const auto L = Moment->Life->find(Last);
+				Busy = L == Moment->Life->end() ? 0 : L->second;
+				Run = Runs.FindOrAdd(Last) += Delta * Busy / 100.0;
+			}
+			if (Busy < M.Mover.least) continue;
+			art::Placement P = M.Mover.part;
+			P.frame = art::MovedAt(M.Mover, Run);
+			Loose.Add(P);
+		}
+		for (int32 i = 0; i < C.Content.Smoke.Num(); i++)
+		{
+			const FRvSmoke& M = C.Content.Smoke[i];
+			const auto L = Moment->Life->find(M.Site);
+			const int32 Life = L == Moment->Life->end() ? 0 : L->second;
+			if (Life < 5) continue;
+			using Kind = art::Mark::Kind;
+			const Kind K = M.Mark.kind;
+			const double Every = K == Kind::Flame ? 0.12 : K == Kind::Dust ? 1.6 : 0.55, Shift = Dice(M.Site, i) * Every;
+			if (FMath::FloorToDouble((Seconds + Shift) / Every) == FMath::FloorToDouble((Seconds - Delta + Shift) / Every)) continue;
+			const FVector At = ToV(M.Mark.at);
+			const float Size = FMath::Clamp(float(M.Mark.size), 0.25f, 3.f), Part = 0.35f + 0.65f * Life / 100;
+			if (K == Kind::Flame) Puff(At, FVector(0.2, 0, 1.6), Size * 0.6f, -Size * 0.3f, 0.6f, FLinearColor(1, 0.36f, 0.05f, 0.8f));
+			else if (K == Kind::Dust) Puff(At, FVector(0.5, 0.2, 0.25), Size * 0.6f, 0.35f, 3.5f, FLinearColor(0.45f, 0.38f, 0.28f, 0.16f * Part));
+			else if (K == Kind::Steam) Puff(At, FVector(0.8, 0.3, 2.2), Size, 0.7f, 5, FLinearColor(0.92f, 0.94f, 0.95f, 0.3f * Part));
+			else Puff(At, FVector(1.1, 0.4, 1.9), Size, 0.75f, 9, FLinearColor(0.17f, 0.16f, 0.155f, 0.34f * Part));
+		}
+	}
+}
+
+/** The models of Art are fewer than those of the rules, so the nearest one is taken. */
+static art::Car CarOf(const TrainModel& M)
+{
+	if (M.engine) return art::Car::Kestrel;
+	if (M.load == NOTHING) return art::Car::Coal;
+	switch (SpecOf(M.load).look)
+	{
+		case CargoLook::People: case CargoLook::Bags: case CargoLook::Safe: return art::Car::Coach;
+		case CargoLook::Sacks: case CargoLook::Animals: case CargoLook::Crates: case CargoLook::Containers: case CargoLook::Rolls: return art::Car::Grain;
+		default: return art::Car::Coal;
+	}
+}
+
+static art::V3 GoodsColour(Cargo Kind)
+{
+	switch (Kind)
+	{
+		case Cargo::Coal: return {0.022, 0.022, 0.026};
+		case Cargo::IronOre: return {0.26, 0.08, 0.035};
+		case Cargo::CopperOre: return {0.10, 0.22, 0.16};
+		case Cargo::Stone: return {0.36, 0.34, 0.31};
+		case Cargo::Grain: return {0.60, 0.40, 0.11};
+		case Cargo::Wood: case Cargo::Planks: return {0.33, 0.19, 0.09};
+		case Cargo::Fruit: case Cargo::Food: return {0.55, 0.20, 0.05};
+		default: return {0.30, 0.25, 0.19};
+	}
+}
+
+static art::Frame OnTrack(const FVector& Place, const FVector& Way)
+{
+	const FVector X = Way.GetSafeNormal(), Y = FVector(-X.Y, X.X, 0).GetSafeNormal(), Z = X ^ Y;
+	return {ToA(Place), ToA(X), ToA(Y), ToA(Z)};
+}
+
+bool ARvWorld::TrainAt(uint32 Id, FVector& Place, FVector& Forward) const
+{
+	const FRvTrainView* T = Train(Id);
+	if (!T) return false;
+	if (T->State == TrainState::InDepot || T->Cars.IsEmpty() || !T->Cars[0].bShown)
+	{
+		Place = T->Head;
+		if (const auto D = Moment->Rails->depots.find(T->Depot); D != Moment->Rails->depots.end()) { Place = FVector(D->second.p.x, D->second.p.y, D->second.p.z); Forward = FVector(-D->second.in.x, -D->second.in.y, 0); }
+		return true;
+	}
+	FVector F = T->Cars[0].Front, B = T->Cars[0].Back;
+	if (Earlier) if (const FRvTrainView* O = Earlier->Fleet.FindByPredicate([Id](const FRvTrainView& V) { return V.Id == Id; }))
+		if (O->Cars.Num() == T->Cars.Num() && O->bFlipped == T->bFlipped && O->Cars[0].bShown && FVector::Dist(O->Cars[0].Front, F) < 8)
+		{
+			const double Part = FMath::Clamp(SimTime / World::STEP, 0.0, 1.0);
+			F = FMath::Lerp(O->Cars[0].Front, F, Part);
+			B = FMath::Lerp(O->Cars[0].Back, B, Part);
+		}
+	Place = (F + B) / 2;
+	Forward = (F - B).GetSafeNormal();
+	return true;
+}
+
+/** Trains, signals and the doors of depots. */
+void ARvWorld::UpdateTraffic(float Delta)
+{
+	Seconds += Delta;
+	if (!Moment->Rails) return;
+	const double Part = FMath::Clamp(SimTime / World::STEP, 0.0, 1.0);
+	std::vector<art::Placement> Out;
+	TMap<uint32, const FRvTrainView*> Old;
+	if (Earlier) for (const FRvTrainView& T : Earlier->Fleet) Old.Add(T.Id, &T);
+	const std::vector<TrainModel>& Models = TrainModels();
+
+	for (const FRvTrainView& T : Moment->Fleet)
+	{
+		if (T.State == TrainState::InDepot || T.Cars.IsEmpty() || FVector::Dist(T.Head, ViewPoint) > 5000) continue;
+		const FRvTrainView* const* Found = Old.Find(T.Id);
+		const FRvTrainView* O = Found && (*Found)->Cars.Num() == T.Cars.Num() && (*Found)->bFlipped == T.bFlipped ? *Found : nullptr;
+		const Wreck* Hit = nullptr;
+		for (const Wreck& W : Moment->Wrecks) if (T.State == TrainState::Crashed && (W.first == T.Id || W.second == T.Id)) Hit = &W;
+		/* Where the wheels stand now. */
+		struct FStand { FVector F, B; bool bShown; };
+		TArray<FStand, TInlineAllocator<32>> Stand;
+		for (int32 c = 0; c < T.Cars.Num(); c++)
+		{
+			const FRvCarView& C = T.Cars[c];
+			FStand S{C.Front, C.Back, C.bShown};
+			if (O && O->Cars[c].bShown && C.bShown && FVector::Dist(O->Cars[c].Front, C.Front) < 8) { S.F = FMath::Lerp(O->Cars[c].Front, C.Front, Part); S.B = FMath::Lerp(O->Cars[c].Back, C.Back, Part); }
+			Stand.Add(S);
+		}
+		const double Travelled = O && FMath::Abs(O->Travelled - T.Travelled) < 8 ? FMath::Lerp(O->Travelled, T.Travelled, Part) : T.Travelled;
+		for (int32 c = 0; c < Stand.Num(); c++)
+		{
+			if (!Stand[c].bShown) continue;
+			const FRvCarView& C = T.Cars[c];
+			const TrainModel& M = Models[FMath::Min<size_t>(C.Model, Models.size() - 1)];
+			art::CarArt Car;
+			Car.car = CarOf(M);
+			Car.company = CompanyColour;
+			Car.goods = GoodsColour(Cargo(C.Cargo));
+			Car.fill = C.Fill;
+			Car.turned = C.bTurned;
+			FVector F = Stand[c].F, B = Stand[c].B, Way = (F - B).GetSafeNormal();
+			if (Way.IsNearlyZero()) continue;
+			/* In a bend each set of wheels follows the track. */
+			const double Long = FVector::Dist(F, B);
+			auto Bend = [&](const FVector& P, const FVector& Q) {
+				const FVector Gap = (P - Q).GetSafeNormal();
+				if (Gap.IsNearlyZero() || (Gap | Way) < 0.7) return Way;
+				return FMath::Lerp(Way, Gap, Long / (Long + FVector::Dist(P, Q))).GetSafeNormal();
+			};
+			FVector FrontWay = Way, BackWay = Way;
+			if (c > 0 && Stand[c - 1].bShown) FrontWay = Bend(Stand[c - 1].B, F);
+			if (c + 1 < Stand.Num() && Stand[c + 1].bShown) BackWay = Bend(B, Stand[c + 1].F);
+			const double Pivot = art::SizeOf(Car.car).pivot;
+			const FVector Middle = (F + B) / 2;
+			art::Frame Front = OnTrack(Middle + Way * Pivot, FrontWay), Back = OnTrack(Middle - Way * Pivot, BackWay);
+			if (Hit)
+			{
+				/* Thrown off the rails, most of all where they met. */
+				const double Age = FMath::Max(0.0, double(int64(Moment->Tick) - Hit->tick) * World::STEP + SimTime - World::STEP);
+				const double Move = 1 - FMath::Pow(1 - FMath::Clamp(Age / 1.1, 0.0, 1.0), 3);
+				const FVector Met(Hit->p.x, Hit->p.y, Hit->p.z);
+				const double Force = Move * FMath::Clamp(Hit->speed / 22, 0.2, 1.0) * FMath::Exp(-FVector::Dist(Met, Middle) / 45);
+				const double Side = (c + T.Id) % 2 ? 1 : -1, A = Dice(T.Id, c), D = Dice(T.Id + 77, c);
+				const double Turn = Side * (0.15 + 0.6 * A) * Force, Roll = Side * (0.25 + 1.05 * D) * Force;
+				const FVector X = Way.RotateAngleAxis(FMath::RadiansToDegrees(Turn), FVector::UpVector);
+				const FVector Y(-Way.Y, Way.X, 0);
+				/* A body that lies on its side rests on its edge, not in the ground. */
+				const FVector Now = Middle + Y * Side * (0.8 + 2.6 * D) * Force + FVector(0, 0, FMath::Sin(FMath::Abs(Roll)) * 1.35 - 0.25 * Force + FMath::Sin(Move * UE_PI) * 0.9 * Force * A);
+				Front = OnTrack(Now + X * Pivot, X).Rolled(-Roll);
+				Back = OnTrack(Now - X * Pivot, X).Rolled(-Roll);
+			}
+			Out.clear();
+			art::PoseCar(Car, Front, Back, Travelled, Out);
+			for (const art::Placement& P : Out) Loose.Add(P);
+
+			if (Car.car != art::Car::Kestrel || Hit || FVector::Dist(Middle, ViewPoint) > 1600) continue;
+			const bool bWorks = T.State == TrainState::Driving && T.Speed > 0.3;
+			const double Before = O ? O->Speed : T.Speed;
+			const bool bPulls = T.Speed > Before + 1e-4;
+			const double Every = !bWorks ? 1.3 : bPulls ? 0.11 : 0.2;
+			if (FMath::FloorToDouble(Seconds / Every) == FMath::FloorToDouble((Seconds - Delta) / Every)) continue;
+			const art::Frame Body = art::BodyOf(Car, Front, Back);
+			for (const art::CarMark& K : art::MarksOf(Car.car))
+			{
+				if (K.kind == art::CarMark::Kind::Smoke) Puff(ToV(Body.At(K.at)), Way * T.Speed * 0.35 + FVector(0.4, 0.2, bWorks ? 3.2 : 1.1), 0.3f, bWorks ? 0.85f : 0.4f, bWorks ? 4.5f : 3.f, bPulls ? FLinearColor(0.34f, 0.33f, 0.32f, 0.42f) : FLinearColor(0.80f, 0.80f, 0.79f, bWorks ? 0.34f : 0.15f));
+				if (K.kind == art::CarMark::Kind::Steam && bPulls && T.Speed < 5) Puff(ToV(Body.At(K.at)), ToV(Body.Way(K.way)) * 1.6, 0.18f, 0.9f, 1.4f, FLinearColor(0.93f, 0.94f, 0.95f, 0.3f));
+			}
+		}
+	}
+
+	/* Wrecks burn, and the smoke gets less. */
+	for (const Wreck& W : Moment->Wrecks)
+	{
+		const FVector At(W.p.x, W.p.y, W.p.z);
+		if (FVector::Dist(At, ViewPoint) > 4000) continue;
+		const double Age = double(int64(Moment->Tick) - W.tick) * World::STEP + SimTime, Strong = FMath::Clamp(1.15 - Age / 60, 0.15, 1.0);
+		auto Now = [&](double Every, int32 Shift) { return FMath::FloorToDouble((Seconds + Shift * 0.037) / Every) != FMath::FloorToDouble((Seconds - Delta + Shift * 0.037) / Every); };
+		auto Random = [] { return FVector(FMath::FRandRange(-1., 1.), FMath::FRandRange(-1., 1.), 0); };
+		if (Age < 0.5) for (int32 i = 0; i < 3; i++) Puff(At + Random() * 2 + FVector(0, 0, 1.5), Random() * 6 + FVector(0, 0, FMath::FRandRange(1., 5.)), 1, 2.4f, 2.6f, i ? FLinearColor(0.42f, 0.36f, 0.28f, 0.45f) : FLinearColor(1, 0.5f, 0.12f, 0.7f));
+		for (int32 i = 0; i < 3; i++)
+		{
+			const FVector Fire = At + FVector(Dice(W.id, i) - 0.5, Dice(W.id + 9, i) - 0.5, 0) * 9 + FVector(0, 0, 1);
+			if (Now(0.32, i * 3)) Puff(Fire + Random() * 0.7, Random() * 0.4 + FVector(1.1, 0.4, 3.0), 0.8f, 1.15f, 10, FLinearColor(0.035f, 0.033f, 0.033f, float(0.6 * Strong)));
+			if (Age < 42 && Now(0.09, i * 5)) Puff(Fire + Random() * 0.8, FVector(0.2, 0.1, 2.4), 0.75f, -0.55f, 0.8f, FLinearColor(1, 0.30f + 0.2f * FMath::FRand(), 0.03f, float(0.75 * Strong)));
+		}
+	}
+
+	/* Signals: the arm takes .6 s. */
+	if (Moment->Net) for (const auto& [Id, S] : Moment->Rails->signals)
+	{
+		const Edge* E = Moment->Net->GetEdge(S.edge);
+		if (!E) continue;
+		const Vec2 P = E->path.At(S.s);
+		const double Z = E->Z(S.s);
+		if (FVector::Dist(FVector(P.x, P.y, Z), ViewPoint) > 1500) continue;
+		const auto G = Moment->Green ? Moment->Green->find(Id) : std::map<uint32_t, bool>::const_iterator();
+		const float Goal = Moment->Green && G != Moment->Green->end() && G->second ? 1.f : 0.f;
+		float& Now = Clear.FindOrAdd(Id, Goal);
+		Now = FMath::FInterpConstantTo(Now, Goal, Delta, 1 / 0.6f);
+		const Vec2 Way = E->path.Direction(S.s) * (S.forward ? 1.0 : -1.0);
+		const Vec2 Post = P + Way.Left() * -art::SIGNAL_BESIDE;
+		art::SignalArt Art;
+		using Kind = art::SignalArt::Kind;
+		Art.kind = S.kind == SignalKind::Path ? (S.one_way ? Kind::OneWay : Kind::Path) : S.kind == SignalKind::Block ? Kind::Block : S.kind == SignalKind::Entrance ? Kind::Entrance : S.kind == SignalKind::Exit ? Kind::Exit : Kind::Combined;
+		Art.look = S.look == SignalLook::Lamps || (S.look == SignalLook::ByYear && Moment->Date.year >= 1965) ? art::SignalArt::Look::Lights : art::SignalArt::Look::Arms;
+		Art.clear = Now;
+		Out.clear();
+		art::PoseSignal(Art, FrameAt({Post.x, Post.y, Z}, Way * -1.0), Out);
+		for (const art::Placement& Q : Out) Loose.Add(Q);
+	}
+
+	/* Doors open for a train that comes or goes, in 2 s. */
+	for (const auto& [Id, D] : Moment->Rails->depots)
+	{
+		const FVector P(D.p.x, D.p.y, D.p.z);
+		if (FVector::Dist(P, ViewPoint) > 2500) continue;
+		bool bOpen = false;
+		for (const FRvTrainView& T : Moment->Fleet)
+		{
+			if (T.State == TrainState::InDepot || T.State == TrainState::Crashed || FVector::Dist2D(T.Head, P) > 900) continue;
+			for (const FRvCarView& C : T.Cars) if (C.bShown && FVector::Dist2D(C.Front, P) < 38) { bOpen = true; break; }
+		}
+		float& Now = Open.FindOrAdd(Id);
+		Now = FMath::FInterpConstantTo(Now, bOpen ? 1.f : 0.f, Delta, 0.5f);
+		art::DepotArt Art;
+		Art.company = CompanyColour;
+		Art.seed = Id;
+		Out.clear();
+		art::PoseDoors(Art, FrameAt(D.p, D.in * -1.0), 0, Now, Out);
+		for (const art::Placement& Q : Out) Loose.Add(Q);
+	}
+}
+
+void ARvWorld::Puff(const FVector& Place, const FVector& Speed, float Size, float Grow, float Life, const FLinearColor& Colour)
+{
+	if (Puffs.Num() < 1200) Puffs.Add({Place, Speed, 0, Life * FMath::FRandRange(0.8f, 1.2f), Size, Grow, Colour});
+}
+
+void ARvWorld::UpdateSmoke(float Delta)
+{
+	if (!PuffMesh) return;
+	if (!PuffPart)
+	{
+		PuffPart = AddInstances(PuffMesh, {});
+		PuffPart->SetNumCustomDataFloats(4);
+		PuffPart->SetCastShadow(false);
+	}
+	TArray<FTransform> Where;
+	TArray<float> Data;
+	for (int32 i = Puffs.Num() - 1; i >= 0; i--)
+	{
+		FRvPuff& P = Puffs[i];
+		P.Age += Delta;
+		if (P.Age >= P.Life) { Puffs.RemoveAtSwap(i, EAllowShrinking::No); continue; }
+		P.Speed.Z *= FMath::Exp(-0.25f * Delta);
+		P.Place += P.Speed * Delta;
+		P.Size = FMath::Max(0.05f, P.Size + P.Grow * Delta);
+	}
+	/* Those far away first, because they are drawn over each other. */
+	Puffs.Sort([this](const FRvPuff& A, const FRvPuff& B) { return FVector::DistSquared(A.Place, ViewPoint) > FVector::DistSquared(B.Place, ViewPoint); });
+	for (const FRvPuff& P : Puffs)
+	{
+		const float Part = P.Age / P.Life, Fade = FMath::Min(1.f, P.Age / 0.12f) * FMath::Square(1 - Part);
+		Where.Add(FTransform(FRotator(0, P.Life * 900, 0), P.Place * 100, FVector(P.Size)));
+		Data.Append({P.Colour.R, P.Colour.G, P.Colour.B, P.Colour.A * Fade});
+	}
+	if (Where.Num() == PuffPart->GetInstanceCount()) { if (Where.Num()) PuffPart->BatchUpdateInstancesTransforms(0, Where, true, false, true); }
+	else { PuffPart->ClearInstances(); if (Where.Num()) PuffPart->AddInstances(Where, false, true, false); }
+	if (Where.Num()) PuffPart->SetCustomData(0, Where.Num() - 1, Data, true);
+}
+
+bool FRvWish::Same(const FRvWish& O) const
+{
+	if (bStation != O.bStation) return false;
+	if (!bStation) return Rail == O.Rail;
+	const StationDraft &A = Station, &B = O.Station;
+	return A.kind == B.kind && A.ax == B.ax && A.ay == B.ay && A.bx == B.bx && A.by == B.by && A.has_dir == B.has_dir && A.dx == B.dx && A.dy == B.dy && A.along == B.along && A.tracks == B.tracks && A.other_side == B.other_side && A.both_sides == B.both_sides && A.join == B.join && A.style == B.style;
+}
+
+static TSharedPtr<FRvAnswer> Think(const FRvShared& Shared, const FRvMoment& Now, const FRvWish& Wish)
+{
+	auto A = MakeShared<FRvAnswer>();
+	A->Wish = Wish;
+	if (!Now.Map || !Now.Towns) { A->Problem = TEXT("Only on a map."); return A; }
+	const Place Here{&Shared.World->land, *Now.Net, *Now.Houses, *Now.Towns, Now.Map.get(), Now.Homes.get(), Now.Layout.get(), Now.Rails.get()};
+	std::vector<std::vector<Vec3>> Lines;
+	double Half = 2;
+	if (Wish.bStation)
+	{
+		const Vec2 H = Now.Map->Half();
+		const StationPlan P = PlanStation(Here, Now.Layout, 1, Wish.Station, {-H.x, -H.y, H.x, H.y}, Now.Around.get());
+		A->bOk = P.ok; A->Problem = UTF8_TO_TCHAR(P.problem.c_str()); A->Cost = P.cost; A->Where = FVector(P.where.x, P.where.y, P.where.z);
+		A->About = FString::Printf(TEXT("%.0f m, room for %d wagons%s"), P.length, P.wagons, P.fresh_station ? TEXT(", a new station") : TEXT(", joins a station"));
+		for (const Corridor& C : P.pads) { Lines.push_back(C.line); Half = FMath::Max(2.0, C.half_width - 0.5); }
+		if (P.after) for (uint32 Id : P.fresh) if (const Edge* E = P.after->GetEdge(Id))
+		{
+			std::vector<Vec3> L;
+			for (size_t i = 0; i < E->line.size(); i++) L.push_back({E->line[i].x, E->line[i].y, E->z[i]});
+			Lines.push_back(L);
+		}
+	}
+	else
+	{
+		const RailPlan P = PlanRails(Here, Now.Tracks, Now.Layout, 1, Wish.Rail, Now.Longest, Now.Around.get());
+		A->bOk = P.ok; A->bTight = P.tight; A->Problem = UTF8_TO_TCHAR(P.problem.c_str()); A->Cost = P.cost; A->Where = FVector(P.where.x, P.where.y, P.where.z);
+		for (const Corridor& C : P.pads) { Lines.push_back(C.line); Half = C.half_width; }
+		if (P.room < 1e8) A->About = FString::Printf(TEXT("%.0f m to the next switch%s"), P.room, P.tight ? TEXT(": too short for your longest train") : TEXT(""));
+		if (P.rails) for (uint32 Id : P.fresh) if (const auto S = P.rails->signals.find(Id); S != P.rails->signals.end())
+			if (const Edge* E = Now.Net->GetEdge(S->second.edge))
+			{
+				const Vec2 At = E->path.At(S->second.s) + E->path.Direction(S->second.s).Left() * (S->second.forward ? -art::SIGNAL_BESIDE : art::SIGNAL_BESIDE);
+				A->Marks.Add(FVector(At.x, At.y, E->Z(S->second.s)));
+			}
+	}
+	if (Lines.empty() && Wish.bStation)
+	{
+		/* It can't be there: show the place anyway. */
+		std::vector<Vec3> L;
+		const Vec2 P{Wish.Station.ax / 1000.0, Wish.Station.ay / 1000.0}, Q{Wish.Station.bx / 1000.0, Wish.Station.by / 1000.0};
+		for (int32 i = 0; i <= 40; i++) { const Vec2 At = P + (Q - P) * (i / 40.0); L.push_back({At.x, At.y, FMath::Max(0.0, Shared.World->land.Height(At.x, At.y))}); }
+		Lines.push_back(L);
+	}
+	A->Look = MakeSite(Lines, Half, A->bOk);
+	return A;
+}
+
+void ARvWorld::WantSite(const FRvWish* Wish)
+{
+	TSharedPtr<FRvAnswer> Done;
+	while (Answers->Dequeue(Done)) { bAnswering = false; Answered = Done; }
+	if (!Wish) { Wished.Reset(); Answered.Reset(); return; }
+	Wished = *Wish;
+	if (bAnswering || (Answered && Answered->Wish.Same(*Wish) && AnsweredChanges == Changes)) return;
+	bAnswering = true;
+	AnsweredChanges = Changes;
+	UE::Tasks::Launch(TEXT("RvSite"), [Shared = Shared, Answers = Answers, Now = Moment, Wish = *Wish] {
+		if (!Shared->bStop) Answers->Enqueue(Think(*Shared, *Now, Wish));
+	}, UE::Tasks::ETaskPriority::High);
+}

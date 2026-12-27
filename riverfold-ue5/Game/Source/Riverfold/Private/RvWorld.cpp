@@ -42,7 +42,9 @@ ARvWorld::ARvWorld()
 	auto Material = [](const TCHAR* Name) { return LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Generated/%s.%s"), Name, Name)); };
 	auto Mesh = [](const TCHAR* Name) { return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Generated/%s.%s"), Name, Name)); };
 	if (HasAnyFlags(RF_ClassDefaultObject)) return;
-	LandMaterial = Material(TEXT("M_Land")); WaterMaterial = Material(TEXT("M_Water")); RiverMaterial = Material(TEXT("M_River")); FieldMaterial = Material(TEXT("M_Field")); RoadMaterial = Material(TEXT("M_Road"));
+	LandMaterial = Material(TEXT("M_Land")); WaterMaterial = Material(TEXT("M_Water")); RiverMaterial = Material(TEXT("M_River")); FieldMaterial = Material(TEXT("M_Field")); ArtMaterial = Material(TEXT("M_Art"));
+	PuffMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Generated/SM_Puff.SM_Puff"));
+	Answers = MakeShared<TQueue<TSharedPtr<FRvAnswer>, EQueueMode::Mpsc>, ESPMode::ThreadSafe>(); RoadMaterial = Material(TEXT("M_Road"));
 	PavementMaterial = Material(TEXT("M_Pavement")); BallastMaterial = Material(TEXT("M_Ballast")); RailMaterial = Material(TEXT("M_Rail"));
 	PreviewMaterial = Material(TEXT("M_Preview"));
 	CloudMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst"));
@@ -102,12 +104,48 @@ void ARvWorld::Setup()
 }
 
 /** Copies what the picture needs. Runs where the rules run. */
-static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRvMoment* Before)
+static TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> TakeInfos(const World& W)
+{
+	auto Out = MakeShared<FRvInfos, ESPMode::ThreadSafe>();
+	auto Text = [](const std::string& S) { return FString(UTF8_TO_TCHAR(S.c_str())); };
+	const Railway& Rail = *W.Rail();
+	const rv::Place Here = W.Here();
+	/* The texts only look at the world. */
+	const Dispatch::Scene Scene{const_cast<Economy&>(*W.Money()), const_cast<Stations&>(*W.Stops()), Here};
+	for (const auto& [Id, T] : Rail.trains)
+	{
+		if (T.company != 1) continue;
+		FRvTrainInfo& I = Out->Trains.AddDefaulted_GetRef();
+		I.Id = Id; I.Depot = T.depot; I.Name = Text(T.name); I.Status = Text(Rail.StatusOf(T, Scene)); I.WhyNot = Text(T.WhyNot());
+		I.bStopped = T.stopped; I.bInDepot = T.state == TrainState::InDepot; I.bToDepot = T.to_depot;
+		I.Kmh = FMath::RoundToInt32(T.speed * 3.6); I.Most = T.made.kmh; I.Full = Stations::FullOf(T.holds); I.Order = T.order;
+		I.Earned = T.earned; I.Cost = T.cost; I.Value = Rail.ValueOf(T);
+		for (const RailCar& C : T.cars) I.Models.Add(C.model);
+		const auto L = Rail.lists.find(T.list);
+		if (L == Rail.lists.end()) continue;
+		I.Orders = L->second.orders;
+		for (const Order& O : I.Orders) I.OrderNames.Add(Text(Rail.NameOf(O, Scene)));
+		for (const std::string& O : Rail.OddOf(L->second, Scene)) I.Odd.Add(Text(O));
+	}
+	for (const auto& [Id, S] : W.Stops()->all)
+	{
+		FRvStationInfo& I = Out->Stations.AddDefaulted_GetRef();
+		I.Id = Id; I.Company = S.company; I.Name = Text(S.name); I.Place = FVector2D(S.label_x, S.label_y) / 1000;
+		for (const auto& [Kind, R] : S.rated)
+			I.Lines.Add(FString::Printf(TEXT("%s: %lld %s wait, rating %d%%"), UTF8_TO_TCHAR(SpecOf(Kind).name), int64(S.waiting.Amount(Kind)), UTF8_TO_TCHAR(SpecOf(Kind).unit), R.rating / 10));
+		if (S.rated.empty()) I.Lines.Add(TEXT("No train has stopped here yet"));
+	}
+	return Out;
+}
+
+/** @param bNew The player has just changed something, so all texts are made again. */
+static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRvMoment* Before, bool bNew = true)
 {
 	auto M = MakeShared<FRvMoment, ESPMode::ThreadSafe>();
 	M->Net = W.Net();
 	M->Houses = W.Houses();
 	M->Trains = W.trains;
+	M->Tick = W.tick;
 	M->Map = W.Map();
 	const Economy* E = W.Money();
 	if (!E) return M;
@@ -116,6 +154,44 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRv
 	M->Around = W.Around();
 	M->Layout = M->Around->layout;
 	M->Sites = E->Sites();
+	const Railway& Rail = *W.Rail();
+	M->Rails = Rail.Plan();
+	M->Tracks = Rail.Map();
+	M->Longest = Rail.LongestOf(1);
+	M->Wrecks = Rail.wrecks;
+	M->Fleet.Reserve(int32(Rail.trains.size()));
+	for (const auto& [Id, T] : Rail.trains)
+	{
+		FRvTrainView& V = M->Fleet.AddDefaulted_GetRef();
+		V.Id = Id; V.Depot = T.depot; V.Company = T.company; V.State = T.state; V.bStopped = T.stopped; V.bFlipped = T.flipped; V.Speed = T.speed; V.Travelled = T.travelled;
+		const Vec3 Head = Rail.HeadOf(T);
+		V.Head = FVector(Head.x, Head.y, Head.z);
+		if (T.state == TrainState::InDepot) continue;
+		V.Cars.SetNum(int32(T.cars.size()));
+		for (int32 c = 0; c < V.Cars.Num(); c++)
+		{
+			FRvCarView& C = V.Cars[c];
+			Vec3 F, B;
+			C.Model = T.cars[c].model;
+			C.bShown = Rail.Pose(T, c, 0, F, B);
+			C.bTurned = Rail.Turned(T, c);
+			C.Front = FVector(F.x, F.y, F.z);
+			C.Back = FVector(B.x, B.y, B.z);
+		}
+		for (size_t h = 0; h < T.holds.size() && h < T.hold_car.size(); h++) if (V.Cars.IsValidIndex(T.hold_car[h]))
+		{
+			V.Cars[T.hold_car[h]].Cargo = uint8(T.holds[h].kind);
+			V.Cars[T.hold_car[h]].Fill = T.holds[h].room > 0 ? float(T.holds[h].load.Amount()) / T.holds[h].room : 0;
+		}
+	}
+	if (bNew || !Before || !Before->Green || W.tick % 4 == 0)
+	{
+		auto Green = std::make_shared<std::map<uint32_t, bool>>();
+		for (const auto& [Id, S] : M->Rails->signals) (*Green)[Id] = Rail.LightOf(S).green;
+		M->Green = Green;
+	}
+	else M->Green = Before->Green;
+	M->Infos = bNew || !Before || !Before->Infos || W.tick % 10 == 0 ? TakeInfos(W) : Before->Infos;
 	const bool bSlow = !Before || !Before->Life || W.tick % 40 == 0;
 	if (bSlow)
 	{
@@ -432,6 +508,18 @@ void ARvWorld::FollowNetwork()
 		ShownSites = Moment->Sites;
 		Changes++;
 	}
+	if (Moment->Layout != ShownLayout || Moment->Rails != ShownRails)
+	{
+		TMap<int32, TArray<uint32>> Slabs, Depots;
+		if (Moment->Layout) for (const auto& [Id, S] : Moment->Layout->slabs) Slabs.FindOrAdd(LineCell(S.At(S.Length() / 2).XY())).Add(Id);
+		if (Moment->Rails) for (const auto& [Id, D] : Moment->Rails->depots) Depots.FindOrAdd(LineCell(D.p.XY())).Add(Id);
+		for (auto& [Key, C] : HomeCells) { if (C.Slabs.Num()) Slabs.FindOrAdd(Key); if (C.Depots.Num()) Depots.FindOrAdd(Key); }
+		if (Moment->Layout != ShownLayout) for (auto& [Key, List] : Slabs) { FRvHomeCell& C = HomeCells.FindOrAdd(Key); C.Slabs = MoveTemp(List); C.Wanted++; }
+		for (auto& [Key, List] : Depots) { FRvHomeCell& C = HomeCells.FindOrAdd(Key); if (C.Depots != List) { C.Depots = MoveTemp(List); C.Wanted++; } }
+		ShownLayout = Moment->Layout;
+		ShownRails = Moment->Rails;
+		Changes++;
+	}
 	/* The fields of a farm change when it wakes up. */
 	if (Moment->Life) for (const SitePtr& S : *Moment->Sites)
 	{
@@ -458,6 +546,9 @@ void ARvWorld::UpdateHomes()
 		if (C.Content.Fields) C.Content.Fields->Upload();
 		if (C.Content.Fields && !C.Fields) C.Fields = AddPatch(FieldMaterial, false);
 		if (C.Fields) C.Fields->Show(C.Content.Fields, C.Content.Origin);
+		if (C.Content.Bodies) C.Content.Bodies->Upload();
+		if (C.Content.Bodies && !C.Bodies) C.Bodies = AddPatch(ArtMaterial, true);
+		if (C.Bodies) C.Bodies->Show(C.Content.Bodies, C.Content.Origin);
 	}
 	static const TArray<int32> Levels = [] { TArray<int32> L; for (int32 i = 0; i < art::piece::COUNT; i++) L.Add(FMath::Max(1, LevelOf(i))); return L; }();
 	/* Metres up to which each level is shown. */
@@ -476,7 +567,7 @@ void ARvWorld::UpdateHomes()
 			C.bBusy = true;
 			BusyHomes++;
 			static const bool bTrees = FCString::Strifind(FCommandLine::Get(), TEXT("RvStreets=")) != nullptr;
-			UE::Tasks::Launch(TEXT("RvHomes"), [Shared = Shared, Housed = Housed, Key, W = FRvHomesWanted{Moment, Square, C.Houses, C.Sites, bTrees}] {
+			UE::Tasks::Launch(TEXT("RvHomes"), [Shared = Shared, Housed = Housed, Key, W = FRvHomesWanted{Moment, Square, C.Houses, C.Sites, C.Slabs, C.Depots, bTrees}] {
 				if (Shared->bStop) return;
 				FRvHomes H = MakeHomes(Shared->World->land, W);
 				H.Cell = Key;
@@ -514,41 +605,6 @@ void ARvWorld::UpdateHomes()
 		if (C.Next < art::piece::COUNT) bComplete = false;
 	}
 	if (BusyHomes > 0) bComplete = false;
-}
-
-/** Wheels, belts and animals of the industries near the camera. */
-void ARvWorld::UpdateMovers(float Delta)
-{
-	TMap<int32, TArray<FTransform>> Where;
-	if (Moment->Life) for (auto& [Key, C] : HomeCells)
-	{
-		if (C.Level < 2 || C.Content.Movers.IsEmpty() || FVector::Dist2D(C.Content.Origin / 100, ViewPoint) > 900) continue;
-		uint32 Last = 0;
-		int32 Busy = 0;
-		double Run = 0;
-		for (const FRvMover& M : C.Content.Movers)
-		{
-			if (M.Site != Last)
-			{
-				Last = M.Site;
-				const auto L = Moment->Life->find(Last);
-				Busy = L == Moment->Life->end() ? 0 : L->second;
-				Run = Runs.FindOrAdd(Last) += Delta * Busy / 100.0;
-			}
-			if (Busy < M.Mover.least) continue;
-			art::Placement P = M.Mover.part;
-			P.frame = art::MovedAt(M.Mover, Run);
-			Where.FindOrAdd(P.piece).Add(PlaceOf(P));
-		}
-	}
-	for (auto& [Piece, Part] : MoverParts) if (!Where.Contains(Piece) && Part->GetInstanceCount()) Part->ClearInstances();
-	for (auto& [Piece, List] : Where)
-	{
-		UInstancedStaticMeshComponent*& Part = MoverParts.FindOrAdd(Piece);
-		if (!Part) Part = AddInstances(PieceMeshes[Piece], {});
-		if (Part->GetInstanceCount() == List.Num()) Part->BatchUpdateInstancesTransforms(0, List, true, true, false);
-		else { Part->ClearInstances(); Part->AddInstances(List, false, true, false); }
-	}
 }
 
 /** Makes roads and tracks on worker threads, and shows them when they are ready. */
@@ -634,7 +690,7 @@ void ARvWorld::UpdatePreview()
 			if (!Shared->bStop) Thought->Enqueue(FPlanned{MakePreview(Shared->World->land, *Now->Net, *Now->Houses, Draft, Now->Around.get())});
 		}, UE::Tasks::ETaskPriority::High);
 	}
-	const TSharedPtr<FRvPreview>& Now = Drawing ? Preview : Mark;
+	const TSharedPtr<FRvPreview> Now = Drawing ? Preview : Wished ? (Answered ? Answered->Look : nullptr) : Mark;
 	if (Now && Now->Mesh && !Now->bUploaded) { Now->Mesh->Upload(); Now->bUploaded = true; }
 	const TSharedPtr<FRvGpuMesh> Mesh = Now ? Now->Mesh : nullptr;
 	if (PreviewPart->Mesh != Mesh) PreviewPart->Show(Mesh, Now ? Now->Origin : FVector::ZeroVector);
@@ -841,6 +897,7 @@ void ARvWorld::TouchTiles(const std::vector<int>& Tiles)
 /** Shows a newer moment. */
 void ARvWorld::Adopt(const FRvStepped& Step)
 {
+	if (Step.Now->Tick != Moment->Tick) Earlier = Moment;
 	Moment = Step.Now;
 	FollowNetwork();
 	TouchTiles(Step.Tiles);
@@ -855,7 +912,7 @@ void ARvWorld::StartStep()
 		World& W = *Shared->World;
 		W.Step(&Threads);
 		Out.Tiles.swap(W.changed);
-		Out.Now = Take(W, Before.Get());
+		Out.Now = Take(W, Before.Get(), false);
 		return Out;
 	}, UE::Tasks::ETaskPriority::High);
 }
@@ -867,6 +924,12 @@ void ARvWorld::Settle()
 	Adopt(Stepping.GetResult());
 	Stepping = {};
 	SimTime -= World::STEP;
+}
+
+void ARvWorld::Hurry(int32 Steps)
+{
+	for (int32 i = 0; i < Steps; i++) { if (!Stepping.IsValid()) StartStep(); Settle(); }
+	SimTime = 0;
 }
 
 Result ARvWorld::Do(const decltype(Command::what)& What)
@@ -1030,7 +1093,7 @@ void ARvWorld::UpdateGrass()
 void ARvWorld::TrainPlace(FVector& Place, FVector& Forward, int32 Train) const
 {
 	if (Vehicles.IsEmpty()) { Place = FVector(HomePlace.x, HomePlace.y, Surface(HomePlace.x, HomePlace.y)); Forward = FVector(1, 0, 0); return; }
-	const UStaticMeshComponent* C = Vehicles[FMath::Min(Train * Train::VEHICLES, Vehicles.Num() - 1)];
+	const UStaticMeshComponent* C = Vehicles[FMath::Min(Train * rv::Train::VEHICLES, Vehicles.Num() - 1)];
 	Place = C->GetComponentLocation() / 100;
 	Forward = C->GetForwardVector();
 }
@@ -1046,23 +1109,23 @@ void ARvWorld::MoveTrains(float Delta)
 		Settle();
 	}
 	if (!Stepping.IsValid() && SimTime > World::STEP * 0.3) StartStep();
-	const std::vector<Train>& Trains = Moment->Trains;
+	const std::vector<rv::Train>& Trains = Moment->Trains;
 	const double Behind = FMath::Max(0.0, World::STEP - SimTime);
-	for (int32 v = int32(Trains.size()) * Train::VEHICLES; v < Vehicles.Num(); v++) Vehicles[v]->SetVisibility(false);
-	for (int32 v = 0; v < int32(Trains.size()) * Train::VEHICLES; v++)
+	for (int32 v = int32(Trains.size()) * rv::Train::VEHICLES; v < Vehicles.Num(); v++) Vehicles[v]->SetVisibility(false);
+	for (int32 v = 0; v < int32(Trains.size()) * rv::Train::VEHICLES; v++)
 	{
 		if (v >= Vehicles.Num())
 		{
 			auto* C = NewObject<UStaticMeshComponent>(this);
 			C->SetupAttachment(RootComponent);
-			C->SetStaticMesh(v % Train::VEHICLES == 0 ? LocoMesh : WagonMesh);
+			C->SetStaticMesh(v % rv::Train::VEHICLES == 0 ? LocoMesh : WagonMesh);
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->RegisterComponent();
 			Vehicles.Add(C);
 		}
-		const Train& T = Trains[v / Train::VEHICLES];
+		const rv::Train& T = Trains[v / rv::Train::VEHICLES];
 		Vec3 F, B;
-		T.Place(*Moment->Net, v % Train::VEHICLES, T.speed * Behind, F, B);
+		T.Place(*Moment->Net, v % rv::Train::VEHICLES, T.speed * Behind, F, B);
 		const FVector Front = Cm(F), Back = Cm(B);
 		Vehicles[v]->SetWorldLocationAndRotation((Front + Back) / 2 + FVector(0, 0, RAIL_TOP * 100), (Front - Back).Rotation());
 	}
@@ -1081,6 +1144,9 @@ void ARvWorld::Tick(float Delta)
 	UpdateLines();
 	UpdateHomes();
 	UpdateMovers(Delta);
+	UpdateTraffic(Delta);
+	UpdateSmoke(Delta);
+	ShowLoose();
 	UpdatePreview();
 	UpdatePlants();
 	UpdateGrass();
