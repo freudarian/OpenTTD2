@@ -44,4 +44,20 @@ void RoundLamp(Shape &s, V3 at, double r, double deep, const Paint &shell, const
 void PlateNumber(Shape &s, V3 at, bool back);
 Frame FaceForward(const Frame &f); ///< Axes for round things that lie along x: z of the new frame is x of the old one.
 
+/* Colours and parts that many vehicles share. */
+namespace vehicle {
+	inline const Paint Livery = Made(Surface::Metal, 0xFFFFFF, .34, true), Ivory = Made(Surface::Metal, 0xF7EDD6, .36), Black = Made(Surface::Metal, 0x26272B, .5), Rubber = Made(Surface::Plain, 0x232122, .9), Chrome = Made(Surface::Metal, 0xDDE0E0, .16), Night = Made(Surface::Plain, 0x241E1A, .95), Red = Made(Surface::Lamp, 0xE8402E, .3), Amber = Made(Surface::Lamp, 0xF6A02C, .3), Seat = Made(Surface::Cloth, 0x9A5B3A, .85), Floor = Made(Surface::Wood, 0xA8784C, .8), Silver = Made(Surface::Metal, 0xB9BEC2, .35);
+}
+Frame AlongY(const Frame &g); ///< Axes for a round thing that lies along y.
+/** Dark opening behind a door, with a step. `k` as in Hull. */
+void Doorway(Shape &s, const Hull &h, double k, double x, double wide, double low, double high);
+/** Board above the windscreen that says where the bus goes. Its letters are only shapes, so that it fits every language. */
+void Board(Shape &s, const Hull &h, bool back, double half, double z0, double z1, const Paint &letters, const Paint &frame);
+void Wiper(Shape &s, const Hull &h, double u, double z, double lean, double high = .42);
+void Mirror(Shape &s, V3 at, double k, double size);
+/** Person that sits, with the seat at the origin, looking along x. */
+void Person(Shape &s, V3 at, const Paint &coat, const Paint &hat, bool cap);
+/** Bench along y, for two or more. It looks along x when `way` is 1. */
+void Bench(Shape &s, V3 at, double half, double way);
+
 } // namespace rv::art

@@ -1,5 +1,6 @@
 // Riverfold: rules that put the pieces of road vehicles together.
 #include "rvart/road.h"
+#include "cargo.h"
 #include <algorithm>
 #include <array>
 
@@ -18,7 +19,14 @@ struct Build {
 	std::vector<Wheel> wheels;
 	std::vector<Door> doors;
 	std::vector<RoadMark> marks;
+	struct Bogie { double x; int hold; };
+	std::vector<Bogie> bogies;       ///< Of trams. `hold` is its place in `holds`.
+	std::vector<double> axles;       ///< Of a short tram without bogies.
+	int current = -1;                ///< Piece that takes the current from the wire...
+	V3 contact;                      ///< ...and its place on the first half.
+	double twin = 0;                 ///< The second half is the first one turned around, in a tram of this length.
 	int middle = -1;                 ///< Piece at the joint.
+	struct Bed { double front = 0, back = 0, high = 0, half = 1.2; int part = 0; } bed; ///< Deck for goods, behind the nose. Empty for buses and vans.
 };
 
 using Mark = RoadMark::Kind;
@@ -96,6 +104,142 @@ const Build &PlanOf(Road road)
 			Lamps(p, -.05, .95, .78, -12, 1.05, 1.2);
 			Inside(p, {-2.5, -6.0, -9.5}, 2.6);
 		}
+		{
+			Build &p = v[static_cast<int>(Road::Magpie)];
+			p.holds = {0, 1.05, 4.25};
+			p.body = {piece::MAGPIE, -1};
+			Axle(p, -1.05, 1.0, .45, piece::WHEEL_SPOKES, true);
+			Axle(p, -4.25, 1.02, .45, piece::WHEEL_SPOKES);
+			Lamps(p, -.30, .60, 1.0, -5.78, .88, 1.02);
+			p.marks.push_back({Mark::Smoke, {-5.6, .5, .4}, {-1, 0, 0}, .1, 0});
+		}
+		{
+			Build &p = v[static_cast<int>(Road::Wagtail)];
+			p.holds = {0, 1.20, 4.85};
+			p.body = {piece::WAGTAIL, -1};
+			Axle(p, -1.20, 1.04, .42, piece::WHEEL_DISC, true);
+			Axle(p, -4.85, 1.09, .42, piece::WHEEL_DISC);
+			Lamps(p, -.35, .60, 1.0, -6.40, .80, .84);
+			Inside(p, {-2.5}, 1.9);
+			p.marks.push_back({Mark::Smoke, {-6.35, .5, .35}, {-1, 0, 0}, .1, 0});
+		}
+		{
+			Build &p = v[static_cast<int>(Road::Swift)];
+			p.holds = {0, 1.30, 5.75};
+			p.body = {piece::SWIFT, -1};
+			Axle(p, -1.30, 1.145, .42, piece::WHEEL_TRUCK, true);
+			Axle(p, -5.75, 1.145, .42, piece::WHEEL_TRUCK, false, 1.4);
+			Lamps(p, -.03, .80, .81, -7.82, 1.0, .95);
+			Inside(p, {-2.0}, 2.1);
+			p.marks.push_back({Mark::Smoke, {-7.75, .7, .32}, {-1, 0, 0}, .1, 0});
+		}
+		{
+			Build &p = v[static_cast<int>(Road::Donkey)];
+			p.holds = {0, 1.10, 4.70};
+			p.body = {piece::DONKEY, -1};
+			p.bed = {2.45, 6.05, .94, 1.02, 0};
+			Axle(p, -1.10, 1.0, .45, piece::WHEEL_SPOKES, true);
+			Axle(p, -4.70, 1.0, .45, piece::WHEEL_SPOKES, false, 1.4);
+			Lamps(p, -.35, .64, 1.02, -6.12, .40, .72);
+			p.marks.push_back({Mark::Smoke, {-6.0, .3, .5}, {-1, 0, 0}, .1, 0});
+		}
+		{
+			Build &p = v[static_cast<int>(Road::Ox)];
+			p.holds = {0, 1.45, 5.95};
+			p.body = {piece::OX, -1};
+			p.bed = {3.0, 7.7, 1.0, 1.12, 0};
+			Axle(p, -1.45, 1.10, .48, piece::WHEEL_DISC, true);
+			Axle(p, -5.95, 1.10, .48, piece::WHEEL_DISC, false, 1.6);
+			Lamps(p, -.36, .68, 1.14, -7.8, .44, .76);
+			Inside(p, {-2.4}, 2.1);
+			p.marks.push_back({Mark::Smoke, {-7.6, .3, .5}, {-1, 0, 0}, .1, 0});
+		}
+		{
+			Build &p = v[static_cast<int>(Road::Bison)];
+			p.holds = {0, 1.50, 7.02};
+			p.body = {piece::BISON, -1};
+			p.bed = {3.42, 9.5, 1.10, 1.2, 0};
+			Axle(p, -1.50, 1.115, .50, piece::WHEEL_TRUCK, true);
+			for (double x : {-6.45, -7.60}) Axle(p, x, 1.18, .50, piece::WHEEL_TRUCK, false, 1.8);
+			Lamps(p, -.12, .76, 1.0, -9.62, .46, .84);
+			Inside(p, {-2.4}, 2.4);
+			p.marks.push_back({Mark::Smoke, {-3.36, .92, 3.08}, {-.5, 0, 1}, .12, 0});
+		}
+		{
+			Build &p = v[static_cast<int>(Road::Mammoth)];
+			p.holds = {0, 1.45, 4.88, 13.60};
+			p.joint = 4.8;
+			p.body = {piece::MAMMOTH, piece::TRAILER};
+			p.bed = {3.78, 16.12, 1.25, 1.23, 1};
+			Axle(p, -1.45, 1.25, .50, piece::WHEEL_TRUCK, true);
+			for (double x : {-4.25, -5.50}) Axle(p, x, 1.20, .50, piece::WHEEL_TRUCK, false, 1.8);
+			for (double x : {-12.45, -13.60, -14.75}) Axle(p, x, 1.20, .50, piece::WHEEL_TRUCK, false, 1.4, 1);
+			Lamps(p, .02, .88, .86, -16.2, .7, .82, 1);
+			Inside(p, {-1.3}, 2.6);
+			for (double y : {-.7, .7}) p.marks.push_back({Mark::Smoke, {-2.58, y, 3.27}, {-.3, 0, 1}, .14, 0});
+		}
+		auto ends = [](Build &p, double length, double y, double z) {
+			for (double x : {-.05, -length + .05}) for (Mark kind : {Mark::Front, Mark::Rear}) for (double k : {1.0, -1.0}) p.marks.push_back({kind, {x, k * y, z}, {x > -1 ? 1.0 : -1.0, 0, -.06}, .1, x > -1 || p.joint == 0 ? 0 : 1});
+		};
+		{
+			Build &p = v[static_cast<int>(Road::Hazel)];
+			p.holds = {0, 3.35, 5.85, 9.2};
+			p.body = {piece::HAZEL_TRAM, -1};
+			p.axles = {-3.35, -5.85};
+			p.current = piece::TROLLEY_POLE; p.contact = {-4.6, 0, 3.30};
+			ends(p, 9.2, 0, 1.28);
+			Inside(p, {-2.8, -4.6, -6.4}, 2.45);
+			p.marks.push_back({Mark::Spark, {-7.84, 0, TRAM_WIRE}, {0, 0, 1}, .08, 0});
+		}
+		{
+			Build &p = v[static_cast<int>(Road::Linden)];
+			p.holds = {0, 3.4, 10.6, 14.0};
+			p.body = {piece::LINDEN_TRAM, -1};
+			p.bogies = {{-3.4, 1}, {-10.6, 2}};
+			p.current = piece::PANTOGRAPH; p.contact = {-7.0, 0, 3.20};
+			p.doors = {{-4.30, 1.15, .42, 2.44, 1.13, 0, true}, {-9.70, 1.15, .42, 2.44, 1.13, 0, true}};
+			ends(p, 14.0, 0, 1.02);
+			Inside(p, {-2.5, -5.5, -8.5, -11.5}, 2.55);
+			p.marks.push_back({Mark::Spark, {-7.0, 0, TRAM_WIRE}, {0, 0, 1}, .08, 0});
+		}
+		{
+			Build &p = v[static_cast<int>(Road::Maple)];
+			p.joint = 9.8;
+			p.holds = {0, 2.9, 9.8, 16.7, 19.6};
+			p.body = {piece::MAPLE_TRAM, piece::MAPLE_TRAM_BACK};
+			p.middle = piece::TRAM_JOINT;
+			p.bogies = {{-2.9, 1}, {-9.8, 2}, {-16.7, 3}};
+			p.current = piece::PANTOGRAPH; p.contact = {-5.4, 0, 3.0};
+			p.doors = {{-1.35, 1.0, .40, 2.44, 1.15, 0, false}, {-6.2, 1.25, .40, 2.44, 1.15, 0, false}, {-13.0, 1.25, .40, 2.44, 1.15, 1, false}, {-18.1, 1.0, .40, 2.44, 1.15, 1, false}};
+			Lamps(p, -.04, .62, .86, -19.56, .74, .86, 1);
+			Inside(p, {-2.5, -5.5, -8.0}, 2.6); Inside(p, {-12.0, -15.0, -18.0}, 2.6, 1);
+			p.marks.push_back({Mark::Spark, {-5.4, 0, TRAM_WIRE}, {0, 0, 1}, .08, 0});
+		}
+		{
+			Build &p = v[static_cast<int>(Road::SilverBirch)];
+			p.joint = 13.5;
+			p.twin = 27.0;
+			p.holds = {0, 3.2, 13.5, 23.8, 27.0};
+			p.body = {piece::BIRCH_TRAM, piece::BIRCH_TRAM};
+			p.middle = piece::TRAM_JOINT;
+			p.bogies = {{-3.2, 1}, {-13.5, 2}, {-23.8, 3}};
+			p.current = piece::PANTOGRAPH; p.contact = {-7.0, 0, 3.10};
+			for (double x : {-5.65, -10.3, -16.7, -21.35}) p.doors.push_back({x, 1.35, .34, 2.52, 1.20, x > -13.5 ? 0 : 1, true});
+			ends(p, 27.0, .80, .81);
+			Inside(p, {-3.0, -7.0, -11.0}, 2.8); Inside(p, {-16.0, -20.0, -24.0}, 2.8, 1);
+			p.marks.push_back({Mark::Spark, {-7.0, 0, TRAM_WIRE}, {0, 0, 1}, .08, 0});
+		}
+		{
+			Build &p = v[static_cast<int>(Road::Oak)];
+			p.holds = {0, 3.0, 10.0, 13.0};
+			p.body = {piece::OAK_TRAM, -1};
+			p.bogies = {{-3.0, 1}, {-10.0, 2}};
+			p.bed = {2.62, 10.38, 1.06, 1.14, 0};
+			p.current = piece::PANTOGRAPH; p.contact = {-1.5, 0, 3.05};
+			ends(p, 13.0, 0, 1.12);
+			Inside(p, {-1.4, -11.6}, 2.5);
+			p.marks.push_back({Mark::Spark, {-1.5, 0, TRAM_WIRE}, {0, 0, 1}, .08, 0});
+		}
 		return v;
 	}();
 	return all[static_cast<int>(road)];
@@ -110,6 +254,14 @@ Frame Between(V3 a, V3 b)
 	f.y = Norm(Cross(V3{0, 0, 1}, f.x));
 	f.z = Cross(f.x, f.y);
 	return f;
+}
+
+/** A turned tram runs with its back in front. Such trams are the same from both ends, so the places only change order. */
+std::vector<V3> Order(const RoadArt &art, std::span<const V3> holds)
+{
+	std::vector<V3> out(holds.begin(), holds.end());
+	if (art.turned) std::reverse(out.begin(), out.end());
+	return out;
 }
 
 RoadFrames Frames(const Build &p, std::span<const V3> holds)
@@ -134,18 +286,52 @@ double Steer(const Frame &body, V3 nose, V3 axle)
 	return std::clamp(std::atan2(Dot(d, body.y), Dot(d, body.x)) * 1.6, -.6, .6);
 }
 
+/** Body for the goods, and the goods themselves. The number of pieces depends only on the kind of goods. */
+void Cargo(const RoadArt &art, const Build::Bed &bed, const Frame &body, const Adder &add)
+{
+	const double length = bed.back - bed.front, wide = bed.half / 1.2, fill = std::clamp(art.fill, 0.0, 1.0);
+	const int n = std::max(1, static_cast<int>(std::lround(length / 1.2)));
+	const double part = length / n;
+	const Frame deck = body.Moved({-bed.front, 0, bed.high});
+	struct Kind { int side = -1, front = -1, back = -1; };
+	const Kind kind = [&]() -> Kind {
+		switch (art.goods) {
+			case Goods::Heap: return {piece::BED_TIP, piece::BED_TIP_END, piece::BED_TIP_END};
+			case Goods::Logs: return {piece::BED_STAKE, piece::BED_STAKE_END, -1};
+			case Goods::Rolls: return {piece::BED_STAKE, piece::BED_STAKE_END, piece::BED_STAKE_END};
+			case Goods::Animals: return {piece::BED_PEN, piece::BED_PEN_END, piece::BED_PEN_END};
+			case Goods::Tank: return {piece::BED_TANK, piece::BED_TANK_END, piece::BED_TANK_END};
+			case Goods::Containers: return {piece::BED_BOX, piece::BED_BOX_END, piece::BED_BOX_END};
+			case Goods::Safe: return {piece::BED_SAFE, piece::BED_SAFE_END, piece::BED_SAFE_END};
+			default: return {piece::BED_LOW, piece::BED_HEAD, piece::BED_LOW_END};
+		}
+	}();
+	/* The lids of a tank stay inside the length of the vehicle. */
+	const double lid = art.goods == Goods::Tank ? .30 : 0;
+	const double inner = (length - 2 * lid) / n;
+	for (int i = 0; i < n; i++) {
+		add(piece::BED_FLOOR, deck.Moved({-(i + .5) * part, 0, 0}), art.company, {part / 1.2, wide, 1}, 1);
+		add(kind.side, deck.Moved({-lid - (i + .5) * inner, 0, 0}), art.company, {inner / 1.2, wide, 1}, 1);
+	}
+	add(kind.front, deck.Moved({-lid, 0, 0}), art.company, {1, wide, 1}, 1);
+	if (kind.back >= 0) add(kind.back, deck.Moved({-length + lid, 0, 0}).Turned(Pi), art.company, {1, wide, 1}, 1);
+	Stow(art.goods, art.colour, fill, deck, length, wide, add);
+}
+
 } // namespace
 
 std::span<const double> HoldsOf(Road road) { return PlanOf(road).holds; }
 
-RoadFrames FramesOf(const RoadArt &art, std::span<const V3> holds) { return Frames(PlanOf(art.road), holds); }
+RoadFrames FramesOf(const RoadArt &art, std::span<const V3> holds) { return Frames(PlanOf(art.road), Order(art, holds)); }
 
-void PoseRoad(const RoadArt &art, std::span<const V3> holds, double travelled, std::vector<Placement> &out)
+void PoseRoad(const RoadArt &art, std::span<const V3> places, double travelled, std::vector<Placement> &out)
 {
 	const Build &p = PlanOf(art.road);
+	const std::vector<V3> holds = Order(art, places);
+	if (art.turned) travelled = -travelled;
 	const RoadFrames f = Frames(p, holds);
-	auto add = [&](int piece, const Frame &at, V3 tint = WHITE, V3 stretch = {1, 1, 1}, double scale = 1) { out.push_back({piece, at, scale, tint, stretch}); };
-	for (int i = 0; i < 2; i++) if (p.body[i] >= 0) add(p.body[i], f.part[i], art.company);
+	const auto add = [&](int piece, const Frame &at, V3 tint = WHITE, V3 stretch = {1, 1, 1}, double scale = 1) { out.push_back({piece, at, scale, tint, stretch}); };
+	for (int i = 0; i < 2; i++) if (p.body[i] >= 0) add(p.body[i], i == 1 && p.twin > 0 ? f.part[1].Moved({-p.twin, 0, 0}).Turned(Pi) : f.part[i], art.company);
 	if (p.middle >= 0) {
 		Frame m = f.part[0];
 		m.o = f.part[0].At({-p.joint, 0, 0});
@@ -159,6 +345,20 @@ void PoseRoad(const RoadArt &art, std::span<const V3> holds, double travelled, s
 		if (w.steers) at = at.Turned(steer);
 		add(w.piece, at.Tipped(std::fmod(travelled / w.radius, 2 * Pi)), art.company, {1, w.wide, 1}, w.radius * 2);
 	}
+	/* Wheels of trams follow the rails. */
+	auto axle = [&](const Frame &at) { add(piece::BOGIE_AXLE, at.Moved({0, 0, .36}).Tipped(std::fmod(travelled / .36, 2 * Pi)), art.company, {.36 / .46, 1, .36 / .46}); };
+	for (double x : p.axles) axle(f.part[0].Moved({x, 0, 0}));
+	for (size_t i = 0; i < p.bogies.size(); i++) {
+		const Build::Bogie &b = p.bogies[i];
+		const bool joint = p.joint > 0 && -b.x == p.joint;
+		/* The first one looks to the nose, the last one away from the tail, and one below a joint lies between both halves. */
+		Frame at = joint ? Between(f.part[0].x + f.part[1].x, {0, 0, 0}) : i == 0 ? Between(holds[0], holds[1]) : Between(holds[b.hold], holds[b.hold + 1]);
+		at.o = holds[b.hold];
+		add(piece::TRAM_BOGIE, at, art.company);
+		for (double x : {.95, -.95}) axle(at.Moved({x, 0, 0}));
+	}
+	if (p.current >= 0) { Frame at = f.part[0].Moved(p.contact); if (art.turned) at = at.Turned(Pi); add(p.current, at, art.company, {1, 1, (TRAM_WIRE - p.contact.z) / (p.current == piece::PANTOGRAPH ? 1.905 : 1.96)}); }
+	if (p.bed.back > 0) Cargo(art, p.bed, f.part[p.bed.part], add);
 	/* Doors slide beside the body, one leaf to each side. */
 	const double open = std::clamp(art.doors, 0.0, 1.0), step = std::min(1.0, open * 5);
 	for (const Door &d : p.doors) for (int side = d.both ? 0 : 1; side < 2; side++) for (int leaf = 0; leaf < 2; leaf++) {
@@ -168,6 +368,43 @@ void PoseRoad(const RoadArt &art, std::span<const V3> holds, double travelled, s
 }
 
 std::vector<RoadMark> MarksOf(const RoadArt &art) { return PlanOf(art.road).marks; }
+
+Frame CarFrame(std::span<const V3> holds)
+{
+	Frame f = Between(holds[1], holds[2]);
+	f.o = holds[1] + f.x * CAR_HOLDS[1];
+	return f;
+}
+
+void PoseCar(uint8_t look, int year, std::span<const V3> holds, double travelled, std::vector<Placement> &out)
+{
+	/* From when to when each kind is seen. Old ones slowly disappear. */
+	struct Kind { int body, wheel, from, until; double radius, y; };
+	static constexpr Kind kinds[] = {
+		{piece::CAR_TOURER, piece::WHEEL_SPOKES, 0, 1928, .38, .80}, {piece::CAR_SALOON, piece::WHEEL_SPOKES, 1919, 1945, .36, .83}, {piece::CAR_ROUND, piece::WHEEL_DISC, 1934, 1962, .33, .83}, {piece::CAR_WAGON, piece::WHEEL_DISC, 1949, 1976, .33, .84},
+		{piece::CAR_FINS, piece::WHEEL_DISC, 1956, 1978, .33, .87}, {piece::CAR_VAN, piece::WHEEL_DISC, 1961, 1996, .33, .84}, {piece::CAR_BOXY, piece::WHEEL_CAR, 1974, 2006, .33, .84}, {piece::CAR_MODERN, piece::WHEEL_CAR, 1998, 1 << 30, .33, .895},
+	};
+	static constexpr uint32_t colours[] = {0xC23B2E, 0x2F6FA8, 0x3E8E6A, 0xE8B23A, 0xEFE6D2, 0x7DB9C9, 0xD9774A, 0x55606A, 0x8A3B52, 0x9FBF8A, 0x2C3E57, 0xE59AA4};
+	int there[std::size(kinds)], n = 0;
+	for (size_t i = 0; i < std::size(kinds); i++) if (year >= kinds[i].from && year <= kinds[i].until) there[n++] = static_cast<int>(i);
+	const Kind &kind = kinds[there[look % n]];
+	const V3 paint = Rgb(colours[look / 8 % std::size(colours)]);
+	const Frame f = CarFrame(holds);
+	out.push_back({kind.body, f, 1, paint, {1, 1, 1}});
+	const double steer = Steer(f, holds[0], holds[1]);
+	for (int axle = 0; axle < 2; axle++) for (double k : {1.0, -1.0}) {
+		Frame at = f.Moved({-CAR_HOLDS[axle + 1], k * (kind.y + .03 - .24 * kind.radius), kind.radius});
+		if (axle == 0) at = at.Turned(steer);
+		out.push_back({kind.wheel, at.Tipped(std::fmod(travelled / kind.radius, 2 * Pi)), kind.radius * 2, kind.wheel == piece::WHEEL_SPOKES ? paint : WHITE, {1, 1, 1}});
+	}
+}
+
+std::vector<RoadMark> CarMarksOf()
+{
+	std::vector<RoadMark> out;
+	for (double k : {1.0, -1.0}) { out.push_back({Mark::Front, {-.08, k * .60, .68}, {1, 0, -.08}, .08, 0}); out.push_back({Mark::Rear, {-4.48, k * .66, .70}, {-1, 0, 0}, .05, 0}); }
+	return out;
+}
 
 std::vector<Placement> SampleRoad(int which, Shape &body)
 {
@@ -186,13 +423,29 @@ std::vector<Placement> SampleRoad(int which, Shape &body)
 		PoseRoad(art, holds, travelled, out);
 	};
 	const V3 red = Rgb(0xD0402E), green = Rgb(0x2F7A5E), blue = Rgb(0x2F6FA8), yellow = Rgb(0xF0B030);
-	(void)which;
 	auto art = [](Road r, V3 c, double doors = 0) { RoadArt a; a.road = r; a.company = c; a.doors = doors; return a; };
-	put(art(Road::Cricket, green), -5.3, -8, 1.3);
-	put(art(Road::Ladybird, red, 1), -1.5, -2, .7);
-	put(art(Road::Dragonfly, blue, 1), -1.5, 11, .7);
-	put(art(Road::Swallowtail, yellow, .6), -5.3, 12, .2);
-	put(art(Road::Firefly, green, 1), 2.6, 12, .2);
+	auto load = [](Road r, V3 c, Goods g, uint32_t colour, double fill) { RoadArt a; a.road = r; a.company = c; a.goods = g; a.colour = Rgb(colour); a.fill = fill; return a; };
+	if (which == 1) {
+		put(art(Road::Magpie, blue), 2.6, 4, 1); put(art(Road::Wagtail, red), -1.5, 7, 1); put(art(Road::Swift, blue), -5.3, 11, 1);
+		put(load(Road::Donkey, green, Goods::Sacks, 0x8FB26A, .8), 2.6, -4, .4); put(load(Road::Ox, red, Goods::Animals, 0, 1), -1.5, -2, .4); put(load(Road::Bison, blue, Goods::Heap, 0x2A2B2E, 1), -5.3, 1, .4);
+	} else if (which == 2) {
+		put(load(Road::Mammoth, yellow, Goods::Logs, 0, 1), 2.6, 9, .3); put(load(Road::Mammoth, red, Goods::Containers, 0, 1), -1.5, 14, .3); put(load(Road::Mammoth, blue, Goods::Tank, 0, 1), -5.3, 19, .3);
+	} else if (which == 3) {
+		put(load(Road::Ox, green, Goods::Crates, 0xE2503A, .9), 2.6, 9, .3); put(load(Road::Bison, red, Goods::Stack, 0xC98F55, .9), -1.5, 13, .3); put(load(Road::Bison, yellow, Goods::Safe, 0, 1), -5.3, 16, .3); put(load(Road::Donkey, blue, Goods::Rolls, 0xF3EAD8, 1), 2.6, 0, .3); put(load(Road::Ox, yellow, Goods::Heap, 0xE3B04B, .6), -1.5, 2, .3);
+	} else if (which == 4) {
+		put(art(Road::Hazel, red), 2.6, 9, .3); put(art(Road::Linden, green, 1), -1.5, 13, .3); put(load(Road::Oak, blue, Goods::Crates, 0xE0A030, 1), -5.3, 15, .3);
+	} else if (which == 5) {
+		put(art(Road::SilverBirch, green, 1), 2.6, 14, .3); put(art(Road::Maple, red), -1.5, 14, .3);
+	} else if (which == 6) {
+		const struct { int look, year; double lane, front; } cars[] = {{16, 1910, 2.6, 7}, {24, 1930, 2.6, 1}, {9, 1940, -1.5, 9.5}, {1, 1955, -1.5, 3.5}, {40, 1965, -5.3, 12}, {74, 1972, -5.3, 6}, {33, 1990, -1.5, -2.5}, {64, 2020, 2.6, -5}};
+		for (const auto &c : cars) { std::vector<V3> holds; for (double h : CAR_HOLDS) holds.push_back(road(c.lane, c.front - h)); PoseCar(static_cast<uint8_t>(c.look), c.year, holds, .3, out); }
+	} else {
+		put(art(Road::Cricket, green), -5.3, -8, 1.3);
+		put(art(Road::Ladybird, red, 1), -1.5, -2, .7);
+		put(art(Road::Dragonfly, blue, 1), -1.5, 11, .7);
+		put(art(Road::Swallowtail, yellow, .6), -5.3, 12, .2);
+		put(art(Road::Firefly, green, 1), 2.6, 12, .2);
+	}
 	std::erase_if(out, [](const Placement &p) { return p.piece < 0; });
 	return out;
 }

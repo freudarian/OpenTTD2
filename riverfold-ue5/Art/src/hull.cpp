@@ -3,6 +3,9 @@
 
 namespace rv::art {
 
+using namespace colour;
+using namespace vehicle;
+
 void Hull::Top(double rise, double inset, int steps, double ends)
 {
 	const Level l = this->levels.back();
@@ -84,7 +87,10 @@ void Facing(Shape &s, V3 a, V3 b, V3 c, V3 d, V3 na, V3 nb, V3 nc, V3 nd, const 
 	auto tri = [&](V3 p, V3 q, V3 r, V3 np, V3 nq, V3 nr) {
 		const V3 face = Cross(q - p, r - p);
 		if (Len(face) < 1e-9) return;
-		if (Dot(face, np + nq + nr) > 0) s.Tri(p, q, r, np, nq, nr, paint); else s.Tri(p, r, q, np, nr, nq, paint);
+		const bool front = Dot(face, np + nq + nr) > 0;
+		const V3 flat = Norm(face) * (front ? 1.0 : -1.0);
+		for (V3 *n : {&np, &nq, &nr}) if (Dot(*n, flat) < .05) *n = flat; // At a sharp fold the face counts, not the curve.
+		if (front) s.Tri(p, q, r, np, nq, nr, paint); else s.Tri(p, r, q, np, nr, nq, paint);
 	};
 	tri(a, b, c, na, nb, nc);
 	tri(a, c, d, na, nc, nd);
@@ -148,7 +154,10 @@ void Hull::Pane(Shape &s, const std::function<double(double, double)> &t, const 
 	/* The middle of an end is a border between left and right. */
 	if (u0 < -1e-6 && u1 > 1e-6) { bool there = false; for (double u : us) there = there || std::abs(u) < 1e-9; if (!there) { us.push_back(0); std::sort(us.begin(), us.end()); } }
 	auto cut = [&](double u) { const double d = std::min(u - u0, u1 - u); return corner < .004 || d >= corner ? 0 : corner - std::sqrt(std::max(0.0, corner * corner - (corner - d) * (corner - d))); };
-	const int rows = std::max(1, static_cast<int>(std::ceil((z1 - z0) / .14)));
+	int bends = 0;
+	for (const Level &l : this->levels) bends += l.z > z0 && l.z < z1;
+	/* Where the body is curved, small steps keep it above the skin. */
+	const int rows = std::max(1, static_cast<int>(std::ceil((z1 - z0) / (bends > 1 ? .03 : .14))));
 	auto at = [&](double u, double v, double k, double out, V3 *n) { const double c = cut(u), z = z0 + c + (z1 - z0 - 2 * c) * v, where = t(u, z); *n = this->Out(where, z, k); return this->P(where, z, k) + *n * out; };
 
 	for (size_t i = 0; i + 1 < us.size(); i++) {
@@ -272,6 +281,67 @@ void PlateNumber(Shape &s, V3 at, bool back)
 	const double w[] = {.05, .035, .05, .02, .05, .04};
 	double y = .19;
 	for (double k : w) { s.Box({.010, y - k, -.03}, {.016, y, .03}, colour::Iron, .002); y -= k + .024; }
+}
+
+Frame AlongY(const Frame &g) { Frame f = g; f.x = g.z; f.y = g.x; f.z = g.y; return f; }
+
+void Doorway(Shape &s, const Hull &h, double k, double x, double wide, double low, double high)
+{
+	h.Side(s, k, x - wide / 2 - .05, x + wide / 2 + .05, low - .04, high + .06, .03, .024, Black);
+	h.Side(s, k, x - wide / 2, x + wide / 2, low, high, .0, .028, Night);
+	const double y = h.At(low).half;
+	s.Box({x - wide / 2 + .02, std::min(k * (y - .1), k * (y + .035)), low - .05}, {x + wide / 2 - .02, std::max(k * (y - .1), k * (y + .035)), low + .02}, Silver, .006);
+	for (int i = 1; i < 3; i++) h.Side(s, k, x - wide / 2 + .04, x + wide / 2 - .04, low + i * .17, low + i * .17 + .025, 0, .034, Silver);
+	h.Side(s, k, x - .012, x + .012, low + .6, high - .3, 0, .034, Brass);
+}
+
+void Board(Shape &s, const Hull &h, bool back, double half, double z0, double z1, const Paint &letters, const Paint &frame)
+{
+	h.End(s, back, -half - .03, half + .03, z0 - .03, z1 + .03, .03, .024, frame);
+	h.End(s, back, -half, half, z0, z1, .01, .030, Night);
+	const double high = z1 - z0, a = z0 + high * .24, b = z1 - high * .24;
+	double u = half * .86;
+	const double w[] = {.11, .07, .09, .0, .08, .10, .05, .09, .07, .10};
+	int i = 0;
+	while (u > -half * .8 && i < 10) { const double wide = w[i] * high / .16; if (wide > 0) h.End(s, back, u - wide, u, a, i % 3 == 1 ? b - high * .12 : b, .0, .036, letters); u -= wide + .028 * high / .16 + (wide > 0 ? 0 : .06); i++; }
+}
+
+void Wiper(Shape &s, const Hull &h, double u, double z, double lean, double high)
+{
+	const double z1 = z + high, u1 = u + lean;
+	const V3 a = h.P(h.OnEnd(u, z, false), z, u >= 0 ? 1 : -1) + V3{.045, 0, 0}, b = h.P(h.OnEnd(u1, z1, false), z1, u1 >= 0 ? 1 : -1) + V3{.045, 0, 0};
+	s.Bar(a, b, .010, .008, 6, Black); s.Bar(Mix(a, b, .35) - V3{.015, 0, 0}, b + (b - a) * .25 - V3{.015, 0, 0}, .012, .010, 6, Rubber);
+	s.Bar(a - V3{.05, 0, 0}, a + V3{.01, 0, 0}, .02, .02, 8, Black);
+}
+
+void Mirror(Shape &s, V3 at, double k, double size)
+{
+	/* `at` is on the body, and the arm goes forward and out. */
+	const V3 arm[] = {at, at + V3{.10, k * .12, .08}, at + V3{.22, k * .20, .04}, at + V3{.25, k * .22, -.10}};
+	s.Tube(arm, .016, .014, 8, Black);
+	s.Box(at + V3{.20, std::min(k * .13, k * .33), -.10 - size}, at + V3{.27, std::max(k * .13, k * .33), -.08}, Black, .03);
+	s.Box(at + V3{.192, std::min(k * .15, k * .31), -.08 - size}, at + V3{.202, std::max(k * .15, k * .31), -.10}, Chrome, .002);
+}
+
+void Person(Shape &s, V3 at, const Paint &coat, const Paint &hat, bool cap)
+{
+	const Placed placed(s, s.at.Moved(at));
+	const Paint skin = Made(Surface::Plain, 0xE8B48C, .7), trousers = Made(Surface::Cloth, 0x4B4A55, .9);
+	for (double k : {-1.0, 1.0}) { s.Bar({.0, k * .09, .07}, {.36, k * .10, .10}, .085, .065, 10, trousers); s.Bar({.36, k * .10, .09}, {.40, k * .10, -.28}, .06, .05, 10, trousers); s.Blob({.44, k * .10, -.31}, {.11, .05, .045}, 10, Black); }
+	s.Lathe({0, 0, .02}, {{.13, 0}, {.17, .10}, {.17, .30}, {.18, .42}, {.10, .53}, {.05, .55}}, 16, coat);
+	for (double k : {-1.0, 1.0}) { const V3 arm[] = {{0, k * .17, .46}, {.06, k * .22, .30}, {.22, k * .19, .24}, {.36, k * .13, .30}}; s.Tube(arm, .05, .04, 10, coat); s.Blob({.38, k * .12, .31}, {.045, .04, .045}, 8, skin); }
+	s.Bar({0, 0, .54}, {.01, 0, .62}, .05, .05, 10, skin);
+	s.Blob({.02, 0, .71}, {.105, .10, .125}, 16, skin);
+	s.Blob({.125, 0, .70}, {.03, .02, .02}, 8, skin);
+	if (cap) { s.Lathe({.01, 0, .76}, {{.11, 0}, {.115, .03}, {.14, .07}, {.12, .10}, {0, .11}}, 16, hat); s.Box({.08, -.07, .755}, {.19, .07, .775}, Black, .006); }
+	else s.Lathe({.01, 0, .77}, {{.17, 0}, {.17, .015}, {.105, .02}, {.10, .11}, {0, .12}}, 18, hat);
+}
+
+void Bench(Shape &s, V3 at, double half, double way)
+{
+	s.Box(at + V3{-.21, -half, .36}, at + V3{.21, half, .43}, Floor, .015);
+	for (int i = 0; i < 3; i++) s.Box(at + V3{-way * .22 - .015, -half, .54 + i * .13}, at + V3{-way * .22 + .015, half, .63 + i * .13}, Floor, .008);
+	for (double k : {-1.0, 1.0}) { s.Box(at + V3{-way * .22 - .03, k * (half - .06) - .02, 0}, at + V3{-way * .22 + .02, k * (half - .06) + .02, .90}, Black, .006); s.Box(at + V3{way * .15 - .02, k * (half - .06) - .02, 0}, at + V3{way * .15 + .02, k * (half - .06) + .02, .37}, Black, .006); }
 }
 
 } // namespace rv::art

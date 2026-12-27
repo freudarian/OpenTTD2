@@ -1,15 +1,40 @@
 // Riverfold: how trains look. The rules say where each vehicle is, what it carries and whose it is.
 #pragma once
+#include "goods.h"
 #include "street.h"
 
 namespace rv::art {
 
 /** Vehicles. x points forward, y to the left and z up. z = 0 is the top of the rails, and the rails lie at y = -.75 and .75. */
-enum class Car : uint8_t {
-	Kestrel, ///< Steam locomotive with six large wheels and its own coal and water, for all kinds of trains.
-	Coach,   ///< For passengers, with doors at both ends.
-	Coal,    ///< Steel wagon for coal, ore, stone and sand.
-	Grain,   ///< High wooden wagon for grain.
+enum class Car : uint8_t { ///< In the order of rv::TrainModels(), so that a number can be cast.
+	Kestrel,      ///< Steam locomotive with six large wheels and its own coal and water, for all kinds of trains.
+	Molehill,     ///< Small steam locomotive with a round tank over its boiler.
+	Badger,       ///< Heavy one: a boiler between two engines that turn in bends.
+	Marigold,     ///< Fast and smooth one, with a tender.
+	Lantern,      ///< Diesel railcar of the thirties with a cab at both ends.
+	Juniper,      ///< Diesel with round noses.
+	Granite,      ///< Strong diesel on twelve wheels.
+	Comet,        ///< Fast diesel with a long nose.
+	Tundra,       ///< Modern diesel.
+	Breeze,       ///< Coach with a cab in front. Two of them, back to back, are a train: the second one is `turned`.
+	Coach,        ///< For passengers, with doors at both ends.
+	Coal,         ///< Steel wagon for coal, ore, stone and sand.
+	Grain,        ///< High wooden wagon for grain.
+	Van,          ///< Closed wooden wagon.
+	Flat,         ///< Wagon with stakes, for everything long.
+	Tank,         ///< For everything that flows.
+	Cattle,       ///< Wagon with open boards, for animals.
+	Panorama,     ///< Coach with large windows.
+	Hopper,       ///< Steel wagon that opens below.
+	GrainHopper,  ///< Closed one, with a round roof.
+	SlidingVan,   ///< With walls that slide.
+	LongFlat,     ///< For wood, steel and containers.
+	LongTank,     ///< Large and shiny.
+	Straw,        ///< Two floors for animals.
+	SwiftCoach,   ///< Modern coach.
+	Bluebell,     ///< Electric locomotive with two long noses that turn in bends.
+	Thistle,      ///< Heavy electric locomotive on twelve wheels.
+	Larkspur,     ///< Fast electric locomotive.
 	End
 };
 struct CarSize {
@@ -24,6 +49,8 @@ struct CarArt {
 	V3 goods = Rgb(0x2A2B2E); ///< Colour of the load.
 	double fill = 0;          ///< 0 empty to 1 full.
 	bool turned = false;      ///< It stands with its back to the front of the train.
+	Goods look = Goods::Logs; ///< What lies on a flat wagon: Logs, Stack, Rolls or Containers. Other wagons don't use it.
+	bool wire = true;         ///< An electric locomotive reaches up to the wire. It lies down in a depot.
 };
 /**
  * All pieces of a vehicle, always the same number in the same order, so that each one can keep its instance.
@@ -37,11 +64,12 @@ Frame BodyOf(const CarArt &car, const Frame &front, const Frame &back);
 
 struct CarMark {
 	enum class Kind : uint8_t {
-		Smoke, ///< From the chimney, when the engine works.
+		Smoke, ///< From the chimney or the exhaust, when the engine works.
 		Steam, ///< From the cylinders, when it starts.
 		Front, ///< White lamp, lit on the first vehicle.
 		Rear,  ///< The same place, red on the last vehicle.
-		Inside ///< Warm light behind the windows.
+		Inside, ///< Warm light behind the windows.
+		Spark  ///< Where the wire is touched, now and then.
 	} kind = Kind::Smoke;
 	V3 at;     ///< In the frame of the body.
 	V3 way;    ///< Where it blows or shines.
@@ -51,5 +79,8 @@ std::vector<CarMark> MarksOf(Car car);
 
 /** Two trains in a bend with a radius of 300 m, one of coaches and one of wagons that are empty, half full and full. `body` gets the tracks. */
 std::vector<Placement> SampleTrains(Shape &body);
+/** Kinds beside each other: 0 steam, 1 and 2 diesel, 3 electric, 4 old wagons, 5 new wagons, 6 coaches. */
+std::vector<Placement> SampleCars(int look, Shape &body);
+constexpr int CAR_SAMPLES = 7;
 
 } // namespace rv::art
