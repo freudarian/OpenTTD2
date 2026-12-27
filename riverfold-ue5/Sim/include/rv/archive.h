@@ -9,6 +9,8 @@
 #include <memory>
 #include <string>
 #include <type_traits>
+#include <utility>
+#include <variant>
 #include <vector>
 
 namespace rv {
@@ -23,6 +25,13 @@ public:
 	template <class... T> void operator()(T &...v) { (this->One(v), ...); }
 	/** A field that older saves do not have. There it keeps the value that a new struct gives it. */
 	template <class T> void Since(uint32_t first, T &v) { if (this->version >= first) this->One(v); }
+	/** A choice out of an enum, or one more value beyond it that means none or all. */
+	template <class T, class V> void OrNone(T &v, V none)
+	{
+		uint8_t n = v == none ? uint8_t(V::COUNT) : uint8_t(v);
+		(*this)(n);
+		if constexpr (!std::is_const_v<T>) v = n < uint8_t(V::COUNT) ? V(n) : none;
+	}
 	/** A list of things with x and y. */
 	template <class T> void Pairs(T &v) { this->Self().Size(v); for (auto &p : v) { this->One(p.x); this->One(p.y); } }
 
@@ -40,7 +49,7 @@ private:
 	template <class T> void One(const std::vector<T> &v) { this->Items(v); }
 	template <class T> void One(std::deque<T> &v) { this->Items(v); }
 	template <class T> void One(const std::deque<T> &v) { this->Items(v); }
-	void One(std::string &v) { this->Items(v); }
+	void One(std::string &v) { this->Items(v); if constexpr (requires { this->Self().Text(v); }) this->Self().Text(v); }
 	void One(const std::string &v) { this->Items(v); }
 	template <class T, size_t N> void One(std::array<T, N> &v) { for (T &i : v) this->One(i); }
 	template <class T, size_t N> void One(const std::array<T, N> &v) { for (const T &i : v) this->One(i); }
@@ -50,6 +59,19 @@ private:
 		uint32_t count = this->Self().Count(v.size());
 		v.clear();
 		for (uint32_t n = 0; n < count && this->Self().Good(); n++) { K k{}; V i{}; this->One(k); this->One(i); v.emplace(std::move(k), std::move(i)); }
+	}
+	/* First which one, then its fields. */
+	template <class... T> void One(const std::variant<T...> &v) { const uint8_t which = uint8_t(v.index()); this->One(which); std::visit([this](const auto &i) { this->One(i); }, v); }
+	template <class... T> void One(std::variant<T...> &v)
+	{
+		if constexpr (requires { this->Self().Bad(); }) {
+			uint8_t which = 0;
+			this->One(which);
+			if (which >= sizeof...(T)) { this->Self().Bad(); return; }
+			uint8_t n = 0;
+			((n++ == which ? void(v = T{}) : void()), ...);
+			std::visit([this](auto &i) { this->One(i); }, v);
+		} else this->One(std::as_const(v));
 	}
 	template <class T> void One(const std::shared_ptr<const T> &v) { this->One(*v); }
 	template <class T> void One(std::shared_ptr<const T> &v) { auto made = std::make_shared<T>(); this->One(*made); v = made; }
@@ -85,11 +107,32 @@ public:
 	template <class T> void Size(const T &v) { this->Number(uint32_t(v.size())); }
 };
 
+/** Good UTF-8, without control signs and without signs that turn the direction of other text around. */
+inline bool IsText(const std::string &v)
+{
+	for (size_t i = 0; i < v.size();) {
+		const uint8_t first = uint8_t(v[i]);
+		const size_t more = first < 0x80 ? 0 : first >= 0xC2 && first < 0xE0 ? 1 : first >= 0xE0 && first < 0xF0 ? 2 : first >= 0xF0 && first < 0xF5 ? 3 : 4;
+		if (more == 4 || i + more >= v.size()) return false;
+		uint32_t sign = more == 0 ? first : first & (0x3F >> more);
+		for (size_t k = 1; k <= more; k++) { const uint8_t b = uint8_t(v[i + k]); if ((b & 0xC0) != 0x80) return false; sign = sign << 6 | (b & 0x3F); }
+		const uint32_t least[4] = {0, 0x80, 0x800, 0x10000};
+		if (sign < least[more] || sign > 0x10FFFF || (sign >= 0xD800 && sign < 0xE000)) return false;
+		if (sign < 32 || (sign >= 0x7F && sign < 0xA0) || (sign >= 0x202A && sign <= 0x202E) || (sign >= 0x2066 && sign <= 0x2069)) return false;
+		i += more + 1;
+	}
+	return true;
+}
+
 /** Reads the same bytes. After damage Good() is false, and what was read must be thrown away. */
 class Loader : public Archive<Loader> {
 public:
 	explicit Loader(const std::vector<uint8_t> &bytes) : bytes(bytes) {}
+	uint32_t longest = UINT32_MAX; ///< No list or text may be longer. For what strangers send.
+	bool strict = false;           ///< Refuses texts that are not good UTF-8, or hold signs that cannot be seen. For what strangers send.
+	void Text(const std::string &v) { if (this->strict && !IsText(v)) this->good = false; }
 	bool Good() const { return this->good; }
+	void Bad() { this->good = false; }
 	bool AtEnd() const { return this->at == this->bytes.size(); }
 	template <class T> void Number(T &v)
 	{
@@ -125,7 +168,7 @@ public:
 		this->good = false;
 		return 0;
 	}
-	uint32_t Count(size_t) { uint32_t n = 0; this->Number(n); if (n > this->bytes.size() - this->at) { this->good = false; n = 0; } return n; } ///< Everything takes at least one byte.
+	uint32_t Count(size_t) { uint32_t n = 0; this->Number(n); if (n > this->bytes.size() - this->at || n > this->longest) { this->good = false; n = 0; } return n; } ///< Everything takes at least one byte.
 	template <class T> void Size(T &v) { v.clear(); v.resize(this->Count(0)); }
 
 private:

@@ -70,7 +70,7 @@ void Economy::Settle(uint8_t company, const std::string &town)
 
 Answer Economy::Do(uint8_t company, const EconomyCommand &command, Outside &outside)
 {
-	if (!std::holds_alternative<StartCompany>(command) && !std::holds_alternative<ChangeSetting>(command) && !this->companies.contains(company)) return {false, "This company does not exist."};
+	if (!std::holds_alternative<StartCompany>(command) && !std::holds_alternative<ChangeSetting>(command) && !std::holds_alternative<CloseCompany>(command) && !this->companies.contains(company)) return {false, "This company does not exist."};
 	return std::visit([&](const auto &c) { return this->Run(company, c, outside); }, command);
 }
 
@@ -294,9 +294,16 @@ Answer Economy::Run(uint8_t, const ChangeSetting &c, Outside &)
 	return {true, "", 0, 0};
 }
 
+Answer Economy::Run(uint8_t, const CloseCompany &c, Outside &outside)
+{
+	if (!this->companies.contains(c.company)) return {false, "This company does not exist."};
+	this->EndCompany(c.company, outside, false);
+	return {true, "", 0, 0};
+}
+
 /* ---------------------------------------------------------------- Each month and year */
 
-void Economy::EndCompany(uint8_t id, Outside &outside)
+void Economy::EndCompany(uint8_t id, Outside &outside, bool bankrupt)
 {
 	const Company old = this->companies.at(id);
 	outside.Closed(id);
@@ -304,10 +311,10 @@ void Economy::EndCompany(uint8_t id, Outside &outside)
 	for (auto &[n, i] : this->industries) i.companies.erase(id);
 	std::erase_if(this->subsidies, [&](const auto &s) { return s.second.winner == id; });
 	if (old.head.built) outside.SiteChanged({Party::Type::Head, id});
-	this->Tell(NewsKind::CompanyClosed, 2, 0, {Party::Type::Head, id}, 0, 0, old.name + " is bankrupt. Its property disappears.", old.name, id);
+	this->Tell(NewsKind::CompanyClosed, 2, 0, {Party::Type::Head, id}, 0, 0, old.name + (bankrupt ? " is bankrupt" : " has been closed") + ". Its property disappears.", old.name, id);
 	bool people = false;
 	for (auto &[n, c] : this->companies) people |= !c.computer;
-	if (!people && !old.computer) this->Tell(NewsKind::GameOver, 2, 0, {Party::Type::Head, id}, 0, 0, old.manager + " built something out of nothing, and that remains worth remembering. Load an earlier game, or go on in Creative.", old.manager, id);
+	if (bankrupt && !people && !old.computer) this->Tell(NewsKind::GameOver, 2, 0, {Party::Type::Head, id}, 0, 0, old.manager + " built something out of nothing, and that remains worth remembering. Load an earlier game, or go on in Creative.", old.manager, id);
 }
 
 void Economy::MonthOfCompanies(Outside &outside)

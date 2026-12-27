@@ -1044,10 +1044,10 @@ struct Planner {
 			if (p.state[i] == 1) { high += this->spacing * (0.68 + 0.04 * std::max(0.0, p.line[i].z - p.ground[i])); continue; }
 			double h = std::abs(p.line[i].z - this->rules.drop - p.ground[i]);
 			metres += this->spacing;
-			earth += this->spacing * h * (2 * this->rules.flat + 1.5 * h);
+			/* The flat part, and a bank of 1 : 1.5 on both sides. */
+			earth += this->spacing * (2 * this->rules.flat * EarthPrice(h) + 3 * EARTH_PRICE * (h * h / 2 + h * h * h * h / (12 * EARTH_TWICE * EARTH_TWICE)));
 		}
-		/* 12.00 for each cubic metre of earth. */
-		p.cost = std::llround(metres) * this->rules.price + std::llround(high) * this->rules.bridge / 1000 * SpecOf(p.bridge).price + std::llround(deep) * this->rules.bridge / 100 * 170 + std::llround(p.length) * SpecOf(p.draft.rail).extra + std::llround(earth) * EARTH_PRICE;
+		p.cost = std::llround(metres) * this->rules.price + std::llround(high) * this->rules.bridge / 1000 * SpecOf(p.bridge).price + std::llround(deep) * this->rules.bridge / 100 * 170 + std::llround(p.length) * SpecOf(p.draft.rail).extra + std::llround(earth);
 		if (!this->around) return;
 		/* Marsh, rock and fields cost more than grass. */
 		double extra = 0;

@@ -355,10 +355,10 @@ bool LoadTile(Loader &l, const MapPlan &map, int tile, LandTile &land)
 	return ok && LoadRow(l, TILE * TILE, [&](int i, int64_t v) { land.keep[size_t(i)] = uint8_t(v); return v >= 0 && v <= 255; });
 }
 
-uint64_t Terrain::Digest() const
+uint64_t Terrain::Digest(size_t first, size_t step) const
 {
 	uint64_t h = 1469598103934665603ull;
-	for (size_t i = 0; i < this->tiles.size(); i++) {
+	for (size_t i = first; i < this->tiles.size(); i += step) {
 		TilePtr t = this->tiles[i].load(std::memory_order_acquire);
 		if (!t) continue;
 		h = (h ^ i) * 1099511628211ull;

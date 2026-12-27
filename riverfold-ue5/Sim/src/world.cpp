@@ -83,11 +83,24 @@ void FitLand(Terrain &land, const Network &net, const std::vector<uint32_t> &edg
 
 static void AddTiles(Result &r, const std::vector<LandChange> &log) { for (const LandChange &c : log) r.tiles.push_back(c.tile); }
 
+bool ForHost(const Command &command)
+{
+	if (std::holds_alternative<Settle>(command.what)) return true;
+	if (const EconomyCommand *e = std::get_if<EconomyCommand>(&command.what)) {
+		const StartCompany *s = std::get_if<StartCompany>(e);
+		return std::holds_alternative<ChangeSetting>(*e) || std::holds_alternative<CloseCompany>(*e) || (s && s->computer);
+	}
+	if (const TownCommand *t = std::get_if<TownCommand>(&command.what)) return std::holds_alternative<ChangeTownRules>(*t);
+	if (const StationCommand *s = std::get_if<StationCommand>(&command.what)) return std::holds_alternative<GoalRule>(*s);
+	if (const TrainCommand *t = std::get_if<TrainCommand>(&command.what)) return std::holds_alternative<ChooseTurning>(*t);
+	return false;
+}
+
 Result World::Do(const Command &command, const Parallel &parallel)
 {
 	const size_t old = this->changed.size();
 	this->payer = command.company;
-	if (const EconomyCommand *e = std::get_if<EconomyCommand>(&command.what); this->economy && !e && !this->economy->companies.contains(this->payer)) { Result r; r.message = "This company does not exist."; return r; }
+	if (const EconomyCommand *e = std::get_if<EconomyCommand>(&command.what); this->economy && !e && !ForHost(command) && !this->economy->companies.contains(this->payer)) { Result r; r.message = "This company does not exist."; return r; }
 	this->workers = &parallel;
 	const NetworkPtr before = this->net;
 	const uint64_t made = this->remembered;
@@ -191,7 +204,7 @@ Result World::Run(uint8_t player, const Sculpt &c, const Parallel &parallel)
 /** What a brush has moved. In water and beside it the work is three times as much. */
 int64_t World::EarthPrice(const std::vector<LandChange> &log) const
 {
-	int64_t dry = 0, wet = 0; // Thousandths of a cubic metre.
+	int64_t cents = 0;
 	constexpr int SQUARE = 8;
 	for (const LandChange &c : log) {
 		const LandRect rect = TileRect(c.tile);
@@ -204,10 +217,14 @@ int64_t World::EarthPrice(const std::vector<LandChange> &log) const
 			}
 			if (moved == 0) continue;
 			const double x = rect.x0 + i + SQUARE / 2, y = rect.y0 + j + SQUARE / 2, z = c.after->height[(j + SQUARE / 2) * TILE + i + SQUARE / 2];
-			(z < 1 || this->land.Water(x, y, z) != Terrain::NO_WATER ? wet : dry) += moved;
+			/* How far it is from the land as the map was made says what it costs. For a small square its middle is good enough. */
+			const int at = (j + SQUARE / 2) * TILE + i + SQUARE / 2;
+			const double made = this->land.Generated(rect.x0 + i + SQUARE / 2, rect.y0 + j + SQUARE / 2), a = z - made, b = c.before ? c.before->height[at] - made : 0;
+			const double rate = EARTH_PRICE * (1 + (a * a + a * b + b * b) / (3 * EARTH_TWICE * EARTH_TWICE));
+			cents += std::llround(double(moved) / 1000 * rate) * (z < 1 || this->land.Water(x, y, z) != Terrain::NO_WATER ? 3 : 1);
 		}
 	}
-	return this->economy->Cost((dry + 3 * wet) * EARTH_PRICE / 1000);
+	return this->economy->Cost(cents);
 }
 
 std::string World::NotYours(uint8_t owner) const
@@ -829,6 +846,20 @@ Result World::Run(uint8_t player, const FellTrees &c, const Parallel &)
 	return r;
 }
 
+/** What makes up a line or a node, for the fingerprints. */
+static void AddTo(Hasher &h, const Node &n) { h.Add(n.id); for (double v : {n.p.x, n.p.y, n.p.z}) h.Number(v); for (uint32_t e : n.edges) h.Add(e); }
+static void AddTo(Hasher &h, const Edge &edge)
+{
+	const Edge *e = &edge;
+	auto add = [&](uint64_t v) { h.Add(v); };
+	auto real = [&](double v) { h.Number(v); };
+	add(e->id); add(uint64_t(e->kind)); add(e->a); add(e->b); if (e->owner) add(e->owner); if (e->rail != Rail::Plain) add(1000 + uint64_t(e->rail)); if (e->bridge_kind != BridgeKind::Auto) add(2000 + uint64_t(e->bridge_kind)); if (e->road != RoadKind::Street || e->one_way || e->tram) add(3000 + uint64_t(e->road) * 6 + uint64_t(e->one_way + 1) * 2 + e->tram); real(e->cut_a); real(e->cut_b);
+	for (const Arc &a : e->path.arcs) { real(a.start.x); real(a.start.y); real(a.dir.x); real(a.dir.y); real(a.curve); real(a.length); }
+	for (double z : e->z) real(z);
+	for (uint8_t b : e->bridge) add(b);
+	for (double s : e->crossings) real(s);
+}
+
 uint64_t World::Digest() const
 {
 	uint64_t h = this->land.Digest();
@@ -836,19 +867,35 @@ uint64_t World::Digest() const
 	auto real = [&](double v) { add(std::bit_cast<uint64_t>(v)); };
 	add(this->tick);
 	add(uint64_t(this->spent));
-	for (const NodePtr &n : this->net->nodes) if (n) { add(n->id); real(n->p.x); real(n->p.y); real(n->p.z); for (uint32_t e : n->edges) add(e); }
-	for (const EdgePtr &e : this->net->edges) {
-		if (!e) continue;
-		add(e->id); add(uint64_t(e->kind)); add(e->a); add(e->b); if (e->owner) add(e->owner); if (e->rail != Rail::Plain) add(1000 + uint64_t(e->rail)); if (e->bridge_kind != BridgeKind::Auto) add(2000 + uint64_t(e->bridge_kind)); if (e->road != RoadKind::Street || e->one_way || e->tram) add(3000 + uint64_t(e->road) * 6 + uint64_t(e->one_way + 1) * 2 + e->tram); real(e->cut_a); real(e->cut_b);
-		for (const Arc &a : e->path.arcs) { real(a.start.x); real(a.start.y); real(a.dir.x); real(a.dir.y); real(a.curve); real(a.length); }
-		for (double z : e->z) real(z);
-		for (uint8_t b : e->bridge) add(b);
-		for (double s : e->crossings) real(s);
-	}
+	Hasher net{};
+	net.hash = h;
+	for (const NodePtr &n : this->net->nodes) if (n) AddTo(net, *n);
+	for (const EdgePtr &e : this->net->edges) if (e) AddTo(net, *e);
+	h = net.hash;
 	for (const House &p : *this->houses) { real(p.p.x); real(p.p.y); real(p.p.z); real(p.turn); add(p.kind); }
 	for (const Train &t : this->trains) { real(t.head); real(t.speed); add(t.pushing); add(uint64_t(t.wait)); add(t.random.state); for (Train::Part p : t.path) add(p.edge * 2 + p.forward); }
 	if (this->map) { add(this->map_digest); add(this->woods->Digest()); add(this->scars.Digest()); add(this->economy->Digest()); add(this->towns->Digest()); add(this->stations->Digest()); add(this->railway->Digest()); if (!this->lands->owner.empty() || this->next_sign > 1) { Hasher more; more(*this->lands, this->signs, this->next_sign); add(more.hash); } }
 	return h;
+}
+
+uint64_t World::Piece(uint32_t number) const
+{
+	Hasher h;
+	h.Add(this->tick);
+	const uint32_t n = number % PIECES;
+	for (size_t i = n; i < this->net->nodes.size(); i += PIECES) if (this->net->nodes[i]) AddTo(h, *this->net->nodes[i]);
+	for (size_t i = n; i < this->net->edges.size(); i += PIECES) if (this->net->edges[i]) AddTo(h, *this->net->edges[i]);
+	h.Add(this->land.Digest(n, PIECES));
+	if (!this->map) return h.hash;
+	for (const auto &[id, c] : this->economy->companies) { h.Add(id); h.Add(uint64_t(c.cash)); h.Add(uint64_t(c.loan)); }
+	h.Add(this->economy->random.state);
+	if (n % 8 == 0) h.Add(this->economy->Digest());
+	if (n % 8 == 2) h.Add(this->towns->Digest());
+	if (n % 8 == 4) h.Add(this->stations->Digest());
+	if (n % 8 == 6) h.Add(this->railway->Digest());
+	if (n == 1) { h.Add(this->woods->Digest()); h.Add(this->scars.Digest()); }
+	if (n == 3) h(*this->lands, this->signs, this->next_sign);
+	return h.hash;
 }
 
 /* ---------------------------------------------------------------- The first region */

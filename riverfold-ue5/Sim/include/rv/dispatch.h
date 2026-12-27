@@ -112,23 +112,23 @@ struct Unit {
 
 /* ---------------------------------------------------------------- Commands for every kind of vehicle. `train` is the number of the vehicle */
 
-struct RunTrain { uint32_t train = 0; bool run = true; };
-struct SkipTo { uint32_t train = 0; int32_t order = -1; };             ///< -1: the next one.
-struct SetOrders { uint32_t train = 0; std::vector<Order> orders; };   ///< For all trains that share the list.
-struct UseOrders { uint32_t train = 0, from = 0; bool share = false; }; ///< From 0: leaves a shared list and keeps a copy.
-struct NameTrain { uint32_t train = 0; std::string name; };
-struct FillTimes { uint32_t train = 0; bool fill = true; };
-struct Spacing { uint32_t train = 0; int32_t every = 0; int32_t start = 0; }; ///< Start: ticks from now.
-struct NameMark { uint32_t id = 0; std::string name; };                ///< A depot or waypoint.
-struct MakeGroup { std::string name; uint32_t parent = 0; };
-struct ChangeGroup { uint32_t group = 0; std::string name; bool remove = false; int32_t colour = -1; };
-struct JoinGroup { uint32_t train = 0, group = 0; };
-struct GroupRun { uint32_t group = 0; enum What : uint8_t { Start, Stop, Service, COUNT } what = Start; };
-struct ReplaceModel { uint32_t group = 0; uint16_t from = 0, to = 0; bool stop = false; bool shorten = true; }; ///< Group 0: the whole company.
-struct Renewal { bool on = true; int64_t keep = 0; };                  ///< Same model, when old, as long as so much money is left.
-struct ServiceEvery { uint32_t train = 0; int32_t days = 0; };         ///< Train 0: the company. Days 0 for a train: as the company.
-struct NameOrders { uint32_t train = 0; std::string name; };
-struct SendToDepot { uint32_t train = 0; bool stay = true; };          ///< Again: never mind.
+struct RunTrain { uint32_t train = 0; bool run = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.run); } };
+struct SkipTo { uint32_t train = 0; int32_t order = -1; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.order); } };             ///< -1: the next one.
+struct SetOrders { uint32_t train = 0; std::vector<Order> orders; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.orders); } };   ///< For all trains that share the list.
+struct UseOrders { uint32_t train = 0, from = 0; bool share = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.from, s.share); } }; ///< From 0: leaves a shared list and keeps a copy.
+struct NameTrain { uint32_t train = 0; std::string name; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.name); } };
+struct FillTimes { uint32_t train = 0; bool fill = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.fill); } };
+struct Spacing { uint32_t train = 0; int32_t every = 0; int32_t start = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.every, s.start); } }; ///< Start: ticks from now.
+struct NameMark { uint32_t id = 0; std::string name; template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.name); } };                ///< A depot or waypoint.
+struct MakeGroup { std::string name; uint32_t parent = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.name, s.parent); } };
+struct ChangeGroup { uint32_t group = 0; std::string name; bool remove = false; int32_t colour = -1; template <class S, class A> static void Fields(S &s, A &a) { a(s.group, s.name, s.remove, s.colour); } };
+struct JoinGroup { uint32_t train = 0, group = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.group); } };
+struct GroupRun { uint32_t group = 0; enum What : uint8_t { Start, Stop, Service, COUNT } what = Start; template <class S, class A> static void Fields(S &s, A &a) { a(s.group, s.what); } };
+struct ReplaceModel { uint32_t group = 0; uint16_t from = 0, to = 0; bool stop = false; bool shorten = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.group, s.from, s.to, s.stop, s.shorten); } }; ///< Group 0: the whole company.
+struct Renewal { bool on = true; int64_t keep = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.on, s.keep); } };                  ///< Same model, when old, as long as so much money is left.
+struct ServiceEvery { uint32_t train = 0; int32_t days = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.days); } };         ///< Train 0: the company. Days 0 for a train: as the company.
+struct NameOrders { uint32_t train = 0; std::string name; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.name); } };
+struct SendToDepot { uint32_t train = 0; bool stay = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.stay); } };          ///< Again: never mind.
 
 struct Group {
 	uint32_t id = 0, parent = 0;

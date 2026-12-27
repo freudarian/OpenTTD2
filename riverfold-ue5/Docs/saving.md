@@ -34,7 +34,7 @@ std::unique_ptr<World> world = Unpack(bytes, parallel, problem, progress);
 - Compare `card.add_ons` with what is active before loading. There are no add-ons yet.
 - The test region, `World(seed)`, cannot be saved: `Freeze` gives null.
 
-In multiplayer the host first gives the command `Settle`. It ends undo for everybody. Then the newcomer gets `Pack(*Freeze())`. Without `Settle` an undo would work on one computer, and not on the other.
+In multiplayer the host first gives the command `Settle`. It ends undo for everybody. Then the newcomer gets `Pack(*Freeze())`. Without `Settle` an undo would work on one computer, and not on the other. `rv/multiplayer.h` does all this: see multiplayer.md.
 
 ## For who changes the rules
 

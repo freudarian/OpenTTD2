@@ -237,7 +237,10 @@ Target FindTarget(const Network &net, const std::vector<House> &houses, Vec2 p, 
 
 Snap FindSnap(const Network &net, Kind kind, Vec2 p);
 constexpr int64_t TREE_PRICE = 4000;  ///< Cents to fell one tree.
-constexpr int64_t EARTH_PRICE = 1200; ///< Cents for one cubic metre. The same with a brush, so that shaping the land first makes no line cheaper.
+constexpr double EARTH_PRICE = 50;     ///< Cents for one cubic metre near the old surface. The same for lines, stations and brushes, so that shaping the land first makes no line cheaper.
+constexpr double EARTH_TWICE = 15;     ///< At this height or depth in metres it costs twice as much, at twice that five times. So a bank is cheap, and a mountain is not.
+/** Cents for each square metre that goes so many metres up or down from the old surface. */
+inline double EarthPrice(double metres) { return EARTH_PRICE * (metres + metres * metres * metres / (3 * EARTH_TWICE * EARTH_TWICE)); }
 constexpr double TUNNEL_DEPTH = 8;     ///< So deep below the ground a line must lie before a tunnel is possible.
 constexpr double HIGHEST_BRIDGE = 60; ///< Metres above the ground.
 inline double TreeRoom(Kind kind) { return RulesOf(kind).flat + 3; } ///< Trees closer to the middle of a line have to go.
