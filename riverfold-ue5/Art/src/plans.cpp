@@ -251,6 +251,57 @@ std::vector<Plan> MakePlans()
 		for (int side = 0; side < 4; side++) Openings(p, 2, side, 2, Kind::Louvre, 11.1, {0});
 		for (double y : {-5.0, 5.0}) OnRoof(p, 0, Kind::Chimney, {-1.9, y, 6.9 + 3.1 * .8}, 0);
 	}
+	{
+		Plan &p = all[static_cast<int>(Body::Villa)];
+		p.volumes = {{-4.8, 2.6, -5.6, 5.6, 0, 6.1, Roof::AlongY, 1.0}, {-1.0, 4.1, -5.3, -1.0, 0, 6.2, Roof::AlongX, 1.2, false, 3.6}, {.8, 4.7, 2.0, 5.9, 0, 10.6, Roof::Hipped, 1.7}};
+		p.volumes[2].eaves = .4;
+		Openings(p, 0, 0, 0, Kind::Door, .12, {.5});
+		Openings(p, 0, 0, 1, Kind::Window, 4.0, {.5});
+		Openings(p, 1, 0, 0, Kind::WideWindow, .85, {-.98, .98});
+		Openings(p, 1, 0, 1, Kind::Window, 4.0, {-1.05, 1.05});
+		Openings(p, 1, 0, 2, Kind::Attic, 6.9, {0});
+		Openings(p, 2, 0, 0, Kind::WideWindow, .85, {0});
+		Openings(p, 2, 0, 1, Kind::Window, 4.0, {0});
+		for (int side = 0; side < 4; side++) Openings(p, 2, side, 2, Kind::Window, 8.75, {-.8, .8});
+		for (int floor = 0; floor < 2; floor++) {
+			const double z = floor == 0 ? 1.0 : 4.0;
+			Openings(p, 2, 1, floor, Kind::Window, z, {0});
+			Openings(p, 0, 1, floor, Kind::Window, z, {2.2});
+			Openings(p, 0, 3, floor, Kind::Window, z, {-2.2, .4});
+			Openings(p, 0, 2, floor, Kind::Window, z, {-3.9, -1.3, 1.3, 3.9});
+		}
+		OnRoof(p, 0, Kind::Chimney, {-2.2, -4.4, 6.1 + 2.6}, 0);
+		OnRoof(p, 0, Kind::Chimney, {-2.6, 3.2, 6.1 + 2.2}, 0);
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::Twin)];
+		p.volumes = {{-4.3, 3.4, -6.4, 6.4, 0, 5.6, Roof::Hipped, .95}, {-.8, 4.2, -5.7, -2.1, 0, 5.4, Roof::AlongX, 1.1, false, 4.2}, {-.8, 4.2, 2.1, 5.7, 0, 5.4, Roof::AlongX, 1.1, false, 4.2}};
+		p.volumes[0].eaves = .65;
+		Openings(p, 0, 0, 0, Kind::Door, .12, {-1.15, 1.15});
+		Openings(p, 0, 0, 1, Kind::Window, 3.8, {-1.15, 1.15});
+		for (int v : {1, 2}) { Openings(p, v, 0, 0, Kind::WideWindow, .85, {-.88, .88}); Openings(p, v, 0, 1, Kind::Window, 3.8, {-.8, .8}); Openings(p, v, 0, 2, Kind::Attic, 6.0, {0}); }
+		for (int floor = 0; floor < 2; floor++) {
+			const double z = floor == 0 ? 1.0 : 3.8;
+			for (int side : {1, 3}) Openings(p, 0, side, floor, Kind::Window, z, {-1.6, 1.6});
+			Openings(p, 0, 2, floor, Kind::Window, z, {-4.8, -1.8, 1.8, 4.8});
+		}
+		OnRoof(p, 0, Kind::Chimney, {-.9, 0, 5.6 + 3.2 * .95}, 0);
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::Workshop)];
+		p.volumes = {{-4.4, 4.2, -4.9, 1.3, 0, 4.0, Roof::AlongX, 1.0}, {-3.4, 3.0, -.5, 4.9, 0, 3.1, Roof::AlongY, .95, false, 1.8}};
+		Openings(p, 0, 0, 0, Kind::BarnDoor, .06, {0});
+		Openings(p, 0, 0, 1, Kind::HayDoor, 4.6, {0});
+		Openings(p, 0, 3, 0, Kind::WideWindow, 1.1, {-2.7, 0, 2.7});
+		Openings(p, 0, 2, 0, Kind::WideWindow, 1.1, {-1.5, 1.5});
+		Openings(p, 1, 0, 0, Kind::Door, .12, {.35});
+		Openings(p, 1, 0, 0, Kind::Window, 1.0, {1.95});
+		Openings(p, 1, 1, 0, Kind::Window, 1.0, {-1.5, 1.5});
+		Openings(p, 1, 1, 1, Kind::Attic, 3.7, {0});
+		Openings(p, 1, 2, 0, Kind::Window, 1.0, {-1.6});
+		OnRoof(p, 0, Kind::Chimney, {-2.6, -2.6, 4.0 + 2.3}, 0);
+		OnRoof(p, 1, Kind::Chimney, {-.7, 4.1, 3.1 + 2.4}, 0);
+	}
 	return all;
 }
 
@@ -258,7 +309,7 @@ std::vector<Plan> MakePlans()
 
 Piece PieceAt(int i)
 {
-	static const char *const BODY[] = {"Gable", "Cottage", "Merchant", "Shop", "Corner", "Station", "Farm", "Row", "Inn", "Chapel", "Church", "School"}, *const FINISH[] = {"Plaster", "Brick", "Timber", "Boards", "Stone"}, *const COVER[] = {"Pantile", "Slate"};
+	static const char *const BODY[] = {"Gable", "Cottage", "Merchant", "Shop", "Corner", "Station", "Farm", "Row", "Inn", "Chapel", "Church", "School", "Villa", "Twin", "Workshop"}, *const FINISH[] = {"Plaster", "Brick", "Timber", "Boards", "Stone"}, *const COVER[] = {"Pantile", "Slate"};
 	static const char *const OTHER[] = {
 		"Window_Casement", "Window_Sash", "Window_Leaded", "Window_Tall", "Window_Attic", "Window_Shop", "Window_Blind", "Door_Panels", "Door_Planks", "Door_Glass", "Door_Half", "Shutters", "FlowerBox", "Dormer", "Oriel", "Hood", "Porch", "WallLamp", "Awning",
 		"Sign_Baker", "Sign_Cafe", "Sign_Florist", "Sign_Books", "Chimney_Two", "Chimney_Wide", "Chimney_One", "Vane", "Step", "Ivy", "Pickets", "Gate", "Hedge", "Bush", "Flowers", "Bench", "Barrel", "Pots", "Logs", "Crates", "Bicycle", "Laundry", "StreetLamp", "Tree_Oak", "Tree_Birch", "Tree_Spruce", "Tree_Pine", "Tree_Poplar", "Tree_Willow", "Tree_Apple", "Plant_Hazel", "Plant_Gorse", "Plant_Fern", "Plant_Reeds", "Plant_Grass", "Plant_Meadow", "Rock_Boulder", "Rock_Group", "Rock_Ledge", "Stump",

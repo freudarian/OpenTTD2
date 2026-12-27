@@ -606,7 +606,10 @@ private:
 			case Town::Merchant: body = Body::Merchant; break;
 			case Town::Farmhouse: body = Body::Farm; break;
 			case Town::WorkersRow: body = Body::Row; break;
-			case Town::Shop: case Town::Workshop: body = Body::Shop; break;
+			case Town::Villa: body = Body::Villa; break;
+			case Town::GardenHouse: body = Body::Twin; break;
+			case Town::Workshop: body = Body::Workshop; break;
+			case Town::Shop: body = Body::Shop; break;
 			case Town::Inn: body = Body::Inn; break;
 			case Town::Chapel: body = Body::Chapel; break;
 			case Town::Church: body = Body::Church; break;
@@ -652,6 +655,7 @@ std::vector<Placement> SampleTown(int which)
 		{{Town::TerracedFlats, 0, 22, 16, 7, false, false}},
 		{{Town::GlassTower, 0, 22, 22, 13, false, false}},
 		{{Town::Supermarket, 0, 30, 22, 1, false, false}},
+		{{Town::Villa, -14, 12, 11, 2, false, false}, {Town::GardenHouse, 2, 13, 9, 2, false, false}, {Town::Workshop, 16, 10, 9, 1, false, false}},
 		{{Town::Museum, -22, 34, 22, 2, false, false}, {Town::Theatre, 16, 24, 30, 2, false, false}},
 	};
 	std::vector<Placement> out;
@@ -660,7 +664,7 @@ std::vector<Placement> SampleTown(int which)
 		art.kind = l.kind;
 		art.seed = 40 + which * 100 + static_cast<int>(l.y);
 		art.frame.o = {-l.depth / 2, l.y, 0};
-		art.width = l.width; art.depth = l.depth; art.floors = l.floors; art.left = l.left; art.right = l.right;
+		art.front = 3; art.width = l.width; art.depth = l.depth; art.floors = l.floors; art.left = l.left; art.right = l.right;
 		const TownLook look = BuildTown(art);
 		out.insert(out.end(), look.still.begin(), look.still.end());
 		for (const Mover &m : look.moving) { Placement p = m.part; p.frame = MovedAt(m, 3.1); out.push_back(p); }

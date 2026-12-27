@@ -38,6 +38,6 @@ TownLook BuildTown(const TownArt &art);
 
 /** Kinds to look at: `which` counts from 0 to TOWN_SAMPLES - 1. */
 std::vector<Placement> SampleTown(int which);
-constexpr int TOWN_SAMPLES = 12;
+constexpr int TOWN_SAMPLES = 13;
 
 } // namespace rv::art

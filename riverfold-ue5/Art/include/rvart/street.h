@@ -22,6 +22,9 @@ enum class Body : uint8_t {
 	Chapel,  ///< Small hall with a bell in a tower on its roof.
 	Church,  ///< Long hall with side arms and a tower with a spire.
 	School,  ///< Long house with large windows, a gable in the middle and a bell.
+	Villa,   ///< Large house with a gable and a tower on the corner.
+	Twin,    ///< Two houses under one wide roof.
+	Workshop, ///< Forge or joinery: a hall with a large door against a low house.
 	End
 };
 enum class Finish : uint8_t { Plaster, Brick, Timber, Boards, Stone, End };
@@ -30,7 +33,7 @@ enum class Cover : uint8_t { Pantile, Slate, End };
 constexpr int BODIES = static_cast<int>(Body::End), FINISHES = static_cast<int>(Finish::End), COVERS = static_cast<int>(Cover::End);
 constexpr int HOUSES = 5; ///< The bodies before the station.
 /** Finishes that each body can have, as bits. Only these walls are made. */
-constexpr uint8_t FINISHES_OF[BODIES] = {0b01111, 0b11111, 0b01111, 0b01111, 0b11111, 0b01111, 0b11111, 0b11011, 0b10111, 0b11011, 0b10011, 0b10011};
+constexpr uint8_t FINISHES_OF[BODIES] = {0b01111, 0b11111, 0b01111, 0b01111, 0b11111, 0b01111, 0b11111, 0b11011, 0b10111, 0b11011, 0b10011, 0b10011, 0b10011, 0b01011, 0b01110};
 constexpr bool Allows(Body body, Finish finish) { return FINISHES_OF[static_cast<int>(body)] >> static_cast<int>(finish) & 1; }
 /** Number of the piece for the walls of a body. */
 constexpr int WallPiece(int body, int finish)
