@@ -14,18 +14,24 @@ Needs Unreal Engine 5.9 and Visual Studio 2026 with the C++ tools 14.50.
 
 ## Controls
 
-W A S D move (Shift: faster), wheel zooms to the mouse, right mouse or Q / E turn, T follows the train, H returns to the town, L switches Lumen, F1 hides the help.
+W A S D move (Shift: faster), wheel zooms to the mouse, right mouse or Q / E turn, T follows the chosen train, H returns to the town, L switches Lumen, F1 hides the help.
 
 | Key | Tool |
 |---|---|
 | 1 2 3 4 | Raise, lower, smooth or flatten land. Ctrl + wheel changes the brush |
 | 5 6 | Draw a road or a track: click the start, click on. R / F or Ctrl + wheel changes the height of the end, X switches straight and smooth, right click or Esc stops |
-| 7 | Put a train on a track |
-| 8 | Remove a road, track or train |
+| 7 | Station: click one end of the platforms, then the other. R / F changes the number of tracks, X puts it beside an existing track |
+| 8 | Depot: click on the end of a track. Then choose the vehicles of a train, buy it, and click on its stations |
+| 9 | Signals: click beside a track, or pull along it for a row. V changes the kind, C makes the track one way, X puts one for each direction |
+| 0 | Trains: list, orders, start, stop, turn, pass a red signal, sell |
+| Delete | Remove a road, track, platform, depot or house |
+| Click | On a train, depot or station: its window |
 | Ctrl + Z | Undo |
 | F5, F9 | Save, load. The game also saves itself every ten minutes |
 
-Not there yet: tunnels, stations, signals, trains that stop for each other or crash, and income. Until trains earn money the company may go below zero (`-RvLimit` switches the limit on).
+Not there yet: tunnels, the nine kinds of bridges, windows for money and towns, and models for all 28 vehicles (the nearest shape is shown). For now the company may go below zero (`-RvLimit` switches the limit on).
+
+`shots NAME -RvTrains` builds two lines that cross, lets two trains collide and takes pictures of it.
 
 Options for the start: `-RvRegion` for the old test region, `-RvMap=SEED -RvClimate=0..3 -RvRelief=0..3` for another map.
 
@@ -35,6 +41,7 @@ RTX 5060 Ti, i9-12900, 3440 x 1440 (drawn at 67% and scaled up by TSR), test of 
 
 | | fps | 95% of frames | 99% of frames | longest frame |
 |---|---|---|---|---|
+| Lumen on, real trains and a burning wreck (2026-12-27) | 81 | 15.9 ms | 18.5 ms | 24.0 ms |
 | Lumen on, first real map (The River Bend) | 84 | 15.6 ms | 17.6 ms | 26.9 ms |
 | Lumen off, first real map | 99 | 13.1 ms | 14.3 ms | 18.7 ms |
 | Lumen on, town of 336 houses | 85 | 14.6 ms | 16.3 ms | 21.2 ms |

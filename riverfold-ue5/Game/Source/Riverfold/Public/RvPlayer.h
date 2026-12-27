@@ -46,7 +46,7 @@ public:
 	rv::Target Target;                 ///< What the remove tool would take.
 	/* Stations, depots and signals. */
 	int32 Tracks = 2, SignalType = 0, Every = 250;
-	bool bAlong = false, bOther = false, bOneWay = false, bBoth = false;
+	bool bAlong = false, bOther = false, bOneWay = false, bBoth = false, bRow = false;
 	/* The window for trains. The screen fills in where its buttons are. */
 	uint32 Chosen = 0, Depot = 0, Station = 0; ///< A train, or a depot to buy in, or a station.
 	TArray<uint16> Basket;             ///< Models of the new train.
@@ -87,6 +87,7 @@ private:
 	FVector2D OnStage(double X, double Y) const;
 	bool HurryUntil(TFunctionRef<bool()> Good, int32 Most);
 	void ShootTrains(float Delta);
+	bool StageCrash();
 	FVector2D Stage = FVector2D::ZeroVector;
 	double StageTurn = 0;
 	TArray<uint32> StageIds;           ///< Stations.

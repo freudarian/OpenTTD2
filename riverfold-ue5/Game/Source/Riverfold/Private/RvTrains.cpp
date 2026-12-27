@@ -58,12 +58,12 @@ void ARvPlayer::UseRails(const FVector2D& At)
 			if (Hit(EKeys::F)) Every = FMath::Max(50, Every - 50);
 			D.kind = SignalKind(SignalType); D.one_way = bOneWay; D.both = bBoth; D.every = Every;
 			/* Pulling along the track makes a row. */
-			if (bPressed) { bPulling = true; From = At; }
-			if (bPulling)
+			if (bPressed) { bRow = true; From = At; }
+			if (bRow)
 			{
 				if (FVector2D::Distance(From, At) > 25) { D.drag = true; D.ax = Mm(From.X); D.ay = Mm(From.Y); D.bx = Mm(At.X); D.by = Mm(At.Y); }
 				if (bDown) { World->WantSite(&Wish); return; }
-				bPulling = false;
+				bRow = false;
 				const Result R = World->Do(BuildRails{D});
 				if (!R.ok) Tell(Text(R.message), false); else MessageTime = 0;
 				return;
@@ -481,6 +481,18 @@ bool ARvPlayer::HurryUntil(TFunctionRef<bool()> Good, int32 Most)
 {
 	for (int32 i = 0; i < Most; i++) { if (Good()) return true; World->Hurry(1); }
 	return Good();
+}
+
+/** Everything at once, for the speed test with -RvTrains. */
+bool ARvPlayer::StageCrash()
+{
+	if (!StageLines() || !StageTrains().IsEmpty()) return false;
+	auto Head = [&](int32 i) { const FRvTrainView* T = World->Train(StageTrain[i]); return T ? FVector2D(T->Head) - Stage : FVector2D::ZeroVector; };
+	if (!HurryUntil([&] { return Head(1).Y > -45; }, 6000)) return false;
+	World->Do(TrainCommand{RunTrain{StageTrain[1], false}});
+	World->Do(TrainCommand{RunTrain{StageTrain[0], true}});
+	if (!HurryUntil([&] { const FRvTrainView* T = World->Train(StageTrain[0]); return T && T->Speed == 0 && Head(0).X > 200 && T->State == TrainState::Driving; }, 6000)) return false;
+	return World->Do(TrainCommand{PassRed{StageTrain[0]}}).ok && HurryUntil([&] { return !World->Now().Wrecks.empty(); }, 4000);
 }
 
 /** Pictures of the railway, with -RvShots -RvTrains. */

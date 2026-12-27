@@ -223,7 +223,7 @@ void ARvPlayer::Tell(const FString& Text, bool bGood)
 	MessageTime = 5;
 }
 
-void ARvPlayer::EndChain() { bChain = bHasWay = bPulling = false; }
+void ARvPlayer::EndChain() { bRow = bChain = bHasWay = bPulling = false; }
 
 void ARvPlayer::ChooseTool(int32 NewTool)
 {
@@ -667,7 +667,11 @@ void ARvPlayer::RunTest(float Delta)
 		Set(0, 0, 21000, -90, -50);
 		PlaceCamera(0);
 		TestWait += Delta;
-		if (TestWait > 4 && (World->IsComplete() || TestWait > 25)) TestTime = 0;
+		if (TestWait > 4 && (World->IsComplete() || TestWait > 25))
+		{
+			TestTime = 0;
+			if (bTrains) UE_LOG(LogTemp, Display, TEXT("Riverfold trains: crash for the speed test %s"), StageCrash() ? TEXT("ok") : TEXT("FAILED"));
+		}
 		LastCycles = FPlatformTime::Cycles64();
 		return;
 	}
@@ -687,7 +691,7 @@ void ARvPlayer::RunTest(float Delta)
 		case 0: Set(0, 0, 21000, -90 + 40 * U, -50); break;
 		case 1: Set(T.x * Soft, T.y * Soft, 21000 * FMath::Pow(300 / 21000.0, Soft), -50 - 20 * U, -50 + 18 * Soft); break;
 		case 2: Set(T.x + 30 * FMath::Cos(U * 6), T.y + 30 * FMath::Sin(U * 6), 28 + 20 * U, -70 + 200 * U, -9); break;
-		case 3: { FVector P, F; World->TrainPlace(P, F); Set(P.X, P.Y, 32, FMath::RadiansToDegrees(FMath::Atan2(F.Y, F.X)) + 140 - 40 * U, -13); break; }
+		case 3: if (bTrains) { const FVector2D C = OnStage(365, 0); Set(C.X, C.Y, 45 + 60 * U, 60 + 200 * U, -18); break; } { FVector P, F; World->TrainPlace(P, F); Set(P.X, P.Y, 32, FMath::RadiansToDegrees(FMath::Atan2(F.Y, F.X)) + 140 - 40 * U, -13); break; }
 		case 4: Set(-15000 + 30000 * U, -15000 + 30000 * U, 900, 45, -20); break;
 		case 5: if (World->Now().Map) Set(T.x + 5200 * U - 2600, T.y + 2600 * U - 3000, 160, 20, -12); else Set(13000 - 5200 * U, -4000 + 2600 * U, 160, 152, -12); break;
 		case 6: Set(-15500, 15500, 500, -40 + 30 * U, -25); break;
