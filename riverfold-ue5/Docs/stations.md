@@ -53,4 +53,21 @@ Orders to load: what is there, full with all kinds, full with any kind, nothing.
 - Not everybody travels: more and better destinations bring more travellers.
 - When a line closes, people on the platform look for another way. Without one they go home. Those aboard leave at the next stop and pay nothing.
 - Mail also has a destination. All other cargo goes to anybody who takes it. The setting can be changed for each kind.
-- Not there yet: walking along streets and over bridges, entrances, own platforms for a line, sharing cargo between waiting vehicles in place of first come first served.
+- The setting "Share cargo": vehicles that wait for the same thing take turns of a second, so all fill up together. Normally the first is filled first.
+- Industries are served straight ahead: their goods come by carts and pipes, also over a river.
+
+## Walking
+
+People walk around what is in their way (`rv/walk.h`). The setting "Walking to stations" chooses:
+
+- 0: straight ahead, as before.
+- 1, the usual one: water keeps them away, as wide as a boat needs it, and canals. A road bridge leads over it.
+- 2, strict: tracks too. A station with a building is only served on the side of the building, on others only through level crossings, bridges, or a second entrance.
+
+**For the picture:** `Walk(place, layout, stops, barrier)` with `Reaches(p, cargo)` and `Metres(p)`, in squares of 20 m. Use it with `StationPlan::layout` for the served area in the preview, or the player sees a circle that is not true. When `Open()`, the circle is right. It takes about 0.15 ms.
+
+**A second entrance:** `StationDraft::door` with the mouse in `a`. In the layout it is `Slab::door` and `door_way`, and `DoorAt()` is where it comes out. For the picture: stairs on the platform, a bridge or tunnel, and a small porch. It costs 25,000 and 900 for each metre. World needs nothing new for it.
+
+**On a roof:** `StationDraft::roof` with kind `Air` puts a landing for helicopters on the own headquarters, 11 m above its floor (`Slab::roof`). World: call `WithRoofs(layout, heads)` in `SiteChanged` when a headquarters is built, moved or gone.
+
+Not made: shared stations of companies that play together.

@@ -147,6 +147,17 @@ constexpr double DEPOT_DETOUR = 4000;     ///< Metres to a depot that a train go
 constexpr int STATUS_TICKS = 100;         ///< Five seconds without a way, before the window of the train says so.
 constexpr int STUCK_TICKS = 1200;         ///< A minute at a red signal, before a train may turn around by itself.
 constexpr int JAM_TICKS = 200;            ///< Trains that wait for each other are looked for each 10 seconds.
+constexpr int64_t DOOR_PRICE = 2500000;   ///< A second entrance: 25,000, about a fifth of a small platform.
+constexpr int64_t DOOR_METRE = 90000;     ///< And 900 for each metre of the bridge or tunnel to it.
+constexpr double DOOR_FAR = 90;           ///< The longest way under or over the tracks: twelve tracks with their platforms.
+constexpr int64_t ROOF_PRICE = 2500000;   ///< A landing on a roof: 25,000. Less than a small field for helicopters, because there is no ground to level.
+constexpr double ROOF_TOP = 11;           ///< Metres from the floor of a headquarters to the landing. Its part in the world is 10 m high.
+constexpr double ROOF_HALF = 9;           ///< Half the side of that landing. The house itself is 26 m wide.
+constexpr int GUEST_FEE = 60;             ///< Per cent of its running costs that a train pays each day on the track of another company. Clearly cheaper than own track, and worth it for the owner of a quiet line.
+constexpr int STOP_GUESS = 15;            ///< Seconds at a platform, for telling when a way will be free.
+constexpr int OFFER_CHANCE = 50;          ///< Per cent of the new models that a maker offers to one company first.
+constexpr int OFFER_STANDS = 60;          ///< Days to answer: two and a half minutes.
+constexpr int SHARE_TICKS = 20;           ///< Vehicles that share what comes in take turns of a second.
 constexpr double TRAIN_LONGEST = 450;     ///< As long as the longest platform.
 
 /* Reliability, in thousandths. */

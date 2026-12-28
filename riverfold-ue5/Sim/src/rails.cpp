@@ -276,7 +276,6 @@ struct RailBuilder {
 		const Edge &e = *this->tracks.Get(edge);
 		if (!this->Mine(e)) return "This track belongs to another company.";
 		if (s < 3 || s > e.Length() - 3) return "Too close to the end of the track, or to a switch.";
-		if (e.InTunnel(s)) return "No signal can stand in a tunnel.";
 		if (this->tracks.Fouled(edge, s)) return "Too close to a switch or crossing: a waiting train would block the other track.";
 		for (double c : e.crossings) if (std::abs(c - s) < 9) return "Too close to a level crossing.";
 		for (auto &[id, b] : this->stations.berths) if (b.kind == StopKind::Rail && b.edge == edge && s > b.from + 2 && s < b.to - 2) return "Not beside a platform. Put it at the end of it.";
@@ -517,7 +516,7 @@ struct RailBuilder {
 			bool covered = false;
 			for (auto &[id, o] : this->now->shuts) {
 				if (o.edge != x.edge || o.to < t.from - 1 || o.from > t.to + 1) continue;
-				if (o.company != this->company) return this->Fail(this->tracks.Get(t.edge)->At(t.from), "Another company has closed this track.");
+				if (o.company != this->company) return this->Fail(this->tracks.Get(t.edge)->At(t.from), o.company ? "Another company has closed this track." : "Something stands on this track.");
 				covered |= o.from <= t.from + 0.5 && o.to >= t.to - 0.5;
 				x.from = std::min(x.from, o.from); x.to = std::max(x.to, o.to);
 				joined.insert(o.row);

@@ -14,8 +14,9 @@ enum class Setting : uint8_t {
 	Climate, FirstYear, LastYear, Industries, Production, Founding,
 	StartLoan, MostLoan, Interest, BuildingCosts, RunningCosts, Unlimited, Creative,
 	Inflation, Recessions, NetworkCosts, Subsidies, SubsidyFactor, SubsidyYears, BuyHealthy,
-	Breakdowns, Councils, Rivals, Disasters, DayLength, LevelCrossings, Flooding, MostTrains, MostRoadVehicles, MostShips, MostAircraft, StopsForAll,
+	Breakdowns, Councils, Rivals, Disasters, DayLength, LevelCrossings, Flooding, MostTrains, MostRoadVehicles, MostShips, MostAircraft, StopsForAll, AirportRule, AirportsPerTown,
 	AirPace, AirAccidents, AirRange,
+	SlowWagons, SharedLoading, Walking,
 	COUNT
 };
 constexpr int SETTINGS = int(Setting::COUNT);
@@ -63,6 +64,8 @@ enum class NewsKind : uint8_t {
 	VehicleNew, Accident, TownNew, Disaster, RightsGiven, StationGone, ///< Some wait for the parts that will tell them.
 	TownGrows, TownBuilding, TownWorks, TownBribe,
 	TrainLost, TrainLoss, TrainOld, TrainWaits, TrainOrders, TrainJam, TrainReplace,
+	GoalDone, GoalFailed, StoryWon, StoryLost,
+	VehicleOffer,
 	COUNT
 };
 struct News {
@@ -148,6 +151,9 @@ struct Paid {
 	std::string why;         ///< Why something was not accepted, for the player.
 };
 
+/** Something that a company has brought, for the goals of a scenario. */
+struct Handed { uint8_t company = 0; Cargo kind = Cargo::Coal; Party from, to; int32_t amount = 0; };
+
 /* ---------------------------------------------------------------- Commands */
 
 struct StartCompany { bool computer = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.computer); } };
@@ -190,6 +196,7 @@ public:
 	std::array<int64_t, CARGOS> made{}, delivered{}, lost{}; ///< Everything that ever was. Checks that nothing appears or disappears.
 	int32_t recession = 0;                   ///< Months that are left.
 	int64_t costs_index = 1000000, pay_index = 1000000; ///< Rise of prices, in millionths.
+	std::vector<Handed> handed;              ///< In this step. The world empties it, so it is never saved.
 
 	Economy(uint64_t seed, const Settings &settings, const Area &area);
 	void Populate(Outside &outside);         ///< Puts industries on a new map. Towns must be there already.
@@ -209,6 +216,10 @@ public:
 	std::string CannotPay(uint8_t company, int64_t cents) const; ///< Empty when it can. Otherwise a sentence for the player.
 	void Post(uint8_t company, Row row, int64_t cents, Reason why = {}); ///< Costs are negative.
 	int64_t MostLoan() const;
+	/** A scenario starts: the calendar, the books, the news and the prices begin again. Companies keep what they have built, and get the money of a new one. */
+	void Begin(int32_t year);
+	/** A disaster: an industry stands still for so many days, loses its stores, and a producer makes less after it, in thousandths of what it was. */
+	void Ruin(uint32_t industry, int days, int32_t level);
 	int64_t PriceOf(uint8_t company, const Outside &outside) const; ///< To buy the whole company.
 	void Settle(uint8_t company, const std::string &town); ///< The first thing it builds is here: gives the company its name.
 
@@ -240,6 +251,7 @@ public:
 	{
 		a(s.settings, s.clock, s.random.state, s.area.x0, s.area.y0, s.area.x1, s.area.y1, s.industries, s.companies, s.subsidies, s.flows, s.news);
 		a(s.made, s.delivered, s.lost, s.recession, s.costs_index, s.pay_index, s.next_industry, s.next_subsidy, s.next_news, s.first_day, s.quiet_months, s.map_sites, s.finished);
+		a.Since(2, s.book_shift);
 	}
 
 private:
@@ -249,6 +261,7 @@ private:
 	int32_t quiet_months = 0;                ///< Without a recession.
 	int32_t map_sites = 0;                   ///< How many places the map had. 0: no map.
 	bool finished = false;
+	int32_t book_shift = 0;                  ///< Days between the money clock and the years in the books, after a scenario has chosen another year.
 
 	Answer Run(uint8_t company, const StartCompany &c, Outside &outside);
 	Answer Run(uint8_t company, const Borrow &c, Outside &outside);
@@ -265,7 +278,7 @@ private:
 	Answer Run(uint8_t company, const CloseCompany &c, Outside &outside);
 
 	bool Chance(uint32_t one_in) { return this->random.Below(one_in) == 0; }
-	Date MoneyDate() const { return DateOf(this->clock.day); }
+	Date MoneyDate() const { return DateOf(this->clock.day + this->book_shift); }
 	void TellServed(const Industry &i, NewsKind kind, const std::string &text);
 	void RebuildSites();
 	int Target() const;

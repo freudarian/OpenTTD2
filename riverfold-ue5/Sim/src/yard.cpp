@@ -111,7 +111,7 @@ Answer Railway::BuyInto(uint8_t company, uint32_t depot, uint32_t train, const s
 	for (size_t i = 0; i < models.size(); i++) {
 		if (models[i] >= TrainModels().size()) return No("This model does not exist.");
 		const TrainModel &m = TrainModels()[models[i]];
-		if (!OnSale(m, year)) return No(std::string("The ") + m.name + " is not for sale now.");
+		if (!this->Sells(company, models[i], year)) return No("The " + this->ModelName(company, models[i]) + " is not for sale now.");
 		if (const Node *n = this->tracks->net->GetNode(d->second.node); n && !n->edges.empty() && this->tracks->net->GetEdge(n->edges[0])->rail < m.needs) return No(std::string("The ") + m.name + " needs wires above the track of this depot.");
 		RailCar c;
 		c.model = models[i]; c.built = scene.economy.clock.day; c.kind = kinds && i < kinds->size() && m.Takes((*kinds)[i]) ? (*kinds)[i] : m.load;
@@ -319,6 +319,29 @@ template <> Answer Railway::Run(uint8_t company, const NameMark &c, Scene &)
 
 /* ---------------------------------------------------------------- Groups and rules */
 
+template <> Answer Railway::Run(uint8_t company, const LetIn &c, Scene &scene)
+{
+	if (c.company == company || !scene.economy.companies.contains(c.company)) return No("Choose another company.");
+	std::vector<uint8_t> &g = this->habits[company].guests;
+	std::erase(g, c.company);
+	if (c.on) g.insert(std::lower_bound(g.begin(), g.end(), c.company), c.company);
+	/* They look for their way again. Who is on the track of the other one may drive out. */
+	for (auto &[id, t] : this->trains) if (t.company == c.company) { t.want.clear(); t.searched = -1000; }
+	return {true, "", 0, c.company};
+}
+template <> Answer Railway::Run(uint8_t company, const KeepPlatform &c, Scene &scene)
+{
+	const LayoutPtr plan = scene.stations.Plan();
+	auto b = plan->berths.find(c.berth);
+	if (b == plan->berths.end() || b->second.kind != StopKind::Rail) return No("This platform no longer exists.");
+	if (plan->owners.at(b->second.station) != company) return No("This platform belongs to another company.");
+	if (!c.train) { this->kept.erase(c.berth); return {true, "", 0, c.berth}; }
+	Answer a;
+	RealTrain *t = this->Mine(company, c.train, a);
+	if (!t) return a;
+	this->kept[c.berth] = t->list;
+	return {true, "", 0, c.berth};
+}
 template <> Answer Railway::Run(uint8_t, const ChooseTurning &c, Scene &) { this->turn_when_stuck = c.on; return {true, "", 0, 0}; }
 
 Answer Railway::ToDepot(uint8_t company, uint32_t unit, bool stay, Scene &scene) { return this->Run(company, SendToDepot{unit, stay}, scene); }
@@ -410,6 +433,13 @@ void Railway::Day(RealTrain &t, Scene &scene)
 	const int64_t cost = t.running.Run(e.Cost(yearly, Setting::RunningCosts), DAY_TICKS);
 	e.Post(t.company, Row::RunTrains, -cost, {Reason::Type::Vehicle, t.id});
 	t.cost += cost;
+	/* On the track of another company: a share for its owner. */
+	if (const Front f = this->Where(t); f.edge) if (const uint8_t owner = this->tracks->net->GetEdge(f.edge)->owner; owner && owner != t.company && e.companies.contains(owner)) {
+		const int64_t fee = cost * GUEST_FEE / 100;
+		e.Post(t.company, Row::Network, -fee, {Reason::Type::Vehicle, t.id});
+		e.Post(owner, Row::Network, fee, {Reason::Type::Vehicle, t.id});
+		t.cost += fee;
+	}
 
 	if (this->Wear(t, t.state == TrainState::Driving && t.speed >= 1, this->random, scene)) { t.state = TrainState::Broken; t.timer = BROKEN_TICKS; t.breakdowns++; }
 }
@@ -436,7 +466,7 @@ void Railway::Replace(RealTrain &t, Scene &scene)
 			this->Tell(t, NewsKind::TrainReplace, 1, text, scene);
 		};
 		const TrainModel &n = TrainModels()[to];
-		if (!OnSale(n, year)) { tell(std::string("The ") + n.name + " is not for sale any more, so the old ones go on."); continue; }
+		if (!this->Sells(t.company, to, year)) { tell("The " + this->ModelName(t.company, to) + " is not for sale any more, so the old ones go on."); continue; }
 		if (const Node *node = this->tracks->net->GetNode(this->rails->depots.at(t.depot).node); node && !node->edges.empty() && this->tracks->net->GetEdge(node->edges[0])->rail < n.needs) { tell(std::string("The ") + n.name + " needs wires above the track, so the old ones go on."); continue; }
 		const int64_t price = e.Cost(n.price, Setting::BuildingCosts), cost = price - WorthOf(c, day);
 		const Company &company = e.companies.at(t.company);

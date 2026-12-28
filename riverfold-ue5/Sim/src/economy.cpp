@@ -41,9 +41,14 @@ const SettingSpec &SpecOf(Setting setting)
 		{"Most ships", "For each company.", 0, 5000, true, {500, 500, 500}},
 		{"Most aircraft", "For each company.", 0, 5000, true, {300, 300, 300}},
 		{"Stops on roads of others", "Whether you can build a stop on a road of another company. The owner cannot remove that piece of road then.", 0, 1, true, {0, 0, 0}},
+		{"Airports near towns", "0: as many as you like. 1: a town only bears so much noise. 2: a fixed number for each town.", 0, 2, true, {1, 1, 1}},
+		{"Airports for each town", "When that is a fixed number.", 1, 20, true, {2, 2, 2}},
 		{"Pace of aircraft", "How many times slower than on paper they fly, of what is above 150 km/h. 1: as on paper.", 1, 4, true, {3, 3, 3}},
 		{"Accidents of aircraft", "Never, rare, or as often as the risk is.", 0, 2, true, {0, 1, 2}},
 		{"Range of aircraft", "Whether an order can be too far away.", 0, 1, true, {1, 1, 1}},
+		{"Old wagons slow engines", "Whether a train is only as fast as its slowest wagon. Otherwise only the engine counts.", 0, 1, true, {1, 1, 1}},
+		{"Share cargo", "Vehicles that wait for the same cargo share what comes in. Otherwise the one that came first is filled first.", 0, 1, true, {0, 0, 0}},
+		{"Walking to stations", "0: straight ahead, also across a river. 1: water without a bridge keeps people away. 2: tracks too, so a station needs an entrance on each side.", 0, 2, true, {1, 1, 1}},
 	};
 	return specs[std::min(int(setting), SETTINGS - 1)];
 }
@@ -674,6 +679,7 @@ Paid Economy::Deliver(const Drop &drop, Packet &packet)
 		Flowed &flow = this->flows[{part.kind, part.from, to}];
 		flow.last = this->clock.day;
 		flow.now += part.amount;
+		this->handed.push_back({drop.company, part.kind, part.from, to, part.amount});
 		paid.amount += part.amount;
 		paid.total += total + extra;
 		paid.extra += extra;
@@ -842,7 +848,7 @@ void Economy::MonthOfSubsidies(Outside &outside)
 void Economy::MonthOfTimes()
 {
 	if (this->settings[Setting::Inflation]) {
-		const int32_t years = this->MoneyDate().year - DateOf(this->first_day).year;
+		const int32_t years = this->MoneyDate().year - DateOf(this->first_day + this->book_shift).year;
 		if (years < tune::RISE_YEARS) {
 			this->costs_index += MulDiv(this->costs_index, tune::COSTS_RISE, 1000000);
 			this->pay_index += MulDiv(this->pay_index, tune::PAYMENT_RISE, 1000000);
@@ -878,7 +884,7 @@ void Economy::Step(Outside &outside)
 	}
 	/* The money clock. The end of a month still belongs to that month. */
 	if (this->clock.tick % tune::DAY_TICKS != 0) return;
-	Date today = this->MoneyDate(), next = DateOf(this->clock.day + 1);
+	Date today = this->MoneyDate(), next = DateOf(this->clock.day + this->book_shift + 1);
 	if (today.month != next.month) {
 		this->MonthOfIndustries(outside);
 		this->MonthOfSubsidies(outside);

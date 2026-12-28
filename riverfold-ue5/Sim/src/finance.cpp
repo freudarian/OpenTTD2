@@ -1,5 +1,6 @@
 // Riverfold: commands of companies, loans, trouble, takeovers and the end of a year.
 #include "rv/economy.h"
+#include "rv/airfield.h"
 #include "rv/tuning.h"
 
 namespace rv {
@@ -182,6 +183,7 @@ HeadPlan Economy::PlanHead(uint8_t company, int32_t x, int32_t y, const Outside 
 	if (place.buildings) for (const BuildingPtr &b : place.buildings->Near(p - Vec2{80, 80}, p + Vec2{80, 80})) if (b->Distance(p) < ROUND + 2) return plan.problem = "A house is in the way.", plan;
 	for (const Paved &c : PavedIn(place.layout, place.rails, place.streets, p - Vec2{60, 60}, p + Vec2{60, 60})) if ((c.p - p).Length() < ROUND + c.radius) return plan.problem = "A station or depot is in the way.", plan;
 	for (uint32_t id : place.net.Near(p.x - 40, p.y - 40, p.x + 40, p.y + 40)) for (Vec2 q : place.net.GetEdge(id)->line) if ((q - p).Length() < ROUND + 1.1 + (place.net.GetEdge(id)->kind == Kind::Road ? RulesOf(*place.net.GetEdge(id)).side : place.net.GetEdge(id)->kind == Kind::Canal ? 14 : 6.4)) return plan.problem = place.net.GetEdge(id)->kind == Kind::Road ? "A road is in the way." : place.net.GetEdge(id)->kind == Kind::Canal ? "A canal is in the way." : "A track is in the way.", plan;
+	if (place.layout && InTheAir(*place.layout, {p.x, p.y, plan.z}, 24)) return plan.problem = "Aircraft come down and go up here, and the headquarters may grow.", plan;
 	for (const SitePtr &s : *this->sites) if (s->Distance(p) < ROUND + 3) return plan.problem = "An industry is in the way.", plan;
 	for (auto &[id, c] : this->companies) if (id != company && c.head.built && (Vec2{c.head.x / 1000.0, c.head.y / 1000.0} - p).Length() < 2 * ROUND + 3) return plan.problem = "The headquarters of " + c.name + " is in the way.", plan;
 	plan.ok = true;
@@ -301,6 +303,41 @@ Answer Economy::Run(uint8_t, const CloseCompany &c, Outside &outside)
 	if (!this->companies.contains(c.company)) return {false, "This company does not exist."};
 	this->EndCompany(c.company, outside, false);
 	return {true, "", 0, 0};
+}
+
+void Economy::Ruin(uint32_t industry, int days, int32_t level)
+{
+	auto found = this->industries.find(industry);
+	if (found == this->industries.end()) return;
+	Industry &i = found->second;
+	const Slots &slots = SlotsOf(i.kind);
+	for (size_t s = 0; s < slots.out.size(); s++) { this->lost[int(slots.out[s])] += i.out[s]; i.out[s] = 0; }
+	i.in.fill(0);
+	i.state = WorkState::Building;
+	i.opens = this->clock.day + days;
+	if (SpecOf(i.kind).type == WorksClass::Producer) { i.level = std::max(std::min(i.level, 250), int32_t(int64_t(i.level) * level / 1000)); i.change = "After the disaster."; i.change_day = this->clock.day; }
+}
+
+void Economy::Begin(int32_t year)
+{
+	this->settings[Setting::FirstYear] = year;
+	this->clock.calendar = DayOf(year, 1, 1);
+	this->clock.part = 0;
+	this->book_shift = this->clock.calendar - this->clock.day;
+	this->first_day = this->clock.day;
+	this->finished = false;
+	this->recession = 0; this->quiet_months = 0;
+	this->costs_index = this->pay_index = 1000000;
+	this->news.clear(); this->subsidies.clear(); this->flows.clear();
+	for (auto &[id, c] : this->companies) {
+		c.cash = c.loan = 0;
+		c.debt_months = 0; c.for_sale = false;
+		c.years.clear(); c.quarters.clear(); c.now = {};
+		c.delivered_ever = 0; c.founded = this->clock.day;
+		this->NewBook(c, year);
+		c.loan = std::min<int64_t>(this->settings[Setting::StartLoan] * 100000ll / tune::LOAN_STEP * tune::LOAN_STEP, this->MostLoan());
+		c.Post(Row::Loan, c.loan);
+	}
 }
 
 /* ---------------------------------------------------------------- Each month and year */

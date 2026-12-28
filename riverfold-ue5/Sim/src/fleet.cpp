@@ -348,12 +348,14 @@ void Dispatch::ListsMerged(uint8_t from, uint8_t to)
 	for (auto &[id, g] : this->groups) if (g.company == from) g.company = to;
 	std::erase_if(this->swaps, [&](const Swap &s) { return s.company == from; });
 	this->habits.erase(from);
+	this->Leaves(from, to);
 }
 void Dispatch::ListsClosed(uint8_t company)
 {
 	std::erase_if(this->groups, [&](auto &g) { return g.second.company == company; });
 	std::erase_if(this->swaps, [&](const Swap &s) { return s.company == company; });
 	this->habits.erase(company);
+	this->Leaves(company, 0);
 }
 
 } // namespace rv

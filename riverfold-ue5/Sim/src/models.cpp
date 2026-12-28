@@ -76,13 +76,14 @@ int32_t AllowedReliability(const TrainModel &m, int32_t year, int32_t age)
 void RealTrain::Refresh()
 {
 	Made m;
-	m.kmh = 9999;
+	m.kmh = m.engine_kmh = 9999;
 	int64_t kilograms = 0;
 	for (const RailCar &c : this->cars) {
 		const TrainModel &x = TrainModels()[c.model];
 		m.length += x.length / 10.0;
 		kilograms += x.tonnes * 1000;
 		if (x.kmh > 0) m.kmh = std::min(m.kmh, x.kmh);
+		if (x.kmh > 0 && x.engine) m.engine_kmh = std::min(m.engine_kmh, x.kmh);
 		m.power += x.power; m.pull += x.pull;
 		m.needs = std::max(m.needs, x.needs);
 	}

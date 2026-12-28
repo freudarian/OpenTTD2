@@ -682,7 +682,7 @@ void Traffic::Gates(Scene &scene, const Trains &trains)
 			}
 		}
 	}
-	for (auto &[m, p] : hit) this->Struck(*m, p, scene);
+	if (!scene.no_crashes) for (auto &[m, p] : hit) this->Struck(*m, p, scene);
 }
 
 void Traffic::Struck(Mover &m, Vec3 p, Scene &scene)
