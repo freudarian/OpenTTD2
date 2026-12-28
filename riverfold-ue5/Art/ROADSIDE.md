@@ -1,6 +1,6 @@
-# Depots, stops and yards beside roads
+# Depots, stops, yards, traffic lights and tram rails
 
-`include/rvart/roadside.h`, for everything that buses, trucks and trams need beside a road. All of it is written new for Riverfold. `rvart_export x.bin -1000` to `-1004` gives it to look at.
+`include/rvart/roadside.h`, for everything that buses, trucks and trams need beside a road. All of it is written new for Riverfold. `rvart_export x.bin -1000` to `-1005` gives it to look at.
 
 ## Depots (`rv::Yard`)
 
@@ -30,3 +30,20 @@ PoseRoadDepotDoor(art, gate, open, out);    // Two pieces, always in the same or
 - `corner`: the edge of the pavement at `Berth::from` when vehicles drive in there (`BaySide().forward`), else at `Berth::to`. Its height is `Slab::z`, x points into the yard, and y to the way out.
 - `PaveBayYard` gives the ground as a mesh: asphalt, lawn, lines and arrows. `road(y)` is the height of the edge of the pavement above the yard, for the first metre.
 - `BuildBayYard` gives the platforms between the bays with roofs, a waiting hall with a clock or a store with a platform for goods, lamps, trees and a hedge. Everything stays off the ways of `rv::BayLine`; a test checks that for 2 to 10 bays.
+
+## Traffic lights (`Traffic::LampOf`)
+
+For each arm where `LampOf` is not `None`, once per arm:
+
+- The frame: the edge of the asphalt at `Lanes::End(way)` minus .8 m, on the side where vehicles drive, at the height of the road. x points back to who is waiting.
+- `PoseRoadLight(light, frame, out)` gives 5 pieces, or 10 when `wide` is set, for roads with more than one lane in this direction. Only the tint of the lenses changes.
+- `ShowOf(green, seconds)` adds amber for 1.3 seconds after a change. The rules only know red and green.
+- `PaintWait` gives the white line, `width` metres of lanes.
+
+## Tram rails and wires (`Edge::tram`)
+
+- `PaveTramRails(line, bed, shape)` for each lane of a road with rails, with `TramBed::Setts` for stones between the rails. The line lies in the middle of the lane, on the road. For a road of the kind `Tramway` use `None`: its tracks lie in grass.
+- Over a crossing, call it with `None` for each `Turn::line` whose two roads both have rails, and which does not turn around. Rails may cross each other there. Take each line once.
+- `HangTramWire` with the same lines gives the wire. Its pieces are stretched along x.
+- `BuildTramPosts` for each road, from crossing to crossing. `tracks` are the offsets of the lanes. Use `free` to keep posts away from gates and stops.
+- `TramDepotLine` gives the bend into a depot, for both functions. The floor of the depot has its own rails from there.

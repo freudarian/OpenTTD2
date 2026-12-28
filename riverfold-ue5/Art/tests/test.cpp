@@ -573,6 +573,25 @@ static void Roadside()
 		for (int n : {0, 5, 12}) { std::vector<Placement> who; PoseWaiting(t, n, who); CHECK(who.size() == STOP_WAITING && std::count_if(who.begin(), who.end(), [](const Placement &p) { return p.piece >= 0; }) == n, "%d wait at a stop", n); for (const Placement &p : who) { const double x = Len(V3{p.frame.o.x, p.frame.o.y, 0}) - 60; CHECK(x > .2 && x < t.pavement + .1, "somebody waits %.2f m from the kerb", x); } }
 		for (const Triangle &q : PaintStop(t).triangles) CHECK(Cross(q.p[1] - q.p[0], q.p[2] - q.p[0]).z > 0, "paint of a stop looks down");
 	}
+	/* Rails and wires in a bend, and lights. */
+	{
+		std::vector<V3> bend;
+		for (int i = 0; i <= 40; i++) bend.push_back({30 * std::cos(i * .035), 30 * std::sin(i * .035), 2 + i * .03});
+		Shape rails; PaveTramRails(bend, TramBed::Setts, rails);
+		for (const Triangle &q : rails.triangles) for (const V3 &p : q.p) { CHECK(Cross(q.p[1] - q.p[0], q.p[2] - q.p[0]).z > 0, "tram rails look down"); const double x = std::abs(Len(V3{p.x, p.y, 0}) - 30); CHECK(x < 1.16, "tram rails reach %.2f m", x); }
+		std::vector<Placement> wire; HangTramWire(bend, wire);
+		double sum = 0; for (const Placement &p : wire) { sum += p.stretch.x; Corners(p, [&](V3 q) { CHECK(std::abs(Len(V3{q.x, q.y, 0}) - 30) < .06, "a tram wire is %.2f m beside its rails", Len(V3{q.x, q.y, 0}) - 30); }); }
+		CHECK(std::abs(sum - 30 * 1.4) < .2, "a tram wire is %.2f m long", sum);
+		TramPostArt t; t.along = [](double s) { Frame f; f.o = {s, 0, 4}; return f; }; t.free = [](double s) { return s < 10 || s > 20; };
+		for (const Placement &p : BuildTramPosts(t)) Corners(p, [&](V3 q) { CHECK(!(std::abs(q.y) < 4.2 && q.z < 4 + TRAM_WIRE - .01) && (q.x < 10.3 || q.x > 19.7), "%s of a tram wire is in the way", PieceAt(p.piece).name.c_str()); });
+		for (int k = 0; k < 16; k++) {
+			RoadLightArt l; l.show = static_cast<RoadLightArt::Show>(k % 4); l.wide = k & 4; l.left_hand = k & 8;
+			std::vector<Placement> all; PoseRoadLight(l, gate, all);
+			CHECK(all.size() == (l.wide ? 10u : 5u) && MarksOf(l, gate).size() == (l.show == RoadLightArt::Show::RedAmber ? 2u : 1u) * (l.wide ? 2 : 1), "traffic lights have %zu pieces", all.size());
+			for (const Placement &p : all) Corners(p, [&](V3 at) { const V3 q = inside(gate, at); CHECK(q.y * (l.left_hand ? -1 : 1) > .15 || q.z > 4.7, "%s hangs in the road", PieceAt(p.piece).name.c_str()); });
+			Shape line; PaintWait(l, gate, 4, line); for (const Triangle &q : line.triangles) CHECK(Cross(q.p[1] - q.p[0], q.p[2] - q.p[0]).z > 0, "a line looks down");
+		}
+	}
 	for (int bays = 2; bays <= 10; bays++) for (int k = 0; k < 4; k++) {
 		BayYardArt a; a.bays = bays; a.truck = k % 2; a.seed = k + bays; a.corner = gate; if (k >= 2) a.corner.y = a.corner.y * -1;
 		const double length = BayYardLong(bays), last = 21 + 5 * (bays - 1);

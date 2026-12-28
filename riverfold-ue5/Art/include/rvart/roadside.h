@@ -57,7 +57,43 @@ constexpr double BayYardLong(int bays) { return 21 + 5 * (bays - 1) + 29; } ///<
 WorksLook BuildBayYard(const BayYardArt &yard);
 Shape PaveBayYard(const BayYardArt &yard); ///< The ground, its lines and a lawn. A mesh for each yard.
 
-/** 0 a depot for buses, 1 for trams, 2 stops, 3 a yard for buses, 4 a yard for trucks. */
+/* ---- Traffic lights. ---- */
+
+struct RoadLightArt {
+	enum class Show : uint8_t { Red, RedAmber, Green, Amber } show = Show::Red;
+	bool wide = false;        ///< More than one lane in this direction: a second lamp hangs over the road.
+	bool left_hand = false;   ///< Traffic on the left.
+	double kerb = .14;        ///< RoadSpec::kerb.
+};
+/** What a lamp shows, `seconds` after rv::Traffic::LampOf changed: amber for a moment, as people expect. */
+RoadLightArt::Show ShowOf(bool green, double seconds);
+/** The lights for one arm of a crossing. The frame: the edge of the asphalt where the first vehicle waits, on the side where it drives, at the height of the road. x points back to who is waiting. Always the same number of pieces for the same `wide`. */
+void PoseRoadLight(const RoadLightArt &light, const Frame &frame, std::vector<Placement> &out);
+std::vector<Mark> MarksOf(const RoadLightArt &light, const Frame &frame); ///< Where it shines, for the night.
+/** White line where vehicles wait: from the edge of the asphalt over `width` metres of lanes. In the same frame. */
+void PaintWait(const RoadLightArt &light, const Frame &frame, double width, Shape &out);
+
+/* ---- Tram rails and wires. ---- */
+
+enum class TramBed : uint8_t { None, Setts }; ///< None: only rails, for crossings, bends into depots and tracks on grass.
+/** Rails in the road along the middle of a track, 1.5 m apart, as part of a mesh. `line` lies on the road, for example rv::Turn::line, or points of rv::Lanes::Point every 2 m or less. */
+void PaveTramRails(std::span<const V3> line, TramBed bed, Shape &out);
+/** The wire above the same line, at TRAM_WIRE. */
+void HangTramWire(std::span<const V3> line, std::vector<Placement> &out);
+struct TramPostArt {
+	std::function<Frame(double s)> along; ///< The middle of the road: x along it, y to the left and z up.
+	double from = 0, to = 100;            ///< Without the crossings at its ends.
+	double half = 4, kerb = .14;          ///< RoadSpec::half and RoadSpec::kerb.
+	std::vector<double> tracks{-2, 2};    ///< Where the tracks lie, in metres to the left.
+	std::function<bool(double s)> free;   ///< Whether posts can stand there: not before a gate or at a stop. Empty: everywhere.
+	V3 colour = Rgb(0x35594C);
+};
+/** Posts on both sides, at most 28 m apart, with a wire between them that carries the others. */
+std::vector<Placement> BuildTramPosts(const TramPostArt &posts);
+/** The way of a tram between a lane and the rails inside its depot, for the two functions above. `on` is the place on the lane 9 m before the gate, or behind it, and `way` points along the lane towards the gate. */
+std::vector<V3> TramDepotLine(V3 on, V3 way, const Frame &gate, double pavement);
+
+/** 0 a depot for buses, 1 for trams, 2 stops, 3 a yard for buses, 4 a yard for trucks, 5 a crossing with lights and tram rails. */
 std::vector<Placement> SampleRoadside(int which, Shape &body);
 
 } // namespace rv::art
