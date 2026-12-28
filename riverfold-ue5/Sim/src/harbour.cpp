@@ -98,6 +98,36 @@ bool DockFits(const Sea &sea, const Berth &b, double body)
 	return true;
 }
 
+LayoutPtr WithRigs(const LayoutPtr &layout, const std::vector<SitePtr> &sites)
+{
+	std::map<uint32_t, SitePtr> rigs;
+	for (const SitePtr &s : sites) if (SpecOf(s->kind).siting == Siting::Offshore) rigs[s->id] = s;
+	std::set<uint32_t> gone;
+	for (auto &[id, s] : layout->slabs) if (s.rig) if (!rigs.erase(s.rig)) gone.insert(s.station);
+	if (gone.empty() && rigs.empty()) return layout;
+	auto now = std::make_shared<Layout>(*layout);
+	std::erase_if(now->berths, [&](const auto &b) { return gone.contains(b.second.station); });
+	std::erase_if(now->slabs, [&](const auto &s) { return gone.contains(s.second.station); });
+	std::erase_if(now->owners, [&](const auto &o) { return gone.contains(o.first); });
+	for (auto &[id, site] : rigs) {
+		const WorksSpec &spec = SpecOf(site->kind);
+		const Vec2 p = site->Middle(), along{Cos(site->turn), Sin(site->turn)}, out = along.Left();
+		Slab s;
+		s.id = now->next++; s.station = now->next_station++; s.width = spec.half_depth * 2.0; s.bays = 2; s.dock = 1; s.rig = id;
+		s.z = site->parts.empty() ? RIG_DECK : site->parts.front().p.z;
+		for (int i = -spec.half_width; i <= spec.half_width; i += 2) s.line.push_back(p + along * double(i));
+		for (double side : {1.0, -1.0}) {
+			Berth b;
+			b.id = now->next++; b.station = s.station; b.kind = StopKind::Dock; b.to = RIG_LANDING; b.side = 1; b.yard = s.id;
+			for (int i = 0; i <= 4; i++) b.line.push_back(p + out * (side * (spec.half_depth + 6.0)) + along * (side * RIG_LANDING * (i / 4.0 - 0.5)));
+			now->berths[b.id] = b;
+		}
+		now->owners[s.station] = 0;
+		now->slabs[s.id] = s;
+	}
+	return now;
+}
+
 /* ---------------------------------------------------------------- What stands in the way */
 
 std::string Blocked(const Place &place, const Surroundings *around, Vec2 back, Vec2 out, double length, double deep, Vec2 &where)

@@ -290,7 +290,7 @@ Works Economy::NextKind(const std::vector<bool> &skip)
 	Works best = Works::COUNT;
 	int64_t most = 0;
 	for (int k = 0; k < WORKS; k++) {
-		if (!LivesIn(Works(k), climate) || skip[k]) continue;
+		if (!LivesIn(Works(k), climate) || skip[k] || !InTime(Works(k), this->Today().year)) continue;
 		const Slots &slots = SlotsOf(Works(k));
 		int64_t score = int64_t(SpecOf(Works(k)).often) * 1000 / (have[k] + 1);
 		/* Chains must be complete: first the ones that somebody waits for, and nothing without supplies. */
@@ -700,6 +700,7 @@ bool Economy::ChangeLevel(Industry &i)
 		case Siting::Farmland: why = up ? "This was the best harvest for years" : "Insects have eaten a large part of the harvest"; break;
 		case Siting::Woods: why = up ? "A new part of the woods is ready" : "A storm has thrown down many trees"; break;
 		case Siting::Shore: why = up ? "Large shoals have come to the coast" : "The fish have moved to other waters"; break;
+		case Siting::Offshore: why = up ? "A new well below the sea gives more" : "The field below the sea is running dry"; break;
 		case Siting::Wells: why = up ? "The wells have reached a new layer" : "The pressure in the wells has fallen"; break;
 		default: why = up ? "A new source was found" : "An accident has destroyed a part of it"; break;
 	} else if (up) why = share >= tune::GOOD_SHARE ? "Most of its cargo is carried away" : "Business is good";

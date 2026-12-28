@@ -14,12 +14,12 @@ enum class Works : uint8_t {
 	PaperWorks, Printer, GoldMine,
 	FruitFarm, CopperMine, Smelter, RubberFarm, GemMine, Spring, WaterTower, LumberWorks, Workshop,
 	ButtonHill, YarnMeadow, PaintSpring, MoonberryGrove, KiteWorks, PlushWorks, JamKitchen, BreezeTower,
-	COUNT
+	OilRig, COUNT
 };
 constexpr int WORKS = int(Works::COUNT);
 
 enum class WorksClass : uint8_t { Producer, Factory, User };
-enum class Siting : uint8_t { Hills, Farmland, Woods, Shore, Wells, NearWater, Flat, AwayFromHouses, InTown, Warm };
+enum class Siting : uint8_t { Hills, Farmland, Woods, Shore, Wells, NearWater, Flat, AwayFromHouses, InTown, Warm, Offshore };
 
 /** Amounts of one round of work. All that goes in is needed. */
 struct Recipe {
@@ -46,6 +46,7 @@ struct WorksSpec {
 };
 const WorksSpec &SpecOf(Works kind);
 bool LivesIn(Works kind, Climate climate);
+bool InTime(Works kind, int32_t year); ///< Whether new ones are built in this year.
 Use UseOf(Works kind); ///< The kind of place on a new map. Use::COUNT inside towns.
 
 /** The kinds of cargo of an industry, each once. The place in these lists is the place of the stock. */

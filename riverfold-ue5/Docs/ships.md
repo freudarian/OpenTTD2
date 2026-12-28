@@ -36,6 +36,17 @@ Rules for ships, docks, shipyards and buoys, after description 14. Code: `water.
 - Buoys belong to nobody. Everybody may use, rename and remove them.
 - Ships do not take fuel, and waves, wind and tides do not change their speed.
 
+## Oil rigs
+
+`Works::OilRig`, an industry in deep water (`Siting::Offshore`). It makes oil, stands on legs, and changes no land. New ones come from 1950 to 2035 (`InTime`).
+
+- **World:** when an industry opens or closes (`SiteChanged`), call `WithRigs(stations->Plan(), *economy->Sites())` and put the result in place like any other layout. When it is the same pointer, nothing changed. Then change the chart around it: `Chart` closes the water below a rig, and needs `Place::layout` for that.
+- Its deck is a `Slab` with `rig` set to the industry, and it has two berths of 160 m, one on each side. The station belongs to nobody (company 0). Orders of every company may name it.
+- **Shares:** a company gets its own part when it first comes: a `Station` with `part_of`. It has its own rating and its own waiting oil, so industries divide the oil between companies as they do between two stations. `Stations::PartFor(station, company)` finds it. It disappears when the company has no line there and nothing is left. Windows and lists should show the part, with the name of the rig.
+- 90 people live there (`RIG_CREW`). They travel, and get visitors, when the other end is in a town.
+- After two minutes at the landing a ship leaves, full or not, when a ship of another company waits.
+- **Picture:** the parts of the site stand at the height of the deck, 14 m above the water. The legs, and the piles of both landings (`Berth::line`), are for the models. The landing for helicopters comes with the aircraft.
+
 ## Not made yet
 
-Canals, locks and aqueducts for ships (the water comes from the maps thread), oil rigs.
+Canals, locks and aqueducts for ships (the water comes from the maps thread).

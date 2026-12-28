@@ -36,6 +36,9 @@ Mooring MooringAt(const Berth &dock, double middle, double beam, double body = 4
 double DockLength(const Berth &dock);
 bool DockFits(const Sea &sea, const Berth &dock, double body = 40); ///< Deep and high enough for this size of ship.
 
+/** Gives each oil rig its deck and a landing for ships, and takes away those of rigs that are gone. The same pointer when nothing changes. Call it whenever an industry opens or closes. */
+LayoutPtr WithRigs(const LayoutPtr &layout, const std::vector<SitePtr> &sites);
+
 struct Shipyard {
 	uint32_t id = 0;
 	uint8_t company = 0;

@@ -74,6 +74,7 @@ std::vector<Corridor> PadsOf(const Slab &slab)
 	/* The ground is the same as under the tracks beside it. */
 	const double drop = PLATFORM_TOP + RAIL_TOP + RulesOf(Kind::Track).drop;
 	std::vector<Corridor> out;
+	if (slab.rig) return out; // It stands on legs.
 	if (slab.bays) {
 		/* Strips beside each other, so that the ends are straight. */
 		constexpr int STRIPS = 5;
@@ -759,6 +760,7 @@ StationPlan PlanRemoval(const LayoutPtr &layout, uint8_t company, Vec2 p, int64_
 	const Berth *stop = slab || on_stop == layout->berths.end() ? nullptr : &on_stop->second;
 	if (!slab && !stop) { plan.problem = "There is no platform or stop here."; return plan; }
 	plan.station = slab ? slab->station : stop->station;
+	if (slab && slab->rig) { plan.problem = "This belongs to the oil rig."; return plan; }
 	if (layout->owners.at(plan.station) != company) { plan.problem = "This belongs to another company."; return plan; }
 	auto now = std::make_shared<Layout>(*layout);
 	if (slab) {
