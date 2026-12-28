@@ -39,6 +39,7 @@ Answer World::Begin(const BeginStory &c, const Parallel &)
 		this->economy->Do(1, StartCompany{}, *this);
 	}
 	for (const BeginStory::Rule &rule : c.rules) this->economy->settings[rule.setting] = rule.value;
+	this->FollowSettings();
 	this->economy->Begin(c.year);
 	this->story.Begin();
 	this->story.Day(*this->economy, this->spots, *this);

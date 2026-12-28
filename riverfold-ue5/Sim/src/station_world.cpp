@@ -105,11 +105,21 @@ void World::Platforms(LayoutPtr now, StationStyle style)
 	for (const auto &[id, t] : this->towns->list) if (!t.statues.empty()) this->RefreshRights(t);
 }
 
+/** Airports are planned with the stations alone, so the rule for them stands there as well. */
+void World::FollowSettings()
+{
+	const uint8_t rule = uint8_t(this->economy->settings[Setting::AirportRule]), most = uint8_t(this->economy->settings[Setting::AirportsPerTown]);
+	if (this->stations->Plan()->airport_rule == rule && this->stations->Plan()->airports_most == most) return;
+	auto now = std::make_shared<Layout>(*this->stations->Plan());
+	now->airport_rule = rule; now->airports_most = most;
+	this->Platforms(now);
+}
+
 /** Whether each platform and stop still has its track or road. */
 bool World::Holds(const Layout &layout, const Network &net) const
 {
 	for (auto &[id, b] : layout.berths) {
-		if (b.kind == StopKind::Dock) continue;
+		if (b.kind == StopKind::Dock || b.kind == StopKind::Air) continue;
 		const Edge *e = net.GetEdge(b.edge);
 		if (!e || b.to > e->Length() + 0.1 || (e->path.At(b.from) - b.line.front()).Length() > 0.5) return false;
 	}

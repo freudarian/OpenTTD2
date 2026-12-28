@@ -43,4 +43,4 @@ Only with `Setting::Disasters`, which is off as standard. At least a year of res
 | Cave-in | always | The land beside a mine sinks. It stands still for two months, and makes 30% less | Comes: trembling. Stays: dust |
 | Submarine | from 1910 | Looks around, and dives | Comes, Stays, Leaves |
 
-They look for places where nothing of a player stands, and never kill anybody. An airship that falls on an airport comes with the airports.
+They look for places where nothing of a player stands, and never kill anybody. When there is an airport with a runway, half of the airships come down there.

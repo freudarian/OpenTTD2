@@ -2,6 +2,7 @@
 #include "rv/surface.h"
 #include "rv/tuning.h"
 #include "rv/world.h"
+#include "rv/airfield.h"
 #include <bit>
 #include <set>
 
@@ -188,6 +189,18 @@ Result World::Run(uint8_t player, const Sculpt &c, const Parallel &parallel)
 			std::vector<int> back;
 			this->land.Restore(log, back);
 			r.message = "There is a tunnel just below.";
+			return r;
+		}
+	}
+	/* No hill where aircraft come down. */
+	if (!log.empty() && this->stations && c.brush != Brush::Lower && std::any_of(this->stations->Plan()->slabs.begin(), this->stations->Plan()->slabs.end(), [](auto &s) { return s.second.field.size != 0; })) {
+		const double step = std::max(4.0, reach / 12);
+		for (double dy = -reach; dy <= reach; dy += step) for (double dx = -reach; dx <= reach; dx += step) {
+			const Vec2 q{x + dx, y + dy};
+			if (dx * dx + dy * dy > reach * reach || this->land.Height(q.x, q.y) <= FreeAbove(*this->stations->Plan(), q)) continue;
+			std::vector<int> back;
+			this->land.Restore(log, back);
+			r.message = "Aircraft come down and go up here, so the land may not be higher.";
 			return r;
 		}
 	}
@@ -676,6 +689,12 @@ Result World::TakeBack(uint8_t player)
 		for (auto &[id, b] : this->stations->Plan()->berths) if (!platforms->berths.contains(id) && this->stations->Busy(id)) { r.message = "A vehicle stands at this station. Try again when it has left."; return r; }
 		if (r.message = this->traffic->Danger(*platforms); !r.message.empty()) return r;
 		if (r.message = this->ships->Danger(*platforms); !r.message.empty()) return r;
+		for (auto &[id, s] : platforms->slabs) if (s.field.size && !this->stations->Plan()->slabs.contains(id)) {
+			auto around = this->LookAround(nullptr, platforms->owners.at(s.station));
+			around->year = FieldOf(s.field.size).from;
+			const FieldGround ground = GroundFor(this->Here(), around.get(), {(s.line.front() + s.line.back()) * 0.5, (s.line.back() - s.line.front()).Unit(), s.field, s.field.mirror});
+			if (!ground.problem.empty()) { r.message = "Something else was built here, so it cannot be undone any more."; return r; }
+		}
 		for (auto &[id, b] : platforms->berths) if (!this->stations->Plan()->berths.contains(id) && !this->economy->companies.contains(platforms->owners.at(b.station))) { r.message = "This company no longer exists."; return r; }
 	}
 	if (back && platforms && !this->Holds(*platforms, back == p.net_before && !p.net_before ? *this->net : *back)) { r.message = "There is a platform or a stop here. Remove that first."; return r; }
@@ -812,6 +831,7 @@ Result World::Run(uint8_t, const EconomyCommand &c, const Parallel &)
 	Result r;
 	if (!this->economy) { r.message = "There is no money here."; return r; }
 	Answer a = this->economy->Do(this->payer, c, *this);
+	if (a.ok && std::holds_alternative<ChangeSetting>(c)) this->FollowSettings();
 	r.ok = a.ok; r.message = a.message; r.cost = a.cost; r.id = a.id;
 	return r;
 }
@@ -917,6 +937,7 @@ const char *Surroundings::InTheWay(Vec3 at, double room) const
 	}
 	if (this->rails) for (auto &[id, d] : this->rails->depots) if (at.z < d.p.z + 9 && InDepot(d, p, room)) return "A depot";
 	if (this->streets) for (auto &[id, y] : this->streets->yards) if (at.z < y.p.z + 9 && InYard(y, p, room)) return "A depot";
+	if (this->layout && at.z + 5 > FreeAbove(*this->layout, p)) return "The free air of an airport";
 	if (this->harbours && !this->harbours->yards.empty()) for (auto &[id, y] : this->harbours->yards) if (at.z < y.z + 25 && (p - y.p).Length() < 200 + room) { Harbours one; one.yards[id] = y; if (OnHarbour(one, p, room)) return "A shipyard"; }
 	return nullptr;
 }
@@ -1118,6 +1139,7 @@ World::World(const NewGame &game, const Parallel &parallel) : land(game.map), ma
 	this->charted_layout = this->stations->Plan();
 	if (!this->spots.empty()) this->town = this->spots[0].centre;
 	this->economy->Do(1, StartCompany{}, *this);
+	this->FollowSettings();
 	this->disasters.random.state = uint64_t(this->map->Choices().seed) * 2654435761u + 9;
 	this->workers = nullptr;
 	this->changed.clear();

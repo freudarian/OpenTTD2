@@ -1,5 +1,7 @@
 // Riverfold: disasters in the world. The looks, stories and numbers are our own.
 #include "rv/world.h"
+#include "rv/airfield.h"
+#include "rv/bays.h"
 #include "rv/tuning.h"
 #include <algorithm>
 
@@ -77,6 +79,16 @@ bool World::Strike(DisasterKind kind)
 	switch (kind) {
 		case DisasterKind::Airship: {
 			if (this->spots.empty()) return false;
+			std::vector<const Slab *> fields;
+			for (auto &[id, s] : this->stations->Plan()->slabs) if (s.field.runways) fields.push_back(&s);
+			if (!fields.empty() && random.Below(2)) {
+				/* It tries to reach an airport, and nearly does it well. */
+				const Slab &s = *fields[random.Below(uint32_t(fields.size()))];
+				const Vec2 p = PlanOf(s)->At(s.field.length * 0.5, 0);
+				flies({p.x, p.y, s.z + 220}, 45, 80);
+				this->disasters.now[d.id] = d; this->disasters.next++;
+				return true;
+			}
 			for (int n = 0; n < 60; n++) {
 				const TownSpot &t = this->spots[random.Below(uint32_t(this->spots.size()))];
 				const double turn = random.Below(6283) / 1000.0;
@@ -157,8 +169,14 @@ bool World::NextPhase(Disaster &d)
 	switch (d.kind) {
 		case DisasterKind::Airship: {
 			const double z = this->land.Height(at.x, at.y);
-			if (d.phase == Phase::Comes) return go(Phase::Falls, {at.x + 40, at.y + 25, this->land.Height(at.x + 40, at.y + 25)}, 7 * SECOND);
+			if (d.phase == Phase::Comes) { const Vec2 down = d.target ? at + Vec2{40, 25} : at; return go(Phase::Falls, {down.x, down.y, this->land.Height(down.x, down.y)}, 7 * SECOND); }
 			if (d.phase == Phase::Stays) return false;
+			if (!d.target) {
+				std::string name = "an airport";
+				for (auto &[id, s] : this->stations->Plan()->slabs) if (s.field.size && OnBays(s, at, 0)) name = this->stations->all.at(s.station).name;
+				this->Tell(d, name, "An airship came down on the runway of " + name + ", a little harder than the captain had promised. Everybody walked away, and the fire brigade got to use its new hose.");
+				return go(Phase::Stays, {at.x, at.y, z}, 60 * SECOND);
+			}
 			std::string town = "the town";
 			for (const TownSpot &t : this->spots) if (t.id == d.target) town = t.name;
 			this->woods_copy = nullptr;

@@ -41,6 +41,8 @@ const SettingSpec &SpecOf(Setting setting)
 		{"Most ships", "For each company.", 0, 5000, true, {500, 500, 500}},
 		{"Most aircraft", "For each company.", 0, 5000, true, {300, 300, 300}},
 		{"Stops on roads of others", "Whether you can build a stop on a road of another company. The owner cannot remove that piece of road then.", 0, 1, true, {0, 0, 0}},
+		{"Airports near towns", "0: as many as you like. 1: a town only bears so much noise. 2: a fixed number for each town.", 0, 2, true, {1, 1, 1}},
+		{"Airports for each town", "When that is a fixed number.", 1, 20, true, {2, 2, 2}},
 	};
 	return specs[std::min(int(setting), SETTINGS - 1)];
 }

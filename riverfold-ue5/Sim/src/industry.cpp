@@ -1,4 +1,5 @@
 // Riverfold: kinds of industries, chains, and where they can stand.
+#include "rv/airfield.h"
 #include "rv/station.h"
 #include "rv/tuning.h"
 
@@ -389,6 +390,12 @@ SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const A
 	}
 
 	for (const Paved &c : PavedIn(place.layout, place.rails, place.streets, p - Vec2{round + 10, round + 10}, p + Vec2{round + 10, round + 10})) if (site.Distance(c.p) < c.radius + 1) return fail(c.p, "A station or depot is in the way.");
+
+	if (place.layout) {
+		double high = 0;
+		for (const PartSpec &part : spec.parts) if (part.count) high = std::max(high, double(part.height));
+		if (InTheAir(*place.layout, {p.x, p.y, place.Height(p)}, high)) return fail(p, "Aircraft come down and go up here, and this is too high for that.");
+	}
 
 	/* Buildings, yards and chimneys: large ones first, each in a free place that is flat enough. */
 	int32_t number = 0;
