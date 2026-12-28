@@ -29,7 +29,7 @@ struct TrainModel {
 	uint32_t looks;          ///< One bit for each CargoLook that it can be changed for.
 	Rail needs;              ///< The track that it needs. Electric: with wires.
 	int32_t partner;         ///< Sold together with this model, and never taken apart. -1: alone.
-	bool Takes(Cargo kind) const { return kind != NOTHING && (kind == this->load || (this->looks >> int(SpecOf(kind).look) & 1)); }
+	bool Takes(Cargo kind) const { return kind < NOTHING && (kind == this->load || (this->looks >> int(SpecOf(kind).look) & 1)); }
 };
 const std::vector<TrainModel> &TrainModels();
 bool OnSale(const TrainModel &model, int32_t year);

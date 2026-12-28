@@ -125,7 +125,7 @@ endforeach()
 # Airports and aircraft: see Docs/aircraft.md.
 add_executable(air_test tests/air_test.cpp)
 target_link_libraries(air_test PRIVATE rv Threads::Threads)
-foreach(part lanes places)
+foreach(part lanes places fly crowd earn rules rig same)
     add_test(NAME air_${part} COMMAND air_test ${part})
 endforeach()
 # Ships in the whole world.
@@ -143,7 +143,7 @@ endforeach()
 
 add_executable(sky_test tests/sky_test.cpp)
 target_link_libraries(sky_test PRIVATE rv Threads::Threads)
-foreach(part field wild1 wild2 same)
+foreach(part fly field wild1 wild2 same)
     add_test(NAME sky_${part} COMMAND sky_test ${part})
 endforeach()
 

@@ -25,7 +25,7 @@ struct ShipModel {
 	Cargo load;
 	int32_t room, speed;     ///< Units, and units loaded in a second.
 	uint32_t looks;          ///< One bit for each CargoLook that it can be changed for.
-	bool Takes(Cargo kind) const { return kind != NOTHING && (kind == this->load || (this->looks >> int(SpecOf(kind).look) & 1)); }
+	bool Takes(Cargo kind) const { return kind < NOTHING && (kind == this->load || (this->looks >> int(SpecOf(kind).look) & 1)); }
 };
 const std::vector<ShipModel> &ShipModels();
 bool OnSale(const ShipModel &model, int32_t year);

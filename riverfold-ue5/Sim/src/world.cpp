@@ -691,6 +691,7 @@ Result World::TakeBack(uint8_t player)
 		for (auto &[id, b] : this->stations->Plan()->berths) if (!platforms->berths.contains(id) && this->stations->Busy(id)) { r.message = "A vehicle stands at this station. Try again when it has left."; return r; }
 		if (r.message = this->traffic->Danger(*platforms); !r.message.empty()) return r;
 		if (r.message = this->ships->Danger(*platforms); !r.message.empty()) return r;
+		if (r.message = this->planes->Danger(*platforms); !r.message.empty()) return r;
 		for (auto &[id, s] : platforms->slabs) if (s.field.size && !this->stations->Plan()->slabs.contains(id)) {
 			auto around = this->LookAround(nullptr, platforms->owners.at(s.station));
 			around->year = FieldOf(s.field.size).from;
@@ -1051,7 +1052,7 @@ uint64_t World::Digest() const
 	h = net.hash;
 	for (const House &p : *this->houses) { real(p.p.x); real(p.p.y); real(p.p.z); real(p.turn); add(p.kind); }
 	for (const Train &t : this->trains) { real(t.head); real(t.speed); add(t.pushing); add(uint64_t(t.wait)); add(t.random.state); for (Train::Part p : t.path) add(p.edge * 2 + p.forward); }
-	if (this->map) { add(this->map_digest); add(this->woods->Digest()); add(this->scars.Digest()); add(this->economy->Digest()); add(this->towns->Digest()); add(this->stations->Digest()); add(this->railway->Digest()); add(this->traffic->Digest()); add(this->ships->Digest()); { Hasher more; more(this->story, this->disasters, this->rivals); add(more.hash); } if (!this->lands->owner.empty() || this->next_sign > 1) { Hasher more; more(*this->lands, this->signs, this->next_sign); add(more.hash); } if (!this->locks.chambers.empty() || !this->flood.fronts.empty()) { Hasher more; more(this->locks, this->flood); add(more.hash); } }
+	if (this->map) { add(this->map_digest); add(this->woods->Digest()); add(this->scars.Digest()); add(this->economy->Digest()); add(this->towns->Digest()); add(this->stations->Digest()); add(this->railway->Digest()); add(this->traffic->Digest()); add(this->ships->Digest()); add(this->planes->Digest()); { Hasher more; more(this->story, this->disasters, this->rivals); add(more.hash); } if (!this->lands->owner.empty() || this->next_sign > 1) { Hasher more; more(*this->lands, this->signs, this->next_sign); add(more.hash); } if (!this->locks.chambers.empty() || !this->flood.fronts.empty()) { Hasher more; more(this->locks, this->flood); add(more.hash); } }
 	return h;
 }
 
@@ -1072,6 +1073,7 @@ uint64_t World::Piece(uint32_t number) const
 	if (n % 8 == 6) h.Add(this->railway->Digest());
 	if (n % 8 == 7) h.Add(this->traffic->Digest());
 	if (n % 8 == 1) h.Add(this->ships->Digest());
+	if (n % 8 == 3) h.Add(this->planes->Digest());
 	if (n == 1) { h.Add(this->woods->Digest()); h.Add(this->scars.Digest()); }
 	if (n == 3) h(*this->lands, this->signs, this->next_sign);
 	if (n == 5) h(this->locks, this->flood);
@@ -1137,6 +1139,7 @@ World::World(const NewGame &game, const Parallel &parallel) : land(game.map), ma
 	this->MakeTowns(game, parallel);
 	this->SetNet(this->net);
 	this->ships = std::make_unique<Ships>(uint64_t(this->map->Choices().seed) * 2654435761u + 8);
+	this->planes = std::make_unique<Planes>(uint64_t(this->map->Choices().seed) * 2654435761u + 9);
 	this->ships->SetWater(Chart::Make(this->Here(), this->land.Reach(), parallel));
 	this->charted = this->net;
 	this->charted_layout = this->stations->Plan();

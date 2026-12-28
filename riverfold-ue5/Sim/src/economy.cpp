@@ -46,6 +46,9 @@ const SettingSpec &SpecOf(Setting setting)
 		{"Months until a rival starts", "Before the first one, and between two of them.", 1, 240, true, {18, 12, 6}},
 		{"How good rivals are", "Slow and careless, normal, or quick and sharp. For those that start from now on.", 0, 2, true, {0, 1, 2}},
 		{"Characters of rivals", "0: all kinds. Or only buses in towns, buses between towns, trucks, or trains.", 0, 4, true, {0, 0, 0}},
+		{"Pace of aircraft", "How many times slower than on paper they fly, of what is above 150 km/h. 1: as on paper.", 1, 4, true, {3, 3, 3}},
+		{"Accidents of aircraft", "Never, rare, or as often as the risk is.", 0, 2, true, {0, 1, 2}},
+		{"Range of aircraft", "Whether an order can be too far away.", 0, 1, true, {1, 1, 1}},
 	};
 	return specs[std::min(int(setting), SETTINGS - 1)];
 }
