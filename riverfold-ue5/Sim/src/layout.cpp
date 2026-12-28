@@ -318,11 +318,11 @@ struct Builder {
 		for (uint32_t id : this->place.net.Near(x0 - 12, y0 - 12, x1 + 12, y1 + 12)) {
 			if (std::find(mine.begin(), mine.end(), id) != mine.end()) continue;
 			const Edge &e = *this->place.net.GetEdge(id);
-			double room = e.kind == Kind::Road ? RulesOf(e).side + 0.8 : 2.3;
+			double room = e.kind == Kind::Road ? RulesOf(e).side + 0.8 : e.kind == Kind::Canal ? RulesOf(e).side + 1 : 2.3;
 			for (size_t i = 0; i < e.line.size(); i++) {
 				if (e.bridge[i] && e.z[i] > z + 9) continue; // High above the roofs.
 				if (start && (e.line[i] - *start).Dot(way) <= 0.5 && (e.line[i] - *start).Length() < 200) continue;
-				if (touches(e.line[i], room)) return this->Fail(e.line[i], e.kind == Kind::Road ? "A road is in the way." : "Another track is in the way.");
+				if (touches(e.line[i], room)) return this->Fail(e.line[i], e.kind == Kind::Road ? "A road is in the way." : e.kind == Kind::Canal ? "A canal is in the way." : "Another track is in the way.");
 			}
 		}
 		return true;
@@ -584,7 +584,7 @@ struct Builder {
 			for (const Ground &g : this->ground) { low = std::min(low, g.height); high = std::max(high, g.height); }
 			/* As for tracks: some metres above the water, so that a flood does not reach it. Rivers in hills have heights of their own. */
 			double water = 0;
-			if (this->place.map) for (const Ground &g : this->ground) water = std::max(water, this->place.map->Water(g.p.x, g.p.y, g.height));
+			if (this->place.map) for (const Ground &g : this->ground) water = std::max(water, this->place.land ? this->place.land->Water(g.p.x, g.p.y, g.height) : this->place.map->Water(g.p.x, g.p.y, g.height));
 			z = std::max((low + high) / 2 + rules.drop, water + rules.water);
 		}
 		Vec2 start = path.At(0), way = path.Direction(0);

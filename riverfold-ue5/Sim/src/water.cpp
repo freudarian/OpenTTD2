@@ -80,8 +80,7 @@ void Chart::Bridges(const Place &place, int x0, int y0, int x1, int y1)
 				const size_t n = size_t(y) * size_t(this->side) + size_t(x);
 				if (!this->depth[n]) continue;
 				double ground;
-				const double water = WaterAt(place, this->PointOf(int(n)), ground), free = e.z[i] - DECK_THICK - water;
-
+				const double water = WaterAt(place, this->PointOf(int(n)), ground), free = e.z[i] - (e.kind == Kind::Canal ? TROUGH : DECK_THICK) - water;
 				this->head[n] = std::min(this->head[n], uint8_t(std::clamp(free * 2, 0.0, 254.0)));
 			}
 		}

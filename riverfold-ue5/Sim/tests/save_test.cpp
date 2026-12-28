@@ -161,9 +161,28 @@ static void TestLarge()
 	Check(b && b->Digest() == w.Digest(), "a very big game is the same after loading " + why);
 }
 
+/** A game that version 1 saved: with a train between two towns and a bus stop, before there were road vehicles. */
+static void TestOlder()
+{
+	std::ifstream file(DATA "/version1.save", std::ios::binary);
+	const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)), {});
+	Check(!bytes.empty(), "the file is there", double(bytes.size()));
+	std::string why;
+	auto w = Unpack(bytes, Threads, why);
+	Check(w != nullptr, "a game of version 1 opens " + why);
+	if (!w) return;
+	Check(w->Rail()->trains.size() == 1 && w->Stops()->all.size() == 3 && w->Roads() && w->Roads()->vehicles.empty(), "with its train and stations, and empty roads");
+	Check(Healthy(*w, why), "its roads and tracks are sound " + why);
+	const double before = w->Rail()->trains.begin()->second.travelled;
+	for (int i = 0; i < 3000; i++) w->Step();
+	Check(std::abs(w->Rail()->trains.begin()->second.travelled - before) > 100 && !w->Roads()->cars.empty(), "the train goes on, and cars appear", double(w->Roads()->cars.size()));
+	auto again = Unpack(Pack(*w->Freeze(), {}, 1, Threads), Threads, why, {}, w->Map());
+	Check(again && again->Digest() == w->Digest(), "and it can be saved as a new one " + why);
+}
+
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"exact", TestExact}, {"damage", TestDamage}, {"files", TestFiles}, {"large", TestLarge}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"exact", TestExact}, {"damage", TestDamage}, {"files", TestFiles}, {"large", TestLarge}, {"older", TestOlder}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

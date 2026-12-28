@@ -154,7 +154,7 @@ struct Place {
 	const Chart *chart = nullptr;   ///< Where ships can go, or null.
 
 	double Height(Vec2 p) const { return this->land ? this->land->Height(p.x, p.y) : this->map->Height(p.x, p.y); }
-	bool Wet(Vec2 p) const { double h = this->Height(p); return this->map ? this->map->Water(p.x, p.y, h) != MapPlan::NO_WATER : h < 0; }
+	bool Wet(Vec2 p) const { double h = this->Height(p); if (this->land) return this->land->Water(p.x, p.y, h) != Terrain::NO_WATER; return this->map ? this->map->Water(p.x, p.y, h) != MapPlan::NO_WATER : h < 0; }
 	double Woods(Vec2 p) const;
 	double Farmland(Vec2 p) const;
 };

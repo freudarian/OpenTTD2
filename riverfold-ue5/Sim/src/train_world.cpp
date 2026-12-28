@@ -17,6 +17,10 @@ void World::SetNet(NetworkPtr now, RailsPtr rails, const std::map<uint32_t, std:
 /** Why the track cannot go or change now, for the player. Empty when it can. @param gone It goes, so whatever stands on it matters too. */
 std::string World::InUse(const Edge &e, bool gone) const
 {
+	if (e.kind == Kind::Canal) {
+		if (gone) for (const Lock &l : e.locks) if (this->locks.Busy(l.id)) return "A ship is in a lock of this canal. Try again when it has passed.";
+		return "";
+	}
 	if (e.kind != Kind::Track) {
 		if (!gone || !this->traffic) return "";
 		if (HoldsStreets(*this->traffic->Plan(), e.id)) return "There is a depot or a waypoint here. Remove that first.";

@@ -447,7 +447,7 @@ struct RailBuilder {
 			for (uint32_t id : net.Near(p.x - 12, p.y - 12, p.x + 12, p.y + 12)) {
 				if (id == e.id && at < 12) continue;
 				const Edge &o = *net.GetEdge(id);
-				for (Vec2 l : o.line) if ((l - p).Length() < SHED_HALF + RulesOf(o).side && !(id == e.id && (l - d.p.XY()).Length() < 12)) return this->Fail(q, o.kind == Kind::Road ? "There is a road where the depot would stand." : "There is a track where the depot would stand.");
+				for (Vec2 l : o.line) if ((l - p).Length() < SHED_HALF + RulesOf(o).side && !(id == e.id && (l - d.p.XY()).Length() < 12)) return this->Fail(q, o.kind == Kind::Road ? "There is a road where the depot would stand." : o.kind == Kind::Canal ? "There is a canal where the depot would stand." : "There is a track where the depot would stand.");
 			}
 			for (const House &house : this->place.houses) if (std::abs(house.p.x - p.x) < 40 && (house.p.XY() - p).Length() < SHED_HALF + 7 * house.size) return this->Fail(q, "There is a house where the depot would stand.");
 			if (OnPlatform(this->stations, p, SHED_HALF)) return this->Fail(q, "There is a platform where the depot would stand.");

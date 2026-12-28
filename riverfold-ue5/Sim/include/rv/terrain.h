@@ -20,6 +20,10 @@ constexpr int TILE_COUNT = 2 * REGION_HALF / TILE; ///< Tiles along one side.
 struct LandTile {
 	std::array<float, TILE * TILE> height;
 	std::array<uint8_t, TILE * TILE> keep; ///< 255 below a road or track, where brushes do nothing.
+	/** The level of water that did not come from the map: canals and floods. BY_MAP: as the map says. DRY: none, though the map would have some. Null: BY_MAP everywhere. */
+	using Levels = std::array<float, TILE * TILE>;
+	std::shared_ptr<const Levels> water;
+	static constexpr float BY_MAP = 1e9f, DRY = -1e9f;
 };
 
 struct LandRect { int x0, y0, x1, y1; }; ///< Metres. The end is included.
@@ -47,6 +51,12 @@ struct Corridor {
 	bool old = false;       ///< It is already there: land that is closest to it stays as it is.
 };
 
+/** The bed of a canal, along its line. */
+struct Channel {
+	struct Point { Vec2 p; double level, bed, half; bool dig, banks; double fill; }; ///< Heights of the water and the bed, and half the width of the water. Fill: of the ground beside it. Banks: false in water that is there already.
+	std::vector<Point> points; ///< At most 2 m apart.
+};
+
 /** Flat ground below a building. */
 struct Pad { Vec2 p; double turn, half_width, half_depth, z; }; ///< The width lies across the direction of turn.
 
@@ -68,6 +78,8 @@ public:
 	double RiverY(double x) const;                  ///< Middle of the river. Only in the test region.
 	/** Height of the river, lake or sea above this ground, or NO_WATER. */
 	double Water(double x, double y, double ground) const;
+	/** The same, with the ground as it is here. */
+	double Water(double x, double y) const { return this->Water(x, y, this->Height(x, y)); }
 	Vec2 Reach() const { return this->half; }       ///< The land that players can use runs from -Reach() to Reach().
 	const MapPlan *Map() const { return this->map.get(); } ///< Null in the test region.
 	double RiverDistance(double x, double y) const;
@@ -81,6 +93,10 @@ public:
 
 	/** Fits the land to roads and tracks. Ground below other roads and tracks stays as it is. */
 	void Shape(const std::vector<Corridor> &corridors, const Parallel &parallel, std::vector<LandChange> &log);
+	/** Digs these canals and fills them with water. The ground beside them was made by Shape. */
+	void Dig(const std::vector<Channel> &canals, const Parallel &parallel, std::vector<LandChange> &log);
+	/** Takes the water of a canal away again, and fills the ditch. */
+	void Drain(const std::vector<Channel> &canals, std::vector<LandChange> &log);
 	/** Makes the ground below buildings flat, with a short bank. Ground below roads stays. @param only_keep Changes no heights, only where brushes may work. */
 	void Level(const std::vector<Pad> &pads, bool only_keep, const Parallel &parallel, std::vector<LandChange> &log);
 	/** Takes away land that would come through these triangles. */

@@ -88,7 +88,7 @@ struct RingBuilder {
 			const Edge &e = *net.GetEdge(id);
 			if (e.a == node || e.b == node) continue;
 			const double side = e.kind == Kind::Road ? SpecOf(e.road).half + SpecOf(e.road).side : RulesOf(e.kind).side;
-			for (size_t i = 0; i < e.line.size(); i++) if ((e.line[i] - middle).Length() < wide + side && std::abs(e.z[i] - n.p.z) < 7) return this->Fail(e.At(double(i) * e.Spacing()), e.kind == Kind::Road ? "Another road is too close." : "A track is too close.");
+			for (size_t i = 0; i < e.line.size(); i++) if ((e.line[i] - middle).Length() < wide + side && std::abs(e.z[i] - n.p.z) < 7) return this->Fail(e.At(double(i) * e.Spacing()), e.kind == Kind::Road ? "Another road is too close." : e.kind == Kind::Canal ? "A canal is too close." : "A track is too close.");
 		}
 		for (int i = 0; i < 48; i++) for (double r : {radius - 6, radius, wide}) {
 			const double a = i * PI / 24;
