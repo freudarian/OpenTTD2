@@ -349,7 +349,7 @@ void LongTank(Shape &s)
 	for (double k : {-1.0, 1.0}) for (double e : {-1.0, 1.0}) s.Box({e > 0 ? 5.8 : -BEAM + .06, k * .55 - .08, .98}, {e > 0 ? BEAM - .06 : -5.8, k * .55 + .08, 1.20}, Black, .02);
 	{ const Placed along(s, AlongX(s.at.Moved({0, 0, Z})));
 		const Paint shine = Made(Surface::Metal, 0xD9DDDF, .22);
-		s.Lathe({0, 0, 0}, {{0, -HX - .20}, {R * .50, -HX - .17}, {R * .82, -HX - .07}, {R * .96, -HX + .05}, {R, -HX + .20}, {R, HX - .20}, {R * .96, HX - .05}, {R * .82, HX + .07}, {R * .50, HX + .17}, {0, HX + .20}}, 60, shine);
+		s.Lathe({0, 0, 0}, {{0, -HX - .200}, {R * .259, -HX - .186}, {R * .5, -HX - .146}, {R * .707, -HX - .083}, {R * .866, -HX + .000}, {R * .966, -HX + .096}, {R, -HX + .200}, {R, HX - .200}, {R * .966, HX - .096}, {R * .866, HX - .000}, {R * .707, HX + .083}, {R * .5, HX + .146}, {R * .259, HX + .186}, {0, HX + .200}}, 60, shine);
 		for (int i = 0; i < 7; i++) s.Lathe({0, 0, -5.7 + i * 1.9}, {{R - .001, -.03}, {R + .012, -.03}, {R + .012, .03}, {R - .001, .03}}, 60, shine.Times(.9)); }
 	/* A wide band in the colour of the company, along both sides. */
 	for (double k : {-1.0, 1.0}) {
@@ -425,7 +425,7 @@ void Panorama(Shape &s)
 	Under(s, BEAM, 6.6); Ends(s, END, BEAM, false);
 	s.Box({-HX + .06, -1.36, 1.0}, {HX - .06, 1.36, 1.14}, Black, .012);
 	Hull b;
-	b.levels = {Both(LOW, HX, 1.40, .16), Both(1.16, HX, 1.44, .16), Both(2.80, HX, 1.44, .16), Both(3.08, HX, 1.40, .16)};
+	b.levels = {Both(LOW, HX, 1.40, .16), Both(1.16, HX, 1.44, .16), Both(1.955, HX, 1.44, .16), Both(2.80, HX, 1.44, .16), Both(3.08, HX, 1.40, .16)};
 	b.Top(.70, 1.10, 14, .16);
 	b.Skin(s, [](double z) { return z > 3.52 ? Silver : z > 1.96 ? Ivory : Livery; });
 	b.Band(s, 1.93, 1.98, .014, Brass); b.Band(s, 1.20, 1.24, .012, Ivory); b.Band(s, 1.28, 1.30, .012, Ivory); b.Band(s, 3.50, 3.55, .018, Livery);
