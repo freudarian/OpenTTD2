@@ -400,11 +400,12 @@ static std::map<int, std::vector<Near>> NearTiles(const std::vector<Corridor> &c
 {
 	std::map<int, std::vector<Near>> lists;
 	for (const Corridor &c : corridors) {
+		const double far = std::max(REACH, c.half_width + 20);
 		for (size_t i = 0; i < c.line.size(); i++) {
 			if (c.old && c.bridge[i] == 1) continue; // Below a bridge the land may change. Above a tunnel it stays.
 			const Vec3 &p = c.line[i];
-			int x0 = TileOf(int(std::floor(p.x - REACH))), x1 = TileOf(int(std::ceil(p.x + REACH)));
-			int y0 = TileOf(int(std::floor(p.y - REACH))), y1 = TileOf(int(std::ceil(p.y + REACH)));
+			int x0 = TileOf(int(std::floor(p.x - far))), x1 = TileOf(int(std::ceil(p.x + far)));
+			int y0 = TileOf(int(std::floor(p.y - far))), y1 = TileOf(int(std::ceil(p.y + far)));
 			for (int ty = std::max(0, y0); ty <= std::min(TILE_COUNT - 1, y1); ty++) {
 				for (int tx = std::max(0, x0); tx <= std::min(TILE_COUNT - 1, x1); tx++) lists[ty * TILE_COUNT + tx].push_back({&c, i});
 			}

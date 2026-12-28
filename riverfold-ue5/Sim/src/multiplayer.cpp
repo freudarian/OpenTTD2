@@ -39,7 +39,8 @@ std::string TextOf(const Command &command)
 {
 	return std::visit(Each{
 		[](const Sculpt &) { return "shapes the land"; },
-		[](const Build &c) { return c.draft.kind == Kind::Road ? "builds a road" : "builds tracks"; },
+		[](const Build &c) { return c.draft.kind == Kind::Road ? "builds a road" : c.draft.kind == Kind::Canal ? "digs a canal" : "builds tracks"; },
+		[](const DeepenRiver &) { return "deepens a river"; },
 		[](const Remove &) { return "removes something"; },
 		[](const Undo &) { return "undoes something"; },
 		[](const Redo &) { return "does something again"; },

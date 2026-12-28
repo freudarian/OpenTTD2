@@ -112,7 +112,7 @@ endforeach()
 # Canals and locks: see Docs/canals.md.
 add_executable(canal_test tests/canal_test.cpp)
 target_link_libraries(canal_test PRIVATE rv Threads::Threads)
-foreach(part draw cross locks wild1 wild2 wild3 same)
+foreach(part draw cross locks river wild1 wild2 wild3 same)
     add_test(NAME canal_${part} COMMAND canal_test ${part})
 endforeach()
 # Ships and water: see Docs/ships.md.

@@ -135,6 +135,44 @@ static void TestCross()
 	Check(over > 0, "aqueducts go over roads", over);
 }
 
+static void TestRiver()
+{
+	World w = NewWorld(5, 8);
+	int built = 0, refused = 0;
+	Random r{9};
+	std::map<std::string, int> reasons;
+	for (int k = 0; k < 200 && built < 12; k++) {
+		const River &river = w.Map()->Rivers()[r.Below(uint32_t(w.Map()->Rivers().size()))];
+		if (river.points.size() < 8) continue;
+		const size_t i = r.Below(uint32_t(river.points.size()) - 5);
+		const size_t j = std::min(river.points.size() - 1, i + 2 + r.Below(12));
+		const RiverDraft d{Mm(river.points[i].p.x), Mm(river.points[i].p.y), Mm(river.points[j].p.x), Mm(river.points[j].p.y), 20 + int32_t(r.Below(50)), 30 + int32_t(r.Below(50))};
+		const uint64_t before = w.land.Digest();
+		const RiverPlan plan = PlanRiver(w.land, *w.Net(), d, *w.Around());
+		const Result done = w.Do({1, DeepenRiver{d}}, Threads);
+		if (done.ok != plan.ok) Check(false, "the preview was wrong: " + done.message);
+		if (!done.ok) { refused++; reasons[done.message]++; continue; }
+		built++;
+		std::string why;
+		int shallow = 0, dry = 0, over = 0;
+		for (size_t n = 0; n < plan.line.size(); n++) {
+			const Vec3 p = plan.line[n];
+			const double deep = p.z - w.land.Height(p.x, p.y);
+			shallow += deep < std::min(d.depth / 10.0, plan.half[n]) - 1;
+			dry += w.land.Water(p.x, p.y) == Terrain::NO_WATER;
+			if (n < 25 || n + 25 > plan.line.size() || plan.banks.bridge[n]) continue;
+			const Vec2 side = (plan.line[n + 1].XY() - plan.line[n - 1].XY()).Unit().Left();
+			for (double way : {-1.0, 1.0}) { const Vec2 q = p.XY() + side * (way * (plan.half[n] + 2.5)); over += w.land.Height(q.x, q.y) < p.z && w.land.Water(q.x, q.y) == Terrain::NO_WATER; }
+		}
+		if (built <= 3) std::printf("      %.0f m, %d m wide, %.1f m deep: %.0f\n", plan.length, d.width, d.depth / 10.0, double(plan.cost) / 100);
+		if (shallow || dry || over > 4) Check(false, "a river of " + std::to_string(plan.line.size()) + " points: " + std::to_string(shallow) + " too shallow, " + std::to_string(dry) + " dry, " + std::to_string(over) + " without a bank");
+		if (!Healthy(w, why)) { Check(false, why); break; }
+		if (built % 3 == 0) Check(w.Do({1, Undo{}}, Threads).ok && w.land.Digest() == before, "undo gives the river back");
+	}
+	Check(built >= 8, "rivers become deeper", built);
+	for (auto &[what, n] : reasons) std::printf("      %4d  %s\n", n, what.c_str());
+}
+
 static void TestLocks()
 {
 	Lock lock;
@@ -242,7 +280,7 @@ static void TestSame()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"draw", TestDraw}, {"cross", TestCross}, {"locks", TestLocks}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"wild4", [] { TestWild(4); }}, {"wild5", [] { TestWild(5); }}, {"wild6", [] { TestWild(6); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"draw", TestDraw}, {"cross", TestCross}, {"locks", TestLocks}, {"river", TestRiver}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"wild4", [] { TestWild(4); }}, {"wild5", [] { TestWild(5); }}, {"wild6", [] { TestWild(6); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

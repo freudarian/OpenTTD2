@@ -223,4 +223,7 @@ constexpr double DECK_THICK = 1.4;        ///< Of a bridge, from the road or rai
 constexpr int KEEL_ROOM = 5, MAST_ROOM = 5; ///< Decimetres between a ship and the ground, and between it and a bridge.
 constexpr int SEA_ROOM = 4;               ///< Points of the chart, so 64 m: further from the shore is not safer.
 
+constexpr int64_t RIVER_PRICE = 80000;    ///< Cents for each metre of river that is dredged...
+constexpr double RIVER_EARTH = 8;         ///< ...and so many times the price of earth on land for what is dug out. Under water everything is slow.
+
 } // namespace rv::tune
