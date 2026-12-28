@@ -2,7 +2,16 @@
 
 Rules for ships, docks, shipyards and buoys, after description 14. Code: `water.h` (where ships can go), `harbour.h` (what stands at the shore), `ships.h` (ships). Numbers with their reasons: `tuning.h` and `ship_models.cpp`. Tests: `ship_test`.
 
-## What the world must do
+## In the world
+
+`World::Fleet()` gives the ships, `Fleet()->Harbour()` the shipyards and buoys, `Fleet()->Water()` the chart. Code: `src/ship_world.cpp`. Test: `fleet_test`.
+
+- Commands: `BuildStation` with `StopKind::Dock`, `BuildHarbour` (shipyard, buoy, taking away) and `ShipCommand` (buy, orders and so on). Undo, redo, `Remove` and `Clear` work for them. `Target::harbour` is what the mouse finds.
+- The chart follows by itself: each command and each step ends with `World::FollowWater`, which looks only at tiles with water and at bridges that changed. The test compares it with a new one.
+- Nobody can make land under a ship, also not with undo.
+- `World::Here()` has the chart, so `PlanStation` and `PlanHarbours` can use it for previews.
+
+## What the world does for them
 
 1. Keep a `ChartPtr`: `Chart::Make(place, land.Reach(), parallel)` for a new or loaded map, and `chart->Changed(place, areas)` after every change of land, water, roads or tracks (null: nothing changed for ships). Then `Ships::SetWater(chart)`. The chart is not saved.
 2. Give `Place::chart` this chart. Without it no dock, shipyard or buoy can be planned.
@@ -38,4 +47,4 @@ Rules for ships, docks, shipyards and buoys, after description 14. Code: `water.
 
 ## Not made yet
 
-Canals, locks and aqueducts for ships (the water comes from the maps thread), oil rigs.
+Ships do not go through canals, locks and aqueducts yet: a canal is narrower than two squares of the chart (Docs/canals.md). Oil rigs.
