@@ -36,6 +36,7 @@ static Between Connect(World &w)
 	for (auto &[i, s] : w.Cities()->list) for (auto &[j, t] : w.Cities()->list) if (double far = (s.Centre() - t.Centre()).Length(); i < j && far > 900 && far < 3400 && s.people > 250 && t.people > 250) pairs.push_back({&s, &t});
 	std::vector<Vec2> turns;
 	for (int k = 0; k < 9; k++) turns.push_back({double(k / 3 - 1) * 120, double(k % 3 - 2) * 90});
+	for (int k = 0; k < 35; k++) turns.push_back({double(k / 7 - 2) * 170, double(k % 7 - 4) * 70}); // Where streets leave no room for those.
 	for (auto [s, t] : pairs) for (Vec2 move : turns) {
 		const Vec2 way = (t->Centre() - s->Centre()).Unit();
 		const Vec2 a = s->Centre() + way.Left() * move.x + way * (s->Radius() * 0.7 + move.y), c = t->Centre() + way.Left() * move.x - way * (t->Radius() * 0.7 + move.y);
@@ -367,7 +368,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xa711f6477e7cc832;
+	constexpr uint64_t EXPECTED = 0x761b87df798a2e1a;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);

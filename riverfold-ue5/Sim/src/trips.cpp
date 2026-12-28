@@ -703,7 +703,7 @@ Dispatch::Mark Traffic::MarkOf(OrderKind kind, uint32_t id) const
 bool Traffic::Stops(StopKind kind, const OrderList &list) const
 {
 	for (auto &[id, v] : this->vehicles) if (v.list == list.id) return kind == StopFor(v);
-	return kind != StopKind::Rail;
+	return kind == StopKind::Bus || kind == StopKind::Truck;
 }
 std::string Traffic::BadSwap(uint16_t from, uint16_t to) const
 {

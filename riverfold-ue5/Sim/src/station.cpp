@@ -64,6 +64,7 @@ std::string Stations::NameFor(const Station &station, StopKind kind, const Econo
 		for (char &c : works) { if (capital) c = Capital(std::string(1, c))[0]; capital = c == ' '; }
 		if (!inside) names.push_back(base + " " + works);
 	}
+	if (kind == StopKind::Dock) for (const char *word : {" Harbour", " Docks", " Quay", " Landing"}) names.push_back(base + word);
 	if (inside && kind == StopKind::Rail) names.push_back(base);
 	if (inside && from < town->radius * 0.35) { names.push_back(base + " Market Square"); names.push_back(base + " Old Town"); }
 	/* What lies around. */
@@ -151,13 +152,13 @@ void Stations::Look(Station &station, Economy &economy, const Place &place)
 	double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
 	for (auto &[id, b] : this->layout->berths) if (b.station == station.id) {
 		mine.push_back(&b);
-		double r = ReachOf(b.kind);
+		double r = ReachOf(b);
 		for (Vec2 p : b.line) { x0 = std::min(x0, p.x - r); y0 = std::min(y0, p.y - r); x1 = std::max(x1, p.x + r); y1 = std::max(y1, p.y + r); }
 	}
 	for (auto &[id, b] : this->layout->berths) {
 		if (b.station == station.id || !Carries(b.kind, Cargo::People)) continue;
 		auto s = this->all.find(b.station);
-		double r = ReachOf(b.kind);
+		double r = ReachOf(b);
 		if (s != this->all.end() && b.line[0].x > x0 - r - PLATFORM_MOST && b.line[0].x < x1 + r + PLATFORM_MOST && b.line[0].y > y0 - r - PLATFORM_MOST && b.line[0].y < y1 + r + PLATFORM_MOST) others.push_back({&s->second, &b});
 	}
 
@@ -170,10 +171,10 @@ void Stations::Look(Station &station, Economy &economy, const Place &place)
 		Vec2 m = site->Middle();
 		if (m.x < x0 - round || m.y < y0 - round || m.x > x1 + round || m.y > y1 + round) continue;
 		bool near = false;
-		for (const Berth *b : mine) for (Vec2 p : b->line) near |= site->Distance(p) <= ReachOf(b->kind);
+		for (const Berth *b : mine) for (Vec2 p : b->line) near |= site->Distance(p) <= ReachOf(*b);
 		if (near) station.industries.push_back(site->id);
 	}
-	auto reached = [&](Vec2 p, double room) { for (const Berth *b : mine) if (b->Distance(p) <= ReachOf(b->kind) + room) return true; return false; };
+	auto reached = [&](Vec2 p, double room) { for (const Berth *b : mine) if (b->Distance(p) <= ReachOf(*b) + room) return true; return false; };
 	if (!station.only) for (auto &[id, c] : economy.companies) if (c.head.built && reached({c.head.x / 1000.0, c.head.y / 1000.0}, Headquarters::HALF)) station.heads.push_back(id);
 
 	/* The town, and what lives and works there. */
@@ -187,14 +188,14 @@ void Stations::Look(Station &station, Economy &economy, const Place &place)
 	auto count = [&](Vec2 p, const HouseLife &life) {
 		if (p.x < x0 || p.y < y0 || p.x > x1 || p.y > y1) return;
 		bool people = false, goods = false;
-		for (const Berth *b : mine) if (b->Distance(p) <= ReachOf(b->kind)) { people |= Carries(b->kind, Cargo::People); goods |= Carries(b->kind, Cargo::Food); }
+		for (const Berth *b : mine) if (b->Distance(p) <= ReachOf(*b)) { people |= Carries(b->kind, Cargo::People); goods |= Carries(b->kind, Cargo::Food); }
 		if (goods) { neighbours += life.people; shops += life.shops; }
 		if (!people) return;
 		pull += life.people / 3 + life.jobs + life.shops * 3 + life.visits;
 		/* Who lives between two stations chooses the better one more often. */
 		int64_t sum = own;
 		const Station *last = nullptr;
-		for (auto &[s, b] : others) if (s != last && !s->only && b->Distance(p) <= ReachOf(b->kind)) { sum += rating(*s); last = s; }
+		for (auto &[s, b] : others) if (s != last && !s->only && b->Distance(p) <= ReachOf(*b)) { sum += rating(*s); last = s; }
 		homes += life.people * 100 * own / sum;
 	};
 	if (!station.only) for (const House &h : place.houses) count(h.p.XY(), LifeOf(h));

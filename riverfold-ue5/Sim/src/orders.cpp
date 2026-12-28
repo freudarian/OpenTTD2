@@ -339,7 +339,7 @@ std::string Dispatch::AtStopText(const Unit &t, const Scene &scene) const
 	int32_t have = 0, room = 0;
 	Cargo kind = NOTHING;
 	for (const Hold &h : t.holds) { have += h.load.Amount(); room += h.room; if (h.room > 0) kind = h.kind; }
-	return kind == NOTHING ? "Standing at " + name + "." : Text("Loading at %s, %d of %d %s.", name.c_str(), have, room, SpecOf(kind).unit);
+	return kind == NOTHING ? "Standing at " + name + "." : Text("Loading at %s, %d of %d %s%s%s.", name.c_str(), have, room, SpecOf(kind).unit, *SpecOf(kind).unit ? " " : "", SpecOf(kind).name);
 }
 
 } // namespace rv

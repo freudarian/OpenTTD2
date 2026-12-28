@@ -103,6 +103,7 @@ void World::Platforms(LayoutPtr now, StationStyle style)
 bool World::Holds(const Layout &layout, const Network &net) const
 {
 	for (auto &[id, b] : layout.berths) {
+		if (b.kind == StopKind::Dock) continue;
 		const Edge *e = net.GetEdge(b.edge);
 		if (!e || b.to > e->Length() + 0.1 || (e->path.At(b.from) - b.line.front()).Length() > 0.5) return false;
 	}

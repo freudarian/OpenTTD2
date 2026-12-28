@@ -1,5 +1,6 @@
 // Riverfold: platforms and stops: what a new one looks like, where it fits, and what it costs.
 #include "rv/bays.h"
+#include "rv/harbour.h"
 #include "rv/rails.h"
 #include "rv/streets.h"
 #include "rv/station.h"
@@ -18,12 +19,19 @@ double PlatformEdge(double radius)
 	return 1.5 + 0.08 + std::max(14.0 * 14, 20.0 * 20 - 14.0 * 14) / (8 * std::max(radius, 50.0));
 }
 
-double ReachOf(StopKind kind) { return kind == StopKind::Rail ? REACH_RAIL : kind == StopKind::Bus ? REACH_BUS : REACH_TRUCK; }
+double ReachOf(const Berth &b)
+{
+	if (b.kind != StopKind::Dock) return ReachOf(b.kind);
+	double reach = DockOf(1).reach;
+	for (int size = 2; size <= DOCKS; size++) if (b.Length() > DockOf(size).length - 1) reach = DockOf(size).reach;
+	return reach;
+}
+double ReachOf(StopKind kind) { return kind == StopKind::Dock ? DockOf(1).reach : kind == StopKind::Rail ? REACH_RAIL : kind == StopKind::Bus ? REACH_BUS : REACH_TRUCK; }
 
 bool Carries(StopKind kind, Cargo cargo)
 {
 	bool people = SpecOf(cargo).group == CargoGroup::People;
-	return kind == StopKind::Rail || (kind == StopKind::Bus ? people : cargo != Cargo::People);
+	return kind == StopKind::Rail || kind == StopKind::Dock || (kind == StopKind::Bus ? people : cargo != Cargo::People);
 }
 
 static double Far(const std::vector<Vec2> &line, Vec2 p)
@@ -70,9 +78,11 @@ std::vector<Corridor> PadsOf(const Slab &slab)
 		/* Strips beside each other, so that the ends are straight. */
 		constexpr int STRIPS = 5;
 		const Vec2 across = (slab.line.back() - slab.line.front()).Unit().Left();
+		/* Of a dock only what stands on land. The line of its middle goes so that Left() is towards the water. */
+		const double wide = slab.dock ? slab.shore : slab.width, from = -slab.width / 2;
 		for (int i = 0; i < STRIPS; i++) {
-			Corridor c{{}, std::vector<uint8_t>(slab.line.size(), 0), slab.width / STRIPS / 2, 0};
-			for (Vec2 p : slab.line) { const Vec2 q = p + across * (slab.width * ((i + 0.5) / STRIPS - 0.5)); c.line.push_back({q.x, q.y, slab.z}); }
+			Corridor c{{}, std::vector<uint8_t>(slab.line.size(), 0), wide / STRIPS / 2, 0};
+			for (Vec2 p : slab.line) { const Vec2 q = p + across * (from + wide * (i + 0.5) / STRIPS); c.line.push_back({q.x, q.y, slab.z}); }
 			out.push_back(c);
 		}
 		return out;
@@ -423,6 +433,44 @@ struct Builder {
 		return true;
 	}
 
+	/** A dock at the shore: a yard on land and a deck on piles. */
+	bool Dock()
+	{
+		const int size = this->draft.bays;
+		const Vec2 mouse{this->draft.ax / 1000.0, this->draft.ay / 1000.0}, pull = Vec2{this->draft.dx / 1000.0, this->draft.dy / 1000.0} - mouse;
+		if (size < 1 || size > DOCKS) return this->Fail(mouse, "Choose how large the dock will be.");
+		const DockSpec &spec = DockOf(size);
+		if (this->around && this->around->year < spec.from) return this->Fail(mouse, Text("Cranes like these are made from %d on.", spec.from));
+		const Quay q = FindQuay(this->place, mouse, this->draft.has_dir ? pull : Vec2{}, spec.length, spec.yard, spec.depth);
+		if (!q.ok) return this->Fail(mouse, q.problem);
+		const Vec2 along = q.out.Left() * -1, middle = (q.back + q.front) * 0.5; // So that Left() of the line is towards the water.
+		const double deep = (q.front - q.back).Length(), z = q.level + DOCK_TOP;
+		Vec2 where;
+		if (std::string why = Blocked(this->place, this->around, q.back, q.out, spec.length, deep + 45, where); !why.empty()) return this->Fail(where, why);
+		if (std::max({std::abs(q.front.x), std::abs(q.back.x)}) > this->area.x1 - 45 || std::max(std::abs(q.front.y), std::abs(q.back.y)) > this->area.y1 - 45) return this->Fail(mouse, "This is too close to the edge of the map.");
+		/* The part on land is levelled. */
+		const Path back = Path::Straight(q.back - along * (spec.length / 2), q.back + along * (spec.length / 2));
+		this->Cover(back, 0, q.shore);
+		this->Fell(back, 0, q.shore);
+		for (Ground &g : this->ground) g.height = this->place.Height(g.p);
+		if (!this->Level(z)) return false;
+		for (double d : {0.0, deep}) for (double s : {0.0, 0.5, 1.0}) { const Vec2 p = back.At(spec.length * s) + q.out * d; this->plan.area.push_back({p.x, p.y, z}); }
+		if (!this->FindStation()) return false;
+		Slab s;
+		s.id = this->now->next++; s.station = this->plan.station; s.width = deep; s.z = z; s.bays = 1; s.dock = uint8_t(size); s.shore = q.shore;
+		const int parts = int(spec.length / 2);
+		for (int i = 0; i <= parts; i++) s.line.push_back(middle + along * (spec.length * (double(i) / parts - 0.5)));
+		Berth b;
+		b.id = this->now->next++; b.station = this->plan.station; b.kind = StopKind::Dock; b.to = spec.length; b.side = 1; b.yard = s.id;
+		for (int i = 0; i <= 4; i++) b.line.push_back(q.front + along * (spec.length * (i / 4.0 - 0.5)));
+		this->now->berths[b.id] = b;
+		this->now->slabs[s.id] = s;
+		this->plan.pads = PadsOf(s);
+		this->plan.length = spec.length; this->plan.depth = q.depth; this->plan.reach = spec.reach;
+		this->plan.cost += spec.price;
+		return true;
+	}
+
 	/** A yard with bays beside the road. */
 	bool Bays()
 	{
@@ -672,7 +720,7 @@ struct Builder {
 		this->now = std::make_shared<Layout>(this->old);
 		this->plan.style = this->draft.style;
 		this->plan.reach = ReachOf(this->draft.kind);
-		bool ok = this->draft.kind != StopKind::Rail ? this->draft.bays ? this->Bays() : this->Stop() : this->draft.along ? this->Along() : this->NewTracks();
+		bool ok = this->draft.kind == StopKind::Dock ? this->Dock() : this->draft.kind != StopKind::Rail ? this->draft.bays ? this->Bays() : this->Stop() : this->draft.along ? this->Along() : this->NewTracks();
 		this->plan.ok = ok && this->plan.problem.empty();
 		if (this->plan.ok && this->around) {
 			/* Marsh, rock and fields cost more than grass. */
@@ -715,7 +763,7 @@ StationPlan PlanRemoval(const LayoutPtr &layout, uint8_t company, Vec2 p, int64_
 	auto now = std::make_shared<Layout>(*layout);
 	if (slab) {
 		plan.cost = std::llround(slab->Length() * slab->width) * PLATFORM_PRICE / 10; // Taking it down costs a tenth.
-		if (slab->bays) { plan.cost = (BAYS_PRICE + BAY_PRICE * slab->bays) / 10; std::erase_if(now->berths, [&](auto &b) { return b.second.yard == part; }); }
+		if (slab->bays) { plan.cost = slab->dock ? DockOf(slab->dock).price / 10 : (BAYS_PRICE + BAY_PRICE * slab->bays) / 10; std::erase_if(now->berths, [&](auto &b) { return b.second.yard == part; }); }
 		now->slabs.erase(slab->id);
 		for (uint32_t berth : {slab->left, slab->right}) {
 			bool used = berth == 0;

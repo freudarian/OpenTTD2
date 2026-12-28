@@ -169,6 +169,7 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 
 	/* The map comes from the choices again. */
 	MapChoices choices;
+	if (card.version < 2) choices.rules = 1;
 	uint64_t digest = 0, heights = 0;
 	bool ok = read("map ", [&](Loader &l) {
 		l(choices);
