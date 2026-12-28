@@ -971,7 +971,7 @@ static void TestSame()
 	}
 	Check(a.rail.Digest() == b.rail.Digest() && a.e.Digest() == b.e.Digest(), "and every train goes on in the same way");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)a.rail.Digest());
-	constexpr uint64_t EXPECTED = 0xb8ddfb598d3e2fc6;
+	constexpr uint64_t EXPECTED = 0xe8240a4adf3add34;
 	Check(a.rail.Digest() == EXPECTED, "the same as on every other computer");
 }
 

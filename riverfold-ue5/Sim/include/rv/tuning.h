@@ -313,6 +313,7 @@ constexpr double STEEP_UP = 0.16, STEEP_DOWN = 0.14, STEEP_LAST = 0.3; ///< Clim
 constexpr double GLIDE = 0.1;             ///< The way down to the runway: 6 degrees, steeper than real so that the approach stays on small maps.
 constexpr double FLARE = 150;             ///< Metres over which it becomes level above the runway.
 constexpr double FINAL = 1000, FINAL_MOST = 5500; ///< Length of the straight line before the runway. Longer when it has to come down from high.
+constexpr double FAR_OUT = 1900;          ///< So far before a landing it still gives way to others.
 constexpr double ASK_FAR = 4000;          ///< It asks for a landing so far from the circles.
 constexpr double LIFT_PART = 0.55;        ///< Part of the runway that it needs after which it leaves the ground.
 constexpr double START_WAIT = 25;         ///< When somebody waits so long to start, the landings leave a gap.

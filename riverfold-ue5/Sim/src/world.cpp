@@ -480,7 +480,7 @@ Result World::Run(uint8_t player, const Remove &c, const Parallel &parallel)
 		this->DropEdge(*now, *e, touched);
 		p.net_after = now;
 		RailsPtr rails;
-		if (this->railway && e->kind == Kind::Track) if (rails = WithoutEdge(this->railway->Plan(), e->id); rails->signals.size() == this->railway->Plan()->signals.size()) rails = nullptr;
+		if (this->railway && e->kind == Kind::Track) if (rails = WithoutEdge(this->railway->Plan(), e->id); rails->signals.size() == this->railway->Plan()->signals.size() && rails->shuts.size() == this->railway->Plan()->shuts.size()) rails = nullptr;
 		if (rails) { p.rails_before = this->railway->Plan(); p.rails_after = rails; }
 		this->SetNet(now, rails);
 		this->FreeLand({e}, p.land);

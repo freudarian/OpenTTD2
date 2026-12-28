@@ -197,6 +197,17 @@ bool Planes::RunwayFree(const Plane &s, uint32_t field)
 
 /* ---------------------------------------------------------------- Moving */
 
+/** Not up into a helicopter that comes down beside it, or that goes up too. */
+bool Planes::MayRise(const Plane &s, const Base &b) const
+{
+	for (auto &[id, o] : this->planes) {
+		if (id == s.id || o.state == TrainState::InDepot || !o.Model().Rises()) continue;
+		if (o.phase == Phase::Landing && o.field == b.slab && o.way.length - o.along < 1100) return false;
+		if ((o.phase == Phase::Rising || o.phase == Phase::Flying) && o.z < b.z + 3 * HOVER && (o.p - b.middle).Length() < 700) return false;
+	}
+	return true;
+}
+
 void Planes::Leave(Plane &s, Scene &scene)
 {
 	const Base *b = this->BaseOf(s.field ? s.field : s.depot);
@@ -215,8 +226,7 @@ void Planes::Leave(Plane &s, Scene &scene)
 		s.goal = goal;
 	}
 	const bool rises = s.Model().Rises(), here = s.goal == b->slab && !rises;
-	/* Not up into a helicopter that comes down beside it. */
-	if (rises) for (auto &[k, x] : this->planes) if (const Plane *o = &x; o->state != TrainState::InDepot && o->Model().Rises() && ((o->phase == Phase::Landing && o->field == b->slab && o->way.length - o->along < 1100) || ((o->phase == Phase::Rising || o->phase == Phase::Flying) && o != &s && o->z < b->z + 3 * HOVER && (o->p - b->middle).Length() < 700))) return;
+	if (rises && !this->MayRise(s, *b)) return;
 	if (!b->plan) { s.phase = Phase::Rising; s.from = s.place; s.place = -1; s.asked = -1; return; }
 	const FieldPlan &plan = *b->plan;
 	int slot = inside ? -1 : s.from >= 0 ? s.from : s.place;
@@ -249,7 +259,7 @@ void Planes::Push(Plane &s, Scene &scene)
 	}
 	if (--s.timer > 0) return;
 	const int slot = s.from;
-	if (s.Model().Rises()) { s.phase = Phase::Rising; return; }
+	if (s.Model().Rises()) { if (this->MayRise(s, *b)) s.phase = Phase::Rising; return; }
 	s.route = s.goal == s.field && s.place >= 0 ? plan.Between(slot, s.place) : plan.ToRunway(slot);
 	if (s.goal != s.field) s.place = -1;
 	s.behind = RearOf(plan, slot);

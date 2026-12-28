@@ -320,6 +320,7 @@ static void TestSail()
 	}
 	Check(visits == 4, "it goes from one dock to the other and back", visits);
 	Check(t.aground == 0 && t.jumps == 0, "it never leaves the water, and never jumps", t.aground + t.jumps * 1000);
+	Check(!t.Do(BuyShip{yard, Port::Model("Walrus"), Cargo(200)}).ok, "a cargo that does not exist is refused");
 	/* To the shipyard, and sold. */
 	Check(t.Do(SendToDepot{id, true}).ok, "sent to the shipyard");
 	for (int i = 0; i < 30000 && t.sh.ships.at(id).state != TrainState::InDepot; i++) t.Step();

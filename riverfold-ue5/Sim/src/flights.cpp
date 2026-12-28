@@ -176,17 +176,32 @@ void Planes::StepDown(Scene &)
 }
 
 /** How two of them pass: whether they come near each other within some seconds. */
-static bool Near(const Plane &a, const Plane &b, double seconds, double room)
+static bool Near(const Plane &a, const Plane &b, double seconds, double room, double *when = nullptr)
 {
 	const Vec2 p = b.p - a.p;
 	const double far = p.Length();
+	if (when) *when = 0;
 	if (far < room) return true;
 	if (far > room + (a.speed + b.speed) * seconds) return false;
-	const Vec2 v = b.dir * b.speed - a.dir * a.speed;
-	const double square = v.Dot(v);
-	if (square < 1) return false;
-	const double t = std::clamp(-p.Dot(v) / square, 0.0, seconds);
-	return (p + v * t).Length() < room;
+	/* Both follow their lines, so that is known. */
+	auto then = [](const Plane &s, double t) {
+		if (s.way.arcs.empty()) return s.p;
+		double at = s.along + s.speed * t;
+		if (s.phase == Phase::Circling) while (at > s.way.length) at -= s.way.length;
+		const double more = std::max(0.0, at - s.way.length);
+		at -= more;
+		return s.way.At(at) + s.way.Direction(at) * more;
+	};
+	const int parts = int(std::ceil(seconds / 3));
+	Vec2 r = p;
+	for (int k = 1; k <= parts; k++) {
+		const double t = seconds * k / parts;
+		const Vec2 q = then(b, t) - then(a, t), v = q - r;
+		const double u = std::clamp(-r.Dot(v) / std::max(v.Dot(v), 1e-9), 0.0, 1.0);
+		if ((r + v * u).Length() < room) { if (when) *when = seconds * (k - 1 + u) / parts; return true; }
+		r = q;
+	}
+	return false;
 }
 
 /** Whether a new height brings it closer to somebody who is near. */
@@ -211,17 +226,25 @@ static bool Enters(const Plane &s, const Plane &o, double seconds, double radius
 void Planes::Avoid(int64_t tick)
 {
 	for (Plane *s : this->aloft) {
-		if (s->phase != Phase::Flying || s->over || tick < s->dodge_until - 100) continue;
+		const bool far = s->phase == Phase::Landing && s->way.length - s->along > FAR_OUT; // It comes, but it is still on its way.
+		if ((s->phase != Phase::Flying && !far) || s->over) continue;
+		double soonest = 1e9;
+		const double seconds = AIR_SOON * 1.5;
+		const bool busy = tick < s->dodge_until;
+		const int was = s->dodge;
 		for (const Plane *o : this->aloft) {
-			if (o == s || (o->phase == Phase::Flying && !o->over && o->id > s->id) ) continue;
+			if (o == s || (o->phase == Phase::Flying && !o->over && (far || o->id > s->id)) || (far && o->phase == Phase::Landing && o->id > s->id && o->way.length - o->along > FAR_OUT)) continue;
 			const double high = o->phase == Phase::Circling && o->layer >= 0 ? o->layer * AIR_STEP : o->z; // Where it is, or will be soon.
 			if (std::min(std::abs(o->z - s->z), std::abs(high - s->z)) >= AIR_GAP) continue;
-			const bool circle = o->phase == Phase::Circling && (o->round - s->round).Length() > 1;
-			if (circle ? !Enters(*s, *o, AIR_SOON * 2.5, Bend(*o) + AIR_NEAR) : !Near(*s, *o, AIR_SOON * 1.5, AIR_NEAR * 1.5)) continue;
-			s->dodge = s->z >= std::max(high, o->z) || (tick < s->dodge_until && s->dodge > 0) ? 1 : -1;
+			double when = 0;
+			if (o->phase == Phase::Circling && (o->round - s->round).Length() > 1) { if (!Enters(*s, *o, AIR_SOON * 2.5, Bend(*o) + AIR_NEAR)) continue; when = std::max(0.0, (o->round - s->p).Length() - Bend(*o)) / std::max(s->speed, 1.0); }
+			else if (!Near(*s, *o, seconds, AIR_NEAR * 1.5, &when)) continue;
+			if (when >= soonest) continue;
+			soonest = when;
+			/* Above whoever comes down, else to the nearest side. */
+			s->dodge = o->phase == Phase::Landing && s->z > o->z - AIR_GAP / 2 ? 1 : busy ? was : s->z >= std::max(high, o->z) ? 1 : -1;
 			s->dodge_z = high + s->dodge * AIR_STEP / 2;
-			s->dodge_until = tick + (circle ? 480 : 240);
-			break;
+			s->dodge_until = tick + 80;
 		}
 	}
 }
@@ -358,11 +381,14 @@ void Planes::Fly(Plane &s, Scene &scene)
 	if (landing) {
 		const Base &b = *this->BaseOf(s.field);
 		double to, steep = STEEP_LAST;
-		if (rises) { to = b.z + HOVER + (left > 250 ? 75 + (left - 250) * 0.15 : left * 0.3); steep = 0.5; if ((s.p - s.round).Length() < Bend(s) + 170) to = s.z; } // First out of the circles below it.
+		if (rises) { to = b.z + HOVER + (left > 250 ? 75 + (left - 250) * 0.15 : left * 0.3); steep = 0.5; if ((s.p - s.round).Length() < Bend(s) + 170) to = s.level; } // First out of the circles below it.
 		else to = b.z + (left < FLARE ? left * left * GLIDE / (2 * FLARE) : (left - FLARE / 2) * GLIDE);
 		if (left > FREE_FAR) to = std::max(to, scene.place.Height(s.p + s.dir * (s.speed * 3)) + 45);
 		if (!rises && s.z - to < 0.5 + s.speed * TICK * steep && s.z > to - 3) { s.sink = std::clamp((to - s.z) / TICK, -s.speed * steep, 2.0); s.z += s.sink * TICK; }
-		else this->Climb(s, std::min(to, s.z), steep, scene);
+		else {
+			to = std::min(to, tick < s.dodge_until && left > FAR_OUT - 300 ? s.dodge_z : s.level);
+			this->Climb(s, to, to > s.z ? rises ? 0.3 : STEEP_UP : steep, scene);
+		}
 	} else {
 		double to = s.layer >= 0 ? s.layer * AIR_STEP : s.level;
 		if (tick < s.dodge_until && s.phase == Phase::Flying) to = s.dodge_z;
@@ -448,6 +474,8 @@ void Planes::Grant(Scene &scene)
 		s->phase = Phase::Landing; s->field = b.slab; s->place = place; s->strip = strip; s->last_way = false;
 		s->way = way; s->along = 0; s->asked = -1; s->dodge_until = 0;
 		s->layer = s->layer_from = -1;
+		/* Until it comes down it flies between the circles, also between those of others. After a short hop it first goes up a little. */
+		s->level = (std::floor(std::max(s->z / AIR_STEP + 0.25, (b.z + PILE_LOW * (rises ? 0.7 : 1)) / AIR_STEP + 1)) - 0.5) * AIR_STEP;
 	}
 }
 

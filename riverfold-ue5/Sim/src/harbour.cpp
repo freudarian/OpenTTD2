@@ -113,7 +113,7 @@ LayoutPtr WithRigs(const LayoutPtr &layout, const std::vector<SitePtr> &sites)
 		const WorksSpec &spec = SpecOf(site->kind);
 		const Vec2 p = site->Middle(), along{Cos(site->turn), Sin(site->turn)}, out = along.Left();
 		Slab s;
-		s.id = now->next++; s.station = now->next_station++; s.width = spec.half_depth * 2.0; s.bays = 2; s.dock = 1; s.rig = id;
+		s.id = now->next++; s.station = now->next_station++; s.width = spec.half_depth * 2.0; s.bays = 3; s.dock = 1; s.rig = id;
 		s.z = site->parts.empty() ? RIG_DECK : site->parts.front().p.z;
 		for (int i = -spec.half_width; i <= spec.half_width; i += 2) s.line.push_back(p + along * double(i));
 		for (double side : {1.0, -1.0}) {

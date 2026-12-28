@@ -185,6 +185,7 @@ private:
 	bool SlotFree(const Plane &plane, uint32_t field, int place) const;
 	int PlaceFor(const Plane &plane, const Base &base, bool hangar) const; ///< -1: none.
 	void Turn(Plane &plane, Vec2 to, double rate) const;
+	bool MayRise(const Plane &plane, const Base &base) const;
 	void Leave(Plane &plane, Scene &scene); ///< From a stand or a hangar towards the goal of its order.
 	void Push(Plane &plane, Scene &scene);
 	void Roll(Plane &plane, Scene &scene);

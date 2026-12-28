@@ -182,6 +182,64 @@ static void TestLine()
 	Check(w.Rail()->trains.empty() && w.Rail()->Plan()->depots.empty() && tracks == 0 && Healthy(w, why), "a company that stops leaves no trains, depots and tracks " + why, tracks);
 }
 
+/** Closed track: the train that is in it leaves, none comes in, then it can be changed. */
+static void TestShut()
+{
+	World w = NewWorld(29, 8);
+	std::string why;
+	const Between b = Connect(w);
+	Check(b.ok, "a railway " + b.why);
+	const uint32_t id = b.ok ? Buy(w, b, 1) : 0;
+	if (!id) return;
+	auto edge_at = [&](Vec2 p) { return w.Net()->Nearest(p, 8, Kind::Track); };
+	const Hit h = edge_at(b.middle);
+	const double length = w.Net()->GetEdge(h.edge)->Length();
+	const Vec2 p = w.Net()->GetEdge(h.edge)->path.At(length * 0.4), q = w.Net()->GetEdge(h.edge)->path.At(length * 0.6);
+	/* While the head is inside. */
+	auto head_in = [&] { const RealTrain &t = w.Rail()->trains.at(id); if (t.state != TrainState::Driving) return false; const Hit at = edge_at(w.Rail()->HeadOf(t).XY()); return at.edge == h.edge && at.s > length * 0.45 && at.s < length * 0.55; };
+	int tries = 0;
+	for (; tries < 12000 && !head_in(); tries++) Run(w, 1);
+	Check(tries < 12000, "the train is in the middle", tries);
+	const uint64_t before = Undone(w);
+	Result r = w.Do(RailWork(RailTool::Close, p, 1, q), Threads);
+	Check(r.ok && w.Rail()->Plan()->shuts.size() == 1 && w.Rail()->Plan()->shuts.begin()->second.from < length * 0.41, "track is closed " + r.message);
+	Check(!w.Do(RailWork(RailTool::Close, p, 1, q), Threads).ok, "not twice");
+	r = w.Do({1, Undo{}}, Threads);
+	Check(r.ok && w.Rail()->Plan()->shuts.empty() && Undone(w) == before, "undo opens it");
+	w.Do(RailWork(RailTool::Close, p, 1, q), Threads);
+	auto inside = [&] { for (const Stretch &s : w.Rail()->ClaimOf(w.Rail()->trains.at(id))) if (s.edge == h.edge && s.to > length * 0.4 + 1 && s.from < length * 0.6 - 1) return true; return false; };
+	Check(inside(), "with the train in it");
+	int left = 0;
+	for (; left < 9000 && inside(); left++) Run(w, 1);
+	Check(left < 9000, "it leaves", left);
+	int back = 0;
+	for (int i = 0; i < 20000; i++) { Run(w, 1); back += inside(); }
+	Check(back == 0, "and does not come back: " + Status(w, id), back);
+	auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
+	Check(copy && copy->Digest() == w.Digest() && copy->Rail()->Plan()->shuts.size() == 1, "saved with it " + why);
+
+	/* A switch in the closed part: it stays closed on both sides. */
+	const Vec2 m = w.Net()->GetEdge(h.edge)->path.At(length * 0.5), way = w.Net()->GetEdge(h.edge)->path.Direction(length * 0.5);
+	bool divided = false;
+	for (double off : {0.0, 20.0, -20.0, 40.0, -40.0}) for (int side : {-1, 1}) if (!divided) { const Hit x = edge_at(m + way * off); if (!x.edge) continue; const Vec2 from = w.Net()->GetEdge(x.edge)->path.At(x.s); divided = (r = w.Do(Line(Kind::Track, from, from + way * 160 + way.Left() * (side * 40.0)), Threads)).ok; }
+	double sum = 0;
+	for (auto &[n, x] : w.Rail()->Plan()->shuts) sum += x.to - x.from;
+	Check(divided && w.Rail()->Plan()->shuts.size() == 2 && std::abs(sum - length * 0.2) < 1, "a switch in closed track " + r.message, sum);
+	for (int i = 0; i < 4000; i++) { Run(w, 1); back += inside(); }
+	Check(back == 0, "still nobody comes in");
+	Check(FitsOn(*w.Rail()->Plan(), *w.Net()) && Healthy(w, why), "all is sound " + why);
+
+	/* Open again with one click. */
+	r = w.Do(RailWork(RailTool::Open, p), Threads);
+	Check(r.ok || !divided, "one click opens it " + r.message);
+	Check(w.Rail()->Plan()->shuts.empty(), "all of it", double(w.Rail()->Plan()->shuts.size()));
+	const Vec2 half = b.middle;
+	int through = 0;
+	bool near = false;
+	for (int i = 0; i < 20000 && through < 2; i++) { Run(w, 1); const RealTrain &t = w.Rail()->trains.at(id); const bool now = t.state == TrainState::Driving && (w.Rail()->HeadOf(t).XY() - half).Length() < 60; through += now && !near; near = now; }
+	Check(through == 2, "and the train goes there and back again: " + Status(w, id), through);
+}
+
 static Clear Around(Vec2 middle, double half) { Clear c; c.ax = Mm(middle.x - half); c.ay = Mm(middle.y - half); c.bx = Mm(middle.x + half); c.by = Mm(middle.y + half); return c; }
 static double TrackLength(const World &w) { double sum = 0; for (const EdgePtr &e : w.Net()->edges) if (e && e->kind == Kind::Track) sum += e->Length(); return sum; }
 
@@ -293,7 +351,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 	there.target = b.to; back.target = b.from;
 	Random r{seed};
 	std::string why;
-	int signals = 0, depots = 0, bought = 0, undone = 0, points = 0;
+	int signals = 0, shut = 0, depots = 0, bought = 0, undone = 0, points = 0;
 	double longest = 0;
 	const auto map = w.Map();
 	for (int i = 0; i < times; i++) {
@@ -310,6 +368,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 			Vec2 p = middle + Vec2{x - 300, y - 300};
 			RailDraft d;
 			d.tool = RailTool(r.Below(4));
+			if (d.tool == RailTool::Waypoint && points > 3) d.tool = points % 3 ? RailTool::Close : RailTool::Open;
 			if (d.tool == RailTool::Remove && r.Below(3)) d.tool = RailTool::Signal;
 			if (d.tool == RailTool::Depot) {
 				/* At an open end. */
@@ -347,7 +406,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 		}
 		const Result done = w.Do(c, parallel);
 		if (done.ok) {
-			if (auto *x = std::get_if<BuildRails>(&c.what)) { signals += x->draft.tool == RailTool::Signal; depots += x->draft.tool == RailTool::Depot; points += x->draft.tool == RailTool::Waypoint; }
+			if (auto *x = std::get_if<BuildRails>(&c.what)) { signals += x->draft.tool == RailTool::Signal; shut += x->draft.tool == RailTool::Close; depots += x->draft.tool == RailTool::Depot; points += x->draft.tool == RailTool::Waypoint || x->draft.tool >= RailTool::Close; }
 			undone += std::holds_alternative<Undo>(c.what);
 		}
 		for (int k = 0; k < 150; k++) { double t = Now(); w.Step(&parallel); longest = std::max(longest, Now() - t); }
@@ -360,7 +419,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 		if (!sound) { Check(false, "wild building with trains, step " + std::to_string(i) + ": " + why); return 0; }
 	}
 	if (check) {
-		std::printf("  %d signals, %d waypoints, %d depots, %d trains, %d undone; longest step %.1f ms\n", signals, points, depots, bought, undone, longest);
+		std::printf("  %d signals, %d closed, %d of them and waypoints, %d depots, %d trains, %d undone; longest step %.1f ms\n", signals, shut, points, depots, bought, undone, longest);
 		Check(signals + points > 20 && bought > 0 && undone > 5, "wild building with trains leaves everything sound", signals);
 	}
 	return w.Digest();
@@ -368,7 +427,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x1ff51b43ce9f03da;
+	constexpr uint64_t EXPECTED = 0x9b95be4107d2fc6f;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);
@@ -433,7 +492,7 @@ static void TestBays()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

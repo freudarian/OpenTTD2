@@ -7,7 +7,7 @@ Rules for gameplay description 15. Files: `airfield.h` (airports), `planes.h` (a
 - An airport is a slab of a station: `BuildStation` with `StopKind::Air`, `bays` for the size (1 to 6), and `field` for stands, hangars, runways and length (0: as usual). `along` changes the airport at that place. Its stands are berths.
 - `InTheAir(layout, p, room)` says why something high cannot stand before or behind a runway.
 - `Planes` works as `Ships`: `Do`, `Step(scene)` in each tick, `Danger(layout)` before a change of stations, `Merged`, `Closed`, `FactsOf`, `Copy`, `Digest`, `Fields`, `Loaded(layout)`, `Waits` and `Knows`. Numbers of aircraft begin at `3 << 28`.
-- Oil rigs have a third berth for helicopters: `WithRigs` adds it. The number of `bays` of the slab stays 2.
+- Oil rigs have a third berth for helicopters: `WithRigs` adds it. Its slab has 3 `bays` now.
 - Settings: `AirPace` (how much slower than on paper), `AirAccidents` (never, rare, real), `AirRange`. Breakdowns, the most aircraft and noise are settings of their own.
 - `BuyPlane` needs an airport with a hangar. `CloseAirport` closes it for landings: nobody new comes, and those on the ground may leave. The number of a hangar in orders and in `BuyPlane` is that of the slab.
 - `Danger` refuses to change or remove an airport while somebody rolls, stands or takes off there, or while aircraft are in its hangar. An airport that grows needs it empty too. So close it first.
@@ -45,3 +45,7 @@ Rules for gameplay description 15. Files: `airfield.h` (airports), `planes.h` (a
 - Landing on roofs.
 - An order to fly over a point: buoys are for ships only.
 - Fuel. An aircraft can circle for ever.
+
+## Known
+
+In 24 long test flights with up to 40 aircraft between two airports that are far too small, two aircraft came through each other in the air once, for a moment, and a few passed within 20 m of height. That has no effect in the rules: a crash happens only at a landing.
