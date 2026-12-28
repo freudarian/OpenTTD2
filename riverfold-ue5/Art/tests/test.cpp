@@ -1,5 +1,6 @@
 // Riverfold: checks the pieces and the rules that place them.
 #include "rvart/town.h"
+#include "rvart/canal.h"
 #include "rvart/line.h"
 #include "rvart/station.h"
 #include "rvart/road.h"
@@ -47,7 +48,7 @@ static void Pieces()
 		CHECK(bad == 0, "%s has %d corners that are not sound", name.c_str(), bad);
 		CHECK(away == 0, "%s has %d corners that are lit from the wrong side", name.c_str(), away);
 		CHECK(colour == 0, "%s has %d wrong colours", name.c_str(), colour);
-		CHECK(i < piece::WINDOW || i == piece::COOLER || i == piece::HEADFRAME || i == piece::HEAP || i == piece::FURNACE || i == piece::TOWER_JIB || i == piece::BANK_FRONT || i == piece::TOWN_TANK || i == piece::BREEZE_BODY || i == piece::TOY_MILL || i == piece::TOWN_SPIRE || i == piece::LIGHT_MAST || i == piece::MARKET_FRONT || i == piece::MARKET_ROOF || i == piece::TOY_TOWER || i == piece::COACH || i == piece::LANTERN || i == piece::GRANITE || i == piece::COMET || i == piece::TUNDRA || i == piece::BREEZE || i == piece::THISTLE || i == piece::LARKSPUR || i == piece::LONG_FLAT || i == piece::SLIDING_VAN || i == piece::STRAW_CAR || i == piece::PANORAMA || i == piece::SWIFT_COACH || i == piece::BADGER || (high.z - low.z < 16 && high.x - low.x < 16), "%s is too large", name.c_str());
+		CHECK(i < piece::WINDOW || i == piece::COOLER || i == piece::HEADFRAME || i == piece::HEAP || i == piece::FURNACE || i == piece::TOWER_JIB || i == piece::BANK_FRONT || i == piece::TOWN_TANK || i == piece::BREEZE_BODY || i == piece::TOY_MILL || i == piece::TOWN_SPIRE || i == piece::LIGHT_MAST || i == piece::MARKET_FRONT || i == piece::MARKET_ROOF || i == piece::TOY_TOWER || i == piece::COACH || i == piece::LANTERN || i == piece::GRANITE || i == piece::COMET || i == piece::TUNDRA || i == piece::BREEZE || i == piece::THISTLE || i == piece::LARKSPUR || i == piece::LONG_FLAT || i == piece::SLIDING_VAN || i == piece::STRAW_CAR || i == piece::PANORAMA || i == piece::SWIFT_COACH || i == piece::BADGER || i >= piece::AQUEDUCT_ARCH || (high.z - low.z < 16 && high.x - low.x < 16), "%s is too large", name.c_str());
 		const auto [same, fresh] = shapes.insert({{static_cast<double>(s.triangles.size()), low.x + high.x, low.y + high.y, high.z, paints}, name});
 		CHECK(fresh || name.ends_with("_Coupling"), "%s is the same as %s", name.c_str(), same->second.c_str());
 		std::printf("%-24s %7zu triangles\n", name.c_str(), s.triangles.size());
@@ -544,6 +545,65 @@ static void Roads()
 	std::printf("Roads: the heaviest vehicle has %zu triangles when it is drawn in full\n", most);
 }
 
+static void Canals()
+{
+	/* A canal in a bend. Nothing may stand where ships go, and it looks the same each time. */
+	auto bend = [](double s) { Frame f; const double a = s / 120; f.o = {120 * std::sin(a), 120 - 120 * std::cos(a), 5}; f.x = {std::cos(a), std::sin(a), 0}; f.y = {-std::sin(a), std::cos(a), 0}; return f; };
+	CanalArt c;
+	c.along = bend; c.to = 260; c.seed = 9; c.ground = [](double, double) { return 5.6; };
+	const CanalLook one = BuildCanal(c), two = BuildCanal(c);
+	CHECK(one.still.size() > 200 && one.still.size() == two.still.size(), "A canal has %zu and %zu pieces", one.still.size(), two.still.size());
+	for (size_t i = 0; i < one.still.size(); i++) {
+		const Placement &p = one.still[i];
+		const double off = std::abs(120 - Len(V3{p.frame.o.x, p.frame.o.y - 120, 0}));
+		CHECK(off > 6 && off < 20.5, "%s stands %.1f m from the middle of a canal", PieceAt(p.piece).name.c_str(), off);
+		CHECK(Len(p.frame.o - two.still[i].frame.o) < 1e-9, "A canal looks different the second time");
+	}
+	/* Locks that go up, down, and hardly at all. */
+	for (double rise : {6.0, -3.0, .4}) {
+		LockArt l;
+		l.middle.o = {50, 20, 77}; l.before = 10; l.after = 10 + rise; l.seed = 3;
+		const double low = std::min(l.before, l.after), high = std::max(l.before, l.after), up = rise > 0 ? 1 : -1;
+		size_t count = 0;
+		for (double open : {0.0, .4, 1.0}) {
+			std::vector<Placement> gates;
+			PoseLock(l, open, open, gates);
+			if (count == 0) count = gates.size();
+			CHECK(gates.size() == count, "Gates have %zu pieces instead of %zu", gates.size(), count);
+			V3 tips[2]; int n = 0;
+			for (const Placement &p : gates) if ((p.piece == piece::LOCK_GATE_TOP || p.piece == piece::LOCK_GATE_TOP_RIGHT) && n < 2) tips[n++] = p.frame.At({6.677, 0, 0});
+			CHECK(std::abs(tips[0].z - high - CANAL_BANK) < 1e-9, "The gates are at %.2f", tips[0].z);
+			if (open == 0) CHECK(Len(tips[0] - tips[1]) < .02 && std::abs(tips[0].x - (50 + up * (-45 + 2.28))) < .02, "Closed gates end at %.2f, %.2f and %.2f", tips[0].x, tips[0].y, tips[1].y);
+			if (open == 1) CHECK(std::abs(tips[0].y - tips[1].y) > 2 * LOCK_HALF + .4, "Open gates are in the way");
+		}
+		double area = 0;
+		for (const WaterPatch &w : LockWater(l, low + 1)) {
+			const V3 a = Cross(w.corner[1] - w.corner[0], w.corner[2] - w.corner[0]), b = Cross(w.corner[2] - w.corner[0], w.corner[3] - w.corner[0]);
+			CHECK(a.z > 0 && b.z > 0, "Water of a lock is upside down");
+			area += (a.z + b.z) / 2;
+		}
+		CHECK(area > 110 * 12 && area < 110 * 15, "Water of a lock is %.0f square metres", area);
+		for (const Placement &p : BuildLock(l).still) {
+			const V3 q = p.frame.o - V3{50, 20, 0};
+			const bool below = q.z < high - CANAL_DEEP + .01;
+			CHECK(std::abs(q.y) >= LOCK_HALF - .01 || below, "%s stands in a lock", PieceAt(p.piece).name.c_str());
+			CHECK(std::abs(q.x) < 66 && std::abs(q.y) < 23, "%s lies outside a lock", PieceAt(p.piece).name.c_str());
+		}
+	}
+	/* Aqueducts: pillars only where they may stand, and arches only between their own pillars. */
+	for (int k = 0; k < static_cast<int>(AqueductArt::Style::End); k++) {
+		AqueductArt a;
+		a.style = static_cast<AqueductArt::Style>(k);
+		a.along = bend; a.to = 160; a.ground = [](double, double) { return -30.0; };
+		const size_t free = BuildAqueduct(a).still.size();
+		CHECK(free > 100, "An aqueduct has %zu pieces", free);
+		a.free = [](double s) { return s < 70 || s > 84; };
+		const BridgeLook look = BuildAqueduct(a);
+		CHECK(!look.pillars.empty(), "An aqueduct has no pillars");
+		for (double s : look.pillars) CHECK(a.free(s), "A pillar of an aqueduct stands at %.1f", s);
+	}
+}
+
 int main()
 {
 	Pieces();
@@ -554,6 +614,7 @@ int main()
 	Trees();
 	Industries();
 	Trains();
+	Canals();
 	Line();
 	Towns();
 	Roads();
