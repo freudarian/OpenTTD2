@@ -78,7 +78,10 @@ void MakeRoadPart(Shape &s, int index);  ///< Buses, wheels and doors.
 void MakeCityPark(Shape &s, int index);  ///< Stadium, squares and parks.
 void MakeCityPart(Shape &s, int index);  ///< Their towers, columns, signs and the market hall.
 
+void MakeCanal(Shape &s, int index); ///< Canals, locks and aqueducts.
 void MakeTrain(Shape &s, int index);
+void MakePower(Shape &s, int index); ///< Diesel and electric ones.
+void MakeWagon(Shape &s, int index); ///< More wagons and coaches.
 void MakeSteam(Shape &s, int index); ///< More steam locomotives.
 void MakeSpan(Shape &s, int index); ///< Larger bridges, tunnels and overhead wires.
 void MakeLine(Shape &s, int index); ///< Signals, crossings and bridges.

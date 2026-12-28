@@ -154,6 +154,7 @@ void Axle(Shape &s, double radius, int spokes, double crank, const Paint &paint)
 			const V3 d{std::cos(t), std::sin(t), 0}, side{-d.y, d.x, 0};
 			s.Beam(d * (radius * .15), d * (in - .03), side, radius * .075, .055, paint, .012);
 		}
+		if (spokes == 0) ring({{0, -.030}, {radius * .55, -.030}, {in - .03, -.045}, {in - .03, .020}, {radius * .55, .035}, {0, .035}}, 32, paint); // A closed wheel.
 		if (crank <= 0) continue;
 		const V3 way = k > 0 ? V3{1, 0, 0} : V3{0, 1, 0}, across{-way.y, way.x, 0};
 		const double a = std::min(z(.05), z(.125)), b = std::max(z(.05), z(.125));

@@ -9,6 +9,9 @@ Shape MakePiece(int i)
 	else if (i < piece::FEET) MakeRoof(s, static_cast<Body>((i - piece::ROOFS) / COVERS), static_cast<Cover>((i - piece::ROOFS) % COVERS));
 	else if (i < piece::WINDOW) MakeFoot(s, static_cast<Body>(i - piece::FEET));
 	else if (i == piece::DEPOT_FRONT || i == piece::DEPOT_DOOR) MakeWorksWall(s, i);
+	else if (i >= piece::CANAL_EDGE) MakeCanal(s, i);
+	else if (i >= piece::VAN_WAGON) MakeWagon(s, i);
+	else if (i >= piece::MOTOR_BOGIE) MakePower(s, i);
 	else if (i >= piece::MOLEHILL) MakeSteam(s, i);
 	else if (i >= piece::WHEEL_CAR) MakeRoadCar(s, i);
 	else if (i >= piece::HAZEL_TRAM) MakeRoadTram(s, i);
@@ -32,7 +35,7 @@ Shape MakePiece(int i)
 	else if (i >= piece::BRICK_BLANK) MakeWorksWall(s, i);
 	else if (i >= piece::BEECH) MakeFarTree(s, i);
 	else if (i >= piece::EDGE) MakeStation(s, i);
-	else if (i >= piece::HAZEL_TRAM) MakeNature(s, i);
+	else if (i >= piece::HAZEL) MakeNature(s, i);
 	else if (i >= piece::OAK) MakeTree(s, i);
 	else if (i >= piece::PICKETS && i < piece::STREET_LAMP) MakeGarden(s, i);
 	else MakeFitting(s, i);
