@@ -276,6 +276,29 @@ static void TestFlood()
 	Check(wet > 5, "rivers flood too", wet);
 }
 
+/** Another company joins a canal where it lies in the sea. The bank of the new one may not close the old one. */
+static void TestMouth()
+{
+	MapChoices c;
+	c.seed = 3; c.width = c.depth = 4; c.climate = Climate::North;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	g.settings[Setting::Unlimited] = 1;
+	World w(g, Threads);
+	w.Do({1, EconomyCommand{StartCompany{}}}, Threads);
+	Command two = Line(Kind::Canal, {691, 1237}, {1151, 1309});
+	two.player = two.company = 2;
+	const Result one = w.Do(Line(Kind::Canal, {767, 1196}, {311, 1432}), Threads);
+	Check(one.ok, "a canal from the sea " + one.message);
+	Sound(w, "is sound");
+	const uint64_t before = w.land.Digest();
+	const Result other = w.Do(two, Threads);
+	Check(other.ok, "another company joins it " + other.message);
+	Sound(w, "and both are deep enough");
+	Command back{2, Undo{}, 2};
+	Check(w.Do(back, Threads).ok && w.land.Digest() == before, "undo gives the same land");
+}
+
 static void TestLocks()
 {
 	Lock lock;
@@ -383,7 +406,7 @@ static void TestSame()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"draw", TestDraw}, {"cross", TestCross}, {"locks", TestLocks}, {"river", TestRiver}, {"flood", TestFlood}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"wild4", [] { TestWild(4); }}, {"wild5", [] { TestWild(5); }}, {"wild6", [] { TestWild(6); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"draw", TestDraw}, {"cross", TestCross}, {"locks", TestLocks}, {"mouth", TestMouth}, {"river", TestRiver}, {"flood", TestFlood}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"wild4", [] { TestWild(4); }}, {"wild5", [] { TestWild(5); }}, {"wild6", [] { TestWild(6); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

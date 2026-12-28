@@ -43,6 +43,9 @@ const SettingSpec &SpecOf(Setting setting)
 		{"Stops on roads of others", "Whether you can build a stop on a road of another company. The owner cannot remove that piece of road then.", 0, 1, true, {0, 0, 0}},
 		{"Airports near towns", "0: as many as you like. 1: a town only bears so much noise. 2: a fixed number for each town.", 0, 2, true, {1, 1, 1}},
 		{"Airports for each town", "When that is a fixed number.", 1, 20, true, {2, 2, 2}},
+		{"Months until a rival starts", "Before the first one, and between two of them.", 1, 240, true, {18, 12, 6}},
+		{"How good rivals are", "Slow and careless, normal, or quick and sharp. For those that start from now on.", 0, 2, true, {0, 1, 2}},
+		{"Characters of rivals", "0: all kinds. Or only buses in towns, buses between towns, trucks, or trains.", 0, 4, true, {0, 0, 0}},
 	};
 	return specs[std::min(int(setting), SETTINGS - 1)];
 }

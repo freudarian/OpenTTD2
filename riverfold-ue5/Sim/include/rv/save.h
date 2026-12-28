@@ -30,6 +30,7 @@ struct Frozen {
 	Flood flood;
 	Story story;
 	Disasters disasters;
+	Rivals rivals;
 	uint8_t waits = 0;                         ///< 1: trains, 2: road vehicles, 4: ships must still look at new stations.
 };
 

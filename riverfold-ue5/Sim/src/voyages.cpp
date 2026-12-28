@@ -101,6 +101,7 @@ Answer Ships::Buy(uint8_t company, uint32_t yard, uint16_t model, Cargo kind, Sc
 	if (model >= ShipModels().size()) return No("This model does not exist.");
 	const ShipModel &m = ShipModels()[model];
 	if (!OnSale(m, scene.economy.Today().year)) return No(std::string("The ") + m.name + " is not for sale now.");
+	if (kind > NOTHING) return No("This cargo does not exist.");
 	if (kind != NOTHING && !m.Takes(kind)) return No(std::string("The ") + m.name + " cannot carry " + SpecOf(kind).name + ".");
 	const Sea *sea = this->SeaOf(m.size);
 	if (!sea || sea->Nearest(y->second.Gate(), 40) < 0) return No(std::string("The water at this shipyard is too shallow or too narrow for a ") + m.name + ".");

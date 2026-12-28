@@ -1,0 +1,81 @@
+// Riverfold: companies that the computer runs. They give the same commands as a player, and pay the same prices.
+// Every computer in a game works them out by itself, with the same result. See Docs/rivals.md.
+#pragma once
+#include "rv/archive.h"
+#include "rv/cargo.h"
+#include "rv/network.h"
+
+namespace rv {
+
+/** What somebody likes to build. */
+enum class Nature : uint8_t {
+	Conductor,  ///< Bus lines in towns.
+	Coachman,   ///< Buses from town to town, with roads of its own.
+	Haulier,    ///< Trucks between industries.
+	Railwayman, ///< Trains.
+	COUNT
+};
+const char *NameOf(Nature nature); ///< "loves trains"
+
+/** One connection of a rival. */
+struct RivalLine {
+	enum class Kind : uint8_t { Town, Coach, Truck, Train, COUNT } kind = Kind::Town;
+	uint32_t id = 0;
+	Cargo cargo = Cargo::People;
+	Party from, to;
+	uint32_t stops[2]{};               ///< Stations.
+	uint32_t yard = 0;                 ///< The depot.
+	Vec2 at[2], shed;                  ///< Where to click to take them away.
+	std::vector<uint32_t> vehicles;
+	std::vector<Vec2> track;           ///< Places along the track that was laid for it.
+	uint32_t wanted = 1;               ///< So many vehicles seem right at the start.
+	int64_t income = 0;                ///< Cents that it hopes to earn in a year.
+	int32_t begun = 0;                 ///< Day.
+	int32_t bought = 0;                ///< Day of the last vehicle.
+	bool closing = false;              ///< It loses money: the vehicles go, and then everything else.
+	template <class S, class A> static void Fields(S &s, A &a)
+	{
+		a(s.kind, s.id, s.cargo, s.from, s.to, s.stops[0], s.stops[1], s.yard, s.at[0].x, s.at[0].y, s.at[1].x, s.at[1].y, s.shed.x, s.shed.y, s.vehicles);
+		a.Pairs(s.track);
+		a(s.wanted, s.income, s.begun, s.bought, s.closing);
+	}
+};
+
+struct Rival {
+	/** What it does now. One small thing each time, so that no step takes long, and it looks like somebody building. */
+	enum class Stage : uint8_t { Rests, Looks, Checks, Saves, First, Lays, Second, Shed, Buys, Tears, COUNT } stage = Stage::Rests;
+	uint8_t company = 0;
+	Nature nature = Nature::Conductor;
+	uint8_t skill = 1;                 ///< 0 to 2.
+	Random random;
+	int64_t next = 0;                  ///< Tick of the next action.
+	RivalLine plan;                    ///< The line that it builds, or that it clears away.
+	std::vector<Draft> drafts;         ///< Its road or track.
+	uint32_t part = 0;                 ///< The next one of them.
+	uint32_t tries = 0;
+	bool joined = false;               ///< The last part ended at `end`.
+	Vec2 end;
+	Vec2 ways[2];                      ///< Direction of the platforms.
+	int64_t price = 0;                 ///< Of the whole plan, in cents.
+	std::vector<RivalLine> lines;
+	uint32_t next_line = 1;
+	std::map<uint64_t, int32_t> avoid; ///< Plans that did not work, until this day.
+	int32_t looked = 0;                ///< Day on which it looked after its lines.
+	uint32_t turn = 0;                 ///< The line that it looks at next.
+	template <class S, class A> static void Fields(S &s, A &a)
+	{
+		a(s.stage, s.company, s.nature, s.skill, s.random.state, s.next, s.plan, s.drafts, s.part, s.tries, s.joined, s.end.x, s.end.y, s.ways[0].x, s.ways[0].y, s.ways[1].x, s.ways[1].y, s.price);
+		a(s.lines, s.next_line, s.avoid, s.looked, s.turn);
+	}
+	bool Healthy() const { return this->company && (this->stage != Stage::Checks || this->part <= this->drafts.size()); }
+};
+
+struct Rivals {
+	std::map<uint8_t, Rival> all;      ///< By company.
+	Random random;
+	int32_t months = 0;                ///< Since the start, or since the last one came.
+	bool Healthy() const { for (auto &[id, r] : this->all) if (r.company != id || !r.Healthy()) return false; return true; }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.all, s.random.state, s.months); }
+};
+
+} // namespace rv
