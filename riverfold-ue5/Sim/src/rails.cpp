@@ -125,6 +125,7 @@ Tracks::Tracks(NetworkPtr now, RailsPtr on_it, const Tracks *before) : net(std::
 
 	/* Signals divide the track into pieces, and switches join them. */
 	for (auto &[id, s] : this->rails->signals) if (this->Get(s.edge)) this->on[s.edge].signals.push_back(&s);
+	for (auto &[id, x] : this->rails->shuts) if (this->Get(x.edge)) this->on[x.edge].shuts.push_back(&x);
 	for (auto &[id, d] : this->rails->depots) this->depot_at[d.node] = id;
 	std::vector<int> parent;
 	std::function<int(int)> root = [&](int p) { while (parent[p] != p) p = parent[p] = parent[parent[p]]; return p; };
@@ -196,6 +197,17 @@ const Signal *Tracks::SignalAt(Part p, double s) const
 bool Tracks::Closed(Part p, double from, double to) const
 {
 	for (const Signal *x : this->SignalsOf(p.edge)) if (x->one_way && x->forward != p.forward && x->s > from + SAME && x->s < to - SAME) return true;
+	return false;
+}
+
+uint32_t Tracks::ShutAt(Part p, double s) const
+{
+	for (const Shut *x : this->on[p.edge].shuts) if (p.forward ? s > x->from + SAME && s < x->to + SAME : s < x->to - SAME && s > x->from - SAME) return x->row;
+	return 0;
+}
+bool Tracks::Enters(Part p, double from, double to, uint32_t row) const
+{
+	for (const Shut *x : this->on[p.edge].shuts) if (x->row != row && (p.forward ? from < x->from + SAME && to > x->from + SAME : from > x->to - SAME && to < x->to - SAME)) return true;
 	return false;
 }
 
@@ -478,6 +490,75 @@ struct RailBuilder {
 		return name;
 	}
 
+	/** The track that the player means: from a to b, or the whole edge. */
+	bool Meant(std::vector<Stretch> &way)
+	{
+		const Vec3 mouse{this->A().x, this->A().y, 0};
+		Hit a = this->tracks.net->Nearest(this->A(), 8, Kind::Track);
+		if (!a.edge) return this->Fail(mouse, "There is no track here.");
+		if (this->draft.drag) {
+			Hit b = this->tracks.net->Nearest(this->B(), 40, Kind::Track);
+			if (!b.edge || !this->Between(a, b, way)) return this->Fail(mouse, "No track leads from there to here.");
+		} else way = {{a.edge, 0, this->tracks.Get(a.edge)->Length(), true}};
+		for (const Stretch &t : way) if (!this->Mine(*this->tracks.Get(t.edge))) return this->Fail(this->tracks.Get(t.edge)->At(t.from), "This track belongs to another company.");
+		std::erase_if(way, [](const Stretch &t) { return t.to - t.from < 1; });
+		return !way.empty() || this->Fail(mouse, "This is too short.");
+	}
+	bool Close()
+	{
+		std::vector<Stretch> way;
+		if (!this->Meant(way)) return false;
+		std::set<uint32_t> joined; // Rows that become one with this one.
+		const uint32_t row = this->now->next;
+		bool news = false;
+		for (const Stretch &t : way) {
+			Shut x;
+			x.id = this->now->next++; x.company = this->company; x.row = row; x.edge = t.edge; x.from = t.from; x.to = t.to;
+			bool covered = false;
+			for (auto &[id, o] : this->now->shuts) {
+				if (o.edge != x.edge || o.to < t.from - 1 || o.from > t.to + 1) continue;
+				if (o.company != this->company) return this->Fail(this->tracks.Get(t.edge)->At(t.from), "Another company has closed this track.");
+				covered |= o.from <= t.from + 0.5 && o.to >= t.to - 0.5;
+				x.from = std::min(x.from, o.from); x.to = std::max(x.to, o.to);
+				joined.insert(o.row);
+			}
+			news |= !covered;
+			std::erase_if(this->now->shuts, [&](auto &o) { return o.second.edge == x.edge && o.second.to >= x.from && o.second.from <= x.to; });
+			this->now->shuts[x.id] = x;
+			this->plan.fresh.push_back(x.id);
+		}
+		if (!news) return this->Fail(this->tracks.Get(way[0].edge)->At(way[0].from), "This track is closed already.");
+		for (auto &[id, o] : this->now->shuts) if (joined.contains(o.row)) o.row = row;
+		return true;
+	}
+	bool Open()
+	{
+		std::vector<Stretch> way;
+		if (!this->Meant(way)) return false;
+		/* One click opens everything that was closed together. */
+		if (!this->draft.drag) {
+			Hit a = this->tracks.net->Nearest(this->A(), 8, Kind::Track);
+			uint32_t row = 0;
+			for (auto &[id, o] : this->now->shuts) if (o.edge == a.edge && o.company == this->company && (!row || (a.s >= o.from && a.s <= o.to))) row = o.row;
+			if (row) { std::erase_if(this->now->shuts, [&](auto &o) { return o.second.row == row && o.second.company == this->company; }); return true; }
+			return this->Fail(this->tracks.Get(a.edge)->At(a.s), "This track is not closed by you.");
+		}
+		bool any = false;
+		for (const Stretch &t : way) {
+			std::vector<Shut> found;
+			for (auto &[id, o] : this->now->shuts) if (o.edge == t.edge && o.company == this->company && o.to > t.from && o.from < t.to) found.push_back(o);
+			for (const Shut &o : found) {
+				any = true;
+				this->now->shuts.erase(o.id);
+				Shut left = o, right = o;
+				left.to = t.from; right.from = t.to;
+				if (left.to - left.from >= 1) { left.id = this->now->next++; this->now->shuts[left.id] = left; this->plan.fresh.push_back(left.id); }
+				if (right.to - right.from >= 1) { right.id = this->now->next++; this->now->shuts[right.id] = right; this->plan.fresh.push_back(right.id); }
+			}
+		}
+		return any || this->Fail(this->tracks.Get(way[0].edge)->At(way[0].from), "This track is not closed by you.");
+	}
+
 	bool PutWaypoint()
 	{
 		Hit h = this->tracks.net->Nearest(this->A(), 8, Kind::Track);
@@ -548,6 +629,8 @@ RailPlan PlanRails(const Place &place, const TracksPtr &tracks, const LayoutPtr 
 		case RailTool::Depot: ok = b.PutDepot(); break;
 		case RailTool::Waypoint: ok = b.PutWaypoint(); break;
 		case RailTool::Remove: ok = b.Remove(); break;
+		case RailTool::Close: ok = b.Close(); break;
+		case RailTool::Open: ok = b.Open(); break;
 		default: b.Fail({}, "Unknown tool."); break;
 	}
 	RailPlan &plan = b.plan;
@@ -584,6 +667,25 @@ RailsPtr FollowSplit(const RailsPtr &rails, const Network &after, const std::map
 	};
 	for (auto &[id, x] : rails->signals) if (split.contains(x.edge)) { if (!now) now = std::make_shared<Rails>(*rails); Signal &y = now->signals.at(id); if (!follow(y.edge, y.s, 3)) return nullptr; }
 	for (auto &[id, w] : rails->waypoints) if (split.contains(w.edge)) { if (!now) now = std::make_shared<Rails>(*rails); Waypoint &y = now->waypoints.at(id); if (!follow(y.edge, y.s, 0.5)) return nullptr; }
+	for (auto &[id, x] : rails->shuts) {
+		auto parts = split.find(x.edge);
+		if (parts == split.end()) continue;
+		if (!now) now = std::make_shared<Rails>(*rails);
+		now->shuts.erase(id);
+		double at = 0;
+		for (uint32_t part : parts->second) {
+			const double length = after.GetEdge(part)->Length();
+			Shut y = x;
+			y.edge = part; y.from = std::max(0.0, x.from - at); y.to = std::min(length, x.to - at);
+			at += length;
+			/* The last bit of a millimetre must not open a gap at the new switch. */
+			if (y.from < 0.001) y.from = 0;
+			if (y.to > length - 0.001) y.to = length;
+			if (y.to - y.from < 0.5) continue;
+			y.id = now->next++;
+			now->shuts[y.id] = y;
+		}
+	}
 	for (auto &[id, d] : rails->depots) { const Node *n = after.GetNode(d.node); if (!n || n->edges.size() != 1) return nullptr; }
 	return now ? RailsPtr(now) : rails;
 }
@@ -621,6 +723,7 @@ RailsPtr WithoutEdge(const RailsPtr &rails, uint32_t edge)
 {
 	auto now = std::make_shared<Rails>(*rails);
 	std::erase_if(now->signals, [&](auto &x) { return x.second.edge == edge; });
+	std::erase_if(now->shuts, [&](auto &x) { return x.second.edge == edge; });
 	return now;
 }
 
@@ -643,6 +746,7 @@ RailsPtr RailsWithout(const RailsPtr &now, const Rails &before, const Rails &aft
 	undo(out->signals, before.signals, after.signals);
 	undo(out->depots, before.depots, after.depots);
 	undo(out->waypoints, before.waypoints, after.waypoints);
+	undo(out->shuts, before.shuts, after.shuts);
 	return possible ? RailsPtr(out) : nullptr;
 }
 
@@ -651,6 +755,7 @@ bool FitsOn(const Rails &rails, const Network &net)
 	auto track = [&](uint32_t id, double s) { const Edge *e = net.GetEdge(id); return e && e->kind == Kind::Track && s >= 0 && s <= e->Length(); };
 	for (auto &[id, x] : rails.signals) if (!track(x.edge, x.s)) return false;
 	for (auto &[id, w] : rails.waypoints) if (!track(w.edge, w.s)) return false;
+	for (auto &[id, x] : rails.shuts) if (!track(x.edge, x.from) || !track(x.edge, x.to) || !(x.from < x.to)) return false;
 	for (auto &[id, d] : rails.depots) { const Node *n = net.GetNode(d.node); if (!n || n->edges.size() != 1 || !net.GetEdge(n->edges[0]) || net.GetEdge(n->edges[0])->kind != Kind::Track) return false; }
 	return true;
 }
