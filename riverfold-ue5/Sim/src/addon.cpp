@@ -202,6 +202,7 @@ struct Form {
 	std::map<std::string, int> seen;                    ///< Words in this block so far, this line too.
 	bool known = false;
 	std::string problem, out;
+	explicit Form(Catalog &all) : all(all) {}
 
 	bool Writes() const { return !this->line; }
 	bool Take(const char *word) { const bool mine = this->line && this->line->word == word; this->known |= mine; return mine; }
@@ -319,7 +320,7 @@ struct Form {
 		this->Number("speed", m.kmh, 1, 10, 200);
 		this->Number("power", m.power, 1, 5, 2000);
 		this->Number("weight", m.kilograms, 1000, 500, 60000);
-		this->Number("length", m.length, 10, 35, 200);
+		this->Number("length", m.length, 10, 35, m.tram ? 270 : 200);
 		this->Hold(m, 1000);
 	}
 	/* The size stays, because water and airports are made for the sizes that exist. */
@@ -394,7 +395,7 @@ struct Form {
 		this->Choice("type", s.type, CLASSES);
 		this->Some("climates", s.climates, CLIMATES);
 		this->Choice("place", s.siting, SITINGS);
-		std::vector<int64_t> two = this->Numbers("site", {s.half_width * 2, s.half_depth * 2}, 1, 20, 160);
+		std::vector<int64_t> two = this->Numbers("site", {s.half_width * 2, s.half_depth * 2}, 1, 20, 240);
 		s.half_width = uint8_t(two[0] / 2); s.half_depth = uint8_t(two[1] / 2);
 		this->Number("often", s.often, 1, 0, 50);
 		this->Number("price", s.price, 100, 0, 1000000000000);
@@ -461,14 +462,14 @@ std::string Odd(const RoadModel &m)
 std::string Odd(const BuildingSpec &s)
 {
 	if (s.least_floors > s.most_floors) return "The lowest number of floors comes first.";
-	return !s.homes && !s.jobs ? "A house needs homes or jobs." : "";
+	return !s.homes && !s.jobs && (s.often[0] || s.often[1] || s.often[2] || s.often[3]) ? "A house needs homes or jobs." : "";
 }
 std::string Odd(const CargoSpec &) { return ""; }
 std::string Odd(const WorksSpec &s)
 {
 	bool in = false, out = false;
 	for (const Recipe &r : s.recipes) for (int i = 0; i < 2; i++) { in |= r.in[i].amount > 0; out |= r.out[i].amount > 0; }
-	if (in != (s.type != WorksClass::Producer) || out != (s.type != WorksClass::User)) return "A producer only makes things, a user only takes them, and a factory does both.";
+	if (in != (s.type != WorksClass::Producer) || (!out && s.type != WorksClass::User)) return "A producer only makes things, a user takes them, and a factory does both.";
 	for (const Recipe &r : s.recipes) if (r.rounds && s.type == WorksClass::Factory && (!r.in[0].amount || !r.out[0].amount)) return "Each recipe of a factory needs something on both sides.";
 	if (!s.parts[0].count) return "Something must stand on the site: write \"part\".";
 	for (const PartSpec &p : s.parts) if (p.count && (p.width > s.half_width * 2 - 6 || p.depth > s.half_depth * 2 - 6)) return "A part is larger than the site.";
@@ -541,7 +542,7 @@ std::string Catalog::Describe(Good kind, int number) const
 	const std::vector<Origin> &list = this->from[size_t(kind)];
 	if (number < 0 || size_t(number) >= list.size() || list[size_t(number)].key.empty()) return "";
 	const Origin &o = list[size_t(number)];
-	Form f{const_cast<Catalog &>(*this)}; // It only writes.
+	Form f(const_cast<Catalog &>(*this)); // It only writes.
 	With(*this, kind, [&](const auto &things) { auto copy = things[size_t(number)]; f.Thing(copy); });
 	std::string key = o.key;
 	if (const size_t cut = key.find(':'); cut != std::string::npos) key = key.substr(cut + 1);
@@ -587,7 +588,7 @@ std::unique_ptr<Catalog> MakeCatalog(const std::vector<UsedAddOn> &used, std::ve
 			With(*c, b.kind, [&](auto &things) {
 				using Thing = std::remove_reference_t<decltype(things[0])>;
 				std::vector<Origin> &list = c->from[size_t(b.kind)];
-				Form f{*c};
+				Form f(*c);
 				f.options = &options;
 				Thing now{};
 				Origin origin;

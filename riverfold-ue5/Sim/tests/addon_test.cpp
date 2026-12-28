@@ -67,7 +67,7 @@ static void TestRound()
 		std::vector<AddOnProblem> wrong;
 		const auto made = MakeCatalog({{Head("copy") + text, {}}}, wrong);
 		const std::string again = made ? made->Describe(Good(kind), int(made->from[size_t(kind)].size()) - 1) : "";
-		if (again != text) { if (!bad++) std::printf("%s---\n%s\n%s\n", text.c_str(), again.c_str(), Show(wrong).c_str()); }
+		if (again != text) { bad++; std::printf("%s---\n%s\n%s\n", text.c_str(), again.c_str(), Show(wrong).c_str()); }
 	}
 	Check(all > 120 && bad == 0, "everything can be written down and read again", all);
 
@@ -148,7 +148,7 @@ static uint64_t Play(bool check, int days)
 
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0;
+	static constexpr uint64_t EXPECTED = 0x93b165533b806ad1;
 	const uint64_t now = Play(false, 60);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with add-ons is the same as on other computers");
