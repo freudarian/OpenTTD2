@@ -99,7 +99,8 @@ endforeach()
 # Saving and loading: see Docs/saving.md.
 add_executable(save_test tests/save_test.cpp)
 target_link_libraries(save_test PRIVATE rv Threads::Threads)
-foreach(part exact damage files large)
+target_compile_definitions(save_test PRIVATE DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
+foreach(part exact damage files large older)
     add_test(NAME save_${part} COMMAND save_test ${part})
 endforeach()
 # Several players in one world: see Docs/multiplayer.md.
