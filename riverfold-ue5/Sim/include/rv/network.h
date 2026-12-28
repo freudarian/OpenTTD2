@@ -12,6 +12,7 @@ namespace rv {
 struct Surroundings;
 struct Layout;
 struct Rails;
+struct Streets;
 
 enum class Kind : uint8_t { Road, Track, COUNT };
 
@@ -28,7 +29,11 @@ struct Rules {
 	double soft;        ///< Metres over which a slope changes.
 	int64_t price, bridge; ///< For each metre, in cents.
 };
-const Rules &RulesOf(Kind kind);
+enum class RoadKind : uint8_t;
+struct Edge;
+const Rules &RulesOf(Kind kind);                 ///< Of a track, or of a town street.
+const Rules &RulesOf(Kind kind, RoadKind road);
+const Rules &RulesOf(const Edge &edge);
 
 constexpr double ROAD_HALF = 4.0, PAVEMENT = 2.4, KERB = 0.14;
 constexpr double RAIL_TOP = 0.15;      ///< Above the height of the track.
@@ -72,6 +77,8 @@ struct RoadSpec {
 	double radius, grade;    ///< Smallest bend and steepest slope.
 	int64_t extra;           ///< What each metre costs more than a street, in cents.
 	bool cars;               ///< Everybody may drive here. Otherwise only trams.
+	double kerb;             ///< Height of what lies beside the asphalt.
+	bool Paved() const { return this->kerb > 0.1; } ///< With pavements. Otherwise verges of grass or gravel.
 };
 const RoadSpec &SpecOf(RoadKind road);
 
@@ -155,9 +162,11 @@ using NetworkPtr = std::shared_ptr<const Network>;
 struct House { Vec3 p; float turn, size; uint8_t kind; };
 using HousesPtr = std::shared_ptr<const std::vector<House>>;
 
-Hit NearestOf(const Edge &edge, Vec2 p); ///< The place on this edge.
+Hit NearestOf(const Edge &edge, Vec2 p, bool tunnels = true); ///< The place on this edge.
 
 constexpr int32_t TRACK_APART = 5500;  ///< Millimetres between two tracks beside each other: room for signals and for two bridges.
+constexpr int32_t HIGHWAY_APART = 15000; ///< And between the two halves of a highway.
+constexpr int64_t TRAM_PRICE = 45000;  ///< Cents for each metre of tram rails and wires in a road.
 
 /** What the player draws. Whole numbers, so that every computer builds the same. */
 struct Draft {
@@ -172,15 +181,21 @@ struct Draft {
 	/** Where more than one is possible: as usual, bridges and tunnels as soon as they can, or banks and cuttings as long as they can. */
 	enum class Wish : uint8_t { Usual, Structures, Earth, COUNT } wish = Wish::Usual;
 	bool steady = false;                      ///< One even slope from a to b, through hills and over valleys. Otherwise it follows the land.
-	/** Along tracks that exist, from the place nearest to a to the place nearest to b. A loop leaves that track and joins it again. */
+	/** Along tracks or roads that exist, from the place nearest to a to the place nearest to b. A loop leaves that track and joins it again. */
 	enum class Beside : uint8_t { No, Parallel, Loop, COUNT } beside = Beside::No;
 	int32_t apart = TRACK_APART;              ///< Millimetres to the left, seen from a to b. Less than 0: to the right.
 	bool slip = false;                        ///< A curve from one track to the other where they cross. See SlipsAt().
+	RoadKind road = RoadKind::Street;
+	int8_t one_way = 0;                       ///< 1: only from a to b, -1: only from b to a. A highway always has a direction: 0 goes on in the direction of the highway that it joins, or else from a to b.
+	bool tram = false;                        ///< With rails for trams. A tram track always has them.
 	bool operator==(const Draft &) const = default;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.a_up, s.b_up, s.has_dir, s.dx, s.dy, s.straight, s.bridge, s.rail, s.wish, s.steady, s.beside, s.apart, s.slip); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.a_up, s.b_up, s.has_dir, s.dx, s.dy, s.straight, s.bridge, s.rail, s.wish, s.steady, s.beside, s.apart, s.slip); a.Since(2, s.road); a.Since(2, s.one_way); a.Since(2, s.tram); }
 };
 /** The curves that let trains change from one track to the other where two tracks cross. One for a single slip, or two. Empty when that is not possible there. Build them with one command. */
 std::vector<Draft> SlipsAt(const Network &net, Vec2 p, bool both, std::string &problem);
+
+/** The other half of a highway, beside the first one and in the other direction. Plan the first half, then build both drafts with one command. */
+Draft OtherHalf(const struct Plan &first, bool left_hand = false);
 
 /** Where an end of a draft joins something that exists. */
 struct Snap { enum Type : uint8_t { None, AtNode, OnEdge } type = None; uint32_t id = 0; double s = 0; Vec3 p; };
@@ -211,14 +226,17 @@ struct Plan {
 	std::map<uint32_t, std::vector<uint32_t>> split; ///< Old edges, and the parts that took their place.
 	std::shared_ptr<const Layout> layout; ///< Platforms and stops, on the new edges. Null when the surroundings have none.
 	std::shared_ptr<const Rails> rails;   ///< Signals, depots and waypoints, in the same way.
+	std::shared_ptr<const Streets> streets; ///< Depots beside roads and their waypoints, in the same way.
 };
 
 constexpr double FASTEST = 28;
 inline double BendSpeed(double curve) { return curve < 1e-6 ? FASTEST : std::min(FASTEST, std::sqrt(1.6 / curve)); }
 inline double ClimbSpeed(double climb) { return std::clamp(26 - climb * 500, 9.0, FASTEST); }
 
-/** How far a bridge can stand out beyond its deck before it touches what is beside it. Less than 0: the bridge beside it stands out too far. @param self An edge that does not count. */
-double RoomBeside(const Network &net, Kind kind, const std::vector<Vec3> &line, const std::vector<uint8_t> &beds, uint32_t self = 0);
+/** How far a bridge can stand out beyond its deck before it touches what is beside it. Less than 0: the bridge beside it stands out too far. @param half Half the width of its deck, see DeckHalf(). @param self An edge that does not count. */
+double RoomBeside(const Network &net, double half, const std::vector<Vec3> &line, const std::vector<uint8_t> &beds, uint32_t self = 0);
+
+inline double DeckHalf(Kind kind, RoadKind road) { return kind == Kind::Road ? RulesOf(kind, road).side : 2.65; }
 
 /** An end of a tunnel in the open air. */
 struct Mouth {
@@ -232,7 +250,7 @@ constexpr double MOUTHS_TOGETHER = 7.5, MOUTHS_APART = 13; ///< Metres between t
 std::vector<Mouth> MouthsIn(const Network &net, Vec2 low, Vec2 high); ///< Those of all edges that touch this rectangle, from left to right in each group.
 
 /** What the command Remove would take away at a place: an edge, a house, or nothing. */
-struct Target { uint32_t edge = 0; int house = -1; uint32_t building = 0; uint32_t platform = 0, depot = 0; }; ///< Platform: a Slab, or the Berth of a stop on a road.
+struct Target { uint32_t edge = 0; int house = -1; uint32_t building = 0; uint32_t platform = 0, depot = 0, yard = 0; }; ///< Platform: a Slab, or the Berth of a stop on a road. Yard: a depot beside a road.
 Target FindTarget(const Network &net, const std::vector<House> &houses, Vec2 p, const Surroundings *around = nullptr);
 
 Snap FindSnap(const Network &net, Kind kind, Vec2 p);
@@ -243,12 +261,16 @@ constexpr double EARTH_TWICE = 15;     ///< At this height or depth in metres it
 inline double EarthPrice(double metres) { return EARTH_PRICE * (metres + metres * metres * metres / (3 * EARTH_TWICE * EARTH_TWICE)); }
 constexpr double TUNNEL_DEPTH = 8;     ///< So deep below the ground a line must lie before a tunnel is possible.
 constexpr double HIGHEST_BRIDGE = 60; ///< Metres above the ground.
-inline double TreeRoom(Kind kind) { return RulesOf(kind).flat + 3; } ///< Trees closer to the middle of a line have to go.
+inline double TreeRoom(const Edge &edge) { return RulesOf(edge).flat + 3; } ///< Trees closer to the middle of a line have to go.
 /** Works out what a draft would build. The preview and the building use the same plan. Safe on any thread. @param around World::Around(), null in the test region. */
 Plan MakePlan(const Terrain &land, const Network &net, const std::vector<House> &houses, const Draft &draft, const Surroundings *around = nullptr);
 /** Several drafts that belong together, each on top of the ones before it. The heights of the land do not follow yet, so a price can differ a little. */
 std::vector<Plan> MakePlans(const Terrain &land, const Network &net, const std::vector<House> &houses, const std::vector<Draft> &drafts, const Surroundings *around = nullptr);
 bool UpdateCuts(Network &net, uint32_t node); ///< Makes room for a crossing. False if a road is too short.
+bool SoundCrossing(const Network &net, uint32_t node); ///< Its surface nowhere folds over itself.
+bool OnGround(const Edge &edge, double from, double to); ///< No bridge and no tunnel between two distances.
 Corridor CorridorOf(const Edge &edge);
+/** Stretches of road from one place to another, the shortest way: each edge, and whether it is passed from a to b. Empty when there is no way of at most this length. */
+std::vector<std::pair<uint32_t, bool>> WayAlong(const Network &net, const Hit &from, const Hit &to, Kind kind, double longest, bool straight_on);
 
 } // namespace rv

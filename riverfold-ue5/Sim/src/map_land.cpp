@@ -20,6 +20,7 @@ std::string MapChoices::Problem() const
 	auto size = [](int v) { return v == 2 || v == 4 || v == 8 || v == 16 || v == 32; };
 	if (!size(this->width) || !size(this->depth)) return "Each side of the map must be 2, 4, 8, 16 or 32 km.";
 	if (this->roughness > 100 || this->variety > 100 || this->sea > 100 || this->snow > 100 || this->desert > 100) return "A share must be from 0 to 100.";
+	if (this->rules < 1 || this->rules > RULES) return "This map was made by a newer version of Riverfold.";
 	if (this->picture) {
 		const HeightPicture &p = *this->picture;
 		if (p.width < 2 || p.height < 2 || p.width > 16384 || p.height > 16384) return "The picture must be from 2 to 16,384 points wide and high.";
@@ -691,7 +692,7 @@ void MapMaker::Finish(const Parallel &parallel)
 	std::vector<float> off(n);
 	for (size_t i = 0; i < n; i++) off[i] = l.kind[i] == SEA ? 1e6f : 0;
 	Spread(off, l.w, l.h, l.cell, 3000);
-	if (!c.picture) for (size_t i = 0; i < n; i++) if (l.kind[i] == SEA) l.z[i] = float(-1.0 - 36 * SmoothStep(-250, 2200, off[i]) - off[i] * 0.004 + 36 * SmoothStep(-250, 2200, 0));
+	if (!c.picture) for (size_t i = 0; i < n; i++) if (l.kind[i] == SEA) l.z[i] = float(-1.0 - (c.rules >= 2 ? 9 * SmoothStep(0, 180, off[i]) : 0) - 36 * SmoothStep(-250, 2200, off[i]) - off[i] * 0.004 + 36 * SmoothStep(-250, 2200, 0));
 	std::vector<float> water(n); // Metres to any water.
 	for (size_t i = 0; i < n; i++) water[i] = l.kind[i] == SEA || m.lake_of[i] >= 0 ? 0 : m.river_away.empty() ? 1500 : m.river_away[i];
 	Spread(water, l.w, l.h, l.cell, 1500);

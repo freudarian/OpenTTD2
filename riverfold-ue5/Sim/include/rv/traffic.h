@@ -123,12 +123,12 @@ struct RoadVehicle : Unit, Mover {
 
 /* ---------------------------------------------------------------- Commands */
 
-struct BuyRoad { uint32_t yard = 0; uint16_t model = 0; Cargo kind = NOTHING; }; ///< Kind: another cargo than the usual one.
-struct SellRoad { uint32_t vehicle = 0; };
-struct CopyRoad { uint32_t vehicle = 0; uint32_t yard = 0; bool share = false; };
-struct RefitRoad { uint32_t vehicle = 0; Cargo kind = Cargo::Coal; };
-struct TurnRoad { uint32_t vehicle = 0; };                             ///< At the next place with enough room.
-struct CarsRule { int32_t percent = 100; };                            ///< Private cars. In multiplayer only the host.
+struct BuyRoad { uint32_t yard = 0; uint16_t model = 0; Cargo kind = NOTHING; template <class S, class A> static void Fields(S &s, A &a) { a(s.yard, s.model); MaybeCargo(a, s.kind); } }; ///< Kind: another cargo than the usual one.
+struct SellRoad { uint32_t vehicle = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.vehicle); } };
+struct CopyRoad { uint32_t vehicle = 0; uint32_t yard = 0; bool share = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.vehicle, s.yard, s.share); } };
+struct RefitRoad { uint32_t vehicle = 0; Cargo kind = Cargo::Coal; template <class S, class A> static void Fields(S &s, A &a) { a(s.vehicle); MaybeCargo(a, s.kind); } };
+struct TurnRoad { uint32_t vehicle = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.vehicle); } };                             ///< At the next place with enough room.
+struct CarsRule { int32_t percent = 100; template <class S, class A> static void Fields(S &s, A &a) { a(s.percent); } };                            ///< Private cars. In multiplayer only the host.
 using TrafficCommand = std::variant<BuyRoad, SellRoad, CopyRoad, RefitRoad, TurnRoad, CarsRule, RunTrain, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, FillTimes, Spacing, NameMark, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders>;
 
 /** A vehicle that was hit by a train, for the picture and the news. */
@@ -194,6 +194,7 @@ public:
 	int64_t ValueOf(const RoadVehicle &vehicle) const;
 
 	uint64_t Digest() const;
+	std::shared_ptr<const Traffic> Copy() const; ///< Only what is saved: for writing it, not for driving on.
 	std::vector<uint8_t> Save() const;
 	bool Restore(const std::vector<uint8_t> &bytes, NetworkPtr net);
 	bool Loaded(NetworkPtr net);           ///< After reading Fields. False: the numbers do not fit together.
@@ -235,6 +236,7 @@ private:
 	void Leave(Mover &mover, int queue);
 	void Register(Mover &mover);           ///< On all its strips, and what it has borrowed.
 	void Unregister(Mover &mover);
+	void Thin();
 	double PlaceIn(const Mover &mover, int queue) const; ///< Its front, along that strip.
 	Mover *Get(uint32_t key, bool);
 	/** The next one in front of a place on a lane, and the first behind it. */

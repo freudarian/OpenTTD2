@@ -131,11 +131,12 @@ struct TownSpot { uint32_t id = 0; std::string name; Vec2 centre; double radius 
 
 struct Layout;
 struct Rails;
+struct Streets;
 struct Lands;
 uint8_t OwnerOf(const Lands *lands, Vec2 p); ///< The company that bought this land. 0: nobody.
 /** A circle of ground below platforms and station buildings. */
 struct Paved { Vec2 p; double radius; };
-std::vector<Paved> PavedIn(const Layout *layout, const Rails *rails, Vec2 low, Vec2 high); ///< Circles that together cover all platforms and depots in this rectangle. Both may be null.
+std::vector<Paved> PavedIn(const Layout *layout, const Rails *rails, const Streets *streets, Vec2 low, Vec2 high); ///< Circles that together cover all platforms and depots in this rectangle. All may be null.
 
 /** The world as industries and companies see it. */
 class Chart;
@@ -148,6 +149,7 @@ struct Place {
 	const Buildings *buildings = nullptr; ///< Of the towns, or null.
 	const Layout *layout = nullptr; ///< Platforms and stops, or null.
 	const Rails *rails = nullptr;   ///< Depots, or null.
+	const Streets *streets = nullptr; ///< Depots beside roads, or null.
 	const Lands *lands = nullptr;   ///< Land that companies have bought, or null.
 	const Chart *chart = nullptr;   ///< Where ships can go, or null.
 

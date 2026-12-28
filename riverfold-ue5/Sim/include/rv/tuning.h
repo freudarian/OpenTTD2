@@ -226,8 +226,23 @@ constexpr double DOCK_FAR = 110;          ///< Metres that a deck may reach out 
 constexpr double DOCK_HILL = 7;           ///< Metres that the land behind it may rise above the water: as much as a platform may cut.
 constexpr double DOCK_TOP = 1.8;          ///< Its deck above the water: waves stay below it.
 constexpr double MOOR_ASIDE = 32;         ///< Metres beside the quay from where a ship moves sideways to it.
+constexpr double MOOR_TURN = 20;          ///< Long ships turn before they come closer: this much more than half their length from the quay, so that they don't touch their neighbours.
 constexpr int64_t SHIPYARD_PRICE = 16000000; ///< 160,000: about as much as a depot for trains with its track.
 constexpr int64_t BUOY_PRICE = 500000;    ///< 5,000.
+constexpr double SHIP_EASE = 0.3, SHIP_PULL = 0.22; ///< Metres in a second, for each second: braking and speeding up. Real ships need longer, but a year lasts only 15 minutes.
+constexpr double SHIP_TURN = 0.08;        ///< Radians in a second on the spot: half a turn in a harbour takes 40 seconds.
+constexpr double SIDE_SPEED = 2.4;        ///< Metres in a second, sideways to the quay with tugs.
+constexpr double SHIP_LEAN = 0.3;         ///< Of its speed, to the side of its way.
+constexpr double SHIP_RESERVE = 380;      ///< Metres before a dock where it asks for a place: enough to stop.
+constexpr double SHIP_GAP = 4, SHIP_PASS = 12; ///< Metres between ships at rest, and between ships that sail.
+constexpr int SHIP_LOOK = 10;             ///< Ticks between two looks around.
+constexpr double SHIP_AHEAD = 48;         ///< Seconds that it looks ahead: the time to stop from full speed.
+constexpr double SHIP_DANGER = 9;         ///< Seconds before two ships would touch: both brake as hard as they can.
+constexpr int SHIP_AROUND = 100;          ///< Ticks until it looks for a way around ships that lie still.
+constexpr int SHIP_PATIENCE = 1200;       ///< Ticks: after a minute it goes on slowly past the others, so that nobody blocks another for ever.
+constexpr int SHIP_SEARCH = 40, SHIP_SEARCH_LOST = 600; ///< Ticks until it looks for a way again, and after it found none.
+constexpr double SHIP_DETOUR = 4000;      ///< Metres to a shipyard that it goes to by itself.
+constexpr double ANCHOR_NEAR = 170, ANCHOR_FAR = 900; ///< Metres from a dock where ships wait.
 constexpr int SEA_ROOM = 4;               ///< Points of the chart, so 64 m: further from the shore is not safer.
 
 } // namespace rv::tune

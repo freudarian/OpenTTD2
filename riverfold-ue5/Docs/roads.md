@@ -2,7 +2,7 @@
 
 The rules of gameplay file 10, for everything that drives on roads. Code: `Sim/include/rv/streets.h` with `src/streets.cpp` (lanes, turns, level crossings, depots beside the road, waypoints), `include/rv/traffic.h` with `src/road_models.cpp` (what can be bought), `src/traffic.cpp` (driving) and `src/trips.cpp` (finding the way, stops, depots, commands). Orders, groups, service and replacement are those of trains: `include/rv/dispatch.h`. All numbers and their reasons are in `tuning.h`. Tests: `rv_traffic`.
 
-`World` does not have them yet.
+`World::Roads()` has them in the game, on every new map. Tests of the whole: `street_test` and `roadwork_test`.
 
 ## What there is
 
@@ -18,18 +18,31 @@ The rules of gameplay file 10, for everything that drives on roads. Code: `Sim/i
 - `Edge::cut_a` and `cut_b`: vehicles wait there, and turns begin there.
 - `Edge::crossings`: where it crosses tracks at the same height.
 
-## In the world (maps thread)
+## Commands
 
-- Keep one `Traffic` beside `Railway`. In `World::SetNet` call `traffic.SetStreets(net, streets, split)` after the railway. Vehicles go on where they are, also when a road is divided or becomes another kind.
-- **Roads that are divided**: `FollowSplit(streets, after, split)`. Null: refuse the plan, because a new crossing would lie in front of a gate.
-- **Another kind, direction or rails**: `traffic.Danger(next network)` says why it must wait. Empty: do it.
-- **Taking a road away**: refuse when `traffic.Holds(edge)` or `HoldsStreets(*streets, edge)`. Private cars just disappear.
-- **Building** (`RoadDraft`): `PlanStreets(place, traffic.Map(), stops, company, draft, around)`, then `traffic.Danger(plan.streets)`, pay, `SetStreets`, and level the ground of `plan.pads`. A removed depot frees `PadsOf(yard)`. `OnYard` keeps other buildings away from a depot, as `OnDepot` does. Undo: `StreetsWithout(now, before, after)`, and `FitsOn`.
-- **Commands** (`TrafficCommand`): `traffic.Do(company, command, scene)`. `CarsRule` only for the host.
-- **Each step**, after the trains: `traffic.Step(scene, [&](uint32_t e, double s, double t) { return rail.Coming(e, s, t); })`. A train that finds a vehicle on a crossing destroys it.
-- **Companies**: `Merged`, `Closed` and `FactsOf`, as for `Railway`.
-- **Road works**: `DigUp(centre, radius, until, seed)` gives the new Streets for `Favour::RoadWorks`. Streets with stops or depots stay open, and nobody can be shut in. They end by themselves.
-- **Saving**: `Fields`, then `Loaded(net)`. False: the save is damaged.
+- `BuildRoads{RoadDraft}`: a depot, a waypoint, who goes first at a crossing, or removing them. Preview: `PlanStreets(world.Here(), Roads()->Map(), stations, company, draft, around)`. `Result::id` is the new depot. `Remove` on a depot does the same, and `FindTarget` gives `Target::yard`.
+- `BuildRing{RingDraft}`: a roundabout, see below.
+- `TrafficCommand`: buying, selling, orders and groups, as `TrainCommand`. `CarsRule` is only for the host.
+- `DriveSide{left}`: only for the host, and only while there are no vehicles. Private cars start again.
+- `Build` with `Draft::road`, `one_way` and `tram`: a new road of any kind. `ChangeRoad`: another kind, direction or rails for a road that is there.
+
+## Kinds of roads
+
+`SpecOf(RoadKind)` has everything about a kind: lanes, width, speed, year, price. `RulesOf(edge)` has the widths, slope and radius of this road. Never use the numbers of a street for all roads.
+
+- **Highway**: always one direction, from a to b. When it goes on from another one it takes over its direction. `OtherHalf(plan, left_hand)` gives the draft for the half beside it: build both with one `Build` and `more`. No houses, depots, stops or level crossings.
+- **Another kind** (`ChangeRoad`, with a and b on the road, or the same place for one stretch): `PlanRoadChange` gives the preview. When houses stand too close it is refused, and `RoadChange::houses` holds them. Ask the player, and send it again with `houses` set. A town keeps its streets, or gets wider ones, and its council has to agree.
+- **Where roads of different width meet** the wider one narrows in the crossing. `RoadSurface::verge` is the grass or gravel beside roads without a pavement: a surface of its own for the picture.
+- Changing back needs the old room: undo is refused when somebody has built there.
+
+## How the world keeps them together
+
+- All roads and tracks change in `World::SetNet`: first the trains, then the traffic. Vehicles go on where they are, also when a road is divided or becomes another kind.
+- A plan that divides a road carries `Plan::streets`. It is refused when a new crossing would lie in front of a gate.
+- `Traffic::Danger` says why a change must wait: a depot with vehicles inside, a road on which a vehicle could not go on, a crossing that becomes a roundabout, a yard with bays. Taking a road away asks `Holds` and `HoldsStreets`. Private cars never stand in the way: where a change would push two together, one disappears.
+- A road in one direction that goes on as one in both has no crossing, but vehicles change sides there. They get 7 m at both ends for it.
+- `Favour::RoadWorks` digs up some streets of the town (`DigUp`). Streets with stops or depots stay open, nobody is shut in, and it ends by itself.
+- Saved in the section "road" since version 2. Older games get empty roads.
 - Numbers of road vehicles start at 1 << 28, so orders, lines and news never mix them up with trains.
 
 ## For the picture (game thread)
@@ -68,9 +81,7 @@ A test looks at each vehicle on its real place, all the time, and fails when two
 
 `PlanRing` (rv/ring.h) turns a crossing of three or more roads into a roundabout. It is a circle of ordinary one-way streets, so the picture and the traffic need nothing new; `OnRing(edge)` tells which ones.
 
-1. `Traffic::Danger(plan)`: why it must wait, for the player. Empty when it can be built now.
-2. `SetStreets(plan.divided, plan.streets, plan.split)`: the roads cut at the circle.
-3. `SetStreets(plan.after, plan.streets)`, with `plan.layout` for the stations: the middle is gone and the ring is there. `plan.fresh` and `plan.touched` are for `FitLand`.
+`BuildRing` builds it. In a town there are nearly always houses in the way: then it is refused, `RingPlan::houses` holds them, and with `RingDraft::houses` they are pulled down. Without a chosen size it takes the one that costs the fewest houses. All of it is one step for undo.
 
 Choices: 28 m to the middle of the road if there is room, else 24, 20 or 16 m; the player can choose 16 to 40 m. Small ones cost speed: in a busy town with one at each second crossing, buses drove 5.2 m/s with ordinary crossings, 4.9 to 5.3 with 28 m, 4.3 with 20 m and 2.5 with 16 m. Who is on the ring goes first, there are never lights, and vehicles enter while it is less than half full. No trams, highways, bridges, stops or depots on it.
 

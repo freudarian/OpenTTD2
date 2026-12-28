@@ -7,7 +7,8 @@ namespace rv {
 struct Vertex { Vec3 p; double u, v; };                       ///< On asphalt u is the distance from the middle and v the distance along. On crossings u is 100.
 struct Surface { std::vector<Vertex> vertices; std::vector<uint32_t> indices; }; ///< Triangles turn from x to y, seen from above.
 
-struct RoadSurface { Surface asphalt, pavement, deck; };      ///< The deck is the body of a bridge.
+/** Verge: what lies beside roads without pavements, grass or gravel. Where a road with a pavement meets one without, the corner is pavement. Deck: the body of a bridge. */
+struct RoadSurface { Surface asphalt, pavement, deck, verge; };
 void AddRoad(RoadSurface &out, const Edge &road);
 void AddCrossing(RoadSurface &out, const Network &net, uint32_t node);
 

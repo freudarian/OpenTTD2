@@ -701,7 +701,7 @@ Dispatch::Mark Traffic::MarkOf(OrderKind kind, uint32_t id) const
 bool Traffic::Stops(StopKind kind, const OrderList &list) const
 {
 	for (auto &[id, v] : this->vehicles) if (v.list == list.id) return kind == StopFor(v);
-	return kind != StopKind::Rail;
+	return kind == StopKind::Bus || kind == StopKind::Truck;
 }
 std::string Traffic::BadSwap(uint16_t from, uint16_t to) const
 {
@@ -871,6 +871,15 @@ Facts Traffic::FactsOf(uint8_t company, int32_t day) const
 /* ---------------------------------------------------------------- Saving */
 
 uint64_t Traffic::Digest() const { Hasher h; h(*this); return h.hash; }
+std::shared_ptr<const Traffic> Traffic::Copy() const
+{
+	auto to = std::make_shared<Traffic>(0);
+	to->vehicles = this->vehicles; to->cars = this->cars; to->lists = this->lists; to->groups = this->groups; to->swaps = this->swaps; to->habits = this->habits;
+	to->random = this->random; to->streets_saved = this->streets_saved; to->cars_percent = this->cars_percent; to->most_vehicles = this->most_vehicles;
+	to->next = this->next; to->next_car = this->next_car; to->year = this->year; to->model_year = this->model_year;
+	to->wrecks = this->wrecks; to->pace = this->pace; to->junctions = this->junctions;
+	return to;
+}
 std::vector<uint8_t> Traffic::Save() const { Saver s; s(*this); return Sealed(std::move(s)); }
 
 bool Traffic::Healthy() const

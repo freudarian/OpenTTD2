@@ -2,6 +2,7 @@
 #include "rv/bays.h"
 #include "rv/harbour.h"
 #include "rv/rails.h"
+#include "rv/streets.h"
 #include "rv/station.h"
 #include "rv/tuning.h"
 #include <cstdio>
@@ -118,12 +119,13 @@ bool Surroundings::OnStation(Vec3 p, double room) const
 	return false;
 }
 
-std::vector<Paved> PavedIn(const Layout *layout, const Rails *rails, Vec2 low, Vec2 high)
+std::vector<Paved> PavedIn(const Layout *layout, const Rails *rails, const Streets *streets, Vec2 low, Vec2 high)
 {
 	std::vector<Paved> out;
 	auto add = [&](Vec2 p, double radius) { if (p.x > low.x - radius && p.y > low.y - radius && p.x < high.x + radius && p.y < high.y + radius) out.push_back({p, radius}); };
 	constexpr double FAR = PLATFORM_MOST + 30;
 	if (rails) for (auto &[id, d] : rails->depots) for (double at = 2; at < SHED; at += 4) add(d.p.XY() + d.in * at, SHED_HALF + 0.8);
+	if (streets) for (auto &[id, y] : streets->yards) for (double a : {-YARD_WIDE / 4, YARD_WIDE / 4}) for (double d : {YARD_DEEP / 4, YARD_DEEP * 3 / 4}) add(y.p.XY() + y.in * d + y.in.Left() * a, 6.1);
 	if (layout) for (auto &[id, s] : layout->slabs) {
 		Vec2 a = s.line.front();
 		if (a.x < low.x - FAR || a.y < low.y - FAR || a.x > high.x + FAR || a.y > high.y + FAR) continue;
@@ -316,7 +318,7 @@ struct Builder {
 		for (uint32_t id : this->place.net.Near(x0 - 12, y0 - 12, x1 + 12, y1 + 12)) {
 			if (std::find(mine.begin(), mine.end(), id) != mine.end()) continue;
 			const Edge &e = *this->place.net.GetEdge(id);
-			double room = e.kind == Kind::Road ? ROAD_HALF + PAVEMENT + 0.8 : 2.3;
+			double room = e.kind == Kind::Road ? RulesOf(e).side + 0.8 : 2.3;
 			for (size_t i = 0; i < e.line.size(); i++) {
 				if (e.bridge[i] && e.z[i] > z + 9) continue; // High above the roofs.
 				if (start && (e.line[i] - *start).Dot(way) <= 0.5 && (e.line[i] - *start).Length() < 200) continue;
@@ -416,6 +418,7 @@ struct Builder {
 		this->plan.slope = std::abs(e.Slope(s));
 		if (this->plan.slope > STOP_SLOPE) return this->Fail(p.XY(), Text("The road is too steep for a stop: %.1f%%, and at most %.1f%% is possible.", this->plan.slope * 100, STOP_SLOPE * 100));
 		for (double c : e.crossings) if (c > from - 12 && c < to + 12) return this->Fail(p.XY(), "Too close to a level crossing.");
+		if (this->around && this->around->streets) for (auto &[id, y] : this->around->streets->yards) if (y.edge == e.id && y.s > from - 9 && y.s < to + 9) return this->Fail(p.XY(), "Too close to a depot: waiting vehicles would stand before its gate.");
 		std::vector<int> sides{1, -1};
 		if (!this->draft.both_sides) sides = {this->draft.other_side ? -1 : 1};
 		for (auto &[id, b] : this->old.berths) {
@@ -667,11 +670,22 @@ struct Builder {
 			for (uint32_t id : net.Near(middle.x - e.Length(), middle.y - e.Length(), middle.x + e.Length(), middle.y + e.Length())) if (const Edge &r = *net.GetEdge(id); r.kind == Kind::Road) {
 				for (double s : r.crossings) if (Hit h = net.Nearest(r.path.At(s), 1, Kind::Track); h.edge == e.id) for (int i = std::max(1, int(h.s / step) - 2); i <= std::min(last - 1, int(h.s / step) + 3); i++) wish.fixed[i] = e.z[i];
 			}
+			/* Where it crosses another track at the same height or shares its bed beside a switch, both stay as they are. The same below and on top of a bridge. */
+			std::vector<std::pair<int, double>> beside; // Other tracks on the same bed.
+			for (int i = 1; i < last; i++) for (uint32_t id : net.Near(e.line[i].x - 12, e.line[i].y - 12, e.line[i].x + 12, e.line[i].y + 12)) {
+				const Edge &o = *net.GetEdge(id);
+				if (id == e.id) continue;
+				const Hit h = NearestOf(o, e.line[i]);
+				const double up = o.Z(h.s) - e.z[i];
+				if (h.distance > rules.side + RulesOf(o).side || std::abs(up) > 14) continue;
+				if (std::abs(up) > 3 || h.distance < 3.5) wish.fixed[i] = e.z[i]; else if (o.kind == Kind::Track) beside.push_back({i, o.Z(h.s)});
+			}
 			for (auto &[id, o] : this->old.berths) if (o.edge == e.id) for (int i = int(o.from / step); i <= std::min(last, int(std::ceil(o.to / step))); i++) wish.fixed[i] = e.z[i];
-			for (int i = i0; i <= i1; i++) wish.fixed[i] = z;
+			for (int i = i0; i <= i1; i++) { if (auto f = wish.fixed.find(i); f != wish.fixed.end() && i > 0 && i < last && std::abs(f->second - z) > 0.3 && !shared) return this->Fail(e.line[i], "Another track or a bridge is here, so this one cannot become level."); wish.fixed[i] = z; }
 			if ((i0 == 0 || i1 == last) && (std::abs(e.z[0] - (i0 == 0 ? z : e.z[0])) > 0.01 || std::abs(e.z[last] - (i1 == last ? z : e.z[last])) > 0.01)) return this->Fail(middle, "The whole track climbs here, so it cannot become level.");
 			heights = Profile(wish);
 			for (int i = 0; i < last; i++) if (std::abs(heights[i + 1] - heights[i]) / step > rules.grade * 1.04) return this->Fail(e.line[i], "The track is too steep here for a level platform. Leave more room to climb before and after it.");
+			for (auto [i, other] : beside) if (std::abs(heights[i] - other) > std::max(1.0, std::abs(e.z[i] - other) + 0.3)) return this->Fail(e.line[i], "The track beside this one is not level here. Build the platform where both are level.");
 		}
 
 		const double edge = PlatformEdge(PLATFORM_RADIUS), side = this->draft.other_side ? -1 : 1, off = side * (edge + SLAB_ONE / 2);

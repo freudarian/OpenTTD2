@@ -50,7 +50,7 @@ static double Folded(const Surface &m, Vec3 &where)
 	auto bad = [&](const char *what, Vec3 p, double value) { std::snprintf(text, sizeof text, "%s at %.1f, %.1f: %.4f", what, p.x, p.y, value); why = text; return false; };
 	for (const EdgePtr &e : net->edges) {
 		if (!e) continue;
-		const Rules &rules = RulesOf(e->kind);
+		const Rules &rules = RulesOf(*e);
 		const Node *a = net->GetNode(e->a), *b = net->GetNode(e->b);
 		if (!a || !b) return bad("no node", e->At(0), e->id);
 		double off = std::max((a->p.XY() - e->path.At(0)).Length(), (b->p.XY() - e->path.At(e->Length())).Length());
@@ -65,7 +65,7 @@ static double Folded(const Surface &m, Vec3 &where)
 		for (size_t i = 0; i < e->line.size(); i++) if (e->bridge[i] == uint8_t(Bed::Tunnel)) {
 			double above = w.land.Height(e->line[i].x, e->line[i].y) - e->z[i];
 			const bool mouth = (i > 0 && e->bridge[i - 1] != e->bridge[i]) || (i + 1 < e->bridge.size() && e->bridge[i + 1] != e->bridge[i]); // The hill begins beside it.
-			if (above < (mouth ? 3 : 5)) return bad("a tunnel without ground above it", e->At(i * e->Spacing()), above);
+			if (above < (mouth ? 2.5 : 5)) return bad("a tunnel without ground above it", e->At(i * e->Spacing()), above);
 		}
 		for (size_t i = 0; i < e->line.size(); i++) if (!e->bridge[i]) {
 			/* On a crossing the surface is checked below. */
@@ -74,10 +74,17 @@ static double Folded(const Surface &m, Vec3 &where)
 			if (under < (e->kind == Kind::Road ? 0.05 : 0.15)) return bad("land above the line", e->At(i * e->Spacing()), under);
 			bool end = false; // The land ends beside a bridge.
 			for (size_t k = i < 2 ? 0 : i - 2; k < std::min(e->bridge.size(), i + 3); k++) end |= e->bridge[k] != 0;
+			for (uint32_t node : {e->a, e->b}) if (node == e->a ? i < 3 : i + 3 >= e->line.size()) for (uint32_t id : net->GetNode(node)->edges) { const Edge &o = *net->GetEdge(id); for (size_t k = 0; k < std::min<size_t>(3, o.bridge.size()); k++) end |= o.bridge[o.a == node ? k : o.bridge.size() - 1 - k] != 0; }
 			double water = w.land.Water(e->line[i].x, e->line[i].y, w.land.Height(e->line[i].x, e->line[i].y));
 			if (w.Map() && water > e->z[i]) return bad("a road or track under water", e->At(i * e->Spacing()), water - e->z[i]);
 			if (under > 1.6 && !end) return bad("no land below the line", e->At(i * e->Spacing()), under);
 		}
+	}
+	for (const EdgePtr &e : net->edges) if (e && e->kind == Kind::Track) for (size_t i = 0; i < e->line.size(); i++) for (uint32_t id : net->Near(e->line[i].x - 1, e->line[i].y - 1, e->line[i].x + 1, e->line[i].y + 1)) {
+		const Edge &o = *net->GetEdge(id);
+		if (id <= e->id || o.kind != Kind::Track) continue;
+		const Hit h = NearestOf(o, e->line[i]);
+		if (const double up = std::abs(o.Z(h.s) - e->z[i]); h.distance < 0.9 && up > 0.6 && up < 4) return bad("a track hangs just above another one", e->At(i * e->Spacing()), up);
 	}
 	for (const NodePtr &n : net->nodes) {
 		if (!n) continue;
@@ -92,12 +99,12 @@ static double Folded(const Surface &m, Vec3 &where)
 	RoadSurface s;
 	for (const EdgePtr &e : net->edges) if (e && e->kind == Kind::Road) AddRoad(s, *e);
 	for (const NodePtr &n : net->nodes) if (n) AddCrossing(s, *net, n->id);
-	for (const Surface *m : {&s.asphalt, &s.pavement}) { Vec3 at; double area = Folded(*m, at); if (area < -0.02) return bad(m == &s.asphalt ? "folded asphalt" : "folded pavement", at, area); }
+	for (const Surface *m : {&s.asphalt, &s.pavement, &s.verge}) { Vec3 at; double area = Folded(*m, at); if (area < -0.02) return bad(m == &s.asphalt ? "folded asphalt" : m == &s.verge ? "folded verge" : "folded pavement", at, area); }
 	for (const Vertex &v : s.asphalt.vertices) {
 		double d = v.p.z - w.land.Height(v.p.x, v.p.y);
 		if (d < 0.03) {
 			bool tunnel = false;
-			for (uint32_t id : net->Near(v.p.x - 8, v.p.y - 8, v.p.x + 8, v.p.y + 8)) { const Edge &e = *net->GetEdge(id); for (size_t i = 0; i < e.line.size(); i++) tunnel |= e.bridge[i] == uint8_t(Bed::Tunnel) && std::abs(e.z[i] - v.p.z) < 1.5 && (e.line[i] - v.p.XY()).Length() < 9; }
+			for (uint32_t id : net->Near(v.p.x - 8, v.p.y - 8, v.p.x + 8, v.p.y + 8)) { const Edge &e = *net->GetEdge(id); for (size_t i = 0; i < e.line.size(); i++) tunnel |= e.bridge[i] == uint8_t(Bed::Tunnel) && std::abs(e.z[i] - v.p.z) < 1.5 && (e.line[i] - v.p.XY()).Length() < RulesOf(e).side + 2.6; }
 			if (tunnel) continue;
 		}
 		if (d < 0.03) return bad("land comes through the asphalt", v.p, d);

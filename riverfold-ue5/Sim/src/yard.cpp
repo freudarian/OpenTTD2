@@ -56,7 +56,7 @@ bool Railway::Fits(const std::vector<RailCar> &cars) const { return LengthOf(car
 int Railway::Whole(const RealTrain &t, int from, int count, int &first) const
 {
 	first = std::clamp(from, 0, int(t.cars.size()));
-	int last = std::min(first + std::max(count, 0), int(t.cars.size()));
+	int last = first + std::clamp(count, 0, int(t.cars.size()) - first);
 	if (count <= 0) { first = 0; last = int(t.cars.size()); }
 	while (first > 0 && t.cars[first - 1].tied) first--;
 	while (last > first && last < int(t.cars.size()) && t.cars[last - 1].tied) last++;

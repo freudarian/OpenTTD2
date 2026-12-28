@@ -93,7 +93,7 @@ void World::MakeTowns(const NewGame &game, const Parallel &parallel)
 	this->towns->next_town = uint32_t(places.size() + 1);
 
 	std::vector<uint32_t> edges, nodes;
-	for (const EdgePtr &e : this->net->edges) if (e) { edges.push_back(e->id); this->woods->ClearAlong(e->Open(), TreeRoom(e->kind)); }
+	for (const EdgePtr &e : this->net->edges) if (e) { edges.push_back(e->id); this->woods->ClearAlong(e->Open(), TreeRoom(*e)); }
 	for (const NodePtr &n : this->net->nodes) if (n) nodes.push_back(n->id);
 	std::vector<LandChange> log;
 	FitLand(this->land, *this->net, edges, nodes, parallel, log);
@@ -112,15 +112,15 @@ void World::RefreshSpots()
 
 void World::BuildStreet(const Plan &plan)
 {
-	this->SetNet(plan.after, plan.rails, plan.split);
+	this->SetNet(plan.after, plan.rails, plan.split, plan.streets);
 	if (plan.layout && plan.layout != this->stations->Plan()) this->Platforms(plan.layout);
 	std::vector<LandChange> log;
 	FitLand(this->land, *this->net, plan.fresh, plan.touched, this->Workers(), log);
 	for (const LandChange &c : log) this->changed.push_back(c.tile);
 	for (uint32_t id : plan.fresh) {
 		const Edge &e = *this->net->GetEdge(id);
-		this->woods->ClearAlong(e.Open(), TreeRoom(e.kind));
-		this->scars.MarkAlong(e.Open(), RulesOf(e.kind).flat + 7, this->woods->month);
+		this->woods->ClearAlong(e.Open(), TreeRoom(e));
+		this->scars.MarkAlong(e.Open(), RulesOf(e).flat + 7, this->woods->month);
 	}
 	this->woods_copy = nullptr;
 }
@@ -365,6 +365,7 @@ Result World::Run(uint8_t, const AskTown &c)
 		case Favour::SmallAdverts: case Favour::Adverts: case Favour::LargeAdverts: this->Advertise(t, spec); break;
 		case Favour::RoadWorks:
 			t.works_until = day + spec.days;
+			this->SetNet(this->net, nullptr, {}, this->traffic->DigUp({t.x / 1000.0, t.y / 1000.0}, 400, this->economy->clock.tick + int64_t(spec.days) * tune::DAY_TICKS, uint64_t(this->tick) * 1000003 + t.id));
 			this->economy->Tell(NewsKind::TownWorks, 1, 0, {Party::Type::Town, t.id}, t.x, t.y, "Road works in " + t.name + ". " + name + " pays for them.", t.name, me);
 			break;
 		case Favour::Statue: t.statues.push_back(me); this->towns->Judge(t.id, me, 60); this->RefreshRights(t); break;

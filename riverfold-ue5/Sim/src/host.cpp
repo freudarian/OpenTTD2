@@ -7,7 +7,7 @@ namespace rv::online {
 /* Seconds, unless something else is said. */
 static constexpr double SILENCE = 15, STRANGER = 120, LOADING = 600, PAUSE_FOR_JOINING = 60, SLOW_TOLD = 5, SLOW_ENDS = 60, SLOW_BEHIND = 20;
 static constexpr double WORK = 0.015;      ///< For commands of guests, in one frame.
-static constexpr size_t MOST_STRANGERS = 32, STRANGERS_EACH = 8, MOST_WAITING = 300;
+static constexpr size_t MOST_STRANGERS = 32, STRANGERS_EACH = 8, MOST_WAITING = 3000; ///< Waiting: only against running out of memory. How much somebody may send is counted in time (Visitor::messages), because a slow moment of the host is not the fault of who waits.
 static constexpr uint32_t PARTS_AHEAD = 24;
 static constexpr int32_t MONTH_DAYS = 30;
 static double Clock() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
@@ -407,7 +407,9 @@ void Host::On(Visitor &g, online::Invite &m)
 	auto gate = this->book.gates.find(company);
 	if (!company || gate == this->book.gates.end() || !this->book.accounts.contains(m.player)) { this->Refuse(g, 0, "This is not possible."); return; }
 	if (!m.on) { gate->second.invited.erase(m.player); return; }
-	if (!gate->second.invited.insert(m.player).second) return;
+	if (gate->second.invited.contains(m.player)) return;
+	if (!g.chats.Take(1)) { this->Refuse(g, 0, "Not so fast. Wait a moment before you invite somebody again."); return; }
+	gate->second.invited.insert(m.player);
 	Chat c;
 	c.to = Chat::To::Player; c.from = g.player; c.target = m.player; c.name = this->book.accounts[g.player].name;
 	c.text = "You can join " + this->world->Money()->companies.at(company).name + ".";

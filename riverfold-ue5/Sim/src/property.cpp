@@ -64,6 +64,11 @@ ClearPlan PlanClear(const Network &net, const Surroundings &around, const Clear 
 		plan.depots.push_back(id);
 		plan.cost += tune::DEPOT_PRICE / 10 / 1000 * around.rate / 1000;
 	}
+	if (around.streets && c.stations) for (auto &[id, y] : around.streets->yards) if (box.Has(y.p.XY() + y.in * (tune::YARD_DEEP / 2))) {
+		if (y.company != around.company) { keep(FOREIGN); continue; }
+		plan.yards.push_back(id);
+		plan.cost += tune::YARD_PRICE / 10 / 1000 * around.rate / 1000;
+	}
 	if (around.buildings && c.buildings) for (const BuildingPtr &b : around.buildings->Near(box.low, box.high)) if (box.Has(b->p.XY())) {
 		plan.buildings.push_back(b->id);
 		plan.cost += (400000 + 60000 * int64_t(b->Homes() + b->Jobs())) / 1000 * around.rate / 1000;
@@ -95,6 +100,10 @@ ClearPlan PlanClear(const Network &net, const Surroundings &around, const Clear 
 			for (auto &[n, x] : around.rails->signals) if (x.edge == id) never.push_back({x.s - 4, x.s + 4});
 			for (auto &[n, w] : around.rails->waypoints) if (w.edge == id) never.push_back({w.s - 4, w.s + 4});
 		}
+		if (around.streets) {
+			for (auto &[n, y] : around.streets->yards) if (y.edge == id) never.push_back({y.s - tune::YARD_CLEAR, y.s + tune::YARD_CLEAR});
+			for (auto &[n, w] : around.streets->points) if (w.edge == id) never.push_back({w.s - 4, w.s + 4});
+		}
 		const double from = e.cut_a + 14, to = whole - e.cut_b - 14;
 		auto cut = [&](double s, int way) {
 			for (bool moved = true; moved;) {
@@ -119,13 +128,17 @@ ClearPlan PlanClear(const Network &net, const Surroundings &around, const Clear 
 				for (auto &[n, w] : around.rails->waypoints) held |= w.edge == id && w.s >= p.from && w.s <= p.to;
 				for (auto &[n, d] : around.rails->depots) held |= ((p.from == 0 && d.node == e.a) || (p.to == whole && d.node == e.b)) && std::find(plan.depots.begin(), plan.depots.end(), n) == plan.depots.end();
 			}
+			if (around.streets) {
+				for (auto &[n, w] : around.streets->points) held |= w.edge == id && w.s >= p.from && w.s <= p.to;
+				for (auto &[n, y] : around.streets->yards) held |= y.edge == id && y.s >= p.from && y.s <= p.to && std::find(plan.yards.begin(), plan.yards.end(), n) == plan.yards.end();
+			}
 			if (held) { keep("There is a depot or a waypoint on it."); continue; }
 			if (p.to - p.from < 1) continue;
 			plan.pieces.push_back(p);
 			plan.cost += std::llround(p.to - p.from) * 5000 / 1000 * around.rate / 1000;
 		}
 	}
-	plan.ok = !plan.pieces.empty() || !plan.platforms.empty() || !plan.depots.empty() || !plan.buildings.empty() || c.trees;
+	plan.ok = !plan.pieces.empty() || !plan.platforms.empty() || !plan.depots.empty() || !plan.yards.empty() || !plan.buildings.empty() || c.trees;
 	if (!plan.ok) plan.problem = plan.why.empty() ? "There is nothing to clear here." : plan.why;
 	return plan;
 }
@@ -159,6 +172,9 @@ Result World::DropPieces(uint8_t player, std::vector<ClearPlan::Piece> pieces, i
 		return false;
 	});
 	if (pieces.size() < all) { kept += int(all - pieces.size()); r.message = "A train is on this track, or on its way there. Try again when it has passed."; }
+	const size_t still = pieces.size();
+	std::erase_if(pieces, [&](const ClearPlan::Piece &p) { return this->traffic->Holds(p.edge); });
+	if (pieces.size() < still) { kept += int(still - pieces.size()); r.message = "A vehicle is on this road. Try again when it has passed."; }
 	int64_t cost = 0;
 	for (const ClearPlan::Piece &p : pieces) cost += std::llround(p.to - p.from) * 5000;
 	cost = this->economy->Cost(cost);
@@ -192,16 +208,19 @@ Result World::DropPieces(uint8_t player, std::vector<ClearPlan::Piece> pieces, i
 	}
 	LayoutPtr platforms = this->stations->Plan();
 	RailsPtr rails = this->railway->Plan();
+	StreetsPtr streets = this->traffic->Plan();
 	if (!split.empty()) {
 		platforms = FollowSplit(platforms, *this->net, *now, split);
 		rails = platforms ? FollowSplit(rails, *now, split) : nullptr;
-		if (!rails) { kept += int(pieces.size()); r.message = "There is a signal, a platform or a depot in the way."; return r; }
+		streets = rails ? FollowSplit(streets, *now, split) : nullptr;
+		if (!streets) { kept += int(pieces.size()); r.message = "There is a signal, a platform or a depot in the way."; return r; }
 	}
 	Past p;
 	p.net_before = this->net;
 	p.rails_before = this->railway->Plan();
+	if (streets != this->traffic->Plan()) { p.streets_before = this->traffic->Plan(); p.streets_after = streets; }
 	if (!split.empty()) {
-		this->SetNet(now, rails, split);
+		this->SetNet(now, rails, split, streets);
 		this->FollowTrains(split);
 		if (platforms != this->stations->Plan()) { p.layout_before = this->stations->Plan(); p.layout_after = platforms; this->Platforms(platforms); }
 		now = std::make_shared<Network>(*now);
@@ -228,7 +247,7 @@ Result World::DropPieces(uint8_t player, std::vector<ClearPlan::Piece> pieces, i
 	this->FreeLand(dropped, p.land);
 	FitLand(this->land, *now, {}, touched, parallel, p.land);
 	this->scars.Log(&p.scars);
-	for (const EdgePtr &e : dropped) this->scars.MarkAlong(e->Open(), RulesOf(e->kind).flat + 3, this->woods->month);
+	for (const EdgePtr &e : dropped) this->scars.MarkAlong(e->Open(), RulesOf(*e).flat + 3, this->woods->month);
 	this->scars.Log(nullptr);
 	for (const LandChange &change : p.land) r.tiles.push_back(change.tile);
 	this->Remember(player, std::move(p));
@@ -272,6 +291,10 @@ Result World::Run(uint8_t player, const Clear &c, const Parallel &parallel)
 		const Box box(c.ax, c.ay, c.bx, c.by);
 		for (const BuildingPtr &x : this->towns->buildings.Near(box.low, box.high)) if (x->id == id) b = x;
 		if (b && !one(here(b->p.XY()))) { kept += int(plan.buildings.end() - std::find(plan.buildings.begin(), plan.buildings.end(), id)) - 1; break; } // The council is angry, or the money is gone.
+	}
+	for (uint32_t id : plan.yards) {
+		const Yard &y = this->traffic->Plan()->yards.at(id);
+		one(here(y.p.XY() + y.in * (tune::YARD_DEEP / 2)));
 	}
 	const bool town = std::any_of(plan.pieces.begin(), plan.pieces.end(), [&](const ClearPlan::Piece &p) { const Edge *e = this->net->GetEdge(p.edge); return e && e->kind == Kind::Road && e->owner == 0; });
 	const std::string council = town ? this->Council({(c.ax / 1000.0 + c.bx / 1000.0) / 2, (c.ay / 1000.0 + c.by / 1000.0) / 2}, "demolishing") : "";
@@ -325,7 +348,7 @@ Result World::Run(uint8_t player, const BuyLand &c, const Parallel &)
 	if (box.Large()) { r.message = "This area is too large. Choose at most 2 km at once."; return r; }
 	const Place place = this->Here();
 	const Vec2 far{40, 40};
-	const std::vector<Paved> paved = PavedIn(place.layout, place.rails, box.low - far, box.high + far);
+	const std::vector<Paved> paved = PavedIn(place.layout, place.rails, place.streets, box.low - far, box.high + far);
 	const int64_t money = this->economy->settings[Setting::Unlimited] || this->Creative() ? INT64_MAX : this->economy->companies.at(this->payer).cash;
 	int64_t cost = 0;
 	int taken = 0, full = 0, poor = 0;
@@ -343,15 +366,15 @@ Result World::Run(uint8_t player, const BuyLand &c, const Parallel &)
 		if (c.sell) {
 			if (owner != this->payer) continue;
 			now->owner.erase(at);
-			cost -= price / 2;
+			cost -= LAND_PRICE / 2; // Not of the price inside a town, or land beside it would give a profit when the town has grown.
 		} else {
 			if (owner == this->payer) continue;
 			bool free = owner == 0 && !place.Wet(m);
 			auto inside = [&](Vec2 q, double room) { return q.x > low.x - room && q.y > low.y - room && q.x < high.x + room && q.y < high.y + room; };
-			if (free) for (uint32_t id : this->net->Near(low.x - 8, low.y - 8, high.x + 8, high.y + 8)) {
+			if (free) for (uint32_t id : this->net->Near(low.x - 11, low.y - 11, high.x + 11, high.y + 11)) {
 				const Edge &e = *this->net->GetEdge(id);
 				if (e.owner == this->payer) continue; // Land around one's own things.
-				for (size_t i = 0; i < e.line.size() && free; i++) free = e.bridge[i] || !inside(e.line[i], RulesOf(e.kind).side);
+				for (size_t i = 0; i < e.line.size() && free; i++) free = e.bridge[i] || !inside(e.line[i], RulesOf(e).side);
 			}
 			if (free) for (const BuildingPtr &b : this->towns->buildings.Near(low - far, high + far)) free &= b->Distance(m) > Lands::SQUARE * 0.71;
 			if (free) for (const SitePtr &s : *this->economy->Sites()) free &= s->Distance(m) > Lands::SQUARE * 0.71;

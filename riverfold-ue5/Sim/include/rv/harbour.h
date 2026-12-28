@@ -32,9 +32,9 @@ Quay FindQuay(const Place &place, Vec2 p, Vec2 want, double length, double yard,
 
 /** Where a ship lies at a dock, so many metres along the quay to the middle of it. And from where it moves sideways to that place. */
 struct Mooring { Vec2 at, before, along; };
-Mooring MooringAt(const Berth &dock, double middle, double beam);
+Mooring MooringAt(const Berth &dock, double middle, double beam, double body = 40);
 double DockLength(const Berth &dock);
-bool DockFits(const Sea &sea, const Berth &dock); ///< Deep and high enough for this size of ship.
+bool DockFits(const Sea &sea, const Berth &dock, double body = 40); ///< Deep and high enough for this size of ship.
 
 struct Shipyard {
 	uint32_t id = 0;
@@ -42,9 +42,10 @@ struct Shipyard {
 	std::string name;
 	Vec2 p, out;                           ///< The middle of its hall at the shore, and the direction towards the water.
 	double z = 0;                          ///< Its floor.
-	Vec2 Gate() const { return this->p + this->out * SLIP; } ///< Where ships appear and go in.
-	static constexpr double SLIP = 62, HALF = 22, BACK = 26; ///< Metres to the gate, half its width, and its ground on land.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.company, s.name, s.p.x, s.p.y, s.out.x, s.out.y, s.z); }
+	double slip = 62;                      ///< Metres to its gate: the slipway goes so far that the water is deep enough.
+	Vec2 Gate() const { return this->p + this->out * this->slip; } ///< Where ships appear and go in.
+	static constexpr double HALF = 22, BACK = 26; ///< Metres: half its width, and its ground on land.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.company, s.name, s.p.x, s.p.y, s.out.x, s.out.y, s.z, s.slip); }
 };
 /** A point on the water for orders. It belongs to nobody. */
 struct Buoy {

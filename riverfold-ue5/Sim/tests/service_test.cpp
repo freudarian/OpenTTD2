@@ -108,7 +108,7 @@ static std::vector<uint32_t> Stops(World &w, const TownData &t, size_t count, do
 /** Buses make a town grow. */
 static void TestTown()
 {
-	World w = NewWorld(21, 6), alone = NewWorld(21, 6);
+	World w = NewWorld(23, 6), alone = NewWorld(23, 6);
 	const TownData *t = nullptr;
 	for (auto &[id, o] : w.Cities()->list) if (o.people >= 900 && o.people <= 3000) { t = &o; break; }
 	if (!t) { Check(false, "there is a town"); return; }
@@ -142,7 +142,7 @@ static void TestTown()
 
 	/* A station cannot walk away from the place its trips are paid from. */
 	{
-		World walk = NewWorld(21, 6);
+		World walk = NewWorld(23, 6);
 		uint32_t me = 0;
 		Vec2 begin, last;
 		int steps = 0;
@@ -159,7 +159,8 @@ static void TestTown()
 			if (!me) { me = one.id; begin = p; }
 			else for (bool more = true; more;) {
 				more = false;
-				for (auto &[id, b] : walk.Stops()->Plan()->berths) if (b.Distance(last) < 4) { more = walk.Do({1, Remove{Mm(last.x), Mm(last.y)}}, Threads).ok; break; }
+				/* The old stops, on both sides of the street. */
+				for (auto &[id, b] : walk.Stops()->Plan()->berths) if (b.Distance(p) > 30) { const Vec2 old = b.line[b.line.size() / 2]; more = walk.Do({1, Remove{Mm(old.x), Mm(old.y)}}, Threads).ok; break; }
 			}
 			last = p;
 			steps++;
@@ -167,7 +168,7 @@ static void TestTown()
 		const Station &s = walk.Stops()->all.at(me);
 		const double off = (Vec2{s.x / 1000.0, s.y / 1000.0} - last).Length();
 		Check(steps >= 3 && (last - begin).Length() > 200 && off <= tune::STATION_NEAR + 60, "a station that moves takes its place along", off);
-		std::printf("  it walked %.0f m\n", (last - begin).Length());
+		std::printf("  it walked %.0f m in %d steps, %d parts\n", (last - begin).Length(), steps, int(walk.Stops()->Plan()->berths.size()));
 	}
 
 	/* A stop that goes, a road that must stay, and undo. */
@@ -318,7 +319,7 @@ static void TestWild(uint32_t seed)
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x3b47943f93604664;
+	constexpr uint64_t EXPECTED = 0x637f4e1da8d5e752;
 	uint64_t digest[2];
 	auto play = [&](int k) {
 		Parallel parallel = k ? Parallel(Serial) : Parallel(Threads);

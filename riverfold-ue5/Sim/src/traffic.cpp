@@ -480,7 +480,7 @@ double Traffic::Allowed(Mover &m, double stop_at, double &rest) const
 		if (last && stop_at >= 0) line(away(stop_at));
 	}
 	if (m.passed_by) allowed = std::min(allowed, m.pass_speed);
-	if (passed) for (const Borrowed &b : m.borrowed) {
+	if (m.passes) for (const Borrowed &b : m.borrowed) {
 		const double length = this->lanes->Of(b.lane.edge)->length;
 		line(length - b.from - 3 - this->PlaceIn(m, m.way.back().queue));
 	}
@@ -731,6 +731,7 @@ void Traffic::StepCars(Scene &scene)
 			}
 		}
 		this->Drive(c, -1, false, tick);
+		if (c.passes == NOBODY && c.speed < 0.05) { gone.push_back(id); continue; } // It stands on the wrong side, and nobody lets it in.
 		c.left -= c.head > was ? int32_t((c.head - was) * 1000) : 0;
 	}
 	for (uint32_t id : gone) { this->Unregister(this->cars.at(id)); this->cars.erase(id); }
@@ -780,6 +781,8 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 {
 	const LanesPtr old = this->lanes;
 	const LanesPtr next_lanes = std::make_shared<const Lanes>(std::move(net), now, old.get());
+	/* When everybody changes sides, there are no vehicles, and the cars start again. */
+	if (now->left_hand != old->streets->left_hand) this->cars.clear();
 	this->streets_saved = std::move(now);
 	/* The roads in the direction of travel that took the place of one. */
 	auto parts = [&](Way w, std::vector<Way> &out) {
@@ -798,7 +801,7 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 		bool whole = true;
 		for (const Way &w : m.route) { parts(w, list); whole &= !list.empty(); route.insert(route.end(), list.begin(), list.end()); }
 		m.route = whole ? route : std::deque<Way>{};
-		if (!whole && !(m.key & CAR)) this->Forget(static_cast<RoadVehicle &>(m));
+		if (!(m.key & CAR)) if (RoadVehicle &v = static_cast<RoadVehicle &>(m); !whole || (v.goal_way.edge && !next_lanes->Of(v.goal_way.edge))) this->Forget(v);
 		/* Everything on its way that is still as it was needs no work. */
 		bool same = true;
 		for (const Strip &s : m.way) {
@@ -809,7 +812,19 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 		if (same) return;
 		if (m.passes) if (Mover *u = this->Get(m.passes, true)) u->passed_by = 0;
 		if (m.passed_by) if (Mover *u = this->Get(m.passed_by, true)) { u->passes = 0; u->borrowed.clear(); }
-		m.passes = m.passed_by = 0; m.borrowed.clear(); m.old_lane = -1;
+		m.passes = m.passed_by = 0; m.old_lane = -1;
+		/* Who crosses the road to or from a depot still needs that piece of it. */
+		std::vector<Borrowed> keep;
+		if (std::any_of(m.way.begin(), m.way.end(), [](const Strip &s) { return s.type == Strip::Type::Out || s.type == Strip::Type::In; })) for (Borrowed b : m.borrowed) {
+			parts(b.lane, list);
+			double part = 0;
+			for (const Way &w : list) {
+				const double length = next_lanes->Of(w.edge)->length, middle = (b.from + b.to) / 2;
+				if (middle >= part && middle <= part + length && next_lanes->LanesOf(w)) keep.push_back({Lane(w, std::min<int>(b.lane.index, next_lanes->LanesOf(w) - 1)), b.from - part, b.to - part});
+				part += length;
+			}
+		}
+		m.borrowed = std::move(keep);
 
 		/* The road under it is gone. */
 		double along = 0;
@@ -937,9 +952,60 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 		const Vec3 now = this->lanes->Point(s.lane, s.from + at);
 		m->shift = std::clamp((was.XY() - now.XY()).Dot(this->lanes->Direction(s.lane, s.from + at).Left()), -7.0, 7.0);
 	}
+	if (!moved.empty()) this->Thin();
 	std::erase_if(this->pace, [&](auto &p) { return !this->lanes->Of(p.first.edge); });
 	std::erase_if(this->junctions, [&](auto &j) { return !this->lanes->At(j.first); });
+	for (auto &[id, v] : this->vehicles) if (v.aim == RoadVehicle::Aim::Yard && !this->lanes->streets->yards.contains(v.goal)) this->Forget(v);
 	for (auto &[id, v] : this->vehicles) if (v.way.empty() && !this->lanes->streets->yards.contains(v.depot)) for (auto &[yard, y] : this->lanes->streets->yards) if (y.company == v.company && y.tram == v.Model().tram) { v.depot = yard; break; }
+}
+
+/** After roads have changed: private cars that would stand in others, or on a crossing that has become larger, disappear. */
+void Traffic::Thin()
+{
+	std::map<std::pair<int, int>, std::vector<Vec3>> dots;
+	auto each = [&](Mover &m, const std::function<bool(Vec3, int, int)> &use) {
+		const double shift = m.shift;
+		m.shift = 0; // Where it will be soon.
+		bool good = true;
+		for (double b = 0.4; b < m.body && good; b += 1.2) if (Vec3 p; this->Point(m, b, p)) good = use(p, int(std::floor(p.x / 4)), int(std::floor(p.y / 4)));
+		m.shift = shift;
+		return good;
+	};
+	auto put = [&](Mover &m) { each(m, [&](Vec3 p, int x, int y) { dots[{x, y}].push_back(p); return true; }); };
+	for (auto &[id, v] : this->vehicles) put(v);
+	/* Two on a crossing whose ways did not meet before the change. */
+	std::map<uint32_t, std::vector<std::pair<uint16_t, double>>> crossing;
+	auto turns = [&](const Mover &m, const std::function<void(uint32_t, uint16_t, double)> &use) {
+		double at = 0;
+		for (const Strip &s : m.way) {
+			if (s.type == Strip::Type::Turn && m.head > at && m.Tail() < at + s.Length()) { const uint32_t node = this->lanes->EndOf(s.lane); use(node, uint16_t(s.turn - this->lanes->At(node)->turns.data()), m.Tail() - at); }
+			at += s.Length();
+		}
+	};
+	auto cross = [&](const Mover &m) { turns(m, [&](uint32_t node, uint16_t turn, double tail) { crossing[node].push_back({turn, tail}); }); };
+	auto clash = [&](const Mover &m) {
+		bool bad = false;
+		turns(m, [&](uint32_t node, uint16_t turn, double tail) {
+			const std::vector<Turn> &all = this->lanes->At(node)->turns;
+			if (auto c = crossing.find(node); c != crossing.end()) for (auto [other, its_tail] : c->second) if (const Turn::Meet *a = all[turn].Meets(other)) if (const Turn::Meet *b = all[other].Meets(turn)) bad |= tail < a->clear && its_tail < b->clear;
+		});
+		return bad;
+	};
+	for (auto &[id, v] : this->vehicles) cross(v);
+	std::vector<uint32_t> gone;
+	for (auto &[id, c] : this->cars) {
+		double length = 0;
+		for (const Strip &s : c.way) length += s.Length();
+		const bool free = c.head < length + 0.5 && !clash(c) && each(c, [&](Vec3 p, int x, int y) {
+			for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) if (auto l = dots.find({x + dx, y + dy}); l != dots.end()) for (Vec3 o : l->second) if (std::abs(o.z - p.z) < 3 && (o.XY() - p.XY()).Length() < 1.9) return false;
+			return true;
+		});
+		if (free) { put(c); cross(c); } else gone.push_back(id);
+	}
+	for (uint32_t id : gone) {
+		this->Unregister(this->cars.at(id));
+		this->cars.erase(id);
+	}
 }
 
 StreetsPtr Traffic::DigUp(Vec2 centre, double radius, int64_t until, uint64_t seed) const

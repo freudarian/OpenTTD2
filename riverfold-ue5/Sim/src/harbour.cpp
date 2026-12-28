@@ -13,9 +13,9 @@ using namespace tune;
 const DockSpec &DockOf(int size)
 {
 	static const DockSpec all[DOCKS] = {
-		{"Landing", 60, 14, 25, 9000000, 220, 0, false},
-		{"Quay", 130, 22, 50, 22000000, 320, 0, false},
-		{"Harbour with cranes", 240, 34, 85, 52000000, 450, 1905, true},
+		{"Landing", 60, 14, 40, 9000000, 220, 0, false},
+		{"Quay", 130, 22, 70, 22000000, 320, 0, false},
+		{"Harbour with cranes", 240, 34, 95, 52000000, 450, 1905, true},
 	};
 	return all[std::clamp(size, 1, DOCKS) - 1];
 }
@@ -77,12 +77,12 @@ Quay FindQuay(const Place &place, Vec2 p, Vec2 want, double length, double yard,
 }
 
 double DockLength(const Berth &b) { return (b.line.back() - b.line.front()).Length(); }
-Mooring MooringAt(const Berth &b, double middle, double beam)
+Mooring MooringAt(const Berth &b, double middle, double beam, double body)
 {
 	const Vec2 along = (b.line.back() - b.line.front()).Unit(), out = along.Left() * b.side, at = b.line.front() + along * middle;
-	return {at + out * (beam / 2 + 1.5), at + out * (beam / 2 + MOOR_ASIDE), along};
+	return {at + out * (beam / 2 + 1.5), at + out * (beam / 2 + std::max(MOOR_ASIDE, body / 2 + MOOR_TURN)), along};
 }
-bool DockFits(const Sea &sea, const Berth &b)
+bool DockFits(const Sea &sea, const Berth &b, double body)
 {
 	const double length = DockLength(b), beam = sea.size.beam / 10.0;
 	const int deep = sea.size.draught + KEEL_ROOM;
@@ -91,7 +91,11 @@ bool DockFits(const Sea &sea, const Berth &b)
 		const int i = sea.chart->IndexOf(m.at + (m.before - m.at).Unit() * 6);
 		if (i < 0 || sea.chart->depth[size_t(i)] < deep) return false;
 	}
-	return sea.Nearest(MooringAt(b, length / 2, beam).before, 40) >= 0;
+	for (double s : {body / 2, length / 2, length - body / 2}) {
+		const Mooring m = MooringAt(b, s, beam, body);
+		if (!sea.Straight(m.before, m.at + (m.before - m.at).Unit() * (Chart::CELL + beam / 2))) return false;
+	}
+	return true;
 }
 
 /* ---------------------------------------------------------------- What stands in the way */
@@ -128,7 +132,7 @@ std::vector<Corridor> PadsOf(const Shipyard &y)
 }
 bool OnHarbour(const Harbours &harbours, Vec2 p, double room)
 {
-	for (auto &[id, y] : harbours.yards) { const Vec2 to = p - y.p; if (to.Dot(y.out) > -Shipyard::BACK - room && to.Dot(y.out) < Shipyard::SLIP - 12 + room && std::abs(to.Cross(y.out)) < Shipyard::HALF + room) return true; }
+	for (auto &[id, y] : harbours.yards) { const Vec2 to = p - y.p; if (to.Dot(y.out) > -Shipyard::BACK - room && to.Dot(y.out) < y.slip - 12 + room && std::abs(to.Cross(y.out)) < Shipyard::HALF + room) return true; }
 	return false;
 }
 
@@ -156,17 +160,17 @@ struct HarbourBuilder {
 	}
 	bool Yard(Vec2 mouse)
 	{
-		const Quay q = FindQuay(this->place, mouse, {}, Shipyard::HALF * 2, Shipyard::BACK, 45);
+		const Quay q = FindQuay(this->place, mouse, {}, Shipyard::HALF * 2, Shipyard::BACK, 95);
 		if (!q.ok) return this->Fail(mouse, q.problem);
 		Shipyard y;
 		y.id = this->now->next++; y.company = this->company; y.out = q.out; y.z = q.level + 1.2;
-		/* The gate lies where the water is deep. */
-		y.p = q.front + q.out * (24 - Shipyard::SLIP);
-		if (this->place.Wet(y.p - q.out * Shipyard::BACK)) return this->Fail(y.p, "The water is too shallow here: the slipway would not reach the land.");
+		/* The hall stands on land, and the gate lies where the water is deep. */
+		y.p = q.back + q.out * Shipyard::BACK;
+		y.slip = (q.front - y.p).Length() + 24;
 		for (auto &[id, o] : this->old.yards) if ((o.p - y.p).Length() < 110) return this->Fail(y.p, "There is another shipyard here.");
 		if (this->place.layout) for (auto &[id, b] : this->place.layout->berths) if (b.kind == StopKind::Dock && b.Distance(y.Gate()) < 90) return this->Fail(y.p, "Too close to a dock: ships need room to turn.");
 		Vec2 where;
-		if (std::string why = Blocked(this->place, this->around, y.p - y.out * Shipyard::BACK, y.out, Shipyard::HALF * 2, Shipyard::BACK + Shipyard::SLIP - 12, where); !why.empty()) return this->Fail(where, why);
+		if (std::string why = Blocked(this->place, this->around, y.p - y.out * Shipyard::BACK, y.out, Shipyard::HALF * 2, Shipyard::BACK + y.slip - 12, where); !why.empty()) return this->Fail(where, why);
 		y.name = this->NameFor(y.p, "Shipyard");
 		this->now->yards[y.id] = y;
 		this->plan.fresh = y.id; this->plan.depth = q.depth;

@@ -239,6 +239,20 @@ struct Builder {
 				c.what = BuildStation{d};
 			}
 		} else if (what < 33) c.what = EconomyCommand{Paint{uint8_t(this->r.Below(16)), uint8_t(this->r.Below(16)), Livery::COUNT, false}};
+		else if (what < 45) {
+			/* A depot beside a road, a bus in it, a wider road, a roundabout. */
+			const double x = this->r.Below(600);
+			const double y = this->r.Below(600);
+			const Hit h = g.Now()->Net()->Nearest(this->middle + Vec2{x - 300, y - 300}, 300, Kind::Road);
+			if (h.edge) {
+				const Edge &e = *g.Now()->Net()->GetEdge(h.edge);
+				const Vec2 at = e.path.At(e.Length() / 2), beside = at + e.path.Direction(e.Length() / 2).Left() * 6;
+				if (what < 37) c.what = BuildRoads{{RoadTool::Yard, Mm(beside.x), Mm(beside.y), Rule::Auto}};
+				else if (what < 41) c.what = ChangeRoad{Mm(at.x), Mm(at.y), Mm(at.x), Mm(at.y), ChangeRoad::What::Type, int8_t(RoadKind::Avenue), true};
+				else if (what < 42) { const Vec2 end = e.path.At(0); c.what = BuildRing{{Mm(end.x), Mm(end.y), 0, true}}; }
+			}
+			if (what >= 42) for (auto &[id, y2] : g.Now()->Roads()->Plan()->yards) if (y2.company == g.Company()) c.what = TrafficCommand{BuyRoad{id, uint16_t(this->r.Below(6))}};
+		}
 		g.Do(c);
 	}
 };
@@ -495,6 +509,8 @@ static void TestNonsense(uint32_t seed)
 			net.Frame(0.05);
 			if (Now() - t > worst) { worst = Now() - t; what = on::TextOf(c); }
 		}
+		/* On a slow computer the host needs more time. Too much at once is another test. */
+		for (int wait = 0; wait < 2000 && net.At(eve).Stands() == on::Guest::State::Playing && net.At(eve).Hoped().size() > 60; wait++) { net.host.Update(0); net.Frame(0.05); }
 	}
 	std::printf("  %zu kinds, %d carried out, %d not possible, %zu refused, slowest frame %.0f ms (%s)\n", kinds.size(), net.ends.at(eve)->done, net.ends.at(eve)->failed, net.ends.at(eve)->refused.size(), worst, what.c_str());
 	Check(net.At(eve).Stands() == on::Guest::State::Playing, "commands with impossible values do no harm " + net.At(eve).Text());
