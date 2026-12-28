@@ -221,6 +221,13 @@ constexpr double DRIVEWAY_CAR = 4.6;      ///< Metres from the kerb lane to a pa
 constexpr double RAPIDS = 0.003;          ///< A river that falls more than 3 m in a kilometre is too fast. Large rivers with ships fall ten times less.
 constexpr double DECK_THICK = 1.4;        ///< Of a bridge, from the road or rails to its lowest beam.
 constexpr int KEEL_ROOM = 5, MAST_ROOM = 5; ///< Decimetres between a ship and the ground, and between it and a bridge.
+constexpr int32_t SHALLOWEST = 16;         ///< Decimetres: less is no place for a dock, a shipyard or a buoy. The smallest boat needs that.
+constexpr double DOCK_FAR = 110;          ///< Metres that a deck may reach out to deep water. Longer ones exist, but the shore is long enough to find a better place.
+constexpr double DOCK_HILL = 7;           ///< Metres that the land behind it may rise above the water: as much as a platform may cut.
+constexpr double DOCK_TOP = 1.8;          ///< Its deck above the water: waves stay below it.
+constexpr double MOOR_ASIDE = 32;         ///< Metres beside the quay from where a ship moves sideways to it.
+constexpr int64_t SHIPYARD_PRICE = 16000000; ///< 160,000: about as much as a depot for trains with its track.
+constexpr int64_t BUOY_PRICE = 500000;    ///< 5,000.
 constexpr int SEA_ROOM = 4;               ///< Points of the chart, so 64 m: further from the shore is not safer.
 
 } // namespace rv::tune

@@ -1,0 +1,218 @@
+// Riverfold: docks, shipyards and buoys.
+#include "rv/around.h"
+#include "rv/bays.h"
+#include "rv/harbour.h"
+#include "rv/tuning.h"
+#include <algorithm>
+#include <set>
+
+namespace rv {
+
+using namespace tune;
+
+const DockSpec &DockOf(int size)
+{
+	static const DockSpec all[DOCKS] = {
+		{"Landing", 60, 14, 25, 9000000, 220, 0, false},
+		{"Quay", 130, 22, 50, 22000000, 320, 0, false},
+		{"Harbour with cranes", 240, 34, 85, 52000000, 450, 1905, true},
+	};
+	return all[std::clamp(size, 1, DOCKS) - 1];
+}
+
+/* ---------------------------------------------------------------- A place at the shore */
+
+Quay FindQuay(const Place &place, Vec2 p, Vec2 want, double length, double yard, int32_t depth)
+{
+	Quay best;
+	best.problem = "Put this at the shore.";
+	if (!place.chart) return best;
+	const Chart &chart = *place.chart;
+	double lowest = 1e9;
+	constexpr double STEP = 4;
+	for (int turn = 0; turn < 36; turn++) {
+		const Vec2 out{Cos(turn * PI / 18), Sin(turn * PI / 18)}, along = out.Left();
+		if (want.Length() > 0.5 && out.Dot(want.Unit()) < 0.5) continue;
+		/* The shore in this direction, not far from the point. */
+		double shore = -1;
+		Vec2 edge;
+		if (place.Wet(p)) { for (double s = -STEP; s > -80 && shore < -0.5; s -= STEP) if (!place.Wet(p + out * s)) { shore = 0; edge = p + out * s; } }
+		else for (double s = STEP; s < 80 && shore < -0.5; s += STEP) if (place.Wet(p + out * s)) { shore = 0; edge = p + out * (s - STEP); }
+		if (shore < 0) continue;
+		const Vec2 back = edge - out * yard;
+		/* Land behind it, level enough. */
+		double low = 1e9, high = -1e9;
+		bool good = true;
+		for (int i = -2; i <= 2 && good; i++) for (double s : {0.0, yard / 2, yard - STEP}) {
+			const Vec2 q = back + out * s + along * (length / 2 * i / 2.0);
+			const double h = place.Height(q);
+			low = std::min(low, h); high = std::max(high, h);
+			if (s < yard / 2 + 1 && place.Wet(q)) good = false;
+		}
+		if (!good) continue;
+		const Vec2 wet = edge + out * (2 * STEP);
+		const double ground = place.Height(wet), level = place.land ? place.land->Water(wet.x, wet.y, ground) : place.map->Water(wet.x, wet.y, ground);
+		if (level == Terrain::NO_WATER || high - level > DOCK_HILL) continue;
+		/* Out until the water is deep enough for its whole length. */
+		for (double far = 2 * STEP; far <= DOCK_FAR; far += STEP) {
+			int32_t least = 255;
+			for (double side = -length / 2 - 8; side <= length / 2 + 8.1 && least > SHALLOWEST; side += 4) for (double s : {7.0, 13.0, 19.0, 28.0, 38.0}) {
+				const int i = chart.IndexOf(edge + out * (far + s) + along * side);
+				least = std::min(least, i < 0 ? 0 : int32_t(chart.depth[size_t(i)]));
+				if (s > 30 && i >= 0 && chart.head[size_t(i)] != Chart::OPEN) least = 0;
+			}
+			if (least <= SHALLOWEST) continue;
+			const double cost = far + std::max(0, depth - least) * 4 + (edge - p).Length() * 0.5 + (high - level) * 3;
+			if (cost < lowest) {
+				lowest = cost;
+				best.ok = true; best.problem.clear();
+				best.out = out; best.shore = yard; best.level = level; best.depth = least;
+				best.front = edge + out * far; best.back = back;
+			}
+			if (least >= depth) break;
+		}
+		if (!best.ok) best.problem = "The water is not deep enough here for ships.";
+	}
+	return best;
+}
+
+double DockLength(const Berth &b) { return (b.line.back() - b.line.front()).Length(); }
+Mooring MooringAt(const Berth &b, double middle, double beam)
+{
+	const Vec2 along = (b.line.back() - b.line.front()).Unit(), out = along.Left() * b.side, at = b.line.front() + along * middle;
+	return {at + out * (beam / 2 + 1.5), at + out * (beam / 2 + MOOR_ASIDE), along};
+}
+bool DockFits(const Sea &sea, const Berth &b)
+{
+	const double length = DockLength(b), beam = sea.size.beam / 10.0;
+	const int deep = sea.size.draught + KEEL_ROOM;
+	for (double s = 0; s <= length + 0.1; s += std::min(length / 4, 15.0)) {
+		const Mooring m = MooringAt(b, s, beam);
+		const int i = sea.chart->IndexOf(m.at + (m.before - m.at).Unit() * 6);
+		if (i < 0 || sea.chart->depth[size_t(i)] < deep) return false;
+	}
+	return sea.Nearest(MooringAt(b, length / 2, beam).before, 40) >= 0;
+}
+
+/* ---------------------------------------------------------------- What stands in the way */
+
+std::string Blocked(const Place &place, const Surroundings *around, Vec2 back, Vec2 out, double length, double deep, Vec2 &where)
+{
+	const Vec2 along = out.Left(), middle = back + out * (deep / 2);
+	auto inside = [&](Vec2 q, double room) { const Vec2 to = q - middle; return std::abs(to.Dot(out)) < deep / 2 + room && std::abs(to.Dot(along)) < length / 2 + room; };
+	const double far = (length + deep) / 2 + 12;
+	for (const House &h : place.houses) if (inside(h.p.XY(), 1 + 6 * h.size)) { where = h.p.XY(); return "A house is in the way. Choose another place, or remove the house first."; }
+	for (uint32_t id : place.net.Near(middle.x - far, middle.y - far, middle.x + far, middle.y + far)) {
+		const Edge &e = *place.net.GetEdge(id);
+		const double side = e.kind == Kind::Road ? SpecOf(e.road).half + SpecOf(e.road).side + 0.5 : 2.6;
+		for (Vec2 q : e.line) if (inside(q, side)) { where = q; return e.kind == Kind::Road ? "A road is in the way." : "A track is in the way."; }
+	}
+	for (double s = 0; s <= deep; s += 6) for (double w = -length / 2; w <= length / 2 + 0.1; w += 6) {
+		const Vec2 q = back + out * s + along * w;
+		where = q;
+		if (place.layout && OnPlatform(*place.layout, q, 1)) return "Another part of a station is in the way.";
+		if (around) if (around->ForeignLand(q)) return "This land belongs to another company.";
+		if (around) if (const char *what = around->InTheWay({q.x, q.y, place.Height(q)}, 2)) return std::string(what) + " is in the way. Choose another place.";
+	}
+	return "";
+}
+
+/* ---------------------------------------------------------------- Shipyards and buoys */
+
+std::vector<Corridor> PadsOf(const Shipyard &y)
+{
+	Corridor c{{}, {}, Shipyard::BACK / 2, 0.3};
+	const Vec2 along = y.out.Left();
+	for (double a = -Shipyard::HALF; a <= Shipyard::HALF + 0.01; a += 2) { const Vec2 p = y.p - y.out * (Shipyard::BACK / 2) + along * a; c.line.push_back({p.x, p.y, y.z}); c.bridge.push_back(0); }
+	return {c};
+}
+bool OnHarbour(const Harbours &harbours, Vec2 p, double room)
+{
+	for (auto &[id, y] : harbours.yards) { const Vec2 to = p - y.p; if (to.Dot(y.out) > -Shipyard::BACK - room && to.Dot(y.out) < Shipyard::SLIP - 12 + room && std::abs(to.Cross(y.out)) < Shipyard::HALF + room) return true; }
+	return false;
+}
+
+struct HarbourBuilder {
+	const Place &place;
+	const Harbours &old;
+	uint8_t company;
+	const HarbourDraft &draft;
+	const Surroundings *around;
+	HarbourPlan plan;
+	std::shared_ptr<Harbours> now;
+
+	bool Fail(Vec2 p, const std::string &text) { this->plan.problem = text; this->plan.where = {p.x, p.y, this->place.Height(p)}; return false; }
+	std::string NameFor(Vec2 p, const char *what) const
+	{
+		std::set<std::string> used;
+		for (auto &[id, y] : this->old.yards) used.insert(y.name);
+		for (auto &[id, b] : this->old.buoys) used.insert(b.name);
+		const TownSpot *near = nullptr;
+		double best = 1e18;
+		for (const TownSpot &t : this->place.towns) if (double d = (t.centre - p).Length(); d < best) { best = d; near = &t; }
+		const std::string base = near ? near->name + " " + what : what;
+		if (!used.contains(base)) return base;
+		for (int n = 2;; n++) if (std::string s = base + " " + std::to_string(n); !used.contains(s)) return s;
+	}
+	bool Yard(Vec2 mouse)
+	{
+		const Quay q = FindQuay(this->place, mouse, {}, Shipyard::HALF * 2, Shipyard::BACK, 45);
+		if (!q.ok) return this->Fail(mouse, q.problem);
+		Shipyard y;
+		y.id = this->now->next++; y.company = this->company; y.out = q.out; y.z = q.level + 1.2;
+		/* The gate lies where the water is deep. */
+		y.p = q.front + q.out * (24 - Shipyard::SLIP);
+		if (this->place.Wet(y.p - q.out * Shipyard::BACK)) return this->Fail(y.p, "The water is too shallow here: the slipway would not reach the land.");
+		for (auto &[id, o] : this->old.yards) if ((o.p - y.p).Length() < 110) return this->Fail(y.p, "There is another shipyard here.");
+		if (this->place.layout) for (auto &[id, b] : this->place.layout->berths) if (b.kind == StopKind::Dock && b.Distance(y.Gate()) < 90) return this->Fail(y.p, "Too close to a dock: ships need room to turn.");
+		Vec2 where;
+		if (std::string why = Blocked(this->place, this->around, y.p - y.out * Shipyard::BACK, y.out, Shipyard::HALF * 2, Shipyard::BACK + Shipyard::SLIP - 12, where); !why.empty()) return this->Fail(where, why);
+		y.name = this->NameFor(y.p, "Shipyard");
+		this->now->yards[y.id] = y;
+		this->plan.fresh = y.id; this->plan.depth = q.depth;
+		this->plan.where = {y.p.x, y.p.y, y.z};
+		this->plan.pads = PadsOf(y);
+		this->plan.cost = SHIPYARD_PRICE;
+		return true;
+	}
+	bool PutBuoy(Vec2 mouse)
+	{
+		const Chart *chart = this->place.chart;
+		const int i = chart ? chart->IndexOf(mouse) : -1;
+		if (i < 0 || chart->depth[size_t(i)] <= SHALLOWEST) return this->Fail(mouse, "Put a buoy on deep water.");
+		for (auto &[id, b] : this->old.buoys) if ((b.p - mouse).Length() < 80) return this->Fail(mouse, "There is a buoy here already.");
+		if (this->place.layout) for (auto &[id, b] : this->place.layout->berths) if (b.kind == StopKind::Dock && b.Distance(mouse) < 90) return this->Fail(mouse, "Too close to a dock.");
+		Buoy b;
+		b.id = this->now->next++; b.p = mouse; b.name = this->NameFor(mouse, "Buoy");
+		this->now->buoys[b.id] = b;
+		this->plan.fresh = b.id;
+		this->plan.where = {mouse.x, mouse.y, 0};
+		this->plan.cost = BUOY_PRICE;
+		return true;
+	}
+	bool Remove(Vec2 mouse)
+	{
+		for (auto &[id, b] : this->old.buoys) if ((b.p - mouse).Length() < 20) { this->now->buoys.erase(id); this->plan.cost = BUOY_PRICE / 4; this->plan.fresh = id; return true; }
+		for (auto &[id, y] : this->old.yards) {
+			Harbours one;
+			one.yards[id] = y;
+			if (!OnHarbour(one, mouse, 3)) continue;
+			if (y.company != this->company) return this->Fail(mouse, "This shipyard belongs to another company.");
+			this->now->yards.erase(id); this->plan.cost = SHIPYARD_PRICE / 10; this->plan.fresh = id;
+			return true;
+		}
+		return this->Fail(mouse, "There is no shipyard or buoy here.");
+	}
+};
+
+HarbourPlan PlanHarbours(const Place &place, const HarboursPtr &harbours, uint8_t company, const HarbourDraft &draft, const Surroundings *around)
+{
+	HarbourBuilder b{place, *harbours, company, draft, around, {}, std::make_shared<Harbours>(*harbours)};
+	const Vec2 mouse{draft.x / 1000.0, draft.y / 1000.0};
+	b.plan.ok = draft.tool == HarbourTool::Shipyard ? b.Yard(mouse) : draft.tool == HarbourTool::Buoy ? b.PutBuoy(mouse) : b.Remove(mouse);
+	if (b.plan.ok) b.plan.harbours = b.now;
+	if (around) b.plan.cost = b.plan.cost / 1000 * around->rate / 1000;
+	return b.plan;
+}
+
+} // namespace rv

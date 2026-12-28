@@ -1,4 +1,6 @@
 // Tests for ships and water.
+#include "rv/bays.h"
+#include "rv/harbour.h"
 #include "rv/water.h"
 #include "rv/tuning.h"
 #include "common.h"
@@ -112,9 +114,66 @@ static void TestWays()
 	}
 }
 
+/** Docks and shipyards at many places of the shore. */
+static void TestDocks()
+{
+	Coast t(6);
+	const ChartPtr chart = Chart::Make(t.Here(), t.land.Reach(), Threads);
+	Place here = t.Here();
+	here.chart = chart.get();
+	const SeaPtr boats = Sea::Make(chart, BOAT);
+	const Area area{-4000, -4000, 4000, 4000};
+	Random r{3};
+	std::map<std::string, int> why;
+	int tried = 0, built = 0, bad = 0, deep = 0, yards = 0;
+	double spent = 0, worst = 0;
+	const auto none = std::make_shared<const Layout>();
+	const auto empty = std::make_shared<const Harbours>();
+	for (int k = 0; k < 40000 && tried < 600; k++) {
+		const double x = r.Below(7600) - 3800.0;
+		const double y = r.Below(7600) - 3800.0;
+		/* Close to the shore, as a player would do. */
+		if (here.Wet({x, y}) || (!here.Wet({x + 60, y}) && !here.Wet({x - 60, y}) && !here.Wet({x, y + 60}) && !here.Wet({x, y - 60}))) continue;
+		tried++;
+		StationDraft d;
+		d.kind = StopKind::Dock; d.bays = uint8_t(1 + tried % 3); d.ax = Mm(x); d.ay = Mm(y);
+		const double begin = Now();
+		const StationPlan p = PlanStation(here, none, 1, d, area);
+		const double ms = Now() - begin;
+		spent += ms; worst = std::max(worst, ms);
+		if (!p.ok) { std::string s = p.problem; for (char &c : s) if (c >= '0' && c <= '9') c = '#'; why[s]++; continue; }
+		built++;
+		const Berth &b = p.layout->berths.begin()->second;
+		const Slab &s = p.layout->slabs.begin()->second;
+		deep += p.depth >= DockOf(d.bays).depth;
+		/* The quay stands at deep water, and its yard on land. */
+		const Mooring m = MooringAt(b, DockLength(b) / 2, 10);
+		bad += !here.Wet(m.at) || !OnBays(s, b.line[2], 0.5) || (m.before - m.at).Dot(m.at - s.At(s.Length() / 2).XY()) < 0;
+		bad += here.Wet(s.At(s.Length() / 2).XY() - (m.before - m.at).Unit() * (s.width / 2 - 1));
+		if (!DockFits(*boats, b)) bad++;
+	}
+	for (auto &[text, n] : why) std::printf("      %4d %s\n", n, text.c_str());
+	std::printf("      %d of %d docks fit, %d with all the depth they want, %.2f ms each, at most %.1f ms\n", built, tried, deep, spent / tried, worst);
+	Check(built > tried / 3, "docks fit in many places", built);
+	Check(bad == 0, "with the quay in deep water and the yard on land", bad);
+	bad = 0;
+	for (int i = 0; i < 1000; i++) {
+		const double x = r.Below(7600) - 3800.0;
+		const double y = r.Below(7600) - 3800.0;
+		const HarbourPlan p = PlanHarbours(here, empty, 1, {HarbourTool::Shipyard, Mm(x), Mm(y)});
+		if (!p.ok) continue;
+		yards++;
+		const Shipyard &yard = p.harbours->yards.begin()->second;
+		bad += boats->Nearest(yard.Gate(), 30) < 0 || here.Wet(yard.p - yard.out * Shipyard::BACK);
+		const HarbourPlan gone = PlanHarbours(here, p.harbours, 1, {HarbourTool::Remove, Mm(yard.p.x), Mm(yard.p.y)});
+		bad += !gone.ok || !gone.harbours->yards.empty() || PlanHarbours(here, p.harbours, 2, {HarbourTool::Remove, Mm(yard.p.x), Mm(yard.p.y)}).ok;
+	}
+	Check(yards > 10 && bad == 0, "shipyards at the shore", yards);
+}
+
 int main(int argc, char **argv)
 {
-	struct Part { const char *name; void (*run)(); } parts[] = {{"chart", TestChart}, {"ways", TestWays}};
+	struct Part { const char *name; void (*run)(); } parts[] = {{"chart", TestChart}, {"ways", TestWays}, {"docks", TestDocks}};
 	for (const Part &p : parts) if (argc < 2 || !std::strcmp(argv[1], p.name)) p.run();
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);
 	return failures != 0;

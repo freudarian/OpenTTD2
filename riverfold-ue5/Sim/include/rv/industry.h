@@ -138,6 +138,7 @@ struct Paved { Vec2 p; double radius; };
 std::vector<Paved> PavedIn(const Layout *layout, const Rails *rails, Vec2 low, Vec2 high); ///< Circles that together cover all platforms and depots in this rectangle. Both may be null.
 
 /** The world as industries and companies see it. */
+class Chart;
 struct Place {
 	const Terrain *land;     ///< With everything that was changed. Null: the map as it was made.
 	const Network &net;
@@ -148,6 +149,7 @@ struct Place {
 	const Layout *layout = nullptr; ///< Platforms and stops, or null.
 	const Rails *rails = nullptr;   ///< Depots, or null.
 	const Lands *lands = nullptr;   ///< Land that companies have bought, or null.
+	const Chart *chart = nullptr;   ///< Where ships can go, or null.
 
 	double Height(Vec2 p) const { return this->land ? this->land->Height(p.x, p.y) : this->map->Height(p.x, p.y); }
 	bool Wet(Vec2 p) const { double h = this->Height(p); return this->map ? this->map->Water(p.x, p.y, h) != MapPlan::NO_WATER : h < 0; }
