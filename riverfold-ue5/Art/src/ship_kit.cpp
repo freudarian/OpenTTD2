@@ -79,7 +79,9 @@ void Keel::Skin(Shape &s, const Look &look) const
 			const V3 e = place(ROWS - 1, cs[j], k, &n), f = place(ROWS - 1, cs[j + 1], k, &n);
 			const double thick = .14;
 			auto inside = [&](V3 p, double z) { const double y = std::max(0.0, std::abs(p.y) - thick); return V3{p.x, k * y, z}; };
-			const V3 ei = inside(e, e.z), fi = inside(f, f.z), ed = inside(e, e.z - this->wall), fd = inside(f, f.z - this->wall);
+			/* The deck ends where the hull is at its own height. */
+			auto low = [&](const Column &c, V3 p) { const double z = p.z - this->wall, x = PlaceOf(c, this->Back(z) + (this->closed < 1 ? thick : 0), this->Front(z), this->aft, this->fore); return V3{x, k * std::max(0.0, this->Half(x, z) - thick), z}; };
+			const V3 ei = inside(e, e.z), fi = inside(f, f.z), ed = low(cs[j], e), fd = low(cs[j + 1], f);
 			Facing(s, e, f, fi, ei, up, up, up, up, look.top);
 			if (this->wall > .02 && (std::abs(ei.y) > 1e-9 || std::abs(fi.y) > 1e-9)) { const V3 in = Norm(V3{(fi.y - ei.y) * k * (fi.x > ei.x ? 1.0 : -1.0), -k * std::abs(fi.x - ei.x), 0} + V3{0, -k * 1e-6, 0}); Facing(s, ei, fi, fd, ed, in, in, in, in, look.top); }
 			Facing(s, ed, fd, {fd.x, 0, fd.z}, {ed.x, 0, ed.z}, up, up, up, up, look.deck);
