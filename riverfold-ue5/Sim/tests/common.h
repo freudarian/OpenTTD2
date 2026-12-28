@@ -18,7 +18,7 @@ static void Threads(int count, const std::function<void(int)> &work)
 	for (int t = 0; t < 8; t++) pool.emplace_back([&] { for (int i; (i = next++) < count;) work(i); });
 	for (std::thread &t : pool) t.join();
 }
-static void Serial(int count, const std::function<void(int)> &work) { for (int i = 0; i < count; i++) work(i); }
+[[maybe_unused]] static void Serial(int count, const std::function<void(int)> &work) { for (int i = 0; i < count; i++) work(i); }
 static double Now() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 static constexpr uint32_t SEED = 20261226;
 static int32_t Mm(double metres) { return int32_t(std::lround(metres * 1000)); }
@@ -113,7 +113,7 @@ static double Folded(const Surface &m, Vec3 &where)
 }
 
 /** Draws wildly, as a player might, near the town and in other places. The same seed always gives the same commands. */
-static Command Wild(const World &w, Random &r, Vec2 middle, double size)
+[[maybe_unused]] static Command Wild(const World &w, Random &r, Vec2 middle, double size)
 {
 	auto number = [&](double from, double to) { return from + (to - from) * (r.Below(100001) / 100000.0); };
 	auto place = [&](Kind kind) {
