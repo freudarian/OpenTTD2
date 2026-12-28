@@ -303,6 +303,41 @@ Answer Economy::Run(uint8_t, const CloseCompany &c, Outside &outside)
 	return {true, "", 0, 0};
 }
 
+void Economy::Ruin(uint32_t industry, int days, int32_t level)
+{
+	auto found = this->industries.find(industry);
+	if (found == this->industries.end()) return;
+	Industry &i = found->second;
+	const Slots &slots = SlotsOf(i.kind);
+	for (size_t s = 0; s < slots.out.size(); s++) { this->lost[int(slots.out[s])] += i.out[s]; i.out[s] = 0; }
+	i.in.fill(0);
+	i.state = WorkState::Building;
+	i.opens = this->clock.day + days;
+	if (SpecOf(i.kind).type == WorksClass::Producer) { i.level = std::max(std::min(i.level, 250), int32_t(int64_t(i.level) * level / 1000)); i.change = "After the disaster."; i.change_day = this->clock.day; }
+}
+
+void Economy::Begin(int32_t year)
+{
+	this->settings[Setting::FirstYear] = year;
+	this->clock.calendar = DayOf(year, 1, 1);
+	this->clock.part = 0;
+	this->book_shift = this->clock.calendar - this->clock.day;
+	this->first_day = this->clock.day;
+	this->finished = false;
+	this->recession = 0; this->quiet_months = 0;
+	this->costs_index = this->pay_index = 1000000;
+	this->news.clear(); this->subsidies.clear(); this->flows.clear();
+	for (auto &[id, c] : this->companies) {
+		c.cash = c.loan = 0;
+		c.debt_months = 0; c.for_sale = false;
+		c.years.clear(); c.quarters.clear(); c.now = {};
+		c.delivered_ever = 0; c.founded = this->clock.day;
+		this->NewBook(c, year);
+		c.loan = std::min<int64_t>(this->settings[Setting::StartLoan] * 100000ll / tune::LOAN_STEP * tune::LOAN_STEP, this->MostLoan());
+		c.Post(Row::Loan, c.loan);
+	}
+}
+
 /* ---------------------------------------------------------------- Each month and year */
 
 void Economy::EndCompany(uint8_t id, Outside &outside, bool bankrupt)

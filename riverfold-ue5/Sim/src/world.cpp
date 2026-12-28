@@ -103,6 +103,7 @@ bool ForHost(const Command &command)
 		const StartCompany *s = std::get_if<StartCompany>(e);
 		return std::holds_alternative<ChangeSetting>(*e) || std::holds_alternative<CloseCompany>(*e) || (s && s->computer);
 	}
+	if (const StoryCommand *s = std::get_if<StoryCommand>(&command.what)) return !std::holds_alternative<PressButton>(*s);
 	if (const TownCommand *t = std::get_if<TownCommand>(&command.what)) return std::holds_alternative<ChangeTownRules>(*t);
 	if (const StationCommand *s = std::get_if<StationCommand>(&command.what)) return std::holds_alternative<GoalRule>(*s);
 	if (const TrainCommand *t = std::get_if<TrainCommand>(&command.what)) return std::holds_alternative<ChooseTurning>(*t);
@@ -446,6 +447,14 @@ Result World::Run(uint8_t player, const Remove &c, const Parallel &parallel)
 	Vec2 at{c.x / 1000.0, c.y / 1000.0};
 	auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, this->payer);
 	Target target = FindTarget(*this->net, *this->houses, at, around.get());
+	if (this->story.remove_all) if (const uint8_t owner = this->OwnerOf(target); owner && owner != this->payer && this->economy->companies.contains(owner)) {
+		/* In the name of the owner, who also pays. */
+		const uint8_t me = this->payer;
+		this->payer = owner;
+		r = this->Run(player, c, parallel);
+		this->payer = me;
+		return r;
+	}
 	if (target.platform) return this->RemovePlatform(player, target.platform, at);
 	if (target.depot) { BuildRails b; b.draft.tool = RailTool::Remove; b.draft.ax = c.x; b.draft.ay = c.y; return this->Run(player, b, parallel); }
 	if (target.yard) { BuildRoads b; b.draft.tool = RoadTool::Remove; b.draft.x = c.x; b.draft.y = c.y; return this->Run(player, b, parallel); }
@@ -773,6 +782,8 @@ void World::Step(const Parallel *parallel)
 		this->StepTrains();
 		this->locks.Step();
 		this->NextFlood();
+		this->StepDisasters();
+		this->StepStory();
 		/* Vehicles that load and unload come here. */
 		this->TellTowns();
 		this->StepTowns();
@@ -1016,7 +1027,7 @@ uint64_t World::Digest() const
 	h = net.hash;
 	for (const House &p : *this->houses) { real(p.p.x); real(p.p.y); real(p.p.z); real(p.turn); add(p.kind); }
 	for (const Train &t : this->trains) { real(t.head); real(t.speed); add(t.pushing); add(uint64_t(t.wait)); add(t.random.state); for (Train::Part p : t.path) add(p.edge * 2 + p.forward); }
-	if (this->map) { add(this->map_digest); add(this->woods->Digest()); add(this->scars.Digest()); add(this->economy->Digest()); add(this->towns->Digest()); add(this->stations->Digest()); add(this->railway->Digest()); add(this->traffic->Digest()); add(this->ships->Digest()); if (!this->lands->owner.empty() || this->next_sign > 1) { Hasher more; more(*this->lands, this->signs, this->next_sign); add(more.hash); } if (!this->locks.chambers.empty() || !this->flood.fronts.empty()) { Hasher more; more(this->locks, this->flood); add(more.hash); } }
+	if (this->map) { add(this->map_digest); add(this->woods->Digest()); add(this->scars.Digest()); add(this->economy->Digest()); add(this->towns->Digest()); add(this->stations->Digest()); add(this->railway->Digest()); add(this->traffic->Digest()); add(this->ships->Digest()); { Hasher more; more(this->story, this->disasters); add(more.hash); } if (!this->lands->owner.empty() || this->next_sign > 1) { Hasher more; more(*this->lands, this->signs, this->next_sign); add(more.hash); } if (!this->locks.chambers.empty() || !this->flood.fronts.empty()) { Hasher more; more(this->locks, this->flood); add(more.hash); } }
 	return h;
 }
 
@@ -1040,6 +1051,7 @@ uint64_t World::Piece(uint32_t number) const
 	if (n == 1) { h.Add(this->woods->Digest()); h.Add(this->scars.Digest()); }
 	if (n == 3) h(*this->lands, this->signs, this->next_sign);
 	if (n == 5) h(this->locks, this->flood);
+	if (n % 16 == 9) h(this->story, this->disasters);
 	return h.hash;
 }
 
@@ -1106,6 +1118,7 @@ World::World(const NewGame &game, const Parallel &parallel) : land(game.map), ma
 	this->charted_layout = this->stations->Plan();
 	if (!this->spots.empty()) this->town = this->spots[0].centre;
 	this->economy->Do(1, StartCompany{}, *this);
+	this->disasters.random.state = uint64_t(this->map->Choices().seed) * 2654435761u + 9;
 	this->workers = nullptr;
 	this->changed.clear();
 }

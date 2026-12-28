@@ -19,7 +19,7 @@ NewsGroup GroupOf(NewsKind kind)
 {
 	switch (kind) {
 		case NewsKind::IndustryPlanned: case NewsKind::IndustryOpens: case NewsKind::IndustryGrows: case NewsKind::IndustryShrinks: case NewsKind::IndustryWarning: case NewsKind::IndustryCloses: return NewsGroup::Industries;
-		case NewsKind::CompanyNew: case NewsKind::CompanyWarning: case NewsKind::CompanyForSale: case NewsKind::CompanyBought: case NewsKind::CompanyClosed: case NewsKind::GameOver: case NewsKind::Final: case NewsKind::RightsGiven: return NewsGroup::Companies;
+		case NewsKind::CompanyNew: case NewsKind::CompanyWarning: case NewsKind::CompanyForSale: case NewsKind::CompanyBought: case NewsKind::CompanyClosed: case NewsKind::GameOver: case NewsKind::Final: case NewsKind::GoalDone: case NewsKind::GoalFailed: case NewsKind::StoryWon: case NewsKind::StoryLost: case NewsKind::RightsGiven: return NewsGroup::Companies;
 		case NewsKind::FirstArrival: return NewsGroup::Arrivals;
 		case NewsKind::StationAccepts: case NewsKind::StationGone: return NewsGroup::Stations;
 		case NewsKind::VehicleNew: case NewsKind::TrainLost: case NewsKind::TrainLoss: case NewsKind::TrainOld: case NewsKind::TrainWaits: case NewsKind::TrainOrders: case NewsKind::TrainJam: case NewsKind::TrainReplace: return NewsGroup::Vehicles;
@@ -73,6 +73,10 @@ static const std::vector<const char *> &HeadlinesOf(NewsKind kind)
 		{NewsKind::TrainOrders, {"Where to, asks @", "@ reads its orders twice"}},
 		{NewsKind::TrainJam, {"After you! No, after you!", "Nothing moves around @"}},
 		{NewsKind::TrainReplace, {"@ will have to do a little longer"}},
+		{NewsKind::GoalDone, {"@ does it", "One more thing done", "A tick on the list of @"}},
+		{NewsKind::GoalFailed, {"Too late for @", "The clock was faster", "So close, @"}},
+		{NewsKind::StoryWon, {"@ has done it all", "Three cheers for @", "Speeches, cake, and @"}},
+		{NewsKind::StoryLost, {"It was not to be for @", "Another time, @"}},
 		{NewsKind::StationGone, {"@ disappears from the timetable", "No more trains at @"}},
 	};
 	static const std::vector<const char *> none{"News"};

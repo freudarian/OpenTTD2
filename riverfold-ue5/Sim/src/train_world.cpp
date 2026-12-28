@@ -134,6 +134,7 @@ void World::StepTrains()
 	const StreetsPtr streets = this->traffic->Plan(); // Road works can end during the step.
 	const Place place = this->Here();
 	Railway::Scene scene{*this->economy, *this->stations, place};
+	scene.no_crashes = this->story.no_crashes;
 	this->railway->Step(scene);
 	this->traffic->Step(scene, [&](uint32_t edge, double s, double seconds) { return this->railway->Coming(edge, s, seconds); });
 	scene.locks = &this->locks;
