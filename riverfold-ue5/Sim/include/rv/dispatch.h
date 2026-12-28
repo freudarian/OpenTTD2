@@ -195,6 +195,8 @@ protected:
 	virtual void Restart(Unit &unit) = 0;  ///< The player lets it drive again: it looks for its way at once.
 	virtual Answer ToDepot(uint8_t company, uint32_t unit, bool stay, Scene &scene) = 0;
 	virtual std::string BadSwap(uint16_t from, uint16_t to) const = 0;
+	virtual std::string Refuses(const Unit &, const std::vector<Order> &, const Scene &) const { return ""; } ///< Orders that this one can never carry out.
+	virtual void MoreOdd(const OrderList &, std::vector<std::string> &, const Scene &) const {} ///< And what is only strange or dangerous.
 
 	const Unit *Get(uint32_t id) const { return const_cast<Dispatch *>(this)->Get(id); }
 	void Each(const std::function<void(const Unit &)> &visit) const { const_cast<Dispatch *>(this)->Each([&](Unit &u) { visit(u); }); }

@@ -122,6 +122,13 @@ LayoutPtr WithRigs(const LayoutPtr &layout, const std::vector<SitePtr> &sites)
 			for (int i = 0; i <= 4; i++) b.line.push_back(p + out * (side * (spec.half_depth + 6.0)) + along * (side * RIG_LANDING * (i / 4.0 - 0.5)));
 			now->berths[b.id] = b;
 		}
+		/* The landing for helicopters, on the end away from the flame. */
+		Berth pad;
+		pad.id = now->next++; pad.station = s.station; pad.kind = StopKind::Air; pad.to = AIR_REACH; pad.yard = s.id;
+		double way = 1;
+		for (const WorksSite::Part &part : site->parts) if (part.kind == PartKind::Chimney && (part.p.XY() - p).Dot(along) > 0) way = -1;
+		pad.line = {p + along * (way * RIG_PAD_OUT), p + along * (way * (RIG_PAD_OUT + 10))};
+		now->berths[pad.id] = pad;
 		now->owners[s.station] = 0;
 		now->slabs[s.id] = s;
 	}

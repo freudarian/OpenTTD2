@@ -147,7 +147,7 @@ struct AirLanes {
 		}
 		auto after = [&](double x) { int n = 0; for (double e : ends) n += e >= x; return n; }; // The first piece behind this place.
 		plan.leave = after(in); plan.back = after(back.to);
-		plan.turn_in = this->Add(Way::Turn, Pen({in, m.lane}, {-1, 0}).Bend(half, right).Bend(half, right).Go(entry(0) - in).line);
+		plan.turn_in = this->Add(Way::Turn, Pen({in, m.lane}, {-1, 0}).Bend(half, right).Bend(half, right).Go(entry(0) - in).line, plan.leave < int(plan.outer.size()) ? std::vector<int>{plan.outer[size_t(plan.leave)]} : std::vector<int>{}); // Its wings pass behind whoever waits there for the runway.
 		plan.turn_out = this->Add(Way::Turn, Pen({out, m.row}, {1, 0}).Bend(half, right).Bend(half, right).line, {merge_back});
 		for (int id : {plan.turn_in, plan.turn_out}) plan.links[size_t(id)].ring = true;
 		for (int id : plan.row) plan.links[size_t(id)].ring = true;

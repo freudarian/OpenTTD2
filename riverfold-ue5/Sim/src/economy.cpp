@@ -41,6 +41,9 @@ const SettingSpec &SpecOf(Setting setting)
 		{"Most ships", "For each company.", 0, 5000, true, {500, 500, 500}},
 		{"Most aircraft", "For each company.", 0, 5000, true, {300, 300, 300}},
 		{"Stops on roads of others", "Whether you can build a stop on a road of another company. The owner cannot remove that piece of road then.", 0, 1, true, {0, 0, 0}},
+		{"Pace of aircraft", "How many times slower than on paper they fly, of what is above 150 km/h. 1: as on paper.", 1, 4, true, {3, 3, 3}},
+		{"Accidents of aircraft", "Never, rare, or as often as the risk is.", 0, 2, true, {0, 1, 2}},
+		{"Range of aircraft", "Whether an order can be too far away.", 0, 1, true, {1, 1, 1}},
 	};
 	return specs[std::min(int(setting), SETTINGS - 1)];
 }

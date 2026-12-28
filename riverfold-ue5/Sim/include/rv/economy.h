@@ -15,6 +15,7 @@ enum class Setting : uint8_t {
 	StartLoan, MostLoan, Interest, BuildingCosts, RunningCosts, Unlimited, Creative,
 	Inflation, Recessions, NetworkCosts, Subsidies, SubsidyFactor, SubsidyYears, BuyHealthy,
 	Breakdowns, Councils, Rivals, Disasters, DayLength, LevelCrossings, Flooding, MostTrains, MostRoadVehicles, MostShips, MostAircraft, StopsForAll,
+	AirPace, AirAccidents, AirRange,
 	COUNT
 };
 constexpr int SETTINGS = int(Setting::COUNT);

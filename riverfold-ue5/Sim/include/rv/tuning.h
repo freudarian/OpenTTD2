@@ -290,6 +290,43 @@ constexpr double NOISE_TOWN = 5000;       ///< Metres. Towns further away don't 
 constexpr int64_t RUNWAY_PRICE = 9000;    ///< Cents for one square metre with everything below it: ten times a platform would be real, but nobody could pay it.
 constexpr double TOUCH_DOWN = 30;         ///< Metres behind the start of the runway.
 
+/* Aircraft that move. Metres, seconds. */
+constexpr int32_t AIR_REAL = 150;         ///< Km/h up to which aircraft go as fast as on paper. A jet of 900 km/h does 400 in the world: twice a fast train, and not six times.
+constexpr double ROLL_FAST = 24, ROLL_ROW = 15, ROLL_BEND = 10, ROLL_PUSH = 5; ///< On the lanes, along the stands, in bends, and when a tractor pushes it back.
+constexpr double ROLL_START = 2.5, ROLL_BRAKE = 3; ///< Speeding up and slowing down on the lanes, faster than real, because a day here is short too.
+constexpr double ROLL_LONG = 32;          ///< On a runway, when the way out is far.
+constexpr double LAND_BRAKE = 3.2;        ///< After landing.
+constexpr double ROLL_LOOK = 12;          ///< It takes the next piece of the lane so many metres earlier than needed, so that it rolls on evenly.
+constexpr int RING_FREE = 2;              ///< So many pieces of the circle past the stands always stay free. With none left nobody could move.
+constexpr double AIR_FASTER = 2.5, AIR_SLOWER = 2; ///< In the air.
+constexpr double AIR_LEAN = 0.62;         ///< Pull to the side in a bend, in g: 32 degrees, as an airliner that is in a hurry.
+constexpr double AIR_BEND = 130;          ///< Radius of the smallest circle.
+constexpr double AIR_STEP = 80;           ///< From one circle to the next above it: more than the largest one is high, so that it looks calm.
+constexpr double AIR_GAP = 34;            ///< Two that are near each other keep at least so much height between them. Below half a step, because traffic on its way flies between the circles.
+constexpr double AIR_NEAR = 200;          ///< What near means,
+constexpr double AIR_SOON = 14;           ///< also in so many seconds.
+constexpr double PILE_LOW = 240, PILE_ASIDE = 380; ///< The lowest circle above the airport, and metres between the runway and the circles.
+constexpr double PILE_ROOM = 900;         ///< Radius of the ground that the circles are above, for the height of hills.
+constexpr double HIGH_LOW = 200, HIGH_MOST = 700, HIGH_PART = 0.09; ///< Height on the way: a part of the distance, because a short hop never gets high.
+constexpr double OVER_HILLS = 140;        ///< At least so much above the highest hill on the way.
+constexpr double STEEP_UP = 0.16, STEEP_DOWN = 0.14, STEEP_LAST = 0.3; ///< Climbing, coming down, and at most in the approach.
+constexpr double GLIDE = 0.1;             ///< The way down to the runway: 6 degrees, steeper than real so that the approach stays on small maps.
+constexpr double FLARE = 150;             ///< Metres over which it becomes level above the runway.
+constexpr double FINAL = 1000, FINAL_MOST = 5500; ///< Length of the straight line before the runway. Longer when it has to come down from high.
+constexpr double ASK_FAR = 4000;          ///< It asks for a landing so far from the circles.
+constexpr double LIFT_PART = 0.55;        ///< Part of the runway that it needs after which it leaves the ground.
+constexpr double START_WAIT = 25;         ///< When somebody waits so long to start, the landings leave a gap.
+constexpr double HOVER = 40;              ///< Height above the ground where a helicopter stops flying and goes straight down,
+constexpr double RIG_PAD_OUT = 43.5;      ///< Metres from the middle of the deck to the landing for helicopters.
+constexpr double RIG_PAD = 6;             ///< The landing for helicopters above the deck of an oil rig, away from the waves and the flame.
+constexpr double SINK_SPEED = 4;          ///< so fast.
+constexpr int LIMP_TICKS = 1200;          ///< A defect: it flies slowly for a minute, or until it is in a hangar.
+constexpr double LIMP = 0.6;              ///< So fast.
+constexpr int32_t SHORT_RARE = 120000, SHORT_REAL = 400000; ///< Chance of a crash at a landing on a strip that is half as long as needed, in millionths. A bit too short is a bit of risk.
+constexpr int32_t LUCK_REAL = 60;         ///< The same on a good runway, only with real accidents, for an aircraft that is worn out.
+constexpr double GRIEF_FAR = 6000;        ///< Metres from a crash in which stations of the company lose their good name.
+constexpr double AIR_DETOUR = 9000;       ///< Metres that it flies for a service without an order.
+
 /* Rivers */
 constexpr int64_t RIVER_PRICE = 80000;    ///< Cents for each metre of river that is dredged...
 constexpr double RIVER_EARTH = 8;         ///< ...and so many times the price of earth on land for what is dug out. Under water everything is slow.
