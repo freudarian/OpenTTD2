@@ -17,6 +17,7 @@ const Gear KESTREL{piece::KESTREL_AXLE, piece::KESTREL_COUPLING, piece::KESTREL_
 const Gear MOLEHILL{piece::MOLEHILL_AXLE, piece::MOLEHILL_COUPLING, piece::MOLEHILL_ROD, piece::SHORT_PISTON, .56, .25, 2.0, 1.6};
 const Gear BADGER{piece::BADGER_AXLE, piece::BADGER_COUPLING, piece::BADGER_ROD, piece::SHORT_PISTON, .62, .28, 1.75, 1.45};
 const Gear MARIGOLD{piece::MARIGOLD_AXLE, piece::MARIGOLD_COUPLING, piece::MARIGOLD_ROD, piece::MARIGOLD_PISTON, .98, .34, 2.75, 2.1};
+const Gear BLUEBELL{piece::BADGER_AXLE, piece::BADGER_COUPLING, -1, -1, .62, .28, 0, 1.45};
 
 /** A part that does not bend. It rests on two places on the track, `half` before and behind its middle. */
 struct Rigid {
@@ -54,6 +55,8 @@ void Simple(Layout &p, int body, int truck, std::vector<double> axles, double ra
 	for (double k : {1.0, -1.0}) p.trucks.push_back({truck, k * p.size.pivot, axles, radius, axle, k < 0});
 }
 
+const std::vector<double> TWO{1.35, -1.35}, SIX{1.75, 0, -1.75}, SMALL_TWO{1.25, -1.25}; ///< Places of axles, as the models of their frames have them.
+
 Layout LayoutOf(Car car)
 {
 	Layout p;
@@ -81,6 +84,57 @@ Layout LayoutOf(Car car)
 			p.trucks = {{-1, 7.5, {1.05, -1.05}, .46, piece::KESTREL_AXLE_SMALL}, {-1, -1.1, {0}, .54, piece::KESTREL_AXLE_SMALL}, {piece::BOGIE, -4.3, {1.1, -1.1}}, {piece::BOGIE, -8.3, {1.1, -1.1}}};
 			Smoke(p, 7.3, 4.10, .22); Steam(p, 7.9, .75); Lamps(p, .90, 1.62, .55); Inside(p, {-1.3}, 3.2, 1.2);
 			break;
+		case Car::Lantern:
+			p.size = {19.0, 6.5};
+			Simple(p, piece::LANTERN, piece::MODERN_BOGIE, SMALL_TWO, .46, piece::DISC_AXLE);
+			Smoke(p, 0, 3.85, .12); Lamps(p, .72, 1.68, .6); Lamps(p, 0, 3.38, 1.0); Inside(p, {-6.0, -3.0, 0, 3.0, 6.0}, 2.9);
+			break;
+		case Car::Juniper:
+			p.size = {15.2, 4.8};
+			Simple(p, piece::JUNIPER, piece::MOTOR_BOGIE, TWO, .50, piece::DISC_AXLE);
+			Smoke(p, 0, 4.0, .16); Lamps(p, .78, 1.42, .75); Inside(p, {-5.2, 5.2}, 3.0, 1.2);
+			break;
+		case Car::Granite:
+			p.size = {19.8, 6.6};
+			Simple(p, piece::GRANITE, piece::MOTOR_BOGIE_SIX, SIX, .50, piece::DISC_AXLE);
+			Smoke(p, -.9, 3.8, .22); Lamps(p, .56, 1.76, .75); Inside(p, {-6.8, 6.8}, 3.1, 1.3);
+			break;
+		case Car::Comet:
+			p.size = {17.8, 5.8};
+			Simple(p, piece::COMET, piece::MOTOR_BOGIE, TWO, .50, piece::DISC_AXLE);
+			Smoke(p, 0, 3.9, .18); Lamps(p, .80, 1.48, .65); Inside(p, {-6.0, 6.0}, 3.0, 1.2);
+			break;
+		case Car::Tundra:
+			p.size = {20.0, 6.7};
+			Simple(p, piece::TUNDRA, piece::MOTOR_BOGIE_SIX, SIX, .50, piece::DISC_AXLE);
+			Smoke(p, 0, 4.0, .14); Lamps(p, 1.08, 1.69, .55); Inside(p, {-8.0, 8.0}, 3.0, 1.2);
+			break;
+		case Car::Breeze:
+			p.size = {19.8, 6.6};
+			Simple(p, piece::BREEZE, piece::MODERN_BOGIE, SMALL_TWO, .46, piece::DISC_AXLE);
+			Lamps(p, 1.06, 1.63, .5); Inside(p, {-7.0, -3.5, 0, 3.5, 7.0}, 3.0);
+			break;
+		case Car::Bluebell:
+			p.size = {14.8, 4.6};
+			p.parts = {{piece::BLUEBELL, 0, 4.6}, {piece::BLUEBELL_NOSE, 4.6, 0, false, &BLUEBELL}, {piece::BLUEBELL_NOSE, -4.6, 0, true, &BLUEBELL}};
+			p.bows = {0}; p.roof = 3.64;
+			Lamps(p, .95, 1.50, .55); Inside(p, {-1.5, 1.5}, 3.0, 1.5);
+			p.marks.push_back({Kind::Spark, {0, 0, WIRE_HIGH}, {0, 0, 1}, .08});
+			break;
+		case Car::Thistle:
+			p.size = {18.4, 6.0};
+			Simple(p, piece::THISTLE, piece::MOTOR_BOGIE_SIX, SIX, .50, piece::DISC_AXLE);
+			p.bows = {5.2, -5.2}; p.roof = 3.66;
+			Lamps(p, .92, 1.62, .6); Inside(p, {-7.0, -2.5, 2.5, 7.0}, 3.0, 1.4);
+			p.marks.push_back({Kind::Spark, {-5.2, 0, WIRE_HIGH}, {0, 0, 1}, .08});
+			break;
+		case Car::Larkspur:
+			p.size = {18.0, 5.8};
+			Simple(p, piece::LARKSPUR, piece::MOTOR_BOGIE, TWO, .50, piece::DISC_AXLE);
+			p.bows = {5.1, -5.1}; p.roof = 3.74;
+			Lamps(p, 1.06, 1.42, .5); Inside(p, {-6.8, -2.4, 2.4, 6.8}, 3.0, 1.4);
+			p.marks.push_back({Kind::Spark, {-5.1, 0, WIRE_HIGH}, {0, 0, 1}, .08});
+			break;
 		case Car::Coal:
 			p.size = {10.4, 2.9};
 			Simple(p, piece::COAL_WAGON, piece::BOGIE, {1.1, -1.1}, .46, piece::BOGIE_AXLE);
@@ -92,6 +146,71 @@ Layout LayoutOf(Car car)
 			Simple(p, piece::GRAIN_WAGON, piece::BOGIE, {1.1, -1.1}, .46, piece::BOGIE_AXLE);
 			p.load = {piece::LOAD_GRAIN, 1.62, 2.92};
 			Lamps(p, 1.1, 1.36);
+			break;
+		case Car::Van:
+			p.size = {11.0, 3.2};
+			Simple(p, piece::VAN_WAGON, piece::BOGIE, {1.1, -1.1}, .46, piece::BOGIE_AXLE);
+			Lamps(p, 1.1, 1.36);
+			break;
+		case Car::Flat:
+			p.size = {12.0, 3.8};
+			Simple(p, piece::FLAT_WAGON, piece::BOGIE, {1.1, -1.1}, .46, piece::BOGIE_AXLE);
+			p.deck = {11.0, 1.34, 1.30};
+			Lamps(p, 1.1, 1.36);
+			break;
+		case Car::Tank:
+			p.size = {10.4, 2.9};
+			Simple(p, piece::TANK_WAGON, piece::BOGIE, {1.1, -1.1}, .46, piece::BOGIE_AXLE);
+			Lamps(p, 1.1, 1.36);
+			break;
+		case Car::Cattle:
+			p.size = {11.0, 3.2};
+			Simple(p, piece::CATTLE_WAGON, piece::BOGIE, {1.1, -1.1}, .46, piece::BOGIE_AXLE);
+			p.deck = {9.7, 1.31, 1.26, true};
+			Lamps(p, 1.1, 1.36);
+			break;
+		case Car::Panorama:
+			p.size = {19.8, 6.6};
+			Simple(p, piece::PANORAMA, piece::MODERN_BOGIE, SMALL_TWO, .46, piece::DISC_AXLE);
+			Lamps(p, 1.02, 1.60); Inside(p, {-7.5, -4.5, -1.5, 1.5, 4.5, 7.5}, 2.9);
+			break;
+		case Car::Hopper:
+			p.size = {14.0, 4.6};
+			Simple(p, piece::STEEL_HOPPER, piece::MODERN_BOGIE, SMALL_TWO, .46, piece::DISC_AXLE);
+			p.load = {piece::LOAD_LUMPS, 2.06, 3.18, 6.28 / 4.54, 1.0};
+			Lamps(p, 1.1, 1.36);
+			break;
+		case Car::GrainHopper:
+			p.size = {15.0, 5.0};
+			Simple(p, piece::GRAIN_HOPPER, piece::MODERN_BOGIE, SMALL_TWO, .46, piece::DISC_AXLE);
+			Lamps(p, 1.1, 1.36);
+			break;
+		case Car::SlidingVan:
+			p.size = {16.0, 5.3};
+			Simple(p, piece::SLIDING_VAN, piece::MODERN_BOGIE, SMALL_TWO, .46, piece::DISC_AXLE);
+			Lamps(p, 1.1, 1.36);
+			break;
+		case Car::LongFlat:
+			p.size = {18.0, 6.0};
+			Simple(p, piece::LONG_FLAT, piece::MODERN_BOGIE, SMALL_TWO, .46, piece::DISC_AXLE);
+			p.deck = {17.0, 1.30, 1.32};
+			Lamps(p, 1.1, 1.36);
+			break;
+		case Car::LongTank:
+			p.size = {15.0, 5.0};
+			Simple(p, piece::LONG_TANK, piece::MODERN_BOGIE, SMALL_TWO, .46, piece::DISC_AXLE);
+			Lamps(p, 1.1, 1.36);
+			break;
+		case Car::Straw:
+			p.size = {16.0, 5.3};
+			Simple(p, piece::STRAW_CAR, piece::MODERN_BOGIE, SMALL_TWO, .46, piece::DISC_AXLE);
+			p.deck = {14.7, 1.21, 1.27, true, 2, 1.26};
+			Lamps(p, 1.1, 1.36);
+			break;
+		case Car::SwiftCoach:
+			p.size = {19.8, 6.6};
+			Simple(p, piece::SWIFT_COACH, piece::MODERN_BOGIE, SMALL_TWO, .46, piece::DISC_AXLE);
+			Lamps(p, 1.05, 1.36); Inside(p, {-7.5, -4.5, -1.5, 1.5, 4.5, 7.5}, 2.9);
 			break;
 		default:
 			p.size = {18.7, 6.1};
@@ -182,6 +301,11 @@ void PoseCar(const CarArt &car, const Frame &front, const Frame &back, double tr
 	if (p.deck.length > 0) {
 		size_t most = 0;
 		auto stow = [&](Goods look, const Adder &to) {
+			if (look == Goods::Containers) {
+				const int m = static_cast<int>(p.deck.length / 5.4), shown = static_cast<int>(std::ceil(fill * m - 1e-6));
+				for (int i = 0; i < m; i++) to(i < shown ? piece::CONTAINER : -1, body.Moved({(m - 1) / 2.0 * 5.62 - i * 5.62, 0, p.deck.high}), car.goods * (1 - .18 * (i % 3)), {5.5 / 5.62, 1, 1}, 1);
+				return;
+			}
 			for (int i = 0; i < p.deck.floors; i++) Stow(look, look == Goods::Animals ? V3{1, 1, 1} : car.goods, std::clamp(fill * p.deck.floors - i, 0.0, 1.0), body.Moved({p.deck.length / 2, 0, p.deck.high + i * p.deck.rise}), p.deck.length, p.deck.half / 1.2, to);
 		};
 		size_t n = 0;
