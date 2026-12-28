@@ -56,7 +56,7 @@ bool Railway::Fits(const std::vector<RailCar> &cars) const { return LengthOf(car
 int Railway::Whole(const RealTrain &t, int from, int count, int &first) const
 {
 	first = std::clamp(from, 0, int(t.cars.size()));
-	int last = std::min(first + std::max(count, 0), int(t.cars.size()));
+	int last = first + std::clamp(count, 0, int(t.cars.size()) - first);
 	if (count <= 0) { first = 0; last = int(t.cars.size()); }
 	while (first > 0 && t.cars[first - 1].tied) first--;
 	while (last > first && last < int(t.cars.size()) && t.cars[last - 1].tied) last++;
@@ -103,7 +103,7 @@ Answer Railway::BuyInto(uint8_t company, uint32_t depot, uint32_t train, const s
 	if (!old) {
 		int32_t count = 0;
 		for (auto &[id, t] : this->trains) count += t.company == company;
-		if (count >= this->most_trains) return No("You have " + std::to_string(count) + " trains. More are not allowed in this game.");
+		if (count >= std::min(this->most_trains, scene.economy.settings[Setting::MostTrains])) return No("You have " + std::to_string(count) + " trains. More are not allowed in this game.");
 	}
 	const int32_t year = scene.economy.Today().year;
 	std::vector<RailCar> cars;
@@ -341,6 +341,7 @@ void Railway::Merged(uint8_t from, uint8_t to)
 	for (auto &[id, s] : now->signals) if (s.company == from) s.company = to;
 	for (auto &[id, d] : now->depots) if (d.company == from) d.company = to;
 	for (auto &[id, w] : now->waypoints) if (w.company == from) w.company = to;
+	for (auto &[id, x] : now->shuts) if (x.company == from) x.company = to;
 	this->SetRails(this->tracks->net, now);
 }
 void Railway::Closed(uint8_t company, Scene &scene)
@@ -353,6 +354,7 @@ void Railway::Closed(uint8_t company, Scene &scene)
 	std::erase_if(now->signals, [&](auto &s) { return s.second.company == company; });
 	std::erase_if(now->depots, [&](auto &d) { return d.second.company == company; });
 	std::erase_if(now->waypoints, [&](auto &w) { return w.second.company == company; });
+	std::erase_if(now->shuts, [&](auto &x) { return x.second.company == company; });
 	this->SetRails(this->tracks->net, now);
 }
 

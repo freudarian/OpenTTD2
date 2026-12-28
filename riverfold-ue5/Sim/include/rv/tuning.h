@@ -102,7 +102,7 @@ constexpr int RATE_FEW = 150;             ///< Little cargo waits: at most what 
 constexpr int RATE_STATUE = 80;
 constexpr int RATE_STEP = 12;             ///< Change in each 100 ticks: from nothing to good in about nine months, so one missed train is no disaster.
 constexpr int RATE_START = 550;
-constexpr int GONE_TICKS = 365 * DAY_TICKS; ///< Without any vehicle for a year, a kind is not collected any more.
+constexpr int GONE_TICKS = 365 * DAY_TICKS; ///< Without any vehicle for a year, and without a line that brings one, a kind is not collected any more.
 
 /* People. */
 constexpr int TRIPS = 150, LETTERS = 40;  ///< Trips and bags of mail in a month for 1,000 people: a town of 1,800 fills a small train each month.
@@ -144,6 +144,7 @@ constexpr double TAKEN_COST = 600;        ///< Metres of detour for a track wher
 constexpr int SEARCH_TICKS = 60;          ///< A waiting train looks for another way each 3 seconds.
 constexpr int DEPOT_TICKS = 100;          ///< Time inside for a service.
 constexpr double DEPOT_DETOUR = 4000;     ///< Metres to a depot that a train goes to by itself.
+constexpr int STATUS_TICKS = 100;         ///< Five seconds without a way, before the window of the train says so.
 constexpr int STUCK_TICKS = 1200;         ///< A minute at a red signal, before a train may turn around by itself.
 constexpr int JAM_TICKS = 200;            ///< Trains that wait for each other are looked for each 10 seconds.
 constexpr double TRAIN_LONGEST = 450;     ///< As long as the longest platform.
@@ -157,5 +158,120 @@ constexpr int BROKEN_TICKS = 160;         ///< 8 seconds.
 constexpr int TEETHING_YEARS = 3;         ///< A new model loses up to a quarter of its reliability in its first years.
 constexpr int WRECK_TICKS = 1200;         ///< A minute until the track is free again.
 constexpr int GRIEF = -120, GRIEF_TICKS = 180 * DAY_TICKS; ///< Rating after an accident, for half a year.
+
+/* Roads. A town of the game has streets of 40 to 80 m between crossings, so everything about traffic is short and quick. */
+constexpr double ROAD_PULL = 2.4;         ///< m/s2 to the side: 21 km/h in the tightest bend of 14 m, 56 km/h with 100 m.
+constexpr double TURN_PULL = 2.8;         ///< The same at crossings, where people turn the wheel more: 15 km/h around a corner of 6 m.
+constexpr double TOUCH_ROAD = 2.75;       ///< Middles of two ways over a crossing closer than this: vehicles of 2.5 m would touch.
+constexpr double END_ROOM = 7;            ///< Metres at the end of a road where vehicles turn around.
+constexpr double GATE_ROOM = 5;           ///< Metres from the middle of a track to the line where vehicles wait.
+constexpr double YARD_WIDE = 18, YARD_DEEP = 16; ///< Ground of a road depot, along the road and away from it.
+constexpr double YARD_CLEAR = 13;         ///< Metres of road without a crossing on both sides of its gate, so that a long bus gets in.
+constexpr int64_t YARD_PRICE = 7000000;   ///< 70,000: less than half of a depot for trains, because everything is smaller.
+constexpr int64_t POINT_PRICE = 1000000;
+constexpr int64_t LIGHTS_PRICE = 2500000; ///< 25,000 for a crossing.
+constexpr double RING_SMALLEST = 16, RING_LARGEST = 40; ///< Radius of a roundabout, to the middle of the road. A bus of 18 m needs the smallest one.
+constexpr double RING_USUAL = 28;         ///< The size that is tried first. Four roads then leave room for a bus between them. Measured in a busy town with one at each second crossing: 28 m is about as fast as ordinary crossings (4.9 to 5.3 m/s against 5.2), 20 m a fifth slower, 16 m half as fast.
+constexpr double RING_ROOM = 1.5;         ///< Metres of the ring that must be left between two roads.
+constexpr double RING_SLOPE = 0.05;
+constexpr int64_t RING_PRICE = 60000;     ///< 600 for each metre: about 60,000 for the smallest one, three times as much as traffic lights.
+
+/* Traffic. */
+constexpr double ROAD_BRAKE = 3.0;        ///< m/s2 that everybody can brake with. The distances between vehicles count on it.
+constexpr double ROAD_EASE = 2.0;         ///< And what drivers use for a place where they know that they must stop.
+constexpr double REACTION = 0.6;          ///< Seconds. With it a queue leaves a light at about one car in two seconds.
+constexpr double ROAD_GAP = 2.0;          ///< Metres between two vehicles that stand.
+constexpr double STOP_LINE = 0.8;         ///< Metres before the crossing where the first one stands.
+constexpr double SIDEWAYS = 1.3;          ///< Metres a second to the side while changing lanes: two and a half seconds.
+constexpr double PASS_MOST = 190;         ///< Metres of the other lane that somebody borrows to overtake.
+constexpr double PASS_FASTER = 2.5;       ///< m/s. With less difference nobody overtakes.
+constexpr double ROAD_QUICKEST = 1.6;     ///< m/s2 for getting going, with people standing in the bus.
+constexpr double ROAD_CREEP = 2.0;        ///< m/s. A full truck gets up every hill at walking speed.
+constexpr double ROAD_ROLLING = 0.010, ROAD_AIR = 2.6; ///< Rubber on a road, and wind as for trains.
+constexpr double DRIVEWAY = 9;            ///< Metres along the lane for the bend into a depot.
+constexpr double BAY_LONG = 19, BAY_WIDE = 5; ///< The longest bus is 17.8 m. Between two of them there is room for people.
+constexpr double BAY_BEND = 7;            ///< Radius of the ways in a yard: tight, but they drive slowly there.
+constexpr double BAYS_EDGE = 2.5;         ///< From the pavement to the middle of the lane along the front, and the same behind the lane at the back.
+constexpr double BAYS_DEEP = 2 * BAYS_EDGE + 2 * BAY_BEND + BAY_LONG;
+constexpr int BAYS_LEAST = 2, BAYS_MOST = 10;
+constexpr double BAYS_FALL = 1.2;         ///< Metres that the road may climb beside it, because the yard itself is level.
+constexpr double BAYS_BEND = 0.6;         ///< Metres that the road beside it may bend away from a straight line.
+constexpr int64_t BAYS_PRICE = 6000000, BAY_PRICE = 3000000; ///< 60,000 for the ground and the ways, and 30,000 for each bay: with many bays cheaper than stops along streets, but it needs the room.
+constexpr double DRIVEWAY_SPEED = 3.5;
+constexpr int ROAD_PATIENCE = 600;        ///< Ticks at a crossing, after which somebody goes before the larger road.
+constexpr int ROAD_LOST = 1500;           ///< Ticks, after which somebody takes any way that is free, so that no jam lasts for ever.
+constexpr int ROAD_STUCK = 3000;          ///< Ticks. When all in a circle have waited so long for each other, one is towed to a depot.
+constexpr double WAY_HASTE = 1.2;         ///< How much a search prefers roads towards the goal. With 1 it finds the very best way, but looks at five times as many roads.
+constexpr int GATE_SECONDS = 9;           ///< A level crossing closes so long before the train: a slow truck of 16 m needs six.
+constexpr int GREEN_TICKS = 200, GREEN_MOST = 600; ///< Of traffic lights: 10 seconds, and up to 30 while more come.
+constexpr int BUSY_LIGHTS = 1500, BUSY_CALM = 150; ///< Ticks that vehicles have waited lately, for lights to come and to go.
+constexpr int LIGHTS_YEAR = 1920;
+constexpr int ROAD_SEARCH = 60;           ///< Ticks until somebody without a way looks again.
+constexpr int ROAD_SEARCH_LOST = 300;     ///< The same after it has found none: looking everywhere takes time.
+constexpr double QUEUE_COST = 12;         ///< Seconds for each vehicle that is on its way to the same stop.
+constexpr double BACK_COST = 22, GATE_COST = 5, CROSSING_COST = 2; ///< Seconds for turning around, a level crossing, and a crossing.
+constexpr double ROAD_DETOUR = 180;       ///< Seconds to a depot that a vehicle goes to by itself.
+constexpr int FLIP_TICKS = 80;            ///< A tram driver walks to the other end.
+constexpr int CARS_FROM = 1905, CARS_ALL = 1965; ///< The years in which the people get their cars.
+constexpr int PEOPLE_FOR_CAR = 30;        ///< In the end one car is on the road for so many people: a town of 3,000 has 100. More would fill the short streets of a small town.
+constexpr int CARS_MOST = 2500;           ///< On the whole map, for the speed of the game.
+constexpr double DRIVEWAY_CAR = 4.6;      ///< Metres from the kerb lane to a parking place beside the house.
+
+/* ---------------------------------------------------------------- Ships and water */
+constexpr double RAPIDS = 0.003;          ///< A river that falls more than 3 m in a kilometre is too fast. Large rivers with ships fall ten times less.
+constexpr double DECK_THICK = 1.4;        ///< Of a bridge, from the road or rails to its lowest beam.
+constexpr int KEEL_ROOM = 5, MAST_ROOM = 5; ///< Decimetres between a ship and the ground, and between it and a bridge.
+constexpr int32_t SHALLOWEST = 16;         ///< Decimetres: less is no place for a dock, a shipyard or a buoy. The smallest boat needs that.
+constexpr double DOCK_FAR = 110;          ///< Metres that a deck may reach out to deep water. Longer ones exist, but the shore is long enough to find a better place.
+constexpr double DOCK_HILL = 7;           ///< Metres that the land behind it may rise above the water: as much as a platform may cut.
+constexpr double DOCK_TOP = 1.8;          ///< Its deck above the water: waves stay below it.
+constexpr double MOOR_ASIDE = 32;         ///< Metres beside the quay from where a ship moves sideways to it.
+constexpr double MOOR_TURN = 20;          ///< Long ships turn before they come closer: this much more than half their length from the quay, so that they don't touch their neighbours.
+constexpr int64_t SHIPYARD_PRICE = 16000000; ///< 160,000: about as much as a depot for trains with its track.
+constexpr int64_t BUOY_PRICE = 500000;    ///< 5,000.
+constexpr double SHIP_EASE = 0.3, SHIP_PULL = 0.22; ///< Metres in a second, for each second: braking and speeding up. Real ships need longer, but a year lasts only 15 minutes.
+constexpr double SHIP_TURN = 0.08;        ///< Radians in a second on the spot: half a turn in a harbour takes 40 seconds.
+constexpr double SIDE_SPEED = 2.4;        ///< Metres in a second, sideways to the quay with tugs.
+constexpr double SHIP_LEAN = 0.3;         ///< Of its speed, to the side of its way.
+constexpr double SHIP_RESERVE = 380;      ///< Metres before a dock where it asks for a place: enough to stop.
+constexpr double SHIP_GAP = 4, SHIP_PASS = 12; ///< Metres between ships at rest, and between ships that sail.
+constexpr int SHIP_LOOK = 10;             ///< Ticks between two looks around.
+constexpr double SHIP_AHEAD = 48;         ///< Seconds that it looks ahead: the time to stop from full speed.
+constexpr double SHIP_DANGER = 9;         ///< Seconds before two ships would touch: both brake as hard as they can.
+constexpr int SHIP_AROUND = 100;          ///< Ticks until it looks for a way around ships that lie still.
+constexpr int SHIP_PATIENCE = 1200;       ///< Ticks: after a minute it goes on slowly past the others, so that nobody blocks another for ever.
+constexpr int SHIP_SEARCH = 40, SHIP_SEARCH_LOST = 600; ///< Ticks until it looks for a way again, and after it found none.
+constexpr double SHIP_DETOUR = 4000;      ///< Metres to a shipyard that it goes to by itself.
+constexpr double ANCHOR_NEAR = 170, ANCHOR_FAR = 900; ///< Metres from a dock where ships wait.
+
+/* Ships in canals */
+constexpr int32_t CANAL_BEAM = 60, CANAL_HEIGHT = 75; ///< Decimetres: two boats of 6 m pass in 20 m of water, and bridges leave 8 m.
+constexpr double CANAL_LANE = 5.5;        ///< Metres to the right of the middle: 5 m between two that pass, and 1.5 m to the bank.
+constexpr double CANAL_IN = 150, CANAL_OUT = 110; ///< Metres before and after a canal where a ship already keeps to its lane, so that its mouth stays free.
+constexpr double CANAL_SHIFT = 80;        ///< Metres in which it comes to its lane.
+constexpr double CANAL_GAP = 7;           ///< Metres between two that follow each other.
+constexpr double LOCK_LINE = 76;          ///< Metres from the middle of a lock to the bow of a ship that waits. Two locks may stand so close that ships from both sides wait beside each other between them.
+constexpr double LOCK_SPEED = 4;          ///< Metres in a second, in and out of a lock.
+constexpr double LOCK_COST = 500;         ///< Metres of way that a lock is worth: about 50 seconds.
+constexpr double MEET_LINE = 52, MEET_ROOM = 42; ///< The same for the place where canals meet, and how far that reaches.
+constexpr double DOOR_NEAR = 40, DOOR_OUT = 60; ///< Metres from the end of a canal to open water on the chart, and the straight stretch before it.
+constexpr double DOOR_ASK = 450;          ///< Metres before a canal where a ship asks whether there is a place in it. If not, it goes to anchor.
+constexpr int VOYAGE_ROUNDS = 8;          ///< So often the best way is checked. After that the last one is good enough.
+constexpr int CANAL_SIGHT = 400;          ///< Metres ahead where others matter: more than enough to stop.
+
+/* Oil rigs */
+constexpr int32_t RIG_FROM = 1950, RIG_UNTIL = 2035; ///< Years in which new ones are built: from the first ones far from the coast, until oil goes out of use. Those that stand go on until they are dry.
+constexpr double RIG_SHALLOWEST = 7, RIG_DEEPEST = 120; ///< Metres of water: enough for the largest tanker, and as far as legs reach.
+constexpr double RIG_ROOM = 140;          ///< Metres of deep water around it: a tanker of 124 m turns beside it.
+constexpr double RIG_COAST = 500;         ///< Metres to the coast, so that no dock on land reaches its oil.
+constexpr double RIG_APART = 900;         ///< Metres between two of them.
+constexpr double RIG_DECK = 14;           ///< Metres of its deck above the water: above the highest waves.
+constexpr double RIG_LANDING = 160;       ///< Metres of berth, on piles on both sides of it: each for the largest tanker, or for two small ships.
+constexpr int PUBLIC_STAY = 2400;         ///< Ticks: two minutes at a landing for everybody. Then it leaves when a ship of another company waits, full or not.
+constexpr int32_t RIG_CREW = 90;          ///< People who live there. They fill a small ferry each month.
+constexpr int SEA_ROOM = 4;               ///< Points of the chart, so 64 m: further from the shore is not safer.
+
+constexpr int64_t RIVER_PRICE = 80000;    ///< Cents for each metre of river that is dredged...
+constexpr double RIVER_EARTH = 8;         ///< ...and so many times the price of earth on land for what is dug out. Under water everything is slow.
 
 } // namespace rv::tune

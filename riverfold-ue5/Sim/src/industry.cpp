@@ -1,5 +1,5 @@
 // Riverfold: kinds of industries, chains, and where they can stand.
-#include "rv/industry.h"
+#include "rv/station.h"
 #include "rv/tuning.h"
 
 namespace rv {
@@ -62,11 +62,15 @@ const WorksSpec &SpecOf(Works kind)
 		{"plush works", WORK, T, Siting::Flat, 48, 38, 5, 18 * MILLION, {{{{C::Yarn, 2}, {C::Buttons, 1}}, {{C::Plush, 2}}, 130}}, {{P::Hall, 2, 28, 17, 13}, {P::Chimney, 1, 5, 5, 22}, {P::Office, 1, 12, 10, 10}, {}, {}, {}}, 0},
 		{"jam kitchen", WORK, T, Siting::NearWater, 38, 30, 5, 15 * MILLION, {{{{C::Moonberries, 5}}, {{C::Jam, 4}}, 65}}, {{P::Hall, 1, 26, 16, 11}, {P::Tank, 2, 9, 9, 12}, {P::Chimney, 2, 4, 4, 17}, {}, {}, {}}, 0},
 		{"breeze tower", USE, T, Siting::Hills, 28, 28, 4, 12 * MILLION, {{{{C::Kites, 1}}, {}, 340}}, {{P::Windmill, 1, 14, 14, 38}, {P::Yard, 1, 18, 14, 0}, {P::Shed, 1, 9, 7, 6}, {}, {}, {}}, 0},
+
+		{"oil rig", MAKE, M | N | S, Siting::Offshore, 30, 22, 5, 60 * MILLION, {{{}, {{C::Oil, 1}}, 150}}, {{P::Headframe, 1, 11, 11, 42}, {P::Hall, 1, 18, 14, 14}, {P::Tank, 2, 8, 8, 8}, {P::Crane, 1, 5, 5, 20}, {P::Chimney, 1, 3, 3, 26}, {}}, 0},
 	};
 	return specs[std::min(int(kind), WORKS - 1)];
 }
 
 bool LivesIn(Works kind, Climate climate) { return SpecOf(kind).climates >> int(climate) & 1; }
+
+bool InTime(Works kind, int32_t year) { return kind != Works::OilRig || (year >= tune::RIG_FROM && year <= tune::RIG_UNTIL); }
 
 Use UseOf(Works kind)
 {
@@ -80,6 +84,7 @@ Use UseOf(Works kind)
 		case Siting::Wells: return Use::Wells;
 		case Siting::Flat: return Use::Works;
 		case Siting::AwayFromHouses: return Use::Power;
+		case Siting::Offshore: return Use::Offshore;
 		default: return Use::COUNT;
 	}
 }
@@ -273,6 +278,41 @@ static std::string Lack(const Place &place, const Area &area, const WorksSpec &s
 	return ok ? "" : lack;
 }
 
+/** At sea nothing is built on the ground: everything stands on one deck, on legs. */
+static SitePlan PlanRig(const Place &place, const std::vector<SitePtr> &sites, SitePlan plan)
+{
+	WorksSite &site = plan.site;
+	const WorksSpec &spec = SpecOf(site.kind);
+	const Vec2 p = site.Middle();
+	auto fail = [&](Vec2 at, const std::string &why) { plan.problem = why; plan.where = {at.x, at.y, place.Height(at)}; return plan; };
+	const std::string name = Capital(An(spec.name));
+	auto level = [&](Vec2 q, double ground) { return place.land ? place.land->Water(q.x, q.y, ground) : place.map ? place.map->Water(q.x, q.y, ground) : Terrain::NO_WATER; };
+	const double bed = place.Height(p), water = level(p, bed);
+	if (water == Terrain::NO_WATER) return fail(p, name + " stands in deep water, far from the coast.");
+	if (water - bed > tune::RIG_DEEPEST) return fail(p, "The water is too deep here for its legs.");
+	/* Ships come close on every side, and large ones have to turn. */
+	for (double far : {0.0, 70.0, tune::RIG_ROOM}) for (int k = 0; k < 12; k++) {
+		const Vec2 q = p + Vec2{Cos(k * PI / 6), Sin(k * PI / 6)} * far;
+		const double ground = place.Height(q), w = level(q, ground);
+		if (w == Terrain::NO_WATER || w != water || w - ground < tune::RIG_SHALLOWEST) return fail(q, name + " stands in deep water, far from the coast.");
+	}
+	for (int k = 0; k < 12; k++) if (!place.Wet(p + Vec2{Cos(k * PI / 6), Sin(k * PI / 6)} * tune::RIG_COAST)) return fail(p, name + " must be " + std::to_string(int(tune::RIG_COAST)) + " m away from the coast.");
+	for (const SitePtr &s : sites) if (SpecOf(s->kind).siting == Siting::Offshore && (s->Middle() - p).Length() < tune::RIG_APART) return fail(s->Middle(), "Another " + std::string(spec.name) + " is too close.");
+	if (place.layout) for (auto &[id, b] : place.layout->berths) if (b.kind == StopKind::Dock && b.Distance(p) < tune::RIG_ROOM * 2) return fail(b.line.front(), "Too close to a dock: ships need room to turn.");
+	for (uint32_t id : place.net.Near(p.x - tune::RIG_ROOM, p.y - tune::RIG_ROOM, p.x + tune::RIG_ROOM, p.y + tune::RIG_ROOM)) for (Vec2 q : place.net.GetEdge(id)->line) if ((q - p).Length() < tune::RIG_ROOM) return fail(q, "A bridge or a canal is in the way.");
+	site.turn = Hash01(int32_t(site.seed), 1, 31) * 2 * PI;
+	/* The same places on each deck, now and then the other way around. */
+	const double z = water + tune::RIG_DECK, flip = Hash01(int32_t(site.seed), 2, 31) < 0.5 ? -1 : 1;
+	static constexpr Vec2 AT[] = {{0, 2}, {-19, -11}, {19, 12}, {19, -14}, {9, -14}, {-20, 12}};
+	int n = 0;
+	for (const PartSpec &part : spec.parts) for (int i = 0; i < part.count; i++, n++) {
+		const Vec2 at = p + Turned({AT[n].x * flip, AT[n].y}, site.turn);
+		site.parts.push_back({part.kind, {at.x, at.y, z}, site.turn, double(part.width), double(part.depth), double(part.height)});
+	}
+	plan.ok = true;
+	return plan;
+}
+
 SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const Area &area, Works kind, int32_t x, int32_t y, uint32_t seed)
 {
 	SitePlan plan;
@@ -287,6 +327,7 @@ SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const A
 
 	/* The cheap questions first, because new maps ask them for thousands of places. */
 	if (p.x - round < area.x0 + 8 || p.y - round < area.y0 + 8 || p.x + round > area.x1 - 8 || p.y + round > area.y1 - 8) return plan.problem = "This is too close to the edge of the map.", plan;
+	if (spec.siting == Siting::Offshore) return PlanRig(place, sites, std::move(plan));
 	double middle = place.Height(p);
 	if (middle < 1.8 || place.Wet(p)) return fail(p, name + " needs dry ground.");
 
@@ -341,13 +382,13 @@ SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const A
 	if (place.buildings) for (const BuildingPtr &b : place.buildings->Near(p - Vec2{round + houses + 60, round + houses + 60}, p + Vec2{round + houses + 60, round + houses + 60})) {
 		if (site.Distance(b->p.XY()) < houses + std::max(b->width, b->depth) / 2 + 1) return fail(b->p.XY(), spec.siting == Siting::AwayFromHouses ? name + " must not stand next to houses." : "A house is in the way.");
 	}
-	for (uint32_t id : place.net.Near(p.x - round - 10, p.y - round - 10, p.x + round + 10, p.y + round + 10)) {
+	for (uint32_t id : place.net.Near(p.x - round - 12, p.y - round - 12, p.x + round + 12, p.y + round + 12)) {
 		const Edge &e = *place.net.GetEdge(id);
-		double free = (e.kind == Kind::Road ? ROAD_HALF + PAVEMENT : 2.5) + 1;
-		for (Vec2 q : e.line) if (site.Distance(q) < free) return fail(q, e.kind == Kind::Road ? "A road is in the way." : "A track is in the way.");
+		double free = (e.kind == Kind::Track ? 2.5 : RulesOf(e).side) + 1;
+		for (Vec2 q : e.line) if (site.Distance(q) < free) return fail(q, e.kind == Kind::Road ? "A road is in the way." : e.kind == Kind::Canal ? "A canal is in the way." : "A track is in the way.");
 	}
 
-	for (const Paved &c : PavedIn(place.layout, place.rails, p - Vec2{round + 10, round + 10}, p + Vec2{round + 10, round + 10})) if (site.Distance(c.p) < c.radius + 1) return fail(c.p, "A station or depot is in the way.");
+	for (const Paved &c : PavedIn(place.layout, place.rails, place.streets, p - Vec2{round + 10, round + 10}, p + Vec2{round + 10, round + 10})) if (site.Distance(c.p) < c.radius + 1) return fail(c.p, "A station or depot is in the way.");
 
 	/* Buildings, yards and chimneys: large ones first, each in a free place that is flat enough. */
 	int32_t number = 0;
@@ -402,6 +443,7 @@ std::vector<Corridor> PadsOf(const WorksSite &site)
 	/* Strips beside each other. One wide line would reach too far beyond its round ends. */
 	constexpr double HALF = 2.5;
 	std::vector<Corridor> out;
+	if (SpecOf(site.kind).siting == Siting::Offshore) return out; // It stands on legs.
 	for (const WorksSite::Part &part : site.parts) {
 		const bool deep = part.depth > part.width;
 		const double length = std::max(part.width, part.depth) - 2, wide = std::max(0.0, std::min(part.width, part.depth) - 3);
@@ -457,11 +499,11 @@ std::vector<Field> FieldsOf(const WorksSite &site, const Place &place)
 		auto inside = [&](Vec2 q, double room) { for (int k = 0; k < 4; k++) { Vec2 a = f.corner[k], b = f.corner[(k + 1) % 4]; if ((b - a).Unit().Cross(q - a) < -room) return false; } return true; };
 		Vec2 lo = f.corner[0], hi = lo;
 		for (Vec2 c : f.corner) { lo = {std::min(lo.x, c.x), std::min(lo.y, c.y)}; hi = {std::max(hi.x, c.x), std::max(hi.y, c.y)}; }
-		for (uint32_t id : place.net.Near(lo.x - 8, lo.y - 8, hi.x + 8, hi.y + 8)) { const Edge &e = *place.net.GetEdge(id); for (Vec2 q : e.line) if (inside(q, e.kind == Kind::Road ? 7 : 5)) { ok = false; break; } }
+		for (uint32_t id : place.net.Near(lo.x - 11, lo.y - 11, hi.x + 11, hi.y + 11)) { const Edge &e = *place.net.GetEdge(id); for (Vec2 q : e.line) if (inside(q, e.kind == Kind::Track ? 5 : RulesOf(e).side + 0.6)) { ok = false; break; } }
 		for (const House &h : place.houses) if (h.p.x > lo.x - 12 && h.p.x < hi.x + 12 && h.p.y > lo.y - 12 && h.p.y < hi.y + 12 && inside(h.p.XY(), 9)) { ok = false; break; }
 		if (ok && place.buildings) for (const BuildingPtr &b : place.buildings->Near(lo - Vec2{16, 16}, hi + Vec2{16, 16})) if (inside(b->p.XY(), std::max(b->width, b->depth) / 2 + 2)) { ok = false; break; }
 		for (Vec2 c : f.corner) ok &= OwnerOf(place.lands, c) == 0;
-		if (ok) for (const Paved &c : PavedIn(place.layout, place.rails, lo - Vec2{10, 10}, hi + Vec2{10, 10})) if (inside(c.p, c.radius + 1)) { ok = false; break; }
+		if (ok) for (const Paved &c : PavedIn(place.layout, place.rails, place.streets, lo - Vec2{10, 10}, hi + Vec2{10, 10})) if (inside(c.p, c.radius + 1)) { ok = false; break; }
 		if (ok) out.push_back(f);
 	}
 	return out;

@@ -260,7 +260,8 @@ Railway::Route Railway::Find(const RealTrain &t, Part from, double start, const 
 		bool operator<(const Open &o) const { return this->sum != o.sum ? this->sum > o.sum : this->state != o.state ? this->state > o.state : this->end > o.end; }
 	};
 	std::priority_queue<Open> open;
-	auto cut = [&](Part p, double pos, double to) { return p.forward ? tr.Closed(p, pos, to) : tr.Closed(p, to, pos); };
+	const uint32_t inside = tr.ShutAt(from, start); // Closed track: who is in it may drive out.
+	auto cut = [&](Part p, double pos, double to) { return tr.Enters(p, pos, to, inside) || (p.forward ? tr.Closed(p, pos, to) : tr.Closed(p, to, pos)); };
 	uint32_t before_end = 0; // The state in which it ended. 0 with first: at the start.
 	auto look = [&](Part p, double pos, double cost, bool first) {
 		const Edge &e = *net.GetEdge(p.edge);
@@ -783,6 +784,13 @@ void Railway::FindJams(Scene &scene)
 
 /* ---------------------------------------------------------------- One step */
 
+void Railway::Knows(LayoutPtr now, bool waits)
+{
+	this->berths_on.clear();
+	for (auto &[id, b] : now->berths) if (b.kind == StopKind::Rail) this->berths_on[b.edge].push_back(&b);
+	this->seen = waits ? std::make_shared<const Layout>() : std::move(now);
+}
+
 void Railway::Watch(Scene &scene)
 {
 	const bool loaded = !this->seen;
@@ -901,7 +909,8 @@ std::string Railway::StatusOf(const RealTrain &t, const Scene &scene) const
 	}
 	if (t.state == TrainState::Turning) return "Turning around.";
 	if (t.stopped) return t.speed > 0 ? "Stopping." : "Stopped.";
-	if (t.trouble == RealTrain::Trouble::NoWay) return "No way to " + goal + ".";
+	/* For a moment that is so each time before it turns around at the end of a line. */
+	if (t.trouble == RealTrain::Trouble::NoWay && tick - t.trouble_since >= STATUS_TICKS) return "No way to " + goal + (this->rails->shuts.empty() ? "." : ". Some track is closed.");
 	if (t.trouble == RealTrain::Trouble::NoOrders) return "No orders.";
 	if (t.trouble == RealTrain::Trouble::Endless) return "Its orders never arrive anywhere.";
 	if (t.speed == 0 && t.waiting_since >= 0) {

@@ -38,7 +38,8 @@ struct PutSign { uint32_t id = 0; int32_t x = 0, y = 0; std::string text; bool o
 struct Clear {
 	int32_t ax = 0, ay = 0, bx = 0, by = 0;
 	bool roads = true, tracks = true, stations = true, buildings = true, trees = false; ///< Stations: with depots.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.ax, s.ay, s.bx, s.by, s.roads, s.tracks, s.stations, s.buildings, s.trees); }
+	bool canals = true;
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.ax, s.ay, s.bx, s.by, s.roads, s.tracks, s.stations, s.buildings, s.trees); a.Since(2, s.canals); }
 };
 
 /** What Clear will do, for the preview. Vehicles may still be in the way when it happens. */
@@ -47,7 +48,7 @@ struct ClearPlan {
 	std::string problem;
 	struct Piece { uint32_t edge = 0; double from = 0, to = 0; };
 	std::vector<Piece> pieces;             ///< Of roads and tracks.
-	std::vector<uint32_t> platforms, depots, buildings; ///< Platforms: as in Target.
+	std::vector<uint32_t> platforms, depots, yards, harbours, buildings; ///< Platforms, yards and harbours: as in Target.
 	int skipped = 0;                       ///< Things that stay.
 	std::string why;                       ///< The first reason for that.
 	int64_t cost = 0;                      ///< Without the trees.

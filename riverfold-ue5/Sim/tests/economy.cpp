@@ -193,7 +193,7 @@ static void TestPlaces()
 		}
 		int kinds = 0;
 		std::string missing;
-		for (int k = 0; k < WORKS; k++) if (LivesIn(Works(k), Climate(c)) && Works(k) != Works::Bank) { kinds++; /* Only one town here has streets, so a bank does not always fit. */ if (!have.contains(Works(k))) missing += std::string(" ") + SpecOf(Works(k)).name + ","; }
+		for (int k = 0; k < WORKS; k++) if (LivesIn(Works(k), Climate(c)) && Works(k) != Works::Bank && InTime(Works(k), 1925) /* Rigs come later, and need a sea. */) { kinds++; /* Only one town here has streets, so a bank does not always fit. */ if (!have.contains(Works(k))) missing += std::string(" ") + SpecOf(Works(k)).name + ","; }
 		std::printf("climate %d: %zu industries in %.0f ms, %zu of %zu parts, %d fields at %d farms\n  ", c, e.industries.size(), ms, parts, wanted, fields, farms);
 		for (auto &[k, n] : have) std::printf("%d %s, ", n, SpecOf(k).name);
 		std::printf("\n");
@@ -723,7 +723,7 @@ static void TestWild()
 /** The same on every computer, see TestSame in test.cpp. */
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x7da45dbeb4787394;
+	constexpr uint64_t EXPECTED = 0x72464a4816241870;
 	Chaos c(12);
 	for (int i = 0; i < 8 * YEAR; i++) c.Tick();
 	std::printf("digest: 0x%016llx\n", static_cast<unsigned long long>(c.e.Digest()));

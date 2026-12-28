@@ -165,6 +165,7 @@ public:
 		Economy &economy;
 		Stations &stations;
 		const Place &place;
+		class Locks *locks = nullptr;      ///< Of canals. Only ships need them. Null: they stand open.
 	};
 	virtual ~Dispatch() = default;
 
@@ -180,6 +181,7 @@ protected:
 	virtual void Each(const std::function<void(Unit &)> &visit) = 0; ///< In order of id.
 	virtual Unit *Get(uint32_t id) = 0;    ///< Null: gone.
 	virtual const char *Word() const = 0;  ///< "train"
+	virtual const char *Shed() const { return "depot"; }
 	struct Mark { bool there; uint8_t company; std::string name; };
 	virtual Mark MarkOf(OrderKind kind, uint32_t id) const = 0; ///< A waypoint or a depot.
 	virtual bool Stops(StopKind kind, const OrderList &list) const = 0; ///< Whether the vehicles of this list can stop at such a place.

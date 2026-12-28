@@ -17,21 +17,29 @@ Facts World::FactsOf(uint8_t company) const
 	if (!this->stations) return facts;
 	facts.stations = this->stations->Parts(company);
 	facts.served = this->stations->Served(company, this->economy->clock.tick);
-	double track = 0, road = 0;
-	for (const EdgePtr &e : this->net->edges) if (e && e->owner == company) (e->kind == Kind::Track ? track : road) += e->Length();
-	facts.track = std::llround(track); facts.road = std::llround(road);
+	double track = 0, road = 0, canal = 0;
+	for (const EdgePtr &e : this->net->edges) if (e && e->owner == company) (e->kind == Kind::Track ? track : e->kind == Kind::Canal ? canal : road) += e->Length();
+	facts.track = std::llround(track); facts.road = std::llround(road); facts.canal = std::llround(canal);
 	const Facts trains = this->railway->FactsOf(company, this->economy->clock.day);
 	facts.vehicles = trains.vehicles; facts.earning = trains.earning; facts.losing = trains.losing;
 	facts.old_vehicles = trains.old_vehicles; facts.worst = trains.worst;
+	const Facts roads = this->traffic->FactsOf(company, this->economy->clock.day);
+	facts.worst = !roads.old_vehicles ? facts.worst : !facts.old_vehicles ? roads.worst : std::min(facts.worst, roads.worst);
+	facts.vehicles += roads.vehicles; facts.earning += roads.earning; facts.losing += roads.losing; facts.old_vehicles += roads.old_vehicles;
+	const Facts sails = this->ships->FactsOf(company, this->economy->clock.day);
+	facts.worst = !sails.old_vehicles ? facts.worst : !facts.old_vehicles ? sails.worst : std::min(facts.worst, sails.worst);
+	facts.vehicles += sails.vehicles; facts.earning += sails.earning; facts.losing += sails.losing; facts.old_vehicles += sails.old_vehicles;
 	int64_t squares = 0;
 	for (auto &[at, owner] : this->lands->owner) squares += owner == company;
-	facts.property = trains.property + this->economy->Cost(squares * LAND_PRICE / 2); facts.signals = trains.signals;
+	facts.property = trains.property + roads.property + sails.property + this->economy->Cost(squares * LAND_PRICE / 2); facts.signals = trains.signals;
 	return facts;
 }
 
 void World::Merged(uint8_t from, uint8_t to)
 {
 	this->railway->Merged(from, to);
+	this->traffic->Merged(from, to);
+	this->ships->Merged(from, to);
 	this->PassProperty(from, to);
 	this->stations->Merged(from, to);
 	this->towns->Merged(from, to);
@@ -47,10 +55,14 @@ void World::Closed(uint8_t company)
 	this->PassProperty(company, 0);
 	std::vector<Corridor> sheds;
 	for (auto &[id, d] : this->railway->Plan()->depots) if (d.company == company) for (Corridor &c : PadsOf(d)) sheds.push_back(std::move(c));
+	for (auto &[id, y] : this->traffic->Plan()->yards) if (y.company == company) for (Corridor &c : PadsOf(y)) sheds.push_back(std::move(c));
+	for (auto &[id, y] : this->ships->Harbour()->yards) if (y.company == company) for (Corridor &c : PadsOf(y)) sheds.push_back(std::move(c));
 	{
 		const Place place = this->Here();
 		Railway::Scene scene{*this->economy, *this->stations, place};
 		this->railway->Closed(company, scene);
+		this->traffic->Closed(company, scene);
+		this->ships->Closed(company, scene);
 	}
 	auto now = std::make_shared<Layout>(*this->stations->Plan());
 	auto gone = [&](uint32_t station) { return now->owners.at(station) == company; };
@@ -59,7 +71,7 @@ void World::Closed(uint8_t company)
 	std::erase_if(now->owners, [&](const auto &o) { return o.second == company; });
 	this->Platforms(now);
 	this->towns->Merged(company, 0);
-	/* Its tracks go, and its roads are for everybody from now on. */
+	/* Its tracks go, and its roads and canals are for everybody from now on. */
 	auto net = std::make_shared<Network>(*this->net);
 	std::vector<EdgePtr> tracks;
 	std::vector<uint32_t> touched;
@@ -77,7 +89,7 @@ void World::Closed(uint8_t company)
 	this->FreeLand(tracks, log);
 	for (const Corridor &c : sheds) this->FreeGround({c}, log);
 	for (const LandChange &c : log) this->changed.push_back(c.tile);
-	for (const EdgePtr &e : tracks) this->scars.MarkAlong(e->line, RulesOf(e->kind).flat + 3, this->woods->month);
+	for (const EdgePtr &e : tracks) this->scars.MarkAlong(e->line, RulesOf(*e).flat + 3, this->woods->month);
 	this->again.clear();
 	this->past.clear();
 }
@@ -97,6 +109,7 @@ void World::Platforms(LayoutPtr now, StationStyle style)
 bool World::Holds(const Layout &layout, const Network &net) const
 {
 	for (auto &[id, b] : layout.berths) {
+		if (b.kind == StopKind::Dock) continue;
 		const Edge *e = net.GetEdge(b.edge);
 		if (!e || b.to > e->Length() + 0.1 || (e->path.At(b.from) - b.line.front()).Length() > 0.5) return false;
 	}
@@ -144,6 +157,8 @@ Result World::RemovePlatform(uint8_t player, uint32_t part, Vec2 at)
 	StationPlan plan = PlanRemoval(old, this->payer, at, this->economy->Cost(1000000));
 	if (!plan.ok) { r.message = plan.problem; return r; }
 	for (auto &[id, b] : old->berths) if (!plan.layout->berths.contains(id) && this->stations->Busy(id)) { r.message = "A vehicle stands here. Try again when it has left."; return r; }
+	if (r.message = this->traffic->Danger(*plan.layout); !r.message.empty()) return r;
+	if (r.message = this->ships->Danger(*plan.layout); !r.message.empty()) return r;
 	if (r.message = this->CannotPay(plan.cost); !r.message.empty()) return r;
 	Past p;
 	p.layout_before = old;

@@ -180,8 +180,8 @@ HeadPlan Economy::PlanHead(uint8_t company, int32_t x, int32_t y, const Outside 
 	if (high - low > 4) return plan.problem = "The land is too steep for the headquarters.", plan;
 	for (const House &h : place.houses) if ((h.p.XY() - p).Length() < ROUND + 9) return plan.problem = "A house is in the way.", plan;
 	if (place.buildings) for (const BuildingPtr &b : place.buildings->Near(p - Vec2{80, 80}, p + Vec2{80, 80})) if (b->Distance(p) < ROUND + 2) return plan.problem = "A house is in the way.", plan;
-	for (const Paved &c : PavedIn(place.layout, place.rails, p - Vec2{60, 60}, p + Vec2{60, 60})) if ((c.p - p).Length() < ROUND + c.radius) return plan.problem = "A station or depot is in the way.", plan;
-	for (uint32_t id : place.net.Near(p.x - 40, p.y - 40, p.x + 40, p.y + 40)) for (Vec2 q : place.net.GetEdge(id)->line) if ((q - p).Length() < ROUND + 7.5) return plan.problem = place.net.GetEdge(id)->kind == Kind::Road ? "A road is in the way." : "A track is in the way.", plan;
+	for (const Paved &c : PavedIn(place.layout, place.rails, place.streets, p - Vec2{60, 60}, p + Vec2{60, 60})) if ((c.p - p).Length() < ROUND + c.radius) return plan.problem = "A station or depot is in the way.", plan;
+	for (uint32_t id : place.net.Near(p.x - 40, p.y - 40, p.x + 40, p.y + 40)) for (Vec2 q : place.net.GetEdge(id)->line) if ((q - p).Length() < ROUND + 1.1 + (place.net.GetEdge(id)->kind == Kind::Road ? RulesOf(*place.net.GetEdge(id)).side : place.net.GetEdge(id)->kind == Kind::Canal ? 14 : 6.4)) return plan.problem = place.net.GetEdge(id)->kind == Kind::Road ? "A road is in the way." : place.net.GetEdge(id)->kind == Kind::Canal ? "A canal is in the way." : "A track is in the way.", plan;
 	for (const SitePtr &s : *this->sites) if (s->Distance(p) < ROUND + 3) return plan.problem = "An industry is in the way.", plan;
 	for (auto &[id, c] : this->companies) if (id != company && c.head.built && (Vec2{c.head.x / 1000.0, c.head.y / 1000.0} - p).Length() < 2 * ROUND + 3) return plan.problem = "The headquarters of " + c.name + " is in the way.", plan;
 	plan.ok = true;
@@ -239,12 +239,13 @@ Answer Economy::Run(uint8_t company, const GiveMoney &c, Outside &)
 	return {true, "", c.cents, 0};
 }
 
-static bool Hidden(Works kind) { const WorksSpec &s = SpecOf(kind); return s.type == WorksClass::Producer && (s.siting == Siting::Hills || s.siting == Siting::Wells); }
+static bool Hidden(Works kind) { const WorksSpec &s = SpecOf(kind); return s.type == WorksClass::Producer && (s.siting == Siting::Hills || s.siting == Siting::Wells || s.siting == Siting::Offshore); }
 
 Answer Economy::Run(uint8_t company, const FoundIndustry &c, Outside &outside)
 {
 	const int way = this->settings[Setting::Founding];
 	if (c.kind >= Works::COUNT || !LivesIn(c.kind, Climate(this->settings[Setting::Climate]))) return {false, "This industry does not exist in this climate."};
+	if (!InTime(c.kind, this->Today().year)) return {false, "This industry is only built from " + std::to_string(tune::RIG_FROM) + " to " + std::to_string(tune::RIG_UNTIL) + "."};
 	if (way == FOUNDING_OFF) return {false, "Companies cannot build industries in this game."};
 	if (way == FOUNDING_SEARCH && Hidden(c.kind)) return {false, "Mines and wells can only be found with a search."};
 	SitePlan plan = this->Plan(c.kind, c.x, c.y, outside.Here());
@@ -262,6 +263,7 @@ Answer Economy::Run(uint8_t company, const SearchIndustry &c, Outside &outside)
 {
 	const int way = this->settings[Setting::Founding];
 	if (c.kind >= Works::COUNT || !LivesIn(c.kind, Climate(this->settings[Setting::Climate]))) return {false, "This industry does not exist in this climate."};
+	if (!InTime(c.kind, this->Today().year)) return {false, "This industry is only built from " + std::to_string(tune::RIG_FROM) + " to " + std::to_string(tune::RIG_UNTIL) + "."};
 	if (way != FOUNDING_SEARCH && way != FOUNDING_BOTH) return {false, "Searching is not possible in this game."};
 	if (!Hidden(c.kind)) return {false, "Only mines and wells can be found with a search."};
 	int64_t cost = this->Cost(tune::FOUND_SEARCH);

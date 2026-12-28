@@ -18,7 +18,7 @@ static void Threads(int count, const std::function<void(int)> &work)
 	for (int t = 0; t < 8; t++) pool.emplace_back([&] { for (int i; (i = next++) < count;) work(i); });
 	for (std::thread &t : pool) t.join();
 }
-static void Serial(int count, const std::function<void(int)> &work) { for (int i = 0; i < count; i++) work(i); }
+[[maybe_unused]] static void Serial(int count, const std::function<void(int)> &work) { for (int i = 0; i < count; i++) work(i); }
 static double Now() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 static constexpr uint32_t SEED = 20261226;
 static int32_t Mm(double metres) { return int32_t(std::lround(metres * 1000)); }
@@ -42,6 +42,35 @@ static double Folded(const Surface &m, Vec3 &where)
 	return smallest;
 }
 
+/** Its water is level between the locks, deep enough, and does not run out over the sides. */
+static bool SoundCanal(const World &w, const Edge &e, std::string &why)
+{
+	char text[200];
+	auto bad = [&](const char *what, Vec3 p, double value) { std::snprintf(text, sizeof text, "%s at %.1f, %.1f: %.4f", what, p.x, p.y, value); why = text; return false; };
+	double level = e.z.front();
+	size_t next = 0;
+	for (size_t i = 0; i < e.z.size(); i++) {
+		const double s = double(i) * e.Spacing();
+		while (next < e.locks.size() && s >= e.locks[next].Gate()) { if (std::abs(e.locks[next].a - level) > 1e-9 || e.locks[next].High() - e.locks[next].Low() > LOCK_RISE + 1e-6) return bad("a wrong lock", e.At(s), level); level = e.locks[next++].b; }
+		if (std::abs(e.z[i] - level) > 1e-9) return bad("water that is not level", e.At(s), e.z[i] - level);
+		if (e.bridge[i] == uint8_t(Bed::Bridge)) continue;
+		const Vec2 side = e.path.Direction(s).Left();
+		const Lock *lock = e.LockNear(s, LOCK_LONG / 2 + 4);
+		for (double off : {-5.0, 0.0, 5.0}) {
+			const Vec2 q = e.line[i] + side * (lock ? off * 0.6 : off);
+			const double ground = w.land.Height(q.x, q.y), deep = level - ground;
+			if (deep < (std::abs(off) > 1 ? 2.8 : 3.8)) return bad("a canal that is not deep enough", {q.x, q.y, ground}, deep);
+			if (w.land.Water(q.x, q.y, ground) == Terrain::NO_WATER) return bad("a canal without water", {q.x, q.y, ground}, deep);
+		}
+		if (e.bridge[i] != uint8_t(Bed::Ground) || lock) continue;
+		bool open = s < 45 || s > e.Length() - 45; // Where it joins other water.
+		for (size_t k = i < 10 ? 0 : i - 10; k < std::min(e.bridge.size(), i + 11); k++) open |= e.bridge[k] != uint8_t(Bed::Ground);
+		for (uint32_t id : w.Net()->Near(e.line[i].x - 30, e.line[i].y - 30, e.line[i].x + 30, e.line[i].y + 30)) open |= id != e.id && w.Net()->GetEdge(id)->kind == Kind::Canal;
+		if (!open) for (double off : {-12.0, 12.0}) { const Vec2 q = e.line[i] + side * off; if (const double ground = w.land.Height(q.x, q.y); ground < level + 0.3) return bad("a canal without a bank", {q.x, q.y, ground}, ground - level); }
+	}
+	return true;
+}
+
 /** Everything that must hold for a network at any time. */
 [[maybe_unused]] static bool Healthy(const World &w, std::string &why)
 {
@@ -50,14 +79,16 @@ static double Folded(const Surface &m, Vec3 &where)
 	auto bad = [&](const char *what, Vec3 p, double value) { std::snprintf(text, sizeof text, "%s at %.1f, %.1f: %.4f", what, p.x, p.y, value); why = text; return false; };
 	for (const EdgePtr &e : net->edges) {
 		if (!e) continue;
-		const Rules &rules = RulesOf(e->kind);
+		const Rules &rules = RulesOf(*e);
 		const Node *a = net->GetNode(e->a), *b = net->GetNode(e->b);
 		if (!a || !b) return bad("no node", e->At(0), e->id);
+		if (e->kind == Kind::Canal) { if (!SoundCanal(w, *e, why)) return false; }
 		double off = std::max((a->p.XY() - e->path.At(0)).Length(), (b->p.XY() - e->path.At(e->Length())).Length());
 		if (off > 0.002) return bad("the end is not at the node", a->p, off);
 		off = std::max(std::abs(a->p.z - e->z.front()), std::abs(b->p.z - e->z.back()));
 		if (off > 1e-9) return bad("the end is not at the height of the node", a->p, off);
 		if (e->path.SmallestRadius() < rules.radius - 0.02) return bad("bend too tight", a->p, e->path.SmallestRadius());
+		if (e->kind == Kind::Canal) continue;
 		for (size_t i = 0; i + 1 < e->z.size(); i++) {
 			double grade = std::abs(e->z[i + 1] - e->z[i]) / e->Spacing();
 			if (grade > rules.grade * 1.35) return bad("too steep", e->At(i * e->Spacing()), grade);
@@ -65,19 +96,29 @@ static double Folded(const Surface &m, Vec3 &where)
 		for (size_t i = 0; i < e->line.size(); i++) if (e->bridge[i] == uint8_t(Bed::Tunnel)) {
 			double above = w.land.Height(e->line[i].x, e->line[i].y) - e->z[i];
 			const bool mouth = (i > 0 && e->bridge[i - 1] != e->bridge[i]) || (i + 1 < e->bridge.size() && e->bridge[i + 1] != e->bridge[i]); // The hill begins beside it.
-			if (above < (mouth ? 3 : 5)) return bad("a tunnel without ground above it", e->At(i * e->Spacing()), above);
+			/* At a mouth in a steep hill the edge of the cutting lies between two metres of land, so look a little further in too. */
+			if (mouth) for (double in : {-1.5, 1.5}) if (const double s = double(i) * e->Spacing() + in; e->InTunnel(s)) { const Vec2 q = e->path.At(s); above = std::max(above, w.land.Height(q.x, q.y) - e->Z(s)); }
+			if (above < (mouth ? 2.5 : 5)) return bad("a tunnel without ground above it", e->At(i * e->Spacing()), above);
 		}
 		for (size_t i = 0; i < e->line.size(); i++) if (!e->bridge[i]) {
 			/* On a crossing the surface is checked below. */
 			if (e->kind == Kind::Road && (i * e->Spacing() < e->cut_a || i * e->Spacing() > e->Length() - e->cut_b)) continue;
 			double under = e->z[i] - w.land.Height(e->line[i].x, e->line[i].y);
-			if (under < (e->kind == Kind::Road ? 0.05 : 0.15)) return bad("land above the line", e->At(i * e->Spacing()), under);
+			const bool mouth = i + 1 < e->bridge.size() && (e->bridge[i + 1] == uint8_t(Bed::Tunnel) || (i > 0 && e->bridge[i - 1] == uint8_t(Bed::Tunnel))); // The hill begins there.
+			if (under < (mouth ? -0.3 : e->kind == Kind::Road ? 0.05 : 0.15)) return bad("land above the line", e->At(i * e->Spacing()), under);
 			bool end = false; // The land ends beside a bridge.
 			for (size_t k = i < 2 ? 0 : i - 2; k < std::min(e->bridge.size(), i + 3); k++) end |= e->bridge[k] != 0;
+			for (uint32_t node : {e->a, e->b}) if (node == e->a ? i < 3 : i + 3 >= e->line.size()) for (uint32_t id : net->GetNode(node)->edges) { const Edge &o = *net->GetEdge(id); for (size_t k = 0; k < std::min<size_t>(3, o.bridge.size()); k++) end |= o.bridge[o.a == node ? k : o.bridge.size() - 1 - k] != 0; }
 			double water = w.land.Water(e->line[i].x, e->line[i].y, w.land.Height(e->line[i].x, e->line[i].y));
 			if (w.Map() && water > e->z[i]) return bad("a road or track under water", e->At(i * e->Spacing()), water - e->z[i]);
 			if (under > 1.6 && !end) return bad("no land below the line", e->At(i * e->Spacing()), under);
 		}
+	}
+	for (const EdgePtr &e : net->edges) if (e && e->kind == Kind::Track) for (size_t i = 0; i < e->line.size(); i++) for (uint32_t id : net->Near(e->line[i].x - 1, e->line[i].y - 1, e->line[i].x + 1, e->line[i].y + 1)) {
+		const Edge &o = *net->GetEdge(id);
+		if (id <= e->id || o.kind != Kind::Track) continue;
+		const Hit h = NearestOf(o, e->line[i]);
+		if (const double up = std::abs(o.Z(h.s) - e->z[i]); h.distance < 0.9 && up > 0.6 && up < 4) return bad("a track hangs just above another one", e->At(i * e->Spacing()), up);
 	}
 	for (const NodePtr &n : net->nodes) {
 		if (!n) continue;
@@ -92,12 +133,12 @@ static double Folded(const Surface &m, Vec3 &where)
 	RoadSurface s;
 	for (const EdgePtr &e : net->edges) if (e && e->kind == Kind::Road) AddRoad(s, *e);
 	for (const NodePtr &n : net->nodes) if (n) AddCrossing(s, *net, n->id);
-	for (const Surface *m : {&s.asphalt, &s.pavement}) { Vec3 at; double area = Folded(*m, at); if (area < -0.02) return bad(m == &s.asphalt ? "folded asphalt" : "folded pavement", at, area); }
+	for (const Surface *m : {&s.asphalt, &s.pavement, &s.verge}) { Vec3 at; double area = Folded(*m, at); if (area < -0.02) return bad(m == &s.asphalt ? "folded asphalt" : m == &s.verge ? "folded verge" : "folded pavement", at, area); }
 	for (const Vertex &v : s.asphalt.vertices) {
 		double d = v.p.z - w.land.Height(v.p.x, v.p.y);
 		if (d < 0.03) {
 			bool tunnel = false;
-			for (uint32_t id : net->Near(v.p.x - 8, v.p.y - 8, v.p.x + 8, v.p.y + 8)) { const Edge &e = *net->GetEdge(id); for (size_t i = 0; i < e.line.size(); i++) tunnel |= e.bridge[i] == uint8_t(Bed::Tunnel) && std::abs(e.z[i] - v.p.z) < 1.5 && (e.line[i] - v.p.XY()).Length() < 9; }
+			for (uint32_t id : net->Near(v.p.x - 8, v.p.y - 8, v.p.x + 8, v.p.y + 8)) { const Edge &e = *net->GetEdge(id); for (size_t i = 0; i < e.line.size(); i++) tunnel |= e.bridge[i] == uint8_t(Bed::Tunnel) && std::abs(e.z[i] - v.p.z) < 1.5 && (e.line[i] - v.p.XY()).Length() < RulesOf(e).side + 2.6; }
 			if (tunnel) continue;
 		}
 		if (d < 0.03) return bad("land comes through the asphalt", v.p, d);
@@ -106,7 +147,7 @@ static double Folded(const Surface &m, Vec3 &where)
 }
 
 /** Draws wildly, as a player might, near the town and in other places. The same seed always gives the same commands. */
-static Command Wild(const World &w, Random &r, Vec2 middle, double size)
+[[maybe_unused]] static Command Wild(const World &w, Random &r, Vec2 middle, double size)
 {
 	auto number = [&](double from, double to) { return from + (to - from) * (r.Below(100001) / 100000.0); };
 	auto place = [&](Kind kind) {

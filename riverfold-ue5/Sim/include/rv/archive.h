@@ -16,7 +16,7 @@
 namespace rv {
 
 /** Goes up when a saved struct gets another field. New fields come at the end of Fields, with a.Since(SAVE_VERSION, s.field). See Docs/saving.md. */
-constexpr uint32_t SAVE_VERSION = 1;
+constexpr uint32_t SAVE_VERSION = 2;
 
 /** Walks through the fields. The three ways of use below say what happens with a number, and with the size of a list. */
 template <class Me> class Archive {

@@ -101,6 +101,19 @@ double MapPlan::Water(double x, double y, double ground) const
 	return level > ground ? level : NO_WATER;
 }
 
+bool MapPlan::MayBeWet(double x0, double y0, double size) const
+{
+	if (!this->lakes.empty()) {
+		const int i0 = std::max(0, int(std::floor((x0 - this->corner.x) / CELL))), i1 = std::min(this->w - 1, int((x0 + size - this->corner.x) / CELL) + 1);
+		const int j0 = std::max(0, int(std::floor((y0 - this->corner.y) / CELL))), j1 = std::min(this->h - 1, int((y0 + size - this->corner.y) / CELL) + 1);
+		for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) if (this->lake_of[size_t(j) * size_t(this->w) + size_t(i)] >= 0) return true;
+	}
+	const int a0 = std::max(0, int(std::floor((x0 - this->corner.x) / 64))), a1 = std::min(this->bw - 1, int(std::floor((x0 + size - this->corner.x) / 64)));
+	const int b0 = std::max(0, int(std::floor((y0 - this->corner.y) / 64))), b1 = std::min(this->bh - 1, int(std::floor((y0 + size - this->corner.y) / 64)));
+	for (int b = b0; b <= b1; b++) for (int a = a0; a <= a1; a++) if (const size_t n = size_t(b) * size_t(this->bw) + size_t(a); this->bucket_start[n] != this->bucket_start[n + 1]) return true;
+	return false;
+}
+
 WaterShape MapPlan::WaterIn(double x0, double y0, double size) const
 {
 	WaterShape out;

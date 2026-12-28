@@ -2,11 +2,9 @@
 
 The rules of gameplay files 03, 04 and 06. Code: `Sim/include/rv/rails.h` and `src/rails.cpp` (signals, depots, waypoints), `include/rv/train.h` with `src/models.cpp` (what can be bought), `src/railway.cpp` (finding a way, claiming track, driving, accidents), `src/orders.cpp` (orders, timetables, words) and `src/yard.cpp` (commands, age, service, replacement). All numbers and their reasons are in `tuning.h`. Tests: `rv_railway`.
 
-`World` does not have them yet. The simple `rv::Train` in `world.h` can go when this is connected.
-
 ## What there is
 
-- **Rails**: signals, depots and waypoints. It never changes once it is in the world, like the network.
+- **Rails**: signals, depots, waypoints and closed track. It never changes once it is in the world, like the network.
 - **Tracks**: what follows from the network and the signals: where a train can go on, which pieces of track belong together, where two tracks lie too close together. Never saved.
 - **Railway**: everything that changes: trains, lists of orders, groups, rules for replacement, accidents.
 
@@ -15,6 +13,7 @@ The rules of gameplay files 03, 04 and 06. Code: `Sim/include/rv/rails.h` and `s
 `World` keeps one `Railway` on a new map; `World::Rail()` shows it. In the test region it is null, and the simple `Train` stays there for the speed test. The code is in `Sim/src/train_world.cpp`.
 
 - **Commands.** `BuildRails{RailDraft}`: signals, a depot, a waypoint, or taking them away. `TrainCommand`: everything that happens in a depot, and orders. The answer has the new number in `Result::id`. `Remove` at a depot takes the depot away.
+- **Closed track.** `RailTool::Close` with `drag` closes the track from a to b, without it the whole stretch between two switches. No train goes in, a train that is in it (its claim ends there) drives out, and then the track can be changed. It works without signals. `RailTool::Open` with `drag` opens a part, one click opens everything that was closed together. For the picture: `Rails::shuts`, each with an edge, `from` and `to`; a barrier at both ends and a colour on the track. A train that finds no other way says "No way to … Some track is closed." A train between two stations that both lie in closed track keeps going there: send it to a depot.
 - **Preview.** `PlanRails(world.Here(), rail->Map(), stops->Plan(), company, draft, rail->LongestOf(company), around)`, with `around` from `World::Around(company)`. `FindTarget` gives `Target::depot`.
 - **Every change of roads and tracks** goes through `World::SetNet`, so that trains, signals and depots follow. `Plan::rails` holds the signals on the new edges; a plan that would divide a depot from its track is refused.
 - A track cannot go or lose its wires while a train has claimed it (`World::InUse`), nor go while it carries a depot or a waypoint. Its signals go with it, and come back with undo.
@@ -49,7 +48,7 @@ A train claims up to the next signal in its direction, its platform, a depot, or
 - `TrainState::Broken`: dark smoke. `Turning`: the engine changes ends. `Spot` of the driver after passing a red signal: `sight`.
 - Doors of a depot open when `HoldsDepot(depot)` and a train is close, or is partly inside.
 - Level crossings: `Coming(edge, s, seconds)`. Close them when it is true for 10 seconds.
-- A signal stands 2.6 m beside the track, on the side that is chosen for the whole game. Tracks closer than 5.2 m need a gantry, see `Art/TRACKSIDE.md`.
+- A new signal is for trains that have the mouse on their right side. A signal stands 2.6 m beside the track, on the side that is chosen for the whole game. Tracks closer than 5.2 m need a gantry, see `Art/TRACKSIDE.md`.
 
 ## Accidents
 

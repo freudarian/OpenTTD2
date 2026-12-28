@@ -14,10 +14,13 @@ static int64_t RideOf(const Service &l, int stop) { return int64_t(l.ride[stop])
 /** Half the time between two vehicles, and twice as long when many don't get in. */
 static int64_t WaitOf(const Service &l, int stop) { return int64_t(l.every[stop]) / 2 * (l.full[stop] > 950 ? 2 : 1); }
 
-void Stations::SetLine(uint32_t id, uint8_t company, const std::vector<uint32_t> &stops, int vehicles, int kmh)
+void Stations::SetLine(uint32_t id, uint8_t company, const std::vector<uint32_t> &orders, int vehicles, int kmh)
 {
 	if (id == 0) return;
-	if (stops.size() < 2 || vehicles <= 0) { this->DropLine(id); return; }
+	if (orders.size() < 2 || vehicles <= 0) { this->DropLine(id); return; }
+	/* In a station for everybody it has a part of its own. */
+	std::vector<uint32_t> stops = orders;
+	for (uint32_t &s : stops) if (auto at = this->all.find(s); at != this->all.end() && at->second.company == 0) s = this->OpenPart(s, company);
 	Service &l = this->lines[id];
 	const int n = int(stops.size());
 	if (l.stops != stops) {

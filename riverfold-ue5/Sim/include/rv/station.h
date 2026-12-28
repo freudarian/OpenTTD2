@@ -8,7 +8,7 @@ namespace rv {
 
 /* ---------------------------------------------------------------- Platforms and stops. Never changed once made, like the network */
 
-enum class StopKind : uint8_t { Rail, Bus, Truck, COUNT };
+enum class StopKind : uint8_t { Rail, Bus, Truck, Dock, COUNT };
 enum class StationStyle : uint8_t { Halt, Village, Town, Glass, COUNT }; ///< Only the look.
 constexpr double PLATFORM_TOP = 0.76;      ///< Above the top of the rails.
 constexpr double SLAB_ONE = 4, SLAB_TWO = 7; ///< Width with a track on one side, and on both.
@@ -22,9 +22,11 @@ struct Berth {
 	double from = 0, to = 0;               ///< Distances along the edge.
 	int8_t side = 0;                       ///< Of a road: 1 is left of its direction, -1 right. A vehicle stops on the side where it drives.
 	std::vector<Vec2> line;                ///< Some points along it, for distances.
+	uint32_t yard = 0;                     ///< The slab of its yard, when this is a bay beside the road: `from` is where vehicles leave the road, or come back to it, and `to` the other one. See bays.h.
+	uint8_t bay = 0;                       ///< Its place in that yard, from where vehicles drive in.
 	double Length() const { return this->to - this->from; }
 	double Distance(Vec2 p) const;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.kind, s.edge, s.from, s.to, s.side); a.Pairs(s.line); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.kind, s.edge, s.from, s.to, s.side); a.Pairs(s.line); a.Since(2, s.yard); a.Since(2, s.bay); }
 };
 
 /** The platform itself, between two tracks or beside one. */
@@ -35,13 +37,17 @@ struct Slab {
 	double hall = -1;                      ///< Distance along it where the station building stands, on the side without a track. -1: none.
 	double stairs = -1;                    ///< Where the stairs of a footbridge begin. -1: none. The same place on each platform that was built together.
 	std::vector<Vec2> line;                ///< Its middle, at most 2 m apart.
+	uint8_t bays = 0;                      ///< Above 0 it is no platform but a yard with so many bays, and z is its ground.
+	uint8_t dock = 0;                      ///< Above 0 it is a dock of that size (harbour.h), with `bays` 1 for its quay. z is its deck.
+	double shore = 0;                      ///< Of a dock: how many metres of its width stand on land. The rest stands on piles.
+	uint32_t rig = 0;                      ///< The industry at sea that this is the deck of. Its station belongs to nobody and is for everybody.
 	Vec3 At(double s) const;
 	Vec2 Direction(double s) const;
 	double Length() const;
 	/** The building: middle of its floor, and the direction of its front. Only when hall is not -1. */
 	Vec3 HallAt() const;
 	Vec2 HallFront() const;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.left, s.right, s.width, s.z, s.hall, s.stairs); a.Pairs(s.line); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.left, s.right, s.width, s.z, s.hall, s.stairs); a.Pairs(s.line); a.Since(2, s.bays); a.Since(2, s.dock); a.Since(2, s.shore); a.Since(2, s.rig); }
 };
 
 struct Layout {
@@ -56,6 +62,7 @@ uint32_t PartAt(const Layout &layout, Vec2 p, double room); ///< The platform, o
 /** Undo: the present layout without the change from @p before to @p after. Null when something else was changed later. */
 LayoutPtr LayoutWithout(const LayoutPtr &now, const Layout &before, const Layout &after);
 
+constexpr uint32_t PART_STEP = 1 << 21;    ///< Stations have numbers below this. Parts of a station for everybody have its number plus some times this.
 constexpr uint32_t JOIN_NEAREST = 0, JOIN_NONE = 0xFFFFFFFF;
 
 /** What the player draws. Whole numbers, as in Draft. */
@@ -70,7 +77,8 @@ struct StationDraft {
 	bool both_sides = true;                ///< Of a street.
 	uint32_t join = JOIN_NEAREST;          ///< Or the number of a station, or JOIN_NONE.
 	StationStyle style = StationStyle::Village;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.has_dir, s.dx, s.dy, s.along, s.tracks, s.other_side, s.both_sides, s.join, s.style); }
+	uint8_t bays = 0;                      ///< Of a bus or truck stop: a yard with 2 to 10 bays, on the side of the road where a is. 0: a stop in the street. Of a dock: its size, 1 to 3.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.has_dir, s.dx, s.dy, s.along, s.tracks, s.other_side, s.both_sides, s.join, s.style, s.bays); }
 };
 
 struct StationPlan {
@@ -90,6 +98,7 @@ struct StationPlan {
 	std::vector<uint32_t> fresh, touched;  ///< As in Plan: for the land and for the picture.
 	std::shared_ptr<Layout> layout;
 	std::vector<Corridor> pads;            ///< Ground under the platforms.
+	int32_t depth = 0;                     ///< Decimetres of water at a dock.
 	std::vector<Vec3> area;                ///< Points of the new part. Everything closer than `reach` is served.
 	double reach = 0;
 };
@@ -97,6 +106,7 @@ struct StationPlan {
 constexpr double HALL_WIDTH = 23, HALL_DEPTH = 8, HALL_BEHIND = 6.1; ///< From the back of a platform to the middle of the building.
 
 double ReachOf(StopKind kind);
+double ReachOf(const Berth &berth);       ///< Large docks serve a wider area.
 bool Carries(StopKind kind, Cargo cargo);  ///< People don't wait at a truck stop, and coal not at a bus stop.
 StationPlan PlanStation(const Place &place, const LayoutPtr &layout, uint8_t company, const StationDraft &draft, const Area &area, const Surroundings *around = nullptr); ///< Around: World::Around(), as for MakePlan.
 /** The part at a place is taken away. The station stays as long as one part is left. */
@@ -197,6 +207,7 @@ struct Station {
 	struct Here { int64_t since = 0; uint32_t line = 0, berth = 0; uint64_t wants = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.since, s.line, s.berth, s.wants); } }; ///< Wants: one bit for each kind that it can load.
 	uint32_t id = 0;
 	uint8_t company = 0;
+	uint32_t part_of = 0;                  ///< The part that a company has in a station for everybody (company 0): its own rating, and what waits for its ships. It comes and goes by itself. Orders name the station for everybody.
 	std::string name;
 	bool named = false;
 	int32_t x = 0, y = 0;                  ///< The sign. Distances for payment are measured from here, so it never moves by itself.
@@ -225,6 +236,7 @@ struct Station {
 	{
 		a(s.id, s.company, s.name, s.named, s.x, s.y, s.label_x, s.label_y, s.style, s.only, s.rated, s.waiting, s.here, s.back, s.arrived, s.boost_until, s.boost, s.statue);
 		a(s.industries, s.heads, s.town, s.homes, s.pull, s.town_takes, s.accepts, s.told, s.looked);
+		a.Since(2, s.part_of);
 	}
 };
 
@@ -271,6 +283,8 @@ public:
 	uint32_t ChooseBerth(const std::vector<Option> &options, double train_length) const;
 	static double StopAt(double platform, double train, int where) { return train >= platform ? platform : where == 0 ? train : where == 1 ? (platform + train) / 2 : platform; } ///< Place of its front. 0 near, 1 middle, 2 far.
 
+	uint32_t PartFor(uint32_t station, uint8_t company) const; ///< Where this company loads: the station itself, or its part of one for everybody. 0: it has none yet.
+
 	/* To look at. */
 	struct Pull { const char *name; int32_t points; };
 	std::vector<Pull> ReasonsOf(const Station &station, Cargo kind, int64_t tick) const; ///< What makes the rating, in thousandths.
@@ -293,6 +307,8 @@ private:
 		std::vector<int32_t> ticks;
 		template <class S, class A> static void Fields(S &s, A &a) { a(s.from, s.ticks); }
 	};
+	uint32_t OpenPart(uint32_t station, uint8_t company); ///< As PartFor, and makes one.
+	void DropParts();
 	LayoutPtr layout = std::make_shared<const Layout>();
 	std::map<uint32_t, Ways> ways;         ///< For each goal * 64 + kind.
 	uint32_t next_way = 0, next_look = 0;  ///< Where the work goes on in the next tick.

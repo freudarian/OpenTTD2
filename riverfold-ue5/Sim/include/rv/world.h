@@ -2,11 +2,16 @@
 // The same start, commands and steps give the same world on every computer. See Docs/borders.md.
 #pragma once
 #include "rv/around.h"
+#include "rv/canal.h"
 #include "rv/economy.h"
+#include "rv/flood.h"
+#include "rv/ships.h"
 #include "rv/network.h"
 #include "rv/property.h"
+#include "rv/roadwork.h"
 #include "rv/station.h"
 #include "rv/town.h"
+#include "rv/traffic.h"
 #include "rv/train.h"
 #include <deque>
 #include <variant>
@@ -62,11 +67,20 @@ struct BuildStation { StationDraft draft; template <class S, class A> static voi
 
 struct BuildRails { RailDraft draft; template <class S, class A> static void Fields(S &s, A &a) { a(s.draft); } };        ///< Signals, a depot or a waypoint, or taking them away. TrainCommand is for what happens in a depot, and for orders.
 
+struct BuildRoads { RoadDraft draft; template <class S, class A> static void Fields(S &s, A &a) { a(s.draft); } };        ///< A depot beside a road, a waypoint, who goes first at a crossing, or taking them away. TrafficCommand is for the vehicles.
+struct BuildRing { RingDraft draft; template <class S, class A> static void Fields(S &s, A &a) { a(s.draft); } };         ///< A roundabout in the place of a crossing.
+/** On which side everybody drives. Only while there are no vehicles. */
+struct DriveSide { bool left = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.left); } };
+
+struct DeepenRiver { RiverDraft draft; template <class S, class A> static void Fields(S &s, A &a) { a(s.draft); } };       ///< A river that ships can use.
+
+struct BuildHarbour { HarbourDraft draft; template <class S, class A> static void Fields(S &s, A &a) { a(s.draft); } };    ///< A shipyard or a buoy, or taking them away. Docks: BuildStation. ShipCommand is for the ships.
+
 /** Forgets everything that could be undone, for every player. The host gives it before somebody joins: the newcomer loads the game, and knows nothing about undo. */
 struct Settle { template <class S, class A> static void Fields(S &, A &) {} };
 
 /** One action, as it is also sent to others. The company pays: several players can work for the same one. */
-struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo, BuildRails, TrainCommand, Clear, BuyLand, PutSign> what; uint8_t company = 1; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.what, s.company); } };
+struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo, BuildRails, TrainCommand, Clear, BuyLand, PutSign, ChangeRoad, BuildRoads, BuildRing, DriveSide, TrafficCommand, DeepenRiver, BuildHarbour, ShipCommand> what; uint8_t company = 1; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.what, s.company); } };
 /** Changes the rules of the game, or concerns everybody. In multiplayer only the host may do it. */
 bool ForHost(const Command &command);
 
@@ -124,6 +138,12 @@ public:
 	const Towns *Cities() const { return this->towns.get(); } ///< All towns. Null in the test region.
 	const Stations *Stops() const { return this->stations.get(); } ///< Stations and lines. Null in the test region.
 	const Railway *Rail() const { return this->railway.get(); } ///< Trains, signals, depots and orders. Null in the test region.
+	const Traffic *Roads() const { return this->traffic.get(); } ///< Buses, trucks, trams, private cars and their depots. Null in the test region.
+	const Ships *Fleet() const { return this->ships.get(); } ///< Ships, shipyards, buoys and the chart. Null in the test region.
+	const Flood &Floods() const { return this->flood; }  ///< Water that runs into low land now. See FloodAhead().
+	const Locks &Sluices() const { return this->locks; }  ///< The locks in canals that are at work now.
+	/** Ships tell here what they do at a lock. See Locks::Use. */
+	bool UseLock(const Lock &lock, uint32_t ship, bool upper, AtLock what) { return this->locks.Use(lock, ship, upper, what); }
 	std::shared_ptr<const Lands> Bought() const { return this->lands; } ///< Take a copy of the pointer before using it on another thread.
 	const std::map<uint32_t, Sign> &Signs() const { return this->signs; } ///< Don't show the `own` ones of others.
 	Towns *Service() { return this->towns.get(); }        ///< For tests. In a game the stations tell what vehicles do.
@@ -148,6 +168,8 @@ private:
 		uint8_t company = 1;
 		LayoutPtr layout_before, layout_after;
 		RailsPtr rails_before, rails_after;
+		StreetsPtr streets_before, streets_after;
+		HarboursPtr harbours_before, harbours_after;
 		BuildingPtr building;                            ///< That was removed.
 		std::vector<std::pair<int, TilePtr>> ground;     ///< The land below it.
 		uint32_t town = 0;
@@ -161,6 +183,10 @@ private:
 	std::unique_ptr<Towns> towns;                        ///< Only on a new map.
 	std::unique_ptr<Stations> stations;                  ///< Only on a new map.
 	std::unique_ptr<Railway> railway;                    ///< Only on a new map.
+	std::unique_ptr<Traffic> traffic;                    ///< Only on a new map.
+	std::unique_ptr<Ships> ships;                        ///< Only on a new map.
+	LayoutPtr charted_layout;                            ///< And the platforms: an oil rig closes the water below it.
+	NetworkPtr charted;                                  ///< The network that is in the chart of the ships.
 	mutable std::shared_ptr<const Buildings> homes_copy; ///< As for the woods.
 	std::vector<TownSpot> spots;                         ///< The towns, for the economy.
 	std::unique_ptr<Woods> woods;                        ///< Only on a new map.
@@ -169,6 +195,8 @@ private:
 	std::shared_ptr<const Lands> lands = std::make_shared<const Lands>();
 	std::map<uint32_t, Sign> signs;
 	uint32_t next_sign = 1;
+	Locks locks;
+	Flood flood;
 	NetworkPtr net;
 	HousesPtr houses;
 	std::map<uint8_t, std::deque<Past>> past;
@@ -190,6 +218,10 @@ private:
 	Result Run(uint8_t player, const BuildStation &c, const Parallel &parallel);
 	Result Run(uint8_t player, const StationCommand &c, const Parallel &parallel);
 	Result Run(uint8_t player, const Settle &c, const Parallel &parallel);
+	void NextFlood();
+	void LetIn(const std::vector<FloodFront> &fronts);
+	void WashAway(uint32_t edge);
+	Result Run(uint8_t player, const DeepenRiver &c, const Parallel &parallel); ///< See river.cpp.
 	Result Run(uint8_t player, const Redo &c, const Parallel &parallel);
 	Result Run(uint8_t player, const BuildRails &c, const Parallel &parallel);
 	Result Run(uint8_t player, const TrainCommand &c, const Parallel &parallel);
@@ -202,8 +234,10 @@ private:
 	void PassProperty(uint8_t from, uint8_t to);
 	Result Lay(uint8_t player, const Draft &draft, const Parallel &parallel);
 	Result TakeBack(uint8_t player);
+	Result PullDown(uint8_t player, BuildingPtr building);
 	Result Run(uint8_t player, const NewBridge &c, const Parallel &parallel);
 	Result Run(uint8_t player, const ChangeRail &c, const Parallel &parallel);
+	Result Run(uint8_t player, const ChangeRoad &c, const Parallel &parallel); ///< See roadwork.cpp.
 	void Change(uint8_t player, const std::vector<std::shared_ptr<Edge>> &now, int64_t cost, Result &r);
 	Result Run(uint8_t player, const FoundTown &c);
 	Result Run(uint8_t player, const AskTown &c);
@@ -224,10 +258,24 @@ private:
 	void Advertise(const TownData &town, const FavourSpec &spec);
 	friend struct TestVehicles;                          ///< Simple vehicles for the tests, as long as there are no others.
 	/* Trains: see train_world.cpp. */
-	void SetNet(NetworkPtr now, RailsPtr rails = nullptr, const std::map<uint32_t, std::vector<uint32_t>> &split = {});
+	void SetNet(NetworkPtr now, RailsPtr rails = nullptr, const std::map<uint32_t, std::vector<uint32_t>> &split = {}, StreetsPtr streets = nullptr);
 	std::string InUse(const Edge &edge, bool gone) const;
 	void FreeGround(const std::vector<Corridor> &gone, std::vector<LandChange> &log);
+	void Bare(Past &past, const std::vector<Corridor> &pads, bool trees);
 	void StepTrains();
+	/* Ships: see ship_world.cpp. */
+	ChartPtr ChartFor(const std::vector<int> &tiles) const;
+	void FollowWater(const std::vector<int> &tiles);
+	std::string Stranded(const std::vector<LandChange> &log) const;
+	void SetHarbours(HarboursPtr now);
+	bool FreeForShipyard(const Shipyard &yard) const;
+	Result Run(uint8_t player, const BuildHarbour &c, const Parallel &parallel);
+	Result Run(uint8_t player, const ShipCommand &c, const Parallel &parallel);
+	bool FreeForYard(const Yard &yard) const;
+	Result Run(uint8_t player, const BuildRoads &c, const Parallel &parallel);
+	Result Run(uint8_t player, const BuildRing &c, const Parallel &parallel);
+	Result Run(uint8_t player, const DriveSide &c, const Parallel &parallel);
+	Result Run(uint8_t player, const TrafficCommand &c, const Parallel &parallel);
 	bool FreeForDepot(const Depot &depot) const;
 	/* Towns: see town_world.cpp. */
 	void MakeTowns(const NewGame &game, const Parallel &parallel);

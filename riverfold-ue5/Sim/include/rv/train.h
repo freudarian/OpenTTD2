@@ -171,6 +171,9 @@ public:
 	std::vector<uint8_t> Save() const;
 	bool Restore(const std::vector<uint8_t> &bytes, NetworkPtr net); ///< Changes nothing when the bytes are damaged.
 	bool Loaded(NetworkPtr net); ///< After reading Fields: finds the rest again. False: the numbers do not fit together, so throw it away.
+	/** A change of the stations that it has not looked at yet. Saved beside it, so that a copy goes on in the same way. */
+	bool Waits(const LayoutPtr &now) const { return this->seen && this->seen != now; }
+	void Knows(LayoutPtr now, bool waits);  ///< After Loaded.
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.trains, s.lists, s.groups, s.swaps, s.habits, s.random.state, s.rails, s.turn_when_stuck, s.weight, s.hills, s.most_trains, s.next, s.year, s.model_year, s.wrecks, s.jams); }
 
 private:

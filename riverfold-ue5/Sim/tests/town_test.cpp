@@ -35,7 +35,7 @@ static bool SoundTowns(const World &w, std::string &why, bool dug)
 		for (const BuildingPtr &o : all.Near(p - Vec2{100, 100}, p + Vec2{100, 100})) if (o->id != b->id && Overlap(*b, *o, -0.05)) return bad("two buildings overlap", *b, o->id);
 		for (uint32_t id : net->Near(p.x - 70, p.y - 70, p.x + 70, p.y + 70)) {
 			const Edge &e = *net->GetEdge(id);
-			for (size_t k = 0; k < e.line.size(); k++) if (double d = b->Distance(e.line[k]); d < (e.kind == Kind::Road ? ROAD_HALF + PAVEMENT : 2.2) && e.z[k] < b->p.z + 4) return bad("a house on a road", *b, d);
+			for (size_t k = 0; k < e.line.size(); k++) if (double d = b->Distance(e.line[k]); d < (e.kind == Kind::Road ? RulesOf(e).side : 2.2) && e.z[k] < b->p.z + 4) return bad("a house on a road", *b, d);
 		}
 		for (const SitePtr &s : *w.Money()->Sites()) if (s->Distance(p) < 1) return bad("a house in an industry", *b, s->id);
 		double door = w.land.Height(p.x + f.x * (b->depth / 2 + 0.6), p.y + f.y * (b->depth / 2 + 0.6)) - b->p.z;
@@ -283,7 +283,7 @@ static void TestWild(uint32_t seed)
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xe2458c76387fa048;
+	constexpr uint64_t EXPECTED = 0xf177272653153f79;
 	uint64_t digest[2];
 	auto play = [&](int k) {
 		Parallel parallel = k ? Parallel(Serial) : Parallel(Threads);

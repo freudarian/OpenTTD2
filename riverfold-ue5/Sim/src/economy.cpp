@@ -35,6 +35,12 @@ const SettingSpec &SpecOf(Setting setting)
 		{"Disasters", "Rare accidents.", 0, 1, true, {0, 0, 0}},
 		{"Length of a day", "Of the calendar, in twentieths of a second. 0: the calendar stands still. Money and vehicles go on as usual.", 0, 5000, true, {tune::DAY_TICKS, tune::DAY_TICKS, tune::DAY_TICKS}},
 		{"Level crossings", "Whether new roads and tracks may cross at the same height. 0: only with a bridge or a tunnel.", 0, 1, true, {1, 1, 1}},
+		{"Flooding", "Water runs into low land when its bank is dug away. 0: it stays where it is.", 0, 1, true, {1, 1, 1}},
+		{"Most trains", "For each company.", 0, 5000, true, {1000, 1000, 1000}},
+		{"Most road vehicles", "For each company.", 0, 5000, true, {1000, 1000, 1000}},
+		{"Most ships", "For each company.", 0, 5000, true, {500, 500, 500}},
+		{"Most aircraft", "For each company.", 0, 5000, true, {300, 300, 300}},
+		{"Stops on roads of others", "Whether you can build a stop on a road of another company. The owner cannot remove that piece of road then.", 0, 1, true, {0, 0, 0}},
 	};
 	return specs[std::min(int(setting), SETTINGS - 1)];
 }
@@ -290,7 +296,7 @@ Works Economy::NextKind(const std::vector<bool> &skip)
 	Works best = Works::COUNT;
 	int64_t most = 0;
 	for (int k = 0; k < WORKS; k++) {
-		if (!LivesIn(Works(k), climate) || skip[k]) continue;
+		if (!LivesIn(Works(k), climate) || skip[k] || !InTime(Works(k), this->Today().year)) continue;
 		const Slots &slots = SlotsOf(Works(k));
 		int64_t score = int64_t(SpecOf(Works(k)).often) * 1000 / (have[k] + 1);
 		/* Chains must be complete: first the ones that somebody waits for, and nothing without supplies. */
@@ -700,6 +706,7 @@ bool Economy::ChangeLevel(Industry &i)
 		case Siting::Farmland: why = up ? "This was the best harvest for years" : "Insects have eaten a large part of the harvest"; break;
 		case Siting::Woods: why = up ? "A new part of the woods is ready" : "A storm has thrown down many trees"; break;
 		case Siting::Shore: why = up ? "Large shoals have come to the coast" : "The fish have moved to other waters"; break;
+		case Siting::Offshore: why = up ? "A new well below the sea gives more" : "The field below the sea is running dry"; break;
 		case Siting::Wells: why = up ? "The wells have reached a new layer" : "The pressure in the wells has fallen"; break;
 		default: why = up ? "A new source was found" : "An accident has destroyed a part of it"; break;
 	} else if (up) why = share >= tune::GOOD_SHARE ? "Most of its cargo is carried away" : "Business is good";

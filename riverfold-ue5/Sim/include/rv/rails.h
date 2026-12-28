@@ -38,13 +38,23 @@ struct Waypoint {
 	double s = 0;
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.company, s.name, s.edge, s.s); }
 };
+/** A stretch of track that no train enters. Those that are in it leave. */
+struct Shut {
+	uint32_t id = 0;
+	uint8_t company = 0;
+	uint32_t row = 0;                      ///< The same for all that were closed together, or touch each other: a train that is in one may go on through the others.
+	uint32_t edge = 0;
+	double from = 0, to = 0;
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.company, s.row, s.edge, s.from, s.to); }
+};
 /** Never changed once made, like the network. */
 struct Rails {
 	std::map<uint32_t, Signal> signals;
 	std::map<uint32_t, Depot> depots;
 	std::map<uint32_t, Waypoint> waypoints;
-	uint32_t next = 1;                     ///< One row of numbers for all three.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.signals, s.depots, s.waypoints, s.next); }
+	uint32_t next = 1;                     ///< One row of numbers for all of them.
+	std::map<uint32_t, Shut> shuts;        ///< On one edge they never overlap.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.signals, s.depots, s.waypoints, s.next); a.Since(2, s.shuts); }
 };
 using RailsPtr = std::shared_ptr<const Rails>;
 
@@ -83,6 +93,8 @@ public:
 	const Signal *NextSignal(Part p, double s) const;
 	const Signal *SignalAt(Part p, double s) const; ///< Exactly here.
 	bool Closed(Part p, double from, double to) const; ///< By a one-way signal for the other direction.
+	uint32_t ShutAt(Part p, double s) const; ///< The row of the closed stretch that a train is in when it has come to s. 0: none.
+	bool Enters(Part p, double from, double to, uint32_t row) const; ///< Whether driving from one place to another leads into a closed stretch of another row.
 
 	/* Pieces of track between signals. */
 	int PieceAt(uint32_t edge, double s) const; ///< Exactly at a signal: the one towards b.
@@ -102,6 +114,7 @@ private:
 		std::shared_ptr<const std::vector<Foul>> fouls;
 		std::vector<Slow> slow;
 		std::vector<const Signal *> signals;
+		std::vector<const Shut *> shuts;
 		std::vector<double> cuts;          ///< Places of signals.
 		std::vector<int> pieces;           ///< One more than cuts.
 	};
@@ -113,7 +126,7 @@ using TracksPtr = std::shared_ptr<const Tracks>;
 
 /* ---------------------------------------------------------------- Building */
 
-enum class RailTool : uint8_t { Signal, Depot, Waypoint, Remove, COUNT };
+enum class RailTool : uint8_t { Signal, Depot, Waypoint, Remove, Close, Open, COUNT }; ///< Close: no train enters the track from a to b (drag), or the whole stretch between two switches. Open: the opposite.
 /** What the player draws. Whole numbers, as in Draft. */
 struct RailDraft {
 	RailTool tool = RailTool::Signal;
@@ -133,7 +146,7 @@ struct RailPlan {
 	Vec3 where;
 	int64_t cost = 0;
 	std::shared_ptr<Rails> rails;
-	std::vector<uint32_t> fresh;           ///< New or changed signals, depots or waypoints.
+	std::vector<uint32_t> fresh;           ///< New or changed signals, depots, waypoints or closed stretches.
 	double room = 1e9;                     ///< Metres between the (first) signal and the switch behind it.
 	bool tight = false;                    ///< The player's own trains are longer than that.
 	std::vector<Corridor> pads;            ///< Ground under a depot.

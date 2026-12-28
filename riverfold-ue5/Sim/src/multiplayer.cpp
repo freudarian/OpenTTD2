@@ -39,7 +39,8 @@ std::string TextOf(const Command &command)
 {
 	return std::visit(Each{
 		[](const Sculpt &) { return "shapes the land"; },
-		[](const Build &c) { return c.draft.kind == Kind::Road ? "builds a road" : "builds tracks"; },
+		[](const Build &c) { return c.draft.kind == Kind::Road ? "builds a road" : c.draft.kind == Kind::Canal ? "digs a canal" : "builds tracks"; },
+		[](const DeepenRiver &) { return "deepens a river"; },
 		[](const Remove &) { return "removes something"; },
 		[](const Undo &) { return "undoes something"; },
 		[](const Redo &) { return "does something again"; },
@@ -49,6 +50,30 @@ std::string TextOf(const Command &command)
 		[](const StationCommand &) { return "changes a station"; },
 		[](const NewBridge &) { return "renews a bridge"; },
 		[](const ChangeRail &) { return "changes the kind of track"; },
+		[](const ChangeRoad &) { return "changes a road"; },
+		[](const BuildRing &) { return "builds a roundabout"; },
+		[](const DriveSide &) { return "chooses the side of the road"; },
+		[](const BuildRoads &c) {
+			switch (c.draft.tool) {
+				case RoadTool::Yard: case RoadTool::TramYard: return "builds a depot";
+				case RoadTool::Point: return "places a waypoint";
+				case RoadTool::Rule: return "changes a crossing";
+				default: return "removes a depot or a waypoint";
+			}
+		},
+		[](const TrafficCommand &c) {
+			return std::visit(Each{
+				[](const BuyRoad &) { return "buys a vehicle"; },
+				[](const SellRoad &) { return "sells a vehicle"; },
+				[](const CopyRoad &) { return "copies a vehicle"; },
+				[](const RunTrain &r) { return r.run ? "starts a vehicle" : "stops a vehicle"; },
+				[](const SendToDepot &) { return "sends a vehicle to a depot"; },
+				[](const SetOrders &) { return "changes orders"; },
+				[](const UseOrders &) { return "changes orders"; },
+				[](const CarsRule &) { return "changes the private cars"; },
+				[](const auto &) { return "changes something about vehicles"; },
+			}, c);
+		},
 		[](const Clear &) { return "clears an area"; },
 		[](const PutSign &c) { return c.text.empty() ? "removes a sign" : "puts up a sign"; },
 		[](const BuyLand &c) { return c.sell ? "sells land" : "buys land"; },
@@ -70,6 +95,19 @@ std::string TextOf(const Command &command)
 				[](const SetOrders &) { return "changes orders"; },
 				[](const UseOrders &) { return "changes orders"; },
 				[](const auto &) { return "changes something about trains"; },
+			}, c);
+		},
+		[](const BuildHarbour &c) { return c.draft.tool == HarbourTool::Shipyard ? "builds a shipyard" : c.draft.tool == HarbourTool::Buoy ? "places a buoy" : "removes a shipyard or a buoy"; },
+		[](const ShipCommand &c) {
+			return std::visit(Each{
+				[](const BuyShip &) { return "buys a ship"; },
+				[](const SellShip &) { return "sells a ship"; },
+				[](const CopyShip &) { return "copies a ship"; },
+				[](const RunTrain &r) { return r.run ? "starts a ship" : "stops a ship"; },
+				[](const SendToDepot &) { return "sends a ship to a shipyard"; },
+				[](const SetOrders &) { return "changes orders"; },
+				[](const UseOrders &) { return "changes orders"; },
+				[](const auto &) { return "changes something about ships"; },
 			}, c);
 		},
 		[](const TownCommand &c) {
