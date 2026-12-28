@@ -81,6 +81,7 @@ void MakeCityPart(Shape &s, int index);  ///< Their towers, columns, signs and t
 void MakeCanal(Shape &s, int index); ///< Canals, locks and aqueducts.
 void MakeHarbour(Shape &s, int index);
 void MakeShip(Shape &s, int index);
+void MakePlane(Shape &s, int index); ///< Aircraft.
 void MakeTrain(Shape &s, int index);
 void MakePower(Shape &s, int index); ///< Diesel and electric ones.
 void MakeWagon(Shape &s, int index); ///< More wagons and coaches.

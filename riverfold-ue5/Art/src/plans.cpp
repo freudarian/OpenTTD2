@@ -358,6 +358,7 @@ Piece PieceAt(int i)
 		"Canal_Edge", "Canal_Edge_Old", "Canal_Steps", "Canal_Post", "Milestone", "Lilies", "Duck", "Lock_Wall", "Lock_Coping", "Lock_Quoin", "Lock_Ladder", "Lock_Floor", "Lock_Gate", "Lock_Gate_Top", "Lock_Gate_Top_Right", "Lock_Lamp", "Lock_Stair", "Lock_House", "Aqueduct_Stone", "Aqueduct_Iron", "Aqueduct_Steel", "Aqueduct_Concrete", "Aqueduct_Floor", "Aqueduct_Arch", "Aqueduct_Pier", "Aqueduct_Pier_Cap", "Aqueduct_Rib", "Aqueduct_Columns", "Aqueduct_Columns_Head", "Aqueduct_Shaft", "Aqueduct_Shaft_Head", "Aqueduct_End",
 		"Otter", "Beaver", "Duckling", "Puffin", "Gannet", "Albatross", "Skimmer", "Walrus", "Narwhal", "Blue_Whale", "Herring", "Sturgeon", "Paddle_Wheel", "Air_Screw", "Radar", "Ship_Crane", "Hatch_Cover",
 		"Dock_Wood", "Dock_Stone", "Quay_Wood", "Quay_Stone", "Quay_Rail", "Ring_Post", "Harbour_Light", "Harbour_House", "Harbour_Shed", "Harbour_Store", "Dock_Shelter", "Crane_Rail", "Quay_Crane_Foot", "Quay_Crane_Top", "Crane_Rope", "Crane_Hook", "Rope_Coil", "Gull", "Gangway", "Ship_Hall", "Slipway", "Boat_Ribs", "Buoy",
+		"Dandelion", "Lapwing", "Curlew", "Stork", "Goldfinch", "Swan", "Arrowtail", "Wren", "Oriole", "Mastodon", "Bumblebee", "Hoverfly", "Prop_Two", "Prop_Three", "Prop_Four", "Rotor_Two", "Rotor_Four", "Gear_Two", "Gear_Four", "Stork_Ramp", "Mastodon_Nose",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
@@ -395,6 +396,7 @@ int TreePiece(Wild kind, bool snow, bool dying, uint32_t pick)
 int DetailOf(int i)
 {
 	if (i < piece::WINDOW) return 0;
+	if (i >= piece::DANDELION) return i >= piece::PROP_TWO && i <= piece::GEAR_FOUR ? 1 : 0;
 	if (i >= piece::DOCK_WOOD) return i == piece::GULL || i == piece::ROPE_COIL || i == piece::RING_POST || i == piece::CRANE_RAIL ? 3 : i == piece::QUAY_RAIL || i == piece::GANGWAY || i == piece::CRANE_ROPE || i == piece::CRANE_HOOK || i == piece::DOCK_SHELTER || i == piece::BOAT_RIBS ? 1 : 0;
 	if (i >= piece::OTTER) return i == piece::RADAR ? 2 : i >= piece::PADDLE_WHEEL && i != piece::SHIP_CRANE ? 1 : 0;
 	if (i >= piece::CANAL_EDGE) return i == piece::CANAL_POST || i == piece::MILESTONE || i == piece::DUCK || i == piece::LILIES ? 3 : i == piece::LOCK_LADDER ? 2 : i == piece::LOCK_QUOIN || i == piece::LOCK_LAMP || i == piece::AQUEDUCT_END ? 1 : 0;

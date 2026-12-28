@@ -2,6 +2,7 @@
 #include "rvart/town.h"
 #include "rvart/canal.h"
 #include "rvart/harbour.h"
+#include "rvart/plane.h"
 #include "rvart/ship.h"
 #include "rvart/line.h"
 #include "rvart/station.h"
@@ -661,6 +662,36 @@ static void Docks()
 	}
 }
 
+static void Planes()
+{
+	for (int i = 0; i < static_cast<int>(Plane::End); i++) {
+		PlaneArt a;
+		a.plane = static_cast<Plane>(i);
+		const PlaneSize z = SizeOf(a.plane);
+		const std::string text = PieceAt(piece::DANDELION + i).name;
+		const char *name = text.c_str();
+		const bool heli = i >= static_cast<int>(Plane::Bumblebee); // Its blades may point anywhere.
+		size_t count = 0;
+		for (int pose = 0; pose < 3; pose++) {
+			a.gear = pose == 2 ? 0 : 1; a.open = pose == 1; a.turns = pose * .4; a.ground = pose == 2 ? 0 : 1;
+			std::vector<Placement> out;
+			PosePlane(a, {}, out);
+			if (pose == 0) count = out.size();
+			CHECK(out.size() == count, "%s has %zu pieces", name, out.size());
+			if (pose == 1) continue;
+			V3 low{1e9, 1e9, 1e9}, high{-1e9, -1e9, -1e9};
+			for (const Placement &p : out) if (p.piece >= 0) { const Shape made = MakePiece(p.piece); for (const Triangle &t : made.triangles) for (const V3 &v : t.p) { const V3 w = p.frame.At(v * p.scale); low = {std::min(low.x, w.x), std::min(low.y, w.y), std::min(low.z, w.z)}; high = {std::max(high.x, w.x), std::max(high.y, w.y), std::max(high.z, w.z)}; } }
+			CHECK(std::max(high.x, -low.x) <= z.length / 2 + .45 && (heli || high.x - low.x > z.length * .9), "%s goes from %.2f to %.2f", name, low.x, high.x);
+			CHECK(std::max(high.y, -low.y) <= z.span / 2 + .05 && (heli || high.y - low.y > z.span * .85), "%s is %.2f wide", name, high.y - low.y);
+			CHECK(high.z <= z.high + .35 && high.z > z.high * .85, "%s is %.2f high", name, high.z);
+			if (pose == 0) CHECK(std::abs(low.z) < .08, "The wheels of %s are at %.2f", name, low.z);
+		}
+		int doors = 0;
+		for (const PlaneMark &m : MarksOf(a.plane)) { doors += m.kind == PlaneMark::Kind::Door; CHECK(std::abs(m.at.x) <= z.length / 2 && std::abs(m.at.y) <= z.span / 2 && m.at.z > 0 && m.at.z < z.high, "A mark of %s is outside", name); }
+		CHECK(doors == 1, "%s has %d doors", name, doors);
+	}
+}
+
 int main()
 {
 	Pieces();
@@ -674,6 +705,7 @@ int main()
 	Canals();
 	Boats();
 	Docks();
+	Planes();
 	Line();
 	Towns();
 	Roads();
