@@ -34,7 +34,7 @@ Shape MakePiece(int i)
 	else if (i >= piece::BRICK_BLANK) MakeWorksWall(s, i);
 	else if (i >= piece::BEECH) MakeFarTree(s, i);
 	else if (i >= piece::EDGE) MakeStation(s, i);
-	else if (i >= piece::HAZEL_TRAM) MakeNature(s, i);
+	else if (i >= piece::HAZEL) MakeNature(s, i);
 	else if (i >= piece::OAK) MakeTree(s, i);
 	else if (i >= piece::PICKETS && i < piece::STREET_LAMP) MakeGarden(s, i);
 	else MakeFitting(s, i);

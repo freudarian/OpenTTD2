@@ -22,6 +22,7 @@ static std::vector<size_t> sizes;
 static void Pieces()
 {
 	std::set<std::string> names;
+	std::map<std::array<double, 5>, std::string> shapes; // Two pieces that are the same mean that one is made by the wrong maker.
 	size_t all = 0;
 	for (int i = 0; i < piece::COUNT; i++) {
 		const Shape s = MakePiece(i);
@@ -29,6 +30,7 @@ static void Pieces()
 		CHECK(names.insert(name).second, "%s is there twice", name.c_str());
 		CHECK(s.triangles.size() > 20 && s.triangles.size() < 300000, "%s has %zu triangles", name.c_str(), s.triangles.size());
 		int bad = 0, away = 0, colour = 0;
+		double paints = 0;
 		V3 low{1e9, 1e9, 1e9}, high{-1e9, -1e9, -1e9};
 		for (const Triangle &t : s.triangles) {
 			const V3 face = Norm(Cross(t.p[1] - t.p[0], t.p[2] - t.p[0]));
@@ -39,12 +41,15 @@ static void Pieces()
 				high = {std::max(high.x, t.p[k].x), std::max(high.y, t.p[k].y), std::max(high.z, t.p[k].z)};
 			}
 			const V3 c = t.paint.rgb;
+			paints += c.x + 2 * c.y;
 			colour += c.x < 0 || c.y < 0 || c.z < 0 || c.x > 1.35 || c.y > 1.35 || c.z > 1.35;
 		}
 		CHECK(bad == 0, "%s has %d corners that are not sound", name.c_str(), bad);
 		CHECK(away == 0, "%s has %d corners that are lit from the wrong side", name.c_str(), away);
 		CHECK(colour == 0, "%s has %d wrong colours", name.c_str(), colour);
 		CHECK(i < piece::WINDOW || i == piece::COOLER || i == piece::HEADFRAME || i == piece::HEAP || i == piece::FURNACE || i == piece::TOWER_JIB || i == piece::BANK_FRONT || i == piece::TOWN_TANK || i == piece::BREEZE_BODY || i == piece::TOY_MILL || i == piece::TOWN_SPIRE || i == piece::LIGHT_MAST || i == piece::MARKET_FRONT || i == piece::MARKET_ROOF || i == piece::TOY_TOWER || i == piece::COACH || i == piece::LANTERN || i == piece::GRANITE || i == piece::COMET || i == piece::TUNDRA || i == piece::BREEZE || i == piece::THISTLE || i == piece::LARKSPUR || i == piece::LONG_FLAT || i == piece::SLIDING_VAN || i == piece::STRAW_CAR || i == piece::PANORAMA || i == piece::SWIFT_COACH || i == piece::BADGER || (high.z - low.z < 16 && high.x - low.x < 16), "%s is too large", name.c_str());
+		const auto [same, fresh] = shapes.insert({{static_cast<double>(s.triangles.size()), low.x + high.x, low.y + high.y, high.z, paints}, name});
+		CHECK(fresh || name.ends_with("_Coupling"), "%s is the same as %s", name.c_str(), same->second.c_str());
 		std::printf("%-24s %7zu triangles\n", name.c_str(), s.triangles.size());
 		sizes.push_back(s.triangles.size());
 		all += s.triangles.size();
