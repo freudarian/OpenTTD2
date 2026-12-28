@@ -13,7 +13,6 @@ Frame At(V3 p, double turn) { Frame f; f.o = p; return f.Turned(turn); }
 
 const Paint Tarmac = Made(Surface::Stone, 0x625F63, .92), Taxi = Made(Surface::Stone, 0x7A7674, .92), Verge = Made(Surface::Stone, 0x8D877E, .95), Slab = Made(Surface::Stone, 0xBDB6A8, .9), Joint = Made(Surface::Stone, 0x8F897E, .95), White = Made(Surface::Plain, 0xF6F1E4, .7), Yellow = Made(Surface::Plain, 0xF2B92E, .7), Red = Made(Surface::Plain, 0xD0452F, .7), Mown = Made(Surface::Plain, 0x9DBB5E, .95), Mown2 = Made(Surface::Plain, 0x8BAC51, .95), Green = Made(Surface::Plain, 0x3E7A5C, .85);
 
-double Flat(V3 a, V3 b) { return std::hypot(b.x - a.x, b.y - a.y); }
 /** Distance to a line, seen from above. */
 double Away(V3 p, const std::vector<V3> &line)
 {
@@ -86,6 +85,8 @@ HangarSize SizeOfHangar(int size) { return size <= 0 ? HangarSize{36, 30, 13.5, 
 
 /* ---------------------------------------------------------------- The ground */
 
+static StandSize Stand(const AirportArt &a, int size) { StandSize z = SizeOfStand(size); if (a.deep > 0) z.deep = a.deep; return z; }
+
 Shape PaveAirport(const AirportArt &a)
 {
 	Shape s;
@@ -96,7 +97,7 @@ Shape PaveAirport(const AirportArt &a)
 	auto in_way = [&](V3 p, size_t but, double more) { for (size_t i = 0; i < ways.size(); i++) if (i != but && Away(p, ways[i].line) < ways[i].width / 2 + more) return true; return false; };
 	struct Box { Frame f; double x0, x1, half; };
 	std::vector<Box> boxes;
-	for (const Spot &t : a.stands) { const StandSize z = SizeOfStand(t.size); boxes.push_back({At(t.at, t.turn), STAND_STOP - z.deep, STAND_STOP, z.wide / 2}); }
+	for (const Spot &t : a.stands) { const StandSize z = Stand(a, t.size); boxes.push_back({At(t.at, t.turn), STAND_STOP - z.deep, STAND_STOP, z.wide / 2}); }
 	for (const AirportArt::Ramp &q : a.ramps) boxes.push_back({At(q.at, q.turn), -q.deep / 2, q.deep / 2, q.width / 2});
 	auto in_box = [&](V3 p, double more) { for (const Box &b : boxes) { const V3 q = p - b.f.o; const double x = Dot(q, b.f.x), y = Dot(q, b.f.y); if (x > b.x0 - more && x < b.x1 + more && std::abs(y) < b.half + more) return true; } return false; };
 
@@ -125,7 +126,7 @@ Shape PaveAirport(const AirportArt &a)
 	}
 	/* The line to a stand, where to stop, and a red box around the wings. */
 	if (!grass) for (size_t i = 0; i < a.stands.size(); i++) {
-		const StandSize z = SizeOfStand(a.stands[i].size);
+		const StandSize z = Stand(a, a.stands[i].size);
 		const Frame f = At(a.stands[i].at, a.stands[i].turn);
 		const Strip p(s, f.At({STAND_STOP - z.deep, 0, 0}), f.At({STAND_STOP, 0, 0}));
 		const double up = .075, stop = z.deep - STAND_STOP, w = z.wide / 2 - 1.2;
@@ -138,6 +139,7 @@ Shape PaveAirport(const AirportArt &a)
 		if (number >= 10) { Digit(s, turned, {stop - 9.5, 2.9, 0}, number / 10, 2.6, up, Yellow); Digit(s, turned, {stop - 9.5, 1.2, 0}, number % 10, 2.6, up, Yellow); } else Digit(s, turned, {stop - 9.5, 2.0, 0}, number, 2.6, up, Yellow);
 		for (double k : {1.0, -1.0}) { const double v0 = k > 0 ? w - 9 : -w + 1; for (int q = 0; q < 6; q++) p.Rect(z.deep - 7.6 + q * .6, z.deep - 7.4 + q * .6, v0, v0 + 8, up, White); }
 	}
+	if (!grass) for (const std::vector<V3> &l : a.guides) if (l.size() > 1) Line(s, l, 0, .32, .12, Yellow, nullptr);
 	/* Runways. */
 	for (size_t i = 0; i < a.runways.size(); i++) {
 		const auto &w = a.runways[i];
@@ -238,7 +240,7 @@ WorksLook BuildAirport(const AirportArt &a)
 				const V3 p = l[q] + d * (next - gone) + side * (k * (a.taxiways[i].width / 2 + 1.0));
 				bool clear = !on_runway(p, 2);
 				for (size_t j = 0; j < a.taxiways.size(); j++) if (j != i && Away(p, a.taxiways[j].line) < a.taxiways[j].width / 2 + .6) clear = false;
-				for (const Spot &t : a.stands) { const StandSize z = SizeOfStand(t.size); const Frame f = At(t.at, t.turn); const V3 v = p - f.o; const double x = Dot(v, f.x); if (x > STAND_STOP - z.deep - 1 && x < STAND_STOP + 1 && std::abs(Dot(v, f.y)) < z.wide / 2 + 1) clear = false; }
+				for (const Spot &t : a.stands) { const StandSize z = Stand(a, t.size); const Frame f = At(t.at, t.turn); const V3 v = p - f.o; const double x = Dot(v, f.x); if (x > STAND_STOP - z.deep - 1 && x < STAND_STOP + 1 && std::abs(Dot(v, f.y)) < z.wide / 2 + 1) clear = false; }
 				for (const AirportArt::Ramp &t : a.ramps) { const Frame f = At(t.at, t.turn); const V3 v = p - f.o; if (std::abs(Dot(v, f.x)) < t.deep / 2 + 1 && std::abs(Dot(v, f.y)) < t.width / 2 + 1) clear = false; }
 				if (clear) { Add(s, piece::TAXI_LAMP, At(p, 0)); mark(At(p, 0), {0, 0, .3}, 2); }
 			}
@@ -275,10 +277,17 @@ WorksLook BuildAirport(const AirportArt &a)
 	}
 	for (const Spot &t : a.towers) {
 		const Frame f = At(t.at, t.turn);
-		const int size = std::max(t.size, static_cast<int>(a.field));
-		if (size <= 1) { Add(s, piece::TOWER_SMALL, f, a.company); mark(f, {0, 0, 8}, 10); mark(f, {0, 0, 11}, 25); }
-		else if (size == 2) { Add(s, piece::TOWER_MIDDLE, f, a.company); mark(f, {0, 0, 15.5}, 12); mark(f, {0, 0, 20.5}, 30); }
-		else { Add(s, piece::TOWER_FOOT, f, a.company); for (int i = 0; i < 5; i++) Add(s, piece::TOWER_SHAFT, f.Moved({0, 0, 5 + i * 6.0}), a.company); Add(s, piece::TOWER_CAB, f.Moved({0, 0, 35}), a.company); mark(f, {0, 0, 41}, 16); mark(f, {0, 0, 50}, 40); }
+		/* 10, 18, 30 or 45 m high. */
+		const int size = t.size > 0 ? t.size : static_cast<int>(a.field);
+		if (size <= 0) { Add(s, piece::TOWER_SMALL, f, a.company); mark(f, {0, 0, 7}, 10); mark(f, {0, 0, 11}, 25); }
+		else if (size == 1) { Add(s, piece::TOWER_MIDDLE, f, a.company); mark(f, {0, 0, 15.5}, 12); mark(f, {0, 0, 20}, 30); }
+		else {
+			const double high = size == 2 ? 30 : 45, shaft = high - 15;
+			const int parts = static_cast<int>(std::lround(shaft / 6));
+			Add(s, piece::TOWER_FOOT, f, a.company);
+			for (int i = 0; i < parts; i++) Add(s, piece::TOWER_SHAFT, f.Moved({0, 0, 5 + i * shaft / parts}), a.company, {1, 1, shaft / parts / 6});
+			Add(s, piece::TOWER_CAB, f.Moved({0, 0, high - 10}), a.company); mark(f, {0, 0, high - 4}, 16); mark(f, {0, 0, high + 1.4}, 40);
+		}
 	}
 	for (const Spot &t : a.hangars) {
 		const Frame f = At(t.at, t.turn);
@@ -372,7 +381,7 @@ void PoseStand(const StandArt &a, std::vector<Placement> &out)
 		const double gone = p.size.length / 2;
 		/* Behind the wing where that is too low to stand below it. Small old ones get their fuel from barrels. */
 		const bool small = there && p.size.high < 7;
-		const Frame from = f.Moved({wait, -side + 5, 0}).Turned(Pi), goal = f.Moved({-gone + (p.tip.z < 4.6 ? p.tip.x - 5.6 : 1.5), -std::max(4.2, p.size.span * .30), 0}).Turned(Pi);
+		const Frame from = f.Moved({wait, -side + 5, 0}).Turned(Pi), goal = f.Moved({-gone + (p.tip.z < 6 ? p.tip.x - 5.6 : 1.5), -std::max(4.2, p.size.span * .30), 0}).Turned(Pi);
 		Add(out, small ? -1 : piece::FUEL_TRUCK, drive(from, goal, soft), paint[2]);
 		for (int i = 0; i < 2; i++) Add(out, small ? piece::BARREL : -1, f.Moved({-gone + 3.2 - i * .8, -2.6 - i * .5, 0}));
 		const Frame rest = f.Moved({wait + 2.6, -side + 11, 0}).Turned(-Pi / 2), stop = f.Moved({-gone - p.size.length * .20 - 5, -std::max(2.8, p.door.z + 1.2), 0}).Turned(Pi);

@@ -261,7 +261,6 @@ void Wren(Shape &s)
 	/* Its tail is painted with a slope. */
 	f.Skin(s, {-.62, -.30, 0, .25, .55, .85}, [](int part, double x) { return x < -9.2 - part * .55 ? Livery : part == 0 ? Livery : White; });
 	f.Windows(s, -9.0, 11.6, .80, .30, .17, .23, Silver); f.Door(s, 13.2, 3.25, .95, 1.9, White, 1); f.Door(s, -10.6, 3.3, .85, 1.75, White, 1); f.Door(s, 13.2, 3.25, .85, 1.6, White, -1); f.Door(s, -10.6, 3.3, .85, 1.6, White, -1);
-	for (double x : {.4, 1.7}) f.Door(s, x, 3.7, .55, 1.0, White);
 	f.Cockpit(s, 17.1, 1.3, White);
 	Marks(s, f, -5.6, -.22, .5);
 	BothWings(s, {{{8.0, .05, 2.45}, 9.6, 1.15}, {{4.2, 5.6, 2.95}, 5.2, .66}, {{-4.0, 16.2, 3.95}, 1.9, .24}}, Silver, Belly, Silver, Silver);

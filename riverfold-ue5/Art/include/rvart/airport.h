@@ -19,10 +19,12 @@ struct AirportArt {
 	struct Hall { V3 at; double turn = 0, length = 60; };           ///< `at`: middle of the wall on the side of the aircraft, and x points to them.
 	std::vector<Way> runways;     ///< Two points each.
 	std::vector<Way> taxiways;    ///< Any line. Those that meet join by themselves.
+	std::vector<std::vector<V3>> guides; ///< Yellow lines to follow, for example the curves into the stands.
+	double deep = 0;              ///< From the wall of the terminal to the edge of the lane along the stands. 0: as SizeOfStand says.
 	std::vector<Ramp> ramps;      ///< More pavement, for example in front of a hangar.
 	std::vector<Spot> stands;     ///< Where the nose stops, looking at the wall. Size 0 small, 1 middle, 2 large.
 	std::vector<Hall> terminals;
-	std::vector<Spot> towers;     ///< Middle of its ground.
+	std::vector<Spot> towers;     ///< Middle of its ground. Size 0: as the field needs, or 1 to 3 for 18, 30 or 45 m.
 	std::vector<Spot> hangars;    ///< Middle of the door, looking out. Size as for stands.
 	std::vector<Spot> pads;       ///< Middle of a field for helicopters.
 	std::vector<Spot> radars, socks, fuel; ///< Only looks: put them where there is room. Fuel needs 24 x 14 m.
