@@ -274,6 +274,161 @@ Shape PaveBayYard(const BayYardArt &a)
 	return s;
 }
 
+/* ---- Traffic lights. ---- */
+
+RoadLightArt::Show ShowOf(bool green, double seconds)
+{
+	const bool moment = seconds < 1.3;
+	return green ? (moment ? RoadLightArt::Show::RedAmber : RoadLightArt::Show::Green) : moment ? RoadLightArt::Show::Amber : RoadLightArt::Show::Red;
+}
+
+namespace {
+
+const V3 LENS_ON[] = {Rgb(0x4CFF9A), Rgb(0xFFB43A), Rgb(0xFF4A38)}, LENS_OFF[] = {Rgb(0x1E4A34), Rgb(0x57431C), Rgb(0x55201B)};
+/** Whether green, amber and red are on, from low to high. */
+bool Lit(RoadLightArt::Show show, int lens)
+{
+	using Show = RoadLightArt::Show;
+	return lens == 0 ? show == Show::Green : lens == 1 ? show == Show::Amber || show == Show::RedAmber : show == Show::Red || show == Show::RedAmber;
+}
+/** Heads of a light: beside the road, and above it. */
+std::vector<Frame> Heads(const RoadLightArt &a, const Frame &f)
+{
+	const double k = a.left_hand ? -1 : 1;
+	std::vector<Frame> out{f.Moved({.09, k * .55, a.kerb + 2.55})};
+	if (a.wide) out.push_back(f.Moved({.10, k * (.55 - 4.6), a.kerb + 4.85}));
+	return out;
+}
+
+} // namespace
+
+void PoseRoadLight(const RoadLightArt &a, const Frame &f, std::vector<Placement> &out)
+{
+	const double k = a.left_hand ? -1 : 1;
+	const Frame foot = f.Moved({0, k * .55, a.kerb});
+	Add(out, piece::ROAD_LIGHT_POLE, foot);
+	if (a.wide) {
+		/* The arm goes to -y. For the other side it is turned around, and it looks the same from both sides. */
+		Add(out, piece::ROAD_LIGHT_ARM, a.left_hand ? foot.Turned(Pi) : foot);
+	}
+	for (const Frame &h : Heads(a, f)) {
+		Add(out, piece::ROAD_LIGHT_HEAD, h);
+		for (int i = 0; i < 3; i++) Add(out, piece::ROAD_LENS, h.Moved({.165, 0, .15 + i * .30}), Lit(a.show, i) ? LENS_ON[i] : LENS_OFF[i]);
+	}
+}
+
+std::vector<Mark> MarksOf(const RoadLightArt &a, const Frame &f)
+{
+	std::vector<Mark> out;
+	for (const Frame &h : Heads(a, f)) for (int i = 0; i < 3; i++) if (Lit(a.show, i)) out.push_back({Mark::Kind::Lamp, h.At({.35, 0, .15 + i * .30}), 4});
+	return out;
+}
+
+void PaintWait(const RoadLightArt &a, const Frame &f, double width, Shape &out)
+{
+	const double k = a.left_hand ? -1 : 1, y0 = std::min(-k * .15, -k * (width - .15)), y1 = std::max(-k * .15, -k * (width - .15));
+	out.Quad(f.At({.05, y0, .012}), f.At({.45, y0, .012}), f.At({.45, y1, .012}), f.At({.05, y1, .012}), White);
+}
+
+/* ---- Trams. ---- */
+
+void PaveTramRails(std::span<const V3> line, TramBed bed, Shape &out)
+{
+	static const Paint steel = Made(Surface::Metal, 0xA9A6A0, .3), groove = Made(Surface::Plain, 0x23252A, .9), stone = Made(Surface::Stone, 0x8D8078, .9), stone2 = Made(Surface::Stone, 0x867A72, .9);
+	std::vector<V3> p;
+	for (const V3 &q : line) if (p.empty() || Len(q - p.back()) > .02) p.push_back(q);
+	if (p.size() < 2) return;
+	std::vector<V3> side(p.size());
+	for (size_t i = 0; i < p.size(); i++) {
+		V3 d{};
+		if (i > 0) d = d + Norm(p[i] - p[i - 1]);
+		if (i + 1 < p.size()) d = d + Norm(p[i + 1] - p[i]);
+		side[i] = Norm(Cross({0, 0, 1}, d));
+	}
+	double at = 0;
+	auto strip = [&](size_t i, double y0, double y1, double z, const Paint &paint, double t0 = 0, double t1 = 1) {
+		auto q = [&](double t, double y) { return Mix(p[i] + side[i] * y, p[i + 1] + side[i + 1] * y, t) + V3{0, 0, z}; };
+		out.Quad(q(t0, y0), q(t1, y0), q(t1, y1), q(t0, y1), paint);
+	};
+	for (size_t i = 0; i + 1 < p.size(); i++) {
+		for (double k : {1.0, -1.0}) {
+			/* The rail, and the groove for the edge of the wheel on its inner side. Rails lie higher, so that they look whole where they cross. */
+			strip(i, k > 0 ? .735 : -.805, k > 0 ? .805 : -.735, .018, steel);
+			strip(i, k > 0 ? .690 : -.735, k > 0 ? .735 : -.690, .014, groove);
+		}
+		if (bed == TramBed::Setts) {
+			/* Bands of stones. */
+			const double l = Len(p[i + 1] - p[i]);
+			const int n = std::max(1, static_cast<int>(std::lround(l / .5)));
+			for (int j = 0; j < n; j++) strip(i, -1.15, 1.15, .007, (static_cast<int>(at / .5) + j) % 2 ? stone : stone2, static_cast<double>(j) / n, static_cast<double>(j + 1) / n);
+			at += l;
+		}
+	}
+}
+
+void HangTramWire(std::span<const V3> line, std::vector<Placement> &out)
+{
+	const V3 up{0, 0, TRAM_WIRE};
+	for (size_t i = 0; i + 1 < line.size();) {
+		/* As far as it stays within 3 cm of the line. */
+		size_t j = i + 1;
+		while (j + 1 < line.size() && Len(line[j + 1] - line[i]) < 14) {
+			const V3 d = Norm(line[j + 1] - line[i]);
+			bool near = true;
+			for (size_t m = i + 1; m <= j && near; m++) near = Len(Cross(line[m] - line[i], d)) < .03;
+			if (!near) break;
+			j++;
+		}
+		const double l = Len(line[j] - line[i]);
+		if (l > .01) {
+			Frame f; f.o = line[i] + up; f.x = (line[j] - line[i]) * (1 / l); f.y = Norm(Cross({0, 0, 1}, f.x)); f.z = Cross(f.x, f.y);
+			Add(out, piece::TRAM_LINE, f, PLAIN, {l, 1, 1});
+		}
+		i = j;
+	}
+}
+
+std::vector<Placement> BuildTramPosts(const TramPostArt &a)
+{
+	std::vector<Placement> out;
+	const double length = a.to - a.from, reach = a.half + .5;
+	if (length < 2) return out;
+	const int n = std::max(1, static_cast<int>(std::ceil(length / 28)));
+	for (int i = 0; i < n; i++) {
+		/* The best free place near where it should be. */
+		const double middle = a.from + (i + .5) * length / n;
+		double s = middle;
+		bool ok = !a.free || a.free(s);
+		for (double off = 1; !ok && off < length / n / 2; off += 1) for (double k : {1.0, -1.0}) if (!ok && a.free(middle + k * off)) { s = middle + k * off; ok = true; }
+		if (!ok) continue;
+		Frame f = a.along(s);
+		f.z = {0, 0, 1}; f.y = Norm(Cross(f.z, f.x)); f.x = Cross(f.y, f.z);
+		for (double k : {1.0, -1.0}) Add(out, piece::TRAM_POST, f.Moved({0, k * reach, 0}).Turned(k > 0 ? Pi : 0), a.colour);
+		const double wide = 2 * (reach - .18);
+		Add(out, piece::TRAM_SPAN, f, PLAIN, {1, wide, 1});
+		for (double y : a.tracks) { const double u = y / wide, z = 5.62 + .73 * 4 * u * u; Add(out, piece::TRAM_HOLD, f.Moved({0, y, TRAM_WIRE}), PLAIN, {1, 1, z - TRAM_WIRE}); }
+	}
+	return out;
+}
+
+std::vector<V3> TramDepotLine(V3 on, V3 way, const Frame &gate, double pavement)
+{
+	way.z = 0; way = Norm(way);
+	const V3 end = gate.At({3, 0, .02}), flat{end.x - on.x, end.y - on.y, 0};
+	const double pull = Len(flat) * .45;
+	const V3 p1 = on + way * pull, p2 = end - gate.x * pull;
+	std::vector<V3> out;
+	for (int i = 0; i <= 28; i++) {
+		const double u = i / 28.0, v = 1 - u;
+		V3 p = on * (v * v * v) + p1 * (3 * v * v * u) + p2 * (3 * v * u * u) + end * (u * u * u);
+		/* Up at the kerb, not slowly before it. */
+		const double deep = Dot(p - gate.o, gate.x), share = std::clamp((deep + pavement + 1) / .5, 0.0, 1.0);
+		p.z = on.z + (end.z - on.z) * share;
+		out.push_back(p);
+	}
+	return out;
+}
+
 /* ---- To look at. ---- */
 
 std::vector<Placement> SampleRoadside(int which, Shape &body)
@@ -293,7 +448,7 @@ std::vector<Placement> SampleRoadside(int which, Shape &body)
 	if (which <= 1) {
 		int i = 0;
 		for (double x : {-13.0, 13.0}) {
-			RoadDepotArt d; d.tram = which == 1; d.company = i ? red : green; d.seed = i ? 5 : 2;
+			RoadDepotArt d; d.tram = which == 1; d.company = i ? red : green; d.seed = i ? 5 : 2; if (d.tram) { Frame g = up; g.o = {x, 6.4, .14}; const std::vector<V3> l = TramDepotLine({x + 9, 2, 0}, {-1, 0, 0}, g, 2.4); PaveTramRails(l, TramBed::None, body); HangTramWire(l, out); std::vector<V3> along; for (int j = -10; j <= 10; j++) along.push_back({x + j * 1.3, 2, 0}); PaveTramRails(along, TramBed::None, body); HangTramWire(along, out); }
 			Frame gate = up; gate.o = {x, 6.4, .14};
 			keep(BuildRoadDepot(d, gate)); PoseRoadDepotDoor(d, gate, i ? .35 : 1, out);
 			i++;
@@ -308,6 +463,17 @@ std::vector<Placement> SampleRoadside(int which, Shape &body)
 			const Shape paint = PaintStop(t); body.triangles.insert(body.triangles.end(), paint.triangles.begin(), paint.triangles.end());
 			i++;
 		}
+	} else if (which == 5) {
+		/* A street crosses it at x = 0. Trams go along both, and round the corner. */
+		for (double k : {1.0, -1.0}) { const double y0 = k > 0 ? 6.4 : -L, y1 = k > 0 ? L : -6.4; flat(-4, 4, y0, y1, 0, Asphalt); for (double q : {1.0, -1.0}) flat(q > 0 ? 4 : -6.4, q > 0 ? 6.4 : -4, y0, y1, .14, Paving); flat(-4, 4, k > 0 ? 4 : -6.4, k > 0 ? 6.4 : -4, .145, Asphalt); }
+		auto rails = [&](std::vector<V3> l, TramBed bed) { PaveTramRails(l, bed, body); HangTramWire(l, out); };
+		auto straight = [](V3 a, V3 b) { std::vector<V3> l; const int n = static_cast<int>(Len(b - a) / 2); for (int i = 0; i <= n; i++) l.push_back(Mix(a, b, i / double(n))); return l; };
+		const double Z = .0;
+		for (double k : {1.0, -1.0}) { rails(straight({-L, k * 2, Z}, {-7, k * 2, Z}), TramBed::Setts); rails(straight({-7, k * 2, Z}, {7, k * 2, Z}), TramBed::None); rails(straight({7, k * 2, Z}, {L, k * 2, Z}), TramBed::Setts); rails(straight({k * 2, -L, Z}, {k * 2, -7, Z}), TramBed::Setts); }
+		for (double r : {5.0, 9.0}) { std::vector<V3> l; for (int i = 0; i <= 16; i++) { const double t = Pi / 2 * i / 16; l.push_back({7 - r * std::cos(t), -7 + r * std::sin(t), Z}); } rails(l, TramBed::None); }
+		for (double x : {-1.0, 1.0}) { TramPostArt t; const double side = x; t.along = [side](double s) { Frame f; f.o = {side * s, 0, 0}; return f; }; t.from = 8; t.to = L; const std::vector<Placement> p = BuildTramPosts(t); out.insert(out.end(), p.begin(), p.end()); }
+		for (int i = 0; i < 4; i++) { RoadLightArt t; t.wide = i == 2; t.show = i % 2 ? RoadLightArt::Show::Red : i == 0 ? RoadLightArt::Show::Green : RoadLightArt::Show::Amber; Frame f = Frame{}.Turned(i * Pi / 2).Moved({7.2, 4, 0}); PoseRoadLight(t, f, out); PaintWait(t, f, 4, body); }
+		drive(Road::Linden, red, {22, 2, 0}, {-1, 0, 0}); drive(Road::SilverBirch, green, {-12, -2, 0}, {1, 0, 0}); drive(Road::Firefly, blue, {-2, 26, 0}, {0, -1, 0});
 	} else {
 		BayYardArt a; a.truck = which == 4; a.bays = which == 4 ? 4 : 5; a.company = which == 4 ? gold : green; a.seed = 3;
 		const double long_ = BayYardLong(a.bays);

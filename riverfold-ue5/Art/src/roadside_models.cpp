@@ -149,7 +149,7 @@ void DepotGround(Shape &s, bool rails)
 	const double cuts[] = {ROAD_DEPOT_WALL, -.45, -3.8, -7.2, -10.6, -DEEP - .2};
 	for (int i = 0; i < 5; i++) for (int k = 0; k < 3; k++) { const double y1 = k == 0 ? -3.5 : k == 1 ? 3.5 : 9; const double a = k == 0 ? -9 : k == 1 ? -3.5 : 3.5; s.Box({cuts[i + 1] + .02, a + .02, -.5}, {cuts[i] - .02, y1 - .02, .02}, Vary(Floor, r, .05), .015); }
 	s.Box({-DEEP - .2, -9, -.5}, {ROAD_DEPOT_WALL, 9, .005}, Joint, .005);
-	if (rails) for (double k : {1.0, -1.0}) { s.Box({-DEEP + .5, k * .75 - .06, .0}, {ROAD_DEPOT_WALL, k * .75 + .06, .024}, Dark, .002); s.Box({-DEEP + .5, k * .78 - .03, .0}, {ROAD_DEPOT_WALL, k * .78 + .03, .032}, Steel, .003); }
+	if (rails) for (double k : {1.0, -1.0}) { s.Box({-DEEP + .5, k * .75 - .06, .0}, {ROAD_DEPOT_WALL - 3, k * .75 + .06, .024}, Dark, .002); s.Box({-DEEP + .5, k * .78 - .03, .0}, {ROAD_DEPOT_WALL - 3, k * .78 + .03, .032}, Steel, .003); }
 	/* Pit below the vehicles, with yellow edges. */
 	s.Box({-11.6, -.45, .0}, {-3.2, .45, .026}, Dark, .002);
 	for (double k : {1.0, -1.0}) { s.Box({-11.7, k * .50 - .05, .0}, {-3.1, k * .50 + .05, .034}, Yellow, .004); if (!rails) s.Box({-DEEP + 1.0, k * 1.75 - .06, .0}, {ROAD_DEPOT_WALL - .3, k * 1.75 + .06, .024}, Made(Surface::Plain, 0xEFE9DA, .8), .002); }
@@ -355,6 +355,58 @@ void YardStore(Shape &s)
 	for (int i = 0; i < 3; i++) s.Box({1.15 + i * .3 - 1.15 + .2, -L - .32 * (3 - i), -.3}, {1.4, -L - .32 * (2 - i), .30 * (i + 1) - .02}, Limestone, .02);
 }
 
+/* ---- Traffic lights. x looks at who waits. ---- */
+
+void LightPole(Shape &s)
+{
+	s.Lathe({0, 0, -.3}, {{.16, 0}, {.16, .40}, {.12, .46}, {.075, .56}, {.06, 3.05}, {.06, 3.75}, {.09, 3.78}, {.07, 3.88}, {0, 3.93}}, 16, Teal);
+	for (double z : {.75, 1.35}) s.Lathe({0, 0, z}, {{.066, -.03}, {.085, -.03}, {.085, .03}, {.066, .03}}, 16, Teal);
+	/* A button for people who want to cross. */
+	s.Box({.055, -.07, .98}, {.13, .07, 1.22}, Yellow, .015); { const Placed p(s, FaceForward(s.at.Moved({.128, 0, 1.06}))); s.Lathe({0, 0, 0}, {{.032, 0}, {.032, .014}, {.02, .022}, {0, .022}}, 14, Red); } s.Box({.128, -.05, 1.12}, {.135, .05, 1.20}, White, .002);
+}
+void LightArm(Shape &s)
+{
+	/* From the pole over the road, 4.6 m to -y. */
+	const V3 bow[] = {{0, 0, 3.3}, {0, -.12, 4.3}, {0, -.55, 5.15}, {0, -1.4, 5.55}, {0, -2.6, 5.68}, {0, -4.7, 5.72}}; s.Tube(bow, .06, .045, 12, Teal);
+	s.Bar({0, 0, 3.4}, {0, 0, 5.9}, .055, .045, 14, Teal); s.Blob({0, 0, 5.95}, {.075, .075, .075}, 14, Teal); s.Bar({0, 0, 5.85}, {0, -3.0, 5.72}, .012, .012, 6, Black);
+	for (double z : {5.40, 5.68}) s.Box({-.03, -4.66, z}, {.09, -4.54, z + .05}, Black, .008);
+}
+void LightHead(Shape &s)
+{
+	/* Three chambers, .9 m high from z = 0. Lenses go at z = .15, .45 and .75, x = .20. */
+	s.Box({-.02, -.20, -.04}, {.16, .20, .94}, Teal, .04); s.Box({.02, -.30, -.12}, {.04, .30, 1.02}, Black, .008); s.Box({.018, -.32, -.14}, {.036, .32, 1.04}, White, .008);
+	for (int i = 0; i < 3; i++) {
+		const Placed p(s, s.at.Moved({.16, 0, .15 + i * .30}));
+		{ const Placed c(s, FaceForward(s.at)); s.Lathe({0, 0, -.01}, {{.135, 0}, {.135, .03}, {.115, .03}, {.115, .012}}, 24, Black); s.Lathe({0, 0, -.005}, {{.116, 0}, {.116, .01}, {0, .01}}, 24, Dark); }
+		/* A hood above it. */
+		for (int k = 0; k < 10; k++) { const double a = Pi * (-.08 + k * .116), b = Pi * (-.08 + (k + 1) * .116), da = .24 - .10 * std::abs(std::cos(a)), db = .24 - .10 * std::abs(std::cos(b)); for (double r : {.128, .136}) { const V3 q0{0, r * std::cos(a), r * std::sin(a)}, q1{0, r * std::cos(b), r * std::sin(b)}; const double w = r > .13 ? 1 : -1; const V3 n0 = V3{0, std::cos(a), std::sin(a)} * w, n1 = V3{0, std::cos(b), std::sin(b)} * w; Facing(s, q0, q1, q1 + V3{db, 0, 0}, q0 + V3{da, 0, 0}, n0, n1, n1, n0, Black); } }
+	}
+	for (double z : {.15, .75}) s.Box({-.10, -.025, z - .025}, {-.015, .025, z + .025}, Black, .006);
+}
+void RoadLens(Shape &s) { const Placed p(s, FaceForward(s.at)); s.Lathe({0, 0, 0}, {{.112, 0}, {.10, .018}, {.06, .034}, {0, .04}}, 24, Made(Surface::Lamp, 0xFFFFFF, .25, true)); }
+
+/* ---- Wires for trams. ---- */
+
+void TramPost(Shape &s)
+{
+	/* y points to the road. */
+	s.Lathe({0, 0, -.4}, {{.19, 0}, {.19, .75}, {.15, .82}, {.15, 1.15}, {.10, 1.28}, {.085, 1.4}, {.06, 6.9}, {.10, 6.95}, {.10, 7.05}, {.05, 7.10}, {.07, 7.25}, {0, 7.38}}, 18, Tint);
+	for (double z : {2.4, 4.6}) s.Lathe({0, 0, z}, {{.075, -.03}, {.10, -.02}, {.10, .02}, {.075, .03}}, 18, Tint);
+	s.Lathe({0, 0, 6.35}, {{.066, -.05}, {.088, -.05}, {.088, .05}, {.066, .05}}, 18, Black); s.Bar({0, .06, 6.35}, {0, .20, 6.345}, .018, .018, 8, Black);
+}
+void TramSpan(Shape &s)
+{
+	/* From post to post, 1 m along y and stretched. Its ends are at 6.35, and its middle at 5.62. */
+	constexpr int N = 12; auto z = [](double y) { return 5.62 + .73 * 4 * y * y; };
+	for (int i = 0; i < N; i++) { const double a = -.5 + static_cast<double>(i) / N, b = a + 1.0 / N; s.Bar({0, a, z(a)}, {0, b, z(b)}, .012, .012, 6, Black, false); }
+}
+void TramHold(Shape &s)
+{
+	/* Holds the wire at z = 0. It is 1 m high, and squeezed to what it needs. */
+	s.Bar({0, 0, .03}, {0, 0, 1}, .014, .014, 8, Black); s.Lathe({0, 0, .35}, {{.02, 0}, {.05, .06}, {.05, .16}, {.02, .22}}, 14, Made(Surface::Plain, 0x9A4A32, .3)); s.Box({-.09, -.016, .0}, {.09, .016, .05}, Brass, .005);
+}
+void TramWire(Shape &s) { s.Bar({0, 0, 0}, {1, 0, 0}, .013, .013, 6, Made(Surface::Metal, 0x7A5A45, .45), false); s.Bar({0, 0, .03}, {1, 0, .03}, .004, .004, 6, Made(Surface::Metal, 0x7A5A45, .45), false); }
+
 } // namespace
 
 void MakeRoadside(Shape &s, int index)
@@ -378,6 +430,14 @@ void MakeRoadside(Shape &s, int index)
 		case piece::LOAD_SHED: LoadShed(s); break;
 		case piece::LOAD_SCALE: Scale(s); break;
 		case piece::HAND_TRUCK: HandTruck(s); break;
+		case piece::ROAD_LIGHT_POLE: LightPole(s); break;
+		case piece::ROAD_LIGHT_ARM: LightArm(s); break;
+		case piece::ROAD_LIGHT_HEAD: LightHead(s); break;
+		case piece::ROAD_LENS: RoadLens(s); break;
+		case piece::TRAM_POST: TramPost(s); break;
+		case piece::TRAM_SPAN: TramSpan(s); break;
+		case piece::TRAM_HOLD: TramHold(s); break;
+		case piece::TRAM_LINE: TramWire(s); break;
 		case piece::BAY_ISLAND: Island(s); break;
 		case piece::BAY_ROOF: BayRoof(s); break;
 		case piece::BAY_BENCH: BayBench(s); break;
