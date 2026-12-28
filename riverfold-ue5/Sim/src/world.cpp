@@ -190,6 +190,22 @@ Result World::Run(uint8_t player, const Sculpt &c, const Parallel &parallel)
 			return r;
 		}
 	}
+	/* Where a canal goes through a river or the sea, the water has to stay deep enough. */
+	if (!log.empty() && c.brush != Brush::Lower) for (uint32_t id : this->net->Near(x - reach - CANAL_HALF, y - reach - CANAL_HALF, x + reach + CANAL_HALF, y + reach + CANAL_HALF)) {
+		const Edge &e = *this->net->GetEdge(id);
+		if (e.kind != Kind::Canal) continue;
+		for (size_t i = 0; i < e.line.size(); i++) {
+			if (e.bridge[i] != uint8_t(Bed::Water) || (e.line[i] - Vec2{x, y}).Length() > reach + CANAL_HALF) continue;
+			const Vec2 side = e.path.Direction(double(i) * e.Spacing()).Left();
+			bool shallow = false;
+			for (double off : {-5.0, 0.0, 5.0}) { const Vec2 q = e.line[i] + side * off; shallow |= this->land.Height(q.x, q.y) > e.z[i] - (off == 0 ? 3.8 : 2.8); }
+			if (!shallow) continue;
+			std::vector<int> back;
+			this->land.Restore(log, back);
+			r.message = "A canal goes through the water here.";
+			return r;
+		}
+	}
 	/* The shore moves with the land. */
 	std::vector<FloodFront> fronts;
 	if (this->map && !log.empty()) {
@@ -686,6 +702,7 @@ Result World::TakeBack(uint8_t player)
 		for (const Train &t : this->trains) for (Train::Part part : t.path) {
 			if (part.edge >= back->edges.size() || back->edges[part.edge] != this->net->edges[part.edge]) { r.message = "A train is on this track. Try again when it has passed."; return r; }
 		}
+		if (this->ships) if (r.message = this->ships->Danger(*back); !r.message.empty()) return r;
 		if (this->railway) for (size_t id = 1; id < this->net->edges.size(); id++) if (const EdgePtr &e = this->net->edges[id]; e && (id >= back->edges.size() || back->edges[id] != e)) if (r.message = this->InUse(*e, false); !r.message.empty()) return r;
 		if (this->traffic) {
 			for (size_t id = 1; id < this->net->edges.size(); id++) if (const EdgePtr &e = this->net->edges[id]; e && e->kind == Kind::Road && !back->GetEdge(uint32_t(id)) && this->traffic->Holds(e->id)) { r.message = "A vehicle is on this road. Try again when it has passed."; return r; }

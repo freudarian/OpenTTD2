@@ -10,7 +10,6 @@ void FitLand(Terrain &land, const Network &net, const std::vector<uint32_t> &edg
 void World::SetNet(NetworkPtr now, RailsPtr rails, const std::map<uint32_t, std::vector<uint32_t>> &split, StreetsPtr streets)
 {
 	this->net = now;
-	if (this->ships) this->ships->SetCanals(*now);
 	if (this->railway) this->railway->SetRails(now, rails ? std::move(rails) : this->railway->Plan(), split);
 	if (this->traffic) this->traffic->SetStreets(std::move(now), streets ? std::move(streets) : this->traffic->Plan(), split);
 }
@@ -137,6 +136,7 @@ void World::StepTrains()
 	Railway::Scene scene{*this->economy, *this->stations, place, &this->locks};
 	this->railway->Step(scene);
 	this->traffic->Step(scene, [&](uint32_t edge, double s, double seconds) { return this->railway->Coming(edge, s, seconds); });
+	scene.locks = &this->locks;
 	this->ships->Step(scene);
 }
 

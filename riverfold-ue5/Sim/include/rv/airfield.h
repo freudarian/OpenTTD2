@@ -58,6 +58,7 @@ struct FieldPlan {
 	std::vector<int> row, slots;           ///< The lane along the stands, and the way into each place. Hangars first, the last one of them nearest to the stands.
 	int inbound = -1, hold = -1, line_up = -1, take_off = -1;
 	int ring = 0;                          ///< How many links the circle has.
+	double wall = 0, row_y = 0, lane_y = 0; ///< y of the front of the terminal, of the lane along the stands, and of the lane in front.
 	double height = 0;                     ///< y of the first runway minus that of the second one: metres between them.
 	Vec2 At(double x, double y) const { return this->start + this->along * x + this->aside * y; }
 	int Runway(int number) const { return int(this->links.size()) + number; } ///< Its block.
@@ -87,6 +88,8 @@ int FieldUpkeep(const Airport &field);       ///< As so many platforms.
 
 /** The air before and behind the runways: nothing may be higher than this. A high number where it doesn't matter. For houses and industries that come later. */
 double FreeAbove(const Layout &layout, Vec2 p);
+/** Why something whose top is here cannot be built. Null: it can. */
+const char *InTheAir(const Layout &layout, Vec3 p, double room);
 
 /* Noise */
 int32_t NoiseOf(const Airport &field);

@@ -143,6 +143,85 @@ static void TestLine()
 	Check(SameCopy(w, why), "and the game goes on " + why);
 }
 
+/** A river boat goes through a canal with a lock, from one water to another. */
+static void TestCanal()
+{
+	World w = NewWorld(6, 8);
+	std::string why;
+	uint16_t boat = 0;
+	for (size_t i = 0; i < ShipModels().size(); i++) if (const ShipModel &m = ShipModels()[i]; OnSale(m, 1930) && m.size.beam <= 60 && m.size.height <= 75) boat = uint16_t(i);
+	const SeaPtr sea = w.Fleet()->SeaFor(ShipModels()[boat].size);
+	Random r{5};
+	Vec2 a, b;
+	uint32_t yard = 0;
+	size_t locks = 0;
+	for (int k = 0; k < 400000 && !yard; k++) {
+		const double x = r.Below(7000) - 3500.0;
+		const double y = r.Below(7000) - 3500.0;
+		const double turn = r.Below(6283) / 1000.0;
+		const double length = 500 + r.Below(1200);
+		const Vec2 p{x, y}, d{Cos(turn), Sin(turn)}, q = p + d * length;
+		const int from = sea->PartAt(p), to = sea->PartAt(q);
+		if (from < 0 || to < 0 || !sea->Straight(p - d * 100, p) || !sea->Straight(q + d * 60, q)) continue;
+		int land = 0;
+		for (int i = 1; i < 20; i++) land += !sea->Open(p + d * (length * i / 20));
+		if (land < 13) continue;
+		if (from == to) if (const SeaWay round = FindWay(*sea, p, q); round.length < length + 2500) continue;
+		const Command c = Line(Kind::Canal, p, q);
+		const Plan plan = MakePlan(w.land, *w.Net(), *w.Houses(), std::get<Build>(c.what).draft, w.Around().get());
+		if (!plan.ok || plan.locks.empty()) continue;
+		/* A shipyard on the first water. */
+		for (int n = 0; n < 3000 && !yard; n++) {
+			const double u = r.Below(7000) - 3500.0;
+			const double v = r.Below(7000) - 3500.0;
+			if (sea->Nearest({u, v}, 100) < 0) continue;
+			const Result built = w.Do(At(HarbourTool::Shipyard, {u, v}), Threads);
+			if (!built.ok) continue;
+			if (const int i = sea->Nearest(w.Fleet()->Harbour()->yards.at(built.id).Gate(), 40); i >= 0 && sea->part[size_t(i)] == from) yard = built.id; else w.Do({1, Undo{}}, Threads);
+		}
+		if (!yard) continue;
+		const Result built = w.Do(c, Threads);
+		if (!built.ok) { w.Do({1, Undo{}}, Threads); yard = 0; continue; }
+		a = p - d * 100; b = q + d * 60; locks = plan.locks.size();
+	}
+	Check(yard, "a canal between two waters", double(locks));
+	if (!yard) return;
+	const Result one = w.Do(At(HarbourTool::Buoy, a), Threads), two = w.Do(At(HarbourTool::Buoy, b), Threads);
+	Check(one.ok && two.ok, "buoys on both sides " + one.message + two.message);
+	const Result ship = w.Do({1, ShipCommand{BuyShip{yard, boat, NOTHING}}}, Threads);
+	Check(ship.ok, "a river boat " + ship.message);
+	if (!one.ok || !two.ok || !ship.ok) return;
+	Order there, back;
+	there.kind = back.kind = OrderKind::Waypoint; there.target = two.id; back.target = one.id;
+	Check(w.Do({1, ShipCommand{SetOrders{ship.id, {there, back}}}}, Threads).ok, "orders");
+	w.Do({1, ShipCommand{RunTrain{ship.id, true}}}, Threads);
+	bool worked = false, same = true, held = false;
+	int far = 0;
+	bool at_b = false;
+	std::unique_ptr<World> guest;
+	int joined = -1;
+	uint32_t canal = 0;
+	for (int i = 0; i < 90000 && far < 2; i++) {
+		w.Step(&PARALLEL);
+		const Ship &s = w.Fleet()->ships.at(ship.id);
+		if (!w.Sluices().chambers.empty()) {
+			worked = true;
+			/* Somebody joins while it is in the lock. */
+			if (!guest && joined < 0) { guest = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map()); joined = i; for (const EdgePtr &e : w.Net()->edges) if (e && e->kind == Kind::Canal && !e->locks.empty()) canal = e->id; }
+		}
+		if (guest && i > joined) { guest->Step(); if (i == joined + 3000) { same = guest->Digest() == w.Digest(); guest = nullptr; } }
+		if (canal && !held && NearestOf(*w.Net()->GetEdge(canal), s.p, false).distance < 8 && i % 50 == 0) { const Vec2 q = w.Net()->GetEdge(canal)->path.At(w.Net()->GetEdge(canal)->Length() / 2); held = true; Check(!w.Do({1, Remove{Mm(q.x), Mm(q.y)}}, Threads).ok, "the canal stays while a ship is in it"); }
+		const bool near_b = (s.p - b).Length() < 120;
+		far += near_b && !at_b;
+		if (near_b || (s.p - a).Length() < 150) at_b = near_b;
+	}
+	Check(worked, "the lock works for it");
+	Check(far > 1, "it goes through and back, and again", far);
+	Check(held, "it was seen in the canal");
+	Check(joined >= 0 && same, "a copy in the lock goes on the same " + why);
+	Check(Healthy(w, why) && SoundChart(w, why), "all is sound " + why);
+}
+
 static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool check)
 {
 	World w = NewWorld(6, 8);
@@ -178,6 +257,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 			for (int k = 0; k < 15; k++) w.Do(c, parallel);
 		} else if (what < 70) c = Line(Kind::Road, p, p + Vec2{Cos(turn), Sin(turn)} * 400, 12, 12);
 		else if (what < 78) c.what = Undo{};
+		else if (what < 84) c = Line(Kind::Canal, p, p + Vec2{Cos(turn), Sin(turn)} * (150 + 5.0 * (what - 78) * 20));
 		const Result done = w.Do(c, parallel);
 		if (done.ok) { docks += what < 12; yards += what >= 12 && what < 20; dug += what >= 40 && what < 60; bridges += what >= 60 && what < 70; undone += std::holds_alternative<Undo>(c.what); } else refused++;
 		std::unique_ptr<World> guest;
@@ -204,7 +284,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x323522eae5169251;
+	constexpr uint64_t EXPECTED = 0xb28932e536289a20;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 100, Serial, false); });
 	digest[0] = Wilder(5, 100, Threads, false);
@@ -216,7 +296,7 @@ static void TestSame()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"wild1", [] { Wilder(1, 200, Threads, true); }}, {"wild2", [] { Wilder(2, 200, Threads, true); }}, {"wild3", [] { Wilder(3, 200, Threads, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"canal", TestCanal}, {"wild1", [] { Wilder(1, 200, Threads, true); }}, {"wild2", [] { Wilder(2, 200, Threads, true); }}, {"wild3", [] { Wilder(3, 200, Threads, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

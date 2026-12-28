@@ -179,6 +179,16 @@ struct AirLanes {
 
 } // namespace
 
+struct Axes { Vec2 start, along, aside; };
+static Axes AxesOf(const Slab &slab, const Measures &m)
+{
+	Axes x;
+	x.along = (slab.line.back() - slab.line.front()).Unit();
+	x.aside = x.along.Left() * (slab.field.mirror ? 1.0 : -1.0);
+	x.start = slab.line.front() - x.along * m.x0 - x.aside * ((m.y0 + m.y1) / 2);
+	return x;
+}
+
 FieldPtr PlanOf(const Slab &slab)
 {
 	const Airport &field = slab.field;
@@ -186,12 +196,11 @@ FieldPtr PlanOf(const Slab &slab)
 	if (field.size < 1 || field.size > FIELDS || field.stands < 1 || field.stands > f.most_stands || field.hangars > f.most_hangars || field.runways > f.most_runways || slab.line.size() < 2) return nullptr;
 	if (f.length > 0 && (field.runways < 1 || field.length < f.length || field.length > f.most_length)) return nullptr;
 	auto plan = std::make_shared<FieldPlan>();
-	plan->spec = f; plan->slab = slab.id; plan->field = field; plan->z = slab.z;
 	const Measures m = MeasuresOf(field);
-	plan->along = (slab.line.back() - slab.line.front()).Unit();
-	plan->aside = plan->along.Left() * (field.mirror ? 1.0 : -1.0);
-	plan->start = slab.line.front() - plan->along * m.x0 - plan->aside * ((m.y0 + m.y1) / 2);
-	plan->height = -m.second;
+	const Axes x = AxesOf(slab, m);
+	plan->spec = f; plan->slab = slab.id; plan->field = field; plan->z = slab.z;
+	plan->along = x.along; plan->aside = x.aside; plan->start = x.start;
+	plan->height = -m.second; plan->wall = m.wall; plan->row_y = m.row; plan->lane_y = m.lane;
 	AirLanes lanes{*plan, f, m, {}};
 	lanes.Draw();
 	const int links = int(plan->links.size());
@@ -283,16 +292,18 @@ double FreeAbove(const Layout &layout, Vec2 p)
 	double free = 1e9;
 	for (auto &[id, s] : layout.slabs) {
 		if (!s.field.size || !s.field.runways || (p - s.line.front()).Length() > s.field.length + FREE_FAR + 600) continue;
-		const FieldPtr plan = PlanOf(s);
-		if (!plan) continue;
+		const Measures m = MeasuresOf(s.field);
+		const Axes a = AxesOf(s, m);
 		for (int r = 0; r < s.field.runways; r++) {
-			const Vec2 to = p - plan->At(0, r ? -plan->height : 0);
-			const double x = to.Dot(plan->along), d = x < 0 ? -x : x - s.field.length;
-			if (std::abs(to.Dot(plan->aside)) < FREE_WIDE + 10 && d < FREE_FAR) free = std::min(free, s.z + FREE_LOW + std::max(0.0, d) * FREE_RISE);
+			const Vec2 to = p - a.start - a.aside * (r ? m.second : 0.0);
+			const double x = to.Dot(a.along), d = x < 0 ? -x : x - s.field.length;
+			if (std::abs(to.Dot(a.aside)) < FREE_WIDE + 10 && d < FREE_FAR) free = std::min(free, s.z + FREE_LOW + std::max(0.0, d) * FREE_RISE);
 		}
 	}
 	return free;
 }
+
+const char *InTheAir(const Layout &layout, Vec3 p, double room) { return p.z + room > FreeAbove(layout, p.XY()) ? "Aircraft come down and go up here, so nothing this high may stand here." : nullptr; }
 
 FieldGround GroundFor(const Place &place, const Surroundings *around, const FieldWish &wish, const Slab *old)
 {

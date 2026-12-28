@@ -226,8 +226,7 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 
 	/* What the parts say about each other. */
 	if (!w->Holds(*w->stations->Plan(), *w->net) || !FitsOn(*w->railway->Plan(), *w->net) || !w->railway->Loaded(w->net) || !w->traffic->Loaded(w->net)) return nullptr;
-	if (!w->ships->Loaded(Chart::Make(w->Here(), w->land.Reach(), parallel))) return nullptr;
-	w->ships->SetCanals(*w->net);
+	if (!w->ships->Loaded(Chart::Make(w->Here(), w->land.Reach(), parallel), w->net.get())) return nullptr;
 	w->charted = w->net;
 	w->charted_layout = w->stations->Plan();
 	w->ships->Knows(w->stations->Plan(), waits & 4);

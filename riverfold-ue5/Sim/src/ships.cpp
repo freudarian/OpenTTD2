@@ -786,8 +786,9 @@ std::vector<std::string> Ships::CutOff(const ChartPtr &next, const Layout &layou
 	return out;
 }
 
-bool Ships::Loaded(ChartPtr now)
+bool Ships::Loaded(ChartPtr now, const Network *net)
 {
+	if (net) this->canals = Fairways::Make(*net);
 	this->chart = nullptr; this->seen = nullptr;
 	this->seas.clear(); this->known.clear();
 	for (auto &[id, s] : this->ships) Measure(s);
