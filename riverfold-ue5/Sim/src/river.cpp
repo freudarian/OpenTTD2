@@ -1,8 +1,11 @@
 // Riverfold: rivers made deeper and wider for ships.
 #include "rv/around.h"
+#include "rv/rails.h"
+#include "rv/station.h"
 #include "rv/map.h"
 #include "rv/tuning.h"
 #include "rv/world.h"
+#include <set>
 
 namespace rv {
 
@@ -142,6 +145,58 @@ Result World::Run(uint8_t player, const DeepenRiver &c, const Parallel &parallel
 	this->Remember(player, std::move(p));
 	r.ok = true;
 	return r;
+}
+
+/* ---------------------------------------------------------------- Floods */
+
+void World::LetIn(const std::vector<FloodFront> &fronts)
+{
+	if (std::any_of(fronts.begin(), fronts.end(), [](const FloodFront &f) { return f.level > FLOOD_DEPTH; })) this->flood.left = FLOOD_MOST;
+	auto &all = this->flood.fronts;
+	all.insert(all.end(), fronts.begin(), fronts.end());
+	std::sort(all.begin(), all.end());
+	all.erase(std::unique(all.begin(), all.end()), all.end());
+}
+
+void World::NextFlood()
+{
+	if (this->flood.fronts.empty() || ++this->flood.wait < FLOOD_TICKS) return;
+	this->flood.wait = 0;
+	std::vector<LandChange> log;
+	this->flood.fronts = this->land.Spread(this->flood.fronts, this->flood.left, log);
+	for (const LandChange &c : log) this->changed.push_back(c.tile);
+	/* What stands in the way of the water goes. Stations and industries can stand in it. */
+	std::set<uint32_t> lines;
+	for (const FloodFront &f : this->flood.fronts) {
+		const Vec2 p = MiddleOf(f.block);
+		if (const BuildingPtr b = this->towns->buildings.At(p, 1)) {
+			this->Demolish(*b);
+			this->towns->Count(b->town, this->economy->clock.day);
+		}
+		this->woods->ClearAlong({p}, 3);
+		for (uint32_t id : this->net->Near(p.x - 4, p.y - 4, p.x + 4, p.y + 4)) {
+			const Edge &e = *this->net->GetEdge(id);
+			if (e.kind == Kind::Canal || lines.contains(id)) continue;
+			for (size_t i = 0; i < e.line.size(); i++) if (!e.bridge[i] && e.z[i] < f.level && (e.line[i] - p).Length() < 4) { lines.insert(id); break; }
+		}
+	}
+	this->woods_copy = nullptr;
+	for (uint32_t id : lines) this->WashAway(id);
+}
+
+/** A road or track that the water has reached. While somebody is on it, it holds. */
+void World::WashAway(uint32_t id)
+{
+	const EdgePtr e = this->net->edges[id];
+	if (!this->InUse(*e, true).empty() || HoldsStop(*this->stations->Plan(), id)) return;
+	auto net = std::make_shared<Network>(*this->net);
+	std::vector<uint32_t> touched;
+	this->DropEdge(*net, *e, touched);
+	if (!this->traffic->Danger(*net).empty()) return;
+	this->SetNet(net, e->kind == Kind::Track ? WithoutEdge(this->railway->Plan(), id) : nullptr);
+	std::vector<LandChange> log;
+	this->FreeLand({e}, log);
+	for (const LandChange &c : log) this->changed.push_back(c.tile);
 }
 
 } // namespace rv

@@ -30,7 +30,7 @@ Result World::Run(uint8_t player, const BuildRoads &c, const Parallel &parallel)
 	if (!this->traffic) { r.message = "There are no depots here."; return r; }
 	const RoadDraft &d = c.draft;
 	const Vec2 half = this->land.Reach(), at{d.x / 1000.0, d.y / 1000.0};
-	if (std::abs(at.x) > half.x || std::abs(at.y) > half.y || d.tool >= RoadTool::COUNT || d.rule >= Rule::COUNT) return r;
+	if (std::abs(at.x) > half.x || std::abs(at.y) > half.y || d.tool >= RoadTool::COUNT || d.rule >= Rule::COUNT) { r.message = "This is not possible."; return r; }
 	const auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, this->payer);
 	const RoadPlan plan = PlanStreets(this->Here(), this->traffic->Map(), this->stations->Plan(), this->payer, d, around.get());
 	if (!plan.ok) { r.message = plan.problem; return r; }

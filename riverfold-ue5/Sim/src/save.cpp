@@ -16,7 +16,7 @@ std::shared_ptr<const Frozen> World::Freeze() const
 	if (!this->map) return nullptr;
 	std::map<uint8_t, uint32_t> train_of;
 	for (auto [player, train] : this->train_of) train_of[player] = uint32_t(train);
-	return std::make_shared<const Frozen>(Frozen{this->map, this->map_digest, this->tick, this->town, this->land.Edited(), this->net, this->trains, train_of, this->Trees(), this->scars, *this->economy, *this->towns, *this->stations, *this->railway, this->traffic->Copy(), this->spots, this->lands, this->signs, this->next_sign, this->locks});
+	return std::make_shared<const Frozen>(Frozen{this->map, this->map_digest, this->tick, this->town, this->land.Edited(), this->net, this->trains, train_of, this->Trees(), this->scars, *this->economy, *this->towns, *this->stations, *this->railway, this->traffic->Copy(), this->spots, this->lands, this->signs, this->next_sign, this->locks, this->flood, uint8_t(this->railway->Waits(this->stations->Plan()) + 2 * this->traffic->Waits(this->stations->Plan()))});
 }
 
 World::World(std::shared_ptr<const MapPlan> plan) : land(plan), map(std::move(plan)), map_digest(map->Digest()), economy(std::make_unique<Economy>(0, Settings{}, Area{})), towns(std::make_unique<Towns>()), stations(std::make_unique<Stations>(0)), railway(std::make_unique<Railway>(0)), traffic(std::make_unique<Traffic>(0)), woods(std::make_unique<Woods>(map)), houses(std::make_shared<const std::vector<House>>()) {}
@@ -80,7 +80,7 @@ std::vector<uint8_t> Pack(const Frozen &game, SaveCard card, uint8_t company, co
 	jobs.push_back({"stop", [&](Saver &s) { s(game.stations); }});
 	jobs.push_back({"rail", [&](Saver &s) { s(game.railway); }});
 	jobs.push_back({"road", [&](Saver &s) { s(*game.traffic); }});
-	jobs.push_back({"lock", [&](Saver &s) { s(game.locks); }});
+	jobs.push_back({"lock", [&](Saver &s) { s(game.locks, game.flood, game.waits); }});
 	jobs.push_back({"own ", [&](Saver &s) { s(*game.lands, game.signs, game.next_sign); }});
 	for (int part = 0; part < LAND_PARTS; part++) jobs.push_back({"land", [&, part](Saver &s) {
 		for (size_t i = size_t(part); i < game.tiles.size(); i += LAND_PARTS) {
@@ -188,6 +188,7 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 	std::unique_ptr<World> w(new World(map));
 	std::atomic<bool> good = true;
 	std::vector<std::vector<std::pair<int, TilePtr>>> tiles(land.size());
+	uint8_t waits = 0;
 	std::vector<std::function<bool()>> jobs{
 		[&] {
 			std::map<uint8_t, uint32_t> train_of;
@@ -202,7 +203,7 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 		[&] { return read("stop", [&](Loader &l) { l(*w->stations); return l.Good() && w->stations->Healthy(); }); },
 		[&] { auto lands = std::make_shared<Lands>(); const bool fine = read("own ", [&](Loader &l) { l(*lands, w->signs, w->next_sign); return lands->Healthy(); }); w->lands = lands; return fine; },
 		[&] { return !parts.contains("road") || read("road", [&](Loader &l) { l(*w->traffic); return true; }); }, // Before version 2 there were no road vehicles.
-		[&] { return !parts.contains("lock") || read("lock", [&](Loader &l) { l(w->locks); return w->locks.Healthy(); }); },
+		[&] { return !parts.contains("lock") || read("lock", [&](Loader &l) { l(w->locks, w->flood, waits); return w->locks.Healthy() && w->flood.Healthy(); }); },
 		[&] { return read("rail", [&](Loader &l) { l(*w->railway); return true; }); },
 	};
 	for (size_t part = 0; part < land.size(); part++) jobs.push_back([&, part] {
@@ -222,6 +223,8 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 
 	/* What the parts say about each other. */
 	if (!w->Holds(*w->stations->Plan(), *w->net) || !FitsOn(*w->railway->Plan(), *w->net) || !w->railway->Loaded(w->net) || !w->traffic->Loaded(w->net)) return nullptr;
+	w->railway->Knows(w->stations->Plan(), waits & 1);
+	w->traffic->Knows(w->stations->Plan(), waits & 2);
 	for (auto &[id, s] : w->signs) if (s.id != id || id >= w->next_sign || !w->economy->companies.contains(s.company)) return nullptr;
 	for (auto &[at, owner] : w->lands->owner) if (!w->economy->companies.contains(owner)) return nullptr;
 	for (auto &[id, t] : w->railway->trains) if (!w->economy->companies.contains(t.company)) return nullptr;

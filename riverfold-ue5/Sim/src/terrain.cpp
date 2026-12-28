@@ -287,7 +287,8 @@ bool Terrain::Prepare(int tile)
 
 bool Terrain::Restore(const std::vector<LandChange> &changes, std::vector<int> &changed)
 {
-	for (const LandChange &c : changes) if (this->tiles[c.tile].load(std::memory_order_acquire) != c.after) return false;
+	/* Water that ran in since then does not matter. */
+	for (const LandChange &c : changes) if (const TilePtr now = this->tiles[c.tile].load(std::memory_order_acquire); now != c.after && !(now && c.after && now->height == c.after->height && now->keep == c.after->keep)) return false;
 	std::vector<LandChange> log;
 	for (const LandChange &c : changes) { this->Put(c.tile, c.before, log); changed.push_back(c.tile); }
 	return true;

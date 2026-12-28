@@ -165,6 +165,19 @@ static void TestLine()
 	r = w.Do({1, TownCommand{AskTown{town, Favour::RoadWorks}}}, Threads);
 	Check(r.ok && !w.Roads()->Plan()->works.empty(), "road works " + r.message, double(w.Roads()->Plan()->works.size()));
 	Check(Run(w, 2000, why) && SameCopy(w, why), "and traffic goes around " + why);
+	/* A copy between a new stop and the next step. */
+	int stops = 0;
+	for (int i = 0; i < 6; i++) {
+		if (i % 2) w.Do({1, Undo{}}, Threads); else for (size_t id = 1; id < w.Net()->edges.size(); id++) {
+			const Edge *e = w.Net()->GetEdge(uint32_t(id));
+			if (!e || e->kind != Kind::Road || (e->path.At(e->Length() / 2) - b.a).Length() > 500) continue;
+			if (w.Do(StopAt(e->path.At(e->Length() / 2)), Threads).ok) { stops++; break; }
+		}
+		auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
+		for (int k = 0; k < 10; k++) { copy->Step(); w.Step(); }
+		Check(copy->Digest() == w.Digest(), "a copy right after a command goes on the same", i);
+	}
+	Check(stops > 1, "with new stops", stops);
 	/* The end of a company. */
 	for (uint32_t id : buses) w.Do({1, TrafficCommand{RunTrain{id, false}}}, Threads);
 	r = w.Do({0, EconomyCommand{CloseCompany{1}}, 0}, Threads);
@@ -262,7 +275,10 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 			undone += std::holds_alternative<Undo>(c.what); rings += std::holds_alternative<BuildRing>(c.what); changed += std::holds_alternative<ChangeRoad>(c.what);
 		}
 		bool sound = true;
-		for (int k = 0; k < 100 && sound; k++) { const double t = Now(); w.Step(&parallel); longest = std::max(longest, Now() - t); if (check && k % 10 == 0) sound = Apart(w, why); }
+		/* Somebody can join right after a command, before the next step. */
+		std::unique_ptr<World> guest;
+		if (check && i % 10 == 5) guest = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
+		for (int k = 0; k < 100 && sound; k++) { const double t = Now(); w.Step(&parallel); if (guest && k < 5) { guest->Step(&parallel); if (guest->Digest() != w.Digest()) { sound = false; why = "a copy made right after a command goes on differently"; } } longest = std::max(longest, Now() - t); if (check && k % 10 == 0) sound = Apart(w, why); }
 		w.changed.clear();
 		if (!check) continue;
 		if (sound && !(FitsOn(*w.Roads()->Plan(), *w.Net()) && w.Roads()->Map()->net == w.Net())) { sound = false; why = "a depot without its road"; }

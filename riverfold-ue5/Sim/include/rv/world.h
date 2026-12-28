@@ -4,6 +4,7 @@
 #include "rv/around.h"
 #include "rv/canal.h"
 #include "rv/economy.h"
+#include "rv/flood.h"
 #include "rv/network.h"
 #include "rv/property.h"
 #include "rv/roadwork.h"
@@ -135,6 +136,7 @@ public:
 	const Stations *Stops() const { return this->stations.get(); } ///< Stations and lines. Null in the test region.
 	const Railway *Rail() const { return this->railway.get(); } ///< Trains, signals, depots and orders. Null in the test region.
 	const Traffic *Roads() const { return this->traffic.get(); } ///< Buses, trucks, trams, private cars and their depots. Null in the test region.
+	const Flood &Floods() const { return this->flood; }  ///< Water that runs into low land now. See FloodAhead().
 	const Locks &Sluices() const { return this->locks; }  ///< The locks in canals that are at work now.
 	/** Ships tell here what they do at a lock. See Locks::Use. */
 	bool UseLock(const Lock &lock, uint32_t ship, bool upper, AtLock what) { return this->locks.Use(lock, ship, upper, what); }
@@ -186,6 +188,7 @@ private:
 	std::map<uint32_t, Sign> signs;
 	uint32_t next_sign = 1;
 	Locks locks;
+	Flood flood;
 	NetworkPtr net;
 	HousesPtr houses;
 	std::map<uint8_t, std::deque<Past>> past;
@@ -207,6 +210,9 @@ private:
 	Result Run(uint8_t player, const BuildStation &c, const Parallel &parallel);
 	Result Run(uint8_t player, const StationCommand &c, const Parallel &parallel);
 	Result Run(uint8_t player, const Settle &c, const Parallel &parallel);
+	void NextFlood();
+	void LetIn(const std::vector<FloodFront> &fronts);
+	void WashAway(uint32_t edge);
 	Result Run(uint8_t player, const DeepenRiver &c, const Parallel &parallel); ///< See river.cpp.
 	Result Run(uint8_t player, const Redo &c, const Parallel &parallel);
 	Result Run(uint8_t player, const BuildRails &c, const Parallel &parallel);

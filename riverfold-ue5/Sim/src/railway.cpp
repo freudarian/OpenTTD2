@@ -783,6 +783,13 @@ void Railway::FindJams(Scene &scene)
 
 /* ---------------------------------------------------------------- One step */
 
+void Railway::Knows(LayoutPtr now, bool waits)
+{
+	this->berths_on.clear();
+	for (auto &[id, b] : now->berths) if (b.kind == StopKind::Rail) this->berths_on[b.edge].push_back(&b);
+	this->seen = waits ? std::make_shared<const Layout>() : std::move(now);
+}
+
 void Railway::Watch(Scene &scene)
 {
 	const bool loaded = !this->seen;

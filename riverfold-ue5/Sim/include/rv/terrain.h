@@ -11,6 +11,7 @@
 namespace rv {
 
 class MapPlan;
+struct FloodFront;
 
 constexpr int REGION_HALF = 16000;                 ///< The region runs from -16,000 to 16,000 m.
 constexpr int TILE = 64;                           ///< Edited land is kept in tiles of 64 m, with a height for each metre.
@@ -95,6 +96,14 @@ public:
 	void Shape(const std::vector<Corridor> &corridors, const Parallel &parallel, std::vector<LandChange> &log);
 	/** Digs these canals and fills them with water. The ground beside them was made by Shape. */
 	void Dig(const std::vector<Channel> &canals, const Parallel &parallel, std::vector<LandChange> &log);
+	/** After a brush: low land stays dry until water reaches it. Gives the places where water comes in. @param log What the brush changed. */
+	void Shore(const Parallel &parallel, std::vector<FloodFront> &fronts, std::vector<LandChange> &log);
+	/** After land came back as it was: the same for low land beside water that ran in. */
+	void Refill(const std::vector<int> &tiles, std::vector<FloodFront> &fronts) const;
+	/** Water that runs along a river falls with it: the level that a flood gets in this block. */
+	float Falls(int32_t block, float level) const;
+	/** Lets water run on by one block from each front, and gives the new fronts. @param left Blocks that water above the sea may still fill. */
+	std::vector<FloodFront> Spread(const std::vector<FloodFront> &fronts, int32_t &left, std::vector<LandChange> &log);
 	/** Takes the water of a canal away again, and fills the ditch. */
 	void Drain(const std::vector<Channel> &canals, std::vector<LandChange> &log);
 	/** Makes the ground below buildings flat, with a short bank. Ground below roads stays. @param only_keep Changes no heights, only where brushes may work. */

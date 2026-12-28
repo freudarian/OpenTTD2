@@ -124,6 +124,7 @@ public:
 	/** Height of the river, lake or sea here, or NO_WATER. */
 	double Water(double x, double y) const { return this->Water(x, y, this->Height(x, y)); }
 	double Water(double x, double y, double ground) const; ///< The same, where a player has changed the land.
+	bool MayBeWet(double x0, double y0, double size) const; ///< Quick: whether a river or lake can be in this square. The sea does not count.
 	/** Rivers and lakes of a square as triangles, for the picture. Each triangle belongs to one square of a tiling. The sea is not in it. */
 	WaterShape WaterIn(double x0, double y0, double size) const;
 	Ground GroundAt(double x, double y, double height) const;

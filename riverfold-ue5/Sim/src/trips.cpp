@@ -410,6 +410,8 @@ void Traffic::Forget(Unit &unit)
 
 /* ---------------------------------------------------------------- One step */
 
+void Traffic::Knows(LayoutPtr now, bool waits) { this->seen = waits ? std::make_shared<const Layout>() : std::move(now); }
+
 void Traffic::Watch(Scene &scene)
 {
 	const bool loaded = !this->seen;

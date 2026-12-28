@@ -26,6 +26,8 @@ struct Frozen {
 	std::map<uint32_t, Sign> signs;
 	uint32_t next_sign = 1;
 	Locks locks;
+	Flood flood;
+	uint8_t waits = 0;                         ///< 1: trains, 2: road vehicles, 4: ships must still look at new stations.
 };
 
 /** What the list of saved games shows. It stands at the start, so it can be read without the rest. */

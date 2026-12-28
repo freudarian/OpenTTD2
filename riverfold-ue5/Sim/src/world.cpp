@@ -189,10 +189,27 @@ Result World::Run(uint8_t player, const Sculpt &c, const Parallel &parallel)
 			return r;
 		}
 	}
+	/* The shore moves with the land. */
+	std::vector<FloodFront> fronts;
+	if (this->map && !log.empty()) {
+		this->land.Shore(parallel, fronts, log);
+		if (!this->economy->settings[Setting::Flooding]) fronts.clear();
+		if (std::any_of(fronts.begin(), fronts.end(), [](const FloodFront &f) { return f.level > FLOOD_DEPTH; })) {
+			Flood high;
+			for (const FloodFront &f : fronts) if (f.level > FLOOD_DEPTH) high.fronts.push_back(f);
+			if (FloodAhead(this->land, high).away) {
+				std::vector<int> back;
+				this->land.Restore(log, back);
+				r.message = "The water would run away over the land from here. Keep the bank as it is.";
+				return r;
+			}
+		}
+	}
 	const int64_t cost = this->economy ? this->EarthPrice(log) : 0;
 	if (cost > 0) if (std::string no = this->CannotPay(cost); !no.empty()) { std::vector<int> back; this->land.Restore(log, back); r.message = no; return r; }
 	AddTiles(r, log);
 	r.ok = true;
+	if (!fronts.empty()) { r.message = "Water runs in here."; this->LetIn(fronts); }
 	Past p;
 	if (this->economy) this->Pay(cost, p, r);
 	auto &list = this->past[player];
@@ -205,7 +222,7 @@ Result World::Run(uint8_t player, const Sculpt &c, const Parallel &parallel)
 		for (LandChange &change : log) {
 			auto &all = before.land;
 			auto old = std::find_if(all.begin(), all.end(), [&](const LandChange &o) { return o.tile == change.tile; });
-			if (old != all.end() && old->after == change.before) old->after = change.after; else all.push_back(change);
+			if (old != all.end() && (old->after == change.before || (old->after && change.before && old->after->height == change.before->height && old->after->keep == change.before->keep))) old->after = change.after; else all.push_back(change);
 		}
 	} else {
 		p.stroke = c.stroke;
@@ -669,6 +686,11 @@ Result World::TakeBack(uint8_t player)
 	}
 	for (auto [at, owner] : p.squares) if (this->lands->At(Lands::MiddleOf(at)) != p.square_owner || (owner && !this->economy->companies.contains(owner))) { r.message = "This land has another owner now, so it cannot be undone any more."; return r; }
 	if (!this->land.Restore(p.land, r.tiles)) { r.message = "The land has changed after this, so it cannot be undone any more."; return r; }
+	if (this->map && this->economy->settings[Setting::Flooding]) {
+		std::vector<FloodFront> fronts;
+		this->land.Refill(r.tiles, fronts);
+		this->LetIn(fronts);
+	}
 	if (p.net_before || p.rails_after || p.streets_after) this->SetNet(p.net_before ? back : this->net, rails, {}, streets);
 	if (p.layout_after) this->Platforms(platforms);
 	if (p.building) {
@@ -708,6 +730,7 @@ void World::Step(const Parallel *parallel)
 		this->stations->Step(*this->economy, this->Here());
 		this->StepTrains();
 		this->locks.Step();
+		this->NextFlood();
 		/* Vehicles that load and unload come here. */
 		this->TellTowns();
 		this->StepTowns();
@@ -944,7 +967,7 @@ uint64_t World::Digest() const
 	h = net.hash;
 	for (const House &p : *this->houses) { real(p.p.x); real(p.p.y); real(p.p.z); real(p.turn); add(p.kind); }
 	for (const Train &t : this->trains) { real(t.head); real(t.speed); add(t.pushing); add(uint64_t(t.wait)); add(t.random.state); for (Train::Part p : t.path) add(p.edge * 2 + p.forward); }
-	if (this->map) { add(this->map_digest); add(this->woods->Digest()); add(this->scars.Digest()); add(this->economy->Digest()); add(this->towns->Digest()); add(this->stations->Digest()); add(this->railway->Digest()); add(this->traffic->Digest()); if (!this->lands->owner.empty() || this->next_sign > 1) { Hasher more; more(*this->lands, this->signs, this->next_sign); add(more.hash); } if (!this->locks.chambers.empty()) { Hasher more; more(this->locks); add(more.hash); } }
+	if (this->map) { add(this->map_digest); add(this->woods->Digest()); add(this->scars.Digest()); add(this->economy->Digest()); add(this->towns->Digest()); add(this->stations->Digest()); add(this->railway->Digest()); add(this->traffic->Digest()); if (!this->lands->owner.empty() || this->next_sign > 1) { Hasher more; more(*this->lands, this->signs, this->next_sign); add(more.hash); } if (!this->locks.chambers.empty() || !this->flood.fronts.empty()) { Hasher more; more(this->locks, this->flood); add(more.hash); } }
 	return h;
 }
 
@@ -966,7 +989,7 @@ uint64_t World::Piece(uint32_t number) const
 	if (n % 8 == 7) h.Add(this->traffic->Digest());
 	if (n == 1) { h.Add(this->woods->Digest()); h.Add(this->scars.Digest()); }
 	if (n == 3) h(*this->lands, this->signs, this->next_sign);
-	if (n == 5) h(this->locks);
+	if (n == 5) h(this->locks, this->flood);
 	return h.hash;
 }
 
