@@ -1,4 +1,5 @@
 // Riverfold: platforms and stops: what a new one looks like, where it fits, and what it costs.
+#include "rv/airfield.h"
 #include "rv/bays.h"
 #include "rv/harbour.h"
 #include "rv/rails.h"
@@ -21,16 +22,18 @@ double PlatformEdge(double radius)
 
 double ReachOf(const Berth &b)
 {
+	if (b.kind == StopKind::Air) return b.to; // Of its airport.
 	if (b.kind != StopKind::Dock) return ReachOf(b.kind);
 	double reach = DockOf(1).reach;
 	for (int size = 2; size <= DOCKS; size++) if (b.Length() > DockOf(size).length - 1) reach = DockOf(size).reach;
 	return reach;
 }
-double ReachOf(StopKind kind) { return kind == StopKind::Dock ? DockOf(1).reach : kind == StopKind::Rail ? REACH_RAIL : kind == StopKind::Bus ? REACH_BUS : REACH_TRUCK; }
+double ReachOf(StopKind kind) { return kind == StopKind::Air ? AIR_REACH : kind == StopKind::Dock ? DockOf(1).reach : kind == StopKind::Rail ? REACH_RAIL : kind == StopKind::Bus ? REACH_BUS : REACH_TRUCK; }
 
 bool Carries(StopKind kind, Cargo cargo)
 {
 	bool people = SpecOf(cargo).group == CargoGroup::People;
+	if (kind == StopKind::Air) return people || SpecOf(cargo).group == CargoGroup::Valuable || SpecOf(cargo).look == CargoLook::Crates || SpecOf(cargo).look == CargoLook::Safe || SpecOf(cargo).look == CargoLook::Containers;
 	return kind == StopKind::Rail || kind == StopKind::Dock || (kind == StopKind::Bus ? people : cargo != Cargo::People);
 }
 
@@ -77,7 +80,7 @@ std::vector<Corridor> PadsOf(const Slab &slab)
 	if (slab.rig) return out; // It stands on legs.
 	if (slab.bays) {
 		/* Strips beside each other, so that the ends are straight. */
-		constexpr int STRIPS = 5;
+		const int STRIPS = slab.field.size ? int(std::ceil(slab.width / 24)) : 5;
 		const Vec2 across = (slab.line.back() - slab.line.front()).Unit().Left();
 		/* Of a dock only what stands on land. The line of its middle goes so that Left() is towards the water. */
 		const double wide = slab.dock ? slab.shore : slab.width, from = -slab.width / 2;
@@ -164,7 +167,7 @@ LayoutPtr LayoutWithout(const LayoutPtr &now, const Layout &before, const Layout
 		}
 	};
 	back(out->berths, before.berths, after.berths, [](const Berth &a, const Berth &b) { return a.edge == b.edge && a.from == b.from && a.to == b.to && a.station == b.station; });
-	back(out->slabs, before.slabs, after.slabs, [](const Slab &a, const Slab &b) { return a.left == b.left && a.right == b.right && a.hall == b.hall && a.stairs == b.stairs && a.station == b.station; });
+	back(out->slabs, before.slabs, after.slabs, [](const Slab &a, const Slab &b) { return a.left == b.left && a.right == b.right && a.hall == b.hall && a.stairs == b.stairs && a.station == b.station && a.field == b.field; });
 	/* A station stays as long as it has a part, also when that part came later. */
 	for (auto &[id, company] : before.owners) if (!after.owners.contains(id)) out->owners.insert_or_assign(id, company);
 	for (auto &[id, company] : after.owners) if (!before.owners.contains(id)) {
@@ -472,6 +475,39 @@ struct Builder {
 		return true;
 	}
 
+	/** An airport, or the change of one. */
+	bool AirPlace()
+	{
+		const Vec2 mouse{this->draft.ax / 1000.0, this->draft.ay / 1000.0}, pull = Vec2{this->draft.dx / 1000.0, this->draft.dy / 1000.0} - mouse;
+		FieldWish wish{mouse, this->draft.has_dir && pull.Length() > 1 ? pull.Unit() : Vec2{1, 0}, this->draft.field, this->draft.other_side};
+		wish.field.size = this->draft.bays;
+		const Slab *old = nullptr;
+		if (this->draft.along) {
+			for (auto &[id, s] : this->old.slabs) if (s.field.size && OnSlab(s, mouse, 3)) old = &s;
+			if (!old) return this->Fail(mouse, "There is no airport here.");
+			if (this->old.owners.at(old->station) != this->company) return this->Fail(mouse, "This airport belongs to another company.");
+		}
+		FieldGround g = GroundFor(this->place, this->around, wish, old);
+		if (!g.problem.empty()) return this->Fail(g.where, g.problem);
+		if (std::string why = TooLoud(this->place, this->old, g.slab, old ? old->id : 0); !why.empty()) return this->Fail(mouse, why);
+		for (const Berth &b : g.stands) for (Vec2 p : b.line) this->plan.area.push_back({p.x, p.y, g.slab.z});
+		if (old) { this->plan.station = old->station; g.slab.id = old->id; }
+		else { if (!this->FindStation()) return false; g.slab.id = this->now->next++; }
+		g.slab.station = this->plan.station;
+		for (Berth &b : g.stands) {
+			b.station = this->plan.station; b.yard = g.slab.id;
+			for (auto &[id, o] : this->old.berths) if (old && o.yard == old->id && o.bay == b.bay) b.id = id;
+			if (!b.id) b.id = this->now->next++;
+			this->now->berths[b.id] = b;
+		}
+		this->now->slabs[g.slab.id] = g.slab;
+		this->plan.pads = PadsOf(g.slab);
+		this->plan.length = g.slab.field.length; this->plan.reach = FieldOf(g.slab.field.size).reach;
+		this->plan.felling = {g.slab.line}; this->plan.clear = g.slab.width / 2 + 3;
+		this->plan.cost += g.cost;
+		return true;
+	}
+
 	/** A yard with bays beside the road. */
 	bool Bays()
 	{
@@ -721,7 +757,7 @@ struct Builder {
 		this->now = std::make_shared<Layout>(this->old);
 		this->plan.style = this->draft.style;
 		this->plan.reach = ReachOf(this->draft.kind);
-		bool ok = this->draft.kind == StopKind::Dock ? this->Dock() : this->draft.kind != StopKind::Rail ? this->draft.bays ? this->Bays() : this->Stop() : this->draft.along ? this->Along() : this->NewTracks();
+		bool ok = this->draft.kind == StopKind::Air ? this->AirPlace() : this->draft.kind == StopKind::Dock ? this->Dock() : this->draft.kind != StopKind::Rail ? this->draft.bays ? this->Bays() : this->Stop() : this->draft.along ? this->Along() : this->NewTracks();
 		this->plan.ok = ok && this->plan.problem.empty();
 		if (this->plan.ok && this->around) {
 			/* Marsh, rock and fields cost more than grass. */
@@ -765,7 +801,7 @@ StationPlan PlanRemoval(const LayoutPtr &layout, uint8_t company, Vec2 p, int64_
 	auto now = std::make_shared<Layout>(*layout);
 	if (slab) {
 		plan.cost = std::llround(slab->Length() * slab->width) * PLATFORM_PRICE / 10; // Taking it down costs a tenth.
-		if (slab->bays) { plan.cost = slab->dock ? DockOf(slab->dock).price / 10 : (BAYS_PRICE + BAY_PRICE * slab->bays) / 10; std::erase_if(now->berths, [&](auto &b) { return b.second.yard == part; }); }
+		if (slab->bays) { plan.cost = slab->field.size ? FieldPrice(slab->field) / 10 : slab->dock ? DockOf(slab->dock).price / 10 : (BAYS_PRICE + BAY_PRICE * slab->bays) / 10; std::erase_if(now->berths, [&](auto &b) { return b.second.yard == part; }); }
 		now->slabs.erase(slab->id);
 		for (uint32_t berth : {slab->left, slab->right}) {
 			bool used = berth == 0;

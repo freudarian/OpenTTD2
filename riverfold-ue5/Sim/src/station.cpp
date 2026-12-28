@@ -1,4 +1,5 @@
 // Riverfold: stations: names, what is in reach, ratings, waiting cargo, loading and unloading.
+#include "rv/airfield.h"
 #include "rv/station.h"
 #include "rv/tuning.h"
 #include <set>
@@ -65,6 +66,7 @@ std::string Stations::NameFor(const Station &station, StopKind kind, const Econo
 		if (!inside) names.push_back(base + " " + works);
 	}
 	if (kind == StopKind::Dock) for (const char *word : {" Harbour", " Docks", " Quay", " Landing"}) names.push_back(base + word);
+	if (kind == StopKind::Air) for (const char *word : {" Airport", " Airfield", " Skyport"}) names.push_back(base + word);
 	if (inside && kind == StopKind::Rail) names.push_back(base);
 	if (inside && from < town->radius * 0.35) { names.push_back(base + " Market Square"); names.push_back(base + " Old Town"); }
 	/* What lies around. */
@@ -320,7 +322,7 @@ void Stations::DropParts()
 }
 
 bool Stations::Busy(uint32_t berth) const { for (auto &[id, s] : this->all) for (auto &[v, h] : s.here) if (h.berth == berth) return true; return false; }
-int Stations::Parts(uint8_t company) const { int n = 0; for (auto &[id, b] : this->layout->berths) n += this->layout->owners.at(b.station) == company; return n; }
+int Stations::Parts(uint8_t company) const { int n = 0; for (auto &[id, b] : this->layout->berths) n += this->layout->owners.at(b.station) == company; for (auto &[id, s] : this->layout->slabs) if (s.field.size && this->layout->owners.at(s.station) == company) n += FieldUpkeep(s.field); return n; }
 int Stations::Served(uint8_t company, int64_t tick) const
 {
 	int n = 0;
@@ -738,7 +740,7 @@ bool Stations::Healthy() const
 		for (uint32_t b : {s.left, s.right}) if (b && !this->layout->berths.contains(b)) return false;
 		int bays = 0;
 		for (auto &[n, b] : this->layout->berths) bays += b.yard == id;
-		if (bays != s.bays) return false;
+		if (bays != s.bays || s.field.size > FIELDS || (s.field.size && (s.field.stands != s.bays || !PlanOf(s)))) return false;
 	}
 	for (auto &[id, l] : this->lines) for (size_t size : {l.ride.size(), l.every.size(), l.full.size(), l.left.size()}) if (size != l.stops.size()) return false;
 	for (auto &[key, w] : this->ways) if (w.from.size() != w.ticks.size()) return false;

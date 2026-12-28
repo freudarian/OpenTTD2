@@ -28,6 +28,8 @@ struct Frozen {
 	uint32_t next_sign = 1;
 	Locks locks;
 	Flood flood;
+	Story story;
+	Disasters disasters;
 	uint8_t waits = 0;                         ///< 1: trains, 2: road vehicles, 4: ships must still look at new stations.
 };
 

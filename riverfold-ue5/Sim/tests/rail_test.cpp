@@ -182,6 +182,30 @@ static void TestLine()
 	Check(w.Rail()->trains.empty() && w.Rail()->Plan()->depots.empty() && tracks == 0 && Healthy(w, why), "a company that stops leaves no trains, depots and tracks " + why, tracks);
 }
 
+/** A scenario: connect two towns with a railway. */
+static void TestGoal()
+{
+	World w = NewWorld(29, 8);
+	auto towns = [&](uint32_t station) { std::set<uint32_t> out; for (auto &[id, t] : w.Cities()->list) if ((t.Centre() - Vec2{w.Stops()->all.at(station).x / 1000.0, w.Stops()->all.at(station).y / 1000.0}).Length() < t.Radius() + 300) out.insert(id); return out; };
+	const Between b = Connect(w);
+	Check(b.ok, "a railway " + b.why);
+	if (!b.ok) return;
+	const std::set<uint32_t> here = towns(b.from), there = towns(b.to);
+	Check(!here.empty() && !there.empty(), "between two towns");
+	if (here.empty() || there.empty()) return;
+	Goal g;
+	g.kind = GoalKind::Connect; g.amount = 10; g.cargo = Cargo::People; g.from = {Party::Type::Town, *here.begin()}; g.to = {Party::Type::Town, *there.begin()}; g.reward = 5000000; g.points = 10;
+	const uint32_t goal = w.Do({1, StoryCommand{PutGoal{g}}}, Threads).id;
+	Check(goal && w.Do({1, StoryCommand{BeginStory{1935, false, {}}}}, Threads).ok, "a scenario with the railway in it: " + w.Tale().TextOf(g, *w.Money(), w.Here().towns));
+	const uint32_t id = Buy(w, b, 3);
+	if (!id) return;
+	int months = 0;
+	for (; months < 24 && w.Tale().careers.at(1).end == Career::End::Playing; months++) Run(w, World::MONTH);
+	const Progress p = *w.Tale().Of(1, goal);
+	std::printf("  %lld there, %lld back\n", (long long)p.have, (long long)p.back);
+	Check(w.Tale().careers.at(1).end == Career::End::Won && w.Tale().PointsOf(1) == 10, "won after months", months);
+}
+
 /** Closed track: the train that is in it leaves, none comes in, then it can be changed. */
 static void TestShut()
 {
@@ -427,7 +451,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x8f36814154130b50;
+	constexpr uint64_t EXPECTED = 0x980889e140b424cd;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);
@@ -492,7 +516,7 @@ static void TestBays()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

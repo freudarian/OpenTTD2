@@ -269,7 +269,7 @@ void World::TownMonth(TownData &t)
 
 std::string World::Council(Vec2 p, const char *what) const
 {
-	if (!this->towns || this->Creative()) return "";
+	if (!this->towns || this->Creative() || this->story.remove_all) return "";
 	const TownData *t = this->towns->At(p, 60);
 	return t ? this->towns->Refuses(t->id, this->payer, what, this->economy->settings[Setting::Councils]) : "";
 }

@@ -110,6 +110,14 @@ std::string TextOf(const Command &command)
 				[](const auto &) { return "changes something about ships"; },
 			}, c);
 		},
+		[](const StoryCommand &c) {
+			return std::visit(Each{
+				[](const PressButton &) { return "reads on"; },
+				[](const Sandbox &) { return "plays without the rules"; },
+				[](const BeginStory &) { return "starts the scenario"; },
+				[](const auto &) { return "changes the scenario"; },
+			}, c);
+		},
 		[](const TownCommand &c) {
 			return std::visit(Each{
 				[](const FoundTown &) { return "founds a town"; },

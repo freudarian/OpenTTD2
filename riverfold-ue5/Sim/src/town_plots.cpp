@@ -1,4 +1,5 @@
 // Riverfold: which building stands where in a town.
+#include "rv/airfield.h"
 #include "rv/town.h"
 
 namespace rv {
@@ -150,6 +151,7 @@ bool Fit(const TownLand &w, const TownData &t, BuildingKind kind, const Frontage
 		if (b.Distance(m) < 8) return false;
 	}
 	if (w.around) for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (w.around->ForeignLand(p + l * (half * i) + f * (b.depth / 2 * j))) return false;
+	if (w.around && w.around->layout && b.p.z + 4 + 3.2 * b.floors > FreeAbove(*w.around->layout, p)) return false; // Aircraft come down here.
 	if (w.around) for (const Paved &c : PavedIn(w.around->layout.get(), w.around->rails.get(), w.around->streets.get(), p - Vec2{hx + 12, hy + 12}, p + Vec2{hx + 12, hy + 12})) if (b.Distance(c.p) < c.radius + 1.5) return false;
 	if (w.around) for (int j = -1; j <= 1; j += 2) for (int i = -1; i <= 1; i += 2) for (const SitePtr &h : w.around->heads) {
 		Vec2 q = p + l * (half * i) + f * (b.depth / 2 * j) - h->Middle();

@@ -517,7 +517,7 @@ struct RailBuilder {
 			bool covered = false;
 			for (auto &[id, o] : this->now->shuts) {
 				if (o.edge != x.edge || o.to < t.from - 1 || o.from > t.to + 1) continue;
-				if (o.company != this->company) return this->Fail(this->tracks.Get(t.edge)->At(t.from), "Another company has closed this track.");
+				if (o.company != this->company) return this->Fail(this->tracks.Get(t.edge)->At(t.from), o.company ? "Another company has closed this track." : "Something stands on this track.");
 				covered |= o.from <= t.from + 0.5 && o.to >= t.to - 0.5;
 				x.from = std::min(x.from, o.from); x.to = std::max(x.to, o.to);
 				joined.insert(o.row);

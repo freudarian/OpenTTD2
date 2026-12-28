@@ -80,7 +80,7 @@ endforeach()
 # Trains in a whole game.
 add_executable(rail_test tests/rail_test.cpp)
 target_link_libraries(rail_test PRIVATE rv Threads::Threads)
-foreach(part line shut area bays wild1 wild2 wild3 same)
+foreach(part line shut goal area bays wild1 wild2 wild3 same)
     add_test(NAME rail_${part} COMMAND rail_test ${part})
 endforeach()
 # Towns: see Docs/towns.md.
@@ -121,9 +121,28 @@ target_link_libraries(ship_test PRIVATE rv Threads::Threads)
 foreach(part chart ways docks sail wait meet earn change rig canal same)
     add_test(NAME ship_${part} COMMAND ship_test ${part})
 endforeach()
+
+# Airports and aircraft: see Docs/aircraft.md.
+add_executable(air_test tests/air_test.cpp)
+target_link_libraries(air_test PRIVATE rv Threads::Threads)
+foreach(part lanes places)
+    add_test(NAME air_${part} COMMAND air_test ${part})
+endforeach()
 # Ships in the whole world.
 add_executable(fleet_test tests/fleet_test.cpp)
 target_link_libraries(fleet_test PRIVATE rv Threads::Threads)
 foreach(part line canal wild1 wild2 wild3 same)
     add_test(NAME fleet_${part} COMMAND fleet_test ${part})
+endforeach()
+
+add_executable(story_test tests/story_test.cpp)
+target_link_libraries(story_test PRIVATE rv Threads::Threads)
+foreach(part story sandbox disasters same)
+    add_test(NAME story_${part} COMMAND story_test ${part})
+endforeach()
+
+add_executable(sky_test tests/sky_test.cpp)
+target_link_libraries(sky_test PRIVATE rv Threads::Threads)
+foreach(part field wild1 wild2 same)
+    add_test(NAME sky_${part} COMMAND sky_test ${part})
 endforeach()

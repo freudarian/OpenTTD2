@@ -694,6 +694,7 @@ void Railway::AtStation(RealTrain &t, Scene &scene)
 
 void Railway::CheckCrash(RealTrain &t, Scene &scene)
 {
+	if (scene.no_crashes) return;
 	uint32_t hit = 0;
 	for (const Stretch &s : this->Cover(t, t.Tail(), t.head)) {
 		auto meets = [&](uint32_t edge, double from, double to) {
