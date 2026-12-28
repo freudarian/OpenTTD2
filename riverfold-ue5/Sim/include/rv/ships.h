@@ -114,6 +114,9 @@ public:
 	std::vector<uint8_t> Save() const;
 	bool Restore(const std::vector<uint8_t> &bytes, ChartPtr chart);
 	bool Loaded(ChartPtr chart);           ///< After reading Fields. False: the numbers do not fit together.
+	/** A change of the stations that it has not looked at yet. Saved beside it, so that a copy goes on in the same way. */
+	bool Waits(const LayoutPtr &now) const { return this->seen && this->seen != now; }
+	void Knows(LayoutPtr now, bool waits) { this->seen = waits ? std::make_shared<const Layout>() : std::move(now); } ///< After Loaded.
 	std::shared_ptr<const Ships> Copy() const; ///< Only what is saved, for another thread.
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.ships, s.lists, s.groups, s.swaps, s.habits, s.random.state, s.harbours, s.most_ships, s.next, s.year, s.model_year); }
 

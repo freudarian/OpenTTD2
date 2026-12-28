@@ -69,6 +69,14 @@ ClearPlan PlanClear(const Network &net, const Surroundings &around, const Clear 
 		plan.yards.push_back(id);
 		plan.cost += tune::YARD_PRICE / 10 / 1000 * around.rate / 1000;
 	}
+	if (around.harbours && c.stations) {
+		for (auto &[id, y] : around.harbours->yards) if (box.Has(y.p - y.out * (Shipyard::BACK / 2))) {
+			if (y.company != around.company) { keep(FOREIGN); continue; }
+			plan.harbours.push_back(id);
+			plan.cost += tune::SHIPYARD_PRICE / 10 / 1000 * around.rate / 1000;
+		}
+		for (auto &[id, b] : around.harbours->buoys) if (box.Has(b.p)) { plan.harbours.push_back(id); plan.cost += tune::BUOY_PRICE / 4 / 1000 * around.rate / 1000; }
+	}
 	if (around.buildings && c.buildings) for (const BuildingPtr &b : around.buildings->Near(box.low, box.high)) if (box.Has(b->p.XY())) {
 		plan.buildings.push_back(b->id);
 		plan.cost += (400000 + 60000 * int64_t(b->Homes() + b->Jobs())) / 1000 * around.rate / 1000;
@@ -296,6 +304,11 @@ Result World::Run(uint8_t player, const Clear &c, const Parallel &parallel)
 	for (uint32_t id : plan.yards) {
 		const Yard &y = this->traffic->Plan()->yards.at(id);
 		one(here(y.p.XY() + y.in * (tune::YARD_DEEP / 2)));
+	}
+	for (uint32_t id : plan.harbours) {
+		const HarboursPtr h = this->ships->Harbour();
+		const auto y = h->yards.find(id);
+		one(here(y != h->yards.end() ? y->second.p - y->second.out * (Shipyard::BACK / 2) : h->buoys.at(id).p));
 	}
 	const bool town = std::any_of(plan.pieces.begin(), plan.pieces.end(), [&](const ClearPlan::Piece &p) { const Edge *e = this->net->GetEdge(p.edge); return e && e->kind == Kind::Road && e->owner == 0; });
 	const std::string council = town ? this->Council({(c.ax / 1000.0 + c.bx / 1000.0) / 2, (c.ay / 1000.0 + c.by / 1000.0) / 2}, "demolishing") : "";

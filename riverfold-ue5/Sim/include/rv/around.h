@@ -23,6 +23,7 @@ struct Surroundings {
 	LayoutPtr layout;                       ///< Platforms and stops.
 	RailsPtr rails;                         ///< Signals, depots and waypoints.
 	StreetsPtr streets;                     ///< Depots beside roads and their waypoints.
+	std::shared_ptr<const Harbours> harbours; ///< Shipyards and buoys.
 	std::shared_ptr<const Lands> lands;     ///< That companies have bought.
 	bool level_crossings = true;            ///< Whether roads and tracks may cross at the same height.
 	uint8_t company = 0;                    ///< Who builds. 0: a town.

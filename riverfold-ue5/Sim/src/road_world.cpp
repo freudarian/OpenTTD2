@@ -18,7 +18,7 @@ bool World::FreeForYard(const Yard &y) const
 		for (uint32_t id : this->net->Near(p.x - 25, p.y - 25, p.x + 25, p.y + 25)) {
 			const Edge &e = *this->net->GetEdge(id);
 			const Hit h = NearestOf(e, p, false);
-			if (h.distance < 1.8 + RulesOf(e).side && (!e.OnBridge(h.s) || e.Z(h.s) < y.p.z + 9)) return false;
+			if (h.distance < 0.4 + RulesOf(e).side && (!e.OnBridge(h.s) || e.Z(h.s) < y.p.z + 9)) return false;
 		}
 	}
 	return true;

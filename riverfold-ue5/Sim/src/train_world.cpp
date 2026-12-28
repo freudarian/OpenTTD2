@@ -19,6 +19,7 @@ std::string World::InUse(const Edge &e, bool gone) const
 {
 	if (e.kind == Kind::Canal) {
 		if (gone) for (const Lock &l : e.locks) if (this->locks.Busy(l.id)) return "A ship is in a lock of this canal. Try again when it has passed.";
+		if (gone && this->ships) for (auto &[id, s] : this->ships->ships) if (this->ships->Afloat(s) && NearestOf(e, s.p, false).distance < CANAL_HALF) return s.name + " is on this canal. Try again when it has passed.";
 		return "";
 	}
 	if (e.kind != Kind::Track) {
@@ -135,6 +136,7 @@ void World::StepTrains()
 	Railway::Scene scene{*this->economy, *this->stations, place};
 	this->railway->Step(scene);
 	this->traffic->Step(scene, [&](uint32_t edge, double s, double seconds) { return this->railway->Coming(edge, s, seconds); });
+	this->ships->Step(scene);
 }
 
 } // namespace rv

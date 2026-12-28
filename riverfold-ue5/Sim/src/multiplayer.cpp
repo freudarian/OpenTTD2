@@ -97,6 +97,19 @@ std::string TextOf(const Command &command)
 				[](const auto &) { return "changes something about trains"; },
 			}, c);
 		},
+		[](const BuildHarbour &c) { return c.draft.tool == HarbourTool::Shipyard ? "builds a shipyard" : c.draft.tool == HarbourTool::Buoy ? "places a buoy" : "removes a shipyard or a buoy"; },
+		[](const ShipCommand &c) {
+			return std::visit(Each{
+				[](const BuyShip &) { return "buys a ship"; },
+				[](const SellShip &) { return "sells a ship"; },
+				[](const CopyShip &) { return "copies a ship"; },
+				[](const RunTrain &r) { return r.run ? "starts a ship" : "stops a ship"; },
+				[](const SendToDepot &) { return "sends a ship to a shipyard"; },
+				[](const SetOrders &) { return "changes orders"; },
+				[](const UseOrders &) { return "changes orders"; },
+				[](const auto &) { return "changes something about ships"; },
+			}, c);
+		},
 		[](const TownCommand &c) {
 			return std::visit(Each{
 				[](const FoundTown &) { return "founds a town"; },

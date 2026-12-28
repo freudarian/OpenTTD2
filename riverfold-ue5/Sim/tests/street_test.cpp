@@ -140,7 +140,7 @@ static void TestLine()
 	}
 	Result r = w.Do({1, Remove{Mm(inside.x), Mm(inside.y)}}, Threads);
 	Check(r.ok || !r.message.empty(), "taking the depot away: " + (r.ok ? "done" : r.message));
-	if (r.ok) Check(w.Do({1, Undo{}}, Threads).ok, "and back");
+	if (r.ok) { r = w.Do({1, Undo{}}, Threads); Check(r.ok, "and back " + r.message); }
 	r = w.Do({1, DriveSide{true}}, Threads);
 	Check(!r.ok, "nobody changes sides now: " + r.message);
 	/* A street becomes an avenue while they drive. */

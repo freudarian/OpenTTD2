@@ -219,4 +219,18 @@ HarbourPlan PlanHarbours(const Place &place, const HarboursPtr &harbours, uint8_
 	return b.plan;
 }
 
+HarboursPtr HarboursWithout(const HarboursPtr &now, const Harbours &before, const Harbours &after)
+{
+	auto out = std::make_shared<Harbours>(*now);
+	bool possible = true;
+	auto print = [](const auto &x) { Hasher h; h(x); return h.hash; };
+	auto undo = [&](auto &have, const auto &was, const auto &became) {
+		for (auto &[id, x] : was) if (!became.contains(id)) { possible &= !have.contains(id); have.insert_or_assign(id, x); }
+		for (auto &[id, x] : became) if (!was.contains(id)) { auto h = have.find(id); possible &= h != have.end() && print(h->second) == print(x); have.erase(id); }
+	};
+	undo(out->yards, before.yards, after.yards);
+	undo(out->buoys, before.buoys, after.buoys);
+	return possible ? HarboursPtr(out) : nullptr;
+}
+
 } // namespace rv

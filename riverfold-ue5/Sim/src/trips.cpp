@@ -818,6 +818,18 @@ std::string Traffic::Danger(const Network &next) const
 		if (goes(*e, lane->forward) && (v.Model().tram ? e->tram || e->road == RoadKind::Tramway : SpecOf(e->road).cars)) continue;
 		return v.name + " is on this road and could not go on. Try again when it has passed.";
 	}
+	/* Two beside each other need two lanes. */
+	struct On { uint32_t id; int lane; double from, to; };
+	std::map<std::pair<uint32_t, bool>, std::vector<On>> roads;
+	for (auto &[id, v] : this->vehicles) {
+		double at = 0;
+		for (const Strip &s : v.way) {
+			const double from = std::max(v.Tail(), at), to = std::min(v.head, at + s.Length());
+			if (s.type == Strip::Type::Lane && from < to) if (const Edge *e = changed(s.lane.edge); e && s.lane.index >= SpecOf(e->road).lanes * (e->one_way && e->road != RoadKind::Highway ? 2 : 1) - 1) roads[{s.lane.edge, s.lane.forward}].push_back({id, s.lane.index, s.from + from - at, s.from + to - at});
+			at += s.Length();
+		}
+	}
+	for (auto &[road, list] : roads) for (const On &a : list) for (const On &b : list) if (a.lane < b.lane && a.from < b.to + 2 && b.from < a.to + 2) return this->vehicles.at(b.id).name + " drives beside another vehicle here, and the road would be too narrow. Try again when it has passed.";
 	return "";
 }
 

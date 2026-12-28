@@ -21,6 +21,7 @@ struct Frozen {
 	Stations stations;
 	Railway railway;
 	std::shared_ptr<const Traffic> traffic;
+	std::shared_ptr<const Ships> ships;
 	std::vector<TownSpot> spots;
 	std::shared_ptr<const Lands> lands;
 	std::map<uint32_t, Sign> signs;

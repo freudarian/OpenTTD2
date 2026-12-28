@@ -13,6 +13,7 @@ struct Surroundings;
 struct Layout;
 struct Rails;
 struct Streets;
+struct Harbours;
 
 enum class Kind : uint8_t { Road, Track, Canal, COUNT };
 
@@ -273,7 +274,7 @@ constexpr double MOUTHS_TOGETHER = 7.5, MOUTHS_APART = 13; ///< Metres between t
 std::vector<Mouth> MouthsIn(const Network &net, Vec2 low, Vec2 high); ///< Those of all edges that touch this rectangle, from left to right in each group.
 
 /** What the command Remove would take away at a place: an edge, a house, or nothing. */
-struct Target { uint32_t edge = 0; int house = -1; uint32_t building = 0; uint32_t platform = 0, depot = 0, yard = 0; }; ///< Edge: a canal too. Platform: a Slab, or the Berth of a stop on a road. Yard: a depot beside a road.
+struct Target { uint32_t edge = 0; int house = -1; uint32_t building = 0; uint32_t platform = 0, depot = 0, yard = 0, harbour = 0; }; ///< Harbour: a shipyard or a buoy. Edge: a canal too. Platform: a Slab, or the Berth of a stop on a road. Yard: a depot beside a road.
 Target FindTarget(const Network &net, const std::vector<House> &houses, Vec2 p, const Surroundings *around = nullptr);
 
 Snap FindSnap(const Network &net, Kind kind, Vec2 p);
