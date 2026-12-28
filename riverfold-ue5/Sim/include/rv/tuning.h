@@ -290,4 +290,8 @@ constexpr double NOISE_TOWN = 5000;       ///< Metres. Towns further away don't 
 constexpr int64_t RUNWAY_PRICE = 9000;    ///< Cents for one square metre with everything below it: ten times a platform would be real, but nobody could pay it.
 constexpr double TOUCH_DOWN = 30;         ///< Metres behind the start of the runway.
 
+/* Rivers */
+constexpr int64_t RIVER_PRICE = 80000;    ///< Cents for each metre of river that is dredged...
+constexpr double RIVER_EARTH = 8;         ///< ...and so many times the price of earth on land for what is dug out. Under water everything is slow.
+
 } // namespace rv::tune

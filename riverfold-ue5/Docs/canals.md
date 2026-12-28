@@ -1,6 +1,6 @@
-# Canals and locks
+# Canals, rivers and floods
 
-The part of gameplay file 14 about canals. Code: `Sim/include/rv/network.h` (`Kind::Canal`, `Lock`, `CanalLevels`), `src/canal.cpp` (levels, locks), `src/network.cpp` (planning), `include/rv/canal.h` (locks at work), `Terrain::Dig` and `Drain`. Tests: `canal_test`. Ships: Docs/ships.md.
+The parts of gameplay file 14 about canals, deeper rivers, shores and floods. Code: `Sim/include/rv/network.h` (`Kind::Canal`, `Lock`, `CanalLevels`), `src/canal.cpp` (levels, locks), `src/network.cpp` (planning), `include/rv/canal.h` (locks at work), `Terrain::Dig` and `Drain`. Tests: `canal_test`. Ships: Docs/ships.md.
 
 ## What a canal is
 
@@ -44,7 +44,30 @@ A lock without ships has low water and closed gates, and takes no time. A ship c
 
 `upper`: the ship came from the side of the high water. It stays the same all the way. After it is out it says nothing more, and five seconds later (`FORGET`) somebody else has the turn. One ship at a time. Who lies where the water stands goes first, until somebody has waited for a minute. A canal with a ship in one of its locks cannot be removed.
 
+## Rivers
+
+`DeepenRiver` makes a piece of river deeper and wider, for ships. `PlanRiver` is the preview: `line`, `half` (its width) and `cost`, or a `problem`.
+
+- 12 to 80 m wide, 1 to 9 m deep, at most 3 km at once, along one river. The water stays as high as it is.
+- Not in rapids (more than 3 m down in 1 km): a canal with locks goes around them. Not with houses, stations, other people's land or roads too close.
+- Prices: `RIVER_PRICE` for each metre, and `RIVER_EARTH` for each cubic metre.
+
+## Shores and floods
+
+Code: `include/rv/flood.h`, `src/flood.cpp`, and `World::NextFlood` in `src/river.cpp`. Test: `canal_test flood`.
+
+- Land that a brush digs below the water stays dry until water can reach it: `Terrain::Shore` marks it `DRY`. So a hole behind a dike is possible.
+- Where low land touches water, a `FloodFront` begins. Each 1.6 s (`FLOOD_TICKS`) the water goes on by 4 m (`FLOOD_BLOCK`).
+- The sea fills everything below 0. A river, lake or canal fills at most 0.4 km2 (`FLOOD_MOST`). When it would be more, the brush is refused: "The water would run away over the land from here."
+- Water that runs along a river falls with that river (`Terrain::Falls`).
+- What the water reaches: houses and trees go. Roads and tracks below the water go as soon as nobody is on them. Bridges, stations, depots and industries stay.
+- Raising the land makes it dry again. Undo works after a flood too, and water beside land that came back runs in again.
+- `Setting::Flooding` 0: water never runs in. Low land stays dry.
+- Previews, safe on any thread: `FloodIf(land, p, radius)` while the player holds a digging brush, with a warning when `wet` or `away`. `FloodAhead(land, floods)`: where the water that comes now will end. `Result::message` is "Water runs in here." for a brush that lets water in.
+
 ## For the picture (game thread)
+
+- **All water that the map does not have** (canals, wider rivers, floods): `WaterMesh(land, tile)`, for each tile in `Result::tiles` and `World::changed`. It goes 1 m into the shore, so that the land cuts it. The map's own water stays `MapPlan::WaterIn`, but not where `LandTile::water` is `DRY`.
 
 - Water: a strip along the edge, `CANAL_HALF` wide on each side, at `z`. In a lock `LOCK_HALF`, at `Sluices().Water(lock)`.
 - Gates: `Sluices().Find(lock.id)`: `lower_gate` and `upper_gate` from 0 to `Locks::GATE_TICKS`. Null: closed, with low water.

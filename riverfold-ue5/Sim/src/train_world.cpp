@@ -10,6 +10,7 @@ void FitLand(Terrain &land, const Network &net, const std::vector<uint32_t> &edg
 void World::SetNet(NetworkPtr now, RailsPtr rails, const std::map<uint32_t, std::vector<uint32_t>> &split, StreetsPtr streets)
 {
 	this->net = now;
+	if (this->ships) this->ships->SetCanals(*now);
 	if (this->railway) this->railway->SetRails(now, rails ? std::move(rails) : this->railway->Plan(), split);
 	if (this->traffic) this->traffic->SetStreets(std::move(now), streets ? std::move(streets) : this->traffic->Plan(), split);
 }
@@ -19,6 +20,7 @@ std::string World::InUse(const Edge &e, bool gone) const
 {
 	if (e.kind == Kind::Canal) {
 		if (gone) for (const Lock &l : e.locks) if (this->locks.Busy(l.id)) return "A ship is in a lock of this canal. Try again when it has passed.";
+		if (gone && this->ships) for (auto &[id, s] : this->ships->ships) if (this->ships->Afloat(s) && NearestOf(e, s.p, false).distance < CANAL_HALF) return s.name + " is on this canal. Try again when it has passed.";
 		return "";
 	}
 	if (e.kind != Kind::Track) {
@@ -132,9 +134,10 @@ void World::StepTrains()
 {
 	const StreetsPtr streets = this->traffic->Plan(); // Road works can end during the step.
 	const Place place = this->Here();
-	Railway::Scene scene{*this->economy, *this->stations, place};
+	Railway::Scene scene{*this->economy, *this->stations, place, &this->locks};
 	this->railway->Step(scene);
 	this->traffic->Step(scene, [&](uint32_t edge, double s, double seconds) { return this->railway->Coming(edge, s, seconds); });
+	this->ships->Step(scene);
 }
 
 } // namespace rv

@@ -46,4 +46,28 @@ public:
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.chambers); }
 };
 
+/* ---------------------------------------------------------------- Rivers */
+
+/** Makes a stretch of a river deeper and wider, from the place nearest to a to the place nearest to b. */
+struct RiverDraft {
+	int32_t ax = 0, ay = 0, bx = 0, by = 0;   ///< Millimetres.
+	int32_t width = 30, depth = 40;           ///< Metres, and decimetres. A river that is wider already stays so.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.ax, s.ay, s.bx, s.by, s.width, s.depth); }
+};
+constexpr int RIVER_WIDEST = 80, RIVER_DEEPEST = 90, RIVER_LEAST = 12; ///< Metres, decimetres, metres.
+struct RiverPlan {
+	bool ok = false;
+	std::string problem;                      ///< For the player.
+	Vec3 where;                               ///< The place of the problem.
+	std::vector<Vec3> line;                   ///< The middle of the river, at the height of its water.
+	std::vector<double> half;                 ///< Half its new width, for each point.
+	double length = 0;
+	int64_t cost = 0;
+	int trees = 0;                            ///< That have to go. They are in the price.
+	Channel channel;
+	Corridor banks;
+};
+/** Safe on any thread. @param around World::Around(). */
+RiverPlan PlanRiver(const Terrain &land, const Network &net, const RiverDraft &draft, const Surroundings &around);
+
 } // namespace rv

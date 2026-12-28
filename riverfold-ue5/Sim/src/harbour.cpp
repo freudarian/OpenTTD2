@@ -158,7 +158,10 @@ std::vector<Corridor> PadsOf(const Shipyard &y)
 	Corridor c{{}, {}, Shipyard::BACK / 2, 0.3};
 	const Vec2 along = y.out.Left();
 	for (double a = -Shipyard::HALF; a <= Shipyard::HALF + 0.01; a += 2) { const Vec2 p = y.p - y.out * (Shipyard::BACK / 2) + along * a; c.line.push_back({p.x, p.y, y.z}); c.bridge.push_back(0); }
-	return {c};
+	/* In front of the hall the slipway lies on ground that goes down into the water. Its end is on piles. */
+	Corridor ramp{{}, {}, 12, 0.3};
+	for (double s = 2; s <= 28.01; s += 2) { const Vec2 p = y.p + y.out * s; ramp.line.push_back({p.x, p.y, y.z - 0.16 * s}); ramp.bridge.push_back(0); }
+	return {c, ramp};
 }
 bool OnHarbour(const Harbours &harbours, Vec2 p, double room)
 {
@@ -247,6 +250,20 @@ HarbourPlan PlanHarbours(const Place &place, const HarboursPtr &harbours, uint8_
 	if (b.plan.ok) b.plan.harbours = b.now;
 	if (around) b.plan.cost = b.plan.cost / 1000 * around->rate / 1000;
 	return b.plan;
+}
+
+HarboursPtr HarboursWithout(const HarboursPtr &now, const Harbours &before, const Harbours &after)
+{
+	auto out = std::make_shared<Harbours>(*now);
+	bool possible = true;
+	auto print = [](const auto &x) { Hasher h; h(x); return h.hash; };
+	auto undo = [&](auto &have, const auto &was, const auto &became) {
+		for (auto &[id, x] : was) if (!became.contains(id)) { possible &= !have.contains(id); have.insert_or_assign(id, x); }
+		for (auto &[id, x] : became) if (!was.contains(id)) { auto h = have.find(id); possible &= h != have.end() && print(h->second) == print(x); have.erase(id); }
+	};
+	undo(out->yards, before.yards, after.yards);
+	undo(out->buoys, before.buoys, after.buoys);
+	return possible ? HarboursPtr(out) : nullptr;
 }
 
 } // namespace rv

@@ -4,6 +4,8 @@
 #include "rv/around.h"
 #include "rv/canal.h"
 #include "rv/economy.h"
+#include "rv/flood.h"
+#include "rv/ships.h"
 #include "rv/network.h"
 #include "rv/property.h"
 #include "rv/roadwork.h"
@@ -70,11 +72,15 @@ struct BuildRing { RingDraft draft; template <class S, class A> static void Fiel
 /** On which side everybody drives. Only while there are no vehicles. */
 struct DriveSide { bool left = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.left); } };
 
+struct DeepenRiver { RiverDraft draft; template <class S, class A> static void Fields(S &s, A &a) { a(s.draft); } };       ///< A river that ships can use.
+
+struct BuildHarbour { HarbourDraft draft; template <class S, class A> static void Fields(S &s, A &a) { a(s.draft); } };    ///< A shipyard or a buoy, or taking them away. Docks: BuildStation. ShipCommand is for the ships.
+
 /** Forgets everything that could be undone, for every player. The host gives it before somebody joins: the newcomer loads the game, and knows nothing about undo. */
 struct Settle { template <class S, class A> static void Fields(S &, A &) {} };
 
 /** One action, as it is also sent to others. The company pays: several players can work for the same one. */
-struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo, BuildRails, TrainCommand, Clear, BuyLand, PutSign, ChangeRoad, BuildRoads, BuildRing, DriveSide, TrafficCommand> what; uint8_t company = 1; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.what, s.company); } };
+struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo, BuildRails, TrainCommand, Clear, BuyLand, PutSign, ChangeRoad, BuildRoads, BuildRing, DriveSide, TrafficCommand, DeepenRiver, BuildHarbour, ShipCommand> what; uint8_t company = 1; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.what, s.company); } };
 /** Changes the rules of the game, or concerns everybody. In multiplayer only the host may do it. */
 bool ForHost(const Command &command);
 
@@ -133,6 +139,8 @@ public:
 	const Stations *Stops() const { return this->stations.get(); } ///< Stations and lines. Null in the test region.
 	const Railway *Rail() const { return this->railway.get(); } ///< Trains, signals, depots and orders. Null in the test region.
 	const Traffic *Roads() const { return this->traffic.get(); } ///< Buses, trucks, trams, private cars and their depots. Null in the test region.
+	const Ships *Fleet() const { return this->ships.get(); } ///< Ships, shipyards, buoys and the chart. Null in the test region.
+	const Flood &Floods() const { return this->flood; }  ///< Water that runs into low land now. See FloodAhead().
 	const Locks &Sluices() const { return this->locks; }  ///< The locks in canals that are at work now.
 	/** Ships tell here what they do at a lock. See Locks::Use. */
 	bool UseLock(const Lock &lock, uint32_t ship, bool upper, AtLock what) { return this->locks.Use(lock, ship, upper, what); }
@@ -161,6 +169,7 @@ private:
 		LayoutPtr layout_before, layout_after;
 		RailsPtr rails_before, rails_after;
 		StreetsPtr streets_before, streets_after;
+		HarboursPtr harbours_before, harbours_after;
 		BuildingPtr building;                            ///< That was removed.
 		std::vector<std::pair<int, TilePtr>> ground;     ///< The land below it.
 		uint32_t town = 0;
@@ -175,6 +184,9 @@ private:
 	std::unique_ptr<Stations> stations;                  ///< Only on a new map.
 	std::unique_ptr<Railway> railway;                    ///< Only on a new map.
 	std::unique_ptr<Traffic> traffic;                    ///< Only on a new map.
+	std::unique_ptr<Ships> ships;                        ///< Only on a new map.
+	LayoutPtr charted_layout;                            ///< And the platforms: an oil rig closes the water below it.
+	NetworkPtr charted;                                  ///< The network that is in the chart of the ships.
 	mutable std::shared_ptr<const Buildings> homes_copy; ///< As for the woods.
 	std::vector<TownSpot> spots;                         ///< The towns, for the economy.
 	std::unique_ptr<Woods> woods;                        ///< Only on a new map.
@@ -184,6 +196,7 @@ private:
 	std::map<uint32_t, Sign> signs;
 	uint32_t next_sign = 1;
 	Locks locks;
+	Flood flood;
 	NetworkPtr net;
 	HousesPtr houses;
 	std::map<uint8_t, std::deque<Past>> past;
@@ -205,6 +218,10 @@ private:
 	Result Run(uint8_t player, const BuildStation &c, const Parallel &parallel);
 	Result Run(uint8_t player, const StationCommand &c, const Parallel &parallel);
 	Result Run(uint8_t player, const Settle &c, const Parallel &parallel);
+	void NextFlood();
+	void LetIn(const std::vector<FloodFront> &fronts);
+	void WashAway(uint32_t edge);
+	Result Run(uint8_t player, const DeepenRiver &c, const Parallel &parallel); ///< See river.cpp.
 	Result Run(uint8_t player, const Redo &c, const Parallel &parallel);
 	Result Run(uint8_t player, const BuildRails &c, const Parallel &parallel);
 	Result Run(uint8_t player, const TrainCommand &c, const Parallel &parallel);
@@ -246,6 +263,14 @@ private:
 	void FreeGround(const std::vector<Corridor> &gone, std::vector<LandChange> &log);
 	void Bare(Past &past, const std::vector<Corridor> &pads, bool trees);
 	void StepTrains();
+	/* Ships: see ship_world.cpp. */
+	ChartPtr ChartFor(const std::vector<int> &tiles) const;
+	void FollowWater(const std::vector<int> &tiles);
+	std::string Stranded(const std::vector<LandChange> &log) const;
+	void SetHarbours(HarboursPtr now);
+	bool FreeForShipyard(const Shipyard &yard) const;
+	Result Run(uint8_t player, const BuildHarbour &c, const Parallel &parallel);
+	Result Run(uint8_t player, const ShipCommand &c, const Parallel &parallel);
 	bool FreeForYard(const Yard &yard) const;
 	Result Run(uint8_t player, const BuildRoads &c, const Parallel &parallel);
 	Result Run(uint8_t player, const BuildRing &c, const Parallel &parallel);

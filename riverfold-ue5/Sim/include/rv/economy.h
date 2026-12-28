@@ -14,7 +14,7 @@ enum class Setting : uint8_t {
 	Climate, FirstYear, LastYear, Industries, Production, Founding,
 	StartLoan, MostLoan, Interest, BuildingCosts, RunningCosts, Unlimited, Creative,
 	Inflation, Recessions, NetworkCosts, Subsidies, SubsidyFactor, SubsidyYears, BuyHealthy,
-	Breakdowns, Councils, Rivals, Disasters, DayLength, LevelCrossings,
+	Breakdowns, Councils, Rivals, Disasters, DayLength, LevelCrossings, Flooding, MostTrains, MostRoadVehicles, MostShips, MostAircraft, StopsForAll,
 	COUNT
 };
 constexpr int SETTINGS = int(Setting::COUNT);
@@ -30,7 +30,7 @@ struct Settings {
 	explicit Settings(int level = 1) { for (int i = 0; i < SETTINGS; i++) this->value[i] = SpecOf(Setting(i)).level[std::clamp(level, 0, 2)]; }
 	int32_t operator[](Setting s) const { return this->value[int(s)]; }
 	int32_t &operator[](Setting s) { return this->value[int(s)]; }
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.value); }
+	template <class S, class A> static void Fields(S &s, A &a) { for (int i = 0; i < SETTINGS; i++) if (i < int(Setting::Flooding)) a(s.value[size_t(i)]); else a.Since(2, s.value[size_t(i)]); } ///< New settings come at the end, each with its version.
 };
 /* Values of some settings. */
 constexpr int PRODUCTION_FROZEN = 0, PRODUCTION_SMOOTH = 1, PRODUCTION_LIVELY = 2;

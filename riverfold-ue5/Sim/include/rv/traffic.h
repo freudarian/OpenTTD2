@@ -198,6 +198,9 @@ public:
 	std::vector<uint8_t> Save() const;
 	bool Restore(const std::vector<uint8_t> &bytes, NetworkPtr net);
 	bool Loaded(NetworkPtr net);           ///< After reading Fields. False: the numbers do not fit together.
+	/** A change of the stations that it has not looked at yet. Saved beside it, so that a copy goes on in the same way. */
+	bool Waits(const LayoutPtr &now) const { return this->seen && this->seen != now; }
+	void Knows(LayoutPtr now, bool waits);  ///< After Loaded.
 	/** What a crossing remembers. */
 	struct Junction {
 		int32_t busy = 0;                  ///< Ticks that vehicles have waited here lately.

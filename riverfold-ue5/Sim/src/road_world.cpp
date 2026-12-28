@@ -18,7 +18,7 @@ bool World::FreeForYard(const Yard &y) const
 		for (uint32_t id : this->net->Near(p.x - 25, p.y - 25, p.x + 25, p.y + 25)) {
 			const Edge &e = *this->net->GetEdge(id);
 			const Hit h = NearestOf(e, p, false);
-			if (h.distance < 1.8 + RulesOf(e).side && (!e.OnBridge(h.s) || e.Z(h.s) < y.p.z + 9)) return false;
+			if (h.distance < 0.4 + RulesOf(e).side && (!e.OnBridge(h.s) || e.Z(h.s) < y.p.z + 9)) return false;
 		}
 	}
 	return true;
@@ -30,7 +30,7 @@ Result World::Run(uint8_t player, const BuildRoads &c, const Parallel &parallel)
 	if (!this->traffic) { r.message = "There are no depots here."; return r; }
 	const RoadDraft &d = c.draft;
 	const Vec2 half = this->land.Reach(), at{d.x / 1000.0, d.y / 1000.0};
-	if (std::abs(at.x) > half.x || std::abs(at.y) > half.y || d.tool >= RoadTool::COUNT || d.rule >= Rule::COUNT) return r;
+	if (std::abs(at.x) > half.x || std::abs(at.y) > half.y || d.tool >= RoadTool::COUNT || d.rule >= Rule::COUNT) { r.message = "This is not possible."; return r; }
 	const auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, this->payer);
 	const RoadPlan plan = PlanStreets(this->Here(), this->traffic->Map(), this->stations->Plan(), this->payer, d, around.get());
 	if (!plan.ok) { r.message = plan.problem; return r; }

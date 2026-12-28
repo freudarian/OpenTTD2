@@ -85,6 +85,8 @@ struct HarbourPlan {
 };
 /** The preview and the building use the same plan. Safe on any thread. Place needs its chart. */
 HarbourPlan PlanHarbours(const Place &place, const HarboursPtr &harbours, uint8_t company, const HarbourDraft &draft, const Surroundings *around = nullptr);
+/** Takes back what changed between two states, and keeps what others did since then. Null when that is not possible. */
+HarboursPtr HarboursWithout(const HarboursPtr &now, const Harbours &before, const Harbours &after);
 std::vector<Corridor> PadsOf(const Shipyard &yard);
 bool OnHarbour(const Harbours &harbours, Vec2 p, double room); ///< For everything that may not come through.
 /** What stands in the way of a new part of a harbour. Empty: nothing. */

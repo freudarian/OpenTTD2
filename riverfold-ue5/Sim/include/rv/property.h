@@ -48,7 +48,7 @@ struct ClearPlan {
 	std::string problem;
 	struct Piece { uint32_t edge = 0; double from = 0, to = 0; };
 	std::vector<Piece> pieces;             ///< Of roads and tracks.
-	std::vector<uint32_t> platforms, depots, yards, buildings; ///< Platforms and yards: as in Target.
+	std::vector<uint32_t> platforms, depots, yards, harbours, buildings; ///< Platforms, yards and harbours: as in Target.
 	int skipped = 0;                       ///< Things that stay.
 	std::string why;                       ///< The first reason for that.
 	int64_t cost = 0;                      ///< Without the trees.

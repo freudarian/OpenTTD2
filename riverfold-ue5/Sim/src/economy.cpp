@@ -35,6 +35,12 @@ const SettingSpec &SpecOf(Setting setting)
 		{"Disasters", "Rare accidents.", 0, 1, true, {0, 0, 0}},
 		{"Length of a day", "Of the calendar, in twentieths of a second. 0: the calendar stands still. Money and vehicles go on as usual.", 0, 5000, true, {tune::DAY_TICKS, tune::DAY_TICKS, tune::DAY_TICKS}},
 		{"Level crossings", "Whether new roads and tracks may cross at the same height. 0: only with a bridge or a tunnel.", 0, 1, true, {1, 1, 1}},
+		{"Flooding", "Water runs into low land when its bank is dug away. 0: it stays where it is.", 0, 1, true, {1, 1, 1}},
+		{"Most trains", "For each company.", 0, 5000, true, {1000, 1000, 1000}},
+		{"Most road vehicles", "For each company.", 0, 5000, true, {1000, 1000, 1000}},
+		{"Most ships", "For each company.", 0, 5000, true, {500, 500, 500}},
+		{"Most aircraft", "For each company.", 0, 5000, true, {300, 300, 300}},
+		{"Stops on roads of others", "Whether you can build a stop on a road of another company. The owner cannot remove that piece of road then.", 0, 1, true, {0, 0, 0}},
 	};
 	return specs[std::min(int(setting), SETTINGS - 1)];
 }

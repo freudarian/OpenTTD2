@@ -413,7 +413,7 @@ struct Builder {
 		Hit h = net.Nearest(a, 14, Kind::Road);
 		if (h.edge == 0) return this->Fail(a, "Put a stop on a road.");
 		const Edge &e = *net.GetEdge(h.edge);
-		if (e.owner && e.owner != this->company) return this->Fail(a, "This road belongs to another company.");
+		if (e.owner && e.owner != this->company && !(this->around && this->around->stops_for_all)) return this->Fail(a, "This road belongs to another company.");
 		double lo = std::max(e.cut_a, 2.0) + 3 + STOP_LENGTH / 2, hi = e.Length() - std::max(e.cut_b, 2.0) - 3 - STOP_LENGTH / 2;
 		if (lo > hi) return this->Fail(a, "This piece of road is too short for a stop.");
 		double s = std::clamp(h.s, lo, hi), from = s - STOP_LENGTH / 2, to = s + STOP_LENGTH / 2;

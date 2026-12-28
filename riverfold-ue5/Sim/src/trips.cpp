@@ -410,6 +410,8 @@ void Traffic::Forget(Unit &unit)
 
 /* ---------------------------------------------------------------- One step */
 
+void Traffic::Knows(LayoutPtr now, bool waits) { this->seen = waits ? std::make_shared<const Layout>() : std::move(now); }
+
 void Traffic::Watch(Scene &scene)
 {
 	const bool loaded = !this->seen;
@@ -571,7 +573,7 @@ Answer Traffic::Buy(uint8_t company, uint32_t yard, uint16_t model, Cargo kind, 
 	if (kind != NOTHING && !m.Takes(kind)) return No(std::string("The ") + m.name + " cannot carry " + SpecOf(kind).name + ".");
 	int32_t count = 0;
 	for (auto &[id, v] : this->vehicles) count += v.company == company;
-	if (count >= this->most_vehicles) return No("You have " + std::to_string(count) + " road vehicles. More are not allowed in this game.");
+	if (count >= std::min(this->most_vehicles, scene.economy.settings[Setting::MostRoadVehicles])) return No("You have " + std::to_string(count) + " road vehicles. More are not allowed in this game.");
 	const int64_t cost = scene.economy.Cost(m.price, Setting::BuildingCosts);
 	if (std::string why = scene.economy.CannotPay(company, cost); !why.empty()) return No(why);
 	RoadVehicle v;
@@ -816,6 +818,18 @@ std::string Traffic::Danger(const Network &next) const
 		if (goes(*e, lane->forward) && (v.Model().tram ? e->tram || e->road == RoadKind::Tramway : SpecOf(e->road).cars)) continue;
 		return v.name + " is on this road and could not go on. Try again when it has passed.";
 	}
+	/* Two beside each other need two lanes. */
+	struct On { uint32_t id; int lane; double from, to; };
+	std::map<std::pair<uint32_t, bool>, std::vector<On>> roads;
+	for (auto &[id, v] : this->vehicles) {
+		double at = 0;
+		for (const Strip &s : v.way) {
+			const double from = std::max(v.Tail(), at), to = std::min(v.head, at + s.Length());
+			if (s.type == Strip::Type::Lane && from < to) if (const Edge *e = changed(s.lane.edge); e && s.lane.index >= SpecOf(e->road).lanes * (e->one_way && e->road != RoadKind::Highway ? 2 : 1) - 1) roads[{s.lane.edge, s.lane.forward}].push_back({id, s.lane.index, s.from + from - at, s.from + to - at});
+			at += s.Length();
+		}
+	}
+	for (auto &[road, list] : roads) for (const On &a : list) for (const On &b : list) if (a.lane < b.lane && a.from < b.to + 2 && b.from < a.to + 2) return this->vehicles.at(b.id).name + " drives beside another vehicle here, and the road would be too narrow. Try again when it has passed.";
 	return "";
 }
 

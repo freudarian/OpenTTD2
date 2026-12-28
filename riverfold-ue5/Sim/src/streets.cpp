@@ -313,7 +313,7 @@ struct StreetBuilder {
 			for (const House &house : this->place.houses) if (std::abs(house.p.x - p.x) < 40 && (house.p.XY() - p).Length() < 2 + 7 * house.size) return this->Fail(q, "There is a house where the depot would stand.");
 			if (OnPlatform(this->stations, p, 2)) return this->Fail(q, "There is a platform where the depot would stand.");
 			if (OnYard(*this->now, p, 0.5)) return this->Fail(q, "There is another depot here.");
-			if (this->around) if (const char *what = this->around->InTheWay(q, 2)) return this->Fail(q, std::string("There is ") + what + " where the depot would stand.");
+			if (this->around) if (const char *what = this->around->InTheWay(q, 2)) return this->Fail(q, std::string("There is ") + char(what[0] + 32) + (what + 1) + " where the depot would stand.");
 		}
 		y.name = this->NameFor(gate, tram ? "Tram Depot" : "Road Depot");
 		this->now->yards[y.id] = y;
@@ -328,6 +328,7 @@ struct StreetBuilder {
 		const Hit h = this->lanes.net->Nearest(this->Mouse(), 12, Kind::Road);
 		if (!h.edge) return this->FailHere("Put a waypoint on a road.");
 		const Edge &e = this->lanes.Get(h.edge);
+		if (e.owner && e.owner != this->company) return this->Fail(e.At(h.s), "This road belongs to another company.");
 		for (auto &[id, w] : this->now->points) if (w.edge == h.edge && w.company == this->company && std::abs(w.s - h.s) < 20) return this->Fail(e.At(h.s), "There is a waypoint here already.");
 		RoadPoint w;
 		w.id = this->now->next++; w.company = this->company; w.edge = h.edge;
@@ -351,6 +352,9 @@ struct StreetBuilder {
 		}
 		if (!node) return this->FailHere("Choose a crossing of roads.");
 		if (this->lanes.At(node)->ring) return this->FailHere("On a roundabout, who drives around goes first.");
+		bool own = false, other = false;
+		for (uint32_t id : this->lanes.net->GetNode(node)->edges) { const uint8_t owner = this->lanes.Get(id).owner; own |= owner == this->company; other |= owner && owner != this->company; }
+		if (other && !own) return this->FailHere("This crossing belongs to another company.");
 		const Rule old = this->now->rules.contains(node) ? this->now->rules.at(node) : Rule::Auto;
 		if (this->draft.rule >= Rule::COUNT || old == this->draft.rule) return this->FailHere("This crossing has that rule already.");
 		if (this->draft.rule == Rule::Auto) this->now->rules.erase(node); else this->now->rules[node] = this->draft.rule;

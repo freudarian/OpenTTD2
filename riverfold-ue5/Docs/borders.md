@@ -114,3 +114,4 @@ Tunnel mouths: `MouthsIn(net, low, high)` gives each end of a tunnel in the open
 - **`PutSign`** makes, moves, changes and removes a sign. `World::Signs()` is the list. Don't show signs with `own` to other companies.
 - **`Brush::Slope`** makes an even slope from `level` at (`from_x`, `from_y`) to `to_level` at (`to_x`, `to_y`), as far as the brush reaches.
 - **`Setting::LevelCrossings`** 0: new roads and tracks never cross at the same height.
+- **`Setting::Flooding`** 0: water never runs into low land (Docs/canals.md). **`MostTrains`, `MostRoadVehicles`, `MostShips`, `MostAircraft`**: for each company. **`StopsForAll`** 1: stops may stand on roads of other companies.

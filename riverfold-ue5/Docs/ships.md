@@ -2,7 +2,17 @@
 
 Rules for ships, docks, shipyards and buoys, after description 14. Code: `water.h` (where ships can go), `harbour.h` (what stands at the shore), `ships.h` (ships). Numbers with their reasons: `tuning.h` and `ship_models.cpp`. Tests: `ship_test`.
 
-## What the world must do
+## In the world
+
+`World::Fleet()` gives the ships, `Fleet()->Harbour()` the shipyards and buoys, `Fleet()->Water()` the chart. Code: `src/ship_world.cpp`. Test: `fleet_test`.
+
+- Commands: `BuildStation` with `StopKind::Dock`, `BuildHarbour` (shipyard, buoy, taking away) and `ShipCommand` (buy, orders and so on). Undo, redo, `Remove` and `Clear` work for them. `Target::harbour` is what the mouse finds.
+- The chart follows by itself: each command and each step ends with `World::FollowWater`, which looks only at tiles with water and at bridges that changed. The test compares it with a new one.
+- Nobody can make land under a ship, also not with undo.
+- In front of a shipyard the ground goes down 16 cm for each metre, 28 m far and 12 m to each side, for the slipway of the model.
+- `World::Here()` has the chart, so `PlanStation` and `PlanHarbours` can use it for previews.
+
+## What the world does for them
 
 1. Keep a `ChartPtr`: `Chart::Make(place, land.Reach(), parallel)` for a new or loaded map, and `chart->Changed(place, areas)` after every change of land, water, roads or tracks (null: nothing changed for ships). Then `Ships::SetWater(chart)`. The chart is not saved.
 2. Give `Place::chart` this chart. Without it no dock, shipyard or buoy can be planned.
@@ -40,7 +50,7 @@ Rules for ships, docks, shipyards and buoys, after description 14. Code: `water.
 
 `Works::OilRig`, an industry in deep water (`Siting::Offshore`). It makes oil, stands on legs, and changes no land. New ones come from 1950 to 2035 (`InTime`).
 
-- **World:** when an industry opens or closes (`SiteChanged`), call `WithRigs(stations->Plan(), *economy->Sites())` and put the result in place like any other layout. When it is the same pointer, nothing changed. Then change the chart around it: `Chart` closes the water below a rig, and needs `Place::layout` for that.
+- **World:** `SiteChanged` puts the landings of a rig in the layout (`WithRigs`), and the chart closes the water below it.
 - Its deck is a `Slab` with `rig` set to the industry, and it has two berths of 160 m, one on each side. The station belongs to nobody (company 0). Orders of every company may name it.
 - **Shares:** a company gets its own part when it first comes: a `Station` with `part_of`. It has its own rating and its own waiting oil, so industries divide the oil between companies as they do between two stations. `Stations::PartFor(station, company)` finds it. It disappears when the company has no line there and nothing is left. Windows and lists should show the part, with the name of the rig.
 - 90 people live there (`RIG_CREW`). They travel, and get visitors, when the other end is in a town.
