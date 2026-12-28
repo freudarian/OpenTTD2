@@ -14,7 +14,7 @@ struct Layout;
 struct Rails;
 struct Streets;
 
-enum class Kind : uint8_t { Road, Track, COUNT };
+enum class Kind : uint8_t { Road, Track, Canal, COUNT };
 
 /** Sizes and limits, in metres. */
 struct Rules {
@@ -40,7 +40,7 @@ constexpr double RAIL_TOP = 0.15;      ///< Above the height of the track.
 constexpr double LEVEL_CROSSING = 0.13; ///< A road lies this far above the height of a track that it crosses.
 
 /** What a stretch of a line lies on. */
-enum class Bed : uint8_t { Ground, Bridge, Tunnel, COUNT };
+enum class Bed : uint8_t { Ground, Bridge, Tunnel, Water, COUNT }; ///< Water: a canal in a river, lake or sea.
 
 /** Kinds of bridges. Auto: the cheapest one that does not hold up the traffic of its time. */
 enum class BridgeKind : uint8_t { Auto, Timber, Stone, Iron, Steel, Concrete, SteelArch, Hanging, Cables, Tube, COUNT };
@@ -82,14 +82,34 @@ struct RoadSpec {
 };
 const RoadSpec &SpecOf(RoadKind road);
 
-/** One road or track between two nodes. */
+/* Canals. A ship of 11 m wide that lies 3.5 m deep fits, see Docs/canals.md. */
+constexpr double CANAL_HALF = 10, CANAL_DEPTH = 4; ///< Metres: half the width of the water, and its depth.
+constexpr double LOCK_HALF = 6;        ///< Half the width of a lock, between its walls.
+constexpr double LOCK_LONG = 90;       ///< Between the gates.
+constexpr double LOCK_ROOM = 110;      ///< With the heads that hold the gates. So long the canal must be straight.
+constexpr double LOCK_RISE = 6;        ///< The highest step of one lock.
+constexpr double TROUGH = 5;           ///< From the water of an aqueduct down to the lowest part of the bridge.
+
+/** A step in the water of a canal. Its height is `a` before it and `b` after it, seen along the edge. */
+struct Lock {
+	uint32_t id = 0;                  ///< Stays the same when the canal is divided.
+	double s = 0;                     ///< Its middle.
+	double a = 0, b = 0;
+	double Low() const { return std::min(this->a, this->b); }
+	double High() const { return std::max(this->a, this->b); }
+	double Gate() const { return this->s + (this->b > this->a ? 1 : -1) * LOCK_LONG / 2; } ///< The upper gate. Before it the water lies low, as long as nobody uses the lock.
+	bool operator==(const Lock &) const = default;
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.s, s.a, s.b); }
+};
+
+/** One road, track or canal between two nodes. */
 struct Edge {
 	uint32_t id = 0;
 	Kind kind = Kind::Road;
 	uint32_t a = 0, b = 0;            ///< Nodes at the start and the end.
 	Path path;
 	std::vector<Vec2> line;           ///< Points of the path at equal distances of about 2 m.
-	std::vector<double> z;            ///< Height for each of those points.
+	std::vector<double> z;            ///< Height for each of those points. Of a canal: of its water.
 	std::vector<uint8_t> bridge;      ///< A Bed for each of those points: 0 where it lies on the ground.
 	std::vector<double> crossings;    ///< Distances where a road crosses a track at the same height.
 	double cut_a = 0, cut_b = 0;      ///< Crossings of roads take the first and the last part.
@@ -99,12 +119,14 @@ struct Edge {
 	RoadKind road = RoadKind::Street;
 	int8_t one_way = 0;               ///< 1: only from a to b, -1: only from b to a.
 	bool tram = false;                ///< Rails for trams in the road, with wires.
+	std::vector<Lock> locks;          ///< Of a canal, from a to b.
 	/** The line follows from the path. */
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.a, s.b, s.path.arcs, s.path.length, s.z, s.bridge, s.crossings, s.cut_a, s.cut_b, s.owner, s.bridge_kind, s.rail, s.road, s.one_way, s.tram); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.a, s.b, s.path.arcs, s.path.length, s.z, s.bridge, s.crossings, s.cut_a, s.cut_b, s.owner, s.bridge_kind, s.rail, s.road, s.one_way, s.tram); a.Since(2, s.locks); }
 
 	double Length() const { return this->path.length; }
 	double Spacing() const { return this->path.length / (this->line.size() - 1); }
 	double Z(double s) const;
+	const Lock *LockNear(double s, double room = LOCK_ROOM / 2) const; ///< A lock at most so far from this place.
 	double Slope(double s) const;     ///< Rise for each metre, towards b.
 	Bed On(double s) const;           ///< What it lies on there.
 	bool OnBridge(double s) const { return this->On(s) == Bed::Bridge; }
@@ -206,10 +228,11 @@ struct Plan {
 	std::string problem;             ///< Why it cannot be built, for the player.
 	Vec3 where;                      ///< The place of the problem.
 	Snap a, b;
+	std::vector<Lock> locks;         ///< Of a canal.
 	Path path;
 	std::vector<Vec3> line;
 	std::vector<double> ground;
-	std::vector<uint8_t> state;      ///< For each point: 0 on the ground, 1 on a bridge, 2 wrong, 3 in a tunnel.
+	std::vector<uint8_t> state;      ///< For each point: 0 on the ground, 1 on a bridge, 2 wrong, 3 in a tunnel, 4 a canal in water that is there already.
 	std::vector<Vec3> joints;        ///< New crossings.
 	double length = 0, radius = 1e9, grade = 0;
 	double speed = 0;                ///< How fast a train can go everywhere on a track, in metres each second.
@@ -236,7 +259,7 @@ inline double ClimbSpeed(double climb) { return std::clamp(26 - climb * 500, 9.0
 /** How far a bridge can stand out beyond its deck before it touches what is beside it. Less than 0: the bridge beside it stands out too far. @param half Half the width of its deck, see DeckHalf(). @param self An edge that does not count. */
 double RoomBeside(const Network &net, double half, const std::vector<Vec3> &line, const std::vector<uint8_t> &beds, uint32_t self = 0);
 
-inline double DeckHalf(Kind kind, RoadKind road) { return kind == Kind::Road ? RulesOf(kind, road).side : 2.65; }
+inline double DeckHalf(Kind kind, RoadKind road) { return kind == Kind::Road ? RulesOf(kind, road).side : kind == Kind::Canal ? CANAL_HALF + 1.5 : 2.65; }
 
 /** An end of a tunnel in the open air. */
 struct Mouth {
@@ -250,7 +273,7 @@ constexpr double MOUTHS_TOGETHER = 7.5, MOUTHS_APART = 13; ///< Metres between t
 std::vector<Mouth> MouthsIn(const Network &net, Vec2 low, Vec2 high); ///< Those of all edges that touch this rectangle, from left to right in each group.
 
 /** What the command Remove would take away at a place: an edge, a house, or nothing. */
-struct Target { uint32_t edge = 0; int house = -1; uint32_t building = 0; uint32_t platform = 0, depot = 0, yard = 0; }; ///< Platform: a Slab, or the Berth of a stop on a road. Yard: a depot beside a road.
+struct Target { uint32_t edge = 0; int house = -1; uint32_t building = 0; uint32_t platform = 0, depot = 0, yard = 0; }; ///< Edge: a canal too. Platform: a Slab, or the Berth of a stop on a road. Yard: a depot beside a road.
 Target FindTarget(const Network &net, const std::vector<House> &houses, Vec2 p, const Surroundings *around = nullptr);
 
 Snap FindSnap(const Network &net, Kind kind, Vec2 p);
@@ -270,6 +293,21 @@ bool UpdateCuts(Network &net, uint32_t node); ///< Makes room for a crossing. Fa
 bool SoundCrossing(const Network &net, uint32_t node); ///< Its surface nowhere folds over itself.
 bool OnGround(const Edge &edge, double from, double to); ///< No bridge and no tunnel between two distances.
 Corridor CorridorOf(const Edge &edge);
+Channel ChannelOf(const Edge &canal); ///< What must be dug for it.
+
+/** What a canal could look like at one place, for CanalLevels(). */
+struct CanalPlace {
+	double ground = 0;
+	double water = -1e9;             ///< Of a river, lake or sea that is there already. -1e9: none.
+	bool straight = false;           ///< A lock may stand here.
+	bool fixed = false;              ///< Only `level` is possible.
+	double level = 0;
+	double low = 1e9, high = 1e9;    ///< Between these heights something is in the way.
+};
+struct CanalWish { double spacing = 10; bool free_a = true, free_b = true; double a = 0, b = 0; }; ///< Free: the level at an end may differ a little from this one.
+/** The cheapest levels and locks. A level for each place, and the locks with distances from the first place. Says why it is not possible. */
+std::string CanalLevels(const std::vector<CanalPlace> &places, const CanalWish &wish, std::vector<double> &levels, std::vector<Lock> &locks);
+constexpr int64_t LOCK_PRICE = 45000000, LOCK_METRE = 6000000; ///< Cents: 450,000 for a lock, and 60,000 for each metre that it rises.
 /** Stretches of road from one place to another, the shortest way: each edge, and whether it is passed from a to b. Empty when there is no way of at most this length. */
 std::vector<std::pair<uint32_t, bool>> WayAlong(const Network &net, const Hit &from, const Hit &to, Kind kind, double longest, bool straight_on);
 

@@ -25,6 +25,7 @@ struct Frozen {
 	std::shared_ptr<const Lands> lands;
 	std::map<uint32_t, Sign> signs;
 	uint32_t next_sign = 1;
+	Locks locks;
 };
 
 /** What the list of saved games shows. It stands at the start, so it can be read without the rest. */

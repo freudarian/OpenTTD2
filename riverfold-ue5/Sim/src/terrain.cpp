@@ -51,6 +51,13 @@ double Terrain::RiverDistance(double x, double y) const
 
 double Terrain::Water(double x, double y, double ground) const
 {
+	if (this->edited.load(std::memory_order_relaxed)) {
+		const int ix = int(std::lround(x)), iy = int(std::lround(y));
+		if (const TilePtr tile = this->Find((ix + REGION_HALF) >> 6, (iy + REGION_HALF) >> 6); tile && tile->water) {
+			const float level = (*tile->water)[size_t(((iy + REGION_HALF) & (TILE - 1)) * TILE + ((ix + REGION_HALF) & (TILE - 1)))];
+			if (level != LandTile::BY_MAP) return level > ground ? double(level) : NO_WATER;
+		}
+	}
 	if (this->map) return this->map->Water(x, y, ground);
 	return ground < 0 ? 0 : NO_WATER;
 }
@@ -340,6 +347,8 @@ void SaveTile(Saver &s, const MapPlan &map, int tile, const LandTile &land)
 	for (int i = 0; i < TILE * TILE; i++) differs[size_t(i)] = int64_t(std::bit_cast<uint32_t>(land.height[size_t(i)])) - MapBits(map, r, i);
 	SaveRow(s, TILE * TILE, [&](int i) { return differs[size_t(i)]; });
 	SaveRow(s, TILE * TILE, [&](int i) { return int64_t(land.keep[size_t(i)]); });
+	s.Short(land.water ? 1 : 0);
+	if (land.water) SaveRow(s, TILE * TILE, [&](int i) { return int64_t(std::bit_cast<uint32_t>((*land.water)[size_t(i)])); });
 }
 
 bool LoadTile(Loader &l, const MapPlan &map, int tile, LandTile &land)
@@ -352,7 +361,18 @@ bool LoadTile(Loader &l, const MapPlan &map, int tile, LandTile &land)
 		land.height[size_t(i)] = std::bit_cast<float>(uint32_t(bits));
 		return bool(std::isfinite(land.height[size_t(i)]));
 	});
-	return ok && LoadRow(l, TILE * TILE, [&](int i, int64_t v) { land.keep[size_t(i)] = uint8_t(v); return v >= 0 && v <= 255; });
+	if (!ok || !LoadRow(l, TILE * TILE, [&](int i, int64_t v) { land.keep[size_t(i)] = uint8_t(v); return v >= 0 && v <= 255; })) return false;
+	const uint64_t wet = l.version < 2 ? 0 : l.Short();
+	if (wet > 1) return false;
+	if (wet == 0) return l.Good();
+	auto water = std::make_shared<LandTile::Levels>();
+	if (!LoadRow(l, TILE * TILE, [&](int i, int64_t v) {
+		if (v < 0 || v > int64_t(UINT32_MAX)) return false;
+		(*water)[size_t(i)] = std::bit_cast<float>(uint32_t(v));
+		return bool(std::isfinite((*water)[size_t(i)]));
+	})) return false;
+	land.water = water;
+	return true;
 }
 
 uint64_t Terrain::Digest(size_t first, size_t step) const
@@ -364,6 +384,7 @@ uint64_t Terrain::Digest(size_t first, size_t step) const
 		h = (h ^ i) * 1099511628211ull;
 		for (float v : t->height) h = (h ^ std::bit_cast<uint32_t>(v)) * 1099511628211ull;
 		for (uint8_t v : t->keep) h = (h ^ v) * 1099511628211ull;
+		if (t->water) for (float v : *t->water) h = (h ^ std::bit_cast<uint32_t>(v)) * 1099511628211ull;
 	}
 	return h;
 }
@@ -468,6 +489,85 @@ void Terrain::Shape(const std::vector<Corridor> &corridors, const Parallel &para
 		if (changed) made[n] = tile;
 	});
 	for (size_t n = 0; n < jobs.size(); n++) if (made[n]) this->Put(jobs[n].first, made[n], log);
+}
+
+/** The points of canals that can reach each tile. */
+static std::map<int, std::vector<const Channel::Point *>> NearChannels(const std::vector<Channel> &canals)
+{
+	std::map<int, std::vector<const Channel::Point *>> lists;
+	for (const Channel &c : canals) for (const Channel::Point &q : c.points) {
+		if (!q.dig) continue;
+		const double reach = q.half + 3;
+		for (int ty = std::max(0, TileOf(int(std::floor(q.p.y - reach)))); ty <= std::min(TILE_COUNT - 1, TileOf(int(std::ceil(q.p.y + reach)))); ty++) for (int tx = std::max(0, TileOf(int(std::floor(q.p.x - reach)))); tx <= std::min(TILE_COUNT - 1, TileOf(int(std::ceil(q.p.x + reach)))); tx++) lists[ty * TILE_COUNT + tx].push_back(&q);
+	}
+	return lists;
+}
+
+/** Runs f(point, distance from the middle of the canal, place in the tile) for each metre of land in or beside a canal. */
+template <class F> static void AlongChannels(int tile, const std::vector<const Channel::Point *> &list, const F &f)
+{
+	const LandRect rect = TileRect(tile);
+	std::vector<std::pair<double, const Channel::Point *>> near(TILE * TILE, {1e18, nullptr});
+	for (const Channel::Point *q : list) {
+		const double reach = q->half + 3;
+		for (int y = std::max(rect.y0, int(std::ceil(q->p.y - reach))); y <= std::min(rect.y1, int(std::floor(q->p.y + reach))); y++) for (int x = std::max(rect.x0, int(std::ceil(q->p.x - reach))); x <= std::min(rect.x1, int(std::floor(q->p.x + reach))); x++) {
+			const double dx = x - q->p.x, dy = y - q->p.y, square = dx * dx + dy * dy;
+			auto &best = near[size_t((y - rect.y0) * TILE + x - rect.x0)];
+			if (square < best.first && square <= reach * reach) best = {square, q};
+		}
+	}
+	for (size_t i = 0; i < near.size(); i++) if (near[i].second) f(*near[i].second, std::sqrt(near[i].first), i);
+}
+
+void Terrain::Dig(const std::vector<Channel> &canals, const Parallel &parallel, std::vector<LandChange> &log)
+{
+	const auto lists = NearChannels(canals);
+	std::vector<std::pair<int, const std::vector<const Channel::Point *> *>> jobs;
+	for (auto &[tile, list] : lists) jobs.push_back({tile, &list});
+	std::vector<std::shared_ptr<LandTile>> made(jobs.size());
+	parallel(int(jobs.size()), [&](int n) {
+		const int number = jobs[size_t(n)].first;
+		auto tile = this->CopyOrGenerate(number % TILE_COUNT, number / TILE_COUNT);
+		auto water = std::make_shared<LandTile::Levels>();
+		if (tile->water) *water = *tile->water; else water->fill(LandTile::BY_MAP);
+		bool wet = tile->water != nullptr, changed = false;
+		AlongChannels(number, *jobs[size_t(n)].second, [&](const Channel::Point &q, double far, size_t at) {
+			/* Flat in the middle, and sides of about 45 degrees. A lock has walls. */
+			const double side = q.banks ? std::min(q.half * 0.4, 0.9 * (q.level - q.bed)) : 4, inner = q.half - side;
+			const double z = far <= inner ? q.bed : Lerp(q.bed, q.level + 0.3, (far - inner) / (side + 0.5));
+			if (far < q.half + 0.5 && float(z) < tile->height[at]) { tile->height[at] = float(z); changed = true; }
+			if (far > q.half + 1.5) return;
+			if (!q.banks) {
+				/* Where the shore was dug away the water of the river or lake comes in. */
+				const LandRect rect = TileRect(number);
+				const double x = rect.x0 + int(at % TILE), y = rect.y0 + int(at / TILE), ground = tile->height[at];
+				if (far > q.half + 0.5 || ground >= q.level || (*water)[at] != LandTile::BY_MAP || (this->map ? this->map->Water(x, y, ground) : ground < 0 ? 0 : NO_WATER) != NO_WATER) return;
+			}
+			/* Where two canals meet the water is the same, or a lock keeps the lower one here. */
+			float &level = (*water)[at];
+			if (level != float(q.level)) { level = float(q.level); wet = changed = true; }
+		});
+		if (!changed) return;
+		if (wet) tile->water = water;
+		made[size_t(n)] = tile;
+	});
+	for (size_t n = 0; n < jobs.size(); n++) if (made[n]) this->Put(jobs[n].first, made[n], log);
+}
+
+void Terrain::Drain(const std::vector<Channel> &canals, std::vector<LandChange> &log)
+{
+	for (auto &[number, list] : NearChannels(canals)) {
+		const TilePtr old = this->Find(number % TILE_COUNT, number / TILE_COUNT);
+		if (!old || !old->water) continue;
+		auto water = std::make_shared<LandTile::Levels>(*old->water);
+		auto tile = std::make_shared<LandTile>(*old);
+		AlongChannels(number, list, [&](const Channel::Point &q, double far, size_t at) {
+			(*water)[at] = LandTile::BY_MAP;
+			if (q.banks && far < q.half + 0.5) tile->height[at] = std::max(tile->height[at], float(q.fill));
+		});
+		if (std::all_of(water->begin(), water->end(), [](float v) { return v == LandTile::BY_MAP; })) tile->water = nullptr; else tile->water = water;
+		this->Put(number, tile, log);
+	}
 }
 
 void Terrain::Level(const std::vector<Pad> &pads, bool only_keep, const Parallel &parallel, std::vector<LandChange> &log)

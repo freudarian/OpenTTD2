@@ -308,7 +308,7 @@ struct StreetBuilder {
 				if (id == h.edge) continue;
 				const Edge &o = *net.GetEdge(id);
 				const double wide = o.kind == Kind::Road ? SpecOf(o.road).half + SpecOf(o.road).side : RulesOf(o.kind).side;
-				for (Vec2 l : o.line) if ((l - p).Length() < wide + 1) return this->Fail(q, o.kind == Kind::Road ? "There is a road where the depot would stand." : "There is a track where the depot would stand.");
+				for (Vec2 l : o.line) if ((l - p).Length() < wide + 1) return this->Fail(q, o.kind == Kind::Road ? "There is a road where the depot would stand." : o.kind == Kind::Canal ? "There is a canal where the depot would stand." : "There is a track where the depot would stand.");
 			}
 			for (const House &house : this->place.houses) if (std::abs(house.p.x - p.x) < 40 && (house.p.XY() - p).Length() < 2 + 7 * house.size) return this->Fail(q, "There is a house where the depot would stand.");
 			if (OnPlatform(this->stations, p, 2)) return this->Fail(q, "There is a platform where the depot would stand.");

@@ -2,6 +2,7 @@
 // The same start, commands and steps give the same world on every computer. See Docs/borders.md.
 #pragma once
 #include "rv/around.h"
+#include "rv/canal.h"
 #include "rv/economy.h"
 #include "rv/network.h"
 #include "rv/property.h"
@@ -132,6 +133,9 @@ public:
 	const Stations *Stops() const { return this->stations.get(); } ///< Stations and lines. Null in the test region.
 	const Railway *Rail() const { return this->railway.get(); } ///< Trains, signals, depots and orders. Null in the test region.
 	const Traffic *Roads() const { return this->traffic.get(); } ///< Buses, trucks, trams, private cars and their depots. Null in the test region.
+	const Locks &Sluices() const { return this->locks; }  ///< The locks in canals that are at work now.
+	/** Ships tell here what they do at a lock. See Locks::Use. */
+	bool UseLock(const Lock &lock, uint32_t ship, bool upper, AtLock what) { return this->locks.Use(lock, ship, upper, what); }
 	std::shared_ptr<const Lands> Bought() const { return this->lands; } ///< Take a copy of the pointer before using it on another thread.
 	const std::map<uint32_t, Sign> &Signs() const { return this->signs; } ///< Don't show the `own` ones of others.
 	Towns *Service() { return this->towns.get(); }        ///< For tests. In a game the stations tell what vehicles do.
@@ -179,6 +183,7 @@ private:
 	std::shared_ptr<const Lands> lands = std::make_shared<const Lands>();
 	std::map<uint32_t, Sign> signs;
 	uint32_t next_sign = 1;
+	Locks locks;
 	NetworkPtr net;
 	HousesPtr houses;
 	std::map<uint8_t, std::deque<Past>> past;

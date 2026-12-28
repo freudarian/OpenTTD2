@@ -118,7 +118,7 @@ bool Fit(const TownLand &w, const TownData &t, BuildingKind kind, const Frontage
 	const double wide = std::max(hx, hy) + 12;
 	for (uint32_t id : w.net.Near(p.x - wide, p.y - wide, p.x + wide, p.y + wide)) {
 		const Edge &o = *w.net.GetEdge(id);
-		double free = o.kind == Kind::Road ? RulesOf(o).side + 0.25 : 5.5;
+		double free = o.kind == Kind::Road ? RulesOf(o).side + 0.25 : o.kind == Kind::Canal ? RulesOf(o).side + 1 : 5.5;
 		const double drop = RulesOf(o).drop;
 		for (size_t k = 0; k < o.line.size(); k++) {
 			const Vec2 q = o.line[k];

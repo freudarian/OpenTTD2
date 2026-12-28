@@ -39,6 +39,16 @@ static void Uncover(Terrain &land, const Network &net, const std::set<uint32_t> 
 			}
 			continue;
 		}
+		if (e.kind == Kind::Canal) {
+			/* Only an aqueduct has something below it. */
+			for (size_t i = 0; i + 1 < e.line.size(); i++) if (e.OnBridge(double(i) * e.Spacing()) && e.OnBridge(double(i + 1) * e.Spacing())) {
+				const Vec2 a = e.line[i], b = e.line[i + 1], side = (b - a).Unit().Left() * (CANAL_HALF + 1.5);
+				const double z = e.z[i] - TROUGH;
+				beds.push_back({{a.x + side.x, a.y + side.y, z}, {a.x - side.x, a.y - side.y, z}, {b.x + side.x, b.y + side.y, z}});
+				beds.push_back({{a.x - side.x, a.y - side.y, z}, {b.x - side.x, b.y - side.y, z}, {b.x + side.x, b.y + side.y, z}});
+			}
+			continue;
+		}
 		for (size_t i = 0; i + 1 < e.line.size(); i++) {
 			if (e.bridge[i] == uint8_t(Bed::Tunnel) || e.bridge[i + 1] == uint8_t(Bed::Tunnel)) continue;
 			Vec2 a = e.line[i], b = e.line[i + 1], side = (b - a).Unit().Left() * 2.2;
@@ -78,6 +88,9 @@ void FitLand(Terrain &land, const Network &net, const std::vector<uint32_t> &edg
 		for (uint32_t id : beside) if (!fresh.contains(id)) { corridors.push_back(CorridorOf(*net.GetEdge(id))); corridors.back().old = true; }
 		land.Shape(corridors, parallel, log);
 	}
+	std::vector<Channel> canals;
+	for (uint32_t id : edges) if (const Edge &e = *net.GetEdge(id); e.kind == Kind::Canal) canals.push_back(ChannelOf(e));
+	if (!canals.empty()) land.Dig(canals, parallel, log);
 	Uncover(land, net, beside, crossings, log);
 }
 
@@ -311,6 +324,7 @@ Target FindTarget(const Network &net, const std::vector<House> &houses, Vec2 p, 
 	if (around && around->rails) for (auto &[id, d] : around->rails->depots) if (InDepot(d, p, 0.3)) { Target t; t.depot = id; return t; }
 	if (around && around->streets) for (auto &[id, y] : around->streets->yards) if (InYard(y, p, 0.3)) { Target t; t.yard = id; return t; }
 	Hit road = net.Nearest(p, 11, Kind::Road, true), track = net.Nearest(p, 5, Kind::Track, true);
+	const Hit canal = net.Nearest(p, CANAL_HALF + 3, Kind::Canal);
 	const double beside = road.edge ? RulesOf(*net.GetEdge(road.edge)).side : 0;
 	if (road.distance > std::max(8.0, beside)) road = {};
 	Target t;
@@ -320,6 +334,7 @@ Target FindTarget(const Network &net, const std::vector<House> &houses, Vec2 p, 
 		if (d < near) { near = d; t.house = int(i); }
 	}
 	if (t.house < 0) t.edge = track.distance <= road.distance ? track.edge : road.edge;
+	if (t.house < 0 && !t.edge) t.edge = canal.edge; // A bridge above it comes first.
 	return t;
 }
 
@@ -347,7 +362,23 @@ void World::DropEdge(Network &now, const Edge &e, std::vector<uint32_t> &touched
 }
 
 /** Brushes may work again where these lines were. */
-void World::FreeLand(const std::vector<EdgePtr> &gone, std::vector<LandChange> &log) { for (const EdgePtr &e : gone) this->FreeGround({CorridorOf(*e)}, log); }
+void World::FreeLand(const std::vector<EdgePtr> &gone, std::vector<LandChange> &log)
+{
+	std::vector<Channel> dry;
+	std::set<uint32_t> joined;
+	for (const EdgePtr &e : gone) {
+		this->FreeGround({CorridorOf(*e)}, log);
+		if (e->kind != Kind::Canal) continue;
+		dry.push_back(ChannelOf(*e));
+		for (Vec2 q : {e->line.front(), e->line.back()}) for (uint32_t id : this->net->Near(q.x - 30, q.y - 30, q.x + 30, q.y + 30)) if (this->net->GetEdge(id)->kind == Kind::Canal) joined.insert(id);
+	}
+	if (dry.empty()) return;
+	this->land.Drain(dry, log);
+	/* The canals that it joined keep their water. */
+	std::vector<Channel> wet;
+	for (uint32_t id : joined) wet.push_back(ChannelOf(*this->net->GetEdge(id)));
+	this->land.Dig(wet, this->Workers(), log);
+}
 
 /** A house of a town, after its council has agreed. */
 Result World::PullDown(uint8_t player, BuildingPtr b)
@@ -676,6 +707,7 @@ void World::Step(const Parallel *parallel)
 		this->economy->Step(*this);
 		this->stations->Step(*this->economy, this->Here());
 		this->StepTrains();
+		this->locks.Step();
 		/* Vehicles that load and unload come here. */
 		this->TellTowns();
 		this->StepTowns();
@@ -912,7 +944,7 @@ uint64_t World::Digest() const
 	h = net.hash;
 	for (const House &p : *this->houses) { real(p.p.x); real(p.p.y); real(p.p.z); real(p.turn); add(p.kind); }
 	for (const Train &t : this->trains) { real(t.head); real(t.speed); add(t.pushing); add(uint64_t(t.wait)); add(t.random.state); for (Train::Part p : t.path) add(p.edge * 2 + p.forward); }
-	if (this->map) { add(this->map_digest); add(this->woods->Digest()); add(this->scars.Digest()); add(this->economy->Digest()); add(this->towns->Digest()); add(this->stations->Digest()); add(this->railway->Digest()); add(this->traffic->Digest()); if (!this->lands->owner.empty() || this->next_sign > 1) { Hasher more; more(*this->lands, this->signs, this->next_sign); add(more.hash); } }
+	if (this->map) { add(this->map_digest); add(this->woods->Digest()); add(this->scars.Digest()); add(this->economy->Digest()); add(this->towns->Digest()); add(this->stations->Digest()); add(this->railway->Digest()); add(this->traffic->Digest()); if (!this->lands->owner.empty() || this->next_sign > 1) { Hasher more; more(*this->lands, this->signs, this->next_sign); add(more.hash); } if (!this->locks.chambers.empty()) { Hasher more; more(this->locks); add(more.hash); } }
 	return h;
 }
 
@@ -934,6 +966,7 @@ uint64_t World::Piece(uint32_t number) const
 	if (n % 8 == 7) h.Add(this->traffic->Digest());
 	if (n == 1) { h.Add(this->woods->Digest()); h.Add(this->scars.Digest()); }
 	if (n == 3) h(*this->lands, this->signs, this->next_sign);
+	if (n == 5) h(this->locks);
 	return h.hash;
 }
 

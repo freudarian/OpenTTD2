@@ -109,6 +109,12 @@ target_link_libraries(online_test PRIVATE rv Threads::Threads)
 foreach(part secrets stretch join companies trouble strangers together1 together2 nonsense1 nonsense2 large)
     add_test(NAME online_${part} COMMAND online_test ${part})
 endforeach()
+# Canals and locks: see Docs/canals.md.
+add_executable(canal_test tests/canal_test.cpp)
+target_link_libraries(canal_test PRIVATE rv Threads::Threads)
+foreach(part draw cross locks wild1 wild2 wild3 same)
+    add_test(NAME canal_${part} COMMAND canal_test ${part})
+endforeach()
 # Ships and water: see Docs/ships.md.
 add_executable(ship_test tests/ship_test.cpp)
 target_link_libraries(ship_test PRIVATE rv Threads::Threads)

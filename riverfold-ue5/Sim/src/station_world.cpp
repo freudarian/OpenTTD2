@@ -17,9 +17,9 @@ Facts World::FactsOf(uint8_t company) const
 	if (!this->stations) return facts;
 	facts.stations = this->stations->Parts(company);
 	facts.served = this->stations->Served(company, this->economy->clock.tick);
-	double track = 0, road = 0;
-	for (const EdgePtr &e : this->net->edges) if (e && e->owner == company) (e->kind == Kind::Track ? track : road) += e->Length();
-	facts.track = std::llround(track); facts.road = std::llround(road);
+	double track = 0, road = 0, canal = 0;
+	for (const EdgePtr &e : this->net->edges) if (e && e->owner == company) (e->kind == Kind::Track ? track : e->kind == Kind::Canal ? canal : road) += e->Length();
+	facts.track = std::llround(track); facts.road = std::llround(road); facts.canal = std::llround(canal);
 	const Facts trains = this->railway->FactsOf(company, this->economy->clock.day);
 	facts.vehicles = trains.vehicles; facts.earning = trains.earning; facts.losing = trains.losing;
 	facts.old_vehicles = trains.old_vehicles; facts.worst = trains.worst;
@@ -65,7 +65,7 @@ void World::Closed(uint8_t company)
 	std::erase_if(now->owners, [&](const auto &o) { return o.second == company; });
 	this->Platforms(now);
 	this->towns->Merged(company, 0);
-	/* Its tracks go, and its roads are for everybody from now on. */
+	/* Its tracks go, and its roads and canals are for everybody from now on. */
 	auto net = std::make_shared<Network>(*this->net);
 	std::vector<EdgePtr> tracks;
 	std::vector<uint32_t> touched;

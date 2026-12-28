@@ -77,7 +77,7 @@ ClearPlan PlanClear(const Network &net, const Surroundings &around, const Clear 
 	/* Roads and tracks. */
 	for (uint32_t id : net.Near(box.low.x, box.low.y, box.high.x, box.high.y)) {
 		const Edge &e = *net.GetEdge(id);
-		if (!(e.kind == Kind::Road ? c.roads : c.tracks)) continue;
+		if (!(e.kind == Kind::Road ? c.roads : e.kind == Kind::Canal ? c.canals : c.tracks)) continue;
 		std::vector<ClearPlan::Piece> mine;
 		const double step = e.Spacing(), whole = e.Length();
 		for (size_t i = 0; i < e.line.size(); i++) {
@@ -91,6 +91,7 @@ ClearPlan PlanClear(const Network &net, const Surroundings &around, const Clear 
 		/* A cut needs an ordinary place, or it moves outwards until there is one. */
 		std::vector<std::pair<double, double>> never;
 		for (double s : e.crossings) never.push_back({s - 9, s + 9});
+		for (const Lock &l : e.locks) never.push_back({l.s - LOCK_ROOM / 2 - 40, l.s + LOCK_ROOM / 2 + 40});
 		if (e.kind == Kind::Track) for (uint32_t other : net.Near(box.low.x - 300, box.low.y - 300, box.high.x + 300, box.high.y + 300)) {
 			const Edge &road = *net.GetEdge(other);
 			for (double s : road.crossings) if (Hit h = NearestOf(e, road.path.At(s)); h.distance < 1) never.push_back({h.s - 9, h.s + 9});
