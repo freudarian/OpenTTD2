@@ -101,3 +101,9 @@ Choices: 60,000 and 30,000 for each bay, plus earth. 55 m of straight road witho
 
 - Footpaths and cycle paths, tolls. A yard cannot be reached across the road.
 - Drive-in stops at a station building.
+
+## Paths and tolls
+
+`RoadKind::Footpath` and `RoadKind::Cyclepath` are drawn like every road, but no vehicle comes there (`RoadSpec::path`). They are narrow, cheap and may be steep or bend sharply. They join streets and cross tracks, but not highways: there they need a bridge. No stops, depots or houses stand beside them (`HasDoors`). For vehicles the crossing with a path does not exist, so traffic never waits there. A rule about how far people walk can use them as edges of the network.
+
+`ChangeRoad::What::Toll` asks a toll on a road of one's own: 0 none, 1 low, 2 normal, 3 high (`tune::TOLL`, cents for a metre). Vehicles of other companies and people's cars pay when they reach the end of the piece. The money comes in the row of tracks and roads, and the driver's company pays it as a running cost of that vehicle. Vehicles of others count the toll as time (`TOLL_HASTE`) and take another way when that is quicker, and some cars turn off. `Edge::toll` is there for the picture: a small gate or a sign.

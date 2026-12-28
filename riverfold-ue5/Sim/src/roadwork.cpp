@@ -92,6 +92,7 @@ RoadChange PlanRoadChange(const Network &net, const std::vector<House> &houses, 
 				now->road = type;
 				if (type == RoadKind::Highway && !old.one_way) now->one_way = along;
 				if (type == RoadKind::Tramway) { now->tram = true; now->one_way = 0; }
+				if (!spec.cars) now->toll = 0;
 				break;
 			case ChangeRoad::What::Flow:
 				now->one_way = c.value == 0 ? 0 : c.value > 0 ? along : int8_t(-along);
@@ -99,6 +100,13 @@ RoadChange PlanRoadChange(const Network &net, const std::vector<House> &houses, 
 				if (old.road == RoadKind::Tramway) return fail(middle, "Trams drive both ways on their own track.");
 				if (SpecOf(old.road).path) return fail(middle, "People go both ways on a path.");
 				if (old.road == RoadKind::Highway && !now->one_way) return fail(middle, "A highway always has one direction. Make another road of it first.");
+				break;
+			case ChangeRoad::What::Toll:
+				if (around && around->company && old.owner != around->company) return fail(middle, "You can only ask a toll on your own roads.");
+				if (c.value < 0 || c.value > 3) return fail(middle, "Choose a toll: none, low, normal or high.");
+				if (SpecOf(old.road).path || !SpecOf(old.road).cars) return fail(middle, "Nobody pays here.");
+				now->toll = uint8_t(c.value);
+				if (now->toll == old.toll) continue;
 				break;
 			default:
 				now->tram = c.value != 0;
@@ -135,7 +143,7 @@ RoadChange PlanRoadChange(const Network &net, const std::vector<House> &houses, 
 			for (uint8_t bed : old.bridge) (bed == uint8_t(Bed::Bridge) ? high : bed == uint8_t(Bed::Tunnel) ? deep : ground) += old.Length() / double(old.bridge.size());
 			cost += old.Length() * double(DIGGING) + ground * double(std::max<int64_t>(0, rules.price - was.price)) + (high * SpecOf(old.bridge_kind).price / 1000 + deep * 1.7) * double(std::max<int64_t>(0, rules.bridge - was.bridge));
 			if (rules.side > was.side && around && around->woods) plan.trees += around->woods->CountAlong(old.Open(), rules.flat + 3);
-		} else cost += old.Length() * double(c.what == ChangeRoad::What::Flow ? SIGNS : now->tram ? TRAM_PRICE : RAILS_OUT);
+		} else cost += old.Length() * double(c.what == ChangeRoad::What::Toll ? 0 : c.what == ChangeRoad::What::Flow ? SIGNS : now->tram ? TRAM_PRICE : RAILS_OUT);
 		after->Replace(now);
 	}
 	if (plan.edges.empty()) return fail({a.x, a.y, 0}, "This road is like that already.");

@@ -184,7 +184,21 @@ bool Traffic::Choose(Mover &m, uint16_t &turn)
 		if (std::vector<uint16_t> on = can; std::erase_if(on, [&](uint16_t i) { return c.turns[i].back; }), !on.empty()) can = on;
 		if (can.empty()) return false;
 		const uint32_t luck = this->random.Below(uint32_t(can.size()));
-		m.route.push_back(c.turns[can[luck]].to);
+		const Way way = c.turns[can[luck]].to;
+		/* Tolls keep some away, when there is another road. */
+		if (const int toll = this->lanes->Get(way.edge).toll) {
+			std::vector<uint16_t> free = can;
+			std::erase_if(free, [&](uint16_t i) { return this->lanes->Get(c.turns[i].to.edge).toll > 0; });
+			if (!free.empty()) if (const uint32_t mood = this->random.Below(100); mood < uint32_t(toll) * 25) {
+				const uint32_t other = this->random.Below(uint32_t(free.size()));
+				m.route.push_back(c.turns[free[other]].to);
+				this->lanes->TurnsFrom(lane, m.route.front(), can);
+				if (can.empty()) return false;
+				turn = can[0];
+				return true;
+			}
+		}
+		m.route.push_back(way);
 	}
 	this->lanes->TurnsFrom(lane, m.route.front(), can);
 	if (can.empty()) return false;
@@ -654,6 +668,7 @@ void Traffic::Drive(Mover &m, double stop_at, bool halt, int64_t tick)
 			p = int32_t((int64_t(p) * 7 + std::clamp<int64_t>(lost, 0, 4000)) / 8);
 			if (p < 10) this->pace.erase(s.lane);
 		}
+		if (s.type == Strip::Type::Lane && this->lanes->Get(s.lane.edge).toll) this->passed.push_back({m.key, s.lane.edge});
 		if (m.way[now + 1].type == Strip::Type::Lane) m.entered = tick;
 	}
 	this->Trim(m, tick);

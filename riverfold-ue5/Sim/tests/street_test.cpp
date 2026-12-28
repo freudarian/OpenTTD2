@@ -188,6 +188,64 @@ static void TestLine()
 	Check(r.ok && left, "now everybody can drive on the left " + r.message + why);
 }
 
+/** A road of another company between two streets, with a stop on it: buses and cars pay there. */
+static void TestToll()
+{
+	World w = NewWorld(29, 4);
+	std::string why;
+	w.Do({0, EconomyCommand{StartCompany{}}, 0}, Threads);
+	const uint8_t other = w.Money()->companies.rbegin()->first;
+	Check(other != 1, "a second company", other);
+	const TownData *town = nullptr;
+	for (auto &[id, t] : w.Cities()->list) if (!town || t.people > town->people) town = &t;
+	const Vec2 centre = town->Centre();
+	std::vector<Vec2> places;
+	for (const EdgePtr &e : w.Net()->edges) if (e && e->kind == Kind::Road && e->Length() > 60 && (e->path.At(e->Length() / 2) - centre).Length() < 500) places.push_back(e->path.At(e->Length() / 2));
+	Vec2 middle;
+	bool built = false;
+	for (size_t i = 0; i < places.size() && !built; i++) for (size_t k = i + 1; k < places.size() && !built; k++) {
+		const double far = (places[i] - places[k]).Length();
+		if (far < 130 || far > 420) continue;
+		Command line = Line(Kind::Road, places[i], places[k]);
+		std::get<Build>(line.what).draft.road = RoadKind::Country;
+		line.player = line.company = other;
+		const size_t before = w.Net()->edges.size();
+		if (!w.Do(line, Threads).ok) continue;
+		double longest = 0;
+		for (size_t id = before; id < w.Net()->edges.size(); id++) if (const EdgePtr &e = w.Net()->edges[id]; e && e->owner == other && e->Length() > longest) { longest = e->Length(); middle = e->path.At(longest / 2); }
+		built = longest > 70;
+		if (!built) w.Do({other, Undo{}, other}, Threads);
+	}
+	Check(built, "it builds a road between two streets");
+	if (!built) return;
+	const ChangeRoad ask{Mm(middle.x), Mm(middle.y), Mm(middle.x), Mm(middle.y), ChangeRoad::What::Toll, 2};
+	Result r = w.Do({1, ask, 1}, Threads);
+	Check(!r.ok, "nobody else can ask money there: " + r.message);
+	r = w.Do({other, ask, other}, Threads);
+	const uint32_t road = w.Net()->Nearest(middle, 5, Kind::Road).edge;
+	Check(r.ok && w.Net()->GetEdge(road)->toll == 2, "the owner asks a toll " + r.message);
+	Check(w.Do({other, Undo{}, other}, Threads).ok && !w.Net()->GetEdge(road)->toll && w.Do({other, Redo{}, other}, Threads).ok && w.Net()->GetEdge(road)->toll == 2, "undo and redo");
+	auto income = [&] { int64_t sum = 0; for (const Year &y : w.Money()->companies.at(other).years) sum += y.rows[int(Row::Network)]; return sum; };
+	const int64_t start = income();
+	Check(Run(w, 9000, why), "cars drive there " + why);
+	const int64_t cars = income() - start;
+	Check(cars > 0, "cars pay", double(cars) / 100);
+	w.Do({1, EconomyCommand{ChangeSetting{Setting::StopsForAll, 1}}}, Threads);
+	r = w.Do(StopAt(middle), Threads);
+	Check(r.ok, "a stop of the first company on it " + r.message);
+	Bus b;
+	b.from = r.id;
+	for (Vec2 p : places) if (!b.to && (p - middle).Length() > 200) if (const Result s = w.Do(StopAt(p), Threads); s.ok) b.to = s.id;
+	for (Vec2 p : places) for (int side : {1, -1}) if (!b.yard) if (const Result s = w.Do(Work(RoadTool::Yard, p + Vec2{5.0 * side, 5.0}), Threads); s.ok) b.yard = s.id;
+	const uint32_t bus = b.to && b.yard ? Buy(w, b) : 0;
+	Check(bus != 0, "and a bus");
+	if (!bus) return;
+	const int64_t then = income();
+	Check(Run(w, 9000, why), "it drives " + why);
+	Check(income() - then > cars / 2, "all of them pay", double(income() - then) / 100);
+	Check(w.Roads()->vehicles.at(bus).cost > 0 && SameCopy(w, why), "saved and loaded " + why);
+}
+
 static void TestRing()
 {
 	World w = NewWorld(29, 4);
@@ -307,7 +365,7 @@ static void TestSame()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"ring", TestRing}, {"wild1", [] { Wilder(1, 300, Threads, true); }}, {"wild2", [] { Wilder(2, 300, Threads, true); }}, {"wild3", [] { Wilder(3, 300, Threads, true); }}, {"more", [] { for (uint32_t seed = 10; seed < 16; seed++) Wilder(seed, 250, Threads, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"toll", TestToll}, {"ring", TestRing}, {"wild1", [] { Wilder(1, 300, Threads, true); }}, {"wild2", [] { Wilder(2, 300, Threads, true); }}, {"wild3", [] { Wilder(3, 300, Threads, true); }}, {"more", [] { for (uint32_t seed = 10; seed < 16; seed++) Wilder(seed, 250, Threads, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

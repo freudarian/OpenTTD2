@@ -209,6 +209,10 @@ constexpr int LIGHTS_YEAR = 1920;
 constexpr int ROAD_SEARCH = 60;           ///< Ticks until somebody without a way looks again.
 constexpr int ROAD_SEARCH_LOST = 300;     ///< The same after it has found none: looking everywhere takes time.
 constexpr double QUEUE_COST = 12;         ///< Seconds for each vehicle that is on its way to the same stop.
+/* Tolls. A truck earns about 12,000 on a kilometre with a full load, and has to drive back empty. */
+constexpr int64_t TOLL[4] = {0, 30, 60, 120}; ///< Cents for each metre, for a vehicle of another company.
+constexpr int64_t TOLL_CARS = 10;        ///< People's own cars pay a tenth of that.
+constexpr double TOLL_HASTE[4] = {0, 0.015, 0.035, 0.08}; ///< Seconds for each metre: so much longer another way may take. A country road takes 0.045 s for a metre.
 constexpr double BACK_COST = 22, GATE_COST = 5, CROSSING_COST = 2; ///< Seconds for turning around, a level crossing, and a crossing.
 constexpr double ROAD_DETOUR = 180;       ///< Seconds to a depot that a vehicle goes to by itself.
 constexpr int FLIP_TICKS = 80;            ///< A tram driver walks to the other end.

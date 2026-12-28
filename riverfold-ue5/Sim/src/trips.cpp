@@ -102,6 +102,7 @@ Traffic::Found Traffic::Find(const RoadVehicle &v, Way from, double s, const std
 			const uint32_t next = state(way);
 			if (next == state(from)) return;
 			double more = price + double(to.gates.size()) * GATE_COST + (to.to - to.from) / std::min(top, to.speed);
+			if (const Edge &e = l.Get(way.edge); e.toll && e.owner != v.company) more += TOLL_HASTE[e.toll] * e.Length();
 			if (auto p = this->pace.find(way); p != this->pace.end()) more += p->second / 20.0;
 			const double sum = cost + more;
 			Seen &there = seen[next];
@@ -469,6 +470,7 @@ void Traffic::Step(Scene &scene, const Trains &trains)
 	}
 	for (auto &[id, v] : this->vehicles) if ((tick + id * 13) % 200 == 0 && v.waiting >= 0 && tick - v.waiting > ROAD_STUCK && this->Jammed(v)) this->Tow(v, scene);
 	this->StepCars(scene);
+	this->Tolls(scene);
 }
 
 /* ---------------------------------------------------------------- Age, service, replacement */
@@ -505,6 +507,21 @@ void Traffic::Fit(RoadVehicle &v, Scene &scene)
 	v.holds.assign(1, h);
 	this->Refresh(v);
 	this->SyncLine(v.list, scene);
+}
+
+/** Everybody who came to the end of a toll road pays for all of it. */
+void Traffic::Tolls(Scene &scene)
+{
+	Economy &e = scene.economy;
+	for (auto [key, edge] : this->passed) {
+		const Edge &road = this->lanes->Get(edge);
+		auto v = key & CAR ? this->vehicles.end() : this->vehicles.find(key);
+		if (!road.owner || (v == this->vehicles.end() && !(key & CAR)) || (v != this->vehicles.end() && v->second.company == road.owner)) continue;
+		const int64_t price = e.Cost(std::llround(road.Length()) * TOLL[road.toll] / (key & CAR ? TOLL_CARS : 1));
+		if (v != this->vehicles.end()) { e.Post(v->second.company, Row::RunRoad, -price, {Reason::Type::Vehicle, key}); v->second.cost += price; }
+		e.Post(road.owner, Row::Network, price);
+	}
+	this->passed.clear();
 }
 
 void Traffic::Day(RoadVehicle &v, Scene &scene)

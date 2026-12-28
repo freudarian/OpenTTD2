@@ -371,7 +371,7 @@ void Network::Split(uint32_t id, const std::vector<double> &at, std::vector<uint
 		}
 		uint32_t part = this->AddEdge(old->kind, i == 0 ? old->a : made[i - 1], i == at.size() ? old->b : made[i], old->path.Part(from, to), z, bridge, old->owner);
 		auto e = std::make_shared<Edge>(*this->edges[part]);
-		e->rail = old->rail; e->road = old->road; e->one_way = old->one_way; e->tram = old->tram;
+		e->rail = old->rail; e->road = old->road; e->one_way = old->one_way; e->tram = old->tram; e->toll = old->toll;
 		if (std::find(bridge.begin(), bridge.end(), uint8_t(Bed::Bridge)) != bridge.end()) e->bridge_kind = old->bridge_kind;
 		if (i == 0) e->cut_a = old->cut_a;
 		if (i == at.size()) e->cut_b = old->cut_b;

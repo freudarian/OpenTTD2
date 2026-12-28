@@ -84,7 +84,7 @@ void World::Closed(uint8_t company)
 		if (!e || e->owner != company) continue;
 		if (e->kind == Kind::Track && this->InUse(*e, true).empty()) { tracks.push_back(e); this->DropEdge(*net, *e, touched); continue; }
 		auto copy = std::make_shared<Edge>(*net->GetEdge(e->id));
-		copy->owner = 0;
+		copy->owner = 0; copy->toll = 0;
 		net->Replace(copy);
 	}
 	RailsPtr rails = this->railway->Plan();
