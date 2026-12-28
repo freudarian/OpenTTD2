@@ -125,8 +125,11 @@ void ARvPlayer::Select(const FVector2D& At)
 	if (Now.Layout) for (const auto& [Id, S] : Now.Layout->slabs) for (double s = 0; s <= S.Length(); s += 8)
 	{
 		const Vec3 P = S.At(s);
-		if (FVector2D::Distance(At, FVector2D(P.x, P.y)) < FMath::Max(9.0, Distance * 0.012)) { Station = S.station; return; }
+		if (FVector2D::Distance(At, FVector2D(P.x, P.y)) < FMath::Max(9.0, Distance * 0.012)) { Station = S.station; Sheet = RvNoSheet; return; }
 	}
+	/* An industry, or the town of a building. */
+	if (Now.Sites) for (const SitePtr& S : *Now.Sites) if (S->Distance({At.X, At.Y}) < 2) { OpenSheet(RvOneWorks, S->id); return; }
+	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near({At.X - 40, At.Y - 40}, {At.X + 40, At.Y + 40})) if (H->Distance({At.X, At.Y}) < 2) { OpenSheet(RvOneTown, H->town); return; }
 }
 
 const FRvTrainInfo* ARvPlayer::Info(uint32 Id) const
@@ -151,7 +154,7 @@ void ARvPlayer::Press(const FRvButton& B)
 		case ERvAct::OpenTrain: Chosen = B.Value; Depot = 0; bOrdering = false; break;
 		case ERvAct::OpenDepot: OpenDepot(B.Value); break;
 		case ERvAct::Back: Chosen = Depot = 0; Basket.Empty(); bOrdering = false; break;
-		case ERvAct::Close: ChooseTool(RvLook); Station = 0; break;
+		case ERvAct::Close: ChooseTool(RvLook); Station = 0; Sheet = RvNoSheet; break;
 		case ERvAct::Page: ShopPage = B.Value; break;
 		case ERvAct::Add: if (Basket.Num() < 40) Basket.Add(uint16(B.Value)); break;
 		case ERvAct::Less: if (Basket.Num()) Basket.Pop(); break;
@@ -184,6 +187,7 @@ void ARvPlayer::Press(const FRvButton& B)
 		}
 		break;
 		case ERvAct::Goto: { FVector P, F; if (World->TrainAt(Chosen, P, F)) { WantedFocus = FVector(P.X, P.Y, 0); WantedDistance = FMath::Min(WantedDistance, 400.0); } break; }
+		default: PressSheet(B);
 	}
 }
 
@@ -208,9 +212,8 @@ void ARvHud::Button(ARvPlayer& P, const FString& Label, float& X, float Y, float
 void ARvHud::DrawTrains(ARvPlayer& P, float S)
 {
 	const FRvMoment& Now = P.World->Now();
-	P.Buttons.Reset();
-	P.Window = FBox2D(ForceInit);
 	if (!Now.Infos || !Now.Rails) return;
+	if (P.Sheet) { DrawSheet(P, S); return; }
 	UFont* Font = GEngine->GetMediumFont();
 	const float W = 520 * S, Left = 14 * S, X = Left + 12 * S, Top = 52 * S;
 	auto Open = [&](float High) { P.Window = FBox2D(FVector2D(Left, Top), FVector2D(Left + W, Top + High * S)); DrawRect(Panel, Left, Top, W, High * S); float A = Left + W - 32 * S; Button(P, TEXT("x"), A, Top + 7 * S, S, ERvAct::Close, 0, false, true); };

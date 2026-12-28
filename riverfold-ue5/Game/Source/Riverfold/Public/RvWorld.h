@@ -18,6 +18,9 @@ struct FRvShared
 	TSharedPtr<FRvTriangles> Grid;
 	TArray<uint32> Corners;        ///< The same triangles, to take some away for a tunnel.
 	std::atomic<bool> bStop{false};
+	FCriticalSection DeskLock;
+	std::unique_ptr<rv::NewsDesk> Desk; ///< The newspaper. Use it only with the lock.
+	void ReadNews();
 };
 
 struct FRvNode
@@ -127,6 +130,9 @@ public:
 	static bool Load(const UObject* Context, const FString& Name); ///< Starts again with a saved game. False if there is none.
 	FString Report;                                      ///< What saving or loading has to say. The player empties it.
 	const rv::Terrain& Land() const { return Shared->World->land; }
+	std::optional<rv::Page> NextPage();
+	std::optional<rv::Line> NextLine();
+	void ClosePage();
 	rv::Result Do(const decltype(rv::Command::what)& What); ///< The only way for a player to change something.
 	void WantPlan(const rv::Draft* Draft);   ///< Call in each frame: what the player is drawing now, or nothing.
 	void WantMark(uint32 Edge);              ///< Shows a road or track in red. 0 is nothing.

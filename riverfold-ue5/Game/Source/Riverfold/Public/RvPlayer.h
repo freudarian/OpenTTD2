@@ -14,7 +14,9 @@ class UCameraComponent;
 enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDrawTrack, RvStation, RvDepot, RvSignal, RvTrain, RvRemove, RvUndo, RvTools };
 
 /** What the buttons of the windows do. */
-enum class ERvAct : uint8 { OpenTrain, OpenDepot, Back, Close, Page, Add, Less, Buy, Run, Turn, Pass, ToDepot, Sell, Copy, Watch, Orders, Skip, Forget, Wait, Goto };
+enum class ERvAct : uint8 { OpenTrain, OpenDepot, Back, Close, Page, Add, Less, Buy, Run, Turn, Pass, ToDepot, Sell, Copy, Watch, Orders, Skip, Forget, Wait, Goto, Sheet, Town, Works, Station, Place, Borrow, Repay, Ask, ClosePage, PagePlace };
+/** The windows for the company and the world. */
+enum ERvSheet { RvNoSheet, RvMoney, RvTowns, RvWorksList, RvStations, RvNews, RvOneTown, RvOneWorks };
 struct FRvButton { FBox2D Box; ERvAct Act; int32 Value; };
 
 struct FRvFrame { float Time, Ms, Game, Render, Gpu, Brush, Stream; int32 Part; };
@@ -54,6 +56,12 @@ public:
 	int32 ShopPage = 0;
 	bool bOrdering = false;            ///< Clicks on stations become orders.
 	TArray<FRvButton> Buttons;
+	int32 Sheet = RvNoSheet, Scroll = 0;
+	uint32 Subject = 0;                ///< The town or industry of the window.
+	void OpenSheet(int32 New, uint32 About = 0);
+	bool bNames = true;                ///< Of towns and stations, in the world.
+	std::optional<rv::Page> Paper;     ///< The page that lies open.
+	double PaperUntil = 0;
 	FBox2D Window = FBox2D(ForceInit);
 	const FRvTrainInfo* Info(uint32 Id) const;
 	void OpenDepot(uint32 Id);
@@ -76,6 +84,8 @@ private:
 	void UseRails(const FVector2D& At);
 	void Select(const FVector2D& At);
 	void Press(const FRvButton& Button);
+	void PressSheet(const FRvButton& Button);
+	void GoTo(const FVector2D& Place, double Far);
 	bool Command(const rv::TrainCommand& What, const TCHAR* Done);
 	void EndChain();
 	bool BuildDraft();
@@ -90,6 +100,7 @@ private:
 	void ShootTrains(float Delta);
 	bool StageCrash();
 	void ShootSpans(float Delta);
+	void ShootSheets(float Delta);
 	FVector2D Stage = FVector2D::ZeroVector;
 	double StageTurn = 0;
 	TArray<uint32> StageIds;           ///< Stations.
@@ -138,8 +149,13 @@ private:
 	void DrawCompany(const ARvPlayer& P, float S);
 	void DrawTrains(ARvPlayer& P, float S);
 	void DrawRails(const ARvPlayer& P, float S);
+	void DrawNames(ARvPlayer& P, float S);
+	void DrawSheet(ARvPlayer& P, float S);
+	void DrawMenu(ARvPlayer& P, float S);
+	void DrawPaper(ARvPlayer& P, float S);
+	TArray<FString> Wrap(const FString& Text, float Wide, UFont* Font, float Scale);
+	std::optional<rv::Line> Small;     ///< The newest line of news.
 	void Button(ARvPlayer& P, const FString& Label, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan);
-	uint32 NewsId = 0;
 	double NewsTime = 0;
 	void Ring(const ARvPlayer& P, const FVector& Middle, double Radius, FLinearColor Colour, float Thick, bool bOnLand);
 };

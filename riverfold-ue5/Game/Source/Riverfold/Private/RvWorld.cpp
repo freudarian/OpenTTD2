@@ -139,6 +139,65 @@ static TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> TakeInfos(const World& W)
 	return Out;
 }
 
+static TSharedPtr<const FRvBooks, ESPMode::ThreadSafe> TakeBooks(const World& W)
+{
+	auto Out = MakeShared<FRvBooks, ESPMode::ThreadSafe>();
+	auto Text = [](const std::string& S) { return FString(UTF8_TO_TCHAR(S.c_str())); };
+	const Economy& E = *W.Money();
+	for (const auto& [Id, T] : W.Cities()->list)
+	{
+		FRvTownInfo& I = Out->Towns.AddDefaulted_GetRef();
+		I.Id = Id; I.Name = Text(T.name); I.Place = FVector2D(T.x, T.y) / 1000;
+		I.State = Text(W.Cities()->StateOf(T, *W.Map(), E.clock.day));
+		I.People = T.people; I.Homes = T.homes; I.Jobs = T.jobs; I.Buildings = T.buildings; I.Opinion = T.OpinionOf(1);
+		if (T.past.size()) { I.Left = T.past.back().left_people; I.LeftMail = T.past.back().left_mail; }
+		if (const auto S = T.served.find(1); S != T.served.end()) { I.Mine = S->second.people_month; I.MineMail = S->second.mail_month; }
+		for (const TownData::Month& M : T.past) I.Past.Add(M.people);
+	}
+	Out->Towns.Sort([](const FRvTownInfo& A, const FRvTownInfo& B) { return A.People != B.People ? A.People > B.People : A.Id < B.Id; });
+	for (const auto& [Id, T] : E.industries)
+	{
+		if (T.gone || !T.site) continue;
+		FRvWorksInfo& I = Out->Works.AddDefaulted_GetRef();
+		I.Id = Id; I.Name = Text(T.name); I.Status = Text(E.StatusOf(T)); I.Change = Text(T.change); I.Carried = T.Carried(3);
+		I.Place = FVector2D(T.site->x, T.site->y) / 1000;
+		const Slots& S = SlotsOf(T.kind);
+		const Industry::Month Month = T.past.empty() ? T.now : T.past.back();
+		auto Goods = [&](Cargo K) { const CargoSpec& C = SpecOf(K); FString Name = Text(C.name); if (Name.Len()) Name[0] = FChar::ToUpper(Name[0]); return Name; };
+		for (size_t i = 0; i < S.in.size() && i < T.in.size(); i++) I.Takes.Add(FString::Printf(TEXT("%s: %d in store, %d came last month"), *Goods(S.in[i]), T.in[i], Month.got[i]));
+		for (size_t i = 0; i < S.out.size() && i < T.out.size(); i++) I.Makes.Add(FString::Printf(TEXT("%s: made %d last month, %d taken away"), *Goods(S.out[i]), Month.made[i], Month.taken[i]));
+	}
+	for (auto N = E.news.rbegin(); N != E.news.rend() && Out->News.Num() < 80; ++N)
+	{
+		if (N->company > 1) continue;
+		Out->News.Add({Text(TextOf(DateOf(N->day))), Text(N->text), FVector2D(N->x, N->y) / 1000, N->x != 0 || N->y != 0});
+	}
+	if (const auto C = E.companies.find(1); C != E.companies.end())
+	{
+		for (auto Y = C->second.years.rbegin(); Y != C->second.years.rend() && Out->Years.Num() < 3; ++Y) Out->Years.Emplace(Y->year, Y->rows);
+		for (const Quarter& Q : C->second.quarters) Out->Quarters.Add(Q);
+	}
+	Out->MostLoan = E.MostLoan();
+	return Out;
+}
+
+/** Gives the newspaper what is new. Runs where the rules run. */
+void FRvShared::ReadNews()
+{
+	if (!World->Money() || !World->Cities()) return;
+	FScopeLock Lock(&DeskLock);
+	if (!Desk)
+	{
+		const TownData* Largest = nullptr;
+		for (const auto& [Id, T] : World->Cities()->list) if (!Largest || T.people > Largest->people) Largest = &T;
+		Desk = std::make_unique<NewsDesk>(1, Largest ? Largest->name : std::string(), Largest ? uint32(Largest->x) : 1);
+	}
+	Desk->Read(*World->Money());
+}
+std::optional<Page> ARvWorld::NextPage() { FScopeLock Lock(&Shared->DeskLock); return Shared->Desk ? Shared->Desk->NextPage(FPlatformTime::Seconds()) : std::optional<Page>(); }
+std::optional<Line> ARvWorld::NextLine() { FScopeLock Lock(&Shared->DeskLock); return Shared->Desk ? Shared->Desk->NextLine(FPlatformTime::Seconds()) : std::optional<Line>(); }
+void ARvWorld::ClosePage() { FScopeLock Lock(&Shared->DeskLock); if (Shared->Desk) Shared->Desk->ClosePage(FPlatformTime::Seconds()); }
+
 /** @param bNew The player has just changed something, so all texts are made again. */
 static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRvMoment* Before, bool bNew = true)
 {
@@ -200,8 +259,9 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRv
 		for (const auto& [Id, I] : E->industries) (*Life)[Id] = E->LifeOf(I);
 		M->Life = Life;
 		M->Towns = std::make_shared<const std::vector<TownSpot>>(W.Here().towns);
+		M->Books = TakeBooks(W);
 	}
-	else { M->Life = Before->Life; M->Towns = Before->Towns; }
+	else { M->Books = Before->Books; M->Life = Before->Life; M->Towns = Before->Towns; }
 	M->Day = E->clock.day;
 	M->Date = E->Today();
 	M->bUnlimited = E->settings[Setting::Unlimited] != 0;
@@ -297,6 +357,7 @@ void ARvWorld::MakeWorld()
 	}
 	SparePlants.SetNum(PlantMeshes.Num());
 	Moment = Take(W, nullptr);
+	Shared->ReadNews();
 }
 
 void ARvWorld::EndPlay(const EEndPlayReason::Type Reason)
@@ -953,6 +1014,7 @@ void ARvWorld::StartStep()
 		W.Step(&Threads);
 		Out.Tiles.swap(W.changed);
 		Out.Now = Take(W, Before.Get(), false);
+		if (W.tick % 10 == 0) Shared->ReadNews();
 		return Out;
 	}, UE::Tasks::ETaskPriority::High);
 }
@@ -977,7 +1039,15 @@ Result ARvWorld::Do(const decltype(Command::what)& What)
 	const double Start = FPlatformTime::Seconds();
 	Settle();
 	Result R = Shared->World->Do(Command{1, What, 1}, Many);
-	Adopt({Take(*Shared->World, Moment.Get()), R.tiles});
+	auto Now = Take(*Shared->World, Moment.Get());
+	if (std::holds_alternative<EconomyCommand>(What) || std::holds_alternative<TownCommand>(What))
+	{
+		/* The window shows the answer at once. */
+		auto Copy = MakeShared<FRvMoment, ESPMode::ThreadSafe>(*Now);
+		if (Shared->World->Money()) Copy->Books = TakeBooks(*Shared->World);
+		Now = Copy;
+	}
+	Adopt({Now, R.tiles});
 	BrushMs += (FPlatformTime::Seconds() - Start) * 1000;
 	return R;
 }

@@ -1,0 +1,438 @@
+// The windows for money, towns, industries and stations, the newspaper, and the names on the map.
+#include "RvPlayer.h"
+#include "RvWorld.h"
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "GameFramework/PlayerController.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
+#include "rv/tuning.h"
+
+using namespace rv;
+
+namespace
+{
+	const FLinearColor Back(0.02f, 0.03f, 0.03f, 0.86f), Ink(0.93f, 0.9f, 0.82f), Dim(0.93f, 0.9f, 0.82f, 0.65f), Gold(1, 0.68f, 0.25f), Bad(1, 0.3f, 0.2f), Well(0.45f, 0.85f, 0.4f);
+	FString Str(const std::string& S) { return FString(UTF8_TO_TCHAR(S.c_str())); }
+	FString Cash(int64 Cents) { return Cents < 0 ? TEXT("- $ ") + Str(MoneyText(-Cents)) : TEXT("$ ") + Str(MoneyText(Cents)); }
+	FString Count(int32 N) { return FString::FormatAsNumber(N); }
+}
+
+void ARvPlayer::OpenSheet(int32 New, uint32 About)
+{
+	if (New && Tool == RvTrain) ChooseTool(RvLook);
+	Sheet = New;
+	Subject = About;
+	Scroll = 0;
+	Station = 0;
+}
+
+void ARvPlayer::GoTo(const FVector2D& Place, double Far)
+{
+	WantedFocus = FVector(Place, 0);
+	WantedDistance = FMath::Min(WantedDistance, Far);
+	bFollow = false;
+}
+
+void ARvPlayer::PressSheet(const FRvButton& B)
+{
+	const auto Books = World->Now().Books;
+	auto Do = [&](const auto& What, const FString& Done) { const Result R = World->Do(What); Tell(R.ok ? (R.message.empty() ? Done : Str(R.message)) : Str(R.message), R.ok); };
+	switch (B.Act)
+	{
+		case ERvAct::Sheet: OpenSheet(Sheet == B.Value ? int32(RvNoSheet) : B.Value); break;
+		case ERvAct::Town: OpenSheet(RvOneTown, B.Value); break;
+		case ERvAct::Works: OpenSheet(RvOneWorks, B.Value); break;
+		case ERvAct::Station: OpenSheet(RvNoSheet); if (Tool == RvTrain) ChooseTool(RvLook); Station = B.Value; break;
+		case ERvAct::Place:
+			if (!Books) break;
+			if (Sheet == RvNews) { if (Books->News.IsValidIndex(B.Value)) GoTo(Books->News[B.Value].Place, 600); }
+			else if (Sheet == RvOneTown) { if (const auto* T = Books->Towns.FindByPredicate([&](const FRvTownInfo& I) { return I.Id == Subject; })) GoTo(T->Place, 700); }
+			else if (const auto* W = Books->Works.FindByPredicate([&](const FRvWorksInfo& I) { return I.Id == Subject; })) GoTo(W->Place, 350);
+			break;
+		case ERvAct::Borrow: Do(EconomyCommand{Borrow{int64_t(B.Value) * 100}}, TEXT("The bank has paid")); break;
+		case ERvAct::Repay: Do(EconomyCommand{Repay{int64_t(B.Value) * 100}}, TEXT("Paid back to the bank")); break;
+		case ERvAct::Ask: Do(TownCommand{AskTown{Subject, Favour(B.Value)}}, TEXT("The council agrees")); break;
+		case ERvAct::ClosePage: Paper.reset(); World->ClosePage(); break;
+		case ERvAct::PagePlace: if (Paper) GoTo(FVector2D(Paper->x, Paper->y) / 1000, 500); break;
+		default: break;
+	}
+}
+
+TArray<FString> ARvHud::Wrap(const FString& Text, float Wide, UFont* Font, float Scale)
+{
+	TArray<FString> Words, Lines;
+	Text.ParseIntoArray(Words, TEXT(" "));
+	FString Line;
+	for (const FString& Word : Words)
+	{
+		const FString Longer = Line.IsEmpty() ? Word : Line + TEXT(" ") + Word;
+		float W = 0, H = 0;
+		GetTextSize(Longer, W, H, Font, Scale);
+		if (W > Wide && !Line.IsEmpty()) { Lines.Add(Line); Line = Word; } else Line = Longer;
+	}
+	if (!Line.IsEmpty()) Lines.Add(Line);
+	return Lines;
+}
+
+/** Below the money: one button for each window. */
+void ARvHud::DrawMenu(ARvPlayer& P, float S)
+{
+	if (!P.World->Now().Map) return;
+	const TCHAR* Names[] = {TEXT("Money"), TEXT("Towns"), TEXT("Industries"), TEXT("Stations"), TEXT("News")};
+	float X = Canvas->ClipX / 2 - 218 * S;
+	DrawRect(Back, X - 4 * S, 54 * S, 442 * S, 29 * S);
+	for (int32 i = 0; i < 5; i++)
+	{
+		const FString Name = Names[i];
+		const float Start = X;
+		Button(P, Name, X, 56 * S, S, ERvAct::Sheet, RvMoney + i, P.Sheet == RvMoney + i, true);
+		X = FMath::Max(X, Start + 88 * S);
+	}
+}
+
+/** Names of towns and stations. A click opens their window. */
+void ARvHud::DrawNames(ARvPlayer& P, float S)
+{
+	const FRvMoment& Now = P.World->Now();
+	if (!P.bNames || !Now.Books || !Now.Infos) return;
+	UFont* Font = GEngine->GetMediumFont();
+	const FVector Eye = P.World->ViewPoint;
+	TArray<FBox2D> Taken;
+	auto Name = [&](const FString& Text, const FVector2D& Place, double Up, float Size, const FLinearColor& Colour, ERvAct Act, uint32 Id) {
+		const FVector Q = Project(FVector(Place, P.World->Surface(Place.X, Place.Y) + Up) * 100);
+		if (Q.Z <= 0 || Q.X < 0 || Q.Y < 95 * S || Q.X > Canvas->ClipX || Q.Y > Canvas->ClipY - 125 * S) return;
+		float W = 0, H = 0;
+		GetTextSize(Text, W, H, Font, Size);
+		const FBox2D Box(FVector2D(Q.X - W / 2 - 7 * S, Q.Y - H / 2 - 3 * S), FVector2D(Q.X + W / 2 + 7 * S, Q.Y + H / 2 + 3 * S));
+		for (const FBox2D& B : Taken) if (B.Intersect(Box)) return;
+		Taken.Add(Box);
+		DrawRect(FLinearColor(0.02f, 0.03f, 0.03f, 0.5f), Box.Min.X, Box.Min.Y, Box.GetSize().X, Box.GetSize().Y);
+		DrawText(Text, Colour, Q.X - W / 2, Q.Y - H / 2, Font, Size);
+		if (P.Tool == RvLook) P.Buttons.Add({Box, Act, int32(Id)});
+	};
+	/* The largest towns first: a smaller one gives way. */
+	for (const FRvTownInfo& T : Now.Books->Towns)
+		if (const double Far = FVector::Dist(Eye, FVector(T.Place, 0)); Far > 350 && Far < 5000 + T.People * 14.0) Name(FString::Printf(TEXT("%s  %s"), *T.Name, *Count(T.People)), T.Place, 45, S, Ink, ERvAct::Town, T.Id);
+	for (const FRvStationInfo& T : Now.Infos->Stations)
+		if (const double Far = FVector::Dist(Eye, FVector(T.Place, 0)); T.Company == 1 && Far > 120 && Far < 4500) Name(T.Name, T.Place, 22, 0.95f * S, Gold, ERvAct::Station, T.Id);
+}
+
+void ARvHud::DrawSheet(ARvPlayer& P, float S)
+{
+	const FRvMoment& Now = P.World->Now();
+	if (!Now.Books) return;
+	const FRvBooks& Books = *Now.Books;
+	UFont* Font = GEngine->GetMediumFont();
+	const float W = 640 * S, Left = 14 * S, X = Left + 14 * S, Top = 52 * S;
+	float Y = Top + 9 * S;
+	auto Say = [&](const FString& T, const FLinearColor& C, float Dx = 0, float Size = 1) { DrawText(T, C, X + Dx * S, Y, Font, Size * S); };
+	auto SayRight = [&](const FString& T, const FLinearColor& C, float Dx, float Size = 1) { float Tw = 0, Th = 0; GetTextSize(T, Tw, Th, Font, Size * S); DrawText(T, C, X + Dx * S - Tw, Y, Font, Size * S); };
+	auto Open = [&](const FString& Title, float High) {
+		P.Window = FBox2D(FVector2D(Left, Top), FVector2D(Left + W, Top + High * S));
+		DrawRect(Back, Left, Top, W, High * S);
+		float A = Left + W - 32 * S;
+		Button(P, TEXT("x"), A, Top + 7 * S, S, ERvAct::Close, 0, false, true);
+		Say(Title, Gold, 0, 1.25f);
+		Y += 38 * S;
+	};
+	constexpr int32 ROWS_SEEN = 24;
+	auto Range = [&](int32 Num) { P.Scroll = FMath::Clamp(P.Scroll, 0, FMath::Max(0, Num - ROWS_SEEN)); return FMath::Min(Num, P.Scroll + ROWS_SEEN); };
+	auto Bottom = [&](int32 Num) { if (Num > ROWS_SEEN) Say(FString::Printf(TEXT("%d to %d of %d. Turn the wheel for more."), P.Scroll + 1, FMath::Min(Num, P.Scroll + ROWS_SEEN), Num), Dim, 0, 0.9f); };
+
+	switch (P.Sheet)
+	{
+		case RvMoney:
+		{
+			TArray<int32> Rows;
+			for (int32 r = 0; r < ROWS; r++) if (Row(r) != Row::Loan) for (const auto& Year : Books.Years) if (Year.Value[r]) { Rows.Add(r); break; }
+			const int32 Quarters = FMath::Min(20, Books.Quarters.Num());
+			Open(Str(Now.Company.empty() ? std::string("Your company") : Now.Company), 235 + FMath::Max(1, Rows.Num()) * 22 + (Quarters ? 150 : 0));
+			float Dx = 370;
+			for (const auto& Year : Books.Years) { SayRight(FString::FromInt(Year.Key), Dim, Dx); Dx += 120; }
+			Y += 24 * S;
+			if (Rows.IsEmpty()) { Say(TEXT("Nothing was earned or spent yet"), Dim); Y += 22 * S; }
+			for (int32 r : Rows)
+			{
+				Say(UTF8_TO_TCHAR(NameOf(Row(r))), Ink);
+				Dx = 370;
+				for (const auto& Year : Books.Years) { if (Year.Value[r]) SayRight(Cash(Year.Value[r]), Year.Value[r] < 0 ? Bad : Well, Dx); Dx += 120; }
+				Y += 22 * S;
+			}
+			DrawRect(Dim, X, Y + 2 * S, W - 28 * S, 1);
+			Y += 7 * S;
+			Say(TEXT("Together"), Gold);
+			Dx = 370;
+			for (const auto& Year : Books.Years) { int64 Sum = 0; for (int32 r : Rows) Sum += Year.Value[r]; SayRight(Cash(Sum), Sum < 0 ? Bad : Well, Dx); Dx += 120; }
+			Y += 34 * S;
+			Say(FString::Printf(TEXT("In the bank: %s"), *Cash(Now.Cash)), Now.Cash < 0 ? Bad : Ink);
+			Say(FString::Printf(TEXT("Loan: %s of at most %s"), *Cash(Now.Loan), *Cash(Books.MostLoan)), Ink, 250);
+			Y += 28 * S;
+			float Bx = X;
+			Button(P, TEXT("Borrow ") + Cash(tune::LOAN_STEP), Bx, Y, S, ERvAct::Borrow, int32(tune::LOAN_STEP / 100), false, Now.Loan < Books.MostLoan);
+			Button(P, TEXT("Borrow all"), Bx, Y, S, ERvAct::Borrow, 0, false, Now.Loan < Books.MostLoan);
+			Button(P, TEXT("Pay back ") + Cash(tune::LOAN_STEP), Bx, Y, S, ERvAct::Repay, int32(tune::LOAN_STEP / 100), false, Now.Loan > 0);
+			Button(P, TEXT("Pay back all"), Bx, Y, S, ERvAct::Repay, 0, false, Now.Loan > 0);
+			Y += 36 * S;
+			if (!Quarters) { Say(TEXT("After three months you see here how the company is doing."), Dim); break; }
+			const Quarter& Newest = Books.Quarters.Last();
+			Say(FString::Printf(TEXT("Value of the company: %s     Performance: %d of 1,000, %s"), *Cash(Newest.value), Newest.rating, UTF8_TO_TCHAR(TitleOf(Newest.rating))), Ink);
+			Y += 26 * S;
+			int64 Most = 1;
+			for (int32 i = 0; i < Quarters; i++) { const Quarter& Q = Books.Quarters[Books.Quarters.Num() - Quarters + i]; Most = FMath::Max3<int64>(Most, Q.income, -Q.costs); }
+			for (int32 i = 0; i < Quarters; i++)
+			{
+				const Quarter& Q = Books.Quarters[Books.Quarters.Num() - Quarters + i];
+				const float A = X + i * 30 * S, In = 88 * S * Q.income / Most, Out = 88 * S * FMath::Abs(Q.costs) / Most;
+				DrawRect(Well.CopyWithNewOpacity(0.85f), A, Y + 92 * S - In, 12 * S, In);
+				DrawRect(Bad.CopyWithNewOpacity(0.85f), A + 13 * S, Y + 92 * S - Out, 12 * S, Out);
+			}
+			Y += 98 * S;
+			Say(TEXT("Each quarter: income green, costs red"), Dim, 0, 0.9f);
+			break;
+		}
+		case RvTowns:
+		{
+			const int32 Num = Books.Towns.Num(), End = Range(Num);
+			Open(FString::Printf(TEXT("Towns (%d)"), Num), 100 + (End - P.Scroll) * 28);
+			Say(TEXT("People"), Dim, 260); Say(TEXT("They think of you"), Dim, 350);
+			Y += 22 * S;
+			for (int32 i = P.Scroll; i < End; i++)
+			{
+				const FRvTownInfo& T = Books.Towns[i];
+				float Bx = X;
+				Button(P, T.Name, Bx, Y, S, ERvAct::Town, T.Id, false, true);
+				Y += 4 * S;
+				SayRight(Count(T.People), Ink, 310);
+				Say(UTF8_TO_TCHAR(OpinionWord(T.Opinion)), T.Opinion < -200 ? Bad : T.Opinion > 200 ? Well : Ink, 350);
+				Y += 24 * S;
+			}
+			Bottom(Num);
+			break;
+		}
+		case RvOneTown:
+		{
+			const FRvTownInfo* T = Books.Towns.FindByPredicate([&](const FRvTownInfo& I) { return I.Id == P.Subject; });
+			if (!T) { P.Sheet = RvTowns; break; }
+			const TArray<FString> State = Wrap(T->State, W - 28 * S, Font, S);
+			const int32 Months = FMath::Min(60, T->Past.Num());
+			Open(T->Name, 270 + State.Num() * 21 + int32(Favour::COUNT) * 30 + (Months > 1 ? 105 : 0));
+			Say(FString::Printf(TEXT("%s people, room for %s, work for %s, %s buildings"), *Count(T->People), *Count(T->Homes), *Count(T->Jobs), *Count(T->Buildings)), Ink);
+			Y += 26 * S;
+			for (const FString& L : State) { Say(L, Dim); Y += 21 * S; }
+			Y += 6 * S;
+			Say(FString::Printf(TEXT("Last month %s travellers and %s bags of mail left the town. With you: %s and %s."), *Count(T->Left), *Count(T->LeftMail), *Count(T->Mine), *Count(T->MineMail)), Ink, 0, 0.95f);
+			Y += 28 * S;
+			float Bx = X;
+			Button(P, TEXT("Show"), Bx, Y, S, ERvAct::Place, 0, false, true);
+			Button(P, TEXT("All towns"), Bx, Y, S, ERvAct::Sheet, RvTowns, false, true);
+			Y += 38 * S;
+			if (Months > 1)
+			{
+				int32 Low = MAX_int32, High = 1;
+				for (int32 i = T->Past.Num() - Months; i < T->Past.Num(); i++) { Low = FMath::Min(Low, T->Past[i]); High = FMath::Max(High, T->Past[i]); }
+				Low = FMath::Min(Low, High * 9 / 10);
+				for (int32 i = 0; i < Months; i++) { const float H = 74 * S * (T->Past[T->Past.Num() - Months + i] - Low) / FMath::Max(1, High - Low) + 3 * S; DrawRect(Gold.CopyWithNewOpacity(0.75f), X + i * 10 * S, Y + 78 * S - H, 8 * S, H); }
+				Y += 82 * S;
+				Say(TEXT("People, for each month"), Dim, 0, 0.9f);
+				Y += 23 * S;
+			}
+			Say(FString::Printf(TEXT("The council thinks your company is %s"), UTF8_TO_TCHAR(OpinionWord(T->Opinion))), T->Opinion < -200 ? Bad : T->Opinion > 200 ? Well : Ink, 0, 1.05f);
+			Y += 30 * S;
+			for (int32 f = 0; f < int32(Favour::COUNT); f++)
+			{
+				const FavourSpec& Spec = SpecOf(Favour(f));
+				Bx = X;
+				Button(P, FString(TEXT("Pay for ")) + UTF8_TO_TCHAR(Spec.name), Bx, Y, S, ERvAct::Ask, f, false, T->Opinion >= Spec.opinion);
+				Y += 4 * S;
+				SayRight(Cash(Spec.price), T->Opinion >= Spec.opinion ? Gold : Dim, 380);
+				if (T->Opinion < Spec.opinion) Say(TEXT("They must like you more"), Dim, 400, 0.9f);
+				Y += 26 * S;
+			}
+			break;
+		}
+		case RvWorksList:
+		{
+			/* The nearest first. */
+			TArray<const FRvWorksInfo*> List;
+			for (const FRvWorksInfo& I : Books.Works) List.Add(&I);
+			const FVector2D Here(P.World->ViewPoint);
+			Algo::Sort(List, [&](const FRvWorksInfo* A, const FRvWorksInfo* B) { return FVector2D::DistSquared(A->Place, Here) < FVector2D::DistSquared(B->Place, Here); });
+			const int32 Num = List.Num(), End = Range(Num);
+			Open(FString::Printf(TEXT("Industries (%d), the nearest first"), Num), 82 + (End - P.Scroll) * 28);
+			for (int32 i = P.Scroll; i < End; i++)
+			{
+				float Bx = X;
+				Button(P, List[i]->Name, Bx, Y, S, ERvAct::Works, List[i]->Id, false, true);
+				Y += 4 * S;
+				DrawText(List[i]->Status.Left(FMath::Max(0, int32((Left + W - Bx - 60 * S) / (8.2f * S)))), Dim, Bx + 4 * S, Y, Font, 0.95f * S);
+				SayRight(FString::Printf(TEXT("%d%%"), List[i]->Carried), List[i]->Carried > 0 ? Well : Dim, 608);
+				Y += 24 * S;
+			}
+			Bottom(Num);
+			break;
+		}
+		case RvOneWorks:
+		{
+			const FRvWorksInfo* I = Books.Works.FindByPredicate([&](const FRvWorksInfo& T) { return T.Id == P.Subject; });
+			if (!I) { P.Sheet = RvWorksList; break; }
+			const TArray<FString> Status = Wrap(I->Status, W - 28 * S, Font, S), Change = Wrap(I->Change, W - 28 * S, Font, S);
+			Open(I->Name, 130 + (Status.Num() + Change.Num() + I->Takes.Num() + I->Makes.Num()) * 22 + (I->Takes.Num() ? 28 : 0) + (I->Makes.Num() ? 50 : 0));
+			for (const FString& L : Status) { Say(L, Ink); Y += 22 * S; }
+			for (const FString& L : Change) { Say(L, Dim); Y += 22 * S; }
+			if (I->Takes.Num()) { Y += 5 * S; Say(TEXT("Needs"), Gold); Y += 23 * S; for (const FString& L : I->Takes) { Say(L, Ink); Y += 22 * S; } }
+			if (I->Makes.Num())
+			{
+				Y += 5 * S; Say(TEXT("Makes"), Gold); Y += 23 * S;
+				for (const FString& L : I->Makes) { Say(L, Ink); Y += 22 * S; }
+				Say(FString::Printf(TEXT("In the last three months %d%% was taken away."), I->Carried), Dim); Y += 22 * S;
+			}
+			Y += 10 * S;
+			float Bx = X;
+			Button(P, TEXT("Show"), Bx, Y, S, ERvAct::Place, 0, false, true);
+			Button(P, TEXT("All industries"), Bx, Y, S, ERvAct::Sheet, RvWorksList, false, true);
+			break;
+		}
+		case RvStations:
+		{
+			TArray<const FRvStationInfo*> List;
+			for (const FRvStationInfo& I : Now.Infos->Stations) if (I.Company == 1) List.Add(&I);
+			const int32 Num = List.Num(), End = Range(Num);
+			Open(FString::Printf(TEXT("Stations (%d)"), Num), 82 + FMath::Max(1, End - P.Scroll) * 28);
+			if (!Num) Say(TEXT("None yet. Press 7 and click where the platforms start and end."), Dim);
+			for (int32 i = P.Scroll; i < End; i++)
+			{
+				float Bx = X;
+				Button(P, List[i]->Name, Bx, Y, S, ERvAct::Station, List[i]->Id, false, true);
+				if (List[i]->Lines.Num()) DrawText(List[i]->Lines[0].Left(FMath::Max(0, int32((Left + W - Bx - 10 * S) / (8.2f * S)))), Dim, Bx + 4 * S, Y + 4 * S, Font, 0.95f * S);
+				Y += 28 * S;
+			}
+			Bottom(Num);
+			break;
+		}
+		case RvNews:
+		{
+			const int32 Num = Books.News.Num();
+			P.Scroll = FMath::Clamp(P.Scroll, 0, FMath::Max(0, Num - 1));
+			Open(TEXT("News"), 800);
+			if (!Num) Say(TEXT("Nothing has happened yet"), Dim);
+			for (int32 i = P.Scroll; i < Num; i++)
+			{
+				const FRvNewsLine& N = Books.News[i];
+				const TArray<FString> Lines = Wrap(N.Text, W - 110 * S, Font, S);
+				if (Y + (28 + Lines.Num() * 20) * S > Top + 790 * S) break;
+				Say(N.Date, Dim, 0, 0.9f);
+				if (N.bPlace) { float Bx = Left + W - 72 * S; Button(P, TEXT("Show"), Bx, Y + 4 * S, S, ERvAct::Place, i, false, true); }
+				Y += 18 * S;
+				for (const FString& L : Lines) { Say(L, Ink); Y += 20 * S; }
+				Y += 10 * S;
+			}
+			break;
+		}
+	}
+}
+
+/** A page of the newspaper at the right. It goes away by itself. */
+void ARvHud::DrawPaper(ARvPlayer& P, float S)
+{
+	const double Now = FPlatformTime::Seconds();
+	if (!P.Paper)
+	{
+		P.Paper = P.World->NextPage();
+		if (P.Paper) P.PaperUntil = Now + FMath::Max(6.0, P.Paper->seconds);
+	}
+	if (!P.Paper) return;
+	if (Now > P.PaperUntil) { P.Paper.reset(); return; }
+	UFont* Font = GEngine->GetMediumFont();
+	const FLinearColor Print(0.05f, 0.04f, 0.03f);
+	const float W = 460 * S, X = Canvas->ClipX - W - 14 * S;
+	const TArray<FString> Head = Wrap(Str(P.Paper->headline), W - 40 * S, Font, 1.6f * S), Lines = Wrap(Str(P.Paper->text), W - 40 * S, Font, 1.05f * S);
+	const float High = (128 + Head.Num() * 31 + Lines.Num() * 22) * S;
+	float Y = Canvas->ClipY - 130 * S - High;
+	auto Middle = [&](const FString& T, float Size) { float Tw = 0, Th = 0; GetTextSize(T, Tw, Th, Font, Size * S); DrawText(T, Print, X + (W - Tw) / 2, Y, Font, Size * S); };
+	const FBox2D Page(FVector2D(X, Y), FVector2D(X + W, Y + High));
+	DrawRect(FLinearColor(0, 0, 0, 0.4f), X + 5 * S, Y + 5 * S, W, High);
+	DrawRect(FLinearColor(0.80f, 0.75f, 0.62f), X, Y, W, High);
+	Y += 10 * S;
+	Middle(Str(P.Paper->paper), 1.5f);
+	Y += 32 * S;
+	DrawRect(Print, X + 16 * S, Y, W - 32 * S, 2 * S);
+	Y += 4 * S;
+	Middle(Str(P.Paper->date), 0.9f);
+	Y += 20 * S;
+	DrawRect(Print, X + 16 * S, Y, W - 32 * S, 1 * S);
+	Y += 10 * S;
+	for (const FString& L : Head) { Middle(L, 1.6f); Y += 31 * S; }
+	for (const FString& L : Lines) { DrawText(L, Print, X + 20 * S, Y, Font, 1.05f * S); Y += 22 * S; }
+	Y += 9 * S;
+	float Bx = X + 20 * S;
+	if (P.Paper->has_place) Button(P, TEXT("Show"), Bx, Y, S, ERvAct::PagePlace, 0, true, true);
+	Button(P, TEXT("Close"), Bx, Y, S, ERvAct::ClosePage, 0, true, true);
+}
+
+/** Pictures of the windows, with -RvShots -RvSheets. */
+void ARvPlayer::ShootSheets(float Delta)
+{
+	static const TCHAR* Names[] = {TEXT("1-money"), TEXT("2-towns"), TEXT("3-town"), TEXT("4-industries"), TEXT("5-industry"), TEXT("6-stations"), TEXT("7-news"), TEXT("8-names"), TEXT("9-paper")};
+	const int32 Count = UE_ARRAY_COUNT(Names);
+	const auto Books = World->Now().Books;
+	if (TestWait == 0)
+	{
+		auto Log = [](const TCHAR* What, bool bOk) { UE_LOG(LogTemp, Display, TEXT("Riverfold windows: %s %s"), What, bOk ? TEXT("ok") : TEXT("FAILED")); };
+		switch (Shot)
+		{
+			case 0:
+			{
+				if (!StageLines()) { FGenericPlatformMisc::RequestExit(false); return; }
+				const FString Why = StageTrains();
+				Log(*(TEXT("two trains ") + Why), Why.IsEmpty());
+				World->Do(TrainCommand{RunTrain{StageTrain[0], true}});
+				const int32 Start = World->Now().Day;
+				Log(TEXT("half a year passes"), HurryUntil([&] { return World->Now().Day > Start + 190; }, 12000));
+				OpenSheet(RvMoney);
+				break;
+			}
+			case 1: OpenSheet(RvTowns); break;
+			case 2: if (Books && Books->Towns.Num()) OpenSheet(RvOneTown, Books->Towns[0].Id); break;
+			case 3: OpenSheet(RvWorksList); break;
+			case 4:
+			{
+				/* One that makes and needs something tells the most. */
+				const FRvWorksInfo* Best = nullptr;
+				if (Books) for (const FRvWorksInfo& I : Books->Works) if (!Best || I.Takes.Num() + I.Makes.Num() > Best->Takes.Num() + Best->Makes.Num()) Best = &I;
+				if (Best) OpenSheet(RvOneWorks, Best->Id);
+				break;
+			}
+			case 5: OpenSheet(RvStations); break;
+			case 6: OpenSheet(RvNews); break;
+			case 7: OpenSheet(RvNoSheet); break;
+			case 8:
+			{
+				Page Sheet;
+				Sheet.paper = "The Riverfold Lantern"; Sheet.date = TextOf(World->Now().Date);
+				Sheet.headline = "First train arrives!"; Sheet.text = "Citizens celebrate. The first train of the company has arrived at the station, and many people came to see it.";
+				Sheet.seconds = 60; Sheet.has_place = true;
+				Paper = Sheet;
+				PaperUntil = FPlatformTime::Seconds() + 60;
+				break;
+			}
+		}
+	}
+	bShowPanels = true;
+	const Vec2 Home = World->Home();
+	const bool bFar = Shot >= 7;
+	Focus = WantedFocus = FVector(Home.x, Home.y, 0);
+	Distance = WantedDistance = bFar ? 2600 : 900;
+	Yaw = WantedYaw = -60;
+	Pitch = WantedPitch = bFar ? -50 : -38;
+	FocusHeight = World->Surface(Home.x, Home.y);
+	PlaceCamera(0);
+	TestWait += Delta;
+	Settled = World->IsComplete() ? Settled + 1 : 0;
+	if (TestWait < 1000 && TestWait > 2.5 && (Settled > 20 || TestWait > 12))
+	{
+		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + Names[Shot] + TEXT(".png")), true, false);
+		TestWait = 1000;
+	}
+	if (TestWait > 1000.5) { TestWait = 0; Settled = 0; if (++Shot >= Count) { Shot = Count - 1; FGenericPlatformMisc::RequestExit(false); } }
+}

@@ -7,6 +7,7 @@
 #undef PI
 #undef IN
 #undef OUT
+#include "rv/paper.h"
 #include "rv/surface.h"
 #include "rv/world.h"
 #pragma pop_macro("OUT")
@@ -40,6 +41,35 @@ struct FRvTrainInfo
 struct FRvStationInfo { uint32 Id = 0; uint8 Company = 0; FString Name; FVector2D Place = FVector2D::ZeroVector; TArray<FString> Lines; };
 struct FRvInfos { TArray<FRvTrainInfo> Trains; TArray<FRvStationInfo> Stations; };
 
+struct FRvTownInfo
+{
+	uint32 Id = 0;
+	FString Name, State;
+	FVector2D Place = FVector2D::ZeroVector;
+	int32 People = 0, Homes = 0, Jobs = 0, Buildings = 0, Opinion = 0;
+	int32 Left = 0, LeftMail = 0, Mine = 0, MineMail = 0;  ///< Travellers and mail in the last month, and with this company.
+	TArray<int32> Past;                                    ///< People at the end of each month.
+};
+struct FRvWorksInfo
+{
+	uint32 Id = 0;
+	FString Name, Status, Change;
+	FVector2D Place = FVector2D::ZeroVector;
+	int32 Carried = 0;                                     ///< Per cent of its products in the last months.
+	TArray<FString> Takes, Makes;
+};
+struct FRvNewsLine { FString Date, Text; FVector2D Place = FVector2D::ZeroVector; bool bPlace = false; };
+/** Books, towns and industries, for their windows. Made every two seconds. */
+struct FRvBooks
+{
+	TArray<FRvTownInfo> Towns;                             ///< The largest first.
+	TArray<FRvWorksInfo> Works;
+	TArray<FRvNewsLine> News;                              ///< The newest first.
+	TArray<TPair<int32, std::array<int64_t, rv::ROWS>>> Years; ///< This year first.
+	TArray<rv::Quarter> Quarters;
+	int64 MostLoan = 0;
+};
+
 /** What the picture and the windows need from one moment of the world. It never changes, so any thread can read it while the rules go on. */
 struct FRvMoment
 {
@@ -61,6 +91,7 @@ struct FRvMoment
 	std::shared_ptr<const std::map<uint32_t, bool>> Green;   ///< The signals that show green.
 	std::vector<rv::Wreck> Wrecks;
 	TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> Infos;
+	TSharedPtr<const FRvBooks, ESPMode::ThreadSafe> Books;
 	std::vector<rv::Train> Trains;
 	int32 Day = 0;                                           ///< Of the money clock.
 	rv::Date Date;

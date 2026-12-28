@@ -152,7 +152,10 @@ void ARvPlayer::Play(float Delta)
 	if (SinceSave > 600 && !bTest && !bChain) { SinceSave = 0; World->Save(FString::Printf(TEXT("autosave-%d"), ++Saves % 3 + 1)); }
 	const FKey Tools[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero, EKeys::Delete};
 	for (int32 i = 0; i < 11; i++) if (Hit(Tools[i])) ChooseTool(Tool == i + 1 ? RvLook : i + 1);
-	if (Hit(EKeys::Escape)) { if (bChain) EndChain(); else ChooseTool(RvLook); }
+	const TPair<FKey, int32> Sheets[] = {{EKeys::F2, RvMoney}, {EKeys::F3, RvTowns}, {EKeys::F4, RvWorksList}, {EKeys::F6, RvStations}, {EKeys::F7, RvNews}};
+	if (World->Now().Map) for (const auto& [Which, What] : Sheets) if (Hit(Which)) OpenSheet(Sheet == What ? RvNoSheet : What);
+	if (Hit(EKeys::N)) bNames = !bNames;
+	if (Hit(EKeys::Escape)) { if (Sheet && !bChain) OpenSheet(RvNoSheet); else if (bChain) EndChain(); else ChooseTool(RvLook); }
 	if (Hit(EKeys::Z) && (Down(EKeys::LeftControl) || Down(EKeys::RightControl))) Undo();
 	if (Hit(EKeys::X) && Tool == RvDrawRoad) bStraight = !bStraight;
 	if (Hit(EKeys::G) && (Tool == RvDrawRoad || Tool == RvDrawTrack)) bSteady = !bSteady;
@@ -171,10 +174,15 @@ void ARvPlayer::Play(float Delta)
 		if (!Hit(EKeys::LeftMouseButton)) continue;
 		if (i == RvUndo) Undo(); else ChooseTool(Tool == i ? RvLook : i);
 	}
-	if (bMouse && Window.bIsValid && Window.IsInside(Now))
+	const bool bInWindow = bMouse && Window.bIsValid && Window.IsInside(Now);
+	bOverBar |= bInWindow;
+	/* What was drawn last lies on top. */
+	if (bMouse) for (int32 i = Buttons.Num() - 1; i >= 0; i--)
 	{
+		if (!Buttons[i].Box.IsInside(Now)) continue;
 		bOverBar = true;
-		if (Hit(EKeys::LeftMouseButton)) for (const FRvButton& B : Buttons) if (B.Box.IsInside(Now)) { const FRvButton Copy = B; Press(Copy); break; }
+		if (Hit(EKeys::LeftMouseButton)) { const FRvButton Copy = Buttons[i]; Press(Copy); }
+		break;
 	}
 	bHasPoint = !bOverBar && bMouse && PC->DeprojectScreenPositionToWorld(X, Y, Start, Sight) && World->Pick(Start / 100, Sight, Point);
 	if (Down(EKeys::RightMouseButton) || Down(EKeys::MiddleMouseButton))
@@ -192,7 +200,8 @@ void ARvPlayer::Play(float Delta)
 	Mouse = Now;
 
 	const int32 Wheel = int32(Hit(EKeys::MouseScrollUp)) - int32(Hit(EKeys::MouseScrollDown));
-	if (Wheel != 0)
+	if (Wheel != 0 && bInWindow) Scroll = FMath::Max(0, Scroll - Wheel * 3);
+	else if (Wheel != 0)
 	{
 		if ((Tool == RvDrawRoad || Tool == RvDrawTrack) && Down(EKeys::LeftControl)) Up = FMath::Clamp(Up + Wheel, -15.0, 60.0);
 		else if (Tool >= RvRaise && Tool <= RvFlatten && Down(EKeys::LeftControl)) Radius = FMath::Clamp(Radius * (Wheel > 0 ? 1.15 : 1 / 1.15), 8.0, 200.0);
@@ -233,6 +242,7 @@ void ARvPlayer::ChooseTool(int32 NewTool)
 	EndChain();
 	Up = 0;
 	Tool = NewTool;
+	if (Tool == RvTrain) Sheet = RvNoSheet;
 	World->WantPlan(nullptr);
 	World->WantSite(nullptr);
 	World->WantMark(0);
@@ -539,6 +549,38 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({0.8, [] {}, [=, this] { FVector P, F; Check(bFollow && World->TrainAt(Chosen, P, F) && FVector::Dist2D(P, WantedFocus) < 5, TEXT("the camera follows the train")); }});
 		ClickButton(ERvAct::Close, -1);
 		Steps.Add({0.1, [] {}, [=, this] { Check(Tool == RvLook, TEXT("the window closes")); bFollow = false; }});
+		/* The windows of the company and the world. */
+		ClickButton(ERvAct::Sheet, RvMoney);
+		Steps.Add({0.1, [] {}, [=, this] { Check(Sheet == RvMoney && Window.bIsValid, TEXT("a button opens the window for money")); OldCount = int32(World->Now().Loan / 100000); }});
+		Steps.Add({0.2, [=, this] { for (const FRvButton& B : Buttons) if ((B.Act == ERvAct::Borrow || B.Act == ERvAct::Repay) && B.Value) { const FVector2D C = B.Box.GetCenter(); PC->SetMouseLocation(C.X, C.Y); return; } Check(false, TEXT("a button for the loan is missing")); }, [] {}});
+		Steps.Add(Tap(EKeys::LeftMouseButton));
+		Steps.Add({0.3, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(int32(World->Now().Loan / 100000) != OldCount, TEXT("a button changes the loan")); }});
+		Steps.Add(Tap(EKeys::F3));
+		Steps.Add({0.2, [] {}, [=, this] { Check(Sheet == RvTowns, TEXT("F3 opens the list of towns")); }});
+		ClickButton(ERvAct::Town, -1);
+		Steps.Add({0.1, [] {}, [=, this] { Check(Sheet == RvOneTown && Subject, TEXT("a click on a town opens its window")); OldFocus = WantedFocus; }});
+		ClickButton(ERvAct::Place, -1);
+		Steps.Add({0.1, [] {}, [=, this] { const auto B = World->Now().Books; const FRvTownInfo* T = B ? B->Towns.FindByPredicate([&](const FRvTownInfo& I) { return I.Id == Subject; }) : nullptr; Check(T && FVector2D::Distance(FVector2D(WantedFocus), T->Place) < 1, TEXT("Show moves the camera to the town")); }});
+		ClickButton(ERvAct::Sheet, RvWorksList);
+		Steps.Add({0.1, [] {}, [=, this] { Check(Sheet == RvWorksList, TEXT("a button opens the list of industries")); }});
+		Steps.Add({0.3, [=, this] { OldCount = Scroll; PC->SetMouseLocation(Window.GetCenter().X, Window.GetCenter().Y); }, [] {}});
+		Steps.Add(Tap(EKeys::MouseScrollDown));
+		Steps.Add({0.2, [] {}, [=, this] { const auto B = World->Now().Books; Check(Scroll > OldCount || !B || B->Works.Num() <= 24, TEXT("the wheel moves a long list")); }});
+		ClickButton(ERvAct::Works, -1);
+		Steps.Add({0.1, [] {}, [=, this] { Check(Sheet == RvOneWorks && Subject, TEXT("a click on an industry opens its window")); }});
+		ClickButton(ERvAct::Sheet, RvStations);
+		ClickButton(ERvAct::Station, -1);
+		Steps.Add({0.2, [] {}, [=, this] { Check(Sheet == RvNoSheet && Station && Window.bIsValid, TEXT("the list of stations opens a station")); }});
+		ClickButton(ERvAct::Sheet, RvNews);
+		Steps.Add({0.1, [] {}, [=, this] { Check(Sheet == RvNews, TEXT("a button opens the news")); }});
+		Steps.Add(Tap(EKeys::Escape));
+		Steps.Add({0.2, [] {}, [=, this] { Check(Sheet == RvNoSheet && !Window.bIsValid, TEXT("Esc closes the window")); }});
+		/* Names on the map. */
+		Steps.Add({1.5, [this] { const Vec2 H = World->Home(); Focus = WantedFocus = FVector(H.x, H.y, 0); Distance = WantedDistance = 1800; WantedPitch = -50; }, [] {}});
+		ClickButton(ERvAct::Town, -1);
+		Steps.Add({0.1, [] {}, [=, this] { Check(Sheet == RvOneTown && Subject, TEXT("a click on the name of a town opens its window")); }});
+		Steps.Add(Tap(EKeys::N));
+		Steps.Add({0.3, [] {}, [=, this] { Check(!bNames, TEXT("N hides the names")); bNames = true; OpenSheet(RvNoSheet); }});
 		Steps.Add({0.5, [this] { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT(".png"), true, false); }, [] {}});
 		Steps.Add(Tap(EKeys::F5));
 		Steps.Add({2, [] {}, [=, this] { Check(Message == TEXT("The game is saved"), TEXT("F5 saves the game")); KeyReport += TEXT("       ") + Message + TEXT("\n"); LoadReport = KeyReport; LoadEdges = CountEdges(World); LoadTrains = World->Now().Trains.size() + World->Now().Fleet.Num() * 100; LoadDay = World->Now().Day; }});
@@ -610,6 +652,7 @@ void ARvPlayer::RunTest(float Delta)
 	};
 	static const bool bTrains = FParse::Param(FCommandLine::Get(), TEXT("RvTrains"));
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvSpans"))) { ShootSpans(Delta); return; }
+	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvSheets"))) { ShootSheets(Delta); return; }
 	if (bShots && bTrains) { ShootTrains(Delta); return; }
 	if (bShots)
 	{
@@ -938,13 +981,13 @@ void ARvHud::DrawCompany(const ARvPlayer& P, float S)
 	X += W[1] + Gap;
 	DrawText(Date, Pale, X, Y + 10 * S, Font, 1.1f * S);
 	/* News stays for a while. */
-	if (Now.News.id != NewsId) { NewsId = Now.News.id; NewsTime = GetWorld()->GetTimeSeconds(); }
-	if (!NewsId || GetWorld()->GetTimeSeconds() - NewsTime > 14) return;
-	const FString Text = UTF8_TO_TCHAR(Now.News.text.c_str());
+	if (auto New = P.World->NextLine()) { Small = New; NewsTime = GetWorld()->GetTimeSeconds(); }
+	if (!Small || GetWorld()->GetTimeSeconds() - NewsTime > 14) return;
+	const FString Text = UTF8_TO_TCHAR(Small->text.c_str());
 	float Tw = 0, Th = 0;
 	GetTextSize(Text, Tw, Th, Font, S);
-	DrawRect(Panel, (Canvas->ClipX - Tw) / 2 - 12 * S, Y + 46 * S, Tw + 24 * S, Th + 12 * S);
-	DrawText(Text, Pale, (Canvas->ClipX - Tw) / 2, Y + 52 * S, Font, S);
+	DrawRect(Panel, (Canvas->ClipX - Tw) / 2 - 12 * S, Y + 80 * S, Tw + 24 * S, Th + 12 * S);
+	DrawText(Text, Pale, (Canvas->ClipX - Tw) / 2, Y + 86 * S, Font, S);
 }
 
 void ARvHud::DrawHUD()
@@ -962,7 +1005,10 @@ void ARvHud::DrawHUD()
 		DrawRect(FLinearColor(1, 0.68f, 0.25f), X, Y, W * P->Loaded, 6 * S);
 		return;
 	}
+	P->Buttons.Reset();
+	P->Window = FBox2D(ForceInit);
 	if (P->bTest && !P->bShowPanels) return;
+	DrawNames(*P, S);
 	if (P->Tool >= RvRaise && P->Tool <= RvFlatten && P->bHasPoint) Ring(*P, P->Point, P->Radius, Warm, 2 * S, true);
 	if (P->Tool == RvDrawRoad || P->Tool == RvDrawTrack) DrawLine(*P, S);
 	if (P->Tool == RvStation || P->Tool == RvDepot || P->Tool == RvSignal) DrawRails(*P, S);
@@ -980,6 +1026,8 @@ void ARvHud::DrawHUD()
 	DrawBar(*P, S);
 	if (P->World->Now().Map) DrawCompany(*P, S);
 	DrawTrains(*P, S);
+	DrawMenu(*P, S);
+	DrawPaper(*P, S);
 
 	UFont* Font = GEngine->GetMediumFont();
 	double Sum = 0, Worst = 0;
@@ -988,7 +1036,7 @@ void ARvHud::DrawHUD()
 	DrawText(FString::Printf(TEXT("%.0f fps   longest %.0f ms   Lumen %s"), P->Recent.Num() * 1000 / FMath::Max(1.0, Sum), Worst, P->World->IsLumenOn() ? TEXT("on") : TEXT("off")), Pale, 22 * S, 20 * S, Font, S);
 	if (!P->bHelp || P->Window.bIsValid) return;
 	const TCHAR* Help[] = {TEXT("W A S D   move (Shift: faster)"), TEXT("Wheel   zoom to the mouse"), TEXT("Hold right mouse, Q, E   turn"), TEXT("1 - 0   tools, left mouse to use"), TEXT("Ctrl + wheel   brush size, or height"), TEXT("R F   end of the line up or down"), TEXT("X   straight or smooth road"), TEXT("Pull from the start   direction"), TEXT("Right click, Esc   end the line"), TEXT("Ctrl + Z   undo"), TEXT("Click on a train, depot or station"),
-		TEXT("T   follow the train"), TEXT("H   back to the town"), TEXT("L   Lumen on or off"), TEXT("F5   save     F9   load"), TEXT("F1   hide this"), TEXT("Alt + F4   stop")};
+		TEXT("T   follow the train"), TEXT("H   back to the town"), TEXT("L   Lumen on or off"), TEXT("F2 F3 F4 F6 F7   windows"), TEXT("N   names on the map"), TEXT("F5   save     F9   load"), TEXT("F1   hide this"), TEXT("Alt + F4   stop")};
 	DrawRect(Panel, 14 * S, 52 * S, 270 * S, 10 * S + UE_ARRAY_COUNT(Help) * 20 * S);
 	for (int32 i = 0; i < UE_ARRAY_COUNT(Help); i++) DrawText(Help[i], Pale, 22 * S, (57 + i * 20) * S, Font, S);
 }
