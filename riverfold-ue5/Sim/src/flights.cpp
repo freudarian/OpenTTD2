@@ -213,11 +213,13 @@ void Planes::Avoid(int64_t tick)
 	for (Plane *s : this->aloft) {
 		if (s->phase != Phase::Flying || s->over || tick < s->dodge_until - 100) continue;
 		for (const Plane *o : this->aloft) {
-			if (o == s || (o->phase == Phase::Flying && !o->over && o->id > s->id) || std::abs(o->z - s->z) >= AIR_GAP) continue;
+			if (o == s || (o->phase == Phase::Flying && !o->over && o->id > s->id) ) continue;
+			const double high = o->phase == Phase::Circling && o->layer >= 0 ? o->layer * AIR_STEP : o->z; // Where it is, or will be soon.
+			if (std::min(std::abs(o->z - s->z), std::abs(high - s->z)) >= AIR_GAP) continue;
 			const bool circle = o->phase == Phase::Circling && (o->round - s->round).Length() > 1;
 			if (circle ? !Enters(*s, *o, AIR_SOON * 2.5, Bend(*o) + AIR_NEAR) : !Near(*s, *o, AIR_SOON * 1.5, AIR_NEAR * 1.5)) continue;
-			s->dodge = s->z >= o->z || (tick < s->dodge_until && s->dodge > 0) ? 1 : -1;
-			s->dodge_z = o->z + s->dodge * AIR_STEP / 2;
+			s->dodge = s->z >= std::max(high, o->z) || (tick < s->dodge_until && s->dodge > 0) ? 1 : -1;
+			s->dodge_z = high + s->dodge * AIR_STEP / 2;
 			s->dodge_until = tick + (circle ? 480 : 240);
 			break;
 		}

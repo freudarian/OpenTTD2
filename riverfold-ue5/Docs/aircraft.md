@@ -1,0 +1,47 @@
+# Aircraft and airports
+
+Rules for gameplay description 15. Files: `airfield.h` (airports), `planes.h` (aircraft), `plane_models.cpp`, `planes.cpp` (the ground), `flights.cpp` (the air), `fleets.cpp` (commands, age, saving). All numbers are in `tuning.h` with a reason, those of the models in `plane_models.cpp`. Tests: `air_test`.
+
+## For the world
+
+- An airport is a slab of a station: `BuildStation` with `StopKind::Air`, `bays` for the size (1 to 6), and `field` for stands, hangars, runways and length (0: as usual). `along` changes the airport at that place. Its stands are berths.
+- `InTheAir(layout, p, room)` says why something high cannot stand before or behind a runway.
+- `Planes` works as `Ships`: `Do`, `Step(scene)` in each tick, `Danger(layout)` before a change of stations, `Merged`, `Closed`, `FactsOf`, `Copy`, `Digest`, `Fields`, `Loaded(layout)`, `Waits` and `Knows`. Numbers of aircraft begin at `3 << 28`.
+- Oil rigs have a third berth for helicopters: `WithRigs` adds it. The number of `bays` of the slab stays 2.
+- Settings: `AirPace` (how much slower than on paper), `AirAccidents` (never, rare, real), `AirRange`. Breakdowns, the most aircraft and noise are settings of their own.
+- `BuyPlane` needs an airport with a hangar. `CloseAirport` closes it for landings: nobody new comes, and those on the ground may leave. The number of a hangar in orders and in `BuyPlane` is that of the slab.
+- `Danger` refuses to change or remove an airport while somebody rolls, stands or takes off there, or while aircraft are in its hangar. An airport that grows needs it empty too. So close it first.
+
+## For the picture
+
+- `Out(plane)`: visible. Its place is `p`, `z` (its wheels), `dir`, `BankOf` and `PitchOf`. Between two ticks take the middle of both, as for ships. The shadow falls on the land below `p`.
+- `PlanOf(slab)` gives every line on the ground: runways, lanes, stands and hangars. `phase` says what it does: wheels go in when `Flying`, and out when `Landing`. The propeller of a helicopter turns from `Rising` to `Sinking` and while it rolls.
+- A wreck: `wrecks`, with its place and direction, until the runway is cleared after a minute.
+- Windows: `StatusOf`, `ReportOf(airport)` (how busy each part is, and a sentence on what holds things up), and `WarningsOf(model, orders)` for the buying window. `OddOf` has the same warnings for the order list.
+
+## How it works
+
+**On the ground** an airport is cut into pieces. An aircraft takes the next piece before its nose comes in, and gives it back when its tail is out. Who waits longest goes first, except when that one waits for the other. A few pieces of the circle past the stands always stay free, so that it never fills up.
+
+**In the air** it follows straight lines and circles. Its height depends on the distance, the hills and its direction. Two that would meet pass above and below each other.
+
+**Landing** needs a free stand, a gap behind the one before, and a way out of the runway. Until then it circles beside the airport. Every aircraft has its own height there, 80 m apart, and when the lowest one lands the others step down. Helicopters have their own circles on the side of the terminal. If the runway is not free at the last moment, it goes up again and keeps its turn.
+
+**With two runways** the second one is for landings and the first one for starts. Those who have landed cross the first one, and starts wait for them.
+
+## Choices that players may notice
+
+- Speeds above 150 km/h count for a third in the world, so a jet does about 400 km/h: twice a fast train. Windows and ratings use the speed in the world.
+- Aircraft roll faster than real ones, because a year takes 15 minutes. A round trip takes 5 to 14 minutes with everything.
+- "Stop" works at a stand or in a hangar. In the air an aircraft always goes on.
+- An order that is out of range, or for an airport whose stands are too small, is refused at once. A runway that is too short is allowed with a warning.
+- A crash happens only at a landing. Rare: only on a runway that is too short, up to 12% of the landings when it is half as long as needed. Real: up to 40%, and very rarely with a worn aircraft on a good runway. Stations of the company within 6 km lose their good name for half a year.
+- A defect makes it fly slowly for a minute.
+- When an airport is closed, aircraft take their next order. If no airport is left, they circle where they are.
+- A helicopter lands on any stand. On an oil rig there is room for one. It leaves after two minutes when another company waits.
+
+## Not made
+
+- Landing on roofs.
+- An order to fly over a point: buoys are for ships only.
+- Fuel. An aircraft can circle for ever.
