@@ -98,6 +98,7 @@ static void TestLine()
 	if (!l.ok) return;
 	Check(SoundChart(w, why), "the chart is right " + why);
 	const Shipyard yard = w.Fleet()->Harbour()->yards.at(l.yard);
+	for (double s : {4.0, 14.0, 24.0}) { const Vec2 q = yard.p + yard.out * s; Check(std::abs(w.land.Height(q.x, q.y) - (yard.z - 0.3 - 0.16 * s)) < 0.4, "the ground slopes into the water", w.land.Height(q.x, q.y) - yard.z); }
 	Check(FindTarget(*w.Net(), *w.Houses(), l.shed, w.Around().get()).harbour == l.yard, "the mouse finds the shipyard");
 	Check(!w.Do(Line(Kind::Road, l.shed - yard.out.Left() * 80, l.shed + yard.out.Left() * 80), Threads).ok, "no road through it");
 	for (int i = 0; i < 3; i++) Check(w.Do({1, Undo{}}, Threads).ok, "undo");

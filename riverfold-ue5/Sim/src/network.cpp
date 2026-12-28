@@ -1122,12 +1122,17 @@ struct Planner {
 		/* Two tracks from one switch share their ground at first, so both are in the tunnel there, or none. */
 		if (p.draft.kind == Kind::Track) for (bool last : {false, true}) {
 			const Snap &snap = last ? p.b : p.a;
-			if (snap.type != Snap::AtNode) continue;
 			const Vec2 out = last ? p.path.Direction(p.length) * -1 : p.path.Direction(0);
-			for (uint32_t id : this->net.GetNode(snap.id)->edges) if (const Edge &e = *this->net.GetEdge(id); e.Away(snap.id).Dot(out) > 0.9) for (double s = 0; s < 24; s += 2) {
-				const int i = std::clamp(int((last ? p.length - s : s) / this->spacing + 0.5), 0, this->Last());
-				if (e.InTunnel(e.a == snap.id ? s : e.Length() - s) != (p.state[size_t(i)] == 3)) { this->Fail(snap.p, "The mouth of a tunnel is too close to this switch."); break; }
-			}
+			/* From a place on another track, in one direction. */
+			auto beside = [&](const Edge &e, double from, double way) {
+				if (e.path.Direction(from).Dot(out) * way < 0.9) return;
+				for (double s = 0; s < 24; s += 2) {
+					const int i = std::clamp(int((last ? p.length - s : s) / this->spacing + 0.5), 0, this->Last());
+					if (e.InTunnel(std::clamp(from + s * way, 0.0, e.Length())) != (p.state[size_t(i)] == 3)) { this->Fail(snap.p, "The mouth of a tunnel is too close to this switch."); return; }
+				}
+			};
+			if (snap.type == Snap::AtNode) for (uint32_t id : this->net.GetNode(snap.id)->edges) { const Edge &e = *this->net.GetEdge(id); beside(e, e.a == snap.id ? 0 : e.Length(), e.a == snap.id ? 1 : -1); }
+			if (snap.type == Snap::OnEdge) for (double way : {1.0, -1.0}) beside(*this->net.GetEdge(snap.id), snap.s, way);
 		}
 		for (const Snap &snap : {p.a, p.b}) if (!this->Road() && snap.type == Snap::AtNode && this->net.GetNode(snap.id)->edges.size() > 3) this->Fail(snap.p, this->Canal() ? "Four canals meet here already. Join one of them a little further on." : "This switch is full. Join the track a little further on.");
 		if (p.a.type && p.a.type == p.b.type && p.a.id == p.b.id && (p.a.type == Snap::AtNode || std::abs(p.a.s - p.b.s) < 40)) this->Fail(p.b.p, "It cannot end where it starts. Draw it in two parts.");

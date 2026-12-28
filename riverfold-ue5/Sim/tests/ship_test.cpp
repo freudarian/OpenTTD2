@@ -192,13 +192,25 @@ struct Port : Coast, Outside {
 	Place Here() const override { Place p = Coast::Here(); p.chart = chart.get(); return p; }
 	void Claims(const Party &p, Cargo c, std::vector<Claim> &out) const override { st.Claims(p, c, out); }
 	void Arrive(uint32_t s, Packet p) override { st.Arrive(s, std::move(p), e); }
+	/* As the world does it when an industry opens or closes. */
+	void SiteChanged(const Party &) override
+	{
+		const LayoutPtr old = st.Plan(), now = WithRigs(old, *e.Sites());
+		if (now == old) return;
+		st.SetLayout(now, e, Here());
+		std::vector<Chart::Area> areas;
+		for (const Layout *l : {old.get(), now.get()}) for (auto &[id, s] : l->slabs) if (s.rig) areas.push_back({s.line.front() - Vec2{100, 100}, s.line.front() + Vec2{100, 100}});
+		Place p = Here();
+		p.layout = now.get();
+		if (ChartPtr next = chart->Changed(p, areas)) { chart = next; sh.SetWater(chart); }
+	}
 	Answer Do(const ShipCommand &c, uint8_t company = 1) { Place p = Here(); Ships::Scene s{e, st, p}; return sh.Do(company, c, s); }
-	uint32_t Dock(Vec2 at, int size)
+	uint32_t Dock(Vec2 at, int size, uint8_t company = 1)
 	{
 		StationDraft d;
 		d.kind = StopKind::Dock; d.bays = uint8_t(size); d.ax = Mm(at.x); d.ay = Mm(at.y); d.join = JOIN_NONE;
 		const Place here = Here();
-		const StationPlan p = PlanStation(here, st.Plan(), 1, d, Area{-4000, -4000, 4000, 4000});
+		const StationPlan p = PlanStation(here, st.Plan(), company, d, Area{-4000, -4000, 4000, 4000});
 		if (!p.ok) return 0;
 		st.SetLayout(p.layout, e, here);
 		return p.station;
@@ -206,7 +218,7 @@ struct Port : Coast, Outside {
 	const Berth &BerthOf(uint32_t station) const { for (auto &[id, b] : st.Plan()->berths) if (b.station == station) return b; std::abort(); }
 	Vec2 Before(uint32_t station) const { const Berth &b = BerthOf(station); return MooringAt(b, DockLength(b) / 2, 10).before; }
 	/** Docks of one size along the shore, all on the same water for ships of a size, and a shipyard. */
-	uint32_t Fill(int docks, int size, ShipSize ship, double apart, uint32_t seed = 1)
+	uint32_t Fill(int docks, int size, ShipSize ship, double apart, uint32_t seed = 1, uint8_t company = 1)
 	{
 		const SeaPtr sea = Sea::Make(chart, ship);
 		std::map<int, int> parts;
@@ -223,7 +235,7 @@ struct Port : Coast, Outside {
 			for (uint32_t s : stations) near |= (Before(s) - Vec2{x, y}).Length() < apart;
 			if (near) continue;
 			const LayoutPtr old = st.Plan();
-			const uint32_t s = Dock({x, y}, size);
+			const uint32_t s = Dock({x, y}, size, company);
 			if (!s) continue;
 			const int part = sea->PartAt(chart->PointOf(std::max(0, sea->Nearest(Before(s), 40))));
 			if (!DockFits(*sea, BerthOf(s)) || part != large) { st.SetLayout(old, e, Here()); continue; }
@@ -234,7 +246,7 @@ struct Port : Coast, Outside {
 			const double y = r.Below(7600) - 3800.0;
 			Place here = Here();
 			here.layout = st.Plan().get();
-			const HarbourPlan p = PlanHarbours(here, sh.Harbour(), 1, {HarbourTool::Shipyard, Mm(x), Mm(y)});
+			const HarbourPlan p = PlanHarbours(here, sh.Harbour(), company, {HarbourTool::Shipyard, Mm(x), Mm(y)});
 			if (!p.ok) continue;
 			const int gate = sea->Nearest(p.harbours->yards.at(p.fresh).Gate(), 40);
 			if (gate < 0 || sea->part[size_t(gate)] != large) continue;
@@ -245,11 +257,12 @@ struct Port : Coast, Outside {
 	}
 	static uint16_t Model(const char *name) { for (size_t i = 0; i < ShipModels().size(); i++) if (!std::strcmp(ShipModels()[i].name, name)) return uint16_t(i); std::abort(); }
 	static Order To(uint32_t station, Loading load = Loading::Available, Unloading unload = Unloading::Accepted) { Order o; o.target = station; o.load = load; o.unload = unload; return o; }
-	uint32_t Buy(uint32_t yard, const char *model, std::vector<Order> orders, Cargo kind = NOTHING)
+	uint32_t Buy(uint32_t yard, const char *model, std::vector<Order> orders, Cargo kind = NOTHING, uint8_t company = 1)
 	{
-		const Answer a = Do(BuyShip{yard, Model(model), kind});
+		const Answer a = Do(BuyShip{yard, Model(model), kind}, company);
 		if (!a.ok) { std::printf("      cannot buy: %s\n", a.message.c_str()); return 0; }
-		Do(SetOrders{a.id, orders}); Do(RunTrain{a.id, true});
+		if (const Answer b = Do(SetOrders{a.id, orders}, company); !b.ok) std::printf("      no orders: %s\n", b.message.c_str());
+		Do(RunTrain{a.id, true}, company);
 		return a.id;
 	}
 	std::string Status(uint32_t id) { Place p = Here(); return sh.StatusOf(sh.ships.at(id), Ships::Scene{e, st, p}); }
@@ -446,6 +459,77 @@ static void TestChange()
 }
 
 /** The same on every computer, and after loading. */
+/** A rig at sea: everybody may come, and the oil goes to who serves it well. */
+static void TestRig()
+{
+	{ Port old(6, 1920); Check(!old.e.Do(1, FoundIndustry{Works::OilRig, 0, 0}, old).ok, old.e.Do(1, FoundIndustry{Works::OilRig, 0, 0}, old).message); }
+	Port t(6, 1960);
+	const uint32_t mine = t.Fill(1, 2, COASTER, 2000);
+	const uint32_t theirs = t.Fill(2, 2, COASTER, 2000, 2, 2);
+	if (!mine || !theirs || t.stations.size() < 2) { Check(false, "a dock for each company"); return; }
+	/* On land and near the coast it is refused. */
+	auto land = [&](uint32_t s) { const Slab &d = t.st.Plan()->slabs.at(t.BerthOf(s).yard); return d.At(d.Length() / 2).XY(); };
+	for (Vec2 p : {land(t.stations[0]), t.Before(t.stations[0])}) { const SitePlan no = t.e.Plan(Works::OilRig, Mm(p.x), Mm(p.y), t.Here()); Check(!no.ok, no.problem); }
+	/* The best place for both. */
+	SitePlan best;
+	double least = 1e18;
+	for (double x = -3700; x <= 3700; x += 100) for (double y = -3700; y <= 3700; y += 100) {
+		const double far = std::max((Vec2{x, y} - t.Before(t.stations[0])).Length(), (Vec2{x, y} - t.Before(t.stations[1])).Length());
+		if (far > least) continue;
+		const SitePlan p = t.e.Plan(Works::OilRig, Mm(x), Mm(y), t.Here());
+		if (p.ok) { best = p; least = far; }
+	}
+	Check(best.ok, "a place for a rig", least);
+	if (!best.ok) return;
+	const uint32_t rig = t.e.Begin(Works::OilRig, best.site.Middle(), t);
+	Check(rig && t.e.industries.at(rig).site->parts.size() == 6, "a rig with all its parts");
+	uint32_t landing = 0;
+	for (auto &[id, s] : t.st.Plan()->slabs) if (s.rig == rig) landing = s.station;
+	Check(landing && t.st.all.at(landing).company == 0, landing ? t.st.all.at(landing).name : "no landing");
+	Check(WithRigs(t.st.Plan(), *t.e.Sites()) == t.st.Plan(), "nothing more to do");
+	Check(t.chart->Depth(best.site.Middle()) == 0, "ships go around it");
+	Check(!PlanRemoval(t.st.Plan(), 1, best.site.Middle()).ok, PlanRemoval(t.st.Plan(), 1, best.site.Middle()).problem);
+	Check(!t.st.Do(1, NameStation{landing, "Mine"}).ok, t.st.Do(1, NameStation{landing, "Mine"}).message);
+	const Vec2 a = land(t.stations[0]), b = land(t.stations[1]);
+	const uint32_t works[] = {t.e.Insert(Works::Refinery, Mm(a.x), Mm(a.y)), t.e.Insert(Works::Refinery, Mm(b.x), Mm(b.y))};
+	/* A town at their dock, so that the people of the rig have somewhere to go. */
+	for (int i = 0; i < 200; i++) t.houses.push_back({{b.x + (i % 20 - 10) * 9.0, b.y + (i / 20 - 5) * 9.0, 5}, 0, 1, uint8_t(i % 4)});
+	t.towns.push_back({1, "Shoreham", b, 260, 2500});
+	/* One company with two ships that wait there in turn, the other with a slow old one. And a ferry for the people. */
+	std::vector<uint32_t> ids;
+	for (int i = 0; i < 2; i++) ids.push_back(t.Buy(mine, "Sturgeon", {Port::To(landing, Loading::FullAny), Port::To(t.stations[0])}));
+	const uint32_t slow = t.Buy(mine ? theirs : 0, "Sturgeon", {Port::To(landing), Port::To(t.stations[1])}, NOTHING, 2);
+	const uint32_t ferry = t.Buy(theirs, "Gannet", {Port::To(landing), Port::To(t.stations[1])}, NOTHING, 2);
+	Check(ids[0] && ids[1] && slow && ferry, "two companies sail to it");
+	if (!ids[0] || !slow || !ferry) return;
+	int64_t people = 0, last = 0;
+	for (int i = 0; i < 4 * 365 * tune::DAY_TICKS; i++) { t.Step(); const Ship &f = t.sh.ships.at(ferry); const int64_t now = f.caller.station == t.st.PartFor(landing, 2) ? f.holds[0].load.Amount() : 0; if (now > last) people += now - last; last = now; }
+	const uint32_t p1 = t.st.PartFor(landing, 1), p2 = t.st.PartFor(landing, 2);
+	Check(p1 && p2 && p1 != p2 && p1 != landing, "a part for each company");
+	if (!p1 || !p2) return;
+	auto oil = [&](uint32_t s) { auto r = t.st.all.at(s).rated.find(Cargo::Oil); return r == t.st.all.at(s).rated.end() ? Station::Rated{} : r->second; };
+	auto got = [&](uint32_t id) { return t.e.industries.at(id).Sum(48).got[0]; };
+	std::printf("      ratings %d and %d, %d and %d tonnes a month, %lld people went aboard; %s\n", oil(p1).rating, oil(p2).rating, oil(p1).in_month, oil(p2).in_month, (long long)people, t.Status(slow).c_str());
+	Check(oil(p1).in_month > 0 && oil(p2).in_month > 0, "both get oil");
+	Check((oil(p1).rating > oil(p2).rating) == (oil(p1).in_month > oil(p2).in_month), "the better one gets more");
+	Check(got(works[0]) > 600 && got(works[1]) > 300, "the oil arrives at both refineries", got(works[1]));
+	Check(people > 5, "some of its people go ashore", double(people));
+	Check(t.touching == 0 && t.aground == 0 && t.jumps == 0, "without touching", t.touching + t.aground * 1000 + t.jumps * 1000000);
+	/* Saved, and the same afterwards. */
+	Stations other(0);
+	Check(other.Restore(t.st.Save()) && other.Digest() == t.st.Digest(), "saved with the parts");
+	/* A company that stops coming loses its part. */
+	t.Do(SetOrders{slow, {}}, 2); t.Do(SetOrders{ferry, {}}, 2);
+	for (int i = 0; i < 3 * 365 * tune::DAY_TICKS && t.st.PartFor(landing, 2); i++) t.Step();
+	Check(!t.st.PartFor(landing, 2) && t.st.PartFor(landing, 1), "it goes when nobody comes any more");
+	/* It closes, also with a ship beside it. */
+	for (int i = 0; i < 40000 && t.sh.ships.at(ids[0]).state != TrainState::AtStation; i++) t.Step();
+	t.e.industries.erase(rig); t.e.Insert(Works::Farm, 0, 0); t.SiteChanged({Party::Type::Industry, rig});
+	Check(!t.st.all.contains(landing) && !t.st.all.contains(p1) && t.chart->Depth(best.site.Middle()) > 5, "gone with its landing");
+	for (int i = 0; i < 4000; i++) t.Step();
+	Check(t.st.Healthy() && Ships(0).Restore(t.sh.Save(), t.chart), "all goes on: " + t.Status(ids[0]));
+}
+
 static void TestSame()
 {
 	Port t(6);
@@ -486,7 +570,7 @@ static void TestSame()
 
 int main(int argc, char **argv)
 {
-	struct Part { const char *name; void (*run)(); } parts[] = {{"chart", TestChart}, {"ways", TestWays}, {"docks", TestDocks}, {"sail", TestSail}, {"wait", TestWait}, {"meet", TestMeet}, {"earn", TestEarn}, {"change", TestChange}, {"same", TestSame}};
+	struct Part { const char *name; void (*run)(); } parts[] = {{"chart", TestChart}, {"ways", TestWays}, {"docks", TestDocks}, {"sail", TestSail}, {"wait", TestWait}, {"meet", TestMeet}, {"earn", TestEarn}, {"change", TestChange}, {"rig", TestRig}, {"same", TestSame}};
 	for (const Part &p : parts) if (argc < 2 || !std::strcmp(argv[1], p.name)) p.run();
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);
 	return failures != 0;

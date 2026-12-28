@@ -185,6 +185,7 @@ private:
 	std::unique_ptr<Railway> railway;                    ///< Only on a new map.
 	std::unique_ptr<Traffic> traffic;                    ///< Only on a new map.
 	std::unique_ptr<Ships> ships;                        ///< Only on a new map.
+	LayoutPtr charted_layout;                            ///< And the platforms: an oil rig closes the water below it.
 	NetworkPtr charted;                                  ///< The network that is in the chart of the ships.
 	mutable std::shared_ptr<const Buildings> homes_copy; ///< As for the woods.
 	std::vector<TownSpot> spots;                         ///< The towns, for the economy.

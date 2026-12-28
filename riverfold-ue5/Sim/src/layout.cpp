@@ -74,6 +74,7 @@ std::vector<Corridor> PadsOf(const Slab &slab)
 	/* The ground is the same as under the tracks beside it. */
 	const double drop = PLATFORM_TOP + RAIL_TOP + RulesOf(Kind::Track).drop;
 	std::vector<Corridor> out;
+	if (slab.rig) return out; // It stands on legs.
 	if (slab.bays) {
 		/* Strips beside each other, so that the ends are straight. */
 		constexpr int STRIPS = 5;
@@ -409,7 +410,7 @@ struct Builder {
 		Hit h = net.Nearest(a, 14, Kind::Road);
 		if (h.edge == 0) return this->Fail(a, "Put a stop on a road.");
 		const Edge &e = *net.GetEdge(h.edge);
-		if (e.owner && e.owner != this->company) return this->Fail(a, "This road belongs to another company.");
+		if (e.owner && e.owner != this->company && !(this->around && this->around->stops_for_all)) return this->Fail(a, "This road belongs to another company.");
 		double lo = std::max(e.cut_a, 2.0) + 3 + STOP_LENGTH / 2, hi = e.Length() - std::max(e.cut_b, 2.0) - 3 - STOP_LENGTH / 2;
 		if (lo > hi) return this->Fail(a, "This piece of road is too short for a stop.");
 		double s = std::clamp(h.s, lo, hi), from = s - STOP_LENGTH / 2, to = s + STOP_LENGTH / 2;
@@ -759,6 +760,7 @@ StationPlan PlanRemoval(const LayoutPtr &layout, uint8_t company, Vec2 p, int64_
 	const Berth *stop = slab || on_stop == layout->berths.end() ? nullptr : &on_stop->second;
 	if (!slab && !stop) { plan.problem = "There is no platform or stop here."; return plan; }
 	plan.station = slab ? slab->station : stop->station;
+	if (slab && slab->rig) { plan.problem = "This belongs to the oil rig."; return plan; }
 	if (layout->owners.at(plan.station) != company) { plan.problem = "This belongs to another company."; return plan; }
 	auto now = std::make_shared<Layout>(*layout);
 	if (slab) {

@@ -40,13 +40,14 @@ struct Slab {
 	uint8_t bays = 0;                      ///< Above 0 it is no platform but a yard with so many bays, and z is its ground.
 	uint8_t dock = 0;                      ///< Above 0 it is a dock of that size (harbour.h), with `bays` 1 for its quay. z is its deck.
 	double shore = 0;                      ///< Of a dock: how many metres of its width stand on land. The rest stands on piles.
+	uint32_t rig = 0;                      ///< The industry at sea that this is the deck of. Its station belongs to nobody and is for everybody.
 	Vec3 At(double s) const;
 	Vec2 Direction(double s) const;
 	double Length() const;
 	/** The building: middle of its floor, and the direction of its front. Only when hall is not -1. */
 	Vec3 HallAt() const;
 	Vec2 HallFront() const;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.left, s.right, s.width, s.z, s.hall, s.stairs); a.Pairs(s.line); a.Since(2, s.bays); a.Since(2, s.dock); a.Since(2, s.shore); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.left, s.right, s.width, s.z, s.hall, s.stairs); a.Pairs(s.line); a.Since(2, s.bays); a.Since(2, s.dock); a.Since(2, s.shore); a.Since(2, s.rig); }
 };
 
 struct Layout {
@@ -61,6 +62,7 @@ uint32_t PartAt(const Layout &layout, Vec2 p, double room); ///< The platform, o
 /** Undo: the present layout without the change from @p before to @p after. Null when something else was changed later. */
 LayoutPtr LayoutWithout(const LayoutPtr &now, const Layout &before, const Layout &after);
 
+constexpr uint32_t PART_STEP = 1 << 21;    ///< Stations have numbers below this. Parts of a station for everybody have its number plus some times this.
 constexpr uint32_t JOIN_NEAREST = 0, JOIN_NONE = 0xFFFFFFFF;
 
 /** What the player draws. Whole numbers, as in Draft. */
@@ -205,6 +207,7 @@ struct Station {
 	struct Here { int64_t since = 0; uint32_t line = 0, berth = 0; uint64_t wants = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.since, s.line, s.berth, s.wants); } }; ///< Wants: one bit for each kind that it can load.
 	uint32_t id = 0;
 	uint8_t company = 0;
+	uint32_t part_of = 0;                  ///< The part that a company has in a station for everybody (company 0): its own rating, and what waits for its ships. It comes and goes by itself. Orders name the station for everybody.
 	std::string name;
 	bool named = false;
 	int32_t x = 0, y = 0;                  ///< The sign. Distances for payment are measured from here, so it never moves by itself.
@@ -233,6 +236,7 @@ struct Station {
 	{
 		a(s.id, s.company, s.name, s.named, s.x, s.y, s.label_x, s.label_y, s.style, s.only, s.rated, s.waiting, s.here, s.back, s.arrived, s.boost_until, s.boost, s.statue);
 		a(s.industries, s.heads, s.town, s.homes, s.pull, s.town_takes, s.accepts, s.told, s.looked);
+		a.Since(2, s.part_of);
 	}
 };
 
@@ -279,6 +283,8 @@ public:
 	uint32_t ChooseBerth(const std::vector<Option> &options, double train_length) const;
 	static double StopAt(double platform, double train, int where) { return train >= platform ? platform : where == 0 ? train : where == 1 ? (platform + train) / 2 : platform; } ///< Place of its front. 0 near, 1 middle, 2 far.
 
+	uint32_t PartFor(uint32_t station, uint8_t company) const; ///< Where this company loads: the station itself, or its part of one for everybody. 0: it has none yet.
+
 	/* To look at. */
 	struct Pull { const char *name; int32_t points; };
 	std::vector<Pull> ReasonsOf(const Station &station, Cargo kind, int64_t tick) const; ///< What makes the rating, in thousandths.
@@ -301,6 +307,8 @@ private:
 		std::vector<int32_t> ticks;
 		template <class S, class A> static void Fields(S &s, A &a) { a(s.from, s.ticks); }
 	};
+	uint32_t OpenPart(uint32_t station, uint8_t company); ///< As PartFor, and makes one.
+	void DropParts();
 	LayoutPtr layout = std::make_shared<const Layout>();
 	std::map<uint32_t, Ways> ways;         ///< For each goal * 64 + kind.
 	uint32_t next_way = 0, next_look = 0;  ///< Where the work goes on in the next tick.

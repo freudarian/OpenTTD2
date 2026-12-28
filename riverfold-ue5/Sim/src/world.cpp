@@ -42,7 +42,7 @@ static void Uncover(Terrain &land, const Network &net, const std::set<uint32_t> 
 		if (e.kind == Kind::Canal) {
 			/* Only an aqueduct has something below it. */
 			for (size_t i = 0; i + 1 < e.line.size(); i++) if (e.OnBridge(double(i) * e.Spacing()) && e.OnBridge(double(i + 1) * e.Spacing())) {
-				const Vec2 a = e.line[i], b = e.line[i + 1], side = (b - a).Unit().Left() * (CANAL_HALF + 1.5);
+				const Vec2 a = e.line[i], b = e.line[i + 1], side = (b - a).Unit().Left() * (CANAL_HALF + 2.5);
 				const double z = e.z[i] - TROUGH;
 				beds.push_back({{a.x + side.x, a.y + side.y, z}, {a.x - side.x, a.y - side.y, z}, {b.x + side.x, b.y + side.y, z}});
 				beds.push_back({{a.x - side.x, a.y - side.y, z}, {b.x - side.x, b.y - side.y, z}, {b.x + side.x, b.y + side.y, z}});
@@ -810,6 +810,8 @@ void World::SiteChanged(const Party &party)
 	SitePtr site;
 	if (party.type == Party::Type::Industry) { if (auto i = this->economy->industries.find(party.id); i != this->economy->industries.end()) site = i->second.site; }
 	if (party.type == Party::Type::Head) { if (auto c = this->economy->companies.find(uint8_t(party.id)); c != this->economy->companies.end() && c->second.head.built) site = SiteOf(c->second); }
+	/* Ships moor at oil rigs. */
+	if (party.type == Party::Type::Industry) if (LayoutPtr now = WithRigs(this->stations->Plan(), *this->economy->Sites()); now != this->stations->Plan()) this->Platforms(std::move(now));
 	/* What is gone leaves its flat ground behind. */
 	if (!site) return;
 	std::vector<LandChange> log;
@@ -867,6 +869,7 @@ std::shared_ptr<Surroundings> World::LookAround(std::shared_ptr<const Woods> tre
 	out->streets = this->traffic->Plan();
 	if (this->ships) out->harbours = this->ships->Harbour();
 	out->lands = this->lands;
+	out->stops_for_all = this->economy->settings[Setting::StopsForAll] != 0;
 	out->level_crossings = this->economy->settings[Setting::LevelCrossings] != 0;
 	out->year = this->economy->Today().year;
 	out->rate = this->economy->Cost(1000000);
@@ -1083,6 +1086,7 @@ World::World(const NewGame &game, const Parallel &parallel) : land(game.map), ma
 	this->ships = std::make_unique<Ships>(uint64_t(this->map->Choices().seed) * 2654435761u + 8);
 	this->ships->SetWater(Chart::Make(this->Here(), this->land.Reach(), parallel));
 	this->charted = this->net;
+	this->charted_layout = this->stations->Plan();
 	if (!this->spots.empty()) this->town = this->spots[0].centre;
 	this->economy->Do(1, StartCompany{}, *this);
 	this->workers = nullptr;

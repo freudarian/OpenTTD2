@@ -9,6 +9,7 @@ Rules for ships, docks, shipyards and buoys, after description 14. Code: `water.
 - Commands: `BuildStation` with `StopKind::Dock`, `BuildHarbour` (shipyard, buoy, taking away) and `ShipCommand` (buy, orders and so on). Undo, redo, `Remove` and `Clear` work for them. `Target::harbour` is what the mouse finds.
 - The chart follows by itself: each command and each step ends with `World::FollowWater`, which looks only at tiles with water and at bridges that changed. The test compares it with a new one.
 - Nobody can make land under a ship, also not with undo.
+- In front of a shipyard the ground goes down 16 cm for each metre, 28 m far and 12 m to each side, for the slipway of the model.
 - `World::Here()` has the chart, so `PlanStation` and `PlanHarbours` can use it for previews.
 
 ## What the world does for them
@@ -45,6 +46,17 @@ Rules for ships, docks, shipyards and buoys, after description 14. Code: `water.
 - Buoys belong to nobody. Everybody may use, rename and remove them.
 - Ships do not take fuel, and waves, wind and tides do not change their speed.
 
+## Oil rigs
+
+`Works::OilRig`, an industry in deep water (`Siting::Offshore`). It makes oil, stands on legs, and changes no land. New ones come from 1950 to 2035 (`InTime`).
+
+- **World:** `SiteChanged` puts the landings of a rig in the layout (`WithRigs`), and the chart closes the water below it.
+- Its deck is a `Slab` with `rig` set to the industry, and it has two berths of 160 m, one on each side. The station belongs to nobody (company 0). Orders of every company may name it.
+- **Shares:** a company gets its own part when it first comes: a `Station` with `part_of`. It has its own rating and its own waiting oil, so industries divide the oil between companies as they do between two stations. `Stations::PartFor(station, company)` finds it. It disappears when the company has no line there and nothing is left. Windows and lists should show the part, with the name of the rig.
+- 90 people live there (`RIG_CREW`). They travel, and get visitors, when the other end is in a town.
+- After two minutes at the landing a ship leaves, full or not, when a ship of another company waits.
+- **Picture:** the parts of the site stand at the height of the deck, 14 m above the water. The legs, and the piles of both landings (`Berth::line`), are for the models. The landing for helicopters comes with the aircraft.
+
 ## Not made yet
 
-Ships do not go through canals, locks and aqueducts yet: a canal is narrower than two squares of the chart (Docs/canals.md). Oil rigs.
+Ships do not go through canals, locks and aqueducts yet: a canal is narrower than two squares of the chart (Docs/canals.md).

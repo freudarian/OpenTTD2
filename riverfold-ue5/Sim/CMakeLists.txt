@@ -118,7 +118,7 @@ endforeach()
 # Ships and water: see Docs/ships.md.
 add_executable(ship_test tests/ship_test.cpp)
 target_link_libraries(ship_test PRIVATE rv Threads::Threads)
-foreach(part chart ways docks sail wait meet earn change same)
+foreach(part chart ways docks sail wait meet earn change rig same)
     add_test(NAME ship_${part} COMMAND ship_test ${part})
 endforeach()
 # Ships in the whole world.

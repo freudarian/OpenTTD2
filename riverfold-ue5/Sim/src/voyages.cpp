@@ -106,7 +106,7 @@ Answer Ships::Buy(uint8_t company, uint32_t yard, uint16_t model, Cargo kind, Sc
 	if (!sea || sea->Nearest(y->second.Gate(), 40) < 0) return No(std::string("The water at this shipyard is too shallow or too narrow for a ") + m.name + ".");
 	int32_t count = 0;
 	for (auto &[id, v] : this->ships) count += v.company == company;
-	if (count >= this->most_ships) return No("You have " + std::to_string(count) + " ships. More are not allowed in this game.");
+	if (count >= std::min(this->most_ships, scene.economy.settings[Setting::MostShips])) return No("You have " + std::to_string(count) + " ships. More are not allowed in this game.");
 	const int64_t cost = scene.economy.Cost(m.price, Setting::BuildingCosts);
 	if (std::string why = scene.economy.CannotPay(company, cost); !why.empty()) return No(why);
 	Ship v;

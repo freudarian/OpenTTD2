@@ -44,15 +44,24 @@ ChartPtr World::ChartFor(const std::vector<int> &tiles) const
 			if (b) along(*b);
 		}
 	}
+	if (this->charted_layout != this->stations->Plan()) {
+		const auto &was = this->charted_layout->slabs, &now = this->stations->Plan()->slabs;
+		auto beside = [&](const auto &all, const auto &other) {
+			for (auto &[id, s] : all) if (s.rig && !other.contains(id)) for (Vec2 q : s.line) areas.push_back({q - Vec2{s.width + 40, s.width + 40}, q + Vec2{s.width + 40, s.width + 40}});
+		};
+		beside(was, now);
+		beside(now, was);
+	}
 	return areas.empty() ? nullptr : old->Changed(place, areas);
 }
 
 /** Every command and every step ends here, so that ships always know the water as it is. */
 void World::FollowWater(const std::vector<int> &tiles)
 {
-	if (!this->ships || (tiles.empty() && this->charted == this->net)) return;
+	if (!this->ships || (tiles.empty() && this->charted == this->net && this->charted_layout == this->stations->Plan())) return;
 	if (ChartPtr now = this->ChartFor(tiles)) this->ships->SetWater(std::move(now));
 	this->charted = this->net;
+	this->charted_layout = this->stations->Plan();
 }
 
 /** Whether a ship would lie on land now. Empty when all is well. */

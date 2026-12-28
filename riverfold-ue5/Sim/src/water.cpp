@@ -1,4 +1,5 @@
 // Riverfold: the chart of all water, and ways for ships.
+#include "rv/station.h"
 #include "rv/water.h"
 #include "rv/tuning.h"
 #include <algorithm>
@@ -37,6 +38,16 @@ void Chart::Fill(const Place &place, int x0, int y0, int x1, int y1)
 		}
 		this->depth[i] = least < 0.1 ? 0 : uint8_t(std::min(255.0, least * 10));
 		this->head[i] = OPEN;
+	}
+	/* The legs of rigs. */
+	if (place.layout) for (auto &[id, s] : place.layout->slabs) if (s.rig) {
+		const Vec2 a = s.line.front(), way = s.line.back() - a;
+		const double wide = s.width / 2 + 2;
+		for (int y = std::max(y0, int((std::min(a.y, a.y + way.y) - wide - this->low.y) / CELL)); y <= std::min(y1 - 1, int((std::max(a.y, a.y + way.y) + wide - this->low.y) / CELL)); y++)
+			for (int x = std::max(x0, int((std::min(a.x, a.x + way.x) - wide - this->low.x) / CELL)); x <= std::min(x1 - 1, int((std::max(a.x, a.x + way.x) + wide - this->low.x) / CELL)); x++) {
+				const Vec2 to = this->PointOf(y * this->side + x) - a;
+				if ((to - way * Clamp01(to.Dot(way) / way.Dot(way))).Length() < wide) this->depth[size_t(y) * size_t(this->side) + size_t(x)] = 0;
+			}
 	}
 	this->Rapids(place, x0, y0, x1, y1);
 	this->Bridges(place, x0, y0, x1, y1);

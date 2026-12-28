@@ -139,7 +139,7 @@ static void TestCross()
 static void TestRiver()
 {
 	World w = NewWorld(5, 8);
-	int built = 0, refused = 0;
+	int built = 0;
 	Random r{9};
 	std::map<std::string, int> reasons;
 	for (int k = 0; k < 200 && built < 12; k++) {
@@ -152,7 +152,7 @@ static void TestRiver()
 		const RiverPlan plan = PlanRiver(w.land, *w.Net(), d, *w.Around());
 		const Result done = w.Do({1, DeepenRiver{d}}, Threads);
 		if (done.ok != plan.ok) Check(false, "the preview was wrong: " + done.message);
-		if (!done.ok) { refused++; reasons[done.message]++; continue; }
+		if (!done.ok) { reasons[done.message]++; continue; }
 		built++;
 		std::string why;
 		int shallow = 0, dry = 0, over = 0;
@@ -356,7 +356,7 @@ static void TestWild(uint32_t seed)
 static void TestSame()
 {
 	/* The same numbers with every compiler. See TestSame in the other tests. */
-	static constexpr uint64_t EXPECTED = 0x50786ccd4003cfcb;
+	static constexpr uint64_t EXPECTED = 0x925a27b7a7316a0b;
 	uint64_t all = 0;
 	for (int n = 0; n < 2; n++) {
 		uint64_t digest[2];

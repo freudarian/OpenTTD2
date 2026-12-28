@@ -523,8 +523,14 @@ void Ships::Arrive(Ship &s, Scene &scene)
 
 void Ships::AtDock(Ship &s, Scene &scene)
 {
-	if (!scene.stations.Handle(s.caller, s.holds, scene.economy)) return;
-	if (s.stopped || !this->MayGo(s, scene)) return;
+	const bool ready = scene.stations.Handle(s.caller, s.holds, scene.economy);
+	/* At a landing for everybody nobody keeps the others waiting: not for a full load, a timetable, or for ever. */
+	const int64_t tick = scene.economy.clock.tick;
+	bool sent = false;
+	if (tick - s.caller.since >= PUBLIC_STAY && (tick + s.id * 3) % SHIP_LOOK == 0) if (auto at = scene.stations.all.find(s.caller.station); at != scene.stations.all.end() && at->second.part_of)
+		for (const Ship *o : this->afloat) if (o->company != s.company && o->queued >= 0 && !o->berth && !o->stopped) if (const Order *w = this->OrderOf(*o); w && w->kind == OrderKind::Station && w->target == at->second.part_of) sent = true;
+	if (!sent && (!ready || s.stopped || !this->MayGo(s, scene))) return;
+	if (sent && s.stopped) { s.stopped = false; this->Tell(s, NewsKind::TrainOrders, 1, s.name + " had to leave the oil rig, because others were waiting.", scene); }
 	const int64_t earned = s.caller.earned;
 	scene.stations.Leave(s.caller, s.holds, scene.economy);
 	s.earned += earned;

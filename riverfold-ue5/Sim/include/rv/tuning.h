@@ -102,7 +102,7 @@ constexpr int RATE_FEW = 150;             ///< Little cargo waits: at most what 
 constexpr int RATE_STATUE = 80;
 constexpr int RATE_STEP = 12;             ///< Change in each 100 ticks: from nothing to good in about nine months, so one missed train is no disaster.
 constexpr int RATE_START = 550;
-constexpr int GONE_TICKS = 365 * DAY_TICKS; ///< Without any vehicle for a year, a kind is not collected any more.
+constexpr int GONE_TICKS = 365 * DAY_TICKS; ///< Without any vehicle for a year, and without a line that brings one, a kind is not collected any more.
 
 /* People. */
 constexpr int TRIPS = 150, LETTERS = 40;  ///< Trips and bags of mail in a month for 1,000 people: a town of 1,800 fills a small train each month.
@@ -243,6 +243,17 @@ constexpr int SHIP_PATIENCE = 1200;       ///< Ticks: after a minute it goes on 
 constexpr int SHIP_SEARCH = 40, SHIP_SEARCH_LOST = 600; ///< Ticks until it looks for a way again, and after it found none.
 constexpr double SHIP_DETOUR = 4000;      ///< Metres to a shipyard that it goes to by itself.
 constexpr double ANCHOR_NEAR = 170, ANCHOR_FAR = 900; ///< Metres from a dock where ships wait.
+
+/* Oil rigs */
+constexpr int32_t RIG_FROM = 1950, RIG_UNTIL = 2035; ///< Years in which new ones are built: from the first ones far from the coast, until oil goes out of use. Those that stand go on until they are dry.
+constexpr double RIG_SHALLOWEST = 7, RIG_DEEPEST = 120; ///< Metres of water: enough for the largest tanker, and as far as legs reach.
+constexpr double RIG_ROOM = 140;          ///< Metres of deep water around it: a tanker of 124 m turns beside it.
+constexpr double RIG_COAST = 500;         ///< Metres to the coast, so that no dock on land reaches its oil.
+constexpr double RIG_APART = 900;         ///< Metres between two of them.
+constexpr double RIG_DECK = 14;           ///< Metres of its deck above the water: above the highest waves.
+constexpr double RIG_LANDING = 160;       ///< Metres of berth, on piles on both sides of it: each for the largest tanker, or for two small ships.
+constexpr int PUBLIC_STAY = 2400;         ///< Ticks: two minutes at a landing for everybody. Then it leaves when a ship of another company waits, full or not.
+constexpr int32_t RIG_CREW = 90;          ///< People who live there. They fill a small ferry each month.
 constexpr int SEA_ROOM = 4;               ///< Points of the chart, so 64 m: further from the shore is not safer.
 
 constexpr int64_t RIVER_PRICE = 80000;    ///< Cents for each metre of river that is dredged...

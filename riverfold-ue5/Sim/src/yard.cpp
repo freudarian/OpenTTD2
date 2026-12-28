@@ -103,7 +103,7 @@ Answer Railway::BuyInto(uint8_t company, uint32_t depot, uint32_t train, const s
 	if (!old) {
 		int32_t count = 0;
 		for (auto &[id, t] : this->trains) count += t.company == company;
-		if (count >= this->most_trains) return No("You have " + std::to_string(count) + " trains. More are not allowed in this game.");
+		if (count >= std::min(this->most_trains, scene.economy.settings[Setting::MostTrains])) return No("You have " + std::to_string(count) + " trains. More are not allowed in this game.");
 	}
 	const int32_t year = scene.economy.Today().year;
 	std::vector<RailCar> cars;
