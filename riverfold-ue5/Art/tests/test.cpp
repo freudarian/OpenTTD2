@@ -1,6 +1,7 @@
 // Riverfold: checks the pieces and the rules that place them.
 #include "rvart/town.h"
 #include "rvart/canal.h"
+#include "rvart/harbour.h"
 #include "rvart/ship.h"
 #include "rvart/line.h"
 #include "rvart/station.h"
@@ -635,6 +636,31 @@ static void Boats()
 	}
 }
 
+static void Docks()
+{
+	struct Size { double length, land; };
+	const Size sizes[] = {{60, 14}, {130, 22}, {240, 34}};
+	for (int k = 0; k < 3; k++) for (double pier : {8.0, 47.0, 110.0}) {
+		DockArt d;
+		d.size = k + 1; d.length = sizes[k].length; d.shore = sizes[k].land; d.deep = d.shore + pier; d.seed = k * 10 + static_cast<uint64_t>(pier); d.busy = 1;
+		const WorksLook look = BuildDock(d, {}), again = BuildDock(d, {});
+		CHECK(look.still.size() == again.still.size() && look.still.size() > 60 && look.still.size() < 3500, "A dock has %zu pieces", look.still.size());
+		for (const Placement &p : look.still) CHECK(p.frame.o.x <= .01 && p.frame.o.x > -d.deep - .01 && std::abs(p.frame.o.y) <= d.length / 2 + .01, "%s of a dock is outside", PieceAt(p.piece).name.c_str());
+		size_t count = 0;
+		for (double work : {0.0, 3.0, 35.0}) {
+			std::vector<Placement> cranes;
+			PoseDockCranes(d, {}, work, cranes);
+			if (work == 0) { count = cranes.size(); for (const Placement &p : cranes) CHECK(p.frame.o.x < -1, "A crane at rest reaches over the water"); }
+			CHECK(cranes.size() == count && (count > 0) == (k == 2), "A dock has %zu pieces of cranes", cranes.size());
+		}
+	}
+	for (double slip : {32.0, 62.0, 134.0}) {
+		ShipyardArt y;
+		y.slip = slip;
+		for (const Placement &p : BuildShipyard(y, {}).still) CHECK(p.frame.o.x > -SHIPYARD_BACK - .01 && p.frame.o.x <= slip + .5 && std::abs(p.frame.o.y) <= SHIPYARD_HALF && (std::abs(p.frame.o.y) > 14 || p.frame.o.x < 0 || p.piece == piece::SLIPWAY), "%s of a shipyard is outside", PieceAt(p.piece).name.c_str());
+	}
+}
+
 int main()
 {
 	Pieces();
@@ -647,6 +673,7 @@ int main()
 	Trains();
 	Canals();
 	Boats();
+	Docks();
 	Line();
 	Towns();
 	Roads();
