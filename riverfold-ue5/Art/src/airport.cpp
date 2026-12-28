@@ -81,7 +81,7 @@ Frame Drive(const Frame &a, const Frame &b, double t)
 
 } // namespace
 
-StandSize SizeOfStand(int size) { return size <= 0 ? StandSize{36, 30, 30} : size == 1 ? StandSize{50, 52, 44} : StandSize{66, 70, 60}; }
+StandSize SizeOfStand(int size) { return size <= 0 ? StandSize{36, 40, 30} : size == 1 ? StandSize{54, 64, 44} : StandSize{76, 82, 60}; }
 HangarSize SizeOfHangar(int size) { return size <= 0 ? HangarSize{36, 30, 13.5, 10} : size == 1 ? HangarSize{50, 50, 19, 14.5} : HangarSize{68, 72, 26, 20}; }
 
 /* ---------------------------------------------------------------- The ground */
@@ -258,6 +258,12 @@ WorksLook BuildAirport(const AirportArt &a)
 			const double y = -half + (i + .5) * wide;
 			Add(s, bay, f.Moved({0, y, 0}), a.company, {1, wide / TERMINAL_BAY, 1});
 			mark(f, {.8, y, WallOf(a.field) * .5}, 14);
+			if (look == 0 && i % 3 == (n < 3 ? 0 : 1)) for (double x : {0.0, -TERMINAL_DEEP}) Add(s, piece::TERMINAL_GABLE, x == 0 ? f.Moved({0, y, 0}) : f.Moved({x, y, 0}).Turned(Pi), a.company);
+			/* People on the roof look at the aircraft. */
+			if (look == 1) {
+				if (r.Chance(.45)) { const double at = y + r.Around(3.5); Add(s, piece::TERMINAL_FOLK, f.Moved({.30, at, 9.28}).Turned(r.Around(.15))); }
+				for (double q : {-3.0, 3.0}) if (r.Chance(.45)) { const double x = r.In(-8, -3.5); Add(s, piece::TERMINAL_PARASOL, f.Moved({x, y + q, 9.22}).Turned(r.Around(3)), r.Chance(.5) ? a.company : Rgb(0xF07A2C)); }
+			}
 			/* The way in, on the side of the road, with cars and flowers. */
 			const Frame back = f.Moved({-TERMINAL_DEEP, y, 0}).Turned(Pi);
 			if (n < 3 ? i == 0 : i % 3 == 1) { Add(s, piece::TERMINAL_PORCH, back, a.company, {1, 1, 1}, look == 0 ? .8 : 1); mark(back, {2, 0, 3}, 8); if (r.Chance(.7)) Add(s, piece::LUGGAGE, back.Moved({2.0, 4.6, 0}).Turned(r.Around(1))); }
@@ -364,9 +370,12 @@ void PoseStand(const StandArt &a, std::vector<Placement> &out)
 	/* Fuel on the right, and a train of carts with luggage at the back door. */
 	{
 		const double gone = p.size.length / 2;
-		const Frame from = f.Moved({wait, -side + 5, 0}).Turned(Pi), goal = f.Moved({-gone + 1.5, -std::max(4.2, p.size.span * .30), 0}).Turned(Pi);
-		Add(out, piece::FUEL_TRUCK, drive(from, goal, soft), paint[2]);
-		const Frame rest = f.Moved({wait - 1, -side + 13, 0}).Turned(Pi), stop = f.Moved({-gone - p.size.length * .20 - 5, -std::max(2.8, p.door.z + 1.2), 0}).Turned(Pi);
+		/* Behind the wing where that is too low to stand below it. Small old ones get their fuel from barrels. */
+		const bool small = there && p.size.high < 7;
+		const Frame from = f.Moved({wait, -side + 5, 0}).Turned(Pi), goal = f.Moved({-gone + (p.tip.z < 4.6 ? p.tip.x - 5.6 : 1.5), -std::max(4.2, p.size.span * .30), 0}).Turned(Pi);
+		Add(out, small ? -1 : piece::FUEL_TRUCK, drive(from, goal, soft), paint[2]);
+		for (int i = 0; i < 2; i++) Add(out, small ? piece::BARREL : -1, f.Moved({-gone + 3.2 - i * .8, -2.6 - i * .5, 0}));
+		const Frame rest = f.Moved({wait + 2.6, -side + 11, 0}).Turned(-Pi / 2), stop = f.Moved({-gone - p.size.length * .20 - 5, -std::max(2.8, p.door.z + 1.2), 0}).Turned(Pi);
 		/* The carts follow on the same curve. */
 		const double far = std::max(1.0, Len(stop.o - rest.o));
 		for (int i = 0; i < 4; i++) {
@@ -415,7 +424,7 @@ std::vector<Placement> SampleAirport(int look, Shape &body)
 		a.taxiways = {{Round({{-90, -120, 0}, {-40, -120, 0}, {-40, 66, 0}, {-40, 90, 0}}, 18), 10}, {{{-40, 66, 0}, {4, 66, 0}}, 10}};
 		a.runways = {{{{-90, -225, 0}, {-90, 225, 0}}, 30}};
 	} else {
-		const int size = kind - 1, many = kind == 1 ? 3 : 4;
+		const int size = std::min(kind, 2), many = 3;
 		const StandSize z = SizeOfStand(size); const HangarSize h = SizeOfHangar(size);
 		const double end = row(many, size, -many * z.wide / 2), start = -many * z.wide / 2, taxi = kind == 1 ? 14 : kind == 2 ? 18 : 23, wide = kind == 1 ? 36 : kind == 2 ? 45 : 50, lane = STAND_STOP - z.deep - taxi / 2 - 6, run = lane - (kind == 1 ? 70 : 120), half = kind == 1 ? 260 : 420;
 		a.terminals = {{{STAND_STOP, 0, 0}, Pi, end - start}};

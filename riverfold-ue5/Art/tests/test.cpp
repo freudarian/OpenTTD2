@@ -2,7 +2,7 @@
 #include "rvart/town.h"
 #include "rvart/canal.h"
 #include "rvart/harbour.h"
-#include "rvart/plane.h"
+#include "rvart/airport.h"
 #include "rvart/ship.h"
 #include "rvart/line.h"
 #include "rvart/station.h"
@@ -684,6 +684,40 @@ static void Rigs()
 	}
 }
 
+static void Airports()
+{
+	/* The same airport in all sizes, with a runway that is crossed by nothing. */
+	for (int size = 0; size < 4; size++) {
+		AirportArt a;
+		a.field = static_cast<Field>(size);
+		a.runways = {{{{-200, -400, 5}, {-200, 400, 9}}, 45}};
+		a.taxiways = {{{{-200, -300, 5.5}, {-100, -300, 5.5}, {-60, -200, 6}, {-60, 200, 8}}, 18}, {{{-60, 0, 7}, {-200, 0, 7}}, 18}};
+		a.stands = {{{0, -40, 7}, 0, std::max(0, size - 1)}, {{0, 40, 7}, 0, std::max(0, size - 1)}};
+		a.terminals = {{{12, 0, 7}, Pi, 132}}; a.towers = {{{30, 100, 7}, Pi, 0}}; a.hangars = {{{0, 160, 7}, Pi, std::max(0, size - 1)}}; a.pads = {{{0, -120, 7}, 1, 0}};
+		const Shape ground = PaveAirport(a);
+		CHECK(ground.triangles.size() > 20 && ground.triangles.size() < 20000, "The ground of an airport has %zu triangles", ground.triangles.size());
+		for (const Triangle &t : ground.triangles) { const V3 n = Cross(t.p[1] - t.p[0], t.p[2] - t.p[0]); if (n.z <= 0) { CHECK(false, "Ground of airport %d looks down at %.1f %.1f", size, t.p[0].x, t.p[0].y); break; } }
+		const WorksLook look = BuildAirport(a), again = BuildAirport(a);
+		CHECK(look.still.size() == again.still.size() && look.still.size() > 20 && look.still.size() < 700, "An airport has %zu pieces", look.still.size());
+		for (const Placement &p : look.still) if (p.piece >= piece::STRIP_LAMP && p.piece <= piece::GLIDE_LAMP && p.piece != piece::STRIP_LAMP_END) { const V3 q = p.frame.o; CHECK(std::abs(q.x + 200) > 22.5 || std::abs(q.y) > 400, "%s stands on the runway", PieceAt(p.piece).name.c_str()); }
+	}
+	/* Around each aircraft: the same number of pieces, nobody below the ground, and all within the stand. */
+	for (int i = 0; i < static_cast<int>(Plane::Bumblebee); i++) for (bool bridge : {false, true}) {
+		PlaneArt plane; plane.plane = static_cast<Plane>(i);
+		const PlaneSize z = SizeOf(plane.plane);
+		StandArt t; t.stand.size = z.span <= 30 && z.length <= 30 ? 0 : z.span <= 44 && z.length <= 46 ? 1 : 2; t.bridge = bridge && t.stand.size > 0;
+		size_t count = 0;
+		for (double served : {0.0, .3, .7, 1.0}) {
+			t.plane = &plane; t.served = served;
+			std::vector<Placement> out; PoseStand(t, out);
+			if (served == 0) { count = out.size(); t.plane = nullptr; std::vector<Placement> none; PoseStand(t, none); CHECK(none.size() == count, "An empty stand has %zu pieces instead of %zu", none.size(), count); }
+			CHECK(out.size() == count, "A stand has %zu pieces instead of %zu", out.size(), count);
+			for (const Placement &p : out) if (p.piece >= 0) CHECK(p.frame.o.z > -.01 && std::abs(p.frame.o.y) < SizeOfStand(t.stand.size).wide / 2 && p.frame.o.x < STAND_STOP && Len(p.frame.x) > .99 && Len(p.frame.x) < 1.01, "%s at %.1f %.1f %.1f beside %s", PieceAt(p.piece).name.c_str(), p.frame.o.x, p.frame.o.y, p.frame.o.z, PieceAt(piece::DANDELION + i).name.c_str());
+		}
+	}
+	for (int k = 0; k < 3; k++) for (double open : {0.0, .5, 1.0}) { std::vector<Placement> out; PoseHangar({{0, 0, 0}, 0, k}, open, {1, 1, 1}, out); CHECK(out.size() == 6, "A hangar has %zu leaves", out.size()); }
+}
+
 static void Planes()
 {
 	for (int i = 0; i < static_cast<int>(Plane::End); i++) {
@@ -729,6 +763,7 @@ int main()
 	Docks();
 	Rigs();
 	Planes();
+	Airports();
 	Line();
 	Towns();
 	Roads();

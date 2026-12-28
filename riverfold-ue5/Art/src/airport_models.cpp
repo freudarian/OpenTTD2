@@ -77,7 +77,6 @@ void TownEnd(Shape &s)
 constexpr double CITY_HIGH = 9.0;
 void CityBay(Shape &s)
 {
-	Random r(9953);
 	Sides(s, [&](bool air) {
 		s.Box({-.4, -6, 0}, {0, 6, CITY_HIGH}, Wall, .004);
 		/* Below: glass between thin posts. Above: one long window. */
@@ -94,11 +93,36 @@ void CityBay(Shape &s)
 	/* People look at the aircraft from the roof. */
 	{ const V3 v[] = {{.85, -6, CITY_HIGH + .28}, {.85, -4, CITY_HIGH + .28}, {.85, -2, CITY_HIGH + .28}, {.85, 0, CITY_HIGH + .28}, {.85, 2, CITY_HIGH + .28}, {.85, 4, CITY_HIGH + .28}, {.85, 6, CITY_HIGH + .28}}; Railing(s, v, 1.05, White, 3, false); }
 	s.Box({-19.8, -6, CITY_HIGH + .2}, {-19.5, 6, CITY_HIGH + .8}, Wall, .02);
-	const uint32_t coats[] = {0xD9583A, 0x2E6E93, 0xE0A02E, 0x3F8A6A, 0xB04A6E};
-	for (int i = 0; i < 4; i++) { const double y = -4.6 + i * 2.7 + r.Around(.6); const Paint c = Made(Surface::Cloth, coats[(i * 2) % 5], .9); const V3 at{.30, y, CITY_HIGH + .28}; s.Bar(at, at + V3{0, 0, .8}, .13, .15, 12, Made(Surface::Cloth, 0x3C4450, .9)); s.Blob(at + V3{0, 0, 1.12}, {.17, .23, .38}, 16, c); s.Blob(at + V3{.02, 0, 1.62}, {.12, .115, .14}, 14, Made(Surface::Plain, 0xE8B48E, .8)); s.Blob(at + V3{-.02, 0, 1.70}, {.135, .13, .11}, 14, Made(Surface::Plain, i % 2 ? 0x5A3B26 : 0x2F2723, .9)); if (i % 2) { s.Bar(at + V3{0, .2, 1.32}, at + V3{.12, .36, 1.85}, .05, .04, 8, c); s.Blob(at + V3{.12, .37, 1.88}, {.05, .05, .05}, 8, Made(Surface::Plain, 0xE8B48E, .8)); } else s.Bar(at + V3{0, -.2, 1.35}, at + V3{.42, -.10, 1.2}, .05, .04, 8, c); }
-	for (double y : {-3.0, 3.2}) { const V3 at{-5, y, CITY_HIGH + .22}; s.Lathe(at, {{.35, 0}, {.35, .05}, {.04, .07}, {.04, .72}, {.55, .74}, {.55, .78}, {0, .78}}, 20, White); s.Bar(at + V3{0, 0, .7}, at + V3{0, 0, 2.5}, .03, .03, 8, White); s.Lathe(at + V3{0, 0, 2.05}, {{1.5, 0}, {1.48, .03}, {.8, .32}, {0, .5}}, 16, y > 0 ? Flat : Orange); for (int i = 0; i < 3; i++) { const double a = 2.1 * i + y; s.Lathe(at + V3{1.0 * std::cos(a), 1.0 * std::sin(a), 0}, {{.20, 0}, {.05, .04}, {.05, .42}, {.22, .44}, {.22, .50}, {0, .50}}, 14, Pine); } }
 	for (double y : {-1.2}) { s.Box({-13.5, y, CITY_HIGH + .2}, {-11.0, y + 2.4, CITY_HIGH + 1.7}, Grey, .05); for (double q : {.6, 1.8}) s.Lathe({-12.9 + q * .9, y + 1.2, CITY_HIGH + 1.69}, {{.48, 0}, {.48, .1}, {.4, .1}, {0, .06}}, 20, Black); }
 }
+void Folk(Shape &s)
+{
+	/* Three people at a rail, who look along x. */
+	Random r(9955);
+	const uint32_t coats[] = {0xD9583A, 0x2E6E93, 0xE0A02E, 0x3F8A6A, 0xB04A6E};
+	for (int i = 0; i < 3; i++) { const double y = -.9 + i * .85 + r.Around(.15); const Paint c = Made(Surface::Cloth, coats[(i * 2) % 5], .9); const V3 at{0, y, 0}; s.Bar(at, at + V3{0, 0, .8}, .13, .15, 12, Made(Surface::Cloth, 0x3C4450, .9)); s.Blob(at + V3{0, 0, 1.12}, {.17, .23, .38}, 16, c); s.Blob(at + V3{.02, 0, 1.62}, {.12, .115, .14}, 14, Made(Surface::Plain, 0xE8B48E, .8)); s.Blob(at + V3{-.02, 0, 1.70}, {.135, .13, .11}, 14, Made(Surface::Plain, i % 2 ? 0x5A3B26 : 0x2F2723, .9)); if (i % 2) { s.Bar(at + V3{0, .2, 1.32}, at + V3{.12, .36, 1.85}, .05, .04, 8, c); s.Blob(at + V3{.12, .37, 1.88}, {.05, .05, .05}, 8, Made(Surface::Plain, 0xE8B48E, .8)); } else s.Bar(at + V3{0, -.2, 1.35}, at + V3{.42, -.10, 1.2}, .05, .04, 8, c); }
+}
+void Parasol(Shape &s)
+{
+	/* A table with a sunshade and three stools. */
+	const V3 at{0, 0, 0}; const double y = 1; s.Lathe(at, {{.35, 0}, {.35, .05}, {.04, .07}, {.04, .72}, {.55, .74}, {.55, .78}, {0, .78}}, 20, White); s.Bar(at + V3{0, 0, .7}, at + V3{0, 0, 2.5}, .03, .03, 8, White); s.Lathe(at + V3{0, 0, 2.05}, {{1.5, 0}, {1.48, .03}, {.8, .32}, {0, .5}}, 16, Flat); for (int i = 0; i < 3; i++) { const double a = 2.1 * i + y; s.Lathe(at + V3{1.0 * std::cos(a), 1.0 * std::sin(a), 0}, {{.20, 0}, {.05, .04}, {.05, .42}, {.22, .44}, {.22, .50}, {0, .50}}, 14, Pine); }
+}
+void TownGable(Shape &s)
+{
+	/* A cross roof over a bay: its front looks along x at x = 0.3, and it ends in the great roof. */
+	Random r(9956);
+	constexpr double HALF = 3.4, LOW = TOWN_WALL + .1, HIGH = 8.0;
+	const V3 o[] = {{0, -HALF, LOW - .6}, {0, HALF, LOW - .6}, {0, HALF, LOW + .4}, {0, 0, HIGH - .1}, {0, -HALF, LOW + .4}};
+	s.Plate(o, -.6, .30, Wall); s.Box({-9.0, -HALF + .1, LOW - .6}, {-.3, HALF - .1, LOW + .4}, Wall, .02);
+	for (double k : {1.0, -1.0}) s.Beam({.36, k * (HALF + .55), LOW - .02}, {.36, 0, HIGH + .12}, {1, 0, 0}, .34, .34, White, .02);
+	TilePlane(s, {-8.6, -HALF - .5, LOW + .02}, {.5, -HALF - .5, LOW + .02}, {.5, 0, HIGH + .1}, {-8.6, 0, HIGH + .1}, Cover::Pantile, r); TilePlane(s, {.5, HALF + .5, LOW + .02}, {-8.6, HALF + .5, LOW + .02}, {-8.6, 0, HIGH + .1}, {.5, 0, HIGH + .1}, Cover::Pantile, r);
+	RidgeTiles(s, {-8.6, 0, HIGH + .14}, {.5, 0, HIGH + .14}, Cover::Pantile, r);
+	/* A round window like a sun, and the name on a board. */
+	const double z = 6.15; std::vector<V3> arc; for (int i = 0; i <= 18; i++) { const double a = Pi * i / 18; arc.push_back({0, 1.15 * std::cos(a), z + 1.1 * std::sin(a)}); }
+	s.Plate(arc, .2, .33, Glass); for (int i = 0; i < 18; i++) s.Beam({.32, arc[i].y, arc[i].z}, {.32, arc[i + 1].y, arc[i + 1].z}, {1, 0, 0}, .16, .12, White, .01); for (int i : {3, 6, 9, 12, 15}) s.Beam({.34, 0, z}, {.34, arc[i].y, arc[i].z}, {1, 0, 0}, .05, .05, White, .006); s.Box({.2, -1.35, z - .12}, {.46, 1.35, z}, White, .02);
+	s.Box({.25, -2.6, 5.05}, {.42, 2.6, 5.75}, Flat, .03); for (int i = 0; i < 9; i++) s.Box({.41, -2.1 + i * .47, 5.22}, {.445, -1.8 + i * .47, i % 3 == 1 ? 5.50 : 5.58}, White, .006);
+}
+
 void CityEnd(Shape &s)
 {
 	const Placed p(s, s.at.Moved({-10, 0, 0}).Turned(Pi / 2));
@@ -146,16 +170,8 @@ void LargeEnd(Shape &s)
 	s.Box({-.1, -10.1, 0}, {.42, 10.1, .7}, Limestone, .02);
 	std::vector<V3> o{{0, -10, .7}, {0, 10, .7}}; for (int i = 0; i <= 16; i++) { const double y = 10 - i * 1.25; o.push_back({0, y, Vault(-10 + y) - .3}); }
 	s.Plate(o, -.05, .20, Glass);
-	for (int i = -5; i <= 5; i++) s.Box({.1, i * 2.0 - .07, .7}, {.40, i * 2.0 + .07, Vault(-10 + i * 2.0) - .33}, White, .02); for (do
-	
-	
-	
-	
-	
-	
-	
-	
-	uble z : {2.9, 5.1, 7.3, 9.5}) s.Box({.1, -10, z - .05}, {.34, 10, z + .05}, White, .01);
+	for (int i = -5; i <= 5; i++) s.Box({.1, i * 2.0 - .07, .7}, {.40, i * 2.0 + .07, Vault(-10 + i * 2.0) - .33}, White, .02);
+	for (double z : {2.9, 5.1, 7.3, 9.5}) s.Box({.1, -10, z - .05}, {.34, 10, z + .05}, White, .01);
 	s.Box({.0, -10.1, 4.0}, {.46, 10.1, 4.75}, Flat, .02);
 	/* The roof goes on a bit. */
 	constexpr int N = 30; for (int i = 0; i < N; i++) { const double a = -14.2 + 28.4 * i / N, b = -14.2 + 28.4 * (i + 1) / N; s.Beam({.8, a, Vault(-10 + a) - .17}, {.8, b, Vault(-10 + b) - .17}, {1, 0, 0}, 1.7, .42, White, .02); }
@@ -285,16 +301,8 @@ void HangarDoor(Shape &s)
 {
 	/* 6 x 10 m, stretched to fit. */
 	s.Box({-.10, -3, .08}, {.10, 3, 10}, Tint, .02); for (int i = 0; i < 10; i++) s.Box({-.05, -2.7 + i * .6 - .06, .3}, {.14, -2.7 + i * .6 + .06, 6.6}, Tint, .02);
-	for (double z : {.1, 3.3, 6.6, 9.75}) s.Box({-.05, -2.98, z}, {.16, 2.98, z + .24}, White, .02); for (do
-	
-	
-	
-	
-	
-	
-	
-	
-	uble y : {-2.98, 2.74}) s.Box({-.05, y, .12}, {.165, y + .24, 9.98}, White, .02);
+	for (double z : {.1, 3.3, 6.6, 9.75}) s.Box({-.05, -2.98, z}, {.16, 2.98, z + .24}, White, .02);
+	for (double y : {-2.98, 2.74}) s.Box({-.05, y, .12}, {.165, y + .24, 9.98}, White, .02);
 	for (double y : {-1.8, 0.0, 1.8}) { s.Box({.06, y - .78, 7.1}, {.13, y + .78, 9.4}, White, .02); s.Box({.08, y - .68, 7.2}, {.15, y + .68, 9.3}, Glass, .01); s.Box({.1, y - .03, 7.2}, {.165, y + .03, 9.3}, White, .008); s.Box({.1, y - .68, 8.22}, {.163, y + .68, 8.28}, White, .008); }
 }
 
@@ -323,32 +331,16 @@ void TaxiSign(Shape &s)
 {
 	/* Looks along x, to those who come to the runway. */
 	s.Box({-.14, -1.1, .35}, {.14, 1.1, 1.15}, Black, .03); s.Box({.13, -1.02, .42}, {.155, 1.02, 1.08}, Made(Surface::Lamp, 0xD8452F, .5), .006); for (double y : {-.8, .8}) s.Bar({0, y, 0}, {0, y, .36}, .04, .04, 8, Black);
-	for (double y : {-.55, -.2, .35, .65}) s.Box({.15, y - .08, .55}, {.168, y + .08, .95}, White, .004); s.Box({
-	
-	
-	
-	
-	
-	
-	
-	
-	.15, .05, .72}, {.168, .18, .78}, White, .004);
+	for (double y : {-.55, -.2, .35, .65}) s.Box({.15, y - .08, .55}, {.168, y + .08, .95}, White, .004);
+	s.Box({.15, .05, .72}, {.168, .18, .78}, White, .004);
 }
 void RampMast(Shape &s)
 {
 	/* 14 m, with lamps that look along x. */
 	s.Box({-.5, -.5, 0}, {.5, .5, .5}, Floor, .04); s.Bar({0, 0, .4}, {0, 0, 14}, .20, .11, 16, White); s.Box({-.2, -1.6, 13.5}, {.0, 1.6, 13.65}, White, .02); s.Box({-.2, -1.6, 14.0}, {.0, 1.6, 14.15}, White, .02);
 	for (double y : {-1.25, -.45, .45, 1.25}) for (double z : {13.45, 14.1}) { const Placed p(s, s.at.Moved({.1, y, z}).Tipped(.75)); s.Box({-.05, -.30, -.18}, {.28, .30, .18}, Black, .03); s.Box({.27, -.25, -.14}, {.295, .25, .14}, colour::Light, .008); }
-	for (int i = 0; i < 38; i++) s.Bar({-.18, -.13, .8 + i * .33}, {-.18, .13, .8 + i * .33}, .014, .014, 5, White); for (in
-	
-	
-	
-	
-	
-	
-	
-	
-	t k = 0; k < 2; k++) s.Box({-.24, -.24, 1.0 + k * .5}, {.24, .24, 1.25 + k * .5}, k ? Black : Yellow, .02);
+	for (int i = 0; i < 38; i++) s.Bar({-.18, -.13, .8 + i * .33}, {-.18, .13, .8 + i * .33}, .014, .014, 5, White);
+	for (int k = 0; k < 2; k++) s.Box({-.24, -.24, 1.0 + k * .5}, {.24, .24, 1.25 + k * .5}, k ? Black : Yellow, .02);
 }
 void RadarMast(Shape &s)
 {
@@ -364,16 +356,8 @@ void RadarDish(Shape &s)
 	auto at = [&](double u, double z) { return V3{-.9 + .16 * u * u + .25 * (z - 1.6) * (z - 1.6), u, z}; };
 	for (int i = 0; i <= N; i++) { const double u = -3.2 + 6.4 * i / N; s.Bar(at(u, .75), at(u, 2.45), .03, .03, 6, White); }
 	for (int j = 0; j <= 8; j++) for (int i = 0; i < 10; i++) s.Bar(at(-3.2 + .64 * i, .75 + j * .2125), at(-2.56 + .64 * i, .75 + j * .2125), j % 8 ? .02 : .05, j % 8 ? .02 : .05, 6, j % 8 ? White : Tint);
-	for (double y : {-1.4, 1.4}) s.Beam({0, 0, .2}, at(y, 1.2), {0, 0, 1}, .10, .10, Tint, .01); s.Bar({
-	
-	
-	
-	
-	
-	
-	
-	
-	0, 0, .25}, {1.3, 0, 1.4}, .05, .04, 8, Tint); s.Box({1.1, -.35, 1.3}, {1.4, .35, 1.6}, Black, .03);
+	for (double y : {-1.4, 1.4}) s.Beam({0, 0, .2}, at(y, 1.2), {0, 0, 1}, .10, .10, Tint, .01);
+	s.Bar({0, 0, .25}, {1.3, 0, 1.4}, .05, .04, 8, Tint); s.Box({1.1, -.35, 1.3}, {1.4, .35, 1.6}, Black, .03);
 }
 
 /* ---------------------------------------------------------------- Small houses, and the round field */
@@ -419,15 +403,8 @@ void PadGround(Shape &s)
 	auto at = [](double q, int i, double z) { const double a = 2 * Pi * i / N; return V3{q * std::cos(a), q * std::sin(a), z}; };
 	const struct { double r0, r1; const Paint *p; } rings[] = {{0, 5.4, &green}, {5.4, 6.0, &yellow}, {6.0, 11.2, &green}, {11.2, 12.0, &white}};
 	for (const auto &q : rings) for (int i = 0; i < N; i++) { if (q.r0 == 0) s.Tri({0, 0, .08}, at(q.r1, i, .08), at(q.r1, i + 1, .08), *q.p); else s.Quad(at(q.r0, i, .08), at(q.r1, i, .08), at(q.r1, i + 1, .08), at(q.r0, i + 1, .08), *q.p); }
-	for (double y : {-1.5, 1.5}) s.Quad({-2.3, y - .32, .095}, {2.3, y - .32, .095}, {2.3, y + .32, .095}, {-2.3, y + .32, .095}, white); s.Quad(
-	
-	
-	
-	
-	
-	
-	
-	
+	for (double y : {-1.5, 1.5}) s.Quad({-2.3, y - .32, .095}, {2.3, y - .32, .095}, {2.3, y + .32, .095}, {-2.3, y + .32, .095}, white);
+	s.Quad(
 	{-.32, -1.18, .095}, {.32, -1.18, .095}, {.32, 1.18, .095}, {-.32, 1.18, .095}, white);
 	for (int i = 0; i < 12; i++) { const V3 p = at(12.35, i * 6 + 3, .05); s.Lathe(p, {{.16, 0}, {.15, .05}, {.09, .08}}, 12, Black); s.Blob(p + V3{0, 0, .10}, {.09, .09, .08}, 10, Made(Surface::Lamp, 0x57D98A, .3)); }
 }
@@ -472,16 +449,8 @@ void Cart(Shape &s)
 {
 	Random r(9981);
 	s.Box({-1.1, -.68, .42}, {1.1, .68, .52}, Tint, .02); Wheels(s, {.72, -.72}, .55, .21, .13); s.Bar({1.1, 0, .42}, {1.62, 0, .42}, .035, .035, 8, Black);
-	for (double x : {-1.05, 1.05}) for (double k : {1.0, -1.0}) s.Bar({x, k * .62, .5}, {x, k * .62, 1.6}, .025, .025, 8, Silver); s.Box({
-	
-	
-	
-	
-	
-	
-	
-	
-	-1.15, -.72, 1.58}, {1.15, .72, 1.65}, Tint, .03);
+	for (double x : {-1.05, 1.05}) for (double k : {1.0, -1.0}) s.Bar({x, k * .62, .5}, {x, k * .62, 1.6}, .025, .025, 8, Silver);
+	s.Box({-1.15, -.72, 1.58}, {1.15, .72, 1.65}, Tint, .03);
 	const uint32_t cases[] = {0xA8452F, 0x2E6E93, 0x7A5236, 0xD9A441, 0x3F6F5A, 0x55423A};
 	for (int layer = 0; layer < 2; layer++) for (int i = 0; i < 4; i++) for (int j = 0; j < 2; j++) { if (layer && r.Chance(.35)) continue; const double x = -.82 + i * .54, y = -.33 + j * .66, h = r.In(.24, .36), z = .525 + layer * .40; const Paint c = Made(Surface::Cloth, cases[r.Below(6)], .8); s.Box({x - .23, y - .27, z}, {x + .23, y + .27, z + h}, c, .04); s.Box({x - .235, y - .05, z + .02}, {x + .235, y + .05, z + h + .006}, Made(Surface::Wood, 0x4E3627, .7), .008); }
 }
@@ -571,6 +540,9 @@ void MakeAirport(Shape &s, int index)
 		case piece::TERMINAL_CITY_END: CityEnd(s); break;
 		case piece::TERMINAL_LARGE: LargeBay(s); break;
 		case piece::TERMINAL_LARGE_END: LargeEnd(s); break;
+		case piece::TERMINAL_FOLK: Folk(s); break;
+		case piece::TERMINAL_PARASOL: Parasol(s); break;
+		case piece::TERMINAL_GABLE: TownGable(s); break;
 		case piece::TERMINAL_PORCH: Porch(s); break;
 		case piece::TERMINAL_SIGN: Sign(s); break;
 		case piece::TOWER_SMALL: TowerSmall(s); break;
