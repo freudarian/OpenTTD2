@@ -215,7 +215,8 @@ static void TestWild(uint32_t seed)
 static void TestSame()
 {
 	/* The same numbers with every compiler. See TestSame in the other tests. */
-	static constexpr uint64_t EXPECTED[2] = {0, 0};
+	static constexpr uint64_t EXPECTED = 0x50786ccd4003cfcb;
+	uint64_t all = 0;
 	for (int n = 0; n < 2; n++) {
 		uint64_t digest[2];
 		for (int k = 0; k < 2; k++) {
@@ -232,10 +233,11 @@ static void TestSame()
 			}
 			digest[k] = w.Digest();
 		}
-		std::printf("      digest %d: 0x%016llx\n", n, (unsigned long long)digest[0]);
 		Check(digest[0] == digest[1], "the number of threads does not matter");
-		Check(digest[0] == EXPECTED[n], "the same as on other computers");
+		all = all * 1099511628211ull ^ digest[0];
 	}
+	std::printf("      digest 0x%016llx\n", (unsigned long long)all);
+	Check(all == EXPECTED, "the same as on other computers");
 }
 
 int main(int count, char **words)
