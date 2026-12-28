@@ -7,6 +7,7 @@
 #include "rvart/line.h"
 #include "rvart/station.h"
 #include "rvart/road.h"
+#include "rvart/roadside.h"
 #include "rvart/train.h"
 #include <algorithm>
 #include <array>
@@ -548,6 +549,53 @@ static void Roads()
 	std::printf("Roads: the heaviest vehicle has %zu triangles when it is drawn in full\n", most);
 }
 
+/** Depots, stops and yards: free where vehicles drive, and the same each time. */
+static void Roadside()
+{
+	const Frame gate = Frame{{40, 30, 5}}.Turned(.7);
+	auto inside = [](const Frame &f, V3 q) { const V3 d = q - f.o; return V3{Dot(d, f.x), Dot(d, f.y), Dot(d, f.z)}; };
+	for (int k = 0; k < 8; k++) {
+		RoadDepotArt d; d.tram = k % 2; d.seed = k;
+		std::vector<Placement> all = BuildRoadDepot(d, gate).still;
+		PoseRoadDepotDoor(d, gate, 1, all);
+		for (const Placement &p : all) Corners(p, [&](V3 at) {
+			const V3 q = inside(gate, at);
+			CHECK(q.x > -.02 && q.x < 16.7 && std::abs(q.y) < 9.6, "%s of a road depot reaches %.2f %.2f", PieceAt(p.piece).name.c_str(), q.x, q.y);
+			CHECK(!(std::abs(q.y) < 3.3 && q.z > .06 && q.z < 5.4 && q.x < 15.6), "%s stands in the way at %.2f %.2f %.2f", PieceAt(p.piece).name.c_str(), q.x, q.y, q.z);
+		});
+	}
+	for (int k = 0; k < 24; k++) {
+		StopArt t; t.what = static_cast<StopFor>(k % 3); t.seed = k; t.year = k % 2 ? 1990 : 1930; t.forward = k % 4 < 2; t.pavement = k % 5 == 0 ? 1.2 : k % 5 == 1 ? 3 : 2.4;
+		t.along = [](double s) { Frame f; f.o = {60 * std::cos(s / 60), 60 * std::sin(s / 60), 2}; return f.Turned(s / 60); };
+		std::vector<Placement> all = BuildStop(t).still;
+		CHECK(all.size() >= 4 && all.size() == BuildStop(t).still.size(), "a stop has %zu pieces", all.size());
+		for (const Placement &p : all) Corners(p, [&](V3 q) { const double x = Len(V3{q.x, q.y, 0}) - 60; CHECK(x > (q.z < 5 ? .0 : -9) && x < t.pavement + .45 && std::abs(q.y) < t.length / 2 + .4, "%s of a stop reaches %.2f %.2f with %.1f m of pavement", PieceAt(p.piece).name.c_str(), x, q.y, t.pavement); });
+		for (int n : {0, 5, 12}) { std::vector<Placement> who; PoseWaiting(t, n, who); CHECK(who.size() == STOP_WAITING && std::count_if(who.begin(), who.end(), [](const Placement &p) { return p.piece >= 0; }) == n, "%d wait at a stop", n); for (const Placement &p : who) { const double x = Len(V3{p.frame.o.x, p.frame.o.y, 0}) - 60; CHECK(x > .2 && x < t.pavement + .1, "somebody waits %.2f m from the kerb", x); } }
+		for (const Triangle &q : PaintStop(t).triangles) CHECK(Cross(q.p[1] - q.p[0], q.p[2] - q.p[0]).z > 0, "paint of a stop looks down");
+	}
+	for (int bays = 2; bays <= 10; bays++) for (int k = 0; k < 4; k++) {
+		BayYardArt a; a.bays = bays; a.truck = k % 2; a.seed = k + bays; a.corner = gate; if (k >= 2) a.corner.y = a.corner.y * -1;
+		const double length = BayYardLong(bays), last = 21 + 5 * (bays - 1);
+		for (const Placement &p : BuildBayYard(a).still) Corners(p, [&](V3 at) {
+			const V3 q = inside(a.corner, at);
+			const char *name = PieceAt(p.piece).name.c_str();
+			CHECK(q.x > -.02 && q.x < 39.5 && q.y > 2.9 && q.y < length - 2.6, "%s of a yard with %d bays reaches %.2f %.2f", name, bays, q.x, q.y);
+			if (q.z < .13 || q.z > 4.3) return;
+			/* The ways of rv::BayLine, 1.3 m to each side, with some room in the bends. */
+			CHECK(!(std::abs(q.y - 7) < 1.6 && q.x < 34), "%s stands on the way in, at %.2f %.2f", name, q.x, q.y);
+			CHECK(!(std::abs(q.x - 35.5) < 1.5 && q.y > 8 && q.y < last - 3), "%s stands on the lane at the back, at %.2f %.2f", name, q.x, q.y);
+			CHECK(!(std::abs(q.x - 2.5) < 1.5 && q.y > 18 && q.y < length - 20), "%s stands on the lane at the front, at %.2f %.2f", name, q.x, q.y);
+			const double off = std::abs(std::remainder(q.y - 21, 5.0));
+			if (q.y > 19 && q.y < last + 2) CHECK(!(off < 1.35 && q.x > 9 && q.x < 29), "%s stands in a bay, at %.2f %.2f", name, q.x, q.y);
+			/* The bend into the last bay, and out of it. */
+			const double back = std::hypot(q.y - (last - 7), q.x - 28.5), out = std::hypot(q.y - (last + 7), q.x - 9.5);
+			CHECK(!(q.y > last - 7 && q.x > 28.5 && std::abs(back - 7) < 1.45), "%s stands in the last bend, at %.2f %.2f", name, q.x, q.y);
+			CHECK(!(q.y < last + 7 && q.y > last && q.x < 9.5 && std::abs(out - 7) < 1.45), "%s stands in the way out, at %.2f %.2f", name, q.x, q.y);
+		});
+		for (const Triangle &q : PaveBayYard(a).triangles) CHECK(Cross(q.p[1] - q.p[0], q.p[2] - q.p[0]).z > -1e-9, "the ground of a yard looks down");
+	}
+}
+
 static void Canals()
 {
 	/* A canal in a bend. Nothing may stand where ships go, and it looks the same each time. */
@@ -767,6 +815,7 @@ int main()
 	Line();
 	Towns();
 	Roads();
+	Roadside();
 	std::printf(failed == 0 ? "All good\n" : "%d checks failed\n", failed);
 	return failed != 0;
 }

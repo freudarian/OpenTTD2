@@ -361,6 +361,8 @@ Piece PieceAt(int i)
 		"Dandelion", "Lapwing", "Curlew", "Stork", "Goldfinch", "Swan", "Arrowtail", "Wren", "Oriole", "Mastodon", "Bumblebee", "Hoverfly", "Prop_Two", "Prop_Three", "Prop_Four", "Rotor_Two", "Rotor_Four", "Gear_Two", "Gear_Four", "Stork_Ramp", "Mastodon_Nose",
 		"Rig_Deck", "Rig_Edge", "Rig_Leg", "Rig_Leg_Wet", "Rig_Tube", "Rig_Lamp", "Rig_Stair", "Rig_Pier", "Rig_Arm", "Rig_House", "Rig_Derrick", "Rig_Block", "Rig_Tank", "Rig_Crane", "Rig_Crane_Top", "Rig_Flare", "Rig_Pipes", "Rig_Pad_Legs", "Helipad", "Windsock_Pole", "Windsock",
 		"Strip_Lamp", "Strip_Lamp_End", "Strip_Board", "Taxi_Lamp", "Taxi_Sign", "Approach_Lamps", "Glide_Lamp", "Glide_Aerial", "Ramp_Mast", "Radar_Mast", "Radar_Dish", "Air_Hut", "Heli_Hut", "Helipad_Ground", "Extinguisher", "Terminal_Town", "Terminal_Town_End", "Terminal_City", "Terminal_City_End", "Terminal_Large", "Terminal_Large_End", "Terminal_Folk", "Terminal_Parasol", "Terminal_Gable", "Terminal_Porch", "Terminal_Sign", "Tower_Small", "Tower_Middle", "Tower_Foot", "Tower_Shaft", "Tower_Cab", "Hangar_Small", "Hangar_Middle", "Hangar_Large", "Hangar_Door", "Bridge_Room", "Bridge_Tunnel", "Bridge_Tunnel_In", "Bridge_Cab", "Bridge_Leg", "Stair_Truck", "Stair_Rise", "Door_Step", "Fuel_Truck", "Luggage_Tug", "Luggage_Cart", "Push_Truck", "Air_Cone", "Marshal",
+		"Gear_Two_Low", "Gear_Four_Low",
+		"Road_Depot_Hall", "Road_Depot_Front", "Tram_Depot_Front", "Road_Depot_Leaf", "Road_Depot_Ground", "Tram_Depot_Ground", "Fuel_Pump", "Tyre_Stack", "Disc_Bus", "Disc_Truck", "Disc_Tram", "Stop_Pole", "Stop_Shelter", "Stop_Shelter_Glass", "Stop_Bin", "Waiter_A", "Waiter_B", "Waiter_C", "Waiter_D", "Load_Shed", "Load_Scale", "Hand_Truck", "Bay_Island", "Bay_Roof", "Bay_Bench", "Yard_House", "Yard_Store", "Guard_Post",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
@@ -398,6 +400,8 @@ int TreePiece(Wild kind, bool snow, bool dying, uint32_t pick)
 int DetailOf(int i)
 {
 	if (i < piece::WINDOW) return 0;
+	if (i >= piece::ROAD_DEPOT_HALL) return i <= piece::TRAM_DEPOT_FRONT || i == piece::ROAD_DEPOT_GROUND || i == piece::TRAM_DEPOT_GROUND || i == piece::YARD_HOUSE || i == piece::YARD_STORE ? 0 : i == piece::ROAD_DEPOT_LEAF || i == piece::BAY_ISLAND || i == piece::BAY_ROOF ? 1 : i == piece::STOP_SHELTER || i == piece::STOP_SHELTER_GLASS || i == piece::LOAD_SHED ? 2 : 3;
+	if (i >= piece::GEAR_TWO_LOW) return 1;
 	if (i >= piece::STRIP_LAMP) return i <= piece::GLIDE_LAMP || i == piece::AIR_CONE || i == piece::EXTINGUISHER || i == piece::DOOR_STEP || i == piece::MARSHAL || i == piece::TERMINAL_FOLK || i == piece::TERMINAL_PARASOL ? 3 : (i >= piece::BRIDGE_ROOM && i <= piece::PUSH_TRUCK) || i == piece::GLIDE_AERIAL || i == piece::RAMP_MAST || i == piece::TERMINAL_PORCH || i == piece::TERMINAL_SIGN || i == piece::RADAR_DISH ? 1 : 0;
 	if (i >= piece::RIG_DECK) return i == piece::RIG_EDGE || i == piece::RIG_LAMP || i == piece::RIG_STAIR || i == piece::RIG_ARM || i == piece::RIG_PIPES || i == piece::RIG_BLOCK || i >= piece::WINDSOCK_POLE ? 1 : 0;
 	if (i >= piece::DANDELION) return i >= piece::PROP_TWO && i <= piece::GEAR_FOUR ? 1 : 0;

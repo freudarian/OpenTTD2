@@ -83,6 +83,7 @@ void MakeHarbour(Shape &s, int index);
 void MakeShip(Shape &s, int index);
 void MakePlane(Shape &s, int index); ///< Aircraft.
 void MakeAirport(Shape &s, int index);
+void MakeRoadside(Shape &s, int index); ///< Depots and stops for buses, trucks and trams.
 void MakeRig(Shape &s, int index);   ///< Oil rigs.
 void MakeTrain(Shape &s, int index);
 void MakePower(Shape &s, int index); ///< Diesel and electric ones.

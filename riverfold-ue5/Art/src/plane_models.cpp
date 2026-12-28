@@ -416,15 +416,15 @@ void Wheel(Shape &s, V3 at, double r, double w)
 	s.Lathe({0, 0, 0}, {{0, -w * .30}, {r * .20, -w * .34}, {r * .34, -w * .24}, {r * .56, -w * .42}}, 24, Silver);
 	s.Lathe({0, 0, 0}, {{r * .56, w * .42}, {r * .34, w * .24}, {r * .20, w * .34}, {0, w * .30}}, 24, Silver);
 }
-void Gear(Shape &s, bool large)
+void Gear(Shape &s, bool large, bool low)
 {
-	/* From the ground to its hinge at z = 2.6. */
+	/* From the ground to its hinge at z = 2.6, or 2.05 where it ends inside a low wing. */
 	const double r = .50;
 	for (double x : large ? std::vector<double>{.56, -.56} : std::vector<double>{0}) { for (double y : {.30, -.30}) Wheel(s, {x, y, r}, r, .32); s.Bar({x, -.36, r}, {x, .36, r}, .07, .07, 12, Silver); }
 	if (large) s.Bar({-.66, 0, r}, {.66, 0, r}, .09, .09, 12, Silver);
-	s.Bar({0, 0, r}, {0, 0, 1.55}, .07, .07, 14, Made(Surface::Metal, 0xE4E7E8, .15)); s.Bar({0, 0, 1.35}, {0, 0, 2.62}, .115, .125, 16, White);
+	s.Bar({0, 0, r}, {0, 0, 1.55}, .07, .07, 14, Made(Surface::Metal, 0xE4E7E8, .15)); s.Bar({0, 0, low ? 1.15 : 1.35}, {0, 0, low ? 2.05 : 2.62}, .115, .125, 16, White);
 	s.Beam({.10, 0, .62}, {.36, 0, 1.0}, {0, 1, 0}, .12, .04, Silver, .008); s.Beam({.36, 0, 1.0}, {.10, 0, 1.46}, {0, 1, 0}, .12, .04, Silver, .008);
-	s.Bar({0, 0, 1.7}, {-.75, 0, 2.55}, .05, .05, 10, White);
+	if (low) s.Bar({0, 0, 1.45}, {.5, 0, 1.96}, .05, .05, 10, White); else s.Bar({0, 0, 1.7}, {-.75, 0, 2.55}, .05, .05, 10, White);
 }
 
 } // namespace
@@ -449,8 +449,10 @@ void MakePlane(Shape &s, int index)
 		case piece::PROP_FOUR: Prop(s, 4); break;
 		case piece::ROTOR_TWO: Rotor(s, 2); break;
 		case piece::ROTOR_FOUR: Rotor(s, 4); break;
-		case piece::GEAR_TWO: Gear(s, false); break;
-		case piece::GEAR_FOUR: Gear(s, true); break;
+		case piece::GEAR_TWO: Gear(s, false, false); break;
+		case piece::GEAR_FOUR: Gear(s, true, false); break;
+		case piece::GEAR_TWO_LOW: Gear(s, false, true); break;
+		case piece::GEAR_FOUR_LOW: Gear(s, true, true); break;
 		case piece::STORK_RAMP: StorkRamp(s); break;
 		case piece::MASTODON_NOSE: MastodonNose(s); break;
 		default: break;
