@@ -2,6 +2,7 @@
 // A part of the world. See Docs/ships.md.
 #pragma once
 #include "rv/dispatch.h"
+#include "rv/fairway.h"
 #include "rv/harbour.h"
 
 namespace rv {
@@ -53,6 +54,16 @@ struct Ship : Unit {
 	int64_t queued = -1;                   ///< Tick since which it waits for a dock. The first one goes first.
 	int64_t searched = -100000;            ///< Tick.
 	int64_t waiting = -1;                  ///< Tick since which others are in its way.
+	/** A stretch of its way through canals. It keeps to its lane from a little before it until a little after it. */
+	struct Narrow { double from = 0, a = 0, b = 0, to = 0; Vec2 door; double fan_a = 0, fan_b = 0; template <class S, class A> static void Fields(S &s, A &ar) { ar(s.from, s.a, s.b, s.to, s.door.x, s.door.y, s.fan_a, s.fan_b); } }; ///< Fan: metres that the lanes go apart outside its ends.
+	std::vector<Narrow> narrows;           ///< In order. Metres along its way.
+	std::vector<Passage> gates;               ///< Locks and meetings of canals that still come, in order.
+	double follow = 1e9;                   ///< Metres along its way where it must stop, because of others in its canal.
+	bool called = false;                   ///< It may go into the next canal on its way. Before that it waits at anchor.
+	Vec2 door;                             ///< Where it waits to go in,
+	int64_t door_since = -1;               ///< since this tick. -1: it doesn't.
+	double door_room = 0;                  ///< Metres of canal behind that door, up to where the first gate stops ships.
+	bool room = false;                     ///< Nobody is between it and its next gate, and there is a place behind that.
 	const ShipModel &Model() const { return ShipModels()[this->model]; }
 	double Body() const { return this->Model().length / 10.0; }
 	double Beam() const { return this->Model().size.beam / 10.0; }
@@ -62,7 +73,7 @@ struct Ship : Unit {
 		a(s.reliability, s.serviced, s.service_days, s.breakdowns, s.running, s.day, s.told_day, s.whole_year, s.earned, s.cost, s.earned_before, s.cost_before, s.arrived, s.left, s.late, s.fill, s.fill_from, s.round_from);
 		a(s.model, s.built, s.value, s.p.x, s.p.y, s.dir.x, s.dir.y, s.phase, s.aim, s.goal);
 		a.Pairs(s.way);
-		a(s.along, s.aside, s.lean, s.limit, s.berth, s.slot, s.behind, s.behind_slot, s.queued, s.searched, s.waiting);
+		a(s.along, s.aside, s.lean, s.limit, s.berth, s.slot, s.behind, s.behind_slot, s.queued, s.searched, s.waiting, s.narrows, s.gates, s.follow, s.room, s.called, s.door.x, s.door.y, s.door_since, s.door_room);
 		MaybeCargo(a, s.kind);
 	}
 	std::vector<double> marks;             ///< The length of the way up to each of its points. Not saved.
@@ -89,13 +100,15 @@ public:
 	ChartPtr Water() const { return this->chart; }
 
 	void SetHarbours(HarboursPtr now);     ///< After PlanHarbours, or for undo.
+	void SetCanals(const Network &net);    ///< When a canal has changed, before SetWater, and after loading.
 	void SetWater(ChartPtr now);           ///< After Chart::Make or Changed, and after loading.
 	/** Asked before a change. Empty when it can be done now. */
 	std::string Danger(const Layout &next) const;    ///< A ship lies at this dock, or is coming to it.
 	std::string Danger(const Harbours &next) const;  ///< Ships are in this shipyard.
 	std::string Danger(const Chart &next) const;     ///< A ship would lie on land.
+	std::string Danger(const Network &next) const;   ///< A ship is in a canal that goes, or that would be changed there.
 	/** Ships that could not reach one of their goals any more: for the preview of a low bridge, or of land in the water. */
-	std::vector<std::string> CutOff(const ChartPtr &next, const Layout &layout) const;
+	std::vector<std::string> CutOff(const ChartPtr &next, const Layout &layout, const Network *net = nullptr) const; ///< Net: when canals change too.
 
 	Answer Do(uint8_t company, const ShipCommand &command, Scene &scene);
 	void Step(Scene &scene);
@@ -107,13 +120,14 @@ public:
 	std::string StatusOf(const Ship &ship, const Scene &scene) const;
 	Facts FactsOf(uint8_t company, int32_t day) const;
 	int64_t ValueOf(const Ship &ship) const;
+	const Ship::Narrow *NarrowOf(const Ship &ship) const; ///< The canal where it is now. Null: on open water.
 	SeaPtr SeaFor(const ShipSize &size) const; ///< Where such a ship can go. Null without water.
 	const Sea *SeaOf(const ShipSize &size) const { return this->SeaFor(size).get(); }
 
 	uint64_t Digest() const;
 	std::vector<uint8_t> Save() const;
 	bool Restore(const std::vector<uint8_t> &bytes, ChartPtr chart);
-	bool Loaded(ChartPtr chart);           ///< After reading Fields. False: the numbers do not fit together.
+	bool Loaded(ChartPtr chart, const Network *net = nullptr);           ///< After reading Fields. False: the numbers do not fit together.
 	/** A change of the stations that it has not looked at yet. Saved beside it, so that a copy goes on in the same way. */
 	bool Waits(const LayoutPtr &now) const { return this->seen && this->seen != now; }
 	void Knows(LayoutPtr now, bool waits) { this->seen = waits ? std::make_shared<const Layout>() : std::move(now); } ///< After Loaded.
@@ -125,6 +139,7 @@ private:
 	int32_t year = 0, model_year = 0;
 	/* These follow from the land. */
 	ChartPtr chart;
+	FairwaysPtr canals;                    ///< Null: there are none.
 	mutable std::map<ShipSize, SeaPtr> seas;
 	struct Trip { ShipSize size; int from, to; auto operator<=>(const Trip &) const = default; };
 	std::map<Trip, SeaWay> known;          ///< Ways that were found before: ships go up and down the same ones.
@@ -133,7 +148,9 @@ private:
 	int searches = 0;                      ///< In this step: one new way at most, because each may take some time.
 
 	/* ships.cpp: sailing */
-	void SetWay(Ship &ship, std::vector<Vec2> points);
+	std::vector<Vec2> Rounded(const Ship &ship, const std::vector<Vec2> &points) const;
+	void SetWay(Ship &ship, const std::vector<Leg> &legs);
+	void Detour(Ship &ship, const std::vector<Vec2> &head, double from); ///< Other water first, and then its old way from there.
 	Vec2 PointOf(const Ship &ship, double along, Vec2 *dir = nullptr) const;
 	enum class Found : uint8_t { No, Yes, Later };
 	Found GoTo(Ship &ship, Vec2 to, Ship::Aim aim, uint32_t goal); ///< Later: too much work for this step.
@@ -142,13 +159,28 @@ private:
 	bool Clear(const Ship &ship, double aside) const;
 	bool Around(Ship &ship);
 	void Move(Ship &ship, Scene &scene);
-	bool Sail(Ship &ship, int64_t tick);   ///< True: it has come to the end of its way.
+	bool Sail(Ship &ship, Scene &scene);   ///< True: it has come to the end of its way.
 	void Turn(Ship &ship, Vec2 to, double most) const;
+	/* narrows.cpp: canals and locks */
+	double LaneAt(const Ship &ship, double along) const;
+	Vec2 LanePoint(const Ship &ship, double along) const;
+	double AheadOf(const Ship &ship, const Ship &other, double *off, Vec2 *dir) const;
+	void LookAhead(Ship &ship, int64_t tick);
+	bool SameDoor(const Ship &ship, const Ship &other, double &mine, double &theirs) const; ///< Both are on their way into the same end of a canal. And how far they still have to go.
+	double Queue(const Ship &ship) const;  ///< Metres along its way where it must wait behind others for that.
+	void Fan(Ship &ship) const;
+	bool DoorFree(const Ship &ship) const;
+	bool AtDoor(Ship &ship, Scene &scene); ///< Asks to go into the next canal. False: it goes to anchor.
+	bool RoomBehind(const Ship &ship, size_t gate) const;
+	double Gates(Ship &ship, Scene &scene); ///< Metres that its middle may go on, because of locks.
+	void SailNarrow(Ship &ship, Scene &scene);
+	bool Still(const Ship &ship) const;    ///< Whether its canals are still there.
 	/* Docks */
 	bool Fits(const Ship &ship, const Berth &dock) const;
 	double FreeSlot(const Ship &ship, const Berth &dock) const; ///< The middle of it, or -1.
 	bool TakeSlot(Ship &ship, Scene &scene); ///< At the best dock of the station of its order, when nobody came earlier.
 	void GoAnchor(Ship &ship, Vec2 near, Scene &scene);
+	void Drop(Ship &ship) const { ship.way.clear(); ship.marks.clear(); ship.narrows.clear(); ship.gates.clear(); }
 	void Release(Ship &ship) { ship.berth = 0; ship.slot = 0; ship.queued = -1; }
 	bool Seek(Ship &ship, Scene &scene);
 	void Arrive(Ship &ship, Scene &scene);

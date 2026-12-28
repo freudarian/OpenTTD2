@@ -28,18 +28,17 @@ static void Measure(Ship &s)
 }
 
 /** Rounds the corners as far as the water allows. */
-void Ships::SetWay(Ship &s, std::vector<Vec2> points)
+std::vector<Vec2> Ships::Rounded(const Ship &s, const std::vector<Vec2> &points) const
 {
 	const Sea *sea = this->SeaOf(s.Model().size);
-	std::vector<Vec2> clean;
+	std::vector<Vec2> clean, way;
 	for (Vec2 p : points) if (clean.empty() || (p - clean.back()).Length() > 1) clean.push_back(p);
 	if (clean.size() > 1) clean.back() = points.back();
-	s.way.clear();
 	for (size_t i = 0; i < clean.size(); i++) {
-		if (i == 0 || i + 1 == clean.size()) { s.way.push_back(clean[i]); continue; }
+		if (i == 0 || i + 1 == clean.size()) { way.push_back(clean[i]); continue; }
 		const Vec2 b = clean[i], in = clean[i - 1] - b, out = clean[i + 1] - b;
 		const double turn = std::abs(Atan2((in * -1).Cross(out), (in * -1).Dot(out)));
-		if (turn < 0.03) { s.way.push_back(b); continue; }
+		if (turn < 0.03) { way.push_back(b); continue; }
 		double cut = std::min({2.5 * s.Body() * Sin(turn / 2) / std::max(Cos(turn / 2), 0.2), 24 / Sin(turn / 2), in.Length() * 0.48, out.Length() * 0.48});
 		const int parts = std::max(3, int(turn / 0.12));
 		std::vector<Vec2> bend;
@@ -51,9 +50,59 @@ void Ships::SetWay(Ship &s, std::vector<Vec2> points)
 			if (good) break;
 			bend.assign(1, b);
 		}
-		s.way.insert(s.way.end(), bend.begin(), bend.end());
+		way.insert(way.end(), bend.begin(), bend.end());
 	}
-	s.along = 0; s.aside = s.lean = 0;
+	return way;
+}
+
+void Ships::SetWay(Ship &s, const std::vector<Leg> &legs)
+{
+	/* Whose turn it was stays so. */
+	std::vector<Passage> old;
+	std::swap(old, s.gates);
+	s.way.clear(); s.narrows.clear();
+	double length = 0;
+	auto add = [&](Vec2 p) { if (!s.way.empty()) { const double d = (p - s.way.back()).Length(); if (d < 0.01) return; length += d; } s.way.push_back(p); };
+	for (const Leg &leg : legs) {
+		if (!leg.canal) { for (Vec2 p : this->Rounded(s, leg.points)) add(p); continue; }
+		const double from = length;
+		/* Gates are measured along the canal, which is a little longer than the lines between its points. Take the nearest point. */
+		for (Vec2 p : leg.points) add(p);
+		s.narrows.push_back({0, from, length, 0, leg.points.front()});
+		double whole = 0;
+		for (size_t i = 1; i < leg.points.size(); i++) whole += (leg.points[i] - leg.points[i - 1]).Length();
+		for (Passage g : leg.gates) {
+			g.at = from + std::clamp(g.at, -LOCK_LONG, whole);
+			for (const Passage &o : old) if (o.id == g.id && o.lock == g.lock) g.taken = o.taken;
+			s.gates.push_back(g);
+		}
+	}
+	/* Its lane begins before a canal. Two canals with little water between them are one. */
+	std::vector<Ship::Narrow> all;
+	for (Ship::Narrow n : s.narrows) {
+		n.from = std::max(0.0, n.a - CANAL_IN); n.to = std::min(length, n.b + CANAL_OUT);
+		if (!all.empty() && n.from < all.back().to + 20) { all.back().b = n.b; all.back().to = n.to; } else all.push_back(n);
+	}
+	s.narrows = std::move(all);
+	s.along = 0; s.aside = s.lean = 0; s.follow = 1e9; s.room = s.called = false;
+	Measure(s);
+	this->Fan(s);
+}
+
+void Ships::Detour(Ship &s, const std::vector<Vec2> &head, double from)
+{
+	std::vector<Vec2> tail;
+	for (size_t i = 0; i < s.way.size(); i++) if (s.marks[i] > from + 1) tail.push_back(s.way[i]);
+	std::vector<Vec2> way = this->Rounded(s, head);
+	double length = 0;
+	for (size_t i = 1; i < way.size(); i++) length += (way[i] - way[i - 1]).Length();
+	const double more = length - from;
+	way.insert(way.end(), tail.begin(), tail.end());
+	s.way = std::move(way);
+	std::erase_if(s.narrows, [&](const Ship::Narrow &n) { return n.to <= from; });
+	for (Ship::Narrow &n : s.narrows) { n.from += more; n.a += more; n.b += more; n.to += more; }
+	for (Passage &g : s.gates) g.at += more;
+	s.along = 0; s.aside = s.lean = 0; s.follow = 1e9;
 	Measure(s);
 }
 
@@ -79,29 +128,23 @@ Ships::Found Ships::GoTo(Ship &s, Vec2 to, Aim aim, uint32_t goal)
 {
 	const Sea *sea = this->SeaOf(s.Model().size);
 	if (!sea) return Found::No;
-	std::vector<Vec2> points{s.p};
-	if ((to - s.p).Length() > 1) {
-		if (sea->Straight(s.p, to)) points.push_back(to);
-		else {
-			const int a = sea->Nearest(s.p, 60), b = sea->Nearest(to, 60);
-			if (a < 0 || b < 0 || sea->part[size_t(a)] != sea->part[size_t(b)]) return Found::No;
-			const Trip trip{s.Model().size, a, b};
+	if ((to - s.p).Length() <= 1 || sea->Straight(s.p, to)) this->SetWay(s, {Leg{false, {s.p, to}, {}}});
+	else {
+		/* Counted also when the way is known, because somebody who has just loaded the game doesn't know it. */
+		if (this->searches > 0) return Found::Later;
+		this->searches++;
+		const Voyage v = FindVoyage(*sea, this->canals.get(), {s.p, s.dir}, to, [&](Vec2 p, Vec2 q) -> const SeaWay & {
+			const Trip trip{s.Model().size, sea->Nearest(p, 60), sea->Nearest(q, 60)};
 			auto k = this->known.find(trip);
-			/* Counted also when the way is known, because somebody who has just loaded the game doesn't know it. */
-			if (this->searches > 0) return Found::Later;
-			this->searches++;
 			if (k == this->known.end()) {
 				if (this->known.size() > 4000) this->known.clear();
-				k = this->known.emplace(trip, FindWay(*sea, s.p, to, 60)).first;
+				k = this->known.emplace(trip, FindWay(*sea, p, q, 60)).first;
 			}
-			if (!k->second.ok) return Found::No;
-			const std::vector<Vec2> &all = k->second.points;
-			/* The first point may lie behind it. */
-			for (size_t i = 0; i < all.size(); i++) if (!(i == 0 && all.size() > 1 && sea->Straight(s.p, all[1])) && !(i + 1 == all.size() && i > 0 && sea->Straight(all[i - 1], to))) points.push_back(all[i]);
-			points.push_back(to);
-		}
+			return k->second;
+		});
+		if (!v.ok) return Found::No;
+		this->SetWay(s, v.legs);
 	}
-	this->SetWay(s, points);
 	s.aim = aim; s.goal = goal; s.waiting = -1; s.limit = 1000;
 	if (aim != Aim::Dock) this->Release(s);
 	return Found::Yes;
@@ -140,21 +183,25 @@ bool Ships::Clash(const Ship &s, double aside, double speed, bool stopping, doub
 		const double back = SideAt(x.marks.back() - x.along - far);
 		side = std::clamp(side, -back, back);
 		at.p = p + at.dir.Left() * side;
-		if (t == 0) at.dir = x.dir;
+		/* It turns no faster than it can: a ship that has just chosen another way still points to its old one. */
+		const double turn = (SHIP_TURN + v / (x.Body() * 1.5)) * t;
+		if (const double off = Atan2(x.dir.Cross(at.dir), x.dir.Dot(at.dir)); t == 0) at.dir = x.dir;
+		else if (std::abs(off) > turn) { const double c = Cos(turn), n = off > 0 ? Sin(turn) : -Sin(turn); at.dir = {x.dir.x * c - x.dir.y * n, x.dir.x * n + x.dir.y * c}; }
 		return at;
 	};
 	for (int k = 0; k <= steps; k++) mine[size_t(k)] = where(s, SHIP_AHEAD * k / steps, speed, aside);
 	const double reach = std::min(rest, speed * SHIP_AHEAD) + s.Body();
 	for (const Ship *o : this->afloat) {
 		if (o == &s) continue;
+		if (double a, b; !s.narrows.empty() && this->SameDoor(s, *o, a, b) && a < CANAL_IN + 100 && b < CANAL_IN + 100) continue; // They go in one after the other, see Queue().
 		const bool sails = Sails(*o);
 		const double between = (o->p - s.p).Length(), range = reach + o->Body() + (sails ? o->speed * SHIP_AHEAD : 0) + 40;
 		if (between > range) continue;
 		if (stopping && sails) {
-			/* Who gives way. Everybody goes around ships that lie still, but only one of two that sail has to wait. */
+			/* Who gives way. Everybody goes around ships that lie still, but only one of two that sail has to wait. Always the one that is not in a canal. */
 			const double same = s.dir.Dot(o->dir);
 			const Vec2 to = o->p - s.p;
-			if (same > 0.7 ? to.Dot(s.dir) < 0 : same < -0.7 ? s.id < o->id : to.Dot(s.dir.Left()) < 0) continue;
+			if (!this->NarrowOf(*o) && (same > 0.7 ? to.Dot(s.dir) < 0 : same < -0.7 ? s.id < o->id : to.Dot(s.dir.Left()) < 0)) continue;
 		}
 		const double hulls = (s.Beam() + o->Beam()) / 2, room = hulls + (sails ? SHIP_PASS : SHIP_GAP);
 		double first = 0;
@@ -174,7 +221,9 @@ bool Ships::Clash(const Ship &s, double aside, double speed, bool stopping, doub
 bool Ships::Clear(const Ship &s, double aside) const
 {
 	const Sea &sea = *this->SeaOf(s.Model().size);
-	const double rest = s.marks.back() - s.along, far = std::min(rest, std::max(s.speed, 3.0) * SHIP_AHEAD);
+	double rest = s.marks.back() - s.along;
+	for (const Ship::Narrow &n : s.narrows) if (n.a > s.along) { rest = std::max(0.0, n.a - 20 - s.along); break; }
+	const double far = std::min(rest, std::max(s.speed, 3.0) * SHIP_AHEAD);
 	double side = s.aside;
 	for (double d = 0; d <= far; d += 8) {
 		Vec2 dir;
@@ -190,6 +239,8 @@ void Ships::Look(Ship &s, int64_t tick)
 {
 	const double rest = s.marks.back() - s.along, full = s.kmh / 3.6;
 	const double speed = std::max(s.speed, std::min(3.0, full));
+	s.follow = this->Queue(s);
+	if (s.follow < s.along + 1) { s.lean = s.aside; s.waiting = -1; return; }
 	/* To starboard, where there is water, so that others can pass. Not before a dock. */
 	const double usual = rest > 260 && s.along > 60 ? std::min(s.Beam() * 0.6 + 6, 22.0) : 0;
 	const double step = 14 + s.Beam();
@@ -217,7 +268,8 @@ void Ships::Look(Ship &s, int64_t tick)
 bool Ships::Around(Ship &s)
 {
 	const Sea &sea = *this->SeaOf(s.Model().size);
-	const double rest = s.marks.back() - s.along;
+	double rest = s.marks.back() - s.along;
+	for (const Ship::Narrow &n : s.narrows) if (n.from > s.along) { rest = n.from - s.along; break; }
 	auto free = [&](Vec2 a, Vec2 b) {
 		if (!sea.Straight(a, b)) return false;
 		for (const Ship *o : this->afloat) if (o != &s && !Sails(*o)) if (Between((a + b) * 0.5, (b - a).Unit(), (b - a).Length() / 2, o->p, o->dir, Half(*o)) < (s.Beam() + o->Beam()) / 2 + SHIP_GAP * 2) return false;
@@ -234,9 +286,7 @@ bool Ships::Around(Ship &s)
 			if (length < least && length < far * 3 && free(s.p, p) && free(p, to)) { least = length; over = p; }
 		}
 		if (least < 1e17) {
-			std::vector<Vec2> way{s.p, over, to};
-			for (size_t i = 0; i < s.way.size(); i++) if (s.marks[i] > s.along + back + 1) way.push_back(s.way[i]);
-			this->SetWay(s, way);
+			this->Detour(s, {s.p, over, to}, s.along + back);
 			return true;
 		}
 		if (far >= rest) break;
@@ -250,9 +300,11 @@ void Ships::Turn(Ship &s, Vec2 to, double most) const
 	s.dir = Vec2{s.dir.x * c - s.dir.y * n, s.dir.x * n + s.dir.y * c}.Unit();
 }
 
-bool Ships::Sail(Ship &s, int64_t tick)
+bool Ships::Sail(Ship &s, Scene &scene)
 {
+	const int64_t tick = scene.economy.clock.tick;
 	if (s.way.size() < 2) { s.speed = 0; return !s.way.empty(); }
+	if (this->NarrowOf(s)) { this->SailNarrow(s, scene); return s.marks.back() - s.along < 0.05; }
 	const Sea *sea = this->SeaOf(s.Model().size);
 	if ((tick + s.id * 3) % SHIP_LOOK == 0) this->Look(s, tick);
 	const double rest = s.marks.back() - s.along;
@@ -261,6 +313,7 @@ bool Ships::Sail(Ship &s, int64_t tick)
 	double top = std::min(s.kmh / 3.6, std::max(0.0, s.limit));
 	if (const int i = sea->chart->IndexOf(s.p); i >= 0 && sea->room[size_t(i)] < 3) top = std::min(top, s.kmh / 3.6 * s.Model().river / 100);
 	top = std::min(top, std::sqrt(2 * SHIP_EASE * std::max(rest, 0.0)) + 0.15);
+	if (s.follow < 1e8) top = std::min(top, std::sqrt(2 * SHIP_EASE * std::max(s.follow - s.along, 0.0)));
 	top *= std::clamp(s.dir.Dot(along) * 1.1, 0.12, 1.0);
 	if (s.stopped || s.state == TrainState::Broken) top = 0;
 	s.speed = s.speed < top ? std::min(top, s.speed + SHIP_PULL * DT) : std::max(top, s.speed - SHIP_EASE * (s.limit < 0 ? 5 : 1.5) * DT);
@@ -279,7 +332,10 @@ bool Ships::Sail(Ship &s, int64_t tick)
 	p = p + dir.Left() * s.aside;
 	const Vec2 course = move > 0.001 ? (dir * move + dir.Left() * (s.aside - before)).Unit() : dir;
 	if (s.speed > 0.02 || top > 0) this->Turn(s, course, (SHIP_TURN + s.speed / (s.Body() * 1.5)) * DT);
-	s.p = p;
+	/* No further than it sails: in a sharp bend it cuts the corner a little instead of a jump. */
+	const Vec2 off = p - s.p;
+	const double far = move * 1.4 + (move > 0 ? 0.05 : 0);
+	s.p = off.Length() <= far ? p : s.p + off.Unit() * far;
 	return rest - move < 0.05;
 }
 
@@ -356,6 +412,7 @@ void Ships::GoAnchor(Ship &s, Vec2 near, Scene &scene)
 			if ((o->p - p).Length() < room || (o->aim == Aim::Anchor && !o->way.empty() && (o->way.back() - p).Length() < room)) return false;
 		}
 		for (auto &[id, b] : scene.stations.Plan()->berths) if (b.kind == StopKind::Dock && b.Distance(p) < ANCHOR_NEAR - 20 + s.Body() / 2) return false;
+		if (this->canals && FitsCanals(sea->size)) for (const Fairways::Spot &door : this->canals->spots) if (door.wet && (door.p + door.out * (CANAL_IN / 2) - p).Length() < CANAL_IN) return false;
 		for (auto &[id, y] : this->harbours->yards) if ((y.Gate() - p).Length() < ANCHOR_NEAR - 20 + s.Body() / 2) return false;
 		return true;
 	};
@@ -370,7 +427,7 @@ void Ships::GoAnchor(Ship &s, Vec2 near, Scene &scene)
 		return;
 	}
 	/* No place anywhere: it waits where it is. */
-	s.phase = Phase::Anchored; s.aim = Aim::Anchor; s.way.clear(); s.marks.clear(); s.speed = 0; s.queued = queued;
+	s.phase = Phase::Anchored; s.aim = Aim::Anchor; this->Drop(s); s.speed = 0; s.queued = queued;
 }
 
 /* ---------------------------------------------------------------- Where to go */
@@ -385,7 +442,7 @@ uint32_t Ships::YardFor(const Ship &s, Vec2 from, double *far) const
 	for (auto &[id, y] : this->harbours->yards) {
 		if (y.company != s.company || here < 0) continue;
 		const int gate = sea->Nearest(y.Gate(), 40);
-		if (gate < 0 || sea->part[size_t(gate)] != sea->part[size_t(here)]) continue;
+		if (gate < 0 || !Joined(*sea, this->canals.get(), sea->part[size_t(gate)], sea->part[size_t(here)])) continue;
 		if (double d = (y.Gate() - from).Length(); d < least) { least = d; best = id; }
 	}
 	if (far) *far = least;
@@ -458,7 +515,7 @@ void Ships::Move(Ship &s, Scene &scene)
 		if (far > 0.02) { s.p = s.p + off.Unit() * move; s.travelled += move; return; }
 		s.speed = 0; s.waiting = -1;
 		if (s.phase == Phase::Mooring) { this->Arrive(s, scene); return; }
-		s.phase = Phase::Sailing; s.aim = Aim::None; s.way.clear(); s.marks.clear(); s.searched = -100000;
+		s.phase = Phase::Sailing; s.aim = Aim::None; this->Drop(s); s.searched = -100000;
 		/* Nobody else comes to its piece of the quay until it has sailed away. */
 		s.behind = s.berth; s.behind_slot = s.slot;
 		this->Release(s);
@@ -466,6 +523,12 @@ void Ships::Move(Ship &s, Scene &scene)
 	}
 	if (s.phase == Phase::Anchored) {
 		if (s.stopped || s.state == TrainState::Broken || (tick + s.id * 3) % SHIP_LOOK != 0) return;
+		if (s.door_since >= 0) {
+			if (!this->DoorFree(s) || !this->Seek(s, scene)) return;
+			s.door_since = -1;
+			if (!s.narrows.empty() && (s.narrows.front().door - s.door).Length() < 1) s.called = true;
+			return;
+		}
 		if (s.queued >= 0 && !s.to_depot) {
 			const Order *o = this->OrderOf(s);
 			if (!o || o->kind != OrderKind::Station) { this->Forget(s); return; }
@@ -475,24 +538,31 @@ void Ships::Move(Ship &s, Scene &scene)
 		if (tick - s.searched >= SHIP_SEARCH_LOST) this->Seek(s, scene);
 		return;
 	}
+	/* In a canal it cannot turn around. It goes on to the open water, and then somewhere else. */
+	const bool narrow = this->NarrowOf(s) != nullptr;
+	if (narrow && s.aim == Aim::None && !s.way.empty()) {
+		if (this->Sail(s, scene)) { this->Drop(s); s.along = s.aside = s.lean = 0; }
+		return;
+	}
 	if (s.aim == Aim::None) {
 		if (!s.stopped && tick - s.searched >= SHIP_SEARCH) this->Seek(s, scene);
-		if (s.aim == Aim::None) { if (!s.way.empty() && s.speed > 0) { s.limit = 0; this->Sail(s, tick); } return; }
+		if (s.aim == Aim::None) { if (!s.way.empty() && s.speed > 0) { s.limit = 0; this->Sail(s, scene); } return; }
 	}
-	const bool there = this->Sail(s, tick);
+	if (!narrow && !s.stopped && (tick + s.id * 3) % SHIP_LOOK == 0 && !this->AtDoor(s, scene)) return;
+	const bool there = this->Sail(s, scene);
 	if (s.stopped) return;
 	const double rest = s.marks.empty() ? 0 : s.marks.back() - s.along;
-	if (s.aim == Aim::Dock && !s.berth && rest < SHIP_RESERVE && (tick + s.id * 3) % SHIP_LOOK == 0) {
+	if (s.aim == Aim::Dock && !s.berth && rest < SHIP_RESERVE && !(narrow && !there) && (there || (tick + s.id * 3) % SHIP_LOOK == 0)) {
 		if (!this->TakeSlot(s, scene)) { auto b = layout.berths.find(s.goal); this->GoAnchor(s, b == layout.berths.end() ? s.p : MooringAt(b->second, DockLength(b->second) / 2, s.Beam(), s.Body()).before, scene); }
 		return;
 	}
-	if (s.aim == Aim::Point && rest < 40 + s.speed * s.speed) { this->NextOrder(s); s.aim = Aim::None; s.searched = -100000; return; }
+	if (s.aim == Aim::Point && !(narrow && !there) && rest < 40 + s.speed * s.speed) { this->NextOrder(s); s.aim = Aim::None; s.searched = -100000; return; }
 	if (!there) return;
 	s.speed = 0;
 	switch (s.aim) {
-		case Aim::Dock: if (s.berth) { s.phase = Phase::Mooring; s.way.clear(); s.marks.clear(); s.along = s.aside = s.lean = 0; } break;
+		case Aim::Dock: if (s.berth) { s.phase = Phase::Mooring; this->Drop(s); s.along = s.aside = s.lean = 0; } break;
 		case Aim::Yard: this->Inside(s, s.goal, scene); break;
-		case Aim::Anchor: s.phase = Phase::Anchored; s.way.clear(); s.marks.clear(); s.along = s.aside = s.lean = 0; break;
+		case Aim::Anchor: s.phase = Phase::Anchored; this->Drop(s); s.along = s.aside = s.lean = 0; break;
 		default: break;
 	}
 }
@@ -549,7 +619,7 @@ void Ships::Inside(Ship &s, uint32_t yard, Scene &scene)
 	this->Release(s);
 	s.behind = 0;
 	s.depot = yard;
-	s.way.clear(); s.marks.clear();
+	this->Drop(s);
 	s.along = s.aside = s.lean = s.speed = 0;
 	s.aim = Aim::None; s.goal = 0; s.phase = Phase::Sailing; s.waiting = -1; s.searched = -100000;
 	s.state = TrainState::InDepot;
@@ -596,7 +666,8 @@ void Ships::Forget(Unit &unit)
 	s.searched = -100000;
 	if (s.state == TrainState::InDepot || s.state == TrainState::AtStation || s.phase == Phase::Mooring || s.phase == Phase::Leaving) return;
 	this->Release(s);
-	s.aim = Aim::None; s.goal = 0; s.phase = Phase::Sailing; s.waiting = -1;
+	s.aim = Aim::None; s.goal = 0; s.phase = Phase::Sailing; s.waiting = -1; s.door_since = -1;
+	if (!this->NarrowOf(s)) { s.narrows.clear(); s.gates.clear(); }
 }
 
 /* ---------------------------------------------------------------- When something changes */
@@ -619,7 +690,8 @@ void Ships::SetWater(ChartPtr now)
 		if (!this->Afloat(s) || s.way.size() < 2) continue;
 		const Sea &sea = *this->SeaOf(s.Model().size);
 		bool good = true;
-		for (double d = s.along; d < s.marks.back() && good; d += 8) good = sea.Open(this->PointOf(s, d)) || s.marks.back() - d < 40 || d - s.along < 40;
+		auto canal = [&](double d) { for (const Ship::Narrow &n : s.narrows) if (d > n.a - DOOR_OUT && d < n.b + DOOR_OUT) return true; return false; };
+		for (double d = s.along; d < s.marks.back() && good; d += 8) good = sea.Open(this->PointOf(s, d)) || canal(d) || s.marks.back() - d < 40 || d - s.along < 40;
 		if (!good) this->Forget(s);
 	}
 }
@@ -674,12 +746,13 @@ std::string Ships::Danger(const Harbours &next) const
 }
 std::string Ships::Danger(const Chart &next) const
 {
-	for (auto &[id, s] : this->ships) if (this->Afloat(s)) if (const int i = next.IndexOf(s.p); i >= 0 && next.depth[size_t(i)] == 0 && this->chart && this->chart->depth[size_t(i)] != 0) return s.name + " is here. Try again when it has passed.";
+	for (auto &[id, s] : this->ships) if (this->Afloat(s)) if (const int i = next.IndexOf(s.p); i >= 0 && !this->NarrowOf(s) && next.depth[size_t(i)] == 0 && this->chart && this->chart->depth[size_t(i)] != 0) return s.name + " is here. Try again when it has passed.";
 	return "";
 }
 
-std::vector<std::string> Ships::CutOff(const ChartPtr &next, const Layout &layout) const
+std::vector<std::string> Ships::CutOff(const ChartPtr &next, const Layout &layout, const Network *net) const
 {
+	const FairwaysPtr later = net ? Fairways::Make(*net) : this->canals;
 	std::vector<std::string> out;
 	std::map<ShipSize, SeaPtr> after;
 	for (auto &[id, s] : this->ships) {
@@ -689,7 +762,9 @@ std::vector<std::string> Ships::CutOff(const ChartPtr &next, const Layout &layou
 		if (!then) then = Sea::Make(next, s.Model().size);
 		Vec2 from = s.p;
 		if (!this->Afloat(s)) { auto y = this->harbours->yards.find(s.depot); if (y == this->harbours->yards.end()) continue; from = y->second.Gate(); }
-		auto joined = [&](const Sea &sea, Vec2 to) { const int a = sea.Nearest(from, 60), b = sea.Nearest(to, 60); return a >= 0 && b >= 0 && sea.part[size_t(a)] == sea.part[size_t(b)]; };
+		/* A ship in a canal counts from the place where its way comes to open water. */
+		if (const Ship::Narrow *n = this->Afloat(s) ? this->NarrowOf(s) : nullptr) from = this->PointOf(s, n->to);
+		auto joined = [&](const Sea &sea, Vec2 to) { const int a = sea.Nearest(from, 60), b = sea.Nearest(to, 60); return a >= 0 && b >= 0 && Joined(sea, &sea == now ? this->canals.get() : later.get(), sea.part[size_t(a)], sea.part[size_t(b)]); };
 		bool bad = false;
 		auto list = this->lists.find(s.list);
 		if (list == this->lists.end()) continue;
@@ -711,8 +786,9 @@ std::vector<std::string> Ships::CutOff(const ChartPtr &next, const Layout &layou
 	return out;
 }
 
-bool Ships::Loaded(ChartPtr now)
+bool Ships::Loaded(ChartPtr now, const Network *net)
 {
+	if (net) this->canals = Fairways::Make(*net);
 	this->chart = nullptr; this->seen = nullptr;
 	this->seas.clear(); this->known.clear();
 	for (auto &[id, s] : this->ships) Measure(s);

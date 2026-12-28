@@ -136,6 +136,7 @@ void World::StepTrains()
 	Railway::Scene scene{*this->economy, *this->stations, place};
 	this->railway->Step(scene);
 	this->traffic->Step(scene, [&](uint32_t edge, double s, double seconds) { return this->railway->Coming(edge, s, seconds); });
+	scene.locks = &this->locks;
 	this->ships->Step(scene);
 }
 

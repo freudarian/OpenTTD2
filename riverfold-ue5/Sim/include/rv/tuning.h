@@ -244,6 +244,21 @@ constexpr int SHIP_SEARCH = 40, SHIP_SEARCH_LOST = 600; ///< Ticks until it look
 constexpr double SHIP_DETOUR = 4000;      ///< Metres to a shipyard that it goes to by itself.
 constexpr double ANCHOR_NEAR = 170, ANCHOR_FAR = 900; ///< Metres from a dock where ships wait.
 
+/* Ships in canals */
+constexpr int32_t CANAL_BEAM = 60, CANAL_HEIGHT = 75; ///< Decimetres: two boats of 6 m pass in 20 m of water, and bridges leave 8 m.
+constexpr double CANAL_LANE = 5.5;        ///< Metres to the right of the middle: 5 m between two that pass, and 1.5 m to the bank.
+constexpr double CANAL_IN = 150, CANAL_OUT = 110; ///< Metres before and after a canal where a ship already keeps to its lane, so that its mouth stays free.
+constexpr double CANAL_SHIFT = 80;        ///< Metres in which it comes to its lane.
+constexpr double CANAL_GAP = 7;           ///< Metres between two that follow each other.
+constexpr double LOCK_LINE = 76;          ///< Metres from the middle of a lock to the bow of a ship that waits. Two locks may stand so close that ships from both sides wait beside each other between them.
+constexpr double LOCK_SPEED = 4;          ///< Metres in a second, in and out of a lock.
+constexpr double LOCK_COST = 500;         ///< Metres of way that a lock is worth: about 50 seconds.
+constexpr double MEET_LINE = 52, MEET_ROOM = 42; ///< The same for the place where canals meet, and how far that reaches.
+constexpr double DOOR_NEAR = 40, DOOR_OUT = 60; ///< Metres from the end of a canal to open water on the chart, and the straight stretch before it.
+constexpr double DOOR_ASK = 450;          ///< Metres before a canal where a ship asks whether there is a place in it. If not, it goes to anchor.
+constexpr int VOYAGE_ROUNDS = 8;          ///< So often the best way is checked. After that the last one is good enough.
+constexpr int CANAL_SIGHT = 400;          ///< Metres ahead where others matter: more than enough to stop.
+
 /* Oil rigs */
 constexpr int32_t RIG_FROM = 1950, RIG_UNTIL = 2035; ///< Years in which new ones are built: from the first ones far from the coast, until oil goes out of use. Those that stand go on until they are dry.
 constexpr double RIG_SHALLOWEST = 7, RIG_DEEPEST = 120; ///< Metres of water: enough for the largest tanker, and as far as legs reach.

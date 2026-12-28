@@ -59,7 +59,17 @@ ChartPtr World::ChartFor(const std::vector<int> &tiles) const
 void World::FollowWater(const std::vector<int> &tiles)
 {
 	if (!this->ships || (tiles.empty() && this->charted == this->net && this->charted_layout == this->stations->Plan())) return;
-	if (ChartPtr now = this->ChartFor(tiles)) this->ships->SetWater(std::move(now));
+	ChartPtr now = this->ChartFor(tiles);
+	bool canals = false;
+	if (this->charted != this->net) {
+		const auto &was = this->charted->edges, &is = this->net->edges;
+		for (size_t i = 0; i < std::max(was.size(), is.size()) && !canals; i++) {
+			const EdgePtr a = i < was.size() ? was[i] : nullptr, b = i < is.size() ? is[i] : nullptr;
+			canals = a != b && ((a && a->kind == Kind::Canal) || (b && b->kind == Kind::Canal));
+		}
+	}
+	if (canals) this->ships->SetCanals(*this->net);
+	if (now || canals) this->ships->SetWater(now ? std::move(now) : this->ships->Water());
 	this->charted = this->net;
 	this->charted_layout = this->stations->Plan();
 }

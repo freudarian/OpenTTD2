@@ -165,6 +165,7 @@ public:
 		Economy &economy;
 		Stations &stations;
 		const Place &place;
+		class Locks *locks = nullptr;      ///< Of canals. Only ships need them. Null: they stand open.
 	};
 	virtual ~Dispatch() = default;
 

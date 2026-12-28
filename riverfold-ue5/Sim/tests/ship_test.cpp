@@ -1,5 +1,6 @@
 // Tests for ships and water.
 #include "rv/bays.h"
+#include "rv/canal.h"
 #include "rv/harbour.h"
 #include "rv/ships.h"
 #include "rv/water.h"
@@ -180,6 +181,7 @@ struct Port : Coast, Outside {
 	ChartPtr chart;
 	std::vector<uint32_t> stations; ///< The docks that were built.
 	double worst = 0, total = 0;
+	Locks locks;
 	int steps = 0;
 	static Settings Quiet(int year) { Settings s; s[Setting::Production] = PRODUCTION_FROZEN; s[Setting::Subsidies] = 0; s[Setting::Industries] = 0; s[Setting::Recessions] = 0; s[Setting::Breakdowns] = 0; s[Setting::FirstYear] = year; return s; }
 	explicit Port(uint32_t seed, int year = 1950, int size = 8) : Coast(seed, size, 55), e(seed, Quiet(year), Area{}), st(seed + 1), sh(seed + 2)
@@ -271,7 +273,8 @@ struct Port : Coast, Outside {
 		e.Step(*this);
 		Place p = Here();
 		st.Step(e, p); st.heard.clear();
-		Ships::Scene s{e, st, p};
+		locks.Step();
+		Ships::Scene s{e, st, p, &locks};
 		const double t = Now();
 		sh.Step(s);
 		worst = std::max(worst, Now() - t); total += Now() - t; steps++;
@@ -284,13 +287,12 @@ struct Port : Coast, Outside {
 	{
 		for (auto &[id, s] : sh.ships) {
 			if (!sh.Afloat(s)) { before.erase(id); continue; }
-			aground += !Here().Wet(s.p);
-			if (auto b = before.find(id); b != before.end() && (b->second - s.p).Length() > s.kmh / 3.6 * 0.05 * 1.5 + 0.1 && jumps < 0) std::printf("J %d %s phase %d aim %d move %.2f aside %.1f along %.1f speed %.1f\n", steps, s.name.c_str(), int(s.phase), int(s.aim), (b->second - s.p).Length(), s.aside, s.along, s.speed);
+			aground += !Here().Wet(s.p) && !sh.NarrowOf(s);
 			if (auto b = before.find(id); b != before.end()) jumps += (b->second - s.p).Length() > s.kmh / 3.6 * 0.05 * 1.5 + 0.1;
 			before[id] = s.p;
 		}
 		if (steps % 20) return;
-		for (auto a = sh.ships.begin(); a != sh.ships.end(); ++a) for (auto b = std::next(a); b != sh.ships.end(); ++b) if (sh.Afloat(a->second) && sh.Afloat(b->second)) if (Touch(a->second, b->second)) { if (touching++ < 400 && touching % 25 == 1) for (const Ship *s : {&a->second, &b->second}) std::printf("T %d %s phase %d aim %d p %.0f %.0f dir %.2f %.2f speed %.1f limit %.1f wait %d aside %.1f lean %.1f\n", steps, s->name.c_str(), int(s->phase), int(s->aim), s->p.x, s->p.y, s->dir.x, s->dir.y, s->speed, s->limit, s->waiting < 0 ? -1 : int(e.clock.tick - s->waiting), s->aside, s->lean); }
+		for (auto a = sh.ships.begin(); a != sh.ships.end(); ++a) for (auto b = std::next(a); b != sh.ships.end(); ++b) if (sh.Afloat(a->second) && sh.Afloat(b->second)) if (Touch(a->second, b->second)) touching++;
 	}
 	static bool Touch(const Ship &a, const Ship &b)
 	{
@@ -459,6 +461,125 @@ static void TestChange()
 }
 
 /** The same on every computer, and after loading. */
+/** A canal through land, with two locks and two others that join it. Boats sail between both sides. */
+static void TestCanal()
+{
+	Port t(13, 1950);
+	const uint32_t yard = t.Fill(1, 1, BOAT, 1200);
+	if (!yard) { Check(false, "a shipyard"); return; }
+	const SeaPtr sea = Sea::Make(t.chart, ShipModels()[0].size);
+	const int home = sea->part[size_t(sea->Nearest(t.sh.Harbour()->yards.at(yard).Gate(), 40))];
+	/* Two places on open water with land between them, and far apart for a ship that has to go around. */
+	Random r{21};
+	Vec2 a, b;
+	double best = 0;
+	for (int k = 0; k < 60000; k++) {
+		const double x = r.Below(7000) - 3500.0;
+		const double y = r.Below(7000) - 3500.0;
+		const double turn = r.Below(6283) / 1000.0;
+		const double length = 900 + r.Below(900);
+		const Vec2 p{x, y}, d{Cos(turn), Sin(turn)}, q = p + d * length;
+		if (sea->PartAt(p) != home || sea->PartAt(q) < 0 || !sea->Straight(p - d * 150, p + d * 24) || !sea->Straight(q + d * 150, q - d * 24)) continue;
+		int land = 0;
+		for (int i = 1; i < 20; i++) land += !sea->Open(p + d * (length * i / 20));
+		if (land < 13) continue;
+		const SeaWay round = FindWay(*sea, p, q);
+		const double worth = round.ok ? round.length - length : 30000 - length;
+		if (worth > best) { best = worth; a = p; b = q; }
+	}
+	Check(best > 2500, "a place for a canal", best);
+	if (best <= 2500) return;
+	const Vec2 d = (b - a).Unit();
+	const double length = (b - a).Length();
+	auto draw = [&](uint32_t na, uint32_t nb, const Path &path, bool wet_a, bool wet_b, std::vector<Lock> locks) {
+		const int count = std::max(3, int(path.length / 2) + 1);
+		std::vector<uint8_t> bed(static_cast<size_t>(count), static_cast<uint8_t>(Bed::Ground));
+		for (int i = 0; i < count; i++) if ((wet_a && i * 2 < 30) || (wet_b && (count - 1 - i) * 2 < 30)) bed[size_t(i)] = uint8_t(Bed::Water);
+		const uint32_t id = t.net->AddEdge(Kind::Canal, na, nb, path, std::vector<double>(size_t(count), 2.0), bed);
+		auto e = std::make_shared<Edge>(*t.net->GetEdge(id));
+		e->locks = std::move(locks);
+		t.net->Replace(e);
+		return id;
+	};
+	/* In three pieces, so that others can join it at two places. The locks stand as close as they may. */
+	const uint32_t n0 = t.net->AddNode({a.x, a.y, 2}), n3 = t.net->AddNode({b.x, b.y, 2});
+	const Vec2 pa = a + d * (length - 260), pb = a + d * (length - 180);
+	const uint32_t n1 = t.net->AddNode({pa.x, pa.y, 2}), n2 = t.net->AddNode({pb.x, pb.y, 2});
+	draw(n0, n1, Path::Straight(a, pa), true, false, {{1, 200, 0, 4}, {2, 390, 4, 7}});
+	draw(n1, n2, Path::Straight(pa, pb), false, false, {});
+	draw(n2, n3, Path::Straight(pb, b), false, true, {});
+	const Vec2 side = d.Left();
+	for (auto [n, p, dir] : {std::tuple{n1, pa, side}, {n2, pb, side * -1}}) { const Vec2 q = p + dir * 300; draw(n, t.net->AddNode({q.x, q.y, 2}), Path::Straight(p, q), false, false, {}); }
+	t.sh.SetCanals(*t.net); t.sh.SetWater(t.chart);
+	Check(Joined(*sea, Fairways::Make(*t.net).get(), sea->PartAt(a), sea->PartAt(b)), "both sides are joined");
+	/* Buoys on both sides. */
+	uint32_t buoys[2];
+	for (int k = 0; k < 2; k++) {
+		const Vec2 q = k ? b + d * 420 : a - d * 420;
+		const int cell = sea->Nearest(q, 400);
+		const Vec2 at = cell < 0 ? (k ? b + d * 150 : a - d * 150) : t.chart->PointOf(cell);
+		const HarbourPlan p = PlanHarbours(t.Here(), t.sh.Harbour(), 1, {HarbourTool::Buoy, Mm(at.x), Mm(at.y)});
+		Check(p.ok, "a buoy " + p.problem);
+		if (!p.ok) return;
+		t.sh.SetHarbours(p.harbours);
+		buoys[k] = p.fresh;
+	}
+	auto over = [](uint32_t buoy) { Order o; o.kind = OrderKind::Waypoint; o.target = buoy; return o; };
+	Check(t.Buy(yard, "Gannet", {over(buoys[0]), over(buoys[1])}) != 0, "a ship that is too wide");
+	std::vector<uint32_t> ids;
+	const char *names[] = {"Beaver", "Duckling", "Otter"};
+	for (int i = 0; i < 14; i++) ids.push_back(t.Buy(yard, names[i % 3 == 2 ? 1 : i % 3], {over(buoys[i % 2]), over(buoys[1 - i % 2])}));
+	std::map<uint32_t, int> passed, order;
+	int bank = 0, crowded = 0, most = 0;
+	double far = 0;
+	for (int i = 0; i < 72000; i++) {
+		t.Step();
+		int in_lock[2] = {0, 0}, now = 0;
+		for (uint32_t id : ids) {
+			const Ship &s = t.sh.ships.at(id);
+			if (!t.sh.Afloat(s)) continue;
+			passed[id] += s.order != order[id]; order[id] = s.order;
+			for (double end : {-0.5, 0.0, 0.5}) {
+				const Vec2 p = s.p + s.dir * (end * s.Body()) - a;
+				const double x = p.Dot(d), off = std::abs(p.Cross(d));
+				if (x < 40 || x > length - 40 || off > 25) continue;
+				now += end == 0;
+				far = std::max(far, off + s.Beam() / 2);
+				const bool out = off + s.Beam() / 2 > CANAL_HALF + 0.5;
+				bank += out;
+				for (int k = 0; k < 2; k++) if (std::abs(x - (k ? 390 : 200)) < 44) { if (end == 0) in_lock[k]++; bank += off + s.Beam() / 2 > LOCK_HALF; }
+			}
+		}
+		most = std::max(most, now);
+		crowded += in_lock[0] > 1 || in_lock[1] > 1;
+	}
+	int least = 1000, all = 0;
+	for (uint32_t id : ids) { least = std::min(least, passed[id]); all += passed[id]; }
+	std::printf("      %d trips through the canal in an hour, at least %d each, up to %d boats in it, %.1f m from the middle at most, %.3f ms a step, at most %.1f\n", all, least, most, far, t.total / t.steps, t.worst);
+	Check(least >= 2, "all of them go through", least);
+	Check(most >= 4, "several at the same time", most);
+	Check(crowded == 0, "one at a time in a lock", crowded);
+	Check(bank == 0, "nobody touches the bank", bank);
+	Check(t.touching == 0, "nor each other", t.touching);
+	Check(t.jumps == 0 && t.aground == 0, "without jumps", t.jumps + t.aground * 100000);
+	/* Saved in the middle of it. */
+	Ships other(0);
+	Check(other.Restore(t.sh.Save(), t.chart), "saved");
+	other.SetCanals(*t.net); other.SetWater(t.chart);
+	Locks locks2 = t.locks;
+	Economy e2 = t.e;
+	for (int i = 0; i < 4000; i++) t.Step();
+	const uint64_t one = t.sh.Digest();
+	std::swap(t.sh, other); std::swap(t.locks, locks2); std::swap(t.e, e2);
+	for (int i = 0; i < 4000; i++) t.Step();
+	Check(t.sh.Digest() == one, "a loaded game goes on in the same way");
+	/* The canal cannot go below a boat. Then all go back to where they can. */
+	const Network none;
+	Check(!t.sh.Danger(none).empty(), t.sh.Danger(none));
+	if (sea->PartAt(a) != sea->PartAt(b)) Check(!t.sh.CutOff(t.chart, *t.st.Plan(), &none).empty(), "and the preview names who would be cut off");
+	std::printf("      digest 0x%016llx\n", (unsigned long long)one);
+}
+
 /** A rig at sea: everybody may come, and the oil goes to who serves it well. */
 static void TestRig()
 {
@@ -564,13 +685,13 @@ static void TestSame()
 	}
 	Check(wrong == 0, "a damaged save is refused", wrong);
 	std::printf("      digest 0x%016llx\n", (unsigned long long)one);
-	constexpr uint64_t EXPECTED = 0x504a3099cbf810aa;
+	constexpr uint64_t EXPECTED = 0x909e9f4424c4af68;
 	Check(one == EXPECTED, "the same as on every other computer");
 }
 
 int main(int argc, char **argv)
 {
-	struct Part { const char *name; void (*run)(); } parts[] = {{"chart", TestChart}, {"ways", TestWays}, {"docks", TestDocks}, {"sail", TestSail}, {"wait", TestWait}, {"meet", TestMeet}, {"earn", TestEarn}, {"change", TestChange}, {"rig", TestRig}, {"same", TestSame}};
+	struct Part { const char *name; void (*run)(); } parts[] = {{"chart", TestChart}, {"ways", TestWays}, {"docks", TestDocks}, {"sail", TestSail}, {"wait", TestWait}, {"meet", TestMeet}, {"earn", TestEarn}, {"change", TestChange}, {"rig", TestRig}, {"canal", TestCanal}, {"same", TestSame}};
 	for (const Part &p : parts) if (argc < 2 || !std::strcmp(argv[1], p.name)) p.run();
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);
 	return failures != 0;

@@ -57,6 +57,18 @@ Rules for ships, docks, shipyards and buoys, after description 14. Code: `water.
 - After two minutes at the landing a ship leaves, full or not, when a ship of another company waits.
 - **Picture:** the parts of the site stand at the height of the deck, 14 m above the water. The legs, and the piles of both landings (`Berth::line`), are for the models. The landing for helicopters comes with the aircraft.
 
-## Not made yet
+## Canals and locks
 
-Ships do not go through canals, locks and aqueducts yet: a canal is narrower than two squares of the chart (Docs/canals.md).
+Canals are too narrow for the chart, so they are a second kind of way beside it (`fairway.h`, `narrows.cpp`). A voyage goes over open water and through canals, whichever is shortest. Test: `ship_canal`.
+
+- **World:** `FollowWater` calls `Ships::SetCanals(net)` when a canal has changed, and `Ships::Loaded` gets the network. The locks are in `Scene::locks`. Without them ships pass locks without waiting for the water.
+- Ask `Danger(next network)` before a canal is removed: a ship may be in it. `CutOff(chart, layout, &next)` names the ships that would lose their way.
+- Only river boats fit: at most 6 m wide and 7.5 m high. The buying window should say so. Larger ships go around, or cannot get there.
+- Boats keep 5.5 m to the right of the middle and pass each other without waiting. A lock, and a place where canals meet, takes one boat at a time.
+- A boat enters a lock only when there is room for it behind it. Gates that stand close together are taken together, always in the same order, so that boats never block each other from both sides.
+- Before a full canal boats wait at anchor and go in the order in which they came.
+- **Picture:** `StatusOf` says "In a lock.", "Waits for its turn at a lock.", "Waits for its turn where canals meet." or "Waits at anchor before a full canal."
+
+The same in the whole world: `fleet_test canal`.
+
+Known: the first search for a long way with canals can take up to about 60 ms on a large map. The result is kept.
