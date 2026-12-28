@@ -59,10 +59,10 @@ void Fuselage::Skin(Shape &s, std::initializer_list<double> lines, const std::fu
 			Facing(s, this->P(x0, b0), this->P(x1, b0), this->P(x1, b1), this->P(x0, b1), this->Out(x0, b0), this->Out(x1, b0), this->Out(x1, b1), this->Out(x0, b1), paint(parts[j], (x0 + x1) / 2));
 		}
 		/* The small end of the tail, and the tip of the nose. */
-		for (double x : {-this->length / 2, front - .004}) {
-			if (x > 0 ? !whole : this->from > -this->length / 2) continue;
+		for (double x : {-this->length / 2, whole ? front - .004 : front - 1e-6}) {
+			if (x > 0 ? !whole && !this->closed : this->from > -this->length / 2) continue;
 			const V3 m{x, 0, (this->P(x, Pi / 2).z + this->P(x, -Pi / 2).z) / 2}, n{x < 0 ? -1.0 : 1.0, 0, 0};
-			for (size_t j = 0; j + 1 < as.size(); j++) { const V3 p = this->P(x, at(as[j])), q = this->P(x, at(as[j + 1])); Facing(s, p, q, m, m, n, n, n, n, x < 0 ? Black : paint(parts[j], x)); }
+			for (size_t j = 0; j + 1 < as.size(); j++) { const V3 p = this->P(x, at(as[j])), q = this->P(x, at(as[j + 1])); Facing(s, p, q, m, m, n, n, n, n, x < 0 || !whole ? Black : paint(parts[j], x)); }
 		}
 	}
 }

@@ -61,7 +61,7 @@ void Room(Shape &s, V3 low, V3 high, bool front, double open_to)
 void Dandelion(Shape &s)
 {
 	const PlanePlan &p = PlanOf(Plane::Dandelion);
-	Fuselage f; f.length = 11.6; f.wide = .74; f.tall = .86; f.z = 2.28; f.nose = 1.0; f.tail = 7.8; f.droop = 0; f.lift = .30; f.blunt = .25; f.end = .12; f.cut = 4.55;
+	Fuselage f; f.length = 11.6; f.wide = .74; f.tall = .86; f.z = 2.28; f.nose = 3.0; f.tail = 7.8; f.droop = 0; f.lift = .30; f.blunt = .40; f.end = .12; f.cut = 4.55; f.closed = true;
 	f.Skin(s, {-.42, -.22}, [](int part, double) { return part == 1 ? Cream : Livery; });
 	Nacelle(s, {5.62, 0, 2.25}, .80, 1.6, Livery, true);
 	for (double k : {1.0, -1.0}) { const V3 v[] = {{5.0, k * .45, 1.62}, {4.4, k * .62, 1.45}, {3.2, k * .66, 1.38}}; s.Tube(v, .07, .07, 10, Made(Surface::Metal, 0x7A5A48, .5)); }
@@ -94,7 +94,7 @@ void Dandelion(Shape &s)
 void Lapwing(Shape &s)
 {
 	const PlanePlan &p = PlanOf(Plane::Lapwing);
-	Fuselage f; f.length = 18.6; f.wide = 1.12; f.tall = 1.36; f.z = 2.75; f.nose = 1.7; f.tail = 9.6; f.droop = .15; f.lift = .42; f.blunt = .3; f.end = .10; f.cut = 8.35;
+	Fuselage f; f.length = 18.6; f.wide = 1.12; f.tall = 1.36; f.z = 2.75; f.nose = 2.6; f.tail = 9.6; f.droop = .35; f.lift = .42; f.blunt = .55; f.end = .10; f.cut = 8.35; f.closed = true;
 	f.Skin(s, {-.16, .02}, [](int part, double) { return part == 1 ? Livery : Silver; });
 	/* Ridges in the metal, all along. */
 	for (double a : {-1.15, -.95, -.75, -.55, -.35, .88, 1.06, 1.24, 1.42}) for (double k : {1.0, -1.0}) { std::vector<V3> v; const double b = k > 0 ? a : Pi - a; for (int i = 0; i <= 12; i++) { const double x = -7.6 + i * 1.22; v.push_back(f.P(x, b) + f.Out(x, b) * .004); } s.Tube(v, .022, .022, 6, Silver); }
@@ -122,10 +122,10 @@ void Lapwing(Shape &s)
 void Curlew(Shape &s)
 {
 	const PlanePlan &p = PlanOf(Plane::Curlew);
-	Fuselage f; f.length = 24; f.wide = 1.42; f.tall = 1.52; f.z = 3.12; f.nose = 4.6; f.tail = 11; f.droop = .30; f.lift = .50; f.blunt = .55; f.end = .07;
-	f.Skin(s, {-.12, .05, .62}, [](int part, double x) { return part == 1 ? Livery : part == 3 ? White : part == 0 && x > 10.6 ? Black : Silver; });
+	Fuselage f; f.length = 24; f.wide = 1.42; f.tall = 1.52; f.z = 3.12; f.nose = 3.6; f.tail = 11; f.droop = .30; f.lift = .50; f.blunt = .47; f.end = .07;
+	f.Skin(s, {-.12, .05, .62}, [](int part, double x) { return part == 1 ? Livery : part == 3 ? White : part == 0 && x > 11.0 ? Black : Silver; });
 	f.Windows(s, -4.9, 6.0, 1.36, .34, .38, .34, White); f.Door(s, -6.4, 2.22, .95, 1.75, White, 1); f.Door(s, -6.4, 2.22, .9, 1.6, Silver, -1);
-	f.Cockpit(s, 10.2, 1.15, Silver);
+	f.Cockpit(s, 10.65, 1.1, Silver);
 	Marks(s, f, -7.6, .20, .42);
 	BothWings(s, {{{4.3, .05, 2.25}, 5.0, .72}, {{4.0, 4.6, 2.55}, 4.4, .60}, {{1.9, 13.6, 3.42}, 2.1, .26}, {{1.5, 14.6, 3.52}, 1.3, .15}, {{1.1, 14.92, 3.55}, .7, .07}}, Silver, Silver, Silver, Livery);
 	for (double k : {1.0, -1.0}) {
@@ -146,7 +146,7 @@ void Curlew(Shape &s)
 void Stork(Shape &s)
 {
 	const PlanePlan &p = PlanOf(Plane::Stork);
-	Fuselage f; f.length = 32; f.wide = 1.98; f.tall = 2.06; f.z = 3.68; f.nose = 4.4; f.tail = 10.6; f.droop = .42; f.lift = .80; f.blunt = .5; f.end = .10;
+	Fuselage f; f.length = 32; f.wide = 1.98; f.tall = 2.06; f.z = 3.68; f.nose = 3.5; f.tail = 10.6; f.droop = .34; f.lift = .80; f.blunt = .44; f.end = .10;
 	const double edge = -Pi / 2 + .66;
 	f.hole = [](int part, double x) { return part == 0 && x < -5.4 && x > -12.83; };
 	f.Skin(s, {edge, -.30, -.10, .55}, [](int part, double) { return part <= 1 ? Belly : part == 2 ? Livery : White; });
@@ -158,7 +158,7 @@ void Stork(Shape &s)
 		s.Quad(a, {a.x, y, t}, {b.x, y, t}, b, wall); s.Quad({a.x, -a.y, a.z}, {b.x, -b.y, b.z}, {b.x, -y, t}, {a.x, -y, t}, wall); s.Quad({a.x, -y, t}, {b.x, -y, t}, {b.x, y, t}, {a.x, y, t}, wall); }
 	{ const V3 e = f.P(-12.82, edge); s.Quad({e.x, -e.y, e.z}, {e.x, e.y, e.z}, {e.x, y, top}, {e.x, -y, top}, wall); }
 	f.Windows(s, 2.5, 8.0, 1.7, .22, .30, .30, White); f.Door(s, 9.4, 2.35, .95, 1.75, White, 1);
-	f.Cockpit(s, 14.2, 1.35, White); f.Window(s, 13.6, -.35, .45, .22, White);
+	f.Cockpit(s, 14.65, 1.3, White); f.Window(s, 13.6, -.35, .45, .22, White);
 	Marks(s, f, -2.5, .26, .62);
 	/* The wing lies on its back, with a fairing. */
 	s.Blob({1.2, 0, 5.55}, {5.6, 1.35, .62}, 28, White);
@@ -181,7 +181,7 @@ void StorkRamp(Shape &s)
 {
 	/* The same piece of the skin that is open in the body, seen from its hinge. */
 	const V3 hinge{-5.4, 0, 1.62};
-	Fuselage f; f.length = 32; f.wide = 1.98; f.tall = 2.06; f.z = 3.68; f.nose = 4.4; f.tail = 10.6; f.droop = .42; f.lift = .80; f.blunt = .5; f.end = .10;
+	Fuselage f; f.length = 32; f.wide = 1.98; f.tall = 2.06; f.z = 3.68; f.nose = 3.5; f.tail = 10.6; f.droop = .34; f.lift = .80; f.blunt = .44; f.end = .10;
 	constexpr int N = 28, M = 8;
 	const Placed at(s, s.at.Moved(-hinge));
 	auto on = [&](int i, int j, V3 *n) { const double x = -5.42 - 7.38 * i / N, a = -Pi / 2 + .65 * (2.0 * j / M - 1); *n = f.Out(x, a); return f.P(x, a) - V3{0, 0, .005}; };
@@ -200,10 +200,10 @@ void StorkRamp(Shape &s)
 void Goldfinch(Shape &s)
 {
 	const PlanePlan &p = PlanOf(Plane::Goldfinch);
-	Fuselage f; f.length = 30; f.wide = 1.42; f.tall = 1.48; f.z = 3.08; f.nose = 4.4; f.tail = 10; f.droop = .32; f.lift = .55; f.blunt = .55; f.end = .07;
+	Fuselage f; f.length = 30; f.wide = 1.42; f.tall = 1.48; f.z = 3.08; f.nose = 3.5; f.tail = 10; f.droop = .32; f.lift = .55; f.blunt = .47; f.end = .07;
 	f.Skin(s, {-.42, .04, .20, .62}, [](int part, double) { return part == 0 ? Belly : part == 2 || part == 4 ? Livery : White; });
 	f.Windows(s, -4.4, 8.6, 1.02, .40, .25, .25, Silver); f.Door(s, 10.0, 2.42, .85, 1.75, White, 1); f.Door(s, 10.0, 2.42, .75, 1.4, White, -1);
-	f.Cockpit(s, 13.3, 1.0, White);
+	f.Cockpit(s, 13.7, 1.0, White);
 	Marks(s, f, -7.2, -.15, .42);
 	BothWings(s, {{{3.6, .05, 2.05}, 6.8, .78}, {{1.9, 3.6, 2.28}, 5.0, .55}, {{-3.9, 12.6, 2.98}, 2.2, .24}, {{-4.6, 13.2, 3.03}, 1.4, .13}, {{-5.1, 13.42, 3.05}, .8, .06}}, Silver, Belly, Silver, Livery);
 	FlapRails(s, {-2.8, 5.0, 2.22}, 1.9, White); FlapRails(s, {-4.0, 8.2, 2.50}, 1.5, White);
@@ -217,10 +217,10 @@ void Goldfinch(Shape &s)
 void Swan(Shape &s)
 {
 	const PlanePlan &p = PlanOf(Plane::Swan);
-	Fuselage f; f.length = 46; f.wide = 1.85; f.tall = 1.94; f.z = 4.02; f.nose = 5.6; f.tail = 14; f.droop = .34; f.lift = .58; f.blunt = .55; f.end = .06;
+	Fuselage f; f.length = 46; f.wide = 1.85; f.tall = 1.94; f.z = 4.02; f.nose = 4.6; f.tail = 14; f.droop = .32; f.lift = .58; f.blunt = .48; f.end = .06;
 	f.Skin(s, {-.36, -.02, .12, .30, .50}, [](int part, double x) { return part == 0 ? Silver : part == 2 || part == 4 ? Livery : x > 21.9 ? Black : White; });
 	f.Windows(s, -13.6, 15.4, .92, .40, .20, .24, Silver); f.Door(s, 17.0, 3.55, .95, 1.85, White, 1); f.Door(s, -14.6, 3.6, .85, 1.7, White, 1); f.Door(s, 17.0, 3.55, .8, 1.5, White, -1); f.Door(s, -14.6, 3.6, .8, 1.5, White, -1);
-	f.Cockpit(s, 20.7, 1.25, White);
+	f.Cockpit(s, 21.15, 1.2, White);
 	Marks(s, f, -16.2, .16, .46);
 	BothWings(s, {{{9.6, .05, 2.75}, 12.0, 1.25}, {{4.9, 6.4, 3.25}, 7.0, .80}, {{-7.0, 20.3, 4.75}, 2.7, .30}, {{-7.9, 21.1, 4.84}, 1.8, .16}, {{-8.7, 21.42, 4.88}, 1.0, .07}}, Silver, Belly, Silver, Livery);
 	s.Blob({2.6, 0, 2.62}, {8.0, 2.05, .95}, 28, Silver);
@@ -299,8 +299,8 @@ void Oriole(Shape &s)
 
 Fuselage MastodonBody()
 {
-	Fuselage f; f.length = 66; f.wide = 3.12; f.tall = 3.22; f.z = 5.22; f.nose = 10; f.tail = 21; f.droop = .24; f.lift = .52; f.blunt = .5; f.end = .06;
-	f.hump0 = 1; f.hump1 = 23.2; f.hump = .62;
+	Fuselage f; f.length = 66; f.wide = 3.12; f.tall = 3.22; f.z = 5.22; f.nose = 8.4; f.tail = 21; f.droop = .24; f.lift = .52; f.blunt = .45; f.end = .06;
+	f.hump0 = 1; f.hump1 = 23.2; f.hump = .52;
 	return f;
 }
 Paint MastodonPaint(int part, double) { return part == 0 ? Silver : part == 2 ? Livery : White; }
@@ -315,8 +315,8 @@ void Mastodon(Shape &s)
 	{ constexpr int N = 64; auto in = [&](double a) { const double c = std::cos(a), q = std::sin(a), k = 1 / std::max(std::abs(c) / 2.05, std::abs(q) / 1.875); return V3{24, c * k, 5.225 + q * k}; }; auto dir = [&](int i) { return std::atan2(std::sin(2 * Pi * i / N + .001) * 1.875, std::cos(2 * Pi * i / N + .001) * 2.05); };
 		for (int i = 0; i < N; i++) { const double a = dir(i), b = dir(i + 1); const V3 n{1, 0, 0}; Facing(s, f.P(24 - 1e-6, a), f.P(24 - 1e-6, b), in(b), in(a), n, n, n, n, Made(Surface::Metal, 0xE8B23A, .5)); } }
 	/* Upper floor. */
-	{ std::vector<double> xs; for (int i = 0; i < 8; i++) xs.push_back(6.6 + i * 1.15); for (double x : xs) f.Window(s, x, f.AngleAt(x, 9.0), .18, .24, Silver); }
-	f.Cockpit(s, 21.3, 1.8, White);
+	{ std::vector<double> xs; for (int i = 0; i < 8; i++) xs.push_back(6.6 + i * 1.15); for (double x : xs) f.Window(s, x, f.AngleAt(x, 8.9), .18, .24, Silver); }
+	f.Cockpit(s, 21.7, 1.35, White);
 	f.Door(s, 17.5, 4.95, 1.05, 2.0, White, 1); f.Door(s, -20.0, 5.0, 1.0, 1.9, White, 1); f.Door(s, -12.0, 4.3, 3.6, 2.9, White, 1); f.Door(s, 17.5, 4.95, 1.05, 2.0, White, -1); f.Door(s, 9.0, 2.9, 2.4, 1.5, Silver, -1);
 	Marks(s, f, 1.0, .32, 1.3);
 	BothWings(s, {{{16.0, .05, 3.55}, 19.5, 2.1}, {{8.8, 9.2, 4.45}, 11.0, 1.25}, {{-10.4, 28.2, 6.95}, 3.8, .42}, {{-11.6, 29.3, 7.08}, 2.6, .24}, {{-12.7, 29.85, 7.14}, 1.4, .10}}, Silver, Belly, Silver, Livery);

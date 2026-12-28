@@ -19,7 +19,7 @@ const PlanePlan &PlanOf(Plane plane)
 		{ PlanePlan &p = at(Plane::Arrowtail); p.size = {60, 26, 12}; p.legs = {{12.5, 0, 1.6, false}, {-8.6, 3.6, 1.6, true}, {-8.6, -3.6, 1.6, true}}; for (double k : {1.0, -1.0}) for (double y : {4.4, 6.3}) p.jets.push_back({{-9.6, k * y, 3.3}, .80, 9.2}); p.tip = {-20.5, 12.8, 4.3}; p.tail = {-29.6, 0, 5.0}; p.door = {17.4, 1.35, 4.4}; p.beacon = 6.6; }
 		{ PlanePlan &p = at(Plane::Wren); p.size = {38, 34, 12}; p.legs = {{13.4, 0, 1.15, false}, {-1.0, 2.9, 1.35, false}, {-1.0, -2.9, 1.35, false}}; p.jets = {{{5.6, 5.8, 2.05}, 1.20, 4.4}, {{5.6, -5.8, 2.05}, 1.20, 4.4}}; p.tip = {-5.4, 16.8, 4.9}; p.tail = {-18.7, 0, 5.2}; p.door = {13.2, 1.85, 3.2}; p.beacon = 5.8; }
 		{ PlanePlan &p = at(Plane::Oriole); p.size = {62, 58, 17}; p.legs = {{21.5, 0, 1.75, false}, {-3.4, 4.6, 1.85, true}, {-3.4, -4.6, 1.85, true}}; p.jets = {{{8.6, 10.2, 3.05}, 1.65, 6.2}, {{8.6, -10.2, 3.05}, 1.65, 6.2}, {{-17.6, 0, 9.5}, 1.5, 11}}; p.tip = {-10.6, 28.7, 6.9}; p.tail = {-30.7, 0, 7.0}; p.door = {21.8, 2.85, 4.9}; p.beacon = 8.6; }
-		{ PlanePlan &p = at(Plane::Mastodon); p.size = {66, 60, 18}; p.legs = {{21.0, 0, 1.75, false}, {-1.0, 2.2, 1.8, true}, {-1.0, -2.2, 1.8, true}, {-5.4, 5.2, 1.8, true}, {-5.4, -5.2, 1.8, true}}; for (double k : {1.0, -1.0}) { p.jets.push_back({{9.0, k * 11.2, 3.0}, 1.5, 6.0}); p.jets.push_back({{1.6, k * 20.0, 3.7}, 1.5, 6.0}); } p.tip = {-13.0, 29.7, 7.4}; p.tail = {-32.7, 0, 7.6}; p.door = {17.5, 3.1, 4.9}; p.beacon = 10.6; }
+		{ PlanePlan &p = at(Plane::Mastodon); p.size = {66, 60, 18}; p.legs = {{21.0, 0, 1.75, false}, {-1.0, 2.2, 1.8, true}, {-1.0, -2.2, 1.8, true}, {-5.4, 5.2, 1.8, true}, {-5.4, -5.2, 1.8, true}}; for (double k : {1.0, -1.0}) { p.jets.push_back({{9.0, k * 11.2, 3.0}, 1.5, 6.0}); p.jets.push_back({{1.6, k * 20.0, 3.7}, 1.5, 6.0}); } p.tip = {-13.0, 29.7, 7.4}; p.tail = {-32.9, 0, 6.9}; p.door = {17.5, 3.1, 4.9}; p.beacon = 8.5; }
 		{ PlanePlan &p = at(Plane::Bumblebee); p.size = {12, 11, 4}; p.screws = {}; p.fixed = true; p.rotor = {.5, 0, 3.45}; p.rotor_r = 5.45; p.tip = {.9, .85, 1.5}; p.tail = {-5.1, 0, 2.4}; p.door = {1.4, .8, .75}; p.beacon = 3.0; }
 		{ PlanePlan &p = at(Plane::Hoverfly); p.size = {19, 17, 5.5}; p.fixed = true; p.legs = {{5.0, 0, .55, false}, {-1.2, 1.35, .62, false}, {-1.2, -1.35, .62, false}}; p.rotor = {1.0, 0, 4.7}; p.rotor_r = 8.4; p.tip = {-.8, 1.7, 1.6}; p.tail = {-8.3, 0, 4.4}; p.door = {2.6, 1.25, 1.1}; p.beacon = 4.2; }
 		return v;
@@ -85,11 +85,11 @@ std::vector<Placement> SamplePlanes(int look, Shape &body)
 	std::vector<Row> rows;
 	switch (look) {
 		case 0: rows = {{{Plane::Dandelion, red}, 4, -9, 0}, {{Plane::Lapwing, green}, 0, 13, 0}}; break;
-		case 1: rows = {{{Plane::Curlew, blue}, 6, -14, 0}, {{Plane::Stork, gold, 0, 1, 1}, 0, 24, 0}}; break;
+		case 1: rows = {{{Plane::Curlew, blue}, 6, -14, 0}, {{Plane::Stork, gold, 0, 1, 1, 1}, 0, 24, 0}}; break;
 		case 2: rows = {{{Plane::Goldfinch, gold}, 8, -18, 0}, {{Plane::Swan, blue}, 0, 21, 0}}; break;
 		case 3: rows = {{{Plane::Arrowtail, red}, 0, 16, 0}, {{Plane::Bumblebee, gold, .4}, 16, -14, 0}, {{Plane::Hoverfly, teal, .5}, -4, -14, 0}}; break;
 		case 4: rows = {{{Plane::Wren, teal}, 10, -24, 0}, {{Plane::Oriole, red}, 0, 26, 0}}; break;
-		default: rows = {{{Plane::Mastodon, blue, 0, 1, 1}, 0, 0, 0}}; break;
+		default: rows = {{{Plane::Mastodon, blue, 0, 1, 1, 1}, 0, 0, 0}}; break;
 	}
 	std::vector<Placement> out;
 	for (const Row &r : rows) { Frame f; f.o = {r.x, r.y, r.z}; PosePlane(r.art, f, out); }
