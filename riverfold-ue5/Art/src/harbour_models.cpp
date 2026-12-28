@@ -169,15 +169,6 @@ void DockShelter(Shape &s)
 void CraneRail(Shape &s) { s.Box({-.35, -5, -.05}, {.35, 5, .015}, Rubble.Times(.8), .01); for (double x : {-.075, .075}) s.Box({x - .05, -5, .01}, {x + .05, 5, .075}, Made(Surface::Metal, 0x9A9590, .35), .01); }
 
 /** Beam of steel made of four bars with a zigzag between them. */
-void Lattice(Shape &s, V3 a, V3 b, V3 side, double w0, double w1, double bar, const Paint &p)
-{
-	const V3 way = Norm(b - a), up = Norm(Cross(side, way)); side = Cross(way, up);
-	const double length = Len(b - a); const int n = std::max(2, static_cast<int>(std::lround(length / ((w0 + w1) * .55))));
-	auto at = [&](double t, double i, double j) { const double w = (w0 + (w1 - w0) * t) / 2; return a + way * (length * t) + side * (i * w) + up * (j * w); };
-	for (double i : {-1.0, 1.0}) for (double j : {-1.0, 1.0}) s.Beam(at(0, i, j), at(1, i, j), side, bar, bar, p, bar * .1);
-	for (int q = 0; q < n; q++) { const double t0 = q / double(n), t1 = (q + 1) / double(n), k = q % 2 ? 1 : -1; for (double e : {-1.0, 1.0}) { s.Bar(at(t0, e, k), at(t1, e, -k), bar * .32, bar * .32, 6, p, false); s.Bar(at(t0, k, e), at(t1, -k, e), bar * .32, bar * .32, 6, p, false); } }
-}
-
 void CraneFoot(Shape &s)
 {
 	/* A gate over the tracks: legs at x = -5 and 5. Its top is at z = 8.6. */
@@ -309,6 +300,15 @@ void Buoy(Shape &s)
 }
 
 } // namespace
+
+void Lattice(Shape &s, V3 a, V3 b, V3 side, double w0, double w1, double bar, const Paint &p)
+{
+	const V3 way = Norm(b - a), up = Norm(Cross(side, way)); side = Cross(way, up);
+	const double length = Len(b - a); const int n = std::max(2, static_cast<int>(std::lround(length / ((w0 + w1) * .55))));
+	auto at = [&](double t, double i, double j) { const double w = (w0 + (w1 - w0) * t) / 2; return a + way * (length * t) + side * (i * w) + up * (j * w); };
+	for (double i : {-1.0, 1.0}) for (double j : {-1.0, 1.0}) s.Beam(at(0, i, j), at(1, i, j), side, bar, bar, p, bar * .1);
+	for (int q = 0; q < n; q++) { const double t0 = q / double(n), t1 = (q + 1) / double(n), k = q % 2 ? 1 : -1; for (double e : {-1.0, 1.0}) { s.Bar(at(t0, e, k), at(t1, e, -k), bar * .32, bar * .32, 6, p, false); s.Bar(at(t0, k, e), at(t1, -k, e), bar * .32, bar * .32, 6, p, false); } }
+}
 
 void MakeHarbour(Shape &s, int i)
 {

@@ -359,6 +359,7 @@ Piece PieceAt(int i)
 		"Otter", "Beaver", "Duckling", "Puffin", "Gannet", "Albatross", "Skimmer", "Walrus", "Narwhal", "Blue_Whale", "Herring", "Sturgeon", "Paddle_Wheel", "Air_Screw", "Radar", "Ship_Crane", "Hatch_Cover",
 		"Dock_Wood", "Dock_Stone", "Quay_Wood", "Quay_Stone", "Quay_Rail", "Ring_Post", "Harbour_Light", "Harbour_House", "Harbour_Shed", "Harbour_Store", "Dock_Shelter", "Crane_Rail", "Quay_Crane_Foot", "Quay_Crane_Top", "Crane_Rope", "Crane_Hook", "Rope_Coil", "Gull", "Gangway", "Ship_Hall", "Slipway", "Boat_Ribs", "Buoy",
 		"Dandelion", "Lapwing", "Curlew", "Stork", "Goldfinch", "Swan", "Arrowtail", "Wren", "Oriole", "Mastodon", "Bumblebee", "Hoverfly", "Prop_Two", "Prop_Three", "Prop_Four", "Rotor_Two", "Rotor_Four", "Gear_Two", "Gear_Four", "Stork_Ramp", "Mastodon_Nose",
+		"Rig_Deck", "Rig_Edge", "Rig_Leg", "Rig_Leg_Wet", "Rig_Tube", "Rig_Lamp", "Rig_Stair", "Rig_Pier", "Rig_Arm", "Rig_House", "Rig_Derrick", "Rig_Block", "Rig_Tank", "Rig_Crane", "Rig_Crane_Top", "Rig_Flare", "Rig_Pipes", "Rig_Pad_Legs", "Helipad", "Windsock_Pole", "Windsock",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
@@ -396,6 +397,7 @@ int TreePiece(Wild kind, bool snow, bool dying, uint32_t pick)
 int DetailOf(int i)
 {
 	if (i < piece::WINDOW) return 0;
+	if (i >= piece::RIG_DECK) return i == piece::RIG_EDGE || i == piece::RIG_LAMP || i == piece::RIG_STAIR || i == piece::RIG_ARM || i == piece::RIG_PIPES || i == piece::RIG_BLOCK || i >= piece::WINDSOCK_POLE ? 1 : 0;
 	if (i >= piece::DANDELION) return i >= piece::PROP_TWO && i <= piece::GEAR_FOUR ? 1 : 0;
 	if (i >= piece::DOCK_WOOD) return i == piece::GULL || i == piece::ROPE_COIL || i == piece::RING_POST || i == piece::CRANE_RAIL ? 3 : i == piece::QUAY_RAIL || i == piece::GANGWAY || i == piece::CRANE_ROPE || i == piece::CRANE_HOOK || i == piece::DOCK_SHELTER || i == piece::BOAT_RIBS ? 1 : 0;
 	if (i >= piece::OTTER) return i == piece::RADAR ? 2 : i >= piece::PADDLE_WHEEL && i != piece::SHIP_CRANE ? 1 : 0;

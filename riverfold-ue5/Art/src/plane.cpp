@@ -65,6 +65,7 @@ std::vector<PlaneMark> MarksOf(Plane plane)
 	using Kind = PlaneMark::Kind;
 	const PlanePlan &p = PlanOf(plane);
 	std::vector<PlaneMark> out;
+	out.reserve(24);
 	out.push_back({Kind::Left, p.tip, .12});
 	out.push_back({Kind::Right, {p.tip.x, -p.tip.y, p.tip.z}, .12});
 	out.push_back({Kind::Tail, p.tail, .10});

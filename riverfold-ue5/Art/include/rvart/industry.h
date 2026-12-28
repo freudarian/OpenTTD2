@@ -55,6 +55,7 @@ enum class Trade : uint8_t {
 	PaperWorks, Printer, GoldMine,
 	FruitFarm, CopperMine, Smelter, RubberFarm, GemMine, Spring, WaterTower, LumberWorks, Workshop,
 	ButtonHill, YarnMeadow, PaintSpring, MoonberryGrove, KiteWorks, PlushWorks, JamKitchen, BreezeTower,
+	OilRig, ///< At sea: use BuildRig in harbour.h.
 	End
 };
 /** What to fill in WorksArt for a kind of industry. */

@@ -35,8 +35,25 @@ WorksLook BuildShipyard(const ShipyardArt &yard, const Frame &frame);
 /** z = 0 of the frame is the water. It sways a bit with `time`. */
 void PoseBuoy(const Frame &frame, double time, std::vector<Placement> &out);
 
-/** 0 to 2: docks of the three sizes, each with a ship. 3: a shipyard and a buoy. `body` gets land and water. */
+/* ---- Oil rigs at sea. ---- */
+
+constexpr double RIG_HALF_WIDE = 30, RIG_HALF_DEEP = 22, RIG_ABOVE = 14, RIG_LANDING = 160; ///< Of the deck, its height above the water, and the length of the places for ships along both sides.
+constexpr double RIG_PAD_FAR = 43.5, RIG_PAD_HIGH = 6; ///< Where helicopters land: from the middle along x, on the end that is further from the flame, and above the deck.
+constexpr double WINDSOCK_HIGH = 5.7;
+struct RigArt {
+	std::vector<WorksPart> parts; ///< As the rules put them, at the height of the deck.
+	double deep = 40;             ///< Of the water.
+	V3 company = Rgb(0x2C7F86);   ///< Nobody owns it, so choose one for all.
+	uint64_t seed = 0;
+};
+/** Origin: the middle of the deck, on its top. x along its long side. Moving parts and the flame are for when it is busy, as for other industries. */
+WorksLook BuildRig(const RigArt &rig, const Frame &frame);
+/** Middle of the place for a helicopter. Its x points away from the deck, over the free water. */
+Frame RigPad(const RigArt &rig, const Frame &frame);
+std::vector<Placement> SampleRig(Shape &body);
+
+/** 0 to 2: docks of the three sizes, each with a ship. 3: a shipyard and a buoy. 4: an oil rig. `body` gets land and water. */
 std::vector<Placement> SampleHarbour(int look, Shape &body);
-constexpr int HARBOUR_SAMPLES = 4;
+constexpr int HARBOUR_SAMPLES = 5;
 
 } // namespace rv::art

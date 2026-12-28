@@ -662,6 +662,28 @@ static void Docks()
 	}
 }
 
+static void Rigs()
+{
+	for (int k = 0; k < 6; k++) {
+		const double flip = k % 2 ? -1 : 1, turn = k * 1.1;
+		Frame f; f.o = {100, 50, 14}; f = f.Turned(turn);
+		RigArt rig;
+		rig.seed = k; rig.deep = 8 + k * 22;
+		const struct { Part kind; double x, y, w, d, h; } parts[] = {{Part::Headframe, 0, 2, 11, 11, 42}, {Part::Hall, -19, -11, 18, 14, 14}, {Part::Tank, 19, 12, 8, 8, 8}, {Part::Tank, 19, -14, 8, 8, 8}, {Part::Crane, 9, -14, 5, 5, 20}, {Part::Chimney, -20, 12, 3, 3, 26}};
+		for (const auto &p : parts) rig.parts.push_back({p.kind, f.At({p.x * flip, p.y, 0}), turn, p.w, p.d, p.h});
+		const WorksLook a = BuildRig(rig, f), b = BuildRig(rig, f);
+		CHECK(a.still.size() == b.still.size() && a.still.size() > 120 && a.still.size() < 500, "A rig has %zu pieces", a.still.size());
+		CHECK(a.moving.size() == 3, "A rig has %zu moving parts", a.moving.size());
+		const Frame pad = RigPad(rig, f);
+		for (const Placement &p : a.still) {
+			const V3 q = p.frame.o - f.o;
+			CHECK(std::abs(Dot(q, f.x)) <= RIG_LANDING / 2 && std::abs(Dot(q, f.y)) <= RIG_HALF_DEEP + 6.01, "%s of a rig is outside", PieceAt(p.piece).name.c_str());
+			const V3 to = p.frame.o - pad.o;
+			CHECK(p.piece == piece::HELIPAD || p.piece == piece::RIG_PAD_LEGS || p.frame.o.z < pad.o.z - 3 || std::hypot(to.x, to.y) > 12.5, "%s stands where helicopters land", PieceAt(p.piece).name.c_str());
+		}
+	}
+}
+
 static void Planes()
 {
 	for (int i = 0; i < static_cast<int>(Plane::End); i++) {
@@ -705,6 +727,7 @@ int main()
 	Canals();
 	Boats();
 	Docks();
+	Rigs();
 	Planes();
 	Line();
 	Towns();

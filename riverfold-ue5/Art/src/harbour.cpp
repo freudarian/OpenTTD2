@@ -184,6 +184,7 @@ void PoseBuoy(const Frame &f, double time, std::vector<Placement> &out)
 
 std::vector<Placement> SampleHarbour(int look, Shape &body)
 {
+	if (look == 4) return SampleRig(body);
 	std::vector<Placement> out;
 	const Paint water = Made(Surface::Glass, 0x35737A, .06), land = Made(Surface::Plain, 0x86A552, .95);
 	const V3 colors[] = {Rgb(0x2F6B5E), Rgb(0x2E5E93), Rgb(0xA8342E), Rgb(0xD9962E)};

@@ -72,6 +72,8 @@ void Anchor(Shape &s, const Keel &keel, double x, double z, double size);
 void DeckStairs(Shape &s, V3 low, V3 high, double wide, const Paint &paint);
 void SeatedRow(Shape &s, V3 at, double half, double way, Random &r, double taken); ///< Bench along y with people.
 void Tyres(Shape &s, const Keel &keel, double x0, double x1, double step, double z);
+/** Four long bars with thin ones between them. `side` is the way of its width. */
+void Lattice(Shape &s, V3 a, V3 b, V3 side, double w0, double w1, double bar, const Paint &paint);
 void Pots(Shape &s, V3 at, int many, double step, Random &r); ///< Flowers in a row along x.
 
 } // namespace rv::art
