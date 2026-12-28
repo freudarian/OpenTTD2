@@ -11,6 +11,7 @@ struct Level { double z, front, back, half, round; };
 class Hull {
 public:
 	std::vector<Level> levels;
+	double step = .12; ///< Width of the parts of a pane. Large where a body is flat.
 
 	/** A quarter of an ellipse on top: `rise` high, and `inset` further in at its end. */
 	void Top(double rise, double inset, int steps = 6, double ends = 1);

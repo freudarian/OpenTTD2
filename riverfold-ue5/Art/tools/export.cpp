@@ -1,5 +1,6 @@
 // Riverfold: writes the pieces and the sample street to a file, to look at them without the engine.
 #include "rvart/canal.h"
+#include "rvart/ship.h"
 #include "rvart/town.h"
 #include "rvart/road.h"
 #include "rvart/line.h"
@@ -19,9 +20,9 @@ int main(int argc, char **argv)
 	const char *path = argc > 1 ? argv[1] : "street.bin";
 	const int houses = argc > 2 ? std::atoi(argv[2]) : 5;
 	const uint64_t seed = argc > 3 ? std::strtoull(argv[3], nullptr, 10) : 7;
-	/* 0 houses gives a bit of wild land, -1 a station, -2 all trees, -3 to -6 an industry, -7 two trains, -8 bridges, -9 a depot, signals and a crossing, -10 a village, and -13 to -16 one that is asleep. -30 and lower are all kinds of industries, and -100 and lower the same asleep. -200 and lower are larger town buildings, -300 and lower road vehicles, -400 and lower locomotives and wagons, and -500 and lower canals, which bring their own land. */
+	/* 0 houses gives a bit of wild land, -1 a station, -2 all trees, -3 to -6 an industry, -7 two trains, -8 bridges, -9 a depot, signals and a crossing, -10 a village, and -13 to -16 one that is asleep. -30 and lower are all kinds of industries, and -100 and lower the same asleep. -200 and lower are larger town buildings, -300 and lower road vehicles, -400 and lower locomotives and wagons, and -500 and lower canals, which bring their own land, and -600 and lower ships. */
 	Shape body;
-	std::vector<Placement> street = houses > 0 ? SampleStreet(houses, seed) : houses == 0 ? SampleWoods(seed) : houses == -10 ? SampleVillage(seed) : houses == -11 ? SampleKinds(body, false) : houses == -12 ? SampleKinds(body, true) : houses == -20 ? SampleTunnels(body) : houses <= -500 ? SampleCanal(-houses - 500, body) : houses <= -400 ? SampleCars(-houses - 400, body) : houses <= -300 ? SampleRoad(-houses - 300, body) : houses <= -200 ? SampleTown(-houses - 200) : houses <= -100 ? SampleWorks(-houses - 100, -1) : houses <= -30 ? SampleWorks(-houses - 30, 5.3) : houses <= -13 && houses > -20 ? SampleWorks(-houses - 13, -1) : houses == -7 ? SampleTrains(body) : houses == -8 ? SampleBridges(body) : houses == -9 ? SampleYard(body, 1) : houses <= -3 ? SampleWorks(-houses - 3, 5.3) : houses == -2 ? SampleTrees() : SampleStation(body);
+	std::vector<Placement> street = houses > 0 ? SampleStreet(houses, seed) : houses == 0 ? SampleWoods(seed) : houses == -10 ? SampleVillage(seed) : houses == -11 ? SampleKinds(body, false) : houses == -12 ? SampleKinds(body, true) : houses == -20 ? SampleTunnels(body) : houses <= -600 ? SampleBoats(-houses - 600, body) : houses <= -500 ? SampleCanal(-houses - 500, body) : houses <= -400 ? SampleCars(-houses - 400, body) : houses <= -300 ? SampleRoad(-houses - 300, body) : houses <= -200 ? SampleTown(-houses - 200) : houses <= -100 ? SampleWorks(-houses - 100, -1) : houses <= -30 ? SampleWorks(-houses - 30, 5.3) : houses <= -13 && houses > -20 ? SampleWorks(-houses - 13, -1) : houses == -7 ? SampleTrains(body) : houses == -8 ? SampleBridges(body) : houses == -9 ? SampleYard(body, 1) : houses <= -3 ? SampleWorks(-houses - 3, 5.3) : houses == -2 ? SampleTrees() : SampleStation(body);
 	if (houses == -1 || (houses <= -7 && houses >= -9) || houses == -11 || houses == -12 || houses == -20 || houses <= -300) street.push_back({piece::COUNT, {}, 1, {1, 1, 1}});
 	std::set<int> used;
 	for (const Placement &p : street) used.insert(p.piece);

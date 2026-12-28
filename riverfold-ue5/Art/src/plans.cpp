@@ -356,6 +356,7 @@ Piece PieceAt(int i)
 		"Motor_Bogie", "Motor_Bogie_Six", "Modern_Bogie", "Disc_Axle", "Lantern", "Juniper", "Granite", "Comet", "Tundra", "Breeze", "Bluebell", "Bluebell_Nose", "Thistle", "Larkspur",
 		"Van_Wagon", "Flat_Wagon", "Tank_Wagon", "Cattle_Wagon", "Steel_Hopper", "Grain_Hopper", "Sliding_Van", "Long_Flat", "Long_Tank", "Straw_Car", "Container", "Panorama", "Swift_Coach",
 		"Canal_Edge", "Canal_Edge_Old", "Canal_Steps", "Canal_Post", "Milestone", "Lilies", "Duck", "Lock_Wall", "Lock_Coping", "Lock_Quoin", "Lock_Ladder", "Lock_Floor", "Lock_Gate", "Lock_Gate_Top", "Lock_Gate_Top_Right", "Lock_Lamp", "Lock_Stair", "Lock_House", "Aqueduct_Stone", "Aqueduct_Iron", "Aqueduct_Steel", "Aqueduct_Concrete", "Aqueduct_Floor", "Aqueduct_Arch", "Aqueduct_Pier", "Aqueduct_Pier_Cap", "Aqueduct_Rib", "Aqueduct_Columns", "Aqueduct_Columns_Head", "Aqueduct_Shaft", "Aqueduct_Shaft_Head", "Aqueduct_End",
+		"Otter", "Beaver", "Duckling", "Puffin", "Gannet", "Albatross", "Skimmer", "Walrus", "Narwhal", "Blue_Whale", "Herring", "Sturgeon", "Paddle_Wheel", "Air_Screw", "Radar", "Ship_Crane", "Hatch_Cover",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
@@ -393,6 +394,7 @@ int TreePiece(Wild kind, bool snow, bool dying, uint32_t pick)
 int DetailOf(int i)
 {
 	if (i < piece::WINDOW) return 0;
+	if (i >= piece::OTTER) return i == piece::RADAR ? 2 : i >= piece::PADDLE_WHEEL && i != piece::SHIP_CRANE ? 1 : 0;
 	if (i >= piece::CANAL_EDGE) return i == piece::CANAL_POST || i == piece::MILESTONE || i == piece::DUCK || i == piece::LILIES ? 3 : i == piece::LOCK_LADDER ? 2 : i == piece::LOCK_QUOIN || i == piece::LOCK_LAMP || i == piece::AQUEDUCT_END ? 1 : 0;
 	if (i >= piece::MOTOR_BOGIE) return i <= piece::DISC_AXLE ? 1 : 0;
 	if (i >= piece::MOLEHILL) return i == piece::MOLEHILL || (i >= piece::BADGER && i <= piece::BADGER_BACK) || i == piece::MARIGOLD || i == piece::MARIGOLD_TENDER ? 0 : 1;

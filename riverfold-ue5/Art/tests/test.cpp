@@ -1,6 +1,7 @@
 // Riverfold: checks the pieces and the rules that place them.
 #include "rvart/town.h"
 #include "rvart/canal.h"
+#include "rvart/ship.h"
 #include "rvart/line.h"
 #include "rvart/station.h"
 #include "rvart/road.h"
@@ -604,6 +605,36 @@ static void Canals()
 	}
 }
 
+static void Boats()
+{
+	for (int k = 0; k < static_cast<int>(Boat::End); k++) {
+		const Boat boat = static_cast<Boat>(k);
+		const BoatSize size = SizeOf(boat);
+		const std::string name = PieceAt(piece::OTTER + k).name;
+		/* No ship is larger than the rules say, but almost as long. */
+		V3 low{1e9, 1e9, 1e9}, high{-1e9, -1e9, -1e9};
+		for (const Triangle &t : MakePiece(piece::OTTER + k).triangles) for (const V3 &p : t.p) { low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)}; high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)}; }
+		CHECK(high.x <= size.length / 2 + .01 && high.x > size.length * .47, "%s ends at %.2f instead of %.2f", name.c_str(), high.x, size.length / 2);
+		CHECK(low.x >= -size.length * .55 - 2.5 && low.x < -size.length * .46, "%s begins at %.2f", name.c_str(), low.x); // Only its flag may be further back.
+		CHECK(high.y <= size.beam / 2 + .12 && low.y >= -size.beam / 2 - .12, "%s is %.2f wide instead of %.2f", name.c_str(), high.y - low.y, size.beam);
+		CHECK(high.z <= size.high + .01, "%s is %.2f high instead of %.2f", name.c_str(), high.z, size.high);
+		CHECK(low.z >= -size.draught - .01, "%s goes %.2f deep", name.c_str(), low.z);
+		for (int g = 0; g <= static_cast<int>(Goods::Safe); g++) {
+			size_t count = 0;
+			for (double fill : {0.0, .35, 1.0}) {
+				BoatArt b;
+				b.boat = boat; b.look = static_cast<Goods>(g); b.fill = fill; b.time = fill * 50; b.travelled = fill * 99; b.cranes = fill * 40; b.side = fill > .5 ? 1 : -1; b.running = fill > 0;
+				std::vector<Placement> out;
+				PoseBoat(b, {}, out);
+				if (count == 0) count = out.size();
+				CHECK(out.size() == count, "%s has %zu pieces instead of %zu", name.c_str(), out.size(), count);
+				for (const Placement &p : out) CHECK(p.piece == -1 || (std::abs(p.frame.o.x) < size.length / 2 && std::abs(p.frame.o.y) < size.beam / 2 && p.frame.o.z < size.high), "%s of %s is outside", PieceAt(p.piece).name.c_str(), name.c_str());
+			}
+		}
+		CHECK(MarksOf(boat).size() > 5, "%s has too few marks", name.c_str());
+	}
+}
+
 int main()
 {
 	Pieces();
@@ -615,6 +646,7 @@ int main()
 	Industries();
 	Trains();
 	Canals();
+	Boats();
 	Line();
 	Towns();
 	Roads();
