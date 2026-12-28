@@ -199,6 +199,9 @@ void ARvWorld::UpdateTraffic(float Delta)
 			Car.goods = GoodsColour(Cargo(C.Cargo));
 			Car.fill = C.Fill;
 			Car.turned = C.bTurned;
+			/* The second one of a pair looks back. */
+			if (M.partner == int32(C.Model)) { int32 Same = 0; for (int32 b = c - 1; b >= 0 && T.Cars[b].Model == C.Model; b--) Same++; if (Same % 2) Car.turned = !Car.turned; }
+			Car.wire = T.State != TrainState::InDepot;
 			FVector F = Stand[c].F, B = Stand[c].B, Way = (F - B).GetSafeNormal();
 			if (Way.IsNearlyZero()) continue;
 			/* In a bend each set of wheels follows the track. */
