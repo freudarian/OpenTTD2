@@ -275,6 +275,9 @@ std::string Ships::StatusOf(const Ship &s, const Scene &scene) const
 		for (auto &[id, o] : this->ships) if (id != s.id && o.queued >= 0 && !o.berth && (o.queued < s.queued || (o.queued == s.queued && id < s.id))) if (const Order *a = this->OrderOf(o), *b = this->OrderOf(s); a && b && a->target == b->target) before++;
 		return before ? Text("Waits at anchor for a free dock, %d before it.", before) : std::string("Waits at anchor for a free dock.");
 	}
+	if (s.door_since >= 0) return "Waits at anchor before a full canal.";
+	if (this->NarrowOf(s) && s.speed < 0.3 && !s.gates.empty() && !s.gates.front().taken && s.follow > s.along + 5) return s.gates.front().lock ? "Waits for its turn at a lock." : "Waits for its turn where canals meet.";
+	if (this->NarrowOf(s) && !s.gates.empty() && s.gates.front().lock && std::abs(s.gates.front().at - s.along) < 0.2) return "In a lock.";
 	if (s.waiting >= 0 && scene.economy.clock.tick - s.waiting > 60) return "Gives way to another ship.";
 	return Text("On the way to %s, %d km/h.", goal.c_str(), int(std::lround(s.speed * 3.6)));
 }
@@ -319,7 +322,9 @@ bool Ships::Healthy() const
 	for (auto &[id, s] : this->ships) {
 		if (s.id != id || s.model >= ShipModels().size() || !this->lists.contains(s.list) || !fine(s.p) || !fine(s.dir) || std::abs(s.dir.Length() - 1) > 0.01) return false;
 		for (Vec2 p : s.way) if (!fine(p)) return false;
-		for (double v : {s.along, s.aside, s.lean, s.limit, s.speed, s.slot}) if (!std::isfinite(v) || std::abs(v) > 1e7) return false;
+		for (const Ship::Narrow &n : s.narrows) for (double v : {n.from, n.a, n.b, n.to}) if (!std::isfinite(v) || std::abs(v) > 1e7) return false;
+		for (const Passage &g : s.gates) if (!std::isfinite(g.at) || std::abs(g.at) > 1e7) return false;
+		for (double v : {s.along, s.aside, s.lean, s.limit, s.speed, s.slot, s.follow / 1e3}) if (!std::isfinite(v) || std::abs(v) > 1e7) return false;
 		if ((s.aim != Ship::Aim::None && s.phase == Ship::Phase::Sailing && s.way.empty()) || (s.state == TrainState::InDepot && !this->harbours->yards.contains(s.depot))) return false;
 		if ((s.state == TrainState::AtStation) != (s.phase == Ship::Phase::Moored)) return false;
 		if (const int n = int(this->lists.at(s.list).orders.size()); s.order < 0 || (n ? s.order >= n : s.order != 0)) return false;
