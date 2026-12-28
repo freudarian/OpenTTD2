@@ -25,11 +25,15 @@ W A S D move (Shift: faster), wheel zooms to the mouse, right mouse or Q / E tur
 | 9 | Signals: click beside a track, or pull along it for a row. V changes the kind, C makes the track one way, X puts one for each direction |
 | 0 | Trains: list, orders, start, stop, turn, pass a red signal, sell |
 | Delete | Remove a road, track, platform, depot or house |
-| Click | On a train, depot or station: its window |
+| Click | On a train, depot or station: its window. On an industry, a town building or the name of a town: its window |
+| F2 F3 F4 F6 F7 | Windows for money (with the loan), towns (with what the council does for money), industries, stations and news. The buttons below the money do the same. The wheel moves a long list, Esc closes |
+| N | Names of towns and stations on the map, on or off |
 | Ctrl + Z | Undo |
 | F5, F9 | Save, load. The game also saves itself every ten minutes |
 
-Not there yet: windows for money and towns, and models for all 28 vehicles (the nearest shape is shown). For now the company may go below zero (`-RvLimit` switches the limit on).
+Important news comes as a page of the newspaper at the right, and goes away by itself.
+
+Not there yet: road vehicles in the picture, and the last details of the 28 train models. For now the company may go below zero (`-RvLimit` switches the limit on).
 
 `shots NAME -RvTrains` builds two lines that cross, lets two trains collide and takes pictures of it.
 
@@ -44,6 +48,7 @@ RTX 5060 Ti, i9-12900, 3440 x 1440 (drawn at 67% and scaled up by TSR), test of 
 | | fps | 95% of frames | 99% of frames | longest frame |
 |---|---|---|---|---|
 | Lumen on, new town buildings, real trains and a burning wreck (2026-12-27) | 80 | 16.0 ms | 18.0 ms | 22.5 ms |
+| The same with the windows for money and towns (2026-12-28), while other programs used the video card. The version before it gave 64 fps in the same minutes, so this is not a fair number yet | 61 | 22.6 ms | 26.7 ms | 32.9 ms |
 | Lumen on, first real map (The River Bend) | 84 | 15.6 ms | 17.6 ms | 26.9 ms |
 | Lumen off, first real map | 99 | 13.1 ms | 14.3 ms | 18.7 ms |
 | Lumen on, town of 336 houses | 85 | 14.6 ms | 16.3 ms | 21.2 ms |
