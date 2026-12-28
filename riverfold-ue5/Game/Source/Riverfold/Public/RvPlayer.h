@@ -101,6 +101,7 @@ private:
 	bool StageCrash();
 	void ShootSpans(float Delta);
 	void ShootSheets(float Delta);
+	void ShootGround(float Delta);
 	FVector2D Stage = FVector2D::ZeroVector;
 	double StageTurn = 0;
 	TArray<uint32> StageIds;           ///< Stations.

@@ -51,28 +51,35 @@ static void AddTrack(const Edge& E, bool bOpenA, bool bOpenB, FStrip& Bed, FStri
 		const Vec2 D = E.path.Direction(S);
 		const FVector Left(-D.y, D.x, 0);
 		const FVector3f L(Left);
-		/* The bed: slope, top, slope. On a bridge the sides are walls. */
+		/* The bed: a bank with a round shoulder. On a bridge the sides are walls. The first number of a point is the distance from the middle, for the stones and the grass at the foot. */
 		const bool bHigh = E.bridge[i] == uint8(Bed::Bridge);
-		const double Foot = bHigh ? 215 : 330, Deep = bHigh ? 150 : 75;
-		const FVector3f SideR = bHigh ? -L : (Up - L).GetUnsafeNormal(), SideL = bHigh ? L : (Up + L).GetUnsafeNormal();
-		const uint32 B = Bed.Add(P - Left * Foot - FVector(0, 0, Deep), SideR, -3.3, S);
-		Bed.Add(P - Left * 210 - FVector(0, 0, 12), SideR, -2.1, S);
-		Bed.Add(P - Left * 210 - FVector(0, 0, 12), Up, -2.1, S);
-		Bed.Add(P + Left * 210 - FVector(0, 0, 12), Up, 2.1, S);
-		Bed.Add(P + Left * 210 - FVector(0, 0, 12), SideL, 2.1, S);
-		Bed.Add(P + Left * Foot - FVector(0, 0, Deep), SideL, 3.3, S);
-		Bed.Add(P + Left * Foot - FVector(0, 0, Deep), -Up, 3.3, S);
-		Bed.Add(P - Left * Foot - FVector(0, 0, Deep), -Up, -3.3, S);
+		const double Foot = bHigh ? 215 : 340, Deep = bHigh ? 150 : 80, Edge = bHigh ? 210 : 205, Low = bHigh ? 12 : 24, Top = bHigh ? 210 : 155;
+		const float FootU = bHigh ? 2.1f : 3.4f, EdgeU = bHigh ? 2.1f : 2.05f, TopU = bHigh ? 2.1f : 1.55f;
+		const FVector3f BankR = bHigh ? -L : (Up * 1.35f - L * 0.56f).GetUnsafeNormal(), BankL = bHigh ? L : (Up * 1.35f + L * 0.56f).GetUnsafeNormal();
+		const FVector3f RoundR = bHigh ? BankR : (BankR + Up).GetUnsafeNormal(), RoundL = bHigh ? BankL : (BankL + Up).GetUnsafeNormal();
+		const FVector3f CrownR = bHigh ? Up : (Up * 4 - L).GetUnsafeNormal(), CrownL = bHigh ? Up : (Up * 4 + L).GetUnsafeNormal();
+		const uint32 B = Bed.Add(P - Left * Foot - FVector(0, 0, Deep), BankR, -FootU, S);
+		Bed.Add(P - Left * Edge - FVector(0, 0, Low), RoundR, -EdgeU, S);
+		Bed.Add(P - Left * Edge - FVector(0, 0, Low), RoundR, -EdgeU, S);
+		Bed.Add(P - Left * Top - FVector(0, 0, 12), CrownR, -TopU, S);
+		Bed.Add(P - Left * Top - FVector(0, 0, 12), bHigh ? Up : CrownR, -TopU, S);
+		Bed.Add(P + Left * Top - FVector(0, 0, 12), bHigh ? Up : CrownL, TopU, S);
+		Bed.Add(P + Left * Top - FVector(0, 0, 12), CrownL, TopU, S);
+		Bed.Add(P + Left * Edge - FVector(0, 0, Low), RoundL, EdgeU, S);
+		Bed.Add(P + Left * Edge - FVector(0, 0, Low), RoundL, EdgeU, S);
+		Bed.Add(P + Left * Foot - FVector(0, 0, Deep), BankL, FootU, S);
+		Bed.Add(P + Left * Foot - FVector(0, 0, Deep), -Up, FootU, S);
+		Bed.Add(P - Left * Foot - FVector(0, 0, Deep), -Up, -FootU, S);
 		/* The model of the bridge has its own sides. */
-		if (i > 0) for (uint32 k : {0u, 2u, 4u, 6u}) if (k == 2 || !bHigh || E.bridge[i - 1] != uint8(Bed::Bridge)) Bed.Quad(B + k - 8, B + k, B + k + 1, B + k - 7);
+		if (i > 0) for (uint32 k : {0u, 2u, 4u, 6u, 8u, 10u}) if (k == 4 || !bHigh || E.bridge[i - 1] != uint8(Bed::Bridge)) Bed.Quad(B + k - 12, B + k, B + k + 1, B + k - 11);
 		const bool bFirst = i == 0 && bOpenA, bLast = i == Count - 1 && bOpenB;
 		if (bFirst || bLast)
 		{
-			const FVector3f N = FVector3f(D.x, D.y, 0) * (bLast ? 1.f : -1.f);
-			const uint32 C = Bed.Add(P - Left * Foot - FVector(0, 0, Deep), N, -3.3, S);
-			Bed.Add(P + Left * Foot - FVector(0, 0, Deep), N, 3.3, S);
-			Bed.Add(P + Left * 210 - FVector(0, 0, 12), N, 2.1, S);
-			Bed.Add(P - Left * 210 - FVector(0, 0, 12), N, -2.1, S);
+			const FVector3f N = (FVector3f(D.x, D.y, 0) * (bLast ? 1.f : -1.f) + Up * 0.8f).GetUnsafeNormal();
+			const uint32 C = Bed.Add(P - Left * Foot - FVector(0, 0, Deep) + FVector(D.x, D.y, 0) * (bLast ? 110 : -110), N, -FootU, S);
+			Bed.Add(P + Left * Foot - FVector(0, 0, Deep) + FVector(D.x, D.y, 0) * (bLast ? 110 : -110), N, FootU, S);
+			Bed.Add(P + Left * Top - FVector(0, 0, 12), N, TopU, S);
+			Bed.Add(P - Left * Top - FVector(0, 0, 12), N, -TopU, S);
 			if (bLast) Bed.Quad(C, C + 1, C + 2, C + 3); else Bed.Quad(C + 3, C + 2, C + 1, C);
 		}
 		for (int32 Side = -1; Side <= 1; Side += 2)
@@ -93,6 +100,44 @@ static void AddTrack(const Edge& E, bool bOpenA, bool bOpenB, FStrip& Bed, FStri
 	{
 		const double S = (i + 0.5) * E.Length() / Rows;
 		Sleepers.Add(FTransform(Along(E.path.Direction(S)), Cm(E.At(S))));
+	}
+}
+
+/**
+ * The worn strip beside a line, lying on the land. Its material makes it thinner outwards, with an uneven edge.
+ * @param Beside Metres from the middle where it begins. @param Wide Its width. @param Raise How far the first row lies below the line, metres.
+ */
+static void AddVerge(const Terrain& Land, const Edge& E, FStrip& Out, double Beside, double Wide, double Raise, bool bTrack)
+{
+	constexpr int32 ROWS = 4;
+	const FVector3f Up(0, 0, 1);
+	const FColor Mark(bTrack ? 255 : 0, 0, 0, 255);
+	const int32 Count = int32(E.line.size());
+	for (int32 Side = -1; Side <= 1; Side += 2)
+	{
+		bool bBefore = false;
+		for (int32 i = 0; i < Count; i++)
+		{
+			const double S = i * E.Spacing();
+			if (E.bridge[i] != uint8(Bed::Ground)) { bBefore = false; continue; }
+			const Vec2 D = E.path.Direction(S), Out2 = D.Left() * double(Side);
+			uint32 First = 0;
+			for (int32 k = 0; k < ROWS; k++)
+			{
+				const double Part = double(k) / (ROWS - 1);
+				const Vec2 Q = E.line[i] + Out2 * (Beside + Wide * Part);
+				const double Ground = Land.Height(Q.x, Q.y) + 0.05;
+				const double Z = k == 0 ? FMath::Max(Ground, E.z[i] - Raise) : k == 1 ? Ground + 0.04 : Ground;
+				const uint32 Id = Out.Add(FVector(Q.x, Q.y, Z) * 100, Up, Part, S, Mark);
+				if (k == 0) First = Id;
+			}
+			if (bBefore) for (int32 k = 0; k + 1 < ROWS; k++)
+			{
+				const uint32 A = First - ROWS + k, B = First + k;
+				if (Side > 0) Out.Quad(A, B, B + 1, A + 1); else Out.Quad(A, A + 1, B + 1, B);
+			}
+			bBefore = true;
+		}
 	}
 }
 
@@ -140,8 +185,8 @@ FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>
 	FRvLines Out;
 	Out.Origin = Origin;
 	RoadSurface Roads;
-	FStrip Bed, Rails;
-	Bed.Origin = Rails.Origin = Origin;
+	FStrip Bed, Rails, Verge;
+	Bed.Origin = Rails.Origin = Verge.Origin = Origin;
 	for (uint32 Id : Edges)
 	{
 		const Edge& E = *Net.GetEdge(Id);
@@ -152,8 +197,11 @@ FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>
 			AddRoad(Roads, E);
 			Roads.deck.vertices.resize(Points);
 			Roads.deck.indices.resize(Corners);
+			/* Earth against the kerb, so that the pavement does not stand on the grass like a box. */
+			AddVerge(Land, E, Verge, RulesOf(E.kind).side - 0.04, 1.9, 0.03, false);
 		}
-		else AddTrack(E, Net.GetNode(E.a)->edges.size() == 1, Net.GetNode(E.b)->edges.size() == 1, Bed, Rails, Out.Sleepers);
+		else AddVerge(Land, E, Verge, 2.85, 2.5, 0.52, true);
+		if (E.kind != Kind::Road) AddTrack(E, Net.GetNode(E.a)->edges.size() == 1, Net.GetNode(E.b)->edges.size() == 1, Bed, Rails, Out.Sleepers);
 	}
 	for (uint32 Id : Nodes) AddCrossing(Roads, Net, Id);
 	Out.Parts[RvRoad] = FromSurface(Roads.asphalt, Origin);
@@ -161,6 +209,7 @@ FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>
 	Out.Parts[RvDeck] = FromSurface(Roads.deck, Origin);
 	Out.Parts[RvBed] = Bed.Make();
 	Out.Parts[RvRail] = Rails.Make();
+	Out.Parts[RvVerge] = Verge.Make();
 	return Out;
 }
 

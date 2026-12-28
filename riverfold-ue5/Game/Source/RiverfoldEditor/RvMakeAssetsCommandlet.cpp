@@ -48,6 +48,27 @@ float RvHash(float2 p) { uint2 q = uint2(int2(floor(p))); uint h = q.x * 0x9E377
 float RvNoise(float2 p) { float2 i = floor(p), f = p - i; f = f * f * (3 - 2 * f); return lerp(lerp(RvHash(i), RvHash(i + float2(1, 0)), f.x), lerp(RvHash(i + float2(0, 1)), RvHash(i + 1), f.x), f.y); }
 float RvFbm(float2 p) { return RvNoise(p) * 0.5 + RvNoise(p * 2.03 + 17.1) * 0.3 + RvNoise(p * 4.1 + 5.7) * 0.2; }
 /* A line of a width in metres that does not flicker far away. */
+/* The colour of grass land. Blades of grass use it too, so that they belong to the ground below them. */
+float3 RvMeadow(float2 P, float dist, float fineness)
+{
+	float big = RvFbm(P / 420), mid = RvFbm(P / 60 + 3), near1 = RvNoise(P * 0.9);
+	float close = saturate(1 - dist / 260), closer = saturate(1 - dist / 70);
+	float3 m = lerp(float3(0.070, 0.118, 0.024), float3(0.128, 0.158, 0.042), saturate(big * 1.3 - 0.15));
+	m = lerp(m, float3(0.185, 0.175, 0.062), saturate(mid * 1.7 - 1.0) * 0.6);
+	/* Up close: places where it grows thick and dark, and dry places. */
+	float lush = smoothstep(0.50, 0.66, RvFbm(P / 6 + 11)), dry = smoothstep(0.60, 0.74, RvFbm(P / 10 + 40));
+	m = lerp(m, m * float3(0.62, 0.80, 0.54), lush * close * 0.85);
+	m = lerp(m, float3(0.190, 0.168, 0.068), dry * (1 - lush) * saturate(1 - dist / 150) * 0.5);
+	m *= lerp(1, 0.80 + 0.40 * near1, close * 0.6);
+	if (fineness > 0)
+	{
+		/* Fine stripes that look like blades lying in two directions. */
+		float fine = RvNoise(float2(P.x * 13 + P.y * 4, P.y * 2.4)) * 0.5 + RvNoise(float2(P.x * 2.9 - P.y * 3, P.y * 12 + 7)) * 0.5;
+		float sharp = saturate(0.2 / max(fwidth(P.x) + fwidth(P.y), 1e-3));
+		m *= lerp(1, 0.70 + 0.60 * fine, closer * 0.8 * sharp * fineness);
+	}
+	return m;
+}
 float RvLine(float d, float w) { float a = max(fwidth(d), 1e-4); return saturate((w - abs(d)) / a + 0.5) * saturate(2 * w / a + 0.15); }
 #endif
 )");
@@ -110,10 +131,7 @@ float jungle = UV0.x, bare = UV0.y, rocky = UV1.x, marsh = UV1.y, snow = UV2.x, 
 float big = RvFbm(P / 420), mid = RvFbm(P / 60 + 3), near1 = RvNoise(P * 0.9), near2 = RvNoise(P * 4.3);
 float close = saturate(1 - dist / 260), closer = saturate(1 - dist / 70);
 
-float3 meadow = lerp(float3(0.070, 0.118, 0.024), float3(0.128, 0.158, 0.042), saturate(big * 1.3 - 0.15));
-meadow = lerp(meadow, float3(0.185, 0.175, 0.062), saturate(mid * 1.7 - 1.0) * 0.6);
-meadow *= lerp(1, 0.72 + 0.56 * near1, close * 0.6);
-meadow *= lerp(1, 0.66 + 0.68 * near2, closer * 0.7);
+float3 meadow = RvMeadow(P, dist, 1);
 
 /* Fields: turned blocks of land, each with its own crop, rows and hedge. */
 float2 block = floor(P / 1500); float turn = RvHash(block) * 1.4;
@@ -160,7 +178,7 @@ col = lerp(col, float3(0.72, 0.76, 0.82) * (0.93 + 0.07 * near1), white);
 col = lerp(col, float3(0.10, 0.095, 0.060), saturate(-H / 3));
 
 /* Small bumps close by. */
-float e = 0.12; float amount = 0.16 * closer * (1 - 0.6 * town) + 0.10 * close;
+float e = 0.12; float amount = 0.10 * closer * (1 - 0.6 * town) + 0.08 * close;
 float a = RvNoise(P * 2.3), bx = RvNoise((P + float2(e, 0)) * 2.3), by = RvNoise((P + float2(0, e)) * 2.3);
 Bump = normalize(normalize(N) - float3(bx - a, by - a, 0) * amount * 2.6);
 Rough = lerp(lerp(lerp(0.92, 0.80, stony), 0.62, white), 0.35, marsh * puddle * 0.8 * close);
@@ -236,7 +254,7 @@ return lerp(float3(0.010, 0.050, 0.055), float3(0.018, 0.075, 0.072), RvFbm(P / 
 	}
 	auto Ground = [](const TCHAR* Name, const TCHAR* Text) {
 		FMaterialMaker K(Name);
-		auto* C = K.Code(Text, CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}});
+		auto* C = K.Code(Text, CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}});
 		auto* E = K.M->GetEditorOnlyData();
 		Connect(E->BaseColor, C, 0);
 		Connect(E->Roughness, C, 1);
@@ -266,11 +284,22 @@ Rough = 0.85; Metal = 0;
 return col;
 )"));
 	Ground(TEXT("M_Ballast"), TEXT(R"(
-float2 P = RvD(WP).xy * 0.01;
+float2 P = RvD(WP).xy * 0.01; float dist = length(RvD(Cam) - RvD(WP)) * 0.01; float a = abs(UV.x);
 float sharp = saturate(0.12 / max(fwidth(P.x) + fwidth(P.y), 1e-3));
 float stones = lerp(0.5, RvHash(P * 14) * 0.6 + RvNoise(P * 9) * 0.4, sharp);
 Rough = 0.95; Metal = 0;
-return lerp(float3(0.13, 0.115, 0.10), float3(0.33, 0.30, 0.265), stones) * (0.85 + 0.3 * RvFbm(P / 3));
+float3 col = lerp(float3(0.050, 0.046, 0.043), float3(0.170, 0.156, 0.140), stones) * (0.74 + 0.52 * RvFbm(P / 3));
+/* Rust beside the rails, and a darker middle. */
+float rust = exp(-pow((a - 0.75) / 0.24, 2)), middle = exp(-pow(a / 0.5, 2));
+col = lerp(col, float3(0.110, 0.058, 0.034) * (0.7 + 0.6 * stones), rust * 0.42);
+col *= 1 - 0.20 * middle;
+/* The foot of the bank: earth between the stones, and then grass grows over it. The edge is uneven. */
+float n = RvFbm(P / 1.3 + 5) * 0.65 + RvNoise(P * 4.1) * 0.35;
+float over = smoothstep(2.20, 3.10, a + (n - 0.5) * 1.0);
+float3 earth = float3(0.085, 0.060, 0.036) * (0.75 + 0.5 * RvNoise(P * 2.3));
+col = lerp(col, earth, saturate(over * 1.7) * (0.55 + 0.45 * (1 - stones * sharp)));
+col = lerp(col, RvMeadow(P, dist, 1) * 0.92, smoothstep(0.50, 0.95, over));
+return col;
 )"));
 	{
 		/* Fields of a farm, painted over the land. The colour of a point is the crop, UV the metres along and across the rows. */
@@ -288,6 +317,57 @@ return col;
 		auto* E = K.M->GetEditorOnlyData();
 		Connect(E->BaseColor, C, 0);
 		Connect(E->Roughness, C, 1);
+		K.PullForward();
+		K.Finish(false, false);
+	}
+	{
+		/* Blades of grass and small plants. The red of a point is how high it is on a blade; U = 2 a blade, U = 3 a flower, a stone or dry grass with its own colour. */
+		FMaterialMaker K(TEXT("M_Grass"));
+		auto* V = K.Add<UMaterialExpressionVertexColor>();
+		auto* C = K.Code(TEXT(R"(
+float2 P = RvD(WP).xy * 0.01; float dist = length(RvD(Cam) - RvD(WP)) * 0.01;
+Rough = max(A, 0.08);
+if (UV.x > 2.5) return pow(max(RGB, 0), 2.2) * lerp(0.85, 1.15, Random);
+float tip = RGB.r;
+float3 m = RvMeadow(P, dist, 0);
+return m * lerp(0.50, 1.62, tip) * lerp(0.86, 1.16, Random) + tip * tip * float3(0.020, 0.016, 0.0);
+)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"RGB", nullptr}, {"A", nullptr}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}}, {{"Rough", CMOT_Float1}});
+		Connect(C->Inputs[2].Input, V, 0);
+		Connect(C->Inputs[3].Input, V, 4);
+		auto* E = K.M->GetEditorOnlyData();
+		Connect(E->BaseColor, C, 0);
+		Connect(E->Roughness, C, 1);
+		K.M->SetUsageByFlag(MATUSAGE_Voxels, true); // For grass from far away.
+		K.Finish(true, true);
+	}
+	{
+		/* The worn strip beside a track or a road: grit and earth that get thinner, so that the grass has no straight edge. U goes from 0 at the line to 1 where it ends. Red: 1 beside a track. */
+		FMaterialMaker K(TEXT("M_Verge"));
+		K.M->BlendMode = BLEND_Masked;
+		auto* V = K.Add<UMaterialExpressionVertexColor>();
+		auto* C = K.Code(TEXT(R"(
+float2 P = RvD(WP).xy * 0.01; float dist = length(RvD(Cam) - RvD(WP)) * 0.01;
+float track = step(0.5, RGB.r);
+float n = RvFbm(P / 1.6 + 9) * 0.6 + RvNoise(P * 2.7) * 0.4;
+float edge = UV.x + (n - 0.5) * 0.95;
+float cover = saturate(1.12 - edge * 1.25) * saturate(1 - dist / 520);
+/* Grains of 3 cm near the camera, a soft cloud further away. */
+float sharp = saturate(0.035 / max(fwidth(P.x) + fwidth(P.y), 1e-4));
+float grain = lerp(0.5, RvHash(P * 33), sharp);
+Mask = cover * cover - grain * 0.92 + 0.02;
+float stones = lerp(0.5, RvHash(P * 14) * 0.6 + RvNoise(P * 9) * 0.4, saturate(sharp * 3));
+float3 gravel = lerp(float3(0.050, 0.046, 0.043), float3(0.170, 0.156, 0.140), stones);
+float3 earth = lerp(float3(0.085, 0.060, 0.036), float3(0.120, 0.090, 0.055), track > 0.5 ? 0.0 : 0.6) * (0.72 + 0.56 * RvNoise(P * 2.3));
+float3 col = lerp(earth, gravel, track * saturate(1.3 - edge * 2.4) + (1 - track) * 0.25 * step(0.8, stones));
+col = lerp(col, RvMeadow(P, dist, 1) * 0.8, saturate(edge * 0.9 - 0.25) * 0.6);
+Rough = 0.95;
+return col;
+)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"RGB", V}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}}, {{"Rough", CMOT_Float1}, {"Mask", CMOT_Float1}});
+		auto* E = K.M->GetEditorOnlyData();
+		Connect(E->BaseColor, C, 0);
+		Connect(E->Roughness, C, 1);
+		Connect(E->OpacityMask, C, 2);
+		K.M->OpacityMaskClipValue = 0.0f;
 		K.PullForward();
 		K.Finish(false, false);
 	}
@@ -663,23 +743,96 @@ static void MakeModels()
 		MakeMesh(TEXT("SM_Bush"), T, true);
 	}
 	{
-		/* A patch of 2 m with blades of grass. */
-		FRandomStream R(5);
-		FShape T;
-		T.bLoose = true;
-		for (int32 i = 0; i < 210; i++)
-		{
-			const float a = R.FRandRange(0, UE_TWO_PI), Lean = R.FRandRange(0.03f, 0.2f), High = R.FRandRange(0.10f, 0.34f), w = R.FRandRange(0.008f, 0.016f);
-			const FVector3f P(R.FRandRange(-1.f, 1.f), R.FRandRange(-1.f, 1.f), -0.05f), D(FMath::Cos(a), FMath::Sin(a), 0), S(-D.Y * w, D.X * w, 0);
-			const FVector3f M = P + D * Lean * 0.35f + FVector3f(0, 0, High * 0.6f), Top = P + D * Lean + FVector3f(0, 0, High), N(0, 0, 1);
-			const FColour Low{FVector3f(0.040f, 0.070f, 0.014f), 0.85f, 2}, Up{FMath::Lerp(FVector3f(0.085f, 0.130f, 0.026f), FVector3f(0.165f, 0.170f, 0.050f), R.FRand()), 0.75f, 2};
-			for (int32 k = 0; k < 2; k++)
+		/* Patches of 2 m with blades of grass and small plants. Their red says how high a point is on its blade. */
+		auto Blades = [](FShape& T, FRandomStream& R, int32 Count, float Reach, float LowHigh, float TopHigh, float LowWide, float TopWide, const FVector3f* Straw) {
+			for (int32 i = 0; i < Count; i++)
 			{
-				const FVector3f s = k ? S * -1.f : S;
-				T.Tri(P - s, P + s, M + s, N, N, N, Low); T.Tri(P - s, M + s, M - s, N, N, N, Low); T.Tri(M - s, M + s, Top, N, N, N, Up);
+				const float a = R.FRandRange(0, UE_TWO_PI), High = R.FRandRange(LowHigh, TopHigh), Lean = High * R.FRandRange(0.15f, 0.75f), w = R.FRandRange(LowWide, TopWide) / 2;
+				/* More of them in the middle, so that patches have no square edge. */
+				const float Far = Reach * FMath::Sqrt(R.FRand()) , b = R.FRandRange(0, UE_TWO_PI);
+				const FVector3f P(FMath::Cos(b) * Far, FMath::Sin(b) * Far, -0.05f), D(FMath::Cos(a), FMath::Sin(a), 0), S(-D.Y * w, D.X * w, 0);
+				const FVector3f M = P + D * Lean * 0.3f + FVector3f(0, 0, High * 0.55f + 0.05f), Top = P + D * Lean + FVector3f(0, 0, High + 0.05f), N(0, 0, 1);
+				const float Shade = R.FRandRange(-0.12f, 0.12f);
+				auto Ink = [&](float Up) { return Straw ? FColour{*Straw * (0.75f + 0.5f * Up), 0.85f, 3} : FColour{FVector3f(FMath::Clamp(Up + Shade, 0.f, 1.f), 0, 0), 0.8f, 2}; };
+				for (int32 k = 0; k < 2; k++)
+				{
+					const FVector3f s = k ? S * -1.f : S;
+					T.Tri(P - s, P + s, M + s * 0.7f, N, N, N, Ink(0.12f)); T.Tri(P - s, M + s * 0.7f, M - s * 0.7f, N, N, N, Ink(0.4f)); T.Tri(M - s * 0.7f, M + s * 0.7f, Top, N, N, N, Ink(0.9f));
+				}
 			}
+		};
+		/* A stem with a head of four small petals that lie almost flat. */
+		auto Flower = [](FShape& T, FRandomStream& R, float Reach, float High, float Size, FVector3f Petal, FVector3f Heart) {
+			const float Far = Reach * FMath::Sqrt(R.FRand()), b = R.FRandRange(0, UE_TWO_PI), Turn = R.FRandRange(0, UE_HALF_PI);
+			const FVector3f P(FMath::Cos(b) * Far, FMath::Sin(b) * Far, -0.03f), Top = P + FVector3f(R.FRandRange(-0.03f, 0.03f), R.FRandRange(-0.03f, 0.03f), High), N(0, 0, 1);
+			const FColour Stem{FVector3f(0.07f, 0.12f, 0.03f), 0.8f, 3}, Leaf{Petal, 0.6f, 3}, Middle{Heart, 0.6f, 3};
+			for (int32 k = 0; k < 2; k++) { const FVector3f s(k ? 0.004f : -0.004f, 0, 0); T.Tri(P - s, P + s, Top, N, N, N, Stem); }
+			for (int32 k = 0; k < 4; k++)
+			{
+				const float a = Turn + k * UE_HALF_PI;
+				const FVector3f D(FMath::Cos(a), FMath::Sin(a), 0), S(-D.Y, D.X, 0), Tip = Top + D * Size + FVector3f(0, 0, Size * 0.25f);
+				T.Tri(Top, Top + (D + S * 0.55f) * Size * 0.6f, Tip, N, N, N, Leaf); T.Tri(Top, Tip, Top + (D - S * 0.55f) * Size * 0.6f, N, N, N, Leaf);
+				T.Tri(Top, Tip, Top + (D + S * 0.55f) * Size * 0.6f, N, N, N, Leaf); T.Tri(Top, Top + (D - S * 0.55f) * Size * 0.6f, Tip, N, N, N, Leaf);
+			}
+			const float h = Size * 0.3f;
+			const FVector3f C = Top + FVector3f(0, 0, Size * 0.2f);
+			T.Tri(C + FVector3f(-h, -h, 0), C + FVector3f(h, -h, 0), C + FVector3f(0, h, 0), N, N, N, Middle); T.Tri(C + FVector3f(-h, -h, 0), C + FVector3f(0, h, 0), C + FVector3f(h, -h, 0), N, N, N, Middle);
+		};
+		const FVector3f Straw(0.26f, 0.22f, 0.095f), Seed(0.27f, 0.25f, 0.10f);
+		{
+			FRandomStream R(5);
+			FShape T;
+			T.bLoose = true;
+			Blades(T, R, 330, 1.25f, 0.07f, 0.24f, 0.022f, 0.045f, nullptr);
+			MakeMesh(TEXT("SM_Grass"), T, false, TEXT(""), TEXT("M_Grass"));
 		}
-		MakeMesh(TEXT("SM_Grass"), T, true);
+		{
+			/* Long grass with ears. */
+			FRandomStream R(51);
+			FShape T;
+			T.bLoose = true;
+			Blades(T, R, 200, 1.25f, 0.08f, 0.22f, 0.022f, 0.04f, nullptr);
+			Blades(T, R, 190, 1.15f, 0.26f, 0.58f, 0.016f, 0.03f, nullptr);
+			Blades(T, R, 12, 1.1f, 0.40f, 0.62f, 0.012f, 0.02f, &Seed);
+			MakeMesh(TEXT("SM_GrassTall"), T, false, TEXT(""), TEXT("M_Grass"));
+		}
+		{
+			/* Daisies and buttercups. */
+			FRandomStream R(52);
+			FShape T;
+			T.bLoose = true;
+			Blades(T, R, 280, 1.25f, 0.07f, 0.22f, 0.022f, 0.045f, nullptr);
+			for (int32 i = 0; i < 11; i++) Flower(T, R, 1.1f, R.FRandRange(0.12f, 0.24f), 0.035f, {0.92f, 0.92f, 0.88f}, {0.90f, 0.66f, 0.08f});
+			for (int32 i = 0; i < 7; i++) Flower(T, R, 1.1f, R.FRandRange(0.14f, 0.28f), 0.028f, {0.93f, 0.74f, 0.07f}, {0.80f, 0.52f, 0.05f});
+			MakeMesh(TEXT("SM_GrassFlowers"), T, false, TEXT(""), TEXT("M_Grass"));
+		}
+		{
+			/* Poppies and cornflowers in long grass. */
+			FRandomStream R(53);
+			FShape T;
+			T.bLoose = true;
+			Blades(T, R, 240, 1.25f, 0.08f, 0.26f, 0.022f, 0.04f, nullptr);
+			Blades(T, R, 60, 1.1f, 0.25f, 0.45f, 0.016f, 0.028f, nullptr);
+			for (int32 i = 0; i < 6; i++) Flower(T, R, 1.0f, R.FRandRange(0.28f, 0.46f), 0.05f, {0.80f, 0.10f, 0.06f}, {0.05f, 0.04f, 0.04f});
+			for (int32 i = 0; i < 5; i++) Flower(T, R, 1.0f, R.FRandRange(0.24f, 0.40f), 0.035f, {0.22f, 0.32f, 0.80f}, {0.14f, 0.16f, 0.45f});
+			MakeMesh(TEXT("SM_GrassPoppies"), T, false, TEXT(""), TEXT("M_Grass"));
+		}
+		{
+			/* What grows beside a track or a road: thin dry grass, weeds and a few stones. It is only 1.3 m wide. */
+			FRandomStream R(54);
+			FShape T;
+			T.bLoose = true;
+			Blades(T, R, 70, 0.65f, 0.05f, 0.16f, 0.02f, 0.04f, nullptr);
+			Blades(T, R, 46, 0.6f, 0.10f, 0.34f, 0.014f, 0.026f, &Straw);
+			T.bLoose = false;
+			for (int32 i = 0; i < 9; i++)
+			{
+				const float a = R.FRandRange(0, UE_TWO_PI), Far = 0.6f * FMath::Sqrt(R.FRand()), s = R.FRandRange(0.02f, 0.05f), g = R.FRandRange(0.07f, 0.19f);
+				const FVector3f P(FMath::Cos(a) * Far, FMath::Sin(a) * Far, -0.01f);
+				T.Box(P - FVector3f(s, s * 0.8f, 0.02f), P + FVector3f(s, s * 0.8f, s * 0.7f), FColour{FVector3f(g, g * 0.93f, g * 0.84f), 0.9f, 3});
+			}
+			MakeMesh(TEXT("SM_GrassVerge"), T, false, TEXT(""), TEXT("M_Grass"));
+		}
 	}
 	for (int32 k = 0; k < 4; k++) MakeMesh(*FString::Printf(TEXT("SM_House%d"), k), MakeHouse(k));
 	{

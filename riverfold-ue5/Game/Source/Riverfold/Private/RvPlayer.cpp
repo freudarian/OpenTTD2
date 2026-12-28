@@ -653,6 +653,7 @@ void ARvPlayer::RunTest(float Delta)
 	static const bool bTrains = FParse::Param(FCommandLine::Get(), TEXT("RvTrains"));
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvSpans"))) { ShootSpans(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvSheets"))) { ShootSheets(Delta); return; }
+	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvGround"))) { ShootGround(Delta); return; }
 	if (bShots && bTrains) { ShootTrains(Delta); return; }
 	if (bShots)
 	{

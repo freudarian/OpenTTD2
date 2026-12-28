@@ -36,8 +36,10 @@ struct FRvNode
 
 struct FRvMade { int32 Node; uint32 Version; TSharedPtr<FRvGpuMesh> Mesh; };
 struct FRvPlants { int32 Cell; uint32 Version; TArray<TArray<FTransform>> Kinds; }; ///< For each of the PlantMeshes.
-struct FRvGrass { FIntPoint Cell; uint32 Version; TArray<FTransform> Tufts; };
-struct FRvTuft { FIntPoint Cell{MAX_int32, 0}; uint32 Wanted = 1; bool bBusy = false; TObjectPtr<UInstancedStaticMeshComponent> Part; };
+/** The kinds of patches of grass, in the order of GrassMeshes. */
+enum ERvGrass { RvShort, RvTall, RvFlowers, RvPoppies, RvWeeds, RvGrasses };
+struct FRvGrass { FIntPoint Cell; uint32 Version; TArray<FTransform> Tufts[RvGrasses]; };
+struct FRvTuft { FIntPoint Cell{MAX_int32, 0}; uint32 Wanted = 1; bool bBusy = false; TObjectPtr<UInstancedStaticMeshComponent> Parts[RvGrasses]; };
 
 struct FRvCell
 {
@@ -244,7 +246,7 @@ protected:
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Vehicles; ///< Four for each train.
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PlantMeshes;
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PieceMeshes;
-	UPROPERTY() TObjectPtr<UStaticMesh> GrassMesh;
+	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> GrassMeshes;
 	UPROPERTY() TObjectPtr<UStaticMesh> LocoMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> WagonMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> SleeperMesh;
@@ -259,6 +261,7 @@ protected:
 	UPROPERTY() TObjectPtr<UMaterialInterface> RoadMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> PavementMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> BallastMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> VergeMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> RailMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> CloudMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> PreviewMaterial;

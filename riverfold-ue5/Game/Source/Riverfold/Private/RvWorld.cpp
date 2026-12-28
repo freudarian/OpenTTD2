@@ -45,7 +45,7 @@ ARvWorld::ARvWorld()
 	LandMaterial = Material(TEXT("M_Land")); WaterMaterial = Material(TEXT("M_Water")); RiverMaterial = Material(TEXT("M_River")); FieldMaterial = Material(TEXT("M_Field")); ArtMaterial = Material(TEXT("M_Art"));
 	PuffMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Generated/SM_Puff.SM_Puff"));
 	Answers = MakeShared<TQueue<TSharedPtr<FRvAnswer>, EQueueMode::Mpsc>, ESPMode::ThreadSafe>(); RoadMaterial = Material(TEXT("M_Road"));
-	PavementMaterial = Material(TEXT("M_Pavement")); BallastMaterial = Material(TEXT("M_Ballast")); RailMaterial = Material(TEXT("M_Rail"));
+	PavementMaterial = Material(TEXT("M_Pavement")); BallastMaterial = Material(TEXT("M_Ballast")); VergeMaterial = Material(TEXT("M_Verge")); RailMaterial = Material(TEXT("M_Rail"));
 	PreviewMaterial = Material(TEXT("M_Preview"));
 	CloudMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst"));
 	for (const TCHAR* Name : {TEXT("SM_TreeRound"), TEXT("SM_TreeTall"), TEXT("SM_TreePine"), TEXT("SM_Bush")}) PlantMeshes.Add(Mesh(Name));
@@ -55,7 +55,7 @@ ARvWorld::ARvWorld()
 		PieceMeshes.Add(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Generated/Art/%s.%s"), *Name, *Name)));
 		if (!PieceMeshes.Last()) UE_LOG(LogTemp, Error, TEXT("There is no model %s. Run Scripts/dev.sh assets."), *Name);
 	}
-	GrassMesh = Mesh(TEXT("SM_Grass"));
+	for (const TCHAR* Name : {TEXT("SM_Grass"), TEXT("SM_GrassTall"), TEXT("SM_GrassFlowers"), TEXT("SM_GrassPoppies"), TEXT("SM_GrassVerge")}) GrassMeshes.Add(Mesh(Name));
 	LocoMesh = Mesh(TEXT("SM_Loco")); WagonMesh = Mesh(TEXT("SM_Wagon")); SleeperMesh = Mesh(TEXT("SM_Sleeper")); PierMesh = Mesh(TEXT("SM_Pier"));
 	PlaneMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
 }
@@ -689,7 +689,7 @@ void ARvWorld::UpdateLines()
 		BusyLines--;
 		FRvLineCell& C = LineCells[Done.Cell];
 		C.bBusy = false;
-		UMaterialInterface* Materials[] = {RoadMaterial, PavementMaterial, PavementMaterial, BallastMaterial, RailMaterial};
+		UMaterialInterface* Materials[] = {RoadMaterial, PavementMaterial, PavementMaterial, BallastMaterial, RailMaterial, VergeMaterial};
 		for (int32 k = 0; k < RvParts; k++)
 		{
 			if (!C.Parts[k] && !Done.Parts[k]) continue;
@@ -982,6 +982,9 @@ void ARvWorld::TouchTiles(const std::vector<int>& Tiles)
 		/* Trees keep some distance from roads, so look a little further. */
 		for (int32 y = (Rect.y0 - 40 + ROOT / 2) / CELL; y <= (Rect.y1 + 40 + ROOT / 2) / CELL; y++)
 			for (int32 x = (Rect.x0 - 40 + ROOT / 2) / CELL; x <= (Rect.x1 + 40 + ROOT / 2) / CELL; x++) if (FRvCell* C = Cells.Find(y * CELLS + x)) C->Wanted++;
+		/* The worn strip beside a line lies on the land. */
+		for (int32 Cell : TSet<int32>{LineCell({double(Rect.x0), double(Rect.y0)}), LineCell({double(Rect.x1), double(Rect.y0)}), LineCell({double(Rect.x0), double(Rect.y1)}), LineCell({double(Rect.x1), double(Rect.y1)})})
+			if (FRvLineCell* C = LineCells.Find(Cell)) C->Wanted++;
 		for (FRvTuft& T : Tufts) if (T.Cell.X != MAX_int32 && T.Cell.X * 32 <= Rect.x1 && T.Cell.Y * 32 <= Rect.y1 && T.Cell.X * 32 + 32 >= Rect.x0 && T.Cell.Y * 32 + 32 >= Rect.y0) T.Wanted++;
 		/* The pillars of bridges stand on the ground. */
 		for (uint32_t Id : ShownNet->Near(Rect.x0, Rect.y0, Rect.x1, Rect.y1))
@@ -1154,6 +1157,23 @@ void ARvWorld::UpdatePlants()
 	if (BusyPlants > 0) bComplete = false;
 }
 
+/* The same noise as in the materials, so that long grass stands where the ground is painted dark. */
+static float GrassHash(double X, double Y)
+{
+	uint32 H = uint32(int32(FMath::FloorToDouble(X))) * 0x9E3779B1u + uint32(int32(FMath::FloorToDouble(Y))) * 0x85EBCA77u;
+	H ^= H >> 15; H *= 0x2C1B3C6Du; H ^= H >> 13; H *= 0x297A2D39u; H ^= H >> 15;
+	return float(H >> 8) / 16777216.f;
+}
+static float GrassNoise(double X, double Y)
+{
+	const double Ix = FMath::FloorToDouble(X), Iy = FMath::FloorToDouble(Y);
+	float Fx = float(X - Ix), Fy = float(Y - Iy);
+	Fx = Fx * Fx * (3 - 2 * Fx); Fy = Fy * Fy * (3 - 2 * Fy);
+	return FMath::Lerp(FMath::Lerp(GrassHash(Ix, Iy), GrassHash(Ix + 1, Iy), Fx), FMath::Lerp(GrassHash(Ix, Iy + 1), GrassHash(Ix + 1, Iy + 1), Fx), Fy);
+}
+static float GrassFbm(double X, double Y) { return GrassNoise(X, Y) * 0.5f + GrassNoise(X * 2.03 + 17.1, Y * 2.03 + 17.1) * 0.3f + GrassNoise(X * 4.1 + 5.7, Y * 4.1 + 5.7) * 0.2f; }
+
+/** Patches of grass around a low camera: short and long grass, flowers, and weeds beside roads and tracks. */
 void ARvWorld::UpdateGrass()
 {
 	constexpr int32 SIDE = 9, SQUARE = 32;
@@ -1164,9 +1184,14 @@ void ARvWorld::UpdateGrass()
 		FRvTuft& T = Tufts[Wrap(Done.Cell.Y, SIDE) * SIDE + Wrap(Done.Cell.X, SIDE)];
 		T.bBusy = false;
 		if (T.Cell != Done.Cell || T.Wanted != Done.Version) { T.Cell.X = MAX_int32; continue; }
-		if (!T.Part) { T.Part = AddInstances(GrassMesh, {}); T.Part->SetCastShadow(false); T.Part->bAffectDistanceFieldLighting = false; T.Part->SetVisibleInRayTracing(false); }
-		T.Part->ClearInstances();
-		T.Part->AddInstances(Done.Tufts, false, true, false);
+		for (int32 k = 0; k < RvGrasses; k++)
+		{
+			auto& Part = T.Parts[k];
+			if (!Part && Done.Tufts[k].IsEmpty()) continue;
+			if (!Part) { Part = AddInstances(GrassMeshes[k], {}); Part->SetCastShadow(false); Part->bAffectDistanceFieldLighting = false; Part->SetVisibleInRayTracing(false); }
+			Part->ClearInstances();
+			Part->AddInstances(Done.Tufts[k], false, true, false);
+		}
 	}
 	const FVector2D Eye(FMath::Clamp(ViewPoint.X, -15900.0, 15900.0), FMath::Clamp(ViewPoint.Y, -15900.0, 15900.0));
 	if (ViewPoint.Z - Shared->World->land.Height(Eye.X, Eye.Y) > 130) return;
@@ -1180,20 +1205,74 @@ void ARvWorld::UpdateGrass()
 		if (T.Cell == Cell && T.Wanted == 1) continue;
 		T.Cell = Cell; T.Wanted = 1; T.bBusy = true;
 		Started++;
-		UE::Tasks::Launch(TEXT("RvGrass"), [Shared = Shared, Mown = Mown, Cell] {
+		UE::Tasks::Launch(TEXT("RvGrass"), [Shared = Shared, Mown = Mown, Cell, Now = Moment] {
 			if (Shared->bStop) return;
 			FRvGrass G{Cell, 1};
 			const Terrain& Land = Shared->World->land;
+			const double X0 = Cell.X * SQUARE, Y0 = Cell.Y * SQUARE;
+			/* What stands here, to find the land that only a road or a track has made flat. */
+			struct FPart { Vec2 A, B; double Side, Flat; bool bTrack; };
+			TArray<FPart> Lines;
+			if (Now->Net) for (uint32_t Id : Now->Net->Near(X0 - 12, Y0 - 12, X0 + SQUARE + 12, Y0 + SQUARE + 12))
+			{
+				const Edge& E = *Now->Net->GetEdge(Id);
+				const Rules& R = RulesOf(E.kind);
+				for (size_t k = 0; k + 1 < E.line.size(); k++) if (E.bridge[k] == uint8(Bed::Ground) || E.bridge[k + 1] == uint8(Bed::Ground))
+				{
+					const Vec2 A = E.line[k], B = E.line[k + 1];
+					if (FMath::Max(A.x, B.x) < X0 - 12 || FMath::Min(A.x, B.x) > X0 + SQUARE + 12 || FMath::Max(A.y, B.y) < Y0 - 12 || FMath::Min(A.y, B.y) > Y0 + SQUARE + 12) continue;
+					Lines.Add({A, B, R.side, R.flat, E.kind == Kind::Track});
+				}
+			}
+			TArray<Vec2> Floors;   // Platforms, depots and old houses: nothing grows around them.
+			if (Now->Layout) for (const auto& [Id, S] : Now->Layout->slabs) for (const Vec2& P : S.line) if (P.x > X0 - 30 && P.x < X0 + SQUARE + 30 && P.y > Y0 - 30 && P.y < Y0 + SQUARE + 30) Floors.Add(P);
+			if (Now->Rails) for (const auto& [Id, D] : Now->Rails->depots) Floors.Add({D.p.x + D.in.x * 12, D.p.y + D.in.y * 12});
+			if (Now->Houses) for (const House& H : *Now->Houses) if (FMath::Abs(H.p.x - X0 - 16) < 40 && FMath::Abs(H.p.y - Y0 - 16) < 40) Floors.Add(H.p.XY());
+			std::vector<BuildingPtr> Walls;
+			if (Now->Homes) Walls = Now->Homes->Near({X0 - 6, Y0 - 6}, {X0 + SQUARE + 6, Y0 + SQUARE + 6});
 			for (int32 j = 0; j < SQUARE / 2; j++) for (int32 i = 0; i < SQUARE / 2; i++)
 			{
 				const int32 X = Cell.X * SQUARE + i * 2 + 1, Y = Cell.Y * SQUARE + j * 2 + 1;
-				if (FMath::Max(FMath::Abs(X), FMath::Abs(Y)) > REGION_HALF - 4 || Land.Kept(X, Y) > 235) continue;
-				const float Z = Land.Sample(X, Y);
+				if (FMath::Max(FMath::Abs(X), FMath::Abs(Y)) > REGION_HALF - 4) continue;
+				const float Random = GrassHash(X * 0.5 + 300, Y * 0.5 - 70), Other = GrassHash(X * 0.5 - 900, Y * 0.5 + 41);
+				/* Not in rows. */
+				const double Px = X + (Random - 0.5) * 1.1, Py = Y + (Other - 0.5) * 1.1;
+				bool bWeeds = false;
+				double Beside = 1e9;
+				for (const FPart& L : Lines)
+				{
+					const Vec2 Way = L.B - L.A, To = Vec2{Px, Py} - L.A;
+					const double T = FMath::Clamp(To.Dot(Way) / FMath::Max(Way.Dot(Way), 1e-6), 0.0, 1.0), Far = (To - Way * T).Length();
+					const double Room = L.Side + (L.bTrack ? 1.35 : 0.75);
+					if (Far < Room) { Beside = -1; break; }
+					Beside = FMath::Min(Beside, Far - Room);
+				}
+				if (Beside < 0) continue;
+				if (Land.Kept(X, Y) > 235)
+				{
+					/* Flat land beside a line gets grass again, but not around buildings and platforms. */
+					if (Beside > 2.6) continue;
+					bool bFree = true;
+					for (const Vec2& F : Floors) if ((F - Vec2{Px, Py}).Length() < 16) { bFree = false; break; }
+					for (const BuildingPtr& H : Walls) if (bFree && H->Distance({Px, Py}) < 2.5) bFree = false;
+					if (!bFree) continue;
+				}
+				bWeeds = Beside < 1.5;
+				const float Z = float(Land.Height(Px, Py));
 				const Cover C = Land.CoverAt(X, Y, Z);
 				const FVector N = FVector(Land.Sample(X - 1, Y) - Land.Sample(X + 1, Y), Land.Sample(X, Y - 1) - Land.Sample(X, Y + 1), 2).GetSafeNormal();
 				if (C.sand > 0.25f || C.farm > 0.55f || C.rock > 0.5f || C.snow > 0.4f || C.desert > 0.35f || N.Z < 0.86 || Land.Water(X, Y, Z) != Terrain::NO_WATER) continue;
-				const double Size = 1 - 0.55 * C.forest - 0.35 * C.town;
-				G.Tufts.Add(FTransform(FRotationMatrix::MakeFromZX(N, FVector(FMath::Cos(X * 2.3 + Y), FMath::Sin(X * 2.3 + Y), 0)).ToQuat(), FVector(X, Y, Z) * 100, FVector(1.05, 1.05, Size)));
+				const float Lush = FMath::SmoothStep(0.50f, 0.66f, GrassFbm(Px / 6 + 11, Py / 6 + 11)), Dry = FMath::SmoothStep(0.60f, 0.74f, GrassFbm(Px / 10 + 40, Py / 10 + 40)) * (1 - Lush);
+				const bool bBloom = GrassNoise(Px / 17 + 70, Py / 17 - 20) > 0.60f;
+				int32 Kind = RvShort;
+				double Size = 1 - 0.55 * C.forest - 0.35 * C.town, Wide = 0.95 + 0.35 * Other;
+				if (bWeeds) { Kind = RvWeeds; Size *= 0.8 + 0.6 * Random; Wide = 0.9 + 0.5 * Random; }
+				else if (Lush > 0.5f) { Kind = bBloom && Random < 0.22f ? RvPoppies : RvTall; Size *= 0.8 + 0.5 * Random; }
+				else if (Dry > 0.5f) { if (Random < 0.3f) continue; Size *= 0.55 + 0.3 * Random; }
+				else { Kind = Random < (bBloom ? 0.42f : 0.05f) ? RvFlowers : RvShort; Size *= 0.75 + 0.55 * Other; }
+				G.Tufts[Kind].Add(FTransform(FRotationMatrix::MakeFromZX(N, FVector(FMath::Cos(Random * 6.283), FMath::Sin(Random * 6.283), 0)).ToQuat(), FVector(Px, Py, Z) * 100, FVector(Wide, Wide, Size)));
+				/* Beside a line a second, thinner row closer to it. */
+				if (bWeeds && Other < 0.6f) G.Tufts[RvWeeds].Add(FTransform(FRotator(0, Other * 360, 0), FVector(Px + (Other - 0.3) * 1.6, Py + (Random - 0.5) * 1.6, Land.Height(Px + (Other - 0.3) * 1.6, Py + (Random - 0.5) * 1.6)) * 100, FVector(0.8, 0.8, 0.7)));
 			}
 			Mown->Enqueue(MoveTemp(G));
 		}, UE::Tasks::ETaskPriority::BackgroundNormal);

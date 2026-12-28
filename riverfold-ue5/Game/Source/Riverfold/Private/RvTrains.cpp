@@ -625,3 +625,43 @@ void ARvPlayer::ShootSpans(float Delta)
 	}
 	if (TestWait > 1000.5) { TestWait = 0; Settled = 0; if (++Shot >= UE_ARRAY_COUNT(Views)) { Shot = 0; FGenericPlatformMisc::RequestExit(false); } }
 }
+
+/** Pictures of grass, track and road from fixed places, with -RvShots -RvGround. */
+void ARvPlayer::ShootGround(float Delta)
+{
+	struct FView { const TCHAR* Name; double X, Y, Distance, Yaw, Pitch; bool bHome; };
+	static const FView Views[] = {{TEXT("1-track"), 150, 0, 20, 25, -13, false}, {TEXT("2-track-above"), 150, 0, 55, 60, -45, false}, {TEXT("3-grass"), 150, 60, 11, 40, -14, false}, {TEXT("4-station"), 65, 0, 60, 30, -22, false},
+		{TEXT("5-middle"), 150, 0, 230, 50, -30, false}, {TEXT("6-road"), 0, 0, 45, -60, -22, true}, {TEXT("7-road-edge"), 0, 0, 16, 120, -14, true}, {TEXT("8-low"), 150, 6, 7, 15, -9, false}};
+	const FView& V = Views[Shot];
+	if (TestWait == 0 && Shot == 0 && !StageLines()) { FGenericPlatformMisc::RequestExit(false); return; }
+	bShowPanels = false;
+	FVector2D At = OnStage(V.X, V.Y);
+	if (V.bHome)
+	{
+		/* The end of a street, where the town stops. */
+		const Vec2 H = World->Home();
+		At = FVector2D(H.x, H.y);
+		double Far = 0;
+		if (World->Now().Net) for (uint32_t Id : World->Now().Net->Near(H.x - 500, H.y - 500, H.x + 500, H.y + 500))
+		{
+			const Edge& E = *World->Now().Net->GetEdge(Id);
+			if (E.kind != Kind::Road || E.line.empty()) continue;
+			const Vec2 P = E.line[E.line.size() / 2];
+			if (const double D = (P - H).Length(); D > Far && D < 480) { Far = D; At = FVector2D(P.x, P.y); }
+		}
+	}
+	Focus = WantedFocus = FVector(At, 0);
+	Distance = WantedDistance = V.Distance;
+	Yaw = WantedYaw = V.Yaw + (V.bHome ? 0 : FMath::RadiansToDegrees(StageTurn));
+	Pitch = WantedPitch = V.Pitch;
+	FocusHeight = World->Surface(At.X, At.Y);
+	PlaceCamera(0);
+	TestWait += Delta;
+	Settled = World->IsComplete() ? Settled + 1 : 0;
+	if (TestWait < 1000 && TestWait > 4 && (Settled > 20 || TestWait > 12))
+	{
+		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + V.Name + TEXT(".png")), false, false);
+		TestWait = 1000;
+	}
+	if (TestWait > 1000.5) { TestWait = 0; Settled = 0; if (++Shot >= int32(UE_ARRAY_COUNT(Views))) { Shot = UE_ARRAY_COUNT(Views) - 1; FGenericPlatformMisc::RequestExit(false); } }
+}
