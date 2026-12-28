@@ -50,11 +50,13 @@ const BridgeSpec &SpecOf(BridgeKind kind)
 const RoadSpec &SpecOf(RoadKind road)
 {
 	static const RoadSpec list[int(RoadKind::COUNT)] = {
-		{"Town street", 1, 1, 4.0, ROAD_HALF, PAVEMENT, 50, 14, 0.09, 0, true, KERB},
-		{"Country road", 1, 1, 3.5, 3.6, 1.2, 80, 30, 0.09, -4000, true, 0.02}, // Without pavements and lamps.
-		{"Avenue", 1880, 2, 3.5, 7.0, 3.0, 60, 25, 0.08, 24000, true, KERB},
-		{"Highway", 1935, 2, 3.75, 4.75, 1.5, 120, 200, 0.06, 45000, true, 0.02}, // With a hard shoulder of 1 m on each side.
-		{"Tram track", 1890, 1, 3.4, 3.4, 0.6, 70, 25, 0.08, 9000, false, 0.02}, // Two tracks on grass.
+		{"Town street", 1, 1, 4.0, ROAD_HALF, PAVEMENT, 50, 14, 0.09, 0, true, KERB, false},
+		{"Country road", 1, 1, 3.5, 3.6, 1.2, 80, 30, 0.09, -4000, true, 0.02, false}, // Without pavements and lamps.
+		{"Avenue", 1880, 2, 3.5, 7.0, 3.0, 60, 25, 0.08, 24000, true, KERB, false},
+		{"Highway", 1935, 2, 3.75, 4.75, 1.5, 120, 200, 0.06, 45000, true, 0.02, false}, // With a hard shoulder of 1 m on each side.
+		{"Tram track", 1890, 1, 3.4, 3.4, 0.6, 70, 25, 0.08, 9000, false, 0.02, false}, // Two tracks on grass.
+		{"Footpath", 1, 1, 1.0, 1.1, 0.3, 5, 4, 0.16, -46000, false, 0.02, true},
+		{"Cycle path", 1880, 1, 1.5, 1.6, 0.4, 20, 9, 0.08, -36000, false, 0.02, true}, // Since the first bicycles with two equal wheels.
 	};
 	return list[road < RoadKind::COUNT ? int(road) : 0];
 }
@@ -568,6 +570,7 @@ struct Planner {
 		Draft &d = this->plan.draft;
 		d.one_way = d.one_way > 0 ? 1 : d.one_way < 0 ? -1 : 0;
 		if (d.road == RoadKind::Tramway) { d.tram = true; d.one_way = 0; }
+		if (SpecOf(d.road).path) d.one_way = 0;
 		/* Far too high is refused anyway, and the sums stay small. */
 		for (int32_t *up : {&this->plan.draft.a_up, &this->plan.draft.b_up}) *up = std::clamp(*up, -300000, 300000);
 	}
@@ -1114,7 +1117,7 @@ struct Planner {
 		}
 		/* The streets of a town stay away from roads without houses. */
 		if (this->Road() && this->around && this->around->company == 0) {
-			auto no = [&](uint32_t id) { const RoadKind road = this->net.GetEdge(id)->road; if (road == RoadKind::Highway || road == RoadKind::Tramway) this->Fail(p.line.front(), "Towns do not join highways and tram tracks."); };
+			auto no = [&](uint32_t id) { const RoadKind road = this->net.GetEdge(id)->road; if (!HasDoors(road)) this->Fail(p.line.front(), "Towns do not join highways, tram tracks and paths."); };
 			for (const Snap &snap : {p.a, p.b}) { if (snap.type == Snap::OnEdge) no(snap.id); if (snap.type == Snap::AtNode) for (uint32_t id : this->net.GetNode(snap.id)->edges) no(id); }
 			for (const Cross &c : this->crosses) if (c.level) no(c.edge);
 		}
@@ -1233,6 +1236,11 @@ struct Planner {
 			if (year < road.from) this->Fail(p.line.front(), "%s: not before %d.", road.name, int(road.from));
 			if (p.draft.tram && year < SpecOf(RoadKind::Tramway).from) this->Fail(p.line.front(), "Rails for trams: not before %d.", int(SpecOf(RoadKind::Tramway).from));
 			if (p.draft.tram && p.draft.road == RoadKind::Highway) this->Fail(p.line.front(), "Trams cannot use a highway.");
+			if (p.draft.tram && road.path) this->Fail(p.line.front(), "Trams cannot use a path.");
+			/* Nobody walks over a highway. */
+			auto mixed = [&](uint32_t id, Vec3 where) { const RoadKind other = this->net.GetEdge(id)->road; if ((road.path && other == RoadKind::Highway) || (p.draft.road == RoadKind::Highway && SpecOf(other).path)) this->Fail(where, "A path and a highway cannot meet. Use a bridge or a tunnel."); };
+			for (const Snap &snap : {p.a, p.b}) { if (snap.type == Snap::OnEdge) mixed(snap.id, snap.p); if (snap.type == Snap::AtNode) for (uint32_t id : this->net.GetNode(snap.id)->edges) mixed(id, snap.p); }
+			for (const Cross &c : this->crosses) if (c.level && this->net.GetEdge(c.edge)->kind == Kind::Road) mixed(c.edge, this->Point(c.s));
 		} else if (p.draft.road != RoadKind::Street || p.draft.one_way || p.draft.tram) this->Fail(p.line.front(), "Only roads have a kind of road.");
 		int from = -1;
 		Vec3 top = p.line.front();

@@ -2,7 +2,7 @@
 //
 // The first train for coal, a Kestrel with 8 wagons, costs 600,000, carries 176 tonnes and runs for 80,000 a year.
 // The test "firstline" of the economy needs that. Later models earn more for each metre of track, not for each cent.
-#include "rv/train.h"
+#include "own.h"
 #include "rv/tuning.h"
 
 namespace rv {
@@ -11,7 +11,7 @@ using namespace tune;
 
 static constexpr uint32_t Looks(std::initializer_list<CargoLook> all) { uint32_t bits = 0; for (CargoLook l : all) bits |= 1u << int(l); return bits; }
 
-const std::vector<TrainModel> &TrainModels()
+const std::vector<TrainModel> &OwnTrains()
 {
 	constexpr int64_t K = 100000; // A thousand, in cents.
 	constexpr Cargo NO = NOTHING;

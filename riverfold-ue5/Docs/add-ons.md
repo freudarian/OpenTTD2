@@ -1,0 +1,57 @@
+# Add-ons
+
+An add-on is a folder with a text, `addon.txt`, and perhaps pictures and sounds. The text brings or changes trains, road vehicles, ships, aircraft, houses, industries, cargo and names of towns. No programming is needed. An example is in [AddOns/alpine-valley](../AddOns/alpine-valley/addon.txt).
+
+## Writing one
+
+A line at the start of the line says something about the add-on, or begins a thing. Lines with a space or a tab in front belong to that thing. Lines with `#` are notes.
+
+```
+addon alpine-valley          the key: small letters, digits, hyphens. Always first
+name Alpine valley
+maker Riverfold
+version 1                    a whole number
+license CC0
+about One or two sentences.
+needs other-addon 2          must stand before this one, at least version 2
+against bad-addon            cannot be used together
+
+setting cost 100 50 200 10 Prices of its vehicles      key, normal, lowest, highest, step, name
+file sound whistle sounds/whistle.ogg                  what it is, its key, its path
+
+train edelweiss
+	like badger              everything is as with this one, except what follows
+	name Edelweiss
+	years 1911 1968          without the second year: until today
+	price 390000 x cost      times a setting, in per cent
+	only cost 100            the thing exists only with this value of a setting
+	picture models/edelweiss.glb
+
+change train molehill        changes something that exists
+	years 1890 1960
+```
+
+`rv_addon` in `Sim/tools` is for makers:
+
+- `rv_addon addon.txt` says what is wrong and in which line, or what the add-on brings.
+- `rv_addon show train badger` writes everything about a thing in the words of an add-on. Copy it and change what you like. This is also the list of all words.
+- `rv_addon list industry` gives all keys of a kind.
+
+Numbers are in the units of the windows: km/h, kW, kN, tonnes, metres, per cent, and whole money. An add-on finds its own keys first, then those of others as `other-addon:key`, then what is built in.
+
+What cannot be done: a new cargo (change one that you don't need, such as those of the toy climate), another size for ships and aircraft (docks, water and airports are made for the sizes that exist), new buildings that stand once in a town, new industries in the sea. Stations, bridges and kinds of track cannot change their rules, but `file` can bring pictures for them.
+
+## In a game
+
+- Add-ons are chosen before a game and never change while it runs. `UseAddOns(list, problems)` comes before `MapPlan::Make`, and it refuses while a `World` with others exists. `Goods()` is everything that exists now.
+- Numbers stay the same: built-in things first, then the add-ons in their order. `TrainModels()` and the others hold all of them.
+- A saved game holds the texts and the choices, not the pictures. So it always opens, and a player who joins gets everything with the copy of the game. `Unpack()` calls `UseAddOns` itself. Close the old world before, or it refuses when the add-ons are others.
+- For the picture: `Catalog::from[kind][number]` says of each thing which file draws it (`picture`), and which built-in one it is `like`, for when that file is missing. `LikeOf(kind)` does that for houses and industries. Say in the window which pictures are missing.
+- `Preset` is a list with a name. `Gather` finds its texts among those on this computer and says exactly what is missing or older. `PutInOrder` puts what is needed first.
+
+## Rules to keep
+
+- `Beyond<Works>()` and `Beyond<BuildingKind>()` are the ends of the lists. The number `COUNT` itself means none and is never a real thing. `Known(kind)` checks a number.
+- A new field of a model needs one line in `Form::Thing` in addon.cpp. Reading, writing and `rv_addon show` all come from it.
+- The text can come from a stranger: every number has limits, every path stays inside the folder. `addon_test wrong` tries 3,000 damaged ones.
+- Games of others are read again by later versions. So never make a limit narrower, and never take a word away.

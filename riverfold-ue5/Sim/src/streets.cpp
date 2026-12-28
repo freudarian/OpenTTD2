@@ -12,7 +12,7 @@ using namespace tune;
 static std::vector<uint32_t> RoadsAt(const Network &net, const Node &n)
 {
 	std::vector<uint32_t> out;
-	for (uint32_t id : n.edges) if (const Edge *e = net.GetEdge(id); e && e->kind == Kind::Road) out.push_back(id);
+	for (uint32_t id : n.edges) if (const Edge *e = net.GetEdge(id); e && e->kind == Kind::Road && !SpecOf(e->road).path) out.push_back(id); // Vehicles don't see paths.
 	std::sort(out.begin(), out.end());
 	out.erase(std::unique(out.begin(), out.end()), out.end());
 	return out;
@@ -46,7 +46,7 @@ std::shared_ptr<const Street> Lanes::MakeStreet(const Edge &e) const
 	out->rank = e.road == RoadKind::Highway ? 5 : e.road == RoadKind::Avenue ? 4 : e.road == RoadKind::Country ? 3 : e.road == RoadKind::Street ? 2 : 1;
 	if (OnRing(e)) out->rank = 6;
 	out->cars = spec.cars;
-	out->tram = e.tram || !spec.cars;
+	out->tram = e.tram || (!spec.cars && !spec.path);
 	out->plain = !e.one_way && spec.lanes == 1 && spec.cars;
 	double s = 0;
 	for (const Arc &a : e.path.arcs) {
@@ -279,6 +279,7 @@ struct StreetBuilder {
 		const Edge &e = *net.GetEdge(h.edge);
 		const Street &street = *this->lanes.Of(h.edge);
 		if (e.owner && e.owner != this->company) return this->Fail(e.At(h.s), "This road belongs to another company.");
+		if (SpecOf(e.road).path) return this->Fail(e.At(h.s), "No vehicle comes on this path. Put the depot beside a road.");
 		if (tram && !street.tram) return this->Fail(e.At(h.s), "A tram depot needs a road with rails.");
 		if (!tram && !street.cars) return this->Fail(e.At(h.s), "Only trams drive here. Choose a tram depot.");
 		if (e.road == RoadKind::Highway) return this->Fail(e.At(h.s), "Nothing can drive out on to a highway. Put the depot beside another road.");

@@ -3,7 +3,7 @@
 // An aircraft carries little and costs much, but it goes in a straight line over mountains and sea, faster than any train. So it earns
 // with people, mail and valuables over long distances, and never with coal. The range grows from one valley to the whole of the largest
 // map. The runway decides which airport is good enough.
-#include "rv/planes.h"
+#include "own.h"
 #include "rv/tuning.h"
 
 namespace rv {
@@ -12,7 +12,7 @@ using namespace tune;
 
 static constexpr uint32_t Looks(std::initializer_list<CargoLook> all) { uint32_t bits = 0; for (CargoLook l : all) bits |= 1u << int(l); return bits; }
 
-const std::vector<PlaneModel> &PlaneModels()
+const std::vector<PlaneModel> &OwnPlanes()
 {
 	constexpr int64_t K = 100000; // A thousand, in cents.
 	constexpr uint32_t CABIN = Looks({CargoLook::Bags, CargoLook::Safe}), FREIGHT = Looks({CargoLook::Bags, CargoLook::Safe, CargoLook::Crates, CargoLook::Containers});

@@ -32,6 +32,7 @@ struct Frozen {
 	Story story;
 	Disasters disasters;
 	Rivals rivals;
+	const Catalog *goods = nullptr;            ///< Its add-ons.
 	uint8_t waits = 0;                         ///< 1: trains, 2: road vehicles, 4: ships, 8: aircraft must still look at new stations.
 };
 
@@ -41,7 +42,7 @@ struct SaveCard {
 		std::string name, version;
 		template <class S, class A> static void Fields(S &s, A &a) { a(s.name, s.version); }
 	};
-	/* The game fills in these. */
+	/* The game fills in these, but not the add-ons. */
 	std::string name;
 	int64_t saved = 0;               ///< Seconds since 1970.
 	std::vector<uint8_t> picture;    ///< A PNG.

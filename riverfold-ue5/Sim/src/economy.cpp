@@ -1,4 +1,5 @@
 // Riverfold: how industries work, change, open and close, and how cargo is handed over and paid.
+#include "rv/addon.h"
 #include "rv/economy.h"
 #include "rv/tuning.h"
 
@@ -194,7 +195,7 @@ std::string Economy::StatusOf(const Industry &i) const
 		}
 		default: break;
 	}
-	if (i.kind == Works::LumberWorks) return "It stands still, because there are no trees left around it.";
+	if (LikeOf(i.kind) == Works::LumberWorks) return "It stands still, because there are no trees left around it.";
 	/* With one recipe that needs two things, say which one is there. */
 	std::vector<Cargo> has, waits;
 	const std::vector<Cargo> needs = NeedsOf(i.kind, Climate(this->settings[Setting::Climate]));
@@ -259,7 +260,7 @@ uint32_t Economy::Open(const SitePlan &plan, Outside &outside, int days)
 	auto taken = [&](const std::string &n) { for (auto &[id, o] : this->industries) if (o.name == n) return true; return false; };
 	i.name = name;
 	for (int n = 2; taken(i.name); n++) i.name = name + " " + std::to_string(n);
-	if (i.kind == Works::LumberWorks) {
+	if (LikeOf(i.kind) == Works::LumberWorks) {
 		/* The woods around it, from a few samples. */
 		double woods = 0;
 		for (int k = 0; k < 48; k++) { Vec2 q = site->Middle() + Vec2{Cos(k * 2.4), Sin(k * 2.4)} * (30 + 6.5 * k); woods += place.Woods(q); }
@@ -297,13 +298,13 @@ int Economy::Target() const
 Works Economy::NextKind(const std::vector<bool> &skip)
 {
 	Climate climate = Climate(this->settings[Setting::Climate]);
-	std::array<int, WORKS> have{};
+	std::vector<int> have(size_t(WorksEnd()), 0);
 	for (auto &[id, i] : this->industries) have[int(i.kind)]++;
 	std::array<bool, CARGOS> made{}, taken{};
-	for (int k = 0; k < WORKS; k++) if (have[k]) { for (Cargo c : SlotsOf(Works(k)).out) made[int(c)] = true; for (Cargo c : SlotsOf(Works(k)).in) taken[int(c)] = true; }
+	for (int k = 0; k < WorksEnd(); k++) if (have[k]) { for (Cargo c : SlotsOf(Works(k)).out) made[int(c)] = true; for (Cargo c : SlotsOf(Works(k)).in) taken[int(c)] = true; }
 	Works best = Works::COUNT;
 	int64_t most = 0;
-	for (int k = 0; k < WORKS; k++) {
+	for (int k = 0; k < WorksEnd(); k++) {
 		if (!LivesIn(Works(k), climate) || skip[k] || !InTime(Works(k), this->Today().year)) continue;
 		const Slots &slots = SlotsOf(Works(k));
 		int64_t score = int64_t(SpecOf(Works(k)).often) * 1000 / (have[k] + 1);
@@ -384,17 +385,17 @@ uint32_t Economy::Begin(Works kind, Vec2 p, Outside &outside) { return this->Ope
 
 void Economy::Populate(Outside &outside)
 {
-	std::vector<bool> skip(WORKS, false);
+	std::vector<bool> skip(size_t(WorksEnd()), false);
 	this->map_sites = 0;
-	for (int k = 0; k < WORKS; k++) if (SpecOf(Works(k)).siting == Siting::InTown && LivesIn(Works(k), Climate(this->settings[Setting::Climate])) && this->Target() >= 20) for (int n = 0; n < 2; n++) this->OpenAnywhere(Works(k), outside, 300, 0);
+	for (int k = 0; k < WorksEnd(); k++) if (SpecOf(Works(k)).siting == Siting::InTown && LivesIn(Works(k), Climate(this->settings[Setting::Climate])) && this->Target() >= 20) for (int n = 0; n < 2; n++) this->OpenAnywhere(Works(k), outside, 300, 0);
 	if (const MapPlan *map = outside.Here().map) {
 		/* The map has the places, and chooses their number. Here each gets the kind that the chains need most. */
 		this->map_sites = int32_t(map->Sites().size());
 		const int most = this->Target();
 		for (const Site &site : map->Sites()) {
 			if (int(this->industries.size()) >= most) break;
-			std::vector<bool> other(WORKS, false);
-			for (int k = 0; k < WORKS; k++) other[k] = UseOf(Works(k)) != site.use;
+			std::vector<bool> other(size_t(WorksEnd()), false);
+			for (int k = 0; k < WorksEnd(); k++) other[k] = UseOf(Works(k)) != site.use;
 			for (int tries = 0; tries < 2; tries++) {
 				Works kind = this->NextKind(other);
 				if (kind == Works::COUNT || this->OpenNear(kind, site.p, outside, 0)) break;
@@ -459,7 +460,7 @@ void Economy::Work(Industry &i, Outside &outside)
 			if (room < 1) i.blocked |= uint8_t(1 << s);
 		}
 		bool real = false; // Trees of the world itself.
-		if (i.kind == Works::LumberWorks) {
+		if (LikeOf(i.kind) == Works::LumberWorks) {
 			if (can > 0 && wish > 0) if (int felled = outside.Fell(i.site->Middle(), tune::TREES_AROUND, std::min(can, wish) * tune::TREES_EACH); felled >= 0) { i.trees = felled; real = true; }
 			/* Between two rounds the last number tells whether there are trees. */
 			if (wish > 0) can = std::min(can, i.trees / tune::TREES_EACH); else if (i.trees < tune::TREES_EACH) can = 0;
@@ -474,7 +475,7 @@ void Economy::Work(Industry &i, Outside &outside)
 			could[s] += (producer ? wish : can) * f.amount;
 			this->made[int(f.kind)] += can * f.amount;
 		}
-		if (i.kind == Works::LumberWorks && !real) i.trees = std::max(0, i.trees - can * tune::TREES_EACH);
+		if (LikeOf(i.kind) == Works::LumberWorks && !real) i.trees = std::max(0, i.trees - can * tune::TREES_EACH);
 	}
 	if (works) i.state = WorkState::Working;
 	else if (i.blocked) i.state = producer && this->clock.day - i.last_taken > tune::AWAKE_DAYS ? WorkState::Resting : WorkState::Full;
@@ -730,7 +731,7 @@ bool Economy::ChangeLevel(Industry &i)
 void Economy::MonthOfIndustries(Outside &outside)
 {
 	const bool frozen = this->settings[Setting::Production] == PRODUCTION_FROZEN;
-	std::array<int, WORKS> have{};
+	std::vector<int> have(size_t(WorksEnd()), 0);
 	for (auto &[id, i] : this->industries) have[int(i.kind)]++;
 	std::vector<uint32_t> closing;
 	for (auto &[id, i] : this->industries) {
@@ -771,7 +772,7 @@ void Economy::MonthOfIndustries(Outside &outside)
 	for (int n = 0; n < (short_of > 0 ? 1 + short_of / tune::OPEN_MORE : 0); n++) {
 		if (!this->Chance(tune::OPEN_MONTHS)) continue;
 		/* When there is no place for the best kind, take another one. */
-		std::vector<bool> skip(WORKS, false);
+		std::vector<bool> skip(size_t(WorksEnd()), false);
 		uint32_t id = 0;
 		for (int tries = 0; tries < 4 && !id; tries++) {
 			Works kind = this->NextKind(skip);

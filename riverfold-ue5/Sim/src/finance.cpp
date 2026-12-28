@@ -1,4 +1,5 @@
 // Riverfold: commands of companies, loans, trouble, takeovers and the end of a year.
+#include "rv/addon.h"
 #include "rv/economy.h"
 #include "rv/airfield.h"
 #include "rv/tuning.h"
@@ -246,8 +247,8 @@ static bool Hidden(Works kind) { const WorksSpec &s = SpecOf(kind); return s.typ
 Answer Economy::Run(uint8_t company, const FoundIndustry &c, Outside &outside)
 {
 	const int way = this->settings[Setting::Founding];
-	if (c.kind >= Works::COUNT || !LivesIn(c.kind, Climate(this->settings[Setting::Climate]))) return {false, "This industry does not exist in this climate."};
-	if (!InTime(c.kind, this->Today().year)) return {false, "This industry is only built from " + std::to_string(tune::RIG_FROM) + " to " + std::to_string(tune::RIG_UNTIL) + "."};
+	if (!Known(c.kind) || !LivesIn(c.kind, Climate(this->settings[Setting::Climate]))) return {false, "This industry does not exist in this climate."};
+	if (!InTime(c.kind, this->Today().year)) return {false, "This industry is only built from " + std::to_string(YearsOf(c.kind).first) + (YearsOf(c.kind).second >= 9999 ? " on" : " to " + std::to_string(YearsOf(c.kind).second)) + "."};
 	if (way == FOUNDING_OFF) return {false, "Companies cannot build industries in this game."};
 	if (way == FOUNDING_SEARCH && Hidden(c.kind)) return {false, "Mines and wells can only be found with a search."};
 	SitePlan plan = this->Plan(c.kind, c.x, c.y, outside.Here());
@@ -264,8 +265,8 @@ Answer Economy::Run(uint8_t company, const FoundIndustry &c, Outside &outside)
 Answer Economy::Run(uint8_t company, const SearchIndustry &c, Outside &outside)
 {
 	const int way = this->settings[Setting::Founding];
-	if (c.kind >= Works::COUNT || !LivesIn(c.kind, Climate(this->settings[Setting::Climate]))) return {false, "This industry does not exist in this climate."};
-	if (!InTime(c.kind, this->Today().year)) return {false, "This industry is only built from " + std::to_string(tune::RIG_FROM) + " to " + std::to_string(tune::RIG_UNTIL) + "."};
+	if (!Known(c.kind) || !LivesIn(c.kind, Climate(this->settings[Setting::Climate]))) return {false, "This industry does not exist in this climate."};
+	if (!InTime(c.kind, this->Today().year)) return {false, "This industry is only built from " + std::to_string(YearsOf(c.kind).first) + (YearsOf(c.kind).second >= 9999 ? " on" : " to " + std::to_string(YearsOf(c.kind).second)) + "."};
 	if (way != FOUNDING_SEARCH && way != FOUNDING_BOTH) return {false, "Searching is not possible in this game."};
 	if (!Hidden(c.kind)) return {false, "Only mines and wells can be found with a search."};
 	int64_t cost = this->Cost(tune::FOUND_SEARCH);

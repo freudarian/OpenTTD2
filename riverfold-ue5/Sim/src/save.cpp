@@ -1,4 +1,5 @@
 // Riverfold: saving a whole game, and loading it again. See Docs/saving.md.
+#include "rv/addon.h"
 #include "rv/save.h"
 #include <cstring>
 #include <fstream>
@@ -16,7 +17,7 @@ std::shared_ptr<const Frozen> World::Freeze() const
 	if (!this->map) return nullptr;
 	std::map<uint8_t, uint32_t> train_of;
 	for (auto [player, train] : this->train_of) train_of[player] = uint32_t(train);
-	return std::make_shared<const Frozen>(Frozen{this->map, this->map_digest, this->tick, this->town, this->land.Edited(), this->net, this->trains, train_of, this->Trees(), this->scars, *this->economy, *this->towns, *this->stations, *this->railway, this->traffic->Copy(), this->ships->Copy(), this->planes->Copy(), this->spots, this->lands, this->signs, this->next_sign, this->locks, this->flood, this->story, this->disasters, this->rivals, uint8_t(this->railway->Waits(this->stations->Plan()) + 2 * this->traffic->Waits(this->stations->Plan()) + 4 * this->ships->Waits(this->stations->Plan()) + 8 * this->planes->Waits(this->stations->Plan()))});
+	return std::make_shared<const Frozen>(Frozen{this->map, this->map_digest, this->tick, this->town, this->land.Edited(), this->net, this->trains, train_of, this->Trees(), this->scars, *this->economy, *this->towns, *this->stations, *this->railway, this->traffic->Copy(), this->ships->Copy(), this->planes->Copy(), this->spots, this->lands, this->signs, this->next_sign, this->locks, this->flood, this->story, this->disasters, this->rivals, &Goods(), uint8_t(this->railway->Waits(this->stations->Plan()) + 2 * this->traffic->Waits(this->stations->Plan()) + 4 * this->ships->Waits(this->stations->Plan()) + 8 * this->planes->Waits(this->stations->Plan()))});
 }
 
 World::World(std::shared_ptr<const MapPlan> plan) : land(plan), map(std::move(plan)), map_digest(map->Digest()), economy(std::make_unique<Economy>(0, Settings{}, Area{})), towns(std::make_unique<Towns>()), stations(std::make_unique<Stations>(0)), railway(std::make_unique<Railway>(0)), traffic(std::make_unique<Traffic>(0)), ships(std::make_unique<Ships>(0)), planes(std::make_unique<Planes>(0)), woods(std::make_unique<Woods>(map)), houses(std::make_shared<const std::vector<House>>()) {}
@@ -55,6 +56,8 @@ std::vector<uint8_t> Pack(const Frozen &game, SaveCard card, uint8_t company, co
 {
 	const MapChoices &choices = game.map->Choices();
 	if (auto c = game.economy.companies.find(company); c != game.economy.companies.end()) { card.company = c->second.name; card.cash = c->second.cash; }
+	card.add_ons.clear();
+	for (const AddOn &a : game.goods->addons) card.add_ons.push_back({a.name, std::to_string(a.version)});
 	card.people = 0;
 	for (auto &[id, t] : game.towns.list) card.people += t.people;
 	card.towns = int32_t(game.towns.list.size());
@@ -73,6 +76,7 @@ std::vector<uint8_t> Pack(const Frozen &game, SaveCard card, uint8_t company, co
 		s.Whole(HeightsOf(*game.map), 8);
 	}});
 	jobs.push_back({"main", [&](Saver &s) { s(game.tick, game.town.x, game.town.y, game.trains, game.train_of, game.spots); }});
+	if (!game.goods->used.empty()) jobs.push_back({"adds", [&](Saver &s) { s(game.goods->used); }});
 	jobs.push_back({"net ", [&](Saver &s) { game.net->Save(s); }});
 	jobs.push_back({"wood", [&](Saver &s) { s(*game.woods, game.scars); }});
 	jobs.push_back({"econ", [&](Saver &s) { s(game.economy); }});
@@ -170,6 +174,14 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 		l.version = card.version;
 		return fill(l) && l.Good() && l.AtEnd();
 	};
+
+	/* The add-ons come first, because everything else uses their models. */
+	std::vector<UsedAddOn> used;
+	if (parts.contains("adds") && !read("adds", [&](Loader &l) { l(used); return true; })) return nullptr;
+	if (std::vector<AddOnProblem> wrong; !UseAddOns(used, wrong)) {
+		if (!wrong.empty()) problem = wrong[0].addon.empty() ? wrong[0].text : "The add-on \"" + wrong[0].addon + "\" does not work with this version of Riverfold. " + wrong[0].text;
+		return nullptr;
+	}
 
 	/* The map comes from the choices again. */
 	MapChoices choices;

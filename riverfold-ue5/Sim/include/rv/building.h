@@ -14,6 +14,8 @@ enum class BuildingKind : uint8_t {
 	COUNT
 };
 constexpr int BUILDINGS = int(BuildingKind::COUNT);
+template <> uint64_t Beyond<BuildingKind>();
+inline int BuildingsEnd() { return int(Beyond<BuildingKind>()); } ///< Add-ons bring more: go through all below this. BUILDINGS itself stands for none.
 
 /** From the middle of a town to its edge. */
 enum class Zone : uint8_t { Core, Centre, Middle, Edge, COUNT };

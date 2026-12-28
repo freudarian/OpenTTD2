@@ -247,7 +247,7 @@ std::vector<Vec2> World::StopsIn(const Rival &r, const TownData &t, Vec2 other, 
 {
 	std::vector<std::pair<double, uint32_t>> good;
 	for (const EdgePtr &e : this->net->edges) {
-		if (!e || e->kind != Kind::Road || e->owner || e->one_way || e->road == RoadKind::Highway || e->Length() < 44 || !OnGround(*e, 0, e->Length())) continue;
+		if (!e || e->kind != Kind::Road || e->owner || e->one_way || !HasDoors(e->road) || e->Length() < 44 || !OnGround(*e, 0, e->Length())) continue;
 		const Vec2 p = e->path.At(e->Length() / 2);
 		if ((p - t.Centre()).Length() > t.Radius() * 1.1) continue;
 		if (const double far = (p - other).Length(); far < least || far > farthest) continue;
@@ -461,7 +461,7 @@ Result World::NearRoad(const Rival &r, Vec2 p, double least, double most, uint32
 	std::vector<std::tuple<double, uint32_t, int>> places;
 	for (uint32_t id : this->net->Near(p.x - most, p.y - most, p.x + most, p.y + most)) {
 		const Edge &e = *this->net->GetEdge(id);
-		if (e.kind != Kind::Road || e.one_way || e.road == RoadKind::Highway || (e.owner && e.owner != r.company) || e.Length() < 30) continue;
+		if (e.kind != Kind::Road || e.one_way || !HasDoors(e.road) || (e.owner && e.owner != r.company) || e.Length() < 30) continue;
 		const int parts = std::max(1, int(e.Length() / 30));
 		for (int k = 0; k < parts; k++) {
 			const double s = e.Length() * (k + 0.5) / parts;

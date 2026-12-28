@@ -1,9 +1,10 @@
 // Riverfold: kinds of buildings, and the list of all buildings.
+#include "own.h"
 #include "rv/building.h"
 
 namespace rv {
 
-const BuildingSpec &SpecOf(BuildingKind kind)
+const BuildingSpec &OwnHouse(BuildingKind kind)
 {
 	using S = TownPlace::Size;
 	constexpr int16_t EVER = 0, NEVER = 9999;

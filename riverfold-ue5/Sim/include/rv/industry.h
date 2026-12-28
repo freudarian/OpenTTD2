@@ -17,6 +17,8 @@ enum class Works : uint8_t {
 	OilRig, COUNT
 };
 constexpr int WORKS = int(Works::COUNT);
+template <> uint64_t Beyond<Works>();
+inline int WorksEnd() { return int(Beyond<Works>()); } ///< Add-ons bring more: go through all below this. WORKS itself stands for none, and lives nowhere.
 
 enum class WorksClass : uint8_t { Producer, Factory, User };
 enum class Siting : uint8_t { Hills, Farmland, Woods, Shore, Wells, NearWater, Flat, AwayFromHouses, InTown, Warm, Offshore };
