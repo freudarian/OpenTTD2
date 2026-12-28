@@ -622,11 +622,22 @@ struct Builder {
 			for (uint32_t id : net.Near(middle.x - e.Length(), middle.y - e.Length(), middle.x + e.Length(), middle.y + e.Length())) if (const Edge &r = *net.GetEdge(id); r.kind == Kind::Road) {
 				for (double s : r.crossings) if (Hit h = net.Nearest(r.path.At(s), 1, Kind::Track); h.edge == e.id) for (int i = std::max(1, int(h.s / step) - 2); i <= std::min(last - 1, int(h.s / step) + 3); i++) wish.fixed[i] = e.z[i];
 			}
+			/* Where it crosses another track at the same height or shares its bed beside a switch, both stay as they are. The same below and on top of a bridge. */
+			std::vector<std::pair<int, double>> beside; // Other tracks on the same bed.
+			for (int i = 1; i < last; i++) for (uint32_t id : net.Near(e.line[i].x - 12, e.line[i].y - 12, e.line[i].x + 12, e.line[i].y + 12)) {
+				const Edge &o = *net.GetEdge(id);
+				if (id == e.id) continue;
+				const Hit h = NearestOf(o, e.line[i]);
+				const double up = o.Z(h.s) - e.z[i];
+				if (h.distance > rules.side + RulesOf(o).side || std::abs(up) > 14) continue;
+				if (std::abs(up) > 3 || h.distance < 3.5) wish.fixed[i] = e.z[i]; else if (o.kind == Kind::Track) beside.push_back({i, o.Z(h.s)});
+			}
 			for (auto &[id, o] : this->old.berths) if (o.edge == e.id) for (int i = int(o.from / step); i <= std::min(last, int(std::ceil(o.to / step))); i++) wish.fixed[i] = e.z[i];
-			for (int i = i0; i <= i1; i++) wish.fixed[i] = z;
+			for (int i = i0; i <= i1; i++) { if (auto f = wish.fixed.find(i); f != wish.fixed.end() && i > 0 && i < last && std::abs(f->second - z) > 0.3 && !shared) return this->Fail(e.line[i], "Another track or a bridge is here, so this one cannot become level."); wish.fixed[i] = z; }
 			if ((i0 == 0 || i1 == last) && (std::abs(e.z[0] - (i0 == 0 ? z : e.z[0])) > 0.01 || std::abs(e.z[last] - (i1 == last ? z : e.z[last])) > 0.01)) return this->Fail(middle, "The whole track climbs here, so it cannot become level.");
 			heights = Profile(wish);
 			for (int i = 0; i < last; i++) if (std::abs(heights[i + 1] - heights[i]) / step > rules.grade * 1.04) return this->Fail(e.line[i], "The track is too steep here for a level platform. Leave more room to climb before and after it.");
+			for (auto [i, other] : beside) if (std::abs(heights[i] - other) > std::max(1.0, std::abs(e.z[i] - other) + 0.3)) return this->Fail(e.line[i], "The track beside this one is not level here. Build the platform where both are level.");
 		}
 
 		const double edge = PlatformEdge(PLATFORM_RADIUS), side = this->draft.other_side ? -1 : 1, off = side * (edge + SLAB_ONE / 2);

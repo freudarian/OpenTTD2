@@ -366,7 +366,7 @@ Result World::Run(uint8_t player, const BuyLand &c, const Parallel &)
 		if (c.sell) {
 			if (owner != this->payer) continue;
 			now->owner.erase(at);
-			cost -= price / 2;
+			cost -= LAND_PRICE / 2; // Not of the price inside a town, or land beside it would give a profit when the town has grown.
 		} else {
 			if (owner == this->payer) continue;
 			bool free = owner == 0 && !place.Wet(m);

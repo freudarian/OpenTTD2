@@ -80,6 +80,12 @@ static double Folded(const Surface &m, Vec3 &where)
 			if (under > 1.6 && !end) return bad("no land below the line", e->At(i * e->Spacing()), under);
 		}
 	}
+	for (const EdgePtr &e : net->edges) if (e && e->kind == Kind::Track) for (size_t i = 0; i < e->line.size(); i++) for (uint32_t id : net->Near(e->line[i].x - 1, e->line[i].y - 1, e->line[i].x + 1, e->line[i].y + 1)) {
+		const Edge &o = *net->GetEdge(id);
+		if (id <= e->id || o.kind != Kind::Track) continue;
+		const Hit h = NearestOf(o, e->line[i]);
+		if (const double up = std::abs(o.Z(h.s) - e->z[i]); h.distance < 0.9 && up > 0.6 && up < 4) return bad("a track hangs just above another one", e->At(i * e->Spacing()), up);
+	}
 	for (const NodePtr &n : net->nodes) {
 		if (!n) continue;
 		bool track = net->GetEdge(n->edges[0])->kind == Kind::Track;

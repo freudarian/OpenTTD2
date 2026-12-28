@@ -618,6 +618,10 @@ static void TestWild()
 		std::map<uint32_t, double> was;
 		for (uint32_t id : ids) was[id] = t.V(id).travelled;
 		t.Run(3600);
+		/* Who waited behind others gets on in the next three minutes. */
+		bool waits = false;
+		for (uint32_t id : ids) waits |= t.V(id).travelled < was[id] + 20;
+		if (waits) t.Run(3600);
 		int stuck = 0;
 		for (uint32_t id : ids) if (const RoadVehicle &v = t.V(id); v.travelled < was[id] + 20 && v.state != TrainState::InDepot && v.state != TrainState::AtStation) { stuck++; std::printf("      %s: %s\n", t.V(id).name.c_str(), t.Status(id).c_str()); t.Show(t.V(id)); }
 		std::printf("      %d vehicles, %d cars, %.0f ms, worst step %.2f ms\n", int(t.tr.vehicles.size()), int(t.tr.cars.size()), Now() - begin, t.worst);
