@@ -327,7 +327,7 @@ std::vector<Placement> SampleLock(Shape &body)
 	constexpr double RISE = 4;
 	auto line = [](double z) { return [z](double s) { Frame f; f.o = {0, s, z}; f.x = {0, 1, 0}; f.y = {-1, 0, 0}; return f; }; };
 	auto land = [](double x, double y) {
-		const double d = std::abs(x), far = std::max(0.0, d - 14), hill = .6 + RISE * Smooth((y + 95) / 45) + 3 * Smooth((d - 30) / 60);
+		const double d = std::abs(x), far = std::max(0.0, d - 14), hill = .6 + RISE * Smooth((y + 95) / 39) + 3 * Smooth((d - 30) / 60);
 		if (d < (y > -50 && y < 50 ? 7.4 : 9.9)) return -1000.0;
 		if (y < -54.9) return std::min(.55 + far, hill);
 		return .55 + RISE + 3 * Smooth((d - 30) / 60);
@@ -360,7 +360,7 @@ std::vector<Placement> SampleCanal(int look, Shape &body)
 	/* A river in a valley, and a canal that crosses it. The canal goes along y. */
 	auto line = [](double s) { Frame f; f.o = {0, s, 0}; f.x = {0, 1, 0}; f.y = {-1, 0, 0}; return f; };
 	auto valley = [=](double x, double y) { const double m = (from + to) / 2 + 9 * std::sin(x * .03), d = std::abs(y - m), half = (to - from) / 2; return .5 - 24 * (1 - Smooth((d - 14) / (half - 12))) + .5 * std::sin(x * .13) * std::sin(y * .11); };
-	auto land = [=](double x, double y) { if (std::abs(x) < 9.9 && (y < from - .1 || y > to + .1)) return -1000.0; const double v = valley(x, y); if (std::abs(x) < 12.1) return std::min(v, -4.5); return std::abs(x) < 14 && v > -.5 ? std::min(.55, v + 2) : v; };
+	auto land = [=](double x, double y) { if (std::abs(x) < 9.9 && (y < from - .1 || y > to + .1)) return -1000.0; const double v = valley(x, y); if (std::abs(x) < 12.1 && y > from + 1 && y < to - 1) return std::min(v, -4.5); return std::abs(x) < 14 && v > -.5 ? std::min(.55, v + 2) : v; };
 	DrawLand(body, land, -130, 90, -130, 130, 2);
 	body.Quad({-130, -80, -22.2}, {90, -80, -22.2}, {90, 80, -22.2}, {-130, 80, -22.2}, WATER);
 	for (int i = 0; i < 2; i++) {
