@@ -360,7 +360,7 @@ std::vector<Placement> SampleCanal(int look, Shape &body)
 	/* A river in a valley, and a canal that crosses it. The canal goes along y. */
 	auto line = [](double s) { Frame f; f.o = {0, s, 0}; f.x = {0, 1, 0}; f.y = {-1, 0, 0}; return f; };
 	auto valley = [=](double x, double y) { const double m = (from + to) / 2 + 9 * std::sin(x * .03), d = std::abs(y - m), half = (to - from) / 2; return .5 - 24 * (1 - Smooth((d - 14) / (half - 12))) + .5 * std::sin(x * .13) * std::sin(y * .11); };
-	auto land = [=](double x, double y) { if (std::abs(x) < 9.9 && (y < from - .1 || y > to + .1)) return -1000.0; const double v = valley(x, y); if (std::abs(x) < 12.1 && y > from + 1 && y < to - 1) return std::min(v, -4.5); return std::abs(x) < 14 && v > -.5 ? std::min(.55, v + 2) : v; };
+	auto land = [=](double x, double y) { if (std::abs(x) < 9.9 && (y < from - .1 || y > to + .1)) return -1000.0; const double v = valley(x, y); if (std::abs(x) < 9.9 || (std::abs(x) < 12.1 && y > from + 1 && y < to - 1)) return std::min(v, -4.5); return std::abs(x) < 14 && v > -.5 ? std::min(.55, v + 2) : v; };
 	DrawLand(body, land, -130, 90, -130, 130, 2);
 	body.Quad({-130, -80, -22.2}, {90, -80, -22.2}, {90, 80, -22.2}, {-130, 80, -22.2}, WATER);
 	for (int i = 0; i < 2; i++) {

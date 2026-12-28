@@ -79,6 +79,11 @@ void MakeCityPark(Shape &s, int index);  ///< Stadium, squares and parks.
 void MakeCityPart(Shape &s, int index);  ///< Their towers, columns, signs and the market hall.
 
 void MakeCanal(Shape &s, int index); ///< Canals, locks and aqueducts.
+void MakeHarbour(Shape &s, int index);
+void MakeShip(Shape &s, int index);
+void MakePlane(Shape &s, int index); ///< Aircraft.
+void MakeAirport(Shape &s, int index);
+void MakeRig(Shape &s, int index);   ///< Oil rigs.
 void MakeTrain(Shape &s, int index);
 void MakePower(Shape &s, int index); ///< Diesel and electric ones.
 void MakeWagon(Shape &s, int index); ///< More wagons and coaches.

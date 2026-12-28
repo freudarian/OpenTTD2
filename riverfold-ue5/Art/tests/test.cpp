@@ -1,6 +1,9 @@
 // Riverfold: checks the pieces and the rules that place them.
 #include "rvart/town.h"
 #include "rvart/canal.h"
+#include "rvart/harbour.h"
+#include "rvart/airport.h"
+#include "rvart/ship.h"
 #include "rvart/line.h"
 #include "rvart/station.h"
 #include "rvart/road.h"
@@ -604,6 +607,147 @@ static void Canals()
 	}
 }
 
+static void Boats()
+{
+	for (int k = 0; k < static_cast<int>(Boat::End); k++) {
+		const Boat boat = static_cast<Boat>(k);
+		const BoatSize size = SizeOf(boat);
+		const std::string name = PieceAt(piece::OTTER + k).name;
+		/* No ship is larger than the rules say, but almost as long. */
+		V3 low{1e9, 1e9, 1e9}, high{-1e9, -1e9, -1e9};
+		for (const Triangle &t : MakePiece(piece::OTTER + k).triangles) for (const V3 &p : t.p) { low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)}; high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)}; }
+		CHECK(high.x <= size.length / 2 + .01 && high.x > size.length * .47, "%s ends at %.2f instead of %.2f", name.c_str(), high.x, size.length / 2);
+		CHECK(low.x >= -size.length * .55 - 2.5 && low.x < -size.length * .46, "%s begins at %.2f", name.c_str(), low.x); // Only its flag may be further back.
+		CHECK(high.y <= size.beam / 2 + .12 && low.y >= -size.beam / 2 - .12, "%s is %.2f wide instead of %.2f", name.c_str(), high.y - low.y, size.beam);
+		CHECK(high.z <= size.high + .01, "%s is %.2f high instead of %.2f", name.c_str(), high.z, size.high);
+		CHECK(low.z >= -size.draught - .01, "%s goes %.2f deep", name.c_str(), low.z);
+		for (int g = 0; g <= static_cast<int>(Goods::Safe); g++) {
+			size_t count = 0;
+			for (double fill : {0.0, .35, 1.0}) {
+				BoatArt b;
+				b.boat = boat; b.look = static_cast<Goods>(g); b.fill = fill; b.time = fill * 50; b.travelled = fill * 99; b.cranes = fill * 40; b.side = fill > .5 ? 1 : -1; b.running = fill > 0;
+				std::vector<Placement> out;
+				PoseBoat(b, {}, out);
+				if (count == 0) count = out.size();
+				CHECK(out.size() == count, "%s has %zu pieces instead of %zu", name.c_str(), out.size(), count);
+				for (const Placement &p : out) CHECK(p.piece == -1 || (std::abs(p.frame.o.x) < size.length / 2 && std::abs(p.frame.o.y) < size.beam / 2 && p.frame.o.z < size.high), "%s of %s is outside", PieceAt(p.piece).name.c_str(), name.c_str());
+			}
+		}
+		CHECK(MarksOf(boat).size() > 5, "%s has too few marks", name.c_str());
+	}
+}
+
+static void Docks()
+{
+	struct Size { double length, land; };
+	const Size sizes[] = {{60, 14}, {130, 22}, {240, 34}};
+	for (int k = 0; k < 3; k++) for (double pier : {8.0, 47.0, 110.0}) {
+		DockArt d;
+		d.size = k + 1; d.length = sizes[k].length; d.shore = sizes[k].land; d.deep = d.shore + pier; d.seed = k * 10 + static_cast<uint64_t>(pier); d.busy = 1;
+		const WorksLook look = BuildDock(d, {}), again = BuildDock(d, {});
+		CHECK(look.still.size() == again.still.size() && look.still.size() > 60 && look.still.size() < 3500, "A dock has %zu pieces", look.still.size());
+		for (const Placement &p : look.still) CHECK(p.frame.o.x <= .01 && p.frame.o.x > -d.deep - .01 && std::abs(p.frame.o.y) <= d.length / 2 + .01, "%s of a dock is outside", PieceAt(p.piece).name.c_str());
+		size_t count = 0;
+		for (double work : {0.0, 3.0, 35.0}) {
+			std::vector<Placement> cranes;
+			PoseDockCranes(d, {}, work, cranes);
+			if (work == 0) { count = cranes.size(); for (const Placement &p : cranes) CHECK(p.frame.o.x < -1, "A crane at rest reaches over the water"); }
+			CHECK(cranes.size() == count && (count > 0) == (k == 2), "A dock has %zu pieces of cranes", cranes.size());
+		}
+	}
+	for (double slip : {32.0, 62.0, 134.0}) {
+		ShipyardArt y;
+		y.slip = slip;
+		for (const Placement &p : BuildShipyard(y, {}).still) CHECK(p.frame.o.x > -SHIPYARD_BACK - .01 && p.frame.o.x <= slip + .5 && std::abs(p.frame.o.y) <= SHIPYARD_HALF && (std::abs(p.frame.o.y) > 14 || p.frame.o.x < 0 || p.piece == piece::SLIPWAY), "%s of a shipyard is outside", PieceAt(p.piece).name.c_str());
+	}
+}
+
+static void Rigs()
+{
+	for (int k = 0; k < 6; k++) {
+		const double flip = k % 2 ? -1 : 1, turn = k * 1.1;
+		Frame f; f.o = {100, 50, 14}; f = f.Turned(turn);
+		RigArt rig;
+		rig.seed = k; rig.deep = 8 + k * 22;
+		const struct { Part kind; double x, y, w, d, h; } parts[] = {{Part::Headframe, 0, 2, 11, 11, 42}, {Part::Hall, -19, -11, 18, 14, 14}, {Part::Tank, 19, 12, 8, 8, 8}, {Part::Tank, 19, -14, 8, 8, 8}, {Part::Crane, 9, -14, 5, 5, 20}, {Part::Chimney, -20, 12, 3, 3, 26}};
+		for (const auto &p : parts) rig.parts.push_back({p.kind, f.At({p.x * flip, p.y, 0}), turn, p.w, p.d, p.h});
+		const WorksLook a = BuildRig(rig, f), b = BuildRig(rig, f);
+		CHECK(a.still.size() == b.still.size() && a.still.size() > 120 && a.still.size() < 500, "A rig has %zu pieces", a.still.size());
+		CHECK(a.moving.size() == 3, "A rig has %zu moving parts", a.moving.size());
+		const Frame pad = RigPad(rig, f);
+		for (const Placement &p : a.still) {
+			const V3 q = p.frame.o - f.o;
+			CHECK(std::abs(Dot(q, f.x)) <= RIG_LANDING / 2 && std::abs(Dot(q, f.y)) <= RIG_HALF_DEEP + 6.01, "%s of a rig is outside", PieceAt(p.piece).name.c_str());
+			const V3 to = p.frame.o - pad.o;
+			CHECK(p.piece == piece::HELIPAD || p.piece == piece::RIG_PAD_LEGS || p.frame.o.z < pad.o.z - 3 || std::hypot(to.x, to.y) > 12.5, "%s stands where helicopters land", PieceAt(p.piece).name.c_str());
+		}
+	}
+}
+
+static void Airports()
+{
+	/* The same airport in all sizes, with a runway that is crossed by nothing. */
+	for (int size = 0; size < 4; size++) {
+		AirportArt a;
+		a.field = static_cast<Field>(size);
+		a.runways = {{{{-200, -400, 5}, {-200, 400, 9}}, 45}};
+		a.taxiways = {{{{-200, -300, 5.5}, {-100, -300, 5.5}, {-60, -200, 6}, {-60, 200, 8}}, 18}, {{{-60, 0, 7}, {-200, 0, 7}}, 18}};
+		a.stands = {{{0, -40, 7}, 0, std::max(0, size - 1)}, {{0, 40, 7}, 0, std::max(0, size - 1)}};
+		a.terminals = {{{12, 0, 7}, Pi, 132}}; a.towers = {{{30, 100, 7}, Pi, 0}}; a.hangars = {{{0, 160, 7}, Pi, std::max(0, size - 1)}}; a.pads = {{{0, -120, 7}, 1, 0}};
+		const Shape ground = PaveAirport(a);
+		CHECK(ground.triangles.size() > 20 && ground.triangles.size() < 20000, "The ground of an airport has %zu triangles", ground.triangles.size());
+		for (const Triangle &t : ground.triangles) { const V3 n = Cross(t.p[1] - t.p[0], t.p[2] - t.p[0]); if (n.z <= 0) { CHECK(false, "Ground of airport %d looks down at %.1f %.1f", size, t.p[0].x, t.p[0].y); break; } }
+		const WorksLook look = BuildAirport(a), again = BuildAirport(a);
+		CHECK(look.still.size() == again.still.size() && look.still.size() > 20 && look.still.size() < 700, "An airport has %zu pieces", look.still.size());
+		for (const Placement &p : look.still) if (p.piece >= piece::STRIP_LAMP && p.piece <= piece::GLIDE_LAMP && p.piece != piece::STRIP_LAMP_END) { const V3 q = p.frame.o; CHECK(std::abs(q.x + 200) > 22.5 || std::abs(q.y) > 400, "%s stands on the runway", PieceAt(p.piece).name.c_str()); }
+	}
+	/* Around each aircraft: the same number of pieces, nobody below the ground, and all within the stand. */
+	for (int i = 0; i < static_cast<int>(Plane::Bumblebee); i++) for (bool bridge : {false, true}) {
+		PlaneArt plane; plane.plane = static_cast<Plane>(i);
+		const PlaneSize z = SizeOf(plane.plane);
+		StandArt t; t.stand.size = z.span <= 30 && z.length <= 30 ? 0 : z.span <= 44 && z.length <= 46 ? 1 : 2; t.bridge = bridge && t.stand.size > 0;
+		size_t count = 0;
+		for (double served : {0.0, .3, .7, 1.0}) {
+			t.plane = &plane; t.served = served;
+			std::vector<Placement> out; PoseStand(t, out);
+			if (served == 0) { count = out.size(); t.plane = nullptr; std::vector<Placement> none; PoseStand(t, none); CHECK(none.size() == count, "An empty stand has %zu pieces instead of %zu", none.size(), count); }
+			CHECK(out.size() == count, "A stand has %zu pieces instead of %zu", out.size(), count);
+			for (const Placement &p : out) if (p.piece >= 0) CHECK(p.frame.o.z > -.01 && std::abs(p.frame.o.y) < SizeOfStand(t.stand.size).wide / 2 && p.frame.o.x < STAND_STOP && Len(p.frame.x) > .99 && Len(p.frame.x) < 1.01, "%s at %.1f %.1f %.1f beside %s", PieceAt(p.piece).name.c_str(), p.frame.o.x, p.frame.o.y, p.frame.o.z, PieceAt(piece::DANDELION + i).name.c_str());
+		}
+	}
+	for (int k = 0; k < 3; k++) for (double open : {0.0, .5, 1.0}) { std::vector<Placement> out; PoseHangar({{0, 0, 0}, 0, k}, open, {1, 1, 1}, out); CHECK(out.size() == 6, "A hangar has %zu leaves", out.size()); }
+}
+
+static void Planes()
+{
+	for (int i = 0; i < static_cast<int>(Plane::End); i++) {
+		PlaneArt a;
+		a.plane = static_cast<Plane>(i);
+		const PlaneSize z = SizeOf(a.plane);
+		const std::string text = PieceAt(piece::DANDELION + i).name;
+		const char *name = text.c_str();
+		const bool heli = i >= static_cast<int>(Plane::Bumblebee); // Its blades may point anywhere.
+		size_t count = 0;
+		for (int pose = 0; pose < 3; pose++) {
+			a.gear = pose == 2 ? 0 : 1; a.open = pose == 1; a.turns = pose * .4; a.ground = pose == 2 ? 0 : 1;
+			std::vector<Placement> out;
+			PosePlane(a, {}, out);
+			if (pose == 0) count = out.size();
+			CHECK(out.size() == count, "%s has %zu pieces", name, out.size());
+			if (pose == 1) continue;
+			V3 low{1e9, 1e9, 1e9}, high{-1e9, -1e9, -1e9};
+			for (const Placement &p : out) if (p.piece >= 0) { const Shape made = MakePiece(p.piece); for (const Triangle &t : made.triangles) for (const V3 &v : t.p) { const V3 w = p.frame.At(v * p.scale); low = {std::min(low.x, w.x), std::min(low.y, w.y), std::min(low.z, w.z)}; high = {std::max(high.x, w.x), std::max(high.y, w.y), std::max(high.z, w.z)}; } }
+			CHECK(std::max(high.x, -low.x) <= z.length / 2 + .45 && (heli || high.x - low.x > z.length * .9), "%s goes from %.2f to %.2f", name, low.x, high.x);
+			CHECK(std::max(high.y, -low.y) <= z.span / 2 + .05 && (heli || high.y - low.y > z.span * .85), "%s is %.2f wide", name, high.y - low.y);
+			CHECK(high.z <= z.high + .35 && high.z > z.high * .85, "%s is %.2f high", name, high.z);
+			if (pose == 0) CHECK(std::abs(low.z) < .08, "The wheels of %s are at %.2f", name, low.z);
+		}
+		int doors = 0;
+		for (const PlaneMark &m : MarksOf(a.plane)) { doors += m.kind == PlaneMark::Kind::Door; CHECK(std::abs(m.at.x) <= z.length / 2 && std::abs(m.at.y) <= z.span / 2 && m.at.z > 0 && m.at.z < z.high, "A mark of %s is outside", name); }
+		CHECK(doors == 1, "%s has %d doors", name, doors);
+	}
+}
+
 int main()
 {
 	Pieces();
@@ -615,6 +759,11 @@ int main()
 	Industries();
 	Trains();
 	Canals();
+	Boats();
+	Docks();
+	Rigs();
+	Planes();
+	Airports();
 	Line();
 	Towns();
 	Roads();

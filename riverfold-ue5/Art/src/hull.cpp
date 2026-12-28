@@ -147,7 +147,7 @@ void Hull::Pane(Shape &s, const std::function<double(double, double)> &t, const 
 	if (corner > .004) for (int i = 0; i <= 5; i++) us.push_back(u0 + corner * (1 - std::cos(Pi / 2 * i / 5)));
 	else us.push_back(u0);
 	const double a = u0 + (corner > .004 ? corner : 0), b = u1 - (corner > .004 ? corner : 0);
-	const int middle = std::max(1, static_cast<int>(std::ceil((b - a) / .12)));
+	const int middle = std::max(1, static_cast<int>(std::ceil((b - a) / this->step)));
 	for (int i = 1; i < middle; i++) us.push_back(a + (b - a) * i / middle);
 	if (corner > .004) for (int i = 5; i >= 0; i--) us.push_back(u1 - corner * (1 - std::cos(Pi / 2 * i / 5)));
 	else us.push_back(u1);
@@ -157,7 +157,7 @@ void Hull::Pane(Shape &s, const std::function<double(double, double)> &t, const 
 	int bends = 0;
 	for (const Level &l : this->levels) bends += l.z > z0 && l.z < z1;
 	/* Where the body is curved, small steps keep it above the skin. */
-	const int rows = std::max(1, static_cast<int>(std::ceil((z1 - z0) / (bends > 1 ? .03 : .14))));
+	const int rows = std::max(1, static_cast<int>(std::ceil((z1 - z0) / (bends > 1 ? .03 : this->step * 1.17))));
 	auto at = [&](double u, double v, double k, double out, V3 *n) { const double c = cut(u), z = z0 + c + (z1 - z0 - 2 * c) * v, where = t(u, z); *n = this->Out(where, z, k); return this->P(where, z, k) + *n * out; };
 
 	for (size_t i = 0; i + 1 < us.size(); i++) {

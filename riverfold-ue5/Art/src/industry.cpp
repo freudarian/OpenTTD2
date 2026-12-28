@@ -860,7 +860,7 @@ Style StyleOf(Trade trade)
 		case Trade::Quarry: return Style::Quarry;
 		case Trade::Forest: return Style::Forest;
 		case Trade::Sawmill: case Trade::LumberWorks: return Style::Sawmill;
-		case Trade::OilWells: case Trade::Refinery: return Style::Oil;
+		case Trade::OilWells: case Trade::Refinery: case Trade::OilRig: return Style::Oil;
 		case Trade::PowerStation: return Style::Power;
 		case Trade::Steelworks: case Trade::Smelter: return Style::Steel;
 		case Trade::Factory: case Trade::Workshop: return Style::Factory;
