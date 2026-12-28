@@ -174,7 +174,7 @@ static uint64_t Wilder(uint32_t seed, int times, bool check)
 
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0;
+	static constexpr uint64_t EXPECTED = 0x17d2c6f909f673fd;
 	const uint64_t now = Wilder(9, 40, false);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with airports is the same as on other computers");
