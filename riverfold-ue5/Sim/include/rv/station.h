@@ -8,7 +8,7 @@ namespace rv {
 
 /* ---------------------------------------------------------------- Platforms and stops. Never changed once made, like the network */
 
-enum class StopKind : uint8_t { Rail, Bus, Truck, Dock, COUNT };
+enum class StopKind : uint8_t { Rail, Bus, Truck, Dock, Air, COUNT };
 enum class StationStyle : uint8_t { Halt, Village, Town, Glass, COUNT }; ///< Only the look.
 constexpr double PLATFORM_TOP = 0.76;      ///< Above the top of the rails.
 constexpr double SLAB_ONE = 4, SLAB_TWO = 7; ///< Width with a track on one side, and on both.
@@ -29,6 +29,16 @@ struct Berth {
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.kind, s.edge, s.from, s.to, s.side); a.Pairs(s.line); a.Since(2, s.yard); a.Since(2, s.bay); }
 };
 
+/** What makes a slab an airport: see airfield.h. */
+struct Airport {
+	uint8_t size = 0;                      ///< 1 to FIELDS. 0: no airport.
+	uint8_t stands = 0, hangars = 0, runways = 0;
+	int32_t length = 0;                    ///< Metres of runway.
+	bool mirror = false;                   ///< The terminal lies to the right of the direction of flying, seen from above. Otherwise to the left.
+	bool operator==(const Airport &) const = default;
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.size, s.stands, s.hangars, s.runways, s.length, s.mirror); }
+};
+
 /** The platform itself, between two tracks or beside one. */
 struct Slab {
 	uint32_t id = 0, station = 0;
@@ -41,13 +51,14 @@ struct Slab {
 	uint8_t dock = 0;                      ///< Above 0 it is a dock of that size (harbour.h), with `bays` 1 for its quay. z is its deck.
 	double shore = 0;                      ///< Of a dock: how many metres of its width stand on land. The rest stands on piles.
 	uint32_t rig = 0;                      ///< The industry at sea that this is the deck of. Its station belongs to nobody and is for everybody.
+	Airport field;                           ///< Of an airport, with `bays` for its stands. The line of its middle goes in the direction of flying.
 	Vec3 At(double s) const;
 	Vec2 Direction(double s) const;
 	double Length() const;
 	/** The building: middle of its floor, and the direction of its front. Only when hall is not -1. */
 	Vec3 HallAt() const;
 	Vec2 HallFront() const;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.left, s.right, s.width, s.z, s.hall, s.stairs); a.Pairs(s.line); a.Since(2, s.bays); a.Since(2, s.dock); a.Since(2, s.shore); a.Since(2, s.rig); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.left, s.right, s.width, s.z, s.hall, s.stairs); a.Pairs(s.line); a.Since(2, s.bays); a.Since(2, s.dock); a.Since(2, s.shore); a.Since(2, s.rig); a.Since(2, s.field); }
 };
 
 struct Layout {
@@ -55,7 +66,9 @@ struct Layout {
 	std::map<uint32_t, Slab> slabs;
 	std::map<uint32_t, uint8_t> owners;    ///< Each station and its company.
 	uint32_t next = 1, next_station = 1;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.berths, s.slabs, s.owners, s.next, s.next_station); }
+	uint8_t airport_rule = 1;              ///< How towns limit airports: 0 not, 1 by noise, 2 a fixed number near each town.
+	uint8_t airports_most = 2;             ///< That number.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.berths, s.slabs, s.owners, s.next, s.next_station); a.Since(2, s.airport_rule); a.Since(2, s.airports_most); }
 };
 using LayoutPtr = std::shared_ptr<const Layout>;
 uint32_t PartAt(const Layout &layout, Vec2 p, double room); ///< The platform, or the stop on a road, at a place. 0: none.
@@ -77,8 +90,9 @@ struct StationDraft {
 	bool both_sides = true;                ///< Of a street.
 	uint32_t join = JOIN_NEAREST;          ///< Or the number of a station, or JOIN_NONE.
 	StationStyle style = StationStyle::Village;
-	uint8_t bays = 0;                      ///< Of a bus or truck stop: a yard with 2 to 10 bays, on the side of the road where a is. 0: a stop in the street. Of a dock: its size, 1 to 3.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.has_dir, s.dx, s.dy, s.along, s.tracks, s.other_side, s.both_sides, s.join, s.style, s.bays); }
+	uint8_t bays = 0;                      ///< Of a bus or truck stop: a yard with 2 to 10 bays, on the side of the road where a is. 0: a stop in the street. Of a dock or an airport: its size.
+	Airport field;                           ///< Of an airport. Numbers that are 0 become the usual ones. Its middle is a, and it flies towards (dx, dy). With `along` the airport at a is changed to this.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.has_dir, s.dx, s.dy, s.along, s.tracks, s.other_side, s.both_sides, s.join, s.style, s.bays); a.Since(2, s.field); }
 };
 
 struct StationPlan {
