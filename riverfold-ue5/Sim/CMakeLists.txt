@@ -136,14 +136,14 @@ endforeach()
 # Ships and water: see Docs/ships.md.
 add_executable(ship_test tests/ship_test.cpp)
 target_link_libraries(ship_test PRIVATE rv Threads::Threads)
-foreach(part chart ways docks sail wait meet earn change rig canal same)
+foreach(part chart seas ways docks sail wait meet earn change rig canal same)
     add_test(NAME ship_${part} COMMAND ship_test ${part})
 endforeach()
 
 # Airports and aircraft: see Docs/aircraft.md.
 add_executable(air_test tests/air_test.cpp)
 target_link_libraries(air_test PRIVATE rv Threads::Threads)
-foreach(part lanes places fly crowd earn rules rig points same)
+foreach(part lanes places fly crowd door earn rules rig points same)
     add_test(NAME air_${part} COMMAND air_test ${part})
 endforeach()
 # Ships in the whole world.

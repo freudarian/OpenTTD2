@@ -13,7 +13,8 @@ namespace {
 constexpr int64_t K = 100000;              // A thousand, in cents.
 constexpr int TURN = 20;                   // Steps between two actions of any rival.
 constexpr int64_t PACE[3] = {120, 60, 30}; // Steps between two actions of one rival, for each skill.
-constexpr int64_t IDLE = 3000; // Steps. Two months of waiting for a load, or behind others who do, is more than a line needs.
+constexpr int64_t IDLE = 3000, IDLE_LARGE = 12000; // Steps. Two months of waiting for a load, or behind others who do, is more than a line needs. Trains, ships and aircraft need more, and block nobody.
+constexpr double QUAY_TRIPS = 0.03; ///< Journeys in a month for each inhabitant near a dock, seen in long games.
 constexpr size_t LINES[3] = {8, 20, 50};
 constexpr int32_t YEAR = 365;
 constexpr double PLATFORM = 140;           // Metres.
@@ -305,7 +306,7 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 		l.from = {Party::Type::Town, a.id}; l.to = {Party::Type::Town, b.id};
 		if (auto p = quay.find(a.id), q = quay.find(b.id); p != quay.end() && q != quay.end() && p->second.part == q->second.part && far > 2000) {
 			l.kind = RivalLine::Kind::Ship;
-			offer(l, Nature::Skipper, std::min(p->second.people, q->second.people) * 0.07, far, 1000 * K);
+			offer(l, Nature::Skipper, std::min(p->second.people, q->second.people) * QUAY_TRIPS, far, 1000 * K);
 		}
 		if (far > 9000) continue;
 		l.kind = RivalLine::Kind::Coach;
@@ -342,7 +343,7 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 				const double far = (from.site->Middle() - to.site->Middle()).Length();
 				if (other == id) continue;
 				/* Its store is full, or it soon will be. */
-				const double sells = SpecOf(to.kind).type == WorksClass::User || e.clock.day - to.last_taken < 60 ? 1 : 0.6;
+				const double sells = SpecOf(to.kind).type == WorksClass::User || e.clock.day - to.last_taken < 60 ? 1 : 0.35;
 				RivalLine l;
 				l.cargo = cargo; l.from = {Party::Type::Industry, id}; l.to = {Party::Type::Industry, other};
 				if (auto s = shore.find(other); boat && s != shore.end() && s->second == shore.at(id) && far > 1500 && far < 14000) { l.kind = RivalLine::Kind::Ship; offer(l, Nature::Skipper, left, far, (rig ? 600 : 1000) * K, worth * sells); }
@@ -620,6 +621,50 @@ bool World::FieldAt(const Rival &r, const Party &party, uint32_t turn, int32_t s
 	return false;
 }
 /** The best ship that can sail between these docks, or -1. */
+/** The plan was made from the middle of a town or industry, with the largest ship. Now that the docks have their places: which ship suits best, how far does it sail around the land, and what does it bring? */
+bool World::SuitShip(RivalLine &l) const
+{
+	const int32_t year = YearOf(*this->economy);
+	const double year_seconds = MONTH * 12 / 20.0, metres = (l.at[0] - l.at[1]).Length();
+	const bool people = l.cargo == Cargo::People;
+	/* How much there is to carry in a year. Only those who live near the dock come. */
+	double units = people ? 1e9 : 0;
+	if (auto from = this->economy->industries.find(l.from.id); !people && from != this->economy->industries.end()) {
+		const Industry &i = from->second;
+		const Slots &slots = SlotsOf(i.kind);
+		for (size_t k = 0; k < slots.out.size(); k++) if (slots.out[k] == l.cargo) {
+			units = double(i.now.could[k]);
+			for (size_t m = i.past.size() - std::min<size_t>(i.past.size(), 6); m < i.past.size(); m++) units = std::max(units, double(i.past[m].could[k]));
+			units *= 12 * (i.companies.empty() ? 0.65 : 0.3);
+		}
+	}
+	if (people) for (Vec2 p : l.at) {
+		const double reach = DockOf(DOCK).reach * 0.8;
+		double homes = 0;
+		for (const BuildingPtr &b : this->towns->buildings.Near(p - Vec2{reach, reach}, p + Vec2{reach, reach})) if (b->Distance(p) < reach) homes += b->Homes();
+		units = std::min(units, homes * QUAY_TRIPS * 12);
+	}
+	int64_t most = 0;
+	const int32_t depth = l.size;
+	int looked = 0;
+	for (int i : BestShips(l.cargo, year, depth)) {
+		if (++looked > 4) break;
+		const ShipModel &m = ShipModels()[size_t(i)];
+		/* The first one that ShipFor finds for this depth is the one that will be bought. */
+		if (this->ShipFor(l.cargo, m.size.draught + 4, l.at[0], l.at[1]) != i) continue;
+		const SeaWay way = FindWay(*this->ships->SeaFor(m.size), l.at[0], l.at[1], 120);
+		if (!way.ok) continue;
+		const double seconds = way.length / (m.kmh / 3.6 * 0.95) + 90, trips = year_seconds / (2 * seconds), room = RoomFor(m, l.cargo);
+		const double load = trips * room * (people ? 1.1 : 0.9);
+		const double count = std::clamp(std::ceil(units / load), 1.0, 5.0);
+		const int64_t profit = int64_t(std::min(units, load * count) * double(UnitPay(l.cargo, int32_t(metres), int64_t(seconds * 20))) - count * double(m.running));
+		if (profit - int64_t(count) * m.price / 16 <= most) continue; // The dearer one must bring that much more.
+		most = profit - int64_t(count) * m.price / 16;
+		l.income = profit; l.wanted = uint32_t(count); l.size = m.size.draught + 4;
+	}
+	return most > 0;
+}
+
 int World::ShipFor(Cargo cargo, int32_t depth, Vec2 a, Vec2 b) const
 {
 	if (!this->ships) return -1;
@@ -708,7 +753,7 @@ bool World::Prepare(Rival &r)
 			if (!this->DockAt(r, *ends[n], turn, l.at[n], r.ways[n], depth[n])) { l.stops[0] = l.stops[1] = 0; return false; }
 		}
 		l.size = std::min(depth[0], depth[1]);
-		if (this->ShipFor(l.cargo, l.size, l.at[0], l.at[1]) >= 0) return true;
+		if (this->SuitShip(l)) return true;
 		l.stops[0] = l.stops[1] = 0;
 		return false;
 	}
@@ -961,22 +1006,23 @@ void World::LookAfter(Rival &r, RivalLine &l)
 		for (const Hold &h : u.holds) room += h.room;
 	}
 	if (stuck > 0 && stuck == int(l.vehicles.size())) { close(); return; }
-	if (day - l.begun > YEAR && whole == int(l.vehicles.size()) && paid_in == 0) { close(); return; } // Nothing at all in more than a year.
+	if (day - l.begun > 2 * YEAR && whole == int(l.vehicles.size()) && paid_in == 0) { close(); return; } // Nothing at all in two years.
 	/* Those that were sent away below. */
 	for (uint32_t id : l.vehicles) if (const Unit &u = *unit(id); l.vehicles.size() > 1 && u.state == TrainState::InDepot && u.stopped) {
 		if (rail) this->Act(r, TrainCommand{SellCars{id, 0, 0}}); else if (ship) this->Act(r, ShipCommand{SellShip{id}}); else if (air) this->Act(r, PlaneCommand{SellPlane{id}}); else this->Act(r, TrafficCommand{SellRoad{id}});
 		return;
 	}
 	/* Too many for what there is: one waits long for its load, and the others behind it. The first one goes, so that the road is free again. */
+	const int64_t most_idle = rail || ship || air ? IDLE_LARGE : IDLE;
 	uint32_t first = 0;
 	int idle = 0;
 	for (uint32_t id : l.vehicles) {
 		const Unit &u = *unit(id);
 		if (u.to_depot && u.stay) continue; // Maybe behind the next one that has to go.
-		const bool loads = u.state == TrainState::AtStation && int64_t(this->tick) - u.caller.since > IDLE;
+		const bool loads = u.state == TrainState::AtStation && int64_t(this->tick) - u.caller.since > most_idle;
 		if (loads && (!first || u.caller.since < unit(first)->caller.since)) first = id;
 		const RoadVehicle *v = rail || ship || air ? nullptr : static_cast<const RoadVehicle *>(&u);
-		idle += loads || (v && u.state == TrainState::Driving && v->waiting >= 0 && int64_t(this->tick) - v->waiting > IDLE);
+		idle += loads || (v && u.state == TrainState::Driving && v->waiting >= 0 && int64_t(this->tick) - v->waiting > most_idle);
 	}
 	if (first && l.vehicles.size() > 1 && idle * 2 >= int(l.vehicles.size())) { this->Tell(r, l.kind, SendToDepot{first, true}); return; }
 	if (day - l.begun > 3 * YEAR && whole == int(l.vehicles.size()) && won < 0) { close(); return; }

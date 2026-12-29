@@ -459,7 +459,9 @@ bool Traffic::Jammed(const Mover &m) const
 		const Mover *next = turns ? this->InWay(*v) : nullptr;
 		if (turns && !next) return false;
 		double at = 0;
-		if (!turns) for (const Strip &s : now->way) {
+		/* On the other side of the road: it comes back when the ones beside it move on. */
+		if (!turns && now->passes && now->way.back().queue >= 0) next = this->Before(now->way.back().queue, this->PlaceIn(*now, now->way.back().queue) - now->body, now);
+		if (!turns && !next) for (const Strip &s : now->way) {
 			at += s.Length();
 			if (at < now->head || s.queue < 0) continue;
 			const std::vector<Mover *> &q = this->queues[size_t(s.queue)];

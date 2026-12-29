@@ -18,6 +18,7 @@ SeaPtr Ships::SeaFor(const ShipSize &size) const
 	if (!this->chart) return nullptr;
 	SeaPtr &sea = this->seas[size];
 	if (!sea) sea = Sea::Make(this->chart, size);
+	else if (sea->chart != this->chart) sea = Sea::After(*sea, this->chart);
 	return sea;
 }
 
@@ -688,8 +689,8 @@ void Ships::SetHarbours(HarboursPtr now)
 void Ships::SetWater(ChartPtr now)
 {
 	this->chart = std::move(now);
-	this->seas.clear(); this->known.clear();
-	if (!this->chart) return;
+	this->known.clear(); // The seas are brought up to date by SeaFor.
+	if (!this->chart) { this->seas.clear(); return; }
 	for (auto &[id, s] : this->ships) {
 		if (!this->Afloat(s) || s.way.size() < 2) continue;
 		const Sea &sea = *this->SeaOf(s.Model().size);
@@ -756,20 +757,14 @@ std::vector<std::string> Ships::CutOff(const ChartPtr &next, const Layout &layou
 	const FairwaysPtr later = net ? Fairways::Make(*net) : this->canals;
 	std::vector<std::string> out;
 	std::map<ShipSize, SeaPtr> after;
-	std::map<ShipSize, bool> worse;
 	for (auto &[id, s] : this->ships) {
 		if (except && s.company == except) continue;
-		/* Most changes take no water away from a ship of this size. That is quickly seen. */
-		if (const auto [w, first] = worse.try_emplace(s.Model().size, false); first) {
-			const int deep = w->first.draught + KEEL_ROOM, high = (w->first.height + MAST_ROOM + 4) / 5;
-			if (!net && this->chart) for (size_t i = 0; i < next->depth.size() && !w->second; i++) w->second = this->chart->depth[i] >= deep && this->chart->head[i] >= high && (next->depth[i] < deep || next->head[i] < high);
-			else w->second = true;
-		}
-		if (!worse.at(s.Model().size)) continue;
 		const Sea *now = this->SeaOf(s.Model().size);
 		if (!now) return out;
 		SeaPtr &then = after[s.Model().size];
-		if (!then) then = Sea::Make(next, s.Model().size);
+		if (!then) then = Sea::After(*now, next);
+		/* Most changes mean nothing for a ship of this size. */
+		if (!net && then->room.Shares(now->room)) continue;
 		Vec2 from = s.p;
 		if (!this->Afloat(s)) { auto y = this->harbours->yards.find(s.depot); if (y == this->harbours->yards.end()) continue; from = y->second.Gate(); }
 		/* A ship in a canal counts from the place where its way comes to open water. */

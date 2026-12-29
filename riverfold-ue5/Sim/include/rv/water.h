@@ -44,13 +44,30 @@ private:
 };
 using ChartPtr = std::shared_ptr<const Chart>;
 
+/** One number for each point of a chart. Shared between charts where it is the same, because it is large. */
+template <typename T> class Cells {
+public:
+	Cells() = default;
+	Cells(std::vector<T> v) : v(std::make_shared<const std::vector<T>>(std::move(v))) {}
+	const T &operator[](size_t i) const { return (*this->v)[i]; }
+	size_t size() const { return this->v ? this->v->size() : 0; }
+	const std::vector<T> &All() const { return *this->v; }
+	auto begin() const { return this->All().begin(); }
+	auto end() const { return this->All().end(); }
+	bool Shares(const Cells &o) const { return this->v == o.v; }
+private:
+	std::shared_ptr<const std::vector<T>> v;
+};
+
 /** The water where one size of ship can go. For the picture too: it shows this while the player chooses a ship or a dock. */
 struct Sea {
 	ChartPtr chart;
 	ShipSize size;
-	std::vector<uint8_t> room;             ///< 0: too shallow, narrow or low. Else how many points it is away from such a place, at most SEA_ROOM.
-	std::vector<int32_t> part;             ///< Water with the same number is connected. -1: closed.
+	Cells<uint8_t> room;                   ///< 0: too shallow, narrow or low. Else how many points it is away from such a place, at most SEA_ROOM.
+	Cells<int32_t> part;                   ///< Water with the same number is connected. -1: closed.
 	static std::shared_ptr<const Sea> Make(ChartPtr chart, ShipSize size);
+	/** The same as making it again, but quick: only what differs between the charts is looked at. */
+	static std::shared_ptr<const Sea> After(const Sea &old, ChartPtr chart);
 	bool Open(Vec2 p) const { const int i = this->chart->IndexOf(p); return i >= 0 && this->room[size_t(i)] > 0; }
 	int PartAt(Vec2 p) const { const int i = this->chart->IndexOf(p); return i < 0 ? -1 : this->part[size_t(i)]; }
 	int Nearest(Vec2 p, double within) const; ///< The nearest open point, or -1.

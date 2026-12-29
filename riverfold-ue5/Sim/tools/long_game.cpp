@@ -90,10 +90,15 @@ int main(int count, char **args)
 		std::vector<std::pair<double, uint64_t>> slow;
 		std::vector<double> all;
 		std::map<uint64_t, std::array<double, size_t(Gauge::Part::COUNT)>> parts;
+		std::map<std::pair<int, int>, std::pair<int, double>> busy;
 		int bought = 0;
 		size_t jams = 0;
 		for (int i = 0; i < World::MONTH * 12; i++) {
+			/* What the companies of the computer are doing, for the slow steps. */
+			std::map<uint8_t, std::pair<int, int>> doing;
+			if (w.tick % 5 == 1) for (auto &[id, r] : w.Others().all) if (r.next <= int64_t(w.tick) + 1) doing[id] = {int(r.stage), int(r.plan.kind)};
 			w.Step(&threads); w.changed.clear();
+			if (gauge.parts[size_t(Gauge::Part::Rivals)].last > 5) for (auto &[id, d] : doing) if (auto r = w.Others().all.find(id); r != w.Others().all.end() && r->second.next > int64_t(w.tick)) { auto &x = busy[d]; x.first++; x.second = std::max(x.second, gauge.parts[size_t(Gauge::Part::Rivals)].last); }
 			all.push_back(gauge.whole.last);
 			if (gauge.whole.last > 15) { slow.push_back({gauge.whole.last, w.tick}); for (size_t p = 0; p < parts[w.tick].size(); p++) parts[w.tick][p] = gauge.parts[p].last; }
 			if (crowd > 1 && i % 100 == 50) bought += Crowd(w, crowd, extra);
@@ -119,6 +124,8 @@ int main(int count, char **args)
 		for (auto &[ms, tick] : slow) { const auto &p = parts[tick]; why[size_t(std::max_element(p.begin(), p.end()) - p.begin())]++; }
 		for (auto &[p, n] : why) std::printf("  slow by %s: %d", NameOf(Gauge::Part(p)), n);
 		if (!why.empty()) std::printf("\n");
+		static const char *const STAGES[] = {"rests", "looks", "checks", "saves", "first", "lays", "second", "shed", "buys", "tears"};
+		for (auto &[d, x] : busy) std::printf("  over 5 ms: %s %s %d times, most %.1f\n", KINDS[d.second], STAGES[d.first], x.first, x.second);
 		std::array<int, 4> stuck{}, trouble{}, in{};
 		Everybody(w, [&](int kind, const Unit &v, Vec2 p) {
 			const Seen &s = seen[{kind, v.id}];
