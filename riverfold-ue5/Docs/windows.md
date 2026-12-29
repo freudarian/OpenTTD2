@@ -95,7 +95,7 @@ Tests: `ui_vehicles_press` clicks 6,000 times on whatever can be clicked, in wor
 
 **Timetable.** Measure everything or only the rides, the same time for all, highest speed for each order, when it is expected (`Dispatch::Expected`), and which one leaves first.
 
-Not made: dragging a vehicle into a group with the mouse, and keys. Both are the game's.
+Dragging vehicles into a group, orders in their list and wagons in a depot, and all keys: see Docs/keys.md.
 
 ### Orders
 

@@ -74,6 +74,8 @@ template <class T> rv::Command Tell(const Ask &ask, Kind kind, T what)
 	}
 }
 
+std::string MoveOrder(const rv::World &w, const Ask &ask, int from, int to, Act &act); ///< In orders.cpp: another place in the list. Gives why not, or nothing.
+
 /* Shared by the window of a vehicle and that of a depot: see vehicle.cpp. */
 rv::Command SellAll(const Ask &ask, Kind kind, uint32_t id);
 rv::Command CopyOf(const Ask &ask, Kind kind, uint32_t id, uint32_t shed, bool share);

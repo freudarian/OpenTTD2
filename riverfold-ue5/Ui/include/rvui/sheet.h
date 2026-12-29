@@ -13,6 +13,7 @@
 #include "rv/world.h"
 #include <array>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -43,6 +44,7 @@ enum class Window : uint16_t {
 	Tools = 300, ChangeTrack = 301, ChangeRoad = 302, ChangeBridge = 303, ClearArea = 304, Crossing = 305, CloseTrack = 306, ShapeLand = 307, Trees = 308,
 	Land = 309, Signs = 310, River = 311, Beside = 312, Improve = 313, Airfield = 314, Points = 315, Demolish = 316,
 	Music = 317,                           ///< The small player. See music.h.
+	Keys = 319,                            ///< See keys.h.
 	/* And the game itself. See game.h. */
 	Settings = 207, Here = 208, Story = 209, Page = 210, Scripts = 211, Rivals = 212, Scenario = 213, GoalMaker = 214, PageMaker = 215, AddOns = 216, Languages = 217, Creative = 218,
 	/* Looking. See camera.h. */
@@ -73,6 +75,7 @@ struct Taste {
 	int32_t second = 0;                    ///< Of that song.
 	bool paused = false;
 	MusicFrom from = MusicFrom::Riverfold;  ///< Whose songs play.
+	std::map<std::string, std::array<std::string, 2>> keys; ///< Only other keys than usual: see TextOfKeys() of keys.h to keep them.
 	std::shared_ptr<const OwnState> mine;  ///< The player's own songs, from OwnMusic::State() in own_music.h. Not kept.
 	bool operator==(const Taste &) const = default;
 };
@@ -166,6 +169,7 @@ enum class Need : uint8_t {
 	Vehicle,     ///< Given::id: a click on a vehicle, or on a row of a list of vehicles. When `number` is not 0, only of that kind (Kind in vehicles.h). When there are `options`, show them as well: the value of one is an id.
 	Station,     ///< Given::id: a click on a station.
 	Area,        ///< Given::area: 3 to 60 corners, each a click on the map. A double click or a click on the first one ends it.
+	Key,         ///< Given::text is the code of a key, from Keyboard::Catch() of keys.h. `text` is that of now. Escape: nothing happens.
 	File,        ///< Given::text is all that is in a file that the player chooses. `text` says which: "txt" or "png".
 	COUNT
 };
