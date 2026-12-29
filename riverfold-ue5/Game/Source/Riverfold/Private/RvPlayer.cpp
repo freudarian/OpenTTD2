@@ -158,9 +158,11 @@ void ARvPlayer::Play(float Delta)
 	if (Hit(EKeys::F5)) { if (World->Save(QuickName())) Tell(TEXT("Saving..."), true); else Tell(TEXT("The test region cannot be saved"), false); }
 	if (Hit(EKeys::F9) && !ARvWorld::Load(this, QuickName())) Tell(TEXT("There is no saved game yet. F5 makes one."), false);
 	if (!World->Report.IsEmpty()) { Tell(World->Report, true); World->Report.Empty(); }
-	if (!GRvSong.IsEmpty()) { if (!bTest) Tell(TEXT("Music: ") + GRvSong, true); GRvSong.Empty(); }
+	if (!GRvSong.IsEmpty()) { SongShown = GRvSong; SongUntil = FPlatformTime::Seconds() + 8; GRvSong.Empty(); }
+	World->bHold = bMenu;
+	if (!bMenu) bUntouched = false;
 	/* Every ten minutes, in turn under three names. */
-	SinceSave += Delta;
+	if (!bMenu) SinceSave += Delta;
 	if (SinceSave > 600 && !bTest && !bChain) { SinceSave = 0; World->Save(FString::Printf(TEXT("autosave-%d"), ++Saves % 3 + 1)); }
 	const FKey Tools[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero, EKeys::Delete};
 	for (int32 i = 0; i < 11; i++) if (Hit(Tools[i])) ChooseTool(Tool == i + 1 ? RvLook : i + 1);
@@ -1348,6 +1350,17 @@ void ARvHud::DrawHUD()
 	DrawTrains(*P, S);
 	DrawMenu(*P, S);
 	DrawUi(*P, S);
+	/* The song that has just begun: small, in the corner, and not over the main menu. */
+	if (!P->bMenu && !P->bTest && FPlatformTime::Seconds() < P->SongUntil)
+	{
+		UFont* Small = GEngine->GetMediumFont();
+		float Tw = 0, Th = 0;
+		GetTextSize(P->SongShown, Tw, Th, Small, 0.95f * S);
+		const float Sx = Canvas->ClipX - Tw - 52 * S, Sy = Canvas->ClipY - 36 * S;
+		DrawRect(FLinearColor(0.02f, 0.03f, 0.03f, 0.7f), Sx - 8 * S, Sy - 5 * S, Tw + 46 * S, 28 * S);
+		Icon(int32(art::Icon::Music), Sx, Sy - 2 * S, 22 * S);
+		DrawText(P->SongShown, FLinearColor(0.93f, 0.9f, 0.82f), Sx + 28 * S, Sy, Small, 0.95f * S);
+	}
 	DrawChart(*P, S);
 	DrawPaper(*P, S);
 	/* The words for the picture under the mouse, after a short wait. */

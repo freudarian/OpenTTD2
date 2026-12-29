@@ -99,6 +99,8 @@ public:
 	bool TypeUi(APlayerController* PC);
 	int32 Sheet = RvNoSheet, Scroll = 0;
 	FRvNewGame Fresh;   ///< What is chosen in the window for a new game.
+	bool bUntouched = true; ///< The main menu has been open since this world came: nothing has changed in it.
+	FString SongShown; double SongUntil = 0; ///< The song that has just begun, for a small line in the corner.
 	bool bMenu = false; ///< The main menu lies over the world.
 	uint32 Subject = 0;                ///< The town or industry of the window.
 	void OpenSheet(int32 New, uint32 About = 0);

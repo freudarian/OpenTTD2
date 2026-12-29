@@ -175,6 +175,8 @@ public:
 	void Redraw(const FVector2D& Place, double Around = 150); ///< Makes the things there again, after a change that only the picture shows.
 	void AddLife(double Seconds); ///< People and animals near the camera.
 	bool bQuitWhenSaved = false; ///< The game closes as soon as the save that runs now is on disk.
+	bool bHold = false;  ///< The main menu lies over the world: time stands still.
+	FString LoadedFrom;  ///< The saved game that this world came from. Empty: a new one.
 	double Pace = 1; ///< How fast the time of the game goes: 0 stands still, 1 as usual, 2 and 4 faster.
 	void WantChart(bool bOn); ///< The map window is open or not.
 	FVector ViewPoint = FVector::ZeroVector; ///< Metres. The player sets this before each frame.

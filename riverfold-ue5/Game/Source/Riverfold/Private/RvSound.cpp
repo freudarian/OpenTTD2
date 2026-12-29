@@ -130,7 +130,21 @@ void ARvWorld::PlayMusic(float Real)
 	if (GRvMusicSkip) { Box.Skip(); GRvMusicSkip = false; }
 	MusicWish Wish;
 	Wish.on = GRvMusicOn && GRvMusic > 0; Wish.volume = GRvMusic * 0.1; Wish.hush = GHush > 0 ? 1 : 0;
-	const Jukebox::Now Now = Box.Step(Seconds, Pieces, Lengths, Wish);
+	/* With -RvMusicTest the log tells when each song begins and ends, while the game is paused for a minute, runs at its top speed, and asks twice for the next song. */
+	static const bool bTry = FParse::Param(FCommandLine::Get(), TEXT("RvMusicTest"));
+	if (bTry)
+	{
+		auto At = [&](double When) { return Seconds - Real < When && Seconds >= When; };
+		if (At(200)) { Pace = 0; UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, the game is paused"), Seconds); }
+		if (At(260)) { Pace = 4; UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, the game runs at its top speed"), Seconds); }
+		if (At(450) || At(480)) { GRvMusicSkip = true; UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, the next song is asked for"), Seconds); }
+	}
+	const Jukebox::Now Now = Box.Step(Real, Pieces, Lengths, Wish); // The seconds since the last picture, not the time of the clock: or every song would be over in a moment.
+	if (static int32 Last = -1; bTry && Last != Now.song)
+	{
+		if (Last >= 0) UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, %s ends after %.0f s of its %.0f s"), Seconds, UTF8_TO_TCHAR(Songs()[Last].file), Seconds - Began, Songs()[Last].seconds);
+		Last = Now.song;
+	}
 	if (Now.song < 0 || Now.song >= int32(Songs().size())) { if (MusicPlayer && MusicPlayer->IsPlaying()) MusicPlayer->Stop(); return; }
 	const Song& Is = Songs()[Now.song];
 	if (!MusicPlayer)
@@ -146,14 +160,20 @@ void ARvWorld::PlayMusic(float Real)
 	{
 		const FString File = FString(UTF8_TO_TCHAR(Is.file)).ToLower().Replace(TEXT("-"), TEXT("_"));
 		USoundWave* Wave = LoadObject<USoundWave>(nullptr, *FString::Printf(TEXT("/Game/Generated/Sound/M_%s.M_%s"), *File, *File), nullptr, LOAD_NoWarn | LOAD_Quiet);
-		if (Now.begins) UE_LOG(LogTemp, Display, TEXT("Riverfold music: %s begins, %s"), *File, Wave ? TEXT("file found") : TEXT("FILE MISSING"));
+		if (Now.begins) UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, %s begins, %s"), Seconds, *File, Wave ? TEXT("file found") : TEXT("FILE MISSING"));
 		if (!Wave) return;
 		Wave->bLooping = false;
 		Wave->VirtualizationMode = EVirtualizationMode::PlayWhenSilent;
 		MusicPlayer->SetSound(Wave);
 		MusicPlayer->SetVolumeMultiplier(0.001f);
 		MusicPlayer->Play(float(Seconds - Began));
-		if (Now.begins) GRvSong = FString::Printf(TEXT("%s, by %s"), UTF8_TO_TCHAR(Is.title), UTF8_TO_TCHAR(Is.maker));
+		if (Now.begins)
+		{
+			/* Only the name of the song and who made it. The address of the maker stands in the credits. */
+			FString Maker = UTF8_TO_TCHAR(Is.maker);
+			if (int32 At = 0; Maker.FindChar(TEXT('('), At)) Maker = Maker.Left(At).TrimEnd();
+			GRvSong = FString::Printf(TEXT("%s  -  %s"), UTF8_TO_TCHAR(Is.title), *Maker);
+		}
 	}
 	MusicPlayer->SetVolumeMultiplier(FMath::Max(0.001f, float(Now.loud) * (bQuiet ? 0.002f : 1.f)));
 }

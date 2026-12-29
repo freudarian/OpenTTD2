@@ -615,13 +615,30 @@ bool ARvWorld::Load(const UObject* Context, const FString& Name)
 void ARvWorld::MakeWorld()
 {
 	const TCHAR* Line = FCommandLine::Get();
+	/* When the game starts, the world behind the main menu is the newest saved game, so that "Continue" needs no second loading. */
+	if (static bool bFirst = true; bFirst)
+	{
+		bFirst = false;
+		const bool bPlain = LoadName.IsEmpty() && !FParse::Param(Line, TEXT("RvShots")) && !FParse::Param(Line, TEXT("RvNoMenu")) && !FParse::Param(Line, TEXT("RvRegion")) && !FParse::Param(Line, TEXT("RvFresh"))
+			&& FCString::Strifind(Line, TEXT("RvTest=")) == nullptr && FCString::Strifind(Line, TEXT("RvMap=")) == nullptr;
+		if (bPlain)
+		{
+			const FString Folder = FPaths::ProjectSavedDir() / TEXT("SaveGames");
+			TArray<FString> Files;
+			IFileManager::Get().FindFiles(Files, *(Folder / TEXT("*.riverfold")), true, false);
+			FDateTime Newest = FDateTime::MinValue();
+			for (const FString& File : Files) if (const FDateTime When = IFileManager::Get().GetTimeStamp(*(Folder / File)); When > Newest) { Newest = When; LoadName = FPaths::GetBaseFilename(File); }
+		}
+	}
+	LoadedFrom.Empty();
 	if (!LoadName.IsEmpty())
 	{
 		std::vector<uint8_t> Bytes;
 		std::string Problem;
 		std::unique_ptr<rv::World> Old;
 		if (ReadSave(SaveFile(LoadName), Bytes, Problem)) Old = Unpack(Bytes, Many, Problem);
-		if (Old) Shared->World = std::move(Old);
+		if (Old) { Shared->World = std::move(Old); LoadedFrom = LoadName; }
+		UE_LOG(LogTemp, Display, TEXT("Riverfold: the world comes from the saved game %s: %s"), *LoadName, Shared->World ? TEXT("loaded") : TEXT("NOT LOADED"));
 		Report = Shared->World ? FString(TEXT("The game is loaded")) : FString(UTF8_TO_TCHAR(Problem.c_str()));
 		LoadName.Empty();
 	}
@@ -2163,7 +2180,7 @@ void ARvWorld::TrainPlace(FVector& Place, FVector& Forward, int32 Train) const
 void ARvWorld::MoveTrains(float Delta)
 {
 	/* The world moves in fixed steps of 1/20 s. What you see lies between the last two steps. The next one starts early, so that it is ready in time. */
-	SimTime += FMath::Min(Delta, 0.25f) * Pace;
+	SimTime += FMath::Min(Delta, 0.25f) * (bHold ? 0 : Pace);
 	while (SimTime >= World::STEP)
 	{
 		if (!Stepping.IsValid()) StartStep();

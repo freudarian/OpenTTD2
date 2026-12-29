@@ -76,7 +76,13 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 		case ERvAct::Pace: World->Pace = B.Value; break;
 		case ERvAct::Menu:
 			GSavedAt = -10;
-			if (B.Value == 0) { bMenu = false; if (!SavedGames().Num() || !ARvWorld::Load(this, SavedGames()[0].Name)) Tell(TEXT("There is no saved game yet."), false); }
+			if (B.Value == 0)
+			{
+				/* The world behind the menu is that saved game already, and nothing has moved in it: go straight in. */
+				const bool bHere = bUntouched && SavedGames().Num() && World->LoadedFrom == SavedGames()[0].Name;
+				bMenu = false;
+				if (!bHere && (!SavedGames().Num() || !ARvWorld::Load(this, SavedGames()[0].Name))) Tell(TEXT("There is no saved game yet."), false);
+			}
 			else if (B.Value == 1) { bMenu = false; OpenSheet(RvNew); }
 			else if (B.Value == 2) { bMenu = false; OpenSheet(RvGame); }
 			else if (B.Value == 3)
