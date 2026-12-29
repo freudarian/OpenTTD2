@@ -42,7 +42,7 @@ Figure FigureAt(const std::string &t, size_t at)
 struct Unit { const char *text; const char *other; double much; double round; int one; const char *not_before; }; ///< One: below ten with one digit behind the dot. 2: only when the number had one.
 constexpr Unit UNITS[] = {
 	{" km/h", " mph", MILE, 1, 2, ""}, {" km", " mi", MILE, 0, 1, ""}, {" m²", " sq ft", FOOT * FOOT, 1, 0, ""}, {" m", " ft", FOOT, 1, 2, ""}, {" kW", " hp", 1.341022, 1, 0, ""}, {" kN", " lbf", 224.8089, 100, 0, ""},
-	{" hectares", " acres", 2.471054, 0, 1, ""}, {" ha", " acres", 2.471054, 0, 1, ""}, {" t", " tons", 1.102311, 0, 1, ""}, {" tonnes", " tons", 1.102311, 0, 1, " of"}, {" metres", " feet", FOOT, 1, 0, ""}, {" kilometres", " miles", MILE, 0, 1, ""},
+	{" hectares", " acres", 2.471054, 0, 1, ""}, {" hectare", " acres", 2.471054, 0, 1, ""}, {" ha", " acres", 2.471054, 0, 1, ""}, {" t", " tons", 1.102311, 0, 1, ""}, {" tonnes", " tons", 1.102311, 0, 1, " of"}, {" metres", " feet", FOOT, 1, 0, ""}, {" kilometres", " miles", MILE, 0, 1, ""},
 };
 bool Starts(const std::string &t, size_t at, const char *what) { return t.compare(at, std::char_traits<char>::length(what), what) == 0; }
 const Unit *UnitAt(const std::string &t, size_t at)

@@ -1,6 +1,7 @@
 // Riverfold: how every tool works: the mouse, the panel, the preview and the click. The tools themselves are in ways, land, beside and stops.
 #include "toolkit.h"
 #include "rvui/style.h"
+#include "rvui/measure.h"
 #include <algorithm>
 
 namespace rvui {
@@ -102,6 +103,25 @@ static Sheet MakeTools(const World &, const Ask &ask)
 
 /* ---------------------------------------------------------------- Use */
 
+/** How long, how high, how large: in the same words for every tool that pulls something or shapes the land. */
+static void AddSizes(const Terrain &land, const Hand &h, const Kit &kit, Preview &p)
+{
+	if (!p.shown || h.ask.window == Window::Signs) return;
+	Measured m;
+	if (h.ask.window == Window::ShapeLand) {
+		m = h.ends.size() == 2 ? Measured{} : h.ask.tab == 0 ? h.Pulls() ? AlongLand(land, h.from, h.at) : Measured{} : AtBrush(land, h.at, h.ask.Filter(0) > 0 ? h.ask.Filter(0) - 1 : kit.usual);
+		if (h.ends.size() == 2) {
+			const double far = (h.ends[1].XY() - h.ends[0].XY()).Length();
+			m.length = far; m.rise = h.ends[1].z - h.ends[0].z; m.steepest = std::abs(*m.rise) / std::max(1.0, far);
+		}
+	} else if (kit.grip == Kit::Grip::Pull && h.Pulls()) {
+		const bool area = h.ask.window == Window::Land || h.ask.window == Window::ChangeTrack || (h.ask.window == Window::ClearArea && h.ask.tab != 1);
+		m = area ? OverArea(land, h.from, h.at) : AlongLand(land, h.from, h.at);
+	}
+	std::vector<Row> rows = m.Rows();
+	p.facts.insert(p.facts.begin(), std::make_move_iterator(rows.begin()), std::make_move_iterator(rows.end()));
+}
+
 Hand Take(const World &, const Ask &ask) { Hand h; h.ask = ask; return h; }
 
 Thought Think(const World &w, const Hand &h)
@@ -111,6 +131,7 @@ Thought Think(const World &w, const Hand &h)
 	if (!k || !k->work || !w.Money() || (!h.over && !h.down)) return t;
 	t.work = [g = Moment(w, h, *k), h, k](const Terrain &land) {
 		Preview p = k->grip == Kit::Grip::Brush && g->map && !g->map->Inside(h.at.x, h.at.y) ? Fail(k->name, "This is beyond the edge of the map.") : k->work(*g, land, h);
+		AddSizes(land, h, *k, p);
 		if (h.ask.taste) Dress(h.ask.taste->style, p);
 		return p;
 	};
