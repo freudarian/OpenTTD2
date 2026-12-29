@@ -1,6 +1,6 @@
 # Headquarters
 
-`rvart/head.h` draws `rv::Headquarters` in its five sizes: a cottage with a garden, a house of brick, a palace with a dome, a palace with a tower, and a skyscraper. Run `RvMakeAssets` again: `Head_Badge`, `Head_Board`, `Head_Banner` and `Head_Frame` are new (965 pieces). The rest comes from the kit of the town.
+`rvart/head.h` draws `rv::Headquarters` in its five sizes: a cottage with a garden, a house of brick, a palace with a dome, a palace with a tower, and a skyscraper. Run `RvMakeAssets` again: `Head_Badge`, `Head_Board`, `Head_Banner` and `Head_Frame` are new. The rest comes from the kit of the town.
 
 ```cpp
 HeadArt art;

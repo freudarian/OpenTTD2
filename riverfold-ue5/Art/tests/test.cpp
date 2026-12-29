@@ -1,5 +1,6 @@
 // Riverfold: checks the pieces and the rules that place them.
 #include "rvart/wall.h"
+#include "rvart/trouble.h"
 #include "rvart/head.h"
 #include "rvart/town.h"
 #include "rvart/canal.h"
@@ -1256,6 +1257,36 @@ void Heads()
 	}
 }
 
+/* Rare events keep their number of parts in a phase, and nothing jumps between two pictures. */
+void Troubles()
+{
+	using K = TroubleArt::Kind;
+	using P = TroubleArt::Phase;
+	const struct { K kind; P phase; double seconds; V3 from, to; } all[] = {
+		{K::Airship, P::Comes, 130, {-6000, 0, 300}, {0, 0, 220}}, {K::Airship, P::Falls, 7, {0, 0, 220}, {40, 25, 0}}, {K::Airship, P::Stays, 60, {40, 25, 0}, {40, 25, 0}},
+		{K::Visitors, P::Comes, 12, {900, 500, 1501}, {0, 0, 1}}, {K::Visitors, P::Follows, 25, {0, 0, 28}, {0, 0, 28}}, {K::Visitors, P::Stays, 600, {0, 0, 1}, {0, 0, 1}}, {K::Visitors, P::Leaves, 6, {0, 0, 1}, {-700, 900, 1501}},
+		{K::Raid, P::Comes, 60, {-6000, 0, 160}, {0, 0, 160}}, {K::Raid, P::Leaves, 30, {0, 0, 160}, {3000, 0, 160}}, {K::CaveIn, P::Comes, 8, {}, {}}, {K::CaveIn, P::Stays, 30, {}, {}},
+		{K::Submarine, P::Comes, 10, {0, 0, -14}, {30, 0, 0}}, {K::Submarine, P::Stays, 60, {30, 0, 0}, {120, 0, 0}}, {K::Submarine, P::Leaves, 10, {120, 0, 0}, {150, 0, -14}},
+	};
+	for (const auto &q : all) for (uint32_t seed = 0; seed < 4; seed++) {
+		TroubleArt a; a.kind = q.kind; a.phase = q.phase; a.seed = seed; a.from = q.from; a.to = q.to;
+		a.ground = [](double, double) { return 0.0; };
+		TroubleLook look, next;
+		size_t count = 0;
+		for (int i = 0; i <= 40; i++) {
+			a.part = i / 40.0; a.seconds = a.part * q.seconds; a.at = Mix(a.from, a.to, a.part);
+			PoseTrouble(a, look);
+			if (i == 0) count = look.parts.size();
+			CHECK(look.parts.size() == count, "event %d has %zu parts instead of %zu", static_cast<int>(q.kind), look.parts.size(), count);
+			for (const Placement &p : look.parts) CHECK(p.piece >= -1 && p.piece < piece::COUNT && std::isfinite(p.frame.o.x) && p.stretch.z > 0, "a part of event %d is wrong", static_cast<int>(q.kind));
+			for (const Mark &m : look.marks) CHECK(m.size > 0 && std::isfinite(m.at.x), "a mark of event %d is wrong", static_cast<int>(q.kind));
+			a.seconds += .02; PoseTrouble(a, next);
+			for (size_t k = 0; k < std::min(next.parts.size(), look.parts.size()); k++) CHECK(Len(next.parts[k].frame.o - look.parts[k].frame.o) < 1, "a part of event %d jumps", static_cast<int>(q.kind));
+			if (q.kind == K::Submarine && a.at.z == -14) for (const Placement &p : look.parts) Corners(p, [&](V3 v) { CHECK(v.z < 0, "the submarine can be seen before it comes up"); });
+		}
+	}
+}
+
 int main()
 {
 	Pieces();
@@ -1271,7 +1302,7 @@ int main()
 	Landmarks();
 	Life();
 	Forwards();
-	Walls(); Heads(); Stations();
+	Walls(); Heads(); Troubles(); Stations();
 	Lays();
 	Canals();
 	Boats();

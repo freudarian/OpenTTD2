@@ -132,6 +132,7 @@ namespace piece {
 		STATION_HALT, STATION_GLASS, ///< Buildings of stations. See station.h.
 		LIGHT_BEAM, ///< One beam of a lighthouse.
 		HEAD_BADGE, HEAD_BOARD, HEAD_BANNER, HEAD_FRAME, ///< Headquarters. See head.h.
+		AIRSHIP, AIRSHIP_WRECK, LOAD_BAND, LOAD_CHEESE, LOAD_PIG, LOAD_PIANO, VISITOR, VISITOR_RING, VISITOR_LEGS, VISITOR_STUDY, RAIDER, CLOD, WARNING_FENCE, SUBMARINE, PERISCOPE, ///< Rare events. See trouble.h.
 		COUNT
 	};
 }
