@@ -337,7 +337,8 @@ Answer Stations::Do(uint8_t company, const StationCommand &command, const Econom
 		if (c->industry && std::find(s.industries.begin(), s.industries.end(), c->industry) == s.industries.end()) { answer.message = "This industry is not in reach of the station."; return answer; }
 		s.only = c->industry;
 	} else if (auto *c = std::get_if<SetStyle>(&command)) {
-		if (c->style >= StationStyle::COUNT) return answer;
+		if (!Known(c->style)) return answer;
+		if (economy.Today().year < SpecOf(c->style).from) { answer.message = "This kind of station does not exist yet."; return answer; }
 		s.style = c->style;
 	}
 	for (auto o = this->all.lower_bound(PART_STEP); o != this->all.end(); ++o) if (o->second.part_of == id) {

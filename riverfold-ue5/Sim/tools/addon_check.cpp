@@ -56,7 +56,7 @@ int main(int count, char **args)
 			std::printf("%s", text.empty() ? "There is nothing with this key.\n" : text.c_str());
 			return text.empty();
 		}
-		std::printf("There are: train, road, ship, aircraft, house, industry, cargo and names.\n");
+		std::printf("There are: train, road, ship, aircraft, house, industry, cargo, names, bridge, track and station.\n");
 		return 2;
 	}
 	for (size_t i = 0; i < all->addons.size(); i++) {

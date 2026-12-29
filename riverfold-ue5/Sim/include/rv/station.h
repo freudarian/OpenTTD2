@@ -10,6 +10,9 @@ namespace rv {
 
 enum class StopKind : uint8_t { Rail, Bus, Truck, Dock, Air, COUNT };
 enum class StationStyle : uint8_t { Halt, Village, Town, Glass, COUNT }; ///< Only the look.
+template <> uint64_t Beyond<StationStyle>(); ///< Add-ons bring more, from COUNT + 1. LikeOf() says which built-in one fits.
+struct StyleSpec { const char *name; int32_t from; }; ///< From which year it can be chosen.
+const StyleSpec &SpecOf(StationStyle style);
 constexpr double PLATFORM_TOP = 0.76;      ///< Above the top of the rails.
 constexpr double SLAB_ONE = 4, SLAB_TWO = 7; ///< Width with a track on one side, and on both.
 double PlatformEdge(double radius);        ///< From the middle of the track. The same formula as in Art.

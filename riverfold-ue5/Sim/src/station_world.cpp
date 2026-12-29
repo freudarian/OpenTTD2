@@ -138,7 +138,8 @@ Result World::Run(uint8_t player, const BuildStation &c, const Parallel &paralle
 	if (!this->stations) { r.message = "There are no stations here."; return r; }
 	const Vec2 half = this->land.Reach();
 	const StationDraft &d = c.draft;
-	if (d.kind >= StopKind::COUNT || d.style >= StationStyle::COUNT || d.tracks < 1 || d.tracks > 12) return r;
+	if (d.kind >= StopKind::COUNT || !Known(d.style) || d.tracks < 1 || d.tracks > 12) return r;
+	if (this->economy->Today().year < SpecOf(d.style).from) { r.message = "This kind of station does not exist yet."; return r; }
 	if (r.message = this->Council({d.ax / 1000.0, d.ay / 1000.0}, "a new station"); !r.message.empty()) return r;
 	auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, this->payer);
 	StationPlan plan = PlanStation(this->Here(), this->stations->Plan(), this->payer, d, {-half.x, -half.y, half.x, half.y}, around.get());

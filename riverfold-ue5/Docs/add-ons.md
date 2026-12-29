@@ -1,6 +1,6 @@
 # Add-ons
 
-An add-on is a folder with a text, `addon.txt`, and perhaps pictures and sounds. The text brings or changes trains, road vehicles, ships, aircraft, houses, industries, bridges, kinds of track, cargo and names of towns. No programming is needed. An example is in [AddOns/alpine-valley](../AddOns/alpine-valley/addon.txt).
+An add-on is a folder with a text, `addon.txt`, and perhaps pictures and sounds. The text brings or changes trains, road vehicles, ships, aircraft, houses, industries, bridges, kinds of track, looks for stations, cargo, names of towns and languages. No programming is needed. An example is in [AddOns/alpine-valley](../AddOns/alpine-valley/addon.txt).
 
 ## Writing one
 
@@ -70,6 +70,40 @@ train marmot
 - A train that needs a new track runs only there. Without `own-trains yes`, a track like `plain` also carries steam and diesel trains, and one like `electric` all built-in trains. `Carries(track, needs)` decides.
 - Monorail comes in 1984 and maglev in 2010, with their own trains. An add-on with earlier trains for them writes `change track monorail`, and below it `from 1964`.
 - Without a choice of the player, the game takes new bridges too, by the same rule: the cheapest one that does not hold up the traffic.
+
+### Looks for stations
+
+```
+station mountain-chalet
+	like halt                halt, village, town or glass
+	name Mountain chalet
+	from 1890                the first year in which it can be chosen
+	picture models/chalet.glb
+```
+
+A look changes nothing else: size, price and reach stay the same. **For the picture:** go through all styles below `Beyond<StationStyle>()` that are `Known()`, show those with `SpecOf(style).from` in the past, and use `LikeOf(style)` when there is no picture.
+
+### Languages
+
+The rules speak English, and only the window translates. So everybody in one game can have a language of their own, a translation can never make two computers different, and a language can be used in any game, also one without the add-on.
+
+`file language nl texts/nl.txt` in `addon.txt` says where the translation is. An add-on can hold only its own words, or the whole game and nothing else.
+
+```
+language nl
+name Nederlands
+en {1} belongs to another company.
+to {1} is van een ander bedrijf.
+en There are {1} trains in this depot.
+to In dit depot staan {1} treinen.
+one In dit depot staat {1} trein.          when the first number is 1
+```
+
+- `{1}` to `{9}` are gaps for names, numbers and the like. They may change their order. What stands in a gap is translated too, if it is known: the name of a cargo, for example.
+- `few` is for languages with another word after 2, 3 and 4 (and 22, 33, but not 12 to 14).
+- When several sentences fit, the one with the most letters of its own is used. What nobody translated stays English.
+- `python3 Scripts/words.py` writes all sentences of the rules, ready to be translated. With a file behind it, only those that this file does not have yet.
+- **For the window:** `Language::Read` for the file of the game first, and then for those of all add-ons. After that send every text through `Say()`, also `Result::message`, names of models and the news, just before drawing it. Not what players typed: names and chat. `Knows()` finds what is missing while playing.
 
 ### New cargo
 
