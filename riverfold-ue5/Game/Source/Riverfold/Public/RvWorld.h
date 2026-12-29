@@ -171,6 +171,10 @@ public:
 	bool IsComplete() const { return bComplete; }
 
 	FVector ViewPoint = FVector::ZeroVector; ///< Metres. The player sets this before each frame.
+	FVector ViewWay = FVector(1, 0, 0);      ///< Where the camera looks.
+	bool bBuilding = false;                  ///< A tool is in the hand: then the night is as clear as the day.
+	rv::Daylight Light;                      ///< Sun and moon now.
+	rv::Weather Sky;                         ///< The weather at the camera now.
 	FVector ViewSpeed = FVector::ZeroVector;
 	double BrushMs = 0, StreamMs = 0;
 
@@ -257,6 +261,7 @@ protected:
 	TMap<uint32, float> Clear, Open;         ///< How far the arm of each signal and the doors of each depot have moved.
 	TArray<FRvPuff> Puffs;
 	UInstancedStaticMeshComponent* PuffPart = nullptr;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> RainPart; ///< Drops and flakes around the camera.
 	double Seconds = 0;
 	TOptional<FRvWish> Wished;
 	TSharedPtr<FRvAnswer> Answered;
@@ -279,6 +284,11 @@ protected:
 	bool bPlanning = false;
 
 	UPROPERTY() TObjectPtr<class UVolumetricCloudComponent> Cloud;
+	UPROPERTY() TObjectPtr<class UDirectionalLightComponent> SunLight;
+	UPROPERTY() TObjectPtr<class USkyLightComponent> SkyLight;
+	UPROPERTY() TObjectPtr<class UExponentialHeightFogComponent> Mist;
+	UPROPERTY() TObjectPtr<class UPostProcessComponent> Grade;
+	void UpdateSky(float Delta);
 	UPROPERTY() TArray<TObjectPtr<URvPatchComponent>> Kept;
 	TMap<uint32, URvPatchComponent*> LockWater; ///< The water in the chamber of each lock that is at work. It only moves up and down. In Kept as well.
 	TArray<URvPatchComponent*> BridgeWater;     ///< The water on each aqueduct. In Kept as well.

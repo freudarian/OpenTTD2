@@ -7,6 +7,7 @@
 #include "Components/PostProcessComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Engine/StaticMesh.h"
@@ -597,6 +598,7 @@ void ARvWorld::BuildSky()
 	Sun->CloudShadowStrength = 0.55f;
 	Sun->CloudShadowExtent = 40;
 	Sun->RegisterComponent();
+	SunLight = Sun;
 	auto* Air = Add(NewObject<USkyAtmosphereComponent>(this));
 	Air->AerialPespectiveViewDistanceScale = 0.35f;
 	Air->RegisterComponent();
@@ -605,11 +607,13 @@ void ARvWorld::BuildSky()
 	Sky->bRealTimeCapture = true;
 	Sky->SetIntensity(1.1f);
 	Sky->RegisterComponent();
+	SkyLight = Sky;
 	auto* Fog = Add(NewObject<UExponentialHeightFogComponent>(this));
 	Fog->SetFogDensity(0.0009f);
 	Fog->SetFogHeightFalloff(0.06f);
 	Fog->SetRelativeLocation(FVector(0, 0, 3000));
 	Fog->RegisterComponent();
+	Mist = Fog;
 	if (CloudMaterial)
 	{
 		Cloud = Add(NewObject<UVolumetricCloudComponent>(this));
@@ -630,6 +634,117 @@ void ARvWorld::BuildSky()
 	S.bOverride_MotionBlurAmount = true; S.MotionBlurAmount = 0;
 	S.bOverride_WhiteTemp = true; S.WhiteTemp = 6700;
 	Post->RegisterComponent();
+	Grade = Post;
+}
+
+/** Sun, moon and weather follow the rules. In tests the sun stands still, so that pictures and speeds can be compared; -RvSky lets it go, -RvHour=H holds an hour and -RvFine keeps the weather fine. */
+void ARvWorld::UpdateSky(float Delta)
+{
+	static const bool bFixed = (FParse::Param(FCommandLine::Get(), TEXT("RvShots")) || FCString::Strifind(FCommandLine::Get(), TEXT("RvTest=")) != nullptr) && !FParse::Param(FCommandLine::Get(), TEXT("RvSky"));
+	if (bFixed || !Moment || !SunLight || !Grade) return;
+	static const SkyChoices Choices = [] {
+		SkyChoices C;
+		float Hour = 0;
+		if (FParse::Value(FCommandLine::Get(), TEXT("RvHour="), Hour)) C.hold = Hour;
+		C.always_fine = FParse::Param(FCommandLine::Get(), TEXT("RvFine"));
+		return C;
+	}();
+	const double Seconds = (double(Moment->Tick) + FMath::Clamp(SimTime / World::STEP, 0.0, 1.0)) * World::STEP;
+	Light = DaylightAt(Seconds, Choices);
+	if (Moment->Map) Sky = WeatherAt(*Moment->Map, {ViewPoint.X, ViewPoint.Y}, Seconds, SeasonOf(Moment->Date.day_of_year, Moment->Map->Choices().climate, Choices), Choices);
+	float Forced = 0;
+	if (FParse::Value(FCommandLine::Get(), TEXT("RvRain="), Forced)) { Sky.rain = Forced; Sky.clouds = FMath::Max(Sky.clouds, 0.6 + 0.4 * Forced); Sky.wet = 1; }
+	if (FParse::Value(FCommandLine::Get(), TEXT("RvSnow="), Forced)) { Sky.snow = Forced; Sky.clouds = FMath::Max(Sky.clouds, 0.6 + 0.4 * Forced); Sky.white = 1; }
+	if (FParse::Value(FCommandLine::Get(), TEXT("RvMist="), Forced)) Sky.mist = Forced;
+
+	/* One light: the sun by day and the moon by night. The moon never sets here, so that a night is never black. */
+	const bool bMoon = Light.sun.z < -0.02;
+	const Vec3 To = bMoon ? Light.moon : Light.sun;
+	/* A sun that is very low makes everything deep red and the shadows endless. */
+	FVector Dir(To.x, To.y, FMath::Max(To.z, bMoon ? 0.3 : 0.11));
+	if (bMoon && To.z < 0.3 && FVector2D(Dir).IsNearlyZero()) Dir.X = 1;
+	Dir.Normalize();
+	SunLight->SetWorldRotation((-Dir).Rotation());
+	const float Dim = float(1 - Sky.Dark()), Glow = float(Light.glow);
+	const float Lux = bMoon ? 900 * float(1 - FMath::SmoothStep(-0.14, -0.02, Light.sun.z)) : 75000 * float(FMath::SmoothStep(-0.02, 0.12, Light.sun.z));
+	/* Under a grey sky there is little sun left, and the light comes from everywhere. */
+	const float Grey = float(FMath::Pow(Sky.clouds, 1.5));
+	SunLight->SetIntensity(FMath::Max(1.f, Lux * Dim * (1 - 0.5f * Grey)));
+	if (SkyLight) SkyLight->SetIntensity(1.1f + 0.9f * Grey);
+	SunLight->SetLightColor(bMoon ? FLinearColor(0.56f, 0.68f, 1) : FMath::Lerp(FLinearColor(1, 0.93f, 0.82f), FLinearColor(1, 0.86f, 0.72f), Glow));
+	SunLight->CloudShadowStrength = bMoon ? 0.2f : 0.55f;
+
+	/* The eye gets used to the dark, but not all the way: a night must look like one. With a tool in the hand it is as clear as by day. */
+	const float Night = FMath::Max(float(1 - Light.day), 1 - float(FMath::SmoothStep(0.0, 0.4, Light.sun.z)));
+	static float Clear = 0;
+	Clear = FMath::FInterpTo(Clear, bBuilding ? 1.f : 0.f, Delta, 3);
+	FPostProcessSettings& S = Grade->Settings;
+	/* The clouds themselves take most of the light away, so the eye must be able to follow. */
+	S.AutoExposureMinBrightness = FMath::Lerp(12.6f, 7.4f, Night) - 5 * Grey;
+	S.AutoExposureMaxBrightness = FMath::Lerp(14.2f, 9.4f, Night);
+	S.AutoExposureBias = FMath::Lerp(0.3f, FMath::Lerp(-1.0f, 0.2f, Clear), Night) - 0.55f * Grey * (1 - Clear);
+	S.WhiteTemp = FMath::Lerp(6700.f, 7600.f, Night * (1 - Clear));
+	/* More and darker clouds with the weather. */
+	if (Cloud)
+	{
+		static TWeakObjectPtr<UMaterialInstanceDynamic> Changed;
+		if (!Changed.IsValid() && Cloud->GetMaterial()) { Changed = UMaterialInstanceDynamic::Create(Cloud->GetMaterial(), this); Cloud->SetMaterial(Changed.Get()); }
+		if (Changed.IsValid())
+		{
+			Changed->SetScalarParameterValue(TEXT("Cloud_GlobalCoverage"), FMath::Lerp(-0.42f, 0.22f, float(Sky.clouds)));
+			Changed->SetScalarParameterValue(TEXT("StormClouds"), float(FMath::Clamp(FMath::Max(Sky.thunder, Sky.rain - 0.3), 0.0, 0.6)));
+		}
+	}
+	if (Mist) Mist->SetFogDensity(0.0009f * float(1 + 7 * Sky.mist + 2.5 * FMath::Max(Sky.rain, Sky.snow) + Sky.dust * 3));
+
+	/* A flash of lightning nearby makes everything bright for a moment. */
+	if (Sky.thunder > 0 && Moment->Map) for (const Strike& Flash : StrikesIn(*Moment->Map, {ViewPoint.X, ViewPoint.Y}, 4000, Seconds - 0.25, Seconds, SeasonOf(Moment->Date.day_of_year, Moment->Map->Choices().climate, Choices), Choices))
+		S.AutoExposureBias += 1.6f * float(1 - (Seconds - Flash.second) / 0.25) * (Flash.seed % 3 ? 1.f : 0.5f);
+
+	/* Rain and snow: drops in a box in front of the camera. Each has its own place in the world, and comes in again at the other side when the camera moves on. */
+	const bool bSnow = Sky.snow > Sky.rain;
+	const float Falls = float(FMath::Max(Sky.rain, Sky.snow));
+	const int32 Count = PuffMesh && Falls > 0.03f ? FMath::RoundToInt32((bSnow ? 2600 : 2200) * FMath::Min(1.f, Falls * 1.3f)) : 0;
+	if (!RainPart && Count > 0)
+	{
+		RainPart = AddInstances(PuffMesh, {});
+		RainPart->SetNumCustomDataFloats(4);
+		RainPart->SetCastShadow(false);
+	}
+	if (!RainPart) return;
+	if (Count != RainPart->GetInstanceCount())
+	{
+		RainPart->ClearInstances();
+		TArray<FTransform> Fresh;
+		Fresh.Init(FTransform::Identity, Count);
+		if (Count) RainPart->AddInstances(Fresh, false, true, false);
+	}
+	if (!Count) return;
+	const double Wide = 56, Tall = 36, Speed = bSnow ? 1.6 : 11;
+	const FVector Middle = ViewPoint + ViewWay * 24;
+	const FVector Wind(Sky.wind.x, Sky.wind.y, 0);
+	const FQuat Lean = FRotationMatrix::MakeFromZX(FVector(0, 0, 1) * Speed - Wind * 0.6, FVector(1, 0, 0)).ToQuat();
+	const float Day = FMath::Lerp(0.35f, 1.f, float(Light.day));
+	TArray<FTransform> Where;
+	TArray<float> Data;
+	Where.Reserve(Count);
+	Data.Reserve(Count * 4);
+	auto Wrap = [](double V, double Mid, double Size) { return Mid + FMath::Fmod(FMath::Fmod(V - Mid, Size) + Size * 1.5, Size) - Size / 2; };
+	for (int32 i = 0; i < Count; i++)
+	{
+		auto Mixed = [](uint32 X) { X ^= X >> 16; X *= 0x7FEB352Du; X ^= X >> 15; X *= 0x846CA68Bu; X ^= X >> 16; return X; };
+		const double U = Mixed(i * 3 + 1) / 4294967296.0, V = Mixed(i * 3 + 2) / 4294967296.0, W = Mixed(i * 3 + 3) / 4294967296.0;
+		const double Own = bSnow ? 0.7 + 0.6 * W : 0.85 + 0.3 * W;
+		FVector P(U * Wide + Wind.X * 0.6 * Seconds, V * Wide + Wind.Y * 0.6 * Seconds, W * Tall - Speed * Own * Seconds);
+		if (bSnow) { P.X += FMath::Sin(Seconds * 1.1 + i) * 0.5; P.Y += FMath::Cos(Seconds * 0.9 + i * 1.7) * 0.5; }
+		P = FVector(Wrap(P.X, Middle.X, Wide), Wrap(P.Y, Middle.Y, Wide), Wrap(P.Z, Middle.Z, Tall));
+		/* One right before the lens would be a broad stripe over the picture. */
+		const float Close = float(FMath::Clamp((FVector::Dist(P, ViewPoint) - 2.5) / 4, 0.0, 1.0));
+		Where.Add(FTransform(bSnow ? FQuat::Identity : Lean, P * 100, (bSnow ? FVector(0.035) : FVector(0.011, 0.011, 0.5)) * FMath::Max(Close, 0.001f)));
+		Data.Append({0.86f * Day, 0.9f * Day, 0.96f * Day, bSnow ? 0.9f : 0.42f});
+	}
+	RainPart->BatchUpdateInstancesTransforms(0, Where, true, false, true);
+	RainPart->SetCustomData(0, Count - 1, Data, true);
 }
 
 URvPatchComponent* ARvWorld::AddPatch(UMaterialInterface* Material, bool bShadow)
@@ -1786,6 +1901,7 @@ void ARvWorld::Tick(float Delta)
 	if (bSlow && Delta > 0.06) UE_LOG(LogTemp, Display, TEXT("Riverfold long frame %d: lines %d, land %d, tiles %d, %.0f ms, game %.0f, render %.0f, gpu %.0f"), Frame, GRvLinesMade, GRvLandMade, GRvTiles, Delta * 1000, FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
 	MoveTrains(Delta); Lap(TEXT("trains"));
 	PlaySounds(Delta); Lap(TEXT("sounds"));
+	UpdateSky(Delta);
 	Written->Dequeue(Report);
 	/* Clouds must not hide the map. */
 	if (Cloud) Cloud->SetVisibility(ViewPoint.Z < 2600);
