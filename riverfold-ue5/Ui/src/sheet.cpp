@@ -217,7 +217,7 @@ struct Text {
 	template <class L, class F> void List(const char *n, const L &list, F &&f) { if (list.empty()) return; this->Name(n); this->out += '['; this->first = true; for (const auto &x : list) f(x); this->out += ']'; this->first = false; }
 	void One(const Button &b)
 	{
-		static const char *const SHAPES[] = {"normal", "main", "danger", "tab", "slider", "arrows", "field"}, *const NEEDS[] = {"nothing", "text", "number", "pick", "sure", "place", "vehicle", "station", "area", "file"};
+		static const char *const SHAPES[] = {"normal", "main", "danger", "tab", "slider", "arrows", "field"}, *const NEEDS[] = {"nothing", "text", "number", "pick", "sure", "place", "vehicle", "station", "area", "key", "file"};
 		static_assert(std::size(NEEDS) == size_t(Need::COUNT));
 		this->Object(nullptr, [&] {
 			this->Put("id", b.id); this->Put("icon", b.icon); this->Put("badge", b.badge); this->Put("text", b.text); this->Put("tip", b.tip); this->Put("why", b.why); this->Yes("off", !b.enabled); this->Yes("pressed", b.pressed);

@@ -5,6 +5,7 @@
 #include "rvui/company.h"
 #include "rvui/tools.h"
 #include "rvui/game.h"
+#include "rvui/keys.h"
 #include "rvui/music.h"
 #include "rvui/vehicles.h"
 
@@ -20,6 +21,7 @@ static std::vector<const std::vector<Maker> *> Lists()
 		&ToolWindows(),
 		&GameWindows(),
 		&MusicWindows(),
+		&KeyWindows(),
 		&CameraWindows(),
 	};
 }

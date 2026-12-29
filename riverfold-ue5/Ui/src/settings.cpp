@@ -212,6 +212,7 @@ static std::vector<Part> Likes(const Ask &ask, bool songs)
 		look.buttons.push_back(b);
 	}
 	Act tongue = Go(Open(ask, Window::Languages));
+	look.buttons.push_back(Press(53, "Buttons", "Keys", "All keys, and to change them", Go(Open(ask, Window::Keys))));
 	look.buttons.push_back(Press(52, "Language", "Language", "The language of all texts", tongue));
 	if (!songs) return out;
 	/* Which songs may play. */

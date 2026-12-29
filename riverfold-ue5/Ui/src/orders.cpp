@@ -411,6 +411,26 @@ static Part Choices(const Desk &d)
 	return p;
 }
 
+/** The chosen order stays chosen wherever it goes. */
+static int Chosen(int chosen, int from, int at) { return chosen == from ? at : from < at && chosen > from && chosen <= at ? chosen - 1 : at < from && chosen >= at && chosen < from ? chosen + 1 : chosen; }
+std::string MoveOrder(const World &w, const Ask &ask, int from, int to, Act &act)
+{
+	const Kind kind = Kind(ask.kind);
+	const Unit *u = kind != Kind::All && kind < Kind::COUNT ? Find(w, kind, ask.about) : nullptr;
+	if (!u || u->company != ask.company) return "It no longer exists.";
+	if (u->state == TrainState::Crashed) return "It is wrecked.";
+	const Dispatch &all = AllOf(w, kind);
+	const auto l = all.lists.find(u->list);
+	const int n = l == all.lists.end() ? 0 : int(l->second.orders.size());
+	if (from < 0 || to < 0 || from >= n || to >= n) return "This order no longer exists.";
+	std::vector<Order> now = Moved(l->second.orders, from, to);
+	const Eyes eyes(w);
+	if (const std::string why = all.WhyNot(u->id, now, eyes.scene); !why.empty()) return why;
+	act = Send(ask, {Tell(ask, kind, SetOrders{u->id, std::move(now)})});
+	if (ask.other) { act.go = ask; act.go->other = uint32_t(Chosen(int(ask.other) - 1, from, to) + 1); }
+	return "";
+}
+
 Sheet MakeOrders(const World &w, const Ask &ask)
 {
 	Sheet s;
@@ -471,8 +491,7 @@ Sheet MakeOrders(const World &w, const Ask &ask)
 		Ask to = ask;
 		to.other = i == d.chosen ? 0 : uint32_t(i + 1);
 		r.act = Go(to);
-		/* The chosen order stays chosen wherever it goes. */
-		auto after = [&](int from, int at) { const int c = d.chosen; return c == from ? at : from < at && c > from && c <= at ? c - 1 : at < from && c >= at && c < from ? c + 1 : c; };
+		auto after = [&](int from, int at) { return Chosen(d.chosen, from, at); };
 		r.buttons.push_back(Grey(Press(1, "SkipOrder", "", "Go on with this order now", Send(ask, {Tell(ask, kind, SkipTo{u.id, i})})), d.wreck));
 		r.buttons.push_back(Grey(Grey(Press(2, "Up", "", "One place up", i ? d.Set(Moved(d.orders, i, i - 1), after(i, i - 1)) : Act{}), d.wreck), i ? "" : "It is the first one."));
 		r.buttons.push_back(Grey(Grey(Press(3, "Down", "", "One place down", i + 1 < n ? d.Set(Moved(d.orders, i, i + 1), after(i, i + 1)) : Act{}), d.wreck), i + 1 < n ? "" : "It is the last one."));
