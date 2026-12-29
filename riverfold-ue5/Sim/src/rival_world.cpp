@@ -544,6 +544,21 @@ StationDraft World::EndDraft(const RivalLine &l, Vec2 at, Vec2 way) const
 	d.bays = uint8_t(ship ? DOCK : l.size);
 	return d;
 }
+/** Works out some tiles of land below something large that comes next, so that building it takes no long step. False: there was still something to do. */
+bool World::ReadyLand(Vec2 middle, Vec2 way, Vec2 size, int most)
+{
+	constexpr double BESIDE = 34 + TILE * 0.71; // The banks, and half a tile.
+	const Vec2 along = way.Unit(), aside = along.Left();
+	const double far = size.Length() / 2 + BESIDE;
+	auto of = [](double v) { return std::clamp(int(std::floor((v + REGION_HALF) / TILE)), 0, TILE_COUNT - 1); };
+	int done = 0;
+	for (int ty = of(middle.y - far); ty <= of(middle.y + far); ty++) for (int tx = of(middle.x - far); tx <= of(middle.x + far); tx++) {
+		const Vec2 off = Vec2{(tx + 0.5) * TILE - REGION_HALF, (ty + 0.5) * TILE - REGION_HALF} - middle;
+		if (std::abs(off.Dot(along)) > size.x / 2 + BESIDE || std::abs(off.Dot(aside)) > size.y / 2 + BESIDE) continue;
+		if (this->land.Prepare(ty * TILE_COUNT + tx) && ++done >= most) return false;
+	}
+	return done == 0;
+}
 /** The station that an oil rig has by itself, or 0. */
 uint32_t World::RigStop(const Party &party) const
 {
@@ -1242,6 +1257,7 @@ void World::Think(Rival &r)
 				r.tries = 0;
 			}
 			if (l.stops[n]) { r.stage = n == 0 ? Stage::Second : Stage::Shed; return; } // An oil rig has its own landing, and trams take over the stops of the buses.
+			if (l.kind == RivalLine::Kind::Air && !this->ReadyLand(l.at[n], r.ways[n], FieldSize(l.size), 6)) { r.next = int64_t(this->tick) + 1; return; }
 			if (whole) done = this->Act(r, BuildStation{this->EndDraft(l, l.at[n], r.ways[n])});
 			else {
 				Vec2 at = l.at[n];
@@ -1501,7 +1517,16 @@ void World::StepRivals()
 	}
 	Rival *one = nullptr;
 	for (auto &[id, r] : all.all) if (r.next <= int64_t(this->tick) && (!one || r.next < one->next)) one = &r;
-	if (one) this->Think(*one);
+	if (one) { this->Think(*one); return; }
+	/* Where ships can go takes long to work out on a big map. So that is done here, one size each time, before a company asks for it. It changes nothing in the game. */
+	if (all.all.empty() || !this->ships) return;
+	const int32_t year = this->economy->clock.calendar ? DateOf(this->economy->clock.calendar).year : 1925;
+	for (Cargo c : {Cargo::Coal, Cargo::People}) if (const std::vector<int> best = BestShips(c, year, DockOf(DOCK).depth); !best.empty()) {
+		const ShipSize &size = ShipModels()[size_t(best[0])].size;
+		if (this->ships->HasSea(size)) continue;
+		this->ships->SeaFor(size);
+		return;
+	}
 }
 
 } // namespace rv

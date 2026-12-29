@@ -198,7 +198,7 @@ static void TestWater()
 	const SeaPtr sea = w.Fleet()->SeaFor({12, 40, 40});
 	Vec2 best{};
 	std::map<int, int> sizes;
-	for (int32_t p : sea->part) if (p >= 0) sizes[p]++;
+	for (int32_t p : sea->part.All()) if (p >= 0) sizes[p]++;
 	int part = -1;
 	for (auto &[p, n] : sizes) if (part < 0 || n > sizes[part]) part = p;
 	for (size_t i = 0; i < sea->part.size(); i++) if (sea->part[i] == part) best = sea->chart->PointOf(int(i));
