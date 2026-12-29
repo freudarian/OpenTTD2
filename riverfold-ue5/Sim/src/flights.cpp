@@ -232,19 +232,30 @@ void Planes::Avoid(int64_t tick)
 		const double seconds = AIR_SOON * 1.5;
 		const bool busy = tick < s->dodge_until;
 		const int was = s->dodge;
+		std::vector<double> near;
 		for (const Plane *o : this->aloft) {
 			if (o == s || (o->phase == Phase::Flying && !o->over && (far || o->id > s->id)) || (far && o->phase == Phase::Landing && o->id > s->id && o->way.length - o->along > FAR_OUT)) continue;
 			const double high = o->phase == Phase::Circling && o->layer >= 0 ? o->layer * AIR_STEP : o->z; // Where it is, or will be soon.
-			if (std::min(std::abs(o->z - s->z), std::abs(high - s->z)) >= AIR_GAP) continue;
+			const bool urgent = std::min(std::abs(o->z - s->z), std::abs(high - s->z)) < AIR_GAP;
+			if (!urgent && std::abs(o->z - s->z) > AIR_STEP) continue;
 			double when = 0;
 			if (o->phase == Phase::Circling && (o->round - s->round).Length() > 1) { if (!Enters(*s, *o, AIR_SOON * 2.5, Bend(*o) + AIR_NEAR)) continue; when = std::max(0.0, (o->round - s->p).Length() - Bend(*o)) / std::max(s->speed, 1.0); }
 			else if (!Near(*s, *o, seconds, AIR_NEAR * 1.5, &when)) continue;
-			if (when >= soonest) continue;
+			near.push_back(o->z);
+			if (!urgent || when >= soonest) continue;
 			soonest = when;
 			/* Above whoever comes down, else to the nearest side. */
 			s->dodge = o->phase == Phase::Landing && s->z > o->z - AIR_GAP / 2 ? 1 : busy ? was : s->z >= std::max(high, o->z) ? 1 : -1;
 			s->dodge_z = high + s->dodge * AIR_STEP / 2;
 			s->dodge_until = tick + 80;
+		}
+		/* It stays between the ones above and below it now. Through one of them it would stop beside it and stay there. */
+		if (soonest < 1e9) {
+			double low = -1e9, top = 1e9;
+			for (double z : near) if (z > s->z) top = std::min(top, z); else low = std::max(low, z);
+			const double half = std::min(AIR_STEP / 2, (top - low) / 2);
+			s->dodge_z = std::clamp(s->dodge_z, low + half, top - half);
+			s->dodge = s->dodge_z > s->z ? 1 : -1;
 		}
 	}
 }

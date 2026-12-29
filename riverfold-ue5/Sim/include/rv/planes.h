@@ -38,6 +38,7 @@ const std::vector<PlaneModel> &PlaneModels();
 bool OnSale(const PlaneModel &model, int32_t year);
 int32_t AllowedReliability(const PlaneModel &model, int32_t year, int32_t age);
 int32_t RoomFor(const PlaneModel &model, Cargo kind);
+int ServeTicks(const PlaneModel &model); ///< How long the stairs and trucks take to come to it at a stand, and as long to go.
 int32_t WorldSpeed(int32_t kmh, int32_t divide); ///< How fast an aircraft really goes in the world. Setting::AirPace: 1 as on paper.
 
 /* ---------------------------------------------------------------- Aircraft */
@@ -142,6 +143,7 @@ public:
 	double BankOf(const Plane &plane) const; ///< How far it leans over in a bend, in radians, to the left above 0.
 	/** How busy an airport is, and what holds things up. */
 	struct Report { bool closed = false; int stands = 0, used = 0, hangars = 0, above = 0, starting = 0, rolling = 0; int32_t runway = 0; std::string text; }; ///< Above: circling. Runway: thousandths of the time in use, lately.
+	double Served(const Plane &plane, int64_t tick) const; ///< Stairs and trucks at a stand: 0 away, 1 all there. For the picture.
 	Report ReportOf(uint32_t field, const Scene &scene) const;
 	/** What makes an order impossible or dangerous for a model: too far, too large, or a short runway. For the buying window and the order list. */
 	struct Warning { bool refuse = false; std::string text; };

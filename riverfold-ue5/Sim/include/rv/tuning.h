@@ -341,6 +341,10 @@ constexpr double FINAL = 1000, FINAL_MOST = 5500; ///< Length of the straight li
 constexpr double FAR_OUT = 1900;          ///< So far before a landing it still gives way to others.
 constexpr double ASK_FAR = 4000;          ///< It asks for a landing so far from the circles.
 constexpr double LIFT_PART = 0.55;        ///< Part of the runway that it needs after which it leaves the ground.
+/* An aircraft at a stand: stairs and trucks come, stay for a moment, and go before it leaves. Loading goes on until they go. */
+constexpr int SERVE_LEAST = 80, SERVE_MOST = 180; ///< Ticks in which they come, and again to go: 4 seconds for the smallest, 9 for the largest. Real ones take half an hour, but a day lasts 2.5 seconds here and stands are what a busy airport lacks.
+constexpr int SERVE_LENGTH = 500;         ///< Decimetres: from this length on it takes the most.
+constexpr int SERVE_STAY = 40;            ///< And two seconds between, when there is nothing to load.
 constexpr double START_WAIT = 25;         ///< When somebody waits so long to start, the landings leave a gap.
 constexpr double HOVER = 40;              ///< Height above the ground where a helicopter stops flying and goes straight down,
 constexpr double RIG_PAD_OUT = 43.5;      ///< Metres from the middle of the deck to the landing for helicopters.
