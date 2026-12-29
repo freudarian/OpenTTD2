@@ -543,7 +543,8 @@ private:
 				const double x = k * (.27 + i * .055), end = -.62 + i * .075; const V3 h = this->hair * (k > 0 ? .85 : 1);
 				this->c.Stroke(Curve({{x * .8, .62}, {x * 1.02, .25}, {x * 1.06, -.15}, {x * 1.10, end}}, false), .034, .026, [h, x](double u, double v) { return h * (1.05 + .30 * std::sin(v * 85 + (u - x) * 55)) + V3{.008, .007, .006}; }, {.035, .02, .4, .015, .03, .6});
 				if (i % 2 == 0) this->c.Stroke({{x * 1.095, end + .09}, {x * 1.09, end + .14}}, .032, .032, Flat(Rgb(0xE0B04A)), {.02, .4, .3, .008, .012, .7});
-				} break;
+				}
+				break;
 			case 17:
 				for (double k : {-1.0, 1.0}) this->c.Blob(k * .285, .945, .145, .130, this->Strands([k](double x, double y) { return P{std::hypot(x - k * .285, y - .93) * 5, x * .5}; }), clay);
 				this->c.Area(Curve(this->Fit(Mirrored({{0, .91}, {.32, .83}, {.455, .50}, {.465, .10}, {.475, -.20}, {.44, -.46}, {.30, -.52}, {0, -.4}})), true), this->Down(), clay); break;
