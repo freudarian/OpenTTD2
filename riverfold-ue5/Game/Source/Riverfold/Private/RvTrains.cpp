@@ -495,7 +495,7 @@ void ARvHud::DrawRails(const ARvPlayer& P, float S)
 	if (A->bOk) { Row(TEXT(""), A->About, A->bTight ? Red : Pale); }
 	else Row(TEXT(""), A->Problem.Left(34), Red);
 	const double Dot = FMath::Max(2.0, P.World->ViewPoint.Z * 0.008);
-	for (const FVector& M : A->Marks) Ring(P, M, Dot, A->bTight ? Warm : Good, 3 * S, false);
+	for (const FVector& M : A->Marks) Ring(P, M, Dot, A->bTight ? Warm : ::Good, 3 * S, false);
 	if (A->bOk) return;
 	if (!A->Where.IsZero()) Ring(P, A->Where, Dot * 1.6, Red, 3 * S, false);
 	float Mx = 0, My = 0;

@@ -65,7 +65,7 @@ public:
 	uint32 Subject = 0;                ///< The town or industry of the window.
 	void OpenSheet(int32 New, uint32 About = 0);
 	bool bNames = true;                ///< Of towns and stations, in the world.
-	std::optional<rv::PaperPage> Paper;     ///< The page that lies open.
+	std::optional<rv::Page> Paper;     ///< The page that lies open.
 	double PaperUntil = 0;
 	FBox2D Window = FBox2D(ForceInit);
 	const FRvTrainInfo* Info(uint32 Id) const;

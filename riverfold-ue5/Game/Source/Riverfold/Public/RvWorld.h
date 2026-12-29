@@ -133,7 +133,7 @@ public:
 	static bool Load(const UObject* Context, const FString& Name); ///< Starts again with a saved game. False if there is none.
 	FString Report;                                      ///< What saving or loading has to say. The player empties it.
 	const rv::Terrain& Land() const { return Shared->World->land; }
-	std::optional<rv::PaperPage> NextPage();
+	std::optional<rv::Page> NextPage();
 	std::optional<rv::Line> NextLine();
 	void ClosePage();
 	rv::Result Do(const decltype(rv::Command::what)& What); ///< The only way for a player to change something.

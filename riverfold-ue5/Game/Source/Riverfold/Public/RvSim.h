@@ -9,10 +9,7 @@
 #undef OUT
 #include "rv/world.h"
 #include "rv/surface.h"
-/* The rules have two things called Page: a page of the story (scenario.h) and one of the newspaper. Here the newspaper's is rv::PaperPage. */
-#define Page PaperPage
 #include "rv/paper.h"
-#undef Page
 #pragma pop_macro("OUT")
 #pragma pop_macro("IN")
 #pragma pop_macro("PI")
