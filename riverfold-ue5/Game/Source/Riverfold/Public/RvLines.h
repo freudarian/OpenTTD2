@@ -4,6 +4,8 @@
 #include "RvPatch.h"
 #include "rvart/line.h"
 #include "RvSim.h"
+#include "rvart/way.h"
+#include "rv/addon.h"
 
 inline rv::Vec3 Mix(const rv::Vec3& A, const rv::Vec3& B, double F) { return {A.x + (B.x - A.x) * F, A.y + (B.y - A.y) * F, A.z + (B.z - A.z) * F}; }
 inline FVector Cm(const rv::Vec3& P) { return FVector(P.x, P.y, P.z) * 100; }
@@ -32,6 +34,10 @@ struct FRvPortal
 };
 TArray<FRvPortal> PortalsIn(const rv::Network& Net, rv::Vec2 Low, rv::Vec2 High);
 bool IsFreeBelow(const rv::Network& Net, const rv::Edge& Edge, double S);
+/** What trains ride on there: rails, the beam of a monorail or the guideway of a maglev. */
+rv::art::Way RvWayOf(const rv::Edge& Edge);
+/** How far a beam or guideway leans at a place, to the left of the direction of the edge above 0. The track and its trains both use this. */
+double RvLeanAt(const rv::Network& Net, const rv::Edge& Edge, double S);
 
 /** What the player is drawing, with everything worked out. */
 struct FRvPreview

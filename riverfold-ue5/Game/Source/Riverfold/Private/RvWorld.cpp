@@ -729,6 +729,9 @@ void ARvWorld::FollowNetwork()
 			auto Rails = [](const Edge* Of) { return Of && Of->kind == Kind::Road && (Of->tram || !SpecOf(Of->road).cars); };
 			if (Rails(A)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*A))); C.Trams.Remove(i); C.Wanted++; }
 			if (Rails(B)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*B))); C.Trams.Add(i); C.Wanted++; }
+			auto Fine = [](const Edge* Of) { return Of && Of->kind == Kind::Track && Of->rail != Rail::Plain; };
+			if (Fine(A)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*A))); C.Ways.Remove(i); C.Wanted++; }
+			if (Fine(B)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*B))); C.Ways.Add(i); C.Wanted++; }
 			if (Special(A)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*A))); C.Spans.Remove(i); C.Wanted++; }
 			if (Special(B)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*B))); C.Spans.Add(i); C.Wanted++; }
 			LandRect Rect{INT32_MAX, INT32_MAX, INT32_MIN, INT32_MIN};
@@ -872,7 +875,7 @@ void ARvWorld::UpdateHomes()
 			C.bBusy = true;
 			BusyHomes++;
 			static const bool bTrees = FCString::Strifind(FCommandLine::Get(), TEXT("RvStreets=")) != nullptr;
-			UE::Tasks::Launch(TEXT("RvHomes"), [Shared = Shared, Housed = Housed, Key, W = FRvHomesWanted{Moment, Square, C.Houses, C.Sites, C.Slabs, C.Depots, C.Spans, C.Yards, C.Stops, C.Trams, C.Canals, C.Shipyards, bTrees}] {
+			UE::Tasks::Launch(TEXT("RvHomes"), [Shared = Shared, Housed = Housed, Key, W = FRvHomesWanted{Moment, Square, C.Houses, C.Sites, C.Slabs, C.Depots, C.Spans, C.Yards, C.Stops, C.Trams, C.Canals, C.Shipyards, bTrees, C.Ways}] {
 				if (Shared->bStop) return;
 				FRvHomes H = MakeHomes(Shared->World->land, W);
 				H.Cell = Key;

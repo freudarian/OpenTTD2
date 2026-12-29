@@ -45,6 +45,7 @@ struct FRvHomesWanted
 	TArray<uint32> Trams;                      ///< Roads with rails.
 	TArray<uint32> Canals, Shipyards;
 	bool bTrees = false;                       ///< Gives each house of the test region a tree behind it, to measure gardens.
+	TArray<uint32> Ways;                       ///< Tracks that are not plain: with wires, a beam or a guideway.
 };
 /** Runs on any thread. */
 FRvHomes MakeHomes(const rv::Terrain& Land, const FRvHomesWanted& Wanted);

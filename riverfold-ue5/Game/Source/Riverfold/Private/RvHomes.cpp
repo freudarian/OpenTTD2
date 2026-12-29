@@ -161,6 +161,7 @@ struct FBuilder
 	void AddYard(const Yard& Y);
 	void AddCanal(uint32 Id, const FRvMoment& Now);
 	void AddDock(const Slab& S);
+	void AddWay(uint32 Id, const FRvMoment& Now, FRvMesh& Mesh);
 	void AddAirport(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh);
 	void AddShipyard(const Shipyard& Y);
 	void AddTram(uint32 Id, const FRvMoment& Now, FRvMesh& Mesh);
@@ -542,9 +543,57 @@ void FBuilder::AddBays(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh)
 	AddShape(Mesh, art::PaveBayYard(Art), Out.Origin);
 }
 
+/** A track that is not plain: masts and wires, or the beam of a monorail, or the guideway of a maglev. */
+void FBuilder::AddWay(uint32 Id, const FRvMoment& Now, FRvMesh& Mesh)
+{
+	const Edge* E = Net.GetEdge(Id);
+	if (!E || E->kind != Kind::Track || E->Length() < 1) return;
+	const double Long = E->Length();
+	auto Along = [E, Long](double S) {
+		const double On = FMath::Clamp(S, 0.0, Long);
+		const Vec2 P = E->path.At(On);
+		return FrameAt({P.x, P.y, E->Z(On)}, E->path.Direction(On));
+	};
+	auto BedAt = [E](double S) { return Bed(E->bridge[FMath::Clamp(FMath::RoundToInt32(S / E->Spacing()), 0, int32(E->bridge.size()) - 1)]); };
+	const art::Way Way = RvWayOf(*E);
+	if (Way == art::Way::Rails)
+	{
+		if (LikeOf(E->rail) != Rail::Electric) return;
+		art::WireArt Wires;
+		Wires.along = Along; Wires.from = 0; Wires.to = Long;
+		Wires.free = [E](double S) { for (double Road : E->crossings) if (FMath::Abs(S - Road) < 9) return false; return true; };
+		Wires.roof = [BedAt](double S) { return BedAt(S) == Bed::Tunnel; };
+		for (const art::Placement& P : art::BuildWires(Wires)) Add(P);
+		return;
+	}
+	art::WayArt Art;
+	Art.way = Way; Art.along = Along; Art.from = 0; Art.to = Long;
+	Art.lean = [this, E](double S) { return RvLeanAt(Net, *E, S); };
+	Art.bed = [BedAt](double S) { const Bed Is = BedAt(S); return Is == Bed::Bridge ? art::WayBed::Bridge : Is == Bed::Tunnel ? art::WayBed::Tunnel : art::WayBed::Ground; };
+	art::Shape Body;
+	art::PaveWay(Art, Body);
+	AddShape(Mesh, Body, Out.Origin);
+	for (const art::Placement& P : art::DressWay(Art)) Add(P);
+	/* A buffer at an open end, but not in front of a depot. */
+	for (const bool bAtB : {false, true})
+	{
+		const Node* N = Net.GetNode(bAtB ? E->b : E->a);
+		if (!N || N->edges.size() != 1) continue;
+		bool bDepot = false;
+		if (Now.Rails) for (const auto& [Did, D] : Now.Rails->depots) bDepot |= D.node == N->id;
+		if (bDepot) continue;
+		std::vector<art::Placement> End;
+		art::Frame F = Along(bAtB ? Long : 0);
+		if (!bAtB) { F.x = F.x * -1.0; F.y = F.y * -1.0; }
+		art::AddWayEnd(Way, F, End);
+		for (const art::Placement& P : End) Add(P);
+	}
+}
+
 void FBuilder::AddDepot(const Depot& D)
 {
 	art::DepotArt Art;
+	if (const Node* N = Net.GetNode(D.node); N && !N->edges.empty()) if (const Edge* E = Net.GetEdge(N->edges[0])) Art.way = RvWayOf(*E);
 	Art.company = CompanyColour;
 	Art.seed = D.id;
 	for (const art::Placement& P : art::BuildDepot(Art, FrameAt(D.p, D.in * -1.0)).still) Add(P);
@@ -793,6 +842,7 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 		if (S->second.bays) B.AddBays(S->second, Now, Bodies); else B.AddPlatform(S->second, *Now.Layout, Bodies);
 	}
 	for (uint32 Id : Wanted.Trams) B.AddTram(Id, Now, Bodies);
+	for (uint32 Id : Wanted.Ways) B.AddWay(Id, Now, Bodies);
 	for (uint32 Id : Wanted.Canals) B.AddCanal(Id, Now);
 	if (Now.Harbours) for (uint32 Id : Wanted.Shipyards) if (const auto Y = Now.Harbours->yards.find(Id); Y != Now.Harbours->yards.end()) B.AddShipyard(Y->second);
 	if (Now.Lanes) for (uint32 Id : Wanted.Yards) if (const auto Y = Now.Lanes->streets->yards.find(Id); Y != Now.Lanes->streets->yards.end()) B.AddYard(Y->second);

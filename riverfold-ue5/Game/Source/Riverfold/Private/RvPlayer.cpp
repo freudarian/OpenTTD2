@@ -158,6 +158,12 @@ void ARvPlayer::Play(float Delta)
 	if (Hit(EKeys::Escape)) { if (Sheet && !bChain) OpenSheet(RvNoSheet); else if (bChain) EndChain(); else ChooseTool(RvLook); }
 	if (Hit(EKeys::Z) && (Down(EKeys::LeftControl) || Down(EKeys::RightControl))) Undo();
 	if (Hit(EKeys::X) && Tool == RvDrawRoad) bStraight = !bStraight;
+	if (Tool == RvDrawTrack && Hit(EKeys::K))
+	{
+		/* The next kind of track that exists in this year. */
+		EndChain();
+		do RailSort = Rail((int32(RailSort) + 1) % int32(Rail::COUNT)); while (RailSort != Rail::Plain && (!SpecOf(RailSort).from || SpecOf(RailSort).from > World->Now().Date.year));
+	}
 	if (Tool == RvDrawRoad)
 	{
 		/* Only the kinds that exist in this year. */
@@ -285,6 +291,7 @@ Draft ARvPlayer::MakeDraft(const FVector2D& To) const
 	D.straight = bStraight;
 	D.steady = bSteady;
 	D.bridge = Bridge;
+	if (D.kind == Kind::Track) D.rail = RailSort;
 	if (D.kind == Kind::Road) { D.road = RoadSort; D.one_way = bRoadOneWay ? 1 : 0; D.tram = bRoadRails; }
 	return D;
 }
@@ -834,6 +841,7 @@ void ARvPlayer::RunTest(float Delta)
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvCanals"))) { ShootCanals(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvShips"))) { ShootShips(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvAir"))) { ShootAir(Delta); return; }
+	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvWays"))) { ShootWays(Delta); return; }
 	if (bShots && bTrains) { ShootTrains(Delta); return; }
 	if (bShots)
 	{
@@ -1066,7 +1074,7 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 		Y += 21 * S;
 	};
 	const bool bRoad = Kind == Kind::Road;
-	DrawRect(Panel, X, Y, W, ((Plan && Plan->line.size() > 1 ? 385 + (Plan->bridge_length > 0 ? 21 : 0) + (Plan->tunnel_length > 0 ? 21 : 0) : 161) + (bRoad ? 63 : 0)) * S);
+	DrawRect(Panel, X, Y, W, ((Plan && Plan->line.size() > 1 ? 385 + (Plan->bridge_length > 0 ? 21 : 0) + (Plan->tunnel_length > 0 ? 21 : 0) : 161) + (bRoad ? 63 : Kind == Kind::Track ? 21 : 0)) * S);
 	Y += 9 * S;
 	DrawText(bRoad ? TEXT("Road") : Kind == Kind::Canal ? TEXT("Canal   (K: back to roads)") : TEXT("Track"), Warm, X + 12 * S, Y, Font, 1.25f * S);
 	Y += 28 * S;
@@ -1079,6 +1087,7 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 		Row(TEXT("Direction"), P.RoadSort == RoadKind::Highway ? TEXT("one way, always") : P.bRoadOneWay ? TEXT("one way   (O)") : TEXT("both ways   (O)"), Pale);
 		Row(TEXT("Tram rails"), !Sort.cars ? TEXT("yes, always") : P.bRoadRails ? TEXT("yes   (Y)") : TEXT("no   (Y)"), Pale);
 	}
+	if (Kind == Kind::Track) Row(TEXT("Kind"), FString::Printf(TEXT("%s   (K)"), UTF8_TO_TCHAR(SpecOf(P.RailSort).name)), P.RailSort == Rail::Plain ? Pale : Blue);
 	Row(TEXT("Aim the end"), P.bPinned ? TEXT("pull, then let go") : TEXT("hold the button and pull"), P.bPinned ? Blue : Pale);
 	Row(TEXT("Slope"), P.bSteady ? TEXT("even, through hills   (G)") : TEXT("follows the land   (G)"), Pale);
 	Row(TEXT("Bridges"), (P.Bridge == BridgeKind::Auto ? FString(TEXT("best kind")) : FString(UTF8_TO_TCHAR(SpecOf(P.Bridge).name))) + TEXT("   (B)"), Pale);

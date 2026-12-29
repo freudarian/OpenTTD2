@@ -40,8 +40,71 @@ static TSharedPtr<FRvGpuMesh> FromSurface(const Surface& S, const FVector& Origi
 
 static FRotator Along(Vec2 D) { return FRotator(0, FMath::RadiansToDegrees(FMath::Atan2(D.y, D.x)), 0); }
 
+art::Way RvWayOf(const Edge& E)
+{
+	if (E.kind != Kind::Track) return art::Way::Rails;
+	const Rail Like = LikeOf(E.rail);
+	return Like == Rail::Monorail ? art::Way::Beam : Like == Rail::Maglev ? art::Way::Glide : art::Way::Rails;
+}
+
+double RvLeanAt(const Network& Net, const Edge& E, double S)
+{
+	const art::Way Way = RvWayOf(E);
+	if (Way == art::Way::Rails) return 0;
+	const double Long = E.Length();
+	/* The track goes on through a node with two tracks of the same kind. */
+	struct FNext { const Edge* Is = nullptr; bool bSame = true; };
+	auto Beyond = [&](const Edge& From, bool bAtB) {
+		FNext Out;
+		const Node* N = Net.GetNode(bAtB ? From.b : From.a);
+		if (!N || N->edges.size() != 2) return Out;
+		const Edge* Other = Net.GetEdge(N->edges[0] == From.id ? N->edges[1] : N->edges[0]);
+		if (!Other || Other->id == From.id || RvWayOf(*Other) != Way) return Out;
+		Out.Is = Other;
+		/* It goes on in the same direction when it begins where this one ends. */
+		Out.bSame = bAtB ? Other->a == From.b : Other->b == From.a;
+		return Out;
+	};
+	auto Bend = [&](double At) {
+		if (At >= 0 && At <= Long) return E.path.Curve(At);
+		const bool bAtB = At > Long;
+		const FNext Next = Beyond(E, bAtB);
+		if (!Next.Is) return 0.0;
+		const double Past = bAtB ? At - Long : -At, Far = Next.Is->Length();
+		if (Past > Far) return 0.0;
+		const double There = bAtB ? (Next.bSame ? Past : Far - Past) : (Next.bSame ? Far - Past : Past);
+		return Next.Is->path.Curve(There) * (Next.bSame ? 1 : -1);
+	};
+	/* Metres to the nearest place that must be level: an end, a switch, or a road. */
+	auto Level = [&](double At) {
+		double Near = 1e9;
+		for (double Road : E.crossings) Near = FMath::Min(Near, FMath::Abs(At - Road));
+		for (const bool bAtB : {false, true})
+		{
+			double Gone = bAtB ? Long - At : At;
+			const Edge* Now = &E;
+			bool bEnd = bAtB;
+			for (int32 Hops = 0; Hops < 8 && Gone < art::LEAN_ROOM + 5; Hops++)
+			{
+				const FNext Next = Beyond(*Now, bEnd);
+				if (!Next.Is) { Near = FMath::Min(Near, Gone); break; }
+				/* We leave the next one at its other end. */
+				const bool bCameAtA = bEnd ? Next.bSame : !Next.bSame;
+				for (double Road : Next.Is->crossings) Near = FMath::Min(Near, Gone + (bCameAtA ? Road : Next.Is->Length() - Road));
+				Gone += Next.Is->Length();
+				bEnd = bCameAtA;
+				Now = Next.Is;
+			}
+		}
+		return Near;
+	};
+	return art::LeanAt(Way, Bend, Level, FMath::Clamp(S, 0.0, Long));
+}
+
 static void AddTrack(const Edge& E, bool bOpenA, bool bOpenB, FStrip& Bed, FStrip& Rails, TArray<FTransform>& Sleepers)
 {
+	/* A beam or a guideway comes with the buildings, and has no rails and sleepers. */
+	const bool bRails = RvWayOf(E) == art::Way::Rails;
 	const int32 Count = int32(E.line.size());
 	const FVector3f Up(0, 0, 1);
 	for (int32 i = 0; i < Count; i++)
@@ -83,7 +146,7 @@ static void AddTrack(const Edge& E, bool bOpenA, bool bOpenB, FStrip& Bed, FStri
 			Bed.Add(P - Left * Top - FVector(0, 0, 12), N, -TopU, S);
 			if (bLast) Bed.Quad(C, C + 1, C + 2, C + 3); else Bed.Quad(C + 3, C + 2, C + 1, C);
 		}
-		for (int32 Side = -1; Side <= 1; Side += 2)
+		if (bRails) for (int32 Side = -1; Side <= 1; Side += 2)
 		{
 			const FVector C = P + Left * (Side * 75.0);
 			const double Top = RAIL_TOP * 100;
@@ -96,7 +159,7 @@ static void AddTrack(const Edge& E, bool bOpenA, bool bOpenB, FStrip& Bed, FStri
 			if (i > 0) for (uint32 k : {0u, 2u, 4u}) Rails.Quad(Q + k - 12, Q + k, Q + k + 1, Q + k - 11);
 		}
 	}
-	const int32 Rows = FMath::Max(1, FMath::RoundToInt(E.Length() / 0.65));
+	const int32 Rows = bRails ? FMath::Max(1, FMath::RoundToInt(E.Length() / 0.65)) : 0;
 	for (int32 i = 0; i < Rows; i++)
 	{
 		const double S = (i + 0.5) * E.Length() / Rows;

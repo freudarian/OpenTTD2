@@ -55,6 +55,7 @@ public:
 	/* Stations, depots and signals. */
 	int32 Tracks = 2, SignalType = 0, Every = 250;
 	rv::RoadKind RoadSort = rv::RoadKind::Street; ///< What the road tool draws.
+	rv::Rail RailSort = rv::Rail::Plain; ///< And the track tool: plain, with wires, a monorail or a maglev.
 	bool bRoadOneWay = false, bRoadRails = false;
 	bool bCanal = false;               ///< The road tool draws a canal.
 	rv::Kind DrawKind() const { return Tool == RvDrawTrack ? rv::Kind::Track : bCanal ? rv::Kind::Canal : rv::Kind::Road; }
@@ -124,6 +125,7 @@ private:
 	void ShootCanals(float Delta);
 	void ShootShips(float Delta);
 	void ShootAir(float Delta);
+	void ShootWays(float Delta);
 	void Film(float Delta);
 	FVector2D Stage = FVector2D::ZeroVector;
 	double StageTurn = 0;

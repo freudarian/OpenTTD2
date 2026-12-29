@@ -68,7 +68,7 @@ struct FRvHomeCell
 	bool bBusy = false;
 	TArray<rv::House> Houses;
 	TArray<rv::SitePtr> Sites;
-	TArray<uint32> Slabs, Depots, Spans, Yards, Stops, Trams, Canals, Shipyards;
+	TArray<uint32> Slabs, Depots, Spans, Yards, Stops, Trams, Canals, Shipyards, Ways;
 	FRvHomes Content;
 	uint32 Version = 0;              ///< Of the content.
 	int32 Level = 0;                 ///< How much of it is shown: 0 nothing, 3 everything.

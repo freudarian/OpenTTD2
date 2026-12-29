@@ -1340,6 +1340,109 @@ void ARvPlayer::ShootAir(float Delta)
 	if (TestWait > 1000.5) { TestWait = 0.001; Settled = 0; if (++Shot >= int32(UE_ARRAY_COUNT(Views))) { Shot = UE_ARRAY_COUNT(Views) - 1; FGenericPlatformMisc::RequestExit(false); } }
 }
 
+/** Pictures of a track with wires, a monorail and a maglev, each with a train, with -RvShots -RvWays -RvYear=2015. */
+void ARvPlayer::ShootWays(float Delta)
+{
+	struct FView { const TCHAR* Name; int32 Kind; int32 Spot; double Distance, Yaw, Pitch; };
+	static const FView Views[] = {{TEXT("1-wires-bend"), 0, 0, 90, 30, -22}, {TEXT("1-wires-train"), 0, 2, 45, 35, -12},
+		{TEXT("2-beam-bend"), 1, 0, 90, 30, -22}, {TEXT("2-beam-low"), 1, 0, 30, 80, -8}, {TEXT("2-beam-depot"), 1, 1, 70, 150, -20}, {TEXT("2-beam-train"), 1, 2, 45, 35, -12}, {TEXT("2-beam-train-front"), 1, 2, 30, 170, -6}, {TEXT("2-beam-end"), 1, 3, 30, 60, -18},
+		{TEXT("3-glide-bend"), 2, 0, 90, 30, -22}, {TEXT("3-glide-low"), 2, 0, 30, 80, -8}, {TEXT("3-glide-depot"), 2, 1, 70, 150, -20}, {TEXT("3-glide-train"), 2, 2, 45, 35, -12}, {TEXT("3-glide-train-front"), 2, 2, 30, 170, -6}, {TEXT("3-glide-end"), 2, 3, 30, 60, -18}};
+	static FVector2D Spots[3][4];
+	static double Turns[3][4];
+	static uint32 Riding[3] = {};
+	if (TestWait == 0 && Shot == 0)
+	{
+		const Vec2 H = World->Home();
+		const Rail Kinds[3] = {Rail::Electric, Rail::Monorail, Rail::Maglev};
+		const char* Engines[3] = {"Larkspur", "Heron", "Moonbeam"};
+		const char* Coaches[3] = {"Swift coach", "Beam coach", "Glide coach"};
+		auto Model = [](const char* Name) { const auto& M = TrainModels(); for (size_t i = 0; i < M.size(); i++) if (!strcmp(M[i].name, Name)) return uint16_t(i); return uint16_t(0); };
+		auto Say = [](const TCHAR* What, const Result& R) { UE_LOG(LogTemp, Display, TEXT("Riverfold ways: %s: %s"), What, R.ok ? TEXT("ok") : *Text(R.message)); return R.ok; };
+		int32 Try = 0;
+		for (int32 K = 0; K < 3; K++)
+		{
+			for (int32 s = 0; s < 4; s++) { Spots[K][s] = FVector2D(H.x, H.y); Turns[K][s] = 0; }
+			FString Why;
+			for (; Try < 90; Try++)
+			{
+				/* A straight piece, a bend and a straight piece. */
+				const double Angle = Try * 0.71, Far = 700 + 260 * (Try % 9);
+				const Vec2 Way{FMath::Cos(Angle), FMath::Sin(Angle)}, Side = Way.Left(), A = H + Way * Far, B = A + Way * 420, C = B + Way * 330 + Side * 240, D2 = C + Side * 380;
+				auto Piece = [&](Vec2 From, Vec2 To) { rv::Draft D; D.kind = Kind::Track; D.rail = Kinds[K]; D.ax = Mm(From.x); D.ay = Mm(From.y); D.bx = Mm(To.x); D.by = Mm(To.y); return D; };
+				/* On land that is nearly level already, made flat, so that a depot and platforms fit. */
+				const Terrain& Land = World->Land();
+				const double High = Land.Height(A.x, A.y), Base = Land.Height(H.x, H.y);
+				bool bFits = High > Base - 8;
+				for (const Vec2 Q : {B, C, D2, (B + C) * 0.5}) bFits &= FMath::Abs(Land.Height(Q.x, Q.y) - High) < 14;
+				if (!bFits) { Why = TEXT("hills or water"); continue; }
+				auto Flat = [&](Vec2 From, Vec2 To) { MakeFlat(FVector2D(From.x, From.y), FVector2D(To.x, To.y), High); };
+				Flat(A - Way * 60, B); Flat(B, B + Way * 200 + Side * 40); Flat(B + Way * 200 + Side * 40, C); Flat(C, D2 + Side * 60);
+				Build All{Piece(A, B)};
+				All.more = {Piece(B, C), Piece(C, D2)};
+				const Result Done = World->Do(All);
+				if (!Done.ok) { Why = Text(Done.message); continue; }
+				Try++;
+				const Vec2 Bend = B + Way * 200 + Side * 60;
+				Spots[K][0] = FVector2D(Bend.x, Bend.y); Turns[K][0] = FMath::RadiansToDegrees(Angle);
+				Spots[K][1] = FVector2D(A.x, A.y); Turns[K][1] = FMath::RadiansToDegrees(Angle);
+				Spots[K][3] = FVector2D(D2.x, D2.y); Turns[K][3] = FMath::RadiansToDegrees(Angle) + 90;
+				RailDraft Shed;
+				Shed.tool = RailTool::Depot; Shed.ax = Mm(A.x); Shed.ay = Mm(A.y);
+				const Result Depot2 = World->Do(BuildRails{Shed});
+				Say(TEXT("a depot"), Depot2);
+				uint32 Halts[2] = {};
+				for (int32 h = 0; h < 2; h++)
+				{
+					const Vec2 From = h ? C + Side * 120 : A + Way * 60, To = h ? C + Side * 300 : A + Way * 240;
+					StationDraft St;
+					St.ax = Mm(From.x); St.ay = Mm(From.y); St.bx = Mm(To.x); St.by = Mm(To.y); St.along = true; St.join = JOIN_NONE;
+					if (Say(TEXT("a station beside the track"), World->Do(BuildStation{St})) && World->Now().Layout) for (const auto& [Id, S] : World->Now().Layout->slabs) Halts[h] = FMath::Max(Halts[h], S.station);
+				}
+				if (Depot2.ok)
+				{
+					const Result Bought = World->Do(TrainCommand{BuyTrain{Depot2.id, {Model(Engines[K]), Model(Coaches[K]), Model(Coaches[K]), Model(Coaches[K])}, 0}});
+					if (Say(*FString::Printf(TEXT("buying a %s"), UTF8_TO_TCHAR(Engines[K])), Bought))
+					{
+						Riding[K] = Bought.id;
+						std::vector<Order> List(2);
+						List[0].target = Halts[1]; List[1].target = Halts[0];
+						Say(TEXT("its orders"), World->Do(TrainCommand{SetOrders{Riding[K], List}}));
+						Say(TEXT("starting it"), World->Do(TrainCommand{RunTrain{Riding[K], true}}));
+					}
+				}
+				break;
+			}
+			UE_LOG(LogTemp, Display, TEXT("Riverfold ways: %s: %s, last refusal: %s"), UTF8_TO_TCHAR(SpecOf(Kinds[K]).name), Spots[K][0] != FVector2D(H.x, H.y) ? TEXT("built") : TEXT("not built"), *Why);
+		}
+		/* Until the trains are in the bend. */
+		World->Hurry(FParse::Param(FCommandLine::Get(), TEXT("RvWaysLong")) ? 420 : 270);
+	}
+	const FView& V = Views[Shot];
+	bShowPanels = false;
+	FVector2D At = Spots[V.Kind][V.Spot];
+	double Turn = Turns[V.Kind][V.Spot];
+	FVector Place, Forward;
+	if (V.Spot == 2 && Riding[V.Kind] && World->TrainAt(Riding[V.Kind], Place, Forward))
+	{
+		At = FVector2D(Place); Turn = FMath::RadiansToDegrees(FMath::Atan2(Forward.Y, Forward.X));
+		if (TestWait >= 1000 && TestWait - Delta < 1000) if (const FRvTrainInfo* I = Info(Riding[V.Kind])) UE_LOG(LogTemp, Display, TEXT("Riverfold ways: %s: %s, %d km/h"), V.Name, *I->Status, I->Kmh);
+	}
+	Focus = WantedFocus = FVector(At, 0);
+	Distance = WantedDistance = V.Distance;
+	Yaw = WantedYaw = V.Yaw + Turn;
+	Pitch = WantedPitch = V.Pitch;
+	FocusHeight = World->Surface(At.X, At.Y);
+	PlaceCamera(0);
+	TestWait += Delta;
+	Settled = World->IsComplete() ? Settled + 1 : 0;
+	if (TestWait < 1000 && TestWait > 5 && (Settled > 20 || TestWait > 14))
+	{
+		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + V.Name + TEXT(".png")), false, false);
+		TestWait = 1000;
+	}
+	if (TestWait > 1000.5) { TestWait = 0.001; Settled = 0; if (++Shot >= int32(UE_ARRAY_COUNT(Views))) { Shot = UE_ARRAY_COUNT(Views) - 1; FGenericPlatformMisc::RequestExit(false); } }
+}
+
 /** Pictures of canals and locks, with -RvShots -RvCanals. */
 void ARvPlayer::ShootCanals(float Delta)
 {

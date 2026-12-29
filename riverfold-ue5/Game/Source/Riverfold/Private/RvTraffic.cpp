@@ -242,6 +242,18 @@ void ARvWorld::UpdateTraffic(float Delta)
 			const double Pivot = art::SizeOf(Car.car).pivot;
 			const FVector Middle = (F + B) / 2;
 			art::Frame Front = OnTrack(Middle + Way * Pivot, FrontWay), Back = OnTrack(Middle - Way * Pivot, BackWay);
+			/* On a beam or a guideway it leans with the track. */
+			if (const Rail Needs = LikeOf(M.needs); (Needs == Rail::Monorail || Needs == Rail::Maglev) && Moment->Net) for (art::Frame* Wheels : {&Front, &Back})
+			{
+				const rv::Hit Under = Moment->Net->Nearest({Wheels->o.x, Wheels->o.y}, 4, Kind::Track, true);
+				const Edge* Rides = Under.edge ? Moment->Net->GetEdge(Under.edge) : nullptr;
+				if (!Rides || RvWayOf(*Rides) == art::Way::Rails) continue;
+				const Vec2 Dir = Rides->path.Direction(Under.s);
+				const double Lean = RvLeanAt(*Moment->Net, *Rides, Under.s) * (Dir.x * Wheels->x.x + Dir.y * Wheels->x.y < 0 ? -1 : 1);
+				art::Frame Line = *Wheels;
+				Line.o.z = Rides->Z(Under.s);
+				*Wheels = art::OnWay(RvWayOf(*Rides), Line, Lean);
+			}
 			if (Hit)
 			{
 				/* Thrown off the rails, most of all where they met. */
