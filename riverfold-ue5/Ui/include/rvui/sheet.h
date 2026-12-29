@@ -20,6 +20,7 @@
 namespace rvui {
 
 using rv::Vec2;
+using rv::Vec3;
 
 /** Every window has a fixed number. Never change one: the game may keep it. */
 enum class Window : uint16_t {
@@ -30,6 +31,9 @@ enum class Window : uint16_t {
 	/* 100 to 199: for the maps thread. */
 	/* 200 to 299: the own company. See company.h. */
 	Company = 200, FaceMaker = 201, Books = 202, Subsidies = 203, Graphs = 204, League = 205, Final = 206,
+	/* 300 to 399: tools and their panels. See tools.h. */
+	Tools = 300, ChangeTrack = 301, ChangeRoad = 302, ChangeBridge = 303, ClearArea = 304, Crossing = 305, CloseTrack = 306, ShapeLand = 307, Trees = 308,
+	Land = 309, Signs = 310, River = 311, Beside = 312, Improve = 313, Airfield = 314, Points = 315, Demolish = 316,
 };
 
 /** How a player looks at a window. Equal questions about an equal world give equal answers. */

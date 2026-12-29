@@ -167,7 +167,7 @@ Sheet MakeReplace(const World &w, const Ask &given)
 		const std::vector<uint16_t> models = ModelsIn(k, u);
 		for (size_t i = 0; i < models.size(); i++) { Have &h = have[models[i]]; h.many++; h.oldest = std::min(h.oldest, k == Kind::Train ? static_cast<const RealTrain &>(u).cars[i].built : BuiltOf(k, u)); }
 	});
-	for (const Swap &x : all.swaps) if (x.company == ask.company && x.group == group) have[x.from];
+	for (const rv::Swap &x : all.swaps) if (x.company == ask.company && x.group == group) have[x.from];
 	std::vector<Item> items;
 	for (auto &[n, h] : have) {
 		if (const Model m = ModelOf(kind, n); m.partner >= 0 && m.partner < int32_t(n)) continue; // The first half of a set speaks for both.
@@ -182,9 +182,9 @@ Sheet MakeReplace(const World &w, const Ask &given)
 		const Have &h = have[n];
 		const Model m = ModelOf(kind, n);
 		/* The rule of the innermost group counts. */
-		const Swap *rule = nullptr;
+		const rv::Swap *rule = nullptr;
 		for (uint32_t g = group; !rule;) {
-			for (const Swap &x : all.swaps) if (x.company == ask.company && x.group == g && x.from == n) rule = &x;
+			for (const rv::Swap &x : all.swaps) if (x.company == ask.company && x.group == g && x.from == n) rule = &x;
 			if (!g) break;
 			auto up = all.groups.find(g);
 			g = up == all.groups.end() ? 0 : up->second.parent;

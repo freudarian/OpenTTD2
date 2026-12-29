@@ -1,0 +1,126 @@
+// Riverfold: the tools to build with. Which options they have, what the mouse does, what to show before it happens, and the command.
+// Nothing here knows about pixels, meshes or Unreal. See Docs/tools.md.
+//
+//     Hand hand = Take(world, ask);                    // A tool in the hand. The game keeps this. hand.ask is its panel: a window as all others.
+//     Sheet panel = Make(world, hand.ask);             // Its options. A click there gives a new Ask as always: hand.ask = *act.go.
+//     each frame:   Reply r = Use(world, hand, mouse); // Quick, except in the frame where something is built.
+//                   hand = r.hand; carry out r.act as for a window; tell r.say; when r.ask is there, ask that first, as for a button.
+//     sometimes:    Thought t = Think(world, hand);    // Quick. When t.key is another one than before, and on any thread:
+//                   Preview p = t.work(land);          // What would happen here, with the price or the reason why not.
+//
+// Drawing roads and tracks, stations, depots and signals is not here: the game has those tools, and they stay as they are.
+#pragma once
+#include "rvui/sheet.h"
+#include "rv/layers.h"
+#include <map>
+
+namespace rvui {
+
+/** The mouse, as it is in this frame. */
+struct Mouse {
+	Vec2 at;                               ///< Metres: the place on the land, or on a bridge that is nearer.
+	bool over = false;                     ///< It points at the world, and not at a window.
+	bool down = false;                     ///< The left button.
+	double far = 500;                      ///< Metres from the camera, for how near a click must be to a sign.
+	double seconds = 0;                    ///< Since the last frame.
+};
+struct Hand {
+	Ask ask;                               ///< The tool with its options.
+	Vec2 at, from;                         ///< The mouse, and where the button went down.
+	bool over = false, down = false;
+	double far = 500;
+	uint32_t held = 0;                     ///< A thing that is being pulled, such as a sign.
+	/* For brushes. */
+	uint32_t stroke = 0;
+	double level = 0;
+	bool started = false;                  ///< This stroke does something.
+	std::vector<Vec2> ends;                ///< The two ends of a slope.
+	bool Pulls() const { return this->down && (this->at - this->from).Length() >= 3; }
+};
+
+/** Something to draw over the land, in the colour of its tone: Good is new, Bad goes away, Warning is in the way, Company is owned. */
+struct Mark {
+	enum class Shape : uint8_t { Line, Area, Circle, Spot } shape = Shape::Line;
+	std::vector<Vec3> points;              ///< Of a line; the corners of an area; or one place.
+	double wide = 4;                       ///< Metres: the width of a line, or the radius of a circle.
+	Tone tone = Tone::Good;
+	bool hangs = false;                    ///< The heights of the points count, as on a bridge. Otherwise it lies on the land.
+	bool arrows = false;                   ///< Along a line: in this direction.
+	const char *icon = "";                 ///< Above it. Always for a spot.
+	std::string text{};                    ///< Beside the icon.
+	uint8_t company = 0;                   ///< For Tone::Company.
+};
+struct Preview {
+	bool shown = false;                    ///< False: nothing to show, and no words.
+	bool ok = false;                       ///< A click would do it.
+	std::string what;                      ///< "Change 340 m of road", in a few words.
+	std::string problem;                   ///< Why not.
+	std::optional<Vec3> where;             ///< Of the problem: put a sign there.
+	std::optional<int64_t> cost;           ///< Cents. Less than 0: money comes back.
+	std::vector<Row> facts;                ///< More to know, two cells each.
+	std::vector<Mark> marks;
+	std::string sure;                      ///< To be asked before it happens. Empty: nothing.
+	std::vector<rv::Command> commands;     ///< What a click sends.
+	std::optional<Button> ask;             ///< Instead of that, a click asks this first: words on a sign, or a kind of bridge.
+	std::optional<Act> act;                ///< Or it does this: the window of an airport.
+	/* For who can draw the new roads themselves. */
+	std::shared_ptr<const rv::Network> after;
+	std::vector<uint32_t> edges;           ///< Of `after`: new or changed.
+	Part Panel() const;                    ///< The words beside the mouse: what, the price, the facts, and the problem in red.
+};
+struct Thought {
+	uint64_t key = 0;                      ///< Changes when the answer may be another one. 0: nothing to show.
+	std::function<Preview(const rv::Terrain &)> work; ///< Safe on any thread, as MakePlan() is. Holds all that it needs, except the land.
+	explicit operator bool() const { return bool(this->work); }
+};
+struct Reply {
+	Hand hand;
+	Act act;                               ///< Often nothing.
+	std::string say;                       ///< Why nothing happened.
+	std::optional<Button> ask;             ///< Ask what its input says, then carry out ask->then(given).
+};
+
+Hand Take(const rv::World &world, const Ask &ask); ///< A tool in the hand, with its usual options where the Ask has none.
+Reply Use(const rv::World &world, const Hand &hand, const Mouse &mouse); ///< Call it in each frame, also when nothing moves.
+Thought Think(const rv::World &world, const Hand &hand);
+Preview See(const rv::World &world, const Hand &hand); ///< Both at once, on the thread of the game: for a click and for tests.
+bool Cancel(Hand &hand);                   ///< The right button or Escape: forgets what was begun. False: there was nothing, so put the tool away.
+void Wheel(Hand &hand, int steps);         ///< With Ctrl: a larger or smaller brush, where the tool has one.
+bool IsTool(Window window);
+
+/* ---------------------------------------------------------------- Beside a line */
+
+/** The design in the panel Beside, for LayOut() and World::Try(). It lies in Ask::picked, so it is kept with the Ask. */
+rv::Design DesignOf(const Ask &ask);
+Ask WithDesign(Ask ask, const rv::Design &design);
+/** Adds to a Build what the design puts beside its first line. Gives the problem, or nothing. */
+std::string Beside(const rv::World &world, const rv::Plan &line, const rv::Design &design, rv::Build &build);
+/** One line of text for a file of the player, and back. Nothing when it makes no sense. */
+std::string TextOf(const rv::Design &design);
+std::optional<rv::Design> DesignFrom(const std::string &text);
+/** To be put at the end of the panel Beside: the designs that this player has kept. A click takes one. */
+Part KeptDesigns(const Ask &ask, const std::vector<rv::Design> &kept);
+
+/* ---------------------------------------------------------------- Help for the tools that the game has */
+
+/** What the remove tool of the game would take away here, with its price or the reason why not. The same as See() of the tool Demolish. */
+Preview Removal(const rv::World &world, const Ask &ask, Vec2 at);
+/** Who a planned station would serve: the area, the people, and the cargos that it brings and takes. @param plan As PlanStation() gives it. */
+Preview Served(const rv::World &world, const rv::StationPlan &plan, uint8_t company);
+/** The track that trains of this company have claimed, for the signal tool. Only what lies in the rectangle. */
+std::vector<Mark> Claimed(const rv::World &world, uint8_t company, Vec2 low, Vec2 high);
+
+/** Money that was just earned, to float up from the vehicle. */
+struct Amount { Vec3 p; int64_t cents = 0; uint8_t kind = 0; uint32_t vehicle = 0; std::string text; }; ///< Kind: as in vehicles.h.
+class Till {
+public:
+	/** Call it a few times in each second. The first time it gives nothing. */
+	std::vector<Amount> Ring(const rv::World &world, uint8_t company);
+private:
+	std::map<uint64_t, int64_t> told;
+	bool open = false;
+};
+
+const std::vector<Maker> &ToolWindows();
+
+} // namespace rvui
