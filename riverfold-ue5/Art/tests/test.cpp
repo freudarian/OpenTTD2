@@ -10,6 +10,7 @@
 #include "rvart/roadside.h"
 #include "rvart/train.h"
 #include "rvart/way.h"
+#include "rvart/landmark.h"
 #include "rvart/leaf.h"
 #include <algorithm>
 #include <array>
@@ -937,6 +938,65 @@ static void Planes()
 }
 
 /** Bridges that open: closed without a step, free of the piers while they move, and out of the way of ships when they are open. */
+static void Landmarks()
+{
+	std::set<int> looks;
+	for (int kind = 0; kind < 2; kind++) for (int land = 0; land < 4; land++) for (uint64_t seed = 0; seed < 12; seed++) {
+		LandmarkArt a; a.kind = static_cast<LandmarkArt::Kind>(kind); a.land = static_cast<LandmarkArt::Land>(land); a.seed = seed; a.frame.o = {0, 0, 0};
+		const WorksLook look = BuildLandmark(a);
+		std::vector<Placement> all = look.still, lamps, later;
+		for (const Mover &m : look.moving) all.push_back(m.part);
+		PoseLandmark(a, .7, 0, lamps); PoseLandmark(a, 2.9, 1, later);
+		all.insert(all.end(), lamps.begin(), lamps.end());
+		double far = 0, top = -1e9; int door = 0;
+		for (const Placement &p : all) { if (p.piece >= piece::LIGHT_TOWER && p.piece <= piece::LIGHT_TOWER_STONE) looks.insert(p.piece); Corners(p, [&](V3 q) { far = std::max(far, std::hypot(q.x, q.y)); top = std::max(top, q.z); door += q.x > 4.3 && std::abs(q.y) < .6 && q.z > .4 && q.z < 2.2; }); }
+		CHECK(far < LANDMARK_ROUND, "a landmark is %.2f m wide (%d, %d, %d)", far, kind, land, int(seed));
+		CHECK(std::abs(top - (kind ? MAST_HIGH : 24)) < .05, "a landmark is %.2f m high", top);
+		CHECK(door == 0, "%d corners stand before the door of a landmark (%d, %d, %d)", door, kind, land, int(seed));
+		CHECK(lamps.size() == (kind ? 6u : 1u) && later.size() == lamps.size() && LightsOf(a).size() == (kind ? 2u : 1u), "a landmark has %d lamps", int(lamps.size()));
+		if (kind == 0) CHECK(std::abs(later[0].frame.x.x - std::cos(2.9)) < 1e-9 && std::abs(later[0].frame.x.y - std::sin(2.9)) < 1e-9, "the lens looks the wrong way");
+		else for (const Placement &p : lamps) CHECK(p.frame.o.z > 94 || std::abs(p.frame.o.z - 47.9) < 1, "a red lamp is at %.1f m", p.frame.o.z);
+	}
+	for (uint64_t seed = 12; seed < 60; seed++) { LandmarkArt a; a.seed = seed; looks.insert(BuildLandmark(a).still[0].piece); }
+	CHECK(looks.size() == 4, "only %d kinds of lighthouse", int(looks.size()));
+	/* Both beams are the same. */
+	double front = 0, back = 0;
+	for (const Triangle &t : MakePiece(piece::LIGHT_LENS).triangles) for (const V3 &q : t.p) { front = std::max(front, q.x); back = std::min(back, q.x); }
+	CHECK(std::abs(front + back) < .01, "the beams differ");
+}
+
+static void Lays()
+{
+	struct Road { double half, side, kerb, lane; };
+	for (const Road &c : {Road{4, 2.4, .14, 2}, {3.6, 1.2, .02, 1.75}, {7, 3, .14, 5.25}}) for (bool forward : {true, false}) for (bool truck : {false, true}) for (int year : {1940, 1990}) for (double slope : {0.0, .05}) {
+		LayArt a; a.half = c.half; a.side = c.side; a.kerb = c.kerb; a.lane = c.lane; a.forward = forward; a.truck = truck; a.year = year; a.seed = year + truck;
+		a.along = [&](double s) { Frame f; f.o = {0, s, s * slope}; f.y = Norm({0, 1, slope}); f.z = Cross(f.x, f.y); return f; };
+		const double all = c.side + LAY_DEEP;
+		/* How far a vehicle comes from the edge of the road, on rv::BayLine. */
+		auto needs = [&](double y) { double u = (forward ? y : -y) + LAY_LONG / 2; u = std::min(u, LAY_LONG - u); return c.lane + (c.half + 1.7 - c.lane) * std::clamp((u - 2.5) / 12, 0.0, 1.0) + 1.3 - c.half; };
+		const Shape ground = PaveLay(a);
+		int wrong = 0, holes = 0, steps = 0;
+		for (const Triangle &t : ground.triangles) { const V3 n = Cross(t.p[1] - t.p[0], t.p[2] - t.p[0]); wrong += Dot(n, V3{0, -slope, 1}) < -1e-6 || Dot(n, t.n[0]) < 0; }
+		for (double y = -LAY_LONG / 2 + .11; y < LAY_LONG / 2; y += .37) for (double x = .031; x < all; x += .173) {
+			double top = -1e9;
+			for (const Triangle &t : ground.triangles) {
+				const V3 &p = t.p[0], &q = t.p[1], &r = t.p[2];
+				const double area = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+				if (std::abs(area) < 1e-9) continue;
+				const double u = ((x - p.x) * (r.y - p.y) - (y - p.y) * (r.x - p.x)) / area, v = ((q.x - p.x) * (y - p.y) - (q.y - p.y) * (x - p.x)) / area;
+				if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) top = std::max(top, p.z + u * (q.z - p.z) + v * (r.z - p.z) - y * slope);
+			}
+			holes += top < -.01; steps += x < needs(y) && top > .02;
+		}
+		CHECK(wrong == 0 && holes == 0 && steps == 0, "the ground of a bay has %d wrong faces, %d holes and %d kerbs in the way", wrong, holes, steps);
+		std::vector<Placement> put = BuildLay(a).still; int sheds = 0, hit = 0; double over = 0, low = 1e9;
+		for (const Placement &p : put) sheds += p.piece == piece::STOP_SHELTER || p.piece == piece::STOP_SHELTER_GLASS || p.piece == piece::LOAD_SHED;
+		PoseWaiting(StopOf(a), 12, put);
+		for (const Placement &p : put) if (p.piece >= 0) { Corners(p, [&](V3 q) { const double z = q.z - q.y * slope; if (z > .05 && z < 4.5) hit += q.x < needs(q.y); over = std::max(over, q.x - all); }); low = std::min(low, p.frame.o.z - p.frame.o.y * slope); }
+		CHECK(sheds == 1 && hit == 0 && over < .4 && low > -.02, "a bay (half %.1f, forward %d, truck %d) has %d shelters, %d corners in the way, and is %.2f m too wide; lowest %.2f", c.half, forward, truck, sheds, hit, over, low);
+	}
+}
+
 static void Leaves()
 {
 	using Style = BridgeArt::Style;
@@ -1003,6 +1063,8 @@ int main()
 	Trains();
 	Ways();
 	Leaves();
+	Landmarks();
+	Lays();
 	Canals();
 	Boats();
 	Docks();

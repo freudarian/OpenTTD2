@@ -58,6 +58,27 @@ constexpr double BayYardLong(int bays, bool tram = false) { return (tram ? 30 : 
 WorksLook BuildBayYard(const BayYardArt &yard);
 Shape PaveBayYard(const BayYardArt &yard); ///< The ground, its lines and a lawn. A mesh for each yard.
 
+/* ---- One bay beside the lane. ---- */
+
+/** A yard with one bay (rv::Berth::Lay()): it lies where the pavement was, and that goes around it. */
+struct LayArt {
+	bool truck = false;
+	/** The edge of the asphalt, `s` metres from the middle between Berth::from and Berth::to: at the height of the road, x away from the road, y along it, z up. As in StopArt. */
+	std::function<Frame(double s)> along;
+	double half = 4, side = 2.4, kerb = .14; ///< RoadSpec::half, RoadSpec::side and RoadSpec::kerb.
+	double lane = 2;                         ///< From the middle of the road to the middle of the lane beside it: the size of rv::Lanes::OffsetOf.
+	bool forward = true;                     ///< Vehicles drive the way y points. False with traffic on the left.
+	int year = 1950;
+	V3 company = Rgb(0x2F6B5E);
+	uint64_t seed = 0;
+};
+constexpr double LAY_DEEP = 3.4, LAY_LONG = 54.2, LAY_STAND = 36.1; ///< tune::LAY_WIDE, rv::BaysLong(1), and from the way in to the front of a vehicle that stands.
+/** Width of the bay, `u` metres from the way in. */
+double LayEdge(const LayArt &lay, double u);
+Shape PaveLay(const LayArt &lay);        ///< The bay, its lines, the kerb and the pavement around it: all of that side from half to half + side + 3.4, over LAY_LONG metres. A mesh for each bay.
+WorksLook BuildLay(const LayArt &lay);   ///< Sign, shelter and what else stands there.
+StopArt StopOf(const LayArt &lay);       ///< For PoseWaiting.
+
 /* ---- Traffic lights. ---- */
 
 struct RoadLightArt {
@@ -94,7 +115,7 @@ std::vector<Placement> BuildTramPosts(const TramPostArt &posts);
 /** The way of a tram between a lane and the rails inside its depot, for the two functions above. `on` is the place on the lane 9 m before the gate, or behind it, and `way` points along the lane towards the gate. */
 std::vector<V3> TramDepotLine(V3 on, V3 way, const Frame &gate, double pavement);
 
-/** 0 a depot for buses, 1 for trams, 2 stops, 3 a yard for buses, 4 a yard for trucks, 5 a crossing with lights and tram rails, 6 a yard for trams. */
+/** 0 a depot for buses, 1 for trams, 2 stops, 3 a yard for buses, 4 a yard for trucks, 5 a crossing with lights and tram rails, 6 a yard for trams, 7 a bay beside a street, 8 beside a country road, 9 beside an avenue. */
 std::vector<Placement> SampleRoadside(int which, Shape &body);
 
 } // namespace rv::art

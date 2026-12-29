@@ -35,6 +35,16 @@ PoseRoadDepotDoor(art, gate, open, out);    // Two pieces, always in the same or
 
 Set `BayYardArt::tram`. The yard is then 60 m deep, with bays of 28.5 m, two platforms with roofs beside each other along each bay, and posts with wires across all bays. `BayYardLong(bays, true)` is as long as `rv::BaysLong(bays, true)`. Rails and the wires along them are not in it, because they follow the rules: call `PaveTramRails(line, TramBed::None, mesh)` and `HangTramWire(line, out)` for `rv::BayLine` with `In` and `Out` of each bay and `Join` once, and with `far` where `BayFar` says so. A second line on the same place is not needed for the lanes at the front and the back, but does no harm. `rvart_export x.bin -1006` shows one.
 
+### One bay beside the lane (`BaysLong(1)`)
+
+`LayArt` is for a slab with one bay. It has no new pieces.
+
+- `along(s)` is the edge of the asphalt as for a stop, but `s` is counted from the middle of the 54.2 m, not from where the bus stands. `half`, `side` and `kerb` come from `RoadSpec`, and `lane` is how far the middle of the lane beside the kerb lies from the middle of the road, always positive. With them the same functions fit a street, a country road and an avenue.
+- `PaveLay` gives the ground as a mesh for each bay: asphalt with slanted ends along `In` and `Join` of `BayLine`, lines, kerb, the pavement around it and grass in the two corners. It covers everything from `half` to `half + side + 3.4`. **Leave out the road's own kerb and pavement on that side over the 54.2 m.** Both ends are as wide and as high as the pavement of the road, so they join.
+- `BuildLay` gives the post, shelter, bench, lamp and bushes. The strip behind the bay is as wide as the pavement. On a country road that is only 1.2 m, so the shelter stands 9 m further on, where the bay gets narrow again. There the kerb rises from 2 to 14 cm along the bay, for people who get in.
+- `PoseWaiting(StopOf(lay), count, out)` gives the people or goods.
+- Tests check for the three roads, with traffic on the right and on the left, that nothing stands within 1.3 m of the way of a vehicle, and that the ground has no holes. `rvart_export x.bin -1007` shows a street, `-1008` a country road and `-1009` an avenue.
+
 ## Traffic lights (`Traffic::LampOf`)
 
 For each arm where `LampOf` is not `None`, once per arm:
