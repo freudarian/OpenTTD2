@@ -397,7 +397,15 @@ void FBuilder::AddCanal(uint32 Id, const FRvMoment& Now)
 	};
 	/* Stretches on the ground, between the locks. */
 	TArray<TPair<double, double>> Shut;
-	for (const Lock& L : E->locks) Shut.Emplace(L.s - art::LOCK_LONG / 2, L.s + art::LOCK_LONG / 2);
+	for (const Lock& L : E->locks)
+	{
+		/* The lock says how far its own walls and steps reach on each side. */
+		art::LockArt Reach;
+		const Vec2 Middle = E->path.At(L.s);
+		Reach.middle = FrameAt({Middle.x, Middle.y, E->Z(L.s)}, E->path.Direction(L.s));
+		Reach.before = L.a; Reach.after = L.b; Reach.seed = L.id;
+		Shut.Emplace(L.s - art::LockReach(Reach, false), L.s + art::LockReach(Reach, true));
+	}
 	double From = -1;
 	auto End = [&](double To) {
 		if (From >= 0 && To - From > 4)
