@@ -143,6 +143,15 @@ static void TestKeep()
 	const uint64_t two = w.Digest();
 	r = w.Do({1, KeepDrafts{id, "", {e}}}, Threads);
 	Check(r.ok && w.Drafts().at(id).drafts.size() == 1 && w.Drafts().at(id).name == "Around the hill" && w.Digest() != two, "a part is built, the rest stays");
+	{
+		int kept = 0;
+		for (int k = 0; k < 5; k++) {
+			Draft odd = d;
+			if (k == 0) odd.bridge = BridgeKind::COUNT; else if (k == 1) odd.rail = Rail(200); else if (k == 2) odd.road = RoadKind::COUNT; else if (k == 3) odd.wish = Draft::Wish(9); else odd.beside = Draft::Beside::COUNT;
+			kept += w.Do({1, KeepDrafts{0, "", {odd}}}, Threads).ok;
+		}
+		Check(kept == 0, "unknown kinds of bridges, tracks and roads are refused", kept);
+	}
 	for (int i = 0; i < KEPT_MOST + 5; i++) r = w.Do({1, KeepDrafts{0, "", {d}}}, Threads);
 	Check(!r.ok && int(w.Drafts().size()) == KEPT_MOST, "not without end: " + r.message, double(w.Drafts().size()));
 	Check(w.Do({1, KeepDrafts{id, "", {}}}, Threads).ok && !w.Drafts().contains(id), "thrown away");

@@ -314,6 +314,30 @@ static void TestLines()
 	w.Do({1, Undo{}}, Threads);
 	Check(w.Do({1, Undo{}}, Threads).ok && Undone(w) == before, "undo brings the mountain back");
 
+	/* In two parts, which meet just inside the hill: the second one is a tunnel first, and has the mouth. */
+	{
+		size_t out = plan.line.size() - 1;
+		while (plan.state[out] != 3) out--;
+		int good = 0, tried = 0;
+		for (size_t back = 1; back < 12; back += 2) {
+			const Vec3 q = plan.line[out - back];
+			Draft one = d, two = d;
+			one.bx = two.ax = Mm(q.x); one.by = two.ay = Mm(q.y);
+			one.b_up = two.a_up = Mm(q.z - w.land.Height(q.x, q.y));
+			one.exact = true;
+			const Result first = w.Do({1, Build{one}}, Threads);
+			if (!first.ok) { std::printf("  first part: %s\n", first.message.c_str()); continue; }
+			tried++;
+			const Result second = w.Do({1, Build{two}}, Threads);
+			const bool sound = Healthy(w, why);
+			good += sound && (!second.ok || MouthsIn(*w.Net(), middle - Vec2{1500, 1500}, middle + Vec2{1500, 1500}).size() == 2);
+			if (!second.ok || !sound) std::printf("  second part: %s %s\n", second.message.c_str(), why.c_str());
+			if (second.ok) w.Do({1, Undo{}}, Threads);
+			w.Do({1, Undo{}}, Threads);
+		}
+		Check(tried > 0 && good == tried && Undone(w) == before, "a tunnel in two parts keeps the ground above it", good);
+	}
+
 	/* A second track through the mountain shares the mouths. A third one a little further has no room for its own. */
 	w.Do({1, Build{d}}, Threads);
 	Draft twin = d;

@@ -63,6 +63,7 @@ Answer World::Play(const Sandbox &c)
 		case Sandbox::What::Money:
 			if (!this->economy->companies.contains(this->payer)) return no("This company does not exist.");
 			if (c.value < -100000000000 || c.value > 100000000000 || c.value == 0) return no("Choose an amount.");
+			if (const int64_t then = this->economy->companies.at(this->payer).cash + c.value; c.value > 0 ? then > tune::MOST_CASH : then < -tune::MOST_CASH) return no("That is more than enough.");
 			this->economy->Post(this->payer, Row::Other, c.value);
 			break;
 		case Sandbox::What::Year:

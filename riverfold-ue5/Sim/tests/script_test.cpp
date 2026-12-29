@@ -132,6 +132,27 @@ static void TestLimits()
 	const Teller nobody = [](Word, const std::vector<Value> &, Value &, std::string &) { return true; };
 	for (int i = 0; i < 30; i++) { s.Happens(Event::Day); s.Call(Event::Day, {}, nobody, i); }
 	Check(s.off && s.faults == int(Script::FAULTS) && s.waiting.empty() && s.Healthy(), "after 20 faults it stops", double(s.notes.size()));
+	/* What it keeps has a limit for everything together. */
+	const char *fill = "story a\nkeep l = []\nkeep m = [0, 0]\nkeep t = \"xxxxxxxxxx\"\non start\nwhile count(t) < 1200\nt = t + t\nend\nend\non day\nl = add(l, t)\nend\non month\nm[1] = t\nend\non year\nl = []\nend";
+	wrong.clear();
+	Check(s.Read(LinesOf(fill), wrong), "a script that keeps more every day");
+	auto tells = [&](Event e) { return s.Call(e, {}, nobody, 1); };
+	bool fine = tells(Event::Start);
+	int days = 0;
+	while (days < 1000 && tells(Event::Day)) days++;
+	const size_t full = s.Room();
+	Check(fine && days > 100 && days < 1000 && full <= Script::KEEPS && full > Script::KEEPS - 2000 && s.keeps[0].list.size() == size_t(days) && s.Healthy(), "it can go on until there is no more room", double(full));
+	Check(!tells(Event::Day) && s.Room() == full && s.notes.back().text.find("keeps too much") != std::string::npos, "then nothing is added, and it says why");
+	Check(tells(Event::Year) && tells(Event::Day) && tells(Event::Month) && s.Healthy(), "after throwing something away it goes on");
+	Script big = s;
+	for (int i = 0; i < 300; i++) big.keeps[0].list.push_back(big.keeps[2].one);
+	Check(!big.Healthy(), "a save with more is refused");
+	std::string most = "story a\non day\nend";
+	for (int k = 0; k < 49; k++) { most += "\nkeep k" + std::to_string(k) + "=[0"; for (int i = 1; i < 1000; i++) most += ",0"; most += "]"; }
+	wrong.clear();
+	const bool begins = s.Read(LinesOf(most), wrong);
+	if (!begins) std::printf("      %s\n", wrong[0].text.c_str());
+	Check(begins && s.Healthy(), "the longest text begins with less than that", double(s.Room()));
 }
 
 static NewGame Game(uint32_t seed)

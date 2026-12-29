@@ -37,6 +37,7 @@ end
 - `let x = 1` makes a name for this call only. After that, `x = 2` changes it.
 - `if`, `else if`, `else`, `while`, `for x in list`, `break`, `next` (the next round), `return`.
 - `+ - * / %`, `== != < > <= >=`, `and or not`, `yes` and `no` (1 and 0). `/` leaves out what is behind the comma. `+` also joins texts.
+- All that a script keeps may take 250,000: each thing counts for 4 and its letters. What goes over that is a fault, and the old thing stays. So a saved game stays small, also for those who join.
 - `[1, 2, 3]` is a list, and `list[1]` its first thing. A list holds numbers and texts, no other lists. At most 1,000 things.
 - `random(below: 6)` and `random(6)` are the same. With names the order is free, and what has a normal value can be left out.
 - `#` begins a note. Between brackets a line can go on.

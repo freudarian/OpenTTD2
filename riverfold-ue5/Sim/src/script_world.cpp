@@ -286,6 +286,7 @@ bool World::Asked(Script &script, Word word, const std::vector<Value> &given, Va
 			const Company *c = company(0);
 			if (!c) return false;
 			if (number(1) < -1000000000 || number(1) > 1000000000) return no("This is too much at once.");
+			if (const int64_t then = c->cash + number(1) * 100; number(1) > 0 ? then > tune::MOST_CASH : then < -tune::MOST_CASH) return no(number(1) > 0 ? "This company has more than enough." : "This company owes too much already.");
 			if (number(1)) e.Post(c->id, Row::Other, number(1) * 100);
 			return true;
 		}

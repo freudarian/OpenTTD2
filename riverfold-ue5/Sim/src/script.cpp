@@ -587,6 +587,17 @@ private:
 	std::vector<Value> locals;
 	Value back;
 	int depth = 0, nest = 0;
+	bool counted = false;
+	size_t room = 0;                      // What the kept things take, once one of them changes.
+
+	/** Whether something new fits among what it keeps, in the place of something old. */
+	bool Room(size_t now, size_t was, int line)
+	{
+		if (!this->counted) { this->counted = true; this->room = this->s.Room(); }
+		if (now > was && this->room - was + now > Script::KEEPS) { this->Fail(line, "This script keeps too much. Throw something away first, or keep shorter texts and lists."); return false; }
+		this->room = this->room - was + now;
+		return true;
+	}
 
 	void Pay(int64_t units, int line) { this->work += units; if (this->work > Script::WORK) return void(this->Fail(line, "This takes too long. Spread the work over more days, or look at fewer things.")); }
 	static int64_t Weight(const Atom &a) { return 1 + int64_t(a.words.size()) / 16; }
@@ -615,13 +626,19 @@ private:
 				for (int32_t part : n.parts) if (const Flow f = this->Do(part); this->bad || f != Flow::On) return f;
 				return Flow::On;
 			case Type::SetLocal: { Value v = this->Of(n.parts[0]); if (!this->bad) this->locals[size_t(n.number)] = std::move(v); return Flow::On; }
-			case Type::SetKeep: { Value v = this->Of(n.parts[0]); if (!this->bad) this->s.keeps[size_t(n.number)] = std::move(v); return Flow::On; }
+			case Type::SetKeep: {
+				Value v = this->Of(n.parts[0]);
+				if (this->bad) return Flow::On;
+				Value &old = this->s.keeps[size_t(n.number)];
+				if (this->Room(Script::RoomOf(v), Script::RoomOf(old), n.line)) old = std::move(v);
+				return Flow::On;
+			}
 			case Type::SetItem: case Type::SetKeepItem: {
 				const int64_t which = Number(this->Of(n.parts[0]), n.line);
 				Atom v = Single(this->Of(n.parts[1]), n.line);
 				Value &list = n.type == Type::SetItem ? this->locals[size_t(n.number)] : this->s.keeps[size_t(n.number)];
 				if (!list.many) return this->Fail(n.line, "This is not a list.");
-				if (const size_t k = this->Which(which, list.list.size(), n.line); !this->bad) list.list[k] = std::move(v);
+				if (const size_t k = this->Which(which, list.list.size(), n.line); !this->bad && (n.type == Type::SetItem || this->Room(Script::RoomOf(v), Script::RoomOf(list.list[k]), n.line))) list.list[k] = std::move(v);
 				return Flow::On;
 			}
 			case Type::If:
@@ -853,6 +870,7 @@ bool Script::Healthy() const
 	if (!this->program || this->keeps.size() != this->program->keeps.size() || this->waiting.size() > WAITING || this->notes.size() > NOTES || this->faults < 0) return false;
 	auto fits = [](const Atom &a) { return a.words.size() <= TEXT && a.number >= -MOST && a.number <= MOST; };
 	for (const Value &v : this->keeps) { if (!fits(v.one) || v.list.size() > LIST) return false; for (const Atom &a : v.list) if (!fits(a)) return false; }
+	if (this->Room() > KEEPS) return false;
 	for (const Waiting &w : this->waiting) if (w.about.size() > 8) return false;
 	return true;
 }
