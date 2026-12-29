@@ -1,7 +1,10 @@
 """Riverfold: draws what rvart_export wrote, with Blender as a Python module.
 
 preview.py street.bin out.png  eye x y z  target x y z  [lens] [width height] [samples]
+With NIGHT=1 it is night: lamps and windows glow, and all light on the ground comes from the sum that M_Pool uses (NIGHT.md). This needs the package OpenEXR.
+With BACKS=1 in the environment, faces seen from behind are pink. The game does not draw those.
 """
+import os
 import sys
 import bpy
 import numpy as np
@@ -13,7 +16,8 @@ eye, target = Vector(map(float, a[3:6])), Vector(map(float, a[6:9]))
 lens = float(a[9]) if len(a) > 9 else 35
 width, height = (int(a[10]), int(a[11])) if len(a) > 11 else (960, 540)
 samples = int(a[12]) if len(a) > 12 else 48
-SURFACES = ["Plain", "Plaster", "Brick", "Stone", "Wood", "Tile", "Metal", "Glass", "Leaf", "Lamp", "Cloth"]
+NIGHT = bool(os.environ.get("NIGHT"))
+SURFACES = ["Plain", "Plaster", "Brick", "Stone", "Wood", "Tile", "Metal", "Glass", "Leaf", "Lamp", "Cloth", "Beam"]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -39,7 +43,45 @@ def material(name):
         shade.inputs["Metallic"].default_value = .7
     if name == "Lamp":
         link.new(mix.outputs[0], shade.inputs["Emission Color"])
-        shade.inputs["Emission Strength"].default_value = 1.2
+        shade.inputs["Emission Strength"].default_value = 1.6 if NIGHT else 1.2
+    if name == "Glass" and NIGHT:  # Each cell has its own people, as in M_Art.
+        place, cell, chance, lit = n.new("ShaderNodeNewGeometry"), n.new("ShaderNodeVectorMath"), n.new("ShaderNodeTexWhiteNoise"), n.new("ShaderNodeMath")
+        cell.operation, lit.operation = "SNAP", "LESS_THAN"
+        cell.inputs[1].default_value = (1.9, 1.9, 2.7)
+        link.new(place.outputs["Position"], cell.inputs[0])
+        link.new(cell.outputs[0], chance.inputs["Vector"])
+        link.new(chance.outputs["Value"], lit.inputs[0])
+        lit.inputs[1].default_value = float(os.environ.get("WINDOWS", .5))
+        shade.inputs["Emission Color"].default_value = (1, .70, .36, 1)
+        strength = n.new("ShaderNodeMath")
+        strength.operation = "MULTIPLY"
+        strength.inputs[1].default_value = .26
+        upright, height, wall = n.new("ShaderNodeSeparateXYZ"), n.new("ShaderNodeMath"), n.new("ShaderNodeMath")
+        link.new(place.outputs["Normal"], upright.inputs[0])
+        height.operation, height.inputs[1].default_value = "LESS_THAN", .9  # Water is no window.
+        link.new(upright.outputs[2], height.inputs[0])
+        wall.operation = "MULTIPLY"
+        link.new(lit.outputs[0], wall.inputs[0])
+        link.new(height.outputs[0], wall.inputs[1])
+        link.new(wall.outputs[0], strength.inputs[0])
+        link.new(strength.outputs[0], shade.inputs["Emission Strength"])
+    if name == "Beam":  # Light in the air, as M_Beam: it is added to what lies behind.
+        air, clear, both = n.new("ShaderNodeEmission"), n.new("ShaderNodeBsdfTransparent"), n.new("ShaderNodeAddShader")
+        side, soft = n.new("ShaderNodeLayerWeight"), n.new("ShaderNodeMath")
+        side.inputs[0].default_value = .5
+        flip = n.new("ShaderNodeMath")
+        flip.operation, flip.inputs[0].default_value = "SUBTRACT", 1
+        link.new(side.outputs["Facing"], flip.inputs[1])
+        soft.operation, soft.inputs[1].default_value = "POWER", 2.5
+        link.new(flip.outputs[0], soft.inputs[0])
+        scale = n.new("ShaderNodeMath")
+        scale.operation, scale.inputs[1].default_value = "MULTIPLY", .225
+        link.new(soft.outputs[0], scale.inputs[0])
+        link.new(paint.outputs["Color"], air.inputs[0])
+        link.new(scale.outputs[0], air.inputs[1])
+        link.new(air.outputs[0], both.inputs[0])
+        link.new(clear.outputs[0], both.inputs[1])
+        link.new(both.outputs[0], n["Material Output"].inputs["Surface"])
     if name == "Leaf":  # Light shines through leaves.
         through, add = n.new("ShaderNodeBsdfTranslucent"), n.new("ShaderNodeMixShader")
         link.new(mix.outputs[0], through.inputs["Color"])
@@ -47,6 +89,14 @@ def material(name):
         link.new(shade.outputs[0], add.inputs[1])
         link.new(through.outputs[0], add.inputs[2])
         link.new(add.outputs[0], n["Material Output"].inputs["Surface"])
+    if os.environ.get("BACKS"):
+        end, glow, side, pick = n["Material Output"], n.new("ShaderNodeEmission"), n.new("ShaderNodeNewGeometry"), n.new("ShaderNodeMixShader")
+        front = end.inputs["Surface"].links[0].from_socket
+        glow.inputs[0].default_value = (1, 0, 1, 1)
+        link.new(side.outputs["Backfacing"], pick.inputs[0])
+        link.new(front, pick.inputs[1])
+        link.new(glow.outputs[0], pick.inputs[2])
+        link.new(pick.outputs[0], end.inputs["Surface"])
     return m
 
 
@@ -107,6 +157,7 @@ def strip(name, x0, x1, lift, colour, rough=.95, step=None):
             pts.append((p, q, float(np.interp(p, xs, row)) + lift))
     n = len(u)
     faces = [(j * n + i, j * n + i + 1, (j + 1) * n + i + 1, (j + 1) * n + i) for j in range(len(w) - 1) for i in range(n - 1)]
+    faces = [f for f in faces if all(pts[i][2] > -900 for i in f)]  # A tunnel makes a hole.
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(pts, [], faces)
     m = bpy.data.materials.new(name)
@@ -147,6 +198,11 @@ world.use_nodes = True
 world.node_tree.nodes["Background"].inputs[0].default_value = (.50, .68, .95, 1)
 world.node_tree.nodes["Background"].inputs[1].default_value = .85
 
+if NIGHT:  # In thousands of lux: the moon of the game.
+    sun.energy, sun.color = .55, (.56, .68, 1)
+    world.node_tree.nodes["Background"].inputs[0].default_value = (.045, .075, .16, 1)
+    world.node_tree.nodes["Background"].inputs[1].default_value = .3
+
 cam = bpy.data.cameras.new("c")
 cam.lens = lens
 co = bpy.data.objects.new("c", cam)
@@ -163,4 +219,55 @@ scene.view_settings.look = "AgX - Medium High Contrast"
 scene.view_settings.exposure = .35
 scene.render.resolution_x, scene.render.resolution_y = width, height
 scene.render.filepath = out
+if not NIGHT:
+    bpy.ops.render.render(write_still=True)
+    sys.exit()
+
+import OpenEXR
+layer = scene.view_layers[0]
+layer.use_pass_position = layer.use_pass_normal = layer.use_pass_diffuse_color = True
+image = scene.render.image_settings
+image.media_type = "MULTI_LAYER_IMAGE"
+image.file_format, image.color_depth, image.exr_codec = "OPEN_EXR_MULTILAYER", "32", "ZIP"
+scene.render.filepath = out + ".exr"
 bpy.ops.render.render(write_still=True)
+channels = {name: c for part in OpenEXR.File(out + ".exr", separate_channels=True).parts for name, c in part.channels.items()}
+
+
+def layer_of(name, parts):
+    found = [k for k in channels if f".{name}." in k]
+    return np.stack([channels[next(k for k in found if k.endswith("." + c))].pixels for c in parts], -1).astype(np.float64)
+
+
+light, spot, normal, ground = layer_of("Combined", "RGB"), layer_of("Position", "XYZ"), layer_of("Normal", "XYZ"), layer_of("Diffuse Color", "RGB")
+at += N * N + 1
+count = int(ints[at])
+at += 1
+smooth = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+for _ in range(count):  # The same as PoolAt.
+    ahead, v, size = int(ints[at]), raw[at + 1:at + 16].reshape(5, 3).astype(np.float64), float(raw[at + 16])
+    at += 17
+    d = spot - v[0]
+    p = d @ v[1:4].T / size
+    d2 = (p * p).sum(-1)
+    near = d2 < 1
+    if not near.any():
+        continue
+    d, p, d2, n = d[near], p[near], d2[near], normal[near]
+    lean = np.clip(-(d * n).sum(-1) / np.maximum(np.linalg.norm(d, axis=-1), 1e-6), 0, 1)
+    w = (1 - d2 * d2) ** 2
+    if ahead:
+        x = np.maximum(p[:, 0], 1e-6)
+        e = np.where(p[:, 0] > 0, 220 * w * (.3 + .7 * lean) * np.exp(-(p[:, 1] / x / .24) ** 2 - (p[:, 2] / x / .13) ** 2) / (d2 + .02), 0)
+    else:
+        e = 29 * w * lean * smooth(.5, .12, p[:, 2]) / (d2 + .0008)
+    light[near] += ground[near] / np.pi * e[:, None] * v[4] / 1000
+h, w = light.shape[:2]
+picture = bpy.data.images.new("night", w, h, float_buffer=True, alpha=False)
+picture.colorspace_settings.name = "Linear Rec.709"
+picture.pixels.foreach_set(np.concatenate([light[::-1], np.ones((h, w, 1))], -1).astype(np.float32).ravel())
+image.media_type = "IMAGE"
+image.file_format, image.color_depth = "PNG", "8"
+scene.view_settings.exposure = float(os.environ.get("EXPOSURE", 1.5))
+picture.save_render(out, scene=scene)
+os.remove(out + ".exr")

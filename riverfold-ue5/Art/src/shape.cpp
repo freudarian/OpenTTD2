@@ -184,8 +184,14 @@ void Shape::Blob(V3 c, V3 r, int sides, const Paint &paint)
 	}
 }
 
-void Shape::Plate(std::span<const V3> o, double x0, double x1, const Paint &paint)
+void Shape::Plate(std::span<const V3> outline, double x0, double x1, const Paint &paint)
 {
+	/* Either way around is fine: a plate that is inside out would not be drawn in the game. */
+	std::vector<V3> o(outline.begin(), outline.end());
+	double area = 0;
+	for (size_t i = 0; i < o.size(); i++) { const V3 a = o[i], b = o[(i + 1) % o.size()]; area += a.y * b.z - a.z * b.y; }
+	if (area < 0) std::reverse(o.begin(), o.end());
+	if (x0 > x1) std::swap(x0, x1);
 	auto on = [](V3 p, double x) { p.x = x; return p; };
 	for (size_t i = 0; i < o.size(); i++) {
 		const V3 a = o[i], b = o[(i + 1) % o.size()];

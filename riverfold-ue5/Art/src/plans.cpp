@@ -13,6 +13,15 @@ V3 OpeningSize(Kind kind)
 		case Kind::Attic: return {0, .7, .8};
 		case Kind::ShopWindow: return {0, 2.5, 2.0};
 		case Kind::Door: return {0, 1.1, 2.25};
+		case Kind::ArchWindow: return {0, 1.1, 2.7};
+		case Kind::TallWindow: return {0, 1.4, 4.4};
+		case Kind::Rose: return {0, 2.0, 2.0};
+		case Kind::GreatDoor: return {0, 2.0, 3.1};
+		case Kind::BarnDoor: return {0, 3.0, 3.2};
+		case Kind::CoachGate: return {0, 3.0, 3.2};
+		case Kind::Louvre: return {0, 1.0, 2.0};
+		case Kind::HayDoor: return {0, 1.2, 1.4};
+		case Kind::WideWindow: return {0, 1.5, 2.0};
 		default: return {};
 	}
 }
@@ -114,7 +123,7 @@ std::vector<Plan> MakePlans()
 	}
 	{
 		Plan &p = all[static_cast<int>(Body::Corner)];
-		p.volumes = {{-4.5, 1.3, -4.7, 4.7, 0, 5.5, Roof::AlongY, 1.1}, {-1.4, 4.3, .5, 4.7, 0, 5.2, Roof::AlongX, 1.2, false, 2.7}};
+		p.volumes = {{-4.5, 1.3, -4.7, 4.7, 0, 5.5, Roof::AlongY, 1.1}, {-1.4, 4.3, .5, 4.64, 0, 5.2, Roof::AlongX, 1.2, false, 2.7}};
 		Openings(p, 0, 0, 0, Kind::Door, .12, {-.75});
 		Openings(p, 0, 0, 0, Kind::Window, 1.0, {-3.1});
 		Openings(p, 0, 0, 1, Kind::Window, 3.75, {-3.2, -.95});
@@ -150,6 +159,149 @@ std::vector<Plan> MakePlans()
 		OnRoof(p, 0, Kind::Chimney, {-1.2, -2.6, 6.3 + 2.4 * .85}, 0);
 		OnRoof(p, 0, Kind::Chimney, {-1.2, 2.6, 6.3 + 2.4 * .85}, 0);
 	}
+	{
+		Plan &p = all[static_cast<int>(Body::Farm)];
+		p.volumes = {{-3.4, 3.2, -9.6, 2.7, 0, 2.9, Roof::AlongY, 1.15, false, 0, 2.6}, {-4.6, 4.5, 0, 9.6, 0, 4.4, Roof::AlongX, 1.0}};
+		Openings(p, 0, 0, 0, Kind::Door, .12, {-1.55});
+		Openings(p, 0, 0, 0, Kind::Window, 1.0, {-5.15, -3.35, .25, 2.05});
+		Openings(p, 0, 2, 0, Kind::Window, 1.0, {-.9, 2, 5});
+		Openings(p, 0, 3, 0, Kind::Window, 1.0, {-1.5, 1.5});
+		Openings(p, 0, 3, 1, Kind::Window, 3.55, {0});
+		for (int side : {0, 2}) {
+			Openings(p, 1, side, 0, Kind::BarnDoor, .06, {0});
+			Openings(p, 1, side, 1, Kind::HayDoor, 5.2, {0});
+		}
+		Openings(p, 1, 1, 0, Kind::Window, 1.4, {-2.6, 0, 2.6});
+		for (double y : {-7.0, -2.6}) OnRoof(p, 0, Kind::Dormer, {2.45, y, 2.9 + .75 * 1.15}, 0);
+		OnRoof(p, 0, Kind::Chimney, {-.7, -8.6, 2.9 + 2.5 * 1.15}, 0);
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::Row)];
+		p.volumes = {{-4, 4, -2.5, 2.5, 0, 5.5, Roof::AlongY, 1.0}};
+		p.volumes[0].coped = true;
+		Openings(p, 0, 0, 0, Kind::Door, .12, {-1.45});
+		Openings(p, 0, 0, 0, Kind::WideWindow, .85, {.85});
+		Openings(p, 0, 0, 1, Kind::Window, 3.7, {-1.15, 1.15});
+		Openings(p, 0, 2, 0, Kind::Window, 1.0, {-1.15, 1.15});
+		Openings(p, 0, 2, 1, Kind::Window, 3.7, {-1.15, 1.15});
+		for (int side : {1, 3}) {
+			Openings(p, 0, side, 0, Kind::Window, 1.0, {0});
+			Openings(p, 0, side, 1, Kind::Window, 3.7, {-1.6, 1.6});
+		}
+		OnRoof(p, 0, Kind::Chimney, {-.8, 1.55, 5.5 + 3.1}, 0);
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::Inn)];
+		p.volumes = {{-4.6, 4.0, -6.9, 6.9, 0, 6.0, Roof::AlongY, .95}, {-.5, 4.8, 1.6, 6.6, 0, 6.3, Roof::AlongX, 1.15, false, 4.2}};
+		Openings(p, 0, 0, 0, Kind::Door, .12, {-1.6});
+		Openings(p, 0, 0, 0, Kind::Window, 1.0, {-5.6, -3.7, .5});
+		Openings(p, 0, 0, 1, Kind::Window, 3.95, {-5.6, -3.7, -1.6, .5});
+		Openings(p, 1, 0, 0, Kind::CoachGate, .16, {0});
+		Openings(p, 1, 0, 1, Kind::Window, 4.2, {-1.2, 1.2});
+		Openings(p, 1, 0, 2, Kind::Attic, 7.1, {0});
+		for (int floor = 0; floor < 2; floor++) {
+			Openings(p, 0, 2, floor, Kind::Window, floor == 0 ? 1.0 : 3.95, {-5.2, -2.6, 0, 2.6, 5.2});
+			for (int side : {1, 3}) Openings(p, 0, side, floor, Kind::Window, floor == 0 ? 1.0 : 3.95, {-2.6, 0, 2.6});
+		}
+		for (double y : {-5.0, -1.4}) OnRoof(p, 0, Kind::Dormer, {3.15, y, 6.0 + .85 * .95}, 0);
+		OnRoof(p, 0, Kind::Chimney, {-1.2, -5.6, 6.0 + 3.2 * .95}, 0);
+		OnRoof(p, 0, Kind::Chimney, {-1.2, 4.9, 6.0 + 3.2 * .95}, 0);
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::Chapel)];
+		p.volumes = {{-5.7, 5.3, -3.2, 3.2, 0, 4.4, Roof::AlongX, 1.25}, {2.9, 4.6, -.85, .85, 6.9, 11.0, Roof::Hipped, 2.3}};
+		p.volumes[0].coped = true;
+		p.volumes[1].eaves = .25;
+		Openings(p, 0, 0, 0, Kind::GreatDoor, .12, {0});
+		Openings(p, 0, 0, 1, Kind::Rose, 4.35, {0});
+		for (int side : {1, 3}) Openings(p, 0, side, 0, Kind::ArchWindow, 1.2, {-3.5, 0, 3.5});
+		Openings(p, 0, 2, 1, Kind::ArchWindow, 2.4, {0});
+		for (int side = 0; side < 4; side++) Openings(p, 1, side, 2, Kind::Louvre, 8.75, {0});
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::Church)];
+		p.volumes = {{9.4, 14.6, -2.6, 2.6, 0, 17, Roof::Hipped, 3.0}, {-9.4, 9.7, -4.7, 4.7, 0, 7.6, Roof::AlongX, 1.15}, {-6.6, -1.2, -6.9, 6.9, 0, 6.8, Roof::AlongY, 1.15}, {-14.7, -9.0, -3.4, 3.4, 0, 6.2, Roof::AlongX, 1.15}};
+		p.volumes[0].eaves = .3;
+		for (int i = 1; i < 4; i++) p.volumes[i].coped = true;
+		Openings(p, 0, 0, 0, Kind::GreatDoor, .12, {0});
+		Openings(p, 0, 0, 1, Kind::Rose, 4.6, {0});
+		for (int side : {1, 3}) {
+			const double k = side == 1 ? -1 : 1;
+			Openings(p, 0, side, 0, Kind::ArchWindow, 2.4, {0});
+			for (double x : {-8.0, .7, 3.7, 6.7}) Openings(p, 1, side, 0, Kind::TallWindow, 1.7, {k * (x - .15)});
+			Openings(p, 2, side, 0, Kind::TallWindow, 1.7, {0});
+			for (double s : {-1.4, 1.4}) Openings(p, 3, side, 0, Kind::ArchWindow, 1.9, {s});
+		}
+		Openings(p, 3, 2, 0, Kind::TallWindow, 1.7, {0});
+		for (int side = 0; side < 4; side++) Openings(p, 0, side, 4, Kind::Louvre, 14.1, {-1.0, 1.0});
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::School)];
+		p.volumes = {{-5.0, 3.8, -10.7, 10.7, 0, 6.9, Roof::Hipped, .8}, {-1, 5.4, -3.3, 3.3, 0, 7.0, Roof::AlongX, .95, false, 4.6}, {-1.4, .2, -.8, .8, 9.2, 13.4, Roof::Hipped, 1.7}};
+		p.volumes[2].eaves = .25;
+		Openings(p, 1, 0, 0, Kind::Door, .12, {0});
+		for (int floor = 0; floor < 2; floor++) {
+			const double z = floor == 0 ? .95 : 4.2;
+			Openings(p, 0, 0, floor, Kind::WideWindow, z, {-9.2, -7.0, -4.8, 4.8, 7.0, 9.2});
+			Openings(p, 0, 2, floor, Kind::WideWindow, z, {-9, -6, -3, 0, 3, 6, 9});
+			for (int side : {1, 3}) Openings(p, 0, side, floor, Kind::WideWindow, z, {-2.5, 0, 2.5});
+			Openings(p, 1, 0, floor, Kind::WideWindow, z, {-2.1, 2.1});
+		}
+		Openings(p, 1, 0, 1, Kind::WideWindow, 4.2, {0});
+		for (int side = 0; side < 4; side++) Openings(p, 2, side, 2, Kind::Louvre, 11.1, {0});
+		for (double y : {-5.0, 5.0}) OnRoof(p, 0, Kind::Chimney, {-1.9, y, 6.9 + 3.1 * .8}, 0);
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::Villa)];
+		p.volumes = {{-4.8, 2.6, -5.6, 5.6, 0, 6.1, Roof::AlongY, 1.0}, {-1.0, 4.1, -5.3, -1.0, 0, 6.2, Roof::AlongX, 1.2, false, 3.6}, {.8, 4.7, 2.0, 5.9, 0, 10.6, Roof::Hipped, 1.7}};
+		p.volumes[2].eaves = .4;
+		Openings(p, 0, 0, 0, Kind::Door, .12, {.5});
+		Openings(p, 0, 0, 1, Kind::Window, 4.0, {.5});
+		Openings(p, 1, 0, 0, Kind::WideWindow, .85, {-.98, .98});
+		Openings(p, 1, 0, 1, Kind::Window, 4.0, {-1.05, 1.05});
+		Openings(p, 1, 0, 2, Kind::Attic, 6.9, {0});
+		Openings(p, 2, 0, 0, Kind::WideWindow, .85, {0});
+		Openings(p, 2, 0, 1, Kind::Window, 4.0, {0});
+		for (int side = 0; side < 4; side++) Openings(p, 2, side, 2, Kind::Window, 8.75, {-.8, .8});
+		for (int floor = 0; floor < 2; floor++) {
+			const double z = floor == 0 ? 1.0 : 4.0;
+			Openings(p, 2, 1, floor, Kind::Window, z, {0});
+			Openings(p, 0, 1, floor, Kind::Window, z, {2.2});
+			Openings(p, 0, 3, floor, Kind::Window, z, {-2.2, .4});
+			Openings(p, 0, 2, floor, Kind::Window, z, {-3.9, -1.3, 1.3, 3.9});
+		}
+		OnRoof(p, 0, Kind::Chimney, {-2.2, -4.4, 6.1 + 2.6}, 0);
+		OnRoof(p, 0, Kind::Chimney, {-2.6, 3.2, 6.1 + 2.2}, 0);
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::Twin)];
+		p.volumes = {{-4.3, 3.4, -6.4, 6.4, 0, 5.6, Roof::Hipped, .95}, {-.8, 4.2, -5.7, -2.1, 0, 5.4, Roof::AlongX, 1.1, false, 4.2}, {-.8, 4.2, 2.1, 5.7, 0, 5.4, Roof::AlongX, 1.1, false, 4.2}};
+		p.volumes[0].eaves = .65;
+		Openings(p, 0, 0, 0, Kind::Door, .12, {-1.15, 1.15});
+		Openings(p, 0, 0, 1, Kind::Window, 3.8, {-1.15, 1.15});
+		for (int v : {1, 2}) { Openings(p, v, 0, 0, Kind::WideWindow, .85, {-.88, .88}); Openings(p, v, 0, 1, Kind::Window, 3.8, {-.8, .8}); Openings(p, v, 0, 2, Kind::Attic, 6.0, {0}); }
+		for (int floor = 0; floor < 2; floor++) {
+			const double z = floor == 0 ? 1.0 : 3.8;
+			for (int side : {1, 3}) Openings(p, 0, side, floor, Kind::Window, z, {-1.6, 1.6});
+			Openings(p, 0, 2, floor, Kind::Window, z, {-4.8, -1.8, 1.8, 4.8});
+		}
+		OnRoof(p, 0, Kind::Chimney, {-.9, 0, 5.6 + 3.2 * .95}, 0);
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::Workshop)];
+		p.volumes = {{-4.4, 4.2, -4.9, 1.3, 0, 4.0, Roof::AlongX, 1.0}, {-3.4, 3.0, -.5, 4.9, 0, 3.1, Roof::AlongY, .95, false, 1.8}};
+		Openings(p, 0, 0, 0, Kind::BarnDoor, .06, {0});
+		Openings(p, 0, 0, 1, Kind::HayDoor, 4.6, {0});
+		Openings(p, 0, 3, 0, Kind::WideWindow, 1.1, {-2.7, 0, 2.7});
+		Openings(p, 0, 2, 0, Kind::WideWindow, 1.1, {-1.5, 1.5});
+		Openings(p, 1, 0, 0, Kind::Door, .12, {.35});
+		Openings(p, 1, 0, 0, Kind::Window, 1.0, {1.95});
+		Openings(p, 1, 1, 0, Kind::Window, 1.0, {-1.5, 1.5});
+		Openings(p, 1, 1, 1, Kind::Attic, 3.7, {0});
+		Openings(p, 1, 2, 0, Kind::Window, 1.0, {-1.6});
+		OnRoof(p, 0, Kind::Chimney, {-2.6, -2.6, 4.0 + 2.3}, 0);
+		OnRoof(p, 1, Kind::Chimney, {-.7, 4.1, 3.1 + 2.4}, 0);
+	}
 	return all;
 }
 
@@ -157,18 +309,75 @@ std::vector<Plan> MakePlans()
 
 Piece PieceAt(int i)
 {
-	static const char *const BODY[] = {"Gable", "Cottage", "Merchant", "Shop", "Corner", "Station"}, *const FINISH[] = {"Plaster", "Brick", "Timber", "Boards"}, *const COVER[] = {"Pantile", "Slate"};
+	static const char *const BODY[] = {"Gable", "Cottage", "Merchant", "Shop", "Corner", "Station", "Farm", "Row", "Inn", "Chapel", "Church", "School", "Villa", "Twin", "Workshop"}, *const FINISH[] = {"Plaster", "Brick", "Timber", "Boards", "Stone"}, *const COVER[] = {"Pantile", "Slate"};
 	static const char *const OTHER[] = {
 		"Window_Casement", "Window_Sash", "Window_Leaded", "Window_Tall", "Window_Attic", "Window_Shop", "Window_Blind", "Door_Panels", "Door_Planks", "Door_Glass", "Door_Half", "Shutters", "FlowerBox", "Dormer", "Oriel", "Hood", "Porch", "WallLamp", "Awning",
 		"Sign_Baker", "Sign_Cafe", "Sign_Florist", "Sign_Books", "Chimney_Two", "Chimney_Wide", "Chimney_One", "Vane", "Step", "Ivy", "Pickets", "Gate", "Hedge", "Bush", "Flowers", "Bench", "Barrel", "Pots", "Logs", "Crates", "Bicycle", "Laundry", "StreetLamp", "Tree_Oak", "Tree_Birch", "Tree_Spruce", "Tree_Pine", "Tree_Poplar", "Tree_Willow", "Tree_Apple", "Plant_Hazel", "Plant_Gorse", "Plant_Fern", "Plant_Reeds", "Plant_Grass", "Plant_Meadow", "Rock_Boulder", "Rock_Group", "Rock_Ledge", "Stump",
 		"Platform_Edge", "Canopy", "Canopy_End", "Canopy_Posts", "CanopySlim", "CanopySlim_End", "CanopySlim_Posts", "Platform_Lamp", "Clock", "Clock_Hour", "Clock_Minute", "Clock_Wall", "NameBoard", "NameSign", "Timetable", "Platform_Bench", "Tub", "Luggage", "Bin", "Stairs", "Footbridge",
 		"Tree_Beech", "Tree_Palm", "Tree_Acacia", "Tree_Cactus", "Tree_Jungle", "Tree_Lolly", "Tree_Cone", "Tree_Spruce_Snow", "Tree_Pine_Snow", "Tree_Birch_Snow", "Tree_Willow_Snow", "Plant_Hazel_Snow", "Tree_Bare", "Tree_Bare_Spruce",
+		"Works_Brick_Blank", "Works_Brick_Window", "Works_Brick_Door", "Works_Brick_Tall", "Works_Brick_Gate", "Works_Brick_Corner", "Works_Brick_Gable_Small", "Works_Brick_Gable_Large",
+		"Works_Wood_Blank", "Works_Wood_Window", "Works_Wood_Door", "Works_Wood_Gate", "Works_Wood_Corner", "Works_Wood_Gable_Small", "Works_Wood_Gable_Large",
+		"Works_Roof_Small_Pantile", "Works_Roof_Small_Slate", "Works_Roof_Large_Pantile", "Works_Roof_Large_Slate", "Works_Cornice", "Works_Monitor", "Works_Monitor_End", "Works_Foot",
+		"Stack_Foot", "Stack", "Stack_Top", "Cooler", "Headframe", "Headframe_Wheel", "Conveyor", "Conveyor_Trestle", "Conveyor_Head", "Conveyor_Goods", "Heap", "Silo", "Silo_Top", "Hoist", "WindPump", "WindPump_Wheel",
+		"Paving", "Rails", "Tub_Coal", "Sacks", "Sack", "Hay", "Trough", "Fence", "Cart", "Cow", "Cow_Head", "Cow_Tail", "Cow_Lying", "Hen",
+		"Crop_Green", "Crop_Ripe", "Crop_Stubble", "Crop_Furrows", "Stook", "Scarecrow",
+		"Kestrel", "Kestrel_Axle", "Kestrel_Axle_Small", "Kestrel_Coupling", "Kestrel_Rod", "Kestrel_Piston", "Kestrel_Coal", "Coach", "Wagon_Coal", "Wagon_Grain", "Bogie", "Bogie_Axle", "Load_Lumps", "Load_Grain",
+		"Signal_Post", "Signal_Post_Low", "Signal_Lamp", "Signal_Arm_Path", "Signal_Arm_Block", "Signal_Arm_Entrance", "Signal_Arm_Exit", "Signal_Mast", "Signal_Mast_Low", "Signal_Head", "Signal_Lens", "Signal_Plate", "Signal_Arrow", "Gantry", "Gantry_Leg",
+		"Depot_Front", "Depot_Door", "Depot_Sign", "WaterTower", "WaterCrane", "Crossing_Post", "Crossing_Arm", "Crossing_Sign", "Crossing_Planks",
+		"Bridge_Arch", "Bridge_Vault", "Bridge_Pier", "Bridge_Pier_Cap", "Bridge_Parapet", "Bridge_Parapet_Post", "Bridge_Parapet_Lamp", "Bridge_Girder", "Bridge_Floor", "Bridge_Railing", "Bridge_Railing_Post",
+		"Window_Arch", "Window_High", "Window_Rose", "Door_Great", "Door_Barn", "Gate_Coach", "Louvre", "Door_Hay", "Window_Wide",
+		"Buttress", "Cross", "Steps_Wide", "Ramp", "Sign_Inn", "Table_Garden", "Notice", "Swing", "Hopscotch",
+		"Bridge_Truss", "Bridge_Truss_Top", "Bridge_Portal", "Bridge_Rib", "Bridge_Hanger", "Bridge_Brace", "Bridge_Cable", "Bridge_Tower_Leg", "Bridge_Tower_Beam", "Bridge_Tower_Top",
+		"Bridge_Concrete_Deck", "Bridge_Concrete_Pier", "Bridge_Concrete_Head", "Bridge_Rail_Plain", "Bridge_Bent", "Bridge_Timber_Deck", "Bridge_Rail_Timber", "Bridge_Tube_Track", "Bridge_Tube_Road",
+		"Tunnel_Mouth_Track", "Tunnel_Mouth_Road", "Tunnel_Lining_Track", "Tunnel_Lining_Road", "Wire_Mast", "Wire_Arm", "Wire_Drop", "Wire_Span",
+		"Tunnel_Mouth_Double", "Tunnel_Lining_Double",
+		"Tank", "Tank_Small", "Pumpjack", "Pumpjack_Beam", "Pumpjack_Crank", "Crane_Foot", "Crane_Mast", "Crane_Top", "Derrick", "Derrick_Top",
+		"Log_Stack", "Planks", "Rollers", "Log", "Saw_Bench", "Rock_Face", "Stones", "Worn_Ground", "Timber_Cart",
+		"Saw_Tooth", "Furnace", "Skip", "Column_Foot", "Column_Ring", "Column_Top", "Pipes", "Flare_Top", "Giant_Can", "Boat", "Net_Rack", "Fish_Boxes", "Steel_Stack",
+		"Port_Legs", "Bollard", "Cargo", "Tower_Jib", "House_Frame", "Mixer", "Bank_Front", "Paper_Rolls", "Roof_Vent",
+		"Pond", "Wheel_Stand", "Water_Wheel", "Watchtower", "Town_Tank", "Citrus", "Citrus_Green", "Fruit_Boxes", "Rubber_Tree", "Rubber_Sheets",
+		"Buttons", "Yarn_Ball", "Toy_Mill", "Toy_Sails", "Breeze_Body", "Pinwheel", "Paint_Pond", "Moonberry", "Toy_Tower", "Kite", "Bear", "Bear_Head", "Jam_Jar", "Yarn_Plant",
+		"City_Foot", "City_Base_Blank", "City_Base_Window", "City_Base_Door", "City_Base_Shop", "City_Base_Gate",
+		"City_Plaster_Blank", "City_Plaster_Window", "City_Plaster_Tall", "City_Plaster_Balcony", "City_Brick_Blank", "City_Brick_Window", "City_Brick_Tall", "City_Brick_Balcony", "City_Stone_Blank", "City_Stone_Window", "City_Stone_Tall", "City_Stone_Balcony",
+		"City_Corner_Plaster", "City_Corner_Brick", "City_Corner_Stone", "City_Corner_Base",
+		"City_Cornice", "City_Cornice_Corner", "Mansard", "Mansard_Dormer", "Mansard_Low", "Mansard_High", "Balustrade", "Balustrade_Post", "Flat_Roof", "Coping", "Turret_Foot", "Turret", "Turret_Top", "Tower_Roof",
+		"Stone_Porch", "Portico", "Grand_Steps", "Clock_Gable", "Town_Spire", "Flag_Pole", "Flag", "Dome", "Horn_Sign", "Care_Sign", "Post_Box", "Roof_Hut", "Roof_Tank", "Market_Side", "Market_Front", "Market_Roof", "Stall",
+		"Modern_Base_Blank", "Modern_Base_Window", "Modern_Base_Door", "Modern_Base_Shop", "Modern_Base_Garage", "Modern_Blank", "Modern_Window", "Modern_Wide", "Modern_Balcony",
+		"Modern_Corner", "Modern_Edge", "Modern_Edge_Corner", "Glass_Base", "Glass_Door", "Glass_Wall", "Glass_Corner_Base", "Glass_Corner", "Glass_Edge_Corner", "Glass_Foot", "Lift_Rail", "Lift_Car",
+		"Planter", "Parasol", "Sun_Panels", "Market_Sign", "Trolleys", "Park_Line",
+		"Stand", "Stand_Corner", "Light_Mast", "Goal", "Lawn", "Circle", "Score_Board", "Fountain", "Statue", "Bandstand", "Kiosk", "Ad_Column", "Round_Bench", "Slide", "Sandpit", "Rose_Arch", "Spout",
+		"Wheel_Spokes", "Wheel_Disc", "Wheel_Truck", "Bus_Door", "Cricket", "Ladybird", "Dragonfly", "Swallowtail", "Swallowtail_Back", "Bus_Joint", "Firefly",
+		"Magpie", "Wagtail", "Swift", "Donkey", "Ox", "Bison", "Mammoth", "Trailer",
+		"Bed_Floor", "Bed_Tip", "Bed_Tip_End", "Bed_Stake", "Bed_Stake_End", "Bed_Low", "Bed_Low_End", "Bed_Head", "Bed_Pen", "Bed_Pen_End", "Bed_Tank", "Bed_Tank_End", "Bed_Box", "Bed_Box_End", "Bed_Safe", "Bed_Safe_End",
+		"Heap_Load", "Log_Load", "Stack_Load", "Sack_Load", "Crate_Load", "Roll_Load",
+		"Hazel_Tram", "Linden_Tram", "Maple_Tram", "Maple_Tram_Back", "Birch_Tram", "Oak_Tram", "Tram_Joint", "Tram_Bogie", "Pantograph", "Trolley_Pole",
+		"Wheel_Car", "Car_Tourer", "Car_Saloon", "Car_Round", "Car_Wagon", "Car_Fins", "Car_Van", "Car_Boxy", "Car_Modern",
+		"Molehill", "Molehill_Axle", "Molehill_Coupling", "Molehill_Rod", "Badger", "Badger_Front", "Badger_Back", "Badger_Axle", "Badger_Coupling", "Badger_Rod", "Short_Piston", "Marigold", "Marigold_Tender", "Marigold_Axle", "Marigold_Coupling", "Marigold_Rod", "Marigold_Piston",
+		"Motor_Bogie", "Motor_Bogie_Six", "Modern_Bogie", "Disc_Axle", "Lantern", "Juniper", "Granite", "Comet", "Tundra", "Breeze", "Bluebell", "Bluebell_Nose", "Thistle", "Larkspur",
+		"Van_Wagon", "Flat_Wagon", "Tank_Wagon", "Cattle_Wagon", "Steel_Hopper", "Grain_Hopper", "Sliding_Van", "Long_Flat", "Long_Tank", "Straw_Car", "Container", "Panorama", "Swift_Coach",
+		"Canal_Edge", "Canal_Edge_Old", "Canal_Steps", "Canal_Post", "Milestone", "Lilies", "Duck", "Lock_Wall", "Lock_Coping", "Lock_Quoin", "Lock_Ladder", "Lock_Floor", "Lock_Gate", "Lock_Gate_Top", "Lock_Gate_Top_Right", "Lock_Lamp", "Lock_Stair", "Lock_House", "Aqueduct_Stone", "Aqueduct_Iron", "Aqueduct_Steel", "Aqueduct_Concrete", "Aqueduct_Floor", "Aqueduct_Arch", "Aqueduct_Pier", "Aqueduct_Pier_Cap", "Aqueduct_Rib", "Aqueduct_Columns", "Aqueduct_Columns_Head", "Aqueduct_Shaft", "Aqueduct_Shaft_Head", "Aqueduct_End",
+		"Otter", "Beaver", "Duckling", "Puffin", "Gannet", "Albatross", "Skimmer", "Walrus", "Narwhal", "Blue_Whale", "Herring", "Sturgeon", "Paddle_Wheel", "Air_Screw", "Radar", "Ship_Crane", "Hatch_Cover",
+		"Dock_Wood", "Dock_Stone", "Quay_Wood", "Quay_Stone", "Quay_Rail", "Ring_Post", "Harbour_Light", "Harbour_House", "Harbour_Shed", "Harbour_Store", "Dock_Shelter", "Crane_Rail", "Quay_Crane_Foot", "Quay_Crane_Top", "Crane_Rope", "Crane_Hook", "Rope_Coil", "Gull", "Gangway", "Ship_Hall", "Slipway", "Boat_Ribs", "Buoy",
+		"Dandelion", "Lapwing", "Curlew", "Stork", "Goldfinch", "Swan", "Arrowtail", "Wren", "Oriole", "Mastodon", "Bumblebee", "Hoverfly", "Prop_Two", "Prop_Three", "Prop_Four", "Rotor_Two", "Rotor_Four", "Gear_Two", "Gear_Four", "Stork_Ramp", "Mastodon_Nose",
+		"Rig_Deck", "Rig_Edge", "Rig_Leg", "Rig_Leg_Wet", "Rig_Tube", "Rig_Lamp", "Rig_Stair", "Rig_Pier", "Rig_Arm", "Rig_House", "Rig_Derrick", "Rig_Block", "Rig_Tank", "Rig_Crane", "Rig_Crane_Top", "Rig_Flare", "Rig_Pipes", "Rig_Pad_Legs", "Helipad", "Windsock_Pole", "Windsock",
+		"Strip_Lamp", "Strip_Lamp_End", "Strip_Board", "Taxi_Lamp", "Taxi_Sign", "Approach_Lamps", "Glide_Lamp", "Glide_Aerial", "Ramp_Mast", "Radar_Mast", "Radar_Dish", "Air_Hut", "Heli_Hut", "Helipad_Ground", "Extinguisher", "Terminal_Town", "Terminal_Town_End", "Terminal_City", "Terminal_City_End", "Terminal_Large", "Terminal_Large_End", "Terminal_Folk", "Terminal_Parasol", "Terminal_Gable", "Terminal_Porch", "Terminal_Sign", "Tower_Small", "Tower_Middle", "Tower_Foot", "Tower_Shaft", "Tower_Cab", "Hangar_Small", "Hangar_Middle", "Hangar_Large", "Hangar_Door", "Bridge_Room", "Bridge_Tunnel", "Bridge_Tunnel_In", "Bridge_Cab", "Bridge_Leg", "Stair_Truck", "Stair_Rise", "Door_Step", "Fuel_Truck", "Luggage_Tug", "Luggage_Cart", "Push_Truck", "Air_Cone", "Marshal",
+		"Gear_Two_Low", "Gear_Four_Low",
+		"Road_Depot_Hall", "Road_Depot_Front", "Tram_Depot_Front", "Road_Depot_Leaf", "Road_Depot_Ground", "Tram_Depot_Ground", "Fuel_Pump", "Tyre_Stack", "Disc_Bus", "Disc_Truck", "Disc_Tram", "Stop_Pole", "Stop_Shelter", "Stop_Shelter_Glass", "Stop_Bin", "Waiter_A", "Waiter_B", "Waiter_C", "Waiter_D", "Load_Shed", "Load_Scale", "Hand_Truck", "Bay_Island", "Bay_Roof", "Bay_Bench", "Yard_House", "Yard_Store", "Guard_Post", "Road_Light_Pole", "Road_Light_Arm", "Road_Light_Head", "Road_Lens", "Tram_Post", "Tram_Span", "Tram_Hold", "Tram_Line",
+		"Beam_Foot", "Beam_Saddle", "Beam_Joint", "Beam_End", "Switch_Beam", "Lift_Beam", "Beam_Slot", "Glide_Coils", "Glide_Saddle", "Glide_End", "Glide_Stud", "Glide_Edge", "Way_Floor", "Power_Hut",
+		"Beam_Tyre", "Beam_Bogie", "Heron", "Buffalo", "Damselfly", "Peregrine", "Beam_Coach", "Beam_Hopper", "Beam_Silo", "Beam_Van", "Beam_Flat", "Beam_Tank", "Beam_Stable",
+		"Glide_Ski", "Moonbeam", "Whisper", "Glacier", "Meteor", "Glide_Coach", "Glide_Hopper", "Glide_Silo", "Glide_Van", "Glide_Flat", "Glide_Tank", "Glide_Stable",
+		"Leaf_Road", "Leaf_Walk", "Leaf_Line", "Leaf_Tram", "Leaf_Rails", "Leaf_Glide", "Leaf_Girder", "Leaf_Cross", "Leaf_Tail", "Leaf_Weight", "Leaf_Tip", "Leaf_Joint", "Leaf_Wall", "Leaf_Coping", "Leaf_Pit", "Leaf_Fender", "Leaf_Light", "Leaf_Warn", "Leaf_Sill", "Leaf_House", "Leaf_House_Wood",
+		"Light_Tower", "Light_Tower_Bands", "Light_Tower_Brick", "Light_Tower_Stone", "Light_Room", "Light_Lens", "Light_Home", "Light_Fence", "Light_Gate", "Light_Path", "Light_Garden", "Light_Boat", "Mast_Foot", "Mast_Part", "Mast_Top", "Mast_Floor", "Mast_Dish", "Mast_Lamp", "Mast_Hut", "Mast_Cable", "Mast_Fence", "Mast_Gate",
+		"Body_Gent", "Body_Lady", "Body_Elder", "Body_Granny", "Body_Worker", "Body_Casual", "Body_Pack", "Body_Coat", "Body_Boy", "Body_Girl", "Person_Thigh", "Person_Shin", "Person_Arm_A", "Person_Arm_B", "Person_Arm_C", "Hand_Bag", "Hand_Basket", "Hand_Case", "Cane", "Umbrella", "Balloon", "Ball", "Pram", "Dog_Lead", "Newspaper", "Cycle", "Cycle_Wheel", "Cycle_Crank", "Dog", "Dog_Head", "Dog_Tail", "Paw_Leg", "Cat", "Cat_Head", "Cat_Tail", "Cat_Sits", "Fox", "Rabbit", "Deer", "Deer_Head", "Stag_Head", "Camel", "Camel_Head", "Hoof_Leg", "Pigeon", "Bird", "Bird_Wing_L", "Bird_Wing_R", "Seagull", "Seagull_Wing_L", "Seagull_Wing_R", "Goose", "Lake_Duck", "Lake_Duck_Brown", "Duck_Chick", "Lake_Swan", "Butterfly",
+		"Station_Halt", "Station_Glass", "Light_Beam",
+		"Head_Badge", "Head_Board", "Head_Banner", "Head_Frame",
+		"Airship", "Airship_Wreck", "Load_Band", "Load_Cheese", "Load_Pig", "Load_Piano", "Visitor", "Visitor_Ring", "Visitor_Legs", "Visitor_Study", "Raider", "Clod", "Warning_Fence", "Submarine", "Periscope", "Sign_Give_Way", "Sign_First", "Sign_Ring", "Sign_One_Way", "Sign_No_Entry", "Sign_Toll", "Sign_Ring_Left", "Sign_Bend", "Sign_Bend_Left", "Word_Sign", "Track_Closed", "Land_Post", "Toll_House", "Ring_Wheel", "Door_Shaft", "Door_Top", "Hall_Column", "Hall_Beam", "Hall_Vault", "Hall_End", "Glow_White", "Glow_Red", "Glow_Green", "Light_Pool", "Light_Ahead", "Head_Beam",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
-	if (i < piece::ROOFS) return {std::string("Wall_") + BODY[i / FINISHES] + "_" + FINISH[i % FINISHES]};
+	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
 	if (i < piece::FEET) return {std::string("Roof_") + BODY[(i - piece::ROOFS) / COVERS] + "_" + COVER[(i - piece::ROOFS) % COVERS]};
 	if (i < piece::WINDOW) return {std::string("Foot_") + BODY[i - piece::FEET]};
-	const bool leaves = i == piece::IVY || i == piece::HEDGE || i == piece::BUSH || i == piece::FLOWERS || i == piece::FLOWER_BOX || i == piece::POTS || (i >= piece::OAK && i < piece::BOULDER) || i == piece::TUB || (i >= piece::BEECH && i < piece::BARE && i != piece::CACTUS && i != piece::LOLLY && i != piece::CONE);
+	const bool leaves = i == piece::LILIES || i == piece::ROSE_ARCH || i == piece::PLANTER || i == piece::MOONBERRY || i == piece::YARN_PLANT || i == piece::CITRUS || i == piece::CITRUS_GREEN || i == piece::RUBBER_TREE || i == piece::IVY || i == piece::HEDGE || i == piece::BUSH || i == piece::FLOWERS || i == piece::FLOWER_BOX || i == piece::POTS || (i >= piece::OAK && i < piece::BOULDER) || i == piece::TUB || (i >= piece::BEECH && i < piece::BARE && i != piece::CACTUS && i != piece::LOLLY && i != piece::CONE) || i == piece::HAY || i == piece::CART || i == piece::BELT_GOODS || (i >= piece::CROP_GREEN && i <= piece::STOOK);
 	return {OTHER[i - piece::WINDOW], leaves};
 }
 
@@ -200,8 +409,48 @@ int TreePiece(Wild kind, bool snow, bool dying, uint32_t pick)
 int DetailOf(int i)
 {
 	if (i < piece::WINDOW) return 0;
+	if (i >= piece::LIGHT_POOL) return 0;
+	if (i >= piece::SIGN_GIVE) return i <= piece::SIGN_BEND_LEFT || i == piece::LAND_POST ? 2 : i == piece::DOOR_SHAFT || i == piece::DOOR_TOP || i == piece::HALL_VAULT || i == piece::HALL_BEAM ? 0 : 1;
+	if (i >= piece::AIRSHIP) return i >= piece::LOAD_BAND && i <= piece::LOAD_PIANO ? 2 : i == piece::CLOD || i == piece::WARNING_FENCE || i == piece::PERISCOPE ? 1 : 0;
+	if (i >= piece::HEAD_BADGE) return i == piece::HEAD_FRAME ? 0 : 1;
+	if (i >= piece::STATION_HALT) return 0;
+	if (i >= piece::BODY_GENT) return 3;
+	if (i >= piece::LIGHT_TOWER) return i == piece::LIGHT_FENCE || i == piece::LIGHT_GATE || i == piece::LIGHT_BOAT || i == piece::MAST_FENCE || i == piece::MAST_GATE || i == piece::MAST_CABLE ? 2 : i == piece::LIGHT_PATH || i == piece::LIGHT_GARDEN ? 3 : i == piece::MAST_FOOT || i == piece::MAST_DISH || i == piece::MAST_FLOOR ? 1 : 0;
+	if (i >= piece::LEAF_ROAD) return i == piece::LEAF_LINE || i == piece::LEAF_JOINT || i == piece::LEAF_WARN ? 3 : i == piece::LEAF_FENDER || i == piece::LEAF_LIGHT || i == piece::LEAF_TRAM || i == piece::LEAF_SILL ? 2 : i == piece::LEAF_TIP || i == piece::LEAF_TAIL || i == piece::LEAF_WEIGHT || i == piece::LEAF_PIT ? 1 : 0;
+	if (i >= piece::BEAM_TYRE) return i <= piece::BEAM_BOGIE || i == piece::GLIDE_SKI ? 1 : 0;
+	if (i >= piece::BEAM_FOOT) return i == piece::SWITCH_BEAM || i == piece::LIFT_BEAM || i == piece::WAY_FLOOR || i == piece::POWER_HUT ? 0 : i == piece::BEAM_END || i == piece::GLIDE_END ? 1 : i == piece::GLIDE_COILS ? 2 : 3;
+	if (i >= piece::ROAD_DEPOT_HALL) return i <= piece::TRAM_DEPOT_FRONT || i == piece::ROAD_DEPOT_GROUND || i == piece::TRAM_DEPOT_GROUND || i == piece::YARD_HOUSE || i == piece::YARD_STORE ? 0 : i == piece::ROAD_DEPOT_LEAF || i == piece::BAY_ISLAND || i == piece::BAY_ROOF || (i >= piece::ROAD_LIGHT_POLE && i <= piece::TRAM_LINE) ? 1 : i == piece::STOP_SHELTER || i == piece::STOP_SHELTER_GLASS || i == piece::LOAD_SHED ? 2 : 3;
+	if (i >= piece::GEAR_TWO_LOW) return 1;
+	if (i >= piece::STRIP_LAMP) return i <= piece::GLIDE_LAMP || i == piece::AIR_CONE || i == piece::EXTINGUISHER || i == piece::DOOR_STEP || i == piece::MARSHAL || i == piece::TERMINAL_FOLK || i == piece::TERMINAL_PARASOL ? 3 : (i >= piece::BRIDGE_ROOM && i <= piece::PUSH_TRUCK) || i == piece::GLIDE_AERIAL || i == piece::RAMP_MAST || i == piece::TERMINAL_PORCH || i == piece::TERMINAL_SIGN || i == piece::RADAR_DISH ? 1 : 0;
+	if (i >= piece::RIG_DECK) return i == piece::RIG_EDGE || i == piece::RIG_LAMP || i == piece::RIG_STAIR || i == piece::RIG_ARM || i == piece::RIG_PIPES || i == piece::RIG_BLOCK || i >= piece::WINDSOCK_POLE ? 1 : 0;
+	if (i >= piece::DANDELION) return i >= piece::PROP_TWO && i <= piece::GEAR_FOUR ? 1 : 0;
+	if (i >= piece::DOCK_WOOD) return i == piece::GULL || i == piece::ROPE_COIL || i == piece::RING_POST || i == piece::CRANE_RAIL ? 3 : i == piece::QUAY_RAIL || i == piece::GANGWAY || i == piece::CRANE_ROPE || i == piece::CRANE_HOOK || i == piece::DOCK_SHELTER || i == piece::BOAT_RIBS ? 1 : 0;
+	if (i >= piece::OTTER) return i == piece::RADAR ? 2 : i >= piece::PADDLE_WHEEL && i != piece::SHIP_CRANE ? 1 : 0;
+	if (i >= piece::CANAL_EDGE) return i == piece::CANAL_POST || i == piece::MILESTONE || i == piece::DUCK || i == piece::LILIES ? 3 : i == piece::LOCK_LADDER ? 2 : i == piece::LOCK_QUOIN || i == piece::LOCK_LAMP || i == piece::AQUEDUCT_END ? 1 : 0;
+	if (i >= piece::MOTOR_BOGIE) return i <= piece::DISC_AXLE ? 1 : 0;
+	if (i >= piece::MOLEHILL) return i == piece::MOLEHILL || (i >= piece::BADGER && i <= piece::BADGER_BACK) || i == piece::MARIGOLD || i == piece::MARIGOLD_TENDER ? 0 : 1;
 	if (i == piece::DORMER || (i >= piece::CHIMNEY && i < piece::VANE) || (i >= piece::OAK && i < piece::HAZEL)) return 1;
-	if ((i >= piece::CANOPY && i <= piece::CANOPY_SLIM_POSTS) || i == piece::STAIRS || i == piece::FOOTBRIDGE || i >= piece::BEECH) return 1;
+	if ((i >= piece::CANOPY && i <= piece::CANOPY_SLIM_POSTS) || i == piece::STAIRS || i == piece::FOOTBRIDGE || (i >= piece::BEECH && i < piece::BRICK_BLANK)) return 1;
+	if (i >= piece::WHEEL_SPOKES) return i <= piece::BUS_DOOR || (i >= piece::BED_FLOOR && i <= piece::ROLL_LOAD) ? 2 : 1;
+	if (i >= piece::STAND) return i <= piece::STAND_CORNER || i == piece::LAWN ? 0 : i == piece::LIGHT_MAST || i == piece::BANDSTAND || i == piece::KIOSK || i == piece::FOUNTAIN || i == piece::STATUE || i == piece::SCORE_BOARD ? 1 : 2;
+	if (i >= piece::PLANTER) return i == piece::MARKET_SIGN || i == piece::PLANTER || i == piece::SUN_PANELS ? 2 : 3;
+	if (i >= piece::MODERN_BASE) return i >= piece::LIFT_RAIL ? 1 : 0;
+	if (i >= piece::STONE_PORCH) return i == piece::FLAG_POLE || i == piece::FLAG || i == piece::ROOF_HUT || i == piece::ROOF_TANK || i == piece::CLOCK_GABLE || i == piece::GRAND_STEPS ? 1 : i == piece::HORN_SIGN || i == piece::CARE_SIGN ? 2 : i == piece::POST_BOX || i == piece::STALL ? 3 : 0;
+	if (i >= piece::CITY_FOOT) return i == piece::CITY_CORNICE_CORNER || i == piece::BALUSTRADE_POST || i == piece::COPING ? 1 : 0;
+	if (i >= piece::BUTTONS) return i == piece::MOONBERRY || i == piece::YARN_PLANT ? 3 : i == piece::BREEZE_BODY || i == piece::TOY_TOWER ? 0 : 1;
+	if (i >= piece::POND) return i == piece::FRUIT_BOXES || i == piece::RUBBER_SHEETS ? 3 : i == piece::TOWN_TANK ? 0 : 1;
+	if (i >= piece::PORT_LEGS) return i == piece::BOLLARD || i == piece::MIXER || i == piece::PAPER_ROLLS || i == piece::ROOF_VENT ? 3 : 1;
+	if (i >= piece::SAW_TOOTH) return i <= piece::FURNACE ? 0 : i >= piece::BOAT ? 3 : 1;
+	if (i >= piece::TANK) return i == piece::ROLLERS || i == piece::LOG || i == piece::SAW_BENCH || i == piece::PLANKS || i == piece::STONES || i == piece::TIMBER_CART ? 3 : 1;
+	if (i >= piece::TRUSS) return i == piece::RAIL_PLAIN || i == piece::RAIL_TIMBER || i == piece::HANGER || (i >= piece::MAST && i <= piece::WIRE) ? 1 : 0;
+	if (i >= piece::ARCH_WINDOW) return i == piece::BUTTRESS || i == piece::CROSS ? 1 : i >= piece::TABLE ? 3 : 2;
+	if (i >= piece::ARCH) return i == piece::PARAPET_LAMP || i == piece::RAILING || i == piece::RAILING_POST || i == piece::PARAPET_POST ? 1 : 0;
+	if (i >= piece::SIGNAL_POST) return i == piece::DEPOT_FRONT ? 0 : i == piece::SIGNAL_PLATE || i == piece::SIGNAL_ARROW || i == piece::DEPOT_SIGN ? 2 : 1;
+	if (i >= piece::KESTREL) return i == piece::KESTREL || (i >= piece::COACH && i <= piece::GRAIN_WAGON) || i >= piece::LOAD_LUMPS ? 0 : 1;
+	if (i >= piece::CROP_GREEN && i <= piece::FURROWS) return 1;
+	if (i >= piece::COW || (i >= piece::PAVING && i <= piece::CART)) return 3;
+	if (i == piece::CORNICE || i == piece::WORKS_FOOT || i == piece::RAILS) return 2;
+	if (i >= piece::BRICK_BLANK) return i < piece::STACK_FOOT ? 0 : 1;
 	if (i < piece::PICKETS || i == piece::HEDGE || i == piece::STREET_LAMP || i == piece::HAZEL || i == piece::GORSE || (i >= piece::BOULDER && i < piece::STUMP) || i == piece::EDGE || i == piece::PLATFORM_LAMP) return 2;
 	return 3;
 }

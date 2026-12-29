@@ -1,0 +1,875 @@
+// Riverfold: rules for signals, depots, level crossings and bridges.
+#include "rvart/leaf.h"
+#include "rvart/line.h"
+#include "rvart/train.h"
+#include "rvart/way.h"
+#include <algorithm>
+
+namespace rv::art {
+
+namespace {
+
+constexpr V3 PLAIN{1, 1, 1};
+const V3 RED = Rgb(0xFF4A38), GREEN = Rgb(0x4CFF9A), OFF = Rgb(0x2B2422);
+
+void Add(std::vector<Placement> &out, int piece, const Frame &f, V3 tint = PLAIN, V3 stretch = {1, 1, 1}, double scale = 1) { out.push_back({piece, f, scale, tint, stretch}); }
+
+/** Side of a line: x outwards, y from left to right seen from outside, between two places. */
+Frame Side(V3 a, V3 b)
+{
+	Frame f;
+	f.o = (a + b) * .5;
+	f.y = Norm(b - a);
+	f.x = Norm(Cross(f.y, {0, 0, 1}));
+	f.z = Cross(f.x, f.y);
+	return f;
+}
+
+/** The same place, but upright. */
+Frame Upright(const Frame &f)
+{
+	Frame g;
+	g.o = f.o;
+	g.x = Norm({f.x.x, f.x.y, 0});
+	g.y = {-g.x.y, g.x.x, 0};
+	return g;
+}
+
+} // namespace
+
+/* ---- Signals. ---- */
+
+namespace {
+
+struct Arm { int piece; double z; };
+std::vector<Arm> ArmsOf(const SignalArt &s)
+{
+	using Kind = SignalArt::Kind;
+	const double top = s.hanging ? 2.55 : 6.05;
+	switch (s.kind) {
+		case Kind::Block: return {{piece::SIGNAL_ARM_BLOCK, top}};
+		case Kind::Entrance: return {{piece::SIGNAL_ARM_ENTRANCE, top}};
+		case Kind::Exit: return {{piece::SIGNAL_ARM_EXIT, top}};
+		case Kind::Combined: return {{piece::SIGNAL_ARM_EXIT, top}, {piece::SIGNAL_ARM_ENTRANCE, top - 1.10}};
+		default: return {{piece::SIGNAL_ARM_PATH, top}};
+	}
+}
+constexpr double HEAD_HIGH = 4.6, HEAD_LOW = 1.6;
+
+} // namespace
+
+void PoseSignal(const SignalArt &s, const Frame &f, std::vector<Placement> &out)
+{
+	const bool clear = s.clear >= .5;
+	if (s.look == SignalArt::Look::Arms) {
+		Add(out, s.hanging ? piece::SIGNAL_POST_LOW : piece::SIGNAL_POST, f);
+		for (const Arm &arm : ArmsOf(s)) {
+			Add(out, piece::SIGNAL_LAMP, f.Moved({0, 0, arm.z}), clear ? GREEN : RED);
+			/* Up is free. The arm hangs down a little when it is worn, never when it is new. */
+			Add(out, arm.piece, f.Moved({.16, 0, arm.z}).Rolled(std::clamp(s.clear, -.05, 1.05) * Pi / 4));
+		}
+	} else {
+		const double z = s.hanging ? HEAD_LOW : HEAD_HIGH;
+		Add(out, s.hanging ? piece::SIGNAL_MAST_LOW : piece::SIGNAL_MAST, f);
+		Add(out, piece::SIGNAL_HEAD, f.Moved({0, 0, z}));
+		Add(out, piece::SIGNAL_LENS, f.Moved({.10, 0, z + .82}), clear ? GREEN : OFF);
+		Add(out, piece::SIGNAL_LENS, f.Moved({.10, 0, z + .36}), clear ? OFF : RED);
+		if (s.kind == SignalArt::Kind::Block || s.kind == SignalArt::Kind::Entrance || s.kind == SignalArt::Kind::Exit || s.kind == SignalArt::Kind::Combined)
+			Add(out, piece::SIGNAL_PLATE, f.Moved({.10, 0, z - .42}), s.kind == SignalArt::Kind::Block ? Rgb(0xF4EAD2) : s.kind == SignalArt::Kind::Entrance ? Rgb(0xE8B93A) : s.kind == SignalArt::Kind::Exit ? Rgb(0xC8372D) : Rgb(0xE07B35));
+	}
+	if (s.kind == SignalArt::Kind::OneWay) Add(out, piece::SIGNAL_ARROW, f.Moved({.12, 0, s.look == SignalArt::Look::Lights ? (s.hanging ? HEAD_LOW : HEAD_HIGH) - .45 : s.hanging ? 1.5 : 3.4}));
+}
+
+std::vector<SignalLight> LightsOf(const SignalArt &s)
+{
+	const V3 colour = s.clear >= .5 ? GREEN : RED;
+	std::vector<SignalLight> out;
+	if (s.look == SignalArt::Look::Lights) out.push_back({{.25, 0, (s.hanging ? HEAD_LOW : HEAD_HIGH) + (s.clear >= .5 ? .82 : .36)}, colour});
+	else for (const Arm &arm : ArmsOf(s)) out.push_back({{.25, -.27, arm.z}, colour});
+	return out;
+}
+
+std::vector<Placement> BuildGantry(V3 a, V3 b)
+{
+	std::vector<Placement> out;
+	const V3 d{b.x - a.x, b.y - a.y, 0};
+	const double length = Len(d), top = std::max(a.z, b.z) + GANTRY_HIGH;
+	Frame f;
+	f.y = Norm(d);
+	f.x = Cross(f.y, f.z);
+	for (const V3 &p : {a, b}) { Frame leg = f; leg.o = p; Add(out, piece::GANTRY_LEG, leg, PLAIN, {1, 1, (top - p.z) / GANTRY_HIGH}); }
+	const int bays = std::max(1, static_cast<int>(std::lround(length / 2)));
+	for (int i = 0; i < bays; i++) { Frame bay = f; bay.o = V3{a.x, a.y, top} + f.y * ((i + .5) * length / bays); Add(out, piece::GANTRY, bay, PLAIN, {1, length / bays / 2, 1}); }
+	return out;
+}
+
+/* ---- Depots. ---- */
+
+namespace {
+
+constexpr double DEPOT_WALL = 2 * STOREY, DEPOT_RISE = 2.35, DEPOT_DOOR = 2.05;
+V3 BricksOf(uint64_t seed)
+{
+	Random r(seed * 2 + 3);
+	constexpr uint32_t ALL[] = {0xC4694A, 0xCB7A55, 0xD8A878, 0xB55A44};
+	return Rgb(ALL[r.Below(4)]);
+}
+
+} // namespace
+
+WorksLook BuildDepot(const DepotArt &d, const Frame &f)
+{
+	WorksLook out;
+	Random r(d.seed * 2 + 17);
+	const bool rails = d.way == Way::Rails;
+	const V3 wall = rails ? BricksOf(d.seed) : Mix(BricksOf(d.seed), Rgb(0xF6ECD8), .75);
+	const int tracks = std::clamp(d.tracks, 1, 6), bays = std::max(2, static_cast<int>(std::lround(d.length / BAY_WIDE)));
+	const double wide = d.length / bays, half = DEPOT_TRACK / 2, right = -half, left = (tracks - 1) * DEPOT_TRACK + half;
+	auto lamp = [&](V3 at, double reach) { out.marks.push_back({Mark::Kind::Lamp, f.At(at), reach}); };
+	/* The long walls. */
+	for (int k = 0; k < 2; k++) {
+		const Frame side = k == 0 ? f.Moved({-d.length / 2, left, 0}).Turned(Pi / 2) : f.Moved({-d.length / 2, right, 0}).Turned(-Pi / 2);
+		for (int i = 0; i < bays; i++) {
+			const Frame bay = side.Moved({0, (i + .5 - bays / 2.0) * wide, 0});
+			const bool door = i == (k == 0 ? bays - 2 : 1);
+			Add(out.still, piece::WORKS_FOOT, bay, PLAIN, {1, wide / BAY_WIDE, 1});
+			if (door) { Add(out.still, piece::BRICK_DOOR, bay, wall, {1, wide / BAY_WIDE, 1}); Add(out.still, piece::BRICK_WINDOW, bay.Moved({0, 0, STOREY}), wall, {1, wide / BAY_WIDE, 1}); Add(out.still, piece::WALL_LAMP, bay.Moved({.1, .45, 2.0})); out.marks.push_back({Mark::Kind::Lamp, bay.At({.8, .45, 2.0}), 6}); }
+			else Add(out.still, piece::BRICK_TALL, bay, wall, {1, wide / BAY_WIDE, 1});
+			Add(out.still, piece::CORNICE, bay.Moved({0, 0, DEPOT_WALL}), wall, {1, wide / BAY_WIDE, 1});
+		}
+		const int things[] = {piece::BARREL, piece::CRATES, piece::BENCH, piece::LOGS};
+		for (int i = 0; i < bays; i++) { const int pick = r.Below(7); if (pick < 4 && i != (k == 0 ? bays - 2 : 1)) Add(out.still, things[pick], side.Moved({pick == 2 ? .6 : 1.0, (i + .5 - bays / 2.0) * wide, 0})); }
+	}
+	for (int t = 0; t < tracks; t++) {
+		const double y = t * DEPOT_TRACK;
+		Add(out.still, piece::DEPOT_FRONT, f.Moved({0, y, 0}), wall);
+		Add(out.still, piece::DEPOT_SIGN, f.Moved({.04, y, 5.62}), d.company);
+		Add(out.still, piece::WALL_LAMP, f.Moved({.10, y - half + .42, 4.0}), PLAIN, {1, 1, 1}, 1.3);
+		lamp({.9, y - half + .42, 4.0}, 9);
+		/* Back. */
+		const Frame back = f.Moved({-d.length, y, 0}).Turned(Pi);
+		for (int i = 0; i < 2; i++) { const Frame bay = back.Moved({0, (i - .5) * half, 0}); Add(out.still, piece::WORKS_FOOT, bay, PLAIN, {1, half / BAY_WIDE, 1}); Add(out.still, piece::BRICK_TALL, bay, wall, {1, half / BAY_WIDE, 1}); }
+		Add(out.still, piece::BRICK_GABLE_SMALL, back.Moved({0, 0, DEPOT_WALL}), wall, {1, DEPOT_TRACK / SPAN_SMALL, DEPOT_RISE / (SPAN_SMALL / 2 * WORKS_PITCH)});
+		/* Roof, with openings for the smoke. */
+		const Frame ridge = f.Moved({-d.length / 2, y, DEPOT_WALL}).Turned(Pi / 2);
+		const double length = d.length - .30, part = length / bays;
+		for (int i = 0; i < bays; i++) Add(out.still, piece::WORKS_ROOF + static_cast<int>(Cover::Slate), ridge.Moved({0, (i + .5 - bays / 2.0) * part, 0}), PLAIN, {DEPOT_TRACK / SPAN_SMALL, part / BAY_WIDE, DEPOT_RISE / (SPAN_SMALL / 2 * WORKS_PITCH)});
+		const int vents = bays - 2;
+		for (int i = 0; i < vents; i++) Add(out.still, piece::MONITOR, ridge.Moved({0, (i + .5 - vents / 2.0) * part, DEPOT_RISE + .1}), PLAIN, {.8, part / BAY_WIDE, 1});
+		if (vents > 0) for (int e : {0, 1}) Add(out.still, piece::MONITOR_END, ridge.Turned(e * Pi).Moved({0, vents * part / 2, DEPOT_RISE + .1}), PLAIN, {.8, 1, 1});
+		if (rails) out.marks.push_back({Mark::Kind::Smoke, f.At({-d.length / 2, y, DEPOT_WALL + DEPOT_RISE + 1.7}), .4});
+		else { const int floors = std::max(1, static_cast<int>(std::lround((d.length - .6) / 3))); for (int i = 0; i < floors; i++) Add(out.still, piece::WAY_FLOOR, f.Moved({-.3 - (i + .5) * (d.length - .6) / floors, y, RAIL_HIGH}), PLAIN, {(d.length - .6) / floors / 3, 1, 1}); }
+		for (double x : {.25, .75}) lamp({-d.length * x, y, 5.6}, 10);
+	}
+	for (int side = 0; side < 4; side++) {
+		const bool front = side == 0 || side == 3;
+		const V3 at{front ? 0 : -d.length, side < 2 ? left : right, 0};
+		for (int floor = 0; floor < 2; floor++) Add(out.still, piece::BRICK_CORNER, f.Moved(at + V3{0, 0, floor * STOREY}).Turned(side * Pi / 2), wall);
+	}
+	if (!rails) { Add(out.still, piece::POWER_HUT, f.Moved({-d.length + 3.2, left + 4.6, 0}).Turned(Pi / 2)); return out; }
+	/* Water and coal for the engines. */
+	const Frame tower = f.Moved({-d.length + 3.2, left + 4.6, 0}).Turned(-Pi / 2);
+	Add(out.still, piece::WATER_TOWER, tower, wall);
+	Add(out.still, piece::WATER_CRANE, f.Moved({6.5, right + .45, 0}).Turned(Pi / 2), d.company);
+	return out;
+}
+
+void PoseDoors(const DepotArt &, const Frame &f, int track, double open, std::vector<Placement> &out)
+{
+	const double turn = std::clamp(open, 0.0, 1.0) * Pi * .55, y = track * DEPOT_TRACK;
+	/* Each leaf runs along y from its hinge. */
+	Add(out, piece::DEPOT_DOOR, f.Moved({.02, y - DEPOT_DOOR, 0}).Turned(-turn), Rgb(0x3E6B5C));
+	Add(out, piece::DEPOT_DOOR, f.Moved({.02, y + DEPOT_DOOR, 0}).Turned(Pi + turn), Rgb(0x3E6B5C));
+}
+
+/* ---- Level crossings. ---- */
+
+namespace {
+
+constexpr double GATE_SIDE = 6.95, GATE_ROOM = 3.5;
+
+/** Foot of the post for the arm on a side of the road, k = 1 for left, before or behind the track. Its y points to the middle of the road. */
+Frame GateOf(const CrossingArt &c, double way, double k)
+{
+	const double s = std::sin(c.angle), t = std::cos(c.angle);
+	/* Free of the track along the whole arm. Distances across the track are x * s - y * t. */
+	double far = 0;
+	for (double y : c.tracks) far = std::max(far, way * y);
+	const double x = (GATE_ROOM + far + std::max(0.0, way * k * GATE_SIDE * t)) / s;
+	Frame f = Upright(c.road(way * x)).Moved({0, k * GATE_SIDE, 0});
+	return k > 0 ? f.Turned(Pi) : f;
+}
+
+} // namespace
+
+std::vector<Placement> BuildCrossing(const CrossingArt &c)
+{
+	std::vector<Placement> out;
+	if (c.way != Way::Rails) for (double y : c.tracks) {
+		/* Level pieces of steel on both sides of what lies in the road. */
+		const double s = std::sin(c.angle), t = std::cos(c.angle), half = c.way == Way::Beam ? RoadReach(c) : std::max(1.0, 6.4 / s - 1.64 * std::abs(t) / s);
+		const int count = std::max(2, static_cast<int>(std::lround(2 * half)));
+		for (int i = 0; i < count; i++) {
+			const double v = (i + .5 - count / 2.0) * 2 * half / count, x = y / s + v * t, side = v * s;
+			Add(out, c.way == Way::Beam ? piece::BEAM_SLOT : piece::GLIDE_EDGE, c.road(x).Moved({0, side, c.way == Way::Beam ? .012 : .02}).Turned(c.angle), PLAIN, {2 * half / count, 1, 1});
+		}
+	} else for (double y : c.tracks) {
+		/* At a slant, the planks of a track start and end where the road is wide enough for all of them. */
+		const double s = std::sin(c.angle), t = std::cos(c.angle), half = std::max(1.0, 4 / s - 1.42 * std::abs(t) / s);
+		const int count = std::max(2, static_cast<int>(std::lround(2 * half)));
+		for (int i = 0; i < count; i++) {
+			const double v = (i + .5 - count / 2.0) * 2 * half / count, x = y / s + v * t, side = v * s;
+			Frame f = c.road(x).Moved({0, side, 0}).Turned(c.angle);
+			Add(out, piece::CROSS_PLANKS, f, PLAIN, {2 * half / count, 1, 1});
+		}
+	}
+	for (double way : {1.0, -1.0}) for (double k : {1.0, -1.0}) {
+		const Frame f = GateOf(c, way, k);
+		Add(out, piece::GATE_POST, f);
+		/* Signs only stand on the right side of the road, before the arm, and look at the traffic. */
+		const bool right = way * k > 0;
+		if (!right) continue;
+		const Frame look = Upright(f).Moved({k > 0 ? -way * .9 : way * .9, -.1, 0});
+		Add(out, piece::CROSS_SIGN, look.Turned((k > 0 ? -way : way) > 0 ? 0 : Pi));
+	}
+	return out;
+}
+
+void PoseCrossing(const CrossingArt &c, double closed, double time, std::vector<Placement> &out)
+{
+	const double shut = std::clamp(closed, 0.0, 1.0);
+	for (double way : {1.0, -1.0}) for (double k : {1.0, -1.0}) {
+		const Frame f = GateOf(c, way, k);
+		Add(out, piece::GATE_ARM, f.Moved({0, 0, 1.12}).Rolled((1 - shut) * Pi * .47));
+	}
+	const bool on = closed > .01, first = std::fmod(time, 1.0) < .5;
+	for (double way : {1.0, -1.0}) {
+		const double k = way;
+		const Frame f = GateOf(c, way, k), look = Upright(f).Moved({k > 0 ? -way * .9 : way * .9, -.1, 0}).Turned((k > 0 ? -way : way) > 0 ? 0 : Pi);
+		for (double y : {-.36, .36}) for (double back : {0.0, 1.0}) Add(out, piece::SIGNAL_LENS, look.Turned(back * Pi).Moved({.12, y, 2.35}), on && (y > 0) == first ? RED : OFF);
+	}
+	if (c.way == Way::Beam) {
+		/* The beam comes up when the arms are almost down, and goes before they open. */
+		const double u = std::clamp((shut - .55) / .45, 0.0, 1.0), up = u * u * (3 - 2 * u), half = RoadReach(c), s = std::sin(c.angle);
+		for (double y : c.tracks) {
+			Frame f = c.road(y / s).Turned(c.angle);
+			Add(out, piece::LIFT_BEAM, f.Moved({0, 0, .02 - .408 * (1 - up)}), PLAIN, {2 * half, 1, 1});
+		}
+	}
+}
+
+/* ---- Bridges. ---- */
+
+/** Bridges of timber, steel lattice, concrete, steel arches, hanging, with cables, and in a tube. */
+static BridgeLook BuildSpans(const BridgeArt &b, bool first, bool last)
+{
+	using Style = BridgeArt::Style;
+	BridgeLook out;
+	const double length = b.to - b.from, half = b.half > 0 ? b.half : BridgeHalf(b.road), sink = b.road ? 0 : -.10;
+	auto ground = [&](V3 p) { return b.ground ? b.ground(p.x, p.y) : -1e9; };
+	auto free = [&](double s) { return !b.free || b.free(s); };
+	auto up = [&](double s) { return Upright(b.along(s)); };
+	auto on = [&](double s, double y, double z) { return up(s).At({0, y, sink + z}); };
+	/** Side of the line between two places: x outwards. */
+	auto side = [&](double s0, double s1, double k, double y, double z) { return k > 0 ? Side(on(s1, k * y, z), on(s0, k * y, z)) : Side(on(s0, k * y, z), on(s1, k * y, z)); };
+	auto lowest = [&](double s, double y) { double low = 1e9; for (double k : {-1.0, 0.0, 1.0}) low = std::min(low, ground(up(s).At({0, k * y, 0}))); return low < -1e8 ? b.along(s).o.z - 12 : low; };
+	/** Pieces of a length along the line, for both sides or for the middle. */
+	auto edges = [&](int piece, double unit, double y, double z, V3 tint) {
+		const int count = std::max(1, static_cast<int>(std::lround(length / unit)));
+		for (int i = 0; i < count; i++) for (double k : {1.0, -1.0}) { const double s0 = b.from + i * length / count, s1 = s0 + length / count; Add(out.still, piece, side(s0, s1, k, y, z), tint, {1, Len(on(s1, k * y, z) - on(s0, k * y, z)) / unit, 1}); }
+	};
+	auto middle = [&](int piece, double unit, double wide, double z, V3 tint) {
+		const int count = std::max(1, static_cast<int>(std::ceil(length / unit)));
+		for (int i = 0; i < count; i++) {
+			const double s0 = b.from + i * length / count, s1 = s0 + length / count;
+			Add(out.still, piece, Side(on(s0, 0, z), on(s1, 0, z)), tint, {wide, std::max(Len(on(s1, half, z) - on(s0, half, z)), Len(on(s1, -half, z) - on(s0, -half, z))) / unit, 1});
+		}
+	};
+	auto lamp = [&](double s, double k, double z) { out.marks.push_back({Mark::Kind::Lamp, on(s, k * (half - .4), z), 12}); };
+	/** Places about every `apart` metres where a pillar can stand. Near an end there is none. */
+	auto places = [&](double apart, double shift, double room) {
+		std::vector<double> all;
+		const int count = std::max(1, static_cast<int>(std::lround(length / apart)));
+		for (int i = 1; i < count; i++) for (double d = 0;; d = d > 0 ? -d : -d + 1.5) {
+			if (std::abs(d) > shift) break;
+			const double s = b.from + i * length / count + d;
+			if (s < b.from + room || s > b.to - room || !free(s) || (!all.empty() && s - all.back() < room)) continue;
+			all.push_back(s);
+			break;
+		}
+		return all;
+	};
+	/** Walls of stone at both ends. */
+	auto ends = [&](double top) {
+		const int across = std::max(1, static_cast<int>(std::lround(2 * half / 2.4)));
+		const double wide = 2 * half / across;
+		for (double s : {b.from, b.to}) {
+			if (!(s == b.from ? first : last)) continue;
+			const double tall = b.along(s).o.z + sink - top - lowest(s, half) + 1.5;
+			const int parts = std::max(1, static_cast<int>(std::lround(tall / PIER_TALL)));
+			if (tall > 1.7) for (int k = 0; k < across; k++) {
+				const Frame at = up(s).Turned(Pi / 2).Moved({(k + .5 - across / 2.0) * wide, 0, sink - top});
+				for (int i = 0; i < parts; i++) Add(out.still, piece::PIER, at.Moved({0, 0, -(i + 1) * tall / parts}), PLAIN, {wide / PIER_WIDE, 1, tall / parts / PIER_TALL});
+				Add(out.still, piece::PIER_CAP, at, PLAIN, {wide / PIER_WIDE, 1, 1});
+			}
+			for (double k : {1.0, -1.0}) { Frame f = up(s).Turned(k > 0 ? Pi / 2 : -Pi / 2); f.o = on(s, k * half, 0); Add(out.still, piece::PARAPET_POST, f); if (b.road) { Add(out.still, piece::PARAPET_LAMP, f.Moved({-.17, 0, 1.38})); lamp(s, k, 3.2); } }
+		}
+	};
+	/** Pillar of concrete, with a head that carries the deck. */
+	auto pillar = [&](double s, double top, V3 tint) {
+		const double wide = std::clamp(half / 4.24, .7, 2.2), tall = b.along(s).o.z + sink - top - lowest(s, 1.5) + 1.5;
+		if (tall < 1.2) return;
+		const Frame at = up(s).Turned(Pi / 2).Moved({0, 0, sink - top});
+		const int parts = std::max(1, static_cast<int>(std::lround(tall / PIER_TALL)));
+		for (int i = 0; i < parts; i++) Add(out.still, piece::CONCRETE_PIER, at.Moved({0, 0, -(i + 1) * tall / parts}), tint, {wide, wide, tall / parts / PIER_TALL});
+		Add(out.still, piece::CONCRETE_HEAD, at, tint, {(half - .5) / 2, wide, 1});
+		out.pillars.push_back(s);
+	};
+	/** Straight thing between two places, from a piece of 1 m. */
+	auto bar = [&](int piece, V3 a, V3 c, double thick, V3 tint) { Frame f = Side(a, c); if (std::abs(f.y.z) > .999) return; Add(out.still, piece, f, tint, {thick, Len(c - a), thick}); };
+
+	switch (b.style) {
+		case Style::Timber: {
+			middle(piece::TIMBER_DECK, 4, half / 2.2, 0, PLAIN);
+			edges(piece::RAIL_TIMBER, 2, half, 0, PLAIN);
+			for (double s : places(8, 3, 2.5)) {
+				const double low = lowest(s, half), tall = b.along(s).o.z + sink - .72 - low + .6;
+				if (tall < .8) continue;
+				const int parts = std::max(1, static_cast<int>(std::lround(tall / 4)));
+				const Frame at = up(s).Turned(Pi / 2).Moved({0, 0, sink - .72});
+				/* Lower ones are a bit wider, as such frames stand on spread legs. */
+				for (int i = 0; i < parts; i++) Add(out.still, piece::BENT, at.Moved({0, 0, -(i + 1) * tall / parts}), PLAIN, {(half - .25) * (1 + .08 * i), 1, tall / parts / 4});
+				out.pillars.push_back(s);
+			}
+			ends(.74);
+			break;
+		}
+		case Style::Steel: {
+			const V3 paint = Rgb(0x9C4A3A);
+			middle(piece::BRIDGE_FLOOR, FLOOR_LONG, (half - .06) / 2.2, 0, PLAIN);
+			edges(piece::TRUSS, 5, half + .12, 0, paint);
+			const int count = std::max(1, static_cast<int>(std::lround(length / 5)));
+			for (int i = 0; i < count; i++) { const double s0 = b.from + i * length / count, s1 = s0 + length / count; Add(out.still, piece::TRUSS_TOP, Side(on(s0, 0, 0), on(s1, 0, 0)), paint, {half + .12, Len(on(s1, 0, 0) - on(s0, 0, 0)) / 5, 1}); }
+			for (double s : {b.from, b.to}) Add(out.still, piece::PORTAL, up(s).Turned(s == b.from ? Pi / 2 : -Pi / 2).Moved({0, 0, sink}), paint, {half + .12, 1, 1});
+			for (double s : places(40, 12, 8)) pillar(s, 1.36, Rgb(0xD9CDB8));
+			ends(1.38);
+			out.roof = true;
+			break;
+		}
+		case Style::Concrete:
+			middle(piece::CONCRETE_DECK, 4, half / 2.2, 0, Rgb(0xE8DECB));
+			edges(piece::RAIL_PLAIN, 2, half, 0, PLAIN);
+			for (double s : places(25, 9, 5)) pillar(s, 1.92, Rgb(0xE8DECB));
+			ends(1.94);
+			if (b.road) for (double s = b.from + 15; s < b.to - 10; s += 30) for (double k : {1.0, -1.0}) { Frame f = up(s).Turned(k > 0 ? Pi / 2 : -Pi / 2); f.o = on(s, k * half, 0); Add(out.still, piece::PARAPET_LAMP, f.Moved({-.17, 0, 1.0})); lamp(s, k, 2.8); }
+			break;
+		case Style::SteelArch: {
+			const V3 paint = Rgb(0x5F93A6);
+			middle(piece::BRIDGE_FLOOR, FLOOR_LONG, (half - .06) / 2.2, 0, PLAIN);
+			edges(piece::GIRDER, FLOOR_LONG, half, 0, paint);
+			edges(piece::RAILING, RAIL_LONG, half, 0, paint);
+			std::vector<double> feet = places(120, 24, 20);
+			for (double s : feet) pillar(s, GIRDER_DEEP + .02, Rgb(0xD9CDB8));
+			feet.insert(feet.begin(), b.from);
+			feet.push_back(b.to);
+			const double y = half + .55;
+			for (size_t i = 0; i + 1 < feet.size(); i++) {
+				const double s0 = feet[i] + .3, span = feet[i + 1] - feet[i] - .6, rise = std::clamp(span * .2, 4.0, 26.0);
+				const int parts = 2 * std::max(4, static_cast<int>(std::lround(span / 12)));
+				auto high = [&](double t) { return -.9 + (rise + .9) * 4 * t * (1 - t); };
+				for (int k = 0; k < parts; k++) {
+					const double t = static_cast<double>(k) / parts, u = static_cast<double>(k + 1) / parts, a = s0 + span * t, c = s0 + span * u;
+					for (double way : {1.0, -1.0}) {
+						const V3 p = on(a, way * y, high(t)), q = on(c, way * y, high(u));
+						Add(out.still, piece::RIB, Side(p, q), paint, {1, Len(q - p) / 5, 1});
+						if (k > 0 && high(t) > 1.5) { Frame f = up(a); f.o = on(a, way * y, -.6); Add(out.still, piece::HANGER, f, paint, {1, 1, high(t) + .6}); }
+					}
+					/* Bars between both sides, where nothing can touch them. */
+					if (k > 0 && high(t) > (b.road ? 6.6 : 7.4)) Add(out.still, piece::BRACE, up(a).Turned(Pi / 2).Moved({0, 0, sink + high(t)}), paint, {y, 1, 1});
+				}
+			}
+			ends(GIRDER_DEEP + .02);
+			break;
+		}
+		case Style::Hanging: case Style::Cables: {
+			const bool hanging = b.style == Style::Hanging;
+			const V3 paint = hanging ? Rgb(0xC75A41) : Rgb(0xF1EDE3), rope = hanging ? Rgb(0xC75A41) : Rgb(0xF7F5EF);
+			middle(hanging ? piece::BRIDGE_FLOOR : piece::CONCRETE_DECK, 4, hanging ? (half - .06) / 2.2 : half / 2.2, 0, hanging ? PLAIN : Rgb(0xEDE7DA));
+			if (hanging) { edges(piece::GIRDER, FLOOR_LONG, half, 0, paint); edges(piece::RAILING, RAIL_LONG, half, 0, paint); } else edges(piece::RAIL_PLAIN, 2, half, 0, PLAIN);
+			const double deep = hanging ? GIRDER_DEEP + .02 : 1.94, y = half + 1.0;
+			/* In a bend, straight cables would cross the line, so the towers stand closer. */
+			double apart = hanging ? 400 : 250;
+			if (!hanging) {
+				double bend = 1e-9;
+				for (double s = b.from; s + 4 < b.to; s += 4) { const V3 u = up(s).x, v = up(s + 4).x; bend = std::max(bend, std::acos(std::clamp(Dot(u, v), -1.0, 1.0)) / 4); }
+				apart = std::clamp(2 * std::sqrt(2 * .8 / bend), 24.0, 250.0);
+			}
+			const int count = std::max(hanging ? 2 : 1, static_cast<int>(std::lround(length / apart)));
+			const double gap = length / count, high = hanging ? std::clamp(gap * .115, 8.5, 48.0) : std::clamp(gap * .27, 9.0, 62.0);
+			std::vector<double> towers;
+			for (int i = 0; i < count; i++) {
+				double at = b.from + (i + .5) * gap;
+				for (double d = 0; std::abs(d) < gap * .3; d = d > 0 ? -d : -d + 2) if (free(at + d)) { at += d; break; }
+				towers.push_back(at);
+			}
+			out.pillars = towers;
+			for (double s : towers) {
+				const double top = b.along(s).o.z + sink + high;
+				for (double k : {1.0, -1.0}) {
+					const Frame at = up(s).Moved({0, k * y, 0});
+					const double foot = std::min(ground(at.o) > -1e8 ? ground(at.o) : at.o.z - 12, at.o.z - 2) - 1.5, tall = top - foot;
+					const int parts = std::max(1, static_cast<int>(std::lround(tall / 6)));
+					Frame leg = at;
+					for (int i = 0; i < parts; i++) { leg.o.z = foot + i * tall / parts; Add(out.still, piece::TOWER_LEG, leg, paint, {1, 1, tall / parts / 6}); }
+					leg.o.z = top;
+					Add(out.still, piece::TOWER_TOP, leg, paint);
+				}
+				/* Beams between the legs: below the deck, above the traffic, and near the top. */
+				Frame across = up(s).Turned(Pi / 2);
+				const double over = b.road ? 6.4 : 7.0;
+				for (double z : {-deep - .9, over + 1.3, high - .8}) if (z < 0 || (z >= over + 1.2 && z < high + .1 && (z < over + 2 || z > over + 5))) Add(out.still, piece::TOWER_BEAM, across.Moved({0, 0, sink + z}), paint, {y - .6, 1, 1});
+			}
+			for (size_t i = 0; i <= towers.size(); i++) {
+				const bool first = i == 0, last = i == towers.size();
+				const double s0 = first ? b.from : towers[i - 1], s1 = last ? b.to : towers[i];
+				if (!hanging) {
+					/* A fan of cables on each side of a tower, up to the middle between two. */
+					for (int end = 0; end < 2; end++) {
+						if (end == 0 ? first : last) continue;
+						const double from = end == 0 ? s0 : s1, way = end == 0 ? 1 : -1, reach = (s1 - s0) * (first || last ? .96 : .48);
+						const int ropes = std::clamp(static_cast<int>(reach / 9), 3, 14);
+						for (int n = 1; n <= ropes; n++) for (double k : {1.0, -1.0}) bar(piece::CABLE, on(from + way * reach * n / ropes, k * (half + .12), -.1), on(from, k * (y - .1), high * (.52 + .44 * n / ropes)), .45, rope);
+					}
+					continue;
+				}
+				const double lowest_at = first ? s0 : last ? s1 : (s0 + s1) / 2, reach = std::max(lowest_at - s0, s1 - lowest_at);
+				auto rise = [&](double s) { const double t = (s - lowest_at) / reach, low = first || last ? .5 : 1.7; return low + (high + .35 - low) * t * t; };
+				const int parts = std::max(2, 2 * static_cast<int>(std::lround((s1 - s0) / 10)));
+				if (first || last) for (double k : {1.0, -1.0}) { // A block of stone that holds the cable.
+					Frame block = up(lowest_at).Moved({0, k * y, sink + 1.1});
+					const double tall = std::max(3.0, block.o.z - (ground(block.o) > -1e8 ? ground(block.o) : block.o.z - 12) + 1.5);
+					Add(out.still, piece::PIER_CAP, block, PLAIN, {.75, 1.1, 1});
+					const int layers = std::max(1, static_cast<int>(std::lround(tall / PIER_TALL)));
+					for (int n = 0; n < layers; n++) Add(out.still, piece::PIER, block.Moved({0, 0, -(n + 1) * tall / layers}), PLAIN, {.75, 1.1, tall / layers / PIER_TALL});
+				}
+				for (int n = 0; n < parts; n++) for (double k : {1.0, -1.0}) {
+					const double a = s0 + (s1 - s0) * n / parts, c = s0 + (s1 - s0) * (n + 1) / parts;
+					bar(piece::CABLE, on(a, k * y, rise(a)), on(c, k * y, rise(c)), 1, rope);
+					if (n > 0) { Frame f = up(a); f.o = on(a, k * y, -.5); Add(out.still, piece::HANGER, f, rope, {.6, .6, rise(a) + .5}); }
+				}
+			}
+			ends(deep);
+			break;
+		}
+		default: // A tube.
+			middle(b.road ? piece::TUBE_ROAD : piece::TUBE_TRACK, 5, half / BridgeHalf(b.road), 0, PLAIN);
+			for (double s : places(60, 15, 10)) pillar(s, 1.92, Rgb(0xF1EDE3));
+			ends(1.94);
+			out.roof = true;
+			break;
+	}
+	return out;
+}
+
+/* ---- Tunnels. ---- */
+
+WorksLook BuildTunnel(const TunnelArt &t)
+{
+	WorksLook out;
+	const double length = t.to - t.from;
+	if (length < 1) return out;
+	const bool road = t.kind == TunnelArt::Kind::Road, twin = t.kind == TunnelArt::Kind::Double;
+	const int mouth = road ? piece::MOUTH_ROAD : twin ? piece::MOUTH_DOUBLE : piece::MOUTH_TRACK, lining = road ? piece::LINING_ROAD : twin ? piece::LINING_DOUBLE : piece::LINING_TRACK;
+	const double wide = twin ? (TunnelHalf(t.kind) + (t.between - 5) / 2) / TunnelHalf(t.kind) : 1;
+	auto up = [&](double s) { return Upright(t.along(s)); };
+	if (t.first) Add(out.still, mouth, up(t.from).Turned(Pi), PLAIN, {1, wide, 1});
+	if (t.last) Add(out.still, mouth, up(t.to), PLAIN, {1, wide, 1});
+	/* The wall of a mouth is 1.2 m thick. */
+	const double from = t.from + (t.first ? 1.2 : 0), inner = t.to - (t.last ? 1.2 : 0) - from;
+	if (inner < .5) return out;
+	const int count = std::max(1, static_cast<int>(std::ceil(inner / 4)));
+	for (int i = 0; i < count; i++) {
+		const double a = from + i * inner / count, b = a + inner / count;
+		if ((!t.first || a - t.from > TUNNEL_SEEN) && (!t.last || t.to - b > TUNNEL_SEEN)) continue;
+		const Frame f = Side(t.along(a).o, t.along(b).o);
+		const double half = TunnelHalf(t.kind) * wide, longest = std::max(Len(up(b).At({0, half, 0}) - up(a).At({0, half, 0})), Len(up(b).At({0, -half, 0}) - up(a).At({0, -half, 0})));
+		Add(out.still, lining, f, PLAIN, {wide, longest / 4, 1});
+		if (i % 3 == 1) out.marks.push_back({Mark::Kind::Lamp, f.At({0, 0, TunnelHigh(t.kind) - .7}), 9});
+	}
+	return out;
+}
+
+/* ---- Overhead wire. ---- */
+
+std::vector<Placement> BuildWires(const WireArt &w)
+{
+	std::vector<Placement> out;
+	const double length = w.to - w.from;
+	if (length < 1) return out;
+	auto up = [&](double s) { return Upright(w.along(s)); };
+	auto roof = [&](double s) { return w.roof && w.roof(s); };
+	/* In a bend the masts stand closer, so that the wire stays above the train. */
+	std::vector<double> at{w.from};
+	while (at.back() < w.to - 1e-6) {
+		const double s = at.back(), left = w.to - s;
+		double step = std::min(roof(s) || roof(std::min(w.to, s + 8)) ? 20.0 : 48.0, left);
+		for (; step > 8; step *= .85) {
+			const V3 a = up(s).o, b = up(s + step).o, d = Norm(b - a);
+			double off = 0;
+			for (int i = 1; i < 6; i++) { const V3 p = up(s + step * i / 6).o - a; off = std::max(off, std::abs(p.x * d.y - p.y * d.x)); }
+			if (off < .32) break;
+		}
+		if (left - step > .5 && left - step < 8) step = left / 2;
+		double next = s + step;
+		if (next < w.to - 1e-6 && w.free) for (double d = 0; d < step * .6; d += 1.5) if (w.free(next - d)) { next -= d; break; }
+		at.push_back(next);
+	}
+	auto place = [&](size_t i) { // A bit to the left and to the right, so that it wears evenly.
+		const bool end = i == 0 || i + 1 == at.size();
+		return up(at[i]).At({0, end ? 0 : i % 2 == 0 ? .18 : -.18, WIRE_HIGH});
+	};
+	for (size_t i = 0; i < at.size(); i++) {
+		const Frame f = up(at[i]).Moved({0, w.side * MAST_BESIDE, 0}).Turned(w.side > 0 ? -Pi / 2 : Pi / 2); // x to the track.
+		const bool blocked = w.free && !w.free(at[i]);
+		if (roof(at[i])) Add(out, piece::MAST_DROP, up(at[i]).Moved({0, 0, WIRE_HIGH}));
+		else if (!blocked) { Add(out, piece::MAST, f); Add(out, piece::MAST_ARM, f.Moved({0, 0, WIRE_HIGH})); }
+		if (i + 1 == at.size()) break;
+		const V3 a = place(i), b = place(i + 1);
+		Add(out, piece::WIRE, Side(a, b), PLAIN, {1, Len(b - a), 1});
+	}
+	return out;
+}
+
+/** `first` and `last`: whether it has a wall and posts at its ends, or meets a pier there. */
+static BridgeLook BuildPart(const BridgeArt &b, bool first, bool last)
+{
+	BridgeLook out;
+	const double length = b.to - b.from, half = b.half > 0 ? b.half : BridgeHalf(b.road), sink = b.road ? 0 : -.10;
+	if (length < 1) return out;
+	auto ground = [&](V3 p) { return b.ground ? b.ground(p.x, p.y) : -1e9; };
+	auto free = [&](double s) { return !b.free || b.free(s); };
+	/** Place on a side of the line, k = 1 for left. */
+	auto on = [&](double s, double k) { const Frame f = Upright(b.along(s)); return f.At({0, k * half, sink}); };
+	auto side = [&](double s0, double s1, double k) { return k > 0 ? Side(on(s1, k), on(s0, k)) : Side(on(s0, k), on(s1, k)); };
+
+	if (b.style > BridgeArt::Style::Iron || b.style == BridgeArt::Style::Timber) return BuildSpans(b, first, last);
+	/* Arches only where the line bends and climbs gently, and where nothing is in the way of their pillars. */
+	const int spans = std::max(1, static_cast<int>(std::lround(length / ARCH_SPAN)));
+	const double span = length / spans;
+	double bend = 0, climb = 0, high = 0;
+	bool clear = true;
+	for (int i = 0; i <= spans; i++) {
+		const double s = b.from + i * span;
+		const Frame f = b.along(s), g = b.along(std::min(b.to, s + span));
+		if (i < spans) {
+			const V3 u = Norm({f.x.x, f.x.y, 0}), v = Norm({g.x.x, g.x.y, 0});
+			bend = std::max(bend, std::acos(std::clamp(Dot(u, v), -1.0, 1.0)) / span);
+			climb = std::max(climb, std::abs(g.o.z - f.o.z) / span);
+		}
+		if (i > 0 && i < spans) clear &= free(s);
+		high = std::max(high, f.o.z - ground(f.o));
+	}
+	const bool fits = bend < (b.road ? 1 / 70.0 : 1 / 85.0) && climb < .045 && span > ARCH_SPAN * .72 && span < ARCH_SPAN * 1.3;
+	out.stone = b.style == BridgeArt::Style::Stone ? fits : b.style == BridgeArt::Style::Auto && fits && clear && high > 4;
+
+	const int across = std::max(1, static_cast<int>(std::lround(2 * half / 2.4)));
+	const double part = 2 * half / across / PIER_WIDE;
+	/** A pillar of stone below the line, up to a height below it. */
+	auto pillar = [&](double s, double top, double narrow, bool cap, double back = 0) {
+		const Frame f = Upright(b.along(s)).Moved({back, 0, 0});
+		double low = 1e9;
+		for (double k : {-1.0, 0.0, 1.0}) low = std::min(low, ground(f.At({0, k * half, 0})));
+		if (low < -1e8) low = f.o.z - 12;
+		const double tall = f.o.z + top - low + 1.5;
+		if (tall < 1.7) return;
+		const int parts = std::max(1, static_cast<int>(std::lround(tall / PIER_TALL)));
+		const double wide = 2 * half * narrow / across;
+		for (int k = 0; k < across; k++) {
+			const Frame at = f.Turned(Pi / 2).Moved({(k + .5 - across / 2.0) * wide, 0, 0}); // Here x lies across the line.
+			for (int i = 0; i < parts; i++) Add(out.still, piece::PIER, at.Moved({0, 0, top - (i + 1) * tall / parts}), PLAIN, {wide / PIER_WIDE, 1, tall / parts / PIER_TALL});
+			if (cap) Add(out.still, piece::PIER_CAP, at.Moved({0, 0, top}), PLAIN, {wide / PIER_WIDE, 1, 1});
+		}
+		out.pillars.push_back(s);
+	};
+	auto post = [&](double s, bool lamp) {
+		for (double k : {1.0, -1.0}) {
+			const V3 p = on(s, k);
+			Frame f = Upright(b.along(s));
+			f = f.Turned(k > 0 ? Pi / 2 : -Pi / 2);
+			f.o = p;
+			Add(out.still, piece::PARAPET_POST, f);
+			if (lamp) { Add(out.still, piece::PARAPET_LAMP, f.Moved({-.17, 0, 1.38})); out.marks.push_back({Mark::Kind::Lamp, f.At({-.3, 0, 3.2}), 12}); }
+		}
+	};
+
+	if (out.stone) {
+		for (int i = 0; i < spans; i++) {
+			const double s0 = b.from + i * span, s1 = s0 + span;
+			for (double k : {1.0, -1.0}) {
+				const Frame f = side(s0, s1, k);
+				const double chord = Len(on(s1, k) - on(s0, k));
+				Add(out.still, piece::ARCH, f, PLAIN, {1, chord / ARCH_SPAN, 1});
+			}
+			const V3 a = b.along(s0).o, c = b.along(s1).o;
+			const Frame mid = Side(a + V3{0, 0, sink}, c + V3{0, 0, sink});
+			for (int k = 0; k < across; k++) Add(out.still, piece::ARCH_VAULT, mid.Moved({(k + .5 - across / 2.0) * 2 * (half - .25) / across, 0, 0}), PLAIN, {part * (half - .25) / half, Len(c - a) / ARCH_SPAN, 1});
+			if (i > 0) pillar(s0, sink - ARCH_FOOT, 1, true);
+		}
+	} else {
+		/* A pillar about every 22 m, moved aside where a road or a track runs below. */
+		const int count = std::max(1, static_cast<int>(std::lround(length / 22)));
+		for (int i = 1; i < count; i++) {
+			for (double shift : {0.0, 3.0, -3.0, 6.0, -6.0, 9.0, -9.0}) {
+				const double s = b.from + i * length / count + shift;
+				if (s < b.from + 3 || s > b.to - 3 || !free(s) || (!out.pillars.empty() && s - out.pillars.back() < 6)) continue;
+				pillar(s, sink - GIRDER_DEEP - .02, b.road ? .72 : .95, true);
+				break;
+			}
+		}
+	}
+	/* Both ends rest on walls of stone. */
+	std::vector<double> inner;
+	std::swap(inner, out.pillars);
+	for (double s : {b.from, b.to}) if (s == b.from ? first : last) pillar(s, sink - (out.stone ? ARCH_FOOT : GIRDER_DEEP + .02), 1, true);
+	/* Behind the arches at the ends, a wall closes the room below the line. */
+	if (out.stone && first) pillar(b.from, sink - .26, 1 - .4 / half, false, -.2);
+	if (out.stone && last) pillar(b.to, sink - .26, 1 - .4 / half, false, .2);
+	out.pillars = inner;
+
+	const int floors = std::max(1, static_cast<int>(std::ceil(length / FLOOR_LONG)));
+	for (int i = 0; i < floors; i++) {
+		const double s0 = b.from + i * length / floors, s1 = s0 + length / floors;
+		const V3 a = b.along(s0).o + V3{0, 0, sink}, c = b.along(s1).o + V3{0, 0, sink};
+		/* On the outside of a bend it must be longer. */
+		const double longest = std::max(Len(on(s1, 1) - on(s0, 1)), Len(on(s1, -1) - on(s0, -1)));
+		Add(out.still, piece::BRIDGE_FLOOR, Side(a, c), PLAIN, {(half - .06) / 2.2, longest / FLOOR_LONG, out.stone ? .3 : 1});
+		if (out.stone) continue;
+		for (double k : {1.0, -1.0}) Add(out.still, piece::GIRDER, side(s0, s1, k), Rgb(0x4F7D70), {1, Len(on(s1, k) - on(s0, k)) / FLOOR_LONG, 1});
+	}
+	/* Walls or railings of 2 m, with posts above the pillars or at each end. */
+	const int rails = std::max(1, static_cast<int>(std::lround(length / RAIL_LONG)));
+	for (int i = 0; i < rails; i++) {
+		const double s0 = b.from + i * length / rails, s1 = s0 + length / rails;
+		for (double k : {1.0, -1.0}) {
+			const Frame f = side(s0, s1, k);
+			const double chord = Len(on(s1, k) - on(s0, k));
+			Add(out.still, out.stone ? piece::PARAPET : piece::RAILING, f, out.stone ? PLAIN : Rgb(0x4F7D70), {1, chord / RAIL_LONG, 1});
+			if (!out.stone && i > 0) { Frame p = Upright(f); p.o = on(s0, k); Add(out.still, piece::RAILING_POST, p, Rgb(0x4F7D70)); }
+		}
+	}
+	if (first) post(b.from, b.road);
+	if (last) post(b.to, b.road);
+	if (out.stone) { for (int i = 1; i < spans; i++) post(b.from + i * span, b.road && i % 2 == 0); }
+	else if (b.road) for (double s : out.pillars) post(s, true);
+	return out;
+}
+
+BridgeLook BuildBridge(const BridgeArt &b)
+{
+	using Style = BridgeArt::Style;
+	/* Only bridges on pillars can have a gap. */
+	if (b.gaps.empty() || b.style > Style::Concrete) return BuildPart(b, true, true);
+	BridgeLook out;
+	double from = b.from;
+	for (size_t i = 0; i <= b.gaps.size(); i++) {
+		const bool last = i == b.gaps.size();
+		BridgeArt part = b;
+		part.gaps.clear();
+		part.from = from;
+		part.to = last ? b.to : b.gaps[i].s - b.gaps[i].half - LEAF_BACK;
+		if (!last) from = b.gaps[i].s + b.gaps[i].half + LEAF_BACK;
+		/* A short rest is simple. */
+		if (part.to - part.from < (b.style == Style::Stone || b.style == Style::Auto ? 1 : 3)) part.style = Style::Iron;
+		const BridgeLook look = BuildPart(part, i == 0, last);
+		out.still.insert(out.still.end(), look.still.begin(), look.still.end());
+		out.marks.insert(out.marks.end(), look.marks.begin(), look.marks.end());
+		out.pillars.insert(out.pillars.end(), look.pillars.begin(), look.pillars.end());
+		out.stone |= look.stone; out.roof |= look.roof;
+	}
+	return out;
+}
+
+/* ---- Samples. ---- */
+
+namespace {
+
+void DrawTrack(Shape &body, const std::function<Frame(double)> &line, double from, double to, bool bed)
+{
+	const Paint ballast = Made(Surface::Stone, 0x9C9182, .95), sleeper = Made(Surface::Wood, 0x6B5240, .9), steel = Made(Surface::Metal, 0x9A9590, .35);
+	for (double s = from; s < to; s += 1) {
+		const Frame a = line(s), b = line(std::min(to, s + 1.002));
+		const double wide = bed ? 3.0 : 2.1, low = bed ? -.7 : -.12;
+		const double y[] = {-wide, -2.1, 2.1, wide}, z[] = {low, -.12, -.12, low};
+		for (int i = 0; i < 3; i++) if (bed || i == 1) body.Quad(a.At({0, y[i], z[i]}), b.At({0, y[i], z[i]}), b.At({0, y[i + 1], z[i + 1]}), a.At({0, y[i + 1], z[i + 1]}), ballast);
+		for (double k : {-.75, .75}) body.Beam(a.At({0, k, .07}), b.At({0, k, .07}), a.y, .07, .16, steel, .012);
+	}
+	for (double s = from + .3; s < to; s += .65) { const Frame f = line(s); body.Beam(f.At({0, -1.3, -.08}), f.At({0, 1.3, -.08}), f.x, .26, .13, sleeper, .015); }
+}
+
+void DrawRoad(Shape &body, const std::function<Frame(double)> &line, double from, double to)
+{
+	const Paint road = Made(Surface::Stone, 0x8D867C, .95), pavement = Made(Surface::Stone, 0xCBB896, .92);
+	for (double s = from; s < to; s += 1) {
+		const Frame a = line(s), b = line(std::min(to, s + 1));
+		body.Quad(a.At({0, -4, 0}), b.At({0, -4, 0}), b.At({0, 4, 0}), a.At({0, 4, 0}), road);
+		for (double k : {-1.0, 1.0}) {
+			const double p = k > 0 ? 4 : -6.4, q = k > 0 ? 6.4 : -4;
+			body.Quad(a.At({0, p, .14}), b.At({0, p, .14}), b.At({0, q, .14}), a.At({0, q, .14}), pavement);
+			const V3 e0 = a.At({0, k * 4, 0}), e1 = b.At({0, k * 4, 0}), up{0, 0, .14};
+			if (k > 0) body.Quad(e0, e0 + up, e1 + up, e1, pavement); else body.Quad(e1, e1 + up, e0 + up, e0, pavement);
+		}
+	}
+}
+
+} // namespace
+
+double SampleValley(double x, double y)
+{
+	const double d = y - 30 - 6 * std::sin(x * .05), edge = 1 / (1 + std::exp(-(std::abs(d) - 25) * .32));
+	return -11.5 + 11 * edge + .4 * std::sin(x * .13) * std::sin(y * .11);
+}
+
+std::vector<Placement> SampleBridges(Shape &body)
+{
+	std::vector<Placement> out;
+	/* A track in a bend, and a road that climbs. Both run along y. */
+	constexpr double R = 130;
+	auto track = [=](double s) { const double a = (s - 30) / R; Frame f; f.o = {-14 + R - R * std::cos(a), 30 + R * std::sin(a), .2}; f.x = {std::sin(a), std::cos(a), 0}; f.y = {-std::cos(a), std::sin(a), 0}; return f; };
+	auto road = [=](double s) { Frame f; const double a = -.12 * std::sin((s - 30) * .03); f.o = {22 + 4 * std::cos((s - 30) * .03), s, .3 + (s - 30) * .03}; f.x = Norm({a, 1, .03}); f.y = Norm(Cross({0, 0, 1}, f.x)); f.z = Cross(f.x, f.y); return f; };
+	DrawTrack(body, track, -28, 88, false);
+	DrawRoad(body, road, -28, 88);
+	for (int i = 0; i < 2; i++) {
+		BridgeArt b;
+		b.road = i == 1;
+		b.along = i == 0 ? std::function<Frame(double)>(track) : std::function<Frame(double)>(road);
+		b.from = -4; b.to = 64;
+		b.style = i == 0 ? BridgeArt::Style::Auto : BridgeArt::Style::Iron;
+		b.ground = SampleValley;
+		const BridgeLook look = BuildBridge(b);
+		out.insert(out.end(), look.still.begin(), look.still.end());
+	}
+	auto put = [&](int piece, double x, double y, double scale) { Frame f; f.o = {x, y, SampleValley(x, y)}; Add(out, piece, f.Turned(x * 3 + y), PLAIN, {1, 1, 1}, scale); };
+	Random r(9);
+	for (int i = 0; i < 60; i++) { const double x = r.Around(56), y = r.In(-26, 86), size = r.In(.8, 1.2); const int pick = r.Below(6); if (std::abs(x - 24) < 11 || std::abs(x + 11) < 10) continue; constexpr int WHAT[] = {piece::OAK, piece::BIRCH, piece::HAZEL, piece::HAZEL, piece::ROCKS, piece::SPRUCE}; put(WHAT[pick], x, y, size); }
+	std::vector<CarArt> train{{Car::Kestrel, Rgb(0xA8342E), {}, 0, false}, {Car::Coach, Rgb(0xA8342E), {}, 0, false}, {Car::Coach, Rgb(0xA8342E), {}, 0, false}};
+	double head = 56;
+	for (const CarArt &c : train) {
+		const CarSize size = SizeOf(c.car);
+		auto rail = [&](double s) { Frame f = track(s); f.o.z += .15; return f; };
+		PoseCar(c, rail(head - size.length / 2 + size.pivot), rail(head - size.length / 2 - size.pivot), 1.3, out);
+		head -= size.length;
+	}
+	std::erase_if(out, [](const Placement &p) { return p.piece < 0; });
+	return out;
+}
+
+std::vector<Placement> SampleKinds(Shape &body, bool far)
+{
+	std::vector<Placement> out;
+	using Style = BridgeArt::Style;
+	const Style near[] = {Style::Timber, Style::Steel, Style::Concrete, Style::Iron, Style::Stone}, large[] = {Style::SteelArch, Style::Cables, Style::Hanging, Style::Tube, Style::SteelArch};
+	const bool road_near[] = {false, true, true, false, false}, road_large[] = {true, true, false, false, false};
+	double x = -40;
+	for (int i = 0; i < (far ? 4 : 3); i++) {
+		const bool road = far ? road_large[i] : road_near[i];
+		auto line = [=](double s) { Frame f; f.o = {x, s, .25}; f.x = {0, 1, 0}; f.y = {-1, 0, 0}; return f; };
+		if (road) DrawRoad(body, line, -28, 88); else DrawTrack(body, line, -28, 88, false);
+		BridgeArt b;
+		b.road = road;
+		b.along = line;
+		b.from = -6; b.to = 66;
+		b.style = far ? large[i] : near[i];
+		b.ground = SampleValley;
+		const BridgeLook look = BuildBridge(b);
+		out.insert(out.end(), look.still.begin(), look.still.end());
+		if (!road) { WireArt w; w.along = line; w.from = -28; w.to = 88; w.roof = [&](double s) { return look.roof && s > b.from && s < b.to; }; if (b.style != Style::Timber) for (const Placement &p : BuildWires(w)) out.push_back(p); }
+		x += road ? 26 : 20;
+	}
+	return out;
+}
+
+double SampleHill(double x, double y)
+{
+	if (y > 21 && y < 28 && (std::abs(x + 14) < TunnelHalf(TunnelArt::Kind::Double) + .3 || std::abs(x - 14) < TunnelHalf(TunnelArt::Kind::Road) + .3)) return -1000; // A hole behind the mouth.
+	const double t = std::clamp((y - 24) / 3.0, 0.0, 1.0), hill = 9 * t + 7 * std::clamp((y - 24) / 40, 0.0, 1.0) + .5 * std::sin(x * .15);
+	/* Outside the cutting the hill comes further. */
+	const double beside = std::max(std::abs(x + 14) - 9.5, 0.0) , other = std::max(std::abs(x - 14) - 11.5, 0.0), out = std::min(beside, other), before = std::clamp((y - 6) / 24, 0.0, 1.0) * std::clamp(out / 6, 0.0, 1.0);
+	return std::max(hill * t, 9 * before) - .3;
+}
+
+std::vector<Placement> SampleTunnels(Shape &body)
+{
+	std::vector<Placement> out;
+	auto line = [](double x) { return [=](double s) { Frame f; f.o = {x, s, .25}; f.x = {0, 1, 0}; f.y = {-1, 0, 0}; return f; }; };
+	for (double x : {-16.5, -11.5}) DrawTrack(body, line(x), -28, 60, true);
+	DrawRoad(body, line(14), -28, 60);
+	for (bool road : {false, true}) {
+		TunnelArt t;
+		t.kind = road ? TunnelArt::Kind::Road : TunnelArt::Kind::Double;
+		t.along = line(road ? 14 : -14);
+		t.from = 21.5; t.to = 60;
+		t.last = false;
+		for (const Placement &p : BuildTunnel(t).still) out.push_back(p);
+	}
+	for (double x : {-16.5, -11.5}) {
+		WireArt w;
+		w.along = line(x);
+		w.side = x < -14 ? 1 : -1;
+		w.from = -28; w.to = 60;
+		w.roof = [](double s) { return s > 21; };
+		for (const Placement &p : BuildWires(w)) out.push_back(p);
+	}
+	auto rail = [&](double s) { Frame f = line(-11.5)(s); f.o.z += .15; f.x = -f.x; f.y = -f.y; return f; };
+	PoseCar({Car::Kestrel, Rgb(0xA8342E), {}, 0, false}, rail(8), rail(16), 1.3, out);
+	PoseCar({Car::Coach, Rgb(0xA8342E), {}, 0, false}, rail(21), rail(33.2), 1.3, out);
+	std::erase_if(out, [](const Placement &p) { return p.piece < 0; });
+	return out;
+}
+
+std::vector<Placement> SampleYard(Shape &body, double closed)
+{
+	std::vector<Placement> out;
+	/* Tracks along y, at z = .55 above the land. The depot stands at the far end, with its doors to -y. */
+	auto line = [](double x) { return [=](double s) { Frame f; f.o = {x, s, .55}; f.x = {0, 1, 0}; f.y = {-1, 0, 0}; return f; }; };
+	DrawTrack(body, line(0), -28, 62, true);
+	DrawTrack(body, line(DEPOT_TRACK), -28, 62, true);
+	DepotArt depot;
+	depot.tracks = 2;
+	depot.seed = 4;
+	Frame f;
+	f.o = {0, 40, .55};
+	f.x = {0, -1, 0}; f.y = {1, 0, 0};
+	const WorksLook look = BuildDepot(depot, f);
+	out = look.still;
+	PoseDoors(depot, f, 0, 1, out);
+	PoseDoors(depot, f, 1, .12, out);
+	const CarArt engine{Car::Kestrel, Rgb(0x2F6B5E), {}, 0, false};
+	Frame back = line(0)(47 - 3.9), front = line(0)(47 - 11.7);
+	front.o.z += .15; back.o.z += .15;
+	front.x = back.x = {0, -1, 0}; front.y = back.y = {1, 0, 0};
+	PoseCar(engine, front, back, .4, out);
+	/* Signals for trains that go to the depot, so they look to -y. */
+	auto signal = [&](double x, double y, double z, SignalArt art) { Frame s; s.o = {x, y, z}; s.x = {0, -1, 0}; s.y = {1, 0, 0}; PoseSignal(art, s, out); };
+	using Kind = SignalArt::Kind;
+	using Look = SignalArt::Look;
+	signal(DEPOT_TRACK + SIGNAL_BESIDE, 10, .1, {Kind::Path, Look::Arms, 1, false});
+	signal(-SIGNAL_BESIDE, 10, .1, {Kind::Combined, Look::Arms, 0, false});
+	signal(DEPOT_TRACK + SIGNAL_BESIDE, 20, .1, {Kind::OneWay, Look::Lights, 0, false});
+	signal(-SIGNAL_BESIDE, 20, .1, {Kind::Block, Look::Lights, 1, false});
+	for (const Placement &p : BuildGantry({-SIGNAL_BESIDE - .6, 27, .1}, {DEPOT_TRACK + SIGNAL_BESIDE + .6, 27, .1})) out.push_back(p);
+	signal(1.4, 27, .1 + GANTRY_HIGH, {Kind::Block, Look::Arms, 0, true});
+	signal(DEPOT_TRACK + 1.4, 27, .1 + GANTRY_HIGH, {Kind::Exit, Look::Arms, 1, true});
+	/* The road crosses at a slant. */
+	auto road = [](double s) { Frame g; g.o = {DEPOT_TRACK / 2 + s * std::cos(.25), -6 + s * std::sin(.25), .68 - .5 * std::clamp((std::abs(s) - 9) / 12, 0.0, 1.0)}; g.x = {std::cos(.25), std::sin(.25), 0}; g.y = {-std::sin(.25), std::cos(.25), 0}; return g; };
+	DrawRoad(body, road, -60, 58);
+	CrossingArt cross;
+	cross.road = road;
+	cross.angle = Pi / 2 - .25;
+	cross.tracks = {-DEPOT_TRACK / 2, DEPOT_TRACK / 2};
+	for (const Placement &p : BuildCrossing(cross)) out.push_back(p);
+	PoseCrossing(cross, closed, .2, out);
+	std::erase_if(out, [](const Placement &p) { return p.piece < 0; });
+	return out;
+}
+
+} // namespace rv::art

@@ -38,6 +38,8 @@ private:
 	void Openings(Finish finish);
 	void Entrance(const Slot &slot);
 	void Garden();
+	void Surroundings(); ///< Of the special buildings, instead of a garden.
+	void Clock(V3 at, double yaw, double scale);
 	void Fence(V3 a, V3 b, int piece, V3 tint);
 };
 
@@ -74,6 +76,14 @@ void Builder::Openings(Finish finish)
 				continue;
 			}
 			case Kind::Window: break;
+			default: {
+				const bool door = slot.kind == Kind::GreatDoor || slot.kind == Kind::BarnDoor || slot.kind == Kind::CoachGate || slot.kind == Kind::HayDoor;
+				this->OnHouse(piece::ARCH_WINDOW + static_cast<int>(slot.kind) - static_cast<int>(Kind::ArchWindow), slot.at, slot.yaw, door ? this->door : this->frames);
+				if (slot.kind == Kind::GreatDoor) this->OnHouse(piece::STEPS_WIDE, slot.at + V3{0, 0, -.02}, slot.yaw);
+				if (slot.kind == Kind::BarnDoor || slot.kind == Kind::CoachGate) this->OnHouse(piece::RAMP, slot.at, slot.yaw);
+				if (slot.kind == Kind::WideWindow && slot.floor == 0 && this->site.body == Body::Row && boxes) this->OnHouse(piece::FLOWER_BOX, slot.at, slot.yaw, this->accent);
+				continue;
+			}
 		}
 		/* Behind a neighbour, or where the house stands too deep in a hill. */
 		const V3 before = slot.at + way * .6;
@@ -107,10 +117,10 @@ void Builder::Entrance(const Slot &slot)
 	const bool shop = this->site.body == Body::Shop;
 	if (slot.side == 2) return; // To the platform.
 	if (this->site.body == Body::Station) for (double y : {-1.05, 1.05}) this->OnHouse(piece::WALL_LAMP, slot.at + V3{0, y, 1.85}, 0);
-	if (this->site.body == Body::Corner || (this->site.body == Body::Cottage && this->r.Chance(.5))) {
+	if (this->site.body == Body::Corner || this->site.body == Body::Villa || this->site.body == Body::Twin || (this->site.body == Body::Cottage && this->r.Chance(.5))) {
 		this->OnHouse(piece::PORCH, slot.at, slot.yaw, this->wall);
 		x = slot.at.x + 1.45;
-	} else if (!shop && this->site.body != Body::Gable && this->r.Chance(.6)) {
+	} else if (!shop && this->site.body != Body::Gable && (this->site.body == Body::School || this->r.Chance(.6))) {
 		this->OnHouse(piece::HOOD, slot.at, slot.yaw);
 	}
 	/* As many steps as the slope asks for. */
@@ -160,14 +170,14 @@ void Builder::Garden()
 	if (this->r.Chance(.5)) this->OnGround(piece::LAUNDRY, low.x - 3, (low.y + high.y) / 2, 0);
 	if (depth < 1.8 || this->site.body == Body::Shop) return;
 	/* A garden to the street, with a path to the gate. */
-	const double edge = high.x + depth, y0 = low.y - .5, y1 = high.y + .5;
+	const double edge = high.x + depth, y0 = low.y - (this->site.left ? 0 : .5), y1 = high.y + (this->site.right ? 0 : .5);
 	const bool hedge = this->r.Chance(.4);
 	const V3 paint = hedge ? V3{1, 1, 1} : this->r.Chance(.7) ? Rgb(0xFBF7EA) : this->accent;
 	const int which = hedge ? piece::HEDGE : piece::PICKETS;
 	this->Fence({edge, y0, 0}, {edge, door.at.y - .58, 0}, which, paint);
 	this->Fence({edge, door.at.y + .58, 0}, {edge, y1, 0}, which, paint);
 	this->OnGround(piece::GATE, edge, door.at.y, 0, hedge ? this->accent : paint);
-	this->Fence({high.x + .2, y0, 0}, {edge, y0, 0}, which, paint);
+	if (!this->site.left) this->Fence({high.x + .2, y0, 0}, {edge, y0, 0}, which, paint); // Else the neighbour has it.
 	this->Fence({edge, y1, 0}, {high.x + .2, y1, 0}, which, paint);
 	const double wall = high.x; // Plants along the wall and along the fence, away from the path.
 	for (double y = y0 + .55; y < y1 - .4; y += this->r.In(.75, 1.15)) {
@@ -184,17 +194,145 @@ void Builder::Garden()
 	if (this->r.Chance(.5)) this->OnGround(piece::BENCH, wall + depth * .52, door.at.y > 0 ? low.y + 1.3 : high.y - 1.3, 0, this->accent);
 }
 
+void Builder::Clock(V3 at, double yaw, double scale)
+{
+	const V3 out{std::cos(yaw), std::sin(yaw), 0};
+	this->OnHouse(piece::WALL_CLOCK, at, yaw, {1, 1, 1}, scale);
+	this->OnHouse(piece::HAND_HOUR, at + out * (.14 * scale), yaw, {1, 1, 1}, scale);
+	this->OnHouse(piece::HAND_MINUTE, at + out * (.15 * scale), yaw, {1, 1, 1}, scale);
+}
+
+void Builder::Surroundings()
+{
+	const double depth = this->site.front;
+	auto plants = [&](double x, double y0, double y1, double skip0, double skip1) { // Along a wall that looks to the street.
+		for (double y = y0; y < y1; y += this->r.In(.8, 1.3)) {
+			const double turn = this->r.In(0, 2 * Pi), size = this->r.In(.8, 1.15);
+			const bool bush = this->r.Chance(.45);
+			if (y > skip0 && y < skip1) continue;
+			this->OnGround(bush ? piece::BUSH : piece::FLOWERS, x, y, turn, {1, 1, 1}, size);
+		}
+	};
+	switch (this->site.body) {
+		case Body::Farm: {
+			plants(3.9, -9.2, -.8, -6.4, -3.6);
+			this->OnGround(piece::POTS, 3.55, -6.1, 0);
+			if (this->r.Chance(.7)) this->OnGround(piece::BENCH, 3.75, -2.0, 0, this->accent);
+			this->OnGround(piece::BARREL, 4.95, .7, 0);
+			if (this->r.Chance(.8)) this->OnGround(piece::CART, 6.0, 8.6, -1.45);
+			this->OnGround(piece::HAY, 5.1, 1.7, .3, {1, 1, 1}, .8);
+			this->OnGround(piece::TROUGH, -5.6, 8.2, 0);
+			this->OnGround(piece::LOGS, -3.52, -4.0, Pi);
+			this->OnGround(piece::LAUNDRY, -7.0, -5.0, 0);
+			const int hens = 3 + this->r.Below(4);
+			for (int i = 0; i < hens; i++) { const double x = this->r.In(5.2, 7.4), y = this->r.In(-3.2, 2.2), turn = this->r.In(0, 2 * Pi); this->OnGround(piece::HEN, x, y, turn); }
+			if (this->r.Chance(.5)) this->Add(piece::IVY, {2.8, -9.6, std::min(this->floor, this->Ground(2.8, -9.6) + .3)}, -Pi / 2);
+			this->OnHouse(piece::VANE, {4.6, 4.8, 4.4 + 4.8 + .3}, 0);
+			break;
+		}
+		case Body::Inn: {
+			this->OnHouse(piece::INN_SIGN, {4.0, -2.65, 3.35}, 0, this->accent);
+			for (double y : {2.25, 5.95}) this->OnHouse(piece::WALL_LAMP, {4.8, y, 2.7}, 0, {1, 1, 1}, 1.2);
+			this->OnGround(piece::BENCH, 4.5, -3.75, 0, this->accent);
+			this->OnGround(piece::BARREL, 4.45, .95, 0);
+			for (double y : {-.6, -2.6}) this->OnGround(piece::TUB, 4.55, y, 0);
+			/* Tables where there is room. */
+			if (depth > 2.2) for (double y : {-6.0, -3.0}) { const double turn = this->r.In(0, Pi); this->OnGround(piece::TABLE, 4.0 + std::min(depth - 1.4, 2.5) + this->r.Around(.2), y + this->r.Around(.2), turn, this->accent); }
+			else if (this->r.Chance(.6)) this->OnGround(piece::BICYCLE, 4.1, -5.6, 0, this->door);
+			this->OnGround(piece::CRATES, -5.1, 4.4, Pi);
+			this->OnGround(piece::LOGS, -4.72, -4.0, Pi);
+			if (!this->site.left) this->Add(piece::IVY, {3.5, -6.9, std::min(this->floor, this->Ground(3.5, -6.9) + .3)}, -Pi / 2);
+			break;
+		}
+		case Body::Chapel: {
+			for (double k : {-1.0, 1.0}) {
+				for (double x : {-5.3, -1.95, 1.55, 4.9}) this->OnHouse(piece::BUTTRESS, {x, k * 3.2, 0}, k * Pi / 2, {1, 1, 1}, .72);
+				this->OnGround(this->r.Chance(.5) ? piece::BUSH : piece::FLOWERS, 5.9, k * 2.6, 0);
+			}
+			this->OnHouse(piece::CROSS, {-5.54, 0, 8.4 + .77}, 0);
+			this->OnHouse(piece::VANE, {3.75, 0, 11.0 + 1.1 * 2.3 - .25 * 2.3 + .35}, 0, {1, 1, 1}, 1.2);
+			this->OnGround(piece::BENCH, 3.4, -4.0, -Pi / 2, this->accent);
+			if (depth > 1.5) this->OnGround(piece::NOTICE, 5.3 + std::min(depth - .4, 2.2), 2.6, 0);
+			break;
+		}
+		case Body::Church: {
+			for (double k : {-1.0, 1.0}) {
+				for (double x : {-.6, 2.2, 5.2, 8.2}) this->OnHouse(piece::BUTTRESS, {x, k * 4.7, 0}, k * Pi / 2);
+				this->OnHouse(piece::BUTTRESS, {14.6, k * 2.15, 0}, 0, {1, 1, 1}, 1.05);
+				for (double x : {-6.25, -1.55}) this->OnHouse(piece::BUTTRESS, {x, k * 6.9, 0}, k * Pi / 2, {1, 1, 1}, .9);
+				this->OnHouse(piece::BUTTRESS, {-14.7, k * 2.9, 0}, Pi, {1, 1, 1}, .9);
+				this->OnGround(piece::BENCH, 9.3, k * 6.2, k * Pi / 2, this->accent);
+				for (int i = 0; i < 4; i++) { const double x = this->r.In(-.2, 8), y = k * this->r.In(5.8, 6.6), turn = this->r.In(0, 2 * Pi); this->OnGround(this->r.Chance(.5) ? piece::BUSH : piece::FLOWERS, x, y, turn); }
+				this->OnGround(piece::STREET_LAMP, 15.0, k * 4.0, 0);
+			}
+			this->OnHouse(piece::CROSS, {-14.54, 0, 6.2 + 3.4 * 1.15 + .77}, 0, {1, 1, 1}, 1.2);
+			this->OnHouse(piece::CROSS, {-9.24, 0, 7.6 + 4.7 * 1.15 + .77}, 0, {1, 1, 1}, 1.3);
+			for (double k : {-1.0, 1.0}) this->OnHouse(piece::CROSS, {-3.9, k * 6.74, 6.8 + 2.7 * 1.15 + .77}, Pi / 2, {1, 1, 1}, 1.1);
+			for (int side : {0, 1, 3}) { const double yaw = side * Pi / 2; this->Clock({12 + 2.6 * std::cos(yaw), 2.6 * std::sin(yaw), 12.3}, yaw, 1.75); }
+			this->OnHouse(piece::VANE, {12, 0, 17 + 2.6 * 3 + .45}, 0, {1, 1, 1}, 1.7);
+			this->OnGround(piece::NOTICE, 14.9, -5.6, .3);
+			this->Add(piece::IVY, {8.9, -4.7, std::min(this->floor, this->Ground(8.9, -4.7) + .3)}, -Pi / 2, {1, 1, 1}, 1.4);
+			break;
+		}
+		case Body::School: {
+			this->Clock({5.4, 0, 7.5}, 0, 1.25);
+			this->OnHouse(piece::VANE, {-.6, 0, 13.4 + .8 * 1.7 + .35}, 0, {1, 1, 1}, 1.2);
+			plants(4.5, -10.2, 10.2, -4.2, 4.2);
+			this->OnGround(piece::NOTICE, 5.9, -2.4, 0);
+			for (double y : {4.6, 6.2}) this->OnGround(piece::BICYCLE, 4.05, y + 3, 0, y < 5 ? this->accent : this->door);
+			/* The yard with a tree lies before the school when the plot is deep, or else behind it. */
+			const bool before = depth > 6;
+			const double x = before ? 5.4 + depth * .5 : -9.5;
+			this->OnGround(piece::SWING, x, -7, 0, this->accent);
+			const double hx = x + (before ? .6 : 1.5), hy = 3.4;
+			const double along = std::atan2(this->Ground(hx, hy + 2) - this->Ground(hx, hy - 2), 4), across = std::atan2(this->Ground(hx + .7, hy) - this->Ground(hx - .7, hy), 1.4);
+			this->out.push_back({piece::HOPSCOTCH, this->site.frame.Moved({hx, hy, this->Ground(hx, hy)}).Turned(Pi / 2).Tipped(-along).Rolled(-across), 1});
+			this->OnGround(piece::OAK, x, 8.2, this->r.In(0, 2 * Pi), {1, 1, 1}, .8);
+			this->OnGround(piece::BENCH, x - 1.6, 5.4, before ? 0 : Pi, this->accent);
+			if (depth < 1.8) break;
+			const double edge = 5.4 + depth;
+			this->Fence({edge, -11, 0}, {edge, -.8, 0}, piece::PICKETS, Rgb(0xFBF7EA));
+			this->Fence({edge, .8, 0}, {edge, 11, 0}, piece::PICKETS, Rgb(0xFBF7EA));
+			break;
+		}
+		case Body::Workshop: {
+			this->OnGround(piece::LOGS, -4.5, -2.8, Pi);
+			this->OnGround(piece::BARREL, 4.7, -.1, 0);
+			this->OnGround(piece::CRATES, 4.8, -4.3, 0);
+			this->OnGround(piece::POTS, 3.4, 4.4, 0);
+			if (depth > 2) this->OnGround(piece::CART, 5.6, .6, -1.2, {1, 1, 1}, .85);
+			this->OnGround(piece::PLANKS, 1.5, -5.6, Pi / 2, {1, 1, 1}, .7);
+			for (double y : {-3.8, .2}) this->OnHouse(piece::WALL_LAMP, {4.2, y, 2.6}, 0);
+			this->OnHouse(piece::VANE, {4.2, -1.8, 4.0 + 3.1 + .3}, 0);
+			break;
+		}
+		case Body::Villa:
+			this->OnHouse(piece::VANE, {2.75, 3.95, 10.6 + 1.95 * 1.7 + .35}, 0, {1, 1, 1}, 1.2);
+			for (double k : {-1.0, 1.0}) this->OnGround(piece::TUB, 4.6, .5 + k * 1.0, 0);
+			if (!this->site.left) this->Add(piece::IVY, {3.6, -5.3, std::min(this->floor, this->Ground(3.6, -5.3) + .3)}, -Pi / 2);
+			this->OnGround(piece::BENCH, -5.4, 1.0, Pi, this->accent);
+			this->Garden();
+			break;
+		default: this->Garden(); break;
+	}
+}
+
 std::vector<Placement> Builder::Run()
 {
 	const int body = static_cast<int>(this->site.body);
-	const Finish finish = static_cast<Finish>(this->r.Below(FINISHES));
-	const Cover cover = this->r.Chance(this->site.body == Body::Shop || this->site.body == Body::Merchant ? .5 : .25) ? Cover::Slate : Cover::Pantile;
-	this->wall = finish == Finish::Timber ? Pick(TIMBER, this->r) : finish == Finish::Boards ? Pick(BOARDS, this->r) : finish == Finish::Brick ? Rgb(0xFFF4DC) : Pick(PLASTER, this->r);
+	std::vector<Finish> can;
+	for (int f = 0; f < FINISHES; f++) if (Allows(this->site.body, static_cast<Finish>(f))) can.push_back(static_cast<Finish>(f));
+	Finish finish = can[this->r.Below(static_cast<int>(can.size()))];
+	if (this->site.body == Body::Row && this->r.Chance(.5)) finish = Finish::Brick;
+	if (this->site.body == Body::Church && this->r.Chance(.5)) finish = Finish::Stone;
+	const bool church = this->site.body == Body::Church || this->site.body == Body::Chapel;
+	const Cover cover = this->r.Chance(church ? .7 : this->site.body == Body::Shop || this->site.body == Body::Merchant ? .5 : .25) ? Cover::Slate : Cover::Pantile;
+	this->wall = finish == Finish::Timber ? Pick(TIMBER, this->r) : finish == Finish::Boards ? Pick(BOARDS, this->r) : finish == Finish::Brick || finish == Finish::Stone ? Rgb(0xFFF4DC) : church ? Pick(TIMBER, this->r) : Pick(PLASTER, this->r);
 	this->accent = Pick(ACCENT, this->r);
 	this->frames = Pick(FRAMES, this->r);
 	this->door = this->r.Chance(.6) ? this->accent : Pick(ACCENT, this->r);
 	this->SetHeight();
-	this->OnHouse(piece::WALLS + body * FINISHES + static_cast<int>(finish), {}, 0, this->wall);
+	this->OnHouse(piece::WALLS + WallPiece(body, static_cast<int>(finish)), {}, 0, this->wall);
 	this->OnHouse(piece::ROOFS + body * COVERS + static_cast<int>(cover), {}, 0);
 	this->OnHouse(piece::FEET + body, {}, 0);
 	this->Openings(finish);
@@ -211,7 +349,7 @@ std::vector<Placement> Builder::Run()
 		for (double y : {-1.75, 1.75, -9.6, 9.6}) this->OnGround(piece::TUB, std::abs(y) < 5 ? 4.55 : 3.6, y, 0);
 		return std::move(this->out);
 	}
-	this->Garden();
+	this->Surroundings();
 	return std::move(this->out);
 }
 
@@ -269,6 +407,40 @@ std::vector<Placement> SampleStreet(int houses, uint64_t seed)
 			}
 		}
 	}
+	return all;
+}
+
+std::vector<Placement> SampleVillage(uint64_t seed)
+{
+	std::vector<Placement> all;
+	Random r(seed);
+	struct Lot { Body body; double y; double front; bool left, right; };
+	/* On both sides of the street, by the middle of each. Seen from the street, left is a larger y on the far side. */
+	const Lot lots[2][8] = {
+		{{Body::Farm, -14, 4, false, false}, {Body::Row, 1.5, 2.2, false, true}, {Body::Row, 6.5, 2.2, true, true}, {Body::Row, 11.5, 2.2, true, true}, {Body::Row, 16.5, 2.2, true, false}, {Body::Inn, 29, 3.6, false, false}, {Body::Cottage, 45, 3, false, false}, {Body::Merchant, 56, 2.6, false, false}},
+		{{Body::School, -12, 8, false, false}, {Body::Corner, 5, 3, false, false}, {Body::Church, 23, 3.5, false, false}, {Body::Shop, 37, 0, false, false}, {Body::Chapel, 47, 3, false, false}, {Body::Gable, 56, 3, false, false}, {Body::End, 0, 0, false, false}, {Body::End, 0, 0, false, false}},
+	};
+	for (int side = 0; side < 2; side++) for (const Lot &lot : lots[side]) {
+		if (lot.body == Body::End) continue;
+		Site site;
+		site.body = lot.body;
+		site.seed = r.Bits();
+		site.front = lot.front;
+		site.left = lot.left;
+		site.right = lot.right;
+		const double away = 5.2 + lot.front + PlanOf(lot.body).High().x + (lot.body == Body::Shop ? 1.2 : lot.body == Body::Church || lot.body == Body::Chapel ? 1 : 0);
+		const V3 at{side == 0 ? -away : away, lot.y, 0};
+		site.frame.o = {at.x, at.y, SampleGround(at.x, at.y)};
+		if (side == 1) site.frame = site.frame.Turned(Pi);
+		const Frame frame = site.frame;
+		site.ground = [frame](double u, double v) { const V3 p = frame.At({u, v, 0}); return SampleGround(p.x, p.y) - frame.o.z; };
+		const std::vector<Placement> house = BuildHouse(site);
+		all.insert(all.end(), house.begin(), house.end());
+	}
+	auto put = [&](int piece, double x, double y, double scale) { Placement p; p.piece = piece; p.scale = scale; p.frame.o = {x, y, SampleGround(x, y)}; p.frame = p.frame.Turned(x * 3 + y); all.push_back(p); };
+	for (int i = 0; i < 34; i++) { const double x = r.In(32, 56) * (i % 2 == 0 ? -1 : 1), y = r.In(-26, 86), size = r.In(.8, 1.15); const int pick = r.Below(5); constexpr int WHAT[] = {piece::OAK, piece::BIRCH, piece::BEECH, piece::HAZEL, piece::SPRUCE}; if (x > 0 && x < 45 && y > 12 && y < 34) continue; put(WHAT[pick], x, y, size); }
+	for (double y : {-4.0, 20.0, 38.5, 51.5}) for (double x : {-4.2, 4.2}) put(piece::STREET_LAMP, x, y, 1);
+	for (double y : {13.2, 32.2}) put(piece::BEECH, 14, y, .9);
 	return all;
 }
 

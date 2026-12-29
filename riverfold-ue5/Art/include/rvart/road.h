@@ -1,0 +1,62 @@
+// Riverfold: how buses, trucks, trams and cars look. The rules say where each one is, what it carries and whose it is.
+#pragma once
+#include "goods.h"
+#include "street.h"
+#include <span>
+
+namespace rv::art {
+
+/** In the order of rv::RoadModels(). */
+enum class Road : uint8_t { Cricket, Ladybird, Dragonfly, Swallowtail, Firefly, Magpie, Wagtail, Swift, Donkey, Ox, Bison, Mammoth, Hazel, Linden, Maple, SilverBirch, Oak, End };
+constexpr double TRAM_WIRE = 5.2; ///< Height of the wire above the road for trams.
+
+struct RoadArt {
+	Road road = Road::Cricket;
+	V3 company = Rgb(0xC8412F);
+	Goods goods = Goods::People;      ///< Trucks and goods trams get another body for each.
+	V3 colour = Rgb(0x2A2B2E);        ///< Of the load.
+	double fill = 0;                  ///< 0 empty to 1 full.
+	double doors = 0;                 ///< 0 closed to 1 open.
+	bool turned = false;              ///< A tram that has changed its direction an odd number of times.
+};
+
+/** How far behind the front of the vehicle PoseRoad needs a place on the road, in metres. The first one is always 0. */
+std::span<const double> HoldsOf(Road road);
+
+/**
+ * All pieces of a vehicle, always the same number in the same order for the same `road` and `goods`, so that each one can keep its instance.
+ * A piece of -1 is not there now.
+ * @param holds Places on the road, one for each of HoldsOf(road). Up is z.
+ * @param travelled Metres that it has driven. It turns the wheels.
+ */
+void PoseRoad(const RoadArt &art, std::span<const V3> holds, double travelled, std::vector<Placement> &out);
+
+/** Private cars. All are 4.5 m long. */
+constexpr double CAR_HOLDS[] = {0, .85, 3.55};
+/** @param look As in rv::Car. With the year it gives the kind of car, and its colour. */
+void PoseCar(uint8_t look, int year, std::span<const V3> holds, double travelled, std::vector<Placement> &out);
+
+struct RoadMark {
+	enum class Kind : uint8_t {
+		Smoke,  ///< From the exhaust: a little when it starts, much for a breakdown.
+		Front,  ///< White lamp. On a tram with two cabs, take the ones that point forward.
+		Rear,   ///< Red lamp.
+		Inside, ///< Warm light behind the windows.
+		Spark,  ///< Where a tram touches its wire.
+	} kind = Kind::Front;
+	V3 at, way;
+	double size = .1;
+	int part = 0;                     ///< 0 for the first half, 1 for what comes behind a joint. See FramesOf.
+};
+std::vector<RoadMark> MarksOf(const RoadArt &art);
+std::vector<RoadMark> CarMarksOf(); ///< The same for every car.
+Frame CarFrame(std::span<const V3> holds);
+/** Frames of both halves, for the marks and the camera. The second one is the same as the first when there is no joint. */
+struct RoadFrames { Frame part[2]; };
+RoadFrames FramesOf(const RoadArt &art, std::span<const V3> holds);
+
+/** Vehicles beside each other: `which` counts from 0. `body` gets the road. */
+std::vector<Placement> SampleRoad(int which, Shape &body);
+constexpr int ROAD_SAMPLES = 7;
+
+} // namespace rv::art

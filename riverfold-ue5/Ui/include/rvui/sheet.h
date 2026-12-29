@@ -28,7 +28,8 @@ enum class Window : uint16_t {
 	Fleet = 1, Vehicle = 2, Shed = 3, Shop = 4, Groups = 5, Replace = 6, Times = 7, Models = 8,
 	Orders = 9,                            ///< The game has this one itself. It is only here to be opened: about and kind say of which vehicle.
 	/* 100 to 199: for the maps thread. */
-	/* 200 to 299: for the models thread. */
+	/* 200 to 299: the own company. See company.h. */
+	Company = 200, FaceMaker = 201, Books = 202, Subsidies = 203, Graphs = 204, League = 205, Final = 206,
 };
 
 /** How a player looks at a window. Equal questions about an equal world give equal answers. */
@@ -162,7 +163,7 @@ struct Column {
 	int32_t sorted = 0;                    ///< 1: this column decides, upwards. -1: downwards.
 	std::optional<Act> act;                ///< A click on its title: sort, or the other way round.
 };
-struct Line { std::string name; Tone tone = Tone::Normal; uint8_t company = 0; std::vector<double> values; }; ///< A value that is not a number (NaN) leaves a hole.
+struct Line { std::string name; Tone tone = Tone::Normal; uint8_t company = 0; std::vector<double> values; bool picked = false; int32_t colour = -1; }; ///< A value that is not a number (NaN) leaves a hole. Picked: the line that the player looks at, thicker and on top. Colour: one of the palette for companies, for lines that belong to no company.
 
 /** A piece of a window. They stand below each other. */
 struct Part {

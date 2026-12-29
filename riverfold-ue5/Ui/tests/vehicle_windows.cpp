@@ -69,9 +69,10 @@ static void TestLook()
 }
 
 /** Clicks everywhere for a while. What a button can do must be allowed, and each window must stay well-formed. */
-static void TestPress()
+static void TestPress(int nature, int least)
 {
-	auto w = Busy(3);
+	auto w = nature ? Busy(3, 1, 8, nature) : Busy(3);
+	if (nature) Check(!w->Fleet()->ships.empty() || !w->Air()->planes.empty(), "there are ships or aircraft", double(w->Fleet()->ships.size() + w->Air()->planes.size()));
 	const Parallel threads = Threads;
 	Random random;
 	random.state = 5;
@@ -79,7 +80,7 @@ static void TestPress()
 	std::map<std::string, int> pressed;
 	int clicks = 0, commands = 0;
 	std::array<Ask, 4> homes;
-	for (int k = 0; k < 4; k++) homes[size_t(k)] = For(*w, Window::Fleet, Kind(k + 1));
+	for (int k = 0; k < 4; k++) homes[size_t(k)] = For(*w, Window::Fleet, nature == 5 && k < 3 ? Kind::Ship : nature == 6 && k < 3 ? Kind::Plane : Kind(k + 1));
 	/* These can be found out only by trying: the rules look for a way first. */
 	auto may = [](const std::string &m) { return m.find("finds no way") != std::string::npos || m.find("finds no hangar") != std::string::npos || m.find("cannot go back") != std::string::npos || m.find("name is used") != std::string::npos || m.find("has this name") != std::string::npos || m.find("no room to turn") != std::string::npos; };
 	Ask ask = homes[0];
@@ -129,7 +130,7 @@ static void TestPress()
 	Check(commands > 300, "commands", commands);
 	Check(refused.size() == 0, "what a button can do is allowed", double(refused.size()));
 	Check(wrong.empty(), "all windows are well-formed", double(wrong.size()));
-	Check(pressed.size() > 60, "different buttons", double(pressed.size()));
+	Check(int(pressed.size()) > least, "different buttons", double(pressed.size()));
 	std::string problem;
 	Check(Unpack(Pack(*w->Freeze(), {}, 1, Threads), Threads, problem) != nullptr, "the game can still be saved and loaded " + problem);
 }
@@ -241,7 +242,9 @@ int main(int count, char **args)
 {
 	const std::string part = count > 1 ? args[1] : "";
 	if (part.empty() || part == "look") rvui::TestLook();
-	if (part.empty() || part == "press") rvui::TestPress();
+	if (part.empty() || part == "press") rvui::TestPress(0, 60);
+	if (part.empty() || part == "ships") rvui::TestPress(5, 40);
+	if (part.empty() || part == "aircraft") rvui::TestPress(6, 40);
 	if (part.empty() || part == "wagons") rvui::TestWagons();
 	if (part.empty() || part == "large") rvui::TestLarge();
 	std::printf("%d failed\n", failures);
