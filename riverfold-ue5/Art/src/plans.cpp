@@ -367,6 +367,7 @@ Piece PieceAt(int i)
 		"Beam_Tyre", "Beam_Bogie", "Heron", "Buffalo", "Damselfly", "Peregrine", "Beam_Coach", "Beam_Hopper", "Beam_Silo", "Beam_Van", "Beam_Flat", "Beam_Tank", "Beam_Stable",
 		"Glide_Ski", "Moonbeam", "Whisper", "Glacier", "Meteor", "Glide_Coach", "Glide_Hopper", "Glide_Silo", "Glide_Van", "Glide_Flat", "Glide_Tank", "Glide_Stable",
 		"Leaf_Road", "Leaf_Walk", "Leaf_Line", "Leaf_Tram", "Leaf_Rails", "Leaf_Glide", "Leaf_Girder", "Leaf_Cross", "Leaf_Tail", "Leaf_Weight", "Leaf_Tip", "Leaf_Joint", "Leaf_Wall", "Leaf_Coping", "Leaf_Pit", "Leaf_Fender", "Leaf_Light", "Leaf_Warn", "Leaf_Sill", "Leaf_House", "Leaf_House_Wood",
+		"Light_Tower", "Light_Tower_Bands", "Light_Tower_Brick", "Light_Tower_Stone", "Light_Room", "Light_Lens", "Light_Home", "Light_Fence", "Light_Gate", "Light_Path", "Light_Garden", "Light_Boat", "Mast_Foot", "Mast_Part", "Mast_Top", "Mast_Floor", "Mast_Dish", "Mast_Lamp", "Mast_Hut", "Mast_Cable", "Mast_Fence", "Mast_Gate",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
@@ -404,6 +405,7 @@ int TreePiece(Wild kind, bool snow, bool dying, uint32_t pick)
 int DetailOf(int i)
 {
 	if (i < piece::WINDOW) return 0;
+	if (i >= piece::LIGHT_TOWER) return i == piece::LIGHT_FENCE || i == piece::LIGHT_GATE || i == piece::LIGHT_BOAT || i == piece::MAST_FENCE || i == piece::MAST_GATE || i == piece::MAST_CABLE ? 2 : i == piece::LIGHT_PATH || i == piece::LIGHT_GARDEN ? 3 : i == piece::MAST_FOOT || i == piece::MAST_DISH || i == piece::MAST_FLOOR ? 1 : 0;
 	if (i >= piece::LEAF_ROAD) return i == piece::LEAF_LINE || i == piece::LEAF_JOINT || i == piece::LEAF_WARN ? 3 : i == piece::LEAF_FENDER || i == piece::LEAF_LIGHT || i == piece::LEAF_TRAM || i == piece::LEAF_SILL ? 2 : i == piece::LEAF_TIP || i == piece::LEAF_TAIL || i == piece::LEAF_WEIGHT || i == piece::LEAF_PIT ? 1 : 0;
 	if (i >= piece::BEAM_TYRE) return i <= piece::BEAM_BOGIE || i == piece::GLIDE_SKI ? 1 : 0;
 	if (i >= piece::BEAM_FOOT) return i == piece::SWITCH_BEAM || i == piece::LIFT_BEAM || i == piece::WAY_FLOOR || i == piece::POWER_HUT ? 0 : i == piece::BEAM_END || i == piece::GLIDE_END ? 1 : i == piece::GLIDE_COILS ? 2 : 3;

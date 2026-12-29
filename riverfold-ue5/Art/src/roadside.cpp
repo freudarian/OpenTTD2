@@ -116,8 +116,9 @@ void PoseWaiting(const StopArt &t, int waiting, std::vector<Placement> &out)
 		const bool there = i < waiting;
 		if (t.what == StopFor::Truck) {
 			/* Boxes and barrels in the same places, on the free part of the pavement. */
-			const double q = -way * (t.length / 2 - .8) + way * (i % 6) * .62, z = i / 6 * (box == 0 ? 0 : 0);
-			Add(out, there ? (box == 0 ? piece::BARREL : piece::CRATE_LOAD) : -1, OnPavement(t, q, (i < 6 ? .5 : 1.15) + z), box == 1 ? Rgb(0xD9B27C) : box == 2 ? Rgb(0xB98452) : PLAIN);
+			const bool narrow = t.pavement < 1.8; // Then all in one row.
+			const double q = -way * (t.length / 2 - .8) + way * (narrow ? i : i % 6) * .62;
+			Add(out, there ? (box == 0 ? piece::BARREL : piece::CRATE_LOAD) : -1, OnPavement(t, q, i < 6 || narrow ? .5 : 1.15), box == 1 ? Rgb(0xD9B27C) : box == 2 ? Rgb(0xB98452) : PLAIN);
 		} else Add(out, there ? piece::WAITER_A + who : -1, OnPavement(t, s, x, yaw), coat);
 	}
 }
@@ -291,6 +292,74 @@ Shape PaveBayYard(const BayYardArt &a)
 	for (int i = 0; i < p.bays; i++) arrow(p.nose - 3.2, p.first + i * PITCH, -1, 0);
 	arrow(p.front, p.last + 9, 0, 1);
 	return s;
+}
+
+/* ---- One bay beside the lane. ---- */
+
+double LayEdge(const LayArt &a, double u)
+{
+	/* A vehicle is 1.3 m to the side of its way, and its corners swing out a bit in the bends. */
+	const double slope = (a.half + LAY_DEEP / 2 - a.lane) / 12, start = a.lane + LAY_DEEP / 2 - a.half;
+	auto line = [&](double v) { v = std::min(v, LAY_LONG - v); return std::clamp(start + (v - 2.5) * slope, 0.0, LAY_DEEP); };
+	double all = 0;
+	for (int i = -4; i <= 4; i++) all += line(u + i * .25);
+	return all / 9;
+}
+StopArt StopOf(const LayArt &a)
+{
+	StopArt t;
+	t.what = a.truck ? StopFor::Truck : StopFor::Bus;
+	const double way = a.forward ? 1 : -1, middle = way * (LAY_STAND - 9.5 - LAY_LONG / 2);
+	t.along = [along = a.along, middle](double s) { return along(middle + s).Moved({LAY_DEEP, 0, 0}); };
+	t.length = 19; t.pavement = a.side; t.kerb = .14; t.forward = a.forward; t.year = a.year; t.company = a.company; t.seed = a.seed;
+	return t;
+}
+Shape PaveLay(const LayArt &a)
+{
+	Shape s;
+	const double way = a.forward ? 1 : -1, all = a.side + LAY_DEEP;
+	auto at = [&](double u, double x, double z) { return a.along(way * (u - LAY_LONG / 2)).At({x, 0, z}); };
+	auto face = [&](V3 q0, V3 q1, V3 q2, V3 q3, const Paint &c) { if (a.forward) s.Quad(q0, q1, q2, q3, c); else s.Quad(q3, q2, q1, q0, c); };
+	/* Where people get in there is a kerb, also beside a road without one. */
+	auto high = [&](double u) { const double t = std::clamp(LayEdge(a, u) / LAY_DEEP * 1.25, 0.0, 1.0); return a.kerb + (std::max(a.kerb, .14) - a.kerb) * t * t * (3 - 2 * t); };
+	std::vector<double> cuts;
+	for (double u = 0; u < LAY_LONG - .5; u += (u < 17.9 || u > LAY_LONG - 18.2) ? 1 : 2) cuts.push_back(u);
+	cuts.push_back(LAY_LONG);
+	for (size_t i = 0; i + 1 < cuts.size(); i++) {
+		const double u = cuts[i], v = cuts[i + 1], d = LayEdge(a, u), e = LayEdge(a, v), h = high(u), g = high(v), rim = std::min(.15, a.side * .2);
+		if (d > 1e-6 || e > 1e-6) face(at(u, 0, 0), at(u, d, 0), at(v, e, 0), at(v, 0, 0), Asphalt);
+		face(at(u, d, 0), at(u, d, h), at(v, e, g), at(v, e, 0), Kerb);
+		face(at(u, d, h), at(u, d + rim, h), at(v, e + rim, g), at(v, e, g), Kerb);
+		face(at(u, d + rim, h), at(u, d + a.side, h), at(v, e + a.side, g), at(v, e + rim, g), Paving);
+		if (d < LAY_DEEP - 1e-6 || e < LAY_DEEP - 1e-6) face(at(u, d + a.side, h), at(u, all, h), at(v, all, g), at(v, e + a.side, g), Mown);
+		face(at(u, all, h), at(u, all, -.5), at(v, all, -.5), at(v, all, g), Kerb.Times(.85));
+	}
+	/* Broken line between the bay and the lane. */
+	for (double u = 7; u < LAY_LONG - 7.5; u += 2) face(at(u, -.05, .012), at(u, .07, .012), at(u + 1, .07, .012), at(u + 1, -.05, .012), White);
+	const Shape paint = PaintStop(StopOf(a));
+	s.triangles.insert(s.triangles.end(), paint.triangles.begin(), paint.triangles.end());
+	return s;
+}
+WorksLook BuildLay(const LayArt &a)
+{
+	const StopArt t = StopOf(a);
+	WorksLook out = BuildStop(t);
+	Random r(a.seed * 2 + 95);
+	const double way = a.forward ? 1 : -1;
+	/** `u` metres from the way in, and `x` from the edge of the road. */
+	auto place = [&](double u, double x, double yaw = 0) { Frame f = a.along(way * (u - LAY_LONG / 2)); f.z = {0, 0, 1}; f.x = Norm({f.x.x, f.x.y, 0}); f.y = Cross(f.z, f.x); const double d = LayEdge(a, u) / LAY_DEEP; return f.Moved({x, 0, a.kerb + (std::max(a.kerb, .14) - a.kerb) * std::min(1.0, d * 1.25)}).Turned(Pi + yaw); };
+	const double all = a.side + LAY_DEEP;
+	if (a.side < 2.2) {
+		/* No room for a shelter behind the bay, but there is where it gets narrow again, a few steps from the door. */
+		const Frame f = place(LAY_STAND + 9.2, all - .95);
+		Add(out.still, a.truck ? piece::LOAD_SHED : a.year >= 1965 ? piece::STOP_SHELTER_GLASS : piece::STOP_SHELTER, f, a.company);
+		out.marks.push_back({Mark::Kind::Lamp, f.At({.2, 0, 2.1}), 5});
+	}
+	/* A lamp behind the bay, and something green beside both ends. */
+	const Frame lamp = place(19.4, all - .25);
+	if (a.side >= 2.2) { Add(out.still, piece::STREET_LAMP, lamp); out.marks.push_back({Mark::Kind::Lamp, lamp.At({0, 0, 3.4}), 11}); }
+	for (double u : {4.3, 6.4, 8.6, LAY_LONG - 7.4, LAY_LONG - 5.3, LAY_LONG - 3.2}) { const double room = LAY_DEEP - LayEdge(a, u), size = r.In(.65, .85), turn = r.In(0, 6); const int what = r.Below(3); if (room > 1.9 && (a.side >= 2.2 || u < 20 || u > LAY_LONG - 5)) Add(out.still, what == 0 ? piece::BUSH : piece::FLOWERS, place(u, all - 1.05, turn), PLAIN, {1, 1, 1}, size); }
+	return out;
 }
 
 /* ---- Traffic lights. ---- */
@@ -493,6 +562,22 @@ std::vector<Placement> SampleRoadside(int which, Shape &body)
 		for (double x : {-1.0, 1.0}) { TramPostArt t; const double side = x; t.along = [side](double s) { Frame f; f.o = {side * s, 0, 0}; return f; }; t.from = 8; t.to = L; const std::vector<Placement> p = BuildTramPosts(t); out.insert(out.end(), p.begin(), p.end()); }
 		for (int i = 0; i < 4; i++) { RoadLightArt t; t.wide = i == 2; t.show = i % 2 ? RoadLightArt::Show::Red : i == 0 ? RoadLightArt::Show::Green : RoadLightArt::Show::Amber; Frame f = Frame{}.Turned(i * Pi / 2).Moved({7.2, 4, 0}); PoseRoadLight(t, f, out); PaintWait(t, f, 4, body); }
 		drive(Road::Linden, red, {22, 2, 0}, {-1, 0, 0}); drive(Road::SilverBirch, green, {-12, -2, 0}, {1, 0, 0}); drive(Road::Firefly, blue, {-2, 26, 0}, {0, -1, 0});
+	} else if (which >= 7) {
+		/* The road is drawn again, as wide as it is. */
+		body.triangles.clear();
+		LayArt a; a.seed = which; a.company = which == 8 ? red : green; a.year = which == 9 ? 1990 : 1950;
+		if (which == 8) { a.half = 3.6; a.side = 1.2; a.kerb = .02; a.lane = 1.75; } else if (which == 9) { a.half = 7; a.side = 3; a.lane = 5.25; }
+		const Paint &beside = which == 8 ? Mown : Paving;
+		flat(-L, L, -a.half, a.half, 0, Asphalt);
+		if (which == 9) { for (double y : {-.14, .14}) flat(-L, L, y - .05, y + .05, .008, line); }
+		for (double x = -L; x < L; x += 4) for (double y : which == 9 ? std::vector<double>{-3.5, 3.5} : std::vector<double>{0}) flat(x, x + 1.8, y - .06, y + .06, .008, line);
+		flat(-L, L, -a.half - a.side, -a.half, a.kerb, beside);
+		for (double k : {-1.0, 1.0}) flat(k > 0 ? LAY_LONG / 2 : -L, k > 0 ? L : -LAY_LONG / 2, a.half, a.half + a.side, a.kerb, beside);
+		a.along = [half = a.half](double s) { Frame f; f.o = {-s, half, 0}; f.x = {0, 1, 0}; f.y = {-1, 0, 0}; return f; };
+		keep(BuildLay(a)); PoseWaiting(StopOf(a), 7, out);
+		const Shape ground = PaveLay(a); body.triangles.insert(body.triangles.end(), ground.triangles.begin(), ground.triangles.end());
+		drive(which == 8 ? Road::Dragonfly : Road::Swallowtail, a.company, {LAY_LONG / 2 - LAY_STAND, a.half + LAY_DEEP / 2, 0}, {-1, 0, 0}, 1);
+		drive(Road::Firefly, blue, {-6, a.lane, 0}, {-1, 0, 0});
 	} else {
 		BayYardArt a; a.truck = which == 4; a.tram = which == 6; a.bays = which == 4 ? 4 : 5; a.company = which == 4 ? gold : green; a.seed = 3;
 		const double long_ = BayYardLong(a.bays, a.tram);
