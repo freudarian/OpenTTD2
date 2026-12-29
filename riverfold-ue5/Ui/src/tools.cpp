@@ -52,7 +52,7 @@ static const std::vector<Kit> &OwnKits()
 }
 const std::vector<const std::vector<Kit> *> &Kits()
 {
-	static const std::vector<const std::vector<Kit> *> ALL = {&OwnKits(), &WayKits(), &LandKits(), &StopKits()};
+	static const std::vector<const std::vector<Kit> *> ALL = {&OwnKits(), &WayKits(), &LandKits(), &StopKits(), &BesideKits()};
 	return ALL;
 }
 const Kit *KitOf(Window window) { for (const auto *list : Kits()) for (const Kit &k : *list) if (k.window == window) return &k; return nullptr; }
@@ -131,6 +131,8 @@ static void Stroke(const World &w, Reply &r, bool pressed, double seconds)
 		h.stroke = std::max(h.stroke + 1, 0x40000000u | uint32_t(w.tick & 0x3FFFFFFF));
 	}
 	if (!h.started) return;
+	/* Trees come at once, so only where the brush has not been yet. */
+	if (h.ask.window == Window::Trees) { if (!pressed && (h.at - h.from).Length() < Or(h.ask, 1, 30) * 0.7) return; h.from = h.at; }
 	Hand look = h;
 	look.level = seconds; // Only for the work: how long the brush has been in use.
 	const Preview p = See(w, look);
@@ -148,6 +150,12 @@ Reply Use(const World &w, const Hand &hand, const Mouse &m)
 	h.at = m.at; h.over = m.over; h.far = m.far;
 	if (!k || !k->work || !w.Money()) { h.down = m.down; return r; }
 	if (pressed) { h.down = true; h.from = m.at; }
+	/* A slope first needs its two ends. */
+	if (h.ask.window == Window::ShapeLand && h.ask.tab == 0 && h.ends.size() < 2) {
+		if (released && h.Pulls() && m.over) h.ends = {{h.from.x, h.from.y, w.land.Height(h.from.x, h.from.y)}, {h.at.x, h.at.y, w.land.Height(h.at.x, h.at.y)}};
+		if (!m.down) h.down = h.started = false;
+		return r;
+	}
 	if (k->grip == Kit::Grip::Brush) {
 		if (!m.down) { h.down = h.started = false; return r; }
 		if (!h.down || !m.over) return r;

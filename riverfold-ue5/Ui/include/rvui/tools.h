@@ -32,9 +32,9 @@ struct Hand {
 	uint32_t held = 0;                     ///< A thing that is being pulled, such as a sign.
 	/* For brushes. */
 	uint32_t stroke = 0;
-	double level = 0;
+	double level = 0;                      ///< Not for the game.
 	bool started = false;                  ///< This stroke does something.
-	std::vector<Vec2> ends;                ///< The two ends of a slope.
+	std::vector<Vec3> ends;                ///< The two ends of a slope, as high as the land was.
 	bool Pulls() const { return this->down && (this->at - this->from).Length() >= 3; }
 };
 

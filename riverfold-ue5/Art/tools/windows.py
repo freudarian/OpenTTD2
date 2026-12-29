@@ -130,6 +130,7 @@ class Board:
 
     def size(self, b, h=36):
         t = b.get('text', ''); field = b.get('shape') == 'field'
+        if b.get('shape') == 'slider': return 200
         return (h if b.get('icon') else 0) + ((self.wide(t, 16, True) + (22 if b.get('icon') else 24)) if t else 0) + (60 if field else 0) + (18 if b.get('input', {}).get('need') == 'pick' else 0) or h
 
     def row(self, buttons, x, y, w, h=36, right=False):
@@ -142,6 +143,10 @@ class Board:
             if tabs:
                 on = b.get('pressed'); self.skin('TabOn' if on else 'Tab', at, y, wide, h + 6 if on else h + 4)
                 self.icon(b['icon'], at + 9, y + 6, 26); self.text(b['text'], at + 40, y + 20, 16, 'ink' if on else 'soft', True)
+            elif b.get('shape') == 'slider':
+                i = b['input']; part = (i.get('number', 0) - i.get('least', 0)) / max(1, i.get('most', 1) - i.get('least', 0))
+                self.skin('ButtonOff' if off else 'Button', at, y, wide, h); self.icon(b['icon'], at + 6, y + 4, h - 10, alpha=.35 if off else 1)
+                self.text(b.get('text', ''), at + h + 2, y + 12, 14, 'soft' if off else 'ink', True); self.bar(at + h + 2, y + 21, wide - h - 14, part, h=8)
             elif b.get('shape') == 'field':
                 self.skin('Field', at, y, wide, h); self.icon(b['icon'], at + 6, y + 5, h - 10); self.text(b.get('text', ''), at + h + 4, y + h / 2, 16); self.icon('Edit', at + wide - 30, y + 7, 22, alpha=.6)
             else:
@@ -164,13 +169,21 @@ class Board:
 
     def part_text(self, p, x, y, w):
         for r in p['rows']:
-            c = r['cells'][0]; line = ''; tx = x + (36 if c.get('icon') else 4)
+            c = r['cells'][0]; line = ''
+            if c.get('picture'): self.skin('Field', x, y, w, 180); self.icon('Camera', x + w / 2 - 20, y + 70, 40); y += 190; continue
+            tx = x + (36 if c.get('icon') else 4)
             if c.get('icon'): self.icon(c['icon'], x + 2, y, 26)
             for word in c['text'].split():
                 if line and self.wide(line + ' ' + word) > w - (tx - x) - 6: self.text(line, tx, y + 13, 16, self.tone(c)); y += 22; line = word
                 else: line = (line + ' ' + word).strip()
             self.text(line, tx, y + 13, 16, self.tone(c)); y += 26
         return y
+
+    def cut(self, t, w, size=16, bold=False):
+        """A text that does not fit ends with dots."""
+        if self.wide(t, size, bold) <= w: return t
+        while t and self.wide(t + '...', size, bold) > w: t = t[:-1]
+        return t.rstrip(' ,.') + '...' if t else ''
 
     def tone(self, c): return {'dim': 'soft', 'good': 'good', 'bad': 'bad', 'warning': 'gold'}.get(c.get('tone'), 'ink')
 
@@ -213,6 +226,7 @@ class Board:
                 if 'face' in c: self.skin('Field', tx - 2, yy + 3, 43, 52); self.face([int(v) for v in c['face']], tx, yy + 5, 39, *(PAINT[int(v)] for v in c['colours'])); tx += 50
                 if c.get('icon'): self.icon(c['icon'], tx - 2, mid - 13, 26); tx += 32
                 if c.get('colour') is not None: self.skin('Fill', tx, mid - 7, 14, 14, PAINT[int(c['colour']) % 16]); tx += 22
+                t = self.cut(t, at + q - 6 - (at + 9 if col.get('right') else tx), 16, bold)
                 if col.get('right'):
                     self.text(t, at + q - 9, mid, 16, self.tone(c), bold, 'r')
                     if 'share' in c: self.bar(at + q - 9 - self.wide(t, 16, bold) - 86, mid - 6, 76, c['share'], h=11)

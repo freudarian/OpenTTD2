@@ -9,6 +9,7 @@
 //
 // These names are in namespace rvui, because rv has other things called Ask, Row and Part. Don't write `using namespace rvui`.
 #pragma once
+#include "rv/sound.h"
 #include "rv/world.h"
 #include <array>
 #include <functional>
@@ -34,6 +35,20 @@ enum class Window : uint16_t {
 	/* 300 to 399: tools and their panels. See tools.h. */
 	Tools = 300, ChangeTrack = 301, ChangeRoad = 302, ChangeBridge = 303, ClearArea = 304, Crossing = 305, CloseTrack = 306, ShapeLand = 307, Trees = 308,
 	Land = 309, Signs = 310, River = 311, Beside = 312, Improve = 313, Airfield = 314, Points = 315, Demolish = 316,
+	/* And the game itself. See game.h. */
+	Settings = 207, Here = 208, Story = 209, Page = 210, Scripts = 211, Rivals = 212, Scenario = 213, GoalMaker = 214, PageMaker = 215, AddOns = 216, Languages = 217, Creative = 218,
+};
+
+/** What a player likes. It belongs to the player and this computer, not to a world or a saved game: the game keeps it in its own settings. */
+struct Taste {
+	static constexpr int LOUDEST = 10;
+	bool music = true;
+	int32_t music_loud = 5;                ///< From 0 to LOUDEST.
+	std::vector<int32_t> own;              ///< Only these of rv::Songs(), in order. Empty: all. For MusicWish::own.
+	std::array<int32_t, size_t(rv::SoundGroup::COUNT)> loud{10, 10, 10, 10, 10}; ///< Of each group of sounds.
+	bool dark = false;                     ///< The evening colours of the windows. Light paper is usual.
+	int32_t song = -1;                     ///< What plays now, for the window. The game fills it in. Not kept.
+	bool operator==(const Taste &) const = default;
 };
 
 /** How a player looks at a window. Equal questions about an equal world give equal answers. */
@@ -51,6 +66,8 @@ struct Ask {
 	std::vector<int32_t> filter;           ///< Choices of the filter buttons. Each window says what they mean.
 	std::vector<uint64_t> picked;          ///< Rows or cells that the player has chosen, by key. In order.
 	Vec2 eye;                              ///< Where the camera looks, for "the nearest first". The game fills it in before each Make. Not a reason to draw again.
+	bool host = true;                      ///< May use commands that only the host may give (rv::ForHost). False for guests in multiplayer.
+	std::shared_ptr<const Taste> taste;    ///< For the settings: the game fills it in before each Make. Null: nothing about sound and colours is shown.
 	int32_t Filter(size_t i) const { return i < this->filter.size() ? this->filter[i] : 0; } ///< 0: no choice.
 	Ask With(size_t i, int32_t value) const { Ask a = *this; if (a.filter.size() <= i) a.filter.resize(i + 1); a.filter[i] = value; a.from = 0; return a; }
 };
@@ -68,6 +85,12 @@ struct Look {
 	uint8_t kind = 0;                      ///< Of that vehicle, as in Ask.
 };
 
+/** Something for the game to write to a file of the player. */
+struct Keep {
+	enum class What : uint8_t { AddOnList, Scenario, Design, COUNT } what = What::AddOnList; ///< Scenario: save this game (Pack) among the scenarios. There is no text then. Design: what lies beside a line, see tools.h; without text it is thrown away.
+	std::string name, text;
+};
+
 /** What a click does. All of it, in this order. */
 struct Act {
 	std::vector<rv::Command> commands;     ///< When one is refused, tell its message, and do nothing more.
@@ -77,7 +100,10 @@ struct Act {
 	bool about_new = false;                ///< Put the id of the last result in go->about: for what was just made.
 	std::optional<Look> look;
 	bool close = false;
-	bool Nothing() const { return this->commands.empty() && !this->go && !this->look && !this->close; }
+	std::optional<Keep> keep;              ///< After the commands.
+	std::optional<Taste> taste;            ///< The player likes this from now on. At once: a slider can be heard while it moves.
+	bool next_song = false;                ///< Jukebox::Skip().
+	bool Nothing() const { return this->commands.empty() && !this->go && !this->look && !this->close && !this->keep && !this->taste && !this->next_song; }
 };
 
 /** What must be asked before a button can do its work. */
@@ -90,6 +116,7 @@ enum class Need : uint8_t {
 	Place,       ///< Given::place: a click on the map.
 	Vehicle,     ///< Given::id: a click on a vehicle, or on a row of a list of vehicles.
 	Station,     ///< Given::id: a click on a station.
+	File,        ///< Given::text is all that is in a file that the player chooses. `text` says which: "txt" or "png".
 	COUNT
 };
 struct Option { int64_t value = 0; const char *icon = ""; std::string text{}; bool enabled = true; std::string why{}; bool now = false; int32_t colour = -1; }; ///< Now: what it is at this moment. Colour: a number in the palette for companies.
@@ -149,6 +176,7 @@ struct Cell {
 	bool gap = false;                      ///< In a strip: a place between two things, where the picked ones can go. Small, or shown when something is dragged there.
 	int32_t length = 0;                    ///< In a strip: how long the thing is, in decimetres, to draw wagons to scale. 0: as the text.
 	std::optional<Act> act;                ///< A click on this cell. None: the click is for the row.
+	bool picture = false;                  ///< Draw the picture of story page `key` here: Tale().pages.at(key).picture, a PNG. As wide as it fits.
 };
 struct Row {
 	uint64_t key = 0;                      ///< Stable, so that the choice and the place in the list survive.

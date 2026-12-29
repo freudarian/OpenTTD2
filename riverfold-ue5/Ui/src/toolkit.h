@@ -45,7 +45,7 @@ struct Kit {
 };
 const std::vector<const std::vector<Kit> *> &Kits();
 const Kit *KitOf(Window window);
-const std::vector<Kit> &WayKits(), &LandKits(), &StopKits();
+const std::vector<Kit> &WayKits(), &LandKits(), &StopKits(), &BesideKits();
 
 inline int32_t Mm(double metres) { return int32_t(std::lround(metres * 1000)); }
 inline double Metres(int32_t mm) { return mm / 1000.0; }
