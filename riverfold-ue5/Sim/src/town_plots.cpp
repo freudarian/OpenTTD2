@@ -1,4 +1,5 @@
 // Riverfold: which building stands where in a town.
+#include "rv/addon.h"
 #include "rv/airfield.h"
 #include "rv/town.h"
 
@@ -39,10 +40,11 @@ BuildingKind Choose(const TownLand &w, const TownData &t, Vec2 p, bool work, Ran
 {
 	const Zone zone = ZoneAt(t, p);
 	const District *d = DistrictAt(w, p);
-	int weight[BUILDINGS], sum = 0;
-	for (int k = 0; k < BUILDINGS; k++) {
-		const BuildingSpec &s = SpecOf(BuildingKind(k));
-		weight[k] = 0;
+	std::vector<int> weight(size_t(BuildingsEnd()), 0);
+	int sum = 0;
+	for (int n = 0; n < BuildingsEnd(); n++) {
+		const int k = int(LikeOf(BuildingKind(n))); // One of an add-on is counted as what it is like.
+		const BuildingSpec &s = SpecOf(BuildingKind(n));
 		if (s.once || w.year < s.from || w.year > s.until || t.Size() < s.size) continue;
 		int often = s.often[int(zone)];
 		const bool flats = k == int(BuildingKind::TownFlats) || k == int(BuildingKind::ModernFlats) || k == int(BuildingKind::TerracedFlats);
@@ -65,19 +67,19 @@ BuildingKind Choose(const TownLand &w, const TownData &t, Vec2 p, bool work, Ran
 		if (k == int(BuildingKind::Park) && t.have[k] * 3000 > t.people) often = 0;
 		if (flats && t.people < 2500) often /= 3;
 		if (k == int(BuildingKind::Offices) && t.people < 2500) often /= 5;
-		weight[k] = often;
+		weight[size_t(n)] = often;
 		sum += often;
 	}
 	if (sum == 0) return BuildingKind::COUNT;
 	int pick = int(random.Below(uint32_t(sum)));
-	for (int k = 0; k < BUILDINGS; k++) if ((pick -= weight[k]) < 0) return BuildingKind(k);
+	for (int n = 0; n < BuildingsEnd(); n++) if ((pick -= weight[size_t(n)]) < 0) return BuildingKind(n);
 	return BuildingKind::COUNT;
 }
 
 bool Fit(const TownLand &w, const TownData &t, BuildingKind kind, const Frontage &at, uint32_t seed, Building &b, uint32_t instead)
 {
 	const Edge &e = *w.net.GetEdge(at.edge);
-	if (e.road == RoadKind::Highway || e.road == RoadKind::Tramway) return false; // No doors there.
+	if (!HasDoors(e.road)) return false; // No doors there.
 	const BuildingSpec &spec = SpecOf(kind);
 	const double half = spec.width / 2.0;
 	/* A little away from the corner, where the pavement is round. */
@@ -286,7 +288,7 @@ bool PlanLarger(const TownLand &w, TownData &t, Building &out, std::vector<Build
 		uint32_t seed = r.Next();
 		Vec2 q = c + Way(v * 2 * PI) * (reach * 0.85 * u);
 		BuildingPtr b = w.buildings.At(q, 8);
-		if (!b || b->town != t.id || b->kept || SpecOf(b->kind).once || b->kind == BuildingKind::Park) continue;
+		if (!b || b->town != t.id || b->kept || SpecOf(b->kind).once || LikeOf(b->kind) == BuildingKind::Park) continue;
 		const int32_t age = w.day - b->started;
 		if (age < 365 * (b->floors > 3 ? 45 : 14)) continue;
 		Hit h = w.net.Nearest(b->p.XY() + b->Front() * (b->depth / 2 + 4), 24, Kind::Road);
@@ -375,7 +377,7 @@ static void Fill(const TownLand &w, NewTown &out, int32_t people)
 		b.year = w.year - age / 365;
 		const BuildingSpec &s = SpecOf(b.kind);
 		if (b.year < s.from) { b.year = s.from; b.started = w.day - std::max(BUILD_DAYS, 365 * (w.year - s.from)); }
-		t.homes += b.Homes(); t.jobs += b.Jobs(); t.have[int(b.kind)]++; t.buildings++;
+		t.homes += b.Homes(); t.jobs += b.Jobs(); t.have[size_t(LikeOf(b.kind))]++; t.buildings++;
 		out.buildings.Add(std::make_shared<Building>(b));
 	};
 	uint32_t skip = 0;

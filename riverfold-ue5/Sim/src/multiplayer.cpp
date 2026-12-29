@@ -110,6 +110,19 @@ std::string TextOf(const Command &command)
 				[](const auto &) { return "changes something about ships"; },
 			}, c);
 		},
+		[](const PlaneCommand &c) {
+			return std::visit(Each{
+				[](const BuyPlane &) { return "buys an aircraft"; },
+				[](const SellPlane &) { return "sells an aircraft"; },
+				[](const CopyPlane &) { return "copies an aircraft"; },
+				[](const CloseAirport &p) { return p.closed ? "closes an airport for landings" : "opens an airport for landings"; },
+				[](const RunTrain &r) { return r.run ? "lets an aircraft fly again" : "holds an aircraft on the ground"; },
+				[](const SendToDepot &) { return "sends an aircraft to a hangar"; },
+				[](const SetOrders &) { return "changes orders"; },
+				[](const UseOrders &) { return "changes orders"; },
+				[](const auto &) { return "changes something about aircraft"; },
+			}, c);
+		},
 		[](const StoryCommand &c) {
 			return std::visit(Each{
 				[](const PressButton &) { return "reads on"; },

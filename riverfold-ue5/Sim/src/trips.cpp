@@ -50,6 +50,7 @@ std::vector<Traffic::Goal> Traffic::GoalsOf(const RoadVehicle &v, const Scene &s
 			int busy = 1 - (o->berth ? 1 : int(scene.stations.Plan()->slabs.at(b.yard).bays));
 			for (auto &[other, x] : this->vehicles) if (other != v.id && x.aim == Aim::Berth) if (auto g = scene.stations.Plan()->berths.find(x.goal); g != scene.stations.Plan()->berths.end() && g->second.yard == b.yard) busy++;
 			out.push_back({o->pass ? Aim::Point : Aim::Berth, id, way, BayEntry(*this->lanes, b), std::max(0, busy) * QUEUE_COST});
+			if (const Way far{way.edge, !way.forward}; !o->pass && BayFar(*this->lanes, b)) out.push_back({Aim::Berth, id, far, BayGate(*this->lanes, b, far, false), std::max(0, busy) * QUEUE_COST + CROSS_COST});
 			continue;
 		}
 		for (bool f : {true, false}) {
@@ -102,6 +103,7 @@ Traffic::Found Traffic::Find(const RoadVehicle &v, Way from, double s, const std
 			const uint32_t next = state(way);
 			if (next == state(from)) return;
 			double more = price + double(to.gates.size()) * GATE_COST + (to.to - to.from) / std::min(top, to.speed);
+			if (const Edge &e = l.Get(way.edge); e.toll && e.owner != v.company) more += TOLL_HASTE[e.toll] * e.Length();
 			if (auto p = this->pace.find(way); p != this->pace.end()) more += p->second / 20.0;
 			const double sum = cost + more;
 			Seen &there = seen[next];
@@ -328,7 +330,9 @@ void Traffic::Arrive(RoadVehicle &v, Scene &scene)
 
 void Traffic::AtStop(RoadVehicle &v, Scene &scene)
 {
-	if (!scene.stations.Handle(v.caller, v.holds, scene.economy)) return;
+	const bool ready = scene.stations.Handle(v.caller, v.holds, scene.economy);
+	this->Refresh(v);
+	if (!ready) return;
 	if (v.stopped || v.passed_by || !this->MayGo(v, scene)) return;
 	const int64_t earned = v.caller.earned;
 	scene.stations.Leave(v.caller, v.holds, scene.economy);
@@ -342,8 +346,9 @@ void Traffic::AtStop(RoadVehicle &v, Scene &scene)
 		v.to_depot = true; v.stay = false;
 		const Strip &s = v.way.back();
 		double at = std::max(s.from, this->PlaceIn(v, s.queue));
-		if (s.court) if (auto b = scene.stations.Plan()->berths.find(s.bay); b != scene.stations.Plan()->berths.end()) at = BayExit(*this->lanes, b->second);
-		const Found f = this->Find(v, s.lane, at, this->GoalsOf(v, scene));
+		Way way = s.lane;
+		if (s.court) if (auto b = scene.stations.Plan()->berths.find(s.bay); b != scene.stations.Plan()->berths.end()) { way = BaySide(*this->lanes, b->second); at = BayExit(*this->lanes, b->second); }
+		const Found f = this->Find(v, way, at, this->GoalsOf(v, scene));
 		v.to_depot = f.found && f.cost < ROAD_DETOUR;
 	}
 }
@@ -426,10 +431,7 @@ void Traffic::Step(Scene &scene, const Trains &trains)
 	const int64_t tick = scene.economy.clock.tick;
 	if (this->seen != scene.stations.Plan()) this->Watch(scene);
 	if (int32_t y = DateOf(scene.economy.clock.day).year; y != this->year) { if (this->year) this->YearEnds(scene); this->year = y; }
-	if (int32_t y = scene.economy.Today().year; y != this->model_year) {
-		if (this->model_year) for (size_t i = 0; i < RoadModels().size(); i++) if (const RoadModel &m = RoadModels()[i]; m.from == y) scene.economy.Tell(NewsKind::VehicleNew, 2, 0, {}, 0, 0, std::string("A new ") + (m.tram ? "tram" : m.load == Cargo::People ? "bus" : m.load == Cargo::Mail ? "mail van" : "truck") + " can be bought: the " + m.name + ". " + m.about, m.name, 0, 1000 + int32_t(i));
-		this->model_year = y;
-	}
+	this->Makers(this->model_year, false, this->random, scene);
 	if (tick % 20 == 0) {
 		bool over = false;
 		for (auto &[edge, until] : this->lanes->streets->works) over |= until <= tick;
@@ -469,6 +471,7 @@ void Traffic::Step(Scene &scene, const Trains &trains)
 	}
 	for (auto &[id, v] : this->vehicles) if ((tick + id * 13) % 200 == 0 && v.waiting >= 0 && tick - v.waiting > ROAD_STUCK && this->Jammed(v)) this->Tow(v, scene);
 	this->StepCars(scene);
+	this->Tolls(scene);
 }
 
 /* ---------------------------------------------------------------- Age, service, replacement */
@@ -507,6 +510,21 @@ void Traffic::Fit(RoadVehicle &v, Scene &scene)
 	this->SyncLine(v.list, scene);
 }
 
+/** Everybody who came to the end of a toll road pays for all of it. */
+void Traffic::Tolls(Scene &scene)
+{
+	Economy &e = scene.economy;
+	for (auto [key, edge] : this->passed) {
+		const Edge &road = this->lanes->Get(edge);
+		auto v = key & CAR ? this->vehicles.end() : this->vehicles.find(key);
+		if (!road.owner || (v == this->vehicles.end() && !(key & CAR)) || (v != this->vehicles.end() && v->second.company == road.owner)) continue;
+		const int64_t price = e.Cost(std::llround(road.Length()) * TOLL[road.toll] / (key & CAR ? TOLL_CARS : 1));
+		if (v != this->vehicles.end()) { e.Post(v->second.company, Row::RunRoad, -price, {Reason::Type::Vehicle, key}); v->second.cost += price; }
+		e.Post(road.owner, Row::Network, price);
+	}
+	this->passed.clear();
+}
+
 void Traffic::Day(RoadVehicle &v, Scene &scene)
 {
 	Economy &e = scene.economy;
@@ -537,7 +555,7 @@ void Traffic::Replace(RoadVehicle &v, Scene &scene)
 		told = day;
 		this->Tell(v, NewsKind::TrainReplace, 1, text, scene);
 	};
-	if (!OnSale(n, year)) return tell(std::string("The ") + n.name + " is not for sale any more, so the old ones go on.");
+	if (!this->Sells(v.company, to, year)) return tell("The " + this->ModelName(v.company, to) + " is not for sale any more, so the old ones go on.");
 	const int64_t price = e.Cost(n.price, Setting::BuildingCosts), cost = price - WorthOf(v, day);
 	if (!e.CannotPay(v.company, cost).empty() || (!rule && !e.settings[Setting::Unlimited] && e.companies.at(v.company).cash - cost < habit.keep)) return tell("There is not enough money to replace old vehicles, so they go on.");
 	e.Post(v.company, Row::NewVehicles, -price, {Reason::Type::Vehicle, v.id});
@@ -568,8 +586,9 @@ Answer Traffic::Buy(uint8_t company, uint32_t yard, uint16_t model, Cargo kind, 
 	if (y->second.company != company) return No("This depot belongs to another company.");
 	if (model >= RoadModels().size()) return No("This model does not exist.");
 	const RoadModel &m = RoadModels()[model];
-	if (!OnSale(m, scene.economy.Today().year)) return No(std::string("The ") + m.name + " is not for sale now.");
+	if (!this->Sells(company, model, scene.economy.Today().year)) return No("The " + this->ModelName(company, model) + " is not for sale now.");
 	if (m.tram != y->second.tram) return No(m.tram ? "Trams need a tram depot." : "This depot is only for trams.");
+	if (kind > NOTHING) return No("This cargo does not exist.");
 	if (kind != NOTHING && !m.Takes(kind)) return No(std::string("The ") + m.name + " cannot carry " + SpecOf(kind).name + ".");
 	int32_t count = 0;
 	for (auto &[id, v] : this->vehicles) count += v.company == company;
@@ -885,10 +904,16 @@ Facts Traffic::FactsOf(uint8_t company, int32_t day) const
 /* ---------------------------------------------------------------- Saving */
 
 uint64_t Traffic::Digest() const { Hasher h; h(*this); return h.hash; }
+std::vector<uint32_t> Traffic::Standing() const
+{
+	std::vector<uint32_t> out;
+	for (size_t q = 0; q < this->queues.size(); q++) if (!this->queues[q].empty()) { out.push_back(uint32_t(q)); for (const Mover *m : this->queues[q]) out.push_back(m->key); out.push_back(0); }
+	return out;
+}
 std::shared_ptr<const Traffic> Traffic::Copy() const
 {
 	auto to = std::make_shared<Traffic>(0);
-	to->vehicles = this->vehicles; to->cars = this->cars; to->lists = this->lists; to->groups = this->groups; to->swaps = this->swaps; to->habits = this->habits;
+	to->vehicles = this->vehicles; to->cars = this->cars; to->lists = this->lists; to->groups = this->groups; to->swaps = this->swaps; to->habits = this->habits; to->offers = this->offers;
 	to->random = this->random; to->streets_saved = this->streets_saved; to->cars_percent = this->cars_percent; to->most_vehicles = this->most_vehicles;
 	to->next = this->next; to->next_car = this->next_car; to->year = this->year; to->model_year = this->model_year;
 	to->wrecks = this->wrecks; to->pace = this->pace; to->junctions = this->junctions;
@@ -908,7 +933,7 @@ bool Traffic::Healthy() const
 			if (s.type == Strip::Type::Lane && !lane(s.lane)) return false;
 			if (s.type == Strip::Type::Turn && !(lane(s.lane) && lane(s.to) && l.Find(s.lane, s.to))) return false;
 			if ((s.type == Strip::Type::In && !lane(s.lane)) || (s.type == Strip::Type::Out && !lane(s.to))) return false;
-			if ((s.court != 0) != !s.line.empty() || (s.court && (s.line.size() < 2 || s.end > 1000 || s.yard))) return false;
+			if ((s.court != 0) != !s.line.empty() || (s.court && (s.line.size() < 2 || s.end > 1000 || s.yard)) || !(s.across >= 0 && s.across < 40)) return false;
 			if ((s.yard != 0 || s.court != 0) != (s.type == Strip::Type::In || s.type == Strip::Type::Out) || (s.yard && !l.streets->yards.contains(s.yard))) return false;
 		}
 		if (m.old_lane >= 0 && (m.way.empty() || m.way.back().type != Strip::Type::Lane || m.old_lane >= l.LanesOf(m.way.back().lane))) return false;
@@ -917,7 +942,7 @@ bool Traffic::Healthy() const
 	for (auto &[id, x] : this->lists) if (x.id != id) return false;
 	for (auto &[id, v] : this->vehicles) {
 		if (v.id != id || v.key != id || (id & CAR) || v.model >= RoadModels().size() || !this->lists.contains(v.list) || !fine(v) || v.way.empty() != (v.state == TrainState::InDepot)) return false;
-		if (v.aim != Aim::None && !v.route.empty() && !l.Of(v.goal_way.edge)) return false;
+		if (v.state != TrainState::AtStation && v.aim != Aim::None && !v.route.empty() && !l.Of(v.goal_way.edge)) return false; // At a stop its road may be divided: it looks for a new way when it leaves.
 		if (const int n = int(this->lists.at(v.list).orders.size()); v.order < 0 || (n ? v.order >= n : v.order != 0)) return false;
 		for (uint32_t o : {v.passes, v.passed_by}) if (o && o != NOBODY && !(o & CAR ? this->cars.contains(o & ~CAR) : this->vehicles.contains(o))) return false;
 	}

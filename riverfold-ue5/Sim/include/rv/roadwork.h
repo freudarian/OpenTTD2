@@ -6,10 +6,10 @@ namespace rv {
 
 /** Works on every stretch of road from the one nearest to a to the one nearest to b, the shortest way. Only on one stretch when a and b are the same place. The road keeps its place and its height, and traffic goes on. */
 struct ChangeRoad {
-	enum class What : uint8_t { Type, Flow, Tram, COUNT };
+	enum class What : uint8_t { Type, Flow, Tram, Toll, COUNT };
 	int32_t ax = 0, ay = 0, bx = 0, by = 0;   ///< Millimetres.
 	What what = What::Type;
-	int8_t value = 0;                         ///< Type: a RoadKind. Flow: 0 both ways, 1 only from a to b, -1 only from b to a. Tram: 1 with rails, 0 without.
+	int8_t value = 0;                         ///< Type: a RoadKind. Flow: 0 both ways, 1 only from a to b, -1 only from b to a. Tram: 1 with rails, 0 without. Toll: 0 none, 1 low, 2 normal, 3 high.
 	bool houses = false;                      ///< Pull down the houses that stand too close. Otherwise it is refused when there are any.
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.ax, s.ay, s.bx, s.by, s.what, s.value, s.houses); }
 };

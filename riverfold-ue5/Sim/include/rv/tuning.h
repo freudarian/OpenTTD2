@@ -147,6 +147,17 @@ constexpr double DEPOT_DETOUR = 4000;     ///< Metres to a depot that a train go
 constexpr int STATUS_TICKS = 100;         ///< Five seconds without a way, before the window of the train says so.
 constexpr int STUCK_TICKS = 1200;         ///< A minute at a red signal, before a train may turn around by itself.
 constexpr int JAM_TICKS = 200;            ///< Trains that wait for each other are looked for each 10 seconds.
+constexpr int64_t DOOR_PRICE = 2500000;   ///< A second entrance: 25,000, about a fifth of a small platform.
+constexpr int64_t DOOR_METRE = 90000;     ///< And 900 for each metre of the bridge or tunnel to it.
+constexpr double DOOR_FAR = 90;           ///< The longest way under or over the tracks: twelve tracks with their platforms.
+constexpr int64_t ROOF_PRICE = 2500000;   ///< A landing on a roof: 25,000. Less than a small field for helicopters, because there is no ground to level.
+constexpr double ROOF_TOP = 11;           ///< Metres from the floor of a headquarters to the landing. Its part in the world is 10 m high.
+constexpr double ROOF_HALF = 9;           ///< Half the side of that landing. The house itself is 26 m wide.
+constexpr int GUEST_FEE = 60;             ///< Per cent of its running costs that a train pays each day on the track of another company. Clearly cheaper than own track, and worth it for the owner of a quiet line.
+constexpr int STOP_GUESS = 15;            ///< Seconds at a platform, for telling when a way will be free.
+constexpr int OFFER_CHANCE = 50;          ///< Per cent of the new models that a maker offers to one company first.
+constexpr int OFFER_STANDS = 60;          ///< Days to answer: two and a half minutes.
+constexpr int SHARE_TICKS = 20;           ///< Vehicles that share what comes in take turns of a second.
 constexpr double TRAIN_LONGEST = 450;     ///< As long as the longest platform.
 
 /* Reliability, in thousandths. */
@@ -197,6 +208,9 @@ constexpr int BAYS_LEAST = 2, BAYS_MOST = 10;
 constexpr double BAYS_FALL = 1.2;         ///< Metres that the road may climb beside it, because the yard itself is level.
 constexpr double BAYS_BEND = 0.6;         ///< Metres that the road beside it may bend away from a straight line.
 constexpr int64_t BAYS_PRICE = 6000000, BAY_PRICE = 3000000; ///< 60,000 for the ground and the ways, and 30,000 for each bay: with many bays cheaper than stops along streets, but it needs the room.
+constexpr double BAYS_HIGH = 5.4;         ///< Of the building over the bays. The highest truck is 4 m.
+constexpr int64_t BAYS_HALL = 4000000, BAY_HALL = 1500000; ///< 40,000 for a building over the bays, and 15,000 for each of them.
+constexpr double CROSS_COST = 5;          ///< Seconds that it costs to wait for a gap and cross the road into a yard.
 constexpr double DRIVEWAY_SPEED = 3.5;
 constexpr int ROAD_PATIENCE = 600;        ///< Ticks at a crossing, after which somebody goes before the larger road.
 constexpr int ROAD_LOST = 1500;           ///< Ticks, after which somebody takes any way that is free, so that no jam lasts for ever.
@@ -209,6 +223,10 @@ constexpr int LIGHTS_YEAR = 1920;
 constexpr int ROAD_SEARCH = 60;           ///< Ticks until somebody without a way looks again.
 constexpr int ROAD_SEARCH_LOST = 300;     ///< The same after it has found none: looking everywhere takes time.
 constexpr double QUEUE_COST = 12;         ///< Seconds for each vehicle that is on its way to the same stop.
+/* Tolls. A truck earns about 12,000 on a kilometre with a full load, and has to drive back empty. */
+constexpr int64_t TOLL[4] = {0, 30, 60, 120}; ///< Cents for each metre, for a vehicle of another company.
+constexpr int64_t TOLL_CARS = 10;        ///< People's own cars pay a tenth of that.
+constexpr double TOLL_HASTE[4] = {0, 0.015, 0.035, 0.08}; ///< Seconds for each metre: so much longer another way may take. A country road takes 0.045 s for a metre.
 constexpr double BACK_COST = 22, GATE_COST = 5, CROSSING_COST = 2; ///< Seconds for turning around, a level crossing, and a crossing.
 constexpr double ROAD_DETOUR = 180;       ///< Seconds to a depot that a vehicle goes to by itself.
 constexpr int FLIP_TICKS = 80;            ///< A tram driver walks to the other end.
@@ -290,8 +308,58 @@ constexpr double NOISE_TOWN = 5000;       ///< Metres. Towns further away don't 
 constexpr int64_t RUNWAY_PRICE = 9000;    ///< Cents for one square metre with everything below it: ten times a platform would be real, but nobody could pay it.
 constexpr double TOUCH_DOWN = 30;         ///< Metres behind the start of the runway.
 
+/* Aircraft that move. Metres, seconds. */
+constexpr int32_t AIR_REAL = 150;         ///< Km/h up to which aircraft go as fast as on paper. A jet of 900 km/h does 400 in the world: twice a fast train, and not six times.
+constexpr double ROLL_FAST = 24, ROLL_ROW = 15, ROLL_BEND = 10, ROLL_PUSH = 5; ///< On the lanes, along the stands, in bends, and when a tractor pushes it back.
+constexpr double ROLL_START = 2.5, ROLL_BRAKE = 3; ///< Speeding up and slowing down on the lanes, faster than real, because a day here is short too.
+constexpr double ROLL_LONG = 32;          ///< On a runway, when the way out is far.
+constexpr double LAND_BRAKE = 3.2;        ///< After landing.
+constexpr double ROLL_LOOK = 12;          ///< It takes the next piece of the lane so many metres earlier than needed, so that it rolls on evenly.
+constexpr int RING_FREE = 2;              ///< So many pieces of the circle past the stands always stay free. With none left nobody could move.
+constexpr double AIR_FASTER = 2.5, AIR_SLOWER = 2; ///< In the air.
+constexpr double AIR_LEAN = 0.62;         ///< Pull to the side in a bend, in g: 32 degrees, as an airliner that is in a hurry.
+constexpr double AIR_BEND = 130;          ///< Radius of the smallest circle.
+constexpr double AIR_STEP = 80;           ///< From one circle to the next above it: more than the largest one is high, so that it looks calm.
+constexpr double AIR_GAP = 34;            ///< Two that are near each other keep at least so much height between them. Below half a step, because traffic on its way flies between the circles.
+constexpr double AIR_NEAR = 200;          ///< What near means,
+constexpr double AIR_SOON = 14;           ///< also in so many seconds.
+constexpr double PILE_LOW = 240, PILE_ASIDE = 380; ///< The lowest circle above the airport, and metres between the runway and the circles.
+constexpr double PILE_ROOM = 900;         ///< Radius of the ground that the circles are above, for the height of hills.
+constexpr double HIGH_LOW = 200, HIGH_MOST = 700, HIGH_PART = 0.09; ///< Height on the way: a part of the distance, because a short hop never gets high.
+constexpr double OVER_HILLS = 140;        ///< At least so much above the highest hill on the way.
+constexpr double STEEP_UP = 0.16, STEEP_DOWN = 0.14, STEEP_LAST = 0.3; ///< Climbing, coming down, and at most in the approach.
+constexpr double GLIDE = 0.1;             ///< The way down to the runway: 6 degrees, steeper than real so that the approach stays on small maps.
+constexpr double FLARE = 150;             ///< Metres over which it becomes level above the runway.
+constexpr double FINAL = 1000, FINAL_MOST = 5500; ///< Length of the straight line before the runway. Longer when it has to come down from high.
+constexpr double FAR_OUT = 1900;          ///< So far before a landing it still gives way to others.
+constexpr double ASK_FAR = 4000;          ///< It asks for a landing so far from the circles.
+constexpr double LIFT_PART = 0.55;        ///< Part of the runway that it needs after which it leaves the ground.
+constexpr double START_WAIT = 25;         ///< When somebody waits so long to start, the landings leave a gap.
+constexpr double HOVER = 40;              ///< Height above the ground where a helicopter stops flying and goes straight down,
+constexpr double RIG_PAD_OUT = 43.5;      ///< Metres from the middle of the deck to the landing for helicopters.
+constexpr double RIG_PAD = 6;             ///< The landing for helicopters above the deck of an oil rig, away from the waves and the flame.
+constexpr double SINK_SPEED = 4;          ///< so fast.
+constexpr int LIMP_TICKS = 1200;          ///< A defect: it flies slowly for a minute, or until it is in a hangar.
+constexpr double LIMP = 0.6;              ///< So fast.
+constexpr int32_t SHORT_RARE = 120000, SHORT_REAL = 400000; ///< Chance of a crash at a landing on a strip that is half as long as needed, in millionths. A bit too short is a bit of risk.
+constexpr int32_t LUCK_REAL = 60;         ///< The same on a good runway, only with real accidents, for an aircraft that is worn out.
+constexpr double GRIEF_FAR = 6000;        ///< Metres from a crash in which stations of the company lose their good name.
+constexpr double AIR_DETOUR = 9000;       ///< Metres that it flies for a service without an order.
+
 /* Rivers */
 constexpr int64_t RIVER_PRICE = 80000;    ///< Cents for each metre of river that is dredged...
 constexpr double RIVER_EARTH = 8;         ///< ...and so many times the price of earth on land for what is dug out. Under water everything is slow.
+
+/* Light and weather. Only the picture and the sound use them. */
+constexpr double LIGHT_DAY = 24;          ///< Minutes of play from sunrise to sunrise: a day that one can feel, in which a year and a half goes by on the calendar.
+constexpr double LIGHT_SHARE = 0.72;      ///< Part of it with the sun above the horizon. Nights are short, because most building is done by day.
+constexpr double CLOUD_SPEED = 14;        ///< Metres in a second. A shower takes some minutes to pass.
+constexpr double DRY_SECONDS = 330;       ///< After a shower the streets shine so long.
+constexpr double MELT_SECONDS = 260;      ///< Fresh snow, when it is freezing. Less in warm weather.
+
+/* Sound */
+constexpr double EAR_NEAR = 250, EAR_HIGH = 1300; ///< Metres above the land: single sounds below, only the soft background of the region above.
+constexpr int SAME_SOUND = 3;             ///< So many of one kind at once. More of them become a hum.
+constexpr double TIGHT = 260;             ///< Metres of radius below which wheels squeal.
 
 } // namespace rv::tune

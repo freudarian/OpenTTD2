@@ -276,7 +276,6 @@ struct RailBuilder {
 		const Edge &e = *this->tracks.Get(edge);
 		if (!this->Mine(e)) return "This track belongs to another company.";
 		if (s < 3 || s > e.Length() - 3) return "Too close to the end of the track, or to a switch.";
-		if (e.InTunnel(s)) return "No signal can stand in a tunnel.";
 		if (this->tracks.Fouled(edge, s)) return "Too close to a switch or crossing: a waiting train would block the other track.";
 		for (double c : e.crossings) if (std::abs(c - s) < 9) return "Too close to a level crossing.";
 		for (auto &[id, b] : this->stations.berths) if (b.kind == StopKind::Rail && b.edge == edge && s > b.from + 2 && s < b.to - 2) return "Not beside a platform. Put it at the end of it.";

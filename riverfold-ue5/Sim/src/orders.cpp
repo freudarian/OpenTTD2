@@ -180,6 +180,7 @@ std::vector<std::string> Dispatch::OddOf(const OrderList &list, const Scene &sce
 		}
 		if (known && !loads) out.push_back(std::string("There is nothing to load for this ") + this->Word() + " at any of its stops.");
 	}
+	this->MoreOdd(list, out, scene);
 	return out;
 }
 

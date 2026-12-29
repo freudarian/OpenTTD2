@@ -166,6 +166,9 @@ Answer Dispatch::Shared(uint8_t company, const SetOrders &c, Scene &scene)
 	if (!t) return a;
 	if (c.orders.size() > 200) return No("A list can have at most 200 orders.");
 	if (std::string why = this->CannotFollow(company, c.orders, scene); !why.empty()) return No(why);
+	std::string never;
+	this->Each([&](Unit &x) { if (x.list == t->list && never.empty()) never = this->Refuses(x, c.orders, scene); });
+	if (!never.empty()) return No(never);
 	OrderList &l = this->lists.at(t->list);
 	const std::vector<Order> old = l.orders;
 	l.orders = c.orders;
@@ -207,6 +210,7 @@ Answer Dispatch::Shared(uint8_t company, const UseOrders &c, Scene &scene)
 		if (!f) return No(std::string("That ") + this->Word() + " no longer exists.");
 		if (f->company != company) return No(std::string("That ") + this->Word() + " belongs to another company.");
 		if (f->list == old) return No("They share their orders already.");
+		if (std::string why = this->Refuses(*t, this->lists.at(f->list).orders, scene); !why.empty()) return No(why);
 		t->list = c.share ? f->list : this->NewList(company, this->lists.at(f->list).orders);
 		if (t->state == TrainState::AtStation) t->caller.phase = Caller::Phase::Done;
 		t->order = 0; t->fill = false; t->fill_from = -1; t->round_from = -1;
@@ -344,12 +348,14 @@ void Dispatch::ListsMerged(uint8_t from, uint8_t to)
 	for (auto &[id, g] : this->groups) if (g.company == from) g.company = to;
 	std::erase_if(this->swaps, [&](const Swap &s) { return s.company == from; });
 	this->habits.erase(from);
+	this->Leaves(from, to);
 }
 void Dispatch::ListsClosed(uint8_t company)
 {
 	std::erase_if(this->groups, [&](auto &g) { return g.second.company == company; });
 	std::erase_if(this->swaps, [&](const Swap &s) { return s.company == company; });
 	this->habits.erase(company);
+	this->Leaves(company, 0);
 }
 
 } // namespace rv

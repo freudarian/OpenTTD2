@@ -1,4 +1,5 @@
 // Riverfold: saving a whole game, and loading it again. See Docs/saving.md.
+#include "rv/addon.h"
 #include "rv/save.h"
 #include <cstring>
 #include <fstream>
@@ -16,10 +17,10 @@ std::shared_ptr<const Frozen> World::Freeze() const
 	if (!this->map) return nullptr;
 	std::map<uint8_t, uint32_t> train_of;
 	for (auto [player, train] : this->train_of) train_of[player] = uint32_t(train);
-	return std::make_shared<const Frozen>(Frozen{this->map, this->map_digest, this->tick, this->town, this->land.Edited(), this->net, this->trains, train_of, this->Trees(), this->scars, *this->economy, *this->towns, *this->stations, *this->railway, this->traffic->Copy(), this->ships->Copy(), this->spots, this->lands, this->signs, this->next_sign, this->locks, this->flood, this->story, this->disasters, uint8_t(this->railway->Waits(this->stations->Plan()) + 2 * this->traffic->Waits(this->stations->Plan()) + 4 * this->ships->Waits(this->stations->Plan()))});
+	return std::make_shared<const Frozen>(Frozen{this->map, this->map_digest, this->tick, this->town, this->land.Edited(), this->net, this->trains, train_of, this->Trees(), this->scars, *this->economy, *this->towns, *this->stations, *this->railway, this->traffic->Copy(), this->ships->Copy(), this->planes->Copy(), this->spots, this->lands, this->signs, this->next_sign, this->locks, this->flood, this->story, this->disasters, this->rivals, &Goods(), uint8_t(this->railway->Waits(this->stations->Plan()) + 2 * this->traffic->Waits(this->stations->Plan()) + 4 * this->ships->Waits(this->stations->Plan()) + 8 * this->planes->Waits(this->stations->Plan()))});
 }
 
-World::World(std::shared_ptr<const MapPlan> plan) : land(plan), map(std::move(plan)), map_digest(map->Digest()), economy(std::make_unique<Economy>(0, Settings{}, Area{})), towns(std::make_unique<Towns>()), stations(std::make_unique<Stations>(0)), railway(std::make_unique<Railway>(0)), traffic(std::make_unique<Traffic>(0)), ships(std::make_unique<Ships>(0)), woods(std::make_unique<Woods>(map)), houses(std::make_shared<const std::vector<House>>()) {}
+World::World(std::shared_ptr<const MapPlan> plan) : land(plan), map(std::move(plan)), map_digest(map->Digest()), economy(std::make_unique<Economy>(0, Settings{}, Area{})), towns(std::make_unique<Towns>()), stations(std::make_unique<Stations>(0)), railway(std::make_unique<Railway>(0)), traffic(std::make_unique<Traffic>(0)), ships(std::make_unique<Ships>(0)), planes(std::make_unique<Planes>(0)), woods(std::make_unique<Woods>(map)), houses(std::make_shared<const std::vector<House>>()) {}
 
 Result World::Run(uint8_t, const Settle &, const Parallel &)
 {
@@ -55,6 +56,8 @@ std::vector<uint8_t> Pack(const Frozen &game, SaveCard card, uint8_t company, co
 {
 	const MapChoices &choices = game.map->Choices();
 	if (auto c = game.economy.companies.find(company); c != game.economy.companies.end()) { card.company = c->second.name; card.cash = c->second.cash; }
+	card.add_ons.clear();
+	for (const AddOn &a : game.goods->addons) card.add_ons.push_back({a.name, std::to_string(a.version)});
 	card.people = 0;
 	for (auto &[id, t] : game.towns.list) card.people += t.people;
 	card.towns = int32_t(game.towns.list.size());
@@ -73,6 +76,7 @@ std::vector<uint8_t> Pack(const Frozen &game, SaveCard card, uint8_t company, co
 		s.Whole(HeightsOf(*game.map), 8);
 	}});
 	jobs.push_back({"main", [&](Saver &s) { s(game.tick, game.town.x, game.town.y, game.trains, game.train_of, game.spots); }});
+	if (!game.goods->used.empty()) jobs.push_back({"adds", [&](Saver &s) { s(game.goods->used); }});
 	jobs.push_back({"net ", [&](Saver &s) { game.net->Save(s); }});
 	jobs.push_back({"wood", [&](Saver &s) { s(*game.woods, game.scars); }});
 	jobs.push_back({"econ", [&](Saver &s) { s(game.economy); }});
@@ -81,8 +85,10 @@ std::vector<uint8_t> Pack(const Frozen &game, SaveCard card, uint8_t company, co
 	jobs.push_back({"rail", [&](Saver &s) { s(game.railway); }});
 	jobs.push_back({"road", [&](Saver &s) { s(*game.traffic); }});
 	jobs.push_back({"ship", [&](Saver &s) { s(*game.ships); }});
+	jobs.push_back({"fly ", [&](Saver &s) { s(*game.planes); }});
 	jobs.push_back({"lock", [&](Saver &s) { s(game.locks, game.flood, game.waits); }});
 	jobs.push_back({"tale", [&](Saver &s) { s(game.story, game.disasters); }});
+	jobs.push_back({"comp", [&](Saver &s) { s(game.rivals); }});
 	jobs.push_back({"own ", [&](Saver &s) { s(*game.lands, game.signs, game.next_sign); }});
 	for (int part = 0; part < LAND_PARTS; part++) jobs.push_back({"land", [&, part](Saver &s) {
 		for (size_t i = size_t(part); i < game.tiles.size(); i += LAND_PARTS) {
@@ -169,6 +175,14 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 		return fill(l) && l.Good() && l.AtEnd();
 	};
 
+	/* The add-ons come first, because everything else uses their models. */
+	std::vector<UsedAddOn> used;
+	if (parts.contains("adds") && !read("adds", [&](Loader &l) { l(used); return true; })) return nullptr;
+	if (std::vector<AddOnProblem> wrong; !UseAddOns(used, wrong)) {
+		if (!wrong.empty()) problem = wrong[0].addon.empty() ? wrong[0].text : "The add-on \"" + wrong[0].addon + "\" does not work with this version of Riverfold. " + wrong[0].text;
+		return nullptr;
+	}
+
 	/* The map comes from the choices again. */
 	MapChoices choices;
 	if (card.version < 2) choices.rules = 1;
@@ -207,8 +221,10 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 		[&] { auto lands = std::make_shared<Lands>(); const bool fine = read("own ", [&](Loader &l) { l(*lands, w->signs, w->next_sign); return lands->Healthy(); }); w->lands = lands; return fine; },
 		[&] { return !parts.contains("road") || read("road", [&](Loader &l) { l(*w->traffic); return true; }); }, // Before version 2 there were no road vehicles.
 		[&] { return !parts.contains("ship") || read("ship", [&](Loader &l) { l(*w->ships); return true; }); },
+		[&] { return !parts.contains("fly ") || read("fly ", [&](Loader &l) { l(*w->planes); return true; }); },
 		[&] { return !parts.contains("lock") || read("lock", [&](Loader &l) { l(w->locks, w->flood, waits); return w->locks.Healthy() && w->flood.Healthy(); }); },
 		[&] { return !parts.contains("tale") || read("tale", [&](Loader &l) { l(w->story, w->disasters); return w->story.Healthy() && w->disasters.Healthy(); }); },
+		[&] { return !parts.contains("comp") || read("comp", [&](Loader &l) { l(w->rivals); return w->rivals.Healthy(); }); },
 		[&] { return read("rail", [&](Loader &l) { l(*w->railway); return true; }); },
 	};
 	for (size_t part = 0; part < land.size(); part++) jobs.push_back([&, part] {
@@ -229,9 +245,11 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 	/* What the parts say about each other. */
 	if (!w->Holds(*w->stations->Plan(), *w->net) || !FitsOn(*w->railway->Plan(), *w->net) || !w->railway->Loaded(w->net) || !w->traffic->Loaded(w->net)) return nullptr;
 	if (!w->ships->Loaded(Chart::Make(w->Here(), w->land.Reach(), parallel), w->net.get())) return nullptr;
+	if (!w->planes->Loaded(w->stations->Plan())) return nullptr;
 	w->charted = w->net;
 	w->charted_layout = w->stations->Plan();
 	w->ships->Knows(w->stations->Plan(), waits & 4);
+	w->planes->Knows(w->stations->Plan(), waits & 8);
 	w->railway->Knows(w->stations->Plan(), waits & 1);
 	w->traffic->Knows(w->stations->Plan(), waits & 2);
 	for (auto &[id, s] : w->signs) if (s.id != id || id >= w->next_sign || !w->economy->companies.contains(s.company)) return nullptr;
@@ -240,6 +258,7 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 	for (auto &[id, v] : w->traffic->vehicles) if (!w->economy->companies.contains(v.company)) return nullptr;
 	for (auto &[id, y] : w->traffic->Plan()->yards) if (!w->economy->companies.contains(y.company)) return nullptr;
 	for (auto &[id, s] : w->ships->ships) if (!w->economy->companies.contains(s.company)) return nullptr;
+	for (auto &[id, s] : w->planes->planes) if (!w->economy->companies.contains(s.company)) return nullptr;
 	for (auto &[id, y] : w->ships->Harbour()->yards) if (!w->economy->companies.contains(y.company)) return nullptr;
 	for (const Train &t : w->trains) for (const Train::Part &p : t.path) if (!w->net->GetEdge(p.edge)) return nullptr;
 	problem.clear();

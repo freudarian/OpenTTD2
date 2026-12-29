@@ -16,6 +16,12 @@ Vec2 Woods::Place(int i, int j) const
 	return {(i + 0.1 + 0.8 * Hash01(i, j, seed + 201)) * SPOT - REGION_HALF, (j + 0.1 + 0.8 * Hash01(i, j, seed + 202)) * SPOT - REGION_HALF};
 }
 
+Vec2 Woods::Where(int i, int j) const
+{
+	if (i >= 0 && j >= 0 && i < SPOTS && j < SPOTS) if (auto patch = this->patches.find(PatchOf(i, j)); patch != this->patches.end()) if (const Own &t = (*patch->second)[InPatch(i, j)]; t.state == ROW) return {i * SPOT + (t.x + 0.5) * 0.05 - REGION_HALF, j * SPOT + (t.y + 0.5) * 0.05 - REGION_HALF};
+	return this->Place(i, j);
+}
+
 /** From 40 to 130 years. */
 int Woods::Life(int i, int j) const { return 480 + int(1080 * Hash01(i, j, this->map->Choices().seed + 203)); }
 
@@ -65,7 +71,7 @@ Woods::Own Woods::Natural(int i, int j) const
 	Ground g;
 	Vec2 p = this->Place(i, j);
 	if (luck >= this->Chance(p, g)) return {};
-	return {this->month - age, uint8_t(this->Choose(p, g, Hash01(i, j, seed + 207 + uint32_t(round) * 16))), 1};
+	return {this->month - age, uint8_t(this->Choose(p, g, Hash01(i, j, seed + 207 + uint32_t(round) * 16))), 1, 0, 0};
 }
 
 Woods::Own Woods::At(int i, int j) const
@@ -125,7 +131,7 @@ std::vector<std::pair<int, int>> Woods::Along(const std::vector<Vec2> &line, dou
 {
 	std::vector<std::pair<int, int>> out;
 	for (Vec2 q : line) for (int j = SpotOf(q.y - reach); j <= SpotOf(q.y + reach); j++) for (int i = SpotOf(q.x - reach); i <= SpotOf(q.x + reach); i++) {
-		if ((this->Place(i, j) - q).Length() < reach) out.push_back({j, i});
+		if ((this->Where(i, j) - q).Length() < reach) out.push_back({j, i});
 	}
 	std::sort(out.begin(), out.end());
 	out.erase(std::unique(out.begin(), out.end()), out.end());
@@ -159,7 +165,7 @@ std::vector<Tree> Woods::In(Vec2 low, Vec2 high) const
 	std::vector<Tree> out;
 	uint32_t seed = this->map->Choices().seed;
 	for (int j = SpotOf(low.y); j <= SpotOf(high.y); j++) for (int i = SpotOf(low.x); i <= SpotOf(high.x); i++) {
-		Vec2 p = this->Place(i, j);
+		Vec2 p = this->Where(i, j);
 		if (p.x < low.x || p.y < low.y || p.x >= high.x || p.y >= high.y) continue;
 		Own t = this->At(i, j);
 		if (t.state == 0) continue;
@@ -195,8 +201,40 @@ int Woods::Plant(Vec2 middle, double radius, TreeKind kind, int thick, const Fre
 		}
 		auto &patch = open[PatchOf(i, j)];
 		if (!patch) patch = this->Open(PatchOf(i, j));
-		(*patch)[InPatch(i, j)] = {this->month, uint8_t(now), 2};
+		(*patch)[InPatch(i, j)] = {this->month, uint8_t(now), 2, 0, 0};
 		planted++;
+	}
+	for (auto &[id, patch] : open) this->Set(id, patch);
+	return planted;
+}
+
+int Woods::PlantRow(const std::vector<Vec2> &places, TreeKind kind, const Free &free)
+{
+	if (places.empty()) return 0;
+	if (kind == TreeKind::Mix) {
+		const Vec2 p = places[places.size() / 2];
+		Ground g = this->map->GroundAt(p.x, p.y, this->map->Height(p.x, p.y));
+		g.forest = 1;
+		kind = this->Choose(p, g, Hash01(SpotOf(p.x), SpotOf(p.y), this->map->Choices().seed + 212));
+	}
+	int planted = 0;
+	std::map<int, std::shared_ptr<Patch>> open;
+	for (size_t k = 0; k < places.size(); k++) {
+		/* Each spot has one tree. When it is taken by the row, this one stands a little further on. */
+		const Vec2 along = places.size() < 2 ? Vec2{} : (k ? places[k] - places[k - 1] : places[1] - places[0]).Unit();
+		for (double aside : {0.0, 1.5, -1.5, 3.0, -3.0}) {
+			const Vec2 p = places[k] + along * aside;
+			if (!this->map->Inside(p.x, p.y) || !free(p)) continue;
+			const int i = SpotOf(p.x), j = SpotOf(p.y);
+			auto &patch = open[PatchOf(i, j)];
+			if (!patch) patch = this->Open(PatchOf(i, j));
+			Own &t = (*patch)[InPatch(i, j)];
+			if (t.state == ROW) continue;
+			auto step = [](double metres) { return uint8_t(std::clamp(int(metres * 20), 0, SPOT * 20 - 1)); };
+			t = {this->month, uint8_t(kind), ROW, step(p.x + REGION_HALF - i * SPOT), step(p.y + REGION_HALF - j * SPOT)};
+			planted++;
+			break;
+		}
 	}
 	for (auto &[id, patch] : open) this->Set(id, patch);
 	return planted;
@@ -207,7 +245,7 @@ int Woods::Fell(Vec2 middle, double radius, int most, bool only_grown)
 	struct Found { double d; int i, j; };
 	std::vector<Found> found;
 	for (int j = SpotOf(middle.y - radius); j <= SpotOf(middle.y + radius); j++) for (int i = SpotOf(middle.x - radius); i <= SpotOf(middle.x + radius); i++) {
-		double d = (this->Place(i, j) - middle).Length();
+		double d = (this->Where(i, j) - middle).Length();
 		if (d > radius) continue;
 		Own t = this->At(i, j);
 		if (t.state != 0 && (!only_grown || this->month - t.born >= GROWN)) found.push_back({d, i, j});
@@ -229,7 +267,7 @@ int Woods::Clear(Vec2 low, Vec2 high, const std::function<bool(Vec2)> &gone)
 	int felled = 0;
 	std::map<int, std::shared_ptr<Patch>> open;
 	for (int j = SpotOf(low.y); j <= SpotOf(high.y); j++) for (int i = SpotOf(low.x); i <= SpotOf(high.x); i++) {
-		Vec2 p = this->Place(i, j);
+		Vec2 p = this->Where(i, j);
 		if (!gone(p)) continue;
 		/* Also an empty spot: a natural tree could grow there later, through the road. */
 		auto &patch = open[PatchOf(i, j)];
@@ -255,7 +293,7 @@ void Woods::NextMonth(const Free &free, int part, int parts)
 		std::shared_ptr<Patch> next;
 		auto change = [&](int k) -> Own & { if (!next) next = std::make_shared<Patch>(*old); return (*next)[k]; };
 		int left = id % PATCHES * SIDE, low = id / PATCHES * SIDE;
-		for (int k = 0; k < SIDE * SIDE; k++) if ((*old)[k].state != 0 && this->month - (*old)[k].born > 480 && this->month - (*old)[k].born > this->Life(left + k % SIDE, low + k / SIDE)) change(k) = {};
+		for (int k = 0; k < SIDE * SIDE; k++) if ((*old)[k].state != 0 && this->month - (*old)[k].born > 480 && this->month - (*old)[k].born > this->Life(left + k % SIDE, low + k / SIDE)) { if ((*old)[k].state == ROW) change(k).born = this->month; else change(k) = {}; }
 		if (this->spreads) {
 			/* One spot each month: does a seed fall here from a grown tree near by? */
 			int k = int(Hash(id, 1, seed + now) % (SIDE * SIDE)), i = left + k % SIDE, j = low + k / SIDE;
@@ -269,14 +307,14 @@ void Woods::NextMonth(const Free &free, int part, int parts)
 				uint32_t best = 0;
 				for (int b = -2; b <= 2; b++) for (int a = -2; a <= 2; a++) {
 					Own t = this->At(i + a, j + b);
-					if (t.state == 0 || this->month - t.born < GROWN) continue;
+					if (t.state == 0 || t.state == ROW || this->month - t.born < GROWN) continue;
 					parents++;
 					if (uint32_t pick = Hash(i + a, j + b, seed + now + 1) | 1; pick > best) { best = pick; parent = t; }
 				}
 				/* Woods fill up again. On open land new trees are rare, and woods do not grow without end. */
 				double chance = parents == 0 ? 0 : here;
 				if (parents > 0 && chance > 0) chance = std::min(1.0, chance * (0.35 + 0.12 * parents) + (parent.state == 2 && g.farm + g.town + g.sand + g.rock < 0.4 ? 0.10 : 0));
-				if (chance > luck && this->map->Inside(p.x, p.y) && free(p)) change(k) = {this->month, parent.kind, parent.state};
+				if (chance > luck && this->map->Inside(p.x, p.y) && free(p)) change(k) = {this->month, parent.kind, parent.state, 0, 0};
 			}
 			/* Planted woods also sow into the next patch. */
 			k = int(Hash(id, 3, seed + now) % (SIDE * SIDE));
@@ -292,7 +330,7 @@ void Woods::NextMonth(const Free &free, int part, int parts)
 		Ground g{};
 		if (this->At(i, j).state != 0 || this->Chance(p, g) <= 0 || g.farm + g.town + g.sand + g.rock > 0.4 || !this->map->Inside(p.x, p.y) || !free(p)) continue;
 		g.forest = 1;
-		this->Put(i, j, {this->month, uint8_t(this->Choose(p, g, Hash01(i, j, seed + 212))), 2});
+		this->Put(i, j, {this->month, uint8_t(this->Choose(p, g, Hash01(i, j, seed + 212))), 2, 0, 0});
 	}
 }
 
@@ -302,7 +340,7 @@ uint64_t Woods::Digest() const
 	auto add = [&](uint64_t v) { h = (h ^ v) * 1099511628211ull; h ^= h >> 29; };
 	add(uint64_t(this->month));
 	add(this->spreads);
-	for (const auto &[id, patch] : this->patches) { add(uint64_t(id)); for (const Own &t : *patch) if (t.state) { add(uint64_t(int64_t(t.born))); add(t.kind * 4u + t.state); } else add(3); }
+	for (const auto &[id, patch] : this->patches) { add(uint64_t(id)); for (const Own &t : *patch) if (t.state) { add(uint64_t(int64_t(t.born))); add(t.kind * 4u + t.state); if (t.state == ROW) add(t.x * 256u + t.y); } else add(3); }
 	return h;
 }
 

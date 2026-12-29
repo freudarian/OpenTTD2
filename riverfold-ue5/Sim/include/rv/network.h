@@ -66,7 +66,7 @@ struct RailSpec { const char *name; int32_t from; int64_t extra; }; ///< Year, a
 const RailSpec &SpecOf(Rail rail);
 
 /** Kinds of roads. Town streets are what towns build. */
-enum class RoadKind : uint8_t { Street, Country, Avenue, Highway, Tramway, COUNT };
+enum class RoadKind : uint8_t { Street, Country, Avenue, Highway, Tramway, Footpath, Cyclepath, COUNT };
 struct RoadSpec {
 	const char *name;
 	int32_t from;            ///< Year.
@@ -79,9 +79,11 @@ struct RoadSpec {
 	int64_t extra;           ///< What each metre costs more than a street, in cents.
 	bool cars;               ///< Everybody may drive here. Otherwise only trams.
 	double kerb;             ///< Height of what lies beside the asphalt.
+	bool path;               ///< For people on foot or on a bicycle. No vehicle comes here.
 	bool Paved() const { return this->kerb > 0.1; } ///< With pavements. Otherwise verges of grass or gravel.
 };
 const RoadSpec &SpecOf(RoadKind road);
+inline bool HasDoors(RoadKind road) { return road < RoadKind::Highway; } ///< Houses, yards and stops can stand beside it.
 
 /* Canals. A ship of 11 m wide that lies 3.5 m deep fits, see Docs/canals.md. */
 constexpr double CANAL_HALF = 10, CANAL_DEPTH = 4; ///< Metres: half the width of the water, and its depth.
@@ -121,8 +123,9 @@ struct Edge {
 	int8_t one_way = 0;               ///< 1: only from a to b, -1: only from b to a.
 	bool tram = false;                ///< Rails for trams in the road, with wires.
 	std::vector<Lock> locks;          ///< Of a canal, from a to b.
+	uint8_t toll = 0;                 ///< What others pay on a road of a company. 0: nothing, 1 to 3: low, normal, high. See TollFor.
 	/** The line follows from the path. */
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.a, s.b, s.path.arcs, s.path.length, s.z, s.bridge, s.crossings, s.cut_a, s.cut_b, s.owner, s.bridge_kind, s.rail, s.road, s.one_way, s.tram); a.Since(2, s.locks); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.a, s.b, s.path.arcs, s.path.length, s.z, s.bridge, s.crossings, s.cut_a, s.cut_b, s.owner, s.bridge_kind, s.rail, s.road, s.one_way, s.tram); a.Since(2, s.locks); a.Since(2, s.toll); }
 
 	double Length() const { return this->path.length; }
 	double Spacing() const { return this->path.length / (this->line.size() - 1); }
@@ -211,8 +214,10 @@ struct Draft {
 	RoadKind road = RoadKind::Street;
 	int8_t one_way = 0;                       ///< 1: only from a to b, -1: only from b to a. A highway always has a direction: 0 goes on in the direction of the highway that it joins, or else from a to b.
 	bool tram = false;                        ///< With rails for trams. A tram track always has them.
+	bool exact = false;                       ///< The end stays where it is. Otherwise a line that is almost straight becomes quite straight, and ends beside b.
+	bool other = false;                       ///< With `beside`: a track follows a road, and a road follows a track.
 	bool operator==(const Draft &) const = default;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.a_up, s.b_up, s.has_dir, s.dx, s.dy, s.straight, s.bridge, s.rail, s.wish, s.steady, s.beside, s.apart, s.slip); a.Since(2, s.road); a.Since(2, s.one_way); a.Since(2, s.tram); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.a_up, s.b_up, s.has_dir, s.dx, s.dy, s.straight, s.bridge, s.rail, s.wish, s.steady, s.beside, s.apart, s.slip); a.Since(2, s.road); a.Since(2, s.one_way); a.Since(2, s.tram); a.Since(2, s.exact); a.Since(2, s.other); }
 };
 /** The curves that let trains change from one track to the other where two tracks cross. One for a single slip, or two. Empty when that is not possible there. Build them with one command. */
 std::vector<Draft> SlipsAt(const Network &net, Vec2 p, bool both, std::string &problem);

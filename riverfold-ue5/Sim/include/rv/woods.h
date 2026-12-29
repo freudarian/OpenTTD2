@@ -39,6 +39,8 @@ public:
 
 	/** Plants trees where there is room. @p thick is 1 to 100. Gives the number of trees. */
 	int Plant(Vec2 middle, double radius, TreeKind kind, int thick, const Free &free);
+	/** One tree at each of these places, all of one kind. A tree that grew in the way makes room. Trees in a row don't sow, and an old one is replaced. */
+	int PlantRow(const std::vector<Vec2> &places, TreeKind kind, const Free &free);
 	/** Fells trees in a circle, at most @p most, the nearest first. Gives the number. */
 	int Fell(Vec2 middle, double radius, int most = 1 << 30, bool only_grown = false);
 	/** Fells all trees for which gone(place) is true, in a rectangle. Gives the number. */
@@ -54,6 +56,7 @@ public:
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.month, s.spreads, s.patches); }
 
 private:
+	static constexpr uint8_t ROW = 3;
 	struct Own {
 		/** Without a tree nothing else counts. */
 		template <class S, class A> static void Fields(S &s, A &a)
@@ -62,9 +65,11 @@ private:
 			a(both);
 			if constexpr (!std::is_const_v<S>) { s.kind = both / 4; s.state = both % 4; }
 			if (s.state) a(s.born);
+			if (s.state == ROW) a(s.x, s.y);
 		}
 		int32_t born = 0;
-		uint8_t kind = 0, state = 0; ///< state 0: no tree, 1: it was there, 2: planted, or a child of a planted one.
+		uint8_t kind = 0, state = 0; ///< state 0: no tree, 1: it was there, 2: planted, or a child of a planted one, 3: in a row.
+		uint8_t x = 0, y = 0;        ///< Only in a row: where it stands in its spot, in steps of 5 cm.
 		bool operator==(const Own &) const = default;
 	};
 	using Patch = std::array<Own, SIDE * SIDE>;
@@ -85,6 +90,7 @@ private:
 	std::map<int, PatchPtr> patches; ///< Never changed once they are in here, so copies of the woods are cheap.
 
 	Vec2 Place(int i, int j) const;
+	Vec2 Where(int i, int j) const; ///< Where its tree stands, or would grow.
 	int Life(int i, int j) const;
 	double Chance(Vec2 p, Ground &ground) const;
 	TreeKind Choose(Vec2 p, const Ground &ground, double luck) const;

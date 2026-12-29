@@ -72,10 +72,12 @@ Trains crash when they touch. The rules prevent that, except for a train that th
 - Even distances on the first stop of the list. A slot that nobody takes is lost.
 - Models: 28 for now, from 1890 on. Three electric ones need wires.
 
-## Not there yet
+## Names, offers, guests and platforms for one line
 
-- Offers of a new model to one company before the others, own names for models, and hiding models.
-- The setting that old wagons do not limit fast engines.
-- A forecast of when a way will be free.
-- Signals in tunnels.
-- Trains on the tracks of other companies.
+- **Own names, hiding:** `NameModel` and `HideModel`, for each company and kind of vehicle. Show `ModelName(company, model)` in windows, and leave out what is `Hidden`. The number of a model is its place in the list.
+- **Offers:** a maker offers half of the new models a year early to one company that has such vehicles. `OfferFor(company)`: ask the player, the answer is `AnswerOffer`. It stands 60 days, then another company is asked. `Sells(company, model, year)` says what can be bought, in place of `OnSale`. News: `VehicleOffer`, with the number of the model as in `VehicleNew`.
+- **Old wagons:** the setting "Old wagons slow engines".
+- **Forecast:** `FreeIn(train, scene)` gives seconds, or -1 when nobody can know, for instance behind a train that waits for a full load. It is in the sentence of `StatusOf` too. In the test it said 52 seconds, and it took 52.
+- **Signals in tunnels** are possible. For the picture: a lamp on the wall.
+- **A platform for one line:** `KeepPlatform{berth, train}`; train 0 gives it back. Other trains then never stop there, unless their order names that platform.
+- **Tracks of others:** `LetIn{company, on}` opens the tracks of a company to the trains of another one. They pay 60% of their running costs to the owner while they are there. Without permission they drive out, and no further. **World:** two companies can only use this when their tracks are joined, so a company with `Welcome(owner, company)` should be allowed to join its track to that of the owner. Stations and depots stay closed to others.

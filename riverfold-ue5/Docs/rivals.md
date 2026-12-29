@@ -1,0 +1,38 @@
+# Computer rivals
+
+Companies that the computer runs (gameplay file 17). Files: `rival.h`, `rival_world.cpp`, and `route.h`, which finds a way over the land.
+
+## What they do
+
+- They give the same commands as a player, pay the same prices, and get the same refusals. They know nothing that a player cannot see.
+- Six characters (`Nature`): buses in towns, buses between towns, trucks, trains, ships, aircraft. Each one likes its own kind four times as much (ships and aircraft ten times, because few places allow them), but takes another good chance as well.
+- An idea is judged by what it earns in a year, compared with what it costs. Under about 9 per cent they leave it. Somebody else on the same line makes it worth less. A line that takes products away from a factory that they supply is worth more, because a full factory stands still.
+- Then: find the places, find a way (`FindRoute`), plan every part, save or borrow, build one part each second or so, buy vehicles, and look after it. More vehicles where many wait and the present ones earn their price back.
+- When a plan fails halfway, they take away what they built. A line that loses money for three years is closed, with its stops, depot and track. Roads stay: they are of use to everybody.
+- They pay back their loan, build a headquarters, and buy newer models when the old ones are no longer sold.
+
+- Ships carry cargo only, between industries at the same water, also from oil rigs. They need about 6 m of water at both docks, so a map without sea hardly has any. Aircraft carry people between towns more than 4 km apart. The airport is as large as they can pay and as fits: up to a city airport, else a grass strip.
+
+## In the game
+
+- `World::StepRivals` runs in every step on every computer, so nothing about them goes over the line. One rival does one small thing every 20 steps at most.
+- They cannot undo, and nobody can undo for them.
+- Settings: `Rivals` (the largest number), `RivalMonths` (before the first one, and between two of them), `RivalSkill` (0 to 2: how quick they are, how many lines they want, and how much luck decides), `RivalNature` (0: all kinds, or 1 to 6). Scenarios can choose them too.
+- `StartCompany{true}` starts one at once. Only for the host.
+- Saved in the part `comp`. Every number in it matters: a copy goes on in the same way.
+
+## For the picture
+
+- `World::Others().all`: for each company its character (`NameOf`), what it does now (`stage`, and the line `plan` that it builds), and its `lines`. A nice window: "Northam Railway dreams of trains. Now building a track from Foxness to Redbridge."
+- Everything they build comes in through the usual ways: `Net()`, `Stops()`, `Roads()`, `Rail()`, and changed land in `changed`.
+
+## For the player: a line from one place to another
+
+`FindRoute(land, net, around, wish)` gives a row of drafts from a to b: around houses and hills, over water where it is narrow, with wide bends and gentle slopes. A button "find a way" could use it: show the drafts with `MakePlans`, and build them with one `Build` command (at most 16 drafts in one). Safe on any thread.
+
+## Later
+
+- More than one train on a line: passing loops with signals. Trams, ferries, aircraft on other tasks. Buying other companies.
+- Rivals written by players: the same commands, with a limit on the work for each step.
+
+Checks: `rival_test` (one of each of the six characters for four years, five together for five years with a copy each year, and the same game on two compilers). `RV_MAP=file` writes what they built, `RV_SEED` takes another map.

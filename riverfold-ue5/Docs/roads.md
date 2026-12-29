@@ -95,9 +95,34 @@ For busy stops of buses or trucks (rv/bays.h). `BuildStation` makes one when `St
 
 Vehicles come in at one end, drive around the back into a bay, and leave along the front at the other end. They follow each other at a distance, and who passes in front of a bay goes first. Whoever comes to a full yard waits on the road for 30 seconds, and then drives around once.
 
-Choices: 60,000 and 30,000 for each bay, plus earth. 55 m of straight road without a crossing for 2 bays, and 5 m more for each further one; 38 m deep. The road may climb 1.2 m along it. Only from the lane beside it: who comes from the other side turns around at the next crossing. No trams.
+Choices: 60,000 and 30,000 for each bay, plus earth. 55 m of straight road without a crossing for 2 bays, and 5 m more for each further one; 38 m deep. The road may climb 1.2 m along it. No trams.
+
+On a road with one lane for each direction they also come in and leave across the other lane, alone and when there is a gap in both directions. It counts as 5 seconds in the choice of the way, so with much traffic many still go around. After 30 seconds without a gap a vehicle leaves along its own side. On avenues and one-way streets only the lane beside the yard counts.
+
+**A building over the bays:** `StationDraft::cover`, with `bays` for a new yard, or with `bays` 0 and the mouse on a yard that exists; the traffic goes on meanwhile. 40,000 and 15,000 for each bay. In the layout it is `Slab::cover`. Like other styles of a station it changes the look only. For the picture: `HallOver(lanes, layout, slab)` in bays.h gives its middle, the direction of its front, its size, and places for columns where nobody drives; the front and the back stay open, because vehicles drive in at the back and out at the front. World needs nothing new.
 
 ## Not there yet
 
-- Footpaths and cycle paths, tolls. A yard cannot be reached across the road.
-- Drive-in stops at a station building.
+- Trams in a yard with bays.
+
+## Paths and tolls
+
+`RoadKind::Footpath` and `RoadKind::Cyclepath` are drawn like every road, but no vehicle comes there (`RoadSpec::path`). They are narrow, cheap and may be steep or bend sharply. They join streets and cross tracks, but not highways: there they need a bridge. No stops, depots or houses stand beside them (`HasDoors`). For vehicles the crossing with a path does not exist, so traffic never waits there. A rule about how far people walk can use them as edges of the network.
+
+`ChangeRoad::What::Toll` asks a toll on a road of one's own: 0 none, 1 low, 2 normal, 3 high (`tune::TOLL`, cents for a metre). Vehicles of other companies and people's cars pay when they reach the end of the piece. The money comes in the row of tracks and roads, and the driver's company pays it as a running cost of that vehicle. Vehicles of others count the toll as time (`TOLL_HASTE`) and take another way when that is quicker, and some cars turn off. `Edge::toll` is there for the picture: a small gate or a sign.
+
+## One line, many layers
+
+The player draws one line and chooses what lies beside it. `layers.h` has it all.
+
+1. A `Design` has layers to the left and to the right, from the middle outwards: grass, trees, a road or path of any kind but a highway, or a track. Grass and trees have a width of their own. `OwnDesigns()` gives four to begin with. Players keep theirs under a name, as a file or in their settings: `Design` has `Fields` like everything else that is saved.
+2. Plan the line itself with `MakePlan`, and give the plan to `LayOut(net, plan, design)`. It answers with drafts and rows of trees, or a `problem`. `left` and `right` say where each layer lies, for a cross-section in the window.
+3. Put them in one command: `Build{line, beside.more, beside.rows}`. `World::Try(build)` is the preview of all of it: a plan for each line, the number of new trees and the whole price. When a layer does not fit, `problem` and `where` tell which bend is too tight. To make only that part narrower, end the line before it and go on with a narrower design.
+
+Everything is built or nothing, and one undo takes it all back. When the next line goes on from the end of the first, with the same design, all layers join. Where a line begins at the side of a road or at a crossing, the layers begin a little further on, so that they don't lie on that road.
+
+Everything lies within 60 m of the line. After building, each layer is an ordinary road, track or tree, so each can be changed or taken away by itself. A track can follow a road and a road a track: `Draft::other`.
+
+Trees in a row stand 10 m apart and are all of one kind. A strip of 18 m has two rows, one of 27 m three. They don't sow, and an old one is replaced by a young one of the same kind. `Woods::In` gives them with all other trees, so the picture needs nothing new.
+
+Not there yet: a wall or steps along the water as a layer, and building plots. Towns put houses beside the roads by themselves.

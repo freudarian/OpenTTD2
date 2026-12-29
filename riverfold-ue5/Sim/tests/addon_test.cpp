@@ -1,0 +1,163 @@
+// Riverfold: checks of add-ons. addon_test PART runs one part.
+#include "common.h"
+#include "rv/addon.h"
+#include "rv/save.h"
+#include <fstream>
+#include <sstream>
+
+static std::string Example()
+{
+	std::ifstream in(std::string(RV_SOURCE) + "/../AddOns/alpine-valley/addon.txt", std::ios::binary);
+	std::stringstream all;
+	all << in.rdbuf();
+	return all.str();
+}
+static std::string Show(const std::vector<AddOnProblem> &all) { std::string s; for (const AddOnProblem &p : all) s += p.addon + ":" + std::to_string(p.line) + " " + p.text + " | "; return s; }
+static std::string Head(const std::string &key) { return "addon " + key + "\nname A\nmaker B\nlicense CC0\n"; }
+
+/** Mistakes give a sentence and the right line, and never a crash. */
+static void TestWrong()
+{
+	struct Case { const char *text; int line; } cases[] = {
+		{"train x\n\tlike badger\n\tspeed fast\n", 7}, {"train x\n\tlike badger\n\tspeed 9000\n", 7}, {"train x\n\tlike unicorn\n", 6}, {"train x\n\tspeed 50\n", 5},
+		{"train x\n\tlike badger\n\twings 2\n", 7}, {"train X y\n\tlike badger\n", 5}, {"change train unicorn\n\tspeed 50\n", 5}, {"cargo cheese\n\tprice 5\n", 5},
+		{"\tspeed 50\n", 5}, {"dragon x\n", 5}, {"file sound horn ../../secret.ogg\n", 5}, {"file sound horn C:/x.ogg\n", 5}, {"needs other\n", 0}, {"train x\n\tlike badger\n\tprice 100 x cheap\n", 7},
+		{"industry x\n\tlike mill\n\trecipe 90 : 1 dragons > 1 food\n", 7}, {"industry x\n\tlike mill\n\ttype producer\n", 5}, {"industry x\n\tlike mill\n\tplace offshore\n", 5}, {"industry x\n\tlike oil-rig\n", 5},
+		{"names x\n\tfirst A, B\n", 5}, {"house x\n\tlike cottage\n\tfloors 5 2\n", 5}, {"train x\n\tlike badger\n\tprice 1e9\n", 7}, {"train x\n\tlike badger\n\tpicture /etc/passwd\n", 7}, {"train x\n\tlike badger\ntrain x\n\tlike badger\n", 7},
+		{"setting a 5 10 20 1 Wrong\n", 5}, {"train x\n\tlike badger\n\tonly nothing 1\n", 7}, {"train x\n\tlike badger\n\tpower 0\n", 5}, {"road x\n\tlike swallowtail\n\tlength 8\n", 5},
+	};
+	int bad = 0;
+	for (const Case &c : cases) {
+		std::vector<AddOnProblem> wrong;
+		const auto made = MakeCatalog({{Head("a") + c.text, {}}}, wrong);
+		if (made || wrong.empty() || wrong[0].line != c.line) { bad++; std::printf("  %s -> %s\n", c.text, Show(wrong).c_str()); }
+	}
+	Check(bad == 0, "mistakes give the right line", bad);
+	/* Broken pieces of a good one. */
+	const std::string good = Example();
+	Random r{5};
+	int fine = 0;
+	for (int i = 0; i < 3000; i++) {
+		std::string t = good;
+		const int times = 1 + int(r.Below(4));
+		for (int k = 0; k < times; k++) {
+			const size_t at = r.Below(uint32_t(t.size()));
+			const uint32_t what = r.Below(4);
+			const uint32_t long_ = r.Below(30);
+			const char sign = char(r.Below(256));
+			if (what == 0) t[at] = sign; else if (what == 1) t.erase(at, long_); else if (what == 2) t.insert(at, t.substr(at, long_)); else t[at] = char('0' + long_ % 10);
+		}
+		std::vector<AddOnProblem> wrong;
+		const auto made = MakeCatalog({{t, {}}}, wrong);
+		if (bool(made) == !wrong.empty()) { Check(false, "neither good nor wrong"); return; }
+		fine += made != nullptr;
+	}
+	Check(fine > 50 && fine < 2900, "3,000 damaged ones: some still work, others are refused", fine);
+}
+
+/** What Describe writes can be read again, for everything that is built in. */
+static void TestRound()
+{
+	int all = 0, bad = 0;
+	for (int kind = 0; kind < int(Good::Cargo); kind++) for (size_t i = 0; i < Goods().from[size_t(kind)].size(); i++) {
+		std::string text = Goods().Describe(Good(kind), int(i));
+		if (text.empty()) continue;
+		all++;
+		if (Good(kind) == Good::Industry && Works(i) == Works::OilRig) continue;
+		std::vector<AddOnProblem> wrong;
+		const auto made = MakeCatalog({{Head("copy") + text, {}}}, wrong);
+		const std::string again = made ? made->Describe(Good(kind), int(made->from[size_t(kind)].size()) - 1) : "";
+		if (again != text) { bad++; std::printf("%s---\n%s\n%s\n", text.c_str(), again.c_str(), Show(wrong).c_str()); }
+	}
+	Check(all > 120 && bad == 0, "everything can be written down and read again", all);
+
+	Preset p{"My evening", {{"alpine-valley", 1, {{"cost", 80}}}, {"other", 3, {}}}}, q;
+	Check(ReadPreset(WritePreset(p), q) && WritePreset(q) == WritePreset(p) && q.items.size() == 2, "a preset can be written and read");
+	std::vector<std::string> missing;
+	std::vector<UsedAddOn> found = Gather(q, {Example()}, missing);
+	Check(found.size() == 1 && found[0].chosen.at("cost") == 80 && missing.size() == 1, missing.empty() ? "nothing missing?" : missing[0]);
+
+	std::vector<UsedAddOn> two{{Head("b") + "needs a 2\ntrain x\n\tlike a:y\n", {}}, {Head("a") + "version 2\ntrain y\n\tlike badger\n\tname Yak\n", {}}};
+	std::vector<AddOnProblem> wrong;
+	Check(!MakeCatalog(two, wrong), "the one that is needed comes first: " + Show(wrong));
+	PutInOrder(two); wrong.clear();
+	const auto made = MakeCatalog(two, wrong);
+	Check(made && made->Find(Good::Train, "b:x") > made->Find(Good::Train, "a:y"), "put in order it works " + Show(wrong));
+	two.push_back({Head("c") + "against a\n", {}}); wrong.clear();
+	Check(!MakeCatalog(two, wrong), "two that don't fit: " + Show(wrong));
+}
+
+static size_t OwnCount() { static const size_t n = [] { std::vector<AddOnProblem> none; return MakeCatalog({}, none)->trains.size(); }(); return n; }
+
+static NewGame Alpine(uint32_t seed)
+{
+	MapChoices c;
+	c.seed = seed; c.width = c.depth = 8;
+	c.names = NameStyle(int(NameStyle::COUNT) + 1);
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	g.settings[Setting::Creative] = 1; g.settings[Setting::FirstYear] = 1930; g.settings[Setting::Rivals] = 0;
+	return g;
+}
+
+static uint64_t Play(bool check, int days)
+{
+	std::vector<AddOnProblem> wrong;
+	const std::vector<UsedAddOn> mine{{Example(), {{"cost", 50}}}};
+	Check(UseAddOns(mine, wrong), "the example works " + Show(wrong));
+	if (!wrong.empty()) return 0;
+	const Catalog &all = Goods();
+	uint64_t digest = 0;
+	std::vector<uint8_t> saved;
+	{
+		World w(Alpine(4), Threads);
+		if (check) {
+			const int engine = all.Find(Good::Train, "alpine-valley:edelweiss");
+			Check(engine >= int(OwnCount()) && all.trains[size_t(engine)].price == 19500000 && all.trains[size_t(engine)].kmh == 55, "an engine at half its price", engine);
+			Check(all.trains[size_t(all.Find(Good::Train, "molehill"))].until == 1960, "a built-in one was changed");
+			for (int i = 0; i < 4; i++) std::printf("  %s\n", std::next(w.Cities()->list.begin(), i)->second.name.c_str());
+			int houses = 0, dairies = 0;
+			for (auto &[at, list] : w.Homes()->Cells()) for (const BuildingPtr &b : *list) houses += b && b->kind > BuildingKind::COUNT;
+			for (auto &[id, i] : w.Money()->industries) dairies += i.kind > Works::COUNT;
+			Check(houses > 20, "chalets in the towns", houses);
+			Check(dairies > 0, "dairies on the map", dairies);
+			wrong.clear();
+			Check(!UseAddOns({}, wrong), "no change while a game runs: " + Show(wrong));
+		}
+		const Parallel p = Threads;
+		for (int i = 0; i < days * 50; i++) { w.Step(&p); w.changed.clear(); }
+		digest = w.Digest();
+		saved = Pack(*w.Freeze(), {}, 1, Threads);
+	}
+	if (!check) return digest;
+	wrong.clear();
+	Check(UseAddOns({}, wrong) && TrainModels().size() == OwnCount(), "after the game everything is as before");
+	std::string why;
+	SaveCard card;
+	Check(ReadCard(saved, card, why) && card.add_ons.size() == 1 && card.add_ons[0].name == "Alpine valley", "the list of games shows the add-ons");
+	{
+		std::unique_ptr<World> back = Unpack(saved, Threads, why);
+		Check(back && back->Digest() == digest, "a saved game brings its add-ons " + why);
+		Check(Goods().used.size() == 1 && Goods().used[0].chosen.at("cost") == 50, "and what was chosen");
+	}
+	Check(UseAddOns({}, wrong), "and away again");
+	World plain(Alpine(4), Threads);
+	Check(!Unpack(saved, Threads, why), "not beside another game: " + why);
+	return digest;
+}
+
+static void TestSame()
+{
+	static constexpr uint64_t EXPECTED = 0x257ed010060e183e;
+	const uint64_t now = Play(false, 60);
+	std::printf("  0x%016llx\n", (unsigned long long)now);
+	Check(now == EXPECTED, "a game with add-ons is the same as on other computers");
+}
+
+int main(int count, char **args)
+{
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"wrong", TestWrong}, {"round", TestRound}, {"play", [] { Play(true, 60); }}, {"same", TestSame}};
+	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
+	std::printf("%d failed\n", failures);
+	return failures != 0;
+}

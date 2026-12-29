@@ -74,7 +74,7 @@ static void TestExact()
 
 	Check(Healthy(*b, why), "roads and tracks are sound " + why);
 	SaveCard read;
-	Check(ReadCard(bytes, read, why) && read.name == card.name && read.saved == card.saved && read.picture == card.picture && read.add_ons.size() == 1 && read.width == 4 && read.people > 0 && read.ticks == frozen->tick, "the card tells about the game");
+	Check(ReadCard(bytes, read, why) && read.name == card.name && read.saved == card.saved && read.picture == card.picture && read.add_ons.empty() && read.width == 4 && read.people > 0 && read.ticks == frozen->tick, "the card tells about the game");
 	bool same_map = Unpack(bytes, Threads, why, {}, SmallGame(13, 4).map) != nullptr;
 	Check(same_map, "another map in memory is not used");
 }

@@ -320,6 +320,7 @@ static void TestSail()
 	}
 	Check(visits == 4, "it goes from one dock to the other and back", visits);
 	Check(t.aground == 0 && t.jumps == 0, "it never leaves the water, and never jumps", t.aground + t.jumps * 1000);
+	Check(!t.Do(BuyShip{yard, Port::Model("Walrus"), Cargo(200)}).ok, "a cargo that does not exist is refused");
 	/* To the shipyard, and sold. */
 	Check(t.Do(SendToDepot{id, true}).ok, "sent to the shipyard");
 	for (int i = 0; i < 30000 && t.sh.ships.at(id).state != TrainState::InDepot; i++) t.Step();
@@ -685,7 +686,7 @@ static void TestSame()
 	}
 	Check(wrong == 0, "a damaged save is refused", wrong);
 	std::printf("      digest 0x%016llx\n", (unsigned long long)one);
-	constexpr uint64_t EXPECTED = 0x909e9f4424c4af68;
+	constexpr uint64_t EXPECTED = 0x823808ce6bf64beb;
 	Check(one == EXPECTED, "the same as on every other computer");
 }
 

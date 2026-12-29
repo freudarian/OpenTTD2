@@ -59,6 +59,7 @@ static World NewWorld(uint32_t seed, int size, int growth = 2)
 	g.map = MapPlan::Make(c, Threads);
 	g.settings[Setting::Unlimited] = 1;
 	g.settings[Setting::Disasters] = 0;
+	g.settings[Setting::Rivals] = 0;
 	g.towns.growth = growth;
 	return World(g, Threads);
 }
@@ -319,7 +320,7 @@ static void TestWild(uint32_t seed)
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xc08facf2599045ac;
+	constexpr uint64_t EXPECTED = 0x8fbacd8eaf36fe1b;
 	uint64_t digest[2];
 	auto play = [&](int k) {
 		Parallel parallel = k ? Parallel(Serial) : Parallel(Threads);

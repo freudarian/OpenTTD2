@@ -1,4 +1,5 @@
 // Riverfold: kinds of industries, chains, and where they can stand.
+#include "own.h"
 #include "rv/airfield.h"
 #include "rv/station.h"
 #include "rv/tuning.h"
@@ -12,7 +13,7 @@ namespace rv {
  * work about four times as fast as one producer, so one of them serves a whole district. The product of a factory
  * weighs less than its supplies but pays more for each unit.
  */
-const WorksSpec &SpecOf(Works kind)
+const WorksSpec &OwnWorks(Works kind)
 {
 	using C = Cargo;
 	using P = PartKind;
@@ -71,11 +72,9 @@ const WorksSpec &SpecOf(Works kind)
 
 bool LivesIn(Works kind, Climate climate) { return SpecOf(kind).climates >> int(climate) & 1; }
 
-bool InTime(Works kind, int32_t year) { return kind != Works::OilRig || (year >= tune::RIG_FROM && year <= tune::RIG_UNTIL); }
-
 Use UseOf(Works kind)
 {
-	if (kind == Works::Quarry) return Use::Quarry;
+	if (LikeOf(kind) == Works::Quarry) return Use::Quarry;
 	switch (SpecOf(kind).siting) {
 		case Siting::Hills: return Use::Mine;
 		case Siting::Farmland: return Use::Farm;
@@ -88,19 +87,6 @@ Use UseOf(Works kind)
 		case Siting::Offshore: return Use::Offshore;
 		default: return Use::COUNT;
 	}
-}
-
-const Slots &SlotsOf(Works kind)
-{
-	static const std::vector<Slots> all = [] {
-		std::vector<Slots> out(WORKS);
-		for (int k = 0; k < WORKS; k++) for (const Recipe &r : SpecOf(Works(k)).recipes) {
-			for (Recipe::Flow f : r.in) if (f.amount && out[k].In(f.kind) < 0) out[k].in.push_back(f.kind);
-			for (Recipe::Flow f : r.out) if (f.amount && out[k].Out(f.kind) < 0) out[k].out.push_back(f.kind);
-		}
-		return out;
-	}();
-	return all[std::min(int(kind), WORKS - 1)];
 }
 
 static int32_t InStock(int32_t in_a_month, int32_t one_round) { return std::max({in_a_month * tune::STOCK_DAYS / 30, one_round * 4, 20}); }
@@ -124,14 +110,14 @@ int32_t MostOut(Works kind, int slot)
 std::vector<Works> MakersOf(Cargo kind, Climate climate)
 {
 	std::vector<Works> out;
-	for (int k = 0; k < WORKS; k++) if (LivesIn(Works(k), climate) && SlotsOf(Works(k)).Out(kind) >= 0) out.push_back(Works(k));
+	for (int k = 0; k < WorksEnd(); k++) if (LivesIn(Works(k), climate) && SlotsOf(Works(k)).Out(kind) >= 0) out.push_back(Works(k));
 	return out;
 }
 
 std::vector<Works> TakersOf(Cargo kind, Climate climate)
 {
 	std::vector<Works> out;
-	for (int k = 0; k < WORKS; k++) if (LivesIn(Works(k), climate) && SlotsOf(Works(k)).In(kind) >= 0) out.push_back(Works(k));
+	for (int k = 0; k < WorksEnd(); k++) if (LivesIn(Works(k), climate) && SlotsOf(Works(k)).In(kind) >= 0) out.push_back(Works(k));
 	return out;
 }
 
@@ -152,7 +138,7 @@ std::vector<Cargo> NeedsOf(Works kind, Climate climate)
 
 std::vector<Works> ChainOf(Works kind, Climate climate)
 {
-	std::vector<bool> in(WORKS, false);
+	std::vector<bool> in(size_t(WorksEnd()), false);
 	std::vector<Works> todo{kind};
 	in[int(kind)] = true;
 	/* Up to everything that supplies it, and down to everything that uses its products. Not up again from there. */

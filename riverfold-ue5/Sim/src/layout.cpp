@@ -66,6 +66,7 @@ Vec3 Slab::At(double s) const
 }
 Vec2 Slab::Direction(double s) const { size_t i; PlaceOn(*this, s, i); return (this->line[i + 1] - this->line[i]).Unit(); }
 Vec2 Slab::HallFront() const { Vec2 out = this->Direction(this->hall).Left(); return this->left ? out * -1 : out; }
+Vec3 Slab::DoorAt() const { const Vec2 p = this->At(this->door).XY() + this->Direction(this->door).Left() * this->door_way; return {p.x, p.y, this->z}; }
 Vec3 Slab::HallAt() const
 {
 	Vec2 p = this->At(this->hall).XY() + this->HallFront() * (this->width / 2 + HALL_BEHIND);
@@ -77,7 +78,7 @@ std::vector<Corridor> PadsOf(const Slab &slab)
 	/* The ground is the same as under the tracks beside it. */
 	const double drop = PLATFORM_TOP + RAIL_TOP + RulesOf(Kind::Track).drop;
 	std::vector<Corridor> out;
-	if (slab.rig) return out; // It stands on legs.
+	if (slab.rig || slab.roof) return out; // It stands on legs, or on a house.
 	if (slab.bays) {
 		/* Strips beside each other, so that the ends are straight. */
 		const int STRIPS = slab.field.size ? int(std::ceil(slab.width / 24)) : 5;
@@ -111,6 +112,7 @@ static bool OnSlab(const Slab &s, Vec2 p, double room)
 	if (s.bays) return OnBays(s, p, room);
 	if ((s.line.front() - p).Length() > PLATFORM_MOST + 30 + room) return false;
 	if (Far(s.line, p) < s.width / 2 + room) return true;
+	if (s.door >= 0 && (s.DoorAt().XY() - p).Length() < 3 + room) return true;
 	if (s.hall < 0) return false;
 	Vec2 front = s.HallFront(), to = p - s.HallAt().XY();
 	return std::abs(to.Dot(front)) < HALL_DEPTH / 2 + room && std::abs(to.Cross(front)) < HALL_WIDTH / 2 + room;
@@ -139,6 +141,7 @@ std::vector<Paved> PavedIn(const Layout *layout, const Rails *rails, const Stree
 			continue;
 		}
 		for (Vec2 p : s.line) add(p, s.width / 2 + 0.3);
+		if (s.door >= 0) add(s.DoorAt().XY(), 3);
 		if (s.hall >= 0) for (int i = -1; i <= 1; i++) add(s.HallAt().XY() + s.HallFront().Left() * (i * 7.5), 6);
 	}
 	return out;
@@ -167,7 +170,7 @@ LayoutPtr LayoutWithout(const LayoutPtr &now, const Layout &before, const Layout
 		}
 	};
 	back(out->berths, before.berths, after.berths, [](const Berth &a, const Berth &b) { return a.edge == b.edge && a.from == b.from && a.to == b.to && a.station == b.station; });
-	back(out->slabs, before.slabs, after.slabs, [](const Slab &a, const Slab &b) { return a.left == b.left && a.right == b.right && a.hall == b.hall && a.stairs == b.stairs && a.station == b.station && a.field == b.field; });
+	back(out->slabs, before.slabs, after.slabs, [](const Slab &a, const Slab &b) { return a.left == b.left && a.right == b.right && a.hall == b.hall && a.stairs == b.stairs && a.station == b.station && a.field == b.field && a.door == b.door && a.door_way == b.door_way && a.cover == b.cover; });
 	/* A station stays as long as it has a part, also when that part came later. */
 	for (auto &[id, company] : before.owners) if (!after.owners.contains(id)) out->owners.insert_or_assign(id, company);
 	for (auto &[id, company] : after.owners) if (!before.owners.contains(id)) {
@@ -413,6 +416,7 @@ struct Builder {
 		Hit h = net.Nearest(a, 14, Kind::Road);
 		if (h.edge == 0) return this->Fail(a, "Put a stop on a road.");
 		const Edge &e = *net.GetEdge(h.edge);
+		if (SpecOf(e.road).path) return this->Fail(a, "No vehicle comes on this path. Put the stop on a road.");
 		if (e.owner && e.owner != this->company && !(this->around && this->around->stops_for_all)) return this->Fail(a, "This road belongs to another company.");
 		double lo = std::max(e.cut_a, 2.0) + 3 + STOP_LENGTH / 2, hi = e.Length() - std::max(e.cut_b, 2.0) - 3 - STOP_LENGTH / 2;
 		if (lo > hi) return this->Fail(a, "This piece of road is too short for a stop.");
@@ -434,6 +438,82 @@ struct Builder {
 		if (!this->FindStation()) return false;
 		for (int side : sides) { this->AddBerth(this->draft.kind, e.id, e.path, from, to, side); this->plan.cost += STOP_PRICE; }
 		this->plan.length = STOP_LENGTH;
+		return true;
+	}
+
+	/** A second entrance on the other side of the tracks. */
+	bool Door()
+	{
+		const Vec2 mouse{this->draft.ax / 1000.0, this->draft.ay / 1000.0};
+		const Slab *best = nullptr;
+		double far = DOOR_FAR;
+		for (auto &[id, s] : this->old.slabs) if (!s.bays && this->old.owners.at(s.station) == this->company) if (const double d = Far(s.line, mouse); d < far) { far = d; best = &s; }
+		if (!best) return this->Fail(mouse, "There is no platform of yours near enough for an entrance here.");
+		Slab s = *best;
+		const double length = s.Length();
+		double at = 0, close = 1e18;
+		for (double d = std::min(4.0, length / 2); d <= std::max(length - 4, length / 2); d += 2) if (const double q = (s.At(d).XY() - mouse).Length(); q < close) { close = q; at = d; }
+		const Vec2 left = s.Direction(at).Left(), from = s.At(at).XY();
+		const double side = (mouse - from).Dot(left) >= 0 ? 1 : -1;
+		if (s.door >= 0) return this->Fail(mouse, "This platform has a second entrance already. Remove the platform, or choose another one.");
+		/* The first free place behind the last track. */
+		std::string why = "There is no room for an entrance here.";
+		for (double d = s.width / 2 + 4; d <= DOOR_FAR; d += 1) {
+			const Vec2 p = from + left * (side * d);
+			bool free = true, track = false;
+			for (uint32_t id : this->place.net.Near(p.x - 14, p.y - 14, p.x + 14, p.y + 14)) {
+				const Edge &e = *this->place.net.GetEdge(id);
+				const double room = e.kind == Kind::Track ? 5 : RulesOf(e).side + 3.5;
+				for (Vec2 q : e.line) if ((q - p).Length() < room) { free = false; track |= e.kind == Kind::Track; }
+			}
+			for (auto &[id, o] : this->old.slabs) if (OnSlab(o, p, 3)) { free = false; track = true; }
+			if (track) continue;
+			if (!free) { why = "A road is in the way."; continue; }
+			for (const House &h : this->place.houses) if ((h.p.XY() - p).Length() < 9) { free = false; why = "A house is in the way."; }
+			if (this->around) { if (this->around->ForeignLand(p)) { free = false; why = "This land belongs to another company."; } else if (const char *what = this->around->InTheWay({p.x, p.y, this->place.Height(p)}, 3.5)) { free = false; why = std::string(what) + " is in the way."; } }
+			if (this->place.Wet(p)) { free = false; why = "There is water behind the tracks."; }
+			else if (std::abs(this->place.Height(p) - s.z) > STATION_CUT) { free = false; why = "The land behind the tracks is much too high or too low."; }
+			if (!free) break;
+			/* Where the station building stands, or right beside the platform, everybody can walk in already. */
+			if (d < s.width / 2 + 5) return this->Fail(p, "This side of the platform is open already.");
+			for (auto &[id, o] : this->old.slabs) if (o.station == s.station && o.hall >= 0 && (o.HallAt().XY() - p).Dot(left * side) > -12) return this->Fail(p, "The station building is on this side already.");
+			for (auto &[id, o] : this->old.slabs) if (o.station == s.station && o.door >= 0 && (o.DoorAt().XY() - p).Length() < 60) return this->Fail(p, "There is an entrance here already.");
+			s.door = at; s.door_way = side * d;
+			this->plan.cost += DOOR_PRICE + std::llround(d) * DOOR_METRE;
+			this->plan.station = s.station;
+			this->plan.length = d;
+			for (Vec2 q : s.line) this->plan.area.push_back({q.x + left.x * side * d, q.y + left.y * side * d, s.z});
+			this->plan.reach = ReachOf(StopKind::Rail);
+			this->now->slabs[s.id] = s;
+			return true;
+		}
+		return this->Fail(mouse, why);
+	}
+
+	/** A landing for helicopters on the headquarters. */
+	bool Roof()
+	{
+		const Vec2 mouse{this->draft.ax / 1000.0, this->draft.ay / 1000.0};
+		const WorksSite *head = nullptr;
+		if (this->around) for (const SitePtr &s : this->around->heads) if (s->id == this->company) head = s.get();
+		if (!head) return this->Fail(mouse, "Build a headquarters first. Helicopters can land on its roof.");
+		const Vec2 p = head->Middle(), along{Cos(head->turn), Sin(head->turn)};
+		if ((mouse - p).Length() > 60) return this->Fail(mouse, "Helicopters can only land on the roof of your own headquarters.");
+		if (this->around->year < FieldOf(5).from) return this->Fail(mouse, Text("The first helicopters come in %d.", FieldOf(5).from));
+		for (auto &[id, s] : this->old.slabs) if (s.roof == this->company) return this->Fail(mouse, "There is a landing on this roof already.");
+		const double z = head->parts.front().p.z + ROOF_TOP;
+		this->plan.area.push_back({p.x, p.y, z});
+		if (!this->FindStation()) return false;
+		Slab s;
+		s.id = this->now->next++; s.station = this->plan.station; s.width = 2 * ROOF_HALF; s.z = z; s.bays = 1; s.roof = this->company;
+		for (int i = -int(ROOF_HALF); i <= int(ROOF_HALF); i += 2) s.line.push_back(p + along * double(i));
+		Berth b;
+		b.id = this->now->next++; b.station = s.station; b.kind = StopKind::Air; b.to = AIR_REACH / 2; b.yard = s.id;
+		b.line = {p, p + along * 10};
+		this->now->berths[b.id] = b;
+		this->now->slabs[s.id] = s;
+		this->plan.reach = b.to;
+		this->plan.cost += ROOF_PRICE;
 		return true;
 	}
 
@@ -508,6 +588,22 @@ struct Builder {
 		return true;
 	}
 
+	/** A building over the bays of a yard that exists. Vehicles go on meanwhile. */
+	bool Cover()
+	{
+		const Vec2 mouse{this->draft.ax / 1000.0, this->draft.ay / 1000.0};
+		for (auto &[id, s] : this->old.slabs) {
+			if (!s.bays || s.dock || s.rig || s.roof || s.field.size || this->old.owners.at(s.station) != this->company || !OnBays(s, mouse, 4)) continue;
+			if (s.cover) return this->Fail(mouse, "There is a building over these bays already.");
+			this->now->slabs.at(id).cover = 1;
+			this->plan.cost += BAYS_HALL + BAY_HALL * s.bays;
+			this->plan.station = s.station;
+			for (Vec2 p : s.line) this->plan.area.push_back({p.x, p.y, s.z});
+			return true;
+		}
+		return this->Fail(mouse, "There is no yard with bays of yours here.");
+	}
+
 	/** A yard with bays beside the road. */
 	bool Bays()
 	{
@@ -520,6 +616,7 @@ struct Builder {
 		const RoadSpec &spec = SpecOf(e.road);
 		if (e.owner && e.owner != this->company) return this->Fail(mouse, "This road belongs to another company.");
 		if (e.road == RoadKind::Highway) return this->Fail(mouse, "Nothing can drive out on to a highway. Choose another road.");
+		if (spec.path) return this->Fail(mouse, "No vehicle comes on this path. Choose a road.");
 		if (!spec.cars) return this->Fail(mouse, "Only trams drive here. Choose a road.");
 		const double length = BaysLong(count), lo = std::max(e.cut_a, 2.0) + 3, hi = e.Length() - std::max(e.cut_b, 2.0) - 3 - length;
 		if (lo > hi) return this->Fail(mouse, Text("This piece of road is too short for %d bays: it needs %.0f m without a crossing.", count, length + 6));
@@ -543,7 +640,9 @@ struct Builder {
 		if (!this->ReadGround() || !this->CheckFree(z, {e.id}, nullptr, {}) || !this->Level(z)) return false;
 		for (double d : {near, deep}) for (double s : {0.0, 0.5, 1.0}) { const Vec2 p = ground.At(ground.length * s) + along.Left() * d; this->plan.area.push_back({p.x, p.y, z}); }
 		if (!this->FindStation()) return false;
-		this->plan.pads = PadsOf(AddBays(*this->now, this->plan.station, this->draft.kind, e, from, count, side, z));
+		Slab &yard = AddBays(*this->now, this->plan.station, this->draft.kind, e, from, count, side, z);
+		if (this->draft.cover) { yard.cover = 1; this->plan.cost += BAYS_HALL + BAY_HALL * count; }
+		this->plan.pads = PadsOf(yard);
 		this->plan.length = length;
 		this->plan.cost += BAYS_PRICE + BAY_PRICE * count;
 		return true;
@@ -757,7 +856,7 @@ struct Builder {
 		this->now = std::make_shared<Layout>(this->old);
 		this->plan.style = this->draft.style;
 		this->plan.reach = ReachOf(this->draft.kind);
-		bool ok = this->draft.kind == StopKind::Air ? this->AirPlace() : this->draft.kind == StopKind::Dock ? this->Dock() : this->draft.kind != StopKind::Rail ? this->draft.bays ? this->Bays() : this->Stop() : this->draft.along ? this->Along() : this->NewTracks();
+		bool ok = this->draft.door ? this->Door() : this->draft.roof ? this->Roof() : this->draft.kind == StopKind::Air ? this->AirPlace() : this->draft.kind == StopKind::Dock ? this->Dock() : this->draft.kind != StopKind::Rail ? this->draft.cover && !this->draft.bays ? this->Cover() : this->draft.bays ? this->Bays() : this->Stop() : this->draft.along ? this->Along() : this->NewTracks();
 		this->plan.ok = ok && this->plan.problem.empty();
 		if (this->plan.ok && this->around) {
 			/* Marsh, rock and fields cost more than grass. */
@@ -785,6 +884,27 @@ StationPlan PlanStation(const Place &place, const LayoutPtr &layout, uint8_t com
 	return Builder{place, *layout, company, draft, area, around, {}, nullptr, {}}.Run();
 }
 
+LayoutPtr WithRoofs(const LayoutPtr &layout, const std::vector<std::pair<uint8_t, Vec2>> &heads)
+{
+	std::vector<uint32_t> gone;
+	for (auto &[id, s] : layout->slabs) if (s.roof) {
+		bool there = false;
+		for (auto &[company, p] : heads) there |= company == s.roof && (p - (s.line.front() + s.line.back()) * 0.5).Length() < 1.5;
+		if (!there) gone.push_back(id);
+	}
+	if (gone.empty()) return layout;
+	auto now = std::make_shared<Layout>(*layout);
+	for (uint32_t id : gone) {
+		const uint32_t station = now->slabs.at(id).station;
+		now->slabs.erase(id);
+		std::erase_if(now->berths, [&](const auto &b) { return b.second.yard == id; });
+		bool left = false;
+		for (auto &[n, b] : now->berths) left |= b.station == station;
+		if (!left) now->owners.erase(station);
+	}
+	return now;
+}
+
 StationPlan PlanRemoval(const LayoutPtr &layout, uint8_t company, Vec2 p, int64_t rate)
 {
 	StationPlan plan;
@@ -801,7 +921,7 @@ StationPlan PlanRemoval(const LayoutPtr &layout, uint8_t company, Vec2 p, int64_
 	auto now = std::make_shared<Layout>(*layout);
 	if (slab) {
 		plan.cost = std::llround(slab->Length() * slab->width) * PLATFORM_PRICE / 10; // Taking it down costs a tenth.
-		if (slab->bays) { plan.cost = slab->field.size ? FieldPrice(slab->field) / 10 : slab->dock ? DockOf(slab->dock).price / 10 : (BAYS_PRICE + BAY_PRICE * slab->bays) / 10; std::erase_if(now->berths, [&](auto &b) { return b.second.yard == part; }); }
+		if (slab->bays) { plan.cost = slab->roof ? ROOF_PRICE / 10 : slab->field.size ? FieldPrice(slab->field) / 10 : slab->dock ? DockOf(slab->dock).price / 10 : (BAYS_PRICE + BAY_PRICE * slab->bays + (slab->cover ? BAYS_HALL + BAY_HALL * slab->bays : 0)) / 10; std::erase_if(now->berths, [&](auto &b) { return b.second.yard == part; }); }
 		now->slabs.erase(slab->id);
 		for (uint32_t berth : {slab->left, slab->right}) {
 			bool used = berth == 0;

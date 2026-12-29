@@ -30,7 +30,7 @@ struct RoadModel {
 	Cargo load;
 	int32_t room, speed;     ///< Units, and units loaded in a second.
 	uint32_t looks;          ///< One bit for each CargoLook that it can be changed for.
-	bool Takes(Cargo kind) const { return kind != NOTHING && (kind == this->load || (this->looks >> int(SpecOf(kind).look) & 1)); }
+	bool Takes(Cargo kind) const { return kind < NOTHING && (kind == this->load || (this->looks >> int(SpecOf(kind).look) & 1)); }
 };
 const std::vector<RoadModel> &RoadModels();
 bool OnSale(const RoadModel &model, int32_t year);
@@ -47,9 +47,10 @@ struct Strip {
 	uint32_t yard = 0;
 	double from = 0, end = 0;              ///< Along the lane, in the direction of travel. For the others 0 and the length.
 	uint32_t court = 0, bay = 0;           ///< In a yard with bays: the slab, and the berth. The last part of the way out has no bay.
+	double across = 0;                     ///< In a yard with bays, when it crosses the road to or from the other lane: how many metres that lane is further away.
 	struct Spot : Vec3 { template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y, s.z); } };
 	std::vector<Spot> line;                ///< The way through it, with points at equal distances.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.type, s.lane, s.to, s.yard, s.from, s.end, s.court, s.bay, s.line); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.type, s.lane, s.to, s.yard, s.from, s.end, s.court, s.bay, s.line); a.Since(2, s.across); }
 	double Length() const { return this->end - this->from; }
 	/* These follow from the lanes. */
 	int queue = -1;                        ///< Everybody who is on it, or may come on to it.
@@ -129,7 +130,7 @@ struct CopyRoad { uint32_t vehicle = 0; uint32_t yard = 0; bool share = false; t
 struct RefitRoad { uint32_t vehicle = 0; Cargo kind = Cargo::Coal; template <class S, class A> static void Fields(S &s, A &a) { a(s.vehicle); MaybeCargo(a, s.kind); } };
 struct TurnRoad { uint32_t vehicle = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.vehicle); } };                             ///< At the next place with enough room.
 struct CarsRule { int32_t percent = 100; template <class S, class A> static void Fields(S &s, A &a) { a(s.percent); } };                            ///< Private cars. In multiplayer only the host.
-using TrafficCommand = std::variant<BuyRoad, SellRoad, CopyRoad, RefitRoad, TurnRoad, CarsRule, RunTrain, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, FillTimes, Spacing, NameMark, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders>;
+using TrafficCommand = std::variant<BuyRoad, SellRoad, CopyRoad, RefitRoad, TurnRoad, CarsRule, RunTrain, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, FillTimes, Spacing, NameMark, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders, NameModel, HideModel, AnswerOffer>;
 
 /** A vehicle that was hit by a train, for the picture and the news. */
 struct RoadWreck {
@@ -194,6 +195,7 @@ public:
 	int64_t ValueOf(const RoadVehicle &vehicle) const;
 
 	uint64_t Digest() const;
+	std::vector<uint32_t> Standing() const; ///< Everybody on each lane and turn, the first one in front. It isn't saved, so a loaded game must find the same.
 	std::shared_ptr<const Traffic> Copy() const; ///< Only what is saved: for writing it, not for driving on.
 	std::vector<uint8_t> Save() const;
 	bool Restore(const std::vector<uint8_t> &bytes, NetworkPtr net);
@@ -209,7 +211,7 @@ public:
 		int64_t since = 0;
 		template <class S, class A> static void Fields(S &s, A &a) { a(s.busy, s.lights, s.phase, s.since); }
 	};
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.vehicles, s.cars, s.lists, s.groups, s.swaps, s.habits, s.random.state, s.streets_saved, s.cars_percent, s.most_vehicles, s.next, s.next_car, s.year, s.model_year, s.wrecks, s.pace, s.junctions); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.vehicles, s.cars, s.lists, s.groups, s.swaps, s.habits, s.random.state, s.streets_saved, s.cars_percent, s.most_vehicles, s.next, s.next_car, s.year, s.model_year, s.wrecks, s.pace, s.junctions); a.Since(2, s.offers); }
 
 private:
 	StreetsPtr streets_saved = std::make_shared<const Streets>(); ///< The same as in lanes.
@@ -226,6 +228,7 @@ private:
 	std::map<Lane, std::vector<std::pair<uint32_t, Borrowed>>, bool (*)(const Lane &, const Lane &)> borrowed{[](const Lane &a, const Lane &b) { return a.edge != b.edge ? a.edge < b.edge : a.forward != b.forward ? a.forward < b.forward : a.index < b.index; }};
 	LayoutPtr seen;
 	mutable int64_t searches = 0;          ///< To see who has looked for a way.
+	std::vector<std::pair<uint32_t, uint32_t>> passed; ///< Who has left which toll road in this step.
 	std::map<uint32_t, uint32_t> gate_of;  ///< Who drives in or out of each depot.
 
 	struct Goal { RoadVehicle::Aim aim = RoadVehicle::Aim::None; uint32_t id = 0; Way way; double s = 0; double extra = 0; };
@@ -259,6 +262,7 @@ private:
 	void Overtake(Mover &mover, double leader_gap, const Mover &leader);
 	void Passing(Mover &mover);
 	void Trim(Mover &mover, int64_t tick);
+	void Tolls(Scene &scene);
 	bool MayUse(const Mover &mover, uint32_t edge) const;
 	const RoadVehicle *Company(const Mover &mover) const;
 	void Gates(Scene &scene, const Trains &trains);
@@ -282,9 +286,10 @@ private:
 		std::set<uint32_t> bays;
 		double in = 1e9;                   ///< Metres from the start of the way in to the last tail that is not in its bay yet.
 		double out = -1e9;                 ///< Metres from the last tail to the edge of the road. Below 0: beyond it.
+		bool joins = false, crosses = false; ///< Somebody drives from there on to the road. Crosses: to the other lane.
 	};
 	Court CourtOf(uint32_t slab, const Mover *not_me, double ahead_of) const; ///< @param ahead_of Only those in front of this place on the way in, or on the way out. Below -1e8: all.
-	Strip BayStrip(const Berth &bay, const Layout &layout, BayPart part) const;
+	Strip BayStrip(const Berth &bay, const Layout &layout, BayPart part, Way way) const; ///< @param way The lane from which it comes, or to which it goes.
 	bool IntoBay(RoadVehicle &vehicle, const Berth &any, Scene &scene); ///< From the lane, when a bay is free.
 	void InBay(RoadVehicle &vehicle, Scene &scene); ///< One step in the yard.
 	void LeaveYards(Scene &scene);
@@ -316,6 +321,9 @@ private:
 	void Restart(Unit &unit) override { static_cast<RoadVehicle &>(unit).searched = -100000; }
 	Answer ToDepot(uint8_t company, uint32_t unit, bool stay, Scene &scene) override;
 	std::string BadSwap(uint16_t from, uint16_t to) const override;
+	size_t Wares() const override { return RoadModels().size(); }
+	Ware WareOf(size_t model) const override { const auto &m = RoadModels()[model]; return {m.name, m.tram ? "tram" : m.load == Cargo::People ? "bus" : m.load == Cargo::Mail ? "mail van" : "truck", m.about, m.from, m.until, true}; }
+	int32_t FirstWare() const override { return 1000; }
 };
 
 } // namespace rv

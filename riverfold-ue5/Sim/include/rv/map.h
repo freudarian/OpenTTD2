@@ -10,6 +10,7 @@ enum class Relief : uint8_t { Flat, Hilly, Mountains, HighMountains, COUNT };
 enum class Climate : uint8_t { Mild, North, South, Toy, COUNT };
 enum class Amount : uint8_t { None, Few, Normal, Many, COUNT };
 enum class NameStyle : uint8_t { English, Dutch, German, French, Nordic, Spanish, Invented, COUNT };
+template <> uint64_t Beyond<NameStyle>(); ///< Add-ons bring more, from COUNT + 1. See Catalog::names.
 
 /** Heights from a picture: 0 is dark, 65535 is light. The first row is the north side (largest y). */
 struct HeightPicture {

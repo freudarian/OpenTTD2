@@ -19,7 +19,7 @@ static void Threads(int count, const std::function<void(int)> &work)
 	for (std::thread &t : pool) t.join();
 }
 [[maybe_unused]] static void Serial(int count, const std::function<void(int)> &work) { for (int i = 0; i < count; i++) work(i); }
-static double Now() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+[[maybe_unused]] static double Now() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 static constexpr uint32_t SEED = 20261226;
 static int32_t Mm(double metres) { return int32_t(std::lround(metres * 1000)); }
 

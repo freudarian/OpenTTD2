@@ -3,6 +3,7 @@
 #include "rv/building.h"
 #include "rv/industry.h"
 #include "rv/woods.h"
+#include <set>
 
 namespace rv {
 
@@ -28,6 +29,7 @@ struct Surroundings {
 	bool level_crossings = true;            ///< Whether roads and tracks may cross at the same height.
 	bool stops_for_all = false;             ///< Whether stops may stand on roads of other companies.
 	uint8_t company = 0;                    ///< Who builds. 0: a town.
+	std::set<uint8_t> hosts;                ///< Companies that let the trains of this one in. It may join its tracks to theirs.
 	int32_t year = 1930;                    ///< Of the calendar.
 	int64_t rate = 1000000;                 ///< What building costs now, in millionths of the normal price.
 

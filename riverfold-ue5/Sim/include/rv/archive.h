@@ -18,6 +18,10 @@ namespace rv {
 /** Goes up when a saved struct gets another field. New fields come at the end of Fields, with a.Since(SAVE_VERSION, s.field). See Docs/saving.md. */
 constexpr uint32_t SAVE_VERSION = 2;
 
+/** The numbers of an enum lie below this. Add-ons bring more kinds of some things: those come after COUNT, which itself is never one. */
+template <class E> uint64_t Beyond() { return uint64_t(E::COUNT); }
+template <class E> bool Known(E v) { return uint64_t(v) < Beyond<E>() && v != E::COUNT; }
+
 /** Walks through the fields. The three ways of use below say what happens with a number, and with the size of a list. */
 template <class Me> class Archive {
 public:
@@ -138,7 +142,7 @@ public:
 	{
 		if constexpr (std::is_enum_v<T>) {
 			uint64_t n = sizeof(T) == 1 ? this->Whole(1) : this->Short();
-			if (n >= uint64_t(T::COUNT)) { this->good = false; n = 0; }
+			if (n >= Beyond<T>() || n == uint64_t(T::COUNT)) { this->good = false; n = 0; }
 			v = T(n);
 		} else if constexpr (std::is_same_v<T, bool>) v = this->Whole(1) != 0;
 		else if constexpr (std::is_same_v<T, double>) v = std::bit_cast<double>(this->Whole(8));

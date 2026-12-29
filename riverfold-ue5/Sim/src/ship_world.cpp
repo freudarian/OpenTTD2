@@ -137,4 +137,16 @@ Result World::Run(uint8_t, const ShipCommand &c, const Parallel &)
 	return r;
 }
 
+/* Airports are stations, so BuildStation makes them. */
+Result World::Run(uint8_t, const PlaneCommand &c, const Parallel &)
+{
+	Result r;
+	if (!this->planes) { r.message = "There are no aircraft here."; return r; }
+	const Place place = this->Here();
+	Planes::Scene scene{*this->economy, *this->stations, place};
+	const Answer a = this->planes->Do(this->payer, c, scene);
+	r.ok = a.ok; r.message = a.message; r.cost = a.cost; r.id = a.id;
+	return r;
+}
+
 } // namespace rv

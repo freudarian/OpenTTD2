@@ -69,7 +69,7 @@ void Ships::Replace(Ship &v, Scene &scene)
 		told = day;
 		this->Tell(v, NewsKind::TrainReplace, 1, text, scene);
 	};
-	if (!OnSale(n, year)) return tell(std::string("The ") + n.name + " is not for sale any more, so the old ones go on.");
+	if (!this->Sells(v.company, to, year)) return tell("The " + this->ModelName(v.company, to) + " is not for sale any more, so the old ones go on.");
 	const int64_t price = e.Cost(n.price, Setting::BuildingCosts), cost = price - WorthOf(v, day);
 	if (!e.CannotPay(v.company, cost).empty() || (!rule && !e.settings[Setting::Unlimited] && e.companies.at(v.company).cash - cost < habit.keep)) return tell("There is not enough money to replace old vehicles, so they go on.");
 	e.Post(v.company, Row::NewVehicles, -price, {Reason::Type::Vehicle, v.id});
@@ -100,7 +100,8 @@ Answer Ships::Buy(uint8_t company, uint32_t yard, uint16_t model, Cargo kind, Sc
 	if (y->second.company != company) return No("This shipyard belongs to another company.");
 	if (model >= ShipModels().size()) return No("This model does not exist.");
 	const ShipModel &m = ShipModels()[model];
-	if (!OnSale(m, scene.economy.Today().year)) return No(std::string("The ") + m.name + " is not for sale now.");
+	if (!this->Sells(company, model, scene.economy.Today().year)) return No("The " + this->ModelName(company, model) + " is not for sale now.");
+	if (kind > NOTHING) return No("This cargo does not exist.");
 	if (kind != NOTHING && !m.Takes(kind)) return No(std::string("The ") + m.name + " cannot carry " + SpecOf(kind).name + ".");
 	const Sea *sea = this->SeaOf(m.size);
 	if (!sea || sea->Nearest(y->second.Gate(), 40) < 0) return No(std::string("The water at this shipyard is too shallow or too narrow for a ") + m.name + ".");
@@ -305,7 +306,7 @@ uint64_t Ships::Digest() const { Hasher h; h(*this); return h.hash; }
 std::shared_ptr<const Ships> Ships::Copy() const
 {
 	auto to = std::make_shared<Ships>(0);
-	to->ships = this->ships; to->lists = this->lists; to->groups = this->groups; to->swaps = this->swaps; to->habits = this->habits;
+	to->ships = this->ships; to->lists = this->lists; to->groups = this->groups; to->swaps = this->swaps; to->habits = this->habits; to->offers = this->offers;
 	to->random = this->random; to->harbours = this->harbours; to->most_ships = this->most_ships;
 	to->next = this->next; to->year = this->year; to->model_year = this->model_year;
 	return to;

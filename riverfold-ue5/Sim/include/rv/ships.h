@@ -25,7 +25,7 @@ struct ShipModel {
 	Cargo load;
 	int32_t room, speed;     ///< Units, and units loaded in a second.
 	uint32_t looks;          ///< One bit for each CargoLook that it can be changed for.
-	bool Takes(Cargo kind) const { return kind != NOTHING && (kind == this->load || (this->looks >> int(SpecOf(kind).look) & 1)); }
+	bool Takes(Cargo kind) const { return kind < NOTHING && (kind == this->load || (this->looks >> int(SpecOf(kind).look) & 1)); }
 };
 const std::vector<ShipModel> &ShipModels();
 bool OnSale(const ShipModel &model, int32_t year);
@@ -85,7 +85,7 @@ struct BuyShip { uint32_t yard = 0; uint16_t model = 0; Cargo kind = NOTHING; te
 struct SellShip { uint32_t ship = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.ship); } };
 struct CopyShip { uint32_t ship = 0, yard = 0; bool share = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.ship, s.yard, s.share); } };
 struct RefitShip { uint32_t ship = 0; Cargo kind = Cargo::Coal; template <class S, class A> static void Fields(S &s, A &a) { a(s.ship, s.kind); } };
-using ShipCommand = std::variant<BuyShip, SellShip, CopyShip, RefitShip, RunTrain, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, FillTimes, Spacing, NameMark, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders>;
+using ShipCommand = std::variant<BuyShip, SellShip, CopyShip, RefitShip, RunTrain, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, FillTimes, Spacing, NameMark, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders, NameModel, HideModel, AnswerOffer>;
 
 /* ---------------------------------------------------------------- All ships */
 
@@ -132,7 +132,7 @@ public:
 	bool Waits(const LayoutPtr &now) const { return this->seen && this->seen != now; }
 	void Knows(LayoutPtr now, bool waits) { this->seen = waits ? std::make_shared<const Layout>() : std::move(now); } ///< After Loaded.
 	std::shared_ptr<const Ships> Copy() const; ///< Only what is saved, for another thread.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.ships, s.lists, s.groups, s.swaps, s.habits, s.random.state, s.harbours, s.most_ships, s.next, s.year, s.model_year); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.ships, s.lists, s.groups, s.swaps, s.habits, s.random.state, s.harbours, s.most_ships, s.next, s.year, s.model_year); a.Since(2, s.offers); }
 
 private:
 	HarboursPtr harbours = std::make_shared<const Harbours>();
@@ -217,6 +217,9 @@ private:
 	void Restart(Unit &unit) override { static_cast<Ship &>(unit).searched = -100000; }
 	Answer ToDepot(uint8_t company, uint32_t unit, bool stay, Scene &scene) override;
 	std::string BadSwap(uint16_t from, uint16_t to) const override;
+	size_t Wares() const override { return ShipModels().size(); }
+	Ware WareOf(size_t model) const override { const auto &m = ShipModels()[model]; return {m.name, m.type, m.about, m.from, m.until, true}; }
+	int32_t FirstWare() const override { return 2000; }
 };
 
 } // namespace rv

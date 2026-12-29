@@ -29,8 +29,9 @@ static double TaperOf(const Arm &a, const Arm &b, bool alone)
 	if (SameWidth(a, b) || on < std::min(0.8, std::min(x.half, y.half) / std::max(x.half, y.half) - 0.1)) return 0;
 	const double more = std::max(std::abs(x.half - y.half), std::abs(x.half + x.side - y.half - y.side));
 	/* The inner side of a bend needs more room. With only two roads both sides change together. */
-	if (!alone && a.Forward(0).Cross(b.Forward(0)) < 0) return 3 + 5 * more;
-	return 3 + 5 * more + std::max(x.half + x.side, y.half + y.side) * std::sqrt((1 - std::min(on, 1.0)) / (1 + on));
+	const double along = x.path || y.path ? 2.5 : 5; // A path may widen quickly: nobody drives there.
+	if (!alone && a.Forward(0).Cross(b.Forward(0)) < 0) return 3 + along * more;
+	return 3 + along * more + std::max(x.half + x.side, y.half + y.side) * std::sqrt((1 - std::min(on, 1.0)) / (1 + on));
 }
 
 static std::vector<Arm> ArmsOf(const Network &net, uint32_t node)

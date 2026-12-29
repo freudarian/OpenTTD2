@@ -51,6 +51,11 @@ struct Slab {
 	uint8_t dock = 0;                      ///< Above 0 it is a dock of that size (harbour.h), with `bays` 1 for its quay. z is its deck.
 	double shore = 0;                      ///< Of a dock: how many metres of its width stand on land. The rest stands on piles.
 	uint32_t rig = 0;                      ///< The industry at sea that this is the deck of. Its station belongs to nobody and is for everybody.
+	double door = -1;                      ///< Of a second entrance: its place along the platform. -1: none.
+	double door_way = 0;                   ///< And how many metres to the left it comes out, beyond the tracks. Below 0: to the right.
+	uint8_t roof = 0;                      ///< The company on whose headquarters this landing for helicopters is. `bays` is 1.
+	uint8_t cover = 0;                     ///< Of a yard with bays: a building stands over them. See HallOver in bays.h.
+	Vec3 DoorAt() const;                   ///< The way out of the second entrance. Only when door is not -1.
 	Airport field;                           ///< Of an airport, with `bays` for its stands. The line of its middle goes in the direction of flying.
 	Vec3 At(double s) const;
 	Vec2 Direction(double s) const;
@@ -58,7 +63,7 @@ struct Slab {
 	/** The building: middle of its floor, and the direction of its front. Only when hall is not -1. */
 	Vec3 HallAt() const;
 	Vec2 HallFront() const;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.left, s.right, s.width, s.z, s.hall, s.stairs); a.Pairs(s.line); a.Since(2, s.bays); a.Since(2, s.dock); a.Since(2, s.shore); a.Since(2, s.rig); a.Since(2, s.field); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.left, s.right, s.width, s.z, s.hall, s.stairs); a.Pairs(s.line); a.Since(2, s.bays); a.Since(2, s.dock); a.Since(2, s.shore); a.Since(2, s.rig); a.Since(2, s.field); a.Since(2, s.door); a.Since(2, s.door_way); a.Since(2, s.roof); a.Since(2, s.cover); }
 };
 
 struct Layout {
@@ -92,7 +97,10 @@ struct StationDraft {
 	StationStyle style = StationStyle::Village;
 	uint8_t bays = 0;                      ///< Of a bus or truck stop: a yard with 2 to 10 bays, on the side of the road where a is. 0: a stop in the street. Of a dock or an airport: its size.
 	Airport field;                           ///< Of an airport. Numbers that are 0 become the usual ones. Its middle is a, and it flies towards (dx, dy). With `along` the airport at a is changed to this.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.has_dir, s.dx, s.dy, s.along, s.tracks, s.other_side, s.both_sides, s.join, s.style, s.bays); a.Since(2, s.field); }
+	bool door = false;                     ///< A second entrance for the platforms near a, on the side of a. Everything else is ignored.
+	bool roof = false;                     ///< A landing for helicopters on the headquarters of the company, near a.
+	bool cover = false;                    ///< A building over the bays of a bus or truck yard. With `bays` 0: over the yard that is at a.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.has_dir, s.dx, s.dy, s.along, s.tracks, s.other_side, s.both_sides, s.join, s.style, s.bays); a.Since(2, s.field); a.Since(2, s.door); a.Since(2, s.roof); a.Since(2, s.cover); }
 };
 
 struct StationPlan {
@@ -117,6 +125,16 @@ struct StationPlan {
 	double reach = 0;
 };
 
+/** Who a station serves, and what it brings and takes. Also of one that is only planned. */
+struct Catchment {
+	std::vector<uint32_t> buildings, industries, heads; ///< Numbers: of buildings, industries and companies with a headquarters.
+	int32_t people = 0, jobs = 0, shops = 0;
+	uint64_t brings = 0, takes = 0;        ///< Bit(cargo). It brings people and mail when anybody lives or works there.
+};
+/** @param layout Stations::Plan(), or StationPlan::layout for a preview. @param only The one industry that it is for, as in Station::only. */
+Catchment WhoIsServed(const Layout &layout, uint32_t station, const Place &place, const Economy &economy, uint32_t only = 0);
+uint64_t WhatTownTakes(int64_t pull, int64_t neighbours, int64_t shops); ///< What people around a station buy, eat and visit.
+
 constexpr double HALL_WIDTH = 23, HALL_DEPTH = 8, HALL_BEHIND = 6.1; ///< From the back of a platform to the middle of the building.
 
 double ReachOf(StopKind kind);
@@ -129,6 +147,8 @@ std::vector<Corridor> PadsOf(const Slab &slab);
 /** After roads or tracks were divided: the same platforms on the new edges. Null when a division lies inside a platform, so that it must be refused. */
 LayoutPtr FollowSplit(const LayoutPtr &layout, const Network &before, const Network &after, const std::map<uint32_t, std::vector<uint32_t>> &split);
 bool HoldsStop(const Layout &layout, uint32_t edge); ///< The edge cannot be removed.
+/** Takes away landings on roofs whose headquarters is gone or has moved. The same pointer when nothing changes. Call it whenever a headquarters is built, moved or gone. */
+LayoutPtr WithRoofs(const LayoutPtr &layout, const std::vector<std::pair<uint8_t, Vec2>> &heads);
 bool OnPlatform(const Layout &layout, Vec2 p, double room); ///< For roads, tracks and houses that may not come through.
 
 /* ---------------------------------------------------------------- Vehicles, as a station sees them */
@@ -299,6 +319,11 @@ public:
 
 	uint32_t PartFor(uint32_t station, uint8_t company) const; ///< Where this company loads: the station itself, or its part of one for everybody. 0: it has none yet.
 
+	/** What goes from one station to another, for the map. A transfer counts from its first station to each place where it gets out. */
+	struct Way { uint32_t from = 0, to = 0; Cargo kind = Cargo::People; auto operator<=>(const Way &) const = default; template <class S, class A> static void Fields(S &s, A &a) { a(s.from, s.to, s.kind); } };
+	struct Flow { int32_t now = 0, month = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.now, s.month); } }; ///< In this month, and in a usual one, in hundredths.
+	std::map<Way, Flow> flows;
+
 	/* To look at. */
 	struct Pull { const char *name; int32_t points; };
 	std::vector<Pull> ReasonsOf(const Station &station, Cargo kind, int64_t tick) const; ///< What makes the rating, in thousandths.
@@ -312,7 +337,7 @@ public:
 	std::vector<uint8_t> Save() const;
 	bool Restore(const std::vector<uint8_t> &bytes);
 	bool Healthy() const;                    ///< Whether the fields make sense, after loading.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.all, s.lines, s.real, s.rights, s.random.state, s.layout, s.ways, s.next_way, s.next_look); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.all, s.lines, s.real, s.rights, s.random.state, s.layout, s.ways, s.next_way, s.next_look); a.Since(2, s.flows); }
 
 private:
 	/** The time from each station to one goal. */

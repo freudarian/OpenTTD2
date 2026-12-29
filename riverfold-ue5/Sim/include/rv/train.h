@@ -29,7 +29,7 @@ struct TrainModel {
 	uint32_t looks;          ///< One bit for each CargoLook that it can be changed for.
 	Rail needs;              ///< The track that it needs. Electric: with wires.
 	int32_t partner;         ///< Sold together with this model, and never taken apart. -1: alone.
-	bool Takes(Cargo kind) const { return kind != NOTHING && (kind == this->load || (this->looks >> int(SpecOf(kind).look) & 1)); }
+	bool Takes(Cargo kind) const { return kind < NOTHING && (kind == this->load || (this->looks >> int(SpecOf(kind).look) & 1)); }
 };
 const std::vector<TrainModel> &TrainModels();
 bool OnSale(const TrainModel &model, int32_t year);
@@ -76,9 +76,8 @@ struct RealTrain : Unit {
 	double block_x = 0, block_y = 0;       ///< Where.
 
 	/* Follows from the cars and the load. Not saved. */
-	struct Made { double length = 0, mass = 0; int32_t kmh = 0, power = 0, pull = 0; bool cab = false; Rail needs = Rail::Plain; } made;
+	struct Made { double length = 0, mass = 0; int32_t kmh = 0, engine_kmh = 0, power = 0, pull = 0; bool cab = false; Rail needs = Rail::Plain; } made;
 	void Refresh();
-	bool May(const Edge &edge) const { return edge.rail >= this->made.needs && (edge.owner == 0 || edge.owner == this->company); } ///< Drive there.
 	bool Moves() const { return this->state != TrainState::InDepot; }
 	double Tail() const { return this->head - this->made.length; }
 	std::string WhyNot() const;            ///< Empty when the train is complete.
@@ -101,7 +100,9 @@ struct PassRed { uint32_t train = 0; template <class S, class A> static void Fie
 struct Refit { uint32_t train = 0; Cargo kind = Cargo::Coal; int32_t car = -1; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.kind, s.car); } }; ///< -1: all that can.
 struct SolveJam { uint32_t train = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.train); } };                                ///< The way out that a Jam offers.
 struct ChooseTurning { bool on = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.on); } };                             ///< Trains may turn around by themselves after a long wait. In multiplayer only the host.
-using TrainCommand = std::variant<BuyTrain, SellCars, MoveCars, CopyTrain, RunTrain, TurnTrain, PassRed, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, Refit, FillTimes, Spacing, NameMark, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders, ChooseTurning, SolveJam>;
+struct LetIn { uint8_t company = 0; bool on = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.company, s.on); } };                    ///< The trains of that company may use the tracks of this one.
+struct KeepPlatform { uint32_t berth = 0, train = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.berth, s.train); } };             ///< Only for trains with the same orders as this one. Train 0: for all again.
+using TrainCommand = std::variant<BuyTrain, SellCars, MoveCars, CopyTrain, RunTrain, TurnTrain, PassRed, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, Refit, FillTimes, Spacing, NameMark, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders, ChooseTurning, SolveJam, NameModel, HideModel, AnswerOffer, LetIn, KeepPlatform>;
 
 /** An accident, for the picture and the news. It is in the list until the track is free again. */
 struct Wreck {
@@ -132,6 +133,7 @@ public:
 	std::vector<Wreck> wrecks;             ///< Accidents of the last minute.
 	std::vector<Jam> jams;                 ///< Found again from time to time.
 	bool turn_when_stuck = false;          ///< Trains may turn around after a long wait at a signal.
+	std::map<uint32_t, uint32_t> kept;     ///< Platforms for one line only: the list of orders of its trains. Without trains it is for all again.
 	int32_t weight = 100, hills = 100;     ///< Per cent, for all trains in the game.
 	int32_t most_trains = 5000;            ///< For each company.
 
@@ -158,6 +160,11 @@ public:
 	Vec3 HeadOf(const RealTrain &train) const; ///< In a depot: its door.
 	struct Front { uint32_t edge = 0; double s = 0; bool forward = true; };
 	Front Where(const RealTrain &train) const; ///< Its front. Edge 0: in a depot.
+	/** Seconds until the track that a train waits for will probably be free. -1: nobody can know. */
+	int FreeIn(const RealTrain &train, const Scene &scene, int depth = 0) const;
+	bool Welcome(uint8_t owner, uint8_t company) const; ///< Trains of this company may drive on the tracks of that one.
+	bool May(const RealTrain &train, const Edge &edge) const { return edge.rail >= train.made.needs && this->Welcome(edge.owner, train.company); }
+	bool KeptFrom(uint32_t berth, uint32_t list) const { auto k = this->kept.find(berth); return k != this->kept.end() && k->second != list && this->lists.contains(k->second); }
 	std::string StatusOf(const RealTrain &train, const Scene &scene) const; ///< One clear sentence.
 	struct Light { bool green; uint32_t train; }; ///< For whom it is green, or because of whom it is red.
 	Light LightOf(const Signal &signal) const;
@@ -174,7 +181,7 @@ public:
 	/** A change of the stations that it has not looked at yet. Saved beside it, so that a copy goes on in the same way. */
 	bool Waits(const LayoutPtr &now) const { return this->seen && this->seen != now; }
 	void Knows(LayoutPtr now, bool waits);  ///< After Loaded.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.trains, s.lists, s.groups, s.swaps, s.habits, s.random.state, s.rails, s.turn_when_stuck, s.weight, s.hills, s.most_trains, s.next, s.year, s.model_year, s.wrecks, s.jams); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.trains, s.lists, s.groups, s.swaps, s.habits, s.random.state, s.rails, s.turn_when_stuck, s.weight, s.hills, s.most_trains, s.next, s.year, s.model_year, s.wrecks, s.jams); a.Since(2, s.offers); a.Since(2, s.kept); }
 
 private:
 	RailsPtr rails = std::make_shared<const Rails>();
@@ -267,6 +274,9 @@ private:
 	void Restart(Unit &unit) override { RealTrain &t = static_cast<RealTrain &>(unit); t.want.clear(); t.waiting_since = -1; t.searched = -1000; }
 	Answer ToDepot(uint8_t company, uint32_t unit, bool stay, Scene &scene) override;
 	std::string BadSwap(uint16_t from, uint16_t to) const override;
+	size_t Wares() const override { return TrainModels().size(); }
+	Ware WareOf(size_t model) const override { const auto &m = TrainModels()[model]; return {m.name, m.engine ? "engine" : "wagon", m.about, m.from, m.until, m.engine}; }
+	int32_t FirstWare() const override { return 0; }
 };
 
 } // namespace rv

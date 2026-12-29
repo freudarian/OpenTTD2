@@ -29,9 +29,12 @@ Facts World::FactsOf(uint8_t company) const
 	const Facts sails = this->ships->FactsOf(company, this->economy->clock.day);
 	facts.worst = !sails.old_vehicles ? facts.worst : !facts.old_vehicles ? sails.worst : std::min(facts.worst, sails.worst);
 	facts.vehicles += sails.vehicles; facts.earning += sails.earning; facts.losing += sails.losing; facts.old_vehicles += sails.old_vehicles;
+	const Facts flies = this->planes->FactsOf(company, this->economy->clock.day);
+	facts.worst = !flies.old_vehicles ? facts.worst : !facts.old_vehicles ? flies.worst : std::min(facts.worst, flies.worst);
+	facts.vehicles += flies.vehicles; facts.earning += flies.earning; facts.losing += flies.losing; facts.old_vehicles += flies.old_vehicles;
 	int64_t squares = 0;
 	for (auto &[at, owner] : this->lands->owner) squares += owner == company;
-	facts.property = trains.property + roads.property + sails.property + this->economy->Cost(squares * LAND_PRICE / 2); facts.signals = trains.signals;
+	facts.property = trains.property + roads.property + sails.property + flies.property + this->economy->Cost(squares * LAND_PRICE / 2); facts.signals = trains.signals;
 	return facts;
 }
 
@@ -40,6 +43,7 @@ void World::Merged(uint8_t from, uint8_t to)
 	this->railway->Merged(from, to);
 	this->traffic->Merged(from, to);
 	this->ships->Merged(from, to);
+	this->planes->Merged(from, to);
 	this->PassProperty(from, to);
 	this->stations->Merged(from, to);
 	this->towns->Merged(from, to);
@@ -63,6 +67,7 @@ void World::Closed(uint8_t company)
 		this->railway->Closed(company, scene);
 		this->traffic->Closed(company, scene);
 		this->ships->Closed(company, scene);
+		this->planes->Closed(company, scene);
 	}
 	auto now = std::make_shared<Layout>(*this->stations->Plan());
 	auto gone = [&](uint32_t station) { return now->owners.at(station) == company; };
@@ -79,7 +84,7 @@ void World::Closed(uint8_t company)
 		if (!e || e->owner != company) continue;
 		if (e->kind == Kind::Track && this->InUse(*e, true).empty()) { tracks.push_back(e); this->DropEdge(*net, *e, touched); continue; }
 		auto copy = std::make_shared<Edge>(*net->GetEdge(e->id));
-		copy->owner = 0;
+		copy->owner = 0; copy->toll = 0;
 		net->Replace(copy);
 	}
 	RailsPtr rails = this->railway->Plan();
@@ -169,6 +174,7 @@ Result World::RemovePlatform(uint8_t player, uint32_t part, Vec2 at)
 	for (auto &[id, b] : old->berths) if (!plan.layout->berths.contains(id) && this->stations->Busy(id)) { r.message = "A vehicle stands here. Try again when it has left."; return r; }
 	if (r.message = this->traffic->Danger(*plan.layout); !r.message.empty()) return r;
 	if (r.message = this->ships->Danger(*plan.layout); !r.message.empty()) return r;
+	if (r.message = this->planes->Danger(*plan.layout); !r.message.empty()) return r;
 	if (r.message = this->CannotPay(plan.cost); !r.message.empty()) return r;
 	Past p;
 	p.layout_before = old;

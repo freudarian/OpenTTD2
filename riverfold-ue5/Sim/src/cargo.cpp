@@ -1,4 +1,5 @@
 // Riverfold: kinds of cargo, loads and prices.
+#include "own.h"
 #include "rv/cargo.h"
 #include "rv/tuning.h"
 
@@ -10,7 +11,7 @@ namespace rv {
  * a second step in a chain and impatient kinds pay more. Patience: raw materials bear an early train of 40 km/h over
  * about 10 km. People and mail bear it over about 3 km, and need 150 km/h for a trip over the whole region.
  */
-const CargoSpec &SpecOf(Cargo kind)
+const CargoSpec &OwnCargo(Cargo kind)
 {
 	using G = CargoGroup;
 	using L = CargoLook;

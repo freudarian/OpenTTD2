@@ -51,6 +51,7 @@ struct RingBuilder {
 			if (e.a == e.b) return this->Fail(n.p, "A road comes back to this crossing.");
 			if (e.owner && e.owner != this->company) return this->Fail(n.p, "One of these roads belongs to another company.");
 			if (e.road == RoadKind::Highway || e.road == RoadKind::Tramway) return this->Fail(n.p, e.road == RoadKind::Highway ? "A highway cannot have a roundabout." : "Trams cannot drive over a roundabout.");
+			if (SpecOf(e.road).path) return this->Fail(n.p, "A path cannot end on a roundabout. Let it join one of the roads.");
 			if (e.tram) return this->Fail(n.p, "Trams cannot drive over a roundabout.");
 			const bool start = e.a == node;
 			const double s = Leaves(e, start, middle, radius);

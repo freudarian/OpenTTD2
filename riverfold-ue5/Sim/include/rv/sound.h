@@ -1,0 +1,127 @@
+// Riverfold: which sound happens where, music that fits the time, and views for the travelling camera.
+// It only looks at the world. Nothing here is saved, and every computer can listen in its own way. See Docs/atmosphere.md.
+#pragma once
+#include "rv/weather.h"
+#include "rv/world.h"
+#include <set>
+
+namespace rv {
+
+/** New ones only at the end: packs of sounds use these numbers. */
+enum class Sound : uint8_t {
+	/* They go on as long as something happens. */
+	Steam, Diesel, Electric, Monorail, Motor, Tram, SteamShip, MotorShip, Hovercraft, Propeller, Jet, Helicopter, Wheels, Squeal,
+	Mine, Quarry, Saw, Mill, Furnace, Power, Pumps, Workshop, Animals, Toys, Harbour, Market, Travellers, Traffic, CrossingBell,
+	Birds, Crickets, Jungle, HighWind, River, Waves, Rain, Storm, Fire,
+	/* They happen once. */
+	ChurchBell, Applause, Till, Press, Crash, Thunder, Whistle, Horn, ShipHorn, Defect, Rumble, Fanfare, Warning,
+	LayTrack, LayRoad, Hammer, Dig, Splash, Demolish, Plant, Fell, Buy, Sell, Click,
+	COUNT
+};
+constexpr int SOUNDS = int(Sound::COUNT);
+enum class SoundGroup : uint8_t { Vehicles, Places, Weather, Events, Building, COUNT }; ///< Each has its own volume. Music too.
+struct SoundSpec {
+	const char *name;        ///< Also the name of its file in a pack: "steam".
+	SoundGroup group;
+	bool goes_on;
+	double reach;            ///< Metres. There it can't be heard any more.
+	int kinds = 1;           ///< So many files: "motor", "motor2", "motor3". A pack may have fewer: then the first one.
+};
+const SoundSpec &SpecOf(Sound sound);
+
+/** Which of the files of a sound, and its pitch: so that two models differ, and two of one model a little. It never changes for the same vehicle or place. */
+struct Timbre { uint8_t kind = 0; double pitch = 1; double start = 0; }; ///< Kind: 0 is the first file, 1 has a 2 behind its name. Start: where in its loop it begins, from 0 to 1.
+std::string FileOf(Sound sound, const Timbre &timbre); ///< "motor2"
+
+/** Who listens: the camera. */
+struct Listener {
+	Vec3 ear;
+	uint8_t company = 0;     ///< For the till, and for own messages. 0: only looks.
+	size_t most = 24;        ///< So many sounds that go on at once.
+	SkyChoices sky;
+	double part = 0;         ///< Of a step, from 0 to 1, that the picture is ahead.
+};
+
+struct Voice {
+	Sound sound = Sound::Wheels;
+	uint64_t key = 0;        ///< The same as long as it is the same source, so that a sound goes on.
+	Vec3 p;
+	double loud = 0;         ///< From 0 to 1, with the distance. Without the volume of its group.
+	double speed = 0;        ///< From 0 to 1, for its pitch.
+	double effort = 0;       ///< From 0 to 1: how hard an engine works, or how busy a place is.
+	Bed on = Bed::Ground;    ///< On a bridge it rings, in a tunnel it is dull.
+	Timbre timbre;
+};
+/** What goes on around the listener, the loudest first. Ask some times in a second, on the thread of the game. */
+std::vector<Voice> VoicesNear(const World &world, const Listener &listener);
+
+/** The soft background of a region, for a camera high above. Each from 0 to 1. */
+struct Backdrop { double high = 0, town = 0, work = 0, traffic = 0, farm = 0, forest = 0, jungle = 0, water = 0, wind = 0, rain = 0; };
+Backdrop BackdropAt(const World &world, const Listener &listener);
+
+struct Noted {
+	Sound sound = Sound::Click;
+	Vec3 p;
+	bool everywhere = false; ///< Not at a place: always as loud.
+	double loud = 1;
+	double delay = 0;        ///< Seconds. The thunder comes after the lightning.
+	int64_t money = 0;       ///< Till: cents.
+	Timbre timbre;
+};
+/** Notices what has happened since it was asked for the last time. Each screen has one. After loading another game: a new one. */
+class Ears {
+public:
+	std::vector<Noted> Listen(const World &world, const Listener &listener);
+private:
+	bool awake = false;
+	uint64_t tick = 0;
+	uint32_t news = 0;
+	std::set<uint32_t> broken;
+	std::map<uint32_t, int64_t> paid;    ///< For each vehicle: what its last visit earned, as far as the till has rung.
+};
+/** The sound of a command of this player that was carried out. COUNT: none. */
+Sound SoundOf(const Command &command);
+
+/* ---------------------------------------------------------------- Smoke */
+
+/** How hard an engine works now, from 0 to 1. */
+double EffortOf(const Railway &railway, const RealTrain &train);
+struct Smoke { double steam = 0, dark = 0, sparks = 0; bool broken = false; }; ///< From 0 to 1. Broken: black smoke, and it stands still.
+Smoke SmokeOf(const Railway &railway, const RealTrain &train);
+Sound VoiceOf(const TrainModel &model); ///< Steam, Diesel, Electric or Monorail.
+Sound VoiceOf(const RoadModel &model);
+Sound VoiceOf(const ShipModel &model);
+Sound VoiceOf(const PlaneModel &model);
+/** From the data of a model, so also for those of an add-on. Id: of the vehicle. Kinds: steam large, small; diesel old, new; electric old, new; motor bus, truck, from before 1945; tram old, new;
+ *  motorship large, small; propeller with cylinders, with a turbine; jet old, new. */
+Timbre TimbreOf(const TrainModel &model, uint32_t id);
+Timbre TimbreOf(const RoadModel &model, uint32_t id);
+Timbre TimbreOf(const ShipModel &model, uint32_t id);
+Timbre TimbreOf(const PlaneModel &model, uint32_t id);
+/** Its whistle or horn. Whistle: middle, small, large. Horn: diesel, electric, monorail. Ship's horn: large, small. */
+Timbre CallOf(const TrainModel &model, uint32_t id);
+Timbre CallOf(const ShipModel &model, uint32_t id);
+bool Awake(const Industry &industry, int32_t day); ///< It works, and vehicles come: smoke, moving parts, light. Day: Clock::day.
+
+/* ---------------------------------------------------------------- Music */
+
+/** What the player has in the folder with music. */
+struct Piece { std::string name; int32_t from = 0, until = 9999; bool night = false; }; ///< Years that it fits. Night: only in the dark.
+/** The number of the piece to play after so many others: every one that fits has its turn before one comes again, and never the same twice in a row. -1: none.
+ *  @param own The list of the player. Empty: everything that fits the time. */
+int NextPiece(const std::vector<Piece> &pieces, const std::vector<int> &own, int32_t year, bool dark, uint32_t seed, uint32_t played, int last);
+
+/* ---------------------------------------------------------------- The camera that travels by itself */
+
+struct View {
+	enum class What : uint8_t { Valley, Town, Train, Ship, Harbour, Industry, Airport, COUNT } what = What::Valley;
+	uint32_t id = 0;         ///< Of the town, train, ship, station or industry. Follow a train or ship.
+	Vec3 p;                  ///< To look at, when it begins.
+	double turn = 0, distance = 400, slope = 0.5; ///< Where the camera is: direction in radians, metres, and radians above the horizon.
+	double round = 0;        ///< Radians in a second that it goes round.
+	double seconds = 20;
+};
+/** @param number 0, 1, 2 and so on. What there is to see changes: ask when the last view is over. */
+View NextView(const World &world, uint32_t seed, uint32_t number);
+
+} // namespace rv
