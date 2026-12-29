@@ -104,6 +104,33 @@ static void TestPlaces()
 		Check(w.Cities()->districts.back().wish == Wish::Workshops && w.Cities()->districts.back().floors == 4, "and the town knows it");
 		Press(w, ButtonOf(Make(w, ask), 23), ask, "removing it");
 	}
+	/* Stations: of a rival, seen by that company. */
+	const Station *stop = nullptr;
+	for (auto &[sid, t] : w.Stops()->all) if (t.company == 2 && !t.part_of && (!stop || t.rated.size() > stop->rated.size())) stop = &t;
+	Check(stop && !stop->rated.empty(), "a station with service");
+	if (stop) {
+		const uint32_t at = stop->id;
+		Look(w, For(Window::Stations), "stations");
+		for (int k = 0; k < 5; k++) for (int f = 0; f < 5; f++) { Ask a = For(Window::Stations).With(0, f); a.sort = k; a.down = f & 1; const std::string bad = Wrong(Make(w, a), a); if (!bad.empty()) Check(false, bad); }
+		for (auto &[kind, r] : stop->rated) { Ask a = For(Window::Station, at); a.tab = int32_t(kind) + 1; Look(w, a, "station-" + std::to_string(int(kind))); }
+		Ask other = For(Window::Station, at);
+		other.company = 1;
+		const Sheet seen = Look(w, other, "station-other", false);
+		Check(!ButtonOf(seen, 3)->enabled && !ButtonOf(seen, 5)->enabled, "others cannot change it");
+		ask = For(Window::Station, at);
+		Given g;
+		g.text = "Bellwater Junction";
+		Press(w, ButtonOf(Make(w, ask), 3), ask, "a new name for a station", g);
+		Check(w.Stops()->all.at(at).name == g.text, "and it has it");
+		g.place = {stop->x / 1000.0 + 20, stop->y / 1000.0};
+		Press(w, ButtonOf(Make(w, ask), 4), ask, "moving its name", g);
+		const Sheet s = Make(w, ask);
+		if (const Button *b = ButtonOf(s, 5); b->enabled) { g.number = b->input.options.back().value; Press(w, b, ask, "another look", g); }
+		if (const Button *b = ButtonOf(s, 6)) { g.number = b->input.options.back().value; Press(w, b, ask, "only one industry", g); Check(w.Stops()->all.at(at).only == uint32_t(g.number), "and it is so"); }
+		ask = For(Window::Stations);
+		Press(w, ButtonOf(Make(w, ask), 101), ask, "sharing stations");
+		Check(w.Stops()->MayStop(at, 1) && ButtonOf(Make(w, ask), 101)->pressed, "the other may stop there now");
+	}
 	ask = For(Window::Towns);
 	bool founded = false;
 	for (int k = 0; k < 400 && !founded; k++) {
@@ -138,7 +165,7 @@ static void TestPlaces()
 		Check(town->name == g.text, town->name);
 	} else std::printf("     Creative cannot be chosen later\n");
 	/* What is gone says so. */
-	for (Window k : {Window::Town, Window::Building, Window::District, Window::Industry}) Check(Make(w, For(k, 999999)).gone, "a window about nothing is gone");
+	for (Window k : {Window::Town, Window::Building, Window::District, Window::Industry, Window::Station}) Check(Make(w, For(k, 999999)).gone, "a window about nothing is gone");
 }
 
 } // namespace rvui

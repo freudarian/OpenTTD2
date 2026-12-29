@@ -116,10 +116,10 @@ void Together::Update(double seconds)
 		}});
 
 	if (this->guest) {
-		const bool before = this->guest->Stands() == on::Guest::State::Ended;
 		this->guest->Update(seconds);
 		if (this->inside || this->guest->Now()) this->Remember(this->address, this->guest->Room().rules.name, this->guest->Pass());
-		if (!before && this->guest->Stands() == on::Guest::State::Ended) {
+		if (!this->over && this->guest->Stands() == on::Guest::State::Ended) {
+			this->over = true;
 			this->wire.Close(this->line);
 			this->lost = this->guest->Why() == on::End::Lost || this->guest->Why() == on::End::Slow || this->guest->Why() == on::End::Differs;
 			if (this->problem.empty()) this->problem = this->guest->Text();
@@ -187,7 +187,7 @@ std::string Together::Join(const std::string &where)
 	if (this->inside) { this->inside = false; this->guest = nullptr; if (this->fresh) this->fresh(); }
 	this->address = this->wishes.address = where;
 	this->problem.clear();
-	this->lost = false;
+	this->lost = this->over = false;
 	on::Ticket ticket;
 	for (const Known &k : this->wishes.known) if (k.address == where) ticket = k.ticket;
 	this->line = this->wire.Dial(where);

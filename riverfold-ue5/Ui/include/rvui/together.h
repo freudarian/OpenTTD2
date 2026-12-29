@@ -87,7 +87,7 @@ private:
 	uint32_t line = 0;                     ///< Of the guest.
 	std::string address;                   ///< Where the guest is.
 	std::string problem;                   ///< Why the last game with somebody else ended.
-	bool open = false, inside = false, lost = false;
+	bool open = false, inside = false, lost = false, over = false; ///< Over: the player knows that it ended.
 	std::deque<rv::online::Chat> chat;
 	int unread = 0;
 	std::set<uint8_t> silent;              ///< Players whose chat is not shown.

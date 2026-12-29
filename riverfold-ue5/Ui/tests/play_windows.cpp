@@ -95,9 +95,9 @@ static void TestPlay()
 
 	/* A company, its door, and changing places. */
 	Check(bob->Press(Window::Players, "New company").empty(), "asking for a company");
-	Until([&] { frame(); return bob->t.Company() != 0; });
+	Until([&] { frame(); return bob->t.Company() != 0 && bob->done; }, 5);
 	const uint8_t his = bob->t.Company();
-	Check(his > 1 && bob->done == 1, "Bob has a company", his);
+	Check(his > 1 && bob->done == 1, "Bob has a company, and " + std::to_string(bob->done) + " answers", his);
 	Check(bob->Press(Window::Players, "With a password", Text("rails")).empty(), "a door with a password");
 	auto door = [&](uint8_t c) { for (const Row &r : a.See(Window::Players).parts.at(2).rows) if (r.key == c) return r.cells.at(2).text; return std::string(); };
 	Until([&] { frame(); return door(his) == "With a password"; });

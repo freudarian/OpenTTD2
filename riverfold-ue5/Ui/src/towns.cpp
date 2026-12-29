@@ -245,7 +245,7 @@ const std::vector<Maker> &PlaceWindows()
 {
 	static const std::vector<Maker> list{
 		{Window::Towns, "Towns", MakeTowns}, {Window::Town, "Town", MakeTown}, {Window::Building, "Building", MakeBuilding}, {Window::Districts, "Districts", MakeDistricts}, {Window::District, "District", MakeDistrict},
-		{Window::Industries, "Industries", MakeIndustries}, {Window::Industry, "Industry", MakeIndustry}, {Window::NewIndustry, "New industry", MakeNewIndustry}, {Window::News, "News", MakeNews},
+		{Window::Industries, "Industries", MakeIndustries}, {Window::Industry, "Industry", MakeIndustry}, {Window::NewIndustry, "New industry", MakeNewIndustry}, {Window::News, "News", MakeNews}, {Window::Station, "Station", MakeStation}, {Window::Stations, "Stations", MakeStations},
 	};
 	return list;
 }

@@ -13,6 +13,8 @@ Sheet MakeIndustries(const rv::World &w, const Ask &ask);
 Sheet MakeIndustry(const rv::World &w, const Ask &ask);
 Sheet MakeNewIndustry(const rv::World &w, const Ask &ask);
 Sheet MakeNews(const rv::World &w, const Ask &ask);
+Sheet MakeStations(const rv::World &w, const Ask &ask);
+Sheet MakeStation(const rv::World &w, const Ask &ask);
 
 /** Another window for the same player. */
 inline Ask OpenAt(const Ask &ask, Window window, uint32_t about = 0) { Ask a; a.window = window; a.company = ask.company; a.player = ask.player; a.count = ask.count; a.eye = ask.eye; a.about = about; return a; }
