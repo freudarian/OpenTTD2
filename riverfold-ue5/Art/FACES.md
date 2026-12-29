@@ -3,6 +3,7 @@
 Founders and tycoons with a character of their own, since 2026-12-29, as Joris asked: natural proportions and closed mouths, with bold suits and patterns, dyed hair, striking glasses, jewellery and beards on a bright background in the colour of the company. The ten numbers mean the same parts as before, with the same number of choices, so rules and saves don't change. Only the pictures do.
 
 - The colours and patterns of the clothes and the jewellery follow from the choice of clothes, the glasses and the head. Cloth always stands out against the background, so it also changes with the colours of the company.
+- The background effect (hills, rays, bands or arcs) rises from below and fades on the way up. Nothing is centred on the head, because Joris saw a halo in it.
 - Colours of hair 5, 6 and 7 are dyed (pink, teal, violet): eyebrows and beard then keep a natural colour.
 
 `rvart/face.h` draws a small picture from the ten numbers in `rv::Company::face`. There are no meshes and no assets: `DrawFace` gives the pixels, and the game makes a texture from them.

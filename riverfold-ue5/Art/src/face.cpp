@@ -102,20 +102,23 @@ private:
 	static V3 Against(int i, V3 a, V3 b, double much = .34) { for (int k = 0; k < 16; k++) { const V3 c = Bold(i + k * 3); if (Apart(c, a) > much && Apart(c, b) > much) return c; } return Bold(i); }
 	V3 Wall() const { return Muted(this->a.colours[0], 1.05) * .95; }
 
+	/** Nothing here may be centred on the head: a disc or rays around it look like a halo. All of it rises from below and fades on the way up. */
 	void Back()
 	{
-		const V3 base = this->Wall(), light = Mix(base * 1.45, {.85, .80, .70}, .22), second = Mix(base, Muted(this->a.colours[1], 1), .32);
+		const V3 base = this->Wall(), second = Mix(base, Muted(this->a.colours[1], 1), .36), light = Mix(base * 1.35, {.85, .80, .70}, .16);
 		const int kind = (this->outfit + this->Get(FacePart::Head)) % 4;
 		this->c.All([=](double x, double y) {
-			const double d = std::hypot(x, y - .34), t = std::atan2(y - .34, x);
-			double on = 0;
+			const double up = Smooth(-.95, .75, y), fade = 1 - Smooth(-.55, .62, y);
+			V3 k = Mix(light, base * .78, up);
 			switch (kind) {
-				case 0: on = Smooth(.745, .735, d); break;                                       // A disc.
-				case 1: on = Smooth(-.03, .03, std::sin(t * 14)) * Smooth(.3, .9, d) * .55; break; // Rays.
-				case 2: on = Smooth(-.05, .05, std::sin((x + y) * 11)) * .40; break;              // Broad bands.
-				default: on = Smooth(-.04, .04, std::sin(d * 24)) * .40; break;                    // Rings.
+				case 0: { /* Two soft hills. */
+					const double far = .02 + .13 * std::sin(x * 2.3 + .7), near = -.25 + .12 * std::sin(x * 2.9 + 3.4);
+					k = Mix(k, Mix(k, second, .55), Smooth(.008, -.008, y - far)); k = Mix(k, Mix(k, second * .8, .60), Smooth(.008, -.008, y - near)); break; }
+				case 1: k = Mix(k, second, .75 * fade * Smooth(-.06, .06, std::sin(std::atan2(y + 1.5, x + 1.5) * 34))); break;  // Rays from the corner below.
+				case 2: k = Mix(k, second, .60 * fade * Smooth(-.05, .05, std::sin((x + y) * 11))); break;                         // Broad bands.
+				default: k = Mix(k, second, .65 * fade * Smooth(-.05, .05, std::sin(std::hypot(x - 1.15, y + 1.25) * 17))); break; // Wide arcs from the other corner.
 			}
-			return Mix(Mix(base, kind == 0 ? light : second, on), base * .45, Smooth(.55, 1.5, std::hypot((x + .15) * .85, y - .25)));
+			return k;
 		});
 	}
 
