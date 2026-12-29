@@ -173,6 +173,8 @@ public:
 	FVector ViewPoint = FVector::ZeroVector; ///< Metres. The player sets this before each frame.
 	FVector ViewWay = FVector(1, 0, 0);      ///< Where the camera looks.
 	UPROPERTY() TObjectPtr<class UMaterialParameterCollection> SkyValues; ///< Wet, white and lit, for all materials.
+	UPROPERTY() TArray<TObjectPtr<class UPointLightComponent>> LampLights; ///< For the lamps nearest to the camera.
+	double LampsAsked = -1e9;
 	float LitWindows = 0;                    ///< The part of the windows with light.
 	double LitAsked = -1e9;
 	bool bBuilding = false;                  ///< A tool is in the hand: then the night is as clear as the day.

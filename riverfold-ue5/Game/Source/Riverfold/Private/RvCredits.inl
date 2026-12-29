@@ -1,0 +1,11 @@
+/* Made by Scripts/credits.py from Sound/CREDITS.md. Do not change it by hand. */
+	TEXT("\"Old car, start attempts with a crank, start, idling, motor shut down, Buick, a 1929 model\" by YleArkisto, CC BY 4.0, https://freesound.org/s/327925/"),
+	TEXT("\"trolley car ride.wav\" by Tomlija, CC BY 3.0, https://freesound.org/s/99637/"),
+	TEXT("\"Diesel Locomotive V16 GE Engine Idling (Loop)\" by WeenyBeany, CC BY 4.0, https://freesound.org/s/773336/"),
+	TEXT("\"Skytrain Acceleration FS.wav\" by Sailor55, CC BY 4.0, https://freesound.org/s/87317/"),
+	TEXT("\"hovercarft.wav\" by Bradduhig, CC BY 3.0, https://freesound.org/s/155331/"),
+	TEXT("\"Ambience, Machine Factory, A.wav\" by InspectorJ (www.jshaw.co.uk), CC BY 4.0, https://freesound.org/s/385943/"),
+	TEXT("\"180081 Sheep Farm 01.WAV\" by FST180081, CC BY 4.0, https://freesound.org/s/441801/"),
+	TEXT("\"seaport ambience 140428_0179.wav\" by klankbeeld, CC BY 4.0, https://freesound.org/s/237364/"),
+	TEXT("\"Strong Wind & Creaking Trees\" by eqavox, CC BY 4.0, https://freesound.org/s/716433/"),
+	TEXT("\"solid steel hammering LOOP 130903_00.wav\" by klankbeeld, CC BY 4.0, https://freesound.org/s/207758/"),

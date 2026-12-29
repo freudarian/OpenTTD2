@@ -146,6 +146,7 @@ void ARvPlayer::Play(float Delta)
 	if (Hit(EKeys::H)) { WantedFocus = FVector(World->Home().x, World->Home().y, 0); WantedDistance = 700; bFollow = false; }
 	if (Hit(EKeys::L)) World->SetLumen(!World->IsLumenOn());
 	if (Hit(EKeys::F1)) bHelp = !bHelp;
+	if (Hit(EKeys::F8)) bCredits = !bCredits;
 	if (Hit(EKeys::F5)) { if (World->Save(QuickName())) Tell(TEXT("Saving..."), true); else Tell(TEXT("The test region cannot be saved"), false); }
 	if (Hit(EKeys::F9) && !ARvWorld::Load(this, QuickName())) Tell(TEXT("There is no saved game yet. F5 makes one."), false);
 	if (!World->Report.IsEmpty()) { Tell(World->Report, true); World->Report.Empty(); }
@@ -1240,9 +1241,22 @@ void ARvHud::DrawHUD()
 	for (float Ms : P->Recent) { Sum += Ms; Worst = FMath::Max(Worst, double(Ms)); }
 	DrawRect(Panel, 14 * S, 14 * S, 270 * S, 30 * S);
 	DrawText(FString::Printf(TEXT("%.0f fps   longest %.0f ms   Lumen %s"), P->Recent.Num() * 1000 / FMath::Max(1.0, Sum), Worst, P->World->IsLumenOn() ? TEXT("on") : TEXT("off")), Pale, 22 * S, 20 * S, Font, S);
+	if (P->bCredits)
+	{
+		/* Their licences ask that they are named in the game. */
+		static const TCHAR* const Names[] = {
+#include "RvCredits.inl"
+		};
+		const float Wide = 1010 * S, High = (74 + UE_ARRAY_COUNT(Names) * 20) * S, X = (Canvas->ClipX - Wide) / 2, Y = (Canvas->ClipY - High) / 2;
+		DrawRect(Panel, X, Y, Wide, High);
+		DrawText(TEXT("Sounds in Riverfold"), Pale, X + 14 * S, Y + 10 * S, Font, S * 1.2f);
+		DrawText(TEXT("These recordings by others were cut, made even in loudness, turned into loops and mixed for the game."), Pale, X + 14 * S, Y + 38 * S, Font, S);
+		for (int32 i = 0; i < UE_ARRAY_COUNT(Names); i++) DrawText(Names[i], Pale, X + 14 * S, Y + (62 + i * 20) * S, Font, S);
+		return;
+	}
 	if (!P->bHelp || P->Window.bIsValid) return;
 	const TCHAR* Help[] = {TEXT("W A S D   move (Shift: faster)"), TEXT("Wheel   zoom to the mouse"), TEXT("Hold right mouse, Q, E   turn"), TEXT("1 - 0   tools, left mouse to use"), TEXT("Ctrl + wheel   brush size, or height"), TEXT("R F   end of the line up or down"), TEXT("X   straight or smooth road"), TEXT("Pull from the start   direction"), TEXT("Right click, Esc   end the line"), TEXT("Ctrl + Z   undo"), TEXT("Click on a train, depot or station"),
-		TEXT("T   follow the train"), TEXT("H   back to the town"), TEXT("L   Lumen on or off"), TEXT("F2 F3 F4 F6 F7   windows"), TEXT("N   names on the map"), TEXT("F5   save     F9   load"), TEXT("F1   hide this"), TEXT("Alt + F4   stop")};
+		TEXT("T   follow the train"), TEXT("H   back to the town"), TEXT("L   Lumen on or off"), TEXT("F2 F3 F4 F6 F7   windows"), TEXT("N   names on the map"), TEXT("F5   save     F9   load"), TEXT("F8   whose sounds you hear"), TEXT("F1   hide this"), TEXT("Alt + F4   stop")};
 	DrawRect(Panel, 14 * S, 52 * S, 270 * S, 10 * S + UE_ARRAY_COUNT(Help) * 20 * S);
 	for (int32 i = 0; i < UE_ARRAY_COUNT(Help); i++) DrawText(Help[i], Pale, 22 * S, (57 + i * 20) * S, Font, S);
 }

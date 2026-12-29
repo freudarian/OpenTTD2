@@ -10,6 +10,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Kismet/KismetMaterialLibrary.h"
+#include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Engine/StaticMesh.h"
@@ -724,6 +725,44 @@ void ARvWorld::UpdateSky(float Delta)
 				LitWindows = float(Dark * Evening);
 			}
 			else LitWindows = float(Lit) / Asked;
+		}
+		/* Light on the ground under the lamps nearest to the camera. More than these would cost too much. */
+		if (FMath::Abs(Seconds - LampsAsked) > 0.4 || On == 0)
+		{
+			LampsAsked = Seconds;
+			static const float Candela = [] { float V = 9000; FParse::Value(FCommandLine::Get(), TEXT("RvLampLight="), V); return V; }();
+			const int32 Most = 24;
+			TArray<TPair<double, FVector>> Near;
+			if (On > 0) for (const auto& [Key, C] : HomeCells)
+			{
+				if (C.Content.Lamps.IsEmpty() || FVector::Dist2D(C.Content.Origin / 100, ViewPoint) > 900) continue;
+				for (const FVector& L : C.Content.Lamps)
+				{
+					const double Far = FVector::Dist(L, ViewPoint) - 60 * FVector::DotProduct((L - ViewPoint).GetSafeNormal(), ViewWay);
+					if (Far < 420 && LampOn(GetTypeHash(FIntVector(FMath::RoundToInt32(L.X * 10), FMath::RoundToInt32(L.Y * 10), 7)), Dark)) Near.Add({Far, L});
+				}
+			}
+			Near.Sort([](const TPair<double, FVector>& A, const TPair<double, FVector>& B) { return A.Key < B.Key; });
+			for (int32 i = 0; i < Most; i++)
+			{
+				if (i >= Near.Num()) { if (LampLights.IsValidIndex(i)) LampLights[i]->SetVisibility(false); continue; }
+				if (!LampLights.IsValidIndex(i))
+				{
+					UPointLightComponent* Made = NewObject<UPointLightComponent>(this);
+					Made->SetMobility(EComponentMobility::Movable);
+					Made->SetupAttachment(RootComponent);
+					Made->SetIntensityUnits(ELightUnits::Candelas);
+					Made->SetIntensity(Candela);
+					Made->SetLightColor(FLinearColor(1, 0.78f, 0.5f));
+					Made->SetAttenuationRadius(2200);
+					Made->SetSourceRadius(12);
+					Made->SetCastShadows(false);
+					Made->RegisterComponent();
+					LampLights.Add(Made);
+				}
+				LampLights[i]->SetWorldLocation(Near[i].Value * 100);
+				LampLights[i]->SetVisibility(true);
+			}
 		}
 		auto Put = [this](const TCHAR* Name, float Value) { UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, Name, Value); };
 		static const float LampGlow = [] { float V = 900; FParse::Value(FCommandLine::Get(), TEXT("RvLampGlow="), V); return V; }();

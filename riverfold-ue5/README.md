@@ -38,6 +38,8 @@ Aircraft roll over the lanes, take off, fly with their shadow, land and stand at
 
 In the track tool, K chooses the kind of track that exists in that year: plain, electric with masts and wires, monorail (from 1984) on a beam, and maglev (from 2010) on a guideway. Each kind carries only its own trains, which lean into the bends with their track. A switch of a monorail bends its whole beam to the leg that a train has claimed, where two beams cross the one that is needed comes up, and at a road the beam lies in the asphalt until the arms are down (`shots NAME -RvWays -RvYear=2015` builds each kind with a depot, a road, a crossing and a switch, and runs a train on it; with `-RvWaysStill` the trains stay inside).
 
+Sound, the hour and the weather come from the rules in `Sim` (`rv/sound.h`, `rv/weather.h`). The game plays the voices near the camera, turns the sun and the moon, and shows clouds, rain, snow, mist and lightning. Streets get wet, snow stays on the ground, and lamps and windows go on in the dark; the 24 lamps nearest to the camera also shine on the ground. F8 lists the recordings by others that must be named (`Scripts/credits.py` makes that list from `Sound/CREDITS.md`). `Scripts/dev.sh assets -RvSounds` brings in the sounds, which are not in git. Tests and pictures keep a fixed sky unless they get `-RvSky`; then `-RvHour=21`, `-RvFine`, `-RvRain=0.8`, `-RvSnow=0.7`, `-RvMist=1` and `-RvWhite=0` choose the hour and the weather. `Scripts/dev.sh listen NAME` takes pictures with sound, very soft, and writes what plays to the log.
+
 `shots NAME -RvTrains` builds two lines that cross, lets two trains collide and takes pictures of it.
 
 `shots NAME -RvSpans -RvYear=2010` shows all bridges and some tunnels.

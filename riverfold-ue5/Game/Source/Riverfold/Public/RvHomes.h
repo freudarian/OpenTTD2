@@ -27,6 +27,7 @@ struct FRvHomes
 	TArray<float> Tint[rv::art::piece::COUNT]; ///< Three for each instance.
 	TArray<FRvMover> Movers;                   ///< Wheels, belts and animals.
 	TArray<FRvSmoke> Smoke;                    ///< Chimneys, steam and dust.
+	TArray<FVector> Lamps;                     ///< Where lamps shine from, in metres.
 	TSharedPtr<FRvGpuMesh> Fields;             ///< The colour of the crops, for far away.
 	TSharedPtr<FRvGpuMesh> Bodies;             ///< Platforms, which bend with the tracks.
 	FVector Origin = FVector::ZeroVector;

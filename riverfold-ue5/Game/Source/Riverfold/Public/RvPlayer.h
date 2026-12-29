@@ -34,6 +34,7 @@ public:
 	UPROPERTY() TObjectPtr<ARvWorld> World;
 	int32 Tool = RvLook;
 	double Radius = 45, Strength = 1;
+	bool bCredits = false; ///< The list of recordings by others.
 	bool bHelp = true, bFollow = false, bHasPoint = false, bTest = false, bLoading = false;
 	float Loaded = 0;                  ///< From 0 to 1.
 	FVector Point = FVector::ZeroVector;

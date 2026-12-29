@@ -130,6 +130,8 @@ struct FBuilder
 	void Add(const art::Placement& P)
 	{
 		Out.Where[P.piece].Add(PlaceOf(P));
+		const double Lamp = P.piece == art::piece::STREET_LAMP ? 4.3 : P.piece == art::piece::PLATFORM_LAMP ? 3.4 : P.piece == art::piece::PARAPET_LAMP ? 2.6 : P.piece == art::piece::WALL_LAMP ? 0.01 : 0;
+		if (Lamp > 0) Out.Lamps.Add(FVector(P.frame.o.x + P.frame.z.x * Lamp * P.scale + P.frame.x.x * 0.35, P.frame.o.y + P.frame.z.y * Lamp * P.scale + P.frame.x.y * 0.35, P.frame.o.z + P.frame.z.z * Lamp * P.scale));
 		Out.Tint[P.piece].Append({float(P.tint.x), float(P.tint.y), float(P.tint.z)});
 	}
 	void Put(int32 Piece, double X, double Y, double Turn, double Scale)
