@@ -122,6 +122,50 @@ void ARvHud::DrawNames(ARvPlayer& P, float S)
 		if (const double Far = FVector::Dist(Eye, FVector(T.Place, 0)); T.Company == 1 && Far > 120 && Far < 4500) Name(T.Name, T.Place, 22, 0.95f * S, Gold, ERvAct::Station, T.Id);
 }
 
+/** The map window: the land, what is built, the vehicles as dots and where the camera is. A click goes there. */
+void ARvHud::DrawChart(ARvPlayer& P, float S)
+{
+	P.ChartBox = FBox2D(ForceInit);
+	const auto Shown = P.World->Now().Overview;
+	if (!P.bChart || !Shown || Shown->Size <= 0) return;
+	if (!ChartTexture || ChartTexture->GetSizeX() != Shown->Size)
+	{
+		ChartTexture = UTexture2D::CreateTransient(Shown->Size, Shown->Size, PF_B8G8R8A8);
+		ChartTexture->SRGB = true;
+		ChartTexture->Filter = TF_Bilinear;
+		ChartShown = nullptr;
+	}
+	if (ChartShown != Shown.Get() && ChartTexture && ChartTexture->GetPlatformData())
+	{
+		FTexture2DMipMap& Mip = ChartTexture->GetPlatformData()->Mips[0];
+		if (void* Data = Mip.BulkData.Lock(LOCK_READ_WRITE)) { FMemory::Memcpy(Data, Shown->Pixels.GetData(), Shown->Pixels.Num() * sizeof(FColor)); }
+		Mip.BulkData.Unlock();
+		ChartTexture->UpdateResource();
+		ChartShown = Shown.Get();
+	}
+	UFont* Font = GEngine->GetMediumFont();
+	const float Side = 380 * S, X = Canvas->ClipX - Side - 22 * S, Y = 60 * S;
+	DrawRect(Back, X - 8 * S, Y - 8 * S, Side + 16 * S, Side + 44 * S);
+	DrawTexture(ChartTexture, X, Y, Side, Side, 0, 0, 1, 1, FLinearColor::White, BLEND_Opaque);
+	P.ChartBox = FBox2D(FVector2D(X, Y), FVector2D(X + Side, Y + Side));
+	auto At = [&](double Px, double Py) { return FVector2D(X + (Px / Shown->Half.X + 1) / 2 * Side, Y + (1 - Py / Shown->Half.Y) / 2 * Side); };
+	static const FLinearColor Kinds[] = {FLinearColor(1, 0.86f, 0.25f), FLinearColor(0.35f, 0.75f, 1), FLinearColor(0.95f, 0.55f, 0.2f), FLinearColor(0.6f, 1, 0.55f), FLinearColor(0.75f, 0.85f, 1), FLinearColor(1, 1, 1)};
+	int32 Count[3] = {0, 0, 0};
+	for (const Dot& D : Shown->Dots)
+	{
+		const FVector2D Q = At(D.p.x, D.p.y);
+		const FLinearColor C = D.mood == Dot::Mood::Trouble ? FLinearColor(1, 0.15f, 0.1f) : Kinds[FMath::Min(int32(D.kind), 5)] * (D.mood == Dot::Mood::Stands ? 0.6f : 1.0f);
+		DrawRect(FLinearColor::Black, Q.X - 3 * S, Q.Y - 3 * S, 6 * S, 6 * S);
+		DrawRect(FLinearColor(C.R, C.G, C.B, 1), Q.X - 2 * S, Q.Y - 2 * S, 4 * S, 4 * S);
+		Count[FMath::Min(int32(D.mood), 2)]++;
+	}
+	/* Where the camera is. */
+	const FVector2D Eye = At(FMath::Clamp(P.World->ViewPoint.X, -Shown->Half.X, Shown->Half.X), FMath::Clamp(P.World->ViewPoint.Y, -Shown->Half.Y, Shown->Half.Y));
+	DrawRect(FLinearColor::White, Eye.X - 7 * S, Eye.Y - 1 * S, 14 * S, 2 * S);
+	DrawRect(FLinearColor::White, Eye.X - 1 * S, Eye.Y - 7 * S, 2 * S, 14 * S);
+	DrawText(FString::Printf(TEXT("Map (M)    %d vehicles drive, %d stand, %d in trouble    click to go there"), Count[0], Count[1], Count[2]), Ink, X, Y + Side + 10 * S, Font, 0.9f * S);
+}
+
 void ARvHud::DrawSheet(ARvPlayer& P, float S)
 {
 	const FRvMoment& Now = P.World->Now();
@@ -429,7 +473,7 @@ void ARvPlayer::ShootSheets(float Delta)
 			}
 			case 5: OpenSheet(RvStations); break;
 			case 6: OpenSheet(RvNews); break;
-			case 7: OpenSheet(RvFirms); break;
+			case 7: OpenSheet(RvFirms); bChart = true; World->WantChart(true); break;
 			case 8:
 			{
 				Page Sheet;

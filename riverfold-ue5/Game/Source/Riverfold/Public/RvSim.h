@@ -12,6 +12,7 @@
 #include "rv/paper.h"
 #include "rv/flood.h"
 #include "rv/layers.h"
+#include "rv/survey.h"
 #include "rv/sound.h"
 #pragma pop_macro("OUT")
 #pragma pop_macro("IN")
@@ -125,6 +126,9 @@ struct FRvWorksInfo
 	TArray<FString> Takes, Makes;
 };
 struct FRvNewsLine { FString Date, Text; FVector2D Place = FVector2D::ZeroVector; bool bPlace = false; };
+/** The whole map from above with all that is built, and the vehicles on it. Made once in a second while the map window is open. */
+struct FRvChart { int32 Size = 0; TArray<FColor> Pixels; std::vector<rv::Dot> Dots; FVector2D Half = FVector2D::ZeroVector; };
+
 /** Another company, for the window with all of them. */
 struct FRvFirm { uint8 Id = 0; FString Name, Manager; int64 Value = 0; int32 Rating = 0; bool bComputer = false, bForSale = false, bLetIn = false, bShares = false; };
 
@@ -179,6 +183,7 @@ struct FRvMoment
 	std::vector<rv::RoadWreck> RoadWrecks;
 	TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> Infos;
 	TSharedPtr<const FRvBooks, ESPMode::ThreadSafe> Books;
+	TSharedPtr<const FRvChart, ESPMode::ThreadSafe> Overview;   ///< Only while the map window is open.
 	std::vector<rv::Train> Trains;
 	int32 Day = 0;                                           ///< Of the money clock.
 	rv::Date Date;

@@ -158,6 +158,7 @@ void ARvPlayer::Play(float Delta)
 	const TPair<FKey, int32> Sheets[] = {{EKeys::F2, RvMoney}, {EKeys::F3, RvTowns}, {EKeys::F4, RvWorksList}, {EKeys::F6, RvStations}, {EKeys::F7, RvNews}};
 	if (World->Now().Map) for (const auto& [Which, What] : Sheets) if (Hit(Which)) OpenSheet(Sheet == What ? RvNoSheet : What);
 	if (Hit(EKeys::N)) bNames = !bNames;
+	if (Hit(EKeys::M) && World->Now().Map) { bChart = !bChart; World->WantChart(bChart); }
 	if (Hit(EKeys::Escape)) { if (Sheet && !bChain) OpenSheet(RvNoSheet); else if (bChain) EndChain(); else ChooseTool(RvLook); }
 	if (Hit(EKeys::Z) && (Down(EKeys::LeftControl) || Down(EKeys::RightControl))) Undo();
 	if (Hit(EKeys::X) && Tool == RvDrawRoad) bStraight = !bStraight;
@@ -209,6 +210,16 @@ void ARvPlayer::Play(float Delta)
 	}
 	const bool bInWindow = bMouse && Window.bIsValid && Window.IsInside(Now);
 	bOverBar |= bInWindow;
+	/* A click on the map window goes there. */
+	if (bMouse && bChart && ChartBox.bIsValid && ChartBox.IsInside(Now))
+	{
+		bOverBar = true;
+		if (const auto Shown = World->Now().Overview; Shown && Hit(EKeys::LeftMouseButton))
+		{
+			const FVector2D Part = (Now - ChartBox.Min) / ChartBox.GetSize();
+			GoTo(FVector2D((Part.X * 2 - 1) * Shown->Half.X, (1 - Part.Y * 2) * Shown->Half.Y), FMath::Max(300.0, WantedDistance));
+		}
+	}
 	/* What was drawn last lies on top. */
 	if (bMouse) for (int32 i = Buttons.Num() - 1; i >= 0; i--)
 	{
@@ -1255,6 +1266,7 @@ void ARvHud::DrawHUD()
 	if (P->World->Now().Map) DrawCompany(*P, S);
 	DrawTrains(*P, S);
 	DrawMenu(*P, S);
+	DrawChart(*P, S);
 	DrawPaper(*P, S);
 
 	UFont* Font = GEngine->GetMediumFont();
@@ -1277,7 +1289,7 @@ void ARvHud::DrawHUD()
 	}
 	if (!P->bHelp || P->Window.bIsValid) return;
 	const TCHAR* Help[] = {TEXT("W A S D   move (Shift: faster)"), TEXT("Wheel   zoom to the mouse"), TEXT("Hold right mouse, Q, E   turn"), TEXT("1 - 0   tools, left mouse to use"), TEXT("Ctrl + wheel   brush size, or height"), TEXT("R F   end of the line up or down"), TEXT("X   straight or smooth road"), TEXT("Pull from the start   direction"), TEXT("Right click, Esc   end the line"), TEXT("Ctrl + Z   undo"), TEXT("Click on a train, depot or station"),
-		TEXT("T   follow the train"), TEXT("H   back to the town"), TEXT("L   Lumen on or off"), TEXT("F2 F3 F4 F6 F7   windows"), TEXT("N   names on the map"), TEXT("F5   save     F9   load"), TEXT("F8   whose sounds you hear"), TEXT("F1   hide this"), TEXT("Alt + F4   stop")};
+		TEXT("T   follow the train"), TEXT("H   back to the town"), TEXT("L   Lumen on or off"), TEXT("F2 F3 F4 F6 F7   windows"), TEXT("N   names on the map"), TEXT("M   the map"), TEXT("F5   save     F9   load"), TEXT("F8   whose sounds you hear"), TEXT("F1   hide this"), TEXT("Alt + F4   stop")};
 	DrawRect(Panel, 14 * S, 52 * S, 270 * S, 10 * S + UE_ARRAY_COUNT(Help) * 20 * S);
 	for (int32 i = 0; i < UE_ARRAY_COUNT(Help); i++) DrawText(Help[i], Pale, 22 * S, (57 + i * 20) * S, Font, S);
 }

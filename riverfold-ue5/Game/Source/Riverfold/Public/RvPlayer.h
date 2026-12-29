@@ -80,6 +80,8 @@ public:
 	int32 Sheet = RvNoSheet, Scroll = 0;
 	uint32 Subject = 0;                ///< The town or industry of the window.
 	void OpenSheet(int32 New, uint32 About = 0);
+	bool bChart = false;               ///< The map window, key M.
+	FBox2D ChartBox = FBox2D(ForceInit); ///< Where its picture is on the screen.
 	bool bNames = true;                ///< Of towns and stations, in the world.
 	std::optional<rv::Page> Paper;     ///< The page that lies open.
 	double PaperUntil = 0;
@@ -182,6 +184,9 @@ private:
 	void DrawRails(const ARvPlayer& P, float S);
 	void DrawNames(ARvPlayer& P, float S);
 	void DrawSheet(ARvPlayer& P, float S);
+	void DrawChart(ARvPlayer& P, float S);        ///< The map window.
+	UPROPERTY() TObjectPtr<class UTexture2D> ChartTexture;
+	const void* ChartShown = nullptr;
 	void DrawMenu(ARvPlayer& P, float S);
 	void DrawPaper(ARvPlayer& P, float S);
 	TArray<FString> Wrap(const FString& Text, float Wide, UFont* Font, float Scale);
