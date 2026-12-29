@@ -1,6 +1,7 @@
 // Riverfold: checks the pieces and the rules that place them.
 #include "rvart/wall.h"
 #include "rvart/face.h"
+#include "rvart/bar.h"
 #include "rvart/panel.h"
 #include "rvart/icon.h"
 #include "rvart/night.h"
@@ -9,6 +10,8 @@
 #include "rvart/trouble.h"
 #include "rvart/head.h"
 #include "rvart/town.h"
+#include "rvart/adobe.h"
+#include "rvart/yard.h"
 #include "rvart/canal.h"
 #include "rvart/harbour.h"
 #include "rvart/airport.h"
@@ -1306,7 +1309,7 @@ void Nights()
 		for (const NightLight &l : lights) {
 			double near = 1e9;
 			for (const Triangle &t : s.triangles) if (t.paint.surface == Surface::Lamp) near = std::min(near, Len((t.p[0] + t.p[1] + t.p[2]) * (1 / 3.0) - l.at));
-			CHECK(near < 1.65 || (i == piece::SHOP_WINDOW && near < 2.1) || (i == piece::LIGHT_MAST && near < 2.5) || (i == piece::RAMP_MAST && near < 2.5) || (i >= piece::TERMINAL_TOWN && i <= piece::TERMINAL_PORCH && near < 4.5) || (i == piece::HARBOUR_LIGHT || i == piece::PORTICO || i == piece::STONE_PORCH ? near < 2.6 : false) || (i == piece::ROAD_DEPOT_HALL && near < 3) || (i == piece::YARD_STORE && near < 2.5) || (i == piece::STATION_GLASS && near < 2), "the light of %s is %.2f m from its lamp", PieceAt(i).name.c_str(), near);
+			CHECK(near < 1.65 || ((i == piece::SHOP_WINDOW || (i >= piece::SHOP_FLOWERS && i <= piece::SHOP_TOYS)) && near < 2.1) || (i == piece::LIGHT_MAST && near < 2.5) || (i == piece::RAMP_MAST && near < 2.5) || (i >= piece::TERMINAL_TOWN && i <= piece::TERMINAL_PORCH && near < 4.5) || (i == piece::HARBOUR_LIGHT || i == piece::PORTICO || i == piece::STONE_PORCH ? near < 2.6 : false) || (i == piece::ROAD_DEPOT_HALL && near < 3) || (i == piece::YARD_STORE && near < 2.5) || (i == piece::STATION_GLASS && near < 2), "the light of %s is %.2f m from its lamp", PieceAt(i).name.c_str(), near);
 		}
 	}
 	/* A street of lamps: never too many, nothing jumps when the camera moves a little, and each lamp keeps its light. */
@@ -1505,10 +1508,84 @@ void Panels()
 	for (bool bars : {false, true}) { g.bars = bars; const auto p = DrawGraph(g); CHECK(p.ticks.size() >= 3 && p.ticks.front().value <= -2 && p.ticks.back().value >= 5 && p.ticks.front().y > p.ticks.back().y, "the numbers beside a graph are wrong"); }
 	std::set<std::vector<uint8_t>> seen; for (int i = 0; i < 8; i++) seen.insert(DrawGraphSign(i, {}, 20)); for (int i = 0; i < static_cast<int>(Glyph::End); i++) seen.insert(DrawGlyph(static_cast<Glyph>(i), {}, 20));
 	CHECK(seen.size() == 8 + static_cast<size_t>(Glyph::End), "two signs are equal");
+	for (double size : {1.0, .62}) for (Mood mood : {Mood::Day, Mood::Evening}) {
+		std::set<std::vector<uint8_t>> all;
+		for (int i = 0; i < static_cast<int>(Scene::End); i++) for (int j = 0; j < static_cast<int>(Press::End); j++) {
+			BarArt b; b.scene = static_cast<Scene>(i); b.press = static_cast<Press>(j); b.size = size; b.mood = mood;
+			const BarPicture p = DrawBarButton(b);
+			CHECK(p.pixels.size() == static_cast<size_t>(p.width) * p.height * 4 && p.icon_x > p.x && p.icon_x + p.icon < p.x + p.wide && p.icon_y >= 0 && p.y + p.high < p.height, "button %d %d has the wrong size", i, j);
+			for (int k = 0; k < p.width; k++) CHECK(p.pixels[static_cast<size_t>(k) * 4 + 3] < 4 && p.pixels[(static_cast<size_t>(p.height - 1) * p.width + k) * 4 + 3] < 12, "the shadow of button %d %d is cut", i, j);
+			all.insert(p.pixels);
+		}
+		CHECK(all.size() == static_cast<size_t>(Scene::End) * static_cast<size_t>(Press::End), "two buttons are equal");
+	}
+}
+
+/* Gardens never overlap, whatever way the houses stand. */
+void Yards()
+{
+	Random r(77);
+	for (int round = 0; round < 40; round++) {
+		std::vector<Lot> lots;
+		const double bend = r.In(-.02, .02), back = r.In(38, 50);
+		for (int side = 0; side < 2; side++) for (int i = 0; i < 6; i++) {
+			Lot l; l.width = r.In(8, 16); l.depth = r.In(8, 14); const double s = (i - 2.5) * 18.5;
+			l.frame.o = {side == 0 ? -l.depth / 2 + bend * s * s * .5 : -back + l.depth / 2 + bend * s * s * .5, s, 0};
+			l.frame = l.frame.Turned((side == 0 ? 0 : Pi) - std::atan(bend * s));
+			lots.push_back(l);
+		}
+		std::vector<YardArt> yards;
+		for (size_t i = 0; i < lots.size(); i++) { std::vector<Lot> near = lots; near.erase(near.begin() + static_cast<long>(i)); yards.push_back(YardOf(lots[i], near, {})); yards.back().seed = r.Bits(); yards.back().clime = static_cast<Clime>(round % 4); yards.back().year = 1900 + round * 3; }
+		int wrong = 0, tests = 0, found = 0;
+		for (size_t i = 0; i < yards.size(); i++) {
+			const YardArt &y = yards[i];
+			if (y.use == YardUse::None) continue;
+			found++;
+			for (int a = 0; a <= 8; a++) for (int b = 0; b <= 8; b++) {
+				const V3 p = y.frame.At({y.x0 + (y.x1 - y.x0) * a / 8, y.y0 + (y.y1 - y.y0) * b / 8, 0});
+				tests++;
+				for (size_t j = 0; j < yards.size(); j++) {
+					if (j == i) continue;
+					const V3 d = p - yards[j].frame.o; const double u = Dot(d, yards[j].frame.x), v = Dot(d, yards[j].frame.y);
+					const YardArt &o = yards[j];
+					const bool yard = o.use != YardUse::None && u > o.x0 + .4 && u < o.x1 - .4 && v > o.y0 + .4 && v < o.y1 - .4, house = std::abs(u) < lots[j].depth / 2 && std::abs(v) < lots[j].width / 2;
+					if (yard || house) { wrong++; break; }
+				}
+			}
+			const std::vector<Placement> out = BuildYard(y);
+			CHECK(!out.empty() && out.size() < 130, "a yard has %zu pieces", out.size());
+			for (const Placement &p : out) { const V3 d = p.frame.o - y.frame.o; const double u = Dot(d, y.frame.x), v = Dot(d, y.frame.y); CHECK(u > y.x0 - .1 && u < y.x1 + .1 && v > y.y0 - .1 && v < y.y1 + .1, "%s stands outside its yard", PieceAt(p.piece).name.c_str()); }
+		}
+		CHECK(found >= 9 && wrong == 0, "%d yards, %d of %d places lie in another plot", found, wrong, tests);
+	}
+}
+
+/* Houses of the south stand on their plot, for every kind and size, and a free corner is filled without leaving it. */
+void South()
+{
+	for (int kind = 0; kind < static_cast<int>(Town::End); kind++) for (int seed = 0; seed < 12; seed++) {
+		TownArt a; a.kind = static_cast<Town>(kind); if (!HasAdobe(a.kind)) continue;
+		a.clime = Clime::Hot; a.seed = seed; a.width = 5 + seed * 1.7; a.depth = 6 + seed % 5 * 2; a.floors = 1 + seed % 5; a.left = seed % 3 == 0; a.right = seed % 4 == 0; a.front = seed % 2 ? 3 : 0;
+		const TownLook look = BuildTown(a);
+		int doors = 0;
+		for (const Placement &p : look.still) {
+			if (p.piece == piece::ADOBE_DOOR && std::abs(p.frame.o.z) < .01) doors++;
+			if (p.piece >= piece::ADOBE_BLANK && p.piece <= piece::ADOBE_DOME) CHECK(std::abs(p.frame.o.x) < a.depth / 2 + .01 && std::abs(p.frame.o.y) < a.width / 2 + .01 && p.frame.o.z < a.floors * ADOBE_FLOOR + .2, "%s leaves its plot", PieceAt(p.piece).name.c_str());
+		}
+		CHECK(doors == 1 && look.still.size() < 260, "a house of the south has %d doors and %zu pieces", doors, look.still.size());
+	}
+	for (int i = 0; i < 400; i++) {
+		PatchArt p; p.radius = i % 60 * .1; p.seed = i; p.clime = static_cast<Clime>(i % 4); p.year = i % 2 ? 1900 : 1990;
+		const auto out = BuildPatch(p);
+		CHECK((p.radius < 1) == out.empty(), "a patch of %.1f m has %zu pieces", p.radius, out.size());
+		for (const Placement &q : out) CHECK(std::hypot(q.frame.o.x, q.frame.o.y) < p.radius, "something stands outside a patch");
+	}
 }
 
 int main()
 {
+	South();
+	Yards();
 	Pieces();
 	NoDoubles();
 	Rules();

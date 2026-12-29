@@ -1,0 +1,302 @@
+// Riverfold: how every tool works: the mouse, the panel, the preview and the click. The tools themselves are in ways, land, beside and stops.
+#include "toolkit.h"
+#include <algorithm>
+
+namespace rvui {
+
+using namespace rv;
+
+/* ---------------------------------------------------------------- The moment */
+
+Place Ground::At(const Terrain &land) const
+{
+	static const std::vector<House> NONE;
+	const Surroundings *a = this->around.get();
+	return {&land, *this->net, this->houses ? *this->houses : NONE, this->towns, this->map.get(), a ? a->buildings.get() : nullptr, a ? a->layout.get() : nullptr, a ? a->rails.get() : nullptr, a ? a->streets.get() : nullptr, a ? a->lands.get() : nullptr, this->chart.get()};
+}
+int64_t Ground::Cost(int64_t base) const { return this->creative ? 0 : MulDiv(MulDiv(base, this->costs, 100), this->index, 1000000); }
+std::string Ground::CannotPay(int64_t cents) const
+{
+	if (cents <= 0 || this->unlimited || this->creative || this->cash >= cents) return "";
+	return "This costs " + Cash(cents) + ", and you have " + Cash(this->cash) + ".";
+}
+std::string Ground::NotYours(uint8_t owner) const { return owner && owner != this->company ? "This belongs to another company." : ""; }
+
+static std::shared_ptr<const Ground> Moment(const World &w, const Hand &h, const Kit &kit)
+{
+	auto g = std::make_shared<Ground>();
+	const Economy &e = *w.Money();
+	g->net = w.Net(); g->houses = w.Houses(); g->map = w.Map(); g->around = w.Around(h.ask.company);
+	g->harbours = w.Fleet()->Harbour(); g->chart = w.Fleet()->Water();
+	g->lanes = w.Roads()->Map(); g->tracks = w.Rail()->Map();
+	g->towns = w.Here().towns;
+	g->company = h.ask.company;
+	g->year = e.Today().year;
+	g->costs = e.settings[Setting::BuildingCosts]; g->index = e.costs_index;
+	g->creative = e.settings[Setting::Creative]; g->unlimited = e.settings[Setting::Unlimited];
+	if (auto c = e.companies.find(h.ask.company); c != e.companies.end()) g->cash = c->second.cash;
+	g->longest = w.Rail()->LongestOf(h.ask.company);
+	if (h.ask.window == Window::ChangeTrack) for (auto &[id, t] : w.Rail()->trains) for (const Stretch &s : w.Rail()->ClaimOf(t)) g->busy.insert(s.edge);
+	if (h.ask.window == Window::Signs) for (auto &[id, s] : w.Signs()) if ((!s.own || s.company == h.ask.company) && (Vec2{Metres(s.x), Metres(s.y)} - h.at).Length() < 600 + h.far * 2) g->signs[id] = s;
+	if (h.ask.window == Window::Points) for (auto &[id, x] : w.Air()->points) if (x.company == h.ask.company) g->air[id] = x;
+	if (kit.council && !g->creative && !w.Tale().remove_all) if (const TownData *t = w.Cities()->At(h.ask.window == Window::ClearArea && h.down ? (h.from + h.at) * 0.5 : h.at, 60)) g->council = w.Cities()->Refuses(t->id, h.ask.company, kit.council, e.settings[Setting::Councils]);
+	return g;
+}
+
+/* ---------------------------------------------------------------- The list */
+
+static Sheet MakeTools(const World &w, const Ask &ask);
+static const std::vector<Kit> &OwnKits()
+{
+	static const std::vector<Kit> LIST = {{Window::Tools, "Tools", "Edit", "All tools to build with", Kit::Grip::None, nullptr, MakeTools, nullptr}};
+	return LIST;
+}
+const std::vector<const std::vector<Kit> *> &Kits()
+{
+	static const std::vector<const std::vector<Kit> *> ALL = {&OwnKits(), &WayKits(), &LandKits(), &StopKits(), &BesideKits()};
+	return ALL;
+}
+const Kit *KitOf(Window window) { for (const auto *list : Kits()) for (const Kit &k : *list) if (k.window == window) return &k; return nullptr; }
+const std::vector<Maker> &ToolWindows()
+{
+	static const std::vector<Maker> LIST = [] {
+		std::vector<Maker> out;
+		for (const auto *list : Kits()) for (const Kit &k : *list) out.push_back({k.window, k.name, k.panel, k.window == Window::Airfield});
+		return out;
+	}();
+	return LIST;
+}
+bool IsTool(Window window) { const Kit *k = KitOf(window); return k && k->grip != Kit::Grip::None; }
+
+/** All tools that are not on the bar of the game, in groups. */
+static Sheet MakeTools(const World &, const Ask &ask)
+{
+	Sheet s;
+	s.title = "Tools"; s.icon = "Edit"; s.company = ask.company;
+	const std::pair<const char *, std::vector<Window>> GROUPS[] = {
+		{"Tracks and roads", {Window::ChangeTrack, Window::ChangeRoad, Window::ChangeBridge, Window::Crossing, Window::CloseTrack, Window::Points, Window::Beside}},
+		{"Land and water", {Window::ShapeLand, Window::Trees, Window::Land, Window::River, Window::Signs}},
+		{"Stations", {Window::Improve, Window::Airfield}},
+		{"Take away", {Window::ClearArea}},
+	};
+	for (const auto &[title, list] : GROUPS) {
+		Part p;
+		p.kind = Part::Kind::Buttons; p.title = title;
+		for (Window x : list) {
+			const Kit &k = *KitOf(x);
+			Ask to = ask;
+			to.window = x; to.filter.clear(); to.picked.clear(); to.tab = 0; to.about = to.other = 0; to.from = 0; to.find.clear();
+			p.buttons.push_back(Press(int32_t(x), k.icon, k.name, k.tip, Go(to)));
+		}
+		s.parts.push_back(std::move(p));
+	}
+	Part last;
+	last.kind = Part::Kind::Buttons;
+	last.buttons.push_back(Press(1, "Undo", "Undo", "Takes back what you built last, within a minute", Send(ask, {By(ask, Undo{})}, "Taken back")));
+	last.buttons.push_back(Press(2, "Redo", "Redo", "Builds again what you took back last", Send(ask, {By(ask, Redo{})}, "Built again")));
+	s.parts.push_back(std::move(last));
+	return s;
+}
+
+/* ---------------------------------------------------------------- Use */
+
+Hand Take(const World &, const Ask &ask) { Hand h; h.ask = ask; return h; }
+
+Thought Think(const World &w, const Hand &h)
+{
+	Thought t;
+	const Kit *k = KitOf(h.ask.window);
+	if (!k || !k->work || !w.Money() || (!h.over && !h.down)) return t;
+	t.work = [g = Moment(w, h, *k), h, k](const Terrain &land) {
+		if (k->grip == Kit::Grip::Brush && g->map && !g->map->Inside(h.at.x, h.at.y)) return Fail(k->name, "This is beyond the edge of the map.");
+		return k->work(*g, land, h);
+	};
+	/* A new answer when the hand has moved by a quarter of a metre, when something was built, and every two seconds. */
+	uint64_t key = 1469598103934665603ull;
+	auto put = [&](uint64_t v) { key = (key ^ v) * 1099511628211ull; key ^= key >> 29; };
+	Ask a = h.ask;
+	put(uint64_t(a.window)); put(a.company); put(uint64_t(a.tab)); put(a.about); put(a.other);
+	for (int32_t f : a.filter) put(uint64_t(f) + 1);
+	for (uint64_t p : a.picked) put(p);
+	for (Vec2 p : {h.at, h.down ? h.from : h.at}) { put(uint64_t(std::llround(p.x * 4))); put(uint64_t(std::llround(p.y * 4))); }
+	put(h.down); put(h.held); put(h.ends.size());
+	put(uint64_t(reinterpret_cast<uintptr_t>(w.Net().get()))); put(w.tick / 40);
+	t.key = key ? key : 1;
+	return t;
+}
+Preview See(const World &w, const Hand &h) { const Thought t = Think(w, h); return t ? t.work(w.land) : Preview{}; }
+
+/** Brushes work as long as the button is down. */
+static void Stroke(const World &w, Reply &r, bool pressed, double seconds)
+{
+	Hand &h = r.hand;
+	if (pressed) {
+		h.started = true;
+		h.stroke = std::max(h.stroke + 1, 0x40000000u | uint32_t(w.tick & 0x3FFFFFFF));
+	}
+	if (!h.started) return;
+	/* Trees come at once, so only where the brush has not been yet. */
+	if (h.ask.window == Window::Trees) { if (!pressed && (h.at - h.from).Length() < Or(h.ask, 1, 30) * 0.7) return; h.from = h.at; }
+	Hand look = h;
+	look.level = seconds; // Only for the work: how long the brush has been in use.
+	const Preview p = See(w, look);
+	if (!p.ok) { if (pressed) r.say = p.problem; return; }
+	r.act = Send(h.ask, p.commands);
+	r.act.quiet = true;
+}
+
+Reply Use(const World &w, const Hand &hand, const Mouse &m)
+{
+	Reply r;
+	r.hand = hand;
+	Hand &h = r.hand;
+	const Kit *k = KitOf(h.ask.window);
+	const bool pressed = m.down && !hand.down && m.over, released = !m.down && hand.down;
+	h.at = m.at; h.over = m.over; h.far = m.far;
+	if (!k || !k->work || !w.Money()) { h.down = m.down; return r; }
+	if (pressed) { h.down = true; h.from = m.at; }
+	/* A slope first needs its two ends. */
+	if (h.ask.window == Window::ShapeLand && h.ask.tab == 0 && h.ends.size() < 2) {
+		if (released && h.Pulls() && m.over) h.ends = {{h.from.x, h.from.y, w.land.Height(h.from.x, h.from.y)}, {h.at.x, h.at.y, w.land.Height(h.at.x, h.at.y)}};
+		if (!m.down) h.down = h.started = false;
+		return r;
+	}
+	if (k->grip == Kit::Grip::Brush) {
+		if (!m.down) { h.down = h.started = false; return r; }
+		if (!h.down || !m.over) return r;
+		Stroke(w, r, pressed, m.seconds);
+		return r;
+	}
+	if (k->grip == Kit::Grip::Click && !pressed) { if (!m.down) h.down = false; return r; }
+	if (k->grip == Kit::Grip::Pull && !released) return r;
+	/* Something happens now: the same as the preview shows. */
+	const Preview p = See(w, h);
+	h.down = m.down; h.held = 0;
+	if (k->grip == Kit::Grip::Pull && !m.over) return r; // Let go above a window: never mind.
+	if (!p.ok) { r.say = p.problem; return r; }
+	const Act act = Send(h.ask, p.commands);
+	if (p.act) { r.act = *p.act; return r; }
+	if (p.ask) { r.ask = p.ask; return r; }
+	if (p.sure.empty()) { r.act = act; return r; }
+	Input in;
+	in.need = Need::Sure; in.question = p.sure;
+	r.ask = Press(1, k->icon, "Yes", p.what, in, [act](const Given &) { return act; });
+	return r;
+}
+
+bool Cancel(Hand &h)
+{
+	const bool any = h.down || !h.ends.empty();
+	h.down = h.started = false; h.held = 0; h.ends.clear();
+	return any;
+}
+void Wheel(Hand &h, int steps)
+{
+	const Kit *k = KitOf(h.ask.window);
+	if (!k || k->size < 0 || !steps) return;
+	double now = Or(h.ask, size_t(k->size), k->usual);
+	now = steps > 0 ? std::max(now + 1, now * std::pow(1.15, steps)) : std::min(now - 1, now * std::pow(1.15, steps));
+	h.ask = h.ask.With(size_t(k->size), std::clamp(int(std::lround(now)), k->least, k->most) + 1);
+}
+
+/* ---------------------------------------------------------------- Words */
+
+Part Preview::Panel() const
+{
+	Part p;
+	p.kind = Part::Kind::Facts; p.title = this->what;
+	if (this->cost && *this->cost) p.rows.push_back(Fact(*this->cost < 0 ? "Comes back" : this->most ? "Price at most" : "Price", Say(Cash(std::abs(*this->cost)), *this->cost < 0 ? Tone::Good : Tone::Normal)));
+	p.rows.insert(p.rows.end(), this->facts.begin(), this->facts.end());
+	if (!this->problem.empty()) p.rows.push_back(Fact("", Say(this->problem, Tone::Bad)));
+	for (size_t i = 0; i < p.rows.size(); i++) p.rows[i].key = i + 1;
+	return p;
+}
+std::string Long(double m)
+{
+	if (m < 995) return std::to_string(std::lround(m)) + " m";
+	const long tenths = std::lround(m / 100);
+	return std::to_string(tenths / 10) + (tenths % 10 ? "." + std::to_string(tenths % 10) : "") + " km";
+}
+std::string Many(int64_t n, const char *one, const char *many) { return Count(n) + " " + (n == 1 ? one : many); }
+
+Preview Fail(std::string what, std::string problem, std::optional<Vec3> where)
+{
+	Preview p;
+	p.shown = true; p.what = std::move(what); p.problem = std::move(problem);
+	if (where && (where->x || where->y)) p.where = where;
+	return p;
+}
+void Finish(const Ground &g, Preview &p, int64_t cost, bool ask_council)
+{
+	p.shown = true; p.cost = cost;
+	p.problem = ask_council && !g.council.empty() ? g.council : g.CannotPay(cost);
+	p.ok = p.problem.empty();
+}
+
+/* ---------------------------------------------------------------- Panels */
+
+Button Menu(int32_t id, const Ask &ask, size_t filter, int usual, std::string tip, std::vector<Option> options)
+{
+	const int now = Or(ask, filter, usual);
+	const char *icon = "Edit";
+	std::string text = "Choose";
+	for (Option &o : options) { o.now = o.value == now; if (o.now) { icon = o.icon; text = o.text; } }
+	Input in;
+	in.need = Need::Pick; in.question = tip; in.options = std::move(options);
+	return Press(id, icon, text, std::move(tip), std::move(in), [ask, filter](const Given &g) { return Go(ask.With(filter, int32_t(g.number) + 1)); });
+}
+Button Toggle(int32_t id, const Ask &ask, size_t filter, bool usual, const char *icon, std::string text, std::string tip)
+{
+	const bool now = Yes(ask, filter, usual);
+	Button b = Press(id, icon, std::move(text), std::move(tip), Go(ask.With(filter, now ? 1 : 2)));
+	b.pressed = now;
+	return b;
+}
+Button Slider(int32_t id, const Ask &ask, size_t filter, int usual, const char *icon, std::string text, std::string tip, int least, int most, int step, const char *unit, Measure measure)
+{
+	Input in;
+	in.need = Need::Number; in.question = tip; in.number = std::clamp(Or(ask, filter, usual), least, most); in.least = least; in.most = most; in.step = step; in.measure = measure;
+	Button b = Press(id, icon, std::move(text) + " " + std::to_string(in.number) + unit, std::move(tip), in, [ask, filter, least, most](const Given &g) { return Go(ask.With(filter, int32_t(std::clamp<int64_t>(g.number, least, most)) + 1)); });
+	b.shape = Shape::Slider;
+	return b;
+}
+Button Tab(int32_t id, const Ask &ask, int tab, const char *icon, std::string text, std::string tip)
+{
+	Ask to = ask;
+	to.tab = tab;
+	Button b = Press(id, icon, std::move(text), std::move(tip), Go(to));
+	b.pressed = ask.tab == tab; b.shape = Shape::Tab;
+	return b;
+}
+Sheet Panel(const Ask &ask, std::vector<Button> tabs, std::vector<Button> options, std::vector<std::string> help)
+{
+	const Kit &k = *KitOf(ask.window);
+	Sheet s;
+	s.title = k.name; s.icon = k.icon; s.company = ask.company;
+	Ask home = ask;
+	home.window = Window::Tools; home.filter.clear(); home.picked.clear(); home.tab = 0; home.about = home.other = 0;
+	s.back = home;
+	for (std::vector<Button> *list : {&tabs, &options}) if (!list->empty()) { Part p; p.kind = Part::Kind::Buttons; p.buttons = std::move(*list); s.parts.push_back(std::move(p)); }
+	Part text;
+	for (std::string &h : help) text.rows.push_back(Sentence(std::move(h), Tone::Dim));
+	s.parts.push_back(std::move(text));
+	return s;
+}
+
+/* ---------------------------------------------------------------- Marks */
+
+Mark LineOf(const Edge &e, Tone tone, double from, double to)
+{
+	Mark m;
+	m.tone = tone; m.wide = 2 * (e.kind == Kind::Canal ? CANAL_HALF : RulesOf(e).side); m.hangs = true;
+	to = std::min(to, e.Length()); from = std::max(0.0, from);
+	const int parts = std::max(1, int((to - from) / 4));
+	for (int i = 0; i <= parts; i++) m.points.push_back(e.At(from + (to - from) * i / parts));
+	return m;
+}
+Mark Rect(Vec2 a, Vec2 b, Tone tone) { Mark m; m.shape = Mark::Shape::Area; m.tone = tone; m.points = {{a.x, a.y, 0}, {b.x, a.y, 0}, {b.x, b.y, 0}, {a.x, b.y, 0}}; return m; }
+Mark Round(Vec2 p, double radius, Tone tone) { Mark m; m.shape = Mark::Shape::Circle; m.tone = tone; m.wide = radius; m.points = {{p.x, p.y, 0}}; return m; }
+Mark Spot(Vec3 p, const char *icon, Tone tone, std::string text) { Mark m; m.shape = Mark::Shape::Spot; m.tone = tone; m.icon = icon; m.text = std::move(text); m.points = {p}; return m; }
+Mark OfPad(const Corridor &pad, Tone tone) { Mark m; m.tone = tone; m.wide = 2 * pad.half_width; m.points = pad.line; m.hangs = true; return m; }
+
+} // namespace rvui

@@ -145,14 +145,14 @@ struct Mix {
 	void Bytes(const char *s, size_t n) { for (; n >= 8; s += 8, n -= 8) { uint64_t v; std::memcpy(&v, s, 8); this->Put(v); } uint64_t v = n; for (; n; s++, n--) v = v << 8 | uint8_t(*s); this->Put(v); }
 	void Put(const Ask &a)
 	{
-		for (uint64_t v : {uint64_t(a.window), uint64_t(a.company), uint64_t(a.player), uint64_t(a.about), uint64_t(a.other), uint64_t(a.kind), uint64_t(a.tab), uint64_t(a.from), uint64_t(a.count), uint64_t(a.sort), uint64_t(a.down), uint64_t(a.filter.size()), uint64_t(a.picked.size())}) this->Put(v);
+		for (uint64_t v : {uint64_t(a.window), uint64_t(a.company), uint64_t(a.player), uint64_t(a.about), uint64_t(a.other), uint64_t(a.kind), uint64_t(a.tab), uint64_t(a.from), uint64_t(a.count), uint64_t(a.sort), uint64_t(a.down), uint64_t(a.filter.size()), uint64_t(a.picked.size()), uint64_t(!a.host)}) this->Put(v);
 		this->Put(a.find);
 		for (int32_t f : a.filter) this->Put(uint64_t(f));
 		for (uint64_t p : a.picked) this->Put(p);
 	}
 	void Put(const Act &a)
 	{
-		this->Put(uint64_t(a.commands.size())); this->Put(uint64_t(a.about_new) | uint64_t(a.close) << 1 | uint64_t(a.go.has_value()) << 2 | uint64_t(a.look.has_value()) << 3);
+		this->Put(uint64_t(a.commands.size())); this->Put(uint64_t(a.about_new) | uint64_t(a.close) << 1 | uint64_t(a.go.has_value()) << 2 | uint64_t(a.look.has_value()) << 3 | uint64_t(a.keep.has_value()) << 4 | uint64_t(a.taste.has_value()) << 5 | uint64_t(a.next_song) << 6 | uint64_t(a.shoot.has_value()) << 7 | uint64_t(a.last_song) << 8 | uint64_t(a.pause_song.has_value()) << 9 | uint64_t(a.pause_song.value_or(false)) << 10);
 		for (const rv::Command &c : a.commands) this->Put(uint64_t(c.what.index()));
 		if (a.go) this->Put(*a.go);
 		if (a.look) this->Put(uint64_t(a.look->follow)); // Not the place: that changes all the time for a vehicle, and is not to be seen.
@@ -170,7 +170,7 @@ struct Mix {
 	void Put(const Cell &c)
 	{
 		this->Put(c.text); this->Put(c.icon); this->Put(c.tip); this->Put(c.key);
-		this->Put(uint64_t(c.tone) | uint64_t(c.company) << 8 | uint64_t(c.picked) << 16 | uint64_t(c.gap) << 17 | uint64_t(uint32_t(c.length)) << 24); this->Put(uint64_t(int64_t(c.colour)));
+		this->Put(uint64_t(c.tone) | uint64_t(c.company) << 8 | uint64_t(c.picked) << 16 | uint64_t(c.gap) << 17 | uint64_t(c.picture) << 18 | uint64_t(uint32_t(c.length)) << 24); this->Put(uint64_t(int64_t(c.colour)));
 		if (c.face) for (uint64_t v : c.face->parts) this->Put(v);
 		if (c.face) for (uint64_t v : c.face->colours) this->Put(v);
 		this->Put(uint64_t(int64_t(std::floor(c.share * 100)))); this->Put(c.act);
@@ -185,6 +185,7 @@ uint64_t DigestOf(const Sheet &s)
 	if (s.back) m.Put(*s.back);
 	for (const Part &p : s.parts) {
 		m.Put(uint64_t(p.kind)); m.Put(p.title); m.Put(p.empty); m.Put(uint64_t(p.from)); m.Put(uint64_t(p.total)); m.Put(uint64_t(p.measure) | uint64_t(p.bars) << 8);
+		if (p.kind == Part::Kind::View) { m.Put(uint64_t(p.subject.kind) | uint64_t(p.subject.id) << 8 | uint64_t(p.way) << 40); m.Put(p.subject.p.x); m.Put(p.subject.p.y); m.Put(p.subject.far); }
 		for (const Column &c : p.columns) { m.Put(uint64_t(c.id)); m.Put(c.title); m.Put(uint64_t(c.sorted)); }
 		for (const Row &r : p.rows) m.Put(r);
 		for (const Button &b : p.buttons) m.Put(b);
@@ -216,7 +217,8 @@ struct Text {
 	template <class L, class F> void List(const char *n, const L &list, F &&f) { if (list.empty()) return; this->Name(n); this->out += '['; this->first = true; for (const auto &x : list) f(x); this->out += ']'; this->first = false; }
 	void One(const Button &b)
 	{
-		static const char *const SHAPES[] = {"normal", "main", "danger", "tab", "slider", "arrows", "field"}, *const NEEDS[] = {"nothing", "text", "number", "pick", "sure", "place", "vehicle", "station"};
+		static const char *const SHAPES[] = {"normal", "main", "danger", "tab", "slider", "arrows", "field"}, *const NEEDS[] = {"nothing", "text", "number", "pick", "sure", "place", "vehicle", "station", "area", "file"};
+		static_assert(std::size(NEEDS) == size_t(Need::COUNT));
 		this->Object(nullptr, [&] {
 			this->Put("id", b.id); this->Put("icon", b.icon); this->Put("badge", b.badge); this->Put("text", b.text); this->Put("tip", b.tip); this->Put("why", b.why); this->Yes("off", !b.enabled); this->Yes("pressed", b.pressed);
 			if (b.shape != Shape::Normal) this->Put("shape", SHAPES[size_t(b.shape)]);
@@ -242,7 +244,7 @@ struct Text {
 				if (c.measure != Measure::None) this->Put("number", c.number);
 				if (c.share >= 0) this->Put("share", c.share);
 				if (c.length) this->Put("length", c.length);
-				this->Yes("right", c.measure != Measure::None); this->Yes("picked", c.picked); this->Yes("gap", c.gap); this->Yes("click", c.act.has_value()); this->Yes("pin", c.act && c.act->look);
+				this->Yes("right", c.measure != Measure::None); this->Yes("picked", c.picked); this->Yes("gap", c.gap); this->Yes("picture", c.picture); this->Yes("click", c.act.has_value()); this->Yes("pin", c.act && c.act->look);
 				if (c.face) { this->List("face", c.face->parts, [&](uint8_t v) { this->Put(nullptr, double(v)); }); this->List("colours", c.face->colours, [&](uint8_t v) { this->Put(nullptr, double(v)); }); }
 			}); });
 			this->List("buttons", r.buttons, [&](const Button &b) { this->One(b); });
@@ -252,7 +254,7 @@ struct Text {
 }
 std::string Json(const Sheet &s)
 {
-	static const char *const KINDS[] = {"text", "facts", "buttons", "table", "strip", "graph"}, *const TONES[] = {"normal", "dim", "title", "good", "bad", "warning", "company"};
+	static const char *const KINDS[] = {"text", "facts", "buttons", "table", "strip", "graph", "view"}, *const TONES[] = {"normal", "dim", "title", "good", "bad", "warning", "company"};
 	Text t;
 	t.Object(nullptr, [&] {
 		t.Put("title", s.title); t.Put("icon", s.icon); t.Put("company", s.company); t.Yes("gone", s.gone); t.Yes("back", s.back.has_value());

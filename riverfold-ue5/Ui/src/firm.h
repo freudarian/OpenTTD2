@@ -4,8 +4,10 @@
 
 namespace rvui {
 
-/** The world as the economy asks it: what a company owns and earns. World keeps this base to itself, but it changes nothing here. */
-inline const rv::Outside &OutsideOf(const rv::World &w) { return (const rv::Outside &)w; }
+constexpr Window TOWN = Window::Town, INDUSTRY = Window::Industry, STATION = Window::Station; ///< Of the maps thread: see its header.
+
+/** The world as the economy asks it: what a company owns and earns. */
+inline const rv::Outside &OutsideOf(const rv::World &w) { return w.AsOutside(); }
 const rv::Company *Firm(const rv::World &w, uint8_t id);          ///< Null: gone.
 const rv::Company *FirmOf(const rv::World &w, const Ask &ask);    ///< Ask::about, or the own one.
 Ask Open(const Ask &from, Window window, uint32_t about = 0);     ///< Another window, for the same player.

@@ -228,8 +228,15 @@ static void TestCanal()
 	}
 	Check(yard, "a canal between two waters", double(locks));
 	if (!yard) return;
-	const Result one = w.Do(At(HarbourTool::Buoy, a), Threads), two = w.Do(At(HarbourTool::Buoy, b), Threads);
+	Result one = w.Do(At(HarbourTool::Buoy, a), Threads), two = w.Do(At(HarbourTool::Buoy, b), Threads);
 	Check(one.ok && two.ok, "buoys on both sides " + one.message + two.message);
+	{
+		/* An area with nothing but a buoy can be cleared too. */
+		const Result gone = w.Do({1, Clear{Mm(a.x - 6), Mm(a.y - 6), Mm(a.x + 6), Mm(a.y + 6), true, true, true, true, false, false}}, Threads);
+		Check(gone.ok, "clearing a buoy " + gone.message);
+		one = w.Do(At(HarbourTool::Buoy, a), Threads);
+		Check(one.ok, "and it can come back " + one.message);
+	}
 	const Result ship = w.Do({1, ShipCommand{BuyShip{yard, boat, NOTHING}}}, Threads);
 	Check(ship.ok, "a river boat " + ship.message);
 	if (!one.ok || !two.ok || !ship.ok) return;

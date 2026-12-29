@@ -273,6 +273,7 @@ private:
 		double ping_at = 0;
 		int32_t delay = 0;
 		uint64_t tick = 0;                 ///< So far it is.
+		int32_t behind = 0;                ///< Steps, when it answered last.
 		std::deque<double> differed;
 		Tap messages{400, 100}, bytes{2e6, 3e5}, chats{6, 0.7}, time{0.5, 0.25}; ///< Time: seconds of work that its commands may cost.
 	};
@@ -402,6 +403,9 @@ private:
 	secret::Question question;
 	secret::Key expected{};                ///< The host must show that it knows the password too.
 	double silent = 0;
+	uint64_t spare = UINT64_MAX;           ///< The fewest steps that waited in this while: so much later than needed everything is.
+	double spared = 0;                     ///< How long this while has lasted.
+	bool hurry = false;
 
 	void Send(const ToHost &message) { this->send(Packed(message)); }
 	void Finish(End why, const std::string &text);

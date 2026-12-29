@@ -127,3 +127,28 @@ The same `TownArt` always gives the same building, and it is safe on any thread.
 ## What the town rules need to give
 
 For each plot: the place, the direction to the street, width and depth, the zone, the size of the town, the year, the climate, whether a neighbour touches on each side, the step of building, and whether it is empty. The town rules decide **what kind** of building stands there, because homes and jobs depend on it. This folder decides only **how it looks**.
+
+## Gardens, courts, pavements, corners and roofs
+
+`rvart/yard.h`. Joris, 2026-12-29: "Yeah, it looks cool. You can implement it." Pictures: project files `riverfold-art/unreal-gardens/before-after.png`, `climates.png`. Everything is off until the game asks for it.
+
+```cpp
+TownArt art = ...;                       // As now, and also:
+art.varied = true;                       // Roof colours, four awnings, five shop windows with goods outside, plants on bare walls.
+art.town = quarter;                      // A number for the town or its quarter: roofs there look alike.
+art.clime = Clime(climate);              // The order of rv::Climate. Hot gives homes and shops with flat roofs (adobe.h).
+const Lot lot = LotOf(art);              // The real walls. Often smaller than the plot.
+YardArt yard = YardOf(lot, near, taken); // near: LotOf of all other buildings within 45 m. taken(x, y): roads with pavement, tracks, water, industries.
+yard.seed = art.seed; yard.year = year; yard.clime = art.clime;
+yard.ground = ...;                       // Height of the land, seen from yard.frame, which is not art.frame.
+art.yard = yard.use != YardUse::None;    // Then its washing hangs in the yard. Leave out the tree that the game puts behind houses.
+Add(BuildTown(art)); Add(BuildYard(yard));
+```
+
+- **Yards** never overlap and do not depend on the order of the buildings (tested). Build one again when a building, road or track within 45 m changes. Leave it out for buildings that are not finished or stand empty. Houses have gardens, shops and flats a court, all others nothing.
+- **What grows and stands there** follows the climate and the year: vegetables, swings, roses and washing; from 1965 also grills, trampolines and paddling pools; logs, spruces and sleds in the cold; shade, palms, tiles and jars in the south.
+- **Along a street:** `BuildPavement` for each side between two crossings puts trees, lamps, flower boxes and bins within .85 m of the asphalt, where nobody walks (LIFE.md). `taken` keeps stops, depot doors and crossings free.
+- **Corners and gaps:** `PatchRoom(at, taken)` says how much room a place has and `BuildPatch` fills it: flowers, a post box, a pump, a kiosk, a tree with a bench around it, or a small square with a fountain. Good places are the four corners of a crossing, 2 to 6 m behind the pavement.
+- **A baker has tables outside** when `TownArt::front` is above 1.
+- **Fences** use parts of 6 m where the land is straight (`FenceLine`).
+- **Cost,** in the sample with 27 houses: 1,646 pieces before, 1,545 now without the new things, 2,113 with all of them (653 of these are small things, `DetailOf` 3), and 1,573 in the south. Not measured in Unreal. If a large town gets too slow, let pieces of `DetailOf` 3 disappear earlier: they are a third.

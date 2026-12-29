@@ -12,7 +12,7 @@ const Company *FirmOf(const World &w, const Ask &ask) { return Firm(w, ask.about
 Ask Open(const Ask &from, Window window, uint32_t about)
 {
 	Ask a;
-	a.window = window; a.company = from.company; a.player = from.player; a.eye = from.eye; a.about = about;
+	a.window = window; a.company = from.company; a.player = from.player; a.eye = from.eye; a.host = from.host; a.taste = from.taste; a.about = about;
 	return a;
 }
 Face PortraitOf(const Company &c) { return {c.face, c.colours}; }

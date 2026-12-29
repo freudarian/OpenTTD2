@@ -1,0 +1,78 @@
+// Riverfold: what lies behind and beside the buildings of a town, and along its pavements. Runs in the game.
+#pragma once
+#include "rvart/town.h"
+#include <span>
+
+namespace rv::art {
+
+enum class YardUse : uint8_t { None, Garden, Court };
+/** Houses have gardens, and flats, shops and offices courts. */
+YardUse YardUseOf(Town kind);
+
+/** The plot of a building: as TownArt::frame, width and depth. */
+struct Lot {
+	Frame frame;
+	double width = 10, depth = 8;
+	YardUse use = YardUse::Garden;
+};
+
+/** The walls of a building as BuildTown makes them, which are often smaller than its plot. */
+Lot LotOf(const TownArt &art);
+
+struct YardArt {
+	YardUse use = YardUse::None;      ///< None: there is no room.
+	Frame frame;                      ///< Of the lot, x to the street.
+	double x0 = 0, x1 = 0, y0 = 0, y1 = 0; ///< The yard in that frame. x1 is the back of the building.
+	double side0 = 0, side1 = 0;      ///< y of the building's own sides.
+	bool shared = false;              ///< The neighbour on the side of y1 already has a fence there.
+	uint64_t seed = 0;
+	int year = 1900;
+	Clime clime = Clime::Mild;
+	std::function<double(double x, double y)> ground; ///< Height of the land, seen from `frame` above. Empty when it is flat.
+	std::function<bool(double x, double y)> taken;    ///< Whether something else is there, in the same frame. Empty when all is free.
+};
+
+/**
+ * Finds the room behind a building. Each place belongs to the building that is nearest, so yards never overlap, in any order.
+ * `near` has all other buildings within 45 m, and `taken` says whether a road, a track, water or an industry is there (in the world).
+ * Fill in seed, year and ground afterwards.
+ */
+YardArt YardOf(const Lot &mine, std::span<const Lot> near, const std::function<bool(double x, double y)> &taken, double most = 15);
+std::vector<Placement> BuildYard(const YardArt &art);
+
+/** One side of a street between two crossings. */
+struct PavementArt {
+	std::function<Frame(double s)> along; ///< As Pavement::along in life.h: the edge of the asphalt at the height of the pavement, with x away from the road.
+	double length = 0, width = 2.4;
+	uint64_t seed = 0;                ///< Of the street: both sides get the same trees.
+	bool trees = true, lamps = true;
+	int year = 1900;
+	Clime clime = Clime::Mild;
+	std::function<bool(double x, double y)> taken; ///< Doors of depots, stops, crossings, tracks: in the world.
+};
+/** Everything stands within .85 m of the road, so that people have the rest. */
+std::vector<Placement> BuildPavement(const PavementArt &art);
+
+/** A bit of free ground at a corner of two streets, or between two houses. */
+struct PatchArt {
+	Frame frame;                      ///< Its middle on the land, with x to the largest street.
+	double radius = 2;                ///< Free all around. PatchRoom finds it.
+	uint64_t seed = 0;
+	int year = 1900;
+	Clime clime = Clime::Mild;
+};
+/** How far the nearest thing is, up to `most`: 0 when the place itself is taken. */
+double PatchRoom(const V3 &at, const std::function<bool(double x, double y)> &taken, double most = 6);
+/** From 1 m: flowers, a pump, a kiosk, a tree with a bench around it, and from 5 m a small square with a fountain. Empty below 1 m. */
+std::vector<Placement> BuildPatch(const PatchArt &art);
+
+/** Parts of a fence from a to b that follow the ground, with parts of 6 m where it is straight. a, b and ground are seen from `frame`. `which` is PICKETS, HEDGE, PLANK_FENCE, GARDEN_WALL or MUD_WALL. */
+void FenceLine(std::vector<Placement> &out, const Frame &frame, V3 a, V3 b, int which, V3 tint, const std::function<double(double x, double y)> &ground, const std::function<bool(double x, double y)> &taken = {});
+
+/** The colour for a roof of tiles or slates. A town has its own favourites. */
+V3 RoofTint(uint64_t town, uint64_t seed, bool slate);
+
+/** Two rows of houses with their backs to each other: `rich` with all of the above. */
+std::vector<Placement> SampleQuarter(bool rich, uint64_t seed, Clime clime = Clime::Mild, int year = 1900);
+
+} // namespace rv::art

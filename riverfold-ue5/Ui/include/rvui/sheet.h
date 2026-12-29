@@ -9,6 +9,7 @@
 //
 // These names are in namespace rvui, because rv has other things called Ask, Row and Part. Don't write `using namespace rvui`.
 #pragma once
+#include "rv/sound.h"
 #include "rv/world.h"
 #include <array>
 #include <functional>
@@ -20,6 +21,7 @@
 namespace rvui {
 
 using rv::Vec2;
+using rv::Vec3;
 
 /** Every window has a fixed number. Never change one: the game may keep it. */
 enum class Window : uint16_t {
@@ -27,9 +29,45 @@ enum class Window : uint16_t {
 	/* 1 to 99: vehicles. See vehicles.h. */
 	Fleet = 1, Vehicle = 2, Shed = 3, Shop = 4, Groups = 5, Replace = 6, Times = 7, Models = 8,
 	Orders = 9,                            ///< The game has this one itself. It is only here to be opened: about and kind say of which vehicle.
-	/* 100 to 199: for the maps thread. */
+	/* 100 to 199: map, towns, industries, news and playing together. */
+	Map = 100,                             ///< The buttons and the legend beside the map itself: see map.h.
+	Towns = 101, Town = 102, Building = 103, Districts = 104, District = 105,
+	Industries = 106, Industry = 107, NewIndustry = 108, News = 109,
+	Station = 114, Stations = 115, Chain = 116,
+	Play = 110, Players = 111, Chat = 112, HouseRules = 113, ///< Only from Together::Make: see together.h.
 	/* 200 to 299: the own company. See company.h. */
 	Company = 200, FaceMaker = 201, Books = 202, Subsidies = 203, Graphs = 204, League = 205, Final = 206,
+	/* 300 to 399: tools and their panels. See tools.h. */
+	Tools = 300, ChangeTrack = 301, ChangeRoad = 302, ChangeBridge = 303, ClearArea = 304, Crossing = 305, CloseTrack = 306, ShapeLand = 307, Trees = 308,
+	Land = 309, Signs = 310, River = 311, Beside = 312, Improve = 313, Airfield = 314, Points = 315, Demolish = 316,
+	Music = 317,                           ///< The small player. See music.h.
+	/* And the game itself. See game.h. */
+	Settings = 207, Here = 208, Story = 209, Page = 210, Scripts = 211, Rivals = 212, Scenario = 213, GoalMaker = 214, PageMaker = 215, AddOns = 216, Languages = 217, Creative = 218,
+	/* Looking. See camera.h. */
+	View = 219, Photo = 220, SeeThrough = 221,
+};
+
+/** What can be made see-through, and which names float above the land. */
+enum class Thing : uint8_t { Trees, Houses, Industries, Stations, Bridges, Wires, COUNT };
+enum class See : uint8_t { Solid, Glass, Hidden, COUNT };
+enum class Tag : uint8_t { Towns, Stations, Waypoints, Signs, Money, Loading, COUNT }; ///< Money: costs and income that rise. Loading: how full a vehicle is.
+
+/** What a player likes. It belongs to the player and this computer, not to a world or a saved game: the game keeps it in its own settings. */
+struct Taste {
+	static constexpr int LOUDEST = 10;
+	bool music = true;
+	int32_t music_loud = 5;                ///< From 0 to LOUDEST.
+	std::vector<int32_t> own;              ///< Only these of rv::Songs(), in order. Empty: all. For MusicWish::own.
+	std::array<int32_t, size_t(rv::SoundGroup::COUNT)> loud{10, 10, 10, 10, 10}; ///< Of each group of sounds.
+	bool dark = false;                     ///< The evening colours of the windows. Light paper is usual.
+	std::array<See, size_t(Thing::COUNT)> see{};
+	bool near_mouse = true;                ///< While building, trees and houses near the mouse fade by themselves.
+	std::array<bool, size_t(Tag::COUNT)> tags{true, true, true, true, true, true};
+	bool mute = false;                     ///< No music for a moment: the song goes on, and the volume is kept.
+	int32_t song = -1;                     ///< What plays now, for the window. The game fills these three in with Fill() of music.h. Not kept.
+	int32_t second = 0;                    ///< Of that song.
+	bool paused = false;
+	bool operator==(const Taste &) const = default;
 };
 
 /** How a player looks at a window. Equal questions about an equal world give equal answers. */
@@ -47,6 +85,8 @@ struct Ask {
 	std::vector<int32_t> filter;           ///< Choices of the filter buttons. Each window says what they mean.
 	std::vector<uint64_t> picked;          ///< Rows or cells that the player has chosen, by key. In order.
 	Vec2 eye;                              ///< Where the camera looks, for "the nearest first". The game fills it in before each Make. Not a reason to draw again.
+	bool host = true;                      ///< May use commands that only the host may give (rv::ForHost). False for guests in multiplayer.
+	std::shared_ptr<const Taste> taste;    ///< For the settings: the game fills it in before each Make. Null: nothing about sound and colours is shown.
 	int32_t Filter(size_t i) const { return i < this->filter.size() ? this->filter[i] : 0; } ///< 0: no choice.
 	Ask With(size_t i, int32_t value) const { Ask a = *this; if (a.filter.size() <= i) a.filter.resize(i + 1); a.filter[i] = value; a.from = 0; return a; }
 };
@@ -64,6 +104,28 @@ struct Look {
 	uint8_t kind = 0;                      ///< Of that vehicle, as in Ask.
 };
 
+/** What a camera looks at. */
+struct Subject {
+	uint8_t kind = 0;                      ///< Of the vehicle, as in Ask. 0: a place.
+	uint32_t id = 0;
+	Vec2 p;                                ///< Of the place.
+	double far = 200;                      ///< Metres from there.
+};
+/** How it moves. */
+enum class Way : uint8_t { Round, Still, Beside, Behind, Above, Ride, COUNT }; ///< Ride: from its front. The last four are for vehicles.
+/** A picture to take. The game writes the file. */
+struct Shoot {
+	enum class What : uint8_t { Screen, Clean, Map, COUNT } what = What::Clean; ///< Screen: with the windows. Clean: without them, and without names and marks. Map: the whole land from above, see TilesOf in camera.h.
+	int32_t times = 1;                     ///< So many times as wide and as high as the screen.
+	double metres = 4;                     ///< Of a Map: for each point of the picture.
+};
+
+/** Something for the game to write to a file of the player. */
+struct Keep {
+	enum class What : uint8_t { AddOnList, Scenario, Design, COUNT } what = What::AddOnList; ///< Scenario: save this game (Pack) among the scenarios. There is no text then. Design: what lies beside a line, see tools.h; without text it is thrown away.
+	std::string name, text;
+};
+
 /** What a click does. All of it, in this order. */
 struct Act {
 	std::vector<rv::Command> commands;     ///< When one is refused, tell its message, and do nothing more.
@@ -71,9 +133,17 @@ struct Act {
 	std::string done;                      ///< To tell when all went well and the last result had no message of its own. May be empty.
 	std::optional<Ask> go;                 ///< The window looks like this now, or another window opens.
 	bool about_new = false;                ///< Put the id of the last result in go->about: for what was just made.
+	bool quiet = false;                    ///< A brush: do not tell when it is refused. The preview shows why.
 	std::optional<Look> look;
 	bool close = false;
-	bool Nothing() const { return this->commands.empty() && !this->go && !this->look && !this->close; }
+	std::function<std::string()> run;      ///< For playing together, which is not a command. Call it first, on the thread of the game. A text is what went wrong: tell it, and do nothing more.
+	std::optional<Keep> keep;              ///< After the commands.
+	std::optional<Shoot> shoot;
+	std::optional<Taste> taste;            ///< The player likes this from now on. At once: a slider can be heard while it moves.
+	bool next_song = false;                ///< Jukebox::Skip(). These three: Carry() of music.h does them.
+	bool last_song = false;                ///< Jukebox::Back().
+	std::optional<bool> pause_song;        ///< Jukebox::Pause().
+	bool Nothing() const { return this->commands.empty() && !this->go && !this->look && !this->close && !this->run && !this->keep && !this->taste && !this->shoot && !this->next_song && !this->last_song && !this->pause_song; }
 };
 
 /** What must be asked before a button can do its work. */
@@ -86,6 +156,8 @@ enum class Need : uint8_t {
 	Place,       ///< Given::place: a click on the map.
 	Vehicle,     ///< Given::id: a click on a vehicle, or on a row of a list of vehicles.
 	Station,     ///< Given::id: a click on a station.
+	Area,        ///< Given::area: 3 to 60 corners, each a click on the map. A double click or a click on the first one ends it.
+	File,        ///< Given::text is all that is in a file that the player chooses. `text` says which: "txt" or "png".
 	COUNT
 };
 struct Option { int64_t value = 0; const char *icon = ""; std::string text{}; bool enabled = true; std::string why{}; bool now = false; int32_t colour = -1; }; ///< Now: what it is at this moment. Colour: a number in the palette for companies.
@@ -98,7 +170,7 @@ struct Input {
 	std::vector<Option> options;
 	bool filled = false;                   ///< For Text: it may not be empty.
 };
-struct Given { std::string text; int64_t number = 0; Vec2 place; uint32_t id = 0; };
+struct Given { std::string text; int64_t number = 0; Vec2 place; uint32_t id = 0; std::vector<Vec2> area{}; };
 
 /** How a button looks. The game may show all of them as Normal. */
 enum class Shape : uint8_t {
@@ -145,6 +217,8 @@ struct Cell {
 	bool gap = false;                      ///< In a strip: a place between two things, where the picked ones can go. Small, or shown when something is dragged there.
 	int32_t length = 0;                    ///< In a strip: how long the thing is, in decimetres, to draw wagons to scale. 0: as the text.
 	std::optional<Act> act;                ///< A click on this cell. None: the click is for the row.
+	int32_t rgb = -1;                      ///< A spot in exactly this colour, 0xRRGGBB, for legends. -1: none.
+	bool picture = false;                  ///< Draw the picture of story page `key` here: Tale().pages.at(key).picture, a PNG. As wide as it fits.
 };
 struct Row {
 	uint64_t key = 0;                      ///< Stable, so that the choice and the place in the list survive.
@@ -174,6 +248,7 @@ struct Part {
 		Table,     ///< `columns` and `rows`. A part of a long list: rows `from` to `from` + rows.size() of `total`.
 		Strip,     ///< `rows` of things beside each other, such as the wagons of trains. The first cell of each row is its title.
 		Graph,     ///< `lines`: all have as many values, one for each of `along`.
+		View,      ///< The land through a camera of its own: `subject` and `way`. A Chaser of camera.h moves it.
 		COUNT
 	} kind = Kind::Text;
 	std::string title;                     ///< May be empty.
@@ -186,6 +261,8 @@ struct Part {
 	std::vector<std::string> along;        ///< Below the graph. Empty texts: nothing there.
 	Measure measure = Measure::None;       ///< Of the values.
 	bool bars = false;                     ///< Bars instead of lines.
+	Subject subject;
+	Way way = Way::Round;
 };
 
 struct Sheet {

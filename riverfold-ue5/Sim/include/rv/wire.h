@@ -1,0 +1,90 @@
+// Riverfold: lines between computers over TCP, and finding a game on the home network. See Docs/connection.md.
+// This is the only part of the rules library that knows a network. Nothing here reaches the world: it only brings bytes to rv::online.
+// It does NOT encrypt. Use it at home, or inside something that encrypts (a VPN), until the game brings a line that does.
+#pragma once
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace rv::online {
+
+constexpr uint16_t PORT = 28470;           ///< The standard one. TCP for the game, UDP for finding it.
+
+/** "192.168.1.20", "house.example:28471", "[fe80::1]:28470". False: this is no address. */
+bool ReadAddress(const std::string &text, std::string &host, uint16_t &port);
+
+/** The address of this computer at home, to tell somebody. Empty when there is no network. Nothing is sent for it. */
+std::string OwnAddress();
+
+/** All lines of this computer. One thread of its own reads and writes. Everything here is called on the thread of the game, and never waits. */
+class Wire {
+public:
+	struct Ears {
+		std::function<void(uint32_t line, std::string address)> connected; ///< The address has no port: it is who, not where.
+		std::function<void(uint32_t line, const uint8_t *bytes, size_t count)> received;
+		std::function<void(uint32_t line, std::string why)> gone; ///< Not after one's own Close().
+	};
+	static constexpr size_t MOST_WAITING = 96 * 1024 * 1024; ///< Bytes for one line that the other side does not fetch. More: the line is broken.
+	static constexpr size_t MOST_UNREAD = 4 * 1024 * 1024;   ///< Bytes that the game has not taken yet. Then the other side has to wait.
+	static constexpr size_t MOST_LINES = 256;
+
+	Wire();
+	~Wire();                               ///< Sends what is left for at most a second.
+	Wire(const Wire &) = delete;
+	Wire &operator=(const Wire &) = delete;
+
+	/** Lets others in. @param port 0: any free one. Gives what went wrong, or nothing. */
+	std::string Listen(uint16_t port = PORT);
+	uint16_t Port() const;                 ///< Where it listens, or 0.
+	void Deaf();                           ///< Lets nobody in any more. Lines go on.
+	/** Calls somebody. `connected` or `gone` tells later how that went. */
+	uint32_t Dial(const std::string &address);
+	void Send(uint32_t line, std::vector<uint8_t> bytes);
+	void Close(uint32_t line);             ///< After what was sent before, or five seconds later.
+	void Poll(const Ears &ears);           ///< Each frame: tells what has happened since the last time.
+private:
+	struct Works;
+	std::shared_ptr<Works> works;
+};
+
+/** What a game tells about itself on the home network. */
+struct Notice {
+	std::string name, version, map;        ///< Map: for people, such as "16 km, north, 1954".
+	int32_t players = 0, most = 0;
+	bool password = false;
+	uint16_t port = PORT;
+	std::string address;                   ///< Filled in by who finds it: ready for Wire::Dial.
+	bool operator==(const Notice &) const = default;
+};
+
+/** Answers who looks for games on the home network. Only private addresses get an answer. */
+class Beacon {
+public:
+	std::string Begin(uint16_t port = PORT); ///< Gives what went wrong, or nothing. The game goes on without it.
+	void Update(const Notice &now);        ///< Each frame.
+	Beacon();
+	~Beacon();
+private:
+	struct Works;
+	std::unique_ptr<Works> works;
+};
+
+/** Looks for games on the home network. */
+class Finder {
+public:
+	Finder();
+	~Finder();
+	void Look(uint16_t port = PORT);       ///< Asks again. Once in two seconds while the window is open.
+	bool Update(double seconds);           ///< Each frame. True: the list has changed. Who does not answer for seven seconds goes away.
+	const std::vector<Notice> &Found() const { return this->found; } ///< By name.
+private:
+	struct Works;
+	std::unique_ptr<Works> works;
+	std::vector<Notice> found;
+	std::map<std::string, double> age;
+};
+
+} // namespace rv::online

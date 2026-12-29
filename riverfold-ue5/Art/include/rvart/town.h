@@ -15,6 +15,9 @@ enum class Town : uint8_t {
 	End
 };
 
+/** The order of rv::Climate. Hot is the dry south. */
+enum class Clime : uint8_t { Mild, Cold, Hot, Toy };
+
 struct TownArt {
 	Town kind = Town::Cottage;
 	uint64_t seed = 0;
@@ -26,6 +29,9 @@ struct TownArt {
 	bool left = false, right = false; ///< A neighbour touches, on the side of -y or y.
 	int year = 1900;
 	std::function<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
+	uint64_t town = 0;                ///< As Site::town.
+	bool yard = false, varied = false; ///< As in Site.
+	Clime clime = Clime::Mild;        ///< Hot: homes and shops with flat roofs, see adobe.h.
 };
 
 struct TownLook {
