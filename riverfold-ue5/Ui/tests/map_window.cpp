@@ -56,6 +56,41 @@ static void TestMap()
 	ask.tab = int32_t(MapView::Owners);
 	Show(Make(w, ask));
 	Check(Make(w, ask).parts[1].rows.size() == w.Money()->companies.size() + 2, "the legend of owners names the companies");
+	/* Switches in the legend. */
+	for (MapView v : {MapView::Industries, MapView::Flows, MapView::Owners}) {
+		ask = Ask{}; ask.window = Window::Map; ask.tab = int32_t(v);
+		m.Take(ask); rest();
+		const std::vector<uint32_t> all = m.Over().pixels;
+		const Sheet s = Make(w, ask);
+		const Row *row = nullptr;
+		for (const Part &p : s.parts) for (const Row &r : p.rows) if (r.act && r.picked && (!row || v == MapView::Owners)) row = &r;
+		Check(row != nullptr, "a switch in the legend");
+		if (!row) continue;
+		const size_t dots = m.Marks(w).size();
+		ask = *row->act->go;
+		m.Take(ask); rest();
+		const std::vector<uint32_t> less = m.Over().pixels;
+		Check(less != all && (v != MapView::Owners || m.Marks(w).size() < dots), "one is hidden", double(dots));
+		const Sheet then = Make(w, ask);
+		Check(Wrong(then, ask).empty(), "well-formed " + Wrong(then, ask));
+		const Row *back = nullptr;
+		for (const Part &p : then.parts) for (const Row &r : p.rows) if (r.key == row->key && r.act) back = &r;
+		Check(back && !back->picked, "its row says so");
+		if (back) { m.Take(*back->act->go); rest(); Check(m.Over().pixels == all, "and it comes back"); }
+		Keep(then, "map-switch-" + std::to_string(int(v)));
+	}
+	{
+		const TownData &t = w.Cities()->list.begin()->second;
+		ask = Ask{}; ask.window = Window::Map; ask.tab = int32_t(MapView::Towns); ask.about = t.id;
+		m.Take(ask); rest();
+		double px, py;
+		m.PixelOf(t.Centre(), px, py);
+		Check(px > 0 && py > 0 && px < 700 && py < 500 && m.Metres() < 8, "the map goes to a town", m.Metres());
+		m.Whole(w); m.Take(ask); m.Update(w, 0.1, Threads);
+		Check(m.Metres() > 8, "only once");
+		ask = Ask{}; ask.window = Window::Map; ask.tab = int32_t(MapView::Owners);
+		m.Take(ask); m.Whole(w); rest();
+	}
 	/* The wheel holds the place under the mouse. */
 	const TownData *town = nullptr;
 	for (auto &[id, t] : w.Cities()->list) if (!town || t.people > town->people) town = &t;
