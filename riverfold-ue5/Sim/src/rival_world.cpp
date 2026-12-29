@@ -1472,7 +1472,16 @@ void World::StepRivals()
 	}
 	Rival *one = nullptr;
 	for (auto &[id, r] : all.all) if (r.next <= int64_t(this->tick) && (!one || r.next < one->next)) one = &r;
-	if (one) this->Think(*one);
+	if (one) { this->Think(*one); return; }
+	/* Where ships can go takes long to work out on a big map. So that is done here, one size each time, before a company asks for it. It changes nothing in the game. */
+	if (all.all.empty() || !this->ships) return;
+	const int32_t year = this->economy->clock.calendar ? DateOf(this->economy->clock.calendar).year : 1925;
+	for (Cargo c : {Cargo::Coal, Cargo::People}) if (const std::vector<int> best = BestShips(c, year, DockOf(DOCK).depth); !best.empty()) {
+		const ShipSize &size = ShipModels()[size_t(best[0])].size;
+		if (this->ships->HasSea(size)) continue;
+		this->ships->SeaFor(size);
+		return;
+	}
 }
 
 } // namespace rv
