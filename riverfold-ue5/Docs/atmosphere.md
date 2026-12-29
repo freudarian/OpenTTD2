@@ -28,7 +28,21 @@ Every player sees the same sun and the same shower at the same time, because the
 - **Where the files are:** `Sound/recorded/*.ogg`, 64 real recordings; `Sound/calculated/*.ogg`, the 13 others, made by `Sound/make_sounds.py`. A recording goes before a calculated file with the same name. The whole pack as WAV is in the project files, `riverfold-sounds/pack`.
 - **Credits:** the recordings under CC BY must be named in the game. Show the table of `Sound/CREDITS.md` in the credits, with title, author, license and link, and the line above it that says what was changed.
 - **Files:** `SpecOf(sound).name` is the name in a pack: `steam`, `squeal`, `churchbell`. A pack of a player only holds what it replaces. Volumes for `SoundGroup`, and one for music.
-- **Music:** `NextPiece` chooses by year and darkness, plays everything once before it repeats, or follows an own list. The pieces must be made for Riverfold, or be under CC0 or CC BY with credit.
+- **Music:** see "For the music" below.
+
+## For the music
+
+Twelve songs in `Sound/music/*.ogg`, 41 minutes, stereo, all equally loud (-18 LUFS), so the game changes nothing between them.
+
+- **What plays:** keep one `Jukebox` for each screen, `Jukebox box(seed)` with the clock of the computer as seed. In each picture: `Jukebox::Now now = box.Step(seconds, pieces, lengths, wish)`, with real seconds, also while the game is paused and at any game speed. When `now.begins`, start the file of `pieces[now.song]` from its beginning. Set its volume to `now.loud` in each picture. When `now.song` is -1, stop it. Not at a place in the world: plain stereo.
+- **The list:** `pieces` from `Songs()[i].Fits()` and `lengths` from `.seconds`. A player's own files can be added behind them, with their length.
+- **Order:** mixed, and each evening another one. A song comes back only after at least eight others, as long as the whole list plays. Between two songs it is silent for 6 to 24 seconds, so that the sounds of the land are heard.
+- **Fades:** built in: 1.5 seconds in, 4 out, and 1.2 for off, on and the next song.
+- **Volume:** `MusicWish::volume` is a slider of its own, apart from the sounds; begin at 0.5. `on` is a switch beside it, and `Skip()` a button for the next song.
+- **Softer for a moment:** `hush` 1 while the fanfare of a first arrival or a page of the newspaper sounds, else 0. It goes down in half a second and comes back in three.
+- **Credits:** show title and maker for some seconds when a song begins, and all of `Songs()` in the credits, each with title, maker, license and link. The licenses ask for it.
+- In the main menu the same box can play on, so that the music does not begin again with the game.
+- `NextPiece` is the older, simpler choice. The jukebox replaces it.
 
 ## Choices
 
@@ -37,4 +51,4 @@ Every player sees the same sun and the same shower at the same time, because the
 - **Where snow lies.** One answer for everything: `MapPlan::SnowFrom` is the height where it begins, with a soft bend over a kilometre and more. In the north it goes up in the summer and down in the winter. In the depth of the winter low land is white as well; `SkyChoices::low_snow = false` leaves that out. Fresh snow of a shower lies on top, and melts. `SnowOn(map, p, season, choices)` is for one tree or roof, `WeatherAt(...).white` has the fresh snow too. A picture with one value for each 250 m can better store `SnowFrom` than the snow itself, and compare it with the height of each point: `(z - from) / SnowRange()`, from -0.35 (none) to 0.35 (white), and add its own patches. The rules ask `InSnow`, the mean of the year.
 - An industry without transport makes no sound.
 
-Not made: animals, people in the streets, and small additions such as ivy and benches. They are a picture only, and `Building::seed` is there for them. Music. All 76 files with sounds are made by `Sound/make_sounds.py`; see `Sound/README.md`. The game plays a file at a speed that follows `Voice::speed`: for an engine from 1, standing, to 3, at its top speed.
+Not made: animals, people in the streets, and small additions such as ivy and benches. They are a picture only, and `Building::seed` is there for them. All 76 files with sounds are made by `Sound/make_sounds.py`; see `Sound/README.md`. The game plays a file at a speed that follows `Voice::speed`: for an engine from 1, standing, to 3, at its top speed.
