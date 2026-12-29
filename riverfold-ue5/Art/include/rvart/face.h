@@ -21,7 +21,7 @@ struct FaceArt {
 	V3 colours[2] = {Rgb(0x2F6B5E), Rgb(0xE3B04B)}; ///< Of the company: behind the head, and of a tie or scarf.
 	int width = 256, height = 320;                  ///< In pixels. Everything scales; 4 to 5 fits best.
 };
-/** Four bytes for each pixel: red, green, blue (sRGB) and 255, from the top row down. Takes about a tenth of a second: draw it on a worker thread, and keep the picture. */
+/** Four bytes for each pixel: red, green, blue (sRGB) and 255, from the top row down. Takes about .15 s at 256 x 320: draw it on a worker thread, and keep the picture. */
 std::vector<uint8_t> DrawFace(const FaceArt &face);
 
 } // namespace rv::art

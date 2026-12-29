@@ -53,7 +53,8 @@ struct Clay {
 
 class Canvas {
 public:
-	Canvas(int w, int h) : w(w), h(h), scale(2.0 / w), px(static_cast<size_t>(w) * h), there(px.size(), 0) {}
+	/** `zoom` above 1 comes closer, to the place `up` in the middle. */
+	Canvas(int w, int h, double zoom = 1, double up = 0) : w(w), h(h), scale(2.0 / w / zoom), up(up), px(static_cast<size_t>(w) * h), there(px.size(), 0) {}
 
 	void All(const Colour &c) { for (int j = 0; j < this->h; j++) for (int i = 0; i < this->w; i++) { this->px[j * this->w + i] = c(this->X(i), this->Y(j)); this->there[j * this->w + i] = 1; } }
 
@@ -156,17 +157,19 @@ public:
 		for (size_t i = 0; i < this->px.size(); i++) { const double o = this->there[i], k = o > 1e-6 ? 1 / o : 0; const V3 p = this->px[i] * k; out.push_back(one(p.x)); out.push_back(one(p.y)); out.push_back(one(p.z)); out.push_back(static_cast<uint8_t>(std::lround(std::clamp(o, 0.0, 1.0) * 255))); }
 		return out;
 	}
+	/** All that follows lands this much higher. */
+	void Lift(double by) { this->up -= by; }
 	double Tall() const { return this->h * this->scale; }
 
 private:
 	int w, h;
-	double scale; ///< Of a pixel. The picture is 2 wide, with its middle at the origin and y up.
+	double scale, up; ///< Of a pixel. The picture is 2 wide, with its middle at the origin and y up.
 	std::vector<V3> px;        ///< Times how much is there.
 	std::vector<double> there;
 	double X(int i) const { return (i + .5 - this->w / 2.0) * this->scale; }
-	double Y(int j) const { return (this->h / 2.0 - j - .5) * this->scale; }
+	double Y(int j) const { return (this->h / 2.0 - j - .5) * this->scale + this->up; }
 	int I(double x) const { return static_cast<int>(std::floor(x / this->scale + this->w / 2.0)); }
-	int J(double y) const { return static_cast<int>(std::floor(this->h / 2.0 - y / this->scale)); }
+	int J(double y) const { return static_cast<int>(std::floor(this->h / 2.0 - (y - this->up) / this->scale)); }
 };
 
 inline Colour Flat(V3 c) { return [c](double, double) { return c; }; }
