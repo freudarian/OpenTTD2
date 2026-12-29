@@ -76,7 +76,7 @@ std::vector<uint8_t> Pack(const Frozen &game, SaveCard card, uint8_t company, co
 		s.Whole(HeightsOf(*game.map), 8);
 	}});
 	jobs.push_back({"main", [&](Saver &s) { s(game.tick, game.town.x, game.town.y, game.trains, game.train_of, game.spots); }});
-	if (!game.goods->used.empty()) jobs.push_back({"adds", [&](Saver &s) { s(game.goods->used); }});
+	if (!game.goods->used.empty()) jobs.push_back({"adds", [&](Saver &s) { s(game.goods->used); }}), jobs.push_back({"mine", [&](Saver &s) { for (int32_t n : game.goods->own) s(n); }});
 	jobs.push_back({"net ", [&](Saver &s) { game.net->Save(s); }});
 	jobs.push_back({"wood", [&](Saver &s) { s(*game.woods, game.scars); }});
 	jobs.push_back({"econ", [&](Saver &s) { s(game.economy); }});
@@ -178,7 +178,9 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 	/* The add-ons come first, because everything else uses their models. */
 	std::vector<UsedAddOn> used;
 	if (parts.contains("adds") && !read("adds", [&](Loader &l) { l(used); return true; })) return nullptr;
-	if (std::vector<AddOnProblem> wrong; !UseAddOns(used, wrong)) {
+	Catalog::Counts own{28, 17, 12, 12}; // As in the last version that did not write them down.
+	if (parts.contains("mine") && !read("mine", [&](Loader &l) { for (int32_t &n : own) l(n); return true; })) return nullptr;
+	if (std::vector<AddOnProblem> wrong; !UseAddOns(used, wrong, used.empty() ? nullptr : &own)) {
 		if (!wrong.empty()) problem = wrong[0].addon.empty() ? wrong[0].text : "The add-on \"" + wrong[0].addon + "\" does not work with this version of Riverfold. " + wrong[0].text;
 		return nullptr;
 	}

@@ -5,6 +5,8 @@
 #include "rv/station.h"
 #include "rv/streets.h"
 #include "rv/surface.h"
+#include "rv/train.h"
+#include "rv/tuning.h"
 #include <array>
 #include <cstdio>
 #include <set>
@@ -103,9 +105,18 @@ static BridgeKind Aqueduct(int32_t year, double length, double height, double ro
 	return best;
 }
 
-BridgeKind BestBridge(int32_t year, double length, double height, double room)
+double TrackSpeed(Rail rail, double curve)
 {
-	const int32_t enough = year < 1960 ? 110 : 140;
+	const RailSpec &spec = SpecOf(rail);
+	const double most = spec.kmh ? std::min(NO_LIMIT, spec.kmh / 3.6) : NO_LIMIT;
+	return std::abs(curve) < 1e-9 ? most : std::min(most, std::sqrt(RideOf(rail).bend / std::abs(curve)));
+}
+
+BridgeKind BestBridge(int32_t year, double length, double height, double room, Rail rail)
+{
+	const RailSpec &track = SpecOf(rail);
+	int32_t enough = track.like == Rail::Maglev ? 500 : track.like == Rail::Monorail ? 250 : year < 1960 ? 110 : 140;
+	if (track.kmh) enough = std::min(enough, track.kmh);
 	BridgeKind best = BridgeKind::Auto;
 	for (int i = 1; i < int(Beyond<BridgeKind>()); i++) {
 		const BridgeKind kind = BridgeKind(i);
@@ -995,11 +1006,11 @@ struct Planner {
 			}
 		}
 		if (this->Canal()) return;
+		const double curve = 1 / std::max(1.0, p.radius);
+		p.speed = this->Road() ? std::min(SpecOf(p.draft.road).kmh / 3.6, std::sqrt(tune::ROAD_PULL * std::max(1.0, p.radius))) : TrackSpeed(p.draft.rail, curve);
 		for (int i = 0; i < this->Last(); i++) {
 			double grade = std::abs(p.line[i + 1].z - p.line[i].z) / this->spacing;
 			p.grade = std::max(p.grade, grade);
-			if (i == 0) p.speed = BendSpeed(1 / std::max(1.0, p.radius));
-			p.speed = std::min(p.speed, ClimbSpeed(grade));
 			if (grade <= this->rules.grade * 1.04) continue;
 			p.state[i] = p.state[i + 1] = 2;
 		}
@@ -1282,7 +1293,7 @@ struct Planner {
 		std::vector<uint8_t> beds;
 		for (uint8_t state : p.state) beds.push_back(state == 1);
 		const double room = RoomBeside(this->net, DeckHalf(p.draft.kind, p.draft.road), p.line, beds);
-		p.bridge = p.draft.bridge == BridgeKind::Auto ? this->Canal() ? Aqueduct(year, p.bridge_length, p.bridge_height, room) : BestBridge(year, p.bridge_length, p.bridge_height, room) : p.draft.bridge;
+		p.bridge = p.draft.bridge == BridgeKind::Auto ? this->Canal() ? Aqueduct(year, p.bridge_length, p.bridge_height, room) : BestBridge(year, p.bridge_length, p.bridge_height, room, p.draft.rail) : p.draft.bridge;
 		if (this->Canal() && p.bridge != BridgeKind::Auto && !SpecOf(p.bridge).water) this->Fail(top, "Water is too heavy for this kind of bridge. Stone, iron, steel lattice or concrete can carry it.");
 		if (p.bridge == BridgeKind::Auto && room < 0) { p.bridge = BridgeKind::Stone; this->Fail(top, "%s", Unfit(p.bridge, year, 0, 0, room).c_str()); }
 		if (p.bridge == BridgeKind::Auto) { p.bridge = BridgeKind::Stone; this->Fail(top, "No bridge of this time is %.0f m long and %.0f m high.", p.bridge_length, p.bridge_height); }

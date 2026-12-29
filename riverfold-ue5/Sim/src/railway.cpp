@@ -894,7 +894,7 @@ Railway::Changed Railway::Changing(const std::vector<uint32_t> &edges, Rail to) 
 	Changed out;
 	const std::set<uint32_t> all(edges.begin(), edges.end());
 	std::set<uint32_t> goals, sheds;
-	for (auto &[id, b] : this->seen->berths) if (b.kind == StopKind::Rail && all.contains(b.edge)) goals.insert(b.station);
+	if (this->seen) for (auto &[id, b] : this->seen->berths) if (b.kind == StopKind::Rail && all.contains(b.edge)) goals.insert(b.station);
 	for (auto &[id, d] : this->rails->depots) if (const Node *n = this->tracks->net->GetNode(d.node); n && !n->edges.empty() && all.contains(n->edges[0])) sheds.insert(id);
 	for (auto &[id, t] : this->trains) {
 		if (t.cars.empty() || t.state == TrainState::Crashed || Carries(to, t.made.needs)) continue;

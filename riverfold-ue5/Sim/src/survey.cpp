@@ -112,7 +112,8 @@ std::vector<Fact> WhatIsHere(const World &world, Vec2 p, uint8_t company)
 			if (!spec.path) if (const int jam = std::max(world.Roads()->JamOf({edge.id, true}), world.Roads()->JamOf({edge.id, false})); jam > 5) add(About::Limit, Say("Vehicles lose %d seconds here", jam));
 		} else if (edge.kind == Kind::Track) {
 			add(About::Thing, SpecOf(edge.rail).name);
-			add(About::Limit, Say("At most %d km/h", std::min(SpecOf(edge.rail).kmh ? SpecOf(edge.rail).kmh : 9999, int(std::floor(std::min(BendSpeed(std::abs(edge.path.Curve(s))), ClimbSpeed(std::abs(edge.Slope(s)))) * 3.6)))));
+			const double most = std::min(TrackSpeed(edge.rail, edge.path.Curve(s)), edge.BedSpeed(s));
+			if (most < NO_LIMIT) add(About::Limit, Say("At most %d km/h", int(std::floor(most * 3.6 + 1e-6))));
 			if (const double slope = std::abs(edge.Slope(s)); slope > 0.002) add(About::Limit, Say("Climbs %.1f%%", slope * 100));
 		} else add(About::Thing, edge.LockNear(s) ? "A lock in a canal" : "A canal");
 		if (edge.kind != Kind::Canal && edge.On(s) == Bed::Bridge) add(About::Bridge, Say("%s, %.0f m above the ground", SpecOf(edge.bridge_kind).name, std::max(0.0, edge.Z(s) - world.land.Height(p.x, p.y))));

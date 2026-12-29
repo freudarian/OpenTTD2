@@ -76,7 +76,7 @@ What cannot be done: a new cargo (change one that you don't need, such as those 
 ## In a game
 
 - Add-ons are chosen before a game and never change while it runs. `UseAddOns(list, problems)` comes before `MapPlan::Make`, and it refuses while a `World` with others exists. `Goods()` is everything that exists now.
-- Numbers stay the same: built-in things first, then the add-ons in their order. `TrainModels()` and the others hold all of them.
+- Numbers stay the same: built-in things first, then the add-ons in their order. When a later version of the game brings more vehicles of its own, a game that was saved before gets them behind those of its add-ons. `Catalog::own` counts the built-in ones that stand in front, and a saved game keeps it. `TrainModels()` and the others hold all of them.
 - A saved game holds the texts and the choices, not the pictures. So it always opens, and a player who joins gets everything with the copy of the game. `Unpack()` calls `UseAddOns` itself. Close the old world before, or it refuses when the add-ons are others.
 - For the picture: `Catalog::from[kind][number]` says of each thing which file draws it (`picture`), and which built-in one it is `like`, for when that file is missing. `LikeOf(kind)` does that for houses, industries, bridges and tracks. Say in the window which pictures are missing.
 - `Preset` is a list with a name. `Gather` finds its texts among those on this computer and says exactly what is missing or older. `PutInOrder` puts what is needed first.
