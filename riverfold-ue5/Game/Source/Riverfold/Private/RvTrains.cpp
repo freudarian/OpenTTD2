@@ -267,6 +267,12 @@ void ARvPlayer::Press(const FRvButton& B)
 	/* Orders and starting are the same for everything; the rest has its own commands. */
 	const bool bRoad = RvFleetOf(Chosen) == 1, bShip = RvFleetOf(Chosen) == 2, bPlane = RvFleetOf(Chosen) == 3;
 	auto Send = [&](const auto& What, const TCHAR* Done) { return bPlane ? Sent(World->Do(PlaneCommand{What}), Done) : bShip ? Sent(World->Do(ShipCommand{What}), Done) : bRoad ? CommandRoad(TrafficCommand{What}, Done) : Command(TrainCommand{What}, Done); };
+	if (B.Act == ERvAct::Style && Station)
+	{
+		if (Sent(World->Do(StationCommand{SetStyle{Station, StationStyle(B.Value)}}), TEXT("The station gets another building")))
+			if (const FRvStationInfo* I = World->Now().Infos->Stations.FindByPredicate([&](const FRvStationInfo& S) { return S.Id == Station; })) World->Redraw(I->Place, 400);
+		return;
+	}
 	switch (B.Act)
 	{
 		case ERvAct::OpenYard: OpenDepot(B.Value, true); break;
@@ -375,11 +381,23 @@ void ARvHud::DrawTrains(ARvPlayer& P, float S)
 	{
 		const FRvStationInfo* I = P.Station ? Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == P.Station; }) : nullptr;
 		if (!I) return;
-		Open(52 + I->Lines.Num() * 22);
+		Open(96 + I->Lines.Num() * 22);
 		float Y = Top + 9 * S;
 		Line(I->Name, Y, Warm, 1.25f);
 		Y += 32 * S;
 		for (const FString& L : I->Lines) { Line(L, Y, Pale); Y += 22 * S; }
+		/* How the building looks: all styles that are sold in this year, also those of add-ons. */
+		Y += 8 * S;
+		float Bx = X;
+		Line(TEXT("Building"), Y + 4 * S, Dim);
+		Bx += 84 * S;
+		for (int32 k = 0; k < int32(Beyond<StationStyle>()); k++)
+		{
+			if (k == int32(StationStyle::COUNT)) continue;
+			const StyleSpec& Spec = SpecOf(StationStyle(k));
+			if (Spec.from > Now.Date.year) continue;
+			Button(P, Text(Spec.name), Bx, Y, S, ERvAct::Style, k, I->Style == k, I->Company == 1);
+		}
 		return;
 	}
 	float Y = Top + 9 * S;

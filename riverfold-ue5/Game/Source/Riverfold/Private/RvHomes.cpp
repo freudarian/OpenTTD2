@@ -169,7 +169,7 @@ struct FBuilder
 	void AddPark(const Building& B);
 	void AddWorks(const WorksSite& Site);
 	void AddFields(const WorksSite& Site, const FRvMoment& Now, FRvMesh& Mesh);
-	void AddPlatform(const Slab& S, const Layout& All, FRvMesh& Mesh);
+	void AddPlatform(const Slab& S, const Layout& All, FRvMesh& Mesh, uint8 Style = 1);
 	void AddDepot(const Depot& D);
 	void AddYard(const Yard& Y);
 	void AddCanal(uint32 Id, const FRvMoment& Now);
@@ -744,7 +744,7 @@ void AddShape(FRvMesh& M, const art::Shape& S, const FVector& Origin)
 	}
 }
 
-void FBuilder::AddPlatform(const Slab& S, const Layout& All, FRvMesh& Mesh)
+void FBuilder::AddPlatform(const Slab& S, const Layout& All, FRvMesh& Mesh, uint8 Style)
 {
 	art::PlatformSite Site;
 	Site.length = S.Length();
@@ -792,7 +792,17 @@ void FBuilder::AddPlatform(const Slab& S, const Layout& All, FRvMesh& Mesh)
 	art::Site House = SiteAt(Land, P.XY(), FMath::Atan2(Front.y, Front.x), art::Body::Station, S.id);
 	House.floor = S.z - 0.12 - House.frame.o.z;
 	House.front = 0;
-	for (const art::Placement& Q : art::BuildHouse(House)) Add(Q);
+	/* The building follows the look that the player chose for the station. */
+	art::StationArt Art;
+	Art.look = art::StationLook(FMath::Min(int32(LikeOf(StationStyle(Style))), int32(art::StationLook::End) - 1));
+	Art.seed = S.id;
+	Art.frame = House.frame;
+	Art.floor = House.floor;
+	Art.ground = House.ground;
+	Art.accent = CompanyColour;
+	const art::TownLook Look = art::BuildStation(Art);
+	for (const art::Placement& Q : Look.still) Add(Q);
+	for (const art::Mover& M : Look.moving) Out.Movers.Add({0, M});
 }
 
 /** The colour of a crop, with bytes as in a picture. */
@@ -988,7 +998,7 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 		if (S->second.rig) continue;
 		if (S->second.field.size) { B.AddAirport(S->second, Now, Bodies); continue; }
 		if (S->second.dock) { B.AddDock(S->second); continue; }
-		if (S->second.bays) B.AddBays(S->second, Now, Bodies); else B.AddPlatform(S->second, *Now.Layout, Bodies);
+		if (S->second.bays) B.AddBays(S->second, Now, Bodies); else { const FRvStationInfo* Info = Now.Infos ? Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == S->second.station; }) : nullptr; B.AddPlatform(S->second, *Now.Layout, Bodies, Info ? Info->Style : 1); }
 	}
 	for (uint32 Id : Wanted.Trams) B.AddTram(Id, Now, Bodies);
 	for (uint32 Id : Wanted.Ways) B.AddWay(Id, Now, Bodies);

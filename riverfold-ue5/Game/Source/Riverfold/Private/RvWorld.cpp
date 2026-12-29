@@ -182,7 +182,7 @@ static TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> TakeInfos(const World& W)
 	{
 		FRvStationInfo& I = Out->Stations.AddDefaulted_GetRef();
 		I.Waiting = S.waiting.Amount();
-		I.Id = Id; I.Company = S.company; I.Name = Text(S.name); I.Place = FVector2D(S.label_x, S.label_y) / 1000;
+		I.Id = Id; I.Company = S.company; I.Style = uint8(S.style); I.Name = Text(S.name); I.Place = FVector2D(S.label_x, S.label_y) / 1000;
 		for (const auto& [Kind, R] : S.rated)
 			I.Lines.Add(FString::Printf(TEXT("%s: %lld %s wait, rating %d%%"), UTF8_TO_TCHAR(SpecOf(Kind).name), int64(S.waiting.Amount(Kind)), UTF8_TO_TCHAR(SpecOf(Kind).unit), R.rating / 10));
 		if (S.rated.empty()) I.Lines.Add(TEXT("No train has stopped here yet"));
@@ -2089,4 +2089,9 @@ void ARvWorld::SetLumen(bool bOn)
 	auto Set = [](const TCHAR* Name, int32 Value) { if (auto* V = IConsoleManager::Get().FindConsoleVariable(Name)) V->Set(Value, ECVF_SetByCode); };
 	Set(TEXT("r.DynamicGlobalIlluminationMethod"), bOn ? 1 : 0);
 	Set(TEXT("r.ReflectionMethod"), bOn ? 1 : 2);
+}
+
+void ARvWorld::Redraw(const FVector2D& Place, double Around)
+{
+	for (double y = Place.Y - Around; y <= Place.Y + Around; y += LINES) for (double x = Place.X - Around; x <= Place.X + Around; x += LINES) HomeCells.FindOrAdd(LineCell({x, y})).Wanted++;
 }

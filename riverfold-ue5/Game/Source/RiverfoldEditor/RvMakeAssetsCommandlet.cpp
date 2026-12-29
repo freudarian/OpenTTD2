@@ -291,6 +291,16 @@ return lerp(float3(0.010, 0.050, 0.055), float3(0.018, 0.075, 0.072), RvFbm(P / 
 		Connect(E->Opacity, O);
 		K.Finish(true, false);
 	}
+	{
+		/* The beams of a lighthouse: light that is added to what lies behind, with soft edges. */
+		FMaterialMaker K(TEXT("M_Beam"));
+		K.M->BlendMode = BLEND_Additive;
+		K.M->SetShadingModel(MSM_Unlit);
+		auto* L = K.Code(TEXT("return VC.rgb * VC.rgb * pow(saturate(abs(dot(normalize(N), normalize(C)))), 2.5) * Lamps * LampGlow * 0.25;"), CMOT_Float3, {{"VC", K.Add<UMaterialExpressionVertexColor>()}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"C", K.Add<UMaterialExpressionCameraVectorWS>()}, {"Lamps", K.Sky(TEXT("Lamps"))}, {"LampGlow", K.Sky(TEXT("LampGlow"))}});
+		auto* Data = K.M->GetEditorOnlyData();
+		Connect(Data->EmissiveColor, L);
+		K.Finish(true, false);
+	}
 	auto Ground = [](const TCHAR* Name, const TCHAR* Text) {
 		FMaterialMaker K(Name);
 		auto* C = K.Code(Text, CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", K.Add<UMaterialExpressionVertexColor>()}, {"Wet", K.Sky(TEXT("Wet"))}, {"White", K.Sky(TEXT("White"))}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}});
@@ -624,7 +634,7 @@ static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = fals
 	Model.BuildSettings.bUseFullPrecisionUVs = false;
 	Model.BuildSettings.DistanceFieldResolutionScale = bLeaves ? 0.6f : 1.5f;
 	FMeshNaniteSettings Nanite = Mesh->GetNaniteSettings();
-	Nanite.bEnabled = FCString::Strcmp(Material, TEXT("M_Smoke")) != 0;
+	Nanite.bEnabled = FCString::Strcmp(Material, TEXT("M_Smoke")) != 0 && FCString::Strcmp(Material, TEXT("M_Beam")) != 0;
 	if (bLeaves) Nanite.ShapePreservation = ENaniteShapePreservation::Voxelize; // Or crowns get bare from far away.
 	Mesh->SetNaniteSettings(Nanite);
 	Mesh->CommitMeshDescription(0);
@@ -1020,7 +1030,7 @@ static void MakePieces()
 			S.Tri(F(T.p[0]), F(T.p[1]), F(T.p[2]), F(T.n[0]), F(T.n[1]), F(T.n[2]), C);
 			if (S.bLoose) S.Tri(F(T.p[2]), F(T.p[1]), F(T.p[0]), F(T.n[2]), F(T.n[1]), F(T.n[0]), C);
 		}
-		MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str()))), S, Piece.leaves, TEXT("Art/"), TEXT("M_Art"));
+		MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str()))), S, Piece.leaves, TEXT("Art/"), i == rv::art::piece::LIGHT_BEAM ? TEXT("M_Beam") : TEXT("M_Art"));
 	}
 }
 

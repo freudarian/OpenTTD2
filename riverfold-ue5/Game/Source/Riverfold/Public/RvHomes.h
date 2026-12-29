@@ -16,6 +16,7 @@
 #include "rvart/station.h"
 #include "rvart/train.h"
 #include "rvart/landmark.h"
+#include "rvart/life.h"
 
 struct FRvMover { uint32 Site; rv::art::Mover Mover; };
 struct FRvSmoke { uint32 Site; rv::art::Mark Mark; };

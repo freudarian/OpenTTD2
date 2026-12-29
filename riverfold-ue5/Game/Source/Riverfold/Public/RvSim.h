@@ -105,7 +105,8 @@ struct FRvTrainInfo
 	bool bShip = false, bPlane = false;
 	bool bRoad = false, bTram = false;    ///< A bus, a truck or a tram: Models has its one model.
 };
-struct FRvStationInfo { uint32 Id = 0; uint8 Company = 0; int32 Waiting = 0; FString Name; FVector2D Place = FVector2D::ZeroVector; TArray<FString> Lines; };
+struct FRvStationInfo { uint32 Id = 0; uint8 Company = 0, Style = 1; ///< Style: rv::StationStyle.
+	 int32 Waiting = 0; FString Name; FVector2D Place = FVector2D::ZeroVector; TArray<FString> Lines; };
 struct FRvInfos { TArray<FRvTrainInfo> Trains; TArray<FRvStationInfo> Stations; };
 
 struct FRvTownInfo
