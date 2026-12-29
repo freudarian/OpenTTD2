@@ -1,6 +1,8 @@
 // Riverfold: writes the pieces and the sample street to a file, to look at them without the engine.
 #include "rvart/night.h"
 #include "rvart/yard.h"
+#include "rvart/far.h"
+#include "rvart/town.h"
 #include "rvart/place.h"
 #include "rvart/wall.h"
 #include "rvart/trouble.h"
@@ -37,6 +39,12 @@ int main(int argc, char **argv)
 	Shape body;
 	std::vector<NightLight> lights; // With NIGHT in the environment they come after everything else, for preview.py. -2000 and -2001 bring their own.
 	std::vector<Placement> street = houses <= -2100 ? SampleQuarter(houses != -2101, seed, houses == -2102 ? Clime::Hot : houses == -2103 ? Clime::Cold : Clime::Mild, houses == -2104 ? 1990 : 1900) : houses > 0 ? SampleStreet(houses, seed) : houses == 0 ? SampleWoods(seed) : houses == -10 ? SampleVillage(seed) : houses == -11 ? SampleKinds(body, false) : houses == -12 ? SampleKinds(body, true) : houses == -20 ? SampleTunnels(body) : houses <= -2000 ? SampleNight(-houses - 2000, lights, body) : houses <= -1900 ? SamplePlace(-houses - 1900, body) : houses <= -1800 ? SampleTrouble(-houses - 1800, body) : houses <= -1700 ? SampleHead(-houses - 1700) : houses <= -1600 ? SampleWall(-houses - 1600, body) : houses <= -1500 ? SampleStation(body, static_cast<StationLook>(-houses - 1500)) : houses <= -1400 ? SampleLife((-houses - 1400) % 10, seed * .37 + (-houses - 1400) / 10 * .1, body) : houses <= -1300 ? SampleLandmark(-houses - 1300, body) : houses <= -1200 ? SampleLeaf(-houses - 1200, body) : houses <= -1100 ? SampleWay(-houses - 1100, body) : houses <= -1000 ? SampleRoadside(-houses - 1000, body) : houses <= -900 ? SampleAirport(-houses - 900, body) : houses <= -800 ? SamplePlanes(-houses - 800, body) : houses <= -700 ? SampleHarbour(-houses - 700, body) : houses <= -600 ? SampleBoats(-houses - 600, body) : houses <= -500 ? SampleCanal(-houses - 500, body) : houses <= -400 ? SampleCars(-houses - 400, body) : houses <= -300 ? SampleRoad(-houses - 300, body) : houses <= -200 ? SampleTown(-houses - 200) : houses <= -100 ? SampleWorks(-houses - 100, -1) : houses <= -30 ? SampleWorks(-houses - 30, 5.3) : houses <= -13 && houses > -20 ? SampleWorks(-houses - 13, -1) : houses == -7 ? SampleTrains(body) : houses == -8 ? SampleBridges(body) : houses == -9 ? SampleYard(body, 1) : houses <= -3 ? SampleWorks(-houses - 3, 5.3) : houses == -2 ? SampleTrees() : SampleStation(body);
+	if (std::getenv("FAR") != nullptr) { // The same as one simple shape.
+		FarTown far = JoinFar(street, {});
+		body = std::move(far.shape);
+		street = std::move(far.rest);
+		street.push_back({piece::COUNT, {}, 1, {1, 1, 1}});
+	} else
 	if (houses == -1 || (houses <= -7 && houses >= -9) || houses == -11 || houses == -12 || houses == -20 || (houses <= -300 && houses != -2000 && houses > -2100)) street.push_back({piece::COUNT, {}, 1, {1, 1, 1}});
 	if (lights.empty()) { LampsOf(street, {}, lights); SpillOf(street, lights); }
 	std::set<int> used;

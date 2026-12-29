@@ -152,3 +152,18 @@ Add(BuildTown(art)); Add(BuildYard(yard));
 - **A baker has tables outside** when `TownArt::front` is above 1.
 - **Fences** use parts of 6 m where the land is straight (`FenceLine`).
 - **Cost,** in the sample with 27 houses: 1,646 pieces before, 1,545 now without the new things, 2,113 with all of them (653 of these are small things, `DetailOf` 3), and 1,573 in the south. Not measured in Unreal. If a large town gets too slow, let pieces of `DetailOf` 3 disappear earlier: they are a third.
+
+## Towns from far away
+
+`rvart/far.h`. Beyond 1,300 m the game still places every house, chimney and garden tree as its own instance, up to 9 km, each made of up to 100,000 triangles, and in every square a component for each kind of piece. `JoinFar` makes one simple shape of a whole square instead:
+
+```cpp
+const FarTown far = JoinFar(placements, {.origin = middle, .openings = away < 3000, .smallest = away < 3000 ? 0 : 1.5});
+// far.shape: one mesh, not Nanite, with ArtMaterial, as for airports. Its paint is already tinted.
+// far.rest:  pieces with DetailOf 0 and 1 that have no simple shape, such as those of industries. Place them as now.
+```
+
+- Give it all placements of the square, of all levels. It takes what belongs far away. It keeps windows and doors, which the game now drops at 1,300 m, as dark sides.
+- **Cost,** in the sample with 27 houses and everything on: 206 instances of 48 kinds with about 5.6 million triangles become 1 mesh with 8,000 triangles, or 6,900 without openings. In the south 1,232 instances of 15 kinds become 21,400 triangles. Making it takes 1 to 3 ms on a worker. Not measured in Unreal.
+- Show it where the level is 1 now, and let both be there for a moment while they change places. Turn off its shadow in the distance if that costs much.
+- The shapes come from `tools/bake_far.cpp`, which writes `src/far_data.cpp` (2 minutes): run `rvart_bake_far` again when a piece of a town is new or changed. A piece without a shape goes to `rest`, so nothing disappears when somebody forgets it. Compile `far.cpp` and `far_data.cpp` into the game.
