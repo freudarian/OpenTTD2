@@ -220,7 +220,28 @@ SeaPtr Sea::Make(ChartPtr chart, ShipSize size)
 {
 	auto s = std::make_shared<Sea>();
 	std::vector<uint8_t> room(chart->depth.size(), 0);
-	Shores(Enough(*chart, size), WideOf(size), 0, 0, chart->Side(), chart->Side(), room);
+	/* Most of a map is land. That is found quickly in squares, and only the others are looked at point by point. */
+	constexpr int PART = 64;
+	const Enough good(*chart, size);
+	const int side = chart->Side();
+	const auto any = [&](int x0, int y0, int x1, int y1) {
+		for (int y = y0; y < y1; y++) {
+			const uint8_t *depth = chart->depth.data() + size_t(y) * size_t(side), *head = chart->head.data() + size_t(y) * size_t(side);
+			uint8_t found = 0;
+			for (int x = x0; x < x1; x++) found |= uint8_t((depth[x] >= good.deep) & (head[x] >= good.high));
+			if (found) return true;
+		}
+		return false;
+	};
+	for (int y = 0; y < side; y += PART) {
+		const int y1 = std::min(side, y + PART);
+		int from = -1;
+		for (int x = 0; x < side + PART; x += PART) {
+			const bool water = x < side && any(x, y, std::min(side, x + PART), y1);
+			if (water && from < 0) from = x;
+			if (!water && from >= 0) { Shores(good, WideOf(size), from, y, std::min(side, x), y1, room); from = -1; }
+		}
+	}
 	s->part = Waters(room, chart->Side());
 	s->room = std::move(room);
 	s->chart = std::move(chart);

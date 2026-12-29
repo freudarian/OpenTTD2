@@ -123,6 +123,7 @@ public:
 	int64_t ValueOf(const Ship &ship) const;
 	const Ship::Narrow *NarrowOf(const Ship &ship) const; ///< The canal where it is now. Null: on open water.
 	SeaPtr SeaFor(const ShipSize &size) const; ///< Where such a ship can go. Null without water.
+	bool HasSea(const ShipSize &size) const { return !this->chart || this->seas.contains(size); } ///< Whether SeaFor is quick.
 	const Sea *SeaOf(const ShipSize &size) const { return this->SeaFor(size).get(); }
 
 	uint64_t Digest() const;
