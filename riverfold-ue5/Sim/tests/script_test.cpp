@@ -7,6 +7,7 @@
 static std::vector<std::string> Example(const char *name)
 {
 	std::ifstream in(std::string(RV_SOURCE) + "/../Scripted/" + name, std::ios::binary);
+	if (!in) { std::printf("FAIL  Scripted/%s is not there. The test needs this folder beside Sim.\n", name); std::exit(1); }
 	std::stringstream all;
 	all << in.rdbuf();
 	return LinesOf(all.str());
