@@ -9,6 +9,8 @@
 #include "Misc/FileHelper.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionCameraPositionWS.h"
+#include "Materials/MaterialExpressionCollectionParameter.h"
+#include "Materials/MaterialParameterCollection.h"
 #include "Materials/MaterialExpressionCustom.h"
 #include "Materials/MaterialExpressionPerInstanceCustomData.h"
 #include "Materials/MaterialExpressionVertexNormalWS.h"
@@ -77,9 +79,40 @@ float RvLine(float d, float w) { float a = max(fwidth(d), 1e-4); return saturate
 #endif
 )");
 
+/** What the weather and the hour change in all materials at once. The game sets these numbers. */
+static UMaterialParameterCollection* SkyValues()
+{
+	static UMaterialParameterCollection* Made = nullptr;
+	if (Made) return Made;
+	UPackage* Package = CreatePackage(TEXT("/Game/Generated/MPC_Sky"));
+	Package->FullyLoad();
+	Made = NewObject<UMaterialParameterCollection>(Package, TEXT("MPC_Sky"), RF_Public | RF_Standalone);
+	uint32 Number = 1;
+	/* Always the same ids, so that a material made earlier still finds them. */
+	for (const TCHAR* Name : {TEXT("Wet"), TEXT("White"), TEXT("Lamps"), TEXT("LampGlow"), TEXT("Windows"), TEXT("WindowGlow")})
+	{
+		FCollectionScalarParameter P;
+		P.ParameterName = Name;
+		P.DefaultValue = 0;
+		P.Id = FGuid(0x52760001, Number++, 0, 0);
+		Made->ScalarParameters.Add(P);
+	}
+	Made->PostEditChange();
+	Save(Made);
+	return Made;
+}
+
 struct FMaterialMaker
 {
 	UMaterial* M;
+	UMaterialExpression* Sky(const TCHAR* Name)
+	{
+		auto* E = Add<UMaterialExpressionCollectionParameter>();
+		E->Collection = SkyValues();
+		E->ParameterName = Name;
+		E->ParameterId = E->Collection->GetParameterId(Name);
+		return E;
+	}
 	FMaterialMaker(const TCHAR* Name)
 	{
 		UPackage* Package = CreatePackage(*FString::Printf(TEXT("/Game/Generated/%s"), Name));
@@ -177,7 +210,9 @@ col = lerp(col, rock, stony);
 col = lerp(col, float3(0.150, 0.150, 0.098) * (0.8 + 0.4 * mid), saturate((H - 300) / 130) * (1 - stony));
 col = lerp(col, float3(0.40, 0.32, 0.205) * (0.86 + 0.28 * near2), sand * (1 - stony));
 col = lerp(col, float3(0.200, 0.142, 0.086) * (0.75 + 0.5 * near2), bare * (0.75 + 0.25 * near1));
-float white = smoothstep(0.35, 0.65, snow + (mid - 0.5) * 0.35 - 0.25 * smoothstep(0.30, 0.45, steep));
+float fallen = White * (1 - 0.7 * wood * smoothstep(1500, 3300, dist));
+float white = smoothstep(0.35, 0.65, max(snow, fallen) + (mid - 0.5) * 0.35 - 0.25 * smoothstep(0.30, 0.45, steep));
+col *= 1 - 0.22 * Wet;
 col = lerp(col, float3(0.72, 0.76, 0.82) * (0.93 + 0.07 * near1), white);
 col = lerp(col, float3(0.10, 0.095, 0.060), saturate(-H / 3));
 
@@ -185,9 +220,9 @@ col = lerp(col, float3(0.10, 0.095, 0.060), saturate(-H / 3));
 float e = 0.12; float amount = 0.10 * closer * (1 - 0.6 * town) + 0.08 * close;
 float a = RvNoise(P * 2.3), bx = RvNoise((P + float2(e, 0)) * 2.3), by = RvNoise((P + float2(0, e)) * 2.3);
 Bump = normalize(normalize(N) - float3(bx - a, by - a, 0) * amount * 2.6);
-Rough = lerp(lerp(lerp(0.92, 0.80, stony), 0.62, white), 0.35, marsh * puddle * 0.8 * close);
+Rough = lerp(lerp(lerp(0.92, 0.80, stony), 0.62, white), 0.35, marsh * puddle * 0.8 * close) - 0.25 * Wet * (1 - white);
 return col;
-)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", nullptr}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"UV0", Uv(0)}, {"UV1", Uv(1)}, {"UV2", Uv(2)}}, {{"Bump", CMOT_Float3}, {"Rough", CMOT_Float1}});
+)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", nullptr}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"UV0", Uv(0)}, {"UV1", Uv(1)}, {"UV2", Uv(2)}, {"Wet", K.Sky(TEXT("Wet"))}, {"White", K.Sky(TEXT("White"))}}, {{"Bump", CMOT_Float3}, {"Rough", CMOT_Float1}});
 		auto* Join = K.Code(TEXT("return float4(RGB, A);"), CMOT_Float4, {{"RGB", nullptr}, {"A", nullptr}});
 		auto* V = K.Add<UMaterialExpressionVertexColor>();
 		Connect(Join->Inputs[0].Input, V, 0);
@@ -258,7 +293,7 @@ return lerp(float3(0.010, 0.050, 0.055), float3(0.018, 0.075, 0.072), RvFbm(P / 
 	}
 	auto Ground = [](const TCHAR* Name, const TCHAR* Text) {
 		FMaterialMaker K(Name);
-		auto* C = K.Code(Text, CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", K.Add<UMaterialExpressionVertexColor>()}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}});
+		auto* C = K.Code(Text, CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", K.Add<UMaterialExpressionVertexColor>()}, {"Wet", K.Sky(TEXT("Wet"))}, {"White", K.Sky(TEXT("White"))}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}});
 		auto* E = K.M->GetEditorOnlyData();
 		Connect(E->BaseColor, C, 0);
 		Connect(E->Roughness, C, 1);
@@ -284,13 +319,23 @@ col = lerp(col, float3(0.62, 0.60, 0.54), saturate(paint) * 0.85);
 float rail = RvLine(abs(abs(UV.x) - lane * 0.5) - 0.75, 0.05) * tram;
 col = lerp(col, float3(0.21, 0.20, 0.195), rail);
 Rough = lerp(0.78, 0.35, rail); Metal = rail * 0.8;
+/* Rain: dark and shining, with pools where the surface is low. Snow: wheels keep two tracks open in each lane. */
+float pool = smoothstep(0.45, 0.62, RvFbm(P / 3.5 + 77));
+col *= 1 - Wet * lerp(0.35, 0.55, pool);
+Rough = lerp(Rough, lerp(0.30, 0.07, pool), Wet);
+float kept = road * step(0.5, n) * saturate(1.3 - abs(abs(off) - 0.85) * 1.6);
+float snowed = smoothstep(0.25, 0.75, White * 1.15 - kept * 0.75 + (RvNoise(P * 1.7) - 0.5) * 0.3);
+col = lerp(col, float3(0.66, 0.70, 0.76) * (0.9 + 0.1 * RvNoise(P * 6)), snowed);
+Rough = lerp(Rough, 0.6, snowed);
 return col;
 )"));
 	Ground(TEXT("M_Shoulder"), TEXT(R"(
 float2 P = RvD(WP).xy * 0.01; float dist = length(RvD(Cam) - RvD(WP)) * 0.01;
 float3 col = lerp(float3(0.165, 0.145, 0.112), float3(0.27, 0.245, 0.20), RvNoise(P * 13)) * (0.82 + 0.36 * RvFbm(P * 2.3));
 col = lerp(col, RvMeadow(P, dist, 1) * 0.9, smoothstep(0.42, 0.72, RvFbm(P * 0.9 + 31)) * 0.85);
-Rough = 0.95; Metal = 0;
+Rough = 0.95 - 0.3 * Wet; Metal = 0;
+col *= 1 - 0.3 * Wet;
+col = lerp(col, float3(0.70, 0.74, 0.80), smoothstep(0.3, 0.7, White + (RvNoise(P * 1.3) - 0.5) * 0.4));
 return col;
 )"));
 	Ground(TEXT("M_Pavement"), TEXT(R"(
@@ -302,6 +347,9 @@ float joint = saturate((max(g.x, g.y) - 0.285) / max(fwidth(UV.y) + fwidth(UV.x)
 col = lerp(col, float3(0.16, 0.145, 0.12), joint * 0.7);
 col = lerp(col, float3(0.50, 0.48, 0.44), step(UV.x, 0.18));
 Rough = 0.85; Metal = 0;
+col *= 1 - 0.38 * Wet; Rough = lerp(Rough, 0.22, Wet);
+float snowed = smoothstep(0.3, 0.7, White + (RvNoise(P * 1.3) - 0.5) * 0.4);
+col = lerp(col, float3(0.70, 0.74, 0.80), snowed); Rough = lerp(Rough, 0.6, snowed);
 return col;
 )"));
 	Ground(TEXT("M_Ballast"), TEXT(R"(
@@ -320,6 +368,8 @@ float over = smoothstep(2.20, 3.10, a + (n - 0.5) * 1.0);
 float3 earth = float3(0.085, 0.060, 0.036) * (0.75 + 0.5 * RvNoise(P * 2.3));
 col = lerp(col, earth, saturate(over * 1.7) * (0.55 + 0.45 * (1 - stones * sharp)));
 col = lerp(col, RvMeadow(P, dist, 1) * 0.92, smoothstep(0.50, 0.95, over));
+col *= 1 - 0.25 * Wet;
+col = lerp(col, float3(0.70, 0.74, 0.80), smoothstep(0.35, 0.75, White * (0.55 + 0.6 * saturate(over * 1.5 + middle)) + (stones - 0.5) * 0.5));
 return col;
 )"));
 	{
@@ -348,11 +398,13 @@ return col;
 		auto* C = K.Code(TEXT(R"(
 float2 P = RvD(WP).xy * 0.01; float dist = length(RvD(Cam) - RvD(WP)) * 0.01;
 Rough = max(A, 0.08);
-if (UV.x > 2.5) return pow(max(RGB, 0), 2.2) * lerp(0.85, 1.15, Random);
+if (UV.x > 2.5) return lerp(pow(max(RGB, 0), 2.2) * lerp(0.85, 1.15, Random), float3(0.70, 0.74, 0.80), White * 0.8);
 float tip = RGB.r;
 float3 m = RvMeadow(P, dist, 0);
-return m * lerp(0.50, 1.62, tip) * lerp(0.86, 1.16, Random) + tip * tip * float3(0.020, 0.016, 0.0);
-)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"RGB", nullptr}, {"A", nullptr}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}}, {{"Rough", CMOT_Float1}});
+m = m * lerp(0.50, 1.62, tip) * lerp(0.86, 1.16, Random) + tip * tip * float3(0.020, 0.016, 0.0);
+/* Under snow only the tips still show, and from far away it is all white. */
+return lerp(m, float3(0.70, 0.74, 0.80), saturate(White * (1.25 - 0.75 * tip * saturate(1 - dist / 60))));
+)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"RGB", nullptr}, {"A", nullptr}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"White", K.Sky(TEXT("White"))}}, {{"Rough", CMOT_Float1}});
 		Connect(C->Inputs[2].Input, V, 0);
 		Connect(C->Inputs[3].Input, V, 4);
 		auto* E = K.M->GetEditorOnlyData();
@@ -427,14 +479,23 @@ col *= lerp(1, lerp(float3(0.78, 0.88, 0.80), float3(1.10, 1.02, 0.92), Random),
 col = lerp(dot(col, float3(0.3, 0.6, 0.1)).xxx, col, 0.84);
 Rough = max(A, 0.06);
 Metal = saturate(UV.y);
+/* Snow lies on what looks up, less on leaves. */
+float lying = White * smoothstep(0.45, 0.8, normalize(N).z) * (1 - 0.45 * saturate(-UV.y)) * (1 - saturate(-UV.x));
+col = lerp(col, float3(0.72, 0.76, 0.82), lying); Rough = lerp(Rough, 0.6, lying);
+/* For the night. Lamps go on one after another, and each window has its own people. */
+float lamp = saturate(-UV.x) * saturate(2 + UV.x), pane = saturate(-UV.x - 1);
+float3 Q = RvD(WP) * 0.01;
+float who = RvHash(floor(Q.xy / 1.9) + floor(Q.z / 2.7) * 17 + Random * 91);
+Glow = lamp * step(Random * 0.98 + 0.01, Lamps) * LampGlow * float3(1, 0.80, 0.52) + pane * step(who * 0.98 + 0.01, Windows) * WindowGlow * lerp(float3(1, 0.66, 0.30), float3(1, 0.84, 0.60), RvHash(floor(Q.xy / 1.9) + Random * 13));
 return col;
-)"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Tint", Paint}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}});
+)"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Tint", Paint}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"White", K.Sky(TEXT("White"))}, {"Lamps", K.Sky(TEXT("Lamps"))}, {"LampGlow", K.Sky(TEXT("LampGlow"))}, {"Windows", K.Sky(TEXT("Windows"))}, {"WindowGlow", K.Sky(TEXT("WindowGlow"))}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}, {"Glow", CMOT_Float3}});
 		Connect(C->Inputs[0].Input, V, 0);
 		Connect(C->Inputs[1].Input, V, 4);
 		auto* E = K.M->GetEditorOnlyData();
 		Connect(E->BaseColor, C, 0);
 		Connect(E->Roughness, C, 1);
 		Connect(E->Metallic, C, 2);
+		Connect(E->EmissiveColor, C, 3);
 		K.M->SetUsageByFlag(MATUSAGE_Voxels, true); // For crowns from far away.
 		K.Finish(true, true);
 	}

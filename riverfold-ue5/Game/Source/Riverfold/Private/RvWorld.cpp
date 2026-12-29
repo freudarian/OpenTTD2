@@ -8,6 +8,8 @@
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Kismet/KismetMaterialLibrary.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Engine/StaticMesh.h"
@@ -48,6 +50,7 @@ ARvWorld::ARvWorld()
 	Answers = MakeShared<TQueue<TSharedPtr<FRvAnswer>, EQueueMode::Mpsc>, ESPMode::ThreadSafe>(); RoadMaterial = Material(TEXT("M_Road"));
 	PavementMaterial = Material(TEXT("M_Pavement")); BallastMaterial = Material(TEXT("M_Ballast")); VergeMaterial = Material(TEXT("M_Verge")); ShoulderMaterial = Material(TEXT("M_Shoulder")); RailMaterial = Material(TEXT("M_Rail"));
 	PreviewMaterial = Material(TEXT("M_Preview"));
+	SkyValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Generated/MPC_Sky.MPC_Sky"));
 	CloudMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst"));
 	for (const TCHAR* Name : {TEXT("SM_TreeRound"), TEXT("SM_TreeTall"), TEXT("SM_TreePine"), TEXT("SM_Bush")}) PlantMeshes.Add(Mesh(Name));
 	for (int32 i = 0; i < art::piece::COUNT; i++)
@@ -653,6 +656,7 @@ void ARvWorld::UpdateSky(float Delta)
 	Light = DaylightAt(Seconds, Choices);
 	if (Moment->Map) Sky = WeatherAt(*Moment->Map, {ViewPoint.X, ViewPoint.Y}, Seconds, SeasonOf(Moment->Date.day_of_year, Moment->Map->Choices().climate, Choices), Choices);
 	float Forced = 0;
+	if (FParse::Value(FCommandLine::Get(), TEXT("RvWhite="), Forced)) Sky.white = Forced;
 	if (FParse::Value(FCommandLine::Get(), TEXT("RvRain="), Forced)) { Sky.rain = Forced; Sky.clouds = FMath::Max(Sky.clouds, 0.6 + 0.4 * Forced); Sky.wet = 1; }
 	if (FParse::Value(FCommandLine::Get(), TEXT("RvSnow="), Forced)) { Sky.snow = Forced; Sky.clouds = FMath::Max(Sky.clouds, 0.6 + 0.4 * Forced); Sky.white = 1; }
 	if (FParse::Value(FCommandLine::Get(), TEXT("RvMist="), Forced)) Sky.mist = Forced;
@@ -696,6 +700,41 @@ void ARvWorld::UpdateSky(float Delta)
 		}
 	}
 	if (Mist) Mist->SetFogDensity(0.0009f * float(1 + 7 * Sky.mist + 2.5 * FMath::Max(Sky.rain, Sky.snow) + Sky.dust * 3));
+
+	/* Wet streets, snow on the ground, lamps and windows. */
+	if (SkyValues)
+	{
+		const double Dark = Darkness(Light, Sky);
+		int32 On = 0;
+		for (uint32 i = 0; i < 64; i++) On += LampOn(i * 2654435761u, Dark);
+		/* Windows: ask the rules for some buildings near the camera, now and then. */
+		if (FMath::Abs(Seconds - LitAsked) > 2)
+		{
+			LitAsked = Seconds;
+			int32 Asked = 0, Lit = 0;
+			if (Moment->Homes) for (const BuildingPtr& B : Moment->Homes->Near({ViewPoint.X - 700, ViewPoint.Y - 700}, {ViewPoint.X + 700, ViewPoint.Y + 700}))
+			{
+				if (!B || Asked >= 400) break;
+				for (uint32 Pane = 0; Pane < 4; Pane++) { Asked++; Lit += WindowLit(*B, Pane, Light.hour, Dark); }
+			}
+			if (Asked == 0)
+			{
+				/* No town in sight: what a town would do at this hour. */
+				const double Evening = Light.hour >= 16 ? FMath::Clamp((24.5 - Light.hour) / 3.0, 0.1, 0.7) : Light.hour < 5 ? 0.06 : 0.4;
+				LitWindows = float(Dark * Evening);
+			}
+			else LitWindows = float(Lit) / Asked;
+		}
+		auto Put = [this](const TCHAR* Name, float Value) { UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, Name, Value); };
+		static const float LampGlow = [] { float V = 900; FParse::Value(FCommandLine::Get(), TEXT("RvLampGlow="), V); return V; }();
+		static const float WindowGlow = [] { float V = 260; FParse::Value(FCommandLine::Get(), TEXT("RvWindowGlow="), V); return V; }();
+		Put(TEXT("Wet"), float(Sky.wet));
+		Put(TEXT("White"), float(Sky.white));
+		Put(TEXT("Lamps"), On / 64.f);
+		Put(TEXT("LampGlow"), LampGlow);
+		Put(TEXT("Windows"), LitWindows);
+		Put(TEXT("WindowGlow"), WindowGlow);
+	}
 
 	/* A flash of lightning nearby makes everything bright for a moment. */
 	if (Sky.thunder > 0 && Moment->Map) for (const Strike& Flash : StrikesIn(*Moment->Map, {ViewPoint.X, ViewPoint.Y}, 4000, Seconds - 0.25, Seconds, SeasonOf(Moment->Date.day_of_year, Moment->Map->Choices().climate, Choices), Choices))
