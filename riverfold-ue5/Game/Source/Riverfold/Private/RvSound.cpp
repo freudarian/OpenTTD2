@@ -2,6 +2,7 @@
 #include "RvWorld.h"
 #include "Components/AudioComponent.h"
 #include "Sound/SoundWave.h"
+#include "rvui/music.h"
 
 using namespace rv;
 
@@ -13,8 +14,12 @@ static float AllLoud() { static const float Is = FParse::Param(FCommandLine::Get
 /* What the player chose, from 0 to 10: all sounds first, then each group. Kept in the settings file of the game. */
 int32 GRvLoud[6] = {10, 10, 10, 10, 10, 10};
 /* The music has a volume of its own, from 0 to 10, a switch, and a wish for the next song. */
-int32 GRvMusic = 5;
-bool GRvMusicOn = true, GRvMusicSkip = false;
+rvui::Taste GRvTaste;
+rv::Jukebox& RvJukebox()
+{
+	static rv::Jukebox Box(uint32(FDateTime::Now().GetTicks() / ETimespan::TicksPerSecond));
+	return Box;
+}
 FString GRvSong;
 static double GHush = 0; ///< Seconds that something important sounds: the music goes softer.
 static bool GLoudRead = false;
@@ -26,11 +31,11 @@ void RvKeepLoud(bool bWrite)
 		if (bWrite) GConfig->SetInt(TEXT("Riverfold"), *Key, GRvLoud[i], GGameUserSettingsIni);
 		else if (int32 Is = 10; GConfig->GetInt(TEXT("Riverfold"), *Key, Is, GGameUserSettingsIni)) GRvLoud[i] = FMath::Clamp(Is, 0, 10);
 	}
-	if (bWrite) { GConfig->SetInt(TEXT("Riverfold"), TEXT("Music"), GRvMusic, GGameUserSettingsIni); GConfig->SetBool(TEXT("Riverfold"), TEXT("MusicOn"), GRvMusicOn, GGameUserSettingsIni); }
+	if (bWrite) { GConfig->SetInt(TEXT("Riverfold"), TEXT("Music"), GRvTaste.music_loud, GGameUserSettingsIni); GConfig->SetBool(TEXT("Riverfold"), TEXT("MusicOn"), GRvTaste.music, GGameUserSettingsIni); }
 	else
 	{
-		if (int32 Is = 5; GConfig->GetInt(TEXT("Riverfold"), TEXT("Music"), Is, GGameUserSettingsIni)) GRvMusic = FMath::Clamp(Is, 0, 10);
-		GConfig->GetBool(TEXT("Riverfold"), TEXT("MusicOn"), GRvMusicOn, GGameUserSettingsIni);
+		if (int32 Is = 5; GConfig->GetInt(TEXT("Riverfold"), TEXT("Music"), Is, GGameUserSettingsIni)) GRvTaste.music_loud = FMath::Clamp(Is, 0, 10);
+		GConfig->GetBool(TEXT("Riverfold"), TEXT("MusicOn"), GRvTaste.music, GGameUserSettingsIni);
 	}
 	if (bWrite) GConfig->Flush(false, GGameUserSettingsIni);
 	GLoudRead = true;
@@ -118,33 +123,46 @@ void ARvWorld::Hear(const FRvHeard& Heard)
 /** One song after another, as the jukebox of the rules says. It lives longer than a world, so that the music goes on from the menu into the game. */
 void ARvWorld::PlayMusic(float Real)
 {
-	static Jukebox Box(uint32(FDateTime::Now().GetTicks() / ETimespan::TicksPerSecond));
+	Jukebox& Box = RvJukebox();
 	static std::vector<Piece> Pieces;
 	static std::vector<double> Lengths;
-	static double Seconds = 0, Began = 0;
+	static double Seconds = 0;
 	static const bool bQuiet = FParse::Param(FCommandLine::Get(), TEXT("RvSoundQuiet"));
+	static const bool bSilent = FParse::Param(FCommandLine::Get(), TEXT("nosound"));
 	if (Pieces.empty()) for (const Song& S : Songs()) { Pieces.push_back(S.Fits()); Lengths.push_back(S.seconds); }
 	if (!GLoudRead) RvKeepLoud(false);
 	Seconds += Real;
 	GHush = FMath::Max(0.0, GHush - Real);
-	if (GRvMusicSkip) { Box.Skip(); GRvMusicSkip = false; }
-	MusicWish Wish;
-	Wish.on = GRvMusicOn && GRvMusic > 0; Wish.volume = GRvMusic * 0.1; Wish.hush = GHush > 0 ? 1 : 0;
-	/* With -RvMusicTest the log tells when each song begins and ends, while the game is paused for a minute, runs at its top speed, and asks twice for the next song. */
-	static const bool bTry = FParse::Param(FCommandLine::Get(), TEXT("RvMusicTest"));
-	if (bTry)
+	/* With -RvMusicTest the log tells when each song begins and ends, while the game is paused for a minute, runs at its top speed, and asks twice for the next song.
+	 * With -RvMusicTest=2 it presses every button of the small player in two minutes. */
+	static int32 Try = -1;
+	if (Try < 0) { Try = FParse::Param(FCommandLine::Get(), TEXT("RvMusicTest")) ? 1 : 0; FParse::Value(FCommandLine::Get(), TEXT("RvMusicTest="), Try); }
+	auto At = [&](double When) { return Seconds - Real < When && Seconds >= When; };
+	auto Say = [&](const TCHAR* What) { UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, %s"), Seconds, What); };
+	if (Try == 1)
 	{
-		auto At = [&](double When) { return Seconds - Real < When && Seconds >= When; };
-		if (At(200)) { Pace = 0; UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, the game is paused"), Seconds); }
-		if (At(260)) { Pace = 4; UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, the game runs at its top speed"), Seconds); }
-		if (At(450) || At(480)) { GRvMusicSkip = true; UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, the next song is asked for"), Seconds); }
+		if (At(200)) { Pace = 0; Say(TEXT("the game is paused")); }
+		if (At(260)) { Pace = 4; Say(TEXT("the game runs at its top speed")); }
+		if (At(450) || At(480)) { Box.Skip(); Say(TEXT("the next song is asked for")); }
 	}
-	const Jukebox::Now Now = Box.Step(Real, Pieces, Lengths, Wish); // The seconds since the last picture, not the time of the clock: or every song would be over in a moment.
-	if (static int32 Last = -1; bTry && Last != Now.song)
+	if (Try == 2)
 	{
-		if (Last >= 0) UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, %s ends after %.0f s of its %.0f s"), Seconds, UTF8_TO_TCHAR(Songs()[Last].file), Seconds - Began, Songs()[Last].seconds);
-		Last = Now.song;
+		if (At(20)) { Box.Skip(); Say(TEXT("NEXT is pressed")); }
+		if (At(40)) { Box.Pause(true); Say(TEXT("PAUSE is pressed")); }
+		if (At(60)) { Box.Pause(false); Say(TEXT("PLAY is pressed")); }
+		if (At(80)) { Box.Back(); Say(TEXT("BACK is pressed once: to the beginning of this song")); }
+		if (At(100) || At(101)) { Box.Back(); Say(TEXT("BACK is pressed, twice in a second: to the song before")); }
+		if (At(115)) { GRvTaste.mute = true; Say(TEXT("MUTE is pressed")); }
+		if (At(125)) { GRvTaste.mute = false; Say(TEXT("MUTE is pressed again")); }
 	}
+	const Jukebox::Now Now = Box.Step(Real, Pieces, Lengths, rvui::WishOf(GRvTaste, Moment ? Moment->Date.year : 1950, false, GHush > 0 ? 1 : 0)); // The seconds since the last picture, not the time of the clock: or every song would be over in a moment.
+	rvui::Fill(GRvTaste, Now, Box);
+	static int32 Last = -1;
+	static double LastAt = 0;
+	if (Try && Last != Now.song && Last >= 0) UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, %s ends after %.0f s of its %.0f s"), Seconds, UTF8_TO_TCHAR(Songs()[Last].file), LastAt, Songs()[Last].seconds);
+	if (Try == 2 && FMath::FloorToInt(Seconds / 5) != FMath::FloorToInt((Seconds - Real) / 5))
+		UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, %s at %.1f s, volume %.2f%s"), Seconds, Now.song >= 0 ? UTF8_TO_TCHAR(Songs()[Now.song].file) : TEXT("silence"), Now.at, Now.loud, Now.paused ? TEXT(", paused") : TEXT(""));
+	Last = Now.song; LastAt = Now.at;
 	if (Now.song < 0 || Now.song >= int32(Songs().size())) { if (MusicPlayer && MusicPlayer->IsPlaying()) MusicPlayer->Stop(); return; }
 	const Song& Is = Songs()[Now.song];
 	if (!MusicPlayer)
@@ -154,9 +172,8 @@ void ARvWorld::PlayMusic(float Real)
 		MusicPlayer->bAllowSpatialization = false; MusicPlayer->bIsUISound = true; // Also while the game is paused.
 		MusicPlayer->RegisterComponent();
 	}
-	if (Now.begins) Began = Seconds;
 	/* A new world has a new player: it goes on where the song was. */
-	if (Now.begins || (!MusicPlayer->IsPlaying() && Seconds - Began < Is.seconds - 1))
+	if (Now.begins || (!bSilent && !Now.paused && !MusicPlayer->IsPlaying() && Now.at < Is.seconds - 1))
 	{
 		const FString File = FString(UTF8_TO_TCHAR(Is.file)).ToLower().Replace(TEXT("-"), TEXT("_"));
 		USoundWave* Wave = LoadObject<USoundWave>(nullptr, *FString::Printf(TEXT("/Game/Generated/Sound/M_%s.M_%s"), *File, *File), nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -166,15 +183,12 @@ void ARvWorld::PlayMusic(float Real)
 		Wave->VirtualizationMode = EVirtualizationMode::PlayWhenSilent;
 		MusicPlayer->SetSound(Wave);
 		MusicPlayer->SetVolumeMultiplier(0.001f);
-		MusicPlayer->Play(float(Seconds - Began));
-		if (Now.begins)
-		{
-			/* Only the name of the song and who made it. The address of the maker stands in the credits. */
-			FString Maker = UTF8_TO_TCHAR(Is.maker);
-			if (int32 At = 0; Maker.FindChar(TEXT('('), At)) Maker = Maker.Left(At).TrimEnd();
-			GRvSong = FString::Printf(TEXT("%s  -  %s"), UTF8_TO_TCHAR(Is.title), *Maker);
-		}
+		MusicPlayer->SetPaused(false);
+		MusicPlayer->Play(float(Now.at));
+		/* Only the name of the song and who made it. The address of the maker stands in the credits. */
+		if (Now.begins) GRvSong = FString::Printf(TEXT("%s  -  %s"), UTF8_TO_TCHAR(Is.Name().c_str()), UTF8_TO_TCHAR(Is.Artist().c_str()));
 	}
+	if (MusicPlayer->bIsPaused != Now.paused) MusicPlayer->SetPaused(Now.paused);
 	MusicPlayer->SetVolumeMultiplier(FMath::Max(0.001f, float(Now.loud) * (bQuiet ? 0.002f : 1.f)));
 }
 

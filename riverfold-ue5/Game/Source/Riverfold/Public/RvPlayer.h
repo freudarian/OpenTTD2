@@ -16,10 +16,10 @@ class UCameraComponent;
 enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDrawTrack, RvStation, RvDepot, RvSignal, RvTrain, RvRemove, RvUndo, RvTools };
 
 /** What the buttons of the windows do. */
-enum class ERvAct : uint8 { OpenTrain, OpenDepot, Back, Close, Page, Add, Less, Buy, Run, Turn, Pass, ToDepot, Sell, Copy, Watch, Orders, Skip, Forget, Wait, Goto, Sheet, Town, Works, Station, Place, Borrow, Repay, Ask, ClosePage, PagePlace, OpenYard, BuyRoad, OpenShipyard, BuyShip, OpenHangar, BuyPlane, LetIn, Share, BuyFirm, Style, Pace, Loud, SaveNew, LoadSave, Menu, NewSet, NewStart, OrderDo, Taking, TakeFrom, Ui, UiGive };
+enum class ERvAct : uint8 { OpenTrain, OpenDepot, Back, Close, Page, Add, Less, Buy, Run, Turn, Pass, ToDepot, Sell, Copy, Watch, Orders, Skip, Forget, Wait, Goto, Sheet, Town, Works, Station, Place, Borrow, Repay, Ask, ClosePage, PagePlace, OpenYard, BuyRoad, OpenShipyard, BuyShip, OpenHangar, BuyPlane, LetIn, Share, BuyFirm, Style, Pace, Loud, SaveNew, LoadSave, Menu, NewSet, NewStart, OrderDo, Taking, TakeFrom, Ui, UiGive, Music };
 /** The windows for the company and the world. */
 enum ERvSheet { RvNoSheet, RvMoney, RvTowns, RvWorksList, RvStations, RvNews, RvOneTown, RvOneWorks, RvFirms, RvGame, RvNew };
-extern int32 GRvMusic; extern bool GRvMusicOn, GRvMusicSkip; extern FString GRvSong; ///< Music: volume from 0 to 10, the switch, a wish for the next song, and the song that has just begun.
+extern rvui::Taste GRvTaste; rv::Jukebox& RvJukebox(); extern FString GRvSong; ///< Music: volume from 0 to 10, the switch, a wish for the next song, and the song that has just begun.
 extern int32 GRvLoud[6]; ///< Volume from 0 to 10: all sounds, then vehicles, places, weather, events and building.
 void RvKeepLoud(bool bWrite);
 struct FRvButton { FBox2D Box; ERvAct Act; int32 Value; };
@@ -99,6 +99,7 @@ public:
 	bool TypeUi(APlayerController* PC);
 	int32 Sheet = RvNoSheet, Scroll = 0;
 	FRvNewGame Fresh;   ///< What is chosen in the window for a new game.
+	bool bMusic = false; ///< The small music player is open.
 	bool bUntouched = true; ///< The main menu has been open since this world came: nothing has changed in it.
 	FString SongShown; double SongUntil = 0; ///< The song that has just begun, for a small line in the corner.
 	bool bMenu = false; ///< The main menu lies over the world.
@@ -213,6 +214,7 @@ private:
 	const void* ChartShown = nullptr;
 	void DrawMenu(ARvPlayer& P, float S);
 	void DrawUi(ARvPlayer& P, float S);
+	void DrawMusic(ARvPlayer& P, float S);
 	void DrawPaper(ARvPlayer& P, float S);
 	TArray<FString> Wrap(const FString& Text, float Wide, UFont* Font, float Scale);
 	std::optional<rv::Line> Small;     ///< The newest line of news.

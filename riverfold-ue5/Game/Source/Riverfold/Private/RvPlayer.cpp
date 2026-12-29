@@ -55,6 +55,7 @@ void ARvPlayer::BeginPlay()
 	static bool bMenuSeen = false;
 	bMenu = (!bMenuSeen && !bTest && !FParse::Param(Line, TEXT("RvNoMenu"))) || FParse::Param(Line, TEXT("RvMenu"));
 	bMenuSeen = true;
+	bMusic = FParse::Param(Line, TEXT("RvMusicOpen")); // For pictures of the small music player.
 	Fresh.Seed = FMath::RandRange(1, 99999);
 	FParse::Value(Line, TEXT("RvShot="), Shot);
 	bOneShot = Shot > 0;
@@ -757,6 +758,17 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({0.3, [] {}, [=, this] { Check(bUi && Ui.sort != OldCount, TEXT("a click on the title of a column sorts the list")); }});
 		Steps.Add(Tap(EKeys::F10));
 		Steps.Add({0.2, [] {}, [=, this] { Check(!bUi, TEXT("F10 closes the list again")); }});
+		/* The small music player in the corner. */
+		ClickButton(ERvAct::Music, 7);
+		Steps.Add({0.2, [] {}, [=, this] { Check(bMusic, TEXT("the button in the corner opens the music player")); OldCount = GRvTaste.music_loud; }});
+		ClickButton(ERvAct::Music, 4);
+		Steps.Add({0.2, [] {}, [=, this] { Check(GRvTaste.mute, TEXT("the player can mute the music")); }});
+		ClickButton(ERvAct::Music, 4);
+		ClickButton(ERvAct::Music, 2);
+		Steps.Add({0.2, [] {}, [=, this] { Check(!GRvTaste.mute && RvJukebox().Paused(), TEXT("the player can pause the music")); }});
+		ClickButton(ERvAct::Music, 2);
+		ClickButton(ERvAct::Music, 7);
+		Steps.Add({0.2, [] {}, [=, this] { Check(!bMusic && !RvJukebox().Paused(), TEXT("the music player closes and the music goes on")); }});
 		Steps.Add(Tap(EKeys::F3));
 		Steps.Add({0.2, [] {}, [=, this] { Check(Sheet == RvTowns, TEXT("F3 opens the list of towns")); }});
 		ClickButton(ERvAct::Town, -1);
@@ -1350,17 +1362,7 @@ void ARvHud::DrawHUD()
 	DrawTrains(*P, S);
 	DrawMenu(*P, S);
 	DrawUi(*P, S);
-	/* The song that has just begun: small, in the corner, and not over the main menu. */
-	if (!P->bMenu && !P->bTest && FPlatformTime::Seconds() < P->SongUntil)
-	{
-		UFont* Small = GEngine->GetMediumFont();
-		float Tw = 0, Th = 0;
-		GetTextSize(P->SongShown, Tw, Th, Small, 0.95f * S);
-		const float Sx = Canvas->ClipX - Tw - 52 * S, Sy = Canvas->ClipY - 36 * S;
-		DrawRect(FLinearColor(0.02f, 0.03f, 0.03f, 0.7f), Sx - 8 * S, Sy - 5 * S, Tw + 46 * S, 28 * S);
-		Icon(int32(art::Icon::Music), Sx, Sy - 2 * S, 22 * S);
-		DrawText(P->SongShown, FLinearColor(0.93f, 0.9f, 0.82f), Sx + 28 * S, Sy, Small, 0.95f * S);
-	}
+	DrawMusic(*P, S);
 	DrawChart(*P, S);
 	DrawPaper(*P, S);
 	/* The words for the picture under the mouse, after a short wait. */

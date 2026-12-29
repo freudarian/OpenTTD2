@@ -113,11 +113,21 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 		}
 		case ERvAct::NewStart: Tell(TEXT("Making the world..."), true); ARvWorld::StartNew(this, Fresh); break;
 		case ERvAct::Loud:
-			if ((B.Value & 15) == 6) GRvMusic = FMath::Clamp(B.Value >> 4, 0, 10);
-			else if ((B.Value & 15) == 7) GRvMusicOn = !GRvMusicOn;
-			else if ((B.Value & 15) == 8) GRvMusicSkip = true;
+			if ((B.Value & 15) == 6) { GRvTaste.music_loud = FMath::Clamp(B.Value >> 4, 0, 10); GRvTaste.mute = false; }
+			else if ((B.Value & 15) == 7) GRvTaste.music = !GRvTaste.music;
+			else if ((B.Value & 15) == 8) RvJukebox().Skip();
 			else GRvLoud[B.Value & 15] = FMath::Clamp(B.Value >> 4, 0, 10);
 			RvKeepLoud(true);
+			break;
+		case ERvAct::Music:
+			/* The small player: back, play or pause, next, mute, softer, louder, and open or closed. */
+			if (B.Value == 1) RvJukebox().Back();
+			else if (B.Value == 2) { if (!GRvTaste.music) { GRvTaste.music = true; RvJukebox().Pause(false); } else RvJukebox().Pause(!RvJukebox().Paused()); }
+			else if (B.Value == 3) RvJukebox().Skip();
+			else if (B.Value == 4) GRvTaste.mute = !GRvTaste.mute;
+			else if (B.Value == 5 || B.Value == 6) { GRvTaste.music_loud = FMath::Clamp(GRvTaste.music_loud + (B.Value == 6 ? 1 : -1), 0, 10); GRvTaste.mute = false; }
+			else if (B.Value == 7) bMusic = !bMusic;
+			if (B.Value == 2 || B.Value == 5 || B.Value == 6) RvKeepLoud(true);
 			break;
 		case ERvAct::SaveNew:
 		{
@@ -520,12 +530,12 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 				Icon(int32(art::Icon::Music), X, Y - 4 * S, 22 * S);
 				Say(TEXT("Music"), Ink, 28);
 				float Bx = X + 170 * S;
-				Button(P, TEXT("-"), Bx, Y - 3 * S, S, ERvAct::Loud, 6 | (GRvMusic - 1) << 4, false, GRvMusic > 0);
-				for (int32 i = 0; i < 10; i++) DrawRect(i < GRvMusic && GRvMusicOn ? Gold : Dim * 0.5f, Bx + i * 13 * S, Y + (9 - i) * 0.9f * S, 10 * S, (7 + i * 0.9f) * S);
+				Button(P, TEXT("-"), Bx, Y - 3 * S, S, ERvAct::Loud, 6 | (GRvTaste.music_loud - 1) << 4, false, GRvTaste.music_loud > 0);
+				for (int32 i = 0; i < 10; i++) DrawRect(i < GRvTaste.music_loud && GRvTaste.music ? Gold : Dim * 0.5f, Bx + i * 13 * S, Y + (9 - i) * 0.9f * S, 10 * S, (7 + i * 0.9f) * S);
 				Bx += 136 * S;
-				Button(P, TEXT("+"), Bx, Y - 3 * S, S, ERvAct::Loud, 6 | (GRvMusic + 1) << 4, false, GRvMusic < 10);
-				Button(P, GRvMusicOn ? TEXT("On") : TEXT("Off"), Bx, Y - 3 * S, S, ERvAct::Loud, 7, GRvMusicOn, true);
-				Button(P, TEXT("Next song"), Bx, Y - 3 * S, S, ERvAct::Loud, 8, false, GRvMusicOn);
+				Button(P, TEXT("+"), Bx, Y - 3 * S, S, ERvAct::Loud, 6 | (GRvTaste.music_loud + 1) << 4, false, GRvTaste.music_loud < 10);
+				Button(P, GRvTaste.music ? TEXT("On") : TEXT("Off"), Bx, Y - 3 * S, S, ERvAct::Loud, 7, GRvTaste.music, true);
+				Button(P, TEXT("Next song"), Bx, Y - 3 * S, S, ERvAct::Loud, 8, false, GRvTaste.music);
 				Y += 30 * S;
 			}
 			Y += 10 * S;
@@ -727,4 +737,65 @@ void ARvPlayer::ShootSheets(float Delta)
 		TestWait = 1000;
 	}
 	if (TestWait > 1000.5) { TestWait = 0; Settled = 0; if (++Shot >= Count) { Shot = Count - 1; FGenericPlatformMisc::RequestExit(false); } }
+}
+
+/** The small music player in the lower right corner: what plays, back, pause, next, mute and the volume. Closed, it is one button. */
+void ARvHud::DrawMusic(ARvPlayer& P, float S)
+{
+	UFont* Font = GEngine->GetMediumFont();
+	const std::vector<Song>& All = Songs();
+	const rvui::Taste& T = GRvTaste;
+	const bool bPlays = T.music && T.song >= 0 && T.song < int32(All.size());
+	const float Edge = 12 * S;
+	if (!P.bMusic)
+	{
+		float X = Canvas->ClipX - Edge - 34 * S;
+		const float Y = Canvas->ClipY - Edge - 34 * S;
+		/* The song that has just begun, for a moment: only its name and who plays it. */
+		if (!P.bMenu && !P.bTest && FPlatformTime::Seconds() < P.SongUntil)
+		{
+			float Tw = 0, Th = 0;
+			GetTextSize(P.SongShown, Tw, Th, Font, 0.95f * S);
+			DrawRect(Back, X - Tw - 22 * S, Y - 4 * S, Tw + 18 * S, 42 * S);
+			DrawText(P.SongShown, Ink, X - Tw - 13 * S, Y + 8 * S, Font, 0.95f * S);
+		}
+		DrawRect(Back, X - 4 * S, Y - 4 * S, 42 * S, 42 * S);
+		IconButton(P, int32(T.mute || !T.music ? art::Icon::Mute : art::Icon::Music), bPlays ? FString::Printf(TEXT("Music: %s"), UTF8_TO_TCHAR(All[T.song].Name().c_str())) : FString(TEXT("Music")), X, Y, S, ERvAct::Music, 7, false, true);
+		return;
+	}
+	/* Beside the bar with tools where the screen is wide, above it where it is not. */
+	const float W = 348 * S, H = 122 * S, X0 = Canvas->ClipX - Edge - W;
+	const float Y0 = Canvas->ClipY - H - (X0 < (Canvas->ClipX + 1240 * FMath::Min(Canvas->ClipY / 1080, Canvas->ClipX / 1420)) / 2 ? 84 * S : Edge);
+	DrawRect(Back, X0, Y0, W, H);
+	P.Buttons.Add({FBox2D(FVector2D(X0, Y0), FVector2D(X0 + W, Y0 + H)), ERvAct::Music, 0});
+	Icon(int32(art::Icon::Music), X0 + 10 * S, Y0 + 9 * S, 24 * S);
+	auto Clock = [](int32 Seconds) { return FString::Printf(TEXT("%d:%02d"), Seconds / 60, Seconds % 60); };
+	const FString Title = bPlays ? FString(UTF8_TO_TCHAR(All[T.song].Name().c_str())) : !T.music ? FString(TEXT("The music is off")) : T.paused ? FString(TEXT("Paused")) : FString(TEXT("The next song comes soon"));
+	DrawText(Title, Gold, X0 + 42 * S, Y0 + 9 * S, Font, 1.15f * S);
+	if (bPlays)
+	{
+		const double Whole = FMath::Max(1.0, All[T.song].seconds);
+		const FString Time = Clock(T.second) + TEXT(" / ") + Clock(FMath::RoundToInt(Whole));
+		float Tw = 0, Th = 0;
+		GetTextSize(Time, Tw, Th, Font, 0.9f * S);
+		DrawText(UTF8_TO_TCHAR(All[T.song].Artist().c_str()), Ink, X0 + 42 * S, Y0 + 35 * S, Font, 0.9f * S);
+		DrawText(Time, Dim, X0 + W - 12 * S - Tw, Y0 + 35 * S, Font, 0.9f * S);
+		DrawRect(Dim * 0.45f, X0 + 12 * S, Y0 + 62 * S, W - 24 * S, 3 * S);
+		DrawRect(Gold, X0 + 12 * S, Y0 + 62 * S, (W - 24 * S) * FMath::Clamp(float(T.second / Whole), 0.f, 1.f), 3 * S);
+	}
+	else DrawText(!T.music ? TEXT("Play turns it on") : TEXT("The land is heard for a moment"), Dim, X0 + 42 * S, Y0 + 35 * S, Font, 0.9f * S);
+	float X = X0 + W - 36 * S;
+	IconButton(P, int32(art::Icon::Close), TEXT("Close the player. The music goes on"), X, Y0 + 6 * S, S, ERvAct::Music, 7, false, true, 27);
+	X = X0 + 12 * S;
+	const float Y = Y0 + 76 * S;
+	const bool bSounds = T.music && !T.paused;
+	IconButton(P, int32(art::Icon::PreviousSong), TEXT("To the beginning, or to the song before"), X, Y, S, ERvAct::Music, 1, false, T.music);
+	IconButton(P, int32(bSounds ? art::Icon::Pause : art::Icon::Play), bSounds ? TEXT("Pause the music") : TEXT("Play"), X, Y, S, ERvAct::Music, 2, false, true);
+	IconButton(P, int32(art::Icon::NextSong), TEXT("The next song"), X, Y, S, ERvAct::Music, 3, false, T.music);
+	IconButton(P, int32(art::Icon::Mute), T.mute ? TEXT("Hear the music again, as loud as before") : TEXT("Mute: no music for a moment"), X, Y, S, ERvAct::Music, 4, T.mute, T.music);
+	X += 10 * S;
+	IconButton(P, int32(art::Icon::Minus), TEXT("Softer"), X, Y + 4 * S, S, ERvAct::Music, 5, false, T.music_loud > 0, 27);
+	for (int32 i = 0; i < 10; i++) DrawRect(i < T.music_loud && T.music && !T.mute ? Gold : Dim * 0.5f, X + i * 9 * S, Y + (20 - i * 1.6f) * S, 7 * S, (8 + i * 1.6f) * S);
+	X += 94 * S;
+	IconButton(P, int32(art::Icon::Plus), TEXT("Louder"), X, Y + 4 * S, S, ERvAct::Music, 6, false, T.music_loud < 10, 27);
 }
