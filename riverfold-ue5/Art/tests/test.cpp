@@ -963,7 +963,7 @@ static void Leaves()
 				Corners(p, [&](V3 q) {
 					const bool first = p.frame.x.x > 0, turns = 2 * half > LEAF_SINGLE ? first : true;
 					const double x = turns ? q.x + half : half - q.x, z = q.z - q.x * slope; // From its own hinge.
-					if (up == 0) { from = std::min(from, q.x); to = std::max(to, q.x); if (std::abs(q.y) < room) above += z > over; if (z > -.02 && std::abs(q.y) < room) { if (q.x < 0) inner[0] = std::max(inner[0], q.x); else inner[1] = std::min(inner[1], q.x); } }
+					if (up == 0) { from = std::min(from, q.x); to = std::max(to, q.x); if (std::abs(q.y) < room) above += z > over; if (z > -.02 && std::abs(q.y) < side) { if (q.x < 0) inner[0] = std::max(inner[0], q.x); else inner[1] = std::min(inner[1], q.x); } }
 					/* Under the bridge behind the hinge, or above it. */
 					if (slope == 0 && std::abs(q.y) < side) touch += (x < -.05 && z < .0 && z > -.40) || (z < -2.75 && x > 1.95) || x < -LEAF_BACK + 1.0;
 					if (up == 1) ships += std::abs(q.x) < half * .4 && 2 * half > LEAF_SINGLE;
