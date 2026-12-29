@@ -33,6 +33,7 @@ constexpr int BIG_LEAST = 300, BIG_MORE = 300;
 constexpr int UP_LEAST = 35, UP_SERVED = 45; ///< Per cent chance that a change is growth: without transport, and what full service adds.
 constexpr int GOOD_SHARE = 50;            ///< Per cent carried that counts as good service.
 constexpr int SAFE_LEVEL = 400;           ///< With good service production does not fall below this, in thousandths of the start.
+constexpr int64_t MOST_CASH = 100000000000000; ///< Cents. Stories and the sandbox do not give (or take) money beyond this.
 constexpr int MOST_LEVEL = 4000;
 constexpr int WARN_LEVEL = 250, CLOSE_LEVEL = 150; ///< Little left: first a warning, then the end.
 constexpr int WARN_MONTHS = 12;           ///< Time between the warning and the end: enough to build a line.

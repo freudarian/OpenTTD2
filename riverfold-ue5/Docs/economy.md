@@ -50,6 +50,7 @@ Ratings, loading times, routes and the choice of destinations belong to stations
 - A year lasts 15 minutes. The money clock always runs at this speed. The calendar can run slower or stand still.
 - The first line: 5 km of track, three trains and two stations cost about 6.5 million of the 9 million that a company starts with. It pays back the loan in about six years. A line of 700 m loses money.
 - What a poor station leaves behind stays in the store of the industry. When the store is full, a mine stops. So a bad rating means less production, not heaps of lost coal.
+- A works with two products, such as a refinery with fuel and chemicals, goes on while there is room for one of them. What no longer fits of the other is lost, and the window says so. Before, one product that nobody collected stopped the works, the ships with oil and the trucks with fuel for ever.
 - A mine without transport shrinks and closes after 20 to 30 years or later, always a year after a warning. With at least half of its cargo carried away it never closes.
 - New factories close after about eight years without supplies, but never the last one of its kind.
 - A company is for sale after 12 months in debt and closes after 15. Warnings come after 3, 6 and 9.

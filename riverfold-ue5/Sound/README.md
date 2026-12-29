@@ -14,4 +14,6 @@ The names are those of `SpecOf(sound).name` in `Sim/include/rv/sound.h`. Loops h
 
 **Several kinds of one sound** have a number: `motor` is a bus, `motor2` a truck, `motor3` a vehicle from before 1945. `FileOf(sound, timbre)` in the rules gives the name, `Timbre::pitch` the tone of this very vehicle, and `Timbre::start` where in its loop it begins. To add a kind: another line in `recordings.py`, a higher number in `SpecOf`, and a rule in `TimbreOf`.
 
-Music does not exist yet.
+## Music
+
+`music/*.ogg`: twelve songs by others, all at -18 LUFS. `make_music.py` made the last seven from the originals, which it names; the first five were made in the same way before it existed. `Songs()` in `Sim/include/rv/sound.h` is the list with title, maker, license and length. To add one: only CC0 or CC BY, read on the page of the song itself; a line in `make_music.py`, in `Songs()` and in `CREDITS.md`.

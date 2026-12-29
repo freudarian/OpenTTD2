@@ -91,7 +91,7 @@ using Teller = std::function<bool(Word word, const std::vector<Value> &given, Va
 struct Script {
 	static constexpr int64_t WORK = 20000;         ///< In one call.
 	static constexpr int64_t MOST = 1000000000000000; ///< The largest number.
-	static constexpr size_t LINES = 3000, LETTERS = 100000, LIST = 1000, TEXT = 2000, WAITING = 100, FAULTS = 20, NOTES = 50;
+	static constexpr size_t LINES = 3000, LETTERS = 100000, LIST = 1000, TEXT = 2000, WAITING = 100, KEEPS = 250000, FAULTS = 20, NOTES = 50;
 	struct Waiting { Event event = Event::Start; std::vector<int64_t> about; template <class S, class A> static void Fields(S &s, A &a) { a(s.event, s.about); } };
 	struct Note { int32_t day = 0, line = 0; std::string text; template <class S, class A> static void Fields(S &s, A &a) { a(s.day, s.line, s.text); } };
 	uint32_t id = 0;
@@ -106,6 +106,10 @@ struct Script {
 	std::vector<uint32_t> pages;      ///< Those that it made and that somebody still reads.
 	ProgramPtr program;               ///< From the lines.
 
+	/** How much room something takes among what a script keeps: its letters, and 4 for each thing. All together may take KEEPS. A text of LETTERS never begins with more. */
+	static size_t RoomOf(const Atom &a) { return 4 + a.words.size(); }
+	static size_t RoomOf(const Value &v) { size_t n = RoomOf(v.one); for (const Atom &a : v.list) n += RoomOf(a); return n; }
+	size_t Room() const { size_t n = 0; for (const Value &v : this->keeps) n += RoomOf(v); return n; }
 	/** Puts the text in, and begins from the start. */
 	bool Read(std::vector<std::string> text, std::vector<ScriptProblem> &problems);
 	void Restart();

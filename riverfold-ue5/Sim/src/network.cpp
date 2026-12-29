@@ -1097,6 +1097,15 @@ struct Planner {
 	/** How deep the bed lies below the ground. */
 	double Depth(int i) const { return this->plan.ground[size_t(i)] - this->plan.line[size_t(i)].z + this->rules.drop; }
 
+	/** Whether this end joins the end of a line that lies in a tunnel there. */
+	bool JoinsTunnel(bool last) const
+	{
+		const Snap &snap = last ? this->plan.b : this->plan.a;
+		if (snap.type != Snap::AtNode) return false;
+		for (uint32_t id : this->net.GetNode(snap.id)->edges) if (const Edge &e = *this->net.GetEdge(id); e.InTunnel(e.a == snap.id ? 0 : e.Length())) return true;
+		return false;
+	}
+
 	/** Where the line lies deep it becomes a tunnel, up to the places where the ground is just high enough for a mouth. */
 	void FindTunnels()
 	{
@@ -1110,7 +1119,9 @@ struct Planner {
 			double deepest = 0;
 			for (; end <= this->Last() && this->Depth(end) >= TUNNEL_DEPTH; end++) deepest = std::max(deepest, this->Depth(end));
 			const bool open = i == 0 || end > this->Last(); // It goes on in another part.
-			if (deepest >= enough && ((end - i) * this->spacing >= 30 || open)) for (int k = i; k < end; k++) p.state[size_t(k)] = 3;
+			/* What goes on from a tunnel is a tunnel too, up to where it can have a mouth. */
+			const bool joins = (i == 0 && this->JoinsTunnel(false)) || (end > this->Last() && this->JoinsTunnel(true));
+			if (joins || (deepest >= enough && ((end - i) * this->spacing >= 30 || open))) for (int k = i; k < end; k++) p.state[size_t(k)] = 3;
 			i = end;
 		}
 	}
@@ -1128,6 +1139,8 @@ struct Planner {
 			if (bed == Bed::Tunnel && this->Depth(i) > 6) p.state[size_t(i)] = 3;
 			if (bed == Bed::Ground && p.state[size_t(i)] == 3 && this->Depth(i) < TUNNEL_DEPTH + 3) p.state[size_t(i)] = 0;
 		}
+		/* A mouth lies inside a piece, never where two pieces meet. */
+		if (!this->Canal()) for (bool last : {false, true}) if (const size_t i = size_t(last ? this->Last() : 0); p.state[i] != 3 && this->JoinsTunnel(last)) { p.state[i] = 2; this->Fail(p.line[i], "There is a tunnel here, and this would dig its hill away. Go on deeper."); }
 		for (const Cross &c : this->crosses) {
 			if (c.level) continue;
 			const Edge &e = *this->net.GetEdge(c.edge);

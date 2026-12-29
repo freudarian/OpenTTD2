@@ -521,6 +521,7 @@ Result World::Run(uint8_t, const KeepDrafts &c, const Parallel &)
 	if (c.drafts.size() > size_t(KEPT_DRAFTS)) { r.message = "This drawing has too many parts. Keep it in two."; return r; }
 	if (c.name.size() > 60 || (!c.name.empty() && !IsText(c.name))) { r.message = "A name has one line, and at most 60 letters."; return r; }
 	for (const Draft &d : c.drafts) if (d.kind >= Kind::COUNT || !this->map->Inside(d.ax / 1000.0, d.ay / 1000.0) || !this->map->Inside(d.bx / 1000.0, d.by / 1000.0)) { r.message = "This is beyond the edge of the map."; return r; }
+	for (const Draft &d : c.drafts) if (!Known(d.bridge) || !Known(d.rail) || !Known(d.road) || !Known(d.wish) || !Known(d.beside)) { r.message = "This kind of line does not exist."; return r; }
 	const uint32_t id = c.id ? c.id : this->next_sign++;
 	std::string name = !c.name.empty() ? c.name : c.id ? old->second.name : "Drawing " + std::to_string(id);
 	this->kept[id] = {id, this->payer, name, c.drafts};

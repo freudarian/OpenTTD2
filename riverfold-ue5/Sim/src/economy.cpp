@@ -192,7 +192,13 @@ std::string Economy::StatusOf(const Industry &i) const
 	const WorksSpec &spec = SpecOf(i.kind);
 	switch (i.state) {
 		case WorkState::Building: return "It is being built, and opens on " + TextOf(DateOf(this->clock.calendar + std::max(0, i.opens - this->clock.day))) + ".";
-		case WorkState::Working: return this->recession > 0 ? "It works at half speed because of the recession." : "It works.";
+		case WorkState::Working:
+			if (i.blocked && spec.recipes[0].out[1].amount) {
+				std::vector<Cargo> full;
+				for (size_t s = 0; s < slots.out.size(); s++) if (i.blocked >> s & 1) full.push_back(slots.out[s]);
+				return "It works, but nobody collects enough of the " + Listed(full, "and") + ". What does not fit in the store is lost.";
+			}
+			return this->recession > 0 ? "It works at half speed because of the recession." : "It works.";
 		case WorkState::Resting: return "It rests. Its store is full, and no station collects the " + Listed(slots.out, "and") + ".";
 		case WorkState::Full: {
 			std::vector<Cargo> full;
@@ -479,7 +485,7 @@ void Economy::Work(Industry &i, Outside &outside)
 	constexpr int64_t ONE = 1000ll * tune::MONTH_TICKS;
 	std::array<int32_t, Industry::OUTS> could{}, made{};
 	i.missing = i.blocked = 0;
-	bool works = false;
+	bool works = false, stuck = false;
 	for (int r = 0; r < Industry::RECIPES; r++) {
 		const Recipe &recipe = spec.recipes[r];
 		if (recipe.rounds == 0) continue;
@@ -491,12 +497,16 @@ void Economy::Work(Industry &i, Outside &outside)
 			can = std::min(can, i.in[s] / f.amount);
 			if (i.in[s] < f.amount) i.missing |= uint8_t(1 << s);
 		}
+		/* One product that nobody wants does not stop the others for ever: it goes on while there is room for one of them. */
+		int32_t fits = recipe.out[0].amount || recipe.out[1].amount ? 0 : can;
 		for (Recipe::Flow f : recipe.out) if (f.amount) {
 			int s = slots.Out(f.kind);
 			int32_t room = (MostOut(i.kind, s) - i.out[s]) / f.amount;
-			can = std::min(can, room);
+			fits = std::max(fits, room);
 			if (room < 1) i.blocked |= uint8_t(1 << s);
 		}
+		can = std::min(can, fits);
+		stuck |= fits < 1;
 		bool real = false; // Trees of the world itself.
 		if (LikeOf(i.kind) == Works::LumberWorks) {
 			if (can > 0 && wish > 0) if (int felled = outside.Fell(i.site->Middle(), tune::TREES_AROUND, std::min(can, wish) * tune::TREES_EACH); felled >= 0) { i.trees = felled; real = true; }
@@ -508,7 +518,9 @@ void Economy::Work(Industry &i, Outside &outside)
 		for (Recipe::Flow f : recipe.in) if (f.amount) { int s = slots.In(f.kind); i.in[s] -= can * f.amount; i.now.used[s] += can * f.amount; }
 		for (Recipe::Flow f : recipe.out) if (f.amount) {
 			int s = slots.Out(f.kind);
-			i.out[s] += can * f.amount;
+			const int32_t kept = std::min(can * f.amount, MostOut(i.kind, s) - i.out[s]);
+			i.out[s] += kept;
+			this->lost[int(f.kind)] += can * f.amount - kept;
 			made[s] += can * f.amount;
 			could[s] += (producer ? wish : can) * f.amount;
 			this->made[int(f.kind)] += can * f.amount;
@@ -516,7 +528,7 @@ void Economy::Work(Industry &i, Outside &outside)
 		if (LikeOf(i.kind) == Works::LumberWorks && !real) i.trees = std::max(0, i.trees - can * tune::TREES_EACH);
 	}
 	if (works) i.state = WorkState::Working;
-	else if (i.blocked) i.state = producer && this->clock.day - i.last_taken > tune::AWAKE_DAYS ? WorkState::Resting : WorkState::Full;
+	else if (stuck) i.state = producer && this->clock.day - i.last_taken > tune::AWAKE_DAYS ? WorkState::Resting : WorkState::Full;
 	else i.state = WorkState::Waiting;
 
 	/* Stations take their share. The rest stays in the store until there is no more room. */
