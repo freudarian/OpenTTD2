@@ -173,6 +173,7 @@ public:
 
 	void Redraw(const FVector2D& Place, double Around = 150); ///< Makes the things there again, after a change that only the picture shows.
 	void AddLife(double Seconds); ///< People and animals near the camera.
+	double Pace = 1; ///< How fast the time of the game goes: 0 stands still, 1 as usual, 2 and 4 faster.
 	void WantChart(bool bOn); ///< The map window is open or not.
 	FVector ViewPoint = FVector::ZeroVector; ///< Metres. The player sets this before each frame.
 	double SkyWhite = -1, SkyWet = -1;       ///< Snow and wet ground as the picture shows them now.

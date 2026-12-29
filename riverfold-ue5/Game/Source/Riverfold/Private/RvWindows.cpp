@@ -53,6 +53,7 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 		case ERvAct::LetIn: Do(TrainCommand{LetIn{uint8_t(B.Value & 255), (B.Value & 256) != 0}}, (B.Value & 256) ? TEXT("Their trains may use your tracks") : TEXT("Their trains may no longer use your tracks")); break;
 		case ERvAct::Share: Do(StationCommand{ShareStations{uint8_t(B.Value & 255), (B.Value & 256) != 0}}, (B.Value & 256) ? TEXT("Their vehicles may stop at your stations") : TEXT("Their vehicles may no longer stop at your stations")); break;
 		case ERvAct::BuyFirm: Do(EconomyCommand{BuyCompany{uint8_t(B.Value)}}, TEXT("The company is yours")); break;
+		case ERvAct::Pace: World->Pace = B.Value; break;
 		case ERvAct::Borrow: Do(EconomyCommand{Borrow{int64_t(B.Value) * 100}}, TEXT("The bank has paid")); break;
 		case ERvAct::Repay: Do(EconomyCommand{Repay{int64_t(B.Value) * 100}}, TEXT("Paid back to the bank")); break;
 		case ERvAct::Ask: Do(TownCommand{AskTown{Subject, Favour(B.Value)}}, TEXT("The council agrees")); break;
@@ -82,6 +83,13 @@ TArray<FString> ARvHud::Wrap(const FString& Text, float Wide, UFont* Font, float
 void ARvHud::DrawMenu(ARvPlayer& P, float S)
 {
 	if (!P.World->Now().Map) return;
+	/* Pause and the speed of the game, beside the date. */
+	{
+		float Px = Canvas->ClipX / 2 + 300 * S;
+		DrawRect(Back, Px - 4 * S, 14 * S, 150 * S, 38 * S);
+		const TPair<const TCHAR*, int32> Paces[] = {{TEXT("II"), 0}, {TEXT(">"), 1}, {TEXT(">>"), 2}, {TEXT(">>>"), 4}};
+		for (const auto& [Sign, Pace] : Paces) Button(P, Sign, Px, 20 * S, S, ERvAct::Pace, Pace, FMath::RoundToInt(P.World->Pace) == Pace, true);
+	}
 	const TCHAR* Names[] = {TEXT("Money"), TEXT("Towns"), TEXT("Industries"), TEXT("Stations"), TEXT("News"), TEXT("Companies")};
 	float X = Canvas->ClipX / 2 - 264 * S;
 	DrawRect(Back, X - 4 * S, 54 * S, 536 * S, 29 * S);
@@ -365,7 +373,8 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 			if (!Num) { Say(TEXT("There are no other companies in this world."), Dim); break; }
 			for (const FRvFirm& F : Books.Firms)
 			{
-				Say(F.Name, Ink, 0, 1.1f);
+				DrawRect(RvPaintColour(F.Id), X, Y + 2 * S, 14 * S, 14 * S); // Its colour on vehicles and stations.
+				Say(F.Name, Ink, 22, 1.1f);
 				Say(F.bComputer ? TEXT("run by the computer") : *(TEXT("run by ") + F.Manager), Dim, 300, 0.9f);
 				Y += 24 * S;
 				Say(FString::Printf(TEXT("Price: %s     Performance: %d of 1,000%s"), *Cash(F.Value), F.Rating, F.bForSale ? TEXT("     For sale") : TEXT("")), F.bForSale ? Gold : Ink, 0, 0.9f);

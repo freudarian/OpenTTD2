@@ -598,8 +598,10 @@ void ARvWorld::MakeWorld()
 			Game.map = MapPlan::Make(Choices, Many);
 		}
 		else Game = TheFirstGame(Many);
-		/* Trains do not earn money yet, so for now the company may go below zero. */
-		Game.settings[Setting::Unlimited] = !FParse::Param(Line, TEXT("RvLimit"));
+		/* Money counts in a normal game. Without a limit: with -RvCreative, and in tests, which build more than a new company can pay. */
+		const bool bTest = FParse::Param(Line, TEXT("RvShots")) || FCString::Strifind(Line, TEXT("RvTest=")) != nullptr;
+		Game.settings[Setting::Unlimited] = (bTest || FParse::Param(Line, TEXT("RvCreative"))) && !FParse::Param(Line, TEXT("RvLimit"));
+		if (int32 Many2 = 0; FParse::Value(Line, TEXT("RvRivals="), Many2)) { Game.settings[Setting::Rivals] = FMath::Clamp(Many2, 0, 14); Game.settings[Setting::RivalMonths] = 0; }
 		if (int32 Year = 0; FParse::Value(Line, TEXT("RvYear="), Year)) Game.settings[Setting::FirstYear] = FMath::Clamp(Year, 1850, 2100);
 		Shared->World = std::make_unique<rv::World>(Game, Many);
 	}
@@ -2052,7 +2054,7 @@ void ARvWorld::TrainPlace(FVector& Place, FVector& Forward, int32 Train) const
 void ARvWorld::MoveTrains(float Delta)
 {
 	/* The world moves in fixed steps of 1/20 s. What you see lies between the last two steps. The next one starts early, so that it is ready in time. */
-	SimTime += FMath::Min(Delta, 0.25f);
+	SimTime += FMath::Min(Delta, 0.25f) * Pace;
 	while (SimTime >= World::STEP)
 	{
 		if (!Stepping.IsValid()) StartStep();

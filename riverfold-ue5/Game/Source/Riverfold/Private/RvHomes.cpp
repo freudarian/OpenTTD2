@@ -20,6 +20,15 @@ art::Frame FrameAt(const Vec3& P, Vec2 Way)
 	return F;
 }
 
+art::V3 RvPaint(uint8 Company)
+{
+	/* Our own choice of sixteen colours that stay apart, dark enough for paint in the sun. */
+	static const art::V3 All[16] = {{0.028, 0.136, 0.112}, {0.45, 0.04, 0.03}, {0.03, 0.10, 0.40}, {0.55, 0.36, 0.02}, {0.25, 0.05, 0.33}, {0.50, 0.17, 0.02}, {0.02, 0.27, 0.36}, {0.36, 0.36, 0.38},
+		{0.13, 0.30, 0.03}, {0.42, 0.06, 0.22}, {0.10, 0.07, 0.05}, {0.60, 0.55, 0.42}, {0.05, 0.05, 0.16}, {0.30, 0.20, 0.08}, {0.62, 0.10, 0.10}, {0.08, 0.36, 0.26}};
+	return All[Company <= 1 ? 0 : (Company - 1) % 16];
+}
+FLinearColor RvPaintColour(uint8 Company) { const art::V3 C = RvPaint(Company); return FLinearColor(FMath::Pow(C.x, 1 / 2.2) , FMath::Pow(C.y, 1 / 2.2), FMath::Pow(C.z, 1 / 2.2)); }
+
 art::LandmarkArt RvLandmarkOf(const MapPlan& Map, const Landmark& Mark, const Terrain& Land)
 {
 	art::LandmarkArt Art;
@@ -167,6 +176,12 @@ struct FBuilder
 	void AddHouses(const Building& B, art::Body Body, BuildStep Step);
 	void AddHall(const Building& B, art::Style Style, BuildStep Step);
 	void AddPark(const Building& B);
+	art::V3 Paint = CompanyColour; ///< The colour of the company whose station is built now.
+	void PaintOf(uint32 Station, const FRvMoment& Now)
+	{
+		const FRvStationInfo* I = Now.Infos ? Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == Station; }) : nullptr;
+		Paint = RvPaint(I ? I->Company : 1);
+	}
 	void AddWorks(const WorksSite& Site);
 	void AddFields(const WorksSite& Site, const FRvMoment& Now, FRvMesh& Mesh);
 	void AddPlatform(const Slab& S, const Layout& All, FRvMesh& Mesh, uint8 Style = 1);
@@ -379,7 +394,7 @@ void FBuilder::AddDock(const Slab& S)
 	const Vec2 Out2 = S.Direction(Long / 2).Left() * (S.left ? 1.0 : -1.0);
 	art::DockArt Art;
 	Art.size = S.dock; Art.length = Long; Art.deep = S.width; Art.shore = S.shore;
-	Art.company = CompanyColour;
+	Art.company = Paint;
 	Art.seed = S.id;
 	const Vec2 Front = Middle.XY() + Out2 * (S.width / 2);
 	/* A little above the levelled ground, so that no grass shows through the paving of its yard. */
@@ -546,6 +561,8 @@ void FBuilder::AddStop(const Berth& B, const FRvMoment& Now, FRvMesh& Mesh)
 {
 	art::StopArt Art;
 	if (!Now.Lanes || !StopArtOf(Net, *Now.Lanes, B, Now.Date.year, Art)) return;
+	PaintOf(B.station, Now);
+	Art.company = Paint;
 	for (const art::Placement& P : art::BuildStop(Art).still) Add(P);
 	AddShape(Mesh, art::PaintStop(Art), Out.Origin);
 }
@@ -571,7 +588,7 @@ void FBuilder::AddBays(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh)
 		Lay.lane = FMath::Abs(Now.Lanes->OffsetOf(Lane(In, 0)));
 		Lay.forward = Stop.forward;
 		Lay.year = Now.Date.year;
-		Lay.company = CompanyColour;
+		Lay.company = Paint;
 		Lay.seed = S.id;
 		for (const art::Placement& Q : art::BuildLay(Lay).still) Add(Q);
 		AddShape(Mesh, art::PaveLay(Lay), Out.Origin);
@@ -589,7 +606,7 @@ void FBuilder::AddBays(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh)
 	/* The models turn their axes around with traffic on the left, so z stays up. */
 	Art.road = [E, At, Turn, Z = S.z](double Y) { return E->Z(FMath::Clamp(At + Turn * Y, 0.0, E->Length())) - Z; };
 	Art.year = Now.Date.year;
-	Art.company = CompanyColour;
+	Art.company = Paint;
 	Art.seed = S.id;
 	for (const art::Placement& Q : art::BuildBayYard(Art).still) Add(Q);
 	art::Shape Ground = art::PaveBayYard(Art);
@@ -752,7 +769,7 @@ void FBuilder::AddPlatform(const Slab& S, const Layout& All, FRvMesh& Mesh, uint
 	Site.left = S.left != 0;
 	Site.right = S.right != 0;
 	Site.seed = S.id;
-	Site.accent = CompanyColour;
+	Site.accent = Paint;
 	Site.along = [&S](double At) {
 		const Vec3 P = S.At(At);
 		const Vec2 Way = S.Direction(At);
@@ -783,7 +800,7 @@ void FBuilder::AddPlatform(const Slab& S, const Layout& All, FRvMesh& Mesh, uint
 			art::Frame There = Here;
 			const Vec3 P = Next->At(Next->stairs);
 			There.o = {P.x, P.y, Next->z};
-			for (const art::Placement& Q : art::BuildFootbridge(Here, There, CompanyColour)) Add(Q);
+			for (const art::Placement& Q : art::BuildFootbridge(Here, There, Paint)) Add(Q);
 		}
 	}
 	if (S.hall < 0) return;
@@ -799,7 +816,7 @@ void FBuilder::AddPlatform(const Slab& S, const Layout& All, FRvMesh& Mesh, uint
 	Art.frame = House.frame;
 	Art.floor = House.floor;
 	Art.ground = House.ground;
-	Art.accent = CompanyColour;
+	Art.accent = Paint;
 	const art::TownLook Look = art::BuildStation(Art);
 	for (const art::Placement& Q : Look.still) Add(Q);
 	for (const art::Mover& M : Look.moving) Out.Movers.Add({0, M});
@@ -996,6 +1013,7 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	{
 		/* Docks, airports and decks at sea come with water and aircraft. */
 		if (S->second.rig) continue;
+		B.PaintOf(S->second.station, Now);
 		if (S->second.field.size) { B.AddAirport(S->second, Now, Bodies); continue; }
 		if (S->second.dock) { B.AddDock(S->second); continue; }
 		if (S->second.bays) B.AddBays(S->second, Now, Bodies); else { const FRvStationInfo* Info = Now.Infos ? Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == S->second.station; }) : nullptr; B.AddPlatform(S->second, *Now.Layout, Bodies, Info ? Info->Style : 1); }

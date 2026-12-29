@@ -221,7 +221,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			Car.car = art::Car(FMath::Min<int32>(C.Model, int32(art::Car::End) - 1)); // In the same order.
 			if (Cargo(C.Cargo) != NOTHING) Car.look = art::Goods(SpecOf(Cargo(C.Cargo)).look);
 			else if (M.load != NOTHING) Car.look = art::Goods(SpecOf(M.load).look);
-			Car.company = CompanyColour;
+			Car.company = RvPaint(T.Company);
 			Car.goods = GoodsColour(Cargo(C.Cargo));
 			Car.fill = C.Fill;
 			Car.turned = C.bTurned;
@@ -317,7 +317,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			{
 				art::RoadArt Art;
 				Art.road = art::Road(V.Model);
-				Art.company = CompanyColour;
+				Art.company = RvPaint(V.Company);
 				if (Cargo(V.Cargo) != NOTHING) Art.goods = art::Goods(SpecOf(Cargo(V.Cargo)).look);
 				Art.colour = GoodsColour(Cargo(V.Cargo));
 				Art.fill = V.Fill;
@@ -395,7 +395,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			Towards(L.Open, Phase == EPhase::Parked ? 1 : 0, 6);
 			art::PlaneArt& Art = Arts.Add(V.Id);
 			Art.plane = art::Plane(V.Model);
-			Art.company = CompanyColour;
+			Art.company = RvPaint(V.Company);
 			Art.turns = L.Turns; Art.gear = L.Gear; Art.ground = L.Ground; Art.open = L.Open;
 			art::Frame F;
 			const double C = FMath::Cos(Pitch), S2 = FMath::Sin(Pitch);
@@ -491,7 +491,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			}
 			art::BoatArt Art;
 			Art.boat = art::Boat(V.Model);
-			Art.company = CompanyColour;
+			Art.company = RvPaint(V.Company);
 			if (Cargo(V.Cargo) != NOTHING) Art.look = art::Goods(SpecOf(Cargo(V.Cargo)).look);
 			Art.goods = GoodsColour(Cargo(V.Cargo));
 			Art.fill = V.Fill; Art.travelled = Travelled; Art.time = Seconds; Art.running = !V.bMoored;
@@ -573,7 +573,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 		Open = FMath::Clamp(Open + (Moment->DoorsWanted.Contains(Id) ? Delta : -Delta) / 1.5f, 0.f, 1.f);
 		if (FVector2D::DistSquared(FVector2D(Y.p.x, Y.p.y), FVector2D(ViewPoint)) > FMath::Square(1200.0)) continue;
 		art::RoadDepotArt Art;
-		Art.tram = Y.tram; Art.company = CompanyColour; Art.seed = Y.id;
+		Art.tram = Y.tram; Art.company = RvPaint(Y.company); Art.seed = Y.id;
 		std::vector<art::Placement> Out;
 		art::PoseRoadDepotDoor(Art, GateOf(Y), FMath::SmoothStep(0.f, 1.f, Open), Out);
 		for (const art::Placement& Q : Out) Loose.Add(Q);

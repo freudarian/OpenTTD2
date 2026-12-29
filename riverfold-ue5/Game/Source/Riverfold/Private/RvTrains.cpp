@@ -132,7 +132,8 @@ void ARvPlayer::UseRails(const FVector2D& At)
 	else if (Tool == RvDepot)
 	{
 		/* The next thing to do is to buy a train there. */
-		const uint32 Id = World->Now().Rails->depots.empty() ? 0 : World->Now().Rails->depots.rbegin()->first;
+		uint32 Id = 0;
+		for (const auto& [Other, D] : World->Now().Rails->depots) if (D.company == 1) Id = Other;
 		ChooseTool(RvTrain);
 		OpenDepot(Id);
 		Tell(TEXT("The depot is ready. Choose the vehicles of a train."), true);
@@ -221,7 +222,7 @@ void ARvPlayer::Select(const FVector2D& At)
 				if (const Vec2 Q = Plan->links[Plan->slots[H]].line.back(); FVector2D::Distance(At, FVector2D(Q.x, Q.y)) < 40) { ChooseTool(RvTrain); OpenDepot(Id, false, false, true); return; }
 	if (Now.Harbours) for (const auto& [Id, Y] : Now.Harbours->yards) if (Y.company == 1 && FVector2D::Distance(At, FVector2D(Y.p.x, Y.p.y)) < 30) { ChooseTool(RvTrain); OpenDepot(Id, false, true); return; }
 	if (Now.Lanes) for (const auto& [Id, Y] : Now.Lanes->streets->yards) if (Y.company == 1 && InYard(Y, {At.X, At.Y}, FMath::Max(2.0, Distance * 0.008))) { ChooseTool(RvTrain); OpenDepot(Id, true); return; }
-	for (const auto& [Id, D] : Now.Rails->depots) if (InDepot(D, {At.X, At.Y}, FMath::Max(4.0, Distance * 0.008))) { ChooseTool(RvTrain); OpenDepot(Id); return; }
+	for (const auto& [Id, D] : Now.Rails->depots) if (D.company == 1 && InDepot(D, {At.X, At.Y}, FMath::Max(4.0, Distance * 0.008))) { ChooseTool(RvTrain); OpenDepot(Id); return; }
 	Station = 0;
 	if (Now.Layout) for (const auto& [Id, S] : Now.Layout->slabs) for (double s = 0; s <= S.Length(); s += 8)
 	{
@@ -609,7 +610,7 @@ void ARvHud::DrawTrains(ARvPlayer& P, float S)
 	if (Now.Layout) for (const auto& [Id, D] : Now.Layout->slabs) if (D.field.size && D.field.hangars && !D.rig)
 		if (const FRvStationInfo* I = Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == D.station; }); I && I->Company == 1) Hangars.Emplace(Id, I->Name + TEXT(": hangar"));
 	Yards = FMath::Min(8, Yards + Hangars.Num());
-	const int32 Trains = FMath::Min(16, Now.Infos->Trains.Num()), Depots = FMath::Min<int32>(8, int32(Now.Rails->depots.size()));
+	const int32 Trains = FMath::Min(16, Now.Infos->Trains.Num()), Depots = FMath::Min<int32>(8, int32(std::count_if(Now.Rails->depots.begin(), Now.Rails->depots.end(), [](const auto& D) { return D.second.company == 1; })));
 	Open(104 + FMath::Max(1, Trains) * 29 + FMath::Max(1, Depots + Yards) * 29);
 	Line(FString::Printf(TEXT("Trains and road vehicles (%d)"), Now.Infos->Trains.Num()), Y, Warm, 1.25f);
 	Y += 34 * S;
