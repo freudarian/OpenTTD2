@@ -31,7 +31,8 @@ std::unique_ptr<World> world = Unpack(bytes, parallel, problem, progress);
 - When it gives nothing, `problem` is a sentence for the player. Offer `OlderSave(file)` then. `problem` is empty when `progress` stopped it.
 - Everything in the world is new, so draw all land, lines, houses and stations again.
 - Undo does not work for what was built before the save.
-- Compare `card.add_ons` with what is active before loading. There are no add-ons yet.
+- `card.add_ons` names the add-ons of a save, for the list. The save holds their texts, so it always opens. Their pictures and sounds may be missing: `Lacking()` says which, see add-ons.md.
+- Two worlds with different add-ons cannot exist together. Call `Together::End()` before `Unpack` when they differ, or always.
 - The test region, `World(seed)`, cannot be saved: `Freeze` gives null.
 
 In multiplayer the host first gives the command `Settle`. It ends undo for everybody. Then the newcomer gets `Pack(*Freeze())`. Without `Settle` an undo would work on one computer, and not on the other. `rv/multiplayer.h` does all this: see multiplayer.md.

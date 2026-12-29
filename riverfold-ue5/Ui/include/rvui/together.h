@@ -5,6 +5,7 @@
 #include "rv/wire.h"
 #include "rvui/sheet.h"
 #include <atomic>
+#include <filesystem>
 #include <list>
 #include <thread>
 
@@ -37,11 +38,14 @@ public:
 	void Speed(int per_cent);              ///< 25 to 1000.
 	bool Paused() const;
 	int Speed() const;
+	/** Ends everything: guests go, `keep` gets the own world, and Now() is null. Do it before loading a game with other add-ons, because two worlds with different ones cannot exist together. */
+	void End();
 	void Save();                           ///< Calls `keep` now, when the world is one's own. Else it does nothing.
 
 	/* ---- What the game wants to hear. All may be empty. */
 	std::function<void(const rv::Command &, const rv::Result &, bool mine)> done; ///< After each command, of everybody. Draw result.tiles again.
 	std::function<void()> fresh;           ///< Another world: draw everything again.
+	std::function<void(const std::string &addon)> files; ///< All that a host gave for this add-on is on the disk now: load its pictures and sounds, and read the add-ons of Shelf again.
 	std::function<void(std::string)> tell; ///< A sentence for the player: why something was refused, that the line broke.
 	std::function<void(const rv::online::Chat &)> said; ///< For a line on the screen.
 	std::function<void(std::shared_ptr<const rv::Frozen>, std::vector<uint8_t> book)> keep; ///< Save this, beside the thread of the game. Every ten minutes, and before another world comes.
@@ -57,6 +61,8 @@ public:
 	double Progress() const;               ///< Of loading, 0 to 1. Below 0: nothing loads.
 	int Unread() const { return this->unread; } ///< Lines of chat since the window was open.
 
+	/** The folder with one folder for each add-on. Set it before Begin. What a host gives comes in here, after the player has agreed. Empty: nothing is given or taken. */
+	std::filesystem::path shelf;
 	/** Any window: those of playing together, and all others about the world of now. */
 	Sheet Make(const Ask &ask);
 	/** Name, choices, addresses and tickets of this player. The game keeps it in a file of its own: with a ticket somebody comes back as the same player. */
@@ -90,6 +96,14 @@ private:
 	bool open = false, inside = false, lost = false, over = false; ///< Over: the player knows that it ended.
 	std::deque<rv::online::Chat> chat;
 	int unread = 0;
+	/* Add-ons. */
+	struct Loading { std::atomic<bool> over = false; std::vector<rv::AddOnFile> stock; std::vector<std::string> left; std::string addon, problem; };
+	std::shared_ptr<Loading> stocking;     ///< What the host can give is being read.
+	std::vector<std::shared_ptr<Loading>> storing; ///< Files on their way to the disk.
+	std::map<std::string, int> still;      ///< How many files of each add-on are not on the disk yet.
+	std::vector<rv::LackingAddOn> lacking; ///< Of the world of now.
+	struct Packed { std::vector<uint8_t> bytes, book; uint8_t company = 0; };
+	std::optional<Packed> waiting;         ///< The own world, packed, because one with other add-ons may come. It returns when that fails.
 	std::set<uint8_t> silent;              ///< Players whose chat is not shown.
 	double looking = 0, asked = 1e9;       ///< Seconds: so long the list of games is still wanted, and since the last call.
 
@@ -97,6 +111,14 @@ private:
 	void Hear(const rv::online::Chat &c);
 	void Tell(const std::string &text) { if (this->tell && !text.empty()) this->tell(text); }
 	void Arrive();
+	void MakeRoom();
+	void Return();
+	void Stock();
+	void SeeLacking(bool tell);
+	std::vector<uint32_t> Missing(uint64_t &size) const; ///< Of what the host offers.
+	void Took(const rv::FileNote &note, std::vector<uint8_t> bytes);
+	std::string Take();
+	void PartOfAddOns(Sheet &s);
 	void Remember(const std::string &address, const std::string &name, const rv::online::Ticket &ticket);
 	const rv::online::Party *Who() const;
 	bool Rules() const;                    ///< May look after the game.
