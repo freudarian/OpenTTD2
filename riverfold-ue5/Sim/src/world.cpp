@@ -107,6 +107,7 @@ bool ForHost(const Command &command)
 		return std::holds_alternative<ChangeSetting>(*e) || std::holds_alternative<CloseCompany>(*e) || (s && s->computer);
 	}
 	if (const StoryCommand *s = std::get_if<StoryCommand>(&command.what)) return !std::holds_alternative<PressButton>(*s);
+	if (std::holds_alternative<ScriptCommand>(command.what)) return true;
 	if (const TownCommand *t = std::get_if<TownCommand>(&command.what)) return std::holds_alternative<ChangeTownRules>(*t);
 	if (const StationCommand *s = std::get_if<StationCommand>(&command.what)) return std::holds_alternative<GoalRule>(*s);
 	if (const TrainCommand *t = std::get_if<TrainCommand>(&command.what)) return std::holds_alternative<ChooseTurning>(*t);
@@ -1001,6 +1002,7 @@ void World::Step(const Parallel *parallel)
 		this->StepTowns();
 		done(Gauge::Part::Towns);
 		this->StepRivals();
+		this->StepScripts();
 		done(Gauge::Part::Rivals);
 	}
 	if (this->woods && this->tick >= MONTH && this->tick % MONTH < WOOD_PARTS) this->NextMonth(int(this->tick % MONTH));
@@ -1276,7 +1278,7 @@ uint64_t World::Digest() const
 	h = net.hash;
 	for (const House &p : *this->houses) { real(p.p.x); real(p.p.y); real(p.p.z); real(p.turn); add(p.kind); }
 	for (const Train &t : this->trains) { real(t.head); real(t.speed); add(t.pushing); add(uint64_t(t.wait)); add(t.random.state); for (Train::Part p : t.path) add(p.edge * 2 + p.forward); }
-	if (this->map) { add(this->map_digest); add(this->woods->Digest()); add(this->scars.Digest()); add(this->economy->Digest()); add(this->towns->Digest()); add(this->stations->Digest()); add(this->railway->Digest()); add(this->traffic->Digest()); add(this->ships->Digest()); add(this->planes->Digest()); { Hasher more; more(this->story, this->disasters, this->rivals); add(more.hash); } if (!this->lands->owner.empty() || this->next_sign > 1) { Hasher more; more(*this->lands, this->signs, this->next_sign); add(more.hash); } if (!this->locks.chambers.empty() || !this->flood.fronts.empty()) { Hasher more; more(this->locks, this->flood); add(more.hash); } if (!this->leaves.states.empty()) { Hasher more; more(this->leaves); add(more.hash); } }
+	if (this->map) { add(this->map_digest); add(this->woods->Digest()); add(this->scars.Digest()); add(this->economy->Digest()); add(this->towns->Digest()); add(this->stations->Digest()); add(this->railway->Digest()); add(this->traffic->Digest()); add(this->ships->Digest()); add(this->planes->Digest()); { Hasher more; more(this->story, this->disasters, this->rivals); add(more.hash); } if (!this->scripts.all.empty()) { Hasher more; more(this->scripts); add(more.hash); } if (!this->lands->owner.empty() || this->next_sign > 1) { Hasher more; more(*this->lands, this->signs, this->next_sign); add(more.hash); } if (!this->locks.chambers.empty() || !this->flood.fronts.empty()) { Hasher more; more(this->locks, this->flood); add(more.hash); } if (!this->leaves.states.empty()) { Hasher more; more(this->leaves); add(more.hash); } }
 	return h;
 }
 
@@ -1301,7 +1303,7 @@ uint64_t World::Piece(uint32_t number) const
 	if (n == 1) { h.Add(this->woods->Digest()); h.Add(this->scars.Digest()); }
 	if (n == 3) h(*this->lands, this->signs, this->next_sign);
 	if (n == 5) { h(this->locks, this->flood); if (!this->leaves.states.empty()) h(this->leaves); }
-	if (n % 16 == 9) h(this->story, this->disasters, this->rivals);
+	if (n % 16 == 9) { h(this->story, this->disasters, this->rivals); if (!this->scripts.all.empty()) h(this->scripts); }
 	return h.hash;
 }
 

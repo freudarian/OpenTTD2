@@ -74,6 +74,7 @@ static const std::vector<const char *> &HeadlinesOf(NewsKind kind)
 		{NewsKind::TrainOrders, {"Where to, asks @", "@ reads its orders twice"}},
 		{NewsKind::TrainJam, {"After you! No, after you!", "Nothing moves around @"}},
 		{NewsKind::TrainReplace, {"@ will have to do a little longer"}},
+		{NewsKind::Message, {"News of @", "A letter from the reader of @", "@: the story goes on"}},
 		{NewsKind::GoalDone, {"@ does it", "One more thing done", "A tick on the list of @"}},
 		{NewsKind::GoalFailed, {"Too late for @", "The clock was faster", "So close, @"}},
 		{NewsKind::StoryWon, {"@ has done it all", "Three cheers for @", "Speeches, cake, and @"}},

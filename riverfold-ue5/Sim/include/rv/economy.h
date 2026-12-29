@@ -69,6 +69,7 @@ enum class NewsKind : uint8_t {
 	TrainLost, TrainLoss, TrainOld, TrainWaits, TrainOrders, TrainJam, TrainReplace,
 	GoalDone, GoalFailed, StoryWon, StoryLost,
 	VehicleOffer,
+	Message,                 ///< Of a story that a player wrote.
 	COUNT
 };
 struct News {
