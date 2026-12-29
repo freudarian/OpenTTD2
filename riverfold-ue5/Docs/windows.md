@@ -50,9 +50,11 @@ Write `rvui::` before the names, and no `using namespace rvui`: the rules have o
 
 Sources: `sheet.cpp`, `windows.cpp`, `vehicles.cpp`, `garage.cpp`, `fleet.cpp`, `vehicle.cpp`, `shed.cpp`, `groups.cpp`, `times.cpp`.
 
+Good widths, in units of a screen that is 1080 high: Fleet 900, Shed 860, the others 720. A text that does not fit in its cell must be cut with "…", never drawn over the next one.
+
 Where a click on something in the picture must open a window: a vehicle opens `Vehicle`, a depot `Shed`, and "all vehicles that stop here" in the window of a station `Fleet` with the station in `filter` 3. When the news has `VehicleOffer` for this company, its button opens `Models`.
 
-Tests: `ui_vehicles_press` clicks 6,000 times on whatever can be clicked, in a world with vehicles of a computer company, and looks whether the rules allow what the button promised. Only what cannot be known before trying may be refused: no way to a depot, no room to turn, a name that is used.
+Tests: `ui_vehicles_press` clicks 6,000 times on whatever can be clicked, in worlds with trains, road vehicles, ships and aircraft (`ui_vehicles_ships`, `ui_vehicles_aircraft`), and looks whether the rules allow what the button promised. Only what cannot be known before trying may be refused: no way to a depot, no room to turn, a name that is used.
 
 ### The own company
 

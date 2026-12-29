@@ -166,6 +166,7 @@ static void TestWagons()
 	Check(now.size() == before + 2 && now.back()->cars.size() == 5, "two trains of five were bought", double(now.size() - before));
 	if (now.size() < 2) return;
 	const uint32_t one = now[now.size() - 2]->id, two = now.back()->id;
+	Keep(Make(*w, shed), "depot");
 	auto ids = [&](uint32_t t) { std::vector<uint32_t> out; auto i = w->Rail()->trains.find(t); if (i != w->Rail()->trains.end()) for (const RailCar &c : i->second.cars) out.push_back(c.id); return out; };
 	auto row = [&](const Sheet &s, uint32_t t) -> const Row * { for (const Part &p : s.parts) if (p.kind == Part::Kind::Strip) for (const Row &r : p.rows) if (r.key == t) return &r; return nullptr; };
 	auto pick = [&](Ask a, uint32_t t, uint32_t car) { const Sheet s = Make(*w, a); if (const Row *r = row(s, t)) for (const Cell &c : r->cells) if (!c.gap && c.key == car && c.act) return *c.act->go; Check(false, "the wagon can be chosen"); return a; };
