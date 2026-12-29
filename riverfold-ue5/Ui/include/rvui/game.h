@@ -1,0 +1,52 @@
+// Riverfold: windows about the game itself: settings, what is here, stories, rivals, add-ons and languages. See Docs/windows.md.
+#pragma once
+#include "rv/addon.h"
+#include "rv/language.h"
+#include "rvui/sheet.h"
+
+namespace rvui {
+
+/* ---------------------------------------------------------------- In a game */
+
+Sheet MakeSettings(const rv::World &world, const Ask &ask); ///< All settings. Ask::tab: SettingsTab. Ask::find looks through all tabs.
+/** One place on the land. Make the Ask with HereAt. */
+Sheet MakeHere(const rv::World &world, const Ask &ask);
+Ask HereAt(Ask ask, Vec2 p);
+
+Sheet MakeStory(const rv::World &world, const Ask &ask);    ///< Goals, scores and pages of the scenario.
+Sheet MakePage(const rv::World &world, const Ask &ask);     ///< One page. Ask::about: which one, 0: the first that is open. The picture is Tale().pages.at(Cell::key).picture, a PNG.
+Sheet MakeScripts(const rv::World &world, const Ask &ask);  ///< Stories and rivals that players wrote. Ask::other: the notes of one of them.
+Sheet MakeRivals(const rv::World &world, const Ask &ask);   ///< Companies of the computer: what they do, and their settings.
+Sheet MakeScenario(const rv::World &world, const Ask &ask); ///< The editor. Ask::tab: ScenarioTab.
+Sheet MakeGoalMaker(const rv::World &world, const Ask &ask); ///< Ask::about: a goal.
+Sheet MakePageMaker(const rv::World &world, const Ask &ask); ///< Ask::about: a page.
+Sheet MakeCreative(const rv::World &world, const Ask &ask); ///< Money, year, disasters. Ask::about: an industry.
+Sheet MakeUsedAddOns(const rv::World &world, const Ask &ask); ///< The add-ons of the game that runs. They cannot change any more.
+
+enum class SettingsTab : int32_t { Game, Money, Land, Towns, Roads, Trains, Others, Rivals, COUNT };
+enum class ScenarioTab : int32_t { Story, Goals, Pages, Begin, COUNT };
+
+const std::vector<Maker> &GameWindows();
+
+/* ---------------------------------------------------------------- Without a world, in the main menu */
+
+/** What this computer has, and how the next game begins. The game keeps it. */
+struct Shelf {
+	rv::Settings settings;                 ///< For NewGame.
+	rv::TownRules towns;
+	std::vector<std::string> addons;       ///< The text of each addon.txt that was found.
+	std::vector<rv::Preset> presets;
+	std::vector<rv::Language> languages;   ///< Without English.
+};
+/** Settings, AddOns and Languages. In a game too for Languages. */
+Sheet Make(const Shelf &shelf, const Ask &ask);
+/** Commands from that sheet go here and not to a world. False: it is not for the shelf. */
+bool Do(Shelf &shelf, const rv::Command &command);
+/** What the player chose in the window of add-ons: for UseAddOns(). In its order. */
+std::vector<rv::UsedAddOn> ChosenOf(const Shelf &shelf, const Ask &ask);
+Ask Chosen(const Shelf &shelf, Ask ask, const rv::Preset &preset); ///< To begin with what the player had the last time.
+rv::Preset PresetOf(const Shelf &shelf, const Ask &ask, std::string name);
+/** Ask::about of the window of languages: 0 English, or one more than the place in Shelf::languages. */
+Sheet MakeLanguages(const Shelf &shelf, const Ask &ask);
+
+} // namespace rvui
