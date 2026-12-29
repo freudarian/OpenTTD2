@@ -5,6 +5,7 @@
 #include "rvart/line.h"
 #include "RvSim.h"
 #include "rvart/way.h"
+#include "rvart/leaf.h"
 #include "rv/addon.h"
 
 inline rv::Vec3 Mix(const rv::Vec3& A, const rv::Vec3& B, double F) { return {A.x + (B.x - A.x) * F, A.y + (B.y - A.y) * F, A.z + (B.z - A.z) * F}; }
@@ -38,6 +39,10 @@ bool IsFreeBelow(const rv::Network& Net, const rv::Edge& Edge, double S);
 rv::art::Way RvWayOf(const rv::Edge& Edge);
 /** How far a beam or guideway leans at a place, to the left of the direction of the edge above 0. The track and its trains both use this. */
 double RvLeanAt(const rv::Network& Net, const rv::Edge& Edge, double S);
+/** The part of a bridge that opens, for the models. Ground and water are for the caller. */
+rv::art::LeafArt RvLeafOf(const rv::Edge& Edge, const rv::Leaf& Leaf, const rv::Lanes* Lanes);
+/** Whether a place of an edge lies in a part that opens, or within some metres of it. */
+bool RvInLeaf(const rv::Edge& Edge, double S, double Room = 0);
 /** A switch or a crossing of beams or guideways, at a node. */
 struct FRvJoint
 {

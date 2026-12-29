@@ -42,6 +42,9 @@ struct FRvRoadView
 /** Whose list a vehicle is in, by its number: 0 a train, 1 on a road, 2 a ship, 3 an aircraft. The rules give each its own range. */
 inline int32 RvFleetOf(uint32 Id) { return Id < (1u << 28) ? 0 : Id < (1u << 29) ? 1 : Id < (3u << 28) ? 2 : 3; }
 /** A lock that is at work: its gates from 0 closed to 1 open, and the water in its chamber. */
+/** A part of a bridge that opens for ships. */
+struct FRvLeafView { uint32 Id = 0, Edge = 0; float Up = 0; bool bShut = false; FVector Place = FVector::ZeroVector; };
+
 struct FRvSluice { uint32 Id = 0; float Lower = 0, Upper = 0; double Water = 0; };
 
 /** An aircraft that is out of its hangar. */
@@ -163,6 +166,7 @@ struct FRvMoment
 	TArray<FRvShipView> Ships;
 	TArray<FRvPlaneView> Planes;
 	TArray<FRvAirWreck> AirWrecks;
+	TArray<FRvLeafView> Leaves;           ///< All parts of bridges that open.
 	TArray<FRvSluice> Sluices;            ///< Only the locks with ships, or with water that is not low yet.
 	TSet<uint32> DoorsWanted;             ///< Depots beside a road where a vehicle drives in or out.
 	TBitArray<> Shut;                                        ///< For each of the gates.

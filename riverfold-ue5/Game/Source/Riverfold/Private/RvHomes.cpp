@@ -169,7 +169,7 @@ struct FBuilder
 	void AddTram(uint32 Id, const FRvMoment& Now, FRvMesh& Mesh);
 	void AddStop(const Berth& B, const FRvMoment& Now, FRvMesh& Mesh);
 	void AddBays(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh);
-	void AddBridges(const Edge& E);
+	void AddBridges(const Edge& E, const FRvMoment& Now);
 	void AddPortal(const FRvPortal& P);
 };
 
@@ -486,9 +486,16 @@ void FBuilder::AddTram(uint32 Id, const FRvMoment& Now, FRvMesh& Mesh)
 		const double From = L.Begin(Track), To = L.End(Track);
 		const int32 Parts = FMath::Max(1, FMath::CeilToInt32((To - From) / 2));
 		std::vector<art::V3> Line;
-		for (int32 i = 0; i <= Parts; i++) Line.push_back(V(L.Point(Track, From + (To - From) * i / Parts)));
-		art::PaveTramRails(Line, Spec.cars ? art::TramBed::Setts : art::TramBed::None, Body);
-		art::HangTramWire(Line, Hung);
+		/* Not over a part of a bridge that opens: it has its own rails, and no wire. */
+		auto Lay = [&] { if (Line.size() > 1) { art::PaveTramRails(Line, Spec.cars ? art::TramBed::Setts : art::TramBed::None, Body); art::HangTramWire(Line, Hung); } Line.clear(); };
+		for (int32 i = 0; i <= Parts; i++)
+		{
+			const Vec3 P = L.Point(Track, From + (To - From) * i / Parts);
+			bool bOpen = false;
+			for (const Leaf& Part : E->leaves) { const Vec3 Mid = E->At(Part.s); const Vec2 Dir = E->path.Direction(Part.s); if (FMath::Abs((P.x - Mid.x) * Dir.x + (P.y - Mid.y) * Dir.y) < Part.half) bOpen = true; }
+			if (bOpen) Lay(); else Line.push_back(V(P));
+		}
+		Lay();
 		Posts.tracks.push_back(bForward ? L.OffsetOf(Track) : -L.OffsetOf(Track));
 		/* Over the crossing at its end, to every road with rails. */
 		if (const Crossing* C = L.At(L.EndOf(Track))) for (const Turn& T : C->turns)
@@ -506,9 +513,21 @@ void FBuilder::AddTram(uint32 Id, const FRvMoment& Now, FRvMesh& Mesh)
 		art::Frame F = FrameAt({E->path.At(On).x, E->path.At(On).y, E->Z(On)}, E->path.Direction(On));
 		return F;
 	};
-	Posts.from = S->from; Posts.to = S->to; Posts.half = Spec.half; Posts.kerb = Spec.kerb;
+	Posts.half = Spec.half; Posts.kerb = Spec.kerb;
 	for (const art::Placement& P : Hung) Add(P);
-	if (!Posts.tracks.empty()) for (const art::Placement& P : art::BuildTramPosts(Posts)) Add(P);
+	if (!Posts.tracks.empty())
+	{
+		double From = S->from;
+		std::vector<Leaf> Open = E->leaves;
+		std::sort(Open.begin(), Open.end(), [](const Leaf& A, const Leaf& B) { return A.s < B.s; });
+		Open.push_back({0, S->to + 1, 0, 0});
+		for (const Leaf& Part : Open)
+		{
+			Posts.from = From; Posts.to = FMath::Min(S->to, Part.s - Part.half - 1);
+			if (Posts.to - Posts.from > 2) for (const art::Placement& P : art::BuildTramPosts(Posts)) Add(P);
+			From = Part.s + Part.half + 1;
+		}
+	}
 	AddShape(Mesh, Body, Out.Origin);
 }
 
@@ -562,10 +581,20 @@ void FBuilder::AddWay(uint32 Id, const FRvMoment& Now, FRvMesh& Mesh)
 	{
 		if (LikeOf(E->rail) != Rail::Electric) return;
 		art::WireArt Wires;
-		Wires.along = Along; Wires.from = 0; Wires.to = Long;
-		Wires.free = [E](double S) { for (double Road : E->crossings) if (FMath::Abs(S - Road) < 9) return false; return true; };
+		Wires.along = Along;
+		Wires.free = [E](double S) { for (double Road : E->crossings) if (FMath::Abs(S - Road) < 9) return false; return !RvInLeaf(*E, S, 7); };
 		Wires.roof = [BedAt](double S) { return BedAt(S) == Bed::Tunnel; };
-		for (const art::Placement& P : art::BuildWires(Wires)) Add(P);
+		/* No wire over a part that opens. */
+		double From = 0;
+		std::vector<Leaf> Parts = E->leaves;
+		std::sort(Parts.begin(), Parts.end(), [](const Leaf& A, const Leaf& B) { return A.s < B.s; });
+		Parts.push_back({0, Long + 1, 0, 0});
+		for (const Leaf& L : Parts)
+		{
+			Wires.from = From; Wires.to = FMath::Min(Long, L.s - L.half);
+			if (Wires.to - Wires.from > 4) for (const art::Placement& P : art::BuildWires(Wires)) Add(P);
+			From = L.s + L.half;
+		}
 		return;
 	}
 	art::WayArt Art;
@@ -593,6 +622,7 @@ void FBuilder::AddWay(uint32 Id, const FRvMoment& Now, FRvMesh& Mesh)
 		const double Reach = art::RoadReach(Gate);
 		if (Reach > 0) Gaps.Add(FVector2D(O.S - Reach, O.S + Reach));
 	}
+	for (const Leaf& L : E->leaves) Gaps.Add(FVector2D(L.s - L.half, L.s + L.half));
 	Gaps.Add(FVector2D(Long - RvClearAt(Net, *E, true), Long + 1));
 	Gaps.Sort([](const FVector2D& A, const FVector2D& B) { return A.X < B.X; });
 	for (int32 g = 0; g + 1 < Gaps.Num(); g++)
@@ -763,7 +793,7 @@ void FBuilder::AddFields(const WorksSite& Site, const FRvMoment& Now, FRvMesh& M
 
 } // namespace
 
-void FBuilder::AddBridges(const Edge& E)
+void FBuilder::AddBridges(const Edge& E, const FRvMoment& Now)
 {
 	if (E.kind == Kind::Canal) return; // An aqueduct comes with the canal.
 	const int32 Count = int32(E.bridge.size());
@@ -791,6 +821,19 @@ void FBuilder::AddBridges(const Edge& E)
 		Art.to = FMath::Min(E.Length() - E.cut_b, (End + 1.0) * E.Spacing());
 		Art.ground = [this](double X, double Y) { return Land.Height(X, Y); };
 		Art.free = [this, &E](double S) { return IsFreeBelow(Net, E, S); };
+		/* Parts that open for ships: the bridge leaves room, and they bring their piers, house and lamps. */
+		for (const Leaf& L : E.leaves)
+		{
+			if (L.s < Art.from || L.s > Art.to) continue;
+			art::LeafArt Part = RvLeafOf(E, L, Now.Lanes && Now.Lanes->net.get() == &Net ? Now.Lanes.get() : nullptr);
+			Part.ground = Art.ground;
+			const Vec3 Mid = E.At(L.s);
+			const double Water = Land.Water(Mid.x, Mid.y);
+			if (Water != Terrain::NO_WATER) Part.water = Water;
+			Art.half = Part.Side();
+			Art.gaps.push_back({L.s, L.half});
+			for (const art::Placement& P : art::BuildLeaf(Part).still) Add(P);
+		}
 		for (const art::Placement& P : art::BuildBridge(Art).still) Add(P);
 		i = End;
 	}
@@ -893,7 +936,7 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	{
 		const Edge* E = B.Net.GetEdge(Id);
 		if (!E) continue;
-		B.AddBridges(*E);
+		B.AddBridges(*E, Now);
 		if (std::find(E->bridge.begin(), E->bridge.end(), uint8(Bed::Tunnel)) == E->bridge.end()) continue;
 		Vec2 Low(1e9, 1e9), High(-1e9, -1e9);
 		for (const Vec2& P : E->line) { Low = {FMath::Min(Low.x, P.x), FMath::Min(Low.y, P.y)}; High = {FMath::Max(High.x, P.x), FMath::Max(High.y, P.y)}; }

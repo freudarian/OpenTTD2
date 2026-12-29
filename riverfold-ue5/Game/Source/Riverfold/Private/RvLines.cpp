@@ -292,6 +292,50 @@ double RvLeanAt(const Network& Net, const Edge& E, double S)
 	return art::LeanAt(Way, Bend, Level, FMath::Clamp(S, 0.0, Long));
 }
 
+bool RvInLeaf(const Edge& E, double S, double Room)
+{
+	for (const Leaf& L : E.leaves) if (FMath::Abs(S - L.s) < L.half + Room) return true;
+	return false;
+}
+
+art::LeafArt RvLeafOf(const Edge& E, const Leaf& Leaf, const Lanes* Lanes)
+{
+	art::LeafArt Art;
+	Art.road = E.kind == Kind::Road;
+	Art.style = art::BridgeArt::Style(E.bridge_kind);
+	Art.along = [&E](double S) {
+		const double T = FMath::Clamp(S, 0.0, E.Length());
+		const Vec2 D = E.path.Direction(T);
+		const double Climb = E.Slope(T);
+		const Vec3 P = E.At(T);
+		art::Frame F;
+		F.o = {P.x, P.y, P.z};
+		F.x = art::Norm({D.x, D.y, Climb});
+		F.y = {-D.y, D.x, 0};
+		F.z = art::Norm({-D.x * Climb, -D.y * Climb, 1});
+		return F;
+	};
+	Art.s = Leaf.s; Art.half = Leaf.half;
+	if (Art.road)
+	{
+		const RoadSpec& Spec = SpecOf(E.road);
+		Art.asphalt = Spec.half; Art.side = Spec.side; Art.kerb = Spec.kerb;
+		const int32 Count = !Spec.cars ? 0 : E.road == RoadKind::Highway ? Spec.lanes : Spec.lanes * 2;
+		Art.dashes.clear();
+		if (Count == 2) Art.dashes = {0};
+		else if (Count > 2 && E.one_way) for (int32 i = 1; i < Count; i++) Art.dashes.push_back((i - Count / 2.0) * Spec.lane);
+		else if (Count > 2) { Art.lines = {-0.12, 0.12}; for (int32 i = 1; i < Count / 2; i++) { Art.dashes.push_back(i * Spec.lane); Art.dashes.push_back(-i * Spec.lane); } }
+		const Street* S = E.tram && Lanes ? Lanes->Of(E.id) : nullptr;
+		if (S) for (const bool bForward : {false, true}) if (S->lanes[bForward])
+		{
+			const double Off = Lanes->OffsetOf(Lane(Way{E.id, bForward}, 0));
+			Art.rails.push_back(bForward ? Off : -Off);
+		}
+	}
+	else Art.way = RvWayOf(E);
+	return Art;
+}
+
 static void AddTrack(const Edge& E, bool bOpenA, bool bOpenB, FStrip& Bed, FStrip& Rails, TArray<FTransform>& Sleepers)
 {
 	/* A beam or a guideway comes with the buildings, and has no rails and sleepers. */
@@ -326,7 +370,9 @@ static void AddTrack(const Edge& E, bool bOpenA, bool bOpenB, FStrip& Bed, FStri
 		Bed.Add(P + Left * Foot - FVector(0, 0, Deep), -Up, FootU, S);
 		Bed.Add(P - Left * Foot - FVector(0, 0, Deep), -Up, -FootU, S);
 		/* The model of the bridge has its own sides. */
-		if (i > 0) for (uint32 k : {0u, 2u, 4u, 6u, 8u, 10u}) if (k == 4 || !bHigh || E.bridge[i - 1] != uint8(Bed::Bridge)) Bed.Quad(B + k - 12, B + k, B + k + 1, B + k - 11);
+		/* The part of a bridge that opens brings its own track. */
+		const bool bGap = i > 0 && RvInLeaf(E, S - E.Spacing() / 2, E.Spacing() / 2 - 0.3);
+		if (i > 0 && !bGap) for (uint32 k : {0u, 2u, 4u, 6u, 8u, 10u}) if (k == 4 || !bHigh || E.bridge[i - 1] != uint8(Bed::Bridge)) Bed.Quad(B + k - 12, B + k, B + k + 1, B + k - 11);
 		const bool bFirst = i == 0 && bOpenA, bLast = i == Count - 1 && bOpenB;
 		if (bFirst || bLast)
 		{
@@ -347,13 +393,14 @@ static void AddTrack(const Edge& E, bool bOpenA, bool bOpenB, FStrip& Bed, FStri
 			Rails.Add(C + Left * 4 + FVector(0, 0, Top), Up, 1, S);
 			Rails.Add(C + Left * 4 + FVector(0, 0, Top), L, 0, S);
 			Rails.Add(C + Left * 4 - FVector(0, 0, 2), L, 0, S);
-			if (i > 0) for (uint32 k : {0u, 2u, 4u}) Rails.Quad(Q + k - 12, Q + k, Q + k + 1, Q + k - 11);
+			if (i > 0 && !bGap) for (uint32 k : {0u, 2u, 4u}) Rails.Quad(Q + k - 12, Q + k, Q + k + 1, Q + k - 11);
 		}
 	}
 	const int32 Rows = bRails ? FMath::Max(1, FMath::RoundToInt(E.Length() / 0.65)) : 0;
 	for (int32 i = 0; i < Rows; i++)
 	{
 		const double S = (i + 0.5) * E.Length() / Rows;
+		if (RvInLeaf(E, S)) continue;
 		Sleepers.Add(FTransform(Along(E.path.Direction(S)), Cm(E.At(S))));
 	}
 }
@@ -455,7 +502,35 @@ FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>
 		{
 			/* Without the plain sides of a bridge. */
 			const size_t Points = Roads.deck.vertices.size(), Corners = Roads.deck.indices.size();
+			const size_t Before[3] = {Roads.asphalt.indices.size(), Roads.pavement.indices.size(), Roads.verge.indices.size()};
 			AddRoad(Roads, E);
+			/* The part of a bridge that opens brings its own road: take out what lies there. */
+			for (const Leaf& L : E.leaves)
+			{
+				const Vec3 Mid = E.At(L.s);
+				const Vec2 Dir = E.path.Direction(L.s);
+				int32 Which = 0;
+				for (Surface* Part : {&Roads.asphalt, &Roads.pavement, &Roads.verge})
+				{
+					std::vector<uint32_t>& Ix = Part->indices;
+					size_t To = Before[Which++];
+					for (size_t t = To; t + 2 < Ix.size() + 0 && t + 2 < Ix.size() + 1; t += 3)
+					{
+						if (t + 2 >= Ix.size()) break;
+						double Sum = 0, Most = 0;
+						for (int32 c = 0; c < 3; c++)
+						{
+							const auto& Q = Part->vertices[Ix[t + c]].p;
+							const double On = (Q.x - Mid.x) * Dir.x + (Q.y - Mid.y) * Dir.y;
+							Sum += On / 3; Most = FMath::Max(Most, FMath::Abs(On));
+						}
+						if (FMath::Abs(Sum) < L.half && Most < L.half + 0.6) continue;
+						Ix[To] = Ix[t]; Ix[To + 1] = Ix[t + 1]; Ix[To + 2] = Ix[t + 2];
+						To += 3;
+					}
+					Ix.resize(To);
+				}
+			}
 			const RoadSpec& Spec = SpecOf(E.road);
 			const int32 Lanes = !Spec.cars ? 0 : E.road == RoadKind::Highway ? Spec.lanes : Spec.lanes * 2;
 			const FColor Kind(uint8(FMath::Clamp(FMath::RoundToInt(Spec.half * 10), 0, 127) + (E.one_way ? 0 : 128)), uint8(Lanes * 20 + (E.tram || !Spec.cars ? 128 : 0)), uint8(FMath::Clamp(Spec.lane * 50, 0.0, 255.0)), 255);

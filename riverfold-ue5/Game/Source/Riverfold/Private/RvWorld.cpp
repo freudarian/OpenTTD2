@@ -427,6 +427,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRv
 				for (const Lock& L : E.locks) if (FMath::Abs(H.s - L.s) < art::LOCK_GATE_AT) V.Z = W.Sluices().Water(L);
 			}
 		}
+		for (const LeafSite& S : W.Openings().Sites()) M->Leaves.Add({S.id, S.edge, float(W.Openings().Up(S.id)), W.Openings().Shut(S.id), FVector(S.p.x, S.p.y, S.p.z)});
 		for (const auto& [Id, C] : W.Sluices().chambers) M->Sluices.Add({Id, float(C.lower_gate) / Locks::GATE_TICKS, float(C.upper_gate) / Locks::GATE_TICKS, C.water});
 		/* For a picture without ships: every lock with its lower gate open and the water halfway. */
 		static const bool bDemo = FParse::Param(FCommandLine::Get(), TEXT("RvLockDemo"));

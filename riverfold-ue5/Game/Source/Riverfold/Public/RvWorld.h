@@ -260,6 +260,7 @@ protected:
 	class USoundWave* WaveOf(rv::Sound Sound, const rv::Timbre& Timbre);
 	FRvSpeaker* Begin(rv::Sound Sound, const rv::Timbre& Timbre, uint64 Key, bool bOnce, bool bEverywhere, const rv::Vec3& Place);
 	struct FRvTurn { int32 From = 0, To = 0; float T = 1; };
+	TMap<uint32, float> LeafShut;            ///< How far the barriers of each bridge that opens are down.
 	TMap<uint64, FRvTurn> Turned;            ///< Where the beam of each switch lies, and which beam of a crossing is up.
 	TArray<struct FRvJoint> Joints;          ///< All switches and crossings of beams and guideways.
 	const void* JointsOf = nullptr;          ///< The network that they belong to.

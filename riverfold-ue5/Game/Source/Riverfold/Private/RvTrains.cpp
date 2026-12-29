@@ -1514,6 +1514,42 @@ void ARvPlayer::ShootCanals(float Delta)
 			break;
 		}
 		UE_LOG(LogTemp, Display, TEXT("Riverfold canals: after the aqueduct, last refusal: %s"), *Why);
+		/* With -RvLeaf: a road and a track over the first canal, on bridges that open. The views of the lock show them. */
+		if (FParse::Param(FCommandLine::Get(), TEXT("RvLeaf")))
+		{
+			const Edge* Canal = nullptr;
+			for (const EdgePtr& E : World->Now().Net->edges) if (E && E->kind == Kind::Canal && E->locks.empty() && (!Canal || E->Length() > Canal->Length())) Canal = E.get();
+			if (Canal)
+			{
+				const double Mid = Canal->Length() / 2;
+				const Vec2 M = Canal->path.At(Mid), Dir = Canal->path.Direction(Mid), Side = Dir.Left();
+				int32 Spot = 1;
+				for (int32 Which = 0; Which < 3; Which++)
+				{
+					static double Next = 70;
+					Vec2 C = M;
+					Result Done;
+					for (; Next < Canal->Length() - 60 && !Done.ok; Next += 45)
+					{
+						C = Canal->path.At(Next);
+						const Vec2 A = C - Side * 230, B = C + Side * 230;
+						rv::Draft D;
+						D.kind = Which == 1 ? Kind::Track : Kind::Road;
+						D.ax = Mm(A.x); D.ay = Mm(A.y); D.bx = Mm(B.x); D.by = Mm(B.y); D.straight = true; D.steady = true; D.opens = true;
+						if (Which == 1) D.rail = Rail::Electric;
+						if (Which == 2) { D.road = RoadKind::Avenue; D.tram = true; D.bridge = BridgeKind::Iron; }
+						Done = World->Do(Build{D});
+						if (!Done.ok) UE_LOG(LogTemp, Display, TEXT("Riverfold leaf %d at %.0f m: %s"), Which, Next, *Text(Done.message));
+					}
+					Next += 60;
+					int32 Leaves = 0;
+					for (const EdgePtr& E : World->Now().Net->edges) if (E) for (const Leaf& L : E->leaves) { Leaves++; const Vec2 P = E->path.At(L.s); if (FVector2D::Distance(FVector2D(P.x, P.y), FVector2D(C.x, C.y)) < 60 && Spot < 4) { Spots[Spot] = FVector2D(P.x, P.y); } }
+					if (Done.ok) Spot++;
+					UE_LOG(LogTemp, Display, TEXT("Riverfold leaf %d: %s %s, %d parts that open in all"), Which, Done.ok ? TEXT("built") : TEXT("refused:"), *Text(Done.message), Leaves);
+				}
+				Turn = FMath::RadiansToDegrees(FMath::Atan2(Side.y, Side.x));
+			}
+		}
 		World->Hurry(200);
 	}
 	const FView& V = Views[Shot];

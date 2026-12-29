@@ -665,6 +665,26 @@ void ARvWorld::UpdateTraffic(float Delta)
 		}
 	}
 
+	/* Bridges that open for ships: the part that moves, its barriers and lamps. */
+	for (const FRvLeafView& V : Moment->Leaves)
+	{
+		float& Shut = LeafShut.FindOrAdd(V.Id);
+		Shut = FMath::FInterpConstantTo(Shut, V.bShut ? 1.f : 0.f, Delta, 0.5f);
+		if (FVector::Dist(V.Place, ViewPoint) > 3000) continue;
+		const Edge* E = Moment->Net->GetEdge(V.Edge);
+		if (!E) continue;
+		for (const Leaf& L : E->leaves)
+		{
+			if (L.id != V.Id) continue;
+			const art::LeafArt Art = RvLeafOf(*E, L, Moment->Lanes && Moment->Lanes->net == Moment->Net ? Moment->Lanes.get() : nullptr);
+			std::vector<art::Placement> Parts;
+			/* For pictures: -RvLeafUp=0.5 holds every one half open. */
+			static const float Forced = [] { float F = -1; FParse::Value(FCommandLine::Get(), TEXT("RvLeafUp="), F); return F; }();
+			art::PoseLeaf(Art, Forced >= 0 ? Forced : V.Up, Forced >= 0 ? 1.f : Shut, Seconds, Parts);
+			for (const art::Placement& Q : Parts) Loose.Add(Q);
+		}
+	}
+
 	/* Wrecks burn, and the smoke gets less. */
 	for (const Wreck& W : Moment->Wrecks)
 	{
