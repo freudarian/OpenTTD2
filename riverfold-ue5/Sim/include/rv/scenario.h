@@ -39,7 +39,7 @@ struct PageButton {
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.text, s.page, s.goal, s.money); }
 };
 /** One page of the story. Each company sees it once. */
-struct Page {
+struct StoryPage {
 	enum class When : uint8_t { Start, Day, Done, Failed, Won, Lost, Called, COUNT }; ///< Done, Failed: a goal. Called: only by a button.
 	uint32_t id = 0;
 	std::string title;
@@ -60,7 +60,7 @@ struct Rank { int32_t points = 0; std::string name; template <class S, class A> 
 
 struct SetStory { std::string title, maker; std::vector<std::string> about; std::vector<Rank> ranks; template <class S, class A> static void Fields(S &s, A &a) { a(s.title, s.maker, s.about, s.ranks); } };
 struct PutGoal { Goal goal; bool drop = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.goal, s.drop); } }; ///< Id 0: a new one.
-struct PutPage { Page page; bool drop = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.page, s.drop); } }; ///< Id 0: a new one.
+struct PutPage { StoryPage page; bool drop = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.page, s.drop); } }; ///< Id 0: a new one.
 /** Makes the world as it is now the start of a scenario. Then save it: that file is the scenario. */
 struct BeginStory {
 	int32_t year = 1925;     ///< It begins on 1 January.
@@ -113,7 +113,7 @@ public:
 	std::vector<std::string> about;
 	std::vector<Rank> ranks;          ///< The lowest first.
 	std::map<uint32_t, Goal> goals;
-	std::map<uint32_t, Page> pages;
+	std::map<uint32_t, StoryPage> pages;
 	uint32_t next = 1;                ///< One row of numbers for goals and pages.
 	bool begun = false;               ///< Before that it is being made, and nothing is counted.
 	std::map<uint8_t, Career> careers;

@@ -51,14 +51,14 @@ static void TestStory()
 	wrong = connect; wrong.to.id = 9999;
 	Check(!Tell(w, PutGoal{wrong}).ok, "not to a town that does not exist");
 	for (uint32_t g : {g1, g2, g3, g4}) std::printf("      %s\n", w.Tale().TextOf(w.Tale().goals.at(g), *w.Money(), w.Here().towns).c_str());
-	Page second; second.title = "A choice"; second.text = {"The mayor waits."}; second.when = Page::When::Called; second.buttons = {{"Take the money", 0, 0, 5000000}, {"Take the challenge", 0, g3, 0}};
+	StoryPage second; second.title = "A choice"; second.text = {"The mayor waits."}; second.when = StoryPage::When::Called; second.buttons = {{"Take the money", 0, 0, 5000000}, {"Take the challenge", 0, g3, 0}};
 	const uint32_t p2 = Tell(w, PutPage{second}).id;
-	Page start; start.title = "Snow"; start.text = {"It has snowed for a week.", "Nobody can leave."}; start.look = true; start.buttons = {{"Go on", p2, 0, 0}};
+	StoryPage start; start.title = "Snow"; start.text = {"It has snowed for a week.", "Nobody can leave."}; start.look = true; start.buttons = {{"Go on", p2, 0, 0}};
 	const uint32_t p1 = Tell(w, PutPage{start}).id;
-	Page won; won.title = "Spring"; won.when = Page::When::Won;
+	StoryPage won; won.title = "Spring"; won.when = StoryPage::When::Won;
 	const uint32_t p3 = Tell(w, PutPage{won}).id;
 	Check(p1 && p2 && p3, "three pages");
-	Page bad = start; bad.id = 0; bad.picture = {1, 2, 3, 4, 5, 6, 7, 8, 9};
+	StoryPage bad = start; bad.id = 0; bad.picture = {1, 2, 3, 4, 5, 6, 7, 8, 9};
 	Check(!Tell(w, PutPage{bad}).ok, "a picture must be a PNG");
 	Check(!Tell(w, PutPage{second, true}).ok, "no page goes without its number");
 	second.id = p2;

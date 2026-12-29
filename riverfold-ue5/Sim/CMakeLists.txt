@@ -51,6 +51,16 @@ endforeach()
 add_executable(rv_paper tests/paper.cpp)
 target_link_libraries(rv_paper PRIVATE rv Threads::Threads)
 add_test(NAME paper COMMAND rv_paper)
+
+# All headers in one file: two things with the same name do not go unnoticed.
+file(GLOB RV_HEADERS CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/include include/rv/*.h)
+set(RV_ALL "")
+foreach(header ${RV_HEADERS})
+    string(APPEND RV_ALL "#include \"${header}\"\n")
+endforeach()
+file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/all_headers.cpp CONTENT "${RV_ALL}")
+add_library(rv_headers OBJECT ${CMAKE_CURRENT_BINARY_DIR}/all_headers.cpp)
+target_link_libraries(rv_headers PRIVATE rv)
 # New maps: see Docs/maps.md.
 add_executable(rv_map tools/map_picture.cpp)
 target_link_libraries(rv_map PRIVATE rv Threads::Threads)
