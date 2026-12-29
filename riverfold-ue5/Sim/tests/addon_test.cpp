@@ -24,6 +24,7 @@ static void TestWrong()
 		{"\tspeed 50\n", 5}, {"dragon x\n", 5}, {"file sound horn ../../secret.ogg\n", 5}, {"file sound horn C:/x.ogg\n", 5}, {"needs other\n", 0}, {"train x\n\tlike badger\n\tprice 100 x cheap\n", 7},
 		{"industry x\n\tlike mill\n\trecipe 90 : 1 dragons > 1 food\n", 7}, {"industry x\n\tlike mill\n\ttype producer\n", 5}, {"industry x\n\tlike mill\n\tplace offshore\n", 5}, {"industry x\n\tlike oil-rig\n", 5},
 		{"names x\n\tfirst A, B\n", 5}, {"house x\n\tlike cottage\n\tfloors 5 2\n", 5}, {"train x\n\tlike badger\n\tprice 1e9\n", 7}, {"train x\n\tlike badger\n\tpicture /etc/passwd\n", 7}, {"train x\n\tlike badger\ntrain x\n\tlike badger\n", 7},
+		{"track x\n\tlike monorail\n", 5}, {"track x\n\tlike plain\n\tspeed 5\n", 5}, {"bridge x\n\tlike the-usual-kind\n", 6}, {"train x\n\tlike badger\n\ttrack monorail\n", 5}, {"train x\n\tlike badger\n\ttrack air\n", 7},
 		{"setting a 5 10 20 1 Wrong\n", 5}, {"train x\n\tlike badger\n\tonly nothing 1\n", 7}, {"train x\n\tlike badger\n\tpower 0\n", 5}, {"road x\n\tlike swallowtail\n\tlength 8\n", 5},
 	};
 	int bad = 0;
@@ -59,11 +60,12 @@ static void TestWrong()
 static void TestRound()
 {
 	int all = 0, bad = 0;
-	for (int kind = 0; kind < int(Good::Cargo); kind++) for (size_t i = 0; i < Goods().from[size_t(kind)].size(); i++) {
+	for (int kind = 0; kind < int(Good::COUNT); kind++) if (Good(kind) != Good::Cargo && Good(kind) != Good::Names) for (size_t i = 0; i < Goods().from[size_t(kind)].size(); i++) {
 		std::string text = Goods().Describe(Good(kind), int(i));
 		if (text.empty()) continue;
 		all++;
 		if (Good(kind) == Good::Industry && Works(i) == Works::OilRig) continue;
+		if (Good(kind) == Good::Track && !SpecOf(Rail(i)).from) continue; // Not made yet.
 		std::vector<AddOnProblem> wrong;
 		const auto made = MakeCatalog({{Head("copy") + text, {}}}, wrong);
 		const std::string again = made ? made->Describe(Good(kind), int(made->from[size_t(kind)].size()) - 1) : "";

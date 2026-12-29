@@ -112,7 +112,7 @@ Answer Railway::BuyInto(uint8_t company, uint32_t depot, uint32_t train, const s
 		if (models[i] >= TrainModels().size()) return No("This model does not exist.");
 		const TrainModel &m = TrainModels()[models[i]];
 		if (!this->Sells(company, models[i], year)) return No("The " + this->ModelName(company, models[i]) + " is not for sale now.");
-		if (const Node *n = this->tracks->net->GetNode(d->second.node); n && !n->edges.empty() && this->tracks->net->GetEdge(n->edges[0])->rail < m.needs) return No(std::string("The ") + m.name + " needs wires above the track of this depot.");
+		if (const Node *n = this->tracks->net->GetNode(d->second.node); n && !n->edges.empty() && !Carries(this->tracks->net->GetEdge(n->edges[0])->rail, m.needs)) return No(std::string("The ") + m.name + (m.needs == Rail::Electric && SpecOf(this->tracks->net->GetEdge(n->edges[0])->rail).like == Rail::Plain ? " needs wires above the track of this depot." : std::string(" cannot run on the track of this depot. It is made for: ") + SpecOf(m.needs).name + "."));
 		RailCar c;
 		c.model = models[i]; c.built = scene.economy.clock.day; c.kind = kinds && i < kinds->size() && m.Takes((*kinds)[i]) ? (*kinds)[i] : m.load;
 		c.value = scene.economy.Cost(m.price, Setting::BuildingCosts);

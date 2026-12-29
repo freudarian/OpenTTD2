@@ -56,7 +56,7 @@ struct Corridor {
 
 /** The bed of a canal, along its line. */
 struct Channel {
-	struct Point { Vec2 p; double level, bed, half; bool dig, banks; double fill; }; ///< Heights of the water and the bed, and half the width of the water. Fill: of the ground beside it. Banks: false in water that is there already.
+	struct Point { Vec2 p; double level, bed, half; bool dig, banks; double fill; double margin = 0.5; }; ///< Heights of the water and the bed, and half the width of the water. Fill: of the ground beside it. Banks: false in water that is there already. Margin: how far the ditch goes past the water.
 	std::vector<Point> points; ///< At most 2 m apart.
 };
 

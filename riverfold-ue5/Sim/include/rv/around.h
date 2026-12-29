@@ -33,6 +33,7 @@ struct Surroundings {
 	std::set<uint8_t> hosts;                ///< Companies that let the trains of this one in. It may join its tracks to theirs.
 	int32_t year = 1930;                    ///< Of the calendar.
 	int64_t rate = 1000000;                 ///< What building costs now, in millionths of the normal price.
+	const Parallel *workers = nullptr;      ///< For large plans, while a command or a step runs. The result is the same without.
 
 	/** What stands here, or closer than @p room metres. Empty when it is free. */
 	const char *InTheWay(Vec3 p, double room) const;

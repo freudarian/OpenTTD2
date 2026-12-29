@@ -1,4 +1,5 @@
 // Riverfold: the network of roads and tracks, and the plan for a new part of it.
+#include "own.h"
 #include "rv/around.h"
 #include "rv/rails.h"
 #include "rv/station.h"
@@ -30,19 +31,20 @@ const Rules &RulesOf(Kind kind, RoadKind road)
 const Rules &RulesOf(Kind kind) { return RulesOf(kind, RoadKind::Street); }
 const Rules &RulesOf(const Edge &edge) { return RulesOf(edge.kind, edge.road); }
 
-const BridgeSpec &SpecOf(BridgeKind kind)
+/* SpecOf() is in addon.cpp, because add-ons can change these and bring more. */
+const BridgeSpec &OwnBridge(BridgeKind kind)
 {
 	static const BridgeSpec list[int(BridgeKind::COUNT)] = {
-		{"The usual kind", 0, 1000, 0, 0, 0, 0, 0},
-		{"Timber trestle", 0, 600, 120, 12, 50, 8, 0},
-		{"Stone arches", 0, 1300, 400, 35, 110, 16, 0},
-		{"Iron girders", 1850, 850, 250, 25, 80, 20, 0},
-		{"Steel lattice", 1890, 1100, 700, 40, 130, 40, 0},
-		{"Concrete beams", 1925, 1000, 1000, 45, 140, 25, 0},
-		{"Steel arch", 1915, 1700, 1200, 60, 160, 120, 1},
-		{"Hanging bridge", 1935, 2200, 3000, 60, 180, 400, 2},
-		{"Cable bridge", 1965, 2400, 3000, 60, 250, 250, 2},
-		{"Tube bridge", 2005, 3500, 3000, 60, 500, 60, 0},
+		{"The usual kind", 0, 1000, 0, 0, 0, 0, 0, false},
+		{"Timber trestle", 0, 600, 120, 12, 50, 8, 0, false},
+		{"Stone arches", 0, 1300, 400, 35, 110, 16, 0, true},
+		{"Iron girders", 1850, 850, 250, 25, 80, 20, 0, true},
+		{"Steel lattice", 1890, 1100, 700, 40, 130, 40, 0, true},
+		{"Concrete beams", 1925, 1000, 1000, 45, 140, 25, 0, true},
+		{"Steel arch", 1915, 1700, 1200, 60, 160, 120, 1, false},
+		{"Hanging bridge", 1935, 2200, 3000, 60, 180, 400, 2, false},
+		{"Cable bridge", 1965, 2400, 3000, 60, 250, 250, 2, false},
+		{"Tube bridge", 2005, 3500, 3000, 60, 500, 60, 0, false},
 	};
 	return list[int(kind)];
 }
@@ -61,10 +63,20 @@ const RoadSpec &SpecOf(RoadKind road)
 	return list[road < RoadKind::COUNT ? int(road) : 0];
 }
 
-const RailSpec &SpecOf(Rail rail)
+const RailSpec &OwnRail(Rail rail)
 {
-	static const RailSpec list[int(Rail::COUNT)] = {{"Plain track", 1, 0}, {"Electric track", 1895, 45000}, {"Monorail", 0, 0}, {"Maglev", 0, 0}};
+	/* The last two have no trains yet. An add-on that brings trains for them says from which year they are there. */
+	static const RailSpec list[int(Rail::COUNT)] = {{"Plain track", 1, 0, 1000, 0, false, Rail::Plain}, {"Electric track", 1895, 45000, 1500, 0, false, Rail::Electric}, {"Monorail", 0, 260000, 2000, 0, true, Rail::Monorail}, {"Maglev", 0, 700000, 3000, 0, true, Rail::Maglev}};
 	return list[int(rail)];
+}
+
+bool Carries(Rail track, Rail needs)
+{
+	if (track == needs) return true;
+	if (track <= Rail::Electric && needs <= Rail::Electric) return track > needs;
+	/* A train that is made for the track of an add-on runs nowhere else. */
+	const RailSpec &spec = SpecOf(track);
+	return !spec.own && needs <= Rail::Electric && spec.like <= Rail::Electric && spec.like >= needs;
 }
 
 std::string Unfit(BridgeKind kind, int32_t year, double length, double height, double room)
@@ -84,7 +96,10 @@ std::string Unfit(BridgeKind kind, int32_t year, double length, double height, d
 static BridgeKind Aqueduct(int32_t year, double length, double height, double room)
 {
 	BridgeKind best = BridgeKind::Auto;
-	for (BridgeKind kind : {BridgeKind::Stone, BridgeKind::Iron, BridgeKind::Steel, BridgeKind::Concrete}) if (Unfit(kind, year, length, height, room).empty() && (best == BridgeKind::Auto || SpecOf(kind).price < SpecOf(best).price)) best = kind;
+	for (int i = 1; i < int(Beyond<BridgeKind>()); i++) {
+		const BridgeKind kind = BridgeKind(i);
+		if (Known(kind) && SpecOf(kind).water && Unfit(kind, year, length, height, room).empty() && (best == BridgeKind::Auto || SpecOf(kind).price < SpecOf(best).price)) best = kind;
+	}
 	return best;
 }
 
@@ -92,9 +107,9 @@ BridgeKind BestBridge(int32_t year, double length, double height, double room)
 {
 	const int32_t enough = year < 1960 ? 110 : 140;
 	BridgeKind best = BridgeKind::Auto;
-	for (int i = 1; i < int(BridgeKind::COUNT); i++) {
+	for (int i = 1; i < int(Beyond<BridgeKind>()); i++) {
 		const BridgeKind kind = BridgeKind(i);
-		if (!Unfit(kind, year, length, height, room).empty()) continue;
+		if (!Known(kind) || !Unfit(kind, year, length, height, room).empty()) continue;
 		const BridgeSpec &now = SpecOf(kind), &old = SpecOf(best);
 		const int32_t fast = std::min(now.speed, enough), was = std::min(old.speed, enough);
 		if (best == BridgeKind::Auto || fast > was || (fast == was && now.price < old.price)) best = kind;
@@ -1238,7 +1253,7 @@ struct Planner {
 		Plan &p = this->plan;
 		const int32_t year = this->around ? this->around->year : 1930;
 		if (p.draft.rail != Rail::Plain) {
-			const RailSpec &rail = SpecOf(p.draft.rail < Rail::COUNT ? p.draft.rail : Rail::Maglev);
+			const RailSpec &rail = SpecOf(p.draft.rail);
 			if (this->Road() || this->Canal()) this->Fail(p.line.front(), this->Road() ? "A road has no rails." : "A canal has no rails.");
 			else if (rail.from == 0) this->Fail(p.line.front(), "%s is not possible yet.", rail.name);
 			else if (year < rail.from) this->Fail(p.line.front(), "%s: not before %d.", rail.name, int(rail.from));
@@ -1268,7 +1283,7 @@ struct Planner {
 		for (uint8_t state : p.state) beds.push_back(state == 1);
 		const double room = RoomBeside(this->net, DeckHalf(p.draft.kind, p.draft.road), p.line, beds);
 		p.bridge = p.draft.bridge == BridgeKind::Auto ? this->Canal() ? Aqueduct(year, p.bridge_length, p.bridge_height, room) : BestBridge(year, p.bridge_length, p.bridge_height, room) : p.draft.bridge;
-		if (this->Canal() && (p.bridge == BridgeKind::Timber || SpecOf(p.bridge).room > 0 || p.bridge == BridgeKind::Tube)) this->Fail(top, "Water is too heavy for this kind of bridge. Stone, iron, steel lattice or concrete can carry it.");
+		if (this->Canal() && p.bridge != BridgeKind::Auto && !SpecOf(p.bridge).water) this->Fail(top, "Water is too heavy for this kind of bridge. Stone, iron, steel lattice or concrete can carry it.");
 		if (p.bridge == BridgeKind::Auto && room < 0) { p.bridge = BridgeKind::Stone; this->Fail(top, "%s", Unfit(p.bridge, year, 0, 0, room).c_str()); }
 		if (p.bridge == BridgeKind::Auto) { p.bridge = BridgeKind::Stone; this->Fail(top, "No bridge of this time is %.0f m long and %.0f m high.", p.bridge_length, p.bridge_height); }
 		if (std::string no = Unfit(p.bridge, year, p.bridge_length, p.bridge_height, room); !no.empty()) this->Fail(top, "%s", no.c_str());
@@ -1508,7 +1523,7 @@ std::vector<Draft> SlipsAt(const Network &net, Vec2 p, bool both, std::string &p
 	problem.clear();
 	auto draft = [&](Vec2 a, Vec2 b) {
 		Draft d;
-		d.kind = Kind::Track; d.slip = true; d.rail = std::min(one->rail, other->rail);
+		d.kind = Kind::Track; d.slip = true; d.rail = Carries(one->rail, other->rail) ? other->rail : one->rail;
 		d.ax = int32_t(std::llround(a.x * 1000)); d.ay = int32_t(std::llround(a.y * 1000)); d.bx = int32_t(std::llround(b.x * 1000)); d.by = int32_t(std::llround(b.y * 1000));
 		return d;
 	};

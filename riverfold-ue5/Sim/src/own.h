@@ -11,5 +11,7 @@ const std::vector<PlaneModel> &OwnPlanes();
 const CargoSpec &OwnCargo(Cargo kind);     ///< Also NOTHING.
 const WorksSpec &OwnWorks(Works kind);
 const BuildingSpec &OwnHouse(BuildingKind kind);
+const BridgeSpec &OwnBridge(BridgeKind kind);
+const RailSpec &OwnRail(Rail rail);
 
 } // namespace rv

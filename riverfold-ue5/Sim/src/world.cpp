@@ -695,7 +695,7 @@ Result World::Run(uint8_t player, const NewBridge &c, const Parallel &)
 	if (hit.edge == 0) { r.message = "There is no bridge here."; return r; }
 	auto e = std::make_shared<Edge>(*this->net->GetEdge(hit.edge));
 	if (r.message = this->NotYours(e->owner); !r.message.empty()) return r;
-	if (c.kind == BridgeKind::Auto || c.kind >= BridgeKind::COUNT) { r.message = "Choose a kind of bridge."; return r; }
+	if (c.kind == BridgeKind::Auto || !Known(c.kind)) { r.message = "Choose a kind of bridge."; return r; }
 	if (c.kind == e->bridge_kind) { r.message = "This bridge is of that kind already."; return r; }
 	if (this->economy && e->owner == 0 && SpecOf(c.kind).speed < SpecOf(e->bridge_kind).speed) { r.message = "The town does not want a worse bridge."; return r; }
 	double longest = 0, highest = 0, metres = 0;
@@ -721,7 +721,7 @@ Result World::Run(uint8_t player, const NewBridge &c, const Parallel &)
 Result World::Run(uint8_t player, const ChangeRail &c, const Parallel &)
 {
 	Result r;
-	const RailSpec &spec = SpecOf(c.rail < Rail::COUNT ? c.rail : Rail::Maglev);
+	const RailSpec &spec = SpecOf(c.rail);
 	if (spec.from == 0) { r.message = std::string(spec.name) + " is not possible yet."; return r; }
 	if (this->economy && this->economy->Today().year < spec.from) { r.message = std::string(spec.name) + ": not before " + std::to_string(spec.from) + "."; return r; }
 	const Vec2 low{std::min(c.ax, c.bx) / 1000.0, std::min(c.ay, c.by) / 1000.0}, high{std::max(c.ax, c.bx) / 1000.0, std::max(c.ay, c.by) / 1000.0};
@@ -732,7 +732,7 @@ Result World::Run(uint8_t player, const ChangeRail &c, const Parallel &)
 		if (e.kind != Kind::Track || e.rail == c.rail) return;
 		if (!this->NotYours(e.owner).empty()) { foreign++; return; }
 		/* Wires can go up above running trains. */
-		if (c.rail < e.rail && this->TrainOn(e.id)) { busy++; return; }
+		if (!Carries(c.rail, e.rail) && this->TrainOn(e.id)) { busy++; return; }
 		now.push_back(std::make_shared<Edge>(e));
 		now.back()->rail = c.rail;
 		cost += std::llround(e.Length()) * (std::abs(spec.extra - SpecOf(e.rail).extra) + 5000);
@@ -1103,10 +1103,16 @@ std::shared_ptr<Surroundings> World::LookAround(std::shared_ptr<const Woods> tre
 	out->level_crossings = this->economy->settings[Setting::LevelCrossings] != 0;
 	out->year = this->economy->Today().year;
 	out->rate = this->economy->Cost(1000000);
+	out->workers = this->workers;
 	return out;
 }
 
-std::shared_ptr<const Surroundings> World::Around(uint8_t company) const { return this->LookAround(this->Trees(), company); }
+std::shared_ptr<const Surroundings> World::Around(uint8_t company) const
+{
+	auto out = this->LookAround(this->Trees(), company);
+	if (out) out->workers = nullptr; // It may live longer than they do.
+	return out;
+}
 
 const char *Surroundings::InTheWay(Vec3 at, double room) const
 {

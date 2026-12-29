@@ -61,7 +61,7 @@ const SoundSpec &SpecOf(Sound sound)
 /* ---------------------------------------------------------------- Engines */
 
 /* A steam engine has one cab, and is not built after 1960. So a model that somebody adds needs no field for its voice. */
-Sound VoiceOf(const TrainModel &m) { return m.needs == Rail::Electric ? Sound::Electric : m.needs > Rail::Electric ? Sound::Monorail : !m.cab && m.from < 1960 ? Sound::Steam : Sound::Diesel; }
+Sound VoiceOf(const TrainModel &m) { return SpecOf(m.needs).like == Rail::Electric ? Sound::Electric : SpecOf(m.needs).like > Rail::Electric ? Sound::Monorail : !m.cab && m.from < 1960 ? Sound::Steam : Sound::Diesel; }
 Sound VoiceOf(const RoadModel &m) { return m.tram ? Sound::Tram : Sound::Motor; }
 Sound VoiceOf(const ShipModel &m) { return m.kmh > 90 ? Sound::Hovercraft : m.from < 1920 ? Sound::SteamShip : Sound::MotorShip; }
 Sound VoiceOf(const PlaneModel &m) { return m.Rises() ? Sound::Helicopter : m.kmh > 600 ? Sound::Jet : Sound::Propeller; }
@@ -174,7 +174,7 @@ std::vector<Voice> VoicesNear(const World &w, const Listener &l)
 			add(VoiceOf(m), Key(1, id, engines++), at, 0.35 + 0.65 * effort, pace, effort, on, &own);
 		}
 		if (t.speed > 0.5) {
-			const bool floats = t.made.needs > Rail::Electric;
+			const bool floats = SpecOf(t.made.needs).like > Rail::Electric;
 			if (!floats) add(Sound::Wheels, Key(2, id), middle, 0.2 + 0.6 * SmoothStep(0, 35, t.speed), pace, Clamp01(t.made.length / 300), on);
 			const auto edge = front.edge ? net->GetEdge(front.edge) : nullptr;
 			if (edge && !floats) if (const double tight = std::abs(edge->path.Curve(front.s)) * tune::TIGHT; tight > 1 && t.speed > 4) add(Sound::Squeal, Key(3, id), head, Clamp01((tight - 1) * 1.5) * SmoothStep(4, 14, t.speed), pace);

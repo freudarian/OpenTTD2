@@ -1,6 +1,6 @@
 # Add-ons
 
-An add-on is a folder with a text, `addon.txt`, and perhaps pictures and sounds. The text brings or changes trains, road vehicles, ships, aircraft, houses, industries, cargo and names of towns. No programming is needed. An example is in [AddOns/alpine-valley](../AddOns/alpine-valley/addon.txt).
+An add-on is a folder with a text, `addon.txt`, and perhaps pictures and sounds. The text brings or changes trains, road vehicles, ships, aircraft, houses, industries, bridges, kinds of track, cargo and names of towns. No programming is needed. An example is in [AddOns/alpine-valley](../AddOns/alpine-valley/addon.txt).
 
 ## Writing one
 
@@ -42,19 +42,48 @@ change train molehill        changes something that exists
 
 Numbers are in the units of the windows: km/h, kW, kN, tonnes, metres, per cent, and whole money. An add-on finds its own keys first, then those of others as `other-addon:key`, then what is built in.
 
-What cannot be done: a new cargo (change one that you don't need, such as those of the toy climate), another size for ships and aircraft (docks, water and airports are made for the sizes that exist), new buildings that stand once in a town, new industries in the sea. Stations, bridges and kinds of track cannot change their rules, but `file` can bring pictures for them.
+### Bridges and kinds of track
+
+```
+bridge covered-bridge
+	like timber-trestle      its picture, and everything that does not follow
+	from 1890
+	price 80                 per cent of a normal bridge
+	longest 60               metres, also highest and pillars (how far apart)
+	speed 60
+	beside 0                 metres that arches or cables stand out beside the deck
+	canals no                strong enough for a canal
+
+track narrow-gauge
+	like plain               plain, electric, monorail or maglev
+	from 1890                always needed
+	price -250               for each metre, more than plain track
+	keep 70                  per cent of what plain track costs to keep
+	speed 60                 0: only bends and slopes hold trains up
+	own-trains yes           other trains cannot run on it
+
+train marmot
+	like molehill
+	track narrow-gauge       stands below its track in the text
+```
+
+- A train that needs a new track runs only there. Without `own-trains yes`, a track like `plain` also carries steam and diesel trains, and one like `electric` all built-in trains. `Carries(track, needs)` decides.
+- Monorail and maglev are built in, but no trains exist for them, so they have no year. An add-on with trains for them writes `change track monorail`, and below it `from 1964`.
+- Without a choice of the player, the game takes new bridges too, by the same rule: the cheapest one that does not hold up the traffic.
+
+What cannot be done: a new cargo (change one that you don't need, such as those of the toy climate), another size for ships and aircraft (docks, water and airports are made for the sizes that exist), new buildings that stand once in a town, new industries in the sea. Stations cannot change their rules, but `file` can bring pictures for them.
 
 ## In a game
 
 - Add-ons are chosen before a game and never change while it runs. `UseAddOns(list, problems)` comes before `MapPlan::Make`, and it refuses while a `World` with others exists. `Goods()` is everything that exists now.
 - Numbers stay the same: built-in things first, then the add-ons in their order. `TrainModels()` and the others hold all of them.
 - A saved game holds the texts and the choices, not the pictures. So it always opens, and a player who joins gets everything with the copy of the game. `Unpack()` calls `UseAddOns` itself. Close the old world before, or it refuses when the add-ons are others.
-- For the picture: `Catalog::from[kind][number]` says of each thing which file draws it (`picture`), and which built-in one it is `like`, for when that file is missing. `LikeOf(kind)` does that for houses and industries. Say in the window which pictures are missing.
+- For the picture: `Catalog::from[kind][number]` says of each thing which file draws it (`picture`), and which built-in one it is `like`, for when that file is missing. `LikeOf(kind)` does that for houses, industries, bridges and tracks. Say in the window which pictures are missing.
 - `Preset` is a list with a name. `Gather` finds its texts among those on this computer and says exactly what is missing or older. `PutInOrder` puts what is needed first.
 
 ## Rules to keep
 
-- `Beyond<Works>()` and `Beyond<BuildingKind>()` are the ends of the lists. The number `COUNT` itself means none and is never a real thing. `Known(kind)` checks a number.
+- `Beyond<Works>()`, `Beyond<BuildingKind>()`, `Beyond<BridgeKind>()` and `Beyond<Rail>()` are the ends of the lists. Never compare a `Rail` with `<`: ask `Carries()`, or `SpecOf(rail).like`. The number `COUNT` itself means none and is never a real thing. `Known(kind)` checks a number.
 - A new field of a model needs one line in `Form::Thing` in addon.cpp. Reading, writing and `rv_addon show` all come from it.
 - The text can come from a stranger: every number has limits, every path stays inside the folder. `addon_test wrong` tries 3,000 damaged ones.
 - Games of others are read again by later versions. So never make a limit narrower, and never take a word away.

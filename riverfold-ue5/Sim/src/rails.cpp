@@ -113,13 +113,15 @@ Tracks::Tracks(NetworkPtr now, RailsPtr on_it, const Tracks *before) : net(std::
 		} else if (same(id)) this->on[id].fouls = before->on[id].fouls;
 	}
 
+	for (uint32_t id = 1; id < count; id++) if (const Edge *e = this->Get(id); e && e->rail > Rail::Electric) if (const int32_t kmh = SpecOf(e->rail).kmh) this->on[id].slow.push_back({0, e->Length(), kmh / 3.6});
 	for (uint32_t id = 1; id < count; id++) if (const Edge *e = this->Get(id); e && e->bridge_kind != BridgeKind::Auto) {
 		std::vector<Slow> &slow = this->on[id].slow;
+		const size_t first = slow.size(); // That of the track itself stays apart.
 		const double step = e->Spacing();
 		for (size_t i = 0; i < e->bridge.size(); i++) {
 			if (e->bridge[i] != uint8_t(Bed::Bridge)) continue;
 			const double from = std::max(0.0, (double(i) - 0.5) * step), to = std::min(e->Length(), (double(i) + 0.5) * step);
-			if (!slow.empty() && slow.back().to > from - 0.01) slow.back().to = to; else slow.push_back({from, to, SpecOf(e->bridge_kind).speed / 3.6});
+			if (slow.size() > first && slow.back().to > from - 0.01) slow.back().to = to; else slow.push_back({from, to, SpecOf(e->bridge_kind).speed / 3.6});
 		}
 	}
 

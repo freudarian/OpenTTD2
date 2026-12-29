@@ -71,5 +71,5 @@ Code: `include/rv/flood.h`, `src/flood.cpp`, and `World::NextFlood` in `src/rive
 
 - Water: a strip along the edge, `CANAL_HALF` wide on each side, at `z`. In a lock `LOCK_HALF`, at `Sluices().Water(lock)`.
 - Gates: `Sluices().Find(lock.id)`: `lower_gate` and `upper_gate` from 0 to `Locks::GATE_TICKS`. Null: closed, with low water.
-- The walls, the floor and the step below the upper gate are models. The land there has steep sides.
+- The walls, the floor and the step below the upper gate are models. The land there has steep sides, 6 m from the middle up to 52 m along the lock. From there to 55 m it widens to the banks of the canal.
 - Previews: `Plan::state` 4 means: in water that is there already.
