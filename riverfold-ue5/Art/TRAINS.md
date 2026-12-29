@@ -1,6 +1,6 @@
 # Trains
 
-`include/rvart/train.h` draws all 28 locomotives, coaches and wagons. All designs and names are our own.
+`include/rvart/train.h` draws all 28 locomotives, coaches and wagons on rails, and 22 vehicles for monorail and maglev, which are described in [WAYS.md](WAYS.md). All designs and names are our own.
 
 `Car` has the order of `rv::TrainModels()`, so the number of a model can be cast: `static_cast<rv::art::Car>(model)`. Lengths and pivots are the same as in the rules.
 

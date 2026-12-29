@@ -95,9 +95,9 @@ double LeanAt(Way way, const std::function<double(double)> &bend, const std::fun
 	if (way == Way::Rails || !bend) return 0;
 	const double free = level ? Smooth(level(s) / LEAN_ROOM) : 1;
 	if (free <= 0) return 0;
-	constexpr int N = 7;
+	constexpr int N = 35; // Metres to both sides. Bends are arcs, so larger steps would show.
 	double sum = 0, weight = 0;
-	for (int i = -N; i <= N; i++) { const double w = 1 - std::abs(i) / (N + 1.0); sum += w * LeanOf(way, bend(s + i * 5)); weight += w; }
+	for (int i = -N; i <= N; i++) { const double w = 1 - std::abs(i) / (N + 1.0); sum += w * LeanOf(way, bend(s + i)); weight += w; }
 	return free * sum / weight;
 }
 
@@ -120,7 +120,9 @@ void PaveWay(const WayArt &a, Shape &out)
 	auto cap = [&](const std::vector<V3> &p, V3 way, const Paint &paint) {
 		/* Half of the cut mirrors the other, so it is filled from side to side. */
 		const size_t n = p.size();
-		for (size_t i = 0; i + 1 < n / 2; i++) { const V3 a = p[i], b = p[i + 1], c = p[n - 2 - i], d = p[n - 1 - i]; if (Dot(Cross(b - a, c - a), way) > 0) out.Quad(a, b, c, d, paint); else out.Quad(d, c, b, a, paint); }
+		V3 area; for (size_t i = 1; i + 1 < n; i++) area = area + Cross(p[i] - p[0], p[i + 1] - p[0]);
+		const bool on = Dot(area, way) > 0;
+		for (size_t i = 0; i + 1 < n / 2; i++) { const V3 a = p[i], b = p[i + 1], c = p[n - 2 - i], d = p[n - 1 - i]; if (on) out.Quad(a, b, c, d, paint); else out.Quad(d, c, b, a, paint); }
 	};
 	cap(before, -a.along(a.from).x, cut.paints[1]);
 	for (size_t i = 1; i < at.size(); i++) {
