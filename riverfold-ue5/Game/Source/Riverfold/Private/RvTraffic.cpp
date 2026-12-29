@@ -1,4 +1,5 @@
 // Everything that moves: trains, signals, doors, wheels of the industries, and smoke.
+#include "Components/SpotLightComponent.h"
 #include "RvWorld.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -662,6 +663,53 @@ void ARvWorld::UpdateTraffic(float Delta)
 				art::PoseSwitch(RvSwitchOf(Net, J), J.Reach, Is.From, Is.To, Is.T, Out);
 			}
 			for (const art::Placement& Q : Out) Loose.Add(Q);
+		}
+	}
+
+	/* Lighthouses turn their lens, and transmitters blink, in the dark. The nearest lighthouse throws two real beams. */
+	if (Moment->Map && !Moment->Map->Landmarks().empty())
+	{
+		const double Clock = Moment->Tick * World::STEP + SimTime;
+		const bool bDark = Darkness(Light, Sky) > 0.35;
+		const Landmark* Nearest = nullptr;
+		double Least = 5000;
+		std::vector<art::Placement> Parts;
+		for (const Landmark& Mark : Moment->Map->Landmarks())
+		{
+			const double Far = FVector2D::Distance(FVector2D(Mark.p.x, Mark.p.y), FVector2D(ViewPoint));
+			if (Far > 9000) continue;
+			const art::LandmarkArt Art = RvLandmarkOf(*Moment->Map, Mark, Land());
+			Parts.clear();
+			const double Bright = !bDark ? 0 : Mark.kind == LandmarkKind::Lighthouse ? 1 : Mark.Light({ViewPoint.X - Mark.p.x, ViewPoint.Y - Mark.p.y}, Clock);
+			art::PoseLandmark(Art, Mark.Beam(Clock), Bright, Parts);
+			for (const art::Placement& Q : Parts) Loose.Add(Q);
+			if (bDark && Mark.kind == LandmarkKind::Lighthouse && Far < Least) { Least = Far; Nearest = &Mark; }
+		}
+		for (int32 i = 0; i < 2; i++)
+		{
+			if (!Nearest) { if (BeamLights.IsValidIndex(i)) BeamLights[i]->SetVisibility(false); continue; }
+			if (!BeamLights.IsValidIndex(i))
+			{
+				USpotLightComponent* Made = NewObject<USpotLightComponent>(this);
+				Made->SetMobility(EComponentMobility::Movable);
+				Made->SetupAttachment(RootComponent);
+				Made->SetIntensityUnits(ELightUnits::Candelas);
+				Made->SetIntensity(40000000);
+				Made->SetLightColor(FLinearColor(1, 0.93f, 0.78f));
+				Made->SetAttenuationRadius(160000);
+				Made->SetInnerConeAngle(3);
+				Made->SetOuterConeAngle(7);
+				Made->SetCastShadows(false);
+				Made->SetVolumetricScatteringIntensity(6);
+				Made->RegisterComponent();
+				BeamLights.Add(Made);
+			}
+			const art::LandmarkArt Art = RvLandmarkOf(*Moment->Map, *Nearest, Land());
+			const std::vector<art::V3> From = art::LightsOf(Art);
+			if (From.empty()) continue;
+			const double Way = Nearest->Beam(Clock) + i * UE_DOUBLE_PI;
+			BeamLights[i]->SetWorldLocationAndRotation(FVector(From[0].x, From[0].y, From[0].z) * 100, FRotator(-5, FMath::RadiansToDegrees(Way), 0));
+			BeamLights[i]->SetVisibility(true);
 		}
 	}
 

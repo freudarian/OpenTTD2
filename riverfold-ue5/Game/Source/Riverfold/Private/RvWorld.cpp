@@ -902,6 +902,12 @@ void ARvWorld::BuildWater()
 void ARvWorld::FollowNetwork()
 {
 	const NetworkPtr Now = Moment->Net;
+	/* The squares with a lighthouse or a transmitter of the map. */
+	if (Moment->Map != MarksOf)
+	{
+		MarksOf = Moment->Map;
+		if (MarksOf) for (const Landmark& Mark : MarksOf->Landmarks()) HomeCells.FindOrAdd(LineCell(Mark.p)).Wanted++;
+	}
 	if (Now != ShownNet)
 	{
 		static const Network Nothing;

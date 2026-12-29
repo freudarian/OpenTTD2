@@ -1596,6 +1596,17 @@ void ARvPlayer::ShootCanals(float Delta)
 				Turn = FMath::RadiansToDegrees(FMath::Atan2(Side.y, Side.x));
 			}
 		}
+		/* With -RvMark: the first lighthouse in the views of the canal, and the first transmitter in those of the lock. */
+		if (FParse::Param(FCommandLine::Get(), TEXT("RvMark")) && World->Now().Map)
+		{
+			int32 Seen[2] = {0, 0};
+			for (const Landmark& Mark : World->Now().Map->Landmarks())
+			{
+				const int32 Which = Mark.kind == LandmarkKind::Lighthouse ? 0 : 1;
+				if (!Seen[Which]++) { if (Which) Spots[1] = Spots[2] = Spots[3] = FVector2D(Mark.p.x, Mark.p.y); else Spots[0] = FVector2D(Mark.p.x, Mark.p.y); }
+			}
+			UE_LOG(LogTemp, Display, TEXT("Riverfold marks: %d lighthouses and %d transmitters"), Seen[0], Seen[1]);
+		}
 		World->Hurry(200);
 	}
 	const FView& V = Views[Shot];

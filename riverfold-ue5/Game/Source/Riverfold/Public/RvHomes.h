@@ -15,6 +15,7 @@
 #include "rvart/town.h"
 #include "rvart/station.h"
 #include "rvart/train.h"
+#include "rvart/landmark.h"
 
 struct FRvMover { uint32 Site; rv::art::Mover Mover; };
 struct FRvSmoke { uint32 Site; rv::art::Mark Mark; };
@@ -56,6 +57,8 @@ bool AirportArtOf(const rv::Slab& S, const rv::Layout& Stops, rv::art::AirportAr
 /** x along a direction, z up. */
 rv::art::Frame FrameAt(const rv::Vec3& P, rv::Vec2 Way);
 /** A stop at the kerb as the models want it. False: its road is gone. */
+/** A lighthouse or transmitter of the map, for the models. */
+rv::art::LandmarkArt RvLandmarkOf(const rv::MapPlan& Map, const rv::Landmark& Mark, const rv::Terrain& Land);
 bool StopArtOf(const rv::Network& Net, const rv::Lanes& Lanes, const rv::Berth& B, int32 Year, rv::art::StopArt& Out);
 inline rv::art::Frame GateOf(const rv::Yard& Y) { return FrameAt(Y.p, Y.in); }
 const rv::art::V3 CompanyColour{0.028, 0.136, 0.112};

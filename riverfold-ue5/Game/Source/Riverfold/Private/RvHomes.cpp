@@ -20,6 +20,17 @@ art::Frame FrameAt(const Vec3& P, Vec2 Way)
 	return F;
 }
 
+art::LandmarkArt RvLandmarkOf(const MapPlan& Map, const Landmark& Mark, const Terrain& Land)
+{
+	art::LandmarkArt Art;
+	Art.kind = art::LandmarkArt::Kind(Mark.kind);
+	Art.land = art::LandmarkArt::Land(FMath::Min(int32(Map.Choices().climate), 3));
+	Art.frame.o = {Mark.p.x, Mark.p.y, Land.Height(Mark.p.x, Mark.p.y)};
+	Art.frame = Art.frame.Turned(Mark.turn);
+	Art.seed = Mark.seed;
+	return Art;
+}
+
 bool StopArtOf(const Network& Net, const Lanes& Lanes, const Berth& B, int32 Year, art::StopArt& Out)
 {
 	const Edge* E = Net.GetEdge(B.edge);
@@ -955,6 +966,14 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	const FVector2D Middle = Wanted.Square.GetCenter();
 	B.Out.Origin = FVector(Middle.X, Middle.Y, 0) * 100;
 	for (const House& H : Wanted.Houses) B.AddHouse(H, Wanted.bTrees);
+	/* Lighthouses and transmitters of the map. Their lamps move, so those come with the vehicles. */
+	if (Now.Map) for (const Landmark& Mark : Now.Map->Landmarks())
+	{
+		if (!Wanted.Square.IsInside(FVector2D(Mark.p.x, Mark.p.y))) continue;
+		const art::WorksLook Look = art::BuildLandmark(RvLandmarkOf(*Now.Map, Mark, B.Land));
+		for (const art::Placement& P : Look.still) B.Add(P);
+		for (const art::Mover& M : Look.moving) B.Out.Movers.Add({0, M});
+	}
 	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near({Wanted.Square.Min.X, Wanted.Square.Min.Y}, {Wanted.Square.Max.X - 0.0001, Wanted.Square.Max.Y - 0.0001})) B.AddBuilding(*H, Now.Day);
 	FRvMesh Fields;
 	for (const SitePtr& S : Wanted.Sites)
