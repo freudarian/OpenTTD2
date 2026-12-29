@@ -14,9 +14,9 @@ class UCameraComponent;
 enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDrawTrack, RvStation, RvDepot, RvSignal, RvTrain, RvRemove, RvUndo, RvTools };
 
 /** What the buttons of the windows do. */
-enum class ERvAct : uint8 { OpenTrain, OpenDepot, Back, Close, Page, Add, Less, Buy, Run, Turn, Pass, ToDepot, Sell, Copy, Watch, Orders, Skip, Forget, Wait, Goto, Sheet, Town, Works, Station, Place, Borrow, Repay, Ask, ClosePage, PagePlace, OpenYard, BuyRoad, OpenShipyard, BuyShip, OpenHangar, BuyPlane, LetIn, Share, BuyFirm, Style, Pace, Loud, SaveNew, LoadSave };
+enum class ERvAct : uint8 { OpenTrain, OpenDepot, Back, Close, Page, Add, Less, Buy, Run, Turn, Pass, ToDepot, Sell, Copy, Watch, Orders, Skip, Forget, Wait, Goto, Sheet, Town, Works, Station, Place, Borrow, Repay, Ask, ClosePage, PagePlace, OpenYard, BuyRoad, OpenShipyard, BuyShip, OpenHangar, BuyPlane, LetIn, Share, BuyFirm, Style, Pace, Loud, SaveNew, LoadSave, Menu, NewSet, NewStart };
 /** The windows for the company and the world. */
-enum ERvSheet { RvNoSheet, RvMoney, RvTowns, RvWorksList, RvStations, RvNews, RvOneTown, RvOneWorks, RvFirms, RvGame };
+enum ERvSheet { RvNoSheet, RvMoney, RvTowns, RvWorksList, RvStations, RvNews, RvOneTown, RvOneWorks, RvFirms, RvGame, RvNew };
 extern int32 GRvLoud[6]; ///< Volume from 0 to 10: all sounds, then vehicles, places, weather, events and building.
 void RvKeepLoud(bool bWrite);
 struct FRvButton { FBox2D Box; ERvAct Act; int32 Value; };
@@ -80,6 +80,8 @@ public:
 	bool bOrdering = false;            ///< Clicks on stations become orders.
 	TArray<FRvButton> Buttons;
 	int32 Sheet = RvNoSheet, Scroll = 0;
+	FRvNewGame Fresh;   ///< What is chosen in the window for a new game.
+	bool bMenu = false; ///< The main menu lies over the world.
 	uint32 Subject = 0;                ///< The town or industry of the window.
 	void OpenSheet(int32 New, uint32 About = 0);
 	bool bChart = false;               ///< The map window, key M.

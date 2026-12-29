@@ -49,6 +49,11 @@ void ARvPlayer::BeginPlay()
 	bShots = FParse::Param(Line, TEXT("RvShots"));
 	bKeys = FParse::Param(Line, TEXT("RvKeys"));
 	bTest |= bShots;
+	/* The main menu comes once, when the game starts. */
+	static bool bMenuSeen = false;
+	bMenu = (!bMenuSeen && !bTest && !FParse::Param(Line, TEXT("RvNoMenu"))) || FParse::Param(Line, TEXT("RvMenu"));
+	bMenuSeen = true;
+	Fresh.Seed = FMath::RandRange(1, 99999);
 	FParse::Value(Line, TEXT("RvShot="), Shot);
 	bOneShot = Shot > 0;
 	int32 Lumen = 1;
@@ -163,7 +168,9 @@ void ARvPlayer::Play(float Delta)
 	if (Hit(EKeys::Add) || Hit(EKeys::Equals)) World->Pace = World->Pace >= 2 ? 4 : World->Pace >= 1 ? 2 : 1;
 	if (Hit(EKeys::Subtract) || Hit(EKeys::Hyphen)) World->Pace = World->Pace > 2 ? 2 : 1;
 	if (Hit(EKeys::M) && World->Now().Map) { bChart = !bChart; World->WantChart(bChart); }
-	if (Hit(EKeys::Escape)) { if (Sheet && !bChain) OpenSheet(RvNoSheet); else if (bChain) EndChain(); else ChooseTool(RvLook); }
+	/* Escape closes what is open. With nothing open and no tool in hand, it brings the main menu. */
+	if (Hit(EKeys::Escape) && bMenu) bMenu = false;
+	else if (Hit(EKeys::Escape)) { if (Sheet && !bChain) OpenSheet(RvNoSheet); else if (bChain) EndChain(); else if (Tool != RvLook) ChooseTool(RvLook); else if (!bTest) bMenu = true; }
 	if (Hit(EKeys::Z) && (Down(EKeys::LeftControl) || Down(EKeys::RightControl))) Undo();
 	if (Hit(EKeys::X) && Tool == RvDrawRoad) bStraight = !bStraight;
 	if ((Tool == RvDrawTrack || Tool == RvDrawRoad) && Hit(EKeys::J)) bOpens = !bOpens;

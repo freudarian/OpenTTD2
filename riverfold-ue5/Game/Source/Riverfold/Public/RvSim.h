@@ -131,6 +131,9 @@ struct FRvNewsLine { FString Date, Text; FVector2D Place = FVector2D::ZeroVector
 struct FRvChart { int32 Size = 0; TArray<FColor> Pixels; std::vector<rv::Dot> Dots; FVector2D Half = FVector2D::ZeroVector; };
 
 /** Another company, for the window with all of them. */
+/** What the player chooses for a new game. */
+struct FRvNewGame { int32 Seed = 1, Size = 16, Climate = 0, Relief = 1, Year = 1930, Rivals = 2, Skill = 1; bool bCreative = false; };
+
 struct FRvFirm { uint8 Id = 0; FString Name, Manager; int64 Value = 0; int32 Rating = 0; bool bComputer = false, bForSale = false, bLetIn = false, bShares = false; };
 
 /** Books, towns and industries, for their windows. Made every two seconds. */

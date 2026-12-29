@@ -148,6 +148,7 @@ public:
 	double Surface(double X, double Y) const;            ///< The land, or the water above it. Metres.
 	double Reach() const { return FMath::Min(Land().Reach().x, Land().Reach().y); } ///< Half the side of the map.
 	bool Save(const FString& Name);                      ///< Writes the game in the background. False in the test region.
+	static void StartNew(const UObject* Context, const struct FRvNewGame& Wanted); ///< Starts again with a new world.
 	static bool Load(const UObject* Context, const FString& Name); ///< Starts again with a saved game. False if there is none.
 	FString Report;                                      ///< What saving or loading has to say. The player empties it.
 	const rv::Terrain& Land() const { return Shared->World->land; }
@@ -173,6 +174,7 @@ public:
 
 	void Redraw(const FVector2D& Place, double Around = 150); ///< Makes the things there again, after a change that only the picture shows.
 	void AddLife(double Seconds); ///< People and animals near the camera.
+	bool bQuitWhenSaved = false; ///< The game closes as soon as the save that runs now is on disk.
 	double Pace = 1; ///< How fast the time of the game goes: 0 stands still, 1 as usual, 2 and 4 faster.
 	void WantChart(bool bOn); ///< The map window is open or not.
 	FVector ViewPoint = FVector::ZeroVector; ///< Metres. The player sets this before each frame.

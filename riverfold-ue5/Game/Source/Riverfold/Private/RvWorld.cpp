@@ -561,6 +561,14 @@ bool ARvWorld::Save(const FString& Name)
 	return true;
 }
 
+static TOptional<FRvNewGame> NewWanted; ///< The choices with which the world starts.
+void ARvWorld::StartNew(const UObject* Context, const FRvNewGame& Wanted)
+{
+	NewWanted = Wanted;
+	LoadName.Empty();
+	UGameplayStatics::OpenLevel(Context, FName(*UGameplayStatics::GetCurrentLevelName(Context)));
+}
+
 bool ARvWorld::Load(const UObject* Context, const FString& Name)
 {
 	std::error_code Code;
@@ -603,6 +611,30 @@ void ARvWorld::MakeWorld()
 		Game.settings[Setting::Unlimited] = (bTest || FParse::Param(Line, TEXT("RvCreative"))) && !FParse::Param(Line, TEXT("RvLimit"));
 		if (int32 Many2 = 0; FParse::Value(Line, TEXT("RvRivals="), Many2)) { Game.settings[Setting::Rivals] = FMath::Clamp(Many2, 0, 14); Game.settings[Setting::RivalMonths] = 0; }
 		if (int32 Year = 0; FParse::Value(Line, TEXT("RvYear="), Year)) Game.settings[Setting::FirstYear] = FMath::Clamp(Year, 1850, 2100);
+		/* For tests: -RvFresh starts as the window for a new game does, with -RvSize= and -RvClimate=. */
+		if (!NewWanted && FParse::Param(Line, TEXT("RvFresh")))
+		{
+			NewWanted = FRvNewGame();
+			NewWanted->Seed = 4711; NewWanted->Size = 8;
+			FParse::Value(Line, TEXT("RvSize="), NewWanted->Size);
+			FParse::Value(Line, TEXT("RvClimate="), NewWanted->Climate);
+		}
+		if (NewWanted)
+		{
+			MapChoices Own;
+			Own.seed = uint32(NewWanted->Seed);
+			Own.width = Own.depth = NewWanted->Size;
+			Own.climate = rv::Climate(FMath::Clamp(NewWanted->Climate, 0, 3));
+			Own.relief = rv::Relief(FMath::Clamp(NewWanted->Relief, 0, 3));
+			Own.first_year = NewWanted->Year;
+			Game = NewGame();
+			Game.map = MapPlan::Make(Own, Many);
+			Game.settings[Setting::FirstYear] = NewWanted->Year;
+			Game.settings[Setting::Rivals] = NewWanted->Rivals;
+			Game.settings[Setting::RivalSkill] = NewWanted->Skill;
+			Game.settings[Setting::Creative] = NewWanted->bCreative;
+			NewWanted.Reset();
+		}
 		Shared->World = std::make_unique<rv::World>(Game, Many);
 	}
 	World& W = *Shared->World;
@@ -2097,7 +2129,7 @@ void ARvWorld::Tick(float Delta)
 	MoveTrains(Delta); Lap(TEXT("trains"));
 	PlaySounds(Delta); Lap(TEXT("sounds"));
 	UpdateSky(Delta);
-	Written->Dequeue(Report);
+	if (Written->Dequeue(Report) && bQuitWhenSaved) FGenericPlatformMisc::RequestExit(false);
 	/* Clouds must not hide the map. */
 	if (Cloud) Cloud->SetVisibility(ViewPoint.Z < 2600);
 	const double Start = FPlatformTime::Seconds();

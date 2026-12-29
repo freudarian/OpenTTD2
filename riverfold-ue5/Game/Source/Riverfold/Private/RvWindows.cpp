@@ -71,6 +71,38 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 		case ERvAct::Share: Do(StationCommand{ShareStations{uint8_t(B.Value & 255), (B.Value & 256) != 0}}, (B.Value & 256) ? TEXT("Their vehicles may stop at your stations") : TEXT("Their vehicles may no longer stop at your stations")); break;
 		case ERvAct::BuyFirm: Do(EconomyCommand{BuyCompany{uint8_t(B.Value)}}, TEXT("The company is yours")); break;
 		case ERvAct::Pace: World->Pace = B.Value; break;
+		case ERvAct::Menu:
+			GSavedAt = -10;
+			if (B.Value == 0) { bMenu = false; if (!SavedGames().Num() || !ARvWorld::Load(this, SavedGames()[0].Name)) Tell(TEXT("There is no saved game yet."), false); }
+			else if (B.Value == 1) { bMenu = false; OpenSheet(RvNew); }
+			else if (B.Value == 2) { bMenu = false; OpenSheet(RvGame); }
+			else if (B.Value == 3)
+			{
+				/* Save and quit: the game closes when the file is written. Where nothing can be saved, it closes at once. */
+				if (World->Save(TEXT("last game"))) { World->bQuitWhenSaved = true; Tell(TEXT("Saving, then the game closes..."), true); }
+				else FGenericPlatformMisc::RequestExit(false);
+			}
+			else if (B.Value == 5) FGenericPlatformMisc::RequestExit(false);
+			else if (B.Value == 4) bMenu = false;
+			else if (B.Value == 9) { bMenu = true; OpenSheet(RvNoSheet); }
+			break;
+		case ERvAct::NewSet:
+		{
+			const int32 Is = B.Value & 0xFFFFF;
+			switch (B.Value >> 20)
+			{
+				case 0: Fresh.Size = Is; break;
+				case 1: Fresh.Relief = Is; break;
+				case 2: Fresh.Climate = Is; break;
+				case 3: Fresh.Year = FMath::Clamp(Is, 1850, 2050); break;
+				case 4: Fresh.Rivals = FMath::Clamp(Is, 0, 7); break;
+				case 5: Fresh.Skill = Is; break;
+				case 6: Fresh.bCreative = Is != 0; break;
+				default: Fresh.Seed = FMath::RandRange(1, 99999);
+			}
+			break;
+		}
+		case ERvAct::NewStart: Tell(TEXT("Making the world..."), true); ARvWorld::StartNew(this, Fresh); break;
 		case ERvAct::Loud: GRvLoud[B.Value & 15] = FMath::Clamp(B.Value >> 4, 0, 10); RvKeepLoud(true); break;
 		case ERvAct::SaveNew:
 		{
@@ -120,6 +152,22 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 		DrawRect(Back, Px - 4 * S, 14 * S, 150 * S, 38 * S);
 		const TPair<const TCHAR*, int32> Paces[] = {{TEXT("II"), 0}, {TEXT(">"), 1}, {TEXT(">>"), 2}, {TEXT(">>>"), 4}};
 		for (const auto& [Sign, Pace] : Paces) Button(P, Sign, Px, 20 * S, S, ERvAct::Pace, Pace, FMath::RoundToInt(P.World->Pace) == Pace, true);
+	}
+	if (P.bMenu)
+	{
+		/* The main menu, over the world that goes on behind it. */
+		const float Mw = 300 * S, Mh = 350 * S, Mx = (Canvas->ClipX - Mw) / 2, My = (Canvas->ClipY - Mh) / 2;
+		DrawRect(FLinearColor(0, 0, 0, 0.35f), 0, 0, Canvas->ClipX, Canvas->ClipY);
+		DrawRect(Back, Mx, My, Mw, Mh);
+		DrawText(TEXT("Riverfold"), Gold, Mx + 28 * S, My + 22 * S, GEngine->GetMediumFont(), 2.6f * S);
+		const TCHAR* Lines[] = {TEXT("Continue the last save"), TEXT("New game"), TEXT("Saved games and sound"), TEXT("Save and quit"), TEXT("Back to the game"), TEXT("Quit without saving")};
+		const int32 Order[] = {0, 1, 2, 4, 3, 5};
+		for (int32 i = 0; i < 6; i++)
+		{
+			float Bx = Mx + 28 * S;
+			Button(P, Lines[Order[i]], Bx, My + (88 + i * 40 + (i >= 4 ? 12 : 0)) * S, S * 1.25f, ERvAct::Menu, Order[i], false, true);
+		}
+		return;
 	}
 	const TCHAR* Names[] = {TEXT("Money"), TEXT("Towns"), TEXT("Industries"), TEXT("Stations"), TEXT("News"), TEXT("Companies"), TEXT("Game")};
 	float X = Canvas->ClipX / 2 - 308 * S;
@@ -397,6 +445,40 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 			Bottom(Num);
 			break;
 		}
+		case RvNew:
+		{
+			Open(TEXT("New game"), 330);
+			auto Row = [&](const TCHAR* Title, int32 Field, int32 Now, std::initializer_list<TPair<const TCHAR*, int32>> Picks) {
+				Say(Title, Ink);
+				float Bx = X + 110 * S;
+				for (const auto& [Name, Is] : Picks) Button(P, Name, Bx, Y - 3 * S, S, ERvAct::NewSet, Field << 20 | Is, Now == Is, true);
+				Y += 30 * S;
+			};
+			auto Count = [&](const TCHAR* Title, int32 Field, int32 Now, int32 Step, const FString& Shown) {
+				Say(Title, Ink);
+				float Bx = X + 110 * S;
+				Button(P, TEXT("-"), Bx, Y - 3 * S, S, ERvAct::NewSet, Field << 20 | FMath::Max(0, Now - Step), false, true);
+				DrawText(Shown, Gold, Bx + 6 * S, Y, Font, S);
+				Bx += 60 * S;
+				Button(P, TEXT("+"), Bx, Y - 3 * S, S, ERvAct::NewSet, Field << 20 | (Now + Step), false, true);
+				Y += 30 * S;
+			};
+			Row(TEXT("Size"), 0, P.Fresh.Size, {{TEXT("4 km"), 4}, {TEXT("8 km"), 8}, {TEXT("16 km"), 16}, {TEXT("32 km"), 32}});
+			Row(TEXT("Land"), 1, P.Fresh.Relief, {{TEXT("Flat"), 0}, {TEXT("Hills"), 1}, {TEXT("Mountains"), 2}, {TEXT("High mountains"), 3}});
+			Row(TEXT("Climate"), 2, P.Fresh.Climate, {{TEXT("Mild"), 0}, {TEXT("North, with snow"), 1}, {TEXT("South, with desert"), 2}, {TEXT("Toy land"), 3}});
+			Count(TEXT("Start year"), 3, P.Fresh.Year, 10, FString::FromInt(P.Fresh.Year));
+			Count(TEXT("Rivals"), 4, P.Fresh.Rivals, 1, FString::FromInt(P.Fresh.Rivals));
+			Row(TEXT("Rivals are"), 5, P.Fresh.Skill, {{TEXT("Easy"), 0}, {TEXT("Normal"), 1}, {TEXT("Hard"), 2}});
+			Row(TEXT("Money"), 6, P.Fresh.bCreative ? 1 : 0, {{TEXT("Counts"), 0}, {TEXT("Free building"), 1}});
+			Say(FString::Printf(TEXT("World number %d"), P.Fresh.Seed), Ink);
+			float Bx = X + 170 * S;
+			Button(P, TEXT("Another"), Bx, Y - 3 * S, S, ERvAct::NewSet, 7 << 20, false, true);
+			Y += 40 * S;
+			float Sx = X;
+			Button(P, TEXT("Start"), Sx, Y, S * 1.25f, ERvAct::NewStart, 0, true, true);
+			DrawText(P.Fresh.Size >= 32 ? TEXT("A large world takes a while to make.") : TEXT(""), Dim, Sx + 10 * S, Y + 6 * S, Font, 0.9f * S);
+			break;
+		}
 		case RvGame:
 		{
 			const TArray<FRvSaved>& Saved = SavedGames();
@@ -419,6 +501,8 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 			Say(TEXT("Saved games"), Gold, 0, 1.05f);
 			float Sx = X + 170 * S;
 			Button(P, TEXT("Save now"), Sx, Y - 3 * S, S, ERvAct::SaveNew, 0, false, true);
+			Button(P, TEXT("New game"), Sx, Y - 3 * S, S, ERvAct::Sheet, RvNew, false, true);
+			Button(P, TEXT("Main menu"), Sx, Y - 3 * S, S, ERvAct::Menu, 9, false, true);
 			Y += 30 * S;
 			if (!Num) Say(TEXT("None yet. F5 saves quickly and F9 brings that one back."), Dim);
 			for (int32 i = 0; i < Num; i++)
@@ -525,6 +609,7 @@ void ARvPlayer::ShootSheets(float Delta)
 		{
 			case 0:
 			{
+				if (FParse::Param(FCommandLine::Get(), TEXT("RvFresh"))) { OpenSheet(RvMoney); break; } // A fresh world has no place that is known to fit the test lines.
 				if (!StageLines()) { FGenericPlatformMisc::RequestExit(false); return; }
 				const FString Why = StageTrains();
 				Log(*(TEXT("two trains ") + Why), Why.IsEmpty());
@@ -534,7 +619,7 @@ void ARvPlayer::ShootSheets(float Delta)
 				OpenSheet(RvMoney);
 				break;
 			}
-			case 1: OpenSheet(RvTowns); break;
+			case 1: OpenSheet(FParse::Param(FCommandLine::Get(), TEXT("RvFresh")) ? RvNew : RvTowns); break;
 			case 2: if (Books && Books->Towns.Num()) OpenSheet(RvOneTown, Books->Towns[0].Id); break;
 			case 3: OpenSheet(RvWorksList); break;
 			case 4:
