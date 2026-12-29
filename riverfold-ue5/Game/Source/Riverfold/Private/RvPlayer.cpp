@@ -1224,9 +1224,9 @@ void ARvHud::Icon(int32 Which, float X, float Y, float Size, float Alpha)
 }
 
 /** A square button with only a picture. Its words come when the mouse rests on it. */
-void ARvHud::IconButton(ARvPlayer& P, int32 Which, const FString& Tip, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan)
+void ARvHud::IconButton(ARvPlayer& P, int32 Which, const FString& Tip, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan, float Wide)
 {
-	const float Side = 34 * S;
+	const float Side = Wide * S;
 	const FBox2D Box(FVector2D(X, Y), FVector2D(X + Side, Y + Side));
 	float Mx = 0, My = 0;
 	const bool bOver = GetOwningPlayerController()->GetMousePosition(Mx, My) && Box.IsInside(FVector2D(Mx, My));

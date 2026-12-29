@@ -310,7 +310,7 @@ void ARvPlayer::Press(const FRvButton& B)
 			Tell(TEXT("Now click on the stops where it must call, one after another"), true);
 			break;
 		}
-		case ERvAct::OpenTrain: Chosen = B.Value; Depot = 0; bOrdering = false; break;
+		case ERvAct::OpenTrain: Chosen = B.Value; Depot = 0; bOrdering = false; Taking = 0; break;
 		case ERvAct::OpenDepot: OpenDepot(B.Value); break;
 		case ERvAct::Back: Chosen = Depot = 0; Basket.Empty(); bOrdering = false; break;
 		case ERvAct::Close: ChooseTool(RvLook); Station = 0; Sheet = RvNoSheet; break;
@@ -337,6 +337,22 @@ void ARvPlayer::Press(const FRvButton& B)
 		case ERvAct::Watch: bFollow = !bFollow; if (bFollow) WantedDistance = FMath::Min(WantedDistance, 160.0); break;
 		case ERvAct::Orders: bOrdering = !bOrdering; break;
 		case ERvAct::Skip: Send(SkipTo{Chosen, B.Value}, nullptr); break;
+		case ERvAct::Taking: Taking = Taking == B.Value ? 0 : B.Value; break;
+		case ERvAct::TakeFrom: Send(UseOrders{Chosen, uint32(B.Value), Taking == 2}, Taking == 2 ? TEXT("They share one list of orders now") : TEXT("The orders are copied")); Taking = 0; break;
+		case ERvAct::OrderDo: if (T)
+		{
+			std::vector<Order> List = T->Orders;
+			const int32 i = B.Value & 255, What = B.Value >> 8;
+			if (What == 4) { Order Service; Service.kind = OrderKind::NearestDepot; Service.only_due = true; List.push_back(Service); }
+			else if (i >= int32(List.size())) break;
+			else if (What == 0) List[i].load = List[i].load == Loading::Available ? Loading::FullAny : List[i].load == Loading::FullAny ? Loading::FullAll : List[i].load == Loading::FullAll ? Loading::Nothing : Loading::Available;
+			else if (What == 1) List[i].unload = Unloading((int32(List[i].unload) + 1) % int32(Unloading::COUNT));
+			else if (What == 2 && i > 0) std::swap(List[i], List[i - 1]);
+			else if (What == 3 && i + 1 < int32(List.size())) std::swap(List[i], List[i + 1]);
+			Send(SetOrders{Chosen, List}, nullptr);
+			break;
+		}
+		break;
 		case ERvAct::Forget: case ERvAct::Wait: if (T && B.Value < int32(T->Orders.size()))
 		{
 			std::vector<Order> List = T->Orders;
@@ -562,7 +578,9 @@ void ARvHud::DrawTrains(ARvPlayer& P, float S)
 	if (const FRvTrainInfo* T = P.Info(P.Chosen))
 	{
 		const int32 Stops = int32(T->Orders.size());
-		Open(246 + FMath::Max(1, Stops) * 30 + T->Odd.Num() * 21);
+		int32 Others = 0;
+		if (P.Taking) for (const FRvTrainInfo& Other : Now.Infos->Trains) Others += Other.Id != T->Id && !Other.Orders.empty() && Other.bRoad == T->bRoad && Other.bShip == T->bShip && Other.bPlane == T->bPlane;
+		Open(292 + FMath::Max(1, Stops) * 30 + T->Odd.Num() * 21 + (P.Taking ? FMath::Clamp(Others, 1, 6) * 28 : 0));
 		Line(T->Name, Y, Warm, 1.25f);
 		Y += 30 * S;
 		Line(T->Status.Left(66), Y, Pale);
@@ -593,11 +611,40 @@ void ARvHud::DrawTrains(ARvPlayer& P, float S)
 			Bx = X;
 			Button(P, FString::FromInt(i + 1), Bx, Y, S, ERvAct::Skip, i, T->Order == i, true);
 			DrawText(T->OrderNames[i].Left(30), Pale, Bx + 2 * S, Y + 4 * S, Font, S);
-			Bx = X + 300 * S;
-			if (T->Orders[i].kind == OrderKind::Station) Button(P, T->Orders[i].load == Loading::FullAny ? TEXT("waits until full") : TEXT("does not wait"), Bx, Y, S, ERvAct::Wait, i, T->Orders[i].load == Loading::FullAny, true);
-			Bx = X + 460 * S;
-			Button(P, TEXT("-"), Bx, Y, S, ERvAct::Forget, i, false, true);
+			Bx = X + 290 * S;
+			const Order& O = T->Orders[i];
+			if (O.kind == OrderKind::Station)
+			{
+				static const TCHAR* Loads[] = {TEXT("Loads what is there. Click: wait until one cargo is full"), TEXT("Waits until all cargo is full. Click: load nothing"), TEXT("Waits until one cargo is full. Click: until all is full"), TEXT("Loads nothing. Click: load what is there")};
+				static const TCHAR* Unloads[] = {TEXT("Unloads what the station takes. Click: unload everything"), TEXT("Unloads everything. Click: transfer to another vehicle"), TEXT("Leaves the cargo here for another vehicle. Click: keep it on board"), TEXT("Keeps its cargo on board. Click: unload what the station takes")};
+				IconButton(P, int32(O.load == Loading::Nothing ? art::Icon::Closed : O.load == Loading::Available ? art::Icon::Wait : art::Icon::FullLoad), Loads[int32(O.load)], Bx, Y - 1 * S, S, ERvAct::OrderDo, i, O.load != Loading::Available, true, 27);
+				IconButton(P, int32(O.unload == Unloading::Transfer ? art::Icon::Transfer : O.unload == Unloading::Keep ? art::Icon::Locked : art::Icon::Unload), Unloads[int32(O.unload)], Bx, Y - 1 * S, S, ERvAct::OrderDo, i | 1 << 8, O.unload != Unloading::Accepted, true, 27);
+			}
+			Bx = X + 356 * S;
+			IconButton(P, int32(art::Icon::Up), TEXT("Earlier in the list"), Bx, Y - 1 * S, S, ERvAct::OrderDo, i | 2 << 8, false, i > 0, 27);
+			IconButton(P, int32(art::Icon::Down), TEXT("Later in the list"), Bx, Y - 1 * S, S, ERvAct::OrderDo, i | 3 << 8, false, i + 1 < Stops, 27);
+			IconButton(P, int32(art::Icon::Bin), TEXT("Take this order away"), Bx, Y - 1 * S, S, ERvAct::Forget, i, false, true, 27);
 			Y += 30 * S;
+		}
+		Bx = X;
+		Y += 4 * S;
+		IconButton(P, int32(art::Icon::Service), T->bPlane ? TEXT("Add: service in a hangar when it is due") : TEXT("Add: service in the nearest depot when it is due"), Bx, Y, S, ERvAct::OrderDo, 4 << 8, false, Stops > 0);
+		IconButton(P, int32(art::Icon::Copy), TEXT("Copy the orders of another vehicle"), Bx, Y, S, ERvAct::Taking, 1, P.Taking == 1, true);
+		IconButton(P, int32(art::Icon::Shared), TEXT("Share the orders of another vehicle: a change counts for both"), Bx, Y, S, ERvAct::Taking, 2, P.Taking == 2, true);
+		Y += 40 * S;
+		if (P.Taking)
+		{
+			/* Which one? Those of the same kind that have orders. */
+			int32 Shown = 0;
+			for (const FRvTrainInfo& Other : Now.Infos->Trains)
+			{
+				if (Other.Id == T->Id || Other.Orders.empty() || Other.bRoad != T->bRoad || Other.bShip != T->bShip || Other.bPlane != T->bPlane || Shown >= 6) continue;
+				Bx = X;
+				Button(P, Other.Name + TEXT(":  ") + (Other.OrderNames.Num() ? Other.OrderNames[0].Left(24) : FString()) + FString::Printf(TEXT(" ... (%d)"), int32(Other.Orders.size())), Bx, Y, S, ERvAct::TakeFrom, Other.Id, false, true);
+				Y += 28 * S;
+				Shown++;
+			}
+			if (!Shown) { Line(TEXT("No other vehicle of this kind has orders yet."), Y, Dim); Y += 28 * S; }
 		}
 		for (const FString& O : T->Odd) { Line(O.Left(70), Y, Red, 0.9f); Y += 21 * S; }
 		return;

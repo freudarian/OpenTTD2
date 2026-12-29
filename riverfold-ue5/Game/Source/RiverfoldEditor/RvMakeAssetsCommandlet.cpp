@@ -25,6 +25,7 @@
 #include "Misc/PackageName.h"
 #include "StaticMeshAttributes.h"
 #include "UObject/SavePackage.h"
+#include "rvart/night.h"
 #include "rvart/street.h"
 
 /** With -RvOnly=NAME+NAME only those assets are written. */
@@ -526,7 +527,7 @@ col *= lerp(1, Tint, saturate(UV.x));
 col *= lerp(1, lerp(float3(0.78, 0.88, 0.80), float3(1.10, 1.02, 0.92), Random), saturate(-UV.y));
 col = lerp(dot(col, float3(0.3, 0.6, 0.1)).xxx, col, 0.84);
 Rough = max(A, 0.06);
-Metal = saturate(UV.y);
+Metal = saturate(UV.y) * step(UV.y, 1.5);
 /* Snow lies on what looks up, less on leaves. */
 float leaf = saturate(-UV.y), nz = normalize(N).z;
 float lying = White * lerp(smoothstep(0.45, 0.8, nz), saturate(0.4 + 0.9 * nz), leaf) * (1 - 0.15 * leaf) * (1 - saturate(-UV.x));
@@ -535,7 +536,14 @@ col = lerp(col, float3(0.72, 0.76, 0.82), lying); Rough = lerp(Rough, 0.6, lying
 float lamp = saturate(-UV.x) * saturate(2 + UV.x), pane = saturate(-UV.x - 1);
 float3 Q = RvD(WP) * 0.01;
 float who = RvHash(floor(Q.xy / 1.9) + floor(Q.z / 2.7) * 17 + Random * 91);
-Glow = lamp * step(Random * 0.98 + 0.01, Lamps) * LampGlow * float3(1, 0.80, 0.52) + pane * step(who * 0.98 + 0.01, Windows) * WindowGlow * lerp(float3(1, 0.66, 0.30), float3(1, 0.84, 0.60), RvHash(floor(Q.xy / 1.9) + Random * 13));
+float marked = saturate(UV.y - 2);
+float3 own = pow(max(RGB, 0), 2.2);
+float high = max(own.r, max(own.g, own.b)), low = min(own.r, min(own.g, own.b));
+float coloured = step(low * 6, high); /* Red, green and blue lamps keep their colour. */
+float always = step(0.001, Lamps);
+Glow = lamp * LampGlow * lerp(step(Random * 0.98 + 0.01, Lamps) * float3(1, 0.80, 0.52), always * own / max(high, 0.01), coloured);
+Glow += marked * saturate(UV.x) * max(always, 0.4) * LampGlow * own * Tint; /* Signals: also by day. A lens that is off has a dark tint. */
+Glow += pane * step(who * 0.98 + 0.01, lerp(Windows, 0.9 * always, marked)) * WindowGlow * lerp(float3(1, 0.66, 0.30), float3(1, 0.84, 0.60), RvHash(floor(Q.xy / 1.9) + Random * 13));
 return col;
 )"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Tint", Paint}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"White", K.Weather(false)}, {"Lamps", K.Sky(TEXT("Lamps"))}, {"LampGlow", K.Sky(TEXT("LampGlow"))}, {"Windows", K.Sky(TEXT("Windows"))}, {"WindowGlow", K.Sky(TEXT("WindowGlow"))}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}, {"Glow", CMOT_Float3}});
 		Connect(C->Inputs[0].Input, V, 0);
@@ -1061,10 +1069,11 @@ static void MakePieces()
 		if (!bHere) continue;
 		FShape S;
 		auto F = [](rv::art::V3 V) { return FVector3f(V.x, V.y, V.z); };
+		const bool bAllNight = rv::art::LitAllNight(i);
 		for (const rv::art::Triangle& T : rv::art::MakePiece(i).triangles)
 		{
 			const FVector3f RGB(FMath::Min(T.paint.rgb.x, 1.0), FMath::Min(T.paint.rgb.y, 1.0), FMath::Min(T.paint.rgb.z, 1.0));
-			const FColour C{RGB, float(FMath::Min(T.paint.rough, 1.0)), T.paint.tinted ? 1.f : T.paint.surface == rv::art::Surface::Lamp ? -1.f : T.paint.surface == rv::art::Surface::Glass ? -2.f : 0.f, T.paint.surface == rv::art::Surface::Metal ? 1.f : T.paint.surface == rv::art::Surface::Leaf ? -1.f : 0.f};
+			const FColour C{RGB, float(FMath::Min(T.paint.rough, 1.0)), T.paint.tinted ? 1.f : T.paint.surface == rv::art::Surface::Lamp ? -1.f : T.paint.surface == rv::art::Surface::Glass ? -2.f : 0.f, (T.paint.tinted && T.paint.surface == rv::art::Surface::Lamp) || (bAllNight && T.paint.surface == rv::art::Surface::Glass) ? 3.f : T.paint.surface == rv::art::Surface::Metal ? 1.f : T.paint.surface == rv::art::Surface::Leaf ? -1.f : 0.f}; // V = 3: a lamp with paint of its own, or a pane that is lit all night.
 			S.bLoose = T.paint.surface == rv::art::Surface::Leaf;
 			S.Tri(F(T.p[0]), F(T.p[1]), F(T.p[2]), F(T.n[0]), F(T.n[1]), F(T.n[2]), C);
 			if (S.bLoose) S.Tri(F(T.p[2]), F(T.p[1]), F(T.p[0]), F(T.n[2]), F(T.n[1]), F(T.n[0]), C);
