@@ -635,6 +635,10 @@ static void TestKinds()
 	Check(r.ok, "its own train " + r.message);
 	if (!r.ok) return;
 	const uint32_t id = r.id;
+	ChangeRail wide = all;
+	wide.rail = Rail::Plain;
+	r = w.Do({1, wide}, Threads);
+	Check(!r.ok && w.Net()->GetEdge(w.Net()->Nearest(b.middle, 9, Kind::Track).edge)->rail == narrow, "no train is shut in: " + r.message);
 	Order there, back;
 	there.target = b.to; back.target = b.from;
 	w.Do({1, TrainCommand{SetOrders{id, {there, back}}}}, Threads);
@@ -644,7 +648,7 @@ static void TestKinds()
 	for (int i = 0; i < 5000; i++) {
 		Run(w, 1);
 		fastest = std::max(fastest, w.Rail()->trains.at(id).speed);
-		if (i == 2500) { ChangeRail plain = all; plain.rail = Rail::Plain; const Result no = w.Do({1, plain}, Threads); busy = no.message.find("rain") != std::string::npos; if (no.ok) w.Do({1, Undo{}}, Threads); }
+		if (i == 2500) { ChangeRail plain = all; plain.rail = Rail::Plain; const Result no = w.Do({1, plain}, Threads); std::printf("  %s\n", no.message.c_str()); busy = no.message.find("rain") != std::string::npos; if (no.ok) w.Do({1, Undo{}}, Threads); }
 	}
 	Check(busy, "nobody takes the track away under the train");
 	Check(fastest * 3.6 > 30 && fastest * 3.6 < 41, "never faster than the track allows", fastest * 3.6);
@@ -655,6 +659,8 @@ static void TestKinds()
 	auto load = [&] { int n = 0; for (const auto &h : w.Rail()->trains.at(id).holds) for (const auto &p : h.load.packets) n += p.amount; return n; };
 	for (int i = 0; i < 12 * World::MONTH && !load(); i++) Run(w, 1);
 	Check(load() > 0, "and people travel with it: " + Status(w, id), load());
+	Check(BestBridge(2020, 100, 10) != BestBridge(2020, 100, 10, 100, Rail::Maglev) && SpecOf(BestBridge(2020, 100, 10, 100, Rail::Maglev)).speed == 500, "a maglev line gets a fast bridge");
+	Check(std::abs(TrackSpeed(narrow, 0) * 3.6 - 40) < 1e-6 && TrackSpeed(Rail::Plain, 0) == NO_LIMIT && TrackSpeed(Rail::Plain, 1 / 90.0) < TrackSpeed(Rail::Maglev, 1 / 90.0), "and each track its own speed");
 	Check(BestBridge(1905, 1800, 30) == rope && Unfit(rope, 1899, 100, 10) != "", "the usual kind finds a new bridge when nothing else is long enough");
 }
 

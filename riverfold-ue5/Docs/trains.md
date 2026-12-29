@@ -105,3 +105,7 @@ An express on electric track, Larkspur with Swift coaches at 200 km/h, takes 442
 - **When a company ends:** its property goes away with it. Only track that a guest's train stands on, or has claimed, stays: it belongs to nobody then, costs nothing, and anybody can take it away or join it. When a company is bought, its guests lose their leave, because the buyer decides anew.
 - **A platform for one line:** `KeepPlatform{berth, train}`; train 0 gives it back. Other trains then never stop there, unless their order names that platform.
 - **Tracks of others:** `LetIn{company, on}` opens the tracks of a company to the trains of another one. They pay 60% of their running costs to the owner while they are there. Without permission they drive out, and no further. **World:** two companies can only use this when their tracks are joined, so a company with `Welcome(owner, company)` should be allowed to join its track to that of the owner. Stations and depots stay closed to others.
+
+## Changing the kind of a track
+
+`ChangeRail` refuses when trains stand in a depot there and could not come out again, and names them. When trains that cannot use the new track have orders there, it is done, and `Result::message` names them although `ok` is true: show it as a warning. `Plan::speed` and the information about a track use `TrackSpeed(rail, curve)`. At `NO_LIMIT` write nothing, because then only the train counts.

@@ -73,6 +73,22 @@ static void TestRound()
 	}
 	Check(all > 120 && bad == 0, "everything can be written down and read again", all);
 
+	/* A game from before the monorail: its numbers still mean the same, and the new trains stand at the end. */
+	{
+		std::vector<AddOnProblem> wrong;
+		Catalog::Counts own{28, 17, 12, 12}, later{9999, 17, 12, 12};
+		const auto old = MakeCatalog({{Example(), {}}}, wrong, &own), now = MakeCatalog({{Example(), {}}}, wrong);
+		bool same = old && now && old->trains.size() == now->trains.size() && old->from[0].size() == now->from[0].size() && old->from[0][28].key == "alpine-valley:edelweiss" && old->digest != now->digest;
+		if (same) for (size_t i = 0; i < now->trains.size(); i++) {
+			const int k = old->Find(Good::Train, now->from[0][i].key);
+			same &= k >= 0 && std::string(old->trains[size_t(k)].name) == now->trains[i].name;
+			if (!same) break;
+			const int32_t p = now->trains[i].partner, q = old->trains[size_t(k)].partner;
+			same &= (p < 0) == (q < 0) && (p < 0 || old->from[0][size_t(q)].key == now->from[0][size_t(p)].key) && old->from[0][size_t(old->from[0][size_t(k)].like)].key == now->from[0][size_t(now->from[0][i].like)].key;
+		}
+		Check(same, "an older game keeps the numbers of its trains");
+		Check(!MakeCatalog({{Example(), {}}}, wrong, &later), "a game of a later version is refused: " + Show(wrong));
+	}
 	std::vector<AddOnProblem> none;
 	const auto told = MakeCatalog({{Example(), {{"dairy", 0}}}}, none);
 	bool brings = false, leaves = false;

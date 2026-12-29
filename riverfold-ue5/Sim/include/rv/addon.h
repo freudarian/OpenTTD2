@@ -64,6 +64,9 @@ struct NameParts { const char *name = ""; std::vector<const char *> first, last,
 struct Catalog {
 	std::vector<UsedAddOn> used;
 	std::vector<AddOn> addons;
+	/** How many built-in trains, road vehicles, ships and aircraft stand before those of add-ons. Later versions of the game have more. In an older game those come behind the add-ons, so that every number means what it did. */
+	using Counts = std::array<int32_t, 4>;
+	Counts own{};
 	uint64_t digest = 0;                   ///< Of the texts and what was chosen. 0: no add-ons.
 	std::vector<TrainModel> trains;
 	std::vector<RoadModel> roads;
@@ -88,9 +91,9 @@ struct Catalog {
 
 const Catalog &Goods();                    ///< That of the game that runs now.
 /** Puts add-ons in this order into a catalog. Null when something is wrong. */
-std::unique_ptr<Catalog> MakeCatalog(const std::vector<UsedAddOn> &used, std::vector<AddOnProblem> &problems);
+std::unique_ptr<Catalog> MakeCatalog(const std::vector<UsedAddOn> &used, std::vector<AddOnProblem> &problems, const Catalog::Counts *own = nullptr); ///< Own: only for a saved game.
 /** From now on Goods() has these. Not while a World exists, except when they are the same. Call it before MapPlan::Make for a new game. Unpack() does it by itself. */
-bool UseAddOns(const std::vector<UsedAddOn> &used, std::vector<AddOnProblem> &problems);
+bool UseAddOns(const std::vector<UsedAddOn> &used, std::vector<AddOnProblem> &problems, const Catalog::Counts *own = nullptr);
 /** Counts the worlds, so that nobody takes away the models from under them. */
 struct WorldHere { WorldHere(); ~WorldHere(); WorldHere(const WorldHere &) : WorldHere() {} WorldHere &operator=(const WorldHere &) { return *this; } };
 

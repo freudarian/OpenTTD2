@@ -527,6 +527,7 @@ static std::unique_ptr<Catalog> BuiltIn()
 {
 	auto c = std::make_unique<Catalog>();
 	c->trains = OwnTrains(); c->roads = OwnRoads(); c->ships = OwnShips(); c->planes = OwnPlanes();
+	c->own = {int32_t(c->trains.size()), int32_t(c->roads.size()), int32_t(c->ships.size()), int32_t(c->planes.size())};
 	for (int k = 0; k < BUILDINGS; k++) c->houses.push_back(OwnHouse(BuildingKind(k)));
 	for (int k = 0; k < WORKS; k++) { c->works.push_back(OwnWorks(Works(k))); c->years.push_back({0, FOREVER}); }
 	c->years[size_t(Works::OilRig)] = {tune::RIG_FROM, tune::RIG_UNTIL};
@@ -595,7 +596,21 @@ std::string Catalog::Describe(Good kind, int number) const
 	return out + f.out + (o.picture.empty() ? "" : "\tpicture " + o.picture + "\n");
 }
 
-std::unique_ptr<Catalog> MakeCatalog(const std::vector<UsedAddOn> &used, std::vector<AddOnProblem> &problems)
+/** Takes the built-in models from number `first` on away, or puts them behind what is there now. Their numbers change, so what points to them moves along. */
+template <class M> static std::pair<std::vector<M>, std::vector<Origin>> CutTail(std::vector<M> &things, std::vector<Origin> &from, size_t first)
+{
+	std::pair<std::vector<M>, std::vector<Origin>> out{{things.begin() + std::ptrdiff_t(first), things.end()}, {from.begin() + std::ptrdiff_t(first), from.end()}};
+	things.resize(first); from.resize(first);
+	return out;
+}
+template <class M> static void PutTail(std::vector<M> &things, std::vector<Origin> &from, std::pair<std::vector<M>, std::vector<Origin>> tail, size_t first)
+{
+	const int32_t move = int32_t(things.size() - first);
+	for (M &m : tail.first) { if constexpr (std::is_same_v<M, TrainModel>) if (m.partner >= int32_t(first)) m.partner += move; things.push_back(m); }
+	for (Origin &o : tail.second) { if (o.like >= int32_t(first)) o.like += move; from.push_back(o); }
+}
+
+std::unique_ptr<Catalog> MakeCatalog(const std::vector<UsedAddOn> &used, std::vector<AddOnProblem> &problems, const Catalog::Counts *own)
 {
 	std::unique_ptr<Catalog> c = BuiltIn();
 	const size_t before = problems.size();
@@ -604,6 +619,14 @@ std::unique_ptr<Catalog> MakeCatalog(const std::vector<UsedAddOn> &used, std::ve
 	c->used = used;
 	Hasher seal;
 	for (const UsedAddOn &u : used) seal(u.text, u.chosen);
+	const Catalog::Counts all = c->own;
+	if (own) for (size_t i = 0; i < all.size(); i++) if ((*own)[i] < 1 || (*own)[i] > all[i]) { problems.push_back({"", 0, "This game was saved by a later version of Riverfold."}); return nullptr; }
+	if (own && *own != all) { c->own = *own; seal(c->own); }
+	auto &from = c->from;
+	auto trains = CutTail(c->trains, from[size_t(Good::Train)], size_t(c->own[0]));
+	auto roads = CutTail(c->roads, from[size_t(Good::Road)], size_t(c->own[1]));
+	auto ships = CutTail(c->ships, from[size_t(Good::Ship)], size_t(c->own[2]));
+	auto planes = CutTail(c->planes, from[size_t(Good::Aircraft)], size_t(c->own[3]));
 	c->digest = seal.hash ? seal.hash : 1;
 	for (const UsedAddOn &u : used) {
 		AddOn a;
@@ -703,6 +726,10 @@ std::unique_ptr<Catalog> MakeCatalog(const std::vector<UsedAddOn> &used, std::ve
 		}
 		c->addons.push_back(std::move(a));
 	}
+	PutTail(c->trains, from[size_t(Good::Train)], std::move(trains), size_t(c->own[0]));
+	PutTail(c->roads, from[size_t(Good::Road)], std::move(roads), size_t(c->own[1]));
+	PutTail(c->ships, from[size_t(Good::Ship)], std::move(ships), size_t(c->own[2]));
+	PutTail(c->planes, from[size_t(Good::Aircraft)], std::move(planes), size_t(c->own[3]));
 	return problems.size() > before ? nullptr : std::move(c);
 }
 
@@ -723,10 +750,10 @@ const Catalog &Goods()
 	return *goods.load(std::memory_order_acquire);
 }
 
-bool UseAddOns(const std::vector<UsedAddOn> &used, std::vector<AddOnProblem> &problems)
+bool UseAddOns(const std::vector<UsedAddOn> &used, std::vector<AddOnProblem> &problems, const Catalog::Counts *own)
 {
 	const std::lock_guard<std::mutex> lock(change);
-	std::unique_ptr<const Catalog> made = MakeCatalog(used, problems);
+	std::unique_ptr<const Catalog> made = MakeCatalog(used, problems, own);
 	if (!made) return false;
 	if (made->digest == Goods().digest) return true;
 	if (worlds.load() > 0) { problems.push_back({"", 0, "The game that runs now has other add-ons. Close it first."}); return false; }

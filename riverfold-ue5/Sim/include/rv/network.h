@@ -60,7 +60,8 @@ template <> uint64_t Beyond<BridgeKind>(); ///< Add-ons bring more, from COUNT +
 const BridgeSpec &SpecOf(BridgeKind kind);
 /** Why this kind cannot be built, or empty. */
 std::string Unfit(BridgeKind kind, int32_t year, double length, double height, double room = 100); ///< Room: see RoomBeside.
-BridgeKind BestBridge(int32_t year, double length, double height, double room = 100); ///< What Auto means. Auto: nothing fits.
+enum class Rail : uint8_t;
+BridgeKind BestBridge(int32_t year, double length, double height, double room = 100, Rail rail = Rail(0)); ///< What Auto means. Auto: nothing fits. Rail: how fast its trains are.
 
 /** Kinds of track. Carries() says which trains can run where. */
 enum class Rail : uint8_t { Plain, Electric, Monorail, Maglev, COUNT };
@@ -75,6 +76,9 @@ struct RailSpec {
 };
 template <> uint64_t Beyond<Rail>();       ///< Add-ons bring more, from COUNT + 1.
 const RailSpec &SpecOf(Rail rail);
+constexpr double NO_LIMIT = 500 / 3.6;     ///< Metres each second. Nothing in the game is faster.
+/** How fast trains can run in a bend of this kind of track, in metres each second. At most NO_LIMIT. Curve: one divided by the radius. */
+double TrackSpeed(Rail rail, double curve);
 /** Whether a train that needs one kind can run on another. Wires do not disturb a steam engine, and a beam carries no wheels made for rails. */
 bool Carries(Rail track, Rail needs);
 
@@ -256,7 +260,7 @@ struct Plan {
 	std::vector<uint8_t> state;      ///< For each point: 0 on the ground, 1 on a bridge, 2 wrong, 3 in a tunnel, 4 a canal in water that is there already.
 	std::vector<Vec3> joints;        ///< New crossings.
 	double length = 0, radius = 1e9, grade = 0;
-	double speed = 0;                ///< How fast a train can go everywhere on a track, in metres each second.
+	double speed = 0;                ///< How fast vehicles can go everywhere on it, in metres each second: the tightest bend, a slow bridge and the kind of track or road. NO_LIMIT: only the train counts.
 	int64_t cost = 0;                ///< In cents.
 	BridgeKind bridge = BridgeKind::Auto; ///< The kind that it gets. Auto: it has no bridge.
 	double bridge_length = 0, bridge_height = 0; ///< Of the longest and the highest one. For a list of kinds that fit, see Unfit().
