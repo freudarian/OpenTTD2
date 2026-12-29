@@ -149,13 +149,14 @@ Shape PaintStop(const StopArt &t)
 
 namespace {
 
-constexpr double FIRST = 21, PITCH = 5, FRONT = 2.5, NOSE = 9.5, TAIL = 28.5, BACK = 35.5;
+constexpr double PITCH = 5;
 
 struct YardPlan {
 	const BayYardArt &a;
 	int bays;
-	double length, last;
-	explicit YardPlan(const BayYardArt &a) : a(a), bays(std::clamp(a.bays, 2, 10)), length(BayYardLong(bays)), last(FIRST + PITCH * (bays - 1)) {}
+	/* As rv::ShapeOf: the bend, the lane along the front, both ends of the bays, and the lane at the back. */
+	double bend, front, nose, tail, back, deep, first, length, last;
+	explicit YardPlan(const BayYardArt &a) : a(a), bays(std::clamp(a.bays, 2, 10)), bend(a.tram ? 10 : 7), front(a.tram ? 9 : 2.5), nose(front + bend), tail(nose + (a.tram ? 28.5 : 19)), back(tail + bend), deep(back + 2.5), first(3 * bend), length(BayYardLong(bays, a.tram)), last(first + PITCH * (bays - 1)) {}
 	/** `d` metres from the pavement and `u` along the road. It looks at the road, turned by `yaw` to the way out. */
 	Frame At(double d, double u, double z = 0, double yaw = 0) const
 	{
@@ -177,23 +178,25 @@ WorksLook BuildBayYard(const BayYardArt &a)
 	Random r(a.seed * 2 + 91);
 	const V3 wall = BricksOf(a.seed);
 	auto lamp = [&](const Frame &f, V3 at, double reach) { out.marks.push_back({Mark::Kind::Lamp, f.At(at), reach}); };
+	const double shift = p.nose - 9.5; // Of the house and all around it, against a yard for buses.
+	const std::vector<double> along_bay = a.tram ? std::vector<double>{-7.1, 7.1} : std::vector<double>{0};
 	/* Islands on both sides of each bay. */
 	for (int i = 0; i <= p.bays; i++) {
-		const double u = FIRST + (i - .5) * PITCH;
-		const Frame f = p.At((NOSE + TAIL) / 2, u);
-		Add(out.still, piece::BAY_ISLAND, f);
+		const double u = p.first + (i - .5) * PITCH;
+		const Frame f = p.At((p.nose + p.tail) / 2, u);
+		for (double x : along_bay) Add(out.still, piece::BAY_ISLAND, f.Moved({x, 0, 0}));
 		if (i < p.bays) {
 			/* The sign of the bay to its left, for who comes in, stands at the head. */
-			const Frame pole = p.At(NOSE + 1.6, u, .15, Pi / 2);
+			const Frame pole = p.At(p.nose + 1.6, u, .15, Pi / 2);
 			Add(out.still, piece::STOP_POLE, pole, a.company);
-			Add(out.still, DiscOf(a.truck ? StopFor::Truck : StopFor::Bus), pole.Moved({0, 0, 2.75}).Turned(Pi / 2), a.company);
+			Add(out.still, DiscOf(a.truck ? StopFor::Truck : a.tram ? StopFor::Tram : StopFor::Bus), pole.Moved({0, 0, 2.75}).Turned(Pi / 2), a.company);
 		}
 		if (!a.truck) {
-			Add(out.still, piece::BAY_ROOF, f, a.company);
-			lamp(f, {-2.1, 0, 2.8}, 7); lamp(f, {2.1, 0, 2.8}, 7);
+			for (double x : along_bay) { Add(out.still, piece::BAY_ROOF, f.Moved({x, 0, 0}), a.company); lamp(f, {x - 2.1, 0, 2.8}, 7); lamp(f, {x + 2.1, 0, 2.8}, 7); }
+			if (a.tram) for (double x : {-9.9, 4.4}) if (r.Chance(.7)) Add(out.still, piece::BAY_BENCH, f.Moved({x, 0, .15}));
 			for (double x : {-3.0, 2.2}) if (r.Chance(.75)) Add(out.still, piece::BAY_BENCH, f.Moved({x, 0, .15}));
-			if (r.Chance(.6)) Add(out.still, piece::STOP_BIN, f.Moved({5.4, .2, .15}), a.company);
-			if (r.Chance(.5)) Add(out.still, piece::TUB, f.Moved({-6.6, 0, .15}));
+			if (r.Chance(.6)) Add(out.still, piece::STOP_BIN, f.Moved({a.tram ? 12.6 : 5.4, .2, .15}), a.company);
+			if (r.Chance(.5)) Add(out.still, piece::TUB, f.Moved({a.tram ? -13.6 : -6.6, 0, .15}));
 		} else {
 			if (i % 2 == 0) { Add(out.still, piece::STREET_LAMP, f.Moved({0, 0, .15}).Turned(Pi / 2)); lamp(f, {0, 0, 3.4}, 11); }
 			for (double x : {-5.8, -3.6, 2.4, 4.6}) { const int what = r.Below(6); const double turn = r.Around(.3); if (what < 4) Add(out.still, what == 0 ? piece::CRATES : what == 1 ? piece::BARREL : what == 2 ? piece::HAND_TRUCK : piece::LOAD_SCALE, f.Moved({x, 0, .15}).Turned(turn), what == 3 ? a.company : PLAIN); }
@@ -208,25 +211,40 @@ WorksLook BuildBayYard(const BayYardArt &a)
 		for (int i = 0; i < 4; i++) { const double y = -6.2 + i * 3.9 + r.Around(.4), x = r.In(.5, 1.0); const int what = r.Below(3); Add(out.still, what == 0 ? piece::CRATES : what == 1 ? piece::BARREL : piece::HAND_TRUCK, house.Moved({x, y, .97})); }
 		Add(out.still, piece::CARGO, p.At(31.5, middle - 3));
 	} else {
-		const Frame house = p.At(15, middle);
+		const Frame house = p.At(15 + shift, middle);
 		Add(out.still, piece::YARD_HOUSE, house, wall);
 		lamp(house, {.6, -1.55, 2.8}, 6); lamp(house, {.6, 1.55, 2.8}, 6);
 		for (double k : {-1.0, 1.0}) Add(out.still, piece::BENCH, house.Moved({.75, k * 3.7, .12}));
-		Add(out.still, piece::KIOSK, p.At(14, p.last + 5.2, .12), a.company);
-		Add(out.still, piece::FLAG_POLE, p.At(11.5, middle + 5.2, .1));
+		Add(out.still, piece::KIOSK, p.At(14 + shift, p.last + 5.2, .12), a.company);
+		Add(out.still, piece::FLAG_POLE, p.At(11.5 + shift, middle + 5.2, .1));
 	}
 	/* Trees and flowers behind the house. */
 	const int trees[] = {piece::BIRCH, piece::OAK, piece::BIRCH};
-	for (int i = 0; i < 3; i++) { const double d = 32.5 + r.Around(1.0) - (a.truck ? 0 : 3) + (i == 1 ? 1 : 0), u = p.last + 8.5 + i * 5 + (a.truck && i == 0 ? 1.5 : 0); const double turn = r.In(0, 6), size = r.In(.75, 1); Add(out.still, trees[i], p.At(d, u, .1, turn), PLAIN, {1, 1, 1}, size); }
-	for (int i = 0; i < 7; i++) { const double d = r.In(25, 36.5), u = p.last + r.In(5.5, 20.5), turn = r.In(0, 6); const int what = r.Below(3); if (a.truck && d < 28) continue; Add(out.still, what == 0 ? piece::BUSH : piece::FLOWERS, p.At(d, u, .1, turn)); }
+	for (int i = 0; i < 3; i++) { const double d = 32.5 + shift + r.Around(1.0) - (a.truck ? 0 : 3) + (i == 1 ? 1 : 0), u = p.last + 8.5 + i * 5 + (a.truck && i == 0 ? 1.5 : 0); const double turn = r.In(0, 6), size = r.In(.75, 1); Add(out.still, trees[i], p.At(d, u, .1, turn), PLAIN, {1, 1, 1}, size); }
+	for (int i = 0; i < 7; i++) { const double d = r.In(25, 36.5) + shift, u = p.last + r.In(5.5, 20.5), turn = r.In(0, 6); const int what = r.Below(3); if (a.truck && d < 28) continue; Add(out.still, what == 0 ? piece::BUSH : piece::FLOWERS, p.At(d, u, .1, turn)); }
 	/* A hedge around it, and bollards beside the road between the way in and the way out. */
 	const double from = 3.6, to = p.length - 3.6;
-	const int along = static_cast<int>((to - from) / 1.6), deep = static_cast<int>((BAY_YARD_DEEP - 1.0) / 1.6);
-	for (int i = 0; i < along; i++) Add(out.still, piece::HEDGE, p.At(BAY_YARD_DEEP - .45, from + (i + .5) * (to - from) / along, 0, Pi));
-	for (int i = 0; i < deep; i++) for (double u : {from, to}) { const double d = 1.0 + (i + .5) * (BAY_YARD_DEEP - 2) / deep; if (u == from || d > 6.5) Add(out.still, piece::HEDGE, p.At(d, u, 0, Pi / 2)); }
-	const double b0 = 14, b1 = p.length - 24;
+	const int along = static_cast<int>((to - from) / 1.6), deep = static_cast<int>((p.deep - 1.0) / 1.6);
+	for (int i = 0; i < along; i++) Add(out.still, piece::HEDGE, p.At(p.deep - .45, from + (i + .5) * (to - from) / along, 0, Pi));
+	for (int i = 0; i < deep; i++) for (double u : {from, to}) { const double d = 1.0 + (i + .5) * (p.deep - 2) / deep; if (u == from || d > p.nose - 3) Add(out.still, piece::HEDGE, p.At(d, u, 0, Pi / 2)); }
+	const double b0 = 2 * p.bend, b1 = a.tram ? p.last + 13 : p.length - 24;
 	for (double u = b0; u <= b1; u += 2.2) Add(out.still, piece::GUARD_POST, p.At(.35, u, 0));
-	for (double u : {12.5, p.last + 4.2}) { const Frame f = p.At(u < 13 ? 20.0 : 10.5, u, u < 13 ? 0 : .1, Pi / 2); Add(out.still, piece::STREET_LAMP, f); lamp(f, {0, 0, 3.4}, 11); }
+	for (bool in : {true, false}) { const double u = in ? p.bend + 5.5 : p.last + 4.2; const Frame f = p.At(in ? 20.0 : 10.5 + shift, u, in ? 0 : .1, Pi / 2); Add(out.still, piece::STREET_LAMP, f); lamp(f, {0, 0, 3.4}, 11); }
+	if (a.tram) {
+		/* Posts at both ends of the bays carry wires across them, and those hold the wires of all bays. */
+		for (double d : {p.nose + .75, p.tail - .75}) for (int i = 0; i < p.bays;) {
+			const int n = std::min(p.bays - i, p.bays == 5 ? 5 : 4) - (p.bays - i == 5 ? 1 : 0), j = i + n; // Bays below one wire.
+			const double u0 = p.first + (i - .5) * PITCH, u1 = p.first + (j - .5) * PITCH, wide = u1 - u0 - .36;
+			const Frame mid = p.At(d, (u0 + u1) / 2);
+			if (i == 0) Add(out.still, piece::TRAM_POST, p.At(d, u0, .1, Pi), a.company);
+			Add(out.still, piece::TRAM_POST, p.At(d, u1, .1), a.company);
+			Add(out.still, piece::TRAM_SPAN, mid, PLAIN, {1, wide, 1});
+			for (int k = 0; k < n; k++) { const double y = (k + .5) * PITCH - (u1 - u0) / 2, q = y / wide, z = 5.62 + .73 * 4 * q * q; Add(out.still, piece::TRAM_HOLD, p.At(d, (u0 + u1) / 2 + y, TRAM_WIRE), PLAIN, {1, 1, z - TRAM_WIRE}); }
+			i = j;
+		}
+		/* Something green between the road and the lane along the front. */
+		for (int i = 0; i < 2 + p.bays; i++) { const double u = 23 + (i + .5) * (p.last - 11.5) / (2 + p.bays) , d = 4.3 + r.Around(.9), turn = r.In(0, 6); const int what = r.Below(3); if (u < p.last + 12) Add(out.still, what == 0 ? piece::BUSH : piece::FLOWERS, p.At(d, u, .1, turn)); }
+	}
 	return out;
 }
 
@@ -246,7 +264,7 @@ Shape PaveBayYard(const BayYardArt &a)
 	auto edge = [&](int i) { return u0 + (u1 - u0) * i / n; };
 	auto high = [&](double u) { return a.road ? a.road(u) : 0.0; };
 	for (int i = 0; i < n; i++) face(p.Point(0, edge(i), high(edge(i)) + .01), p.Point(1, edge(i), .01), p.Point(1, edge(i + 1), .01), p.Point(0, edge(i + 1), high(edge(i + 1)) + .01), Asphalt);
-	rect(1, BAY_YARD_DEEP, u0, u1, .01, Asphalt);
+	rect(1, p.deep, u0, u1, .01, Asphalt);
 	/* Lawn beside the way in and behind the last bay, with a kerb. */
 	auto raised = [&](double d0, double d1, double v0, double v1, const Paint &c) {
 		rect(d0 + .15, d1 - .15, v0 + .15, v1 - .15, .10, c);
@@ -255,22 +273,23 @@ Shape PaveBayYard(const BayYardArt &a)
 		const V3 mid = (c0[0] + c0[2]) * .5;
 		for (int i = 0; i < 4; i++) { V3 x = c0[i], y = c0[(i + 1) % 4]; const V3 down{0, 0, -.13}; if (Dot(Cross(y - x, V3{0, 0, 1}), (x + y) * .5 - mid) < 0) std::swap(x, y); s.Quad(x + down, y + down, y, x, Kerb); }
 	};
-	raised(a.truck ? 28.5 : 23.2, BAY_YARD_DEEP - .1, p.last + 4.6, u1 - .1, Mown);
-	if (!a.truck) raised(8.5, 23.0, p.last + 4.2, u1 - .1, Paving);
+	raised((a.truck ? 28.5 : 23.2) + p.nose - 9.5, p.deep - .1, p.last + 4.6, u1 - .1, Mown);
+	if (!a.truck) raised(p.nose - 1, p.nose + 13.5, p.last + 4.2, u1 - .1, Paving);
 	/* Lines: one on each side of a bay, where its front stops, and arrows. */
 	for (int i = 0; i < p.bays; i++) {
-		const double u = FIRST + i * PITCH;
-		for (double k : {-1.0, 1.0}) rect(NOSE - .4, TAIL, u + k * 1.52 - .05, u + k * 1.52 + .05, .02, White);
-		rect(NOSE - .7, NOSE - .4, u - 1.57, u + 1.57, .02, Yellow);
+		const double u = p.first + i * PITCH;
+		if (!a.tram) for (double k : {-1.0, 1.0}) rect(p.nose - .4, p.tail, u + k * 1.52 - .05, u + k * 1.52 + .05, .02, White);
+		rect(p.nose - .7, p.nose - .4, u - 1.57, u + 1.57, .02, Yellow);
 	}
 	auto arrow = [&](double d, double u, double dd, double du) {
 		auto q = [&](double f, double side) { return p.Point(d + dd * f - du * side, u + du * f + dd * side, .021); };
 		face(q(-1.2, -.09), q(.2, -.09), q(.2, .09), q(-1.2, .09), White);
 		const V3 t0 = q(.2, -.35), t1 = q(1.1, 0), t2 = q(.2, .35); if (Cross(t1 - t0, t2 - t0).z > 0) s.Tri(t0, t1, t2, White); else s.Tri(t2, t1, t0, White);
 	};
-	arrow(12, 7, 1, 0); arrow(26, 7, 1, 0); arrow(BACK, 15, 0, 1);
-	for (int i = 0; i < p.bays; i++) arrow(NOSE - 3.2, FIRST + i * PITCH, -1, 0);
-	arrow(FRONT, p.last + 9, 0, 1);
+	if (a.tram) { raised(1.4, 7.1, 21, p.last + 13, Mown); return s; }
+	arrow(12, 7, 1, 0); arrow(26, 7, 1, 0); arrow(p.back, 15, 0, 1);
+	for (int i = 0; i < p.bays; i++) arrow(p.nose - 3.2, p.first + i * PITCH, -1, 0);
+	arrow(p.front, p.last + 9, 0, 1);
 	return s;
 }
 
@@ -475,12 +494,26 @@ std::vector<Placement> SampleRoadside(int which, Shape &body)
 		for (int i = 0; i < 4; i++) { RoadLightArt t; t.wide = i == 2; t.show = i % 2 ? RoadLightArt::Show::Red : i == 0 ? RoadLightArt::Show::Green : RoadLightArt::Show::Amber; Frame f = Frame{}.Turned(i * Pi / 2).Moved({7.2, 4, 0}); PoseRoadLight(t, f, out); PaintWait(t, f, 4, body); }
 		drive(Road::Linden, red, {22, 2, 0}, {-1, 0, 0}); drive(Road::SilverBirch, green, {-12, -2, 0}, {1, 0, 0}); drive(Road::Firefly, blue, {-2, 26, 0}, {0, -1, 0});
 	} else {
-		BayYardArt a; a.truck = which == 4; a.bays = which == 4 ? 4 : 5; a.company = which == 4 ? gold : green; a.seed = 3;
-		const double long_ = BayYardLong(a.bays);
+		BayYardArt a; a.truck = which == 4; a.tram = which == 6; a.bays = which == 4 ? 4 : 5; a.company = which == 4 ? gold : green; a.seed = 3;
+		const double long_ = BayYardLong(a.bays, a.tram);
 		a.corner = up; a.corner.o = {long_ / 2, 6.4, .14};
 		keep(BuildBayYard(a)); const Shape ground = PaveBayYard(a); body.triangles.insert(body.triangles.end(), ground.triangles.begin(), ground.triangles.end());
-		const Road buses[] = {Road::Dragonfly, Road::Swallowtail, Road::Firefly, Road::Ladybird}, trucks[] = {Road::Bison, Road::Mammoth, Road::Ox, Road::Donkey};
-		for (int i = 0; i < 3; i++) drive(a.truck ? trucks[i] : buses[i], i == 1 ? red : a.company, {long_ / 2 - FIRST - PITCH * (i + (i > 1)), 6.4 + NOSE, .15}, {0, -1, 0}, 1);
+		if (a.tram) {
+			/* The ways of rv::BayLine. */
+			auto at = [&](double d, double u) { return V3{long_ / 2 - u, 6.4 + d, .15}; };
+			const double R = 10, last = 30 + 5.0 * (a.bays - 1);
+			auto way = [&](std::vector<std::pair<double, double>> c, double bend) { // Corners in d and u, with round bends.
+				std::vector<V3> l; V3 from = at(c[0].first, c[0].second);
+				auto line = [&](V3 to) { const int n = std::max(1, static_cast<int>(Len(to - from) / 2)); for (int i = 0; i <= n; i++) l.push_back(Mix(from, to, i / static_cast<double>(n))); from = to; };
+				for (size_t i = 1; i + 1 < c.size(); i++) { const V3 q = at(c[i].first, c[i].second), x = Norm(q - at(c[i - 1].first, c[i - 1].second)), y = Norm(at(c[i + 1].first, c[i + 1].second) - q); const double turn = std::acos(std::clamp(Dot(x, y), -1.0, 1.0)), cut = bend * std::tan(turn / 2); line(q - x * cut); const V3 side = Norm(y - x * Dot(x, y)), middle = q - x * cut + side * bend; for (int k = 1; k <= 12; k++) { const double t = turn * k / 12; l.push_back(middle - side * (bend * std::cos(t)) + x * (bend * std::sin(t))); } from = l.back(); }
+				line(at(c.back().first, c.back().second)); PaveTramRails(l, TramBed::None, body); HangTramWire(l, out);
+			};
+			const double lane = -4.4;
+			for (int i = 0; i < a.bays; i++) { const double u = 30 + 5.0 * i; way({{lane, 0}, {lane, R}, {57.5, R}, {57.5, u}, {19, u}}, R); way({{47.5, u}, {9, u}, {9, last + 10}}, R); }
+			way({{9, last + 10}, {9, last + 15}, {lane, last + 39}, {lane, long_}}, 15);
+		}
+		const Road buses[] = {Road::Dragonfly, Road::Swallowtail, Road::Firefly, Road::Ladybird}, trams[] = {Road::Linden, Road::SilverBirch, Road::Linden}, trucks[] = {Road::Bison, Road::Mammoth, Road::Ox, Road::Donkey};
+		for (int i = 0; i < 3; i++) drive(a.truck ? trucks[i] : a.tram ? trams[i] : buses[i], i == 1 ? red : a.company, {long_ / 2 - (a.tram ? 30 : 21) - PITCH * (i + (i > 1)), 6.4 + (a.tram ? 19 : 9.5), .15}, {0, -1, 0}, 1);
 	}
 	return out;
 }

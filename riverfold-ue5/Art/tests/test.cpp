@@ -10,6 +10,7 @@
 #include "rvart/roadside.h"
 #include "rvart/train.h"
 #include "rvart/way.h"
+#include "rvart/leaf.h"
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -699,24 +700,26 @@ static void Roadside()
 			Shape line; PaintWait(l, gate, 4, line); for (const Triangle &q : line.triangles) CHECK(Cross(q.p[1] - q.p[0], q.p[2] - q.p[0]).z > 0, "a line looks down");
 		}
 	}
-	for (int bays = 2; bays <= 10; bays++) for (int k = 0; k < 4; k++) {
-		BayYardArt a; a.bays = bays; a.truck = k % 2; a.seed = k + bays; a.corner = gate; if (k >= 2) a.corner.y = a.corner.y * -1;
-		const double length = BayYardLong(bays), last = 21 + 5 * (bays - 1);
+	for (int bays = 2; bays <= 10; bays++) for (int k = 0; k < 6; k++) {
+		const bool tram = k >= 4;
+		BayYardArt a; a.bays = bays; a.truck = !tram && k % 2; a.tram = tram; a.seed = k + bays; a.corner = gate; if (tram ? k % 2 : k >= 2) a.corner.y = a.corner.y * -1;
+		const double length = BayYardLong(bays, tram), bend = tram ? 10 : 7, front = tram ? 9 : 2.5, nose = front + bend, tail = nose + (tram ? 28.5 : 19), first = 3 * bend, last = first + 5 * (bays - 1);
 		for (const Placement &p : BuildBayYard(a).still) Corners(p, [&](V3 at) {
 			const V3 q = inside(a.corner, at);
 			const char *name = PieceAt(p.piece).name.c_str();
-			CHECK(q.x > -.02 && q.x < 39.5 && q.y > 2.9 && q.y < length - 2.6, "%s of a yard with %d bays reaches %.2f %.2f", name, bays, q.x, q.y);
+			CHECK(q.x > -.02 && q.x < tail + 11 + (tram ? 3 : 0) && q.y > 2.9 && q.y < length - 2.6, "%s of a yard with %d bays reaches %.2f %.2f", name, bays, q.x, q.y);
 			if (q.z < .13 || q.z > 4.3) return;
 			/* The ways of rv::BayLine, 1.3 m to each side, with some room in the bends. */
-			CHECK(!(std::abs(q.y - 7) < 1.6 && q.x < 34), "%s stands on the way in, at %.2f %.2f", name, q.x, q.y);
-			CHECK(!(std::abs(q.x - 35.5) < 1.5 && q.y > 8 && q.y < last - 3), "%s stands on the lane at the back, at %.2f %.2f", name, q.x, q.y);
-			CHECK(!(std::abs(q.x - 2.5) < 1.5 && q.y > 18 && q.y < length - 20), "%s stands on the lane at the front, at %.2f %.2f", name, q.x, q.y);
-			const double off = std::abs(std::remainder(q.y - 21, 5.0));
-			if (q.y > 19 && q.y < last + 2) CHECK(!(off < 1.35 && q.x > 9 && q.x < 29), "%s stands in a bay, at %.2f %.2f", name, q.x, q.y);
+			CHECK(!(std::abs(q.y - bend) < 1.6 && q.x < tail + 5.5), "%s stands on the way in, at %.2f %.2f", name, q.x, q.y);
+			CHECK(!(std::abs(q.x - tail - bend) < 1.5 && q.y > bend + 1 && q.y < last - 3), "%s stands on the lane at the back, at %.2f %.2f", name, q.x, q.y);
+			CHECK(!(std::abs(q.x - front) < 1.5 && q.y > first - 3 && q.y < last + (tram ? 15 : 9)), "%s stands on the lane at the front, at %.2f %.2f", name, q.x, q.y);
+			const double off = std::abs(std::remainder(q.y - first, 5.0));
+			if (tram && q.z > TRAM_WIRE - .01) return;
+			if (q.y > first - 2 && q.y < last + 2) CHECK(!(off < 1.35 && q.x > nose - .5 && q.x < tail + .5), "%s stands in a bay, at %.2f %.2f", name, q.x, q.y);
 			/* The bend into the last bay, and out of it. */
-			const double back = std::hypot(q.y - (last - 7), q.x - 28.5), out = std::hypot(q.y - (last + 7), q.x - 9.5);
-			CHECK(!(q.y > last - 7 && q.x > 28.5 && std::abs(back - 7) < 1.45), "%s stands in the last bend, at %.2f %.2f", name, q.x, q.y);
-			CHECK(!(q.y < last + 7 && q.y > last && q.x < 9.5 && std::abs(out - 7) < 1.45), "%s stands in the way out, at %.2f %.2f", name, q.x, q.y);
+			const double back = std::hypot(q.y - (last - bend), q.x - tail), out = std::hypot(q.y - (last + bend), q.x - nose);
+			CHECK(!(q.y > last - bend && q.x > tail && std::abs(back - bend) < 1.45), "%s stands in the last bend, at %.2f %.2f", name, q.x, q.y);
+			CHECK(!(q.y < last + bend && q.y > last && q.x < nose && std::abs(out - bend) < 1.45), "%s stands in the way out, at %.2f %.2f", name, q.x, q.y);
 		});
 		for (const Triangle &q : PaveBayYard(a).triangles) CHECK(Cross(q.p[1] - q.p[0], q.p[2] - q.p[0]).z > -1e-9, "the ground of a yard looks down");
 	}
@@ -933,6 +936,61 @@ static void Planes()
 	}
 }
 
+/** Bridges that open: closed without a step, free of the piers while they move, and out of the way of ships when they are open. */
+static void Leaves()
+{
+	using Style = BridgeArt::Style;
+	struct Case { bool road; double asphalt, side, kerb; Way way; };
+	for (const Case &c : {Case{true, 4, 2.4, .14, Way::Rails}, {true, 3.6, 1.2, .02, Way::Rails}, {true, 7, 3, .14, Way::Rails}, {true, 1.1, .3, .02, Way::Rails}, {false, 0, 0, 0, Way::Rails}, {false, 0, 0, 0, Way::Beam}, {false, 0, 0, 0, Way::Glide}}) for (double half : {12.0, 14.9, 15.1, 35.0}) for (double slope : {0.0, .05}) {
+		LeafArt a;
+		a.road = c.road; a.asphalt = c.asphalt; a.side = c.side; a.kerb = c.kerb; a.way = c.way; a.half = half; a.style = c.road ? Style::Stone : Style::Iron;
+		if (c.asphalt > 5) a.rails = {-1.75, 1.75};
+		a.along = [=](double s) { Frame f; f.o = {s, 0, s * slope}; f.x = Norm({1, 0, slope}); f.z = Cross(f.x, f.y); return f; };
+		a.water = -6; a.ground = [](double, double) { return -11.0; };
+		const double side = a.Side(), room = c.road ? c.asphalt - .01 : 1.7, over = c.road ? .025 : RAIL_HIGH + .01 + (c.way == Way::Beam ? BEAM_HIGH : 0);
+		auto moves = [](const Placement &p) { return p.piece != piece::GATE_ARM && p.piece != piece::ROAD_LENS; };
+		const WorksLook look = BuildLeaf(a);
+		double low = 1e9, house = 0; int stands = 0;
+		for (const Placement &p : look.still) { house += p.piece == piece::LEAF_HOUSE; Corners(p, [&](V3 q) { const double z = q.z - q.x * slope; low = std::min(low, q.z); if (std::abs(q.y) < room && z > over && z < 5.5) stands++; stands += std::abs(q.x) < half - LEAF_FRONT - .7; }); }
+		CHECK(stands == 0 && low < -12 && house == 1, "a pier of %.0f m stands in the way with %d corners, ends at %.1f, %.0f houses", side, stands, low, house);
+		size_t count = 0;
+		for (double up : {0.0, .1, .3, .5, .7, .85, 1.0}) {
+			std::vector<Placement> all; PoseLeaf(a, up, up > 0 ? 1 : 0, .3, all);
+			CHECK(count == 0 || count == all.size(), "the pieces of a bridge that opens change"); count = all.size();
+			double from = 1e9, to = -1e9, inner[2] = {-1e9, 1e9}; int touch = 0, above = 0, ships = 0;
+			for (const Placement &p : all) {
+				if (!moves(p)) { if (p.piece == piece::GATE_ARM && up == 0) Corners(p, [&](V3 q) { above += std::abs(q.y) < room && q.z - q.x * slope < 4.8; }); continue; }
+				Corners(p, [&](V3 q) {
+					const bool first = p.frame.x.x > 0, turns = 2 * half > LEAF_SINGLE ? first : true;
+					const double x = turns ? q.x + half : half - q.x, z = q.z - q.x * slope; // From its own hinge.
+					if (up == 0) { from = std::min(from, q.x); to = std::max(to, q.x); if (std::abs(q.y) < room) above += z > over; if (z > -.02 && std::abs(q.y) < room) { if (q.x < 0) inner[0] = std::max(inner[0], q.x); else inner[1] = std::min(inner[1], q.x); } }
+					/* Under the bridge behind the hinge, or above it. */
+					if (slope == 0 && std::abs(q.y) < side) touch += (x < -.05 && z < .0 && z > -.40) || (z < -2.75 && x > 1.95) || x < -LEAF_BACK + 1.0;
+					if (up == 1) ships += std::abs(q.x) < half * .4 && 2 * half > LEAF_SINGLE;
+				});
+			}
+			CHECK(above == 0, "%d corners stand on a closed bridge (%.1f m, half %.0f)", above, side, half);
+			CHECK(touch == 0, "%d corners of a bridge that opens touch its pier at %.2f (%.1f m, half %.0f, way %d)", touch, up, side, half, static_cast<int>(c.way));
+			CHECK(ships == 0, "an open bridge is in the way of ships");
+			if (up == 0) CHECK(to > half - .06 && to < half + 4.4 && from < -half, "a closed bridge ends at %.2f of %.2f", to, half);
+			if (up == 0 && 2 * half > LEAF_SINGLE) CHECK(inner[1] - inner[0] < .06 && inner[1] >= inner[0], "%.3f m between two halves", inner[1] - inner[0]);
+		}
+		/* Beside another bridge, that side stays free. */
+		a.left = false;
+		int beside = 0; for (const Placement &p : BuildLeaf(a).still) Corners(p, [&](V3 q) { if (q.y > side + .16) { beside++; } });
+		std::vector<Placement> all; PoseLeaf(a, .4, .5, 0, all); for (const Placement &p : all) Corners(p, [&](V3 q) { beside += q.y > side + .16; });
+		CHECK(beside == 0, "%d corners stand beside a bridge without room", beside);
+		/* The bridge itself leaves the gap open, and nothing else. */
+		for (Style style : {Style::Auto, Style::Timber, Style::Stone, Style::Iron, Style::Steel, Style::Concrete}) {
+			BridgeArt b; b.road = c.road; b.style = style; b.along = a.along; b.from = -half - 34; b.to = half + 7.5; b.half = side; b.gaps = {{0, half}}; b.ground = a.ground;
+			int gap = 0; double near[2] = {-1e9, 1e9};
+			for (const Placement &p : BuildBridge(b).still) Corners(p, [&](V3 q) { gap += std::abs(q.x) < half + LEAF_BACK - .5; if (q.x < 0) near[0] = std::max(near[0], q.x); else near[1] = std::min(near[1], q.x); });
+			CHECK(gap == 0, "%d corners of a bridge of style %d stand in its gap", gap, static_cast<int>(style));
+			CHECK(near[0] > -half - LEAF_BACK - .03 && near[1] < half + LEAF_BACK + .03, "a bridge of style %d ends at %.2f and %.2f before its gap", static_cast<int>(style), near[0], near[1]);
+		}
+	}
+}
+
 int main()
 {
 	Pieces();
@@ -944,6 +1002,7 @@ int main()
 	Industries();
 	Trains();
 	Ways();
+	Leaves();
 	Canals();
 	Boats();
 	Docks();

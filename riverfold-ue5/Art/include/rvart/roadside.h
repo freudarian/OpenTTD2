@@ -44,6 +44,7 @@ void PoseWaiting(const StopArt &stop, int waiting, std::vector<Placement> &out);
 
 struct BayYardArt {
 	bool truck = false;
+	bool tram = false;                    ///< Longer bays and wider bends: rv::Slab::rails. Draw rails and wires along rv::BayLine yourself, see ROADSIDE.md.
 	int bays = 4;                         ///< 2 to 10.
 	/** The edge of the pavement where vehicles drive in, at the height of rv::Slab::z. x points into the yard, away from the road, and y along the road to the way out. With traffic on the left these axes turn the other way around, and that is fine. */
 	Frame corner;
@@ -52,8 +53,8 @@ struct BayYardArt {
 	V3 company = Rgb(0x2F6B5E);
 	uint64_t seed = 0;
 };
-constexpr double BAY_YARD_DEEP = 38;
-constexpr double BayYardLong(int bays) { return 21 + 5 * (bays - 1) + 29; } ///< As rv::BaysLong. The ground begins 3 m after `corner`, and ends 3 m before this.
+constexpr double BAY_YARD_DEEP = 38, TRAM_YARD_DEEP = 60;
+constexpr double BayYardLong(int bays, bool tram = false) { return (tram ? 30 : 21) + 5 * (bays - 1) + (tram ? 44 : 29); } ///< As rv::BaysLong. The ground begins 3 m after `corner`, and ends 3 m before this.
 WorksLook BuildBayYard(const BayYardArt &yard);
 Shape PaveBayYard(const BayYardArt &yard); ///< The ground, its lines and a lawn. A mesh for each yard.
 
@@ -93,7 +94,7 @@ std::vector<Placement> BuildTramPosts(const TramPostArt &posts);
 /** The way of a tram between a lane and the rails inside its depot, for the two functions above. `on` is the place on the lane 9 m before the gate, or behind it, and `way` points along the lane towards the gate. */
 std::vector<V3> TramDepotLine(V3 on, V3 way, const Frame &gate, double pavement);
 
-/** 0 a depot for buses, 1 for trams, 2 stops, 3 a yard for buses, 4 a yard for trucks, 5 a crossing with lights and tram rails. */
+/** 0 a depot for buses, 1 for trams, 2 stops, 3 a yard for buses, 4 a yard for trucks, 5 a crossing with lights and tram rails, 6 a yard for trams. */
 std::vector<Placement> SampleRoadside(int which, Shape &body);
 
 } // namespace rv::art
