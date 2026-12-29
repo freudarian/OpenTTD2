@@ -135,6 +135,12 @@ constexpr double DRIVE = 0.85;            ///< Of the power that reaches the whe
 constexpr double QUICKEST = 0.6;          ///< m/s2. More would throw passengers over.
 constexpr double BRAKING = 0.7;
 constexpr double BEND_PULL = 1.6;         ///< m/s2 to the side: 43 km/h in the tightest bend of 90 m, 80 km/h beside a platform of 300 m.
+/* How trains ride on each kind of track: rolling resistance, pull to the side, getting going, and braking. A year lasts 15 minutes and lines
+ * are short, so a train of 480 km/h must reach its speed within 6 km and stop within 6 km, or nobody would ever see it go fast. */
+struct Ride { double rolling, bend, quickest, braking; };
+constexpr Ride ON_RAILS{ROLLING, BEND_PULL, QUICKEST, BRAKING};
+constexpr Ride ON_BEAM{0.0035, 2.6, 0.9, 1.0};     ///< Monorail. Rubber tyres roll heavier, but they hold the beam and the train leans into the bend: 160 km/h with 760 m.
+constexpr Ride ON_MAGNETS{0.0010, 4.2, 1.5, 1.5};  ///< Maglev. Nothing touches, the beam lies on its side in a bend, and magnets brake: 300 km/h with 1,650 m.
 constexpr double CREEP = 1.2;             ///< m/s. A train that is too heavy for a hill still gets up at walking speed, so no line is blocked for ever.
 constexpr double DEPOT_SPEED = 7;         ///< m/s, 25 km/h, in and out of a depot.
 constexpr double SIGHT_SPEED = 4;         ///< m/s, 15 km/h, past a red signal.
@@ -335,6 +341,10 @@ constexpr double FINAL = 1000, FINAL_MOST = 5500; ///< Length of the straight li
 constexpr double FAR_OUT = 1900;          ///< So far before a landing it still gives way to others.
 constexpr double ASK_FAR = 4000;          ///< It asks for a landing so far from the circles.
 constexpr double LIFT_PART = 0.55;        ///< Part of the runway that it needs after which it leaves the ground.
+/* An aircraft at a stand: stairs and trucks come, stay for a moment, and go before it leaves. Loading goes on until they go. */
+constexpr int SERVE_LEAST = 80, SERVE_MOST = 180; ///< Ticks in which they come, and again to go: 4 seconds for the smallest, 9 for the largest. Real ones take half an hour, but a day lasts 2.5 seconds here and stands are what a busy airport lacks.
+constexpr int SERVE_LENGTH = 500;         ///< Decimetres: from this length on it takes the most.
+constexpr int SERVE_STAY = 40;            ///< And two seconds between, when there is nothing to load.
 constexpr double START_WAIT = 25;         ///< When somebody waits so long to start, the landings leave a gap.
 constexpr double HOVER = 40;              ///< Height above the ground where a helicopter stops flying and goes straight down,
 constexpr double RIG_PAD_OUT = 43.5;      ///< Metres from the middle of the deck to the landing for helicopters.

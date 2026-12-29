@@ -128,7 +128,7 @@ Channel ChannelOf(const Edge &e)
 		/* The heads keep the walls 6 m from the middle up to 52 m, then they widen to the banks. */
 		for (const Lock &l : e.locks) if (const double far = std::abs(s - l.s); far < LOCK_ROOM / 2) p.half = std::min(p.half, LOCK_HALF + std::max(0.0, far - 52) / 3 * (CANAL_HALF - LOCK_HALF));
 		/* Where the land comes down below a lock it has walls, and must not come through them. */
-		if (p.banks && !e.LockNear(s) && p.fill > level + 0.61) p.margin = 1.5;
+		if (p.banks && !e.LockNear(s, 53) && p.fill > level + 0.61) p.margin = 1.5;
 		c.points.push_back(p);
 	}
 	return c;

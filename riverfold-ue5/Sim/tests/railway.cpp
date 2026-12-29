@@ -49,6 +49,14 @@ struct Test : Outside {
 		return it->second;
 	}
 	uint32_t Track(Vec2 a, Vec2 b, double za = 50, double zb = 50) { return Lay(Path::Straight(a, b), a, b, za, zb); }
+	/** Another kind of track, everywhere. */
+	void Become(Rail kind)
+	{
+		auto now = std::make_shared<Network>(*net);
+		for (const EdgePtr &e : net->edges) if (e) { auto x = std::make_shared<Edge>(*e); x->rail = kind; now->Replace(x); }
+		rail.SetRails(now, rail.Plan());
+		net = std::make_shared<Network>(*now);
+	}
 	/** From one line to another beside it, with the same direction at both ends. */
 	uint32_t Swerve(Vec2 a, Vec2 b, Vec2 dir = {1, 0}) { return Lay(Path::Join(a, dir, b, dir), a, b, 50, 50); }
 	uint32_t Lay(const Path &p, Vec2 a, Vec2 b, double za, double zb)
@@ -1349,10 +1357,103 @@ static void TestLarge()
 	Check(took < 20, "one signal more or less takes little time, ms", took);
 }
 
+/** Monorail and maglev: their own trains, faster through bends, up to speed and to a stop. */
+static void TestBeams()
+{
+	/* All that belongs to one kind of track, and nothing else. */
+	bool sound = true;
+	for (Rail kind : {Rail::Monorail, Rail::Maglev}) {
+		int first = 9999, engine = 9999, fastest = 0, coach = 0;
+		std::set<int> cargo;
+		for (const TrainModel &m : TrainModels()) {
+			if (m.needs != kind) continue;
+			first = std::min<int>(first, m.from);
+			if (m.engine) { engine = std::min<int>(engine, m.from); fastest = std::max(fastest, m.kmh); }
+			if (!m.engine) for (int c = 0; c < CARGOS; c++) if (m.Takes(Cargo(c))) cargo.insert(c);
+			if (!m.engine && m.load == Cargo::People) coach = m.kmh;
+			if (m.partner >= 0) sound &= TrainModels()[size_t(m.partner)].needs == kind && &TrainModels()[size_t(m.partner)] == &m;
+			sound &= m.length <= 200 && m.pivot * 2 < m.length;
+		}
+		sound &= first == engine && first == SpecOf(kind).from && coach == fastest && cargo.size() == size_t(CARGOS);
+	}
+	Check(sound, "trains and track of a kind come in the same year, and there is a wagon for each cargo");
+
+	struct Way { Rail kind; const char *engine, *wagon; int year; double bend, top, seconds; } ways[] = {{Rail::Electric, "Larkspur", "Swift coach", 2030, 0, 0, 0}, {Rail::Monorail, "Peregrine", "Beam coach", 2030, 0, 0, 0}, {Rail::Maglev, "Meteor", "Glide coach", 2030, 0, 0, 0}};
+	for (Way &w : ways) {
+		Settings s = Quiet();
+		s[Setting::FirstYear] = w.year;
+		Test t(7, s);
+		/* 12 km straight, a bend of 800 m, and 6 km more. */
+		t.Track({-150, 0}, {0, 0});
+		const uint32_t pa = t.Track({0, 0}, {300, 0});
+		t.Track({300, 0}, {12000, 0});
+		t.Lay(Path::Bend({12000, 0}, {1, 0}, {12800, 800}), {12000, 0}, {12800, 800}, 50, 50);
+		t.Track({12800, 800}, {12800, 6000});
+		const uint32_t pb = t.Track({12800, 6000}, {12800, 6300});
+		t.Become(w.kind);
+		const uint32_t a = t.Platform(pa), b = t.Platform(pb), d = t.Shed(-150, 0);
+		Check(!t.Do(BuyTrain{d, {Test::Model(w.kind == Rail::Monorail ? "Moonbeam" : "Heron")}, 0}).ok && (w.kind == Rail::Electric || !t.Do(BuyTrain{d, {Test::Model("Coach")}, 0}).ok), "others are not sold here");
+		const uint32_t x = t.Buy(d, w.engine, w.wagon, 8);
+		if (!x) { Check(false, "bought"); continue; }
+		t.Do(SetOrders{x, {t.To(a), t.To(b)}});
+		double jerk = 0, last = 0;
+		int64_t left = 0, came = 0, tick = 0;
+		const bool fine = t.Run(24000, [&] {
+			const RealTrain &r = t.T(x);
+			tick++;
+			jerk = std::max(jerk, std::abs(r.speed - last) / 0.05); last = r.speed;
+			w.top = std::max(w.top, r.speed);
+			const Vec3 h = t.rail.HeadOf(r);
+			if (!left && r.speed > 1 && r.order == 1) left = tick;
+			if (h.x > 12300 && h.y > 200 && h.y < 500 && !came) w.bend = std::max(w.bend, r.speed);
+			if (left && !came && h.y > 5900 && r.state == TrainState::AtStation) came = tick;
+		});
+		w.seconds = double(came - left) / 20;
+		std::printf("  %s: top %.0f km/h, bend %.0f km/h, 18 km in %.0f s, brakes with %.1f\n", w.engine, w.top * 3.6, w.bend * 3.6, w.seconds, jerk);
+		Check(fine && came > left && left, "it drives there and stops at the platform");
+		Check(w.top * 3.6 > TrainModels()[Test::Model(w.engine)].kmh * 0.9 || w.kind == Rail::Electric, "it reaches its speed on a line of 12 km", w.top * 3.6);
+		if (w.kind == Rail::Electric) continue;
+		/* Nothing may be changed while a train could not come out any more. */
+		const uint32_t y = t.Buy(d, w.engine, nullptr, 0, false);
+		std::vector<uint32_t> all;
+		for (const EdgePtr &e : t.net->edges) if (e) all.push_back(e->id);
+		const Railway::Changed c = t.rail.Changing(all, Rail::Plain), none = t.rail.Changing(all, w.kind);
+		Check(c.shut == std::vector<uint32_t>{y} && c.lost == std::vector<uint32_t>{x} && none.shut.empty() && none.lost.empty() && c.Names(c.lost, t.rail) == t.T(x).name, "who stands in the way, and who loses the way: " + c.Names(c.lost, t.rail));
+	}
+	Check(ways[1].bend > ways[0].bend * 1.2 && ways[2].bend > ways[1].bend * 1.2, "each leans further into a bend", ways[2].bend * 3.6);
+	Check(ways[1].seconds < ways[0].seconds * 0.9 && ways[2].seconds < ways[1].seconds * 0.9, "and each is clearly quicker", ways[2].seconds);
+
+	Line t;
+	auto swap = [&](const char *from, const char *to) { return t.Do(ReplaceModel{0, Test::Model(from), Test::Model(to)}); };
+	Check(!swap("Comet", "Heron").ok && swap("Comet", "Larkspur").ok && swap("Heron", "Peregrine").ok, "no rule puts a monorail in the place of a diesel: " + swap("Comet", "Heron").message);
+
+	/* A full freight train of each kind on the steepest hill that a player can build. */
+	for (auto [kind, engine, wagon] : {std::tuple{Rail::Monorail, "Buffalo", "Beam hopper"}, std::tuple{Rail::Maglev, "Glacier", "Glide hopper"}}) {
+		Settings s = Quiet();
+		s[Setting::FirstYear] = 2030;
+		Test h(7, s);
+		h.Track({-400, 0}, {0, 0});
+		const uint32_t pa = h.Track({0, 0}, {300, 0});
+		h.Track({300, 0}, {1300, 0});
+		h.Track({1300, 0}, {3300, 0}, 50, 100);
+		const uint32_t pb = h.Track({3300, 0}, {3600, 0}, 100, 100);
+		h.Become(kind);
+		const uint32_t a = h.Platform(pa), b = h.Platform(pb), d = h.Shed(-400, 0);
+		const uint32_t x = h.Buy(d, engine, wagon, 14);
+		if (!x) { Check(false, "bought"); continue; }
+		h.Do(SetOrders{x, {h.To(a), h.To(b)}});
+		/* The weight of its load, without a mine. */
+		const double full = h.T(x).made.mass + 14.0 * TrainModels()[Test::Model(wagon)].room * 1000;
+		double least = 1e9;
+		h.Run(12000, [&] { RealTrain &r = h.T(x); r.made.mass = full; const double at = h.rail.HeadOf(r).x; if (at > 2200 && at < 3000 && r.order == 1) least = std::min(least, r.speed); });
+		Check(least > 12 && least < 1e8, std::string(engine) + " with fourteen full wagons still climbs well", least * 3.6);
+	}
+}
+
 int main(int argc, char **argv)
 {
 	struct Part_ { const char *name; void (*run)(); };
-	static const Part_ parts[] = {{"drive", TestDrive}, {"earn", TestEarn}, {"signals", TestSignals}, {"crash", TestCrash}, {"orders", TestOrders}, {"times", TestTimes}, {"yard", TestYard}, {"build", TestBuild}, {"wild", TestWild}, {"large", TestLarge}, {"more", TestMore}, {"same", TestSame}};
+	static const Part_ parts[] = {{"drive", TestDrive}, {"earn", TestEarn}, {"signals", TestSignals}, {"crash", TestCrash}, {"orders", TestOrders}, {"times", TestTimes}, {"yard", TestYard}, {"build", TestBuild}, {"wild", TestWild}, {"large", TestLarge}, {"beams", TestBeams}, {"more", TestMore}, {"same", TestSame}};
 	bool found = false;
 	for (const Part_ &p : parts) if (argc < 2 || !std::strcmp(argv[1], p.name)) { p.run(); found = true; }
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);

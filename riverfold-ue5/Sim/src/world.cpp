@@ -743,10 +743,22 @@ Result World::Run(uint8_t player, const ChangeRail &c, const Parallel &)
 		if (std::any_of(e.line.begin(), e.line.end(), [&](Vec2 p) { return p.x >= low.x && p.y >= low.y && p.x <= high.x && p.y <= high.y; })) take(e);
 	}
 	if (now.empty()) { r.message = foreign ? "This track belongs to another company." : busy ? "A train is on this track, or on its way there. Try again when it has passed." : "There is no other track here."; return r; }
+	/* Trains that stand in a depot there could never come out again. Others may lose a place where they have to go. */
+	Railway::Changed changed;
+	std::string warning;
+	if (this->railway) {
+		std::vector<uint32_t> edges;
+		for (const auto &e : now) edges.push_back(e->id);
+		changed = this->railway->Changing(edges, c.rail);
+		if (!changed.shut.empty()) { r.message = "In a depot on this track, trains would be shut in: " + changed.Names(changed.shut, *this->railway) + ". Sell them first, or leave the depot out."; return r; }
+		if (!changed.lost.empty()) warning = "Trains that cannot use this track any more and have orders here: " + changed.Names(changed.lost, *this->railway) + ".";
+	}
 	if (this->economy) cost = this->economy->Cost(cost);
 	if (r.message = this->CannotPay(cost); !r.message.empty()) return r;
 	this->Change(player, now, cost, r);
+	if (!r.ok) return r;
 	if (busy) r.message = std::to_string(busy) + " stretches were left out, because trains are on them.";
+	if (!warning.empty()) r.message += (r.message.empty() ? "" : " ") + warning;
 	return r;
 }
 

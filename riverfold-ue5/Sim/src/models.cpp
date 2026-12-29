@@ -50,8 +50,40 @@ const std::vector<TrainModel> &OwnTrains()
 		{"Bluebell", "Electric. Pulls hard and gets going quickly. Needs wires.", true, true, 1928, 1975, 32, 540 * K, 44 * K, 100, 1300, 200, 82, 148, 46, 830, NO, 0, 0, 0, Rail::Electric, -1},
 		{"Thistle", "Heavy electric engine for mountains. Needs wires.", true, true, 1953, 2005, 32, 860 * K, 62 * K, 120, 3600, 390, 112, 184, 60, 840, NO, 0, 0, 0, Rail::Electric, -1},
 		{"Larkspur", "Fast electric engine for expresses. Needs wires.", true, true, 1974, 9999, 30, 1240 * K, 78 * K, 220, 5200, 270, 84, 180, 58, 860, NO, 0, 0, 0, Rail::Electric, -1},
+
+		/* A monorail train sits on a beam. Its wagons are short of nothing but patience: freight goes at half the speed of people. */
+		{"Heron", "Monorail for expresses, on rubber tyres. Climbs well.", true, true, 1984, 2019, 26, 1580 * K, 112 * K, 260, 4600, 300, 58, 186, 62, 830, NO, 0, 0, 0, Rail::Monorail, -1},
+		{"Buffalo", "Strong monorail for heavy goods.", true, true, 1988, 9999, 28, 1720 * K, 118 * K, 180, 6000, 480, 88, 194, 65, 840, NO, 0, 0, 0, Rail::Monorail, -1},
+		{"Damselfly", "Two monorail coaches with a cab at each end, always together.", true, true, 1991, 9999, 25, 760 * K, 54 * K, 220, 1500, 120, 40, 198, 66, 850, Cargo::People, 80, 22, 0, Rail::Monorail, 30},
+		{"Peregrine", "The fastest monorail, with a long nose.", true, true, 2003, 9999, 26, 2150 * K, 132 * K, 320, 7400, 330, 62, 198, 66, 850, NO, 0, 0, 0, Rail::Monorail, -1},
+		{"Beam coach", "Rides high, with a view over the hedges.", false, false, 1984, 9999, 28, 190 * K, 11 * K, 320, 0, 0, 30, 198, 66, 1000, Cargo::People, 86, 22, 0, Rail::Monorail, -1},
+		{"Beam hopper", "Two tubs, one on each side of the beam.", false, false, 1988, 9999, 32, 98 * K, 7 * K, 180, 0, 0, 17, 150, 50, 1000, Cargo::Coal, 50, 18, OPEN, Rail::Monorail, -1},
+		{"Beam silo", "For grain and everything that must stay dry.", false, false, 1988, 9999, 32, 100 * K, 7 * K, 180, 0, 0, 17, 160, 53, 1000, Cargo::Grain, 50, 18, HOPPER, Rail::Monorail, -1},
+		{"Beam van", "For mail, food and goods in a hurry.", false, false, 1984, 9999, 30, 110 * K, 7 * K, 260, 0, 0, 18, 170, 56, 1000, Cargo::Goods, 42, 13, BOX, Rail::Monorail, -1},
+		{"Beam flat", "For wood, steel and containers.", false, false, 1988, 9999, 32, 92 * K, 7 * K, 180, 0, 0, 15, 180, 60, 1000, Cargo::Wood, 52, 16, FLAT, Rail::Monorail, -1},
+		{"Beam tank", "A long tank that hangs low.", false, false, 1988, 9999, 32, 112 * K, 8 * K, 180, 0, 0, 19, 160, 53, 1000, Cargo::Oil, 50, 19, TANK, Rail::Monorail, -1},
+		{"Beam stable", "Soft springs, so the animals sleep.", false, false, 1988, 9999, 30, 96 * K, 7 * K, 180, 0, 0, 16, 170, 56, 1000, Cargo::Animals, 46, 12, PEN, Rail::Monorail, -1},
+
+		/* Maglev: nothing touches the track. Dear to buy, nothing wears out, and faster than any wheel. */
+		{"Moonbeam", "Maglev for expresses. Floats a hand above its track.", true, true, 2010, 9999, 30, 2900 * K, 165 * K, 430, 11000, 420, 54, 196, 66, 860, NO, 0, 0, 0, Rail::Maglev, -1},
+		{"Whisper", "Two floating coaches with a cab at each end, always together.", true, true, 2014, 9999, 28, 1350 * K, 78 * K, 360, 3600, 170, 38, 198, 66, 870, Cargo::People, 84, 28, 0, Rail::Maglev, 40},
+		{"Glacier", "Maglev for heavy goods. Slow to look at, hard to stop.", true, true, 2016, 9999, 30, 3100 * K, 172 * K, 280, 13000, 640, 82, 198, 66, 870, NO, 0, 0, 0, Rail::Maglev, -1},
+		{"Meteor", "The fastest thing on the ground.", true, true, 2029, 9999, 30, 3900 * K, 195 * K, 500, 16500, 480, 56, 198, 66, 880, NO, 0, 0, 0, Rail::Maglev, -1},
+		{"Glide coach", "So smooth that a coin stays on its edge.", false, false, 2010, 9999, 30, 270 * K, 14 * K, 500, 0, 0, 26, 198, 66, 1000, Cargo::People, 90, 28, 0, Rail::Maglev, -1},
+		{"Glide hopper", "Closed above, so that nothing blows away.", false, false, 2016, 9999, 34, 150 * K, 9 * K, 280, 0, 0, 14, 160, 53, 1000, Cargo::Coal, 54, 24, OPEN, Rail::Maglev, -1},
+		{"Glide silo", "For grain, and as clean as a kitchen.", false, false, 2016, 9999, 34, 152 * K, 9 * K, 280, 0, 0, 14, 170, 56, 1000, Cargo::Grain, 54, 24, HOPPER, Rail::Maglev, -1},
+		{"Glide van", "For mail, food and goods that cannot wait.", false, false, 2010, 9999, 32, 165 * K, 9 * K, 430, 0, 0, 15, 180, 60, 1000, Cargo::Goods, 46, 18, BOX, Rail::Maglev, -1},
+		{"Glide flat", "For wood, steel and containers, under a hood.", false, false, 2016, 9999, 34, 145 * K, 9 * K, 280, 0, 0, 13, 190, 63, 1000, Cargo::Wood, 56, 22, FLAT, Rail::Maglev, -1},
+		{"Glide tank", "Round and shiny as a drop.", false, false, 2016, 9999, 34, 170 * K, 10 * K, 280, 0, 0, 16, 170, 56, 1000, Cargo::Oil, 54, 26, TANK, Rail::Maglev, -1},
+		{"Glide stable", "Straw, warm air and no bumps.", false, false, 2016, 9999, 32, 148 * K, 9 * K, 280, 0, 0, 13, 180, 60, 1000, Cargo::Animals, 50, 16, PEN, Rail::Maglev, -1},
 	};
 	return all;
+}
+
+const Ride &RideOf(Rail needs)
+{
+	const Rail like = SpecOf(needs).like;
+	return like == Rail::Monorail ? ON_BEAM : like == Rail::Maglev ? ON_MAGNETS : ON_RAILS;
 }
 
 bool OnSale(const TrainModel &m, int32_t year) { return year >= m.from && year <= m.until; }

@@ -543,6 +543,7 @@ bool Railway::Leave(RealTrain &t, Scene &scene)
 
 void Railway::Drive(RealTrain &t, Scene &scene)
 {
+	const Ride &ride = RideOf(t.made.needs);
 	const double end = t.aim == Aim::None ? t.claim - SIGNAL_GAP : t.stop;
 	const double rest = end - t.head;
 	const bool halt = t.stopped || t.state == TrainState::Broken || t.turn_after;
@@ -565,11 +566,11 @@ void Railway::Drive(RealTrain &t, Scene &scene)
 				double gap = s.forward ? c.from - s.from : s.to - c.to;
 				/* The part that lies between, when the stretch does not begin at its head. */
 				for (const Stretch &b : this->Cover(t, t.head, t.head + SIGHT)) { if (b.edge == s.edge && b.from == s.from) break; gap += b.to - b.from; }
-				allowed = std::min(allowed, std::sqrt(2 * BRAKING * std::max(0.0, gap - 6)));
+				allowed = std::min(allowed, std::sqrt(2 * ride.braking * std::max(0.0, gap - 6)));
 			}
 		}
 	}
-	const double look = t.speed * t.speed / (2 * BRAKING) + 12;
+	const double look = t.speed * t.speed / (2 * ride.braking) + 12;
 	double at = 0;
 	for (Part p : t.way) {
 		const Edge &e = *this->tracks->net->GetEdge(p.edge);
@@ -580,21 +581,21 @@ void Railway::Drive(RealTrain &t, Scene &scene)
 				const double from = at + (p.forward ? s : e.Length() - s - a.length);
 				s += a.length;
 				if (a.curve == 0 || from + a.length < t.Tail() || from > t.head + look) continue;
-				const double safe = std::sqrt(BEND_PULL / std::abs(a.curve)), ahead = from - t.head;
-				allowed = std::min(allowed, ahead <= 0 ? safe : std::sqrt(safe * safe + 2 * BRAKING * ahead));
+				const double safe = std::sqrt(ride.bend / std::abs(a.curve)), ahead = from - t.head;
+				allowed = std::min(allowed, ahead <= 0 ? safe : std::sqrt(safe * safe + 2 * ride.braking * ahead));
 			}
 			for (const Tracks::Slow &b : this->tracks->SlowOf(p.edge)) {
 				const double from = at + (p.forward ? b.from : e.Length() - b.to), to = from + b.to - b.from;
 				if (to < t.Tail() || from > t.head + look) continue;
 				const double ahead = from - t.head;
-				allowed = std::min(allowed, ahead <= 0 ? b.speed : std::sqrt(b.speed * b.speed + 2 * BRAKING * ahead));
+				allowed = std::min(allowed, ahead <= 0 ? b.speed : std::sqrt(b.speed * b.speed + 2 * ride.braking * ahead));
 			}
 		}
 		at += e.Length();
 	}
-	if (t.aim == Aim::Depot && rest < t.made.length + 60) allowed = std::min(allowed, std::max(DEPOT_SPEED, std::sqrt(DEPOT_SPEED * DEPOT_SPEED + 2 * BRAKING * std::max(0.0, rest - t.made.length))));
+	if (t.aim == Aim::Depot && rest < t.made.length + 60) allowed = std::min(allowed, std::max(DEPOT_SPEED, std::sqrt(DEPOT_SPEED * DEPOT_SPEED + 2 * ride.braking * std::max(0.0, rest - t.made.length))));
 	if (t.Tail() < 0) allowed = std::min(allowed, DEPOT_SPEED);
-	allowed = std::min(allowed, std::max(0.12, std::sqrt(2 * BRAKING * std::max(0.0, rest))));
+	allowed = std::min(allowed, std::max(0.12, std::sqrt(2 * ride.braking * std::max(0.0, rest))));
 	if (rest <= 0) allowed = 0;
 
 	/* Pull against weight, air and hills. */
@@ -602,11 +603,11 @@ void Railway::Drive(RealTrain &t, Scene &scene)
 	t.climb = (front.edge->Z(front.s) - back.edge->Z(back.s)) / std::max(t.made.length, 1.0);
 	const double mass = t.made.mass * this->weight / 100, v = t.speed;
 	const double pull = std::min(t.made.pull * 1000.0, t.made.power * 1000 * DRIVE / std::max(v, 1.0));
-	const double against = mass * 9.81 * (ROLLING + t.climb * this->hills / 100) + AIR * v * v;
-	const double gain = std::min((pull - against) / (mass * INERTIA), QUICKEST);
-	if (halt) t.speed = std::max(0.0, v - BRAKING * DT);
-	else if (v > allowed) t.speed = std::max(allowed, v - BRAKING * 1.3 * DT);
-	else t.speed = std::clamp(v + gain * DT, std::min({CREEP, allowed, v + QUICKEST / 2 * DT}), allowed);
+	const double against = mass * 9.81 * (ride.rolling + t.climb * this->hills / 100) + AIR * v * v;
+	const double gain = std::min((pull - against) / (mass * INERTIA), ride.quickest);
+	if (halt) t.speed = std::max(0.0, v - ride.braking * DT);
+	else if (v > allowed) t.speed = std::max(allowed, v - ride.braking * 1.3 * DT);
+	else t.speed = std::clamp(v + gain * DT, std::min({CREEP, allowed, v + ride.quickest / 2 * DT}), allowed);
 	if (v <= CREEP + 0.01 && gain <= 0 && allowed > CREEP && !halt) this->Vex(t, RealTrain::Trouble::Heavy, scene);
 	else if (t.trouble == RealTrain::Trouble::Heavy) this->Vex(t, RealTrain::Trouble::None, scene);
 	double move = t.speed * DT;
@@ -829,7 +830,7 @@ void Railway::Step(Scene &scene)
 			if (t.timer > 0) { t.timer--; continue; }
 			if (t.stopped || !t.WhyNot().empty() || !this->MayGo(t, scene)) continue;
 		} else if (t.state != TrainState::Driving || t.aim != Aim::None || t.stopped || t.turn_after) continue;
-		else if (t.claim - SIGNAL_GAP - t.head > t.speed * t.speed / (2 * BRAKING) + t.speed * 1.5 + 15) continue;
+		else if (t.claim - SIGNAL_GAP - t.head > t.speed * t.speed / (2 * RideOf(t.made.needs).braking) + t.speed * 1.5 + 15) continue;
 		ask.push_back({t.waiting_since < 0 ? tick : t.waiting_since, id});
 	}
 	std::sort(ask.begin(), ask.end());
@@ -888,6 +889,30 @@ bool Railway::HoldsDepot(uint32_t depot) const
 	for (auto &[id, t] : this->trains) if ((t.depot == depot && (t.state == TrainState::InDepot || t.Tail() < 0)) || (t.aim == Aim::Depot && t.goal == depot)) return true;
 	return false;
 }
+Railway::Changed Railway::Changing(const std::vector<uint32_t> &edges, Rail to) const
+{
+	Changed out;
+	const std::set<uint32_t> all(edges.begin(), edges.end());
+	std::set<uint32_t> goals, sheds;
+	if (this->seen) for (auto &[id, b] : this->seen->berths) if (b.kind == StopKind::Rail && all.contains(b.edge)) goals.insert(b.station);
+	for (auto &[id, d] : this->rails->depots) if (const Node *n = this->tracks->net->GetNode(d.node); n && !n->edges.empty() && all.contains(n->edges[0])) sheds.insert(id);
+	for (auto &[id, t] : this->trains) {
+		if (t.cars.empty() || t.state == TrainState::Crashed || Carries(to, t.made.needs)) continue;
+		if (t.state == TrainState::InDepot && sheds.contains(t.depot)) { out.shut.push_back(id); continue; }
+		const auto l = this->lists.find(t.list);
+		if (l != this->lists.end() && std::any_of(l->second.orders.begin(), l->second.orders.end(), [&](const Order &o) { return (o.kind == OrderKind::Station && goals.contains(o.target)) || (o.kind == OrderKind::Depot && sheds.contains(o.target)); })) out.lost.push_back(id);
+	}
+	return out;
+}
+/** "Heron 1, Heron 2 and 5 others." */
+std::string Railway::Changed::Names(const std::vector<uint32_t> &trains, const Railway &railway) const
+{
+	std::string out;
+	const size_t shown = trains.size() > 4 ? 3 : trains.size();
+	for (size_t i = 0; i < shown; i++) out += (i == 0 ? "" : i + 1 == trains.size() ? " and " : ", ") + railway.trains.at(trains[i]).name;
+	return shown < trains.size() ? out + " and " + std::to_string(trains.size() - shown) + " others" : out;
+}
+
 std::string Railway::Danger(const RailsPtr &now) const
 {
 	/* Signals can always change: a train keeps what it has claimed, and claims nothing that another one holds. */

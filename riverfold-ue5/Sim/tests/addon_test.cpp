@@ -24,7 +24,7 @@ static void TestWrong()
 		{"\tspeed 50\n", 5}, {"dragon x\n", 5}, {"file sound horn ../../secret.ogg\n", 5}, {"file sound horn C:/x.ogg\n", 5}, {"needs other\n", 0}, {"train x\n\tlike badger\n\tprice 100 x cheap\n", 7},
 		{"industry x\n\tlike mill\n\trecipe 90 : 1 dragons > 1 food\n", 7}, {"industry x\n\tlike mill\n\ttype producer\n", 5}, {"industry x\n\tlike mill\n\tplace offshore\n", 5}, {"industry x\n\tlike oil-rig\n", 5},
 		{"names x\n\tfirst A, B\n", 5}, {"house x\n\tlike cottage\n\tfloors 5 2\n", 5}, {"train x\n\tlike badger\n\tprice 1e9\n", 7}, {"train x\n\tlike badger\n\tpicture /etc/passwd\n", 7}, {"train x\n\tlike badger\ntrain x\n\tlike badger\n", 7},
-		{"track x\n\tlike monorail\n", 5}, {"track x\n\tlike plain\n\tspeed 5\n", 5}, {"bridge x\n\tlike the-usual-kind\n", 6}, {"train x\n\tlike badger\n\ttrack monorail\n", 5}, {"train x\n\tlike badger\n\ttrack air\n", 7},
+		{"track x\n\tlike plain\n\tspeed 5\n", 5}, {"bridge x\n\tlike the-usual-kind\n", 6}, {"change track monorail\n\tspeed 5\n", 5}, {"train x\n\tlike badger\n\ttrack air\n", 7},
 		{"setting a 5 10 20 1 Wrong\n", 5}, {"train x\n\tlike badger\n\tonly nothing 1\n", 7}, {"train x\n\tlike badger\n\tpower 0\n", 5}, {"road x\n\tlike swallowtail\n\tlength 8\n", 5},
 	};
 	int bad = 0;
@@ -73,6 +73,22 @@ static void TestRound()
 	}
 	Check(all > 120 && bad == 0, "everything can be written down and read again", all);
 
+	/* A game from before the monorail: its numbers still mean the same, and the new trains stand at the end. */
+	{
+		std::vector<AddOnProblem> wrong;
+		Catalog::Counts own{28, 17, 12, 12}, later{9999, 17, 12, 12};
+		const auto old = MakeCatalog({{Example(), {}}}, wrong, &own), now = MakeCatalog({{Example(), {}}}, wrong);
+		bool same = old && now && old->trains.size() == now->trains.size() && old->from[0].size() == now->from[0].size() && old->from[0][28].key == "alpine-valley:edelweiss" && old->digest != now->digest;
+		if (same) for (size_t i = 0; i < now->trains.size(); i++) {
+			const int k = old->Find(Good::Train, now->from[0][i].key);
+			same &= k >= 0 && std::string(old->trains[size_t(k)].name) == now->trains[i].name;
+			if (!same) break;
+			const int32_t p = now->trains[i].partner, q = old->trains[size_t(k)].partner;
+			same &= (p < 0) == (q < 0) && (p < 0 || old->from[0][size_t(q)].key == now->from[0][size_t(p)].key) && old->from[0][size_t(old->from[0][size_t(k)].like)].key == now->from[0][size_t(now->from[0][i].like)].key;
+		}
+		Check(same, "an older game keeps the numbers of its trains");
+		Check(!MakeCatalog({{Example(), {}}}, wrong, &later), "a game of a later version is refused: " + Show(wrong));
+	}
 	std::vector<AddOnProblem> none;
 	const auto told = MakeCatalog({{Example(), {{"dairy", 0}}}}, none);
 	bool brings = false, leaves = false;

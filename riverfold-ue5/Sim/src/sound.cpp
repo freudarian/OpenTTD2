@@ -118,7 +118,7 @@ double EffortOf(const Railway &railway, const RealTrain &t)
 	const double v = t.speed, room = (t.stop >= 0 ? t.stop : t.claim) - t.head;
 	if (v > 2 && v * v > 1.4 * std::max(1.0, room)) return 0; // It brakes.
 	const double mass = t.made.mass * railway.weight / 100, top = std::max(1.0, t.made.kmh / 3.6);
-	const double against = mass * 9.81 * (tune::ROLLING + t.climb * railway.hills / 100) + tune::AIR * v * v;
+	const double against = mass * 9.81 * (RideOf(t.made.needs).rolling + t.climb * railway.hills / 100) + tune::AIR * v * v;
 	const double keep = std::max(0.0, against * v / (t.made.power * 1000.0)); // To hold its speed.
 	return Clamp01(keep + SmoothStep(0.98, 0.7, v / top));
 }

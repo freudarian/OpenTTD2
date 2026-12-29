@@ -3,6 +3,7 @@
 #pragma once
 #include "rv/dispatch.h"
 #include "rv/rails.h"
+#include "rv/tuning.h"
 #include <deque>
 
 namespace rv {
@@ -32,6 +33,7 @@ struct TrainModel {
 	bool Takes(Cargo kind) const { return kind < NOTHING && (kind == this->load || (this->looks >> int(SpecOf(kind).look) & 1)); }
 };
 const std::vector<TrainModel> &TrainModels();
+const tune::Ride &RideOf(Rail needs); ///< How trains that are made for this kind of track ride.
 bool OnSale(const TrainModel &model, int32_t year);
 int32_t AllowedReliability(const TrainModel &model, int32_t year, int32_t age); ///< In millionths. New models have troubles, old ones too.
 int32_t RoomFor(const TrainModel &model, Cargo kind);
@@ -146,6 +148,9 @@ public:
 	bool Holds(uint32_t edge) const;       ///< A train has claimed it, so it cannot be removed or changed.
 	uint32_t Holder(uint32_t edge) const;  ///< The first train that has claimed it. 0: none.
 	bool HoldsDepot(uint32_t depot) const; ///< Trains are inside.
+	/** Before these edges become another kind of track. Shut: trains in a depot there that could never come out, so it cannot be done. Lost: trains with orders there that will not find a way. */
+	struct Changed { std::vector<uint32_t> shut, lost; std::string Names(const std::vector<uint32_t> &trains, const Railway &railway) const; };
+	Changed Changing(const std::vector<uint32_t> &edges, Rail to) const;
 	std::string Danger(const RailsPtr &next) const; ///< Why this change must wait, for the player. Empty when it can be done now.
 
 	Answer Do(uint8_t company, const TrainCommand &command, Scene &scene);

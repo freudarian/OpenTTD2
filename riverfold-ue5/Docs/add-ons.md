@@ -68,7 +68,7 @@ train marmot
 ```
 
 - A train that needs a new track runs only there. Without `own-trains yes`, a track like `plain` also carries steam and diesel trains, and one like `electric` all built-in trains. `Carries(track, needs)` decides.
-- Monorail and maglev are built in, but no trains exist for them, so they have no year. An add-on with trains for them writes `change track monorail`, and below it `from 1964`.
+- Monorail comes in 1984 and maglev in 2010, with their own trains. An add-on with earlier trains for them writes `change track monorail`, and below it `from 1964`.
 - Without a choice of the player, the game takes new bridges too, by the same rule: the cheapest one that does not hold up the traffic.
 
 What cannot be done: a new cargo (change one that you don't need, such as those of the toy climate), another size for ships and aircraft (docks, water and airports are made for the sizes that exist), new buildings that stand once in a town, new industries in the sea. Stations cannot change their rules, but `file` can bring pictures for them.
@@ -76,7 +76,7 @@ What cannot be done: a new cargo (change one that you don't need, such as those 
 ## In a game
 
 - Add-ons are chosen before a game and never change while it runs. `UseAddOns(list, problems)` comes before `MapPlan::Make`, and it refuses while a `World` with others exists. `Goods()` is everything that exists now.
-- Numbers stay the same: built-in things first, then the add-ons in their order. `TrainModels()` and the others hold all of them.
+- Numbers stay the same: built-in things first, then the add-ons in their order. When a later version of the game brings more vehicles of its own, a game that was saved before gets them behind those of its add-ons. `Catalog::own` counts the built-in ones that stand in front, and a saved game keeps it. `TrainModels()` and the others hold all of them.
 - A saved game holds the texts and the choices, not the pictures. So it always opens, and a player who joins gets everything with the copy of the game. `Unpack()` calls `UseAddOns` itself. Close the old world before, or it refuses when the add-ons are others.
 - For the picture: `Catalog::from[kind][number]` says of each thing which file draws it (`picture`), and which built-in one it is `like`, for when that file is missing. `LikeOf(kind)` does that for houses, industries, bridges and tracks. Say in the window which pictures are missing.
 - `Preset` is a list with a name. `Gather` finds its texts among those on this computer and says exactly what is missing or older. `PutInOrder` puts what is needed first.

@@ -70,7 +70,30 @@ Trains crash when they touch. The rules prevent that, except for a train that th
 - Old vehicles are replaced by the same model by themselves when 200,000 stays in the bank.
 - Timetables count in ticks of 1/20 second. An early train waits, a late one leaves as soon as it is ready.
 - Even distances on the first stop of the list. A slot that nobody takes is lost.
-- Models: 28 for now, from 1890 on. Three electric ones need wires.
+- Models: 50, from 1890 on. Three electric ones need wires, 11 are for monorail and 11 for maglev.
+
+## Monorail and maglev
+
+| | Monorail | Maglev |
+|---|---|---|
+| From | 1984 | 2010 |
+| A metre costs more than plain track (800) | 2,600 | 7,000 |
+| To keep, against plain track | 2 times | 3 times |
+| Expresses | Heron 260 km/h, Peregrine 320 (2003) | Moonbeam 430 km/h, Meteor 500 (2029) |
+| Fixed set of two coaches | Damselfly 220 km/h (1991) | Whisper 360 km/h (2014) |
+| Heavy goods | Buffalo 180 km/h (1988) | Glacier 280 km/h (2016) |
+| Wagons | Beam coach, hopper, silo, van, flat, tank, stable | Glide coach, hopper, silo, van, flat, tank, stable |
+| In a bend of 800 m | 164 km/h | 209 km/h |
+| 18 km with that bend | 340 seconds | 265 seconds |
+
+An express on electric track, Larkspur with Swift coaches at 200 km/h, takes 442 seconds for those 18 km. All choices are Claude's.
+
+- Each kind carries only its own trains (`Carries`), and only its own trains are sold in a depot on it. Tracks, switches, signals, platforms, depots, waypoints, crossings with roads, bridges and tunnels work as for other track. Wagons are at most 20 m long and 3.0 m wide, as all others.
+- `RideOf(needs)` gives how trains ride: rolling, bends, getting going, braking. Numbers in tuning.h (`ON_RAILS`, `ON_BEAM`, `ON_MAGNETS`). An add-on's track rides like the built-in one that it is `like`. **For the picture:** the train and its track lean into a bend. The pull to the side is v²/r, up to 2.6 m/s² for monorail and 4.2 m/s² for maglev. Tilting up to 8 and 16 degrees takes away most of it.
+- A rule for replacement never goes to another kind of track. To change a line: sell its trains, change the track, buy new ones.
+- `Railway::Changing(edges, to)` before the track is changed. `shut`: trains in a depot there that could never come out, so it must be refused. `lost`: trains with orders there that will not find a way, for a warning. `Names(list, railway)` writes them down.
+- A fast train claims up to 6 km of track ahead of it. Signals close together don't change that, so a line that trains share is only quick when it has two tracks.
+- Computer companies build and buy only plain track and its trains.
 
 ## Names, offers, guests and platforms for one line
 
@@ -82,3 +105,7 @@ Trains crash when they touch. The rules prevent that, except for a train that th
 - **When a company ends:** its property goes away with it. Only track that a guest's train stands on, or has claimed, stays: it belongs to nobody then, costs nothing, and anybody can take it away or join it. When a company is bought, its guests lose their leave, because the buyer decides anew.
 - **A platform for one line:** `KeepPlatform{berth, train}`; train 0 gives it back. Other trains then never stop there, unless their order names that platform.
 - **Tracks of others:** `LetIn{company, on}` opens the tracks of a company to the trains of another one. They pay 60% of their running costs to the owner while they are there. Without permission they drive out, and no further. **World:** two companies can only use this when their tracks are joined, so a company with `Welcome(owner, company)` should be allowed to join its track to that of the owner. Stations and depots stay closed to others.
+
+## Changing the kind of a track
+
+`ChangeRail` refuses when trains stand in a depot there and could not come out again, and names them. When trains that cannot use the new track have orders there, it is done, and `Result::message` names them although `ok` is true: show it as a warning. `Plan::speed` and the information about a track use `TrackSpeed(rail, curve)`. At `NO_LIMIT` write nothing, because then only the train counts.
