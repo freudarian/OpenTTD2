@@ -425,6 +425,91 @@ int NextPiece(const std::vector<Piece> &pieces, const std::vector<int> &own, int
 	return fit[place];
 }
 
+/* One line: maker, license and link belong together. */
+#define SHAW "Jason Shaw (audionautix.com)"
+#define BY3 "CC BY 3.0 US", "https://creativecommons.org/licenses/by/3.0/us/"
+#define MACLEOD "Kevin MacLeod (incompetech.com)"
+#define BY4 "CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"
+const std::vector<Song> &Songs()
+{
+	static const std::vector<Song> all{
+		{"travel-light", "Travel Light", SHAW, BY3, 113.1},
+		{"river-meditation", "River Meditation", SHAW, BY3, 178.1},
+		{"solo-acoustic-guitar", "Solo Acoustic Guitar", SHAW, BY3, 191.5},
+		{"bossa-antigua", "Bossa Antigua", MACLEOD, BY4, 283.4},
+		{"just-as-soon", "Just As Soon", MACLEOD, BY4, 228.1},
+		{"one-fine-day", "One Fine Day", SHAW, BY3, 103.3},
+		{"twelve-mornings", "12 Mornings", SHAW, BY3, 152.8},
+		{"porch-swing-days", "Porch Swing Days", MACLEOD, BY4, 215.7},
+		{"backbay-lounge", "Backbay Lounge", MACLEOD, BY4, 262.5},
+		{"george-street-shuffle", "George Street Shuffle", MACLEOD, BY4, 263.5},
+		{"laid-back-guitars", "Laid Back Guitars", MACLEOD, BY4, 242.2},
+		{"meditation-impromptu", "Meditation Impromptu 01", MACLEOD, BY4, 210.2},
+	};
+	return all;
+}
+#undef SHAW
+#undef BY3
+#undef MACLEOD
+#undef BY4
+
+namespace {
+/* Seconds. The songs are recorded with their own beginning and end, so the fades there are short. */
+constexpr double FADE_IN = 1.5, FADE_OUT = 4, FADE_SKIP = 1.2, REST_LEAST = 6, REST_MORE = 18;
+}
+
+int Jukebox::Choose(const std::vector<Piece> &pieces, const MusicWish &wish)
+{
+	std::vector<int> fit;
+	for (int i : wish.own) if (i >= 0 && i < int(pieces.size()) && std::find(fit.begin(), fit.end(), i) == fit.end()) fit.push_back(i);
+	if (fit.empty()) for (int i = 0; i < int(pieces.size()); i++) if (wish.year >= pieces[size_t(i)].from && wish.year <= pieces[size_t(i)].until && (wish.dark || !pieces[size_t(i)].night)) fit.push_back(i);
+	if (fit.empty()) for (int i = 0; i < int(pieces.size()); i++) fit.push_back(i);
+	if (fit.empty()) return -1;
+	/* When each was heard for the last time: -1 is never. The third that waits longest may come, by chance, so the order differs and nothing comes back soon. */
+	auto when = [&](int i) { for (size_t k = this->heard.size(); k-- > 0;) if (this->heard[k] == i) return int(k); return -1; };
+	std::stable_sort(fit.begin(), fit.end(), [&](int a, int b) { return when(a) < when(b); });
+	size_t may = std::max<size_t>(1, fit.size() / 3);
+	size_t fresh = 0;
+	while (fresh < fit.size() && when(fit[fresh]) < 0) fresh++;
+	may = std::max(may, fresh); // All that were never heard are equal.
+	const int out = fit[Hash(int32_t(this->played++), 77, this->seed) % may];
+	this->heard.push_back(out);
+	if (this->heard.size() > 200) this->heard.erase(this->heard.begin(), this->heard.begin() + 100);
+	return out;
+}
+
+Jukebox::Now Jukebox::Step(double seconds, const std::vector<Piece> &pieces, const std::vector<double> &lengths, const MusicWish &wish)
+{
+	seconds = std::clamp(seconds, 0.0, 1.0); // After a long loading nothing is jumped over.
+	Now now;
+	const bool quiet = !wish.on || wish.volume <= 0;
+	this->soft += std::clamp(std::clamp(wish.hush, 0.0, 1.0) - this->soft, -seconds / 3, seconds / 0.4);
+	if (this->song >= int(pieces.size())) this->song = -1; // Another list.
+	if (this->song < 0) {
+		this->rest -= seconds;
+		if (this->skip) { this->rest = 0; this->skip = false; }
+		if (quiet || this->rest > 0) return now;
+		this->song = this->Choose(pieces, wish);
+		if (this->song < 0) { this->rest = 5; return now; }
+		this->at = 0; this->level = 1;
+		now.begins = true;
+	} else this->at += seconds;
+	/* Off, or the next one, please. */
+	const bool leaves = quiet || this->skip;
+	if (leaves) this->level -= seconds / FADE_SKIP;
+	const double length = size_t(this->song) < lengths.size() ? lengths[size_t(this->song)] : 0, left = length - this->at;
+	if (this->level <= 0 || left <= 0) {
+		this->rest = this->skip ? 0.4 : quiet ? 1 : REST_LEAST + REST_MORE * Hash01(int32_t(this->played), 78, this->seed);
+		this->song = -1; this->skip = false;
+		return {};
+	}
+	if (!leaves) this->level = std::min(1.0, this->level + seconds / FADE_SKIP);
+	auto smooth = [](double t) { t = std::clamp(t, 0.0, 1.0); return t * t * (3 - 2 * t); };
+	now.song = this->song;
+	now.loud = std::clamp(wish.volume, 0.0, 1.0) * smooth(this->at / FADE_IN + 0.05) * smooth(left / FADE_OUT) * smooth(this->level) * (1 - 0.65 * this->soft);
+	return now;
+}
+
 /* ---------------------------------------------------------------- The camera that travels */
 
 View NextView(const World &w, uint32_t seed, uint32_t number)

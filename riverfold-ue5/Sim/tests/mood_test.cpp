@@ -124,6 +124,37 @@ static void TestMusic()
 	for (uint32_t k = 0; k < 30; k++) { const int n = NextPiece(all, {}, 1965, false, 8, k, last); twice |= n == last; last = n; heard.insert(n); }
 	Check(heard == std::set<int>({2, 4, 5}) && !twice, "music fits the time, all of it has its turn, and never twice in a row");
 	Check(NextPiece(all, {0}, 1965, false, 8, 3, 0) == 0 && NextPiece({}, {}, 1965, false, 8, 0, -1) == -1, "an own list, and no music at all");
+	/* The songs of the game for some hours: nothing comes back soon, everything has its turn, and no jumps in loudness. */
+	std::vector<Piece> songs;
+	std::vector<double> lengths;
+	bool credited = true;
+	for (const Song &one : Songs()) { songs.push_back(one.Fits()); lengths.push_back(one.seconds); credited &= *one.title && *one.maker && std::string(one.license).find("CC") == 0 && one.seconds > 60; }
+	Check(songs.size() == 12 && credited, "twelve songs, each with its maker and license", double(songs.size()));
+	std::vector<std::vector<int>> orders;
+	double jump = 0;
+	size_t soonest = 99;
+	std::set<int> all_heard;
+	for (uint32_t s = 1; s <= 5; s++) {
+		Jukebox box(s);
+		std::vector<int> order;
+		double before = 0;
+		for (int k = 0; k < 6 * 3600 * 10; k++) {
+			MusicWish wish; wish.dark = k / 6000 % 3 == 0; wish.hush = k % 9000 < 40;
+			const Jukebox::Now now = box.Step(0.1, songs, lengths, wish);
+			if (k % 20000 == 19999) box.Skip();
+			if (now.begins) { for (size_t back = 1; back <= order.size(); back++) if (order[order.size() - back] == now.song) { soonest = std::min(soonest, back); break; } order.push_back(now.song); all_heard.insert(now.song); }
+			jump = std::max(jump, std::abs(now.loud - before)); before = now.loud;
+		}
+		orders.push_back(order);
+	}
+	Check(soonest >= 8 && all_heard.size() == songs.size(), "at least seven others before a song comes again", double(soonest));
+	Check(jump < 0.13, "soft fades, also for skip and hush", jump);
+	Check(orders[0] != orders[1] && orders[1] != orders[2], "and each evening has another order");
+	Jukebox off(3);
+	MusicWish none; none.on = false;
+	double loud = 0;
+	for (int k = 0; k < 600; k++) { none.on = k < 200; loud = off.Step(0.1, songs, lengths, none).loud; }
+	Check(loud == 0 && off.Step(0.1, {}, {}, MusicWish{}).song == -1, "silence when it is off, or when there are no songs");
 	std::set<std::string> names;
 	bool named = true;
 	for (int s = 0; s < SOUNDS; s++) { const SoundSpec &spec = SpecOf(Sound(s)); named &= spec.name && spec.reach >= 1 && spec.goes_on == (s < int(Sound::ChurchBell) || s == int(Sound::Tyres)) && names.insert(spec.name).second; }

@@ -69,3 +69,28 @@ Changed for the game: cut, made even in loudness, turned into loops, and mixed. 
 | hammer | hammering on metal.wav | Fenodyrie | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/588259/ |
 | splash | Big Water Splash | qubodup | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/442773/ |
 | fell | timber tree falling 1 | matt_beer | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/515313/ |
+
+# Music by others
+
+Twelve songs by others, 41 minutes. The only changes: made equally loud, with soft limiting of the loudest peaks, silence at the ends cut off, and saved as Ogg Vorbis. The makers must be named in the credits of the game, each song with its title, maker, license and link.
+
+| File | Title | Maker | License | Where it comes from |
+|---|---|---|---|---|
+| travel-light.ogg | Travel Light | Jason Shaw (audionautix.com) | [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/) | [Audionautix: Acoustic](https://archive.org/details/Audionautix_Acoustic-9870) |
+| river-meditation.ogg | River Meditation | Jason Shaw (audionautix.com) | [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/) | [Audionautix: Acoustic](https://archive.org/details/Audionautix_Acoustic-9870) |
+| solo-acoustic-guitar.ogg | Solo Acoustic Guitar | Jason Shaw (audionautix.com) | [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/) | [Audionautix: Acoustic](https://archive.org/details/Audionautix_Acoustic-9870) |
+| bossa-antigua.ogg | Bossa Antigua | Kevin MacLeod (incompetech.com) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [Discography of April 2019](https://archive.org/details/KevinMacLeod_2019-04_Discography) |
+| just-as-soon.ogg | Just As Soon | Kevin MacLeod (incompetech.com) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [Discography of April 2019](https://archive.org/details/KevinMacLeod_2019-04_Discography) |
+| one-fine-day.ogg | One Fine Day | Jason Shaw (audionautix.com) | [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/) | [Audionautix: Acoustic](https://archive.org/details/Audionautix_Acoustic-9870) |
+| twelve-mornings.ogg | 12 Mornings | Jason Shaw (audionautix.com) | [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/) | [Audionautix: Acoustic](https://archive.org/details/Audionautix_Acoustic-9870) |
+| porch-swing-days.ogg | Porch Swing Days | Kevin MacLeod (incompetech.com) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [Discography of April 2019](https://archive.org/details/KevinMacLeod_2019-04_Discography) |
+| backbay-lounge.ogg | Backbay Lounge | Kevin MacLeod (incompetech.com) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [Discography of April 2019](https://archive.org/details/KevinMacLeod_2019-04_Discography) |
+| george-street-shuffle.ogg | George Street Shuffle | Kevin MacLeod (incompetech.com) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [Discography of April 2019](https://archive.org/details/KevinMacLeod_2019-04_Discography) |
+| laid-back-guitars.ogg | Laid Back Guitars | Kevin MacLeod (incompetech.com) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [Discography of April 2019](https://archive.org/details/KevinMacLeod_2019-04_Discography) |
+| meditation-impromptu.ogg | Meditation Impromptu 01 | Kevin MacLeod (incompetech.com) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [Discography of April 2019](https://archive.org/details/KevinMacLeod_2019-04_Discography) |
+
+Text that Kevin MacLeod asks for, for each of his songs ([his FAQ](https://incompetech.com/music/royalty-free/faq.html)), in a place that is easy to find:
+
+    Bossa Antigua Kevin MacLeod (incompetech.com)
+    Licensed under Creative Commons: By Attribution 4.0
+    https://creativecommons.org/licenses/by/4.0/
