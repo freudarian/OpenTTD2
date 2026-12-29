@@ -567,6 +567,7 @@ Answer Traffic::Buy(uint8_t company, uint32_t yard, uint16_t model, Cargo kind, 
 	const RoadModel &m = RoadModels()[model];
 	if (!this->Sells(company, model, scene.economy.Today().year)) return No("The " + this->ModelName(company, model) + " is not for sale now.");
 	if (m.tram != y->second.tram) return No(m.tram ? "Trams need a tram depot." : "This depot is only for trams.");
+	if (kind > NOTHING) return No("This cargo does not exist.");
 	if (kind != NOTHING && !m.Takes(kind)) return No(std::string("The ") + m.name + " cannot carry " + SpecOf(kind).name + ".");
 	int32_t count = 0;
 	for (auto &[id, v] : this->vehicles) count += v.company == company;

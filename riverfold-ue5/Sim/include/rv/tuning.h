@@ -343,4 +343,16 @@ constexpr double AIR_DETOUR = 9000;       ///< Metres that it flies for a servic
 constexpr int64_t RIVER_PRICE = 80000;    ///< Cents for each metre of river that is dredged...
 constexpr double RIVER_EARTH = 8;         ///< ...and so many times the price of earth on land for what is dug out. Under water everything is slow.
 
+/* Light and weather. Only the picture and the sound use them. */
+constexpr double LIGHT_DAY = 24;          ///< Minutes of play from sunrise to sunrise: a day that one can feel, in which a year and a half goes by on the calendar.
+constexpr double LIGHT_SHARE = 0.72;      ///< Part of it with the sun above the horizon. Nights are short, because most building is done by day.
+constexpr double CLOUD_SPEED = 14;        ///< Metres in a second. A shower takes some minutes to pass.
+constexpr double DRY_SECONDS = 330;       ///< After a shower the streets shine so long.
+constexpr double MELT_SECONDS = 260;      ///< Fresh snow, when it is freezing. Less in warm weather.
+
+/* Sound */
+constexpr double EAR_NEAR = 250, EAR_HIGH = 1300; ///< Metres above the land: single sounds below, only the soft background of the region above.
+constexpr int SAME_SOUND = 3;             ///< So many of one kind at once. More of them become a hum.
+constexpr double TIGHT = 260;             ///< Metres of radius below which wheels squeal.
+
 } // namespace rv::tune

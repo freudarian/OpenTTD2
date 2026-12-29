@@ -794,6 +794,7 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 	};
 	std::vector<uint32_t> lost;
 	std::vector<std::pair<Mover *, Vec3>> moved; ///< And where its front was.
+	std::vector<Mover *> beside;                 ///< Of a company, and just passing somebody.
 	auto move = [&](Mover &m) {
 		if (m.way.empty()) return;
 		std::vector<Way> list;
@@ -810,6 +811,7 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 			else same &= next_lanes->Of(s.type == Strip::Type::Out ? s.to.edge : s.lane.edge) != nullptr;
 		}
 		if (same) return;
+		if (m.passes && !(m.key & CAR)) beside.push_back(&m);
 		if (m.passes) if (Mover *u = this->Get(m.passes, true)) u->passed_by = 0;
 		if (m.passed_by) if (Mover *u = this->Get(m.passed_by, true)) { u->passes = 0; u->borrowed.clear(); }
 		m.passes = m.passed_by = 0; m.old_lane = -1;
@@ -942,6 +944,22 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 	this->Reset();
 	for (auto &[id, v] : this->vehicles) this->Register(v);
 	for (auto &[id, c] : this->cars) this->Register(c);
+	/* Who was beside another one of a company can't come back into the lane there. It takes the nearest free place before or behind it. */
+	for (Mover *m : beside) {
+		if (m->way.empty() || m->way.back().queue < 0 || m->way.back().type != Strip::Type::Lane) continue;
+		const Strip s = m->way.back();
+		const double place = this->PlaceIn(*m, s.queue);
+		std::vector<std::pair<double, double>> taken; // From tail to front.
+		for (const Mover *u : this->queues[size_t(s.queue)]) if (u != m && !(u->key & CAR)) { const double front = this->PlaceIn(*u, s.queue); taken.push_back({front - u->body, front}); }
+		auto fits = [&](double at) { return at <= s.end && m->head + at - place >= m->body && std::none_of(taken.begin(), taken.end(), [&](auto &t) { return at + 0.4 > t.first && at - m->body - 0.4 < t.second; }); };
+		if (fits(place)) continue;
+		double best = 1e9;
+		for (auto &[tail, front] : taken) for (double at : {tail - 0.5, front + m->body + 0.5}) if (fits(at) && std::abs(at - place) < std::abs(best - place)) best = at;
+		if (best > 1e8) continue;
+		this->Leave(*m, s.queue);
+		m->head += best - place;
+		this->Enter(*m, s.queue, best);
+	}
 	/* Nobody jumps to the side: from where they are, they drive to the middle of their lane. */
 	for (auto &[m, was] : moved) {
 		size_t i = 0;

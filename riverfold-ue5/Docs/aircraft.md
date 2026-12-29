@@ -2,7 +2,9 @@
 
 Rules for gameplay description 15. Files: `airfield.h` (airports), `planes.h` (aircraft), `plane_models.cpp`, `planes.cpp` (the ground), `flights.cpp` (the air), `fleets.cpp` (commands, age, saving). All numbers are in `tuning.h` with a reason, those of the models in `plane_models.cpp`. Tests: `air_test`.
 
-## For the world
+## In the world
+
+`World::Air()` gives the aircraft, `PlaneCommand` goes into a `Command` as for ships, and airports are stations. Aircraft are in saved games (the part `fly `), in undo, in the figures of a company and in `Digest` and `Piece`. `sky_test fly` plays with them, saves and loads in between, and compares both games.
 
 - An airport is a slab of a station: `BuildStation` with `StopKind::Air`, `bays` for the size (1 to 6), and `field` for stands, hangars, runways and length (0: as usual). `along` changes the airport at that place. Its stands are berths.
 - `InTheAir(layout, p, room)` says why something high cannot stand before or behind a runway.

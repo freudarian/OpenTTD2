@@ -707,7 +707,7 @@ struct Planner {
 		if (start && !end) {
 			double ahead = way.Dot(*start);
 			/* A line that is almost straight becomes quite straight. */
-			if (!this->plan.b.type && ahead > 0 && std::abs(start->Cross(way)) < 0.026 * distance) b = a + *start * ahead;
+			if (!this->plan.b.type && !d.exact && ahead > 0 && std::abs(start->Cross(way)) < 0.026 * distance) b = a + *start * ahead;
 			this->plan.path = Path::Bend(a, *start, b);
 		} else if (start) {
 			this->plan.path = Path::Join(a, *start, b, *end);

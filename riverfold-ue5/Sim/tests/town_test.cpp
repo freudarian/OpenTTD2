@@ -18,6 +18,7 @@ static NewGame Game(uint32_t seed, int size = 6, Climate climate = Climate::Mild
 	g.map = MapPlan::Make(c, Threads);
 	g.towns.pattern = pattern;
 	g.settings[Setting::Unlimited] = 1;
+	g.settings[Setting::Rivals] = 0;
 	return g;
 }
 
@@ -283,7 +284,7 @@ static void TestWild(uint32_t seed)
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x8b1a706989c40b4e;
+	constexpr uint64_t EXPECTED = 0x49ab48a4882444c5;
 	uint64_t digest[2];
 	auto play = [&](int k) {
 		Parallel parallel = k ? Parallel(Serial) : Parallel(Threads);

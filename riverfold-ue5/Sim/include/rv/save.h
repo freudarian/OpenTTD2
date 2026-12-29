@@ -22,6 +22,7 @@ struct Frozen {
 	Railway railway;
 	std::shared_ptr<const Traffic> traffic;
 	std::shared_ptr<const Ships> ships;
+	std::shared_ptr<const Planes> planes;
 	std::vector<TownSpot> spots;
 	std::shared_ptr<const Lands> lands;
 	std::map<uint32_t, Sign> signs;
@@ -30,7 +31,8 @@ struct Frozen {
 	Flood flood;
 	Story story;
 	Disasters disasters;
-	uint8_t waits = 0;                         ///< 1: trains, 2: road vehicles, 4: ships must still look at new stations.
+	Rivals rivals;
+	uint8_t waits = 0;                         ///< 1: trains, 2: road vehicles, 4: ships, 8: aircraft must still look at new stations.
 };
 
 /** What the list of saved games shows. It stands at the start, so it can be read without the rest. */

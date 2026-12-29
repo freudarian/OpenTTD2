@@ -295,7 +295,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x174865328a060d66;
+	constexpr uint64_t EXPECTED = 0x64de45a56b59ee0e;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);
@@ -307,7 +307,7 @@ static void TestSame()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"ring", TestRing}, {"wild1", [] { Wilder(1, 300, Threads, true); }}, {"wild2", [] { Wilder(2, 300, Threads, true); }}, {"wild3", [] { Wilder(3, 300, Threads, true); }}, {"more", [] { for (uint32_t seed = 10; seed < 16; seed++) Wilder(seed, 250, Threads, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"ring", TestRing}, {"wild1", [] { Wilder(1, 300, Threads, true); }}, {"wild2", [] { Wilder(2, 300, Threads, true); }}, {"wild3", [] { Wilder(3, 300, Threads, true); }}, {"more1", [] { for (uint32_t seed = 10; seed < 12; seed++) Wilder(seed, 250, Threads, true); }}, {"more2", [] { for (uint32_t seed = 12; seed < 14; seed++) Wilder(seed, 250, Threads, true); }}, {"more3", [] { for (uint32_t seed = 14; seed < 16; seed++) Wilder(seed, 250, Threads, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

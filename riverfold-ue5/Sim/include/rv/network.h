@@ -211,8 +211,9 @@ struct Draft {
 	RoadKind road = RoadKind::Street;
 	int8_t one_way = 0;                       ///< 1: only from a to b, -1: only from b to a. A highway always has a direction: 0 goes on in the direction of the highway that it joins, or else from a to b.
 	bool tram = false;                        ///< With rails for trams. A tram track always has them.
+	bool exact = false;                       ///< The end stays where it is. Otherwise a line that is almost straight becomes quite straight, and ends beside b.
 	bool operator==(const Draft &) const = default;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.a_up, s.b_up, s.has_dir, s.dx, s.dy, s.straight, s.bridge, s.rail, s.wish, s.steady, s.beside, s.apart, s.slip); a.Since(2, s.road); a.Since(2, s.one_way); a.Since(2, s.tram); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.a_up, s.b_up, s.has_dir, s.dx, s.dy, s.straight, s.bridge, s.rail, s.wish, s.steady, s.beside, s.apart, s.slip); a.Since(2, s.road); a.Since(2, s.one_way); a.Since(2, s.tram); a.Since(2, s.exact); }
 };
 /** The curves that let trains change from one track to the other where two tracks cross. One for a single slip, or two. Empty when that is not possible there. Build them with one command. */
 std::vector<Draft> SlipsAt(const Network &net, Vec2 p, bool both, std::string &problem);

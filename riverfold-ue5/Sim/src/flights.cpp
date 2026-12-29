@@ -527,7 +527,7 @@ void Planes::TouchDown(Plane &s, Scene &scene)
 	s.phase = Phase::Rolling; s.last_way = false; s.on = TOUCH_DOWN; s.leg = 0; s.sink = 0; s.dir = plan.along; s.way = {}; s.along = 0; s.queued = -1;
 	/* The risk that the player was warned about. */
 	const int32_t how = scene.economy.settings[Setting::AirAccidents], need = s.Model().runway;
-	if (!how) return;
+	if (!how || scene.no_crashes) return;
 	int64_t chance = 0;
 	if (plan.field.length < need) { const double part = double(need - plan.field.length) / need * 2; chance = std::llround((how == 1 ? SHORT_RARE : SHORT_REAL) * std::min(part, 1.0)); }
 	else if (how == 2) chance = LUCK_REAL * int64_t(1000000 - s.reliability) / 1000000;

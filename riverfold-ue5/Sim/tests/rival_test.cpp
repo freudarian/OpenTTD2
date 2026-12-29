@@ -1,0 +1,107 @@
+// Riverfold: checks of the computer rivals. rival_test PART runs one part.
+#include "common.h"
+#include "rv/route.h"
+#include "rv/save.h"
+
+static World NewWorld(uint32_t seed, int size, int rivals, int nature, int skill = 1)
+{
+	MapChoices c;
+	c.seed = seed; c.width = c.depth = size;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	g.settings[Setting::FirstYear] = 1950;
+	g.settings[Setting::Rivals] = rivals; g.settings[Setting::RivalMonths] = 1; g.settings[Setting::RivalNature] = nature; g.settings[Setting::RivalSkill] = skill;
+	return World(g, Threads);
+}
+struct Timing { double most = 0, sum = 0; int count = 0; };
+static Timing Run(World &w, int steps)
+{
+	const Parallel p = Threads;
+	Timing t;
+	for (int i = 0; i < steps; i++) { const double from = Now(); w.Step(&p); const double took = Now() - from; t.most = std::max(t.most, took); t.sum += took; t.count++; w.changed.clear(); }
+	return t;
+}
+static void Show(const World &w)
+{
+	static const char *kinds[] = {"town", "coach", "truck", "train"}, *stages[] = {"rests", "looks", "checks", "saves", "first", "lays", "second", "shed", "buys", "tears"};
+	for (auto &[id, r] : w.Others().all) {
+		const Company &c = w.Money()->companies.at(id);
+		std::printf("  %d %-24s %-28s %s part %u tries %u, cash %lldK loan %lldK, avoids %zu\n", id, c.name.c_str(), NameOf(r.nature), stages[int(r.stage)], r.part, r.tries, (long long)(c.cash / 100000), (long long)(c.loan / 100000), r.avoid.size());
+		for (const RivalLine &l : r.lines) {
+			int64_t won = 0;
+			for (uint32_t v : l.vehicles) { if (auto t = w.Rail()->trains.find(v); l.kind == RivalLine::Kind::Train && t != w.Rail()->trains.end()) won += t->second.earned - t->second.cost + t->second.earned_before - t->second.cost_before; else if (auto b = w.Roads()->vehicles.find(v); b != w.Roads()->vehicles.end()) won += b->second.earned - b->second.cost + b->second.earned_before - b->second.cost_before; }
+			std::printf("    %-5s %-10s %s > %s: %zu vehicles, %lldK of %lldK%s\n", kinds[int(l.kind)], SpecOf(l.cargo).name, w.Stops()->all.contains(l.stops[0]) ? w.Stops()->all.at(l.stops[0]).name.c_str() : "-", w.Stops()->all.contains(l.stops[1]) ? w.Stops()->all.at(l.stops[1]).name.c_str() : "-", l.vehicles.size(), (long long)(won / 100000), (long long)(l.income / 100000), l.closing ? ", closing" : "");
+			if (std::getenv("RV")) for (uint32_t v : l.vehicles) {
+				const Place place = w.Here();
+				if (auto b = w.Roads()->vehicles.find(v); l.kind != RivalLine::Kind::Train && b != w.Roads()->vehicles.end()) { const Vec3 h = w.Roads()->HeadOf(b->second); std::printf("       %u at %.0f %.0f: %s, order %d, %d%% full, trouble %d\n", v, h.x, h.y, w.Roads()->StatusOf(b->second, {const_cast<Economy &>(*w.Money()), const_cast<Stations &>(*w.Stops()), place}).c_str(), b->second.order, Stations::FullOf(b->second.holds), int(b->second.trouble)); }
+			}
+		}
+	}
+}
+
+/** One company of each character, for some years. */
+static void TestNature(int nature)
+{
+	const char *other = std::getenv("RV_SEED");
+	World w = NewWorld(other ? uint32_t(std::atoi(other)) : 11, 8, 1, nature);
+	Timing all;
+	for (int year = 0; year < 4; year++) { const Timing t = Run(w, World::MONTH * 12); all.most = std::max(all.most, t.most); all.sum += t.sum; all.count += t.count; Show(w); }
+	std::printf("  slowest step %.1f ms, mean %.2f ms\n", all.most, all.sum / all.count);
+	Check(w.Others().all.size() == 1 && !w.Others().all.begin()->second.lines.empty(), "it has lines");
+	std::string why;
+	auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
+	Check(copy && copy->Digest() == w.Digest(), "saved " + why);
+}
+
+/** Several companies for many years, each year a copy that goes on in the same way. */
+static uint64_t Contest(uint32_t seed, int years, int rivals, bool check)
+{
+	World w = NewWorld(seed, 8, rivals, 0, 2);
+	std::string why;
+	Timing all;
+	for (int year = 0; year < years; year++) {
+		const Timing t = Run(w, World::MONTH * 12);
+		all.most = std::max(all.most, t.most); all.sum += t.sum; all.count += t.count;
+		if (!check) continue;
+		auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
+		bool same = copy && copy->Digest() == w.Digest();
+		if (same) { Run(w, 300); Run(*copy, 300); same = copy->Digest() == w.Digest(); }
+		Check(same && w.Stops()->Healthy(), "a copy in year " + std::to_string(year) + " " + why);
+	}
+	if (!check) return w.Digest();
+	Show(w);
+	std::printf("  slowest step %.1f ms, mean %.2f ms\n", all.most, all.sum / all.count);
+	size_t lines = 0;
+	int healthy = 0;
+	for (auto &[id, r] : w.Others().all) { lines += r.lines.size(); healthy += w.Money()->companies.at(id).cash > -500000 * 100; }
+	Check(lines >= w.Others().all.size() * 3, "they have lines", double(lines));
+	Check(healthy >= rivals - 1, "and money", healthy);
+	if (const char *file = std::getenv("RV_MAP")) {
+		FILE *f = std::fopen(file, "w");
+		const Vec2 half = w.land.Reach();
+		std::fprintf(f, "size %.0f\n", half.x);
+		for (int y = 0; y < 400; y++) for (int x = 0; x < 400; x++) { const double px = (x + 0.5) / 400 * 2 * half.x - half.x, py = (y + 0.5) / 400 * 2 * half.y - half.y; std::fprintf(f, "%.1f%s", w.land.Height(px, py) * (w.land.Water(px, py) != Terrain::NO_WATER ? 0 : 1) - (w.land.Water(px, py) != Terrain::NO_WATER ? 99 : 0), x == 399 ? "\n" : " "); }
+		for (const EdgePtr &e : w.Net()->edges) if (e) { std::fprintf(f, "e %d %d %d", int(e->kind), e->owner, int(e->line.size() / 3 + 1)); for (size_t i = 0; i < e->line.size(); i += 3) std::fprintf(f, " %.0f %.0f", e->line[i].x, e->line[i].y); std::fprintf(f, " %.0f %.0f\n", e->line.back().x, e->line.back().y); }
+		for (auto &[id, t] : w.Cities()->list) std::fprintf(f, "t %.0f %.0f %d %s\n", t.Centre().x, t.Centre().y, t.people, t.name.c_str());
+		for (auto &[id, i] : w.Money()->industries) std::fprintf(f, "i %.0f %.0f %s\n", i.site->Middle().x, i.site->Middle().y, SpecOf(i.kind).name);
+		for (auto &[id, s] : w.Stops()->all) std::fprintf(f, "s %.0f %.0f %d\n", s.x / 1000.0, s.y / 1000.0, s.company);
+		for (auto &[id, c] : w.Money()->companies) std::fprintf(f, "c %d %s\n", id, c.name.c_str());
+		std::fclose(f);
+	}
+	return 0;
+}
+static void TestSame()
+{
+	static constexpr uint64_t EXPECTED = 0xc10ed87fba83596d;
+	const uint64_t now = Contest(5, 3, 4, false);
+	std::printf("  0x%016llx\n", (unsigned long long)now);
+	Check(now == EXPECTED, "a game with rivals is the same as on other computers");
+}
+
+int main(int count, char **args)
+{
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
+	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
+	std::printf("%d failed\n", failures);
+	return failures != 0;
+}

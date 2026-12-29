@@ -6,7 +6,9 @@
 #include "rv/disaster.h"
 #include "rv/economy.h"
 #include "rv/flood.h"
+#include "rv/rival.h"
 #include "rv/scenario.h"
+#include "rv/planes.h"
 #include "rv/ships.h"
 #include "rv/network.h"
 #include "rv/property.h"
@@ -82,7 +84,7 @@ struct BuildHarbour { HarbourDraft draft; template <class S, class A> static voi
 struct Settle { template <class S, class A> static void Fields(S &, A &) {} };
 
 /** One action, as it is also sent to others. The company pays: several players can work for the same one. */
-struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo, BuildRails, TrainCommand, Clear, BuyLand, PutSign, ChangeRoad, BuildRoads, BuildRing, DriveSide, TrafficCommand, DeepenRiver, BuildHarbour, ShipCommand, StoryCommand> what; uint8_t company = 1; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.what, s.company); } };
+struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo, BuildRails, TrainCommand, Clear, BuyLand, PutSign, ChangeRoad, BuildRoads, BuildRing, DriveSide, TrafficCommand, DeepenRiver, BuildHarbour, ShipCommand, StoryCommand, PlaneCommand> what; uint8_t company = 1; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.what, s.company); } };
 /** Changes the rules of the game, or concerns everybody. In multiplayer only the host may do it. */
 bool ForHost(const Command &command);
 
@@ -142,9 +144,11 @@ public:
 	const Railway *Rail() const { return this->railway.get(); } ///< Trains, signals, depots and orders. Null in the test region.
 	const Traffic *Roads() const { return this->traffic.get(); } ///< Buses, trucks, trams, private cars and their depots. Null in the test region.
 	const Ships *Fleet() const { return this->ships.get(); } ///< Ships, shipyards, buoys and the chart. Null in the test region.
+	const Planes *Air() const { return this->planes.get(); } ///< Aircraft. The airports are in the stations. Null in the test region.
 	const Flood &Floods() const { return this->flood; }  ///< Water that runs into low land now. See FloodAhead().
 	const Disasters &Trouble() const { return this->disasters; } ///< What happens now, see disaster.h.
 	const Story &Tale() const { return this->story; }     ///< The scenario: goals, pages, scores, and whether the sandbox was used.
+	const Rivals &Others() const { return this->rivals; } ///< The companies of the computer: what each one likes, and what it does now.
 	const Locks &Sluices() const { return this->locks; }  ///< The locks in canals that are at work now.
 	/** Ships tell here what they do at a lock. See Locks::Use. */
 	bool UseLock(const Lock &lock, uint32_t ship, bool upper, AtLock what) { return this->locks.Use(lock, ship, upper, what); }
@@ -189,6 +193,7 @@ private:
 	std::unique_ptr<Railway> railway;                    ///< Only on a new map.
 	std::unique_ptr<Traffic> traffic;                    ///< Only on a new map.
 	std::unique_ptr<Ships> ships;                        ///< Only on a new map.
+	std::unique_ptr<Planes> planes;                      ///< Only on a new map.
 	LayoutPtr charted_layout;                            ///< And the platforms: an oil rig closes the water below it.
 	NetworkPtr charted;                                  ///< The network that is in the chart of the ships.
 	mutable std::shared_ptr<const Buildings> homes_copy; ///< As for the woods.
@@ -203,6 +208,7 @@ private:
 	Flood flood;
 	Story story;
 	Disasters disasters;
+	Rivals rivals;
 	NetworkPtr net;
 	HousesPtr houses;
 	std::map<uint8_t, std::deque<Past>> past;
@@ -283,6 +289,25 @@ private:
 	bool NextPhase(Disaster &d);
 	void StepDisasters();
 	void EndDisasters();
+	/* Rivals: see rival_world.cpp. */
+	template <class T> Result Act(const Rival &r, T &&what);
+	int64_t FundsOf(const Rival &r) const;
+	void GiveUp(Rival &r, int32_t days);
+	double CatchAt(const Rival &r, Vec2 p) const;
+	bool FindIdea(Rival &r);
+	std::vector<Vec2> StopsIn(const Rival &r, const TownData &t, Vec2 other, double least, double farthest) const;
+	bool BesideWorks(const Industry &i, Vec2 towards, uint32_t turn, Vec2 &out) const;
+	bool GateOf(const TownData &t, Vec2 towards, uint32_t turn, Vec2 &out) const;
+	bool PlatformAt(const Rival &r, const Party &party, Vec2 way, uint32_t turn, bool first, Vec2 &out, double &z, double &slope) const;
+	StationDraft PlatformDraft(Vec2 a, Vec2 way) const;
+	Draft SpurDraft(Vec2 a, Vec2 way) const;
+	bool Prepare(Rival &r);
+	Result NearRoad(const Rival &r, Vec2 p, double least, double most, uint32_t turn, bool shed, Vec2 &at);
+	uint32_t BuyFor(const Rival &r, RivalLine &l);
+	void LookAfter(Rival &r, RivalLine &l);
+	void KeepHouse(Rival &r);
+	void Think(Rival &r);
+	void StepRivals();
 	/* Ships: see ship_world.cpp. */
 	ChartPtr ChartFor(const std::vector<int> &tiles) const;
 	void FollowWater(const std::vector<int> &tiles);
@@ -291,6 +316,7 @@ private:
 	bool FreeForShipyard(const Shipyard &yard) const;
 	Result Run(uint8_t player, const BuildHarbour &c, const Parallel &parallel);
 	Result Run(uint8_t player, const ShipCommand &c, const Parallel &parallel);
+	Result Run(uint8_t player, const PlaneCommand &c, const Parallel &parallel);
 	bool FreeForYard(const Yard &yard) const;
 	Result Run(uint8_t player, const BuildRoads &c, const Parallel &parallel);
 	Result Run(uint8_t player, const BuildRing &c, const Parallel &parallel);

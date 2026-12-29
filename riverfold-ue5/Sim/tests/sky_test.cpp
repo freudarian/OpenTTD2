@@ -2,6 +2,7 @@
 #include "common.h"
 #include "rv/airfield.h"
 #include "rv/bays.h"
+#include "rv/planes.h"
 #include "rv/save.h"
 
 static World NewWorld(uint32_t seed, int size)
@@ -172,17 +173,97 @@ static uint64_t Wilder(uint32_t seed, int times, bool check)
 	return w.Digest();
 }
 
+/** An airport within two or three kilometres of a town. */
+static uint32_t Beside(World &w, int size, Vec2 town, Random &r)
+{
+	for (int k = 0; k < 900; k++) {
+		const double turn = r.Below(6283) / 1000.0;
+		const double way = r.Below(6283) / 1000.0;
+		const double far = 500.0 + r.Below(1200 + 2 * uint32_t(k));
+		const Result a = w.Do(Airfield(size, town + Vec2{Cos(way), Sin(way)} * far, {Cos(turn), Sin(turn)}), Threads);
+		if (a.ok) for (auto &[id, s] : w.Stops()->Plan()->slabs) if (s.field.size && a.id == s.station) return id;
+		if (a.ok) return w.Stops()->Plan()->slabs.rbegin()->first;
+	}
+	return 0;
+}
+
+/** Aircraft between the two largest towns. */
+static uint64_t Flights(uint32_t seed, int steps, bool check)
+{
+	World w = NewWorld(seed, 8);
+	Random r{seed + 77};
+	std::string why;
+	std::vector<std::pair<int32_t, Vec2>> towns;
+	for (auto &[id, t] : w.Cities()->list) towns.push_back({-t.people, t.Centre()});
+	std::stable_sort(towns.begin(), towns.end(), [](auto &a, auto &b) { return a.first < b.first; });
+	w.Do({1, EconomyCommand{ChangeSetting{Setting::Walking, 0}}}, Threads); // A river lies between one of the towns and its airport.
+	uint32_t from = Beside(w, 2, towns[0].second, r), to = 0;
+	for (size_t i = 1; i < towns.size() && !to; i++) if ((towns[i].second - towns[0].second).Length() > 3000) to = Beside(w, 2, towns[i].second, r);
+	if (check) Check(from && to, "two airports");
+	if (!from || !to) return 0;
+	const auto stop = [&](uint32_t slab) { Order o; o.target = w.Stops()->Plan()->slabs.at(slab).station; return o; };
+	uint16_t model = 0;
+	for (size_t i = 0; i < PlaneModels().size(); i++) if (const PlaneModel &m = PlaneModels()[i]; OnSale(m, 1950) && !m.Rises() && m.runway <= w.Stops()->Plan()->slabs.at(from).field.length) model = uint16_t(i);
+	std::vector<uint32_t> mine;
+	for (int k = 0; k < 4; k++) {
+		const Result one = w.Do({1, PlaneCommand{BuyPlane{k % 2 ? from : to, model}}}, Threads);
+		if (!one.ok) { Check(false, "buying an aircraft: " + one.message); return 0; }
+		mine.push_back(one.id);
+		w.Do({1, PlaneCommand{SetOrders{one.id, k % 2 ? std::vector{stop(from), stop(to)} : std::vector{stop(to), stop(from)}}}}, Threads);
+		const Result go = w.Do({1, PlaneCommand{RunTrain{one.id, true}}}, Threads);
+		if (check && k == 0) Check(go.ok, "it starts " + go.message);
+	}
+	if (check) Check(!w.Do({1, PlaneCommand{BuyPlane{from, 60000}}}, Threads).ok && !w.Do({1, PlaneCommand{BuyPlane{from, model, Cargo(77)}}}, Threads).ok && !w.Do({2, PlaneCommand{SellPlane{mine[0]}}, 2}, Threads).ok, "wrong wishes are refused");
+	std::unique_ptr<World> copy;
+	const Parallel p = Threads;
+	bool refused = false, equal = true;
+	for (int i = 0; i < steps; i++) {
+		w.Step(&p); w.changed.clear();
+		if (copy) { copy->Step(&p); copy->changed.clear(); }
+		if (!check) continue;
+		if (i % 997 == 500) {
+			if (copy) equal &= copy->Digest() == w.Digest();
+			copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
+			if (!copy || copy->Digest() != w.Digest()) { Check(false, "saved with aircraft at step " + std::to_string(i) + " " + why); return 0; }
+		}
+		/* Building something in the way of those that land. */
+		if (i == 3000) {
+			const Slab s = w.Stops()->Plan()->slabs.at(from);
+			const Vec2 q = PlanOf(s)->At(s.field.length / 2.0, 0);
+			const Result away = w.Do({1, Remove{Mm(q.x), Mm(q.y)}}, Threads);
+			refused = !away.ok;
+			std::printf("  removing it: %s\n", away.message.c_str());
+			copy.reset();
+		}
+	}
+	if (check) {
+		int64_t earned = 0;
+		for (auto &[id, s] : w.Air()->planes) { earned += s.earned + s.earned_before; std::printf("  %s: %s\n", s.name.c_str(), w.Air()->StatusOf(s, Planes::Scene{*const_cast<Economy *>(w.Money()), *const_cast<Stations *>(w.Stops()), w.Here()}).c_str()); }
+		Check(earned > 0, "they earn money", double(earned / 100));
+		Check(refused, "an airport in use stays");
+		Check(equal, "a loaded game goes on like the first one");
+	}
+	return w.Digest();
+}
+
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0x73858fa17ea69af7;
-	const uint64_t now = Wilder(9, 40, false);
+	static constexpr uint64_t EXPECTED = 0x993ce276700a679b;
+	uint64_t flown = 0;
+	std::thread other([&] { flown = Flights(6, 6000, false); });
+	const uint64_t wild = Wilder(9, 40, false);
+	other.join();
+	Hasher h;
+	h.Add(wild); h.Add(flown);
+	const uint64_t now = h.hash;
+	Check(flown != 0, "aircraft fly");
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with airports is the same as on other computers");
 }
 
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"field", TestField}, {"wild1", [] { Wilder(1, 150, true); }}, {"wild2", [] { Wilder(2, 150, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"field", TestField}, {"wild1", [] { Wilder(1, 150, true); }}, {"wild2", [] { Wilder(2, 150, true); }}, {"fly", [] { Flights(5, 20000, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
