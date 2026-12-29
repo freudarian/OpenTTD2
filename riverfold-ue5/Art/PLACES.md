@@ -41,4 +41,4 @@ These are soft balls (`Puff`) for the material and the mesh that the game has fo
 - **Smoke:** `PoseSmoke` with the marks `Smoke` of trains, ships and road vehicles. `work` is about 1 when they pull away or climb, .3 at an even speed and 0 when they stand. `ShipCoal` for the steamers Otter and Puffin, `ShipDiesel` for the others, `Trouble` for a breakdown. Steam from the cylinders is `Steam`, for 2 seconds when a train leaves.
 - **Sparks:** at the marks `Spark` with strength .3, at the wheels of a train that brakes hard .6, and 1 for the first second of a crash.
 - **Lamps of aircraft:** `PosePlaneLamps` gives small lamps that also show by day: red left, green right, white at the tail, a red one that blinks, and a strong one while landing. They keep the same number of pieces.
-- **Headlight beams** need no new piece: `LIGHT_BEAM` with `M_Beam` ([LANDMARKS.md](LANDMARKS.md)), at each mark `Front`, tipped down by 0.04, with a stretch of {.25, .35, .35} for a car, {.45, .5, .5} for a train and {.6, .6, .6} for an aircraft that lands. Only when it is dark. That belongs to the night lights at the end.
+- **Headlight beams** are in [NIGHT.md](NIGHT.md).

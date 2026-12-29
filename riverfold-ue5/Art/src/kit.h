@@ -89,6 +89,7 @@ void MakeRig(Shape &s, int index);   ///< Oil rigs.
 void MakeLandmark(Shape &s, int index); ///< Lighthouses and transmitters.
 void MakeHead(Shape &s, int index);  ///< Headquarters.
 void MakeTrouble(Shape &s, int index); ///< Rare events.
+void MakeNight(Shape &s, int index); ///< Light on the ground and in the air.
 void MakePlace(Shape &s, int index); ///< Signs, tolls, entrances and halls.
 void MakeLeaf(Shape &s, int index);  ///< Bridges that open.
 void MakeWay(Shape &s, int index);   ///< Beams and guideways.
