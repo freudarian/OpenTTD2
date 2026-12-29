@@ -66,7 +66,7 @@ static void TestRiver()
 	Check(t.From(s, Barrier::Water).Reaches(near - Vec2{60, 0}, Cargo::People), "but on their own side they come");
 	/* The rules use it. */
 	t.towns.push_back({1, "Bankside", near, 300, 1000});
-	for (int i = 0; i < 20; i++) { House h; h.size = 1; h.p = {far.x + 20, far.y - 100 + i * 10, 5}; t.houses.push_back(h); h.p.x = near.x - 40; t.houses.push_back(h); }
+	for (int i = 0; i < 20; i++) { House h{}; h.size = 1; h.p = {far.x + 20, far.y - 100 + i * 10, 5}; t.houses.push_back(h); h.p.x = near.x - 40; t.houses.push_back(h); }
 	int32_t homes[2];
 	for (int k = 0; k < 2; k++) { t.e.settings[Setting::Walking] = k; for (int i = 0; i < 3; i++) t.st.Step(t.e, t.Here()); homes[k] = t.st.all.at(s).homes; }
 	Check(homes[1] > 0 && homes[0] == 2 * homes[1], "so only half of the houses belong to the station", homes[1]);
