@@ -195,7 +195,7 @@ ClearPlan PlanClear(const Network &net, const Surroundings &around, const Clear 
 			plan.cost += std::llround(p.to - p.from) * 5000 / 1000 * around.rate / 1000;
 		}
 	}
-	plan.ok = !plan.pieces.empty() || !plan.platforms.empty() || !plan.depots.empty() || !plan.yards.empty() || !plan.buildings.empty() || !plan.walls.empty() || c.trees;
+	plan.ok = !plan.pieces.empty() || !plan.platforms.empty() || !plan.depots.empty() || !plan.yards.empty() || !plan.buildings.empty() || !plan.walls.empty() || !plan.harbours.empty() || c.trees;
 	if (!plan.ok) plan.problem = plan.why.empty() ? "There is nothing to clear here." : plan.why;
 	return plan;
 }

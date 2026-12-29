@@ -186,6 +186,37 @@ static void TestMusic()
 	double loud = 0;
 	for (int k = 0; k < 600; k++) { none.on = k < 200; loud = off.Step(0.1, songs, lengths, none).loud; }
 	Check(loud == 0 && off.Step(0.1, {}, {}, MusicWish{}).song == -1, "silence when it is off, or when there are no songs");
+	/* The buttons of the player. */
+	{
+		Jukebox box(5);
+		MusicWish wish;
+		auto run = [&](double seconds) { Jukebox::Now now; for (double t = 0; t < seconds; t += 0.05) now = box.Step(0.05, songs, lengths, wish); return now; };
+		const int one = run(20).song;
+		box.Skip(); const int two = run(20).song;
+		box.Skip(); const int three = run(20).song;
+		box.Back(); const Jukebox::Now again = run(3);
+		box.Back(); const int before_that = run(3).song;
+		box.Back(); const int first = run(3).song;
+		box.Back(); const int still = run(20).song;
+		Check(one != two && two != three && again.song == three && again.at < 3 && before_that == two && first == one && still == one, "back: the beginning of this song, then the one before");
+		box.Skip(); const int forward = run(3).song;
+		box.Skip(); const int forward2 = run(3).song;
+		box.Skip(); const int fresh = run(3).song;
+		Check(forward == two && forward2 == three && fresh != one && fresh != two && fresh != three, "and forward again");
+		box.Back(); box.Back(); Check(run(3).song == two, "back twice at once");
+		run(10);
+		box.Pause(true); const Jukebox::Now held = run(2), later = run(900);
+		Check(held.paused && held.loud == 0 && later.song == two && later.at == held.at, "pause holds the song where it is");
+		box.Pause(false); const Jukebox::Now goes = run(2);
+		Check(!goes.paused && goes.loud > 0.4 && std::abs(goes.at - held.at - 2) < 0.2, "and it goes on from there", goes.at - held.at);
+		wish.mute = true; const Jukebox::Now mute = run(5);
+		Check(mute.loud == 0 && !mute.paused && mute.song == two && mute.at > goes.at + 4.5, "mute: silent, and the song goes on");
+		wish.mute = false; Check(std::abs(run(3).loud - 0.5) < 0.01, "with the same volume as before");
+		box.Pause(true); run(1); box.Skip(); Check(!box.Paused() && run(5).loud > 0, "next goes on playing");
+		bool clean = true;
+		for (const Song &s : Songs()) { const std::string all = s.Name() + s.Artist(); clean &= !s.Name().empty() && !s.Artist().empty() && all.find_first_of("().:/") == std::string::npos && !std::isdigit(uint8_t(s.Name().back())); }
+		Check(clean, "names of songs and artists without numbers behind them and addresses");
+	}
 	std::set<std::string> names;
 	bool named = true;
 	for (int s = 0; s < SOUNDS; s++) { const SoundSpec &spec = SpecOf(Sound(s)); named &= spec.name && spec.reach >= 1 && spec.goes_on == (s < int(Sound::ChurchBell) || s == int(Sound::Tyres)) && names.insert(spec.name).second; }

@@ -21,6 +21,7 @@
 namespace rvui {
 
 using rv::Vec2;
+using rv::Vec3;
 
 /** Every window has a fixed number. Never change one: the game may keep it. */
 enum class Window : uint16_t {
@@ -36,6 +37,10 @@ enum class Window : uint16_t {
 	Play = 110, Players = 111, Chat = 112, HouseRules = 113, ///< Only from Together::Make: see together.h.
 	/* 200 to 299: the own company. See company.h. */
 	Company = 200, FaceMaker = 201, Books = 202, Subsidies = 203, Graphs = 204, League = 205, Final = 206,
+	/* 300 to 399: tools and their panels. See tools.h. */
+	Tools = 300, ChangeTrack = 301, ChangeRoad = 302, ChangeBridge = 303, ClearArea = 304, Crossing = 305, CloseTrack = 306, ShapeLand = 307, Trees = 308,
+	Land = 309, Signs = 310, River = 311, Beside = 312, Improve = 313, Airfield = 314, Points = 315, Demolish = 316,
+	Music = 317,                           ///< The small player. See music.h.
 	/* And the game itself. See game.h. */
 	Settings = 207, Here = 208, Story = 209, Page = 210, Scripts = 211, Rivals = 212, Scenario = 213, GoalMaker = 214, PageMaker = 215, AddOns = 216, Languages = 217, Creative = 218,
 	/* Looking. See camera.h. */
@@ -58,7 +63,10 @@ struct Taste {
 	std::array<See, size_t(Thing::COUNT)> see{};
 	bool near_mouse = true;                ///< While building, trees and houses near the mouse fade by themselves.
 	std::array<bool, size_t(Tag::COUNT)> tags{true, true, true, true, true, true};
-	int32_t song = -1;                     ///< What plays now, for the window. The game fills it in. Not kept.
+	bool mute = false;                     ///< No music for a moment: the song goes on, and the volume is kept.
+	int32_t song = -1;                     ///< What plays now, for the window. The game fills these three in with Fill() of music.h. Not kept.
+	int32_t second = 0;                    ///< Of that song.
+	bool paused = false;
 	bool operator==(const Taste &) const = default;
 };
 
@@ -114,7 +122,7 @@ struct Shoot {
 
 /** Something for the game to write to a file of the player. */
 struct Keep {
-	enum class What : uint8_t { AddOnList, Scenario, COUNT } what = What::AddOnList; ///< Scenario: save this game (Pack) among the scenarios. There is no text then.
+	enum class What : uint8_t { AddOnList, Scenario, Design, COUNT } what = What::AddOnList; ///< Scenario: save this game (Pack) among the scenarios. There is no text then. Design: what lies beside a line, see tools.h; without text it is thrown away.
 	std::string name, text;
 };
 
@@ -125,14 +133,17 @@ struct Act {
 	std::string done;                      ///< To tell when all went well and the last result had no message of its own. May be empty.
 	std::optional<Ask> go;                 ///< The window looks like this now, or another window opens.
 	bool about_new = false;                ///< Put the id of the last result in go->about: for what was just made.
+	bool quiet = false;                    ///< A brush: do not tell when it is refused. The preview shows why.
 	std::optional<Look> look;
 	bool close = false;
 	std::function<std::string()> run;      ///< For playing together, which is not a command. Call it first, on the thread of the game. A text is what went wrong: tell it, and do nothing more.
 	std::optional<Keep> keep;              ///< After the commands.
 	std::optional<Shoot> shoot;
 	std::optional<Taste> taste;            ///< The player likes this from now on. At once: a slider can be heard while it moves.
-	bool next_song = false;                ///< Jukebox::Skip().
-	bool Nothing() const { return this->commands.empty() && !this->go && !this->look && !this->close && !this->run && !this->keep && !this->taste && !this->shoot && !this->next_song; }
+	bool next_song = false;                ///< Jukebox::Skip(). These three: Carry() of music.h does them.
+	bool last_song = false;                ///< Jukebox::Back().
+	std::optional<bool> pause_song;        ///< Jukebox::Pause().
+	bool Nothing() const { return this->commands.empty() && !this->go && !this->look && !this->close && !this->run && !this->keep && !this->taste && !this->shoot && !this->next_song && !this->last_song && !this->pause_song; }
 };
 
 /** What must be asked before a button can do its work. */

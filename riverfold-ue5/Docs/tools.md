@@ -1,0 +1,68 @@
+# Tools to build with
+
+These are the tools that the game did not have yet. Everything is in `Ui`, without Unreal: the options, what the mouse does, what to show, the price or the reason why not, and the command. The header is `Ui/include/rvui/tools.h`. Read [windows.md](windows.md) first.
+
+**What the game has stays as it is.** Drawing roads and tracks, pulling the end of a piece, stations, depots, signals, and the brushes to raise, lower, smooth and flatten are not touched. Use a tool from here only when it is in the hand. When the player takes a tool of the game, forget the `Hand`.
+
+## For the game
+
+1. A button "Tools" on the bar opens `Window::Tools`: all tools in groups, with Undo and Redo. When a click gives a `go` for which `IsTool(go->window)` is true, `hand = Take(world, *go)`.
+2. The panel of the tool is a window as all others: `Make(world, hand.ask)`. After a click, `hand.ask = *act.go`. The options are remembered as long as the game keeps that `Ask`.
+3. In each frame `Reply r = Use(world, hand, mouse)`, then `hand = r.hand`. Carry out `r.act` as for a window, tell `r.say`, and when `r.ask` is there, ask what its input says and carry out `r.ask->then(given)`. `mouse.at` is where the mouse meets the land, or a bridge that is nearer. This takes no time, except in the frame of a click: at most about 10 ms on a map of 8 km.
+4. Some times in a second `Thought t = Think(world, hand)`. When `t.key` is another one than before, `t.work(land)` gives the `Preview`. It holds all it needs except the land, so it can run on the same worker as `MakePlan`. Show the last one until the new one is there.
+5. A `Preview`: draw `marks`, put `Panel()` beside the mouse, and a warning sign at `where`. When it is `ok`, a click does exactly this, for this price. `most`: the price is the most it can be, because a vehicle or a council may keep a part.
+6. Right button or Escape: `Cancel(hand)`. When it gives false, put the tool away. Ctrl and the wheel: `Wheel(hand, steps)` for the size of a brush.
+7. When `act.quiet` is true, do not tell it when the command is refused. A brush sends many of them.
+
+Marks: `Line` has a width and may have arrows. `Area` has corners. `Circle` has one point and a radius. `Spot` has an icon and sometimes a text. They lie on the land, unless `hangs`: then their heights count. Colours: Good is new, Bad goes away, Warning is in the way, Company is the colour of `company`.
+
+## The tools
+
+| Window | Mouse | Options | What it does |
+|---|---|---|---|
+| `ChangeTrack` 301 | click, or pull along it | electric, monorail and so on | Converts own track. |
+| `ChangeRoad` 302 | click, or pull along it | page: kind, direction, tram rails, toll | Changes a road. When a wider road needs the place of houses, it asks first. |
+| `ChangeBridge` 303 | click on a bridge | | Asks which kind, with the price of each. |
+| `ClearArea` 304 | pull a rectangle, or along a line | what may go | Takes away many things at once. Asks first when stations or houses go. |
+| `Crossing` 305 | click on a crossing | page: who goes first, or a roundabout with its radius | The side of the road to drive on is here too: only for the host, and only without vehicles. |
+| `CloseTrack` 306 | click, or pull along it | close or open | No train goes there while it is closed. |
+| `ShapeLand` 307 | brush | page: slope, terraces, cliffs, beach; size, strength, height of steps | A slope: first pull from its beginning to its end, then brush. |
+| `Trees` 308 | brush | page: plant or fell; kind, size, how close | Sends again when the mouse has moved by 0.7 of the radius. |
+| `Land` 309 | pull a rectangle | page: buy or sell | |
+| `Signs` 310 | click, or pull a sign | for all or only the own company | A click on a sign gives it another text. Without a text it goes away. Pulling moves it. |
+| `River` 311 | pull from one place to another | depth | For larger ships. |
+| `Beside` 312 | none | own designs | What comes beside each new road or track, see below. |
+| `Improve` 313 | click | page: second entrance, building over a yard, landing on the headquarters | For stations that are there. |
+| `Airfield` 314 | click on an airport | size, stands, hangars, runways, length, side | A list of own airports. With one of them in `about`: how busy it is, close or open it, and rebuild it with the price. |
+| `Points` 315 | click | page: on the ground, in the air | Waypoints for trains and road vehicles, buoys, and points for aircraft. A click on one renames it or takes it away. |
+| `Demolish` 316 | click | | The remove tool of the game. Only for `Removal`. |
+
+Good width for all of them: 460, in units of a screen that is 1080 high. `Beside` and `Airfield`: 620.
+
+## Designs beside a line
+
+The game has the ready designs behind the V key. `Beside` changes them and makes new ones, also with walls and steps. It holds the design in its `Ask`:
+
+- `DesignOf(ask)` is the design to use while a road or track is drawn. In the place of the own call of `LayOut`: `Beside(world, plan, design, build)` adds everything to the `Build`, or says why it can't.
+- "Keep" gives `Act::keep` with `Keep::What::Design`: write `text` to a file of the player. An empty text means that this design is thrown away. `DesignFrom(text)` reads it back. Put `KeptDesigns(ask, all)` at the end of `sheet.parts`.
+
+## Help for the tools that the game has
+
+- **Price before removing**: `Removal(world, ask, at)` is the preview for the remove tool: what goes away, marked, with its price or the reason why not.
+- **The area a new station serves**: `Served(world, plan, company)` with the `StationPlan` of the preview. Circles for the area, industries with an icon, people, jobs, and the cargo that it brings and takes.
+- **Claimed track**: `Claimed(world, company, low, high)` for the rectangle in the picture, while the signal tool is in the hand. A few times in a second is enough.
+- **Money that floats up**: keep one `Till`, and call `Ring(world, company)` some times in a second. It gives a place and a text such as "+ $ 1,240" for each vehicle that was just paid. Under 0.1 ms with a hundred vehicles. Forget the `Till` when another game is loaded.
+
+## Wrappers
+
+`tools.cpp`, `ways.cpp`, `land.cpp`, `stops.cpp`, `beside.cpp`. `toolkit.h` is only for them.
+
+## Choices that a player may notice
+
+- Pulling less than 3 m counts as a click.
+- Clearing: roads, tracks, canals and stations are chosen at first; houses and trees are not. When a council refuses, its houses and streets stay and the rest goes.
+- Letting go of the button above a window does nothing.
+
+## Tests
+
+`ui_tools_use`, `ui_tools_ships` and `ui_tools_aircraft` take tools by chance, click in their panels and use them everywhere in a world with companies. What the preview allows must happen, for the price that it showed. Only what a vehicle does in that same moment is left out. `ui_tools_steps` is for what takes several steps, `ui_tools_help` for the last chapter, and `ui_tools_designs` builds every design.

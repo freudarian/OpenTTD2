@@ -17,7 +17,7 @@ Write `rvui::` before the names, and no `using namespace rvui`: the rules have o
 
 ## For who makes a window
 
-- Numbers of windows: 1 to 99 vehicles, 100 to 199 maps thread, 200 to 299 models thread. Never change a number.
+- Numbers of windows: 1 to 99 vehicles, 100 to 199 maps thread, 200 to 299 models thread, 300 to 316 tools to build with. Never change a number.
 - A header of your own in `Ui/include/rvui`, one `.cpp` for each group in `Ui/src`, a list of `Maker` like `VehicleWindows()`, and one line in `windows.cpp`.
 - A window only reads the world. Everything that the player chooses is in `Ask`; a click that changes the view gives a new `Ask`, not a command.
 - A button is never enabled when its command would surely be refused. Give the reason with `Grey(button, why)`.
@@ -29,6 +29,8 @@ Write `rvui::` before the names, and no `using namespace rvui`: the rules have o
 
 | Window | Ask | What |
 |---|---|---|
+| `Tools` 300 to `Demolish` 316 | | Tools to build with: [tools.md](tools.md). |
+| `Music` 317 | `taste` | The small music player: [atmosphere.md](atmosphere.md), "The player". |
 | `Fleet` 1 | `kind`, `filter`: state, cargo, group, station | Vehicles of one kind or all. Sort, search, filter, choose. Start, stop, service, to a depot, into a group. Slow in a large game. |
 | `Vehicle` 2 | `kind`, `about` | What it does and why, all commands, name, refit, copy, sell, own service interval, a platform for its line, solve a jam, load, facts. |
 | `Shed` 3 | `kind`, `about` | A depot, shipyard or hangar. For trains a `Strip`: click on wagons, also of several trains, and then on a gap, or on "New train", "Turn round", "Refit" or "Sell". `about` 0: the list of all of them. |

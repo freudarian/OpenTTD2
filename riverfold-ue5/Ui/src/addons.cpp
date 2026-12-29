@@ -1,6 +1,7 @@
 // Riverfold: add-ons and languages, and the list of windows about the game.
 #include "firm.h"
 #include "rvui/game.h"
+#include "rvui/music.h"
 #include <algorithm>
 #include <map>
 #include <set>
@@ -293,6 +294,7 @@ Sheet Make(const Shelf &shelf, const Ask &ask)
 		case Window::Settings: s = MenuSettings(shelf, ask); break;
 		case Window::AddOns: s = MenuAddOns(shelf, ask); break;
 		case Window::Languages: s = MakeLanguages(shelf, ask); break;
+		case Window::Music: s = MakeMusic(ask); break;
 		default: s.gone = true;
 	}
 	s.stamp = DigestOf(s);

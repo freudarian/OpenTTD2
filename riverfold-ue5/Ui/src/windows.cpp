@@ -3,7 +3,9 @@
 #include "rvui/places.h"
 #include "rvui/camera.h"
 #include "rvui/company.h"
+#include "rvui/tools.h"
 #include "rvui/game.h"
+#include "rvui/music.h"
 #include "rvui/vehicles.h"
 
 namespace rvui {
@@ -15,7 +17,9 @@ static std::vector<const std::vector<Maker> *> Lists()
 		&MapWindows(),
 		&PlaceWindows(),
 		&CompanyWindows(),
+		&ToolWindows(),
 		&GameWindows(),
+		&MusicWindows(),
 		&CameraWindows(),
 	};
 }
