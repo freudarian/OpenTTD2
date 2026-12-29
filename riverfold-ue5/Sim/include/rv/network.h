@@ -66,7 +66,7 @@ struct RailSpec { const char *name; int32_t from; int64_t extra; }; ///< Year, a
 const RailSpec &SpecOf(Rail rail);
 
 /** Kinds of roads. Town streets are what towns build. */
-enum class RoadKind : uint8_t { Street, Country, Avenue, Highway, Tramway, COUNT };
+enum class RoadKind : uint8_t { Street, Country, Avenue, Highway, Tramway, Footpath, Cyclepath, COUNT };
 struct RoadSpec {
 	const char *name;
 	int32_t from;            ///< Year.
@@ -79,9 +79,11 @@ struct RoadSpec {
 	int64_t extra;           ///< What each metre costs more than a street, in cents.
 	bool cars;               ///< Everybody may drive here. Otherwise only trams.
 	double kerb;             ///< Height of what lies beside the asphalt.
+	bool path;               ///< For people on foot or on a bicycle. No vehicle comes here.
 	bool Paved() const { return this->kerb > 0.1; } ///< With pavements. Otherwise verges of grass or gravel.
 };
 const RoadSpec &SpecOf(RoadKind road);
+inline bool HasDoors(RoadKind road) { return road < RoadKind::Highway; } ///< Houses, yards and stops can stand beside it.
 
 /* Canals. A ship of 11 m wide that lies 3.5 m deep fits, see Docs/canals.md. */
 constexpr double CANAL_HALF = 10, CANAL_DEPTH = 4; ///< Metres: half the width of the water, and its depth.
@@ -121,8 +123,9 @@ struct Edge {
 	int8_t one_way = 0;               ///< 1: only from a to b, -1: only from b to a.
 	bool tram = false;                ///< Rails for trams in the road, with wires.
 	std::vector<Lock> locks;          ///< Of a canal, from a to b.
+	uint8_t toll = 0;                 ///< What others pay on a road of a company. 0: nothing, 1 to 3: low, normal, high. See TollFor.
 	/** The line follows from the path. */
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.a, s.b, s.path.arcs, s.path.length, s.z, s.bridge, s.crossings, s.cut_a, s.cut_b, s.owner, s.bridge_kind, s.rail, s.road, s.one_way, s.tram); a.Since(2, s.locks); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.a, s.b, s.path.arcs, s.path.length, s.z, s.bridge, s.crossings, s.cut_a, s.cut_b, s.owner, s.bridge_kind, s.rail, s.road, s.one_way, s.tram); a.Since(2, s.locks); a.Since(2, s.toll); }
 
 	double Length() const { return this->path.length; }
 	double Spacing() const { return this->path.length / (this->line.size() - 1); }

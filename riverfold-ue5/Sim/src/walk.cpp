@@ -10,6 +10,8 @@ namespace rv {
 
 using namespace tune;
 
+static bool OnFoot(RoadKind road) { return road == RoadKind::Footpath || road == RoadKind::Cyclepath || (SpecOf(road).cars && road != RoadKind::Highway); }
+
 Walk::Walk(const Place &place, const Layout &layout, const std::vector<const Berth *> &berths, Barrier barrier)
 {
 	double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -42,8 +44,8 @@ Walk::Walk(const Place &place, const Layout &layout, const std::vector<const Ber
 	/* A bridge leads over it, and a level crossing through. */
 	if (any) for (uint32_t id : near) {
 		const Edge &e = *place.net.GetEdge(id);
-		if (e.kind == Kind::Road && SpecOf(e.road).cars && e.road != RoadKind::Highway) along(e, [&](int c, double s) { if (e.On(s) == Bed::Bridge || e.On(std::max(s - 15, 0.0)) == Bed::Bridge || e.On(std::min(s + 15, e.Length())) == Bed::Bridge) shut[c] = 0; });
-		if (e.kind == Kind::Road && barrier == Barrier::Tracks) for (double s : e.crossings) for (double off = -25; off <= 25; off += 5) if (const int c = cell(e.path.At(std::clamp(s + off, 0.0, e.Length()))); c >= 0) shut[c] = 0;
+		if (e.kind == Kind::Road && OnFoot(e.road)) along(e, [&](int c, double s) { if (e.On(s) == Bed::Bridge || e.On(std::max(s - 15, 0.0)) == Bed::Bridge || e.On(std::min(s + 15, e.Length())) == Bed::Bridge) shut[c] = 0; });
+		if (e.kind == Kind::Road && OnFoot(e.road) && barrier == Barrier::Tracks) for (double s : e.crossings) for (double off = -25; off <= 25; off += 5) if (const int c = cell(e.path.At(std::clamp(s + off, 0.0, e.Length()))); c >= 0) shut[c] = 0;
 	}
 	if (!any) return;
 

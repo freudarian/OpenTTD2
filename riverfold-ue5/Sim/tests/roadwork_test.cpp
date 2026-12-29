@@ -56,6 +56,7 @@ static void TestCrossings()
 		Network net;
 		const uint32_t middle = net.AddNode({0, 0, 10});
 		const double tilt = r.Below(60) / 1000.0;
+		const bool paths = r.Below(2) == 0; // These never meet a highway.
 		for (double angle : angles) {
 			const Vec2 way{Cos(angle * PI / 180), Sin(angle * PI / 180)}, end = way * 160;
 			const double slope = tilt * way.x;
@@ -64,7 +65,7 @@ static void TestCrossings()
 			for (int k = 0; k <= 80; k++) z.push_back(10 + slope * 2 * k);
 			const uint32_t id = net.AddEdge(Kind::Road, middle, far, Path::Straight({0, 0}, end), z, std::vector<uint8_t>(z.size(), 0));
 			auto e = std::make_shared<Edge>(*net.GetEdge(id));
-			e->road = RoadKind(r.Below(int(RoadKind::COUNT)));
+			do e->road = RoadKind(r.Below(int(RoadKind::COUNT))); while (paths ? e->road == RoadKind::Highway : SpecOf(e->road).path);
 			net.Replace(e);
 		}
 		made++;
@@ -140,6 +141,19 @@ static void TestKinds()
 	Check(r.ok && Healthy(w, why), "a highway across it " + r.message + why);
 	r = w.Do({1, Build{Road(RoadKind::Street, p + Vec2{0, 14}, p + Vec2{80, 14})}}, Threads);
 	Check(!r.ok, "no street on the pavement of the avenue: " + r.message);
+	/* Paths. */
+	r = w.Do({1, Build{Road(RoadKind::Footpath, p + Vec2{50, 0}, p + Vec2{50, 80})}}, Threads);
+	Check(r.ok && Healthy(w, why), "a footpath from the avenue " + r.message + why, double(r.cost) / 100);
+	Check(w.Roads()->Map()->Of(w.Net()->Nearest(p + Vec2{50, 40}, 5, Kind::Road).edge) && !w.Roads()->Map()->Of(w.Net()->Nearest(p + Vec2{50, 40}, 5, Kind::Road).edge)->cars && !w.Roads()->Map()->Of(w.Net()->Nearest(p + Vec2{50, 40}, 5, Kind::Road).edge)->tram, "no vehicle goes there");
+	StationDraft stop;
+	stop.kind = StopKind::Bus; stop.ax = Mm(p.x + 50); stop.ay = Mm(p.y + 40);
+	r = w.Do({1, BuildStation{stop}}, Threads);
+	Check(!r.ok, "no stop on it: " + r.message);
+	r = w.Do({1, Build{Road(RoadKind::Cyclepath, p + Vec2{420, 50}, p + Vec2{480, 50})}}, Threads);
+	Check(!r.ok, "no cycle path on to a highway: " + r.message);
+	r = w.Do({1, Build{Road(RoadKind::Cyclepath, p + Vec2{330, 50}, p + Vec2{510, 50})}}, Threads);
+	Check(!r.ok, "or across it: " + r.message);
+	Check(w.Do({1, Undo{}}, Threads).ok, "undo the footpath");
 	Draft track = std::get<Build>(Line(Kind::Track, p + Vec2{350, 60}, p + Vec2{550, 60}).what).draft;
 	r = w.Do({1, Build{track}}, Threads);
 	Check(!r.ok, "no track across a highway: " + r.message);
@@ -286,7 +300,7 @@ static Command WildRoad(const World &w, Random &r, Vec2 middle, double size)
 		return out;
 	}
 	if (auto *b = std::get_if<Build>(&c.what); b && b->draft.kind == Kind::Road && r.Below(3)) {
-		b->draft.road = RoadKind(r.Below(5));
+		b->draft.road = RoadKind(r.Below(int(RoadKind::COUNT)));
 		b->draft.one_way = int8_t(int(r.Below(3)) - 1);
 		b->draft.tram = r.Below(4) == 0;
 		if (r.Below(8) == 0) { b->draft.beside = Draft::Beside::Parallel; b->draft.apart = 15000; }
@@ -327,7 +341,7 @@ static void TestWild(uint32_t seed)
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x777e42eaa83457af;
+	constexpr uint64_t EXPECTED = 0xc3d088cffe49e530;
 	uint64_t digest[2];
 	const NewGame game = Rich(3);
 	auto play = [&](int k) {

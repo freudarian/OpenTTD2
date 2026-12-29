@@ -1,6 +1,7 @@
 // Riverfold: the whole state of a game. It changes in two ways only: by commands, in order, and by steps of 1/20 s.
 // The same start, commands and steps give the same world on every computer. See Docs/borders.md.
 #pragma once
+#include "rv/addon.h"
 #include "rv/around.h"
 #include "rv/canal.h"
 #include "rv/disaster.h"
@@ -162,6 +163,7 @@ public:
 private:
 	friend std::unique_ptr<World> Unpack(const std::vector<uint8_t> &, const Parallel &, std::string &, const MapProgress &, std::shared_ptr<const MapPlan>);
 	explicit World(std::shared_ptr<const MapPlan> map);  ///< Empty, to be filled by Unpack().
+	WorldHere here;                                      ///< The add-ons stay as they are while it exists.
 	struct Past {
 		std::vector<Woods::Change> woods;
 		std::vector<Scars::Change> scars;

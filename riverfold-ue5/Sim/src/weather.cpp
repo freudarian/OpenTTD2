@@ -1,5 +1,6 @@
 // Riverfold: light, weather and seasons.
 #include "rv/weather.h"
+#include "rv/addon.h"
 #include "rv/tuning.h"
 
 namespace rv {
@@ -189,7 +190,7 @@ bool WindowLit(const Building &b, uint32_t window, double hour, double darkness)
 		if (late > 28.5) return late > 29.2 + 1.8 * two;             // Up early.
 		return late < 21.5 + 3.2 * two * two + (three > 0.98 ? 3 : 0);  // And a few read all night.
 	}
-	switch (b.kind) {
+	switch (LikeOf(b.kind)) {
 		case BuildingKind::Hospital: return three < 0.7;
 		case BuildingKind::FireStation: return three < 0.5;
 		case BuildingKind::Inn: case BuildingKind::Theatre: return late < 23.5 + two;

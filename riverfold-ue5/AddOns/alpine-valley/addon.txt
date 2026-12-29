@@ -1,0 +1,80 @@
+# An example. Every line here can be changed. Docs/add-ons.md explains all words.
+addon alpine-valley
+name Alpine valley
+maker Riverfold
+version 1
+license CC0
+about A mountain railway, a post bus, a cheese dairy and names for towns in the Alps.
+
+setting cost 100 50 200 10 Prices of its vehicles, in per cent
+setting dairy 1 0 1 1 Cheese dairies
+
+file sound edelweiss-whistle sounds/whistle.ogg
+
+train edelweiss
+	like badger
+	name Edelweiss
+	about Small wheels, great heart. Climbs where goats turn back.
+	years 1911 1968
+	price 390000 x cost
+	speed 55
+	power 700
+	pull 260
+	picture models/edelweiss.glb
+
+train saloon
+	like swift-coach
+	name Panorama saloon
+	about Windows up to the roof, for people who came for the view.
+	years 1925
+	room 48
+
+road post-bus
+	like ladybird
+	name Marmot
+	about The yellow bus with the three-note horn.
+	years 1921 1980
+	price 52000 x cost
+	power 90
+
+ship lake-steamer
+	like puffin
+	name Kingfisher
+	about White paddle steamer with a brass band on Sundays.
+
+aircraft glacier
+	like curlew
+	name Chamois
+	about Lands beside the glacier, if the pilot has had coffee.
+
+house chalet
+	like cottage
+	name chalet
+	size 11 9
+	floors 2 3
+	homes 4
+	often 0 4 30 40
+
+industry dairy
+	like food-works
+	only dairy 1
+	name cheese dairy
+	climates mild north
+	site 60 44
+	often 9
+	recipe 80: 2 animals > 1 food
+	part hall 1 24 14 8
+	part silo 2 5 5 10
+	part barn 1 16 12 7
+
+names alps
+	name Alpine
+	first Edel, Stein, Gams, Fern, Hoch, Nieder, Silber, Lawin, Murmel, Arven, Zirben, Gletsch
+	last wald, tal, matt, alm, egg, berg
+	hill horn, joch, spitz, grat
+	river bach, brugg, furt
+	before Ober, Unter
+
+change train molehill
+	about Small steam engine for short lines and yards. In the valley they call it Mole.
+	years 1890 1960

@@ -2,7 +2,7 @@
 //
 // A bus with 34 seats costs 45,000, a thirteenth of the first train, and runs for 9,000 a year. With half its seats taken
 // over 1.5 km it earns that back in about five years. Trucks earn less for each tonne than a train, but need no track.
-#include "rv/traffic.h"
+#include "own.h"
 #include "rv/tuning.h"
 
 namespace rv {
@@ -11,7 +11,7 @@ using namespace tune;
 
 static constexpr uint32_t Looks(std::initializer_list<CargoLook> all) { uint32_t bits = 0; for (CargoLook l : all) bits |= 1u << int(l); return bits; }
 
-const std::vector<RoadModel> &RoadModels()
+const std::vector<RoadModel> &OwnRoads()
 {
 	constexpr int64_t K = 100000; // A thousand, in cents.
 	/* Trucks get another body for another cargo. Only mail has its own vans. */

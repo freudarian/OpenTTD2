@@ -1,5 +1,6 @@
 // Riverfold: which sound happens where, music, and the camera that travels by itself.
 #include "rv/sound.h"
+#include "rv/addon.h"
 #include "rv/tuning.h"
 
 namespace rv {
@@ -179,7 +180,7 @@ std::vector<Voice> VoicesNear(const World &w, const Listener &l)
 	const int32_t day = economy->clock.day;
 	for (auto &[id, i] : economy->industries) {
 		if (!i.site || far(i.site->x / 1000.0, i.site->y / 1000.0, 700) || !Awake(i, day)) continue;
-		const Sound sound = WorksSound(i.kind);
+		const Sound sound = WorksSound(LikeOf(i.kind));
 		if (sound == Sound::COUNT) continue;
 		const Vec2 p{i.site->x / 1000.0, i.site->y / 1000.0};
 		add(sound, Key(9, id), {p.x, p.y, w.land.Height(p.x, p.y)}, 0.45 + 0.3 * Clamp01(i.level / 2000.0), 0, Clamp01(i.level / 2000.0));
@@ -192,7 +193,7 @@ std::vector<Voice> VoicesNear(const World &w, const Listener &l)
 		if (std::any_of(s.here.begin(), s.here.end(), [&](auto &h) { return w.Fleet()->ships.contains(h.first); })) add(Sound::Harbour, Key(11, id), at, 0.5, 0, 0.6);
 	}
 	if (light.hour > 7.5 && light.hour < 15) for (const BuildingPtr &b : w.Homes()->Near(l.ear.XY() - Vec2{260, 260}, l.ear.XY() + Vec2{260, 260})) {
-		if (b->kind == BuildingKind::MarketHall || b->kind == BuildingKind::Square) add(Sound::Market, Key(12, b->id), b->p, 0.5 * SmoothStep(7.5, 9, light.hour) * SmoothStep(15, 13.5, light.hour), 0, 0.5);
+		if (const BuildingKind kind = LikeOf(b->kind); kind == BuildingKind::MarketHall || kind == BuildingKind::Square) add(Sound::Market, Key(12, b->id), b->p, 0.5 * SmoothStep(7.5, 9, light.hour) * SmoothStep(15, 13.5, light.hour), 0, 0.5);
 	}
 	for (auto &[id, d] : w.Trouble().now) if (d.phase == Disaster::Phase::Stays && (d.kind == DisasterKind::Raid || d.kind == DisasterKind::Airship)) add(Sound::Fire, Key(13, id), d.Where(int64_t(w.tick)), 0.9, 0, 1);
 
@@ -306,7 +307,7 @@ std::vector<Noted> Ears::Listen(const World &w, const Listener &l)
 	/* Church bells at eight, noon and six. */
 	const double from = before * World::STEP, to = now * World::STEP, h0 = HourAt(from, l.sky), h1 = HourAt(to, l.sky);
 	if (l.sky.hold < 0) for (double hour : {8.0, 12.0, 18.0}) if (h0 < hour && h1 >= hour && h1 - h0 < 6) {
-		for (const BuildingPtr &b : w.Homes()->Near(l.ear.XY() - Vec2{1100, 1100}, l.ear.XY() + Vec2{1100, 1100})) if (b->kind == BuildingKind::Church || b->kind == BuildingKind::Chapel) add(Sound::ChurchBell, b->p, 0.8);
+		for (const BuildingPtr &b : w.Homes()->Near(l.ear.XY() - Vec2{1100, 1100}, l.ear.XY() + Vec2{1100, 1100})) if (const BuildingKind kind = LikeOf(b->kind); kind == BuildingKind::Church || kind == BuildingKind::Chapel) add(Sound::ChurchBell, b->p, 0.8);
 	}
 	const MapPlan &map = *w.Map();
 	const Season season = SeasonOf(economy->Today().day_of_year, map.Choices().climate, l.sky);

@@ -3,7 +3,7 @@
 // A ship carries as much as several trains and needs no track, so it costs less for each tonne and kilometre than anything
 // else. It pays with time: the first ones do 30 km/h, less than half as fast as a train. Prices lie between one train and four.
 // There are only five sizes, so that players learn quickly which water is wide enough, and the game keeps few charts.
-#include "rv/ships.h"
+#include "own.h"
 #include "rv/tuning.h"
 
 namespace rv {
@@ -12,7 +12,7 @@ using namespace tune;
 
 static constexpr uint32_t Looks(std::initializer_list<CargoLook> all) { uint32_t bits = 0; for (CargoLook l : all) bits |= 1u << int(l); return bits; }
 
-const std::vector<ShipModel> &ShipModels()
+const std::vector<ShipModel> &OwnShips()
 {
 	constexpr int64_t K = 100000; // A thousand, in cents.
 	constexpr uint32_t DRY = Looks({CargoLook::Heap, CargoLook::Logs, CargoLook::Stack, CargoLook::Sacks, CargoLook::Animals, CargoLook::Crates, CargoLook::Containers, CargoLook::Rolls, CargoLook::Safe});

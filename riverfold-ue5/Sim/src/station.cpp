@@ -1,4 +1,5 @@
 // Riverfold: stations: names, what is in reach, ratings, waiting cargo, loading and unloading.
+#include "rv/addon.h"
 #include "rv/airfield.h"
 #include "rv/station.h"
 #include "rv/walk.h"
@@ -30,7 +31,7 @@ HouseLife LifeOf(const Building &b, int32_t day)
 {
 	if (b.empty || StepOf(b, day) != BuildStep::Finished) return {};
 	HouseLife life{b.Homes(), b.Jobs(), 0, 0};
-	switch (b.kind) {
+	switch (LikeOf(b.kind)) {
 		case BuildingKind::Shop: life.shops = 5; break;
 		case BuildingKind::Inn: life.shops = 3; life.visits = 25; break;
 		case BuildingKind::MarketHall: life.shops = 20; break;

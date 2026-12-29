@@ -1,4 +1,5 @@
 // Riverfold: disasters in the world. The looks, stories and numbers are our own.
+#include "rv/addon.h"
 #include "rv/world.h"
 #include "rv/airfield.h"
 #include "rv/bays.h"
@@ -32,7 +33,7 @@ Vec3 Disaster::Where(int64_t tick, double part) const
 	return {Lerp(this->from.x, this->to.x, t), Lerp(this->from.y, this->to.y, t), Lerp(this->from.z, this->to.z, t)};
 }
 
-static bool IsMine(Works w) { return w == Works::CoalMine || w == Works::IronMine || w == Works::CopperMine || w == Works::GemMine || w == Works::GoldMine; }
+static bool IsMine(Works kind) { const Works w = LikeOf(kind); return w == Works::CoalMine || w == Works::IronMine || w == Works::CopperMine || w == Works::GemMine || w == Works::GoldMine; }
 
 /** Open ground without anything that somebody has made. */
 bool World::Empty(Vec2 p, double room) const

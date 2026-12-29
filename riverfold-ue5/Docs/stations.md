@@ -61,7 +61,7 @@ Orders to load: what is there, full with all kinds, full with any kind, nothing.
 People walk around what is in their way (`rv/walk.h`). The setting "Walking to stations" chooses:
 
 - 0: straight ahead, as before.
-- 1, the usual one: water keeps them away, as wide as a boat needs it, and canals. A road bridge leads over it.
+- 1, the usual one: water keeps them away, as wide as a boat needs it, and canals. A bridge of a street, footpath or cycle path leads over it.
 - 2, strict: tracks too. A station with a building is only served on the side of the building, on others only through level crossings, bridges, or a second entrance.
 
 **For the picture:** `Walk(place, layout, stops, barrier)` with `Reaches(p, cargo)` and `Metres(p)`, in squares of 20 m. Use it with `StationPlan::layout` for the served area in the preview, or the player sees a circle that is not true. When `Open()`, the circle is right. It takes about 0.15 ms.

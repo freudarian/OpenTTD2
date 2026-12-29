@@ -1031,7 +1031,7 @@ static void AddTo(Hasher &h, const Edge &edge)
 	const Edge *e = &edge;
 	auto add = [&](uint64_t v) { h.Add(v); };
 	auto real = [&](double v) { h.Number(v); };
-	add(e->id); add(uint64_t(e->kind)); add(e->a); add(e->b); if (e->owner) add(e->owner); if (e->rail != Rail::Plain) add(1000 + uint64_t(e->rail)); if (e->bridge_kind != BridgeKind::Auto) add(2000 + uint64_t(e->bridge_kind)); if (e->road != RoadKind::Street || e->one_way || e->tram) add(3000 + uint64_t(e->road) * 6 + uint64_t(e->one_way + 1) * 2 + e->tram); real(e->cut_a); real(e->cut_b);
+	add(e->id); add(uint64_t(e->kind)); add(e->a); add(e->b); if (e->owner) add(e->owner); if (e->rail != Rail::Plain) add(1000 + uint64_t(e->rail)); if (e->bridge_kind != BridgeKind::Auto) add(2000 + uint64_t(e->bridge_kind)); if (e->road != RoadKind::Street || e->one_way || e->tram) add(3000 + uint64_t(e->road) * 6 + uint64_t(e->one_way + 1) * 2 + e->tram); if (e->toll) add(4000 + e->toll); real(e->cut_a); real(e->cut_b);
 	for (const Arc &a : e->path.arcs) { real(a.start.x); real(a.start.y); real(a.dir.x); real(a.dir.y); real(a.curve); real(a.length); }
 	for (double z : e->z) real(z);
 	for (uint8_t b : e->bridge) add(b);

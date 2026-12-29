@@ -1,4 +1,5 @@
 // Riverfold: towns in the world. Here their plans become streets, houses and money.
+#include "rv/addon.h"
 #include "rv/tuning.h"
 #include "rv/world.h"
 #include <set>
@@ -153,7 +154,7 @@ void World::Raise(Building b)
 void World::Stand(const Building &b)
 {
 	TownData &t = this->towns->list.at(b.town);
-	t.begun += b.Homes(); t.buildings++; t.have[size_t(b.kind)]++;
+	t.begun += b.Homes(); t.buildings++; t.have[size_t(LikeOf(b.kind))]++;
 	this->towns->buildings.Add(std::make_shared<Building>(b));
 	this->Touch(b.p.XY());
 	this->homes_copy = nullptr; this->woods_copy = nullptr;
@@ -254,7 +255,7 @@ void World::TownMonth(TownData &t)
 	for (const auto &[number, i] : this->economy->industries) {
 		const double far = (t.Centre() - i.site->Middle()).Length() - t.Radius();
 		if (far < 900) t.work_near += this->economy->LifeOf(i) * 6 / 10;
-		if (far < 0 && i.kind == Works::WaterTower && day - i.last_got < 45) all.Got(t.id, 0, Cargo::Water, 1, day);
+		if (far < 0 && LikeOf(i.kind) == Works::WaterTower && day - i.last_got < 45) all.Got(t.id, 0, Cargo::Water, 1, day);
 	}
 	all.Month(t.id, day);
 	t.speed = all.SpeedOf(t, *this->map, day);
@@ -439,7 +440,7 @@ Result World::Run(uint8_t, const PutBuilding &c)
 	if (!this->Creative()) return No(ONLY_CREATIVE);
 	const Vec2 p{c.x / 1000.0, c.y / 1000.0};
 	const TownData *t = this->towns->At(p, 300);
-	if (!t || c.kind >= BuildingKind::COUNT) return No("There is no town here.");
+	if (!t || !Known(c.kind)) return No("There is no town here.");
 	Hit h = this->net->Nearest(p, 60, Kind::Road);
 	if (h.edge == 0) return No("A building needs a street.");
 	const Edge &e = *this->net->GetEdge(h.edge);

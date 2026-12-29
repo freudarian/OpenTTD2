@@ -226,6 +226,7 @@ private:
 	std::map<Lane, std::vector<std::pair<uint32_t, Borrowed>>, bool (*)(const Lane &, const Lane &)> borrowed{[](const Lane &a, const Lane &b) { return a.edge != b.edge ? a.edge < b.edge : a.forward != b.forward ? a.forward < b.forward : a.index < b.index; }};
 	LayoutPtr seen;
 	mutable int64_t searches = 0;          ///< To see who has looked for a way.
+	std::vector<std::pair<uint32_t, uint32_t>> passed; ///< Who has left which toll road in this step.
 	std::map<uint32_t, uint32_t> gate_of;  ///< Who drives in or out of each depot.
 
 	struct Goal { RoadVehicle::Aim aim = RoadVehicle::Aim::None; uint32_t id = 0; Way way; double s = 0; double extra = 0; };
@@ -259,6 +260,7 @@ private:
 	void Overtake(Mover &mover, double leader_gap, const Mover &leader);
 	void Passing(Mover &mover);
 	void Trim(Mover &mover, int64_t tick);
+	void Tolls(Scene &scene);
 	bool MayUse(const Mover &mover, uint32_t edge) const;
 	const RoadVehicle *Company(const Mover &mover) const;
 	void Gates(Scene &scene, const Trains &trains);

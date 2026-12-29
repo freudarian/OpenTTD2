@@ -416,6 +416,7 @@ struct Builder {
 		Hit h = net.Nearest(a, 14, Kind::Road);
 		if (h.edge == 0) return this->Fail(a, "Put a stop on a road.");
 		const Edge &e = *net.GetEdge(h.edge);
+		if (SpecOf(e.road).path) return this->Fail(a, "No vehicle comes on this path. Put the stop on a road.");
 		if (e.owner && e.owner != this->company && !(this->around && this->around->stops_for_all)) return this->Fail(a, "This road belongs to another company.");
 		double lo = std::max(e.cut_a, 2.0) + 3 + STOP_LENGTH / 2, hi = e.Length() - std::max(e.cut_b, 2.0) - 3 - STOP_LENGTH / 2;
 		if (lo > hi) return this->Fail(a, "This piece of road is too short for a stop.");
@@ -599,6 +600,7 @@ struct Builder {
 		const RoadSpec &spec = SpecOf(e.road);
 		if (e.owner && e.owner != this->company) return this->Fail(mouse, "This road belongs to another company.");
 		if (e.road == RoadKind::Highway) return this->Fail(mouse, "Nothing can drive out on to a highway. Choose another road.");
+		if (spec.path) return this->Fail(mouse, "No vehicle comes on this path. Choose a road.");
 		if (!spec.cars) return this->Fail(mouse, "Only trams drive here. Choose a road.");
 		const double length = BaysLong(count), lo = std::max(e.cut_a, 2.0) + 3, hi = e.Length() - std::max(e.cut_b, 2.0) - 3 - length;
 		if (lo > hi) return this->Fail(mouse, Text("This piece of road is too short for %d bays: it needs %.0f m without a crossing.", count, length + 6));
