@@ -5,6 +5,7 @@
 #include "RvSim.h"
 #include "rvart/line.h"
 #include "rvart/road.h"
+#include "rvart/roadside.h"
 #include "rvart/town.h"
 #include "rvart/station.h"
 #include "rvart/train.h"
@@ -34,6 +35,8 @@ struct FRvHomesWanted
 	TArray<rv::SitePtr> Sites;
 	TArray<uint32> Slabs, Depots;              ///< Platforms and depots that belong to this square.
 	TArray<uint32> Spans;                      ///< Roads and tracks with a bridge or a tunnel.
+	TArray<uint32> Yards, Stops;               ///< Depots beside a road, and stops at the kerb.
+	TArray<uint32> Trams;                      ///< Roads with rails.
 	bool bTrees = false;                       ///< Gives each house of the test region a tree behind it, to measure gardens.
 };
 /** Runs on any thread. */
@@ -41,6 +44,9 @@ FRvHomes MakeHomes(const rv::Terrain& Land, const FRvHomesWanted& Wanted);
 FTransform PlaceOf(const rv::art::Placement& P);
 /** x along a direction, z up. */
 rv::art::Frame FrameAt(const rv::Vec3& P, rv::Vec2 Way);
+/** A stop at the kerb as the models want it. False: its road is gone. */
+bool StopArtOf(const rv::Network& Net, const rv::Lanes& Lanes, const rv::Berth& B, int32 Year, rv::art::StopArt& Out);
+inline rv::art::Frame GateOf(const rv::Yard& Y) { return FrameAt(Y.p, Y.in); }
 const rv::art::V3 CompanyColour{0.028, 0.136, 0.112};
 /** How near a piece must be: 0 and 1 always, 2 within about a kilometre, 3 close by. */
 int32 LevelOf(int32 Piece);

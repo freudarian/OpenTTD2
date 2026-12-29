@@ -48,6 +48,14 @@ struct FRvGate
 	std::vector<double> Tracks;   ///< Metres across the tracks, from the middle.
 	FVector Place = FVector::ZeroVector;
 };
+/** One arm of a crossing that can get traffic lights. */
+struct FRvLampArm
+{
+	uint32 Node = 0, Edge = 0;
+	bool bForward = true, bWide = false;
+	double Kerb = 0;
+	FVector Place = FVector::ZeroVector, Back = FVector::ZeroVector; ///< Where the first one waits at the edge of the asphalt, and the direction to who waits.
+};
 /** For the windows. Made a few times in a second. */
 struct FRvTrainInfo
 {
@@ -59,8 +67,9 @@ struct FRvTrainInfo
 	std::vector<rv::Order> Orders;
 	TArray<FString> OrderNames, Odd;
 	TArray<uint16> Models;
+	bool bRoad = false, bTram = false;    ///< A bus, a truck or a tram: Models has its one model.
 };
-struct FRvStationInfo { uint32 Id = 0; uint8 Company = 0; FString Name; FVector2D Place = FVector2D::ZeroVector; TArray<FString> Lines; };
+struct FRvStationInfo { uint32 Id = 0; uint8 Company = 0; int32 Waiting = 0; FString Name; FVector2D Place = FVector2D::ZeroVector; TArray<FString> Lines; };
 struct FRvInfos { TArray<FRvTrainInfo> Trains; TArray<FRvStationInfo> Stations; };
 
 struct FRvTownInfo
@@ -115,6 +124,9 @@ struct FRvMoment
 	rv::LanesPtr Lanes;                                      ///< Null in the test region.
 	TArray<FRvRoadView> Wheels;                              ///< Vehicles of companies in order of their numbers, then the cars near the camera in order of theirs.
 	TSharedPtr<const TArray<FRvGate>, ESPMode::ThreadSafe> Gates;
+	TSharedPtr<const TArray<FRvLampArm>, ESPMode::ThreadSafe> Arms;
+	TArray<uint8> Lamps;                  ///< For each arm: 0 no lights or far away, 1 red, 2 green.
+	TSet<uint32> DoorsWanted;             ///< Depots beside a road where a vehicle drives in or out.
 	TBitArray<> Shut;                                        ///< For each of the gates.
 	std::vector<rv::RoadWreck> RoadWrecks;
 	TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> Infos;

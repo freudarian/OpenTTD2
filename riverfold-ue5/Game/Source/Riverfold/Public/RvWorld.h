@@ -68,7 +68,7 @@ struct FRvHomeCell
 	bool bBusy = false;
 	TArray<rv::House> Houses;
 	TArray<rv::SitePtr> Sites;
-	TArray<uint32> Slabs, Depots, Spans;
+	TArray<uint32> Slabs, Depots, Spans, Yards, Stops, Trams;
 	FRvHomes Content;
 	uint32 Version = 0;              ///< Of the content.
 	int32 Level = 0;                 ///< How much of it is shown: 0 nothing, 3 everything.
@@ -95,8 +95,9 @@ struct FRvPuff { FVector Place, Speed; float Age = 0, Life = 1, Size = 1, Grow =
 /** What the player wants to build at a station or on the tracks, and what the rules say about it. */
 struct FRvWish
 {
-	bool bStation = false;
+	bool bStation = false, bRoad = false;
 	rv::StationDraft Station;
+	rv::RoadDraft Road;                   ///< A depot beside a road.
 	rv::RailDraft Rail;
 	bool Same(const FRvWish& O) const;
 };
@@ -213,6 +214,7 @@ protected:
 	TMap<uint32, double> Runs;               ///< How long each industry has worked, for its wheels.
 	rv::LayoutPtr ShownLayout;
 	rv::RailsPtr ShownRails;
+	rv::StreetsPtr ShownStreets;
 	TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Earlier; ///< The step before this one.
 	TMap<uint32, float> DoorsOpen;           ///< Of buses and trams at a stop.
 	TMap<uint64, float> Barriers;            ///< How far the arms of each level crossing are down.

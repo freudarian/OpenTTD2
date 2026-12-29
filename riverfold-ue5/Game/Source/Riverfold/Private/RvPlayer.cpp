@@ -158,6 +158,13 @@ void ARvPlayer::Play(float Delta)
 	if (Hit(EKeys::Escape)) { if (Sheet && !bChain) OpenSheet(RvNoSheet); else if (bChain) EndChain(); else ChooseTool(RvLook); }
 	if (Hit(EKeys::Z) && (Down(EKeys::LeftControl) || Down(EKeys::RightControl))) Undo();
 	if (Hit(EKeys::X) && Tool == RvDrawRoad) bStraight = !bStraight;
+	if (Tool == RvDrawRoad)
+	{
+		/* Only the kinds that exist in this year. */
+		if (Hit(EKeys::K)) do RoadSort = RoadKind((int32(RoadSort) + 1) % int32(RoadKind::COUNT)); while (RoadSort != RoadKind::Street && SpecOf(RoadSort).from > World->Now().Date.year);
+		if (Hit(EKeys::O)) bRoadOneWay = !bRoadOneWay;
+		if (Hit(EKeys::Y)) bRoadRails = !bRoadRails;
+	}
 	if (Hit(EKeys::G) && (Tool == RvDrawRoad || Tool == RvDrawTrack)) bSteady = !bSteady;
 	/* The next kind of bridge that exists in this year. */
 	if (Hit(EKeys::B) && (Tool == RvDrawRoad || Tool == RvDrawTrack)) do Bridge = BridgeKind((int32(Bridge) + 1) % int32(BridgeKind::COUNT)); while (Bridge != BridgeKind::Auto && SpecOf(Bridge).from > World->Now().Date.year);
@@ -267,6 +274,7 @@ Draft ARvPlayer::MakeDraft(const FVector2D& To) const
 	D.straight = bStraight;
 	D.steady = bSteady;
 	D.bridge = Bridge;
+	if (D.kind == Kind::Road) { D.road = RoadSort; D.one_way = bRoadOneWay ? 1 : 0; D.tram = bRoadRails; }
 	return D;
 }
 
@@ -884,16 +892,23 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 		Y += 21 * S;
 	};
 	const bool bRoad = Kind == Kind::Road;
-	DrawRect(Panel, X, Y, W, (Plan && Plan->line.size() > 1 ? 364 + (Plan->bridge_length > 0 ? 21 : 0) + (Plan->tunnel_length > 0 ? 21 : 0) : 140) * S);
+	DrawRect(Panel, X, Y, W, ((Plan && Plan->line.size() > 1 ? 364 + (Plan->bridge_length > 0 ? 21 : 0) + (Plan->tunnel_length > 0 ? 21 : 0) : 140) + (bRoad ? 63 : 0)) * S);
 	Y += 9 * S;
 	DrawText(bRoad ? TEXT("Road") : TEXT("Track"), Warm, X + 12 * S, Y, Font, 1.25f * S);
 	Y += 28 * S;
 	Row(TEXT("Height of the end"), FString::Printf(TEXT("%+.0f m   (R, F)"), P.Up), Pale);
 	if (bRoad) Row(TEXT("Shape"), P.bStraight ? TEXT("straight   (X)") : TEXT("smooth   (X)"), Pale); else Row(TEXT("Next"), P.bChain ? TEXT("choose the end") : TEXT("choose the start"), Pale);
+	if (bRoad)
+	{
+		const RoadSpec& Sort = SpecOf(P.RoadSort);
+		Row(TEXT("Kind"), FString::Printf(TEXT("%s, %d km/h   (K)"), UTF8_TO_TCHAR(Sort.name), Sort.kmh), Pale);
+		Row(TEXT("Direction"), P.RoadSort == RoadKind::Highway ? TEXT("one way, always") : P.bRoadOneWay ? TEXT("one way   (O)") : TEXT("both ways   (O)"), Pale);
+		Row(TEXT("Tram rails"), !Sort.cars ? TEXT("yes, always") : P.bRoadRails ? TEXT("yes   (Y)") : TEXT("no   (Y)"), Pale);
+	}
 	Row(TEXT("Slope"), P.bSteady ? TEXT("even, through hills   (G)") : TEXT("follows the land   (G)"), Pale);
 	Row(TEXT("Bridges"), (P.Bridge == BridgeKind::Auto ? FString(TEXT("best kind")) : FString(UTF8_TO_TCHAR(SpecOf(P.Bridge).name))) + TEXT("   (B)"), Pale);
 	if (!Plan || Plan->line.size() < 2) return;
-	const Rules& Limit = RulesOf(Kind);
+	const Rules& Limit = bRoad ? RulesOf(Kind, P.RoadSort) : RulesOf(Kind);
 	Row(TEXT("Length"), FString::Printf(TEXT("%.0f m"), Plan->length), Pale);
 	Row(TEXT("Tightest bend"), Plan->radius > 9000 ? FString(TEXT("straight")) : FString::Printf(TEXT("%.0f m"), Plan->radius), Plan->radius < Limit.radius - 0.01 ? Red : Pale);
 	Row(TEXT("Steepest slope"), FString::Printf(TEXT("%.1f %%"), Plan->grade * 100), Plan->grade > Limit.grade * 1.04 ? Red : Pale);

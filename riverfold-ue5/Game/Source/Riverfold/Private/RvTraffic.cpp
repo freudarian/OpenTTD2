@@ -136,6 +136,15 @@ static art::Frame OnTrack(const FVector& Place, const FVector& Way)
 
 bool ARvWorld::TrainAt(uint32 Id, FVector& Place, FVector& Forward) const
 {
+	if (Id >= 1u << 28)
+	{
+		/* A bus, a truck or a tram. */
+		const FRvRoadView* V = Moment->Wheels.FindByPredicate([Id](const FRvRoadView& R) { return R.Id == Id; });
+		if (!V || V->Holds.Num() < 2) return false;
+		Place = V->Holds[0];
+		Forward = (V->Holds[0] - V->Holds.Last()).GetSafeNormal();
+		return true;
+	}
 	const FRvTrainView* T = Train(Id);
 	if (!T) return false;
 	if (T->State == TrainState::InDepot || T->Cars.IsEmpty() || !T->Cars[0].bShown)
@@ -323,6 +332,50 @@ void ARvWorld::UpdateTraffic(float Delta)
 	}
 
 	/* Level crossings: the arms take 3 s. */
+	/* Traffic lights: amber for a moment after each change. */
+	if (Moment->Arms && Moment->Lanes) for (int32 i = 0; i < Moment->Lamps.Num() && i < Moment->Arms->Num(); i++)
+	{
+		const uint8 Lamp = Moment->Lamps[i];
+		const FRvLampArm& A = (*Moment->Arms)[i];
+		if (!Lamp || FVector::DistSquared(A.Place, ViewPoint) > FMath::Square(700.0)) continue;
+		static TMap<uint64, TPair<uint8, double>> Seen;
+		const double Clock = FPlatformTime::Seconds();
+		TPair<uint8, double>& Was = Seen.FindOrAdd(uint64(A.Edge) << 1 | uint64(A.bForward));
+		if (Was.Key != Lamp) { Was.Value = Was.Key ? Clock : Clock - 100; Was.Key = Lamp; }
+		art::RoadLightArt Art;
+		Art.show = art::ShowOf(Lamp == 2, Clock - Was.Value);
+		Art.wide = A.bWide; Art.left_hand = Moment->Lanes->streets->left_hand; Art.kerb = A.Kerb;
+		art::Frame F;
+		F.o = {A.Place.X, A.Place.Y, A.Place.Z};
+		F.x = {A.Back.X, A.Back.Y, 0};
+		F.y = {-A.Back.Y, A.Back.X, 0};
+		std::vector<art::Placement> Out;
+		art::PoseRoadLight(Art, F, Out);
+		for (const art::Placement& Q : Out) Loose.Add(Q);
+	}
+	/* The doors of depots beside a road, and who waits at the stops. */
+	if (Moment->Lanes) for (const auto& [Id, Y] : Moment->Lanes->streets->yards)
+	{
+		float& Open = DoorsOpen.FindOrAdd(Id | 1u << 30);
+		Open = FMath::Clamp(Open + (Moment->DoorsWanted.Contains(Id) ? Delta : -Delta) / 1.5f, 0.f, 1.f);
+		if (FVector2D::DistSquared(FVector2D(Y.p.x, Y.p.y), FVector2D(ViewPoint)) > FMath::Square(1200.0)) continue;
+		art::RoadDepotArt Art;
+		Art.tram = Y.tram; Art.company = CompanyColour; Art.seed = Y.id;
+		std::vector<art::Placement> Out;
+		art::PoseRoadDepotDoor(Art, GateOf(Y), FMath::SmoothStep(0.f, 1.f, Open), Out);
+		for (const art::Placement& Q : Out) Loose.Add(Q);
+	}
+	if (Moment->Lanes && Moment->Layout && Moment->Infos && Moment->Net == Moment->Lanes->net) for (const auto& [Id, B] : Moment->Layout->berths)
+	{
+		if (B.yard || B.line.empty() || (B.kind != StopKind::Bus && B.kind != StopKind::Truck)) continue;
+		if (FVector2D::DistSquared(FVector2D(B.line[0].x, B.line[0].y), FVector2D(ViewPoint)) > FMath::Square(350.0)) continue;
+		const FRvStationInfo* I = Moment->Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == B.station; });
+		art::StopArt Art;
+		if (!I || !I->Waiting || !StopArtOf(*Moment->Net, *Moment->Lanes, B, Moment->Date.year, Art)) continue;
+		std::vector<art::Placement> Out;
+		art::PoseWaiting(Art, FMath::Clamp((I->Waiting + 7) / 8, 0, art::STOP_WAITING), Out);
+		for (const art::Placement& Q : Out) Loose.Add(Q);
+	}
 	if (Moment->Gates && Moment->Net) for (int32 i = 0; i < Moment->Gates->Num(); i++)
 	{
 		const FRvGate& G = (*Moment->Gates)[i];
@@ -449,10 +502,11 @@ void ARvWorld::UpdateSmoke(float Delta)
 
 bool FRvWish::Same(const FRvWish& O) const
 {
-	if (bStation != O.bStation) return false;
+	if (bStation != O.bStation || bRoad != O.bRoad) return false;
+	if (bRoad) return Road == O.Road;
 	if (!bStation) return Rail == O.Rail;
 	const StationDraft &A = Station, &B = O.Station;
-	return A.kind == B.kind && A.ax == B.ax && A.ay == B.ay && A.bx == B.bx && A.by == B.by && A.has_dir == B.has_dir && A.dx == B.dx && A.dy == B.dy && A.along == B.along && A.tracks == B.tracks && A.other_side == B.other_side && A.both_sides == B.both_sides && A.join == B.join && A.style == B.style;
+	return A.kind == B.kind && A.ax == B.ax && A.ay == B.ay && A.bx == B.bx && A.by == B.by && A.has_dir == B.has_dir && A.dx == B.dx && A.dy == B.dy && A.along == B.along && A.bays == B.bays && A.tracks == B.tracks && A.other_side == B.other_side && A.both_sides == B.both_sides && A.join == B.join && A.style == B.style;
 }
 
 static TSharedPtr<FRvAnswer> Think(const FRvShared& Shared, const FRvMoment& Now, const FRvWish& Wish)
@@ -463,12 +517,21 @@ static TSharedPtr<FRvAnswer> Think(const FRvShared& Shared, const FRvMoment& Now
 	const Place Here{&Shared.World->land, *Now.Net, *Now.Houses, *Now.Towns, Now.Map.get(), Now.Homes.get(), Now.Layout.get(), Now.Rails.get()};
 	std::vector<std::vector<Vec3>> Lines;
 	double Half = 2;
-	if (Wish.bStation)
+	if (Wish.bRoad)
+	{
+		if (!Now.Lanes) { A->Problem = TEXT("There are no roads here."); return A; }
+		const RoadPlan P = PlanStreets(Here, Now.Lanes, Now.Layout, 1, Wish.Road, Now.Around.get());
+		A->bOk = P.ok; A->Problem = UTF8_TO_TCHAR(P.problem.c_str()); A->Cost = P.cost; A->Where = FVector(P.where.x, P.where.y, P.where.z);
+		A->About = TEXT("its gate opens on this road");
+		for (const Corridor& C : P.pads) { Lines.push_back(C.line); Half = FMath::Max(2.0, C.half_width - 0.5); }
+	}
+	else if (Wish.bStation)
 	{
 		const Vec2 H = Now.Map->Half();
 		const StationPlan P = PlanStation(Here, Now.Layout, 1, Wish.Station, {-H.x, -H.y, H.x, H.y}, Now.Around.get());
 		A->bOk = P.ok; A->Problem = UTF8_TO_TCHAR(P.problem.c_str()); A->Cost = P.cost; A->Where = FVector(P.where.x, P.where.y, P.where.z);
 		A->About = FString::Printf(TEXT("%.0f m, room for %d wagons%s"), P.length, P.wagons, P.fresh_station ? TEXT(", a new station") : TEXT(", joins a station"));
+		if (Wish.Station.kind != StopKind::Rail) A->About = P.fresh_station ? TEXT("a new station") : TEXT("joins the station near it");
 		for (const Corridor& C : P.pads) { Lines.push_back(C.line); Half = FMath::Max(2.0, C.half_width - 0.5); }
 		if (P.after) for (uint32 Id : P.fresh) if (const Edge* E = P.after->GetEdge(Id))
 		{

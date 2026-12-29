@@ -128,9 +128,25 @@ static TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> TakeInfos(const World& W)
 		for (const Order& O : I.Orders) I.OrderNames.Add(Text(Rail.NameOf(O, Scene)));
 		for (const std::string& O : Rail.OddOf(L->second, Scene)) I.Odd.Add(Text(O));
 	}
+	if (const Traffic* Road = W.Roads()) for (const auto& [Id, R] : Road->vehicles)
+	{
+		if (R.company != 1 || R.model >= RoadModels().size()) continue;
+		FRvTrainInfo& I = Out->Trains.AddDefaulted_GetRef();
+		I.bRoad = true; I.bTram = R.Model().tram; I.Models.Add(R.model);
+		I.Id = Id; I.Depot = R.depot; I.Name = Text(R.name); I.Status = Text(Road->StatusOf(R, Scene));
+		I.bStopped = R.stopped; I.bInDepot = R.state == TrainState::InDepot; I.bToDepot = R.to_depot;
+		I.Kmh = FMath::RoundToInt32(R.speed * 3.6); I.Most = R.Model().kmh; I.Full = Stations::FullOf(R.holds); I.Order = R.order;
+		I.Earned = R.earned; I.Cost = R.cost; I.Value = Road->ValueOf(R);
+		const auto L = Road->lists.find(R.list);
+		if (L == Road->lists.end()) continue;
+		I.Orders = L->second.orders;
+		for (const Order& O : I.Orders) I.OrderNames.Add(Text(Road->NameOf(O, Scene)));
+		for (const std::string& O : Road->OddOf(L->second, Scene)) I.Odd.Add(Text(O));
+	}
 	for (const auto& [Id, S] : W.Stops()->all)
 	{
 		FRvStationInfo& I = Out->Stations.AddDefaulted_GetRef();
+		I.Waiting = S.waiting.Amount();
 		I.Id = Id; I.Company = S.company; I.Name = Text(S.name); I.Place = FVector2D(S.label_x, S.label_y) / 1000;
 		for (const auto& [Kind, R] : S.rated)
 			I.Lines.Add(FString::Printf(TEXT("%s: %lld %s wait, rating %d%%"), UTF8_TO_TCHAR(SpecOf(Kind).name), int64(S.waiting.Amount(Kind)), UTF8_TO_TCHAR(SpecOf(Kind).unit), R.rating / 10));
@@ -217,7 +233,22 @@ static void TakeRoads(const World& W, const FRvMoment* Before, FRvMoment& M)
 	{
 		if (R.state == TrainState::InDepot || R.model >= Models.size() || R.model >= int32(art::Road::End)) continue;
 		FRvRoadView V;
-		if (!Hold(R, art::HoldsOf(art::Road(R.model)), V)) continue;
+		/* At a depot the part that is inside goes straight on, so that nothing bends through the wall. */
+		const Yard* In = nullptr;
+		for (const Strip& S : R.way) if (S.type == Strip::Type::In || S.type == Strip::Type::Out)
+			if (const auto F = M.Lanes->streets->yards.find(S.yard); F != M.Lanes->streets->yards.end()) { In = &F->second; M.DoorsWanted.Add(S.yard); break; }
+		const std::span<const double> Behind = art::HoldsOf(art::Road(R.model));
+		TArray<bool, TInlineAllocator<8>> Known;
+		int32 Good = 0;
+		for (double B : Behind) { Vec3 P; const bool bKnown = Road->Point(R, B, P); Known.Add(bKnown); Good += bKnown; V.Holds.Add(bKnown ? FVector(P.x, P.y, P.z) : FVector::ZeroVector); }
+		if (!Good || (Good < Known.Num() && !In)) continue;
+		for (int32 i = 0; i < Known.Num(); i++) if (!Known[i])
+		{
+			int32 Best = -1;
+			for (int32 k = 0; k < Known.Num(); k++) if (Known[k] && (Best < 0 || FMath::Abs(Behind[k] - Behind[i]) < FMath::Abs(Behind[Best] - Behind[i]))) Best = k;
+			V.Holds[i] = V.Holds[Best] + FVector(In->in.x, In->in.y, 0) * FMath::Abs(Behind[Best] - Behind[i]);
+			V.Holds[i].Z = In->p.z;
+		}
 		V.Id = Id; V.Model = R.model; V.Company = R.company; V.Cargo = uint8(R.kind != NOTHING ? R.kind : Models[R.model].load);
 		V.bTurned = R.flips & 1; V.bDoors = R.state == TrainState::AtStation; V.bBroken = R.state == TrainState::Broken;
 		V.Speed = float(static_cast<const Mover&>(R).speed); V.Travelled = static_cast<const Mover&>(R).travelled;
@@ -267,6 +298,38 @@ static void TakeRoads(const World& W, const FRvMoment* Before, FRvMoment& M)
 			}
 		}
 		M.Gates = Gates;
+	}
+	if (Before && Before->Lanes == M.Lanes && Before->Arms) M.Arms = Before->Arms;
+	else
+	{
+		auto Arms = MakeShared<TArray<FRvLampArm>, ESPMode::ThreadSafe>();
+		const Network& Net = *M.Lanes->net;
+		for (uint32 i = 1; i < Net.edges.size(); i++)
+		{
+			const Edge* E = Net.GetEdge(i);
+			const Street* S = M.Lanes->Of(i);
+			if (!E || !S || E->kind != Kind::Road) continue;
+			for (const bool bForward : {false, true})
+			{
+				const Way Towards{i, bForward};
+				if (!S->lanes[bForward]) continue;
+				const Crossing* C = M.Lanes->At(M.Lanes->EndOf(Towards));
+				if (!C || C->open || C->ring || C->arms < 3) continue;
+				const double End = M.Lanes->End(Towards), At = M.Lanes->OnEdge(Towards, End);
+				const Vec2 D = M.Lanes->Direction(Towards, End), P = E->path.At(At) + D.Left() * (M.Lanes->Kerb() * SpecOf(E->road).half);
+				FRvLampArm& A = Arms->AddDefaulted_GetRef();
+				A.Node = C->node; A.Edge = i; A.bForward = bForward; A.bWide = S->lanes[bForward] > 1; A.Kerb = SpecOf(E->road).kerb;
+				A.Place = FVector(P.x, P.y, E->Z(At));
+				A.Back = FVector(-D.x, -D.y, 0);
+			}
+		}
+		M.Arms = Arms;
+	}
+	M.Lamps.Init(0, M.Arms->Num());
+	for (int32 i = 0; i < M.Arms->Num(); i++)
+	{
+		const FRvLampArm& A = (*M.Arms)[i];
+		if (FVector2D::DistSquared(FVector2D(A.Place), View) < FMath::Square(900.0)) M.Lamps[i] = uint8(Road->LampOf(A.Node, Way{A.Edge, A.bForward}));
 	}
 	M.Shut.Init(false, M.Gates->Num());
 	for (int32 i = 0; i < M.Gates->Num(); i++) M.Shut[i] = Road->GateClosed((*M.Gates)[i].Edge, (*M.Gates)[i].Index);
@@ -592,6 +655,9 @@ void ARvWorld::FollowNetwork()
 			Cell(E.line.front());
 			Cell(E.line.back());
 			auto Special = [](const Edge* Of) { return Of && std::any_of(Of->bridge.begin(), Of->bridge.end(), [](uint8 Bed) { return Bed != 0; }); };
+			auto Rails = [](const Edge* Of) { return Of && Of->kind == Kind::Road && (Of->tram || !SpecOf(Of->road).cars); };
+			if (Rails(A)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*A))); C.Trams.Remove(i); C.Wanted++; }
+			if (Rails(B)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*B))); C.Trams.Add(i); C.Wanted++; }
 			if (Special(A)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*A))); C.Spans.Remove(i); C.Wanted++; }
 			if (Special(B)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*B))); C.Spans.Add(i); C.Wanted++; }
 			LandRect Rect{INT32_MAX, INT32_MAX, INT32_MIN, INT32_MIN};
@@ -655,6 +721,18 @@ void ARvWorld::FollowNetwork()
 		ShownSites = Moment->Sites;
 		Changes++;
 	}
+	const StreetsPtr Streets = Moment->Lanes ? Moment->Lanes->streets : nullptr;
+	if (Moment->Layout != ShownLayout || Streets != ShownStreets)
+	{
+		TMap<int32, TArray<uint32>> Yards, Stops;
+		if (Streets) for (const auto& [Id, Y] : Streets->yards) Yards.FindOrAdd(LineCell(Y.p.XY())).Add(Id);
+		if (Moment->Layout) for (const auto& [Id, B] : Moment->Layout->berths) if (!B.yard && !B.line.empty() && (B.kind == StopKind::Bus || B.kind == StopKind::Truck)) Stops.FindOrAdd(LineCell(B.line[B.line.size() / 2])).Add(Id);
+		for (auto& [Key, C] : HomeCells) { if (C.Yards.Num()) Yards.FindOrAdd(Key); if (C.Stops.Num()) Stops.FindOrAdd(Key); }
+		for (auto& [Key, List] : Yards) { FRvHomeCell& C = HomeCells.FindOrAdd(Key); if (C.Yards != List) { C.Yards = MoveTemp(List); C.Wanted++; } }
+		for (auto& [Key, List] : Stops) { FRvHomeCell& C = HomeCells.FindOrAdd(Key); if (C.Stops != List) { C.Stops = MoveTemp(List); C.Wanted++; } }
+		ShownStreets = Streets;
+		Changes++;
+	}
 	if (Moment->Layout != ShownLayout || Moment->Rails != ShownRails)
 	{
 		TMap<int32, TArray<uint32>> Slabs, Depots;
@@ -714,7 +792,7 @@ void ARvWorld::UpdateHomes()
 			C.bBusy = true;
 			BusyHomes++;
 			static const bool bTrees = FCString::Strifind(FCommandLine::Get(), TEXT("RvStreets=")) != nullptr;
-			UE::Tasks::Launch(TEXT("RvHomes"), [Shared = Shared, Housed = Housed, Key, W = FRvHomesWanted{Moment, Square, C.Houses, C.Sites, C.Slabs, C.Depots, C.Spans, bTrees}] {
+			UE::Tasks::Launch(TEXT("RvHomes"), [Shared = Shared, Housed = Housed, Key, W = FRvHomesWanted{Moment, Square, C.Houses, C.Sites, C.Slabs, C.Depots, C.Spans, C.Yards, C.Stops, C.Trams, bTrees}] {
 				if (Shared->bStop) return;
 				FRvHomes H = MakeHomes(Shared->World->land, W);
 				H.Cell = Key;

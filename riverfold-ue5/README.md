@@ -19,9 +19,9 @@ W A S D move (Shift: faster), wheel zooms to the mouse, right mouse or Q / E tur
 | Key | Tool |
 |---|---|
 | 1 2 3 4 | Raise, lower, smooth or flatten land. Ctrl + wheel changes the brush |
-| 5 6 | Draw a road or a track: click the start, click on. R / F or Ctrl + wheel changes the height of the end, X switches straight and smooth, G lays an even slope with tunnels and bridges, B chooses the kind of bridge, right click or Esc stops |
-| 7 | Station: click one end of the platforms, then the other. R / F changes the number of tracks, X puts it beside an existing track |
-| 8 | Depot: click on the end of a track. Then choose the vehicles of a train, buy it, and click on its stations |
+| 5 6 | Draw a road or a track: click the start, click on. R / F or Ctrl + wheel changes the height of the end, X switches straight and smooth, G lays an even slope with tunnels and bridges, B chooses the kind of bridge, right click or Esc stops. For a road: K chooses the kind (street, country road, avenue, highway, tram track), O makes it one way, Y gives it tram rails |
+| 7 | Station: click one end of the platforms, then the other. R / F changes the number of tracks, X puts it beside an existing track. B changes the kind: a bus stop or a truck stop (click on a road), or a yard with bays for buses or trucks (R / F changes the number of bays) |
+| 8 | Depot: click on the end of a track. Then choose the vehicles of a train, buy it, and click on its stations. B changes the kind: a depot for buses and trucks or one for trams (click beside a road; a tram depot needs a road with rails). Buy a vehicle there and click on its stops |
 | 9 | Signals: click beside a track, or pull along it for a row. V changes the kind, C makes the track one way, X puts one for each direction |
 | 0 | Trains: list, orders, start, stop, turn, pass a red signal, sell |
 | Delete | Remove a road, track, platform, depot or house |
@@ -33,13 +33,13 @@ W A S D move (Shift: faster), wheel zooms to the mouse, right mouse or Q / E tur
 
 Important news comes as a page of the newspaper at the right, and goes away by itself.
 
-Not there yet: road vehicles in the picture. For now the company may go below zero (`-RvLimit` switches the limit on).
+Not there yet: the white line where vehicles wait at traffic lights, a hall over a yard with bays. For now the company may go below zero (`-RvLimit` switches the limit on).
 
 `shots NAME -RvTrains` builds two lines that cross, lets two trains collide and takes pictures of it.
 
 `shots NAME -RvSpans -RvYear=2010` shows all bridges and some tunnels.
 
-`shots NAME -RvGround` looks at grass, track and road from eleven fixed places, to compare before and after a change: also a track from far away and a crossroads. `shots NAME -RvRoads -RvYear=1975` looks at the traffic on a street, a country road and an avenue. `film NAME` flies and zooms the camera for 44 seconds, saves every frame and lists the frames in which a square flashes: a frame with more than 60 cells is a real fault, fewer is a forest that moves fast. `test NAME -RvSlow` writes every long frame in the log, with the part that took long. `shots NAME -RvSheets` shows every window.
+`shots NAME -RvGround` looks at grass, track and road from eleven fixed places, to compare before and after a change: also a track from far away and a crossroads. `shots NAME -RvRoads -RvYear=1975` looks at the traffic on a street, a country road and an avenue, and builds a depot, two bus stops, a yard with bays, a bus that drives between the stops, tram rails and traffic lights. `film NAME` flies and zooms the camera for 44 seconds, saves every frame and lists the frames in which a square flashes: a frame with more than 60 cells is a real fault, fewer is a forest that moves fast. `test NAME -RvSlow` writes every long frame in the log, with the part that took long. `shots NAME -RvSheets` shows every window.
 
 Options for the start: `-RvYear=1850..2100`, `-RvRegion` for the old test region, `-RvMap=SEED -RvClimate=0..3 -RvRelief=0..3` for another map.
 
@@ -52,6 +52,7 @@ RTX 5060 Ti, i9-12900, 3440 x 1440 (drawn at 67% and scaled up by TSR), test of 
 | Lumen on, new town buildings, real trains and a burning wreck (2026-12-27) | 80 | 16.0 ms | 18.0 ms | 22.5 ms |
 | The same with windows for money and towns, new grass, the round track bed and the worn strips beside lines (2026-12-28, version to play). The version before it gave 77 fps in the same minutes | 78 | 17.2 ms | 19.0 ms | 24.7 ms |
 | The same with cars on the roads, painted lanes and the three repairs of 2026-12-29 (version to play) | 75 | 16.5 ms | 20.5 ms | 24.0 ms |
+| The same with depots, stops, yards, traffic lights and tram rails (2026-12-29, version to play) | 74 | 17.1 ms | 20.4 ms | 25.6 ms |
 | Lumen on, first real map (The River Bend) | 84 | 15.6 ms | 17.6 ms | 26.9 ms |
 | Lumen off, first real map | 99 | 13.1 ms | 14.3 ms | 18.7 ms |
 | Lumen on, town of 336 houses | 85 | 14.6 ms | 16.3 ms | 21.2 ms |

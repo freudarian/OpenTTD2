@@ -14,7 +14,7 @@ class UCameraComponent;
 enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDrawTrack, RvStation, RvDepot, RvSignal, RvTrain, RvRemove, RvUndo, RvTools };
 
 /** What the buttons of the windows do. */
-enum class ERvAct : uint8 { OpenTrain, OpenDepot, Back, Close, Page, Add, Less, Buy, Run, Turn, Pass, ToDepot, Sell, Copy, Watch, Orders, Skip, Forget, Wait, Goto, Sheet, Town, Works, Station, Place, Borrow, Repay, Ask, ClosePage, PagePlace };
+enum class ERvAct : uint8 { OpenTrain, OpenDepot, Back, Close, Page, Add, Less, Buy, Run, Turn, Pass, ToDepot, Sell, Copy, Watch, Orders, Skip, Forget, Wait, Goto, Sheet, Town, Works, Station, Place, Borrow, Repay, Ask, ClosePage, PagePlace, OpenYard, BuyRoad };
 /** The windows for the company and the world. */
 enum ERvSheet { RvNoSheet, RvMoney, RvTowns, RvWorksList, RvStations, RvNews, RvOneTown, RvOneWorks };
 struct FRvButton { FBox2D Box; ERvAct Act; int32 Value; };
@@ -49,6 +49,11 @@ public:
 	rv::Target Target;                 ///< What the remove tool would take.
 	/* Stations, depots and signals. */
 	int32 Tracks = 2, SignalType = 0, Every = 250;
+	rv::RoadKind RoadSort = rv::RoadKind::Street; ///< What the road tool draws.
+	bool bRoadOneWay = false, bRoadRails = false;
+	int32 DepotKind = 0;               ///< 0 for trains, 1 for buses and trucks, 2 for trams.
+	int32 StopSort = 0, Bays = 4;      ///< 0 a railway station, 1 a bus stop, 2 a truck stop, 3 a yard for buses, 4 a yard for trucks.
+	bool bYard = false;                ///< The depot of the window stands beside a road.
 	bool bAlong = false, bOther = false, bOneWay = false, bBoth = false, bRow = false;
 	/* The window for trains. The screen fills in where its buttons are. */
 	uint32 Chosen = 0, Depot = 0, Station = 0; ///< A train, or a depot to buy in, or a station.
@@ -64,7 +69,8 @@ public:
 	double PaperUntil = 0;
 	FBox2D Window = FBox2D(ForceInit);
 	const FRvTrainInfo* Info(uint32 Id) const;
-	void OpenDepot(uint32 Id);
+	void OpenDepot(uint32 Id, bool bRoad = false);
+	bool CommandRoad(const rv::TrafficCommand& What, const TCHAR* Done);
 	FString Message;                   ///< Shown for a few seconds.
 	double MessageTime = 0;
 	bool bGoodNews = false, bShowPanels = false;

@@ -20,6 +20,33 @@ art::Frame FrameAt(const Vec3& P, Vec2 Way)
 	return F;
 }
 
+bool StopArtOf(const Network& Net, const Lanes& Lanes, const Berth& B, int32 Year, art::StopArt& Out)
+{
+	const Edge* E = Net.GetEdge(B.edge);
+	if (!E || E->kind != Kind::Road) return false;
+	const RoadSpec& Spec = SpecOf(E->road);
+	const double Middle = (B.from + B.to) / 2, Side = B.side;
+	Out.what = B.kind == StopKind::Truck ? art::StopFor::Truck : E->tram || !Spec.cars ? art::StopFor::Tram : art::StopFor::Bus;
+	Out.length = FMath::Max(6.0, B.to - B.from);
+	Out.pavement = Spec.side;
+	Out.kerb = Spec.kerb;
+	Out.forward = !Lanes.streets->left_hand;
+	Out.year = Year;
+	Out.company = CompanyColour;
+	Out.seed = B.id;
+	/* x points away from the road, and y along the kerb so that z is up. */
+	Out.along = [E, Middle, Side, Half = Spec.half](double S) {
+		const double At = FMath::Clamp(Middle - Side * S, 0.0, E->Length());
+		const Vec2 D = E->path.Direction(At), Away = D.Left() * Side, P = E->path.At(At) + Away * Half;
+		art::Frame F;
+		F.o = {P.x, P.y, E->Z(At)};
+		F.x = {Away.x, Away.y, 0};
+		F.y = {-Away.y, Away.x, 0};
+		return F;
+	};
+	return true;
+}
+
 int32 LevelOf(int32 Piece)
 {
 	if (Piece >= art::piece::CROP_GREEN && Piece <= art::piece::SCARECROW) return 2;
@@ -66,6 +93,10 @@ struct FBuilder
 	void AddFields(const WorksSite& Site, const FRvMoment& Now, FRvMesh& Mesh);
 	void AddPlatform(const Slab& S, const Layout& All, FRvMesh& Mesh);
 	void AddDepot(const Depot& D);
+	void AddYard(const Yard& Y);
+	void AddTram(uint32 Id, const FRvMoment& Now, FRvMesh& Mesh);
+	void AddStop(const Berth& B, const FRvMoment& Now, FRvMesh& Mesh);
+	void AddBays(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh);
 	void AddBridges(const Edge& E);
 	void AddPortal(const FRvPortal& P);
 };
@@ -232,6 +263,97 @@ void FBuilder::AddWorks(const WorksSite& Site)
 	for (const art::Placement& P : Look.still) Add(P);
 	for (const art::Mover& M : Look.moving) Out.Movers.Add({Site.id, M});
 	for (const art::Mark& M : Look.marks) if (M.kind != art::Mark::Kind::Lamp) Out.Smoke.Add({Site.id, M});
+}
+
+void AddShape(FRvMesh& M, const art::Shape& S, const FVector& Origin);
+
+void FBuilder::AddYard(const Yard& Y)
+{
+	art::RoadDepotArt Art;
+	Art.tram = Y.tram;
+	Art.company = CompanyColour;
+	Art.seed = Y.id;
+	const art::WorksLook Look = art::BuildRoadDepot(Art, GateOf(Y));
+	for (const art::Placement& P : Look.still) Add(P);
+}
+
+/** Rails in the road, the wire above them and its posts. Trams keep to the lane at the kerb. */
+void FBuilder::AddTram(uint32 Id, const FRvMoment& Now, FRvMesh& Mesh)
+{
+	const Edge* E = Net.GetEdge(Id);
+	const Street* S = Now.Lanes && Now.Lanes->net.get() == &Net ? Now.Lanes->Of(Id) : nullptr;
+	if (!E || !S || S->to - S->from < 2) return;
+	const Lanes& L = *Now.Lanes;
+	const RoadSpec& Spec = SpecOf(E->road);
+	art::Shape Body;
+	std::vector<art::Placement> Hung;
+	art::TramPostArt Posts;
+	Posts.tracks.clear();
+	auto V = [](const Vec3& P) { return art::V3{P.x, P.y, P.z}; };
+	for (const bool bForward : {false, true})
+	{
+		if (!S->lanes[bForward]) continue;
+		const Lane Track(Way{Id, bForward}, 0);
+		const double From = L.Begin(Track), To = L.End(Track);
+		const int32 Parts = FMath::Max(1, FMath::CeilToInt32((To - From) / 2));
+		std::vector<art::V3> Line;
+		for (int32 i = 0; i <= Parts; i++) Line.push_back(V(L.Point(Track, From + (To - From) * i / Parts)));
+		art::PaveTramRails(Line, Spec.cars ? art::TramBed::Setts : art::TramBed::None, Body);
+		art::HangTramWire(Line, Hung);
+		Posts.tracks.push_back(bForward ? L.OffsetOf(Track) : -L.OffsetOf(Track));
+		/* Over the crossing at its end, to every road with rails. */
+		if (const Crossing* C = L.At(L.EndOf(Track))) for (const Turn& T : C->turns)
+		{
+			const Street* Next = L.Of(T.to.edge);
+			if (!(T.from == Track) || T.back || T.to.index || !Next || !Next->tram || T.line.size() < 2) continue;
+			Line.clear();
+			for (const Vec3& P : T.line) Line.push_back(V(P));
+			art::PaveTramRails(Line, art::TramBed::None, Body);
+			art::HangTramWire(Line, Hung);
+		}
+	}
+	Posts.along = [E](double At) {
+		const double On = FMath::Clamp(At, 0.0, E->Length());
+		art::Frame F = FrameAt({E->path.At(On).x, E->path.At(On).y, E->Z(On)}, E->path.Direction(On));
+		return F;
+	};
+	Posts.from = S->from; Posts.to = S->to; Posts.half = Spec.half; Posts.kerb = Spec.kerb;
+	for (const art::Placement& P : Hung) Add(P);
+	if (!Posts.tracks.empty()) for (const art::Placement& P : art::BuildTramPosts(Posts)) Add(P);
+	AddShape(Mesh, Body, Out.Origin);
+}
+
+void FBuilder::AddStop(const Berth& B, const FRvMoment& Now, FRvMesh& Mesh)
+{
+	art::StopArt Art;
+	if (!Now.Lanes || !StopArtOf(Net, *Now.Lanes, B, Now.Date.year, Art)) return;
+	for (const art::Placement& P : art::BuildStop(Art).still) Add(P);
+	AddShape(Mesh, art::PaintStop(Art), Out.Origin);
+}
+
+/** A yard with bays for buses or trucks. */
+void FBuilder::AddBays(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh)
+{
+	const Berth* Bay = nullptr;
+	for (const auto& [Id, B] : Now.Layout->berths) if (B.yard == S.id && (!Bay || B.bay < Bay->bay)) Bay = &B;
+	const Edge* E = Bay ? Net.GetEdge(Bay->edge) : nullptr;
+	if (!E || !Now.Lanes || !Now.Lanes->Of(Bay->edge)) return;
+	const Way In = BaySide(*Now.Lanes, *Bay);
+	const double At = In.forward ? Bay->from : Bay->to, Side = Bay->side, Turn = In.forward ? 1 : -1;
+	const Vec2 D = E->path.Direction(At), Away = D.Left() * Side, P = E->path.At(At) + Away * (SpecOf(E->road).half + SpecOf(E->road).side), Out2 = D * Turn;
+	art::BayYardArt Art;
+	Art.truck = Bay->kind == StopKind::Truck;
+	Art.bays = S.bays;
+	Art.corner.o = {P.x, P.y, S.z};
+	Art.corner.x = {Away.x, Away.y, 0};
+	Art.corner.y = {Out2.x, Out2.y, 0};
+	/* The models turn their axes around with traffic on the left, so z stays up. */
+	Art.road = [E, At, Turn, Z = S.z](double Y) { return E->Z(FMath::Clamp(At + Turn * Y, 0.0, E->Length())) - Z; };
+	Art.year = Now.Date.year;
+	Art.company = CompanyColour;
+	Art.seed = S.id;
+	for (const art::Placement& Q : art::BuildBayYard(Art).still) Add(Q);
+	AddShape(Mesh, art::PaveBayYard(Art), Out.Origin);
 }
 
 void FBuilder::AddDepot(const Depot& D)
@@ -475,7 +597,15 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 		if (SpecOf(S->kind).fields) B.AddFields(*S, Now, Fields);
 	}
 	FRvMesh Bodies;
-	if (Now.Layout) for (uint32 Id : Wanted.Slabs) if (const auto S = Now.Layout->slabs.find(Id); S != Now.Layout->slabs.end()) B.AddPlatform(S->second, *Now.Layout, Bodies);
+	if (Now.Layout) for (uint32 Id : Wanted.Slabs) if (const auto S = Now.Layout->slabs.find(Id); S != Now.Layout->slabs.end())
+	{
+		/* Docks, airports and decks at sea come with water and aircraft. */
+		if (S->second.dock || S->second.rig || S->second.field.size) continue;
+		if (S->second.bays) B.AddBays(S->second, Now, Bodies); else B.AddPlatform(S->second, *Now.Layout, Bodies);
+	}
+	for (uint32 Id : Wanted.Trams) B.AddTram(Id, Now, Bodies);
+	if (Now.Lanes) for (uint32 Id : Wanted.Yards) if (const auto Y = Now.Lanes->streets->yards.find(Id); Y != Now.Lanes->streets->yards.end()) B.AddYard(Y->second);
+	if (Now.Layout) for (uint32 Id : Wanted.Stops) if (const auto S = Now.Layout->berths.find(Id); S != Now.Layout->berths.end()) B.AddStop(S->second, Now, Bodies);
 	if (Now.Rails) for (uint32 Id : Wanted.Depots) if (const auto D = Now.Rails->depots.find(Id); D != Now.Rails->depots.end()) B.AddDepot(D->second);
 	for (uint32 Id : Wanted.Spans)
 	{
