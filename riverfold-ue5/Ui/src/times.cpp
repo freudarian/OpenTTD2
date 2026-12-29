@@ -40,6 +40,18 @@ Sheet MakeTimes(const World &w, const Ask &ask)
 	Button fill = Press(1, "Clock", "Measure", u.fill ? "It writes down its times on this round. Click to stop that" : "It drives one round and writes down how long everything takes", Send(ask, {Tell(ask, kind, FillTimes{u.id, !u.fill})}));
 	fill.pressed = u.fill;
 	top.buttons.push_back(Grey(Grey(fill, wreck), none));
+	Button rides = Press(5, "Road", "Measure rides", "As Measure, but how long it stands at each stop stays as it is", Send(ask, {Tell(ask, kind, FillTimes{u.id, true, true})}));
+	rides.icon = "Speed"; rides.pressed = u.fill && list.only_rides;
+	top.buttons.push_back(Grey(Grey(Grey(rides, wreck), none), rides.pressed ? "It measures them now." : ""));
+	for (int stand = 0; stand < 2; stand++) {
+		Input all_of;
+		all_of.need = Need::Number; all_of.question = stand ? "Seconds that they stand at every stop. 0: as long as they need" : "Seconds on the way to every stop. 0: no time"; all_of.most = MOST / SECOND; all_of.step = 5; all_of.measure = Measure::Seconds;
+		top.buttons.push_back(Grey(Grey(Press(6 + stand, stand ? "Wait" : "Clock", stand ? "Same wait" : "Same ride", stand ? "The same time at all stops" : "The same time on the way to all stops", all_of, [ask, kind, id = u.id, orders = list.orders, stand](const Given &g) {
+			std::vector<Order> now = orders;
+			for (Order &o : now) if (o.kind == OrderKind::Station && !o.pass) (stand ? o.stand : o.travel) = int32_t(std::clamp<int64_t>(g.number * SECOND, 0, MOST));
+			return Send(ask, {Tell(ask, kind, SetOrders{id, now})});
+		}), wreck), stops ? "" : "It has no order for a station yet."));
+	}
 	std::vector<Order> empty = list.orders;
 	for (Order &o : empty) o.travel = o.stand = 0;
 	top.buttons.push_back(Grey(Grey(Press(2, "Bin", "No times", "Take all times away. They leave as soon as they are ready", Send(ask, {Tell(ask, kind, SetOrders{u.id, empty})})), wreck), timed ? "" : "There are no times yet."));
@@ -50,7 +62,10 @@ Sheet MakeTimes(const World &w, const Ask &ask)
 	Part table;
 	table.kind = Part::Kind::Table;
 	table.empty = "It has no orders yet.";
-	table.columns = {Title(ask, 0, "", "10"), Title(ask, 0, "Order", "", false, true), Title(ask, 0, "On the way", "On the way", true, false, "Minutes and seconds at normal speed"), Title(ask, 0, "Stands", "Stands", true, false, "Minutes and seconds at normal speed")};
+	table.columns = {Title(ask, 0, "", "10"), Title(ask, 0, "Order", "", false, true), Title(ask, 0, "On the way", "On the way", true, false, "Minutes and seconds at normal speed"), Title(ask, 0, "Stands", "Stands", true, false, "Minutes and seconds at normal speed"), Title(ask, 0, "Expected", "Expected", true, false, "In how many minutes " + u.name + " comes there, as far as that is known")};
+	const std::vector<int64_t> expected = all.Expected(u, eyes.scene);
+	const int64_t tick = w.Money()->clock.tick;
+	const bool fast = kind == Kind::Train || kind == Kind::Plane;
 	table.total = int32_t(list.orders.size());
 	const int32_t count = std::clamp(ask.count, 1, 500);
 	table.from = std::clamp(ask.from, 0, std::max(0, table.total - count));
@@ -64,7 +79,15 @@ Sheet MakeTimes(const World &w, const Ask &ask)
 		name.icon = o.kind == OrderKind::Station ? "Station" : o.kind == OrderKind::Waypoint ? "Waypoint" : o.kind == OrderKind::If ? "Condition" : "Depot";
 		if (n == u.order) name.tip = u.name + " is on its way there";
 		auto time = [&](int32_t ticks) { Cell c = Say(ticks ? Clock(ticks) : "", ticks ? Tone::Normal : Tone::Dim); c.number = double(ticks) / SECOND; c.measure = Measure::Seconds; return c; };
-		r.cells = {Say(Count(n + 1), n == u.order ? Tone::Title : Tone::Dim), name, time(o.travel), time(o.stand)};
+		r.cells = {Say(Count(n + 1), n == u.order ? Tone::Title : Tone::Dim), name, time(o.travel), time(o.stand), Say("")};
+		if (o.most_kmh && fast) { r.cells[2].icon = "Speed"; r.cells[2].tip = "At most " + Count(o.most_kmh) + " km/h"; }
+		if (size_t(n) < expected.size() && expected[size_t(n)] >= 0) {
+			const int64_t in = expected[size_t(n)] - tick;
+			Cell &c = r.cells[4];
+			c = in < SECOND ? Say("Now", Tone::Good) : Say(Clock((in + 5 * SECOND - 1) / (5 * SECOND) * 5 * SECOND)); // In steps of five seconds, so that the window stays calm.
+			c.number = double(in) / SECOND; c.measure = Measure::Seconds;
+			if ((o.travel > 0 || o.stand > 0) && u.late >= SECOND) { c.tone = Tone::Warning; c.tip = Clock(u.late) + " later than planned"; }
+		}
 		for (int stand = 0; stand < 2; stand++) {
 			Input i;
 			i.need = Need::Number; i.question = stand ? "Seconds that it stands there. 0: as long as it needs" : "Seconds on the way there. 0: no time"; i.number = (stand ? o.stand : o.travel) / SECOND; i.most = MOST / SECOND; i.step = 5; i.measure = Measure::Seconds;
@@ -74,6 +97,12 @@ Sheet MakeTimes(const World &w, const Ask &ask)
 				return Send(ask, {Tell(ask, kind, SetOrders{id, now})});
 			});
 			r.buttons.push_back(Grey(Grey(b, wreck), can ? "" : "A question takes no time."));
+		}
+		if (fast) {
+			Input i;
+			const int32_t least = kind == Kind::Plane ? 60 : 5;
+			i.need = Need::Number; i.question = "At most how fast on the way there? 0: as fast as it can"; i.number = std::clamp(o.most_kmh, 0, 1000); i.most = 1000; i.step = 5; i.measure = Measure::Speed;
+			r.buttons.push_back(Grey(Grey(Press(3, "Speed", "", "The highest speed on the way there", i, [ask, kind, id = u.id, orders = list.orders, n, least](const Given &g) { std::vector<Order> now = orders; now[size_t(n)].most_kmh = g.number <= 0 ? 0 : std::max(int32_t(std::min<int64_t>(g.number, 1000)), least); return Send(ask, {Tell(ask, kind, SetOrders{id, now})}); }), wreck), can ? "" : "A question takes no time."));
 		}
 		table.rows.push_back(std::move(r));
 	}
@@ -99,6 +128,13 @@ Sheet MakeTimes(const World &w, const Ask &ask)
 	Input i;
 	i.need = Need::Number; i.question = "Seconds between two at the first stop. 0: no distance"; i.number = list.every / SECOND; i.most = MOST / SECOND; i.step = 5; i.measure = Measure::Seconds;
 	space.buttons.push_back(Grey(Grey(Press(11, "Clock", "Distance", "Choose the time between two of them", i, [ask, kind, id = u.id](const Given &g) { return Send(ask, {Tell(ask, kind, Spacing{id, int32_t(std::clamp<int64_t>(g.number * SECOND, 0, MOST)), 0})}); }), wreck), no_stop));
+	{
+		Input first;
+		first.need = Need::Number; first.question = "In how many seconds must the first one leave?"; first.most = MOST / SECOND; first.step = 5; first.measure = Measure::Seconds;
+		first.number = std::clamp<int64_t>((list.start - tick) / SECOND, 0, MOST / SECOND);
+		space.buttons.push_back(Grey(Grey(Press(13, "Start", "First one", "When the first one leaves the first stop. The others follow at the distance that you chose", first, [ask, kind, id = u.id, every = list.every](const Given &g) { return Send(ask, {Tell(ask, kind, Spacing{id, every, int32_t(std::clamp<int64_t>(g.number * SECOND, 0, MOST))})}); }), wreck), list.every ? "" : "First choose a distance between them."));
+		if (list.every && list.start > tick) space.rows.push_back(Fact("The first one leaves in", Say(Clock((list.start - tick + 5 * SECOND - 1) / (5 * SECOND) * 5 * SECOND))));
+	}
 	space.buttons.push_back(Grey(Grey(Press(12, "Bin", "", "Keep no distance", Send(ask, {Tell(ask, kind, Spacing{u.id, 0, 0})})), wreck), list.every ? "" : "No distance is kept."));
 	s.parts.push_back(std::move(space));
 

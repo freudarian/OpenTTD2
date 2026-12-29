@@ -130,7 +130,7 @@ struct CopyRoad { uint32_t vehicle = 0; uint32_t yard = 0; bool share = false; t
 struct RefitRoad { uint32_t vehicle = 0; Cargo kind = Cargo::Coal; template <class S, class A> static void Fields(S &s, A &a) { a(s.vehicle); MaybeCargo(a, s.kind); } };
 struct TurnRoad { uint32_t vehicle = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.vehicle); } };                             ///< At the next place with enough room.
 struct CarsRule { int32_t percent = 100; template <class S, class A> static void Fields(S &s, A &a) { a(s.percent); } };                            ///< Private cars. In multiplayer only the host.
-using TrafficCommand = std::variant<BuyRoad, SellRoad, CopyRoad, RefitRoad, TurnRoad, CarsRule, RunTrain, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, FillTimes, Spacing, NameMark, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders, NameModel, HideModel, AnswerOffer, MoveGroup, KeepApart, ResetLate>;
+using TrafficCommand = std::variant<BuyRoad, SellRoad, CopyRoad, RefitRoad, TurnRoad, CarsRule, RunTrain, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, FillTimes, Spacing, NameMark, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders, NameModel, HideModel, AnswerOffer, MoveGroup, KeepApart, ResetLate, RenewNow>;
 
 /** A vehicle that was hit by a train, for the picture and the news. */
 struct RoadWreck {
@@ -302,7 +302,8 @@ private:
 	void Day(RoadVehicle &vehicle, Scene &scene);
 	void Fit(RoadVehicle &vehicle, Scene &scene);
 	void Refresh(RoadVehicle &vehicle) const;
-	void Replace(RoadVehicle &vehicle, Scene &scene);
+	std::string Replace(RoadVehicle &vehicle, Scene &scene, bool now = false); ///< By a rule or because of age. Now: the player wants it, and it gives why not.
+	std::string Renew(Unit &unit, Scene &scene) override { return this->Replace(static_cast<RoadVehicle &>(unit), scene, true); }
 	bool ChangeFor(RoadVehicle &vehicle, Cargo kind, Scene &scene, Answer &answer);
 	void Remove(uint32_t vehicle, Scene &scene);
 	bool Healthy() const;

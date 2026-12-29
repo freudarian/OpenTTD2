@@ -255,8 +255,10 @@ bool Dispatch::MayGo(Unit &t, Scene &scene)
 		return true;
 	}
 	if (t.fill) {
+		if (l.only_rides && stood < o.stand) return false;
 		if (t.fill_from < 0) t.fill_from = t.order;
 		else if (t.fill_from == t.order) { t.fill = false; t.fill_from = -1; t.late = 0; } // The round is complete.
+		if (l.only_rides) return true;
 		if (t.fill) o.stand = int32_t(std::min<int64_t>((stood + 9) / 10 * 10, 2000000));
 		else if (o.stand == 0) o.stand = int32_t((stood + 9) / 10 * 10);
 		return true;
@@ -300,6 +302,35 @@ std::vector<Dispatch::Board> Dispatch::BoardOf(uint32_t station, const Scene &sc
 	});
 	std::sort(out.begin(), out.end(), [](const Board &a, const Board &b) { return a.tick != b.tick ? a.tick < b.tick : a.train != b.train ? a.train < b.train : a.leaves < b.leaves; });
 	if (int(out.size()) > most) out.resize(most);
+	return out;
+}
+
+std::vector<int64_t> Dispatch::Expected(const Unit &t, const Scene &scene) const
+{
+	std::vector<int64_t> out;
+	auto l = this->lists.find(t.list);
+	if (l == this->lists.end()) return out;
+	const std::vector<Order> &all = l->second.orders;
+	const int n = int(all.size());
+	out.assign(size_t(n), -1);
+	if (!n || t.stopped || t.state == TrainState::Crashed || t.order >= n) return out;
+	const int64_t tick = scene.economy.clock.tick;
+	auto line = scene.stations.lines.find(t.list);
+	const bool here = t.state == TrainState::AtStation;
+	int64_t at = here ? t.arrived : t.left;
+	for (int k = 0; k < n; k++) {
+		const int i = (t.order + k) % n;
+		const Order &o = all[size_t(i)];
+		if (o.kind != OrderKind::Station || o.pass) continue;
+		if (k || !here) {
+			int64_t ride = o.travel;
+			if (!ride && line != scene.stations.lines.end()) { const Service &s = line->second; const int c = int(s.stops.size()), stop = this->StopOf(l->second, i); if (c) ride = s.ride[size_t((stop + c - 1) % c)]; }
+			if (ride <= 0) break; // From here on nothing is known.
+			at += ride;
+			out[size_t(i)] = std::max(at, tick);
+		}
+		at = std::max(at, tick) + (o.stand > 0 ? o.stand : 400);
+	}
 	return out;
 }
 

@@ -118,6 +118,31 @@ Cargo KindOf(const Unit &u)
 	return best;
 }
 
+int32_t RoomOf(Kind kind, uint16_t n, Cargo cargo)
+{
+	if (n >= ModelsOf(kind) || !ModelOf(kind, n).Takes(cargo)) return 0;
+	return kind == Kind::Train ? RoomFor(TrainModels()[n], cargo) : kind == Kind::Road ? RoomFor(RoadModels()[n], cargo) : kind == Kind::Ship ? RoomFor(ShipModels()[n], cargo) : RoomFor(PlaneModels()[n], cargo);
+}
+int64_t RenewCost(const World &w, Kind kind, const Unit &u)
+{
+	const Economy &e = *w.Money();
+	const Dispatch &all = AllOf(w, kind);
+	const int32_t day = e.clock.day;
+	int64_t cost = 0;
+	bool any = false;
+	const std::vector<uint16_t> models = ModelsIn(kind, u);
+	for (size_t i = 0; i < models.size(); i++) {
+		const Swap *rule = all.RuleOf(u.company, u.group, models[i]);
+		const int32_t built = kind == Kind::Train ? T(u).cars[i].built : BuiltOf(kind, u);
+		if (!rule && built == day) continue;
+		cost += e.Cost(ModelOf(kind, rule ? rule->to : models[i]).price, Setting::BuildingCosts);
+		if (kind == Kind::Train) { RealTrain one; one.day = day; one.cars = {T(u).cars[i]}; cost -= w.Rail()->ValueOf(one); }
+		any = true;
+	}
+	if (any && kind != Kind::Train) cost -= ValueOf(w, kind, u);
+	return any ? std::max<int64_t>(cost, 1) : 0;
+}
+
 const char *Word(Kind kind, bool many)
 {
 	static const char *const ONE[] = {"vehicle", "train", "road vehicle", "ship", "aircraft"}, *const MANY[] = {"vehicles", "trains", "road vehicles", "ships", "aircraft"};

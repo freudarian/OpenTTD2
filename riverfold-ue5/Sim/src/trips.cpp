@@ -547,30 +547,34 @@ void Traffic::Day(RoadVehicle &v, Scene &scene)
 	if (this->Wear(v, moving, this->random, scene)) { v.state = TrainState::Broken; v.timer = BROKEN_TICKS; v.breakdowns++; v.entered = -1; }
 }
 
-void Traffic::Replace(RoadVehicle &v, Scene &scene)
+std::string Traffic::Replace(RoadVehicle &v, Scene &scene, bool now)
 {
 	Economy &e = scene.economy;
 	const int32_t year = e.Today().year, day = e.clock.day;
 	const Habits habit = this->habits.contains(v.company) ? this->habits.at(v.company) : Habits{};
-	const bool old = habit.Old(day - v.built, v.Model().life);
+	const bool old = now || habit.Old(day - v.built, v.Model().life);
 	Swap *rule = this->RuleFor(v, v.model, old);
-	if (!rule && !(habit.renew && old)) return;
+	if (!rule && !now && !(habit.renew && old)) return "";
+	if (!rule && now && v.built == day) return v.name + " is new already.";
 	const uint16_t to = rule ? rule->to : v.model;
 	const RoadModel &n = RoadModels()[to];
 	auto tell = [&](const std::string &text) {
+		if (now) return text;
 		int32_t &told = rule ? rule->told : v.told_day;
-		if (day - told < 365) return;
+		if (day - told < 365) return text;
 		told = day;
 		this->Tell(v, NewsKind::TrainReplace, 1, text, scene);
+		return text;
 	};
 	if (!this->Sells(v.company, to, year)) return tell("The " + this->ModelName(v.company, to) + " is not for sale any more, so the old ones go on.");
 	const int64_t price = e.Cost(n.price, Setting::BuildingCosts), cost = price - WorthOf(v, day);
-	if (!e.CannotPay(v.company, cost).empty() || (!rule && !e.settings[Setting::Unlimited] && e.companies.at(v.company).cash - cost < habit.keep)) return tell("There is not enough money to replace old vehicles, so they go on.");
+	if (!e.CannotPay(v.company, cost).empty() || (!rule && !now && !e.settings[Setting::Unlimited] && e.companies.at(v.company).cash - cost < habit.keep)) return tell("There is not enough money to replace old vehicles, so they go on.");
 	e.Post(v.company, Row::NewVehicles, -price, {Reason::Type::Vehicle, v.id});
 	e.Post(v.company, Row::SoldVehicles, price - cost, {Reason::Type::Vehicle, v.id});
 	v.model = to; v.built = day; v.value = price;
 	if (!n.Takes(v.kind)) v.kind = n.load;
 	this->Fit(v, scene);
+	return "";
 }
 
 /* ---------------------------------------------------------------- Commands */

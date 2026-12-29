@@ -334,6 +334,81 @@ static void TestOrders(Kind kind)
 	std::printf("     %s: %.2f ms for the window\n", word.c_str(), (Now() - begin) / 20);
 }
 
+/** What the lists, the depot and the timetable can do besides. */
+static void TestMore(Kind kind)
+{
+	auto w = kind == Kind::Plane ? Busy(3, 1, 8, 6) : kind == Kind::Ship ? Busy(3, 1, 8, 5) : Busy(3);
+	const Parallel threads = Threads;
+	const Dispatch &all = kind == Kind::Train ? static_cast<const Dispatch &>(*w->Rail()) : kind == Kind::Road ? static_cast<const Dispatch &>(*w->Roads()) : kind == Kind::Ship ? static_cast<const Dispatch &>(*w->Fleet()) : *w->Air();
+	const char *names[] = {"", "train", "road", "ship", "plane"};
+	const std::string word = names[int(kind)];
+	auto rows = [&](const Ask &a) { size_t n = 0; const Sheet s = Make(*w, a); if (const std::string bad = Wrong(s, a); !bad.empty()) Check(false, word + ": " + bad); for (const Part &p : s.parts) if (p.kind == Part::Kind::Table) n = std::max(n, size_t(p.total)); return n; };
+	Ask fleet = For(*w, Window::Fleet, kind);
+	fleet.count = 500;
+	std::vector<const Unit *> mine;
+	std::map<uint32_t, int> lists;
+	all.LookAll([&](const Unit &u, Vec3) { if (u.company == fleet.company) { mine.push_back(&u); lists[u.list]++; } });
+	if (mine.empty()) { Check(false, word + ": some vehicles"); return; }
+	Check(rows(fleet) == mine.size(), word + ": all of them", double(mine.size()));
+	Check(rows(fleet.With(7, 1)) == lists.size(), word + ": one row for each list of orders", double(lists.size()));
+	Check(rows(fleet.With(6, int32_t(mine[0]->list))) == size_t(lists[mine[0]->list]), word + ": those that share");
+	Check(rows(fleet.With(2, -1)) + rows(fleet.With(2, 1 << 30)) == mine.size() - size_t(std::count_if(mine.begin(), mine.end(), [](const Unit *u) { return u->group != 0; })), word + ": those in no group");
+	for (int sort = 1; sort < 15; sort++) { Ask a = fleet; a.sort = sort; a.down = sort % 2; if (rows(a) != mine.size()) Check(false, word + ": sorted by " + std::to_string(sort)); }
+	{ Ask rival = fleet; rival.other = fleet.company; rival.company = rival.player = fleet.company == 1 ? 2 : 1; Check(rows(rival) == mine.size() && !Of(Make(*w, rival), 20), word + ": another company can look at them, and do nothing"); }
+	/* A new group of the chosen ones, and all that share their orders. */
+	Ask chosen = fleet;
+	chosen = Pick(chosen, KeyOf(kind, mine[0]->id));
+	if (lists[mine[0]->list] > 1) chosen = Press(*w, chosen, 28, {}, "those that share too");
+	{ Given g; g.text = "Test group"; const Act a = Of(Make(*w, chosen), 27)->Do(g); Result r = Do(*w, a); Act b; b.commands = a.with_new(r.id); r = Do(*w, b); Check(r.ok && mine[0]->group && rows(fleet.With(2, int32_t(mine[0]->group))) == size_t(lists[mine[0]->list]), word + ": a new group with all that share their orders"); }
+	{ Ask g = fleet; g.window = Window::Groups; rows(g); }
+	for (int tab = 0; tab < 3; tab++) { Ask a = fleet; a.window = Window::Vehicle; a.about = mine[0]->id; a.tab = tab; const Sheet s = Make(*w, a); if (const std::string bad = Wrong(s, a); !bad.empty()) Check(false, word + ": " + bad); Keep(s, "vehicle-" + word + std::to_string(tab)); }
+	/* Expected at its stops: it comes about then. */
+	{
+		int known = 0;
+		const Unit *u = nullptr;
+		size_t at = 0;
+		int64_t when = 0;
+		const Place place = w->Here();
+		const Dispatch::Scene scene{const_cast<Economy &>(*w->Money()), const_cast<Stations &>(*w->Stops()), place};
+		for (const Unit *x : mine) if (x->state == TrainState::Driving) { const auto e = all.Expected(*x, scene); for (size_t i = 0; i < e.size(); i++) if (e[i] >= 0) { known++; if (int(i) != x->order && !u && e[i] - w->tick > 200) { u = x; at = i; when = e[i]; } } }
+		Check(known > 0, word + ": when they are expected", known);
+		if (u) { const uint32_t id = u->id; const int64_t begin = w->tick; int64_t came = -1; for (int i = 0; i < 40000 && came < 0; i++) { w->Step(&threads); const Unit *x = nullptr; all.LookAll([&](const Unit &y, Vec3) { if (y.id == id) x = &y; }); if (!x) break; if (x->state == TrainState::AtStation && x->order == int(at)) came = w->tick; } w->changed.clear(); std::printf("     expected after %d ticks, came after %d\n", int(when - begin), int(came - begin)); Check(came > 0, word + ": and it comes there"); }
+	}
+	/* Sent to a depot, and renewed there at once. */
+	{
+		Ask depot = fleet;
+		depot.window = Window::Shed;
+		const Sheet s = Make(*w, depot);
+		uint32_t shed = 0, unit = 0;
+		mine.clear();
+		all.LookAll([&](const Unit &u, Vec3) { if (u.company == fleet.company) mine.push_back(&u); });
+		for (const Unit *x : mine) Do(*w, Of(Make(*w, [&] { Ask a = fleet; a.window = Window::Vehicle; a.about = x->id; return a; }()), 6)->act);
+		for (int i = 0; i < 40000 && !shed; i++) { w->Step(&threads); if (i % 20 == 0) all.LookAll([&](const Unit &u, Vec3) { if (u.company == fleet.company && u.state == TrainState::InDepot && u.stopped) { shed = u.depot; unit = u.id; } }); }
+		w->changed.clear();
+		Check(shed != 0, word + ": one stands in a depot");
+		if (shed) {
+			depot.about = shed;
+			const Button b = *Of(Make(*w, depot), 17);
+			Check(b.enabled, word + ": it can be renewed: " + b.why);
+			const int64_t before = w->Money()->companies.at(fleet.company).cash;
+			if (b.enabled) { const Result r = Do(*w, b.Do()); Check(r.ok, word + ": renewed " + r.message); Check(w->Money()->companies.at(fleet.company).cash < before, word + ": that costs money", double(before - w->Money()->companies.at(fleet.company).cash) / 100); }
+			Check(!Of(Make(*w, depot), 17)->enabled || kind == Kind::Train, word + ": now it is new");
+			(void)unit;
+			const size_t had = mine.size();
+			Given g;
+			g.id = unit;
+			const Button copy = *Of(Make(*w, depot), 16);
+			if (copy.enabled) { const Result r = Do(*w, copy.Do(g)); Check(r.ok, word + ": a copy " + r.message); }
+			mine.clear(); all.LookAll([&](const Unit &u, Vec3) { if (u.company == fleet.company) mine.push_back(&u); });
+			Check(mine.size() == had + 1, word + ": there is one more");
+			const Button sell = *Of(Make(*w, depot), 18);
+			Check(sell.enabled && Do(*w, sell.Do()).ok, word + ": everything sold " + sell.why);
+			Keep(Make(*w, depot), "depot-" + word);
+		}
+	}
+	{ Ask a = fleet; a.window = Window::Replace; const Sheet s = Make(*w, a); for (const Part &p : s.parts) if (p.kind == Part::Kind::Table && !p.rows.empty()) { a = *p.rows[0].act->go; break; } rows(a); Keep(Make(*w, a), "replace-" + word); }
+}
+
 } // namespace rvui
 
 int main(int count, char **args)
@@ -345,6 +420,7 @@ int main(int count, char **args)
 	if (part.empty() || part == "aircraft") rvui::TestPress(6, 40);
 	if (part.empty() || part == "wagons") rvui::TestWagons();
 	if (part.empty() || part == "orders") for (int k = 1; k < 5; k++) rvui::TestOrders(rvui::Kind(k));
+	if (part.empty() || part == "more") for (int k = 1; k < 5; k++) rvui::TestMore(rvui::Kind(k));
 	if (part.empty() || part == "large") rvui::TestLarge();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

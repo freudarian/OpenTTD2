@@ -55,6 +55,11 @@ bool Within(const rv::Dispatch &all, uint32_t group, uint32_t in); ///< In this 
 std::string Natural(const std::string &name); ///< For sorting: "Train 9" comes before "Train 10".
 Ask About(const Ask &from, Window window, Kind kind, uint32_t id); ///< Another window, for the same player.
 
+std::optional<Vec3> GoalOf(const rv::World &w, Kind kind, const rv::Order &o); ///< Where an order goes. Nothing for a question and the nearest depot, and for what is gone. The height is not always known.
+int32_t RoomOf(Kind kind, uint16_t model, rv::Cargo cargo); ///< Room of one such model for this cargo.
+int64_t RenewCost(const rv::World &w, Kind kind, const Unit &u); ///< Cents that RenewNow takes, less what the old one brings. 0: nothing to renew.
+inline Tone Profit(int64_t cents) { return cents < 0 ? Tone::Bad : cents > 0 ? Tone::Good : Tone::Dim; }
+
 /** A command that every kind of vehicle knows, for this kind. */
 template <class T> rv::Command Tell(const Ask &ask, Kind kind, T what)
 {
@@ -68,6 +73,7 @@ template <class T> rv::Command Tell(const Ask &ask, Kind kind, T what)
 
 /* Shared by the window of a vehicle and that of a depot: see vehicle.cpp. */
 rv::Command SellAll(const Ask &ask, Kind kind, uint32_t id);
+rv::Command CopyOf(const Ask &ask, Kind kind, uint32_t id, uint32_t shed, bool share);
 rv::Command RefitFor(const Ask &ask, Kind kind, uint32_t id, rv::Cargo cargo);
 std::string NotStanding(Kind kind, const Unit &u); ///< Why it cannot be changed now. Empty: it can.
 std::vector<Option> Refits(const rv::World &w, Kind kind, const Unit &u);

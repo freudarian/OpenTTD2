@@ -276,6 +276,7 @@ Answer Dispatch::Shared(uint8_t company, const FillTimes &c, Scene &)
 	if (!t) return a;
 	this->Each([&](Unit &x) { if (x.list == t->list) { x.fill = false; x.fill_from = -1; } });
 	t->fill = c.fill;
+	this->lists.at(t->list).only_rides = c.fill && c.rides;
 	return {true, "", 0, t->id};
 }
 
@@ -337,6 +338,15 @@ Answer Dispatch::Shared(uint8_t company, const KeepApart &c, Scene &)
 	if (g == this->groups.end() || g->second.company != company) return No("This group no longer exists.");
 	g->second.apart = c.apart;
 	return {true, "", 0, c.group};
+}
+Answer Dispatch::Shared(uint8_t company, const RenewNow &c, Scene &scene)
+{
+	Answer a;
+	Unit *t = this->Mine(company, c.train, a);
+	if (!t) return a;
+	if (t->state != TrainState::InDepot || !t->stopped) return No(t->name + " must stand still in a " + this->Shed() + " first.");
+	if (std::string why = this->Renew(*t, scene); !why.empty()) return No(why);
+	return {true, "", 0, c.train};
 }
 Answer Dispatch::Shared(uint8_t company, const ResetLate &c, Scene &)
 {

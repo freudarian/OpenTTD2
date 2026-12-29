@@ -58,7 +58,8 @@ struct OrderList {
 	int64_t depot_left = -1;               ///< And the depot.
 	int64_t round = 0;                     ///< Ticks for one round, as measured.
 	uint8_t told = 0;                      ///< The player knows that something is wrong with it.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.company, s.name, s.orders, s.every, s.start, s.last_left, s.depot_left, s.round, s.told); }
+	bool only_rides = false;               ///< While times are measured: how long they stand is kept.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.company, s.name, s.orders, s.every, s.start, s.last_left, s.depot_left, s.round, s.told); a.Since(7, s.only_rides); }
 };
 
 /* ---------------------------------------------------------------- Vehicles */
@@ -117,7 +118,7 @@ struct SkipTo { uint32_t train = 0; int32_t order = -1; template <class S, class
 struct SetOrders { uint32_t train = 0; std::vector<Order> orders; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.orders); } };   ///< For all trains that share the list.
 struct UseOrders { uint32_t train = 0, from = 0; bool share = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.from, s.share); } }; ///< From 0: leaves a shared list and keeps a copy.
 struct NameTrain { uint32_t train = 0; std::string name; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.name); } };
-struct FillTimes { uint32_t train = 0; bool fill = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.fill); } };
+struct FillTimes { uint32_t train = 0; bool fill = true; bool rides = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.fill, s.rides); } }; ///< Rides: only the times on the way. How long it stands at each stop is kept.
 struct Spacing { uint32_t train = 0; int32_t every = 0; int32_t start = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.every, s.start); } }; ///< Start: ticks from now.
 struct NameMark { uint32_t id = 0; std::string name; template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.name); } };                ///< A depot or waypoint.
 struct MakeGroup { std::string name; uint32_t parent = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.name, s.parent); } };
@@ -136,6 +137,7 @@ struct SendToDepot { uint32_t train = 0; bool stay = true; template <class S, cl
 
 struct MoveGroup { uint32_t group = 0, parent = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.group, s.parent); } };                                                          ///< Into another group, with everything inside. Parent 0: out of all.
 struct KeepApart { uint32_t group = 0; bool apart = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.group, s.apart); } };                                                   ///< Rules to replace models that hold for the whole company don't hold for this group and those inside.
+struct RenewNow { uint32_t train = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.train); } }; ///< It stands in a depot: everything in it becomes new at once, or another model where a rule says so. Whatever its age, and whatever money must be kept.
 struct ResetLate { uint32_t train = 0; bool all = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.all); } };                                                       ///< It is on time from now on. All: everybody with these orders.
 
 struct Group {
@@ -209,6 +211,9 @@ public:
 	/** Why SetOrders with this list would be refused, for all that share it. Empty: it would not. */
 	std::string WhyNot(uint32_t unit, const std::vector<Order> &orders, const Scene &scene) const;
 	bool StopsAt(const Unit &unit, StopKind kind) const; ///< It can load at such a place.
+	/** Ticks at which it is expected at the place of each order, from now on. -1: not known. */
+	std::vector<int64_t> Expected(const Unit &unit, const Scene &scene) const;
+	int32_t Best(const Unit &unit, const Economy &economy) const { return this->BestOf(unit, economy.Today().year, economy.clock.day); } ///< The best reliability that a service still gives, in millionths.
 	struct Board { uint32_t train; int64_t tick; int32_t late; bool leaves; uint32_t to; };
 	/** Every vehicle and its place, in order of id. */
 	void LookAll(const std::function<void(const Unit &, Vec3)> &visit) const { this->Each([&](const Unit &u) { visit(u, this->PlaceOf(u)); }); }
@@ -236,6 +241,7 @@ protected:
 	virtual void Forget(Unit &unit) = 0;   ///< Its goal has changed.
 	virtual void Restart(Unit &unit) = 0;  ///< The player lets it drive again: it looks for its way at once.
 	virtual Answer ToDepot(uint8_t company, uint32_t unit, bool stay, Scene &scene) = 0;
+	virtual std::string Renew(Unit &unit, Scene &scene) = 0; ///< At once, see RenewNow. Gives why nothing happened, or nothing.
 	virtual std::string BadSwap(uint16_t from, uint16_t to) const = 0;
 	virtual std::string Refuses(const Unit &, const std::vector<Order> &, const Scene &) const { return ""; } ///< Orders that this one can never carry out.
 	virtual void MoreOdd(const OrderList &, std::vector<std::string> &, const Scene &) const {} ///< And what is only strange or dangerous.
@@ -304,6 +310,7 @@ protected:
 	Answer Shared(uint8_t company, const MoveGroup &c, Scene &scene);
 	Answer Shared(uint8_t company, const KeepApart &c, Scene &scene);
 	Answer Shared(uint8_t company, const ResetLate &c, Scene &scene);
+	Answer Shared(uint8_t company, const RenewNow &c, Scene &scene);
 };
 
 } // namespace rv

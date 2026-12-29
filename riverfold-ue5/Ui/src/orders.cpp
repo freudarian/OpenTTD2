@@ -41,7 +41,7 @@ static std::vector<Order> Moved(std::vector<Order> list, int from, int to)
 }
 
 /** Where an order goes. Nothing for a question and the nearest depot, and for what is gone. */
-static std::optional<Vec3> GoalOf(const World &w, Kind kind, const Order &o)
+std::optional<Vec3> GoalOf(const World &w, Kind kind, const Order &o)
 {
 	auto flat = [&](Vec2 p) { return Vec3{p.x, p.y, 0}; };
 	if (o.kind == OrderKind::Station) {

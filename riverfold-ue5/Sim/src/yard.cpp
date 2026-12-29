@@ -448,21 +448,25 @@ void Railway::Day(RealTrain &t, Scene &scene)
 }
 
 /** New vehicles in the place of old ones, by rule or because of their age. */
-void Railway::Replace(RealTrain &t, Scene &scene)
+std::string Railway::Replace(RealTrain &t, Scene &scene, bool now)
 {
 	Economy &e = scene.economy;
 	const int32_t year = e.Today().year, day = e.clock.day;
 	const Habits habit = this->habits.contains(t.company) ? this->habits.at(t.company) : Habits{};
 	const int32_t before = LengthOf(t.cars);
 	bool shorten = false, changed = false;
+	std::string why;
 	for (size_t i = 0; i < t.cars.size(); i++) {
 		RailCar &c = t.cars[i];
 		const TrainModel &m = TrainModels()[c.model];
-		const bool old = habit.Old(day - c.built, m.life);
+		const bool old = now || habit.Old(day - c.built, m.life);
 		Swap *rule = this->RuleFor(t, c.model, old);
-		if (!rule && !(habit.renew && old)) continue;
+		if (!rule && !now && !(habit.renew && old)) continue;
+		if (!rule && now && c.built == day) { if (why.empty()) why = t.name + " is new already."; continue; }
 		uint16_t to = rule ? rule->to : c.model;
 		auto tell = [&](const std::string &text) {
+			why = text;
+			if (now) return;
 			if (rule && day - rule->told < 365) return;
 			if (rule) rule->told = day; else if (day - t.told_day < 365) return;
 			t.told_day = day;
@@ -473,7 +477,7 @@ void Railway::Replace(RealTrain &t, Scene &scene)
 		if (const Node *node = this->tracks->net->GetNode(this->rails->depots.at(t.depot).node); node && !node->edges.empty() && !Carries(this->tracks->net->GetEdge(node->edges[0])->rail, n.needs)) { tell(std::string("The ") + n.name + (n.needs == Rail::Electric ? " needs wires above the track of its depot, so the old ones go on." : " cannot run on the track of its depot, so the old ones go on.")); continue; }
 		const int64_t price = e.Cost(n.price, Setting::BuildingCosts), cost = price - WorthOf(c, day);
 		const Company &company = e.companies.at(t.company);
-		if (!e.CannotPay(t.company, cost).empty() || (!rule && !e.settings[Setting::Unlimited] && company.cash - cost < habit.keep)) { tell("There is not enough money to replace old vehicles, so they go on."); continue; }
+		if (!e.CannotPay(t.company, cost).empty() || (!rule && !now && !e.settings[Setting::Unlimited] && company.cash - cost < habit.keep)) { tell("There is not enough money to replace old vehicles, so they go on."); continue; }
 		e.Post(t.company, Row::NewVehicles, -price, {Reason::Type::Vehicle, t.id});
 		e.Post(t.company, Row::SoldVehicles, price - cost, {Reason::Type::Vehicle, t.id});
 		c.model = to; c.built = day; c.value = price;
@@ -481,7 +485,7 @@ void Railway::Replace(RealTrain &t, Scene &scene)
 		if (rule) shorten |= rule->shorten;
 		changed = true;
 	}
-	if (!changed) return;
+	if (!changed) return why;
 	/* It must still fit its platforms: the last wagons go. */
 	while (shorten && LengthOf(t.cars) > before && t.cars.size() > 1) {
 		size_t last = t.cars.size();
@@ -491,6 +495,7 @@ void Railway::Replace(RealTrain &t, Scene &scene)
 		t.cars.erase(t.cars.begin() + last);
 	}
 	this->Fit(t, scene);
+	return "";
 }
 
 void Railway::InsideDepot(RealTrain &t, Scene &scene)

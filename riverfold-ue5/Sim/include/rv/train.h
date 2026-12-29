@@ -104,7 +104,7 @@ struct SolveJam { uint32_t train = 0; template <class S, class A> static void Fi
 struct ChooseTurning { bool on = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.on); } };                             ///< Trains may turn around by themselves after a long wait. In multiplayer only the host.
 struct LetIn { uint8_t company = 0; bool on = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.company, s.on); } };                    ///< The trains of that company may use the tracks of this one.
 struct KeepPlatform { uint32_t berth = 0, train = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.berth, s.train); } };             ///< Only for trains with the same orders as this one. Train 0: for all again.
-using TrainCommand = std::variant<BuyTrain, SellCars, MoveCars, CopyTrain, RunTrain, TurnTrain, PassRed, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, Refit, FillTimes, Spacing, NameMark, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders, ChooseTurning, SolveJam, NameModel, HideModel, AnswerOffer, LetIn, KeepPlatform, MoveGroup, KeepApart, ResetLate>;
+using TrainCommand = std::variant<BuyTrain, SellCars, MoveCars, CopyTrain, RunTrain, TurnTrain, PassRed, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, Refit, FillTimes, Spacing, NameMark, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders, ChooseTurning, SolveJam, NameModel, HideModel, AnswerOffer, LetIn, KeepPlatform, MoveGroup, KeepApart, ResetLate, RenewNow>;
 
 /** An accident, for the picture and the news. It is in the list until the track is free again. */
 struct Wreck {
@@ -256,7 +256,8 @@ private:
 	/* yard.cpp */
 	void Day(RealTrain &train, Scene &scene);
 	void Fit(RealTrain &train, Scene &scene);      ///< After a change of its cars.
-	void Replace(RealTrain &train, Scene &scene);
+	std::string Replace(RealTrain &vehicle, Scene &scene, bool now = false); ///< By a rule or because of age. Now: the player wants it, and it gives why not.
+	std::string Renew(Unit &unit, Scene &scene) override { return this->Replace(static_cast<RealTrain &>(unit), scene, true); }
 	bool ChangeFor(RealTrain &train, Cargo kind, int car, Scene &scene, Answer &answer);
 	void Remove(uint32_t train, Scene &scene);
 	bool Fits(const std::vector<RailCar> &cars, const Scene &scene) const;
