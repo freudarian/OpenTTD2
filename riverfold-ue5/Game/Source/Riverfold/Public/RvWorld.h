@@ -237,6 +237,8 @@ protected:
 	TSharedPtr<TQueue<FRvLines, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Laid;
 	TMap<int32, FRvLineCell> LineCells;
 	rv::NetworkPtr ShownNet;
+	rv::LayoutPtr LaysOf;                    ///< The stations for which Lays was made.
+	TArray<FRvLay> Lays;                     ///< Bays beside a lane.
 	rv::HousesPtr ShownHouses;
 	std::shared_ptr<const rv::Buildings> ShownHomes;
 	rv::SitesPtr ShownSites;

@@ -6,6 +6,7 @@
 #include "RvSim.h"
 #include "rvart/way.h"
 #include "rvart/leaf.h"
+#include "rvart/roadside.h"
 #include "rv/addon.h"
 
 inline rv::Vec3 Mix(const rv::Vec3& A, const rv::Vec3& B, double F) { return {A.x + (B.x - A.x) * F, A.y + (B.y - A.y) * F, A.z + (B.z - A.z) * F}; }
@@ -22,7 +23,9 @@ struct FRvLines
 	TSharedPtr<FRvGpuMesh> Parts[RvParts];
 	TArray<FTransform> Sleepers;
 };
-FRvLines MakeLines(const rv::Terrain& Land, const rv::Network& Net, const TArray<uint32>& Edges, const TArray<uint32>& Nodes, const FVector& Origin);
+/** A bay beside the lane: it brings its own kerb and pavement, so the road leaves them out there. */
+struct FRvLay { uint32 Edge = 0; double Middle = 0; int32 Side = 1; bool operator==(const FRvLay&) const = default; };
+FRvLines MakeLines(const rv::Terrain& Land, const rv::Network& Net, const TArray<uint32>& Edges, const TArray<uint32>& Nodes, const FVector& Origin, const TArray<FRvLay>& Lays = {});
 
 /** An opening of a tunnel, for one line or for two tracks together. */
 struct FRvPortal

@@ -1129,6 +1129,19 @@ void ARvWorld::UpdateHomes()
 /** Makes roads and tracks on worker threads, and shows them when they are ready. */
 void ARvWorld::UpdateLines()
 {
+	/* Bays beside a lane change the pavement of their road. */
+	if (Moment->Layout != LaysOf)
+	{
+		LaysOf = Moment->Layout;
+		TArray<FRvLay> Now;
+		if (LaysOf) for (const auto& [Id, B] : LaysOf->berths) if (B.Lay()) Now.Add({B.edge, (B.from + B.to) / 2, int32(B.side)});
+		for (const TArray<FRvLay>* List : {&Lays, &Now}) for (const FRvLay& L : *List)
+		{
+			if ((List == &Lays ? Now : Lays).Contains(L)) continue;
+			for (auto& [Key, C] : LineCells) if (C.Edges.Contains(L.Edge)) C.Wanted++;
+		}
+		Lays = MoveTemp(Now);
+	}
 	FRvLines Done;
 	const double Start = FPlatformTime::Seconds();
 	while (FPlatformTime::Seconds() - Start < 0.0015 && Laid->Dequeue(Done))
@@ -1162,9 +1175,9 @@ void ARvWorld::UpdateLines()
 		C.bBusy = true;
 		BusyLines++;
 		const FVector Origin(((Key % 125 + 0.5) * LINES - REGION_HALF) * 100, ((Key / 125 + 0.5) * LINES - REGION_HALF) * 100, 0);
-		UE::Tasks::Launch(TEXT("RvLines"), [Shared = Shared, Laid = Laid, Net = ShownNet, Key, Version = C.Wanted, Origin, Edges = C.Edges.Array(), Nodes = C.Nodes.Array()] {
+		UE::Tasks::Launch(TEXT("RvLines"), [Shared = Shared, Laid = Laid, Net = ShownNet, Key, Version = C.Wanted, Origin, Edges = C.Edges.Array(), Nodes = C.Nodes.Array(), Lays = Lays] {
 			if (Shared->bStop) return;
-			FRvLines L = MakeLines(Shared->World->land, *Net, Edges, Nodes, Origin);
+			FRvLines L = MakeLines(Shared->World->land, *Net, Edges, Nodes, Origin, Lays);
 			L.Cell = Key;
 			L.Version = Version;
 			Laid->Enqueue(MoveTemp(L));

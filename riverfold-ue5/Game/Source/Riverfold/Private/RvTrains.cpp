@@ -33,7 +33,8 @@ void ARvPlayer::UseRails(const FVector2D& At)
 	if (Tool == RvStation && StopSort)
 	{
 		if (StopSort < 8 && Hit(EKeys::R)) Bays = FMath::Min(10, Bays + 1);
-		if (StopSort < 8 && Hit(EKeys::F)) Bays = FMath::Max(2, Bays - 1);
+		if (StopSort < 8 && Hit(EKeys::F)) Bays = FMath::Max(1, Bays - 1);
+		if ((StopSort == 3 || StopSort == 4) && Hit(EKeys::Y)) bYardRails = !bYardRails;
 		if (StopSort >= 8 && Hit(EKeys::R)) AirTurn = FMath::Fmod(AirTurn + 15, 360.0);
 		if (StopSort >= 8 && Hit(EKeys::F)) AirTurn = FMath::Fmod(AirTurn + 345, 360.0);
 		if (StopSort >= 8 && Hit(EKeys::C)) bAirMirror = !bAirMirror;
@@ -42,6 +43,7 @@ void ARvPlayer::UseRails(const FVector2D& At)
 		D.kind = StopSort >= 8 ? StopKind::Air : StopSort >= 5 ? StopKind::Dock : StopSort == 2 || StopSort == 4 ? StopKind::Truck : StopKind::Bus;
 		D.ax = D.bx = Mm(At.X); D.ay = D.by = Mm(At.Y);
 		D.bays = StopSort >= 8 ? uint8(StopSort - 7) : StopSort >= 5 ? uint8(StopSort - 4) : StopSort >= 3 ? uint8(Bays) : 0;
+		D.rails = (StopSort == 3 || StopSort == 4) && bYardRails && Bays > 1;
 		if (StopSort >= 8)
 		{
 			/* Its middle is here, and aircraft fly in the chosen direction. */
@@ -631,7 +633,8 @@ void ARvHud::DrawRails(const ARvPlayer& P, float S)
 	{
 		const TCHAR* Sorts[] = {TEXT("railway station   (B)"), TEXT("bus stop   (B)"), TEXT("truck stop   (B)"), TEXT("yard for buses   (B)"), TEXT("yard for trucks   (B)"), TEXT("landing for ships   (B)"), TEXT("quay for ships   (B)"), TEXT("harbour with cranes   (B)"), TEXT("grass airstrip   (B)"), TEXT("town airport   (B)"), TEXT("city airport   (B)"), TEXT("international airport   (B)"), TEXT("field for helicopters   (B)"), TEXT("helicopters with a hangar   (B)")};
 		Row(TEXT("Kind"), Sorts[P.StopSort], Pale);
-		if (P.StopSort == 3 || P.StopSort == 4) Row(TEXT("Bays"), FString::Printf(TEXT("%d   (R, F)"), P.Bays), Pale);
+		if (P.StopSort == 3 || P.StopSort == 4) Row(TEXT("Bays"), P.Bays == 1 ? FString(TEXT("1, beside the lane   (R, F)")) : FString::Printf(TEXT("%d   (R, F)"), P.Bays), Pale);
+		if ((P.StopSort == 3 || P.StopSort == 4) && P.Bays > 1) Row(TEXT("For"), P.bYardRails ? TEXT("trams, at a road with rails   (Y)") : TEXT("vehicles with wheels   (Y)"), P.bYardRails ? Blue : Pale);
 		if (P.StopSort >= 8) { Row(TEXT("Flying towards"), FString::Printf(TEXT("%.0f degrees   (R, F)"), P.AirTurn), Pale); Row(TEXT("Terminal"), P.bAirMirror ? TEXT("on the right   (C)") : TEXT("on the left   (C)"), Pale); }
 	}
 	if (P.Tool == RvStation && P.StopSort == 0)
@@ -1040,6 +1043,8 @@ void ARvPlayer::ShootRoads(float Delta)
 			Stop(0.94, 3, 0, TEXT("a second bus stop"));
 			Stop(0.62, 9, 3, TEXT("a yard with three bays"));
 			Spots[5] = On(0.3, 0); Spots[6] = On(0.62, 14);
+			/* With -RvLay: one bay beside the lane, in the view of the yard. */
+			if (FParse::Param(FCommandLine::Get(), TEXT("RvLay"))) for (double Part : {0.12, 0.45, 0.8, 0.2}) { const int32 Before = World->Now().Layout ? int32(World->Now().Layout->berths.size()) : 0; Stop(Part, -3, 1, TEXT("a bay beside the lane")); World->Hurry(2); if (World->Now().Layout && int32(World->Now().Layout->berths.size()) > Before) { Spots[6] = On(Part, -8); break; } }
 			TArray<uint32> Stations;
 			if (World->Now().Layout) for (const auto& [Id, B] : World->Now().Layout->berths) if (B.kind == StopKind::Bus && !B.yard) Stations.AddUnique(B.station);
 			int32 Model = -1;

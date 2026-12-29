@@ -547,11 +547,31 @@ void FBuilder::AddBays(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh)
 	const Edge* E = Bay ? Net.GetEdge(Bay->edge) : nullptr;
 	if (!E || !Now.Lanes || !Now.Lanes->Of(Bay->edge)) return;
 	const Way In = BaySide(*Now.Lanes, *Bay);
+	if (Bay->Lay())
+	{
+		/* One bay in the place of the pavement. */
+		art::StopArt Stop;
+		if (!StopArtOf(Net, *Now.Lanes, *Bay, Now.Date.year, Stop)) return;
+		const RoadSpec& Spec = SpecOf(E->road);
+		art::LayArt Lay;
+		Lay.truck = Bay->kind == StopKind::Truck;
+		Lay.along = Stop.along;
+		Lay.half = Spec.half; Lay.side = Spec.side; Lay.kerb = Spec.kerb;
+		Lay.lane = FMath::Abs(Now.Lanes->OffsetOf(Lane(In, 0)));
+		Lay.forward = Stop.forward;
+		Lay.year = Now.Date.year;
+		Lay.company = CompanyColour;
+		Lay.seed = S.id;
+		for (const art::Placement& Q : art::BuildLay(Lay).still) Add(Q);
+		AddShape(Mesh, art::PaveLay(Lay), Out.Origin);
+		return;
+	}
 	const double At = In.forward ? Bay->from : Bay->to, Side = Bay->side, Turn = In.forward ? 1 : -1;
 	const Vec2 D = E->path.Direction(At), Away = D.Left() * Side, P = E->path.At(At) + Away * (SpecOf(E->road).half + SpecOf(E->road).side), Out2 = D * Turn;
 	art::BayYardArt Art;
 	Art.truck = Bay->kind == StopKind::Truck;
 	Art.bays = S.bays;
+	Art.tram = S.rails;
 	Art.corner.o = {P.x, P.y, S.z};
 	Art.corner.x = {Away.x, Away.y, 0};
 	Art.corner.y = {Out2.x, Out2.y, 0};
@@ -561,7 +581,33 @@ void FBuilder::AddBays(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh)
 	Art.company = CompanyColour;
 	Art.seed = S.id;
 	for (const art::Placement& Q : art::BuildBayYard(Art).still) Add(Q);
-	AddShape(Mesh, art::PaveBayYard(Art), Out.Origin);
+	art::Shape Ground = art::PaveBayYard(Art);
+	if (S.rails)
+	{
+		/* Rails and wires follow the ways of the trams. */
+		std::vector<art::Placement> Hung;
+		bool bJoined = false;
+		for (const auto& [Id, B] : Now.Layout->berths)
+		{
+			if (B.yard != S.id) continue;
+			for (const bool bFar : {false, true})
+			{
+				if (bFar && !BayFar(*Now.Lanes, B)) continue;
+				for (const BayPart Part : {BayPart::In, BayPart::Out, BayPart::Join})
+				{
+					if (Part == BayPart::Join && bJoined && !bFar) continue;
+					std::vector<art::V3> Line;
+					for (const Vec3& Q : BayLine(*Now.Lanes, B, S.z, Part, bFar)) Line.push_back({Q.x, Q.y, Q.z});
+					if (Line.size() < 2) continue;
+					art::PaveTramRails(Line, art::TramBed::None, Ground);
+					art::HangTramWire(Line, Hung);
+				}
+			}
+			bJoined = true;
+		}
+		for (const art::Placement& Q : Hung) Add(Q);
+	}
+	AddShape(Mesh, Ground, Out.Origin);
 }
 
 /** A track that is not plain: masts and wires, or the beam of a monorail, or the guideway of a maglev. */

@@ -486,7 +486,7 @@ TArray<FRvPortal> PortalsIn(const Network& Net, Vec2 Low, Vec2 High)
 	return Out;
 }
 
-FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>& Edges, const TArray<uint32>& Nodes, const FVector& Origin)
+FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>& Edges, const TArray<uint32>& Nodes, const FVector& Origin, const TArray<FRvLay>& Lays)
 {
 	FRvLines Out;
 	Out.Origin = Origin;
@@ -504,6 +504,34 @@ FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>
 			const size_t Points = Roads.deck.vertices.size(), Corners = Roads.deck.indices.size();
 			const size_t Before[3] = {Roads.asphalt.indices.size(), Roads.pavement.indices.size(), Roads.verge.indices.size()};
 			AddRoad(Roads, E);
+			/* A bay beside the lane brings its own kerb and pavement on its side. */
+			for (const FRvLay& Lay : Lays)
+			{
+				if (Lay.Edge != Id) continue;
+				const Vec3 Mid = E.At(FMath::Clamp(Lay.Middle, 0.0, E.Length()));
+				const Vec2 Dir = E.path.Direction(FMath::Clamp(Lay.Middle, 0.0, E.Length())), Left = Dir.Left();
+				const double Half = SpecOf(E.road).half;
+				int32 Which = 1;
+				for (Surface* Part : {&Roads.pavement, &Roads.verge})
+				{
+					std::vector<uint32_t>& Ix = Part->indices;
+					size_t To = Before[Which++];
+					for (size_t t = To; t + 2 < Ix.size(); t += 3)
+					{
+						double On = 0, Off = 0;
+						for (int32 c = 0; c < 3; c++)
+						{
+							const auto& Q = Part->vertices[Ix[t + c]].p;
+							On += ((Q.x - Mid.x) * Dir.x + (Q.y - Mid.y) * Dir.y) / 3;
+							Off += ((Q.x - Mid.x) * Left.x + (Q.y - Mid.y) * Left.y) / 3;
+						}
+						if (FMath::Abs(On) < art::LAY_LONG / 2 && Off * Lay.Side > Half - 0.05) continue;
+						Ix[To] = Ix[t]; Ix[To + 1] = Ix[t + 1]; Ix[To + 2] = Ix[t + 2];
+						To += 3;
+					}
+					Ix.resize(To);
+				}
+			}
 			/* The part of a bridge that opens brings its own road: take out what lies there. */
 			for (const Leaf& L : E.leaves)
 			{
