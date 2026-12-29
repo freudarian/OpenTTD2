@@ -137,7 +137,7 @@ void Towns::Count(uint32_t id, int32_t day)
 	for (const BuildingPtr &b : this->buildings.Near(t.Centre() - Vec2{reach, reach}, t.Centre() + Vec2{reach, reach})) {
 		if (b->town != id) continue;
 		t.buildings++;
-		t.have[size_t(LikeOf(b->kind))]++;
+		t.have[size_t(LikeOf(b->kind))] += Counted(b->kind);
 		if (StepOf(*b, day) != BuildStep::Finished) { t.begun += b->Homes(); continue; }
 		t.homes += b->Homes();
 		if (b->empty) { t.empty++; continue; }

@@ -54,11 +54,12 @@ Ratings, loading times, routes and the choice of destinations belong to stations
 - New factories close after about eight years without supplies, but never the last one of its kind.
 - A company is for sale after 12 months in debt and closes after 15. Warnings come after 3, 6 and 9.
 - Only own money can be given away, not borrowed money.
+- `World::PriceOf(company)` is the price to buy a company now (`BuyCompany`), and 0 when it does not exist. The buyer also needs enough for its debts and gets its cash and loan.
 - Off at the start of a normal game: inflation, recessions, costs of large networks, buying healthy companies. On at "hard", except the last one.
-- Sites in the sea (`Use::Offshore`) stay empty until there are ships.
+- Each larger town in the desert has a water tower at the start, and there is a spring for them. What is made always has a taker on the map: when a refinery finds no water, the wells go too.
+- The climates are equally good for a company. Measured with `rv_climates play`: ten years, 16 companies in each on four maps of 8 km. Without building and buying they earn 470,000 a year in the mild climate, 550,000 in the north, 450,000 in the south and 820,000 in the toy world. Of the first industries at most a tenth closed. `rv_climates start` shows what stands on the maps and how far cargo has to go.
 
 ## Not there yet
 
-- Toy world, north and south have their own industries, but only the mild climate was tuned with a line.
 - Several stories in the news are plain sentences. The newspaper can make more of them.
 - The list of best scores of all games is a file, so it belongs to the game. `League` gives the entries.

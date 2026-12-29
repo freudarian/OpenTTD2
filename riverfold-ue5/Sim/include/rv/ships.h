@@ -108,7 +108,7 @@ public:
 	std::string Danger(const Chart &next) const;     ///< A ship would lie on land.
 	std::string Danger(const Network &next) const;   ///< A ship is in a canal that goes, or that would be changed there.
 	/** Ships that could not reach one of their goals any more: for the preview of a low bridge, or of land in the water. */
-	std::vector<std::string> CutOff(const ChartPtr &next, const Layout &layout, const Network *net = nullptr) const; ///< Net: when canals change too.
+	std::vector<std::string> CutOff(const ChartPtr &next, const Layout &layout, const Network *net = nullptr, uint8_t except = 0) const; ///< Ships that would lose a goal. Net: when canals change too. Except: not those of this company.
 
 	Answer Do(uint8_t company, const ShipCommand &command, Scene &scene);
 	void Step(Scene &scene);

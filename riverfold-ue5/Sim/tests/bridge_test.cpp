@@ -222,6 +222,46 @@ static void Share(Kind kind)
 	Check(false, "no place for a bridge");
 }
 
+/** A low bridge may cut off the ships of its owner, but nobody else's. */
+static void TestLocked()
+{
+	int tried = 0, opens = 0;
+	for (uint32_t seed = 9; seed < 40 && tried < 3; seed++) {
+		World w = NewWorld(seed, 8);
+		const Line2 l = Connect(w, 5);
+		if (!l.ok) continue;
+		const uint32_t ship = Buy(w, l);
+		const Result other = w.Do({0, EconomyCommand{StartCompany{}}, 0}, Threads);
+		std::vector<Vec2> way;
+		for (int i = 0; i < 12000 && way.empty(); i++) { w.Step(&PARALLEL); w.changed.clear(); const Ship &s = w.Fleet()->ships.at(ship); if (s.phase == Ship::Phase::Sailing && s.aim == Ship::Aim::Dock && s.way.size() > 1) way = s.way; }
+		bool done = false;
+		for (double far : {150.0, 250.0, 400.0}) for (size_t i = 0; i + 1 < way.size() && !done; i++) for (double turn : {0.0, 0.4, -0.4, 0.8, -0.8}) {
+			const Vec2 p = (way[i] + way[i + 1]) * 0.5, dir = (way[i + 1] - way[i]).Unit().Left(), side = dir * Cos(turn) + dir.Left() * Sin(turn);
+			Command c = Line(Kind::Road, p - side * far, p + side * far);
+			const Plan plan = Try(w, c);
+			if (done || !plan.ok || w.ShipsCutOff(*plan.after) != std::vector<std::string>{w.Fleet()->ships.at(ship).name}) continue;
+			done = true;
+			tried++;
+			const uint64_t before = w.Digest();
+			c.player = 2; c.company = uint8_t(other.id);
+			Result r = w.Do(c, Threads);
+			Check(!r.ok && r.message.find("another company") != std::string::npos && w.Digest() == before, "refused: " + r.message);
+			std::get<Build>(c.what).draft.opens = true;
+			const Result open = w.Do(c, Threads);
+			std::printf("      with a part that opens: %s\n", open.ok ? "built" : open.message.c_str());
+			opens += open.ok;
+			if (open.ok) w.Do({2, Undo{}, uint8_t(other.id)}, Threads);
+			c.player = c.company = 1;
+			std::get<Build>(c.what).draft.opens = false;
+			r = w.Do(c, Threads);
+			Check(r.ok && w.ShipsCutOff(*w.Net()).empty(), "for the own ship it is only a warning " + r.message);
+			std::string why;
+			Check(w.Do({1, Undo{}}, Threads).ok && SoundChart(w, why), "undo " + why);
+		}
+	}
+	Check(tried > 0 && opens > 0, "low bridges over a way of ships", tried);
+}
+
 /** Drawing: over canals, over rivers, and where it is not possible. */
 static void TestDraw()
 {
@@ -301,7 +341,7 @@ static void TestWork()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"work", TestWork}, {"draw", TestDraw}, {"road", [] { Share(Kind::Road); }}, {"track", [] { Share(Kind::Track); }}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"work", TestWork}, {"draw", TestDraw}, {"locked", TestLocked}, {"road", [] { Share(Kind::Road); }}, {"track", [] { Share(Kind::Track); }}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

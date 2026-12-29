@@ -29,7 +29,7 @@ Rules for ships, docks, shipyards and buoys, after description 14. Code: `water.
 - Ships: `ships.ships`, only those with `Afloat`. `p` is the middle, `dir` the bow, `speed` for the waves, `Phase::Moored` for the gangway. The height is that of the water.
 - `StatusOf` is the line in the window of a ship.
 - While the player chooses a ship or a dock: `SeaFor(size)` tells where that ship can go (`room` above 0). `DockFits` tells it for a dock.
-- `CutOff(chart, layout)` names the ships that could not reach a goal any more. Call it with the chart of a preview, when a bridge or land comes into the water.
+- `World::ShipsCutOff(*plan.after)` names the ships that could not reach a goal any more below a new low bridge. Show it as a warning beside the preview (of several plans, ask with the last one). On a large map it takes some tens of milliseconds, so ask when the pointer rests, not for every picture. Building is only refused when a ship of another company is among them. The same holds for land that is raised, walls and undo.
 - A dock is a `Slab` with `dock` 1 to 3: the part up to `shore` metres from its back stands on land, the rest on piles. The quay is the line of its `Berth`.
 - `StationPlan::depth` and `HarbourPlan::depth`: decimetres of water, for the preview.
 - A shipyard: `p` and `out` for the hall, `slip` metres to the gate. News about new models have number 2000 + model.

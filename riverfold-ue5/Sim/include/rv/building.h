@@ -30,6 +30,7 @@ struct BuildingSpec {
 	TownPlace::Size size;            ///< The smallest town that builds it.
 	bool once;                       ///< One in each town.
 	bool row;                        ///< Its sides can touch the neighbours.
+	int32_t people = 0;              ///< For one of an add-on that stands once in a town: from so many people on. The built-in ones have a list.
 };
 const BuildingSpec &SpecOf(BuildingKind kind);
 

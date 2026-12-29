@@ -154,7 +154,7 @@ void World::Raise(Building b)
 void World::Stand(const Building &b)
 {
 	TownData &t = this->towns->list.at(b.town);
-	t.begun += b.Homes(); t.buildings++; t.have[size_t(LikeOf(b.kind))]++;
+	t.begun += b.Homes(); t.buildings++; t.have[size_t(LikeOf(b.kind))] += Counted(b.kind);
 	this->towns->buildings.Add(std::make_shared<Building>(b));
 	this->Touch(b.p.XY());
 	this->homes_copy = nullptr; this->woods_copy = nullptr;
@@ -190,7 +190,7 @@ bool World::TownBuilds(TownData &t, bool at_once)
 	const TownLand w = this->LandFor(around.get());
 	Building b;
 	std::vector<BuildingPtr> old;
-	if (BuildingKind kind = Missing(t, w.year); kind != BuildingKind::COUNT && t.random.Below(6) == 0 && PlanSpecial(w, t, kind, b)) {
+	if (BuildingKind kind = Missing(t, w.year, 0, &w.buildings); kind != BuildingKind::COUNT && t.random.Below(6) == 0 && PlanSpecial(w, t, kind, b)) {
 		this->Raise(b);
 		this->economy->Tell(NewsKind::TownBuilding, 1, 0, {Party::Type::Town, t.id}, int32_t(std::lround(b.p.x * 1000)), int32_t(std::lround(b.p.y * 1000)), t.name + " builds a " + SpecOf(kind).name + ".", t.name);
 		return true;
@@ -226,7 +226,7 @@ void World::NextStreet(TownData &t)
 	}
 	t.wants_street = 0;
 	auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, 0);
-	if (Plan plan; !t.frozen && PlanAgain(this->LandFor(around.get()), t.street, plan)) this->BuildStreet(plan);
+	if (Plan plan; !t.frozen && PlanAgain(this->LandFor(around.get()), t.street, plan) && this->ShipsCutOff(*plan.after).empty()) this->BuildStreet(plan);
 }
 
 void World::StepTowns()

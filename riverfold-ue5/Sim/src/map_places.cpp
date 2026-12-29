@@ -81,7 +81,7 @@ void MapMaker::PlaceTowns(const Parallel &parallel)
 	std::sort(people.begin(), people.end(), std::greater<int>());
 
 	/* Places to look at: one in each square of 160 m. */
-	struct Look { int i, j; double small, large, noise; bool coast; };
+	struct Look { int i, j; double small, large, noise; bool coast, hard; };
 	constexpr int GAP = 5;
 	int gw = (m.w - 1) / GAP, gh = (m.h - 1) / GAP;
 	std::vector<Look> all(size_t(gw) * gh);
@@ -90,6 +90,7 @@ void MapMaker::PlaceTowns(const Parallel &parallel)
 			Look &q = all[size_t(b) * gw + a];
 			q.i = a * GAP + int(Hash(a, b, this->seed + 70) % GAP); q.j = b * GAP + int(Hash(a, b, this->seed + 71) % GAP);
 			q.small = q.large = 0;
+			q.hard = false;
 			size_t at = size_t(q.j) * m.w + q.i;
 			Vec2 p{m.corner.x + q.i * double(MapPlan::CELL), m.corner.y + q.j * double(MapPlan::CELL)};
 			if (l.kind[at] != LAND || m.lake_of[at] >= 0 || m.height[at] < 1.5 || !m.Inside(p.x, p.y, 220)) continue;
@@ -102,6 +103,7 @@ void MapMaker::PlaceTowns(const Parallel &parallel)
 			double draw = 0.35 + 0.55 * (1 - SmoothStep(90, 520, away)) + (shore > 0.03 && shore < 0.4 ? 0.45 : 0) + (shore == 0 && water.Mean(q.i, q.j, 13) > 0.05 ? 0.25 : 0);
 			double high = 1 - 0.6 * SmoothStep(0.25, 0.8, m.height[at] / std::max(150.0, m.highest));
 			double good = 0.6 + 0.4 * m.wet[at];
+			q.hard = (!m.dry.empty() && m.dry[at] > 0.06) || m.height[at] > m.snow_line + 3;
 			if (!m.dry.empty() && m.dry[at] > 0) good *= 0.45;
 			if (m.height[at] > m.snow_line) good *= 0.6;
 			double dry = 1 - SmoothStep(0.15, 0.5, water.Mean(q.i, q.j, 7));
@@ -109,13 +111,19 @@ void MapMaker::PlaceTowns(const Parallel &parallel)
 			q.large = wide * (1 - SmoothStep(0.45, 0.75, water.Mean(q.i, q.j, 55))) * level * draw * high * good * dry;
 		}
 	});
+	/* Some towns must live in the snow or the desert, or nobody would ever have to bring them food and water. Half the share of such land. */
+	const int hard_share = c.rules < 4 ? 0 : c.climate == Climate::North ? c.snow / 2 : c.climate == Climate::South ? c.desert / 2 : 0;
+	int hard_due = 50;
 	for (int k = 0; k < count && m.towns.size() < 2000; k++) {
 		bool city = people[k] >= 4000;
+		if (!city && people[k] >= 300) hard_due += hard_share * 2; // Villages below that size need nothing.
+		const bool hard = !city && people[k] >= 300 && hard_due >= 100;
 		double radius = TownRadius(people[k]), best = 0.03;
 		const Look *found = nullptr;
 		double apart = std::clamp(std::sqrt(m.half.x * m.half.y * 4 / count) * 0.62, 650.0, 2600.0);
-		for (const Look &q : all) {
-			double v = (city ? q.large : people[k] < 200 ? 0.5 * q.small + 0.3 * SmoothStep(0.02, 0.2, q.small) : q.small) * (0.55 + 0.45 * Hash01(q.i, q.j, this->seed + 73 + uint32_t(k)));
+		for (int pass = hard ? 0 : 1; pass < 2 && !found; pass++) for (const Look &q : all) {
+			if (pass == 0 && !q.hard) continue;
+			double v = (pass ? 1 : 2) * (city ? q.large : people[k] < 200 ? 0.5 * q.small + 0.3 * SmoothStep(0.02, 0.2, q.small) : q.small) * (0.55 + 0.45 * Hash01(q.i, q.j, this->seed + 73 + uint32_t(k)));
 			if (v <= best) continue;
 			Vec2 p{m.corner.x + q.i * double(MapPlan::CELL), m.corner.y + q.j * double(MapPlan::CELL)};
 			if (!m.Inside(p.x, p.y, std::min(radius * 0.8, m.half.x * 0.5) + 120)) continue;
@@ -128,6 +136,7 @@ void MapMaker::PlaceTowns(const Parallel &parallel)
 			if (v > best) { best = v; found = &q; }
 		}
 		if (found == nullptr) continue;
+		if (hard && found->hard) hard_due -= 100;
 		Vec2 p{m.corner.x + found->i * double(MapPlan::CELL), m.corner.y + found->j * double(MapPlan::CELL)};
 		this->AddTown({p, radius, people[k], TownSize(people[k]), "", false, found->coast});
 	}

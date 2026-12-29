@@ -195,7 +195,9 @@ uint8_t TouchesOf(const Buildings &all, const Building &b)
 	return out;
 }
 
-BuildingKind Missing(const TownData &t, int32_t year, uint32_t skip)
+bool Counted(BuildingKind kind) { return kind < BuildingKind::COUNT || !SpecOf(kind).once; }
+
+BuildingKind Missing(const TownData &t, int32_t year, uint32_t skip, const Buildings *all, const std::set<BuildingKind> &skipped)
 {
 	struct Want { BuildingKind kind; int32_t people; };
 	static const Want list[] = {
@@ -207,6 +209,14 @@ BuildingKind Missing(const TownData &t, int32_t year, uint32_t skip)
 		if ((skip >> int(want.kind) & 1) || t.people < want.people || t.have[int(want.kind)] > 0 || t.Size() < s.size || year < s.from) continue;
 		if (want.kind == BuildingKind::Chapel && t.people >= 260) continue; // It gets a church.
 		return want.kind;
+	}
+	if (all) for (int k = BUILDINGS + 1; k < int(Beyond<BuildingKind>()); k++) {
+		const BuildingKind kind = BuildingKind(k);
+		const BuildingSpec &s = SpecOf(kind);
+		if (!s.once || t.people < s.people || t.Size() < s.size || year < s.from || year > s.until || skipped.contains(kind)) continue;
+		const Vec2 far{t.Radius() * 1.6 + 200, t.Radius() * 1.6 + 200};
+		const std::vector<BuildingPtr> near = all->Near(t.Centre() - far, t.Centre() + far);
+		if (std::none_of(near.begin(), near.end(), [&](const BuildingPtr &b) { return b->town == t.id && b->kind == kind; })) return kind;
 	}
 	return BuildingKind::COUNT;
 }
@@ -229,8 +239,9 @@ static std::vector<uint32_t> StreetsAt(const TownLand &w, const TownData &t, dou
 	return out;
 }
 
-bool PlanSpecial(const TownLand &w, TownData &t, BuildingKind kind, Building &out)
+bool PlanSpecial(const TownLand &w, TownData &t, BuildingKind own, Building &out)
 {
+	const BuildingKind kind = LikeOf(own);
 	double far = kind == BuildingKind::Stadium ? 1.0 : kind == BuildingKind::Hospital ? 0.7 : kind == BuildingKind::School || kind == BuildingKind::FireStation ? 0.5 : kind == BuildingKind::Square || kind == BuildingKind::Church || kind == BuildingKind::TownHall ? 0.0 : 0.25;
 	int looked = 0;
 	for (uint32_t id : StreetsAt(w, t, far * t.Radius())) {
@@ -238,7 +249,7 @@ bool PlanSpecial(const TownLand &w, TownData &t, BuildingKind kind, Building &ou
 		const double length = w.net.GetEdge(id)->Length();
 		for (double s = 6; s < length; s += 5) for (int side = -1; side <= 1; side += 2) {
 			uint32_t seed = t.random.Next();
-			if (!Fit(w, t, kind, {id, side, s}, seed, out)) continue;
+			if (!Fit(w, t, own, {id, side, s}, seed, out)) continue;
 			out.reason = 4;
 			return true;
 		}
@@ -432,15 +443,16 @@ static void Fill(const TownLand &w, NewTown &out, int32_t people)
 		b.year = w.year - age / 365;
 		const BuildingSpec &s = SpecOf(b.kind);
 		if (b.year < s.from) { b.year = s.from; b.started = w.day - std::max(BUILD_DAYS, 365 * (w.year - s.from)); }
-		t.homes += b.Homes(); t.jobs += b.Jobs(); t.have[size_t(LikeOf(b.kind))]++; t.buildings++;
+		t.homes += b.Homes(); t.jobs += b.Jobs(); t.have[size_t(LikeOf(b.kind))] += Counted(b.kind); t.buildings++;
 		out.buildings.Add(std::make_shared<Building>(b));
 	};
 	uint32_t skip = 0;
-	for (int n = 0; n < 12; n++) {
-		BuildingKind kind = Missing(t, w.year, skip);
+	std::set<BuildingKind> skipped;
+	for (int n = 0; n < 60; n++) {
+		BuildingKind kind = Missing(t, w.year, skip, &out.buildings, skipped);
 		if (kind == BuildingKind::COUNT) break;
 		Building b;
-		if (PlanSpecial(w, t, kind, b)) put(b); else skip |= 1u << int(kind); // No room now. It comes later.
+		if (PlanSpecial(w, t, kind, b)) put(b); else if (kind > BuildingKind::COUNT) skipped.insert(kind); else skip |= 1u << int(kind); // No room now. It comes later.
 	}
 	struct Side { double far; uint32_t edge; int side; };
 	std::vector<Side> sides;

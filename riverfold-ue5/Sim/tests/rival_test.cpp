@@ -135,6 +135,7 @@ static void TestTakeover()
 		Run(w, World::MONTH);
 	}
 	Check(!e.companies.contains(poor) && !w.Others().all.contains(poor), "the rich one buys the other", months);
+	Check(w.PriceOf(rich) > 0 && w.PriceOf(poor) == 0, "a price for the one that is left", double(w.PriceOf(rich)));
 	Check(theirs > 0 && w.Others().all.at(rich).lines.size() + 2 >= mine + theirs, "with its lines", double(theirs));
 	auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
 	const bool same = copy && copy->Digest() == w.Digest();
@@ -209,7 +210,7 @@ static void TestCopies(uint32_t seed, int nature)
 }
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0x3462745fdcc6bc33;
+	static constexpr uint64_t EXPECTED = 0x6e83eec07e5688d0;
 	const uint64_t now = Contest(5, 3, 4, false);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with rivals is the same as on other computers");

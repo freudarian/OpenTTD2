@@ -868,6 +868,16 @@ struct Builder {
 		this->plan.reach = ReachOf(this->draft.kind);
 		bool ok = this->draft.door ? this->Door() : this->draft.roof ? this->Roof() : this->draft.kind == StopKind::Air ? this->AirPlace() : this->draft.kind == StopKind::Dock ? this->Dock() : this->draft.kind != StopKind::Rail ? this->draft.cover && !this->draft.bays ? this->Cover() : this->draft.bays ? this->Bays() : this->Stop() : this->draft.along ? this->Along() : this->NewTracks();
 		this->plan.ok = ok && this->plan.problem.empty();
+		const StyleSpec &style = SpecOf(this->draft.style);
+		if (this->plan.ok && !style.Free() && !this->draft.door && !this->draft.roof) {
+			std::string no;
+			const bool rail = this->draft.kind == StopKind::Rail;
+			if (!(style.stops >> int(this->draft.kind) & 1)) no = "is not made for this.";
+			else if (rail && (this->draft.tracks < style.least_tracks || this->draft.tracks > style.most_tracks)) no = Text(style.least_tracks == style.most_tracks ? "has %d tracks." : "has %d to %d tracks.", int(style.least_tracks), int(style.most_tracks));
+			else if (rail && this->plan.length < style.least - 0.01) no = Text("needs platforms of at least %d m.", int(style.least));
+			else if (rail && style.most && this->plan.length > style.most + 0.01) no = Text("has platforms of at most %d m.", int(style.most));
+			if (!no.empty()) { this->plan.ok = false; this->plan.problem = std::string(style.name) + " " + no; }
+		}
 		if (this->plan.ok && this->around) {
 			/* Marsh, rock and fields cost more than grass. */
 			double extra = 0;
@@ -876,6 +886,7 @@ struct Builder {
 			for (const std::vector<Vec2> &line : this->plan.felling) this->plan.trees += this->around->woods->CountAlong(line, this->plan.clear);
 			this->plan.cost += this->plan.trees * TREE_PRICE;
 			this->plan.cost = this->plan.cost / 1000 * this->around->rate / 1000;
+			this->plan.cost = this->plan.cost * style.price / 100;
 		}
 		if (this->plan.ok && this->plan.after && this->around && this->around->rails && !rv::FollowSplit(this->around->rails, *this->plan.after, {})) {
 			this->plan.ok = false;

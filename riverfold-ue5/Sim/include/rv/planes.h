@@ -169,7 +169,7 @@ public:
 	bool Restore(const std::vector<uint8_t> &bytes, const LayoutPtr &layout);
 	bool Loaded(const LayoutPtr &layout);  ///< After reading Fields.
 	std::shared_ptr<const Planes> Copy() const;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.planes, s.wrecks, s.closed, s.lists, s.groups, s.swaps, s.habits, s.random.state, s.next, s.year, s.model_year, s.busy); a.Since(2, s.offers); a.Since(3, s.friends); a.Since(3, s.points); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.planes, s.wrecks, s.closed, s.lists, s.groups, s.swaps, s.habits, s.random.state, s.next, s.year, s.model_year, s.busy); a.Since(2, s.offers); a.Since(3, s.friends); a.Since(3, s.points); a.Since(4, s.divide); }
 
 private:
 	int32_t year = 0, model_year = 0;
@@ -182,7 +182,7 @@ private:
 	/* In this step. */
 	std::map<uint32_t, std::vector<std::vector<uint32_t>>> holds; ///< For each airport, and each of its blocks, who has it.
 	std::vector<Plane *> aloft;
-	int32_t divide = 3;
+	int32_t divide = 3;                    ///< Setting::AirPace when the lines were last told. Saved: a loaded game must not tell them again, because the stations have measured since.
 
 	void Survey(const LayoutPtr &layout);  ///< Fills in the bases.
 	void Watch(Scene &scene);

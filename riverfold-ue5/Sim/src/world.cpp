@@ -485,6 +485,7 @@ Result World::Lay(uint8_t player, const Draft &draft, const Parallel &parallel, 
 		if (!walls->problem.empty()) { r.message = walls->problem; return r; }
 	}
 	if (r.message = this->CannotPay(plan.cost); !r.message.empty()) return r;
+	if (this->ships && !this->ships->ships.empty() && draft.kind != Kind::Canal) if (r.message = this->LocksIn(this->ChartFor({}, *plan.after)); !r.message.empty()) return r;
 	r.end = plan.line.back();
 	Past p;
 	p.net_before = this->net;
@@ -927,7 +928,7 @@ Result World::TakeBack(uint8_t player)
 	std::vector<LandChange> again_land;
 	for (const LandChange &c : p.land) again_land.push_back({c.tile, c.before, this->land.At(c.tile)});
 	if (!this->land.Restore(p.land, r.tiles)) { r.message = "The land has changed after this, so it cannot be undone any more."; return r; }
-	if (r.message = this->Stranded(p.land); !r.message.empty()) {
+	if (r.message = this->Stranded(p.land, p.net_before ? back.get() : nullptr); !r.message.empty()) {
 		for (LandChange &c : again_land) this->land.Load(c.tile, c.after);
 		r.tiles.clear();
 		return r;
