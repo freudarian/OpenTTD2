@@ -12,8 +12,10 @@
 #include "rvart/way.h"
 #include "rvart/landmark.h"
 #include "rvart/leaf.h"
+#include "rvart/life.h"
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdio>
 #include <map>
 #include <set>
@@ -938,6 +940,82 @@ static void Planes()
 }
 
 /** Bridges that open: closed without a step, free of the piers while they move, and out of the way of ships when they are open. */
+static void Life()
+{
+	LifeView v; v.far = 1e6;
+	/* Feet stay on the ground, and nobody leaves the pavement. */
+	Pavement p; p.length = 60; p.people = 12; p.seed = 3;
+	p.along = [](double s) { Frame f; f.o = {0, s, s * .04}; return f; };
+	auto body = [](const Placement &q) { return q.piece >= piece::BODY_GENT && q.piece <= piece::BODY_GIRL; };
+	for (bool doors : {false, true}) for (double rain : {0.0, 1.0}) {
+		if (doors) p.doors = {{4, 3.2}, {18, 3.2}, {33, 3.4}, {51, 3.2}};
+		v.rain = rain;
+		double high = -1, low = 1, left = 1e9, right = -1e9; int seen = 0, umbrellas = 0, steps = 0;
+		std::map<int, V3> last;
+		for (int k = 0; k < 160; k++) {
+			v.seconds = 1000 + k * 1.37;
+			std::vector<Placement> out; PoseWalkers(p, v, out);
+			double foot = 1e9; bool open = false;
+			for (const Placement &q : out) {
+				if (body(q)) { seen++; open = false; foot = 1e9; steps = 0; left = std::min(left, q.frame.o.x); right = std::max(right, q.frame.o.x); }
+				if (q.piece == piece::UMBRELLA) umbrellas++;
+				if (q.piece == piece::PERSON_SHIN) { Corners(q, [&](V3 c) { foot = std::min(foot, c.z - c.y * .04); }); if (++steps == 2) { high = std::max(high, foot); low = std::min(low, foot); } }
+				CHECK(q.piece >= 0 && std::isfinite(q.frame.o.x + q.frame.o.y + q.frame.o.z) && std::abs(Len(q.frame.x) - 1) < 1e-6 && std::abs(Dot(q.frame.z, Cross(q.frame.x, q.frame.y)) - 1) < 1e-6, "a part of a person is bent");
+			}
+			(void)open;
+		}
+		CHECK(seen > 600 && low > -.035 && high < .035, "feet are between %.2f and %.2f m, %d people", low, high, seen);
+		CHECK(left > p.from - .35 && right < (doors ? 3.5 : p.to + .6), "people walk from %.2f to %.2f m", left, right);
+		CHECK((umbrellas > 0) == (rain > 0), "%d umbrellas", umbrellas);
+	}
+	/* Nothing jumps: at most as far in a frame as its speed allows. Those who go in or out of a door may come and go there only. */
+	v.rain = 0;
+	for (int what = 0; what < 4 + static_cast<int>(Animal::End); what++) {
+		auto pose = [&](double t) {
+			std::vector<Placement> out; v.seconds = t;
+			if (what == 0) { p.doors.clear(); PoseWalkers(p, v, out); }
+			else if (what == 1) { Pavement c = p; c.from = -1; c.to = 1; PoseCyclists(c, v, out); }
+			else if (what == 2) { Gathering g; g.people = 16; g.seed = 9; PoseGathering(g, v, out); }
+			else if (what == 3) PoseSitter({}, 4, v, out);
+			else { Herd h; h.kind = static_cast<Animal>(what - 4); h.count = 7; h.seed = 5; PoseAnimals(h, v, out); }
+			return out;
+		};
+		constexpr double DT = 1 / 60.0;
+		double worst = 0, wide = 0; int changes = 0;
+		std::vector<Placement> before = pose(500);
+		CHECK(!before.empty(), "nobody is there (%d)", what);
+		for (int k = 1; k < 9000; k++) {
+			std::vector<Placement> now = pose(500 + k * DT);
+			if (now.size() == before.size()) for (size_t i = 0; i < now.size(); i++) { if (now[i].piece != before[i].piece) { changes++; continue; } worst = std::max(worst, Len(now[i].frame.o - before[i].frame.o) / DT); }
+			else changes++;
+			for (const Placement &q : now) wide = std::max(wide, std::hypot(q.frame.o.x, q.frame.o.y));
+			before = std::move(now);
+		}
+		const double limit = what < 4 ? (what == 1 ? 16 : what == 2 ? 14 : 7) : 26;
+		CHECK(worst < limit && changes < 60, "something moves %.1f m in a second, with %d changes (%d)", worst, changes, what);
+		if (what >= 4 && what - 4 != static_cast<int>(Animal::Pigeons)) CHECK(wide < 25, "animals go %.1f m far (%d)", wide, what - 4);
+	}
+	/* Far away there is nobody, and at night few. */
+	std::vector<Placement> out;
+	v.eye = {0, 2000, 0}; v.far = 100; v.seconds = 50; PoseWalkers(p, v, out); CHECK(out.empty(), "people are drawn far away");
+	v.eye = {}; v.busy = [](double) { return 0.0; }; PoseWalkers(p, v, out); Gathering g; PoseGathering(g, v, out); CHECK(out.empty(), "people are out at night"); v.busy = nullptr;
+	/* The map: the same each time, not too many, and nobody on foot in the sea. */
+	int herds = 0, wet = 0;
+	for (int x = -20; x < 20; x++) for (int y = -20; y < 20; y++) {
+		LifeSpot s; s.trees = (x & 3) * .3; s.water = y < -14 ? .9 : y < -8 ? .1 : 0;
+		const std::vector<Herd> all = AnimalsIn(x, y, s), again = AnimalsIn(x, y, s);
+		herds += static_cast<int>(all.size());
+		CHECK(all.size() == again.size() && all.size() <= 2 && (all.empty() || all[0].middle.x == again[0].middle.x), "animals change");
+		for (const Herd &h : all) { if (s.water > .5) wet += h.kind < Animal::Gulls; CHECK(h.middle.x > x * LIFE_CELL && h.middle.x < (x + 1) * LIFE_CELL && h.middle.y > y * LIFE_CELL && h.middle.y < (y + 1) * LIFE_CELL, "animals live elsewhere"); }
+	}
+	CHECK(herds > 400 && herds < 1500 && wet == 0, "%d herds, %d in the sea", herds, wet);
+	/* The time it takes for a busy street. */
+	p.people = 200; v.far = 1e6; size_t parts = 0;
+	const auto begin = std::chrono::steady_clock::now();
+	for (int k = 0; k < 50; k++) { out.clear(); v.seconds = k; PoseWalkers(p, v, out); parts = out.size(); }
+	std::printf("200 walkers: %d parts, %.2f ms\n", static_cast<int>(parts), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count() / 50);
+}
+
 static void Landmarks()
 {
 	std::set<int> looks;
@@ -1064,6 +1142,7 @@ int main()
 	Ways();
 	Leaves();
 	Landmarks();
+	Life();
 	Lays();
 	Canals();
 	Boats();

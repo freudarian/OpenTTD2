@@ -97,6 +97,11 @@ void MakeSteam(Shape &s, int index); ///< More steam locomotives.
 void MakeSpan(Shape &s, int index); ///< Larger bridges, tunnels and overhead wires.
 void MakeLine(Shape &s, int index); ///< Signals, crossings and bridges.
 
+struct LoftCut { double x, z, wide, up, down; }; ///< Middle, half width, and how far it goes up and down.
+/** Body made of rounded slices along x. */
+void Loft(Shape &s, const std::vector<LoftCut> &cut, int sides, const std::function<Paint(V3)> &paint);
+void MakeLife(Shape &s, int index); ///< People and animals that move.
+
 struct Lobe { V3 c, r; }; ///< Round part of a crown.
 struct Leafage {
 	Paint shade, leaf, sun;
