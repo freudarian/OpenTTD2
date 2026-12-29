@@ -114,6 +114,7 @@ static UTexture2D* WeatherMap()
 	Made = NewObject<UTexture2D>(Package, TEXT("T_Weather"), RF_Public | RF_Standalone);
 	TArray<uint8> Nothing;
 	Nothing.SetNumZeroed(128 * 128 * 4);
+	for (int32 i = 0; i < 128 * 128; i++) { Nothing[i * 4] = 255; Nothing[i * 4 + 3] = 255; } // Blue 255: no snow line, until the game fills it in.
 	Made->Source.Init(128, 128, 1, 1, TSF_BGRA8, Nothing.GetData());
 	Made->SRGB = false;
 	Made->CompressionSettings = TC_VectorDisplacementmap;
@@ -137,7 +138,7 @@ struct FMaterialMaker
 		T->SamplerType = SAMPLERTYPE_LinearColor;
 		return Code(bWet
 			? TEXT("float2 P = RvD(WP).xy * 0.01; return Texture2DSampleLevel(Map, MapSampler, P / 32000.0 + 0.5, 0).g;")
-			: TEXT("float2 P = RvD(WP).xy * 0.01; float r = Texture2DSampleLevel(Map, MapSampler, P / 32000.0 + 0.5, 0).r; float n = (RvNoise(P / 70) - 0.5) * 0.6 + (RvNoise(P / 17) - 0.5) * 0.35 + (RvNoise(P / 3.1) - 0.5) * 0.3; return smoothstep(0.12, 0.88, r + n * saturate(4 * r * (1 - r)) * 1.4);"),
+			: TEXT("float2 P = RvD(WP).xy * 0.01; float4 m = Texture2DSampleLevel(Map, MapSampler, P / 32000.0 + 0.5, 0); float r = m.r; float n = (RvNoise(P / 70) - 0.5) * 0.6 + (RvNoise(P / 17) - 0.5) * 0.35 + (RvNoise(P / 3.1) - 0.5) * 0.3; float old = saturate((RvD(WP).z * 0.01 - (m.b * 1275 - 200)) / max(m.a * 255, 1)) * step(m.b, 0.995); return max(smoothstep(0.12, 0.88, r + n * saturate(4 * r * (1 - r)) * 1.4), smoothstep(0.12, 0.88, old + n * saturate(4 * old * (1 - old)) * 1.4));"),
 			CMOT_Float1, {{"WP", Add<UMaterialExpressionWorldPosition>()}, {"Map", T}});
 	}
 	UMaterialExpression* Sky(const TCHAR* Name)

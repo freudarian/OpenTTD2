@@ -770,6 +770,12 @@ void ARvWorld::UpdateSky(float Delta)
 		if (WeatherMap && !WeatherTask.IsValid() && WeatherAge > 3)
 		{
 			WeatherAge = 0;
+			if (static bool bTold = false; !bTold && FParse::Param(FCommandLine::Get(), TEXT("RvSnowCheck")))
+			{
+				bTold = true;
+				const double High = Moment->Map->Height(Look.x, Look.y);
+				UE_LOG(LogTemp, Display, TEXT("Riverfold snow: at %.0f, %.0f height %.0f m, day %d, winter %.2f, SnowOn %.2f, SnowFrom %.0f m, range %.0f m, white %.2f"), Look.x, Look.y, High, Moment->Date.day_of_year, Time.winter, SnowOn(*Moment->Map, {Look.x, Look.y, High}, Time, Choices), SnowFrom(*Moment->Map, Look, Time, Choices), Moment->Map->SnowRange(), Sky.white);
+			}
 			float ForcedWhite = -1, ForcedRain = -1;
 			FParse::Value(FCommandLine::Get(), TEXT("RvWhite="), ForcedWhite);
 			FParse::Value(FCommandLine::Get(), TEXT("RvRain="), ForcedRain);
@@ -779,8 +785,12 @@ void ARvWorld::UpdateSky(float Delta)
 				for (int32 y = 0; y < 128; y++) for (int32 x = 0; x < 128; x++)
 				{
 					const Weather Here = WeatherAt(*Map, {(x + 0.5) / 128 * 32000 - 16000, (y + 0.5) / 128 * 32000 - 16000}, Seconds, Time, Chosen);
-					const double White = ForcedWhite >= 0 ? ForcedWhite : Here.white, Wet = ForcedRain >= 0 ? 1.0 * (1 - White) : Here.wet;
-					(*Out)[y * 128 + x] = FColor(uint8(FMath::Clamp(White, 0.0, 1.0) * 255), uint8(FMath::Clamp(Wet, 0.0, 1.0) * 255), 0, 255);
+					/* Old snow depends on the height of each point itself: the picture gets the height where it begins (blue) and how far the patchy edge reaches (alpha, metres). Red is only what fell freshly. */
+					const Vec2 At{(x + 0.5) / 128 * 32000 - 16000, (y + 0.5) / 128 * 32000 - 16000};
+					const double Old = SnowOn(*Map, {At.x, At.y, Map->Height(At.x, At.y)}, Time, Chosen), From = SnowFrom(*Map, At, Time, Chosen);
+					const double White = ForcedWhite >= 0 ? ForcedWhite : Here.white > Old + 0.02 ? Here.white : 0.0, Wet = ForcedRain >= 0 ? 1.0 * (1 - White) : Here.wet;
+					const uint8 Line = ForcedWhite >= 0 || From > 1000 ? 255 : uint8(FMath::Clamp((From + 200) / 5, 0.0, 254.0)); // From 200 m below the sea, where all land is white, in steps of 5 m.
+					(*Out)[y * 128 + x] = FColor(uint8(FMath::Clamp(White, 0.0, 1.0) * 255), uint8(FMath::Clamp(Wet, 0.0, 1.0) * 255), Line, uint8(FMath::Clamp(Map->SnowRange(), 1.0, 255.0)));
 				}
 				return Out;
 			});
@@ -1930,12 +1940,12 @@ void ARvWorld::UpdatePlants()
 				if (Now->Trees)
 				{
 					const Terrain& Land = Shared->World->land;
-					const double Winter = FMath::Cos((Now->Date.day_of_year - 15) * UE_DOUBLE_TWO_PI / 365);
+					const Season Time = SeasonOf(Now->Date.day_of_year, Now->Map->Choices().climate); // The same question as the ground asks, so that trees and land agree.
 					for (const GrownPlant& Q : PlantsIn(Land, *Now->Trees, X, Y, CELL))
 					{
 						if (FMath::Max(FMath::Abs(Q.p.x), FMath::Abs(Q.p.y)) > REGION_HALF - 2) continue;
 						const uint32 Pick = uint32(FMath::FloorToInt(Q.p.x * 7) * 31 + FMath::FloorToInt(Q.p.y * 7));
-						const bool bSnow = Now->Map->SnowAt(Q.p.x, Q.p.y, Q.p.z, Winter) > 0.5;
+						const bool bSnow = SnowOn(*Now->Map, Q.p, Time) > 0.5;
 						P.Kinds[Slots[art::TreePiece(art::Wild(Q.kind), bSnow, Q.dying, Pick % 8)]].Add(FTransform(FRotator(0, FMath::RadiansToDegrees(Q.turn), 0), Cm(Q.p), FVector(Q.size)));
 					}
 				}
