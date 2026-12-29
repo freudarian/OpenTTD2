@@ -1,0 +1,427 @@
+// Riverfold: the windows for playing together.
+#include "rvui/together.h"
+#include "rv/tuning.h"
+#include <algorithm>
+
+namespace rvui {
+
+using namespace rv;
+namespace on = rv::online;
+
+static Ask To(const Ask &ask, Window window) { Ask a; a.window = window; a.company = ask.company; a.player = ask.player; a.count = ask.count; a.eye = ask.eye; return a; }
+static Act Run(std::function<std::string()> what, std::string done = {}) { Act a; a.run = std::move(what); a.done = std::move(done); return a; }
+/** A field to write in. */
+static Button Field(int32_t id, const char *icon, const std::string &shown, const std::string &tip, const std::string &question, const std::string &now, std::function<std::string(const std::string &)> set)
+{
+	Input in;
+	in.need = Need::Text; in.question = question; in.text = now;
+	Button b = Press(id, icon, shown, tip, in, [set](const Given &g) { return Run([set, text = g.text] { return set(text); }); });
+	b.shape = Shape::Field;
+	return b;
+}
+static Button Amount(int32_t id, const char *icon, const std::string &shown, const std::string &tip, int64_t now, int64_t least, int64_t most, std::function<std::string(int64_t)> set)
+{
+	Input in;
+	in.need = Need::Number; in.question = tip; in.number = std::clamp(now, least, most); in.least = least; in.most = most;
+	return Press(id, icon, shown, tip, in, [set](const Given &g) { return Run([set, n = g.number] { return set(n); }); });
+}
+static Button Switch(int32_t id, const char *icon, const std::string &text, const std::string &tip, bool on, std::function<std::string()> flip) { Button b = Press(id, icon, text, tip, Run(std::move(flip))); b.pressed = on; return b; }
+static bool GoodName(const std::string &t) { return !t.empty() && t.size() <= 60 && t.find_first_not_of(' ') != std::string::npos && IsText(t); }
+static const char *const DOORS[] = {"Open for everybody", "With a password", "Only who is invited"};
+
+static Part Tabs(const Ask &ask, bool world)
+{
+	Part tabs;
+	tabs.kind = Part::Kind::Buttons;
+	const struct { Window window; const char *icon, *text, *tip; } all[] = {{Window::Play, "Host", "Play together", "Open your game to others, or join one"}, {Window::Players, "Players", "Players", "Who is here, and who may join which company"}, {Window::Chat, "Chat", "Chat", "Talk with the others"}, {Window::HouseRules, "Settings", "Rules", "How this game is played together"}};
+	for (const auto &t : all) {
+		Button b = Press(int32_t(t.window), t.icon, t.text, t.tip, Go(To(ask, t.window)));
+		b.shape = Shape::Tab; b.pressed = t.window == ask.window;
+		tabs.buttons.push_back(t.window == Window::Play || world ? b : Grey(b, "There is no game yet."));
+	}
+	return tabs;
+}
+
+/* ---------------------------------------------------------------- Hosting and joining */
+
+Sheet Together::MakePlay(const Ask &ask)
+{
+	const Role role = this->Is();
+	Sheet s;
+	s.title = "Play together"; s.icon = "Host"; s.company = this->Company();
+	s.parts.push_back(Tabs(ask, this->Now() != nullptr));
+
+	if (!this->problem.empty()) {
+		Part why;
+		why.rows.push_back(Sentence(this->problem, Tone::Bad));
+		s.parts.push_back(why);
+	}
+
+	if (role == Role::Joining || role == Role::Guest) {
+		Part now;
+		now.kind = Part::Kind::Facts;
+		const on::Guest &g = *this->guest;
+		const bool ended = g.Stands() == on::Guest::State::Ended, in = role == Role::Guest && !ended;
+		Cell state = Say(ended ? "You are no longer in this game" : in && g.Text().empty() ? "You are in this game" : g.Text(), ended ? Tone::Bad : in ? Tone::Good : Tone::Normal);
+		if (this->Progress() >= 0) state.share = this->Progress();
+		now.rows = {Fact("Game", Say(g.Room().rules.name)), Fact("Address", Say(this->address)), Fact("State", state)};
+		s.parts.push_back(now);
+		Part what;
+		what.kind = Part::Kind::Buttons;
+		if (g.Stands() == on::Guest::State::NeedsPassword) {
+			Button b = Field(20, "Locked", "Password", "Give the password of this game", "The password of this game", "", [this](const std::string &t) -> std::string { if (t.empty()) return "Write the password."; if (this->guest) this->guest->Password(t); return ""; });
+			what.buttons.push_back(b);
+		}
+		if (ended) {
+			Button back = Press(21, "Back", "Come back", "Knock again. You are the same player as before", Run([this] { return this->Join(this->address); }));
+			back.shape = this->lost ? Shape::Main : Shape::Normal;
+			what.buttons.push_back(back);
+			what.buttons.push_back(Press(22, "Game", "Go on alone", "Play on with this world as your own game", Run([this] { return this->Alone(); })));
+		}
+		what.buttons.push_back(Press(23, "Close", role == Role::Joining ? "Stop" : "Leave", role == Role::Joining ? "Don't join" : "Leave this game. Your company waits for you", Run([this] { this->Leave(); return std::string(); })));
+		s.parts.push_back(what);
+		return s;
+	}
+
+	Part me;
+	me.kind = Part::Kind::Buttons; me.title = "Your name";
+	Button name = Field(10, "Person", this->wishes.name, "How others see you", "Your name", this->wishes.name, [this](const std::string &t) -> std::string { if (!GoodName(t) || t.size() > 32) return "Choose a name of at most 32 letters."; this->wishes.name = t; return ""; });
+	me.buttons.push_back(Grey(name, this->host ? "Your name can change before a game starts or when you join one." : ""));
+	s.parts.push_back(me);
+
+	Part own;
+	own.kind = Part::Kind::Buttons; own.title = this->open ? "Your game is open" : "Open your game to others";
+	const std::string no = this->host ? "" : "Start or load a game first.", busy = this->open ? "Close the game for others first." : no;
+	own.buttons.push_back(Grey(*std::make_unique<Button>(Field(30, "Sign", this->wishes.game, "The name of the game, for who looks for it", "Name of the game", this->wishes.game, [this](const std::string &t) -> std::string { if (!GoodName(t)) return "This name is not possible."; this->wishes.game = t; return ""; })), busy));
+	own.buttons.push_back(Grey(*std::make_unique<Button>(Field(31, this->password.empty() ? "Unlocked" : "Locked", this->password.empty() ? "No password" : "With a password", "Only who knows the password can come in. Empty: none", "Password", this->password, [this](const std::string &t) -> std::string { if (t.size() > 100) return "This password is too long."; this->password = t; return ""; })), busy));
+	own.buttons.push_back(Grey(*std::make_unique<Button>(Amount(32, "Players", "At most " + std::to_string(this->wishes.most) + " players", "How many players may be here, with you", this->wishes.most, 2, 250, [this](int64_t n) { this->wishes.most = int32_t(n); return std::string(); })), busy));
+	own.buttons.push_back(Grey(*std::make_unique<Button>(Switch(33, "Companies", "Companies are open", "New companies let everybody play with them. Otherwise only who is invited", this->wishes.open_companies, [this] { this->wishes.open_companies = !this->wishes.open_companies; return std::string(); })), busy));
+	own.buttons.push_back(Grey(*std::make_unique<Button>(Amount(34, "Gear", "Port " + std::to_string(this->wishes.port), "Only to change when another program uses this number", this->wishes.port, 1024, 65535, [this](int64_t n) { this->wishes.port = int32_t(n); return std::string(); })), busy));
+	own.buttons.back().icon = "Settings";
+	if (this->open) {
+		Button shut = Press(35, "Close", "Close for others", "The guests leave, and you play on alone", Run([this] { this->Shut(); return std::string(); }));
+		shut.shape = Shape::Danger;
+		own.buttons.push_back(shut);
+	} else {
+		Button b = Press(35, "Host", "Open", "Others can join now. You go on playing", Run([this] { return this->Open(); }, "Others can join now."));
+		b.shape = Shape::Main;
+		own.buttons.push_back(Grey(b, no));
+	}
+	s.parts.push_back(own);
+	if (this->open) {
+		Part how;
+		how.kind = Part::Kind::Facts;
+		const std::string at = on::OwnAddress();
+		how.rows = {Fact("Players", Say(std::to_string(this->host->People().size()) + " of " + std::to_string(this->host->Room().rules.most_players))), Fact("At home others find it by itself, or with", Say(at.empty() ? "no network" : at + ":" + std::to_string(this->wire.Port())))};
+		s.parts.push_back(how);
+		Part warn;
+		warn.rows.push_back(Sentence("This connection is not encrypted yet. Use it at home, or over a private network (VPN).", Tone::Dim));
+		s.parts.push_back(warn);
+		return s;                          // Who is a host does not look for other games.
+	}
+
+	this->looking = 3;
+	Part games;
+	games.kind = Part::Kind::Table; games.title = "Games at home"; games.empty = "No open game found at home. It appears here by itself.";
+	games.columns = {Title(ask, 0, "Game", "Riverfold on a rainy day", false, true), Title(ask, 0, "World", "32 km, 1960"), Title(ask, 0, "Players", "10 of 16", true)};
+	uint64_t key = 0;
+	for (const on::Notice &n : this->finder.Found()) {
+		if (games.rows.size() >= 50) break;
+		Row r;
+		r.key = ++key;
+		Cell name = Say(n.name);
+		name.icon = n.password ? "Locked" : ""; name.tip = n.address;
+		r.cells = {name, Say(n.map), Say(std::to_string(n.players) + " of " + std::to_string(n.most))};
+		Button join = Press(1, "Next", "Join", "Play in this game", Run([this, a = n.address] { return this->Join(a); }));
+		r.buttons.push_back(Grey(join, n.version != this->version ? "It has version " + n.version + ", and you have " + this->version + "." : n.players >= n.most ? "This game is full." : ""));
+		games.rows.push_back(r);
+	}
+	games.total = int32_t(games.rows.size());
+	s.parts.push_back(games);
+
+	Part other;
+	other.kind = Part::Kind::Buttons; other.title = "With an address";
+	Button to = Field(40, "Search", this->wishes.address.empty() ? "Address" : this->wishes.address, "Join a game by its address, such as 192.168.1.20", "The address of the game", this->wishes.address, [this](const std::string &t) { return this->Join(t); });
+	other.buttons.push_back(to);
+	s.parts.push_back(other);
+	if (!this->wishes.known.empty()) {
+		Part before;
+		before.kind = Part::Kind::Table; before.title = "Where you have been"; before.empty = "Nowhere yet.";
+		before.columns = {Title(ask, 0, "Game", "Riverfold on a rainy day", false, true), Title(ask, 0, "Address", "192.168.100.100:28470")};
+		key = 0;
+		for (const Known &k : this->wishes.known) {
+			Row r;
+			r.key = ++key;
+			r.cells = {Say(k.name.empty() ? "Riverfold" : k.name), Say(k.address)};
+			r.buttons.push_back(Press(1, "Next", "Come back", "Join it again as the same player", Run([this, a = k.address] { return this->Join(a); })));
+			r.buttons.push_back(Press(2, "Bin", "", "Forget it. Then you would be a new player there", Run([this, a = k.address] { std::erase_if(this->wishes.known, [&](const Known &o) { return o.address == a; }); return std::string(); })));
+			before.rows.push_back(r);
+		}
+		before.total = int32_t(before.rows.size());
+		s.parts.push_back(before);
+	}
+	return s;
+}
+
+/* ---------------------------------------------------------------- Who is here */
+
+Sheet Together::MakePlayers(const Ask &ask)
+{
+	Sheet s;
+	const World *w = this->Now();
+	const on::Party *p = this->Who();
+	if (!w || !w->Money() || !p) { s.gone = true; return s; }
+	const auto &companies = w->Money()->companies;
+	const on::Person *me = p->Find(p->Me());
+	const bool rules = this->Rules(), guest = this->inside;
+	const uint8_t mine = p->Company();
+	s.title = "Players"; s.icon = "Players"; s.company = mine;
+	s.parts.push_back(Tabs(ask, true));
+
+	auto nameof = [&](uint8_t id) { auto c = companies.find(id); return c == companies.end() ? std::string("Watches") : c->second.name; };
+	Part list;
+	list.kind = Part::Kind::Table; list.empty = "Nobody is here.";
+	list.columns = {Title(ask, 0, "Name", "Somebody with a long name", false, true), Title(ask, 0, "Company", "Iversen Transport & Sons"), Title(ask, 0, "Connection", "is loading", true)};
+	for (const on::Person &o : p->People()) {
+		Row r;
+		r.key = o.id;
+		Cell name = Say(o.name + (o.id == p->Me() ? " (you)" : ""), o.id == p->Me() ? Tone::Title : Tone::Normal);
+		name.icon = o.host ? "Host" : o.manager ? "Settings" : "Person";
+		name.tip = o.host ? "This game runs on their computer" : o.manager ? "Looks after this game too" : "";
+		Cell company = Say(nameof(o.company), companies.contains(o.company) ? Tone::Company : Tone::Dim);
+		if (auto c = companies.find(o.company); c != companies.end()) { company.company = c->first; company.colour = c->second.colours[0]; }
+		Cell line = o.host ? Say("") : !o.here ? Say("is loading", Tone::Dim) : Say(o.behind > 40 ? "is behind" : std::to_string(o.delay) + " ms", o.behind > 40 || o.delay > 400 ? Tone::Warning : Tone::Normal);
+		r.cells = {name, company, line};
+		if (o.id != p->Me()) {
+			const bool quiet = this->silent.contains(o.id);
+			Ask talk = To(ask, Window::Chat);
+			talk.filter = {2 + o.id};
+			r.buttons.push_back(Press(1, "Chat", "", "Write only to " + o.name, Go(talk)));
+			Button mute = Press(2, quiet ? "Hidden" : "Seen", "", quiet ? "Show what " + o.name + " writes" : "Don't show what " + o.name + " writes", Run([this, id = o.id, quiet] {
+				if (quiet) this->silent.erase(id); else this->silent.insert(id);
+				if (this->guest) this->guest->Mute(id, !quiet); else if (this->host) this->host->Mute(id, !quiet);
+				return std::string();
+			}));
+			mute.pressed = quiet;
+			r.buttons.push_back(mute);
+			if (mine && o.company != mine) r.buttons.push_back(Press(3, "Companies", "Invite", o.name + " may play for your company", Run([this, id = o.id] { if (this->inside) this->guest->Invite(id, true); else this->host->Invite(id, true); return std::string(); }, o.name + " may join your company now.")));
+			if (rules && !o.host) {
+				r.buttons.push_back(Press(4, "Look", "", o.name + " may only watch", Run([this, id = o.id] { return this->Look({on::Manage::What::OnlyWatch, id, 0, "", {}}); })));
+				for (bool ban : {false, true}) {
+					Input why;
+					why.need = Need::Text; why.question = (ban ? "Why may " : "Why must ") + o.name + (ban ? " never come back? They read this." : " leave? They read this.");
+					Button b = Press(ban ? 6 : 5, ban ? "Closed" : "Bin", "", ban ? "Remove " + o.name + ", and never let this address in again" : "Remove " + o.name + ". Coming back is possible", why, [this, id = o.id, ban](const Given &g) { return Run([this, id, ban, text = g.text] { return this->Look({ban ? on::Manage::What::Ban : on::Manage::What::Remove, id, 0, text, {}}); }); });
+					b.shape = Shape::Danger;
+					r.buttons.push_back(b);
+				}
+			}
+		}
+		list.rows.push_back(std::move(r));
+	}
+	list.total = int32_t(list.rows.size());
+	s.parts.push_back(list);
+
+	Part table;
+	table.kind = Part::Kind::Table; table.title = "Companies"; table.empty = "There are no companies yet.";
+	table.columns = {Title(ask, 0, "Company", "Iversen Transport & Sons", false, true), Title(ask, 0, "Players", "10", true), Title(ask, 0, "Who may join", "Only who is invited")};
+	for (auto &[id, c] : companies) {
+		if (c.computer) continue;
+		on::Entry entry = on::Entry::Invited;
+		for (const on::Door &d : p->Room().doors) if (d.company == id) entry = d.entry;
+		Row r;
+		r.key = id;
+		Cell name = Say(c.name, id == mine ? Tone::Title : Tone::Company);
+		name.company = id; name.colour = c.colours[0];
+		r.cells = {name, Number(double(std::count_if(p->People().begin(), p->People().end(), [&](const on::Person &o) { return o.company == id; })), Measure::Count), Say(DOORS[int(entry)])};
+		r.cells[2].icon = entry == on::Entry::Open ? "Unlocked" : "Locked";
+		if (id != mine) {
+			/* The host opens every door of the own game. */
+			if (entry == on::Entry::Password && guest) {
+				Input in;
+				in.need = Need::Text; in.question = "The password of " + c.name + ". Leave it empty when you were in it before";
+				r.buttons.push_back(Press(1, "Next", "Join", "Play for this company", in, [this, id = id](const Given &g) { return Run([this, id, text = g.text] { if (this->guest) this->guest->Join(id, text); return std::string(); }); }));
+			} else r.buttons.push_back(Press(1, "Next", "Join", entry == on::Entry::Invited && guest ? "Play for this company, when somebody of it has invited you" : "Play for this company", Run([this, id = id] { if (this->inside) this->guest->Join(id); else if (this->host) this->host->Join(id); return std::string(); })));
+		}
+		table.rows.push_back(std::move(r));
+	}
+	table.total = int32_t(table.rows.size());
+	s.parts.push_back(table);
+
+	Part below;
+	below.kind = Part::Kind::Buttons;
+	size_t people = 0;
+	for (auto &[id, c] : companies) people += !c.computer;
+	Button fresh = Press(20, "Companies", "New company", "Start a company of your own", Send(ask, {By(ask, EconomyCommand{StartCompany{}})}, "Your company has started."));
+	fresh.badge = "Plus";
+	below.buttons.push_back(Grey(fresh, mine ? "You have a company already. Choose to watch first." : int(people) >= p->Room().rules.most_companies ? "This game has no room for another company." : ""));
+	below.buttons.push_back(Grey(*std::make_unique<Button>(Press(21, "Look", "Only watch", "Leave your company and only watch. You can come back", Run([this] { if (this->inside) this->guest->Join(0); else if (this->host) this->host->Join(0); return std::string(); }))), mine ? "" : "You only watch already."));
+	s.parts.push_back(below);
+
+	if (mine) {
+		Part door;
+		door.kind = Part::Kind::Buttons; door.title = "Who may join your company";
+		on::Entry entry = on::Entry::Invited;
+		for (const on::Door &d : p->Room().doors) if (d.company == mine) entry = d.entry;
+		for (int k = 0; k < 3; k++) {
+			auto set = [this, k](const std::string &text) { if (this->inside) this->guest->SetDoor(on::Entry(k), text); else if (this->host) this->host->SetDoor(on::Entry(k), text); return std::string(); };
+			static const char *const TIPS[] = {"Everybody in this game can play for your company", "Who knows the password can join", "Only players whom you invite in the list above"};
+			Button b;
+			if (k == 1) b = Field(30 + k, "Locked", DOORS[k], TIPS[k], "Password for your company", "", [set](const std::string &t) -> std::string { if (t.empty()) return "Choose a password."; return set(t); });
+			else b = Press(30 + k, k ? "Players" : "Unlocked", DOORS[k], TIPS[k], Run([set] { return set(""); }));
+			b.shape = Shape::Normal; b.pressed = int(entry) == k;
+			door.buttons.push_back(b);
+		}
+		s.parts.push_back(door);
+	}
+	if (guest && me && !me->manager) {
+		Part more;
+		more.kind = Part::Kind::Buttons;
+		more.buttons.push_back(Field(40, "Settings", "Look after this game", "With the password of the manager you can pause, remove players and change the rules", "The password of the manager", "", [this](const std::string &t) -> std::string { if (t.empty()) return "Write the password."; if (this->guest) this->guest->Manager(t); return ""; }));
+		more.buttons.back().shape = Shape::Normal;
+		s.parts.push_back(more);
+	}
+	return s;
+}
+
+/* ---------------------------------------------------------------- Talking */
+
+Sheet Together::MakeChat(const Ask &ask)
+{
+	Sheet s;
+	const on::Party *p = this->Who();
+	const World *w = this->Now();
+	if (!p || !w || !w->Money()) { s.gone = true; return s; }
+	this->unread = 0;
+	s.title = "Chat"; s.icon = "Chat"; s.company = p->Company();
+	s.parts.push_back(Tabs(ask, true));
+
+	/* Filter 0: 0 everybody, 1 one's own company, 2 + a player. */
+	const int32_t to = ask.Filter(0);
+	const on::Person *one = to >= 2 ? p->Find(uint8_t(to - 2)) : nullptr;
+	Part list;
+	list.kind = Part::Kind::Table; list.empty = "Nobody has said anything yet.";
+	list.columns = {Title(ask, 0, "Who", "Somebody with a long name"), Title(ask, 0, "What", "", false, true)};
+	const int32_t count = std::clamp(ask.count, 1, 500), total = int32_t(this->chat.size());
+	/* The newest at the bottom. Turning the wheel up shows older ones: `from` counts from the newest. */
+	list.total = total;
+	const int32_t back = std::clamp(ask.from, 0, std::max(0, total - count));
+	s.from = back;
+	list.from = std::max(0, total - count - back);
+	for (int32_t i = list.from; i < std::min(total, list.from + count); i++) {
+		const on::Chat &c = this->chat[size_t(i)];
+		Row r;
+		r.key = uint64_t(i) + 1;
+		const bool notice = c.to == on::Chat::To::Notice;
+		Cell who = Say(notice ? "" : c.name, Tone::Dim);
+		if (const on::Person *from = p->Find(c.from); from && !notice) if (auto k = w->Money()->companies.find(from->company); k != w->Money()->companies.end()) { who.tone = Tone::Company; who.company = k->first; who.colour = k->second.colours[0]; }
+		Cell what = Say(c.text, notice ? Tone::Dim : Tone::Normal);
+		if (c.to == on::Chat::To::Company) { what.icon = "Companies"; what.tip = "Only for the company"; }
+		if (c.to == on::Chat::To::Player) { what.icon = "Person"; what.tip = "Only for one player"; }
+		if (c.pointing) { what.icon = "Place"; what.tip = "Click to see the place"; Act a; a.look = rvui::Look{{c.x / 1000.0, c.y / 1000.0}, 400}; r.act = a; }
+		r.cells = {who, what};
+		list.rows.push_back(std::move(r));
+	}
+	s.parts.push_back(std::move(list));
+
+	Part say;
+	say.kind = Part::Kind::Buttons;
+	std::vector<Option> whom{{0, "Players", "Everybody"}};
+	if (p->Company()) whom.push_back({1, "Companies", "My company"});
+	for (const on::Person &o : p->People()) if (o.id != p->Me()) whom.push_back({2 + o.id, "Person", o.name});
+	const bool known = to == 0 || (to == 1 && p->Company()) || one;
+	Ask right = ask;
+	if (!known) right = ask.With(0, 0);
+	Button choose = Choice(10, right, 0, "Players", "Everybody", "Who reads it", whom);
+	say.buttons.push_back(choose);
+	const int32_t target = known ? to : 0;
+	auto send = [this, target](on::Chat c) {
+		c.to = target == 0 ? on::Chat::To::Everybody : target == 1 ? on::Chat::To::Company : on::Chat::To::Player;
+		if (target >= 2) c.target = uint8_t(target - 2);
+		if (this->inside) this->guest->Say(c); else if (this->host) this->host->Say(c);
+		return std::string();
+	};
+	Button text = Field(11, "Chat", "Say something", "Write to the others", "", "", [send](const std::string &t) -> std::string { if (t.empty()) return ""; if (t.size() > on::LONGEST_LIST) return "This is too long. Say it in two parts."; on::Chat c; c.text = t; return send(c); });
+	say.buttons.push_back(text);
+	Input in;
+	in.need = Need::Place; in.question = "Click on the place that the others should see";
+	say.buttons.push_back(Press(12, "Place", "Point", "Show the others a place on the map", in, [send](const Given &g) { return Run([send, at = g.place] { on::Chat c; c.text = "Look here."; c.pointing = true; c.x = int32_t(at.x * 1000); c.y = int32_t(at.y * 1000); return send(c); }); }));
+	s.parts.push_back(say);
+	return s;
+}
+
+/* ---------------------------------------------------------------- Looking after the game */
+
+Sheet Together::MakeRules(const Ask &ask)
+{
+	Sheet s;
+	const on::Party *p = this->Who();
+	if (!p) { s.gone = true; return s; }
+	const on::HouseRules now = p->Room().rules;
+	const std::string no = this->Rules() ? "" : "Only the host and who looks after the game can change this.";
+	const std::string own = this->inside ? "Only at the computer of the host." : "";
+	s.title = "Rules"; s.icon = "Settings"; s.company = p->Company();
+	s.parts.push_back(Tabs(ask, true));
+	auto change = [this, now](std::function<void(on::HouseRules &)> set) { on::HouseRules r = now; set(r); return this->Look({on::Manage::What::Rules, 0, 0, "", r}); };
+
+	Part game;
+	game.kind = Part::Kind::Buttons; game.title = "The game now";
+	auto add = [&](Part &part, Button b, const std::string &why) { part.buttons.push_back(Grey(b, why)); };
+	const bool paused = p->Room().paused;
+	Button pause = Press(10, paused ? "Play" : "Pause", paused ? "Go on" : "Pause", paused ? "Time runs again for everybody" : "Time stands still for everybody", Run([this, paused] { return this->Look({on::Manage::What::Pause, 0, paused ? 0 : 1, "", {}}); }));
+	pause.pressed = paused;
+	add(game, pause, no);
+	Input speeds;
+	speeds.need = Need::Pick; speeds.question = "How fast time runs for everybody";
+	bool found = false;
+	for (int v : {25, 50, 100, 200, 400, 1000}) { Option o{v, "", std::to_string(v) + "%"}; o.now = v == p->Room().speed; found |= o.now; speeds.options.push_back(o); }
+	if (!found) { Option o{p->Room().speed, "", std::to_string(p->Room().speed) + "%"}; o.now = true; speeds.options.push_back(o); }
+	Button speed = Press(11, "Fast", std::to_string(p->Room().speed) + "%", speeds.question, speeds, [this](const Given &g) { return Run([this, v = int32_t(g.number)] { return this->Look({on::Manage::What::Speed, 0, v, "", {}}); }); });
+	speed.shape = Shape::Arrows;
+	add(game, speed, no);
+	add(game, Press(12, "Save", "Save", "Save the game at the computer of the host", Run([this] { return this->Look({on::Manage::What::Save, 0, 0, "", {}}); }, "The game is saved.")), no);
+	s.parts.push_back(game);
+
+	Part people;
+	people.kind = Part::Kind::Buttons; people.title = "Players and companies";
+	add(people, Field(20, "Sign", now.name, "The name of the game", "Name of the game", now.name, [change](const std::string &t) -> std::string { if (!GoodName(t)) return "This name is not possible."; return change([&](on::HouseRules &r) { r.name = t; }); }), no);
+	add(people, Amount(21, "Players", "At most " + std::to_string(now.most_players) + " players", "How many players may be here", now.most_players, 1, 250, [change](int64_t n) { return change([&](on::HouseRules &r) { r.most_players = int32_t(n); }); }), no);
+	add(people, Amount(22, "Companies", "At most " + std::to_string(now.most_companies) + (now.most_companies == 1 ? " company" : " companies"), "How many companies players may have", now.most_companies, 1, 15, [change](int64_t n) { return change([&](on::HouseRules &r) { r.most_companies = int32_t(n); }); }), no);
+	add(people, Switch(23, "Unlocked", "New companies are open", "A new company lets everybody in, until its players choose something else", now.open_companies, [change] { return change([](on::HouseRules &r) { r.open_companies = !r.open_companies; }); }), no);
+	add(people, Switch(24, "Bin", "Close empty companies", "A company without players and vehicles closes after a year", now.close_empty, [change] { return change([](on::HouseRules &r) { r.close_empty = !r.close_empty; }); }), no);
+	add(people, Amount(25, "Calendar", now.close_unused ? "Close after " + std::to_string(now.close_unused) + (now.close_unused == 1 ? " month" : " months") : "Never close unused ones", "After so many months without a player a company closes. 0: never", now.close_unused, 0, 1200, [change](int64_t n) { return change([&](on::HouseRules &r) { r.close_unused = int32_t(n); }); }), no);
+	s.parts.push_back(people);
+
+	Part time;
+	time.kind = Part::Kind::Buttons; time.title = "Time";
+	add(time, Switch(30, "Street", "Build while paused", "Building is possible while time stands still", now.build_paused, [change] { return change([](on::HouseRules &r) { r.build_paused = !r.build_paused; }); }), no);
+	add(time, Switch(31, "Wait", "Wait for who joins", "Time stands still while somebody loads the world", now.pause_joining, [change] { return change([](on::HouseRules &r) { r.pause_joining = !r.pause_joining; }); }), no);
+	add(time, Amount(32, "Pause", now.pause_below ? "Pause below " + std::to_string(now.pause_below) + (now.pause_below == 1 ? " player" : " players") : "Never pause by itself", "Time stands still while fewer people than this play. 0: never", now.pause_below, 0, 250, [change](int64_t n) { return change([&](on::HouseRules &r) { r.pause_below = int32_t(n); }); }), no);
+	add(time, Amount(33, "Save", now.keep_every ? "Save every " + std::to_string(now.keep_every) + (now.keep_every == 1 ? " minute" : " minutes") : "Don't save by itself", "Minutes between saving. 0: never", now.keep_every, 0, 1440, [change](int64_t n) { return change([&](on::HouseRules &r) { r.keep_every = int32_t(n); }); }), no);
+	add(time, Amount(34, "Calendar", now.again_in ? "Begin again in " + std::to_string(now.again_in) : "Never begin again", "In this year the game begins anew with another world. 0: never", now.again_in, 0, 5000, [change](int64_t n) { return change([&](on::HouseRules &r) { r.again_in = int32_t(n); }); }), !no.empty() ? no : !this->inside && !this->host->make_again ? "Not possible in this game." : "");
+	s.parts.push_back(time);
+
+	Part keys;
+	keys.kind = Part::Kind::Buttons; keys.title = "Passwords";
+	add(keys, Field(40, "Locked", this->password.empty() || this->inside ? "Of the game" : "Of the game: is set", "Who joins must know it. Empty: none. Who is here already stays", "New password of the game", "", [this](const std::string &t) -> std::string { if (t.size() > 100) return "This password is too long."; this->password = t; if (this->host) this->host->Password(t); return ""; }), own);
+	add(keys, Field(41, "Settings", "Of the manager", "Who knows it can look after the game from another computer. Empty: nobody", "New password of the manager", "", [this](const std::string &t) -> std::string { if (t.size() > 100) return "This password is too long."; if (this->host) this->host->ManagerPassword(t); return ""; }), own);
+	s.parts.push_back(keys);
+
+	if (this->host && !this->inside) if (const auto banned = this->host->Banned(); !banned.empty()) {
+		Part list;
+		list.kind = Part::Kind::Table; list.title = "Addresses that may not come in"; list.empty = "None.";
+		list.columns = {Title(ask, 0, "Address", "192.168.100.100", false, true)};
+		for (const std::string &a : banned) {
+			if (list.rows.size() >= 200) break;
+			Row r;
+			r.key = list.rows.size() + 1;
+			r.cells = {Say(a)};
+			r.buttons.push_back(Press(1, "Unlocked", "Let in", "This address may come in again", Run([this, a] { return this->Look({on::Manage::What::LiftBan, 0, 0, a, {}}); })));
+			list.rows.push_back(r);
+		}
+		list.total = int32_t(list.rows.size());
+		s.parts.push_back(list);
+	}
+	return s;
+}
+
+} // namespace rvui

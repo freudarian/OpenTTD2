@@ -11,7 +11,6 @@ using namespace rv;
 
 enum Columns : int32_t { NAME = 1, KIND, MADE, TAKEN };
 
-static Row FactIcon(std::string what, const char *icon, Cell much) { Row r = Fact(std::move(what), std::move(much)); r.cells[0].icon = icon; return r; }
 static int32_t MadeOf(const Industry &i) { int32_t n = 0; if (!i.past.empty()) for (int32_t v : i.past.back().made) n += v; return n; }
 static std::string Kinds(const std::vector<Cargo> &all) { std::string s; for (Cargo c : all) s += (s.empty() ? "" : ", ") + std::string(SpecOf(c).name); return s.empty() ? "nothing" : s; }
 static Tone Share(int percent) { return percent >= 60 ? Tone::Good : percent >= 25 ? Tone::Normal : Tone::Bad; }

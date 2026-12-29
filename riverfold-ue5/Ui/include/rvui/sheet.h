@@ -31,6 +31,7 @@ enum class Window : uint16_t {
 	Map = 100,                             ///< The buttons and the legend beside the map itself: see map.h.
 	Towns = 101, Town = 102, Building = 103, Districts = 104, District = 105,
 	Industries = 106, Industry = 107, NewIndustry = 108, News = 109,
+	Play = 110, Players = 111, Chat = 112, HouseRules = 113, ///< Only from Together::Make: see together.h.
 	/* 200 to 299: for the models thread. */
 };
 
@@ -75,7 +76,8 @@ struct Act {
 	bool about_new = false;                ///< Put the id of the last result in go->about: for what was just made.
 	std::optional<Look> look;
 	bool close = false;
-	bool Nothing() const { return this->commands.empty() && !this->go && !this->look && !this->close; }
+	std::function<std::string()> run;      ///< For playing together, which is not a command. Call it first, on the thread of the game. A text is what went wrong: tell it, and do nothing more.
+	bool Nothing() const { return this->commands.empty() && !this->go && !this->look && !this->close && !this->run; }
 };
 
 /** What must be asked before a button can do its work. */

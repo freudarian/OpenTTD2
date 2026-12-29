@@ -133,6 +133,21 @@ bool ReadAddress(const std::string &text, std::string &host, uint16_t &port)
 	return true;
 }
 
+std::string OwnAddress()
+{
+	Begin();
+	/* Choosing the other side of a UDP socket sends nothing. It only shows which way out this computer would take. The address is one for examples (RFC 5737). */
+	const Socket s = ::socket(AF_INET, SOCK_DGRAM, 0);
+	if (s == NONE) return "";
+	sockaddr_in to{};
+	to.sin_family = AF_INET; to.sin_port = htons(9); to.sin_addr.s_addr = htonl(0xc0000201u);
+	sockaddr_storage own{};
+	socklen_t size = sizeof own;
+	const bool good = ::connect(s, reinterpret_cast<const sockaddr *>(&to), sizeof to) == 0 && ::getsockname(s, reinterpret_cast<sockaddr *>(&own), &size) == 0;
+	Shut(s);
+	return good ? NameOf(own) : "";
+}
+
 /* ---------------------------------------------------------------- Lines */
 
 struct Wire::Works {

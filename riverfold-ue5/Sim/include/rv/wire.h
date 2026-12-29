@@ -16,6 +16,9 @@ constexpr uint16_t PORT = 28470;           ///< The standard one. TCP for the ga
 /** "192.168.1.20", "house.example:28471", "[fe80::1]:28470". False: this is no address. */
 bool ReadAddress(const std::string &text, std::string &host, uint16_t &port);
 
+/** The address of this computer at home, to tell somebody. Empty when there is no network. Nothing is sent for it. */
+std::string OwnAddress();
+
 /** All lines of this computer. One thread of its own reads and writes. Everything here is called on the thread of the game, and never waits. */
 class Wire {
 public:

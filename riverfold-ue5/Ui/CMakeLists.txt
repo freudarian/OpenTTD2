@@ -30,7 +30,7 @@ foreach(part look press large)
     add_test(NAME ui_vehicles_${part} COMMAND vehicle_windows ${part})
 endforeach()
 # The windows of the maps thread: each file is one test.
-foreach(name map_window place_windows)
+foreach(name map_window place_windows play_windows)
     add_executable(${name} tests/${name}.cpp)
     target_link_libraries(${name} PRIVATE rvui Threads::Threads)
     target_compile_definitions(${name} PRIVATE ICONS="${RVUI_ICONS}")
