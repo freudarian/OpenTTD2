@@ -115,7 +115,7 @@ static void TestBury()
 	/* On the land behind it anybody may work, and out on the water too. */
 	Check(fill(yard.p - yard.out * 200, Brush::Raise) > 0, "land behind it can be shaped");
 	Check(fill(yard.Gate() + yard.out * 160, Brush::Raise) > 0, "and water farther away");
-	Run(w, 9000);
+	for (int i = 0; i < 9000; i++) { w.Step(&PARALLEL); w.changed.clear(); }
 	const Ship &s = w.Fleet()->ships.at(id);
 	std::string why;
 	Check(s.trouble == Unit::Trouble::None && Healthy(w, why), "the ship sails " + why);

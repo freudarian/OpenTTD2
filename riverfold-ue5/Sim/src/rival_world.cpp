@@ -266,7 +266,7 @@ bool World::FindIdea(Rival &r)
 		l.kind = RivalLine::Kind::Tram; l.from = bus.from; l.to = bus.to;
 		l.stops[0] = bus.stops[0]; l.stops[1] = bus.stops[1]; l.at[0] = bus.at[0]; l.at[1] = bus.at[1]; l.shed = bus.shed;
 		const double far = (l.at[0] - l.at[1]).Length();
-		offer(l, Nature::Conductor, std::min(400.0, t->second.people * 0.06), far, int64_t(far * 2) * TRAM_PRICE + 100 * K);
+		offer(l, Nature::Conductor, std::min(400.0, t->second.people * 0.035), far, int64_t(far * 2) * TRAM_PRICE + 100 * K);
 	}
 	for (size_t i = 0; i < cities.size(); i++) for (size_t j = i + 1; j < cities.size(); j++) {
 		const TownData &a = *cities[i], &b = *cities[j];
@@ -923,7 +923,7 @@ void World::LookAfter(Rival &r, RivalLine &l)
 	if (stuck > 0 && stuck == int(l.vehicles.size())) { close(); return; }
 	if (day - l.begun > 3 * YEAR && whole == int(l.vehicles.size()) && won < 0) { close(); return; }
 	/* More vehicles, while each of them is busy. */
-	const size_t most = rail ? 2 : ship || air ? 6 : l.kind == RivalLine::Kind::Truck ? 14 : 8;
+	const size_t most = rail ? 2 : ship || air ? 6 : l.kind == RivalLine::Kind::Truck ? 14 : l.kind == RivalLine::Kind::Tram ? 5 : 8;
 	const int64_t each = std::max<int64_t>(1, room / int64_t(l.vehicles.size()));
 	if (l.vehicles.size() >= most || day - l.bought < (r.skill == 2 ? 20 : r.skill == 1 ? 40 : 120)) return;
 	int64_t waiting = 0;
