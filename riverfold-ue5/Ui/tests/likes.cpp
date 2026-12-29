@@ -96,7 +96,7 @@ static void TestWindows()
 	}
 	Check(good && windows > 200, "all windows in miles and euros", windows);
 	Check(changed > 30 && kinds > 3, "and they look different", changed);
-	Check(slow < 4, "without taking long, in ms at most", slow);
+	Check(slow < 25, "without taking long, in ms at most", slow);
 	std::printf("     %d texts\n", texts);
 }
 

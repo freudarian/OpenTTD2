@@ -25,7 +25,9 @@ if (loop.MayClose()) CloseTheProgram();
 |---|---|
 | Continue the last save | `Continue()` |
 | New game | `New({map, settings, towns, addons})` |
-| The list of saved games | `Saves()`, `Load(file)`, `Remove(file)` |
+| The list of saved games | The window `Saves` from `Make(ask)`. An own list: `Saves()`, `Load(file)`, `Over(file)`, `Rename(file, name)`, `Remove(file)` |
+| Every window | `Make(ask)`, in the place of `together.Make(ask)` |
+| Another preference | `Likes(taste)`, at the start as well |
 | Save | `Save()`, or `Save(name)` |
 | F5, F9 | `QuickSave()`, `QuickLoad()` |
 | Escape, when no window and no tool is open | `Escape()` |
@@ -39,11 +41,12 @@ if (loop.MayClose()) CloseTheProgram();
 - **Continue** goes straight in when the newest saved game lies behind the menu and nothing has happened in it, also right after saving. Clicked while it still loads, the player comes in as soon as it is there. It is never loaded twice.
 - Behind the menu the world stands still, except when others play in it.
 - Nobody waits for the disk. Worlds are made and loaded, and files are written, on threads of their own. The world that was there stays until the new one is ready. Files are written one after the other, and loading waits for a save that is on its way.
-- Before another world comes, the one of now is saved by itself when something has happened in it. There are three such places (`autosave-1` to `-3`), used in turn, also every ten minutes.
+- Before another world comes, the one of now is saved by itself when something has happened in it. There are such places (`autosave-1` and further), used in turn, also now and then while playing. The player chooses how many (usually 3) and how often (usually every ten minutes, or only when a game is left).
 - A damaged file: the one before it (`.old`) comes instead, with a sentence. When the program starts and that is damaged too: the next newest game, and at last the first game.
 - When saving fails while quitting, the program stays open and says so. `Quit()` again closes it without saving.
 - A world with other add-ons can't exist beside the one of now. So that one is saved and goes first, and comes back when the new one fails.
 - After somebody else's game the own newest one lies behind the menu. When the host has gone, the window `Play` opens once: come back, or go on alone.
+- Another name: the file goes along and keeps its age, so "Continue" still takes the newest game. A save by itself that gets a name is not overwritten any more.
 - File names: signs that Windows does not allow become spaces, and games with different names never get the same file. Beside a save, `.players` holds the company of the player and who plays which company.
 
 ## Threads
@@ -63,4 +66,4 @@ The files stay where they are: the same folder, the end `.riverfold`, and the na
 
 ## Tested
 
-`Ui/tests/evening.cpp` clicks through whole evenings without pictures: three evenings alone, with a damaged file and a full disk; two players over a real line inside one computer, with a password, a guest who leaves and comes back, and a host who quits; games with other add-ons one after the other; and somebody who clicks on everything in any order. Not tried: inside Unreal.
+`Ui/tests/evening.cpp` clicks through whole evenings without pictures: three evenings alone, with a damaged file and a full disk; two players over a real line inside one computer, with a password, a guest who leaves and comes back, and a host who quits; games with other add-ons one after the other; the window for saved games; and somebody who clicks on everything in any order. Not tried: inside Unreal.

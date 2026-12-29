@@ -33,7 +33,7 @@ static void TestAddresses()
 	Check(on::ReadAddress("house.example:28471", h, p) && h == "house.example" && p == 28471, "a name with a port");
 	Check(on::ReadAddress("[fe80::1]:99", h, p) && h == "fe80::1" && p == 99 && on::ReadAddress("::1", h, p) && h == "::1" && p == on::PORT, "new addresses");
 	int wrong = 0;
-	for (const char *t : {"", "  ", ":80", "a:", "a:0", "a:70000", "a:1x", "a b", "[::1", "[::1]x", "[::1]:", "a/b", "[]", "a:-1"}) wrong += on::ReadAddress(t, h, p);
+	for (const char *t : {"", "  ", ":80", "a:", "a:0", "a:70000", "a:1x", "a b", "[::1", "[::1]x", "[::1]:", "a/b", "[]", "a:-1", "nonsense::"}) wrong += on::ReadAddress(t, h, p);
 	Check(wrong == 0, "what is no address is refused", wrong);
 }
 

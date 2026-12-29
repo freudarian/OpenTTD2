@@ -6,7 +6,7 @@ For the thread that builds `Game/Source/Riverfold`. State: the game at c91500633
 
 ## Before the first group: wrappers
 
-Files in `Ui/src` that have none yet: `drag`, `frames`, `keys`, `likes`, `measure`, `mouse`, `own_music`, `song_file`, `style`. Each like `UiFleet.cpp`. `song_file.cpp` includes `../third/dr_mp3.h`, which needs no wrapper. Saves become version 8 with this join; older ones still load.
+Files in `Ui/src` that have none yet: `drag`, `frames`, `keys`, `likes`, `loop`, `measure`, `mouse`, `own_music`, `saves`, `song_file`, `style`. Each like `UiFleet.cpp`. `song_file.cpp` includes `../third/dr_mp3.h`, which needs no wrapper. Saves become version 8 with this join; older ones still load.
 
 **Check:** the game builds, F10 works as before, and a saved game of the last version loads.
 
@@ -41,7 +41,7 @@ Almost only opening them. For each: the button on the bar, the key, and the clic
 | `RvWorksList`, `RvOneWorks` | `Industries`, `Industry` |
 | `RvStations` | `Stations`, `Station`; a click on a sign: `Station` |
 | `RvNews` | `News`; the newspaper itself stays. After each click `WishOf(ask, group)` to `NewsDesk::choice` |
-| `RvGame` | `Settings`, `Story`, `Rivals`, `Creative`, `Scenario`, `Scripts`. The list of saved games: the maps thread makes that window |
+| `RvGame` | `Settings`, `Story`, `Rivals`, `Creative`, `Scenario`, `Scripts`. The list of saved games stays until group 6: `Window::Saves` needs the `GameLoop` |
 | depots, vehicles | `Shed`, `Shop`, `Vehicle`, `Groups`, `Replace`, `Times`, `Models` |
 | nothing | `Here` with "What is here" (`HereAt(ask, p)`), `Waypoint`, `Page` when `Tale().careers` has an open one, `Final` after `NewsKind::Final` or `GameOver` |
 
@@ -80,11 +80,17 @@ Guides: [keys.md](keys.md), [likes.md](likes.md) points 1, 5 and 6.
 
 **Check:** all views on the 32 km map, zoom while the game runs four times as fast, and a click on a vehicle in the map opens it.
 
-## 6. Playing together
+## 6. The whole evening: saved games and playing together
 
-`Together` owns the world, so `World::Do` and `World::Step` go through it everywhere: [together.md](together.md), [connection.md](connection.md). This is the only step that changes how the game works inside. Do it alone, after a version that Joris likes. Then `Act::run`, `Play`, `Players`, `Chat`, `HouseRules`, and add-ons from a host.
+One `rvui::GameLoop` in the game instance, which holds the one `Together`: [loop.md](loop.md), with an example, a table of buttons and four small steps. After it: [together.md](together.md), [connection.md](connection.md). `World::Do` becomes `loop.Do`, `World::Step` becomes `loop.Update`, and `Make(world, ask)` becomes `loop.Make(ask)`, which also gives the windows about playing together and `Saves`. The own code for "Continue the last save", F5, F9, saving by itself and the list of ten saves goes away; the files and folders stay the same.
 
-**Check:** a game alone is as fast as before and saves as before; two copies on one computer; then two computers, with Joris.
+1. `loop.Likes(taste)` at the start and after each `Act::taste`: how often it saves by itself, and how many it keeps.
+2. `Ask{Window::Saves}` behind "Load" and "Save" in the menu and in the game. A `Cell` with `picture` in this window is `*loop.PictureOf(cell.key)`, a PNG.
+3. `loop.Take(ask)` each frame: windows that must open by themselves, such as a password.
+
+ This is the only step that changes how the game works inside. Do it alone, after a version that Joris likes. Then `Act::run`, `Play`, `Players`, `Chat`, `HouseRules`, and add-ons from a host.
+
+**Check:** "Continue" does not load twice; a game alone is as fast as before; save, rename, load and delete in the new window; the program closes only after saving; two copies on one computer; then two computers, with Joris.
 
 ## 7. Cameras and photos
 
