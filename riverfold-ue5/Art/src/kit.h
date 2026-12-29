@@ -85,6 +85,9 @@ void MakePlane(Shape &s, int index); ///< Aircraft.
 void MakeAirport(Shape &s, int index);
 void MakeRoadside(Shape &s, int index); ///< Depots and stops for buses, trucks and trams.
 void MakeRig(Shape &s, int index);   ///< Oil rigs.
+void MakeWay(Shape &s, int index);   ///< Beams and guideways.
+void MakeBeamTrain(Shape &s, int index);  ///< Monorail trains.
+void MakeGlideTrain(Shape &s, int index); ///< Maglev trains.
 void MakeTrain(Shape &s, int index);
 void MakePower(Shape &s, int index); ///< Diesel and electric ones.
 void MakeWagon(Shape &s, int index); ///< More wagons and coaches.

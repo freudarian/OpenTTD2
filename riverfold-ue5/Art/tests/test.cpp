@@ -9,6 +9,7 @@
 #include "rvart/road.h"
 #include "rvart/roadside.h"
 #include "rvart/train.h"
+#include "rvart/way.h"
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -311,6 +312,112 @@ static void Trains()
 		for (const CarMark &m : marks) smoke += m.kind == CarMark::Kind::Smoke;
 		CHECK(marks.size() >= 8 && smoke == (kind <= static_cast<int>(Car::Tundra)), "vehicle %d misses lamps or smoke", kind);
 	}
+}
+
+/** Monorail and maglev: what trains touch, how far they lean, and that all parts of the track meet. */
+static void Ways()
+{
+	/* Length and pivot as in the rules, in decimetres. */
+	static const int SIZES[][2] = {{186, 62}, {194, 65}, {198, 66}, {198, 66}, {198, 66}, {150, 50}, {160, 53}, {170, 56}, {180, 60}, {160, 53}, {170, 56}, {196, 66}, {198, 66}, {198, 66}, {198, 66}, {198, 66}, {160, 53}, {170, 56}, {180, 60}, {190, 63}, {170, 56}, {180, 60}};
+	static_assert(std::size(SIZES) == static_cast<size_t>(Car::End) - static_cast<size_t>(Car::Heron));
+	for (Way way : {Way::Beam, Way::Glide}) {
+		const bool beam = way == Way::Beam;
+		const double most = (beam ? 8 : 16) * Pi / 180;
+		CHECK(std::abs(LeanOf(way, 1 / 300.0) - most) < 1e-9 && std::abs(LeanOf(way, -1 / 300.0) + most) < 1e-9 && LeanOf(way, 0) == 0, "a track leans too much or too little");
+		/* It comes slowly, and is gone at a platform. */
+		auto bend = [](double s) { return s > 0 && s < 200 ? 1 / 300.0 : 0; };
+		auto level = [](double s) { return std::abs(s - 120); };
+		double before = LeanAt(way, bend, level, -60), high = 0;
+		CHECK(LeanAt(way, bend, level, 120) == 0, "a platform is not level");
+		for (double s = -59; s < 260; s += 1) { const double now = LeanAt(way, bend, level, s); CHECK(std::abs(now - before) < most * .07, "the track turns %.3f in a metre", now - before); before = now; high = std::max(high, now); }
+		CHECK(high > most * .95, "a track never leans fully");
+		/* All vehicles at full lean, in a bend: free of tunnel walls and of the ground. */
+		for (int i = beam ? 0 : 11; i < (beam ? 11 : 22); i++) {
+			const Car car = static_cast<Car>(static_cast<int>(Car::Heron) + i);
+			const CarSize size = SizeOf(car);
+			CHECK(std::abs(size.length * 10 - SIZES[i][0]) < 1e-6 && std::abs(size.pivot * 10 - SIZES[i][1]) < 1e-6, "vehicle %d has another size than in the rules", i);
+			CHECK((static_cast<int>(car) == 28 + i), "the order is not that of the rules");
+			for (double r : {1e7, 90.0}) {
+				auto on = [&](double s) { const double a = s / r; Frame f; f.o = {r * std::sin(a), r - r * std::cos(a), 0}; return OnWay(way, f.Turned(a), r < 1000 ? most : 0); };
+				CarArt art; art.car = car; art.fill = 1; art.look = Goods::Containers;
+				std::vector<Placement> all;
+				PoseCar(art, on(size.pivot), on(-size.pivot), .7, all);
+				double side = 0, low = 1e9, inside = 1e9; bool wheels = false;
+				for (const Placement &p : all) {
+					if (p.piece < 0) continue;
+					wheels = wheels || p.piece == piece::BEAM_TYRE;
+					static std::map<int, Shape> made;
+					if (!made.count(p.piece)) made[p.piece] = MakePiece(p.piece);
+					if (p.piece == piece::BEAM_TYRE) { double foot = 1e9; for (const Triangle &t : made[p.piece].triangles) for (const V3 &q : t.p) foot = std::min(foot, p.frame.At(q).z); if (r > 1000) CHECK(std::abs(foot - RAIL_HIGH - BEAM_HIGH) < .012, "a tyre stands %.3f m above the beam", foot - RAIL_HIGH - BEAM_HIGH); }
+					for (const Triangle &t : made[p.piece].triangles) for (const V3 &q : t.p) {
+						const V3 w = p.frame.At({q.x * p.stretch.x * p.scale, q.y * p.stretch.y * p.scale, q.z * p.stretch.z * p.scale});
+						const double y = r - std::hypot(w.x, w.y - r);
+						side = std::max(side, std::abs(y)); low = std::min(low, w.z - RAIL_HIGH);
+						/* The beam must have its room between the parts that hang beside it. */
+						if (beam && r < 1000 && p.piece != piece::BEAM_BOGIE && p.piece != piece::BEAM_TYRE) { const double a = std::atan2(w.x, r - w.y); const Frame f = on(a * r); const V3 d = w - f.o; const double u = std::abs(Dot(d, f.y)), v = Dot(d, f.z); if (v < BEAM_HIGH - .02 && u > .30) inside = std::min(inside, u); }
+					}
+				}
+				CHECK(wheels == beam, "vehicle %d has the wrong wheels", i);
+				CHECK(side < TunnelHalf(TunnelArt::Kind::Track) - .05, "vehicle %d touches a tunnel: %.3f m", i, side);
+				if (beam && i > 4 && r < 1000) CHECK(inside > BEAM_HALF + .02, "vehicle %d touches the beam: %.3f m", i, inside);
+				CHECK(low > (beam ? -.22 : -.02), "vehicle %d touches the ground: %.3f m", i, low);
+				if (r > 1000 && !beam) CHECK(low > .09 && low < .13, "vehicle %d floats %.3f m high", i, low);
+			}
+		}
+		/* A track in a bend that starts to lean: closed, and feet on the ground. */
+		WayArt w; w.way = way; w.from = 0; w.to = 80;
+		w.along = [](double s) { const double a = s / 300; Frame f; f.o = {300 * std::sin(a), 300 - 300 * std::cos(a), s * .01}; return f.Turned(a); };
+		w.lean = [=](double s) { return most * std::clamp(s / 60, 0.0, 1.0); };
+		Shape track; PaveWay(w, track);
+		std::map<std::array<long, 6>, int> edges;
+		for (const Triangle &t : track.triangles) for (int k = 0; k < 3; k++) { auto n = [&](const V3 &p, int c) { return std::lround((c == 0 ? p.x : c == 1 ? p.y : p.z) * 2000); }; const V3 a = t.p[k], b = t.p[(k + 1) % 3]; edges[{n(a, 0), n(a, 1), n(a, 2), n(b, 0), n(b, 1), n(b, 2)}]++; }
+		int open = 0;
+		for (const auto &[e, count] : edges) { const auto back = edges.find({e[3], e[4], e[5], e[0], e[1], e[2]}); if (back == edges.end() || back->second != count) { const bool ground = e[2] < 2000 * (RAIL_HIGH + .55) && e[5] < 2000 * (RAIL_HIGH + .55); /* On the wall at its end, several corners lie on one line. */ const Frame end = w.along(80); const bool wall = std::abs(Dot(V3{e[0] / 2000.0, e[1] / 2000.0, 0} - V3{end.o.x, end.o.y, 0}, end.x)) < .01 && std::abs(Dot(V3{e[3] / 2000.0, e[4] / 2000.0, 0} - V3{end.o.x, end.o.y, 0}, end.x)) < .01; open += !ground && !wall; } }
+		CHECK(open == 0, "a track has %d open edges", open);
+		CHECK(track.triangles.size() > 200 && track.triangles.size() < 6000, "80 m of track have %zu triangles", track.triangles.size());
+		CHECK(!DressWay(w).empty(), "a track has no feet");
+		/* A switch: the beam starts at the node and ends exactly where the plain track of a leg begins. */
+		SwitchArt sw; sw.way = way;
+		sw.legs = {[](double s) { Frame f; f.o = {s, 0, 0}; return f; }, w.along, [](double s) { const double a = -s / 400; Frame f; f.o = {-400 * std::sin(a), -400 + 400 * std::cos(a), 0}; return f.Turned(a); }};
+		const double reach = SwitchReach(sw);
+		CHECK(reach > 20 && reach < 95, "a switch is %.1f m long", reach);
+		size_t count = 0;
+		for (int from = 0; from < 3; from++) for (double t : {0.0, .4, 1.0}) {
+			std::vector<Placement> all; PoseSwitch(sw, reach, from, (from + 1) % 3, t, all);
+			CHECK(count == 0 || count == all.size(), "the pieces of a switch change"); count = all.size();
+			if (!beam || t == .4) continue;
+			const int leg = t == 0 ? from : (from + 1) % 3;
+			const Placement &last = all.back(), &first = all.front();
+			const V3 end = last.frame.At({last.stretch.x, 0, 0}), start = first.frame.At({-first.stretch.x, 0, 0});
+			CHECK(Len(end - sw.legs[leg](reach).o - V3{0, 0, RAIL_HIGH}) < .01 && Len(start - V3{0, 0, RAIL_HIGH}) < .01, "a beam does not meet the next one");
+		}
+		Shape plate; PaveSwitch(sw, reach, plate); CHECK(plate.triangles.size() > 50, "a switch has no ground");
+		/* A crossing: a train on one track is free of the other beam while that one is down. */
+		for (double angle : {Pi / 2, .6}) {
+			CrossArt c; c.way = way; c.first = sw.legs[0]; c.second = [=](double s) { Frame f; f.o = {s * std::cos(angle), s * std::sin(angle), 0}; return f.Turned(angle); };
+			const double gap = CrossReach(c);
+			CHECK(gap > 1.5 && gap < 9, "a crossing takes %.1f m", gap);
+			std::vector<Placement> all; PoseCross(c, 1, all);
+			CHECK(all.size() == (beam ? 4 : 0), "a crossing has %zu pieces", all.size());
+			if (beam) {
+				CHECK(all[1].frame.o.z < -.40 && std::abs(all[3].frame.o.z - RAIL_HIGH) < 1e-9, "the wrong beam is up");
+				/* The nearest corner of the plain beam that ends at the gap. */
+				for (double k : {-1.0, 1.0}) { const V3 p = c.second(gap).At({0, k * BEAM_HALF, 0}); CHECK(std::abs(p.y) > 1.5, "a train touches the end of a beam: %.2f m", p.y); }
+			}
+		}
+	}
+	/* In a road the beam is flush while the arms are up. */
+	CrossingArt road; road.way = Way::Beam; road.road = [](double s) { Frame f; f.o = {s, 0, RAIL_HIGH - .02}; return f; };
+	std::vector<Placement> open, shut;
+	PoseCrossing(road, 0, 0, open); PoseCrossing(road, 1, 0, shut);
+	CHECK(open.size() == 13 && shut.size() == 13, "a crossing with a beam has %zu pieces", open.size());
+	CHECK(std::abs(open.back().frame.o.z + BEAM_HIGH - RAIL_HIGH) < .012 && std::abs(shut.back().frame.o.z - RAIL_HIGH) < 1e-9, "the beam in a road stands at %.3f and %.3f m", open.back().frame.o.z, shut.back().frame.o.z);
+	/* A depot for them has no smoke, and a floor. */
+	DepotArt depot; depot.way = Way::Glide;
+	const WorksLook look = BuildDepot(depot, {});
+	int floors = 0; for (const Placement &p : look.still) floors += p.piece == piece::WAY_FLOOR;
+	CHECK(floors == 8 && std::none_of(look.marks.begin(), look.marks.end(), [](const Mark &m) { return m.kind == Mark::Kind::Smoke; }), "a depot has %d floors", floors);
+	for (int i = 0; i < 6; i++) { Shape body; CHECK(SampleWay(i, body).size() > 50, "a picture is empty"); }
 }
 
 /** Calls `f` with every corner of a placed piece. */
@@ -836,6 +943,7 @@ int main()
 	Trees();
 	Industries();
 	Trains();
+	Ways();
 	Canals();
 	Boats();
 	Docks();

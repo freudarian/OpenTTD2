@@ -1,6 +1,7 @@
 // Riverfold: rules for signals, depots, level crossings and bridges.
 #include "rvart/line.h"
 #include "rvart/train.h"
+#include "rvart/way.h"
 #include <algorithm>
 
 namespace rv::art {
@@ -119,7 +120,8 @@ WorksLook BuildDepot(const DepotArt &d, const Frame &f)
 {
 	WorksLook out;
 	Random r(d.seed * 2 + 17);
-	const V3 wall = BricksOf(d.seed);
+	const bool rails = d.way == Way::Rails;
+	const V3 wall = rails ? BricksOf(d.seed) : Mix(BricksOf(d.seed), Rgb(0xF6ECD8), .75);
 	const int tracks = std::clamp(d.tracks, 1, 6), bays = std::max(2, static_cast<int>(std::lround(d.length / BAY_WIDE)));
 	const double wide = d.length / bays, half = DEPOT_TRACK / 2, right = -half, left = (tracks - 1) * DEPOT_TRACK + half;
 	auto lamp = [&](V3 at, double reach) { out.marks.push_back({Mark::Kind::Lamp, f.At(at), reach}); };
@@ -154,7 +156,8 @@ WorksLook BuildDepot(const DepotArt &d, const Frame &f)
 		const int vents = bays - 2;
 		for (int i = 0; i < vents; i++) Add(out.still, piece::MONITOR, ridge.Moved({0, (i + .5 - vents / 2.0) * part, DEPOT_RISE + .1}), PLAIN, {.8, part / BAY_WIDE, 1});
 		if (vents > 0) for (int e : {0, 1}) Add(out.still, piece::MONITOR_END, ridge.Turned(e * Pi).Moved({0, vents * part / 2, DEPOT_RISE + .1}), PLAIN, {.8, 1, 1});
-		out.marks.push_back({Mark::Kind::Smoke, f.At({-d.length / 2, y, DEPOT_WALL + DEPOT_RISE + 1.7}), .4});
+		if (rails) out.marks.push_back({Mark::Kind::Smoke, f.At({-d.length / 2, y, DEPOT_WALL + DEPOT_RISE + 1.7}), .4});
+		else { const int floors = std::max(1, static_cast<int>(std::lround((d.length - .6) / 3))); for (int i = 0; i < floors; i++) Add(out.still, piece::WAY_FLOOR, f.Moved({-.3 - (i + .5) * (d.length - .6) / floors, y, RAIL_HIGH}), PLAIN, {(d.length - .6) / floors / 3, 1, 1}); }
 		for (double x : {.25, .75}) lamp({-d.length * x, y, 5.6}, 10);
 	}
 	for (int side = 0; side < 4; side++) {
@@ -162,6 +165,7 @@ WorksLook BuildDepot(const DepotArt &d, const Frame &f)
 		const V3 at{front ? 0 : -d.length, side < 2 ? left : right, 0};
 		for (int floor = 0; floor < 2; floor++) Add(out.still, piece::BRICK_CORNER, f.Moved(at + V3{0, 0, floor * STOREY}).Turned(side * Pi / 2), wall);
 	}
+	if (!rails) { Add(out.still, piece::POWER_HUT, f.Moved({-d.length + 3.2, left + 4.6, 0}).Turned(Pi / 2)); return out; }
 	/* Water and coal for the engines. */
 	const Frame tower = f.Moved({-d.length + 3.2, left + 4.6, 0}).Turned(-Pi / 2);
 	Add(out.still, piece::WATER_TOWER, tower, wall);
@@ -200,7 +204,15 @@ Frame GateOf(const CrossingArt &c, double way, double k)
 std::vector<Placement> BuildCrossing(const CrossingArt &c)
 {
 	std::vector<Placement> out;
-	for (double y : c.tracks) {
+	if (c.way != Way::Rails) for (double y : c.tracks) {
+		/* Level pieces of steel on both sides of what lies in the road. */
+		const double s = std::sin(c.angle), t = std::cos(c.angle), half = c.way == Way::Beam ? RoadReach(c) : std::max(1.0, 6.4 / s - 1.64 * std::abs(t) / s);
+		const int count = std::max(2, static_cast<int>(std::lround(2 * half)));
+		for (int i = 0; i < count; i++) {
+			const double v = (i + .5 - count / 2.0) * 2 * half / count, x = y / s + v * t, side = v * s;
+			Add(out, c.way == Way::Beam ? piece::BEAM_SLOT : piece::GLIDE_EDGE, c.road(x).Moved({0, side, c.way == Way::Beam ? .012 : .02}).Turned(c.angle), PLAIN, {2 * half / count, 1, 1});
+		}
+	} else for (double y : c.tracks) {
 		/* At a slant, the planks of a track start and end where the road is wide enough for all of them. */
 		const double s = std::sin(c.angle), t = std::cos(c.angle), half = std::max(1.0, 4 / s - 1.42 * std::abs(t) / s);
 		const int count = std::max(2, static_cast<int>(std::lround(2 * half)));
@@ -234,6 +246,14 @@ void PoseCrossing(const CrossingArt &c, double closed, double time, std::vector<
 		const double k = way;
 		const Frame f = GateOf(c, way, k), look = Upright(f).Moved({k > 0 ? -way * .9 : way * .9, -.1, 0}).Turned((k > 0 ? -way : way) > 0 ? 0 : Pi);
 		for (double y : {-.36, .36}) for (double back : {0.0, 1.0}) Add(out, piece::SIGNAL_LENS, look.Turned(back * Pi).Moved({.12, y, 2.35}), on && (y > 0) == first ? RED : OFF);
+	}
+	if (c.way == Way::Beam) {
+		/* The beam comes up when the arms are almost down, and goes before they open. */
+		const double u = std::clamp((shut - .55) / .45, 0.0, 1.0), up = u * u * (3 - 2 * u), half = RoadReach(c), s = std::sin(c.angle);
+		for (double y : c.tracks) {
+			Frame f = c.road(y / s).Turned(c.angle);
+			Add(out, piece::LIFT_BEAM, f.Moved({0, 0, .02 - .408 * (1 - up)}), PLAIN, {2 * half, 1, 1});
+		}
 	}
 }
 

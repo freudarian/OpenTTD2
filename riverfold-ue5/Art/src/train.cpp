@@ -1,7 +1,7 @@
 // Riverfold: rules that put the pieces of trains on the track.
 #include "rvart/train.h"
 #include "cargo.h"
-#include "rvart/line.h"
+#include "rvart/way.h"
 #include <algorithm>
 #include <functional>
 
@@ -31,7 +31,7 @@ struct Rigid {
 	V3 colour{};                ///< Of that one.
 };
 /** Wheels that follow the track, with a frame around them. */
-struct Truck { int piece; double at; std::vector<double> axles; double radius = .46; int axle = piece::BOGIE_AXLE; bool back = false; };
+struct Truck { int piece; double at; std::vector<double> axles; double radius = .46; int axle = piece::BOGIE_AXLE; bool back = false; double lift = 0; }; ///< lift: height of what the wheels roll on.
 struct Layout {
 	CarSize size;
 	std::vector<Rigid> parts;
@@ -54,6 +54,9 @@ void Simple(Layout &p, int body, int truck, std::vector<double> axles, double ra
 	p.parts = {{body, 0, p.size.pivot}};
 	for (double k : {1.0, -1.0}) p.trucks.push_back({truck, k * p.size.pivot, axles, radius, axle, k < 0});
 }
+/** One body that rides on a beam, or floats. `front`: its front wheels stand further back, below the nose. */
+void Beam(Layout &p, int body, double front = 0) { p.parts = {{body, 0, p.size.pivot}}; for (double k : {1.0, -1.0}) p.trucks.push_back({piece::BEAM_BOGIE, k > 0 && front > 0 ? front : k * p.size.pivot, {.95, -.95}, .40, piece::BEAM_TYRE, k < 0, BEAM_HIGH}); }
+void Glide(Layout &p, int body, double front = 0) { p.parts = {{body, 0, p.size.pivot}}; for (double k : {1.0, -1.0}) p.trucks.push_back({piece::GLIDE_SKI, k > 0 && front > 0 ? front : k * p.size.pivot, {}, 1, -1, k < 0}); }
 
 const std::vector<double> TWO{1.35, -1.35}, SIX{1.75, 0, -1.75}, SMALL_TWO{1.25, -1.25}; ///< Places of axles, as the models of their frames have them.
 
@@ -212,6 +215,121 @@ Layout LayoutOf(Car car)
 			Simple(p, piece::SWIFT_COACH, piece::MODERN_BOGIE, SMALL_TWO, .46, piece::DISC_AXLE);
 			Lamps(p, 1.05, 1.36); Inside(p, {-7.5, -4.5, -1.5, 1.5, 4.5, 7.5}, 2.9);
 			break;
+		case Car::Heron:
+			p.size = {18.6, 6.2};
+			Beam(p, piece::HERON, 5.6);
+			Lamps(p, .70, 1.75, 1.6); Inside(p, {5.0}, 3.0, 1.4);
+			break;
+		case Car::Buffalo:
+			p.size = {19.4, 6.5};
+			Beam(p, piece::BUFFALO);
+			Lamps(p, .86, 1.86, .5); Inside(p, {7.6}, 2.9, 1.3);
+			break;
+		case Car::Damselfly:
+			p.size = {19.8, 6.6};
+			Beam(p, piece::DAMSELFLY);
+			Lamps(p, .80, 1.60, .8); Inside(p, {-7.0, -3.5, 0, 3.5, 7.0}, 3.0);
+			break;
+		case Car::Peregrine:
+			p.size = {19.8, 6.6};
+			Beam(p, piece::PEREGRINE, 5.8);
+			Lamps(p, .55, 1.20, 1.6); Inside(p, {4.4}, 3.0, 1.4);
+			break;
+		case Car::BeamCoach:
+			p.size = {19.8, 6.6};
+			Beam(p, piece::BEAM_COACH);
+			Lamps(p, .98, 1.42, .1); Inside(p, {-7.5, -4.5, -1.5, 1.5, 4.5, 7.5}, 3.0);
+			break;
+		case Car::BeamHopper:
+			p.size = {15.0, 5.0};
+			Beam(p, piece::BEAM_HOPPER);
+			p.load = {piece::LOAD_LUMPS, 1.80, 3.02, 6.86 / 4.54, 1.30 / 1.27};
+			Lamps(p, 1.12, 1.06, .28);
+			break;
+		case Car::BeamSilo:
+			p.size = {16.0, 5.3};
+			Beam(p, piece::BEAM_SILO);
+			Lamps(p, 1.12, 1.06, .28);
+			break;
+		case Car::BeamVan:
+			p.size = {17.0, 5.6};
+			Beam(p, piece::BEAM_VAN);
+			Lamps(p, 1.12, 1.06, .28);
+			break;
+		case Car::BeamFlat:
+			p.size = {18.0, 6.0};
+			Beam(p, piece::BEAM_FLAT);
+			p.deck = {17.0, 1.31, 1.32};
+			Lamps(p, 1.12, 1.06, .28);
+			break;
+		case Car::BeamTank:
+			p.size = {16.0, 5.3};
+			Beam(p, piece::BEAM_TANK);
+			Lamps(p, 1.12, 1.06, .28);
+			break;
+		case Car::BeamStable:
+			p.size = {17.0, 5.6};
+			Beam(p, piece::BEAM_STABLE);
+			p.deck = {16.0, 1.25, 1.27, true};
+			Lamps(p, 1.12, 1.06, .28);
+			break;
+		case Car::Moonbeam:
+			p.size = {19.6, 6.6};
+			Glide(p, piece::MOONBEAM, 5.7);
+			Lamps(p, .60, 1.35, 1.6); Inside(p, {4.6}, 2.9, 1.4);
+			break;
+		case Car::Whisper:
+			p.size = {19.8, 6.6};
+			Glide(p, piece::WHISPER);
+			Lamps(p, .85, 1.75, .7); Inside(p, {-7.0, -3.5, 0, 3.5, 7.0}, 2.9);
+			break;
+		case Car::Glacier:
+			p.size = {19.8, 6.6};
+			Glide(p, piece::GLACIER);
+			Lamps(p, .76, 1.56, .6); Inside(p, {6.8}, 2.8, 1.3);
+			break;
+		case Car::Meteor:
+			p.size = {19.8, 6.6};
+			Glide(p, piece::METEOR, 4.9);
+			Lamps(p, .50, 1.10, 2.0); Inside(p, {3.4}, 2.8, 1.4);
+			break;
+		case Car::GlideCoach:
+			p.size = {19.8, 6.6};
+			Glide(p, piece::GLIDE_COACH);
+			Lamps(p, .98, 1.40, .1); Inside(p, {-7.5, -4.5, -1.5, 1.5, 4.5, 7.5}, 2.9);
+			break;
+		case Car::GlideHopper:
+			p.size = {16.0, 5.3};
+			Glide(p, piece::GLIDE_HOPPER);
+			Lamps(p, 1.0, .79, .26);
+			break;
+		case Car::GlideSilo:
+			p.size = {17.0, 5.6};
+			Glide(p, piece::GLIDE_SILO);
+			Lamps(p, 1.0, .79, .26);
+			break;
+		case Car::GlideVan:
+			p.size = {18.0, 6.0};
+			Glide(p, piece::GLIDE_VAN);
+			Lamps(p, 1.0, .79, .26);
+			break;
+		case Car::GlideFlat:
+			p.size = {19.0, 6.3};
+			Glide(p, piece::GLIDE_FLAT);
+			p.deck = {17.6, 1.225, 1.16};
+			Lamps(p, 1.0, .79, .26);
+			break;
+		case Car::GlideTank:
+			p.size = {17.0, 5.6};
+			Glide(p, piece::GLIDE_TANK);
+			Lamps(p, 1.0, .79, .26);
+			break;
+		case Car::GlideStable:
+			p.size = {18.0, 6.0};
+			Glide(p, piece::GLIDE_STABLE);
+			p.deck = {17.0, 1.19, 1.27, true};
+			Lamps(p, 1.0, .79, .26);
+			break;
 		default:
 			p.size = {18.7, 6.1};
 			Simple(p, piece::COACH, piece::BOGIE, {1.1, -1.1}, .46, piece::BOGIE_AXLE);
@@ -291,8 +409,8 @@ void PoseCar(const CarArt &car, const Frame &front, const Frame &back, double tr
 	for (const Truck &t : p.trucks) {
 		const Frame f = t.back ? Around(track(t.at)) : track(t.at);
 		if (t.piece >= 0) add(t.piece, f, car.company);
-		const double made = t.axle == piece::KESTREL_AXLE_SMALL ? .48 : t.axle == piece::BOGIE_AXLE ? .46 : .50, size = t.radius / made;
-		for (double x : t.axles) add(t.axle, f.Moved({x, 0, t.radius}).Tipped(std::fmod((t.back ? -gone : gone) / t.radius, 2 * Pi)), car.company, {size, 1, size});
+		const double made = t.axle == piece::KESTREL_AXLE_SMALL ? .48 : t.axle == piece::BOGIE_AXLE ? .46 : t.axle == piece::BEAM_TYRE ? .40 : .50, size = t.radius / made;
+		for (double x : t.axles) add(t.axle, f.Moved({x, 0, t.lift + t.radius}).Tipped(std::fmod((t.back ? -gone : gone) / t.radius, 2 * Pi)), car.company, {size, 1, size});
 	}
 	const double fill = std::clamp(car.fill, 0.0, 1.0);
 	/* A heap grows on top as the wagon fills. */
@@ -392,12 +510,26 @@ std::vector<Placement> SampleCars(int look, Shape &body)
 		case 3: rows = {{{{Car::Bluebell, blue}}, 8}, {{{Car::Thistle, plum}}, 10}, {{{Car::Larkspur, red}}, 12}}; break;
 		case 4: rows = {{{{Car::Van, red}, {Car::Flat, red, wood, 1, false, Goods::Logs}, {Car::Cattle, red, COAL, 1}}, 14}, {{{Car::Tank, green}, {Car::Flat, green, steel, .7, false, Goods::Rolls}, {Car::Flat, green, wood, .7, false, Goods::Stack}}, 16}}; break;
 		case 5: rows = {{{{Car::Hopper, blue, COAL, 1}, {Car::SlidingVan, blue}, {Car::LongFlat, blue, red, 1, false, Goods::Containers}}, 16}, {{{Car::GrainHopper, gold, corn, 1}, {Car::LongTank, gold}, {Car::Straw, gold, COAL, 1}}, 20}}; break;
+		case 7: rows = {{{{Car::Heron, blue}}, 9}, {{{Car::Buffalo, red}}, 10}, {{{Car::Peregrine, teal}}, 12}}; break;
+		case 8: rows = {{{{Car::BeamHopper, gold, COAL, 1}, {Car::BeamSilo, gold}, {Car::BeamVan, gold}}, 18}, {{{Car::BeamTank, green}, {Car::BeamStable, green, COAL, 1}, {Car::BeamFlat, green, wood, .7, false, Goods::Logs}}, 20}}; break;
+		case 9: rows = {{{{Car::BeamCoach, blue}, {Car::BeamCoach, blue}}, 16}, {{{Car::Damselfly, teal}, {Car::Damselfly, teal, COAL, 0, true}}, 18}}; break;
+		case 10: rows = {{{{Car::Moonbeam, blue}}, 9}, {{{Car::Glacier, teal}}, 10}, {{{Car::Meteor, red}}, 12}}; break;
+		case 11: rows = {{{{Car::GlideHopper, red}, {Car::GlideSilo, red}, {Car::GlideVan, red}}, 18}, {{{Car::GlideTank, blue}, {Car::GlideStable, blue, COAL, 1}, {Car::GlideFlat, blue, gold, 1, false, Goods::Containers}}, 20}}; break;
+		case 12: rows = {{{{Car::GlideCoach, green}, {Car::GlideCoach, green}}, 16}, {{{Car::Whisper, plum}, {Car::Whisper, plum, COAL, 0, true}}, 18}}; break;
 		default: rows = {{{{Car::Panorama, green}, {Car::Panorama, green}}, 16}, {{{Car::SwiftCoach, blue}, {Car::SwiftCoach, blue}}, 20}}; break;
 	}
 	std::vector<Placement> out;
 	for (size_t i = 0; i < rows.size(); i++) {
 		const Line track = Bend(400, i * 5.5);
-		Rails(body, track, -50, 60);
+		if (look < 7) Rails(body, track, -50, 60);
+		else {
+			WayArt w; w.way = look < 10 ? Way::Beam : Way::Glide; w.from = -50; w.to = 60;
+			w.along = [=](double s) { Frame f = track(s); f.o.z -= RAIL_HIGH; return f; };
+			PaveWay(w, body);
+			for (const Placement &p : DressWay(w)) out.push_back(p);
+			const Paint ballast = Made(Surface::Stone, 0x9C9182, .95);
+			for (double s = -50; s < 60; s += 1) { const Frame a = track(s), b = track(s + 1); const double y[] = {-2.3, -1.55, 1.55, 2.3}, z[] = {-.45, -.27, -.27, -.45}; for (int j = 0; j < 3; j++) body.Quad(a.At({0, y[j], z[j]}), b.At({0, y[j], z[j]}), b.At({0, y[j + 1], z[j + 1]}), a.At({0, y[j + 1], z[j + 1]}), ballast); }
+		}
 		Drive(rows[i].train, track, rows[i].head, i * .6, out);
 	}
 	std::erase_if(out, [](const Placement &p) { return p.piece < 0; });
