@@ -236,6 +236,9 @@ class Board:
             yy += tall
         return y + h
 
+    def part_view(self, p, x, y, w):
+        self.skin('Card', x, y, w, w * 9 / 16); self.icon('Camera', x + w / 2 - 24, y + w * 9 / 32 - 24, 48); return y + w * 9 / 16
+
     def part_graph(self, p, x, y, w):
         lines = p.get('lines', []); h = 300; self.skin('Card', x, y, w, h + 44 if lines else 60)
         if not lines: self.text(p.get('empty', ''), x + 15, y + 30, 16, 'soft'); return y + 60
