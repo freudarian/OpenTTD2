@@ -23,6 +23,8 @@ Rules for gameplay description 15. Files: `airfield.h` (airports), `planes.h` (a
 
 ## How it works
 
+**At a stand** stairs and trucks come, stay, and go before the aircraft leaves, also when there is nothing to load. `ServeTicks(model)` is how long they take to come, and as long again to go: 4 seconds, and up to 9 for an aircraft of 50 m. Between that lie at least 2 seconds. So the smallest stands for about 12 seconds and the largest for 20. **For the picture:** `Planes::Served(plane, tick)` goes from 0 to 1 and back to 0 in that time. Give it to `served` of `PoseStand`, instead of a time of your own. With 20 aircraft on three stands, 8% fewer land than without this time; with enough stands, nearly none.
+
 **On the ground** an airport is cut into pieces. An aircraft takes the next piece before its nose comes in, and gives it back when its tail is out. Who waits longest goes first, except when that one waits for the other. A few pieces of the circle past the stands always stay free, so that it never fills up.
 
 **In the air** it follows straight lines and circles. Its height depends on the distance, the hills and its direction. Two that would meet pass above and below each other.

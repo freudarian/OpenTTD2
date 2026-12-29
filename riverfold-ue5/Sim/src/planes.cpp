@@ -347,19 +347,37 @@ void Planes::Arrive(Plane &s, Scene &scene)
 	for (Hold &h : s.holds) { h.from = 0; h.to = length; h.speed = s.Model().speed; }
 	scene.stations.Begin(c, berth, length, s.holds, scene.economy);
 	s.state = TrainState::AtStation;
+	s.timer = 0;
 	s.visited = b->station;
 	this->CameTo(s, scene);
 }
 
+int ServeTicks(const PlaneModel &m) { return SERVE_LEAST + (SERVE_MOST - SERVE_LEAST) * std::min(m.length, SERVE_LENGTH) / SERVE_LENGTH; }
+
+double Planes::Served(const Plane &s, int64_t tick) const
+{
+	if (s.state != TrainState::AtStation || s.phase != Phase::Parked) return 0;
+	const double whole = ServeTicks(s.Model());
+	return s.timer > 0 ? s.timer / whole : std::clamp(double(tick - s.caller.since) / whole, 0.0, 1.0);
+}
+
 void Planes::AtStand(Plane &s, Scene &scene)
 {
-	const bool ready = scene.stations.Handle(s.caller, s.holds, scene.economy);
 	const int64_t tick = scene.economy.clock.tick;
+	/* The stairs and trucks go away, and then it leaves. When the player stops it in that time they come back. */
+	const bool going = s.timer > 0;
+	const bool ready = going || scene.stations.Handle(s.caller, s.holds, scene.economy);
 	/* On the deck of an oil rig there is room for one, and it is for everybody. */
 	bool sent = false;
 	if (tick - s.caller.since >= PUBLIC_STAY && (tick + s.id * 3) % 20 == 0) if (const Base *b = this->BaseOf(s.field); b && !b->plan) for (auto &[id, o] : this->planes) sent |= o.company != s.company && o.goal == s.field && o.queued >= 0;
-	if (!sent && (!ready || s.stopped || !this->MayGo(s, scene))) return;
 	if (sent && s.stopped) { s.stopped = false; this->Tell(s, NewsKind::TrainOrders, 1, s.name + " had to leave the oil rig, because others were waiting.", scene); }
+	if (going && s.stopped) { if (++s.timer > ServeTicks(s.Model())) s.timer = 0; return; }
+	if (!sent && !going && (!ready || s.stopped || !this->MayGo(s, scene))) return;
+	if (!going) {
+		if (tick - s.caller.since < ServeTicks(s.Model()) + SERVE_STAY) return;
+		s.timer = ServeTicks(s.Model());
+	}
+	if (--s.timer > 0) return;
 	const int64_t earned = s.caller.earned;
 	scene.stations.Leave(s.caller, s.holds, scene.economy);
 	s.earned += earned;
