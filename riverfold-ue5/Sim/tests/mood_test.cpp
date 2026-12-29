@@ -67,6 +67,37 @@ static void TestWeather()
 		if (climate == Climate::North) Check(snow > 0.02 * n, "snow in the north");
 		if (climate == Climate::South) Check(snow == 0, "no snow in the south");
 	}
+	/* In a mild winter snow falls over the whole region: hills first, the coast last, slowly, and not in all of the winter. */
+	{
+		double most = 0, white = 0, all = 0, upside = 0, leap = 0, wide = 0;
+		for (uint32_t seed : {1u, 7u, 21u}) {
+			const auto map = NewMap(seed, Climate::Mild);
+			std::vector<Vec2> low, high;
+			for (int i = 0; i < 400; i++) {
+				const Vec2 q{Hash01(i, 1, 5) * 7000 - 3500, Hash01(i, 2, 5) * 7000 - 3500};
+				const double h = map->Height(q.x, q.y);
+				if (map->Water(q.x, q.y) > -1e8) continue;
+				if (h > 4 && h < 0.2 * map->Highest() && low.size() < 12) low.push_back(q);
+				if (h > 0.6 * map->Highest() && high.size() < 12) high.push_back(q);
+			}
+			std::vector<double> was(low.size(), -1);
+			for (double s = 750; s < 5400; s += 3) {
+				const double part = std::fmod(s, 900);
+				if (part > 200 && part < 750) { std::fill(was.begin(), was.end(), -1); continue; }
+				const Season season = SeasonOf(int(part / 900 * 365), Climate::Mild);
+				double here = 0, there = 0;
+				for (size_t k = 0; k < low.size(); k++) { const double v = WeatherAt(*map, low[k], s, season).white; if (was[k] >= 0) leap = std::max(leap, std::abs(v - was[k])); was[k] = v; here += v / double(low.size()); }
+				for (Vec2 q : high) there += WeatherAt(*map, q, s, season).white / double(high.size());
+				if (!high.empty()) upside = std::max(upside, here - there);
+				most = std::max(most, here); white += here; all++;
+				if (here > 0.95) wide++;
+			}
+		}
+		Check(most > 0.99 && wide > 10, "in a mild winter all the land becomes white", wide);
+		Check(white / all > 0.1 && white / all < 0.5, "but not for the whole winter", white / all);
+		Check(upside < 0.1, "hills are never greener than the low land", upside);
+		Check(leap < 0.5, "it comes and melts slowly: most in three seconds", leap);
+	}
 	/* The same on every computer, and in any order. */
 	const auto map = NewMap(7, Climate::Mild);
 	const Season summer = SeasonOf(190, Climate::Mild), winter = SeasonOf(10, Climate::Mild);
