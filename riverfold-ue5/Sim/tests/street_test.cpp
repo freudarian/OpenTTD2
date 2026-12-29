@@ -277,7 +277,12 @@ static void TestToll()
 	Check(Run(w, 9000, why), "cars drive there " + why);
 	const int64_t cars = income() - start;
 	Check(cars > 0, "cars pay", double(cars) / 100);
+	StationDraft bay = std::get<BuildStation>(StopAt(middle).what).draft;
+	bay.bays = 1;
+	auto foreign = [&](const StationDraft &d) { return PlanStation(w.Here(), w.Stops()->Plan(), 1, d, {-1e5, -1e5, 1e5, 1e5}, w.Around().get()).problem.find("another company") != std::string::npos; };
+	Check(foreign(bay) && foreign(std::get<BuildStation>(StopAt(middle).what).draft), "no stop or bay on it");
 	w.Do({1, EconomyCommand{ChangeSetting{Setting::StopsForAll, 1}}}, Threads);
+	Check(!foreign(bay), "unless a setting allows it");
 	r = w.Do(StopAt(middle), Threads);
 	Check(r.ok, "a stop of the first company on it " + r.message);
 	Bus b;

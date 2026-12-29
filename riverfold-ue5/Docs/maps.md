@@ -68,7 +68,7 @@ They belong to the map, like the towns: nobody builds, buys or removes them, and
 
 ## Ground
 
-`GroundCost(ground)` says how much more building costs on rock, marsh, fields and so on, compared with grass. `SnowAt(x, y, height, winter)` moves the snow line with the seasons, for the picture; the rules use the snow in `GroundAt`. `rv::Scars` in `woods.h` keeps bare earth where somebody built: call `Mark` after building, and grass comes back within ten months.
+`GroundCost(ground)` says how much more building costs on rock, marsh, fields and so on, compared with grass. `SnowAt(x, y, height, winter)` moves the snow line with the seasons, for the picture; the rules use the mean of the year: `InSnow(p)` for towns that need food, and the snow in `GroundAt`. `rv::Scars` in `woods.h` keeps bare earth where somebody built: call `Mark` after building, and grass comes back within ten months.
 
 ## Rules to keep
 

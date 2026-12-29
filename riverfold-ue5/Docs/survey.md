@@ -21,9 +21,24 @@ Ask it on the thread of the game when the mouse has stood still for a moment, no
 | `Traffic` | Where vehicles lose time |
 | `Industries` | How much of what a producer makes is taken away, in a year |
 | `Flows` | What usually goes from station to station in a month, `Stations::flows`: the wider the line, the more. It lies to the right of its direction |
+| `Speed` | The highest speed of each piece of track and road, from green to red. This finds the one bend that holds everybody up |
 
 `KeysOf(view)` is the legend. For `Owners` the colours come from the caller. With 1,024 x 1,024 pixels a view takes 1 to 2 ms on a map of 8 km, `Towns` about 30 ms. Draw it once in a second at most, and `Towns` only when the window opens or an opinion changes.
 
 `DotsOn(world, low, high)` gives the vehicles for the same rectangle: kind, company, number for a click, and whether each drives, stands or is in trouble. Vehicles in a depot are left out. Draw them on top, as often as you like: it takes far less than a millisecond for some hundred vehicles. Each kind can have its own switch in the legend.
+
+## Where can this ship go?
+
+`DrawWater(world, size, low, high, width, height, from)` colours the water for one size of ship: open, open but cut off, and too shallow, narrow or low. With `from`, a dock or a shipyard, only water that can be reached from there counts, also through canals and locks. Show it while the player chooses a ship, a dock or a canal. `KeysOfWater()` is the legend.
+
+## How long will it take?
+
+`forecast.h` works out rides with the same numbers as the vehicles themselves: pull, weight, hills, bends, bridges, and a limit that holds until the last wagon has passed. Nobody else is on the way.
+
+- **While drawing:** `UsualRider(world, company, kind, name)` is the vehicle that the company bought last, or an ordinary one. `JourneyOver(CourseOf(plan), rider)` gives the seconds, and the slowest place. Show for example "Marigold with five wagons: 1 min 6 s". With several drafts, join them with `Course::Add`. Compare two drafts in this way.
+- **On the line itself:** `LimitsOn(edge)` gives pieces with one speed, for colours and numbers.
+- **In the window of a line:** `LookAtLine(world, kind, list)` puts what is possible beside what the stations have measured, for each ride and for a whole round, with how full vehicles are, the room in a month, income and cost. `advice` is a sentence about the largest difference: a ride that takes much longer than it could, a hill that is too steep, or one slow place. Trains and road vehicles only.
+
+In saved games of the computer companies, most lines need 0.9 to 1.3 times as long as expected. More is a jam, or a detour because the shortest way is not the one that vehicles take. `forecast_test` checks it.
 
 `survey_test` checks both. With `RV_MAP=FILE` it writes all maps as pictures.

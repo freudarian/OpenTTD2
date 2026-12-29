@@ -76,6 +76,7 @@ std::string TextOf(const Command &command)
 		},
 		[](const Clear &) { return "clears an area"; },
 		[](const PutSign &c) { return c.text.empty() ? "removes a sign" : "puts up a sign"; },
+		[](const KeepDrafts &c) { return c.drafts.empty() ? "throws a drawing away" : "keeps a drawing for later"; },
 		[](const BuyLand &c) { return c.sell ? "sells land" : "buys land"; },
 		[](const BuildRails &c) {
 			switch (c.draft.tool) {

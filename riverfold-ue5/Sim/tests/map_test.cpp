@@ -294,6 +294,17 @@ static void TestGround()
 	}
 	Check(std::abs(year / n - 0.35) < 0.08, "snow lies on the share of the land that the player chose", year / n);
 	Check(summer < year * 0.95 && winter > year * 1.05, "the snow line moves with the seasons", (winter - summer) / n);
+	int agree = 0, places = 0;
+	double deep = 0;
+	for (int k = 0; k < 4000; k++) {
+		const double x = (k % 80 - 40) * 90.0, y = (k / 80 - 25) * 130.0, z = north->Height(x, y);
+		if (z < 1) continue;
+		places++;
+		agree += north->InSnow({x, y}) == (north->SnowAt(x, y, z, 0) > 0.5);
+		deep += north->SnowAt(x, y, z, 1, 1);
+	}
+	Check(agree > places * 96 / 100, "the rules and the picture agree where snow lies", double(agree) / places);
+	Check(deep > places * 0.98, "in the depth of the winter low land is white too", deep / places);
 	auto south = MapPlan::Make(Some(4, 8, Relief::Hilly, Climate::South), Threads);
 	double desert = 0;
 	n = 0;

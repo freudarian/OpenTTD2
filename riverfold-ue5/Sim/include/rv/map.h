@@ -70,8 +70,8 @@ struct MapChoices {
 	std::vector<TownWish> town_wishes;
 	std::vector<Site> site_wishes; ///< Places that must be there, unless they lie in the wrong element.
 	bool empty = false;            ///< Flat land without towns, water and industries, for builders.
-	static constexpr uint8_t RULES = 4;
-	uint8_t rules = RULES;         ///< How the land is made, so that older saved games find the same land. 1: the sea stays shallow far from the coast. 2: there are no landmarks. 3: no towns are put in snow or desert on purpose.
+	static constexpr uint8_t RULES = 5;
+	uint8_t rules = RULES;         ///< How the land is made, so that older saved games find the same land. 1: the sea stays shallow far from the coast. 2: there are no landmarks. 3: no towns are put in snow or desert on purpose. 4: those in the snow only stand above the mean snow line.
 
 	std::string Problem() const;   ///< Why these choices cannot be used, for the player. Empty if they can.
 	/** The picture is saved apart. */
@@ -148,7 +148,12 @@ public:
 	WaterShape WaterIn(double x0, double y0, double size) const;
 	Ground GroundAt(double x, double y, double height) const;
 	/** Snow with the time of the year: @p winter is 1 in the middle of the winter and -1 in the middle of the summer. Only for the picture. */
-	double SnowAt(double x, double y, double height, double winter) const;
+	double SnowAt(double x, double y, double height, double winter, double low = 0) const; ///< Low: from 0 to 1, how far the low land gets snow too in the winter.
+	/** The height where the snow begins here, without its small patches. Above it by one SnowRange() everything is white. 1e9: this map has no snow line. */
+	double SnowFrom(double x, double y, double winter = 0, double low = 0) const;
+	double SnowRange() const;
+	/** For the rules: snow lies here for most of the year. Towns there need food. */
+	bool InSnow(Vec2 p) const { return this->Height(p.x, p.y) > this->SnowFrom(p.x, p.y); }
 	double RiverDistance(double x, double y) const; ///< To the nearest river, at most 1,500 m.
 	double Slope(double x, double y) const;   ///< Of the land around here, without small bumps. 0.1 is 10%.
 	bool Inside(double x, double y, double margin = 0) const { return std::abs(x) <= this->half.x - margin && std::abs(y) <= this->half.y - margin; }

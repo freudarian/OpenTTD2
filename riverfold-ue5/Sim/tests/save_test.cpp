@@ -196,6 +196,7 @@ static void TestOlder()
 	Check(again && again->Digest() == w->Digest(), "and it can be saved as a new one " + why);
 	Opens("/version3.save");
 	Opens("/version4.save");
+	Opens("/version5.save");
 }
 
 int main(int count, char **words)

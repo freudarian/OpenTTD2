@@ -230,6 +230,7 @@ constexpr int32_t TRACK_APART = 5500;  ///< Millimetres between two tracks besid
 constexpr int32_t HIGHWAY_APART = 15000; ///< And between the two halves of a highway.
 constexpr int64_t TRAM_PRICE = 45000;  ///< Cents for each metre of tram rails and wires in a road.
 
+constexpr int32_t OWN_RADIUS_MOST = 3000, OWN_GRADE_LEAST = 2; ///< Metres, and thousandths.
 /** What the player draws. Whole numbers, so that every computer builds the same. */
 struct Draft {
 	Kind kind = Kind::Road;
@@ -255,8 +256,10 @@ struct Draft {
 	bool has_end = false;                     ///< Arrive at b as if the line went on towards (ex, ey). What b joins comes first, as at a. With has_dir too: an S or a hook in one piece.
 	int32_t ex = 0, ey = 0;
 	bool opens = false;                       ///< Its bridges open for ships: a part over each canal, and one over the deepest water of each river or bay. So it may be low.
+	int32_t own_radius = 0;                   ///< Stricter limits of the player for a main line: the smallest bend in metres, and the steepest slope in thousandths. 0: what is possible. Not with `beside`: that line follows another one.
+	int32_t own_grade = 0;
 	bool operator==(const Draft &) const = default;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.a_up, s.b_up, s.has_dir, s.dx, s.dy, s.straight, s.bridge, s.rail, s.wish, s.steady, s.beside, s.apart, s.slip); a.Since(2, s.road); a.Since(2, s.one_way); a.Since(2, s.tram); a.Since(2, s.exact); a.Since(2, s.other); a.Since(2, s.has_end); a.Since(2, s.ex); a.Since(2, s.ey); a.Since(3, s.opens); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.a_up, s.b_up, s.has_dir, s.dx, s.dy, s.straight, s.bridge, s.rail, s.wish, s.steady, s.beside, s.apart, s.slip); a.Since(2, s.road); a.Since(2, s.one_way); a.Since(2, s.tram); a.Since(2, s.exact); a.Since(2, s.other); a.Since(2, s.has_end); a.Since(2, s.ex); a.Since(2, s.ey); a.Since(3, s.opens); a.Since(6, s.own_radius); a.Since(6, s.own_grade); }
 };
 /** The curves that let trains change from one track to the other where two tracks cross. One for a single slip, or two. Empty when that is not possible there. Build them with one command. */
 std::vector<Draft> SlipsAt(const Network &net, Vec2 p, bool both, std::string &problem);

@@ -35,11 +35,39 @@ struct Box {
 };
 }
 
-ClearPlan PlanClear(const Network &net, const Surroundings &around, const Clear &c)
+/** Without everything that is not the line itself. */
+static Clear OnlyLine(Clear c) { if (c.along) c.stations = c.buildings = c.trees = false; return c; }
+
+/** The part of each edge between both places, or nothing. */
+static std::map<uint32_t, std::pair<double, double>> PartsAlong(const Network &net, const Clear &c, std::string &problem)
+{
+	const Vec2 a{c.ax / 1000.0, c.ay / 1000.0}, b{c.bx / 1000.0, c.by / 1000.0};
+	std::map<uint32_t, std::pair<double, double>> out;
+	Hit from;
+	Kind kind = Kind::Road;
+	for (Kind k : {Kind::Track, Kind::Road, Kind::Canal}) if (k == Kind::Road ? c.roads : k == Kind::Track ? c.tracks : c.canals) if (const Hit h = net.Nearest(a, 14, k, true); h.edge && h.distance < from.distance) { from = h; kind = k; }
+	if (!from.edge) { problem = "There is no line here. Begin on a road, a track or a canal."; return out; }
+	const Hit to = net.Nearest(b, 14, kind, true);
+	if (!to.edge) { problem = "End on the same line."; return out; }
+	const std::vector<std::pair<uint32_t, bool>> way = WayAlong(net, from, to, kind, ALONG_MOST, kind == Kind::Track);
+	if (way.empty()) { problem = "No line goes from the first place to this one, or it is longer than 10 km."; return out; }
+	for (size_t i = 0; i < way.size(); i++) {
+		const Edge &e = *net.GetEdge(way[i].first);
+		const double first = i ? way[i].second ? 0 : e.Length() : from.s, last = i + 1 < way.size() ? way[i].second ? e.Length() : 0 : to.s;
+		out[e.id] = {std::min(first, last), std::max(first, last)};
+	}
+	return out;
+}
+
+ClearPlan PlanClear(const Network &net, const Surroundings &around, const Clear &draft)
 {
 	ClearPlan plan;
-	const Box box(c.ax, c.ay, c.bx, c.by);
-	if (box.Large()) { plan.problem = "This area is too large. Clear at most 2 km at once."; return plan; }
+	const Clear c = OnlyLine(draft);
+	const std::map<uint32_t, std::pair<double, double>> parts = c.along ? PartsAlong(net, c, plan.problem) : std::map<uint32_t, std::pair<double, double>>{};
+	if (!plan.problem.empty()) return plan;
+	Box box(c.ax, c.ay, c.bx, c.by);
+	for (auto &[id, part] : parts) for (Vec2 p : net.GetEdge(id)->line) { box.low = {std::min(box.low.x, p.x), std::min(box.low.y, p.y)}; box.high = {std::max(box.high.x, p.x), std::max(box.high.y, p.y)}; }
+	if (!c.along && box.Large()) { plan.problem = "This area is too large. Clear at most 2 km at once."; return plan; }
 	auto keep = [&](const char *why) { plan.skipped++; if (plan.why.empty()) plan.why = why; };
 	static const char *const FOREIGN = "Some of it belongs to another company.";
 
@@ -83,7 +111,7 @@ ClearPlan PlanClear(const Network &net, const Surroundings &around, const Clear 
 		plan.cost += (400000 + 60000 * int64_t(b->Homes() + b->Jobs())) / 1000 * around.rate / 1000;
 	}
 
-	if (around.lands && c.roads) for (auto &[id, w] : around.lands->walls) {
+	if (around.lands && c.roads && !c.along) for (auto &[id, w] : around.lands->walls) {
 		double metres = 0;
 		for (size_t i = 1; i < w->line.size(); i++) if (box.Has(w->line[i])) metres += (w->line[i] - w->line[i - 1]).Length();
 		if (metres == 0) continue;
@@ -98,7 +126,16 @@ ClearPlan PlanClear(const Network &net, const Surroundings &around, const Clear 
 		if (!(e.kind == Kind::Road ? c.roads : e.kind == Kind::Canal ? c.canals : c.tracks)) continue;
 		std::vector<ClearPlan::Piece> mine;
 		const double step = e.Spacing(), whole = e.Length();
-		for (size_t i = 0; i < e.line.size(); i++) {
+		if (c.along) {
+			const auto part = parts.find(id);
+			if (part == parts.end()) continue;
+			for (size_t i = 0; i < e.line.size(); i++) {
+				const double s = double(i) * step;
+				if (s < part->second.first - step || s > part->second.second + step || e.InTunnel(s)) continue;
+				const double at = std::clamp(s, part->second.first, part->second.second);
+				if (!mine.empty() && mine.back().to > s - step * 2.5) mine.back().to = at; else mine.push_back({id, at, at});
+			}
+		} else for (size_t i = 0; i < e.line.size(); i++) {
 			if (!box.Has(e.line[i]) || e.InTunnel(double(i) * step)) continue;
 			const double s = double(i) * step;
 			if (!mine.empty() && mine.back().to > s - step * 1.5) mine.back().to = s; else mine.push_back({id, s, s});
@@ -341,7 +378,7 @@ Result World::Run(uint8_t player, const Clear &c, const Parallel &parallel)
 		add(roads);
 		if (why.empty()) why = roads.message;
 	}
-	if (c.trees) {
+	if (c.trees && !c.along) {
 		/* The trees of a rectangle, line by line. */
 		const Box box(c.ax, c.ay, c.bx, c.by);
 		Past p;
@@ -464,6 +501,34 @@ Result World::Run(uint8_t, const PutSign &c, const Parallel &)
 	return r;
 }
 
+/* ---------------------------------------------------------------- Drafts for later */
+
+Result World::Run(uint8_t, const KeepDrafts &c, const Parallel &)
+{
+	Result r;
+	if (!this->map) { r.message = "This is only possible on a map."; return r; }
+	auto old = this->kept.find(c.id);
+	if (c.id) {
+		if (old == this->kept.end()) { r.message = "This drawing no longer exists."; return r; }
+		if (old->second.company != this->payer) { r.message = "This drawing belongs to another company."; return r; }
+		if (c.drafts.empty()) { this->kept.erase(old); r.ok = true; return r; }
+	} else {
+		int count = 0;
+		for (auto &[id, k] : this->kept) count += k.company == this->payer;
+		if (c.drafts.empty()) { r.message = "Draw something first."; return r; }
+		if (count >= KEPT_MOST) { r.message = "A company can keep " + std::to_string(KEPT_MOST) + " drawings. Throw one away first."; return r; }
+	}
+	if (c.drafts.size() > size_t(KEPT_DRAFTS)) { r.message = "This drawing has too many parts. Keep it in two."; return r; }
+	if (c.name.size() > 60 || (!c.name.empty() && !IsText(c.name))) { r.message = "A name has one line, and at most 60 letters."; return r; }
+	for (const Draft &d : c.drafts) if (d.kind >= Kind::COUNT || !this->map->Inside(d.ax / 1000.0, d.ay / 1000.0) || !this->map->Inside(d.bx / 1000.0, d.by / 1000.0)) { r.message = "This is beyond the edge of the map."; return r; }
+	const uint32_t id = c.id ? c.id : this->next_sign++;
+	std::string name = !c.name.empty() ? c.name : c.id ? old->second.name : "Drawing " + std::to_string(id);
+	this->kept[id] = {id, this->payer, name, c.drafts};
+	r.id = id;
+	r.ok = true;
+	return r;
+}
+
 /** Another company takes over land and signs. To 0: nobody does. */
 void World::PassProperty(uint8_t from, uint8_t to)
 {
@@ -471,6 +536,7 @@ void World::PassProperty(uint8_t from, uint8_t to)
 	if (to) { for (auto &[at, owner] : now->owner) if (owner == from) owner = to; } else std::erase_if(now->owner, [&](const auto &o) { return o.second == from; });
 	for (auto &[id, w] : now->walls) if (w->company == from) { auto other = std::make_shared<Wall>(*w); other->company = to; w = other; }
 	this->lands = now;
+	if (to) { for (auto &[id, k] : this->kept) if (k.company == from) k.company = to; } else std::erase_if(this->kept, [&](const auto &k) { return k.second.company == from; });
 	if (to) { for (auto &[id, s] : this->signs) if (s.company == from) s.company = to; } else std::erase_if(this->signs, [&](const auto &s) { return s.second.company == from; });
 }
 

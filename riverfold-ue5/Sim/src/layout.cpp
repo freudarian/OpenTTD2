@@ -620,7 +620,7 @@ struct Builder {
 		if (h.edge == 0) return this->Fail(mouse, "Put a yard beside a road.");
 		const Edge &e = *this->place.net.GetEdge(h.edge);
 		const RoadSpec &spec = SpecOf(e.road);
-		if (e.owner && e.owner != this->company) return this->Fail(mouse, "This road belongs to another company.");
+		if (e.owner && e.owner != this->company && !(this->around && this->around->stops_for_all)) return this->Fail(mouse, "This road belongs to another company.");
 		if (e.road == RoadKind::Highway) return this->Fail(mouse, "Nothing can drive out on to a highway. Choose another road.");
 		if (spec.path) return this->Fail(mouse, "No vehicle comes on this path. Choose a road.");
 		const bool rails = this->draft.rails || !spec.cars;
