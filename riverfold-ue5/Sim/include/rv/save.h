@@ -28,6 +28,7 @@ struct Frozen {
 	std::map<uint32_t, Sign> signs;
 	uint32_t next_sign = 1;
 	Locks locks;
+	Leaves leaves;
 	Flood flood;
 	Story story;
 	Disasters disasters;

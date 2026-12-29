@@ -14,7 +14,7 @@ Ask it on the thread of the game when the mouse has stood still for a moment, no
 
 | View | What it shows |
 |---|---|
-| `Network` | Roads, tracks, trams, paths, canals, buildings, industries, stations |
+| `Network` | Roads, tracks, trams, paths, canals, buildings, industries, stations, lighthouses and transmitters (each at least 3 pixels wide) |
 | `Owners` | The same in the colours of the companies, and bought land |
 | `Towns` | Where a council decides, and what it thinks of the company |
 | `Service` | Which houses a stop reaches: mine, only of others, none |
@@ -24,6 +24,6 @@ Ask it on the thread of the game when the mouse has stood still for a moment, no
 
 `KeysOf(view)` is the legend. For `Owners` the colours come from the caller. With 1,024 x 1,024 pixels a view takes 1 to 2 ms on a map of 8 km, `Towns` about 30 ms. Draw it once in a second at most, and `Towns` only when the window opens or an opinion changes.
 
-Not there yet: vehicles as dots. The picture knows where they are.
+`DotsOn(world, low, high)` gives the vehicles for the same rectangle: kind, company, number for a click, and whether each drives, stands or is in trouble. Vehicles in a depot are left out. Draw them on top, as often as you like: it takes far less than a millisecond for some hundred vehicles. Each kind can have its own switch in the legend.
 
 `survey_test` checks both. With `RV_MAP=FILE` it writes all maps as pictures.

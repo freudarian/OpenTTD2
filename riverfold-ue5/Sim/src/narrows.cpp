@@ -4,6 +4,7 @@
 // lock, or where canals meet: a Passage. It goes in only when there is a place for it behind that gate, so ships never block each
 // other from both sides. Gates that stand so close that no ship fits between them are taken together, always in the same order.
 #include "rv/canal.h"
+#include "rv/leaf.h"
 #include "rv/ships.h"
 #include "rv/tuning.h"
 #include <algorithm>
@@ -206,6 +207,34 @@ double Ships::Gates(Ship &s, Scene &scene)
 	return most;
 }
 
+double Ships::Leaves(const Ship &s, const Scene &scene, bool ask) const
+{
+	double most = 1e9;
+	if (!scene.leaves || s.way.size() < 2) return most;
+	const double half = s.Body() / 2, high = (s.Model().size.height + MAST_ROOM) / 10.0, brake = s.speed * s.speed / (2 * SHIP_EASE);
+	/* So far before it that it has just gone up when the ship comes. */
+	const double early = LEAF_STOP + brake + s.speed * (rv::Leaves::OPEN + rv::Leaves::WARN) / 20.0 + 20;
+	for (const LeafSite &x : scene.leaves->Sites()) {
+		if (high <= x.room || (x.p.XY() - s.p).Length() > early + half * 2 + x.half + 60) continue;
+		/* Where its way crosses the bridge. */
+		const double behind = s.along - half - x.side - 30, ahead = s.along + early + half + x.side + 30;
+		for (size_t i = size_t(std::max<ptrdiff_t>(1, std::upper_bound(s.marks.begin(), s.marks.end(), behind) - s.marks.begin())); i < s.way.size() && s.marks[i - 1] < ahead; i++) {
+			const Vec2 a = s.way[i - 1] - x.p.XY(), d = s.way[i] - s.way[i - 1];
+			const double u = a.Cross(x.along), v = (a + d).Cross(x.along);
+			if ((u < 0) == (v < 0)) continue;
+			const double share = u / (u - v);
+			if (std::abs((a + d * share).Dot(x.along)) > x.half + 12) continue;
+			const double at = s.marks[i - 1] + (s.marks[i] - s.marks[i - 1]) * share, line = at - x.side - half - LEAF_STOP;
+			if (s.along > at + x.side + half + 4 || line - s.along > early) continue;
+			if (!ask) { if (s.along < line + 1 && !(scene.leaves->Up(x.id) >= 1)) most = std::min(most, line - s.along); continue; }
+			/* When it is up and the ship cannot stop any more, it counts as below it. */
+			const bool below = s.along > line + 0.5 || (scene.leaves->Up(x.id) >= 1 && line - s.along < brake);
+			if (!scene.leaves->Ask(x.id, below) && !below) most = std::min(most, std::max(0.0, line - s.along));
+		}
+	}
+	return most;
+}
+
 void Ships::SailNarrow(Ship &s, Scene &scene)
 {
 	const int64_t tick = scene.economy.clock.tick;
@@ -213,7 +242,7 @@ void Ships::SailNarrow(Ship &s, Scene &scene)
 	if ((tick + s.id * 3) % SHIP_LOOK == 0) this->LookAhead(s, tick);
 	s.limit = 1000;
 	const double end = s.marks.back(), gate = this->Gates(s, scene);
-	const double most = std::max(0.0, std::min({end - s.along, s.follow - s.along, gate}));
+	const double most = std::max(0.0, std::min({end - s.along, s.follow - s.along, gate, s.stopped ? 1e9 : this->Leaves(s, scene, true)}));
 	double top = s.kmh / 3.6;
 	if (s.along > n.a && s.along < n.b) top *= s.Model().river / 100.0;
 	for (const Passage &g : s.gates) if (g.lock && std::abs(s.along - g.at) < LOCK_ROOM / 2 + s.Body() / 2) top = std::min(top, LOCK_SPEED);

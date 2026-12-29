@@ -61,6 +61,16 @@ int main()
 	for (auto &[id, t] : w.Cities()->list) w.Service()->Judge(id, 1, -900);
 
 	const Vec2 half = w.Map()->Half();
+	/* Lighthouses and transmitters. */
+	size_t named = 0, drawn = 0;
+	for (const Landmark &l : w.Map()->Landmarks()) {
+		const std::vector<Fact> facts = WhatIsHere(w, l.p, 1);
+		named += !facts.empty() && facts[0].text == l.name && facts[1].about != Fact::About::Owner;
+		const std::vector<uint32_t> map = DrawMap(w, MapView::Network, l.p - Vec2{500, 500}, l.p + Vec2{500, 500}, 101, 101, 1);
+		const uint32_t ink = map[50 * 101 + 50];
+		for (const MapKey &k : KeysOf(MapView::Network)) drawn += k.rgb == ink && k.name == std::string(l.kind == LandmarkKind::Lighthouse ? "Lighthouses" : "Transmitters");
+	}
+	Check(!w.Map()->Landmarks().empty() && named == w.Map()->Landmarks().size() && drawn == named, "lighthouses and transmitters have a name and a place on the map", double(named));
 	const std::map<uint8_t, uint32_t> colours{{1, 0x2255cc}, {other, 0xcc2255}};
 	for (int v = 0; v < int(MapView::COUNT); v++) for (int close = 0; close < 2; close++) {
 		const Vec2 low = close ? town->Centre() - Vec2{700, 700} : half * -1, high = close ? town->Centre() + Vec2{700, 700} : half;

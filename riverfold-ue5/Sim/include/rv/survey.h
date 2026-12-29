@@ -20,4 +20,15 @@ const std::vector<MapKey> &KeysOf(MapView view);       ///< For the legend. Owne
 /** One pixel after the other, from the north-west corner, as 0xAARRGGBB. 0: nothing here. @param companies Colours for MapView::Owners, by number. On the thread of the game: see Docs/survey.md for the time that it takes. */
 std::vector<uint32_t> DrawMap(const World &world, MapView view, Vec2 low, Vec2 high, int width, int height, uint8_t company, const std::map<uint8_t, uint32_t> &companies = {});
 
+/** One vehicle on the map. */
+struct Dot {
+	enum class Kind : uint8_t { Train, Bus, Truck, Tram, Ship, Aircraft, COUNT } kind = Kind::Train;
+	enum class Mood : uint8_t { Drives, Stands, Trouble, COUNT } mood = Mood::Drives; ///< Stands: at a station, or stopped by the player. Trouble: broken, crashed, or it finds no way.
+	uint32_t id = 0;                  ///< Of its own fleet, for a click.
+	uint8_t company = 0;
+	Vec3 p;                           ///< Its front.
+};
+/** All vehicles in this rectangle that are not in a depot. Draw them over DrawMap(), in every picture if you like. On the thread of the game. */
+std::vector<Dot> DotsOn(const World &world, Vec2 low, Vec2 high);
+
 } // namespace rv

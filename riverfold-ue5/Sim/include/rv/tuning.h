@@ -210,13 +210,19 @@ constexpr double DRIVEWAY = 9;            ///< Metres along the lane for the ben
 constexpr double BAY_LONG = 19, BAY_WIDE = 5; ///< The longest bus is 17.8 m. Between two of them there is room for people.
 constexpr double BAY_BEND = 7;            ///< Radius of the ways in a yard: tight, but they drive slowly there.
 constexpr double BAYS_EDGE = 2.5;         ///< From the pavement to the middle of the lane along the front, and the same behind the lane at the back.
-constexpr double BAYS_DEEP = 2 * BAYS_EDGE + 2 * BAY_BEND + BAY_LONG;
+constexpr double TRAM_BAY_LONG = 28.5;    ///< The longest tram is 27 m.
+constexpr double TRAM_BAY_BEND = 10;      ///< Radius of rails in a yard: tight, as in old depots of trams, but a wider one takes the ground of a whole block.
+constexpr double TRAM_BAYS_EDGE = 9;      ///< From the pavement to the rails along the front: so much, that a tram can turn around into the other lane with nearly that radius.
+constexpr int64_t TRAM_BAY_RAILS = 1500000; ///< 15,000 more for each bay, for rails and points.
 constexpr int BAYS_LEAST = 2, BAYS_MOST = 10;
 constexpr double BAYS_FALL = 1.2;         ///< Metres that the road may climb beside it, because the yard itself is level.
 constexpr double BAYS_BEND = 0.6;         ///< Metres that the road beside it may bend away from a straight line.
 constexpr int64_t BAYS_PRICE = 6000000, BAY_PRICE = 3000000; ///< 60,000 for the ground and the ways, and 30,000 for each bay: with many bays cheaper than stops along streets, but it needs the room.
 constexpr double BAYS_HIGH = 5.4;         ///< Of the building over the bays. The highest truck is 4 m.
 constexpr int64_t BAYS_HALL = 4000000, BAY_HALL = 1500000; ///< 40,000 for a building over the bays, and 15,000 for each of them.
+constexpr double LAY_WIDE = 3.4;          ///< A bay beside the lane: room for a bus of 2.55 m and an open door.
+constexpr double LAY_SLIP = 12, LAY_LEAD = 2.5; ///< Metres along the road to get out of the lane, and the straight piece before it. Shorter ones would swing the tail over the pavement.
+constexpr int64_t LAY_PRICE = 2200000;    ///< 22,000: more than a stop in the street, because the pavement moves back, and far less than a yard.
 constexpr double CROSS_COST = 5;          ///< Seconds that it costs to wait for a gap and cross the road into a yard.
 constexpr double DRIVEWAY_SPEED = 3.5;
 constexpr int ROAD_PATIENCE = 600;        ///< Ticks at a crossing, after which somebody goes before the larger road.
@@ -245,6 +251,13 @@ constexpr double DRIVEWAY_CAR = 4.6;      ///< Metres from the kerb lane to a pa
 /* ---------------------------------------------------------------- Ships and water */
 constexpr double RAPIDS = 0.003;          ///< A river that falls more than 3 m in a kilometre is too fast. Large rivers with ships fall ten times less.
 constexpr double DECK_THICK = 1.4;        ///< Of a bridge, from the road or rails to its lowest beam.
+constexpr double LEAF_LEAST = 12, LEAF_MOST = 35; ///< Half the length of the part of a bridge that opens. 70 m in all is as much as the largest real ones, and leaves room for the widest ship.
+constexpr double LEAF_PIER = 6;           ///< At each end of it ships keep so far away from the pier.
+constexpr double LEAF_SHALLOW = 1.7;      ///< Metres of water where the smallest ship can go. Nowhere else a bridge needs to open.
+constexpr double LEAF_BARRIER = 4;        ///< Road vehicles wait behind barriers so far before it.
+constexpr double LEAF_STOP = 10;          ///< A ship that waits lies so far before the bridge.
+constexpr double LEAF_DOCK = 110;         ///< Metres to a dock or shipyard: the longest ship that passes can lie between them and wait.
+constexpr int64_t LEAF_PRICE = 12000000, LEAF_METRE = 400000; ///< 120,000 for the machines, and 4,000 for each metre that opens: about as much as a ramp up to 8 m, but without the room for it.
 constexpr int KEEL_ROOM = 5, MAST_ROOM = 5; ///< Decimetres between a ship and the ground, and between it and a bridge.
 constexpr int32_t SHALLOWEST = 16;         ///< Decimetres: less is no place for a dock, a shipyard or a buoy. The smallest boat needs that.
 constexpr double DOCK_FAR = 110;          ///< Metres that a deck may reach out to deep water. Longer ones exist, but the shore is long enough to find a better place.
@@ -362,6 +375,18 @@ constexpr double AIR_DETOUR = 9000;       ///< Metres that it flies for a servic
 /* Rivers */
 constexpr int64_t RIVER_PRICE = 80000;    ///< Cents for each metre of river that is dredged...
 constexpr double RIVER_EARTH = 8;         ///< ...and so many times the price of earth on land for what is dug out. Under water everything is slow.
+
+/* Lighthouses and transmitters */
+constexpr double LIGHT_APART = 2500;      ///< Metres. One can be seen from the next one in clear weather, but never two in one view of the shore.
+constexpr double LIGHT_HIGHEST = 45;      ///< Of the land that it stands on: higher up fog and clouds would hide its light.
+constexpr double LIGHT_HEIGHT = 24;       ///< A tower of seven floors with the lamp.
+constexpr double MAST_REACH = 1000;       ///< It stands on the highest land within this distance...
+constexpr double MAST_ABOVE = 18;         ///< ...and so many metres above the average there.
+constexpr double MAST_APART = 3500;       ///< So that each one marks a region.
+constexpr double MAST_HEIGHT = 95;        ///< High enough to find the way by, over any wood or town.
+constexpr double BEAM_LEAST = 9;          ///< Seconds for one turn of the light. The slowest takes six more.
+constexpr double BEAM_HALF = 0.09;        ///< Half the width of a beam, in radians: a flash of about a third of a second.
+constexpr double MAST_BLINK = 3;          ///< Seconds. The red lamps are on for half of it.
 
 /* Light and weather. Only the picture and the sound use them. */
 constexpr double LIGHT_DAY = 24;          ///< Minutes of play from sunrise to sunrise: a day that one can feel, in which a year and a half goes by on the calendar.

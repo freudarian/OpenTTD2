@@ -179,6 +179,7 @@ public:
 
 	Answer Do(uint8_t company, const TrafficCommand &command, Scene &scene);
 	void Step(Scene &scene, const Trains &trains = {});
+	bool Upon(uint32_t edge, double from, double to) const; ///< Somebody is on this piece of a road.
 	void Merged(uint8_t from, uint8_t to);
 	void Closed(uint8_t company, Scene &scene);
 
@@ -289,6 +290,8 @@ private:
 		double out = -1e9;                 ///< Metres from the last tail to the edge of the road. Below 0: beyond it.
 		bool joins = false, crosses = false; ///< Somebody drives from there on to the road. Crosses: to the other lane.
 	};
+	double BendOf(const Mover &m) const;
+	bool Crosses(const Mover &m) const;
 	Court CourtOf(uint32_t slab, const Mover *not_me, double ahead_of) const; ///< @param ahead_of Only those in front of this place on the way in, or on the way out. Below -1e8: all.
 	Strip BayStrip(const Berth &bay, const Layout &layout, BayPart part, Way way) const; ///< @param way The lane from which it comes, or to which it goes.
 	bool IntoBay(RoadVehicle &vehicle, const Berth &any, Scene &scene); ///< From the lane, when a bay is free.

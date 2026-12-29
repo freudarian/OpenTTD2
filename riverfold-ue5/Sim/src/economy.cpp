@@ -53,6 +53,9 @@ const SettingSpec &SpecOf(Setting setting)
 		{"Old wagons slow engines", "Whether a train is only as fast as its slowest wagon. Otherwise only the engine counts.", 0, 1, true, {1, 1, 1}},
 		{"Share cargo", "Vehicles that wait for the same cargo share what comes in. Otherwise the one that came first is filled first.", 0, 1, true, {0, 0, 0}},
 		{"Walking to stations", "0: straight ahead, also across a river. 1: water without a bridge keeps people away. 2: tracks too, so a station needs an entrance on each side.", 0, 2, true, {1, 1, 1}},
+		{"Longest train", "In metres. Trains that are longer already may stay.", 40, int32_t(tune::TRAIN_LONGEST), true, {int32_t(tune::TRAIN_LONGEST), int32_t(tune::TRAIN_LONGEST), int32_t(tune::TRAIN_LONGEST)}},
+		{"Weight of trains", "For the engines, in per cent. More asks for stronger engines or shorter trains.", 25, 400, true, {80, 100, 130}},
+		{"Hills for trains", "How much a slope pulls, in per cent. 100: as in the real world.", 0, 300, true, {70, 100, 130}},
 	};
 	return specs[std::min(int(setting), SETTINGS - 1)];
 }

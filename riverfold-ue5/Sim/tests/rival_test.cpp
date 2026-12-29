@@ -1,5 +1,6 @@
 // Riverfold: checks of the computer rivals. rival_test PART runs one part.
 #include "common.h"
+#include "rv/survey.h"
 #include "rv/route.h"
 #include "rv/save.h"
 
@@ -89,6 +90,71 @@ static void TestLoop()
 	Check(jams == 0, "nobody stands face to face", double(jams));
 }
 
+/** Three or four trains on one line, with more places to pass each other. */
+static void TestLoops()
+{
+	size_t most = 0, jams = 0;
+	int64_t least = 0;
+	for (uint32_t seed : {11u, 2u, 9u, 5u, 7u}) {
+		World w = NewWorld(seed, 8, 2, 4);
+		std::vector<uint32_t> all;
+		for (int half = 0; half < 20 && all.size() < 3; half++) {
+			Run(w, World::MONTH * 6);
+			jams += w.Rail()->jams.size();
+			for (auto &[id, r] : w.Others().all) for (const RivalLine &l : r.lines) if (l.kind == RivalLine::Kind::Train) { if (l.vehicles.size() > all.size()) all = l.vehicles; Check(l.vehicles.size() <= l.loops + 1, "never more trains than fit", double(l.loops)); }
+		}
+		most = std::max(most, all.size());
+		if (all.size() < 3) continue;
+		Run(w, World::MONTH * 24);
+		jams += w.Rail()->jams.size();
+		least = INT64_MAX;
+		for (uint32_t v : all) if (auto t = w.Rail()->trains.find(v); t != w.Rail()->trains.end()) least = std::min(least, t->second.earned_before);
+		Show(w);
+		break;
+	}
+	Check(most > 2, "more than two trains on a line", double(most));
+	Check(least > 50000 * 100, "all of them earn money", double(least) / 100);
+	Check(jams == 0, "nobody stands face to face", double(jams));
+}
+
+/** One of them buys another one that is in debt, and goes on with its lines. */
+static void TestTakeover()
+{
+	World w = NewWorld(5, 8, 2, 0, 2);
+	std::string why;
+	for (int k = 0; k < 24 && (w.Others().all.size() < 2 || w.Others().all.rbegin()->second.lines.size() < 2); k++) Run(w, World::MONTH * 2);
+	Check(w.Others().all.size() == 2, "two companies", double(w.Others().all.size()));
+	if (w.Others().all.size() < 2) return;
+	const uint8_t rich = w.Others().all.begin()->first, poor = w.Others().all.rbegin()->first;
+	const size_t mine = w.Others().all.at(rich).lines.size(), theirs = w.Others().all.at(poor).lines.size();
+	Economy &e = const_cast<Economy &>(*w.Money());
+	auto cash = [&](uint8_t id, int64_t to) { Company &c = e.companies.at(id); c.years.back().start += to - c.cash; c.cash = to; }; // The books must agree with it.
+	int months = 0;
+	for (; months < 8 && e.companies.contains(poor); months++) {
+		cash(rich, 5000000000); cash(poor, -10000000); e.companies.at(poor).for_sale = true; e.companies.at(poor).debt_months = 12;
+		Run(w, World::MONTH);
+	}
+	Check(!e.companies.contains(poor) && !w.Others().all.contains(poor), "the rich one buys the other", months);
+	Check(theirs > 0 && w.Others().all.at(rich).lines.size() + 2 >= mine + theirs, "with its lines", double(theirs));
+	auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
+	const bool same = copy && copy->Digest() == w.Digest();
+	Check(same, "saved " + why);
+	Run(w, World::MONTH * 12);
+	int64_t lost = 0;
+	for (const RivalLine &l : w.Others().all.at(rich).lines) lost += l.vehicles.empty() && !l.closing;
+	Check(lost == 0, "and all of them go on", double(lost));
+	const Vec2 half = w.Map()->Half();
+	size_t out = 0, wrong = 0;
+	for (auto &[id, v] : w.Roads()->vehicles) out += v.state != TrainState::InDepot;
+	for (auto &[id, t] : w.Rail()->trains) out += t.state != TrainState::InDepot;
+	for (auto &[id, s] : w.Fleet()->ships) out += s.state != TrainState::InDepot;
+	for (auto &[id, s] : w.Air()->planes) out += s.state != TrainState::InDepot;
+	const std::vector<Dot> dots = DotsOn(w, half * -1, half);
+	for (const Dot &d : dots) wrong += !e.companies.contains(d.company) || d.id == 0;
+	Check(dots.size() == out && out > 10 && wrong == 0 && DotsOn(w, half, half * -1).empty(), "a dot on the map for each vehicle outside", double(dots.size()));
+	Show(w);
+}
+
 /** Several companies for many years, each year a copy that goes on in the same way. */
 static uint64_t Contest(uint32_t seed, int years, int rivals, bool check)
 {
@@ -143,7 +209,7 @@ static void TestCopies(uint32_t seed, int nature)
 }
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0xbac0cc1408509be7;
+	static constexpr uint64_t EXPECTED = 0x3462745fdcc6bc33;
 	const uint64_t now = Contest(5, 3, 4, false);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with rivals is the same as on other computers");
@@ -151,7 +217,7 @@ static void TestSame()
 
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"loop", TestLoop}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

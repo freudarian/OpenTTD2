@@ -352,6 +352,7 @@ SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const A
 		double h = place.Height(q);
 		if (h < 1.2 || place.Wet(q)) return fail(q, "A part of the site is under water.");
 		if (OwnerOf(place.lands, q)) return fail(q, "A company has bought this land.");
+		if (place.map) if (const Landmark *l = place.map->LandmarkAt(q, std::max(half.x, half.y) / 4 + 3)) return fail(q, l->kind == LandmarkKind::Lighthouse ? "A lighthouse is in the way." : "A transmitter is in the way.");
 		low = std::min(low, h); high = std::max(high, h);
 	}
 	double steep = (high - low) / (2 * round), limit = spec.siting == Siting::Hills ? 0.16 : spec.siting == Siting::Woods ? 0.14 : 0.08;
@@ -497,6 +498,11 @@ std::vector<Field> FieldsOf(const WorksSite &site, const Place &place)
 		for (const House &h : place.houses) if (h.p.x > lo.x - 12 && h.p.x < hi.x + 12 && h.p.y > lo.y - 12 && h.p.y < hi.y + 12 && inside(h.p.XY(), 9)) { ok = false; break; }
 		if (ok && place.buildings) for (const BuildingPtr &b : place.buildings->Near(lo - Vec2{16, 16}, hi + Vec2{16, 16})) if (inside(b->p.XY(), std::max(b->width, b->depth) / 2 + 2)) { ok = false; break; }
 		for (Vec2 c : f.corner) ok &= OwnerOf(place.lands, c) == 0;
+		if (place.map) for (int k = 0; k < 9; k++) {
+			const double u = (k % 3) / 2.0, v = (k / 3) / 2.0;
+			const Vec2 a = f.corner[0] + (f.corner[1] - f.corner[0]) * u, b = f.corner[3] + (f.corner[2] - f.corner[3]) * u;
+			ok &= !place.map->LandmarkAt(a + (b - a) * v, 25);
+		}
 		if (ok) for (const Paved &c : PavedIn(place.layout, place.rails, place.streets, lo - Vec2{10, 10}, hi + Vec2{10, 10})) if (inside(c.p, c.radius + 1)) { ok = false; break; }
 		if (ok) out.push_back(f);
 	}

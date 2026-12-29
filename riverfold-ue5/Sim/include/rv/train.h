@@ -136,7 +136,7 @@ public:
 	std::vector<Jam> jams;                 ///< Found again from time to time.
 	bool turn_when_stuck = false;          ///< Trains may turn around after a long wait at a signal.
 	std::map<uint32_t, uint32_t> kept;     ///< Platforms for one line only: the list of orders of its trains. Without trains it is for all again.
-	int32_t weight = 100, hills = 100;     ///< Per cent, for all trains in the game.
+	int32_t weight = 100, hills = 100;     ///< Per cent, for all trains in the game. Step() takes them from the settings.
 	int32_t most_trains = 5000;            ///< For each company.
 
 	explicit Railway(uint64_t seed) { this->random.state = seed; }
@@ -175,6 +175,8 @@ public:
 	Light LightOf(const Signal &signal) const;
 	std::vector<Stretch> ClaimOf(const RealTrain &train) const;
 	double LongestOf(uint8_t company) const; ///< Metres. For RailPlan.
+	bool Claimed(uint32_t edge, double from, double to) const; ///< A train is on this piece of track, or has claimed it.
+	static constexpr uint32_t BRIDGE = 0xFFFFFFFF; ///< As RealTrain::blocker: no train, but a bridge that is open for a ship.
 	bool Coming(uint32_t edge, double s, double seconds) const; ///< A train is on this place of the track, or soon will be: for level crossings.
 	Facts FactsOf(uint8_t company, int32_t day) const; ///< Only the parts about trains and signals.
 	int64_t ValueOf(const RealTrain &train) const;
@@ -228,6 +230,7 @@ private:
 	Route Find(const RealTrain &train, Part from, double s, const Goal &goal) const;
 	bool GoalOf(const RealTrain &train, int32_t order, const Scene &scene, Goal &goal) const;
 	Ahead Look(const RealTrain &train, Part from, double s, const Scene &scene) const;
+	const class Leaves *leaves = nullptr;  ///< Of the scene, during a step or a command.
 	uint32_t Blocker(const RealTrain &train, const std::vector<Stretch> &track, bool turned = false, double *x = nullptr, double *y = nullptr) const;
 	bool ExitFree(const Signal &entrance, uint32_t train, int depth) const;
 	bool PieceFree(int piece, uint32_t train, uint32_t *who = nullptr) const;
@@ -256,7 +259,7 @@ private:
 	void Replace(RealTrain &train, Scene &scene);
 	bool ChangeFor(RealTrain &train, Cargo kind, int car, Scene &scene, Answer &answer);
 	void Remove(uint32_t train, Scene &scene);
-	bool Fits(const std::vector<RailCar> &cars) const;
+	bool Fits(const std::vector<RailCar> &cars, const Scene &scene) const;
 	int Whole(const RealTrain &train, int from, int count, int &first) const; ///< With the sets that belong together.
 	uint32_t NewTrain(uint8_t company, uint32_t depot, uint32_t list, Scene &scene);
 	Answer BuyInto(uint8_t company, uint32_t depot, uint32_t train, const std::vector<uint16_t> &models, const std::vector<Cargo> *kinds, Scene &scene);

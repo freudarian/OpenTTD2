@@ -5,6 +5,7 @@
 #include "rv/layers.h"
 #include "rv/around.h"
 #include "rv/canal.h"
+#include "rv/leaf.h"
 #include "rv/disaster.h"
 #include "rv/economy.h"
 #include "rv/flood.h"
@@ -161,6 +162,7 @@ public:
 	const Rivals &Others() const { return this->rivals; } ///< The companies of the computer: what each one likes, and what it does now.
 	const Locks &Sluices() const { return this->locks; }  ///< The locks in canals that are at work now.
 	/** Ships tell here what they do at a lock. See Locks::Use. */
+	const Leaves &Openings() const { return this->leaves; } ///< Bridges that open for ships: where, and how far they are up now.
 	bool UseLock(const Lock &lock, uint32_t ship, bool upper, AtLock what) { return this->locks.Use(lock, ship, upper, what); }
 	std::shared_ptr<const Lands> Bought() const { return this->lands; } ///< Take a copy of the pointer before using it on another thread.
 	const std::map<uint32_t, Sign> &Signs() const { return this->signs; } ///< Don't show the `own` ones of others.
@@ -219,6 +221,7 @@ private:
 	std::map<uint32_t, Sign> signs;
 	uint32_t next_sign = 1;
 	Locks locks;
+	Leaves leaves;                         ///< Bridges that open for ships.
 	Flood flood;
 	Story story;
 	Disasters disasters;
@@ -337,6 +340,7 @@ private:
 	uint32_t BuyFor(const Rival &r, RivalLine &l);
 	void LookAfter(Rival &r, RivalLine &l);
 	void KeepHouse(Rival &r);
+	void TakeOver(Rival &r);
 	void Think(Rival &r);
 	void StepRivals();
 	/* Ships: see ship_world.cpp. */

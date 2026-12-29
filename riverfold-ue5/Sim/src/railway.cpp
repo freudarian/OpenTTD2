@@ -1,4 +1,5 @@
 // Riverfold: how trains find and claim their way, and how they drive.
+#include "rv/leaf.h"
 #include "rv/train.h"
 #include "rv/tuning.h"
 #include <algorithm>
@@ -135,6 +136,7 @@ uint32_t Railway::Blocker(const RealTrain &t, const std::vector<Stretch> &track,
 	double where = 0;
 	for (const Stretch &s : track) {
 		const Edge &e = *this->tracks->Get(s.edge);
+		if (this->leaves && !e.leaves.empty() && this->leaves->ShutOn(s.edge, s.from, s.to)) return found(BRIDGE, e, e.leaves.front().s);
 		if (uint32_t id = meets(s.edge, s.from, s.to, where)) return found(id, e, where);
 		for (const Foul &f : this->tracks->FoulsOf(s.edge)) {
 			if (f.to <= s.from + LITTLE || f.from >= s.to - LITTLE) continue;
@@ -447,7 +449,7 @@ bool Railway::Extend(RealTrain &t, Scene &scene)
 	this->Vex(t, RealTrain::Trouble::None, scene);
 	t.blocker = this->Blocker(t, step.track, false, &t.block_x, &t.block_y);
 	if (t.blocker) {
-		if (t.force && still) {
+		if (t.force && still && t.blocker != BRIDGE) {
 			this->Commit(t, step);
 			t.force = false; t.sight = true;
 			return true;
@@ -811,6 +813,9 @@ void Railway::Watch(Scene &scene)
 
 void Railway::Step(Scene &scene)
 {
+	this->leaves = scene.leaves;
+	this->weight = scene.economy.settings[Setting::TrainWeight];
+	this->hills = scene.economy.settings[Setting::TrainHills];
 	const int64_t tick = scene.economy.clock.tick;
 	if (this->seen != scene.stations.Plan()) this->Watch(scene);
 	if (int32_t y = DateOf(scene.economy.clock.day).year; y != this->year) { if (this->year) this->YearEnds(scene); this->year = y; }
@@ -837,7 +842,7 @@ void Railway::Step(Scene &scene)
 	for (auto [since, id] : ask) {
 		RealTrain &t = this->trains.at(id);
 		if (t.state == TrainState::InDepot) this->Leave(t, scene);
-		else if (t.aim == Aim::None && !this->Extend(t, scene) && this->turn_when_stuck && t.state == TrainState::Driving && t.speed == 0 && t.blocker && tick - t.waiting_since > STUCK_TICKS && (tick + id) % SEARCH_TICKS == 0) {
+		else if (t.aim == Aim::None && !this->Extend(t, scene) && this->turn_when_stuck && t.state == TrainState::Driving && t.speed == 0 && t.blocker && t.blocker != BRIDGE && tick - t.waiting_since > STUCK_TICKS && (tick + id) % SEARCH_TICKS == 0) {
 			bool depot = false;
 			if (this->CanBackOut(t, scene, depot)) { t.to_depot |= depot; this->Turn(t); }
 		}
@@ -1002,6 +1007,7 @@ std::string Railway::StatusOf(const RealTrain &t, const Scene &scene) const
 			const int free = this->FreeIn(t, scene);
 			return Text("Waiting for a free path for %d seconds, held by %s.", seconds, o->second.name.c_str()) + (free < 0 ? "" : Text(" Probably free in %d seconds.", (free / 5 + 1) * 5));
 		}
+		if (t.blocker == BRIDGE) return "Waiting for a bridge that is open for a ship.";
 		return "Waiting for a free path.";
 	}
 	if (t.trouble == RealTrain::Trouble::Heavy) return Text("Too heavy for this hill: %d tonnes, %d km/h.", int(t.made.mass / 1000), kmh);
@@ -1045,6 +1051,12 @@ Vec3 Railway::HeadOf(const RealTrain &t) const
 	if (t.way.empty()) { auto d = this->rails->depots.find(t.depot); return d == this->rails->depots.end() ? Vec3{} : d->second.p; }
 	Spot s = this->At(t, t.head);
 	return s.edge->At(s.s);
+}
+
+bool Railway::Claimed(uint32_t edge, double from, double to) const
+{
+	if (auto l = this->on.find(edge); l != this->on.end()) for (uint32_t id : l->second) for (const Stretch &c : this->ClaimOf(this->trains.at(id))) if (c.edge == edge && c.from < to && c.to > from) return true;
+	return false;
 }
 
 bool Railway::Coming(uint32_t edge, double s, double seconds) const

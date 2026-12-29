@@ -44,7 +44,7 @@ endforeach()
 # Buses, trucks, trams and traffic.
 add_executable(rv_traffic tests/traffic.cpp)
 target_link_libraries(rv_traffic PRIVATE rv Threads::Threads)
-foreach(part drive city stops lanes pass gates trams ring yard across build change wild large same)
+foreach(part drive city stops lanes pass gates trams ring yard tramyard layby across build change wild large same)
     add_test(NAME traffic_${part} COMMAND rv_traffic ${part})
 endforeach()
 # The newspaper.
@@ -175,7 +175,7 @@ endforeach()
 
 add_executable(rival_test tests/rival_test.cpp)
 target_link_libraries(rival_test PRIVATE rv Threads::Threads)
-foreach(part copies1 copies2 bus coach truck train loop ship air contest same)
+foreach(part copies1 copies2 bus coach truck train loop loops takeover ship air contest same)
     add_test(NAME rival_${part} COMMAND rival_test ${part})
 endforeach()
 
@@ -186,4 +186,17 @@ target_link_libraries(addon_test PRIVATE rv Threads::Threads)
 target_compile_definitions(addon_test PRIVATE RV_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}")
 foreach(part wrong round language play same)
     add_test(NAME addon_${part} COMMAND addon_test ${part})
+endforeach()
+# Lighthouses and transmitters: see Docs/maps.md.
+add_executable(mark_test tests/mark_test.cpp)
+target_link_libraries(mark_test PRIVATE rv Threads::Threads)
+foreach(part map build)
+    add_test(NAME mark_${part} COMMAND mark_test ${part})
+endforeach()
+
+# Bridges that open for ships: see Docs/opening-bridges.md.
+add_executable(bridge_test tests/bridge_test.cpp)
+target_link_libraries(bridge_test PRIVATE rv Threads::Threads)
+foreach(part work draw road track)
+    add_test(NAME bridge_${part} COMMAND bridge_test ${part})
 endforeach()

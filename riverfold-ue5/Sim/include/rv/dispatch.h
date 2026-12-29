@@ -185,6 +185,7 @@ public:
 		Stations &stations;
 		const Place &place;
 		class Locks *locks = nullptr;      ///< Of canals. Only ships need them. Null: they stand open.
+		class Leaves *leaves = nullptr;    ///< Bridges that open for ships. Null: they always stand open for ships, and are never closed for others.
 		bool no_crashes = false;           ///< Only in the sandbox.
 	};
 	virtual ~Dispatch() = default;
@@ -197,6 +198,8 @@ public:
 	const Offer *OfferFor(uint8_t company) const; ///< One that waits for an answer of this company, or null.
 	std::vector<std::string> OddOf(const OrderList &list, const Scene &scene) const; ///< What makes no sense in the orders.
 	struct Board { uint32_t train; int64_t tick; int32_t late; bool leaves; uint32_t to; };
+	/** Every vehicle and its place, in order of id. */
+	void LookAll(const std::function<void(const Unit &, Vec3)> &visit) const { this->Each([&](const Unit &u) { visit(u, this->PlaceOf(u)); }); }
 	std::vector<Board> BoardOf(uint32_t station, const Scene &scene, int most) const; ///< The next arrivals and departures.
 
 protected:

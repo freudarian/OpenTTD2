@@ -281,6 +281,7 @@ static std::string AirBlocked(const Place &place, const Surroundings *around, co
 		const Vec2 low{std::min(from.x, far.x) - 60, std::min(from.y, far.y) - 60}, most{std::max(from.x, far.x) + 60, std::max(from.y, far.y) + 60};
 		if (place.buildings) for (const BuildingPtr &b : place.buildings->Near(low, most)) if (const double off = above(b->p.XY(), b->p.z + 4 + 3.2 * b->floors); off > 0) return high(b->p.XY(), off);
 		for (const House &h : place.houses) if (const double off = above(h.p.XY(), h.p.z + 9); off > 0) return high(h.p.XY(), off);
+		if (place.map) for (const Landmark &l : place.map->Landmarks()) if (const double off = above(l.p, place.Height(l.p) + l.height); off > 0) return high(l.p, off);
 		if (around && around->sites) for (const SitePtr &s : *around->sites) for (const WorksSite::Part &part : s->parts) if (const double off = above(part.p.XY(), part.p.z + part.height); off > 0) return high(part.p.XY(), off);
 		for (uint32_t id : place.net.Near(low.x, low.y, most.x, most.y)) { const Edge &e = *place.net.GetEdge(id); for (size_t i = 0; i < e.line.size(); i++) if (const double off = above(e.line[i], e.z[i] + 5); off > 0) return high(e.line[i], off); }
 	}

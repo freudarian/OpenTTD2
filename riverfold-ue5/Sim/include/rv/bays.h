@@ -11,10 +11,20 @@
 
 namespace rv {
 
+/** The measures of a yard, in metres. Trams are longer and need wider bends. */
+struct BayShape {
+	double bend, length;         ///< Radius of its ways, and the length of a bay.
+	double edge;                 ///< From the pavement to the lane along the front.
+	double slip, slip_bend, lead; ///< The slip road back to the road, measured along it, its radius, and the straight pieces at its ends.
+	double First() const;        ///< Along the road, from where a vehicle leaves its lane to the first bay.
+	double Last() const;         ///< And from the last bay to where it is back in the lane.
+	double Deep() const;         ///< The whole yard, away from the road.
+};
+const BayShape &ShapeOf(bool rails);
 /** Metres along the road between the way in and the way out. */
-double BaysLong(int count);
+double BaysLong(int count, bool rails = false);
 /** Adds a yard to a layout. @param from Where it begins along the road. @param side 1: on the side of Direction.Left(). @param z Its ground. */
-Slab &AddBays(Layout &layout, uint32_t station, StopKind kind, const Edge &edge, double from, int count, int side, double z);
+Slab &AddBays(Layout &layout, uint32_t station, StopKind kind, const Edge &edge, double from, int count, int side, double z, bool rails = false);
 enum class BayPart : uint8_t { In, Out, Join, COUNT }; ///< From the lane into the bay, out of it to the edge of the road, and back into the lane.
 /** The way of a vehicle, with points at equal distances. */
 std::vector<Vec3> BayLine(const Lanes &lanes, const Berth &bay, double z, BayPart part, bool far = false); ///< Far: from or to the other lane, across the one beside the yard. Only roads with one lane for each direction.

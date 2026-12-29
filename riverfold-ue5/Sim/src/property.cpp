@@ -18,6 +18,7 @@ bool Lands::Healthy() const { for (auto [place, company] : this->owner) if (plac
 
 bool Surroundings::ForeignLand(Vec2 p, double room) const
 {
+	if (!this->company && this->map && this->map->LandmarkAt(p, room + 4)) return true; // Towns ask only this.
 	if (!this->lands || this->lands->owner.empty()) return false;
 	auto foreign = [&](Vec2 q) { const uint8_t owner = this->lands->At(q); return owner != 0 && owner != this->company; };
 	return foreign(p) || (room > 0 && (foreign(p + Vec2{room, 0}) || foreign(p - Vec2{room, 0}) || foreign(p + Vec2{0, room}) || foreign(p - Vec2{0, room})));
@@ -109,6 +110,7 @@ ClearPlan PlanClear(const Network &net, const Surroundings &around, const Clear 
 		std::vector<std::pair<double, double>> never;
 		for (double s : e.crossings) never.push_back({s - 9, s + 9});
 		for (const Lock &l : e.locks) never.push_back({l.s - LOCK_ROOM / 2 - 40, l.s + LOCK_ROOM / 2 + 40});
+		for (const Leaf &l : e.leaves) never.push_back({l.s - l.half - 12, l.s + l.half + 12});
 		if (e.kind == Kind::Track) for (uint32_t other : net.Near(box.low.x - 300, box.low.y - 300, box.high.x + 300, box.high.y + 300)) {
 			const Edge &road = *net.GetEdge(other);
 			for (double s : road.crossings) if (Hit h = NearestOf(e, road.path.At(s)); h.distance < 1) never.push_back({h.s - 9, h.s + 9});
@@ -389,6 +391,7 @@ Result World::Run(uint8_t player, const BuyLand &c, const Parallel &)
 		const Vec2 m{x, y}, low = m - square * 0.5, high = m + square * 0.5;
 		const int32_t at = Lands::PlaceOf(m);
 		if (at < 0 || !this->map->Inside(x, y, 8)) continue;
+		if (!c.sell && this->map->LandmarkAt(m, 8)) { full++; continue; }
 		const uint8_t owner = this->lands->At(m);
 		int64_t price = LAND_PRICE;
 		for (const TownSpot &t : this->spots) if ((t.centre - m).Length() < t.radius + 30) { price *= 5; break; }

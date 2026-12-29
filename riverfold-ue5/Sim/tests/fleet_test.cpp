@@ -237,6 +237,20 @@ static void TestCanal()
 	there.kind = back.kind = OrderKind::Waypoint; there.target = two.id; back.target = one.id;
 	Check(w.Do({1, ShipCommand{SetOrders{ship.id, {there, back}}}}, Threads).ok, "orders");
 	w.Do({1, ShipCommand{RunTrain{ship.id, true}}}, Threads);
+	/* A low bridge over it that opens. */
+	EdgePtr water;
+	for (const EdgePtr &e : w.Net()->edges) if (e && e->kind == Kind::Canal && (!water || e->Length() > water->Length())) water = e;
+	double air = 100;
+	for (double at = 60; at < water->Length() - 60 && air > 90; at += 10) {
+		const Vec2 m = water->path.At(at), d = water->path.Direction(at).Left();
+		Command c = Line(Kind::Road, m - d * 90, m + d * 90);
+		std::get<Build>(c.what).draft.opens = true;
+		const Plan plan = MakePlan(w.land, *w.Net(), *w.Houses(), std::get<Build>(c.what).draft, w.Around().get());
+		if (plan.ok && plan.leaves[0].room < 6 && w.Do(c, Threads).ok) air = plan.leaves[0].room;
+	}
+	Check(air < 6, "a low bridge over the canal", air);
+	int opened = 0, below = 0;
+	bool up = false;
 	bool worked = false, same = true, held = false;
 	int far = 0;
 	bool at_b = false;
@@ -246,6 +260,12 @@ static void TestCanal()
 	for (int i = 0; i < 90000 && far < 2; i++) {
 		w.Step(&PARALLEL);
 		const Ship &s = w.Fleet()->ships.at(ship.id);
+		for (const LeafSite &x : w.Openings().Sites()) {
+			const bool open = w.Openings().Up(x.id) >= 1;
+			opened += open && !up;
+			up = open;
+			for (double d = -s.Body() / 2; d <= s.Body() / 2; d += 1) if (const Vec2 q = s.p + s.dir * d - x.p.XY(); !open && std::abs(q.Dot(x.along)) < x.half && std::abs(q.Cross(x.along)) < x.side) { below++; break; }
+		}
 		if (!w.Sluices().chambers.empty()) {
 			worked = true;
 			/* Somebody joins while it is in the lock. */
@@ -262,6 +282,7 @@ static void TestCanal()
 	Check(held, "it was seen in the canal");
 	Check(joined >= 0 && same, "a copy in the lock goes on the same " + why);
 	Check(Healthy(w, why) && SoundChart(w, why), "all is sound " + why);
+	Check(opened >= 2 && below == 0, "the low bridge opens for it each time", below ? -below : opened);
 }
 
 static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool check)
@@ -297,7 +318,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 			s.brush = what % 4 ? Brush::Flatten : Brush::Raise; s.x = Mm(p.x); s.y = Mm(p.y); s.radius = 20000 + int32_t(r.Below(60000)); s.strength = 10000; s.level = int32_t(r.Below(12000)) - 8000; s.microseconds = 50000; s.stroke = 100 + uint32_t(i);
 			c.what = s;
 			for (int k = 0; k < 15; k++) w.Do(c, parallel);
-		} else if (what < 70) c = Line(Kind::Road, p, p + Vec2{Cos(turn), Sin(turn)} * 400, 12, 12);
+		} else if (what < 70) c = Line(Kind::Road, p, p + Vec2{Cos(turn), Sin(turn)} * 400, what < 64 ? 0 : 12, what < 64 ? 0 : 12), std::get<Build>(c.what).draft.opens = what < 64;
 		else if (what < 78) c.what = Undo{};
 		else if (what < 84) c = Line(Kind::Canal, p, p + Vec2{Cos(turn), Sin(turn)} * (150 + 5.0 * (what - 78) * 20));
 		const Result done = w.Do(c, parallel);
@@ -326,7 +347,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xb0800a94fc9dd78f;
+	constexpr uint64_t EXPECTED = 0x053645e0f0a18629;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 100, Serial, false); });
 	digest[0] = Wilder(5, 100, Threads, false);
