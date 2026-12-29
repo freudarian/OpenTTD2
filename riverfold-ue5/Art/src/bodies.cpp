@@ -1,61 +1,9 @@
 // Riverfold: walls, roofs and feet of houses. Bricks, beams, stones and tiles are all there as shapes.
-#include "kit.h"
+#include "side.h"
 
 namespace rv::art {
 
 namespace {
-
-constexpr double THICK = .3; ///< Of walls. Thinner ones would let light through.
-
-struct Hole { double s0, s1, z0, z1; };
-struct Span { double from, to; };
-
-/** One side of a volume, seen from outside. s runs from left to right and z up, from the ground floor. */
-class Side {
-public:
-	Side(const Plan &plan, int volume, int side) : v(plan.volumes[volume]), side(side)
-	{
-		const V3 mid{(v.x0 + v.x1) / 2, (v.y0 + v.y1) / 2, 0};
-		const V3 at[] = {{v.x1, mid.y, 0}, {mid.x, v.y1, 0}, {v.x0, mid.y, 0}, {mid.x, v.y0, 0}};
-		this->frame.o = at[side];
-		this->frame = this->frame.Turned(side * Pi / 2);
-		this->half = (side % 2 == 0 ? v.y1 - v.y0 : v.x1 - v.x0) / 2;
-		const bool gable = (side % 2 == 0 && v.roof == Volume::Roof::AlongX) || (side % 2 == 1 && v.roof == Volume::Roof::AlongY);
-		this->pitch = gable ? v.pitch : 0;
-		for (const Slot &slot : plan.slots) {
-			const V3 size = OpeningSize(slot.kind);
-			/* A passage for coaches also goes through the walls behind it. */
-			if ((slot.volume != volume && slot.kind != Slot::Kind::CoachGate) || slot.side != side || size.z == 0) continue;
-			const double s = Dot(slot.at - this->frame.o, this->frame.y);
-			this->holes.push_back({s - size.y / 2, s + size.y / 2, slot.at.z, slot.at.z + size.z});
-		}
-		std::sort(this->holes.begin(), this->holes.end(), [](const Hole &a, const Hole &b) { return a.s0 < b.s0; });
-	}
-
-	const Volume &v;
-	const int side;
-	Frame frame;
-	double half, pitch;
-	std::vector<Hole> holes;
-
-	double Top() const { return this->v.z1 + this->half * this->pitch; }
-	double TopAt(double s) const { return this->v.z1 + std::max(0.0, this->half - std::abs(s)) * this->pitch; }
-
-	/** Parts of the wall without openings, everywhere between two heights. */
-	std::vector<Span> Free(double z0, double z1, double margin = 0) const
-	{
-		const double reach = this->pitch > 0 && z1 > this->v.z1 ? this->half - (z1 - this->v.z1) / this->pitch : z1 > this->v.z1 + 1e-6 ? -1 : this->half;
-		std::vector<Span> out;
-		double from = -reach;
-		for (const Hole &h : this->holes) {
-			if (h.z1 + margin <= z0 || h.z0 - margin >= z1) continue;
-			if (h.s0 - margin > from) out.push_back({from, std::min(reach, h.s0 - margin)});
-			from = std::max(from, h.s1 + margin);
-		}
-		if (reach > from) out.push_back({from, reach});
-		return out;
-	}
-};
 
 /** The wall itself: flat, closed on both sides, with holes. */
 void Skin(Shape &s, const Side &w, const Paint &paint, const Paint &inside)
@@ -334,7 +282,7 @@ void Dentils(Shape &s, const Side &w, const Paint &paint)
 
 double FloorLine(Body body)
 {
-	constexpr double LINES[] = {2.95, 0, 3.45, 3.35, 3.05, 3.55, 2.95, 3.2, 3.35, .95, 10.6, 3.45};
+	constexpr double LINES[BODIES] = {2.95, 0, 3.45, 3.35, 3.05, 3.55, 2.95, 3.2, 3.35, .95, 10.6, 3.45, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 	return LINES[static_cast<int>(body)];
 }
 
@@ -381,6 +329,9 @@ void MakeWalls(Shape &s, Body body, Finish finish)
 				if (line > z0 && line < z1 - .5) Band(s, w, line, colour::Limestone);
 				Dentils(s, w, colour::Limestone);
 				break;
+			case Finish::Log: Skin(s, w, colour::DarkOak, inside); LogWall(s, w, r); break;
+			case Finish::Block: Skin(s, w, colour::Cream, inside); BlockWall(s, w, r); break;
+			case Finish::Cake: Skin(s, w, Made(Surface::Plaster, 0xFFFFFF, .85, true), inside); CakeWall(s, w, r); break;
 			default:
 				Skin(s, w, colour::Cream, inside);
 				Quoins(s, w, z0 + (z0 < 1 ? .45 : .05), z1 - .15, r);
@@ -489,17 +440,22 @@ void MakeRoof(Shape &s, Body body, Cover cover)
 	const Plan &plan = PlanOf(body);
 	Random r(2000 + static_cast<int>(body) * 10 + static_cast<int>(cover));
 	constexpr double VERGE = .36;
+	const bool own = body >= Body::Cabin, toy = body >= Body::ToyCake; // Roofs of the north and of the toy world.
+	auto plane = [&](V3 a, V3 b, V3 c, V3 d) { if (own) ClimePlane(s, a, b, c, d, toy, cover, r); else TilePlane(s, a, b, c, d, cover, r); };
+	auto ridge = [&](V3 a, V3 b) { if (own) ClimeRidge(s, a, b, toy, cover, r); else RidgeTiles(s, a, b, cover, r); };
 	for (const Volume &v : plan.volumes) {
 		const double eaves = v.eaves;
 		if (v.roof == Volume::Roof::None) continue;
 		const double drop = eaves * v.pitch, low = v.z1 - drop, high = v.z1 + v.Rise();
 		auto edge = [&](V3 a, V3 b, V3 out) { // Rafters, gutter and pipe along a lower edge.
+			if (toy) return;
 			const V3 d = Norm(b - a);
 			const double length = Len(b - a);
 			for (double t = .25; t < length - .1; t += .62) {
 				const V3 p = a + d * t + V3{0, 0, .0};
 				s.Beam(p - out * .02 + V3{0, 0, -.05}, p - out * (eaves + .1) + V3{0, 0, drop + .1 * v.pitch - .05}, d, .09, .11, Vary(colour::DarkOak, r, .12), .012);
 			}
+			if (own) return; // No gutters.
 			const V3 g = out * .09 + V3{0, 0, .02};
 			s.Bar(a + g, b + g, .068, .068, 10, colour::Zinc);
 			for (double t = .4; t < length; t += 1.1) s.Bar(a + d * t + g, a + d * (t + .035) + g, .08, .08, 10, colour::Iron);
@@ -514,15 +470,15 @@ void MakeRoof(Shape &s, Body body, Cover cover)
 			const bool wide = y1 - y0 > x1 - x0;
 			const V3 p = wide ? V3{(x0 + x1) / 2, y0 + half, top} : V3{x0 + half, (y0 + y1) / 2, top}, q = wide ? V3{p.x, y1 - half, top} : V3{x1 - half, p.y, top};
 			const V3 a{x1, y0, low}, b{x1, y1, low}, c{x0, y1, low}, d{x0, y0, low};
-			TilePlane(s, a, b, q, wide ? p : q, cover, r);
-			TilePlane(s, b, c, wide ? q : p, q, cover, r);
-			TilePlane(s, c, d, p, wide ? q : p, cover, r);
-			TilePlane(s, d, a, wide ? p : q, p, cover, r);
-			if (Len(q - p) > .1) RidgeTiles(s, p + V3{0, 0, .1}, q + V3{0, 0, .1}, cover, r);
-			RidgeTiles(s, a + V3{0, 0, .1}, (wide ? p : q) + V3{0, 0, .1}, cover, r);
-			RidgeTiles(s, b + V3{0, 0, .1}, q + V3{0, 0, .1}, cover, r);
-			RidgeTiles(s, c + V3{0, 0, .1}, (wide ? q : p) + V3{0, 0, .1}, cover, r);
-			RidgeTiles(s, d + V3{0, 0, .1}, p + V3{0, 0, .1}, cover, r);
+			plane(a, b, q, wide ? p : q);
+			plane(b, c, wide ? q : p, q);
+			plane(c, d, p, wide ? q : p);
+			plane(d, a, wide ? p : q, p);
+			if (Len(q - p) > .1) ridge(p + V3{0, 0, .1}, q + V3{0, 0, .1});
+			ridge(a + V3{0, 0, .1}, (wide ? p : q) + V3{0, 0, .1});
+			ridge(b + V3{0, 0, .1}, q + V3{0, 0, .1});
+			ridge(c + V3{0, 0, .1}, (wide ? q : p) + V3{0, 0, .1});
+			ridge(d + V3{0, 0, .1}, p + V3{0, 0, .1});
 			edge(a, b, {1, 0, 0}); edge(b, c, {0, 1, 0}); edge(c, d, {-1, 0, 0}); edge(d, a, {0, -1, 0});
 			for (int i = 0; i < (Len(q - p) > .1 ? 2 : 1); i++) s.Lathe((i == 0 ? p : q) + V3{0, 0, .1}, {{.09, 0}, {.09, .12}, {.05, .16}, {.11, .28}, {.05, .4}, {.02, .72}, {0, .74}}, 12, colour::Zinc);
 			continue;
@@ -543,9 +499,9 @@ void MakeRoof(Shape &s, Body body, Cover cover)
 			return p;
 		};
 		const double wide = half + eaves;
-		TilePlane(s, at(wide, back, low), at(wide, ahead, low), at(0, ahead, high), at(0, back, high), cover, r);
-		TilePlane(s, at(-wide, ahead, low), at(-wide, back, low), at(0, back, high), at(0, ahead, high), cover, r);
-		RidgeTiles(s, at(0, back, high + .1), at(0, ahead, high + .1), cover, r);
+		plane(at(wide, back, low), at(wide, ahead, low), at(0, ahead, high), at(0, back, high));
+		plane(at(-wide, ahead, low), at(-wide, back, low), at(0, back, high), at(0, ahead, high));
+		ridge(at(0, back, high + .1), at(0, ahead, high + .1));
 		for (double e : {back, ahead}) {
 			if (v.stepped || v.coped || (e < 0 ? v.join_low : v.join_high) > 0) continue;
 			const double out = e > 0 ? .03 : -.03;
@@ -565,7 +521,7 @@ void MakeRoof(Shape &s, Body body, Cover cover)
 		edge(at(wide, first, low), at(wide, last, low), f.x);
 		edge(at(-wide, last, low), at(-wide, first, low), -f.x);
 	}
-	for (Triangle &t : s.triangles) if (t.paint.surface == Surface::Tile && t.paint.rough < .9) t.paint.tinted = true; // Each house has its own colour: RoofTint.
+	for (Triangle &t : s.triangles) if (!own && t.paint.surface == Surface::Tile && t.paint.rough < .9) t.paint.tinted = true; // Each house has its own colour: RoofTint.
 }
 
 /* ---- Feet. ---- */

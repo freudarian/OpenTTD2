@@ -11,6 +11,10 @@ using Kind = Slot::Kind;
 constexpr uint32_t PLASTER[] = {0xFFF4DC, 0xF7D9A0, 0xF2B98C, 0xE89B84, 0xC9DDC4, 0xBFD6E3, 0xF6E6E0, 0xE9C46A, 0xD8C7E0};
 constexpr uint32_t TIMBER[] = {0xFFF6E4, 0xFBE8C4, 0xF6D6B8, 0xEFE6D2};
 constexpr uint32_t BOARDS[] = {0x8FB3C4, 0xA9BF9A, 0xE8D7B0, 0xC96F55, 0xF4EFE2, 0x6E8FA6};
+constexpr uint32_t LOGS[] = {0xC08A55, 0xA06B40, 0x8A5A3A, 0xD2A56E, 0x9C4F38};
+constexpr uint32_t NORDIC[] = {0xA83A2C, 0xB5482F, 0xD9A441, 0x5C7F93, 0xEDE6D6, 0x7C8F6A};
+constexpr uint32_t CAKE[] = {0xC98A4E, 0xB9773F, 0xE2B07A, 0xF3C9D2, 0xBFE3DC};
+constexpr uint32_t CANDY[] = {0xF28FB0, 0x7FCBE0, 0xF6D35A, 0x9ADB8C, 0xF5A562, 0xB79BE0};
 constexpr uint32_t ACCENT[] = {0x2F6B5E, 0x2E5C8A, 0xB23A34, 0x3E7A3B, 0xD98A2B, 0x7A3E57, 0x1F4E5F, 0x587B8C};
 constexpr uint32_t FRAMES[] = {0xFFFDF5, 0xFFFDF5, 0xFFFDF5, 0xDCE8DE, 0x5B4636};
 
@@ -345,15 +349,25 @@ std::vector<Placement> Builder::Run()
 	if (this->site.body == Body::Row && this->r.Chance(.5)) finish = Finish::Brick;
 	if (this->site.body == Body::Church && this->r.Chance(.5)) finish = Finish::Stone;
 	const bool church = this->site.body == Body::Church || this->site.body == Body::Chapel;
-	const Cover cover = this->r.Chance(church ? .7 : this->site.body == Body::Shop || this->site.body == Body::Merchant ? .5 : .25) ? Cover::Slate : Cover::Pantile;
+	const bool north = this->site.body >= Body::Cabin && this->site.body <= Body::Lodge, toy = this->site.body >= Body::ToyCake;
+	const Cover cover = this->r.Chance(church ? .7 : north || toy ? .5 : this->site.body == Body::Shop || this->site.body == Body::Merchant ? .5 : .25) ? Cover::Slate : Cover::Pantile;
 	this->wall = finish == Finish::Timber ? Pick(TIMBER, this->r) : finish == Finish::Boards ? Pick(BOARDS, this->r) : finish == Finish::Brick || finish == Finish::Stone ? Rgb(0xFFF4DC) : church ? Pick(TIMBER, this->r) : Pick(PLASTER, this->r);
 	this->accent = Pick(ACCENT, this->r);
 	this->frames = Pick(FRAMES, this->r);
 	this->door = this->r.Chance(.6) ? this->accent : Pick(ACCENT, this->r);
 	if (this->site.varied) { Random own(this->site.seed ^ 0xA3F1); constexpr int ALL[] = {piece::AWNING, piece::AWNING_PLAIN, piece::AWNING_ROUND, piece::AWNING_BOARD}; this->awning = ALL[own.Below(4)]; constexpr int GOODS[] = {piece::SHOP_WINDOW, piece::SHOP_FLOWERS, piece::SHOP_HATS, piece::SHOP_BOOKS, piece::SHOP_TOYS}; this->goods = GOODS[own.Below(5)]; }
+	if (this->site.toy && !toy && Allows(this->site.body, Finish::Plaster)) finish = Finish::Plaster;
+	V3 roof = this->site.varied ? RoofTint(this->site.town, this->site.seed, cover == Cover::Slate) : V3{1, 1, 1};
+	if (north) { this->wall = finish == Finish::Log ? Pick(LOGS, this->r) : Pick(NORDIC, this->r); roof = {1, 1, 1}; }
+	if (toy) { this->wall = Pick(CAKE, this->r); roof = Pick(CANDY, this->r); this->accent = Pick(CANDY, this->r); this->door = Pick(CANDY, this->r); this->frames = {1, 1, 1}; }
+	if (this->site.toy && !toy) {
+		const V3 want = Pick(CANDY, this->r), tile = cover == Cover::Slate ? V3{.097, .143, .203} : V3{.555, .110, .046};
+		roof = {want.x / tile.x, want.y / tile.y, want.z / tile.z};
+		this->wall = Pick(PLASTER, this->r); this->accent = Pick(CANDY, this->r); this->door = Pick(CANDY, this->r);
+	}
 	this->SetHeight();
 	this->OnHouse(piece::WALLS + WallPiece(body, static_cast<int>(finish)), {}, 0, this->wall);
-	this->OnHouse(piece::ROOFS + body * COVERS + static_cast<int>(cover), {}, 0, this->site.varied ? RoofTint(this->site.town, this->site.seed, cover == Cover::Slate) : V3{1, 1, 1});
+	this->OnHouse(piece::ROOFS + body * COVERS + static_cast<int>(cover), {}, 0, roof);
 	this->OnHouse(piece::FEET + body, {}, 0);
 	this->Openings(finish);
 	if (this->site.body == Body::Corner && this->r.Chance(.6)) this->OnHouse(piece::VANE, {4.5, 2.6, 5.2 + 2.1 * 1.2 + .3}, 0);

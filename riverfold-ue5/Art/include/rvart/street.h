@@ -25,15 +25,22 @@ enum class Body : uint8_t {
 	Villa,   ///< Large house with a gable and a tower on the corner.
 	Twin,    ///< Two houses under one wide roof.
 	Workshop, ///< Forge or joinery: a hall with a large door against a low house.
+	Cabin,   ///< North: low house of logs, wide, with a deep roof and a gable over the door.
+	Loft,    ///< North: a small ground floor below a wider upper floor.
+	Lodge,   ///< North: high house with a very steep roof and a wing to the street.
+	ToyCake, ///< Toy world: a small house with a roof like icing.
+	ToyBlocks, ///< Toy world: a small box on a wide one.
+	ToyTower, ///< Toy world: high and narrow, with a pointed roof.
 	End
 };
-enum class Finish : uint8_t { Plaster, Brick, Timber, Boards, Stone, End };
+enum class Finish : uint8_t { Plaster, Brick, Timber, Boards, Stone, Log, Block, Cake, End };
+/** For the north Pantile stands for turf and Slate for wooden shingles; in the toy world they are scales and icing. */
 enum class Cover : uint8_t { Pantile, Slate, End };
 
 constexpr int BODIES = static_cast<int>(Body::End), FINISHES = static_cast<int>(Finish::End), COVERS = static_cast<int>(Cover::End);
 constexpr int HOUSES = 5; ///< The bodies before the station.
 /** Finishes that each body can have, as bits. Only these walls are made. */
-constexpr uint8_t FINISHES_OF[BODIES] = {0b01111, 0b11111, 0b01111, 0b01111, 0b11111, 0b01111, 0b11111, 0b11011, 0b10111, 0b11011, 0b10011, 0b10011, 0b10011, 0b01011, 0b01110};
+constexpr uint8_t FINISHES_OF[BODIES] = {0b01111, 0b11111, 0b01111, 0b01111, 0b11111, 0b01111, 0b11111, 0b11011, 0b10111, 0b11011, 0b10011, 0b10011, 0b10011, 0b01011, 0b01110, 0b0100000, 0b0101000, 0b0101000, 0b10000000, 0b11000000, 0b11000000};
 constexpr bool Allows(Body body, Finish finish) { return FINISHES_OF[static_cast<int>(body)] >> static_cast<int>(finish) & 1; }
 /** Number of the piece for the walls of a body. */
 constexpr int WallPiece(int body, int finish)
@@ -207,6 +214,7 @@ struct Site {
 	uint64_t town = 0;     ///< A number for the town, or for its quarter: roofs there look alike.
 	bool yard = false;     ///< BuildYard makes the garden behind it, so the washing hangs there.
 	bool varied = false;   ///< Roofs in many colours, other awnings and plants on bare walls.
+	bool toy = false;      ///< The toy world: every house gets the colours of sweets.
 };
 std::vector<Placement> BuildHouse(const Site &site);
 
