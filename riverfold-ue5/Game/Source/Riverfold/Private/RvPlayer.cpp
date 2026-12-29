@@ -1,6 +1,7 @@
 #include "RvPlayer.h"
 #include "RvWorld.h"
 #include "rvart/icon.h"
+#include "rvart/bar.h"
 #include "Async/Async.h"
 #include "Camera/CameraComponent.h"
 #include "DynamicRHI.h"
@@ -1095,9 +1096,9 @@ static const FLinearColor Panel(0.02f, 0.03f, 0.03f, 0.62f), Pale(0.93f, 0.9f, 0
 
 FBox2D ARvPlayer::BarButton(int32 Tool, const FVector2D& Screen)
 {
-	const double S = FMath::Min(Screen.Y / 1080, Screen.X / 1420), W = 92 * S, H = 58 * S, Gap = 8 * S, Group = 14 * S;
-	/* Three groups: land, building, undo. */
-	const double All = 12 * W + 11 * Gap + 2 * Group, Left = (Screen.X - All) / 2 + (Tool - 1) * (W + Gap) + (Tool >= RvDrawRoad ? Group : 0) + (Tool >= RvUndo ? Group : 0), Top = Screen.Y - H - 18 * S;
+	const double S = FMath::Min(Screen.Y / 1080, Screen.X / 1420), W = 62 * S, H = 64 * S, Gap = 4 * S, Group = 14 * S;
+	/* Five groups, each with its own small landscape: land, ways, buildings, rails, and taking away. */
+	const double All = 12 * W + 11 * Gap + 4 * Group, Left = (Screen.X - All) / 2 + (Tool - 1) * (W + Gap) + ((FMath::Clamp(Tool, 1, 12) - 1) / 2 - (Tool > 2 ? 1 : 0)) * Group, Top = Screen.Y - H - 24 * S;
 	return FBox2D(FVector2D(Left, Top), FVector2D(Left + W, Top + H));
 }
 
@@ -1216,18 +1217,28 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 
 /* The pixels of all icons are made once, on another thread, while the game loads. */
 struct FRvIconSheet { std::vector<uint8_t> Pixels; int Wide = 0, High = 0; };
-static TFuture<TSharedPtr<FRvIconSheet>> GIconMaking[2];
-static TSharedPtr<FRvIconSheet> GIconSheet[2];
-static const int32 IconSizes[2] = {64, 32};
+static TFuture<TSharedPtr<FRvIconSheet>> GIconMaking[4];
+static TSharedPtr<FRvIconSheet> GIconSheet[4];
+static const int32 IconSizes[4] = {64, 32, 64, 32};
 
-void ARvHud::Icon(int32 Which, float X, float Y, float Size, float Alpha)
+void ARvHud::Icon(int32 Which, float X, float Y, float Size, float Alpha, bool bPaper)
 {
-	const int32 k = Size > 44 ? 0 : 1;
+	const int32 k = (Size > 44 ? 0 : 1) + (bPaper ? 2 : 0);
 	if (!GIconSheet[k])
 	{
 		if (!GIconMaking[k].IsValid()) GIconMaking[k] = Async(EAsyncExecution::ThreadPool, [k]() -> TSharedPtr<FRvIconSheet> {
 			auto Sheet = MakeShared<FRvIconSheet>();
-			Sheet->Pixels = art::DrawIcons(IconSizes[k], 16, Sheet->Wide, Sheet->High);
+			if (k < 2) { Sheet->Pixels = art::DrawIcons(IconSizes[k], 16, Sheet->Wide, Sheet->High); return Sheet; }
+			/* For light paper and the small landscapes: the same icons with a dark rim. */
+			const int32 Side = IconSizes[k];
+			Sheet->Wide = Side * 16; Sheet->High = Side * ((art::ICONS + 15) / 16);
+			Sheet->Pixels.assign(size_t(Sheet->Wide) * Sheet->High * 4, 0);
+			for (int32 i = 0; i < art::ICONS; i++)
+			{
+				art::IconArt One; One.icon = art::Icon(i); One.size = Side; One.edge = art::PaletteOf(art::Mood::Day).edge;
+				const std::vector<uint8_t> Made = art::DrawIcon(One);
+				for (int32 j = 0; j < Side; j++) std::copy_n(Made.begin() + size_t(j) * Side * 4, size_t(Side) * 4, Sheet->Pixels.begin() + (size_t(i / 16 * Side + j) * Sheet->Wide + size_t(i % 16) * Side) * 4);
+			}
 			return Sheet;
 		});
 		if (!GIconMaking[k].IsReady()) return;
@@ -1264,23 +1275,99 @@ void ARvHud::IconButton(ARvPlayer& P, int32 Which, const FString& Tip, float& X,
 	X += Side + 4 * S;
 }
 
+static UTexture2D* PictureOf(const std::vector<uint8_t>& Pixels, int32 Wide, int32 High)
+{
+	if (Wide <= 0 || High <= 0 || Pixels.size() < size_t(Wide) * High * 4) return nullptr;
+	UTexture2D* Made = UTexture2D::CreateTransient(Wide, High, PF_R8G8B8A8);
+	Made->SRGB = true;
+	Made->Filter = TF_Bilinear;
+	Made->AddressX = Made->AddressY = TA_Clamp;
+	FTexture2DMipMap& Mip = Made->GetPlatformData()->Mips[0];
+	FMemory::Memcpy(Mip.BulkData.Lock(LOCK_READ_WRITE), Pixels.data(), size_t(Wide) * High * 4);
+	Mip.BulkData.Unlock();
+	Made->UpdateResource();
+	return Made;
+}
+
+/** The picture of a button of the bars, made when it is first needed and kept. */
+const ARvHud::FBarLook& ARvHud::BarLook(int32 Scene, int32 Press, bool bSmall, float Unit)
+{
+	/* Another size of the window: all pictures are made again. */
+	if (FMath::Abs(Unit - BarUnit) > 0.004f) { BarLooks.Reset(); BarPictures.Reset(); BarUnit = Unit; }
+	const uint32 Key = uint32(Scene) | uint32(Press) << 8 | (bSmall ? 1u << 16 : 0u);
+	if (const FBarLook* Known = BarLooks.Find(Key)) return *Known;
+	FBarLook Look;
+	if (Scene >= 1000)
+	{
+		/* The ledge: Scene - 1000 units long. */
+		const art::LedgePicture Made = art::DrawBarLedge(Scene - 1000, Unit, art::Mood::Day);
+		Look.Picture = PictureOf(Made.pixels, Made.width, Made.height);
+		Look.X = Look.Y = Made.out; Look.Wide = Made.width; Look.High = Made.height;
+	}
+	else
+	{
+		art::BarArt Art;
+		Art.scene = art::Scene(FMath::Clamp(Scene, 0, int32(art::Scene::End) - 1)); Art.press = art::Press(FMath::Clamp(Press, 0, int32(art::Press::End) - 1));
+		Art.scale = Unit; Art.size = bSmall ? 0.62 : 1;
+		const art::BarPicture Made = art::DrawBarButton(Art);
+		Look.Picture = PictureOf(Made.pixels, Made.width, Made.height);
+		Look.X = Made.x; Look.Y = Made.y; Look.Wide = Made.width; Look.High = Made.height;
+		Look.IconX = Made.icon_x; Look.IconY = Made.icon_y; Look.IconSide = Made.icon; Look.KeyX = Made.key_x; Look.KeyY = Made.key_y;
+	}
+	if (Look.Picture) BarPictures.Add(Look.Picture);
+	return BarLooks.Add(Key, Look);
+}
+
+FBox2D ARvHud::SceneButton(ARvPlayer* P, int32 Scene, int32 Which, const FString& Tip, float X, float Y, float Unit, bool bSmall, bool bOn, bool bCan, ERvAct Act, int32 Value, const FString& Key)
+{
+	const float Size = bSmall ? 0.62f : 1.f;
+	X = FMath::RoundToFloat(X); Y = FMath::RoundToFloat(Y);
+	const FBox2D Box(FVector2D(X, Y), FVector2D(X + 62 * Size * Unit, Y + 64 * Size * Unit));
+	float Mx = 0, My = 0;
+	APlayerController* PC = GetOwningPlayerController();
+	const bool bOver = PC->GetMousePosition(Mx, My) && Box.IsInside(FVector2D(Mx, My));
+	const art::Press State = !bCan ? art::Press::Off : bOn ? art::Press::On : bOver && PC->IsInputKeyDown(EKeys::LeftMouseButton) ? art::Press::Down : bOver ? art::Press::Over : art::Press::Normal;
+	const FBarLook& Look = BarLook(Scene, int32(State), bSmall, Unit);
+	if (Look.Picture)
+	{
+		const float Px = X - FMath::RoundToFloat(Look.X), Py = Y - FMath::RoundToFloat(Look.Y);
+		DrawTexture(Look.Picture, Px, Py, Look.Wide, Look.High, 0, 0, 1, 1, FLinearColor::White, BLEND_Translucent);
+		Icon(Which, Px + Look.IconX, Py + Look.IconY, Look.IconSide, bCan ? 1 : 0.42f, true);
+		if (!Key.IsEmpty()) DrawText(Key, FLinearColor(0.09f, 0.06f, 0.045f), Px + Look.KeyX, Py + Look.KeyY - 2 * Unit, GEngine->GetMediumFont(), Unit * 0.8f);
+	}
+	if (bOver) TipFor(Tip);
+	if (bCan && P) P->Buttons.Add({Box, Act, Value});
+	return Box;
+}
+
+void ARvHud::Ledge(float X, float Y, float Long, float Unit, float Size)
+{
+	const FBarLook& Look = BarLook(1000 + FMath::RoundToInt(Long / Unit) + 22, 0, false, Unit);
+	if (Look.Picture) DrawTexture(Look.Picture, FMath::RoundToFloat(X - 11 * Unit) - Look.X, FMath::RoundToFloat(Y + 47 * Size * Unit) - Look.Y, Look.Wide, Look.High, 0, 0, 1, 1, FLinearColor::White, BLEND_Translucent);
+}
+
+/** A small button of the bar at the top. */
+void ARvHud::TopButton(ARvPlayer& P, int32 Scene, int32 Which, const FString& Tip, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan)
+{
+	SceneButton(&P, Scene, Which, Tip, X, Y, S, true, bOn, bCan, Act, Value);
+	X += FMath::RoundToFloat(41 * S);
+}
+
 void ARvHud::DrawBar(const ARvPlayer& P, float S)
 {
 	const TCHAR* Names[] = {TEXT("Raise"), TEXT("Lower"), TEXT("Smooth"), TEXT("Flatten"), TEXT("Road"), TEXT("Track"), TEXT("Station"), TEXT("Depot"), TEXT("Signals"), TEXT("Trains"), TEXT("Remove"), TEXT("Undo")};
+	static const art::Icon Pictures[] = {art::Icon::Raise, art::Icon::Lower, art::Icon::Smooth, art::Icon::Flatten, art::Icon::Street, art::Icon::Track, art::Icon::Station, art::Icon::Depot, art::Icon::Signal, art::Icon::Train, art::Icon::Remove, art::Icon::Undo};
+	static const art::Scene Scenes[] = {art::Scene::Land, art::Scene::Land, art::Scene::Land, art::Scene::Land, art::Scene::Ways, art::Scene::Ways, art::Scene::Town, art::Scene::Town, art::Scene::Rails, art::Scene::Rails, art::Scene::Earth, art::Scene::Earth};
 	UFont* Font = GEngine->GetMediumFont();
+	const FVector2D Screen(Canvas->ClipX, Canvas->ClipY);
+	const float Unit = FMath::Min(Screen.Y / 1080, Screen.X / 1420);
+	const FBox2D First = ARvPlayer::BarButton(1, Screen), Last = ARvPlayer::BarButton(RvTools - 1, Screen);
+	Ledge(First.Min.X, First.Min.Y, Last.Max.X - First.Min.X, Unit, 1);
 	for (int32 i = 1; i < RvTools; i++)
 	{
-		const FBox2D B = ARvPlayer::BarButton(i, FVector2D(Canvas->ClipX, Canvas->ClipY));
-		const bool bOn = P.Tool == i;
-		DrawRect(bOn ? Warm.CopyWithNewOpacity(0.85f) : Panel, B.Min.X, B.Min.Y, B.GetSize().X, B.GetSize().Y);
-		const FLinearColor Ink = bOn ? FLinearColor::Black : Pale;
+		const FBox2D B = ARvPlayer::BarButton(i, Screen);
 		const FString Key = i == RvUndo ? FString(TEXT("Ctrl+Z")) : i == RvRemove ? FString(TEXT("Delete")) : FString::FromInt(i % 10);
-		static const art::Icon Pictures[] = {art::Icon::Raise, art::Icon::Lower, art::Icon::Smooth, art::Icon::Flatten, art::Icon::Street, art::Icon::Track, art::Icon::Station, art::Icon::Depot, art::Icon::Signal, art::Icon::Train, art::Icon::Remove, art::Icon::Undo};
-		const float Side = FMath::Min(B.GetSize().Y - 6 * S, B.GetSize().X - 6 * S);
-		Icon(int32(Pictures[i - 1]), B.Min.X + (B.GetSize().X - Side) / 2, B.Min.Y + 3 * S, Side);
-		if (i < 11) DrawText(Key, Ink, B.Min.X + 5 * S, B.Min.Y + 3 * S, Font, S * 0.85f);
-		float Mx = 0, My = 0;
-		if (GetOwningPlayerController()->GetMousePosition(Mx, My) && B.IsInside(FVector2D(Mx, My))) TipFor(FString::Printf(TEXT("%s (%s)"), Names[i - 1], *Key));
+		SceneButton(nullptr, int32(Scenes[i - 1]), int32(Pictures[i - 1]), FString::Printf(TEXT("%s (%s)"), Names[i - 1], *Key), B.Min.X, B.Min.Y, Unit, false, P.Tool == i, true, ERvAct::Close, 0, i < 11 ? Key : FString());
 	}
 	const TCHAR* Hints[] = {TEXT(""), TEXT("Hold the left mouse button. Ctrl + wheel: size"), TEXT("Hold the left mouse button. Ctrl + wheel: size"), TEXT("Hold the left mouse button. Ctrl + wheel: size"), TEXT("Hold the left mouse button. Ctrl + wheel: size"),
 		TEXT("Click where the road starts, then click on. Right click: ready"), TEXT("Click where the track starts, then click on. Right click: ready"), TEXT("Click where the platforms start, and then where they end"), TEXT("Click on the end of a track"), TEXT("Click beside a track, or pull along it for a row"), P.World->Now().Map ? TEXT("Click on a train or a depot, or choose one in the list") : TEXT("Click on a track to put your train there"), TEXT("Click on a road, a track, a platform, a depot or a house")};

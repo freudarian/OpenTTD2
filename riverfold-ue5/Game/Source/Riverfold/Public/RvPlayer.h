@@ -221,8 +221,18 @@ private:
 	void Button(ARvPlayer& P, const FString& Label, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan);
 	double NewsTime = 0;
 	/* Icons: all of them in one texture, in a large and a small size. See Art/ICONS.md. */
-	UPROPERTY() TObjectPtr<class UTexture2D> IconTexture[2];
-	void Icon(int32 Which, float X, float Y, float Size, float Alpha = 1);
+	UPROPERTY() TObjectPtr<class UTexture2D> IconTexture[4];
+	void Icon(int32 Which, float X, float Y, float Size, float Alpha = 1, bool bPaper = false); ///< Paper: with a dark rim, for a light ground.
+	/* The buttons of the bars: each group of tools stands in its own small landscape. See Art/PANELS.md. */
+	struct FBarLook { class UTexture2D* Picture = nullptr; float X = 0, Y = 0, Wide = 0, High = 0, IconX = 0, IconY = 0, IconSide = 0, KeyX = 0, KeyY = 0; };
+	TMap<uint32, FBarLook> BarLooks;
+	UPROPERTY() TArray<TObjectPtr<class UTexture2D>> BarPictures;
+	float BarUnit = 0;
+	const FBarLook& BarLook(int32 Scene, int32 Press, bool bSmall, float Unit);
+	/** @param P Null: the click is counted elsewhere. @param Unit Pixels for one unit of the bar. @return Its box. */
+	FBox2D SceneButton(ARvPlayer* P, int32 Scene, int32 Which, const FString& Tip, float X, float Y, float Unit, bool bSmall, bool bOn, bool bCan, ERvAct Act, int32 Value, const FString& Key = FString());
+	void Ledge(float X, float Y, float Long, float Unit, float Size); ///< On which the buttons stand, from the left of the first to the right of the last.
+	void TopButton(ARvPlayer& P, int32 Scene, int32 Which, const FString& Tip, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan);
 	void IconButton(ARvPlayer& P, int32 Which, const FString& Tip, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan, float Side = 34);
 	void TipFor(const FString& Tip) { TipNow = Tip; }
 	FString TipNow, TipWas; ///< The words for what the mouse rests on, this frame and the last one.

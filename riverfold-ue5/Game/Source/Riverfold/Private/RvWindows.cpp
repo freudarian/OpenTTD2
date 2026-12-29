@@ -2,6 +2,7 @@
 #include "RvPlayer.h"
 #include "RvWorld.h"
 #include "rvart/icon.h"
+#include "rvart/bar.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "GameFramework/PlayerController.h"
@@ -174,9 +175,9 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 	/* Pause and the speed of the game, beside the date. */
 	{
 		float Px = Canvas->ClipX / 2 + 300 * S;
-		DrawRect(Back, Px - 4 * S, 12 * S, 156 * S, 42 * S);
+		Ledge(Px, 14 * S, 161 * S, S, 0.62f);
 		const TTuple<art::Icon, const TCHAR*, int32> Paces[] = {{art::Icon::Pause, TEXT("Pause (P)"), 0}, {art::Icon::Play, TEXT("Normal speed"), 1}, {art::Icon::Fast, TEXT("Fast (+)"), 2}, {art::Icon::Fastest, TEXT("Fastest (+)"), 4}};
-		for (const auto& [Sign, Tip, Pace] : Paces) IconButton(P, int32(Sign), Tip, Px, 16 * S, S, ERvAct::Pace, Pace, FMath::RoundToInt(P.World->Pace) == Pace, true);
+		for (const auto& [Sign, Tip, Pace] : Paces) TopButton(P, int32(art::Scene::Time), int32(Sign), Tip, Px, 14 * S, S, ERvAct::Pace, Pace, FMath::RoundToInt(P.World->Pace) == Pace, true);
 	}
 	if (P.bMenu)
 	{
@@ -195,15 +196,16 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 		return;
 	}
 	const TCHAR* Names[] = {TEXT("Money"), TEXT("Towns"), TEXT("Industries"), TEXT("Stations"), TEXT("News"), TEXT("Companies"), TEXT("Game")};
-	float X = Canvas->ClipX / 2 - 508 * S;
-	DrawRect(Back, X - 4 * S, 12 * S, 308 * S, 42 * S);
-	IconButton(P, int32(art::Icon::Train), TEXT("All vehicles (F10)"), X, 16 * S, S, ERvAct::Sheet, 1000, P.bUi, true);
+	float X = Canvas->ClipX / 2 - 532 * S;
+	Ledge(X, 14 * S, 325 * S, S, 0.62f);
+	TopButton(P, int32(art::Scene::Rails), int32(art::Icon::Train), TEXT("All vehicles (F10)"), X, 14 * S, S, ERvAct::Sheet, 1000, P.bUi, true);
+	static const art::Scene Lands[] = {art::Scene::Desk, art::Scene::Town, art::Scene::Town, art::Scene::Town, art::Scene::Desk, art::Scene::Town, art::Scene::Desk};
 	static const art::Icon Pictures[] = {art::Icon::Money, art::Icon::Towns, art::Icon::Industries, art::Icon::Station, art::Icon::News, art::Icon::Companies, art::Icon::Game};
 	static const TCHAR* Keys[] = {TEXT(" (F2)"), TEXT(" (F3)"), TEXT(" (F4)"), TEXT(" (F6)"), TEXT(" (F7)"), TEXT(""), TEXT("")};
 	for (int32 i = 0; i < 7; i++)
 	{
 		const int32 Which = i == 6 ? int32(RvGame) : i == 5 ? int32(RvFirms) : RvMoney + i;
-		IconButton(P, int32(Pictures[i]), FString(Names[i]) + Keys[i], X, 16 * S, S, ERvAct::Sheet, Which, P.Sheet == Which, true);
+		TopButton(P, int32(Lands[i]), int32(Pictures[i]), FString(Names[i]) + Keys[i], X, 14 * S, S, ERvAct::Sheet, Which, P.Sheet == Which, true);
 	}
 }
 
@@ -765,7 +767,7 @@ void ARvHud::DrawMusic(ARvPlayer& P, float S)
 	}
 	/* Beside the bar with tools where the screen is wide, above it where it is not. */
 	const float W = 348 * S, H = 122 * S, X0 = Canvas->ClipX - Edge - W;
-	const float Y0 = Canvas->ClipY - H - (X0 < (Canvas->ClipX + 1240 * FMath::Min(Canvas->ClipY / 1080, Canvas->ClipX / 1420)) / 2 ? 84 * S : Edge);
+	const float Y0 = Canvas->ClipY - H - (X0 < (Canvas->ClipX + 870 * FMath::Min(Canvas->ClipY / 1080, Canvas->ClipX / 1420)) / 2 ? 84 * S : Edge);
 	DrawRect(Back, X0, Y0, W, H);
 	P.Buttons.Add({FBox2D(FVector2D(X0, Y0), FVector2D(X0 + W, Y0 + H)), ERvAct::Music, 0});
 	Icon(int32(art::Icon::Music), X0 + 10 * S, Y0 + 9 * S, 24 * S);
