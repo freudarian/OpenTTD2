@@ -29,7 +29,7 @@ Sheet MakeIndustries(const World &w, const Ask &ask)
 	std::vector<Option> cargo{{0, "", "All cargo"}};
 	for (int c = 0; c < 64; c++) if (used >> c & 1) cargo.push_back({c + 1, IconOf(Cargo(c)), Capital(SpecOf(Cargo(c)).name)});
 	tools.buttons.push_back(Choice(3, ask, 1, "Goods", "All cargo", "Only industries that make this or need it", cargo));
-	Button fresh = Press(4, "Industries", "New industry", "Pay for a new industry, or search for a mine", Go(Open(ask, Window::NewIndustry)));
+	Button fresh = Press(4, "Industries", "New industry", "Pay for a new industry, or search for a mine", Go(OpenAt(ask, Window::NewIndustry)));
 	fresh.badge = "Plus";
 	tools.buttons.push_back(Grey(fresh, e.settings[Setting::Founding] == FOUNDING_OFF ? "Companies cannot build industries in this game." : ""));
 	s.parts.push_back(tools);
@@ -74,7 +74,7 @@ Sheet MakeIndustries(const World &w, const Ask &ask)
 		gives.icon = !slots.out.empty() ? IconOf(slots.out[0]) : !slots.in.empty() ? IconOf(slots.in[0]) : "";
 		Cell made = slots.out.empty() ? Say("") : Number(MadeOf(i), Measure::Count), taken = slots.out.empty() ? Say("") : Number(i.Carried(12) / 100.0, Measure::Percent, Share(i.Carried(12)));
 		r.cells = {name, gives, made, taken};
-		r.act = Go(Open(ask, Window::Industry, i.id));
+		r.act = Go(OpenAt(ask, Window::Industry, i.id));
 		if (i.site) r.buttons.push_back(Press(1, "Place", "", "Show " + i.name, Show(i.site->Middle(), 500)));
 		list.rows.push_back(std::move(r));
 	}
@@ -86,7 +86,7 @@ Sheet MakeIndustry(const World &w, const Ask &ask)
 {
 	const Economy &e = *w.Money();
 	Sheet s;
-	s.back = Open(ask, Window::Industries);
+	s.back = OpenAt(ask, Window::Industries);
 	auto found = e.industries.find(ask.about);
 	if (found == e.industries.end() || found->second.gone) { s.gone = true; return s; }
 	const Industry &i = found->second;
@@ -181,7 +181,7 @@ Sheet MakeNewIndustry(const World &w, const Ask &ask)
 	const int32_t year = e.Today().year;
 	Sheet s;
 	s.title = "New industry"; s.icon = "Industries"; s.company = ask.company;
-	s.back = Open(ask, Window::Industries);
+	s.back = OpenAt(ask, Window::Industries);
 	const int64_t search = e.Cost(tune::FOUND_SEARCH);
 	Part help;
 	help.rows.push_back(Sentence(way == FOUNDING_OFF ? "Companies cannot build industries in this game." : "Everybody may use an industry, also when you have paid for it.", Tone::Dim));
@@ -213,7 +213,7 @@ Sheet MakeNewIndustry(const World &w, const Ask &ask)
 		q.need = Need::Place; q.question = "Click where the " + std::string(SpecOf(kind).name) + " should stand";
 		Button build = Press(1, "Place", "Build", "Choose a place for it", q, [ask, kind](const Given &g) {
 			Act a = Send(ask, {By(ask, EconomyCommand{FoundIndustry{kind, Millimetres(g.place.x), Millimetres(g.place.y)}})}, "It is being built.");
-			a.go = Open(ask, Window::Industry); a.about_new = true;
+			a.go = OpenAt(ask, Window::Industry); a.about_new = true;
 			return a;
 		});
 		Grey(build, way == FOUNDING_OFF ? "Companies cannot build industries in this game." : way == FOUNDING_SEARCH && hidden ? "Mines and wells can only be found with a search." : MoneyNo(w, ask.company, price));

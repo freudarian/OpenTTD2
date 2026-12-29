@@ -42,7 +42,7 @@ static Part Founding(const World &w, const Ask &ask)
 	const int32_t people = PEOPLE[size];
 	Button found = Press(22, "Towns", Creative(w) ? "Found" : "Found for " + Cash(PriceOfTown(w, people)), "A new town with its first streets and houses. It gets a name, and its council likes you", in, [ask, people, pattern](const Given &g) {
 		Act a = Send(ask, {By(ask, TownCommand{FoundTown{Millimetres(g.place.x), Millimetres(g.place.y), people, Pattern(pattern), ""}})}, "The town is founded.");
-		a.go = Open(ask, Window::Town); a.about_new = true;
+		a.go = OpenAt(ask, Window::Town); a.about_new = true;
 		return a;
 	});
 	found.badge = "Plus"; found.shape = Shape::Main;
@@ -62,7 +62,7 @@ Sheet MakeTowns(const World &w, const Ask &ask)
 	tools.buttons.push_back(Search(1, ask, "a town"));
 	Button served = Choice(2, ask, 2, "Filter", "All towns", "Which towns to show", {{0, "", "All towns"}, {1, "Station", "With a station of yours"}, {2, "Search", "Without any station"}, {3, "Sad", "That don't like you"}});
 	tools.buttons.push_back(served);
-	tools.buttons.push_back(Press(3, "Design", "Districts", "Say what a part of a town should become", Go(Open(ask, Window::Districts))));
+	tools.buttons.push_back(Press(3, "Design", "Districts", "Say what a part of a town should become", Go(OpenAt(ask, Window::Districts))));
 	s.parts.push_back(tools);
 
 	Part list;
@@ -103,7 +103,7 @@ Sheet MakeTowns(const World &w, const Ask &ask)
 		Cell speed = Number(t.speed / 100.0, Measure::Count, t.speed ? Tone::Normal : Tone::Warning);
 		if (t.speed && t.speed < 100) speed.text = "< 1";
 		r.cells = {name, Number(t.people, Measure::Count), speed, like, Number(mine(t), Measure::Count)};
-		r.act = Go(Open(ask, Window::Town, t.id));
+		r.act = Go(OpenAt(ask, Window::Town, t.id));
 		r.buttons.push_back(Press(1, "Place", "", "Show " + t.name, Show(t.Centre(), 900)));
 		list.rows.push_back(std::move(r));
 	}
@@ -153,7 +153,7 @@ static Part Council(const World &w, const Ask &ask, const TownData &t)
 Sheet MakeTown(const World &w, const Ask &ask)
 {
 	Sheet s;
-	s.back = Open(ask, Window::Towns);
+	s.back = OpenAt(ask, Window::Towns);
 	auto found = w.Cities()->list.find(ask.about);
 	if (found == w.Cities()->list.end()) { s.gone = true; return s; }
 	const TownData &t = found->second;
@@ -227,13 +227,13 @@ Sheet MakeTown(const World &w, const Ask &ask)
 	Button freeze = Press(12, t.frozen ? "Unlocked" : "Locked", t.frozen ? "Let it grow" : "Freeze", t.frozen ? "The town may build again" : "The town builds nothing new, until somebody lets it grow again", Send(ask, {By(ask, TownCommand{FreezeTown{t.id, !t.frozen}})}, t.frozen ? t.name + " may grow again." : t.name + " stays as it is."));
 	freeze.pressed = t.frozen;
 	below.buttons.push_back(Grey(freeze, CouncilNo(w, t, ask.company, 200)));
-	Ask districts = Open(ask, Window::Districts, t.id);
+	Ask districts = OpenAt(ask, Window::Districts, t.id);
 	below.buttons.push_back(Press(13, "Design", "Districts", "Say what a part of the town should become", Go(districts)));
 	if (Creative(w)) {
 		below.buttons.push_back(Press(14, "Plus", "Grow", "Ten more buildings at once", Send(ask, {By(ask, TownCommand{GrowTown{t.id, 10}})})));
 		Input sure;
 		sure.need = Need::Sure; sure.question = "Take away " + t.name + " with all its buildings?";
-		Button gone = Press(15, "Bin", "Remove", "Take the whole town away", sure, [ask, id = t.id](const Given &) { Act a = Send(ask, {By(ask, TownCommand{RemoveTown{id}})}); a.go = Open(ask, Window::Towns); return a; });
+		Button gone = Press(15, "Bin", "Remove", "Take the whole town away", sure, [ask, id = t.id](const Given &) { Act a = Send(ask, {By(ask, TownCommand{RemoveTown{id}})}); a.go = OpenAt(ask, Window::Towns); return a; });
 		gone.shape = Shape::Danger;
 		below.buttons.push_back(gone);
 	}

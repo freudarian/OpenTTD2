@@ -10,7 +10,7 @@ using namespace rv;
 
 Ask AboutBuilding(const Ask &ask, const Building &b)
 {
-	Ask a = Open(ask, Window::Building, b.id);
+	Ask a = OpenAt(ask, Window::Building, b.id);
 	a.filter = {Millimetres(b.p.x), Millimetres(b.p.y)};
 	return a;
 }
@@ -26,7 +26,7 @@ Sheet MakeBuilding(const World &w, const Ask &ask)
 	if (town == w.Cities()->list.end()) { s.gone = true; return s; }
 	const TownData &t = town->second;
 	s.title = Capital(spec.name); s.icon = "House"; s.company = ask.company;
-	s.back = Open(ask, Window::Town, t.id);
+	s.back = OpenAt(ask, Window::Town, t.id);
 
 	Part why;
 	why.title = "Why it stands here";
@@ -37,7 +37,7 @@ Sheet MakeBuilding(const World &w, const Ask &ask)
 	Part facts;
 	facts.kind = Part::Kind::Facts;
 	Cell in = Say(t.name);
-	in.act = Go(Open(ask, Window::Town, t.id));
+	in.act = Go(OpenAt(ask, Window::Town, t.id));
 	facts.rows = {Fact("Town", in), Fact("Where", Say(ZONES[std::min(int(b->zone), 3)])), Fact("Built in", Say(std::to_string(b->year))), Fact("Floors", Number(b->floors, Measure::Count))};
 	if (b->Homes()) facts.rows.push_back(Fact("Room for people", Number(b->Homes(), Measure::Count)));
 	if (b->Jobs()) facts.rows.push_back(Fact("Work", Number(b->Jobs(), Measure::Count)));
@@ -109,7 +109,7 @@ Sheet MakeDistricts(const World &w, const Ask &ask)
 	auto only = all.list.find(ask.about);
 	const TownData *town = only == all.list.end() ? nullptr : &only->second;
 	s.title = town ? "Districts of " + town->name : "Districts"; s.icon = "Design"; s.company = ask.company;
-	s.back = town ? Open(ask, Window::Town, town->id) : Open(ask, Window::Towns);
+	s.back = town ? OpenAt(ask, Window::Town, town->id) : OpenAt(ask, Window::Towns);
 	Part help;
 	help.rows.push_back(Sentence("Draw an area and say what it should become. The town follows it when it builds something new. What stands there now stays.", Tone::Dim));
 	s.parts.push_back(help);
@@ -125,7 +125,7 @@ Sheet MakeDistricts(const World &w, const Ask &ask)
 			d.wish = Wish(k);
 			for (const Vec2 &p : g.area) { d.corners.push_back(Millimetres(p.x)); d.corners.push_back(Millimetres(p.y)); }
 			Act a = Send(ask, {By(ask, TownCommand{DrawDistrict{d, false}})}, "The town knows what you want here.");
-			a.go = Open(ask, Window::District); a.about_new = true;
+			a.go = OpenAt(ask, Window::District); a.about_new = true;
 			return a;
 		});
 		draw.buttons.push_back(Grey(b, no));
@@ -160,7 +160,7 @@ Sheet MakeDistricts(const World &w, const Ask &ask)
 		Cell size = Say(Count(std::max<int64_t>(1, std::llround(Hectares(d)))) + " ha");
 		size.measure = Measure::Count; size.number = Hectares(d);
 		r.cells = {Say(t ? t->name : "No town"), wish, size};
-		r.act = Go(Open(ask, Window::District, d.id));
+		r.act = Go(OpenAt(ask, Window::District, d.id));
 		r.buttons.push_back(Press(1, "Place", "", "Show it", Show(MiddleOf(d), 700)));
 		list.rows.push_back(r);
 	}
@@ -173,7 +173,7 @@ Sheet MakeDistrict(const World &w, const Ask &ask)
 	Sheet s;
 	const Towns &all = *w.Cities();
 	auto found = std::find_if(all.districts.begin(), all.districts.end(), [&](const District &d) { return d.id == ask.about; });
-	s.back = Open(ask, Window::Districts);
+	s.back = OpenAt(ask, Window::Districts);
 	if (found == all.districts.end()) { s.gone = true; return s; }
 	const District &d = *found;
 	const TownData *t = all.At(MiddleOf(d), 400);
@@ -226,7 +226,7 @@ Sheet MakeDistrict(const World &w, const Ask &ask)
 	Button again = Press(22, "Edit", "New corners", "Draw the area again", area, [ask, d](const Given &g) { District now = d; now.corners.clear(); for (const Vec2 &p : g.area) { now.corners.push_back(Millimetres(p.x)); now.corners.push_back(Millimetres(p.y)); } return Send(ask, {By(ask, TownCommand{DrawDistrict{now, false}})}); });
 	below.buttons.push_back(Grey(again, no));
 	Act gone = Send(ask, {By(ask, TownCommand{DrawDistrict{d, true}})}, "The town decides here again.");
-	gone.go = Open(ask, Window::Districts);
+	gone.go = OpenAt(ask, Window::Districts);
 	Button remove = Press(23, "Bin", "Remove", "The town decides here again. Nothing is pulled down", gone);
 	remove.shape = Shape::Danger;
 	below.buttons.push_back(Grey(remove, no));

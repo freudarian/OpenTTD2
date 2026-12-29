@@ -31,8 +31,10 @@ enum class Window : uint16_t {
 	Map = 100,                             ///< The buttons and the legend beside the map itself: see map.h.
 	Towns = 101, Town = 102, Building = 103, Districts = 104, District = 105,
 	Industries = 106, Industry = 107, NewIndustry = 108, News = 109,
+	Station = 114, Stations = 115,
 	Play = 110, Players = 111, Chat = 112, HouseRules = 113, ///< Only from Together::Make: see together.h.
-	/* 200 to 299: for the models thread. */
+	/* 200 to 299: the own company. See company.h. */
+	Company = 200, FaceMaker = 201, Books = 202, Subsidies = 203, Graphs = 204, League = 205, Final = 206,
 };
 
 /** How a player looks at a window. Equal questions about an equal world give equal answers. */
@@ -168,7 +170,7 @@ struct Column {
 	int32_t sorted = 0;                    ///< 1: this column decides, upwards. -1: downwards.
 	std::optional<Act> act;                ///< A click on its title: sort, or the other way round.
 };
-struct Line { std::string name; Tone tone = Tone::Normal; uint8_t company = 0; std::vector<double> values; }; ///< A value that is not a number (NaN) leaves a hole.
+struct Line { std::string name; Tone tone = Tone::Normal; uint8_t company = 0; std::vector<double> values; bool picked = false; int32_t colour = -1; }; ///< A value that is not a number (NaN) leaves a hole. Picked: the line that the player looks at, thicker and on top. Colour: one of the palette for companies, for lines that belong to no company.
 
 /** A piece of a window. They stand below each other. */
 struct Part {

@@ -1,6 +1,6 @@
 // Riverfold: platforms that follow curved tracks, and what stands on them. Only how it looks: the rules say where they are.
 #pragma once
-#include "street.h"
+#include "town.h"
 
 namespace rv::art {
 
@@ -14,12 +14,26 @@ struct PlatformSite {
 	uint64_t seed = 0;
 	double canopy = .4;               ///< Part of the length that has a roof, 0 to 1.
 	std::vector<double> stairs;       ///< Where stairs to a footbridge begin. They go up along y and need STAIRS_LENGTH.
+	std::vector<double> stairs_back;  ///< The same for stairs that go up the other way: they begin here and end STAIRS_LENGTH before it.
 	V3 accent = Rgb(0x2F6B5E);        ///< Colour of ironwork and signs. Give all platforms of a station the same.
 };
 constexpr double STAIRS_LENGTH = 12.2, BRIDGE_HEIGHT = 5.61;
 
 /** From the middle of a track to the edge of a platform, for wagons of 3 m wide, 20 m long and 14 m between their bogies. */
 double EdgeDistance(double radius);
+
+/** How the building of a station looks, in the order of rv::StationStyle. */
+enum class StationLook : uint8_t { Halt, Village, Town, Glass, End };
+struct StationArt {
+	StationLook look = StationLook::Village;
+	uint64_t seed = 0;
+	Frame frame;                ///< Middle of the building, with x to the street and -x to the platform. All looks fit in 23 x 8 m.
+	double floor = 0;           ///< Height of the platform in `frame`, minus 0.12.
+	V3 accent = Rgb(0x2F6B5E);  ///< Of signs. Give the platforms the same.
+	std::function<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
+};
+/** The building with its clocks, signs, lamps and flags. The hands of the clocks point up. Safe on any thread. */
+TownLook BuildStation(const StationArt &art);
 
 /** Pieces on a platform. Like BuildHouse, it always gives the same for the same site. */
 std::vector<Placement> BuildPlatform(const PlatformSite &site);
@@ -29,6 +43,6 @@ std::vector<Placement> BuildFootbridge(const Frame &a, const Frame &b, V3 accent
 Shape PlatformBody(const PlatformSite &site);
 
 /** A station of three tracks in a bend with a radius of 300 m, to look at and to measure. `body` gets everything that is not a piece. */
-std::vector<Placement> SampleStation(Shape &body);
+std::vector<Placement> SampleStation(Shape &body, StationLook look = StationLook::Village);
 
 } // namespace rv::art

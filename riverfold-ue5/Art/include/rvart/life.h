@@ -1,0 +1,72 @@
+// Riverfold: people and animals near the camera. Only a picture: nothing in the game may depend on it.
+// Everything follows from the time and a seed. So nothing is remembered between two frames, and each place can come and go with the camera.
+#pragma once
+#include "industry.h"
+
+namespace rv::art {
+
+/** What all of these have in common. */
+struct LifeView {
+	V3 eye;               ///< The camera.
+	double far = 140;     ///< Whoever is further away from it is left out.
+	double seconds = 0;   ///< Time that only goes forward, and stands still in a pause.
+	double rain = 0;      ///< rv::Weather, 0 to 1. Umbrellas go up from .25 on.
+	int year = 1950;
+	/** How many people are outside at a time, 0 to 1. It is asked for the moment when somebody leaves home, so nobody vanishes in the street. Without it always 1. */
+	std::function<double(double seconds)> busy;
+};
+
+/* ---- People who walk. ---- */
+
+struct Pavement {
+	std::function<Frame(double s)> along; ///< As StopArt::along: the edge of the asphalt, at the height of the pavement. x away from the road. y may point to either end: where they look follows from the places. For a path its middle.
+	double length = 0;
+	double from = .9, to = 2.0;           ///< Where people walk: metres from that edge.
+	struct Door { double s, x; };         ///< x: .3 m behind the door. People come out and go in there.
+	std::vector<Door> doors;              ///< With less than two, everybody walks up and down.
+	int people = 0;                       ///< About 3 for each 100 m in a village and 12 in a busy street.
+	uint64_t seed = 0;
+};
+void PoseWalkers(const Pavement &pavement, const LifeView &view, std::vector<Placement> &out);
+/** On a cycle path. `from` and `to` as in Pavement, for example -1 and 1. */
+void PoseCyclists(const Pavement &path, const LifeView &view, std::vector<Placement> &out);
+
+struct Gathering {
+	V3 middle;
+	double radius = 8;
+	std::function<double(double x, double y)> ground; ///< Height on the map. Without it all is level.
+	std::function<bool(double x, double y)> free;     ///< False where a fountain or a tree stands.
+	int people = 8;
+	uint64_t seed = 0;
+};
+/** On a square, in a park, before a church: some talk, some stroll, and children play. */
+void PoseGathering(const Gathering &square, const LifeView &view, std::vector<Placement> &out);
+/** Somebody on a bench. The seat is at the origin of `seat`, .45 m above the ground, and x is where they look. */
+void PoseSitter(const Frame &seat, uint64_t seed, const LifeView &view, std::vector<Placement> &out);
+
+/* ---- Animals. ---- */
+
+enum class Animal : uint8_t { Deer, Fox, Rabbits, Camels, Cat, Dog, Pigeons, Butterflies, Ducks, Swans, Gulls, Swallows, Crows, Geese, Parrots, End };
+enum class LifeLand : uint8_t { Mild, North, South, Toy }; ///< In the order of rv::Climate.
+struct Herd {
+	Animal kind = Animal::Deer;
+	V3 middle;           ///< On the ground, or on the water for ducks and swans.
+	double radius = 20;  ///< How far they go. They stay inside it, except for pigeons that fly up.
+	int count = 4;
+	uint64_t seed = 0;
+	LifeLand land = LifeLand::Mild;
+	std::function<double(double x, double y)> ground; ///< As above.
+	std::function<bool(double x, double y)> free;     ///< False where they can't stand.
+};
+void PoseAnimals(const Herd &herd, const LifeView &view, std::vector<Placement> &out);
+
+/** What there is in a square of the map of LIFE_CELL metres. */
+struct LifeSpot { double trees = 0, water = 0, houses = 0, dry = 0; LifeLand land = LifeLand::Mild; bool night = false; }; ///< Shares from 0 to 1.
+constexpr double LIFE_CELL = 128;
+/** Which animals live in a square of the map: often none, at most two herds. The places are in the square, and `middle.z` is still to be filled in. Only herds of ducks and swans ask for water at their middle, and all others on foot for land. */
+std::vector<Herd> AnimalsIn(int x, int y, const LifeSpot &spot);
+
+/** 0 kinds of people, 1 a street, 2 a square, 3 land animals, 4 birds and water, 5 cyclists. */
+std::vector<Placement> SampleLife(int which, double seconds, Shape &body);
+
+} // namespace rv::art

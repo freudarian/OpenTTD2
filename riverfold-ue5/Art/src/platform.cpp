@@ -31,7 +31,7 @@ std::vector<Placement> BuildPlatform(const PlatformSite &site)
 	const bool slim = site.width < 5.5;
 	const double middle = site.length / 2, covered = std::min(site.length - 2 * END, site.length * site.canopy);
 	const int bays = static_cast<int>(covered / BAY);
-	auto blocked = [&](double from, double to) { return std::any_of(site.stairs.begin(), site.stairs.end(), [&](double a) { return to > a - 1 && from < a + STAIRS_LENGTH + .5; }); };
+	auto blocked = [&](double from, double to) { return std::any_of(site.stairs.begin(), site.stairs.end(), [&](double a) { return to > a - 1 && from < a + STAIRS_LENGTH + .5; }) || std::any_of(site.stairs_back.begin(), site.stairs_back.end(), [&](double a) { return from < a + 1 && to > a - STAIRS_LENGTH - .5; }); };
 	std::vector<bool> roof(bays);
 	std::vector<double> taken; // Middles of things that stand on the platform.
 	for (int i = 0; i < bays; i++) roof[i] = !blocked(middle + (i - bays / 2.0) * BAY, middle + (i + 1 - bays / 2.0) * BAY);
@@ -83,6 +83,7 @@ std::vector<Placement> BuildPlatform(const PlatformSite &site)
 		else put(what < 5 ? piece::TUB : piece::BIN, s, 0, 0, what < 5 ? white : site.accent);
 	}
 	for (double s : site.stairs) put(piece::STAIRS, s, 0, 0, site.accent);
+	for (double s : site.stairs_back) put(piece::STAIRS, s, 0, Pi, site.accent);
 	return out;
 }
 
@@ -149,7 +150,7 @@ Shape PlatformBody(const PlatformSite &site)
 	return s;
 }
 
-std::vector<Placement> SampleStation(Shape &body)
+std::vector<Placement> SampleStation(Shape &body, StationLook look)
 {
 	/* The middle between the first two tracks bends from y = 0 with its centre far to the left. */
 	constexpr double RADIUS = 300, LENGTH = 110, TRACKS = 4.2, RAIL = .30;
@@ -179,14 +180,15 @@ std::vector<Placement> SampleStation(Shape &body)
 	more = BuildFootbridge(side.along(80), island.along(80), side.accent);
 	all.insert(all.end(), more.begin(), more.end());
 
-	Site site;
-	site.body = Body::Station;
+	StationArt site;
+	site.look = look;
 	site.seed = 3;
 	const Frame at = side.along(LENGTH / 2);
 	site.frame = at.Moved({-2 - 4.12, 0, -top}).Turned(Pi);
 	site.floor = top - .12;
-	more = BuildHouse(site);
-	all.insert(all.end(), more.begin(), more.end());
+	const TownLook house = BuildStation(site);
+	all.insert(all.end(), house.still.begin(), house.still.end());
+	for (const Mover &m : house.moving) { Placement p = m.part; p.frame = MovedAt(m, 3.1); all.push_back(p); }
 	for (const auto &[piece, s, x] : {std::tuple{static_cast<int>(piece::OAK), 24.0, -9.0}, {piece::BIRCH, 34, -13}, {piece::APPLE, 84, -9}, {piece::OAK, 96, -14}, {piece::POPLAR, 12, -14}, {piece::SPRUCE, 20, 24}, {piece::BIRCH, 45, 26}, {piece::OAK, 70, 27}, {piece::PINE, 95, 25}, {piece::HAZEL, 28, -7}, {piece::HAZEL, 88, 19}}) all.push_back({piece, line(x - 6, 0)(s), 1, {1, 1, 1}});
 
 	for (const PlatformSite &p : {side, island}) {

@@ -43,16 +43,69 @@ void TilePlane(Shape &s, V3 a, V3 b, V3 c, V3 d, Cover cover, Random &r);
 void RidgeTiles(Shape &s, V3 a, V3 b, Cover cover, Random &r);
 
 void MakeFitting(Shape &s, int index); ///< Windows, doors and all else on a house.
+void MakeVillage(Shape &s, int index); ///< Openings and other things of the village: church, farm, inn and school.
 void MakeGarden(Shape &s, int index);
 void MakeTree(Shape &s, int index);
 void MakeNature(Shape &s, int index); ///< Wild plants and rocks.
 
 void MakeStation(Shape &s, int index);
+void MakeStationLook(Shape &s, int index); ///< Buildings of stations.
 void Lantern(Shape &s, V3 at, double size); ///< Hangs from `at`.
 
 void MakeFarTree(Shape &s, int index); ///< Trees of the other climates, with snow, and bare ones.
 /** Trunk with a wide foot and roots. */
 void Trunk(Shape &s, std::span<const V3> path, double r0, double r1, int roots, const Paint &bark, Random &r);
+
+void MakeWorksWall(Shape &s, int index);  ///< Walls and roofs of industries.
+void MakeWorksPart(Shape &s, int index);  ///< Chimneys, towers and belts.
+void MakeWorksYard(Shape &s, int index);  ///< Things in yards, animals and crops.
+
+void MakeWorksMore(Shape &s, int index);  ///< Tanks, pumps, cranes, wood and stone.
+
+void MakeWorksHeavy(Shape &s, int index); ///< Factories, steelworks, refineries and harbours.
+
+void MakeWorksTrade(Shape &s, int index); ///< Port, building yard, bank and paper.
+
+void MakeWorksWarm(Shape &s, int index);  ///< Water, gold and gems, fruit and rubber.
+
+void MakeWorksToy(Shape &s, int index);   ///< The toy world.
+
+void MakeCityWall(Shape &s, int index);  ///< Walls and roofs of larger town buildings.
+void MakeCityModern(Shape &s, int index); ///< Modern flats, glass towers and the supermarket.
+void MakeRoadCar(Shape &s, int index);   ///< Private cars.
+void MakeRoadTram(Shape &s, int index);
+void MakeRoadTruck(Shape &s, int index); ///< Vans, trucks, their bodies and loads.
+void MakeRoadPart(Shape &s, int index);  ///< Buses, wheels and doors.
+void MakeCityPark(Shape &s, int index);  ///< Stadium, squares and parks.
+void MakeCityPart(Shape &s, int index);  ///< Their towers, columns, signs and the market hall.
+
+void MakeCanal(Shape &s, int index); ///< Canals, locks and aqueducts.
+void MakeHarbour(Shape &s, int index);
+void MakeShip(Shape &s, int index);
+void MakePlane(Shape &s, int index); ///< Aircraft.
+void MakeAirport(Shape &s, int index);
+void MakeRoadside(Shape &s, int index); ///< Depots and stops for buses, trucks and trams.
+void MakeRig(Shape &s, int index);   ///< Oil rigs.
+void MakeLandmark(Shape &s, int index); ///< Lighthouses and transmitters.
+void MakeHead(Shape &s, int index);  ///< Headquarters.
+void MakeTrouble(Shape &s, int index); ///< Rare events.
+void MakeNight(Shape &s, int index); ///< Light on the ground and in the air.
+void MakePlace(Shape &s, int index); ///< Signs, tolls, entrances and halls.
+void MakeLeaf(Shape &s, int index);  ///< Bridges that open.
+void MakeWay(Shape &s, int index);   ///< Beams and guideways.
+void MakeBeamTrain(Shape &s, int index);  ///< Monorail trains.
+void MakeGlideTrain(Shape &s, int index); ///< Maglev trains.
+void MakeTrain(Shape &s, int index);
+void MakePower(Shape &s, int index); ///< Diesel and electric ones.
+void MakeWagon(Shape &s, int index); ///< More wagons and coaches.
+void MakeSteam(Shape &s, int index); ///< More steam locomotives.
+void MakeSpan(Shape &s, int index); ///< Larger bridges, tunnels and overhead wires.
+void MakeLine(Shape &s, int index); ///< Signals, crossings and bridges.
+
+struct LoftCut { double x, z, wide, up, down; }; ///< Middle, half width, and how far it goes up and down.
+/** Body made of rounded slices along x. */
+void Loft(Shape &s, const std::vector<LoftCut> &cut, int sides, const std::function<Paint(V3)> &paint);
+void MakeLife(Shape &s, int index); ///< People and animals that move.
 
 struct Lobe { V3 c, r; }; ///< Round part of a crown.
 struct Leafage {

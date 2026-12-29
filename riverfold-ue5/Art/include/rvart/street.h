@@ -1,6 +1,7 @@
 // Riverfold: houses put together from pieces by rules. The engine makes a mesh of each piece once, and the game only places them.
 #pragma once
 #include "shape.h"
+#include <bit>
 #include <string>
 
 namespace rv::art {
@@ -15,18 +16,37 @@ enum class Body : uint8_t {
 	Shop,    ///< Shop with a home above it.
 	Corner,  ///< House with a wing to the street, and its door in the corner.
 	Station, ///< Railway station between two low wings, with a door on both sides. See station.h.
+	Farm,    ///< Low house against a barn with large doors.
+	Row,     ///< One house of a row. Walls between the houses rise above the roof, so any number can touch.
+	Inn,     ///< Long house with an arch for coaches below a gable.
+	Chapel,  ///< Small hall with a bell in a tower on its roof.
+	Church,  ///< Long hall with side arms and a tower with a spire.
+	School,  ///< Long house with large windows, a gable in the middle and a bell.
+	Villa,   ///< Large house with a gable and a tower on the corner.
+	Twin,    ///< Two houses under one wide roof.
+	Workshop, ///< Forge or joinery: a hall with a large door against a low house.
 	End
 };
-enum class Finish : uint8_t { Plaster, Brick, Timber, Boards, End };
+enum class Finish : uint8_t { Plaster, Brick, Timber, Boards, Stone, End };
 enum class Cover : uint8_t { Pantile, Slate, End };
 
 constexpr int BODIES = static_cast<int>(Body::End), FINISHES = static_cast<int>(Finish::End), COVERS = static_cast<int>(Cover::End);
 constexpr int HOUSES = 5; ///< The bodies before the station.
+/** Finishes that each body can have, as bits. Only these walls are made. */
+constexpr uint8_t FINISHES_OF[BODIES] = {0b01111, 0b11111, 0b01111, 0b01111, 0b11111, 0b01111, 0b11111, 0b11011, 0b10111, 0b11011, 0b10011, 0b10011, 0b10011, 0b01011, 0b01110};
+constexpr bool Allows(Body body, Finish finish) { return FINISHES_OF[static_cast<int>(body)] >> static_cast<int>(finish) & 1; }
+/** Number of the piece for the walls of a body. */
+constexpr int WallPiece(int body, int finish)
+{
+	int n = std::popcount(static_cast<unsigned>(FINISHES_OF[body] & ((1 << finish) - 1)));
+	for (int i = 0; i < body; i++) n += std::popcount(FINISHES_OF[i]);
+	return n;
+}
 constexpr int WINDOWS = 4, DOORS = 4, CHIMNEYS = 3, SIGNS = 4;
 
 /** Numbers of the pieces. Walls, roofs and feet come first, for each body. */
 namespace piece {
-	constexpr int WALLS = 0, ROOFS = WALLS + BODIES * FINISHES, FEET = ROOFS + BODIES * COVERS;
+	constexpr int WALLS = 0, ROOFS = WallPiece(BODIES - 1, FINISHES), FEET = ROOFS + BODIES * COVERS;
 	enum : int {
 		WINDOW = FEET + BODIES,
 		ATTIC = WINDOW + WINDOWS, ///< Small window in a gable.
@@ -49,6 +69,72 @@ namespace piece {
 		BEECH, PALM, ACACIA, CACTUS, JUNGLE, LOLLY, CONE,  ///< Trees for the other climates.
 		SPRUCE_SNOW, PINE_SNOW, BIRCH_SNOW, WILLOW_SNOW, HAZEL_SNOW,
 		BARE, BARE_SPRUCE,                                 ///< Trees in their last years.
+		BRICK_BLANK, BRICK_WINDOW, BRICK_DOOR, BRICK_TALL, BRICK_GATE, BRICK_CORNER, BRICK_GABLE_SMALL, BRICK_GABLE_LARGE, ///< Industry. See industry.h for all below.
+		WOOD_BLANK, WOOD_WINDOW, WOOD_DOOR, WOOD_GATE, WOOD_CORNER, WOOD_GABLE_SMALL, WOOD_GABLE_LARGE,
+		WORKS_ROOF,                                        ///< Small with tiles, small with slates, and the same for large.
+		CORNICE = WORKS_ROOF + 4, MONITOR, MONITOR_END, WORKS_FOOT,
+		STACK_FOOT, STACK, STACK_TOP, COOLER, HEADFRAME, WINDING_WHEEL,
+		CONVEYOR, TRESTLE, CONVEYOR_HEAD, BELT_GOODS, HEAP, SILO, SILO_TOP, HOIST, WIND_PUMP, WIND_WHEEL,
+		PAVING, RAILS, TUB_COAL, SACKS, SACK, HAY, TROUGH, FENCE, CART,
+		COW, COW_HEAD, COW_TAIL, COW_LYING, HEN,
+		CROP_GREEN, CROP_RIPE, STUBBLE, FURROWS, STOOK, SCARECROW,
+		KESTREL, KESTREL_AXLE, KESTREL_AXLE_SMALL, KESTREL_COUPLING, KESTREL_ROD, KESTREL_PISTON, KESTREL_COAL, ///< Trains. See train.h.
+		COACH, COAL_WAGON, GRAIN_WAGON, BOGIE, BOGIE_AXLE, LOAD_LUMPS, LOAD_GRAIN,
+		SIGNAL_POST, SIGNAL_POST_LOW, SIGNAL_LAMP, SIGNAL_ARM_PATH, SIGNAL_ARM_BLOCK, SIGNAL_ARM_ENTRANCE, SIGNAL_ARM_EXIT, SIGNAL_MAST, SIGNAL_MAST_LOW, SIGNAL_HEAD, SIGNAL_LENS, SIGNAL_PLATE, SIGNAL_ARROW, GANTRY, GANTRY_LEG, ///< Along the track. See line.h.
+		DEPOT_FRONT, DEPOT_DOOR, DEPOT_SIGN, WATER_TOWER, WATER_CRANE,
+		GATE_POST, GATE_ARM, CROSS_SIGN, CROSS_PLANKS,
+		ARCH, ARCH_VAULT, PIER, PIER_CAP, PARAPET, PARAPET_POST, PARAPET_LAMP, GIRDER, BRIDGE_FLOOR, RAILING, RAILING_POST,
+		ARCH_WINDOW, TALL_WINDOW, ROSE, GREAT_DOOR, BARN_DOOR, COACH_GATE, LOUVRE, HAY_DOOR, WIDE_WINDOW, ///< Village. Openings first, in the order of Slot::Kind.
+		BUTTRESS, CROSS, STEPS_WIDE, RAMP, INN_SIGN, TABLE, NOTICE, SWING, HOPSCOTCH,
+		TRUSS, TRUSS_TOP, PORTAL, RIB, HANGER, BRACE, CABLE, TOWER_LEG, TOWER_BEAM, TOWER_TOP, ///< Larger bridges, tunnels and wires. See line.h.
+		CONCRETE_DECK, CONCRETE_PIER, CONCRETE_HEAD, RAIL_PLAIN, BENT, TIMBER_DECK, RAIL_TIMBER, TUBE_TRACK, TUBE_ROAD,
+		MOUTH_TRACK, MOUTH_ROAD, LINING_TRACK, LINING_ROAD, MAST, MAST_ARM, MAST_DROP, WIRE,
+		MOUTH_DOUBLE, LINING_DOUBLE,
+		TANK, TANK_SMALL, PUMPJACK, PUMPJACK_BEAM, PUMPJACK_CRANK, CRANE_FOOT, CRANE_MAST, CRANE_TOP, DERRICK, DERRICK_TOP, ///< More industries. See industry.h.
+		LOG_STACK, PLANKS, ROLLERS, LOG, SAW_BENCH, ROCK_FACE, STONES, WORN, TIMBER_CART,
+		SAW_TOOTH, FURNACE, SKIP, COLUMN_FOOT, COLUMN_RING, COLUMN_TOP, PIPES, FLARE_TOP, GIANT_CAN, BOAT, NET_RACK, FISH_BOXES, STEEL_STACK,
+		PORT_LEGS, BOLLARD, CARGO, TOWER_JIB, HOUSE_FRAME, MIXER, BANK_FRONT, PAPER_ROLLS, ROOF_VENT,
+		POND, WHEEL_STAND, WATER_WHEEL, WATCHTOWER, TOWN_TANK, CITRUS, CITRUS_GREEN, FRUIT_BOXES, RUBBER_TREE, RUBBER_SHEETS,
+		BUTTONS, YARN_BALL, TOY_MILL, TOY_SAILS, BREEZE_BODY, PINWHEEL, PAINT_POND, MOONBERRY, TOY_TOWER, KITE, BEAR, BEAR_HEAD, JAM_JAR, YARN_PLANT,
+		CITY_FOOT, BASE_BLANK, BASE_WINDOW, BASE_DOOR, BASE_SHOP, BASE_GATE, ///< Larger town buildings, in bays. See town.h for all below.
+		CITY_WALL,                                         ///< Blank, window, tall and balcony, for plaster, brick and stone.
+		CITY_CORNER = CITY_WALL + 12,                      ///< The same three, and the ground floor.
+		CITY_CORNICE = CITY_CORNER + 4, CITY_CORNICE_CORNER, MANSARD, MANSARD_DORMER, MANSARD_LOW, MANSARD_HIGH, BALUSTRADE, BALUSTRADE_POST, FLAT_ROOF, COPING, TURRET_FOOT, TURRET, TURRET_TOP, TOWER_ROOF,
+		STONE_PORCH, PORTICO, GRAND_STEPS, CLOCK_GABLE, TOWN_SPIRE, FLAG_POLE, FLAG, DOME, HORN_SIGN, CARE_SIGN, POST_BOX, ROOF_HUT, ROOF_TANK, MARKET_SIDE, MARKET_FRONT, MARKET_ROOF, STALL,
+		MODERN_BASE,                                       ///< Blank, window, door, shop and garage. Then blank, window, wide window and balcony.
+		MODERN_WALL = MODERN_BASE + 5,
+		MODERN_CORNER = MODERN_WALL + 4, MODERN_EDGE, MODERN_EDGE_CORNER, GLASS_BASE, GLASS_DOOR, GLASS_WALL, GLASS_CORNER_BASE, GLASS_CORNER, GLASS_EDGE_CORNER, GLASS_FOOT, LIFT_RAIL, LIFT_CAR,
+		PLANTER, PARASOL, SUN_PANELS, MARKET_SIGN, TROLLEYS, PARK_LINE,
+		STAND, STAND_CORNER, LIGHT_MAST, GOAL, LAWN, CIRCLE, SCORE_BOARD, FOUNTAIN, STATUE, BANDSTAND, KIOSK, AD_COLUMN, ROUND_BENCH, SLIDE, SANDPIT, ROSE_ARCH, SPOUT, ///< Stadium, squares and parks.
+		WHEEL_SPOKES, WHEEL_DISC, WHEEL_TRUCK, BUS_DOOR, CRICKET, LADYBIRD, DRAGONFLY, SWALLOWTAIL, SWALLOWTAIL_BACK, BUS_JOINT, FIREFLY, ///< Buses. See road.h.
+		MAGPIE, WAGTAIL, SWIFT, DONKEY, OX, BISON, MAMMOTH, TRAILER, ///< Mail vans and trucks.
+		BED_FLOOR, BED_TIP, BED_TIP_END, BED_STAKE, BED_STAKE_END, BED_LOW, BED_LOW_END, BED_HEAD, BED_PEN, BED_PEN_END, BED_TANK, BED_TANK_END, BED_BOX, BED_BOX_END, BED_SAFE, BED_SAFE_END, ///< Bodies of trucks.
+		HEAP_LOAD, LOG_LOAD, STACK_LOAD, SACK_LOAD, CRATE_LOAD, ROLL_LOAD,
+		HAZEL_TRAM, LINDEN_TRAM, MAPLE_TRAM, MAPLE_TRAM_BACK, BIRCH_TRAM, OAK_TRAM, TRAM_JOINT, TRAM_BOGIE, PANTOGRAPH, TROLLEY_POLE, ///< Trams.
+		WHEEL_CAR, CAR_TOURER, CAR_SALOON, CAR_ROUND, CAR_WAGON, CAR_FINS, CAR_VAN, CAR_BOXY, CAR_MODERN, ///< Private cars.
+		MOLEHILL, MOLEHILL_AXLE, MOLEHILL_COUPLING, MOLEHILL_ROD, BADGER, BADGER_FRONT, BADGER_BACK, BADGER_AXLE, BADGER_COUPLING, BADGER_ROD, SHORT_PISTON, MARIGOLD, MARIGOLD_TENDER, MARIGOLD_AXLE, MARIGOLD_COUPLING, MARIGOLD_ROD, MARIGOLD_PISTON, ///< More steam locomotives.
+		MOTOR_BOGIE, MOTOR_BOGIE_SIX, MODERN_BOGIE, DISC_AXLE, LANTERN, JUNIPER, GRANITE, COMET, TUNDRA, BREEZE, BLUEBELL, BLUEBELL_NOSE, THISTLE, LARKSPUR, ///< Diesel and electric locomotives, and wheels for many others.
+		VAN_WAGON, FLAT_WAGON, TANK_WAGON, CATTLE_WAGON, STEEL_HOPPER, GRAIN_HOPPER, SLIDING_VAN, LONG_FLAT, LONG_TANK, STRAW_CAR, CONTAINER, PANORAMA, SWIFT_COACH, ///< More wagons and coaches.
+		CANAL_EDGE, CANAL_EDGE_OLD, CANAL_STEPS, CANAL_POST, MILESTONE, LILIES, DUCK, LOCK_WALL, LOCK_COPING, LOCK_QUOIN, LOCK_LADDER, LOCK_FLOOR, LOCK_GATE, LOCK_GATE_TOP, LOCK_GATE_TOP_RIGHT, LOCK_LAMP, LOCK_STAIR, LOCK_HOUSE, AQUEDUCT_STONE, AQUEDUCT_IRON, AQUEDUCT_STEEL, AQUEDUCT_CONCRETE, AQUEDUCT_FLOOR, AQUEDUCT_ARCH, AQUEDUCT_PIER, AQUEDUCT_PIER_CAP, AQUEDUCT_RIB, AQUEDUCT_COLUMNS, AQUEDUCT_COLUMNS_HEAD, AQUEDUCT_SHAFT, AQUEDUCT_SHAFT_HEAD, AQUEDUCT_END, ///< Canals. See canal.h.
+		OTTER, BEAVER, DUCKLING, PUFFIN, GANNET, ALBATROSS, SKIMMER, WALRUS, NARWHAL, BLUE_WHALE, HERRING, STURGEON, PADDLE_WHEEL, AIR_SCREW, RADAR, SHIP_CRANE, HATCH_COVER, ///< Ships, in the order of Boat, and their parts. See ship.h.
+		DOCK_WOOD, DOCK_STONE, QUAY_WOOD, QUAY_STONE, QUAY_RAIL, RING_POST, HARBOUR_LIGHT, HARBOUR_HOUSE, HARBOUR_SHED, HARBOUR_STORE, DOCK_SHELTER, CRANE_RAIL, QUAY_CRANE_FOOT, QUAY_CRANE_TOP, CRANE_ROPE, CRANE_HOOK, ROPE_COIL, GULL, GANGWAY, SHIP_HALL, SLIPWAY, BOAT_RIBS, BUOY, ///< Docks, shipyards and buoys. See harbour.h.
+		DANDELION, LAPWING, CURLEW, STORK, GOLDFINCH, SWAN, ARROWTAIL, WREN, ORIOLE, MASTODON, BUMBLEBEE, HOVERFLY, PROP_TWO, PROP_THREE, PROP_FOUR, ROTOR_TWO, ROTOR_FOUR, GEAR_TWO, GEAR_FOUR, STORK_RAMP, MASTODON_NOSE, ///< Aircraft. See plane.h.
+		RIG_DECK, RIG_EDGE, RIG_LEG, RIG_LEG_WET, RIG_TUBE, RIG_LAMP, RIG_STAIR, RIG_PIER, RIG_ARM, RIG_HOUSE, RIG_DERRICK, RIG_BLOCK, RIG_TANK, RIG_CRANE, RIG_CRANE_TOP, RIG_FLARE, RIG_PIPES, RIG_PAD_LEGS, HELIPAD, WINDSOCK_POLE, WINDSOCK, ///< Oil rigs, and things for helicopters. See harbour.h.
+		STRIP_LAMP, STRIP_LAMP_END, STRIP_BOARD, TAXI_LAMP, TAXI_SIGN, APPROACH_LAMPS, GLIDE_LAMP, GLIDE_AERIAL, RAMP_MAST, RADAR_MAST, RADAR_DISH, AIR_HUT, HELI_HUT, HELIPAD_GROUND, EXTINGUISHER, TERMINAL_TOWN, TERMINAL_TOWN_END, TERMINAL_CITY, TERMINAL_CITY_END, TERMINAL_LARGE, TERMINAL_LARGE_END, TERMINAL_FOLK, TERMINAL_PARASOL, TERMINAL_GABLE, TERMINAL_PORCH, TERMINAL_SIGN, TOWER_SMALL, TOWER_MIDDLE, TOWER_FOOT, TOWER_SHAFT, TOWER_CAB, HANGAR_SMALL, HANGAR_MIDDLE, HANGAR_LARGE, HANGAR_DOOR, BRIDGE_ROOM, BRIDGE_TUNNEL, BRIDGE_TUNNEL_IN, BRIDGE_CAB, BRIDGE_LEG, STAIR_TRUCK, STAIR_RISE, DOOR_STEP, FUEL_TRUCK, LUGGAGE_TUG, LUGGAGE_CART, PUSH_TRUCK, AIR_CONE, MARSHAL, ///< Airports. See airport.h.
+		GEAR_TWO_LOW, GEAR_FOUR_LOW, ///< Wheels of aircraft below a low wing.
+		ROAD_DEPOT_HALL, ROAD_DEPOT_FRONT, TRAM_DEPOT_FRONT, ROAD_DEPOT_LEAF, ROAD_DEPOT_GROUND, TRAM_DEPOT_GROUND, FUEL_PUMP, TYRE_STACK, DISC_BUS, DISC_TRUCK, DISC_TRAM, STOP_POLE, STOP_SHELTER, STOP_SHELTER_GLASS, STOP_BIN, WAITER_A, WAITER_B, WAITER_C, WAITER_D, LOAD_SHED, LOAD_SCALE, HAND_TRUCK, BAY_ISLAND, BAY_ROOF, BAY_BENCH, YARD_HOUSE, YARD_STORE, GUARD_POST, ROAD_LIGHT_POLE, ROAD_LIGHT_ARM, ROAD_LIGHT_HEAD, ROAD_LENS, TRAM_POST, TRAM_SPAN, TRAM_HOLD, TRAM_LINE, ///< Depots, stops and yards beside roads. See roadside.h.
+		BEAM_FOOT, BEAM_SADDLE, BEAM_JOINT, BEAM_END, SWITCH_BEAM, LIFT_BEAM, BEAM_SLOT, GLIDE_COILS, GLIDE_SADDLE, GLIDE_END, GLIDE_STUD, GLIDE_EDGE, WAY_FLOOR, POWER_HUT, ///< Beams and guideways. See way.h.
+		BEAM_TYRE, BEAM_BOGIE, HERON, BUFFALO, DAMSELFLY, PEREGRINE, BEAM_COACH, BEAM_HOPPER, BEAM_SILO, BEAM_VAN, BEAM_FLAT, BEAM_TANK, BEAM_STABLE, ///< Monorail trains.
+		GLIDE_SKI, MOONBEAM, WHISPER, GLACIER, METEOR, GLIDE_COACH, GLIDE_HOPPER, GLIDE_SILO, GLIDE_VAN, GLIDE_FLAT, GLIDE_TANK, GLIDE_STABLE, ///< Maglev trains.
+		LEAF_ROAD, LEAF_WALK, LEAF_LINE, LEAF_TRAM, LEAF_RAILS, LEAF_GLIDE, LEAF_GIRDER, LEAF_CROSS, LEAF_TAIL, LEAF_WEIGHT, LEAF_TIP, LEAF_JOINT, LEAF_WALL, LEAF_COPING, LEAF_PIT, LEAF_FENDER, LEAF_LIGHT, LEAF_WARN, LEAF_SILL, LEAF_HOUSE, LEAF_HOUSE_WOOD, ///< Bridges that open. See leaf.h.
+		LIGHT_TOWER, LIGHT_TOWER_BANDS, LIGHT_TOWER_BRICK, LIGHT_TOWER_STONE, LIGHT_ROOM, LIGHT_LENS, LIGHT_HOME, LIGHT_FENCE, LIGHT_GATE, LIGHT_PATH, LIGHT_GARDEN, LIGHT_BOAT, MAST_FOOT, MAST_PART, MAST_TOP, MAST_FLOOR, MAST_DISH, MAST_LAMP, MAST_HUT, MAST_CABLE, MAST_FENCE, MAST_GATE, ///< Lighthouses and transmitters. See landmark.h.
+		BODY_GENT, BODY_LADY, BODY_ELDER, BODY_GRANNY, BODY_WORKER, BODY_CASUAL, BODY_PACK, BODY_COAT, BODY_BOY, BODY_GIRL, PERSON_THIGH, PERSON_SHIN, PERSON_ARM_A, PERSON_ARM_B, PERSON_ARM_C, HAND_BAG, HAND_BASKET, HAND_CASE, CANE, UMBRELLA, BALLOON, BALL, PRAM, DOG_LEAD, NEWSPAPER, CYCLE, CYCLE_WHEEL, CYCLE_CRANK, DOG, DOG_HEAD, DOG_TAIL, PAW_LEG, CAT, CAT_HEAD, CAT_TAIL, CAT_SITS, FOX, RABBIT, DEER, DEER_HEAD, STAG_HEAD, CAMEL, CAMEL_HEAD, HOOF_LEG, PIGEON, BIRD, BIRD_WING_L, BIRD_WING_R, SEAGULL, SEAGULL_WING_L, SEAGULL_WING_R, GOOSE, LAKE_DUCK, LAKE_DUCK_BROWN, DUCK_CHICK, LAKE_SWAN, BUTTERFLY, ///< People and animals that move. See life.h.
+		STATION_HALT, STATION_GLASS, ///< Buildings of stations. See station.h.
+		LIGHT_BEAM, ///< One beam of a lighthouse.
+		HEAD_BADGE, HEAD_BOARD, HEAD_BANNER, HEAD_FRAME, ///< Headquarters. See head.h.
+		AIRSHIP, AIRSHIP_WRECK, LOAD_BAND, LOAD_CHEESE, LOAD_PIG, LOAD_PIANO, VISITOR, VISITOR_RING, VISITOR_LEGS, VISITOR_STUDY, RAIDER, CLOD, WARNING_FENCE, SUBMARINE, PERISCOPE, ///< Rare events. See trouble.h.
+		SIGN_GIVE, SIGN_FIRST, SIGN_RING, SIGN_ONE_WAY, SIGN_NO_ENTRY, SIGN_TOLL, SIGN_RING_LEFT, SIGN_BEND, SIGN_BEND_LEFT, WORD_SIGN, TRACK_CLOSED, LAND_POST, TOLL_HOUSE, RING_WHEEL, DOOR_SHAFT, DOOR_TOP, HALL_COLUMN, HALL_BEAM, HALL_VAULT, HALL_END, GLOW_WHITE, GLOW_RED, GLOW_GREEN, ///< Signs, entrances and halls. See place.h and puff.h.
+		LIGHT_POOL, LIGHT_AHEAD, HEAD_BEAM, ///< Light at night, not Nanite. See night.h.
 		COUNT
 	};
 }
@@ -75,12 +161,14 @@ struct Volume {
 	double pitch = 1;     ///< Height for each metre inwards.
 	bool stepped = false; ///< Its gables rise above the roof in steps.
 	double join_low = 0, join_high = 0; ///< Metres of its ends that lie inside a higher part of the house.
+	double eaves = .48;   ///< How far the roof sticks out.
+	bool coped = false;   ///< Its gables rise a bit above the roof, with stones on top.
 	double Rise() const { return (this->roof == Roof::AlongX ? this->y1 - this->y0 : this->x1 - this->x0) / 2 * this->pitch; }
 };
 
 /** Place for a piece. */
 struct Slot {
-	enum class Kind : uint8_t { Window, Attic, ShopWindow, Door, Dormer, Chimney } kind;
+	enum class Kind : uint8_t { Window, Attic, ShopWindow, Door, Dormer, Chimney, ArchWindow, TallWindow, Rose, GreatDoor, BarnDoor, CoachGate, Louvre, HayDoor, WideWindow } kind;
 	V3 at;          ///< For an opening: the middle of its lower edge, on the outside of the wall.
 	double yaw = 0; ///< Way that it looks, from x to y.
 	int floor = 0;
@@ -103,6 +191,7 @@ struct Placement {
 	Frame frame;           ///< Its axes always stand square to each other.
 	double scale = 1;
 	V3 tint{1, 1, 1};      ///< For paint that is tinted.
+	V3 stretch{1, 1, 1};   ///< Along each of its own axes, on top of the scale. Only industries use it.
 };
 
 struct Site {
@@ -118,6 +207,8 @@ std::vector<Placement> BuildHouse(const Site &site);
 
 /** A street to look at and to measure: `houses` on each side, over a hill. */
 std::vector<Placement> SampleStreet(int houses, uint64_t seed);
+/** A village: a church, a chapel, a school, an inn, a farm, a row and some houses. */
+std::vector<Placement> SampleVillage(uint64_t seed);
 /** Its land. The street runs along y, from x = -3 to 3, with pavements up to 5 m. */
 double SampleGround(double x, double y);
 /** A bit of wild land with all trees, plants and rocks. */

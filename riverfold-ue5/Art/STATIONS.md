@@ -42,13 +42,34 @@ With 20 m, 14 m and 300 m both are 8 to 9 cm. So trains never touch the platform
 
 `PlatformBody` gives triangles with colours, like a piece. It is different for each platform, so the game makes a mesh of it on a worker thread, as for roads. For 110 m it has about 12,000 triangles. The land has to come up to the platform by itself.
 
-**The building** is one of the bodies, `Body::Station`, 23 m wide and 8 m deep. Its middle stands 6.1 m or more behind the edge of a platform of 4 m, with paving between. Set `site.floor` to the height of the platform minus 0.12, turn its front (x) to the street, and its back door opens to the platform. The front door gets steps by itself.
+**The building** follows the style of the station. `BuildStation(art)` takes the place of `BuildHouse` with `Body::Station`, and gives the same building as before for the village:
+
+```cpp
+StationArt art;
+art.look = StationLook(uint8_t(rv::LikeOf(station.style))); // The same order: Halt, Village, Town, Glass. LikeOf also covers add-ons.
+art.seed = station.id; art.frame = ...; art.floor = ...; art.ground = ...; // As for Site until now.
+art.accent = ...;                                          // The same as in PlatformSite.
+TownLook look = BuildStation(art);                         // still, moving (flags, as in towns) and marks (lamps, smoke).
+```
+
+| Look | What it is |
+| --- | --- |
+| Halt | A small wooden house with a covered passage in its middle, where people wait: a hatch for tickets, benches, carved boards, flowers, and a garden with a fence to the street. Five colours |
+| Village | The house of bricks, plaster or timber that was there already |
+| Town | Pale stone in the middle with a porch and a gable with a clock on both sides, wings with shops, and a tower with four clocks at the left or the right end |
+| Glass | A hall that rises from the street in one curve of glass and steel, with wood for shade, and reaches out over the platform |
+
+All fit on the plot of 23 x 8 m; the porch and steps come .5 to 1.5 m further to the street, as with the village. The glass roof reaches to x = -5.6 at more than 7 m high, above the canopies. Each has one `NAME_SIGN` on each side, in a size of 0.8 to 1.15, so write the name with the scale of the piece. The hands of all clocks point up until the game turns them. For the platform, `canopy` 0 to .15 fits a halt, and .4 to .7 the town and the glass hall.
+
+Two pieces are new: `Station_Halt` and `Station_Glass`. The town station is built from the kit for towns.
+
+The building is 23 m wide and 8 m deep. Its middle stands 6.1 m or more behind the edge of a platform of 4 m, with paving between. Set `site.floor` to the height of the platform minus 0.12, turn its front (x) to the street, and its back door opens to the platform. The front door gets steps by itself.
 
 **Clocks:** the pieces `HAND_HOUR` and `HAND_MINUTE` point up when they are not turned. They show ten past ten now. For the time of the game, turn each one around its x axis.
 
 **Names:** `NAME_BOARD` and `NAME_SIGN` have an empty white face. The game writes the name on it: 2.0 x 0.33 m at 1.8 m high on the board, on both sides, and 2.8 x 0.33 m on the sign.
 
-`SampleStation(body)` gives a station of three tracks in a bend of 300 m, to look at and to measure. `rvart_export station.bin -1` writes it for `preview.py`.
+`SampleStation(body)` gives a station of three tracks in a bend of 300 m, to look at and to measure. `rvart_export station.bin -1` writes it for `preview.py`, and `-1500` to `-1503` with each look of the building.
 
 ## Pieces for the first style (village)
 
@@ -75,6 +96,6 @@ A long platform gets more of each piece, never stretched ones. The rules keep be
 1. `station.h` with the rules, and the check of the radius in the controls. The largest wagon is 3.0 m wide and 20 m long, with 14 m between the bogies. `EdgeDistance(radius)` gives the place of the edge from that.
 2. The game draws the body and places the pieces.
 3. Measure a town with a station of four tracks.
-4. The other styles (wooden halt, town, glass hall) use the same rules with other pieces.
+4. Platforms in other styles, if they are wanted: now only the building follows the style.
 
 Sources: [TSI Infrastructure, sections 4.2.9.1 to 4.2.9.4](https://www.legislation.gov.uk/eur/2014/1299/annexes/2020-01-31), and the [same rules at the European railway agency](https://era.europa.eu/system/files/2022-10/Annex%203%20-%20TSI%20INF.pdf).

@@ -40,3 +40,25 @@ Write `rvui::` before the names, and no `using namespace rvui`: the rules have o
 | `Industry` | `about` | What it needs and makes, stores, history, who comes. |
 | `NewIndustry` | | Every kind with its price: build it at a click on the map, or search for a mine. |
 | `News` | `tab`, `filter` | The list of the past, and which news opens the newspaper. After each click give `WishOf(ask, group)` to `NewsDesk::choice`, and keep the filter between games. |
+| `Company` | `about`, `tab` | `about` 0: the own company, with name, manager, headquarters, loan and colours of every kind of vehicle. Another one: share tracks and stations, give money, buy it. Tabs: `CompanyTab`. |
+| `FaceMaker` | `filter` | Ten parts of the face with arrows, by chance, keep. Nothing is sent before Keep. |
+| `Books` | `about`, `other`, `filter` 0 | Income and costs of three years. A click on a row shows what it came from: each vehicle, station, town. |
+| `Subsidies` | | Open and won ones. A click on a place goes there. |
+| `Graphs` | `tab`, `about`, `picked` | Income, profit, carried, performance, worth, and the prices of cargo. `picked` holds the lines that are hidden. |
+| `League` | | All companies, the best first. |
+| `Final` | | The result after the last year, or when the company is bankrupt. |
+
+### The own company
+
+- Files: `Ui/include/rvui/company.h`, `Ui/src/{company,books,compare,subsidies,firm}.cpp`. Each needs a wrapper. `firm.h` is only for them.
+- Good widths, in units of a screen that is 1080 high: Company and Colours 660, FaceMaker 560, Books 760, Subsidies and Graphs 860, League and Final 700.
+- A cell with a `face` is a portrait. In `Facts` draw it large at the left, with the other rows beside it. In a table: small, before the text. Draw a face once for each `parts` and `colours`, on a worker, and keep it.
+- `Line::picked` is the line to draw thicker and on top, the others paler. `Line::colour` is a number of `art::PaintOf` for lines that belong to no company.
+- Open `Books` at New Year (`NewsKind::YearEnds`, a setting of the player), and `Final` at `NewsKind::Final` and `NewsKind::GameOver`. After `GameOver` the game adds its own button to load a game.
+- The best results of all games belong to no world. When `Final` opens, the game adds `BestOf(world, company)` to a file of its own, and puts `BestList(all, now)` into `sheet.parts`.
+- `Settled` and `FACE_CHOICES` are the same as in `Art/include/rvart/face.h`. A test compares them.
+- The headquarters stands with a `turn` of 0 when it is placed from this window. A tool of the game that turns it can send `PlaceHead` itself.
+
+## Pictures without the game
+
+`RV_JSON=folder` lets the tests write each window. `python Art/tools/windows.py path/to/rvart_panels folder/company.json picture.png 660` draws it in the style of the game, and `evening` as a last word in the dark one. It knows all kinds of parts. `RV_YEARS=9` gives the companies a longer past.
