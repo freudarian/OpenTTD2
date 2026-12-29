@@ -51,7 +51,7 @@ void MapMaker::PlaceLandmarks()
 			low = std::min(low, v); high = std::max(high, v);
 		}
 		if (low < lowest || high - low > steep) return false;
-		for (const TownPlace &t : m.towns) if ((t.p - p).Length() < t.radius + 80) return false;
+		for (const TownPlace &t : m.towns) if ((t.p - p).Length() < t.radius + 160) return false; // Harbours come beside the houses.
 		for (const Site &s : m.sites) if ((s.p - p).Length() < (s.use == Use::Farm || s.use == Use::Plantation ? s.radius + 40 : 260)) return false;
 		return !(m.RiverDistance(p.x, p.y) < 40);
 	};

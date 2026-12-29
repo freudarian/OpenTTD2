@@ -326,7 +326,7 @@ static void TestFirst()
 /** The same numbers on every computer. When a rule for maps changes on purpose, put the new numbers here. */
 static void TestSameMaps()
 {
-	static const uint64_t KNOWN[] = {0x7024fa80a09fd746ull, 0xbf442337a5de57b4ull, 0x8ee98ff553ea1c75ull, 0x2b6d4c5fb80aa586ull};
+	static const uint64_t KNOWN[] = {0xaa7425ff2836f48cull, 0x58894baaecdd09fbull, 0xb4c424e634e0cb15ull, 0xcafc7bd65d1f3fa9ull};
 	for (int k = 0; k < 4; k++) {
 		auto m = MapPlan::Make(Some(uint32_t(100 + k), k == 0 ? 16 : 8, Relief(k), Climate(k)), Threads);
 		uint64_t h = m->Digest();
