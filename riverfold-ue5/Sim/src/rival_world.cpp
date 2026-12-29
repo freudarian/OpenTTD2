@@ -280,7 +280,8 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 		}
 		if (cost > double(funds - 600 * K) || profit < cost * (worth > 10 ? 0.03 : nature == r.nature && r.nature >= Nature::Railwayman ? 0.065 : 0.09)) return;
 		double score = profit / (cost + 600.0 * K) * (nature != r.nature ? 1 : nature >= Nature::Skipper ? 10 : 4) * worth;
-		if (ship || air) score /= 1 + 2 * failed[size_t(line.kind)];
+		if ((ship || air) && (nature != r.nature || r.lines.size() < 3)) score /= 1 + 2 * failed[size_t(line.kind)]; // Who loves them goes on looking, once it has something to live from.
+		if ((ship || air) && r.lines.empty() && failed[size_t(line.kind)]) score /= 10; // After one failure anything else comes first.
 		const uint32_t mood = r.skill == 0 ? 900 : r.skill == 1 ? 500 : 200;
 		score *= 1 + r.random.Below(mood) / 1000.0;
 		if (score > most) { most = score; best = line; best.wanted = uint32_t(count); best.income = int64_t(profit); }
@@ -1194,7 +1195,7 @@ void World::Think(Rival &r)
 		case Stage::Looks:
 			if (this->Prepare(r)) { r.stage = Stage::Checks; r.part = 0; return; }
 			if (++r.tries < (!air ? 5u : r.lines.empty() ? 24u : 72u)) return; // Who has nothing yet does not look for a year.
-			this->GiveUp(r, 2 * YEAR);
+			this->GiveUp(r, air && r.lines.empty() ? YEAR / 3 : 2 * YEAR); // It looks again, and better, when it has something to live from.
 			return;
 		case Stage::Checks: {
 			if (r.part < r.drafts.size()) {
