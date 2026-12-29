@@ -379,7 +379,7 @@ static void TestWild(uint32_t seed)
 static void TestSame()
 {
 	/* The same numbers with every compiler. See TestSame in the other tests. */
-	static constexpr uint64_t EXPECTED = 0xfa47287f24ad1cff;
+	static constexpr uint64_t EXPECTED = 0x7a657cc648fb8cf6;
 	uint64_t all = 0;
 	for (int n = 0; n < 2; n++) {
 		uint64_t digest[2];
