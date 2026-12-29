@@ -4,15 +4,7 @@
 
 namespace rv::art {
 
-namespace {
-
-using namespace colour;
-
-const Paint Stuff = Made(Surface::Stone, 0xFFFFFF, .85, true), Straw = Made(Surface::Leaf, 0xE2B658, .85), Linen = Made(Surface::Cloth, 0xDCC79C, .9), Earth = Made(Surface::Plain, 0x7A573C, .95);
-
-/** Body made of rounded slices along x. */
-struct Slice { double x, z, wide, up, down; }; ///< Middle, half width, and how far it goes up and down.
-void Loft(Shape &s, const std::vector<Slice> &cut, int sides, const std::function<Paint(V3)> &paint)
+void Loft(Shape &s, const std::vector<LoftCut> &cut, int sides, const std::function<Paint(V3)> &paint)
 {
 	constexpr int STEPS = 9;
 	const int n = static_cast<int>(cut.size()), rows = (n - 1) * STEPS;
@@ -23,9 +15,9 @@ void Loft(Shape &s, const std::vector<Slice> &cut, int sides, const std::functio
 			const double p0 = get(cut[std::max(i - 1, 0)]), p1 = get(cut[i]), p2 = get(cut[i + 1]), p3 = get(cut[std::min(i + 2, n - 1)]);
 			return p1 + .5 * f * (p2 - p0 + f * (2 * p0 - 5 * p1 + 4 * p2 - p3 + f * (3 * (p1 - p2) + p3 - p0)));
 		};
-		return Slice{way([](const Slice &q) { return q.x; }), way([](const Slice &q) { return q.z; }), std::max(.004, way([](const Slice &q) { return q.wide; })), std::max(.004, way([](const Slice &q) { return q.up; })), std::max(.004, way([](const Slice &q) { return q.down; }))};
+		return LoftCut{way([](const LoftCut &q) { return q.x; }), way([](const LoftCut &q) { return q.z; }), std::max(.004, way([](const LoftCut &q) { return q.wide; })), std::max(.004, way([](const LoftCut &q) { return q.up; })), std::max(.004, way([](const LoftCut &q) { return q.down; }))};
 	};
-	auto at = [&](double row, double i) { const Slice q = slice(row / STEPS); const double a = 2 * Pi * i / sides, c = std::cos(a), d = std::sin(a); return V3{q.x, q.wide * c, q.z + (d > 0 ? q.up : q.down) * d}; };
+	auto at = [&](double row, double i) { const LoftCut q = slice(row / STEPS); const double a = 2 * Pi * i / sides, c = std::cos(a), d = std::sin(a); return V3{q.x, q.wide * c, q.z + (d > 0 ? q.up : q.down) * d}; };
 	auto out = [&](double row, double i) {
 		const double a = std::max(row - .5, 0.0), b = std::min(row + .5, static_cast<double>(rows));
 		return Norm(Cross(at(row, i + .5) - at(row, i - .5), at(b, i) - at(a, i)) * -1.0);
@@ -40,6 +32,12 @@ void Loft(Shape &s, const std::vector<Slice> &cut, int sides, const std::functio
 		for (int i = 0; i < sides; i++) { const V3 a = at(end, i), b = at(end, i + 1); if (end == 0) s.Tri(mid, b, a, n0, n0, n0, paint(mid)); else s.Tri(mid, a, b, n0, n0, n0, paint(mid)); }
 	}
 }
+
+namespace {
+
+using namespace colour;
+
+const Paint Stuff = Made(Surface::Stone, 0xFFFFFF, .85, true), Straw = Made(Surface::Leaf, 0xE2B658, .85), Linen = Made(Surface::Cloth, 0xDCC79C, .9), Earth = Made(Surface::Plain, 0x7A573C, .95);
 
 const Paint Coat = Made(Surface::Cloth, 0xFFFFFF, .85, true), Pale = Made(Surface::Cloth, 0xF7F0E2, .85), Pink = Made(Surface::Cloth, 0xE8B6A2, .7), Hoof = Made(Surface::Plain, 0x3B322C, .6);
 

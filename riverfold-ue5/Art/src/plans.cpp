@@ -368,6 +368,8 @@ Piece PieceAt(int i)
 		"Glide_Ski", "Moonbeam", "Whisper", "Glacier", "Meteor", "Glide_Coach", "Glide_Hopper", "Glide_Silo", "Glide_Van", "Glide_Flat", "Glide_Tank", "Glide_Stable",
 		"Leaf_Road", "Leaf_Walk", "Leaf_Line", "Leaf_Tram", "Leaf_Rails", "Leaf_Glide", "Leaf_Girder", "Leaf_Cross", "Leaf_Tail", "Leaf_Weight", "Leaf_Tip", "Leaf_Joint", "Leaf_Wall", "Leaf_Coping", "Leaf_Pit", "Leaf_Fender", "Leaf_Light", "Leaf_Warn", "Leaf_Sill", "Leaf_House", "Leaf_House_Wood",
 		"Light_Tower", "Light_Tower_Bands", "Light_Tower_Brick", "Light_Tower_Stone", "Light_Room", "Light_Lens", "Light_Home", "Light_Fence", "Light_Gate", "Light_Path", "Light_Garden", "Light_Boat", "Mast_Foot", "Mast_Part", "Mast_Top", "Mast_Floor", "Mast_Dish", "Mast_Lamp", "Mast_Hut", "Mast_Cable", "Mast_Fence", "Mast_Gate",
+		"Body_Gent", "Body_Lady", "Body_Elder", "Body_Granny", "Body_Worker", "Body_Casual", "Body_Pack", "Body_Coat", "Body_Boy", "Body_Girl", "Person_Thigh", "Person_Shin", "Person_Arm_A", "Person_Arm_B", "Person_Arm_C", "Hand_Bag", "Hand_Basket", "Hand_Case", "Cane", "Umbrella", "Balloon", "Ball", "Pram", "Dog_Lead", "Newspaper", "Cycle", "Cycle_Wheel", "Cycle_Crank", "Dog", "Dog_Head", "Dog_Tail", "Paw_Leg", "Cat", "Cat_Head", "Cat_Tail", "Cat_Sits", "Fox", "Rabbit", "Deer", "Deer_Head", "Stag_Head", "Camel", "Camel_Head", "Hoof_Leg", "Pigeon", "Bird", "Bird_Wing_L", "Bird_Wing_R", "Seagull", "Seagull_Wing_L", "Seagull_Wing_R", "Goose", "Lake_Duck", "Lake_Duck_Brown", "Duck_Chick", "Lake_Swan", "Butterfly",
+		"Station_Halt", "Station_Glass", "Light_Beam",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
@@ -405,6 +407,8 @@ int TreePiece(Wild kind, bool snow, bool dying, uint32_t pick)
 int DetailOf(int i)
 {
 	if (i < piece::WINDOW) return 0;
+	if (i >= piece::STATION_HALT) return 0;
+	if (i >= piece::BODY_GENT) return 3;
 	if (i >= piece::LIGHT_TOWER) return i == piece::LIGHT_FENCE || i == piece::LIGHT_GATE || i == piece::LIGHT_BOAT || i == piece::MAST_FENCE || i == piece::MAST_GATE || i == piece::MAST_CABLE ? 2 : i == piece::LIGHT_PATH || i == piece::LIGHT_GARDEN ? 3 : i == piece::MAST_FOOT || i == piece::MAST_DISH || i == piece::MAST_FLOOR ? 1 : 0;
 	if (i >= piece::LEAF_ROAD) return i == piece::LEAF_LINE || i == piece::LEAF_JOINT || i == piece::LEAF_WARN ? 3 : i == piece::LEAF_FENDER || i == piece::LEAF_LIGHT || i == piece::LEAF_TRAM || i == piece::LEAF_SILL ? 2 : i == piece::LEAF_TIP || i == piece::LEAF_TAIL || i == piece::LEAF_WEIGHT || i == piece::LEAF_PIT ? 1 : 0;
 	if (i >= piece::BEAM_TYRE) return i <= piece::BEAM_BOGIE || i == piece::GLIDE_SKI ? 1 : 0;

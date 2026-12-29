@@ -95,7 +95,9 @@ void PoseLandmark(const LandmarkArt &a, double beam, double light, std::vector<P
 	const double u = std::clamp(light, 0.0, 1.0);
 	if (a.kind == LandmarkArt::Kind::Lighthouse) {
 		Frame f; f.o = a.frame.At({0, 0, LIGHT_HIGH});
-		Add(out, piece::LIGHT_LENS, f.Turned(beam), Mix(Rgb(0xC9D8D4), Rgb(0xFFF0B8) * 1.6, u));
+		Add(out, piece::LIGHT_LENS, f.Turned(beam), PLAIN);
+		/* Without light the beams are so short that they lie in the lens. */
+		for (double k : {0.0, 1.0}) Add(out, piece::LIGHT_BEAM, f.Turned(beam + k * Pi), PLAIN, u > 0 ? V3{u, 1, 1} : V3{.004, .15, .15});
 		return;
 	}
 	const V3 tint = Mix(Rgb(0x5E1D18), Rgb(0xFF3B2A), u);
