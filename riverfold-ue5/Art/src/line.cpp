@@ -1,4 +1,5 @@
 // Riverfold: rules for signals, depots, level crossings and bridges.
+#include "rvart/leaf.h"
 #include "rvart/line.h"
 #include "rvart/train.h"
 #include "rvart/way.h"
@@ -260,11 +261,11 @@ void PoseCrossing(const CrossingArt &c, double closed, double time, std::vector<
 /* ---- Bridges. ---- */
 
 /** Bridges of timber, steel lattice, concrete, steel arches, hanging, with cables, and in a tube. */
-static BridgeLook BuildSpans(const BridgeArt &b)
+static BridgeLook BuildSpans(const BridgeArt &b, bool first, bool last)
 {
 	using Style = BridgeArt::Style;
 	BridgeLook out;
-	const double length = b.to - b.from, half = BridgeHalf(b.road), sink = b.road ? 0 : -.10;
+	const double length = b.to - b.from, half = b.half > 0 ? b.half : BridgeHalf(b.road), sink = b.road ? 0 : -.10;
 	auto ground = [&](V3 p) { return b.ground ? b.ground(p.x, p.y) : -1e9; };
 	auto free = [&](double s) { return !b.free || b.free(s); };
 	auto up = [&](double s) { return Upright(b.along(s)); };
@@ -300,9 +301,10 @@ static BridgeLook BuildSpans(const BridgeArt &b)
 	};
 	/** Walls of stone at both ends. */
 	auto ends = [&](double top) {
-		const int across = b.road ? 6 : 2;
+		const int across = std::max(1, static_cast<int>(std::lround(2 * half / 2.4)));
 		const double wide = 2 * half / across;
 		for (double s : {b.from, b.to}) {
+			if (!(s == b.from ? first : last)) continue;
 			const double tall = b.along(s).o.z + sink - top - lowest(s, half) + 1.5;
 			const int parts = std::max(1, static_cast<int>(std::lround(tall / PIER_TALL)));
 			if (tall > 1.7) for (int k = 0; k < across; k++) {
@@ -315,7 +317,7 @@ static BridgeLook BuildSpans(const BridgeArt &b)
 	};
 	/** Pillar of concrete, with a head that carries the deck. */
 	auto pillar = [&](double s, double top, V3 tint) {
-		const double wide = b.road ? 1.6 : 1, tall = b.along(s).o.z + sink - top - lowest(s, 1.5) + 1.5;
+		const double wide = std::clamp(half / 4.24, .7, 2.2), tall = b.along(s).o.z + sink - top - lowest(s, 1.5) + 1.5;
 		if (tall < 1.2) return;
 		const Frame at = up(s).Turned(Pi / 2).Moved({0, 0, sink - top});
 		const int parts = std::max(1, static_cast<int>(std::lround(tall / PIER_TALL)));
@@ -460,7 +462,7 @@ static BridgeLook BuildSpans(const BridgeArt &b)
 			break;
 		}
 		default: // A tube.
-			middle(b.road ? piece::TUBE_ROAD : piece::TUBE_TRACK, 5, 1, 0, PLAIN);
+			middle(b.road ? piece::TUBE_ROAD : piece::TUBE_TRACK, 5, half / BridgeHalf(b.road), 0, PLAIN);
 			for (double s : places(60, 15, 10)) pillar(s, 1.92, Rgb(0xF1EDE3));
 			ends(1.94);
 			out.roof = true;
@@ -538,10 +540,11 @@ std::vector<Placement> BuildWires(const WireArt &w)
 	return out;
 }
 
-BridgeLook BuildBridge(const BridgeArt &b)
+/** `first` and `last`: whether it has a wall and posts at its ends, or meets a pier there. */
+static BridgeLook BuildPart(const BridgeArt &b, bool first, bool last)
 {
 	BridgeLook out;
-	const double length = b.to - b.from, half = BridgeHalf(b.road), sink = b.road ? 0 : -.10;
+	const double length = b.to - b.from, half = b.half > 0 ? b.half : BridgeHalf(b.road), sink = b.road ? 0 : -.10;
 	if (length < 1) return out;
 	auto ground = [&](V3 p) { return b.ground ? b.ground(p.x, p.y) : -1e9; };
 	auto free = [&](double s) { return !b.free || b.free(s); };
@@ -549,7 +552,7 @@ BridgeLook BuildBridge(const BridgeArt &b)
 	auto on = [&](double s, double k) { const Frame f = Upright(b.along(s)); return f.At({0, k * half, sink}); };
 	auto side = [&](double s0, double s1, double k) { return k > 0 ? Side(on(s1, k), on(s0, k)) : Side(on(s0, k), on(s1, k)); };
 
-	if (b.style > BridgeArt::Style::Iron || b.style == BridgeArt::Style::Timber) return BuildSpans(b);
+	if (b.style > BridgeArt::Style::Iron || b.style == BridgeArt::Style::Timber) return BuildSpans(b, first, last);
 	/* Arches only where the line bends and climbs gently, and where nothing is in the way of their pillars. */
 	const int spans = std::max(1, static_cast<int>(std::lround(length / ARCH_SPAN)));
 	const double span = length / spans;
@@ -569,7 +572,7 @@ BridgeLook BuildBridge(const BridgeArt &b)
 	const bool fits = bend < (b.road ? 1 / 70.0 : 1 / 85.0) && climb < .045 && span > ARCH_SPAN * .72 && span < ARCH_SPAN * 1.3;
 	out.stone = b.style == BridgeArt::Style::Stone ? fits : b.style == BridgeArt::Style::Auto && fits && clear && high > 4;
 
-	const int across = b.road ? 6 : 2;
+	const int across = std::max(1, static_cast<int>(std::lround(2 * half / 2.4)));
 	const double part = 2 * half / across / PIER_WIDE;
 	/** A pillar of stone below the line, up to a height below it. */
 	auto pillar = [&](double s, double top, double narrow, bool cap, double back = 0) {
@@ -627,9 +630,10 @@ BridgeLook BuildBridge(const BridgeArt &b)
 	/* Both ends rest on walls of stone. */
 	std::vector<double> inner;
 	std::swap(inner, out.pillars);
-	for (double s : {b.from, b.to}) pillar(s, sink - (out.stone ? ARCH_FOOT : GIRDER_DEEP + .02), 1, true);
+	for (double s : {b.from, b.to}) if (s == b.from ? first : last) pillar(s, sink - (out.stone ? ARCH_FOOT : GIRDER_DEEP + .02), 1, true);
 	/* Behind the arches at the ends, a wall closes the room below the line. */
-	if (out.stone) { pillar(b.from, sink - .26, 1 - .4 / half, false, -.2); pillar(b.to, sink - .26, 1 - .4 / half, false, .2); }
+	if (out.stone && first) pillar(b.from, sink - .26, 1 - .4 / half, false, -.2);
+	if (out.stone && last) pillar(b.to, sink - .26, 1 - .4 / half, false, .2);
 	out.pillars = inner;
 
 	const int floors = std::max(1, static_cast<int>(std::ceil(length / FLOOR_LONG)));
@@ -653,10 +657,35 @@ BridgeLook BuildBridge(const BridgeArt &b)
 			if (!out.stone && i > 0) { Frame p = Upright(f); p.o = on(s0, k); Add(out.still, piece::RAILING_POST, p, Rgb(0x4F7D70)); }
 		}
 	}
-	post(b.from, b.road);
-	post(b.to, b.road);
+	if (first) post(b.from, b.road);
+	if (last) post(b.to, b.road);
 	if (out.stone) { for (int i = 1; i < spans; i++) post(b.from + i * span, b.road && i % 2 == 0); }
 	else if (b.road) for (double s : out.pillars) post(s, true);
+	return out;
+}
+
+BridgeLook BuildBridge(const BridgeArt &b)
+{
+	using Style = BridgeArt::Style;
+	/* Only bridges on pillars can have a gap. */
+	if (b.gaps.empty() || b.style > Style::Concrete) return BuildPart(b, true, true);
+	BridgeLook out;
+	double from = b.from;
+	for (size_t i = 0; i <= b.gaps.size(); i++) {
+		const bool last = i == b.gaps.size();
+		BridgeArt part = b;
+		part.gaps.clear();
+		part.from = from;
+		part.to = last ? b.to : b.gaps[i].s - b.gaps[i].half - LEAF_BACK;
+		if (!last) from = b.gaps[i].s + b.gaps[i].half + LEAF_BACK;
+		/* A short rest is simple. */
+		if (part.to - part.from < (b.style == Style::Stone || b.style == Style::Auto ? 1 : 3)) part.style = Style::Iron;
+		const BridgeLook look = BuildPart(part, i == 0, last);
+		out.still.insert(out.still.end(), look.still.begin(), look.still.end());
+		out.marks.insert(out.marks.end(), look.marks.begin(), look.marks.end());
+		out.pillars.insert(out.pillars.end(), look.pillars.begin(), look.pillars.end());
+		out.stone |= look.stone; out.roof |= look.roof;
+	}
 	return out;
 }
 

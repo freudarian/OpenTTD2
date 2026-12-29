@@ -73,6 +73,9 @@ struct BridgeArt {
 	double from = 0, to = 100;            ///< The part that is a bridge.
 	std::function<double(double x, double y)> ground;
 	std::function<bool(double s)> free;   ///< Whether a pillar can stand there. Empty when there is nothing below.
+	double half = 0;                      ///< From the middle to the outside, for roads that are wider or narrower than a street. 0: BridgeHalf(road).
+	struct Gap { double s = 0, half = 0; };
+	std::vector<Gap> gaps;                ///< Parts that open for ships, in their order: middle and half the length. They stay empty, with the room for their piers. See leaf.h.
 };
 struct BridgeLook {
 	std::vector<Placement> still;

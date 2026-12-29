@@ -366,6 +366,7 @@ Piece PieceAt(int i)
 		"Beam_Foot", "Beam_Saddle", "Beam_Joint", "Beam_End", "Switch_Beam", "Lift_Beam", "Beam_Slot", "Glide_Coils", "Glide_Saddle", "Glide_End", "Glide_Stud", "Glide_Edge", "Way_Floor", "Power_Hut",
 		"Beam_Tyre", "Beam_Bogie", "Heron", "Buffalo", "Damselfly", "Peregrine", "Beam_Coach", "Beam_Hopper", "Beam_Silo", "Beam_Van", "Beam_Flat", "Beam_Tank", "Beam_Stable",
 		"Glide_Ski", "Moonbeam", "Whisper", "Glacier", "Meteor", "Glide_Coach", "Glide_Hopper", "Glide_Silo", "Glide_Van", "Glide_Flat", "Glide_Tank", "Glide_Stable",
+		"Leaf_Road", "Leaf_Walk", "Leaf_Line", "Leaf_Tram", "Leaf_Rails", "Leaf_Glide", "Leaf_Girder", "Leaf_Cross", "Leaf_Tail", "Leaf_Weight", "Leaf_Tip", "Leaf_Joint", "Leaf_Wall", "Leaf_Coping", "Leaf_Pit", "Leaf_Fender", "Leaf_Light", "Leaf_Warn", "Leaf_Sill", "Leaf_House", "Leaf_House_Wood",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
@@ -403,6 +404,7 @@ int TreePiece(Wild kind, bool snow, bool dying, uint32_t pick)
 int DetailOf(int i)
 {
 	if (i < piece::WINDOW) return 0;
+	if (i >= piece::LEAF_ROAD) return i == piece::LEAF_LINE || i == piece::LEAF_JOINT || i == piece::LEAF_WARN ? 3 : i == piece::LEAF_FENDER || i == piece::LEAF_LIGHT || i == piece::LEAF_TRAM || i == piece::LEAF_SILL ? 2 : i == piece::LEAF_TIP || i == piece::LEAF_TAIL || i == piece::LEAF_WEIGHT || i == piece::LEAF_PIT ? 1 : 0;
 	if (i >= piece::BEAM_TYRE) return i <= piece::BEAM_BOGIE || i == piece::GLIDE_SKI ? 1 : 0;
 	if (i >= piece::BEAM_FOOT) return i == piece::SWITCH_BEAM || i == piece::LIFT_BEAM || i == piece::WAY_FLOOR || i == piece::POWER_HUT ? 0 : i == piece::BEAM_END || i == piece::GLIDE_END ? 1 : i == piece::GLIDE_COILS ? 2 : 3;
 	if (i >= piece::ROAD_DEPOT_HALL) return i <= piece::TRAM_DEPOT_FRONT || i == piece::ROAD_DEPOT_GROUND || i == piece::TRAM_DEPOT_GROUND || i == piece::YARD_HOUSE || i == piece::YARD_STORE ? 0 : i == piece::ROAD_DEPOT_LEAF || i == piece::BAY_ISLAND || i == piece::BAY_ROOF || (i >= piece::ROAD_LIGHT_POLE && i <= piece::TRAM_LINE) ? 1 : i == piece::STOP_SHELTER || i == piece::STOP_SHELTER_GLASS || i == piece::LOAD_SHED ? 2 : 3;
