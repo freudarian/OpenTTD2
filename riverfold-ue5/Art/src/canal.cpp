@@ -168,8 +168,10 @@ CanalLook BuildLock(const LockArt &l)
 		quoin(-HEAD - .1, k, deep);
 		/* It gets wider at both ends. */
 		const V3 a{-LOCK_LONG / 2, k * CANAL_HALF, 0}, b{-HEAD, k * LOCK_HALF, 0}, c{HEAD, k * LOCK_HALF, 0}, d{LOCK_LONG / 2, k * CANAL_HALF, 0};
-		wall(k > 0 ? a : b, k > 0 ? b : a, deep, 0, .015); // Higher, because the paving of both walls meets.
-		wall(k > 0 ? c : d, k > 0 ? d : c, sill, 0, .015);
+		wall(k > 0 ? a : b, k > 0 ? b : a, deep, 0, .07); // Higher, because the paving of both walls meets, and to lie above the land.
+		wall(k > 0 ? c : d, k > 0 ? d : c, sill, 0, .07);
+		/* Paving in the corner between these walls and the paths beyond them. */
+		for (double e : {-1.0, 1.0}) Add(out.still, piece::LOCK_COPING, f.Moved({e * LOCK_LONG / 2, k * 11.9, p.ground + .045}).Turned(e > 0 ? Pi : 0), PLAIN, {1, .72, 1});
 		/* At the lower end the land comes down by 1 m in 3. Walls with broad steps on top hold it. */
 		const Wings w = WingsOf(p);
 		if (w.many) for (double top = p.ground - .4; top > -1.4; top -= 1) Add(out.still, piece::LOCK_QUOIN, f.Moved({-LOCK_LONG / 2 - .35, k * CANAL_HALF, top - 1}).Turned(k * Pi / 2));
