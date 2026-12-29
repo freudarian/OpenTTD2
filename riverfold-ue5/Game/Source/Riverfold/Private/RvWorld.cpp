@@ -1428,6 +1428,7 @@ void ARvWorld::Adopt(const FRvStepped& Step)
 	ShowWaters(Step.Waters);
 	if (Step.Now->Tick != Moment->Tick) Earlier = Moment;
 	Moment = Step.Now;
+	if (Step.Heard) Hear(*Step.Heard);
 	ShowSluices();
 	FollowNetwork();
 	GRvTiles += int32(Step.Tiles.size());
@@ -1450,6 +1451,17 @@ void ARvWorld::StartStep()
 		Out.Now = Take(W, Before.Get(), false);
 		const double T2 = FPlatformTime::Seconds();
 		if (W.tick % 10 == 0) Shared->ReadNews();
+		{
+			Listener Ear;
+			bool bEars;
+			{ FScopeLock Hold(&Shared->EarLock); Ear = Shared->Ear; bEars = Shared->bEars; }
+			if (bEars)
+			{
+				Out.Heard = MakeShared<FRvHeard>();
+				Out.Heard->Noted = Shared->Ears.Listen(W, Ear);
+				if (W.tick % 4 == 0) { Out.Heard->Voices = VoicesNear(W, Ear); Out.Heard->Back = BackdropAt(W, Ear); Out.Heard->bVoices = true; }
+			}
+		}
 		const double T3 = FPlatformTime::Seconds();
 		if (T3 - T0 > 0.03) UE_LOG(LogTemp, Display, TEXT("Riverfold slow step: tick %lld, step %.0f ms, take %.0f ms, news %.0f ms"), int64(W.tick), (T1 - T0) * 1000, (T2 - T1) * 1000, (T3 - T2) * 1000);
 		return Out;
@@ -1471,13 +1483,16 @@ void ARvWorld::Hurry(int32 Steps)
 {
 	for (int32 i = 0; i < Steps; i++) { if (!Stepping.IsValid()) StartStep(); Settle(); }
 	SimTime = 0;
+	Later.Reset(); // Nobody wants to hear all of that at once.
 }
 
 Result ARvWorld::Do(const decltype(Command::what)& What)
 {
 	const double Start = FPlatformTime::Seconds();
 	Settle();
-	Result R = Shared->World->Do(Command{1, What, 1}, Many);
+	const Command Asked{1, What, 1};
+	Result R = Shared->World->Do(Asked, Many);
+	if (R.ok) if (const Sound Made = SoundOf(Asked); Made != Sound::COUNT && Later.Num() < 8) { Noted Once; Once.sound = Made; Once.everywhere = true; Once.loud = 0.8; Later.Add({Once, SoundClock}); }
 	auto Now = Take(*Shared->World, Moment.Get());
 	if (std::holds_alternative<EconomyCommand>(What) || std::holds_alternative<TownCommand>(What))
 	{
@@ -1770,6 +1785,7 @@ void ARvWorld::Tick(float Delta)
 	auto Lap = [&](const TCHAR* Name) { const double Now = FPlatformTime::Seconds(); if (bSlow && Now - Mark > 0.004) Parts += FString::Printf(TEXT(" %s %.0f"), Name, (Now - Mark) * 1000); Mark = Now; };
 	if (bSlow && Delta > 0.06) UE_LOG(LogTemp, Display, TEXT("Riverfold long frame %d: lines %d, land %d, tiles %d, %.0f ms, game %.0f, render %.0f, gpu %.0f"), Frame, GRvLinesMade, GRvLandMade, GRvTiles, Delta * 1000, FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
 	MoveTrains(Delta); Lap(TEXT("trains"));
+	PlaySounds(Delta); Lap(TEXT("sounds"));
 	Written->Dequeue(Report);
 	/* Clouds must not hide the map. */
 	if (Cloud) Cloud->SetVisibility(ViewPoint.Z < 2600);

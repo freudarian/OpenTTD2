@@ -3,6 +3,10 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Factories/WorldFactory.h"
+#include "Factories/SoundFactory.h"
+#include "Sound/SoundWave.h"
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionCameraPositionWS.h"
 #include "Materials/MaterialExpressionCustom.h"
@@ -959,8 +963,45 @@ static void MakePieces()
 	}
 }
 
+/**
+ * The sounds: the recordings of Sound/recorded, and the calculated ones from Sound/calculated or, until they are there, from Game/Saved/SoundPack.
+ * A recording goes before a calculated file with the same name. They become /Game/Generated/Sound/S_name.
+ */
+static void MakeSounds()
+{
+	const FString Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT(".."));
+	TSet<FString> Done;
+	for (const FString& Folder : {Root / TEXT("Sound/recorded"), Root / TEXT("Sound/calculated"), FPaths::ProjectSavedDir() / TEXT("SoundPack")})
+	{
+		TArray<FString> Files;
+		IFileManager::Get().FindFiles(Files, *(Folder / TEXT("*.ogg")), true, false);
+		TArray<FString> Waves;
+		IFileManager::Get().FindFiles(Waves, *(Folder / TEXT("*.wav")), true, false);
+		Files.Append(Waves);
+		for (const FString& File : Files)
+		{
+			const FString Name = FPaths::GetBaseFilename(File).ToLower();
+			if (Done.Contains(Name)) continue;
+			Done.Add(Name);
+			TArray<uint8> Bytes;
+			if (!FFileHelper::LoadFileToArray(Bytes, *(Folder / File))) continue;
+			const FString Asset = TEXT("S_") + Name;
+			UPackage* Package = CreatePackage(*(TEXT("/Game/Generated/Sound/") + Asset));
+			USoundFactory* Factory = NewObject<USoundFactory>();
+			Factory->SuppressImportDialogs();
+			const uint8* From = Bytes.GetData();
+			UObject* Made = Factory->FactoryCreateBinary(USoundWave::StaticClass(), Package, *Asset, RF_Public | RF_Standalone, nullptr, *FPaths::GetExtension(File), From, From + Bytes.Num(), GWarn);
+			if (USoundWave* Wave = Cast<USoundWave>(Made)) Save(Wave);
+			else UE_LOG(LogTemp, Display, TEXT("COULD NOT SAVE the sound %s"), *File);
+		}
+	}
+	UE_LOG(LogTemp, Display, TEXT("Saved %d sounds"), Done.Num());
+}
+
 int32 URvMakeAssetsCommandlet::Main(const FString& Params)
 {
+	/* With -RvSounds only the sounds, which take long and seldom change. */
+	if (FParse::Param(*Params, TEXT("RvSounds"))) { MakeSounds(); return 0; }
 	const bool bArt = FParse::Param(*Params, TEXT("RvArt")); // Only the pieces and their material.
 	MakeMaterials();
 	if (!bArt) MakeModels();

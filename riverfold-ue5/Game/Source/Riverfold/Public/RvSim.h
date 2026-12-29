@@ -11,6 +11,7 @@
 #include "rv/surface.h"
 #include "rv/paper.h"
 #include "rv/flood.h"
+#include "rv/sound.h"
 #pragma pop_macro("OUT")
 #pragma pop_macro("IN")
 #pragma pop_macro("PI")

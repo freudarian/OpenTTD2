@@ -9,6 +9,6 @@ public class RiverfoldEditor : ModuleRules
 		bUseUnity = false;
 		CppCompileWarningSettings.ShadowVariableWarningLevel = WarningLevel.Off;
 		PrivateIncludePaths.Add(Path.GetFullPath(Path.Combine(ModuleDirectory, "../../../Art/include")));
-		PrivateDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "UnrealEd", "MeshDescription", "StaticMeshDescription", "AssetRegistry", "RenderCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "UnrealEd", "MeshDescription", "StaticMeshDescription", "AssetRegistry", "RenderCore", "AudioEditor" });
 	}
 }

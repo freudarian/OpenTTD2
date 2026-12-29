@@ -20,6 +20,10 @@ struct FRvShared
 	std::atomic<bool> bStop{false};
 	FCriticalSection DeskLock;
 	std::unique_ptr<rv::NewsDesk> Desk; ///< The newspaper. Use it only with the lock.
+	FCriticalSection EarLock;
+	rv::Listener Ear;              ///< Where the camera listens. With the lock.
+	bool bEars = false;            ///< Somebody listens.
+	rv::Ears Ears;                 ///< Only on the thread that steps.
 	void ReadNews();
 };
 
@@ -115,7 +119,19 @@ struct FRvAnswer
 
 /** The world after a step. */
 /** @param Waters Water that the map does not have, for each tile of land that changed: canals, wider rivers and floods. */
-struct FRvStepped { TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Now; std::vector<int> Tiles; TArray<TPair<int32, rv::WaterShape>> Waters; };
+/** What there is to hear after a step. */
+struct FRvHeard { std::vector<rv::Voice> Voices; rv::Backdrop Back; bool bVoices = false; std::vector<rv::Noted> Noted; };
+struct FRvStepped { TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Now; std::vector<int> Tiles; TArray<TPair<int32, rv::WaterShape>> Waters; TSharedPtr<FRvHeard> Heard; };
+/** One source of sound that plays. */
+struct FRvSpeaker
+{
+	uint64 Key = 0;
+	rv::Sound Sound = rv::Sound::Click;
+	class UAudioComponent* Player = nullptr;
+	float Loud = 0, Wanted = 0, Rate = 1, WantedRate = 1;
+	bool bOnce = false, bSeen = false;
+};
+struct FRvLater { rv::Noted What; double At = 0; };
 
 UCLASS()
 class ARvWorld : public AActor
@@ -224,6 +240,16 @@ protected:
 	TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Earlier; ///< The step before this one.
 	TMap<uint32, float> DoorsOpen;           ///< Of buses and trams at a stop.
 	TMap<uint64, float> Barriers;            ///< How far the arms of each level crossing are down.
+	TArray<FRvSpeaker> Speakers;             ///< What plays now.
+	TArray<FRvLater> Later;                  ///< Sounds that happen once, some after a delay.
+	rv::Backdrop Background;
+	double SoundClock = 0;
+	UPROPERTY() TArray<TObjectPtr<class UAudioComponent>> Players; ///< All that were made, also those that are silent.
+	UPROPERTY() TMap<FString, TObjectPtr<class USoundWave>> Waves;
+	void PlaySounds(float Delta);
+	void Hear(const FRvHeard& Heard);
+	class USoundWave* WaveOf(rv::Sound Sound, const rv::Timbre& Timbre);
+	FRvSpeaker* Begin(rv::Sound Sound, const rv::Timbre& Timbre, uint64 Key, bool bOnce, bool bEverywhere, const rv::Vec3& Place);
 	struct FRvTurn { int32 From = 0, To = 0; float T = 1; };
 	TMap<uint64, FRvTurn> Turned;            ///< Where the beam of each switch lies, and which beam of a crossing is up.
 	TArray<struct FRvJoint> Joints;          ///< All switches and crossings of beams and guideways.
