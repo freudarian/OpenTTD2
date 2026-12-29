@@ -6,7 +6,7 @@ Companies that the computer runs (gameplay file 17). Files: `rival.h`, `rival_wo
 
 - They give the same commands as a player, pay the same prices, and get the same refusals. They know nothing that a player cannot see.
 - Six characters (`Nature`): buses in towns, buses between towns, trucks, trains, ships, aircraft. Each one likes its own kind four times as much (ships and aircraft ten times, because few places allow them), but takes another good chance as well.
-- A railway line begins with one train. After a year that earned money, and when half as many again wait as fit in the train, the company builds a passing loop of 400 m halfway, with a path signal for each direction on both tracks, and buys a second train (`RivalLine::loop`).
+- A railway line begins with one train. After a year that earned money, and when more wait than fit in the train, the company builds a passing loop of 400 m halfway, with a path signal for each direction on both tracks, and buys a second train (`RivalLine::loop`).
 - An idea is judged by what it earns in a year, compared with what it costs. Under about 9 per cent they leave it. Somebody else on the same line makes it worth less. A line that takes products away from a factory that they supply is worth more, because a full factory stands still.
 - Then: find the places, find a way (`FindRoute`), plan every part, save or borrow, build one part each second or so, buy vehicles, and look after it. More vehicles where many wait and the present ones earn their price back.
 - When a plan fails halfway, they take away what they built. A line that loses money for three years is closed, with its stops, depot and track. Roads stay: they are of use to everybody.

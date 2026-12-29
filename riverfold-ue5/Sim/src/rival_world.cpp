@@ -900,7 +900,7 @@ void World::LookAfter(Rival &r, RivalLine &l)
 	else if (air) price = PlaneModels()[static_cast<const Plane *>(unit(l.vehicles[0]))->model].price;
 	else if (const int m = rail ? -1 : BestRoad(l.cargo, DateOf(this->economy->clock.calendar).year); m >= 0) price = RoadModels()[size_t(m)].price;
 	if (rail) {
-		if (l.loop == 2 || waiting < each * 3 / 2 || day - l.begun < YEAR || won <= 0 || this->economy->companies.at(r.company).cash < 1500 * K) return;
+		if (l.loop == 2 || waiting < each || day - l.begun < YEAR || won <= 0 || this->economy->companies.at(r.company).cash < 1000 * K) return;
 		if (l.loop == 1 || this->PassingLoop(r, l)) this->BuyFor(r, l);
 		return;
 	}

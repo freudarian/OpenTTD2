@@ -64,7 +64,7 @@ static void TestNature(int nature)
 /** Two trains on one line, that pass each other halfway. */
 static void TestLoop()
 {
-	World w = NewWorld(2, 8, 2, 4);
+	World w = NewWorld(11, 8, 2, 4);
 	Run(w, World::MONTH * 36);
 	int two = 0;
 	int64_t least = 0;
