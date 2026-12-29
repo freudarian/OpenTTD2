@@ -66,4 +66,12 @@ template <class T> rv::Command Tell(const Ask &ask, Kind kind, T what)
 	}
 }
 
+/* Shared by the window of a vehicle and that of a depot: see vehicle.cpp. */
+rv::Command SellAll(const Ask &ask, Kind kind, uint32_t id);
+rv::Command RefitFor(const Ask &ask, Kind kind, uint32_t id, rv::Cargo cargo);
+std::string NotStanding(Kind kind, const Unit &u); ///< Why it cannot be changed now. Empty: it can.
+std::vector<Option> Refits(const rv::World &w, Kind kind, const Unit &u);
+Button RefitButton(const rv::World &w, const Ask &ask, Kind kind, const Unit &u, int32_t id);
+Button Rename(const Ask &ask, int32_t id, const std::string &now, const std::string &tip, std::function<rv::Command(const std::string &)> make);
+
 } // namespace rvui

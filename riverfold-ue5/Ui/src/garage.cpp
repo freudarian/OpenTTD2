@@ -121,7 +121,8 @@ Cargo KindOf(const Unit &u)
 const char *Word(Kind kind, bool many)
 {
 	static const char *const ONE[] = {"vehicle", "train", "road vehicle", "ship", "aircraft"}, *const MANY[] = {"vehicles", "trains", "road vehicles", "ships", "aircraft"};
-	return (many ? MANY : ONE)[std::min<size_t>(size_t(kind), 4)];
+	const size_t k = size_t(kind) < 5 ? size_t(kind) : 0;
+	return (many ? MANY : ONE)[k];
 }
 const char *ShedWord(Kind kind) { return kind == Kind::Ship ? "shipyard" : kind == Kind::Plane ? "hangar" : "depot"; }
 

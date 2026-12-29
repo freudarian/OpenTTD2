@@ -29,4 +29,18 @@ Write `rvui::` before the names, and no `using namespace rvui`: the rules have o
 
 | Window | Ask | What |
 |---|---|---|
-| `Fleet` | `kind` | List of vehicles. Sort, search, filter by state, cargo, group and station. Start, stop, service, into a group. |
+| `Fleet` 1 | `kind`, `filter`: state, cargo, group, station | Vehicles of one kind or all. Sort, search, filter, choose. Start, stop, service, to a depot, into a group. Slow in a large game. |
+| `Vehicle` 2 | `kind`, `about` | What it does and why, all commands, name, refit, copy, sell, own service interval, a platform for its line, solve a jam, load, facts. |
+| `Shed` 3 | `kind`, `about` | A depot, shipyard or hangar. For trains a `Strip`: click on wagons, also of several trains, and then on a gap, or on "New train", "Turn round", "Refit" or "Sell". `about` 0: the list of all of them. |
+| `Shop` 4 | `kind`, `about` the depot, `other` a train | What can be bought here, with facts, and why something can't. A train is put together from pieces and bought at once. |
+| `Groups` 5 | `kind` | A tree of groups: make, name, colour, remove, start, stop, service. A click on one opens `Fleet` with it. |
+| `Replace` 6 | `kind`, `filter` 0 a group | Renewal of old vehicles, money to keep, service interval, and which model comes in the place of which. |
+| `Times` 7 | `kind`, `about` a vehicle | Timetable of its orders, measuring, distances between the vehicles of a line, and who is late. |
+| `Models` 8 | `kind` | Offers of makers, own names for models, and hiding them. |
+| `Orders` 9 | `kind`, `about` | Not here: the game has this window. The others open it with `go`. |
+
+Sources: `sheet.cpp`, `windows.cpp`, `vehicles.cpp`, `garage.cpp`, `fleet.cpp`, `vehicle.cpp`, `shed.cpp`, `groups.cpp`, `times.cpp`.
+
+Where a click on something in the picture must open a window: a vehicle opens `Vehicle`, a depot `Shed`, and "all vehicles that stop here" in the window of a station `Fleet` with the station in `filter` 3. When the news has `VehicleOffer` for this company, its button opens `Models`.
+
+Tests: `ui_vehicles_press` clicks 6,000 times on whatever can be clicked, in a world with vehicles of a computer company, and looks whether the rules allow what the button promised. Only what cannot be known before trying may be refused: no way to a depot, no room to turn, a name that is used.

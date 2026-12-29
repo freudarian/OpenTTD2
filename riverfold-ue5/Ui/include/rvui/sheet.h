@@ -95,6 +95,7 @@ struct Input {
 	int64_t number = 0, least = 0, most = 0, step = 1;
 	Measure measure = Measure::None;
 	std::vector<Option> options;
+	bool filled = false;                   ///< For Text: it may not be empty.
 };
 struct Given { std::string text; int64_t number = 0; Vec2 place; uint32_t id = 0; };
 
@@ -217,6 +218,7 @@ std::string Clock(int64_t ticks);          ///< Real time at normal speed: "1:05
 std::string Lower(const std::string &text);
 bool Found(const std::string &text, const std::string &find); ///< Without a difference between A and a. Nothing to find: always.
 const char *IconOf(rv::Cargo cargo);
+std::string NameOf(rv::Cargo cargo);       ///< With a capital, for the beginning of a line. NOTHING: empty.
 
 Cell Say(std::string text, Tone tone = Tone::Normal);
 Cell Number(double number, Measure measure, Tone tone = Tone::Normal); ///< With its text.
@@ -225,6 +227,7 @@ Row Sentence(std::string text, Tone tone = Tone::Normal);
 Button Press(int32_t id, const char *icon, std::string text, std::string tip, Act act);
 Button Press(int32_t id, const char *icon, std::string text, std::string tip, Input input, std::function<Act(const Given &)> then);
 Button &Grey(Button &button, const std::string &why); ///< Not enabled when there is a reason.
+inline Button Grey(Button &&button, const std::string &why) { Grey(button, why); return std::move(button); }
 Act Send(const Ask &ask, std::vector<rv::Command> commands, std::string done = {});
 Act Go(Ask ask);
 template <class Command> rv::Command By(const Ask &ask, Command what) { return {ask.player, std::move(what), ask.company}; }

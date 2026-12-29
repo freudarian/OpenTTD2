@@ -14,6 +14,13 @@ inline Kind KindOf(uint64_t key) { return Kind(key >> 32); }
 enum class FleetState : uint8_t { Any, Trouble, Losing, Inside, Stopped, Old, Waiting, COUNT };
 Sheet MakeFleet(const rv::World &world, const Ask &ask);
 Sheet MakeVehicle(const rv::World &world, const Ask &ask); ///< One vehicle: Ask::kind and Ask::about.
+/** A depot, shipyard or hangar: Ask::kind and Ask::about. About 0: a list of all of them. Ask::picked: wagons, by RailCar::id. Click on wagons, and then on the place where they must go. */
+Sheet MakeShed(const rv::World &world, const Ask &ask);
+Sheet MakeShop(const rv::World &world, const Ask &ask);    ///< To buy in the depot Ask::about. Ask::other: the train that new wagons go into, or 0.
+Sheet MakeGroups(const rv::World &world, const Ask &ask);  ///< Ask::kind.
+Sheet MakeReplace(const rv::World &world, const Ask &ask); ///< Renewal, replacement and service. Ask::kind, and the group in Ask::filter 0.
+Sheet MakeTimes(const rv::World &world, const Ask &ask);   ///< Timetable and distances: Ask::kind and Ask::about, a vehicle.
+Sheet MakeModels(const rv::World &world, const Ask &ask);  ///< Offers of makers, names of models, and hiding them. Ask::kind.
 
 const std::vector<Maker> &VehicleWindows();
 
