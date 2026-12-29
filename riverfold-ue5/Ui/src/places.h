@@ -17,7 +17,7 @@ Sheet MakeStations(const rv::World &w, const Ask &ask);
 Sheet MakeStation(const rv::World &w, const Ask &ask);
 
 /** Another window for the same player. */
-inline Ask OpenAt(const Ask &ask, Window window, uint32_t about = 0) { Ask a; a.window = window; a.company = ask.company; a.player = ask.player; a.count = ask.count; a.eye = ask.eye; a.about = about; return a; }
+inline Ask OpenAt(const Ask &ask, Window window, uint32_t about = 0) { Ask a; a.window = window; a.company = ask.company; a.player = ask.player; a.count = ask.count; a.eye = ask.eye; a.host = ask.host; a.taste = ask.taste; a.about = about; return a; }
 inline Act Show(Vec2 p, double far = 500) { Act a; a.look = Look{p, far}; return a; }
 inline int32_t Millimetres(double metres) { return int32_t(std::llround(metres * 1000)); }
 inline bool Creative(const rv::World &w) { return w.Creative(); }

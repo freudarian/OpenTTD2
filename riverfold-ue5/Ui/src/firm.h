@@ -4,6 +4,8 @@
 
 namespace rvui {
 
+constexpr Window TOWN = Window::Town, INDUSTRY = Window::Industry, STATION = Window::Station; ///< Of the maps thread: see its header.
+
 /** The world as the economy asks it: what a company owns and earns. */
 inline const rv::Outside &OutsideOf(const rv::World &w) { return w.AsOutside(); }
 const rv::Company *Firm(const rv::World &w, uint8_t id);          ///< Null: gone.

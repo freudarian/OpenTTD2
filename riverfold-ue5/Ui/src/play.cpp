@@ -8,7 +8,7 @@ namespace rvui {
 using namespace rv;
 namespace on = rv::online;
 
-static Ask To(const Ask &ask, Window window) { Ask a; a.window = window; a.company = ask.company; a.player = ask.player; a.count = ask.count; a.eye = ask.eye; return a; }
+static Ask To(const Ask &ask, Window window) { Ask a; a.window = window; a.company = ask.company; a.player = ask.player; a.count = ask.count; a.eye = ask.eye; a.host = ask.host; a.taste = ask.taste; return a; }
 static Act Run(std::function<std::string()> what, std::string done = {}) { Act a; a.run = std::move(what); a.done = std::move(done); return a; }
 /** A field to write in. */
 static Button Field(int32_t id, const char *icon, const std::string &shown, const std::string &tip, const std::string &question, const std::string &now, std::function<std::string(const std::string &)> set)

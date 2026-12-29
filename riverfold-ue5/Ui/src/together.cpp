@@ -257,8 +257,10 @@ bool Together::Recall(const std::vector<uint8_t> &bytes)
 	return true;
 }
 
-Sheet Together::Make(const Ask &ask)
+Sheet Together::Make(const Ask &from)
 {
+	Ask ask = from;
+	ask.host = !this->inside;
 	Sheet s;
 	switch (ask.window) {
 		case Window::Play: s = this->MakePlay(ask); break;

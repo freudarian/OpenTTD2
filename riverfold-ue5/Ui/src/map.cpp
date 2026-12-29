@@ -396,7 +396,7 @@ static Sheet MakeMap(const World &w, const Ask &given)
 Ask AboutHit(const Ask &ask, const MapHit &hit)
 {
 	Ask a;
-	a.company = ask.company; a.player = ask.player; a.count = ask.count; a.eye = ask.eye; a.about = hit.id;
+	a.company = ask.company; a.player = ask.player; a.count = ask.count; a.eye = ask.eye; a.host = ask.host; a.taste = ask.taste; a.about = hit.id;
 	switch (hit.what) {
 		case MapHit::What::Vehicle:
 			a.window = Window::Vehicle;

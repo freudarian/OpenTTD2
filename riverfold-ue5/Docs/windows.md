@@ -38,3 +38,74 @@ Write `rvui::` before the names, and no `using namespace rvui`: the rules have o
 | `Times` 7 | `kind`, `about` a vehicle | Timetable of its orders, measuring, distances between the vehicles of a line, and who is late. |
 | `Models` 8 | `kind` | Offers of makers, own names for models, and hiding them. |
 | `Orders` 9 | `kind`, `about` | Not here: the game has this window. The others open it with `go`. |
+| `Map` | `tab`, `filter` | Buttons and legend beside the map: see map-window.md. |
+| `Towns` | | All towns. Sort, search, filter. Found a town: size, pattern of the streets, then a click on the map. |
+| `Town` | `about` | Pages: people and growth with the reason, the council with its favours, history. Rename and remove (Creative), freeze. |
+| `Building` | `AboutBuilding(ask, building)` | Why it stands there (`WhyOf`), its plot (floors, garden, turn), protect. The game opens it with a click on a house. |
+| `Districts` | `about`: a town, or 0 | Draw an area (`Need::Area`) for homes, shops, offices, a park... |
+| `District` | `about` | Change it: wish, height, how tight, kind of street, freeze, corners, remove. |
+| `Industries` | | All industries. Sort, search, filter by state and cargo. |
+| `Industry` | `about` | What it needs and makes, stores, history, who comes. |
+| `NewIndustry` | | Every kind with its price: build it at a click on the map, or search for a mine. |
+| `News` | `tab`, `filter` | The list of the past, and which news opens the newspaper. After each click give `WishOf(ask, group)` to `NewsDesk::choice`, and keep the filter between games. |
+| `Stations` | `filter`: which, cargo | Own stations, others, a poor rating. Who may stop at one's own ones. |
+| `Station` | `about`, `tab`: cargo + 1 | What waits and where to, the rating with its reasons and history, lines with their times. Rename, move the name, another look, serve one industry. |
+| `Play`, `Players`, `Chat`, `HouseRules` | | Only from `rvui::Together::Make`: see together.md. |
+| `Company` | `about`, `tab` | `about` 0: the own company, with name, manager, headquarters, loan and colours of every kind of vehicle. Another one: share tracks and stations, give money, buy it. Tabs: `CompanyTab`. |
+| `FaceMaker` | `filter` | Ten parts of the face with arrows, by chance, keep. Nothing is sent before Keep. |
+| `Books` | `about`, `other`, `filter` 0 | Income and costs of three years. A click on a row shows what it came from: each vehicle, station, town. |
+| `Subsidies` | | Open and won ones. A click on a place goes there. |
+| `Graphs` | `tab`, `about`, `picked` | Income, profit, carried, performance, worth, and the prices of cargo. `picked` holds the lines that are hidden. |
+| `League` | | All companies, the best first. |
+| `Final` | | The result after the last year, or when the company is bankrupt. |
+| `Settings` 207 | `tab`: `SettingsTab`, `taste`, `find`, `filter` 0 | All settings with search, only the changed ones, and easy, normal or hard. The first tab is of the player: music, sounds, songs, light or dark. |
+| `Here` 208 | `HereAt(ask, p)` | One place on the land: facts, what a station there reaches, remove. |
+| `Story` 209 | | Goals, scores and pages of the scenario. |
+| `Page` 210 | `about` a page, 0: the first that waits | One page of the story, with a picture and answers. |
+| `Scripts` 211 | `other` one of them | Stories and rivals that players wrote: load, stop, notes and faults. |
+| `Rivals` 212 | | Companies of the computer, what they do now, and their settings. |
+| `Scenario` 213 | `tab`: `ScenarioTab`, `filter` in Begin | The editor: story, goals, pages, and the start. |
+| `GoalMaker` 214, `PageMaker` 215 | `about` | One goal or one page in the editor. |
+| `AddOns` 216 | `picked`, `filter` | In a game: which are used, and what they changed. In the main menu: choose, sort, options, lists. |
+| `Languages` 217 | `about`: 0 English, or one more than its place in the list | Only from a `Shelf`. |
+| `Creative` 218 | `about` an industry | Money, year, disasters, production. |
+
+### Vehicles
+
+Sources: `sheet.cpp`, `windows.cpp`, `vehicles.cpp`, `garage.cpp`, `fleet.cpp`, `vehicle.cpp`, `shed.cpp`, `groups.cpp`, `times.cpp`.
+
+Good widths, in units of a screen that is 1080 high: Fleet 900, Shed 860, the others 720. A text that does not fit in its cell must be cut with "…", never drawn over the next one.
+
+Where a click on something in the picture must open a window: a vehicle opens `Vehicle`, a depot `Shed`, and "all vehicles that stop here" in the window of a station `Fleet` with the station in `filter` 3. When the news has `VehicleOffer` for this company, its button opens `Models`.
+
+Tests: `ui_vehicles_press` clicks 6,000 times on whatever can be clicked, in worlds with trains, road vehicles, ships and aircraft (`ui_vehicles_ships`, `ui_vehicles_aircraft`), and looks whether the rules allow what the button promised. Only what cannot be known before trying may be refused: no way to a depot, no room to turn, a name that is used.
+
+### The own company
+
+- Files: `Ui/include/rvui/company.h`, `Ui/src/{company,books,compare,subsidies,firm}.cpp`. Each needs a wrapper. `firm.h` is only for them.
+- Good widths, in units of a screen that is 1080 high: Company and Colours 660, FaceMaker 560, Books 760, Subsidies and Graphs 860, League and Final 700.
+- A cell with a `face` is a portrait. In `Facts` draw it large at the left, with the other rows beside it. In a table: small, before the text. Draw a face once for each `parts` and `colours`, on a worker, and keep it.
+- `Line::picked` is the line to draw thicker and on top, the others paler. `Line::colour` is a number of `art::PaintOf` for lines that belong to no company.
+- Open `Books` at New Year (`NewsKind::YearEnds`, a setting of the player), and `Final` at `NewsKind::Final` and `NewsKind::GameOver`. After `GameOver` the game adds its own button to load a game.
+- The best results of all games belong to no world. When `Final` opens, the game adds `BestOf(world, company)` to a file of its own, and puts `BestList(all, now)` into `sheet.parts`.
+- `Settled` and `FACE_CHOICES` are the same as in `Art/include/rvart/face.h`. A test compares them.
+- The headquarters stands with a `turn` of 0 when it is placed from this window. A tool of the game that turns it can send `PlaceHead` itself.
+
+### The game itself
+
+- Files: `Ui/include/rvui/game.h`, `Ui/src/{settings,here,story,scenario,rivals,addons}.cpp`, each with a wrapper. `knobs.h` is only for them.
+- Good widths: Settings and Creative 860, AddOns, PageMaker and Rivals 760, the others 700.
+- **Taste** is what the player likes: volume of music and of each `rv::SoundGroup`, songs, light or dark. The game keeps it in its own settings, never in a saved game. Set `ask.taste` before each `Make` of `Settings`, with `song` from `Jukebox::Now`. When an act has a `taste`, keep it and use it at once, also while a slider moves. `next_song` is `Jukebox::Skip()`. Light paper is the standard (Joris, 2026-12-29). A volume of 10 is `MusicWish::volume` 1, and `own` goes to `MusicWish::own`.
+- `ask.host` is false for guests in multiplayer (`Together::Make` does this). Then all that only the host may do is grey, with the reason.
+- `Need::File`: let the player choose a file, `txt` or `png`, and give all its bytes in `Given::text`.
+- `Act::keep`: write a file for the player after the commands. `AddOnList`: `text` is the file, and it goes into `Shelf::presets` as well. `Scenario`: save the world with `Pack` among the scenarios, under `name`.
+- A cell with `picture` is the picture of a page: `Tale().pages.at(cell.key).picture`, a PNG. Draw it above the text, as wide as the window.
+- Look at `Tale().careers` of the own company some times in a second: when `open` is not empty, open `Page` with `about` 0. A multiplayer guest gets the same.
+- A click with the "What is here" tool opens `Make(world, HereAt(ask, p))`.
+- After "Begin" with "Empty land" there are no companies: ask the player to found one, as in a new game.
+- **In the main menu** there is no world: keep a `Shelf` and use `Make(shelf, ask)` for `Settings`, `AddOns` and `Languages`, and `Do(shelf, command)` in the place of `World::Do`. A new game begins with `shelf.settings`, `shelf.towns` and `ChosenOf(shelf, ask)` for `UseAddOns`. Keep `PresetOf(shelf, ask, "")` as the choice of the last time.
+- `Languages` needs the shelf in a game too. The game keeps the choice, `ask.about`, with the taste.
+
+## Pictures without the game
+
+`RV_JSON=folder` lets the tests write each window. `python Art/tools/windows.py path/to/rvart_panels folder/company.json picture.png 660` draws it in the style of the game, and `evening` as a last word in the dark one. It knows all kinds of parts. `RV_YEARS=9` gives the companies a longer past.
