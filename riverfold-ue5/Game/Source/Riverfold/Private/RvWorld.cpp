@@ -386,7 +386,18 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRv
 			V.P = FVector2D(S.p.x, S.p.y); V.Dir = FVector2D(S.dir.x, S.dir.y);
 			const double Ground = W.land.Height(S.p.x, S.p.y), Water = W.land.Water(S.p.x, S.p.y, Ground);
 			V.Z = Water == Terrain::NO_WATER ? Ground : Water;
+			/* In a canal it lies on the water of the canal, and between the gates of a lock on the water of the chamber. */
+			if (const Hit H = M->Net->Nearest(S.p, 14, Kind::Canal); H.edge)
+			{
+				const Edge& E = *M->Net->GetEdge(H.edge);
+				V.Z = E.Z(H.s);
+				for (const Lock& L : E.locks) if (FMath::Abs(H.s - L.s) < art::LOCK_GATE_AT) V.Z = W.Sluices().Water(L);
+			}
 		}
+		for (const auto& [Id, C] : W.Sluices().chambers) M->Sluices.Add({Id, float(C.lower_gate) / Locks::GATE_TICKS, float(C.upper_gate) / Locks::GATE_TICKS, C.water});
+		/* For a picture without ships: every lock with its lower gate open and the water halfway. */
+		static const bool bDemo = FParse::Param(FCommandLine::Get(), TEXT("RvLockDemo"));
+		if (bDemo) for (const EdgePtr& E : M->Net->edges) if (E && E->kind == Kind::Canal) for (const Lock& L : E->locks) M->Sluices.Add({L.id, 1, 0, (L.a + L.b) / 2});
 	}
 	M->Fleet.Reserve(int32(Rail.trains.size()));
 	for (const auto& [Id, T] : Rail.trains)
@@ -1262,11 +1273,60 @@ void ARvWorld::ShowWaters(const TArray<TPair<int32, WaterShape>>& Waters)
 	}
 }
 
+/** The water in a lock that is at work: one flat sheet for each, which rises and falls. */
+void ARvWorld::ShowSluices()
+{
+	for (auto It = LockWater.CreateIterator(); It; ++It)
+	{
+		if (Moment->Sluices.ContainsByPredicate([&](const FRvSluice& S) { return S.Id == It.Key(); })) continue;
+		Kept.RemoveSingleSwap(It.Value());
+		It.Value()->DestroyComponent();
+		It.RemoveCurrent();
+	}
+	for (const FRvSluice& S : Moment->Sluices)
+	{
+		URvPatchComponent* C = LockWater.FindRef(S.Id);
+		if (!C)
+		{
+			if (!Moment->Net) continue;
+			const Edge* On = nullptr;
+			const Lock* Found = nullptr;
+			for (const EdgePtr& E : Moment->Net->edges) if (E && E->kind == Kind::Canal) for (const Lock& L : E->locks) if (L.id == S.Id) { On = E.get(); Found = &L; }
+			if (!Found) continue;
+			art::LockArt Art;
+			const Vec2 Middle = On->path.At(Found->s);
+			Art.middle = FrameAt({Middle.x, Middle.y, 0}, On->path.Direction(Found->s));
+			Art.before = Found->a; Art.after = Found->b;
+			const auto Parts = art::LockWater(Art, 0);
+			FRvMesh M;
+			for (int32 i = 0; i < 2; i++)
+			{
+				const int32 First = M.Positions.Num();
+				for (const art::V3& Q : Parts[i].corner)
+				{
+					const FVector3f P(float((Q.x - Middle.x) * 100), float((Q.y - Middle.y) * 100), 0);
+					M.Positions.Add(P); M.Normals.Add(FVector3f(0, 0, 1)); M.UVs.Add(FVector2f::ZeroVector); M.Colours.Add(FColor::White); M.Box += P;
+				}
+				M.Indices.Append({uint32(First), uint32(First + 2), uint32(First + 1), uint32(First), uint32(First + 3), uint32(First + 2)});
+			}
+			TSharedPtr<FRvGpuMesh> Gpu = FRvGpuMesh::Make(M, nullptr);
+			Gpu->Upload();
+			C = AddPatch(RiverMaterial, false);
+			C->Show(Gpu, FVector(Middle.x, Middle.y, S.Water + 0.03) * 100);
+			LockWater.Add(S.Id, C);
+		}
+		FVector At = C->GetComponentLocation();
+		At.Z = (S.Water + 0.03) * 100;
+		C->SetWorldLocation(At);
+	}
+}
+
 void ARvWorld::Adopt(const FRvStepped& Step)
 {
 	ShowWaters(Step.Waters);
 	if (Step.Now->Tick != Moment->Tick) Earlier = Moment;
 	Moment = Step.Now;
+	ShowSluices();
 	FollowNetwork();
 	GRvTiles += int32(Step.Tiles.size());
 	TouchTiles(Step.Tiles);

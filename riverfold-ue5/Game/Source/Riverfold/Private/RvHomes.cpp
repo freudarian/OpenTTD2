@@ -356,11 +356,8 @@ void FBuilder::AddCanal(uint32 Id, const FRvMoment& Now)
 		Art.middle = Along(L.s);
 		Art.before = L.a; Art.after = L.b;
 		Art.seed = L.id;
+		/* The gates move, so they are drawn with the ships. */
 		for (const art::Placement& P : art::BuildLock(Art).still) Add(P);
-		/* Closed, until ships use it. */
-		std::vector<art::Placement> Gates;
-		art::PoseLock(Art, 0, 0, Gates);
-		for (const art::Placement& P : Gates) Add(P);
 	}
 }
 

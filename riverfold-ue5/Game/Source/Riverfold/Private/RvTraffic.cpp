@@ -369,6 +369,36 @@ void ARvWorld::UpdateTraffic(float Delta)
 			art::PoseBoat(Art, F, Out);
 			for (const art::Placement& Q : Out) Loose.Add(Q);
 		}
+		/* The gates of all locks. A lock without ships rests with closed gates. */
+		static NetworkPtr SeenNet;
+		static TArray<TPair<uint32, art::LockArt>> SeenLocks;
+		if (Moment->Net != SeenNet)
+		{
+			SeenNet = Moment->Net;
+			SeenLocks.Reset();
+			if (SeenNet) for (const EdgePtr& E : SeenNet->edges) if (E && E->kind == Kind::Canal) for (const Lock& L : E->locks)
+			{
+				art::LockArt Art;
+				const Vec2 Middle = E->path.At(L.s);
+				Art.middle = FrameAt({Middle.x, Middle.y, E->Z(L.s)}, E->path.Direction(L.s));
+				Art.before = L.a; Art.after = L.b; Art.seed = L.id;
+				SeenLocks.Emplace(L.id, Art);
+			}
+		}
+		for (const auto& [Id, Art] : SeenLocks)
+		{
+			if (FVector2D::DistSquared(FVector2D(Art.middle.o.x, Art.middle.o.y), FVector2D(ViewPoint)) > FMath::Square(5000.0)) continue;
+			auto Of = [Id = Id](const FRvMoment& M) { return M.Sluices.FindByPredicate([&](const FRvSluice& S) { return S.Id == Id; }); };
+			double Lower = 0, Upper = 0;
+			if (const FRvSluice* S = Of(*Moment))
+			{
+				Lower = S->Lower; Upper = S->Upper;
+				if (const FRvSluice* O = Earlier ? Of(*Earlier) : nullptr) { Lower = FMath::Lerp(double(O->Lower), Lower, Part); Upper = FMath::Lerp(double(O->Upper), Upper, Part); }
+			}
+			Out.clear();
+			art::PoseLock(Art, Lower, Upper, Out);
+			for (const art::Placement& Q : Out) Loose.Add(Q);
+		}
 		if (Moment->Harbours) for (const auto& [Id, B] : Moment->Harbours->buoys)
 		{
 			if (FVector2D::DistSquared(FVector2D(B.p.x, B.p.y), FVector2D(ViewPoint)) > FMath::Square(3000.0)) continue;
