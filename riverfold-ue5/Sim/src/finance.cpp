@@ -78,6 +78,7 @@ Answer Economy::Do(uint8_t company, const EconomyCommand &command, Outside &outs
 
 Answer Economy::Run(uint8_t, const StartCompany &c, Outside &)
 {
+	if (c.computer && std::count_if(this->companies.begin(), this->companies.end(), [](const auto &k) { return k.second.computer; }) >= this->settings[Setting::Rivals]) return {false, "There are as many computer companies as the settings allow."};
 	int id = this->companies.empty() ? 1 : this->companies.rbegin()->first + 1;
 	if (id > 250) for (id = 1; id <= 250 && this->companies.contains(uint8_t(id)); id++) {}
 	/* Each company has a colour of its own. */

@@ -206,6 +206,12 @@ void Terrain::Apply(Brush brush, double x, double y, double radius, double stren
 		double rim = start[size_t(qy) * w + qx], room = 0.7 * (radius - d);
 		return d > 0.5 ? std::clamp(level, rim - room, rim + room) : level;
 	};
+	/* The lower part of each step becomes level, the upper part goes to the next one. Ground that is on a level stays there. */
+	auto step = [&](double v) {
+		const double high = std::max(0.5, flat_level), k = std::floor(v / high), part = v / high - k, from = brush == Brush::Cliff ? 0.45 : 0.35, to = 1 - from;
+		const double t = std::clamp((part - from) / (to - from), 0.0, 1.0);
+		return (k + t * t * (3 - 2 * t)) * high;
+	};
 	parallel(rect.y1 - rect.y0 + 1, [&](int row) {
 		int py = rect.y0 + row;
 		for (int px = rect.x0; px <= rect.x1; px++) {
@@ -218,23 +224,32 @@ void Terrain::Apply(Brush brush, double x, double y, double radius, double stren
 				case Brush::Lower: v = float(std::max(v - rate * f, -60.0)); break;
 				case Brush::Smooth: v += float((soft[at] - v) * std::min(1.0, pull * f)); break;
 				case Brush::Flatten: case Brush::Slope: v += float(std::clamp((flat(px, py) - v) * std::min(1.0, pull * f), -2 * rate, 2 * rate)); break;
-				case Brush::COUNT: break;
+				case Brush::Terrace: case Brush::Cliff: v += float(std::clamp((step(v) - v) * std::min(1.0, pull * f), -2 * rate, 2 * rate)); break;
+				case Brush::Beach: case Brush::COUNT: break; // The ground only slides.
 			}
 		}
 	});
 
+	/* How much lower the next metre may lie. */
+	auto steepest = [&](float a, float b) {
+		if (brush == Brush::Cliff) return 3.0f;
+		if (brush != Brush::Beach) return 1.0f;
+		const float off = std::abs((a + b) * 0.5f - float(flat_level));
+		return off < 2 ? 0.08f : std::min(1.0f, 0.08f + (off - 2) * 0.23f);
+	};
 	/* Ground slides down where it gets steeper than 45 degrees, so no spikes can grow. Pairs of rows and columns do not share cells. */
 	if (brush != Brush::Smooth) {
-		for (int pass = 0; pass < 4; pass++) {
+		const float ease = brush == Brush::Beach ? float(std::min(1.0, pull * 2)) : 1.0f;
+		for (int pass = 0; pass < (brush == Brush::Beach ? 8 : 4); pass++) {
 			bool down = pass & 1;
 			for (int odd = 0; odd < 2; odd++) {
 				auto slide = [&](int px, int py) {
 					double fa = weight(px, py), fb = down ? weight(px, py + 1) : weight(px + 1, py);
 					if (fa <= 0 || fb <= 0) return;
 					float &a = land[size_t(py - oy) * w + (px - ox)], &b = land[size_t(py - oy + down) * w + (px - ox + !down)];
-					float d = a - b, over = std::abs(d) - 1.0f;
+					float d = a - b, over = std::abs(d) - steepest(a, b);
 					if (over <= 0) return;
-					float move = 0.5f * over * float(std::min(1.0, 4 * std::min(fa, fb)));
+					float move = 0.5f * over * ease * float(std::min(1.0, 4 * std::min(fa, fb)));
 					a -= std::copysign(move, d);
 					b += std::copysign(move, d);
 				};

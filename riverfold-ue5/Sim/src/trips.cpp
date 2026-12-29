@@ -330,7 +330,9 @@ void Traffic::Arrive(RoadVehicle &v, Scene &scene)
 
 void Traffic::AtStop(RoadVehicle &v, Scene &scene)
 {
-	if (!scene.stations.Handle(v.caller, v.holds, scene.economy)) return;
+	const bool ready = scene.stations.Handle(v.caller, v.holds, scene.economy);
+	this->Refresh(v);
+	if (!ready) return;
 	if (v.stopped || v.passed_by || !this->MayGo(v, scene)) return;
 	const int64_t earned = v.caller.earned;
 	scene.stations.Leave(v.caller, v.holds, scene.economy);

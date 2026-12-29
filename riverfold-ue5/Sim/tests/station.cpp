@@ -397,6 +397,13 @@ static void TestReach()
 	auto takes = [&](uint32_t s, Cargo c) { return (t.st.all.at(s).accepts >> int(c) & 1) != 0; };
 	Check(takes(town, Cargo::People) && takes(town, Cargo::Goods) && !takes(town, Cargo::Coal) && takes(bus, Cargo::People) && !takes(bus, Cargo::Goods), "a town takes people and goods, but goods not at a bus stop");
 	Check(t.st.all.at(town).homes > t.st.all.at(bus).homes, "a station reaches more homes than a bus stop", t.st.all.at(town).homes);
+	bool same = true;
+	for (uint32_t s : {near, far, truck, town, bus}) {
+		const Catchment c = WhoIsServed(*t.st.Plan(), s, t.Here(), t.e);
+		same &= c.takes == t.st.all.at(s).accepts && c.industries == t.st.all.at(s).industries;
+	}
+	const Catchment coal = WhoIsServed(*t.st.Plan(), near, t.Here(), t.e), homes = WhoIsServed(*t.st.Plan(), town, t.Here(), t.e);
+	Check(same && (coal.brings >> int(Cargo::Coal) & 1) && !(homes.brings >> int(Cargo::Coal) & 1) && (homes.brings >> int(Cargo::Mail) & 1) && homes.people > 0, "who a station reaches is known before the first vehicle", homes.people);
 	/* Only for its own industry. */
 	Check(!t.st.Do(1, ServeOnly{town, mine}).ok && t.st.Do(1, ServeOnly{near, mine}).ok, "a station can serve one industry only");
 	/* Nothing comes before the first vehicle. */
@@ -587,6 +594,9 @@ static void TestTravel()
 	Check(home || !t.st.all.at(t.b).back.empty(), "visitors go home again");
 	std::printf("      rating %d, fullness of line 1: %d %d, waiting %d and %d\n", t.st.all.at(t.a).rated.at(Cargo::People).rating, t.st.lines.at(1).full[0], t.st.lines.at(1).full[1], t.st.all.at(t.a).waiting.Amount(), t.st.all.at(t.b).waiting.Amount());
 	Check(t.cars[0].earned > 0 && Balanced(t, t.cars), "it earns, and nobody is lost", t.cars[0].earned / 100.0);
+
+	const Stations::Flow there = t.st.flows[{t.a, t.b, Cargo::People}], back = t.st.flows[{t.b, t.a, Cargo::People}];
+	Check(there.month > 0 && back.month > 0, "the map knows what goes from one station to the other", there.month);
 
 	/* A third town joins. */
 	t.Third();
@@ -780,7 +790,7 @@ static void TestSame()
 		if (p.ok) h(std::as_const(*p.layout));
 	}
 	std::printf("      digest 0x%016llx\n", (unsigned long long)h.hash);
-	constexpr uint64_t EXPECTED = 0xd9d4fe9d05f149c6;
+	constexpr uint64_t EXPECTED = 0x8a7c1ae17f89ef4e;
 	Check(h.hash == EXPECTED, "the same as on every other computer");
 }
 

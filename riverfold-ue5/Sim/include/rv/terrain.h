@@ -36,7 +36,9 @@ struct LandChange { int tile; TilePtr before, after; }; ///< Without a tile the 
 LandRect TileRect(int tile);
 struct Triangle { Vec3 a, b, c; };
 
-enum class Brush : uint8_t { Raise, Lower, Smooth, Flatten, Slope, COUNT };
+/** Terrace: level steps, each as high as the level given to Apply(). Cliff: the same with walls of bare rock between them.
+ * Beach: ground near the height of the water, which is the level, slides into a gentle shore. */
+enum class Brush : uint8_t { Raise, Lower, Smooth, Flatten, Slope, Terrace, Cliff, Beach, COUNT };
 /** For Brush::Slope: the land goes evenly from the height of a to that of b, and stays level beyond them. */
 struct Ramp { Vec3 a, b; };
 
@@ -87,7 +89,7 @@ public:
 
 	/**
 	 * Use a brush for a short time. The result does not depend on the number of frames in that time.
-	 * @param level Height for Brush::Flatten.
+	 * @param level Height for Brush::Flatten, see Brush for the others.
 	 * @param log Gets each tile that changed.
 	 */
 	void Apply(Brush brush, double x, double y, double radius, double strength, double seconds, double level, const Parallel &parallel, std::vector<LandChange> &log, const Ramp &ramp = {});

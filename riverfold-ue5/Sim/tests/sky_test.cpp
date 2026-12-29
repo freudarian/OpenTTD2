@@ -5,13 +5,13 @@
 #include "rv/planes.h"
 #include "rv/save.h"
 
-static World NewWorld(uint32_t seed, int size)
+static World NewWorld(uint32_t seed, int size, int32_t year = 1950)
 {
 	MapChoices c;
 	c.seed = seed; c.width = c.depth = size;
 	NewGame g;
 	g.map = MapPlan::Make(c, Threads);
-	g.settings[Setting::Creative] = 1; g.settings[Setting::FirstYear] = 1950;
+	g.settings[Setting::Creative] = 1; g.settings[Setting::FirstYear] = year;
 	return World(g, Threads);
 }
 static void Run(World &w, int steps) { const Parallel p = Threads; for (int i = 0; i < steps; i++) { w.Step(&p); w.changed.clear(); } }
@@ -44,6 +44,41 @@ static Result Somewhere(World &w, int size, Random &r, Vec2 &p, int tries = 3000
 		out = w.Do(Airfield(size, p, {Cos(turn), Sin(turn)}), Threads);
 	}
 	return out;
+}
+
+/** Helicopters on the roof of a headquarters, which can move. */
+static void TestRoof()
+{
+	World w = NewWorld(5, 8, 1990);
+	std::string why;
+	Random r{4};
+	auto settle = [&] {
+		Result out;
+		for (int k = 0; k < 3000 && !out.ok; k++) {
+			const int32_t x = int32_t(r.Below(6000000)) - 3000000;
+			const int32_t y = int32_t(r.Below(6000000)) - 3000000;
+			out = w.Do({1, EconomyCommand{PlaceHead{x, y, 0}}}, Threads);
+		}
+		return out;
+	};
+	StationDraft d;
+	d.roof = true; d.join = JOIN_NONE; d.kind = StopKind::Air;
+	Check(!w.Do({1, BuildStation{d}}, Threads).ok, "no roof without a headquarters");
+	Check(settle().ok, "a headquarters");
+	Result roof;
+	for (int k = 0; k < 60 && !roof.ok; k++) {
+		if (k) settle();
+		d.ax = w.Money()->companies.at(1).head.x; d.ay = w.Money()->companies.at(1).head.y;
+		roof = w.Do({1, BuildStation{d}}, Threads);
+	}
+	auto roofs = [&] { int n = 0; for (auto &[id, s] : w.Stops()->Plan()->slabs) n += s.roof != 0; return n; };
+	Check(roof.ok && roofs() == 1 && Healthy(w, why), "a landing on its roof " + roof.message + why);
+	Check(settle().ok && roofs() == 0 && Healthy(w, why), "it goes when the headquarters moves " + why, roofs());
+	w.Do({1, Undo{}}, Threads);
+	for (int k = 0; k < 200; k++) w.Step();
+	Check(roofs() == 0 && Healthy(w, why), "undo doesn't bring back a roof in the air " + why, roofs());
+	auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
+	Check(copy && copy->Digest() == w.Digest(), "saved and loaded " + why);
 }
 
 static void TestField()
@@ -248,7 +283,7 @@ static uint64_t Flights(uint32_t seed, int steps, bool check)
 
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0x7dfa82f5466d116c;
+	static constexpr uint64_t EXPECTED = 0xb21cb7a85da65b3d;
 	uint64_t flown = 0;
 	std::thread other([&] { flown = Flights(6, 6000, false); });
 	const uint64_t wild = Wilder(9, 40, false);
@@ -263,7 +298,7 @@ static void TestSame()
 
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"field", TestField}, {"wild1", [] { Wilder(1, 150, true); }}, {"wild2", [] { Wilder(2, 150, true); }}, {"fly", [] { Flights(5, 20000, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"field", TestField}, {"roof", TestRoof}, {"wild1", [] { Wilder(1, 150, true); }}, {"wild2", [] { Wilder(2, 150, true); }}, {"fly", [] { Flights(5, 20000, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

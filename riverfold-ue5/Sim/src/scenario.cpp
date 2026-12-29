@@ -33,7 +33,7 @@ Answer Story::Do(uint8_t, const PutGoal &c, const Economy &economy, const std::v
 	if (c.drop) {
 		if (!g.id) return No("Choose a goal.");
 		for (auto &[id, p] : this->pages) {
-			if ((p.when == Page::When::Done || p.when == Page::When::Failed) && p.goal == g.id) return No("The page \"" + p.title + "\" waits for this goal. Change that first.");
+			if ((p.when == StoryPage::When::Done || p.when == StoryPage::When::Failed) && p.goal == g.id) return No("The page \"" + p.title + "\" waits for this goal. Change that first.");
 			for (const PageButton &b : p.buttons) if (b.goal == g.id) return No("A button on the page \"" + p.title + "\" brings this goal. Change that first.");
 		}
 		this->goals.erase(g.id);
@@ -57,7 +57,7 @@ Answer Story::Do(uint8_t, const PutGoal &c, const Economy &economy, const std::v
 
 Answer Story::Do(uint8_t, const PutPage &c)
 {
-	const Page &p = c.page;
+	const StoryPage &p = c.page;
 	if (p.id && !this->pages.contains(p.id)) return No("This page does not exist any more.");
 	if (c.drop) {
 		if (!p.id) return No("Choose a page.");
@@ -69,8 +69,8 @@ Answer Story::Do(uint8_t, const PutPage &c)
 	if (!p.id && this->pages.size() >= 200) return No("A scenario can have at most 200 pages.");
 	if (!Fine(p.title, 120) || p.text.size() > 40 || p.buttons.size() > 6) return No("This page is too long.");
 	for (const std::string &t : p.text) if (!Fine(t, 2000)) return No("This page is too long, or has a sign that cannot be used.");
-	if (p.when >= Page::When::COUNT || p.day < 0) return No("Choose when this page comes.");
-	if ((p.when == Page::When::Done || p.when == Page::When::Failed) && !this->goals.contains(p.goal)) return No("Choose the goal that this page waits for.");
+	if (p.when >= StoryPage::When::COUNT || p.day < 0) return No("Choose when this page comes.");
+	if ((p.when == StoryPage::When::Done || p.when == StoryPage::When::Failed) && !this->goals.contains(p.goal)) return No("Choose the goal that this page waits for.");
 	static const uint8_t png[] = {0x89, 'P', 'N', 'G', 13, 10, 26, 10};
 	if (!p.picture.empty() && (p.picture.size() > MOST_PICTURE || p.picture.size() < 8 || !std::equal(png, png + 8, p.picture.begin()))) return No("A picture must be a PNG of at most 300 kilobytes.");
 	for (const PageButton &b : p.buttons) {
@@ -79,7 +79,7 @@ Answer Story::Do(uint8_t, const PutPage &c)
 		if (b.goal && !this->goals.contains(b.goal)) return No("The button \"" + b.text + "\" brings a goal that does not exist.");
 		if (b.money < -100000000000 || b.money > 100000000000) return No("This number is not possible.");
 	}
-	Page now = p;
+	StoryPage now = p;
 	if (!now.id) now.id = this->next++;
 	this->pages[now.id] = now;
 	return {true, "", 0, now.id};
@@ -151,7 +151,7 @@ void Story::Finish(uint8_t company, Career &career, const Goal &goal, Progress &
 	const std::string who = economy.companies.at(company).name;
 	if (done && goal.reward) economy.Post(company, Row::Other, goal.reward);
 	economy.Tell(done ? NewsKind::GoalDone : NewsKind::GoalFailed, 1, company, {Party::Type::Head, company}, 0, 0, (done ? "Done: " : "Too late: ") + this->TextOf(goal, economy, towns), who, company);
-	for (auto &[id, page] : this->pages) if (page.goal == goal.id && page.when == (done ? Page::When::Done : Page::When::Failed)) this->Show(career, id);
+	for (auto &[id, page] : this->pages) if (page.goal == goal.id && page.when == (done ? StoryPage::When::Done : StoryPage::When::Failed)) this->Show(career, id);
 }
 
 void Story::Day(Economy &economy, const std::vector<TownSpot> &towns, const Outside &outside)
@@ -167,7 +167,7 @@ void Story::Day(Economy &economy, const std::vector<TownSpot> &towns, const Outs
 		if (fresh) for (auto &[n, g] : this->goals) if (!g.waits) this->Give(career, n);
 		for (auto &[n, page] : this->pages) {
 			if (std::find(career.shown.begin(), career.shown.end(), n) != career.shown.end()) continue;
-			if (page.when == Page::When::Start || (page.when == Page::When::Day && today >= page.day)) this->Show(career, n);
+			if (page.when == StoryPage::When::Start || (page.when == StoryPage::When::Day && today >= page.day)) this->Show(career, n);
 		}
 		/* These take a while to work out, so once in a month, but for each company on another day. */
 		const bool count = fresh || economy.clock.day % 30 == id % 30;
@@ -209,7 +209,7 @@ void Story::Day(Economy &economy, const std::vector<TownSpot> &towns, const Outs
 		const std::string name = this->title.empty() ? "this scenario" : "\"" + this->title + "\"";
 		economy.Tell(failed ? NewsKind::StoryLost : NewsKind::StoryWon, 2, failed ? id : 0, {Party::Type::Head, id}, 0, 0,
 			failed ? company.name + " cannot win " + name + " any more. You can go on as long as you like." : company.name + " has reached every goal of " + name + ", with " + std::to_string(this->PointsOf(id)) + " points." + (this->used ? " The sandbox was used." : ""), company.name, id);
-		for (auto &[n, page] : this->pages) if (page.when == (failed ? Page::When::Lost : Page::When::Won)) this->Show(career, n);
+		for (auto &[n, page] : this->pages) if (page.when == (failed ? StoryPage::When::Lost : StoryPage::When::Won)) this->Show(career, n);
 	}
 }
 

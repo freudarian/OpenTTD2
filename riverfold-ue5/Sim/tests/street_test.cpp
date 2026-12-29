@@ -2,6 +2,7 @@
 // street_test PART runs one part. The parts are in main().
 #include "common.h"
 #include "rv/save.h"
+#include "rv/survey.h"
 #include "rv/tuning.h"
 
 static const Parallel PARALLEL = Threads;
@@ -131,6 +132,11 @@ static void TestLine()
 	for (uint32_t id : buses) { driven += w.Roads()->vehicles.at(id).travelled; earned += w.Roads()->vehicles.at(id).earned + w.Roads()->vehicles.at(id).earned_before; }
 	Check(driven > 4000, "all of them get on, in metres", driven);
 	Check(earned > 0, "and earn money", double(earned) / 100);
+	/* A flow is known after a whole month. */
+	Check(Run(w, 3100, why), "and go on " + why);
+	int blue = 0;
+	for (uint32_t c : DrawMap(w, MapView::Flows, yard.p.XY() - Vec2{800, 800}, yard.p.XY() + Vec2{800, 800}, 400, 400, 1)) blue += c == KeysOf(MapView::Flows)[0].rgb;
+	Check(blue > 20, "the map shows where people go", blue);
 	Check(SameCopy(w, why), "saved and loaded " + why);
 	{
 		auto one = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
@@ -353,7 +359,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xdad11bceae214e7e;
+	constexpr uint64_t EXPECTED = 0x4bce76f934d18bbc;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);

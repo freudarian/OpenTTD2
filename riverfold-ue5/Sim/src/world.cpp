@@ -166,6 +166,7 @@ Result World::Run(uint8_t player, const Sculpt &c, const Parallel &parallel)
 	if (this->map && !this->map->Inside(c.x / 1000.0, c.y / 1000.0)) { r.message = "This is beyond the edge of the map."; return r; }
 	if (r.message = this->Council({c.x / 1000.0, c.y / 1000.0}, "digging"); !r.message.empty()) return r;
 	if (c.brush >= Brush::COUNT || c.radius < 1000 || c.radius > 400000 || c.strength < 0 || c.strength > 10000 || c.microseconds < 0) return r;
+	if ((c.brush == Brush::Terrace || c.brush == Brush::Cliff) && (c.level < 1000 || c.level > 40000)) { r.message = "Choose steps of 1 to 40 m."; return r; }
 	/* Others may not shape land that was bought. */
 	if (!this->lands->owner.empty()) for (double dy = -c.radius / 1000.0; dy < c.radius / 1000.0 + Lands::SQUARE; dy += Lands::SQUARE) for (double dx = -c.radius / 1000.0; dx < c.radius / 1000.0 + Lands::SQUARE; dx += Lands::SQUARE) {
 		const Vec2 q{std::min(dx, c.radius / 1000.0), std::min(dy, c.radius / 1000.0)};
@@ -301,8 +302,9 @@ std::string World::NotYours(uint8_t owner) const
 
 Result World::Run(uint8_t player, const Build &c, const Parallel &parallel)
 {
-	Result r = this->Lay(player, c.draft, parallel);
-	if (c.more.empty() || !r.ok) return r;
+	Plan first;
+	Result r = this->Lay(player, c.draft, parallel, c.rows.empty() ? nullptr : &first);
+	if (!r.ok || (c.more.empty() && c.rows.empty())) return r;
 	std::vector<const Draft *> rest;
 	for (const Draft &d : c.more) rest.push_back(&d);
 	if (rest.size() > 30) rest.resize(30);
@@ -321,10 +323,73 @@ Result World::Run(uint8_t player, const Build &c, const Parallel &parallel)
 		next.cost = 0;
 		return next;
 	}
+	if (!c.rows.empty()) {
+		Result trees = this->PlantRows(player, first, c.rows);
+		if (!trees.message.empty()) { this->TakeBack(player); trees.tiles = r.tiles; return trees; }
+		if (trees.ok) this->past[player].back().tied = true;
+		r.cost += trees.cost;
+	}
 	return r;
 }
 
-Result World::Lay(uint8_t player, const Draft &draft, const Parallel &parallel)
+int World::PlantRow(Woods &woods, const Plan &line, const TreeRow &row, const Network *net) const
+{
+	const double apart = row.apart / 1000.0, half = row.wide / 2000.0;
+	const double a = std::max(0, row.cut_a) / 1000.0, b = line.path.length - std::max(0, row.cut_b) / 1000.0;
+	if (b - a < 1) return 0;
+	/* A wide strip has more rows, and their trees stand in turn. */
+	const int rows = std::max(1, row.wide / 9000);
+	int n = 0;
+	for (int k = 0; k < rows; k++) {
+		const Path way = line.path.Part(a, b).Beside(apart + (k + 0.5 - rows / 2.0) * 2 * half / rows);
+		if (way.arcs.empty()) continue;
+		std::vector<Vec2> places;
+		for (double s = k % 2 ? 8 : 3; s < way.length - 2; s += 10) places.push_back(way.At(s));
+		n += woods.PlantRow(places, row.kind, [&](Vec2 p) { return this->FreeForTree(p, net, 1.2); });
+	}
+	return n;
+}
+
+/** Without a message and not ok: there was no room for a tree. */
+Result World::PlantRows(uint8_t player, const Plan &line, const std::vector<TreeRow> &rows)
+{
+	Result r;
+	if (!this->map) { r.message = "There are no woods to work in here."; return r; }
+	if (rows.size() > 24) { r.message = "A line can have at most 12 layers on each side."; return r; }
+	for (const TreeRow &t : rows) if (std::abs(int64_t(t.apart)) > MOST_BESIDE || t.wide < 1000 || t.wide > MOST_BESIDE || (t.kind >= TreeKind::COUNT && t.kind != TreeKind::Mix)) { r.message = "This layer has a wrong size."; return r; }
+	Past p;
+	this->woods->Log(&p.woods);
+	const std::shared_ptr<const Woods> before = this->Trees();
+	int n = 0;
+	for (const TreeRow &t : rows) n += this->PlantRow(*this->woods, line, t, nullptr);
+	this->woods->Log(nullptr);
+	if (n == 0) return r;
+	const int64_t cost = this->economy->Cost(n * PLANT_PRICE);
+	if (r.message = this->CannotPay(cost); !r.message.empty()) { *this->woods = *before; return r; }
+	this->woods_copy = nullptr;
+	this->Pay(cost, p, r);
+	this->Displease(p, line.line[line.line.size() / 2].XY(), n / 3, 250);
+	this->Remember(player, std::move(p));
+	r.ok = true;
+	return r;
+}
+
+World::Preview World::Try(const Build &build, uint8_t company) const
+{
+	Preview out;
+	std::vector<Draft> all{build.draft};
+	all.insert(all.end(), build.more.begin(), build.more.end());
+	const auto around = this->Around(company);
+	out.plans = MakePlans(this->land, *this->net, *this->houses, all, around.get());
+	for (const Plan &p : out.plans) { out.cost += p.cost; if (!p.ok) { out.problem = p.problem; out.where = p.where; } }
+	if (!out.problem.empty() || build.rows.empty() || !this->map) return out;
+	Woods woods = *this->Trees();
+	for (const TreeRow &t : build.rows) if (t.wide >= 1000 && t.wide <= MOST_BESIDE && std::abs(int64_t(t.apart)) <= MOST_BESIDE) out.trees += this->PlantRow(woods, out.plans.front(), t, out.plans.back().after.get());
+	out.cost += this->economy->Cost(out.trees * PLANT_PRICE);
+	return out;
+}
+
+Result World::Lay(uint8_t player, const Draft &draft, const Parallel &parallel, Plan *keep)
 {
 	Result r;
 	Plan plan = MakePlan(this->land, *this->net, *this->houses, draft, this->LookAround({std::shared_ptr<void>(), this->woods.get()}, this->payer).get());
@@ -340,6 +405,7 @@ Result World::Lay(uint8_t player, const Draft &draft, const Parallel &parallel)
 	if (plan.layout && plan.layout != this->stations->Plan()) { p.layout_before = this->stations->Plan(); p.layout_after = plan.layout; this->Platforms(plan.layout); }
 	this->Pay(plan.cost, p, r);
 	FitLand(this->land, *this->net, plan.fresh, plan.touched, parallel, p.land);
+	if (keep) *keep = plan;
 	if (this->woods) {
 		if (plan.trees > 0) this->Displease(p, plan.line[plan.line.size() / 2].XY(), -plan.trees, 150);
 		this->woods->Log(&p.woods);
@@ -864,6 +930,12 @@ void World::SiteChanged(const Party &party)
 	if (party.type == Party::Type::Head) { if (auto c = this->economy->companies.find(uint8_t(party.id)); c != this->economy->companies.end() && c->second.head.built) site = SiteOf(c->second); }
 	/* Ships moor at oil rigs. */
 	if (party.type == Party::Type::Industry) if (LayoutPtr now = WithRigs(this->stations->Plan(), *this->economy->Sites()); now != this->stations->Plan()) this->Platforms(std::move(now));
+	/* Helicopters land on headquarters. */
+	if (party.type == Party::Type::Head && this->stations) {
+		std::vector<std::pair<uint8_t, Vec2>> heads;
+		for (auto &[id, c] : this->economy->companies) if (c.head.built) heads.push_back({id, {c.head.x / 1000.0, c.head.y / 1000.0}});
+		if (LayoutPtr now = WithRoofs(this->stations->Plan(), heads); now != this->stations->Plan()) this->Platforms(std::move(now));
+	}
 	/* What is gone leaves its flat ground behind. */
 	if (!site) return;
 	std::vector<LandChange> log;
@@ -915,7 +987,10 @@ std::shared_ptr<Surroundings> World::LookAround(std::shared_ptr<const Woods> tre
 	out->woods = std::move(trees);
 	out->sites = this->economy->Sites();
 	if (this->towns) out->buildings = trees_are_a_copy ? this->Homes() : std::shared_ptr<const Buildings>(std::shared_ptr<void>(), &this->towns->buildings);
-	for (auto &[id, c] : this->economy->companies) if (c.head.built) out->heads.push_back(SiteOf(c));
+	for (auto &[id, c] : this->economy->companies) {
+		if (c.head.built) out->heads.push_back(SiteOf(c));
+		if (company && id != company && this->railway->Welcome(id, company)) out->hosts.insert(id);
+	}
 	out->layout = this->stations->Plan();
 	out->rails = this->railway->Plan();
 	out->streets = this->traffic->Plan();
@@ -954,12 +1029,14 @@ std::shared_ptr<const Woods> World::Trees() const
 	return this->woods_copy;
 }
 
-bool World::FreeForTree(Vec2 p) const
+bool World::FreeForTree(Vec2 p, const Network *net, double beside) const
 {
-	if (!this->map->Inside(p.x, p.y, 10) || this->land.Kept(int(std::floor(p.x)), int(std::floor(p.y))) > 20) return false;
+	if (!net) net = this->net.get();
+	if (!this->map->Inside(p.x, p.y, 10) || (!beside && this->land.Kept(int(std::floor(p.x)), int(std::floor(p.y))) > 20)) return false;
+	if (beside && this->stations && OnPlatform(*this->stations->Plan(), p, 2.5)) return false;
 	double z = this->land.Height(p.x, p.y);
 	if (z < 0.8 || this->land.Water(p.x, p.y, z) != Terrain::NO_WATER) return false;
-	for (uint32_t id : this->net->Near(p.x - 15, p.y - 15, p.x + 15, p.y + 15)) if (const Edge &e = *this->net->GetEdge(id); NearestOf(e, p, false).distance <= TreeRoom(e)) return false;
+	for (uint32_t id : net->Near(p.x - 15, p.y - 15, p.x + 15, p.y + 15)) if (const Edge &e = *net->GetEdge(id); NearestOf(e, p, false).distance <= (beside ? RulesOf(e).side + beside : TreeRoom(e))) return false;
 	for (const House &h : *this->houses) if (std::abs(h.p.x - p.x) < 11 && std::abs(h.p.y - p.y) < 11) return false;
 	for (const SitePtr &s : *this->economy->Sites()) if (s->Distance(p) < 3) return false;
 	if (this->towns->buildings.At(p, 2.5) || OnDepot(*this->railway->Plan(), p, 2.5) || OnYard(*this->traffic->Plan(), p, 2.5) || (this->ships && OnHarbour(*this->ships->Harbour(), p, 2.5))) return false;

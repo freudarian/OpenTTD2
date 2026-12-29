@@ -458,6 +458,18 @@ static void TestRules()
 	Check(j.Do(CloseAirport{fq, false}).ok, "open again");
 	for (int i = 0; i < 12000 && !using_it(); i++) j.Step();
 	Check(using_it() > 0, "and they come back", using_it());
+	/* All three close at odd moments, also while somebody circles beside one. */
+	int beside = 0, without = 0;
+	for (int i = 0; i < 300; i++) {
+		const bool shut = i % 2 == 0;
+		int now = 0;
+		for (int k = 0; k < 400 && !now; k++) { j.Step(); for (auto &[id, s] : j.pl.planes) now += s.phase == Plane::Phase::Circling && s.goal != 0; if (!shut && k > 60) break; }
+		if (shut) beside += now > 0;
+		for (uint32_t s : {p, q, r}) j.Do(CloseAirport{j.FieldOfStation(s), shut});
+		j.Step();
+		for (auto &[id, s] : j.pl.planes) without += s.Aloft() && s.way.arcs.empty();
+	}
+	Check(beside > 5 && without == 0, "whoever circles beside an airport that closes still has a way", beside + without * 1000);
 	/* It disappears for another reason, with aircraft on it. */
 	j.st.SetLayout(gone.layout, j.e, j.Here());
 	j.jumps = 0; j.before.clear();

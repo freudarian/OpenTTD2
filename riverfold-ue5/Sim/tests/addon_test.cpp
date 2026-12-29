@@ -148,7 +148,7 @@ static uint64_t Play(bool check, int days)
 
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0xed9f02a8bda9ddee;
+	static constexpr uint64_t EXPECTED = 0x257ed010060e183e;
 	const uint64_t now = Play(false, 60);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with add-ons is the same as on other computers");

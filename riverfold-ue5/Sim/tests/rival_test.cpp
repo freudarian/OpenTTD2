@@ -6,7 +6,7 @@
 static World NewWorld(uint32_t seed, int size, int rivals, int nature, int skill = 1)
 {
 	MapChoices c;
-	c.seed = seed; c.width = c.depth = size;
+	c.seed = seed; c.width = c.depth = size; if (nature == 5) c.sea = 45;
 	NewGame g;
 	g.map = MapPlan::Make(c, Threads);
 	g.settings[Setting::FirstYear] = 1950;
@@ -23,17 +23,20 @@ static Timing Run(World &w, int steps)
 }
 static void Show(const World &w)
 {
-	static const char *kinds[] = {"town", "coach", "truck", "train"}, *stages[] = {"rests", "looks", "checks", "saves", "first", "lays", "second", "shed", "buys", "tears"};
+	static const char *kinds[] = {"town", "coach", "truck", "train", "ship", "air"}, *stages[] = {"rests", "looks", "checks", "saves", "first", "lays", "second", "shed", "buys", "tears"};
 	for (auto &[id, r] : w.Others().all) {
 		const Company &c = w.Money()->companies.at(id);
 		std::printf("  %d %-24s %-28s %s part %u tries %u, cash %lldK loan %lldK, avoids %zu\n", id, c.name.c_str(), NameOf(r.nature), stages[int(r.stage)], r.part, r.tries, (long long)(c.cash / 100000), (long long)(c.loan / 100000), r.avoid.size());
 		for (const RivalLine &l : r.lines) {
 			int64_t won = 0;
-			for (uint32_t v : l.vehicles) { if (auto t = w.Rail()->trains.find(v); l.kind == RivalLine::Kind::Train && t != w.Rail()->trains.end()) won += t->second.earned - t->second.cost + t->second.earned_before - t->second.cost_before; else if (auto b = w.Roads()->vehicles.find(v); b != w.Roads()->vehicles.end()) won += b->second.earned - b->second.cost + b->second.earned_before - b->second.cost_before; }
+			auto add = [&](const auto &all, uint32_t v) { if (auto t = all.find(v); t != all.end()) won += t->second.earned - t->second.cost + t->second.earned_before - t->second.cost_before; };
+			for (uint32_t v : l.vehicles) if (l.kind == RivalLine::Kind::Train) add(w.Rail()->trains, v); else if (l.kind == RivalLine::Kind::Ship) add(w.Fleet()->ships, v); else if (l.kind == RivalLine::Kind::Air) add(w.Air()->planes, v); else add(w.Roads()->vehicles, v);
 			std::printf("    %-5s %-10s %s > %s: %zu vehicles, %lldK of %lldK%s\n", kinds[int(l.kind)], SpecOf(l.cargo).name, w.Stops()->all.contains(l.stops[0]) ? w.Stops()->all.at(l.stops[0]).name.c_str() : "-", w.Stops()->all.contains(l.stops[1]) ? w.Stops()->all.at(l.stops[1]).name.c_str() : "-", l.vehicles.size(), (long long)(won / 100000), (long long)(l.income / 100000), l.closing ? ", closing" : "");
+			if (std::getenv("RV")) for (uint32_t at : l.stops) if (auto x = w.Stops()->all.find(at); x != w.Stops()->all.end()) std::printf("       %s: %d wait, homes %d, pull %d\n", x->second.name.c_str(), int(x->second.waiting.Amount()), int(x->second.homes), int(x->second.pull));
 			if (std::getenv("RV")) for (uint32_t v : l.vehicles) {
 				const Place place = w.Here();
-				if (auto b = w.Roads()->vehicles.find(v); l.kind != RivalLine::Kind::Train && b != w.Roads()->vehicles.end()) { const Vec3 h = w.Roads()->HeadOf(b->second); std::printf("       %u at %.0f %.0f: %s, order %d, %d%% full, trouble %d\n", v, h.x, h.y, w.Roads()->StatusOf(b->second, {const_cast<Economy &>(*w.Money()), const_cast<Stations &>(*w.Stops()), place}).c_str(), b->second.order, Stations::FullOf(b->second.holds), int(b->second.trouble)); }
+				if (auto b = w.Fleet()->ships.find(v); l.kind == RivalLine::Kind::Ship && b != w.Fleet()->ships.end()) std::printf("       %s %s: %s, order %d, %d%% full, trouble %d, earned %lldK cost %lldK\n", b->second.name.c_str(), b->second.Model().name, w.Fleet()->StatusOf(b->second, {const_cast<Economy &>(*w.Money()), const_cast<Stations &>(*w.Stops()), place}).c_str(), b->second.order, b->second.fill, int(b->second.trouble), (long long)(b->second.earned / 100000), (long long)(b->second.cost / 100000));
+				if (auto b = w.Roads()->vehicles.find(v); l.kind < RivalLine::Kind::Train && b != w.Roads()->vehicles.end()) { const Vec3 h = w.Roads()->HeadOf(b->second); std::printf("       %u at %.0f %.0f: %s, order %d, %d%% full, trouble %d\n", v, h.x, h.y, w.Roads()->StatusOf(b->second, {const_cast<Economy &>(*w.Money()), const_cast<Stations &>(*w.Stops()), place}).c_str(), b->second.order, Stations::FullOf(b->second.holds), int(b->second.trouble)); }
 			}
 		}
 	}
@@ -48,6 +51,11 @@ static void TestNature(int nature)
 	for (int year = 0; year < 4; year++) { const Timing t = Run(w, World::MONTH * 12); all.most = std::max(all.most, t.most); all.sum += t.sum; all.count += t.count; Show(w); }
 	std::printf("  slowest step %.1f ms, mean %.2f ms\n", all.most, all.sum / all.count);
 	Check(w.Others().all.size() == 1 && !w.Others().all.begin()->second.lines.empty(), "it has lines");
+	if (nature > 4) {
+		int own = 0;
+		for (const RivalLine &l : w.Others().all.begin()->second.lines) own += int(l.kind) == nature - 1 && !l.closing && !l.vehicles.empty();
+		Check(own > 0, nature == 5 ? "one of them with ships" : "one of them with aircraft", own);
+	}
 	std::string why;
 	auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
 	Check(copy && copy->Digest() == w.Digest(), "saved " + why);
@@ -91,9 +99,9 @@ static uint64_t Contest(uint32_t seed, int years, int rivals, bool check)
 	return 0;
 }
 /** Somebody can join at any moment: what isn't saved must follow from what is. */
-static void TestCopies(uint32_t seed)
+static void TestCopies(uint32_t seed, int nature)
 {
-	World w = NewWorld(seed, 8, 5, 0, 2);
+	World w = NewWorld(seed, 8, 5, nature, 2);
 	Run(w, 9000);
 	int differ = 0, refused = 0;
 	for (int i = 0; i < 2600; i++) {
@@ -107,7 +115,7 @@ static void TestCopies(uint32_t seed)
 }
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0x9927543ec7ef5cd9;
+	static constexpr uint64_t EXPECTED = 0x97a03fe8fe1c5bbe;
 	const uint64_t now = Contest(5, 3, 4, false);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with rivals is the same as on other computers");
@@ -115,7 +123,7 @@ static void TestSame()
 
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(12); }}, {"copies2", [] { TestCopies(17); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

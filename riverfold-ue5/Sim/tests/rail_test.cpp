@@ -337,6 +337,26 @@ static void TestArea()
 	Check(r.ok && r.cost < 0 && w.Bought()->At(p) == 0, "a part is sold again " + r.message, double(r.cost) / 100);
 	Check(w.Do({1, Undo{}}, Threads).ok && w.Do({1, Undo{}}, Threads).ok && w.Bought()->owner.empty() && Undone(w) == before, "undo of both");
 
+	/* Tracks of two companies are only joined when the owner lets the other one in. */
+	Command on;
+	for (double turn = 0; turn < 3.1; turn += 0.4) {
+		const Vec2 way = Vec2{Cos(turn), Sin(turn)} * 150;
+		on = Line(Kind::Track, p, p + way);
+		on.player = on.company = 2;
+		if (!w.Do(on, Threads).ok) continue;
+		w.Do({2, Undo{}, 2}, Threads);
+		if (w.Do(Line(Kind::Track, p - way, p), Threads).ok) break;
+	}
+	r = w.Do(on, Threads);
+	Check(!r.ok, "the second one may not join it: " + r.message);
+	Check(w.Do({1, TrainCommand{LetIn{2, true}}}, Threads).ok && MakePlan(w.land, *w.Net(), *w.Houses(), std::get<Build>(on.what).draft, w.Around(2).get()).ok, "until it is let in");
+	r = w.Do(on, Threads);
+	int joined = 0;
+	for (const NodePtr &n : w.Net()->nodes) if (n && n->edges.size() == 2 && w.Net()->GetEdge(n->edges[0])->owner + w.Net()->GetEdge(n->edges[1])->owner == 3) joined++;
+	Check(r.ok && joined == 1 && Healthy(w, why), "then the tracks are joined " + r.message + why, joined);
+	w.Do({2, Undo{}, 2}, Threads); w.Do({1, Undo{}}, Threads);
+	Check(Undone(w) == before, "undo of both tracks");
+
 	/* An even slope. */
 	Sculpt slope{Brush::Slope, Mm(p.x), Mm(p.y), 60000, 3000, 50000, 0, 5};
 	const double low = w.land.Height(p.x, p.y);
@@ -454,7 +474,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xb840d90f06829752;
+	constexpr uint64_t EXPECTED = 0x7b4e5c49287d2fe9;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);

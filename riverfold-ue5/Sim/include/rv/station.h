@@ -125,6 +125,16 @@ struct StationPlan {
 	double reach = 0;
 };
 
+/** Who a station serves, and what it brings and takes. Also of one that is only planned. */
+struct Catchment {
+	std::vector<uint32_t> buildings, industries, heads; ///< Numbers: of buildings, industries and companies with a headquarters.
+	int32_t people = 0, jobs = 0, shops = 0;
+	uint64_t brings = 0, takes = 0;        ///< Bit(cargo). It brings people and mail when anybody lives or works there.
+};
+/** @param layout Stations::Plan(), or StationPlan::layout for a preview. @param only The one industry that it is for, as in Station::only. */
+Catchment WhoIsServed(const Layout &layout, uint32_t station, const Place &place, const Economy &economy, uint32_t only = 0);
+uint64_t WhatTownTakes(int64_t pull, int64_t neighbours, int64_t shops); ///< What people around a station buy, eat and visit.
+
 constexpr double HALL_WIDTH = 23, HALL_DEPTH = 8, HALL_BEHIND = 6.1; ///< From the back of a platform to the middle of the building.
 
 double ReachOf(StopKind kind);
@@ -309,6 +319,11 @@ public:
 
 	uint32_t PartFor(uint32_t station, uint8_t company) const; ///< Where this company loads: the station itself, or its part of one for everybody. 0: it has none yet.
 
+	/** What goes from one station to another, for the map. A transfer counts from its first station to each place where it gets out. */
+	struct Way { uint32_t from = 0, to = 0; Cargo kind = Cargo::People; auto operator<=>(const Way &) const = default; template <class S, class A> static void Fields(S &s, A &a) { a(s.from, s.to, s.kind); } };
+	struct Flow { int32_t now = 0, month = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.now, s.month); } }; ///< In this month, and in a usual one, in hundredths.
+	std::map<Way, Flow> flows;
+
 	/* To look at. */
 	struct Pull { const char *name; int32_t points; };
 	std::vector<Pull> ReasonsOf(const Station &station, Cargo kind, int64_t tick) const; ///< What makes the rating, in thousandths.
@@ -322,7 +337,7 @@ public:
 	std::vector<uint8_t> Save() const;
 	bool Restore(const std::vector<uint8_t> &bytes);
 	bool Healthy() const;                    ///< Whether the fields make sense, after loading.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.all, s.lines, s.real, s.rights, s.random.state, s.layout, s.ways, s.next_way, s.next_look); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.all, s.lines, s.real, s.rights, s.random.state, s.layout, s.ways, s.next_way, s.next_look); a.Since(2, s.flows); }
 
 private:
 	/** The time from each station to one goal. */

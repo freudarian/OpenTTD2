@@ -727,6 +727,33 @@ static void TestRing()
 
 static void TestYard()
 {
+	/* A bus turns into its depot, right behind another one that stands. Who joins the game then must see both in the same order. */
+	int other = 0, inside = 0;
+	for (int brake = 36; brake < 62; brake += 2) {
+		Test t(7, Quiet(1985));
+		const uint32_t a = t.Road({0, 0}, {300, 0}), b = t.Road({300, 0}, {600, 0});
+		t.Ready();
+		const uint32_t depot = t.Shed(a, 60), one = t.Stop(b, 200, StopKind::Bus, 0, 0, 28), two = t.Stop(a, 200, StopKind::Bus, 0, 0, 28);
+		std::vector<uint32_t> ids;
+		for (int i = 0; i < 4; i++) ids.push_back(t.Buy(depot, "Dragonfly", {t.To(one), t.To(two)}));
+		uint32_t stands = 0;
+		auto join = [&] { Traffic copy(1); other += !copy.Restore(t.tr.Save(), t.tr.Map()->net) || copy.Standing() != t.tr.Standing(); };
+		t.Run(6000, [&] {
+			if (!stands) for (uint32_t id : ids) {
+				const RoadVehicle &v = t.V(id);
+				if (v.state != TrainState::Driving || v.way.size() != 1 || v.way.back().lane.edge != a) continue;
+				const double past = v.way.back().from + v.head - (v.way.back().lane.forward ? 60 : 240) - v.body + brake;
+				if (past < 2 || past > 3) continue;
+				stands = id;
+				t.Do(RunTrain{id, false});
+				for (uint32_t o : ids) if (o != id) t.Do(SendToDepot{o, false});
+				break;
+			}
+			if (stands) for (uint32_t id : ids) if (const RoadVehicle &v = t.V(id); v.state == TrainState::Driving && !v.way.empty() && v.way.back().type == Strip::Type::In) { inside++; join(); }
+		});
+	}
+	Check(inside > 20, "a bus turns in behind one that stands", inside);
+	Check(other == 0, "a copy has both in the same order", other);
 	for (bool left : {false, true}) {
 		Test t(7, Quiet(1985));
 		const uint32_t a = t.Road({0, 0}, {300, 0}), b = t.Road({300, 0}, {600, 0}), c = t.Road({600, 0}, {900, 0});

@@ -51,6 +51,16 @@ endforeach()
 add_executable(rv_paper tests/paper.cpp)
 target_link_libraries(rv_paper PRIVATE rv Threads::Threads)
 add_test(NAME paper COMMAND rv_paper)
+
+# All headers in one file: two things with the same name do not go unnoticed.
+file(GLOB RV_HEADERS CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/include include/rv/*.h)
+set(RV_ALL "")
+foreach(header ${RV_HEADERS})
+    string(APPEND RV_ALL "#include \"${header}\"\n")
+endforeach()
+file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/all_headers.cpp CONTENT "${RV_ALL}")
+add_library(rv_headers OBJECT ${CMAKE_CURRENT_BINARY_DIR}/all_headers.cpp)
+target_link_libraries(rv_headers PRIVATE rv)
 # New maps: see Docs/maps.md.
 add_executable(rv_map tools/map_picture.cpp)
 target_link_libraries(rv_map PRIVATE rv Threads::Threads)
@@ -68,9 +78,13 @@ endforeach()
 # Kinds of roads.
 add_executable(roadwork_test tests/roadwork_test.cpp)
 target_link_libraries(roadwork_test PRIVATE rv Threads::Threads)
-foreach(part crossings kinds highway change wild1 wild2 wild3 same)
+foreach(part crossings kinds highway change layers wild1 wild2 wild3 same)
     add_test(NAME roadwork_${part} COMMAND roadwork_test ${part})
 endforeach()
+# "What is here?" and the map window.
+add_executable(survey_test tests/survey_test.cpp)
+target_link_libraries(survey_test PRIVATE rv Threads::Threads)
+add_test(NAME survey COMMAND survey_test)
 # Buses, depots and roundabouts in a whole game.
 add_executable(street_test tests/street_test.cpp)
 target_link_libraries(street_test PRIVATE rv Threads::Threads)
@@ -161,7 +175,7 @@ endforeach()
 
 add_executable(rival_test tests/rival_test.cpp)
 target_link_libraries(rival_test PRIVATE rv Threads::Threads)
-foreach(part copies1 copies2 bus coach truck train contest same)
+foreach(part copies1 copies2 bus coach truck train ship air contest same)
     add_test(NAME rival_${part} COMMAND rival_test ${part})
 endforeach()
 

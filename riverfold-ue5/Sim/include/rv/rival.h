@@ -13,13 +13,15 @@ enum class Nature : uint8_t {
 	Coachman,   ///< Buses from town to town, with roads of its own.
 	Haulier,    ///< Trucks between industries.
 	Railwayman, ///< Trains.
+	Skipper,    ///< Ships.
+	Pilot,      ///< Aircraft.
 	COUNT
 };
 const char *NameOf(Nature nature); ///< "loves trains"
 
 /** One connection of a rival. */
 struct RivalLine {
-	enum class Kind : uint8_t { Town, Coach, Truck, Train, COUNT } kind = Kind::Town;
+	enum class Kind : uint8_t { Town, Coach, Truck, Train, Ship, Air, COUNT } kind = Kind::Town;
 	uint32_t id = 0;
 	Cargo cargo = Cargo::People;
 	Party from, to;
@@ -33,11 +35,13 @@ struct RivalLine {
 	int32_t begun = 0;                 ///< Day.
 	int32_t bought = 0;                ///< Day of the last vehicle.
 	bool closing = false;              ///< It loses money: the vehicles go, and then everything else.
+	int32_t size = 0;                  ///< Of ships: decimetres of water in the docks. Of aircraft: the size of the airports.
 	template <class S, class A> static void Fields(S &s, A &a)
 	{
 		a(s.kind, s.id, s.cargo, s.from, s.to, s.stops[0], s.stops[1], s.yard, s.at[0].x, s.at[0].y, s.at[1].x, s.at[1].y, s.shed.x, s.shed.y, s.vehicles);
 		a.Pairs(s.track);
 		a(s.wanted, s.income, s.begun, s.bought, s.closing);
+		a.Since(2, s.size);
 	}
 };
 
