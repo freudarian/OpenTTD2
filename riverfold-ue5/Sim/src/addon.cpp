@@ -10,10 +10,10 @@ static constexpr size_t LONGEST_TEXT = 400000, MOST_ADDONS = 64, MOST_LINES = 12
 static constexpr int MOST_KINDS = 250; ///< Of houses and of industries, because their numbers are one byte.
 static constexpr int FOREVER = 9999;
 
-static const char *const GOODS[] = {"train", "road", "ship", "aircraft", "house", "industry", "cargo", "names"};
+static const char *const GOODS[] = {"train", "road", "ship", "aircraft", "house", "industry", "cargo", "names", "bridge", "track"};
 static const char *const YES_NO[] = {"no", "yes"};
 static const char *const LOOKS[] = {"people", "bags", "heap", "logs", "stack", "sacks", "animals", "tank", "crates", "containers", "rolls", "safe"};
-static const char *const RAILS[] = {"plain", "electric", "monorail", "maglev"};
+static const char *const RAILS[] = {"plain", "electric", "monorail", "maglev"}; // The keys of what is built in.
 static const char *const CLIMATES[] = {"mild", "north", "south", "toy"};
 static const char *const SIZES[] = {"hamlet", "village", "town", "city"};
 static const char *const CLASSES[] = {"producer", "factory", "user"};
@@ -201,6 +201,7 @@ struct Form {
 	const std::map<std::string, int32_t> *options = nullptr;
 	std::map<std::string, int> seen;                    ///< Words in this block so far, this line too.
 	bool known = false;
+	std::string mine;                                   ///< The key of the add-on that is read, with a colon.
 	std::string problem, out;
 	explicit Form(Catalog &all) : all(all) {}
 
@@ -312,7 +313,12 @@ struct Form {
 		this->Number("length", m.length, 10, 60, 200);
 		this->Number("pivot", m.pivot, 10, 12, 90);
 		this->Hold(m, 1000);
-		this->Choice("track", m.needs, RAILS);
+		if (this->Writes()) this->Put("track", this->all.from[size_t(Good::Track)][size_t(m.needs)].key);
+		if (this->Take("track")) {
+			int at = this->all.Find(Good::Track, this->mine + Lower(this->line->rest));
+			if (at < 0) at = this->all.Find(Good::Track, this->line->rest);
+			if (at < 0) this->Wrong("There is no track \"" + this->line->rest + "\". One of your own must stand before the train."); else m.needs = Rail(at);
+		}
 	}
 	void Thing(RoadModel &m)
 	{
@@ -356,6 +362,27 @@ struct Form {
 		for (int i = 0; i < 4; i++) s.often[i] = uint8_t(four[size_t(i)]);
 		this->Choice("town", s.size, SIZES);
 		this->Choice("row", s.row, YES_NO);
+	}
+	void Thing(BridgeSpec &s)
+	{
+		this->Text("name", s.name, 40);
+		this->Number("from", s.from, 1, 0, FOREVER);
+		this->Number("price", s.price, 10, 100, 20000);
+		this->Number("longest", s.longest, 1, 20, 10000);
+		this->Number("highest", s.highest, 1, 5, 200);
+		this->Number("speed", s.speed, 1, 20, 600);
+		this->Number("pillars", s.span, 1, 5, 2000);
+		this->Number("beside", s.room, 1, 0, 10);
+		this->Choice("canals", s.water, YES_NO);
+	}
+	void Thing(RailSpec &s)
+	{
+		this->Text("name", s.name, 40);
+		this->Number("from", s.from, 1, 0, FOREVER);
+		this->Number("price", s.extra, 100, -40000, 10000000);
+		this->Number("keep", s.keep, 10, 100, 20000);
+		this->Number("speed", s.kmh, 1, 0, 600);
+		this->Choice("own-trains", s.own, YES_NO);
 	}
 	void Thing(CargoSpec &s)
 	{
@@ -450,7 +477,6 @@ std::string Odd(const TrainModel &m)
 	if (m.engine && (m.power < 10 || m.pull < 5 || m.kmh < 10)) return "An engine needs power, pull and speed.";
 	if (!m.engine && m.room < 1) return "A wagon needs room for cargo.";
 	if ((m.load == NOTHING) != (m.room == 0) || (m.room > 0 && m.speed < 1)) return "Room for cargo needs \"cargo\" and \"loading\", and the other way around.";
-	if (SpecOf(m.needs).from == 0) return "This track does not exist yet.";
 	return "";
 }
 template <class M> std::string Odd(const M &m) { return m.load == NOTHING || m.room < 1 || m.speed < 1 ? "It needs \"cargo\", \"room\" and \"loading\"." : ""; }
@@ -465,6 +491,12 @@ std::string Odd(const BuildingSpec &s)
 	return !s.homes && !s.jobs && (s.often[0] || s.often[1] || s.often[2] || s.often[3]) ? "A house needs homes or jobs." : "";
 }
 std::string Odd(const CargoSpec &) { return ""; }
+std::string Odd(const BridgeSpec &) { return ""; }
+std::string Odd(const RailSpec &s)
+{
+	if (s.from < 1) return "Say from which year it is there, such as: from 1964.";
+	return s.kmh && s.kmh < 20 ? "Trains cannot run so slowly. 0 means no limit." : "";
+}
 std::string Odd(const WorksSpec &s)
 {
 	bool in = false, out = false;
@@ -499,9 +531,13 @@ static std::unique_ptr<Catalog> BuiltIn()
 	for (int k = 0; k < WORKS; k++) { c->works.push_back(OwnWorks(Works(k))); c->years.push_back({0, FOREVER}); }
 	c->years[size_t(Works::OilRig)] = {tune::RIG_FROM, tune::RIG_UNTIL};
 	for (int k = 0; k <= CARGOS; k++) c->cargos.push_back(OwnCargo(Cargo(k)));
+	for (int k = 0; k < int(BridgeKind::COUNT); k++) c->bridges.push_back(OwnBridge(BridgeKind(k)));
+	for (int k = 0; k < int(Rail::COUNT); k++) c->rails.push_back(OwnRail(Rail(k)));
 	auto keys = [&](Good kind, const auto &list, size_t count) { for (size_t i = 0; i < count; i++) c->from[size_t(kind)].push_back({KeyOf(list[i].name), int32_t(i), "", -1}); };
 	keys(Good::Train, c->trains, c->trains.size()); keys(Good::Road, c->roads, c->roads.size()); keys(Good::Ship, c->ships, c->ships.size()); keys(Good::Aircraft, c->planes, c->planes.size());
-	keys(Good::House, c->houses, c->houses.size()); keys(Good::Industry, c->works, c->works.size()); keys(Good::Cargo, c->cargos, size_t(CARGOS));
+	keys(Good::House, c->houses, c->houses.size()); keys(Good::Industry, c->works, c->works.size()); keys(Good::Cargo, c->cargos, size_t(CARGOS)); keys(Good::Bridge, c->bridges, c->bridges.size());
+	c->from[size_t(Good::Bridge)][0].key.clear(); // Auto is a choice, not a bridge.
+	for (size_t k = 0; k < std::size(RAILS); k++) c->from[size_t(Good::Track)].push_back({RAILS[k], int32_t(k), "", -1});
 	/* The numbers after the last built-in ones mean "none", so nothing real may stand there. */
 	c->houses.push_back(c->houses.back());
 	c->houses.back().once = true; c->houses.back().homes = c->houses.back().jobs = 0;
@@ -509,6 +545,10 @@ static std::unique_ptr<Catalog> BuiltIn()
 	c->works.push_back(c->works.back());
 	c->works.back().climates = 0; c->works.back().often = 0;
 	c->years.push_back({FOREVER, 0});
+	c->bridges.push_back(OwnBridge(BridgeKind::Stone));
+	c->bridges.back().from = FOREVER + 1;
+	c->rails.push_back(OwnRail(Rail::Maglev)); // From no year at all.
+	c->from[size_t(Good::Bridge)].push_back({}); c->from[size_t(Good::Track)].push_back({});
 	c->from[size_t(Good::House)].push_back({}); c->from[size_t(Good::Industry)].push_back({});
 	for (const WorksSpec &s : c->works) c->slots.push_back(SlotsFor(s));
 	return c;
@@ -525,6 +565,8 @@ template <class C, class F> static auto With(C &c, Good kind, F &&f)
 		case Good::House: return f(c.houses);
 		case Good::Industry: return f(c.works);
 		case Good::Cargo: return f(c.cargos);
+		case Good::Bridge: return f(c.bridges);
+		case Good::Track: return f(c.rails);
 		default: return f(c.names);
 	}
 }
@@ -547,7 +589,7 @@ std::string Catalog::Describe(Good kind, int number) const
 	std::string key = o.key;
 	if (const size_t cut = key.find(':'); cut != std::string::npos) key = key.substr(cut + 1);
 	std::string out = kind == Good::Cargo ? "change cargo " + key + "\n" : std::string(WordOf(kind)) + " " + key + "\n";
-	if (kind < Good::Cargo) out += "\tlike " + this->from[size_t(kind)][size_t(o.like)].key + "\n";
+	if (kind < Good::Cargo || kind > Good::Names) out += "\tlike " + this->from[size_t(kind)][size_t(o.like)].key + "\n";
 	if (kind == Good::Industry && this->years[size_t(number)] != std::pair<int32_t, int32_t>{0, FOREVER}) f.out += "\tyears " + std::to_string(this->years[size_t(number)].first) + (this->years[size_t(number)].second >= FOREVER ? "" : " " + std::to_string(this->years[size_t(number)].second)) + "\n";
 	return out + f.out + (o.picture.empty() ? "" : "\tpicture " + o.picture + "\n");
 }
@@ -589,7 +631,7 @@ std::unique_ptr<Catalog> MakeCatalog(const std::vector<UsedAddOn> &used, std::ve
 				using Thing = std::remove_reference_t<decltype(things[0])>;
 				std::vector<Origin> &list = c->from[size_t(b.kind)];
 				Form f(*c);
-				f.options = &options;
+				f.options = &options; f.mine = a.key + ":";
 				Thing now{};
 				Origin origin;
 				std::pair<int32_t, int32_t> years{0, FOREVER};
@@ -601,10 +643,10 @@ std::unique_ptr<Catalog> MakeCatalog(const std::vector<UsedAddOn> &used, std::ve
 					if constexpr (std::is_same_v<Thing, WorksSpec>) years = c->years[size_t(at)];
 				} else {
 					if (c->Find(b.kind, a.key + ":" + b.key) >= 0) return wrong(b.line, "This key is there twice.");
-					if (things.size() >= (b.kind == Good::House || b.kind == Good::Industry || b.kind == Good::Names ? size_t(MOST_KINDS) : MOST_MODELS)) return wrong(b.line, "There are too many of these.");
+					if (things.size() >= (b.kind == Good::House || b.kind >= Good::Industry ? size_t(MOST_KINDS) : MOST_MODELS)) return wrong(b.line, "There are too many of these.");
 					if constexpr (!std::is_same_v<Thing, NameParts>) {
 						/* Everything is like something else at first. Then the text only says what is different. */
-						if (b.lines.empty() || b.lines[0].word != "like") return wrong(b.line, "The first line must be \"like\" and something that exists, such as: like " + list[0].key + ".");
+						if (b.lines.empty() || b.lines[0].word != "like") return wrong(b.line, "The first line must be \"like\" and something that exists, such as: like " + (list[0].key.empty() ? list[1] : list[0]).key + ".");
 						const int like = find(b.kind, b.lines[0].rest);
 						if (like < 0) return wrong(b.lines[0].number, "There is no " + std::string(WordOf(b.kind)) + " \"" + b.lines[0].rest + "\".");
 						now = things[size_t(like)];
@@ -646,6 +688,7 @@ std::unique_ptr<Catalog> MakeCatalog(const std::vector<UsedAddOn> &used, std::ve
 				if (bad) return;
 				if (!wanted) return tell("leaves out " + thing + ", because of a setting");
 				if (const std::string odd = Odd(now); !odd.empty()) return wrong(b.line, odd);
+				if constexpr (std::is_same_v<Thing, TrainModel>) if (const RailSpec &on = c->rails[size_t(now.needs)]; on.from == 0) return wrong(b.line, std::string("There is no year yet for this track. Write before it: change track ") + RAILS[size_t(on.like)] + ", and below that: from 1964.");
 				if constexpr (std::is_same_v<Thing, WorksSpec>) if (!b.change && now.siting == Siting::Offshore) return wrong(b.line, "Only the oil rig can stand in the sea.");
 				if constexpr (std::is_same_v<Thing, NameParts>) {
 					if (!*now.name) now.name = f.Keep(b.key);
@@ -699,6 +742,8 @@ const std::vector<TrainModel> &TrainModels() { return Goods().trains; }
 const std::vector<RoadModel> &RoadModels() { return Goods().roads; }
 const std::vector<ShipModel> &ShipModels() { return Goods().ships; }
 const std::vector<PlaneModel> &PlaneModels() { return Goods().planes; }
+const BridgeSpec &SpecOf(BridgeKind kind) { const auto &all = Goods().bridges; return all[size_t(kind) < all.size() ? size_t(kind) : size_t(BridgeKind::COUNT)]; }
+const RailSpec &SpecOf(Rail rail) { const auto &all = Goods().rails; return all[size_t(rail) < all.size() ? size_t(rail) : size_t(Rail::COUNT)]; }
 const CargoSpec &SpecOf(Cargo kind) { return Goods().cargos[std::min(size_t(kind), size_t(CARGOS))]; }
 const WorksSpec &SpecOf(Works kind) { const auto &all = Goods().works; return all[std::min(size_t(kind), all.size() - 1)]; }
 const Slots &SlotsOf(Works kind) { const auto &all = Goods().slots; return all[std::min(size_t(kind), all.size() - 1)]; }
@@ -706,6 +751,8 @@ bool InTime(Works kind, int32_t year) { const auto &all = Goods().years; const a
 const BuildingSpec &SpecOf(BuildingKind kind) { const auto &all = Goods().houses; return all[std::min(size_t(kind), all.size() - 1)]; }
 template <> uint64_t Beyond<Works>() { const size_t n = Goods().works.size(); return n > size_t(WORKS) + 1 ? n : size_t(WORKS); }
 template <> uint64_t Beyond<BuildingKind>() { const size_t n = Goods().houses.size(); return n > size_t(BUILDINGS) + 1 ? n : size_t(BUILDINGS); }
+template <> uint64_t Beyond<BridgeKind>() { const size_t n = Goods().bridges.size(); return n > size_t(BridgeKind::COUNT) + 1 ? n : size_t(BridgeKind::COUNT); }
+template <> uint64_t Beyond<Rail>() { const size_t n = Goods().rails.size(); return n > size_t(Rail::COUNT) + 1 ? n : size_t(Rail::COUNT); }
 template <> uint64_t Beyond<NameStyle>() { const size_t n = Goods().names.size(); return size_t(NameStyle::COUNT) + (n ? n + 1 : 0); }
 
 /* ---------------------------------------------------------------- Presets */

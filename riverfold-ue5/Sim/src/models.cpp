@@ -85,7 +85,7 @@ void RealTrain::Refresh()
 		if (x.kmh > 0) m.kmh = std::min(m.kmh, x.kmh);
 		if (x.kmh > 0 && x.engine) m.engine_kmh = std::min(m.engine_kmh, x.kmh);
 		m.power += x.power; m.pull += x.pull;
-		m.needs = std::max(m.needs, x.needs);
+		if (&c == &this->cars.front() || Carries(x.needs, m.needs)) m.needs = x.needs; // All were bought on one track, so one of them asks the most.
 	}
 	for (const Hold &h : this->holds) for (const Packet &p : h.load.packets) kilograms += int64_t(p.amount) * SpecOf(p.kind).kilograms;
 	m.mass = double(kilograms);

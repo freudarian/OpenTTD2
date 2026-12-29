@@ -287,7 +287,7 @@ Railway::Route Railway::Find(const RealTrain &t, Part from, double start, const 
 		std::vector<Part> next = tr.After(p);
 		for (Part n : next) {
 			const Edge &track = *net.GetEdge(n.edge);
-			if (track.rail < t.made.needs || (track.owner != left && !this->Welcome(track.owner, t.company))) continue;
+			if (!Carries(track.rail, t.made.needs) || (track.owner != left && !this->Welcome(track.owner, t.company))) continue;
 			double more = 0;
 			if (auto l = this->on.find(n.edge); l != this->on.end()) for (uint32_t id : l->second) if (id != t.id) { more = TAKEN_COST; break; }
 			reach(n, more, false);

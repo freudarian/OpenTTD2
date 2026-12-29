@@ -163,7 +163,7 @@ public:
 	/** Seconds until the track that a train waits for will probably be free. -1: nobody can know. */
 	int FreeIn(const RealTrain &train, const Scene &scene, int depth = 0) const;
 	bool Welcome(uint8_t owner, uint8_t company) const; ///< Trains of this company may drive on the tracks of that one.
-	bool May(const RealTrain &train, const Edge &edge) const { return edge.rail >= train.made.needs && this->Welcome(edge.owner, train.company); }
+	bool May(const RealTrain &train, const Edge &edge) const { return Carries(edge.rail, train.made.needs) && this->Welcome(edge.owner, train.company); }
 	bool KeptFrom(uint32_t berth, uint32_t list) const { auto k = this->kept.find(berth); return k != this->kept.end() && k->second != list && this->lists.contains(k->second); }
 	std::string StatusOf(const RealTrain &train, const Scene &scene) const; ///< One clear sentence.
 	struct Light { bool green; uint32_t train; }; ///< For whom it is green, or because of whom it is red.

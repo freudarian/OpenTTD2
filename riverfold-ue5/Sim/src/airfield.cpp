@@ -344,15 +344,30 @@ FieldGround GroundFor(const Place &place, const Surroundings *around, const Fiel
 	const Vec2 reach = place.land ? place.land->Reach() : Vec2{REGION_HALF, REGION_HALF};
 	double sum = 0;
 	int wet = 0;
+	/* Heights and water first, because they take nearly all of the time. */
+	struct Look { double height = 0, water = 0; bool wet = false; };
+	std::vector<Look> looks(size_t((nx + 1) * (ny + 1)));
+	auto spot = [&](int i, int k) { return start + along * Lerp(m.x0, m.x1, double(i) / nx) + aside * Lerp(m.y0, m.y1, double(k) / ny); };
+	auto look = [&](int i) {
+		for (int k = 0; k <= ny; k++) {
+			const Vec2 p = spot(i, k);
+			if (std::abs(p.x) > reach.x - 60 || std::abs(p.y) > reach.y - 60) continue;
+			Look &l = looks[size_t(i * (ny + 1) + k)];
+			l.height = place.Height(p);
+			l.water = place.land ? place.land->Water(p.x, p.y, l.height) : place.map ? place.map->Water(p.x, p.y, l.height) : l.height < 0 ? 0 : MapPlan::NO_WATER;
+			l.wet = l.water != (place.land ? Terrain::NO_WATER : MapPlan::NO_WATER);
+		}
+	};
+	if (around && around->workers) (*around->workers)(nx + 1, look); else for (int i = 0; i <= nx; i++) look(i);
 	for (int i = 0; i <= nx; i++) for (int k = 0; k <= ny; k++) {
-		const Vec2 p = start + along * Lerp(m.x0, m.x1, double(i) / nx) + aside * Lerp(m.y0, m.y1, double(k) / ny);
+		const Vec2 p = spot(i, k);
 		if (std::abs(p.x) > reach.x - 60 || std::abs(p.y) > reach.y - 60) return fail(p, "This is too close to the edge of the map.");
-		const double h = place.Height(p);
+		const Look &seen = looks[size_t(i * (ny + 1) + k)];
+		const double h = seen.height;
 		if (h < 0.8) return fail(p, "A part of the airport would lie in the water.");
-		if (place.Wet(p)) {
+		if (seen.wet) {
 			/* A brook goes through a pipe below it. A river, a lake or a canal does not. */
-			const double level = place.land ? place.land->Water(p.x, p.y, h) : place.map->Water(p.x, p.y, h);
-			if (level - h > BROOK_DEEP || ++wet > (nx + 1) * (ny + 1) * BROOK_PART) return fail(p, "A part of the airport would lie in the water.");
+			if (seen.water - h > BROOK_DEEP || ++wet > (nx + 1) * (ny + 1) * BROOK_PART) return fail(p, "A part of the airport would lie in the water.");
 		}
 		if (old && OnBays(*old, p, 0)) continue;
 		spots.push_back({p, h}); sum += h;

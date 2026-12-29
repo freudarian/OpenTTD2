@@ -130,8 +130,19 @@ void Woods::Undo(const std::vector<Change> &changes)
 std::vector<std::pair<int, int>> Woods::Along(const std::vector<Vec2> &line, double reach) const
 {
 	std::vector<std::pair<int, int>> out;
-	for (Vec2 q : line) for (int j = SpotOf(q.y - reach); j <= SpotOf(q.y + reach); j++) for (int i = SpotOf(q.x - reach); i <= SpotOf(q.x + reach); i++) {
-		if ((this->Where(i, j) - q).Length() < reach) out.push_back({j, i});
+	/* A stretch at a time, so that each spot is worked out once for all points of the stretch. An airport is wide. */
+	const double most = std::max(reach, 16.0);
+	for (size_t from = 0, to = 0; from < line.size(); from = to) {
+		Vec2 low = line[from], high = low;
+		for (to = from + 1; to < line.size(); to++) {
+			const Vec2 l{std::min(low.x, line[to].x), std::min(low.y, line[to].y)}, h{std::max(high.x, line[to].x), std::max(high.y, line[to].y)};
+			if (h.x - l.x > most || h.y - l.y > most) break;
+			low = l; high = h;
+		}
+		for (int j = SpotOf(low.y - reach); j <= SpotOf(high.y + reach); j++) for (int i = SpotOf(low.x - reach); i <= SpotOf(high.x + reach); i++) {
+			const Vec2 p = this->Where(i, j);
+			for (size_t k = from; k < to; k++) if ((p - line[k]).Length() < reach) { out.push_back({j, i}); break; }
+		}
 	}
 	std::sort(out.begin(), out.end());
 	out.erase(std::unique(out.begin(), out.end()), out.end());
@@ -358,9 +369,16 @@ void Scars::Mark(Vec2 low, Vec2 high, int32_t month, const std::function<bool(Ve
 
 void Scars::MarkAlong(const std::vector<Vec2> &line, double reach, int32_t month)
 {
-	for (size_t k = 0; k < line.size(); k += 2) {
-		Vec2 q = line[k], side{reach, reach};
-		this->Mark(q - side, q + side, month, [&](Vec2 p) { return (p - q).Length() < reach; });
+	/* Every second point. A stretch at a time, so that each cell is looked at once for all points of the stretch. */
+	const double most = std::max(reach, 16.0);
+	for (size_t from = 0, to = 0; from < line.size(); from = to) {
+		Vec2 low = line[from], high = low;
+		for (to = from + 2; to < line.size(); to += 2) {
+			const Vec2 l{std::min(low.x, line[to].x), std::min(low.y, line[to].y)}, h{std::max(high.x, line[to].x), std::max(high.y, line[to].y)};
+			if (h.x - l.x > most || h.y - l.y > most) break;
+			low = l; high = h;
+		}
+		this->Mark(low - Vec2{reach, reach}, high + Vec2{reach, reach}, month, [&](Vec2 p) { for (size_t k = from; k < to && k < line.size(); k += 2) if ((p - line[k]).Length() < reach) return true; return false; });
 	}
 }
 

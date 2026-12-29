@@ -1,6 +1,7 @@
 // Riverfold: checks of trains in a whole game: a line between two towns, building around it, saving and undo.
 // rail_test PART runs one part. The parts are in main().
 #include "common.h"
+#include "rv/addon.h"
 #include "rv/sound.h"
 #include "rv/save.h"
 #include "rv/tuning.h"
@@ -601,9 +602,65 @@ static void TestSound()
 	Check(good && kinds.contains(int(View::What::Train)) && kinds.contains(int(View::What::Town)) && kinds.contains(int(View::What::Valley)), "the camera that travels finds trains, towns and valleys", double(kinds.size()));
 }
 
+/** An add-on brings a narrow gauge with its own trains, a monorail, and a bridge. */
+static void TestKinds()
+{
+	const std::string text = "addon small\nname A\nmaker B\nlicense CC0\ntrack narrow\n\tlike plain\n\tname Narrow gauge\n\tfrom 1890\n\tprice -250\n\tkeep 70\n\tspeed 40\n\town-trains yes\n"
+		"track heavy\n\tlike electric\n\tname Heavy track\n\tfrom 1900\n\tprice 700\nchange track monorail\n\tfrom 1910\ntrain mouse\n\tlike kestrel\n\tname Mouse\n\ttrack narrow\ntrain cart\n\tlike coach\n\tname Cart\n\ttrack narrow\n"
+		"train beam\n\tlike kestrel\n\ttrack monorail\nbridge rope\n\tlike hanging-bridge\n\tname Rope bridge\n\tfrom 1900\n\tspeed 50\n";
+	std::vector<AddOnProblem> wrong;
+	Check(UseAddOns({{text, {}}}, wrong), "an add-on with tracks and a bridge");
+	if (!wrong.empty()) { std::printf("  %d %s\n", wrong[0].line, wrong[0].text.c_str()); return; }
+	const Rail narrow = Rail(Goods().Find(Good::Track, "small:narrow")), heavy = Rail(Goods().Find(Good::Track, "small:heavy"));
+	const BridgeKind rope = BridgeKind(Goods().Find(Good::Bridge, "small:rope"));
+	Check(Known(narrow) && Known(rope) && !Known(Rail::COUNT) && LikeOf(rope) == BridgeKind::Hanging && LikeOf(heavy) == Rail::Electric, "they have numbers and pictures");
+	Check(Carries(heavy, Rail::Plain) && Carries(heavy, Rail::Electric) && !Carries(narrow, Rail::Plain) && !Carries(Rail::Plain, narrow) && !Carries(Rail::Monorail, Rail::Plain) && !Carries(Rail::Electric, heavy), "each carries the right trains");
+	const uint16_t mouse = uint16_t(Goods().Find(Good::Train, "small:mouse")), cart = uint16_t(Goods().Find(Good::Train, "small:cart")), beam = uint16_t(Goods().Find(Good::Train, "small:beam"));
+	World w = NewWorld(29, 8);
+	std::string why;
+	const Between b = Connect(w);
+	Check(b.ok, "two towns get a railway " + b.why);
+	if (!b.ok) return;
+	auto buy = [&](std::vector<uint16_t> models) { return w.Do({1, TrainCommand{BuyTrain{b.depot, models, 0}}}, Threads); };
+	Result r = buy({mouse});
+	Check(!r.ok, "not on plain track: " + r.message);
+	const ChangeRail all{-8000000, -8000000, 8000000, 8000000, narrow};
+	r = w.Do({1, all}, Threads);
+	Check(r.ok && r.cost > 0 && Healthy(w, why), "the whole line becomes narrow " + r.message + why, double(r.cost) / 100);
+	r = buy({Model("Kestrel")});
+	Check(!r.ok, "not on narrow track: " + r.message);
+	r = buy({beam});
+	Check(!r.ok, "and no monorail: " + r.message);
+	r = buy({mouse, cart, cart});
+	Check(r.ok, "its own train " + r.message);
+	if (!r.ok) return;
+	const uint32_t id = r.id;
+	Order there, back;
+	there.target = b.to; back.target = b.from;
+	w.Do({1, TrainCommand{SetOrders{id, {there, back}}}}, Threads);
+	Check(w.Do({1, TrainCommand{RunTrain{id, true}}}, Threads).ok, "leaves");
+	double fastest = 0;
+	bool busy = false;
+	for (int i = 0; i < 5000; i++) {
+		Run(w, 1);
+		fastest = std::max(fastest, w.Rail()->trains.at(id).speed);
+		if (i == 2500) { ChangeRail plain = all; plain.rail = Rail::Plain; const Result no = w.Do({1, plain}, Threads); busy = no.message.find("rain") != std::string::npos; if (no.ok) w.Do({1, Undo{}}, Threads); }
+	}
+	Check(busy, "nobody takes the track away under the train");
+	Check(fastest * 3.6 > 30 && fastest * 3.6 < 41, "never faster than the track allows", fastest * 3.6);
+	auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
+	Check(copy && copy->Digest() == w.Digest(), "a loaded game is the same " + why);
+	w.Do({1, Settle{}}, Threads);
+	if (copy) { Run(w, 2000); Run(*copy, 2000); Check(copy->Digest() == w.Digest(), "and goes on in the same way"); }
+	auto load = [&] { int n = 0; for (const auto &h : w.Rail()->trains.at(id).holds) for (const auto &p : h.load.packets) n += p.amount; return n; };
+	for (int i = 0; i < 12 * World::MONTH && !load(); i++) Run(w, 1);
+	Check(load() > 0, "and people travel with it: " + Status(w, id), load());
+	Check(BestBridge(1905, 1800, 30) == rope && Unfit(rope, 1899, 100, 10) != "", "the usual kind finds a new bridge when nothing else is long enough");
+}
+
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"kinds", TestKinds}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

@@ -125,6 +125,10 @@ Channel ChannelOf(const Edge &e)
 		const double s = double(i) * e.Spacing(), level = e.Z(s);
 		Channel::Point p{e.line[i], level, level - CANAL_DEPTH, CANAL_HALF, e.bridge[i] != uint8_t(Bed::Bridge), e.bridge[i] == uint8_t(Bed::Ground), beside.line[i].z + 0.6};
 		for (const Lock &l : e.locks) if (std::abs(s - l.s) < LOCK_LONG / 2) { p.half = LOCK_HALF; p.level = l.Low(); p.bed = l.Low() - CANAL_DEPTH; } else if (std::abs(s - l.Gate()) < 3) { p.half = LOCK_HALF; p.bed = l.Low() - CANAL_DEPTH; } // The sill lies behind the gate.
+		/* The heads keep the walls 6 m from the middle up to 52 m, then they widen to the banks. */
+		for (const Lock &l : e.locks) if (const double far = std::abs(s - l.s); far < LOCK_ROOM / 2) p.half = std::min(p.half, LOCK_HALF + std::max(0.0, far - 52) / 3 * (CANAL_HALF - LOCK_HALF));
+		/* Where the land comes down below a lock it has walls, and must not come through them. */
+		if (p.banks && !e.LockNear(s) && p.fill > level + 0.61) p.margin = 1.5;
 		c.points.push_back(p);
 	}
 	return c;

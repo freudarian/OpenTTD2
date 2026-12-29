@@ -512,9 +512,11 @@ void Terrain::Shape(const std::vector<Corridor> &corridors, const Parallel &para
 static std::map<int, std::vector<const Channel::Point *>> NearChannels(const std::vector<Channel> &canals)
 {
 	std::map<int, std::vector<const Channel::Point *>> lists;
+	double widest = 0;
+	for (const Channel &c : canals) for (const Channel::Point &q : c.points) widest = std::max(widest, q.half);
 	for (const Channel &c : canals) for (const Channel::Point &q : c.points) {
 		if (!q.dig) continue;
-		const double reach = q.half + 3;
+		const double reach = widest + 3; // As in AlongChannels, also across the edge of a tile.
 		for (int ty = std::max(0, TileOf(int(std::floor(q.p.y - reach)))); ty <= std::min(TILE_COUNT - 1, TileOf(int(std::ceil(q.p.y + reach)))); ty++) for (int tx = std::max(0, TileOf(int(std::floor(q.p.x - reach)))); tx <= std::min(TILE_COUNT - 1, TileOf(int(std::ceil(q.p.x + reach)))); tx++) lists[ty * TILE_COUNT + tx].push_back(&q);
 	}
 	return lists;
@@ -525,8 +527,11 @@ template <class F> static void AlongChannels(int tile, const std::vector<const C
 {
 	const LandRect rect = TileRect(tile);
 	std::vector<std::pair<double, const Channel::Point *>> near(TILE * TILE, {1e18, nullptr});
+	/* A narrow point next to a wide one must win on its own ground, so all look equally far. */
+	double widest = 0;
+	for (const Channel::Point *q : list) widest = std::max(widest, q->half);
 	for (const Channel::Point *q : list) {
-		const double reach = q->half + 3;
+		const double reach = widest + 3;
 		for (int y = std::max(rect.y0, int(std::ceil(q->p.y - reach))); y <= std::min(rect.y1, int(std::floor(q->p.y + reach))); y++) for (int x = std::max(rect.x0, int(std::ceil(q->p.x - reach))); x <= std::min(rect.x1, int(std::floor(q->p.x + reach))); x++) {
 			const double dx = x - q->p.x, dy = y - q->p.y, square = dx * dx + dy * dy;
 			auto &best = near[size_t((y - rect.y0) * TILE + x - rect.x0)];
@@ -551,8 +556,8 @@ void Terrain::Dig(const std::vector<Channel> &canals, const Parallel &parallel, 
 		AlongChannels(number, *jobs[size_t(n)].second, [&](const Channel::Point &q, double far, size_t at) {
 			/* Flat in the middle, and sides of about 45 degrees. A lock has walls. */
 			const double side = q.banks ? std::min(q.half * 0.4, 0.9 * (q.level - q.bed)) : 4, inner = q.half - side;
-			const double z = far <= inner ? q.bed : Lerp(q.bed, q.level + 0.3, (far - inner) / (side + 0.5));
-			if (far < q.half + 0.5 && float(z) < tile->height[at]) { tile->height[at] = float(z); changed = true; }
+			const double z = far <= inner ? q.bed : Lerp(q.bed, q.level + 0.3, std::min(1.0, (far - inner) / (side + 0.5)));
+			if (far < q.half + q.margin && float(z) < tile->height[at]) { tile->height[at] = float(z); changed = true; }
 			if (far > q.half + 1.5) return;
 			if (!q.banks) {
 				/* Where the shore was dug away the water of the river or lake comes in. */
@@ -580,7 +585,7 @@ void Terrain::Drain(const std::vector<Channel> &canals, std::vector<LandChange> 
 		auto tile = std::make_shared<LandTile>(*old);
 		AlongChannels(number, list, [&](const Channel::Point &q, double far, size_t at) {
 			(*water)[at] = LandTile::BY_MAP;
-			if (q.banks && far < q.half + 0.5) tile->height[at] = std::max(tile->height[at], float(q.fill));
+			if (q.banks && far < q.half + q.margin) tile->height[at] = std::max(tile->height[at], float(q.fill));
 		});
 		if (std::all_of(water->begin(), water->end(), [](float v) { return v == LandTile::BY_MAP; })) tile->water = nullptr; else tile->water = water;
 		this->Put(number, tile, log);

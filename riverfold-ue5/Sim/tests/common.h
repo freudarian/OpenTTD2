@@ -55,7 +55,7 @@ static bool SoundCanal(const World &w, const Edge &e, std::string &why)
 		if (std::abs(e.z[i] - level) > 1e-9) return bad("water that is not level", e.At(s), e.z[i] - level);
 		if (e.bridge[i] == uint8_t(Bed::Bridge)) continue;
 		const Vec2 side = e.path.Direction(s).Left();
-		const Lock *lock = e.LockNear(s, LOCK_LONG / 2 + 4);
+		const Lock *lock = e.LockNear(s);
 		for (double off : {-5.0, 0.0, 5.0}) {
 			const Vec2 q = e.line[i] + side * (lock ? off * 0.6 : off);
 			const double ground = w.land.Height(q.x, q.y), deep = level - ground;

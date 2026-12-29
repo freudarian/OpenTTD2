@@ -4,13 +4,32 @@ name Alpine valley
 maker Riverfold
 version 1
 license CC0
-about A mountain railway, a post bus, a cheese dairy and names for towns in the Alps.
+about A mountain railway, a narrow-gauge line, a covered bridge, a post bus, a cheese dairy and names for towns in the Alps.
 
 setting cost 100 50 200 10 Prices of its vehicles, in per cent
 setting dairy 1 0 1 1 Cheese dairies
 
 # With a sound and a model of your own in this folder, take away the # here and at picture:
 #file sound edelweiss-whistle sounds/whistle.ogg
+
+bridge covered-bridge
+	like timber-trestle
+	name Covered bridge
+	from 1890
+	price 80
+	longest 60
+	highest 14
+	speed 60
+	pillars 20
+
+track narrow-gauge
+	like plain
+	name Narrow gauge
+	from 1890
+	price -250
+	keep 70
+	speed 60
+	own-trains yes
 
 train edelweiss
 	like badger
@@ -29,6 +48,24 @@ train saloon
 	about Windows up to the roof, for people who came for the view.
 	years 1925
 	room 48
+
+train marmot
+	like molehill
+	name Little Marmot
+	about Red and round. Stops for hikers, and for cows.
+	years 1890
+	price 160000 x cost
+	speed 50
+	track narrow-gauge
+
+train meadow-coach
+	like coach
+	name Meadow coach
+	about Open windows and wooden benches.
+	years 1890
+	price 30000 x cost
+	room 40
+	track narrow-gauge
 
 road post-bus
 	like ladybird

@@ -54,16 +54,29 @@ struct BridgeSpec {
 	int32_t speed;           ///< Kilometres an hour.
 	int32_t span;            ///< About how far its pillars stand apart, for the picture.
 	double room;             ///< Metres that its arch or cables stand out beyond the deck, on each side.
+	bool water;              ///< Strong enough for a canal.
 };
+template <> uint64_t Beyond<BridgeKind>(); ///< Add-ons bring more, from COUNT + 1. LikeOf() says how those look.
 const BridgeSpec &SpecOf(BridgeKind kind);
 /** Why this kind cannot be built, or empty. */
 std::string Unfit(BridgeKind kind, int32_t year, double length, double height, double room = 100); ///< Room: see RoomBeside.
 BridgeKind BestBridge(int32_t year, double length, double height, double room = 100); ///< What Auto means. Auto: nothing fits.
 
-/** Kinds of track. A later kind also carries the trains of an earlier one, except for the last two. */
+/** Kinds of track. Carries() says which trains can run where. */
 enum class Rail : uint8_t { Plain, Electric, Monorail, Maglev, COUNT };
-struct RailSpec { const char *name; int32_t from; int64_t extra; }; ///< Year, and what each metre costs more than plain track, in cents. Year 0: not made yet.
+struct RailSpec {
+	const char *name;
+	int32_t from;            ///< Year. 0: not made yet.
+	int64_t extra;           ///< What each metre costs more than plain track, in cents.
+	int32_t keep;            ///< What it costs to keep, in thousandths of plain track.
+	int32_t kmh;             ///< The highest speed that it allows. 0: only bends and slopes hold trains up.
+	bool own;                ///< Only for trains that are made for it.
+	Rail like;               ///< The built-in one that it is a kind of.
+};
+template <> uint64_t Beyond<Rail>();       ///< Add-ons bring more, from COUNT + 1.
 const RailSpec &SpecOf(Rail rail);
+/** Whether a train that needs one kind can run on another. Wires do not disturb a steam engine, and a beam carries no wheels made for rails. */
+bool Carries(Rail track, Rail needs);
 
 /** Kinds of roads. Town streets are what towns build. */
 enum class RoadKind : uint8_t { Street, Country, Avenue, Highway, Tramway, Footpath, Cyclepath, COUNT };

@@ -148,13 +148,22 @@ std::string Blocked(const Place &place, const Surroundings *around, Vec2 back, V
 		const double side = e.kind == Kind::Road ? SpecOf(e.road).half + SpecOf(e.road).side + 0.5 : 2.6;
 		for (Vec2 q : e.line) if (inside(q, side)) { where = q; return e.kind == Kind::Road ? "A road is in the way." : "A track is in the way."; }
 	}
-	for (double s = 0; s <= deep; s += 6) for (double w = -length / 2; w <= length / 2 + 0.1; w += 6) {
-		const Vec2 q = back + out * s + along * w;
-		where = q;
-		if (place.layout && OnPlatform(*place.layout, q, 1)) return "Another part of a station is in the way.";
-		if (around) if (around->ForeignLand(q)) return "This land belongs to another company.";
-		if (around) if (const char *what = around->InTheWay({q.x, q.y, place.Height(q)}, 2)) return std::string(what) + " is in the way. Choose another place.";
-	}
+	/* Each row is looked at alone, and the first row with something in it counts. */
+	struct Row { std::string why; Vec2 where; };
+	std::vector<Row> rows(size_t(deep / 6) + 1);
+	auto look = [&](int i) {
+		for (double w = -length / 2; w <= length / 2 + 0.1; w += 6) {
+			const Vec2 q = back + out * (i * 6.0) + along * w;
+			Row &row = rows[size_t(i)];
+			row.where = q;
+			if (place.layout && OnPlatform(*place.layout, q, 1)) row.why = "Another part of a station is in the way.";
+			else if (around && around->ForeignLand(q)) row.why = "This land belongs to another company.";
+			else if (const char *what = around ? around->InTheWay({q.x, q.y, place.Height(q)}, 2) : nullptr) row.why = std::string(what) + " is in the way. Choose another place.";
+			if (!row.why.empty()) return;
+		}
+	};
+	if (around && around->workers) (*around->workers)(int(rows.size()), look); else for (int i = 0; i < int(rows.size()); i++) look(i);
+	for (const Row &row : rows) if (!row.why.empty()) { where = row.where; return row.why; }
 	return "";
 }
 
