@@ -75,6 +75,7 @@ std::vector<Fact> WhatIsHere(const World &world, Vec2 p, uint8_t company)
 
 	const Industry *works = nullptr;
 	for (const SitePtr &s : *e.Sites()) if (s->Distance(p) < 0.5) if (auto i = e.industries.find(s->id); i != e.industries.end()) works = &i->second;
+	const Landmark *mark = world.Map()->LandmarkAt(p, 0);
 	uint32_t station = 0;
 	if (t.platform) {
 		if (auto b = layout.berths.find(t.platform); b != layout.berths.end()) station = b->second.station;
@@ -118,10 +119,11 @@ std::vector<Fact> WhatIsHere(const World &world, Vec2 p, uint8_t company)
 		} else add(About::Thing, edge.LockNear(s) ? "A lock in a canal" : "A canal");
 		if (edge.kind != Kind::Canal && edge.On(s) == Bed::Bridge) add(About::Bridge, Say("%s, %.0f m above the ground", SpecOf(edge.bridge_kind).name, std::max(0.0, edge.Z(s) - world.land.Height(p.x, p.y))));
 		if (edge.kind != Kind::Canal && edge.On(s) == Bed::Tunnel) add(About::Bridge, Say("In a tunnel, %.0f m deep", std::max(0.0, world.land.Height(p.x, p.y) - edge.Z(s))));
-	} else thing = false;
+	} else if (mark) add(About::Thing, mark->name);
+	else thing = false;
 
 	const uint8_t land_owner = world.Bought()->At(p);
-	if (thing && !t.building && !works) add(About::Owner, owner ? owner == company ? "It is yours" : "It belongs to " + CompanyName(e, owner) : "It belongs to the town");
+	if (thing && !t.building && !works && (owner || !mark)) add(About::Owner, owner ? owner == company ? "It is yours" : "It belongs to " + CompanyName(e, owner) : "It belongs to the town");
 	else if (land_owner) add(About::Owner, land_owner == company ? "Your land" : "Land of " + CompanyName(e, land_owner));
 	const double z = world.land.Height(p.x, p.y), water = world.land.Water(p.x, p.y, z);
 	if (water != Terrain::NO_WATER) add(About::Water, Say("Water, %.1f m deep", std::max(0.0, water - z)));
@@ -147,13 +149,13 @@ std::vector<Fact> WhatIsHere(const World &world, Vec2 p, uint8_t company)
 
 /* ---------------------------------------------------------------- The map */
 
-static constexpr uint32_t INK_ROAD = 0xff5a5a5e, INK_TRACK = 0xff241f1c, INK_TRAM = 0xff7a5a34, INK_PATH = 0xffc9b48a, INK_CANAL = 0xff4f8fb8, INK_HOUSE = 0xffb5563c, INK_WORKS = 0xff6b5b7b, INK_FIELD = 0xff8a8a96, INK_STOP = 0xfff2f2f2;
+static constexpr uint32_t INK_ROAD = 0xff5a5a5e, INK_TRACK = 0xff241f1c, INK_TRAM = 0xff7a5a34, INK_PATH = 0xffc9b48a, INK_CANAL = 0xff4f8fb8, INK_HOUSE = 0xffb5563c, INK_WORKS = 0xff6b5b7b, INK_FIELD = 0xff8a8a96, INK_STOP = 0xfff2f2f2, INK_LIGHT = 0xffd8443a, INK_MAST = 0xffb04a9a;
 static constexpr uint32_t INK_GOOD = 0xff3c9a4a, INK_FAIR = 0xffe0b83a, INK_BAD = 0xffc8402e, INK_QUIET = 0xff9a9a9a, INK_OTHERS = 0xffe08a3a, INK_PEOPLE = 0xff3f6fd0, INK_BULK = 0xff4a3b2e, INK_GOODS = 0xffd08a2c;
 
 const std::vector<MapKey> &KeysOf(MapView view)
 {
 	static const std::vector<MapKey> keys[int(MapView::COUNT)] = {
-		{{"Roads", INK_ROAD}, {"Tracks", INK_TRACK}, {"Trams", INK_TRAM}, {"Paths", INK_PATH}, {"Canals", INK_CANAL}, {"Buildings", INK_HOUSE}, {"Industries", INK_WORKS}, {"Airports", INK_FIELD}, {"Stations", INK_STOP}},
+		{{"Roads", INK_ROAD}, {"Tracks", INK_TRACK}, {"Trams", INK_TRAM}, {"Paths", INK_PATH}, {"Canals", INK_CANAL}, {"Buildings", INK_HOUSE}, {"Industries", INK_WORKS}, {"Airports", INK_FIELD}, {"Stations", INK_STOP}, {"Lighthouses", INK_LIGHT}, {"Transmitters", INK_MAST}},
 		{},
 		{{"The council likes you", INK_GOOD}, {"Fair", INK_FAIR}, {"The council refuses much", INK_BAD}},
 		{{"Served by you", INK_GOOD}, {"Only by others", INK_OTHERS}, {"By nobody", INK_QUIET}},
@@ -224,6 +226,7 @@ std::vector<uint32_t> DrawMap(const World &world, MapView view, Vec2 low, Vec2 h
 		for (size_t i = 0; i < edge->line.size(); i += step) dot(edge->line[i], half, colour);
 		dot(edge->line.back(), half, colour);
 	}
+	if (view == MapView::Network) for (const Landmark &l : world.Map()->Landmarks()) dot(l.p, std::max(Landmark::ROUND, 1.5 / sx), l.kind == LandmarkKind::Lighthouse ? INK_LIGHT : INK_MAST);
 	if (view == MapView::Flows) {
 		/* The largest last, so that it lies on top. A line is as wide as its flow, and lies to the right of the way it goes. */
 		struct Line { int32_t much; Stations::Way way; };

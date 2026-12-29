@@ -14,7 +14,7 @@ Ask it on the thread of the game when the mouse has stood still for a moment, no
 
 | View | What it shows |
 |---|---|
-| `Network` | Roads, tracks, trams, paths, canals, buildings, industries, stations |
+| `Network` | Roads, tracks, trams, paths, canals, buildings, industries, stations, lighthouses and transmitters (each at least 3 pixels wide) |
 | `Owners` | The same in the colours of the companies, and bought land |
 | `Towns` | Where a council decides, and what it thinks of the company |
 | `Service` | Which houses a stop reaches: mine, only of others, none |
