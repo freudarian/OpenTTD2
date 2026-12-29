@@ -154,6 +154,7 @@ public:
 	std::optional<rv::Page> NextPage();
 	std::optional<rv::Line> NextLine();
 	void ClosePage();
+	void SoundOnce(const rv::Noted& Once) { if (Later.Num() < 32) Later.Add({Once, 0}); } ///< A sound that the player asked for.
 	rv::Result Do(const decltype(rv::Command::what)& What); ///< The only way for a player to change something.
 	void WantPlan(const rv::Draft* Draft, const std::vector<rv::Draft>* More = nullptr);   ///< Call in each frame: what the player is drawing now, or nothing.
 	void WantMark(uint32 Edge);              ///< Shows a road or track in red. 0 is nothing.

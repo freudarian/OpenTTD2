@@ -197,6 +197,22 @@ void ARvPlayer::Select(const FVector2D& At)
 		if (const double Far = FVector2D::Distance(At, V.P) - ShipModels()[V.Model].length / 25.0; Far < Near) { Near = Far; Found = V.Id; }
 	for (const FRvPlaneView& V : Now.Planes) if (V.Company == 1)
 		if (const double Far = FVector2D::Distance(At, V.P) - PlaneModels()[V.Model].length / 25.0; Far < Near) { Near = Far; Found = V.Id; }
+	/* A click on the train or ship that is already chosen: it answers with its whistle or horn. */
+	if (Found && Found == Chosen && Tool == RvTrain)
+	{
+		Noted N;
+		N.sound = Sound::COUNT;
+		N.loud = 1;
+		for (const FRvTrainView& T : Now.Fleet) if (T.Id == Found && T.Cars.Num())
+		{
+			const TrainModel& M = TrainModels()[T.Cars[0].Model];
+			N.sound = VoiceOf(M) == Sound::Steam ? Sound::Whistle : Sound::Horn;
+			N.timbre = CallOf(M, Found);
+			N.p = {T.Cars[0].Front.X, T.Cars[0].Front.Y, T.Cars[0].Front.Z};
+		}
+		for (const FRvShipView& V : Now.Ships) if (V.Id == Found) { N.sound = Sound::ShipHorn; N.timbre = CallOf(ShipModels()[V.Model], Found); N.p = {V.P.X, V.P.Y, 0}; }
+		if (N.sound != Sound::COUNT) World->SoundOnce(N);
+	}
 	if (Found) { ChooseTool(RvTrain); Chosen = Found; Depot = 0; return; }
 	/* A hangar of an airport: its window sells aircraft. */
 	if (Now.Layout) for (const auto& [Id, S] : Now.Layout->slabs) if (S.field.size && S.field.hangars && !S.rig)

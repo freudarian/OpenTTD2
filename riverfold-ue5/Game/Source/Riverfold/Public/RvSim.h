@@ -125,6 +125,9 @@ struct FRvWorksInfo
 	TArray<FString> Takes, Makes;
 };
 struct FRvNewsLine { FString Date, Text; FVector2D Place = FVector2D::ZeroVector; bool bPlace = false; };
+/** Another company, for the window with all of them. */
+struct FRvFirm { uint8 Id = 0; FString Name, Manager; int64 Value = 0; int32 Rating = 0; bool bComputer = false, bForSale = false, bLetIn = false, bShares = false; };
+
 /** Books, towns and industries, for their windows. Made every two seconds. */
 struct FRvBooks
 {
@@ -134,6 +137,8 @@ struct FRvBooks
 	TArray<TPair<int32, std::array<int64_t, rv::ROWS>>> Years; ///< This year first.
 	TArray<rv::Quarter> Quarters;
 	int64 MostLoan = 0;
+	TArray<FRvFirm> Firms;                                 ///< All other companies.
+	bool bBuyAny = false;                                  ///< Also companies that are not for sale can be bought.
 };
 
 /** What the picture and the windows need from one moment of the world. It never changes, so any thread can read it while the rules go on. */

@@ -50,6 +50,9 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 			else if (Sheet == RvOneTown) { if (const auto* T = Books->Towns.FindByPredicate([&](const FRvTownInfo& I) { return I.Id == Subject; })) GoTo(T->Place, 700); }
 			else if (const auto* W = Books->Works.FindByPredicate([&](const FRvWorksInfo& I) { return I.Id == Subject; })) GoTo(W->Place, 350);
 			break;
+		case ERvAct::LetIn: Do(TrainCommand{LetIn{uint8_t(B.Value & 255), (B.Value & 256) != 0}}, (B.Value & 256) ? TEXT("Their trains may use your tracks") : TEXT("Their trains may no longer use your tracks")); break;
+		case ERvAct::Share: Do(StationCommand{ShareStations{uint8_t(B.Value & 255), (B.Value & 256) != 0}}, (B.Value & 256) ? TEXT("Their vehicles may stop at your stations") : TEXT("Their vehicles may no longer stop at your stations")); break;
+		case ERvAct::BuyFirm: Do(EconomyCommand{BuyCompany{uint8_t(B.Value)}}, TEXT("The company is yours")); break;
 		case ERvAct::Borrow: Do(EconomyCommand{Borrow{int64_t(B.Value) * 100}}, TEXT("The bank has paid")); break;
 		case ERvAct::Repay: Do(EconomyCommand{Repay{int64_t(B.Value) * 100}}, TEXT("Paid back to the bank")); break;
 		case ERvAct::Ask: Do(TownCommand{AskTown{Subject, Favour(B.Value)}}, TEXT("The council agrees")); break;
@@ -79,14 +82,15 @@ TArray<FString> ARvHud::Wrap(const FString& Text, float Wide, UFont* Font, float
 void ARvHud::DrawMenu(ARvPlayer& P, float S)
 {
 	if (!P.World->Now().Map) return;
-	const TCHAR* Names[] = {TEXT("Money"), TEXT("Towns"), TEXT("Industries"), TEXT("Stations"), TEXT("News")};
-	float X = Canvas->ClipX / 2 - 218 * S;
-	DrawRect(Back, X - 4 * S, 54 * S, 442 * S, 29 * S);
-	for (int32 i = 0; i < 5; i++)
+	const TCHAR* Names[] = {TEXT("Money"), TEXT("Towns"), TEXT("Industries"), TEXT("Stations"), TEXT("News"), TEXT("Companies")};
+	float X = Canvas->ClipX / 2 - 264 * S;
+	DrawRect(Back, X - 4 * S, 54 * S, 536 * S, 29 * S);
+	for (int32 i = 0; i < 6; i++)
 	{
 		const FString Name = Names[i];
 		const float Start = X;
-		Button(P, Name, X, 56 * S, S, ERvAct::Sheet, RvMoney + i, P.Sheet == RvMoney + i, true);
+		const int32 Which = i == 5 ? int32(RvFirms) : RvMoney + i;
+		Button(P, Name, X, 56 * S, S, ERvAct::Sheet, Which, P.Sheet == Which, true);
 		X = FMath::Max(X, Start + 88 * S);
 	}
 }
@@ -310,6 +314,26 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 			Bottom(Num);
 			break;
 		}
+		case RvFirms:
+		{
+			const int32 Num = Books.Firms.Num();
+			Open(TEXT("Other companies"), 110 + FMath::Max(1, Num) * 84);
+			if (!Num) { Say(TEXT("There are no other companies in this world."), Dim); break; }
+			for (const FRvFirm& F : Books.Firms)
+			{
+				Say(F.Name, Ink, 0, 1.1f);
+				Say(F.bComputer ? TEXT("run by the computer") : *(TEXT("run by ") + F.Manager), Dim, 300, 0.9f);
+				Y += 24 * S;
+				Say(FString::Printf(TEXT("Value: %s     Performance: %d of 1,000%s"), *Cash(F.Value), F.Rating, F.bForSale ? TEXT("     For sale") : TEXT("")), F.bForSale ? Gold : Ink, 0, 0.9f);
+				Y += 22 * S;
+				float Bx = X;
+				Button(P, F.bLetIn ? TEXT("Their trains use your tracks") : TEXT("Tracks closed to them"), Bx, Y, S, ERvAct::LetIn, F.Id | (F.bLetIn ? 0 : 256), F.bLetIn, true);
+				Button(P, F.bShares ? TEXT("They stop at your stations") : TEXT("Stations closed to them"), Bx, Y, S, ERvAct::Share, F.Id | (F.bShares ? 0 : 256), F.bShares, true);
+				Button(P, TEXT("Buy this company"), Bx, Y, S, ERvAct::BuyFirm, F.Id, false, F.bForSale || Books.bBuyAny);
+				Y += 38 * S;
+			}
+			break;
+		}
 		case RvNews:
 		{
 			const int32 Num = Books.News.Num();
@@ -405,7 +429,7 @@ void ARvPlayer::ShootSheets(float Delta)
 			}
 			case 5: OpenSheet(RvStations); break;
 			case 6: OpenSheet(RvNews); break;
-			case 7: OpenSheet(RvNoSheet); break;
+			case 7: OpenSheet(RvFirms); break;
 			case 8:
 			{
 				Page Sheet;
