@@ -1057,9 +1057,20 @@ static TSharedPtr<FRvGpuMesh> MakeLand(const FRvShared& Shared, const Network* N
 			{
 				const Vec2 D = Vec2(X + (K % N) * Step, Y + (K / N) * Step) - Middle;
 				const double Along = FMath::Abs(D.Dot(Way)), Off = FMath::Abs(D.Dot(Left));
-				/* The paving reaches 9 m from the middle: the edge of the land must end below it. */
-				const double Wide = FMath::Max(6.7, 9.0 - Step);
-				if (Along < 55 && Off < (Along < 52 ? Wide : Wide + (Along - 52) * 1.1)) { In[K] = true; bAny = true; }
+				/* The hole that the model asks for: 6.7 m to each side, and at the ends wider, to 10 m. Points just inside it move onto its edge: then the hole has the same shape however coarse the land is. */
+				const double Wide = Along < 52 ? 6.7 : 6.7 + (Along - 52) * 1.1;
+				if (Along < 55 && Off < Wide)
+				{
+					In[K] = true; bAny = true;
+					const double Sideways = Wide - Off, Lengthways = 55 - Along;
+					if (FMath::Min(Sideways, Lengthways) < 1.5 * Step)
+					{
+						const double SignOff = D.Dot(Left) < 0 ? -1 : 1, SignAlong = D.Dot(Way) < 0 ? -1 : 1;
+						const Vec2 To = Sideways <= Lengthways ? Middle + Way * D.Dot(Way) + Left * (SignOff * Wide) : Middle + Way * (SignAlong * 55) + Left * D.Dot(Left);
+						const FVector3f Old = M.Positions[K];
+						M.Positions[K] = FVector3f(Old.X + float((To.x - (X + (K % N) * Step)) * 100), Old.Y + float((To.y - (Y + (K / N) * Step)) * 100), float(Land.Height(To.x, To.y) * 100 - 6) + (Old.Z - float(Land.Height(X + (K % N) * Step, Y + (K / N) * Step) * 100)));
+					}
+				}
 				else if (Along < 52 && Off < 9.3) M.Positions[K].Z -= 6; // Just below the paving, so that its edge is straight.
 			}
 			if (!bAny) continue;
@@ -1068,7 +1079,7 @@ static TSharedPtr<FRvGpuMesh> MakeLand(const FRvShared& Shared, const Network* N
 			{
 				const uint32* T = &M.Indices[i];
 				if (T[0] >= uint32(N * N) || T[1] >= uint32(N * N) || T[2] >= uint32(N * N)) continue;
-				if (In[T[0]] || In[T[1]] || In[T[2]]) M.Indices.RemoveAt(i, 3, EAllowShrinking::No);
+				if (In[T[0]] && In[T[1]] && In[T[2]]) M.Indices.RemoveAt(i, 3, EAllowShrinking::No);
 			}
 		}
 	}

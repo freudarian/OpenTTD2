@@ -1145,8 +1145,8 @@ void ARvPlayer::ShootShips(float Delta)
 void ARvPlayer::ShootCanals(float Delta)
 {
 	struct FView { const TCHAR* Name; int32 Spot; double Distance, Yaw, Pitch; };
-	static const FView Views[] = {{TEXT("1-canal"), 0, 70, 25, -28}, {TEXT("2-canal-low"), 0, 26, 15, -12}, {TEXT("3-canal-far"), 0, 420, 40, -40}, {TEXT("4-lock"), 1, 80, 30, -30}, {TEXT("5-lock-low"), 1, 34, 12, -14}, {TEXT("6-lock-above"), 1, 130, 90, -60}};
-	static FVector2D Spots[2];
+	static const FView Views[] = {{TEXT("1-canal"), 0, 70, 25, -28}, {TEXT("2-canal-low"), 0, 26, 15, -12}, {TEXT("3-canal-far"), 0, 420, 40, -40}, {TEXT("4-lock"), 1, 80, 30, -30}, {TEXT("5-lock-low"), 1, 34, 12, -14}, {TEXT("6-lock-above"), 1, 130, 90, -60}, {TEXT("7-lock-end"), 2, 38, 50, -38}, {TEXT("8-lock-end-above"), 2, 40, 90, -80}, {TEXT("9-lock-other-end"), 3, 38, 230, -38}};
+	static FVector2D Spots[4];
 	static double Turn = 0;
 	if (TestWait == 0 && Shot == 0)
 	{
@@ -1169,11 +1169,11 @@ void ARvPlayer::ShootCanals(float Delta)
 			if (!Newest) continue;
 			const Vec2 M = Newest->path.At(Newest->Length() / 2), Dir = Newest->path.Direction(Newest->Length() / 2);
 			if (Built == 1 || !Newest->locks.empty()) { Spots[0] = FVector2D(M.x, M.y); Turn = FMath::RadiansToDegrees(FMath::Atan2(Dir.y, Dir.x)); }
-			if (!Newest->locks.empty()) { const Vec2 L = Newest->path.At(Newest->locks[0].s); Spots[1] = FVector2D(L.x, L.y); bLock = true; }
+			if (!Newest->locks.empty()) { const double S = Newest->locks[0].s; const Vec2 L = Newest->path.At(S), A2 = Newest->path.At(S - 50), B2 = Newest->path.At(S + 50); Spots[1] = FVector2D(L.x, L.y); Spots[2] = FVector2D(A2.x, A2.y); Spots[3] = FVector2D(B2.x, B2.y); bLock = true; }
 			UE_LOG(LogTemp, Display, TEXT("Riverfold canals: a canal of %.0f m with %d locks, water at %.1f m"), Newest->Length(), int32(Newest->locks.size()), Newest->Z(0));
 		}
 		UE_LOG(LogTemp, Display, TEXT("Riverfold canals: %d built, a lock: %d, last refusal: %s"), Built, int32(bLock), *Why);
-		if (!bLock) Spots[1] = Spots[0];
+		if (!bLock) Spots[1] = Spots[2] = Spots[3] = Spots[0];
 		/* With -RvAqueduct: a canal with raised ends, until one stands on an aqueduct. The views of the lock show it. */
 		if (FParse::Param(FCommandLine::Get(), TEXT("RvAqueduct"))) for (int32 Try = 0; Try < 60; Try++)
 		{
