@@ -1,5 +1,5 @@
 // Riverfold: rules that put the buildings of a town together. This runs in the game, and is safe on any thread.
-#include "rvart/town.h"
+#include "rvart/station.h"
 #include <algorithm>
 
 namespace rv::art {
@@ -21,6 +21,7 @@ struct Block {
 	V3 tint;
 	Top top = Top::Mansard;
 	bool closed[4] = {};      ///< Sides that stand against something: no windows, and no roof edge.
+	bool joined[4] = {};      ///< Closed, against something higher: its roof ends there without a wall of its own.
 	bool turret[4] = {};      ///< Round tower on the corner after a side.
 	double z = 0;             ///< Of its ground floor.
 	double round = 0;         ///< Radius of its corners. Only for glass.
@@ -62,7 +63,23 @@ public:
 		return std::move(this->out);
 	}
 
+	/** The building of a station. `floor` is the height of the platform minus .12. */
+	TownLook Station(const StationArt &a)
+	{
+		this->accent = a.accent;
+		this->floor = a.floor;
+		switch (a.look) {
+			case StationLook::Halt: this->Halt(); break;
+			case StationLook::Town: this->TownStation(); break;
+			case StationLook::Glass: this->GlassStation(); break;
+			default: break;
+		}
+		return std::move(this->out);
+	}
+
 private:
+	V3 accent{1, 1, 1};
+	double floor = 0;
 	const TownArt &art;
 	Random r;
 	TownLook out;
@@ -136,6 +153,7 @@ private:
 					if (floor == 0 && !b.upper && what == 2) { this->Lamp(this->Local(at, {.9, 1.33, 2.6}), 7); this->Lamp(this->Local(at, {.9, -1.33, 2.6}), 7); }
 					if (floor == 0 && !b.upper && what == 3) this->Lamp(this->Local(at, {1.2, 0, 2.8}), 6);
 				}
+				if (shut && b.joined[side]) continue;
 				if (shut) {
 					/* The wall between two houses goes up beside the roof. */
 					const Frame inner = at.Moved({-.34, 0, high}).Turned(Pi); // Its other side can be seen from the street.
@@ -183,7 +201,7 @@ private:
 		if (b.top == Top::Tower) { this->Add(piece::TOWER_ROOF, this->At({(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, b.High()}), WHITE, {(b.x1 - b.x0) / 3.6, (b.y1 - b.y0) / 3.6, 1}); return; }
 		/* The flat part of the roof. */
 		const double in = b.top == Top::Mansard ? .92 : .25, z = b.top == Top::Mansard ? b.High() + CITY_ROOF - .06 : b.High() + .12;
-		auto edge = [&](int side) { return b.closed[side] ? .28 : in; };
+		auto edge = [&](int side) { return b.joined[side] ? 0 : b.closed[side] ? .28 : in; };
 		this->Deck(b.x0 + edge(2), b.x1 - edge(0), b.y0 + edge(3), b.y1 - edge(1), z);
 	}
 
@@ -728,6 +746,135 @@ private:
 		this->out.marks.insert(this->out.marks.end(), look.marks.begin(), look.marks.end());
 	}
 
+	/* Stations. */
+	void In(int piece, V3 at, double yaw = 0, V3 tint = WHITE, double scale = 1) { this->Add(piece, this->At(at + V3{0, 0, this->floor}, yaw), tint, WHITE, scale); }
+	/** Clock of which the hands point up: the game turns them. */
+	void Dial(V3 at, double yaw, double size)
+	{
+		const V3 out{std::cos(yaw), std::sin(yaw), 0};
+		this->In(piece::WALL_CLOCK, at, yaw, WHITE, size);
+		this->In(piece::HAND_HOUR, at + out * (.14 * size), yaw, WHITE, size);
+		this->In(piece::HAND_MINUTE, at + out * (.15 * size), yaw, WHITE, size);
+	}
+	void WallLamp(V3 at, double yaw, double size = 1) { this->In(piece::WALL_LAMP, at, yaw, WHITE, size); this->Lamp(at + V3{.3 * std::cos(yaw), .3 * std::sin(yaw), this->floor}, 6); }
+	/** Steps down to the street. */
+	void Down(double x, double y, double z, double wide)
+	{
+		const double drop = this->floor + z - this->Land(x + .5, y);
+		const int count = std::clamp(static_cast<int>(std::ceil(drop / .17 - .3)), 0, 16);
+		for (int i = 0; i < count; i++) for (int k = 0; k < static_cast<int>(wide / 1.3 + .5); k++) this->In(piece::STEP, {x + i * .30, y + (k - (static_cast<int>(wide / 1.3 + .5) - 1) / 2.0) * 1.3, z - .02 - i * .17});
+	}
+
+	void Halt()
+	{
+		const V3 wall = this->Pick({0xE7B25E, 0xB9543F, 0x7FA08C, 0x8FB3BE, 0xE9D7B0});
+		this->In(piece::STATION_HALT, {}, 0, wall);
+		for (double k : {-1.0, 1.0}) {
+			this->Dial({k < 0 ? -4.74 : .09, 0, 3.98}, k > 0 ? 0 : Pi, .62);
+			this->In(piece::NAME_SIGN, {k < 0 ? -4.76 : .11, 0, 2.93}, k > 0 ? 0 : Pi, this->accent, .8);
+			for (double q : {-1.0, 1.0}) {
+				this->WallLamp({k < 0 ? -3.80 : -.60, q * 2.05, 2.0}, k > 0 ? 0 : Pi, .85);
+				this->In(piece::FLOWER_BOX, {k < 0 ? -3.70 : -.70, q * 3.275, 1.02}, k > 0 ? 0 : Pi, this->accent, .9);
+			}
+		}
+		this->In(piece::TUB, {-4.3, 4.6, .12}); this->In(piece::LUGGAGE, {-4.25, -3.3, .12}, Pi / 2, Rgb(0xB5793F), .85);
+		/* A garden to the street with a path to the passage. */
+		this->Down(.12, 0, .12, 2.6);
+		for (int i = 0; i < 2; i++) this->Stand(piece::LIGHT_PATH, 1.7 + i * 1.7, 0);
+		const V3 paint = Rgb(0xFBF7EA);
+		for (double k : {-1.0, 1.0}) {
+			for (int i = 0; i < 3; i++) this->Slope(piece::PICKETS, 3.8, k * (1.65 + i * 1.5), Pi / 2 * 0, paint);
+			for (double x : {.95, 2.45}) this->Slope(piece::PICKETS, x + .6, k * 5.4, Pi / 2, paint);
+			for (int i = 0; i < 7; i++) { const double y = k * (1.5 + i * .55), turn = this->r.In(0, 6), size = this->r.In(.8, 1.15); const bool bush = this->r.Chance(.35); this->Stand(bush ? piece::BUSH : piece::FLOWERS, .55, y, turn, size); }
+			for (int i = 0; i < 4; i++) { const double y = k * (1.5 + i * 1.0) + this->r.Around(.2), turn = this->r.In(0, 6); this->Stand(piece::FLOWERS, 3.3, y, turn, .9); }
+		}
+		this->Stand(piece::BENCH, 1.7, -2.9, 0, 1, this->accent);
+		this->Stand(piece::BICYCLE, 2.2, 1.35, .2, 1, this->Wood());
+		this->Stand(piece::NOTICE, 3.5, 4.3, 0);
+		this->Stand(this->r.Chance(.5) ? piece::BIRCH : piece::APPLE, 1.3, -7.6, this->r.In(0, 6), .72);
+		this->Stand(piece::HAZEL, 1.2, 7.4, this->r.In(0, 6), .8);
+	}
+	/** Part of a fence of 1.5 m that leans with the land. */
+	void Slope(int piece, double x, double y, double yaw, V3 tint)
+	{
+		const double cx = -std::sin(yaw) * .75, cy = std::cos(yaw) * .75, h0 = this->Land(x - cx, y - cy), h1 = this->Land(x + cx, y + cy), tilt = std::atan2(h1 - h0, 1.5);
+		this->Add(piece, this->At({x, y, (h0 + h1) / 2}, yaw).Rolled(tilt), tint, WHITE, 1 / std::cos(tilt));
+	}
+
+	/** Brick and stone: a middle with a clock, two wings with shops, and a tower at one end. */
+	void TownStation()
+	{
+		this->wood = this->accent * 1.5;
+		const bool brick = this->r.Chance(.7);
+		const V3 tint = brick ? this->Bricks() : this->Warm(), pale = this->Stone();
+		const double k = this->r.Chance(.5) ? 1 : -1, z = this->floor + .12, front = 1.75, back = -3.9;
+		Block mid{back, front, -4.8, 4.8, 2, Ashlar, pale, Top::Flat};
+		mid.odd = true;
+		mid.z = z;
+		mid.pick = [](int side, int floor, int i, int count) { if (side % 2 == 1) return 0; if (floor == 0) return i == count / 2 ? 2 : 1; return side == 0 && i == count / 2 ? Balcony : Tall; };
+		this->Build(mid);
+		for (double s : {-1.0, 1.0}) {
+			const bool tower = s == k;
+			const double from = 4.8, to = tower ? 7.9 : 11.5;
+			Block b{tower ? -2.6 : back + .35, tower ? .5 : front - .55, s > 0 ? from : -to, s > 0 ? to : -from, 2, brick ? Brick : Plaster, tint, Top::Mansard};
+			b.floors = 1;
+			b.z = z;
+			b.closed[s > 0 ? 3 : 1] = b.joined[s > 0 ? 3 : 1] = true;
+			if (tower) b.closed[s > 0 ? 1 : 3] = b.joined[s > 0 ? 1 : 3] = true;
+			b.pick = [](int side, int, int, int) { return side == 0 ? 3 : 1; };
+			this->Build(b);
+			const int n = std::max(1, static_cast<int>(std::lround((to - from) / CITY_BAY)));
+			for (int i = 0; i < n; i++) this->Add(piece::AWNING, this->At({b.x1 + .16, s * (from + (i + .5) * (to - from) / n), z + 3.02}), this->accent * 1.6);
+		}
+		Block high{-2.85, .75, k > 0 ? 7.9 : -11.5, k > 0 ? 11.5 : -7.9, 4, brick ? Brick : Plaster, tint, Top::Tower};
+		high.z = z;
+		high.pick = [](int side, int floor, int, int) { if (floor == 0) return 1; return floor == 3 ? Blank : side % 2 == 0 || floor == 1 ? Window : Tall; };
+		this->Build(high);
+		const double ty = k * 9.7, tx = -1.05, face = high.High() - this->floor - CITY_FLOOR / 2 - .15;
+		for (int side = 0; side < 4; side++) { const double yaw = side * Pi / 2; this->Dial({tx + 1.86 * std::cos(yaw), ty + 1.86 * std::sin(yaw), face}, yaw, 1.85); }
+		/* The middle: a porch to the street, and a gable with a clock on both sides. */
+		this->Add(piece::STONE_PORCH, this->At({front, 0, z}));
+		this->Pad(front, front + 2.45, 5.7, z);
+		this->Down(front + 2.45, 0, .12, 4);
+		this->In(piece::NAME_SIGN, {front + 2.53, 0, 3.46}, 0, this->accent);
+		this->In(piece::NAME_SIGN, {back - .06, 0, 3.72}, Pi, this->accent);
+		const double top = mid.High() - this->floor + .1;
+		for (double s : {-1.0, 1.0}) {
+			const double x = s > 0 ? front + .1 : back - .1;
+			this->In(piece::CLOCK_GABLE, {x, 0, top}, s > 0 ? 0 : Pi);
+			this->Dial({x + s * .09, 0, top + 1.75}, s > 0 ? 0 : Pi, 1.5);
+			this->Flag({front - .7, s * 4.1, mid.High()}, .75);
+			this->Stand(piece::STREET_LAMP, front + 2.1, s * 4.6);
+			this->Lamp({front + 2.1, s * 4.6, 3.4}, 11);
+			this->Stand(piece::TUB, front + .9, s * 3.5);
+			this->WallLamp({back - .02, s * 1.35, 2.35}, Pi);
+		}
+		this->Lamp({front + 1.2, 0, z + 3}, 10);
+		this->Add(piece::CHIMNEY, this->At({-1.5, -k * 9.4, z + CITY_BASE + CITY_ROOF}, Pi / 2));
+		this->out.marks.push_back({Mark::Kind::Smoke, this->art.frame.At({-1.5, -k * 9.4, z + CITY_BASE + CITY_ROOF + 2.4}), .25});
+		this->Stand(piece::POST_BOX, front + .2, -k * 5.3);
+		this->Stand(piece::BENCH, front + .1, -k * 8.2, 0, 1, this->accent);
+		this->Stand(piece::AD_COLUMN, front + 1.5, k * 9.7, .4);
+	}
+
+	/** A hall of glass that rises from the street. */
+	void GlassStation()
+	{
+		this->In(piece::STATION_GLASS, {}, 0, this->accent * 1.5);
+		this->In(piece::NAME_SIGN, {4.09, 0, 3.92}, 0, this->accent, 1.15);
+		this->In(piece::NAME_SIGN, {-3.76, 0, 3.12}, Pi, this->accent);
+		this->Dial({-3.76, 0, 4.35}, Pi, 1.15);
+		this->Down(4.3, 0, .12, 4);
+		this->Lamp({3.3, 0, this->floor + 3.6}, 9);
+		for (double k : {-1.0, 1.0}) {
+			this->Lamp({-4.9, k * 5, this->floor + 6}, 12);
+			for (int i = 0; i < 3; i++) this->Stand(piece::PLANTER, 4.35, k * (3.6 + i * 2.7), Pi / 2);
+			this->Stand(piece::STREET_LAMP, 4.4, k * 2.75);
+			this->Lamp({4.4, k * 2.75, 3.4}, 10);
+		}
+		for (int i = 0; i < 4; i++) this->Stand(piece::BICYCLE, 4.3, -10.8 + i * .0 + (i - 1.5) * .7, .15, 1, this->Pick({0xD9483B, 0x3E8E6A, 0x2F6FA8, 0xE0A030}));
+	}
+
 	/** Buildings that have a body of their own, side by side when the plot has room for more. */
 	void Houses()
 	{
@@ -771,6 +918,32 @@ private:
 } // namespace
 
 TownLook BuildTown(const TownArt &art) { return Builder(art).Run(); }
+
+TownLook BuildStation(const StationArt &a)
+{
+	if (a.look == StationLook::Village || a.look >= StationLook::End) {
+		Site site;
+		site.body = Body::Station;
+		site.seed = a.seed;
+		site.frame = a.frame;
+		site.floor = a.floor;
+		site.front = 0;
+		site.ground = a.ground;
+		TownLook out;
+		out.still = BuildHouse(site);
+		for (const Placement &p : out.still) if (p.piece == piece::WALL_LAMP) out.marks.push_back({Mark::Kind::Lamp, p.frame.At({.3, 0, 0}), 6});
+		return out;
+	}
+	TownArt art;
+	art.seed = a.seed * 4 + 1;
+	art.frame = a.frame;
+	art.ground = a.ground;
+	/* How far the walls go down below the floor. */
+	double low = 0;
+	for (int i = -4; i <= 4; i++) for (int k = -6; k <= 6; k++) low = std::min(low, a.ground ? a.ground(i, k * 1.95) : 0.0);
+	art.base = -low + .3;
+	return Builder(art).Station(a);
+}
 
 std::vector<Placement> SampleTown(int which)
 {

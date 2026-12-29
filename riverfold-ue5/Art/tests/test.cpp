@@ -1031,7 +1031,7 @@ static void Landmarks()
 		CHECK(far < LANDMARK_ROUND, "a landmark is %.2f m wide (%d, %d, %d)", far, kind, land, int(seed));
 		CHECK(std::abs(top - (kind ? MAST_HIGH : 24)) < .05, "a landmark is %.2f m high", top);
 		CHECK(door == 0, "%d corners stand before the door of a landmark (%d, %d, %d)", door, kind, land, int(seed));
-		CHECK(lamps.size() == (kind ? 6u : 1u) && later.size() == lamps.size() && LightsOf(a).size() == (kind ? 2u : 1u), "a landmark has %d lamps", int(lamps.size()));
+		CHECK(lamps.size() == (kind ? 6u : 3u) && later.size() == lamps.size() && LightsOf(a).size() == (kind ? 2u : 1u), "a landmark has %d lamps", int(lamps.size()));
 		if (kind == 0) CHECK(std::abs(later[0].frame.x.x - std::cos(2.9)) < 1e-9 && std::abs(later[0].frame.x.y - std::sin(2.9)) < 1e-9, "the lens looks the wrong way");
 		else for (const Placement &p : lamps) CHECK(p.frame.o.z > 94 || std::abs(p.frame.o.z - 47.9) < 1, "a red lamp is at %.1f m", p.frame.o.z);
 	}
@@ -1041,6 +1041,35 @@ static void Landmarks()
 	double front = 0, back = 0;
 	for (const Triangle &t : MakePiece(piece::LIGHT_LENS).triangles) for (const V3 &q : t.p) { front = std::max(front, q.x); back = std::min(back, q.x); }
 	CHECK(std::abs(front + back) < .01, "the beams differ");
+}
+
+static void Stations()
+{
+	std::set<int> roofs;
+	for (int look = 0; look < static_cast<int>(StationLook::End); look++) for (uint64_t seed = 0; seed < 12; seed++) for (double slope : {0.0, .05, -.06}) {
+		StationArt a; a.look = static_cast<StationLook>(look); a.seed = seed; a.floor = .9;
+		a.ground = [slope](double x, double y) { return slope * (y + x * .5); };
+		const TownLook got = BuildStation(a), again = BuildStation(a);
+		CHECK(got.still.size() == again.still.size() && !got.marks.empty(), "a station differs, or has no lamps (%d)", look);
+		std::vector<Placement> all = got.still;
+		for (const Mover &m : got.moving) all.push_back(m.part);
+		double low = 0, high = 0; int hands = 0, signs = 0, door = 0;
+		for (const Placement &p : all) {
+			if (p.piece == piece::HAND_HOUR || p.piece == piece::HAND_MINUTE) { hands++; CHECK(p.frame.z.z > .999, "a hand of a clock leans"); }
+			if (p.piece == piece::NAME_SIGN) signs += p.frame.x.x > .9 ? 1 : p.frame.x.x < -.9 ? 100 : 1000;
+			if (p.piece == piece::STATION_HALT || p.piece == piece::STATION_GLASS || p.piece == piece::TOWER_ROOF || p.piece == piece::STONE_PORCH) roofs.insert(p.piece);
+			if (DetailOf(p.piece) > 0 && p.piece != piece::NAME_SIGN) continue;
+			Corners(p, [&](V3 q) { low = std::min(low, q.x); high = std::max(high, std::abs(q.y)); door += q.x < -4.35 && std::abs(q.y) < 1 && q.z > a.floor + .4 && q.z < a.floor + 2.3; });
+		}
+		CHECK(hands >= 2 && hands % 2 == 0, "a station has %d hands", hands);
+		CHECK(signs == 101, "a station has other names than one on each side (%d, %d)", look, signs);
+		CHECK(low > -6.1 && high < 12.4, "a station is too large: %.2f and %.2f (%d)", low, high, look);
+		CHECK(door == 0, "%d corners stand before the door to the platform (%d)", door, look);
+	}
+	CHECK(roofs.size() == 4, "only %d kinds of station buildings", int(roofs.size()));
+	/* The beams of a lighthouse stay in the lens without light. */
+	LandmarkArt a; std::vector<Placement> dark; PoseLandmark(a, 1, 0, dark);
+	for (const Placement &p : dark) if (p.piece == piece::LIGHT_BEAM) Corners(p, [&](V3 q) { CHECK(std::hypot(q.x, q.y) < .75, "a beam can be seen by day"); });
 }
 
 static void Lays()
@@ -1143,6 +1172,7 @@ int main()
 	Leaves();
 	Landmarks();
 	Life();
+	Stations();
 	Lays();
 	Canals();
 	Boats();

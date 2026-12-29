@@ -99,7 +99,7 @@ void LightRoom(Shape &s)
 void LightLens(Shape &s)
 {
 	/* Two large eyes of glass, along x and -x, around a lamp. z = 0 is their middle. */
-	const Paint lamp = Made(Surface::Lamp, 0xFFFFFF, .3, true);
+	const Paint lamp = Made(Surface::Lamp, 0xFFF3CF, .3); // Not tinted: only then does it glow in the game.
 	s.Lathe({0, 0, -1.0}, {{.34, 0}, {.34, .10}, {.62, .14}, {.80, .16}, {.80, .24}, {0, .25}}, 24, Brass);
 	s.Lathe({0, 0, .74}, {{0, 0}, {.80, .01}, {.80, .09}, {.50, .14}, {.18, .26}, {0, .28}}, 24, Brass);
 	for (int i = 0; i < 4; i++) { const Placed p(s, s.at.Turned(Pi / 4 + i * Pi / 2)); s.Box({.70, -.035, -.78}, {.77, .035, .76}, Brass, .008); }
@@ -116,6 +116,24 @@ void LightLens(Shape &s)
 	}
 	/* Prisms on the sides. */
 	for (double k : {-1.0, 1.0}) for (int i = 0; i < 7; i++) s.Beam({-.42, k * (.62 - .015 * std::abs(i - 3)), -.60 + i * .20}, {.42, k * (.62 - .015 * std::abs(i - 3)), -.60 + i * .20}, {0, 1, 0}, .09, .13, Prism, .03);
+}
+
+void LightBeam(Shape &s)
+{
+	/* Light in the air along x, 90 m long: one smooth cone without ends. Its colour fades to black, for a material that adds light. See LANDMARKS.md. */
+	constexpr int N = 40, M = 100;
+	constexpr double LONG = 90, R0 = .55, OPEN = .036;
+	const Paint light = Made(Surface::Lamp, 0xFFE9B0, .6);
+	auto far = [](int i) { return .8 + LONG * std::pow(static_cast<double>(i) / M, 1.6); };
+	for (int i = 0; i < M; i++) {
+		const double x0 = far(i), x1 = far(i + 1), m = (x0 + x1) / 2 / LONG, w0 = R0 + x0 * OPEN, w1 = R0 + x1 * OPEN, fade = std::max(0.0, 1 - m);
+		const Paint p = light.Times(fade * fade / (1 + 4 * m));
+		for (int k = 0; k < N; k++) {
+			auto at = [&](int j, double x, double w) { const double t = 2 * Pi * j / N; return V3{x, w * std::cos(t), w * std::sin(t)}; };
+			auto n = [&](int j) { const double t = 2 * Pi * j / N; return Norm({-OPEN, std::cos(t), std::sin(t)}); };
+			s.Quad({at(k, x0, w0), at(k + 1, x0, w0), at(k + 1, x1, w1), at(k, x1, w1)}, {n(k), n(k + 1), n(k + 1), n(k)}, p);
+		}
+	}
 }
 
 /** Window in a wall that looks along x. */
@@ -345,6 +363,7 @@ void MakeLandmark(Shape &s, int i)
 		case piece::LIGHT_TOWER: case piece::LIGHT_TOWER_BANDS: case piece::LIGHT_TOWER_BRICK: case piece::LIGHT_TOWER_STONE: LightTower(s, i - piece::LIGHT_TOWER); break;
 		case piece::LIGHT_ROOM: LightRoom(s); break;
 		case piece::LIGHT_LENS: LightLens(s); break;
+		case piece::LIGHT_BEAM: LightBeam(s); break;
 		case piece::LIGHT_HOME: LightHome(s); break;
 		case piece::LIGHT_FENCE: Picket(s, false); break;
 		case piece::LIGHT_GATE: Picket(s, true); break;

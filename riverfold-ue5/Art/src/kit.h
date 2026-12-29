@@ -49,6 +49,7 @@ void MakeTree(Shape &s, int index);
 void MakeNature(Shape &s, int index); ///< Wild plants and rocks.
 
 void MakeStation(Shape &s, int index);
+void MakeStationLook(Shape &s, int index); ///< Buildings of stations.
 void Lantern(Shape &s, V3 at, double size); ///< Hangs from `at`.
 
 void MakeFarTree(Shape &s, int index); ///< Trees of the other climates, with snow, and bare ones.

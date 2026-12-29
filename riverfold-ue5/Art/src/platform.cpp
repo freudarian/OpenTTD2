@@ -149,7 +149,7 @@ Shape PlatformBody(const PlatformSite &site)
 	return s;
 }
 
-std::vector<Placement> SampleStation(Shape &body)
+std::vector<Placement> SampleStation(Shape &body, StationLook look)
 {
 	/* The middle between the first two tracks bends from y = 0 with its centre far to the left. */
 	constexpr double RADIUS = 300, LENGTH = 110, TRACKS = 4.2, RAIL = .30;
@@ -179,14 +179,15 @@ std::vector<Placement> SampleStation(Shape &body)
 	more = BuildFootbridge(side.along(80), island.along(80), side.accent);
 	all.insert(all.end(), more.begin(), more.end());
 
-	Site site;
-	site.body = Body::Station;
+	StationArt site;
+	site.look = look;
 	site.seed = 3;
 	const Frame at = side.along(LENGTH / 2);
 	site.frame = at.Moved({-2 - 4.12, 0, -top}).Turned(Pi);
 	site.floor = top - .12;
-	more = BuildHouse(site);
-	all.insert(all.end(), more.begin(), more.end());
+	const TownLook house = BuildStation(site);
+	all.insert(all.end(), house.still.begin(), house.still.end());
+	for (const Mover &m : house.moving) { Placement p = m.part; p.frame = MovedAt(m, 3.1); all.push_back(p); }
 	for (const auto &[piece, s, x] : {std::tuple{static_cast<int>(piece::OAK), 24.0, -9.0}, {piece::BIRCH, 34, -13}, {piece::APPLE, 84, -9}, {piece::OAK, 96, -14}, {piece::POPLAR, 12, -14}, {piece::SPRUCE, 20, 24}, {piece::BIRCH, 45, 26}, {piece::OAK, 70, 27}, {piece::PINE, 95, 25}, {piece::HAZEL, 28, -7}, {piece::HAZEL, 88, 19}}) all.push_back({piece, line(x - 6, 0)(s), 1, {1, 1, 1}});
 
 	for (const PlatformSite &p : {side, island}) {

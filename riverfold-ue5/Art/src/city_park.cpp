@@ -169,9 +169,9 @@ void Fountain(Shape &s)
 		const Placed placed(s, s.at.Turned(2 * Pi * i / N));
 		const double flat = 2.9 * std::cos(Pi / N), w = 2.9 * std::sin(Pi / N);
 		s.Box({flat - .32, -w - .06, -.4}, {flat, w + .06, .52}, Vary(Stone, r, .03), .03);
-		s.Box({flat - .42, -w - .10, .52}, {flat + .10, w + .10, .66}, Stone, .035);
+		s.Box({flat - .42, -w - .10, .52}, {flat + .10, w + .10, .66 + .004 * (i % 2)}, Stone, .035);
 		s.Box({flat - .02, -w * .62, .10}, {flat + .04, w * .62, .42}, Stone.Times(.92), .03);
-		s.Box({flat - .05, w - .16, -.4}, {flat + .16, w + .18, .72}, Stone, .03);
+		s.Box({flat - .05, w - .16, -.4}, {flat + .16, w + .18, .73}, Stone, .03);
 		s.Box({flat, -w, -.5}, {flat + .75, w + .3, .06 + .001 * i}, Vary(Limestone.Times(.92), r, .04), .02);
 	}
 	s.Lathe({0, 0, .44}, {{2.62, 0}, {0, .001}}, 40, Water);
@@ -241,8 +241,8 @@ void Bandstand(Shape &s)
 		const Placed placed(s, s.at.Turned(2 * Pi * i / N));
 		s.Box({flat - .3, -w - .03, -.5}, {flat + .02, w + .03, .72}, RedBrick, .015);
 		for (int k = 0; k < 5; k++) s.Box({flat, -w + .04, .06 + k * .13}, {flat + .035, w - .04, .06 + k * .13 + .118}, Vary(RedBrick, r, .08), .01);
-		s.Tri({0, 0, .80}, {flat + .12, -w - .05, .80}, {flat + .12, w + .05, .80}, Pine);
-		s.Box({flat - .2, -w - .06, .72}, {flat + .13, w + .06, .80}, Stone, .02);
+		s.Tri({0, 0, .82}, {flat - .10, -w * (flat - .10) / flat, .82}, {flat - .10, w * (flat - .10) / flat, .82}, Pine);
+		s.Box({flat - .2, -w - .06, .72}, {flat + .13, w + .06, .80 + .004 * (i % 2)}, Stone, .02);
 		const Placed corner(s, s.at.Turned(step));
 		s.Bar({Q - .12, 0, .8}, {Q - .12, 0, 3.9}, .07, .055, 12, Tinted);
 		s.Lathe({Q - .12, 0, .8}, {{.13, 0}, {.13, .25}, {.08, .35}}, 12, Tinted);
