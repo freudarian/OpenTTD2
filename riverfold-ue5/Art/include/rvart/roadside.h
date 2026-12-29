@@ -46,6 +46,7 @@ struct BayYardArt {
 	bool truck = false;
 	bool tram = false;                    ///< Longer bays and wider bends: rv::Slab::rails. Draw rails and wires along rv::BayLine yourself, see ROADSIDE.md.
 	int bays = 4;                         ///< 2 to 10.
+	bool hall = false;                    ///< rv::Slab::cover: a hall stands over the bays (BuildHall in place.h), so the small roofs are left out.
 	/** The edge of the pavement where vehicles drive in, at the height of rv::Slab::z. x points into the yard, away from the road, and y along the road to the way out. With traffic on the left these axes turn the other way around, and that is fine. */
 	Frame corner;
 	std::function<double(double y)> road; ///< Height of the edge of the pavement, above the yard. Empty when it is level.

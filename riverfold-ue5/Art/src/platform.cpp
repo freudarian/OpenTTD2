@@ -31,7 +31,7 @@ std::vector<Placement> BuildPlatform(const PlatformSite &site)
 	const bool slim = site.width < 5.5;
 	const double middle = site.length / 2, covered = std::min(site.length - 2 * END, site.length * site.canopy);
 	const int bays = static_cast<int>(covered / BAY);
-	auto blocked = [&](double from, double to) { return std::any_of(site.stairs.begin(), site.stairs.end(), [&](double a) { return to > a - 1 && from < a + STAIRS_LENGTH + .5; }); };
+	auto blocked = [&](double from, double to) { return std::any_of(site.stairs.begin(), site.stairs.end(), [&](double a) { return to > a - 1 && from < a + STAIRS_LENGTH + .5; }) || std::any_of(site.stairs_back.begin(), site.stairs_back.end(), [&](double a) { return from < a + 1 && to > a - STAIRS_LENGTH - .5; }); };
 	std::vector<bool> roof(bays);
 	std::vector<double> taken; // Middles of things that stand on the platform.
 	for (int i = 0; i < bays; i++) roof[i] = !blocked(middle + (i - bays / 2.0) * BAY, middle + (i + 1 - bays / 2.0) * BAY);
@@ -83,6 +83,7 @@ std::vector<Placement> BuildPlatform(const PlatformSite &site)
 		else put(what < 5 ? piece::TUB : piece::BIN, s, 0, 0, what < 5 ? white : site.accent);
 	}
 	for (double s : site.stairs) put(piece::STAIRS, s, 0, 0, site.accent);
+	for (double s : site.stairs_back) put(piece::STAIRS, s, 0, Pi, site.accent);
 	return out;
 }
 

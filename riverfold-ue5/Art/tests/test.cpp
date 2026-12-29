@@ -2,6 +2,8 @@
 #include "rvart/wall.h"
 #include "rvart/face.h"
 #include "rvart/icon.h"
+#include "rvart/place.h"
+#include "rvart/puff.h"
 #include "rvart/trouble.h"
 #include "rvart/head.h"
 #include "rvart/town.h"
@@ -64,7 +66,7 @@ static void Pieces()
 		CHECK(colour == 0, "%s has %d wrong colours", name.c_str(), colour);
 		CHECK(i < piece::WINDOW || i == piece::COOLER || i == piece::HEADFRAME || i == piece::HEAP || i == piece::FURNACE || i == piece::TOWER_JIB || i == piece::BANK_FRONT || i == piece::TOWN_TANK || i == piece::BREEZE_BODY || i == piece::TOY_MILL || i == piece::TOWN_SPIRE || i == piece::LIGHT_MAST || i == piece::MARKET_FRONT || i == piece::MARKET_ROOF || i == piece::TOY_TOWER || i == piece::COACH || i == piece::LANTERN || i == piece::GRANITE || i == piece::COMET || i == piece::TUNDRA || i == piece::BREEZE || i == piece::THISTLE || i == piece::LARKSPUR || i == piece::LONG_FLAT || i == piece::SLIDING_VAN || i == piece::STRAW_CAR || i == piece::PANORAMA || i == piece::SWIFT_COACH || i == piece::BADGER || i >= piece::AQUEDUCT_ARCH || (high.z - low.z < 16 && high.x - low.x < 16), "%s is too large", name.c_str());
 		const auto [same, fresh] = shapes.insert({{static_cast<double>(s.triangles.size()), low.x + high.x, low.y + high.y, high.z, paints}, name});
-		CHECK(fresh || name.ends_with("_Coupling"), "%s is the same as %s", name.c_str(), same->second.c_str());
+		CHECK(fresh || name.ends_with("_Coupling") || name.ends_with("_Left"), "%s is the same as %s", name.c_str(), same->second.c_str());
 		std::printf("%-24s %7zu triangles\n", name.c_str(), s.triangles.size());
 		sizes.push_back(s.triangles.size());
 		all += s.triangles.size();
@@ -1289,6 +1291,66 @@ void Troubles()
 	}
 }
 
+/* Signs, bought land, tolls, roundabouts, second entrances and halls. */
+void Places()
+{
+	for (double inner : {12.0, 16.0, 20.0, 24.0, 36.0}) for (uint64_t seed = 0; seed < 12; seed++) {
+		RingArt a; a.inner = inner; a.seed = seed; a.arms = {.2, 1.9, 3.6, 4.9}; a.left_hand = seed % 2 != 0;
+		a.ground = [](double x, double y) { return .03 * x - .02 * y; };
+		const TownLook look = BuildRingIsland(a);
+		int boards = 0;
+		for (const Placement &p : look.still) {
+			const V3 o = p.frame.o;
+			boards += p.piece == (a.left_hand ? piece::SIGN_BEND_LEFT : piece::SIGN_BEND);
+			CHECK(std::hypot(o.x, o.y) < inner - 1.4 && std::abs(o.z + .02 - RingHeight(a, o.x, o.y)) < 1e-6, "something does not stand on the lawn of a roundabout");
+			const double r = std::hypot(o.x, o.y);
+			for (double way : a.arms) if (r > inner * .7 && p.piece != piece::SIGN_BEND && p.piece != piece::SIGN_BEND_LEFT) CHECK(std::cos(std::atan2(o.y, o.x) - way) < std::cos(.25), "something hides the arrows of a roundabout");
+		}
+		CHECK(boards == 4, "a roundabout has %d boards", boards);
+		const Shape s = PaveRingIsland(a);
+		for (const Triangle &t : s.triangles) { const V3 n = Norm(Cross(t.p[1] - t.p[0], t.p[2] - t.p[0])); CHECK(n.z > -.05 && Dot(n, t.n[0]) > 0, "the island of a roundabout has a wrong face"); }
+	}
+	CHECK(BuildLandPosts({{0, 0}}, 16, {}, {}, {}).size() == 4 && BuildLandPosts({{0, 0}, {1, 0}, {0, 1}, {1, 1}}, 16, {}, {}, {}).size() == 8, "posts of bought land are wrong");
+	for (double length : {30.0, 60.0, 180.0}) for (double at = 4; at < length - 3; at += 2) for (double way : {-14.0, 22.0}) {
+		PlatformSite p; p.length = length; p.width = 7; p.left = p.right = true; p.seed = 4; p.canopy = 1;
+		p.along = [](double s) { Frame f; f.o = {400 - 400 * std::cos(s / 400), 400 * std::sin(s / 400), 1}; return f.Turned(-s / 400); };
+		const PlatformSite before = p;
+		AddDoorStairs(p, at);
+		CHECK(p.stairs.size() + p.stairs_back.size() == 1, "an entrance has no stairs");
+		const WorksLook door = BuildDoor(p, at, way, [](double, double) { return .3; });
+		CHECK(door.still.size() == BuildDoor(before, at, way, [](double, double) { return .3; }).still.size(), "an entrance is not the same before its stairs are added");
+		V3 landing, first{1e9, 0, 0};
+		for (const Placement &q : BuildPlatform(p)) if (q.piece == piece::STAIRS) landing = q.frame.At({0, STAIRS_LENGTH - .9, BRIDGE_HEIGHT});
+		for (const Placement &q : door.still) if (q.piece == piece::FOOTBRIDGE && Len(q.frame.o - landing) < Len(first - landing)) first = q.frame.o;
+		CHECK(std::abs(Len(first - landing) - 1.9) < .3, "the bridge begins %.2f m from the stairs", Len(first - landing));
+		const V3 out = p.along(at).At({-way, 0, 0});
+		for (const Placement &q : door.still) if (q.piece == piece::DOOR_SHAFT) CHECK(std::hypot(q.frame.o.x - out.x, q.frame.o.y - out.y) < .01 && q.frame.o.z == .3 && Dot(q.frame.x, out - landing) > 0, "the tower stands in the wrong place");
+	}
+	HallArt h; h.bays = 7; h.length = 35;
+	int columns = 0;
+	for (const Placement &q : BuildHall(h).still) if (q.piece == piece::HALL_COLUMN) columns++;
+	CHECK(columns == 24, "a hall has %d columns", columns);
+	/* Smoke, trails, sparks and lamps. */
+	const Path path = [](double ago) { return V3{-30 * ago, 0, 200}; };
+	for (int kind = 0; kind < static_cast<int>(SmokeKind::End); kind++) {
+		std::vector<Puff> a, b;
+		PoseSmoke(static_cast<SmokeKind>(kind), path, .3, 1, {1, 0, 0}, 50, 3, a); PoseSmoke(static_cast<SmokeKind>(kind), path, .3, 1, {1, 0, 0}, 50, 3, b);
+		CHECK(a.size() > 8 && a.size() < 40 && a.size() == b.size() && a[3].at.x == b[3].at.x, "smoke %d has %zu balls", kind, a.size());
+		for (const Puff &p : a) CHECK(p.at.z >= 199 && p.thick > 0 && p.thick <= 1 && p.size.x > 0, "a ball of smoke is wrong");
+		b.clear(); PoseSmoke(static_cast<SmokeKind>(kind), path, .3, 0, {}, 50, 3, b); CHECK(b.empty(), "an engine that rests smokes");
+	}
+	std::vector<Puff> trail, sparks;
+	PoseTrail(path, 99, 0, 1, trail);
+	CHECK(trail.size() > 40 && trail.size() < 60, "a trail has %zu balls", trail.size());
+	for (size_t i = 1; i < trail.size(); i++) CHECK(trail[i].size.y > trail[i - 1].size.y && Len(trail[i].at - trail[i - 1].at) < trail[i].size.x * .7, "a trail has a gap");
+	PoseSparks({}, {1, 0, 0}, 0, 5, 1, sparks); CHECK(sparks.empty(), "sparks without a reason");
+	PoseSparks({}, {1, 0, 0}, 1, 5, 1, sparks); CHECK(sparks.size() > 8, "a crash has no sparks");
+	for (int i = 0; i < 12; i++) {
+		size_t count = 0;
+		for (double t = 0; t < 3; t += .07) { std::vector<Placement> l; PosePlaneLamps(static_cast<Plane>(i), {}, t > 1, t, 5, l); if (t == 0) count = l.size(); CHECK(l.size() == count && count >= 3, "aircraft %d has %zu lamps", i, l.size()); }
+	}
+}
+
 /* Each choice of each part of a face changes the picture, and any numbers give a whole one. */
 void Icons()
 {
@@ -1353,7 +1415,7 @@ int main()
 	Landmarks();
 	Life();
 	Forwards();
-	Walls(); Heads(); Troubles(); Faces(); Icons(); Stations();
+	Walls(); Heads(); Troubles(); Places(); Faces(); Icons(); Stations();
 	Lays();
 	Canals();
 	Boats();

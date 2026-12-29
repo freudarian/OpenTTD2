@@ -193,7 +193,7 @@ WorksLook BuildBayYard(const BayYardArt &a)
 			Add(out.still, DiscOf(a.truck ? StopFor::Truck : a.tram ? StopFor::Tram : StopFor::Bus), pole.Moved({0, 0, 2.75}).Turned(Pi / 2), a.company);
 		}
 		if (!a.truck) {
-			for (double x : along_bay) { Add(out.still, piece::BAY_ROOF, f.Moved({x, 0, 0}), a.company); lamp(f, {x - 2.1, 0, 2.8}, 7); lamp(f, {x + 2.1, 0, 2.8}, 7); }
+			if (!a.hall) for (double x : along_bay) { Add(out.still, piece::BAY_ROOF, f.Moved({x, 0, 0}), a.company); lamp(f, {x - 2.1, 0, 2.8}, 7); lamp(f, {x + 2.1, 0, 2.8}, 7); }
 			if (a.tram) for (double x : {-9.9, 4.4}) if (r.Chance(.7)) Add(out.still, piece::BAY_BENCH, f.Moved({x, 0, .15}));
 			for (double x : {-3.0, 2.2}) if (r.Chance(.75)) Add(out.still, piece::BAY_BENCH, f.Moved({x, 0, .15}));
 			if (r.Chance(.6)) Add(out.still, piece::STOP_BIN, f.Moved({a.tram ? 12.6 : 5.4, .2, .15}), a.company);
