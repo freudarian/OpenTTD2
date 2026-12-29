@@ -9,6 +9,7 @@
 //
 // These names are in namespace rvui, because rv has other things called Ask, Row and Part. Don't write `using namespace rvui`.
 #pragma once
+#include "rv/sound.h"
 #include "rv/world.h"
 #include <array>
 #include <functional>
@@ -34,6 +35,18 @@ enum class Window : uint16_t {
 	Settings = 207, Here = 208, Story = 209, Page = 210, Scripts = 211, Rivals = 212, Scenario = 213, GoalMaker = 214, PageMaker = 215, AddOns = 216, Languages = 217, Creative = 218,
 };
 
+/** What a player likes. It belongs to the player and this computer, not to a world or a saved game: the game keeps it in its own settings. */
+struct Taste {
+	static constexpr int LOUDEST = 10;
+	bool music = true;
+	int32_t music_loud = 5;                ///< From 0 to LOUDEST.
+	std::vector<int32_t> own;              ///< Only these of rv::Songs(), in order. Empty: all. For MusicWish::own.
+	std::array<int32_t, size_t(rv::SoundGroup::COUNT)> loud{10, 10, 10, 10, 10}; ///< Of each group of sounds.
+	bool dark = false;                     ///< The evening colours of the windows. Light paper is usual.
+	int32_t song = -1;                     ///< What plays now, for the window. The game fills it in. Not kept.
+	bool operator==(const Taste &) const = default;
+};
+
 /** How a player looks at a window. Equal questions about an equal world give equal answers. */
 struct Ask {
 	Window window = Window::None;
@@ -50,6 +63,7 @@ struct Ask {
 	std::vector<uint64_t> picked;          ///< Rows or cells that the player has chosen, by key. In order.
 	Vec2 eye;                              ///< Where the camera looks, for "the nearest first". The game fills it in before each Make. Not a reason to draw again.
 	bool host = true;                      ///< May use commands that only the host may give (rv::ForHost). False for guests in multiplayer.
+	std::shared_ptr<const Taste> taste;    ///< For the settings: the game fills it in before each Make. Null: nothing about sound and colours is shown.
 	int32_t Filter(size_t i) const { return i < this->filter.size() ? this->filter[i] : 0; } ///< 0: no choice.
 	Ask With(size_t i, int32_t value) const { Ask a = *this; if (a.filter.size() <= i) a.filter.resize(i + 1); a.filter[i] = value; a.from = 0; return a; }
 };
@@ -83,7 +97,9 @@ struct Act {
 	std::optional<Look> look;
 	bool close = false;
 	std::optional<Keep> keep;              ///< After the commands.
-	bool Nothing() const { return this->commands.empty() && !this->go && !this->look && !this->close && !this->keep; }
+	std::optional<Taste> taste;            ///< The player likes this from now on. At once: a slider can be heard while it moves.
+	bool next_song = false;                ///< Jukebox::Skip().
+	bool Nothing() const { return this->commands.empty() && !this->go && !this->look && !this->close && !this->keep && !this->taste && !this->next_song; }
 };
 
 /** What must be asked before a button can do its work. */

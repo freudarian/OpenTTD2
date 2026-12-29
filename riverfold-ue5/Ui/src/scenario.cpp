@@ -155,7 +155,7 @@ static Goal Fresh(const World &w, GoalKind kind)
 		case GoalKind::Connect: g.amount = 200; g.cargo = Cargo::People; if (towns.size() > 1) { g.from = {Party::Type::Town, towns[0].id}; g.to = {Party::Type::Town, towns[1].id}; } break;
 		case GoalKind::Value: g.amount = 100000000000 / 10; break;
 		case GoalKind::Cash: g.amount = 100000000000 / 20; break;
-		case GoalKind::People: g.amount = 5000; if (!towns.empty()) g.to = {Party::Type::Town, towns[0].id}; break;
+		case GoalKind::People: g.amount = 5000; if (!towns.empty()) { g.to = {Party::Type::Town, towns[0].id}; g.amount = std::max<int64_t>(1000, (towns[0].people * 3 / 2 + 999) / 1000 * 1000); } break;
 		default: g.amount = 500;
 	}
 	return g;
@@ -423,7 +423,7 @@ Sheet MakePageMaker(const World &w, const Ask &ask)
 	Button spot = Press(32, "Place", p.look ? "Another place" : "Place", "The camera goes to this place", where, Sending(put([](StoryPage &x, const Given &v) { x.look = true; x.x = int32_t(std::lround(v.place.x * 1000)); x.y = int32_t(std::lround(v.place.y * 1000)); })));
 	spot.pressed = p.look;
 	show.buttons.push_back(spot);
-	if (p.look) show.buttons.push_back(drop(33, "Undo", "Let the camera stay where it is", [](StoryPage &x) { x.look = false; x.x = x.y = 0; }));
+	if (p.look) { show.buttons.push_back(drop(33, "Undo", "Let the camera stay where it is", [](StoryPage &x) { x.look = false; x.x = x.y = 0; })); show.buttons.back().shape = Shape::Normal; }
 	s.parts.push_back(std::move(show));
 
 	Part answers;

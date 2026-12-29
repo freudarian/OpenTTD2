@@ -8,7 +8,7 @@ namespace rvui {
 
 /* ---------------------------------------------------------------- In a game */
 
-Sheet MakeSettings(const rv::World &world, const Ask &ask); ///< All settings. Ask::tab: SettingsTab. Ask::find looks through all tabs.
+Sheet MakeSettings(const rv::World &world, const Ask &ask); ///< All settings. Ask::tab: SettingsTab. The first tab is what the player likes, from Ask::taste. Ask::find looks through all tabs.
 /** One place on the land. Make the Ask with HereAt. */
 Sheet MakeHere(const rv::World &world, const Ask &ask);
 Ask HereAt(Ask ask, Vec2 p);
@@ -23,7 +23,8 @@ Sheet MakePageMaker(const rv::World &world, const Ask &ask); ///< Ask::about: a 
 Sheet MakeCreative(const rv::World &world, const Ask &ask); ///< Money, year, disasters. Ask::about: an industry.
 Sheet MakeUsedAddOns(const rv::World &world, const Ask &ask); ///< The add-ons of the game that runs. They cannot change any more.
 
-enum class SettingsTab : int32_t { Game, Money, Land, Towns, Roads, Trains, Others, Rivals, COUNT };
+/** You: music, sounds and colours, of this player alone. Without Ask::taste there is no such tab, and 0 shows Game. */
+enum class SettingsTab : int32_t { You, Game, Money, Land, Towns, Roads, Trains, Others, Rivals, COUNT };
 enum class ScenarioTab : int32_t { Story, Goals, Pages, Begin, COUNT };
 
 const std::vector<Maker> &GameWindows();

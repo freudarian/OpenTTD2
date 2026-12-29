@@ -1,5 +1,6 @@
 // Riverfold: all settings of a game, in groups. The same window before a game and during it.
 #include "knobs.h"
+#include "rv/sound.h"
 #include "rv/tuning.h"
 #include <algorithm>
 
@@ -168,17 +169,94 @@ Part KnobTable()
 	return list;
 }
 
-static Sheet Window(const World *w, const Settings &settings, const TownRules &towns, const Ask &given)
+/** Music, sounds and colours: Ask::taste. */
+static std::vector<Part> Likes(const Ask &ask, bool songs)
 {
-	static const char *const ICONS[] = {"Game", "Money", "Industries", "Towns", "Bus", "Train", "Aircraft", "Rivals"}, *const NAMES[] = {"Game", "Money", "Land", "Towns", "Roads", "Trains", "Air and sea", "Rivals"};
-	static const char *const TIPS[] = {"Years, climate and Creative", "Loans, prices and subsidies", "Industries, disasters and water", "Growth, councils and airports", "Roads, stops and travellers", "Trains and breakdowns", "Aircraft and ships", "Companies of the computer"};
+	const Taste now = *ask.taste;
+	auto like = [](Taste t) { Act a; a.taste = std::move(t); return a; };
+	auto loud = [&](int32_t id, const char *icon, const std::string &name, const std::string &tip, int32_t value, auto put) {
+		Input in;
+		in.need = Need::Number; in.question = tip; in.measure = Measure::Percent; in.least = 0; in.most = 100; in.step = 100 / Taste::LOUDEST; in.number = std::clamp(value, 0, Taste::LOUDEST) * in.step;
+		Button b = Press(id, icon, name + ": " + (value ? std::to_string(in.number) + "%" : "off"), tip, in, [now, like, put](const Given &g) { Taste t = now; put(t, int32_t(std::clamp<int64_t>(g.number, 0, 100)) * Taste::LOUDEST / 100); return like(t); });
+		b.shape = Shape::Slider;
+		return b;
+	};
+	std::vector<Part> out(3);
+	Part &music = out[0], &sounds = out[1], &look = out[2];
+	music.kind = sounds.kind = look.kind = Part::Kind::Buttons;
+	music.title = "Music"; sounds.title = "Sounds"; look.title = "Colours of the windows";
+	Taste other = now;
+	other.music = !now.music;
+	Button on = Press(30, now.music ? "Check" : "Music", now.music ? "On" : "Off", now.music ? "Turn the music off" : "Turn the music on", like(other));
+	on.pressed = now.music;
+	music.buttons.push_back(on);
+	const std::string silent = now.music ? "" : "The music is off.";
+	music.buttons.push_back(Grey(loud(31, "Music", "Volume", "Volume of the music", now.music_loud, [](Taste &t, int32_t v) { t.music_loud = v; }), silent));
+	Act skip;
+	skip.next_song = true;
+	const std::vector<Song> &all = Songs();
+	const bool plays = now.song >= 0 && size_t(now.song) < all.size();
+	music.buttons.push_back(Grey(Press(32, "Next", "Next song", plays ? "Now: " + std::string(all[size_t(now.song)].title) + ", by " + all[size_t(now.song)].maker : "Play another song", skip), silent));
+
+	static const char *const NAMES[] = {"Vehicles", "Places", "Weather", "Events", "Building"}, *const ICONS[] = {"Train", "Industries", "Rain", "News", "Track"};
+	static const char *const TIPS[] = {"Volume of engines, wheels and horns", "Volume of industries, towns and nature", "Volume of rain, wind and thunder", "Volume of arrivals, money and warnings", "Volume of building and clicks"};
+	static_assert(std::size(NAMES) == size_t(SoundGroup::COUNT));
+	for (size_t i = 0; i < std::size(NAMES); i++) sounds.buttons.push_back(loud(40 + int32_t(i), ICONS[i], NAMES[i], TIPS[i], now.loud[i], [i](Taste &t, int32_t v) { t.loud[i] = v; }));
+
+	for (const bool dark : {false, true}) {
+		Taste t = now;
+		t.dark = dark;
+		Button b = Press(dark ? 51 : 50, dark ? "Moon" : "Sun", dark ? "Dark" : "Light", dark ? "Dark windows, for the evening" : "Windows of light paper", like(t));
+		b.pressed = now.dark == dark;
+		look.buttons.push_back(b);
+	}
+	Act tongue = Go(Open(ask, Window::Languages));
+	look.buttons.push_back(Press(52, "Language", "Language", "The language of all texts", tongue));
+	if (!songs) return out;
+	/* Which songs may play. */
+	Part list;
+	list.kind = Part::Kind::Table; list.title = "Songs"; list.empty = "There is no music.";
+	list.columns.resize(3);
+	list.columns[0].title = "Song"; list.columns[0].grows = true;
+	list.columns[1].title = "By"; list.columns[1].widest = "Somebody Somewhere";
+	list.columns[2].title = "Length"; list.columns[2].widest = "10:00"; list.columns[2].right = true;
+	for (size_t i = 0; i < all.size(); i++) {
+		const bool in = now.own.empty() || std::find(now.own.begin(), now.own.end(), int32_t(i)) != now.own.end();
+		Row r;
+		r.key = i + 1; r.picked = plays && size_t(now.song) == i;
+		Cell name = Say(all[i].title, in ? Tone::Normal : Tone::Dim);
+		name.icon = r.picked ? "Play" : "Music";
+		const int seconds = int(all[i].seconds + 0.5);
+		Cell length = Number(all[i].seconds, Measure::Seconds, Tone::Dim);
+		length.text = std::to_string(seconds / 60) + (seconds % 60 < 10 ? ":0" : ":") + std::to_string(seconds % 60);
+		r.cells = {name, Say(all[i].maker, Tone::Dim), length};
+		Taste t = now;
+		if (t.own.empty()) for (size_t k = 0; k < all.size(); k++) t.own.push_back(int32_t(k));
+		if (in) std::erase(t.own, int32_t(i)); else t.own.insert(std::lower_bound(t.own.begin(), t.own.end(), int32_t(i)), int32_t(i));
+		const bool last = in && t.own.empty();
+		if (t.own.size() == all.size()) t.own.clear();
+		Button b = Press(1, in ? "Check" : "", in ? "" : "Off", in ? "Don't play this song" : "Play this song too", like(t));
+		b.pressed = in;
+		r.buttons.push_back(Grey(b, last ? "One song must stay. Turn the music off instead." : ""));
+		list.rows.push_back(std::move(r));
+	}
+	list.total = int32_t(list.rows.size());
+	out.insert(out.begin() + 2, std::move(list));
+	return out;
+}
+
+static Sheet SheetOf(const World *w, const Settings &settings, const TownRules &towns, const Ask &given)
+{
+	static const char *const ICONS[] = {"Sound", "Game", "Money", "Industries", "Towns", "Bus", "Train", "Aircraft", "Rivals"}, *const NAMES[] = {"Sound and look", "Game", "Money", "Land", "Towns", "Roads", "Trains", "Air and sea", "Rivals"};
+	static const char *const TIPS[] = {"Music, sounds, and light or dark windows. Only for you", "Years, climate and Creative", "Loans, prices and subsidies", "Industries, disasters and water", "Growth, councils and airports", "Roads, stops and travellers", "Trains and breakdowns", "Aircraft and ships", "Companies of the computer"};
 	Ask ask = given;
-	ask.tab = std::clamp(ask.tab, 0, int32_t(SettingsTab::COUNT) - 1);
+	const int32_t first = ask.taste ? 0 : 1;
+	ask.tab = std::clamp(ask.tab, first, int32_t(SettingsTab::COUNT) - 1);
 	Sheet s;
-	s.title = w ? "Settings of this game" : "Settings of the new game"; s.icon = "Settings"; s.company = w ? ask.company : 0;
+	s.title = SettingsTab(ask.tab) == SettingsTab::You ? "Settings" : w ? "Settings of this game" : "Settings of the new game"; s.icon = "Settings"; s.company = w ? ask.company : 0;
 	Part tabs;
 	tabs.kind = Part::Kind::Buttons;
-	for (int i = 0; i < int(SettingsTab::COUNT); i++) {
+	for (int i = first; i < int(SettingsTab::COUNT); i++) {
 		Ask then = ask;
 		then.tab = i; then.from = 0; then.find.clear(); then.filter.clear();
 		Button b = Press(1 + i, ICONS[i], NAMES[i], TIPS[i], Go(then));
@@ -221,6 +299,14 @@ static Sheet Window(const World *w, const Settings &settings, const TownRules &t
 	tools.buttons.push_back(Grey(level, ask.host ? "" : ONLY_HOST));
 	s.parts.push_back(std::move(tools));
 
+	/* What belongs to the player. While searching only what fits. */
+	const bool own = SettingsTab(ask.tab) == SettingsTab::You && ask.find.empty() && !ask.Filter(0);
+	if (ask.taste && (own || !ask.find.empty())) {
+		std::vector<Part> parts = Likes(ask, own);
+		if (!own) for (Part &p : parts) { const bool all_of = Found(p.title, ask.find); std::erase_if(p.buttons, [&](const Button &b) { return !all_of && !Found(b.text + " " + b.tip, ask.find); }); }
+		for (Part &p : parts) if (!p.buttons.empty() || (own && !p.rows.empty())) s.parts.push_back(std::move(p));
+		if (own) return s;
+	}
 	Part list = KnobTable();
 	std::vector<Row> rows;
 	for (const Knob &k : all) {
@@ -235,8 +321,8 @@ static Sheet Window(const World *w, const Settings &settings, const TownRules &t
 	s.parts.push_back(std::move(list));
 	return s;
 }
-Sheet MakeSettings(const World &w, const Ask &ask) { return Window(&w, w.Money()->settings, w.Cities() ? w.Cities()->rules : TownRules{}, ask); }
-Sheet MenuSettings(const Shelf &shelf, const Ask &ask) { return Window(nullptr, shelf.settings, shelf.towns, ask); }
+Sheet MakeSettings(const World &w, const Ask &ask) { return SheetOf(&w, w.Money()->settings, w.Cities() ? w.Cities()->rules : TownRules{}, ask); }
+Sheet MenuSettings(const Shelf &shelf, const Ask &ask) { return SheetOf(nullptr, shelf.settings, shelf.towns, ask); }
 
 bool Do(Shelf &shelf, const rv::Command &command)
 {

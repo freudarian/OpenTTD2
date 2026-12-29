@@ -152,7 +152,7 @@ struct Mix {
 	}
 	void Put(const Act &a)
 	{
-		this->Put(uint64_t(a.commands.size())); this->Put(uint64_t(a.about_new) | uint64_t(a.close) << 1 | uint64_t(a.go.has_value()) << 2 | uint64_t(a.look.has_value()) << 3 | uint64_t(a.keep.has_value()) << 4);
+		this->Put(uint64_t(a.commands.size())); this->Put(uint64_t(a.about_new) | uint64_t(a.close) << 1 | uint64_t(a.go.has_value()) << 2 | uint64_t(a.look.has_value()) << 3 | uint64_t(a.keep.has_value()) << 4 | uint64_t(a.taste.has_value()) << 5 | uint64_t(a.next_song) << 6);
 		for (const rv::Command &c : a.commands) this->Put(uint64_t(c.what.index()));
 		if (a.go) this->Put(*a.go);
 		if (a.look) this->Put(uint64_t(a.look->follow)); // Not the place: that changes all the time for a vehicle, and is not to be seen.

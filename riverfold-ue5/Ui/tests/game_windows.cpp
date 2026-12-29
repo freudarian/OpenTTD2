@@ -14,6 +14,7 @@ struct Player {
 	Ask ask;
 	std::optional<struct Keep> kept = {};
 	bool closed = false;
+	int skipped = 0;
 
 	Sheet Now() const { return Make(w, ask); }
 	std::string Click(const Button *b, const Given &given)
@@ -30,6 +31,8 @@ struct Player {
 		for (const Command &c : a.commands) { const Result r = w.Do(c, Threads); if (!r.ok) return r.message.empty() ? "refused" : r.message; made = r.id; }
 		if (a.keep) kept = a.keep;
 		closed = a.close;
+		if (a.taste) { const int32_t song = ask.taste ? ask.taste->song : -1; ask.taste = std::make_shared<Taste>(*a.taste); Check(ask.taste->song == song, "the song goes on"); }
+		skipped += a.next_song;
 		if (a.go) { ask = *a.go; if (a.about_new) ask.about = made; }
 		return "";
 	}
@@ -76,7 +79,10 @@ static void TestLook()
 {
 	auto w = Busy(std::getenv("RV_YEARS") ? std::atoi(std::getenv("RV_YEARS")) : 3);
 	const uint8_t me = w->Money()->companies.begin()->first;
-	for (int i = 0; i < int(SettingsTab::COUNT); i++) { Ask a = For(Window::Settings, me, 0, i); a.count = 100; Look(*w, a, "settings" + std::to_string(i)); }
+	for (int i = 1; i < int(SettingsTab::COUNT); i++) { Ask a = For(Window::Settings, me, 0, i); a.count = 100; Look(*w, a, "settings" + std::to_string(i)); }
+	auto taste = std::make_shared<Taste>();
+	taste->song = 2;
+	{ Ask a = For(Window::Settings, me); a.taste = taste; Look(*w, a, "settings-you"); { Ask b = a; auto dark = std::make_shared<Taste>(*taste); dark->dark = true; dark->music_loud = 8; dark->loud = {10, 7, 5, 8, 3}; dark->own = {0, 2, 3, 5}; b.taste = dark; Look(*w, b, "settings-you-dark"); } a.find = "volume"; Look(*w, a, "settings-you-find"); }
 	Ask find = For(Window::Settings, me);
 	find.find = "town";
 	Look(*w, find, "settings-find");
@@ -113,10 +119,27 @@ static void TestSettings()
 {
 	auto w = Busy(1, 3);
 	Player p{*w, For(Window::Settings, w->Money()->companies.begin()->first)};
+	/* What only the player has. */
+	{
+		Player q{*w, p.ask};
+		auto t = std::make_shared<Taste>();
+		t->song = 1;
+		q.ask.taste = t;
+		const uint64_t before = w->Digest();
+		Check(q.Press(31, 80).empty() && q.ask.taste->music_loud == 8 && q.Press(30).empty() && !q.ask.taste->music && !q.On(31) && !q.On(32), "music louder, and off");
+		Check(q.Press(30).empty() && q.Press(32).empty() && q.skipped == 1, "on again, and the next song");
+		for (int i = 0; i < int(rv::SoundGroup::COUNT); i++) Check(q.Press(40 + i, 10 * i).empty() && q.ask.taste->loud[size_t(i)] == i, "a group of sounds");
+		Check(q.Press(51).empty() && q.ask.taste->dark && q.Press(50).empty() && !q.ask.taste->dark, "dark, and light");
+		const size_t songs = rv::Songs().size();
+		for (size_t i = 1; i < songs; i++) Check(q.InRow(0, i, 1).empty() && q.ask.taste->own.size() == songs - i, "one song less");
+		Check(!q.InRow(0, songs, 1).empty(), "one song stays");
+		for (size_t i = 1; i < songs; i++) Check(q.InRow(0, i, 1).empty(), "one song more");
+		Check(q.ask.taste->own.empty() && w->Digest() == before, "all songs again, and the world does not know");
+	}
 	/* Each setting takes both ends and goes back. */
 	std::set<uint64_t> all;
 	int refused = 0;
-	for (int tab = 0; tab < int(SettingsTab::COUNT); tab++) {
+	for (int tab = 1; tab < int(SettingsTab::COUNT); tab++) {
 		p.ask.tab = tab; p.ask.count = 200;
 		const Sheet s = p.Now();
 		for (const Row &r : s.parts.back().rows) {
@@ -310,11 +333,11 @@ static void TestMenu()
 	s = look(ask, "languages");
 	Check(s.parts[0].rows[0].picked && s.parts[0].rows[1].act->go->about == 1, "English first");
 
-	for (int i = 0; i < int(SettingsTab::COUNT); i++) look(For(Window::Settings, 0, 0, i), "menu-settings" + std::to_string(i));
+	for (int i = 1; i < int(SettingsTab::COUNT); i++) look(For(Window::Settings, 0, 0, i), "menu-settings" + std::to_string(i));
 	ask = For(Window::Settings, 0);
 	ask.count = 300;
 	int undone = 0;
-	for (int i = 0; i < int(SettingsTab::COUNT); i++) { ask.tab = i; const Sheet all = Make(shelf, ask); for (const Row &r : all.parts.back().rows) { const Button &b = r.buttons[0]; if (!b.enabled) { std::printf("     %s: %s\n", r.cells[0].text.c_str(), b.why.c_str()); continue; } Given v; v.number = b.input.need == Need::Number ? b.input.most : b.input.need == Need::Pick ? b.input.options.back().value : 0; for (const Command &c : b.Do(v).commands) undone += !Do(shelf, c); } }
+	for (int i = 1; i < int(SettingsTab::COUNT); i++) { ask.tab = i; const Sheet all = Make(shelf, ask); for (const Row &r : all.parts.back().rows) { const Button &b = r.buttons[0]; if (!b.enabled) { std::printf("     %s: %s\n", r.cells[0].text.c_str(), b.why.c_str()); continue; } Given v; v.number = b.input.need == Need::Number ? b.input.most : b.input.need == Need::Pick ? b.input.options.back().value : 0; for (const Command &c : b.Do(v).commands) undone += !Do(shelf, c); } }
 	Check(undone == 0, "all settings of a new game go to the shelf");
 	s = Make(shelf, ask);
 	for (const Command &c : button(s, 22).Do(Given{}).commands) undone += !Do(shelf, c);
