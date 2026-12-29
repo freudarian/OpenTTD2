@@ -164,6 +164,6 @@ std::string Natural(const std::string &name)
 	}
 	return out;
 }
-Ask About(const Ask &from, Window window, Kind kind, uint32_t id) { Ask a; a.window = window; a.company = from.company; a.player = from.player; a.count = from.count; a.eye = from.eye; a.kind = uint8_t(kind); a.about = id; return a; }
+Ask About(const Ask &from, Window window, Kind kind, uint32_t id) { Ask a; a.window = window; a.company = from.company; a.player = from.player; a.count = from.count; a.eye = from.eye; a.host = from.host; a.taste = from.taste; a.kind = uint8_t(kind); a.about = id; return a; }
 
 } // namespace rvui

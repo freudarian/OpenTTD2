@@ -7,9 +7,9 @@
 1. Keep one `rvui::Ask` for each open window. It says which window, about what, and how the player looks at it: page, sorting, filter, chosen rows.
 2. `Sheet sheet = rvui::Make(world, ask)`, on a world between two steps, some times in a second and right after a click. Fill in `ask.eye` first, and take over `sheet.from` afterwards. Draw again only when `sheet.stamp` has changed. For windows where `Slow(window)` is true: on a worker.
 3. Draw the parts below each other: `Text`, `Facts`, `Buttons`, `Table`, `Strip` (wagons of trains), `Graph`. One function for each kind of part draws every window.
-4. A click on a button, a cell, a row or the title of a column gives an `Act`. In this order: send `commands` (stop at the first one that is refused, unless `each`), tell `done` or the message, `ask = *go`, move the camera to `look`, `close`. With `about_new` the id of the last result goes into `go->about` first.
-5. A button with `input.need` other than `Nothing` asks for something first: a text, a number, a choice from `options`, yes or no, or a click on the map, a vehicle or a station. Then its act is `button.then(given)`.
-6. A button that is not `enabled` has the reason in `why`. Icons are names of `art::Icon`: make a table from `NameOf` once. An empty name is no icon.
+4. A click on a button, a cell, a row or the title of a column gives an `Act`. In this order: call `run` when there is one (it gives what went wrong, or nothing; only the windows for playing together have it), send `commands` (stop at the first one that is refused, unless `each`), tell `done` or the message, `ask = *go`, move the camera to `look`, `close`. With `about_new` the id of the last result goes into `go->about` first.
+5. A button with `input.need` other than `Nothing` asks for something first: a text, a number, a choice from `options`, yes or no, a click on the map, a vehicle or a station, or an area on the map (`Need::Area`: corners in `given.area`). Then its act is `button.then(given)`.
+6. A button that is not `enabled` has the reason in `why`. Icons are names of `art::Icon`: make a table from `NameOf` once. An empty name is no icon. A cell with `rgb` of 0 or more begins with a square of that colour (0xRRGGBB), for legends.
 7. In a `Table`, `from`, `rows.size()` and `total` are for the scroll bar. The wheel changes `ask.from`. `ask.count` is how many rows fit.
 8. In a `Strip`, cells with `gap` are places between two wagons. They only do something when wagons are chosen. Dragging: a press on a wagon that is not chosen is a click on it, and letting go above a gap is a click on that gap in the sheet made after that.
 
@@ -17,7 +17,7 @@ Write `rvui::` before the names, and no `using namespace rvui`: the rules have o
 
 ## For who makes a window
 
-- Numbers of windows: 1 to 99 vehicles, 100 to 199 maps thread, 200 to 299 models thread. Never change a number.
+- Numbers of windows: 1 to 99 vehicles, 100 to 199 maps thread, 200 to 299 models thread, 300 to 316 tools to build with. Never change a number.
 - A header of your own in `Ui/include/rvui`, one `.cpp` for each group in `Ui/src`, a list of `Maker` like `VehicleWindows()`, and one line in `windows.cpp`.
 - A window only reads the world. Everything that the player chooses is in `Ask`; a click that changes the view gives a new `Ask`, not a command.
 - A button is never enabled when its command would surely be refused. Give the reason with `Grey(button, why)`.
@@ -29,6 +29,8 @@ Write `rvui::` before the names, and no `using namespace rvui`: the rules have o
 
 | Window | Ask | What |
 |---|---|---|
+| `Tools` 300 to `Demolish` 316 | | Tools to build with: [tools.md](tools.md). |
+| `Music` 317 | `taste` | The small music player: [atmosphere.md](atmosphere.md), "The player". |
 | `Fleet` 1 | `kind`, `filter`: state, cargo, group, station | Vehicles of one kind or all. Sort, search, filter, choose. Start, stop, service, to a depot, into a group. Slow in a large game. |
 | `Vehicle` 2 | `kind`, `about` | What it does and why, all commands, name, refit, copy, sell, own service interval, a platform for its line, solve a jam, load, facts. |
 | `Shed` 3 | `kind`, `about` | A depot, shipyard or hangar. For trains a `Strip`: click on wagons, also of several trains, and then on a gap, or on "New train", "Turn round", "Refit" or "Sell". `about` 0: the list of all of them. |
@@ -38,6 +40,20 @@ Write `rvui::` before the names, and no `using namespace rvui`: the rules have o
 | `Times` 7 | `kind`, `about` a vehicle | Timetable of its orders, measuring, distances between the vehicles of a line, and who is late. |
 | `Models` 8 | `kind` | Offers of makers, own names for models, and hiding them. |
 | `Orders` 9 | `kind`, `about` | Not here: the game has this window. The others open it with `go`. |
+| `Map` | `tab`, `filter` | Buttons and legend beside the map: see map-window.md. |
+| `Towns` | | All towns. Sort, search, filter. Found a town: size, pattern of the streets, then a click on the map. |
+| `Town` | `about` | Pages: people and growth with the reason, the council with its favours, history. Rename and remove (Creative), freeze. |
+| `Building` | `AboutBuilding(ask, building)` | Why it stands there (`WhyOf`), its plot (floors, garden, turn), protect. The game opens it with a click on a house. |
+| `Districts` | `about`: a town, or 0 | Draw an area (`Need::Area`) for homes, shops, offices, a park... |
+| `District` | `about` | Change it: wish, height, how tight, kind of street, freeze, corners, remove. |
+| `Industries` | | All industries. Sort, search, filter by state and cargo. |
+| `Industry` | `about` | What it needs and makes, stores, history, who comes. |
+| `NewIndustry` | | Every kind with its price: build it at a click on the map, or search for a mine. |
+| `News` | `tab`, `filter` | The list of the past, and which news opens the newspaper. After each click give `WishOf(ask, group)` to `NewsDesk::choice`, and keep the filter between games. |
+| `Chain` | `about`: cargo + 1 | One cargo: who makes it of what, who takes it and makes what of it. A click on cargo in `Industry` opens it. |
+| `Stations` | `filter`: which, cargo, kind of stop | Own stations, others, a poor rating. Who may stop at one's own ones. |
+| `Station` | `about`, `tab`: cargo + 1 | What waits and where to, the rating with its reasons and history, lines with their times. Rename, move the name, another look, serve one industry, close an airport. `filter` 0: goals or origins. |
+| `Play`, `Players`, `Chat`, `HouseRules` | | Only from `rvui::Together::Make`: see together.md. |
 | `Company` | `about`, `tab` | `about` 0: the own company, with name, manager, headquarters, loan and colours of every kind of vehicle. Another one: share tracks and stations, give money, buy it. Tabs: `CompanyTab`. |
 | `FaceMaker` | `filter` | Ten parts of the face with arrows, by chance, keep. Nothing is sent before Keep. |
 | `Books` | `about`, `other`, `filter` 0 | Income and costs of three years. A click on a row shows what it came from: each vehicle, station, town. |
@@ -84,7 +100,7 @@ Tests: `ui_vehicles_press` clicks 6,000 times on whatever can be clicked, in wor
 - Files: `Ui/include/rvui/game.h`, `Ui/src/{settings,here,story,scenario,rivals,addons}.cpp`, each with a wrapper. `knobs.h` is only for them.
 - Good widths: Settings and Creative 860, AddOns, PageMaker and Rivals 760, the others 700.
 - **Taste** is what the player likes: volume of music and of each `rv::SoundGroup`, songs, light or dark. The game keeps it in its own settings, never in a saved game. Set `ask.taste` before each `Make` of `Settings`, with `song` from `Jukebox::Now`. When an act has a `taste`, keep it and use it at once, also while a slider moves. `next_song` is `Jukebox::Skip()`. Light paper is the standard (Joris, 2026-12-29). A volume of 10 is `MusicWish::volume` 1, and `own` goes to `MusicWish::own`.
-- `ask.host` is false for guests in multiplayer. Then all that only the host may do is grey, with the reason.
+- `ask.host` is false for guests in multiplayer (`Together::Make` does this). Then all that only the host may do is grey, with the reason.
 - `Need::File`: let the player choose a file, `txt` or `png`, and give all its bytes in `Given::text`.
 - `Act::keep`: write a file for the player after the commands. `AddOnList`: `text` is the file, and it goes into `Shelf::presets` as well. `Scenario`: save the world with `Pack` among the scenarios, under `name`.
 - A cell with `picture` is the picture of a page: `Tale().pages.at(cell.key).picture`, a PNG. Draw it above the text, as wide as the window.

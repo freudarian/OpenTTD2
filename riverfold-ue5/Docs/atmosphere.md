@@ -34,14 +34,16 @@ Every player sees the same sun and the same shower at the same time, because the
 
 Twelve songs in `Sound/music/*.ogg`, 41 minutes, stereo, all equally loud (-18 LUFS), so the game changes nothing between them.
 
-- **What plays:** keep one `Jukebox` for each screen, `Jukebox box(seed)` with the clock of the computer as seed. In each picture: `Jukebox::Now now = box.Step(seconds, pieces, lengths, wish)`, with real seconds, also while the game is paused and at any game speed. When `now.begins`, start the file of `pieces[now.song]` from its beginning. Set its volume to `now.loud` in each picture. When `now.song` is -1, stop it. Not at a place in the world: plain stereo.
+- **What plays:** keep one `Jukebox` for each screen, `Jukebox box(seed)` with the clock of the computer as seed. In each picture: `Jukebox::Now now = box.Step(seconds, pieces, lengths, wish)`, with the real seconds **since the picture before** (never a total: each call would then hurry on by a second, and the songs switch all the time), also while the game is paused and at any game speed. When `now.begins`, start the file of `pieces[now.song]` from its beginning. Set its volume to `now.loud` in each picture. When `now.paused`, hold the sound where it is, and let it go on afterwards from there. When `now.song` is -1, stop it. Not at a place in the world: plain stereo.
 - **The list:** `pieces` from `Songs()[i].Fits()` and `lengths` from `.seconds`. A player's own files can be added behind them, with their length.
 - **Order:** mixed, and each evening another one. A song comes back only after at least eight others, as long as the whole list plays. Between two songs it is silent for 6 to 24 seconds, so that the sounds of the land are heard.
 - **Fades:** built in: 1.5 seconds in, 4 out, and 1.2 for off, on and the next song.
-- **Volume:** `MusicWish::volume` is a slider of its own, apart from the sounds; begin at 0.5. `on` is a switch beside it, and `Skip()` a button for the next song.
+- **Volume:** `MusicWish::volume` is a slider of its own, apart from the sounds; begin at 0.5. `on` is a switch beside it, `mute` is silence that keeps the volume and lets the song go on. `Skip()`, `Back()` and `Pause()` are the buttons of the player.
 - **Softer for a moment:** `hush` 1 while the fanfare of a first arrival or a page of the newspaper sounds, else 0. It goes down in half a second and comes back in three.
-- **Credits:** show title and maker for some seconds when a song begins, and all of `Songs()` in the credits, each with title, maker, license and link. The licenses ask for it.
-- In the main menu the same box can play on, so that the music does not begin again with the game.
+- **The player:** `rvui::MakeMusic(ask)` in `Ui/include/rvui/music.h` is a small window of its own, 340 wide: title, artist, time, back, pause, next, mute, volume, and the list of songs. It needs no world, so it is the same in the main menu: `Make(shelf, ask)` with `Window::Music` gives it too. `WishOf`, `Fill` and `Carry` join it to the jukebox; the header shows the five lines. Good place: at the bottom right, never above the menu; it can be moved and closed, and a button with a note on the bar opens it again. Keep the place, whether it is open, and the taste with `mute` in the settings of the player.
+- **Names:** always show `Song::Name()` and `Song::Artist()`: without the address of a site and without a number at the end. `title` and `maker` are only for the credits.
+- **Credits:** all of `Songs()` in the credits, each with title, maker, license and link. The licenses ask for it.
+- In the main menu the same box plays on, also while a game loads, so that the music does not begin again with the game.
 - `NextPiece` is the older, simpler choice. The jukebox replaces it.
 
 ## Choices

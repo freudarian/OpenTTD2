@@ -114,11 +114,13 @@ struct Piece { std::string name; int32_t from = 0, until = 9999; bool night = fa
  *  @param own The list of the player. Empty: everything that fits the time. */
 int NextPiece(const std::vector<Piece> &pieces, const std::vector<int> &own, int32_t year, bool dark, uint32_t seed, uint32_t played, int last);
 
-/** A song that comes with the game. Those who made it must be named: show all of this in the credits, and title and maker when it begins. */
+/** A song that comes with the game. Those who made it must be named: show title, maker, license and link in the credits, and Name() and Artist() where it plays. */
 struct Song {
 	const char *file;        ///< Sound/music/FILE.ogg
 	const char *title, *maker, *license, *link;
 	double seconds;
+	std::string Name() const;   ///< The title without a number at its end.
+	std::string Artist() const; ///< The maker without the address of a site.
 	Piece Fits() const { return {this->file, 0, 9999, false}; }
 };
 const std::vector<Song> &Songs();
@@ -127,31 +129,40 @@ const std::vector<Song> &Songs();
 struct MusicWish {
 	bool on = true;
 	double volume = 0.5;
+	bool mute = false;       ///< Silent, but the song goes on and the volume is kept.
 	double hush = 0;         ///< From 0 to 1: something is important to hear, such as the fanfare of a first arrival. The music goes softer.
 	std::vector<int> own;    ///< Only these, when it is not empty.
 	int32_t year = 1950;
 	bool dark = false;
 };
 /** Plays one song after another, in a mixed order: never one of those that were heard not long ago. Each screen has one; nothing of it is saved or sent.
- *  Ask in each picture, also while the game is paused, with real seconds. */
+ *  Ask in each picture, also while the game is paused, with the real seconds since the picture before: never a total, which would hurry through the songs. */
 class Jukebox {
 public:
 	struct Now {
 		int song = -1;       ///< Number in the list of pieces. -1: silence.
 		bool begins = false; ///< Start its file from the beginning, and show title and maker.
 		double loud = 0;     ///< Volume to play it with, with fades.
+		bool paused = false; ///< Hold its sound where it is. When this is over, go on from there.
+		double at = 0;       ///< Seconds since its beginning.
 	};
 	explicit Jukebox(uint32_t seed) : seed(seed) {} ///< From the clock of the computer, so that not every evening begins the same.
 	/** @param lengths Seconds of each piece. */
 	Now Step(double seconds, const std::vector<Piece> &pieces, const std::vector<double> &lengths, const MusicWish &wish);
-	void Skip() { this->skip = true; } ///< The next one, after a short fade.
+	void Skip() { this->skip = true; this->hold = false; this->back = 0; } ///< The next one, after a short fade.
+	void Back();             ///< To the beginning of this one, or in its first seconds to the one before. Again: one further back.
+	void Pause(bool on) { this->hold = on; }
+	bool Paused() const { return this->hold; }
 private:
 	int Choose(const std::vector<Piece> &pieces, const MusicWish &wish);
 	uint32_t seed, played = 0;
 	std::vector<int> heard;  ///< The last one at the back.
+	std::vector<int> ahead;  ///< After Back(): what was heard after this one. The next one at the back.
+	int back = 0;            ///< So many further back.
 	int song = -1;
 	double at = 0, rest = 3, level = 0, soft = 0; ///< Level: of the fades for skip, off and on. Soft: follows hush.
-	bool skip = false;
+	double held = 1, open = 1; ///< Fades of pause and mute.
+	bool skip = false, hold = false;
 };
 
 /* ---------------------------------------------------------------- The camera that travels by itself */

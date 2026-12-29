@@ -152,7 +152,7 @@ struct Mix {
 	}
 	void Put(const Act &a)
 	{
-		this->Put(uint64_t(a.commands.size())); this->Put(uint64_t(a.about_new) | uint64_t(a.close) << 1 | uint64_t(a.go.has_value()) << 2 | uint64_t(a.look.has_value()) << 3 | uint64_t(a.keep.has_value()) << 4 | uint64_t(a.taste.has_value()) << 5 | uint64_t(a.next_song) << 6 | uint64_t(a.shoot.has_value()) << 7);
+		this->Put(uint64_t(a.commands.size())); this->Put(uint64_t(a.about_new) | uint64_t(a.close) << 1 | uint64_t(a.go.has_value()) << 2 | uint64_t(a.look.has_value()) << 3 | uint64_t(a.keep.has_value()) << 4 | uint64_t(a.taste.has_value()) << 5 | uint64_t(a.next_song) << 6 | uint64_t(a.shoot.has_value()) << 7 | uint64_t(a.last_song) << 8 | uint64_t(a.pause_song.has_value()) << 9 | uint64_t(a.pause_song.value_or(false)) << 10);
 		for (const rv::Command &c : a.commands) this->Put(uint64_t(c.what.index()));
 		if (a.go) this->Put(*a.go);
 		if (a.look) this->Put(uint64_t(a.look->follow)); // Not the place: that changes all the time for a vehicle, and is not to be seen.
@@ -217,7 +217,8 @@ struct Text {
 	template <class L, class F> void List(const char *n, const L &list, F &&f) { if (list.empty()) return; this->Name(n); this->out += '['; this->first = true; for (const auto &x : list) f(x); this->out += ']'; this->first = false; }
 	void One(const Button &b)
 	{
-		static const char *const SHAPES[] = {"normal", "main", "danger", "tab", "slider", "arrows", "field"}, *const NEEDS[] = {"nothing", "text", "number", "pick", "sure", "place", "vehicle", "station", "file"};
+		static const char *const SHAPES[] = {"normal", "main", "danger", "tab", "slider", "arrows", "field"}, *const NEEDS[] = {"nothing", "text", "number", "pick", "sure", "place", "vehicle", "station", "area", "file"};
+		static_assert(std::size(NEEDS) == size_t(Need::COUNT));
 		this->Object(nullptr, [&] {
 			this->Put("id", b.id); this->Put("icon", b.icon); this->Put("badge", b.badge); this->Put("text", b.text); this->Put("tip", b.tip); this->Put("why", b.why); this->Yes("off", !b.enabled); this->Yes("pressed", b.pressed);
 			if (b.shape != Shape::Normal) this->Put("shape", SHAPES[size_t(b.shape)]);

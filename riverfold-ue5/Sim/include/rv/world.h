@@ -176,6 +176,9 @@ public:
 	Towns *Service() { return this->towns.get(); }        ///< For tests. In a game the stations tell what vehicles do.
 	std::shared_ptr<const Buildings> Homes() const;       ///< All buildings of towns. The same rule about threads.
 	Place Here() const override;                          ///< The world as industries see it.
+	Facts FactsOf(uint8_t company) const override;        ///< What a company has built and what it earns, for its performance and its worth.
+	const Outside &AsOutside() const { return *this; }    ///< For questions to the economy that need the rest of the world, such as Economy::League.
+	bool Creative() const { return this->economy && this->economy->settings[Setting::Creative]; }
 	const Scars &Bare() const { return this->scars; }     ///< Bare earth. Its month is Trees()->month.
 
 private:
@@ -396,7 +399,6 @@ private:
 	void Displease(Past &past, Vec2 p, int32_t change, double beyond);
 	void KeepPads(const std::vector<int> &tiles, std::vector<LandChange> &log);
 	const Parallel &Workers() const;
-	bool Creative() const { return this->economy && this->economy->settings[Setting::Creative]; }
 	TownLand LandFor(const Surroundings *around) const;
 	std::string CannotPay(int64_t cents) const { return this->economy ? this->economy->CannotPay(this->payer, cents) : ""; }
 	void Pay(int64_t cents, Past &past, Result &r, Row row = Row::Building);
@@ -405,7 +407,6 @@ private:
 	void SiteChanged(const Party &party) override;
 	void Claims(const Party &party, Cargo kind, std::vector<Claim> &out) const override;
 	void Arrive(uint32_t station, Packet packet) override;
-	Facts FactsOf(uint8_t company) const override;
 	void Merged(uint8_t from, uint8_t to) override;
 	void Closed(uint8_t company) override;
 	uint8_t payer = 1;                                   ///< The company of the command that is running.
