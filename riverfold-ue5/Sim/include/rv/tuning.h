@@ -208,6 +208,9 @@ constexpr int BAYS_LEAST = 2, BAYS_MOST = 10;
 constexpr double BAYS_FALL = 1.2;         ///< Metres that the road may climb beside it, because the yard itself is level.
 constexpr double BAYS_BEND = 0.6;         ///< Metres that the road beside it may bend away from a straight line.
 constexpr int64_t BAYS_PRICE = 6000000, BAY_PRICE = 3000000; ///< 60,000 for the ground and the ways, and 30,000 for each bay: with many bays cheaper than stops along streets, but it needs the room.
+constexpr double BAYS_HIGH = 5.4;         ///< Of the building over the bays. The highest truck is 4 m.
+constexpr int64_t BAYS_HALL = 4000000, BAY_HALL = 1500000; ///< 40,000 for a building over the bays, and 15,000 for each of them.
+constexpr double CROSS_COST = 5;          ///< Seconds that it costs to wait for a gap and cross the road into a yard.
 constexpr double DRIVEWAY_SPEED = 3.5;
 constexpr int ROAD_PATIENCE = 600;        ///< Ticks at a crossing, after which somebody goes before the larger road.
 constexpr int ROAD_LOST = 1500;           ///< Ticks, after which somebody takes any way that is free, so that no jam lasts for ever.

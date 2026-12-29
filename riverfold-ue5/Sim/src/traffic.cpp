@@ -53,6 +53,9 @@ void Traffic::Bind(Strip &s) const
 	for (size_t i = 0; c && i < c->turns.size(); i++) if (c->turns[i].from == s.lane && c->turns[i].to == s.to) { s.turn = &c->turns[i]; s.queue = this->turn_base[node] + int(i); }
 }
 
+/** Metres on the way into a depot until a tail is beside the lane. Whoever stood in front of the gate has its own front further along. */
+static constexpr double OFF_LANE = DRIVEWAY + 4;
+
 double Traffic::PlaceIn(const Mover &m, int queue) const
 {
 	double at = 0;
@@ -67,8 +70,11 @@ double Traffic::PlaceIn(const Mover &m, int queue) const
 void Traffic::Enter(Mover &m, int queue, double at)
 {
 	std::vector<Mover *> &q = this->queues[size_t(queue)];
+	/* Who turns off into a depot or bay is counted on along the lane, past those who stand in front of it. It still is behind them, and before everybody who comes after its tail: otherwise a loaded game has another order. */
+	auto turned = [&](const Mover &x, double place) { for (size_t n = 0; n + 1 < x.way.size(); n++) if (x.way[n].queue == queue) return x.way[n + 1].type == Strip::Type::In ? std::max(std::min(place, x.way[n].end), std::min(place - x.body, x.way[n].end + OFF_LANE)) : place; return place; };
+	at = turned(m, at);
 	size_t i = q.size();
-	while (i > 0 && this->PlaceIn(*q[i - 1], queue) < at) i--;
+	while (i > 0 && turned(*q[i - 1], this->PlaceIn(*q[i - 1], queue)) < at) i--;
 	q.insert(q.begin() + ptrdiff_t(i), &m);
 }
 void Traffic::Leave(Mover &m, int queue)
@@ -468,7 +474,7 @@ double Traffic::Allowed(Mover &m, double stop_at, double &rest) const
 		if (s.type != Strip::Type::Lane) {
 			if (last) rest = std::min(rest, at - m.head);
 			/* Behind the next one in a yard. */
-			if (last && s.court) { if (s.type == Strip::Type::In) line(std::max(0.0, start + this->CourtOf(s.court, me, -start).in - ROAD_GAP)); else line(std::max(0.0, at - m.head - this->CourtOf(s.court, me, m.head - at).out - ROAD_GAP)); }
+			if (last && s.court) { if (s.type == Strip::Type::In) line(std::max(0.0, start + s.across + this->CourtOf(s.court, me, -start - s.across).in - ROAD_GAP)); else line(std::max(0.0, at - m.head - this->CourtOf(s.court, me, m.head - at).out - ROAD_GAP)); }
 			continue;
 		}
 		const Street &street = *this->lanes->Of(s.lane.edge);
@@ -509,7 +515,7 @@ void Traffic::Trim(Mover &m, int64_t tick)
 		const double first = m.way.front().Length();
 		/* Into a depot: its tail is beside the lane until it is around the bend. */
 		const Strip &next = m.way[1];
-		if (m.Tail() < first + (next.type != Strip::Type::In ? ROAD_GAP : next.court ? BAY_BEND * 1.5 : next.Length() - m.body)) return; // Who comes behind it must see its tail while it stands on the crossing.
+		if (m.Tail() < first + (next.type != Strip::Type::In ? ROAD_GAP : next.court ? BAY_BEND * 1.5 : std::min(next.Length() - m.body, OFF_LANE))) return; // Who comes behind it must see its tail while it stands on the crossing.
 		this->Leave(m, m.way.front().queue);
 		if (m.way.front().yard) { this->gate_of.erase(m.way.front().yard); if (!m.passes) this->GiveBack(m); }
 		m.way.pop_front();
@@ -623,6 +629,17 @@ void Traffic::Passing(Mover &m)
 	}
 }
 
+/** It is on its way over the other lane, into a yard with bays or out of it. */
+static bool Crosses(const Mover &m)
+{
+	double tail = m.Tail();
+	for (const Strip &s : m.way) {
+		if (s.across > 0 && (s.type == Strip::Type::Out || tail < BAY_BEND * PI / 2 + s.across + 1)) return true;
+		tail -= s.Length();
+	}
+	return false;
+}
+
 /** @param stop_at Where it must stop on its last lane, or -1. @param halt It brakes now, wherever it is. */
 void Traffic::Drive(Mover &m, double stop_at, bool halt, int64_t tick)
 {
@@ -655,7 +672,7 @@ void Traffic::Drive(Mover &m, double stop_at, bool halt, int64_t tick)
 	const double side = SIDEWAYS * DT * (m.passes || !m.borrowed.empty() ? 1.6 : 1);
 	m.shift = m.shift < aim ? std::min(aim, m.shift + side) : std::max(aim, m.shift - side);
 	if (m.old_lane >= 0 && std::abs(m.shift) < 0.3) { this->Leave(m, m.ghost); m.ghost = -1; m.old_lane = -1; }
-	if (!m.passes && !m.borrowed.empty() && std::abs(m.shift) < 0.4 && !m.way.front().yard && !m.way.back().yard) this->GiveBack(m);
+	if (!m.passes && !m.borrowed.empty() && std::abs(m.shift) < 0.4 && !m.way.front().yard && !m.way.back().yard && !Crosses(m)) this->GiveBack(m);
 	this->Passing(m);
 
 	/* On to the next road. */

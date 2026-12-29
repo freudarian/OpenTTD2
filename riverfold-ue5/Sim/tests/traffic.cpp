@@ -669,7 +669,7 @@ static void TestSame()
 	}
 	Check(a.tr.Digest() == b.tr.Digest() && a.e.Digest() == b.e.Digest(), "and everybody goes on in the same way");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)a.tr.Digest());
-	constexpr uint64_t EXPECTED = 0x5bf71f3c6280e08a;
+	constexpr uint64_t EXPECTED = 0xca9b47b2d47d5520;
 	Check(a.tr.Digest() == EXPECTED, "the same as on every other computer");
 }
 
@@ -795,9 +795,60 @@ static void TestYard()
 	Check(going == 6, "all of them", going);
 }
 
+/** In and out from the other side of the road, among others who only pass. */
+static void TestAcross()
+{
+	for (bool left : {false, true}) {
+		Test t(11, Quiet(1985));
+		/* A long road without a crossing in the middle: whoever can't cross has to go around at its end. */
+		const uint32_t a = t.Road({0, 0}, {700, 0}), b = t.Road({700, 0}, {1400, 0});
+		t.Ready();
+		if (left) { auto s = t.Copy(); s->left_hand = true; t.tr.SetStreets(t.tr.Map()->net, s); }
+		uint32_t slab = 0;
+		const uint32_t depot = t.Shed(a, 60), yard = t.Bays(a, 300, 5, left ? -1 : 1, StopKind::Bus, &slab), east = t.Stop(b, 500), west = t.Stop(a, 150);
+		{ auto l = std::make_shared<Layout>(*t.st.Plan()); l->slabs.at(slab).cover = 1; t.st.SetLayout(l, t.e, t.Here()); }
+		std::vector<uint32_t> ids, others;
+		Order stand = t.To(yard);
+		stand.stand = 400;
+		for (int i = 0; i < 9; i++) ids.push_back(t.Buy(depot, i % 3 ? "Dragonfly" : "Swallowtail", {stand, t.To(i % 2 ? east : west)}));
+		for (int i = 0; i < 6; i++) others.push_back(t.Buy(depot, "Dragonfly", {t.To(east), t.To(west)}));
+		const BayHall hall = HallOver(*t.tr.Map(), *t.st.Plan(), t.st.Plan()->slabs.at(slab));
+		std::map<uint32_t, int> visits;
+		std::map<uint32_t, TrainState> was;
+		std::set<uint32_t> in, out;
+		double column = 1e9;
+		size_t inside = 0;
+		const bool fine = t.Run(30000, [&] {
+			for (uint32_t id : ids) {
+				RoadVehicle &v = t.V(id);
+				if (v.state == TrainState::AtStation && was[id] != v.state && v.way.back().court == slab) visits[id]++;
+				was[id] = v.state;
+				for (const Strip &s : v.way) if (s.across > 0) (s.type == Strip::Type::In ? in : out).insert(id);
+				if (v.way.empty() || !v.way.back().court || t.e.clock.tick % 5) continue;
+				for (double d = 0.5; d < v.body; d += 1) if (Vec3 p; t.tr.Point(v, d, p)) {
+					for (Vec2 c : hall.columns) column = std::min(column, (c - p.XY()).Length());
+					const Vec2 q = p.XY() - hall.p.XY();
+					inside += std::abs(q.Dot(hall.front)) < hall.depth / 2 && std::abs(q.Cross(hall.front)) < hall.length / 2;
+				}
+			}
+		});
+		int least = 1000;
+		for (uint32_t id : ids) least = std::min(least, visits[id]);
+		Check(fine, left ? "the same where they drive on the left" : "nobody touches where they cross the road");
+		Check(in.size() >= 3 && out.size() >= 3, "they come in and leave across the road", double(in.size() * 100 + out.size()));
+		Check(least >= 3, "everybody gets a bay", least);
+		Check(hall.columns.size() == 18 && inside > 1000 && column > 1.5, "they stand in the building, and never touch its columns: metres from the nearest", column);
+		Traffic copy(1);
+		Check(copy.Restore(t.tr.Save(), t.tr.Map()->net) && copy.Save() == t.tr.Save(), "saved meanwhile");
+		size_t borrowed = 0;
+		for (uint32_t id : ids) if (t.V(id).state == TrainState::AtStation) borrowed += t.V(id).borrowed.size();
+		Check(borrowed == 0, "who stands in a bay leaves the road to others");
+	}
+}
+
 int main(int argc, char **argv)
 {
-	const std::map<std::string, void (*)()> parts{{"drive", TestDrive}, {"city", TestCity}, {"stops", TestStops}, {"lanes", TestLanes}, {"pass", TestPass}, {"gates", TestGates}, {"trams", TestTrams}, {"ring", TestRing}, {"yard", TestYard}, {"build", TestBuild}, {"change", TestChange}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
+	const std::map<std::string, void (*)()> parts{{"drive", TestDrive}, {"city", TestCity}, {"stops", TestStops}, {"lanes", TestLanes}, {"pass", TestPass}, {"gates", TestGates}, {"trams", TestTrams}, {"ring", TestRing}, {"yard", TestYard}, {"across", TestAcross}, {"build", TestBuild}, {"change", TestChange}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
 	for (auto &[name, test] : parts) if (argc < 2 || name == argv[1]) test();
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);
 	return failures != 0;

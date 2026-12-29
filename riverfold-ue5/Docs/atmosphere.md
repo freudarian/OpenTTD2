@@ -31,4 +31,4 @@ Every player sees the same sun and the same shower at the same time, because the
 - It rains more in the mild climate, snows in the north, and is dry in deserts. In the south there is no snow.
 - An industry without transport makes no sound.
 
-Not made: animals, people in the streets, and small additions such as ivy and benches. They are a picture only, and `Building::seed` is there for them. The files with sounds and music.
+Not made: animals, people in the streets, and small additions such as ivy and benches. They are a picture only, and `Building::seed` is there for them. Most of the files with sounds, and all music. The first eleven files are made by `Sound/make_sounds.py`; `Sound/README.md` lists them with their source. The game plays a file at a speed that follows `Voice::speed`: for an engine from 1, standing, to 3, at its top speed.

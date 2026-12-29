@@ -464,6 +464,20 @@ static void TestRules()
 	for (int i = 0; i < 6000; i++) j.Step();
 	Check(Planes(0).Restore(j.pl.Save(), j.st.Plan()), "all goes on without it");
 	j.jumps = j.spins = 0; // They were lifted up.
+	/* All airports close while somebody circles above one: it has nowhere to go, and goes on circling. */
+	auto circling = [&] { int n = 0; for (auto &[k, s] : j.pl.planes) n += s.phase == Plane::Phase::Circling && s.queued >= 0 && s.goal; return n; };
+	int above = 0;
+	for (int i = 0; i < 40000 && !above; i++) { j.Step(); above = circling(); }
+	for (uint32_t f : {p, r}) j.Do(CloseAirport{j.FieldOfStation(f), true});
+	for (int i = 0; i < 4000; i++) j.Step();
+	int lost = 0;
+	for (auto &[k, s] : j.pl.planes) lost += s.Aloft() && !s.goal;
+	Check(above > 0 && lost > 0, "nowhere to land, so they circle", above * 100 + lost);
+	for (uint32_t f : {p, r}) j.Do(CloseAirport{j.FieldOfStation(f), false});
+	for (int i = 0; i < 6000; i++) j.Step();
+	int left = 0;
+	for (auto &[k, s] : j.pl.planes) left += s.Aloft() && !s.goal;
+	Check(left == 0, "until one opens again", left);
 	j.Good("closing");
 }
 

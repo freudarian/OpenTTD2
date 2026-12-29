@@ -90,9 +90,24 @@ static uint64_t Contest(uint32_t seed, int years, int rivals, bool check)
 	}
 	return 0;
 }
+/** Somebody can join at any moment: what isn't saved must follow from what is. */
+static void TestCopies(uint32_t seed)
+{
+	World w = NewWorld(seed, 8, 5, 0, 2);
+	Run(w, 9000);
+	int differ = 0, refused = 0;
+	for (int i = 0; i < 2600; i++) {
+		Run(w, 7);
+		Traffic copy(0);
+		if (!copy.Restore(w.Roads()->Save(), w.Net())) refused++; else differ += copy.Standing() != w.Roads()->Standing();
+	}
+	Check(w.Roads()->vehicles.size() > 20, "buses and trucks", double(w.Roads()->vehicles.size()));
+	Check(refused == 0, "every copy can be opened", refused);
+	Check(differ == 0, "and everybody stands in the same order", differ);
+}
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0xc10ed87fba83596d;
+	static constexpr uint64_t EXPECTED = 0x9927543ec7ef5cd9;
 	const uint64_t now = Contest(5, 3, 4, false);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with rivals is the same as on other computers");
@@ -100,7 +115,7 @@ static void TestSame()
 
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(12); }}, {"copies2", [] { TestCopies(17); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

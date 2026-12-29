@@ -44,7 +44,7 @@ endforeach()
 # Buses, trucks, trams and traffic.
 add_executable(rv_traffic tests/traffic.cpp)
 target_link_libraries(rv_traffic PRIVATE rv Threads::Threads)
-foreach(part drive city stops lanes pass gates trams ring yard build change wild large same)
+foreach(part drive city stops lanes pass gates trams ring yard across build change wild large same)
     add_test(NAME traffic_${part} COMMAND rv_traffic ${part})
 endforeach()
 # The newspaper.
@@ -161,7 +161,7 @@ endforeach()
 
 add_executable(rival_test tests/rival_test.cpp)
 target_link_libraries(rival_test PRIVATE rv Threads::Threads)
-foreach(part bus coach truck train contest same)
+foreach(part copies1 copies2 bus coach truck train contest same)
     add_test(NAME rival_${part} COMMAND rival_test ${part})
 endforeach()
 
