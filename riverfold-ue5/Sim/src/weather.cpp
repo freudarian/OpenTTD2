@@ -34,6 +34,48 @@ Sort SortOf(Climate climate)
 		default: return {0, 10.5, 9.5};
 	}
 }
+/** The mean of this time of the year at the sea. */
+double Mean(const Sort &sort, const Season &season) { return sort.degrees - sort.swing * season.winter; }
+
+/** Snow that falls over the whole region at once. Each stretch of time can bring one fall. */
+struct Fall { double lies = 0, falls = 0, chill = 0; }; ///< How deep it lies, how hard it falls now, and how cold the air is that comes with it: from 0 to 1.
+Fall FallAt(uint32_t seed, double seconds, const Sort &sort, const Season &season)
+{
+	Fall f;
+	const double mean = Mean(sort, season), cold = SmoothStep(8, 2, mean);
+	if (cold <= 0) return f;
+	const double melt = tune::MELT_SECONDS * (0.3 + 0.7 * SmoothStep(7, 0, mean));
+	const int now = int(std::floor(seconds / tune::SNOW_EVERY));
+	for (int k = now - 2; k <= now; k++) {
+		if (k < 0 || Hash01(k, 1, seed + 509) > tune::SNOW_CHANCE) continue;
+		const double much = 0.75 + 0.25 * Hash01(k, 2, seed + 509), begin = (k + 0.6 * Hash01(k, 3, seed + 509)) * tune::SNOW_EVERY, since = seconds - begin;
+		if (since < 0) continue;
+		const double lies = much * SmoothStep(0, tune::SNOW_LASTS, since) - std::max(0.0, since - tune::SNOW_LASTS) / melt;
+		f.lies = std::max(f.lies, lies * cold);
+		f.falls = std::max(f.falls, much * cold * SmoothStep(0, 36, since) * SmoothStep(tune::SNOW_LASTS + 22, tune::SNOW_LASTS - 14, since));
+	}
+	f.chill = std::max(f.falls, SmoothStep(0, 0.6, f.lies));
+	return f;
+}
+
+/** The part of the land around a place that is sea, from 0 to 1. */
+double SeaAround(const MapPlan &map, Vec2 p)
+{
+	double sum = 0;
+	for (int k = 0; k < 12; k++) { const double turn = k * PI / 6, far = k % 2 ? 1300 : 2900; sum += SmoothStep(6, -3, map.Height(p.x + Cos(turn) * far, p.y + Sin(turn) * far)); }
+	return sum / 12;
+}
+
+/** The height where fresh snow begins. It comes down from the hills while it falls, reaches the coast last, and goes the same way back. */
+SnowEdge FreshFrom(const MapPlan &map, Vec2 p, const Fall &fall)
+{
+	if (fall.lies <= 0) return {};
+	const double range = map.SnowRange(), top = map.Highest() / range + 6;
+	/* The hills with the first part of it, and low land with the rest, so that both change slowly. */
+	const double high = fall.lies < 0.4 ? Lerp(top, 4.5, fall.lies / 0.4) : Lerp(4.5, -7, (fall.lies - 0.4) / 0.6);
+	const uint32_t seed = map.Choices().seed;
+	return {range * (high + 0.9 * Noise(p.x / 4200, p.y / 4200, seed + 510) + 4 * SeaAround(map, p)), 2.7 * range};
+}
 /** What falls, from 0 to 1. */
 double Falling(double front) { return SmoothStep(0.34, 0.85, front); }
 } // namespace
@@ -90,6 +132,10 @@ Season SeasonOfTree(const Season &season, uint32_t seed)
 	return s;
 }
 
+SnowEdge FreshSnow(const MapPlan &map, Vec2 p, double seconds, const Season &season, const SkyChoices &choices)
+{
+	return choices.always_fine ? SnowEdge{} : FreshFrom(map, p, FallAt(map.Choices().seed, seconds, SortOf(map.Choices().climate), season));
+}
 double SnowOn(const MapPlan &map, Vec3 p, const Season &season, const SkyChoices &choices) { return map.SnowAt(p.x, p.y, p.z, season.winter, choices.low_snow ? 1 : 0); }
 double SnowFrom(const MapPlan &map, Vec2 p, const Season &season, const SkyChoices &choices) { return map.SnowFrom(p.x, p.y, season.winter, choices.low_snow ? 1 : 0); }
 
@@ -102,14 +148,17 @@ Weather WeatherAt(const MapPlan &map, Vec2 p, double seconds, const Season &seas
 	const double height = map.Height(p.x, p.y), hour = HourAt(seconds, choices), night = SmoothStep(-0.2, 0.3, -DaylightAt(seconds, choices).sun.z);
 	const Ground ground = map.GroundAt(p.x, p.y, height);
 	const double local = sort.wetness + 0.18 * ground.jungle - 0.30 * ground.desert;
+	const Fall fall = choices.always_fine ? Fall{} : FallAt(seed, seconds, sort, season);
 	auto front = [&](double when) { return Front(seed, p, when) + local; };
 	const double now = front(seconds);
 	/* Above the snow line it freezes in every month but the warmest. */
 	double cold = 0;
 	if (map.SnowLine() < 1e8) cold = 12 * SmoothStep(-0.5, 0.5, (height - map.SnowLine()) / std::max(20.0, map.Highest() * 0.15));
-	auto warmth = [&](double f) { return sort.degrees - sort.swing * season.winter - cold - height * 0.012 - 3 * SmoothStep(0, 0.8, f); };
-	w.degrees = warmth(now) + 2.5 - 6 * night;
-	w.clouds = SmoothStep(-0.35, 0.5, now);
+	/* Without such a fall the winter air is a little milder, so showers on low land are rain. */
+	const double mild = 4 * SmoothStep(8, 2, Mean(sort, season));
+	auto warmth = [&](double f, double chill = 0) { return Mean(sort, season) + mild * (1 - chill) - 0.5 * chill * (mild > 0) - cold - height * 0.012 - 3 * SmoothStep(0, 0.8, f); };
+	w.degrees = warmth(now, fall.chill) + 2.5 - 6 * night;
+	w.clouds = std::max(SmoothStep(-0.35, 0.5, now), std::min(1.0, 1.1 * fall.falls));
 	const Vec2 main = Prevailing(seed);
 	const double turn = 0.8 * Noise(Drift(seconds, 160), 7.5, seed + 505), gust = 0.5 + 0.5 * Noise(Drift(seconds, 11), 3.5, seed + 506);
 	const double steady = 2 + 6 * SmoothStep(-0.2, 0.9, now) + 2 * SmoothStep(30, 260, height), force = steady + 3 * gust;
@@ -123,11 +172,11 @@ Weather WeatherAt(const MapPlan &map, Vec2 p, double seconds, const Season &seas
 	}
 	w.wind = to * force;
 	/* What falls is snow when it is cold. The nights don't count, or it changes to and fro. */
-	auto icy = [&](double f) { return SmoothStep(2.2, 0.2, warmth(f)); };
-	const double falls = Falling(now), ice = icy(now);
-	w.rain = falls * (1 - ice);
-	w.snow = falls * ice;
-	w.thunder = SmoothStep(0.45, 0.85, now) * SmoothStep(12, 18, warmth(now)) * (1 - ice);
+	auto icy = [&](double f, double chill = 0) { return SmoothStep(4, -1.6, warmth(f, chill)); };
+	const double shower = Falling(now), region = fall.falls * (0.65 + 0.35 * SmoothStep(-0.6, 0.6, now)), falls = std::max(shower, region), ice = icy(now, fall.chill);
+	w.rain = shower * (1 - ice);
+	w.snow = std::max(shower * ice, region); // A shower turns into snow while the cold comes in.
+	w.thunder = SmoothStep(0.45, 0.85, now) * SmoothStep(12, 18, warmth(now, fall.chill)) * (1 - ice);
 	/* It remembers nothing, so it looks back. The water of a shower dries, and fresh snow melts. */
 	const double dry = tune::DRY_SECONDS / (1 + 0.5 * SmoothStep(15, 28, w.degrees));
 	for (int k = 0; k <= 16; k++) {
@@ -142,8 +191,10 @@ Weather WeatherAt(const MapPlan &map, Vec2 p, double seconds, const Season &seas
 		const double back = k * melt / 16;
 		if (back > seconds) break;
 		const double f = front(seconds - back);
-		fresh = std::max(fresh, std::min(1.0, 2.5 * Falling(f) * icy(f)) - back / melt);
+		fresh = std::max(fresh, SmoothStep(0.15, 0.8, f) * icy(f) - back / melt);
 	}
+	/* What fell over the whole region. */
+	fresh = std::max(fresh, FreshFrom(map, p, fall).At(height + 0.3 * map.SnowRange() * Noise(p.x / 92, p.y / 92, seed + 112)));
 	w.white = std::max(white, fresh);
 	w.wet = std::max(0.0, w.wet) * (1 - w.white);
 	/* Mist: in the morning, low beside water, after a clear and quiet night. Not every day. */

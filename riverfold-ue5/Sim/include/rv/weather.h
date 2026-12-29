@@ -52,6 +52,13 @@ struct Weather {
 double SnowOn(const MapPlan &map, Vec3 p, const Season &season, const SkyChoices &choices = {});
 /** The height where it begins here, see MapPlan::SnowFrom. For a picture that compares it with the height of each point. */
 double SnowFrom(const MapPlan &map, Vec2 p, const Season &season, const SkyChoices &choices = {});
+/** Fresh snow that fell over the whole region lately. It begins on the hills, reaches the coast last, and melts the other way round. */
+struct SnowEdge {
+	double from = 1e9, soft = 1;                ///< At this height half of the ground is white. Below it by `soft` nothing, above it by `soft` everything.
+	double At(double height) const { return SmoothStep(-1, 1, (height - this->from) / this->soft); }
+};
+/** For a picture: ask it for each 250 m some times in a second, and take the larger one of this and the old snow at each point. WeatherAt has it in `white`. */
+SnowEdge FreshSnow(const MapPlan &map, Vec2 p, double seconds, const Season &season, const SkyChoices &choices = {});
 /** At one place. About 0.02 ms: ask it for some places around the camera, and not for each house. */
 Weather WeatherAt(const MapPlan &map, Vec2 p, double seconds, const Season &season, const SkyChoices &choices = {});
 
