@@ -8,7 +8,6 @@ namespace rvui {
 
 using namespace rv;
 
-static Tone Profit(int64_t cents) { return cents < 0 ? Tone::Bad : cents > 0 ? Tone::Good : Tone::Dim; }
 /** A question before something that cannot be undone. */
 static Button Sure(int32_t id, const char *icon, std::string text, std::string tip, std::string question, Act act)
 {
@@ -28,7 +27,7 @@ Command SellAll(const Ask &ask, Kind kind, uint32_t id)
 		default: return By(ask, TrainCommand{SellCars{id, 0, 0}});
 	}
 }
-static Command CopyOf(const Ask &ask, Kind kind, uint32_t id, uint32_t shed, bool share)
+Command CopyOf(const Ask &ask, Kind kind, uint32_t id, uint32_t shed, bool share)
 {
 	switch (kind) {
 		case Kind::Road: return By(ask, TrafficCommand{CopyRoad{id, shed, share}});
@@ -59,15 +58,16 @@ std::vector<Option> Refits(const World &w, Kind kind, const Unit &u)
 		if (cargo == NOTHING || !Known(cargo)) continue;
 		int64_t cost = 0;
 		int can = 0, have = 0;
+		int64_t room = 0;
 		for (size_t i = 0; i < models.size(); i++) {
 			const Model m = ModelOf(kind, models[i]);
 			if (!m.Takes(cargo)) continue;
-			can++;
+			can++; room += RoomOf(kind, models[i], cargo);
 			const Cargo now = kind == Kind::Train ? static_cast<const RealTrain &>(u).cars[i].kind : kind == Kind::Road ? static_cast<const RoadVehicle &>(u).kind : kind == Kind::Ship ? static_cast<const Ship &>(u).kind : static_cast<const Plane &>(u).kind;
 			if (now == cargo) have++; else cost += e.Cost(m.price / 12, Setting::BuildingCosts);
 		}
 		if (!can) continue;
-		Option o{c, IconOf(cargo), NameOf(cargo) + (can < int(models.size()) && kind == Kind::Train ? ", " + Count(can) + (can == 1 ? " wagon" : " wagons") : "") + (cost ? ", " + Cash(cost) : "")};
+		Option o{c, IconOf(cargo), NameOf(cargo) + ", room for " + Count(room) + (can < int(models.size()) && kind == Kind::Train ? ", " + Count(can) + (can == 1 ? " wagon" : " wagons") : "") + (cost ? ", " + Cash(cost) : "")};
 		o.now = have == can;
 		if (std::string why = e.CannotPay(u.company, cost); !why.empty()) { o.enabled = false; o.why = why; }
 		out.push_back(o);
@@ -91,6 +91,96 @@ Button Rename(const Ask &ask, int32_t id, const std::string &now, const std::str
 
 static const char *const TROUBLE[] = {"", "It finds no way to its goal. Look for a gap in the way there, or for a signal in the wrong direction.", "It has no orders, so it has nowhere to go.", "Its orders never arrive anywhere.", "It finds no depot.", "It is too heavy for the slope."};
 
+/** The model, year, value and room of each wagon. */
+static void Wagons(const World &w, const Ask &ask, Kind kind, const Unit &u, Sheet &s)
+{
+	const Dispatch &all = AllOf(w, kind);
+	const int32_t day = w.Money()->clock.day;
+	const std::vector<uint16_t> models = ModelsIn(kind, u);
+	const RealTrain *t = kind == Kind::Train ? &static_cast<const RealTrain &>(u) : nullptr;
+	Part p;
+	p.kind = Part::Kind::Table;
+	p.empty = "There is nothing in this train yet.";
+	p.columns = {Title(ask, 0, "", "100"), Title(ask, 0, "Model", "", false, true), Title(ask, 0, "On board", "1,000 of 1,000", true), Title(ask, 0, "Built", "Built", true), Title(ask, 0, "Worth", "$ 1,000,000", true)};
+	p.total = int32_t(models.size());
+	const int32_t count = std::clamp(ask.count, 1, 500);
+	p.from = std::clamp(ask.from, 0, std::max(0, p.total - count));
+	s.from = p.from;
+	for (int32_t i = p.from; i < std::min(p.total, p.from + count); i++) {
+		const Model m = ModelOf(kind, models[size_t(i)]);
+		const int32_t built = t ? t->cars[size_t(i)].built : BuiltOf(kind, u);
+		int64_t worth;
+		if (t) { RealTrain one; one.day = day; one.cars = {t->cars[size_t(i)]}; worth = w.Rail()->ValueOf(one); } else worth = ValueOf(w, kind, u);
+		Row r;
+		r.key = uint64_t(i) + 1;
+		Cell name = Say(all.ModelName(u.company, models[size_t(i)]));
+		name.icon = m.icon; name.tip = m.about;
+		Cell load = Say("");
+		int64_t in = 0, room = 0;
+		for (size_t h = 0; h < u.holds.size(); h++) {
+			if (t && (h >= t->hold_car.size() || t->hold_car[h] != uint32_t(i))) continue;
+			const Hold &x = u.holds[h];
+			if (!x.room) continue;
+			if (!*load.icon) load.icon = IconOf(x.kind);
+			load.tip += (load.tip.empty() ? "" : ", ") + Count(x.load.Amount()) + " of " + Count(x.room) + " " + (*SpecOf(x.kind).unit ? std::string(SpecOf(x.kind).unit) + " of " : "") + SpecOf(x.kind).name;
+			in += x.load.Amount(); room += x.room;
+		}
+		if (room) { load.text = Count(in) + " of " + Count(room); load.number = double(in); load.measure = Measure::Count; load.share = std::min(1.0, double(in) / double(room)); }
+		const int32_t age = (day - built) / 365;
+		Cell year = Say(Date(built), age >= m.life - 1 && m.leads ? Tone::Warning : Tone::Normal);
+		year.number = built; year.measure = Measure::Count; year.tip = Count(age) + (age == 1 ? " year old" : " years old") + ", made for about " + Count(m.life);
+		r.cells = {Say(Count(i + 1), Tone::Dim), name, load, year, Number(double(worth), Measure::Money)};
+		p.rows.push_back(std::move(r));
+	}
+	s.parts.push_back(std::move(p));
+}
+
+/** Where all that is on board comes from, and where it wants to go. */
+static void Aboard(const World &w, const Ask &ask, Kind kind, const Unit &u, Sheet &s)
+{
+	(void)kind;
+	struct Way { Cargo cargo; Party from, to; uint32_t first, goal; auto operator<=>(const Way &) const = default; };
+	std::map<Way, int64_t> ways;
+	for (const Hold &h : u.holds) for (const Packet &p : h.load.packets) ways[{p.kind, p.from, p.to, p.station, p.goal}] += p.amount;
+	const Economy &e = *w.Money();
+	const Place here = w.Here();
+	auto station = [&](uint32_t id) -> std::string { auto i = w.Stops()->all.find(id); return i == w.Stops()->all.end() ? "" : i->second.name; };
+	std::vector<std::pair<Way, int64_t>> list(ways.begin(), ways.end());
+	std::stable_sort(list.begin(), list.end(), [](const auto &a, const auto &b) { return a.second > b.second; });
+	Part p;
+	p.kind = Part::Kind::Table;
+	p.empty = "Nothing is on board now.";
+	p.columns = {Title(ask, 0, "Cargo", "1,000 copper ore", false, false), Title(ask, 0, "From", "Little Alderstead", false, true), Title(ask, 0, "To", "Little Alderstead", false, true)};
+	p.total = int32_t(list.size());
+	const int32_t count = std::clamp(ask.count, 1, 500);
+	p.from = std::clamp(ask.from, 0, std::max(0, p.total - count));
+	s.from = p.from;
+	for (int32_t i = p.from; i < std::min(p.total, p.from + count); i++) {
+		const auto &[x, amount] = list[size_t(i)];
+		Row r;
+		r.key = uint64_t(i) + 1;
+		Cell what = Say(Count(amount) + " " + SpecOf(x.cargo).name);
+		what.icon = IconOf(x.cargo);
+		auto cell = [&](const Party &party, uint32_t stop, const char *none) {
+			const std::string who = party.type == Party::Type::None ? "" : e.NameOf(party, here), at = station(stop);
+			Cell c = who.empty() && at.empty() ? Say(none, Tone::Dim) : Say(who.empty() ? at : who);
+			if (!who.empty() && !at.empty() && who != at) c.tip = "By " + at;
+			Act look;
+			if (auto g = w.Stops()->all.find(stop); g != w.Stops()->all.end()) { look.look = Look{{g->second.x / 1000.0, g->second.y / 1000.0}, 400}; c.act = look; }
+			return c;
+		};
+		r.cells = {what, cell(x.from, x.first, "Unknown"), cell(x.to, x.goal, "Who takes it")};
+		p.rows.push_back(std::move(r));
+	}
+	s.parts.push_back(std::move(p));
+	std::map<Cargo, std::pair<int64_t, int64_t>> room;
+	for (const Hold &h : u.holds) { room[h.kind].first += h.load.Amount(); room[h.kind].second += h.room; }
+	Part sum;
+	sum.kind = Part::Kind::Facts; sum.title = "Room";
+	for (auto &[cargo, x] : room) if (x.second) { Cell c = Say(Count(x.first) + " of " + Count(x.second)); c.share = std::min(1.0, double(x.first) / double(x.second)); Row r = Fact(NameOf(cargo), c); r.cells[0].icon = IconOf(cargo); sum.rows.push_back(r); }
+	if (!sum.rows.empty()) s.parts.push_back(std::move(sum));
+}
+
 Sheet MakeVehicle(const World &w, const Ask &ask)
 {
 	Sheet s;
@@ -109,6 +199,23 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 	int sharing = 0;
 	Each(w, kind, u.company, [&](Kind, const Unit &x) { sharing += x.list == u.list; });
 	s.title = u.name; s.icon = IconOf(kind, u); s.company = u.company;
+
+	const int tab = std::clamp(ask.tab, 0, 2);
+	{
+		static const char *const ICONS[] = {"Info", "Wagon", "Goods"}, *const NAMES[] = {"Vehicle", "Wagons", "Cargo"}, *const TIPS[] = {"What it does, and its facts", "Each wagon with its model, age and value", "Where everything on board comes from, and where it goes"};
+		Part tabs;
+		tabs.kind = Part::Kind::Buttons;
+		for (int k = 0; k < 3; k++) {
+			Ask to = ask;
+			to.tab = k; to.from = 0; to.sort = 0;
+			Button b = Press(50 + k, k == 1 && kind != Kind::Train ? IconOf(kind, u) : ICONS[k], k == 1 && kind != Kind::Train ? "Model" : NAMES[k], TIPS[k], Go(to));
+			b.pressed = tab == k; b.shape = Shape::Tab;
+			tabs.buttons.push_back(b);
+		}
+		s.parts.push_back(std::move(tabs));
+	}
+	if (tab == 1) { Wagons(w, ask, kind, u, s); return s; }
+	if (tab == 2) { Aboard(w, ask, kind, u, s); return s; }
 
 	Part now;
 	now.rows.push_back(Sentence(StatusOf(eyes, kind, u), wreck ? Tone::Bad : Tone::Normal));
@@ -135,6 +242,18 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 		work.buttons.push_back(run);
 	}
 	work.buttons.push_back(Press(2, "Camera", "Follow", "The camera goes with it", show));
+	{
+		Ask view = About(ask, Window::View, kind, u.id);
+		view.tab = int32_t(Way::Beside);
+		work.buttons.push_back(Press(12, "Look", "Picture", "A small window that keeps looking at it", Go(view)));
+		Act goal;
+		std::string where, none = "It has no goal now.";
+		if (list && u.order < int(list->orders.size()) && !u.to_depot) {
+			const Order &o = list->orders[size_t(u.order)];
+			if (auto p = GoalOf(w, kind, o)) { goal.look = Look{p->XY(), 400}; where = all.NameOf(o, eyes.scene); none.clear(); }
+		} else if (u.to_depot) none = "It goes to a " + std::string(ShedWord(kind)) + " first.";
+		work.buttons.push_back(Grey(Press(13, "Place", "Its goal", where.empty() ? "Show where it goes" : "Show " + where, goal), none));
+	}
 	if (mine) {
 		work.buttons.push_back(Press(3, "Orders", "Orders", sharing > 1 ? Count(sharing) + " " + Word(kind, true) + " share these orders" : "Where it goes, and what it does there", Go(About(ask, Window::Orders, kind, u.id))));
 		work.buttons.push_back(Press(4, "Timetable", "Timetable", "Times, and distances between the vehicles of a line", Go(About(ask, Window::Times, kind, u.id))));
@@ -290,16 +409,22 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 	trust.share = std::clamp(u.reliability / 1e6, 0.0, 1.0);
 	trust.tip = "It goes down until the next service";
 	facts.rows.push_back(Fact("Reliable", trust));
+	if (const int32_t best = all.Best(u, e); !models.empty()) {
+		Cell c = Number(best / 1e6, Measure::Percent, best < 500000 ? Tone::Warning : Tone::Normal);
+		c.tip = "This is as reliable as a service can make it now. It becomes less when it is old";
+		facts.rows.push_back(Fact("At best", c));
+	}
 	facts.rows.push_back(Fact("Last service", Say(Date(u.serviced) + (u.breakdowns ? ", " + Count(u.breakdowns) + (u.breakdowns == 1 ? " defect since then" : " defects since then") : ""))));
 	facts.rows.push_back(Fact("Highest speed", Number(u.kmh, Measure::Speed)));
 	if (kind == Kind::Train) {
 		const auto &m = static_cast<const RealTrain &>(u).made;
 		facts.rows.push_back(Fact("Length", Number(m.length, Measure::Metres)));
 		facts.rows.push_back(Fact("Weight", Number(m.mass / 1000, Measure::Tonnes)));
-		facts.rows.push_back(Fact("Power", Say(Count(m.power) + " kW")));
+		facts.rows.push_back(Fact("Power", Say(Count(m.power) + " kW" + (m.pull ? ", pulls " + Count(m.pull) + " kN" : ""))));
 	}
+	if (kind == Kind::Plane) if (const Model m = ModelOf(kind, models[0]); m.range) facts.rows.push_back(Fact("Flies as far as", Number(m.range, Measure::Metres)));
 	facts.rows.push_back(Fact("Worth", Number(double(ValueOf(w, kind, u)), Measure::Money)));
-	if (sharing > 1) facts.rows.push_back(Fact("Same orders", Say(Count(sharing) + " " + Word(kind, true) + (list && !list->name.empty() ? ", " + list->name : ""))));
+	if (sharing > 1) { Ask those = About(ask, Window::Fleet, kind, 0).With(6, int32_t(u.list)); if (!mine) those.other = u.company; Cell c = Say(Count(sharing) + " " + Word(kind, true) + (list && !list->name.empty() ? ", " + list->name : "")); c.act = Go(those); c.tip = "Show them"; facts.rows.push_back(Fact("Same orders", c)); }
 	s.parts.push_back(std::move(facts));
 	return s;
 }

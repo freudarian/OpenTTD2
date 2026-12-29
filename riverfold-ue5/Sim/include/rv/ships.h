@@ -85,7 +85,7 @@ struct BuyShip { uint32_t yard = 0; uint16_t model = 0; Cargo kind = NOTHING; te
 struct SellShip { uint32_t ship = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.ship); } };
 struct CopyShip { uint32_t ship = 0, yard = 0; bool share = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.ship, s.yard, s.share); } };
 struct RefitShip { uint32_t ship = 0; Cargo kind = Cargo::Coal; template <class S, class A> static void Fields(S &s, A &a) { a(s.ship, s.kind); } };
-using ShipCommand = std::variant<BuyShip, SellShip, CopyShip, RefitShip, RunTrain, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, FillTimes, Spacing, NameMark, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders, NameModel, HideModel, AnswerOffer, MoveGroup, KeepApart, ResetLate>;
+using ShipCommand = std::variant<BuyShip, SellShip, CopyShip, RefitShip, RunTrain, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, FillTimes, Spacing, NameMark, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders, NameModel, HideModel, AnswerOffer, MoveGroup, KeepApart, ResetLate, RenewNow>;
 
 /* ---------------------------------------------------------------- All ships */
 
@@ -198,7 +198,8 @@ private:
 	void Refresh(Ship &ship) const;
 	void Fit(Ship &ship, Scene &scene);
 	void Day(Ship &ship, Scene &scene);
-	void Replace(Ship &ship, Scene &scene);
+	std::string Replace(Ship &vehicle, Scene &scene, bool now = false); ///< By a rule or because of age. Now: the player wants it, and it gives why not.
+	std::string Renew(Unit &unit, Scene &scene) override { return this->Replace(static_cast<Ship &>(unit), scene, true); }
 	void Remove(uint32_t id, Scene &scene);
 	bool ChangeFor(Ship &ship, Cargo kind, Scene &scene, Answer &answer, bool stop = false);
 	void PlaceHolds(Ship &ship, const Scene &scene) const;

@@ -85,6 +85,18 @@ Where a click on something in the picture must open a window: a vehicle opens `V
 
 Tests: `ui_vehicles_press` clicks 6,000 times on whatever can be clicked, in worlds with trains, road vehicles, ships and aircraft (`ui_vehicles_ships`, `ui_vehicles_aircraft`), and looks whether the rules allow what the button promised. Only what cannot be known before trying may be refused: no way to a depot, no room to turn, a name that is used.
 
+**Lists.** 14 ways to sort; the last column shows what is sorted by. Filters for state, cargo, group, station, depot, waypoint and those with shared orders. "By orders" gives one row for each list of orders. `Ask::other` shows another company, only to look at. What was chosen goes into a new group with one click: `Act::with_new` means that the commands behind the first get its number.
+
+**One vehicle** has pages: the vehicle, its wagons, its cargo. "Picture" and "Its goal" move the camera.
+
+**Depot.** Copy by clicking on a vehicle in the land or from a list, renew all (`RenewNow`), sell all, and who comes here for service.
+
+**Groups.** A row for those in no group, profit for each and how full they are, add those that share orders, take all out. **Renewal** has engines and wagons apart, a choice of track, and two models beside each other.
+
+**Timetable.** Measure everything or only the rides, the same time for all, highest speed for each order, when it is expected (`Dispatch::Expected`), and which one leaves first.
+
+Not made: dragging a vehicle into a group with the mouse, and keys. Both are the game's.
+
 ### Orders
 
 The window `Orders` replaces the one that the game drew itself. What that one had and where it is now:
