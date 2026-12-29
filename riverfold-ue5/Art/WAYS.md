@@ -39,9 +39,11 @@ A switch is all legs that leave a node on the same side: two or three. Between t
 
 Leave out `CrossReach` to both sides of the middle, of both tracks. `PaveCross` once, and `PoseCross(art, turn, out)`: of two beams, the one that a train needs comes up out of the ground and the other goes down. `turn` is 0 for the first track and 1 for the second, in 1.5 s. A guideway needs nothing that moves.
 
+Start a switch or a crossing as soon as a train has claimed the track over it. See `Docs/trains.md`, "Monorail and maglev".
+
 ## Roads, depots and platforms
 
-- `CrossingArt::way`: leave out `RoadReach` of the plain beam to both sides of the road. `PoseCrossing` then also gives the beams, after the arms and lamps. They lie in the road while it is open, and come up in the last half of the time in which the arms go down. So a train may only come when `closed` is 1. A guideway goes through the road without a gap.
+- `CrossingArt::way`: leave out `RoadReach` of the plain beam to both sides of the road. `PoseCrossing` then also gives the beams, after the arms and lamps. They lie in the road while it is open, and come up in the last half of the time in which the arms go down. So a train may only come when `closed` is 1. Arms and beams together may take at most 4 s, because a train that starts close by is there that soon. A guideway goes through the road without a gap.
 - `DepotArt::way`: a light hall with a floor and a power house, without smoke, water tower and crane. The track goes in as before.
 - Platforms need no other edge or floor.
 
