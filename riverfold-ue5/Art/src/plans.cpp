@@ -372,12 +372,13 @@ Piece PieceAt(int i)
 		"Station_Halt", "Station_Glass", "Light_Beam",
 		"Head_Badge", "Head_Board", "Head_Banner", "Head_Frame",
 		"Airship", "Airship_Wreck", "Load_Band", "Load_Cheese", "Load_Pig", "Load_Piano", "Visitor", "Visitor_Ring", "Visitor_Legs", "Visitor_Study", "Raider", "Clod", "Warning_Fence", "Submarine", "Periscope", "Sign_Give_Way", "Sign_First", "Sign_Ring", "Sign_One_Way", "Sign_No_Entry", "Sign_Toll", "Sign_Ring_Left", "Sign_Bend", "Sign_Bend_Left", "Word_Sign", "Track_Closed", "Land_Post", "Toll_House", "Ring_Wheel", "Door_Shaft", "Door_Top", "Hall_Column", "Hall_Beam", "Hall_Vault", "Hall_End", "Glow_White", "Glow_Red", "Glow_Green", "Light_Pool", "Light_Ahead", "Head_Beam",
+		"Garden_Shed", "Glass_House", "Vegetables", "Beans", "Plank_Fence", "Garden_Wall", "Stone_Path", "Patio", "Wall_Fruit", "Wall_Roses", "Compost", "Bird_Table", "Tree_Grate", "Litter", "Bike_Stand", "Awning_Plain", "Awning_Round", "Awning_Board",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
 	if (i < piece::FEET) return {std::string("Roof_") + BODY[(i - piece::ROOFS) / COVERS] + "_" + COVER[(i - piece::ROOFS) % COVERS]};
 	if (i < piece::WINDOW) return {std::string("Foot_") + BODY[i - piece::FEET]};
-	const bool leaves = i == piece::LILIES || i == piece::ROSE_ARCH || i == piece::PLANTER || i == piece::MOONBERRY || i == piece::YARN_PLANT || i == piece::CITRUS || i == piece::CITRUS_GREEN || i == piece::RUBBER_TREE || i == piece::IVY || i == piece::HEDGE || i == piece::BUSH || i == piece::FLOWERS || i == piece::FLOWER_BOX || i == piece::POTS || (i >= piece::OAK && i < piece::BOULDER) || i == piece::TUB || (i >= piece::BEECH && i < piece::BARE && i != piece::CACTUS && i != piece::LOLLY && i != piece::CONE) || i == piece::HAY || i == piece::CART || i == piece::BELT_GOODS || (i >= piece::CROP_GREEN && i <= piece::STOOK);
+	const bool leaves = i == piece::LILIES || i == piece::VEGETABLES || i == piece::BEANS || i == piece::WALL_FRUIT || i == piece::WALL_ROSES || i == piece::ROSE_ARCH || i == piece::PLANTER || i == piece::MOONBERRY || i == piece::YARN_PLANT || i == piece::CITRUS || i == piece::CITRUS_GREEN || i == piece::RUBBER_TREE || i == piece::IVY || i == piece::HEDGE || i == piece::BUSH || i == piece::FLOWERS || i == piece::FLOWER_BOX || i == piece::POTS || (i >= piece::OAK && i < piece::BOULDER) || i == piece::TUB || (i >= piece::BEECH && i < piece::BARE && i != piece::CACTUS && i != piece::LOLLY && i != piece::CONE) || i == piece::HAY || i == piece::CART || i == piece::BELT_GOODS || (i >= piece::CROP_GREEN && i <= piece::STOOK);
 	return {OTHER[i - piece::WINDOW], leaves};
 }
 
@@ -409,6 +410,7 @@ int TreePiece(Wild kind, bool snow, bool dying, uint32_t pick)
 int DetailOf(int i)
 {
 	if (i < piece::WINDOW) return 0;
+	if (i >= piece::GARDEN_SHED) return i <= piece::GLASS_HOUSE ? 1 : i <= piece::GARDEN_WALL || i == piece::PATIO || i >= piece::AWNING_PLAIN || i == piece::WALL_FRUIT || i == piece::WALL_ROSES ? 2 : 3;
 	if (i >= piece::LIGHT_POOL) return 0;
 	if (i >= piece::SIGN_GIVE) return i <= piece::SIGN_BEND_LEFT || i == piece::LAND_POST ? 2 : i == piece::DOOR_SHAFT || i == piece::DOOR_TOP || i == piece::HALL_VAULT || i == piece::HALL_BEAM ? 0 : 1;
 	if (i >= piece::AIRSHIP) return i >= piece::LOAD_BAND && i <= piece::LOAD_PIANO ? 2 : i == piece::CLOD || i == piece::WARNING_FENCE || i == piece::PERISCOPE ? 1 : 0;

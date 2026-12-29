@@ -1,7 +1,8 @@
 // Riverfold: writes the skins, icons, faces and graphs as raw pixels, for tools/windows.py, which puts pictures of windows together without Unreal.
 // Reads lines from standard input:  skin <number> <scale> <evening> <rrggbb>  |  icon <name> <size> <badge> <rrggbb> <evening>  |  face <width> <colour 1> <colour 2> <ten numbers>
-//                                   graph <width> <height> <scale> <evening> <bars> <chosen> <lines>, then for each line: <rrggbb> <values> <value...>  |  sign <number> <rrggbb> <size>  |  glyph <number> <rrggbb> <size>
+//                                   graph <width> <height> <scale> <evening> <bars> <chosen> <lines>, then for each line: <rrggbb> <values> <value...>  |  sign <number> <rrggbb> <size>  |  barbutton <scene> <press> <scale> <size> <evening> <rrggbb>  |  ledge <length> <scale> <evening>  |  glyph <number> <rrggbb> <size>
 // Writes for each: a line with width, height, two numbers and the ticks of a graph, then the pixels.
+#include "rvart/bar.h"
 #include "rvart/face.h"
 #include "rvart/icon.h"
 #include "rvart/panel.h"
@@ -39,6 +40,12 @@ int main()
 			Send(g.width, g.height, p.left, p.step, t.str(), p.pixels);
 		} else if (what == "sign") {
 			int n = 0, size = 0; in >> n; const V3 c = Hex(in); in >> size; Send(size, size, 0, 0, "", DrawGraphSign(n, c, size));
+		} else if (what == "barbutton") {
+			BarArt b; int scene = 0, press = 0, evening = 0; in >> scene >> press >> b.scale >> b.size >> evening; b.scene = static_cast<Scene>(scene); b.press = static_cast<Press>(press); b.mood = evening ? Mood::Evening : Mood::Day; b.accent = Hex(in);
+			const BarPicture p = DrawBarButton(b); std::ostringstream t; t.precision(17); for (double v : {p.wide, p.high, p.icon_x, p.icon_y, p.icon, p.key_x, p.key_y}) t << ' ' << v;
+			Send(p.width, p.height, p.x, p.y, t.str(), p.pixels);
+		} else if (what == "ledge") {
+			double length = 0, scale = 1; int evening = 0; in >> length >> scale >> evening; const LedgePicture p = DrawBarLedge(length, scale, evening ? Mood::Evening : Mood::Day); Send(p.width, p.height, p.out, 0, "", p.pixels);
 		} else if (what == "glyph") {
 			int n = 0, size = 0; in >> n; const V3 c = Hex(in); in >> size; Send(size, size, 0, 0, "", DrawGlyph(static_cast<Glyph>(n), c, size));
 		}
