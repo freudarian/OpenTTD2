@@ -17,7 +17,7 @@ class Board:
         self.k = height / 1080
         self.picture = back.convert('RGBA').resize((width, height)) if back else Image.new('RGBA', (width, height), '#7E9A5B')
         self.maker = subprocess.Popen([program], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-        self.kept, self.fonts, self.evening, self.accent = {}, {}, False, PAINT[0]
+        self.kept, self.fonts, self.evening, self.accent, self.quiet = {}, {}, False, PAINT[0], False # Quiet: only measure.
 
     def ask(self, line):
         if line not in self.kept:
@@ -29,6 +29,7 @@ class Board:
     def ink(self, name): return '#' + (EVENING if self.evening else DAY).get(name, name)
 
     def skin(self, name, x, y, w, h, accent=None):
+        if self.quiet: return
         p, (corner, out) = self.ask(f'skin {SKINS.index(name)} {self.k} {int(self.evening)} {accent or self.accent}')
         corner, out = int(corner), int(out)
         x0, y0, x1, y1 = (round(v * self.k) for v in (x, y, x + w, y + h)); x0 -= out; y0 -= out; x1 += out; y1 += out
@@ -40,6 +41,7 @@ class Board:
         self.put(full, x0, y0)
 
     def put(self, p, x, y, alpha=1.0):
+        if self.quiet: return
         if alpha < 1: p = p.copy(); p.putalpha(p.getchannel('A').point(lambda v: int(v * alpha)))
         self.picture.alpha_composite(p, (max(0, x), max(0, y)), (max(0, -x), max(0, -y)))
 
@@ -50,7 +52,7 @@ class Board:
 
     def text(self, t, x, y, size=16, colour='ink', head=False, side='l'):
         """`y` is the middle of the line. `side`: l, m or r."""
-        ImageDraw.Draw(self.picture).text((x * self.k, y * self.k), t, font=self.font(size, head), fill=self.ink(colour), anchor=side + 'm')
+        if not self.quiet: ImageDraw.Draw(self.picture).text((x * self.k, y * self.k), t, font=self.font(size, head), fill=self.ink(colour), anchor=side + 'm')
         return self.wide(t, size, head)
 
     def wide(self, t, size=16, head=False): return self.font(size, head).getlength(t) / self.k
@@ -63,7 +65,8 @@ class Board:
         p, _ = self.ask(f'face {round(w * self.k)} {one} {two} ' + ' '.join(map(str, parts))); self.put(p, round(x * self.k), round(y * self.k))
 
     def line(self, x, y, w, colour='line'):
-        k = self.k; ImageDraw.Draw(self.picture).rectangle((round(x * k), round(y * k), round((x + w) * k), round(y * k)), fill=self.ink(colour))
+        k = self.k
+        if not self.quiet: ImageDraw.Draw(self.picture).rectangle((round(x * k), round(y * k), round((x + w) * k), round(y * k)), fill=self.ink(colour))
 
     def graph(self, lines, x, y, w, h, bars=False, chosen=-1):
         p, rest = self.ask(f'graph {round(w * self.k)} {round(h * self.k)} {self.k} {int(self.evening)} {int(bars)} {chosen} {len(lines)} ' + ' '.join(f'{c} {len(v)} ' + ' '.join('-' if q is None else repr(float(q)) for q in v) for c, v in lines))
@@ -100,3 +103,160 @@ class Board:
     def bar(self, x, y, w, part, accent=None, h=12):
         self.skin('Track', x, y, w, h)
         if part > 0: self.skin('Fill', x, y, max(h, w * min(1, part)), h, accent)
+
+    # A whole window from the text that rvui::Json gives (Ui/include/rvui/sheet.h). The game draws the same parts.
+    def sheet(self, s, x, y, w, paint, own=None):
+        """`paint`: the two colours of each company, by number. Returns the height."""
+        self.paint = {int(k): v for k, v in paint.items()}; c = self.paint.get(s.get('company', own)); kept = self.accent
+        if c: self.accent = PAINT[c[0]]
+        self.quiet = True; h = self.parts(s, x + 16, y + 56, w - 32) - y + 14
+        self.quiet = False; self.window(x, y, w, h, s['title'], s.get('icon'))
+        if s.get('back'): self.icon('Back', x + w - 68, y + 8, 26)
+        self.parts(s, x + 16, y + 56, w - 32); self.accent = kept
+        return h
+
+    def parts(self, s, x, y, w):
+        for i, p in enumerate(s['parts']):
+            tabs = p['kind'] == 'buttons' and any(b.get('shape') == 'tab' for b in p['buttons'])
+            if p.get('title'): self.text(p['title'], x + 2, y + 12, 17, 'ink', True)
+            if p['kind'] != 'buttons' and p.get('buttons'): self.row(p['buttons'], x, y - 4, w, right=True); y += 34
+            elif p.get('title'): y += 28
+            y = getattr(self, 'part_' + p['kind'])(p, x, y, w) + (4 if tabs else 12)
+        return y
+
+    def choice(self, b):
+        """What a button that chooses shows: the option of now."""
+        return next((o for o in b.get('input', {}).get('options', []) if o.get('now')), None)
+
+    def size(self, b, h=36):
+        t = b.get('text', ''); field = b.get('shape') == 'field'
+        return (h if b.get('icon') else 0) + ((self.wide(t, 16, True) + (22 if b.get('icon') else 24)) if t else 0) + (60 if field else 0) + (18 if b.get('input', {}).get('need') == 'pick' else 0) or h
+
+    def row(self, buttons, x, y, w, h=36, right=False):
+        """Buttons beside each other. Returns where the next line begins."""
+        if right: x += w - sum(self.size(b, h) + 6 for b in buttons) + 6
+        at, tabs = x, any(b.get('shape') == 'tab' for b in buttons)
+        for b in buttons:
+            wide = self.size(b, h) + (6 if tabs else 0); off = b.get('off', False)
+            if at > x and at + wide > x + w: at = x; y += h + 6
+            if tabs:
+                on = b.get('pressed'); self.skin('TabOn' if on else 'Tab', at, y, wide, h + 6 if on else h + 4)
+                self.icon(b['icon'], at + 9, y + 6, 26); self.text(b['text'], at + 40, y + 20, 16, 'ink' if on else 'soft', True)
+            elif b.get('shape') == 'field':
+                self.skin('Field', at, y, wide, h); self.icon(b['icon'], at + 6, y + 5, h - 10); self.text(b.get('text', ''), at + h + 4, y + h / 2, 16); self.icon('Edit', at + wide - 30, y + 7, 22, alpha=.6)
+            else:
+                skin = 'ButtonOff' if off else {'main': 'Main', 'danger': 'Danger'}.get(b.get('shape'), 'ButtonOn' if b.get('pressed') else 'Button'); self.skin(skin, at, y, wide, h)
+                a = .35 if off else 1; tx = at + 12
+                if b.get('icon'): self.icon(b['icon'], at + 6, y + 4, h - 10, b.get('badge', 'None'), alpha=a); tx = at + h + 2
+                self.text(b.get('text', ''), tx, y + h / 2 - 1, 16, 'soft' if off else 'FFFAF0' if skin in ('Main', 'Danger') else '3A2F28' if skin == 'ButtonOn' else 'ink', True)
+                if b.get('input', {}).get('need') == 'pick': self.glyph('Down', at + wide - 22, y + 9, 16, 'soft')
+            at += wide + 6 if not tabs else wide + 4
+        return y + h + (6 if tabs else 0)
+
+    def part_buttons(self, p, x, y, w):
+        arrows = [b for b in p['buttons'] if b.get('shape') == 'arrows']; rest = [b for b in p['buttons'] if b.get('shape') != 'arrows']
+        if rest: y = self.row(rest, x, y, w)
+        for b in arrows:
+            o = b['input']['options']; n = next(i for i, v in enumerate(o) if v.get('now')); m = len(o); wide = w - 240
+            self.text(b['text'], x + 2, y + 17, 16); self.button(x + 130, y, icon='Left', h=32, w=36); self.skin('Track', x + 174, y + 11, wide, 10)
+            self.skin('Fill', x + 174 + (wide - wide / m) * n / max(1, m - 1), y + 11, max(10, wide / m), 10); self.button(x + 182 + wide, y, icon='Right', h=32, w=36); y += 36
+        return y
+
+    def part_text(self, p, x, y, w):
+        for r in p['rows']:
+            c = r['cells'][0]; line = ''; tx = x + (36 if c.get('icon') else 4)
+            if c.get('icon'): self.icon(c['icon'], x + 2, y, 26)
+            for word in c['text'].split():
+                if line and self.wide(line + ' ' + word) > w - (tx - x) - 6: self.text(line, tx, y + 13, 16, self.tone(c)); y += 22; line = word
+                else: line = (line + ' ' + word).strip()
+            self.text(line, tx, y + 13, 16, self.tone(c)); y += 26
+        return y
+
+    def tone(self, c): return {'dim': 'soft', 'good': 'good', 'bad': 'bad', 'warning': 'gold'}.get(c.get('tone'), 'ink')
+
+    def part_facts(self, p, x, y, w):
+        faces = [r['cells'][1] for r in p['rows'] if 'face' in r['cells'][1]]; top = y
+        if faces: self.skin('Field', x, y, 168, 208); self.face([int(v) for v in faces[0]['face']], x + 4, y + 4, 160, *(PAINT[int(v)] for v in faces[0]['colours'])); x += 184; w -= 184
+        for r in p['rows']:
+            a, c = r['cells']; self.icon(a['icon'], x, y, 26) if a.get('icon') else None
+            if 'face' in c: self.text(c['text'], x + (34 if a.get('icon') else 2), y + 14, 21, 'ink', True)
+            else:
+                self.text(a['text'], x + (34 if a.get('icon') else 2), y + 14, 16, 'soft'); wide = self.wide(c['text'], 17, True)
+                if 'share' in c: self.bar(x + w - wide - 114, y + 8, 100, c['share'])
+                if c.get('colour') is not None: self.skin('Fill', x + w - wide - 26, y + 7, 14, 14, PAINT[int(c['colour']) % 16])
+                self.text(c['text'], x + w - 4, y + 14, 17, self.tone(c), True, 'r')
+            y += 30
+        return max(y, top + 212) if faces else y
+
+    def part_table(self, p, x, y, w):
+        rows, cols = p.get('rows', []), p['columns']; tall = 58 if any('face' in c for r in rows for c in r['cells']) else 36
+        extra = max([sum(self.size(b, 30) + 6 for b in r.get('buttons', [])) for r in rows] + [0]); head = any(c.get('title') for c in cols)
+        def need(i, c):
+            def cell(r):
+                c = r['cells'][i]; d = 12 * r.get('depth', 0) if i == 0 else 0
+                return self.wide(c.get('text', ''), 16) + d + (32 if c.get('icon') else 0) + (22 if c.get('colour') is not None else 0) + (52 if 'face' in c else 0) + (90 if 'share' in c else 0)
+            return max([self.wide(c.get('title', ''), 15, True), 0 if rows else self.wide(c.get('widest', ''))] + [cell(r) for r in rows]) + 18
+        wides = [need(i, c) for i, c in enumerate(cols)]; grow = [i for i, c in enumerate(cols) if c.get('grows')] or [len(cols) - 1]; left = w - 12 - extra - sum(wides)
+        for i in grow: wides[i] += left / len(grow)
+        h = (30 if head else 4) + max(1, len(rows)) * tall + 6; self.skin('Card', x, y, w, h); at = x + 6
+        if head:
+            for c, q in zip(cols, wides):
+                side = 'r' if c.get('right') else 'l'; self.text(c.get('title', ''), at + (q - 9 if side == 'r' else 9), y + 17, 15, 'soft', True, side); at += q
+        yy = y + (30 if head else 4)
+        if not rows: self.text(p.get('empty', ''), x + 15, yy + tall / 2, 16, 'soft')
+        for n, r in enumerate(rows):
+            if r.get('picked'): self.skin('RowOn', x + 5, yy, w - 10, tall)
+            elif n: self.line(x + 12, yy, w - 24)
+            at = x + 6; mid = yy + tall / 2
+            for i, (c, col, q) in enumerate(zip(r['cells'], cols, wides)):
+                tx = at + 9 + (12 * r.get('depth', 0) if i == 0 else 0); t = c.get('text', ''); bold = c.get('tone') == 'title'
+                if 'face' in c: self.skin('Field', tx - 2, yy + 3, 43, 52); self.face([int(v) for v in c['face']], tx, yy + 5, 39, *(PAINT[int(v)] for v in c['colours'])); tx += 50
+                if c.get('icon'): self.icon(c['icon'], tx - 2, mid - 13, 26); tx += 32
+                if c.get('colour') is not None: self.skin('Fill', tx, mid - 7, 14, 14, PAINT[int(c['colour']) % 16]); tx += 22
+                if col.get('right'):
+                    self.text(t, at + q - 9, mid, 16, self.tone(c), bold, 'r')
+                    if 'share' in c: self.bar(at + q - 9 - self.wide(t, 16, bold) - 86, mid - 6, 76, c['share'], h=11)
+                else: self.text(t, tx, mid, 16, self.tone(c), bold)
+                at += q
+            if r.get('buttons'): self.row(r['buttons'], at, mid - 15, extra + 1, 30)
+            yy += tall
+        return y + h
+
+    def part_graph(self, p, x, y, w):
+        lines = p.get('lines', []); h = 300; self.skin('Card', x, y, w, h + 44 if lines else 60)
+        if not lines: self.text(p.get('empty', ''), x + 15, y + 30, 16, 'soft'); return y + 60
+        colour = lambda l: PAINT[int(l['colour'])] if 'colour' in l else PAINT[self.paint[int(l['company'])][0]]
+        chosen = next((i for i, l in enumerate(lines) if l.get('picked')), -1); gx, gw = x + 84, w - 100
+        if self.quiet: return y + h + 44
+        l, s, t = self.graph([(colour(q), q['values']) for q in lines], gx, y + 12, gw, h, p.get('bars', False), chosen)
+        for v, yy in t: self.text(self.short(v / 100, '$ ') if p.get('measure') == 2 else self.short(v), gx - 8, yy, 14, 'soft', side='r')
+        for i, a in enumerate(p['along']): self.text(a, gx + l + i * s, y + h + 28, 14, 'soft', side='m') if a else None
+        return y + h + 44
+
+    def short(self, v, sign=''):
+        a = abs(v); return ('- ' if v < 0 else '') + sign + (f'{a / 1e6:g} m' if a >= 1e6 else f'{a / 1e3:g} k' if a >= 1e4 else f'{a:g}')
+
+    def part_strip(self, p, x, y, w):
+        rows = p.get('rows', []); h = max(1, len(rows)) * 62 + 8; self.skin('Card', x, y, w, h); yy = y + 4
+        if not rows: self.text(p.get('empty', ''), x + 15, y + 35, 16, 'soft')
+        for r in rows:
+            if r.get('picked'): self.skin('RowOn', x + 5, yy, w - 10, 62)
+            c = r['cells'][0]; self.text(c.get('text', ''), x + 14, yy + 13, 15, self.tone(c), True); at = x + 14
+            for c in r['cells'][1:]:
+                if c.get('gap'): at += 5; continue
+                wide = c['length'] * .3 if 'length' in c else (32 if c.get('icon') else 10) + self.wide(c.get('text', ''), 14)
+                self.skin('ButtonOn' if c.get('picked') else 'Button', at, yy + 24, wide, 34)
+                if c.get('icon'): self.icon(c['icon'], at + min(5, (wide - 24) / 2), yy + 28, 24)
+                if 'length' not in c: self.text(c.get('text', ''), at + (32 if c.get('icon') else 5), yy + 40, 14)
+                at += wide + 3
+            yy += 62
+        return y + h
+
+
+if __name__ == '__main__':  # python windows.py path/to/rvart_panels window.json picture.png [width] [evening]: one window as rvui::Json wrote it. companies.json beside it holds the colours.
+    import json, sys
+    folder = os.path.dirname(os.path.abspath(sys.argv[2])); s = json.load(open(sys.argv[2])); w = int(sys.argv[4]) if len(sys.argv) > 4 else 720
+    try: paint = json.load(open(folder + '/companies.json'))
+    except OSError: paint = {i: [(i * 5) % 16, (i * 5 + 3) % 16] for i in range(1, 256)}
+    b = Board(sys.argv[1], int((w + 40) * 2), 2160); b.evening = len(sys.argv) > 5
+    h = b.sheet(s, 20, 20, w, paint); b.picture.crop((0, 0, int((w + 40) * 2), int((h + 40) * 2))).convert('RGB').save(sys.argv[3])
