@@ -1043,6 +1043,45 @@ static void Landmarks()
 	CHECK(std::abs(front + back) < .01, "the beams differ");
 }
 
+/** Nobody walks, rides or flies backwards, on any side of a road and with y of the frame to either end. */
+static void Forwards()
+{
+	int seen = 0;
+	auto check = [&](const char *what, int first, int last, double least, double allowed, auto pose) {
+		int all = 0, wrong = 0;
+		for (int i = 0; i < 1500; i++) {
+			LifeView v; v.far = 1e9; v.seconds = 1000 + i * .37;
+			std::vector<Placement> a, b; pose(v, a); v.seconds += .02; pose(v, b);
+			if (a.size() != b.size()) continue; // Somebody came or went.
+			for (size_t k = 0; k < a.size(); k++) if (a[k].piece >= first && a[k].piece <= last && a[k].piece == b[k].piece) {
+				V3 d = b[k].frame.o - a[k].frame.o; d.z = 0;
+				if (Len(d) < least * .02 || Len(d) > .6) continue;
+				all++; wrong += Dot(Norm(d), a[k].frame.x) < -.1;
+			}
+		}
+		seen += all;
+		CHECK(all > 100 && wrong <= all * allowed, "%s: %d of %d go backwards", what, wrong, all);
+	};
+	for (double side : {-1.0, 1.0}) for (bool back : {false, true}) for (bool doors : {false, true}) for (double wide : {.4, 1.1, 2.0}) {
+		Pavement p; p.length = 60; p.people = 8; p.seed = 5; p.from = .5; p.to = .5 + wide;
+		p.along = [=](double s) { const double t = s / 40; Frame f; f.o = {40 * std::cos(t), 40 * std::sin(t), 0}; f.x = V3{std::cos(t), std::sin(t), 0} * side; f.y = V3{-std::sin(t), std::cos(t), 0} * (back ? -1.0 : 1.0); return f; };
+		if (doors) p.doors = {{5, 3}, {30, 3}, {52, 3}};
+		check("people", piece::BODY_GENT, piece::BODY_GIRL, .4, .02, [&](const LifeView &v, std::vector<Placement> &out) { PoseWalkers(p, v, out); });
+		p.from = -1; p.to = 1;
+		if (!doors) check("cyclists", piece::CYCLE, piece::CYCLE, 1, .02, [&](const LifeView &v, std::vector<Placement> &out) { PoseCyclists(p, v, out); });
+	}
+	for (uint64_t seed = 1; seed < 4; seed++) {
+		Gathering g; g.people = 16; g.radius = 12; g.seed = seed;
+		check("people on a square", piece::BODY_GENT, piece::BODY_GIRL, .4, .02, [&](const LifeView &v, std::vector<Placement> &out) { PoseGathering(g, v, out); });
+	}
+	for (const auto &[kind, body, least] : {std::tuple{Animal::Deer, int(piece::DEER), .4}, {Animal::Camels, int(piece::CAMEL), .4}, {Animal::Fox, int(piece::FOX), .4}, {Animal::Rabbits, int(piece::RABBIT), .4}, {Animal::Cat, int(piece::CAT), .3}, {Animal::Dog, int(piece::DOG), .4}, {Animal::Swans, int(piece::LAKE_SWAN), .05}, {Animal::Ducks, int(piece::LAKE_DUCK), .2}, {Animal::Gulls, int(piece::SEAGULL), 1.0}, {Animal::Swallows, int(piece::BIRD), 1.0}, {Animal::Crows, int(piece::BIRD), 1.0}, {Animal::Geese, int(piece::GOOSE), 1.0}, {Animal::Parrots, int(piece::BIRD), 1.0}}) {
+		Herd h; h.kind = kind; h.count = 6; h.seed = 9; h.radius = 25;
+		const std::string name = PieceAt(body).name;
+		check(name.c_str(), body, body, least, .02, [&](const LifeView &v, std::vector<Placement> &out) { PoseAnimals(h, v, out); });
+	}
+	std::printf("Forwards: %d steps looked at\n", seen);
+}
+
 static void Stations()
 {
 	std::set<int> roofs;
@@ -1172,6 +1211,7 @@ int main()
 	Leaves();
 	Landmarks();
 	Life();
+	Forwards();
 	Stations();
 	Lays();
 	Canals();
