@@ -32,7 +32,7 @@ struct PlaneModel {
 	uint32_t looks;          ///< One bit for each CargoLook that it can be changed for.
 	int32_t noise;           ///< Only told to the player: towns count airports.
 	bool Rises() const { return this->runway == 0; }
-	bool Takes(Cargo kind) const { return kind < NOTHING && (kind == this->load || (this->looks >> int(SpecOf(kind).look) & 1)); }
+	bool Takes(Cargo kind) const { return Known(kind) && (kind == this->load || (this->looks >> int(SpecOf(kind).look) & 1)); }
 };
 const std::vector<PlaneModel> &PlaneModels();
 bool OnSale(const PlaneModel &model, int32_t year);

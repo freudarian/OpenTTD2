@@ -93,6 +93,15 @@ house chalet
 	homes 4
 	often 0 4 30 40
 
+cargo cheese
+	like food
+	name mountain cheese
+	unit wheels of
+	weight 400
+	price 900
+	waits 80
+	towns yes
+
 industry dairy
 	like food-works
 	only dairy 1
@@ -100,7 +109,7 @@ industry dairy
 	climates mild north
 	site 60 44
 	often 9
-	recipe 80: 2 animals > 1 food
+	recipe 80: 2 animals > 1 cheese
 	part hall 1 24 14 8
 	part silo 2 5 5 10
 	part barn 1 16 12 7

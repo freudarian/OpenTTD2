@@ -20,7 +20,7 @@ static void TestWrong()
 {
 	struct Case { const char *text; int line; } cases[] = {
 		{"train x\n\tlike badger\n\tspeed fast\n", 7}, {"train x\n\tlike badger\n\tspeed 9000\n", 7}, {"train x\n\tlike unicorn\n", 6}, {"train x\n\tspeed 50\n", 5},
-		{"train x\n\tlike badger\n\twings 2\n", 7}, {"train X y\n\tlike badger\n", 5}, {"change train unicorn\n\tspeed 50\n", 5}, {"cargo cheese\n\tprice 5\n", 5},
+		{"train x\n\tlike badger\n\twings 2\n", 7}, {"train X y\n\tlike badger\n", 5}, {"change train unicorn\n\tspeed 50\n", 5}, {"cargo cheese\n\tprice 5\n", 5}, {"cargo parcels\n\tlike mail\n", 5},
 		{"\tspeed 50\n", 5}, {"dragon x\n", 5}, {"file sound horn ../../secret.ogg\n", 5}, {"file sound horn C:/x.ogg\n", 5}, {"needs other\n", 0}, {"train x\n\tlike badger\n\tprice 100 x cheap\n", 7},
 		{"industry x\n\tlike mill\n\trecipe 90 : 1 dragons > 1 food\n", 7}, {"industry x\n\tlike mill\n\ttype producer\n", 5}, {"industry x\n\tlike mill\n\tplace offshore\n", 5}, {"industry x\n\tlike oil-rig\n", 5},
 		{"names x\n\tfirst A, B\n", 5}, {"house x\n\tlike cottage\n\tfloors 5 2\n", 5}, {"train x\n\tlike badger\n\tprice 1e9\n", 7}, {"train x\n\tlike badger\n\tpicture /etc/passwd\n", 7}, {"train x\n\tlike badger\ntrain x\n\tlike badger\n", 7},
@@ -60,11 +60,12 @@ static void TestWrong()
 static void TestRound()
 {
 	int all = 0, bad = 0;
-	for (int kind = 0; kind < int(Good::COUNT); kind++) if (Good(kind) != Good::Cargo && Good(kind) != Good::Names) for (size_t i = 0; i < Goods().from[size_t(kind)].size(); i++) {
+	for (int kind = 0; kind < int(Good::COUNT); kind++) if (Good(kind) != Good::Names) for (size_t i = 0; i < Goods().from[size_t(kind)].size(); i++) {
 		std::string text = Goods().Describe(Good(kind), int(i));
 		if (text.empty()) continue;
 		all++;
 		if (Good(kind) == Good::Industry && Works(i) == Works::OilRig) continue;
+		if (Good(kind) == Good::Cargo && SpecOf(Cargo(i)).group == CargoGroup::People) continue; // Nothing new can be like them.
 		if (Good(kind) == Good::Track && !SpecOf(Rail(i)).from) continue; // Not made yet.
 		std::vector<AddOnProblem> wrong;
 		const auto made = MakeCatalog({{Head("copy") + text, {}}}, wrong);
@@ -150,6 +151,18 @@ static uint64_t Play(bool check, int days)
 		}
 		const Parallel p = Threads;
 		for (int i = 0; i < days * 50; i++) { w.Step(&p); w.changed.clear(); }
+		if (check) {
+			const Cargo cheese = Cargo(all.Find(Good::Cargo, "alpine-valley:cheese"));
+			Check(Known(cheese) && cheese > NOTHING && TownTakes(cheese) && LikeOf(cheese) == Cargo::Food, "a new cargo", int(cheese));
+			bool van = false;
+			for (const TrainModel &m : TrainModels()) van |= !m.engine && m.Takes(cheese);
+			Check(van, "wagons that carry it");
+			/* A dairy that gets animals makes cheese. */
+			Economy &e = const_cast<Economy &>(*w.Money());
+			for (auto &[id, i] : e.industries) if (i.kind > Works::COUNT) for (int32_t &n : i.in) n = 100;
+			for (int i = 0; i < 50 * 20; i++) { w.Step(&p); w.changed.clear(); }
+			Check(e.made[size_t(cheese)] > 0, "the dairy makes cheese", double(e.made[size_t(cheese)]));
+		}
 		digest = w.Digest();
 		saved = Pack(*w.Freeze(), {}, 1, Threads);
 	}
@@ -172,7 +185,7 @@ static uint64_t Play(bool check, int days)
 
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0xd3de75a04ef51cb1;
+	static constexpr uint64_t EXPECTED = 0xc421a8fbbd1a4a1a;
 	const uint64_t now = Play(false, 60);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with add-ons is the same as on other computers");

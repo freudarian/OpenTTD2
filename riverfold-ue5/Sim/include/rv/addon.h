@@ -101,6 +101,7 @@ struct WorldHere { WorldHere(); ~WorldHere(); WorldHere(const WorldHere &) : Wor
 inline BuildingKind LikeOf(BuildingKind kind) { const auto &all = Goods().from[size_t(Good::House)]; return size_t(kind) < all.size() ? BuildingKind(all[size_t(kind)].like) : BuildingKind::Cottage; }
 inline Works LikeOf(Works kind) { const auto &all = Goods().from[size_t(Good::Industry)]; return size_t(kind) < all.size() ? Works(all[size_t(kind)].like) : Works::Factory; }
 inline BridgeKind LikeOf(BridgeKind kind) { const auto &all = Goods().from[size_t(Good::Bridge)]; return size_t(kind) < all.size() ? BridgeKind(all[size_t(kind)].like) : BridgeKind::Stone; }
+inline Cargo LikeOf(Cargo kind) { const auto &all = Goods().from[size_t(Good::Cargo)]; return size_t(kind) < all.size() ? Cargo(all[size_t(kind)].like) : Cargo::Goods; }
 inline Rail LikeOf(Rail kind) { return SpecOf(kind).like; }
 
 inline std::pair<int32_t, int32_t> YearsOf(Works kind) { const auto &all = Goods().years; return all[std::min(size_t(kind), all.size() - 1)]; } ///< In which it is built.

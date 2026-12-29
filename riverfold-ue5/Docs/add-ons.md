@@ -71,7 +71,22 @@ train marmot
 - Monorail comes in 1984 and maglev in 2010, with their own trains. An add-on with earlier trains for them writes `change track monorail`, and below it `from 1964`.
 - Without a choice of the player, the game takes new bridges too, by the same rule: the cheapest one that does not hold up the traffic.
 
-What cannot be done: a new cargo (change one that you don't need, such as those of the toy climate), another size for ships and aircraft (docks, water and airports are made for the sizes that exist), new buildings that stand once in a town, new industries in the sea. Stations cannot change their rules, but `file` can bring pictures for them.
+### New cargo
+
+```
+cargo cheese
+	like food                its picture and everything that does not follow
+	name mountain cheese     in the middle of a sentence
+	unit wheels of           "12 wheels of mountain cheese". With - only "12 kites"
+	weight 400               kilograms for one unit
+	price 900                for one unit over one kilometre, in time
+	look crates              which wagons and trucks can carry it
+	towns yes                whether towns take it
+```
+
+It stands before the industries that make or take it. At most 31 new kinds fit in a game. People and mail know where they want to go, so nothing new can be like them. `CargosEnd()` is the end of the list, `NOTHING` stands in the middle of it, and `LikeOf(cargo)` gives the picture.
+
+What cannot be done: another size for ships and aircraft (docks, water and airports are made for the sizes that exist), new buildings that stand once in a town, new industries in the sea. Stations cannot change their rules, but `file` can bring pictures for them.
 
 ## In a game
 

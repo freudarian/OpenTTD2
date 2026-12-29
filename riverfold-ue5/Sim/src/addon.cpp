@@ -2,6 +2,7 @@
 #include "own.h"
 #include "rv/tuning.h"
 #include <atomic>
+#include <cstring>
 #include <mutex>
 
 namespace rv {
@@ -176,8 +177,7 @@ bool ReadAddOn(const std::string &text, AddOn &out, std::vector<AddOnProblem> &p
 			b.kind = Good(which);
 			b.key = change ? Trim(rest.substr(std::min(rest.size(), kind.size()))) : rest;
 			open = true;
-			if (b.kind == Good::Cargo && !change) wrong("New cargo is not possible yet. Change one that you don't need, such as: change cargo kites.");
-			else if (b.kind == Good::Names && change) wrong("Names cannot be changed. Make a new list.");
+			if (b.kind == Good::Names && change) wrong("Names cannot be changed. Make a new list.");
 			else if (change ? !GoodText(b.key, 90) : !GoodKey(b.key)) wrong(change ? "Which one is changed?" : "After \"" + word + "\" comes a key with only small letters, digits and hyphens.");
 			a.blocks.push_back(std::move(b));
 		}
@@ -273,7 +273,7 @@ struct Form {
 		if (words.empty() || words.size() > 2 || !NumberOf(words[0], 1, a) || (words.size() == 2 && !NumberOf(words[1], 1, b)) || a < 0 || b < a || b > FOREVER) return this->Wrong("After \"years\" comes the first year, and the last one if there is one.");
 		from = T(a); until = T(b);
 	}
-	int CargoOf(const std::string &name) const { return this->all.Find(Good::Cargo, name); }
+	int CargoOf(const std::string &name) const { const int own = this->mine.empty() ? -1 : this->all.Find(Good::Cargo, this->mine + Lower(name)); return own >= 0 ? own : this->all.Find(Good::Cargo, name); }
 	void Load(const char *word, Cargo &v, bool none)
 	{
 		if (this->Writes()) this->Put(word, v == NOTHING ? "nothing" : this->all.cargos[size_t(v)].name);
@@ -387,13 +387,16 @@ struct Form {
 	void Thing(CargoSpec &s)
 	{
 		this->Text("name", s.name, 30);
-		this->Text("unit", s.unit, 30);
+		if (!*s.unit) s.unit = "-";
+		this->Text("unit", s.unit, 30); // "-" for things that are counted themselves: 12 kites.
+		if (!std::strcmp(s.unit, "-")) s.unit = "";
 		this->Number("weight", s.kilograms, 1, 1, 5000);
 		this->Number("price", s.price, 100, 100, 10000000);
 		this->Number("patience", s.patience, 1, 10, 10000);
 		this->Number("speed", s.speed, 1, 5, 1000);
 		this->Number("waits", s.waits, 1, 0, 100);
 		this->Choice("look", s.look, LOOKS);
+		this->Choice("towns", s.town, YES_NO);
 	}
 	std::string Flows(const Recipe::Flow (&all_of)[2]) const
 	{
@@ -531,7 +534,7 @@ static std::unique_ptr<Catalog> BuiltIn()
 	for (int k = 0; k < BUILDINGS; k++) c->houses.push_back(OwnHouse(BuildingKind(k)));
 	for (int k = 0; k < WORKS; k++) { c->works.push_back(OwnWorks(Works(k))); c->years.push_back({0, FOREVER}); }
 	c->years[size_t(Works::OilRig)] = {tune::RIG_FROM, tune::RIG_UNTIL};
-	for (int k = 0; k <= CARGOS; k++) c->cargos.push_back(OwnCargo(Cargo(k)));
+	for (int k = 0; k <= CARGOS; k++) { c->cargos.push_back(OwnCargo(Cargo(k))); c->cargos.back().town = OwnTownTakes(Cargo(k)); }
 	for (int k = 0; k < int(BridgeKind::COUNT); k++) c->bridges.push_back(OwnBridge(BridgeKind(k)));
 	for (int k = 0; k < int(Rail::COUNT); k++) c->rails.push_back(OwnRail(Rail(k)));
 	auto keys = [&](Good kind, const auto &list, size_t count) { for (size_t i = 0; i < count; i++) c->from[size_t(kind)].push_back({KeyOf(list[i].name), int32_t(i), "", -1}); };
@@ -551,6 +554,7 @@ static std::unique_ptr<Catalog> BuiltIn()
 	c->rails.push_back(OwnRail(Rail::Maglev));
 	c->rails.back().from = 0; // From no year at all.
 	c->from[size_t(Good::Bridge)].push_back({}); c->from[size_t(Good::Track)].push_back({});
+	c->from[size_t(Good::Cargo)].push_back({}); // NOTHING.
 	c->from[size_t(Good::House)].push_back({}); c->from[size_t(Good::Industry)].push_back({});
 	for (const WorksSpec &s : c->works) c->slots.push_back(SlotsFor(s));
 	return c;
@@ -590,8 +594,8 @@ std::string Catalog::Describe(Good kind, int number) const
 	With(*this, kind, [&](const auto &things) { auto copy = things[size_t(number)]; f.Thing(copy); });
 	std::string key = o.key;
 	if (const size_t cut = key.find(':'); cut != std::string::npos) key = key.substr(cut + 1);
-	std::string out = kind == Good::Cargo ? "change cargo " + key + "\n" : std::string(WordOf(kind)) + " " + key + "\n";
-	if (kind < Good::Cargo || kind > Good::Names) out += "\tlike " + this->from[size_t(kind)][size_t(o.like)].key + "\n";
+	std::string out = std::string(WordOf(kind)) + " " + key + "\n";
+	if (kind != Good::Names) out += "\tlike " + this->from[size_t(kind)][size_t(o.like)].key + "\n";
 	if (kind == Good::Industry && this->years[size_t(number)] != std::pair<int32_t, int32_t>{0, FOREVER}) f.out += "\tyears " + std::to_string(this->years[size_t(number)].first) + (this->years[size_t(number)].second >= FOREVER ? "" : " " + std::to_string(this->years[size_t(number)].second)) + "\n";
 	return out + f.out + (o.picture.empty() ? "" : "\tpicture " + o.picture + "\n");
 }
@@ -667,7 +671,7 @@ std::unique_ptr<Catalog> MakeCatalog(const std::vector<UsedAddOn> &used, std::ve
 					if constexpr (std::is_same_v<Thing, WorksSpec>) years = c->years[size_t(at)];
 				} else {
 					if (c->Find(b.kind, a.key + ":" + b.key) >= 0) return wrong(b.line, "This key is there twice.");
-					if (things.size() >= (b.kind == Good::House || b.kind >= Good::Industry ? size_t(MOST_KINDS) : MOST_MODELS)) return wrong(b.line, "There are too many of these.");
+					if (things.size() >= (b.kind == Good::Cargo ? size_t(MOST_CARGOS) : b.kind == Good::House || b.kind >= Good::Industry ? size_t(MOST_KINDS) : MOST_MODELS)) return wrong(b.line, "There are too many of these.");
 					if constexpr (!std::is_same_v<Thing, NameParts>) {
 						/* Everything is like something else at first. Then the text only says what is different. */
 						if (b.lines.empty() || b.lines[0].word != "like") return wrong(b.line, "The first line must be \"like\" and something that exists, such as: like " + (list[0].key.empty() ? list[1] : list[0]).key + ".");
@@ -712,6 +716,7 @@ std::unique_ptr<Catalog> MakeCatalog(const std::vector<UsedAddOn> &used, std::ve
 				if (bad) return;
 				if (!wanted) return tell("leaves out " + thing + ", because of a setting");
 				if (const std::string odd = Odd(now); !odd.empty()) return wrong(b.line, odd);
+				if constexpr (std::is_same_v<Thing, CargoSpec>) if (!b.change && now.group == CargoGroup::People) return wrong(b.line, "People and their mail know where they want to go. New cargo must be like something else.");
 				if constexpr (std::is_same_v<Thing, TrainModel>) if (const RailSpec &on = c->rails[size_t(now.needs)]; on.from == 0) return wrong(b.line, std::string("There is no year yet for this track. Write before it: change track ") + RAILS[size_t(on.like)] + ", and below that: from 1964.");
 				if constexpr (std::is_same_v<Thing, WorksSpec>) if (!b.change && now.siting == Siting::Offshore) return wrong(b.line, "Only the oil rig can stand in the sea.");
 				if constexpr (std::is_same_v<Thing, NameParts>) {
@@ -772,7 +777,8 @@ const std::vector<ShipModel> &ShipModels() { return Goods().ships; }
 const std::vector<PlaneModel> &PlaneModels() { return Goods().planes; }
 const BridgeSpec &SpecOf(BridgeKind kind) { const auto &all = Goods().bridges; return all[size_t(kind) < all.size() ? size_t(kind) : size_t(BridgeKind::COUNT)]; }
 const RailSpec &SpecOf(Rail rail) { const auto &all = Goods().rails; return all[size_t(rail) < all.size() ? size_t(rail) : size_t(Rail::COUNT)]; }
-const CargoSpec &SpecOf(Cargo kind) { return Goods().cargos[std::min(size_t(kind), size_t(CARGOS))]; }
+const CargoSpec &SpecOf(Cargo kind) { const auto &all = Goods().cargos; return all[size_t(kind) < all.size() ? size_t(kind) : size_t(CARGOS)]; }
+template <> uint64_t Beyond<Cargo>() { const size_t n = Goods().cargos.size(); return n > size_t(CARGOS) + 1 ? n : size_t(CARGOS); }
 const WorksSpec &SpecOf(Works kind) { const auto &all = Goods().works; return all[std::min(size_t(kind), all.size() - 1)]; }
 const Slots &SlotsOf(Works kind) { const auto &all = Goods().slots; return all[std::min(size_t(kind), all.size() - 1)]; }
 bool InTime(Works kind, int32_t year) { const auto &all = Goods().years; const auto y = all[std::min(size_t(kind), all.size() - 1)]; return year >= y.first && year <= y.second; }
