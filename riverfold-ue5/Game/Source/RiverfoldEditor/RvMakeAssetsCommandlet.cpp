@@ -138,7 +138,7 @@ struct FMaterialMaker
 		T->SamplerType = SAMPLERTYPE_LinearColor;
 		return Code(bWet
 			? TEXT("float2 P = RvD(WP).xy * 0.01; return Texture2DSampleLevel(Map, MapSampler, P / 32000.0 + 0.5, 0).g;")
-			: TEXT("float2 P = RvD(WP).xy * 0.01; float4 m = Texture2DSampleLevel(Map, MapSampler, P / 32000.0 + 0.5, 0); float r = m.r; float n = (RvNoise(P / 70) - 0.5) * 0.6 + (RvNoise(P / 17) - 0.5) * 0.35 + (RvNoise(P / 3.1) - 0.5) * 0.3; float old = saturate((RvD(WP).z * 0.01 - (m.b * 1275 - 200)) / max(m.a * 255, 1)) * step(m.b, 0.995); return max(smoothstep(0.12, 0.88, r + n * saturate(4 * r * (1 - r)) * 1.4), smoothstep(0.12, 0.88, old + n * saturate(4 * old * (1 - old)) * 1.4));"),
+			: TEXT("float2 P = RvD(WP).xy * 0.01; float4 m = Texture2DSampleLevel(Map, MapSampler, P / 32000.0 + 0.5, 0); float r = m.r; float n = (RvNoise(P / 70) - 0.5) * 0.6 + (RvNoise(P / 17) - 0.5) * 0.35 + (RvNoise(P / 3.1) - 0.5) * 0.3; float old = smoothstep(-1, 1, (RvD(WP).z * 0.01 - (m.b * 1275 - 200)) / max(m.a * 255, 1)) * step(m.b, 0.995); return max(smoothstep(0.12, 0.88, r + n * saturate(4 * r * (1 - r)) * 1.4), smoothstep(0.12, 0.88, old + n * saturate(4 * old * (1 - old)) * 1.4));"),
 			CMOT_Float1, {{"WP", Add<UMaterialExpressionWorldPosition>()}, {"Map", T}});
 	}
 	UMaterialExpression* Sky(const TCHAR* Name)
@@ -1115,7 +1115,23 @@ static void MakeSounds()
 			else UE_LOG(LogTemp, Display, TEXT("COULD NOT SAVE the sound %s"), *File);
 		}
 	}
-	UE_LOG(LogTemp, Display, TEXT("Saved %d sounds"), Done.Num());
+	/* The songs. Their names have dashes, which an asset cannot have. */
+	TArray<FString> Songs;
+	IFileManager::Get().FindFiles(Songs, *(Root / TEXT("Sound/music/*.ogg")), true, false);
+	for (const FString& File : Songs)
+	{
+		TArray<uint8> Bytes;
+		if (!FFileHelper::LoadFileToArray(Bytes, *(Root / TEXT("Sound/music") / File))) continue;
+		const FString Asset = TEXT("M_") + FPaths::GetBaseFilename(File).ToLower().Replace(TEXT("-"), TEXT("_"));
+		UPackage* Package = CreatePackage(*(TEXT("/Game/Generated/Sound/") + Asset));
+		USoundFactory* Factory = NewObject<USoundFactory>();
+		Factory->SuppressImportDialogs();
+		const uint8* From = Bytes.GetData();
+		UObject* Made = Factory->FactoryCreateBinary(USoundWave::StaticClass(), Package, *Asset, RF_Public | RF_Standalone, nullptr, TEXT("ogg"), From, From + Bytes.Num(), GWarn);
+		if (USoundWave* Wave = Cast<USoundWave>(Made)) Save(Wave);
+		else UE_LOG(LogTemp, Display, TEXT("COULD NOT SAVE the song %s"), *File);
+	}
+	UE_LOG(LogTemp, Display, TEXT("Saved %d sounds and %d songs"), Done.Num(), Songs.Num());
 }
 
 int32 URvMakeAssetsCommandlet::Main(const FString& Params)

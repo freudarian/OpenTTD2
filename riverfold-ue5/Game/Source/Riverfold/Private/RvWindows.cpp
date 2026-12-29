@@ -104,7 +104,13 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 			break;
 		}
 		case ERvAct::NewStart: Tell(TEXT("Making the world..."), true); ARvWorld::StartNew(this, Fresh); break;
-		case ERvAct::Loud: GRvLoud[B.Value & 15] = FMath::Clamp(B.Value >> 4, 0, 10); RvKeepLoud(true); break;
+		case ERvAct::Loud:
+			if ((B.Value & 15) == 6) GRvMusic = FMath::Clamp(B.Value >> 4, 0, 10);
+			else if ((B.Value & 15) == 7) GRvMusicOn = !GRvMusicOn;
+			else if ((B.Value & 15) == 8) GRvMusicSkip = true;
+			else GRvLoud[B.Value & 15] = FMath::Clamp(B.Value >> 4, 0, 10);
+			RvKeepLoud(true);
+			break;
 		case ERvAct::SaveNew:
 		{
 			/* Named after the company and the day in the game, so that the list reads like a diary. */
@@ -483,7 +489,7 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 		{
 			const TArray<FRvSaved>& Saved = SavedGames();
 			const int32 Num = FMath::Min(10, Saved.Num());
-			Open(TEXT("Game"), 330 + FMath::Max(1, Num) * 28);
+			Open(TEXT("Game"), 360 + FMath::Max(1, Num) * 28);
 			Say(TEXT("Sound"), Gold, 0, 1.05f);
 			Y += 26 * S;
 			const TCHAR* Groups[] = {TEXT("Everything"), TEXT("Vehicles"), TEXT("Stations and towns"), TEXT("Weather and nature"), TEXT("News and warnings"), TEXT("Building")};
@@ -498,6 +504,19 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 				Bx += 136 * S;
 				Button(P, TEXT("+"), Bx, Y - 3 * S, S, ERvAct::Loud, g | (GRvLoud[g] + 1) << 4, false, GRvLoud[g] < 10);
 				Y += (g ? 26 : 32) * S;
+			}
+			{
+				/* The music: softer and louder, on and off, and the next song. */
+				Icon(int32(art::Icon::Music), X, Y - 4 * S, 22 * S);
+				Say(TEXT("Music"), Ink, 28);
+				float Bx = X + 170 * S;
+				Button(P, TEXT("-"), Bx, Y - 3 * S, S, ERvAct::Loud, 6 | (GRvMusic - 1) << 4, false, GRvMusic > 0);
+				for (int32 i = 0; i < 10; i++) DrawRect(i < GRvMusic && GRvMusicOn ? Gold : Dim * 0.5f, Bx + i * 13 * S, Y + (9 - i) * 0.9f * S, 10 * S, (7 + i * 0.9f) * S);
+				Bx += 136 * S;
+				Button(P, TEXT("+"), Bx, Y - 3 * S, S, ERvAct::Loud, 6 | (GRvMusic + 1) << 4, false, GRvMusic < 10);
+				Button(P, GRvMusicOn ? TEXT("On") : TEXT("Off"), Bx, Y - 3 * S, S, ERvAct::Loud, 7, GRvMusicOn, true);
+				Button(P, TEXT("Next song"), Bx, Y - 3 * S, S, ERvAct::Loud, 8, false, GRvMusicOn);
+				Y += 30 * S;
 			}
 			Y += 10 * S;
 			Say(TEXT("Saved games"), Gold, 0, 1.05f);
@@ -665,10 +684,23 @@ void ARvPlayer::ShootSheets(float Delta)
 		Pitch = WantedPitch = Shot == 8 ? -85 : -42;
 		Sheet = RvNoSheet; bChart = false;
 	}
+	/* With -RvFall: one snowfall from before it begins until after it has melted, each moment from near and from far. */
+	static const bool bFall = FParse::Param(FCommandLine::Get(), TEXT("RvFall"));
+	if (bFall)
+	{
+		static double From = -1, Until = -1, Start = 0;
+		if (From < 0 && World->NextSnowfall(Home, From, Until)) Start = World->Now().Tick * World::STEP;
+		if (From >= 0 && Shot == 0 && TestWait < 0.1) UE_LOG(LogTemp, Display, TEXT("Riverfold snowfall: lies here from %.0f to %.0f seconds"), From, Until);
+		static const double Part[] = {-0.25, 0.04, 0.5, 0.96, 1.3};
+		if (From >= 0) World->SkyShift = Start + From + (Until - From) * Part[FMath::Clamp(Shot / 2, 0, 4)] - World->Now().Tick * World::STEP; // The weather stands still at that moment.
+		Distance = WantedDistance = Shot % 2 ? 32000 : 500;
+		Pitch = WantedPitch = -42;
+		Sheet = RvNoSheet; bChart = false;
+	}
 	PlaceCamera(0);
 	TestWait += Delta;
 	Settled = World->IsComplete() ? Settled + 1 : 0;
-	if (TestWait < 1000 && TestWait > 2.5 && (Settled > 20 || TestWait > 12))
+	if (TestWait < 1000 && TestWait > (bFall ? 6 : 2.5) && (Settled > 20 || TestWait > 12))
 	{
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + Names[Shot] + TEXT(".png")), true, false);
 		TestWait = 1000;

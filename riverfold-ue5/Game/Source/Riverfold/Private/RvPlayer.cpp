@@ -157,6 +157,7 @@ void ARvPlayer::Play(float Delta)
 	if (Hit(EKeys::F5)) { if (World->Save(QuickName())) Tell(TEXT("Saving..."), true); else Tell(TEXT("The test region cannot be saved"), false); }
 	if (Hit(EKeys::F9) && !ARvWorld::Load(this, QuickName())) Tell(TEXT("There is no saved game yet. F5 makes one."), false);
 	if (!World->Report.IsEmpty()) { Tell(World->Report, true); World->Report.Empty(); }
+	if (!GRvSong.IsEmpty()) { if (!bTest) Tell(TEXT("Music: ") + GRvSong, true); GRvSong.Empty(); }
 	/* Every ten minutes, in turn under three names. */
 	SinceSave += Delta;
 	if (SinceSave > 600 && !bTest && !bChain) { SinceSave = 0; World->Save(FString::Printf(TEXT("autosave-%d"), ++Saves % 3 + 1)); }
@@ -1361,11 +1362,19 @@ void ARvHud::DrawHUD()
 		static const TCHAR* const Names[] = {
 #include "RvCredits.inl"
 		};
-		const float Wide = 1010 * S, High = (74 + UE_ARRAY_COUNT(Names) * 20) * S, X = (Canvas->ClipX - Wide) / 2, Y = (Canvas->ClipY - High) / 2;
+		const int32 Tunes = int32(Songs().size());
+		const float Wide = 1010 * S, High = (74 + UE_ARRAY_COUNT(Names) * 20 + 42 + Tunes * 20) * S, X = (Canvas->ClipX - Wide) / 2, Y = (Canvas->ClipY - High) / 2;
 		DrawRect(Panel, X, Y, Wide, High);
 		DrawText(TEXT("Sounds in Riverfold"), Pale, X + 14 * S, Y + 10 * S, Font, S * 1.2f);
 		DrawText(TEXT("These recordings by others were cut, made even in loudness, turned into loops and mixed for the game."), Pale, X + 14 * S, Y + 38 * S, Font, S);
 		for (int32 i = 0; i < UE_ARRAY_COUNT(Names); i++) DrawText(Names[i], Pale, X + 14 * S, Y + (62 + i * 20) * S, Font, S);
+		const float My = Y + (74 + UE_ARRAY_COUNT(Names) * 20) * S;
+		DrawText(TEXT("Music in Riverfold"), Pale, X + 14 * S, My, Font, S * 1.2f);
+		for (int32 i = 0; i < Tunes; i++)
+		{
+			const Song& T = Songs()[i];
+			DrawText(FString::Printf(TEXT("\"%s\" by %s, %s, %s"), UTF8_TO_TCHAR(T.title), UTF8_TO_TCHAR(T.maker), UTF8_TO_TCHAR(T.license), UTF8_TO_TCHAR(T.link)), Pale, X + 14 * S, My + (30 + i * 20) * S, Font, S);
+		}
 		return;
 	}
 	if (!P->bHelp || P->Window.bIsValid) return;

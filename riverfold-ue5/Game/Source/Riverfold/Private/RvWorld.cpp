@@ -720,6 +720,26 @@ void ARvWorld::BuildSky()
 }
 
 /** Sun, moon and weather follow the rules. In tests the sun stands still, so that pictures and speeds can be compared; -RvSky lets it go, -RvHour=H holds an hour and -RvFine keeps the weather fine. */
+/** For a test: when the next snowfall lies at this place, in seconds from now. False when none comes within an hour of play. */
+bool ARvWorld::NextSnowfall(const Vec2& At, double& From, double& Until) const
+{
+	if (!Moment || !Moment->Map) return false;
+	const Season Time = SeasonOf(Moment->Date.day_of_year, Moment->Map->Choices().climate);
+	const double High = Moment->Map->Height(At.x, At.y), Start = double(Moment->Tick) * World::STEP;
+	From = Until = -1;
+	for (double t = 0; t < 3600; t += 2)
+	{
+		const bool bWhite = FreshSnow(*Moment->Map, At, Start + t, Time).At(High) > 0.5;
+		if (bWhite && From < 0 && t > 0) From = t;
+		if (!bWhite && From >= 0) { Until = t; return true; }
+		if (bWhite && t == 0) t += 400; // In the middle of one: look for the next.
+	}
+	double Low = 1e9, When = 0;
+	for (double t = 0; t < 3600; t += 2) if (const double Is = FreshSnow(*Moment->Map, At, Start + t, Time).from; Is < Low) { Low = Is; When = t; }
+	UE_LOG(LogTemp, Display, TEXT("Riverfold snowfall: none at %.0f, %.0f (height %.0f m) within an hour; the lowest edge is %.0f m after %.0f s, winter %.2f, day %d"), At.x, At.y, High, Low, When, Time.winter, Moment->Date.day_of_year);
+	return false;
+}
+
 void ARvWorld::UpdateSky(float Delta)
 {
 	static const bool bFixed = (FParse::Param(FCommandLine::Get(), TEXT("RvShots")) || FCString::Strifind(FCommandLine::Get(), TEXT("RvTest=")) != nullptr) && !FParse::Param(FCommandLine::Get(), TEXT("RvSky"));
@@ -731,7 +751,7 @@ void ARvWorld::UpdateSky(float Delta)
 		C.always_fine = FParse::Param(FCommandLine::Get(), TEXT("RvFine"));
 		return C;
 	}();
-	const double Seconds = (double(Moment->Tick) + FMath::Clamp(SimTime / World::STEP, 0.0, 1.0)) * World::STEP;
+	const double Seconds = (double(Moment->Tick) + FMath::Clamp(SimTime / World::STEP, 0.0, 1.0)) * World::STEP + SkyShift;
 	Light = DaylightAt(Seconds, Choices);
 	if (Moment->Map)
 	{
@@ -767,7 +787,7 @@ void ARvWorld::UpdateSky(float Delta)
 				WeatherMap->UpdateTextureRegions(0, 1, Region, 128 * 4, 4, Data, [](uint8* Old, const FUpdateTextureRegion2D* Regions) { FMemory::Free(Old); delete Regions; });
 			}
 		}
-		if (WeatherMap && !WeatherTask.IsValid() && WeatherAge > 3)
+		if (WeatherMap && !WeatherTask.IsValid() && WeatherAge > 1)
 		{
 			WeatherAge = 0;
 			if (static bool bTold = false; !bTold && FParse::Param(FCommandLine::Get(), TEXT("RvSnowCheck")))
@@ -783,16 +803,26 @@ void ARvWorld::UpdateSky(float Delta)
 			WeatherTask = UE::Tasks::Launch(TEXT("RvWeatherMap"), [Map = Moment->Map, Seconds, Time, Chosen = Choices, ForcedWhite, ForcedRain]() -> TSharedPtr<TArray<FColor>> {
 				auto Out = MakeShared<TArray<FColor>>();
 				Out->SetNumUninitialized(128 * 128);
+				/* Snow depends on the height of each point itself, so the picture holds the height where half of the ground is white (blue, 5 m a step from 200 m below the sea) and how soft that edge is (alpha, metres).
+				 * Old snow and the fresh snow of a snowfall each have such an edge: the lower one counts. Red is only for a test that makes everything white. Wet ground changes slowly over the land: every fourth place is asked. */
+				const double Start = FPlatformTime::Seconds();
+				const double Range = FMath::Max(Map->SnowRange(), 1.0);
+				TArray<uint8> WetAt;
+				WetAt.SetNumUninitialized(32 * 32);
+				for (int32 y = 0; y < 32; y++) for (int32 x = 0; x < 32; x++) WetAt[y * 32 + x] = uint8(FMath::Clamp(WeatherAt(*Map, {(x + 0.5) / 32 * 32000 - 16000, (y + 0.5) / 32 * 32000 - 16000}, Seconds, Time, Chosen).wet, 0.0, 1.0) * 255);
 				for (int32 y = 0; y < 128; y++) for (int32 x = 0; x < 128; x++)
 				{
-					const Weather Here = WeatherAt(*Map, {(x + 0.5) / 128 * 32000 - 16000, (y + 0.5) / 128 * 32000 - 16000}, Seconds, Time, Chosen);
-					/* Old snow depends on the height of each point itself: the picture gets the height where it begins (blue) and how far the patchy edge reaches (alpha, metres). Red is only what fell freshly. */
 					const Vec2 At{(x + 0.5) / 128 * 32000 - 16000, (y + 0.5) / 128 * 32000 - 16000};
-					const double Old = SnowOn(*Map, {At.x, At.y, Map->Height(At.x, At.y)}, Time, Chosen), From = SnowFrom(*Map, At, Time, Chosen);
-					const double White = ForcedWhite >= 0 ? ForcedWhite : Here.white > Old + 0.02 ? Here.white : 0.0, Wet = ForcedRain >= 0 ? 1.0 * (1 - White) : Here.wet;
-					const uint8 Line = ForcedWhite >= 0 || From > 1000 ? 255 : uint8(FMath::Clamp((From + 200) / 5, 0.0, 254.0)); // From 200 m below the sea, where all land is white, in steps of 5 m.
-					(*Out)[y * 128 + x] = FColor(uint8(FMath::Clamp(White, 0.0, 1.0) * 255), uint8(FMath::Clamp(Wet, 0.0, 1.0) * 255), Line, uint8(FMath::Clamp(Map->SnowRange(), 1.0, 255.0)));
+					const double From = SnowFrom(*Map, At, Time, Chosen);
+					const SnowEdge Fresh = FreshSnow(*Map, At, Seconds, Time, Chosen);
+					double Middle = From + Range / 2, Soft = Range / 2;
+					if (Fresh.from < Middle) { Middle = Fresh.from; Soft = FMath::Max(Fresh.soft, 1.0); }
+					const bool bNone = ForcedWhite < 0 && Middle > 1060;
+					const uint8 Line = ForcedWhite >= 0 || bNone ? 255 : uint8(FMath::Clamp((Middle + 200) / 5, 0.0, 254.0));
+					const uint8 Wet = ForcedRain >= 0 ? uint8(255 * (1 - FMath::Max(ForcedWhite, 0.f))) : WetAt[(y / 4) * 32 + x / 4];
+					(*Out)[y * 128 + x] = FColor(uint8(FMath::Clamp(ForcedWhite, 0.f, 1.f) * 255), Wet, Line, uint8(FMath::Clamp(Soft, 1.0, 255.0)));
 				}
+				if (static bool bTimed = false; !bTimed) { bTimed = true; UE_LOG(LogTemp, Display, TEXT("Riverfold: the weather picture took %.0f ms"), (FPlatformTime::Seconds() - Start) * 1000); }
 				return Out;
 			});
 		}
@@ -2138,7 +2168,7 @@ void ARvWorld::Tick(float Delta)
 	auto Lap = [&](const TCHAR* Name) { const double Now = FPlatformTime::Seconds(); if (bSlow && Now - Mark > 0.004) Parts += FString::Printf(TEXT(" %s %.0f"), Name, (Now - Mark) * 1000); Mark = Now; };
 	if (bSlow && Delta > 0.06) UE_LOG(LogTemp, Display, TEXT("Riverfold long frame %d: lines %d, land %d, tiles %d, %.0f ms, game %.0f, render %.0f, gpu %.0f"), Frame, GRvLinesMade, GRvLandMade, GRvTiles, Delta * 1000, FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
 	MoveTrains(Delta); Lap(TEXT("trains"));
-	PlaySounds(Delta); Lap(TEXT("sounds"));
+	PlaySounds(Delta); PlayMusic(Delta); Lap(TEXT("sounds"));
 	UpdateSky(Delta);
 	if (Written->Dequeue(Report) && bQuitWhenSaved) FGenericPlatformMisc::RequestExit(false);
 	/* Clouds must not hide the map. */

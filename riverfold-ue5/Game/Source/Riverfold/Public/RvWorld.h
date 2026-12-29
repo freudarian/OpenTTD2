@@ -270,7 +270,13 @@ protected:
 	double SoundClock = 0;
 	UPROPERTY() TArray<TObjectPtr<class UAudioComponent>> Players; ///< All that were made, also those that are silent.
 	UPROPERTY() TMap<FString, TObjectPtr<class USoundWave>> Waves;
+	UPROPERTY() TObjectPtr<class UAudioComponent> MusicPlayer;
 	void PlaySounds(float Delta);
+	void PlayMusic(float Real);
+public:
+	double SkyShift = 0; ///< Seconds that the weather is ahead, for a test that looks at a snowfall.
+	bool NextSnowfall(const rv::Vec2& At, double& From, double& Until) const;
+private:
 	void Hear(const FRvHeard& Heard);
 	class USoundWave* WaveOf(rv::Sound Sound, const rv::Timbre& Timbre);
 	FRvSpeaker* Begin(rv::Sound Sound, const rv::Timbre& Timbre, uint64 Key, bool bOnce, bool bEverywhere, const rv::Vec3& Place);

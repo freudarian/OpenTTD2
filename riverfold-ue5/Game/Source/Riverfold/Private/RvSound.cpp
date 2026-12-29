@@ -12,6 +12,11 @@ static float AllLoud() { static const float Is = FParse::Param(FCommandLine::Get
 #define ALL AllLoud()
 /* What the player chose, from 0 to 10: all sounds first, then each group. Kept in the settings file of the game. */
 int32 GRvLoud[6] = {10, 10, 10, 10, 10, 10};
+/* The music has a volume of its own, from 0 to 10, a switch, and a wish for the next song. */
+int32 GRvMusic = 5;
+bool GRvMusicOn = true, GRvMusicSkip = false;
+FString GRvSong;
+static double GHush = 0; ///< Seconds that something important sounds: the music goes softer.
 static bool GLoudRead = false;
 void RvKeepLoud(bool bWrite)
 {
@@ -20,6 +25,12 @@ void RvKeepLoud(bool bWrite)
 		const FString Key = FString::Printf(TEXT("Loud%d"), i);
 		if (bWrite) GConfig->SetInt(TEXT("Riverfold"), *Key, GRvLoud[i], GGameUserSettingsIni);
 		else if (int32 Is = 10; GConfig->GetInt(TEXT("Riverfold"), *Key, Is, GGameUserSettingsIni)) GRvLoud[i] = FMath::Clamp(Is, 0, 10);
+	}
+	if (bWrite) { GConfig->SetInt(TEXT("Riverfold"), TEXT("Music"), GRvMusic, GGameUserSettingsIni); GConfig->SetBool(TEXT("Riverfold"), TEXT("MusicOn"), GRvMusicOn, GGameUserSettingsIni); }
+	else
+	{
+		if (int32 Is = 5; GConfig->GetInt(TEXT("Riverfold"), TEXT("Music"), Is, GGameUserSettingsIni)) GRvMusic = FMath::Clamp(Is, 0, 10);
+		GConfig->GetBool(TEXT("Riverfold"), TEXT("MusicOn"), GRvMusicOn, GGameUserSettingsIni);
 	}
 	if (bWrite) GConfig->Flush(false, GGameUserSettingsIni);
 	GLoudRead = true;
@@ -49,6 +60,7 @@ FRvSpeaker* ARvWorld::Begin(Sound What, const Timbre& Tone, uint64 Key, bool bOn
 {
 	USoundWave* Wave = WaveOf(What, Tone);
 	if (!Wave || Speakers.Num() >= 48) return nullptr;
+	if (What == Sound::Fanfare || What == Sound::Press) GHush = 4;
 	UAudioComponent* Player = nullptr;
 	for (UAudioComponent* Free : Players) if (Free && !Speakers.ContainsByPredicate([Free](const FRvSpeaker& S) { return S.Player == Free; })) { Player = Free; break; }
 	if (!Player)
@@ -101,6 +113,49 @@ void ARvWorld::Hear(const FRvHeard& Heard)
 		{Sound::Jungle, Background.jungle}, {Sound::River, Background.water}, {Sound::HighWind, Background.wind}, {Sound::Rain, Background.rain}};
 	for (const TPair<Sound, double>& Share : Shares) Keep(Share.Key, Timbre{}, BACKDROP | uint64(Share.Key), true, Vec3{}, float(Share.Value) * High, 1, false);
 	for (FRvSpeaker& S : Speakers) if (!S.bSeen) S.Wanted = 0;
+}
+
+/** One song after another, as the jukebox of the rules says. It lives longer than a world, so that the music goes on from the menu into the game. */
+void ARvWorld::PlayMusic(float Real)
+{
+	static Jukebox Box(uint32(FDateTime::Now().GetTicks() / ETimespan::TicksPerSecond));
+	static std::vector<Piece> Pieces;
+	static std::vector<double> Lengths;
+	static double Seconds = 0, Began = 0;
+	static const bool bQuiet = FParse::Param(FCommandLine::Get(), TEXT("RvSoundQuiet"));
+	if (Pieces.empty()) for (const Song& S : Songs()) { Pieces.push_back(S.Fits()); Lengths.push_back(S.seconds); }
+	if (!GLoudRead) RvKeepLoud(false);
+	Seconds += Real;
+	GHush = FMath::Max(0.0, GHush - Real);
+	if (GRvMusicSkip) { Box.Skip(); GRvMusicSkip = false; }
+	MusicWish Wish;
+	Wish.on = GRvMusicOn && GRvMusic > 0; Wish.volume = GRvMusic * 0.1; Wish.hush = GHush > 0 ? 1 : 0;
+	const Jukebox::Now Now = Box.Step(Seconds, Pieces, Lengths, Wish);
+	if (Now.song < 0 || Now.song >= int32(Songs().size())) { if (MusicPlayer && MusicPlayer->IsPlaying()) MusicPlayer->Stop(); return; }
+	const Song& Is = Songs()[Now.song];
+	if (!MusicPlayer)
+	{
+		MusicPlayer = NewObject<UAudioComponent>(this);
+		MusicPlayer->bAutoActivate = false; MusicPlayer->bAutoDestroy = false;
+		MusicPlayer->bAllowSpatialization = false; MusicPlayer->bIsUISound = true; // Also while the game is paused.
+		MusicPlayer->RegisterComponent();
+	}
+	if (Now.begins) Began = Seconds;
+	/* A new world has a new player: it goes on where the song was. */
+	if (Now.begins || (!MusicPlayer->IsPlaying() && Seconds - Began < Is.seconds - 1))
+	{
+		const FString File = FString(UTF8_TO_TCHAR(Is.file)).ToLower().Replace(TEXT("-"), TEXT("_"));
+		USoundWave* Wave = LoadObject<USoundWave>(nullptr, *FString::Printf(TEXT("/Game/Generated/Sound/M_%s.M_%s"), *File, *File), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (Now.begins) UE_LOG(LogTemp, Display, TEXT("Riverfold music: %s begins, %s"), *File, Wave ? TEXT("file found") : TEXT("FILE MISSING"));
+		if (!Wave) return;
+		Wave->bLooping = false;
+		Wave->VirtualizationMode = EVirtualizationMode::PlayWhenSilent;
+		MusicPlayer->SetSound(Wave);
+		MusicPlayer->SetVolumeMultiplier(0.001f);
+		MusicPlayer->Play(float(Seconds - Began));
+		if (Now.begins) GRvSong = FString::Printf(TEXT("%s, by %s"), UTF8_TO_TCHAR(Is.title), UTF8_TO_TCHAR(Is.maker));
+	}
+	MusicPlayer->SetVolumeMultiplier(FMath::Max(0.001f, float(Now.loud) * (bQuiet ? 0.002f : 1.f)));
 }
 
 void ARvWorld::PlaySounds(float Delta)
