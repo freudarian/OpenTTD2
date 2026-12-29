@@ -20,6 +20,8 @@ Done so far: a host and two guests as three programs on one Linux computer, worl
 
 ## What Unreal must provide, for a game at home
 
+The class `rvui::Together` (together.md) does all of this list except the first line, `Aside` included. The game only calls its `Update`, sends commands through its `Do`, and writes what `keep` and `Remember` give to files. The list says what happens inside, and what to look at when something goes wrong.
+
 | What | How |
 |---|---|
 | The source | `wire.cpp` compiled into the game, like the other files of `Sim/src`. It uses the sockets of Windows itself, so on Windows put `Windows/AllowWindowsPlatformTypes.h` before it and `Windows/HideWindowsPlatformTypes.h` after it, and add `ws2_32.lib` to `PublicSystemLibraries`. Not tried yet. |

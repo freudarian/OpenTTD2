@@ -2,6 +2,7 @@
 #include "rvui/map.h"
 #include <algorithm>
 #include <chrono>
+#include "rvui/vehicles.h"
 #include <cmath>
 
 namespace rvui {
@@ -390,6 +391,23 @@ static Sheet MakeMap(const World &w, const Ask &given)
 	show.buttons.push_back(mine); show.buttons.push_back(names);
 	s.parts.push_back(show);
 	return s;
+}
+
+Ask AboutHit(const Ask &ask, const MapHit &hit)
+{
+	Ask a;
+	a.company = ask.company; a.player = ask.player; a.count = ask.count; a.eye = ask.eye; a.about = hit.id;
+	switch (hit.what) {
+		case MapHit::What::Vehicle:
+			a.window = Window::Vehicle;
+			a.kind = uint8_t(hit.kind == Dot::Kind::Train ? Kind::Train : hit.kind == Dot::Kind::Ship ? Kind::Ship : hit.kind == Dot::Kind::Aircraft ? Kind::Plane : Kind::Road);
+			break;
+		case MapHit::What::Station: a.window = Window::Station; break;
+		case MapHit::What::Industry: a.window = Window::Industry; break;
+		case MapHit::What::Town: a.window = Window::Town; break;
+		default: a.about = 0;
+	}
+	return a;
 }
 
 const std::vector<Maker> &MapWindows()

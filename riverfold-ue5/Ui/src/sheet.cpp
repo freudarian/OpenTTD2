@@ -40,6 +40,8 @@ const char *IconOf(rv::Cargo cargo)
 	return size_t(cargo) < size_t(rv::Cargo::COUNT) ? NAMES[size_t(cargo)] : "Goods";
 }
 
+std::string NameOf(rv::Cargo cargo) { std::string s = cargo == rv::NOTHING ? "" : rv::SpecOf(cargo).name; if (!s.empty() && s[0] >= 'a' && s[0] <= 'z') s[0] = char(s[0] - 32); return s; }
+
 Cell Say(std::string text, Tone tone) { Cell c; c.text = std::move(text); c.tone = tone; return c; }
 Cell Number(double number, Measure measure, Tone tone)
 {

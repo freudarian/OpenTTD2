@@ -12,11 +12,11 @@
 /* Tests stand inside rvui, so that its Ask, Row and Part come before those of the rules. */
 namespace rvui {
 
-/** A world where the computer has built lines of every kind. Its companies are the players of the tests. RV_WORLD: a file to keep it in, to begin at once. */
-[[maybe_unused]] static std::unique_ptr<World> Busy(int years, int rivals = 7, int size = 8)
+/** A world where the computer has built lines of every kind. Its companies are the players of the tests. Nature: 0 all kinds, 5 ships, 6 aircraft. RV_WORLD: a file to keep it in, to begin at once. */
+[[maybe_unused]] static std::unique_ptr<World> Busy(int years, int rivals = 7, int size = 8, int nature = 0)
 {
 	const char *file = std::getenv("RV_WORLD");
-	const std::string name = file ? std::string(file) + "-" + std::to_string(years) + "-" + std::to_string(size) : "";
+	const std::string name = file ? std::string(file) + "-" + std::to_string(years) + "-" + std::to_string(size) + "-" + std::to_string(rivals) + "-" + std::to_string(nature) : "";
 	if (file) if (std::ifstream in(name, std::ios::binary); in) {
 		std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), {});
 		std::string problem;
@@ -24,10 +24,10 @@ namespace rvui {
 		std::printf("     %s: %s\n", name.c_str(), problem.c_str());
 	}
 	MapChoices c;
-	c.seed = 3; c.width = c.depth = size; c.first_year = 1960;
+	c.seed = nature ? 11 : 3; c.width = c.depth = size; c.first_year = 1960; if (nature == 5) c.sea = 45;
 	NewGame g;
 	g.map = MapPlan::Make(c, Threads);
-	g.settings[Setting::FirstYear] = 1960; g.settings[Setting::Rivals] = rivals; g.settings[Setting::RivalMonths] = 1; g.settings[Setting::RivalSkill] = 2; g.settings[Setting::Unlimited] = 1;
+	g.settings[Setting::FirstYear] = 1960; g.settings[Setting::Rivals] = rivals; g.settings[Setting::RivalMonths] = 1; g.settings[Setting::RivalSkill] = 2; g.settings[Setting::RivalNature] = nature; g.settings[Setting::Unlimited] = 1;
 	auto w = std::make_unique<World>(g, Threads);
 	const Parallel threads = Threads;
 	for (int i = 0; i < World::MONTH * 12 * years; i++) { w->Step(&threads); w->changed.clear(); }

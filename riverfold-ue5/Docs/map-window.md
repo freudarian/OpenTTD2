@@ -18,7 +18,7 @@ Then draw, in this order:
 4. `Names()`: they never cover each other. Give the usual width of a letter. Cities bold.
 5. `Ruler(most, pixels)`: the scale in a corner.
 
-The mouse: `Zoom(1, x, y)` for one step of the wheel, `Drag(dx, dy)`, `GoTo(place)`. `At(world, x, y)` tells what is there, with two lines for a tip. A click moves the camera to `place`; for a vehicle, station, industry or town it can also open that window, with `Open(ask, hit)`.
+The mouse: `Zoom(1, x, y)` for one step of the wheel, `Drag(dx, dy)`, `GoTo(place)`. `At(world, x, y)` tells what is there, with two lines for a tip. A click moves the camera to `place`; for a vehicle, station, industry or town it can also open that window, with `AboutHit(ask, hit)`.
 
 `ShowWater(&size, &dock)` shows where a ship can go, for as long as somebody chooses a ship, a dock or a canal. The colours are explained by `KeysOfWater()`.
 

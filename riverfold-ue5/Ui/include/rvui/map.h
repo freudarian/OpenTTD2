@@ -46,6 +46,9 @@ struct MapHit {
 	std::string name, more;                ///< For the tip. More: a second line, or nothing.
 };
 
+/** The window that a click on it opens: of a vehicle, station, industry or town. Window::None: nothing. */
+Ask AboutHit(const Ask &ask, const MapHit &hit);
+
 struct MapLine { double ax = 0, ay = 0, bx = 0, by = 0; };
 
 class MapWindow {

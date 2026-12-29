@@ -80,6 +80,8 @@ void Planes::Replace(Plane &v, Scene &scene)
 		this->Tell(v, NewsKind::TrainReplace, 1, text, scene);
 	};
 	if (!this->Sells(v.company, to, year)) return tell("The " + this->ModelName(v.company, to) + " is not for sale any more, so the old ones go on.");
+	/* Never one that could not land where its orders go. */
+	if (auto list = this->lists.find(v.list); to != v.model && list != this->lists.end()) for (const Warning &w : this->WarningsOf(n, list->second.orders, scene)) if (w.refuse) return tell(w.text + " The old ones go on.");
 	const int64_t price = e.Cost(n.price, Setting::BuildingCosts), cost = price - WorthOf(v, day);
 	if (!e.CannotPay(v.company, cost).empty() || (!rule && !e.settings[Setting::Unlimited] && e.companies.at(v.company).cash - cost < habit.keep)) return tell("There is not enough money to replace old vehicles, so they go on.");
 	e.Post(v.company, Row::NewVehicles, -price, {Reason::Type::Vehicle, v.id});

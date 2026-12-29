@@ -1,0 +1,304 @@
+// Riverfold: groups of vehicles, and the rules for renewal and replacement.
+#include "garage.h"
+#include "rv/tuning.h"
+#include <algorithm>
+
+namespace rvui {
+
+using namespace rv;
+
+static Tone Profit(int64_t cents) { return cents < 0 ? Tone::Bad : cents > 0 ? Tone::Good : Tone::Dim; }
+/** The pages for the four kinds, for a window that is always about one of them. */
+static Part Kinds(const Ask &ask, Window window)
+{
+	static const char *const ICONS[] = {"Train", "Bus", "Ship", "Aircraft"}, *const NAMES[] = {"Trains", "Road", "Ships", "Aircraft"};
+	Part p;
+	p.kind = Part::Kind::Buttons;
+	for (int k = 0; k < 4; k++) { Button b = Press(1 + k, ICONS[k], NAMES[k], std::string("For ") + Word(Kind(k + 1), true), Go(About(ask, window, Kind(k + 1), 0))); b.shape = Shape::Tab; b.pressed = ask.kind == k + 1; p.buttons.push_back(b); }
+	return p;
+}
+static Ask OneKind(Ask ask) { if (!ask.kind || ask.kind >= uint8_t(Kind::COUNT)) ask.kind = uint8_t(Kind::Train); return ask; }
+
+/* ---------------------------------------------------------------- Groups */
+
+static Button NewGroup(const Ask &ask, int32_t id, uint32_t parent, const std::string &in)
+{
+	Input i;
+	i.need = Need::Text; i.question = "Name of the new group";
+	Button b = Press(id, "Group", in.empty() ? "New group" : "", in.empty() ? "Make a new group" : "Make a group inside " + in, i, [ask, parent](const Given &g) { return Send(ask, {Tell(ask, Kind(ask.kind), MakeGroup{g.text, parent})}); });
+	b.badge = "Plus";
+	return b;
+}
+
+Sheet MakeGroups(const World &w, const Ask &given)
+{
+	const Ask ask = OneKind(given);
+	const Kind kind = Kind(ask.kind);
+	const Dispatch &all = AllOf(w, kind);
+	Sheet s;
+	s.title = std::string("Groups of ") + Word(kind, true); s.icon = "Group"; s.company = ask.company;
+	s.back = About(ask, Window::Fleet, kind, 0);
+	s.parts.push_back(Kinds(ask, Window::Groups));
+
+	struct Sum { int many = 0, trouble = 0; int64_t now = 0, before = 0; };
+	std::map<uint32_t, Sum> sums; ///< With everything inside. 0: the whole company.
+	Each(w, kind, ask.company, [&](Kind, const Unit &u) {
+		auto add = [&](uint32_t g) { Sum &x = sums[g]; x.many++; x.trouble += u.trouble != Unit::Trouble::None || u.state == TrainState::Crashed; x.now += u.earned - u.cost; x.before += u.earned_before - u.cost_before; };
+		uint32_t g = u.group;
+		for (int k = 0; k < 64 && g; k++) { add(g); auto up = all.groups.find(g); g = up == all.groups.end() ? 0 : up->second.parent; }
+		add(0);
+	});
+	/* A tree, by name. */
+	std::map<uint32_t, std::vector<const Group *>> inside;
+	for (auto &[id, g] : all.groups) if (g.company == ask.company) inside[g.parent].push_back(&g);
+	for (auto &[id, list] : inside) std::stable_sort(list.begin(), list.end(), [](const Group *a, const Group *b) { return Natural(a->name) < Natural(b->name); });
+	std::vector<std::pair<const Group *, int>> order{{nullptr, 0}};
+	const std::function<void(uint32_t, int)> walk = [&](uint32_t parent, int depth) { if (depth < 60) for (const Group *g : inside[parent]) { order.push_back({g, depth}); walk(g->id, depth + 1); } };
+	walk(0, 0);
+
+	Part list;
+	list.kind = Part::Kind::Table;
+	list.columns = {Title(ask, 0, "Group", "Coal in the north", false, true), Title(ask, 0, "Vehicles", "Vehicles", true), Title(ask, 0, "This year", "- $ 1,000,000", true), Title(ask, 0, "Last year", "- $ 1,000,000", true)};
+	list.buttons.push_back(NewGroup(ask, 10, 0, ""));
+	list.total = int32_t(order.size());
+	const int32_t count = std::clamp(ask.count, 1, 500);
+	list.from = std::clamp(ask.from, 0, std::max(0, list.total - count));
+	s.from = list.from;
+	for (int32_t n = list.from; n < std::min(list.total, list.from + count); n++) {
+		const auto [g, depth] = order[size_t(n)];
+		const uint32_t id = g ? g->id : 0;
+		const Sum &x = sums[id];
+		Row r;
+		r.key = id; r.depth = depth;
+		r.act = Go(About(ask, Window::Fleet, kind, 0).With(2, int32_t(id)));
+		Cell name = Say(g ? g->name : std::string("All ") + Word(kind, true), g ? Tone::Normal : Tone::Title);
+		name.icon = g ? "Group" : "List";
+		if (g) name.colour = g->colour;
+		if (x.trouble) name.tip = Count(x.trouble) + " in trouble";
+		r.cells = {name, Number(x.many, Measure::Count, x.trouble ? Tone::Bad : Tone::Normal), Number(double(x.now), Measure::Money, Profit(x.now)), Number(double(x.before), Measure::Money, Profit(x.before))};
+		if (g) {
+			Input i;
+			i.need = Need::Text; i.question = "New name"; i.text = g->name;
+			r.buttons.push_back(Press(1, "Edit", "", "Give it another name", i, [ask, kind, id, colour = g->colour](const Given &v) { return Send(ask, {Tell(ask, kind, ChangeGroup{id, v.text, false, colour})}); }));
+			Input c;
+			c.need = Need::Pick; c.question = "Colour of the group";
+			c.options.push_back({-1, "", "None", true, "", g->colour < 0});
+			for (int k = 0; k < COLOURS; k++) c.options.push_back({k, "", "Colour " + std::to_string(k + 1), true, "", g->colour == k, k});
+			r.buttons.push_back(Press(2, "Colours", "", "A colour to find it in lists", c, [ask, kind, id](const Given &v) { return Send(ask, {Tell(ask, kind, ChangeGroup{id, "", false, int32_t(v.number)})}); }));
+			r.buttons.push_back(NewGroup(ask, 3, id, g->name));
+		}
+		auto run = [&](int32_t button, const char *icon, const char *text, GroupRun::What what) {
+			Input i;
+			i.need = Need::Sure; i.question = std::string(text) + " " + Count(x.many) + " " + Word(kind, x.many != 1) + "?";
+			Button b = Press(button, icon, "", std::string(text) + " all of them", i, [ask, kind, id, what](const Given &) { return Send(ask, {Tell(ask, kind, GroupRun{id, what})}); });
+			r.buttons.push_back(Grey(b, x.many ? "" : "It is empty."));
+		};
+		run(4, "Start", "Start", GroupRun::Start); run(5, "Halt", "Stop", GroupRun::Stop); run(6, "Service", "Service for", GroupRun::Service);
+		r.buttons.push_back(Press(7, "Renew", "", "Replace models in this group", Go(About(ask, Window::Replace, kind, 0).With(0, int32_t(id)))));
+		if (g) {
+			Input i;
+			i.need = Need::Sure; i.question = "Remove the group " + g->name + "? Its vehicles stay, and go to the group around it.";
+			Button b = Press(8, "Bin", "", "Remove the group. Its vehicles stay", i, [ask, kind, id](const Given &) { return Send(ask, {Tell(ask, kind, ChangeGroup{id, "", true, -1})}); });
+			b.shape = Shape::Danger;
+			r.buttons.push_back(b);
+		}
+		list.rows.push_back(std::move(r));
+	}
+	s.parts.push_back(std::move(list));
+	Part help;
+	help.rows.push_back(Sentence("Choose vehicles in the list of vehicles to put them into a group.", Tone::Dim));
+	s.parts.push_back(std::move(help));
+	return s;
+}
+
+/* ---------------------------------------------------------------- Renewal and replacement */
+
+/** Whether one model can come in the place of another. The rules say no to the rest. */
+static bool CanFollow(Kind kind, const Model &a, const Model &b)
+{
+	if (kind == Kind::Train) return a.leads == b.leads && (Carries(a.needs, b.needs) || Carries(b.needs, a.needs)) && (a.partner >= 0) == (b.partner >= 0) && (a.leads || a.load == b.load || (a.looks & b.looks));
+	return a.tram == b.tram && a.load == b.load;
+}
+
+Sheet MakeReplace(const World &w, const Ask &given)
+{
+	Ask ask = OneKind(given);
+	const Kind kind = Kind(ask.kind);
+	const Dispatch &all = AllOf(w, kind);
+	const Economy &e = *w.Money();
+	uint32_t group = uint32_t(std::max(ask.Filter(0), 0));
+	if (auto g = all.groups.find(group); g == all.groups.end() || g->second.company != ask.company) group = 0;
+	Habits habit;
+	if (auto h = all.habits.find(ask.company); h != all.habits.end()) habit = h->second;
+	const int32_t day = e.clock.day, year = e.Today().year;
+
+	Sheet s;
+	s.title = std::string("Renewal of ") + Word(kind, true); s.icon = "Renew"; s.company = ask.company;
+	s.back = About(ask, Window::Fleet, kind, 0);
+	s.parts.push_back(Kinds(ask, Window::Replace));
+
+	Part rules;
+	rules.kind = Part::Kind::Buttons; rules.title = "For the whole company";
+	Button renew = Press(10, habit.renew ? "Check" : "Renew", habit.renew ? "Old ones are renewed" : "Old ones are not renewed", "An old vehicle is replaced by a new one of the same model, when it is in a depot", Send(ask, {Tell(ask, kind, Renewal{!habit.renew, habit.keep})}));
+	renew.pressed = habit.renew;
+	rules.buttons.push_back(renew);
+	Input keep;
+	keep.need = Need::Number; keep.question = "Only when so much money is left"; keep.number = std::clamp<int64_t>(habit.keep, 0, 100000000000); keep.most = 100000000000; keep.step = 1000000; keep.measure = Measure::Money;
+	rules.buttons.push_back(Press(11, "Money", "Keep " + Cash(habit.keep), "Nothing is renewed or replaced when less money would be left", keep, [ask, kind, on = habit.renew](const Given &g) { return Send(ask, {Tell(ask, kind, Renewal{on, g.number})}); }));
+	Input service;
+	service.need = Need::Number; service.question = "Days between two services"; service.number = std::clamp(habit.service, 10, 3650); service.least = 10; service.most = 3650; service.step = 10; service.measure = Measure::Days;
+	Button often = Press(12, "Service", "Service each " + Count(habit.service) + " days", "How often vehicles look for a depot. One vehicle can have its own number", service, [ask, kind](const Given &g) { return Send(ask, {Tell(ask, kind, ServiceEvery{0, int32_t(g.number)})}); });
+	if (e.settings[Setting::Breakdowns] == 0) Grey(often, "Nothing breaks down in this game, so no service is needed.");
+	rules.buttons.push_back(often);
+	s.parts.push_back(std::move(rules));
+
+	Part list;
+	list.kind = Part::Kind::Table; list.title = "Models that you have";
+	std::vector<Option> groups{{0, "", "The whole company"}};
+	for (auto &[id, g] : all.groups) if (g.company == ask.company) groups.push_back({id, "Group", g.name, true, "", false, g.colour});
+	list.buttons.push_back(Choice(13, ask, 0, "Group", "The whole company", "For which group", groups));
+	list.empty = std::string("There are no ") + Word(kind, true) + " here.";
+	list.columns = {Title(ask, 1, "Model", "Westland Clipper 200", false, true), Title(ask, 2, "Have", "Have", true), Title(ask, 3, "Age", "Age 25", true, false, "Of the oldest one, in years"), Title(ask, 0, "Becomes", "Westland Clipper 200")};
+
+	struct Have { int many = 0; int32_t oldest = 1 << 30; };
+	std::map<uint16_t, Have> have;
+	Each(w, kind, ask.company, [&](Kind k, const Unit &u) {
+		if (!Within(all, u.group, group)) return;
+		const std::vector<uint16_t> models = ModelsIn(k, u);
+		for (size_t i = 0; i < models.size(); i++) { Have &h = have[models[i]]; h.many++; h.oldest = std::min(h.oldest, k == Kind::Train ? static_cast<const RealTrain &>(u).cars[i].built : BuiltOf(k, u)); }
+	});
+	for (const Swap &x : all.swaps) if (x.company == ask.company && x.group == group) have[x.from];
+	std::vector<Item> items;
+	for (auto &[n, h] : have) {
+		if (const Model m = ModelOf(kind, n); m.partner >= 0 && m.partner < int32_t(n)) continue; // The first half of a set speaks for both.
+		Item i{n, 0, {}};
+		if (ask.sort == 2) i.number = h.many; else if (ask.sort == 3) i.number = h.many ? day - h.oldest : -1; else { i.number = !ModelOf(kind, n).leads; i.text = Natural(all.ModelName(ask.company, n)); }
+		items.push_back(i);
+	}
+	Choose(items, ask, ask.sort >= 1 && ask.sort <= 3 && ask.down, list);
+	s.from = list.from;
+	for (const Item &it : items) {
+		const uint16_t n = uint16_t(it.key);
+		const Have &h = have[n];
+		const Model m = ModelOf(kind, n);
+		/* The rule of the innermost group counts. */
+		const Swap *rule = nullptr;
+		for (uint32_t g = group; !rule;) {
+			for (const Swap &x : all.swaps) if (x.company == ask.company && x.group == g && x.from == n) rule = &x;
+			if (!g) break;
+			auto up = all.groups.find(g);
+			g = up == all.groups.end() ? 0 : up->second.parent;
+		}
+		const bool own = rule && rule->group == group;
+		Row r;
+		r.key = n;
+		Cell name = Say(all.ModelName(ask.company, n));
+		name.icon = m.icon; name.tip = m.about;
+		const int32_t age = h.many ? (day - h.oldest) / 365 : 0;
+		Cell to = Say(rule ? all.ModelName(ask.company, rule->to) : all.Sells(ask.company, n, year) ? "The same" : "Not for sale any more", rule ? (own ? Tone::Good : Tone::Dim) : all.Sells(ask.company, n, year) ? Tone::Dim : Tone::Warning);
+		if (rule && !own) to.tip = rule->group ? "By the rule of the group " + GroupName(w, kind, rule->group) : "By the rule for the whole company";
+		r.cells = {name, Number(h.many, Measure::Count), Number(age, Measure::Count, age >= m.life - 1 ? Tone::Warning : Tone::Normal), to};
+		if (!h.many) r.cells[2] = Say("");
+		Input i;
+		i.need = Need::Pick; i.question = "What comes in the place of the " + all.ModelName(ask.company, n) + "?";
+		for (size_t k = 0; k < ModelsOf(kind); k++) {
+			const Model o = ModelOf(kind, uint16_t(k));
+			if (k == n || !all.Sells(ask.company, uint16_t(k), year) || all.Hidden(ask.company, uint16_t(k)) || (o.partner >= 0 && o.partner < int32_t(k)) || !CanFollow(kind, m, o)) continue;
+			i.options.push_back({int64_t(k), o.icon, all.ModelName(ask.company, uint16_t(k)) + ", " + (o.kmh ? Count(o.kmh) + " km/h, " : "") + Cash(e.Cost(o.price, Setting::BuildingCosts)), true, "", own && rule->to == k});
+		}
+		const bool shorten = !own || rule->shorten;
+		r.buttons.push_back(Grey(Press(1, "Renew", "", "Choose what comes in its place", i, [ask, kind, group, n, shorten](const Given &g) { return Send(ask, {Tell(ask, kind, ReplaceModel{group, n, uint16_t(g.number), false, shorten})}); }), i.options.empty() ? "No other model that is for sale now can take its place." : ""));
+		r.buttons.push_back(Grey(Press(2, "Bin", "", "Keep this model", Send(ask, {Tell(ask, kind, ReplaceModel{group, n, n, true, true})})), own ? "" : rule ? "This rule belongs to a group around this one." : "There is no rule for it."));
+		if (kind == Kind::Train && m.leads) {
+			Button b = Press(3, "Wagon", "", "Leave wagons out when the train would become longer than it was", Send(ask, {Tell(ask, kind, ReplaceModel{group, n, own ? rule->to : n, false, !shorten})}));
+			b.pressed = own && rule->shorten;
+			r.buttons.push_back(Grey(b, own ? "" : "There is no rule for it."));
+		}
+		list.rows.push_back(std::move(r));
+	}
+	s.parts.push_back(std::move(list));
+	Part help;
+	help.rows.push_back(Sentence("It happens in a depot, one vehicle after the other, whenever one comes there for service.", Tone::Dim));
+	s.parts.push_back(std::move(help));
+	return s;
+}
+
+/* ---------------------------------------------------------------- Models: offers, names, and which ones to see */
+
+Sheet MakeModels(const World &w, const Ask &given)
+{
+	const Ask ask = OneKind(given);
+	const Kind kind = Kind(ask.kind);
+	const Dispatch &all = AllOf(w, kind);
+	const Economy &e = *w.Money();
+	const int32_t year = e.Today().year, day = e.clock.day;
+	Sheet s;
+	s.title = std::string("Models of ") + Word(kind, true); s.icon = "List"; s.company = ask.company;
+	s.parts.push_back(Kinds(ask, Window::Models));
+	int32_t number = 100;
+	for (const Offer &o : all.offers) {
+		if (o.company != ask.company) continue;
+		const Model m = ModelOf(kind, o.model);
+		Part offer;
+		offer.kind = Part::Kind::Facts; offer.title = o.taken ? "Already yours to buy" : "An offer for you alone";
+		Row r = Fact(m.name, Say(m.about));
+		r.cells[0].icon = m.icon; r.cells[0].tone = Tone::Title;
+		offer.rows.push_back(r);
+		offer.rows.push_back(Fact("Price", Number(double(e.Cost(m.price, Setting::BuildingCosts)), Measure::Money)));
+		if (m.kmh) offer.rows.push_back(Fact("Highest speed", Number(m.kmh, Measure::Speed)));
+		if (m.power) offer.rows.push_back(Fact("Power", Say(Count(m.power) + " kW")));
+		if (m.room) offer.rows.push_back(Fact("Room", Number(m.room, Measure::Count)));
+		offer.rows.push_back(Fact("Others can buy it", Say("from " + std::to_string(m.from))));
+		if (!o.taken) {
+			offer.rows.push_back(Fact("The maker waits", Number(std::max(0, o.until - day), Measure::Days, o.until - day < 15 ? Tone::Warning : Tone::Normal)));
+			Button yes = Press(number++, "Check", "We want it", "Only you can buy it for a year. It costs nothing to say yes", Send(ask, {Tell(ask, kind, AnswerOffer{o.model, true})}, "You can buy it now"));
+			yes.shape = Shape::Main;
+			offer.buttons.push_back(yes);
+			offer.buttons.push_back(Press(number++, "Close", "No, thank you", "The maker asks another company", Send(ask, {Tell(ask, kind, AnswerOffer{o.model, false})})));
+		}
+		s.parts.push_back(std::move(offer));
+	}
+	Part list;
+	list.kind = Part::Kind::Table;
+	list.buttons.push_back(Choice(10, ask, 0, "Filter", "For sale now", "Which models to show", {{0, "", "For sale now"}, {1, "Clock", "Not sold any more"}, {2, "Hidden", "Hidden ones"}, {3, "List", "All until now"}}));
+	list.buttons.push_back(Search(11, ask, "a model"));
+	list.empty = "Nothing fits this choice.";
+	list.columns = {Title(ask, 1, "Model", "Westland Clipper 200", false, true), Title(ask, 2, "Sold from", "Sold from", true), Title(ask, 3, "Until", "1950", true), Title(ask, 4, "Price", "$ 1,000,000", true), Title(ask, 5, "You have", "You have", true)};
+	std::map<uint16_t, int> have;
+	Each(w, kind, ask.company, [&](Kind k, const Unit &u) { for (uint16_t n : ModelsIn(k, u)) have[n]++; });
+	std::vector<Item> items;
+	for (size_t i = 0; i < ModelsOf(kind); i++) {
+		const uint16_t n = uint16_t(i);
+		const Model m = ModelOf(kind, n);
+		const bool sold = all.Sells(ask.company, n, year), hidden = all.Hidden(ask.company, n);
+		if ((m.partner >= 0 && m.partner < int32_t(i)) || (m.from > year && !sold)) continue; // What comes later is a surprise.
+		if (const int32_t f = ask.Filter(0); (f == 0 && !sold) || (f == 1 && sold) || (f == 2 && !hidden)) continue;
+		if (!Found(all.ModelName(ask.company, n), ask.find) && !Found(m.name, ask.find)) continue;
+		Item it{i, 0, {}};
+		switch (ask.sort) { case 2: it.number = m.from; break; case 3: it.number = m.until; break; case 4: it.number = double(m.price); break; case 5: it.number = have[n]; break; default: it.number = ask.sort != 1 && !m.leads; it.text = Natural(all.ModelName(ask.company, n)); }
+		items.push_back(it);
+	}
+	Choose(items, ask, ask.sort >= 1 && ask.sort <= 5 && ask.down, list);
+	s.from = list.from;
+	for (const Item &it : items) {
+		const uint16_t n = uint16_t(it.key);
+		const Model m = ModelOf(kind, n);
+		const bool hidden = all.Hidden(ask.company, n);
+		Row r;
+		r.key = n;
+		Cell name = Say(all.ModelName(ask.company, n), hidden ? Tone::Dim : Tone::Normal);
+		name.icon = m.icon; name.tip = (name.text != m.name ? std::string("Made as ") + m.name + ". " : "") + m.about;
+		Cell until = m.until < 3000 ? Say(std::to_string(m.until), m.until < year ? Tone::Bad : m.until - year < 3 ? Tone::Warning : Tone::Normal) : Say("");
+		r.cells = {name, Say(std::to_string(m.from)), until, Number(double(e.Cost(m.price, Setting::BuildingCosts)), Measure::Money), Number(have[n], Measure::Count, have[n] ? Tone::Normal : Tone::Dim)};
+		r.buttons.push_back(Rename(ask, 1, name.text, "Give this model a name of your own", [ask, kind, n](const std::string &text) { return Tell(ask, kind, NameModel{n, text}); }));
+		r.buttons.back().text.clear();
+		Button hide = Press(2, hidden ? "Hidden" : "Seen", "", hidden ? "Show it again when you buy" : "Hide it when you buy", Send(ask, {Tell(ask, kind, HideModel{n, !hidden})}));
+		hide.pressed = hidden;
+		r.buttons.push_back(hide);
+		list.rows.push_back(std::move(r));
+	}
+	s.parts.push_back(std::move(list));
+	return s;
+}
+
+} // namespace rvui
