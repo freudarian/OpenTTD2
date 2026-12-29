@@ -305,7 +305,7 @@ private:
 	void Advertise(const TownData &town, const FavourSpec &spec);
 	friend struct TestVehicles;                          ///< Simple vehicles for the tests, as long as there are no others.
 	/* Trains: see train_world.cpp. */
-	void SetNet(NetworkPtr now, RailsPtr rails = nullptr, const std::map<uint32_t, std::vector<uint32_t>> &split = {}, StreetsPtr streets = nullptr);
+	void SetNet(NetworkPtr now, RailsPtr rails = nullptr, const std::map<uint32_t, std::vector<uint32_t>> &split = {}, StreetsPtr streets = nullptr, const std::map<uint32_t, MovedTo> &joined = {});
 	std::string InUse(const Edge &edge, bool gone) const;
 	void FreeGround(const std::vector<Corridor> &gone, std::vector<LandChange> &log);
 	void Bare(Past &past, const std::vector<Corridor> &pads, bool trees);

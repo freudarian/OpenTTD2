@@ -144,7 +144,7 @@ public:
 	TracksPtr Map() const { return this->tracks; }
 
 	/** After any change of tracks, signals or depots. Also after loading. @param split As in Plan of network.h. */
-	void SetRails(NetworkPtr net, RailsPtr rails, const std::map<uint32_t, std::vector<uint32_t>> &split = {});
+	void SetRails(NetworkPtr net, RailsPtr rails, const std::map<uint32_t, std::vector<uint32_t>> &split = {}, const std::map<uint32_t, MovedTo> &joined = {});
 	bool Holds(uint32_t edge) const;       ///< A train has claimed it, so it cannot be removed or changed.
 	uint32_t Holder(uint32_t edge) const;  ///< The first train that has claimed it. 0: none.
 	bool HoldsDepot(uint32_t depot) const; ///< Trains are inside.

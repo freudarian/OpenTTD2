@@ -181,6 +181,8 @@ struct Node {
 using NodePtr = std::shared_ptr<const Node>;
 
 struct Hit { uint32_t edge = 0; double s = 0, distance = 1e18; };
+/** Where an edge went when it became a part of a longer one. Turned: it lies the other way round there. */
+struct MovedTo { uint32_t edge = 0; double at = 0, length = 0; bool turned = false; double Of(double s) const { return this->turned ? this->at + this->length - s : this->at + s; } };
 /** A place where an edge crosses another one at the same height, without a node: two tracks, or a road and a track. */
 struct Meet { double s = 0; uint32_t edge = 0; double other = 0; };
 
@@ -203,6 +205,8 @@ public:
 	uint32_t AddEdge(Kind kind, uint32_t a, uint32_t b, const Path &path, const std::vector<double> &z, const std::vector<uint8_t> &bridge, uint8_t owner = 0);
 	/** Divides an edge at some distances. Gives the new nodes, and the parts in order from a to b. */
 	void Split(uint32_t id, const std::vector<double> &at, std::vector<uint32_t> &nodes, std::vector<uint32_t> &parts);
+	/** Makes one track of pieces that follow each other. @param turned Which of them go the other way. @return Its number, or 0 when they differ too much for that. */
+	uint32_t Join(const std::vector<uint32_t> &pieces, const std::vector<bool> &turned, std::map<uint32_t, MovedTo> &joined);
 	void RemoveEdge(uint32_t id);  ///< Also removes nodes that nothing uses any more.
 	void Replace(std::shared_ptr<const Edge> edge) { this->edges[edge->id] = std::move(edge); }
 

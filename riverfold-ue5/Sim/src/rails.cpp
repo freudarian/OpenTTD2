@@ -691,6 +691,20 @@ RailsPtr FollowSplit(const RailsPtr &rails, const Network &after, const std::map
 	return now ? RailsPtr(now) : rails;
 }
 
+RailsPtr FollowJoin(const RailsPtr &rails, const std::map<uint32_t, MovedTo> &joined)
+{
+	if (joined.empty()) return rails;
+	auto now = std::make_shared<Rails>(*rails);
+	for (auto &[id, x] : now->signals) if (auto j = joined.find(x.edge); j != joined.end()) { x.edge = j->second.edge; x.s = j->second.Of(x.s); x.forward ^= j->second.turned; }
+	for (auto &[id, w] : now->waypoints) if (auto j = joined.find(w.edge); j != joined.end()) { w.edge = j->second.edge; w.s = j->second.Of(w.s); }
+	for (auto &[id, x] : now->shuts) if (auto j = joined.find(x.edge); j != joined.end()) {
+		x.edge = j->second.edge;
+		const double a = j->second.Of(x.from), b = j->second.Of(x.to);
+		x.from = std::min(a, b); x.to = std::max(a, b);
+	}
+	return now;
+}
+
 std::vector<Corridor> PadsOf(const Depot &d)
 {
 	Corridor c{{}, {}, SHED_HALF + 1.5, RulesOf(Kind::Track).drop};

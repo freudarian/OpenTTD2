@@ -253,7 +253,7 @@ static void TestBeside()
 		levelled += p.after != nullptr;
 		if (!Sound(t, p, why)) sound = false;
 		for (size_t k = 0; k + 1 < now->z.size(); k++) steep |= std::abs(now->z[k + 1] - now->z[k]) / now->Spacing() > 0.0292;
-		ends &= std::abs(now->z.front() - before->z.front()) < 1e-9 && std::abs(now->z.back() - before->z.back()) < 1e-9;
+		ends &= now->z.front() == t.net->GetNode(now->a)->p.z && now->z.back() == t.net->GetNode(now->b)->p.z; // A loose end may come along.
 		/* The other side of the same track. */
 		s.other_side = !s.other_side;
 		StationPlan q = t.Build(s);
@@ -272,7 +272,7 @@ static void TestBeside()
 	}
 	Check(sound, "platforms beside a track, and switches after them: " + why);
 	Check(built > 40 && levelled > 20, "tracks become level beside a platform", built);
-	Check(!steep && ends, "the track before and after it stays gentle, and its ends stay");
+	Check(!steep && ends, "the track before and after it stays gentle, and its ends lie at their nodes");
 	Check(second > 10, "a second platform on the other side shares the track", second);
 	std::printf("      refused %d\n", refused);
 
@@ -333,6 +333,140 @@ static void TestMap()
 	Check(good > 100 && free && dry, "on a new map stations fit between industries and rivers", good);
 	Check(blocked > 5 && wet > 5 && trees > 50, "industries and water are in the way, trees go", trees);
 	std::printf("      slowest plan %.1f ms\n", worst);
+}
+
+/** A platform beside a track that the player drew in pieces, some of them backwards, alone or with a second track beside it. */
+static void TestPieces()
+{
+	Test t;
+	Random r{23};
+	int tried = 0, built = 0, over = 0, joined = 0, turned = 0, twins = 0, followed = 0, near = 0, none = 0;
+	bool sound = true, level = true, gentle = true, nodes = true, slabs = true, limit = true, same = true;
+	double steepest = 0;
+	std::string why, text;
+	for (int i = 0; i < 500; i++) {
+		double x = r.Below(20000) - 10000.0;
+		double y = r.Below(20000) - 10000.0;
+		double dir = r.Below(1000) / 1000.0 * 2 * PI;
+		const double bend = i % 3 ? 0 : 1.0 / 600;
+		t.net = std::make_shared<const Network>();
+		t.st = Stations(5);
+		Vec2 p{x, y};
+		bool good = true;
+		std::vector<uint32_t> ids;
+		int back = 0;
+		for (int k = 0; k < 6 && good; k++) {
+			const double step = 120 + r.Below(200), end = dir + bend * step;
+			const Vec2 q = bend == 0 ? p + Vec2{Cos(dir), Sin(dir)} * step : p + Vec2{(Sin(end) - Sin(dir)) / bend, (Cos(dir) - Cos(end)) / bend};
+			Draft d;
+			d.kind = Kind::Track; d.exact = true; d.has_dir = true;
+			const Vec2 f = p + Vec2{Cos(dir), Sin(dir)} * 100;
+			d.ax = Mm(p.x); d.ay = Mm(p.y); d.bx = Mm(q.x); d.by = Mm(q.y); d.dx = Mm(f.x); d.dy = Mm(f.y);
+			Plan plan = MakePlan(Region().land, *t.net, t.houses, d);
+			if (!(good = plan.ok)) break;
+			uint32_t id = plan.fresh[0];
+			if (r.Below(2)) {
+				/* The same piece, drawn from the other end. */
+				auto now = std::make_shared<Network>(*plan.after);
+				const EdgePtr e = now->edges[id];
+				std::vector<double> z(e->z.rbegin(), e->z.rend());
+				std::vector<uint8_t> bed(e->bridge.rbegin(), e->bridge.rend());
+				const uint32_t other = now->AddEdge(Kind::Track, e->b, e->a, e->path.Reversed(), z, bed, e->owner);
+				auto same_kind = std::make_shared<Edge>(*now->edges[other]);
+				same_kind->bridge_kind = e->bridge_kind;
+				now->Replace(same_kind);
+				now->RemoveEdge(id);
+				id = other; back++;
+				t.net = now;
+			} else t.net = plan.after;
+			ids.push_back(id);
+			p = q; dir = end;
+		}
+		if (!good) continue;
+		const bool twin = i % 4 == 1;
+		if (twin) {
+			Draft d;
+			d.kind = Kind::Track; d.beside = Draft::Beside::Parallel;
+			d.ax = Mm(x); d.ay = Mm(y); d.bx = Mm(p.x); d.by = Mm(p.y);
+			Plan plan = MakePlan(Region().land, *t.net, t.houses, d);
+			if (!plan.ok) continue;
+			t.net = plan.after; twins++;
+		}
+		const NetworkPtr before = t.net;
+		const EdgePtr e = before->edges[ids[1 + r.Below(4)]];
+		const double at = r.Below(uint32_t(e->Length()));
+		const double side = r.Below(2) ? 3 : -3;
+		const Vec2 mouse = e->path.At(at) + e->path.Direction(at).Left() * (twin ? -3 : side);
+		StationDraft s = StationAt(t.Here(), t.st.Plan(), 1, mouse, 100 + r.Below(150), {1, 0});
+		tried++;
+		StationPlan plan = t.Plan(s);
+		limit &= s.along && plan.along;
+		StationDraft drawn = s;
+		drawn.along = false;
+		same &= t.Plan(drawn).ok == plan.ok; // Drawn as a new station over the track.
+		if (!plan.ok) {
+			if (plan.problem.find("climbs") != std::string::npos) { text = plan.problem; limit &= plan.slope > 0 && plan.limit > 0.02; }
+			const StationSpot spot = NearestStation(t.Here(), t.st.Plan(), 1, s, t.e.area);
+			if (!spot.found) { none++; continue; }
+			near++;
+			plan = t.Plan(spot.draft);
+			sound &= plan.ok && plan.cost == spot.plan.cost && std::abs(spot.moved) <= 1000;
+			if (!plan.ok) continue;
+		}
+		built++; over += plan.slope > 0.02; joined += !plan.joined.empty(); steepest = std::max(steepest, plan.slope);
+		for (auto &[n, j] : plan.joined) turned += j.turned;
+		t.Put(plan);
+		if (!Sound(t, plan, why)) sound = false;
+		const Berth &b = t.st.Plan()->berths.begin()->second;
+		const Edge &on = *t.net->GetEdge(b.edge);
+		const Slab &slab = t.st.Plan()->slabs.begin()->second;
+		for (double u = b.from; u <= b.to; u += 1) level &= std::abs(on.Z(u) + RAIL_TOP + 0.55 - slab.z) < 0.02 || std::abs(on.Z(u) - on.Z((b.from + b.to) / 2)) < 0.005;
+		level &= std::abs(on.Z((b.from + b.to) / 2) - on.Z(b.from)) < 0.005;
+		slabs &= (slab.At(slab.Length() / 2).XY() - mouse).Length() < 400 && (slab.left ? slab.left : slab.right) == b.id;
+		/* The track lies on the side of the platform that it says. */
+		const Vec2 m = slab.At(slab.Length() / 2).XY(), left = slab.Direction(slab.Length() / 2).Left();
+		slabs &= ((on.path.At(NearestOf(on, m).s) - m).Dot(left) > 0) == (slab.left != 0);
+		for (const EdgePtr &o : t.net->edges) if (o) {
+			nodes &= o->z.front() == t.net->GetNode(o->a)->p.z && o->z.back() == t.net->GetNode(o->b)->p.z;
+			for (size_t k = 0; k + 1 < o->z.size(); k++) gentle &= std::abs(o->z[k + 1] - o->z[k]) / o->Spacing() < 0.0305;
+		}
+		if (twin) for (uint32_t id : plan.fresh) if (const Edge *o = before->GetEdge(id)) followed += std::find(ids.begin(), ids.end(), id) == ids.end() && o->kind == Kind::Track;
+	}
+	/* Right behind a switch there is no room for a ramp. The refusal tells how much is missing, and another place is found. */
+	int close = 0, helped = 0;
+	for (int i = 0; i < 400 && close < 12; i++) {
+		double x = r.Below(20000) - 10000.0;
+		double y = r.Below(20000) - 10000.0;
+		t.net = std::make_shared<const Network>();
+		t.st = Stations(5);
+		Draft d;
+		d.kind = Kind::Track; d.ax = Mm(x); d.ay = Mm(y); d.bx = Mm(x + 1600); d.by = Mm(y);
+		Plan plan = MakePlan(Region().land, *t.net, t.houses, d);
+		if (!plan.ok) continue;
+		t.net = plan.after;
+		if (std::abs(t.net->GetEdge(plan.fresh[0])->Slope(700)) < 0.02) continue;
+		d.ax = Mm(x + 700); d.bx = Mm(x + 900); d.by = Mm(y + 40);
+		plan = MakePlan(Region().land, *t.net, t.houses, d);
+		if (!plan.ok) continue;
+		t.net = plan.after;
+		const StationDraft s = StationAt(t.Here(), t.st.Plan(), 1, {x + 610, y - 4}, 160, {1, 0});
+		const StationPlan no = t.Plan(s);
+		if (no.ok || no.problem.find("climbs") == std::string::npos) continue;
+		close++; text = no.problem;
+		limit &= no.slope > 0.005 && no.limit > 0.02 && no.length > 159;
+		const StationSpot spot = NearestStation(t.Here(), t.st.Plan(), 1, s, t.e.area);
+		helped += spot.found && t.Plan(spot.draft).ok;
+	}
+	Check(close > 5 && helped > close / 2, "beside a switch on a slope the nearest other place is found", helped);
+	std::printf("      %d tried, %d built, %d of them on more than 2%%, up to %.2f%%, %d joined, %d pieces the other way round, %d with a second track (%d pieces followed), %d a bit further on, %d nowhere\n      %s\n", tried, built, over, steepest * 100, joined, turned, twins, followed, near, none, text.c_str());
+	Check(built > tried * 9 / 10 && over > 8, "beside a track in pieces", built);
+	Check(joined > 40 && turned > 20, "pieces become one beside a platform", joined);
+	Check(sound, "platform and track fit " + why);
+	Check(level, "the track is level beside the platform");
+	Check(slabs, "the platform is on the side that was asked for");
+	Check(gentle && nodes, "with gentle ramps, and all pieces still meet");
+	Check(followed > 5, "a second track follows", followed);
+	Check(limit && same, "a station drawn over a track is a platform beside it, and a refusal has the slope and the limit");
 }
 
 static void TestStops()
@@ -840,7 +974,7 @@ static void TestSame()
 int main(int argc, char **argv)
 {
 	struct Part { const char *name; void (*run)(); };
-	static const Part parts[] = {{"platforms", TestPlatforms}, {"beside", TestBeside}, {"map", TestMap}, {"stops", TestStops}, {"reach", TestReach}, {"rating", TestRating}, {"loading", TestLoading}, {"travel", TestTravel}, {"share", TestShare}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
+	static const Part parts[] = {{"platforms", TestPlatforms}, {"beside", TestBeside}, {"pieces", TestPieces}, {"map", TestMap}, {"stops", TestStops}, {"reach", TestReach}, {"rating", TestRating}, {"loading", TestLoading}, {"travel", TestTravel}, {"share", TestShare}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
 	bool found = false;
 	for (const Part &p : parts) if (argc < 2 || !std::strcmp(argv[1], p.name)) { p.run(); found = true; }
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);

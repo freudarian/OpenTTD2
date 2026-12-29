@@ -889,13 +889,26 @@ void Railway::Step(Scene &scene)
 
 /* ---------------------------------------------------------------- When the tracks change */
 
-void Railway::SetRails(NetworkPtr net, RailsPtr now, const std::map<uint32_t, std::vector<uint32_t>> &split)
+void Railway::SetRails(NetworkPtr net, RailsPtr now, const std::map<uint32_t, std::vector<uint32_t>> &split, const std::map<uint32_t, MovedTo> &joined)
 {
 	auto next_tracks = std::make_shared<const Tracks>(std::move(net), now, this->tracks.get());
 	this->rails = std::move(now);
 	for (auto &[id, t] : this->trains) {
 		std::deque<Part> way;
+		double reached = -1; // Of a joined track, in the direction of the train.
 		for (Part p : t.way) {
+			if (auto j = joined.find(p.edge); j != joined.end()) {
+				const Part q{j->second.edge, p.forward != j->second.turned};
+				const double whole = next_tracks->net->GetEdge(q.edge)->Length(), begin = q.forward ? j->second.at : whole - j->second.at - j->second.length;
+				if (reached < 0 || way.empty() || !(way.back() == q) || std::abs(begin - reached) > 0.01) {
+					/* The way begins further back now, where the joined track begins. */
+					if (way.empty()) { t.head += begin; t.claim += begin; if (t.stop >= 0) t.stop += begin; }
+					way.push_back(q);
+				}
+				reached = begin + j->second.length;
+				continue;
+			}
+			reached = -1;
 			auto parts = split.find(p.edge);
 			if (parts == split.end() || next_tracks->net->GetEdge(p.edge)) { way.push_back(p); continue; }
 			if (p.forward) for (uint32_t e : parts->second) way.push_back({e, true});

@@ -146,7 +146,11 @@ Result World::Run(uint8_t player, const BuildStation &c, const Parallel &paralle
 	if (!plan.ok) { r.message = plan.problem; return r; }
 	if (r.message = this->CannotPay(plan.cost); !r.message.empty()) return r;
 	Past p;
-	if (plan.after) { p.net_before = this->net; p.net_after = plan.after; this->SetNet(plan.after); }
+	if (plan.after) {
+		p.net_before = this->net; p.net_after = plan.after;
+		if (plan.rails && this->railway && plan.rails != this->railway->Plan()) { p.rails_before = this->railway->Plan(); p.rails_after = plan.rails; }
+		this->SetNet(plan.after, plan.rails, {}, nullptr, plan.joined);
+	}
 	p.layout_before = this->stations->Plan();
 	p.layout_after = plan.layout;
 	this->Platforms(plan.layout, plan.style);

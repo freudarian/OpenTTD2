@@ -475,6 +475,50 @@ void Network::Split(uint32_t id, const std::vector<double> &at, std::vector<uint
 	this->RemoveEdge(id);
 }
 
+uint32_t Network::Join(const std::vector<uint32_t> &pieces, const std::vector<bool> &turned, std::map<uint32_t, MovedTo> &joined)
+{
+	std::vector<EdgePtr> old;
+	for (uint32_t id : pieces) old.push_back(this->edges[id]);
+	const Edge &first = *old.front();
+	BridgeKind kind = BridgeKind::Auto;
+	for (const EdgePtr &e : old) {
+		if (e->kind != Kind::Track || e->rail != first.rail || e->owner != first.owner) return 0;
+		if (e->bridge_kind == BridgeKind::Auto) continue;
+		if (kind != BridgeKind::Auto && kind != e->bridge_kind) return 0;
+		kind = e->bridge_kind;
+	}
+	Path path;
+	std::vector<double> at;
+	for (size_t i = 0; i < old.size(); i++) { at.push_back(path.length); path.Append(turned[i] ? old[i]->path.Reversed() : old[i]->path); }
+	const int count = PointsFor(path.length);
+	std::vector<double> z;
+	std::vector<uint8_t> bridge;
+	size_t k = 0;
+	for (int i = 0; i < count; i++) {
+		const double u = path.length * i / (count - 1);
+		while (k + 1 < old.size() && u > at[k + 1]) k++;
+		const double s = std::clamp(turned[k] ? old[k]->Length() - (u - at[k]) : u - at[k], 0.0, old[k]->Length());
+		z.push_back(old[k]->Z(s));
+		bridge.push_back(uint8_t(old[k]->On(s)));
+	}
+	const uint32_t a = turned.front() ? first.b : first.a, b = turned.back() ? old.back()->a : old.back()->b;
+	z.front() = this->nodes[a]->p.z; z.back() = this->nodes[b]->p.z;
+	const uint32_t id = this->AddEdge(Kind::Track, a, b, path, z, bridge, first.owner);
+	auto e = std::make_shared<Edge>(*this->edges[id]);
+	e->rail = first.rail; e->bridge_kind = kind;
+	for (size_t i = 0; i < old.size(); i++) {
+		const MovedTo j{id, at[i], old[i]->Length(), turned[i]};
+		joined[old[i]->id] = j;
+		for (double s : old[i]->crossings) e->crossings.push_back(j.Of(s));
+		for (Leaf l : old[i]->leaves) { l.s = j.Of(l.s); e->leaves.push_back(l); }
+	}
+	std::sort(e->crossings.begin(), e->crossings.end());
+	std::sort(e->leaves.begin(), e->leaves.end(), [](const Leaf &x, const Leaf &y) { return x.s != y.s ? x.s < y.s : x.id < y.id; });
+	this->Replace(e);
+	for (const EdgePtr &o : old) this->RemoveEdge(o->id);
+	return id;
+}
+
 void Network::Append(const Network &other)
 {
 	const uint32_t more_edges = uint32_t(this->edges.size()) - 1, more_nodes = uint32_t(this->nodes.size()) - 1;

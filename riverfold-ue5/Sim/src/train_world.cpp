@@ -7,10 +7,10 @@ namespace rv {
 void FitLand(Terrain &land, const Network &net, const std::vector<uint32_t> &edges, const std::vector<uint32_t> &nodes, const Parallel &parallel, std::vector<LandChange> &log, const std::vector<Corridor> &pads = {}); // world.cpp
 
 /** Every change of roads and tracks goes through here, so that trains and road vehicles follow. @param rails Null: signals, depots and waypoints stay as they are. @param streets The same for those beside roads. */
-void World::SetNet(NetworkPtr now, RailsPtr rails, const std::map<uint32_t, std::vector<uint32_t>> &split, StreetsPtr streets)
+void World::SetNet(NetworkPtr now, RailsPtr rails, const std::map<uint32_t, std::vector<uint32_t>> &split, StreetsPtr streets, const std::map<uint32_t, MovedTo> &joined)
 {
 	this->net = now;
-	if (this->railway) this->railway->SetRails(now, rails ? std::move(rails) : this->railway->Plan(), split);
+	if (this->railway) this->railway->SetRails(now, rails ? std::move(rails) : this->railway->Plan(), split, joined);
 	if (this->traffic) this->traffic->SetStreets(std::move(now), streets ? std::move(streets) : this->traffic->Plan(), split);
 }
 

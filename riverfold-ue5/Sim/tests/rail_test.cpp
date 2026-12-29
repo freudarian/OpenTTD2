@@ -268,6 +268,99 @@ static void TestShut()
 	Check(through == 2, "and the train goes there and back again: " + Status(w, id), through);
 }
 
+/** A platform beside a track that was drawn in pieces, while trains use it. */
+static void TestBeside()
+{
+	World w = NewWorld(29, 8);
+	std::string why;
+	const Between b = Connect(w);
+	Check(b.ok, "a railway " + b.why);
+	const uint32_t id = b.ok ? Buy(w, b, 2) : 0;
+	if (!id) return;
+	/* A branch that goes again leaves a joint in the track, and signals stand near it. */
+	const Hit first = w.Net()->Nearest(b.middle, 8, Kind::Track);
+	const double whole = w.Net()->GetEdge(first.edge)->Length();
+	std::vector<Vec2> places;
+	for (int i = 1; i < 12; i++) places.push_back(w.Net()->GetEdge(first.edge)->path.At(whole * i / 12));
+	const Vec2 way = w.Net()->GetEdge(first.edge)->path.Direction(whole / 2);
+	auto pieces = [&] { std::set<uint32_t> all; for (Vec2 p : places) all.insert(w.Net()->Nearest(p, 5, Kind::Track).edge); return all.size(); };
+	for (size_t i = 0; i < places.size(); i += 2) for (int side : {-1, 1}) {
+		const Vec2 p = places[i], q = p + way * 160 + way.Left() * (side * 40.0);
+		if (!w.Do(Line(Kind::Track, p, q), Threads).ok) continue;
+		for (int k = 0; k < 9000 && !w.Do({1, Remove{Mm(q.x), Mm(q.y)}}, Threads).ok; k++) Run(w, 1);
+		break;
+	}
+	const size_t before = pieces();
+	Check(before > 3, "a track in pieces", double(before));
+	int signals = 0;
+	for (size_t i = 1; i < places.size(); i += 3) signals += w.Do(RailWork(RailTool::Signal, places[i]), Threads).ok;
+	Check(signals > 1, "with signals", signals);
+	Run(w, 200);
+
+	const Vec2 half = w.land.Reach();
+	const Area area{-half.x, -half.y, half.x, half.y};
+	int built = 0, joined = 0, below = 0, undone = 0, same = 0, moved = 0, saved = 0, held = 0;
+	bool sound = true, still = true, price = true, stand = true;
+	Random r{5};
+	for (int i = 0; i < 160 && sound; i++) {
+		Run(w, 40 + r.Below(200));
+		const Vec2 mouse = places[r.Below(uint32_t(places.size()))];
+		const double off = r.Below(2) ? 4 : -4, length = 60 + r.Below(120);
+		const StationDraft d = StationAt(w.Here(), w.Stops()->Plan(), 1, mouse + way.Left() * off, length, way, {}, w.Around().get());
+		const StationPlan plan = PlanStation(w.Here(), w.Stops()->Plan(), 1, d, area, w.Around().get());
+		held += !plan.ok;
+		if (!plan.ok) continue;
+		stand &= d.along && plan.along && std::abs(plan.length - length) < 1.1;
+		const Vec3 head = w.Rail()->HeadOf(w.Rail()->trains.at(id));
+		std::map<uint32_t, Vec3> signs;
+		for (auto &[n, s] : w.Rail()->Plan()->signals) signs[n] = w.Net()->GetEdge(s.edge)->At(s.s);
+		const auto rails = w.Rail()->Plan();
+		const uint64_t was = Undone(w);
+		const bool on = std::any_of(plan.fresh.begin(), plan.fresh.end(), [&](uint32_t e) { return w.Rail()->Holds(e); }) || std::any_of(plan.joined.begin(), plan.joined.end(), [&](const auto &j) { return w.Rail()->Holds(j.first); });
+		const Result out = w.Do({1, BuildStation{d}}, Threads);
+		if (!out.ok) { sound = false; why = out.message; break; }
+		built++; joined += !plan.joined.empty(); below += on; moved += plan.after != nullptr;
+		price &= out.cost == plan.cost;
+		const Vec3 now = w.Rail()->HeadOf(w.Rail()->trains.at(id));
+		still &= (now.XY() - head.XY()).Length() < 0.01;
+		for (auto &[n, s] : w.Rail()->Plan()->signals) still &= (w.Net()->GetEdge(s.edge)->At(s.s).XY() - signs.at(n).XY()).Length() < 0.01;
+		sound &= Healthy(w, why) && FitsOn(*w.Rail()->Plan(), *w.Net());
+		if (i % 16 == 0) {
+			auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
+			Check(copy && copy->Digest() == w.Digest(), "saved with it " + why);
+			if (copy) { Run(*copy, 300); Run(w, 300); saved += copy->Digest() == w.Digest(); }
+		}
+		/* Most of them go again, and then everything is as before. */
+		if (i % 5 == 4) continue;
+		const bool at_once = i % 16 != 0;
+		Result back = w.Do({1, Undo{}}, Threads);
+		if (at_once && back.ok && Undone(w) == was) same++;
+		undone += back.ok;
+		if (!back.ok) for (auto &[n, s] : std::map<uint32_t, Slab>(w.Stops()->Plan()->slabs)) if (!w.Stops()->Plan()->slabs.contains(n) || s.station != out.id) continue; else for (int k = 0; k < 4000 && !w.Do({1, Remove{Mm(s.At(s.Length() / 2).x), Mm(s.At(s.Length() / 2).y)}}, Threads).ok; k++) Run(w, 1);
+		sound &= Healthy(w, why);
+	}
+	std::printf("  %d built, %d with other heights or pieces, %d joined pieces, %d below a train, %d undone (%d at once and the same), %d refused; %s\n", built, moved, joined, below, undone, same, held, why.c_str());
+	Check(built > 40 && joined > 2 && below > 5, "platforms beside the track", built);
+	Check(stand, "of the length that was asked for");
+	Check(sound, "tracks and land fit " + why);
+	Check(still, "trains and signals stay where they are");
+	Check(price, "the price is the one that was shown");
+	Check(undone > 5 && same > 5, "undo brings everything back", same);
+	Check(saved > 2, "saved games go on in the same way", saved);
+	double far = 0;
+	int stops = 0;
+	Vec3 last = w.Rail()->HeadOf(w.Rail()->trains.at(id));
+	bool stood = false;
+	for (int i = 0; i < 1200; i++) {
+		Run(w, 20);
+		const RealTrain &t = w.Rail()->trains.at(id);
+		const Vec3 now = w.Rail()->HeadOf(t);
+		far += (now.XY() - last.XY()).Length(); last = now;
+		stops += t.state == TrainState::AtStation && !stood; stood = t.state == TrainState::AtStation;
+	}
+	Check(far > 6000 && stops > 3, "the train still drives between its stations: " + Status(w, id), far);
+}
+
 static Clear Around(Vec2 middle, double half) { Clear c; c.ax = Mm(middle.x - half); c.ay = Mm(middle.y - half); c.bx = Mm(middle.x + half); c.by = Mm(middle.y + half); return c; }
 static double TrackLength(const World &w) { double sum = 0; for (const EdgePtr &e : w.Net()->edges) if (e && e->kind == Kind::Track) sum += e->Length(); return sum; }
 
@@ -755,7 +848,7 @@ static void TestKinds()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"kinds", TestKinds}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"beside", TestBeside}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"kinds", TestKinds}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
