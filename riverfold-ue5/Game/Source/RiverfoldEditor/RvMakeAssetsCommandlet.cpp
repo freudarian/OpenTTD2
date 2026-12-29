@@ -426,9 +426,9 @@ float3 col = pow(max(RGB, 0), 2.2) * (0.82 + 0.36 * RvFbm(P / 14));
 float fine = saturate(0.5 / max(fwidth(UV.y), 1e-3));
 col *= 1 + 0.22 * sin(UV.y * 5.2) * fine * saturate(fine);
 col *= 0.85 + 0.3 * lerp(0.5, RvNoise(P * 3.1), saturate(0.4 / max(fwidth(P.x) + fwidth(P.y), 1e-3)));
-Rough = 0.93;
-return col;
-)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"RGB", V}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}}, {{"Rough", CMOT_Float1}});
+Rough = lerp(0.93, 0.62, White);
+return lerp(col, float3(0.72, 0.76, 0.82), White);
+)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"RGB", V}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"White", K.Weather(false)}}, {{"Rough", CMOT_Float1}});
 		auto* E = K.M->GetEditorOnlyData();
 		Connect(E->BaseColor, C, 0);
 		Connect(E->Roughness, C, 1);
@@ -478,8 +478,8 @@ float3 earth = lerp(float3(0.085, 0.060, 0.036), float3(0.120, 0.090, 0.055), tr
 float3 col = lerp(earth, gravel, track * saturate(1.3 - edge * 2.4) + (1 - track) * 0.25 * step(0.8, stones));
 col = lerp(col, RvMeadow(P, dist, 1) * 0.8, saturate(edge * 0.9 - 0.25) * 0.6);
 Rough = 0.95;
-return col;
-)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"RGB", V}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}}, {{"Rough", CMOT_Float1}, {"Mask", CMOT_Float1}});
+return lerp(col, float3(0.72, 0.76, 0.82), White);
+)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"RGB", V}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"White", K.Weather(false)}}, {{"Rough", CMOT_Float1}, {"Mask", CMOT_Float1}});
 		auto* E = K.M->GetEditorOnlyData();
 		Connect(E->BaseColor, C, 0);
 		Connect(E->Roughness, C, 1);
@@ -501,8 +501,12 @@ if (UV.x > 0.5 && UV.x < 1.5) {
 }
 if (UV.x > 1.5) col *= lerp(float3(0.72, 0.86, 0.75), float3(1.38, 1.14, 0.85), r);
 Rough = max(A, 0.08);
+/* Snow lies on what looks up, and on the whole crown of a tree. */
+float leaf = step(1.5, UV.x); float nz = normalize(N).z;
+float lying = White * lerp(smoothstep(0.45, 0.8, nz), saturate(0.4 + 0.9 * nz), leaf) * (1 - 0.15 * leaf);
+col = lerp(col, float3(0.72, 0.76, 0.82), lying); Rough = lerp(Rough, 0.6, lying);
 return col;
-)"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}}, {{"Rough", CMOT_Float1}});
+)"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"White", K.Weather(false)}}, {{"Rough", CMOT_Float1}});
 		Connect(C->Inputs[0].Input, V, 0);
 		Connect(C->Inputs[1].Input, V, 4);
 		auto* E = K.M->GetEditorOnlyData();
@@ -524,7 +528,8 @@ col = lerp(dot(col, float3(0.3, 0.6, 0.1)).xxx, col, 0.84);
 Rough = max(A, 0.06);
 Metal = saturate(UV.y);
 /* Snow lies on what looks up, less on leaves. */
-float lying = White * smoothstep(0.45, 0.8, normalize(N).z) * (1 - 0.45 * saturate(-UV.y)) * (1 - saturate(-UV.x));
+float leaf = saturate(-UV.y), nz = normalize(N).z;
+float lying = White * lerp(smoothstep(0.45, 0.8, nz), saturate(0.4 + 0.9 * nz), leaf) * (1 - 0.15 * leaf) * (1 - saturate(-UV.x));
 col = lerp(col, float3(0.72, 0.76, 0.82), lying); Rough = lerp(Rough, 0.6, lying);
 /* For the night. Lamps go on one after another, and each window has its own people. */
 float lamp = saturate(-UV.x) * saturate(2 + UV.x), pane = saturate(-UV.x - 1);
