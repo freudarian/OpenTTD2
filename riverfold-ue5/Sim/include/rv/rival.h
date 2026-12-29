@@ -48,6 +48,9 @@ struct RivalLine {
 	}
 };
 
+/** Something that a rival could build. */
+struct RivalIdea { RivalLine line; double cost = 0, profit = 0, metres = 0; }; ///< In cents.
+
 struct Rival {
 	/** What it does now. One small thing each time, so that no step takes long, and it looks like somebody building. */
 	enum class Stage : uint8_t { Rests, Looks, Checks, Saves, First, Lays, Second, Shed, Buys, Tears, COUNT } stage = Stage::Rests;

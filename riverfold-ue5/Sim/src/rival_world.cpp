@@ -169,6 +169,7 @@ void World::GiveUp(Rival &r, int32_t days)
 {
 	r.avoid[KeyOf(r.plan)] = this->economy->clock.day + days;
 	if (r.avoid.size() > 400) std::erase_if(r.avoid, [&](const auto &a) { return a.second < this->economy->clock.day; });
+	if (Script *s = this->scripts.Of(r.company)) s->Happens(Event::GaveUp);
 	const bool built = r.plan.stops[0] || r.plan.stops[1] || r.plan.yard || !r.plan.track.empty();
 	r.drafts.clear();
 	r.part = r.tries = 0;
@@ -188,7 +189,7 @@ double World::CatchAt(const Rival &r, Vec2 p) const
 	return sum;
 }
 
-bool World::FindIdea(Rival &r)
+bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 {
 	const Economy &e = *this->economy;
 	const int32_t year = e.clock.calendar ? DateOf(e.clock.calendar).year : 1925;
@@ -198,7 +199,7 @@ bool World::FindIdea(Rival &r)
 	std::array<std::vector<uint16_t>, size_t(MOST_CARGOS)> trains;
 	for (int c = 0; c < CargosEnd(); c++) trains[size_t(c)] = BestTrain(Cargo(c), year, c == int(Cargo::People) ? 180 : 160);
 	/* Looking for the shore everywhere takes time, so the others think of ships less often. */
-	const bool sails = this->ships && (r.nature == Nature::Skipper || r.random.Below(4) == 0);
+	const bool sails = this->ships && (all || r.nature == Nature::Skipper || r.random.Below(4) == 0);
 	std::array<int, size_t(MOST_CARGOS)> boats{};
 	if (sails) for (int c = 0; c < CargosEnd(); c++) { const std::vector<int> all = BestShips(Cargo(c), year, DockOf(DOCK).depth); boats[size_t(c)] = all.empty() ? -1 : all[0]; }
 	/* Industries beside water where a coaster can sail, and which water that is. */
@@ -254,6 +255,12 @@ bool World::FindIdea(Rival &r)
 		const double carried = std::min(units * 12, load * count);
 		const double profit = carried * double(UnitPay(line.cargo, int32_t(metres), int64_t(seconds * 20))) - count * running;
 		const double cost = double(build) + count * price;
+		if (all) {
+			if (cost > double(funds) || profit <= 0) return;
+			all->push_back({line, cost, profit, metres});
+			all->back().line.wanted = uint32_t(count); all->back().line.income = int64_t(profit);
+			return;
+		}
 		if (cost > double(funds - 600 * K) || profit < cost * (nature == r.nature && r.nature >= Nature::Railwayman ? 0.065 : 0.09)) return;
 		double score = profit / (cost + 600.0 * K) * (nature != r.nature ? 1 : nature >= Nature::Skipper ? 10 : 4) * worth;
 		const uint32_t mood = r.skill == 0 ? 900 : r.skill == 1 ? 500 : 200;
@@ -1065,11 +1072,17 @@ void World::Think(Rival &r)
 			if (r.turn < r.lines.size()) {
 				RivalLine &line = r.lines[r.turn];
 				this->LookAfter(r, line);
-				if (line.closing && line.vehicles.empty()) { r.plan = line; r.lines.erase(r.lines.begin() + r.turn); r.stage = Stage::Tears; r.part = r.tries = 0; return; }
+				if (line.closing && line.vehicles.empty()) { if (Script *s = this->scripts.Of(r.company)) s->Happens(Event::Closed, {line.id}); r.plan = line; r.lines.erase(r.lines.begin() + r.turn); r.stage = Stage::Tears; r.part = r.tries = 0; return; }
 				r.turn++;
 				return;
 			}
 			if (day - r.looked >= 28) { r.looked = day; r.turn = 0; this->KeepHouse(r); return; }
+			if (Script *s = this->scripts.Of(r.company); s && !s->off && s->Hears(Event::Think)) {
+				std::vector<RivalIdea> ideas;
+				if (r.lines.size() < 100) this->LetHear(*s, &r, Event::Think, {}, ideas);
+				if (r.stage == Stage::Rests) r.next += 400;
+				return;
+			}
 			if (r.lines.size() >= LINES[r.skill] || this->FundsOf(r) < 1200 * K || !this->FindIdea(r)) { r.next += 400; return; }
 			r.stage = Stage::Looks;
 			return;
@@ -1218,6 +1231,7 @@ void World::Think(Rival &r)
 			if (r.lines.empty()) { this->Act(r, TrafficCommand{Renewal{true, 500 * K}}); this->Act(r, TrainCommand{Renewal{true, 1000 * K}}); if (this->ships) this->Act(r, ShipCommand{Renewal{true, 1000 * K}}); if (this->planes) this->Act(r, PlaneCommand{Renewal{true, 2000 * K}}); }
 			if (l.kind == RivalLine::Kind::Tram) for (RivalLine &bus : r.lines) if (bus.kind == RivalLine::Kind::Town && bus.stops[0] == l.stops[0] && bus.stops[1] == l.stops[1]) bus.closing = true;
 			r.lines.push_back(l);
+			if (Script *s = this->scripts.Of(r.company)) s->Happens(Event::Built, {l.id});
 			l = {};
 			r.drafts.clear();
 			r.stage = Stage::Rests;
@@ -1263,6 +1277,96 @@ void World::Think(Rival &r)
 	}
 }
 
+/* ---------------------------------------------------------------- Written by a player: see script.h */
+
+static const char *const KINDS[] = {"town", "coach", "truck", "train", "ship", "air", "tram"}; // As in RivalLine::Kind.
+static_assert(std::size(KINDS) == size_t(RivalLine::Kind::COUNT));
+
+bool World::AskedByRival(Rival &r, std::vector<RivalIdea> &ideas, Word word, const std::vector<Value> &given, Value &out, std::string &why)
+{
+	auto place = [](const Party &p) { return Value(NumberOf(p)); };
+	auto number = [&](size_t i) { return given[i].one.number; };
+	auto key = [](Cargo cargo) { return Value(Goods().from[size_t(Good::Cargo)][size_t(cargo)].key); };
+	if (word >= Word::IdeaKind && word <= Word::Choose) {
+		if (ideas.empty()) { why = "Ask for ideas() first. That works only in \"on think\"."; return false; }
+		if (number(0) < 1 || number(0) > int64_t(ideas.size())) { why = "There is no idea " + std::to_string(number(0)) + "."; return false; }
+		const RivalIdea &idea = ideas[size_t(number(0) - 1)];
+		switch (word) {
+			case Word::IdeaKind: out = Value(std::string(KINDS[size_t(idea.line.kind)])); return true;
+			case Word::IdeaCargo: out = key(idea.line.cargo); return true;
+			case Word::IdeaFrom: out = place(idea.line.from); return true;
+			case Word::IdeaTo: out = place(idea.line.to); return true;
+			case Word::IdeaLength: out = Value(int64_t(idea.metres)); return true;
+			case Word::IdeaCost: out = Value(int64_t(idea.cost / 100)); return true;
+			case Word::IdeaProfit: out = Value(int64_t(idea.profit / 100)); return true;
+			default: break;
+		}
+		if (r.stage != Rival::Stage::Rests) { why = "It can choose only one thing each time."; return false; }
+		r.plan = idea.line;
+		r.drafts.clear();
+		r.part = r.tries = 0;
+		r.price = 0;
+		r.stage = Rival::Stage::Looks;
+		return true;
+	}
+	if (word >= Word::LineKind && word <= Word::CloseLine) {
+		auto found = std::find_if(r.lines.begin(), r.lines.end(), [&](const RivalLine &l) { return l.id == number(0) && !l.closing; });
+		if (found == r.lines.end()) { why = "There is no line " + std::to_string(number(0)) + "."; return false; }
+		RivalLine &l = *found;
+		switch (word) {
+			case Word::LineKind: out = Value(std::string(KINDS[size_t(l.kind)])); break;
+			case Word::LineCargo: out = key(l.cargo); break;
+			case Word::LineFrom: out = place(l.from); break;
+			case Word::LineTo: out = place(l.to); break;
+			case Word::LineVehicles: { int64_t n = 0; for (uint32_t id : l.vehicles) n += this->UnitOf(r, l.kind, id) != nullptr; out = Value(n); break; }
+			case Word::LineProfit: { int64_t won = 0; for (uint32_t id : l.vehicles) if (const Unit *u = this->UnitOf(r, l.kind, id)) won += u->earned - u->cost + u->earned_before - u->cost_before; out = Value(won / 100); break; }
+			case Word::BuyFor: {
+				/* The same limits as for others: two trains on one track would wait for each other for ever. */
+				const size_t most = l.kind == RivalLine::Kind::Train ? size_t(l.loops) + 1 : l.kind == RivalLine::Kind::Tram ? 5 : 14;
+				out = Value(int64_t(l.vehicles.size() < most && this->BuyFor(r, l) != 0));
+				break;
+			}
+			default: l.closing = true; r.avoid[KeyOf(l)] = this->economy->clock.day + YEAR; break;
+		}
+		return true;
+	}
+	switch (word) {
+		case Word::Me: out = Value(int64_t(r.company)); return true;
+		case Word::CallMe: out = Value(int64_t(this->Act(r, EconomyCommand{NameCompany{given[0].one.words, ""}}).ok)); return true;
+		case Word::CanSpend: out = Value(this->FundsOf(r) / 100); return true;
+		case Word::Borrow: case Word::Repay: {
+			if (number(0) < 1 || number(0) > 1000000000) { why = "Choose an amount."; return false; }
+			const int64_t steps = (number(0) * 100 + (word == Word::Borrow ? tune::LOAN_STEP - 1 : 0)) / tune::LOAN_STEP;
+			out = Value(int64_t(steps > 0 && (word == Word::Borrow ? this->Act(r, EconomyCommand{Borrow{steps * tune::LOAN_STEP}}) : this->Act(r, EconomyCommand{Repay{steps * tune::LOAN_STEP}})).ok));
+			return true;
+		}
+		case Word::Lines: { std::vector<Atom> all; for (const RivalLine &l : r.lines) if (!l.closing) all.push_back({false, int64_t(l.id), {}}); out = Value(std::move(all)); return true; }
+		default: break;
+	}
+	/* Ideas. */
+	int kind = -1;
+	if (const std::string &k = given[0].one.words; !k.empty()) {
+		for (size_t i = 0; i < std::size(KINDS); i++) if (k == KINDS[i]) kind = int(i);
+		if (kind < 0) { why = "There is no kind \"" + k + "\"."; return false; }
+	}
+	int cargo = -1;
+	if (const std::string &k = given[1].one.words; !k.empty()) if (cargo = Goods().Find(Good::Cargo, k); cargo < 0) { why = "There is no cargo \"" + k + "\"."; return false; }
+	/* Looking around takes time, so only once each time that it thinks. The number of an idea is its place in the whole list. */
+	if (ideas.empty()) {
+		this->FindIdea(r, &ideas);
+		std::stable_sort(ideas.begin(), ideas.end(), [](const RivalIdea &a, const RivalIdea &b) { return a.profit / a.cost > b.profit / b.cost; });
+	}
+	std::vector<Atom> numbers;
+	for (size_t n = 0; n < ideas.size() && int64_t(numbers.size()) < std::clamp<int64_t>(number(4), 1, 200); n++) {
+		const RivalLine &l = ideas[n].line;
+		if ((kind >= 0 && int(l.kind) != kind) || (cargo >= 0 && int(l.cargo) != cargo)) continue;
+		if ((number(2) && l.from != this->PlaceOf(number(2))) || (number(3) && l.to != this->PlaceOf(number(3)))) continue;
+		numbers.push_back({false, int64_t(n) + 1, {}});
+	}
+	out = Value(std::move(numbers));
+	return true;
+}
+
 /* ---------------------------------------------------------------- Who plays */
 
 void World::StepRivals()
@@ -1271,6 +1375,7 @@ void World::StepRivals()
 	Rivals &all = this->rivals;
 	const Settings &settings = this->economy->settings;
 	std::erase_if(all.all, [&](const auto &one) { auto c = this->economy->companies.find(one.first); return c == this->economy->companies.end() || !c->second.computer; });
+	for (auto &[id, s] : this->scripts.all) if (s.company && !all.all.contains(s.company)) { s.Restart(); s.company = 0; }
 	if (this->tick / MONTH != (this->tick - TURN) / MONTH && this->tick > uint64_t(TURN)) {
 		int now = 0;
 		for (auto &[id, c] : this->economy->companies) now += c.computer;
@@ -1299,6 +1404,8 @@ void World::StepRivals()
 		const std::string last = c.manager.substr(c.manager.rfind(' ') + 1);
 		this->Act(r, EconomyCommand{NameCompany{last + names[size_t(r.nature)], ""}});
 		all.all[id] = r;
+		/* One that a player wrote, and that has no company yet. */
+		for (auto &[n, s] : this->scripts.all) if (s.program->kind == ScriptKind::Rival && !s.company && !s.off) { s.Restart(); s.company = id; s.Happens(Event::Start); break; }
 		break; // One each time, because the list of companies was used.
 	}
 	Rival *one = nullptr;

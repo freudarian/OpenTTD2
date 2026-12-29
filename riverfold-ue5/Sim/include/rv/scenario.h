@@ -131,6 +131,12 @@ public:
 
 	/** Null when this company does not have this goal. */
 	const Progress *Of(uint8_t company, uint32_t goal) const;
+	/* For scripts. Company 0: everybody. */
+	void GiveGoal(uint8_t company, uint32_t goal);
+	void Open(uint8_t company, uint32_t page);
+	bool End(uint8_t company, bool won, Economy &economy); ///< False: it has ended already.
+	struct Ended { uint8_t company = 0; uint32_t goal = 0; bool done = false; };
+	std::vector<Ended> ended;         ///< Goals, since a script heard of them. Empty between two steps.
 	int64_t PointsOf(uint8_t company) const;
 	std::vector<Standing> Table(const Economy &economy) const; ///< The best first.
 	std::string TextOf(const Goal &goal, const Economy &economy, const std::vector<TownSpot> &towns) const; ///< One sentence.
@@ -144,7 +150,7 @@ public:
 private:
 	void Show(Career &career, uint32_t page) const;
 	void Give(Career &career, uint32_t goal) const;
-	void Finish(uint8_t company, Career &career, const Goal &goal, Progress &progress, bool done, Economy &economy, const std::vector<TownSpot> &towns) const;
+	void Finish(uint8_t company, Career &career, const Goal &goal, Progress &progress, bool done, Economy &economy, const std::vector<TownSpot> &towns);
 };
 
 } // namespace rv

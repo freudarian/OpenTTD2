@@ -16,6 +16,10 @@ Companies that the computer runs (gameplay file 17). Files: `rival.h`, `rival_wo
 
 - Ships carry cargo between industries at the same water, also from oil rigs, and people between towns more than 2 km apart with many homes near the dock. Such ferries are rare: most earn little. Ships need about 6 m of water at both docks, so a map without sea hardly has any. Aircraft carry people between towns more than 4 km apart. The airport is as large as they can pay and as fits: up to a city airport, else a grass strip.
 
+## Written by a player
+
+A player can write the thoughts of a rival: which line it builds, what it buys and what it closes. See [scripts.md](scripts.md). Building and looking after the lines stays the work described above.
+
 ## In the game
 
 - `World::StepRivals` runs in every step on every computer, so nothing about them goes over the line. One rival does one small thing every 20 steps at most.
@@ -36,6 +40,5 @@ Companies that the computer runs (gameplay file 17). Files: `rival.h`, `rival_wo
 ## Later
 
 - Aircraft on other tasks.
-- Rivals written by players: the same commands, with a limit on the work for each step.
 
 Checks: `rival_test` (one of each of the six characters for four years, five together for five years with a copy each year, and the same game on two compilers). `RV_MAP=file` writes what they built, `RV_SEED` takes another map.

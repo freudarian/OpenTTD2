@@ -15,6 +15,8 @@ After `BeginStory` the game is saved with `Pack`. That file is the scenario, and
 
 Nothing is counted before `BeginStory`, so a maker can take their time.
 
+When the story has to choose something by itself, or goals depend on each other, write it as a text: see [scripts.md](scripts.md). Goals and pages of both kinds can be mixed.
+
 ## Playing one
 
 `World::Tale()` is the `Story`. For each company there is a `Career`:

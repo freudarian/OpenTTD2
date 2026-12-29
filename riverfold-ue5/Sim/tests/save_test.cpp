@@ -195,6 +195,7 @@ static void TestOlder()
 	auto again = Unpack(Pack(*w->Freeze(), {}, 1, Threads), Threads, why, {}, w->Map());
 	Check(again && again->Digest() == w->Digest(), "and it can be saved as a new one " + why);
 	Opens("/version3.save");
+	Opens("/version4.save");
 }
 
 int main(int count, char **words)

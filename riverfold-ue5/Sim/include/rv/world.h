@@ -11,6 +11,7 @@
 #include "rv/flood.h"
 #include "rv/gauge.h"
 #include "rv/rival.h"
+#include "rv/script.h"
 #include "rv/scenario.h"
 #include "rv/planes.h"
 #include "rv/ships.h"
@@ -88,7 +89,7 @@ struct BuildHarbour { HarbourDraft draft; template <class S, class A> static voi
 struct Settle { template <class S, class A> static void Fields(S &, A &) {} };
 
 /** One action, as it is also sent to others. The company pays: several players can work for the same one. */
-struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo, BuildRails, TrainCommand, Clear, BuyLand, PutSign, ChangeRoad, BuildRoads, BuildRing, DriveSide, TrafficCommand, DeepenRiver, BuildHarbour, ShipCommand, StoryCommand, PlaneCommand> what; uint8_t company = 1; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.what, s.company); } };
+struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo, BuildRails, TrainCommand, Clear, BuyLand, PutSign, ChangeRoad, BuildRoads, BuildRing, DriveSide, TrafficCommand, DeepenRiver, BuildHarbour, ShipCommand, StoryCommand, PlaneCommand, ScriptCommand> what; uint8_t company = 1; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.what, s.company); } };
 /** Changes the rules of the game, or concerns everybody. In multiplayer only the host may do it. */
 bool ForHost(const Command &command);
 
@@ -163,6 +164,7 @@ public:
 	const Flood &Floods() const { return this->flood; }  ///< Water that runs into low land now. See FloodAhead().
 	const Disasters &Trouble() const { return this->disasters; } ///< What happens now, see disaster.h.
 	const Story &Tale() const { return this->story; }     ///< The scenario: goals, pages, scores, and whether the sandbox was used.
+	const Scripts &Written() const { return this->scripts; } ///< Stories and rivals that players wrote, and what they noted.
 	const Rivals &Others() const { return this->rivals; } ///< The companies of the computer: what each one likes, and what it does now.
 	const Locks &Sluices() const { return this->locks; }  ///< The locks in canals that are at work now.
 	/** Ships tell here what they do at a lock. See Locks::Use. */
@@ -230,6 +232,7 @@ private:
 	Story story;
 	Disasters disasters;
 	Rivals rivals;
+	Scripts scripts;
 	NetworkPtr net;
 	HousesPtr houses;
 	std::map<uint8_t, std::deque<Past>> past;
@@ -306,6 +309,15 @@ private:
 	Answer Begin(const BeginStory &c, const Parallel &parallel);
 	Answer Play(const Sandbox &c);
 	void StepStory();
+	/* Scripts: see script_world.cpp. */
+	Result Run(uint8_t player, const ScriptCommand &c, const Parallel &parallel);
+	void TellScripts();
+	void StepScripts();
+	bool LetHear(Script &script, Rival *rival, Event event, const std::vector<int64_t> &about, std::vector<RivalIdea> &ideas); ///< Lets it do something now.
+	bool Asked(Script &script, Word word, const std::vector<Value> &given, Value &out, std::string &why);
+	bool AskedByRival(Rival &r, std::vector<RivalIdea> &ideas, Word word, const std::vector<Value> &given, Value &out, std::string &why);
+	Party PlaceOf(int64_t number) const;
+	static int64_t NumberOf(const Party &place);
 	uint8_t OwnerOf(const struct Target &target) const;
 	Result PutWalls(uint8_t player, const WallPlan &plan, const std::vector<std::pair<Vec2, double>> &quays, bool again, const Parallel &parallel);
 	void AddWall(Lands &now, std::shared_ptr<Wall> wall, Past &p);
@@ -322,7 +334,7 @@ private:
 	int64_t FundsOf(const Rival &r) const;
 	void GiveUp(Rival &r, int32_t days);
 	double CatchAt(const Rival &r, Vec2 p) const;
-	bool FindIdea(Rival &r);
+	bool FindIdea(Rival &r, std::vector<RivalIdea> *all = nullptr); ///< All: puts down everything that it could build, and chooses nothing.
 	std::vector<Vec2> StopsIn(const Rival &r, const TownData &t, Vec2 other, double least, double farthest) const;
 	bool BesideWorks(const Industry &i, Vec2 towards, uint32_t turn, Vec2 &out) const;
 	bool GateOf(const TownData &t, Vec2 towards, uint32_t turn, Vec2 &out) const;

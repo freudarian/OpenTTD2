@@ -144,8 +144,9 @@ void Story::Count(const Handed &load)
 	}
 }
 
-void Story::Finish(uint8_t company, Career &career, const Goal &goal, Progress &p, bool done, Economy &economy, const std::vector<TownSpot> &towns) const
+void Story::Finish(uint8_t company, Career &career, const Goal &goal, Progress &p, bool done, Economy &economy, const std::vector<TownSpot> &towns)
 {
+	this->ended.push_back({company, goal.id, done});
 	p.state = done ? Progress::State::Done : Progress::State::Failed;
 	p.day = economy.clock.calendar;
 	const std::string who = economy.companies.at(company).name;
@@ -204,14 +205,26 @@ void Story::Day(Economy &economy, const std::vector<TownSpot> &towns, const Outs
 			failed += p->second.state == Progress::State::Failed;
 		}
 		if (!needed || (!failed && done < needed)) continue;
-		career.end = failed ? Career::End::Lost : Career::End::Won;
-		career.day = today;
-		const std::string name = this->title.empty() ? "this scenario" : "\"" + this->title + "\"";
-		economy.Tell(failed ? NewsKind::StoryLost : NewsKind::StoryWon, 2, failed ? id : 0, {Party::Type::Head, id}, 0, 0,
-			failed ? company.name + " cannot win " + name + " any more. You can go on as long as you like." : company.name + " has reached every goal of " + name + ", with " + std::to_string(this->PointsOf(id)) + " points." + (this->used ? " The sandbox was used." : ""), company.name, id);
-		for (auto &[n, page] : this->pages) if (page.when == (failed ? StoryPage::When::Lost : StoryPage::When::Won)) this->Show(career, n);
+		this->End(id, !failed, economy);
 	}
 }
+
+bool Story::End(uint8_t company, bool won, Economy &economy)
+{
+	auto found = this->careers.find(company);
+	if (found == this->careers.end() || found->second.end != Career::End::Playing || !economy.companies.contains(company)) return false;
+	Career &career = found->second;
+	career.end = won ? Career::End::Won : Career::End::Lost;
+	career.day = economy.clock.calendar;
+	const std::string name = this->title.empty() ? "this scenario" : "\"" + this->title + "\"", who = economy.companies.at(company).name;
+	economy.Tell(won ? NewsKind::StoryWon : NewsKind::StoryLost, 2, won ? 0 : company, {Party::Type::Head, company}, 0, 0,
+		!won ? who + " cannot win " + name + " any more. You can go on as long as you like." : who + " has reached every goal of " + name + ", with " + std::to_string(this->PointsOf(company)) + " points." + (this->used ? " The sandbox was used." : ""), who, company);
+	for (auto &[n, page] : this->pages) if (page.when == (won ? StoryPage::When::Won : StoryPage::When::Lost)) this->Show(career, n);
+	return true;
+}
+
+void Story::GiveGoal(uint8_t company, uint32_t goal) { for (auto &[id, career] : this->careers) if (!company || id == company) this->Give(career, goal); }
+void Story::Open(uint8_t company, uint32_t page) { for (auto &[id, career] : this->careers) if (!company || id == company) this->Show(career, page); }
 
 /* ---------------------------------------------------------------- To look at */
 

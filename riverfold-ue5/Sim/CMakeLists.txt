@@ -204,3 +204,13 @@ target_link_libraries(bridge_test PRIVATE rv Threads::Threads)
 foreach(part work draw locked road track)
     add_test(NAME bridge_${part} COMMAND bridge_test ${part})
 endforeach()
+
+# Stories and rivals that players write: see Docs/scripts.md.
+add_executable(rv_script tools/script_check.cpp)
+target_link_libraries(rv_script PRIVATE rv)
+add_executable(script_test tests/script_test.cpp)
+target_link_libraries(script_test PRIVATE rv Threads::Threads)
+target_compile_definitions(script_test PRIVATE RV_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}")
+foreach(part language wrong wild limits story rival same)
+    add_test(NAME script_${part} COMMAND script_test ${part})
+endforeach()

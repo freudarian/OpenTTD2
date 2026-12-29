@@ -33,6 +33,7 @@ struct Frozen {
 	Story story;
 	Disasters disasters;
 	Rivals rivals;
+	Scripts scripts;
 	const Catalog *goods = nullptr;            ///< Its add-ons.
 	uint8_t waits = 0;                         ///< 1: trains, 2: road vehicles, 4: ships, 8: aircraft must still look at new stations.
 };

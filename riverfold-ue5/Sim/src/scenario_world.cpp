@@ -1,6 +1,7 @@
 // Riverfold: scenarios and the sandbox in the world.
 #include "rv/world.h"
 #include "rv/tuning.h"
+#include <algorithm>
 
 namespace rv {
 
@@ -12,7 +13,12 @@ Result World::Run(uint8_t, const StoryCommand &c, const Parallel &parallel)
 	if (auto *x = std::get_if<SetStory>(&c)) a = this->story.Do(this->payer, *x);
 	else if (auto *g = std::get_if<PutGoal>(&c)) a = this->story.Do(this->payer, *g, *this->economy, this->spots);
 	else if (auto *p = std::get_if<PutPage>(&c)) a = this->story.Do(this->payer, *p);
-	else if (auto *b = std::get_if<PressButton>(&c)) a = this->story.Do(this->payer, *b, *this->economy);
+	else if (auto *b = std::get_if<PressButton>(&c)) {
+		auto page = this->story.pages.find(b->page);
+		const bool buttons = page != this->story.pages.end() && !page->second.buttons.empty();
+		a = this->story.Do(this->payer, *b, *this->economy);
+		if (a.ok) for (auto &[id, s] : this->scripts.all) if (std::find(s.pages.begin(), s.pages.end(), b->page) != s.pages.end()) s.Happens(Event::Button, {this->payer, b->page, buttons ? b->button + 1 : 0});
+	}
 	else if (auto *n = std::get_if<BeginStory>(&c)) a = this->Begin(*n, parallel);
 	else a = this->Play(std::get<Sandbox>(c));
 	r.ok = a.ok; r.message = a.message; r.cost = a.cost; r.id = a.id;
@@ -43,6 +49,9 @@ Answer World::Begin(const BeginStory &c, const Parallel &)
 	this->economy->Begin(c.year);
 	this->story.Begin();
 	this->story.Day(*this->economy, this->spots, *this);
+	this->story.ended.clear();
+	for (auto &[id, s] : this->scripts.all) if (s.program->kind == ScriptKind::Story) { s.Restart(); s.Happens(Event::Start); }
+	this->scripts.day = this->economy->clock.calendar;
 	return {true, "The scenario is ready. Save it now: that file is the scenario.", 0, 0};
 }
 
@@ -85,7 +94,12 @@ void World::StepStory()
 {
 	for (const Handed &load : this->economy->handed) this->story.Count(load);
 	this->economy->handed.clear();
-	if (this->economy->clock.tick % tune::DAY_TICKS == 0) this->story.Day(*this->economy, this->spots, *this);
+	if (this->economy->clock.tick % tune::DAY_TICKS != 0) return;
+	std::vector<uint8_t> before;
+	for (auto &[id, c] : this->story.careers) before.push_back(id);
+	this->story.Day(*this->economy, this->spots, *this);
+	if (this->story.begun) for (auto &[id, c] : this->story.careers) if (!std::binary_search(before.begin(), before.end(), id)) this->scripts.Tell(ScriptKind::Story, Event::Joins, {id});
+	this->TellScripts();
 }
 
 /** Whose thing this is, for somebody who may remove everything. */
