@@ -71,6 +71,10 @@ target_link_libraries(roadwork_test PRIVATE rv Threads::Threads)
 foreach(part crossings kinds highway change layers wild1 wild2 wild3 same)
     add_test(NAME roadwork_${part} COMMAND roadwork_test ${part})
 endforeach()
+# "What is here?" and the map window.
+add_executable(survey_test tests/survey_test.cpp)
+target_link_libraries(survey_test PRIVATE rv Threads::Threads)
+add_test(NAME survey COMMAND survey_test)
 # Buses, depots and roundabouts in a whole game.
 add_executable(street_test tests/street_test.cpp)
 target_link_libraries(street_test PRIVATE rv Threads::Threads)

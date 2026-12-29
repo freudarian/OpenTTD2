@@ -377,7 +377,7 @@ static void TestLayers()
 	Vec2 p;
 	Check(Empty(w, 900, p), "there is an empty place");
 	const uint64_t before = Undone(w);
-	auto command = [&](const Draft &line, const Design &design, Beside &beside) {
+	auto command = [&](const Draft &line, const Design &design, LayerPlan &beside) {
 		const Plan plan = MakePlan(w.land, *w.Net(), *w.Houses(), line, w.Around().get());
 		beside = LayOut(*w.Net(), plan, design);
 		if (!beside.problem.empty()) std::printf("  %s\n", beside.problem.c_str());
@@ -386,7 +386,7 @@ static void TestLayers()
 	Draft bend = Road(RoadKind::Street, p, p + Vec2{420, 90});
 	bend.has_dir = true; bend.dx = Mm(p.x + 100); bend.dy = Mm(p.y);
 	for (const Design &d : OwnDesigns()) {
-		Beside b;
+		LayerPlan b;
 		const Build c = command(bend, d, b);
 		const World::Preview look = w.Try(c);
 		const Result r = w.Do({1, c}, Threads);
@@ -409,7 +409,7 @@ static void TestLayers()
 	Layer path; path.what = Layer::What::Road;
 	mixed.left = {Layer{}, track, track, Layer{}, path};
 	Draft wide = Road(RoadKind::Country, p, p + Vec2{500, 0});
-	Beside b;
+	LayerPlan b;
 	Result r = w.Do({1, command(wide, mixed, b)}, Threads);
 	int tracks = 0;
 	for (const EdgePtr &e : w.Net()->edges) tracks += e && e->owner == 1 && e->kind == Kind::Track;

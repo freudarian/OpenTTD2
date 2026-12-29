@@ -34,9 +34,9 @@ static double CutAt(const Network &net, const Snap &snap, Vec2 along, double rea
 	return std::min(cut, 150.0);
 }
 
-Beside LayOut(const Network &net, const Plan &line, const Design &design)
+LayerPlan LayOut(const Network &net, const Plan &line, const Design &design)
 {
-	Beside out;
+	LayerPlan out;
 	if (!line.ok || line.line.size() < 2) { out.problem = line.problem.empty() ? "There is no line yet." : line.problem; return out; }
 	if (line.draft.kind == Kind::Canal) { out.problem = "A canal can't have layers. Draw a road or a path beside it, and put the layers there."; return out; }
 	constexpr double GAP = 1.0; // Between two things that are built.

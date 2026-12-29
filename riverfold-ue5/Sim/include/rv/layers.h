@@ -39,7 +39,7 @@ struct Design {
 const std::vector<Design> &OwnDesigns(); ///< Those that everybody has.
 
 /** What to put in Build::more and Build::rows. */
-struct Beside {
+struct LayerPlan {
 	std::string problem;              ///< Why this design is not possible, for the player.
 	std::vector<Draft> more;
 	std::vector<TreeRow> rows;
@@ -47,6 +47,6 @@ struct Beside {
 	std::vector<Place> left, right;   ///< For each layer, to draw the cross-section.
 };
 /** Works out what a design needs beside a line. @param net The network without the line. Safe on any thread. */
-Beside LayOut(const Network &net, const Plan &line, const Design &design);
+LayerPlan LayOut(const Network &net, const Plan &line, const Design &design);
 
 } // namespace rv
