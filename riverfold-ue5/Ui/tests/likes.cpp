@@ -1,0 +1,269 @@
+// What the player likes: new orders, the mouse, the style of texts, and the places of windows.
+#include "look.h"
+#include "rvui/drag.h"
+#include "rvui/frames.h"
+#include "rvui/game.h"
+#include "rvui/likes.h"
+#include "rvui/mouse.h"
+#include "rvui/style.h"
+#include "rvui/tools.h"
+#include "rvui/vehicles.h"
+
+namespace rvui {
+
+static Style In(Style::Units u, Style::Days d = Style::Days::DayMonth, Style::Groups g = Style::Groups::Comma, std::string sign = "$", bool behind = false) { Style s; s.units = u; s.days = d; s.groups = g; s.sign = sign; s.behind = behind; return s; }
+
+static void TestTexts()
+{
+	const Style miles = In(Style::Units::Imperial), dutch = In(Style::Units::Metric, Style::Days::Numbers, Style::Groups::Dot, "€"), krone = In(Style::Units::Metric, Style::Days::YearFirst, Style::Groups::Space, "kr", true), american = In(Style::Units::Imperial, Style::Days::MonthDay);
+	bool good = true;
+	auto is = [&](const Style &s, const char *from, const char *to) { const std::string now = Written(s, from); if (now != to) { good = false; std::printf("     \"%s\": \"%s\", not \"%s\"\n", from, now.c_str(), to); } if (Written(s, now) != now) { good = false; std::printf("     twice: \"%s\" \"%s\"\n", now.c_str(), Written(s, now).c_str()); } };
+	is(miles, "120 km/h", "75 mph"); is(miles, "At most 80 km/h.", "At most 50 mph."); is(miles, "340 m of road", "1,115 ft of road"); is(miles, "7.5 km", "4.7 mi"); is(miles, "12,000 km", "7,456 mi");
+	is(miles, "A roundabout has a radius of 16 to 40 m.", "A roundabout has a radius of 52 to 131 ft."); is(miles, "a site of at most 60 by 44 m", "a site of at most 197 by 144 ft");
+	is(miles, "Each side of the map must be 2, 4, 8, 16 or 32 km.", "Each side of the map must be 1.2, 2.5, 5, 9.9 or 20 mi."); is(miles, "Platform 3, 12 m", "Platform 3, 39 ft"); is(miles, "to Riverton 2, 80 km/h", "to Riverton 2, 50 mph");
+	is(miles, "900 kW, 300 kN, 80 t", "1,207 hp, 67,400 lbf, 88 tons"); is(miles, "0 m", "0 ft"); is(miles, "4.2 m", "14 ft"); is(miles, "1.5 m deep", "4.9 ft deep"); is(miles, "2 ha", "4.9 acres"); is(miles, "250 m²", "2,691 sq ft");
+	is(miles, "12 tonnes of coal", "12 tonnes of coal"); is(miles, "800 tonnes, 20 km/h", "882 tons, 12 mph"); is(miles, "5 months", "5 months"); is(miles, "12 trains", "12 trains"); is(miles, "3 times", "3 times"); is(miles, "$ 1,250", "$ 1,250"); is(miles, "3 Mar 1925", "3 Mar 1925");
+	is(dutch, "$ 1,250,000", "€ 1.250.000"); is(dutch, "- $ 30", "- € 30"); is(dutch, "7.5 km", "7,5 km"); is(dutch, "3 Mar 1925", "03-03-1925"); is(dutch, "Join 192.168.1.250", "Join 192.168.1.250"); is(dutch, "version 5.9", "version 5.9"); is(dutch, "2.4%", "2,4%"); is(dutch, "12,500 passengers", "12.500 passengers"); is(dutch, "2, 4", "2, 4");
+	is(krone, "$ 1,250", "1\u00A0" "250\u00A0kr"); is(krone, "31 Dec 1999.", "1999-12-31."); is(krone, "32 Dec 1999", "32 Dec 1999");
+	is(american, "On 3 Mar 1925, 100 km/h", "On Mar 3, 1925, 62 mph"); is(american, "May 1925", "May 1925"); is(american, "", ""); is(american, "$", "$"); is(american, "3 Mar", "3 Mar"); is(american, "9,", "9,"); is(american, "1 to ", "1 to ");
+	Check(good, "money, sizes and dates in other styles");
+	Check(Written(Style{}, "120 km/h, $ 5, 3 Mar 1925") == "120 km/h, $ 5, 3 Mar 1925", "as usual nothing changes");
+
+	/* Anything at all: it ends, and gives no broken text. */
+	uint32_t seed = 5;
+	auto random = [&](size_t n) { seed = seed * 1664525 + 1013904223; return size_t(seed >> 8) % n; };
+	static const char *const BITS[] = {"1", "23", ",", ".", " ", "-", " m", " km/h", "$ ", " to ", " or ", ", ", " Mar ", "1925", "²", "999", "x", "é", " t", "%", "99999999999999999999", "000"};
+	size_t letters = 0;
+	for (int i = 0; i < 200000; i++) { std::string t; for (size_t k = random(12); k > 0; k--) t += BITS[random(std::size(BITS))]; for (const Style *s : {&miles, &dutch, &krone, &american}) letters += Written(*s, t).size(); }
+	Check(letters > 0, "800,000 strange texts", double(letters));
+
+	/* Fields. */
+	Input in;
+	in.need = Need::Number; in.measure = Measure::Speed; in.number = 97; in.least = 5; in.most = 301; in.step = 5; in.question = "How fast? At most 301 km/h";
+	int64_t got = 0;
+	Button b = Press(1, "Speed", "97 km/h", "Speed", in, [&](const Given &g) { got = g.number; Act a; a.done = "Now 97 km/h"; return a; });
+	Dress(miles, b);
+	auto give = [&](int64_t n) { Given g; g.number = n; const Act a = b.Do(g); return a.done == "Now 60 mph" ? got : -1; };
+	Check(b.input.number == 60 && b.input.least == 3 && b.input.most == 187 && b.input.question == "How fast? At most 187 mph" && TextOf(b.input, 60) == "60 mph" && b.text == "60 mph", "a field in miles");
+	Check(give(60) == 97 && give(187) == 301 && give(3) == 5 && give(100) == 161 && give(5000) == 301, "gives the rules what they expect");
+	in.measure = Measure::Money; in.number = 125000; in.most = 100000000;
+	Button m = Press(1, "Money", "", "Money", in, [&](const Given &g) { got = g.number; return Act{}; });
+	Dress(dutch, m);
+	Given g; g.number = 777;
+	m.Do(g);
+	Check(TextOf(m.input, 125000) == "€ 1.250" && got == 777 && TextOf(in, 125000) == "$ 1,250", "money: only the sign");
+}
+
+/** Every window in feet, and in the style of others: no metric unit is left, and it still works. */
+static void TestWindows()
+{
+	auto w = Busy(3);
+	Taste t;
+	t.style = In(Style::Units::Imperial, Style::Days::YearFirst, Style::Groups::Comma, "€");
+	Ask ask;
+	ask.taste = std::make_shared<Taste>(t); ask.count = 60;
+	Ask usual = ask;
+	usual.taste = std::make_shared<Taste>();
+	static const std::regex left("[0-9] (km/h|km|m|kW|kN|t|m²|ha|hectares)([^a-zA-Z/]|$)|\\$ [0-9]|[0-9] (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [0-9]{4}");
+	int windows = 0, texts = 0, changed = 0;
+	bool good = true;
+	double slow = 0;
+	auto look = [&](Ask a) {
+		Ask b = a;
+		a.taste = ask.taste; b.taste = usual.taste;
+		Make(*w, a); // Some windows look something up once.
+		const double before = Now();
+		const Sheet x = Make(*w, a);
+		const double middle = Now();
+		const Sheet y = Make(*w, b);
+		slow = std::max(slow, (middle - before) - (Now() - middle));
+		if (x.gone) return;
+		if (const std::string bad = Wrong(x, a); !bad.empty()) { good = false; std::printf("     window %d: %s\n", int(a.window), bad.c_str()); }
+		windows++;
+		if (x.stamp != y.stamp) changed++;
+		auto see = [&](const std::string &s) { texts++; if (std::smatch m; std::regex_search(s, m, left)) { good = false; std::printf("     window %d: \"%s\"\n", int(a.window), s.c_str()); } };
+		auto button = [&](const Button &p) { see(p.text); see(p.tip); see(p.why); see(p.input.question); for (const Option &o : p.input.options) see(o.text); };
+		see(x.title);
+		for (const Part &p : x.parts) { see(p.title); see(p.empty); for (const Column &c : p.columns) { see(c.title); see(c.tip); see(c.widest); } for (const Button &q : p.buttons) button(q); for (const Row &r : p.rows) { for (const Cell &c : r.cells) { see(c.text); see(c.tip); } for (const Button &q : r.buttons) button(q); } for (const std::string &s : p.along) see(s); }
+		if (int(a.window) == int(Window::Vehicle)) Keep(x, "likes-vehicle");
+	};
+	for (int n = 1; n < 330; n++) for (int tab = 0; tab < 4; tab++) { Ask a = ask; a.window = Window(n); a.tab = tab; look(a); a.about = 1; look(a); }
+	int kinds = 0;
+	for (Kind k : {Kind::Train, Kind::Road, Kind::Ship, Kind::Plane}) {
+		Ask a = ask;
+		a.kind = uint8_t(k); a.window = Window::Shop; look(a); a.window = Window::Models; look(a);
+		for (uint8_t c = 1; c < 9; c++) { a.company = c; a.window = Window::Fleet; a.about = 0; const Sheet s = Make(*w, a); for (const Part &p : s.parts) if (p.kind == Part::Kind::Table && !p.rows.empty()) { Ask v = a; v.about = IdOf(p.rows[0].key); for (Window x : {Window::Vehicle, Window::Orders, Window::Times}) { v.window = x; look(v); } kinds++; } }
+	}
+	Check(good && windows > 200, "all windows in miles and euros", windows);
+	Check(changed > 30 && kinds > 3, "and they look different", changed);
+	Check(slow < 4, "without taking long, in ms at most", slow);
+	std::printf("     %d texts\n", texts);
+}
+
+static void TestOrders()
+{
+	auto w = Busy(3);
+	Taste t;
+	t.orders = {Loading::FullAny, true, 2};
+	bool train = false, road = false, click = false;
+	for (Kind k : {Kind::Train, Kind::Road}) for (uint8_t c = 1; c < 9; c++) {
+		Ask a;
+		a.company = c; a.kind = uint8_t(k); a.window = Window::Fleet;
+		uint32_t id = 0;
+		const Sheet list = Make(*w, a);
+		for (const Part &p : list.parts) if (p.kind == Part::Kind::Table && !p.rows.empty()) id = IdOf(p.rows[0].key);
+		if (!id) continue;
+		a.about = id; a.window = Window::Orders; a.taste = std::make_shared<Taste>(t);
+		auto fits = [&](const std::vector<Order> &orders) {
+			for (const Order &o : orders) if (o.kind == OrderKind::Station && o.load == Loading::FullAny && (k == Kind::Train ? o.calls && o.place == 2 : !o.calls && o.place == 1)) return true;
+			return false;
+		};
+		auto sent = [&](const Act &act) { bool any = false; for (const Command &x : act.commands) std::visit([&](const auto &group) { using G = std::decay_t<decltype(group)>; if constexpr (std::is_same_v<G, TrainCommand> || std::is_same_v<G, TrafficCommand>) if (const SetOrders *s = std::get_if<SetOrders>(&group)) any |= fits(s->orders); }, x.what); return any; };
+		const Sheet s = Make(*w, a);
+		for (const Part &p : s.parts) for (const Button &b : p.buttons) if (b.id == 2 && b.enabled && b.input.need == Need::Pick) for (const Option &o : b.input.options) if (o.enabled) { Given g; g.number = o.value; if (sent(b.Do(g))) (k == Kind::Train ? train : road) = true; break; }
+		/* And with a click on the map. */
+		for (auto &[number, station] : w->Stops()->all) {
+			Hand h;
+			h.ask = a; h.ask.window = Window::AddOrders; h.at = {station.x / 1000.0, station.y / 1000.0}; h.over = true;
+			const Preview p = See(*w, h);
+			if (p.ok && p.act && sent(*p.act)) { click = true; bool told = false; for (const Row &r : p.facts) told |= r.cells[0].text == "There"; Check(told, "and beside the mouse it says so"); Ask panel = h.ask; const Sheet side = Make(*w, panel); Check(Wrong(side, panel).empty() && side.parts.back().buttons.size() == (k == Kind::Train ? 3 : 1), "the choice stands beside the tool"); break; }
+		}
+		if (train && road && click) break;
+	}
+	Check(train && road, "a new stop from the list does as the player likes, and only trains what is for trains");
+	Check(click, "one from a click too");
+}
+
+static void TestSettings()
+{
+	Shelf shelf;
+	auto taste = std::make_shared<Taste>();
+	Ask a;
+	a.window = Window::Settings; a.tab = int(SettingsTab::You); a.count = 60;
+	/* By chance: each button of the page gives something that can be kept. */
+	uint32_t seed = 3;
+	auto random = [&](size_t n) { seed = seed * 1664525 + 1013904223; return size_t(seed >> 8) % n; };
+	bool good = true, same = true;
+	std::set<int32_t> used;
+	for (int i = 0; i < 3000; i++) {
+		a.taste = taste;
+		const Sheet s = Make(shelf, a);
+		if (const std::string bad = Wrong(s, a); !bad.empty()) { good = false; std::printf("     %s\n", bad.c_str()); break; }
+		std::vector<const Button *> all;
+		for (const Part &p : s.parts) for (const Button &b : p.buttons) if (b.id >= 60 && b.id < 80 && b.enabled) all.push_back(&b);
+		const Button &b = *all[random(all.size())];
+		Given g;
+		if (b.input.need == Need::Pick) g.number = b.input.options[random(b.input.options.size())].value;
+		if (b.input.need == Need::Number) g.number = b.input.least + int64_t(random(size_t(b.input.most - b.input.least + 1)));
+		if (b.input.need == Need::Text) { static const char *const OWN[] = {"ƒ", "gold", "12", "", "toolong", "a b", "\xff", "₿"}; g.text = OWN[random(8)]; }
+		const Act act = b.Do(g);
+		used.insert(b.id);
+		if (act.taste) taste = std::make_shared<Taste>(*act.taste); else if (!act.frames_back && act.done.empty()) good = false;
+		Taste back;
+		ReadLikes(back, TextOfLikes(*taste));
+		if (!(back == *taste)) { same = false; std::printf("     %s\n", TextOfLikes(*taste).c_str()); }
+	}
+	Check(good && used.size() == 18, "every button of the page, by chance", double(used.size()));
+	Check(same, "kept as text and read again");
+	Taste odd;
+	ReadLikes(odd, "edge = 9\nunits = -1\nsign = 5\nmove = 100000\nmove = x\n= \nsign\nturn = 99999999999999999\nfuture = 3\r\nwheel = 50\r\n");
+	Taste want;
+	want.steering.wheel = 50;
+	Check(odd == want && TextOfLikes(Taste{}).empty(), "a strange file does no harm");
+	taste = std::make_shared<Taste>();
+	taste->style = In(Style::Units::Imperial, Style::Days::MonthDay, Style::Groups::Comma, "£");
+	a.taste = taste;
+	const Sheet s = Make(shelf, a);
+	Keep(s, "likes-page");
+	bool example = false;
+	for (const Part &p : s.parts) for (const Row &r : p.rows) for (const Cell &c : r.cells) example |= c.text == "75 mph, 1,115 ft, 4.7 mi, 88 tons";
+	Check(example, "the example shows the choice");
+	a.find = "wheel"; a.tab = 1;
+	size_t found = 0;
+	const Sheet hits = Make(shelf, a);
+	for (const Part &p : hits.parts) for (const Button &b : p.buttons) found += b.id == 67 || b.id == 68;
+	Check(found == 2, "and the search finds it");
+}
+
+static void TestMouse()
+{
+	Steering s;
+	EdgeScroll e;
+	auto after = [&](double seconds, double x, double y, bool full = false, bool busy = false) { e = {}; Vec2 v; for (double t = 0; t < seconds; t += 0.01) v = e.Step(0.01, s, x, y, 1920, 1080, full, busy); return v; };
+	Check(after(1, 0, 500).Length() == 0, "usually the edge does nothing");
+	s.edge = Steering::Edge::Full;
+	Check(after(1, 0, 500).Length() == 0 && after(1, 0, 500, true).x == -1, "only on the whole screen");
+	s.edge = Steering::Edge::Always;
+	Check(after(0.1, 0, 500).Length() == 0 && after(0.25, 0, 500).Length() < 0.9 && after(1, 1919, 500).x == 1 && after(1, 900, 0).y == 1 && after(1, 900, 1079).y == -1, "after a moment, to all sides");
+	const Vec2 corner = after(1, 1919, 20);
+	Check(corner.x > 0.6 && corner.y > 0.6 && std::abs(corner.Length() - 1) < 1e-9, "at a slant in the corners, not faster");
+	Check(after(1, 960, 540).Length() == 0 && after(1, -5, 500).Length() == 0 && after(1, 0, 500, true, true).Length() == 0, "not in the middle, outside, or while something is held");
+	Check(PullOf(s, MouseButton::Right) == Pull::Turn && PullOf(s, MouseButton::Middle) == Pull::Move, "the right button turns");
+	s.middle = s.wheel_back = s.tilt_back = true; s.move = 200;
+	const Speeds v = SpeedsOf(s);
+	Check(PullOf(s, MouseButton::Right) == Pull::Move && PullOf(s, MouseButton::Middle) == Pull::Turn && v.move == 2 && v.wheel == -1 && v.tilt == -1 && v.turn == 1, "or the other way round");
+}
+
+static void TestFrames()
+{
+	Frames f;
+	const Screen small{1920, 1080, 48, 96}, large{3440, 1440, 48, 96};
+	Ask a, b;
+	a.window = Window::Vehicle; b.window = Window::Orders;
+	auto at = [](const Box &p, double x, double y) { return std::abs(p.x - x) < 1 && std::abs(p.y - y) < 1; };
+	const Box first = f.Where(a, {400, 300}, small, {}), next = f.Where(b, {400, 300}, small, {first});
+	Check(at(first, 24, 72) && next.x >= first.x + 400, "the first at the left, the next one beside it");
+	f.Put(a, {1500, 100, 400, 300}, small, false);
+	Check(at(f.Where(a, {400, 300}, small, {}), 1500, 100) && at(f.Where(a, {400, 300}, large, {}), 3020, 100), "at the right side it stays at the right side, also on a larger screen");
+	Check(at(f.Where(a, {600, 300}, small, {}), 1300, 100), "and when the window itself became wider");
+	f.Put(a, {760, 354, 400, 300}, small, false);
+	Check(at(f.Where(a, {400, 300}, large, {}), 1520, 534), "in the middle it stays in the middle");
+	f.Put(b, {100, 600, 700, 380}, small, true);
+	const Box sized = f.Where(b, {400, 300}, large, {});
+	Check(sized.wide == 700 && sized.high == 380 && at(sized, 100, 960), "as large as the player made it");
+	const Box one = f.Where(a, {400, 300}, small, {}), two = f.Where(a, {400, 300}, small, {one});
+	Check(std::abs(one.x - two.x) > 10, "a second one of the same sort does not cover the first");
+	Taste no;
+	no.frames = false;
+	a.taste = std::make_shared<Taste>(no);
+	Check(at(f.Where(a, {400, 300}, small, {}), 24, 72), "or never keep a place");
+	a.taste.reset();
+	Frames back;
+	back.Read(f.Text() + "window 7\nwindow -3 0 0 1 1 1 1\nwindow 8 5 0 1 1 1 1\nwindow 9 0 0 1 1 99999999 1\nrubbish\n");
+	Check(back.Text() == f.Text() && !back.Empty(), "kept as text");
+	/* By chance: always on the screen. */
+	uint32_t seed = 7;
+	auto random = [&](int from, int to) { seed = seed * 1664525 + 1013904223; return from + int(seed >> 8) % (to - from + 1); };
+	bool inside = true, stays = true;
+	for (int i = 0; i < 100000; i++) {
+		Screen s{double(random(200, 5000)), double(random(200, 3000)), double(random(0, 60)), double(random(0, 100))};
+		Ask q;
+		q.window = Window(random(1, 20));
+		const Box put = Inside({double(random(-500, 6000)), double(random(-500, 4000)), double(random(1, 2500)), double(random(1, 2500))}, s);
+		f.Put(q, put, s, random(0, 1));
+		const Box again = f.Where(q, {put.wide, put.high}, s, {});
+		if (f.Where(q, {put.wide, put.high}, s, {}).wide == put.wide && again.high == put.high && !at(again, put.x, put.y)) stays = false;
+		s.wide = random(200, 5000); s.high = random(200, 3000);
+		const Box p = f.Where(q, {double(random(100, 1500)), double(random(50, 1500))}, s, {again, put});
+		if (p.x < -0.01 || p.y < s.top - 0.01 || p.x + p.wide > s.wide + 0.01 || p.y + p.high > s.high - s.bottom + 0.01) inside = false;
+	}
+	Check(inside, "100,000 windows on other screens, all to be seen");
+	Check(stays, "and on the same screen exactly where they were");
+	f.Clear();
+	Check(f.Empty() && f.Text().empty(), "all as usual again");
+}
+
+} // namespace rvui
+
+int main(int count, char **words)
+{
+	const std::string part = count > 1 ? words[1] : "";
+	if (part.empty() || part == "texts") rvui::TestTexts();
+	if (part.empty() || part == "windows") rvui::TestWindows();
+	if (part.empty() || part == "orders") rvui::TestOrders();
+	if (part.empty() || part == "settings") rvui::TestSettings();
+	if (part.empty() || part == "mouse") rvui::TestMouse();
+	if (part.empty() || part == "frames") rvui::TestFrames();
+	std::printf("%d failed\n", failures);
+	return failures != 0;
+}

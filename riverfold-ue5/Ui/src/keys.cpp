@@ -440,7 +440,7 @@ Sheet MakeKeys(const Ask &ask)
 		Part mouse;
 		mouse.kind = Part::Kind::Facts; mouse.title = "The mouse, and what always stays";
 		for (const auto &[what, does] : std::initializer_list<std::pair<const char *, const char *>>{
-			{"Left button", "Use the tool, or open what you click on"}, {"Hold the right button", "Turn and tilt the camera"}, {"Click with the right button", "End the line, or put the tool away"}, {"Wheel", "Nearer or farther, to the point under the mouse"},
+			{"Left button", "Use the tool, or open what you click on"}, {now.steering.middle ? "Hold the middle button" : "Hold the right button", "Turn and tilt the camera"}, {now.steering.middle ? "Hold the right button" : "Hold the middle button", "Pull the land along"}, {"Click with the right button", "End the line, or put the tool away"}, {"Wheel", "Nearer or farther, to the point under the mouse"},
 			{"Ctrl + wheel", "Size of the brush, or height of the line"}, {"Escape", "Stop, close, and then the menu"}, {"Alt + F4", "Stop the game"}}) mouse.rows.push_back(Fact(what, Say(does)));
 		s.parts.push_back(std::move(mouse));
 	}
@@ -457,7 +457,7 @@ Part KeyHelp(const Taste &taste, uint32_t scopes)
 	if (scopes == WITH_NOTHING) {
 		add({Deed::Forward, Deed::Left, Deed::Back, Deed::Right}, "Move");
 		add({Deed::Quicker}, "Move faster");
-		add({Deed::TurnLeft, Deed::TurnRight}, "Turn. Or hold the right button");
+		add({Deed::TurnLeft, Deed::TurnRight}, taste.steering.middle ? "Turn. Or hold the middle button" : "Turn. Or hold the right button");
 		add({Deed::Road, Deed::Track, Deed::Station}, "Road, track, station");
 		for (Deed d : {Deed::Undo, Deed::Map, Deed::Names, Deed::Pause, Deed::Save, Deed::Help}) add({d}, SpecOf(d).name);
 	} else for (const DeedSpec &d : DEEDS) if (d.scope != Scope::Always && (scopes & BitOf(d.scope))) add({d.deed}, d.name);

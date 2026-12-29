@@ -1,0 +1,38 @@
+// Riverfold: windows that open where the player left them. Without Unreal. See Docs/likes.md.
+//
+//     Frames frames;                                      // One for each player.
+//     a window opens:            Box box = frames.Where(ask, {wide, high}, screen, open);   // Open: the boxes of all other windows.
+//     the player let it go:      frames.Put(ask, box, screen, true when the size was changed);
+//     the screen changed:        box = Inside(box, screen);
+//
+// All sizes in the units of the windows, so after the scale of the interface.
+#pragma once
+#include "rvui/sheet.h"
+
+namespace rvui {
+
+struct Size { double wide = 0, high = 0; };
+struct Box { double x = 0, y = 0, wide = 0, high = 0; };
+struct Screen {
+	double wide = 1920, high = 1080;
+	double top = 0, bottom = 0;            ///< Of the bars there: windows begin and end between them.
+};
+Box Inside(Box box, const Screen &screen); ///< Moves and shrinks it until the title and all the rest can be reached.
+
+class Frames {
+public:
+	/** @param usual How large this window is by itself. */
+	Box Where(const Ask &ask, Size usual, const Screen &screen, const std::vector<Box> &open) const;
+	void Put(const Ask &ask, const Box &box, const Screen &screen, bool sized);
+	void Clear() { this->kept.clear(); }   ///< For Act::frames_back.
+	bool Empty() const { return this->kept.empty(); }
+	/** To keep with the settings. */
+	std::string Text() const;
+	void Read(const std::string &text);    ///< What makes no sense is left out.
+private:
+	/** Each side counts from the nearest edge, or from the middle: so it is right on another screen too. */
+	struct Spot { int8_t across = 0, down = 0; double x = 0, y = 0, wide = 0, high = 0; }; ///< -1 left or top, 0 middle, 1 right or bottom. Wide 0: as usual.
+	std::map<uint32_t, Spot> kept;
+};
+
+} // namespace rvui

@@ -1,5 +1,6 @@
 // Riverfold: dragging in windows. Each command is one that a button gives too, so nothing is possible here that is not possible with clicks.
 #include "rvui/drag.h"
+#include "rvui/style.h"
 #include "garage.h"
 #include <algorithm>
 
@@ -101,7 +102,7 @@ static Landing IntoGroup(const World &w, const Load &load, const Ask &on, uint32
 	return l;
 }
 
-Landing Over(const World &w, const Load &load, const Ask &on, const Spot &spot)
+static Landing Down(const World &w, const Load &load, const Ask &on, const Spot &spot)
 {
 	if (!w.Money() || on.window == Window::None) return {};
 	if (on.company != load.ask.company || on.player != load.ask.player) return {};
@@ -175,6 +176,13 @@ Landing Over(const World &w, const Load &load, const Ask &on, const Spot &spot)
 		}
 		default: return {};
 	}
+}
+
+Landing Over(const World &w, const Load &load, const Ask &on, const Spot &spot)
+{
+	Landing l = Down(w, load, on, spot);
+	if (on.taste) { l.tip = Written(on, l.tip); if (l.ask) Dress(on.taste->style, *l.ask); }
+	return l;
 }
 
 } // namespace rvui

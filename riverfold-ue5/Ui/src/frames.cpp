@@ -1,0 +1,94 @@
+// Riverfold: windows that open where the player left them.
+#include "rvui/frames.h"
+#include <algorithm>
+#include <cmath>
+#include <sstream>
+
+namespace rvui {
+
+static constexpr double STEP = 32, LEAST_WIDE = 160, LEAST_HIGH = 80, FARTHEST = 20000;
+
+Box Inside(Box b, const Screen &s)
+{
+	const double high = std::max(1.0, s.high - s.top - s.bottom), wide = std::max(1.0, s.wide);
+	b.wide = std::clamp(std::isfinite(b.wide) ? b.wide : wide, std::min(LEAST_WIDE, wide), wide); b.high = std::clamp(std::isfinite(b.high) ? b.high : high, std::min(LEAST_HIGH, high), high);
+	b.x = std::clamp(std::isfinite(b.x) ? b.x : 0, 0.0, wide - b.wide); b.y = std::clamp(std::isfinite(b.y) ? b.y : 0, s.top, s.top + high - b.high);
+	return b;
+}
+
+Box Frames::Where(const Ask &ask, Size usual, const Screen &s, const std::vector<Box> &open) const
+{
+	Box b{0, 0, usual.wide, usual.high};
+	const auto known = this->kept.find(uint32_t(ask.window));
+	const bool own = known != this->kept.end() && (!ask.taste || ask.taste->frames);
+	const double low = s.top, middle = (s.top + s.high - s.bottom) / 2, bottom = s.high - s.bottom;
+	if (own) {
+		const Spot &k = known->second;
+		if (k.wide > 0) { b.wide = k.wide; b.high = k.high; }
+		b.x = k.across < 0 ? k.x : k.across > 0 ? s.wide - b.wide - k.x : s.wide / 2 - b.wide / 2 + k.x;
+		b.y = k.down < 0 ? low + k.y : k.down > 0 ? bottom - b.high - k.y : middle - b.high / 2 + k.y;
+	} else { b.x = 24; b.y = low + 24; }
+	b = Inside(b, s);
+	/* Beside the others, where there is room: from the left to the right, in rows. Only for windows without a place of their own. */
+	auto free = [&](const Box &t) { return std::none_of(open.begin(), open.end(), [&](const Box &o) { return t.x < o.x + o.wide && o.x < t.x + t.wide && t.y < o.y + o.high && o.y < t.y + t.high; }); };
+	if (!own && !free(b)) {
+		std::vector<double> across{b.x}, down{b.y};
+		for (const Box &o : open) { across.push_back(o.x + o.wide + 8); down.push_back(o.y + o.high + 8); }
+		std::sort(across.begin(), across.end()); std::sort(down.begin(), down.end());
+		for (double y : down) for (double x : across) {
+			const Box t{x, y, b.wide, b.high};
+			if (x + b.wide <= s.wide && y + b.high <= bottom && y >= low && free(t)) return t;
+		}
+	}
+	/* A second window of the same sort may not lie exactly on the first one. */
+	auto covered = [&](const Box &t) { return std::any_of(open.begin(), open.end(), [&](const Box &o) { return std::abs(o.x - t.x) < STEP / 2 && std::abs(o.y - t.y) < STEP / 2; }); };
+	const Box first = b;
+	for (int i = 1; i < 60 && covered(b); i++) {
+		b = Inside({first.x + STEP * (i % 12), first.y + STEP * (i % 12) - STEP * 3 * (i / 12), b.wide, b.high}, s);
+		if (covered(b)) b = Inside({first.x - STEP * (i % 12), first.y - STEP * (i % 12) + STEP * 3 * (i / 12), b.wide, b.high}, s);
+	}
+	return b;
+}
+
+void Frames::Put(const Ask &ask, const Box &box, const Screen &s, bool sized)
+{
+	if (ask.window == Window::None || !std::isfinite(box.x + box.y + box.wide + box.high) || s.wide < 1 || s.high < 1) return;
+	const Box b = Inside(box, s);
+	Spot &k = this->kept[uint32_t(ask.window)];
+	const double wide = k.wide, high = k.high;
+	k = {};
+	/* The nearest of the three: a window in the middle stays there. */
+	auto side = [](double before, double after, int8_t &which, double &much) {
+		const double off = (before - after) / 2;
+		if (std::abs(off) <= std::min(before, after)) { which = 0; much = off; } else if (before < after) { which = -1; much = before; } else { which = 1; much = after; }
+	};
+	side(b.x, s.wide - b.x - b.wide, k.across, k.x);
+	side(b.y - s.top, s.high - s.bottom - b.y - b.high, k.down, k.y);
+	if (sized) { k.wide = b.wide; k.high = b.high; } else { k.wide = wide; k.high = high; }
+}
+
+std::string Frames::Text() const
+{
+	std::string out;
+	for (auto &[key, k] : this->kept) {
+		out += "window " + std::to_string(key) + " " + std::to_string(k.across) + " " + std::to_string(k.down);
+		for (double v : {k.x, k.y, k.wide, k.high}) out += " " + std::to_string(std::llround(v));
+		out += "\n";
+	}
+	return out;
+}
+void Frames::Read(const std::string &text)
+{
+	this->kept.clear();
+	std::istringstream all(text);
+	for (std::string line; std::getline(all, line) && this->kept.size() < 1000;) {
+		std::istringstream in(line);
+		std::string word;
+		long key = 0, across = 0, down = 0, v[4] = {};
+		if (!(in >> word >> key >> across >> down >> v[0] >> v[1] >> v[2] >> v[3]) || word != "window" || key < 1 || key > 65535 || across < -1 || across > 1 || down < -1 || down > 1) continue;
+		if (std::any_of(std::begin(v), std::end(v), [](long x) { return std::abs(double(x)) > FARTHEST; }) || (v[2] != 0) != (v[3] != 0) || v[2] < 0 || v[3] < 0) continue;
+		this->kept[uint32_t(key)] = {int8_t(across), int8_t(down), double(v[0]), double(v[1]), double(v[2]), double(v[3])};
+	}
+}
+
+} // namespace rvui
