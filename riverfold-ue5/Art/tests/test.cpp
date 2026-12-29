@@ -26,6 +26,7 @@
 #include "rvart/landmark.h"
 #include "rvart/leaf.h"
 #include "rvart/life.h"
+#include "rvart/shore.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -1584,6 +1585,56 @@ void South()
 }
 
 /** Towns from far away: one shape in place of many pieces, about as large, and never much lost. */
+static void Shores()
+{
+	auto river = [](double x, double y) { return std::abs(y) < 14 && std::abs(x) < 400; };
+	auto lake = [](double x, double y) { return x * x + y * y < 90 * 90; };
+	int boats = 0;
+	for (uint64_t seed = 1; seed <= 30; seed++) {
+		const bool stream = seed % 3 == 0;
+		Pond p; p.seed = seed; p.radius = 100; p.most = 4; p.water = stream ? Water::River : seed % 3 == 1 ? Water::Lake : Water::Sea; p.land = seed % 5 == 0 ? LifeLand::Toy : LifeLand::Mild;
+		p.free = [&](double x, double y) { return stream ? river(x, y) : lake(x, y); };
+		const std::vector<Course> all = PlanBoats(p);
+		boats += static_cast<int>(all.size());
+		CHECK(all.size() <= 4, "Too many boats");
+		std::vector<Placement> before;
+		for (int i = 0; i < 400; i++) {
+			LifeView v; v.seconds = 5000 + i * .05; v.far = 1000;
+			std::vector<Placement> now, again;
+			PoseBoats(all, v, 1, now); PoseBoats(all, v, 1, again);
+			CHECK(now.size() == again.size(), "Boats must follow from the time");
+			for (size_t j = 0; j < now.size(); j++) {
+				const Placement &a = now[j];
+				const bool hull = a.piece == piece::ROW_BOAT || a.piece == piece::DINGHY || a.piece == piece::FISHING_BOAT || a.piece == piece::CANOE || a.piece == piece::SWAN_BOAT;
+				CHECK(std::isfinite(a.frame.o.x + a.frame.x.x + a.frame.z.z), "A strange place");
+				if (hull) CHECK(p.free(a.frame.o.x, a.frame.o.y) && std::abs(a.frame.o.z) < .1, "A boat on land at %.1f %.1f", a.frame.o.x, a.frame.o.y);
+				if (hull && before.size() == now.size()) CHECK(Len(a.frame.o - before[j].frame.o) < .2 && Dot(a.frame.x, before[j].frame.x) > .99 && Dot(a.frame.o - before[j].frame.o, a.frame.x) > -.01, "A boat jumps or goes backwards");
+			}
+			before = now;
+		}
+		LifeView far; far.eye = {5000, 0, 0}; far.far = 300;
+		std::vector<Placement> none; PoseBoats(all, far, 1, none); CHECK(none.empty(), "Boats far away");
+	}
+	CHECK(boats > 40, "Only %d boats", boats);
+	/* No boat where there is no room. */
+	Pond dry; dry.free = [](double, double) { return false; }; CHECK(PlanBoats(dry).empty(), "A boat on land");
+	for (uint64_t seed = 1; seed <= 40; seed++) {
+		BankArt b; b.length = 100; b.seed = seed; b.houses = seed % 5 / 4.0; b.water = static_cast<Water>(seed % 3);
+		b.along = [](double s) { Frame f; f.o = {0, s, 0}; return f; };
+		const std::vector<Placement> all = BuildBank(b), same = BuildBank(b);
+		CHECK(!all.empty() && all.size() < 130 && all.size() == same.size(), "%zu things on a bank of 100 m", all.size());
+		for (const Placement &p : all) {
+			const double x = p.frame.o.x;
+			CHECK(p.frame.o.y > -5 && p.frame.o.y < 105, "Beyond the bank");
+			if (p.piece == piece::JETTY_HEAD) CHECK(x > 0, "A jetty on land");
+			if (p.piece == piece::DINGHY) CHECK(x > 1, "A boat on land");
+			if (p.piece == piece::BEACH_HUT) CHECK(x < -5 && b.water == Water::Sea, "A hut in the water");
+		}
+		b.taken = [](double, double) { return true; };
+		CHECK(BuildBank(b).empty(), "Something stands where the game has built");
+	}
+}
+
 static void FarTowns()
 {
 	auto bounds = [](const std::vector<Triangle> &all, V3 &low, V3 &high) { low = {1e9, 1e9, 1e9}; high = -low; for (const Triangle &t : all) for (V3 p : t.p) { low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)}; high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)}; } };
@@ -1615,6 +1666,7 @@ static void FarTowns()
 
 int main()
 {
+	Shores();
 	FarTowns();
 	South();
 	Yards();
