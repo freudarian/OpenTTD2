@@ -543,7 +543,8 @@ private:
 				this->c.Stroke(Curve({{x * .8, .62}, {x * 1.02, .25}, {x * 1.06, -.15}, {x * 1.10, end}}, false), .034, .026, [h, x](double u, double v) { return h * (1.05 + .30 * std::sin(v * 85 + (u - x) * 55)) + V3{.008, .007, .006}; }, {.035, .02, .4, .015, .03, .6});
 				if (i % 2 == 0) this->c.Stroke({{x * 1.095, end + .09}, {x * 1.09, end + .14}}, .032, .032, Flat(Rgb(0xE0B04A)), {.02, .4, .3, .008, .012, .7});
 			} break;
-			case 17: for (double k : {-1.0, 1.0}) this->c.Blob(k * .285, .945, .145, .130, this->Strands([k](double x, double y) { return P{std::hypot(x - k * .285, y - .93) * 5, x * .5}; }), clay);
+			case 17:
+				for (double k : {-1.0, 1.0}) this->c.Blob(k * .285, .945, .145, .130, this->Strands([k](double x, double y) { return P{std::hypot(x - k * .285, y - .93) * 5, x * .5}; }), clay);
 				this->c.Area(Curve(this->Fit(Mirrored({{0, .91}, {.32, .83}, {.455, .50}, {.465, .10}, {.475, -.20}, {.44, -.46}, {.30, -.52}, {0, -.4}})), true), this->Down(), clay); break;
 			case 18: this->c.Area(Curve(this->Fit(Mirrored({{0, .94}, {.27, .89}, {.42, .66}, {.455, .30}, {.43, -.12}, {.52, -.50}, {.66, -.72}, {0, -.9}})), true), Cloth(this->Scarf() * .8, .02), clay); break;
 			default: break;
@@ -574,7 +575,7 @@ private:
 
 	void HairFront()
 	{
-		const Clay clay{.085, .012, .42, .020, .045, .55}, close{.07, .008, .25, .010, .025, .45};
+		const Clay clay{.085, .012, .42, .020, .045, .55};
 		switch (this->style) {
 			case 0: /* Short, parted at a side. */
 				this->Faded(.62, .20, .92);
@@ -605,7 +606,7 @@ private:
 				const V3 trim = Against(this->outfit + 9, k, this->Wall());
 				const Colour cloth = [k, trim, this](double x, double y) { return (this->outfit % 2 ? Mix(k, trim, Smooth(.020, .013, std::hypot(std::remainder(x + (static_cast<int>(std::floor(y / .07)) & 1) * .042, .084), y - (std::floor(y / .07) + .5) * .07))) : k) * ((1 - .24 * Smooth(0, .45, x)) * (1 + .07 * Rough((std::abs(x) * .8 + y * .35) * 16, 1) + .02 * Rough(x * 110, y * 110))); };
 				this->Cap(.070, .055, -.10, {{.300, -.22}, {.342, .02}, {.350, .32}, {.300, .560}, {.16, .690}, {0, .722}, {-.16, .690}, {-.300, .560}, {-.350, .32}, {-.342, .02}, {-.300, -.22}}, cloth, {.075, .01, .45, .02, .05, .55});
-				this->c.Area(Curve(this->Fit({{-.415, .12}, {-.345, .04}, {-.225, this->low + .055}, {0, this->low - .012}, {.225, this->low + .055}, {.345, .04}, {.415, .12}, {.44, -.25}, {.50, -.56}, {.30, -.78}, {.02, -.86}, {-.28, -.74}, {-.50, -.54}, {-.44, -.30}}), true), [k, cloth](double x, double y) { return cloth(x, y) * ((1 - .06 * Smooth(0, .5, x)) * (1 + .13 * std::sin((y + .55 * x * x - .22 * x) * 34) + .02 * Rough(x * 110, y * 110))); }, {.07, .01, .4, .025, .05, .5}); break; }
+				this->c.Area(Curve(this->Fit({{-.415, .12}, {-.345, .04}, {-.225, this->low + .055}, {0, this->low - .012}, {.225, this->low + .055}, {.345, .04}, {.415, .12}, {.44, -.25}, {.50, -.56}, {.30, -.78}, {.02, -.86}, {-.28, -.74}, {-.50, -.54}, {-.44, -.30}}), true), [cloth](double x, double y) { return cloth(x, y) * ((1 - .06 * Smooth(0, .5, x)) * (1 + .13 * std::sin((y + .55 * x * x - .22 * x) * 34) + .02 * Rough(x * 110, y * 110))); }, {.07, .01, .4, .025, .05, .5}); break; }
 			default: { /* A turban. */
 				const V3 k = this->Scarf();
 				this->Faded(.56, .22, .7);
