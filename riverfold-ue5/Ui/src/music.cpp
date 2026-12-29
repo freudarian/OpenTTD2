@@ -117,7 +117,7 @@ Sheet MakeMusic(const Ask &ask)
 	/* Whose songs. Another choice is heard at once, when what plays does not belong to it. */
 	Part from;
 	from.kind = Part::Kind::Buttons; from.title = "Songs";
-	const char *names[] = {"Riverfold", "My music", "Both"}, *tips[] = {"The songs of the game", "Your own MP3 files", "The songs of the game and your own, mixed"}, *icons[] = {"Music", "Person", "Shared"};
+	const char *names[] = {"Riverfold", "My music", "Both"}, *tips[] = {"The songs of the game", "Your own MP3 files", "The songs of the game and your own, mixed"}, *icons[] = {"Music", "Person", "Plus"};
 	const int32_t mine = now.mine ? now.mine->Count() : 0;
 	for (int i = 0; i < int(MusicFrom::COUNT); i++) {
 		Act a;
@@ -136,7 +136,7 @@ Sheet MakeMusic(const Ask &ask)
 		const bool looked = now.mine && now.mine->looked, folder = !now.mine || now.mine->folder;
 		if (!folder) line(20, "The folder MP3 cannot be opened.", Tone::Bad);
 		else if (!looked) line(20, mine ? "Your songs are being read: " + std::to_string(mine) + " so far" : "Your songs are being read", Tone::Dim);
-		else if (!mine) { line(20, "Put MP3 files in the folder MP3 of the game.", Tone::Normal); line(21, "They play by themselves. Nobody else gets them.", Tone::Dim); }
+		else if (!mine) { line(20, "Put MP3 files in the folder MP3 of the game.", Tone::Normal); line(21, "They stay on this computer.", Tone::Dim); }
 		else line(20, mine == 1 ? "1 song of your own" : std::to_string(mine) + " songs of your own", Tone::Dim);
 		if (now.mine && now.mine->bad) line(22, now.mine->bad == 1 ? "1 file cannot be played" : std::to_string(now.mine->bad) + " files cannot be played", Tone::Dim);
 		s.parts.push_back(std::move(help));
