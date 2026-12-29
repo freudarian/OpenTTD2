@@ -133,6 +133,7 @@ std::string TextOf(const Command &command)
 				[](const auto &) { return "changes the scenario"; },
 			}, c);
 		},
+		[](const ScriptCommand &c) { return std::holds_alternative<PutScript>(c) ? "brings a story or a rival" : "changes a story or a rival"; },
 		[](const TownCommand &c) {
 			return std::visit(Each{
 				[](const FoundTown &) { return "founds a town"; },
