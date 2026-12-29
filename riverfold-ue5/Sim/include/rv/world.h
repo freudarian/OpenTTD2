@@ -153,6 +153,7 @@ public:
 	std::vector<std::string> ShipsCutOff(const Network &after) const;
 	std::shared_ptr<const Surroundings> Around(uint8_t company = 1) const; ///< For MakePlan, as this company would build. Null in the test region. The same rule about threads.
 	const Economy *Money() const { return this->economy.get(); } ///< Industries, companies and the calendar. Null in the test region.
+	int64_t PriceOf(uint8_t company) const { return this->economy ? this->economy->PriceOf(company, *this) : 0; } ///< What it costs now to buy the company. The buyer also takes over its cash, debts and loan.
 	const Towns *Cities() const { return this->towns.get(); } ///< All towns. Null in the test region.
 	const Stations *Stops() const { return this->stations.get(); } ///< Stations and lines. Null in the test region.
 	const Railway *Rail() const { return this->railway.get(); } ///< Trains, signals, depots and orders. Null in the test region.

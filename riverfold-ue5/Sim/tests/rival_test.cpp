@@ -135,6 +135,7 @@ static void TestTakeover()
 		Run(w, World::MONTH);
 	}
 	Check(!e.companies.contains(poor) && !w.Others().all.contains(poor), "the rich one buys the other", months);
+	Check(w.PriceOf(rich) > 0 && w.PriceOf(poor) == 0, "a price for the one that is left", double(w.PriceOf(rich)));
 	Check(theirs > 0 && w.Others().all.at(rich).lines.size() + 2 >= mine + theirs, "with its lines", double(theirs));
 	auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
 	const bool same = copy && copy->Digest() == w.Digest();
