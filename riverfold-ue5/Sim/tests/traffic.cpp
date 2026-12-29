@@ -442,6 +442,36 @@ static void TestTrams()
 	Check(t.V(maple).flips == 0, "a tram with one cab never goes back at a dead end: " + t.Status(maple));
 	const uint32_t bus_yard = t.Shed(no, 150);
 	Check(t.Do(BuyRoad{bus_yard, t.Model("Ladybird")}).ok, "buses beside them");
+	/* The rails lie at the kerb, also over a crossing of wide roads and in the turn that crosses the oncoming traffic. */
+	for (bool left : {false, true}) {
+		Test u;
+		const double far = left ? -1 : 1; // The side to which that turn goes.
+		const uint32_t west = u.Road({0, 0}, {300, 0}, RoadKind::Avenue, 0, true), up = u.Road({300, 0}, {300, 300 * far}, RoadKind::Avenue, 0, true);
+		const uint32_t down = u.Road({300, 0}, {300, -300 * far}, RoadKind::Street, 0, true);
+		u.Road({300, 0}, {600, 0}, RoadKind::Avenue);
+		u.Ready();
+		if (left) { auto r = u.Copy(); r->left_hand = true; u.tr.SetStreets(u.tr.Map()->net, r); }
+		const uint32_t shed = u.Shed(west, 60, left ? -1 : 1, true), cars = u.Shed(west, 120, left ? -1 : 1), s1 = u.Stop(west, 200, StopKind::Bus, 0, 0, 30), s2 = u.Stop(up, 150, StopKind::Bus, 0, 0, 30), s3 = u.Stop(down, 150, StopKind::Bus, 0, 0, 30);
+		std::vector<uint32_t> trams, buses;
+		for (int i = 0; i < 3; i++) trams.push_back(u.Buy(shed, "Linden", {u.To(s1), u.To(s2), u.To(s3)}));
+		for (int i = 0; i < 4; i++) buses.push_back(u.Buy(cars, "Dragonfly", {u.To(s1), u.To(s2), u.To(s3)}));
+		std::map<uint32_t, int> stops;
+		std::map<uint32_t, TrainState> was;
+		bool kerb = true, own = true;
+		const bool fine = u.Run(24000, [&] {
+			for (uint32_t id : trams) {
+				const RoadVehicle &v = u.V(id);
+				for (const Strip &s : v.way) kerb &= s.type == Strip::Type::In || s.type == Strip::Type::Out || (s.lane.index == 0 && (s.type != Strip::Type::Turn || s.to.index == 0));
+				stops[id] += v.state == TrainState::AtStation && was[id] != v.state;
+				was[id] = v.state;
+			}
+			for (uint32_t id : buses) for (const Strip &s : u.V(id).way) if (s.type == Strip::Type::Turn) if (const Turn *x = u.tr.Map()->Find(s.lane, s.to)) own &= !x->rails;
+		});
+		Check(fine, left ? "trams and buses on avenues where they drive on the left" : "trams and buses on avenues");
+		Check(kerb, "a tram never leaves the lane at the kerb");
+		Check(own, "buses don't use the turn of the trams");
+		for (uint32_t id : trams) Check(stops[id] >= 6, "it turns across the oncoming traffic: " + u.Status(id), stops[id]);
+	}
 }
 
 static void TestBuild()
@@ -669,7 +699,7 @@ static void TestSame()
 	}
 	Check(a.tr.Digest() == b.tr.Digest() && a.e.Digest() == b.e.Digest(), "and everybody goes on in the same way");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)a.tr.Digest());
-	constexpr uint64_t EXPECTED = 0xca9b47b2d47d5520;
+	constexpr uint64_t EXPECTED = 0x8cb4982e7cad432d;
 	Check(a.tr.Digest() == EXPECTED, "the same as on every other computer");
 }
 

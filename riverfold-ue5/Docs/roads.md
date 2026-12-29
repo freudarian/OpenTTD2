@@ -55,6 +55,7 @@ The rules of gameplay file 10, for everything that drives on roads. Code: `Sim/i
 - `JamOf(way)`: seconds that vehicles lose there, for the colours of the traffic picture.
 - `Streets::works`: these streets are dug up.
 - `Turn::line`: for arrows, stop lines and tram rails over a crossing.
+- **Tram rails** lie in the lane at the kerb, on every kind of road: `Lanes::Point(Lane(way, 0), s)`. Over a crossing they follow each `Turn` with `from.index` and `to.index` 0 and without `back`, between two roads that both have rails. `Turn::rails` marks the ones that only trams use, across the oncoming traffic; draw no arrow for those.
 - `StatusOf(vehicle)`: one clear sentence. `RoadModels()`: 17 models, 5 of them trams.
 
 ## The rules that keep them apart
@@ -74,7 +75,7 @@ A test looks at each vehicle on its real place, all the time, and fails when two
 - After 30 seconds at a crossing somebody goes before the larger road. After 75 seconds it may stand on the crossing. When all in a circle have waited two and a half minutes for each other, one is towed to the nearest own depot, with a message.
 - A depot lets out one vehicle at a time. One that is waited for too long before its gate is passed, and tried again after going around.
 - Private cars: one for 30 people, from 1905 to 1965 more and more, at most 2,500 on the map. They come out of driveways and go into them, do not turn on purpose into jams, and stay off highways when they begin.
-- Trams never turn on the road. With two cabs they go back where the rails end, with one they need a loop.
+- Trams never turn on the road. With two cabs they go back where the rails end, with one they need a loop. They wait there until all lanes beside them are free, and have them for themselves while they go over to the other side.
 - Service, breakdowns and age as for trains, but a depot must be within three minutes.
 
 ## Roundabouts

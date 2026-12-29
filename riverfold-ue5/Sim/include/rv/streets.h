@@ -66,6 +66,7 @@ struct Turn {
 	double length = 0, speed = 0;          ///< Metres, and metres in a second.
 	double bend = 0;                       ///< Radians. Above 0 it turns in the direction of Left().
 	bool back = false;                     ///< Turns around.
+	bool rails = false;                    ///< Only for trams: across the oncoming traffic from the kerb to the kerb, where others use the inner lane.
 	std::vector<Vec3> line;                ///< Points at equal distances of about 1 m.
 	/** Another turn that comes too close. This one is out of its way as soon as its tail has passed `clear`. */
 	struct Meet { uint16_t other; double clear; };
@@ -116,8 +117,8 @@ public:
 	double OffsetOf(Lane l) const;         ///< Of its middle, to the side of Left() when driving along it.
 	Vec3 Point(Lane l, double s, double aside = 0) const; ///< @param s In the direction of travel. @param aside Metres further to Left().
 	Vec2 Direction(Way w, double s) const { Vec2 d = this->Get(w.edge).path.Direction(this->OnEdge(w, s)); return w.forward ? d : d * -1; }
-	/** Turns from a lane on to a road, by number in Crossing::turns. Edge 0: all of them. */
-	void TurnsFrom(Lane from, Way to, std::vector<uint16_t> &out) const;
+	/** Turns from a lane on to a road, by number in Crossing::turns. Edge 0: all of them. @param tram It stays on the rails, which lie in the lane at the kerb. */
+	void TurnsFrom(Lane from, Way to, std::vector<uint16_t> &out, bool tram = false) const;
 	const Turn *Find(Lane from, Lane to) const;
 	bool Serves(Way w, const Berth &berth) const { return berth.edge == w.edge && (berth.side == this->Kerb()) == w.forward; } ///< A vehicle that drives there can stop at it.
 	int Kerb() const { return this->streets->left_hand ? -1 : 1; } ///< Which side the kerb of the forward lanes is on: 1 is Left().

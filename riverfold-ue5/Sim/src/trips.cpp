@@ -117,7 +117,7 @@ Traffic::Found Traffic::Find(const RoadVehicle &v, Way from, double s, const std
 			if (!(static_cast<const Way &>(t.from) == w)) continue;
 			const Street &to = *l.Of(t.to.edge);
 			rails |= !t.back && to.tram;
-			if ((only && !(t.from == *only)) || (tram ? !to.tram || t.back : !to.cars) || (l.streets->works.contains(t.to.edge) && t.to.edge != w.edge)) continue;
+			if ((only && !(t.from == *only)) || (tram ? !to.tram || t.back : !to.cars || t.rails) || (l.streets->works.contains(t.to.edge) && t.to.edge != w.edge)) continue;
 			go(t.to, CROSSING_COST * (c->open ? 0 : 1) + std::abs(t.bend) * 1.5 + (t.back ? BACK_COST : 0));
 		}
 		/* Where the rails end, the driver of a tram goes to the other cab. */
@@ -232,8 +232,8 @@ void Traffic::Move(RoadVehicle &v, Scene &scene)
 		/* Nowhere to go: it drives around, so that it does not block the road for everybody. */
 		std::vector<uint16_t> can;
 		const Crossing &c = *this->lanes->At(this->lanes->EndOf(s.lane));
-		this->lanes->TurnsFrom(s.lane, {}, can);
 		const bool tram = v.Model().tram;
+		this->lanes->TurnsFrom(s.lane, {}, can, tram);
 		std::erase_if(can, [&](uint16_t i) { const Turn &t = c.turns[i]; return !this->MayUse(v, t.to.edge) || (tram && t.back) || this->lanes->streets->works.contains(t.to.edge); });
 		if (std::vector<uint16_t> on = can; std::erase_if(on, [&](uint16_t i) { return c.turns[i].back; }), !on.empty()) can = on;
 		if (!can.empty()) { const uint32_t luck = this->random.Below(uint32_t(can.size())); v.route.push_back(c.turns[can[luck]].to); }
@@ -457,7 +457,10 @@ void Traffic::Step(Scene &scene, const Trains &trains)
 			const Lane to(back, 0);
 			if (v.way.size() > 1 || !this->MayJoin(v, to, at)) break;
 			const double side = -this->lanes->OffsetOf(s.lane) - this->lanes->OffsetOf(to);
+			if (!this->Across(v, 3 + std::abs(side) * 1.2)) break;
+			const std::vector<Borrowed> keep = v.borrowed;
 			this->Unregister(v);
+			v.borrowed = keep;
 			Strip n;
 			n.lane = to; n.from = this->lanes->Begin(back); n.end = this->lanes->End(back);
 			v.way.assign(1, n);

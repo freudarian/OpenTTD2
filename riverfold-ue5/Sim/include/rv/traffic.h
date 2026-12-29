@@ -250,6 +250,7 @@ private:
 	Mover *Behind(int queue, double at, const Mover *not_me) const;
 	bool MayJoin(const Mover &mover, const Lane &lane, double at) const; ///< Room between the others for its body with its front there.
 	bool Borrow(Mover &mover, const Lane &lane, double from, double to);
+	bool Across(Mover &tram, double run);  ///< Has all lanes for itself while it goes over to the other side of the road, with up to `run` metres behind it.
 	void GiveBack(Mover &mover);
 	/* Driving */
 	void Ask(int64_t tick);                ///< Who may cross where.

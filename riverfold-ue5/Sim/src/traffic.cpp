@@ -157,6 +157,23 @@ bool Traffic::Borrow(Mover &m, const Lane &lane, double from, double to)
 	all.push_back({m.key, m.borrowed.back()});
 	return true;
 }
+bool Traffic::Across(Mover &m, double run)
+{
+	const Lane own = m.way.back().lane;
+	const Way back{own.edge, !own.forward};
+	const int q = m.way.back().queue;
+	const double length = this->lanes->Of(own.edge)->length, head = this->PlaceIn(m, q), tail = head - m.body;
+	/* The next one behind it may stand close: then the tram goes to the side first. */
+	if (const Mover *u = this->Behind(q, head, &m)) run = std::min(run, tail - 1 - this->PlaceIn(*u, q) - u->speed * u->speed / (2 * ROAD_EASE) - u->speed * REACTION);
+	if (run < 0.4) return false;
+	bool all = true;
+	for (int i = own.index + 1; i < this->lanes->LanesOf(own) && all; i++) all = this->Borrow(m, Lane(own, i), tail - run, head + 1);
+	for (int i = this->lanes->LanesOf(back) - 1; i > 0 && all; i--) all = this->Borrow(m, Lane(back, i), length - head - 1, length - tail + run);
+	if (!all) { this->GiveBack(m); return false; }
+	m.borrowed.push_back({own, tail - run, head + 1});
+	this->borrowed[own].push_back({m.key, m.borrowed.back()});
+	return true;
+}
 void Traffic::GiveBack(Mover &m)
 {
 	for (const Borrowed &b : m.borrowed) if (auto l = this->borrowed.find(b.lane); l != this->borrowed.end()) {
@@ -181,6 +198,7 @@ bool Traffic::Choose(Mover &m, uint16_t &turn)
 	std::vector<uint16_t> can;
 	const Lane &lane = m.way.back().lane;
 	const RoadVehicle *v = this->Company(m);
+	const bool tram = v && v->Model().tram;
 	if (m.route.empty()) {
 		if (v) return false;
 		/* A car just drives around. It only goes back where it must. */
@@ -206,7 +224,7 @@ bool Traffic::Choose(Mover &m, uint16_t &turn)
 		}
 		m.route.push_back(way);
 	}
-	this->lanes->TurnsFrom(lane, m.route.front(), can);
+	this->lanes->TurnsFrom(lane, m.route.front(), can, tram);
 	if (can.empty()) return false;
 	turn = can[0];
 	return true;
@@ -239,6 +257,8 @@ bool Traffic::Grant(Mover &m, bool force, bool &conflict, uint16_t &turn)
 	Lane from = m.way.back().lane;
 	double room = 0;
 	const double need = m.body + ROAD_GAP;
+	const RoadVehicle *v = this->Company(m);
+	const bool tram = v && v->Model().tram;
 	for (int k = 0; k < 5; k++) {
 		const uint32_t node = this->lanes->EndOf(from);
 		const Crossing &c = *this->lanes->At(node);
@@ -246,7 +266,7 @@ bool Traffic::Grant(Mover &m, bool force, bool &conflict, uint16_t &turn)
 		if (k > 0) {
 			if (route.empty()) break; // It stops there.
 			std::vector<uint16_t> can;
-			this->lanes->TurnsFrom(from, route.front(), can);
+			this->lanes->TurnsFrom(from, route.front(), can, tram);
 			if (can.empty()) return false;
 			i = can[0];
 		}
@@ -397,9 +417,11 @@ void Traffic::Ask(int64_t tick)
 		if (this->Choose(m, turn) && this->Grant(m, true, conflict, turn)) continue;
 		/* Any way out, and then it looks again. */
 		std::vector<uint16_t> can;
-		this->lanes->TurnsFrom(m.way.back().lane, {}, can);
+		const RoadVehicle *v = this->Company(m);
+		const bool tram = v && v->Model().tram;
+		this->lanes->TurnsFrom(m.way.back().lane, {}, can, tram);
 		for (uint16_t i : can) {
-			if (!this->MayUse(m, c.turns[i].to.edge) || (c.turns[i].back && !(m.key & CAR) && this->Company(m)->Model().tram)) continue;
+			if (!this->MayUse(m, c.turns[i].to.edge) || (c.turns[i].back && tram)) continue;
 			const std::deque<Way> old = m.route;
 			m.route.assign(1, c.turns[i].to);
 			if (!this->Grant(m, false, conflict, i)) { m.route = old; continue; }
@@ -503,6 +525,11 @@ double Traffic::Allowed(Mover &m, double stop_at, double &rest) const
 	if (m.passes) for (const Borrowed &b : m.borrowed) {
 		const double length = this->lanes->Of(b.lane.edge)->length;
 		line(length - b.from - 3 - this->PlaceIn(m, m.way.back().queue));
+	}
+	/* A tram that changes its direction goes no further than its piece of the other lanes, until it is on the other side. */
+	else if (const RoadVehicle *v = this->Company(m); v && v->Model().tram && !m.borrowed.empty() && m.way.front().type == Strip::Type::Lane && !m.way.back().yard) {
+		const Lane &own = m.way.front().lane;
+		for (const Borrowed &b : m.borrowed) if (b.lane.edge == own.edge && b.lane.forward != own.forward) line(std::max(0.0, this->lanes->Of(own.edge)->length - b.from - this->PlaceIn(m, m.way.front().queue) - 0.2));
 	}
 	return std::max(0.0, allowed);
 }
@@ -849,7 +876,7 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 		m.passes = m.passed_by = 0; m.old_lane = -1;
 		/* Who crosses the road to or from a depot still needs that piece of it. */
 		std::vector<Borrowed> keep;
-		if (std::any_of(m.way.begin(), m.way.end(), [](const Strip &s) { return s.type == Strip::Type::Out || s.type == Strip::Type::In; })) for (Borrowed b : m.borrowed) {
+		if (std::any_of(m.way.begin(), m.way.end(), [](const Strip &s) { return s.type == Strip::Type::Out || s.type == Strip::Type::In; }) || (this->Company(m) && this->Company(m)->Model().tram)) for (Borrowed b : m.borrowed) {
 			parts(b.lane, list);
 			double part = 0;
 			for (const Way &w : list) {

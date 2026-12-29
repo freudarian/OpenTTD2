@@ -164,14 +164,20 @@ std::shared_ptr<const Crossing> Lanes::MakeCrossing(const Node &node) const
 		for (int i = 0; i < have; i++) for (const Exit &x : exits) {
 			const int there = this->LanesOf(x.to);
 			int to;
+			auto add = [&](bool rails) {
+				Turn t;
+				t.from = Lane(w, i); t.to = Lane(x.to, to); t.rails = rails;
+				Draw(t, this->Point(t.from, end), before, this->Point(t.to, this->Begin(x.to)), this->Direction(x.to, this->Begin(x.to)), x.back);
+				out->turns.push_back(std::move(t));
+			};
+			/* Rails lie at the kerb, so a tram also turns to the far side from there. */
+			const bool far = !x.back && choices > 1 && x.bend < -0.6;
+			if (far && i == 0 && std::max(have, there) > 1 && this->Of(w.edge)->tram && this->Of(x.to.edge)->tram) { to = 0; add(true); }
 			/* The lane at the kerb for the corner beside it, the one in the middle for the far corner and for turning around, all for going on. */
-			if (x.back || (choices > 1 && x.bend < -0.6)) { if (i != have - 1) continue; to = there - 1; }
+			if (x.back || far) { if (i != have - 1) continue; to = there - 1; }
 			else if (choices > 1 && x.bend > 0.6) { if (i != 0) continue; to = 0; }
 			else to = std::min(i, there - 1);
-			Turn t;
-			t.from = Lane(w, i); t.to = Lane(x.to, to);
-			Draw(t, this->Point(t.from, end), before, this->Point(t.to, this->Begin(x.to)), this->Direction(x.to, this->Begin(x.to)), x.back);
-			out->turns.push_back(std::move(t));
+			add(false);
 		}
 	}
 	/* Which ones touch. */
@@ -223,12 +229,17 @@ Lanes::Lanes(NetworkPtr n, StreetsPtr s, const Lanes *before) : net(std::move(n)
 	}
 }
 
-void Lanes::TurnsFrom(Lane from, Way to, std::vector<uint16_t> &out) const
+void Lanes::TurnsFrom(Lane from, Way to, std::vector<uint16_t> &out, bool tram) const
 {
 	out.clear();
 	const Crossing *c = this->At(this->EndOf(from));
 	if (!c) return;
-	for (size_t i = 0; i < c->turns.size(); i++) if (c->turns[i].from == from && (!to.edge || static_cast<const Way &>(c->turns[i].to) == to)) out.push_back(uint16_t(i));
+	for (size_t i = 0; i < c->turns.size(); i++) {
+		const Turn &t = c->turns[i];
+		if (!(t.from == from) || (to.edge && !(static_cast<const Way &>(t.to) == to))) continue;
+		if (tram ? from.index == 0 && t.to.index > 0 : t.rails) continue;
+		out.push_back(uint16_t(i));
+	}
 }
 const Turn *Lanes::Find(Lane from, Lane to) const
 {
