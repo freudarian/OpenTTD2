@@ -5,6 +5,8 @@
 #include "GameFramework/HUD.h"
 #include "GameFramework/Pawn.h"
 #include "RvSim.h"
+#include "rvui/sheet.h"
+#include "rvui/vehicles.h"
 #include "RvPlayer.generated.h"
 
 class ARvWorld;
@@ -14,7 +16,7 @@ class UCameraComponent;
 enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDrawTrack, RvStation, RvDepot, RvSignal, RvTrain, RvRemove, RvUndo, RvTools };
 
 /** What the buttons of the windows do. */
-enum class ERvAct : uint8 { OpenTrain, OpenDepot, Back, Close, Page, Add, Less, Buy, Run, Turn, Pass, ToDepot, Sell, Copy, Watch, Orders, Skip, Forget, Wait, Goto, Sheet, Town, Works, Station, Place, Borrow, Repay, Ask, ClosePage, PagePlace, OpenYard, BuyRoad, OpenShipyard, BuyShip, OpenHangar, BuyPlane, LetIn, Share, BuyFirm, Style, Pace, Loud, SaveNew, LoadSave, Menu, NewSet, NewStart, OrderDo, Taking, TakeFrom };
+enum class ERvAct : uint8 { OpenTrain, OpenDepot, Back, Close, Page, Add, Less, Buy, Run, Turn, Pass, ToDepot, Sell, Copy, Watch, Orders, Skip, Forget, Wait, Goto, Sheet, Town, Works, Station, Place, Borrow, Repay, Ask, ClosePage, PagePlace, OpenYard, BuyRoad, OpenShipyard, BuyShip, OpenHangar, BuyPlane, LetIn, Share, BuyFirm, Style, Pace, Loud, SaveNew, LoadSave, Menu, NewSet, NewStart, OrderDo, Taking, TakeFrom, Ui, UiGive };
 /** The windows for the company and the world. */
 enum ERvSheet { RvNoSheet, RvMoney, RvTowns, RvWorksList, RvStations, RvNews, RvOneTown, RvOneWorks, RvFirms, RvGame, RvNew };
 extern int32 GRvMusic; extern bool GRvMusicOn, GRvMusicSkip; extern FString GRvSong; ///< Music: volume from 0 to 10, the switch, a wish for the next song, and the song that has just begun.
@@ -81,6 +83,20 @@ public:
 	int32 Taking = 0;                  ///< 1: the orders of another vehicle are copied, 2: shared. The window asks which one.
 	bool bOrdering = false;            ///< Clicks on stations become orders.
 	TArray<FRvButton> Buttons;
+	/* The windows that the library Ui describes. See RvSheets.cpp. */
+	rvui::Ask Ui;
+	bool bUi = false, bUiAsked = false;
+	rvui::Button UiAsked;                    ///< The button that waits for a text, a number or a choice.
+	FString UiTyped;
+	int64 UiNumber = 0;
+	std::vector<rvui::Act> UiActs;           ///< What each thing that was drawn does: the value of its button is the place here.
+	std::vector<rvui::Button> UiNeeds;       ///< Buttons that ask something first: value -1 is the first one.
+	void OpenUi(const rvui::Ask& Ask);
+	void CloseUi();
+	void DoUi(const rvui::Act& Act);
+	void PressUi(int32 Value);
+	void GiveUi(int32 Value);
+	bool TypeUi(APlayerController* PC);
 	int32 Sheet = RvNoSheet, Scroll = 0;
 	FRvNewGame Fresh;   ///< What is chosen in the window for a new game.
 	bool bMenu = false; ///< The main menu lies over the world.
@@ -194,6 +210,7 @@ private:
 	UPROPERTY() TObjectPtr<class UTexture2D> ChartTexture;
 	const void* ChartShown = nullptr;
 	void DrawMenu(ARvPlayer& P, float S);
+	void DrawUi(ARvPlayer& P, float S);
 	void DrawPaper(ARvPlayer& P, float S);
 	TArray<FString> Wrap(const FString& Text, float Wide, UFont* Font, float Scale);
 	std::optional<rv::Line> Small;     ///< The newest line of news.

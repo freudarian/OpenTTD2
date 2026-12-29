@@ -135,8 +135,9 @@ void ARvPlayer::Play(float Delta)
 {
 	auto* PC = Cast<APlayerController>(GetController());
 	if (!PC) return;
-	auto Down = [&](const FKey& K) { return PC->IsInputKeyDown(K); };
-	auto Hit = [&](const FKey& K) { return PC->WasInputKeyJustPressed(K); };
+	const bool bTyping = TypeUi(PC); // A field takes all the keys, the mouse goes on.
+	auto Down = [&](const FKey& K) { return (!bTyping || K.IsMouseButton()) && PC->IsInputKeyDown(K); };
+	auto Hit = [&](const FKey& K) { return (!bTyping || K.IsMouseButton()) && PC->WasInputKeyJustPressed(K); };
 	const bool bFast = Down(EKeys::LeftShift);
 
 	const FRotator Flat(0, Yaw, 0);
@@ -166,6 +167,8 @@ void ARvPlayer::Play(float Delta)
 	const TPair<FKey, int32> Sheets[] = {{EKeys::F2, RvMoney}, {EKeys::F3, RvTowns}, {EKeys::F4, RvWorksList}, {EKeys::F6, RvStations}, {EKeys::F7, RvNews}};
 	if (World->Now().Map) for (const auto& [Which, What] : Sheets) if (Hit(Which)) OpenSheet(Sheet == What ? RvNoSheet : What);
 	if (Hit(EKeys::N)) bNames = !bNames;
+	/* The list of all vehicles. */
+	if (Hit(EKeys::F10) && World->Now().Map) { if (bUi) CloseUi(); else { rvui::Ask Fleet; Fleet.window = rvui::Window::Fleet; OpenUi(Fleet); } }
 	/* Pause, and the speed of the game. */
 	if (Hit(EKeys::Pause) || Hit(EKeys::P)) World->Pace = World->Pace > 0 ? 0 : 1;
 	if (Hit(EKeys::Add) || Hit(EKeys::Equals)) World->Pace = World->Pace >= 2 ? 4 : World->Pace >= 1 ? 2 : 1;
@@ -258,7 +261,8 @@ void ARvPlayer::Play(float Delta)
 	Mouse = Now;
 
 	const int32 Wheel = int32(Hit(EKeys::MouseScrollUp)) - int32(Hit(EKeys::MouseScrollDown));
-	if (Wheel != 0 && bInWindow) Scroll = FMath::Max(0, Scroll - Wheel * 3);
+	if (Wheel != 0 && bInWindow && bUi) { Ui.from = FMath::Max(0, Ui.from - Wheel * 3); World->WantSheet(&Ui); }
+	else if (Wheel != 0 && bInWindow) Scroll = FMath::Max(0, Scroll - Wheel * 3);
 	else if (Wheel != 0)
 	{
 		if ((Tool == RvDrawRoad || Tool == RvDrawTrack) && Down(EKeys::LeftControl)) Up = FMath::Clamp(Up + Wheel, -15.0, 60.0);
@@ -743,6 +747,14 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({0.2, [=, this] { for (const FRvButton& B : Buttons) if ((B.Act == ERvAct::Borrow || B.Act == ERvAct::Repay) && B.Value) { const FVector2D C = B.Box.GetCenter(); PC->SetMouseLocation(C.X, C.Y); return; } Check(false, TEXT("a button for the loan is missing")); }, [] {}});
 		Steps.Add(Tap(EKeys::LeftMouseButton));
 		Steps.Add({0.3, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(int32(World->Now().Loan / 100000) != OldCount, TEXT("a button changes the loan")); }});
+		/* The list of vehicles, which the library Ui describes. */
+		Steps.Add(Tap(EKeys::F10));
+		Steps.Add({0.3, [] {}, [=, this] { bool bFresh = false; const auto Made = World->UiSheet(bFresh); Check(bUi && Made && !Made->parts.empty() && !Made->title.empty(), TEXT("F10 opens the list of vehicles")); OldCount = Ui.sort; }});
+		Steps.Add({0.2, [=, this] { for (int32 i = Buttons.Num() - 1; i >= 0; i--) if (Buttons[i].Act == ERvAct::Ui && Buttons[i].Value >= 0 && Buttons[i].Value < int32(UiActs.size()) && UiActs[Buttons[i].Value].go && UiActs[Buttons[i].Value].go->sort != Ui.sort) { const FVector2D C = Buttons[i].Box.GetCenter(); PC->SetMouseLocation(C.X, C.Y); return; } Check(false, TEXT("the list has a column to sort by")); }, [] {}});
+		Steps.Add(Tap(EKeys::LeftMouseButton));
+		Steps.Add({0.3, [] {}, [=, this] { Check(bUi && Ui.sort != OldCount, TEXT("a click on the title of a column sorts the list")); }});
+		Steps.Add(Tap(EKeys::F10));
+		Steps.Add({0.2, [] {}, [=, this] { Check(!bUi, TEXT("F10 closes the list again")); }});
 		Steps.Add(Tap(EKeys::F3));
 		Steps.Add({0.2, [] {}, [=, this] { Check(Sheet == RvTowns, TEXT("F3 opens the list of towns")); }});
 		ClickButton(ERvAct::Town, -1);
@@ -1335,6 +1347,7 @@ void ARvHud::DrawHUD()
 	if (P->World->Now().Map) DrawCompany(*P, S);
 	DrawTrains(*P, S);
 	DrawMenu(*P, S);
+	DrawUi(*P, S);
 	DrawChart(*P, S);
 	DrawPaper(*P, S);
 	/* The words for the picture under the mouse, after a short wait. */

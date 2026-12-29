@@ -14,6 +14,7 @@
 #include "rv/layers.h"
 #include "rv/survey.h"
 #include "rv/sound.h"
+#include "rvui/sheet.h"
 #pragma pop_macro("OUT")
 #pragma pop_macro("IN")
 #pragma pop_macro("PI")
@@ -166,6 +167,8 @@ struct FRvMoment
 	rv::TracksPtr Tracks;
 	double Longest = 0;                                      ///< Metres, of the player's own trains.
 	uint64 Tick = 0;
+	TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Ui; ///< The open window of the library Ui, made between two steps.
+	uint32 UiVersion = 0;
 	TArray<FRvTrainView> Fleet;
 	std::shared_ptr<const std::map<uint32_t, bool>> Green;   ///< The signals that show green.
 	std::vector<rv::Wreck> Wrecks;

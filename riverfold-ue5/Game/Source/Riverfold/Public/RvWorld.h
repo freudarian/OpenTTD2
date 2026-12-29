@@ -274,6 +274,9 @@ protected:
 	void PlaySounds(float Delta);
 	void PlayMusic(float Real);
 public:
+	void WantSheet(const rvui::Ask* Ask);    ///< Which window of the library Ui is open. Null: none. Makes it at once.
+	TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> UiSheet(bool& bFresh) const; ///< Fresh: made for the question as it is now.
+	TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> UiNow; uint32 UiNowVersion = 0; uint64 UiNowTick = 0;
 	double SkyShift = 0; ///< Seconds that the weather is ahead, for a test that looks at a snowfall.
 	bool NextSnowfall(const rv::Vec2& At, double& From, double& Until) const;
 private:

@@ -266,6 +266,28 @@ int32 GRvLinesMade = 0, GRvLandMade = 0, GRvTiles = 0; // Counted for -RvSlow.
 static std::atomic<bool> GWantChart{false}; ///< The map window is open.
 void ARvWorld::WantChart(bool bOn) { GWantChart = bOn; }
 
+/* The open window of the library Ui. A step makes it again some times in a second; a click makes it at once, also while the game is paused. */
+static FCriticalSection GUiLock;
+static rvui::Ask GUiAsk;
+static std::atomic<uint32> GUiVersion{0};
+static std::atomic<bool> GUiOpen{false};
+void ARvWorld::WantSheet(const rvui::Ask* Ask)
+{
+	{ FScopeLock Lock(&GUiLock); GUiOpen = Ask != nullptr; if (Ask) GUiAsk = *Ask; GUiVersion++; }
+	if (!Ask || !Shared || !Shared->World) { UiNow.Reset(); return; }
+	Settle();
+	if (!Shared->World->Money()) { UiNow.Reset(); return; }
+	UiNow = MakeShared<const rvui::Sheet, ESPMode::ThreadSafe>(rvui::Make(*Shared->World, *Ask));
+	UiNowVersion = GUiVersion; UiNowTick = Shared->World->tick;
+}
+TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> ARvWorld::UiSheet(bool& bFresh) const
+{
+	const uint32 Version = GUiVersion;
+	if (Moment && Moment->Ui && Moment->UiVersion == Version && (!UiNow || Moment->Tick > UiNowTick)) { bFresh = true; return Moment->Ui; }
+	bFresh = UiNow && UiNowVersion == Version;
+	return UiNow ? UiNow : Moment ? Moment->Ui : nullptr;
+}
+
 /** The land with roads, tracks, buildings and stations on it, and where the vehicles are. */
 static TSharedPtr<const FRvChart, ESPMode::ThreadSafe> TakeChart(const World& W)
 {
@@ -526,6 +548,18 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRv
 	}
 	else { M->Books = Before->Books; M->Life = Before->Life; M->Towns = Before->Towns; }
 	if (GWantChart) M->Overview = !Before || !Before->Overview || W.tick % 20 == 0 ? TakeChart(W) : Before->Overview;
+	if (GUiOpen)
+	{
+		const uint32 Version = GUiVersion;
+		if (!Before || !Before->Ui || Before->UiVersion != Version || W.tick % 10 == 0)
+		{
+			rvui::Ask Asked;
+			{ FScopeLock Lock(&GUiLock); Asked = GUiAsk; }
+			M->Ui = MakeShared<const rvui::Sheet, ESPMode::ThreadSafe>(rvui::Make(W, Asked));
+		}
+		else M->Ui = Before->Ui;
+		M->UiVersion = Version;
+	}
 	M->Day = E->clock.day;
 	M->Date = E->Today();
 	M->bUnlimited = E->settings[Setting::Unlimited] != 0;
@@ -787,6 +821,7 @@ void ARvWorld::UpdateSky(float Delta)
 				WeatherMap->UpdateTextureRegions(0, 1, Region, 128 * 4, 4, Data, [](uint8* Old, const FUpdateTextureRegion2D* Regions) { FMemory::Free(Old); delete Regions; });
 			}
 		}
+		const bool bFirstWeather = WeatherAge > 1e8; // Right after loading the picture is made at once, so that a winter world does not begin green.
 		if (WeatherMap && !WeatherTask.IsValid() && WeatherAge > 1)
 		{
 			WeatherAge = 0;
@@ -825,6 +860,7 @@ void ARvWorld::UpdateSky(float Delta)
 				if (static bool bTimed = false; !bTimed) { bTimed = true; UE_LOG(LogTemp, Display, TEXT("Riverfold: the weather picture took %.0f ms"), (FPlatformTime::Seconds() - Start) * 1000); }
 				return Out;
 			});
+			if (bFirstWeather) { WeatherTask.Wait(); WeatherAge = 2; }
 		}
 	}
 	float Forced = 0;

@@ -369,6 +369,8 @@ void ARvPlayer::Press(const FRvButton& B)
 		}
 		break;
 		case ERvAct::Goto: { FVector P, F; if (World->TrainAt(Chosen, P, F)) { WantedFocus = FVector(P.X, P.Y, 0); WantedDistance = FMath::Min(WantedDistance, 400.0); } break; }
+		case ERvAct::Ui: PressUi(B.Value); break;
+		case ERvAct::UiGive: GiveUi(B.Value); break;
 		default: PressSheet(B);
 	}
 }

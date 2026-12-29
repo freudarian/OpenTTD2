@@ -21,6 +21,8 @@ namespace
 
 void ARvPlayer::OpenSheet(int32 New, uint32 About)
 {
+	if (New == 1000) { if (bUi) CloseUi(); else { rvui::Ask Fleet; Fleet.window = rvui::Window::Fleet; OpenUi(Fleet); } return; }
+	if (bUi && New != RvNoSheet) CloseUi();
 	if (New && Tool == RvTrain) ChooseTool(RvLook);
 	Sheet = New;
 	Subject = About;
@@ -177,8 +179,9 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 		return;
 	}
 	const TCHAR* Names[] = {TEXT("Money"), TEXT("Towns"), TEXT("Industries"), TEXT("Stations"), TEXT("News"), TEXT("Companies"), TEXT("Game")};
-	float X = Canvas->ClipX / 2 - 470 * S;
-	DrawRect(Back, X - 4 * S, 12 * S, 270 * S, 42 * S);
+	float X = Canvas->ClipX / 2 - 508 * S;
+	DrawRect(Back, X - 4 * S, 12 * S, 308 * S, 42 * S);
+	IconButton(P, int32(art::Icon::Train), TEXT("All vehicles (F10)"), X, 16 * S, S, ERvAct::Sheet, 1000, P.bUi, true);
 	static const art::Icon Pictures[] = {art::Icon::Money, art::Icon::Towns, art::Icon::Industries, art::Icon::Station, art::Icon::News, art::Icon::Companies, art::Icon::Game};
 	static const TCHAR* Keys[] = {TEXT(" (F2)"), TEXT(" (F3)"), TEXT(" (F4)"), TEXT(" (F6)"), TEXT(" (F7)"), TEXT(""), TEXT("")};
 	for (int32 i = 0; i < 7; i++)
@@ -683,6 +686,17 @@ void ARvPlayer::ShootSheets(float Delta)
 		Distance = WantedDistance = Far[FMath::Clamp(Shot, 0, 8)];
 		Pitch = WantedPitch = Shot == 8 ? -85 : -42;
 		Sheet = RvNoSheet; bChart = false;
+	}
+	/* With -RvUi: the list of vehicles of the library Ui, sorted and filtered in some ways. */
+	if (static const bool bList = FParse::Param(FCommandLine::Get(), TEXT("RvUi")); bList && TestWait < 0.05)
+	{
+		rvui::Ask Fleet;
+		Fleet.window = rvui::Window::Fleet;
+		if (Shot == 1) { Fleet.sort = 2; Fleet.down = true; }
+		if (Shot == 2) Fleet.kind = uint8(rvui::Kind::Train);
+		if (Shot == 3) Fleet.find = "2";
+		OpenUi(Fleet);
+		if (Shot == 4 && !UiNeeds.empty()) PressUi(-1);
 	}
 	/* With -RvFall: one snowfall from before it begins until after it has melted, each moment from near and from far. */
 	static const bool bFall = FParse::Param(FCommandLine::Get(), TEXT("RvFall"));
