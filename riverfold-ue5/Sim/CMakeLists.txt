@@ -32,7 +32,7 @@ endforeach()
 # Stations, ratings, loading and travellers.
 add_executable(rv_station tests/station.cpp)
 target_link_libraries(rv_station PRIVATE rv Threads::Threads)
-foreach(part platforms beside map stops reach rating loading travel wild large same)
+foreach(part platforms beside map stops reach rating loading travel share wild large same)
     add_test(NAME station_${part} COMMAND rv_station ${part})
 endforeach()
 # Trains, signals, orders and timetables.
@@ -78,7 +78,7 @@ endforeach()
 # Kinds of roads.
 add_executable(roadwork_test tests/roadwork_test.cpp)
 target_link_libraries(roadwork_test PRIVATE rv Threads::Threads)
-foreach(part crossings kinds highway change layers wild1 wild2 wild3 same)
+foreach(part crossings kinds highway change layers plots wild1 wild2 wild3 same)
     add_test(NAME roadwork_${part} COMMAND roadwork_test ${part})
 endforeach()
 # "What is here?" and the map window.
@@ -88,7 +88,7 @@ add_test(NAME survey COMMAND survey_test)
 # Buses, depots and roundabouts in a whole game.
 add_executable(street_test tests/street_test.cpp)
 target_link_libraries(street_test PRIVATE rv Threads::Threads)
-foreach(part toll line ring wild1 wild2 wild3 more1 more2 more3 same)
+foreach(part toll line share ring wild1 wild2 wild3 more1 more2 more3 same)
     add_test(NAME street_${part} COMMAND street_test ${part})
 endforeach()
 # Trains in a whole game.
@@ -139,7 +139,7 @@ endforeach()
 # Airports and aircraft: see Docs/aircraft.md.
 add_executable(air_test tests/air_test.cpp)
 target_link_libraries(air_test PRIVATE rv Threads::Threads)
-foreach(part lanes places fly crowd earn rules rig same)
+foreach(part lanes places fly crowd earn rules rig points same)
     add_test(NAME air_${part} COMMAND air_test ${part})
 endforeach()
 # Ships in the whole world.
@@ -184,6 +184,6 @@ target_link_libraries(rv_addon PRIVATE rv)
 add_executable(addon_test tests/addon_test.cpp)
 target_link_libraries(addon_test PRIVATE rv Threads::Threads)
 target_compile_definitions(addon_test PRIVATE RV_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}")
-foreach(part wrong round play same)
+foreach(part wrong round language play same)
     add_test(NAME addon_${part} COMMAND addon_test ${part})
 endforeach()

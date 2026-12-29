@@ -611,7 +611,7 @@ static void TestRig()
 	Check(WithRigs(t.st.Plan(), *t.e.Sites()) == t.st.Plan(), "nothing more to do");
 	Check(t.chart->Depth(best.site.Middle()) == 0, "ships go around it");
 	Check(!PlanRemoval(t.st.Plan(), 1, best.site.Middle()).ok, PlanRemoval(t.st.Plan(), 1, best.site.Middle()).problem);
-	Check(!t.st.Do(1, NameStation{landing, "Mine"}).ok, t.st.Do(1, NameStation{landing, "Mine"}).message);
+	Check(!t.st.Do(1, NameStation{landing, "Mine"}, t.e).ok, t.st.Do(1, NameStation{landing, "Mine"}, t.e).message);
 	const Vec2 a = land(t.stations[0]), b = land(t.stations[1]);
 	const uint32_t works[] = {t.e.Insert(Works::Refinery, Mm(a.x), Mm(a.y)), t.e.Insert(Works::Refinery, Mm(b.x), Mm(b.y))};
 	/* A town at their dock, so that the people of the rig have somewhere to go. */

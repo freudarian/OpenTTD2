@@ -4,13 +4,20 @@ name Alpine valley
 maker Riverfold
 version 1
 license CC0
-about A mountain railway, a narrow-gauge line, a covered bridge, a post bus, a cheese dairy and names for towns in the Alps.
+about A mountain railway, a narrow-gauge line, a covered bridge, a wooden station, a post bus, a cheese dairy and names for towns in the Alps.
 
 setting cost 100 50 200 10 Prices of its vehicles, in per cent
 setting dairy 1 0 1 1 Cheese dairies
 
 # With a sound and a model of your own in this folder, take away the # here and at picture:
 #file sound edelweiss-whistle sounds/whistle.ogg
+
+file language nl texts/nl.txt
+
+station mountain-chalet
+	like halt
+	name Mountain chalet
+	from 1890
 
 bridge covered-bridge
 	like timber-trestle

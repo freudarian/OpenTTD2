@@ -57,6 +57,7 @@ void World::Merged(uint8_t from, uint8_t to)
 void World::Closed(uint8_t company)
 {
 	this->PassProperty(company, 0);
+	this->stations->Leaves(company, 0);
 	std::vector<Corridor> sheds;
 	for (auto &[id, d] : this->railway->Plan()->depots) if (d.company == company) for (Corridor &c : PadsOf(d)) sheds.push_back(std::move(c));
 	for (auto &[id, y] : this->traffic->Plan()->yards) if (y.company == company) for (Corridor &c : PadsOf(y)) sheds.push_back(std::move(c));
@@ -137,7 +138,8 @@ Result World::Run(uint8_t player, const BuildStation &c, const Parallel &paralle
 	if (!this->stations) { r.message = "There are no stations here."; return r; }
 	const Vec2 half = this->land.Reach();
 	const StationDraft &d = c.draft;
-	if (d.kind >= StopKind::COUNT || d.style >= StationStyle::COUNT || d.tracks < 1 || d.tracks > 12) return r;
+	if (d.kind >= StopKind::COUNT || !Known(d.style) || d.tracks < 1 || d.tracks > 12) return r;
+	if (this->economy->Today().year < SpecOf(d.style).from) { r.message = "This kind of station does not exist yet."; return r; }
 	if (r.message = this->Council({d.ax / 1000.0, d.ay / 1000.0}, "a new station"); !r.message.empty()) return r;
 	auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, this->payer);
 	StationPlan plan = PlanStation(this->Here(), this->stations->Plan(), this->payer, d, {-half.x, -half.y, half.x, half.y}, around.get());
@@ -198,7 +200,7 @@ Result World::Run(uint8_t, const StationCommand &c, const Parallel &)
 {
 	Result r;
 	if (!this->stations) { r.message = "There are no stations here."; return r; }
-	Answer a = this->stations->Do(this->payer, c);
+	Answer a = this->stations->Do(this->payer, c, *this->economy);
 	r.ok = a.ok; r.message = a.message; r.cost = a.cost; r.id = a.id;
 	return r;
 }

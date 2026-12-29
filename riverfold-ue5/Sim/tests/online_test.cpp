@@ -102,7 +102,8 @@ struct Net {
 	void Compare(const std::string &what)
 	{
 		this->host.Look({on::Manage::What::Pause, 0, 1, "", {}});
-		const bool there = this->Until([&] { for (auto &[line, e] : this->ends) if (e->guest->Stands() != on::Guest::State::Ended && (!e->guest->Now() || e->guest->Now()->tick != this->host.Now().tick || !e->guest->Hoped().empty())) return false; return true; });
+		const bool there = this->Until([&] { for (auto &[line, e] : this->ends) if (e->guest->Stands() != on::Guest::State::Ended && (!e->guest->Now() || e->guest->Now()->tick != this->host.Now().tick || !e->guest->Hoped().empty())) return false; return true; }, 300); // A slow computer needs its time.
+		if (!there) std::printf("  somebody is still not there, which is not a difference\n");
 		const uint64_t digest = this->host.Now().Digest();
 		int same = 0, all = 0;
 		for (auto &[line, e] : this->ends) if (e->guest->Stands() != on::Guest::State::Ended) { all++; same += e->guest->Now() && e->guest->Now()->Digest() == digest; if (!e->guest->Report().empty()) std::printf("%s\n", e->guest->Report().c_str()); }

@@ -296,6 +296,18 @@ Hit Network::Nearest(Vec2 p, double reach, Kind kind, bool tunnels) const
 	return best;
 }
 
+Hit Network::NearestDoor(Vec2 p, double reach) const
+{
+	Hit best;
+	for (uint32_t id : this->Near(p.x - reach, p.y - reach, p.x + reach, p.y + reach)) {
+		const Edge &e = *this->edges[id];
+		if (e.kind != Kind::Road || !HasDoors(e.road)) continue;
+		const Hit h = NearestOn(e.line, e.Spacing(), p);
+		if (h.distance <= reach && h.distance < best.distance) best = {id, h.s, h.distance};
+	}
+	return best;
+}
+
 uint32_t Network::AddNode(Vec3 p)
 {
 	auto n = std::make_shared<Node>();

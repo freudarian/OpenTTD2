@@ -53,7 +53,7 @@ struct Sculpt {
 	int32_t from_x = 0, from_y = 0, to_x = 0, to_y = 0, to_level = 0; ///< Millimetres, for Brush::Slope: an even slope from `level` at the first place to `to_level` at the second.
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.brush, s.x, s.y, s.radius, s.strength, s.microseconds, s.level, s.stroke, s.from_x, s.from_y, s.to_x, s.to_y, s.to_level); }
 };
-struct Build { Draft draft; std::vector<Draft> more{}; std::vector<TreeRow> rows{}; std::vector<WallRow> walls{}; template <class S, class A> static void Fields(S &s, A &a) { a(s.draft, s.more); a.Since(2, s.rows); a.Since(2, s.walls); } }; ///< All of them, or nothing. More: for instance both curves of SlipsAt(), or a second track beside the first. At most 30. For many layers and rows of trees, see LayOut().
+struct Build { Draft draft; std::vector<Draft> more{}; std::vector<TreeRow> rows{}; std::vector<WallRow> walls{}; std::vector<PlotRow> plots{}; template <class S, class A> static void Fields(S &s, A &a) { a(s.draft, s.more); a.Since(2, s.rows); a.Since(2, s.walls); a.Since(3, s.plots); } }; ///< All of them, or nothing. More: for instance both curves of SlipsAt(), or a second track beside the first. At most 30. For many layers and rows of trees, see LayOut().
 struct Remove { int32_t x = 0, y = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y); } };      ///< The nearest platform, stop, road, track or house. Millimetres.
 struct PlaceTrain { int32_t x = 0, y = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y); } };  ///< Puts the train of the player on a track.
 /** Another kind for a bridge that exists, while the traffic goes on. */
@@ -144,6 +144,7 @@ public:
 	/** What a Build with all its lines and rows of trees would do. */
 	struct Preview { std::vector<Plan> plans; std::string problem; Vec3 where; int64_t cost = 0; int trees = 0; ///< New ones.
 		WallPlan walls;
+		std::vector<District> plots;                     ///< The areas of the building plots, to draw them.
 	};
 	Preview Try(const Build &build, uint8_t company = 1) const; ///< On the thread of the game.
 	std::shared_ptr<const Surroundings> Around(uint8_t company = 1) const; ///< For MakePlan, as this company would build. Null in the test region. The same rule about threads.
@@ -195,6 +196,7 @@ private:
 		uint8_t square_owner = 0;                        ///< And after it.
 		std::vector<uint32_t> walls_made;
 		std::vector<WallPtr> walls_gone;
+		std::vector<uint32_t> plots;                     ///< Districts that were made.
 		int32_t opinion = 0;                             ///< Of this town, and how it changed.
 	};
 	std::shared_ptr<const MapPlan> map;
@@ -390,6 +392,9 @@ private:
 	std::vector<Corridor> PadsNear(Vec2 low, Vec2 high) const;
 	bool FreeForTree(Vec2 p, const Network *net = nullptr, double beside = 0) const; ///< @param net Null: the roads and tracks of now. @param beside Above 0: a tree in a row, this far from the edge of a road.
 	int PlantRow(Woods &woods, const Plan &line, const TreeRow &row, const Network *net) const;
+	std::vector<District> PlotsFor(const Plan &line, const std::vector<PlotRow> &rows, std::string &problem) const;
+	void ForgetPlots(uint32_t town);
+	Result PutPlots(uint8_t player, const Plan &line, const std::vector<PlotRow> &rows);
 	Result PlantRows(uint8_t player, const Plan &line, const std::vector<TreeRow> &rows);
 	static constexpr int WOOD_PARTS = 31;                ///< The woods of a map take so many steps for a month, so that none takes long.
 	void NextMonth(int part);

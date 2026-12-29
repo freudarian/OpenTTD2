@@ -348,7 +348,7 @@ static void TestWild(uint32_t seed)
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x0256b90df2741ef0;
+	constexpr uint64_t EXPECTED = 0x3f06d2907bf47666;
 	uint64_t digest[2];
 	const NewGame game = Rich(3);
 	auto play = [&](int k) {
@@ -387,11 +387,12 @@ static void TestLayers()
 		const Plan plan = MakePlan(w.land, *w.Net(), *w.Houses(), line, w.Around().get());
 		beside = LayOut(*w.Net(), plan, design);
 		if (!beside.problem.empty()) std::printf("  %s\n", beside.problem.c_str());
-		return Build{line, beside.more, beside.rows, beside.walls};
+		return Build{line, beside.more, beside.rows, beside.walls, beside.plots};
 	};
 	Draft bend = Road(RoadKind::Street, p, p + Vec2{420, 90});
 	bend.has_dir = true; bend.dx = Mm(p.x + 100); bend.dy = Mm(p.y);
 	for (const Design &d : OwnDesigns()) {
+		if (std::any_of(d.left.begin(), d.left.end(), [](const Layer &l) { return l.what == Layer::What::Plots; })) continue; // See TestPlots.
 		LayerPlan b;
 		const Build c = command(bend, d, b);
 		const World::Preview look = w.Try(c);
@@ -450,9 +451,74 @@ static void TestLayers()
 	Check(w.Do({1, odd}, Threads).ok, "a row without length does nothing");
 }
 
+/** Building plots: the town fills them, in the strip and nowhere before it. */
+static void TestPlots()
+{
+	NewGame game = Rich(4);
+	game.settings[Setting::Creative] = 1;
+	World w(game, Threads);
+	std::string why;
+	LayerPlan beside;
+	Draft line;
+	Build c;
+	uint32_t town = 0;
+	const Design *design = nullptr;
+	for (const Design &d : OwnDesigns()) if (d.name == "Garden street") design = &d;
+	for (const auto &[id, t] : w.Cities()->list) {
+		if (t.people < 500) continue;
+		for (int k = 0; k < 24 && !town; k++) {
+			const Vec2 out{Cos(k * PI / 12), Sin(k * PI / 12)}, m = t.Centre() + out * (t.Radius() * 1.12 + 150);
+			bool dry = true;
+			for (int j = -4; j <= 4; j++) for (int i = -9; i <= 9; i++) { const Vec2 q = m + out.Left() * (20 * i) + out * (12 * j); const double z = w.land.Height(q.x, q.y); dry &= z > 2 && w.land.Water(q.x, q.y, z) == Terrain::NO_WATER; }
+			if (!dry) continue;
+			line = Road(RoadKind::Street, m - out.Left() * 170, m + out.Left() * 170);
+			beside = LayOut(*w.Net(), MakePlan(w.land, *w.Net(), *w.Houses(), line, w.Around().get()), *design);
+			c = {line, beside.more, beside.rows, beside.walls, beside.plots};
+			const World::Preview look = w.Try(c);
+			if (beside.problem.empty() && look.problem.empty() && look.plots.size() >= 4) town = id;
+		}
+		if (town) break;
+	}
+	Check(town != 0 && beside.plots.size() == 2, "there is a place for plots at the edge of a town", town);
+	const uint64_t before = Undone(w);
+	const size_t had = w.Cities()->districts.size();
+	Result r = w.Do({1, c}, Threads);
+	Check(r.ok && w.Cities()->districts.size() > had, "a street with plots " + r.message, double(w.Cities()->districts.size()));
+	w.Do({1, Undo{}}, Threads);
+	Check(w.Cities()->districts.size() == had && Undone(w) == before, "one undo takes the plots back too");
+	w.Do({1, Redo{}}, Threads);
+	Check(w.Cities()->districts.size() > had, "and Redo makes them again");
+	/* The town fills them, also without another street to it. */
+	auto look = [&](int &in, int &loose, int &work) {
+		in = loose = work = 0;
+		const Vec2 a{line.ax / 1000.0, line.ay / 1000.0}, b{line.bx / 1000.0, line.by / 1000.0}, m = (a + b) * 0.5;
+		const Vec2 along = (b - a) * (1 / (b - a).Length());
+		for (const BuildingPtr &o : w.Cities()->buildings.Near(m - Vec2{260, 260}, m + Vec2{260, 260})) {
+			const Vec2 at = o->p.XY() - m;
+			if (std::abs(at.Dot(along)) > 140 || std::abs(at.Cross(along)) > 48) continue;
+			bool whole = false;
+			for (const District &d : w.Cities()->districts) {
+				if (!d.plots || !d.Has(o->p.XY())) continue;
+				whole = true;
+				for (int j = -1; j <= 1; j += 2) for (int i = -1; i <= 1; i += 2) whole &= d.Has(o->p.XY() + o->Front().Left() * ((o->width / 2.0 - 1) * i) + o->Front() * ((o->depth / 2.0 - 1) * j));
+			}
+			(whole ? in : loose)++;
+			work += SpecOf(o->kind).homes == 0;
+		}
+	};
+	int in = 0, loose = 0, work = 0;
+	look(in, loose, work);
+	Check(in == 0 && loose == 0, "nobody lives there yet", in + loose);
+	r = w.Do({1, GrowTown{town, 60}}, Threads);
+	look(in, loose, work);
+	Check(r.ok && in >= 12, "the town builds on the plots first", in);
+	Check(loose == 0 && work == 0, "in the strip behind the trees, and only homes there", loose + work);
+	Check(Healthy(w, why) && Copied(w, why), "saved and loaded " + why);
+}
+
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"crossings", TestCrossings}, {"kinds", TestKinds}, {"highway", TestHighway}, {"change", TestChange}, {"layers", TestLayers}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(6); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"crossings", TestCrossings}, {"kinds", TestKinds}, {"highway", TestHighway}, {"change", TestChange}, {"layers", TestLayers}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(6); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

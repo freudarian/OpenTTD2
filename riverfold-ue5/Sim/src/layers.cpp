@@ -10,12 +10,15 @@ const std::vector<Design> &OwnDesigns()
 	auto trees = [](int32_t wide, TreeKind kind = TreeKind::Mix) { Layer l; l.what = W::Trees; l.wide = wide; l.tree = kind; return l; };
 	auto road = [](RoadKind kind) { Layer l; l.what = W::Road; l.road = kind; return l; };
 	auto edge = [](W what) { Layer l; l.what = what; return l; };
+	auto plots = [](int32_t wide, uint8_t wish = 0, uint8_t dense = 1) { Layer l; l.what = W::Plots; l.wide = wide; l.wish = wish; l.dense = dense; return l; };
 	static const std::vector<Design> list = {
 		{"River promenade", {grass(1000), road(RoadKind::Cyclepath), trees(8000), road(RoadKind::Footpath)}, {trees(8000)}},
 		{"Green lane", {trees(7000)}, {trees(7000)}},
 		{"City boulevard", {trees(7000), road(RoadKind::Tramway), grass(1500), road(RoadKind::Cyclepath)}, {trees(7000), road(RoadKind::Cyclepath)}},
 		{"Stone quay", {trees(7000), road(RoadKind::Footpath), grass(1000), edge(W::Wall)}, {trees(7000)}},
 		{"Steps to the water", {grass(1000), road(RoadKind::Cyclepath), trees(8000), edge(W::Steps)}, {trees(7000)}},
+		{"New street", {plots(26000)}, {plots(26000)}},
+		{"Garden street", {trees(5000), plots(30000, 1, 0)}, {trees(5000), plots(30000, 1, 0)}},
 		{"Cycle road", {grass(1500), road(RoadKind::Cyclepath)}, {grass(1500), road(RoadKind::Cyclepath)}},
 	};
 	return list;
@@ -58,6 +61,7 @@ LayerPlan LayOut(const Network &net, const Plan &line, const Design &design)
 			if (l.what == Layer::What::Road && (l.road >= RoadKind::COUNT || l.road == RoadKind::Highway)) { out.problem = "A highway can't be a layer. Draw it as the line itself."; return out; }
 			if (&l != &layers.back() && edge(l)) { out.problem = "A wall or steps can only be the last layer of a side."; return out; }
 			if (l.what >= Layer::What::COUNT || (!builds && (l.wide < 0 || l.wide > MOST_BESIDE))) { out.problem = "This layer has a wrong size."; return out; }
+			if (l.what == Layer::What::Plots && l.wide < MIN_PLOTS) { out.problem = "Building plots must be at least 14 m deep."; return out; }
 			const double half = builds ? l.what == Layer::What::Track ? 2.3 : RulesOf(Kind::Road, l.road).side : edge(l) ? 0.5 : l.wide / 2000.0;
 			if (builds && built) x += GAP;
 			const double at = x + half;
@@ -77,6 +81,7 @@ LayerPlan LayOut(const Network &net, const Plan &line, const Design &design)
 	for (const Item &item : items) {
 		const Layer &l = *item.layer;
 		if (l.what == Layer::What::Trees) { out.rows.push_back({mm(item.at), l.wide, l.tree, mm(a), mm(b)}); continue; }
+		if (l.what == Layer::What::Plots) { out.plots.push_back({mm(item.at), l.wide, l.wish, l.floors, l.dense, mm(a), mm(b)}); continue; }
 		if (edge(l)) { out.walls.push_back({mm(item.at + (item.at < 0 ? -item.half : item.half)), l.what == Layer::What::Steps, mm(a), mm(b)}); continue; }
 		Draft d;
 		d.kind = l.what == Layer::What::Track ? Kind::Track : Kind::Road;

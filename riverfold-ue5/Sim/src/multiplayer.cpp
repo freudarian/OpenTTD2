@@ -115,6 +115,8 @@ std::string TextOf(const Command &command)
 				[](const BuyPlane &) { return "buys an aircraft"; },
 				[](const SellPlane &) { return "sells an aircraft"; },
 				[](const CopyPlane &) { return "copies an aircraft"; },
+				[](const PutPoint &) { return "puts down a point for aircraft"; },
+				[](const DropPoint &) { return "takes away a point for aircraft"; },
 				[](const CloseAirport &p) { return p.closed ? "closes an airport for landings" : "opens an airport for landings"; },
 				[](const RunTrain &r) { return r.run ? "lets an aircraft fly again" : "holds an aircraft on the ground"; },
 				[](const SendToDepot &) { return "sends an aircraft to a hangar"; },

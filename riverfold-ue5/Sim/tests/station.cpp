@@ -361,10 +361,10 @@ static void TestStops()
 	const uint32_t first = t.st.all.begin()->first;
 	const Station &s = t.st.all.at(first);
 	Check(!s.name.empty() && s.homes > 0 && s.pull > 0 && (s.accepts >> int(Cargo::People) & 1), "a stop in the town has people around it", s.homes);
-	Check(!t.st.Do(2, NameStation{first, "Mine"}).ok && t.st.Do(1, NameStation{first, " Clock Tower "}).ok && s.name == "Clock Tower", "the owner can give it another name");
-	Check(t.st.all.size() < 2 || !t.st.Do(1, NameStation{t.st.all.rbegin()->first, "Clock Tower"}).ok, "but not a name that exists");
+	Check(!t.st.Do(2, NameStation{first, "Mine"}, t.e).ok && t.st.Do(1, NameStation{first, " Clock Tower "}, t.e).ok && s.name == "Clock Tower", "the owner can give it another name");
+	Check(t.st.all.size() < 2 || !t.st.Do(1, NameStation{t.st.all.rbegin()->first, "Clock Tower"}, t.e).ok, "but not a name that exists");
 	int32_t x = s.x;
-	Check(t.st.Do(1, MoveLabel{first, s.x + 50000, s.y}).ok && s.x == x && s.label_x == x + 50000, "moving the label does not change distances");
+	Check(t.st.Do(1, MoveLabel{first, s.x + 50000, s.y}, t.e).ok && s.x == x && s.label_x == x + 50000, "moving the label does not change distances");
 
 	/* Joining. */
 	Test j;
@@ -405,7 +405,7 @@ static void TestReach()
 	const Catchment coal = WhoIsServed(*t.st.Plan(), near, t.Here(), t.e), homes = WhoIsServed(*t.st.Plan(), town, t.Here(), t.e);
 	Check(same && (coal.brings >> int(Cargo::Coal) & 1) && !(homes.brings >> int(Cargo::Coal) & 1) && (homes.brings >> int(Cargo::Mail) & 1) && homes.people > 0, "who a station reaches is known before the first vehicle", homes.people);
 	/* Only for its own industry. */
-	Check(!t.st.Do(1, ServeOnly{town, mine}).ok && t.st.Do(1, ServeOnly{near, mine}).ok, "a station can serve one industry only");
+	Check(!t.st.Do(1, ServeOnly{town, mine}, t.e).ok && t.st.Do(1, ServeOnly{near, mine}, t.e).ok, "a station can serve one industry only");
 	/* Nothing comes before the first vehicle. */
 	std::vector<TestCar> cars;
 	Run(t, cars, 3000);
@@ -577,6 +577,49 @@ struct Three : Test {
 	}
 };
 
+/** Two companies that share a station: people change between them, and each has its own part. */
+static void TestShare()
+{
+	Test t(21);
+	t.Town("West", -8000, 0, 150); t.Town("Middle", 0, 0, 150); t.Town("East", 8000, 0, 150);
+	const uint32_t west = t.Add(-8000, 60), middle = t.Add(0, 60), east = t.Add(8000, 60, StopKind::Rail, 200, 2);
+	std::vector<TestCar> cars;
+	for (int i = 0; i < 2; i++) {
+		cars.emplace_back(1 + i, 1, std::vector<uint32_t>{west, middle}, Cargo::People, 60, 3); cars.back().wait = 400 * i;
+		cars.emplace_back(11 + i, 2, std::vector<uint32_t>{middle, east}, Cargo::People, 60, 3); cars.back().c.company = 2; cars.back().wait = 400 * i;
+	}
+	auto lines = [&] { t.st.SetLine(1, 1, {west, middle}, 2, 60); t.st.SetLine(2, 2, {middle, east}, 2, 60); };
+	lines();
+	Run(t, cars, tune::MONTH_TICKS);
+	Check(!t.st.MayStop(middle, 2) && !t.st.PartFor(middle, 2) && t.st.WayFrom(west, east) < 0 && t.st.lines.at(2).stops[0] == 0, "a station of another company is closed: " + cars[1].c.why);
+	Check(!t.st.Do(1, ShareStations{1}, t.e).ok && !t.st.Do(1, ShareStations{9}, t.e).ok, "only with another company that exists");
+	const LayoutPtr before = t.st.Plan();
+	Check(t.st.Do(1, ShareStations{2}, t.e).ok && t.st.MayStop(middle, 2) && !t.st.MayStop(east, 1) && t.st.Plan() != before, "one lets the other in, and vehicles look again");
+	lines();
+	Run(t, cars, 12 * tune::MONTH_TICKS);
+	const uint32_t part = t.st.PartFor(middle, 2);
+	Check(part > PART_STEP && t.st.all.at(part).company == 2 && t.st.all.at(part).name == t.st.all.at(middle).name && t.st.Healthy(), "the guest has a part of its own", part);
+	Check(t.st.WayFrom(west, east) > 0 && t.st.WayFrom(east, west) > 0 && t.st.WayFrom(middle, east) < 0 && t.st.WayOn(middle, east, Cargo::People) > 0, "there is a way with both of them", double(t.st.WayFrom(west, east)));
+	int goes = 0, shares = 0;
+	for (int i = 0; i < 60; i++) {
+		Run(t, cars, 500);
+		for (const Packet &p : t.st.all.at(part).waiting.packets) { goes += !p.credits.empty(); for (const Credit &c : p.credits) shares += c.company == 1; }
+	}
+	Check(goes > 0 && shares > 0, "people from the west wait for the vehicles of the guest, and both are paid", goes);
+	Check(t.st.all.at(part).homes > 0 && t.st.all.at(middle).homes > 0 && std::abs(t.st.all.at(part).homes + t.st.all.at(middle).homes - t.st.all.at(west).homes) < t.st.all.at(west).homes / 5, "the people of the town are divided, not counted twice", t.st.all.at(part).homes);
+	for (const Packet &p : t.st.all.at(west).waiting.packets) if (PART_STEP <= p.goal) Check(false, "a goal is a place, not a part");
+	Check(!t.st.Do(2, NameStation{middle, "Mine"}, t.e).ok && !t.st.Do(2, NameStation{part, "Mine"}, t.e).ok && t.st.Do(1, NameStation{middle, "Joint"}, t.e).ok && t.st.all.at(part).name == "Joint", "only the owner gives it a name");
+	Check(Balanced(t, cars), "nothing gets lost in between");
+	/* Saved and loaded. */
+	Stations copy(1);
+	Check(copy.Restore(t.st.Save()) && copy.Digest() == t.st.Digest() && copy.MayStop(middle, 2), "saved and loaded");
+	/* And closed again. */
+	t.st.Do(1, ShareStations{2, false}, t.e);
+	lines();
+	for (int m = 0; m < 40 && t.st.PartFor(middle, 2); m++) Run(t, cars, tune::MONTH_TICKS);
+	Check(!t.st.PartFor(middle, 2) && t.st.WayFrom(west, east) < 0 && t.st.guests.empty() && Balanced(t, cars), "without leave the part goes, and the way too");
+}
+
 static void TestTravel()
 {
 	Three t(false);
@@ -642,7 +685,7 @@ static void TestTravel()
 
 	/* The simple way. */
 	Three any(false);
-	any.st.Do(1, GoalRule{Cargo::People, false});
+	any.st.Do(1, GoalRule{Cargo::People, false}, any.e);
 	Run(any, any.cars, YEAR);
 	bool none = true;
 	for (const Packet &p : any.st.all.at(any.a).waiting.packets) none &= p.goal == 0;
@@ -790,14 +833,14 @@ static void TestSame()
 		if (p.ok) h(std::as_const(*p.layout));
 	}
 	std::printf("      digest 0x%016llx\n", (unsigned long long)h.hash);
-	constexpr uint64_t EXPECTED = 0x8a7c1ae17f89ef4e;
+	constexpr uint64_t EXPECTED = 0x798115b881ea1f9f;
 	Check(h.hash == EXPECTED, "the same as on every other computer");
 }
 
 int main(int argc, char **argv)
 {
 	struct Part { const char *name; void (*run)(); };
-	static const Part parts[] = {{"platforms", TestPlatforms}, {"beside", TestBeside}, {"map", TestMap}, {"stops", TestStops}, {"reach", TestReach}, {"rating", TestRating}, {"loading", TestLoading}, {"travel", TestTravel}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
+	static const Part parts[] = {{"platforms", TestPlatforms}, {"beside", TestBeside}, {"map", TestMap}, {"stops", TestStops}, {"reach", TestReach}, {"rating", TestRating}, {"loading", TestLoading}, {"travel", TestTravel}, {"share", TestShare}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
 	bool found = false;
 	for (const Part &p : parts) if (argc < 2 || !std::strcmp(argv[1], p.name)) { p.run(); found = true; }
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);

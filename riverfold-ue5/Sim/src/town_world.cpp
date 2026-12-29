@@ -258,6 +258,7 @@ void World::TownMonth(TownData &t)
 		if (far < 0 && LikeOf(i.kind) == Works::WaterTower && day - i.last_got < 45) all.Got(t.id, 0, Cargo::Water, 1, day);
 	}
 	all.Month(t.id, day);
+	this->ForgetPlots(t.id);
 	t.speed = all.SpeedOf(t, *this->map, day);
 	static constexpr int32_t STEPS[] = {500, 1000, 2000, 5000, 10000, 20000, 50000, 100000};
 	for (int32_t step : STEPS) if (t.people >= step && t.largest < step && t.past.size() > 1) this->economy->Tell(NewsKind::TownGrows, 1, 0, {Party::Type::Town, t.id}, t.x, t.y, t.name + " now has more than " + std::to_string(step) + " people.", t.name);
@@ -392,6 +393,69 @@ Result World::Run(uint8_t, const AskTown &c)
 	return r;
 }
 
+std::vector<District> World::PlotsFor(const Plan &line, const std::vector<PlotRow> &rows, std::string &problem) const
+{
+	std::vector<District> out;
+	if (!this->towns) { problem = "There are no living towns here."; return out; }
+	if (rows.size() > 24) { problem = "A line can have at most 12 layers on each side."; return out; }
+	size_t have = 0;
+	for (const District &d : this->towns->districts) have += d.plots != 0;
+	const TownData *near = this->towns->At(line.path.At(line.path.length / 2), 400);
+	for (double s : {0.0, line.path.length}) if (!near) near = this->towns->At(line.path.At(s), 400);
+	if (!near) { problem = "No town is close enough to build here. Building plots must lie within 400 m of a town."; return out; }
+	for (const PlotRow &r : rows) {
+		if (std::abs(int64_t(r.apart)) > MOST_BESIDE || r.wide < MIN_PLOTS || r.wide > MOST_BESIDE || r.wish >= uint8_t(Wish::COUNT) || r.dense > 2 || r.cut_a < 0 || r.cut_b < 0) { problem = "This layer has a wrong size."; return {}; }
+		const double a = r.cut_a / 1000.0, b = line.path.length - r.cut_b / 1000.0, middle = r.apart / 1000.0, half = r.wide / 2000.0;
+		if (b - a < 10) { problem = "This line is too short for building plots."; return {}; }
+		const int pieces = int((b - a) / 300) + 1;
+		for (int k = 0; k < pieces; k++) {
+			District d;
+			d.wish = Wish(r.wish); d.floors = r.floors; d.dense = r.dense; d.plots = near->id;
+			const double from = a + (b - a) * k / pieces, to = a + (b - a) * (k + 1) / pieces;
+			const int n = std::max(1, int((to - from) / 12));
+			for (int back = 0; back < 2; back++) for (int i = 0; i <= n; i++) {
+				const double s = from + (to - from) * (back ? n - i : i) / n;
+				const Vec2 q = line.path.At(s) + line.path.Direction(s).Left() * (middle + (back == (middle > 0) ? half : -half));
+				d.corners.push_back(int32_t(std::llround(q.x * 1000)));
+				d.corners.push_back(int32_t(std::llround(q.y * 1000)));
+			}
+			out.push_back(std::move(d));
+		}
+	}
+	if (have + out.size() > 2000) { problem = "There are too many building plots on this map."; return {}; }
+	return out;
+}
+
+Result World::PutPlots(uint8_t player, const Plan &line, const std::vector<PlotRow> &rows)
+{
+	Result r;
+	Past p;
+	for (District &d : this->PlotsFor(line, rows, r.message)) {
+		d.id = this->towns->next_district++;
+		p.plots.push_back(d.id);
+		this->towns->districts.push_back(std::move(d));
+	}
+	if (!r.message.empty()) return r;
+	this->Pay(0, p, r);
+	this->Remember(player, std::move(p));
+	r.ok = true;
+	return r;
+}
+
+/** Plots whose road is gone are ordinary land again. */
+void World::ForgetPlots(uint32_t town)
+{
+	std::erase_if(this->towns->districts, [&](const District &d) {
+		if (d.plots != town) return false;
+		const size_t front = d.corners.size() / 4;
+		for (size_t i = 0; i < front; i++) {
+			const Vec2 q{d.corners[2 * i] / 1000.0, d.corners[2 * i + 1] / 1000.0};
+			if (this->net->NearestDoor(q, 60).edge) return false;
+		}
+		return true;
+	});
+}
+
 Result World::Run(uint8_t, const DrawDistrict &c)
 {
 	auto &list = this->towns->districts;
@@ -399,18 +463,20 @@ Result World::Run(uint8_t, const DrawDistrict &c)
 	if (c.district.id != 0 && old == list.end()) return No("This district does not exist.");
 	const District &d = c.remove ? *old : c.district;
 	if (c.remove && c.district.id == 0) return No("This district does not exist.");
-	if (d.corners.size() < 6 || d.corners.size() > 128 || d.corners.size() % 2 || d.wish >= Wish::COUNT || d.dense > 2 || (d.road && !HasDoors(RoadKind(d.road - 1))) || list.size() > 500) return No("This area is not possible.");
+	if (d.corners.size() < 6 || d.corners.size() > 128 || d.corners.size() % 2 || d.wish >= Wish::COUNT || d.dense > 2 || (d.road && !HasDoors(RoadKind(d.road - 1))) || std::count_if(list.begin(), list.end(), [](const District &o) { return o.plots == 0; }) > 500) return No("This area is not possible.");
 	/* The council of the town in the middle of the area decides. */
 	int64_t x = 0, y = 0;
 	for (size_t i = 0; i < d.corners.size(); i += 2) { x += d.corners[i]; y += d.corners[i + 1]; }
 	const int64_t n = int64_t(d.corners.size() / 2);
+	const uint32_t plots = c.district.id && !c.remove && old->corners == d.corners ? old->plots : 0; // Plots with other corners are an ordinary district.
 	const TownData *t = this->towns->At({double(x / n) / 1000, double(y / n) / 1000}, 400);
 	if (!t) return No("There is no town near this area.");
 	if (!this->Creative() && this->economy->settings[Setting::Councils] > 0 && t->OpinionOf(this->payer) < 200) return No("The council of " + t->name + " only listens to companies with a good name. Yours is " + OpinionWord(t->OpinionOf(this->payer)) + ".");
 	Result r = Yes();
 	if (c.remove) { list.erase(old); return r; }
-	if (c.district.id) { *old = d; r.id = d.id; return r; }
+	if (c.district.id) { *old = d; old->plots = plots; r.id = d.id; return r; }
 	list.push_back(d);
+	list.back().plots = 0;
 	list.back().id = r.id = this->towns->next_district++;
 	return r;
 }
@@ -544,6 +610,7 @@ Result World::Run(uint8_t, const RemoveTown &c)
 	const Vec2 p = t->second.Centre();
 	for (const BuildingPtr &b : this->towns->buildings.Near(p - Vec2{r, r}, p + Vec2{r, r})) if (b->town == c.town) this->Demolish(*b);
 	this->towns->list.erase(t);
+	std::erase_if(this->towns->districts, [&](const District &d) { return d.plots == c.town; });
 	this->stations->rights.erase(c.town);
 	this->RefreshSpots();
 	return Yes();

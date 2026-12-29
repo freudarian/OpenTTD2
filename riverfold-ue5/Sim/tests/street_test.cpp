@@ -195,6 +195,47 @@ static void TestLine()
 }
 
 /** A road of another company between two streets, with a stop on it: buses and cars pay there. */
+/** A bus of one company at the stops of another. */
+static void TestShare()
+{
+	World w = NewWorld(29, 4);
+	std::string why;
+	Bus b = Connect(w);
+	Check(b.ok, "two stops and a depot in a town " + b.why);
+	if (!b.ok) return;
+	w.Do({0, EconomyCommand{StartCompany{}}, 0}, Threads);
+	Result shed;
+	for (const EdgePtr &e : w.Net()->edges) {
+		if (!e || e->kind != Kind::Road || e->Length() < 40 || (e->path.At(e->Length() / 2) - b.centre).Length() > 900) continue;
+		Command c = Work(RoadTool::Yard, e->path.At(e->Length() / 2) + e->path.Direction(e->Length() / 2).Left() * 5);
+		c.company = 2;
+		if ((shed = w.Do(c, Threads)).ok) break;
+	}
+	Check(shed.ok, "the other company has a depot " + shed.message);
+	const Result bus = w.Do({1, TrafficCommand{BuyRoad{shed.id, BusOf(w.Money()->Today().year)}}, 2}, Threads);
+	Order there, back;
+	there.target = b.to; back.target = b.from;
+	Result r = w.Do({1, TrafficCommand{SetOrders{bus.id, {there, back}}}, 2}, Threads);
+	Check(bus.ok && !r.ok, "it can't stop at the stops of the first one: " + r.message + bus.message);
+	Check(w.Do({1, StationCommand{ShareStations{2}}, 1}, Threads).ok && w.Do({1, TrafficCommand{SetOrders{bus.id, {there, back}}}, 2}, Threads).ok, "until that one shares them");
+	w.Do({1, TrafficCommand{RunTrain{bus.id, true}}, 2}, Threads);
+	Check(SameCopy(w, why), "saved and loaded " + why);
+	Buy(w, b);
+	Check(Run(w, 24000, why), "both drive " + why);
+	const RoadVehicle &v = w.Roads()->vehicles.at(bus.id);
+	const uint32_t part = w.Stops()->PartFor(b.to, 2);
+	Check(part && w.Stops()->all.at(part).rated.contains(Cargo::People) && v.earned + v.earned_before > 0, "the guest has passengers and earns money", double(v.earned + v.earned_before) / 100);
+	Check(SameCopy(w, why), "saved and loaded " + why);
+	w.Do({1, StationCommand{ShareStations{2, false}}, 1}, Threads);
+	Check(SameCopy(w, why) && Run(w, 3000, why) && SameCopy(w, why), "closed again: the bus waits for other orders " + why);
+	const Service &line = w.Stops()->lines.at(w.Roads()->vehicles.at(bus.id).list);
+	Check(line.stops == std::vector<uint32_t>{0, 0}, "and nobody counts on it any more", double(line.stops[0]));
+	w.Do({1, StationCommand{ShareStations{2}}, 1}, Threads);
+	Run(w, 2000, why);
+	Check(w.Do({0, EconomyCommand{CloseCompany{2}}, 0}, Threads).ok, "the second company closes");
+	Check(Run(w, 200, why) && SameCopy(w, why) && w.Stops()->guests.empty(), "a company that is gone is no guest " + why);
+}
+
 static void TestToll()
 {
 	World w = NewWorld(29, 4);
@@ -359,7 +400,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x826e244b26d492c5;
+	constexpr uint64_t EXPECTED = 0xcecc3b5fc4bfd552;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);
@@ -371,7 +412,7 @@ static void TestSame()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"toll", TestToll}, {"ring", TestRing}, {"wild1", [] { Wilder(1, 300, Threads, true); }}, {"wild2", [] { Wilder(2, 300, Threads, true); }}, {"wild3", [] { Wilder(3, 300, Threads, true); }}, {"more1", [] { for (uint32_t seed = 10; seed < 12; seed++) Wilder(seed, 250, Threads, true); }}, {"more2", [] { for (uint32_t seed = 12; seed < 14; seed++) Wilder(seed, 250, Threads, true); }}, {"more3", [] { for (uint32_t seed = 14; seed < 16; seed++) Wilder(seed, 250, Threads, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"share", TestShare}, {"toll", TestToll}, {"ring", TestRing}, {"wild1", [] { Wilder(1, 300, Threads, true); }}, {"wild2", [] { Wilder(2, 300, Threads, true); }}, {"wild3", [] { Wilder(3, 300, Threads, true); }}, {"more1", [] { for (uint32_t seed = 10; seed < 12; seed++) Wilder(seed, 250, Threads, true); }}, {"more2", [] { for (uint32_t seed = 12; seed < 14; seed++) Wilder(seed, 250, Threads, true); }}, {"more3", [] { for (uint32_t seed = 14; seed < 16; seed++) Wilder(seed, 250, Threads, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

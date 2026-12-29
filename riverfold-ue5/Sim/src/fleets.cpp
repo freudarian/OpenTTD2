@@ -201,6 +201,48 @@ template <> Answer Planes::Run(uint8_t company, const CloseAirport &c, Scene &)
 	for (auto &[id, s] : this->planes) if ((s.goal == c.field || !s.goal) && (s.Aloft() || s.phase == Phase::Parked)) this->Forget(s);
 	return {true, "", 0, c.field};
 }
+template <> Answer Planes::Run(uint8_t company, const PutPoint &c, Scene &scene)
+{
+	const Vec2 p{c.x / 1000.0, c.y / 1000.0};
+	if (scene.place.map ? !scene.place.map->Inside(p.x, p.y) : p.Length() > 1e5) return No("This is outside the map.");
+	int mine = 0;
+	std::set<std::string> used;
+	for (auto &[id, x] : this->points) {
+		used.insert(x.name);
+		if (x.company != company) continue;
+		mine++;
+		if ((x.At() - p).Length() < POINT_APART) return No("There is a point here already: " + x.name + ".");
+	}
+	if (mine >= POINTS_MOST) return No("You have " + std::to_string(POINTS_MOST) + " points, which is the most.");
+	const TownSpot *town = nullptr;
+	for (const TownSpot &t : scene.place.towns) if (!town || (t.centre - p).Length() < (town->centre - p).Length()) town = &t;
+	const std::string name = town ? "Over " + town->name : "Sky point";
+	AirPoint x;
+	x.id = this->next++; x.company = company; x.x = c.x; x.y = c.y; x.name = name;
+	for (int n = 2; used.contains(x.name); n++) x.name = name + " " + std::to_string(n);
+	this->points[x.id] = x;
+	return {true, "", 0, x.id};
+}
+template <> Answer Planes::Run(uint8_t company, const DropPoint &c, Scene &)
+{
+	auto p = this->points.find(c.point);
+	if (p == this->points.end()) return No("This point no longer exists.");
+	if (p->second.company != company) return No(p->second.name + " belongs to another company.");
+	this->points.erase(p);
+	for (auto &[id, s] : this->planes) if (s.via == c.point || s.phase == Phase::Parked) this->Forget(s);
+	return {true, "", 0, c.point};
+}
+template <> Answer Planes::Run(uint8_t company, const NameMark &c, Scene &)
+{
+	std::string name = c.name.substr(0, 40);
+	std::erase_if(name, [](char x) { return uint8_t(x) < 32; });
+	if (name.empty()) return No("Give it a name.");
+	auto p = this->points.find(c.id);
+	if (p == this->points.end() || p->second.company != company) return No("This is not yours.");
+	for (auto &[id, x] : this->points) if (id != c.id && x.name == name) return No("This name is used already.");
+	p->second.name = name;
+	return {true, "", 0, c.id};
+}
 Answer Planes::ToDepot(uint8_t company, uint32_t unit, bool stay, Scene &scene) { return this->Run(company, SendToDepot{unit, stay}, scene); }
 
 Answer Planes::Do(uint8_t company, const PlaneCommand &command, Scene &scene)
@@ -224,6 +266,7 @@ std::string Planes::BadSwap(uint16_t from, uint16_t to) const
 Dispatch::Mark Planes::MarkOf(OrderKind kind, uint32_t id) const
 {
 	if (kind == OrderKind::Depot) if (const Base *b = this->BaseOf(id); b && b->plan && b->plan->field.hangars) return {true, b->company, "the hangar"};
+	if (kind == OrderKind::Waypoint) if (auto p = this->points.find(id); p != this->points.end()) return {true, p->second.company, p->second.name};
 	return {};
 }
 Vec3 Planes::PlaceOf(const Unit &unit) const
@@ -241,11 +284,13 @@ std::vector<Planes::Warning> Planes::WarningsOf(const PlaneModel &m, const std::
 	std::vector<Warning> out;
 	auto say = [&](bool refuse, const std::string &text) { for (const Warning &w : out) if (w.text == text) return; out.push_back({refuse, text}); };
 	std::vector<const Base *> stops;
+	std::vector<std::vector<Vec2>> over(1); // The points before each stop, and at last those behind all of them.
 	std::vector<std::string> names;
 	const Layout &layout = *scene.stations.Plan();
 	auto name = [&](const Base &b) { auto s = scene.stations.all.find(b.station); return s == scene.stations.all.end() ? std::string("this place") : s->second.name; };
 	auto good = [&](const Base &b) { return b.plan ? Fits(b.plan->spec, m.span / 10.0, m.length / 10.0) && (m.Rises() || b.plan->field.runways) : m.Rises(); };
 	for (const Order &o : orders) {
+		if (o.kind == OrderKind::Waypoint) if (auto p = this->points.find(o.target); p != this->points.end()) over.back().push_back(p->second.At());
 		if (o.kind != OrderKind::Station && o.kind != OrderKind::Depot) continue;
 		const Base *best = nullptr;
 		bool any = false;
@@ -259,12 +304,19 @@ std::vector<Planes::Warning> Planes::WarningsOf(const PlaneModel &m, const std::
 			continue;
 		}
 		if (!best) continue;
-		stops.push_back(best);
+		stops.push_back(best); over.emplace_back();
 		if (!m.Rises() && best->plan->field.length < m.runway) say(false, Text("The runway of %s is %d m long, but the %s needs %d m. It can crash there.", name(*best).c_str(), int(best->plan->field.length), m.name, int(m.runway)));
 	}
-	if (scene.economy.settings[Setting::AirRange]) for (size_t i = 0; i < stops.size() && stops.size() > 1; i++) {
+	if (scene.economy.settings[Setting::AirRange]) for (size_t i = 0; i < stops.size(); i++) {
 		const Base &a = *stops[i], &b = *stops[(i + 1) % stops.size()];
-		if (const double far = (a.middle - b.middle).Length(); far > m.range) say(true, Text("%s and %s are %.1f km apart, and the %s flies %.1f km at most.", name(a).c_str(), name(b).c_str(), far / 1000, m.name, m.range / 1000.0));
+		std::vector<Vec2> way = over[i + 1];
+		if (i + 1 == stops.size()) way.insert(way.end(), over[0].begin(), over[0].end());
+		if (stops.size() == 1 && way.empty()) break;
+		double far = 0;
+		Vec2 at = a.middle;
+		for (Vec2 p : way) { far += (p - at).Length(); at = p; }
+		far += (b.middle - at).Length();
+		if (far > m.range) say(true, Text(way.empty() ? "%s and %s are %.1f km apart, and the %s flies %.1f km at most." : "From %s to %s it is %.1f km over the points, and the %s flies %.1f km at most.", name(a).c_str(), name(b).c_str(), far / 1000, m.name, m.range / 1000.0));
 	}
 	return out;
 }
@@ -285,6 +337,7 @@ void Planes::Closed(uint8_t company, Scene &scene)
 	std::vector<uint32_t> gone;
 	for (auto &[id, s] : this->planes) if (s.company == company) gone.push_back(id);
 	for (uint32_t id : gone) this->Remove(id, scene);
+	std::erase_if(this->points, [&](auto &p) { return p.second.company == company; });
 	this->ListsClosed(company);
 }
 
@@ -380,7 +433,7 @@ uint64_t Planes::Digest() const { Hasher h; h(*this); return h.hash; }
 std::shared_ptr<const Planes> Planes::Copy() const
 {
 	auto to = std::make_shared<Planes>(0);
-	to->planes = this->planes; to->wrecks = this->wrecks; to->closed = this->closed;
+	to->planes = this->planes; to->wrecks = this->wrecks; to->closed = this->closed; to->friends = this->friends; to->points = this->points;
 	to->lists = this->lists; to->groups = this->groups; to->swaps = this->swaps; to->habits = this->habits; to->offers = this->offers;
 	to->random = this->random; to->next = this->next; to->year = this->year; to->model_year = this->model_year; to->busy = this->busy;
 	return to;
@@ -392,6 +445,7 @@ bool Planes::Healthy(const Layout &) const
 	auto good = [](double v, double most) { return std::isfinite(v) && std::abs(v) < most; };
 	auto fine = [&](Vec2 p) { return good(p.x, 1e6) && good(p.y, 1e6); };
 	for (auto &[id, x] : this->lists) if (x.id != id) return false;
+	for (auto &[id, p] : this->points) if (p.id != id) return false;
 	for (const AirWreck &w : this->wrecks) if (w.model >= PlaneModels().size() || !fine({w.p.x, w.p.y})) return false;
 	for (auto &[id, s] : this->planes) {
 		if (s.id != id || s.model >= PlaneModels().size() || !this->lists.contains(s.list) || !fine(s.p) || !fine(s.dir) || std::abs(s.dir.Length() - 1) > 0.01) return false;

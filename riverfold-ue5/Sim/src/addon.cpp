@@ -11,16 +11,18 @@ static constexpr size_t LONGEST_TEXT = 400000, MOST_ADDONS = 64, MOST_LINES = 12
 static constexpr int MOST_KINDS = 250; ///< Of houses and of industries, because their numbers are one byte.
 static constexpr int FOREVER = 9999;
 
-static const char *const GOODS[] = {"train", "road", "ship", "aircraft", "house", "industry", "cargo", "names", "bridge", "track"};
+static const char *const GOODS[] = {"train", "road", "ship", "aircraft", "house", "industry", "cargo", "names", "bridge", "track", "station"};
 static const char *const YES_NO[] = {"no", "yes"};
 static const char *const LOOKS[] = {"people", "bags", "heap", "logs", "stack", "sacks", "animals", "tank", "crates", "containers", "rolls", "safe"};
 static const char *const RAILS[] = {"plain", "electric", "monorail", "maglev"}; // The keys of what is built in.
+static const char *const STYLES[] = {"halt", "village", "town", "glass"};
+static const StyleSpec OWN_STYLES[] = {{"Halt", 0}, {"Village station", 0}, {"Town station", 0}, {"Glass hall", 0}};
 static const char *const CLIMATES[] = {"mild", "north", "south", "toy"};
 static const char *const SIZES[] = {"hamlet", "village", "town", "city"};
 static const char *const CLASSES[] = {"producer", "factory", "user"};
 static const char *const SITINGS[] = {"hills", "farmland", "woods", "shore", "wells", "near-water", "flat", "away-from-houses", "in-town", "warm", "offshore"};
 static const char *const PARTS[] = {"hall", "shed", "office", "barn", "silo", "tank", "chimney", "cooler", "headframe", "pump", "crane", "belt", "windmill", "tower", "yard", "heap", "pond", "pier"};
-static_assert(std::size(GOODS) == size_t(Good::COUNT) && std::size(RAILS) == size_t(Rail::COUNT) && std::size(CLIMATES) == size_t(Climate::COUNT) && std::size(PARTS) == size_t(PartKind::COUNT));
+static_assert(std::size(GOODS) == size_t(Good::COUNT) && std::size(RAILS) == size_t(Rail::COUNT) && std::size(STYLES) == size_t(StationStyle::COUNT) && std::size(OWN_STYLES) == size_t(StationStyle::COUNT) && std::size(CLIMATES) == size_t(Climate::COUNT) && std::size(PARTS) == size_t(PartKind::COUNT));
 static_assert(std::size(LOOKS) == size_t(CargoLook::Safe) + 1 && std::size(SITINGS) == size_t(Siting::Offshore) + 1 && std::size(CLASSES) == size_t(WorksClass::User) + 1);
 
 const char *WordOf(Good kind) { return GOODS[std::min(size_t(kind), std::size(GOODS) - 1)]; }
@@ -375,6 +377,11 @@ struct Form {
 		this->Number("beside", s.room, 1, 0, 10);
 		this->Choice("canals", s.water, YES_NO);
 	}
+	void Thing(StyleSpec &s)
+	{
+		this->Text("name", s.name, 40);
+		this->Number("from", s.from, 1, 0, FOREVER);
+	}
 	void Thing(RailSpec &s)
 	{
 		this->Text("name", s.name, 40);
@@ -495,6 +502,7 @@ std::string Odd(const BuildingSpec &s)
 }
 std::string Odd(const CargoSpec &) { return ""; }
 std::string Odd(const BridgeSpec &) { return ""; }
+std::string Odd(const StyleSpec &) { return ""; }
 std::string Odd(const RailSpec &s)
 {
 	if (s.from < 1) return "Say from which year it is there, such as: from 1964.";
@@ -542,6 +550,7 @@ static std::unique_ptr<Catalog> BuiltIn()
 	keys(Good::House, c->houses, c->houses.size()); keys(Good::Industry, c->works, c->works.size()); keys(Good::Cargo, c->cargos, size_t(CARGOS)); keys(Good::Bridge, c->bridges, c->bridges.size());
 	c->from[size_t(Good::Bridge)][0].key.clear(); // Auto is a choice, not a bridge.
 	for (size_t k = 0; k < std::size(RAILS); k++) c->from[size_t(Good::Track)].push_back({RAILS[k], int32_t(k), "", -1});
+	for (size_t k = 0; k < std::size(STYLES); k++) { c->styles.push_back(OWN_STYLES[k]); c->from[size_t(Good::Station)].push_back({STYLES[k], int32_t(k), "", -1}); }
 	/* The numbers after the last built-in ones mean "none", so nothing real may stand there. */
 	c->houses.push_back(c->houses.back());
 	c->houses.back().once = true; c->houses.back().homes = c->houses.back().jobs = 0;
@@ -553,6 +562,7 @@ static std::unique_ptr<Catalog> BuiltIn()
 	c->bridges.back().from = FOREVER + 1;
 	c->rails.push_back(OwnRail(Rail::Maglev));
 	c->rails.back().from = 0; // From no year at all.
+	c->styles.push_back({"", FOREVER + 1}); c->from[size_t(Good::Station)].push_back({});
 	c->from[size_t(Good::Bridge)].push_back({}); c->from[size_t(Good::Track)].push_back({});
 	c->from[size_t(Good::Cargo)].push_back({}); // NOTHING.
 	c->from[size_t(Good::House)].push_back({}); c->from[size_t(Good::Industry)].push_back({});
@@ -573,6 +583,7 @@ template <class C, class F> static auto With(C &c, Good kind, F &&f)
 		case Good::Cargo: return f(c.cargos);
 		case Good::Bridge: return f(c.bridges);
 		case Good::Track: return f(c.rails);
+		case Good::Station: return f(c.styles);
 		default: return f(c.names);
 	}
 }
@@ -786,6 +797,8 @@ const BuildingSpec &SpecOf(BuildingKind kind) { const auto &all = Goods().houses
 template <> uint64_t Beyond<Works>() { const size_t n = Goods().works.size(); return n > size_t(WORKS) + 1 ? n : size_t(WORKS); }
 template <> uint64_t Beyond<BuildingKind>() { const size_t n = Goods().houses.size(); return n > size_t(BUILDINGS) + 1 ? n : size_t(BUILDINGS); }
 template <> uint64_t Beyond<BridgeKind>() { const size_t n = Goods().bridges.size(); return n > size_t(BridgeKind::COUNT) + 1 ? n : size_t(BridgeKind::COUNT); }
+template <> uint64_t Beyond<StationStyle>() { const size_t n = Goods().styles.size(); return n > size_t(StationStyle::COUNT) + 1 ? n : size_t(StationStyle::COUNT); }
+const StyleSpec &SpecOf(StationStyle style) { const auto &all = Goods().styles; return all[size_t(style) < all.size() ? size_t(style) : size_t(StationStyle::COUNT)]; }
 template <> uint64_t Beyond<Rail>() { const size_t n = Goods().rails.size(); return n > size_t(Rail::COUNT) + 1 ? n : size_t(Rail::COUNT); }
 template <> uint64_t Beyond<NameStyle>() { const size_t n = Goods().names.size(); return size_t(NameStyle::COUNT) + (n ? n + 1 : 0); }
 

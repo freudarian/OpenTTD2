@@ -1,5 +1,6 @@
 // Riverfold: checks of add-ons. addon_test PART runs one part.
 #include "common.h"
+#include "rv/language.h"
 #include "rv/addon.h"
 #include "rv/save.h"
 #include <fstream>
@@ -57,6 +58,41 @@ static void TestWrong()
 }
 
 /** What Describe writes can be read again, for everything that is built in. */
+static void TestLanguage()
+{
+	std::ifstream in(std::string(RV_SOURCE) + "/../AddOns/alpine-valley/texts/nl.txt", std::ios::binary);
+	std::stringstream text;
+	text << in.rdbuf();
+	Language nl;
+	std::vector<Language::Problem> wrong;
+	Check(nl.Read(text.str(), wrong) && nl.key == "nl" && nl.Size() > 8, "the example can be read" + (wrong.empty() ? "" : ": " + wrong[0].text), double(nl.Size()));
+	auto says = [&](const char *en, const char *to) { const std::string s = nl.Say(en); Check(s == to, s); };
+	says("This station no longer exists.", "Dit station bestaat niet meer.");
+	says("Elmwater West belongs to another company.", "Elmwater West is van een ander bedrijf.");
+	says("Edelwald now takes mountain cheese.", "Edelwald neemt nu bergkaas aan.");
+	says("There are 12 trains in this depot.", "In dit depot staan 12 treinen.");
+	says("There are 1 trains in this depot.", "In dit depot staat 1 trein.");
+	says("Nobody translated this {1}.", "Nobody translated this {1}.");
+	Check(nl.Knows("Covered bridge") && !nl.Knows("Stone bridge"), "what is not known can be collected");
+	Language more;
+	const bool read = more.Read("en {1} of {2}\nto {2}: {1}\nen The {1} of {2} is gone.\nto {2} heeft geen {1} meer.\nen {2} for {1}\nto {1}{2}\n", wrong);
+	Check(read && more.Say("The mayor of Elm of West is gone.") == "West: Elm heeft geen mayor meer.", "the longest sentence fits first: " + more.Say("The mayor of Elm of West is gone."));
+	Check(more.Say("a for b") == "ba", "gaps may change their order, and touch in the translation");
+	wrong.clear();
+	for (const char *bad : {"en {0} x\n", "en {1}{2} x\n", "en {1}\n", "to first\n", "en a {1} a {1}\n", "en a\nto {1}\n", "what is this\n", "en \xff\xfe\n", "en }\n", "en\n"}) { Language l; const size_t n = wrong.size(); Check(!l.Read(bad, wrong) && wrong.size() > n, std::string("refused: ") + (wrong.empty() ? "" : wrong.back().text)); }
+	/* Nonsense must not hang or crash. */
+	Random r{5};
+	for (int i = 0; i < 3000; i++) {
+		std::string t;
+		for (int k = int(r.Below(120)); k > 0; k--) { static const char *const part[] = {"en ", "to ", "one ", "{1}", "{2}", "{", "}", " ", "a", "ab", "\n", "7"}; t += part[r.Below(12)]; }
+		Language l;
+		l.Read(t, wrong);
+		wrong.clear();
+		for (const char *s : {"a", "ab ab ab", "a7a a7a", "", " a a a a a a a a a a a"}) if (l.Say(s).size() > 100000) Check(false, "too long");
+	}
+	Check(true, "nonsense does no harm");
+}
+
 static void TestRound()
 {
 	int all = 0, bad = 0;
@@ -154,6 +190,20 @@ static uint64_t Play(bool check, int days)
 		if (check) {
 			const Cargo cheese = Cargo(all.Find(Good::Cargo, "alpine-valley:cheese"));
 			Check(Known(cheese) && cheese > NOTHING && TownTakes(cheese) && LikeOf(cheese) == Cargo::Food, "a new cargo", int(cheese));
+			const StationStyle chalet = StationStyle(all.Find(Good::Station, "alpine-valley:mountain-chalet"));
+			Check(Known(chalet) && chalet > StationStyle::COUNT && LikeOf(chalet) == StationStyle::Halt && SpecOf(chalet).from == 1890 && !Known(StationStyle::COUNT), "a new kind of station", int(chalet));
+			bool built = false;
+			for (const EdgePtr &road : w.Net()->edges) {
+				if (!road || road->kind != Kind::Road || road->Length() < 40 || built) continue;
+				const Vec2 at = road->path.At(road->Length() / 2) + road->path.Direction(road->Length() / 2).Left() * 5;
+				BuildStation b;
+				b.draft.kind = StopKind::Bus; b.draft.ax = b.draft.bx = int32_t(std::lround(at.x * 1000)); b.draft.ay = b.draft.by = int32_t(std::lround(at.y * 1000));
+				b.draft.style = StationStyle::COUNT;
+				Check(!w.Do({1, b}, Threads).ok, "a kind that is not there is refused");
+				b.draft.style = chalet;
+				built = w.Do({1, b}, Threads).ok;
+			}
+			Check(built && w.Stops()->all.begin()->second.style == chalet, "a stop that looks like it");
 			bool van = false;
 			for (const TrainModel &m : TrainModels()) van |= !m.engine && m.Takes(cheese);
 			Check(van, "wagons that carry it");
@@ -185,7 +235,7 @@ static uint64_t Play(bool check, int days)
 
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0xc421a8fbbd1a4a1a;
+	static constexpr uint64_t EXPECTED = 0x1d7b939435bca598;
 	const uint64_t now = Play(false, 60);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with add-ons is the same as on other computers");
@@ -193,7 +243,7 @@ static void TestSame()
 
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"wrong", TestWrong}, {"round", TestRound}, {"play", [] { Play(true, 60); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"wrong", TestWrong}, {"round", TestRound}, {"language", TestLanguage}, {"play", [] { Play(true, 60); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

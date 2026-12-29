@@ -10,6 +10,9 @@ namespace rv {
 
 enum class StopKind : uint8_t { Rail, Bus, Truck, Dock, Air, COUNT };
 enum class StationStyle : uint8_t { Halt, Village, Town, Glass, COUNT }; ///< Only the look.
+template <> uint64_t Beyond<StationStyle>(); ///< Add-ons bring more, from COUNT + 1. LikeOf() says which built-in one fits.
+struct StyleSpec { const char *name; int32_t from; }; ///< From which year it can be chosen.
+const StyleSpec &SpecOf(StationStyle style);
 constexpr double PLATFORM_TOP = 0.76;      ///< Above the top of the rails.
 constexpr double SLAB_ONE = 4, SLAB_TWO = 7; ///< Width with a track on one side, and on both.
 double PlatformEdge(double radius);        ///< From the middle of the track. The same formula as in Art.
@@ -241,7 +244,7 @@ struct Station {
 	struct Here { int64_t since = 0; uint32_t line = 0, berth = 0; uint64_t wants = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.since, s.line, s.berth, s.wants); } }; ///< Wants: one bit for each kind that it can load.
 	uint32_t id = 0;
 	uint8_t company = 0;
-	uint32_t part_of = 0;                  ///< The part that a company has in a station for everybody (company 0): its own rating, and what waits for its ships. It comes and goes by itself. Orders name the station for everybody.
+	uint32_t part_of = 0;                  ///< The part that a company has in a station for everybody (company 0) or of a friend: its own rating, and what waits for its ships. It comes and goes by itself. Orders name the station for everybody.
 	std::string name;
 	bool named = false;
 	int32_t x = 0, y = 0;                  ///< The sign. Distances for payment are measured from here, so it never moves by itself.
@@ -279,7 +282,9 @@ struct MoveLabel { uint32_t station = 0; int32_t x = 0, y = 0; template <class S
 struct ServeOnly { uint32_t station = 0, industry = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.station, s.industry); } };  ///< 0: everything again.
 struct SetStyle { uint32_t station = 0; StationStyle style = StationStyle::Village; template <class S, class A> static void Fields(S &s, A &a) { a(s.station, s.style); } };
 struct GoalRule { Cargo kind = Cargo::People; bool real = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.real); } }; ///< Whether this cargo has a real destination. Only for the host.
-using StationCommand = std::variant<NameStation, MoveLabel, ServeOnly, SetStyle, GoalRule>;
+/** The vehicles of this company may stop at all stations of the one that gives the command. Each has its own rating there, and people change between both. */
+struct ShareStations { uint8_t company = 0; bool on = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.company, s.on); } };
+using StationCommand = std::variant<NameStation, MoveLabel, ServeOnly, SetStyle, GoalRule, ShareStations>;
 
 class Stations {
 public:
@@ -287,6 +292,7 @@ public:
 	std::map<uint32_t, Service> lines;
 	uint64_t real = 1ull << int(Cargo::People) | 1ull << int(Cargo::Mail); ///< Kinds with a real destination.
 	Random random;
+	std::map<uint8_t, std::vector<uint8_t>> guests; ///< Companies that may stop at the stations of this one, in order.
 	std::map<uint32_t, uint8_t> rights;    ///< Towns where only one company may take new people and mail.
 	std::vector<Heard> heard;              ///< Whoever steps the vehicles empties this in the same tick, so it is not saved.
 
@@ -295,7 +301,7 @@ public:
 
 	/** Puts a plan, or an older layout for undo, into the world. New stations get a name. What waits in a station that disappears is lost. */
 	void SetLayout(LayoutPtr now, Economy &economy, const Place &place, StationStyle style = StationStyle::Village);
-	Answer Do(uint8_t company, const StationCommand &command);
+	Answer Do(uint8_t company, const StationCommand &command, const Economy &economy);
 	void Step(Economy &economy, const Place &place);
 	void Merged(uint8_t from, uint8_t to);
 
@@ -317,7 +323,11 @@ public:
 	uint32_t ChooseBerth(const std::vector<Option> &options, double train_length) const;
 	static double StopAt(double platform, double train, int where) { return train >= platform ? platform : where == 0 ? train : where == 1 ? (platform + train) / 2 : platform; } ///< Place of its front. 0 near, 1 middle, 2 far.
 
-	uint32_t PartFor(uint32_t station, uint8_t company) const; ///< Where this company loads: the station itself, or its part of one for everybody. 0: it has none yet.
+	uint32_t PartFor(uint32_t station, uint8_t company) const; ///< Where this company loads: the station itself, or its part of one for everybody or of a friend. 0: it has none yet.
+	bool MayStop(uint32_t station, uint8_t company) const;     ///< It is their own, for everybody, or of a company that shares its stations with them.
+	static uint32_t PlaceOf(uint32_t station) { return station % PART_STEP; } ///< The station that a part belongs to. All parts of one place are a short walk apart.
+	void Leaves(uint8_t company, uint8_t heir);                ///< It is gone, or belongs to another one.
+	int32_t RatingAt(uint32_t place, Cargo kind) const;        ///< Of all parts together.
 
 	/** What goes from one station to another, for the map. A transfer counts from its first station to each place where it gets out. */
 	struct Way { uint32_t from = 0, to = 0; Cargo kind = Cargo::People; auto operator<=>(const Way &) const = default; template <class S, class A> static void Fields(S &s, A &a) { a(s.from, s.to, s.kind); } };
@@ -329,6 +339,7 @@ public:
 	std::vector<Pull> ReasonsOf(const Station &station, Cargo kind, int64_t tick) const; ///< What makes the rating, in thousandths.
 	Drop DropAt(const Station &station, const Caller &caller, Cargo kind) const;
 	int64_t WayFrom(uint32_t station, uint32_t goal, Cargo kind = Cargo::People) const; ///< Ticks that a traveller expects. -1: no way.
+	int64_t WayOn(uint32_t station, uint32_t goal, Cargo kind) const; ///< As WayFrom, also with the vehicles of other companies that stop there.
 	struct Wish { uint32_t town; int32_t people; }; ///< Travellers in a month who find no way.
 	std::vector<Wish> WishesOf(uint32_t town, const Place &place) const; ///< The largest first.
 	static int FullOf(const std::vector<Hold> &holds); ///< Per cent.
@@ -337,7 +348,7 @@ public:
 	std::vector<uint8_t> Save() const;
 	bool Restore(const std::vector<uint8_t> &bytes);
 	bool Healthy() const;                    ///< Whether the fields make sense, after loading.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.all, s.lines, s.real, s.rights, s.random.state, s.layout, s.ways, s.next_way, s.next_look); a.Since(2, s.flows); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.all, s.lines, s.real, s.rights, s.random.state, s.layout, s.ways, s.next_way, s.next_look); a.Since(2, s.flows); a.Since(3, s.guests); }
 
 private:
 	/** The time from each station to one goal. */
@@ -348,6 +359,7 @@ private:
 	};
 	uint32_t OpenPart(uint32_t station, uint8_t company); ///< As PartFor, and makes one.
 	void DropParts();
+	template <class F> void EachPart(uint32_t place, F f) const { for (auto s = this->all.lower_bound(PART_STEP); s != this->all.end(); ++s) if (s->second.part_of == place) f(s->first, s->second); }
 	LayoutPtr layout = std::make_shared<const Layout>();
 	std::map<uint32_t, Ways> ways;         ///< For each goal * 64 + kind.
 	uint32_t next_way = 0, next_look = 0;  ///< Where the work goes on in the next tick.
@@ -363,6 +375,7 @@ private:
 	uint32_t ChooseGoal(const Station &from, Cargo kind, bool may_stay);
 	bool Boards(const Station &station, const Caller &caller, const Packet &packet) const;
 	bool First(const Station &station, const Caller &caller, Cargo kind) const; ///< Nobody who came earlier is still loading this.
+	Station &NextFor(Station &station, const Caller &caller, const Packet &packet);
 	bool Unload(Station &station, Caller &caller, Hold &hold, Economy &economy, int32_t units);
 	bool LoadUp(Station &station, Caller &caller, Hold &hold, Economy &economy, int32_t units);
 };
