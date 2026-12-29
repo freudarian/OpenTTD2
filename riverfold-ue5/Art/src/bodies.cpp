@@ -565,7 +565,7 @@ void MakeRoof(Shape &s, Body body, Cover cover)
 		edge(at(wide, first, low), at(wide, last, low), f.x);
 		edge(at(-wide, last, low), at(-wide, first, low), -f.x);
 	}
-	for (Triangle &t : s.triangles) if (t.paint.surface == Surface::Tile) t.paint.tinted = true; // Each house has its own colour: RoofTint.
+	for (Triangle &t : s.triangles) if (t.paint.surface == Surface::Tile && t.paint.rough < .9) t.paint.tinted = true; // Each house has its own colour: RoofTint.
 }
 
 /* ---- Feet. ---- */

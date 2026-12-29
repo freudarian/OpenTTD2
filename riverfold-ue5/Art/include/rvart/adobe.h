@@ -1,0 +1,12 @@
+// Riverfold: houses of the south. BuildTown uses them when TownArt::clime is Hot; there is no need to call this.
+#pragma once
+#include "rvart/town.h"
+
+namespace rv::art {
+
+constexpr double ADOBE_BAY = 3, ADOBE_FLOOR = 3.1, ADOBE_ROUND = .25;
+/** Kinds with a look of their own there: homes, shops, inns and flats of up to five floors. */
+bool HasAdobe(Town kind);
+TownLook BuildAdobe(const TownArt &art);
+
+} // namespace rv::art

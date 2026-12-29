@@ -334,6 +334,193 @@ void AwningBoard(Shape &s)
 	for (double y : {-.95, 0.0, .95}) s.Lathe({.75, y, -.055}, {{0, 0}, {.07, 0}, {.07, .03}, {0, .03}}, 12, Light);
 }
 
+/** Four parts in a row, 6 m: a quarter of the pieces for the game. */
+void Row(Shape &s, int piece, int count, double step)
+{
+	for (int i = 0; i < count; i++) { const Placed placed(s, s.at.Moved({0, (i - (count - 1) / 2.0) * step, 0})); if (piece >= piece::GARDEN_SHED) MakeYard(s, piece); else MakeGarden(s, piece); }
+}
+
+/** 3 m of flowers and low bushes along a fence or a wall. */
+void Border(Shape &s)
+{
+	Random r(2203);
+	s.Box({-.34, -1.5, -.4}, {.34, 1.5, .05}, Soil, .04);
+	constexpr uint32_t PETALS[] = {0xF2C230, 0xE4572E, 0xF7F2E8, 0xB565C9, 0xF08BAA, 0x7F9BE0};
+	for (int clump = 0; clump < 16; clump++) {
+		const double y = -1.36 + clump * .182, x = (clump % 2 ? .13 : -.13) + r.Around(.06), high = clump % 2 ? r.In(.2, .34) : r.In(.42, .75);
+		const Paint petals = Made(Surface::Leaf, PETALS[r.Below(6)], .6);
+		Tuft(s, {x, y, .04}, 16, high * .7, .05, 1.3, clump % 3 ? Green : DeepGreen, r);
+		for (int i = 0; i < 7; i++) { const V3 top{x + r.Around(.12), y + r.Around(.12), .05 + high * r.In(.75, 1.1)}; s.Bar({x, y, .04}, top, .005, .004, 4, Green, false); Bloom(s, top, Norm({r.Around(.5), r.Around(.5), 1}), r.In(.045, .07), Vary(petals, r, .1)); }
+	}
+}
+
+void FlowerStand(Shape &s)
+{
+	Random r(2207);
+	for (int row = 0; row < 3; row++) { s.Box({-.1 - row * .24 + .26, -.8, .16 + row * .24}, {.14 - row * .24 + .26, .8, .19 + row * .24}, Vary(Pine, r, .1), .008); }
+	for (double y : {-.76, .76}) s.Beam({.42, y, .0}, {-.26, y, .70}, {0, 1, 0}, .04, .06, DarkOak, .008);
+	for (double y : {-.76, .76}) s.Box({-.28, y - .02, 0}, {-.24, y + .02, .68}, DarkOak, .006);
+	constexpr uint32_t PETALS[] = {0xF2C230, 0xE4572E, 0xF7F2E8, 0xB565C9, 0xF08BAA};
+	for (int row = 0; row < 3; row++) for (int i = 0; i < 6; i++) {
+		const V3 at{.28 - row * .24, -.66 + i * .264, .19 + row * .24};
+		s.Lathe(at, {{0, 0}, {.06, 0}, {.085, .13}, {.07, .13}, {0, .11}}, 10, i % 2 ? Clay : Zinc);
+		const Paint petals = Made(Surface::Leaf, PETALS[r.Below(5)], .6);
+		Tuft(s, at + V3{0, 0, .11}, 8, .15, .04, 1.4, Green, r);
+		for (int k = 0; k < 6; k++) Bloom(s, at + V3{r.Around(.08), r.Around(.08), r.In(.2, .28)}, Norm({.5, r.Around(.4), 1}), .045, Vary(petals, r, .1));
+	}
+}
+
+void BookCart(Shape &s)
+{
+	Random r(2209);
+	const Paint wood = Made(Surface::Wood, 0xFFFFFF, .7, true);
+	s.Box({-.3, -.7, .42}, {.3, .7, .46}, wood, .01);
+	for (double y : {-.68, .68}) s.Box({-.3, y - .02, .46}, {.3, y + .02, .78}, wood, .008);
+	s.Box({-.02, -.66, .46}, {.02, .66, .86}, wood, .008);
+	for (double x : {-.16, .16}) for (double y = -.62; y < .62; y += .05) { if (r.Chance(.08)) continue; constexpr uint32_t ALL[] = {0xB8473A, 0x3F6F9E, 0x4E7F5A, 0xD9A441, 0x7A5AA0, 0xE3D6BE}; s.Box({x - .09, y - .02, .46}, {x + .09, y + .02, .46 + r.In(.2, .28)}, Vary(Made(Surface::Cloth, ALL[r.Below(6)], .7), r, .12), .004); }
+	for (double x : {-.26, .26}) for (double y : {-.62, .62}) { s.Box({x - .025, y - .025, .16}, {x + .025, y + .025, .42}, DarkOak, .006); s.Bar({x - .015, y, .09}, {x + .015, y, .09}, .09, .09, 14, Iron); }
+}
+
+/** A round table with two chairs, for the pavement. */
+void CafeSet(Shape &s)
+{
+	const Paint top = Made(Surface::Stone, 0xF1ECE0, .4), chair = Made(Surface::Metal, 0xFFFFFF, .5, true);
+	s.Lathe({0, 0, 0}, {{0, 0}, {.20, 0}, {.20, .02}, {.03, .05}, {.03, .70}, {.10, .72}, {0, .725}}, 14, Iron);
+	s.Lathe({0, 0, .72}, {{0, 0}, {.32, 0}, {.335, .012}, {.32, .03}, {0, .03}}, 22, top);
+	for (double k : {-1.0, 1.0}) {
+		const Placed placed(s, s.at.Moved({0, k * .62, 0}).Turned(k > 0 ? -Pi / 2 : Pi / 2));
+		s.Lathe({0, 0, .43}, {{0, 0}, {.19, 0}, {.20, .015}, {.19, .03}, {0, .03}}, 16, chair);
+		for (double x : {-.13, .13}) for (double y : {-.13, .13}) s.Bar({x, y, .43}, {x * 1.35, y * 1.35, 0}, .011, .011, 6, chair);
+		const V3 back[] = {{-.17, -.14, .45}, {-.23, -.17, .72}, {-.25, 0, .88}, {-.23, .17, .72}, {-.17, .14, .45}};
+		s.Tube(back, .012, .012, 6, chair);
+		s.Bar({-.175, 0, .45}, {-.25, 0, .88}, .009, .009, 6, chair);
+	}
+	for (double k : {-1.0, 1.0}) { s.Lathe({k * .08, k * .14, .75}, {{0, 0}, {.05, 0}, {.055, .008}, {.03, .012}, {.032, .05}, {.028, .05}, {0, .04}}, 12, White); }
+	s.Lathe({.05, -.02, .75}, {{0, 0}, {.03, 0}, {.035, .06}, {.015, .09}, {0, .09}}, 10, Glass); Bloom(s, {.05, -.02, .88}, {0, 0, 1}, .04, Made(Surface::Leaf, 0xE4572E, .6));
+}
+
+/** A folding board with drawings in chalk: a cup and a cake. */
+void MenuBoard(Shape &s)
+{
+	const Paint wood = Made(Surface::Wood, 0xFFFFFF, .7, true), slate = Made(Surface::Plain, 0x2F3A38, .9), chalk = Made(Surface::Plain, 0xF4F0E4, .9);
+	for (double k : {-1.0, 1.0}) {
+		const Placed placed(s, s.at.Turned(k > 0 ? 0 : Pi).Moved({.20, 0, 0}).Tipped(-.20));
+		s.Box({-.02, -.29, .04}, {.0, .29, .92}, slate, 0);
+		for (double y : {-.29, .29}) s.Box({-.025, y - .025, 0}, {.012, y + .025, .95}, wood, .005);
+		for (double z : {.06, .93}) s.Box({-.025, -.265, z - .025}, {.011, .265, z + .025}, wood, .005);
+		const V3 cup[] = {{0, -.13, .72}, {0, -.10, .56}, {0, .06, .56}, {0, .09, .72}, {0, -.13, .72}}, ear[] = {{0, .08, .69}, {0, .15, .66}, {0, .07, .60}}, cake[] = {{0, -.12, .20}, {0, -.12, .32}, {0, .12, .40}, {0, .12, .20}, {0, -.12, .20}}, cream[] = {{0, -.12, .27}, {0, .12, .30}};
+		for (std::span<const V3> line : {std::span<const V3>(cup), std::span<const V3>(ear), std::span<const V3>(cake), std::span<const V3>(cream)}) for (size_t i = 0; i + 1 < line.size(); i++) s.Bar(line[i], line[i + 1], .007, .007, 5, chalk);
+	}
+}
+
+void Grill(Shape &s)
+{
+	const Paint pot = Made(Surface::Metal, 0xB23A32, .35);
+	for (int i = 0; i < 3; i++) { const double a = 2 * Pi * i / 3; s.Bar({.12 * std::cos(a), .12 * std::sin(a), .58}, {.27 * std::cos(a), .27 * std::sin(a), 0}, .013, .013, 6, Iron); }
+	s.Lathe({0, 0, .5}, {{0, 0}, {.14, .02}, {.24, .10}, {.285, .23}, {.29, .24}, {.27, .24}, {0, .20}}, 20, pot);
+	for (int i = -4; i <= 4; i++) { const double y = i * .055, x = std::sqrt(.26 * .26 - y * y); s.Bar({-x, y, .745}, {x, y, .745}, .005, .005, 4, Zinc); }
+	for (int i = 0; i < 4; i++) { const Placed placed(s, s.at.Moved({-.1 + i % 2 * .2, -.08 + i / 2 * .16, .77}).Turned(i)); s.Blob({}, {.075, .025, .025}, 8, Made(Surface::Plain, 0x9A4A2C, .5)); }
+	const Placed placed(s, s.at.Moved({-.30, 0, .78}).Tipped(-1.15)); s.Lathe({0, 0, 0}, {{.29, 0}, {.27, .10}, {.17, .20}, {0, .235}}, 20, pot); s.Bar({0, 0, .235}, {0, 0, .29}, .02, .03, 8, Iron);
+}
+
+void Trampoline(Shape &s)
+{
+	constexpr int N = 24;
+	const Paint pad = Made(Surface::Cloth, 0xFFFFFF, .7, true), mat = Made(Surface::Cloth, 0x2C3033, .9);
+	auto on = [](double q, int i, double z) { const double a = 2 * Pi * i / N; return V3{q * std::cos(a), q * std::sin(a), z}; };
+	for (int i = 0; i < N; i++) {
+		s.Tri({0, 0, .62}, on(1.18, i, .66), on(1.18, i + 1, .66), mat); s.Tri({0, 0, .60}, on(1.18, i + 1, .64), on(1.18, i, .64), mat);
+		s.Quad(on(1.18, i, .665), on(1.45, i, .69), on(1.45, i + 1, .69), on(1.18, i + 1, .665), pad); s.Quad(on(1.45, i, .69), on(1.45, i, .60), on(1.45, i + 1, .60), on(1.45, i + 1, .69), pad.Times(.9)); s.Quad(on(1.18, i + 1, .64), on(1.45, i + 1, .60), on(1.45, i, .60), on(1.18, i, .64), pad.Times(.5));
+	}
+	for (int i = 0; i < 6; i++) { const V3 foot = on(1.42, i * 4, 0), top = on(1.46, i * 4, 2.0); s.Bar(foot - V3{0, 0, .2}, top, .022, .022, 7, Zinc); s.Blob(top, {.04, .04, .04}, 8, pad); }
+	for (double z : {1.05, 1.5, 1.96}) { std::vector<V3> ring; for (int i = 0; i <= N; i++) ring.push_back(on(1.455, i, z)); s.Tube(ring, z > 1.9 ? .012 : .005, z > 1.9 ? .012 : .005, 4, Iron); }
+}
+
+void PaddlingPool(Shape &s)
+{
+	constexpr uint32_t RINGS[] = {0x3F8FD0, 0xF5F0E2, 0xE8553F};
+	for (int k = 0; k < 3; k++) { std::vector<V3> ring; for (int i = 0; i <= 26; i++) { const double a = 2 * Pi * i / 26; ring.push_back({(.92 - k * .015) * std::cos(a), (.92 - k * .015) * std::sin(a), .07 + k * .125}); } s.Tube(ring, .075, .075, 9, Made(Surface::Plain, RINGS[k], .35)); }
+	s.Lathe({0, 0, .28}, {{.88, 0}, {0, .001}}, 26, Made(Surface::Glass, 0x5FB9D6, .06));
+	s.Blob({.2, .3, .31}, {.10, .07, .05}, 10, Made(Surface::Plain, 0xF3C22E, .4)); s.Blob({.27, .3, .385}, {.045, .04, .045}, 10, Made(Surface::Plain, 0xF3C22E, .4)); s.Blob({.32, .3, .38}, {.025, .02, .01}, 6, Made(Surface::Plain, 0xE8792A, .4));
+}
+
+void Sled(Shape &s)
+{
+	/* Leans against a wall behind it. */
+	const Placed placed(s, s.at.Moved({.34, 0, 0}).Tipped(-.28));
+	const Paint red = Made(Surface::Wood, 0xB23A32, .5);
+	for (double y : {-.19, .19}) { const V3 run[] = {{.0, y, .02}, {.0, y, .85}, {.05, y, 1.0}, {.14, y, 1.05}}; s.Tube(run, .014, .014, 6, Zinc); for (double z : {.2, .75}) s.Bar({0, y, z}, {-.12, y * .85, z}, .014, .014, 6, red); }
+	for (double y : {-.15, -.05, .05, .15}) s.Box({-.14, y - .04, .05}, {-.12, y + .04, .95}, red, .005);
+}
+
+/** Of clay, for water and oil. */
+void ClayJars(Shape &s)
+{
+	Random r(2239);
+	struct { double x, y, k; } all[] = {{0, 0, 1}, {.12, .46, .72}, {.32, .18, .5}, {-.05, -.42, .62}};
+	for (const auto &[x, y, k] : all) s.Lathe({x, y, 0}, {{0, 0}, {.13 * k, 0}, {.24 * k, .22 * k}, {.27 * k, .42 * k}, {.21 * k, .64 * k}, {.11 * k, .74 * k}, {.11 * k, .80 * k}, {.15 * k, .84 * k}, {.11 * k, .84 * k}, {0, .70 * k}}, 18, Vary(Made(Surface::Tile, 0xC07A4C, .85), r, .16));
+}
+
+/** Low seats with cushions around a carpet, below a cloth on poles. */
+void ShadeSeat(Shape &s)
+{
+	Random r(2243);
+	const Paint cloth = Made(Surface::Cloth, 0xFFFFFF, .85, true), pale = Made(Surface::Cloth, 0xF6E9CE, .9);
+	constexpr double X = 1.3, Y = 1.5;
+	constexpr int NX = 6, NY = 10;
+	auto at = [&](int i, int k) { const double u = i * 2.0 / NX - 1, v = k * 2.0 / NY - 1; return V3{u * X, v * Y, 2.25 + .22 * u * v - .16 * (1 - u * u) - .16 * (1 - v * v)}; };
+	for (int i = 0; i < NX; i++) for (int k = 0; k < NY; k++) { const Paint &p = k / 2 % 2 ? cloth : pale; s.Quad(at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k + 1), p); const V3 d{0, 0, -.015}; s.Quad(at(i, k + 1) + d, at(i + 1, k + 1) + d, at(i + 1, k) + d, at(i, k) + d, p.Times(.75)); }
+	for (int i : {0, NX}) for (int k : {0, NY}) { const V3 top = at(i, k); s.Bar({top.x * 1.03, top.y * 1.03, -.4}, top + V3{0, 0, .08}, .032, .026, 7, Pine); }
+	s.Box({-1.0, -1.2, -.2}, {1.0, 1.2, .025}, Made(Surface::Cloth, 0xA8392F, .95), .006);
+	for (int i = 0; i < 5; i++) s.Box({-.8 + i * .36, -1.0, .02}, {-.66 + i * .36, 1.0, .031}, Made(Surface::Cloth, i % 2 ? 0xE0A63A : 0x2F6B7A, .95), 0);
+	constexpr uint32_t ALL[] = {0xE0A63A, 0x2F7F8A, 0xD9604C, 0x7A4A8A, 0xF0E0C0};
+	for (int i = 0; i < 5; i++) { s.Box({-1.05, -1.15 + i * .47, .02}, {-.62, -.72 + i * .47, .20}, Vary(Made(Surface::Cloth, ALL[i], .9), r, .1), .06); s.Box({-1.14, -1.13 + i * .47, .18}, {-.98, -.74 + i * .47, .52}, Vary(Made(Surface::Cloth, ALL[(i + 2) % 5], .9), r, .1), .06); }
+	s.Lathe({.1, 0, .03}, {{0, 0}, {.26, 0}, {.26, .22}, {.36, .24}, {.36, .27}, {0, .27}}, 18, Brass); s.Lathe({.1, .05, .30}, {{0, 0}, {.06, 0}, {.085, .06}, {.05, .13}, {.02, .17}, {0, .18}}, 12, Zinc);
+}
+
+/** 3 m of a wall of dried earth, with a soft top. */
+void MudWall(Shape &s)
+{
+	Random r(2251);
+	const Paint mud = Made(Surface::Plaster, 0xFFFFFF, .95, true);
+	constexpr int N = 12;
+	auto high = [](int i) { return 1.45 + .035 * std::sin(i * 2 * Pi / N * 2) + .02 * std::cos(i * 2 * Pi / N * 3); };
+	constexpr double RIM[][2] = {{.21, -.7}, {.17, 0}, {.13, -.10}, {.08, -.03}, {0, 0}, {-.08, -.03}, {-.13, -.10}, {-.17, 0}, {-.21, -.7}};
+	auto on = [&](int i, int k) { const double y = -1.5 + 3.0 * i / N; const bool foot = k == 0 || k == 8, low = k == 1 || k == 7; return V3{RIM[k][0], y, foot ? -.7 : low ? .1 : high(i) + RIM[k][1]}; };
+	for (int i = 0; i < N; i++) for (int k = 0; k < 8; k++) s.Quad(on(i, k), on(i + 1, k), on(i + 1, k + 1), on(i, k + 1), Vary(mud, r, .03));
+	for (int e : {0, N}) for (int k = 1; k < 8; k++) if (e == 0) s.Tri(on(e, 0), on(e, k), on(e, k + 1), mud); else s.Tri(on(e, 0), on(e, k + 1), on(e, k), mud);
+}
+
+/** Floor of coloured tiles, as large as a patio. */
+void Mosaic(Shape &s)
+{
+	Random r(2267);
+	s.Box({-1.2, -1.5, -.8}, {1.2, 1.5, .03}, Mortar, .01);
+	constexpr uint32_t ALL[] = {0x2F7F9A, 0xF4EBD6, 0xE0A63A, 0xC9583C};
+	for (int i = 0; i < 8; i++) for (int k = 0; k < 10; k++) { const int edge = std::min({i, k, 7 - i, 9 - k}); const uint32_t c = edge == 0 ? ALL[0] : edge == 1 ? ALL[1] : (i + k) % 2 ? ALL[1] : ALL[(i / 2 + k / 2) % 2 + 2]; s.Box({-1.2 + i * .3 + .006, -1.5 + k * .3 + .006, 0}, {-.9 + i * .3 - .006, -1.2 + k * .3 - .006, .05}, Vary(Made(Surface::Tile, c, .4), r, .10), .005); }
+}
+
+/** An old pump with a stone trough, for a corner of the street. */
+void WaterPump(Shape &s)
+{
+	const Paint iron = Made(Surface::Metal, 0xFFFFFF, .5, true);
+	s.Lathe({0, 0, -.4}, {{.75, 0}, {.75, .44}, {.70, .47}, {0, .48}}, 8, Limestone);
+	s.Lathe({0, 0, .07}, {{.17, 0}, {.17, .12}, {.11, .17}, {.10, 1.05}, {.14, 1.10}, {.14, 1.16}, {.11, 1.2}, {.11, 1.38}, {.06, 1.5}, {.03, 1.56}, {.045, 1.61}, {0, 1.66}}, 14, iron);
+	const V3 spout[] = {{.08, 0, .95}, {.24, 0, .97}, {.36, 0, .92}, {.38, 0, .80}}, arm[] = {{-.08, 0, 1.3}, {-.22, 0, 1.36}, {-.36, 0, 1.15}, {-.42, 0, .72}};
+	s.Tube(spout, .035, .028, 9, iron); s.Tube(arm, .02, .016, 8, iron); s.Blob({-.42, 0, .70}, {.035, .035, .035}, 8, Brass);
+	s.Lathe({.42, 0, .07}, {{0, 0}, {.20, 0}, {.25, .26}, {.21, .26}, {.18, .06}, {0, .06}}, 16, Rubble); s.Lathe({.42, 0, .07}, {{.205, .20}, {0, .201}}, 16, Glass);
+}
+
+/** Round bed with a stone rim, 1.6 m wide. */
+void FlowerRing(Shape &s)
+{
+	Random r(2273);
+	for (int i = 0; i < 18; i++) { const double a = 2 * Pi * i / 18; const Placed placed(s, s.at.Turned(a).Moved({.80, 0, 0})); s.Box({-.08, -.13, -.3}, {.08, .13, .15 + r.Around(.01)}, Vary(Limestone, r, .1), .025); }
+	s.Lathe({0, 0, -.2}, {{.73, 0}, {.73, .27}, {.4, .33}, {0, .36}}, 20, Soil);
+	constexpr uint32_t PETALS[] = {0xE4572E, 0xF2C230, 0xF7F2E8, 0xB565C9};
+	for (int ring = 0; ring < 4; ring++) { const double q = .64 - ring * .19; const int count = std::max(1, static_cast<int>(q * 26)); for (int i = 0; i < count; i++) { const double a = 2 * Pi * i / count + ring; const V3 foot{q * std::cos(a), q * std::sin(a), .08 + ring * .03}, top = foot + V3{r.Around(.03), r.Around(.03), r.In(.2, .28) + ring * .06}; s.Bar(foot, top, .006, .005, 4, Green, false); Tuft(s, foot, 4, .16, .04, 1.2, Green, r); Bloom(s, top, Norm({r.Around(.4), r.Around(.4), 1}), .06, Vary(Made(Surface::Leaf, PETALS[ring], .6), r, .1)); } }
+}
+
 } // namespace
 
 void MakeYard(Shape &s, int index)
@@ -357,6 +544,27 @@ void MakeYard(Shape &s, int index)
 		case piece::AWNING_PLAIN: AwningPlain(s); break;
 		case piece::AWNING_ROUND: AwningRound(s); break;
 		case piece::AWNING_BOARD: AwningBoard(s); break;
+		case piece::HEDGE_LONG: Row(s, piece::HEDGE, 4, 1.5); break;
+		case piece::PICKETS_LONG: Row(s, piece::PICKETS, 4, 1.5); break;
+		case piece::PLANK_LONG: Row(s, piece::PLANK_FENCE, 4, 1.5); break;
+		case piece::WALL_LONG: Row(s, piece::GARDEN_WALL, 4, 1.5); break;
+		case piece::BORDER: Border(s); break;
+		case piece::SHUTTERS_BOX: MakeFitting(s, piece::SHUTTERS); MakeFitting(s, piece::FLOWER_BOX); break;
+		case piece::SHOP_FLOWERS: case piece::SHOP_HATS: case piece::SHOP_BOOKS: case piece::SHOP_TOYS: ShopWindow(s, index - piece::SHOP_FLOWERS + 1); break;
+		case piece::FLOWER_STAND: FlowerStand(s); break;
+		case piece::BOOK_CART: BookCart(s); break;
+		case piece::CAFE_SET: CafeSet(s); break;
+		case piece::MENU_BOARD: MenuBoard(s); break;
+		case piece::GRILL: Grill(s); break;
+		case piece::TRAMPOLINE: Trampoline(s); break;
+		case piece::PADDLING_POOL: PaddlingPool(s); break;
+		case piece::SLED: Sled(s); break;
+		case piece::CLAY_JARS: ClayJars(s); break;
+		case piece::SHADE_SEAT: ShadeSeat(s); break;
+		case piece::MUD_WALL: MudWall(s); break;
+		case piece::MOSAIC: Mosaic(s); break;
+		case piece::WATER_PUMP: WaterPump(s); break;
+		case piece::FLOWER_RING: FlowerRing(s); break;
 		default: break;
 	}
 }
