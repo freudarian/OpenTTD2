@@ -1,6 +1,7 @@
 // The tools for stations, depots and signals, and the window for trains.
 #include "RvPlayer.h"
 #include "RvWorld.h"
+#include "rvart/icon.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "GameFramework/PlayerController.h"
@@ -569,18 +570,18 @@ void ARvHud::DrawTrains(ARvPlayer& P, float S)
 		Line(FString::Printf(TEXT("%d km/h,  %d%% full,  earned %s this year,  cost %s"), T->Kmh, T->Full, *Dollars(T->Earned), *Dollars(T->Cost)), Y, Dim, 0.95f);
 		Y += 28 * S;
 		float Bx = X;
-		Button(P, T->bStopped ? TEXT("Start") : TEXT("Stop"), Bx, Y, S, ERvAct::Run, 0, T->bStopped && T->WhyNot.IsEmpty() && Stops > 0, true);
-		Button(P, TEXT("Follow (T)"), Bx, Y, S, ERvAct::Watch, 0, P.bFollow, true);
-		Button(P, TEXT("Show"), Bx, Y, S, ERvAct::Goto, 0, false, true);
-		if (!T->bShip && !T->bPlane) Button(P, TEXT("Turn"), Bx, Y, S, ERvAct::Turn, 0, false, !T->bInDepot);
-		if (!T->bRoad && !T->bShip && !T->bPlane) Button(P, TEXT("Pass red signal"), Bx, Y, S, ERvAct::Pass, 0, false, !T->bInDepot);
-		Y += 31 * S;
+		IconButton(P, int32(T->bStopped ? art::Icon::Start : art::Icon::Halt), T->bStopped ? TEXT("Start") : TEXT("Stop"), Bx, Y, S, ERvAct::Run, 0, T->bStopped && T->WhyNot.IsEmpty() && Stops > 0, true);
+		IconButton(P, int32(art::Icon::Camera), TEXT("Follow (T)"), Bx, Y, S, ERvAct::Watch, 0, P.bFollow, true);
+		IconButton(P, int32(art::Icon::Place), TEXT("Show where it is"), Bx, Y, S, ERvAct::Goto, 0, false, true);
+		if (!T->bShip && !T->bPlane) IconButton(P, int32(art::Icon::TurnRound), TEXT("Turn round"), Bx, Y, S, ERvAct::Turn, 0, false, !T->bInDepot);
+		if (!T->bRoad && !T->bShip && !T->bPlane) IconButton(P, int32(art::Icon::PassSignal), TEXT("Pass a red signal"), Bx, Y, S, ERvAct::Pass, 0, false, !T->bInDepot);
+		IconButton(P, int32(art::Icon::ToDepot), T->bPlane ? TEXT("To a hangar") : TEXT("To a depot"), Bx, Y, S, ERvAct::ToDepot, 0, T->bToDepot, !T->bInDepot);
+		IconButton(P, int32(art::Icon::Copy), TEXT("Copy: buy the same one, in a depot"), Bx, Y, S, ERvAct::Copy, 0, false, T->bInDepot);
+		IconButton(P, int32(art::Icon::Back), TEXT("All trains"), Bx, Y, S, ERvAct::Back, 0, false, true);
+		Y += 40 * S;
 		Bx = X;
-		Button(P, T->bPlane ? TEXT("To a hangar") : TEXT("To a depot"), Bx, Y, S, ERvAct::ToDepot, 0, T->bToDepot, !T->bInDepot);
-		Button(P, TEXT("Copy"), Bx, Y, S, ERvAct::Copy, 0, false, T->bInDepot);
 		Button(P, TEXT("Sell for ") + Dollars(T->Value), Bx, Y, S, ERvAct::Sell, 0, false, T->bInDepot);
-		Button(P, TEXT("All trains"), Bx, Y, S, ERvAct::Back, 0, false, true);
-		Y += 38 * S;
+		Y += 29 * S;
 		Line(TEXT("Orders"), Y, Pale, 1.1f);
 		Bx = X + 90 * S;
 		Button(P, P.bOrdering ? TEXT("Ready") : TEXT("Add stations"), Bx, Y - 3 * S, S, ERvAct::Orders, 0, P.bOrdering, true);

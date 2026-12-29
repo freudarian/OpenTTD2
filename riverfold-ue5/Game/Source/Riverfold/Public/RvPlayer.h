@@ -197,6 +197,13 @@ private:
 	std::optional<rv::Line> Small;     ///< The newest line of news.
 	void Button(ARvPlayer& P, const FString& Label, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan);
 	double NewsTime = 0;
+	/* Icons: all of them in one texture, in a large and a small size. See Art/ICONS.md. */
+	UPROPERTY() TObjectPtr<class UTexture2D> IconTexture[2];
+	void Icon(int32 Which, float X, float Y, float Size, float Alpha = 1);
+	void IconButton(ARvPlayer& P, int32 Which, const FString& Tip, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan);
+	void TipFor(const FString& Tip) { TipNow = Tip; }
+	FString TipNow, TipWas; ///< The words for what the mouse rests on, this frame and the last one.
+	double TipSince = 0;
 	void Ring(const ARvPlayer& P, const FVector& Middle, double Radius, FLinearColor Colour, float Thick, bool bOnLand);
 };
 

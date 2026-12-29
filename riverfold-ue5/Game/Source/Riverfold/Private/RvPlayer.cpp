@@ -1,5 +1,7 @@
 #include "RvPlayer.h"
 #include "RvWorld.h"
+#include "rvart/icon.h"
+#include "Async/Async.h"
 #include "Camera/CameraComponent.h"
 #include "DynamicRHI.h"
 #include "Engine/Canvas.h"
@@ -1185,6 +1187,56 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 	}
 }
 
+/* The pixels of all icons are made once, on another thread, while the game loads. */
+struct FRvIconSheet { std::vector<uint8_t> Pixels; int Wide = 0, High = 0; };
+static TFuture<TSharedPtr<FRvIconSheet>> GIconMaking[2];
+static TSharedPtr<FRvIconSheet> GIconSheet[2];
+static const int32 IconSizes[2] = {64, 32};
+
+void ARvHud::Icon(int32 Which, float X, float Y, float Size, float Alpha)
+{
+	const int32 k = Size > 44 ? 0 : 1;
+	if (!GIconSheet[k])
+	{
+		if (!GIconMaking[k].IsValid()) GIconMaking[k] = Async(EAsyncExecution::ThreadPool, [k]() -> TSharedPtr<FRvIconSheet> {
+			auto Sheet = MakeShared<FRvIconSheet>();
+			Sheet->Pixels = art::DrawIcons(IconSizes[k], 16, Sheet->Wide, Sheet->High);
+			return Sheet;
+		});
+		if (!GIconMaking[k].IsReady()) return;
+		GIconSheet[k] = GIconMaking[k].Get();
+	}
+	const FRvIconSheet& Sheet = *GIconSheet[k];
+	if (!IconTexture[k] && Sheet.Wide > 0)
+	{
+		IconTexture[k] = UTexture2D::CreateTransient(Sheet.Wide, Sheet.High, PF_R8G8B8A8);
+		IconTexture[k]->SRGB = true;
+		IconTexture[k]->Filter = TF_Bilinear;
+		IconTexture[k]->AddressX = IconTexture[k]->AddressY = TA_Clamp;
+		FTexture2DMipMap& Mip = IconTexture[k]->GetPlatformData()->Mips[0];
+		FMemory::Memcpy(Mip.BulkData.Lock(LOCK_READ_WRITE), Sheet.Pixels.data(), Sheet.Pixels.size());
+		Mip.BulkData.Unlock();
+		IconTexture[k]->UpdateResource();
+	}
+	if (!IconTexture[k]) return;
+	const float Cell = IconSizes[k], U = (Which % 16) * Cell / Sheet.Wide, V = (Which / 16) * Cell / Sheet.High;
+	DrawTexture(IconTexture[k], FMath::RoundToFloat(X), FMath::RoundToFloat(Y), Size, Size, U, V, Cell / Sheet.Wide, Cell / Sheet.High, FLinearColor(1, 1, 1, Alpha), BLEND_Translucent);
+}
+
+/** A square button with only a picture. Its words come when the mouse rests on it. */
+void ARvHud::IconButton(ARvPlayer& P, int32 Which, const FString& Tip, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan)
+{
+	const float Side = 34 * S;
+	const FBox2D Box(FVector2D(X, Y), FVector2D(X + Side, Y + Side));
+	float Mx = 0, My = 0;
+	const bool bOver = GetOwningPlayerController()->GetMousePosition(Mx, My) && Box.IsInside(FVector2D(Mx, My));
+	DrawRect(bOn ? Warm.CopyWithNewOpacity(0.9f) : FLinearColor(1, 1, 1, bOver && bCan ? 0.24f : bCan ? 0.10f : 0.04f), X, Y, Side, Side);
+	Icon(Which, X + 3 * S, Y + 3 * S, Side - 6 * S, bCan ? 1 : 0.35f);
+	if (bOver) TipFor(Tip);
+	if (bCan) P.Buttons.Add({Box, Act, Value});
+	X += Side + 4 * S;
+}
+
 void ARvHud::DrawBar(const ARvPlayer& P, float S)
 {
 	const TCHAR* Names[] = {TEXT("Raise"), TEXT("Lower"), TEXT("Smooth"), TEXT("Flatten"), TEXT("Road"), TEXT("Track"), TEXT("Station"), TEXT("Depot"), TEXT("Signals"), TEXT("Trains"), TEXT("Remove"), TEXT("Undo")};
@@ -1195,8 +1247,13 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 		const bool bOn = P.Tool == i;
 		DrawRect(bOn ? Warm.CopyWithNewOpacity(0.85f) : Panel, B.Min.X, B.Min.Y, B.GetSize().X, B.GetSize().Y);
 		const FLinearColor Ink = bOn ? FLinearColor::Black : Pale;
-		DrawText(i == RvUndo ? FString(TEXT("Ctrl+Z")) : i == RvRemove ? FString(TEXT("Delete")) : FString::FromInt(i % 10), Ink, B.Min.X + 7 * S, B.Min.Y + 4 * S, Font, S * 0.9f);
-		DrawText(Names[i - 1], Ink, B.Min.X + 14 * S, B.Min.Y + 28 * S, Font, S * 1.1f);
+		const FString Key = i == RvUndo ? FString(TEXT("Ctrl+Z")) : i == RvRemove ? FString(TEXT("Delete")) : FString::FromInt(i % 10);
+		static const art::Icon Pictures[] = {art::Icon::Raise, art::Icon::Lower, art::Icon::Smooth, art::Icon::Flatten, art::Icon::Street, art::Icon::Track, art::Icon::Station, art::Icon::Depot, art::Icon::Signal, art::Icon::Train, art::Icon::Remove, art::Icon::Undo};
+		const float Side = FMath::Min(B.GetSize().Y - 6 * S, B.GetSize().X - 6 * S);
+		Icon(int32(Pictures[i - 1]), B.Min.X + (B.GetSize().X - Side) / 2, B.Min.Y + 3 * S, Side);
+		if (i < 11) DrawText(Key, Ink, B.Min.X + 5 * S, B.Min.Y + 3 * S, Font, S * 0.85f);
+		float Mx = 0, My = 0;
+		if (GetOwningPlayerController()->GetMousePosition(Mx, My) && B.IsInside(FVector2D(Mx, My))) TipFor(FString::Printf(TEXT("%s (%s)"), Names[i - 1], *Key));
 	}
 	const TCHAR* Hints[] = {TEXT(""), TEXT("Hold the left mouse button. Ctrl + wheel: size"), TEXT("Hold the left mouse button. Ctrl + wheel: size"), TEXT("Hold the left mouse button. Ctrl + wheel: size"), TEXT("Hold the left mouse button. Ctrl + wheel: size"),
 		TEXT("Click where the road starts, then click on. Right click: ready"), TEXT("Click where the track starts, then click on. Right click: ready"), TEXT("Click where the platforms start, and then where they end"), TEXT("Click on the end of a track"), TEXT("Click beside a track, or pull along it for a row"), P.World->Now().Map ? TEXT("Click on a train or a depot, or choose one in the list") : TEXT("Click on a track to put your train there"), TEXT("Click on a road, a track, a platform, a depot or a house")};
@@ -1279,6 +1336,19 @@ void ARvHud::DrawHUD()
 	DrawMenu(*P, S);
 	DrawChart(*P, S);
 	DrawPaper(*P, S);
+	/* The words for the picture under the mouse, after a short wait. */
+	if (TipNow != TipWas) { TipWas = TipNow; TipSince = FPlatformTime::Seconds(); }
+	static const bool bTipsAtOnce = FParse::Param(FCommandLine::Get(), TEXT("RvTips"));
+	if (!TipNow.IsEmpty() && (bTipsAtOnce || FPlatformTime::Seconds() - TipSince > 0.35))
+	{
+		float Mx = 0, My = 0, Tw = 0, Th = 0;
+		GetOwningPlayerController()->GetMousePosition(Mx, My);
+		GetTextSize(TipNow, Tw, Th, GEngine->GetMediumFont(), S);
+		const float Tx = FMath::Clamp(Mx + 14 * S, 4 * S, Canvas->ClipX - Tw - 20 * S), Ty = My > Canvas->ClipY * 0.8f ? My - Th - 26 * S : My + 24 * S;
+		DrawRect(FLinearColor(0.02f, 0.03f, 0.03f, 0.94f), Tx, Ty, Tw + 16 * S, Th + 10 * S);
+		DrawText(TipNow, Pale, Tx + 8 * S, Ty + 5 * S, GEngine->GetMediumFont(), S);
+	}
+	TipNow.Reset();
 
 	UFont* Font = GEngine->GetMediumFont();
 	double Sum = 0, Worst = 0;

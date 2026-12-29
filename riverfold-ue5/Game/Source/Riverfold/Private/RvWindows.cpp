@@ -1,6 +1,7 @@
 // The windows for money, towns, industries and stations, the newspaper, and the names on the map.
 #include "RvPlayer.h"
 #include "RvWorld.h"
+#include "rvart/icon.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "GameFramework/PlayerController.h"
@@ -149,9 +150,9 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 	/* Pause and the speed of the game, beside the date. */
 	{
 		float Px = Canvas->ClipX / 2 + 300 * S;
-		DrawRect(Back, Px - 4 * S, 14 * S, 150 * S, 38 * S);
-		const TPair<const TCHAR*, int32> Paces[] = {{TEXT("II"), 0}, {TEXT(">"), 1}, {TEXT(">>"), 2}, {TEXT(">>>"), 4}};
-		for (const auto& [Sign, Pace] : Paces) Button(P, Sign, Px, 20 * S, S, ERvAct::Pace, Pace, FMath::RoundToInt(P.World->Pace) == Pace, true);
+		DrawRect(Back, Px - 4 * S, 12 * S, 156 * S, 42 * S);
+		const TTuple<art::Icon, const TCHAR*, int32> Paces[] = {{art::Icon::Pause, TEXT("Pause (P)"), 0}, {art::Icon::Play, TEXT("Normal speed"), 1}, {art::Icon::Fast, TEXT("Fast (+)"), 2}, {art::Icon::Fastest, TEXT("Fastest (+)"), 4}};
+		for (const auto& [Sign, Tip, Pace] : Paces) IconButton(P, int32(Sign), Tip, Px, 16 * S, S, ERvAct::Pace, Pace, FMath::RoundToInt(P.World->Pace) == Pace, true);
 	}
 	if (P.bMenu)
 	{
@@ -170,15 +171,14 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 		return;
 	}
 	const TCHAR* Names[] = {TEXT("Money"), TEXT("Towns"), TEXT("Industries"), TEXT("Stations"), TEXT("News"), TEXT("Companies"), TEXT("Game")};
-	float X = Canvas->ClipX / 2 - 308 * S;
-	DrawRect(Back, X - 4 * S, 54 * S, 624 * S, 29 * S);
+	float X = Canvas->ClipX / 2 - 470 * S;
+	DrawRect(Back, X - 4 * S, 12 * S, 270 * S, 42 * S);
+	static const art::Icon Pictures[] = {art::Icon::Money, art::Icon::Towns, art::Icon::Industries, art::Icon::Station, art::Icon::News, art::Icon::Companies, art::Icon::Game};
+	static const TCHAR* Keys[] = {TEXT(" (F2)"), TEXT(" (F3)"), TEXT(" (F4)"), TEXT(" (F6)"), TEXT(" (F7)"), TEXT(""), TEXT("")};
 	for (int32 i = 0; i < 7; i++)
 	{
-		const FString Name = Names[i];
-		const float Start = X;
 		const int32 Which = i == 6 ? int32(RvGame) : i == 5 ? int32(RvFirms) : RvMoney + i;
-		Button(P, Name, X, 56 * S, S, ERvAct::Sheet, Which, P.Sheet == Which, true);
-		X = FMath::Max(X, Start + 88 * S);
+		IconButton(P, int32(Pictures[i]), FString(Names[i]) + Keys[i], X, 16 * S, S, ERvAct::Sheet, Which, P.Sheet == Which, true);
 	}
 }
 
@@ -489,7 +489,9 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 			const TCHAR* Groups[] = {TEXT("Everything"), TEXT("Vehicles"), TEXT("Stations and towns"), TEXT("Weather and nature"), TEXT("News and warnings"), TEXT("Building")};
 			for (int32 g = 0; g < 6; g++)
 			{
-				Say(Groups[g], Ink);
+				static const art::Icon Pictures[] = {art::Icon::Sound, art::Icon::Train, art::Icon::Towns, art::Icon::Rain, art::Icon::News, art::Icon::Remove};
+				Icon(int32(Pictures[g]), X, Y - 4 * S, 22 * S);
+				Say(Groups[g], Ink, 28);
 				float Bx = X + 170 * S;
 				Button(P, TEXT("-"), Bx, Y - 3 * S, S, ERvAct::Loud, g | (GRvLoud[g] - 1) << 4, false, GRvLoud[g] > 0);
 				for (int32 i = 0; i < 10; i++) DrawRect(i < GRvLoud[g] ? Gold : Dim * 0.5f, Bx + i * 13 * S, Y + (9 - i) * 0.9f * S, 10 * S, (7 + i * 0.9f) * S);
