@@ -101,7 +101,7 @@ Sheet MakeFleet(const World &w, const Ask &given)
 		std::vector<Option> o{{0, "", "All cargo"}};
 		uint64_t used = 0;
 		Each(w, kind, ask.company, [&](Kind, const Unit &u) { for (const Hold &h : u.holds) if (size_t(h.kind) < 64) used |= 1ull << int(h.kind); });
-		for (int c = 0; c < 64; c++) if (used >> c & 1) o.push_back({c + 1, IconOf(Cargo(c)), SpecOf(Cargo(c)).name});
+		for (int c = 0; c < 64; c++) if (used >> c & 1) o.push_back({c + 1, IconOf(Cargo(c)), NameOf(Cargo(c))});
 		sieve.buttons.push_back(Choice(12, ask, 1, "Goods", "All cargo", "Which cargo they carry", o));
 	}
 	if (kind != Kind::All) {
