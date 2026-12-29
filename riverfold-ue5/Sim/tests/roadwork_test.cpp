@@ -305,6 +305,12 @@ static Command WildRoad(const World &w, Random &r, Vec2 middle, double size)
 		b->draft.one_way = int8_t(int(r.Below(3)) - 1);
 		b->draft.tram = r.Below(4) == 0;
 		if (r.Below(8) == 0) { b->draft.beside = Draft::Beside::Parallel; b->draft.apart = 15000; }
+		if (r.Below(6) == 0) for (int side : {1, -1}) if (r.Below(3)) { WallRow wall; wall.apart = side * int32_t(9000 + r.Below(20000)); wall.steps = r.Below(2); b->walls.push_back(wall); }
+	}
+	if (auto *b = std::get_if<Build>(&c.what); b && r.Below(4) == 0) {
+		b->draft.has_end = true;
+		b->draft.ex = b->draft.bx + int32_t(r.Below(200000)) - 100000;
+		b->draft.ey = b->draft.by + int32_t(r.Below(200000)) - 100000;
 	}
 	return c;
 }
@@ -329,7 +335,7 @@ static void TestWild(uint32_t seed)
 		if (!res.ok && before) exact &= w.Digest() == before;
 		if (res.ok && w.Net() != net) { built++; healthy = Healthy(w, why); if (!healthy) { std::printf("  after command %d of kind %zu\n", i, c.what.index()); if (auto *b = std::get_if<Build>(&c.what)) std::printf("  kind %d road %d wish %d steady %d up %d %d beside %d\n", int(b->draft.kind), int(b->draft.road), int(b->draft.wish), b->draft.steady, b->draft.a_up, b->draft.b_up, int(b->draft.beside)); if (const char *at = std::strstr(why.c_str(), " at ")) { double x = 0, y = 0; std::sscanf(at, " at %lf, %lf", &x, &y); for (uint32_t id : w.Net()->Near(x - 30, y - 30, x + 30, y + 30)) { const Edge &e = *w.Net()->GetEdge(id); const Hit h = NearestOf(e, {x, y}); std::printf("  edge %u kind %d road %d: %.1f m away at %.1f of %.1f, height %.2f, bed %d%d%d land %.2f\n", id, int(e.kind), int(e.road), h.distance, h.s, e.Length(), e.Z(h.s), int(e.On(h.s - 4)), int(e.On(h.s)), int(e.On(h.s + 4)), w.land.Height(x, y)); } } } }
 	}
-	std::printf("  built %d, roads changed %d times, the longest took %.1f ms\n", built, changed, worst);
+	std::printf("  built %d, roads changed %d times, the longest took %.1f ms, %zu walls\n", built, changed, worst, w.Around()->lands->walls.size());
 	for (auto &[text, times] : no) std::printf("  %4d %s\n", times, text.c_str());
 	Check(healthy && built > 80 && changed > 15, "wild roads of all kinds leave a healthy network " + why, changed);
 	Check(exact, "a refused command changes nothing");
@@ -381,7 +387,7 @@ static void TestLayers()
 		const Plan plan = MakePlan(w.land, *w.Net(), *w.Houses(), line, w.Around().get());
 		beside = LayOut(*w.Net(), plan, design);
 		if (!beside.problem.empty()) std::printf("  %s\n", beside.problem.c_str());
-		return Build{line, beside.more, beside.rows};
+		return Build{line, beside.more, beside.rows, beside.walls};
 	};
 	Draft bend = Road(RoadKind::Street, p, p + Vec2{420, 90});
 	bend.has_dir = true; bend.dx = Mm(p.x + 100); bend.dy = Mm(p.y);

@@ -1180,7 +1180,8 @@ struct Planner {
 					continue;
 				}
 				if (h.distance >= needed) continue;
-				if (this->Joined(e, s, h.s, zone) || (p.draft.slip && both_tracks)) continue;
+				/* Where they meet they may lie side by side, but not with a step between them. */
+				if ((this->Joined(e, s, h.s, zone) && std::abs(up) < 2) || (p.draft.slip && both_tracks)) continue;
 				bool crossing = false;
 				for (const Cross &c : this->crosses) crossing |= c.edge == id && std::abs(c.s - s) < std::max(45.0, needed * 2.5);
 				/* Beside a canal a bridge may be a little lower than above it, but its end stays away. */
@@ -1397,7 +1398,9 @@ struct Planner {
 			p.line.push_back({q.x, q.y, 0});
 			Vec2 edge = this->land.Reach() - Vec2{40, 40};
 			if (std::abs(q.x) > edge.x || std::abs(q.y) > edge.y) { this->Fail({q.x, q.y, 0}, "This is too close to the edge of the map."); q = {std::clamp(q.x, -edge.x, edge.x), std::clamp(q.y, -edge.y, edge.y)}; }
-			p.ground.push_back(this->land.Sample(int(std::lround(q.x)), int(std::lround(q.y))));
+			double z = this->land.Sample(int(std::lround(q.x)), int(std::lround(q.y)));
+			if (this->around && this->around->strips) for (const WallBed &b : *this->around->strips) if (double level; b.Holds(q, level)) z = level;
+			p.ground.push_back(z);
 			this->AddWater(q);
 		}
 		/* Bridges on a new map begin a little before the water, so their banks stay out of it. */

@@ -102,6 +102,7 @@ uint8_t World::OwnerOf(const Target &t) const
 		if (auto y = this->ships->Harbour()->yards.find(t.harbour); y != this->ships->Harbour()->yards.end()) return y->second.company;
 		if (auto b = this->ships->Harbour()->buoys.find(t.harbour); b != this->ships->Harbour()->buoys.end()) return this->payer;
 	}
+	if (t.wall) if (auto w = this->lands->walls.find(t.wall); w != this->lands->walls.end()) return w->second->company;
 	return t.edge ? this->net->GetEdge(t.edge)->owner : 0;
 }
 

@@ -1,6 +1,7 @@
 // Riverfold: one line with many layers beside it: roads, paths, tracks and rows of trees. See Docs/roads.md.
 #pragma once
 #include "rv/network.h"
+#include "rv/walls.h"
 #include "rv/woods.h"
 
 namespace rv {
@@ -18,7 +19,7 @@ constexpr int32_t MOST_BESIDE = 60000; ///< Millimetres from the line to anythin
 
 /** One layer of a design. */
 struct Layer {
-	enum class What : uint8_t { Grass, Trees, Road, Track, COUNT } what = What::Grass;
+	enum class What : uint8_t { Grass, Trees, Road, Track, Wall, Steps, COUNT } what = What::Grass; ///< Wall and Steps: down to the water, or up a hill. Only as the last one of a side.
 	int32_t wide = 3000;              ///< Millimetres, of grass or trees. A road or track has its own width.
 	RoadKind road = RoadKind::Footpath;
 	Rail rail = Rail::Plain;
@@ -38,11 +39,12 @@ struct Design {
 };
 const std::vector<Design> &OwnDesigns(); ///< Those that everybody has.
 
-/** What to put in Build::more and Build::rows. */
+/** What to put in Build::more, Build::rows and Build::walls. */
 struct LayerPlan {
 	std::string problem;              ///< Why this design is not possible, for the player.
 	std::vector<Draft> more;
 	std::vector<TreeRow> rows;
+	std::vector<WallRow> walls;
 	struct Place { double from, to; }; ///< Metres to the left of the line, or below 0 to the right. from is nearer to the line.
 	std::vector<Place> left, right;   ///< For each layer, to draw the cross-section.
 };

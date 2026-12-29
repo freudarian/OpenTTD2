@@ -14,7 +14,7 @@ int32_t Lands::PlaceOf(Vec2 p)
 }
 Vec2 Lands::MiddleOf(int32_t place) { return {(place % COUNT - COUNT / 2 + 0.5) * SQUARE, (place / COUNT - COUNT / 2 + 0.5) * SQUARE}; }
 uint8_t OwnerOf(const Lands *lands, Vec2 p) { return lands ? lands->At(p) : 0; }
-bool Lands::Healthy() const { for (auto [place, company] : this->owner) if (place < 0 || place >= COUNT * COUNT || company == 0) return false; return true; }
+bool Lands::Healthy() const { for (auto [place, company] : this->owner) if (place < 0 || place >= COUNT * COUNT || company == 0) return false; for (auto &[id, w] : this->walls) if (w->id != id || id >= this->next_wall || !w->Healthy()) return false; return true; }
 
 bool Surroundings::ForeignLand(Vec2 p, double room) const
 {
@@ -82,6 +82,15 @@ ClearPlan PlanClear(const Network &net, const Surroundings &around, const Clear 
 		plan.cost += (400000 + 60000 * int64_t(b->Homes() + b->Jobs())) / 1000 * around.rate / 1000;
 	}
 
+	if (around.lands && c.roads) for (auto &[id, w] : around.lands->walls) {
+		double metres = 0;
+		for (size_t i = 1; i < w->line.size(); i++) if (box.Has(w->line[i])) metres += (w->line[i] - w->line[i - 1]).Length();
+		if (metres == 0) continue;
+		if (w->company && w->company != around.company) { keep(FOREIGN); continue; }
+		plan.walls.push_back(id);
+		plan.cost += std::llround(metres) * (WALL_PRICE / 4) / 1000 * around.rate / 1000;
+	}
+
 	/* Roads and tracks. */
 	for (uint32_t id : net.Near(box.low.x, box.low.y, box.high.x, box.high.y)) {
 		const Edge &e = *net.GetEdge(id);
@@ -147,7 +156,7 @@ ClearPlan PlanClear(const Network &net, const Surroundings &around, const Clear 
 			plan.cost += std::llround(p.to - p.from) * 5000 / 1000 * around.rate / 1000;
 		}
 	}
-	plan.ok = !plan.pieces.empty() || !plan.platforms.empty() || !plan.depots.empty() || !plan.yards.empty() || !plan.buildings.empty() || c.trees;
+	plan.ok = !plan.pieces.empty() || !plan.platforms.empty() || !plan.depots.empty() || !plan.yards.empty() || !plan.buildings.empty() || !plan.walls.empty() || c.trees;
 	if (!plan.ok) plan.problem = plan.why.empty() ? "There is nothing to clear here." : plan.why;
 	return plan;
 }
@@ -310,6 +319,12 @@ Result World::Run(uint8_t player, const Clear &c, const Parallel &parallel)
 		const auto y = h->yards.find(id);
 		one(here(y != h->yards.end() ? y->second.p - y->second.out * (Shipyard::BACK / 2) : h->buoys.at(id).p));
 	}
+	if (!plan.walls.empty()) {
+		const Box box(c.ax, c.ay, c.bx, c.by);
+		const Result walls = this->DropWalls(player, plan.walls, box.low, box.high);
+		add(walls);
+		if (!walls.ok) { kept += int(plan.walls.size()); if (why.empty()) why = walls.message; }
+	}
 	const bool town = std::any_of(plan.pieces.begin(), plan.pieces.end(), [&](const ClearPlan::Piece &p) { const Edge *e = this->net->GetEdge(p.edge); return e && e->kind == Kind::Road && e->owner == 0; });
 	const std::string council = town ? this->Council({(c.ax / 1000.0 + c.bx / 1000.0) / 2, (c.ay / 1000.0 + c.by / 1000.0) / 2}, "demolishing") : "";
 	/* What is still there now has kept its place, so its track or road stays as well. */
@@ -451,6 +466,7 @@ void World::PassProperty(uint8_t from, uint8_t to)
 {
 	auto now = std::make_shared<Lands>(*this->lands);
 	if (to) { for (auto &[at, owner] : now->owner) if (owner == from) owner = to; } else std::erase_if(now->owner, [&](const auto &o) { return o.second == from; });
+	for (auto &[id, w] : now->walls) if (w->company == from) { auto other = std::make_shared<Wall>(*w); other->company = to; w = other; }
 	this->lands = now;
 	if (to) { for (auto &[id, s] : this->signs) if (s.company == from) s.company = to; } else std::erase_if(this->signs, [&](const auto &s) { return s.second.company == from; });
 }

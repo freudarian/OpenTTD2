@@ -9,10 +9,13 @@ const std::vector<Design> &OwnDesigns()
 	auto grass = [](int32_t wide) { Layer l; l.wide = wide; return l; };
 	auto trees = [](int32_t wide, TreeKind kind = TreeKind::Mix) { Layer l; l.what = W::Trees; l.wide = wide; l.tree = kind; return l; };
 	auto road = [](RoadKind kind) { Layer l; l.what = W::Road; l.road = kind; return l; };
+	auto edge = [](W what) { Layer l; l.what = what; return l; };
 	static const std::vector<Design> list = {
 		{"River promenade", {grass(1000), road(RoadKind::Cyclepath), trees(8000), road(RoadKind::Footpath)}, {trees(8000)}},
 		{"Green lane", {trees(7000)}, {trees(7000)}},
 		{"City boulevard", {trees(7000), road(RoadKind::Tramway), grass(1500), road(RoadKind::Cyclepath)}, {trees(7000), road(RoadKind::Cyclepath)}},
+		{"Stone quay", {trees(7000), road(RoadKind::Footpath), grass(1000), edge(W::Wall)}, {trees(7000)}},
+		{"Steps to the water", {grass(1000), road(RoadKind::Cyclepath), trees(8000), edge(W::Steps)}, {trees(7000)}},
 		{"Cycle road", {grass(1500), road(RoadKind::Cyclepath)}, {grass(1500), road(RoadKind::Cyclepath)}},
 	};
 	return list;
@@ -41,6 +44,7 @@ LayerPlan LayOut(const Network &net, const Plan &line, const Design &design)
 	if (line.draft.kind == Kind::Canal) { out.problem = "A canal can't have layers. Draw a road or a path beside it, and put the layers there."; return out; }
 	constexpr double GAP = 1.0; // Between two things that are built.
 	const double middle = RulesOf(line.draft.kind, line.draft.road).side;
+	auto edge = [](const Layer &l) { return l.what == Layer::What::Wall || l.what == Layer::What::Steps; };
 	struct Item { const Layer *layer; double at, half; };
 	std::vector<Item> items;
 	double reach = 0;
@@ -52,8 +56,9 @@ LayerPlan LayOut(const Network &net, const Plan &line, const Design &design)
 		for (const Layer &l : layers) {
 			const bool builds = l.what == Layer::What::Road || l.what == Layer::What::Track;
 			if (l.what == Layer::What::Road && (l.road >= RoadKind::COUNT || l.road == RoadKind::Highway)) { out.problem = "A highway can't be a layer. Draw it as the line itself."; return out; }
+			if (&l != &layers.back() && edge(l)) { out.problem = "A wall or steps can only be the last layer of a side."; return out; }
 			if (l.what >= Layer::What::COUNT || (!builds && (l.wide < 0 || l.wide > MOST_BESIDE))) { out.problem = "This layer has a wrong size."; return out; }
-			const double half = builds ? l.what == Layer::What::Track ? 2.3 : RulesOf(Kind::Road, l.road).side : l.wide / 2000.0;
+			const double half = builds ? l.what == Layer::What::Track ? 2.3 : RulesOf(Kind::Road, l.road).side : edge(l) ? 0.5 : l.wide / 2000.0;
 			if (builds && built) x += GAP;
 			const double at = x + half;
 			(side ? out.right : out.left).push_back({side ? -x : x, side ? -(x + 2 * half) : x + 2 * half});
@@ -72,6 +77,7 @@ LayerPlan LayOut(const Network &net, const Plan &line, const Design &design)
 	for (const Item &item : items) {
 		const Layer &l = *item.layer;
 		if (l.what == Layer::What::Trees) { out.rows.push_back({mm(item.at), l.wide, l.tree, mm(a), mm(b)}); continue; }
+		if (edge(l)) { out.walls.push_back({mm(item.at + (item.at < 0 ? -item.half : item.half)), l.what == Layer::What::Steps, mm(a), mm(b)}); continue; }
 		Draft d;
 		d.kind = l.what == Layer::What::Track ? Kind::Track : Kind::Road;
 		if (d.kind == Kind::Road) { d.road = l.road; d.one_way = l.one_way; d.tram = l.tram; } else d.rail = l.rail;

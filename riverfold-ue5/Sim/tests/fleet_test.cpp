@@ -336,9 +336,86 @@ static void TestSame()
 	Check(digest[0] == EXPECTED, "a game with ships is the same as on the other computers");
 }
 
+/** Walls and steps between a road and the water. */
+static void TestWalls()
+{
+	World w = NewWorld(1, 8);
+	std::string why;
+	const double reach = w.land.Reach().x - 700;
+	/* Straight shores, with room for a road. */
+	struct Place { Vec2 a, on; };
+	std::vector<Place> places;
+	auto deep = [&](Vec2 q) { const double z = w.land.Height(q.x, q.y), water = w.land.Water(q.x, q.y, z); return water == Terrain::NO_WATER ? 0 : std::max(0.0, water - z); };
+	auto dry = [&](Vec2 q) { return deep(q) == 0; };
+	for (double y = -reach; y < reach && places.size() < 6; y += 40) for (double x = -reach; x < reach && places.size() < 6; x += 40) for (int turn = 0; turn < 16; turn++) {
+		const Vec2 a{x, y}, on{Cos(turn * PI / 8), Sin(turn * PI / 8)}, out = on.Left() * -1;
+		bool good = places.empty() || (places.back().a - a).Length() > 500;
+		for (double s = -20; s <= 220 && good; s += 20) {
+			const Vec2 q = a + on * s;
+			const double z = w.land.Height(q.x, q.y);
+			good = dry(q) && z > 0.8 && z < 9 && deep(q + out * 50) > 0.5 && deep(q + out * 50) < 8 && !w.Net()->Nearest(q, 60, Kind::Road).edge && !w.Around()->InTheWay({q.x, q.y, z}, 60);
+		}
+		if (good) { places.push_back({a, on}); break; }
+	}
+	Check(places.size() >= 2, "there are straight shores", double(places.size()));
+	int built = 0, longer = 0;
+	for (size_t n = 0; n < places.size(); n++) {
+		const auto [a, on] = places[n];
+		Design d = OwnDesigns()[n % 2 ? 4 : 3];
+		std::swap(d.left, d.right);
+		auto part = [&](double from, double to) {
+			Draft line;
+			const Vec2 p = a + on * from, q = a + on * to;
+			line.ax = Mm(p.x); line.ay = Mm(p.y); line.bx = Mm(q.x); line.by = Mm(q.y);
+			const Plan plan = MakePlan(w.land, *w.Net(), *w.Houses(), line, w.Around().get());
+			const LayerPlan b = LayOut(*w.Net(), plan, d);
+			if (!b.problem.empty()) std::printf("  %s\n", b.problem.c_str());
+			return Build{line, b.more, b.rows, b.walls};
+		};
+		const Build c = part(0, 200);
+		const World::Preview look = w.Try(c);
+		const Result r = w.Do({1, c}, Threads);
+		if (!r.ok || !look.problem.empty()) { std::printf("  %s / %s\n", r.message.c_str(), look.problem.c_str()); Check(r.ok == look.problem.empty(), "the preview knew that"); continue; }
+		built++;
+		Check(Healthy(w, why) && SoundChart(w, why) && SameCopy(w, why), "a wall at the water " + why, double(r.cost) / 100);
+		Check(std::abs(double(look.cost - r.cost)) < 0.05 * double(r.cost), "  its price was known", double(look.cost) / 100);
+		const Vec2 out = on.Left() * -1;
+		auto test = [&](const char *name) {
+			int seen = 0, points = 0; double high = 0, uneven = 0;
+			for (auto &[id, wall] : w.Around()->lands->walls) for (const WallFace &f : FacesOf(w.land, *wall)) if (const double s = (f.p - a).Dot(on); s > 10 && s < 190) {
+				points++; seen += f.seen && f.top > f.foot; high = std::max(high, f.top - f.foot);
+				const Hit h = w.Net()->Nearest(f.p, 60, Kind::Road);
+				uneven = std::max(uneven, std::abs(w.land.Height(f.p.x - out.x * 3, f.p.y - out.y * 3) - w.Net()->GetEdge(h.edge)->Z(h.s)));
+			}
+			Check(points > 60 && seen > points * 9 / 10, std::string("  ") + name + ": it is seen everywhere", seen);
+			Check(uneven < 1, std::string("  ") + name + ": flat behind it", uneven);
+			std::printf("  highest %.1f m\n", high);
+		};
+		test("alone");
+		const Result more = w.Do({1, part(200, 400)}, Threads);
+		if (more.ok) longer++; else std::printf("  no second part: %s\n", more.message.c_str());
+		Check(Healthy(w, why), "the next part goes on " + why);
+		if (more.ok) test("with a second part");
+		/* A wall is hit by itself, and only there. */
+		const WallPtr wall = w.Around()->lands->walls.rbegin()->second;
+		const Vec2 mid = wall->line[wall->line.size() / 2];
+		Check(FindTarget(*w.Net(), *w.Houses(), mid, w.Around().get()).wall == wall->id, "a wall can be chosen");
+		const size_t count = w.Around()->lands->walls.size();
+		const Result cut = w.Do({1, Clear{Mm(mid.x - 5), Mm(mid.y - 5), Mm(mid.x + 5), Mm(mid.y + 5), true, false, false, false, false, false}}, Threads);
+		Check(cut.ok && w.Around()->lands->walls.size() == count + 1 && SameCopy(w, why), "a part is cleared away " + cut.message + why, double(w.Around()->lands->walls.size()));
+		w.Do({1, Undo{}}, Threads);
+		const Result gone = w.Do({1, Remove{Mm(mid.x), Mm(mid.y)}}, Threads);
+		Check(gone.ok && w.Around()->lands->walls.size() == count - 1, "or the whole wall " + gone.message);
+		w.Do({1, Undo{}}, Threads);
+		if (more.ok) w.Do({1, Undo{}}, Threads);
+		const Result back = w.Do({1, Undo{}}, Threads); Check(back.ok && w.Around()->lands->walls.empty(), "undo takes it all back");
+	}
+	Check(built >= 2 && longer, "walls are built", built);
+}
+
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"bury", TestBury}, {"canal", TestCanal}, {"wild1", [] { Wilder(1, 200, Threads, true); }}, {"wild2", [] { Wilder(2, 200, Threads, true); }}, {"wild3", [] { Wilder(3, 200, Threads, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"bury", TestBury}, {"canal", TestCanal}, {"wild1", [] { Wilder(1, 200, Threads, true); }}, {"wild2", [] { Wilder(2, 200, Threads, true); }}, {"wild3", [] { Wilder(3, 200, Threads, true); }}, {"walls", TestWalls}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
