@@ -2,6 +2,7 @@
 #include "common.h"
 #include "rv/language.h"
 #include "rv/addon.h"
+#include "rv/addon_files.h"
 #include "rv/save.h"
 #include <fstream>
 #include <sstream>
@@ -360,9 +361,79 @@ static void TestSame()
 	Check(now == EXPECTED, "a game with add-ons is the same as on other computers");
 }
 
+/** Pictures and sounds that go from one computer to another. What comes may be made by somebody who means harm. */
+static void TestFiles()
+{
+	namespace fs = std::filesystem;
+	const fs::path base = fs::temp_directory_path() / ("riverfold-addons-" + secret::TextOf(secret::RandomKey()).substr(0, 12)), host = base / "host", guest = base / "guest";
+	auto bytes = [](std::string_view s) { return std::vector<uint8_t>(s.begin(), s.end()); };
+	auto put = [&](const fs::path &file, const std::vector<uint8_t> &b) { fs::create_directories(file.parent_path()); std::ofstream out(file, std::ios::binary); out.write(reinterpret_cast<const char *>(b.data()), std::streamsize(b.size())); };
+	auto model = [&](std::string words) {
+		while (words.size() % 4) words += ' ';
+		std::vector<uint8_t> b = bytes("glTF");
+		for (uint32_t n : {uint32_t(2), uint32_t(20 + words.size()), uint32_t(words.size()), 0x4E4F534Au}) for (int i = 0; i < 4; i++) b.push_back(uint8_t(n >> (8 * i)));
+		b.insert(b.end(), words.begin(), words.end());
+		return b;
+	};
+	const std::vector<uint8_t> good = model("{\"asset\":{\"version\":\"2.0\"}}"), sound = bytes("OggS and more"), words = bytes("language nl\nname Nederlands\n");
+	struct Try { const char *path; std::vector<uint8_t> bytes; bool may; } tries[] = {
+		{"a/b.glb", good, true}, {"b.glb", model("{\"buffers\":[{\"uri\":\"../../secret\"}]}"), false}, {"b.glb", model("{\"\\u0075ri\":\"x\"}"), false}, {"b.glb", bytes("glTF"), false},
+		{"x.ogg", sound, true}, {"x.ogg", good, false}, {"t.txt", words, true}, {"t.txt", {'a', 0, 'b'}, false}, {"t.txt", {}, false}, {"p.png", bytes("\x89PNG\r\n\x1a\n.."), true}, {"p.jpg", bytes("\xff\xd8\xff"), true}, {"w.wav", bytes("RIFF1234WAVE"), true},
+		{"run.exe", bytes("MZ"), false}, {"x.dll", sound, false}, {"x", sound, false}, {"../x.ogg", sound, false}, {"a/../x.ogg", sound, false}, {"/x.ogg", sound, false}, {"a//x.ogg", sound, false}, {"a\\x.ogg", sound, false}, {"C:x.ogg", sound, false},
+		{"con.ogg", sound, false}, {"a/COM1.x.ogg", sound, false}, {"a./x.ogg", sound, false}, {".hidden/x.ogg", sound, false}, {"x.ogg.", sound, false}, {"addon.txt", words, false}, {"Addon.TXT", words, false},
+	};
+	for (const Try &t : tries) { const std::string no = WhyNotFile(t.path, t.bytes); Check(no.empty() == t.may, std::string(t.path) + " " + no); }
+
+	const std::string text = Head("horns") + "version 3\nfile sound horn sounds/horn.ogg\nfile sound bad sounds/bad.exe\nfile sound gone sounds/gone.ogg\ntrain loud\n\tlike badger\n\tpicture models/loud.glb\n";
+	const std::vector<UsedAddOn> used{{text, {}}};
+	put(host / "my horns" / "addon.txt", bytes(text)); put(host / "my horns" / "sounds" / "horn.ogg", sound); put(host / "my horns" / "sounds" / "bad.exe", bytes("MZ")); put(host / "my horns" / "models" / "loud.glb", good);
+	std::vector<std::string> left;
+	const std::vector<AddOnFile> stock = StockOf(host, used, left);
+	Check(stock.size() == 2 && left.size() == 2, "two files can be given, two cannot", double(stock.size()));
+	for (const std::string &l : left) std::printf("     %s\n", l.c_str());
+	std::vector<LackingAddOn> lacks = Lacking(guest, used);
+	Check(lacks.size() == 1 && !lacks[0].here && lacks[0].paths.size() == 4 && lacks[0].version == 3, lacks.empty() ? "nothing" : lacks[0].Text());
+	Check(Lacking(guest, {{Head("plain") + "train x\n\tlike badger\n", {}}}).empty(), "without files nothing can be missing");
+	/* An older one of the same name stays as it is. */
+	put(guest / "horns" / "addon.txt", bytes(Head("horns"))); put(guest / "horns" / "sounds" / "horn.ogg", bytes("OggS old"));
+	for (const AddOnFile &f : stock) { const std::string no = PutFile(guest, text, f.note, *f.bytes); Check(no.empty(), "it arrives " + no); }
+	lacks = Lacking(guest, used);
+	Check(lacks.size() == 1 && lacks[0].here && lacks[0].paths.size() == 2, lacks.empty() ? "nothing" : lacks[0].Text());
+	left.clear();
+	const std::vector<AddOnFile> again = StockOf(guest, used, left);
+	Check(again.size() == 2 && *again[0].bytes == *stock[0].bytes && *again[1].bytes == *stock[1].bytes && AddOnsIn(guest).size() == 2, "the same files, beside the older version");
+	Check(fs::file_size(guest / "horns" / "sounds" / "horn.ogg") == 8, "and that one is untouched");
+
+	/* What a false host could send. */
+	auto refused = [&](FileNote n, const std::vector<uint8_t> &b, const char *what) { n.size = uint32_t(b.size()); n.print = secret::Sha256(b.data(), b.size()); const std::string no = PutFile(guest, text, n, b); Check(!no.empty(), std::string(what) + ": " + no); };
+	refused({"horns", "sounds/other.ogg", 0, {}}, sound, "a file that the add-on does not name");
+	refused({"horns", "sounds/bad.exe", 0, {}}, bytes("MZ"), "a program");
+	refused({"horns", "../horn.ogg", 0, {}}, sound, "outside the folder");
+	refused({"other", "sounds/horn.ogg", 0, {}}, sound, "another add-on");
+	refused({"horns", "sounds/gone.ogg", 0, {}}, good, "a model as a sound");
+	FileNote wrong = stock[0].note;
+	wrong.print[0] ^= 1;
+	Check(!PutFile(guest, text, wrong, *stock[0].bytes).empty(), "another fingerprint");
+	FileNote horn = stock[1].note;
+	const std::vector<uint8_t> other = bytes("OggS something else");
+	horn.size = uint32_t(other.size()); horn.print = secret::Sha256(other.data(), other.size());
+	Check(PutFile(guest, text, horn, other).empty() && *StockOf(guest, used, left)[1].bytes == *stock[1].bytes, "what is there is never written over");
+	/* A folder that is a link to somewhere else. */
+	std::error_code error;
+	fs::create_directories(base / "away");
+	const fs::path mine = AddOnsIn(guest).back().text == text ? AddOnsIn(guest).back().folder : AddOnsIn(guest).front().folder;
+	fs::remove_all(mine / "sounds", error);
+	fs::create_directory_symlink(base / "away", mine / "sounds", error);
+	if (!error) Check(!PutFile(guest, text, stock[1].note, *stock[1].bytes).empty() && fs::is_empty(base / "away"), "not through a link");
+	size_t parts = 0;
+	for (auto &f : fs::recursive_directory_iterator(guest)) parts += f.path().extension() == ".part";
+	Check(parts == 0, "no halves stay behind");
+	fs::remove_all(base, error);
+}
+
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"wrong", TestWrong}, {"round", TestRound}, {"language", TestLanguage}, {"play", [] { Play(true, 60); }}, {"more", TestMore}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"wrong", TestWrong}, {"round", TestRound}, {"language", TestLanguage}, {"play", [] { Play(true, 60); }}, {"more", TestMore}, {"same", TestSame}, {"files", TestFiles}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

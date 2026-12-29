@@ -8,7 +8,7 @@ namespace rv::online {
 static constexpr double SILENCE = 15, STRANGER = 120, LOADING = 600, PAUSE_FOR_JOINING = 60, SLOW_TOLD = 5, SLOW_ENDS = 60, SLOW_BEHIND = 20;
 static constexpr double WORK = 0.015;      ///< For commands of guests, in one frame.
 static constexpr size_t MOST_STRANGERS = 32, STRANGERS_EACH = 8, MOST_WAITING = 3000; ///< Waiting: only against running out of memory. How much somebody may send is counted in time (Visitor::messages), because a slow moment of the host is not the fault of who waits.
-static constexpr uint32_t PARTS_AHEAD = 24;
+static constexpr uint32_t PARTS_AHEAD = 24, FILES_AHEAD = 8;
 static constexpr int32_t MONTH_DAYS = 30;
 static double Clock() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
@@ -241,6 +241,7 @@ void Host::On(Visitor &g, Enter &m)
 	g.inbox.most = MOST_FROM_GUEST;
 	this->MoveOn(g, Stage::Waiting);
 	this->Send(g, Welcome{player, ticket, reply, known});
+	if (!this->stock.empty()) this->Send(g, this->Offered());
 }
 
 void Host::On(Visitor &g, Goodbye &m) { this->Dismiss(g, End::Left, "", m.why == End::World ? "could not load the world." : "has left the game."); }
@@ -574,7 +575,7 @@ void Host::ServeCopies()
 		std::shared_ptr<const Frozen> frozen = this->world->Freeze();
 		for (auto &[line, g] : this->guests) if (!g.over && g.stage == Stage::Waiting) {
 			if (!frozen) { this->Dismiss(g, End::World, "This world cannot be shared."); continue; }
-			this->Send(g, Copying{this->world->tick, g.handled});
+			this->Send(g, Copying{this->world->tick, g.handled, frozen->goods ? frozen->goods->digest : 0});
 			this->MoveOn(g, Stage::Copying);
 		}
 		if (frozen) {
@@ -596,13 +597,52 @@ void Host::ServeCopies()
 	}
 }
 
+/* ---------------------------------------------------------------- Files of add-ons */
+
+Offers Host::Offered() const { Offers o; for (const AddOnFile &f : this->stock) o.files.push_back(f.note); return o; }
+
+void Host::Give(std::vector<AddOnFile> files)
+{
+	if (files.empty() && this->stock.empty()) return;
+	if (files.size() > MOST_FILES) files.resize(MOST_FILES);
+	this->stock = std::move(files);
+	const std::vector<uint8_t> bytes = Packed(ToGuest{this->Offered()});
+	for (auto &[line, g] : this->guests) {
+		g.fetched.clear(); g.wants.clear(); g.file_at = 0;
+		if (!g.over && g.stage != Stage::Stranger) this->wires.send(line, bytes);
+	}
+}
+
+void Host::On(Visitor &g, Fetch &m)
+{
+	if (g.stage == Stage::Stranger) return;
+	for (uint32_t n : m.files) if (n < this->stock.size() && g.fetched.insert(n).second) g.wants.push_back(n);
+}
+void Host::On(Visitor &g, GotFiles &m) { if (m.count <= g.files_sent && m.count > g.files_got) g.files_got = m.count; }
+
+/** Beside the game, and never while the world is on its way. */
+void Host::ServeFiles()
+{
+	for (auto &[line, g] : this->guests) while (!g.over && g.stage == Stage::Playing && !g.wants.empty() && g.files_sent - g.files_got < FILES_AHEAD) {
+		const std::vector<uint8_t> &all = *this->stock[g.wants.front()].bytes;
+		const uint32_t much = uint32_t(std::min<size_t>(PART, all.size() - g.file_at));
+		if (!g.files.Take(much)) break;
+		FilePart p;
+		p.number = g.wants.front();
+		p.bytes.assign(all.begin() + g.file_at, all.begin() + g.file_at + much);
+		this->Send(g, p);
+		g.files_sent++;
+		if ((g.file_at += much) >= all.size()) { g.wants.pop_front(); g.file_at = 0; }
+	}
+}
+
 void Host::Update(double seconds)
 {
 	seconds = std::clamp(seconds, 0.0, 1.0);
 	this->now += seconds;
 	for (auto &[line, g] : this->guests) {
 		if (g.over) continue;
-		for (Tap *t : {&g.messages, &g.bytes, &g.chats, &g.time}) t->Fill(seconds);
+		for (Tap *t : {&g.messages, &g.bytes, &g.chats, &g.time, &g.files}) t->Fill(seconds);
 		if (g.stage == Stage::Stranger) { if (this->now - g.since > STRANGER) this->Dismiss(g, End::Silent, "It took too long. Try again."); continue; }
 		if (this->now - g.heard > SILENCE) { this->Dismiss(g, End::Silent, "The host has not heard from you for a while.", "does not answer any more."); continue; }
 		if (g.stage == Stage::Loading && this->now - g.since > LOADING) { this->Dismiss(g, End::Slow, "Loading the world took too long.", "could not load the world in time."); continue; }
@@ -630,6 +670,7 @@ void Host::Update(double seconds)
 	}
 	if (this->book.rules.keep_every && this->now - this->kept_at > this->book.rules.keep_every * 60) this->Keep();
 	this->ServeCopies();
+	this->ServeFiles();
 
 	/* Steps can wait for a moment, what people do cannot. */
 	const bool something = std::any_of(this->events.begin(), this->events.end(), [](const Event &e) { return std::holds_alternative<Command>(e); });
@@ -736,6 +777,7 @@ void Host::Invite(uint8_t player, bool on)
 void Host::Change(std::unique_ptr<World> next, const std::vector<uint8_t> &records)
 {
 	this->world = std::move(next);
+	this->Give({});
 	this->events.clear();
 	this->copying = nullptr;
 	this->deeds.clear();

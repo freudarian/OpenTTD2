@@ -165,10 +165,98 @@ static void TestPlay()
 	Check(alone.empty() && bob->t.Is() == Together::Role::Alone && bob->t.Company() == his && bob->t.Do({0, EconomyCommand{Borrow{}}}).result.ok, "but Bob can go on alone " + alone);
 }
 
+/* ---------------------------------------------------------------- Add-ons of a host */
+
+/* Two games with different add-ons cannot live in one program, so the host is a program of its own. */
+static const std::string HORNS = "addon horns\nname Loud horns\nmaker A\nlicense CC0\nversion 2\nfile sound horn sounds/horn.ogg\ntrain loud\n\tlike badger\n\tname Loud\n";
+static constexpr int PORT_OF_FILES = 28476;
+static std::filesystem::path Folder(const char *whose) { return std::filesystem::temp_directory_path() / "riverfold-play-files" / whose; }
+static std::unique_ptr<World> Small() { MapChoices c; c.seed = 5; c.width = c.depth = 4; NewGame g; g.map = MapPlan::Make(c, Threads); return std::make_unique<World>(g, Threads); }
+
+static int HostOfFiles()
+{
+	std::vector<AddOnProblem> wrong;
+	if (!UseAddOns({{HORNS, {}}}, wrong)) return 1;
+	Player a;
+	a.t.shelf = Folder("host");
+	a.t.Begin(Small(), 0);
+	Given port;
+	port.number = PORT_OF_FILES;
+	a.Press(Window::Play, "Only to change when another program uses this number", port);
+	if (const std::string no = a.Press(Window::Play, "Open"); !no.empty()) { std::printf("host: %s\n", no.c_str()); return 1; }
+	const auto end = Folder("over");
+	Until([&] { a.t.Update(0.004); return std::filesystem::exists(end); }, 100);
+	return 0;
+}
+
+static void TestFiles(const std::string &self)
+{
+	namespace fs = std::filesystem;
+	std::error_code error;
+	fs::remove_all(Folder("host").parent_path(), error);
+	fs::create_directories(Folder("host") / "horns" / "sounds");
+	fs::create_directories(Folder("guest"));
+	std::string sound = "OggS";
+	for (int i = 0; i < 300000; i++) sound += char('a' + i % 23);
+	{ std::ofstream(Folder("host") / "horns" / "addon.txt", std::ios::binary) << HORNS; std::ofstream(Folder("host") / "horns" / "sounds" / "horn.ogg", std::ios::binary) << sound; }
+	std::thread other([&] { if (std::system(("\"" + self + "\" host").c_str())) std::printf("the host ended badly\n"); });
+	{
+		Player b;
+		std::string got;
+		b.t.shelf = Folder("guest");
+		b.t.files = [&](const std::string &addon) { got = addon; };
+		b.t.Begin(Small(), 0);
+		const uint64_t own = b.t.Now()->tick;
+		const std::string address = "127.0.0.1:" + std::to_string(PORT_OF_FILES);
+		/* The host needs a moment to begin. */
+		Until([&] {
+			b.t.Update(0.004);
+			if (b.t.Is() == Together::Role::Alone) b.t.Join(address);
+			return b.t.Is() == Together::Role::Guest;
+		}, 60);
+		Check(b.t.Is() == Together::Role::Guest && b.t.Now() && Goods().addons.size() == 1, "a guest without the add-on comes in, from a game without it");
+		Until([&] { b.t.Update(0.004); return b.See(Window::Play).parts.back().buttons.size() == 1; }, 10);
+		b.See(Window::Play, true, "play-files");
+		const Sheet used = b.See(Window::AddOns, true, "play-addons");
+		Check(used.parts.back().title == "Not on this computer", "the window of add-ons says it too");
+		Check(!fs::exists(Folder("guest") / "horns") && fs::is_empty(Folder("guest")), "nothing comes without asking");
+		const std::string no = b.Press(Window::Play, "Load");
+		Check(no.empty(), "getting them " + no);
+		Until([&] { b.t.Update(0.004); return !got.empty(); }, 20);
+		Check(got == "horns", "all files of the add-on are here");
+		const auto all = AddOnsIn(Folder("guest"));
+		std::ifstream in(all.empty() ? Folder("guest") : all[0].folder / "sounds" / "horn.ogg", std::ios::binary);
+		Check(all.size() == 1 && std::string((std::istreambuf_iterator<char>(in)), {}) == sound, "and they are the same");
+		Check(b.See(Window::AddOns).parts.back().title != "Not on this computer", "nothing is missing now");
+		const uint64_t tick = b.t.Now()->tick;
+		Until([&] { b.t.Update(0.004); return b.t.Now()->tick > tick + 20; }, 20);
+		Check(b.t.Now()->tick > tick + 20, "the game goes on");
+		(void)own;
+		b.t.End();
+		Check(!b.t.Now() && b.t.Is() == Together::Role::Nothing, "and ends");
+		/* A host that goes away while its world loads: the own game comes back. */
+		std::vector<AddOnProblem> wrong;
+		Check(UseAddOns({}, wrong), "without add-ons again " + (wrong.empty() ? "" : wrong[0].text));
+		b.t.Begin(Small(), 0);
+		const uint64_t before = b.t.Now()->Digest();
+		b.t.Join(address);
+		Until([&] { b.t.Update(0.004); return !b.t.Now() || b.t.Is() != Together::Role::Joining; }, 30);
+		Check(b.t.Is() == Together::Role::Joining && !b.t.Now(), "the own world makes room");
+		b.t.Leave();
+		Until([&] { b.t.Update(0); return b.t.Now() != nullptr; }, 30);
+		Check(b.t.Now() && b.t.Is() == Together::Role::Alone && b.t.Now()->Digest() == before && Goods().addons.empty(), "and comes back when the player stops joining");
+	}
+	{ std::ofstream(Folder("over")) << "x"; }
+	other.join();
+	fs::remove_all(Folder("host").parent_path(), error);
+}
+
 } // namespace rvui
 
-int main()
+int main(int count, char **args)
 {
+	if (count > 1 && std::string(args[1]) == "host") return rvui::HostOfFiles();
+	if (count > 1 && std::string(args[1]) == "files") rvui::TestFiles(args[0]); else
 	rvui::TestPlay();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

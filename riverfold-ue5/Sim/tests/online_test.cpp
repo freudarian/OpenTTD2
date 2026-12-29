@@ -592,6 +592,42 @@ static void TestStrangers()
 }
 
 /** A large game over an ordinary line, with loading on other threads. */
+/** Pictures and sounds of add-ons: only for who asks, each one once, and beside the game. */
+static void TestFiles()
+{
+	Net net(NewWorld(8, 2));
+	const uint32_t anna = net.Call("Anna"), eve = net.Call("Eve");
+	net.Plays(anna); net.Plays(eve);
+	std::vector<AddOnFile> all;
+	for (uint32_t size : {5u, on::PART, 700000u}) {
+		auto b = std::make_shared<Bytes>(size);
+		for (uint32_t i = 0; i < size; i++) (*b)[i] = uint8_t(i * 7 + size);
+		all.push_back({{"horns", "x" + std::to_string(size) + ".ogg", size, secret::Sha256(b->data(), b->size())}, b});
+	}
+	std::map<std::string, Bytes> got;
+	int extra = 0;
+	net.At(anna).on_file = [&](const FileNote &n, Bytes b) { got[n.path] = std::move(b); };
+	net.At(eve).on_file = [&](const FileNote &, Bytes) { extra++; };
+	net.host.Give(all);
+	net.Run(1);
+	Check(net.At(anna).Offered().size() == 3 && got.empty(), "offered, and nothing comes by itself");
+	net.At(anna).Fetch({2, 0, 1, 1, 77});
+	net.At(anna).Fetch({0});
+	net.Run(4);
+	bool same = got.size() == 3;
+	for (const AddOnFile &f : all) same = same && got[f.note.path] == *f.bytes;
+	Check(same && !extra && net.At(anna).Fetched() < 0, "three files, only for who asked", double(got.size()));
+	got.clear();
+	net.At(anna).Fetch({0});
+	net.Run(2);
+	Check(got.empty() && net.At(anna).Stands() == on::Guest::State::Playing, "not a second time in one visit");
+	/* A part that nobody asked for. */
+	const Bytes bad = on::Packed(on::ToGuest{on::FilePart{1, {1, 2, 3}}});
+	net.At(eve).Received(bad.data(), bad.size());
+	Check(net.At(eve).Stands() == on::Guest::State::Ended, "a file that nobody asked for ends it");
+	net.Compare("beside the files");
+}
+
 static void TestLarge()
 {
 	Net net(NewWorld(12, 16), "Joris", true);
@@ -616,7 +652,7 @@ static void TestLarge()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"secrets", TestSecrets}, {"stretch", TestStretch}, {"join", TestJoin}, {"companies", TestCompanies}, {"trouble", TestTrouble}, {"strangers", TestStrangers}, {"together1", [] { TestTogether(21); }}, {"together2", [] { TestTogether(22); }}, {"nonsense1", [] { TestNonsense(31); }}, {"nonsense2", [] { TestNonsense(32); }}, {"large", TestLarge}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"secrets", TestSecrets}, {"stretch", TestStretch}, {"join", TestJoin}, {"files", TestFiles}, {"companies", TestCompanies}, {"trouble", TestTrouble}, {"strangers", TestStrangers}, {"together1", [] { TestTogether(21); }}, {"together2", [] { TestTogether(22); }}, {"nonsense1", [] { TestNonsense(31); }}, {"nonsense2", [] { TestNonsense(32); }}, {"large", TestLarge}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

@@ -134,7 +134,7 @@ endforeach()
 # Several players in one world: see Docs/multiplayer.md.
 add_executable(online_test tests/online_test.cpp)
 target_link_libraries(online_test PRIVATE rv Threads::Threads)
-foreach(part secrets stretch join companies trouble strangers together1 together2 nonsense1 nonsense2 large)
+foreach(part secrets stretch join files companies trouble strangers together1 together2 nonsense1 nonsense2 large)
     add_test(NAME online_${part} COMMAND online_test ${part})
 endforeach()
 # Real lines between computers: see Docs/connection.md.
@@ -204,7 +204,7 @@ target_link_libraries(rv_addon PRIVATE rv)
 add_executable(addon_test tests/addon_test.cpp)
 target_link_libraries(addon_test PRIVATE rv Threads::Threads)
 target_compile_definitions(addon_test PRIVATE RV_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}")
-foreach(part wrong round language play more same)
+foreach(part wrong round language play more same files)
     add_test(NAME addon_${part} COMMAND addon_test ${part})
 endforeach()
 # Lighthouses and transmitters: see Docs/maps.md.

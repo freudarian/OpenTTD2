@@ -66,7 +66,20 @@ uint32_t number = guest.Do(command);    // Asks the host.
 
 Twice in a second the host sends the fingerprint of a small piece (`World::Piece`), and all pieces have their turn in 48 seconds. Money and trains come back much more often. A guest whose piece differs gets the world again by itself, and `Report()` has a text for the makers. The fourth time within ten minutes the guest is asked to leave. This should never happen: when it does, a rule depends on something that is not in the world. See borders.md.
 
+## Files of add-ons
+
+The texts of add-ons, and the stories and rivals that players wrote, are part of the world. So a guest gets them with the copy, checked like any other save. Pictures, sounds and languages are only for the picture. They go separately, and only when the guest asks:
+
+- `Host::Give(StockOf(folder, used, left))` offers them. Each guest hears the list with sizes and fingerprints.
+- `Guest::Offered()` is that list, `Fetch(numbers)` asks for some, `on_file` gives each one, for `PutFile`.
+- They come beside the game with at most 1 MB in a second, never while the world is loading. Each file goes to a guest once in a visit.
+- `Guest::on_room` comes before a world with other add-ons is loaded. The game must give up its own world then, because two with different add-ons cannot exist together.
+
+`rvui::Together` does all of this.
+
 ## Strangers
+
+- Files of add-ons: only what the text of the add-on names, inside its own folder, never through a link and never over a file that is there. Only .glb, .png, .jpg, .ogg, .wav and .txt whose content begins as it should, and models without links to other files. At most 16 MB each, 128 MB and 400 files together. The fingerprint finds damage. It does not prove who made a file: that takes an encrypted line and a host whom one trusts. **For the picture:** the libraries of Unreal that read these files must still expect damaged ones.
 
 - A message that cannot be read, is too large, or comes at the wrong moment ends the line. Texts must be good UTF-8 without hidden signs. No list has more than 400 parts.
 - Commands wait in a row for each player, and everybody has a turn. The host works at most 15 ms on them in a frame, and a quarter of a second in each second for one player.

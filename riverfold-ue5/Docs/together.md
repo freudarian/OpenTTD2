@@ -11,6 +11,8 @@ together.tell  = [](std::string text) { ... };            // A sentence on the s
 together.fresh = [] { ... };                              // Another world: draw everything again.
 together.done  = [](const auto &c, const auto &r, bool mine) { ... }; // After every command of everybody: draw r.tiles again.
 together.keep  = [](auto frozen, auto book) { ... };      // Save on another thread. The book goes beside the save.
+together.shelf = folder;                                   // With one folder for each add-on. Before Begin.
+together.files = [](const std::string &addon) { ... };     // A host gave pictures and sounds: load them.
 together.Begin(std::move(world), company, book);          // A new or a loaded game.
 ```
 
@@ -21,6 +23,10 @@ together.Begin(std::move(world), company, book);          // A new or a loaded g
 5. All windows through `together.Make(ask)`. It also makes the ordinary ones. `Play`, `Players`, `Chat` and `HouseRules` exist only there, and their clicks have `Act::run`: call it first. `Play` also works in the main menu, without a world.
 6. `Unread()` for a number on the chat button, `Status()` and `Progress()` for the picture while joining.
 7. Write `Remember()` to a file when the program ends and after each click in these windows. It has no passwords. It has the tickets with which somebody comes back as the same player, so it is not for others.
+
+8. Before loading a game or beginning a new one with other add-ons: `End()`. It lets `keep` save the own world and drops it, so that `UseAddOns` and `Unpack` can work. Keep no pointers into the world, and no `Frozen` world is needed for that.
+
+**Add-ons.** When a guest joins a game with other add-ons, the own world is packed, saved with `keep`, and dropped: `Now()` is null until the other one is there, or until the own one returns because joining failed. `fresh` comes each time. When pictures or sounds are missing, `tell` says so, at `Begin` too, and the windows `Play` and `AddOns` show which. As a guest there is a button to get them from the host, with the size. Nothing comes without that click. The files stay in the folder `key-fingerprint` for the next time.
 
 All calls are on the thread of the game, and callbacks come from inside `Update`, `Do` and `Begin`. Don't call `Begin`, `Join` or `Leave` from a callback.
 
@@ -35,4 +41,4 @@ Joining keeps the own game waiting until the other world is there. Then `keep` i
 
 ## Tested
 
-`Ui/tests/play_windows.cpp` plays two copies over a real line inside one computer, only with the buttons of these windows: a wrong password, joining, a company with a door, chat, rights, pause, equal worlds, coming back, and going on alone. Not tried: two real computers, and inside Unreal.
+`Ui/tests/play_windows.cpp` plays two copies over a real line inside one computer, only with the buttons of these windows: a wrong password, joining, a company with a door, chat, rights, pause, equal worlds, coming back, and going on alone. `play_windows files` starts a host as a program of its own, with an add-on that the guest does not have. Not tried: two real computers, and inside Unreal.
