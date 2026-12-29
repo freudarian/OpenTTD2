@@ -708,6 +708,10 @@ struct Planner {
 			if (pull.Length() > 1) from.push_back(pull.Unit());
 		}
 		for (Vec2 &w : to) w = w * -1; // Arriving goes against the way on.
+		if (to.empty() && d.has_end) {
+			Vec2 on = Vec2{d.ex / 1000.0, d.ey / 1000.0} - b;
+			if (on.Length() > 1) to.push_back(on.Unit());
+		}
 		const Vec2 *start = BestWay(from, way), *end = BestWay(to, way);
 		if (start && !end) {
 			double ahead = way.Dot(*start);
@@ -720,6 +724,11 @@ struct Planner {
 			this->plan.path = Path::Bend(b, *end * -1, a).Reversed();
 		} else {
 			this->plan.path = Path::Straight(a, b);
+		}
+		/* Where that is too tight, bends as tight as allowed with a straight part between them may still fit. */
+		if (start && end && (this->plan.path.arcs.empty() || !(this->plan.path.SmallestRadius() >= this->rules.radius))) {
+			Path round = Path::Round(a, *start, b, *end, this->rules.radius);
+			if (!round.arcs.empty() && round.Turn() <= 4.4) this->plan.path = round;
 		}
 		/* Written so that it also refuses a length that is not a number, from a bend straight back. */
 		if (this->plan.path.arcs.empty() || !(this->plan.path.Turn() <= 4.4) || !(this->plan.path.length <= 6000)) { this->Fail({b.x, b.y, 0}, "This bend turns too far. Draw it in two parts."); return false; }

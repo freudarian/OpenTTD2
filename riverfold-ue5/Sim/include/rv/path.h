@@ -34,6 +34,8 @@ public:
 	static Path Straight(Vec2 a, Vec2 b);
 	static Path Bend(Vec2 a, Vec2 dir, Vec2 b);             ///< One arc that leaves a in a direction and reaches b.
 	static Path Join(Vec2 a, Vec2 dir_a, Vec2 b, Vec2 dir_b); ///< Two arcs with the given direction of travel at each end.
+	/** The same with two bends of this radius and a straight part between them: the shortest one. Often fits where Join is too tight. Empty when it is not possible. */
+	static Path Round(Vec2 a, Vec2 dir_a, Vec2 b, Vec2 dir_b, double radius);
 
 private:
 	size_t Find(double &s) const;

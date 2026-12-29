@@ -183,6 +183,31 @@ static void TestDrawing()
 	for (const EdgePtr &e : w.Net()->edges) level |= e && !e->crossings.empty();
 	Check(level, "the road knows about the level crossing");
 	refuse("a sharp bend of a track", Line(Kind::Track, at(-60, 60), at(-20, 90)), "tight");
+	{
+		/* One piece with a chosen direction at both ends, and bends where one arc would be too tight. */
+		for (Kind kind : {Kind::Road, Kind::Track, Kind::Canal}) {
+			const double size = kind == Kind::Road ? 1 : 5;
+			const Vec2 a = at(1500, 0), b = a + Vec2{140, 60} * size;
+			for (int turn = 0; turn < 8; turn++) {
+				Command c = Line(kind, a, b);
+				Draft &d = std::get<Build>(c.what).draft;
+				const Vec2 on{Cos(turn * PI / 4), Sin(turn * PI / 4)};
+				d.has_dir = true; d.dx = Mm(a.x + 100); d.dy = Mm(a.y);
+				d.has_end = true; d.ex = Mm(b.x + on.x * 100); d.ey = Mm(b.y + on.y * 100);
+				const Plan p = MakePlan(w.land, *w.Net(), *w.Houses(), d);
+				Check(!p.path.arcs.empty() && p.path.SmallestRadius() >= RulesOf(kind, d.road).radius - 0.01, "a line with two directions has no bend that is too tight", turn);
+				if (p.path.arcs.empty()) continue;
+				Check((p.path.At(p.path.length) - b).Length() < 0.01 && (p.path.Direction(p.path.length) - on).Length() < 0.001 && (p.path.Direction(0) - Vec2{1, 0}).Length() < 0.001, "it leaves and arrives as asked", turn);
+				for (size_t i = 1; i < p.path.arcs.size(); i++) { const Arc &q = p.path.arcs[i - 1], &r = p.path.arcs[i]; Check((q.At(q.length) - r.start).Length() < 0.001 && (q.Direction(q.length) - r.dir).Length() < 0.001, "its parts join smoothly", turn); }
+			}
+		}
+		Command c = Line(Kind::Road, at(600, 200), at(760, 240));
+		Draft &e = std::get<Build>(c.what).draft;
+		e.has_dir = true; e.dx = Mm(at(700, 200).x); e.dy = e.ay; e.has_end = true; e.ex = Mm(at(860, 240).x); e.ey = e.by;
+		const size_t count = w.Net()->edges.size();
+		draw("an S in one piece", c);
+		Check(w.Net()->edges.size() == count + 1, "without a node in the middle", double(w.Net()->edges.size() - count));
+	}
 	refuse("a short road", Line(Kind::Road, at(500, 0), at(505, 0)), "Too short");
 	refuse("a steep road", Line(Kind::Road, at(500, 0), at(560, 0), 0, 20), "Too steep");
 	/* Over the road without a crossing. */
