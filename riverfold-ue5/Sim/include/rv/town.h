@@ -171,7 +171,9 @@ bool PlanPlot(const TownLand &w, TownData &town, Building &out);
 /** A larger building in place of old ones, which are then in @p old. */
 bool PlanLarger(const TownLand &w, TownData &town, Building &out, std::vector<BuildingPtr> &old);
 /** A special building for which the town is large enough. COUNT: none. */
-BuildingKind Missing(const TownData &town, int32_t year, uint32_t skip = 0); ///< Skip: one bit for each kind that has no place now.
+BuildingKind Missing(const TownData &town, int32_t year, uint32_t skip = 0, const Buildings *all = nullptr, const std::set<BuildingKind> &skipped = {}); ///< Skip: one bit for each kind that has no place now. All: to look for those of add-ons too.
+/** Whether TownData::have counts it. What an add-on brings once is not in the place of the building that it is like. */
+bool Counted(BuildingKind kind);
 /** A place for a building that stands once in each town. */
 bool PlanSpecial(const TownLand &w, TownData &town, BuildingKind kind, Building &out);
 /** Which sides of a building touch a neighbour. */

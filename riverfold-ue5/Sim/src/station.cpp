@@ -339,6 +339,7 @@ Answer Stations::Do(uint8_t company, const StationCommand &command, const Econom
 	} else if (auto *c = std::get_if<SetStyle>(&command)) {
 		if (!Known(c->style)) return answer;
 		if (economy.Today().year < SpecOf(c->style).from) { answer.message = "This kind of station does not exist yet."; return answer; }
+		if (c->style != s.style && !SpecOf(c->style).Free()) { answer.message = std::string(SpecOf(c->style).name) + " has rules of its own. Build it as a new station."; return answer; }
 		s.style = c->style;
 	}
 	for (auto o = this->all.lower_bound(PART_STEP); o != this->all.end(); ++o) if (o->second.part_of == id) {

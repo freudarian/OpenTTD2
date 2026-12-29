@@ -11,7 +11,16 @@ namespace rv {
 enum class StopKind : uint8_t { Rail, Bus, Truck, Dock, Air, COUNT };
 enum class StationStyle : uint8_t { Halt, Village, Town, Glass, COUNT }; ///< Only the look.
 template <> uint64_t Beyond<StationStyle>(); ///< Add-ons bring more, from COUNT + 1. LikeOf() says which built-in one fits.
-struct StyleSpec { const char *name; int32_t from; }; ///< From which year it can be chosen.
+struct StyleSpec {
+	const char *name;
+	int32_t from;                          ///< From which year it can be chosen.
+	/* Rules. Only add-ons use them. */
+	uint8_t stops = 31;                    ///< One bit for each StopKind that it can be built for.
+	uint8_t least_tracks = 1, most_tracks = 12; ///< Of platforms for trains, in one go.
+	int32_t least = 0, most = 0;           ///< Metres of a platform for trains. Most 0: as long as any other.
+	int32_t price = 100;                   ///< Per cent.
+	bool Free() const { return this->stops == 31 && this->least_tracks <= 1 && this->most_tracks >= 12 && !this->least && !this->most && this->price == 100; } ///< Only a look.
+};
 const StyleSpec &SpecOf(StationStyle style);
 constexpr double PLATFORM_TOP = 0.76;      ///< Above the top of the rails.
 constexpr double SLAB_ONE = 4, SLAB_TWO = 7; ///< Width with a track on one side, and on both.

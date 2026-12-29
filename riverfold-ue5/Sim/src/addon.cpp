@@ -16,6 +16,7 @@ static const char *const YES_NO[] = {"no", "yes"};
 static const char *const LOOKS[] = {"people", "bags", "heap", "logs", "stack", "sacks", "animals", "tank", "crates", "containers", "rolls", "safe"};
 static const char *const RAILS[] = {"plain", "electric", "monorail", "maglev"}; // The keys of what is built in.
 static const char *const STYLES[] = {"halt", "village", "town", "glass"};
+static const char *const STOPS[] = {"trains", "buses", "trucks", "ships", "aircraft"};
 static const StyleSpec OWN_STYLES[] = {{"Halt", 0}, {"Village station", 0}, {"Town station", 0}, {"Glass hall", 0}};
 static const char *const CLIMATES[] = {"mild", "north", "south", "toy"};
 static const char *const SIZES[] = {"hamlet", "village", "town", "city"};
@@ -331,13 +332,17 @@ struct Form {
 		this->Number("length", m.length, 10, 35, m.tram ? 270 : 200);
 		this->Hold(m, 1000);
 	}
-	/* The size stays, because water and airports are made for the sizes that exist. */
+	/* No size is larger than the largest built-in one, because docks, bridges and airports are made for that. */
 	void Thing(ShipModel &m)
 	{
 		this->Vehicle(m);
 		this->Text("type", m.type, 30);
 		this->Number("speed", m.kmh, 1, 5, 150);
 		this->Number("river", m.river, 1, 10, 100);
+		this->Number("length", m.length, 10, 80, 1850);
+		this->Number("beam", m.size.beam, 10, 20, 260);
+		this->Number("draught", m.size.draught, 10, 3, 85);
+		this->Number("height", m.size.height, 10, 20, 350);
 		this->Hold(m, 20000);
 	}
 	void Thing(PlaneModel &m)
@@ -346,6 +351,10 @@ struct Form {
 		this->Text("type", m.type, 30);
 		this->Number("speed", m.kmh, 1, 60, 3000);
 		this->Number("range", m.range, 1000, 1000, 100000);
+		this->Number("runway", m.runway, 1, m.Rises() ? 0 : 250, m.Rises() ? 0 : 1800);
+		this->Number("length", m.length, 10, 60, m.Rises() ? 200 : 660);
+		this->Number("wings", m.span, 10, 60, m.Rises() ? 240 : 600);
+		this->Number("height", m.height, 10, 20, 220);
 		this->Number("mail", m.mail, 1, 0, 1000);
 		this->Number("noise", m.noise, 1, 0, 50);
 		this->Hold(m, 2000);
@@ -364,6 +373,8 @@ struct Form {
 		for (int i = 0; i < 4; i++) s.often[i] = uint8_t(four[size_t(i)]);
 		this->Choice("town", s.size, SIZES);
 		this->Choice("row", s.row, YES_NO);
+		this->Choice("once", s.once, YES_NO);
+		this->Number("people", s.people, 1, 0, 100000);
 	}
 	void Thing(BridgeSpec &s)
 	{
@@ -381,6 +392,12 @@ struct Form {
 	{
 		this->Text("name", s.name, 40);
 		this->Number("from", s.from, 1, 0, FOREVER);
+		this->Some("for", s.stops, STOPS);
+		std::vector<int64_t> two = this->Numbers("tracks", {s.least_tracks, s.most_tracks}, 1, 1, 12);
+		s.least_tracks = uint8_t(two[0]); s.most_tracks = uint8_t(two[1]);
+		two = this->Numbers("length", {s.least, s.most}, 1, 0, 1000);
+		s.least = int32_t(two[0]); s.most = int32_t(two[1]);
+		this->Number("price", s.price, 1, 25, 1000);
 	}
 	void Thing(RailSpec &s)
 	{
@@ -495,14 +512,25 @@ std::string Odd(const RoadModel &m)
 	if (m.joint && (m.joint < 25 || m.joint > m.length - 25)) return "The joint would be outside the vehicle, or too near its end. Take one without a joint, or another length.";
 	return Odd<RoadModel>(m);
 }
+std::string Odd(const ShipModel &m)
+{
+	if (m.size.beam * 5 > m.length * 2) return "It is too wide for its length: at most two fifths of it.";
+	if (FitsCanals(m.size) && m.length > 600) return "A boat that fits in canals can be at most 60 m long, because of the locks. Make it wider, higher or shorter.";
+	return Odd<ShipModel>(m);
+}
 std::string Odd(const BuildingSpec &s)
 {
+	if (s.once && !s.homes && !s.jobs) return "";
 	if (s.least_floors > s.most_floors) return "The lowest number of floors comes first.";
 	return !s.homes && !s.jobs && (s.often[0] || s.often[1] || s.often[2] || s.often[3]) ? "A house needs homes or jobs." : "";
 }
 std::string Odd(const CargoSpec &) { return ""; }
 std::string Odd(const BridgeSpec &) { return ""; }
-std::string Odd(const StyleSpec &) { return ""; }
+std::string Odd(const StyleSpec &s)
+{
+	if (s.least_tracks > s.most_tracks || (s.most && s.least > s.most)) return "The lowest number comes first.";
+	return s.stops ? "" : "It must be made for something, such as: for trains.";
+}
 std::string Odd(const RailSpec &s)
 {
 	if (s.from < 1) return "Say from which year it is there, such as: from 1964.";
@@ -514,6 +542,7 @@ std::string Odd(const WorksSpec &s)
 	for (const Recipe &r : s.recipes) for (int i = 0; i < 2; i++) { in |= r.in[i].amount > 0; out |= r.out[i].amount > 0; }
 	if (in != (s.type != WorksClass::Producer) || (!out && s.type != WorksClass::User)) return "A producer only makes things, a user takes them, and a factory does both.";
 	for (const Recipe &r : s.recipes) if (r.rounds && s.type == WorksClass::Factory && (!r.in[0].amount || !r.out[0].amount)) return "Each recipe of a factory needs something on both sides.";
+	if (s.siting == Siting::Offshore && (s.type != WorksClass::Producer || s.half_width > 30 || s.half_depth > 22 || s.fields)) return "In the sea only a producer can stand, on a site of at most 60 by 44 m without fields.";
 	if (!s.parts[0].count) return "Something must stand on the site: write \"part\".";
 	for (const PartSpec &p : s.parts) if (p.count && (p.width > s.half_width * 2 - 6 || p.depth > s.half_depth * 2 - 6)) return "A part is larger than the site.";
 	return s.climates ? "" : "It needs a climate.";
@@ -729,7 +758,6 @@ std::unique_ptr<Catalog> MakeCatalog(const std::vector<UsedAddOn> &used, std::ve
 				if (const std::string odd = Odd(now); !odd.empty()) return wrong(b.line, odd);
 				if constexpr (std::is_same_v<Thing, CargoSpec>) if (!b.change && now.group == CargoGroup::People) return wrong(b.line, "People and their mail know where they want to go. New cargo must be like something else.");
 				if constexpr (std::is_same_v<Thing, TrainModel>) if (const RailSpec &on = c->rails[size_t(now.needs)]; on.from == 0) return wrong(b.line, std::string("There is no year yet for this track. Write before it: change track ") + RAILS[size_t(on.like)] + ", and below that: from 1964.");
-				if constexpr (std::is_same_v<Thing, WorksSpec>) if (!b.change && now.siting == Siting::Offshore) return wrong(b.line, "Only the oil rig can stand in the sea.");
 				if constexpr (std::is_same_v<Thing, NameParts>) {
 					if (!*now.name) now.name = f.Keep(b.key);
 					for (auto *l : {&now.river, &now.coast, &now.hill}) if (l->empty()) *l = now.last;

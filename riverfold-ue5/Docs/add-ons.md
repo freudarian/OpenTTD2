@@ -81,7 +81,16 @@ station mountain-chalet
 	picture models/chalet.glb
 ```
 
-A look changes nothing else: size, price and reach stay the same. **For the picture:** go through all styles below `Beyond<StationStyle>()` that are `Known()`, show those with `SpecOf(style).from` in the past, and use `LikeOf(style)` when there is no picture.
+It can also have rules:
+
+```
+	for trains               also buses, trucks, ships, aircraft: what can be built in it
+	tracks 2 4               fewest and most tracks that are drawn at once
+	length 100 200           metres of a platform. A second 0: as long as any other
+	price 150                per cent
+```
+
+A kind with rules can only be chosen for a new station, not afterwards. The reason is in `StationPlan::problem`. The reach of a stop never changes. **For the picture:** go through all styles below `Beyond<StationStyle>()` that are `Known()`, show those with `SpecOf(style).from` in the past, and use `LikeOf(style)` when there is no picture.
 
 ### Languages
 
@@ -120,7 +129,25 @@ cargo cheese
 
 It stands before the industries that make or take it. At most 31 new kinds fit in a game. People and mail know where they want to go, so nothing new can be like them. `CargosEnd()` is the end of the list, `NOTHING` stands in the middle of it, and `LikeOf(cargo)` gives the picture.
 
-What cannot be done: another size for ships and aircraft (docks, water and airports are made for the sizes that exist), new buildings that stand once in a town, new industries in the sea. Stations cannot change their rules, but `file` can bring pictures for them.
+### Sizes of ships and aircraft
+
+`length`, `beam`, `draught` and `height` of a ship, and `length`, `wings`, `height` and `runway` of an aircraft, in metres. They may be as large as the largest built-in one of its sort, because docks, bridges and airports are made for that. A boat of at most 6 m beam, 7.5 m high and with little draught fits in canals, and is then at most 60 m long because of the locks. An aircraft never becomes a helicopter or the other way around. The picture must have the same size as the numbers.
+
+### One in each town
+
+```
+house observatory
+	like museum
+	once yes                 one in each town
+	people 600               from so many people on
+	town village             the smallest kind of town
+```
+
+Every town that is large enough builds it, and new maps begin with it. The building that it is like comes as well.
+
+### Industries in the sea
+
+`place offshore`, or `like oil-rig`. It is a producer on a site of at most 60 by 44 m, without fields. It stands on legs in deep water, and gets its own landings for ships and helicopters, as an oil rig does.
 
 ## In a game
 

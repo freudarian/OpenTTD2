@@ -23,7 +23,9 @@ static void TestWrong()
 		{"train x\n\tlike badger\n\tspeed fast\n", 7}, {"train x\n\tlike badger\n\tspeed 9000\n", 7}, {"train x\n\tlike unicorn\n", 6}, {"train x\n\tspeed 50\n", 5},
 		{"train x\n\tlike badger\n\twings 2\n", 7}, {"train X y\n\tlike badger\n", 5}, {"change train unicorn\n\tspeed 50\n", 5}, {"cargo cheese\n\tprice 5\n", 5}, {"cargo parcels\n\tlike mail\n", 5},
 		{"\tspeed 50\n", 5}, {"dragon x\n", 5}, {"file sound horn ../../secret.ogg\n", 5}, {"file sound horn C:/x.ogg\n", 5}, {"needs other\n", 0}, {"train x\n\tlike badger\n\tprice 100 x cheap\n", 7},
-		{"industry x\n\tlike mill\n\trecipe 90 : 1 dragons > 1 food\n", 7}, {"industry x\n\tlike mill\n\ttype producer\n", 5}, {"industry x\n\tlike mill\n\tplace offshore\n", 5}, {"industry x\n\tlike oil-rig\n", 5},
+		{"industry x\n\tlike mill\n\trecipe 90 : 1 dragons > 1 food\n", 7}, {"industry x\n\tlike mill\n\ttype producer\n", 5}, {"industry x\n\tlike mill\n\tplace offshore\n", 5}, {"industry x\n\tlike oil-rig\n\tsite 90 44\n", 5},
+		{"ship x\n\tlike otter\n\tbeam 20\n", 5}, {"ship x\n\tlike otter\n\tlength 90\n", 5}, {"ship x\n\tlike otter\n\tdraught 9\n", 7}, {"aircraft x\n\tlike swan\n\twings 70\n", 7}, {"aircraft x\n\tlike hoverfly\n\trunway 300\n", 7},
+		{"station x\n\tlike halt\n\ttracks 4 2\n", 5}, {"station x\n\tlike halt\n\tfor nothing\n", 5},
 		{"names x\n\tfirst A, B\n", 5}, {"house x\n\tlike cottage\n\tfloors 5 2\n", 5}, {"train x\n\tlike badger\n\tprice 1e9\n", 7}, {"train x\n\tlike badger\n\tpicture /etc/passwd\n", 7}, {"train x\n\tlike badger\ntrain x\n\tlike badger\n", 7},
 		{"track x\n\tlike plain\n\tspeed 5\n", 5}, {"bridge x\n\tlike the-usual-kind\n", 6}, {"change track monorail\n\tspeed 5\n", 5}, {"train x\n\tlike badger\n\ttrack air\n", 7},
 		{"setting a 5 10 20 1 Wrong\n", 5}, {"train x\n\tlike badger\n\tonly nothing 1\n", 7}, {"train x\n\tlike badger\n\tpower 0\n", 5}, {"road x\n\tlike swallowtail\n\tlength 8\n", 5},
@@ -233,6 +235,123 @@ static uint64_t Play(bool check, int days)
 	return digest;
 }
 
+/** Other sizes, a house that stands once in each town, an industry in the sea, and a station with rules. */
+static void TestMore()
+{
+	const std::string text = Head("more") + R"(ship pea
+	like otter
+	name Pea
+	years 1850
+	length 14
+	beam 4
+	draught 0.8
+	height 4
+aircraft gnat
+	like dandelion
+	name Gnat
+	years 1924
+	length 7.5
+	wings 10
+	runway 260
+house observatory
+	like museum
+	name observatory
+	size 16 14
+	town hamlet
+	years 1800
+	once yes
+	people 600
+industry pearl-bank
+	like oil-rig
+	name pearl bank
+	years 1800
+	often 40
+	recipe 40: > 1 fish
+station long-hall
+	like glass
+	name Long hall
+	for trains
+	tracks 2 4
+	length 100 200
+	price 150
+)";
+	std::vector<AddOnProblem> wrong;
+	Check(UseAddOns({{text, {}}}, wrong), "it can be used " + Show(wrong));
+	if (!wrong.empty()) return;
+	std::vector<uint8_t> saved;
+	uint64_t digest = 0;
+	{
+		const Catalog &all = Goods();
+		std::vector<AddOnProblem> none;
+		const std::string again = all.Describe(Good::Station, all.Find(Good::Station, "more:long-hall"));
+		Check(again.find("tracks 2 4") != std::string::npos && again.find("for trains\n") != std::string::npos, "it can be written again");
+		NewGame g = Alpine(4);
+		g.settings[Setting::Creative] = 0; g.settings[Setting::Unlimited] = 1;
+		MapChoices c;
+		c.seed = 5; c.width = c.depth = 8; c.sea = 45;
+		g.map = MapPlan::Make(c, Threads);
+		World w(g, Threads);
+		const Parallel p = Threads;
+		const BuildingKind house = BuildingKind(all.Find(Good::House, "more:observatory"));
+		auto count = [&] {
+			std::map<uint32_t, int> out;
+			for (auto &[at, list] : w.Homes()->Cells()) for (const BuildingPtr &b : *list) if (b && b->kind == house) out[b->town]++;
+			return out;
+		};
+		size_t large = 0;
+		for (auto &[id, t] : w.Cities()->list) large += t.people >= 700;
+		const std::map<uint32_t, int> first = count();
+		bool once = true;
+		for (auto [town, n] : first) once &= n == 1 && w.Cities()->list.at(town).people > 400;
+		Check(once && first.size() * 3 > large * 2, "one in each larger town", double(first.size()));
+		uint32_t bank = 0;
+		const Works sea = Works(all.Find(Good::Industry, "more:pearl-bank"));
+		for (auto &[id, i] : w.Money()->industries) if (i.kind == sea) bank = id;
+		bool berth = false;
+		for (auto &[id, s] : w.Stops()->Plan()->slabs) berth |= bank && s.rig == bank;
+		Check(bank && berth && w.land.Water(w.Money()->industries.at(bank).site->Middle().x, w.Money()->industries.at(bank).site->Middle().y, -1000) != Terrain::NO_WATER, "a pearl bank in the sea, with places for ships", bank);
+		/* Smaller ships and aircraft. */
+		const ShipModel &pea = ShipModels()[size_t(all.Find(Good::Ship, "more:pea"))];
+		const PlaneModel &gnat = PlaneModels()[size_t(all.Find(Good::Aircraft, "more:gnat"))];
+		const SeaPtr narrow = w.Fleet()->SeaFor(pea.size), wide = w.Fleet()->SeaFor(ShipModels()[9].size);
+		size_t here = 0, there = 0;
+		for (size_t i = 0; i < narrow->room.size(); i++) { here += narrow->room[i] > 0; there += wide->room[i] > 0; }
+		Check(FitsCanals(pea.size) && here > there && gnat.span == 100 && gnat.runway == 260, "a boat that comes nearly everywhere", double(here) / double(there));
+		/* The station. */
+		const StationStyle hall = StationStyle(all.Find(Good::Station, "more:long-hall"));
+		Random r{3};
+		int built = 0;
+		std::string few, tall, bus;
+		for (int k = 0; k < 4000 && !built; k++) {
+			const double x = r.Below(6000);
+			const double y = r.Below(6000);
+			BuildStation b;
+			StationDraft &d = b.draft;
+			d.style = hall; d.tracks = 2; d.join = JOIN_NONE;
+			d.ax = Mm(x - 3000); d.ay = Mm(y - 3000); d.bx = d.ax + 150000; d.by = d.ay;
+			auto draw = [&](const StationDraft &one) { return PlanStation(w.Here(), w.Stops()->Plan(), 1, one, {-4000, -4000, 4000, 4000}, w.Around().get()); };
+			const StationPlan plan = draw(d);
+			if (!plan.ok) continue;
+			StationDraft other = d;
+			other.style = StationStyle::Glass;
+			Check(plan.cost > 100000 && std::abs(double(plan.cost) - double(draw(other).cost) * 1.5) < 2, "it costs half as much again", double(plan.cost) / 100);
+			other = d; other.tracks = 1; few = draw(other).problem;
+			other = d; other.bx = d.ax + 60000; tall = draw(other).problem;
+			built = w.Do({1, b}, Threads).ok;
+		}
+		Check(built && few == "Long hall has 2 to 4 tracks." && tall == "Long hall needs platforms of at least 100 m.", few + " " + tall);
+		for (int i = 0; i < 2000; i++) { w.Step(&p); w.changed.clear(); }
+		for (auto [town, n] : count()) once &= n == 1;
+		Check(once, "and still one");
+		digest = w.Digest();
+		saved = Pack(*w.Freeze(), {}, 1, Threads);
+	}
+	Check(UseAddOns({}, wrong), "away");
+	std::string why;
+	{ const std::unique_ptr<World> back = Unpack(saved, Threads, why); Check(back && back->Digest() == digest, "saved " + why); }
+	UseAddOns({}, wrong);
+}
+
 static void TestSame()
 {
 	static constexpr uint64_t EXPECTED = 0xb7d604404f93d988;
@@ -243,7 +362,7 @@ static void TestSame()
 
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"wrong", TestWrong}, {"round", TestRound}, {"language", TestLanguage}, {"play", [] { Play(true, 60); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"wrong", TestWrong}, {"round", TestRound}, {"language", TestLanguage}, {"play", [] { Play(true, 60); }}, {"more", TestMore}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

@@ -11,6 +11,7 @@ static void Sound(const World &w, const char *what)
 	Check(ok, what + (" " + why));
 }
 
+static const Parallel Threads0 = Threads;
 static NewGame Game(uint32_t seed, int size = 6, Climate climate = Climate::Mild, Pattern pattern = Pattern::Loose)
 {
 	MapChoices c;
@@ -382,9 +383,43 @@ static void TestSame()
 	Check(digest[0] == EXPECTED, "towns are the same as on the other computers");
 }
 
+/** Towns in the snow and in the desert wait for food and water, and then grow. */
+static void TestHard()
+{
+	for (const Climate climate : {Climate::North, Climate::South}) {
+		World w(Game(3, 8, climate), Threads);
+		w.Do({1, EconomyCommand{ChangeSetting{Setting::Rivals, 0}}}, Threads);
+		int waiting = 0, towers = 0, springs = 0;
+		uint32_t hard = 0;
+		for (auto &[id, t] : w.Cities()->list) {
+			std::string why;
+			w.Cities()->SpeedOf(t, *w.Map(), w.Money()->clock.day, &why);
+			if (why.find("before it can grow") == std::string::npos) continue;
+			waiting++;
+			hard = id;
+			for (auto &[n, i] : w.Money()->industries) towers += LikeOf(i.kind) == Works::WaterTower && i.site->Distance(t.Centre()) < t.Radius() + 60;
+		}
+		for (auto &[n, i] : w.Money()->industries) springs += LikeOf(i.kind) == Works::Spring;
+		const bool south = climate == Climate::South;
+		Check(waiting > 1, south ? "towns in the desert" : "towns in the snow", waiting);
+		if (south) Check(towers >= waiting && springs > 0, "each with a water tower, and a spring somewhere", towers);
+		if (!hard) continue;
+		const TownData &t = w.Cities()->list.at(hard);
+		const int32_t before = t.people;
+		for (int month = 0; month < 36; month++) {
+			const int32_t day = w.Money()->clock.day;
+			w.Service()->Got(hard, 1, Cargo::Food, 20, day);
+			if (south) w.Service()->Got(hard, 1, Cargo::Water, 20, day);
+			for (uint32_t k = 1; k < 4; k++) for (int n = 0; n < 6; n++) w.Service()->Visit(hard, 900 + k, 1, t.x + int32_t(k) * 150000 - 300000, t.y, day);
+			for (int i = 0; i < World::MONTH; i++) { w.Step(&Threads0); w.changed.clear(); }
+		}
+		Check(t.people > before * 103 / 100, "it grows with food" + std::string(south ? " and water" : ""), double(t.people) / before);
+	}
+}
+
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"shape", TestShape}, {"council", TestCouncil}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"shape", TestShape}, {"council", TestCouncil}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"hard", TestHard}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

@@ -362,12 +362,24 @@ uint32_t Economy::OpenAnywhere(Works kind, Outside &outside, int attempts, int d
 		return 0;
 	}
 	if (SpecOf(kind).siting == Siting::InTown) attempts *= 4; // Free places between houses are rare.
+	/* Water towers stand where the wells are dry, first where there is none yet. */
+	std::vector<const TownSpot *> towns;
+	if (LikeOf(kind) == Works::WaterTower && place.map) {
+		std::vector<const TownSpot *> served;
+		for (const TownSpot &t : place.towns) {
+			if (place.map->GroundAt(t.centre.x, t.centre.y, place.Height(t.centre)).desert <= 0.5) continue;
+			const bool has = std::any_of(this->industries.begin(), this->industries.end(), [&](const auto &i) { return LikeOf(i.second.kind) == Works::WaterTower && i.second.site->Distance(t.centre) < t.radius + 60; });
+			(has ? served : towns).push_back(&t);
+		}
+		if (towns.empty()) towns = served;
+	}
+	if (towns.empty()) for (const TownSpot &t : place.towns) towns.push_back(&t);
 	for (int n = 0; n < attempts; n++) {
 		double u = this->random.Below(1000000) / 1e6;
 		double v = this->random.Below(1000000) / 1e6;
 		Vec2 p{Lerp(this->area.x0, this->area.x1, u), Lerp(this->area.y0, this->area.y1, v)};
 		if (SpecOf(kind).siting == Siting::InTown) {
-			const TownSpot &t = place.towns[this->random.Below(uint32_t(place.towns.size()))];
+			const TownSpot &t = *towns[this->random.Below(uint32_t(towns.size()))];
 			p = t.centre + Vec2{Cos(u * 2 * PI), Sin(u * 2 * PI)} * (t.radius * 0.8 * v);
 		}
 		if (SpecOf(kind).siting == Siting::Shore) {
@@ -415,8 +427,18 @@ void Economy::Populate(Outside &outside)
 		if (kind == Works::COUNT) break;
 		if (!this->OpenAnywhere(kind, outside, 300, 0)) skip[int(kind)] = true;
 	}
-	/* On a small map something may still be made that nobody takes. Then there is one more. */
 	const Climate climate = Climate(this->settings[Setting::Climate]);
+	/* Every larger town in the desert has its water tower, and somewhere there is a spring for them. */
+	const MapPlan *land = outside.Here().map;
+	if (climate == Climate::South && land && target > 0) {
+		int dry = 0, towers = 0, springs = 0;
+		const Place place = outside.Here();
+		for (const TownSpot &t : place.towns) dry += t.people >= 200 && land->GroundAt(t.centre.x, t.centre.y, place.Height(t.centre)).desert > 0.5;
+		for (auto &[id, i] : this->industries) { towers += LikeOf(i.kind) == Works::WaterTower; springs += LikeOf(i.kind) == Works::Spring; }
+		for (; towers < std::min(dry, 40); towers++) if (!this->OpenAnywhere(Works::WaterTower, outside, 300, 0)) break;
+		for (; springs < 1 + towers / 6; springs++) if (!this->OpenAnywhere(Works::Spring, outside, 1000, 0)) break;
+	}
+	/* On a small map something may still be made that nobody takes. Then there is one more. */
 	for (int c = 0; c < CargosEnd() && target > 0; c++) {
 		if (TownTakes(Cargo(c))) continue;
 		bool made = false, taken = false;
@@ -425,7 +447,17 @@ void Economy::Populate(Outside &outside)
 		std::vector<Works> takers = TakersOf(Cargo(c), climate);
 		/* First the ones that need nothing else. */
 		std::stable_sort(takers.begin(), takers.end(), [](Works a, Works b) { bool one = SpecOf(a).recipes[0].in[1].amount > 0, two = SpecOf(b).recipes[0].in[1].amount > 0; return one != two ? two : SpecOf(a).often > SpecOf(b).often; });
-		for (Works kind : takers) if (this->OpenAnywhere(kind, outside, 300, 0)) break;
+		bool opened = false;
+		for (Works kind : takers) if (this->OpenAnywhere(kind, outside, 1000, 0)) { opened = true; break; }
+		if (opened) continue;
+		/* No place for a taker, such as a refinery without any water. Then those go that make nothing else of use. */
+		std::vector<uint32_t> idle;
+		for (auto &[id, i] : this->industries) {
+			const Slots &s = SlotsOf(i.kind);
+			if (s.In(Cargo(c)) < 0 && !s.out.empty() && std::all_of(s.out.begin(), s.out.end(), [&](Cargo o) { return o == Cargo(c); })) idle.push_back(id);
+		}
+		if (idle.size() < this->industries.size()) for (uint32_t id : idle) this->industries.erase(id);
+		this->RebuildSites();
 	}
 }
 
@@ -722,7 +754,7 @@ bool Economy::ChangeLevel(Industry &i)
 		case Siting::Farmland: why = up ? "This was the best harvest for years" : "Insects have eaten a large part of the harvest"; break;
 		case Siting::Woods: why = up ? "A new part of the woods is ready" : "A storm has thrown down many trees"; break;
 		case Siting::Shore: why = up ? "Large shoals have come to the coast" : "The fish have moved to other waters"; break;
-		case Siting::Offshore: why = up ? "A new well below the sea gives more" : "The field below the sea is running dry"; break;
+		case Siting::Offshore: if (SlotsOf(i.kind).Out(Cargo::Oil) < 0) why = up ? "A new source in the sea was found" : "The sea gives less here now"; else why = up ? "A new well below the sea gives more" : "The field below the sea is running dry"; break;
 		case Siting::Wells: why = up ? "The wells have reached a new layer" : "The pressure in the wells has fallen"; break;
 		default: why = up ? "A new source was found" : "An accident has destroyed a part of it"; break;
 	} else if (up) why = share >= tune::GOOD_SHARE ? "Most of its cargo is carried away" : "Business is good";
