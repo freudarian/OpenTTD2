@@ -18,7 +18,9 @@
 `BuildLock(LockArt)` once, and `PoseLock(lock, lower, upper, out)` for the gates, 0 closed to 1 open. It is always the same number of pieces in the same order. `before` and `after` may go up or down.
 
 - 110 m long, 12 m wide between the gates, straight.
-- The model brings the walls, the floor, the step below the upper gate, stairs, and the wall that holds the land at the lower end. **The game makes a hole in the land**: 6.7 m to each side up to 52 m from the middle, and then wider, to 10 m at 55 m. The paving hides the edge up to 9 m.
+- The model brings the walls, the floor, the step below the upper gate, and longer walls with broad steps at the lower end, where the land comes down 1 m in 3. **The game makes a hole in the land**: 6.7 m to each side up to 52 m from the middle, and then wider, to 10 m at 55 m. The paving hides the edge up to 9 m.
+- `BuildCanal` goes on at `LockReach(lock, after)` metres from the middle: 55 at the high end, and at the low end up to 19 m more, until the land is down.
+- **The land** (rules): as high as the upper bank along the whole lock. It may only be dug away up to 6.5 m from the middle until 52 m along, then wider, to 10.5 m at 55 m. Beside the steps the ditch is 11.5 m to each side, so that no land comes through the walls. The paving there covers 10 to 13.4 m.
 - `LockWater(lock, level)` gives eight flat parts of water: the first two are the chamber at `level`, the others stand still. They end at the closed gates.
 - `lower` is always the gate at the lower water, whichever way the lock goes.
 - The mast at each end shows green when its gate is open.

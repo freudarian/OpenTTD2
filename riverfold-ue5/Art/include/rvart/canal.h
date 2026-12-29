@@ -30,6 +30,8 @@ struct LockArt {
 	double before = 0, after = 0;   ///< Heights of the water at both ends.
 	uint64_t seed = 0;
 };
+/** Metres from the middle of the lock to where BuildCanal goes on, before it or after it. At the lower end the lock has longer walls, where the land comes down. */
+double LockReach(const LockArt &lock, bool after);
 /** Walls, floor, steps and the house of the keeper. */
 CanalLook BuildLock(const LockArt &lock);
 /** The gates: 0 closed to 1 open. Always the same number of pieces in the same order. */

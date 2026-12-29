@@ -116,7 +116,23 @@ LockPlan PlanOf(const LockArt &l)
 	return p;
 }
 
+/** The steps beside the canal below a lock. */
+struct Wings { int many; double tread, drop; };
+Wings WingsOf(const LockPlan &p)
+{
+	if (p.rise < .3) return {0, 1, 0};
+	/* Each at least 1 m long: the land follows points that are 2 m apart, so it can be 1 m behind. */
+	const int down = std::max(1, static_cast<int>(std::floor(p.rise * 3 + .05)));
+	return {down + 1, p.rise * 3 / down, p.rise / down};
+}
+
 } // namespace
+
+double LockReach(const LockArt &l, bool after)
+{
+	const Wings w = WingsOf(PlanOf(l));
+	return LOCK_LONG / 2 + (after == (l.after < l.before) ? w.many * w.tread : 0);
+}
 
 CanalLook BuildLock(const LockArt &l)
 {
@@ -126,8 +142,8 @@ CanalLook BuildLock(const LockArt &l)
 	Random r(l.seed * 2 + 5);
 	constexpr uint32_t STONES[] = {0xD8C7A6, 0xCDB391, 0xC98A68, 0xD3C6B4};
 	const V3 stone = Rgb(STONES[r.Below(4)]);
-	/** Wall from a to b, seen from its open side from left to right, down to `low`. */
-	auto wall = [&](V3 a, V3 b, double low, double back, bool coping) {
+	/** Wall from a to b, seen from its open side from left to right, down to `low`. `coping`: how much higher its paving lies. */
+	auto wall = [&](V3 a, V3 b, double low, double back, double coping) {
 		const int parts = std::max(1, static_cast<int>(std::ceil(Len(b - a) / 5 - .15)));
 		for (int i = 0; i < parts; i++) {
 			const V3 c = Mix(a, b, static_cast<double>(i) / parts), d = Mix(a, b, (i + 1.0) / parts);
@@ -135,7 +151,7 @@ CanalLook BuildLock(const LockArt &l)
 			const Frame w = Side(f.At({d.x, d.y, 0}), f.At({c.x, c.y, 0}));
 			const double wide = Len(d - c) / 5;
 			for (double top = p.ground - .4; top > low; top -= 2) Add(out.still, piece::LOCK_WALL, w.Moved({back, 0, top - 2}), stone, {1, wide, 1});
-			if (coping) Add(out.still, piece::LOCK_COPING, w.Moved({back, 0, p.ground}), PLAIN, {1, wide, 1});
+			Add(out.still, piece::LOCK_COPING, w.Moved({back, 0, p.ground + coping}), PLAIN, {1, wide, 1});
 		}
 	};
 	auto quoin = [&](double x, double k, double low) {
@@ -146,23 +162,26 @@ CanalLook BuildLock(const LockArt &l)
 	for (double k : {-1.0, 1.0}) {
 		struct Part { double x0, x1, low, back; };
 		const Part parts[] = {{-HEAD, -45.3, deep, 0}, {-45.3, -38, deep, RECESS}, {-38, LOCK_SILL, deep, 0}, {LOCK_SILL, 44.7, sill, 0}, {44.7, HEAD, sill, RECESS}};
-		for (const Part &q : parts) wall({k > 0 ? q.x0 : q.x1, k * LOCK_HALF, 0}, {k > 0 ? q.x1 : q.x0, k * LOCK_HALF, 0}, q.low, q.back, true);
+		for (const Part &q : parts) wall({k > 0 ? q.x0 : q.x1, k * LOCK_HALF, 0}, {k > 0 ? q.x1 : q.x0, k * LOCK_HALF, 0}, q.low, q.back, 0);
 		for (double x : {-45.78, -37.52}) quoin(x, k, deep);
 		for (double x : {44.22, HEAD + .25}) quoin(x, k, sill);
 		quoin(-HEAD - .1, k, deep);
 		/* It gets wider at both ends. */
 		const V3 a{-LOCK_LONG / 2, k * CANAL_HALF, 0}, b{-HEAD, k * LOCK_HALF, 0}, c{HEAD, k * LOCK_HALF, 0}, d{LOCK_LONG / 2, k * CANAL_HALF, 0};
-		wall(k > 0 ? a : b, k > 0 ? b : a, deep, 0, true);
-		wall(k > 0 ? c : d, k > 0 ? d : c, sill, 0, true);
-		/* This holds the land above the lower canal. */
-		if (p.rise > .3) {
-			const double end = CANAL_FLAT + p.rise + 1;
-			const V3 e{-LOCK_LONG / 2, k * CANAL_HALF, 0}, g{-LOCK_LONG / 2, k * end, 0};
-			wall(k > 0 ? g : e, k > 0 ? e : g, -.4, 0, true);
-			/* Stairs from the lower path. */
-			const int many = static_cast<int>(std::ceil(p.rise - .05));
-			const double high = p.rise / many;
-			for (int i = 0; i < many; i++) for (int j = 0; j <= i; j++) Add(out.still, piece::LOCK_STAIR, f.Moved({-LOCK_LONG / 2 - (many - i) * 1.6, k * 12.3, CANAL_BANK + .04 + (i - j) * high}), PLAIN, {1, 1, high});
+		wall(k > 0 ? a : b, k > 0 ? b : a, deep, 0, .015); // Higher, because the paving of both walls meets.
+		wall(k > 0 ? c : d, k > 0 ? d : c, sill, 0, .015);
+		/* At the lower end the land comes down by 1 m in 3. Walls with broad steps on top hold it. */
+		const Wings w = WingsOf(p);
+		if (w.many) for (double top = p.ground - .4; top > -1.4; top -= 1) Add(out.still, piece::LOCK_QUOIN, f.Moved({-LOCK_LONG / 2 - .35, k * CANAL_HALF, top - 1}).Turned(k * Pi / 2));
+		for (int i = 0; i < w.many; i++) {
+			const double x = -LOCK_LONG / 2 - i * w.tread, top = p.ground - std::max(0, i - 1) * w.drop + .05;
+			const Frame at = Side(f.At({k > 0 ? x : x - w.tread, k * CANAL_HALF, 0}), f.At({k > 0 ? x - w.tread : x, k * CANAL_HALF, 0}));
+			Add(out.still, piece::LOCK_STAIR, at.Moved({0, 0, top}), PLAIN, {1, w.tread, 1});
+			if (i % 4) continue;
+			const int last = std::min(i + 4, w.many);
+			const V3 a{-LOCK_LONG / 2 - last * w.tread, k * CANAL_HALF, 0}, b{x, k * CANAL_HALF, 0};
+			const Frame face = Side(f.At(k > 0 ? b : a), f.At(k > 0 ? a : b));
+			for (double z = p.ground - std::max(0, last - 2) * w.drop - .6; z > -1.4; z -= 2) Add(out.still, piece::LOCK_WALL, face.Moved({.02, 0, z - 2}), stone, {1, Len(b - a) / 5, 1});
 		}
 		/* Ladders, posts and lamps. */
 		for (double x : {-24.0, 12.0}) for (double z = p.ground - .15; z > -1; z -= 1) Add(out.still, piece::LOCK_LADDER, f.Moved({x, k * LOCK_HALF, z - 1}).Turned(k * Pi / 2));
@@ -327,22 +346,23 @@ std::vector<Placement> SampleLock(Shape &body)
 	constexpr double RISE = 4;
 	auto line = [](double z) { return [z](double s) { Frame f; f.o = {0, s, z}; f.x = {0, 1, 0}; f.y = {-1, 0, 0}; return f; }; };
 	auto land = [](double x, double y) {
-		const double d = std::abs(x), far = std::max(0.0, d - 14), hill = .6 + RISE * Smooth((y + 95) / 39) + 3 * Smooth((d - 30) / 60);
-		if (d < (y > -50 && y < 50 ? 7.4 : 9.9)) return -1000.0;
-		if (y < -54.9) return std::min(.55 + far, hill);
-		return .55 + RISE + 3 * Smooth((d - 30) / 60);
+		const double d = std::abs(x), side = 3 * Smooth((d - 30) / 60);
+		if (d < (y > -52.4 && y < 52.4 ? 7.4 : y > -55.01 ? 9.9 : y > -74 ? 10.9 : 9.9)) return -1000.0;
+		if (y < -54.9) return std::max(.55, .55 + RISE + (y + 55) / 3) + side;
+		return .55 + RISE + side;
 	};
 	/* The cells end where the lock does. */
-	for (double k : {-1.0, 1.0}) { DrawLand(body, [&](double x, double y) { return land(x, y >= -55.01 ? -56 : y); }, k > 0 ? 10 : -80, k > 0 ? 80 : -10, -135, -55, 1); DrawLand(body, [&](double x, double y) { return land(x, std::max(y, -54.0)); }, k > 0 ? 7.5 : -80, k > 0 ? 80 : -7.5, -55, 140, 2.5); }
+	for (double k : {-1.0, 1.0}) { DrawLand(body, [&](double x, double y) { return land(x, y >= -55.01 ? -55.02 : y); }, k > 0 ? 10 : -80, k > 0 ? 80 : -10, -135, -55, .5); DrawLand(body, [&](double x, double y) { return land(x, std::max(y, -54.0)); }, k > 0 ? 7.5 : -80, k > 0 ? 80 : -7.5, -55, 140, .5); }
 	LockArt l;
 	l.middle.o = {0, 0, 0}; l.middle.x = {0, 1, 0}; l.middle.y = {-1, 0, 0};
 	l.after = RISE; l.seed = 4;
 	for (int i = 0; i < 2; i++) {
 		CanalArt c;
-		c.along = line(i * RISE); c.from = i == 0 ? -135 : 55; c.to = i == 0 ? -55 : 140; c.seed = 11 + i;
+		c.along = line(i * RISE); c.from = i == 0 ? -135 : 55; c.to = i == 0 ? -LockReach(l, false) : 140; c.seed = 11 + i;
 		c.ground = land;
 		for (const Placement &p : BuildCanal(c).still) out.push_back(p);
-		body.Quad({-10.2, c.from, i * RISE}, {10.2, c.from, i * RISE}, {10.2, c.to, i * RISE}, {-10.2, c.to, i * RISE}, WATER);
+		const double end = i == 0 ? -55 : c.to;
+		body.Quad({-10.2, c.from, i * RISE}, {10.2, c.from, i * RISE}, {10.2, end, i * RISE}, {-10.2, end, i * RISE}, WATER);
 	}
 	for (const Placement &p : BuildLock(l).still) out.push_back(p);
 	PoseLock(l, 1, 0, out);

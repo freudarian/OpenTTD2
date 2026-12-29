@@ -193,13 +193,15 @@ void LockLamp(Shape &s)
 	for (double z : {2.42, 2.82}) { const Placed p(s, FaceForward(s.at.Moved({.12, 0, z}))); s.Lathe({0, 0, 0}, {{.15, 0}, {.16, .02}, {.16, .16}, {.14, .16}, {.13, .02}}, 18, Iron); }
 }
 
-/** Stairs with 1 m of rise and 1.6 m of way, up to x. 1.6 m wide. */
+/** One broad step of the wall below a lock, with paving. */
 void Stair(Shape &s)
 {
+	/* The same from both sides, so that it fits on both banks. x to the land, 1 m along y, and the next step lies 1/3 m lower. z = 0 is its top. */
 	Random r(9260);
-	for (int i = 0; i < 6; i++) s.Box({i * 1.6 / 6, -.80, -1.2}, {(i + 1) * 1.6 / 6 + .02, .80, (i + 1) / 6.0}, Vary(Limestone, r, .05), .025);
-	for (double k : {-1.0, 1.0}) { s.Beam({0, k * .92, .20}, {1.6, k * .92, 1.20}, {0, 1, 0}, .24, .22, Limestone.Times(1.03), .03); const Placed p(s, s.at.Turned(-Pi / 2)); const V3 o[] = {{0, 0, -.90}, {0, 1.6, .10}, {0, 1.6, 1.10}, {0, 0, .10}}; s.Plate(o, k * .92 - .10, k * .92 + .10, Rubble); }
-	s.Bar({.1, .92, .25}, {.1, .92, 1.15}, .02, .02, 7, Iron); s.Bar({0, .92, 1.08}, {1.6, .92, 2.08}, .024, .024, 8, Iron, false);
+	s.Box({-.10, -.494, -.36}, {.62, .494, .14}, Vary(Limestone, r, .05), .05);
+	for (int i = 0; i < 3; i++) { const double split = i % 2 ? .12 : -.17; for (int j = 0; j < 2; j++) s.Box({-.035 - r.In(0, .025), j ? split + .006 : -.494, -.86 - i * .5 + .008}, {.62, j ? .494 : split - .006, -.86 - i * .5 + .492}, Vary(Rubble, r, .10), .035); }
+	for (int i = 0; i < 4; i++) s.Box({.63 + i * .69, -.494, -.62 - .01 * i}, {.63 + (i + 1) * .69 - .012, .494, -.012 + r.In(0, .012)}, Vary(Rubble, r, .10), .03);
+	for (int i = 0; i < 9; i++) { const V3 p{r.In(3.28, 3.5), r.Around(.46), -.16}; for (int j = 0; j < 4; j++) Leaf(s, p, Norm({r.Around(.6) - .2, r.Around(.6), 1}), {0, 1, 0}, r.In(.14, .30), .022, Vary(Green, r, .2)); }
 }
 
 void House(Shape &s)

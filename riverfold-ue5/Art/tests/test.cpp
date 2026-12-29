@@ -653,11 +653,22 @@ static void Canals()
 			area += (a.z + b.z) / 2;
 		}
 		CHECK(area > 110 * 12 && area < 110 * 15, "Water of a lock is %.0f square metres", area);
+		/* At the lower end the steps lie on the land that the rules make: 1 m lower for each 3 m, with points each 2 m. */
+		CHECK(LockReach(l, up > 0) == LOCK_LONG / 2 && LockReach(l, up < 0) < LOCK_LONG / 2 + 3 * 6.0 + 1.6, "A lock reaches %.1f m", LockReach(l, up < 0));
+		std::vector<Placement> steps;
+		for (const Placement &p : BuildLock(l).still) if (p.piece == piece::LOCK_STAIR) steps.push_back(p);
+		for (const Placement &p : steps) CHECK((p.frame.o.y - 20) * p.frame.x.y > 0, "A step below a lock looks to the water");
+		for (double d = .5; d < LockReach(l, up < 0) - LOCK_LONG / 2; d += .25) for (double k : {-1.0, 1.0}) {
+			double top = -1e9;
+			for (const Placement &p : steps) { const V3 q = p.frame.o - V3{50 - up * (LOCK_LONG / 2 + d), 20, 0}; if (q.y * k > 0 && std::abs(q.x) <= p.stretch.y / 2 + .001) top = std::max(top, p.frame.o.z); }
+			const double land = std::max(low, high - std::max(0.0, d - 1) / 3) + CANAL_BANK;
+			CHECK(top > land - .01 && top < land + .75, "Steps below a lock lie at %.2f and the land at %.2f", top, land);
+		}
 		for (const Placement &p : BuildLock(l).still) {
 			const V3 q = p.frame.o - V3{50, 20, 0};
 			const bool below = q.z < high - CANAL_DEEP + .01;
 			CHECK(std::abs(q.y) >= LOCK_HALF - .01 || below, "%s stands in a lock", PieceAt(p.piece).name.c_str());
-			CHECK(std::abs(q.x) < 66 && std::abs(q.y) < 23, "%s lies outside a lock", PieceAt(p.piece).name.c_str());
+			CHECK(q.x < LockReach(l, true) + .01 && q.x > -LockReach(l, false) - .01 && std::abs(q.y) < 23, "%s lies outside a lock", PieceAt(p.piece).name.c_str());
 		}
 	}
 	/* Aqueducts: pillars only where they may stand, and arches only between their own pillars. */
