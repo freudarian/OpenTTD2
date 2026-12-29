@@ -1023,7 +1023,7 @@ void World::TakeOver(Rival &r)
 		if (o.lines.empty() || me.cash < all + 1000 * K + c->second.loan / 4) continue;
 		const std::vector<RivalLine> lines = o.lines;
 		if (!this->Act(r, EconomyCommand{BuyCompany{id}}).ok) continue;
-		r.lines.insert(r.lines.end(), lines.begin(), lines.end());
+		for (RivalLine l : lines) { l.id = r.next_line++; r.lines.push_back(std::move(l)); }
 		this->rivals.all.erase(id);
 		return;
 	}

@@ -128,9 +128,10 @@ static void TestTakeover()
 	const uint8_t rich = w.Others().all.begin()->first, poor = w.Others().all.rbegin()->first;
 	const size_t mine = w.Others().all.at(rich).lines.size(), theirs = w.Others().all.at(poor).lines.size();
 	Economy &e = const_cast<Economy &>(*w.Money());
+	auto cash = [&](uint8_t id, int64_t to) { Company &c = e.companies.at(id); c.years.back().start += to - c.cash; c.cash = to; }; // The books must agree with it.
 	int months = 0;
 	for (; months < 8 && e.companies.contains(poor); months++) {
-		e.companies.at(rich).cash = 5000000000; e.companies.at(poor).cash = -10000000; e.companies.at(poor).for_sale = true; e.companies.at(poor).debt_months = 12;
+		cash(rich, 5000000000); cash(poor, -10000000); e.companies.at(poor).for_sale = true; e.companies.at(poor).debt_months = 12;
 		Run(w, World::MONTH);
 	}
 	Check(!e.companies.contains(poor) && !w.Others().all.contains(poor), "the rich one buys the other", months);
