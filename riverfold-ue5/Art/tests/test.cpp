@@ -1,6 +1,7 @@
 // Riverfold: checks the pieces and the rules that place them.
 #include "rvart/wall.h"
 #include "rvart/face.h"
+#include "rvart/icon.h"
 #include "rvart/trouble.h"
 #include "rvart/head.h"
 #include "rvart/town.h"
@@ -1289,6 +1290,31 @@ void Troubles()
 }
 
 /* Each choice of each part of a face changes the picture, and any numbers give a whole one. */
+void Icons()
+{
+	std::set<std::vector<uint8_t>> seen;
+	for (int i = 0; i < ICONS; i++) {
+		IconArt a; a.icon = static_cast<Icon>(i); a.size = 32;
+		const std::vector<uint8_t> px = DrawIcon(a);
+		const std::string name = NameOf(a.icon);
+		CHECK(px.size() == 32 * 32 * 4, "icon %s has all its pixels", name.c_str());
+		int there = 0, edge = 0;
+		for (int j = 0; j < 32; j++) for (int k = 0; k < 32; k++) {
+			const int alpha = px[(j * 32 + k) * 4 + 3];
+			there += alpha > 200;
+			if (j == 0 || k == 0 || j == 31 || k == 31) edge += alpha > 200;
+		}
+		CHECK(there > 90, "icon %s is large enough: %d", name.c_str(), there);
+		CHECK(edge < 5, "icon %s is not cut off: %d", name.c_str(), edge);
+		CHECK(seen.insert(px).second, "icon %s is not the same as another one", name.c_str());
+	}
+	std::set<std::vector<uint8_t>> badges;
+	for (int i = 0; i < static_cast<int>(Badge::End); i++) { IconArt a; a.icon = Icon::Station; a.badge = static_cast<Badge>(i); a.size = 32; badges.insert(DrawIcon(a)); }
+	CHECK(badges.size() == static_cast<size_t>(Badge::End), "badges differ");
+	IconArt a; a.icon = Icon::Bus; const auto red = DrawIcon(a); a.accent = Rgb(0x3F7FBE); CHECK(red != DrawIcon(a), "a bus takes the colour of its company");
+	int w = 0, h = 0; const auto all = DrawIcons(16, 16, w, h); CHECK(all.size() == static_cast<size_t>(w) * h * 4 && w == 256, "one picture with all icons");
+}
+
 void Faces()
 {
 	FaceArt a; a.width = 48; a.height = 60;
@@ -1327,7 +1353,7 @@ int main()
 	Landmarks();
 	Life();
 	Forwards();
-	Walls(); Heads(); Troubles(); Faces(); Stations();
+	Walls(); Heads(); Troubles(); Faces(); Icons(); Stations();
 	Lays();
 	Canals();
 	Boats();
