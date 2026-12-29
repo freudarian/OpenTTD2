@@ -169,7 +169,7 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 		DrawRect(FLinearColor(0, 0, 0, 0.35f), 0, 0, Canvas->ClipX, Canvas->ClipY);
 		DrawRect(Back, Mx, My, Mw, Mh);
 		DrawText(TEXT("Riverfold"), Gold, Mx + 28 * S, My + 22 * S, GEngine->GetMediumFont(), 2.6f * S);
-		const TCHAR* Lines[] = {TEXT("Continue the last save"), TEXT("New game"), TEXT("Saved games and sound"), TEXT("Save and quit"), TEXT("Back to the game"), TEXT("Quit without saving")};
+		const TCHAR* Lines[] = {TEXT("Continue the last save"), TEXT("New game"), TEXT("Sound, music and saved games"), TEXT("Save and quit"), TEXT("Back to the game"), TEXT("Quit without saving")};
 		const int32 Order[] = {0, 1, 2, 4, 3, 5};
 		for (int32 i = 0; i < 6; i++)
 		{
@@ -493,7 +493,8 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 			const TArray<FRvSaved>& Saved = SavedGames();
 			const int32 Num = FMath::Min(10, Saved.Num());
 			Open(TEXT("Game"), 360 + FMath::Max(1, Num) * 28);
-			Say(TEXT("Sound"), Gold, 0, 1.05f);
+			Say(TEXT("Sound and music"), Gold, 0, 1.05f);
+			Say(TEXT("Works at once and is remembered."), Dim, 170, 0.9f);
 			Y += 26 * S;
 			const TCHAR* Groups[] = {TEXT("Everything"), TEXT("Vehicles"), TEXT("Stations and towns"), TEXT("Weather and nature"), TEXT("News and warnings"), TEXT("Building")};
 			for (int32 g = 0; g < 6; g++)
