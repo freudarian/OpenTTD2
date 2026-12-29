@@ -14,6 +14,7 @@ struct PlatformSite {
 	uint64_t seed = 0;
 	double canopy = .4;               ///< Part of the length that has a roof, 0 to 1.
 	std::vector<double> stairs;       ///< Where stairs to a footbridge begin. They go up along y and need STAIRS_LENGTH.
+	std::vector<double> stairs_back;  ///< The same for stairs that go up the other way: they begin here and end STAIRS_LENGTH before it.
 	V3 accent = Rgb(0x2F6B5E);        ///< Colour of ironwork and signs. Give all platforms of a station the same.
 };
 constexpr double STAIRS_LENGTH = 12.2, BRIDGE_HEIGHT = 5.61;
