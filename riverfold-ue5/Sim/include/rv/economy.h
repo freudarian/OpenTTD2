@@ -40,6 +40,7 @@ static_assert(int(Setting::COUNT) == int(Setting::TrainHills) + 1, "Give the new
 /* Values of some settings. */
 constexpr int PRODUCTION_FROZEN = 0, PRODUCTION_SMOOTH = 1, PRODUCTION_LIVELY = 2;
 constexpr int FOUNDING_OFF = 0, FOUNDING_CHOOSE = 1, FOUNDING_SEARCH = 2, FOUNDING_BOTH = 3; ///< Search: mines and wells only by searching.
+bool FoundBySearch(Works kind);                ///< Mines and wells: a search can find a place for them.
 
 /* ---------------------------------------------------------------- Time */
 

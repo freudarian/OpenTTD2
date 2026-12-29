@@ -1,0 +1,276 @@
+// Riverfold: playing together, without its windows: those are in play.cpp.
+#include "rvui/together.h"
+#include "rv/save.h"
+#include <algorithm>
+
+namespace rvui {
+
+using namespace rv;
+namespace on = rv::online;
+
+Together::Together(std::string version, Parallel parallel) : version(std::move(version)), parallel(std::move(parallel)) {}
+Together::~Together()
+{
+	if (this->guest) this->guest->Leave();
+	if (this->host && this->open) this->host->Close();
+	for (Work &w : this->works) w.thread.join(); // They use nothing of this, but the program may not end before them.
+}
+
+on::Aside Together::Aside()
+{
+	return [this](std::function<void()> work) {
+		auto over = std::make_shared<std::atomic<bool>>(false);
+		this->works.push_back({std::thread([work = std::move(work), over] { work(); *over = true; }), over});
+	};
+}
+
+void Together::Hear(const on::Chat &c)
+{
+	this->chat.push_back(c);
+	if (this->chat.size() > 300) this->chat.pop_front();
+	if (c.to != on::Chat::To::Notice && c.from != this->Player()) this->unread++;
+	if (this->said) this->said(c);
+}
+
+/* ---------------------------------------------------------------- The world */
+
+void Together::Begin(std::unique_ptr<World> world, uint8_t company, const std::vector<uint8_t> &book)
+{
+	if (this->guest) { this->guest->Leave(); this->wire.Close(this->line); this->guest = nullptr; this->inside = false; }
+	if (this->host && this->open) {
+		this->host->Change(std::move(world), book);
+		this->host->Join(company);
+		if (this->fresh) this->fresh();
+		return;
+	}
+	this->host = std::make_unique<on::Host>(std::move(world), this->version, this->wishes.name, on::Host::Wires{[this](uint32_t l, std::vector<uint8_t> b) { this->wire.Send(l, std::move(b)); }, [this](uint32_t l) { this->wire.Close(l); }}, this->parallel, this->Aside());
+	if (!book.empty() && !this->host->Recall(book)) this->Tell("What was kept about the players of this game is damaged. The world is fine.");
+	this->host->Join(company);
+	this->host->on_done = [this](const Command &c, const Result &r, uint32_t) { if (this->done) this->done(c, r, c.player == this->host->Me()); };
+	this->host->on_chat = [this](const on::Chat &c) { this->Hear(c); };
+	this->host->on_keep = [this](std::shared_ptr<const Frozen> f, std::vector<uint8_t> b) { if (this->keep) this->keep(std::move(f), std::move(b)); };
+	this->chat.clear();
+	this->unread = 0;
+	this->problem.clear();
+	if (this->fresh) this->fresh();
+}
+
+const on::Party *Together::Who() const { if (this->inside) return this->guest.get(); return this->host.get(); }
+const World *Together::Now() const { return this->inside ? static_cast<const on::Guest &>(*this->guest).Now() : this->host ? &static_cast<const on::Host &>(*this->host).Now() : nullptr; }
+World *Together::Now() { return this->inside ? this->guest->Now() : this->host ? &this->host->Now() : nullptr; }
+double Together::Between() const { const on::Party *p = this->Who(); return p ? p->Between() : 0; }
+uint8_t Together::Company() const { const on::Party *p = this->Who(); return p ? p->Company() : 0; }
+uint8_t Together::Player() const { const on::Party *p = this->Who(); return p ? p->Me() : 0; }
+const std::deque<on::Please> &Together::Hoped() const { static const std::deque<on::Please> none; return this->inside ? this->guest->Hoped() : none; }
+bool Together::Rules() const { const on::Party *p = this->Who(); const on::Person *me = p ? p->Find(p->Me()) : nullptr; return me && (me->host || me->manager); }
+
+Together::Answer Together::Do(const Command &command)
+{
+	Answer a;
+	if (this->inside) {
+		if (this->guest->Stands() == on::Guest::State::Ended) { a.result.message = "You are no longer in this game."; return a; }
+		a.sent = true;
+		a.number = this->guest->Do(command);
+	} else if (this->host) a.result = this->host->Do(command);
+	else a.result.message = "There is no game.";
+	return a;
+}
+
+std::string Together::Look(const on::Manage &what)
+{
+	if (this->inside) { this->guest->Look(what); return ""; }
+	std::string no;
+	if (!this->host) return "There is no game.";
+	return this->host->Look(what, &no) ? "" : no;
+}
+void Together::Pause(bool on) { this->Look({on::Manage::What::Pause, 0, on ? 1 : 0, "", {}}); }
+void Together::Speed(int per_cent) { this->Look({on::Manage::What::Speed, 0, std::clamp(per_cent, 25, 1000), "", {}}); }
+bool Together::Paused() const { const on::Party *p = this->Who(); return p && p->Room().paused; }
+int Together::Speed() const { const on::Party *p = this->Who(); return p ? p->Room().speed : 100; }
+void Together::Save() { if (this->host && !this->inside && this->keep) if (auto f = this->host->Now().Freeze()) this->keep(f, this->host->Book()); }
+
+/** The world of somebody else is there. */
+void Together::Arrive()
+{
+	if (!this->inside) {
+		this->Save();
+		this->host = nullptr;
+		this->inside = true;
+		this->chat.clear();
+		this->unread = 0;
+	}
+	if (this->fresh) this->fresh();
+}
+
+void Together::Update(double seconds)
+{
+	for (auto w = this->works.begin(); w != this->works.end();) if (*w->over) { w->thread.join(); w = this->works.erase(w); } else ++w;
+
+	this->wire.Poll({
+		[this](uint32_t l, std::string who) { if (l != this->line && this->host && this->open) this->host->Connected(l, std::move(who)); else if (l != this->line) this->wire.Close(l); },
+		[this](uint32_t l, const uint8_t *b, size_t n) { if (l == this->line) { if (this->guest) this->guest->Received(b, n); } else if (this->host) this->host->Received(l, b, n); },
+		[this](uint32_t l, std::string why) {
+			if (l != this->line) { if (this->host) this->host->Gone(l); return; }
+			if (this->guest && this->guest->Stands() == on::Guest::State::Connecting) this->problem = why; // It never began, so the line knows best.
+			if (this->guest) this->guest->Gone();
+		}});
+
+	if (this->guest) {
+		this->guest->Update(seconds);
+		if (this->inside || this->guest->Now()) this->Remember(this->address, this->guest->Room().rules.name, this->guest->Pass());
+		if (!this->over && this->guest->Stands() == on::Guest::State::Ended) {
+			this->over = true;
+			this->wire.Close(this->line);
+			this->lost = this->guest->Why() == on::End::Lost || this->guest->Why() == on::End::Slow || this->guest->Why() == on::End::Differs;
+			if (this->problem.empty()) this->problem = this->guest->Text();
+			this->Tell(this->problem);
+			/* Without a world there is nothing to look at, and one's own game goes on. */
+			if (!this->inside) this->guest = nullptr;
+		}
+	}
+	/* While somebody asks to come in elsewhere, the own world waits. */
+	if (this->host && !this->guest) this->host->Update(seconds);
+	if (this->open && this->host && this->beacon) {
+		const World &w = this->host->Now();
+		std::string map = w.Map() ? std::to_string(w.Map()->Choices().width) + " km" : "";
+		if (w.Money()) map += (map.empty() ? "" : ", ") + std::to_string(w.Money()->Today().year);
+		this->beacon->Update({this->host->Room().rules.name, this->version, map, int32_t(this->host->People().size()), this->host->Room().rules.most_players, !this->password.empty(), this->wire.Port(), ""});
+	}
+	/* Looks around only while the window is open: Make says so. */
+	if ((this->looking -= seconds) > 0) {
+		if ((this->asked += seconds) > 2) { this->asked = 0; this->finder.Look(); if (this->wishes.port != on::PORT) this->finder.Look(uint16_t(this->wishes.port)); }
+		this->finder.Update(seconds);
+	}
+}
+
+/* ---------------------------------------------------------------- Others */
+
+Together::Role Together::Is() const
+{
+	if (this->inside) return Role::Guest;
+	if (this->guest) return Role::Joining;
+	return !this->host ? Role::Nothing : this->open ? Role::Open : Role::Alone;
+}
+
+std::string Together::Open()
+{
+	if (this->guest || !this->host) return "Start or load a game of your own first.";
+	if (this->open) return "";
+	if (std::string no = this->wire.Listen(uint16_t(std::clamp(this->wishes.port, 1, 65535))); !no.empty()) return no;
+	this->host->Password(this->password);
+	on::HouseRules rules = this->host->Room().rules;
+	rules.name = this->wishes.game; rules.most_players = this->wishes.most; rules.open_companies = this->wishes.open_companies;
+	std::string no;
+	if (!this->host->Look({on::Manage::What::Rules, 0, 0, "", rules}, &no)) { this->wire.Deaf(); return no; }
+	this->beacon = std::make_unique<on::Beacon>();
+	if (!this->beacon->Begin(this->wire.Port()).empty()) this->beacon = nullptr; // They can still come with the address.
+	this->open = true;
+	return "";
+}
+
+void Together::Shut()
+{
+	if (!this->open) return;
+	this->open = false;
+	this->wire.Deaf();
+	this->beacon = nullptr;
+	if (this->host) this->host->Close();
+}
+
+std::string Together::Join(const std::string &where)
+{
+	if (this->open) return "Your own game is open to others. Close it for them first.";
+	std::string name;
+	uint16_t port = 0;
+	if (!on::ReadAddress(where, name, port)) return "This is not an address. It looks like 192.168.1.20 or name.example:28470.";
+	if (this->guest) { this->guest->Leave(); this->wire.Close(this->line); }
+	if (this->inside) { this->inside = false; this->guest = nullptr; if (this->fresh) this->fresh(); }
+	this->address = this->wishes.address = where;
+	this->problem.clear();
+	this->lost = this->over = false;
+	on::Ticket ticket;
+	for (const Known &k : this->wishes.known) if (k.address == where) ticket = k.ticket;
+	this->line = this->wire.Dial(where);
+	this->guest = std::make_unique<on::Guest>(this->version, this->wishes.name, [this, l = this->line](std::vector<uint8_t> b) { this->wire.Send(l, std::move(b)); }, this->parallel, this->Aside(), ticket);
+	this->guest->on_done = [this](const Command &c, const Result &r, uint32_t number) { if (this->done) this->done(c, r, number != 0); };
+	this->guest->on_refused = [this](uint32_t, const std::string &why) { this->Tell(why); };
+	this->guest->on_chat = [this](const on::Chat &c) { this->Hear(c); };
+	this->guest->on_new_world = [this] { this->Arrive(); };
+	return "";
+}
+
+void Together::Leave()
+{
+	if (!this->guest) return;
+	const bool was = this->inside;
+	this->guest->Leave();
+	this->wire.Close(this->line);
+	this->inside = this->lost = false;
+	this->guest = nullptr;
+	this->problem.clear();
+	if (was && this->fresh) this->fresh();
+}
+
+std::string Together::Alone()
+{
+	if (!this->inside || !this->guest->Now()) return "There is no world to go on with.";
+	/* Written and read again, because the world belongs to the guest. */
+	std::string no;
+	const uint8_t company = this->guest->Company();
+	auto world = Unpack(Pack(*this->guest->Now()->Freeze(), {}, company, this->parallel), this->parallel, no);
+	if (!world) return no;
+	this->Begin(std::move(world), company);
+	return "";
+}
+
+void Together::Remember(const std::string &where, const std::string &name, const on::Ticket &ticket)
+{
+	auto &all = this->wishes.known;
+	if (!all.empty() && all[0].address == where && all[0].name == name && all[0].ticket.player == ticket.player && secret::Same(all[0].ticket.key, ticket.key)) return;
+	if (!ticket.player) return;
+	std::erase_if(all, [&](const Known &k) { return k.address == where; });
+	all.insert(all.begin(), {where, name, ticket});
+	if (all.size() > 20) all.resize(20);
+}
+
+std::string Together::Status() const
+{
+	if (!this->guest) return this->host ? this->host->Room().pause_text : "";
+	return this->problem.empty() ? this->guest->Text() : this->problem;
+}
+double Together::Progress() const { return this->guest && this->guest->Stands() == on::Guest::State::Loading ? this->guest->Progress() : -1; }
+
+std::vector<uint8_t> Together::Remember() const { Saver s; s.Number(uint32_t(1)); s(this->wishes); return Sealed(std::move(s)); }
+bool Together::Recall(const std::vector<uint8_t> &bytes)
+{
+	std::vector<uint8_t> inside;
+	if (!Unseal(bytes, inside)) return false;
+	Loader l(inside);
+	l.strict = true;
+	uint32_t form = 0;
+	Wishes w;
+	l.Number(form);
+	if (form != 1) return false;
+	l(w);
+	if (!l.Good() || !l.AtEnd() || w.port < 1 || w.port > 65535 || w.most < 1 || w.most > 250 || w.known.size() > 20) return false;
+	this->wishes = std::move(w);
+	return true;
+}
+
+Sheet Together::Make(const Ask &from)
+{
+	Ask ask = from;
+	ask.host = !this->inside;
+	Sheet s;
+	switch (ask.window) {
+		case Window::Play: s = this->MakePlay(ask); break;
+		case Window::Players: s = this->MakePlayers(ask); break;
+		case Window::Chat: s = this->MakeChat(ask); break;
+		case Window::HouseRules: s = this->MakeRules(ask); break;
+		default: if (const World *w = this->Now()) return rvui::Make(*w, ask); s.gone = true;
+	}
+	s.stamp = DigestOf(s);
+	return s;
+}
+
+} // namespace rvui

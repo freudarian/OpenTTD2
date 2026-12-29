@@ -129,7 +129,7 @@ void Host::Refresh()
 	for (auto &[line, g] : this->guests) if (!g.over && g.stage != Stage::Stranger) {
 		Person p = person(g.player);
 		p.manager = g.manager; p.here = g.stage == Stage::Playing; p.delay = g.delay;
-		p.behind = p.here && g.tick < this->world->tick ? int32_t(std::min<uint64_t>(this->world->tick - g.tick, 1000000)) : 0;
+		p.behind = p.here ? g.behind : 0;
 		t.people.push_back(p);
 	}
 	std::sort(t.people.begin(), t.people.end(), [](const Person &a, const Person &b) { return a.id < b.id; });
@@ -264,7 +264,9 @@ void Host::On(Visitor &g, Here &m)
 	if (m.ping != g.ping || g.answered == g.ping) return;
 	g.answered = g.ping;
 	g.delay = int32_t((this->now - g.ping_at) * 1000);
-	if (g.stage == Stage::Playing) g.tick = std::min(m.tick, this->world->tick);
+	if (g.stage != Stage::Playing) return;
+	g.tick = std::min(m.tick, this->world->tick);
+	g.behind = int32_t(std::min<uint64_t>(this->world->tick - g.tick, 1000000));
 }
 
 void Host::On(Visitor &g, Differs &)
