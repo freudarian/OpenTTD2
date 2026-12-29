@@ -1,0 +1,69 @@
+// Riverfold: vehicles of all four kinds in one way, for the windows. Not for the game.
+#pragma once
+#include "rvui/vehicles.h"
+
+namespace rvui {
+
+using rv::Unit;
+
+/** What the rules want to know when they put something into words. They change nothing here, but they ask for the whole world as it is during a step. */
+struct Eyes {
+	const rv::World &world;
+	rv::Place place;
+	rv::Dispatch::Scene scene;
+	explicit Eyes(const rv::World &w) : world(w), place(w.Here()), scene{const_cast<rv::Economy &>(*w.Money()), const_cast<rv::Stations &>(*w.Stops()), this->place, const_cast<rv::Locks *>(&w.Sluices()), const_cast<rv::Leaves *>(&w.Openings())} {}
+	Eyes(const Eyes &) = delete;
+};
+
+/** A model of any kind, as the windows show it. */
+struct Model {
+	std::string name, about;
+	const char *icon = "";
+	const char *what = "";                 ///< "engine", "wagon", "bus"
+	int32_t from = 0, until = 0, life = 0, kmh = 0, power = 0, pull = 0, tonnes = 0, length = 0, reliability = 0, room = 0, mail = 0;
+	int64_t price = 0, running = 0;        ///< Cents, before difficulty and the rise of costs.
+	rv::Cargo load = rv::NOTHING;
+	uint32_t looks = 0;
+	bool leads = true;                     ///< Not a wagon.
+	int32_t partner = -1;
+	rv::Rail needs = rv::Rail::Plain;
+	bool tram = false;
+	int32_t runway = 0, range = 0;
+	bool Takes(rv::Cargo kind) const { return this->room > 0 && rv::Known(kind) && (kind == this->load || (this->looks >> int(rv::SpecOf(kind).look) & 1)); }
+};
+size_t ModelsOf(Kind kind);                ///< How many there are.
+Model ModelOf(Kind kind, uint16_t model);  ///< Its name is that of the maker. See Dispatch::ModelName.
+
+const rv::Dispatch &AllOf(const rv::World &w, Kind kind);
+const Unit *Find(const rv::World &w, Kind kind, uint32_t id); ///< Null: gone.
+void Each(const rv::World &w, Kind kind, uint8_t company, const std::function<void(Kind, const Unit &)> &visit); ///< Kind::All: every kind.
+std::string StatusOf(const Eyes &eyes, Kind kind, const Unit &u);
+int32_t BuiltOf(Kind kind, const Unit &u); ///< Day of its oldest engine.
+int32_t LifeOf(Kind kind, const Unit &u);  ///< Years.
+int64_t ValueOf(const rv::World &w, Kind kind, const Unit &u);
+Vec2 PlaceOf(const rv::World &w, Kind kind, const Unit &u);
+std::vector<uint16_t> ModelsIn(Kind kind, const Unit &u); ///< In order, with each wagon.
+const char *IconOf(Kind kind, const Unit &u);
+rv::Cargo KindOf(const Unit &u);           ///< What it carries most of. NOTHING: it has no room.
+
+const char *Word(Kind kind, bool many = false); ///< "train"
+const char *ShedWord(Kind kind);           ///< "depot"
+struct Shed { uint32_t id = 0; Kind kind = Kind::Train; uint8_t company = 0; std::string name; Vec2 p; bool tram = false; };
+std::vector<Shed> ShedsOf(const rv::World &w, Kind kind, uint8_t company); ///< Where vehicles are bought: depots, shipyards, airports with a hangar.
+std::string GroupName(const rv::World &w, Kind kind, uint32_t group);
+bool Within(const rv::Dispatch &all, uint32_t group, uint32_t in); ///< In this group, or in one inside it.
+std::string Natural(const std::string &name); ///< For sorting: "Train 9" comes before "Train 10".
+Ask About(const Ask &from, Window window, Kind kind, uint32_t id); ///< Another window, for the same player.
+
+/** A command that every kind of vehicle knows, for this kind. */
+template <class T> rv::Command Tell(const Ask &ask, Kind kind, T what)
+{
+	switch (kind) {
+		case Kind::Road: return By(ask, rv::TrafficCommand{std::move(what)});
+		case Kind::Ship: return By(ask, rv::ShipCommand{std::move(what)});
+		case Kind::Plane: return By(ask, rv::PlaneCommand{std::move(what)});
+		default: return By(ask, rv::TrainCommand{std::move(what)});
+	}
+}
+
+} // namespace rvui
