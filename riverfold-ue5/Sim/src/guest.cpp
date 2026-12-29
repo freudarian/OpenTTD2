@@ -203,7 +203,7 @@ void Guest::Update(double seconds, double work)
 
 	/* A few steps always wait, so that small delays of the line do not show. When there are too many, it goes faster. */
 	const double pace = this->table.speed / 100.0;
-	if (!this->table.paused || this->known > 0) this->due += seconds / World::STEP * pace;
+	if (!this->table.paused || this->known > 0) this->due += seconds / World::STEP * pace * (this->hurry ? 1.06 : 1.0);
 	const double begin = Clock();
 	const uint64_t many = uint64_t(6 + 6 * pace), enough = uint64_t(2 + pace);
 	bool rush = this->known > many;
@@ -217,6 +217,9 @@ void Guest::Update(double seconds, double work)
 		}
 		this->RunEvent();
 	}
+	/* On a good line fewer steps have to wait. A little more speed takes them away, and nobody sees it. */
+	this->spare = std::min(this->spare, this->known);
+	if ((this->spared += seconds) >= 1.5) { this->hurry = this->spare > 1; this->spare = UINT64_MAX; this->spared = 0; }
 	if (this->due > 1) this->due = 1; // Nothing more is known, or this computer is too slow. The rest is caught up later.
 	if (!this->lost) this->state = this->known > uint64_t(40 * std::max(1.0, pace)) ? State::CatchingUp : State::Playing;
 }
