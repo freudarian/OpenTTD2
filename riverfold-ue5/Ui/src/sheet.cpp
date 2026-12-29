@@ -40,6 +40,8 @@ const char *IconOf(rv::Cargo cargo)
 	return size_t(cargo) < size_t(rv::Cargo::COUNT) ? NAMES[size_t(cargo)] : "Goods";
 }
 
+std::string NameOf(rv::Cargo cargo) { std::string s = cargo == rv::NOTHING ? "" : rv::SpecOf(cargo).name; if (!s.empty() && s[0] >= 'a' && s[0] <= 'z') s[0] = char(s[0] - 32); return s; }
+
 Cell Say(std::string text, Tone tone) { Cell c; c.text = std::move(text); c.tone = tone; return c; }
 Cell Number(double number, Measure measure, Tone tone)
 {
@@ -186,7 +188,7 @@ uint64_t DigestOf(const Sheet &s)
 		for (const Column &c : p.columns) { m.Put(uint64_t(c.id)); m.Put(c.title); m.Put(uint64_t(c.sorted)); }
 		for (const Row &r : p.rows) m.Put(r);
 		for (const Button &b : p.buttons) m.Put(b);
-		for (const Line &l : p.lines) { m.Put(l.name); m.Put(uint64_t(l.tone) | uint64_t(l.company) << 8); for (double v : l.values) m.Put(v); }
+		for (const Line &l : p.lines) { m.Put(l.name); m.Put(uint64_t(l.tone) | uint64_t(l.company) << 8 | uint64_t(l.picked) << 16 | uint64_t(l.colour + 1) << 17); for (double v : l.values) m.Put(v); }
 		for (const std::string &a : p.along) m.Put(a);
 	}
 	return m.h;
@@ -260,7 +262,7 @@ std::string Json(const Sheet &s)
 			t.List("columns", p.columns, [&](const Column &c) { t.Object(nullptr, [&] { t.Put("title", c.title); t.Put("tip", c.tip); t.Put("widest", c.widest); t.Yes("grows", c.grows); t.Yes("right", c.right); t.Yes("click", c.act.has_value()); if (c.sorted) t.Put("sorted", c.sorted); }); });
 			t.List("rows", p.rows, [&](const Row &r) { t.One(r); });
 			if (p.kind == Part::Kind::Table) { t.Put("from", p.from); t.Put("total", p.total); }
-			t.List("lines", p.lines, [&](const Line &l) { t.Object(nullptr, [&] { t.Put("name", l.name); t.Put("tone", TONES[size_t(l.tone)]); if (l.company) t.Put("company", l.company); t.List("values", l.values, [&](double v) { t.Put(nullptr, v); }); }); });
+			t.List("lines", p.lines, [&](const Line &l) { t.Object(nullptr, [&] { t.Put("name", l.name); t.Put("tone", TONES[size_t(l.tone)]); if (l.company) t.Put("company", l.company); t.Yes("picked", l.picked); if (l.colour >= 0) t.Put("colour", l.colour); t.List("values", l.values, [&](double v) { t.Put(nullptr, v); }); }); });
 			if (p.kind == Part::Kind::Graph) { if (!p.along.empty()) { t.Name("along"); t.out += '['; t.first = true; for (const std::string &a : p.along) { t.Name(nullptr); t.Quote(a); } t.out += ']'; t.first = false; } t.Put("measure", double(p.measure)); t.Yes("bars", p.bars); }
 		}); });
 	});

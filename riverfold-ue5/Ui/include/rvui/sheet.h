@@ -28,7 +28,8 @@ enum class Window : uint16_t {
 	Fleet = 1, Vehicle = 2, Shed = 3, Shop = 4, Groups = 5, Replace = 6, Times = 7, Models = 8,
 	Orders = 9,                            ///< The game has this one itself. It is only here to be opened: about and kind say of which vehicle.
 	/* 100 to 199: for the maps thread. */
-	/* 200 to 299: for the models thread. */
+	/* 200 to 299: the own company. See company.h. */
+	Company = 200, FaceMaker = 201, Books = 202, Subsidies = 203, Graphs = 204, League = 205, Final = 206,
 };
 
 /** How a player looks at a window. Equal questions about an equal world give equal answers. */
@@ -95,6 +96,7 @@ struct Input {
 	int64_t number = 0, least = 0, most = 0, step = 1;
 	Measure measure = Measure::None;
 	std::vector<Option> options;
+	bool filled = false;                   ///< For Text: it may not be empty.
 };
 struct Given { std::string text; int64_t number = 0; Vec2 place; uint32_t id = 0; };
 
@@ -161,7 +163,7 @@ struct Column {
 	int32_t sorted = 0;                    ///< 1: this column decides, upwards. -1: downwards.
 	std::optional<Act> act;                ///< A click on its title: sort, or the other way round.
 };
-struct Line { std::string name; Tone tone = Tone::Normal; uint8_t company = 0; std::vector<double> values; }; ///< A value that is not a number (NaN) leaves a hole.
+struct Line { std::string name; Tone tone = Tone::Normal; uint8_t company = 0; std::vector<double> values; bool picked = false; int32_t colour = -1; }; ///< A value that is not a number (NaN) leaves a hole. Picked: the line that the player looks at, thicker and on top. Colour: one of the palette for companies, for lines that belong to no company.
 
 /** A piece of a window. They stand below each other. */
 struct Part {
@@ -217,6 +219,7 @@ std::string Clock(int64_t ticks);          ///< Real time at normal speed: "1:05
 std::string Lower(const std::string &text);
 bool Found(const std::string &text, const std::string &find); ///< Without a difference between A and a. Nothing to find: always.
 const char *IconOf(rv::Cargo cargo);
+std::string NameOf(rv::Cargo cargo);       ///< With a capital, for the beginning of a line. NOTHING: empty.
 
 Cell Say(std::string text, Tone tone = Tone::Normal);
 Cell Number(double number, Measure measure, Tone tone = Tone::Normal); ///< With its text.
@@ -225,6 +228,7 @@ Row Sentence(std::string text, Tone tone = Tone::Normal);
 Button Press(int32_t id, const char *icon, std::string text, std::string tip, Act act);
 Button Press(int32_t id, const char *icon, std::string text, std::string tip, Input input, std::function<Act(const Given &)> then);
 Button &Grey(Button &button, const std::string &why); ///< Not enabled when there is a reason.
+inline Button Grey(Button &&button, const std::string &why) { Grey(button, why); return std::move(button); }
 Act Send(const Ask &ask, std::vector<rv::Command> commands, std::string done = {});
 Act Go(Ask ask);
 template <class Command> rv::Command By(const Ask &ask, Command what) { return {ask.player, std::move(what), ask.company}; }

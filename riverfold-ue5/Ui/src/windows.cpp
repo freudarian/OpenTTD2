@@ -1,4 +1,5 @@
 // Riverfold: all windows together. A new group of windows adds one line to Lists().
+#include "rvui/company.h"
 #include "rvui/vehicles.h"
 
 namespace rvui {
@@ -7,6 +8,7 @@ static std::vector<const std::vector<Maker> *> Lists()
 {
 	return {
 		&VehicleWindows(),
+		&CompanyWindows(),
 	};
 }
 static const Maker *Of(Window window) { for (const auto *list : Lists()) for (const Maker &m : *list) if (m.window == window) return &m; return nullptr; }

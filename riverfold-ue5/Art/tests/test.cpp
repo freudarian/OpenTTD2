@@ -1,6 +1,7 @@
 // Riverfold: checks the pieces and the rules that place them.
 #include "rvart/wall.h"
 #include "rvart/face.h"
+#include "rvart/panel.h"
 #include "rvart/icon.h"
 #include "rvart/night.h"
 #include "rvart/place.h"
@@ -1483,6 +1484,29 @@ void Faces()
 	for (int w : {17, 64, 300}) { a.width = w; a.height = w * 5 / 4; const auto p = DrawFace(a); CHECK(p.size() == static_cast<size_t>(w) * (w * 5 / 4) * 4 && p[3] == 255, "a face of %d has the wrong size", w); }
 }
 
+void Panels()
+{
+	for (Mood m : {Mood::Day, Mood::Evening}) {
+		const Palette &p = PaletteOf(m);
+		for (V3 ground : {p.paper, p.card}) { CHECK(Contrast(p.ink, ground) > 7, "text is hard to read"); for (V3 c : {p.soft, p.good, p.bad, p.gold}) CHECK(Contrast(c, ground) >= 4.5, "a colour of text has only %.1f", Contrast(c, ground)); }
+		for (int i = 0; i < static_cast<int>(Skin::End); i++) for (double k : {1.0, 4.0 / 3, 2.0}) {
+			const SkinPicture s = DrawSkin({static_cast<Skin>(i), k, m});
+			CHECK(s.pixels.size() == static_cast<size_t>(s.side) * s.side * 4 && s.side == 2 * s.corner + 2 && s.out < s.corner, "skin %d has the wrong size", i);
+			/* What is stretched must not change along it. */
+			const size_t mid = static_cast<size_t>(s.corner);
+			for (int j = 0; j < s.side; j++) for (int c = 0; c < 4; c++) CHECK(s.pixels[(static_cast<size_t>(j) * s.side + mid) * 4 + c] == s.pixels[(static_cast<size_t>(j) * s.side + mid + 1) * 4 + c], "skin %d cannot be stretched to the side", i);
+			for (int j = 0; j < s.side; j++) for (int c = 0; c < 4; c++) CHECK(std::abs(s.pixels[(mid * s.side + j) * 4 + c] - s.pixels[((mid + 1) * s.side + j) * 4 + c]) <= 2, "skin %d cannot be stretched upwards", i);
+		}
+	}
+	for (int i = 0; i < 16; i++) { CHECK(Contrast(InkOn(PaintOf(i)), PaintOf(i)) >= 3, "the title on %s has only %.1f", NameOfPaint(i), Contrast(InkOn(PaintOf(i)), PaintOf(i))); for (int j = 0; j < i; j++) CHECK(Len(PaintOf(i) + PaintOf(j) * -1) > .03, "%s and %s are too equal", NameOfPaint(i), NameOfPaint(j)); }
+	GraphArt g; g.width = 200; g.height = 100;
+	CHECK(DrawGraph(g).pixels.size() == 200u * 100 * 4, "an empty graph fails");
+	g.lines = {{{std::nan(""), 3, 5, -2}, Rgb(0xFF0000)}, {{1}, Rgb(0x00FF00)}, {{}, Rgb(0x0000FF)}};
+	for (bool bars : {false, true}) { g.bars = bars; const auto p = DrawGraph(g); CHECK(p.ticks.size() >= 3 && p.ticks.front().value <= -2 && p.ticks.back().value >= 5 && p.ticks.front().y > p.ticks.back().y, "the numbers beside a graph are wrong"); }
+	std::set<std::vector<uint8_t>> seen; for (int i = 0; i < 8; i++) seen.insert(DrawGraphSign(i, {}, 20)); for (int i = 0; i < static_cast<int>(Glyph::End); i++) seen.insert(DrawGlyph(static_cast<Glyph>(i), {}, 20));
+	CHECK(seen.size() == 8 + static_cast<size_t>(Glyph::End), "two signs are equal");
+}
+
 int main()
 {
 	Pieces();
@@ -1498,7 +1522,7 @@ int main()
 	Landmarks();
 	Life();
 	Forwards();
-	Walls(); Heads(); Troubles(); Places(); Nights(); Faces(); Icons(); Stations();
+	Walls(); Heads(); Troubles(); Places(); Nights(); Faces(); Panels(); Icons(); Stations();
 	Lays();
 	Canals();
 	Boats();
