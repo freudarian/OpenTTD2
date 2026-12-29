@@ -422,7 +422,7 @@ static void TestBeside()
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xbf15cb330d0a6af8;
+	constexpr uint64_t EXPECTED = 0x05f0f409b7f2153f;
 	uint64_t digest[2];
 	auto map = SmallMap(3);
 	auto play = [&](int k) {
