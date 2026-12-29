@@ -25,6 +25,7 @@
 #pragma GCC diagnostic pop
 #elif defined(_MSC_VER)
 #pragma warning(pop)
+#pragma warning(disable : 4505) // Functions of the decoder that nobody uses here: said at the end of the file.
 #endif
 
 namespace rvui {

@@ -35,7 +35,7 @@ Every player sees the same sun and the same shower at the same time, because the
 Twelve songs in `Sound/music/*.ogg`, 41 minutes, stereo, all equally loud (-18 LUFS), so the game changes nothing between them.
 
 - **What plays:** keep one `Jukebox` for each screen, `Jukebox box(seed)` with the clock of the computer as seed. In each picture: `Jukebox::Now now = box.Step(seconds, pieces, lengths, wish)`, with the real seconds **since the picture before** (never a total: each call would then hurry on by a second, and the songs switch all the time), also while the game is paused and at any game speed. When `now.begins`, start the file of `pieces[now.song]` from its beginning. Set its volume to `now.loud` in each picture. When `now.paused`, hold the sound where it is, and let it go on afterwards from there. When `now.song` is -1, stop it. Not at a place in the world: plain stereo.
-- **The list:** `pieces` from `Songs()[i].Fits()` and `lengths` from `.seconds`. A player's own files can be added behind them, with their length.
+- **The list:** `pieces` from `Songs()[i].Fits()` and `lengths` from `.seconds`. `rvui::Tracks` makes both lists, with the player's own songs behind them.
 - **Order:** mixed, and each evening another one. A song comes back only after at least eight others, as long as the whole list plays. Between two songs it is silent for 6 to 24 seconds, so that the sounds of the land are heard.
 - **Fades:** built in: 1.5 seconds in, 4 out, and 1.2 for off, on and the next song.
 - **Volume:** `MusicWish::volume` is a slider of its own, apart from the sounds; begin at 0.5. `on` is a switch beside it, `mute` is silence that keeps the volume and lets the song go on. `Skip()`, `Back()` and `Pause()` are the buttons of the player.
@@ -46,7 +46,22 @@ Twelve songs in `Sound/music/*.ogg`, 41 minutes, stereo, all equally loud (-18 L
 - In the main menu the same box plays on, also while a game loads, so that the music does not begin again with the game.
 - `NextPiece` is the older, simpler choice. The jukebox replaces it.
 
+## The player's own music
+
+A folder `MP3` beside the game. Whoever copies files into it hears them in the game, also while it runs. Everything is in `Ui/include/rvui/own_music.h`; its header shows the calls. Nothing of it stands in a saved game, goes to other players or belongs in the repository.
+
+- **The folder:** `<folder of the game>/MP3`, beside the program that the player starts (in Unreal `FPaths::RootDir()`), not deep inside the packaged files. When `State()->folder` is false, because the game stands where Windows lets nobody write, make another `OwnMusic` with `FPaths::ProjectSavedDir() / "MP3"`. Give it a full path. `OwnMusic` makes the folder.
+- **Looking:** one `OwnMusic` for the whole program. Call `Look()` on a worker thread, again 5 seconds after the last one ended, also in the main menu. A new file is taken when it is equally large in two looks, so a song that is still being copied is not read by half. Folders inside count too, four deep. At the end of the program: `Stop()`, and wait for the worker.
+- **Choosing:** in each picture `taste.mine = mine->State()`, then `tracks.Take(taste)`, and give `tracks.pieces` and `tracks.lengths` to the jukebox. `WishOf` does the choice (`Taste::from`: Riverfold, my music, both). Keep `from` with the other settings of the player, never `mine`. While the folder has nothing that plays, Riverfold's songs play.
+- **Playing:** when `now.begins`, ask `OwnOf(taste, now.song)`. Null: one of `Songs()`, as before. Otherwise open `Feed::Open(song->file)` on a worker. Null: `mine->Broken(now.song - Songs().size())` and `box.Skip()`. The file is never read as a whole: `Pump()` on a worker, each 100 to 500 ms, keeps two seconds ready, and `Take()` on the thread of the sound gives them without waiting. For Unreal a `USoundWaveProcedural` fits: `SetSampleRate(feed->Rate())`, `NumChannels = feed->Channels()`, and in its underflow call `Take` and `QueueAudio`, 16 bits. After loading, or when the computer was busy, silence is given and nothing is lost. Volume, pause and stop as for the other songs. Let the feed go only when neither thread uses it: a `shared_ptr` in both.
+- **The window:** the player has the choice, and with "My music" or "Both" the number of songs, a line of help, and "Open the folder". For that button `Act::open_music` is true: `FPlatformProcess::ExploreFolder` with `mine->Folder()`.
+- **Names:** title and artist from the tags (ID3 versions 1 and 2), and what is missing from the name of the file: "03 - Some_Band - Some Song (Official Video).mp3" is "Some Song" by "Some Band".
+- **Strange files:** what is no MP3, is broken, or lasts less than a second is left out, and the window says how many. Tested with 1,500 damaged files under a memory checker.
+- **The decoder:** `Ui/third/dr_mp3.h`, version 0.7.5 of [dr_libs](https://github.com/mackron/dr_libs) by David Reid, which has parts of minimp3 (CC0). It may be used as public domain (Unlicense) or under MIT No Attribution; the text is at its end. No thanks are required; a line in the credits is polite: "MP3 decoder: dr_mp3 by David Reid". Only `song_file.cpp` includes it, and all of it is `static`, so it cannot collide with a copy inside Unreal. Unreal's own Electra player reads MP3 only with an additional plugin, and its import of sound files works in the editor only.
+
 ## Choices
+
+- Own songs know no years and no night: they play whenever they were chosen. In "Both" every song counts equally, so who brings many hears those more.
 
 - The voice of a train follows from its data, so an add-on needs no field for it: with wires it is electric; one cab and built before 1960 is steam; the rest is diesel. Ships from before 1920 are steamers. Aircraft above 600 km/h on paper are jets.
 - It rains more in the mild climate, snows in the north, and is dry in deserts. In the south there is no snow.

@@ -29,6 +29,7 @@ target_compile_definitions(vehicle_windows PRIVATE ICONS="${RVUI_ICONS}")
 foreach(part look press ships aircraft wagons orders more large)
     add_test(NAME ui_vehicles_${part} COMMAND vehicle_windows ${part})
 endforeach()
+set_tests_properties(ui_vehicles_large PROPERTIES RUN_SERIAL TRUE) # It measures time.
 # The windows of the maps thread: each file is one test.
 foreach(name map_window place_windows play_windows)
     add_executable(${name} tests/${name}.cpp)

@@ -30,6 +30,7 @@ static void TestNames()
 		{"99 Balloons.mp3", "", "99 Balloons"},
 		{"1979.mp3", "", "1979"},
 		{"Somebody \xE2\x80\x93 R\xC3\xB6" "d (Live).mp3", "Somebody", "R\xC3\xB6" "d (Live)"},
+		{"9.15 to Town.mp3", "", "9.15 to Town"}, {"(12) Band - Song - www.site.net.mp3", "Band", "Song"},
 		{"song [320kbps].mp3", "", "song"},
 		{"(official audio).mp3", "", "(official audio)"},
 		{"-.mp3", "", "-"}, {".mp3", "", ".mp3"}, {"\xFF\xFE.mp3", "", "Unknown song"}};

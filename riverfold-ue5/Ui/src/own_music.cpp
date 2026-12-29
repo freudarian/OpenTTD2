@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <array>
 #include <fstream>
-#include <regex>
 
 namespace rvui {
 
@@ -105,21 +104,75 @@ static Label TagsOf(std::ifstream &f)
 	return out;
 }
 
-static std::string Utf8(const fs::path &p) { const auto s = p.u8string(); return std::string(s.begin(), s.end()); }
+/* Unreal is built without exceptions, so nothing here may throw: no regular expressions, and no conversion of the library, which stops at names that are no good text. */
+static std::string Utf8(const fs::path &p)
+{
+	std::string out;
+	const auto &all = p.native();
+	if constexpr (sizeof(all[0]) == 1) out.assign(all.begin(), all.end());
+	else for (size_t i = 0; i < all.size(); i++) {
+		uint32_t c = uint16_t(all[i]);
+		if (c >= 0xD800 && c < 0xDC00 && i + 1 < all.size() && uint16_t(all[i + 1]) >= 0xDC00 && uint16_t(all[i + 1]) < 0xE000) c = 0x10000 + ((c - 0xD800) << 10) + (uint16_t(all[++i]) - 0xDC00);
+		Put(out, c >= 0xD800 && c < 0xE000 ? uint32_t('?') : c);
+	}
+	return out;
+}
+static std::string Lower(std::string s) { for (char &c : s) if (c >= 'A' && c <= 'Z') c = char(c + 32); return s; }
+static bool Digit(char c) { return c >= '0' && c <= '9'; }
+/** "[Official Video]" and such things. */
+static std::string WithoutNoise(const std::string &s)
+{
+	static const char *const NOISE[] = {"official", "video", "audio", "lyric", "www.", ".com", ".net", ".org", "kbps", "320", "hq", "hd", "free download", "visualizer", "visualiser", "youtube"};
+	std::string out;
+	for (size_t i = 0; i < s.size(); i++) {
+		if (s[i] == '(' || s[i] == '[' || s[i] == '{') if (const size_t end = s.find_first_of(")]}", i); end != std::string::npos) {
+			const std::string inside = Lower(s.substr(i, end - i));
+			if (std::any_of(std::begin(NOISE), std::end(NOISE), [&](const char *n) { return inside.find(n) != std::string::npos; })) { i = end; continue; }
+		}
+		out += s[i];
+	}
+	return out;
+}
+/** Addresses of sites, with the line before or behind them. */
+static std::string WithoutSites(const std::string &s)
+{
+	std::vector<std::string> words;
+	bool left = false;
+	for (size_t i = 0; i < s.size();) {
+		const size_t end = std::min(s.find(' ', i), s.size());
+		const std::string word = s.substr(i, end - i), low = Lower(word);
+		i = end + 1;
+		if (low.empty()) continue;
+		if (low.starts_with("http://") || low.starts_with("https://") || low.starts_with("www.") || (low.size() > 5 && (low.ends_with(".com") || low.ends_with(".net") || low.ends_with(".org")))) { left = true; continue; }
+		words.push_back(word);
+	}
+	if (left) { while (!words.empty() && words.back() == "-") words.pop_back(); while (!words.empty() && words.front() == "-") words.erase(words.begin()); }
+	std::string out;
+	for (const std::string &w : words) { if (!out.empty()) out += ' '; out += w; }
+	return out;
+}
+/** The number of the song on its album: "03 - ", "7. ", "(12) ", or "04 ". Not that of "1979" or "99 Balloons". */
+static std::string WithoutNumber(const std::string &s)
+{
+	size_t i = !s.empty() && s[0] == '(', digits = i;
+	while (i < s.size() && Digit(s[i])) i++;
+	digits = i - digits;
+	if (!digits || digits > 3) return s;
+	bool sign = false;
+	const size_t behind = i;
+	while (i < s.size() && (s[i] == ' ' || s[i] == '.' || s[i] == ')' || s[i] == '-')) { sign |= s[i] != ' '; i++; }
+	if (i == s.size() || i == behind || (!sign && !(digits == 2 && s[0] == '0'))) return s;
+	if (Digit(s[i]) && s[i - 1] != ' ') return s; // "9.15" or "24-7".
+	return s.substr(i);
+}
 
 Label CleanName(const std::string &file)
 {
-	static const std::regex NOISE(R"(\s*[\(\[\{][^\)\]\}]*(official|video|audio|lyric|www\.|\.com|\.net|\.org|kbps|320|hq|hd|free download|visuali[sz]er|youtube)[^\)\]\}]*[\)\]\}])", std::regex::icase),
-		SITE(R"((^|\s|-)\s*(https?://\S+|www\.\S+|\S+\.(com|net|org)(?=\s|$)))", std::regex::icase), NUMBER(R"(^\s*\(?\d{1,3}\)?\s*([\.\)\-]\s*)+(?=\S))"), NUMBER2(R"(^\s*0\d\s+(?=\S))");
 	std::string s = file;
 	if (const size_t dot = s.rfind('.'); dot != std::string::npos && dot > 0 && s.size() - dot <= 5) s.resize(dot);
-	if (s.size() > 400) s.resize(400);
 	std::replace(s.begin(), s.end(), '_', ' ');
 	const std::string whole = Neat(s);
-	s = std::regex_replace(s, NOISE, ""); s = std::regex_replace(s, SITE, "");
-	std::string bare = std::regex_replace(s, NUMBER, "");
-	bare = std::regex_replace(bare, NUMBER2, "");
-	s = Neat(bare);
+	s = Neat(WithoutNumber(Neat(WithoutSites(WithoutNoise(s)))));
 	if (s.empty()) s = whole;
 	Label out;
 	/* "Artist - Title", also with a long line between them. */
