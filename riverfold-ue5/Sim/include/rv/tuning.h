@@ -59,6 +59,7 @@ constexpr int HEALTHY_PRICE = 200;        ///< Per cent of its worth for a compa
 constexpr int HEALTHY_YEARS = 3;          ///< ...plus its profit of so many years.
 constexpr int64_t STATION_MONTH = 60000;  ///< 600 for each part of a station.
 constexpr int64_t TRACK_MONTH = 25, ROAD_MONTH = 12, CANAL_MONTH = 40; ///< For each metre, in cents. 5 km of track: 15,000 in a year.
+constexpr double RAIL_KEEP[] = {1, 1.5, 2, 3}; ///< Wires and guideways cost more to keep: so many times as much as plain track, for each Rail.
 constexpr int64_t SIGNAL_MONTH = 1500, AIRPORT_MONTH = 2500000;
 constexpr int NETWORK_DOUBLE = 200000;    ///< Metres (or 100 signals, or one airport for each 20 km) where each piece costs twice as much.
 constexpr int64_t HEAD_COST = 15000000;   ///< The first office: 150,000.

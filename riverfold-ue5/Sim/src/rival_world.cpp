@@ -255,7 +255,7 @@ bool World::FindIdea(Rival &r)
 		if (t->people < 500 || mine > t->people / 2500) continue;
 		RivalLine l;
 		l.kind = RivalLine::Kind::Town; l.from = l.to = {Party::Type::Town, t->id};
-		offer(l, Nature::Conductor, std::min(250.0, t->people * 0.05) / (1 + mine + int(t->stops.size()) / 3), std::clamp(t->Radius() * 1.6, 500.0, 1200.0), 60 * K);
+		offer(l, Nature::Conductor, std::min(250.0, t->people * 0.05) / (1 + mine + int(t->stops.size()) / 3), std::clamp(t->Radius() * 1.6, 400.0, 1200.0), 60 * K);
 	}
 	for (size_t i = 0; i < cities.size(); i++) for (size_t j = i + 1; j < cities.size(); j++) {
 		const TownData &a = *cities[i], &b = *cities[j];
@@ -670,7 +670,7 @@ bool World::Prepare(Rival &r)
 		if (turn >= std::min<size_t>(one.size(), 4)) return false;
 		l.at[0] = one[turn];
 		const bool inside = l.kind == RivalLine::Kind::Town;
-		const std::vector<Vec2> two = this->StopsIn(r, t, l.at[0], inside ? 450 : 0, inside ? 1600 : 1e9);
+		const std::vector<Vec2> two = this->StopsIn(r, t, l.at[0], inside ? std::clamp(t.Radius() * 0.9, 280.0, 450.0) : 0, inside ? 1600 : 1e9);
 		if (two.empty()) return false;
 		l.at[1] = two[0];
 		auto linked = [&](Vec2 p, Vec2 q, double most) { return !WayAlong(*this->net, this->net->Nearest(p, 10, Kind::Road), this->net->Nearest(q, 10, Kind::Road), Kind::Road, most, false).empty(); };
@@ -737,7 +737,10 @@ Result World::NearRoad(const Rival &r, Vec2 p, double least, double most, uint32
 			const double s = e.Length() * (k + 0.5) / parts;
 			const double far = (e.path.At(s) - p).Length();
 			if (const double slope = (e.Z(std::min(e.Length(), s + 10)) - e.Z(std::max(0.0, s - 10))) / 20; std::abs(slope) > 0.04 || (works && works->site->Distance(e.path.At(s)) > tune::REACH_TRUCK - 30)) continue;
-			if (far >= least && far <= most && OnGround(e, std::max(0.0, s - 12), std::min(e.Length(), s + 12))) places.push_back({far, id, k});
+			if (far < least || far > most || !OnGround(e, std::max(0.0, s - 12), std::min(e.Length(), s + 12))) continue;
+			/* In the middle of a large town there are houses along nearly every street. */
+			if (const Vec2 side = e.path.Direction(s).Left() * 18; shed && this->towns->buildings.At(e.path.At(s) + side, 7) && this->towns->buildings.At(e.path.At(s) - side, 7)) continue;
+			places.push_back({far, id, k});
 		}
 	}
 	std::sort(places.begin(), places.end());
@@ -810,6 +813,47 @@ uint32_t World::BuyFor(const Rival &r, RivalLine &l)
 	return id;
 }
 
+/** A second track halfway, with signals, so that two trains can pass each other. One place each time. */
+bool World::PassingLoop(const Rival &r, RivalLine &l)
+{
+	constexpr double LONG = 400, SIGNAL = 105; // Metres: the whole loop, and from its switch to the signal.
+	std::vector<std::pair<double, uint32_t>> places;
+	std::set<uint32_t> seen;
+	for (Vec2 p : l.track) if (const Hit h = this->net->Nearest(p, 5, Kind::Track); h.edge && seen.insert(h.edge).second) {
+		const Edge &e = *this->net->GetEdge(h.edge);
+		const Vec2 m = e.path.At(e.Length() / 2);
+		if (e.owner == r.company && e.Length() > LONG + 30 && OnGround(e, 0, e.Length())) places.push_back({std::abs((m - l.at[0]).Length() - (m - l.at[1]).Length()), h.edge});
+	}
+	std::sort(places.begin(), places.end());
+	const size_t n = l.looked++;
+	if (n / 2 >= std::min<size_t>(places.size(), 6)) { l.loop = 2; return false; }
+	const EdgePtr e = this->net->edges[places[n / 2].second];
+	const double from = (e->Length() - LONG) / 2;
+	const Vec2 a = e->path.At(from), b = e->path.At(from + LONG), middle = e->path.At(e->Length() / 2);
+	Draft d;
+	d.kind = Kind::Track; d.rail = e->rail; d.beside = Draft::Beside::Loop;
+	d.apart = n % 2 ? -TRACK_APART : TRACK_APART;
+	d.ax = Mm(a.x); d.ay = Mm(a.y); d.bx = Mm(b.x); d.by = Mm(b.y);
+	const NetworkPtr before = this->net;
+	if (!this->Act(r, Build{d}).ok) return false;
+	for (const EdgePtr &x : this->net->edges) if (x && x->owner == r.company && !before->GetEdge(x->id)) l.track.push_back(x->path.At(x->Length() / 2));
+	/* On both tracks a signal for each direction, in front of the switch where the tracks come together. */
+	l.loop = 1;
+	const Vec2 beside = e->path.Direction(e->Length() / 2).Left() * (d.apart / 1000.0);
+	for (Vec2 at : {middle, middle + beside}) for (int way : {1, -1}) {
+		const Hit h = this->net->Nearest(at, 3, Kind::Track);
+		if (!h.edge) { l.loop = 2; continue; }
+		const Edge &track = *this->net->GetEdge(h.edge);
+		const double s = h.s + way * (LONG / 2 - SIGNAL);
+		if (s < 5 || s > track.Length() - 5) { l.loop = 2; continue; }
+		const Vec2 mouse = track.path.At(s) + track.path.Direction(s).Left() * (1.5 * way);
+		RailDraft g;
+		g.tool = RailTool::Signal; g.ax = Mm(mouse.x); g.ay = Mm(mouse.y); g.kind = SignalKind::Path;
+		if (!this->Act(r, BuildRails{g}).ok) l.loop = 2;
+	}
+	return l.loop == 1;
+}
+
 /** Looks after one of its lines: more vehicles where many wait, better models, and an end to what loses money. */
 void World::LookAfter(Rival &r, RivalLine &l)
 {
@@ -846,7 +890,7 @@ void World::LookAfter(Rival &r, RivalLine &l)
 	if (stuck > 0 && stuck == int(l.vehicles.size())) { close(); return; }
 	if (day - l.begun > 3 * YEAR && whole == int(l.vehicles.size()) && won < 0) { close(); return; }
 	/* More vehicles, while each of them is busy. */
-	const size_t most = rail ? 1 : ship || air ? 6 : l.kind == RivalLine::Kind::Truck ? 14 : 8;
+	const size_t most = rail ? 2 : ship || air ? 6 : l.kind == RivalLine::Kind::Truck ? 14 : 8;
 	const int64_t each = std::max<int64_t>(1, room / int64_t(l.vehicles.size()));
 	if (l.vehicles.size() >= most || day - l.bought < (r.skill == 2 ? 20 : r.skill == 1 ? 40 : 120)) return;
 	int64_t waiting = 0;
@@ -855,6 +899,11 @@ void World::LookAfter(Rival &r, RivalLine &l)
 	if (ship) price = ShipModels()[static_cast<const Ship *>(unit(l.vehicles[0]))->model].price;
 	else if (air) price = PlaneModels()[static_cast<const Plane *>(unit(l.vehicles[0]))->model].price;
 	else if (const int m = rail ? -1 : BestRoad(l.cargo, DateOf(this->economy->clock.calendar).year); m >= 0) price = RoadModels()[size_t(m)].price;
+	if (rail) {
+		if (l.loop == 2 || waiting < each * 3 / 2 || day - l.begun < YEAR || won <= 0 || this->economy->companies.at(r.company).cash < 1500 * K) return;
+		if (l.loop == 1 || this->PassingLoop(r, l)) this->BuyFor(r, l);
+		return;
+	}
 	if (waiting > each * 3 / 2 && (won > price * int64_t(l.vehicles.size()) / 9 || (day - l.begun < YEAR && l.vehicles.size() < l.wanted)) && this->economy->companies.at(r.company).cash > 150 * K) this->BuyFor(r, l);
 }
 
@@ -1024,7 +1073,7 @@ void World::Think(Rival &r)
 				l.yard = done.id; l.shed = at;
 			} else {
 				Vec2 at;
-				done = this->NearRoad(r, l.at[0], 40, 700, r.tries, true, at);
+				done = this->NearRoad(r, l.at[0], 40, 1000, r.tries, true, at);
 				if (!done.ok) { if (++r.tries > 8) this->GiveUp(r, YEAR); return; }
 				l.yard = done.id; l.shed = at;
 			}

@@ -641,7 +641,10 @@ std::unique_ptr<Catalog> MakeCatalog(const std::vector<UsedAddOn> &used, std::ve
 					if (!f.known) f.Wrong("\"" + line.word + "\" is not known for " + (b.kind == Good::Aircraft || b.kind == Good::Industry ? "an " : b.kind == Good::Names || b.kind == Good::Cargo ? "" : "a ") + WordOf(b.kind) + ".");
 					if (!f.problem.empty()) { wrong(line.number, f.problem); bad = true; }
 				}
-				if (bad || !wanted) return;
+				auto tell = [&](const std::string &what) { c->log.push_back(a.key + ", line " + std::to_string(b.line) + ": " + what + "."); };
+				const std::string thing = std::string(WordOf(b.kind)) + " " + b.key;
+				if (bad) return;
+				if (!wanted) return tell("leaves out " + thing + ", because of a setting");
 				if (const std::string odd = Odd(now); !odd.empty()) return wrong(b.line, odd);
 				if constexpr (std::is_same_v<Thing, WorksSpec>) if (!b.change && now.siting == Siting::Offshore) return wrong(b.line, "Only the oil rig can stand in the sea.");
 				if constexpr (std::is_same_v<Thing, NameParts>) {
@@ -650,6 +653,7 @@ std::unique_ptr<Catalog> MakeCatalog(const std::vector<UsedAddOn> &used, std::ve
 				}
 				if (at < 0) { at = int(things.size()); things.push_back(now); list.push_back(origin); if constexpr (std::is_same_v<Thing, WorksSpec>) { c->years.push_back(years); c->slots.push_back({}); } }
 				else { things[size_t(at)] = now; list[size_t(at)] = origin; }
+				tell(b.change ? "changes " + thing : "brings " + thing + ", number " + std::to_string(at) + (origin.like < int32_t(list.size()) && b.kind != Good::Names ? ", like " + list[size_t(origin.like)].key : "") + (origin.picture.empty() ? "" : ", drawn by " + origin.picture));
 				if constexpr (std::is_same_v<Thing, WorksSpec>) { c->years[size_t(at)] = years; c->slots[size_t(at)] = SlotsFor(now); }
 			});
 		}

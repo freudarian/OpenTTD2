@@ -8,6 +8,7 @@
 #include "rv/disaster.h"
 #include "rv/economy.h"
 #include "rv/flood.h"
+#include "rv/gauge.h"
 #include "rv/rival.h"
 #include "rv/scenario.h"
 #include "rv/planes.h"
@@ -122,6 +123,7 @@ public:
 	Vec2 town;
 	uint64_t tick = 0;
 	int64_t spent = 0;          ///< Cents. Only in the test region: on a map the money is in the economy.
+	Gauge *gauge = nullptr;     ///< Measures the parts of Step. Nothing depends on it. It is not copied into a saved game.
 	std::vector<int> changed;   ///< Land that changed in Step, as numbers for TileRect(). Whoever draws the land empties this list.
 
 	World(uint32_t seed, const Parallel &parallel);     ///< The test region, with a town and a railway. It never changes, to compare speed.
@@ -310,6 +312,7 @@ private:
 	template <class T> Result Tell(const Rival &r, RivalLine::Kind kind, T &&what);
 	const Unit *UnitOf(const Rival &r, RivalLine::Kind kind, uint32_t id) const;
 	StationDraft EndDraft(const RivalLine &line, Vec2 at, Vec2 way) const;
+	bool PassingLoop(const Rival &r, RivalLine &line);
 	uint32_t RigStop(const Party &party) const;
 	bool DockAt(const Rival &r, const Party &party, uint32_t turn, Vec2 &at, Vec2 &out, int32_t &depth) const;
 	bool FieldAt(const Rival &r, const Party &party, uint32_t turn, int32_t size, Vec2 &at, Vec2 &way) const;

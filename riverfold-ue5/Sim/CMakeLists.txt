@@ -175,7 +175,7 @@ endforeach()
 
 add_executable(rival_test tests/rival_test.cpp)
 target_link_libraries(rival_test PRIVATE rv Threads::Threads)
-foreach(part copies1 copies2 bus coach truck train ship air contest same)
+foreach(part copies1 copies2 bus coach truck train loop ship air contest same)
     add_test(NAME rival_${part} COMMAND rival_test ${part})
 endforeach()
 

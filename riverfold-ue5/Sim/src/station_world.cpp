@@ -18,7 +18,7 @@ Facts World::FactsOf(uint8_t company) const
 	facts.stations = this->stations->Parts(company);
 	facts.served = this->stations->Served(company, this->economy->clock.tick);
 	double track = 0, road = 0, canal = 0;
-	for (const EdgePtr &e : this->net->edges) if (e && e->owner == company) (e->kind == Kind::Track ? track : e->kind == Kind::Canal ? canal : road) += e->Length();
+	for (const EdgePtr &e : this->net->edges) if (e && e->owner == company) (e->kind == Kind::Track ? track : e->kind == Kind::Canal ? canal : road) += e->Length() * (e->kind == Kind::Track ? tune::RAIL_KEEP[std::min(size_t(e->rail), std::size(tune::RAIL_KEEP) - 1)] : 1);
 	facts.track = std::llround(track); facts.road = std::llround(road); facts.canal = std::llround(canal);
 	const Facts trains = this->railway->FactsOf(company, this->economy->clock.day);
 	facts.vehicles = trains.vehicles; facts.earning = trains.earning; facts.losing = trains.losing;

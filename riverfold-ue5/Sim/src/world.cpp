@@ -862,23 +862,34 @@ void World::Step(const Parallel *parallel)
 {
 	this->workers = parallel;
 	const size_t old = this->changed.size();
+	auto done = [&](Gauge::Part part) { if (this->gauge) this->gauge->Done(part); };
+	if (this->gauge) this->gauge->Begin();
 	for (Train &t : this->trains) t.Step(*this->net);
 	this->tick++;
 	if (this->economy) {
 		this->economy->Step(*this);
+		done(Gauge::Part::Economy);
 		this->stations->Step(*this->economy, this->Here());
+		done(Gauge::Part::Stations);
 		this->StepTrains();
+		done(Gauge::Part::Traffic);
 		this->locks.Step();
 		this->NextFlood();
 		this->StepDisasters();
+		done(Gauge::Part::Water);
 		this->StepStory();
+		done(Gauge::Part::Story);
 		/* Vehicles that load and unload come here. */
 		this->TellTowns();
 		this->StepTowns();
+		done(Gauge::Part::Towns);
 		this->StepRivals();
+		done(Gauge::Part::Rivals);
 	}
 	if (this->woods && this->tick >= MONTH && this->tick % MONTH < WOOD_PARTS) this->NextMonth(int(this->tick % MONTH));
 	this->FollowWater({this->changed.begin() + long(old), this->changed.end()});
+	done(Gauge::Part::Woods);
+	if (this->gauge) this->gauge->End();
 	this->workers = nullptr;
 }
 

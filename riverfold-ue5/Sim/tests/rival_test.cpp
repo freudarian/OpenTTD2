@@ -31,7 +31,7 @@ static void Show(const World &w)
 			int64_t won = 0;
 			auto add = [&](const auto &all, uint32_t v) { if (auto t = all.find(v); t != all.end()) won += t->second.earned - t->second.cost + t->second.earned_before - t->second.cost_before; };
 			for (uint32_t v : l.vehicles) if (l.kind == RivalLine::Kind::Train) add(w.Rail()->trains, v); else if (l.kind == RivalLine::Kind::Ship) add(w.Fleet()->ships, v); else if (l.kind == RivalLine::Kind::Air) add(w.Air()->planes, v); else add(w.Roads()->vehicles, v);
-			std::printf("    %-5s %-10s %s > %s: %zu vehicles, %lldK of %lldK%s\n", kinds[int(l.kind)], SpecOf(l.cargo).name, w.Stops()->all.contains(l.stops[0]) ? w.Stops()->all.at(l.stops[0]).name.c_str() : "-", w.Stops()->all.contains(l.stops[1]) ? w.Stops()->all.at(l.stops[1]).name.c_str() : "-", l.vehicles.size(), (long long)(won / 100000), (long long)(l.income / 100000), l.closing ? ", closing" : "");
+			std::printf("    %-5s %-10s %s > %s: %zu vehicles, %lldK of %lldK%s%s\n", kinds[int(l.kind)], SpecOf(l.cargo).name, w.Stops()->all.contains(l.stops[0]) ? w.Stops()->all.at(l.stops[0]).name.c_str() : "-", w.Stops()->all.contains(l.stops[1]) ? w.Stops()->all.at(l.stops[1]).name.c_str() : "-", l.vehicles.size(), (long long)(won / 100000), (long long)(l.income / 100000), l.closing ? ", closing" : "", l.loop == 1 ? ", passing loop" : l.loop == 2 ? ", no place for a loop" : "");
 			if (std::getenv("RV")) for (uint32_t at : l.stops) if (auto x = w.Stops()->all.find(at); x != w.Stops()->all.end()) std::printf("       %s: %d wait, homes %d, pull %d\n", x->second.name.c_str(), int(x->second.waiting.Amount()), int(x->second.homes), int(x->second.pull));
 			if (std::getenv("RV")) for (uint32_t v : l.vehicles) {
 				const Place place = w.Here();
@@ -59,6 +59,24 @@ static void TestNature(int nature)
 	std::string why;
 	auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
 	Check(copy && copy->Digest() == w.Digest(), "saved " + why);
+}
+
+/** Two trains on one line, that pass each other halfway. */
+static void TestLoop()
+{
+	World w = NewWorld(2, 8, 2, 4);
+	Run(w, World::MONTH * 36);
+	int two = 0;
+	int64_t least = 0;
+	for (auto &[id, r] : w.Others().all) for (const RivalLine &l : r.lines) if (l.loop == 1 && l.vehicles.size() == 2) {
+		two++;
+		least = INT64_MAX;
+		for (uint32_t v : l.vehicles) least = std::min(least, w.Rail()->trains.at(v).earned_before);
+	}
+	Show(w);
+	Check(two > 0, "two trains on a line with a passing loop", two);
+	Check(least > 100000 * 100, "and both earn money", double(least) / 100);
+	Check(w.Rail()->jams.empty(), "nobody stands face to face", double(w.Rail()->jams.size()));
 }
 
 /** Several companies for many years, each year a copy that goes on in the same way. */
@@ -123,7 +141,7 @@ static void TestSame()
 
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"loop", TestLoop}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
