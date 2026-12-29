@@ -9,7 +9,7 @@ namespace rv {
 
 /** Saves a kind of cargo that can also be NOTHING. */
 template <class A> void MaybeCargo(A &a, const Cargo &kind) { const uint8_t n = uint8_t(kind); a(n); }
-template <class A> void MaybeCargo(A &a, Cargo &kind) { uint8_t n = uint8_t(kind); a(n); kind = Cargo(std::min(n, uint8_t(NOTHING))); }
+template <class A> void MaybeCargo(A &a, Cargo &kind) { uint8_t n = uint8_t(kind); a(n); kind = Known(Cargo(n)) ? Cargo(n) : NOTHING; }
 
 /* ---------------------------------------------------------------- Orders */
 

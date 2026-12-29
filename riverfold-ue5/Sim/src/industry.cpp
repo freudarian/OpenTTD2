@@ -121,7 +121,8 @@ std::vector<Works> TakersOf(Cargo kind, Climate climate)
 	return out;
 }
 
-bool TownTakes(Cargo kind)
+bool TownTakes(Cargo kind) { return SpecOf(kind).town; }
+bool OwnTownTakes(Cargo kind)
 {
 	switch (kind) {
 		case Cargo::People: case Cargo::Mail: case Cargo::Food: case Cargo::Goods: case Cargo::Fuel: case Cargo::Kites: case Cargo::Plush: case Cargo::Jam: return true;

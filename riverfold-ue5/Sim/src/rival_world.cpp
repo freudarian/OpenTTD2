@@ -194,12 +194,12 @@ bool World::FindIdea(Rival &r)
 	const int64_t funds = this->FundsOf(r);
 	RivalLine best;
 	double most = 0;
-	std::array<std::vector<uint16_t>, size_t(CARGOS)> trains;
-	for (int c = 0; c < CARGOS; c++) trains[size_t(c)] = BestTrain(Cargo(c), year, c == int(Cargo::People) ? 180 : 160);
+	std::array<std::vector<uint16_t>, size_t(MOST_CARGOS)> trains;
+	for (int c = 0; c < CargosEnd(); c++) trains[size_t(c)] = BestTrain(Cargo(c), year, c == int(Cargo::People) ? 180 : 160);
 	/* Looking for the shore everywhere takes time, so the others think of ships less often. */
 	const bool sails = this->ships && (r.nature == Nature::Skipper || r.random.Below(4) == 0);
-	std::array<int, size_t(CARGOS)> boats{};
-	if (sails) for (int c = 0; c < CARGOS; c++) { const std::vector<int> all = BestShips(Cargo(c), year, DockOf(DOCK).depth); boats[size_t(c)] = all.empty() ? -1 : all[0]; }
+	std::array<int, size_t(MOST_CARGOS)> boats{};
+	if (sails) for (int c = 0; c < CargosEnd(); c++) { const std::vector<int> all = BestShips(Cargo(c), year, DockOf(DOCK).depth); boats[size_t(c)] = all.empty() ? -1 : all[0]; }
 	/* Industries beside water where a coaster can sail, and which water that is. A ferry for people hardly ever pays. */
 	std::map<uint32_t, int> shore;
 	if (sails) if (const int m = boats[size_t(Cargo::Coal)]; m >= 0) if (const SeaPtr sea = this->ships->SeaFor(ShipModels()[size_t(m)].size)) for (auto &[id, i] : e.industries) {

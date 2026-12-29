@@ -194,7 +194,7 @@ public:
 	std::map<uint32_t, Subsidy> subsidies;
 	std::map<Flow, Flowed> flows;
 	std::deque<News> news;
-	std::array<int64_t, CARGOS> made{}, delivered{}, lost{}; ///< Everything that ever was. Checks that nothing appears or disappears.
+	PerCargo made, delivered, lost; ///< Everything that ever was. Checks that nothing appears or disappears.
 	int32_t recession = 0;                   ///< Months that are left.
 	int64_t costs_index = 1000000, pay_index = 1000000; ///< Rise of prices, in millionths.
 	std::vector<Handed> handed;              ///< In this step. The world empties it, so it is never saved.

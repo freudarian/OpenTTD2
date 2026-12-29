@@ -175,8 +175,8 @@ std::vector<std::string> Dispatch::OddOf(const OrderList &list, const Scene &sce
 		for (const Order &o : list.orders) if (o.kind == OrderKind::Station && !o.pass && o.load != Loading::Nothing) if (auto s = scene.stations.all.find(o.target); s != scene.stations.all.end()) {
 			known |= s->second.looked;
 			if (s->second.homes > 0 && (carries & 3)) loads = true;
-			for (int c = 0; c < CARGOS; c++) if ((carries >> c & 1) && s->second.waiting.Amount(Cargo(c)) > 0) loads = true;
-			for (uint32_t i : s->second.industries) if (auto w = scene.economy.industries.find(i); w != scene.economy.industries.end()) for (int c = 0; c < CARGOS; c++) if ((carries >> c & 1) && SlotsOf(w->second.kind).Out(Cargo(c)) >= 0) loads = true;
+			for (int c = 0; c < CargosEnd(); c++) if ((carries >> c & 1) && s->second.waiting.Amount(Cargo(c)) > 0) loads = true;
+			for (uint32_t i : s->second.industries) if (auto w = scene.economy.industries.find(i); w != scene.economy.industries.end()) for (int c = 0; c < CargosEnd(); c++) if ((carries >> c & 1) && SlotsOf(w->second.kind).Out(Cargo(c)) >= 0) loads = true;
 		}
 		if (known && !loads) out.push_back(std::string("There is nothing to load for this ") + this->Word() + " at any of its stops.");
 	}

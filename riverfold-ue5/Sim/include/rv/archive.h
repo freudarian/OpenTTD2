@@ -34,7 +34,7 @@ public:
 	{
 		uint8_t n = v == none ? uint8_t(V::COUNT) : uint8_t(v);
 		(*this)(n);
-		if constexpr (!std::is_const_v<T>) v = n < uint8_t(V::COUNT) ? V(n) : none;
+		if constexpr (!std::is_const_v<T>) v = Known(V(n)) ? V(n) : none;
 	}
 	/** A list of things with x and y. */
 	template <class T> void Pairs(T &v) { this->Self().Size(v); for (auto &p : v) { this->One(p.x); this->One(p.y); } }
