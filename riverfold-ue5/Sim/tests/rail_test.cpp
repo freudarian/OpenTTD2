@@ -545,6 +545,31 @@ static void TestBays()
 	Check(edge < 0.9, "that meets a road which climbs a little", edge);
 	Run(w, 60);
 	Check(Healthy(w, why), "and the world goes on " + why);
+	/* For trams: it needs rails in its road, and they must stay there. */
+	first.clear(); built = 0;
+	for (double y = -3000; y < 3000 && !built; y += 260) for (double x = -2900; x < 3000 && !built; x += 210) {
+		p = {x, y};
+		if (w.land.Height(x, y) < 5 || w.Net()->Nearest(p, 200, Kind::Road).edge || w.Map()->Slope(x, y) > 0.02) continue;
+		if (!w.Do(Line(Kind::Road, p - way * 90, p + way * 90), Threads).ok) continue;
+		StationDraft d;
+		d.kind = StopKind::Bus; d.bays = 3; d.join = JOIN_NONE; d.rails = true; d.ax = Mm(x + 10); d.ay = Mm(y);
+		r = w.Do({1, BuildStation{d}}, Threads);
+		if (r.ok || r.message != "A yard for trams needs a road with rails.") { Check(false, "no yard for trams without rails: " + r.message); return; }
+		auto rails = [&](int value) { return w.Do({1, ChangeRoad{Mm(x), Mm(y), Mm(x), Mm(y), ChangeRoad::What::Tram, int8_t(value)}}, Threads); };
+		if (r = rails(1); !r.ok) { if (first.empty()) first = r.message; continue; }
+		const uint64_t before = Undone(w);
+		r = w.Do({1, BuildStation{d}}, Threads);
+		if (!r.ok) { if (first.empty()) first = r.message; continue; }
+		built++;
+		const Slab yard = w.Stops()->Plan()->slabs.rbegin()->second;
+		std::printf("  a yard for trams with %d bays costs %s, is %.0f m long and %.0f m deep\n", d.bays, MoneyText(r.cost).c_str(), yard.Length() + 6, yard.width);
+		Check(yard.rails && Healthy(w, why), "a yard for trams " + why);
+		r = rails(0);
+		Check(!r.ok, "its rails stay: " + r.message);
+		r = w.Do({1, Undo{}}, Threads);
+		Check(r.ok && Undone(w) == before, "undo " + r.message);
+	}
+	Check(built == 1, "trams get a yard too" + (first.empty() ? "" : ", or else: " + first));
 }
 
 /** What one hears, and that a game with all its light, weather and sound goes on as one without. */

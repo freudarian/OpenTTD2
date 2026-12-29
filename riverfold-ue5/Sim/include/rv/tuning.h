@@ -210,7 +210,10 @@ constexpr double DRIVEWAY = 9;            ///< Metres along the lane for the ben
 constexpr double BAY_LONG = 19, BAY_WIDE = 5; ///< The longest bus is 17.8 m. Between two of them there is room for people.
 constexpr double BAY_BEND = 7;            ///< Radius of the ways in a yard: tight, but they drive slowly there.
 constexpr double BAYS_EDGE = 2.5;         ///< From the pavement to the middle of the lane along the front, and the same behind the lane at the back.
-constexpr double BAYS_DEEP = 2 * BAYS_EDGE + 2 * BAY_BEND + BAY_LONG;
+constexpr double TRAM_BAY_LONG = 28.5;    ///< The longest tram is 27 m.
+constexpr double TRAM_BAY_BEND = 10;      ///< Radius of rails in a yard: tight, as in old depots of trams, but a wider one takes the ground of a whole block.
+constexpr double TRAM_BAYS_EDGE = 9;      ///< From the pavement to the rails along the front: so much, that a tram can turn around into the other lane with nearly that radius.
+constexpr int64_t TRAM_BAY_RAILS = 1500000; ///< 15,000 more for each bay, for rails and points.
 constexpr int BAYS_LEAST = 2, BAYS_MOST = 10;
 constexpr double BAYS_FALL = 1.2;         ///< Metres that the road may climb beside it, because the yard itself is level.
 constexpr double BAYS_BEND = 0.6;         ///< Metres that the road beside it may bend away from a straight line.

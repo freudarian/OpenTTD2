@@ -2,6 +2,7 @@
 //
 // Nobody can drive through somebody else, because of two rules. On a lane everybody keeps a distance from which braking is
 // enough. A crossing is only entered by who has a turn that no other one with a turn comes near, and room behind it.
+#include "rv/bays.h"
 #include "rv/ring.h"
 #include "rv/traffic.h"
 #include "rv/tuning.h"
@@ -527,7 +528,7 @@ double Traffic::Allowed(Mover &m, double stop_at, double &rest) const
 		line(length - b.from - 3 - this->PlaceIn(m, m.way.back().queue));
 	}
 	/* A tram that changes its direction goes no further than its piece of the other lanes, until it is on the other side. */
-	else if (const RoadVehicle *v = this->Company(m); v && v->Model().tram && !m.borrowed.empty() && m.way.front().type == Strip::Type::Lane && !m.way.back().yard) {
+	else if (const RoadVehicle *v = this->Company(m); v && v->Model().tram && !m.borrowed.empty() && m.way.front().type == Strip::Type::Lane && !m.way.back().yard && !m.way.back().court) {
 		const Lane &own = m.way.front().lane;
 		for (const Borrowed &b : m.borrowed) if (b.lane.edge == own.edge && b.lane.forward != own.forward) line(std::max(0.0, this->lanes->Of(own.edge)->length - b.from - this->PlaceIn(m, m.way.front().queue) - 0.2));
 	}
@@ -542,9 +543,10 @@ void Traffic::Trim(Mover &m, int64_t tick)
 		const double first = m.way.front().Length();
 		/* Into a depot: its tail is beside the lane until it is around the bend. */
 		const Strip &next = m.way[1];
-		if (m.Tail() < first + (next.type != Strip::Type::In ? ROAD_GAP : next.court ? BAY_BEND * 1.5 : std::min(next.Length() - m.body, OFF_LANE))) return; // Who comes behind it must see its tail while it stands on the crossing.
+		if (m.Tail() < first + (next.type != Strip::Type::In ? ROAD_GAP : next.court ? this->BendOf(m) * 1.5 : std::min(next.Length() - m.body, OFF_LANE))) return; // Who comes behind it must see its tail while it stands on the crossing.
 		this->Leave(m, m.way.front().queue);
 		if (m.way.front().yard) { this->gate_of.erase(m.way.front().yard); if (!m.passes) this->GiveBack(m); }
+		else if (m.way.front().across > 0 && m.way.front().type == Strip::Type::Out && !m.passes) this->GiveBack(m);
 		m.way.pop_front();
 		m.head -= first;
 	}
@@ -658,12 +660,14 @@ void Traffic::Passing(Mover &m)
 	}
 }
 
+/** The radius of its ways in a yard. */
+double Traffic::BendOf(const Mover &m) const { const RoadVehicle *v = this->Company(m); return ShapeOf(v && v->Model().tram).bend; }
 /** It is on its way over the other lane, into a yard with bays or out of it. */
-static bool Crosses(const Mover &m)
+bool Traffic::Crosses(const Mover &m) const
 {
 	double tail = m.Tail();
 	for (const Strip &s : m.way) {
-		if (s.across > 0 && (s.type == Strip::Type::Out || tail < BAY_BEND * PI / 2 + s.across + 1)) return true;
+		if (s.across > 0 && (s.type == Strip::Type::Out || tail < this->BendOf(m) * PI / 2 + s.across + 1)) return true;
 		tail -= s.Length();
 	}
 	return false;

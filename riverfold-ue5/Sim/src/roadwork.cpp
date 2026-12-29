@@ -115,6 +115,10 @@ RoadChange PlanRoadChange(const Network &net, const std::vector<House> &houses, 
 				if (SpecOf(old.road).path) return fail(middle, "Trams cannot use a path.");
 				if (old.road == RoadKind::Tramway) return fail(middle, "This track is only for trams. Make another road of it, or remove it.");
 		}
+		if (around && around->layout) for (auto &[n, b] : around->layout->berths) if (b.yard && b.edge == id) {
+			if (b.rails && !now->tram) return fail(middle, "The yard for trams beside this road needs the rails. Remove that first.");
+			if (!b.rails && !SpecOf(now->road).cars) return fail(middle, "Nothing could reach the yard beside this road any more. Remove that first.");
+		}
 		if (around && around->company && old.owner && old.owner != around->company) return fail(middle, "This road belongs to another company.");
 		if (old.owner == 0 && around && around->company) {
 			plan.town = true;
