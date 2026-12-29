@@ -9,6 +9,7 @@ const std::vector<RoadModel> &OwnRoads();
 const std::vector<ShipModel> &OwnShips();
 const std::vector<PlaneModel> &OwnPlanes();
 const CargoSpec &OwnCargo(Cargo kind);     ///< Also NOTHING.
+bool OwnTownTakes(Cargo kind);
 const WorksSpec &OwnWorks(Works kind);
 const BuildingSpec &OwnHouse(BuildingKind kind);
 const BridgeSpec &OwnBridge(BridgeKind kind);

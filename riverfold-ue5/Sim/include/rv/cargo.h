@@ -2,6 +2,7 @@
 #pragma once
 #include "rv/archive.h"
 #include "rv/math.h"
+#include <array>
 
 namespace rv {
 
@@ -14,6 +15,15 @@ enum class Cargo : uint8_t {
 };
 constexpr int CARGOS = int(Cargo::COUNT);
 constexpr Cargo NOTHING = Cargo::COUNT;
+constexpr int MOST_CARGOS = 64;           ///< Those of add-ons too, because many places have one bit for each kind.
+template <> uint64_t Beyond<Cargo>();     ///< Add-ons bring more, from COUNT + 1.
+inline int CargosEnd() { return int(Beyond<Cargo>()); } ///< Go through all below this. CARGOS itself is NOTHING.
+/** A number for each kind. Those of add-ons are only saved when there are any. */
+struct PerCargo : std::array<int64_t, MOST_CARGOS> {
+	int32_t kinds = CargosEnd();
+	PerCargo() { this->fill(0); }
+	template <class S, class A> static void Fields(S &s, A &a) { for (int i = 0; i < s.kinds; i++) if (i != CARGOS) a(s[size_t(i)]); }
+};
 
 enum class CargoGroup : uint8_t { People, Raw, Product, Valuable };
 /** How it looks in a wagon and on a platform. */
@@ -29,6 +39,7 @@ struct CargoSpec {
 	int32_t patience;        ///< Seconds that any trip may take...
 	int32_t speed;           ///< ...plus the distance at this speed in km/h, before the price falls.
 	uint8_t waits;           ///< How well it bears waiting at a station: 0 badly, 100 as long as you like.
+	bool town = false;       ///< Whether towns take it.
 };
 const CargoSpec &SpecOf(Cargo kind);
 

@@ -152,7 +152,7 @@ void Stations::Follow(Station &s)
 uint64_t WhatTownTakes(int64_t pull, int64_t neighbours, int64_t shops)
 {
 	uint64_t takes = 0;
-	for (int c = 0; c < CARGOS; c++) {
+	for (int c = 0; c < CargosEnd(); c++) {
 		Cargo kind = Cargo(c);
 		if (!TownTakes(kind)) continue;
 		bool group = SpecOf(kind).group == CargoGroup::People;
@@ -287,7 +287,7 @@ void Stations::Look(Station &station, Economy &economy, const Place &place)
 	for (bool more : {true, false}) {
 		uint64_t changed = more ? accepts & ~station.told : station.told & ~accepts;
 		std::string list;
-		for (int c = 0; c < CARGOS; c++) if (changed >> c & 1) list += (list.empty() ? "" : ", ") + std::string(SpecOf(Cargo(c)).name);
+		for (int c = 0; c < CargosEnd(); c++) if (changed >> c & 1) list += (list.empty() ? "" : ", ") + std::string(SpecOf(Cargo(c)).name);
 		if (!list.empty()) economy.Tell(NewsKind::StationAccepts, 0, station.company, {}, station.x, station.y, station.name + (more ? " now takes " : " no longer takes ") + list + ".", station.name, station.company);
 	}
 	station.told = accepts;
@@ -297,7 +297,7 @@ Answer Stations::Do(uint8_t company, const StationCommand &command)
 {
 	Answer answer;
 	if (auto *rule = std::get_if<GoalRule>(&command)) {
-		if (rule->kind >= Cargo::COUNT) return answer;
+		if (!Known(rule->kind)) return answer;
 		if (rule->real) this->real |= Bit(rule->kind); else this->real &= ~Bit(rule->kind);
 		answer.ok = true;
 		return answer;
@@ -483,7 +483,7 @@ void Stations::Step(Economy &economy, const Place &place)
 		std::erase_if(this->flows, [&](auto &f) { return f.second.month < 25 || !this->all.contains(f.first.from) || !this->all.contains(f.first.to); });
 	}
 	std::vector<uint32_t> wanted;
-	for (int c = 0; c < CARGOS; c++) {
+	for (int c = 0; c < CargosEnd(); c++) {
 		if (!(this->real >> c & 1)) continue;
 		uint64_t carried = 0;
 		for (auto &[id, l] : this->lines) carried |= l.carries;

@@ -303,7 +303,7 @@ Works Economy::NextKind(const std::vector<bool> &skip)
 	Climate climate = Climate(this->settings[Setting::Climate]);
 	std::vector<int> have(size_t(WorksEnd()), 0);
 	for (auto &[id, i] : this->industries) have[int(i.kind)]++;
-	std::array<bool, CARGOS> made{}, taken{};
+	std::array<bool, MOST_CARGOS> made{}, taken{};
 	for (int k = 0; k < WorksEnd(); k++) if (have[k]) { for (Cargo c : SlotsOf(Works(k)).out) made[int(c)] = true; for (Cargo c : SlotsOf(Works(k)).in) taken[int(c)] = true; }
 	Works best = Works::COUNT;
 	int64_t most = 0;
@@ -414,7 +414,7 @@ void Economy::Populate(Outside &outside)
 	}
 	/* On a small map something may still be made that nobody takes. Then there is one more. */
 	const Climate climate = Climate(this->settings[Setting::Climate]);
-	for (int c = 0; c < CARGOS && target > 0; c++) {
+	for (int c = 0; c < CargosEnd() && target > 0; c++) {
 		if (TownTakes(Cargo(c))) continue;
 		bool made = false, taken = false;
 		for (auto &[id, i] : this->industries) { made |= SlotsOf(i.kind).Out(Cargo(c)) >= 0; taken |= SlotsOf(i.kind).In(Cargo(c)) >= 0; }
