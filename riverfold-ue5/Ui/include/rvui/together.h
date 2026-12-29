@@ -58,6 +58,9 @@ public:
 	std::string Join(const std::string &address); ///< Asks to come in. One's own world stays until the other one is there.
 	void Leave();                          ///< Of somebody else's game, or stops asking.
 	std::string Status() const;            ///< For a line on the screen while joining, or why the game stands still. May be empty.
+	bool hold = false;                     ///< The own world stands still, such as behind the main menu. Not while it is open to others.
+	bool Ended() const { return this->inside && this->over; } ///< The game of somebody else has ended. Its last world can still be seen.
+	bool NeedsPassword() const;            ///< The game that one wants to join asks for its password: open the window Play.
 	double Progress() const;               ///< Of loading, 0 to 1. Below 0: nothing loads.
 	int Unread() const { return this->unread; } ///< Lines of chat since the window was open.
 

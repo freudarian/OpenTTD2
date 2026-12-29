@@ -247,7 +247,7 @@ void Together::Update(double seconds)
 		}
 	}
 	/* While somebody asks to come in elsewhere, the own world waits. */
-	if (this->host && !this->guest) this->host->Update(seconds);
+	if (this->host && !this->guest) this->host->Update(this->hold && !this->open ? 0 : seconds);
 	if (this->open && this->host && this->beacon) {
 		const World &w = this->host->Now();
 		std::string map = w.Map() ? std::to_string(w.Map()->Choices().width) + " km" : "";
@@ -361,6 +361,7 @@ std::string Together::Status() const
 	if (!this->guest) return this->host ? this->host->Room().pause_text : "";
 	return this->problem.empty() ? this->guest->Text() : this->problem;
 }
+bool Together::NeedsPassword() const { return this->guest && this->guest->Stands() == on::Guest::State::NeedsPassword; }
 double Together::Progress() const { return this->guest && this->guest->Stands() == on::Guest::State::Loading ? this->guest->Progress() : -1; }
 
 std::vector<uint8_t> Together::Remember() const { Saver s; s.Number(uint32_t(1)); s(this->wishes); return Sealed(std::move(s)); }

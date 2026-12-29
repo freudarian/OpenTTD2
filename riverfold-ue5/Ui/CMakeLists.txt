@@ -86,3 +86,11 @@ target_compile_definitions(keys PRIVATE ICONS="${RVUI_ICONS}")
 foreach(part table keyboard window drag)
     add_test(NAME ui_keys_${part} COMMAND keys ${part})
 endforeach()
+
+# Whole evenings: the menu, saving, loading, others, and back.
+add_executable(evening tests/evening.cpp)
+target_link_libraries(evening PRIVATE rvui Threads::Threads)
+target_compile_definitions(evening PRIVATE ICONS="${RVUI_ICONS}" EXAMPLES="${CMAKE_CURRENT_SOURCE_DIR}/..")
+foreach(part alone together addons wild1 wild2 wild3)
+    add_test(NAME ui_evening_${part} COMMAND evening ${part})
+endforeach()

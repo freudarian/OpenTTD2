@@ -126,6 +126,8 @@ bool ReadAddress(const std::string &text, std::string &host, uint16_t &port)
 	} else host = s;
 	if (host.empty() || host.size() > 253) return false;
 	for (char c : host) if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_' || c == ':' || c == '%')) return false;
+	/* With more than one colon it is a new address, and has only these. */
+	if (host.find(':') != std::string::npos && host.substr(0, host.find('%')).find_first_not_of("0123456789abcdefABCDEF:.") != std::string::npos) return false;
 	if (!number.empty()) {
 		if (number.size() > 5 || number.find_first_not_of("0123456789") != std::string::npos) return false;
 		const int n = std::stoi(number);
