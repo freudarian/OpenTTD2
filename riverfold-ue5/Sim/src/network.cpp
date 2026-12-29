@@ -646,7 +646,7 @@ struct Planner {
 	const Network &net;
 	const std::vector<House> &houses;
 	Plan plan;
-	const Rules &rules;
+	Rules rules; ///< With the stricter limits of the player.
 	const Surroundings *around;
 	double spacing = 1;
 	std::vector<uint8_t> wet;    ///< For each point: water, so this must be a bridge.
@@ -663,6 +663,10 @@ struct Planner {
 		d.one_way = d.one_way > 0 ? 1 : d.one_way < 0 ? -1 : 0;
 		if (d.road == RoadKind::Tramway) { d.tram = true; d.one_way = 0; }
 		if (SpecOf(d.road).path) d.one_way = 0;
+		if (d.beside == Draft::Beside::No && !d.slip) {
+			this->rules.radius = std::max(this->rules.radius, double(std::clamp(d.own_radius, 0, OWN_RADIUS_MOST)));
+			if (d.own_grade > 0 && d.kind != Kind::Canal) this->rules.grade = std::min(this->rules.grade, std::max(d.own_grade, OWN_GRADE_LEAST) / 1000.0);
+		}
 		/* Far too high is refused anyway, and the sums stay small. */
 		for (int32_t *up : {&this->plan.draft.a_up, &this->plan.draft.b_up}) *up = std::clamp(*up, -300000, 300000);
 	}

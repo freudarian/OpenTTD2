@@ -31,6 +31,7 @@ jobs:
         sparse-checkout: |
           riverfold-ue5/Sim
           riverfold-ue5/AddOns
+          riverfold-ue5/Scripted
     - run: cmake -S riverfold-ue5/Sim -B build -DCMAKE_BUILD_TYPE=Release
     - run: cmake --build build --config Release --parallel 4
     - run: ctest --test-dir build -C Release -j 4 --output-on-failure

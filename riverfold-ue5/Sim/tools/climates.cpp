@@ -25,7 +25,7 @@ static bool Hungry(const World &w, const TownData &t, Climate climate)
 {
 	const Vec2 c = t.Centre();
 	const double z = w.Map()->Height(c.x, c.y);
-	return climate == Climate::North ? z > w.Map()->SnowLine() : climate == Climate::South && w.Map()->GroundAt(c.x, c.y, z).desert > 0.5;
+	return climate == Climate::North ? w.Map()->InSnow(c) : climate == Climate::South && w.Map()->GroundAt(c.x, c.y, z).desert > 0.5;
 }
 
 /** What stands on the map, and how far cargo has to go. */

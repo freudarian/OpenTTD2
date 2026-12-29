@@ -178,12 +178,26 @@ const TownPlace *MapPlan::TownNear(double x, double y, double &share) const
 	return best;
 }
 
-double MapPlan::SnowAt(double x, double y, double z, double winter) const
+double MapPlan::SnowRange() const { return std::max(12.0, this->highest * 0.06); }
+
+/** In the depth of the winter the line comes down to the sea, when low land gets snow too. */
+static double Lower(double winter, double low) { return low > 0 ? low * SmoothStep(0.35, 0.85, winter) : 0; }
+
+double MapPlan::SnowFrom(double x, double y, double winter, double low) const
+{
+	if (this->snow_line > 1e8) return 1e9;
+	const double range = this->SnowRange();
+	return this->snow_line - range * (0.8 * Noise(x / 1500, y / 1500, this->choices.seed + 113) + 1.6 * winter) - Lower(winter, low) * (this->snow_line + 3 * range);
+}
+
+double MapPlan::SnowAt(double x, double y, double z, double winter, double low) const
 {
 	if (this->snow_line > 1e8) return 0;
 	const uint32_t s = this->choices.seed;
-	double range = std::max(12.0, this->highest * 0.06), broad = Noise(x / 1500, y / 1500, s + 113), small = Noise(x / 92, y / 92, s + 112);
-	return SmoothStep(-0.35, 0.35, (z - this->snow_line) / range + 0.8 * broad + 0.3 * small + 1.6 * winter);
+	double range = this->SnowRange(), broad = Noise(x / 1500, y / 1500, s + 113), small = Noise(x / 92, y / 92, s + 112);
+	double over = (z - this->snow_line) / range + 0.8 * broad + 0.3 * small + 1.6 * winter;
+	if (const double down = Lower(winter, low); down > 0) over += down * (this->snow_line / range + 3);
+	return SmoothStep(-0.35, 0.35, over);
 }
 
 double GroundCost(const Ground &g)

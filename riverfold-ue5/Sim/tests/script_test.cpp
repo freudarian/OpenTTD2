@@ -7,6 +7,7 @@
 static std::vector<std::string> Example(const char *name)
 {
 	std::ifstream in(std::string(RV_SOURCE) + "/../Scripted/" + name, std::ios::binary);
+	if (!in) { std::printf("FAIL  Scripted/%s is not there. The test needs this folder beside Sim.\n", name); std::exit(1); }
 	std::stringstream all;
 	all << in.rdbuf();
 	return LinesOf(all.str());
@@ -240,7 +241,7 @@ static void TestRival()
 
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0x77a429a0cc891cc5;
+	static constexpr uint64_t EXPECTED = 0xc649790cb815da9f;
 	World w(Game(21), Threads);
 	w.Do({1, EconomyCommand{ChangeSetting{Setting::Rivals, 1}}}, Threads);
 	w.Do({1, ScriptCommand{PutScript{Example("coal-baron.txt")}}}, Threads);

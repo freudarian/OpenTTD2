@@ -90,6 +90,9 @@ Season SeasonOfTree(const Season &season, uint32_t seed)
 	return s;
 }
 
+double SnowOn(const MapPlan &map, Vec3 p, const Season &season, const SkyChoices &choices) { return map.SnowAt(p.x, p.y, p.z, season.winter, choices.low_snow ? 1 : 0); }
+double SnowFrom(const MapPlan &map, Vec2 p, const Season &season, const SkyChoices &choices) { return map.SnowFrom(p.x, p.y, season.winter, choices.low_snow ? 1 : 0); }
+
 Weather WeatherAt(const MapPlan &map, Vec2 p, double seconds, const Season &season, const SkyChoices &choices)
 {
 	Weather w;
@@ -111,7 +114,7 @@ Weather WeatherAt(const MapPlan &map, Vec2 p, double seconds, const Season &seas
 	const double turn = 0.8 * Noise(Drift(seconds, 160), 7.5, seed + 505), gust = 0.5 + 0.5 * Noise(Drift(seconds, 11), 3.5, seed + 506);
 	const double steady = 2 + 6 * SmoothStep(-0.2, 0.9, now) + 2 * SmoothStep(30, 260, height), force = steady + 3 * gust;
 	const Vec2 to = main * Cos(turn) + main.Left() * Sin(turn);
-	const double white = map.SnowAt(p.x, p.y, height, season.winter);
+	const double white = SnowOn(map, {p.x, p.y, height}, season, choices);
 	if (choices.always_fine) {
 		w.clouds = 0.3 * w.clouds;
 		w.wind = to * std::min(force, 4.0);

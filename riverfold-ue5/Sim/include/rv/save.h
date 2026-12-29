@@ -27,6 +27,7 @@ struct Frozen {
 	std::shared_ptr<const Lands> lands;
 	std::map<uint32_t, Sign> signs;
 	uint32_t next_sign = 1;
+	std::map<uint32_t, Kept> kept;
 	Locks locks;
 	Leaves leaves;
 	Flood flood;

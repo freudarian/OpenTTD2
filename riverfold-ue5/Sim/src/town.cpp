@@ -152,10 +152,9 @@ static std::vector<Cargo> Needs(const TownData &t, const MapPlan &map)
 	std::vector<Cargo> out;
 	if (t.people < 300) return out;
 	const Vec2 c = t.Centre();
-	const double z = map.Height(c.x, c.y);
 	const Climate climate = map.Choices().climate;
-	if (climate == Climate::North && z > map.SnowLine()) out = {Cargo::Food};
-	if (climate == Climate::South && map.GroundAt(c.x, c.y, z).desert > 0.5) out = {Cargo::Food, Cargo::Water};
+	if (climate == Climate::North && map.InSnow(c)) out = {Cargo::Food};
+	if (climate == Climate::South && map.GroundAt(c.x, c.y, map.Height(c.x, c.y)).desert > 0.5) out = {Cargo::Food, Cargo::Water};
 	return out;
 }
 

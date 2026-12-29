@@ -103,7 +103,7 @@ void MapMaker::PlaceTowns(const Parallel &parallel)
 			double draw = 0.35 + 0.55 * (1 - SmoothStep(90, 520, away)) + (shore > 0.03 && shore < 0.4 ? 0.45 : 0) + (shore == 0 && water.Mean(q.i, q.j, 13) > 0.05 ? 0.25 : 0);
 			double high = 1 - 0.6 * SmoothStep(0.25, 0.8, m.height[at] / std::max(150.0, m.highest));
 			double good = 0.6 + 0.4 * m.wet[at];
-			q.hard = (!m.dry.empty() && m.dry[at] > 0.06) || m.height[at] > m.snow_line + 3;
+			q.hard = (!m.dry.empty() && m.dry[at] > 0.06) || m.height[at] > (c.rules < 5 ? m.snow_line : m.SnowFrom(p.x, p.y)) + 3;
 			if (!m.dry.empty() && m.dry[at] > 0) good *= 0.45;
 			if (m.height[at] > m.snow_line) good *= 0.6;
 			double dry = 1 - SmoothStep(0.15, 0.5, water.Mean(q.i, q.j, 7));
