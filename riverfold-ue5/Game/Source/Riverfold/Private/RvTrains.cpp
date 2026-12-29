@@ -1344,11 +1344,13 @@ void ARvPlayer::ShootAir(float Delta)
 void ARvPlayer::ShootWays(float Delta)
 {
 	struct FView { const TCHAR* Name; int32 Kind; int32 Spot; double Distance, Yaw, Pitch; };
-	static const FView Views[] = {{TEXT("1-wires-bend"), 0, 0, 90, 30, -22}, {TEXT("1-wires-train"), 0, 2, 45, 35, -12},
-		{TEXT("2-beam-bend"), 1, 0, 90, 30, -22}, {TEXT("2-beam-low"), 1, 0, 30, 80, -8}, {TEXT("2-beam-depot"), 1, 1, 70, 150, -20}, {TEXT("2-beam-train"), 1, 2, 45, 35, -12}, {TEXT("2-beam-train-front"), 1, 2, 30, 170, -6}, {TEXT("2-beam-end"), 1, 3, 30, 60, -18},
-		{TEXT("3-glide-bend"), 2, 0, 90, 30, -22}, {TEXT("3-glide-low"), 2, 0, 30, 80, -8}, {TEXT("3-glide-depot"), 2, 1, 70, 150, -20}, {TEXT("3-glide-train"), 2, 2, 45, 35, -12}, {TEXT("3-glide-train-front"), 2, 2, 30, 170, -6}, {TEXT("3-glide-end"), 2, 3, 30, 60, -18}};
-	static FVector2D Spots[3][4];
-	static double Turns[3][4];
+	static const FView Views[] = {{TEXT("1-wires-train"), 0, 2, 45, 35, -12},
+		{TEXT("2-beam-bend"), 1, 0, 90, 30, -22}, {TEXT("2-beam-depot"), 1, 1, 70, 150, -20}, {TEXT("2-beam-train"), 1, 2, 45, 35, -12}, {TEXT("2-beam-train-front"), 1, 2, 30, 170, -6},
+		{TEXT("2-beam-road"), 1, 4, 42, 40, -24}, {TEXT("2-beam-cross"), 1, 5, 42, 40, -28}, {TEXT("2-beam-switch"), 1, 6, 60, 200, -28},
+		{TEXT("3-glide-bend"), 2, 0, 90, 30, -22}, {TEXT("3-glide-depot"), 2, 1, 70, 150, -20}, {TEXT("3-glide-train"), 2, 2, 45, 35, -12}, {TEXT("3-glide-train-front"), 2, 2, 30, 170, -6},
+		{TEXT("3-glide-road"), 2, 4, 42, 40, -24}, {TEXT("3-glide-cross"), 2, 5, 42, 40, -28}, {TEXT("3-glide-switch"), 2, 6, 60, 200, -28}};
+	static FVector2D Spots[3][7];
+	static double Turns[3][7];
 	static uint32 Riding[3] = {};
 	if (TestWait == 0 && Shot == 0)
 	{
@@ -1361,7 +1363,7 @@ void ARvPlayer::ShootWays(float Delta)
 		int32 Try = 0;
 		for (int32 K = 0; K < 3; K++)
 		{
-			for (int32 s = 0; s < 4; s++) { Spots[K][s] = FVector2D(H.x, H.y); Turns[K][s] = 0; }
+			for (int32 s = 0; s < 7; s++) { Spots[K][s] = FVector2D(H.x, H.y); Turns[K][s] = 0; }
 			FString Why;
 			for (; Try < 90; Try++)
 			{
@@ -1373,10 +1375,10 @@ void ARvPlayer::ShootWays(float Delta)
 				const Terrain& Land = World->Land();
 				const double High = Land.Height(A.x, A.y), Base = Land.Height(H.x, H.y);
 				bool bFits = High > Base - 8;
-				for (const Vec2 Q : {B, C, D2, (B + C) * 0.5}) bFits &= FMath::Abs(Land.Height(Q.x, Q.y) - High) < 14;
+				for (const Vec2 Q : {B, C, D2, (B + C) * 0.5, A + Way * 290 + Side * 90, A + Way * 290 - Side * 90, A + Way * 540 - Side * 60}) bFits &= FMath::Abs(Land.Height(Q.x, Q.y) - High) < 14;
 				if (!bFits) { Why = TEXT("hills or water"); continue; }
 				auto Flat = [&](Vec2 From, Vec2 To) { MakeFlat(FVector2D(From.x, From.y), FVector2D(To.x, To.y), High); };
-				Flat(A - Way * 60, B); Flat(B, B + Way * 200 + Side * 40); Flat(B + Way * 200 + Side * 40, C); Flat(C, D2 + Side * 60);
+				Flat(A - Way * 60, B); Flat(A + Way * 250 - Side * 90, A + Way * 250 + Side * 90); Flat(A + Way * 330 - Side * 90, A + Way * 330 + Side * 90); Flat(A + Way * 370, A + Way * 540 - Side * 60); Flat(B, B + Way * 200 + Side * 40); Flat(B + Way * 200 + Side * 40, C); Flat(C, D2 + Side * 60);
 				Build All{Piece(A, B)};
 				All.more = {Piece(B, C), Piece(C, D2)};
 				const Result Done = World->Do(All);
@@ -1386,6 +1388,17 @@ void ARvPlayer::ShootWays(float Delta)
 				Spots[K][0] = FVector2D(Bend.x, Bend.y); Turns[K][0] = FMath::RadiansToDegrees(Angle);
 				Spots[K][1] = FVector2D(A.x, A.y); Turns[K][1] = FMath::RadiansToDegrees(Angle);
 				Spots[K][3] = FVector2D(D2.x, D2.y); Turns[K][3] = FMath::RadiansToDegrees(Angle) + 90;
+				/* A road over it, a track through it, and a track that leaves it. */
+				for (int32 s = 4; s < 7; s++) { const Vec2 P = A + Way * (s == 4 ? 250 : s == 5 ? 330 : 395); Spots[K][s] = FVector2D(P.x, P.y); Turns[K][s] = FMath::RadiansToDegrees(Angle); }
+				rv::Draft Street;
+				Street.kind = Kind::Road; Street.straight = true;
+				Street.ax = Mm((A + Way * 250 - Side * 70).x); Street.ay = Mm((A + Way * 250 - Side * 70).y); Street.bx = Mm((A + Way * 250 + Side * 70).x); Street.by = Mm((A + Way * 250 + Side * 70).y);
+				Say(TEXT("a road over it"), World->Do(Build{Street}));
+				Say(TEXT("a track through it"), World->Do(Build{Piece(A + Way * 330 - Side * 70, A + Way * 330 + Side * 70)}));
+				rv::Draft Leg = Piece(A + Way * 370, A + Way * 540 - Side * 55);
+				Leg.has_dir = true; Leg.dx = Mm(Way.x); Leg.dy = Mm(Way.y);
+				Say(TEXT("a track that leaves it"), World->Do(Build{Leg}));
+				if (const Network* Net = World->Now().Net.get()) { int32 Three = 0, Four = 0; for (const NodePtr& N : Net->nodes) if (N && N->edges.size() > 2) { bool bTrack = true; for (uint32 Id : N->edges) bTrack &= Net->GetEdge(Id)->kind == Kind::Track; if (bTrack) (N->edges.size() == 3 ? Three : Four)++; } UE_LOG(LogTemp, Display, TEXT("Riverfold ways: nodes of tracks with three ends: %d, with four: %d"), Three, Four); }
 				RailDraft Shed;
 				Shed.tool = RailTool::Depot; Shed.ax = Mm(A.x); Shed.ay = Mm(A.y);
 				const Result Depot2 = World->Do(BuildRails{Shed});
@@ -1393,7 +1406,7 @@ void ARvPlayer::ShootWays(float Delta)
 				uint32 Halts[2] = {};
 				for (int32 h = 0; h < 2; h++)
 				{
-					const Vec2 From = h ? C + Side * 120 : A + Way * 60, To = h ? C + Side * 300 : A + Way * 240;
+					const Vec2 From = h ? C + Side * 120 : A + Way * 40, To = h ? C + Side * 300 : A + Way * 200;
 					StationDraft St;
 					St.ax = Mm(From.x); St.ay = Mm(From.y); St.bx = Mm(To.x); St.by = Mm(To.y); St.along = true; St.join = JOIN_NONE;
 					if (Say(TEXT("a station beside the track"), World->Do(BuildStation{St})) && World->Now().Layout) for (const auto& [Id, S] : World->Now().Layout->slabs) Halts[h] = FMath::Max(Halts[h], S.station);
@@ -1407,7 +1420,7 @@ void ARvPlayer::ShootWays(float Delta)
 						std::vector<Order> List(2);
 						List[0].target = Halts[1]; List[1].target = Halts[0];
 						Say(TEXT("its orders"), World->Do(TrainCommand{SetOrders{Riding[K], List}}));
-						Say(TEXT("starting it"), World->Do(TrainCommand{RunTrain{Riding[K], true}}));
+						if (!FParse::Param(FCommandLine::Get(), TEXT("RvWaysStill"))) Say(TEXT("starting it"), World->Do(TrainCommand{RunTrain{Riding[K], true}}));
 					}
 				}
 				break;
@@ -1416,7 +1429,9 @@ void ARvPlayer::ShootWays(float Delta)
 		}
 		/* Until the trains are in the bend. */
 		World->Hurry(FParse::Param(FCommandLine::Get(), TEXT("RvWaysLong")) ? 420 : 270);
+		if (FParse::Param(FCommandLine::Get(), TEXT("RvWaysStill"))) Shot = 5;
 	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("RvWaysStill")) && Shot > 7 && Shot < 12) Shot = 12;
 	const FView& V = Views[Shot];
 	bShowPanels = false;
 	FVector2D At = Spots[V.Kind][V.Spot];

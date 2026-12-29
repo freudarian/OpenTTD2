@@ -316,6 +316,7 @@ static void TakeRoads(const World& W, const FRvMoment* Before, FRvMoment& M)
 				if (!Track) continue;
 				FRvGate Out;
 				Out.Edge = Id; Out.Index = uint32(g);
+				Out.Way = uint8(RvWayOf(*Track));
 				Out.Middle = (At.front() + At.back()) / 2;
 				const Vec2 Along = E.path.Direction(Out.Middle), Rail = Track->path.Direction(G.rails[0].s);
 				double Angle = FMath::Atan2(Along.x * Rail.y - Along.y * Rail.x, Along.x * Rail.x + Along.y * Rail.y);
@@ -450,6 +451,13 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRv
 			V.Cars[T.hold_car[h]].Cargo = uint8(T.holds[h].kind);
 			V.Cars[T.hold_car[h]].Fill = T.holds[h].room > 0 ? float(T.holds[h].load.Amount()) / T.holds[h].room : 0;
 		}
+	}
+	for (const auto& [Id, T] : Rail.trains)
+	{
+		if (T.cars.empty() || T.way.empty()) continue;
+		const rv::Rail Needs = LikeOf(TrainModels()[FMath::Min<size_t>(T.cars[0].model, TrainModels().size() - 1)].needs);
+		if (Needs != rv::Rail::Monorail && Needs != rv::Rail::Maglev) continue;
+		for (const Part& P : T.way) if (!M->Held.Contains(P.edge)) M->Held.Add(P.edge, Id);
 	}
 	if (bNew || !Before || !Before->Green || W.tick % 4 == 0)
 	{
@@ -732,6 +740,15 @@ void ARvWorld::FollowNetwork()
 			auto Fine = [](const Edge* Of) { return Of && Of->kind == Kind::Track && Of->rail != Rail::Plain; };
 			if (Fine(A)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*A))); C.Ways.Remove(i); C.Wanted++; }
 			if (Fine(B)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*B))); C.Ways.Add(i); C.Wanted++; }
+			/* A new leg makes a switch, which takes away a part of the tracks that were there. */
+			if (B && (B->kind == Kind::Road ? !B->crossings.empty() : Fine(B)) && B->line.size() > 1)
+			{
+				/* It may lie across a beam, which then gets a gap. */
+				Vec2 Low = B->line[0], High = B->line[0];
+				for (const Vec2& P : B->line) { Low.x = FMath::Min(Low.x, P.x); Low.y = FMath::Min(Low.y, P.y); High.x = FMath::Max(High.x, P.x); High.y = FMath::Max(High.y, P.y); }
+				for (uint32 Beside : Now->Near(Low.x - 1, Low.y - 1, High.x + 1, High.y + 1)) if (const Edge* Of = Now->GetEdge(Beside); Of && Of != B && Fine(Of) && Of->rail != Rail::Electric) HomeCells.FindOrAdd(LineCell(Middle(*Of))).Wanted++;
+			}
+			if (Fine(A) || Fine(B)) for (const uint32 End : {E.a, E.b}) if (const Node* N = Now->GetNode(End)) for (uint32 Beside : N->edges) if (const Edge* Of = Now->GetEdge(Beside); Of && Of != B && Fine(Of)) HomeCells.FindOrAdd(LineCell(Middle(*Of))).Wanted++;
 			if (Special(A)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*A))); C.Spans.Remove(i); C.Wanted++; }
 			if (Special(B)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*B))); C.Spans.Add(i); C.Wanted++; }
 			LandRect Rect{INT32_MAX, INT32_MAX, INT32_MIN, INT32_MIN};

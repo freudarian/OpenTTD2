@@ -224,6 +224,10 @@ protected:
 	TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Earlier; ///< The step before this one.
 	TMap<uint32, float> DoorsOpen;           ///< Of buses and trams at a stop.
 	TMap<uint64, float> Barriers;            ///< How far the arms of each level crossing are down.
+	struct FRvTurn { int32 From = 0, To = 0; float T = 1; };
+	TMap<uint64, FRvTurn> Turned;            ///< Where the beam of each switch lies, and which beam of a crossing is up.
+	TArray<struct FRvJoint> Joints;          ///< All switches and crossings of beams and guideways.
+	const void* JointsOf = nullptr;          ///< The network that they belong to.
 	TMap<uint32, float> Clear, Open;         ///< How far the arm of each signal and the doors of each depot have moved.
 	TArray<FRvPuff> Puffs;
 	UInstancedStaticMeshComponent* PuffPart = nullptr;

@@ -36,6 +36,8 @@ Important news comes as a page of the newspaper at the right, and goes away by i
 
 Aircraft roll over the lanes, take off, fly with their shadow, land and stand at their stands, where stairs and trucks come to them; T follows one into the air (`shots NAME -RvAir -RvYear=1975` builds an airport of each size and flies two aircraft and a helicopter, with `-RvAirStand` they wait at a stand). Not there yet: the white line where vehicles wait at traffic lights, a hall over a yard with bays, oil rigs, lamps and white trails of aircraft, changing an airport that stands. Lock gates open and the water rises for a ship, and a canal with raised ends crosses a valley on an aqueduct (`shots NAME -RvCanals -RvAqueduct`, and `-RvLockDemo` for an open lock). For now the company may go below zero (`-RvLimit` switches the limit on).
 
+In the track tool, K chooses the kind of track that exists in that year: plain, electric with masts and wires, monorail (from 1984) on a beam, and maglev (from 2010) on a guideway. Each kind carries only its own trains, which lean into the bends with their track. A switch of a monorail bends its whole beam to the leg that a train has claimed, where two beams cross the one that is needed comes up, and at a road the beam lies in the asphalt until the arms are down (`shots NAME -RvWays -RvYear=2015` builds each kind with a depot, a road, a crossing and a switch, and runs a train on it; with `-RvWaysStill` the trains stay inside).
+
 `shots NAME -RvTrains` builds two lines that cross, lets two trains collide and takes pictures of it.
 
 `shots NAME -RvSpans -RvYear=2010` shows all bridges and some tunnels.

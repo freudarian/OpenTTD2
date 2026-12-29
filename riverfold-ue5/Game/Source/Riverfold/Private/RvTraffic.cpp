@@ -605,10 +605,64 @@ void ARvWorld::UpdateTraffic(float Delta)
 		};
 		Art.angle = G.Angle;
 		Art.tracks = G.Tracks;
+		Art.way = art::Way(G.Way);
 		for (const art::Placement& Q : art::BuildCrossing(Art)) Loose.Add(Q);
 		Out.clear();
 		art::PoseCrossing(Art, Now, Seconds, Out);
 		for (const art::Placement& Q : Out) Loose.Add(Q);
+	}
+
+	/* The beam of a monorail's switch bends to the leg that a train has claimed, and where two cross, the one that it needs comes up. */
+	if (Moment->Net)
+	{
+		const Network& Net = *Moment->Net;
+		if (JointsOf != &Net)
+		{
+			JointsOf = &Net;
+			Joints.Reset();
+			TSet<uint32> Seen;
+			for (const EdgePtr& E : Net.edges) if (E && E->kind == Kind::Track && RvWayOf(*E) != art::Way::Rails) for (const uint32 End : {E->a, E->b})
+			{
+				bool bWas = false;
+				Seen.Add(End, &bWas);
+				if (const Node* N = bWas ? nullptr : Net.GetNode(End)) RvJointsAt(Net, *N, Joints);
+			}
+			/* Tracks that cross without a node, once for each pair. */
+			for (const EdgePtr& E : Net.edges) if (E && E->kind == Kind::Track && RvWayOf(*E) != art::Way::Rails)
+			{
+				TArray<FRvOver> Over;
+				RvOversOn(Net, *E, Over);
+				for (const FRvOver& O : Over) if (!O.bRoad && E->id < O.Other) Joints.Add(RvCrossAt(Net, *E, O));
+			}
+		}
+		for (int32 j = 0; j < Joints.Num(); j++)
+		{
+			const FRvJoint& J = Joints[j];
+			if (FVector::Dist(J.Place, ViewPoint) > 2500) continue;
+			auto Holds = [&](const TArray<uint32>& Of, uint32 Train) { for (uint32 Id : Of) if (const uint32* By = Moment->Held.Find(Id); By && (!Train || *By == Train)) return true; return false; };
+			FRvTurn& Is = Turned.FindOrAdd(J.Node ? uint64(J.Node) << 20 | uint64(J.First() & 0xFFFFF) : uint64(1) << 62 | uint64(J.Legs[0]) << 31 | uint64(J.Other[0]));
+			Out.clear();
+			if (J.bCross)
+			{
+				const bool bFirst = Holds(J.Legs, 0), bSecond = Holds(J.Other, 0);
+				if (bFirst != bSecond) Is.To = bSecond;
+				Is.T = FMath::FInterpConstantTo(Is.T == 1 && Is.From == 0 && Is.To == 0 ? 0.f : Is.T, float(Is.To), Delta, 1 / 1.5f);
+				Is.From = 1; // From here on T is how far the second one is up.
+				art::PoseCross(RvCrossOf(Net, J), Is.T, Out);
+			}
+			else
+			{
+				/* The leg of the train that also holds the track before the switch, or else any leg that is held. */
+				int32 Wanted = -1;
+				for (int32 l = 0; l < J.Legs.Num() && Wanted < 0; l++) if (const uint32* By = Moment->Held.Find(J.Legs[l]); By && (J.Other.IsEmpty() || Holds(J.Other, *By))) Wanted = l;
+				for (int32 l = 0; l < J.Legs.Num() && Wanted < 0; l++) if (Moment->Held.Contains(J.Legs[l])) Wanted = l;
+				if (Is.T >= 1 && Wanted >= 0 && Wanted != Is.To) { Is.From = Is.To; Is.To = Wanted; Is.T = 0; }
+				Is.T = FMath::Min(1.f, Is.T + Delta / 2);
+				Is.From = FMath::Min(Is.From, J.Legs.Num() - 1); Is.To = FMath::Min(Is.To, J.Legs.Num() - 1);
+				art::PoseSwitch(RvSwitchOf(Net, J), J.Reach, Is.From, Is.To, Is.T, Out);
+			}
+			for (const art::Placement& Q : Out) Loose.Add(Q);
+		}
 	}
 
 	/* Wrecks burn, and the smoke gets less. */

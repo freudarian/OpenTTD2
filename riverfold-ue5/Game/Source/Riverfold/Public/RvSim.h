@@ -74,6 +74,7 @@ struct FRvGate
 	uint32 Edge = 0, Index = 0;   ///< The road, and the number of the gate on it.
 	double Middle = 0, Angle = 0; ///< Along the road, and from the road to the track.
 	std::vector<double> Tracks;   ///< Metres across the tracks, from the middle.
+	uint8 Way = 0;                ///< An art::Way: rails, a beam that comes up out of the road, or a guideway.
 	FVector Place = FVector::ZeroVector;
 };
 /** One arm of a crossing that can get traffic lights. */
@@ -150,6 +151,7 @@ struct FRvMoment
 	TArray<FRvTrainView> Fleet;
 	std::shared_ptr<const std::map<uint32_t, bool>> Green;   ///< The signals that show green.
 	std::vector<rv::Wreck> Wrecks;
+	TMap<uint32, uint32> Held;                               ///< Beams and guideways that a train has claimed, with that train. For switches.
 	rv::LanesPtr Lanes;                                      ///< Null in the test region.
 	TArray<FRvRoadView> Wheels;                              ///< Vehicles of companies in order of their numbers, then the cars near the camera in order of theirs.
 	TSharedPtr<const TArray<FRvGate>, ESPMode::ThreadSafe> Gates;

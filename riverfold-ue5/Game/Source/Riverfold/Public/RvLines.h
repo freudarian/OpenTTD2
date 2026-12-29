@@ -38,6 +38,30 @@ bool IsFreeBelow(const rv::Network& Net, const rv::Edge& Edge, double S);
 rv::art::Way RvWayOf(const rv::Edge& Edge);
 /** How far a beam or guideway leans at a place, to the left of the direction of the edge above 0. The track and its trains both use this. */
 double RvLeanAt(const rv::Network& Net, const rv::Edge& Edge, double S);
+/** A switch or a crossing of beams or guideways, at a node. */
+struct FRvJoint
+{
+	uint32 Node = 0;
+	rv::art::Way Way = rv::art::Way::Beam;
+	bool bCross = false;
+	TArray<uint32> Legs;   ///< A switch: its two or three legs. A crossing: the two edges of the first track.
+	TArray<uint32> Other;  ///< A switch: the edges on the other side. A crossing: the second track.
+	double Reach = 0;      ///< So far from the node there is no plain track.
+	double At[2] = {0, 0}; ///< A crossing without a node: where it lies along its first and its second track.
+	FVector Place = FVector::ZeroVector;
+	uint32 First() const { uint32 Least = MAX_uint32; for (uint32 Id : Legs) Least = FMath::Min(Least, Id); if (bCross) for (uint32 Id : Other) Least = FMath::Min(Least, Id); return Least; }
+};
+/** The track at a distance from a node, along an edge and on over the next ones. x points away from the node. */
+rv::art::Frame RvFrom(const rv::Network& Net, uint32 Node, uint32 Edge, double S);
+void RvJointsAt(const rv::Network& Net, const rv::Node& Node, TArray<FRvJoint>& Out);
+rv::art::SwitchArt RvSwitchOf(const rv::Network& Net, const FRvJoint& Joint);
+rv::art::CrossArt RvCrossOf(const rv::Network& Net, const FRvJoint& Joint);
+/** How much plain track to leave out at an end of an edge, for a switch or a crossing. */
+double RvClearAt(const rv::Network& Net, const rv::Edge& Edge, bool bAtB);
+/** A road or another track that lies across a beam or a guideway at the same height, without a node. */
+struct FRvOver { double S = 0, Angle = 0; uint32 Other = 0; double OtherS = 0; bool bRoad = false; };
+void RvOversOn(const rv::Network& Net, const rv::Edge& Edge, TArray<FRvOver>& Out);
+FRvJoint RvCrossAt(const rv::Network& Net, const rv::Edge& Edge, const FRvOver& Over);
 
 /** What the player is drawing, with everything worked out. */
 struct FRvPreview

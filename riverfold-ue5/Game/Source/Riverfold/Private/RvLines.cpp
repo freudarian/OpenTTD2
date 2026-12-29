@@ -1,4 +1,5 @@
 #include "RvLines.h"
+#include "RvHomes.h"
 
 using namespace rv;
 
@@ -47,6 +48,196 @@ art::Way RvWayOf(const Edge& E)
 	return Like == Rail::Monorail ? art::Way::Beam : Like == Rail::Maglev ? art::Way::Glide : art::Way::Rails;
 }
 
+art::Frame RvFrom(const Network& Net, uint32 From, uint32 Id, double S)
+{
+	const Edge* E = Net.GetEdge(Id);
+	for (int32 Hop = 0; ; Hop++)
+	{
+		const bool bFromA = E->a == From;
+		const double Long = E->Length();
+		const Node* Far = Net.GetNode(bFromA ? E->b : E->a);
+		const Edge* Next = S > Long && Hop < 8 && Far && Far->edges.size() == 2 ? Net.GetEdge(Far->edges[0] == E->id ? Far->edges[1] : Far->edges[0]) : nullptr;
+		if (!Next || Next == E || Next->kind != Kind::Track || Next->a == Next->b)
+		{
+			const double At = FMath::Clamp(bFromA ? S : Long - S, 0.0, Long);
+			const Vec2 P = E->path.At(At);
+			return FrameAt({P.x, P.y, E->Z(At)}, E->path.Direction(At) * (bFromA ? 1.0 : -1.0));
+		}
+		S -= Long;
+		From = Far->id;
+		E = Next;
+	}
+}
+
+art::SwitchArt RvSwitchOf(const Network& Net, const FRvJoint& J)
+{
+	art::SwitchArt Art;
+	Art.way = J.Way;
+	for (uint32 Leg : J.Legs) Art.legs.push_back([&Net, Node = J.Node, Leg](double S) { return RvFrom(Net, Node, Leg, S); });
+	return Art;
+}
+
+art::CrossArt RvCrossOf(const Network& Net, const FRvJoint& J)
+{
+	auto Line = [&Net, Node = J.Node](uint32 On, uint32 Back) {
+		return [&Net, Node, On, Back](double S) {
+			if (S >= 0) return RvFrom(Net, Node, On, S);
+			art::Frame F = RvFrom(Net, Node, Back, -S);
+			F.x = F.x * -1.0; F.y = F.y * -1.0;
+			return F;
+		};
+	};
+	auto Free = [&Net](uint32 Id, double At) {
+		return [&Net, Id, At](double S) {
+			const Edge* E = Net.GetEdge(Id);
+			const double On = FMath::Clamp(At + S, 0.0, E->Length());
+			const Vec2 P = E->path.At(On);
+			return FrameAt({P.x, P.y, E->Z(On)}, E->path.Direction(On));
+		};
+	};
+	art::CrossArt Art;
+	Art.way = J.Way;
+	Art.first = J.Node ? std::function<art::Frame(double)>(Line(J.Legs[0], J.Legs[1])) : std::function<art::Frame(double)>(Free(J.Legs[0], J.At[0]));
+	Art.second = J.Node ? std::function<art::Frame(double)>(Line(J.Other[0], J.Other[1])) : std::function<art::Frame(double)>(Free(J.Other[0], J.At[1]));
+	return Art;
+}
+
+void RvJointsAt(const Network& Net, const Node& N, TArray<FRvJoint>& Out)
+{
+	if (N.edges.size() < 3) return;
+	struct FLeg { uint32 Id; Vec2 Out; int32 Group; };
+	TArray<FLeg, TInlineAllocator<8>> Legs;
+	art::Way Way = art::Way::Rails;
+	for (uint32 Id : N.edges)
+	{
+		const Edge* E = Net.GetEdge(Id);
+		if (!E || E->kind != Kind::Track || E->a == E->b) continue;
+		const art::Way Is = RvWayOf(*E);
+		if (Is == art::Way::Rails || (Way != art::Way::Rails && Is != Way)) continue;
+		Way = Is;
+		Legs.Add({Id, E->a == N.id ? E->path.Direction(0) : E->path.Direction(E->Length()) * -1.0, -1});
+	}
+	if (Legs.Num() < 3) return;
+	/* Legs that leave on the same side share their direction at the node. */
+	int32 Groups = 0;
+	for (int32 i = 0; i < Legs.Num(); i++)
+	{
+		if (Legs[i].Group < 0) Legs[i].Group = Groups++;
+		for (int32 k = i + 1; k < Legs.Num(); k++) if (Legs[k].Group < 0 && Legs[i].Out.x * Legs[k].Out.x + Legs[i].Out.y * Legs[k].Out.y > 0.95) Legs[k].Group = Legs[i].Group;
+	}
+	const FVector Place(N.p.x, N.p.y, N.p.z);
+	bool bSwitch = false;
+	for (int32 g = 0; g < Groups; g++)
+	{
+		FRvJoint J;
+		J.Node = N.id; J.Way = Way; J.Place = Place;
+		for (const FLeg& L : Legs) (L.Group == g ? J.Legs : J.Other).Add(L.Id);
+		if (J.Legs.Num() < 2) continue;
+		if (J.Legs.Num() > 3) J.Legs.SetNum(3);
+		J.Reach = art::SwitchReach(RvSwitchOf(Net, J));
+		Out.Add(MoveTemp(J));
+		bSwitch = true;
+	}
+	if (bSwitch || Legs.Num() != 4) return;
+	/* Two tracks that go straight on through each other. */
+	int32 Across = 1;
+	auto Dot = [&](int32 i, int32 k) { return Legs[i].Out.x * Legs[k].Out.x + Legs[i].Out.y * Legs[k].Out.y; };
+	for (int32 k = 2; k < 4; k++) if (Dot(0, k) < Dot(0, Across)) Across = k;
+	if (Dot(0, Across) > -0.9) return;
+	FRvJoint J;
+	J.Node = N.id; J.Way = Way; J.Place = Place; J.bCross = true;
+	J.Legs = {Legs[0].Id, Legs[Across].Id};
+	for (int32 k = 1; k < 4; k++) if (k != Across) J.Other.Add(Legs[k].Id);
+	J.Reach = art::CrossReach(RvCrossOf(Net, J));
+	Out.Add(MoveTemp(J));
+}
+
+void RvOversOn(const Network& Net, const Edge& E, TArray<FRvOver>& Out)
+{
+	if (E.line.size() < 2) return;
+	const art::Way Way = RvWayOf(E);
+	Vec2 Low = E.line[0], High = E.line[0];
+	for (const Vec2& P : E.line) { Low.x = FMath::Min(Low.x, P.x); Low.y = FMath::Min(Low.y, P.y); High.x = FMath::Max(High.x, P.x); High.y = FMath::Max(High.y, P.y); }
+	const double Step = E.Spacing(), Long = E.Length();
+	for (uint32 Id : Net.Near(Low.x - 1, Low.y - 1, High.x + 1, High.y + 1))
+	{
+		const Edge* O = Net.GetEdge(Id);
+		if (!O || O == &E || O->line.size() < 2) continue;
+		const bool bRoad = O->kind == Kind::Road;
+		if (bRoad ? O->crossings.empty() : O->kind != Kind::Track || RvWayOf(*O) != Way) continue;
+		const double Other = O->Spacing(), Far = FMath::Square(Step + Other);
+		for (size_t j = 0; j + 1 < O->line.size(); j++)
+		{
+			const Vec2 C = O->line[j], D = O->line[j + 1];
+			if (FMath::Max(C.x, D.x) < Low.x || FMath::Min(C.x, D.x) > High.x || FMath::Max(C.y, D.y) < Low.y || FMath::Min(C.y, D.y) > High.y) continue;
+			for (size_t i = 0; i + 1 < E.line.size(); i++)
+			{
+				const Vec2 A = E.line[i], B = E.line[i + 1];
+				if (FMath::Square(A.x - C.x) + FMath::Square(A.y - C.y) > Far) continue;
+				const double Rx = B.x - A.x, Ry = B.y - A.y, Sx = D.x - C.x, Sy = D.y - C.y, Det = Rx * Sy - Ry * Sx;
+				if (FMath::Abs(Det) < 1e-9) continue;
+				const double T = ((C.x - A.x) * Sy - (C.y - A.y) * Sx) / Det, U = ((C.x - A.x) * Ry - (C.y - A.y) * Rx) / Det;
+				if (T < 0 || T >= 1 || U < 0 || U >= 1) continue;
+				FRvOver Over;
+				Over.S = FMath::Min(Long, (i + T) * Step); Over.Other = Id; Over.OtherS = FMath::Min(O->Length(), (j + U) * Other); Over.bRoad = bRoad;
+				/* Not where they share a node, and not where one goes over or under the other. */
+				if (!bRoad && (Over.S < 1 || Over.S > Long - 1 || Over.OtherS < 1 || Over.OtherS > O->Length() - 1)) continue;
+				if (FMath::Abs(E.Z(Over.S) - O->Z(Over.OtherS)) > 1 || E.bridge[i] == uint8(Bed::Tunnel) || O->bridge[j] == uint8(Bed::Tunnel)) continue;
+				if (bRoad) { bool bGate = false; for (double Gate : O->crossings) bGate |= FMath::Abs(Gate - Over.OtherS) < 4; if (!bGate) continue; }
+				const Vec2 From = O->path.Direction(Over.OtherS), To = E.path.Direction(Over.S);
+				Over.Angle = FMath::Clamp(FMath::Abs(FMath::Atan2(From.x * To.y - From.y * To.x, From.x * To.x + From.y * To.y)), 0.3, UE_DOUBLE_PI - 0.3);
+				bool bTwice = false;
+				for (const FRvOver& Was : Out) bTwice |= Was.Other == Id && FMath::Abs(Was.S - Over.S) < 2;
+				if (!bTwice) Out.Add(Over);
+			}
+		}
+	}
+}
+
+FRvJoint RvCrossAt(const Network& Net, const Edge& E, const FRvOver& Over)
+{
+	FRvJoint J;
+	const bool bFirst = E.id < Over.Other;
+	J.Way = RvWayOf(E); J.bCross = true;
+	J.Legs = {bFirst ? E.id : Over.Other}; J.Other = {bFirst ? Over.Other : E.id};
+	J.At[0] = bFirst ? Over.S : Over.OtherS; J.At[1] = bFirst ? Over.OtherS : Over.S;
+	const Vec3 P = E.At(Over.S);
+	J.Place = FVector(P.x, P.y, P.z);
+	J.Reach = art::CrossReach(RvCrossOf(Net, J));
+	return J;
+}
+
+/** The places along an edge where its beam must be level: roads and other tracks across it. Kept for the networks that are in use, because the track and every train on it ask for them. */
+static TArray<double> FlatOn(const Network& Net, const Edge& E)
+{
+	struct FKept { const Network* Net; const Edge* Is; TArray<double> At; };
+	static FCriticalSection Lock;
+	static TMap<uint64, FKept> Kept;
+	const uint64 Key = (uint64(reinterpret_cast<UPTRINT>(&Net)) << 20) ^ E.id;
+	{
+		FScopeLock Hold(&Lock);
+		if (const FKept* Was = Kept.Find(Key); Was && Was->Net == &Net && Was->Is == &E) return Was->At;
+	}
+	TArray<FRvOver> Over;
+	RvOversOn(Net, E, Over);
+	TArray<double> At;
+	for (const FRvOver& O : Over) At.Add(O.S);
+	FScopeLock Hold(&Lock);
+	if (Kept.Num() > 20000) Kept.Reset();
+	Kept.Add(Key, {&Net, &E, At});
+	return At;
+}
+
+double RvClearAt(const Network& Net, const Edge& E, bool bAtB)
+{
+	const Node* N = Net.GetNode(bAtB ? E.b : E.a);
+	if (!N || N->edges.size() < 3) return 0;
+	TArray<FRvJoint> Joints;
+	RvJointsAt(Net, *N, Joints);
+	for (const FRvJoint& J : Joints) if (J.Legs.Contains(E.id) || (J.bCross && J.Other.Contains(E.id))) return J.Reach;
+	return 0;
+}
+
 double RvLeanAt(const Network& Net, const Edge& E, double S)
 {
 	const art::Way Way = RvWayOf(E);
@@ -78,7 +269,7 @@ double RvLeanAt(const Network& Net, const Edge& E, double S)
 	/* Metres to the nearest place that must be level: an end, a switch, or a road. */
 	auto Level = [&](double At) {
 		double Near = 1e9;
-		for (double Road : E.crossings) Near = FMath::Min(Near, FMath::Abs(At - Road));
+		for (double Road : FlatOn(Net, E)) Near = FMath::Min(Near, FMath::Abs(At - Road));
 		for (const bool bAtB : {false, true})
 		{
 			double Gone = bAtB ? Long - At : At;
@@ -87,10 +278,10 @@ double RvLeanAt(const Network& Net, const Edge& E, double S)
 			for (int32 Hops = 0; Hops < 8 && Gone < art::LEAN_ROOM + 5; Hops++)
 			{
 				const FNext Next = Beyond(*Now, bEnd);
-				if (!Next.Is) { Near = FMath::Min(Near, Gone); break; }
+				if (!Next.Is) { Near = FMath::Min(Near, FMath::Max(0.0, Gone - RvClearAt(Net, *Now, bEnd))); break; }
 				/* We leave the next one at its other end. */
 				const bool bCameAtA = bEnd ? Next.bSame : !Next.bSame;
-				for (double Road : Next.Is->crossings) Near = FMath::Min(Near, Gone + (bCameAtA ? Road : Next.Is->Length() - Road));
+				for (double Road : FlatOn(Net, *Next.Is)) Near = FMath::Min(Near, Gone + (bCameAtA ? Road : Next.Is->Length() - Road));
 				Gone += Next.Is->Length();
 				bEnd = bCameAtA;
 				Now = Next.Is;

@@ -567,13 +567,51 @@ void FBuilder::AddWay(uint32 Id, const FRvMoment& Now, FRvMesh& Mesh)
 		return;
 	}
 	art::WayArt Art;
-	Art.way = Way; Art.along = Along; Art.from = 0; Art.to = Long;
+	Art.way = Way; Art.along = Along;
 	Art.lean = [this, E](double S) { return RvLeanAt(Net, *E, S); };
 	Art.bed = [BedAt](double S) { const Bed Is = BedAt(S); return Is == Bed::Bridge ? art::WayBed::Bridge : Is == Bed::Tunnel ? art::WayBed::Tunnel : art::WayBed::Ground; };
 	art::Shape Body;
-	art::PaveWay(Art, Body);
+	/* No plain track in a switch, where tracks cross, and where a beam lies in a road. */
+	TArray<FVector2D, TInlineAllocator<8>> Gaps;
+	Gaps.Add(FVector2D(-1, RvClearAt(Net, *E, false)));
+	TArray<FRvOver> Over;
+	RvOversOn(Net, *E, Over);
+	for (const FRvOver& O : Over)
+	{
+		if (!O.bRoad)
+		{
+			const FRvJoint J = RvCrossAt(Net, *E, O);
+			Gaps.Add(FVector2D(O.S - J.Reach, O.S + J.Reach));
+			if (J.Legs[0] == E->id) art::PaveCross(RvCrossOf(Net, J), Body);
+			continue;
+		}
+		art::CrossingArt Gate;
+		Gate.way = Way;
+		Gate.angle = O.Angle;
+		const double Reach = art::RoadReach(Gate);
+		if (Reach > 0) Gaps.Add(FVector2D(O.S - Reach, O.S + Reach));
+	}
+	Gaps.Add(FVector2D(Long - RvClearAt(Net, *E, true), Long + 1));
+	Gaps.Sort([](const FVector2D& A, const FVector2D& B) { return A.X < B.X; });
+	for (int32 g = 0; g + 1 < Gaps.Num(); g++)
+	{
+		Art.from = FMath::Max(0.0, Gaps[g].Y); Art.to = FMath::Min(Long, Gaps[g + 1].X);
+		if (Art.to - Art.from < 0.05) continue;
+		art::PaveWay(Art, Body);
+		for (const art::Placement& P : art::DressWay(Art)) Add(P);
+	}
+	/* The part of a switch or a crossing that stands still, once: with its first edge. */
+	for (const bool bAtB : {false, true}) if (const Node* N = Net.GetNode(bAtB ? E->b : E->a))
+	{
+		TArray<FRvJoint> Joints;
+		RvJointsAt(Net, *N, Joints);
+		for (const FRvJoint& J : Joints)
+		{
+			if (J.First() != E->id) continue;
+			if (J.bCross) art::PaveCross(RvCrossOf(Net, J), Body); else art::PaveSwitch(RvSwitchOf(Net, J), J.Reach, Body);
+		}
+	}
 	AddShape(Mesh, Body, Out.Origin);
-	for (const art::Placement& P : art::DressWay(Art)) Add(P);
 	/* A buffer at an open end, but not in front of a depot. */
 	for (const bool bAtB : {false, true})
 	{
