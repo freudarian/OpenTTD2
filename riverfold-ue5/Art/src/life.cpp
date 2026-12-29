@@ -234,7 +234,14 @@ Traveller TravelAt(const Pavement &a, int i, double speed, const LifeView &v, bo
 Frame FrameAt(const Pavement &a, const Traveller &w)
 {
 	const Spot2 at = w.at, next = w.next;
-	if (w.turned >= 0) { const Frame p = a.along(at.s); Frame f; f.o = p.At({at.x, 0, 0}); f.x = Norm({p.y.x, p.y.y, 0}); f.y = Cross(f.z, f.x); return f.Turned(Pi * w.turned); }
+	if (w.turned >= 0) {
+		/* The way comes from two places, not from y of the frame: on the other side of a road y may point back. They turn towards the road. */
+		const Frame p = a.along(at.s);
+		const double s0 = std::max(0.0, at.s - .1), s1 = std::min(a.length, at.s + .1);
+		V3 d = a.along(s1).At({at.x, 0, 0}) - a.along(s0).At({at.x, 0, 0}); d.z = 0;
+		Frame f; f.o = p.At({at.x, 0, 0}); f.x = Len(d) > 1e-6 ? Norm(d) : Norm({p.y.x, p.y.y, 0}); f.y = Cross(f.z, f.x);
+		return f.Turned(Pi * w.turned * (Dot(f.y, p.x) > 0 ? -1 : 1));
+	}
 	const Frame p = a.along(at.s), q = a.along(next.s);
 	const V3 here = p.At({at.x, 0, 0}), there = q.At({next.x, 0, 0});
 	Frame f; f.o = here;

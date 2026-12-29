@@ -27,7 +27,7 @@ for (const Placement &p : out) Loose.Add(p);
 
 ## People who walk: `Pavement`
 
-- One for each side of an edge between two crossings, with a `RoadSpec` whose `Paved()` is true. `along` is as for `StopArt`, but at the height of the pavement: `RoadSpec::kerb` above the road.
+- One for each side of an edge between two crossings, with a `RoadSpec` whose `Paved()` is true. `along` is as for `StopArt`, but at the height of the pavement: `RoadSpec::kerb` above the road. `y` of the frame may point to either end of the road: where people look follows from the places since the repair of 2026-12-29.
 - `from` and `to`: .9 to `side - .4` for a street. Everything that stands on the pavement, such as lamps, should be outside this. Leave out a stretch with a stop, a level crossing or a yard: end one and begin another behind it.
 - `doors`: the front doors of the houses on that side, with x .3 m behind the door leaf. Then most people come out of a door, walk to another one and go in. The rest, and everybody without doors, walks up and down and turns around at the ends.
 - `people`: 3 for each 100 m in a village, 6 in a town and 12 in a busy street.

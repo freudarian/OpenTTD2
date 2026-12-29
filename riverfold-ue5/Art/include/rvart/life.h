@@ -19,7 +19,7 @@ struct LifeView {
 /* ---- People who walk. ---- */
 
 struct Pavement {
-	std::function<Frame(double s)> along; ///< As StopArt::along: the edge of the asphalt, at the height of the pavement. x away from the road, y along it. For a path its middle.
+	std::function<Frame(double s)> along; ///< As StopArt::along: the edge of the asphalt, at the height of the pavement. x away from the road. y may point to either end: where they look follows from the places. For a path its middle.
 	double length = 0;
 	double from = .9, to = 2.0;           ///< Where people walk: metres from that edge.
 	struct Door { double s, x; };         ///< x: .3 m behind the door. People come out and go in there.
