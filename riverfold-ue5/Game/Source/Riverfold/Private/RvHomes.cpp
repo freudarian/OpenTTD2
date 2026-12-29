@@ -1,4 +1,5 @@
 #include "RvHomes.h"
+#include "rvart/yard.h"
 #include "RvLines.h"
 #include "RvLines.h"
 
@@ -171,6 +172,41 @@ struct FBuilder
 		return FMath::Clamp(H.distance - (E ? RulesOf(*E).side : ROAD_HALF + PAVEMENT) - Front - 0.2, 0.0, Most);
 	}
 
+	/* Gardens behind houses and courts behind shops and flats: see Art/BUILDINGS.md. */
+	const rv::Buildings* Homes = nullptr;
+	int32 Year = 1900;
+	art::Clime Clime = art::Clime::Mild;
+	bool bRich = true;               ///< Roofs in many colours, shop windows, gardens and courts. Off with -RvNoYards, to compare.
+	TMap<uint32, art::Lot> Lots;     ///< The walls of each building that was asked for.
+	art::TownArt ArtOf(const Building& B) const
+	{
+		art::TownArt Art;
+		Art.kind = art::Town(B.kind);
+		Art.seed = B.seed;
+		Art.frame = FrameAt(B.p, B.Front());
+		Art.width = B.width; Art.depth = B.depth; Art.floors = B.floors; Art.base = B.base; Art.year = B.year;
+		Art.left = B.touches & 1; Art.right = B.touches & 2;
+		Art.front = B.zone == Zone::Core ? 0 : Garden(B.p.XY(), B.depth / 2, 12);
+		const art::Frame Frame = Art.frame;
+		Art.ground = [this, Frame](double X, double Y) { const art::V3 Q = Frame.At({X, Y, 0}); return Land.Height(Q.x, Q.y) - Frame.o.z; };
+		if (bRich) { Art.varied = true; Art.town = B.town; Art.clime = Clime; }
+		return Art;
+	}
+	const art::Lot& LotFor(const Building& B)
+	{
+		if (const art::Lot* Known = Lots.Find(B.id)) return *Known;
+		return Lots.Add(B.id, art::LotOf(ArtOf(B)));
+	}
+	/** Whether a road with its pavement, a track or water is there. */
+	bool Taken(double X, double Y) const
+	{
+		if (Land.Water(X, Y) != Terrain::NO_WATER) return true;
+		const Hit Road = Net.Nearest({X, Y}, 14, Kind::Road);
+		if (const Edge* E = Net.GetEdge(Road.edge); E && Road.distance < RulesOf(*E).side) return true;
+		const Hit Track = Net.Nearest({X, Y}, 6, Kind::Track);
+		return Net.GetEdge(Track.edge) && Track.distance < 3.2;
+	}
+
 	void AddHouse(const House& H, bool bTree);
 	void AddBuilding(const Building& B, int32 Day);
 	void AddHouses(const Building& B, art::Body Body, BuildStep Step);
@@ -309,16 +345,25 @@ void FBuilder::AddBuilding(const Building& B, int32 Day)
 	else
 	{
 		static_assert(int(art::Town::End) == int(BuildingKind::COUNT));
-		art::TownArt Art;
-		Art.kind = art::Town(B.kind);
-		Art.seed = B.seed;
-		Art.frame = FrameAt(B.p, B.Front());
-		Art.width = B.width; Art.depth = B.depth; Art.floors = B.floors; Art.base = B.base; Art.year = B.year;
-		Art.left = B.touches & 1; Art.right = B.touches & 2;
-		Art.front = B.zone == Zone::Core ? 0 : Garden(B.p.XY(), B.depth / 2, 12);
-		const art::Frame Frame = Art.frame;
-		Art.ground = [this, Frame](double X, double Y) { const art::V3 Q = Frame.At({X, Y, 0}); return Land.Height(Q.x, Q.y) - Frame.o.z; };
+		art::TownArt Art = ArtOf(B);
+		/* What lies behind it: each place belongs to the nearest building, so no two yards overlap. */
+		art::YardArt Yard;
+		if (bRich && Homes && !B.empty)
+		{
+			const art::Lot Mine = LotFor(B);
+			if (Mine.use != art::YardUse::None)
+			{
+				std::vector<art::Lot> Near;
+				for (const BuildingPtr& H : Homes->Near({B.p.x - 45, B.p.y - 45}, {B.p.x + 45, B.p.y + 45})) if (H->id != B.id) Near.push_back(LotFor(*H));
+				Yard = art::YardOf(Mine, Near, [this](double X, double Y) { return Taken(X, Y); });
+				Yard.seed = Art.seed; Yard.year = Year; Yard.clime = Art.clime;
+				const art::Frame At = Yard.frame;
+				Yard.ground = [this, At](double X, double Y) { const art::V3 Q = At.At({X, Y, 0}); return Land.Height(Q.x, Q.y) - At.o.z; };
+			}
+		}
+		Art.yard = Yard.use != art::YardUse::None;
 		const art::TownLook Look = art::BuildTown(Art);
+		if (Art.yard) for (const art::Placement& Q : art::BuildYard(Yard)) Add(Q);
 		for (const art::Placement& Q : Look.still)
 		{
 			const int32 k = Q.piece;
@@ -1001,6 +1046,9 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 		for (const art::Placement& P : Look.still) B.Add(P);
 		for (const art::Mover& M : Look.moving) B.Out.Movers.Add({0, M});
 	}
+	static const bool bPlain = FParse::Param(FCommandLine::Get(), TEXT("RvNoYards"));
+	B.Homes = Now.Homes.get(); B.Year = Now.Date.year; B.bRich = !bPlain;
+	if (Now.Map) B.Clime = art::Clime(FMath::Clamp(int32(Now.Map->Choices().climate), 0, 3));
 	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near({Wanted.Square.Min.X, Wanted.Square.Min.Y}, {Wanted.Square.Max.X - 0.0001, Wanted.Square.Max.Y - 0.0001})) B.AddBuilding(*H, Now.Day);
 	FRvMesh Fields;
 	for (const SitePtr& S : Wanted.Sites)
