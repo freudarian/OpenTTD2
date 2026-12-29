@@ -27,7 +27,10 @@ enum class Window : uint16_t {
 	/* 1 to 99: vehicles. See vehicles.h. */
 	Fleet = 1, Vehicle = 2, Shed = 3, Shop = 4, Groups = 5, Replace = 6, Times = 7, Models = 8,
 	Orders = 9,                            ///< The game has this one itself. It is only here to be opened: about and kind say of which vehicle.
-	/* 100 to 199: for the maps thread. */
+	/* 100 to 199: map, towns, industries, news and playing together. */
+	Map = 100,                             ///< The buttons and the legend beside the map itself: see map.h.
+	Towns = 101, Town = 102, Building = 103, Districts = 104, District = 105,
+	Industries = 106, Industry = 107, NewIndustry = 108, News = 109,
 	/* 200 to 299: for the models thread. */
 };
 
@@ -85,6 +88,7 @@ enum class Need : uint8_t {
 	Place,       ///< Given::place: a click on the map.
 	Vehicle,     ///< Given::id: a click on a vehicle, or on a row of a list of vehicles.
 	Station,     ///< Given::id: a click on a station.
+	Area,        ///< Given::area: 3 to 60 corners, each a click on the map. A double click or a click on the first one ends it.
 	COUNT
 };
 struct Option { int64_t value = 0; const char *icon = ""; std::string text{}; bool enabled = true; std::string why{}; bool now = false; int32_t colour = -1; }; ///< Now: what it is at this moment. Colour: a number in the palette for companies.
@@ -96,7 +100,7 @@ struct Input {
 	Measure measure = Measure::None;
 	std::vector<Option> options;
 };
-struct Given { std::string text; int64_t number = 0; Vec2 place; uint32_t id = 0; };
+struct Given { std::string text; int64_t number = 0; Vec2 place; uint32_t id = 0; std::vector<Vec2> area{}; };
 
 /** How a button looks. The game may show all of them as Normal. */
 enum class Shape : uint8_t {
@@ -143,6 +147,7 @@ struct Cell {
 	bool gap = false;                      ///< In a strip: a place between two things, where the picked ones can go. Small, or shown when something is dragged there.
 	int32_t length = 0;                    ///< In a strip: how long the thing is, in decimetres, to draw wagons to scale. 0: as the text.
 	std::optional<Act> act;                ///< A click on this cell. None: the click is for the row.
+	int32_t rgb = -1;                      ///< A spot in exactly this colour, 0xRRGGBB, for legends. -1: none.
 };
 struct Row {
 	uint64_t key = 0;                      ///< Stable, so that the choice and the place in the list survive.

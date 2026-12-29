@@ -30,3 +30,13 @@ Write `rvui::` before the names, and no `using namespace rvui`: the rules have o
 | Window | Ask | What |
 |---|---|---|
 | `Fleet` | `kind` | List of vehicles. Sort, search, filter by state, cargo, group and station. Start, stop, service, into a group. |
+| `Map` | `tab`, `filter` | Buttons and legend beside the map: see map-window.md. |
+| `Towns` | | All towns. Sort, search, filter. Found a town: size, pattern of the streets, then a click on the map. |
+| `Town` | `about` | Pages: people and growth with the reason, the council with its favours, history. Rename and remove (Creative), freeze. |
+| `Building` | `AboutBuilding(ask, building)` | Why it stands there (`WhyOf`), its plot (floors, garden, turn), protect. The game opens it with a click on a house. |
+| `Districts` | `about`: a town, or 0 | Draw an area (`Need::Area`) for homes, shops, offices, a park... |
+| `District` | `about` | Change it: wish, height, how tight, kind of street, freeze, corners, remove. |
+| `Industries` | | All industries. Sort, search, filter by state and cargo. |
+| `Industry` | `about` | What it needs and makes, stores, history, who comes. |
+| `NewIndustry` | | Every kind with its price: build it at a click on the map, or search for a mine. |
+| `News` | `tab`, `filter` | The list of the past, and which news opens the newspaper. After each click give `WishOf(ask, group)` to `NewsDesk::choice`, and keep the filter between games. |

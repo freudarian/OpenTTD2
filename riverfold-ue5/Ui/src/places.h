@@ -1,0 +1,28 @@
+// Riverfold: what the windows of places share.
+#pragma once
+#include "rvui/places.h"
+
+namespace rvui {
+
+Sheet MakeTowns(const rv::World &w, const Ask &ask);
+Sheet MakeTown(const rv::World &w, const Ask &ask);
+Sheet MakeBuilding(const rv::World &w, const Ask &ask);
+Sheet MakeDistricts(const rv::World &w, const Ask &ask);
+Sheet MakeDistrict(const rv::World &w, const Ask &ask);
+Sheet MakeIndustries(const rv::World &w, const Ask &ask);
+Sheet MakeIndustry(const rv::World &w, const Ask &ask);
+Sheet MakeNewIndustry(const rv::World &w, const Ask &ask);
+Sheet MakeNews(const rv::World &w, const Ask &ask);
+
+/** Another window for the same player. */
+inline Ask Open(const Ask &ask, Window window, uint32_t about = 0) { Ask a; a.window = window; a.company = ask.company; a.player = ask.player; a.count = ask.count; a.eye = ask.eye; a.about = about; return a; }
+inline Act Show(Vec2 p, double far = 500) { Act a; a.look = Look{p, far}; return a; }
+inline int32_t Millimetres(double metres) { return int32_t(std::llround(metres * 1000)); }
+inline bool Creative(const rv::World &w) { return w.Money()->settings[rv::Setting::Creative]; }
+/** Why the council does not listen. Empty: it does, or nobody asks it. */
+std::string CouncilNo(const rv::World &w, const rv::TownData &town, uint8_t company, int32_t least);
+/** Why it cannot be paid. */
+std::string MoneyNo(const rv::World &w, uint8_t company, int64_t cents);
+std::string Capital(std::string text);
+
+} // namespace rvui

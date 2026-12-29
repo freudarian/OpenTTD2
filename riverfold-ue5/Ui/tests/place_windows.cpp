@@ -1,0 +1,151 @@
+// Riverfold: tests of the windows for towns, buildings, districts, industries and news.
+#include "look.h"
+#include "../src/places.h"
+#include "rvui/places.h"
+#include "rv/paper.h"
+
+namespace rvui {
+
+static Ask For(Window window, uint32_t about = 0) { Ask a; a.window = window; a.about = about; a.count = 6; a.company = a.player = 2; return a; }
+static Sheet Look(const World &w, const Ask &a, const std::string &name, bool show = true)
+{
+	const double t = Now();
+	const Sheet s = Make(w, a);
+	const double took = Now() - t;
+	if (show) Show(s);
+	Keep(s, name);
+	const std::string bad = Wrong(s, a);
+	Check(bad.empty() && !s.gone, name + " " + bad + ", ms", took);
+	return s;
+}
+static const Button *ButtonOf(const Sheet &s, int32_t id) { for (const Part &p : s.parts) for (const Button &b : p.buttons) if (b.id == id) return &b; return nullptr; }
+/** Does what a click does. */
+static bool Press(World &w, const Button *b, Ask &ask, const std::string &what, const Given &given = {})
+{
+	if (!b || !b->enabled) { Check(false, what + ": " + (b ? b->why : "no such button")); return false; }
+	const Act a = b->Do(given);
+	Result r;
+	for (const Command &c : a.commands) { r = w.Do(c, Threads); if (!r.ok) break; }
+	const bool ok = a.commands.empty() || r.ok;
+	Check(ok, what + " " + r.message);
+	if (ok && a.go) { ask = *a.go; if (a.about_new) ask.about = r.id; }
+	return ok;
+}
+
+static void TestPlaces()
+{
+	auto world = Busy(3);
+	World &w = *world;
+	const uint8_t me = 2;
+	const TownData *town = nullptr;
+	for (auto &[id, t] : w.Cities()->list) if (!town || t.people > town->people) town = &t;
+	Look(w, For(Window::Towns), "towns");
+	for (int k = 1; k < 6; k++) for (bool d : {false, true}) { Ask a = For(Window::Towns); a.sort = k; a.down = d; const std::string bad = Wrong(Make(w, a), a); if (!bad.empty()) Check(false, bad); }
+	for (int k = 0; k < 3; k++) { Ask a = For(Window::Town, town->id); a.tab = k; Look(w, a, "town" + std::to_string(k)); }
+	BuildingPtr house = w.Cities()->buildings.Near(town->Centre() - Vec2{200, 200}, town->Centre() + Vec2{200, 200}).at(0);
+	Look(w, AboutBuilding(For(Window::Towns), *house), "building");
+	Look(w, For(Window::Districts), "districts");
+	Look(w, For(Window::Industries), "industries");
+	for (int f = 0; f < 6; f++) { Ask a = For(Window::Industries).With(0, f); a.sort = f; const std::string bad = Wrong(Make(w, a), a); if (!bad.empty()) Check(false, bad); }
+	const Industry *factory = nullptr, *mine = nullptr;
+	for (auto &[id, i] : w.Money()->industries) { if (!factory && !SlotsOf(i.kind).in.empty() && !SlotsOf(i.kind).out.empty()) factory = &i; if (!mine && i.Carried(12) > 0) mine = &i; }
+	if (factory) Look(w, For(Window::Industry, factory->id), "factory");
+	if (mine) Look(w, For(Window::Industry, mine->id), "mine");
+	Look(w, For(Window::NewIndustry), "new-industry");
+	Look(w, For(Window::News), "news");
+	Ask wish = For(Window::News);
+	wish.tab = 1;
+	const Sheet wishes = Look(w, wish, "news-wishes");
+	/* Three clicks bring a choice back to where it was. */
+	Ask now = wish;
+	std::vector<int32_t> seen;
+	for (int k = 0; k < 3; k++) { now = *Make(w, now).parts.at(2).rows.at(5).cells.at(2).act->go; seen.push_back(WishOf(now, 5).others); }
+	Check(seen == std::vector<int32_t>{1, 0, 2} && WishOf(now, 5).mine == 2 && WishOf(now, 4).others == 2, "a click changes one kind of news");
+
+	/* What the buttons do. */
+	Ask ask = For(Window::Town, town->id);
+	const uint32_t id = town->id;
+	w.Service()->Judge(id, me, 2000);
+	Press(w, ButtonOf(Make(w, ask), 12), ask, "freezing a town");
+	Check(town->frozen, "it is frozen");
+	Press(w, ButtonOf(Make(w, ask), 12), ask, "and letting it grow");
+	Check(!town->frozen, "it is not frozen");
+	Check(!ButtonOf(Make(w, ask), 11)->enabled, "a name can only be given in Creative");
+	ask.tab = 1;
+	Press(w, ButtonOf(Make(w, ask), 41), ask, "adverts");
+	Press(w, ButtonOf(Make(w, ask), 44), ask, "a statue");
+	Check(!ButtonOf(Make(w, ask), 44)->enabled, "one statue is enough");
+	Ask home = AboutBuilding(ask, *house);
+	Press(w, ButtonOf(Make(w, home), 11), home, "protecting a building");
+	Check(w.Cities()->buildings.Find(house->id, house->p.XY())->kept == me, "it is protected");
+	bool changed = false;
+	for (const BuildingPtr &b : w.Cities()->buildings.Near(town->Centre() - Vec2{300, 300}, town->Centre() + Vec2{300, 300})) {
+		if (b->kept || b->floors <= SpecOf(b->kind).least_floors) continue;
+		Ask a = AboutBuilding(ask, *b);
+		const Sheet s = Make(w, a);
+		const Button *k = ButtonOf(s, 1);
+		if (!k || !k->enabled) continue;
+		Given g;
+		g.number = b->floors - 1;
+		const Result r = w.Do(k->Do(g).commands.at(0), Threads);
+		if (r.ok) { const BuildingPtr after = w.Cities()->buildings.Find(b->id, b->p.XY()); changed = after && after->floors == b->floors - 1; break; }
+	}
+	Check(changed, "a house with one floor less");
+	ask = For(Window::Districts, id);
+	Given area;
+	const Vec2 c = town->Centre();
+	area.area = {c + Vec2{100, 0}, c + Vec2{250, 0}, c + Vec2{250, 150}, c + Vec2{100, 150}};
+	if (Press(w, ButtonOf(Make(w, ask), 21), ask, "drawing a district", area)) {
+		Look(w, ask, "district");
+		Press(w, ButtonOf(Make(w, ask), 4), ask, "it becomes something else");
+		Given g;
+		g.number = 4;
+		Press(w, ButtonOf(Make(w, ask), 10), ask, "at most four floors", g);
+		Check(w.Cities()->districts.back().wish == Wish::Workshops && w.Cities()->districts.back().floors == 4, "and the town knows it");
+		Press(w, ButtonOf(Make(w, ask), 23), ask, "removing it");
+	}
+	ask = For(Window::Towns);
+	bool founded = false;
+	for (int k = 0; k < 400 && !founded; k++) {
+		Given g;
+		g.place = {(k * 977 % 7000) - 3500.0, (k * 1693 % 7000) - 3500.0};
+		const Sheet s = Make(w, ask);
+		const Act a = ButtonOf(s, 22)->Do(g);
+		const Result r = w.Do(a.commands.at(0), Threads);
+		if (r.ok) { founded = true; Ask then = *a.go; then.about = r.id; Look(w, then, "new-town", false); }
+	}
+	Check(founded, "founding a town");
+	ask = For(Window::NewIndustry);
+	bool built = false;
+	for (int k = 0; k < 400 && !built; k++) {
+		const Sheet s = Make(w, ask);
+		Given g;
+		g.place = {(k * 977 % 7000) - 3500.0, (k * 1693 % 7000) - 3500.0};
+		const Button &b = s.parts.at(1).rows.at(size_t(k) % s.parts[1].rows.size()).buttons.at(0);
+		if (!b.enabled) continue;
+		const Act a = b.Do(g);
+		const Result r = w.Do(a.commands.at(0), Threads);
+		if (r.ok) { built = true; Ask then = *a.go; then.about = r.id; Look(w, then, "new-works", false); }
+	}
+	Check(built, "founding an industry");
+	/* In Creative more is possible. */
+	w.Do({0, EconomyCommand{ChangeSetting{Setting::Creative, 1}}, 0}, Threads);
+	if (Creative(w)) {
+		ask = For(Window::Town, id);
+		Given g;
+		g.text = "Bellwater Cross";
+		Press(w, ButtonOf(Look(w, ask, "town-creative", false), 11), ask, "another name", g);
+		Check(town->name == g.text, town->name);
+	} else std::printf("     Creative cannot be chosen later\n");
+	/* What is gone says so. */
+	for (Window k : {Window::Town, Window::Building, Window::District, Window::Industry}) Check(Make(w, For(k, 999999)).gone, "a window about nothing is gone");
+}
+
+} // namespace rvui
+
+int main()
+{
+	rvui::TestPlaces();
+	std::printf("%d failed\n", failures);
+	return failures != 0;
+}
