@@ -181,6 +181,8 @@ struct Node {
 using NodePtr = std::shared_ptr<const Node>;
 
 struct Hit { uint32_t edge = 0; double s = 0, distance = 1e18; };
+/** A place where an edge crosses another one at the same height, without a node: two tracks, or a road and a track. */
+struct Meet { double s = 0; uint32_t edge = 0; double other = 0; };
 
 class Network {
 public:
@@ -191,6 +193,9 @@ public:
 	const Node *GetNode(uint32_t id) const { return id < this->nodes.size() ? this->nodes[id].get() : nullptr; }
 	std::vector<uint32_t> Near(double x0, double y0, double x1, double y1) const; ///< Edges that may touch a rectangle, in order of id.
 	Hit Nearest(Vec2 p, double reach, Kind kind, bool tunnels = false) const; ///< Tunnels only count when asked.
+	/** Where this road or track crosses others at the same height, from a to b. It follows from the lines, so it is never saved. After building, ask it
+	 * for the new edges: the edges it names must be drawn again too. */
+	std::vector<Meet> MeetsOf(uint32_t edge) const;
 	Hit NearestDoor(Vec2 p, double reach) const; ///< The nearest road where houses can have their door.
 
 	/* For a network that is not in the world yet. */

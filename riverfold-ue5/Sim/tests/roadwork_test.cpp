@@ -348,7 +348,7 @@ static void TestWild(uint32_t seed)
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xfb0cf95ab5801d49;
+	constexpr uint64_t EXPECTED = 0x8c076858428957cd;
 	uint64_t digest[2];
 	const NewGame game = Rich(3);
 	auto play = [&](int k) {

@@ -378,6 +378,26 @@ static void TestArea()
 	auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
 	Check(copy && copy->Digest() == w.Digest() && copy->Signs().size() == 1 && copy->Bought()->At(p) == 1, "land and signs are saved " + why);
 	Check(w.Do({1, PutSign{sign, 0, 0, ""}}, Threads).ok && w.Signs().empty(), "and the sign goes");
+	/* Where lines cross at the same height, seen from both. */
+	for (const Kind kind : {Kind::Road, Kind::Track}) {
+		const Hit on = w.Net()->Nearest(b.middle, 50, Kind::Track);
+		const Vec2 at = w.Net()->GetEdge(on.edge)->path.At(on.s), along = w.Net()->GetEdge(on.edge)->path.Direction(on.s), side = kind == Kind::Road ? along.Left() : along + along.Left() * 0.6;
+		const size_t none = w.Net()->MeetsOf(on.edge).size();
+		r = w.Do(Line(kind, at - side * 60, at + side * 60), Threads);
+		const std::vector<Meet> meets = w.Net()->MeetsOf(on.edge);
+		bool both = r.ok && none == 0 && meets.size() == 1 && std::abs(meets[0].s - on.s) < 0.1;
+		if (both) {
+			const std::vector<Meet> back = w.Net()->MeetsOf(meets[0].edge);
+			const Edge &o = *w.Net()->GetEdge(meets[0].edge);
+			both = back.size() == 1 && back[0].edge == on.edge && std::abs(back[0].s - meets[0].other) < 0.001 && (kind == Kind::Track || (o.crossings.size() == 1 && std::abs(o.crossings[0] - back[0].s) < 0.01));
+		}
+		Check(both, std::string(kind == Kind::Road ? "a road" : "a track") + " crosses the track, seen from both " + r.message, double(meets.size()));
+		w.Do({1, Undo{}}, Threads);
+	}
+	size_t meets = 0;
+	const double t0 = Now();
+	for (size_t i = 1; i < w.Net()->edges.size(); i++) meets += w.Net()->MeetsOf(uint32_t(i)).size();
+	Check(Now() - t0 < 200 && meets % 2 == 0, "found quickly for all lines", Now() - t0);
 	/* A setting. */
 	Check(w.Do({1, EconomyCommand{ChangeSetting{Setting::LevelCrossings, 0}}}, Threads).ok, "no more level crossings");
 	const Vec2 way = (w.Net()->GetEdge(w.Net()->Nearest(b.middle, 50, Kind::Track).edge)->path.Direction(w.Net()->Nearest(b.middle, 50, Kind::Track).s)).Left();
@@ -475,7 +495,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x23c76f44eaba2f25;
+	constexpr uint64_t EXPECTED = 0xc240e5639b5579e1;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);

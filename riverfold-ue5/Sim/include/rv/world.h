@@ -340,6 +340,7 @@ private:
 	uint32_t BuyFor(const Rival &r, RivalLine &l);
 	void LookAfter(Rival &r, RivalLine &l);
 	void KeepHouse(Rival &r);
+	void TakeOver(Rival &r);
 	void Think(Rival &r);
 	void StepRivals();
 	/* Ships: see ship_world.cpp. */

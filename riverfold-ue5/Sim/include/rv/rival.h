@@ -35,15 +35,16 @@ struct RivalLine {
 	int32_t begun = 0;                 ///< Day.
 	int32_t bought = 0;                ///< Day of the last vehicle.
 	bool closing = false;              ///< It loses money: the vehicles go, and then everything else.
-	uint8_t loop = 0;                  ///< Of a railway: 0 none yet, 1 two trains can pass each other halfway, 2 there is no place for that.
+	uint8_t loop = 0;                  ///< Of a railway: 0 or 1 more places to pass each other can be built, 2 there is no room for more.
 	uint32_t looked = 0;               ///< Places where it has tried that.
+	uint32_t loops = 0;                ///< Places where trains pass each other, with a track for each direction. One more train than these can never lock the line.
 	int32_t size = 0;                  ///< Of ships: decimetres of water in the docks. Of aircraft: the size of the airports.
 	template <class S, class A> static void Fields(S &s, A &a)
 	{
 		a(s.kind, s.id, s.cargo, s.from, s.to, s.stops[0], s.stops[1], s.yard, s.at[0].x, s.at[0].y, s.at[1].x, s.at[1].y, s.shed.x, s.shed.y, s.vehicles);
 		a.Pairs(s.track);
 		a(s.wanted, s.income, s.begun, s.bought, s.closing);
-		a.Since(2, s.size); a.Since(2, s.loop); a.Since(2, s.looked);
+		a.Since(2, s.size); a.Since(2, s.loop); a.Since(2, s.looked); a.Since(3, s.loops);
 	}
 };
 
