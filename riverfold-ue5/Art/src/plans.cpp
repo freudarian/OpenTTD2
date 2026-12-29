@@ -445,8 +445,9 @@ Piece PieceAt(int i)
 		"Garden_Shed", "Glass_House", "Vegetables", "Beans", "Plank_Fence", "Garden_Wall", "Stone_Path", "Patio", "Wall_Fruit", "Wall_Roses", "Compost", "Bird_Table", "Tree_Grate", "Litter", "Bike_Stand", "Awning_Plain", "Awning_Round", "Awning_Board",
 		"Hedge_Long", "Pickets_Long", "Plank_Long", "Wall_Long", "Border", "Shutters_Box", "Shop_Flowers", "Shop_Hats", "Shop_Books", "Shop_Toys", "Flower_Stand", "Book_Cart", "Cafe_Set", "Menu_Board", "Grill", "Trampoline", "Paddling_Pool", "Sled", "Clay_Jars", "Shade_Seat", "Mud_Wall", "Mosaic", "Water_Pump", "Flower_Ring", "Adobe_Blank", "Adobe_Window", "Adobe_Screen", "Adobe_Door", "Adobe_Shop", "Adobe_Corner", "Adobe_Foot", "Adobe_Top", "Adobe_Roof", "Adobe_Dome", "Adobe_Post", "Shade_Cloth",
 		"Row_Boat", "Oar", "Rower", "Dinghy", "Sail_Left", "Sail_Right", "Fishing_Boat", "Canoe", "Swan_Boat", "Angler", "Jetty", "Jetty_Head", "Boat_Hut", "Beach_Hut", "Deck_Chair", "Float_Mark", "Crab_Pots", "Grey_Heron", "Driftwood", "Fish",
-		"Log_Blank", "Log_Window", "Log_Door", "Log_Gate", "Log_Corner", "Log_Gable_Small", "Log_Gable_Large", "Turf_Small", "Turf_Large", "Thatch_Small", "Thatch_Large", "Adobe_Gate", "Vault", "Vault_End", "Head_Clad", "Sheep", "Sheep_Head", "Pig",
-		"Canopy_Tile", "Canopy_Glass", "Canopy_Turf", "Canopy_Thatch", "Canopy_Cloth", "Canopy_Slim_Tile", "Canopy_Slim_Glass", "Canopy_Slim_Turf", "Canopy_Slim_Thatch", "Canopy_Slim_Cloth",
+		"Log_Blank", "Log_Window", "Log_Door", "Log_Gate", "Log_Corner", "Log_Gable_Small", "Log_Gable_Large", "Shingle_Small", "Shingle_Large", "Thatch_Small", "Thatch_Large", "Adobe_Gate", "Vault", "Vault_End", "Head_Clad", "Sheep", "Sheep_Head", "Pig",
+		"Canopy_Tile", "Canopy_Glass", "Canopy_Shingle", "Canopy_Thatch", "Canopy_Cloth", "Canopy_Slim_Tile", "Canopy_Slim_Glass", "Canopy_Slim_Shingle", "Canopy_Slim_Thatch", "Canopy_Slim_Cloth",
+		"Site_Ground", "Site_Foot", "Site_String", "Brick_Run", "Post_Wood", "Post_Steel", "Joist_Wood", "Joist_Steel", "Knee_Wood", "Site_Boards", "Site_Slab", "Rafters", "Scaffold", "Scaffold_End", "Scaffold_Ladder", "Scaffold_Net", "Hoist_Arm", "Hoist_Bucket", "Brick_Pallet", "Site_Hut", "Site_Fence", "Site_Board", "Barrow", "Privy", "Cement_Bags", "Digger_Tracks", "Digger_Body", "Digger_Boom", "Digger_Stick", "Digger_Scoop", "Roller_Body", "Roller_Drum", "Road_Cone", "Works_Sign", "Works_Tent", "Clay_Tubes", "Earth_Heap", "Tar_Pot", "Hammer", "Shovel", "Broom", "Trumpet", "Drum", "Drum_Stick", "Hand_Flag", "Bunting", "Feast_Pole", "Flower_Arch", "Confetto", "Owner_Statue", "Statue_Bed", "Way_Board", "Way_Hut", "Load_Box", "Load_Pen", "Strong_Box",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
@@ -484,6 +485,10 @@ int TreePiece(Wild kind, bool snow, bool dying, uint32_t pick)
 int DetailOf(int i)
 {
 	if (i < piece::WINDOW) return 0;
+	if (i >= piece::SITE_GROUND) {
+		if (i == piece::SITE_STRING || i == piece::BARROW || i == piece::CEMENT_BAGS || i == piece::STRONG_BOX || i == piece::ROAD_CONE || (i >= piece::HAMMER && i <= piece::HAND_FLAG) || i == piece::CONFETTO || i == piece::STATUE_BED) return 3;
+		return i == piece::SITE_GROUND || i == piece::POST_WOOD || i == piece::POST_STEEL || i == piece::JOIST_WOOD || i == piece::JOIST_STEEL || i == piece::RAFTERS || i == piece::SCAFFOLD || i == piece::SCAFFOLD_NET || i == piece::OWNER_STATUE ? 0 : i == piece::BRICK_PALLET || i == piece::PRIVY || i == piece::BUNTING || i == piece::EARTH_HEAP || i == piece::CLAY_TUBES || i == piece::TAR_POT || i == piece::LOAD_BOX || i == piece::LOAD_PEN || i == piece::KNEE_WOOD || i == piece::SCAFFOLD_LADDER ? 2 : 1;
+	}
 	if (i >= piece::CANOPY_TILE) return 0;
 	if (i >= piece::LOG_BLANK) return i >= piece::SHEEP ? 3 : 0;
 	if (i >= piece::ROW_BOAT) return i == piece::JETTY || i == piece::JETTY_HEAD || i == piece::BOAT_HUT || i == piece::BEACH_HUT ? 2 : 3;

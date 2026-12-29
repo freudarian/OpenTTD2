@@ -1,5 +1,6 @@
 // Riverfold: how people and animals move. See life.h.
 #include "rvart/life.h"
+#include "rvart/build.h"
 #include <algorithm>
 
 namespace rv::art {
@@ -402,6 +403,59 @@ void PoseSitter(const Frame &seat, uint64_t seed, const LifeView &v, List &out)
 	const bool reads = r.Chance(.35);
 	const V3 a = doll.Reach(body, 1, reads ? 1.0 : .62), b = doll.Reach(body, -1, reads ? 1.0 : .55);
 	if (reads) Add(out, piece::NEWSPAPER, Upright(seat, Mix(a, b, .5)).Tipped(-.35));
+}
+
+/* ---- People who work, or who cheer. See build.h. ---- */
+
+void PoseCrew(std::span<const Crew> crew, bool coats, uint64_t seed, const LifeView &v, List &out)
+{
+	int n = 0;
+	for (const Crew &c : crew) {
+		const uint64_t who = seed * 641 + n++;
+		if (!Near(c.at.o, v)) continue;
+		Random r = Dice(who, 23);
+		Someone p = SomeoneOf(who, v.year, !coats && c.doing < Doing::Drum && r.Chance(.22) ? 0 : 1);
+		p.hold = Nothing;
+		if (coats) { p.body = v.year < 1965 || r.Chance(.6) ? piece::BODY_WORKER : piece::BODY_CASUAL; constexpr uint32_t OLD[] = {0x5D6F86, 0x7A6A52, 0x8A4A3A, 0x5F6B4A}; p.coat = v.year >= 1970 ? Rgb(r.Chance(.6) ? 0xF08A2C : 0xE6D23A) : Rgb(OLD[r.Below(4)]); p.legs = Rgb(r.Chance(.5) ? 0x3E5170 : 0x5A4A3A); Fit(p); }
+		if (c.doing == Doing::Drum || c.doing == Doing::Blow) { if (p.skirt || p.body == piece::BODY_WORKER) p.body = piece::BODY_GENT; p.coat = Rgb(0xB8352F); p.legs = Rgb(0x2F3A4E); Fit(p); }
+		const double t = v.seconds + r.In(0, 60);
+		/* How far the body bends, and both arms forward. */
+		double bend = 0, left = .1, right = .1, hop = 0, turn = 0;
+		const double beat = std::sin(t * 5.2);
+		switch (c.doing) {
+			case Doing::Hammer: { const double u = t * 1.15 - std::floor(t * 1.15); right = u < .7 ? 1.0 + 1.1 * Soft(u / .7) : 2.1 - 1.1 * Soft((u - .7) / .14); left = .95; bend = .10; break; }
+			case Doing::Shovel: { const double u = t / 3.2 - std::floor(t / 3.2), up = Soft(u / .35) - Soft((u - .6) / .3); bend = .42 - .30 * up; left = 1.05 + .15 * up; right = .55 + .35 * up; turn = .5 * up; break; }
+			case Doing::Sweep: left = .80 + .12 * beat; right = .45 - .12 * beat; bend = .16; turn = .16 * beat; break;
+			case Doing::Point: { const double u = Soft(std::sin(t * .6) * 3); right = .1 + 1.45 * u; left = .15; turn = .25 * std::sin(t * .3); break; }
+			case Doing::Look: left = right = .75; turn = .35 * std::sin(t * .4); break; // With a drawing.
+			case Doing::Cheer: { const double joy = .5 + .5 * std::sin(t * .8); left = 2.5 + .30 * std::sin(t * 7); right = 2.5 + .30 * std::sin(t * 7 + 1); hop = joy > .55 ? .10 * std::abs(std::sin(t * 6)) : 0; break; }
+			case Doing::Wave: right = 2.55 + .22 * std::sin(t * 6.5); break;
+			case Doing::Drum: left = .75 + .18 * std::sin(t * 9); right = .75 - .18 * std::sin(t * 9); break;
+			case Doing::Blow: right = 1.75 + .03 * beat; left = .15; bend = -.10; break;
+			default: break;
+		}
+		const Frame g = Sized(c.at.Moved({0, 0, hop}).Turned(turn), p.size);
+		Doll doll{out, p};
+		/* The feet stay below: the hips go back when somebody bends. */
+		const double lean = std::max(0.0, bend) * .35, foot = std::max(Reach(lean, lean), Reach(0, 0));
+		const Frame legs = g.Moved({-.06 * bend, 0, foot}), hip = legs.Tipped(bend);
+		doll.Put(p.body, hip, p.coat);
+		for (double k : {1.0, -1.0}) doll.Limb(legs, k, .05 * k * (c.doing <= Doing::Sweep), .02);
+		const V3 a = doll.Reach(hip, 1, left), b = doll.Reach(hip, -1, right);
+		/** A tool whose x points along `way`. */
+		auto tool = [&](int what, V3 at, V3 way, V3 tint = PLAIN) { Frame f; f.o = at; f.x = Norm(way); f.y = Norm(Cross(g.z, f.x)); if (Len(Cross(Norm(g.z), f.x)) < .05) f.y = Norm(g.y); f.z = Cross(f.x, f.y); Add(out, what, f, tint); };
+		const V3 x = Norm(g.x), z = Norm(g.z), y = Norm(g.y);
+		switch (c.doing) {
+			case Doing::Hammer: tool(piece::HAMMER, b, x * std::cos(1.9 - right) + z * std::sin(right - 1.0) * 1.0 + x * .2); break;
+			case Doing::Shovel: tool(piece::SHOVEL, Mix(a, b, .35), a - b + x * .05 - z * .12); break;
+			case Doing::Sweep: tool(piece::BROOM, a, x * .55 - z * .95); break;
+			case Doing::Look: Add(out, piece::NEWSPAPER, Upright(g, Mix(a, b, .5)).Tipped(-.6)); break;
+			case Doing::Wave: { Frame f = Plain(g); f.o = b; constexpr uint32_t ALL[] = {0xD8503C, 0x3F7FB0, 0xE9B23C, 0x5FA04E}; Add(out, piece::HAND_FLAG, f.Rolled(-.3 * std::sin(t * 6.5)), Rgb(ALL[r.Below(4)])); break; }
+			case Doing::Drum: Add(out, piece::DRUM, Plain(g), Rgb(0x2F6B9E)); tool(piece::DRUM_STICK, a, x * .8 - y * .35 - z * .15); tool(piece::DRUM_STICK, b, x * .8 + y * .35 - z * .15); break;
+			case Doing::Blow: tool(piece::TRUMPET, b + z * .04, x + z * .12); break;
+			default: break;
+		}
+	}
 }
 
 /* ---- Animals. ---- */

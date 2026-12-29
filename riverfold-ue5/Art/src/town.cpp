@@ -1,5 +1,6 @@
 // Riverfold: rules that put the buildings of a town together. This runs in the game, and is safe on any thread.
 #include "rvart/adobe.h"
+#include "rvart/build.h"
 #include "rvart/yard.h"
 #include "rvart/head.h"
 #include "rvart/station.h"
@@ -951,8 +952,8 @@ private:
 	{
 		const bool cold = this->clime == Clime::Cold, jungle = this->clime == Clime::Hot, toy = this->clime == Clime::Toy, brick = !cold && !jungle && !toy && !small && this->r.Chance(.35);
 		const int walls = brick ? piece::BRICK_BLANK : cold ? piece::LOG_BLANK : piece::WOOD_BLANK;
-		const bool slate = this->r.Chance(.5), turf = cold && this->r.Chance(.65);
-		const int roof = turf ? piece::TURF_SMALL : jungle ? piece::THATCH_SMALL : piece::WORKS_ROOF + (slate ? 0 : 1) * (static_cast<int>(Cover::Pantile) - static_cast<int>(Cover::Slate)) + static_cast<int>(Cover::Slate);
+		const bool slate = this->r.Chance(.5) || cold, shingles = cold && this->r.Chance(.65);
+		const int roof = shingles ? piece::SHINGLE_SMALL : jungle ? piece::THATCH_SMALL : piece::WORKS_ROOF + (slate ? 0 : 1) * (static_cast<int>(Cover::Pantile) - static_cast<int>(Cover::Slate)) + static_cast<int>(Cover::Slate);
 		const V3 tiles = RoofTint(seed + 5, seed, slate);
 		const V3 paint = brick ? this->Bricks() : cold ? this->Pick({0xC08A55, 0xA06B40, 0x8A5A3A, 0xD2A56E, 0xA83A2C, 0xB5482F, 0xD9A441, 0x5C7F93}) : jungle ? this->Pick({0xE8D7B0, 0x8FC0B4, 0xF1EADA, 0xE9B77A, 0x9CC48A, 0xE0A08A, 0x7FB3C9}) : this->Pick({0xB4452F, 0xC9B08A, 0x8FB3C4, 0xE8D7B0, 0x7FA07A, 0xD9A868, 0xF1EADA, 0xB98A62});
 		const auto one = [this](int side, int floor, int i, int count) { return floor == 0 && side % 2 == 0 && i == count / 2 ? 2 : side % 2 == 0 && floor > 0 && i == count / 2 ? 0 : this->r.Chance(.8) ? 1 : 0; };
@@ -1342,6 +1343,20 @@ Lot LotOf(const TownArt &art)
 	lot.depth = high.x - low.x;
 	lot.frame = art.frame.Moved({x + (low.x + high.x) / 2, (low.y + high.y) / 2, 0});
 	return lot;
+}
+
+BuildSiteArt SiteOf(const TownArt &art)
+{
+	BuildSiteArt a;
+	const Lot lot = LotOf(art);
+	a.frame = lot.frame; a.width = lot.width; a.depth = lot.depth; a.left = art.left; a.right = art.right; a.seed = art.seed; a.year = art.year; a.front = std::max(0.0, art.front); a.floors = std::max(1, art.floors);
+	const bool plan = lot.width != art.width || lot.depth != art.depth;
+	if (plan) { a.height = 0; for (const Volume &v : PlanOf(BodyOf(art.kind, art.clime)).volumes) a.height = std::max(a.height, v.z1); a.floors = std::max(1, static_cast<int>(std::lround(a.height / 2.9))); }
+	else a.height = art.floors <= 1 ? CITY_BASE : CITY_BASE + (art.floors - 1) * CITY_FLOOR;
+	a.pitched = plan;
+	Random r(art.seed ^ 0x51AB); constexpr uint32_t WALLS[] = {0xDB8E70, 0xE0A67E, 0xD07F68, 0xE6C8A4}; a.wall = Rgb(WALLS[r.Below(4)]);
+	if (art.ground) { const Frame from = art.frame, to = lot.frame; a.ground = [land = art.ground, from, to](double x, double y) { const V3 d = to.At({x, y, 0}) - from.o; return land(Dot(d, from.x), Dot(d, from.y)); }; }
+	return a;
 }
 
 TownLook BuildTown(const TownArt &art) { if (art.clime == Clime::Hot && HasAdobe(art.kind)) return BuildAdobe(art); return Builder(art).Run(); }

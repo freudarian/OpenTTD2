@@ -65,10 +65,10 @@ Two pieces are new: `Station_Halt` and `Station_Glass`. The town station is buil
 
 **No two the same.** Off by default. Set `varied`, `clime` and `dry` in both `StationArt` and `PlatformSite` (as for industries), and `PlatformSite::station` to the same number for all platforms of a station. `StationAccent(station, clime)` gives a colour for ironwork and signs that differs for each station; use the colour of the company instead if you like that more.
 
-- Village: the house with other walls and roofs, or a hall of boards or bricks with a gable and one or two wings. Logs and turf in the north, pale walls with a dome in the desert, boards and thatch in the jungle, sweet colours in the toy world.
+- Village: the house with other walls and roofs, or a hall of boards or bricks with a gable and one or two wings. Logs under dark shingles or slate in the north, pale walls with a dome in the desert, boards and thatch in the jungle, sweet colours in the toy world.
 - Halt: other colours, fences, beds and trees, and small houses of logs, boards with thatch, or pale walls with round roofs.
 - Town: the tower at either end or left out, more colours, and other things before it. The glass hall keeps its shape.
-- Platforms: roofs of slate, tiles, glass, turf, thatch or striped cloth (`CanopyLook`), seats in other colours, jars or planters, and one special thing for each station: a shelter, a kiosk, luggage or a tree.
+- Platforms: roofs of slate, tiles, glass, wooden shingles, thatch or striped cloth (`CanopyLook`), seats in other colours, jars or planters, and one special thing for each station: a shelter, a kiosk, luggage or a tree.
 
 `rvart_export station.bin -(20000 + C * 100 + S * 10 + L)` writes one: `C` 1 to 5 as for industries, `S` a seed, `L` the look 0 to 3.
 
@@ -93,12 +93,14 @@ The building is 23 m wide and 8 m deep. Its middle stands 6.1 m or more behind t
 
 A long platform gets more of each piece, never stretched ones. The rules keep benches away from posts and stairs.
 
+## Waiting people and goods, and the first arrival
+
+See [BUILDING-SITES.md](BUILDING-SITES.md).
+
 ## Later
 
 - Moving parts are pieces of their own with a turning point: the hands of the clock, barriers, doors.
 - Lamps, clocks and windows use the surface `Lamp` or `Glass`, for lights at night.
-- Waiting people and cargo stand on places that `BuildPlatform` can give as well: free spots along the edge, in order of distance.
-- Flags for the first arrival: a piece that is only placed for the celebration.
 
 ## What comes next
 

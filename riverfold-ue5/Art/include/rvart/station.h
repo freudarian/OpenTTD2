@@ -7,7 +7,7 @@ namespace rv::art {
 constexpr double PLATFORM_HEIGHT = .76; ///< Above the top of the rails.
 
 /** What covers the roofs over platforms. */
-enum class CanopyLook : uint8_t { Slate, Tile, Glass, Turf, Thatch, Cloth, End };
+enum class CanopyLook : uint8_t { Slate, Tile, Glass, Shingle, Thatch, Cloth, End };
 constexpr int CANOPY_LOOKS = static_cast<int>(CanopyLook::End);
 
 struct PlatformSite {

@@ -75,7 +75,7 @@ struct WorksArt {
 	std::vector<WorksPart> parts;
 	uint64_t seed = 0;
 	V3 goods = Rgb(0x2A2B2E); ///< Colour of what lies on its heaps and belts.
-	Clime clime = Clime::Mild; ///< Of the map: logs and turf in the north, and pale blocks with flat or round roofs in the dry south.
+	Clime clime = Clime::Mild; ///< Of the map: logs and dark wooden roofs in the north, and pale blocks with flat or round roofs in the dry south.
 	bool dry = true;          ///< Only for Hot: false where jungle grows. Then boards and thatch.
 	bool varied = false;      ///< Every industry gets its own shapes, colours and small things. The game should set it.
 	std::function<double(double x, double y)> ground; ///< Height of the land in the world, for the small things. Empty: as high as the nearest part.

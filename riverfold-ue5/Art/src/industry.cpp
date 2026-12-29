@@ -67,6 +67,17 @@ void Repaint(Colours &c, const WorksArt &works, Random &r)
 	if (c.shed != Walls::Brick) c.second = board;
 	if (c.hall == Walls::Wood) c.wall = r.Chance(.5) ? board : pick({0xB4452F, 0xC9B08A, 0x8FB3C4, 0xE8D7B0, 0x7A5236, 0x7FA07A, 0xD9A868, 0xF1EADA});
 	if (r.Chance(.4)) c.cover = c.cover == Cover::Slate ? Cover::Pantile : Cover::Slate;
+	/* Bricks belong to the mild world, and to power stations and furnaces everywhere. */
+	if (works.clime == Clime::Cold || (works.clime == Clime::Hot && !works.dry)) {
+		const bool cold = works.clime == Clime::Cold;
+		if (c.hall == Walls::Brick && !dark) { c.hall = Walls::Wood; c.wall = cold ? pick({0xA8342A, 0xB5482F, 0xC98F35, 0x5C7F93, 0x9A3B2E}) : pick({0xF1EADA, 0x8FC0B4, 0xE9B77A, 0x9CC48A, 0x7FB3C9}); }
+		if (c.shed == Walls::Brick && !dark) { c.shed = Walls::Wood; c.second = cold ? pick({0xA8342A, 0xC98F35, 0xC08A55}) : pick({0xE8D7B0, 0x8FC0B4, 0xE0A08A}); }
+		if (cold && !dark && c.hall == Walls::Wood && style == Style::Factory) return; // Painted boards, for logs don't reach four floors.
+	}
+	if (works.clime == Clime::Toy) {
+		c.wall = pick({0xF29BB8, 0x8FD8CC, 0xF6D26A, 0xBFA6EA, 0xA9D67C, 0xF7B27A, 0x8CC6F0}); c.second = pick({0xFFF1DC, 0xF6BBD0, 0xC4ECE4, 0xFBE3A0, 0xD9CAF6});
+		c.steel = pick({0xE0568A, 0x3FA9A0, 0xE8A020, 0x7A5AC0, 0xE0702E});
+	}
 	if (works.clime == Clime::Cold) {
 		const V3 log = pick({0xC08A55, 0xA06B40, 0x8A5A3A, 0xD2A56E, 0xA83A2C, 0xB5482F});
 		if (c.hall == Walls::Wood) { c.hall = Walls::Log; c.wall = log; }
@@ -88,7 +99,9 @@ public:
 			constexpr V3 SLATES[] = {{1, 1, 1}, {1.35, 1.08, .84}, {1.05, 1.12, .82}, {.72, .74, .80}, {1.5, 1.0, .82}}; // Blue, grey, green, dark and purple brown.
 			const V3 stone = SLATES[this->r.Below(5)];
 			this->slate = {this->slate.x * stone.x, this->slate.y * stone.y, this->slate.z * stone.z};
-			this->turf = works.clime == Clime::Cold && this->r.Chance(.6);
+			this->shingles = works.clime == Clime::Cold && this->r.Chance(.6);
+			if (works.clime == Clime::Cold) this->c.cover = Cover::Slate;
+			if (works.clime == Clime::Toy) { constexpr uint32_t SWEET[] = {0xE8568C, 0x46B8A8, 0xF08A3C, 0x8A62D0, 0xE04A4A, 0x4A9AE0}; const V3 want = Rgb(SWEET[this->r.Below(6)]), t = Rgb(0xCF6240), s = Rgb(0x5E7186); this->tile = {want.x / t.x, want.y / t.y, want.z / t.z}; this->slate = {want.x / s.x, want.y / s.y, want.z / s.z}; }
 			this->clay = Rgb(MUD[this->r.Below(6)]); this->cloth = Rgb(CLOTHS[this->r.Below(5)]);
 			this->rings = this->r.Below(5); this->clad = this->r.Chance(.45);
 		}
@@ -104,7 +117,7 @@ public:
 	/* Only when every industry is different. */
 	static constexpr uint32_t MUD[] = {0xF6EBD4, 0xEAD2A6, 0xE2BC90, 0xF7F2E6, 0xE8C2A6, 0xDDB183}, CLOTHS[] = {0xC9583C, 0x2F7F8A, 0xE0A63A, 0x7A4A8A, 0x4E7F5A};
 	V3 tile{1, 1, 1}, slate{1, 1, 1}, clay{1, 1, 1}, cloth{1, 1, 1};
-	bool turf = false, clad = false;
+	bool shingles = false, clad = false;
 	int rings = 0;
 	std::vector<std::pair<V3, double>> busy; ///< Small things around the parts, with their radius.
 	/** How a part of a building is made. `main` is the side with the gate or -1 for the old rule, and `shut` has one bit for each side that another part covers. */
@@ -201,7 +214,7 @@ public:
 			if (teeth) { for (int i = 0; i < bays; i++) this->Add(piece::SAW_TOOTH, nave.Moved({0, (i + .5 - bays / 2.0) * p.width / bays, 0}), paint, {span / SPAN_LARGE, p.width / bays / 4, 1}); continue; }
 			const int large = nominal == SPAN_LARGE ? 1 : 0;
 			const V3 stretch{span / nominal, wide / BAY_WIDE, rise / (nominal / 2 * WORKS_PITCH)};
-			const int roof = this->turf && !brick ? piece::TURF_SMALL + large : this->Jungle() && !brick ? piece::THATCH_SMALL + large : piece::WORKS_ROOF + large * 2 + static_cast<int>(cover);
+			const int roof = this->shingles && !brick ? piece::SHINGLE_SMALL + large : this->Jungle() && !brick ? piece::THATCH_SMALL + large : piece::WORKS_ROOF + large * 2 + static_cast<int>(cover);
 			const V3 tint = cover == Cover::Slate ? this->slate : this->tile;
 			for (int i = 0; i < bays; i++) this->Add(roof, nave.Moved({0, (i + .5 - bays / 2.0) * wide, 0}), tint, stretch);
 			for (int side : {-1, 1}) if (!(make.shut >> (side > 0 ? 2 : 0) & 1)) this->Add((brick ? piece::BRICK_GABLE_SMALL : piece::WOOD_GABLE_SMALL + log) + large, nave.Turned(side > 0 ? Pi / 2 : -Pi / 2).Moved({p.width / 2, 0, 0}), paint, {1, span / nominal, stretch.z});
@@ -253,7 +266,7 @@ public:
 		bool belt = style == Style::Sawmill && main;
 		for (const WorksPart &q : this->works.parts) if (q.kind == Part::Belt && this->Nearest(q, Part::Hall) == &p) belt = true;
 		const double pick = this->r.Unit();
-		const bool can_teeth = main && brick && !tall && !belt && p.height > 8 && (style == Style::Factory || style == Style::Paper || style == Style::Food || style == Style::Port);
+		const bool can_teeth = this->works.clime != Clime::Toy && main && brick && !tall && !belt && p.height > 8 && (style == Style::Factory || style == Style::Paper || style == Style::Food || style == Style::Port);
 		if (can_teeth && pick < (style == Style::Factory ? .45 : .22)) { Make make; make.teeth = true; this->Hall(p, walls, paint, cover, monitor, tall, make); return; }
 		auto part = [&](double x, double y, double wide, double deep, double high, bool across, int shut, bool bare, bool roof) {
 			WorksPart q = p;

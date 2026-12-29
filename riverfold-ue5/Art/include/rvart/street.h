@@ -36,7 +36,9 @@ enum class Body : uint8_t {
 enum class Finish : uint8_t { Plaster, Brick, Timber, Boards, Stone, Log, Block, Cake, End };
 /** The order of rv::Climate. Hot is the south. */
 enum class Clime : uint8_t { Mild, Cold, Hot, Toy };
-/** For the north Pantile stands for turf and Slate for wooden shingles; in the toy world they are scales and icing. */
+/** The part of the cabins of the north with grass on their roof, 0 to 1. All others have dark wood or slate. */
+constexpr double GRASS_ROOFS = 0;
+/** For the north Pantile stands for grass and Slate for wooden shingles; in the toy world they are scales and icing. */
 enum class Cover : uint8_t { Pantile, Slate, End };
 
 constexpr int BODIES = static_cast<int>(Body::End), FINISHES = static_cast<int>(Finish::End), COVERS = static_cast<int>(Cover::End);
@@ -148,8 +150,9 @@ namespace piece {
 		HEDGE_LONG, PICKETS_LONG, PLANK_LONG, WALL_LONG, BORDER, SHUTTERS_BOX, SHOP_FLOWERS, SHOP_HATS, SHOP_BOOKS, SHOP_TOYS, FLOWER_STAND, BOOK_CART, CAFE_SET, MENU_BOARD, GRILL, TRAMPOLINE, PADDLING_POOL, SLED, CLAY_JARS, SHADE_SEAT, MUD_WALL, MOSAIC, WATER_PUMP, FLOWER_RING, ADOBE_BLANK, ADOBE_WINDOW, ADOBE_SCREEN, ADOBE_DOOR, ADOBE_SHOP, ADOBE_CORNER, ADOBE_FOOT, ADOBE_TOP, ADOBE_ROOF, ADOBE_DOME, ADOBE_POST, SHADE_CLOTH, ///< Long parts, more shops, gardens of other climates and houses of the south.
 		ROW_BOAT, OAR, ROWER, DINGHY, SAIL_LEFT, SAIL_RIGHT, FISHING_BOAT, CANOE, SWAN_BOAT, ANGLER, JETTY, JETTY_HEAD, BOAT_HUT, BEACH_HUT, DECK_CHAIR, FLOAT_MARK, CRAB_POTS, GREY_HERON, DRIFTWOOD, FISH, ///< Small boats and banks. See shore.h.
 		LOG_BLANK, LOG_WINDOW, LOG_DOOR, LOG_GATE, LOG_CORNER, LOG_GABLE_SMALL, LOG_GABLE_LARGE, ///< Industry of the north, in the order of WOOD_BLANK.
-		TURF_SMALL, TURF_LARGE, THATCH_SMALL, THATCH_LARGE, ADOBE_GATE, VAULT, VAULT_END, HEAD_CLAD, SHEEP, SHEEP_HEAD, PIG, ///< Roofs of the north and the jungle, parts for the dry south, and more for industries.
-		CANOPY_TILE, CANOPY_GLASS, CANOPY_TURF, CANOPY_THATCH, CANOPY_CLOTH, CANOPY_SLIM_TILE, CANOPY_SLIM_GLASS, CANOPY_SLIM_TURF, CANOPY_SLIM_THATCH, CANOPY_SLIM_CLOTH, ///< Other roofs over platforms, in the order of CanopyLook.
+		SHINGLE_SMALL, SHINGLE_LARGE, THATCH_SMALL, THATCH_LARGE, ADOBE_GATE, VAULT, VAULT_END, HEAD_CLAD, SHEEP, SHEEP_HEAD, PIG, ///< Roofs of the north and the jungle, parts for the dry south, and more for industries.
+		CANOPY_TILE, CANOPY_GLASS, CANOPY_SHINGLE, CANOPY_THATCH, CANOPY_CLOTH, CANOPY_SLIM_TILE, CANOPY_SLIM_GLASS, CANOPY_SLIM_SHINGLE, CANOPY_SLIM_THATCH, CANOPY_SLIM_CLOTH, ///< Other roofs over platforms, in the order of CanopyLook.
+		SITE_GROUND, SITE_FOOT, SITE_STRING, BRICK_RUN, POST_WOOD, POST_STEEL, JOIST_WOOD, JOIST_STEEL, KNEE_WOOD, SITE_BOARDS, SITE_SLAB, RAFTERS, SCAFFOLD, SCAFFOLD_END, SCAFFOLD_LADDER, SCAFFOLD_NET, HOIST_ARM, HOIST_BUCKET, BRICK_PALLET, SITE_HUT, SITE_FENCE, SITE_BOARD, BARROW, PRIVY, CEMENT_BAGS, DIGGER_TRACKS, DIGGER_BODY, DIGGER_BOOM, DIGGER_STICK, DIGGER_SCOOP, ROLLER_BODY, ROLLER_DRUM, ROAD_CONE, WORKS_SIGN, WORKS_TENT, CLAY_TUBES, EARTH_HEAP, TAR_POT, HAMMER, SHOVEL, BROOM, TRUMPET, DRUM, DRUM_STICK, HAND_FLAG, BUNTING, FEAST_POLE, FLOWER_ARCH, CONFETTO, OWNER_STATUE, STATUE_BED, WAY_BOARD, WAY_HUT, LOAD_BOX, LOAD_PEN, STRONG_BOX, ///< Building sites, road works, feasts, statues, waypoints and goods that wait. See build.h, feast.h and wait.h.
 		COUNT
 	};
 }

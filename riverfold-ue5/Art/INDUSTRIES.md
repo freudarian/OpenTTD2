@@ -51,7 +51,7 @@ Off by default. Set these in `WorksArt` and make the meshes of the new pieces:
 
 - Everything follows `seed`, so an industry keeps its look. The places of the parts still come from the rules.
 - A hall is plain, has its gable to the front, a lower wing at one side, a high gable between two wings, or a roof like a saw. Walls, roofs, ironwork and chimneys get other colours.
-- The north has logs and turf, the desert pale walls with flat roofs, domes and round roofs, and the jungle light boards and thatch. A mine has an open or a boarded headframe.
+- The north has logs and painted boards under slate or dark wooden shingles, the toy world candy colours, the desert pale walls with flat roofs, domes and round roofs, and the jungle light boards and thatch. A mine has an open or a boarded headframe.
 - A farm has cows, sheep or pigs. As before they have `least` above 0, so they only come with transport.
 - Yards have other goods in other places, on stones or on worn ground. Trees and small things stand around, never inside a part, up to about 8 m outside it. Leave them out where a road or a track lies: they are the last pieces of `still`, with `DetailOf` 1 (trees) or 3.
 - The number of pieces is about the same: 2% more over all kinds.

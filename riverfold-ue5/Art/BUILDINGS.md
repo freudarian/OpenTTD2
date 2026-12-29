@@ -12,7 +12,7 @@ The list comes from one question: what does a town need, from a hamlet to a city
 
 **Rows** have closed side walls, so houses can touch. Three kinds of each: left end, middle, right end. On a bend, a narrow wedge of wall fills the gap.
 
-**Building in steps.** Every building can show four steps: ground, frame, scaffolding, finished. The frame and scaffolding are pieces that fit any plan, so no building needs its own.
+**Building in steps.** Every building can show four steps: ground, frame, scaffolding, finished. The frame and scaffolding are pieces that fit any plan, so no building needs its own. See [BUILDING-SITES.md](BUILDING-SITES.md).
 
 **Empty houses** need no new models: shutters closed, no flowers, a sign at the door.
 
@@ -151,7 +151,7 @@ Add(BuildTown(art)); Add(BuildYard(yard));
 - **Corners and gaps:** `PatchRoom(at, taken)` says how much room a place has and `BuildPatch` fills it: flowers, a post box, a pump, a kiosk, a tree with a bench around it, or a small square with a fountain. Good places are the four corners of a crossing, 2 to 6 m behind the pavement.
 - **A baker has tables outside** when `TownArt::front` is above 1.
 - **Fences** use parts of 6 m where the land is straight (`FenceLine`).
-- **The north and the toy world** have homes of their own (`BodyOf` in `src/town.cpp`), on the same plots. North: `Cabin`, `Loft` and `Lodge`, of logs or boards, with turf or wooden shingles. Toy world: `ToyCake`, `ToyBlocks` and `ToyTower`, of gingerbread or blocks, with scales or icing, and every other house gets the colours of sweets (`Site::toy`). `BuildTown` chooses them by `clime`; a call of `BuildHouse` with a body must ask for them itself. They are bodies like the others, so numbers of pieces have moved: run RvMakeAssets again.
+- **The north and the toy world** have homes of their own (`BodyOf` in `src/town.cpp`), on the same plots. North: `Cabin`, `Loft` and `Lodge`, of logs or boards, with dark wooden shingles or slate. Grass roofs are off: `GRASS_ROOFS` in `rvart/street.h` is the share of cabins that have one. Toy world: `ToyCake`, `ToyBlocks` and `ToyTower`, of gingerbread or blocks, with scales or icing, and every other house gets the colours of sweets (`Site::toy`). `BuildTown` chooses them by `clime`; a call of `BuildHouse` with a body must ask for them itself. They are bodies like the others, so numbers of pieces have moved: run RvMakeAssets again.
 - **Cost,** in the sample with 27 houses: 1,646 pieces before, 1,545 now without the new things, and with all of them 2,113 (mild), 1,945 (north), 1,573 (south) and 1,948 (toy world). About a third are small things (`DetailOf` 3). Not measured in Unreal. If a large town gets too slow, let pieces of `DetailOf` 3 disappear earlier.
 
 ## Towns from far away

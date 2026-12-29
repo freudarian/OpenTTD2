@@ -378,7 +378,7 @@ void Thatch(Shape &s, V3 a, V3 b, V3 d, Random &r)
 namespace {
 
 /** Way of covering a roof beyond tiles and slates. */
-enum class Skins : uint8_t { Tiles, Turf, Thatch };
+enum class Skins : uint8_t { Tiles, Shingles, Thatch };
 
 /** 4 m of a roof along y, for a hall of `span` wide in x. z = 0 is the top of the walls. */
 void Roof(Shape &s, double span, Cover cover, Skins skin = Skins::Tiles)
@@ -388,7 +388,7 @@ void Roof(Shape &s, double span, Cover cover, Skins skin = Skins::Tiles)
 	for (double k : {-1.0, 1.0}) {
 		const double x = k * (half + over);
 		const V3 a{x, k > 0 ? -HALF : HALF, low}, b{x, -a.y, low}, c{0, b.y, top}, d{0, a.y, top};
-		if (skin == Skins::Turf) ClimePlane(s, a, b, c, d, false, Cover::Pantile, r); else if (skin == Skins::Thatch) Thatch(s, a, b, d, r); else TilePlane(s, a, b, c, d, cover, r);
+		if (skin == Skins::Shingles) ClimePlane(s, a, b, c, d, false, Cover::Slate, r); else if (skin == Skins::Thatch) Thatch(s, a, b, d, r); else TilePlane(s, a, b, c, d, cover, r);
 		/* Feet of the rafters, and a gutter. */
 		for (int i = 0; i < 5; i++) { const double y = -HALF + .4 + i * .8; s.Beam({k * (half - .1), y, .0}, {k * (half + over - .03), y, low - .06}, {0, 1, 0}, .09, .13, Oak, .012); }
 		if (skin != Skins::Tiles) continue;
@@ -401,8 +401,11 @@ void Roof(Shape &s, double span, Cover cover, Skins skin = Skins::Tiles)
 			s.Quad(p0 - y + n, p0 + y + n, p1 + y + n, p1 - y + n, Zinc.Times(.8));
 		}
 	}
-	if (skin == Skins::Turf) ClimeRidge(s, {0, -HALF, top}, {0, HALF, top}, false, Cover::Pantile, r);
-	else if (skin == Skins::Tiles) RidgeTiles(s, {0, -HALF, top + .08}, {0, HALF, top + .08}, cover, r);
+	if (skin == Skins::Shingles) ClimeRidge(s, {0, -HALF, top}, {0, HALF, top}, false, Cover::Slate, r);
+	else if (skin == Skins::Tiles) {
+		RidgeTiles(s, {0, -HALF, top + .08}, {0, HALF, top + .08}, cover, r);
+		for (Triangle &t : s.triangles) if (t.paint.surface == Surface::Tile) t.paint.tinted = true; // RoofTint.
+	}
 	else { // A thick roll, held by crossed sticks.
 		s.Bar({0, -HALF, top + .20}, {0, HALF, top + .20}, .26, .26, 12, Made(Surface::Leaf, 0xB8924F, .95), false);
 		for (int i = 0; i < 5; i++) for (double k : {-1.0, 1.0}) { const double y = -HALF + .4 + i * .8; s.Beam({k * -.18, y + k * .05, top + .62}, {k * .62, y + k * .05, top - .05}, {0, 1, 0}, .06, .06, Oak, .01); }
@@ -541,7 +544,7 @@ void MakeWorksWall(Shape &s, int i)
 		case piece::LOG_CORNER: WoodCorner(s, true); break;
 		case piece::LOG_GABLE_SMALL: Gable(s, SPAN_SMALL, false, true); break;
 		case piece::LOG_GABLE_LARGE: Gable(s, SPAN_LARGE, false, true); break;
-		case piece::TURF_SMALL: case piece::TURF_LARGE: Roof(s, i == piece::TURF_SMALL ? SPAN_SMALL : SPAN_LARGE, Cover::Pantile, Skins::Turf); break;
+		case piece::SHINGLE_SMALL: case piece::SHINGLE_LARGE: Roof(s, i == piece::SHINGLE_SMALL ? SPAN_SMALL : SPAN_LARGE, Cover::Pantile, Skins::Shingles); break;
 		case piece::THATCH_SMALL: case piece::THATCH_LARGE: Roof(s, i == piece::THATCH_SMALL ? SPAN_SMALL : SPAN_LARGE, Cover::Pantile, Skins::Thatch); break;
 		case piece::CORNICE: Cornice(s); break;
 		case piece::MONITOR: Monitor(s, false); break;

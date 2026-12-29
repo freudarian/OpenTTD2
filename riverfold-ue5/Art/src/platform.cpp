@@ -28,7 +28,7 @@ std::vector<Placement> BuildPlatform(const PlatformSite &site)
 	int green = piece::TUB, stand = piece::PLATFORM_BENCH;
 	if (site.varied) {
 		auto one = [&](std::initializer_list<CanopyLook> all) { return all.begin()[own.Below(static_cast<int>(all.size()))]; };
-		look = toy ? one({CanopyLook::Cloth, CanopyLook::Glass}) : cold ? one({CanopyLook::Turf, CanopyLook::Turf, CanopyLook::Slate, CanopyLook::Tile}) : dry ? one({CanopyLook::Cloth, CanopyLook::Tile, CanopyLook::Cloth}) : hot ? one({CanopyLook::Thatch, CanopyLook::Thatch, CanopyLook::Cloth}) : one({CanopyLook::Slate, CanopyLook::Tile, CanopyLook::Glass});
+		look = toy ? one({CanopyLook::Cloth, CanopyLook::Glass}) : cold ? one({CanopyLook::Shingle, CanopyLook::Shingle, CanopyLook::Slate}) : dry ? one({CanopyLook::Cloth, CanopyLook::Tile, CanopyLook::Cloth}) : hot ? one({CanopyLook::Thatch, CanopyLook::Thatch, CanopyLook::Cloth}) : one({CanopyLook::Slate, CanopyLook::Tile, CanopyLook::Glass});
 		constexpr uint32_t WOODS[] = {0xB5793F, 0x8A5A3A, 0xD2A56E, 0x5D7A5A, 0x7C3A34, 0x3F6480};
 		wood = toy ? Rgb(own.Chance(.5) ? 0xF29BB8 : 0xF4C95D) : Rgb(WOODS[own.Below(6)]);
 		green = dry ? piece::CLAY_JARS : mild && own.Chance(.4) ? piece::PLANTER : piece::TUB;
@@ -212,7 +212,12 @@ std::vector<Placement> SampleStation(Shape &body, StationLook look, bool varied,
 	const TownLook house = BuildStation(site);
 	all.insert(all.end(), house.still.begin(), house.still.end());
 	for (const Mover &m : house.moving) { Placement p = m.part; p.frame = MovedAt(m, 3.1); all.push_back(p); }
-	for (const auto &[piece, s, x] : {std::tuple{static_cast<int>(piece::OAK), 24.0, -9.0}, {piece::BIRCH, 34, -13}, {piece::APPLE, 84, -9}, {piece::OAK, 96, -14}, {piece::POPLAR, 12, -14}, {piece::SPRUCE, 20, 24}, {piece::BIRCH, 45, 26}, {piece::OAK, 70, 27}, {piece::PINE, 95, 25}, {piece::HAZEL, 28, -7}, {piece::HAZEL, 88, 19}}) all.push_back({piece, line(x - 6, 0)(s), 1, {1, 1, 1}});
+	for (const auto &[piece, s, x] : {std::tuple{static_cast<int>(piece::OAK), 24.0, -9.0}, {piece::BIRCH, 34, -13}, {piece::APPLE, 84, -9}, {piece::OAK, 96, -14}, {piece::POPLAR, 12, -14}, {piece::SPRUCE, 20, 24}, {piece::BIRCH, 45, 26}, {piece::OAK, 70, 27}, {piece::PINE, 95, 25}, {piece::HAZEL, 28, -7}, {piece::HAZEL, 88, 19}}) {
+		/* Trees that grow there. */
+		const int k = static_cast<int>(s) % 3; const bool bush = piece == piece::HAZEL;
+		const int there = !varied || clime == Clime::Mild ? piece : clime == Clime::Cold ? (bush ? piece : k == 1 ? static_cast<int>(piece::SPRUCE) : k == 2 ? static_cast<int>(piece::PINE) : static_cast<int>(piece::BIRCH)) : clime == Clime::Toy ? (k ? static_cast<int>(piece::LOLLY) : static_cast<int>(piece::CONE)) : dry ? (k ? static_cast<int>(piece::CACTUS) : static_cast<int>(piece::PALM)) : k ? static_cast<int>(piece::PALM) : static_cast<int>(piece::JUNGLE);
+		all.push_back({there, line(x - 6, 0)(s), bush && there != piece ? .6 : 1, {1, 1, 1}});
+	}
 
 	for (const PlatformSite &p : {side, island}) {
 		const Shape b = PlatformBody(p);
