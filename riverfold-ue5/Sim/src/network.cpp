@@ -283,6 +283,57 @@ Hit NearestOf(const Edge &e, Vec2 p, bool tunnels)
 	return h;
 }
 
+std::vector<Meet> Network::MeetsOf(uint32_t edge) const
+{
+	std::vector<Meet> out;
+	const Edge *me = this->GetEdge(edge);
+	if (!me || me->kind == Kind::Canal) return out;
+	/* Boxes of 16 pieces, so that two long lines are compared only where they are close. */
+	struct Box { size_t from, to; double x0, y0, x1, y1; };
+	auto boxes = [](const Edge &e) {
+		std::vector<Box> list;
+		for (size_t k = 0; k + 1 < e.line.size(); k += 16) {
+			Box b{k, std::min(k + 16, e.line.size() - 1), 1e18, 1e18, -1e18, -1e18};
+			for (size_t i = b.from; i <= b.to; i++) { b.x0 = std::min(b.x0, e.line[i].x); b.y0 = std::min(b.y0, e.line[i].y); b.x1 = std::max(b.x1, e.line[i].x); b.y1 = std::max(b.y1, e.line[i].y); }
+			list.push_back(b);
+		}
+		return list;
+	};
+	const std::vector<Box> mine = boxes(*me);
+	double x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18;
+	for (const Box &b : mine) { x0 = std::min(x0, b.x0); y0 = std::min(y0, b.y0); x1 = std::max(x1, b.x1); y1 = std::max(y1, b.y1); }
+	for (uint32_t id : this->Near(x0, y0, x1, y1)) {
+		const Edge &e = *this->GetEdge(id);
+		if (id == edge || e.kind == Kind::Canal || (e.kind == Kind::Road && me->kind == Kind::Road)) continue;
+		for (const Box &o : boxes(e)) for (const Box &b : mine) {
+			if (o.x0 > b.x1 || o.x1 < b.x0 || o.y0 > b.y1 || o.y1 < b.y0) continue;
+			for (size_t i = b.from; i < b.to; i++) for (size_t k = o.from; k < o.to; k++) {
+				const Vec2 p = me->line[i], d = me->line[i + 1] - p, q = e.line[k], f = e.line[k + 1] - q, off = q - p;
+				const double det = d.Cross(f);
+				if (std::abs(det) < 1e-9) continue;
+				const double u = off.Cross(f) / det, v = off.Cross(d) / det;
+				if (u < 0 || u > 1 || v < 0 || v > 1) continue;
+				double s = (double(i) + u) * me->Spacing(), other = (double(k) + v) * e.Spacing();
+				for (int again = 0; again < 4; again++) {
+					const Vec2 gap = e.path.At(other) - me->path.At(s), ds = me->path.Direction(s), dt = e.path.Direction(other);
+					const double turn = ds.Cross(dt);
+					if (std::abs(turn) < 0.02) break;
+					s = std::clamp(s + gap.Cross(dt) / turn, 0.0, me->Length());
+					other = std::clamp(other + gap.Cross(ds) / turn, 0.0, e.Length());
+				}
+				if (std::abs(me->Z(s) - e.Z(other)) > 1) continue; // A bridge or a tunnel.
+				/* At a switch they touch in their common node. */
+				const uint32_t na = s < 9 ? me->a : s > me->Length() - 9 ? me->b : 0, nb = other < 9 ? e.a : other > e.Length() - 9 ? e.b : 0;
+				if (na && na == nb) continue;
+				if (std::any_of(out.begin(), out.end(), [&](const Meet &m) { return m.edge == id && std::abs(m.s - s) < 1; })) continue;
+				out.push_back({s, id, other});
+			}
+		}
+	}
+	std::sort(out.begin(), out.end(), [](const Meet &a, const Meet &b) { return a.s != b.s ? a.s < b.s : a.edge < b.edge; });
+	return out;
+}
+
 Hit Network::Nearest(Vec2 p, double reach, Kind kind, bool tunnels) const
 {
 	Hit best;

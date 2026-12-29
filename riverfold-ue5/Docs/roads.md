@@ -16,7 +16,7 @@ The rules of gameplay file 10, for everything that drives on roads. Code: `Sim/i
 - `Edge::one_way`: 1 from a to b, -1 the other way, 0 both. `Edge::tram`: rails.
 - The path of the edge is the middle of the road, also on a one-way road.
 - `Edge::cut_a` and `cut_b`: vehicles wait there, and turns begin there.
-- `Edge::crossings`: where it crosses tracks at the same height.
+- `Edge::crossings`: where it crosses tracks at the same height. `Network::MeetsOf(edge)` gives these places for tracks too, also where two tracks cross without a switch: distance, the other edge, and the distance there. Never saved. After building, ask it for the new edges: the edges it names must be drawn again. Before taking an edge away, ask it for the same reason.
 
 ## Commands
 
