@@ -161,7 +161,17 @@ void ARvPlayer::Play(float Delta)
 	if (Tool == RvDrawRoad)
 	{
 		/* Only the kinds that exist in this year. */
-		if (Hit(EKeys::K)) do RoadSort = RoadKind((int32(RoadSort) + 1) % int32(RoadKind::COUNT)); while (RoadSort != RoadKind::Street && SpecOf(RoadSort).from > World->Now().Date.year);
+		/* After the last kind of road comes a canal. */
+		if (Hit(EKeys::K))
+		{
+			EndChain();
+			if (bCanal) { bCanal = false; RoadSort = RoadKind::Street; }
+			else
+			{
+				do RoadSort = RoadKind((int32(RoadSort) + 1) % int32(RoadKind::COUNT)); while (RoadSort != RoadKind::Street && SpecOf(RoadSort).from > World->Now().Date.year);
+				if (RoadSort == RoadKind::Street) bCanal = true;
+			}
+		}
 		if (Hit(EKeys::O)) bRoadOneWay = !bRoadOneWay;
 		if (Hit(EKeys::Y)) bRoadRails = !bRoadRails;
 	}
@@ -266,7 +276,7 @@ void ARvPlayer::Undo()
 Draft ARvPlayer::MakeDraft(const FVector2D& To) const
 {
 	rv::Draft D;
-	D.kind = Tool == RvDrawRoad ? Kind::Road : Kind::Track;
+	D.kind = DrawKind();
 	D.ax = Mm(From.X); D.ay = Mm(From.Y); D.bx = Mm(To.X); D.by = Mm(To.Y);
 	D.a_up = Mm(FromUp); D.b_up = Mm(Up);
 	D.has_dir = bHasWay;
@@ -665,6 +675,7 @@ void ARvPlayer::RunTest(float Delta)
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvSheets"))) { ShootSheets(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvGround"))) { ShootGround(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvRoads"))) { ShootRoads(Delta); return; }
+	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvCanals"))) { ShootCanals(Delta); return; }
 	if (bShots && bTrains) { ShootTrains(Delta); return; }
 	if (bShots)
 	{
@@ -867,7 +878,7 @@ void ARvHud::Ring(const ARvPlayer& P, const FVector& Middle, double Radius, FLin
 void ARvHud::DrawLine(const ARvPlayer& P, float S)
 {
 	UFont* Font = GEngine->GetMediumFont();
-	const Kind Kind = P.Tool == RvDrawRoad ? Kind::Road : Kind::Track;
+	const Kind Kind = P.DrawKind();
 	const double Dot = FMath::Max(2.5, P.World->ViewPoint.Z * 0.008);
 	if (!P.bChain)
 	{
@@ -894,7 +905,7 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 	const bool bRoad = Kind == Kind::Road;
 	DrawRect(Panel, X, Y, W, ((Plan && Plan->line.size() > 1 ? 364 + (Plan->bridge_length > 0 ? 21 : 0) + (Plan->tunnel_length > 0 ? 21 : 0) : 140) + (bRoad ? 63 : 0)) * S);
 	Y += 9 * S;
-	DrawText(bRoad ? TEXT("Road") : TEXT("Track"), Warm, X + 12 * S, Y, Font, 1.25f * S);
+	DrawText(bRoad ? TEXT("Road") : Kind == Kind::Canal ? TEXT("Canal   (K: back to roads)") : TEXT("Track"), Warm, X + 12 * S, Y, Font, 1.25f * S);
 	Y += 28 * S;
 	Row(TEXT("Height of the end"), FString::Printf(TEXT("%+.0f m   (R, F)"), P.Up), Pale);
 	if (bRoad) Row(TEXT("Shape"), P.bStraight ? TEXT("straight   (X)") : TEXT("smooth   (X)"), Pale); else Row(TEXT("Next"), P.bChain ? TEXT("choose the end") : TEXT("choose the start"), Pale);
@@ -912,7 +923,8 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 	Row(TEXT("Length"), FString::Printf(TEXT("%.0f m"), Plan->length), Pale);
 	Row(TEXT("Tightest bend"), Plan->radius > 9000 ? FString(TEXT("straight")) : FString::Printf(TEXT("%.0f m"), Plan->radius), Plan->radius < Limit.radius - 0.01 ? Red : Pale);
 	Row(TEXT("Steepest slope"), FString::Printf(TEXT("%.1f %%"), Plan->grade * 100), Plan->grade > Limit.grade * 1.04 ? Red : Pale);
-	if (!bRoad) Row(TEXT("Trains can go"), FString::Printf(TEXT("%.0f km/h"), Plan->speed * 3.6), Pale);
+	if (Kind == Kind::Canal) Row(TEXT("Locks"), FString::FromInt(int32(Plan->locks.size())), Plan->locks.empty() ? Pale : Blue);
+	else if (!bRoad) Row(TEXT("Trains can go"), FString::Printf(TEXT("%.0f km/h"), Plan->speed * 3.6), Pale);
 	else Row(TEXT("New crossings"), FString::FromInt(int32(Plan->joints.size())), Pale);
 	if (Plan->bridge_length > 0) Row(TEXT("Bridge"), FString::Printf(TEXT("%s, %.0f m, %.0f m high"), UTF8_TO_TCHAR(SpecOf(Plan->bridge).name), Plan->bridge_length, Plan->bridge_height), Blue);
 	if (Plan->tunnel_length > 0) Row(TEXT("Tunnel"), FString::Printf(TEXT("%.0f m"), Plan->tunnel_length), Blue);

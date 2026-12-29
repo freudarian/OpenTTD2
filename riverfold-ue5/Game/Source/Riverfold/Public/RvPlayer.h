@@ -51,6 +51,8 @@ public:
 	int32 Tracks = 2, SignalType = 0, Every = 250;
 	rv::RoadKind RoadSort = rv::RoadKind::Street; ///< What the road tool draws.
 	bool bRoadOneWay = false, bRoadRails = false;
+	bool bCanal = false;               ///< The road tool draws a canal.
+	rv::Kind DrawKind() const { return Tool == RvDrawTrack ? rv::Kind::Track : bCanal ? rv::Kind::Canal : rv::Kind::Road; }
 	int32 DepotKind = 0;               ///< 0 for trains, 1 for buses and trucks, 2 for trams.
 	int32 StopSort = 0, Bays = 4;      ///< 0 a railway station, 1 a bus stop, 2 a truck stop, 3 a yard for buses, 4 a yard for trucks.
 	bool bYard = false;                ///< The depot of the window stands beside a road.
@@ -109,6 +111,7 @@ private:
 	void ShootSheets(float Delta);
 	void ShootGround(float Delta);
 	void ShootRoads(float Delta);
+	void ShootCanals(float Delta);
 	void Film(float Delta);
 	FVector2D Stage = FVector2D::ZeroVector;
 	double StageTurn = 0;

@@ -951,6 +951,60 @@ void ARvPlayer::ShootRoads(float Delta)
 	if (TestWait > 1000.5) { TestWait = 0.001; Settled = 0; if (++Shot >= int32(UE_ARRAY_COUNT(Views))) { Shot = UE_ARRAY_COUNT(Views) - 1; FGenericPlatformMisc::RequestExit(false); } }
 }
 
+/** Pictures of canals and locks, with -RvShots -RvCanals. */
+void ARvPlayer::ShootCanals(float Delta)
+{
+	struct FView { const TCHAR* Name; int32 Spot; double Distance, Yaw, Pitch; };
+	static const FView Views[] = {{TEXT("1-canal"), 0, 70, 25, -28}, {TEXT("2-canal-low"), 0, 26, 15, -12}, {TEXT("3-canal-far"), 0, 420, 40, -40}, {TEXT("4-lock"), 1, 80, 30, -30}, {TEXT("5-lock-low"), 1, 34, 12, -14}, {TEXT("6-lock-above"), 1, 130, 90, -60}};
+	static FVector2D Spots[2];
+	static double Turn = 0;
+	if (TestWait == 0 && Shot == 0)
+	{
+		const Vec2 H = World->Home();
+		Spots[0] = Spots[1] = FVector2D(H.x, H.y);
+		int32 Built = 0;
+		bool bLock = false;
+		FString Why;
+		for (int32 Try = 0; Try < 72 && !bLock && Built < 4; Try++)
+		{
+			const double Angle = Try * 0.61, Far = 350 + 170 * (Try % 9);
+			const Vec2 Way{FMath::Cos(Angle), FMath::Sin(Angle)}, A = H + Way * Far, B = A + Vec2{FMath::Cos(Angle + 1.1), FMath::Sin(Angle + 1.1)} * 700;
+			rv::Draft D;
+			D.kind = Kind::Canal; D.ax = Mm(A.x); D.ay = Mm(A.y); D.bx = Mm(B.x); D.by = Mm(B.y); D.straight = true;
+			const Result Done = World->Do(Build{D});
+			if (!Done.ok) { Why = Text(Done.message); continue; }
+			Built++;
+			const Edge* Newest = nullptr;
+			for (const EdgePtr& E : World->Now().Net->edges) if (E && E->kind == Kind::Canal && (!Newest || E->id > Newest->id)) Newest = E.get();
+			if (!Newest) continue;
+			const Vec2 M = Newest->path.At(Newest->Length() / 2), Dir = Newest->path.Direction(Newest->Length() / 2);
+			if (Built == 1 || !Newest->locks.empty()) { Spots[0] = FVector2D(M.x, M.y); Turn = FMath::RadiansToDegrees(FMath::Atan2(Dir.y, Dir.x)); }
+			if (!Newest->locks.empty()) { const Vec2 L = Newest->path.At(Newest->locks[0].s); Spots[1] = FVector2D(L.x, L.y); bLock = true; }
+			UE_LOG(LogTemp, Display, TEXT("Riverfold canals: a canal of %.0f m with %d locks, water at %.1f m"), Newest->Length(), int32(Newest->locks.size()), Newest->Z(0));
+		}
+		UE_LOG(LogTemp, Display, TEXT("Riverfold canals: %d built, a lock: %d, last refusal: %s"), Built, int32(bLock), *Why);
+		if (!bLock) Spots[1] = Spots[0];
+		World->Hurry(200);
+	}
+	const FView& V = Views[Shot];
+	bShowPanels = false;
+	const FVector2D At = Spots[V.Spot];
+	Focus = WantedFocus = FVector(At, 0);
+	Distance = WantedDistance = V.Distance;
+	Yaw = WantedYaw = V.Yaw + Turn;
+	Pitch = WantedPitch = V.Pitch;
+	FocusHeight = World->Surface(At.X, At.Y);
+	PlaceCamera(0);
+	TestWait += Delta;
+	Settled = World->IsComplete() ? Settled + 1 : 0;
+	if (TestWait < 1000 && TestWait > 5 && (Settled > 20 || TestWait > 14))
+	{
+		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + V.Name + TEXT(".png")), false, false);
+		TestWait = 1000;
+	}
+	if (TestWait > 1000.5) { TestWait = 0.001; Settled = 0; if (++Shot >= int32(UE_ARRAY_COUNT(Views))) { Shot = UE_ARRAY_COUNT(Views) - 1; FGenericPlatformMisc::RequestExit(false); } }
+}
+
 /**
  * Moves the camera as a player does and saves every frame, with -RvTest=NAME -RvFilm. A script then looks for squares that flash.
  * The camera follows the clock, so the speed is that of the game even when saving makes the frames slow.

@@ -68,7 +68,7 @@ struct FRvHomeCell
 	bool bBusy = false;
 	TArray<rv::House> Houses;
 	TArray<rv::SitePtr> Sites;
-	TArray<uint32> Slabs, Depots, Spans, Yards, Stops, Trams;
+	TArray<uint32> Slabs, Depots, Spans, Yards, Stops, Trams, Canals;
 	FRvHomes Content;
 	uint32 Version = 0;              ///< Of the content.
 	int32 Level = 0;                 ///< How much of it is shown: 0 nothing, 3 everything.
@@ -113,7 +113,8 @@ struct FRvAnswer
 };
 
 /** The world after a step. */
-struct FRvStepped { TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Now; std::vector<int> Tiles; };
+/** @param Waters Water that the map does not have, for each tile of land that changed: canals, wider rivers and floods. */
+struct FRvStepped { TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Now; std::vector<int> Tiles; TArray<TPair<int32, rv::WaterShape>> Waters; };
 
 UCLASS()
 class ARvWorld : public AActor
@@ -160,6 +161,7 @@ protected:
 	static constexpr int32 GridSize = 64;
 	void BuildSky();
 	void BuildWater();
+	void ShowWaters(const TArray<TPair<int32, rv::WaterShape>>& Waters);
 	void MakeWorld();
 	void StartStep();
 	void Settle();                           ///< Waits until the rules have nothing to do.
@@ -243,6 +245,7 @@ protected:
 
 	UPROPERTY() TObjectPtr<class UVolumetricCloudComponent> Cloud;
 	UPROPERTY() TArray<TObjectPtr<URvPatchComponent>> Kept;
+	TMap<int32, URvPatchComponent*> ExtraWater; ///< For each tile of land with water that the map does not have. They are in Kept as well.
 	UPROPERTY() TArray<TObjectPtr<URvPatchComponent>> Spare;
 	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> KeptPlants;
 	UPROPERTY() TObjectPtr<URvPatchComponent> PreviewPart;

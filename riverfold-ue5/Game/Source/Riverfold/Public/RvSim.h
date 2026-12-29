@@ -10,6 +10,7 @@
 #include "rv/world.h"
 #include "rv/surface.h"
 #include "rv/paper.h"
+#include "rv/flood.h"
 #pragma pop_macro("OUT")
 #pragma pop_macro("IN")
 #pragma pop_macro("PI")

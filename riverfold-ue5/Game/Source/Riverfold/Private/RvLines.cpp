@@ -196,6 +196,7 @@ FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>
 	for (uint32 Id : Edges)
 	{
 		const Edge& E = *Net.GetEdge(Id);
+		if (E.kind == Kind::Canal) continue; // Its banks are models, and its water comes with the land.
 		if (E.kind == Kind::Road)
 		{
 			/* Without the plain sides of a bridge. */

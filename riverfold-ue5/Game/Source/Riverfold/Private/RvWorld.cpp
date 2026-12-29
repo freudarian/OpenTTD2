@@ -655,6 +655,8 @@ void ARvWorld::FollowNetwork()
 			Cell(E.line.front());
 			Cell(E.line.back());
 			auto Special = [](const Edge* Of) { return Of && std::any_of(Of->bridge.begin(), Of->bridge.end(), [](uint8 Bed) { return Bed != 0; }); };
+			if (A && A->kind == Kind::Canal) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*A))); C.Canals.Remove(i); C.Wanted++; }
+			if (B && B->kind == Kind::Canal) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*B))); C.Canals.Add(i); C.Wanted++; }
 			auto Rails = [](const Edge* Of) { return Of && Of->kind == Kind::Road && (Of->tram || !SpecOf(Of->road).cars); };
 			if (Rails(A)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*A))); C.Trams.Remove(i); C.Wanted++; }
 			if (Rails(B)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*B))); C.Trams.Add(i); C.Wanted++; }
@@ -792,7 +794,7 @@ void ARvWorld::UpdateHomes()
 			C.bBusy = true;
 			BusyHomes++;
 			static const bool bTrees = FCString::Strifind(FCommandLine::Get(), TEXT("RvStreets=")) != nullptr;
-			UE::Tasks::Launch(TEXT("RvHomes"), [Shared = Shared, Housed = Housed, Key, W = FRvHomesWanted{Moment, Square, C.Houses, C.Sites, C.Slabs, C.Depots, C.Spans, C.Yards, C.Stops, C.Trams, bTrees}] {
+			UE::Tasks::Launch(TEXT("RvHomes"), [Shared = Shared, Housed = Housed, Key, W = FRvHomesWanted{Moment, Square, C.Houses, C.Sites, C.Slabs, C.Depots, C.Spans, C.Yards, C.Stops, C.Trams, C.Canals, bTrees}] {
 				if (Shared->bStop) return;
 				FRvHomes H = MakeHomes(Shared->World->land, W);
 				H.Cell = Key;
@@ -989,6 +991,34 @@ static TSharedPtr<FRvGpuMesh> MakeLand(const FRvShared& Shared, const Network* N
 			if (Sides == 3 && FMath::Min3(FMath::Abs(Across(T[0])), FMath::Abs(Across(T[1])), FMath::Abs(Across(T[2]))) < Half) M.Indices.RemoveAt(i, 3, EAllowShrinking::No);
 		}
 	}
+	/* A lock brings its own walls and floor, so the land has a hole there. Its paving hides the edge. */
+	if (Net && Step <= 8) for (uint32_t Id : Net->Near(X - 70.0, Y - 70.0, X + Size + 70.0, Y + Size + 70.0))
+	{
+		const Edge& E = *Net->GetEdge(Id);
+		if (E.kind == Kind::Canal) for (const Lock& L : E.locks)
+		{
+			const Vec2 Middle = E.path.At(L.s), Way = E.path.Direction(L.s), Left = Way.Left();
+			TBitArray<> In(false, N * N);
+			bool bAny = false;
+			for (int32 K = 0; K < N * N; K++)
+			{
+				const Vec2 D = Vec2(X + (K % N) * Step, Y + (K / N) * Step) - Middle;
+				const double Along = FMath::Abs(D.Dot(Way)), Off = FMath::Abs(D.Dot(Left));
+				/* The paving reaches 9 m from the middle: the edge of the land must end below it. */
+				const double Wide = FMath::Max(6.7, 9.0 - Step);
+				if (Along < 55 && Off < (Along < 52 ? Wide : Wide + (Along - 52) * 1.1)) { In[K] = true; bAny = true; }
+				else if (Along < 52 && Off < 9.3) M.Positions[K].Z -= 6; // Just below the paving, so that its edge is straight.
+			}
+			if (!bAny) continue;
+			if (M.Indices.IsEmpty()) M.Indices = Shared.Corners;
+			for (int32 i = M.Indices.Num() - 3; i >= 0; i -= 3)
+			{
+				const uint32* T = &M.Indices[i];
+				if (T[0] >= uint32(N * N) || T[1] >= uint32(N * N) || T[2] >= uint32(N * N)) continue;
+				if (In[T[0]] || In[T[1]] || In[T[2]]) M.Indices.RemoveAt(i, 3, EAllowShrinking::No);
+			}
+		}
+	}
 	return FRvGpuMesh::Make(M, M.Indices.Num() ? nullptr : Shared.Grid);
 }
 
@@ -1152,8 +1182,39 @@ void ARvWorld::TouchTiles(const std::vector<int>& Tiles)
 }
 
 /** Shows a newer moment. */
+/** The water of canals, wider rivers and floods in the tiles that changed. */
+static void TakeWaters(const World& W, FRvStepped& Out)
+{
+	for (int Tile : Out.Tiles) Out.Waters.Emplace(Tile, WaterMesh(W.land, Tile));
+}
+
+void ARvWorld::ShowWaters(const TArray<TPair<int32, WaterShape>>& Waters)
+{
+	for (const auto& [Tile, W] : Waters)
+	{
+		/* Always a new one: a patch that changes its mesh can flash for a frame. */
+		if (URvPatchComponent** Old = ExtraWater.Find(Tile)) { Kept.RemoveSingleSwap(*Old); (*Old)->DestroyComponent(); ExtraWater.Remove(Tile); }
+		if (W.indices.empty()) continue;
+		const LandRect Rect = TileRect(Tile);
+		const FVector From(Rect.x0, Rect.y0, 0);
+		FRvMesh M;
+		for (size_t i = 0; i < W.points.size(); i++)
+		{
+			const FVector3f P(Cm(W.points[i]) - From * 100);
+			M.Positions.Add(P); M.Normals.Add(FVector3f(0, 0, 1)); M.UVs.Add(i < W.flow.size() ? FVector2f(W.flow[i].x, W.flow[i].y) : FVector2f::ZeroVector); M.Colours.Add(FColor::White); M.Box += P;
+		}
+		for (size_t i = 0; i + 2 < W.indices.size(); i += 3) M.Indices.Append({W.indices[i], W.indices[i + 2], W.indices[i + 1]});
+		TSharedPtr<FRvGpuMesh> Gpu = FRvGpuMesh::Make(M, nullptr);
+		Gpu->Upload();
+		URvPatchComponent* C = AddPatch(RiverMaterial, false);
+		C->Show(Gpu, From * 100);
+		ExtraWater.Add(Tile, C);
+	}
+}
+
 void ARvWorld::Adopt(const FRvStepped& Step)
 {
+	ShowWaters(Step.Waters);
 	if (Step.Now->Tick != Moment->Tick) Earlier = Moment;
 	Moment = Step.Now;
 	FollowNetwork();
@@ -1173,6 +1234,7 @@ void ARvWorld::StartStep()
 		W.Step(&Threads);
 		const double T1 = FPlatformTime::Seconds();
 		Out.Tiles.swap(W.changed);
+		TakeWaters(W, Out);
 		Out.Now = Take(W, Before.Get(), false);
 		const double T2 = FPlatformTime::Seconds();
 		if (W.tick % 10 == 0) Shared->ReadNews();
@@ -1212,7 +1274,9 @@ Result ARvWorld::Do(const decltype(Command::what)& What)
 		if (Shared->World->Money()) Copy->Books = TakeBooks(*Shared->World);
 		Now = Copy;
 	}
-	Adopt({Now, R.tiles});
+	FRvStepped Stepped{Now, R.tiles};
+	TakeWaters(*Shared->World, Stepped);
+	Adopt(Stepped);
 	BrushMs += (FPlatformTime::Seconds() - Start) * 1000;
 	return R;
 }
@@ -1379,6 +1443,7 @@ void ARvWorld::UpdateGrass()
 			{
 				const Edge& E = *Now->Net->GetEdge(Id);
 				const Rules& R = RulesOf(E);
+				if (E.kind == Kind::Canal) continue;
 				for (size_t k = 0; k + 1 < E.line.size(); k++) if (E.bridge[k] == uint8(Bed::Ground) || E.bridge[k + 1] == uint8(Bed::Ground))
 				{
 					const Vec2 A = E.line[k], B = E.line[k + 1];

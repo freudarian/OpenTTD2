@@ -20,7 +20,7 @@ W A S D move (Shift: faster), wheel zooms to the mouse, right mouse or Q / E tur
 | Key | Tool |
 |---|---|
 | 1 2 3 4 | Raise, lower, smooth or flatten land. Ctrl + wheel changes the brush |
-| 5 6 | Draw a road or a track: click the start, click on. R / F or Ctrl + wheel changes the height of the end, X switches straight and smooth, G lays an even slope with tunnels and bridges, B chooses the kind of bridge, right click or Esc stops. For a road: K chooses the kind (street, country road, avenue, highway, tram track), O makes it one way, Y gives it tram rails |
+| 5 6 | Draw a road or a track: click the start, click on. R / F or Ctrl + wheel changes the height of the end, X switches straight and smooth, G lays an even slope with tunnels and bridges, B chooses the kind of bridge, right click or Esc stops. For a road: K chooses the kind (street, country road, avenue, highway, tram track, and after the last one a canal, which gets its locks by itself), O makes it one way, Y gives it tram rails |
 | 7 | Station: click one end of the platforms, then the other. R / F changes the number of tracks, X puts it beside an existing track. B changes the kind: a bus stop or a truck stop (click on a road), or a yard with bays for buses or trucks (R / F changes the number of bays) |
 | 8 | Depot: click on the end of a track. Then choose the vehicles of a train, buy it, and click on its stations. B changes the kind: a depot for buses and trucks or one for trams (click beside a road; a tram depot needs a road with rails). Buy a vehicle there and click on its stops |
 | 9 | Signals: click beside a track, or pull along it for a row. V changes the kind, C makes the track one way, X puts one for each direction |
@@ -40,7 +40,7 @@ Not there yet: the white line where vehicles wait at traffic lights, a hall over
 
 `shots NAME -RvSpans -RvYear=2010` shows all bridges and some tunnels.
 
-`shots NAME -RvGround` looks at grass, track and road from eleven fixed places, to compare before and after a change: also a track from far away and a crossroads. `shots NAME -RvRoads -RvYear=1975` looks at the traffic on a street, a country road and an avenue, and builds a depot, two bus stops, a yard with bays, a bus that drives between the stops, tram rails and traffic lights. `film NAME` flies and zooms the camera for 44 seconds, saves every frame and lists the frames in which a square flashes: a frame with more than 60 cells is a real fault, fewer is a forest that moves fast. `test NAME -RvSlow` writes every long frame in the log, with the part that took long. `shots NAME -RvSheets` shows every window.
+`shots NAME -RvGround` looks at grass, track and road from eleven fixed places, to compare before and after a change: also a track from far away and a crossroads. `shots NAME -RvRoads -RvYear=1975` looks at the traffic on a street, a country road and an avenue, and builds a depot, two bus stops, a yard with bays, a bus that drives between the stops, tram rails and traffic lights. `shots NAME -RvCanals` digs canals near the home town until one has a lock and looks at them. `film NAME` flies and zooms the camera for 44 seconds, saves every frame and lists the frames in which a square flashes: a frame with more than 60 cells is a real fault, fewer is a forest that moves fast. `test NAME -RvSlow` writes every long frame in the log, with the part that took long. `shots NAME -RvSheets` shows every window.
 
 Options for the start: `-RvYear=1850..2100`, `-RvRegion` for the old test region, `-RvMap=SEED -RvClimate=0..3 -RvRelief=0..3` for another map.
 

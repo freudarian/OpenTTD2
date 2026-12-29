@@ -94,6 +94,7 @@ struct FBuilder
 	void AddPlatform(const Slab& S, const Layout& All, FRvMesh& Mesh);
 	void AddDepot(const Depot& D);
 	void AddYard(const Yard& Y);
+	void AddCanal(uint32 Id, const FRvMoment& Now);
 	void AddTram(uint32 Id, const FRvMoment& Now, FRvMesh& Mesh);
 	void AddStop(const Berth& B, const FRvMoment& Now, FRvMesh& Mesh);
 	void AddBays(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh);
@@ -275,6 +276,63 @@ void FBuilder::AddYard(const Yard& Y)
 	Art.seed = Y.id;
 	const art::WorksLook Look = art::BuildRoadDepot(Art, GateOf(Y));
 	for (const art::Placement& P : Look.still) Add(P);
+}
+
+/** The stone banks of a canal and its locks. Parts in water that was there, and aqueducts, have none. */
+void FBuilder::AddCanal(uint32 Id, const FRvMoment& Now)
+{
+	const Edge* E = Net.GetEdge(Id);
+	if (!E || E->kind != Kind::Canal) return;
+	const double Long = E->Length();
+	auto Along = [E, Long](double At) {
+		const double On = FMath::Clamp(At, 0.0, Long);
+		const Vec2 P = E->path.At(On);
+		return FrameAt({P.x, P.y, E->Z(On)}, E->path.Direction(On));
+	};
+	/* Stretches on the ground, between the locks. */
+	TArray<TPair<double, double>> Shut;
+	for (const Lock& L : E->locks) Shut.Emplace(L.s - art::LOCK_LONG / 2, L.s + art::LOCK_LONG / 2);
+	double From = -1;
+	auto End = [&](double To) {
+		if (From >= 0 && To - From > 4)
+		{
+			art::CanalArt Art;
+			Art.along = Along; Art.from = From; Art.to = To;
+			const Vec2 First = E->path.At(From);
+			Art.seed = uint64(int64(First.x * 7)) * 2654435761u ^ uint64(int64(First.y * 7));
+			Art.busy = 0.3;
+			Art.ground = [&Land = Land](double X, double Y) { return Land.Height(X, Y); };
+			for (const art::Placement& P : art::BuildCanal(Art).still) Add(P);
+		}
+		From = -1;
+	};
+	double At = 0;
+	for (size_t k = 0; k + 1 < E->line.size(); k++)
+	{
+		const double Next = FMath::Min(Long, At + (E->line[k + 1] - E->line[k]).Length());
+		const bool bGround = E->bridge[k] == uint8(Bed::Ground) && E->bridge[k + 1] == uint8(Bed::Ground);
+		double A = At;
+		for (const TPair<double, double>& S : Shut) if (S.Key < Next && S.Value > A)
+		{
+			if (bGround && S.Key > A) { if (From < 0) From = A; End(S.Key); } else End(FMath::Min(S.Key, A));
+			A = FMath::Max(A, S.Value);
+		}
+		if (bGround && A < Next) { if (From < 0) From = A; } else End(A);
+		At = Next;
+	}
+	End(Long);
+	for (const Lock& L : E->locks)
+	{
+		art::LockArt Art;
+		Art.middle = Along(L.s);
+		Art.before = L.a; Art.after = L.b;
+		Art.seed = L.id;
+		for (const art::Placement& P : art::BuildLock(Art).still) Add(P);
+		/* Closed, until ships use it. */
+		std::vector<art::Placement> Gates;
+		art::PoseLock(Art, 0, 0, Gates);
+		for (const art::Placement& P : Gates) Add(P);
+	}
 }
 
 /** Rails in the road, the wire above them and its posts. Trams keep to the lane at the kerb. */
@@ -604,6 +662,7 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 		if (S->second.bays) B.AddBays(S->second, Now, Bodies); else B.AddPlatform(S->second, *Now.Layout, Bodies);
 	}
 	for (uint32 Id : Wanted.Trams) B.AddTram(Id, Now, Bodies);
+	for (uint32 Id : Wanted.Canals) B.AddCanal(Id, Now);
 	if (Now.Lanes) for (uint32 Id : Wanted.Yards) if (const auto Y = Now.Lanes->streets->yards.find(Id); Y != Now.Lanes->streets->yards.end()) B.AddYard(Y->second);
 	if (Now.Layout) for (uint32 Id : Wanted.Stops) if (const auto S = Now.Layout->berths.find(Id); S != Now.Layout->berths.end()) B.AddStop(S->second, Now, Bodies);
 	if (Now.Rails) for (uint32 Id : Wanted.Depots) if (const auto D = Now.Rails->depots.find(Id); D != Now.Rails->depots.end()) B.AddDepot(D->second);
