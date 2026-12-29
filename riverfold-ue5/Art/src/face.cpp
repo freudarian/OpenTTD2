@@ -178,10 +178,10 @@ private:
 				case Weave::Dots: { const double row = std::floor(v / .062), p = std::remainder(u + (static_cast<int>(row) & 1) * .036, .072), q = v - (row + .5) * .062; c = Mix(k, b, Smooth(.0165 + s, .0165 - s, std::hypot(p, q))); break; }
 				case Weave::Flowers: {
 					const double cell = .150, row = std::floor(v / cell), column = std::floor((u + (static_cast<int>(row) & 1) * .075) / cell), h = Hash(row * 7.3 + column * 3.1);
-					const double p = u + (static_cast<int>(row) & 1) * .075 - (column + .5) * cell - .02 * (h - .5), q = v - (row + .5) * cell - .03 * (Hash(h * 9) - .5), d = std::hypot(p, q), t = std::atan2(q, p) + h * 6;
+					const double p = u + (static_cast<int>(row) & 1) * .075 - (column + .5) * cell - .034 * (h - .5), q = v - (row + .5) * cell - .055 * (Hash(h * 9) - .5), d = std::hypot(p, q) / (.82 + .36 * Hash(h * 5)), t = std::atan2(q, p) + h * 6;
 					const double leaf = std::hypot((p + q * .5) - .050, (q - p * .5) * 2.6 + .03);
 					c = Mix(c, Mix(k, {.05, .16, .08}, .65), Smooth(.034 + s, .034 - s, leaf));
-					c = Mix(c, h > .5 ? b : Mix(b, {.9, .85, .75}, .55), Smooth(s, -s, d - .044 * (.78 + .22 * std::cos(t * 5)))); c = Mix(c, Rgb(0xF2C14E), Smooth(.012 + s, .012 - s, d)); break; }
+					c = Mix(c, h > .5 ? b : Bright(k) > .35 ? Mix(b, {.55, .12, .10}, .5) : Mix(b, {.9, .85, .75}, .55), Smooth(s, -s, d - .044 * (.78 + .22 * std::cos(t * 5)))); c = Mix(c, Rgb(0xF2C14E), Smooth(.012 + s, .012 - s, d)); break; }
 				case Weave::Herringbone: c = Mix(k, b, .45 * Smooth(-.35, .35, std::sin((v + std::abs(std::remainder(u, .09)) * 1.1) * 150))); break;
 				case Weave::Bands: c = Mix(k, b, near(v + .03, .150, .036)); c = Mix(c, Rgb(0xF1E6CF), near(v + .03 + .075, .150, .008)); break;
 				case Weave::Diamonds: { const double p = std::abs(std::remainder(u, .20)) / .10, q = std::abs(std::remainder(v, .26)) / .13; c = Mix(k, b, Smooth(1.03, .97, p + q)); const double e = std::abs(std::remainder(u + v * .769 + .05, .10)), f = std::abs(std::remainder(u - v * .769 + .05, .10)); c = Mix(c, Rgb(0xF1E6CF), .6 * Smooth(.006 + s, .006 - s, std::min(e, f))); break; }
@@ -362,7 +362,19 @@ private:
 		auto X = [&](int i) { return (x0 + i + .5 - this->w / 2.0) * scale; };
 		auto Y = [&](int j) { return (this->h / 2.0 - (y0 + j) - .5) * scale + UP; };
 		std::vector<double> z(static_cast<size_t>(nx) * ny), out(z.size());
-		for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++) { const double d = Edge(this->face, X(i), Y(j)); out[j * nx + i] = d; z[j * nx + i] = d < scale * 2 ? this->Relief(X(i), Y(j), std::max(0.0, -d), n) : 0; }
+		for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++) { out[j * nx + i] = Edge(this->face, X(i), Y(j)); }
+		/* The distance to the edge has a crease in the middle. Blurred, the face is round there. */
+		std::vector<double> deep = out, other(out.size());
+		for (int pass = 0, r = std::max(1, static_cast<int>(std::lround(.030 / scale))); pass < 4; pass++) {
+			const bool flat = pass % 2 == 0; const int lines = flat ? ny : nx, n1 = flat ? nx : ny, step = flat ? 1 : nx, next = flat ? nx : 1;
+			for (int l = 0; l < lines; l++) {
+				auto at = [&](int i) { return deep[static_cast<size_t>(l) * next + static_cast<size_t>(std::clamp(i, 0, n1 - 1)) * step]; };
+				double sum = 0; for (int i = -r; i <= r; i++) sum += at(i);
+				for (int i = 0; i < n1; i++) { other[static_cast<size_t>(l) * next + static_cast<size_t>(i) * step] = sum / (2 * r + 1); sum += at(i + r + 1) - at(i - r); }
+			}
+			deep.swap(other);
+		}
+		for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++) if (out[j * nx + i] < scale * 2) { const double d = -out[j * nx + i]; z[j * nx + i] = this->Relief(X(i), Y(j), std::max(0.0, d + (-deep[j * nx + i] - d) * Smooth(.02, .08, d)), n); }
 		const int mouth = this->Get(FacePart::Mouth), beard = this->Get(FacePart::Beard);
 		std::vector<V3> look(z.size());
 		for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++) {
@@ -457,7 +469,7 @@ private:
 		const Colour hairs = [h](double x, double y) { return h * ((1 + .30 * Rough(x * 90 + 6 * std::sin(y * 9), y * 7) + .12 * Rough(x * 260, y * 30)) * (1 - .22 * Smooth(0, .3, x))) + V3{.006, .005, .004}; };
 		const Clay soft{.07, .01, .40, .025, .05, .5};
 		const double l = this->low;
-		if (kind == 6) this->c.Area(Curve(Mirrored({{0, -.092}, {.12, -.075}, {this->jaw * .72, -.02}, {this->jaw + .010, .06}, {this->jaw + .035, -.08}, {this->jaw * .95, l - .05}, {.16, l - .25}, {.05, l - .33}, {0, l - .34}}), true), hairs, soft);
+		if (kind == 6) this->c.Area(Curve(Mirrored({{0, -.092}, {.12, -.075}, {this->jaw * .66, -.045}, {this->jaw * .90, -.005}, {this->jaw + .020, -.045}, {this->jaw + .030, -.13}, {this->jaw * .95, l - .05}, {.16, l - .25}, {.05, l - .33}, {0, l - .34}}), true), hairs, soft);
 		if (kind == 7) this->c.Area(Curve(Mirrored({{0, -.100}, {.07, -.105}, {.125, -.10}, {.120, l + .02}, {.07, l - .08}, {.020, l - .17}, {0, l - .18}}), true), hairs, soft);
 		if (kind == 3) for (double k : {-1.0, 1.0}) this->c.Stroke(Curve({{k * .006, MOUTH + .042}, {k * .070, MOUTH + .034}, {k * .140, MOUTH + .012}, {k * .200, MOUTH + .032}, {k * .222, MOUTH + .080}, {k * .196, MOUTH + .104}, {k * .178, MOUTH + .084}}, false), .021, .0035, hairs, {.02, .01, .35, .010, .02, .5}, 1, .016);
 	}
@@ -577,7 +589,7 @@ private:
 
 	void HairFront()
 	{
-		const Clay clay{.085, .012, .42, .020, .045, .55};
+		const Clay clay{.085, .012, .42, .020, .045, .55}, lock{.055, .010, .20, .010, .045, .34};
 		switch (this->style) {
 			case 0: /* Short, parted at a side. */
 				this->Faded(.62, .20, .92);
@@ -587,12 +599,15 @@ private:
 			case 2: /* Short curls. */ this->Faded(.60, .22, .95); this->Cap(.120, .035, .44, {{.345, .53}, {.31, .635}, {.20, .680}, {.09, .668}, {0, .682}, {-.10, .665}, {-.21, .682}, {-.31, .635}, {-.345, .53}}, this->Curls(44), {.09, .005, .4, .02, .04, .6}, 5); break;
 			case 3: /* Only at the sides, and as wild as it likes. */
 				this->Faded(.56, .19, .80);
-				for (double k : {-1.0, 1.0}) { Line p; for (int i = 0; i < 28; i++) { const double t = 2 * Pi * i / 28, r = 1 + .10 * Rough(i * 1.7 + k); p.push_back({k * (.440 + .098 * std::cos(t) * r), .455 + .205 * std::sin(t) * r}); } this->c.Area(Curve(this->Fit(p), true, 4), this->Curls(40), {.07, .01, .35, .015, .03, .6}); } break;
+				for (double k : {-1.0, 1.0}) {
+					Line p; for (int i = 0; i < 46; i++) { const double t = 2 * Pi * (i + .7 * (Hash(i * 2.9) - .5)) / 46, away = Smooth(-.5, .4, std::cos(t)), r = 1 + away * (i % 2 ? .02 + .24 * Hash(i * 1.3 + k) : -.04); p.push_back({k * (.418 + .108 * std::cos(t) * r), .440 + .195 * std::sin(t) * r + .03 * away}); }
+					this->c.Area(Curve(this->Fit(p), true, 3), this->Strands([k](double x, double y) { const P q = Round(x, y, k * .28, .38, .16); return P{q.x * .55 + .10 * std::sin(q.y * 16), q.y}; }, .6), {.08, .01, .30, .015, .03, .5});
+				} break;
 			case 4: break; /* Shaved. */
-			case 5: /* Long, parted in the middle. */ this->Cap(.040, .030, -.10, {{.350, -.12}, {.352, .16}, {.322, .42}, {.225, .610}, {.09, .735}, {0, .800}, {-.09, .735}, {-.225, .610}, {-.322, .42}, {-.352, .16}, {-.350, -.12}}, this->Strands([](double x, double y) { const double q = std::abs(x); return P{q * 1.5 + (y - .8) * .55 * Smooth(.35, .8, y), y - .60 + .6 * q * q}; }), clay); break;
+			case 5: /* Long, parted in the middle. */ this->Cap(.040, .045, -.52, {{.385, -.56}, {.352, -.30}, {.345, .10}, {.322, .42}, {.225, .610}, {.09, .735}, {0, .800}, {-.09, .735}, {-.225, .610}, {-.322, .42}, {-.345, .10}, {-.352, -.30}, {-.385, -.56}}, this->Strands([](double x, double y) { const double q = std::abs(x); return P{q * 1.5 + (y - .8) * .55 * Smooth(.35, .8, y), y - .60 + .6 * q * q}; }), lock); break;
 			case 6: /* A bob with a straight fringe. */ this->Cap(.050, .045, .02, {{.375, -.02}, {.362, .20}, {.345, .43}, {.290, .486}, {.15, .492}, {0, .495}, {-.15, .492}, {-.290, .486}, {-.345, .43}, {-.360, .20}, {-.375, -.02}}, this->Strands([](double x, double y) { const double q = std::abs(x); return P{q * 1.4 - (y - .8) * .8 * q, y - .70 + .6 * x * x}; }), clay); break;
 			case 7: case 8: /* Combed back, into a knot or a tail. */ this->Cap(.022, -.002, .30, {{.362, .32}, {.345, .50}, {.285, .640}, {.16, .720}, {.0, .738}, {-.16, .720}, {-.285, .640}, {-.345, .50}, {-.362, .32}}, this->From(this->style == 7 ? 0 : .10, .10, .68), clay); break;
-			case 9: /* Waves on the shoulders. */ this->Cap(.055, .050, .04, {{.390, .0}, {.352, .18}, {.352, .38}, {.262, .570}, {.08, .690}, {-.09, .790}, {-.215, .640}, {-.335, .45}, {-.352, .22}, {-.390, .0}}, this->Strands([](double x, double y) { const double q = std::abs(x + .09); return P{q * 1.4 + .05 * std::sin(y * 15 + 1) + (y - .8) * .5 * Smooth(.35, .8, y), y - .62 + .6 * x * x}; }), clay); break;
+			case 9: /* Waves on the shoulders. */ this->Cap(.055, .065, -.34, {{.425, -.40}, {.372, -.20}, {.392, .0}, {.352, .18}, {.352, .38}, {.262, .570}, {.08, .690}, {-.09, .790}, {-.215, .640}, {-.335, .45}, {-.352, .20}, {-.392, .0}, {-.372, -.20}, {-.425, -.40}}, this->Strands([](double x, double y) { const double q = std::abs(x + .09); return P{q * 1.4 + .05 * std::sin(y * 15 + 1) + (y - .8) * .5 * Smooth(.35, .8, y), y - .62 + .6 * x * x}; }), lock); break;
 			case 10: /* Longer on top, short at the sides. */ this->Faded(.62, .22, .80); this->c.Area(Curve(this->Fit({{-.325, .615}, {-.385, .790}, {-.32, .985}, {-.10, 1.095}, {.15, 1.085}, {.32, .970}, {.372, .76}, {.325, .610}, {.24, .690}, {.08, .715}, {-.10, .700}, {-.24, .670}}), true), this->Strands([](double x, double y) { return P{x * 1.1 - (y - .7) * .9, y - .95 + .5 * x * x}; }), clay); break;
 			case 11: /* Natural and round. */ this->Cap(.170, .110, .28, {{.355, .34}, {.340, .50}, {.275, .625}, {.14, .680}, {0, .690}, {-.14, .680}, {-.275, .625}, {-.340, .50}, {-.355, .34}}, this->Curls(58), {.10, 0, .4, .02, .045, .55}); break;
 			case 12: /* Fine braids, combed back. */ this->Cap(.022, .004, .28, {{.362, .30}, {.345, .50}, {.285, .640}, {.16, .715}, {0, .730}, {-.16, .715}, {-.285, .640}, {-.345, .50}, {-.362, .30}}, [this](double x, double y) { const double t = std::atan2(y - .15, x) * 13, q = std::abs(std::remainder(t, 1.0)) * 2, r = std::hypot(x, y - .15); return this->hair * ((1.35 - 1.05 * std::pow(q, 3)) * (1 + .22 * std::sin(r * 210 + std::round(t) * 2))) + V3{.008, .007, .006}; }, clay); break;
@@ -602,7 +617,7 @@ private:
 			case 14: /* Short and soft, over the forehead. */ this->Cap(.040, .014, .20, {{.352, .22}, {.350, .40}, {.300, .555}, {.17, .600}, {.02, .655}, {-.12, .745}, {-.23, .655}, {-.325, .50}, {-.352, .36}, {-.352, .22}}, this->From(-.16, .72, .14), clay); break;
 			case 15: /* Cut flat on top. */ this->Faded(.62, .22, .90); this->c.Area(Curve(this->Fit({{-.340, .56}, {-.392, .72}, {-.385, .98}, {-.340, 1.035}, {-.20, 1.045}, {0, 1.048}, {.20, 1.045}, {.340, 1.035}, {.385, .98}, {.392, .72}, {.340, .56}, {.300, .665}, {.19, .700}, {0, .705}, {-.19, .700}, {-.300, .665}}), true, 5), this->Curls(70), {.08, .008, .3, .015, .035, .5}); break;
 			case 16: /* Longer, swept to a side. */ this->Cap(.050, .016, .27, {{.360, .30}, {.348, .46}, {.300, .590}, {.18, .640}, {.0, .690}, {-.16, .775}, {-.262, .690}, {-.332, .54}, {-.356, .42}, {-.360, .30}}, this->Streak(this->From(-.20, .66, .20), -.20, .66, .55), clay); break;
-			case 17: /* To the shoulders, with a parted fringe. */ this->Cap(.045, .035, -.06, {{.375, -.08}, {.360, .18}, {.345, .38}, {.300, .450}, {.20, .545}, {.08, .640}, {0, .745}, {-.08, .640}, {-.20, .545}, {-.300, .450}, {-.345, .38}, {-.360, .18}, {-.375, -.08}}, this->Strands([](double x, double y) { const double q = std::abs(x); return P{q * 1.5 + (y - .8) * .7 * Smooth(.3, .8, y), y - .66 + .6 * q * q}; }), clay); break;
+			case 17: /* To the shoulders, with a parted fringe. */ this->Cap(.045, .050, -.36, {{.400, -.40}, {.365, -.20}, {.352, .14}, {.345, .38}, {.300, .450}, {.20, .545}, {.08, .640}, {0, .745}, {-.08, .640}, {-.20, .545}, {-.300, .450}, {-.345, .38}, {-.352, .14}, {-.365, -.20}, {-.400, -.40}}, this->Strands([](double x, double y) { const double q = std::abs(x); return P{q * 1.5 + (y - .8) * .7 * Smooth(.3, .8, y), y - .66 + .6 * q * q}; }), lock); break;
 			case 18: { /* A headscarf. */
 				const V3 k = this->Scarf();
 				const V3 trim = Against(this->outfit + 9, k, this->Wall());
