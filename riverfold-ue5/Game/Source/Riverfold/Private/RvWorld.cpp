@@ -394,7 +394,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRv
 			if (!Air->Out(S) || S.model >= PlaneModels().size()) continue;
 			FRvPlaneView& V = M->Planes.AddDefaulted_GetRef();
 			V.Id = Id; V.Field = S.field; V.Model = S.model; V.Company = S.company; V.Phase = uint8(S.phase); V.Place = S.place;
-			V.Speed = float(S.speed); V.Bank = float(Air->BankOf(S)); V.Pitch = float(Air->PitchOf(S));
+			V.Speed = float(S.speed); V.Bank = float(Air->BankOf(S)); V.Pitch = float(Air->PitchOf(S)); V.Served = float(Air->Served(S, int64(W.tick)));
 			V.Z = S.z; V.P = FVector2D(S.p.x, S.p.y); V.Dir = FVector2D(S.dir.x, S.dir.y);
 		}
 		for (const AirWreck& K : Air->wrecks) M->AirWrecks.Add({K.model, FVector(K.p.x, K.p.y, K.p.z), FVector2D(K.dir.x, K.dir.y)});

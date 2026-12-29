@@ -639,7 +639,7 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({0.8, [] {}, [=, this] { FVector P, F; Check(bFollow && World->TrainAt(Chosen, P, F) && FVector::Dist2D(P, WantedFocus) < 5, TEXT("the camera follows the train")); }});
 		ClickButton(ERvAct::Close, -1);
 		Steps.Add({0.1, [] {}, [=, this] { Check(Tool == RvLook, TEXT("the window closes")); bFollow = false; }});
-		/* Two fields for helicopters, and a helicopter between them, only with clicks. */
+		/* Two fields for helicopters, and a helicopter between them, only with clicks. They exist from 1950: run the test with -RvYear=1950. */
 		if (World->Now().Date.year >= 1950)
 		{
 			auto Fields = [this] { int32 Count = 0; if (World->Now().Layout) for (const auto& [Id, S] : World->Now().Layout->slabs) Count += S.field.size != 0; return Count; };
@@ -683,7 +683,6 @@ void ARvPlayer::PressKeys(float Delta)
 			ClickButton(ERvAct::Close, -1);
 			Steps.Add({0.1, [] {}, [=, this] { Check(Tool == RvLook, TEXT("the window closes again")); bFollow = false; }});
 		}
-		else KeyReport += TEXT("       no helicopters before 1950: that part is left out\n");
 		/* The windows of the company and the world. */
 		ClickButton(ERvAct::Sheet, RvMoney);
 		Steps.Add({0.1, [] {}, [=, this] { Check(Sheet == RvMoney && Window.bIsValid, TEXT("a button opens the window for money")); OldCount = int32(World->Now().Loan / 100000); }});
@@ -1089,7 +1088,7 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 	Row(TEXT("Tightest bend"), Plan->radius > 9000 ? FString(TEXT("straight")) : FString::Printf(TEXT("%.0f m"), Plan->radius), Plan->radius < Limit.radius - 0.01 ? Red : Pale);
 	Row(TEXT("Steepest slope"), FString::Printf(TEXT("%.1f %%"), Plan->grade * 100), Plan->grade > Limit.grade * 1.04 ? Red : Pale);
 	if (Kind == Kind::Canal) Row(TEXT("Locks"), FString::FromInt(int32(Plan->locks.size())), Plan->locks.empty() ? Pale : Blue);
-	else if (!bRoad) Row(TEXT("Trains can go"), FString::Printf(TEXT("%.0f km/h"), Plan->speed * 3.6), Pale);
+	else if (!bRoad) Row(TEXT("Trains can go"), Plan->speed >= NO_LIMIT - 0.01 ? FString(TEXT("as fast as they can")) : FString::Printf(TEXT("%.0f km/h"), Plan->speed * 3.6), Pale);
 	else Row(TEXT("New crossings"), FString::FromInt(int32(Plan->joints.size())), Pale);
 	if (Plan->bridge_length > 0) Row(TEXT("Bridge"), FString::Printf(TEXT("%s, %.0f m, %.0f m high"), UTF8_TO_TCHAR(SpecOf(Plan->bridge).name), Plan->bridge_length, Plan->bridge_height), Blue);
 	if (Plan->tunnel_length > 0) Row(TEXT("Tunnel"), FString::Printf(TEXT("%.0f m"), Plan->tunnel_length), Blue);

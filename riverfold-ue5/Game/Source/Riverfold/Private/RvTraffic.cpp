@@ -451,8 +451,9 @@ void ARvWorld::UpdateTraffic(float Delta)
 				Stand.company = A.Art.company;
 				Stand.seed = uint64(A.Slab) * 64 + K;
 				const FRvPlaneView* Here = Moment->Planes.FindByPredicate([&](const FRvPlaneView& V) { return V.Field == A.Slab && V.Place == A.Hangars + K && EPhase(V.Phase) == EPhase::Parked; });
+				/* The rules say how far the stairs and trucks are. Between two steps it moves on smoothly. */
 				double& Busy = Served.FindOrAdd(uint64(A.Slab) << 8 | K);
-				Towards(Busy, Here ? 1 : 0, Here ? 15 : 4);
+				Towards(Busy, Here ? double(Here->Served) : 0, 3);
 				if (Here) if (const art::PlaneArt* Art = Arts.Find(Here->Id)) Stand.plane = Art;
 				Stand.served = Busy;
 				Out.clear();

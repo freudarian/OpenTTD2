@@ -51,6 +51,7 @@ struct FRvPlaneView
 	uint8 Company = 0, Phase = 0;
 	int32 Place = -1;                     ///< Its stand or hangar at that airport, as the rules count them.
 	float Speed = 0, Bank = 0, Pitch = 0;
+	float Served = 0;                     ///< Stairs and trucks at its stand: 0 away, 1 all there.
 	double Z = 0;                         ///< Its wheels.
 	FVector2D P = FVector2D::ZeroVector, Dir = FVector2D(1, 0);
 };
