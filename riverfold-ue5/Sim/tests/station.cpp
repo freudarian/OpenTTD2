@@ -397,6 +397,13 @@ static void TestReach()
 	auto takes = [&](uint32_t s, Cargo c) { return (t.st.all.at(s).accepts >> int(c) & 1) != 0; };
 	Check(takes(town, Cargo::People) && takes(town, Cargo::Goods) && !takes(town, Cargo::Coal) && takes(bus, Cargo::People) && !takes(bus, Cargo::Goods), "a town takes people and goods, but goods not at a bus stop");
 	Check(t.st.all.at(town).homes > t.st.all.at(bus).homes, "a station reaches more homes than a bus stop", t.st.all.at(town).homes);
+	bool same = true;
+	for (uint32_t s : {near, far, truck, town, bus}) {
+		const Catchment c = WhoIsServed(*t.st.Plan(), s, t.Here(), t.e);
+		same &= c.takes == t.st.all.at(s).accepts && c.industries == t.st.all.at(s).industries;
+	}
+	const Catchment coal = WhoIsServed(*t.st.Plan(), near, t.Here(), t.e), homes = WhoIsServed(*t.st.Plan(), town, t.Here(), t.e);
+	Check(same && (coal.brings >> int(Cargo::Coal) & 1) && !(homes.brings >> int(Cargo::Coal) & 1) && (homes.brings >> int(Cargo::Mail) & 1) && homes.people > 0, "who a station reaches is known before the first vehicle", homes.people);
 	/* Only for its own industry. */
 	Check(!t.st.Do(1, ServeOnly{town, mine}).ok && t.st.Do(1, ServeOnly{near, mine}).ok, "a station can serve one industry only");
 	/* Nothing comes before the first vehicle. */

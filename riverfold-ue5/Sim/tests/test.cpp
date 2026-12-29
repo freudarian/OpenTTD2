@@ -101,14 +101,14 @@ static void TestBrushes()
 	struct Try { double x, y, r; } tries[] = {{-4000, 3000, 40}, {7000.3, -5000.7, 120}, {15950, 15950, 90}, {-15950, -15950, 60}, {900, w.town.y, 80}, {3000, -9000, 200}};
 	uint32_t stroke = 0;
 	for (Try q : tries) {
-		for (Brush b : {Brush::Raise, Brush::Lower, Brush::Flatten, Brush::Smooth}) {
+		for (Brush b : {Brush::Raise, Brush::Lower, Brush::Flatten, Brush::Smooth, Brush::Terrace, Brush::Cliff, Brush::Beach}) {
 			double jump = 0, steep = 0, x = q.x;
 			stroke++;
 			for (int i = 0; i < 180; i++) {
 				x = std::min(15990.0, q.x + (i > 90 ? (i - 90) * 1.5 : 0));
 				float old = w.land.Sample(int(x), int(q.y));
 				double start = Now();
-				w.Do({1, Sculpt{b, Mm(x), Mm(q.y), Mm(q.r), 1000, i % 60 == 59 ? 400000 : 16667, 30000, stroke}}, Threads);
+				w.Do({1, Sculpt{b, Mm(x), Mm(q.y), Mm(q.r), 1000, i % 60 == 59 ? 400000 : 16667, b == Brush::Beach ? 0 : b >= Brush::Terrace ? 5000 : 30000, stroke}}, Threads);
 				double ms = Now() - start;
 				worst_ms = std::max(worst_ms, ms); total += ms; strokes++;
 				if (b != Brush::Flatten) jump = std::max(jump, double(std::abs(w.land.Sample(int(x), int(q.y)) - old)));
@@ -119,7 +119,7 @@ static void TestBrushes()
 			}
 			char text[128];
 			std::snprintf(text, sizeof text, "brush %d radius %.0f at %.0f, %.0f: steepest %.2f, largest step", int(b), q.r, q.x, q.y, steep);
-			Check(jump < 2.2 && steep < 2.0, text, jump);
+			Check(jump < 2.2 && steep < (b == Brush::Cliff ? 3.6 : 2.0), text, jump);
 		}
 	}
 	std::printf("brush: average %.2f ms, longest %.2f ms\n", total / strokes, worst_ms);
@@ -128,7 +128,31 @@ static void TestBrushes()
 	World fresh(SEED, Threads);
 	int undone = 0;
 	while (w.Do({1, Undo{}}, Threads).ok) undone++;
-	Check(undone == 24 && w.Digest() == fresh.Digest(), "each stroke is one step back, and all steps back give the first land", undone);
+	Check(undone == 42 && w.Digest() == fresh.Digest(), "each stroke is one step back, and all steps back give the first land", undone);
+
+	/* Terraces and cliffs on a hill, and a beach on a steep shore. */
+	auto slope = [&](int x, int y) { return std::max(std::abs(fresh.land.Sample(x + 1, y) - fresh.land.Sample(x, y)), std::abs(fresh.land.Sample(x, y + 1) - fresh.land.Sample(x, y))); };
+	auto find = [&](double least, double most, bool shore) {
+		for (int y = -15000; y < 15000; y += 170) for (int x = -15000; x < 15000; x += 170) {
+			const double z = fresh.land.Height(x, y), a = (fresh.land.Height(x + 30, y) - fresh.land.Height(x - 30, y)) / 60, b = (fresh.land.Height(x, y + 30) - fresh.land.Height(x, y - 30)) / 60, s = std::sqrt(a * a + b * b);
+			if (s < least || s > most || (shore ? std::abs(z) > 1 : z < 15)) continue;
+			bool free = true;
+			for (int j = -80; j <= 80; j += 8) for (int i = -80; i <= 80; i += 8) free &= !fresh.land.Kept(x + i, y + j);
+			if (free) return std::pair{x, y};
+		}
+		return std::pair{0, 0};
+	};
+	for (Brush b : {Brush::Terrace, Brush::Cliff, Brush::Beach}) {
+		const auto [x, y] = find(0.15, 0.6, b == Brush::Beach);
+		auto level = [&](double &steepest) { int n = 0, all = 0; steepest = 0; for (int j = -40; j <= 40; j++) for (int i = -40; i <= 40; i++) { const double s = slope(x + i, y + j); if (b == Brush::Beach && std::abs(fresh.land.Sample(x + i, y + j)) > 1.5) continue; all++; n += s < (b == Brush::Beach ? 0.13 : 0.05); steepest = std::max(steepest, s); } return double(n) / std::max(all, 1); };
+		double steep = 0, more = 0;
+		const double was = level(steep);
+		for (int k = 0; k < 250; k++) fresh.Do({1, Sculpt{b, Mm(x), Mm(y), 80000, 1000, 50000, b == Brush::Beach ? 0 : 6000, 99}}, Threads);
+		const double now = level(more);
+		std::printf("  at %d, %d: %.0f%% was level, now %.0f%%; steepest %.2f, now %.2f\n", x, y, was * 100, now * 100, steep, more);
+		Check((x || y) && now > was + 0.3 && (b == Brush::Cliff ? more > 1.5 : more < 1.4), b == Brush::Terrace ? "steps in a hill" : b == Brush::Cliff ? "cliffs" : "a beach", now * 100);
+		fresh.Do({1, Undo{}}, Threads);
+	}
 }
 
 /** The things that a player does first. */

@@ -38,6 +38,7 @@ Orders to load: what is there, full with all kinds, full with any kind, nothing.
 - `Slab`: `line` and `At(s)` for the middle at the height of the top, `width` 4 or 7 m, `left` and `right` (not 0: a track on that side), `stairs` (where the stairs of a footbridge begin, the same on all platforms that were built together), `hall` with `HallAt()` and `HallFront()` for the station building. Left is `Direction.Left()`, so from x towards y. `PlatformSite` in `Art` has x to the right: check the side once on the screen.
 - `Station::label_x, label_y, name, style`, `waiting`, and `ReasonsOf` for the window of the ratings.
 - `StationPlan`: `area` with `reach` for the served area, which is shown as it is: a distance from the platform, not along streets. `wagons` for how many wagons fit, `slope`, `problem` and `where`.
+- `WhoIsServed(layout, station, place, economy, only)` gives the numbers of all buildings, industries and headquarters that a station serves, how many people live and work there, and what the place brings and takes. With `Stops()->Plan()` it is the layer for a station that exists, with `StationPlan::layout` and `StationPlan::station` it is the text beside the mouse while building. For the layer of all stations, ask it for each one near the camera.
 - `WishesOf(town)` for the window of a town. `Service::full` and `ride` for lines on the map.
 
 ## Choices, so that they can be changed

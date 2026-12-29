@@ -117,6 +117,16 @@ struct StationPlan {
 	double reach = 0;
 };
 
+/** Who a station serves, and what it brings and takes. Also of one that is only planned. */
+struct Catchment {
+	std::vector<uint32_t> buildings, industries, heads; ///< Numbers: of buildings, industries and companies with a headquarters.
+	int32_t people = 0, jobs = 0, shops = 0;
+	uint64_t brings = 0, takes = 0;        ///< Bit(cargo). It brings people and mail when anybody lives or works there.
+};
+/** @param layout Stations::Plan(), or StationPlan::layout for a preview. @param only The one industry that it is for, as in Station::only. */
+Catchment WhoIsServed(const Layout &layout, uint32_t station, const Place &place, const Economy &economy, uint32_t only = 0);
+uint64_t WhatTownTakes(int64_t pull, int64_t neighbours, int64_t shops); ///< What people around a station buy, eat and visit.
+
 constexpr double HALL_WIDTH = 23, HALL_DEPTH = 8, HALL_BEHIND = 6.1; ///< From the back of a platform to the middle of the building.
 
 double ReachOf(StopKind kind);

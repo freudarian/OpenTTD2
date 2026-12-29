@@ -148,6 +148,64 @@ void Stations::Follow(Station &s)
 	if (Metres(s.x, s.y, s.label_x, s.label_y) > STATION_NEAR) { s.label_x = s.x; s.label_y = s.y; }
 }
 
+uint64_t WhatTownTakes(int64_t pull, int64_t neighbours, int64_t shops)
+{
+	uint64_t takes = 0;
+	for (int c = 0; c < CARGOS; c++) {
+		Cargo kind = Cargo(c);
+		if (!TownTakes(kind)) continue;
+		bool group = SpecOf(kind).group == CargoGroup::People;
+		if (group ? pull >= 20 : neighbours >= 120 && shops >= 8) takes |= Bit(kind);
+	}
+	return takes;
+}
+
+Catchment WhoIsServed(const Layout &layout, uint32_t station, const Place &place, const Economy &economy, uint32_t only)
+{
+	Catchment out;
+	std::vector<const Berth *> mine;
+	double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+	for (auto &[id, b] : layout.berths) if (b.station == station) {
+		mine.push_back(&b);
+		const double r = ReachOf(b);
+		for (Vec2 p : b.line) { x0 = std::min(x0, p.x - r); y0 = std::min(y0, p.y - r); x1 = std::max(x1, p.x + r); y1 = std::max(y1, p.y + r); }
+	}
+	if (mine.empty()) return out;
+	bool people = false;
+	for (const Berth *b : mine) people |= Carries(b->kind, Cargo::People);
+	for (const SitePtr &site : *economy.Sites()) {
+		if (only && site->id != only) continue;
+		const WorksSpec &spec = SpecOf(site->kind);
+		const double round = spec.half_width + spec.half_depth;
+		const Vec2 m = site->Middle();
+		if (m.x < x0 - round || m.y < y0 - round || m.x > x1 + round || m.y > y1 + round) continue;
+		bool near = false;
+		for (const Berth *b : mine) for (Vec2 p : b->line) near |= site->Distance(p) <= ReachOf(*b);
+		if (!near) continue;
+		out.industries.push_back(site->id);
+		for (Cargo kind : SlotsOf(site->kind).in) out.takes |= Bit(kind);
+		for (Cargo kind : SlotsOf(site->kind).out) for (const Berth *b : mine) if (Carries(b->kind, kind)) out.brings |= Bit(kind);
+	}
+	if (only) return out;
+	for (auto &[id, c] : economy.companies) if (c.head.built) for (const Berth *b : mine) if (b->Distance({c.head.x / 1000.0, c.head.y / 1000.0}) <= ReachOf(*b) + Headquarters::HALF) { out.heads.push_back(id); break; }
+	int64_t pull = 0, neighbours = 0, shops = 0;
+	auto count = [&](Vec2 p, const HouseLife &life) {
+		bool walk = false, goods = false;
+		for (const Berth *b : mine) if (b->Distance(p) <= ReachOf(*b)) { walk |= Carries(b->kind, Cargo::People); goods |= Carries(b->kind, Cargo::Food); }
+		if (goods) { neighbours += life.people; shops += life.shops; }
+		if (walk) pull += life.people / 3 + life.jobs + life.shops * 3 + life.visits;
+		if (walk || goods) { out.people += life.people; out.jobs += life.jobs; out.shops += life.shops; }
+		return walk || goods;
+	};
+	for (const House &h : place.houses) count(h.p.XY(), LifeOf(h));
+	if (place.buildings) for (const BuildingPtr &b : place.buildings->Near({x0, y0}, {x1, y1})) if (count(b->p.XY(), LifeOf(*b, economy.clock.day))) out.buildings.push_back(b->id);
+	if (people) pull += 40 * int64_t(out.industries.size()) + 60 * int64_t(out.heads.size());
+	out.takes |= WhatTownTakes(pull, neighbours, shops);
+	if (!out.heads.empty()) out.takes |= Bit(Cargo::People) | Bit(Cargo::Mail);
+	if (people && pull > 0) out.brings |= Bit(Cargo::People) | Bit(Cargo::Mail);
+	return out;
+}
+
 void Stations::Look(Station &station, Economy &economy, const Place &place)
 {
 	const uint32_t place_of = station.part_of ? station.part_of : station.id;
@@ -219,13 +277,7 @@ void Stations::Look(Station &station, Economy &economy, const Place &place)
 	if (people && station.town) pull += 40 * int64_t(station.industries.size()) + 60 * int64_t(station.heads.size()); // Their workers.
 	station.homes = int32_t(homes / 100);
 	station.pull = int32_t(pull);
-	station.town_takes = 0;
-	for (int c = 0; c < CARGOS; c++) {
-		Cargo kind = Cargo(c);
-		if (!TownTakes(kind)) continue;
-		bool group = SpecOf(kind).group == CargoGroup::People;
-		if (group ? pull >= 20 : neighbours >= 120 && shops >= 8) station.town_takes |= Bit(kind);
-	}
+	station.town_takes = WhatTownTakes(pull, neighbours, shops);
 	uint64_t accepts = station.town_takes;
 	if (!station.heads.empty()) accepts |= Bit(Cargo::People) | Bit(Cargo::Mail);
 	for (uint32_t id : station.industries) if (auto i = economy.industries.find(id); i != economy.industries.end() && i->second.state != WorkState::Building) for (Cargo kind : SlotsOf(i->second.kind).in) accepts |= Bit(kind);

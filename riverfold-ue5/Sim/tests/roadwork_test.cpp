@@ -2,6 +2,7 @@
 // roadwork_test PART runs one part. The parts are in main().
 #include "common.h"
 #include "rv/roadwork.h"
+#include "rv/save.h"
 
 static NewGame Rich(uint32_t seed, int size = 4)
 {
@@ -362,9 +363,90 @@ static void TestSame()
 	Check(digest[0] == EXPECTED, "the roads are the same as on the other computers");
 }
 
+static bool Copied(const World &w, std::string &why)
+{
+	auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
+	return copy && copy->Digest() == w.Digest();
+}
+
+/** A line with roads, paths, a track and rows of trees beside it, drawn in one go. */
+static void TestLayers()
+{
+	World w(Rich(4), Threads);
+	std::string why;
+	Vec2 p;
+	Check(Empty(w, 900, p), "there is an empty place");
+	const uint64_t before = Undone(w);
+	auto command = [&](const Draft &line, const Design &design, Beside &beside) {
+		const Plan plan = MakePlan(w.land, *w.Net(), *w.Houses(), line, w.Around().get());
+		beside = LayOut(*w.Net(), plan, design);
+		if (!beside.problem.empty()) std::printf("  %s\n", beside.problem.c_str());
+		return Build{line, beside.more, beside.rows};
+	};
+	Draft bend = Road(RoadKind::Street, p, p + Vec2{420, 90});
+	bend.has_dir = true; bend.dx = Mm(p.x + 100); bend.dy = Mm(p.y);
+	for (const Design &d : OwnDesigns()) {
+		Beside b;
+		const Build c = command(bend, d, b);
+		const World::Preview look = w.Try(c);
+		const Result r = w.Do({1, c}, Threads);
+		Check(look.problem.empty() && r.ok && Healthy(w, why), d.name + ": " + look.problem + r.message + why, double(r.cost) / 100);
+		Check((look.trees > 70 || c.rows.empty()) && std::abs(double(look.cost - r.cost)) < 0.03 * double(r.cost), "  the price was known before", double(look.cost) / 100);
+		int wrong = 0, trees = 0;
+		for (const Tree &t : w.Trees()->In(p - Vec2{60, 100}, p + Vec2{480, 200})) {
+			const Hit h = w.Net()->Nearest(t.p, 60, Kind::Road);
+			if (h.edge) { trees++; wrong += h.distance < RulesOf(*w.Net()->GetEdge(h.edge)).side + 1; }
+		}
+		Check(wrong == 0 && trees >= look.trees, "  trees stand beside the roads", trees);
+		for (int k = 0; k < 200; k++) w.Step();
+		Check(Copied(w, why), "  saved and loaded " + why);
+		w.Do({1, Undo{}}, Threads);
+		Check(Undone(w) == before, "  one undo takes all of it back");
+	}
+	/* A track beside a road and a road beside a track. */
+	Design mixed;
+	Layer track; track.what = Layer::What::Track;
+	Layer path; path.what = Layer::What::Road;
+	mixed.left = {Layer{}, track, track, Layer{}, path};
+	Draft wide = Road(RoadKind::Country, p, p + Vec2{500, 0});
+	Beside b;
+	Result r = w.Do({1, command(wide, mixed, b)}, Threads);
+	int tracks = 0;
+	for (const EdgePtr &e : w.Net()->edges) tracks += e && e->owner == 1 && e->kind == Kind::Track;
+	Check(r.ok && tracks == 2 && Healthy(w, why), "two tracks and a path beside a road " + r.message + why, tracks);
+	/* The next part goes on from there, with everything beside it. */
+	r = w.Do({1, command(Road(RoadKind::Country, p + Vec2{500, 0}, p + Vec2{850, 40}), mixed, b)}, Threads);
+	int open = 0;
+	for (const NodePtr &n : w.Net()->nodes) if (n && n->edges.size() == 1 && w.Net()->GetEdge(n->edges[0])->owner == 1) open++;
+	Check(r.ok && open == 8 && Healthy(w, why), "the next part goes on with all layers " + r.message + why, open);
+	/* From the side of a road the layers begin a little further on. */
+	Design green = OwnDesigns()[0];
+	r = w.Do({1, command(Road(RoadKind::Street, p + Vec2{250, 0}, p + Vec2{250, -200}), green, b)}, Threads);
+	Check(r.ok && b.rows.size() == 2 && b.rows[0].cut_a > 8000 && b.rows[0].cut_b == 0 && Healthy(w, why), "layers beside a side street " + r.message + why, b.rows.empty() ? 0 : b.rows[0].cut_a);
+	/* Too tight on the inner side, and too much. */
+	const uint64_t now = Undone(w);
+	Design far;
+	Layer grass; grass.wide = 25000;
+	Layer road = path; road.road = RoadKind::Avenue;
+	far.left = {grass, road}; far.right = far.left;
+	Draft tight = Road(RoadKind::Street, p + Vec2{0, 300}, p + Vec2{45, 330});
+	tight.has_dir = true; tight.dx = Mm(p.x + 100); tight.dy = Mm(p.y + 300);
+	r = w.Do({1, command(tight, far, b)}, Threads);
+	Check(!r.ok && !r.message.empty() && Undone(w) == now, "nothing is built when one layer is not possible: " + r.message);
+	far.left.assign(3, grass);
+	command(wide, far, b);
+	Check(!b.problem.empty(), "layers are at most 60 m away");
+	/* Nonsense from another computer. */
+	Build odd{Road(RoadKind::Street, p + Vec2{0, 300}, p + Vec2{200, 300})};
+	odd.rows = {{int32_t(-2147483647 - 1), 5000}};
+	Check(!w.Do({1, odd}, Threads).ok && Undone(w) == now, "a row far away is refused");
+	odd.rows = {{9000, 5000, TreeKind::Mix, -5, 2147483647}};
+	Check(w.Do({1, odd}, Threads).ok, "a row without length does nothing");
+}
+
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"crossings", TestCrossings}, {"kinds", TestKinds}, {"highway", TestHighway}, {"change", TestChange}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(6); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"crossings", TestCrossings}, {"kinds", TestKinds}, {"highway", TestHighway}, {"change", TestChange}, {"layers", TestLayers}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(6); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

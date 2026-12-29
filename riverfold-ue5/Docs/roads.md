@@ -107,3 +107,19 @@ Choices: 60,000 and 30,000 for each bay, plus earth. 55 m of straight road witho
 `RoadKind::Footpath` and `RoadKind::Cyclepath` are drawn like every road, but no vehicle comes there (`RoadSpec::path`). They are narrow, cheap and may be steep or bend sharply. They join streets and cross tracks, but not highways: there they need a bridge. No stops, depots or houses stand beside them (`HasDoors`). For vehicles the crossing with a path does not exist, so traffic never waits there. A rule about how far people walk can use them as edges of the network.
 
 `ChangeRoad::What::Toll` asks a toll on a road of one's own: 0 none, 1 low, 2 normal, 3 high (`tune::TOLL`, cents for a metre). Vehicles of other companies and people's cars pay when they reach the end of the piece. The money comes in the row of tracks and roads, and the driver's company pays it as a running cost of that vehicle. Vehicles of others count the toll as time (`TOLL_HASTE`) and take another way when that is quicker, and some cars turn off. `Edge::toll` is there for the picture: a small gate or a sign.
+
+## One line, many layers
+
+The player draws one line and chooses what lies beside it. `layers.h` has it all.
+
+1. A `Design` has layers to the left and to the right, from the middle outwards: grass, trees, a road or path of any kind but a highway, or a track. Grass and trees have a width of their own. `OwnDesigns()` gives four to begin with. Players keep theirs under a name, as a file or in their settings: `Design` has `Fields` like everything else that is saved.
+2. Plan the line itself with `MakePlan`, and give the plan to `LayOut(net, plan, design)`. It answers with drafts and rows of trees, or a `problem`. `left` and `right` say where each layer lies, for a cross-section in the window.
+3. Put them in one command: `Build{line, beside.more, beside.rows}`. `World::Try(build)` is the preview of all of it: a plan for each line, the number of new trees and the whole price. When a layer does not fit, `problem` and `where` tell which bend is too tight. To make only that part narrower, end the line before it and go on with a narrower design.
+
+Everything is built or nothing, and one undo takes it all back. When the next line goes on from the end of the first, with the same design, all layers join. Where a line begins at the side of a road or at a crossing, the layers begin a little further on, so that they don't lie on that road.
+
+Everything lies within 60 m of the line. After building, each layer is an ordinary road, track or tree, so each can be changed or taken away by itself. A track can follow a road and a road a track: `Draft::other`.
+
+Trees in a row stand 10 m apart and are all of one kind. A strip of 18 m has two rows, one of 27 m three. They don't sow, and an old one is replaced by a young one of the same kind. `Woods::In` gives them with all other trees, so the picture needs nothing new.
+
+Not there yet: a wall or steps along the water as a layer, and building plots. Towns put houses beside the roads by themselves.

@@ -600,13 +600,15 @@ struct Planner {
 		const double apart = d.apart / 1000.0;
 		const Vec2 a{d.ax / 1000.0, d.ay / 1000.0}, b{d.bx / 1000.0, d.by / 1000.0};
 		const Kind kind = d.kind;
-		const char *what = this->Road() ? "road" : "track";
+		const Kind lead = !d.other ? kind : kind == Kind::Road ? Kind::Track : Kind::Road; // Of what it follows.
+		const char *what = lead == Kind::Road ? "road" : "track", *own = this->Road() ? "road" : "track";
 		if (this->Canal()) { this->Fail({a.x, a.y, 0}, "Draw a canal by itself, not along another one."); return false; }
 		if (this->Road() && d.beside == Draft::Beside::Loop) { this->Fail({a.x, a.y, 0}, "Only tracks can have a loop."); return false; }
-		Hit from = this->net.Nearest(a, 14, kind, true), to = this->net.Nearest(b, 14, kind, true);
+		if (d.other && d.beside == Draft::Beside::Loop) { this->Fail({a.x, a.y, 0}, "A loop leaves a track and joins it again."); return false; }
+		Hit from = this->net.Nearest(a, 14, lead, true), to = this->net.Nearest(b, 14, lead, true);
 		if (from.edge == 0 || to.edge == 0) { const Vec2 at = from.edge ? b : a; this->Fail({at.x, at.y, 0}, "There is no %s here to follow.", what); return false; }
-		const double least_apart = this->Road() ? this->rules.side + std::max(RulesOf(*this->net.GetEdge(from.edge)).side, RulesOf(*this->net.GetEdge(to.edge)).side) + 0.9 : 4.5;
-		if (std::abs(apart) < least_apart || std::abs(apart) > 60) { this->Fail({a.x, a.y, 0}, "%s beside each other must be %.1f to 60 m apart.", this->Road() ? "Roads" : "Tracks", least_apart); return false; }
+		const double least_apart = this->Road() || d.other ? this->rules.side + std::max(RulesOf(*this->net.GetEdge(from.edge)).side, RulesOf(*this->net.GetEdge(to.edge)).side) + 0.9 : 4.5;
+		if (std::abs(apart) < least_apart || std::abs(apart) > 60) { this->Fail({a.x, a.y, 0}, "%s beside each other must be %.1f to 60 m apart.", d.other ? "A road and a track" : this->Road() ? "Roads" : "Tracks", least_apart); return false; }
 		const bool loop = d.beside == Draft::Beside::Loop;
 		if (loop) for (Hit *h : {&from, &to}) {
 			Snap snap = FindSnap(this->net, Kind::Track, this->net.GetEdge(h->edge)->path.At(h->s));
@@ -614,7 +616,7 @@ struct Planner {
 			if (snap.type == Snap::AtNode) { if (snap.id != e.a && snap.id != e.b) { this->Fail(snap.p, "Begin and end the loop a little further on."); return false; } h->s = snap.id == e.a ? 0 : e.Length(); }
 			(h == &from ? this->plan.a : this->plan.b) = snap;
 		}
-		const std::vector<std::pair<uint32_t, bool>> steps = WayAlong(this->net, from, to, kind, 3200, true);
+		const std::vector<std::pair<uint32_t, bool>> steps = WayAlong(this->net, from, to, lead, 3200, true);
 		if (steps.empty()) { this->Fail({b.x, b.y, 0}, "No %s goes from the first place to this one.", what); return false; }
 		Path middle;
 		for (size_t i = 0; i < steps.size(); i++) {
@@ -663,7 +665,7 @@ struct Planner {
 				}
 			}
 		}
-		if (path.arcs.empty()) { this->Fail({a.x, a.y, 0}, "The bend is too tight for a %s on its inner side.", what); return false; }
+		if (path.arcs.empty()) { this->Fail({a.x, a.y, 0}, "The bend is too tight for a %s on its inner side.", own); return false; }
 		return true;
 	}
 
