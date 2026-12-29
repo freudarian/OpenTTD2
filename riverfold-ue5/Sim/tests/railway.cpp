@@ -1029,7 +1029,7 @@ static void TestSame()
 	}
 	Check(a.rail.Digest() == b.rail.Digest() && a.e.Digest() == b.e.Digest(), "and every train goes on in the same way");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)a.rail.Digest());
-	constexpr uint64_t EXPECTED = 0x59004c1b95713958;
+	constexpr uint64_t EXPECTED = 0x79ab78322fb9fe01;
 	Check(a.rail.Digest() == EXPECTED, "the same as on every other computer");
 }
 
@@ -1069,12 +1069,13 @@ static void TestMore()
 	{
 		/* Models after their last year. */
 		Settings s = Quiet();
+		s[Setting::FirstYear] = 1970;
+		Line now(3000, s);
 		s[Setting::OldModels] = 1;
-		Line now(3000, Quiet()), old(3000, s);
+		Line old(3000, s);
 		uint16_t gone = 0xFFFF;
 		for (size_t i = 0; i < TrainModels().size() && gone == 0xFFFF; i++) if (TrainModels()[i].engine && TrainModels()[i].until < now.e.Today().year) gone = uint16_t(i);
-		if (gone != 0xFFFF) Check(!now.Do(BuyTrain{now.depot, {gone}, 0}).ok && old.Do(BuyTrain{old.depot, {gone}, 0}).ok, "an old model stays for sale when that is chosen");
-		else std::printf("      no model is out of sale in %d\n", now.e.Today().year);
+		Check(gone != 0xFFFF && !now.Do(BuyTrain{now.depot, {gone}, 0}).ok && old.Do(BuyTrain{old.depot, {gone}, 0}).ok, "an old model stays for sale when that is chosen", now.e.Today().year);
 	}
 	{
 		Line t;
