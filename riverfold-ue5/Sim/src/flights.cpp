@@ -629,7 +629,8 @@ void Planes::Forget(Unit &unit)
 	if (s.state == TrainState::InDepot || (s.state == TrainState::Driving && s.phase == Phase::Parked)) { s.asked = -1; return; }
 	if (s.phase == Phase::Landing && !s.last_way) { s.phase = Phase::Flying; s.field = 0; s.place = -1; s.queued = -1; }
 	if (s.phase != Phase::Flying && s.phase != Phase::Circling) return; // On the ground it first ends what it does.
-	if (!s.over) { s.goal = 0; s.way = {}; s.layer = s.layer_from = -1; s.queued = -1; }
+	/* It keeps its way, and in a circle its height, until HeadFor finds a new one in the next step: a game can be saved before that. */
+	if (!s.over) { s.goal = s.via = 0; s.queued = -1; if (s.phase == Phase::Flying) s.layer = s.layer_from = -1; }
 }
 
 } // namespace rv

@@ -668,6 +668,26 @@ static void TestPoints()
 	Check(back >= 2, "and so does a jet", back);
 	Check(same, "saved on the way");
 
+	/* Orders for one that circles, and a game that is saved before the next step. */
+	int circles = 0, bad = 0;
+	t.Do(CloseAirport{t.FieldOfStation(b), true});
+	for (int i = 0; i < 16000 && circles < 12; i++) {
+		t.Step();
+		if (i % 40) continue;
+		for (uint32_t id : {jet, tour, round}) {
+			if (t.pl.planes.at(id).phase != Plane::Phase::Circling) continue;
+			circles++;
+			for (int k = 0; k < 2; k++) {
+				if (k == 0 && circles % 2) t.Do(SkipTo{id, 0}); else t.Do(SendToDepot{id, false});
+				Planes other(0);
+				bad += !other.Restore(t.pl.Save(), t.st.Plan()) || other.Digest() != t.pl.Digest();
+			}
+		}
+		if (i == 2000) t.Do(CloseAirport{t.FieldOfStation(a), true});
+	}
+	Check(circles >= 12 && bad == 0, "a game that is saved right after an order for a circling one opens again", circles);
+	t.Do(CloseAirport{t.FieldOfStation(a), false}); t.Do(CloseAirport{t.FieldOfStation(b), false});
+
 	/* Range counts the way over the points. */
 	const Answer edge = put({7000, 7000}), corner = put({-7000, 7000});
 	const uint32_t small = t.Buy(a, "Hoverfly", {Sky::To(a), Sky::To(b)});
