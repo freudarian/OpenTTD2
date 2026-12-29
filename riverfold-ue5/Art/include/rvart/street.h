@@ -34,6 +34,8 @@ enum class Body : uint8_t {
 	End
 };
 enum class Finish : uint8_t { Plaster, Brick, Timber, Boards, Stone, Log, Block, Cake, End };
+/** The order of rv::Climate. Hot is the south. */
+enum class Clime : uint8_t { Mild, Cold, Hot, Toy };
 /** For the north Pantile stands for turf and Slate for wooden shingles; in the toy world they are scales and icing. */
 enum class Cover : uint8_t { Pantile, Slate, End };
 
@@ -145,6 +147,9 @@ namespace piece {
 		GARDEN_SHED, GLASS_HOUSE, VEGETABLES, BEANS, PLANK_FENCE, GARDEN_WALL, STONE_PATH, PATIO, WALL_FRUIT, WALL_ROSES, COMPOST, BIRD_TABLE, TREE_GRATE, LITTER, BIKE_STAND, AWNING_PLAIN, AWNING_ROUND, AWNING_BOARD, ///< Gardens and pavements. See yard.h.
 		HEDGE_LONG, PICKETS_LONG, PLANK_LONG, WALL_LONG, BORDER, SHUTTERS_BOX, SHOP_FLOWERS, SHOP_HATS, SHOP_BOOKS, SHOP_TOYS, FLOWER_STAND, BOOK_CART, CAFE_SET, MENU_BOARD, GRILL, TRAMPOLINE, PADDLING_POOL, SLED, CLAY_JARS, SHADE_SEAT, MUD_WALL, MOSAIC, WATER_PUMP, FLOWER_RING, ADOBE_BLANK, ADOBE_WINDOW, ADOBE_SCREEN, ADOBE_DOOR, ADOBE_SHOP, ADOBE_CORNER, ADOBE_FOOT, ADOBE_TOP, ADOBE_ROOF, ADOBE_DOME, ADOBE_POST, SHADE_CLOTH, ///< Long parts, more shops, gardens of other climates and houses of the south.
 		ROW_BOAT, OAR, ROWER, DINGHY, SAIL_LEFT, SAIL_RIGHT, FISHING_BOAT, CANOE, SWAN_BOAT, ANGLER, JETTY, JETTY_HEAD, BOAT_HUT, BEACH_HUT, DECK_CHAIR, FLOAT_MARK, CRAB_POTS, GREY_HERON, DRIFTWOOD, FISH, ///< Small boats and banks. See shore.h.
+		LOG_BLANK, LOG_WINDOW, LOG_DOOR, LOG_GATE, LOG_CORNER, LOG_GABLE_SMALL, LOG_GABLE_LARGE, ///< Industry of the north, in the order of WOOD_BLANK.
+		TURF_SMALL, TURF_LARGE, THATCH_SMALL, THATCH_LARGE, ADOBE_GATE, VAULT, VAULT_END, HEAD_CLAD, SHEEP, SHEEP_HEAD, PIG, ///< Roofs of the north and the jungle, parts for the dry south, and more for industries.
+		CANOPY_TILE, CANOPY_GLASS, CANOPY_TURF, CANOPY_THATCH, CANOPY_CLOTH, CANOPY_SLIM_TILE, CANOPY_SLIM_GLASS, CANOPY_SLIM_TURF, CANOPY_SLIM_THATCH, CANOPY_SLIM_CLOTH, ///< Other roofs over platforms, in the order of CanopyLook.
 		COUNT
 	};
 }

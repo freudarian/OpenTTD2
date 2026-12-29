@@ -1,12 +1,13 @@
 // Riverfold: rules that put industries together from pieces.
-#include "rvart/industry.h"
+#include "rvart/adobe.h"
+#include "rvart/yard.h"
 #include <algorithm>
 
 namespace rv::art {
 
 namespace {
 
-enum class Walls : uint8_t { Brick, Wood };
+enum class Walls : uint8_t { Brick, Wood, Log };
 
 struct Colours { V3 wall, second, steel; Cover cover; Walls hall, shed; };
 
@@ -51,10 +52,46 @@ Colours ColoursOf(Style style, Random &r)
 	}
 }
 
+/** More colours than those of the style, and the walls that belong to the climate. */
+void Repaint(Colours &c, const WorksArt &works, Random &r)
+{
+	const Style style = works.style;
+	auto pick = [&](std::initializer_list<uint32_t> all) { return Rgb(all.begin()[r.Below(static_cast<int>(all.size()))]); };
+	const V3 iron = pick({0x3F7466, 0xA8483A, 0x46708A, 0xD9A33A, 0x55685C, 0x7A4A3A, 0x3F6F4A, 0x8C979F, 0xC2622E, 0x5A5F78});
+	if (IsToy(style)) return;
+	if (style != Style::Port && style != Style::Site) c.steel = iron;
+	if (style == Style::Bank) return;
+	const bool dark = style == Style::Power || style == Style::Steel || style == Style::Ore || style == Style::Mine;
+	if (c.hall == Walls::Brick) c.wall = dark ? pick({0xC4694A, 0xB5654A, 0xA9583F, 0x9E5A48, 0xD08A5C, 0xC9A27A, 0x8E6A5C, 0xBFA58C}) : pick({0xC4694A, 0xD8A06A, 0xC87B4E, 0xF0DDB4, 0xB0563E, 0xDDB07C, 0xA85A44, 0xC98A62, 0xC9CDBE, 0xB9684C});
+	const V3 board = pick({0xB4452F, 0x8F5A38, 0x5D7A5A, 0xCDB894, 0x6E8FA6, 0xE8D7B0, 0xD9A441, 0x7E8A78, 0xF1EADA, 0xA9BF9A, 0x9A7352});
+	if (c.shed != Walls::Brick) c.second = board;
+	if (c.hall == Walls::Wood) c.wall = r.Chance(.5) ? board : pick({0xB4452F, 0xC9B08A, 0x8FB3C4, 0xE8D7B0, 0x7A5236, 0x7FA07A, 0xD9A868, 0xF1EADA});
+	if (r.Chance(.4)) c.cover = c.cover == Cover::Slate ? Cover::Pantile : Cover::Slate;
+	if (works.clime == Clime::Cold) {
+		const V3 log = pick({0xC08A55, 0xA06B40, 0x8A5A3A, 0xD2A56E, 0xA83A2C, 0xB5482F});
+		if (c.hall == Walls::Wood) { c.hall = Walls::Log; c.wall = log; }
+		if (c.shed == Walls::Wood) { c.shed = Walls::Log; c.second = r.Chance(.6) ? log : pick({0xA83A2C, 0xD9A441, 0x5C7F93, 0xC08A55}); }
+	} else if (works.clime == Clime::Hot && !works.dry) {
+		const V3 light = pick({0xE8D7B0, 0x8FC0B4, 0xF1EADA, 0xE9B77A, 0x9CC48A, 0xE0A08A, 0x7FB3C9});
+		if (c.hall == Walls::Wood) c.wall = light;
+		if (c.shed == Walls::Wood) c.second = r.Chance(.5) ? light : pick({0xC9B08A, 0x8FC0B4, 0xB98458});
+	}
+}
+
 class Builder {
 public:
 	Builder(const WorksArt &works) : works(works), r(works.seed * 2 + 11), c(ColoursOf(works.style, this->r))
 	{
+		if (works.varied) {
+			Repaint(this->c, works, this->r);
+			this->tile = RoofTint(works.seed + 1, works.seed, false); this->slate = RoofTint(works.seed + 1, works.seed, true);
+			constexpr V3 SLATES[] = {{1, 1, 1}, {1.35, 1.08, .84}, {1.05, 1.12, .82}, {.72, .74, .80}, {1.5, 1.0, .82}}; // Blue, grey, green, dark and purple brown.
+			const V3 stone = SLATES[this->r.Below(5)];
+			this->slate = {this->slate.x * stone.x, this->slate.y * stone.y, this->slate.z * stone.z};
+			this->turf = works.clime == Clime::Cold && this->r.Chance(.6);
+			this->clay = Rgb(MUD[this->r.Below(6)]); this->cloth = Rgb(CLOTHS[this->r.Below(5)]);
+			this->rings = this->r.Below(5); this->clad = this->r.Chance(.45);
+		}
 		for (const WorksPart &p : works.parts) this->middle = this->middle + p.at * (1.0 / static_cast<double>(works.parts.size()));
 	}
 
@@ -64,6 +101,18 @@ public:
 	Colours c;
 	V3 middle;
 	bool bear = false;
+	/* Only when every industry is different. */
+	static constexpr uint32_t MUD[] = {0xF6EBD4, 0xEAD2A6, 0xE2BC90, 0xF7F2E6, 0xE8C2A6, 0xDDB183}, CLOTHS[] = {0xC9583C, 0x2F7F8A, 0xE0A63A, 0x7A4A8A, 0x4E7F5A};
+	V3 tile{1, 1, 1}, slate{1, 1, 1}, clay{1, 1, 1}, cloth{1, 1, 1};
+	bool turf = false, clad = false;
+	int rings = 0;
+	std::vector<std::pair<V3, double>> busy; ///< Small things around the parts, with their radius.
+	/** How a part of a building is made. `main` is the side with the gate or -1 for the old rule, and `shut` has one bit for each side that another part covers. */
+	struct Make { int main = -1, shut = 0; bool teeth = false, bare = false; };
+
+	bool Varied() const { return this->works.varied; }
+	bool Dry() const { return this->works.varied && this->works.clime == Clime::Hot && this->works.dry; }
+	bool Jungle() const { return this->works.varied && this->works.clime == Clime::Hot && !this->works.dry; }
 	int ponds = 0, tanks = 0, jars = 0;
 
 	void Add(int piece, const Frame &f, V3 tint = {1, 1, 1}, V3 stretch = {1, 1, 1}, double scale = 1) { this->out.still.push_back({piece, f, scale, tint, stretch}); }
@@ -86,27 +135,29 @@ public:
 	}
 
 	/** Hall of bays. Its roofs run along x, and one or more of them lie beside each other. */
-	void Hall(const WorksPart &p, Walls walls, V3 paint, Cover cover, bool monitor, bool tall)
+	void Hall(const WorksPart &p, Walls walls, V3 paint, Cover cover, bool monitor, bool tall) { this->Hall(p, walls, paint, cover, monitor, tall, {}); }
+	void Hall(const WorksPart &p, Walls walls, V3 paint, Cover cover, bool monitor, bool tall, const Make &make)
 	{
 		const Frame f = FrameOf(p);
 		const bool brick = walls == Walls::Brick, front = this->FacesY(f);
-		const int naves = p.depth > 16.5 ? 2 : 1;
+		const int naves = p.depth > 16.5 ? std::max(2, static_cast<int>(std::lround(p.depth / 12))) : 1;
 		const double span = p.depth / naves, nominal = span > 10.5 ? SPAN_LARGE : SPAN_SMALL;
 		/* The roof takes what is left above whole floors. */
 		const double like = span / 2 * WORKS_PITCH;
-		const int floors = this->works.style == Style::Factory && p.kind == Part::Hall ? std::max(1, static_cast<int>(std::lround((p.height - 2.3) / STOREY))) : !brick && p.height < 3.9 + like * 1.7 ? 1 : std::max(1, static_cast<int>(std::lround((p.height - like) / STOREY))); // Barns are mostly roof.
-		const bool teeth = this->works.style == Style::Factory && p.kind == Part::Hall;
+		const bool teeth = make.teeth || (this->works.style == Style::Factory && p.kind == Part::Hall && !this->Varied());
+		const int floors = teeth ? std::max(1, static_cast<int>(std::lround((p.height - 2.3) / STOREY))) : !brick && p.height < 3.9 + like * 1.7 ? 1 : std::max(1, static_cast<int>(std::lround((p.height - like) / STOREY))); // Barns are mostly roof.
 		const double rise = teeth ? 2.3 : std::clamp(p.height - floors * STOREY, like * .72, like * (brick || IsToy(this->works.style) ? 1.35 : 1.7)), high = std::max(2.7, p.height - rise), storey = high / floors;
-		const int offset = brick ? piece::BRICK_BLANK : piece::WOOD_BLANK;
+		const int offset = brick ? piece::BRICK_BLANK : piece::WOOD_BLANK, log = walls == Walls::Log ? piece::LOG_BLANK - piece::WOOD_BLANK : 0;
 		const V3 lift{1, 1, storey / STOREY};
 
 		for (int side = 0; side < 4; side++) {
+			if (make.shut >> side & 1) continue;
 			const bool along = side % 2 == 1;             // 1 looks along y, and 3 along -y.
 			const double length = along ? p.width : p.depth, off = along ? p.depth / 2 : p.width / 2;
 			const int bays = std::max(naves, static_cast<int>(std::lround(length / BAY_WIDE)));
 			const double wide = length / bays;
 			const Frame wall = f.Turned(side * Pi / 2).Moved({off, 0, 0});
-			const bool main = along && (side == 1) == front;
+			const bool main = make.main >= 0 ? side == make.main : along && (side == 1) == front;
 			const int gate = main ? (bays > 4 ? 1 + this->r.Below(bays - 2) : this->r.Below(bays)) : !along && bays % 2 == 1 ? bays / 2 : -1;
 			int door = main ? (gate + 2) % bays : -1;
 			if (door == gate) door = -1;
@@ -126,7 +177,7 @@ public:
 						else if (!brick) kind = piece::WOOD_GATE;
 						else kind = piece::BRICK_DOOR;
 					} else if (floor == 0 && i == door && !two) kind = brick ? piece::BRICK_DOOR : piece::WOOD_DOOR;
-					this->Add(kind, bay.Moved({0, 0, floor * storey}), paint, {1, wide / BAY_WIDE, lift.z});
+					this->Add(brick ? kind : kind + log, bay.Moved({0, 0, floor * storey}), paint, {1, wide / BAY_WIDE, lift.z});
 					if (kind == piece::BRICK_GATE || kind == piece::WOOD_GATE || kind == piece::BRICK_DOOR) {
 						const double z = kind == piece::BRICK_GATE ? 5.35 * lift.z : kind == piece::WOOD_GATE ? 3.05 * lift.z : 2.75 * lift.z, y = kind == piece::BRICK_DOOR ? -.45 : 0;
 						this->Add(piece::WALL_LAMP, bay.Moved({brick ? .10 : .12, (y + (kind == piece::BRICK_DOOR ? .9 : 0)) * wide / BAY_WIDE, kind == piece::BRICK_DOOR ? 2.0 : z}), {1, 1, 1}, {1, 1, 1}, kind == piece::BRICK_DOOR ? 1 : 1.3);
@@ -140,7 +191,7 @@ public:
 			}
 			for (int floor = 0; floor < floors; floor++) {
 				Frame corner = wall.Moved({0, length / 2, floor * storey});
-				this->Add(brick ? piece::BRICK_CORNER : piece::WOOD_CORNER, corner, paint, lift);
+				if (!(make.shut >> (side + 1) % 4 & 1)) this->Add(brick ? piece::BRICK_CORNER : piece::WOOD_CORNER + log, corner, paint, lift);
 			}
 		}
 		for (int n = 0; n < naves; n++) {
@@ -150,14 +201,17 @@ public:
 			if (teeth) { for (int i = 0; i < bays; i++) this->Add(piece::SAW_TOOTH, nave.Moved({0, (i + .5 - bays / 2.0) * p.width / bays, 0}), paint, {span / SPAN_LARGE, p.width / bays / 4, 1}); continue; }
 			const int large = nominal == SPAN_LARGE ? 1 : 0;
 			const V3 stretch{span / nominal, wide / BAY_WIDE, rise / (nominal / 2 * WORKS_PITCH)};
-			for (int i = 0; i < bays; i++) this->Add(piece::WORKS_ROOF + large * 2 + static_cast<int>(cover), nave.Moved({0, (i + .5 - bays / 2.0) * wide, 0}), {1, 1, 1}, stretch);
-			for (int side : {-1, 1}) this->Add((brick ? piece::BRICK_GABLE_SMALL : piece::WOOD_GABLE_SMALL) + large, nave.Turned(side > 0 ? Pi / 2 : -Pi / 2).Moved({p.width / 2, 0, 0}), paint, {1, span / nominal, stretch.z});
+			const int roof = this->turf && !brick ? piece::TURF_SMALL + large : this->Jungle() && !brick ? piece::THATCH_SMALL + large : piece::WORKS_ROOF + large * 2 + static_cast<int>(cover);
+			const V3 tint = cover == Cover::Slate ? this->slate : this->tile;
+			for (int i = 0; i < bays; i++) this->Add(roof, nave.Moved({0, (i + .5 - bays / 2.0) * wide, 0}), tint, stretch);
+			for (int side : {-1, 1}) if (!(make.shut >> (side > 0 ? 2 : 0) & 1)) this->Add((brick ? piece::BRICK_GABLE_SMALL : piece::WOOD_GABLE_SMALL + log) + large, nave.Turned(side > 0 ? Pi / 2 : -Pi / 2).Moved({p.width / 2, 0, 0}), paint, {1, span / nominal, stretch.z});
 			if (monitor && bays >= 4) {
 				const int count = bays - 2;
-				for (int i = 0; i < count; i++) this->Add(piece::MONITOR, nave.Moved({0, (i + .5 - count / 2.0) * wide, rise + .1}), {1, 1, 1}, {1, wide / BAY_WIDE, 1});
+				for (int i = 0; i < count; i++) this->Add(piece::MONITOR, nave.Moved({0, (i + .5 - count / 2.0) * wide, rise + .1}), this->slate, {1, wide / BAY_WIDE, 1});
 				for (int side : {0, 1}) this->Add(piece::MONITOR_END, nave.Turned(side * Pi).Moved({0, count * wide / 2, rise + .1}));
 			}
 		}
+		if (make.bare) return;
 		const Style style = this->works.style;
 		if (p.kind == Part::Hall && !tall && (style == Style::Factory || style == Style::Food || style == Style::Paper || style == Style::Port || IsToy(style))) {
 			/* Vents on the roof that turn in the wind of the machines. Their axis is x, so x goes up. */
@@ -172,14 +226,226 @@ public:
 		if (this->works.style == Style::Mill && p.kind == Part::Hall) {
 			/* Sacks go up on a rope, under a small house below the gable. */
 			const int side = this->r.Chance(.5) ? 1 : -1;
-			const Frame wall = f.Turned(side > 0 ? 0 : Pi).Moved({p.width / 2, span * .02, 0});
-			this->Add(piece::HOIST, wall.Moved({.10, 0, high - 2.2}), this->c.second);
-			const double top = high - 1.4;
-			this->Add(piece::SACKS, wall.Moved({3.6, 1.2, 0}));
-			Mover rope{Mover::Way::Lift, {piece::SACK, wall.Moved({2.55, 0, 1.0}), 1, {1, 1, 1}, {1, 1, 1}}, .55, top - 1.2, this->r.In(0, 9), 1};
-			this->out.moving.push_back(rope);
+			this->Hoist(f.Turned(side > 0 ? 0 : Pi).Moved({p.width / 2, span * .02, 0}), high);
 		}
 		this->Yardside(p, f, front);
+	}
+
+	/** Sacks go up along a wall, which looks along x. */
+	void Hoist(const Frame &wall, double high)
+	{
+		this->Add(piece::HOIST, wall.Moved({.10, 0, high - 2.2}), this->c.second);
+		const double top = high - 1.4;
+		this->Add(piece::SACKS, wall.Moved({3.6, 1.2, 0}));
+		this->out.moving.push_back({Mover::Way::Lift, {piece::SACK, wall.Moved({2.55, 0, 1.0}), 1, {1, 1, 1}, {1, 1, 1}}, .55, top - 1.2, this->r.In(0, 9), 1});
+	}
+
+	/** A building in one of several shapes. */
+	void Shaped(const WorksPart &p, Walls walls, V3 paint, Cover cover, bool monitor, bool tall)
+	{
+		if (!this->Varied()) { this->Hall(p, walls, paint, cover, monitor, tall); return; }
+		if (this->Dry()) { this->Blocks(p); return; }
+		const Frame f = FrameOf(p);
+		const bool front = this->FacesY(f), brick = walls == Walls::Brick, main = p.kind == Part::Hall;
+		const Style style = this->works.style;
+		if (monitor && this->r.Chance(.4)) monitor = false;
+		/* Belts, rollers and hoists need the plain shape. */
+		bool belt = style == Style::Sawmill && main;
+		for (const WorksPart &q : this->works.parts) if (q.kind == Part::Belt && this->Nearest(q, Part::Hall) == &p) belt = true;
+		const double pick = this->r.Unit();
+		const bool can_teeth = main && brick && !tall && !belt && p.height > 8 && (style == Style::Factory || style == Style::Paper || style == Style::Food || style == Style::Port);
+		if (can_teeth && pick < (style == Style::Factory ? .45 : .22)) { Make make; make.teeth = true; this->Hall(p, walls, paint, cover, monitor, tall, make); return; }
+		auto part = [&](double x, double y, double wide, double deep, double high, bool across, int shut, bool bare, bool roof) {
+			WorksPart q = p;
+			q.at = f.At({x, y, 0}); q.width = wide; q.depth = deep; q.height = high;
+			Make make;
+			make.main = front ? 1 : 3; make.shut = shut; make.bare = bare;
+			if (across) { q.turn += Pi / 2; std::swap(q.width, q.depth); make.main = front ? 0 : 2; make.shut = (shut & 1 ? 8 : 0) | (shut & 4 ? 2 : 0); } // Its x is our y: our side 0 is its side 3.
+			this->Hall(q, walls, paint, cover, roof && !across, tall, make);
+		};
+		const bool long_ = p.width > p.depth * 1.15 && p.width >= 15, high = p.height >= (brick ? 9 : 7.5);
+		const double back = front ? -1 : 1; // The way to the back, along y.
+		if (!belt && long_ && pick < .28) { part(0, 0, p.width, p.depth, p.height, true, 0, false, false); return; }
+		if (!belt && high && p.width >= 17 && pick < .60) {
+			/* A high part and a lower wing beside it. */
+			const double cut = p.width * this->r.In(.56, .68), low = std::max(brick ? 6.2 : 5.0, p.height * this->r.In(.58, .74)), deep = p.depth * this->r.In(.72, .9), k = this->r.Chance(.5) ? 1 : -1;
+			part(k * (cut - p.width) / 2, 0, cut, p.depth, p.height, this->r.Chance(.4) && p.depth < 17 && cut < 27, 0, false, monitor);
+			part(k * cut / 2, back * (p.depth - deep) / 2, p.width - cut, deep, low, false, k > 0 ? 4 : 1, true, false);
+			this->Yardside(p, f, front);
+			return;
+		}
+		if (!belt && high && p.width >= 25 && pick < .84) {
+			/* A gable in the middle between two wings. */
+			const double cut = std::min(p.width * this->r.In(.34, .44), 15.0), wing = (p.width - cut) / 2, low = std::max(brick ? 6.2 : 5.0, p.height * this->r.In(.66, .8)), deep = p.depth * this->r.In(.76, .9);
+			part(0, 0, cut, p.depth, p.height, true, 0, false, false);
+			for (double k : {-1.0, 1.0}) part(k * (cut + wing) / 2, back * (p.depth - deep) / 2, wing, deep, low, false, k > 0 ? 4 : 1, true, monitor);
+			this->Yardside(p, f, front);
+			return;
+		}
+		this->Hall(p, walls, paint, cover, monitor, tall);
+	}
+
+	/** The dry south: thick pale walls, with a flat roof and a terrace, or a row of round roofs. */
+	void Blocks(const WorksPart &p)
+	{
+		const Frame f = FrameOf(p);
+		const bool front = this->FacesY(f), vaults = this->r.Chance(p.kind == Part::Office ? .25 : .55);
+		const V3 wall = p.kind == Part::Hall || p.kind == Part::Office ? this->clay : Mix(this->clay, Rgb(0xE2BC90), .35);
+		const double pick = this->r.Unit();
+		/* Sometimes a part of it is higher. */
+		const bool step = p.width >= 14 && p.height >= 7 && pick < .6;
+		const double cut = step ? p.width * this->r.In(.5, .66) : p.width, k = this->r.Chance(.5) ? 1 : -1;
+		auto block = [&](double x, double wide, double deep, double y, double high, int shut, bool round) {
+			const int count = std::max(1, static_cast<int>(std::lround(wide / 4.4)));
+			const double rise = round ? std::min(1.9, 1.55 * wide / count / 4) : .55, walls = high - rise;
+			const int floors = std::max(1, static_cast<int>(std::lround(walls / 3.9)));
+			const double storey = walls / floors, tall = storey / ADOBE_FLOOR;
+			for (int side = 0; side < 4; side++) {
+				if (shut >> side & 1) continue;
+				const bool along = side % 2 == 1, main = along && (side == 1) == front;
+				const double whole = along ? wide : deep, length = whole - 2 * ADOBE_ROUND, off = (along ? deep : wide) / 2;
+				const int bays = std::max(1, static_cast<int>(std::lround(length / ADOBE_BAY)));
+				const double w = length / bays, s = w / ADOBE_BAY;
+				const Frame face = f.Moved({x, y, 0}).Turned(side * Pi / 2).Moved({off, 0, 0});
+				const int gate = main ? this->r.Below(bays) : -1, door = main && bays > 2 ? (gate + 2) % bays : -1;
+				auto run = [&](int piece, int from, int n, double z, double up) { this->Add(piece, face.Moved({0, (from + n / 2.0) * w - length / 2, z}), wall, {1, s * n, up}); };
+				run(piece::ADOBE_FOOT, 0, bays, 0, 1);
+				for (int floor = 0; floor < floors; floor++) {
+					int blank = 0;
+					for (int i = 0; i <= bays; i++) {
+						int what = piece::ADOBE_BLANK;
+						if (i < bays) {
+							if (floor == 0 && i == gate) what = piece::ADOBE_GATE; else if (floor == 0 && i == door) what = piece::ADOBE_DOOR;
+							else if (this->r.Chance(main ? .55 : .32)) what = floor > 0 && p.kind == Part::Office && this->r.Chance(.5) ? piece::ADOBE_SCREEN : piece::ADOBE_WINDOW;
+							if (what == piece::ADOBE_BLANK) { blank++; continue; }
+						}
+						if (blank > 0) run(piece::ADOBE_BLANK, i - blank, blank, floor * storey, tall);
+						blank = 0;
+						if (i == bays) break;
+						run(what, i, 1, floor * storey, tall);
+						if (what != piece::ADOBE_GATE && what != piece::ADOBE_DOOR) continue;
+						const Frame at = face.Moved({0, (i + .5) * w - length / 2, 0});
+						this->Lamp(at, {.8, 0, 2.9 * tall}, 9);
+						this->Add(piece::WALL_LAMP, at.Moved({.02, w * .46, 2.2}));
+						if (what == piece::ADOBE_DOOR) this->Add(piece::SHADE_CLOTH, at.Moved({0, 0, 2.75 * tall}), this->cloth);
+					}
+				}
+				if (!(shut >> (side + 1) % 4 & 1)) { this->Add(piece::ADOBE_CORNER, face.Moved({0, whole / 2, -1.6}), wall, {1, 1, (walls + 1.6) / ADOBE_FLOOR}); if (!round) this->Add(piece::ADOBE_POST, face.Moved({0, whole / 2, walls}), wall); }
+				if (!round) run(piece::ADOBE_TOP, 0, bays, walls, 1);
+				else if (along) for (int i = 0; i < count; i++) this->Add(piece::VAULT_END, face.Moved({.01, (i + .5 - count / 2.0) * wide / count, walls}), wall, {1, wide / count / 4, rise / 1.55});
+			}
+			const Frame top = f.Moved({x, y, walls});
+			if (round) { for (int i = 0; i < count; i++) this->Add(piece::VAULT, top.Moved({(i + .5 - count / 2.0) * wide / count, 0, 0}), Mix(wall, {1, 1, 1}, .25), {wide / count / 4, (deep - .1) / 4, rise / 1.55}); return; }
+			this->Add(piece::ADOBE_ROOF, top.Moved({0, 0, .08}), wall, {(wide - .3) / 4, (deep - .3) / 4, 1});
+			const double q = this->r.Unit();
+			if (q < .3 && std::min(wide, deep) > 6) this->Add(piece::ADOBE_DOME, top.Moved({0, 0, .13}), this->r.Chance(.5) ? Rgb(0x4F9AA8) : Rgb(0xF4EBD6), {1, 1, 1}, std::min(wide, deep) > 11 ? 1.5 : 1.1);
+			else if (q < .55) this->Add(piece::ROOF_TANK, top.Moved({wide * .25, 0, .13}));
+			else if (q < .8) this->Add(piece::CLAY_JARS, top.Moved({wide * .3, deep * .25, .13}), {1, 1, 1}, {1, 1, 1}, 1.3);
+			else if (wide > 6 && deep > 6) this->Add(piece::SHADE_SEAT, top.Moved({0, 0, .13}), this->cloth);
+		};
+		if (step) {
+			const double deep = p.depth * this->r.In(.75, 1), low = p.height * this->r.In(.55, .72);
+			block(k * (cut - p.width) / 2, cut, p.depth, 0, p.height, 0, vaults);
+			block(k * cut / 2, p.width - cut, deep, (front ? -1 : 1) * (p.depth - deep) / 2, low, k > 0 ? 4 : 1, !vaults && this->r.Chance(.5));
+		} else block(0, p.width, p.depth, 0, p.height, 0, vaults);
+		const Style style = this->works.style;
+		if (style == Style::Mill && p.kind == Part::Hall) this->Hoist(f.Turned((step ? -k : 1) > 0 ? 0 : Pi).Moved({p.width / 2, 0, 0}), p.height - 2);
+		if (p.kind == Part::Hall && (style == Style::Factory || style == Style::Food || style == Style::Paper || style == Style::Port || IsToy(style))) {
+			/* Vents that turn, as on other halls, on the higher part and beside its middle. */
+			const int count = std::max(1, static_cast<int>(cut / 14));
+			for (int i = 0; i < count; i++) {
+				Frame top = f.Moved({(step ? k * (cut - p.width) / 2 : 0) + (i + .5 - count / 2.0) * cut / count, p.depth * .3, p.height - (vaults ? .05 : .47)});
+				const V3 x = top.x;
+				top.x = top.z; top.z = x * -1.0;
+				this->out.moving.push_back({Mover::Way::Turn, {piece::ROOF_VENT, top, 1, {1, 1, 1}, {1, 1, 1}}, 1.6 + .3 * (i % 3), 0, i * 1.0, 0});
+			}
+		}
+		this->Yardside(p, f, front);
+	}
+
+	/** Sheep or pigs. They are only outside when the farm works. */
+	void Flock(const WorksPart &p, const Frame &f, bool pigs)
+	{
+		constexpr uint32_t WOOL[] = {0xF3EAD8, 0xE6D8BE, 0x6B5546}, SKIN[] = {0xF0B8A8, 0xE8A898, 0x8A6A5C};
+		const int count = pigs ? 7 : 9;
+		for (int i = 0; i < count; i++) {
+			const double x = (-.34 + (i % 3) * .33) * p.width + this->r.Around(1.1), y = (i / 3 - 1) * p.depth * .24 + this->r.Around(.8), turn = this->r.In(0, 2 * Pi), size = this->r.In(.85, 1.1), phase = this->r.In(0, 50);
+			const V3 coat = Rgb((pigs ? SKIN : WOOL)[this->r.Chance(.12) ? 2 : this->r.Below(2)]);
+			const Frame at = f.Moved({x, y, 0}).Turned(turn);
+			const int least = 1 + i * 10;
+			this->out.moving.push_back({Mover::Way::Swing, {pigs ? piece::PIG : piece::SHEEP, at, size, coat, {1, 1, 1}}, .05, pigs ? .22 : .06, phase, least});
+			if (!pigs) this->out.moving.push_back({Mover::Way::Sway, {piece::SHEEP_HEAD, at.Moved(V3{.50, 0, .76} * size).Tipped(this->r.Chance(.6) ? .85 : 0), size, coat, {1, 1, 1}}, .10, .12, phase, least});
+		}
+	}
+
+	/** Goods and tools on a yard, in another order for each industry. */
+	void Scatter(const WorksPart &p, const Frame &f)
+	{
+		const Style style = this->works.style;
+		std::vector<std::pair<int, double>> all = {{piece::CRATES, 1.3}, {piece::BARREL, .7}, {piece::SACKS, 1.3}, {piece::CART, 2.0}, {piece::PLANKS, 1.8}, {piece::CRATES, 1.3}};
+		if (style == Style::Factory || style == Style::Steel) { all.push_back({piece::STEEL_STACK, 2.2}); all.push_back({piece::STEEL_STACK, 2.2}); }
+		if (style == Style::Mill || style == Style::Food) { all.push_back({piece::SACKS, 1.3}); all.push_back({piece::FRUIT_BOXES, 1.4}); }
+		const Frame lamp = f.Moved({p.width * .42, p.depth * .40, .03});
+		if (style == Style::Food) this->out.moving.push_back({Mover::Way::Swing, {piece::GIANT_CAN, f.Moved({-p.width * .02, p.depth * .18, .03}).Turned(this->FacesY(f) ? Pi / 2 : -Pi / 2), 1, this->c.steel, {1, 1, 1}}, .012, Pi, 0, 0});
+		std::vector<std::pair<V3, double>> there{{{p.width * .42, p.depth * .40, 0}, .5}};
+		if (style == Style::Food) there.push_back({{-p.width * .02, p.depth * .18, 0}, 2.4});
+		this->Add(piece::STREET_LAMP, lamp);
+		this->Lamp(f, {p.width * .42, p.depth * .40, 3.4}, 10);
+		const int count = 5 + this->r.Below(4);
+		for (int i = 0; i < count; i++) {
+			const auto [piece, room] = all[this->r.Below(static_cast<int>(all.size()))];
+			for (int k = 0; k < 6; k++) {
+				const V3 at{this->r.Around(p.width / 2 - room), this->r.Around(p.depth / 2 - room), 0};
+				if (std::any_of(there.begin(), there.end(), [&, room = room](const auto &q) { return Len(q.first - at) < q.second + room; })) continue;
+				there.push_back({at, room});
+				this->Add(piece, f.Moved({at.x, at.y, .06}).Turned(this->r.Below(4) * Pi / 2 + this->r.Around(.25)));
+				break;
+			}
+		}
+	}
+
+	/** Trees, plants and small things between and beside the parts. */
+	void Around()
+	{
+		const Clime clime = this->works.clime;
+		const bool toy = IsToy(this->works.style) || clime == Clime::Toy;
+		struct Thing { int piece; double room, near; double scale = 1; V3 tint{1, 1, 1}; };
+		std::vector<Thing> trees, small;
+		if (toy) { trees = {{piece::LOLLY, 1.8, 3, .8}, {piece::CONE, 1.8, 3, .8}}; small = {{piece::FLOWERS, .7, 1.0}, {piece::CAFE_SET, 1.3, 2, 1, Bright(this->r.Below(8))}, {piece::BIKE_STAND, 1.5, 1.6}, {piece::BALLOON, .5, 1.5, 1.2, Bright(this->r.Below(8))}}; }
+		else if (clime == Clime::Cold) { trees = {{piece::SPRUCE, 2.2, 3.4, .8}, {piece::PINE, 2.2, 3.4, .75}, {piece::BIRCH, 2.2, 3.4, .8}, {piece::SPRUCE, 1.8, 3, .55}}; small = {{piece::ROCKS, 1.1, 2}, {piece::FERN, .8, 1.2}, {piece::STUMP, .8, 2}, {piece::SLED, 1.0, 1.6}, {piece::LOG_STACK, 2.4, 3.2, .45}, {piece::BIKE_STAND, 1.5, 1.6}}; }
+		else if (this->Dry()) { trees = {{piece::PALM, 1.6, 3, .8}, {piece::ACACIA, 2.4, 3.6, .7}, {piece::CACTUS, .9, 2, .7}, {piece::CACTUS, .9, 2, 1}}; small = {{piece::CLAY_JARS, .9, 1.1}, {piece::SHADE_SEAT, 1.8, 2.6, 1, this->cloth}, {piece::ROCKS, 1.1, 2}, {piece::WATER_PUMP, 1.0, 2}, {piece::CART, 2.0, 2.8}}; }
+		else if (this->Jungle()) { trees = {{piece::JUNGLE, 2.4, 4, .6}, {piece::PALM, 1.6, 3, .8}, {piece::PALM, 1.6, 3, 1}, {piece::PALM, 1.6, 3, .6}}; small = {{piece::FERN, .8, 1.2, 1.4}, {piece::FERN, .8, 1.2, 1.1}, {piece::CLAY_JARS, .9, 1.1}, {piece::SHADE_SEAT, 1.8, 2.6, 1, this->cloth}, {piece::FRUIT_BOXES, 1.4, 1.8}}; }
+		else { trees = {{piece::OAK, 2.6, 4, .7}, {piece::BIRCH, 2.2, 3.4, .75}, {piece::POPLAR, 1.6, 3, .8}, {piece::APPLE, 1.8, 3, .8}}; small = {{piece::BUSH, .7, 1.0}, {piece::FLOWERS, .7, 1.0}, {piece::BIKE_STAND, 1.5, 1.6}, {piece::CAFE_SET, 1.3, 2, 1, this->cloth}, {piece::WATER_PUMP, 1.0, 1.6}, {piece::GRASS, .8, 1.6}, {piece::BENCH, 1.0, 1.1}}; }
+		/* Each industry has two favourite trees and four kinds of small things. */
+		std::rotate(trees.begin(), trees.begin() + this->r.Below(static_cast<int>(trees.size())), trees.end());
+		std::rotate(small.begin(), small.begin() + this->r.Below(static_cast<int>(small.size())), small.end());
+		trees.resize(2); small.resize(4);
+		for (const Placement &p : this->out.still) if (p.piece == piece::RAILS || p.piece == piece::ROLLERS || p.piece == piece::STREET_LAMP || p.piece == piece::WIND_PUMP || p.piece == piece::BEAR || p.piece == piece::PIPES || p.piece == piece::BENCH || p.piece == piece::BARREL || p.piece == piece::CRATES || p.piece == piece::LOGS || p.piece == piece::PAVING || p.piece == piece::SACKS) this->busy.push_back({p.frame.o, 1.3});
+		for (const Mover &m : this->out.moving) if (m.least > 0) this->busy.push_back({m.part.frame.o, 1});
+		const int parts = static_cast<int>(this->works.parts.size()), many = 5 + parts * 2;
+		int left = many, wood = 2 + parts / 2;
+		bool pump = false; // One is enough.
+		for (int i = 0; i < many * 9 && left > 0; i++) {
+			const WorksPart &p = this->works.parts[this->r.Below(parts)];
+			const bool tree = wood > 0 && this->r.Chance(.4);
+			const Thing &t = tree ? trees[this->r.Below(2)] : small[this->r.Below(4)];
+			const Frame f = FrameOf(p);
+			const int side = this->r.Below(4);
+			const Frame face = f.Turned(side * Pi / 2);
+			const double off = (side % 2 == 1 ? p.depth : p.width) / 2, half = (side % 2 == 1 ? p.width : p.depth) / 2, y = this->r.Around(half + (tree ? 2 : 0)), x = off + t.near + this->r.In(0, tree ? 2 : 1);
+			const double turn = this->r.Around(.2), size = t.scale * this->r.In(.88, 1.12);
+			Frame at = face.Moved({x, y, 0});
+			/* Trees stand on the outer side of the industry, away from its work. */
+			if (tree && Dot(at.o - this->middle, face.x) < 0) continue;
+			if (!this->Free(at.o, t.room, nullptr)) continue;
+			if (std::any_of(this->busy.begin(), this->busy.end(), [&](const auto &q) { return Len(V3{q.first.x - at.o.x, q.first.y - at.o.y, 0}) < q.second + t.room; })) continue;
+			if (this->works.ground) { const double g = this->works.ground(at.o.x, at.o.y); if (std::abs(g - p.at.z) > 1.5) continue; at.o.z = g; }
+			if (t.piece == piece::WATER_PUMP) { if (pump) continue; pump = true; }
+			this->busy.push_back({at.o, t.room});
+			this->Add(t.piece, at.Turned(tree ? this->r.In(0, 2 * Pi) : turn), t.tint, {1, 1, 1}, size);
+			left--;
+			if (tree) wood--;
+		}
 	}
 
 	/** Worn ground over a part, with patches that lie over each other. They end a bit outside it. */
@@ -222,7 +488,9 @@ public:
 		const double high = (p.height - foot - top) / rings;
 		double wide = k;
 		for (int i = 0; i < rings; i++) {
-			this->Add(piece::STACK, f.Moved({0, 0, foot + i * high}), paint, {wide, wide, high / STACK_HIGH});
+			const bool top_part = i >= rings - 2;
+			const V3 ring = this->rings == 1 && top_part && i % 2 == rings % 2 ? Rgb(0xF6EEDC) : this->rings == 2 && top_part ? paint * .62 : this->rings == 3 && i % 2 == 1 ? Mix(paint, Rgb(0xF6E3C0), .45) : this->rings == 4 && i == rings - 1 ? Rgb(0xC2422E) : paint;
+			this->Add(piece::STACK, f.Moved({0, 0, foot + i * high}), ring, {wide, wide, high / STACK_HIGH});
 			wide *= STACK_THIN;
 		}
 		this->Add(piece::STACK_TOP, f.Moved({0, 0, foot + rings * high}), paint, {wide, wide, k});
@@ -236,7 +504,7 @@ public:
 		/* The slanted legs go to the hall. */
 		if (const WorksPart *hall = this->Nearest(p, Part::Hall)) { const V3 d = hall->at - f.o; int best = 0; double most = -1e9; for (int i = 0; i < 4; i++) { const double v = Dot(d, f.Turned(i * Pi / 2).x); if (v > most) { most = v; best = i; } } f = f.Turned(best * Pi / 2); }
 		const double k = p.width / 9, z = p.height / HEADFRAME_HIGH;
-		this->Add(piece::HEADFRAME, f, this->c.steel, {k, k, z});
+		this->Add(this->clad ? piece::HEAD_CLAD : piece::HEADFRAME, f, this->clad ? this->c.second : this->c.steel, {k, k, z});
 		for (int i = 0; i < 2; i++) {
 			const Frame wheel = f.Moved({-1.6 * k, (i == 0 ? -.7 : .7) * k, 20.4 * z}).Turned(Pi / 2);
 			/* One rope goes up while the other goes down. */
@@ -681,10 +949,11 @@ public:
 		const int nx = std::max(1, static_cast<int>(std::lround(p.width / 2))), ny = std::max(1, static_cast<int>(std::lround(p.depth / 2)));
 		const V3 size{p.width / nx / 2, p.depth / ny / 2, 1};
 		if (this->works.style == Style::Site) { this->Goods(p, f); return; }
-		for (int i = 0; i < nx; i++) for (int k = 0; k < ny; k++) this->Add(piece::PAVING, f.Moved({(i + .5) * size.x * 2 - p.width / 2, (k + .5) * size.y * 2 - p.depth / 2, .03}), {1, 1, 1}, size);
+		if (this->Varied() && this->r.Chance(.5)) this->Ground(p); else for (int i = 0; i < nx; i++) for (int k = 0; k < ny; k++) this->Add(piece::PAVING, f.Moved({(i + .5) * size.x * 2 - p.width / 2, (k + .5) * size.y * 2 - p.depth / 2, .03}), {1, 1, 1}, size);
 		if (IsToy(this->works.style)) { this->ToyYard(p, f); return; }
 		if (this->Goods(p, f)) { this->Add(piece::STREET_LAMP, f.Moved({p.width * .47, p.depth * .46, .03})); this->Lamp(f, {p.width * .47, p.depth * .46, 3.4}, 10); return; }
 		const double a = this->r.In(-.5, .5), b = this->r.In(-.4, .4);
+		if (this->Varied()) { this->Scatter(p, f); return; }
 		if (this->works.style == Style::Food) this->out.moving.push_back({Mover::Way::Swing, {piece::GIANT_CAN, f.Moved({-p.width * .02, p.depth * .18, .03}).Turned(this->FacesY(f) ? Pi / 2 : -Pi / 2), 1, this->c.steel, {1, 1, 1}}, .012, Pi, 0, 0}); // A sign that turns.
 		if (this->works.style == Style::Factory) this->Add(piece::STEEL_STACK, f.Moved({-p.width * .05, p.depth * .15, .05}).Turned(.1));
 		this->Add(this->works.style == Style::Mill ? piece::CART : piece::CRATES, f.Moved({p.width * .18, -.4, .06}).Turned(1.2 + a));
@@ -714,25 +983,35 @@ public:
 	{
 		/* A fence with a gate on the side of the farm. */
 		const bool front = this->FacesY(f);
+		int fence = piece::FENCE;
+		V3 paint{1, 1, 1};
+		if (this->Varied()) { const double pick = this->r.Unit(); if (this->Dry()) { fence = piece::MUD_WALL; paint = this->clay; } else if (pick < .25) fence = piece::HEDGE; else if (pick < .45) { fence = piece::PICKETS; paint = Rgb(0xFBF7EA); } else if (pick < .6 && this->works.clime == Clime::Mild) fence = piece::GARDEN_WALL; }
 		for (int side = 0; side < 4; side++) {
 			const bool along = side % 2 == 1;
 			const double length = along ? p.width : p.depth, off = (along ? p.depth : p.width) / 2 - .1;
 			const int parts = std::max(2, static_cast<int>(std::lround(length / 3)));
 			const Frame wall = f.Turned(side * Pi / 2).Moved({off, 0, 0});
+			if (fence != piece::FENCE) {
+				const bool open = along && (side == 1) == front;
+				if (open) { FenceLine(this->out.still, wall, {0, -length / 2, 0}, {0, -1.6, 0}, fence, paint, {}); FenceLine(this->out.still, wall, {0, 1.6, 0}, {0, length / 2, 0}, fence, paint, {}); }
+				else FenceLine(this->out.still, wall, {0, -length / 2, 0}, {0, length / 2, 0}, fence, paint, {});
+				continue;
+			}
 			for (int i = 0; i < parts; i++) {
 				if (along && (side == 1) == front && i == parts / 2) continue;
-				this->Add(piece::FENCE, wall.Moved({0, (i + .5 - parts / 2.0) * length / parts, 0}), {1, 1, 1}, {1, length / parts / 3, 1});
+				if (fence == piece::FENCE) this->Add(piece::FENCE, wall.Moved({0, (i + .5 - parts / 2.0) * length / parts, 0}), {1, 1, 1}, {1, length / parts / 3, 1});
 			}
 		}
 		this->Add(piece::TROUGH, f.Moved({-p.width * .34, front ? -p.depth * .34 : p.depth * .34, 0}).Turned(Pi / 2));
 		this->Add(piece::HAY, f.Moved({p.width * .33, front ? -p.depth * .32 : p.depth * .32, 0}).Turned(this->r.Around(.3)));
 		const Frame pump = f.Moved({-p.width * .5 - 1.9, front ? -p.depth * .3 : p.depth * .3, 0});
 		if (this->Free(pump.o, 1.6, &p)) this->Pump(pump);
-		for (int i = 0; i < 6; i++) {
+		const int kind = !this->Varied() ? 0 : this->r.Below(3); // Cows, sheep or pigs.
+		if (kind > 0) this->Flock(p, f, kind == 2); else for (int i = 0; i < 6; i++) {
 			const double x = (-.36 + (i % 3) * .33) * p.width + this->r.Around(.9), y = (i / 3 - .5) * p.depth * .30 + this->r.Around(.7), turn = this->r.In(0, 2 * Pi);
 			this->Cow(f.Moved({x, y, 0}).Turned(turn), 1 + i * 14);
 		}
-		for (int i = 0; i < 60; i++) {
+		for (int i = 0; i < (this->Varied() ? this->Dry() ? 12 : 34 : 60); i++) {
 			const double x = this->r.Around(p.width * .47), y = this->r.Around(p.depth * .47), turn = this->r.In(0, 6);
 			this->Add(i % 5 == 0 ? piece::MEADOW : piece::GRASS, f.Moved({x, y, 0}).Turned(turn), {1, 1, 1}, {1, 1, 1}, .62);
 		}
@@ -759,15 +1038,31 @@ public:
 
 	void Farmhouse(const WorksPart &p)
 	{
+		const Frame f = FrameOf(p);
+		if (this->Dry()) {
+			TownArt art;
+			art.kind = Town::Farmhouse; art.seed = this->works.seed ^ 0x51; art.width = p.width; art.depth = p.depth; art.floors = p.height > 6.4 ? 2 : 1; art.clime = Clime::Hot;
+			art.frame = f.Turned(this->FacesY(f) ? Pi / 2 : -Pi / 2);
+			const TownLook house = BuildAdobe(art);
+			this->out.still.insert(this->out.still.end(), house.still.begin(), house.still.end());
+			this->out.moving.insert(this->out.moving.end(), house.moving.begin(), house.moving.end());
+			this->Lamp(art.frame, {p.depth / 2 + .3, 0, 2.4}, 8);
+			return;
+		}
 		Site site;
 		site.body = Body::Cottage;
 		site.seed = this->works.seed ^ 0x51;
-		const Frame f = FrameOf(p);
+		if (this->Varied()) {
+			constexpr Body MILD[] = {Body::Cottage, Body::Gable, Body::Merchant, Body::Cottage}, NORTH[] = {Body::Cabin, Body::Loft, Body::Lodge};
+			site.body = this->works.clime == Clime::Cold ? NORTH[this->r.Below(3)] : MILD[this->r.Below(4)];
+			site.varied = true; site.town = this->works.seed + 1;
+		}
 		site.frame = f.Turned(this->FacesY(f) ? Pi / 2 : -Pi / 2);
 		site.front = 0;
 		for (const Placement &q : BuildHouse(site)) this->out.still.push_back(q);
 		this->Lamp(site.frame, {3.9, .9, 2.2}, 8);
-		this->out.marks.push_back({Mark::Kind::Smoke, site.frame.At({-.7, 3.9, 8.0}), .18});
+		if (site.body == Body::Cottage) this->out.marks.push_back({Mark::Kind::Smoke, site.frame.At({-.7, 3.9, 8.0}), .18});
+		else for (const Placement &q : this->out.still) if (q.piece >= piece::CHIMNEY && q.piece < piece::CHIMNEY + CHIMNEYS && Len(q.frame.o - p.at) < 12) { this->out.marks.push_back({Mark::Kind::Smoke, q.frame.At({0, 0, 1.7}), .18}); break; }
 	}
 
 	void Run()
@@ -777,10 +1072,10 @@ public:
 			const Style style = this->works.style;
 			if (p.kind == Part::Headframe || p.kind == Part::Heap || p.kind == Part::Crane || p.kind == Part::Pump || p.kind == Part::Tank || p.kind == Part::Tower || p.kind == Part::Pond || p.kind == Part::Windmill || (p.kind == Part::Yard && (this->Wood() || style == Style::Quarry || style == Style::Fishing || style == Style::Site || style == Style::Fruit || style == Style::Rubber || style == Style::Berries))) this->Ground(p);
 			switch (p.kind) {
-				case Part::Hall: this->Hall(p, this->c.hall, this->c.wall, this->c.cover, style != Style::Mill, style == Style::Power || style == Style::Mine || style == Style::Ore || style == Style::Steel); if (style == Style::Sawmill) this->Rollers(p); if (style == Style::Plush && !this->bear) { this->bear = true; this->Bear(p); } break;
-				case Part::Barn: this->Hall(p, Walls::Wood, this->c.wall, this->c.cover, false, false); break;
-				case Part::Shed: this->Hall(p, this->c.shed, this->c.shed == Walls::Wood ? this->c.second : this->c.wall, this->c.cover, false, false); break;
-				case Part::Office: if (style == Style::Bank) this->House(p); else if (style == Style::Farm || style == Style::Fruit) this->Farmhouse(p); else this->Hall(p, IsToy(style) ? Walls::Wood : Walls::Brick, IsToy(style) ? this->c.second : this->c.wall, this->c.cover, false, false); break;
+				case Part::Hall: this->Shaped(p, this->c.hall, this->c.wall, this->c.cover, style != Style::Mill, style == Style::Power || style == Style::Mine || style == Style::Ore || style == Style::Steel); if (style == Style::Sawmill) this->Rollers(p); if (style == Style::Plush && !this->bear) { this->bear = true; this->Bear(p); } break;
+				case Part::Barn: this->Shaped(p, this->c.hall == Walls::Log ? Walls::Log : Walls::Wood, this->c.wall, this->c.cover, false, false); break;
+				case Part::Shed: this->Shaped(p, this->c.shed, this->c.shed != Walls::Brick ? this->c.second : this->c.wall, this->c.cover, false, false); break;
+				case Part::Office: if (style == Style::Bank) this->House(p); else if (style == Style::Farm || style == Style::Fruit) this->Farmhouse(p); else this->Shaped(p, IsToy(style) ? Walls::Wood : Walls::Brick, IsToy(style) ? this->c.second : this->c.wall, this->c.cover, false, false); break;
 				case Part::Silo: this->Silo(p); break;
 				case Part::Chimney: if (style == Style::Oil) this->Flare(p); else this->Chimney(p, dark); break;
 				case Part::Tower: this->Tower(p); break;
@@ -803,6 +1098,7 @@ public:
 			}
 		}
 		if (this->works.style == Style::Farm || this->works.style == Style::Fruit) this->Hens();
+		if (this->Varied()) this->Around();
 	}
 
 	void Hens()
@@ -1036,10 +1332,11 @@ std::vector<Placement> BuildHedges(const FieldArt &field)
 
 /* ---- Samples. ---- */
 
-std::vector<Placement> SampleWorks(int which, double run)
+std::vector<Placement> SampleWorks(int which, double run, bool varied, uint64_t seed, Clime clime, bool dry)
 {
 	WorksArt w;
-	w.seed = 21 + which;
+	w.seed = 21 + which + seed * 100;
+	w.varied = varied; w.clime = clime; w.dry = dry;
 	constexpr Style LATER[] = {Style::Steel, Style::Factory, Style::Food, Style::Fishing, Style::Oil, Style::Port, Style::Site, Style::Bank, Style::Paper, Style::Paper, Style::Mine, Style::Fruit, Style::Rubber, Style::Gems, Style::Spring, Style::Spring, Style::Buttons, Style::Yarn, Style::Paint, Style::Berries, Style::Kites, Style::Plush, Style::Jam, Style::Breeze};
 	w.style = which < 9 ? static_cast<Style>(which) : LATER[which - 9];
 	if (which == 4) w.goods = GoodsOf(Trade::IronMine);

@@ -445,6 +445,8 @@ Piece PieceAt(int i)
 		"Garden_Shed", "Glass_House", "Vegetables", "Beans", "Plank_Fence", "Garden_Wall", "Stone_Path", "Patio", "Wall_Fruit", "Wall_Roses", "Compost", "Bird_Table", "Tree_Grate", "Litter", "Bike_Stand", "Awning_Plain", "Awning_Round", "Awning_Board",
 		"Hedge_Long", "Pickets_Long", "Plank_Long", "Wall_Long", "Border", "Shutters_Box", "Shop_Flowers", "Shop_Hats", "Shop_Books", "Shop_Toys", "Flower_Stand", "Book_Cart", "Cafe_Set", "Menu_Board", "Grill", "Trampoline", "Paddling_Pool", "Sled", "Clay_Jars", "Shade_Seat", "Mud_Wall", "Mosaic", "Water_Pump", "Flower_Ring", "Adobe_Blank", "Adobe_Window", "Adobe_Screen", "Adobe_Door", "Adobe_Shop", "Adobe_Corner", "Adobe_Foot", "Adobe_Top", "Adobe_Roof", "Adobe_Dome", "Adobe_Post", "Shade_Cloth",
 		"Row_Boat", "Oar", "Rower", "Dinghy", "Sail_Left", "Sail_Right", "Fishing_Boat", "Canoe", "Swan_Boat", "Angler", "Jetty", "Jetty_Head", "Boat_Hut", "Beach_Hut", "Deck_Chair", "Float_Mark", "Crab_Pots", "Grey_Heron", "Driftwood", "Fish",
+		"Log_Blank", "Log_Window", "Log_Door", "Log_Gate", "Log_Corner", "Log_Gable_Small", "Log_Gable_Large", "Turf_Small", "Turf_Large", "Thatch_Small", "Thatch_Large", "Adobe_Gate", "Vault", "Vault_End", "Head_Clad", "Sheep", "Sheep_Head", "Pig",
+		"Canopy_Tile", "Canopy_Glass", "Canopy_Turf", "Canopy_Thatch", "Canopy_Cloth", "Canopy_Slim_Tile", "Canopy_Slim_Glass", "Canopy_Slim_Turf", "Canopy_Slim_Thatch", "Canopy_Slim_Cloth",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
@@ -482,6 +484,8 @@ int TreePiece(Wild kind, bool snow, bool dying, uint32_t pick)
 int DetailOf(int i)
 {
 	if (i < piece::WINDOW) return 0;
+	if (i >= piece::CANOPY_TILE) return 0;
+	if (i >= piece::LOG_BLANK) return i >= piece::SHEEP ? 3 : 0;
 	if (i >= piece::ROW_BOAT) return i == piece::JETTY || i == piece::JETTY_HEAD || i == piece::BOAT_HUT || i == piece::BEACH_HUT ? 2 : 3;
 	if (i >= piece::ADOBE_BLANK) return i <= piece::ADOBE_DOME ? 0 : i == piece::SHADE_CLOTH ? 2 : 1;
 	if (i >= piece::HEDGE_LONG) return i == piece::PICKETS_LONG || i == piece::BORDER || i == piece::PADDLING_POOL || i == piece::SLED || i == piece::GRILL || (i >= piece::FLOWER_STAND && i <= piece::MENU_BOARD) || i == piece::CLAY_JARS ? 3 : 2;

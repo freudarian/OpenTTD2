@@ -75,6 +75,10 @@ struct WorksArt {
 	std::vector<WorksPart> parts;
 	uint64_t seed = 0;
 	V3 goods = Rgb(0x2A2B2E); ///< Colour of what lies on its heaps and belts.
+	Clime clime = Clime::Mild; ///< Of the map: logs and turf in the north, and pale blocks with flat or round roofs in the dry south.
+	bool dry = true;          ///< Only for Hot: false where jungle grows. Then boards and thatch.
+	bool varied = false;      ///< Every industry gets its own shapes, colours and small things. The game should set it.
+	std::function<double(double x, double y)> ground; ///< Height of the land in the world, for the small things. Empty: as high as the nearest part.
 };
 
 /* ---- What comes out. ---- */
@@ -128,6 +132,6 @@ std::vector<Placement> BuildHedges(const FieldArt &field);
 
 constexpr int WORKS_SAMPLES = 33;
 /** Industries to look at and to measure: 0 coal mine, 1 power station, 2 farm with fields, 3 mill, 4 iron ore mine, 5 quarry, 6 forest, 7 sawmill, 8 oil field, 9 steelworks, 10 factory, 11 food works, 12 fishing ground, 13 refinery, 14 export port, 15 building yard, 16 bank, 17 paper works 18 printing works, 19 gold mine, 20 fruit farm, 21 rubber farm, 22 gem mine, 23 spring, 24 water tower, 25 button hill, 26 yarn meadow, 27 paint spring, 28 moonberry grove, 29 kite works, 30 plush works, 31 jam kitchen and 32 breeze tower. `run` is the time that it has worked, or less than 0 when it is asleep. */
-std::vector<Placement> SampleWorks(int which, double run);
+std::vector<Placement> SampleWorks(int which, double run, bool varied = false, uint64_t seed = 0, Clime clime = Clime::Mild, bool dry = true);
 
 } // namespace rv::art

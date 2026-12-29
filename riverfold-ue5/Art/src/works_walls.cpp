@@ -1,5 +1,5 @@
 // Riverfold: walls, gables and roofs of industries. They come in bays of 4 m, so that halls of any size can be put together.
-#include "kit.h"
+#include "side.h"
 #include "rvart/industry.h"
 
 namespace rv::art {
@@ -219,9 +219,22 @@ void Planks(Shape &s, double y0, double y1, double z0, const std::function<doubl
 	}
 }
 
-void WoodBay(Shape &s, int kind)
+/** Round logs, one above the other, with an opening. `reach` is how far they go at a height. */
+template <class Reach> void Logs(Shape &s, double z0, double z1, Reach reach, const Bow *bow, Random &r)
 {
-	Random r(6200 + kind);
+	const int rows = std::max(1, static_cast<int>(std::lround((z1 - z0) / .24)));
+	const double tall = (z1 - z0) / rows;
+	for (int row = 0; row < rows; row++) {
+		const double z = z0 + (row + .5) * tall, end = reach(z + tall * .3);
+		auto log = [&](double a, double b) { if (b - a > .1) s.Bar({.0, a, z}, {.0, b, z}, tall * .52, tall * .52, 10, Vary(Board, r, .12), false); };
+		if (end < .1) continue;
+		if (bow != nullptr && z + tall * .4 > bow->z0 && z - tall * .4 < bow->spring + bow->rise) { log(-end, std::max(-end, bow->mid - bow->w)); log(std::min(end, bow->mid + bow->w), end); } else log(-end, end);
+	}
+}
+
+void WoodBay(Shape &s, int kind, bool logs = false)
+{
+	Random r(6200 + kind + logs * 50);
 	Bow bow{};
 	switch (kind) {
 		case piece::WOOD_WINDOW: bow = {0, .60, 1.15, 2.15, .001}; break;
@@ -231,7 +244,7 @@ void WoodBay(Shape &s, int kind)
 	}
 	const bool open = bow.w > 0, ground = open && bow.z0 == 0;
 	Skin(s, STOREY, open ? &bow : nullptr, Board.Times(.6));
-	Planks(s, -HALF, HALF, .5, [](double) { return STOREY; }, open ? &bow : nullptr, r);
+	if (logs) Logs(s, .53, STOREY, [](double) { return HALF; }, open ? &bow : nullptr, r); else Planks(s, -HALF, HALF, .5, [](double) { return STOREY; }, open ? &bow : nullptr, r);
 	/* Low wall of field stones. */
 	auto stones = [&](double a, double b) {
 		for (int row = 0; row < 2; row++) for (double y = a; y < b - .02;) {
@@ -245,15 +258,15 @@ void WoodBay(Shape &s, int kind)
 	};
 	if (ground) { stones(-HALF, bow.mid - bow.w); stones(bow.mid + bow.w, HALF); } else stones(-HALF, HALF);
 	/* Posts at the ends of the bay, with struts. */
-	for (double k : {-1.0, 1.0}) s.Box({.0, k > 0 ? HALF - .09 : -HALF, .53}, {.085, k > 0 ? HALF : -HALF + .09, STOREY}, Oak, .012);
-	s.Box({.0, -HALF, STOREY - .16}, {.095, HALF, STOREY - .005}, Vary(Oak, r, .05), .014);
+	if (!logs) { for (double k : {-1.0, 1.0}) s.Box({.0, k > 0 ? HALF - .09 : -HALF, .53}, {.085, k > 0 ? HALF : -HALF + .09, STOREY}, Oak, .012); s.Box({.0, -HALF, STOREY - .16}, {.095, HALF, STOREY - .005}, Vary(Oak, r, .05), .014); }
+	if (!open && logs) return;
 	if (!open) { for (double k : {-1.0, 1.0}) s.Beam({.062, k * (HALF - .1), 1.5}, {.062, k * .35, STOREY - .16}, {1, 0, 0}, .05, .13, Oak, .012); return; }
 	const Paint trim = Made(Surface::Wood, 0xF2EAD8, .7);
-	const double l = bow.mid - bow.w, h = bow.mid + bow.w;
-	for (double y : {l - .055, h + .055}) s.Box({-.20, y - .065, bow.z0 == 0 ? .0 : bow.z0 - .06}, {.10, y + .065, bow.spring + .10}, trim, .012);
-	s.Box({-.20, l - .16, bow.spring}, {.115, h + .16, bow.spring + .14}, trim, .012);
+	const double l = bow.mid - bow.w, h = bow.mid + bow.w, x1 = logs ? .16 : .10;
+	for (double y : {l - .055, h + .055}) s.Box({-.20, y - .065, bow.z0 == 0 ? .0 : bow.z0 - .06}, {x1, y + .065, bow.spring + .10}, trim, .012);
+	s.Box({-.20, l - .16, bow.spring}, {x1 + .015, h + .16, bow.spring + .14}, trim, .012);
 	if (!ground) {
-		s.Box({-.20, l - .16, bow.z0 - .10}, {.14, h + .16, bow.z0 + .005}, trim, .012);
+		s.Box({-.20, l - .16, bow.z0 - .10}, {x1 + .04, h + .16, bow.z0 + .005}, trim, .012);
 		for (int i = 0; i < 2; i++) for (int k = 0; k < 2; k++) { const double y = l + i * bow.w, z = bow.z0 + k * .5; s.Quad({-.12, y, z}, {-.12, y + bow.w, z}, {-.12, y + bow.w, z + .5}, {-.12, y, z + .5}, Vary(Glass, r, .2)); }
 		s.Box({-.13, bow.mid - .03, bow.z0}, {-.07, bow.mid + .03, bow.spring}, trim, .008);
 		s.Box({-.13, l, bow.z0 + .47}, {-.065, h, bow.z0 + .53}, trim, .008);
@@ -272,15 +285,22 @@ void WoodBay(Shape &s, int kind)
 	}
 }
 
-void WoodCorner(Shape &s)
+void WoodCorner(Shape &s, bool logs = false)
 {
-	s.Box({-.24, -.24, .51}, {.10, .10, STOREY}, Oak, .02);
 	Random r(6231);
+	if (!logs) s.Box({-.24, -.24, .51}, {.10, .10, STOREY}, Oak, .02);
+	else for (int i = 0; i < 11; i++) { // The logs of both walls cross, and their sawn ends are light.
+		constexpr double TALL = (STOREY - .53) / 11;
+		const double z = .53 + (i + .5) * TALL, end = .30 + r.Around(.03);
+		const bool x = i % 2 == 0;
+		const V3 a = x ? V3{-.2, 0, z} : V3{0, -.2, z}, b = x ? V3{end, 0, z} : V3{0, end, z}, way = x ? V3{1, 0, 0} : V3{0, 1, 0};
+		s.Bar(a, b, TALL * .53, TALL * .53, 10, Vary(Board, r, .10)); s.Bar(b, b + way * .008, TALL * .45, TALL * .44, 10, Made(Surface::Wood, 0xE2BE8C, .8)); s.Bar(b, b + way * .014, .035, .03, 8, Oak);
+	}
 	for (int i = 0; i < 2; i++) s.Box({-.36 + i * .05, -.31 - i * .05, i * .26}, {.13, .13, i * .26 + .25}, Vary(Rubble, r, .1), .035);
 }
 
 /** Triangle on the end of a hall. y runs from -span / 2 to span / 2, and z from the top of the wall. */
-void Gable(Shape &s, double span, bool brick)
+void Gable(Shape &s, double span, bool brick, bool logs = false)
 {
 	Random r(6300 + static_cast<int>(span) * 2 + brick);
 	const double half = span / 2, rise = half * WORKS_PITCH, wide = span > 10 ? 1 : .75;
@@ -319,8 +339,7 @@ void Gable(Shape &s, double span, bool brick)
 		s.Box({-.36, -.24, rise + .1}, {.15, .24, rise + .70}, Limestone, .025);
 		s.Lathe({-.10, 0, rise + .69}, {{.13, 0}, {.08, .07}, {.17, .22}, {.17, .30}, {.08, .43}, {0, .46}}, 14, Limestone);
 	} else {
-		Planks(s, -half, half, 0, [&](double y) { return top(y) - .04; }, &bow, r);
-		s.Box({0, -half, -.10}, {.12, half, .12}, Oak, .015);
+		if (logs) Logs(s, 0, rise, [&](double z) { return half - z / WORKS_PITCH; }, &bow, r); else { Planks(s, -half, half, 0, [&](double y) { return top(y) - .04; }, &bow, r); s.Box({0, -half, -.10}, {.12, half, .12}, Oak, .015); }
 		/* Door of the hay loft, with a beam and a rope above it. */
 		GateLeaf(s, -bow.w, bow.w, bow.z0 + .01, bow.spring, Oak.Times(1.35), false, r);
 		for (double k : {-1.0, 1.0}) s.Box({-.15, k * (bow.w + .05) - .06, bow.z0 - .08}, {.09, k * (bow.w + .05) + .06, bow.spring + .1}, Made(Surface::Wood, 0xF2EAD8, .7), .012);
@@ -333,17 +352,46 @@ void Gable(Shape &s, double span, bool brick)
 	}
 }
 
-/** 4 m of a roof along y, for a hall of `span` wide in x. z = 0 is the top of the walls. */
-void Roof(Shape &s, double span, Cover cover)
+} // namespace
+
+/** Dry grass in thick layers. The corners are those of TilePlane. */
+void Thatch(Shape &s, V3 a, V3 b, V3 d, Random &r)
 {
-	Random r(6400 + static_cast<int>(span) * 2 + static_cast<int>(cover));
+	Frame f; f.o = a; f.y = Norm(b - a); f.z = Norm(d - a); f.x = Cross(f.y, f.z);
+	const double wide = Len(b - a), high = Len(d - a);
+	const Placed placed(s, Frame{s.at.At(f.o), s.at.Way(f.x), s.at.Way(f.y), s.at.Way(f.z)});
+	const Paint straw = Made(Surface::Leaf, 0xC9A25C, .95), old = Made(Surface::Leaf, 0x9A7A48, .95), fresh = Made(Surface::Leaf, 0xDDBB72, .95);
+	s.Quad({.02, 0, 0}, {.02, 0, high}, {.02, wide, high}, {.02, wide, 0}, Pine.Times(.7));
+	const int rows = std::max(2, static_cast<int>(std::lround(high / .75)));
+	for (int row = 0; row < rows; row++) {
+		/* Each layer lies over the one below it, and its edge hangs down. */
+		const double z0 = high * row / rows - (row == 0 ? .10 : .06), z1 = high * (row + 1) / rows, out = .27;
+		for (int i = 0; i < 8; i++) { const double y0 = wide * i / 8, y1 = wide * (i + 1) / 8; const Paint p = Vary(straw, r, .06); s.Quad({out, y0, z0}, {out, y1, z0}, {.19, y1, z1 + .1}, {.19, y0, z1 + .1}, p); s.Quad({.05, y0, z0 + .02}, {.05, y1, z0 + .02}, {out, y1, z0}, {out, y0, z0}, old); }
+		const int count = static_cast<int>(wide * 34);
+		for (int i = 0; i < count; i++) {
+			const double y = r.In(.03, wide - .03), z = r.Chance(.45) ? z0 + r.In(0, .10) : r.In(z0, z1), lean = r.Around(.16);
+			Leaf(s, {.20 + (out - .20) * (1 - (z - z0) / (z1 - z0)), y, z + .12}, Norm({.10, lean, -1}), {1, 0, 0}, r.In(.24, .42), .045, Vary(r.Chance(.3) ? old : r.Chance(.5) ? fresh : straw, r, .12));
+		}
+	}
+}
+
+namespace {
+
+/** Way of covering a roof beyond tiles and slates. */
+enum class Skins : uint8_t { Tiles, Turf, Thatch };
+
+/** 4 m of a roof along y, for a hall of `span` wide in x. z = 0 is the top of the walls. */
+void Roof(Shape &s, double span, Cover cover, Skins skin = Skins::Tiles)
+{
+	Random r(6400 + static_cast<int>(span) * 2 + static_cast<int>(cover) + static_cast<int>(skin) * 7);
 	const double half = span / 2, over = .38, lift = .10, low = lift - over * WORKS_PITCH, top = lift + half * WORKS_PITCH;
 	for (double k : {-1.0, 1.0}) {
 		const double x = k * (half + over);
 		const V3 a{x, k > 0 ? -HALF : HALF, low}, b{x, -a.y, low}, c{0, b.y, top}, d{0, a.y, top};
-		TilePlane(s, a, b, c, d, cover, r);
+		if (skin == Skins::Turf) ClimePlane(s, a, b, c, d, false, Cover::Pantile, r); else if (skin == Skins::Thatch) Thatch(s, a, b, d, r); else TilePlane(s, a, b, c, d, cover, r);
 		/* Feet of the rafters, and a gutter. */
 		for (int i = 0; i < 5; i++) { const double y = -HALF + .4 + i * .8; s.Beam({k * (half - .1), y, .0}, {k * (half + over - .03), y, low - .06}, {0, 1, 0}, .09, .13, Oak, .012); }
+		if (skin != Skins::Tiles) continue;
 		const double g = k * (half + over + .09);
 		for (int i = 0; i < 7; i++) { // Half of a tube, seen from both sides.
 			const double t = -Pi * i / 7, u = -Pi * (i + 1) / 7, q = .085;
@@ -353,7 +401,13 @@ void Roof(Shape &s, double span, Cover cover)
 			s.Quad(p0 - y + n, p0 + y + n, p1 + y + n, p1 - y + n, Zinc.Times(.8));
 		}
 	}
-	RidgeTiles(s, {0, -HALF, top + .08}, {0, HALF, top + .08}, cover, r);
+	if (skin == Skins::Turf) ClimeRidge(s, {0, -HALF, top}, {0, HALF, top}, false, Cover::Pantile, r);
+	else if (skin == Skins::Tiles) RidgeTiles(s, {0, -HALF, top + .08}, {0, HALF, top + .08}, cover, r);
+	else { // A thick roll, held by crossed sticks.
+		s.Bar({0, -HALF, top + .20}, {0, HALF, top + .20}, .26, .26, 12, Made(Surface::Leaf, 0xB8924F, .95), false);
+		for (int i = 0; i < 5; i++) for (double k : {-1.0, 1.0}) { const double y = -HALF + .4 + i * .8; s.Beam({k * -.18, y + k * .05, top + .62}, {k * .62, y + k * .05, top - .05}, {0, 1, 0}, .06, .06, Oak, .01); }
+		for (int i = 0; i < 160; i++) { const double y = r.In(-HALF + .02, HALF - .02), t = r.In(.3, Pi - .3); Leaf(s, {.25 * std::cos(t), y, top + .2 + .25 * std::sin(t)}, Norm({std::cos(t) * 1.2, r.Around(.3), -.9}), {std::cos(t), 0, std::sin(t)}, r.In(.2, .38), .045, Vary(Made(Surface::Leaf, r.Chance(.5) ? 0xC9A25C : 0x9A7A48, .95), r, .12)); }
+	}
 }
 
 /** Row of teeth below a roof. */
@@ -483,6 +537,12 @@ void MakeWorksWall(Shape &s, int i)
 		case piece::WOOD_GABLE_LARGE: Gable(s, SPAN_LARGE, false); break;
 		case piece::WORKS_ROOF: case piece::WORKS_ROOF + 1: Roof(s, SPAN_SMALL, static_cast<Cover>(i - piece::WORKS_ROOF)); break;
 		case piece::WORKS_ROOF + 2: case piece::WORKS_ROOF + 3: Roof(s, SPAN_LARGE, static_cast<Cover>(i - piece::WORKS_ROOF - 2)); break;
+		case piece::LOG_BLANK: case piece::LOG_WINDOW: case piece::LOG_DOOR: case piece::LOG_GATE: WoodBay(s, i - piece::LOG_BLANK + piece::WOOD_BLANK, true); break;
+		case piece::LOG_CORNER: WoodCorner(s, true); break;
+		case piece::LOG_GABLE_SMALL: Gable(s, SPAN_SMALL, false, true); break;
+		case piece::LOG_GABLE_LARGE: Gable(s, SPAN_LARGE, false, true); break;
+		case piece::TURF_SMALL: case piece::TURF_LARGE: Roof(s, i == piece::TURF_SMALL ? SPAN_SMALL : SPAN_LARGE, Cover::Pantile, Skins::Turf); break;
+		case piece::THATCH_SMALL: case piece::THATCH_LARGE: Roof(s, i == piece::THATCH_SMALL ? SPAN_SMALL : SPAN_LARGE, Cover::Pantile, Skins::Thatch); break;
 		case piece::CORNICE: Cornice(s); break;
 		case piece::MONITOR: Monitor(s, false); break;
 		case piece::MONITOR_END: Monitor(s, true); break;

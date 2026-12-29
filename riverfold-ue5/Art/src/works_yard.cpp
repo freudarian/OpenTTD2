@@ -99,6 +99,33 @@ void CowTail(Shape &s)
 	s.Blob({0, .09, -.68}, {.045, .045, .11}, 10, Coat);
 }
 
+/** A sheep 1.3 m long, without its head. The head turns around the y axis at the neck. */
+void Sheep(Shape &s)
+{
+	Random r(6840);
+	const Paint wool = Made(Surface::Cloth, 0xFFFFFF, .95, true), leg = Made(Surface::Cloth, 0x3A3230, .9);
+	s.Blob({0, 0, .66}, {.58, .30, .30}, 18, wool);
+	for (int i = 0; i < 70; i++) { const double t = i * 2.4, q = -1 + 2 * (i + .5) / 70, w = std::sqrt(1 - q * q); const V3 n{q, w * std::cos(t), w * std::sin(t)}; if (n.z < -.8) continue; const double k = r.In(.085, .125); s.Blob({n.x * .56, n.y * .29, .66 + n.z * .29}, {k, k, k}, 7, Vary(wool, r, .05)); }
+	for (double x : {-.34, .34}) for (double k : {-1.0, 1.0}) { s.Bar({x, k * .15, .50}, {x, k * .15, .05}, .05, .035, 8, leg); s.Bar({x + .01, k * .15, .06}, {x + .01, k * .15, 0}, .035, .045, 8, Made(Surface::Plain, 0x231F1D, .7)); }
+	s.Blob({-.60, 0, .66}, {.07, .06, .12}, 8, wool);
+}
+void SheepHead(Shape &s)
+{
+	const Paint wool = Made(Surface::Cloth, 0xFFFFFF, .95, true), face = Made(Surface::Cloth, 0x3A3230, .9);
+	s.Blob({.06, 0, .06}, {.16, .13, .16}, 12, wool); s.Blob({.20, 0, .17}, {.12, .10, .11}, 12, wool);
+	Loft(s, {{.16, .15, .07, .08, .08}, {.26, .13, .075, .08, .08}, {.38, .06, .055, .06, .06}, {.46, .02, .045, .045, .045}, {.48, .01, .02, .02, .02}}, 14, [=](V3) { return face; });
+	for (double k : {-1.0, 1.0}) { s.Blob({.21, k * .14, .15}, {.035, .075, .03}, 8, face); s.Blob({.31, k * .066, .16}, {.018, .012, .018}, 6, Made(Surface::Plain, 0xF2E6C8, .4)); s.Blob({.316, k * .073, .16}, {.009, .007, .012}, 6, Made(Surface::Plain, 0x141210, .3)); }
+}
+void Pig(Shape &s)
+{
+	const Paint skin = Made(Surface::Cloth, 0xFFFFFF, .8, true), nose = Made(Surface::Cloth, 0xD98A80, .7);
+	Loft(s, {{-.66, .55, .04, .07, .06}, {-.60, .54, .17, .19, .18}, {-.40, .52, .25, .25, .26}, {-.05, .50, .27, .25, .28}, {.28, .52, .24, .23, .25}, {.46, .52, .18, .20, .20}, {.60, .47, .13, .15, .14}, {.72, .41, .085, .09, .08}, {.80, .39, .075, .075, .07}}, 20, [=](V3) { return skin; });
+	s.Bar({.79, 0, .385}, {.82, 0, .38}, .075, .072, 14, nose); for (double k : {-1.0, 1.0}) { s.Bar({.815, k * .028, .385}, {.824, k * .028, .385}, .014, .014, 8, Made(Surface::Plain, 0x5A2F2A, .7)); const V3 ear[] = {{0, k > 0 ? .04 : -.16, 0}, {0, k > 0 ? .16 : -.04, 0}, {0, k * .13, -.17}}; const Placed p(s, s.at.Moved({.52, 0, .72}).Tipped(-.5)); std::vector<V3> o(ear, ear + 3); std::reverse(o.begin(), o.end()); s.Plate(o, -.01, .01, nose); }
+	for (double k : {-1.0, 1.0}) s.Blob({.66, k * .10, .53}, {.014, .012, .016}, 6, Made(Surface::Plain, 0x141210, .3));
+	for (double x : {-.42, .36}) for (double k : {-1.0, 1.0}) { s.Bar({x, k * .14, .36}, {x, k * .14, .06}, .075, .045, 9, skin); s.Bar({x, k * .14, .07}, {x + .01, k * .14, 0}, .045, .05, 9, Made(Surface::Plain, 0x6A4A42, .7)); }
+	std::vector<V3> tail; for (int i = 0; i <= 14; i++) tail.push_back({-.66 - i * .009, .045 * std::cos(i * .9), .60 + .045 * std::sin(i * .9)}); s.Tube(tail, .016, .008, 6, skin);
+}
+
 void Hen(Shape &s)
 {
 	Random r(6800);
@@ -347,6 +374,9 @@ void MakeWorksYard(Shape &s, int i)
 		case piece::COW_HEAD: CowHead(s); break;
 		case piece::COW_TAIL: CowTail(s); break;
 		case piece::HEN: Hen(s); break;
+		case piece::SHEEP: Sheep(s); break;
+		case piece::SHEEP_HEAD: SheepHead(s); break;
+		case piece::PIG: Pig(s); break;
 		case piece::CROP_GREEN: Grain(s, false); break;
 		case piece::CROP_RIPE: Grain(s, true); break;
 		case piece::STUBBLE: Furrows(s, true); break;

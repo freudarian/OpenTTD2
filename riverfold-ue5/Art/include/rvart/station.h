@@ -6,6 +6,10 @@ namespace rv::art {
 
 constexpr double PLATFORM_HEIGHT = .76; ///< Above the top of the rails.
 
+/** What covers the roofs over platforms. */
+enum class CanopyLook : uint8_t { Slate, Tile, Glass, Turf, Thatch, Cloth, End };
+constexpr int CANOPY_LOOKS = static_cast<int>(CanopyLook::End);
+
 struct PlatformSite {
 	double length = 100, width = 4;
 	/** Middle of the platform at a distance along it, at the height of its top: y along the track, x to the right and z up. */
@@ -16,6 +20,10 @@ struct PlatformSite {
 	std::vector<double> stairs;       ///< Where stairs to a footbridge begin. They go up along y and need STAIRS_LENGTH.
 	std::vector<double> stairs_back;  ///< The same for stairs that go up the other way: they begin here and end STAIRS_LENGTH before it.
 	V3 accent = Rgb(0x2F6B5E);        ///< Colour of ironwork and signs. Give all platforms of a station the same.
+	bool varied = false;              ///< Every station gets its own roofs, seats and plants, that fit the climate.
+	uint64_t station = 0;             ///< A number for the station: all its platforms get the same roofs.
+	Clime clime = Clime::Mild;
+	bool dry = true;                  ///< In Clime::Hot: whether it is a desert, and not a jungle.
 };
 constexpr double STAIRS_LENGTH = 12.2, BRIDGE_HEIGHT = 5.61;
 
@@ -31,7 +39,12 @@ struct StationArt {
 	double floor = 0;           ///< Height of the platform in `frame`, minus 0.12.
 	V3 accent = Rgb(0x2F6B5E);  ///< Of signs. Give the platforms the same.
 	std::function<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
+	bool varied = false;        ///< More shapes and colours, and buildings that fit the climate.
+	Clime clime = Clime::Mild;
+	bool dry = true;            ///< In Clime::Hot: whether it is a desert, and not a jungle.
 };
+/** A colour for ironwork and signs that fits a station. Give it to its building and all its platforms. */
+V3 StationAccent(uint64_t station, Clime clime);
 /** The building with its clocks, signs, lamps and flags. The hands of the clocks point up. Safe on any thread. */
 TownLook BuildStation(const StationArt &art);
 
@@ -43,6 +56,6 @@ std::vector<Placement> BuildFootbridge(const Frame &a, const Frame &b, V3 accent
 Shape PlatformBody(const PlatformSite &site);
 
 /** A station of three tracks in a bend with a radius of 300 m, to look at and to measure. `body` gets everything that is not a piece. */
-std::vector<Placement> SampleStation(Shape &body, StationLook look = StationLook::Village);
+std::vector<Placement> SampleStation(Shape &body, StationLook look = StationLook::Village, bool varied = false, uint64_t seed = 3, Clime clime = Clime::Mild, bool dry = true);
 
 } // namespace rv::art
