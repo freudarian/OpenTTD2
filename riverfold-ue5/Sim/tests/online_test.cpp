@@ -103,6 +103,7 @@ struct Net {
 	{
 		this->host.Look({on::Manage::What::Pause, 0, 1, "", {}});
 		const bool there = this->Until([&] { for (auto &[line, e] : this->ends) if (e->guest->Stands() != on::Guest::State::Ended && (!e->guest->Now() || e->guest->Now()->tick != this->host.Now().tick || !e->guest->Hoped().empty())) return false; return true; }, 300); // A slow computer needs its time.
+		this->Run(1); // The last command of somebody with a quick line is perhaps still under way to one with a slow line.
 		if (!there) std::printf("  somebody is still not there, which is not a difference\n");
 		const uint64_t digest = this->host.Now().Digest();
 		int same = 0, all = 0;

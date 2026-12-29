@@ -180,6 +180,18 @@ void World::GiveUp(Rival &r, int32_t days)
 
 /* ---------------------------------------------------------------- An idea */
 
+/** How much of a product there is in a month. A works whose store is full makes nothing now, but it will when somebody takes its products. */
+static double MakesOf(const Industry &i, size_t slot)
+{
+	double most = i.now.could[slot];
+	for (size_t m = i.past.size() - std::min<size_t>(i.past.size(), 6); m < i.past.size(); m++) most = std::max(most, double(i.past[m].could[slot]));
+	if (most >= 10 || !i.blocked) return most;
+	double sum = 0;
+	int months = 0;
+	for (const Industry::Month &m : i.past) if (m.could[slot] > 0) { sum += m.could[slot]; months++; }
+	return months ? sum / months : i.out[slot] / 6.0; // Or after years, what lies there.
+}
+
 /** Where somebody would be glad with a stop, and how many. */
 double World::CatchAt(const Rival &r, Vec2 p) const
 {
@@ -262,7 +274,7 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 			all->back().line.wanted = uint32_t(count); all->back().line.income = int64_t(profit);
 			return;
 		}
-		if (cost > double(funds - 600 * K) || profit < cost * (nature == r.nature && r.nature >= Nature::Railwayman ? 0.065 : 0.09)) return;
+		if (cost > double(funds - 600 * K) || profit < cost * (worth > 10 ? 0.03 : nature == r.nature && r.nature >= Nature::Railwayman ? 0.065 : 0.09)) return;
 		double score = profit / (cost + 600.0 * K) * (nature != r.nature ? 1 : nature >= Nature::Skipper ? 10 : 4) * worth;
 		const uint32_t mood = r.skill == 0 ? 900 : r.skill == 1 ? 500 : 200;
 		score *= 1 + r.random.Below(mood) / 1000.0;
@@ -321,14 +333,13 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 			const Cargo cargo = slots.out[k];
 			if (cargo == Cargo::People) continue;
 			const bool rig = SpecOf(from.kind).siting == Siting::Offshore, boat = shore.contains(id) && boats[size_t(cargo)] >= 0;
-			double makes = from.now.could[k];
-			for (size_t m = from.past.size() - std::min<size_t>(from.past.size(), 6); m < from.past.size(); m++) makes = std::max(makes, double(from.past[m].could[k]));
+			const double makes = MakesOf(from, k);
 			if (makes < 10) continue;
 			const double left = makes * (from.companies.empty() ? 0.65 : 0.3);
 			const bool road = BestRoad(cargo, year) >= 0;
 			/* A factory stands still when nobody takes its products. Whoever supplies it should do that too. */
 			double worth = 1;
-			for (const RivalLine &l : r.lines) if (l.to == Party{Party::Type::Industry, id}) worth = 3;
+			for (const RivalLine &l : r.lines) if (l.to == Party{Party::Type::Industry, id} && !l.closing) worth = from.blocked ? 30 : 3; // Its own line there brings in nothing before that.
 			if (TownTakes(cargo) && !rig) for (const TownData *t : cities) if (t->people > 700) {
 				const double far = (from.site->Middle() - t->Centre()).Length();
 				RivalLine l;
@@ -633,9 +644,7 @@ bool World::SuitShip(RivalLine &l) const
 		const Industry &i = from->second;
 		const Slots &slots = SlotsOf(i.kind);
 		for (size_t k = 0; k < slots.out.size(); k++) if (slots.out[k] == l.cargo) {
-			units = double(i.now.could[k]);
-			for (size_t m = i.past.size() - std::min<size_t>(i.past.size(), 6); m < i.past.size(); m++) units = std::max(units, double(i.past[m].could[k]));
-			units *= 12 * (i.companies.empty() ? 0.65 : 0.3);
+			units = MakesOf(i, k) * 12 * (i.companies.empty() ? 0.65 : 0.3);
 		}
 	}
 	if (people) for (Vec2 p : l.at) {
@@ -1169,8 +1178,10 @@ void World::Think(Rival &r)
 			else if (const int m = BestRoad(l.cargo, DateOf(this->economy->clock.calendar).year, l.kind == RivalLine::Kind::Tram); m >= 0) r.price += RoadModels()[size_t(m)].price * std::clamp<uint32_t>(l.wanted / 2, 2, 4);
 			r.price += r.price / 8 + (rail ? 700 : 150) * K; // Stops and a depot. And banks are a little dearer when one part follows the other.
 			r.part = r.tries = 0;
-			/* Not when it would hardly ever earn that back. */
-			if (r.price > this->FundsOf(r) * 9 / 10 || r.price > l.income * (whole && r.nature >= Nature::Railwayman ? 16 : 12)) { this->GiveUp(r, 2 * YEAR); return; }
+			/* Not when it would hardly ever earn that back. A little more for a works that is full, where another line of its own brings something in vain. */
+			bool rescue = false;
+			if (auto i = this->economy->industries.find(l.from.id); l.from.type == Party::Type::Industry && i != this->economy->industries.end() && i->second.blocked) for (const RivalLine &o : r.lines) rescue |= o.to == l.from && !o.closing;
+			if (r.price > this->FundsOf(r) * 9 / 10 || r.price > l.income * (rescue ? 30 : whole && r.nature >= Nature::Railwayman ? 16 : 12)) { this->GiveUp(r, 2 * YEAR); return; }
 			r.stage = Stage::Saves;
 			return;
 		}
