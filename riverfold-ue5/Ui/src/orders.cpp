@@ -1,6 +1,7 @@
 // Riverfold: the window for the orders of a vehicle, and the tool that puts what you click on into them.
 #include "garage.h"
 #include "toolkit.h"
+#include "rvui/likes.h"
 #include "rv/tuning.h"
 #include <algorithm>
 #include <cmath>
@@ -40,8 +41,20 @@ static std::vector<Order> Moved(std::vector<Order> list, int from, int to)
 	return list;
 }
 
+/** A new order for a station, as the player likes it. */
+static Order NewStop(const Ask &ask, Kind kind, uint32_t station)
+{
+	Order o;
+	o.target = station;
+	if (!ask.taste) return o;
+	const NewOrders &like = ask.taste->orders;
+	o.load = like.load < Loading::COUNT ? like.load : Loading::Available;
+	if (kind == Kind::Train) { o.calls = like.calls; o.place = std::min<uint8_t>(like.place, 2); }
+	return o;
+}
+
 /** Where an order goes. Nothing for a question and the nearest depot, and for what is gone. */
-static std::optional<Vec3> GoalOf(const World &w, Kind kind, const Order &o)
+std::optional<Vec3> GoalOf(const World &w, Kind kind, const Order &o)
 {
 	auto flat = [&](Vec2 p) { return Vec3{p.x, p.y, 0}; };
 	if (o.kind == OrderKind::Station) {
@@ -106,6 +119,8 @@ static const char *const LOAD_ICONS[] = {"Load", "FullLoad", "FullLoad", "Closed
 static const char *const UNLOADS[] = {"Deliver what is wanted", "Unload everything", "Unload for others", "Keep all on board"};
 static const char *const UNLOAD_ICONS[] = {"Unload", "Unload", "Transfer", "Locked"};
 static_assert(std::size(LOADS) == size_t(Loading::COUNT) && std::size(UNLOADS) == size_t(Unloading::COUNT));
+
+static const char *const WHERE[] = {"Near the beginning", "In the middle", "At the far end"}, *const WHERE_ICONS[] = {"Back", "Station", "Next"};
 
 /** What it does there, in a few words. The usual things are not told. */
 static std::string DoesThere(const World &w, Kind kind, const Unit &u, const Order &o)
@@ -271,7 +286,7 @@ static Part Adding(const Desk &d)
 	std::set<uint32_t> serve;
 	for (auto &[id, b] : d.w.Stops()->Plan()->berths) if (d.all.StopsAt(d.u, b.kind)) serve.insert(b.station);
 	for (uint32_t id : serve) if (auto s = d.w.Stops()->all.find(id); s != d.w.Stops()->all.end() && d.w.Stops()->MayStop(id, d.ask.company)) stops.push_back({id, s->second.name, {Metres(s->second.x), Metres(s->second.y)}});
-	Button list = d.Add(2, "List", "Station", "Choose a station by its name", "Which station? The nearest to the last stop come first", d.Near(std::move(stops), "Station"), [](int64_t v) { Order o; o.target = uint32_t(v); return o; }, d.kind == Kind::Plane ? "There is no airport for it yet." : "There is no station for it yet.");
+	Button list = d.Add(2, "List", "Station", "Choose a station by its name", "Which station? The nearest to the last stop come first", d.Near(std::move(stops), "Station"), [ask = d.ask, kind = d.kind](int64_t v) { return NewStop(ask, kind, uint32_t(v)); }, d.kind == Kind::Plane ? "There is no airport for it yet." : "There is no station for it yet.");
 	list.badge = "Plus"; p.buttons.push_back(list);
 
 	std::vector<Option> sheds{{-1, "Service", "The nearest " + shed + ", when a service is due"}, {-2, "Depot", "The nearest " + shed + ", always"}};
@@ -366,7 +381,6 @@ static Part Choices(const Desk &d)
 		/* Aircraft choose their stand themselves. */
 		if (d.kind != Kind::Plane) p.buttons.push_back(Grey(d.Menu(33, "Place", o.berth ? Capital(BerthName(d.kind, berths, o.berth)) : std::string("Any ") + BerthWord(d.kind), std::string("Always the same ") + BerthWord(d.kind) + ". Or hold Ctrl and click on it while you add stops", std::string("Which ") + BerthWord(d.kind) + "?", places, [](Order &x, int64_t v) { x.berth = uint32_t(v); }), berths.size() < 2 && !o.berth ? std::string("There is only one ") + BerthWord(d.kind) + "." : ""));
 		if (train) {
-			static const char *const WHERE[] = {"Near the beginning", "In the middle", "At the far end"}, *const WHERE_ICONS[] = {"Back", "Station", "Next"};
 			std::vector<Option> spots;
 			for (size_t i = 0; i < 3; i++) spots.push_back({int64_t(i), WHERE_ICONS[i], WHERE[i], true, "", o.place == i});
 			p.buttons.push_back(Grey(d.Menu(34, "Station", WHERE[std::min<size_t>(o.place, 2)], "Where it stands when the platform is longer than the train", "Where must it stop?", spots, [](Order &x, int64_t v) { x.place = uint8_t(v); }), through));
@@ -409,6 +423,26 @@ static Part Choices(const Desk &d)
 	}), d.wreck), n < 2 ? "It is the only one." : ""));
 	p.buttons.push_back(Grey(Grey(Press(47, "Copy", "Double", "The same order once more, after this one", d.Set(With(d.orders, d.chosen + 1, o), d.chosen + 1)), d.wreck), d.full));
 	return p;
+}
+
+/** The chosen order stays chosen wherever it goes. */
+static int Chosen(int chosen, int from, int at) { return chosen == from ? at : from < at && chosen > from && chosen <= at ? chosen - 1 : at < from && chosen >= at && chosen < from ? chosen + 1 : chosen; }
+std::string MoveOrder(const World &w, const Ask &ask, int from, int to, Act &act)
+{
+	const Kind kind = Kind(ask.kind);
+	const Unit *u = kind != Kind::All && kind < Kind::COUNT ? Find(w, kind, ask.about) : nullptr;
+	if (!u || u->company != ask.company) return "It no longer exists.";
+	if (u->state == TrainState::Crashed) return "It is wrecked.";
+	const Dispatch &all = AllOf(w, kind);
+	const auto l = all.lists.find(u->list);
+	const int n = l == all.lists.end() ? 0 : int(l->second.orders.size());
+	if (from < 0 || to < 0 || from >= n || to >= n) return "This order no longer exists.";
+	std::vector<Order> now = Moved(l->second.orders, from, to);
+	const Eyes eyes(w);
+	if (const std::string why = all.WhyNot(u->id, now, eyes.scene); !why.empty()) return why;
+	act = Send(ask, {Tell(ask, kind, SetOrders{u->id, std::move(now)})});
+	if (ask.other) { act.go = ask; act.go->other = uint32_t(Chosen(int(ask.other) - 1, from, to) + 1); }
+	return "";
 }
 
 Sheet MakeOrders(const World &w, const Ask &ask)
@@ -471,8 +505,7 @@ Sheet MakeOrders(const World &w, const Ask &ask)
 		Ask to = ask;
 		to.other = i == d.chosen ? 0 : uint32_t(i + 1);
 		r.act = Go(to);
-		/* The chosen order stays chosen wherever it goes. */
-		auto after = [&](int from, int at) { const int c = d.chosen; return c == from ? at : from < at && c > from && c <= at ? c - 1 : at < from && c >= at && c < from ? c + 1 : c; };
+		auto after = [&](int from, int at) { return Chosen(d.chosen, from, at); };
 		r.buttons.push_back(Grey(Press(1, "SkipOrder", "", "Go on with this order now", Send(ask, {Tell(ask, kind, SkipTo{u.id, i})})), d.wreck));
 		r.buttons.push_back(Grey(Grey(Press(2, "Up", "", "One place up", i ? d.Set(Moved(d.orders, i, i - 1), after(i, i - 1)) : Act{}), d.wreck), i ? "" : "It is the first one."));
 		r.buttons.push_back(Grey(Grey(Press(3, "Down", "", "One place down", i + 1 < n ? d.Set(Moved(d.orders, i, i + 1), after(i, i + 1)) : Act{}), d.wreck), i + 1 < n ? "" : "It is the last one."));
@@ -577,7 +610,7 @@ void ClickOrder(const World &w, const Hand &h, Preview &p)
 	double least = 1;
 	bool any = false;
 	const double small = std::clamp(h.far * 0.03, 15.0, 250.0), large = std::clamp(h.far * 0.06, 40.0, 400.0);
-	auto look = [&](OrderKind what_kind, uint32_t id, double away, double reach) { if (away / reach >= least) return; least = away / reach; best = {}; best.kind = what_kind; best.target = id; any = true; };
+	auto look = [&](OrderKind what_kind, uint32_t id, double away, double reach) { if (away / reach >= least) return; least = away / reach; best = NewStop(ask, kind, id); if (what_kind != OrderKind::Station) { best = {}; best.kind = what_kind; best.target = id; } any = true; };
 	const LayoutPtr plan = w.Stops()->Plan();
 	uint32_t berth = 0;
 	for (auto &[id, b] : plan->berths) {
@@ -616,6 +649,7 @@ void ClickOrder(const World &w, const Hand &h, Preview &p)
 	p.shown = true;
 	p.what = all.NameOf(best, eyes.scene) + ", as order " + Count(at + 1);
 	if (best.berth) p.facts.push_back(Fact("Only", Say(BerthName(kind, BerthsOf(w, kind, *u, best.target), best.berth))));
+	if (best.kind == OrderKind::Station) if (const std::string there = DoesThere(w, kind, *u, best); !there.empty()) p.facts.push_back(Fact("There", Say(there)));
 	if (auto g = GoalOf(w, kind, best)) p.marks.push_back(Spot(*g, IconOf(best, kind), Tone::Good, Count(at + 1)));
 	if (at > 0 && orders[size_t(at) - 1].kind == best.kind && orders[size_t(at) - 1].target == best.target) p.problem = "This is already the order before it.";
 	else if (std::string why = all.WhyNot(u->id, With(orders, at, best), eyes.scene); !why.empty()) p.problem = why;
@@ -649,7 +683,31 @@ static Sheet AddPanel(const World &w, const Ask &ask)
 	help.rows = {Sentence(at < n ? "The next one comes after order " + Count(at) + "." : "Click on stops one after another. Escape when you are ready.", Tone::Dim),
 		Sentence(kind == Kind::Plane ? "Ctrl and a click puts a new point on the map, to fly over." : std::string("Ctrl and a click takes only that ") + BerthWord(kind) + ".", Tone::Dim)};
 	s.parts.push_back(std::move(help));
+	if (ask.taste) { Part like; like.kind = Part::Kind::Buttons; like.title = "What a new stop does"; like.buttons = OrderLikes(ask, ask.kind); s.parts.push_back(std::move(like)); }
 	return s;
+}
+
+std::vector<Button> OrderLikes(const Ask &ask, uint8_t kind)
+{
+	std::vector<Button> out;
+	if (!ask.taste) return out;
+	const Taste now = *ask.taste;
+	const size_t load = std::min<size_t>(size_t(now.orders.load), std::size(LOADS) - 1), place = std::min<size_t>(now.orders.place, 2);
+	auto pick = [&](int32_t id, const char *const *icons, const char *const *texts, size_t count, size_t is, const char *tip, const char *question, auto put) {
+		Input in;
+		in.need = Need::Pick; in.question = question;
+		for (size_t i = 0; i < count; i++) in.options.push_back({int64_t(i), icons[i], texts[i], true, "", i == is});
+		out.push_back(Press(id, icons[is], texts[is], tip, in, [now, put, count](const Given &g) { Act a; a.taste = now; put(a.taste->orders, std::clamp<int64_t>(g.number, 0, int64_t(count) - 1)); return a; }));
+	};
+	pick(60, LOAD_ICONS, LOADS, std::size(LOADS), load, "What a new stop loads. Orders that are there already don't change", "What must a new stop load?", [](NewOrders &x, int64_t v) { x.load = Loading(v); });
+	if (Kind(kind) != Kind::Train && Kind(kind) != Kind::All) return out;
+	pick(61, WHERE_ICONS, WHERE, std::size(WHERE), place, "Where a train stands at a new stop when the platform is longer", "Where must trains stop?", [](NewOrders &x, int64_t v) { x.place = uint8_t(v); });
+	Act calls;
+	calls.taste = now; calls.taste->orders.calls = !now.orders.calls;
+	Button b = Press(62, "List", "Also on the way", "Trains with a new stop also stop at each own station on the way there", calls);
+	b.pressed = now.orders.calls;
+	out.push_back(b);
+	return out;
 }
 
 const std::vector<Kit> &OrderKits()

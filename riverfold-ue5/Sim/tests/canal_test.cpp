@@ -139,15 +139,20 @@ static void TestCross()
 static void TestRiver()
 {
 	World w = NewWorld(5, 8);
-	int built = 0;
+	int built = 0, roads = 0;
 	Random r{9};
 	std::map<std::string, int> reasons;
-	for (int k = 0; k < 200 && built < 12; k++) {
+	for (int k = 0; k < 260 && built < 20; k++) {
 		const River &river = w.Map()->Rivers()[r.Below(uint32_t(w.Map()->Rivers().size()))];
 		if (river.points.size() < 8) continue;
 		const size_t i = r.Below(uint32_t(river.points.size()) - 5);
 		const size_t j = std::min(river.points.size() - 1, i + 2 + r.Below(12));
 		const RiverDraft d{Mm(river.points[i].p.x), Mm(river.points[i].p.y), Mm(river.points[j].p.x), Mm(river.points[j].p.y), 20 + int32_t(r.Below(50)), 30 + int32_t(r.Below(50))};
+		/* A road close to an end, where the river is still narrow. */
+		for (const size_t end : {i, j}) for (const double way : {-1.0, 1.0}) {
+			const Vec2 p = river.points[end].p.XY(), along = (river.points[std::min(end + 1, river.points.size() - 1)].p.XY() - river.points[std::min(end, river.points.size() - 2)].p.XY()).Unit(), q = p + along.Left() * (way * (river.points[end].width / 2 + 9 + r.Below(12)));
+			roads += w.Do(Line(Kind::Road, q - along * 30, q + along * 30), Threads).ok;
+		}
 		const uint64_t before = w.land.Digest();
 		const RiverPlan plan = PlanRiver(w.land, *w.Net(), d, *w.Around());
 		const Result done = w.Do({1, DeepenRiver{d}}, Threads);
@@ -161,7 +166,7 @@ static void TestRiver()
 			const double deep = p.z - w.land.Height(p.x, p.y);
 			shallow += deep < std::min(d.depth / 10.0, plan.half[n]) - 1;
 			dry += w.land.Water(p.x, p.y) == Terrain::NO_WATER;
-			if (n < 25 || n + 25 > plan.line.size() || plan.banks.bridge[n]) continue;
+			if (n < 25 || n + 25 > plan.line.size() || !plan.channel.points[n].banks) continue;
 			const Vec2 side = (plan.line[n + 1].XY() - plan.line[n - 1].XY()).Unit().Left();
 			for (double way : {-1.0, 1.0}) { const Vec2 q = p.XY() + side * (way * (plan.half[n] + 2.5)); over += w.land.Height(q.x, q.y) < p.z && w.land.Water(q.x, q.y) == Terrain::NO_WATER; }
 		}
@@ -171,6 +176,7 @@ static void TestRiver()
 		if (built % 3 == 0) Check(w.Do({1, Undo{}}, Threads).ok && w.land.Digest() == before, "undo gives the river back");
 	}
 	Check(built >= 8, "rivers become deeper", built);
+	Check(roads > 20, "with roads beside them", roads);
 	for (auto &[what, n] : reasons) std::printf("      %4d  %s\n", n, what.c_str());
 }
 

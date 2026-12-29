@@ -1,5 +1,6 @@
 // Riverfold: playing together, without its windows: those are in play.cpp.
 #include "rvui/together.h"
+#include "rvui/style.h"
 #include "rv/save.h"
 #include <algorithm>
 
@@ -205,6 +206,12 @@ void Together::Took(const FileNote &note, std::vector<uint8_t> bytes)
 
 void Together::Update(double seconds)
 {
+	if (const int32_t every = std::clamp(this->save_every, 0, 1440); this->host && !this->inside && this->host->Room().rules.keep_every != every) {
+		on::HouseRules rules = this->host->Room().rules;
+		rules.keep_every = every;
+		std::string no;
+		this->host->Look({on::Manage::What::Rules, 0, 0, "", rules}, &no);
+	}
 	for (auto w = this->works.begin(); w != this->works.end();) if (*w->over) { w->thread.join(); w = this->works.erase(w); } else ++w;
 
 	this->wire.Poll({
@@ -247,7 +254,7 @@ void Together::Update(double seconds)
 		}
 	}
 	/* While somebody asks to come in elsewhere, the own world waits. */
-	if (this->host && !this->guest) this->host->Update(seconds);
+	if (this->host && !this->guest) this->host->Update(this->hold && !this->open ? 0 : seconds);
 	if (this->open && this->host && this->beacon) {
 		const World &w = this->host->Now();
 		std::string map = w.Map() ? std::to_string(w.Map()->Choices().width) + " km" : "";
@@ -361,6 +368,7 @@ std::string Together::Status() const
 	if (!this->guest) return this->host ? this->host->Room().pause_text : "";
 	return this->problem.empty() ? this->guest->Text() : this->problem;
 }
+bool Together::NeedsPassword() const { return this->guest && this->guest->Stands() == on::Guest::State::NeedsPassword; }
 double Together::Progress() const { return this->guest && this->guest->Stands() == on::Guest::State::Loading ? this->guest->Progress() : -1; }
 
 std::vector<uint8_t> Together::Remember() const { Saver s; s.Number(uint32_t(1)); s(this->wishes); return Sealed(std::move(s)); }
@@ -394,7 +402,10 @@ Sheet Together::Make(const Ask &from)
 			if (const World *w = this->Now()) s = rvui::Make(*w, ask); else s.gone = true;
 			if (ask.window != Window::AddOns || s.gone) return s;
 			this->PartOfAddOns(s);
+			s.stamp = DigestOf(s);
+			return s;
 	}
+	if (ask.taste) Dress(ask.taste->style, s);
 	s.stamp = DigestOf(s);
 	return s;
 }

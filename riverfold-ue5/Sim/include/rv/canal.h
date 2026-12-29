@@ -65,7 +65,7 @@ struct RiverPlan {
 	int64_t cost = 0;
 	int trees = 0;                            ///< That have to go. They are in the price.
 	Channel channel;
-	Corridor banks;
+	std::vector<Corridor> banks;              ///< One after the other, each as wide as the river is there.
 };
 /** Safe on any thread. @param around World::Around(). */
 RiverPlan PlanRiver(const Terrain &land, const Network &net, const RiverDraft &draft, const Surroundings &around);

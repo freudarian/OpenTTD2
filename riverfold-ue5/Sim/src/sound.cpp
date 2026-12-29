@@ -476,7 +476,8 @@ void Jukebox::Back()
 int Jukebox::Choose(const std::vector<Piece> &pieces, const MusicWish &wish)
 {
 	std::vector<int> fit;
-	for (int i : wish.own) if (i >= 0 && i < int(pieces.size()) && std::find(fit.begin(), fit.end(), i) == fit.end()) fit.push_back(i);
+	std::vector<char> in(pieces.size()); // Quick, because players may bring thousands of songs.
+	for (int i : wish.own) if (i >= 0 && i < int(pieces.size()) && !in[size_t(i)]) { in[size_t(i)] = 1; fit.push_back(i); }
 	if (fit.empty()) for (int i = 0; i < int(pieces.size()); i++) if (wish.year >= pieces[size_t(i)].from && wish.year <= pieces[size_t(i)].until && (wish.dark || !pieces[size_t(i)].night)) fit.push_back(i);
 	if (fit.empty()) for (int i = 0; i < int(pieces.size()); i++) fit.push_back(i);
 	if (fit.empty()) return -1;
@@ -493,7 +494,9 @@ int Jukebox::Choose(const std::vector<Piece> &pieces, const MusicWish &wish)
 		if (std::find(fit.begin(), fit.end(), next) != fit.end()) { this->heard.push_back(next); return next; }
 	}
 	/* When each was heard for the last time: -1 is never. The third that waits longest may come, by chance, so the order differs and nothing comes back soon. */
-	auto when = [&](int i) { for (size_t k = this->heard.size(); k-- > 0;) if (this->heard[k] == i) return int(k); return -1; };
+	std::vector<int> last(pieces.size(), -1);
+	for (size_t k = 0; k < this->heard.size(); k++) if (this->heard[k] >= 0 && this->heard[k] < int(pieces.size())) last[size_t(this->heard[k])] = int(k);
+	auto when = [&](int i) { return last[size_t(i)]; };
 	std::stable_sort(fit.begin(), fit.end(), [&](int a, int b) { return when(a) < when(b); });
 	size_t may = std::max<size_t>(1, fit.size() / 3);
 	size_t fresh = 0;

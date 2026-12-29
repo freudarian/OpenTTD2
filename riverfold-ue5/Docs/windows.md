@@ -2,6 +2,8 @@
 
 `Ui` is a small library in C++ without Unreal. For each window it says what to show and what each click does. The game draws it and passes on the clicks. It needs only `Sim`. The form is `Ui/include/rvui/sheet.h`.
 
+Which part to connect first, with what to check: [connect.md](connect.md).
+
 ## For the game
 
 1. Keep one `rvui::Ask` for each open window. It says which window, about what, and how the player looks at it: page, sorting, filter, chosen rows.
@@ -85,6 +87,18 @@ Where a click on something in the picture must open a window: a vehicle opens `V
 
 Tests: `ui_vehicles_press` clicks 6,000 times on whatever can be clicked, in worlds with trains, road vehicles, ships and aircraft (`ui_vehicles_ships`, `ui_vehicles_aircraft`), and looks whether the rules allow what the button promised. Only what cannot be known before trying may be refused: no way to a depot, no room to turn, a name that is used.
 
+**Lists.** 14 ways to sort; the last column shows what is sorted by. Filters for state, cargo, group, station, depot, waypoint and those with shared orders. "By orders" gives one row for each list of orders. `Ask::other` shows another company, only to look at. What was chosen goes into a new group with one click: `Act::with_new` means that the commands behind the first get its number.
+
+**One vehicle** has pages: the vehicle, its wagons, its cargo. "Picture" and "Its goal" move the camera.
+
+**Depot.** Copy by clicking on a vehicle in the land or from a list, renew all (`RenewNow`), sell all, and who comes here for service.
+
+**Groups.** A row for those in no group, profit for each and how full they are, add those that share orders, take all out. **Renewal** has engines and wagons apart, a choice of track, and two models beside each other.
+
+**Timetable.** Measure everything or only the rides, the same time for all, highest speed for each order, when it is expected (`Dispatch::Expected`), and which one leaves first.
+
+Dragging vehicles into a group, orders in their list and wagons in a depot, and all keys: see Docs/keys.md.
+
 ### Orders
 
 The window `Orders` replaces the one that the game drew itself. What that one had and where it is now:
@@ -117,6 +131,7 @@ An `Act` can have `with_new`: when all commands went well, call it with the id o
 
 - Files: `Ui/include/rvui/game.h`, `Ui/src/{settings,here,story,scenario,rivals,addons}.cpp`, each with a wrapper. `knobs.h` is only for them.
 - Good widths: Settings and Creative 860, AddOns, PageMaker and Rivals 760, the others 700.
+- Orders, mouse, money, units, dates and places of windows: [likes.md](likes.md).
 - **Taste** is what the player likes: volume of music and of each `rv::SoundGroup`, songs, light or dark. The game keeps it in its own settings, never in a saved game. Set `ask.taste` before each `Make` of `Settings`, with `song` from `Jukebox::Now`. When an act has a `taste`, keep it and use it at once, also while a slider moves. `next_song` is `Jukebox::Skip()`. Light paper is the standard (Joris, 2026-12-29). A volume of 10 is `MusicWish::volume` 1, and `own` goes to `MusicWish::own`.
 - `ask.host` is false for guests in multiplayer (`Together::Make` does this). Then all that only the host may do is grey, with the reason.
 - `Need::File`: let the player choose a file, `txt` or `png`, and give all its bytes in `Given::text`.

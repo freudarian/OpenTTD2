@@ -2,6 +2,7 @@
 
 preview.py street.bin out.png  eye x y z  target x y z  [lens] [width height] [samples]
 With NIGHT=1 it is night: lamps and windows glow, and all light on the ground comes from the sum that M_Pool uses (NIGHT.md). This needs the package OpenEXR.
+With SNOW=1 there is snow on all that looks up, as the game does with its materials.
 With BACKS=1 in the environment, faces seen from behind are pink. The game does not draw those.
 """
 import os
@@ -17,6 +18,7 @@ lens = float(a[9]) if len(a) > 9 else 35
 width, height = (int(a[10]), int(a[11])) if len(a) > 11 else (960, 540)
 samples = int(a[12]) if len(a) > 12 else 48
 NIGHT = bool(os.environ.get("NIGHT"))
+SNOW = bool(os.environ.get("SNOW"))
 SURFACES = ["Plain", "Plaster", "Brick", "Stone", "Wood", "Tile", "Metal", "Glass", "Leaf", "Lamp", "Cloth", "Beam"]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -37,7 +39,17 @@ def material(name):
     link.new(tinted.outputs[1], mix.inputs[0])
     link.new(paint.outputs["Color"], mix.inputs[1])
     link.new(info.outputs["Color"], mix.inputs[2])
-    link.new(mix.outputs[0], shade.inputs["Base Color"])
+    colour = mix.outputs[0]
+    if SNOW and name not in ("Glass", "Lamp", "Beam"):
+        way, up, white, over = n.new("ShaderNodeNewGeometry"), n.new("ShaderNodeSeparateXYZ"), n.new("ShaderNodeMapRange"), n.new("ShaderNodeMixRGB")
+        link.new(way.outputs["Normal"], up.inputs[0])
+        link.new(up.outputs[2], white.inputs[0])
+        white.inputs[1].default_value, white.inputs[2].default_value = .55, .80
+        link.new(white.outputs[0], over.inputs[0])
+        link.new(colour, over.inputs[1])
+        over.inputs[2].default_value = (.82, .87, .95, 1)
+        colour = over.outputs[0]
+    link.new(colour, shade.inputs["Base Color"])
     link.new(tinted.outputs[0], shade.inputs["Roughness"])
     if name == "Metal":
         shade.inputs["Metallic"].default_value = .7
@@ -181,7 +193,8 @@ def strip(name, x0, x1, lift, colour, rough=.95, step=None):
     scene.collection.objects.link(o)
 
 
-strip("grass", None, None, 0, (.10, .19, .035))
+LAND = tuple(map(float, os.environ["LAND"].split(","))) if os.environ.get("LAND") else (.10, .19, .035)
+strip("grass", None, None, 0, (.68, .73, .80) if SNOW else LAND)
 if ints[at + N * N]:
     strip("road", -3, 3, .03, (.22, .19, .16), step=7)
     for k in (-1, 1):

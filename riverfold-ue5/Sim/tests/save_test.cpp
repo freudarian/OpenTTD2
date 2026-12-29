@@ -177,6 +177,19 @@ static void Opens(const char *name)
 /** With add-ons, from before the settings for trains. Runs alone, because a program keeps its add-ons. */
 static void TestOlderAddOns() { Opens("/version2.save"); }
 
+/** With every kind of vehicle, groups, signs, kept drawings and a story. Made by tools/rich_save.cpp. */
+static void TestRich()
+{
+	std::string why;
+	std::ifstream in(DATA "/version7_rich.save", std::ios::binary);
+	const auto w = Unpack(std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), {}), Threads, why);
+	Check(w != nullptr, "the rich game opens " + why);
+	if (!w) return;
+	Check(!w->Rail()->trains.empty() && w->Roads()->vehicles.size() > 20 && w->Fleet()->ships.size() > 2 && w->Air()->planes.size() > 2, "with trains, road vehicles, ships and aircraft", double(w->Roads()->vehicles.size()));
+	Check(Healthy(*w, why), "it is sound " + why);
+	Opens("/version7_rich.save");
+}
+
 /** A game that version 1 saved: with a train between two towns and a bus stop, before there were road vehicles. */
 static void TestOlder()
 {
@@ -198,11 +211,12 @@ static void TestOlder()
 	Opens("/version4.save");
 	Opens("/version5.save");
 	Opens("/version6.save");
+	Opens("/version7.save");
 }
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"exact", TestExact}, {"damage", TestDamage}, {"files", TestFiles}, {"large", TestLarge}, {"older", TestOlder}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"exact", TestExact}, {"damage", TestDamage}, {"files", TestFiles}, {"large", TestLarge}, {"older", TestOlder}, {"rich", TestRich}};
 	if (count > 1 && !std::strcmp(words[1], "older2")) TestOlderAddOns();
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);

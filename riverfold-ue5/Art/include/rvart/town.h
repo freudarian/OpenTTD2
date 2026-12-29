@@ -15,9 +15,6 @@ enum class Town : uint8_t {
 	End
 };
 
-/** The order of rv::Climate. Hot is the dry south. */
-enum class Clime : uint8_t { Mild, Cold, Hot, Toy };
-
 struct TownArt {
 	Town kind = Town::Cottage;
 	uint64_t seed = 0;

@@ -33,7 +33,7 @@ static void TestAddresses()
 	Check(on::ReadAddress("house.example:28471", h, p) && h == "house.example" && p == 28471, "a name with a port");
 	Check(on::ReadAddress("[fe80::1]:99", h, p) && h == "fe80::1" && p == 99 && on::ReadAddress("::1", h, p) && h == "::1" && p == on::PORT, "new addresses");
 	int wrong = 0;
-	for (const char *t : {"", "  ", ":80", "a:", "a:0", "a:70000", "a:1x", "a b", "[::1", "[::1]x", "[::1]:", "a/b", "[]", "a:-1"}) wrong += on::ReadAddress(t, h, p);
+	for (const char *t : {"", "  ", ":80", "a:", "a:0", "a:70000", "a:1x", "a b", "[::1", "[::1]x", "[::1]:", "a/b", "[]", "a:-1", "nonsense::"}) wrong += on::ReadAddress(t, h, p);
 	Check(wrong == 0, "what is no address is refused", wrong);
 }
 
@@ -71,8 +71,11 @@ static void TestLines()
 	Here c;
 	Check(!c.wire.Listen(port).empty(), "a port can be used once");
 	a.wire.Deaf();
+	b.lines.clear();
+	const double called = Now();
 	b.wire.Dial(there);
-	Check(Until([&] { b.Poll(); return b.gone == 2; }) && !b.why.empty(), b.why);
+	const bool told = Until([&] { b.Poll(); return b.gone == 2; }, 20);
+	Check(told && b.lines.empty() && b.why.find("Nobody answers") != std::string::npos, "a closed game: " + b.why + " Times connected: " + std::to_string(b.lines.size()) + ", ms", Now() - called);
 	Check(a.wire.Listen(port).empty(), "the port is free again");
 	/* A slow side that never looks. */
 	b.lines.clear(); a.lines.clear(); a.gone = 0;
@@ -99,6 +102,11 @@ static void TestFinding()
 	uint16_t p = 0;
 	Check(on::ReadAddress(finder.Found()[0].address, h, p) && p == 28479, finder.Found()[0].address);
 	Check(finder.Update(8) && finder.Found().empty(), "who does not answer any more goes away");
+	/* Numbers that no game has: that card is not shown. */
+	n.players = -2057; n.most = 0;
+	Check(!Until([&] { look(true); return !finder.Found().empty(); }, 1.5), "a card with impossible numbers is left out");
+	n.players = 2; n.most = 16;
+	Check(Until([&] { look(true); return !finder.Found().empty(); }), "a right one comes back");
 }
 
 /** A host and a guest that only know each other over a real line. */

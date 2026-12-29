@@ -137,6 +137,10 @@ static void TestMap()
 	double pixels = 0;
 	const std::string ruler = m.Ruler(120, pixels);
 	Check(pixels > 40 && pixels <= 120, "a scale of " + ruler, pixels);
+	Taste miles;
+	miles.style.units = Style::Units::Imperial;
+	const std::string other = m.Ruler(120, pixels, &miles);
+	Check(pixels > 40 && pixels <= 120 && (other.ends_with(" ft") || other.ends_with(" mi")), "or in miles: " + other, pixels);
 	const ShipSize ship = ShipSize();
 	m.ShowWater(&ship);
 	rest();

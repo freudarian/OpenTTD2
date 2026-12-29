@@ -83,7 +83,7 @@ public:
 	std::vector<MapMark> Marks(const rv::World &world) const;
 	std::vector<MapName> Names(const rv::World &world, double letter = 7) const; ///< That do not cover each other. @param letter Pixels, the usual width of one.
 	std::vector<MapLine> View(const Vec2 (&corners)[4]) const; ///< What the camera sees: where its four corners meet the land.
-	std::string Ruler(double most, double &pixels) const; ///< A round length for the scale: "2 km", and how long that is.
+	std::string Ruler(double most, double &pixels, const Taste *taste = nullptr) const; ///< A round length for the scale: "2 km" or "1 mi", and how long that is.
 
 	MapHit At(const rv::World &world, double x, double y) const;
 

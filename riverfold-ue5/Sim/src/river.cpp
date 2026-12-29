@@ -71,22 +71,35 @@ RiverPlan PlanRiver(const Terrain &land, const Network &net, const RiverDraft &d
 
 	/* It becomes wider and deeper little by little at both ends. */
 	const size_t n = plan.line.size();
-	plan.banks.drop = -0.6;
-	plan.banks.half_width = 0;
 	double digs = 0;
 	for (size_t i = 0; i < n; i++) {
 		const double end = SmoothStep(0, 40, std::min(along[i].s, plan.length - along[i].s));
 		const double half = Lerp(along[i].natural, std::max(along[i].natural, draft.width / 2.0), end);
 		plan.half.push_back(half);
-		plan.banks.half_width = std::max(plan.banks.half_width, half + 3);
+	}
+	/* Banks of one width reach only as far as the river is about that wide. */
+	std::vector<double> reaches(n);
+	double widest = 0;
+	for (size_t i = 0; i + 1 < n;) {
+		Corridor c{{}, {}, 0, -0.6};
+		double least = plan.half[i], most = least;
+		size_t k = i;
+		for (; k < n; k++) {
+			least = std::min(least, plan.half[k]); most = std::max(most, plan.half[k]);
+			if (k > i + 1 && most - least > 1.5) break;
+			c.line.push_back(plan.line[k]); c.bridge.push_back(along[k].lake);
+			c.half_width = most + 3;
+		}
+		for (size_t j = i; j < k; j++) reaches[j] = std::max(reaches[j], c.half_width);
+		widest = std::max(widest, c.half_width);
+		plan.banks.push_back(std::move(c));
+		i = k - 1;
 	}
 	for (size_t i = 0; i < n; i++) {
 		const Vec3 &p = plan.line[i];
 		const double half = plan.half[i];
 		const Vec2 way = (plan.line[std::min(i + 1, n - 1)].XY() - plan.line[i ? i - 1 : 0].XY()).Unit(), side = way.Left();
 		plan.channel.points.push_back({p.XY(), p.z, p.z - draft.depth / 10.0, half, true, !along[i].lake, p.z + 0.6});
-		plan.banks.line.push_back(p);
-		plan.banks.bridge.push_back(along[i].lake);
 		const double step = i + 1 < n ? along[i + 1].s - along[i].s : 0;
 		for (double off = 1.5 - half; off < half; off += 3) {
 			const Vec2 q = p.XY() + side * off;
@@ -103,13 +116,13 @@ RiverPlan PlanRiver(const Terrain &land, const Network &net, const RiverDraft &d
 		for (uint32_t id : net.Near(p.x - half - 20, p.y - half - 20, p.x + half + 20, p.y + half + 20)) {
 			const Edge &e = *net.GetEdge(id);
 			if (e.kind == Kind::Canal) continue;
-			for (size_t k = 0; k < e.line.size(); k++) if (!e.bridge[k] && (e.line[k] - p.XY()).Length() < half + 3 + RulesOf(e).side) return fail(e.line[k], std::string(e.kind == Kind::Road ? "A road" : "A track") + " runs too close to the river here for that. Its bridge must begin further from the water.");
+			for (size_t k = 0; k < e.line.size(); k++) if (!e.bridge[k] && (e.line[k] - p.XY()).Length() < reaches[i] + RulesOf(e).side) return fail(e.line[k], std::string(e.kind == Kind::Road ? "A road" : "A track") + " runs too close to the river here for that. Its bridge must begin further from the water.");
 		}
 	}
 	if (digs < 1) return fail(plan.line[n / 2].XY(), "The river is that deep and wide already.");
 	std::vector<Vec2> middle;
 	for (const Vec3 &p : plan.line) middle.push_back(p.XY());
-	plan.trees = around.woods->CountAlong(middle, plan.banks.half_width + 3);
+	plan.trees = around.woods->CountAlong(middle, widest + 3);
 	plan.cost = (std::llround(plan.length) * RIVER_PRICE + std::llround(digs * EARTH_PRICE * RIVER_EARTH) + plan.trees * TREE_PRICE) / 1000 * around.rate / 1000;
 	plan.ok = true;
 	return plan;
@@ -128,16 +141,18 @@ Result World::Run(uint8_t player, const DeepenRiver &c, const Parallel &parallel
 	r.end = plan.line.back();
 	this->Pay(plan.cost, p, r);
 	/* First the banks, then the bed. */
-	FitLand(this->land, *this->net, {}, {}, parallel, p.land, {plan.banks});
+	FitLand(this->land, *this->net, {}, {}, parallel, p.land, plan.banks);
 	this->land.Dig({plan.channel}, parallel, p.land);
-	this->FreeGround({plan.banks}, p.land);
+	this->FreeGround(plan.banks, p.land);
+	double widest = 0;
+	for (const Corridor &b : plan.banks) widest = std::max(widest, b.half_width);
 	if (plan.trees > 0) this->Displease(p, middle, -plan.trees, 150);
 	std::vector<Vec2> line;
 	for (const Vec3 &q : plan.line) line.push_back(q.XY());
 	this->woods->Log(&p.woods);
 	this->scars.Log(&p.scars);
-	this->woods->ClearAlong(line, plan.banks.half_width + 3);
-	this->scars.MarkAlong(line, plan.banks.half_width + 6, this->woods->month);
+	this->woods->ClearAlong(line, widest + 3);
+	this->scars.MarkAlong(line, widest + 6, this->woods->month);
 	this->woods->Log(nullptr);
 	this->scars.Log(nullptr);
 	this->woods_copy = nullptr;

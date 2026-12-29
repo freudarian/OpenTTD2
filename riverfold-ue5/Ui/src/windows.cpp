@@ -5,7 +5,9 @@
 #include "rvui/company.h"
 #include "rvui/tools.h"
 #include "rvui/game.h"
+#include "rvui/keys.h"
 #include "rvui/music.h"
+#include "rvui/style.h"
 #include "rvui/vehicles.h"
 
 namespace rvui {
@@ -20,6 +22,7 @@ static std::vector<const std::vector<Maker> *> Lists()
 		&ToolWindows(),
 		&GameWindows(),
 		&MusicWindows(),
+		&KeyWindows(),
 		&CameraWindows(),
 	};
 }
@@ -31,6 +34,7 @@ Sheet Make(const rv::World &world, const Ask &ask)
 	Sheet s;
 	/* The test region has no companies, so there is nothing to show. */
 	if (m && world.Money()) s = m->make(world, ask); else s.gone = true;
+	if (ask.taste) Dress(ask.taste->style, s);
 	s.stamp = DigestOf(s);
 	return s;
 }

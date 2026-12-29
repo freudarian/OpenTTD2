@@ -13,6 +13,7 @@
 #include "rv/world.h"
 #include <array>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -43,6 +44,8 @@ enum class Window : uint16_t {
 	Tools = 300, ChangeTrack = 301, ChangeRoad = 302, ChangeBridge = 303, ClearArea = 304, Crossing = 305, CloseTrack = 306, ShapeLand = 307, Trees = 308,
 	Land = 309, Signs = 310, River = 311, Beside = 312, Improve = 313, Airfield = 314, Points = 315, Demolish = 316,
 	Music = 317,                           ///< The small player. See music.h.
+	Saves = 118,                           ///< Saved games. Only from GameLoop::Make: see loop.h.
+	Keys = 319,                            ///< See keys.h.
 	/* And the game itself. See game.h. */
 	Settings = 207, Here = 208, Story = 209, Page = 210, Scripts = 211, Rivals = 212, Scenario = 213, GoalMaker = 214, PageMaker = 215, AddOns = 216, Languages = 217, Creative = 218,
 	/* Looking. See camera.h. */
@@ -55,12 +58,43 @@ enum class See : uint8_t { Solid, Glass, Hidden, COUNT };
 enum class Tag : uint8_t { Towns, Stations, Waypoints, Signs, Money, Loading, COUNT }; ///< Money: costs and income that rise. Loading: how full a vehicle is.
 
 /** What a player likes. It belongs to the player and this computer, not to a world or a saved game: the game keeps it in its own settings. */
+struct OwnState;
+enum class MusicFrom : uint8_t { Riverfold, Mine, Both, COUNT };
+
+/** What a new order for a station does. */
+struct NewOrders {
+	rv::Loading load = rv::Loading::Available;
+	bool calls = false;                    ///< Trains: also stops at own stations on the way.
+	uint8_t place = 1;                     ///< Trains: 0 near, 1 middle, 2 far on the platform.
+	bool operator==(const NewOrders &) const = default;
+};
+/** The mouse and the camera: see mouse.h. */
+struct Steering {
+	enum class Edge : uint8_t { Off, Full, Always, COUNT } edge = Edge::Off; ///< Move at the edge of the screen. Full: only when the game fills the whole screen.
+	bool middle = false;                   ///< The middle button turns the camera and the right one moves it. Usual: the other way round.
+	int32_t move = 100, turn = 100, wheel = 100; ///< Per cent of the usual speed, from SLOWEST to FASTEST.
+	bool wheel_back = false, tilt_back = false; ///< The other way round.
+	static constexpr int32_t SLOWEST = 25, FASTEST = 300;
+	bool operator==(const Steering &) const = default;
+};
+/** How texts are written: see style.h. */
+struct Style {
+	enum class Units : uint8_t { Metric, Imperial, COUNT } units = Units::Metric;
+	enum class Days : uint8_t { DayMonth, MonthDay, Numbers, YearFirst, COUNT } days = Days::DayMonth; ///< "3 Mar 1925", "Mar 3, 1925", "03-03-1925", "1925-03-03".
+	enum class Groups : uint8_t { Comma, Dot, Space, COUNT } groups = Groups::Comma; ///< "1,250.5", "1.250,5", "1 250.5".
+	std::string sign = "$";                ///< Of money. Only the sign changes, never the amount.
+	bool behind = false;                   ///< "1,250 kr"
+	bool operator==(const Style &) const = default;
+};
+
 struct Taste {
 	static constexpr int LOUDEST = 10;
 	bool music = true;
 	int32_t music_loud = 5;                ///< From 0 to LOUDEST.
 	std::vector<int32_t> own;              ///< Only these of rv::Songs(), in order. Empty: all. For MusicWish::own.
 	std::array<int32_t, size_t(rv::SoundGroup::COUNT)> loud{10, 10, 10, 10, 10}; ///< Of each group of sounds.
+	int32_t save_every = 10;               ///< Minutes between saving by itself. 0: only when a game is left. For GameLoop::Likes().
+	int32_t save_slots = 3;                ///< So many of those are kept, 1 to 10.
 	bool dark = false;                     ///< The evening colours of the windows. Light paper is usual.
 	std::array<See, size_t(Thing::COUNT)> see{};
 	bool near_mouse = true;                ///< While building, trees and houses near the mouse fade by themselves.
@@ -69,6 +103,13 @@ struct Taste {
 	int32_t song = -1;                     ///< What plays now, for the window. The game fills these three in with Fill() of music.h. Not kept.
 	int32_t second = 0;                    ///< Of that song.
 	bool paused = false;
+	MusicFrom from = MusicFrom::Riverfold;  ///< Whose songs play.
+	std::map<std::string, std::array<std::string, 2>> keys; ///< Only other keys than usual: see TextOfKeys() of keys.h to keep them.
+	std::shared_ptr<const OwnState> mine;  ///< The player's own songs, from OwnMusic::State() in own_music.h. Not kept.
+	NewOrders orders;
+	Steering steering;
+	Style style;
+	bool frames = true;                    ///< Windows open where they were: see frames.h.
 	bool operator==(const Taste &) const = default;
 };
 
@@ -146,7 +187,9 @@ struct Act {
 	bool next_song = false;                ///< Jukebox::Skip(). These three: Carry() of music.h does them.
 	bool last_song = false;                ///< Jukebox::Back().
 	std::optional<bool> pause_song;        ///< Jukebox::Pause().
-	bool Nothing() const { return this->commands.empty() && !this->go && !this->look && !this->close && !this->run && !this->keep && !this->taste && !this->shoot && !this->next_song && !this->last_song && !this->pause_song; }
+	bool open_music = false;               ///< Show OwnMusic::Folder() in the file window of the computer.
+	bool frames_back = false;              ///< Frames::Clear(), and put the open windows where they usually are.
+	bool Nothing() const { return !this->frames_back && this->commands.empty() && !this->go && !this->look && !this->close && !this->run && !this->keep && !this->taste && !this->shoot && !this->next_song && !this->last_song && !this->pause_song && !this->open_music; }
 };
 
 /** What must be asked before a button can do its work. */
@@ -160,6 +203,7 @@ enum class Need : uint8_t {
 	Vehicle,     ///< Given::id: a click on a vehicle, or on a row of a list of vehicles. When `number` is not 0, only of that kind (Kind in vehicles.h). When there are `options`, show them as well: the value of one is an id.
 	Station,     ///< Given::id: a click on a station.
 	Area,        ///< Given::area: 3 to 60 corners, each a click on the map. A double click or a click on the first one ends it.
+	Key,         ///< Given::text is the code of a key, from Keyboard::Catch() of keys.h. `text` is that of now. Escape: nothing happens.
 	File,        ///< Given::text is all that is in a file that the player chooses. `text` says which: "txt" or "png".
 	COUNT
 };
@@ -170,6 +214,8 @@ struct Input {
 	std::string text;
 	int64_t number = 0, least = 0, most = 0, step = 1;
 	Measure measure = Measure::None;
+	std::string unit{};                    ///< Another one than that of `measure`, such as " mph", chosen by the player. `number` and its limits are in this unit then. TextOf() of style.h writes it all.
+	Style style{};
 	std::vector<Option> options;
 	bool filled = false;                   ///< For Text: it may not be empty.
 };

@@ -18,7 +18,9 @@ namespace rv::art {
 	/* Views of the map, and feelings */ X(Owners) X(Traffic) X(Flows) X(Happy) X(Fair) X(Sad) X(Person) X(House) X(Trees) \
 	/* Weather and time */ X(Sun) X(Moon) X(Cloud) X(Rain) X(Storm) X(Snow) X(Fog) X(Spring) X(Summer) X(Autumn) X(Winter) X(Clock) X(Calendar) \
 	/* Cargo */ X(People) X(Mail) X(Coal) X(IronOre) X(Stone) X(Wood) X(Grain) X(Animals) X(Fish) X(Oil) X(Steel) X(Planks) X(Fuel) X(Chemicals) X(Food) X(Goods) X(Valuables) X(Paper) X(Gold) X(Fruit) X(CopperOre) X(Copper) X(Rubber) X(Gems) X(Water) X(Buttons) X(Yarn) X(PaintCans) X(Moonberries) X(Kites) X(Plush) X(Jam) \
-	/* The music player */ X(Mute) X(PreviousSong) X(NextSong)
+	/* The music player */ X(Mute) X(PreviousSong) X(NextSong) \
+	/* What a company can ask of a town */ X(Adverts) X(RoadWorks) X(Statue) X(NewBuildings) X(Exclusive) X(Bribe) \
+	/* More views, windows and settings */ X(Heights) X(Noise) X(SeeThrough) X(Pinned) X(RollUp) X(Unroll) X(FullScreen) X(Keyboard) X(Mouse) X(Currency) X(Quality) X(Feast) X(Disaster) X(Rules)
 
 enum class Icon : uint16_t {
 #define RV_ART_ICON(name) name,

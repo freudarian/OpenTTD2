@@ -135,6 +135,49 @@ void Lattice(Shape &s, V3 a0, V3 a1, V3 b0, V3 b1, int parts, double size)
 	}
 }
 
+/** The same tower with a coat of boards around its lower part. The wheels turn at the same place, above it. */
+void CladHead(Shape &s)
+{
+	Random r(6660);
+	constexpr double X0 = -4.3, X1 = 1.1, Y = 2.7, HIGH = 17.6, LEAN = .30;
+	const double cx = (X0 + X1) / 2;
+	const Paint coat = Made(Surface::Wood, 0xFFFFFF, .8, true), trim = Made(Surface::Wood, 0xF2EAD8, .7);
+	auto at = [&](double x, double y, double z) { const double k = 1 - z / HIGH * LEAN; return V3{cx + (x - cx) * k, y * k, z}; };
+	s.Box({X0 - .2, -Y - .2, -1.5}, {X1 + .2, Y + .2, .5}, Rubble, .05);
+	const V3 low[4] = {{X1, -Y, 0}, {X1, Y, 0}, {X0, Y, 0}, {X0, -Y, 0}};
+	for (int side = 0; side < 4; side++) {
+		const V3 &c = low[side], &d = low[(side + 1) % 4];
+		const V3 out = side == 0 ? V3{1, 0, 0} : side == 1 ? V3{0, 1, 0} : side == 2 ? V3{-1, 0, 0} : V3{0, -1, 0};
+		const int count = 18;
+		for (int i = 0; i < count; i++) for (int part = 0; part < 3; part++) { // Boards that stand upright, in three lengths.
+			const double a = (i + .03) / count, b = (i + .97) / count, z0 = part == 0 ? .5 : HIGH * part / 3, z1 = HIGH * (part + 1) / 3 - .04, q = r.Around(.012);
+			auto on = [&](double t, double z) { return at(c.x + (d.x - c.x) * t, c.y + (d.y - c.y) * t, z) + out * q; };
+			s.Quad(on(a, z0), on(b, z0), on(b, z1), on(a, z1), Vary(coat, r, .10));
+		}
+		{ const V3 in = out * -.05; auto on = [&](double t, double z) { return at(c.x + (d.x - c.x) * t, c.y + (d.y - c.y) * t, z) + in; }; s.Quad(on(0, .4), on(1, .4), on(1, HIGH), on(0, HIGH), coat.Times(.45)); }
+		for (double z : {HIGH / 3, HIGH * 2 / 3, HIGH - .05}) s.Beam(at(c.x, c.y, z), at(d.x, d.y, z), out, .10, .22, trim, .015);
+		s.Beam(at(c.x, c.y, .3), at(c.x, c.y, HIGH), out, .24, .24, trim, .02);
+		/* Windows up the tower, and doors below. */
+		for (int level = 0; level < 3; level++) {
+			const double z = 4.1 + level * 4.6, half = .55 - level * .05;
+			const V3 m = at((c.x + d.x) / 2, (c.y + d.y) / 2, z);
+			const Placed placed(s, s.at.Moved(m).Turned(side * Pi / 2));
+			s.Box({-.05, -half - .10, -.80}, {.10, half + .10, .80}, trim, .015);
+			for (int i = 0; i < 2; i++) for (int k = 0; k < 3; k++) s.Quad({.105, -half + i * half, -.7 + k * .467}, {.105, -half + (i + 1) * half - .03, -.7 + k * .467}, {.105, -half + (i + 1) * half - .03, -.7 + k * .467 + .43}, {.105, -half + i * half, -.7 + k * .467 + .43}, Vary(Glass, r, .2));
+		}
+		if (side == 0) { const Placed placed(s, s.at.Moved({X1, 0, 0})); s.Box({-.3, -1.2, .0}, {.10, 1.2, 2.75}, trim, .02); s.Box({-.2, -1.05, .02}, {.12, 1.05, 2.6}, Made(Surface::Plain, 0x2A2420, .95), .01); }
+		if (side == 2) { const Placed placed(s, s.at.Moved({X0, 0, 0}).Turned(Pi)); s.Box({-.3, -1.1, .0}, {.10, 1.1, 2.55}, trim, .02); s.Box({-.2, -.95, .02}, {.12, .95, 2.4}, Made(Surface::Plain, 0x2A2420, .95), .01); }
+	}
+	/* Deck, a rail, and the stand of the wheels below a small roof. */
+	s.Box({cx - 2.6, -2.6, HIGH}, {cx + 2.6, 2.6, HIGH + .18}, Oak, .03);
+	for (int side = 0; side < 4; side++) { const Placed placed(s, s.at.Moved({cx, 0, HIGH + .18}).Turned(side * Pi / 2)); for (double z : {.5, 1.0}) s.Box({2.46, -2.5, z}, {2.52, 2.5, z + .06}, Steel, .01); for (int i = 0; i < 5; i++) s.Box({2.45, -2.5 + i * 1.22, 0}, {2.53, -2.42 + i * 1.22, 1.05}, Steel, .01); }
+	for (double y : {-1.35, 0.0, 1.35}) for (double k : {-1.0, 1.0}) s.Beam({cx + k * 1.5, y, HIGH + .1}, {cx + k * .12, y, 20.5}, {0, 1, 0}, .16, .20, Steel, .02);
+	for (double k : {-1.0, 1.0}) for (double y : {-2.3, 2.3}) s.Beam({cx + k * 2.2, y, HIGH + .1}, {cx + k * 2.2, y, 22.6}, {0, 1, 0}, .14, .14, Oak, .02);
+	for (double k : {-1.0, 1.0}) { const V3 a{cx + k * 2.7, k > 0 ? -2.8 : 2.8, 22.5}, b{a.x, -a.y, 22.5}, c{cx, b.y, 24.0}, d{cx, a.y, 24.0}; TilePlane(s, a, b, c, d, Cover::Slate, r); }
+	RidgeTiles(s, {cx, -2.8, 24.08}, {cx, 2.8, 24.08}, Cover::Slate, r);
+	for (double y : {-2.35, 2.35}) { const V3 tri[] = {{0, -2.3, 22.5}, {0, 2.3, 22.5}, {0, 0, 23.85}}; const Placed placed(s, s.at.Moved({cx, y, 0}).Turned(y > 0 ? Pi / 2 : -Pi / 2)); s.Plate(tri, -.04, .04, coat); }
+}
+
 void Headframe(Shape &s)
 {
 	/* The shaft lies below the tower, at x = -1.6. The wheels turn at z = 20.4. */
@@ -454,6 +497,7 @@ void MakeWorksPart(Shape &s, int i)
 		case piece::STACK_TOP: StackTop(s); break;
 		case piece::COOLER: Cooler(s); break;
 		case piece::HEADFRAME: Headframe(s); break;
+		case piece::HEAD_CLAD: CladHead(s); break;
 		case piece::WINDING_WHEEL: Wheel(s, 1.62, 12, Steel); break;
 		case piece::CONVEYOR: Conveyor(s); break;
 		case piece::TRESTLE: Trestle(s); break;

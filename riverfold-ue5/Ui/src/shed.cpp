@@ -4,6 +4,7 @@
 #include "rv/tuning.h"
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 namespace rvui {
 
@@ -152,7 +153,8 @@ static void Trains(const World &w, const Ask &ask, const Shed &shed, Sheet &s)
 			x.icon = m.engine || c.kind == NOTHING ? ModelOf(Kind::Train, c.model).icon : IconOf(c.kind);
 			x.key = c.id; x.length = m.length; x.picked = std::binary_search(picked.begin(), picked.end(), uint64_t(c.id));
 			const int32_t age = (day - c.built) / 365;
-			x.tip = rail.ModelName(ask.company, c.model) + (c.kind != NOTHING && m.room ? ", room for " + Count(RoomFor(m, c.kind)) + " " + (*SpecOf(c.kind).unit ? std::string(SpecOf(c.kind).unit) + " of " : "") + SpecOf(c.kind).name : "") + ", " + Count(age) + (age == 1 ? " year old" : " years old");
+			x.tip = rail.ModelName(ask.company, c.model) + (c.kind != NOTHING && m.room ? ", room for " + Count(RoomFor(m, c.kind)) + " " + (*SpecOf(c.kind).unit ? std::string(SpecOf(c.kind).unit) + " of " : "") + SpecOf(c.kind).name : "") + (m.engine ? ", " + Count(m.power) + " kW" + (m.kmh ? ", " + Count(m.kmh) + " km/h" : "") : "") + ", " + Count(m.tonnes) + " t, " + Count(age) + (age == 1 ? " year old" : " years old");
+			{ RealTrain one; one.day = day; one.cars = {c}; x.tip += ", worth " + Cash(rail.ValueOf(one)); }
 			if (m.engine && age >= m.life - 1) x.tone = Tone::Warning;
 			if (t.stopped) x.act = Go(PickSet(clean, t.cars, i));
 			r.cells.push_back(x);
@@ -374,14 +376,68 @@ Sheet MakeShed(const World &w, const Ask &ask)
 		if (u.stopped && ready) start.push_back(Tell(ask, k, RunTrain{u.id, true}));
 		if (!u.stopped) stop.push_back(Tell(ask, k, RunTrain{u.id, false}));
 	});
-	Act all = Send(ask, start), none = Send(ask, stop);
+	const bool ready_here = !start.empty(), leaving = !stop.empty();
+	Act all = Send(ask, std::move(start)), none = Send(ask, std::move(stop)); // Moved: a large depot has thousands of them.
 	all.each = none.each = true;
-	top.buttons.push_back(Grey(Press(11, "Start", "Start all", "Everything that is ready leaves", all), start.empty() ? (inside ? "Nothing here is ready to leave." : "Nothing stands here.") : ""));
-	top.buttons.push_back(Grey(Press(12, "Halt", "Stop all", "Keep everything here", none), stop.empty() ? "Nothing here is about to leave." : ""));
+	top.buttons.push_back(Grey(Press(11, "Start", "Start all", "Everything that is ready leaves", std::move(all)), !ready_here ? (inside ? "Nothing here is ready to leave." : "Nothing stands here.") : ""));
+	top.buttons.push_back(Grey(Press(12, "Halt", "Stop all", "Keep everything here", std::move(none)), !leaving ? "Nothing here is about to leave." : ""));
 	if (kind != Kind::Plane) {
 		Input i;
 		i.need = Need::Text; i.question = "New name"; i.text = d->name; i.filled = true;
 		top.buttons.push_back(Press(13, "Edit", "Name", "Give it another name", i, [ask, kind, id = d->id](const Given &g) { return Send(ask, {Tell(ask, kind, NameMark{id, g.text})}); }));
+	}
+	{
+		/* Copy one from outside. */
+		Input i;
+		i.need = Need::Vehicle; i.number = int64_t(kind); i.question = std::string("Copy which ") + Word(kind) + "? Click on it, or choose. The new one stands here";
+		std::vector<Item> units;
+		Each(w, kind, ask.company, [&](Kind, const Unit &u) { if (kind != Kind::Road || static_cast<const RoadVehicle &>(u).Model().tram == d->tram) units.push_back({u.id, 0, Natural(u.name)}); });
+		const size_t shown = std::min<size_t>(units.size(), 300); // Sorting thousands for a list that shows 300 costs too much.
+		std::partial_sort(units.begin(), units.begin() + std::ptrdiff_t(shown), units.end(), [](const Item &a, const Item &b) { return a.text < b.text; });
+		units.resize(shown);
+		for (const Item &x : units) { const Unit &u = *Find(w, kind, uint32_t(x.key)); int64_t price = 0; for (uint16_t m : ModelsIn(kind, u)) price += w.Money()->Cost(ModelOf(kind, m).price, Setting::BuildingCosts); std::string gone; for (uint16_t m : ModelsIn(kind, u)) if (!AllOf(w, kind).Sells(ask.company, m, w.Money()->Today().year)) gone = "The " + AllOf(w, kind).ModelName(ask.company, m) + " is not for sale any more."; if (gone.empty()) gone = w.Money()->CannotPay(ask.company, price); i.options.push_back({int64_t(u.id), IconOf(kind, u), u.name + ", " + Cash(price), gone.empty(), gone}); }
+		for (int share = 0; share < 2; share++) {
+			Button b = Press(15 + share, share ? "Shared" : "Copy", share ? "Copy, same orders" : "Copy", share ? "Buy one as another that you have, and share its orders" : "Buy one as another that you have, with the same orders in a list of its own", i, [ask, kind, shed = d->id, share](const Given &g) {
+				Act a = Send(ask, {CopyOf(ask, kind, g.id ? g.id : uint32_t(g.number), shed, share != 0)}, "Bought. It waits for you to start it");
+				return a;
+			});
+			top.buttons.push_back(Grey(b, i.options.empty() ? std::string("You have no ") + (d->tram ? "tram" : Word(kind)) + " to copy yet." : ""));
+		}
+	}
+	{
+		std::vector<Command> renew, sell;
+		int64_t cost = 0, worth = 0;
+		int moving = 0;
+		Each(w, kind, ask.company, [&](Kind k, const Unit &u) {
+			if (u.state != TrainState::InDepot || u.depot != d->id) return;
+			if (!NotStanding(k, u).empty()) { moving++; return; }
+			worth += ValueOf(w, k, u); sell.push_back(SellAll(ask, k, u.id));
+			if (const int64_t c = RenewCost(w, k, u)) { cost += c; renew.push_back(Tell(ask, k, RenewNow{u.id})); }
+		});
+		const std::string none = !inside ? "Nothing stands here." : "Stop them first.";
+		const size_t many = sell.size();
+		auto sure = [&](int32_t id, const char *icon, std::string text, std::string tip, std::string question, std::vector<Command> commands, std::string done) {
+			Input i;
+			i.need = Need::Sure; i.question = std::move(question);
+			Act a = Send(ask, std::move(commands), std::move(done));
+			a.each = true;
+			return Press(id, icon, std::move(text), std::move(tip), i, [a = std::move(a)](const Given &) { return a; });
+		};
+		const bool nothing = renew.empty();
+		const size_t old = renew.size(); // Before they are moved away.
+		Button now = sure(17, "Renew", "Renew all", "Everything that stands here becomes new now, or another model where a rule for replacement says so", "Renew " + Count(int64_t(old)) + " " + Word(kind, old != 1) + " for about " + Cash(cost) + "?", std::move(renew), "Renewed");
+		top.buttons.push_back(Grey(Grey(Grey(std::move(now), many ? "" : none), nothing ? "They are all new, or their models are not for sale any more." : ""), w.Money()->CannotPay(ask.company, cost)));
+		Button away = sure(18, "Sell", "Sell all", "Sell everything that stands here", "Sell " + Count(int64_t(many)) + " " + Word(kind, many != 1) + " for " + Cash(worth) + "?" + (moving ? " Those that are about to leave stay." : ""), std::move(sell), "Sold");
+		away.shape = Shape::Danger;
+		top.buttons.push_back(Grey(std::move(away), many ? "" : none));
+	}
+	{
+		int64_t many = 0;
+		const Dispatch &them = AllOf(w, kind);
+		std::set<uint32_t> lists;
+		for (auto &[id, l] : them.lists) if (l.company == ask.company) for (const Order &o : l.orders) if (o.kind == OrderKind::Depot && o.target == d->id) lists.insert(id);
+		if (!lists.empty()) Each(w, kind, ask.company, [&](Kind, const Unit &u) { many += lists.contains(u.list); });
+		top.buttons.push_back(Grey(Press(19, "Orders", Count(many) + " come here", "The vehicles that have this place in their orders", Go(About(ask, Window::Fleet, kind, 0).With(4, int32_t(d->id)))), many ? "" : "Nobody has this place in their orders."));
 	}
 	Act show;
 	show.look = Look{d->p, 300};
@@ -469,6 +525,11 @@ Sheet MakeShop(const World &w, const Ask &given)
 			case 3: it.number = m.kmh; break;
 			case 4: it.number = train && m.leads ? m.power : m.room; break;
 			case 5: it.number = double(m.running); break;
+			case 6: it.number = m.from; break;
+			case 7: it.number = m.leads ? m.reliability : -1; break;
+			case 8: it.number = m.pull; break;
+			case 9: it.number = m.running > 0 ? double(m.power) / double(m.running) : 0; break;
+			case 10: it.number = m.range; break;
 			default: it.number = train && !m.leads ? 1 : 0; it.text = std::to_string(100000 - m.from); // Engines first, and the newest first.
 		}
 		items.push_back(it);
@@ -484,6 +545,16 @@ Sheet MakeShop(const World &w, const Ask &given)
 	show.pressed = ask.Filter(HIDDEN) != 0;
 	if (!hidden && !show.pressed) Grey(show, "You have hidden no models here.");
 	sieve.buttons.push_back(show);
+	{
+		Input i;
+		i.need = Need::Pick; i.question = "Sort by what?";
+		i.options = {{0, "Sort", "Engines first, the newest first"}, {1, "Sign", "Name"}, {2, "Money", "Price"}, {3, "Speed", "Top speed"}, {4, "Goods", train ? "Power, or room" : "Room"}, {5, "Calendar", "What it costs in a year"}, {6, "Age", "Year of introduction"}, {7, "Service", "Reliability"}};
+		if (train) i.options.push_back({8, "Weight", "Pulling force"});
+		if (train || kind == Kind::Road) i.options.push_back({9, "Power", "Power for what it costs in a year"});
+		if (kind == Kind::Plane) i.options.push_back({10, "Place", "How far it flies"});
+		for (Option &o : i.options) o.now = o.value == ask.sort;
+		sieve.buttons.push_back(Press(6, "Sort", "Sort", "Sort the models. Choose the same once more for the other way round", i, [ask](const Given &g) { Ask then = ask; then.down = g.number == ask.sort ? !ask.down : g.number > 2 && g.number != 5; then.sort = int32_t(g.number); then.from = 0; return Go(then); }));
+	}
 	sieve.buttons.push_back(Press(5, "List", "All models", "New models, names, and which ones to hide", Go(About(ask, Window::Models, kind, 0))));
 	s.parts.push_back(std::move(sieve));
 
@@ -491,8 +562,11 @@ Sheet MakeShop(const World &w, const Ask &given)
 	list.kind = Part::Kind::Table;
 	list.empty = "Nothing fits this choice.";
 	list.columns = {Title(ask, 1, "Model", "Westland Clipper 200", false, true), Title(ask, 2, "Price", "$ 1,000,000", true), Title(ask, 3, "Speed", "300 km/h", true), Title(ask, 4, train ? "Power or room" : "Room", "Power or room", true), Title(ask, 5, "In a year", "$ 100,000", true, false, "What it costs in a year")};
+	static const char *const MORE[] = {"Since", "Reliable", "Pulls", "Power for cost", "Flies"};
+	const bool more_of = ask.sort >= 6 && ask.sort <= 10;
+	if (more_of) list.columns.push_back(Title(ask, ask.sort, MORE[ask.sort - 6], "12,000 km", true));
 	/* Without a wish the order above, not that of the number of the column. */
-	Choose(items, ask, ask.sort >= 1 && ask.sort <= 5 && ask.down, list);
+	Choose(items, ask, ask.sort >= 1 && ask.sort <= 10 && ask.down, list);
 	s.from = list.from;
 	int shown = ask.Filter(SHOWN) - 1;
 	if (shown < 0 || shown >= int(ModelsOf(kind)) || !all.Sells(ask.company, uint16_t(shown), year)) shown = items.empty() ? -1 : int(items[0].key);
@@ -513,6 +587,14 @@ Sheet MakeShop(const World &w, const Ask &given)
 		Cell speed = m.kmh ? Number(m.kmh, Measure::Speed) : Say("any");
 		speed.measure = Measure::Speed;
 		r.cells = {name, Number(double(price), Measure::Money, e.CannotPay(ask.company, price).empty() ? Tone::Normal : Tone::Bad), speed, power, Number(double(e.Cost(m.running, Setting::RunningCosts)), Measure::Money)};
+		if (more_of) r.cells.push_back(ask.sort == 6 ? Say(std::to_string(m.from)) : ask.sort == 7 ? (m.leads ? Number(m.reliability / 1000.0, Measure::Percent) : Say("")) : ask.sort == 8 ? Say(m.pull ? Count(m.pull) + " kN" : "") : ask.sort == 9 ? Say(m.power && m.running > 0 ? std::to_string(std::lround(double(m.power) * 100000 / double(m.running))) + " W" : "") : Number(m.range, Measure::Metres));
+		if (more_of && ask.sort == 9) r.cells.back().tip = "For each dollar that it costs in a year";
+		r.buttons.push_back(Rename(ask, 1, name.text, "Give this model a name of your own", [ask, kind, n](const std::string &text) { return Tell(ask, kind, NameModel{n, text}); }));
+		r.buttons.back().text.clear();
+		const bool unseen = all.Hidden(ask.company, n);
+		Button hide = Press(2, unseen ? "Hidden" : "Seen", "", unseen ? "Show it again when you buy" : "Hide it when you buy", Send(ask, {Tell(ask, kind, HideModel{n, !unseen})}));
+		hide.pressed = unseen;
+		r.buttons.push_back(hide);
 		list.rows.push_back(std::move(r));
 	}
 	s.parts.push_back(std::move(list));

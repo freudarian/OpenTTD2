@@ -748,6 +748,17 @@ static void TestTimes()
 	for (int i = 0; i < 40 && t.T(x).fill; i++) fine &= t.Run(500);
 	const std::vector<Order> &o = t.rail.lists.at(t.T(x).list).orders;
 	Check(fine && !t.T(x).fill && o[0].travel > 1000 && o[1].travel > 1000 && o[0].stand > 0 && o[1].stand > 0, "one round fills in the timetable", o[0].travel);
+	/* Only the rides: the waiting times that somebody chose stay. */
+	{
+		const std::vector<Order> measured = o;
+		std::vector<Order> own = o;
+		own[0].travel = own[1].travel = 77; own[0].stand = 500; own[1].stand = 600;
+		t.Do(SetOrders{x, own});
+		t.Do(FillTimes{x, true, true});
+		for (int i = 0; i < 60 && t.T(x).fill; i++) fine &= t.Run(500);
+		Check(fine && !t.T(x).fill && o[0].travel > 1000 && o[1].travel > 1000 && o[0].stand == 500 && o[1].stand == 600, "measuring only the rides keeps the waiting times", o[0].stand);
+		t.Do(SetOrders{x, measured});
+	}
 	/* With some reserve it waits until it is time. */
 	std::vector<Order> with = o;
 	with[0].travel += 200; with[1].stand += 100;
@@ -1029,7 +1040,7 @@ static void TestSame()
 	}
 	Check(a.rail.Digest() == b.rail.Digest() && a.e.Digest() == b.e.Digest(), "and every train goes on in the same way");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)a.rail.Digest());
-	constexpr uint64_t EXPECTED = 0x79ab78322fb9fe01;
+	constexpr uint64_t EXPECTED = 0x0d928412b55bb82d;
 	Check(a.rail.Digest() == EXPECTED, "the same as on every other computer");
 }
 

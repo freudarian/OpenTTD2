@@ -18,7 +18,22 @@ std::vector<Placement> BuildPlatform(const PlatformSite &site)
 	Random r(site.seed);
 	const double half = site.width / 2;
 	auto put = [&](int piece, double s, double x, double yaw, V3 tint, double z = 0) { out.push_back({piece, site.along(s).Moved({x, 0, z}).Turned(yaw), 1, tint}); };
-	const V3 white{1, 1, 1}, wood = Rgb(0xB5793F);
+	const V3 white{1, 1, 1};
+	V3 wood = Rgb(0xB5793F);
+	/* What all platforms of a station share. */
+	Random own(site.station ^ 0x9E37);
+	const bool toy = site.varied && site.clime == Clime::Toy, cold = site.varied && site.clime == Clime::Cold, hot = site.varied && site.clime == Clime::Hot, dry = hot && site.dry, mild = site.varied && site.clime == Clime::Mild;
+	CanopyLook look = CanopyLook::Slate;
+	const int special = own.Below(4);
+	int green = piece::TUB, stand = piece::PLATFORM_BENCH;
+	if (site.varied) {
+		auto one = [&](std::initializer_list<CanopyLook> all) { return all.begin()[own.Below(static_cast<int>(all.size()))]; };
+		look = toy ? one({CanopyLook::Cloth, CanopyLook::Glass}) : cold ? one({CanopyLook::Shingle, CanopyLook::Shingle, CanopyLook::Slate}) : dry ? one({CanopyLook::Cloth, CanopyLook::Tile, CanopyLook::Cloth}) : hot ? one({CanopyLook::Thatch, CanopyLook::Thatch, CanopyLook::Cloth}) : one({CanopyLook::Slate, CanopyLook::Tile, CanopyLook::Glass});
+		constexpr uint32_t WOODS[] = {0xB5793F, 0x8A5A3A, 0xD2A56E, 0x5D7A5A, 0x7C3A34, 0x3F6480};
+		wood = toy ? Rgb(own.Chance(.5) ? 0xF29BB8 : 0xF4C95D) : Rgb(WOODS[own.Below(6)]);
+		green = dry ? piece::CLAY_JARS : mild && own.Chance(.4) ? piece::PLANTER : piece::TUB;
+	}
+	const int cover = look == CanopyLook::Slate ? (site.width < 5.5 ? piece::CANOPY_SLIM : piece::CANOPY) : piece::CANOPY_TILE + static_cast<int>(look) - 1 + (site.width < 5.5 ? CANOPY_LOOKS - 1 : 0);
 
 	for (int i = 0; i < static_cast<int>(site.length); i++) {
 		const double s = i + .5;
@@ -39,7 +54,7 @@ std::vector<Placement> BuildPlatform(const PlatformSite &site)
 	for (int i = 0; i < bays; i++) {
 		if (!roof[i]) continue;
 		/* Every second bay lies a bit lower, so that they can overlap in a bend. */
-		put(slim ? piece::CANOPY_SLIM : piece::CANOPY, start(i), 0, 0, site.accent, i % 2 == 0 ? 0 : -.03);
+		put(cover, start(i), 0, 0, site.accent, i % 2 == 0 ? 0 : -.03);
 		put(slim ? piece::CANOPY_SLIM_POSTS : piece::CANOPY_POSTS, start(i), 0, 0, site.accent);
 		if (i == 0 || !roof[i - 1]) put(slim ? piece::CANOPY_SLIM_END : piece::CANOPY_END, start(i), 0, Pi, site.accent);
 		if (i + 1 == bays || !roof[i + 1]) {
@@ -50,7 +65,7 @@ std::vector<Placement> BuildPlatform(const PlatformSite &site)
 		switch (r.Below(5)) { // Between the posts.
 			case 0: put(piece::TIMETABLE, s, 0, Pi / 2, site.accent); break;
 			case 1: put(piece::LUGGAGE, s, 0, r.Around(.3) + (slim ? 0 : Pi / 2), wood); break;
-			case 2: put(piece::TUB, s - .9, 0, 0, white); put(piece::BIN, s + .8, 0, 0, site.accent); break;
+			case 2: put(green, s - .9, 0, green == piece::PLANTER ? Pi / 2 : 0, white); put(piece::BIN, s + .8, 0, 0, site.accent); break;
 			default: put(piece::PLATFORM_BENCH, s, 0, 0, wood); break;
 		}
 	}
@@ -79,8 +94,15 @@ std::vector<Placement> BuildPlatform(const PlatformSite &site)
 		const double s = place(wish, 1.7);
 		const int what = r.Below(6);
 		if (s < 0) continue;
-		if (what < 3) put(piece::PLATFORM_BENCH, s, 0, 0, wood);
-		else put(what < 5 ? piece::TUB : piece::BIN, s, 0, 0, what < 5 ? white : site.accent);
+		if (site.varied && r.Chance(.35)) {
+			/* Something that only this station has. */
+			if (special == 0) { put(piece::STOP_SHELTER, s, 0, away, site.accent); continue; }
+			if (special == 1 && !slim) { put(piece::KIOSK, s, 0, away, white); continue; }
+			if (special == 2) { put(piece::LUGGAGE, s, 0, r.Around(.3), wood); continue; }
+			if (special == 3 && !slim) { put(toy ? piece::LOLLY : hot ? piece::PALM : piece::ROUND_BENCH, s, 0, r.In(0, 2 * Pi), white); if (toy || hot) out.back().scale = .5; continue; }
+		}
+		if (what < 3) put(stand, s, 0, 0, wood);
+		else put(what < 5 ? green : piece::BIN, s, 0, what < 5 && green == piece::PLANTER ? Pi / 2 : 0, what < 5 ? white : site.accent);
 	}
 	for (double s : site.stairs) put(piece::STAIRS, s, 0, 0, site.accent);
 	for (double s : site.stairs_back) put(piece::STAIRS, s, 0, Pi, site.accent);
@@ -150,7 +172,7 @@ Shape PlatformBody(const PlatformSite &site)
 	return s;
 }
 
-std::vector<Placement> SampleStation(Shape &body, StationLook look)
+std::vector<Placement> SampleStation(Shape &body, StationLook look, bool varied, uint64_t seed, Clime clime, bool dry)
 {
 	/* The middle between the first two tracks bends from y = 0 with its centre far to the left. */
 	constexpr double RADIUS = 300, LENGTH = 110, TRACKS = 4.2, RAIL = .30;
@@ -175,6 +197,7 @@ std::vector<Placement> SampleStation(Shape &body, StationLook look)
 	side.seed = 5;
 	island.seed = 6;
 	side.stairs = island.stairs = {80};
+	for (PlatformSite *p : {&side, &island}) if (varied) { p->varied = true; p->station = seed; p->clime = clime; p->dry = dry; p->accent = StationAccent(seed, clime); p->seed += seed * 16; }
 	std::vector<Placement> all = BuildPlatform(side), more = BuildPlatform(island);
 	all.insert(all.end(), more.begin(), more.end());
 	more = BuildFootbridge(side.along(80), island.along(80), side.accent);
@@ -182,14 +205,19 @@ std::vector<Placement> SampleStation(Shape &body, StationLook look)
 
 	StationArt site;
 	site.look = look;
-	site.seed = 3;
+	site.seed = seed; site.varied = varied; site.clime = clime; site.dry = dry; site.accent = side.accent;
 	const Frame at = side.along(LENGTH / 2);
 	site.frame = at.Moved({-2 - 4.12, 0, -top}).Turned(Pi);
 	site.floor = top - .12;
 	const TownLook house = BuildStation(site);
 	all.insert(all.end(), house.still.begin(), house.still.end());
 	for (const Mover &m : house.moving) { Placement p = m.part; p.frame = MovedAt(m, 3.1); all.push_back(p); }
-	for (const auto &[piece, s, x] : {std::tuple{static_cast<int>(piece::OAK), 24.0, -9.0}, {piece::BIRCH, 34, -13}, {piece::APPLE, 84, -9}, {piece::OAK, 96, -14}, {piece::POPLAR, 12, -14}, {piece::SPRUCE, 20, 24}, {piece::BIRCH, 45, 26}, {piece::OAK, 70, 27}, {piece::PINE, 95, 25}, {piece::HAZEL, 28, -7}, {piece::HAZEL, 88, 19}}) all.push_back({piece, line(x - 6, 0)(s), 1, {1, 1, 1}});
+	for (const auto &[piece, s, x] : {std::tuple{static_cast<int>(piece::OAK), 24.0, -9.0}, {piece::BIRCH, 34, -13}, {piece::APPLE, 84, -9}, {piece::OAK, 96, -14}, {piece::POPLAR, 12, -14}, {piece::SPRUCE, 20, 24}, {piece::BIRCH, 45, 26}, {piece::OAK, 70, 27}, {piece::PINE, 95, 25}, {piece::HAZEL, 28, -7}, {piece::HAZEL, 88, 19}}) {
+		/* Trees that grow there. */
+		const int k = static_cast<int>(s) % 3; const bool bush = piece == piece::HAZEL;
+		const int there = !varied || clime == Clime::Mild ? piece : clime == Clime::Cold ? (bush ? piece : k == 1 ? static_cast<int>(piece::SPRUCE) : k == 2 ? static_cast<int>(piece::PINE) : static_cast<int>(piece::BIRCH)) : clime == Clime::Toy ? (k ? static_cast<int>(piece::LOLLY) : static_cast<int>(piece::CONE)) : dry ? (k ? static_cast<int>(piece::CACTUS) : static_cast<int>(piece::PALM)) : k ? static_cast<int>(piece::PALM) : static_cast<int>(piece::JUNGLE);
+		all.push_back({there, line(x - 6, 0)(s), bush && there != piece ? .6 : 1, {1, 1, 1}});
+	}
 
 	for (const PlatformSite &p : {side, island}) {
 		const Shape b = PlatformBody(p);

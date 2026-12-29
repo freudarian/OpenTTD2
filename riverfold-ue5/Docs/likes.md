@@ -1,0 +1,33 @@
+# What the player likes
+
+New orders, the mouse, money, sizes, dates, and the places of windows. All of it is in `rvui::Taste`, belongs to the player, and is never in a saved game. The choices stand on the first page of `Settings`, also in the main menu. Nothing here knows Unreal.
+
+## For the game
+
+1. **Keep it.** `TextOfLikes(taste)` and `ReadLikes(taste, text)` (`likes.h`), beside `TextOfKeys` of [keys.md](keys.md). Only what is not as usual is in the text.
+2. **Set `ask.taste` before every `Make`, `See`, `Use`, `Think` and `Over`**, also in a tool's `hand.ask`. Without it everything is as usual.
+3. **Texts.** What comes from those calls is in the player's style already. For all other English texts of the rules (messages, news on the screen, names beside the mouse, prices that the game writes itself) call `Written(taste.style, text)` (`style.h`) just before the translation. Lines beside a road: write them as before, "340 m", and send them through it. The scale of the map: `Ruler(most, pixels, &taste)`. Axes of a graph: `Written(style, Number(value, part.measure).text)`.
+4. **Fields** (`Need::Number`): write the number with `TextOf(input, number)`. `number`, `least`, `most` and `step` can be in miles or feet. Give the number back as it stands there; `then` makes metres of it.
+5. **Mouse** (`mouse.h`). `PullOf(steering, button)` says what holding the right or the middle button does: turn the camera, or pull the land along. A short click with the right button stays the end of a line. `SpeedsOf(steering)` gives factors on the usual speeds. `tilt` and `wheel` are less than 0 when the player wants the other way round.
+6. **The edge.** One `EdgeScroll`. In each picture `Step(...)` gives a direction: x to the right, y ahead. Use it like the arrow keys, times `SpeedsOf().move`. Give `busy` while a button is held, a window is dragged or a menu is open.
+7. **Places of windows** (`frames.h`). One `Frames`. When a window opens: `Where(ask, usual size, screen, boxes of the open windows)`. When the player lets it go: `Put(ask, box, screen, sized)`. When the screen changes: `Inside(box, screen)` for each open one. `Text()` and `Read()` keep it. `Act::frames_back`: `Clear()`, and put the open windows where `Where` says. Sizes are after the scale of the interface.
+
+New `.cpp` files that need a wrapper: `style`, `mouse`, `frames`, `likes`.
+
+## For who makes a window
+
+Go on writing `$ 1,250`, `120 km/h`, `340 m`, `80 t` and `3 Mar 1925`, best with `Cash`, `Number`, `Long` and `Date`. One function changes the finished texts. It knows: `$ ` before a number; km/h, km, m, m², kW, kN, t, ha, and hectares, metres, kilometres and tonnes behind one; rows such as "16 to 40 m" or "2, 4 or 8 km"; and days. A length in another form stays metric. Don't write a number with exactly three digits behind the dot.
+
+## Choices
+
+- Usual is what the game had: the edge does nothing, the right button turns, dollars, metres.
+- Only the sign of money changes, never the amount. So prices, fields and the messages of others stay the same.
+- "12 tonnes of coal" is cargo and stays. Feet are used up to where a text had metres, and miles where it had kilometres.
+- A new stop from the list or from a click takes the standard. Orders that exist, waypoints, depots and the orders of computer companies don't change. Where the train stands, and stopping on the way, are for trains only. The same choice stands beside the tool that adds stops.
+- Edge: a quarter of a second passes before it moves at full speed, so a mouse on its way to a button moves nothing.
+- A window keeps its place from the nearest side of the screen, or from the middle, so it is right on another screen too. A second window of the same sort lies a little lower. All windows of one sort share one place: the one that was moved last.
+- A name that a player gave, such as "Depot 5 m", is changed on the screen too. In the field where it is written it stays.
+
+## Tests
+
+`ui_likes_texts` (also 800,000 strange texts), `ui_likes_windows` (every window in miles and euros: nothing metric is left), `ui_likes_orders`, `ui_likes_settings` (each button by chance), `ui_likes_mouse`, `ui_likes_frames` (100,000 windows on other screens, always to be seen).

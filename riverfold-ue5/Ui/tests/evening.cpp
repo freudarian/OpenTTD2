@@ -1,0 +1,482 @@
+// Riverfold: whole evenings: the menu, continue, saving, loading, open to others, a guest who leaves, and back to the menu.
+#include "look.h"
+#include "rvui/likes.h"
+#include "rvui/loop.h"
+
+namespace rvui {
+
+namespace fs = std::filesystem;
+static fs::path Folder(const char *name) { const char *t = std::getenv("RV_EVENING"); return (t ? fs::path(t) : fs::temp_directory_path()) / ("riverfold-evening-" + std::string(name)); }
+static fs::path Empty(const char *name) { std::error_code e; fs::remove_all(Folder(name), e); return Folder(name); }
+
+/** What a game does with a GameLoop, without pictures. */
+struct Seat {
+	GameLoop g;
+	std::vector<std::string> told;
+	std::vector<Window> opened;
+	double longest = 0;
+	explicit Seat(const fs::path &folder, const fs::path &shelf = {}) : g({"evening 1", folder, shelf, Threads, [] { return std::vector<uint8_t>{1, 2, 3}; }}) {}
+	void Frame(double seconds = 0.05)
+	{
+		const double at = Now();
+		this->g.Update(seconds);
+		this->longest = std::max(this->longest, Now() - at);
+		if (rv::World *w = this->g.Now()) w->changed.clear();
+		GameLoop::Message m;
+		while (this->g.Take(m)) this->told.push_back(m.text);
+		Ask a;
+		while (this->g.Take(a)) { this->opened.push_back(a.window); const std::string bad = Wrong(this->g.together.Make(a), a); if (!bad.empty()) Check(false, "a window: " + bad); }
+	}
+	bool Heard(const std::string &part) const { for (const std::string &t : this->told) if (t.find(part) != std::string::npos) return true; return false; }
+	std::string All() const { std::string out; for (const std::string &t : this->told) out += " | " + t; return out; }
+	uint64_t Print() const { return this->g.Now() ? this->g.Now()->Digest() : 0; }
+	std::string Press(const std::string &text, const std::string &with = "")
+	{
+		Ask a; a.window = Window::Play; a.company = this->g.together.Company(); a.player = this->g.together.Player();
+		const Sheet s = this->g.together.Make(a);
+		for (const Part &p : s.parts) for (const Button &b : p.buttons) if (b.text == text || b.tip == text) {
+			Given given; given.text = with; given.number = std::atoll(with.c_str());
+			const Act act = b.Do(given);
+			return !b.enabled ? b.why : act.run ? act.run() : "nothing happens";
+		}
+		return "no button " + text;
+	}
+};
+static bool Until(const std::vector<Seat *> &seats, const std::function<bool()> &good, double seconds = 40, double frame = 0.004)
+{
+	for (const double end = Now() + seconds * 1000; Now() < end;) { for (Seat *s : seats) s->Frame(frame); if (good()) return true; std::this_thread::sleep_for(std::chrono::milliseconds(2)); }
+	return good();
+}
+static bool Idle(Seat &s) { return Until({&s}, [&] { return s.g.Now() && s.g.Is().busy == GameLoop::Busy::No && !s.g.Is().saving; }, 40, 0); } ///< Without time in the world.
+static void Play(Seat &s, int steps) { for (int i = 0; i < steps; i++) s.Frame(World::STEP); }
+static NewWorld Small(uint32_t seed)
+{
+	NewWorld n;
+	n.map.seed = seed; n.map.width = n.map.depth = 4; n.map.first_year = 1950;
+	n.settings[Setting::Rivals] = 0;
+	return n;
+}
+static Command Rename(Seat &s, const std::string &name) { NameCompany r; r.name = name; return {s.g.together.Company(), EconomyCommand{r}, s.g.together.Player()}; }
+
+/** Alone, for three evenings. */
+static void TestAlone()
+{
+	const fs::path folder = Empty("alone");
+	uint64_t print = 0;
+	std::string newest;
+	{
+		Seat s(folder);
+		Check(s.g.InMenu() && !s.g.Now(), "the program starts in the menu");
+		s.g.Start();
+		Check(s.g.Is().busy == GameLoop::Busy::Loading && s.g.Is().covers, "something loads");
+		Check(Idle(s) && s.g.InMenu() && s.g.From().empty(), "the first game lies behind the menu");
+		const uint64_t tick = s.g.Now()->tick;
+		Play(s, 40);
+		Check(s.g.Still() && s.g.Now()->tick == tick, "and stands still");
+		GameLoop::Menu m = s.g.Offers();
+		Check(m.can_continue && m.at_once && !m.can_go_back && !m.guest, "the menu offers it");
+
+		/* A new game. */
+		s.g.New(Small(5));
+		Check(s.g.Is().busy == GameLoop::Busy::Making && s.g.Is().covers, "a world is made: " + s.g.Is().text);
+		const uint32_t number = s.g.Number();
+		Check(Idle(s) && !s.g.InMenu() && s.g.Number() != number && s.g.Now()->Map()->Choices().seed == 5 && s.g.Now()->Money()->Today().year == 1950, "a new world, without the menu");
+		Check(s.g.Saves().empty(), "the first game was not saved, because nobody played in it");
+		Check(s.g.Do(Rename(s, "Evening Lines")).result.ok, "a name for the company");
+		Play(s, 200);
+		Check(s.g.Now()->tick >= 199, "time runs", double(s.g.Now()->tick));
+
+		/* Saving, and the menu. */
+		s.g.Save("My : first/save?");
+		print = s.Print();
+		s.g.ToMenu();
+		m = s.g.Offers();
+		Check(m.at_once && m.can_go_back && m.can_save, "saved, so there is nothing to load even while it is written");
+		Check(Idle(s) && s.Heard("is saved") && s.g.Saves().size() == 1 && s.g.Saves()[0].card.name == "My : first/save?" && s.g.Saves()[0].card.company == "Evening Lines" && s.g.Saves()[0].card.picture.size() == 3, "it stands in the list: " + (s.g.Saves().empty() ? "" : s.g.Saves()[0].file));
+		const uint32_t same = s.g.Number();
+		s.g.Continue();
+		Check(!s.g.InMenu() && s.g.Number() == same && s.g.Is().busy == GameLoop::Busy::No && s.Print() == print, "continue goes straight in, without loading");
+		Play(s, 100);
+		s.g.Escape();
+		Check(s.g.InMenu() && !s.g.Offers().at_once, "after playing on it is another one");
+		const uint64_t later = s.Print();
+		s.g.Escape();
+		Check(!s.g.InMenu() && s.Print() == later, "escape goes back into the game");
+
+		/* Quick save, and back to it. */
+		s.g.QuickLoad();
+		Play(s, 1);
+		Check(s.Heard("no quick save"), "there is no quick save yet");
+		s.g.QuickSave();
+		const uint64_t quick = s.Print();
+		Play(s, 60);
+		s.g.QuickSave(); // Twice, while the first one is still being written.
+		const uint64_t second = s.Print();
+		Play(s, 60);
+		Check(s.Print() != quick, "it goes on");
+		s.g.QuickLoad();
+		const uint64_t left = s.g.Now()->tick;
+		const bool idle = Idle(s);
+		Check(idle && s.Print() == second && !s.g.InMenu(), "back to the last quick save, steps back", double(left - s.g.Now()->tick));
+		Check(s.g.Saves().size() == 3 && s.g.Saves()[0].card.name.starts_with("Autosave"), "what was left behind is saved too", double(s.g.Saves().size()));
+
+		/* Ten minutes later it saves by itself. */
+		s.g.Do(Rename(s, "Evening Lines Again"));
+		for (int i = 0; i < 1300 && !s.Heard("nothing"); i++) s.Frame(0.5);
+		Idle(s);
+		int autosaves = 0;
+		for (const SavedGame &x : s.g.Saves()) autosaves += x.card.name.starts_with("Autosave");
+		Check(autosaves >= 2, "it saves by itself", autosaves);
+
+		s.g.Quit();
+		print = s.Print();
+		Check(Until({&s}, [&] { return s.g.MayClose(); }) && s.Print() == print, "saves, and then the program can close");
+		std::printf("     longest frame %.0f ms;%s\n", s.longest, s.All().c_str());
+	}
+	{
+		/* The next evening. The player clicks before the world is there. */
+		Seat s(folder);
+		Check(!s.g.Saves().empty() && s.g.Saves()[0].card.name == "Last game", "the last game is the newest");
+		s.g.Start();
+		const uint32_t number = s.g.Number();
+		s.g.Continue();
+		Check(Idle(s) && !s.g.InMenu() && s.Print() == print && s.g.Number() == number + 1, "continue: the same world, loaded once");
+		Play(s, 50);
+		/* A name that is taken in other letters, and one of nothing. */
+		s.g.Save("my : first/save?"); s.g.Save("..."); s.g.Save("CON");
+		Check(Idle(s) && s.Heard("name with letters"), "strange names");
+		std::set<std::string> files;
+		for (const SavedGame &x : s.g.Saves()) files.insert(x.file);
+		Check(files.contains("my first save 2") && files.contains("Game CON"), "each game has its own file");
+		s.g.Remove("Game CON");
+		s.g.Load("Game CON");
+		s.Frame();
+		Check(s.Heard("gone") && s.g.Now(), "a deleted one is gone");
+		/* Making a world and thinking again. */
+		const uint64_t here = s.Print();
+		s.g.New(Small(9));
+		for (int i = 0; i < 5; i++) s.Frame();
+		s.g.Cancel();
+		Check(Idle(s) && s.Print() == here && !s.g.InMenu(), "cancelled, and nothing has changed");
+		NewWorld wrong = Small(9);
+		wrong.map.width = 7;
+		s.g.New(wrong);
+		Check(Idle(s) && s.g.Now()->Map()->Choices().seed != 9, "a world that is not possible:" + s.All());
+		s.g.Back();
+		Play(s, 30);
+		s.g.Quit();
+		Until({&s}, [&] { return s.g.MayClose(); });
+	}
+	{
+		/* The newest file is damaged. */
+		std::string file;
+		{ Seat s(folder); file = s.g.Saves()[0].file; }
+		const fs::path path = folder / (file + ".riverfold");
+		fs::resize_file(path, fs::file_size(path) / 2);
+		Seat s(folder);
+		s.g.Start();
+		Check(Idle(s) && s.g.InMenu() && s.Heard("older one"), "a damaged save: the one before it comes instead:" + s.All());
+		std::error_code e;
+		fs::remove(OlderSave(path), e);
+		Seat t(folder);
+		t.g.Start();
+		Check(Idle(t) && t.g.From() != file && !t.g.From().empty(), "or the next one: " + t.g.From());
+	}
+	{
+		/* Saving fails, because the folder is a file now. */
+		const fs::path bad = Empty("bad");
+		Seat s(bad);
+		s.g.New(Small(3));
+		Idle(s);
+		Play(s, 20);
+		std::error_code e;
+		fs::remove_all(bad, e);
+		std::ofstream(bad) << "x";
+		s.g.Quit();
+		Until({&s}, [&] { return !s.g.Is().saving; }, 10);
+		Check(!s.g.MayClose() && s.Heard("Quit again") && s.g.Touched(), "the program does not close when saving fails:" + s.All());
+		s.g.Quit();
+		Check(Until({&s}, [&] { return s.g.MayClose(); }, 5), "the second time it does");
+		fs::remove(bad, e);
+	}
+}
+
+/** Two players. */
+static void TestTogether()
+{
+	Seat a(Empty("anna")), b(Empty("bob"));
+	a.g.New(Small(5)); b.g.New(Small(6));
+	Check(Idle(a) && Idle(b), "two games");
+	Play(a, 100); Play(b, 60);
+	const uint64_t bobs = b.g.Now()->Map()->Digest();
+	Check(a.Press("Only to change when another program uses this number", "28481").empty() && a.Press("Only who knows the password can come in. Empty: none", "sesame").empty(), "a port and a password");
+	a.g.Host();
+	a.Frame();
+	Check(a.g.together.Is() == Together::Role::Open && a.opened.size() == 1 && a.opened[0] == Window::Players, "open to others" + a.All());
+	const uint64_t tick = a.g.Now()->tick;
+	a.g.ToMenu();
+	Play(a, 20);
+	Check(!a.g.Still() && a.g.Now()->tick > tick, "with others the game goes on behind the menu");
+	a.g.Back();
+
+	b.g.ToMenu();
+	b.g.Join("nonsense::");
+	Check(Until({&a, &b}, [&] { return b.Heard("not an address"); }, 5) && b.g.Now(), "a wrong address" + b.All());
+	b.g.Join("127.0.0.1:28481");
+	Check(b.g.Is().busy == GameLoop::Busy::Joining, "joining: " + b.g.Is().text);
+	Check(Until({&a, &b}, [&] { return !b.opened.empty(); }) && b.opened[0] == Window::Play && b.opened.size() == 1, "the window for the password opens");
+	Check(b.g.InMenu() && b.g.Now() && b.g.Now()->Map()->Digest() == bobs, "the own world is still there");
+	const std::string no = b.Press("Give the password of this game", "sesame");
+	Check(no.empty() && Until({&a, &b}, [&] { return b.g.together.Is() == Together::Role::Guest; }), "in " + no + b.All());
+	Check(!b.g.InMenu() && b.g.Now()->Map()->Choices().seed == 5 && b.g.Offers().guest && !b.g.Offers().can_save, "bob sees the world of anna");
+	Check(Until({&a, &b}, [&] { return !b.g.Is().saving; }) && b.g.Saves().size() == 1, "and his own is saved", double(b.g.Saves().size()));
+	b.g.Save("mine?");
+	b.Frame();
+	Check(b.Heard("belongs to somebody else"), "a guest can't save it");
+	b.g.ToMenu();
+	Check(!b.g.Still(), "no guest can stop time with the menu");
+	const uint64_t then = b.g.Now()->tick;
+	Until({&a, &b}, [&] { return b.g.Now()->tick > then + 20; });
+	Check(b.g.Now()->tick > then + 20, "it goes on");
+
+	/* Bob leaves. */
+	b.g.Leave();
+	Check(Until({&a, &b}, [&] { return b.g.Now() && b.g.Is().busy == GameLoop::Busy::No; }) && b.g.InMenu() && b.g.Now()->Map()->Digest() == bobs && b.g.Now()->tick >= 59, "bob leaves: the menu, with his own game behind it" + b.All());
+	Check(b.g.Offers().at_once, "he can go on at once");
+	b.g.Continue();
+	Play(b, 30);
+	Check(!b.g.InMenu() && b.g.together.Is() == Together::Role::Alone, "and does");
+	a.g.Do(Rename(a, "Still Here"));
+	Check(a.g.together.Is() == Together::Role::Open && a.g.Now()->tick > tick, "anna plays on");
+
+	/* He comes back with his ticket, and anna closes her game. */
+	b.opened.clear();
+	b.g.Join("127.0.0.1:28481");
+	Check(Until({&a, &b}, [&] { return b.g.together.Is() == Together::Role::Guest || !b.opened.empty(); }), "bob comes back");
+	if (b.g.together.Is() != Together::Role::Guest) { b.Press("Give the password of this game", "sesame"); Until({&a, &b}, [&] { return b.g.together.Is() == Together::Role::Guest; }); }
+	b.opened.clear();
+	a.g.Quit();
+	Check(Until({&a, &b}, [&] { return a.g.MayClose(); }), "anna quits");
+	Check(Until({&a, &b}, [&] { return !b.opened.empty(); }) && b.opened[0] == Window::Play && b.g.Now(), "bob sees the last world, and a window with the ways on" + b.All());
+	const std::string alone = b.Press("Go on alone");
+	Check(alone.empty() && b.g.together.Is() == Together::Role::Alone, "he goes on alone with it: " + alone);
+	Play(b, 40);
+	Check(b.g.Touched() && b.g.From().empty(), "that is a new game of his own");
+	b.g.Save("From Anna");
+	const uint64_t print = b.Print();
+	const uint8_t company = b.g.together.Company();
+	b.g.ToMenu();
+	b.g.Load(b.g.Saves()[0].file);
+	Idle(b);
+	b.g.Load("From Anna");
+	Check(Idle(b) && b.Print() == print && b.g.together.Company() == company, "saved with the right company", company);
+	b.g.Quit();
+	Until({&b}, [&] { return b.g.MayClose(); });
+
+	/* Nobody at home there. */
+	Seat c(Empty("carl"));
+	c.g.Start();
+	Idle(c);
+	const uint64_t mine = c.Print();
+	c.g.Join("127.0.0.1:28499");
+	Check(Until({&c}, [&] { return c.g.together.Is() == Together::Role::Alone; }) && c.g.InMenu() && c.Print() == mine && !c.told.empty(), "nobody is there, and the own world stays:" + c.All());
+}
+
+/** Games with other add-ons, one after the other. */
+static void TestAddOns()
+{
+	const fs::path folder = Empty("addons");
+	std::ifstream in(std::string(EXAMPLES) + "/AddOns/alpine-valley/addon.txt", std::ios::binary);
+	std::stringstream text;
+	text << in.rdbuf();
+	NewWorld with = Small(7);
+	with.addons.push_back({text.str(), {}});
+	Seat s(folder);
+	s.g.New(Small(5));
+	Idle(s);
+	Play(s, 40);
+	const uint64_t plain = s.Print();
+	s.g.New(with);
+	Check(Idle(s) && Goods().used.size() == 1 && s.g.Now()->Map()->Choices().seed == 7 && !s.g.InMenu(), "a new game with an add-on, after one without:" + s.All());
+	Check(s.g.Saves().size() == 1, "the other one is saved", double(s.g.Saves().size()));
+	Play(s, 40);
+	const uint64_t alps = s.Print();
+	const std::string first = s.g.Saves()[0].file;
+	s.g.Load(first);
+	Check(Idle(s) && Goods().used.empty() && s.Print() == plain, "back to the one without");
+	const std::string second = s.g.Saves()[0].file;
+	NewWorld broken = Small(8);
+	broken.addons.push_back({"this is no add-on", {}});
+	Play(s, 20);
+	const uint64_t now = s.Print();
+	s.g.New(broken);
+	Check(Idle(s) && s.Print() == now && s.g.InMenu(), "add-ons that don't work: the own game is still there:" + s.All());
+	s.g.Load(second);
+	Check(Idle(s) && Goods().used.size() == 1 && s.Print() == alps && !s.g.InMenu(), "and to the one with it");
+	s.g.Quit();
+	Until({&s}, [&] { return s.g.MayClose(); });
+}
+
+static const Button *Find(const Sheet &s, const std::string &text) { for (const Part &p : s.parts) for (const Button &b : p.buttons) if (b.text == text) return &b; return nullptr; }
+/** Presses a button, as the game does. */
+static std::string Click(Seat &s, Ask &ask, const std::string &text, const Given &given = {})
+{
+	const Sheet sheet = s.g.Make(ask);
+	const Button *b = Find(sheet, text);
+	if (!b) return "no button " + text;
+	if (!b->enabled) return b->why;
+	const Act act = b->Do(given);
+	const std::string no = act.run ? act.run() : "";
+	if (no.empty() && act.go) ask = *act.go;
+	if (act.taste) { ask.taste = std::make_shared<const Taste>(*act.taste); s.g.Likes(*act.taste); }
+	return no;
+}
+static const Part &Table(const Sheet &s) { for (const Part &p : s.parts) if (p.kind == Part::Kind::Table) return p; return s.parts.at(0); }
+
+/** The window for saved games. */
+static void TestSaves()
+{
+	const fs::path folder = Empty("window");
+	Seat s(folder);
+	Ask ask;
+	ask.window = Window::Saves;
+	Check(Wrong(s.g.Make(ask), ask).empty() && !Find(s.g.Make(ask), "Save this game"), "without a world " + Wrong(s.g.Make(ask), ask));
+	s.g.New(Small(3));
+	Idle(s);
+	ask.taste = std::make_shared<const Taste>();
+	s.g.Do(Rename(s, "Evening Lines"));
+	std::vector<uint64_t> prints;
+	Given g;
+	for (const char *name : {"First", "Second one", "Third"}) {
+		Play(s, 30);
+		g.text = name;
+		const std::string no = Click(s, ask, "Save this game", g);
+		prints.push_back(s.Print());
+		Idle(s);
+		if (!no.empty()) Check(false, no);
+	}
+	Check(!Click(s, ask, "Save this game", g).empty(), "the same name is not saved over by accident");
+	Sheet sheet = s.g.Make(ask);
+	Check(Wrong(sheet, ask).empty() && Table(sheet).rows.size() == 3 && Table(sheet).total == 3 && Table(sheet).rows[0].cells[1].text == "Evening Lines", "three games " + Wrong(sheet, ask), double(Table(sheet).rows.size()));
+	ask.sort = 1;
+	Check(Table(s.g.Make(ask)).rows[1].cells[0].text == "Second one", "sorted by name");
+	ask.find = "SECOND";
+	sheet = s.g.Make(ask);
+	Check(Table(sheet).rows.size() == 1, "searching");
+	ask = *Table(sheet).rows[0].act->go;
+	ask.find.clear();
+	sheet = s.g.Make(ask);
+	Check(Wrong(sheet, ask).empty() && Find(sheet, "Delete") && Find(sheet, "Load") && sheet.parts.size() == 6 && s.g.PictureOf(ask.picked.at(0)), "its details " + Wrong(sheet, ask), double(sheet.parts.size()));
+
+	/* Another name: the same game, as old as it was, and the file goes along. */
+	const std::string newest = s.g.Saves()[0].file;
+	g.text = "Zweite: Fahrt";
+	Check(Click(s, ask, "Another name", g).empty() && s.g.Saves().size() == 3 && s.g.Saves()[0].file == newest, "another name:" + s.All());
+	bool there = false;
+	for (const SavedGame &x : s.g.Saves()) there |= x.card.name == g.text && x.problem.empty() && x.card.company == "Evening Lines";
+	Check(there && !fs::exists(folder / "Second one.riverfold") && !fs::exists(folder / "Second one.players"), "nothing of the old name is left");
+	ask.find = "fahrt";
+	ask = *Table(s.g.Make(ask)).rows[0].act->go;
+	Check(Click(s, ask, "Load").empty() && Idle(s) && s.Print() == prints[1], "and it loads");
+	const std::string from = s.g.From();
+	Play(s, 20);
+	Check(Click(s, ask, "Save over it").empty(), "saving over it");
+	const uint64_t now = s.Print();
+	Play(s, 20);
+	Idle(s);
+	Check(Click(s, ask, "Load").empty() && Idle(s) && s.Print() == now && s.g.From() == from, "gives the newer one");
+	const size_t before = s.g.Saves().size();
+	Check(Click(s, ask, "Delete").empty() && s.g.Saves().size() == before - 1, "deleted", double(before));
+
+	/* How often by itself, and how many are kept. */
+	g.number = 2;
+	Check(Click(s, ask, "Every 10 minutes", g).empty() && s.g.together.save_every == 2, "every two minutes");
+	g.number = 2;
+	Click(s, ask, "Keep 3", g);
+	for (int i = 0; i < 4; i++) { s.g.Do(Rename(s, "Line " + std::to_string(i))); for (int k = 0; k < 130; k++) s.Frame(1); Idle(s); }
+	int slots = 0;
+	for (const SavedGame &x : s.g.Saves()) slots += x.file.starts_with("autosave-") && x.card.company.starts_with("Line ");
+	Check(slots == 2, "the last two are kept", slots);
+	g.number = 0;
+	Check(Click(s, ask, "Every 2 minutes", g).empty(), "and never");
+	const int64_t last = s.g.Saves()[0].written;
+	s.g.Do(Rename(s, "Quiet Lines"));
+	for (int k = 0; k < 200; k++) s.Frame(1);
+	Idle(s);
+	Check(s.g.Saves()[0].written == last, "then it does not");
+	Taste read;
+	ReadLikes(read, TextOfLikes(*ask.taste));
+	Check(read.save_every == 0 && read.save_slots == 2, "the choice is kept");
+
+	/* A file that is no game. */
+	std::ofstream(folder / "Broken.riverfold", std::ios::binary) << "nonsense";
+	Seat t(folder);
+	t.g.Start();
+	Idle(t);
+	Ask look;
+	look.window = Window::Saves; look.sort = 1; look.find = "broken";
+	sheet = t.g.Make(look);
+	Check(Table(sheet).rows.size() == 1, "a damaged file is in the list");
+	look = *Table(sheet).rows[0].act->go;
+	sheet = t.g.Make(look);
+	Check(Wrong(sheet, look).empty() && !Find(sheet, "Load")->enabled && Click(t, look, "Delete").empty() && !fs::exists(folder / "Broken.riverfold"), "it can only be deleted " + Wrong(sheet, look));
+}
+
+/** Somebody who clicks on everything, in any order. */
+static void TestWild(uint32_t seed)
+{
+	Seat s(Empty(("wild" + std::to_string(seed)).c_str()));
+	Random r{seed};
+	s.g.Start();
+	int worlds = 0;
+	uint32_t number = 0;
+	for (int i = 0; i < 90; i++) {
+		const double at = Now();
+		const uint32_t what = r.Below(16);
+		switch (what) {
+			case 0: s.g.Continue(); break;
+			case 1: s.g.ToMenu(); break;
+			case 2: s.g.Back(); break;
+			case 3: if (r.Below(3) == 0) s.g.New(Small(1 + r.Below(3))); break;
+			case 4: s.g.Save(r.Below(2) ? "One" : "Two"); break;
+			case 5: s.g.QuickSave(); break;
+			case 6: s.g.QuickLoad(); break;
+			case 7: if (!s.g.Saves().empty()) s.g.Load(s.g.Saves()[r.Below(uint32_t(s.g.Saves().size()))].file); break;
+			case 8: s.g.Cancel(); break;
+			case 9: s.g.Escape(); break;
+			case 10: s.g.Join("127.0.0.1:28498"); break;
+			case 11: if (!s.g.Saves().empty() && r.Below(3) == 0) s.g.Remove(s.g.Saves()[r.Below(uint32_t(s.g.Saves().size()))].file); break;
+			case 12: s.g.Leave(); break;
+			case 13: if (s.g.Now()) s.g.Do(Rename(s, "Wild " + std::to_string(i))); break;
+			default: Idle(s); break;
+		}
+		const int frames = int(r.Below(30));
+		for (int k = 0; k < frames; k++) { s.Frame(0.05); if (r.Below(4) == 0) std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
+		if (s.g.Number() != number) { number = s.g.Number(); worlds++; }
+		if (s.g.Is().busy == GameLoop::Busy::No && !s.g.Now() && !Idle(s)) { Check(false, "no world"); return; }
+		if (Now() - at > 60000) Check(false, "a click that takes long: " + std::to_string(what) + ", step " + std::to_string(i) + s.g.Is().text + s.All(), Now() - at);
+	}
+	Check(Idle(s), "in the end there is a world");
+	const uint64_t print = s.Print();
+	const bool touched = s.g.Touched();
+	s.g.Quit();
+	Check(Until({&s}, [&] { return s.g.MayClose(); }), "and it can close");
+	const std::string from = s.g.From();
+	std::printf("     %d worlds, %zu saved games, longest frame %.0f ms\n", worlds, s.g.Saves().size(), s.longest);
+	Seat t(Folder(("wild" + std::to_string(seed)).c_str()));
+	t.g.Start();
+	Idle(t);
+	Check(!touched || (t.g.From() == from && t.Print() == print), "the next evening begins where this one ended: " + from + ", " + t.g.From());
+}
+
+} // namespace rvui
+
+int main(int argc, char **argv)
+{
+	std::setvbuf(stdout, nullptr, _IOLBF, 0);
+	using namespace rvui;
+	const std::pair<const char *, std::function<void()>> parts[] = {{"alone", TestAlone}, {"together", TestTogether}, {"addons", TestAddOns}, {"saves", TestSaves}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}};
+	for (const auto &[name, run] : parts) if (argc < 2 || !std::strcmp(argv[1], name)) run();
+	std::printf("%d failed\n", failures);
+	return failures != 0;
+}

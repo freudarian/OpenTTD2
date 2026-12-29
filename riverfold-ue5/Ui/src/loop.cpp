@@ -1,0 +1,528 @@
+// Riverfold: a whole evening, from the menu and back to it. See Docs/loop.md.
+#include "rvui/loop.h"
+#include <algorithm>
+#include <chrono>
+#include <fstream>
+
+namespace rvui {
+
+using namespace rv;
+namespace fs = std::filesystem;
+
+static std::string Small(std::string s) { for (char &c : s) if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a'); return s; }
+static fs::path With(fs::path p, const char *end) { p += end; return p; }
+static fs::path Players(const fs::path &file) { return With(file, ".players"); } // Who plays which company, beside the save.
+
+/* ---------------------------------------------------------------- Files */
+
+std::string GameLoop::FileFor(const std::string &name)
+{
+	std::string out;
+	for (const char c : name) {
+		const unsigned char u = static_cast<unsigned char>(c);
+		out += u < 32 || u == 127 || std::string_view("\\/:*?\"<>|").find(c) != std::string_view::npos ? ' ' : c;
+		if (out.size() > 1 && out.back() == ' ' && out[out.size() - 2] == ' ') out.pop_back();
+	}
+	/* Not in the middle of a letter. */
+	if (out.size() > 80) { size_t end = 80; while (end > 0 && (static_cast<unsigned char>(out[end]) & 0xC0) == 0x80) end--; out.resize(end); }
+	while (!out.empty() && (out.back() == ' ' || out.back() == '.')) out.pop_back();
+	while (!out.empty() && (out.front() == ' ' || out.front() == '.')) out.erase(out.begin());
+	/* Windows keeps these names for itself, also with something behind a dot. */
+	const std::string low = Small(out.substr(0, out.find('.')));
+	bool taken = low == "con" || low == "prn" || low == "aux" || low == "nul";
+	for (const char *port : {"com", "lpt"}) taken |= low.size() == 4 && low.starts_with(port) && low[3] >= '0' && low[3] <= '9';
+	return taken ? "Game " + out : out;
+}
+fs::path GameLoop::PathOf(const std::string &file) const { return this->setup.saves / fs::path(std::u8string(reinterpret_cast<const char8_t *>((file + END).c_str()))); }
+
+/** Another file when a game with another name would need the same one. */
+std::string GameLoop::FreeFile(const std::string &name) const
+{
+	const std::string file = FileFor(name);
+	if (file.empty()) return "";
+	for (int k = 1;; k++) {
+		const std::string tried = k == 1 ? file : file + " " + std::to_string(k);
+		bool other = false;
+		for (const SavedGame &s : this->saves) other |= Small(s.file) == Small(tried) && s.card.name != name;
+		for (const Write &w : this->line) other |= Small(w.file) == Small(tried) && w.name != name;
+		if (this->writing) other |= Small(this->writing->what.file) == Small(tried) && this->writing->what.name != name;
+		if (!other) return tried;
+	}
+}
+
+void GameLoop::Read()
+{
+	this->saves.clear();
+	std::error_code error;
+	std::map<std::string, fs::path> found; // By name. The older one only when the newer one is gone.
+	for (fs::directory_iterator i(this->setup.saves, error), end; !error && i != end; i.increment(error)) {
+		const std::u8string wide = i->path().filename().u8string();
+		std::string name(reinterpret_cast<const char *>(wide.c_str()), wide.size());
+		const bool old = name.ends_with(".old");
+		if (old) name.resize(name.size() - 4);
+		if (!name.ends_with(END)) continue;
+		name.resize(name.size() - std::string_view(END).size());
+		if (name.empty()) continue;
+		if (old) found.emplace(name, i->path()); else found[name] = i->path();
+	}
+	for (const auto &[name, path] : found) {
+		SavedGame s;
+		s.file = name;
+		const auto when = fs::last_write_time(path, error);
+		if (!error) s.written = int64_t(when.time_since_epoch().count());
+		if (ReadCard(path, s.card, s.problem)) s.problem.clear();
+		else if (SaveCard old; path == this->PathOf(name) && ReadCard(OlderSave(path), old, s.problem)) { s.card = old; s.problem.clear(); }
+		if (s.card.name.empty()) s.card.name = name;
+		this->saves.push_back(std::move(s));
+	}
+	std::sort(this->saves.begin(), this->saves.end(), [](const SavedGame &a, const SavedGame &b) { return a.written != b.written ? a.written > b.written : a.card.saved != b.card.saved ? a.card.saved > b.card.saved : a.file < b.file; });
+}
+
+std::string GameLoop::NewestFile() const
+{
+	if (!this->line.empty()) return this->line.back().file;
+	if (this->writing) return this->writing->what.file;
+	for (const SavedGame &s : this->saves) if (s.problem.empty()) return s.file;
+	return "";
+}
+bool GameLoop::Has(const std::string &file) const
+{
+	for (const SavedGame &s : this->saves) if (s.file == file) return true;
+	for (const Write &w : this->line) if (w.file == file) return true;
+	return this->writing && this->writing->what.file == file;
+}
+
+/* ---------------------------------------------------------------- Beginning and end */
+
+GameLoop::GameLoop(Setup choices) : together(choices.version, choices.parallel), setup(std::move(choices))
+{
+	std::error_code error;
+	fs::create_directories(this->setup.saves, error);
+	this->together.shelf = this->setup.shelf;
+	this->together.tell = [this](std::string text) { this->Tell(std::move(text), false); };
+	this->together.fresh = [this] { this->number++; };
+	this->together.keep = [this](std::shared_ptr<const Frozen> game, std::vector<uint8_t> book) { this->Keep(std::move(game), std::move(book)); };
+	this->Read();
+}
+
+GameLoop::~GameLoop()
+{
+	this->Drop();
+	for (auto &j : this->dropped) if (j->thread.joinable()) j->thread.join();
+	while (this->writing || !this->line.empty()) { this->Work(); std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+	this->together.keep = nullptr; this->together.fresh = nullptr; this->together.tell = nullptr;
+}
+
+void GameLoop::Open(Window window)
+{
+	Ask a;
+	a.window = window; a.company = this->together.Company(); a.player = this->together.Player();
+	this->windows.push_back(a);
+}
+bool GameLoop::Take(Message &out) { if (this->messages.empty()) return false; out = std::move(this->messages.front()); this->messages.pop_front(); return true; }
+bool GameLoop::Take(Ask &out) { if (this->windows.empty()) return false; out = std::move(this->windows.front()); this->windows.pop_front(); return true; }
+
+bool GameLoop::Touched() const { const World *w = this->Now(); return w && (this->changed || w->tick != this->clean); }
+void GameLoop::Clean(const std::string &file) { this->from = file; this->changed = false; this->clean = this->Now() ? this->Now()->tick : 0; }
+
+/* ---------------------------------------------------------------- Worlds on their way */
+
+void GameLoop::Drop()
+{
+	if (!this->job) return;
+	this->job->stop = true;
+	this->dropped.push_back(std::move(this->job));
+}
+
+void GameLoop::Begin(std::unique_ptr<Job> next, bool go)
+{
+	this->Drop();
+	if (this->together.Is() == Together::Role::Joining) this->together.Leave();
+	this->job = std::move(next);
+	this->enter = go;
+	this->Work();
+}
+
+/** The newest saved game that is whole, or the first game. For the menu. */
+void GameLoop::Newest()
+{
+	auto j = std::make_unique<Job>();
+	for (const SavedGame &s : this->saves) if (s.problem.empty()) j->files.push_back(s.file);
+	const std::string now = this->NewestFile();
+	if (!now.empty() && (j->files.empty() || j->files[0] != now)) { std::erase(j->files, now); j->files.insert(j->files.begin(), now); }
+	if (!this->from.empty() && this->Has(this->from)) { std::erase(j->files, this->from); j->files.insert(j->files.begin(), this->from); }
+	j->first = true;
+	this->Begin(std::move(j), false);
+}
+
+void GameLoop::Work()
+{
+	/* One file after the other, in the order in which they were asked for. */
+	if (this->writing && this->writing->over) {
+		this->writing->thread.join();
+		const auto done = std::move(this->writing);
+		this->writing = nullptr;
+		this->Read();
+		if (done->problem.empty()) { if (done->what.tell) this->Tell("The game is saved.", true); }
+		else {
+			this->Tell(done->problem, false);
+			if (this->from == done->what.file) this->changed = true;
+			if (this->closing) { this->closing = false; this->failed = true; this->Tell("The game was not saved. Quit again to close it without saving.", false); }
+		}
+	}
+	if (!this->writing && !this->line.empty()) {
+		this->writing = std::make_unique<Writing>();
+		this->writing->what = std::move(this->line.front());
+		this->line.pop_front();
+		this->writing->thread = std::thread([w = this->writing.get(), path = this->PathOf(this->writing->what.file), parallel = this->setup.parallel] {
+			SaveCard card;
+			card.name = w->what.name;
+			card.saved = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+			card.picture = std::move(w->what.picture);
+			if (WriteSave(path, Pack(*w->what.game, std::move(card), w->what.company, parallel), w->problem)) {
+				w->problem.clear();
+				const fs::path book = Players(path), fresh = With(book, ".new");
+				std::error_code error;
+				{
+					std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
+					out.put(char(w->what.company));
+					out.write(reinterpret_cast<const char *>(w->what.book.data()), std::streamsize(w->what.book.size()));
+				}
+				fs::rename(fresh, book, error);
+			} else if (w->problem.empty()) w->problem = "The game could not be saved.";
+			w->what.game = nullptr;
+			w->over = true;
+		});
+	}
+
+	for (auto d = this->dropped.begin(); d != this->dropped.end();) if (!(*d)->thread.joinable() || (*d)->over) { if ((*d)->thread.joinable()) (*d)->thread.join(); d = this->dropped.erase(d); } else ++d;
+	/* A world begins when the last one has let go of its add-ons, and when the file that it may come from is there. */
+	if (this->job && !this->job->begun && this->dropped.empty() && !this->writing && this->line.empty()) {
+		Job &j = *this->job;
+		j.begun = true;
+		std::vector<fs::path> paths;
+		for (const std::string &f : j.files) paths.push_back(this->PathOf(f));
+		j.thread = std::thread([&j, paths, parallel = this->setup.parallel] {
+			const MapProgress go = [&j](const char *step, double done) { j.step = step; j.done = int(done * 1000); return !j.stop; };
+			for (size_t i = 0; i < paths.size() && !j.world && !j.stop; i++) for (const bool old : {false, true}) {
+				std::vector<uint8_t> bytes;
+				std::string problem;
+				if (j.world || j.stop) break;
+				if (ReadSave(old ? OlderSave(paths[i]) : paths[i], bytes, problem)) j.world = Unpack(bytes, parallel, problem, go);
+				if (!j.world) { if (j.problem.empty()) j.problem = problem; continue; }
+				j.file = j.files[i];
+				if (i == 0 && !old) j.problem.clear(); else j.problem += " Here is an older one instead.";
+				SaveCard card;
+				if (std::ifstream in(Players(paths[i]), std::ios::binary); in) {
+					std::vector<uint8_t> b((std::istreambuf_iterator<char>(in)), {});
+					if (!b.empty()) { j.company = b[0]; j.book.assign(b.begin() + 1, b.end()); }
+				} else if (ReadCard(bytes, card, problem) && !card.company.empty()) for (const auto &[id, c] : j.world->Money()->companies) if (c.name == card.company) { j.company = id; break; }
+				if (j.world->Money() && j.company && !j.world->Money()->companies.contains(j.company)) j.company = 1;
+			}
+			if (!j.world && !j.stop && (j.files.empty() || j.first)) {
+				std::vector<AddOnProblem> wrong;
+				if (!UseAddOns(j.fresh.addons, wrong)) j.problem = wrong.empty() ? "These add-ons don't work together." : wrong[0].text;
+				else {
+					NewGame game;
+					if (j.fresh.make) game = j.fresh.make(parallel);
+					else if (j.first) game = TheFirstGame(parallel);
+					else {
+						if (j.problem = j.fresh.map.Problem(); j.problem.empty()) game.map = MapPlan::Make(j.fresh.map, parallel, go);
+						game.settings = j.fresh.settings; game.towns = j.fresh.towns;
+						game.settings[Setting::FirstYear] = j.fresh.map.first_year;
+					}
+					if (game.map && !j.stop) j.world = std::make_unique<World>(game, parallel);
+				}
+			}
+			j.over = true;
+		});
+	}
+	if (this->job && this->job->over) this->Arrived();
+}
+
+void GameLoop::Arrived()
+{
+	this->job->thread.join();
+	std::unique_ptr<Job> j = std::move(this->job);
+	if (!j->world && !j->again && this->Now() && (!Goods().used.empty() || !j->fresh.addons.empty() || std::any_of(this->saves.begin(), this->saves.end(), [&](const SavedGame &s) { return !j->files.empty() && s.file == j->files[0] && !s.card.add_ons.empty(); }))) {
+		/* Other add-ons, perhaps. Then the world of now has to go first. It is saved. */
+		auto next = std::make_unique<Job>();
+		next->kind = j->kind; next->files = j->files; next->fresh = j->fresh; next->again = true;
+		const bool go = this->enter;
+		this->together.End();
+		this->Begin(std::move(next), go);
+		return;
+	}
+	if (!j->world) {
+		this->Tell(j->problem.empty() ? "The world could not be made." : j->problem, false);
+		this->enter = false;
+		this->menu = true;
+		return; // Without any world Update takes the newest one that is whole.
+	}
+	if (!j->problem.empty()) this->Tell(j->problem, false);
+	if (this->Own() && this->Touched()) this->SaveAs("", "", false); // Nobody loses a game by a wrong click.
+	this->together.Begin(std::move(j->world), j->company, j->book);
+	this->was = this->together.Is();
+	this->begun = this->enter;
+	this->menu = !this->enter;
+	this->enter = false;
+	this->Clean(j->file);
+	if (!this->menu) this->Tell(j->file.empty() ? "A new world. Have a good time." : "The game is loaded.", true);
+}
+
+/* ---------------------------------------------------------------- What the player does */
+
+void GameLoop::Start() { this->menu = true; this->Newest(); }
+void GameLoop::Start(NewWorld world) { this->New(std::move(world)); }
+
+void GameLoop::Continue()
+{
+	if (this->job && !this->Now()) { this->enter = true; return; } // It is on its way already.
+	const std::string newest = this->NewestFile();
+	if (this->Own() && !this->Touched() && (newest.empty() || this->from == newest)) { this->Back(); return; }
+	if (newest.empty()) { if (this->Own()) this->Back(); else this->Tell("There is no saved game yet.", false); return; }
+	this->Load(newest);
+}
+void GameLoop::Back()
+{
+	if (!this->Now()) return;
+	if (this->job) { this->Drop(); this->enter = false; }
+	this->menu = false;
+	this->begun = true;
+}
+void GameLoop::ToMenu() { this->menu = true; }
+void GameLoop::Escape() { if (!this->menu) this->ToMenu(); else if (this->begun) this->Back(); }
+
+void GameLoop::New(NewWorld world)
+{
+	auto j = std::make_unique<Job>();
+	j->kind = Busy::Making;
+	j->fresh = std::move(world);
+	this->Begin(std::move(j), true);
+}
+void GameLoop::Load(const std::string &file)
+{
+	if (!this->Has(file)) { this->Tell("This saved game is gone.", false); return; }
+	if (this->Own() && this->from == file && !this->Touched()) { this->Back(); this->Tell("The game is loaded.", true); return; }
+	auto j = std::make_unique<Job>();
+	j->files = {file};
+	this->Begin(std::move(j), true);
+}
+
+/** Together calls this inside Save, before another world comes, and every ten minutes. */
+void GameLoop::Keep(std::shared_ptr<const Frozen> game, std::vector<uint8_t> book)
+{
+	this->kept = true;
+	const bool by_itself = this->file_next.empty();
+	if (by_itself && !this->Touched()) return; // It is on the disk already, or nobody has played in it.
+	Write w;
+	w.game = std::move(game); w.book = std::move(book); w.company = this->together.Company(); w.file = this->file_next; w.name = this->name_next; w.tell = this->tell_next;
+	if (by_itself) {
+		if (!this->slot) {
+			/* Go on after the newest one of the last evening. The list has the newest first. */
+			for (const SavedGame &s : this->saves) if (!this->slot) for (int k = 1; k <= MOST_SLOTS; k++) if (s.file == std::string(AUTOSAVE) + "-" + std::to_string(k)) this->slot = k;
+		}
+		this->slot = this->slot % this->slots + 1;
+		w.file = std::string(AUTOSAVE) + "-" + std::to_string(this->slot);
+		w.name = "Autosave " + std::to_string(this->slot);
+	}
+	if (this->setup.picture) w.picture = this->setup.picture();
+	this->Clean(w.file);
+	/* Of two that wait for the same file only the last one counts. */
+	std::erase_if(this->line, [&](const Write &old) { return old.file == w.file; });
+	this->line.push_back(std::move(w));
+}
+bool GameLoop::SaveAs(const std::string &file, const std::string &name, bool tell)
+{
+	this->file_next = file; this->name_next = name; this->tell_next = tell;
+	this->kept = false;
+	this->together.Save();
+	this->file_next.clear(); this->name_next.clear(); this->tell_next = false;
+	return this->kept;
+}
+std::string GameLoop::Called() const
+{
+	const World *w = this->Now();
+	if (!w || !w->Money()) return "";
+	const auto c = w->Money()->companies.find(this->together.Company());
+	return (c != w->Money()->companies.end() && !c->second.name.empty() ? c->second.name + ", " : "") + TextOf(w->Money()->Today());
+}
+void GameLoop::Save(const std::string &name)
+{
+	if (this->together.Is() == Together::Role::Guest) { this->Tell("This game belongs to somebody else. Its host saves it.", false); return; }
+	const World *w = this->Now();
+	if (!w || !w->Money()) { this->Tell("There is nothing to save.", false); return; }
+	const std::string called = name.empty() ? this->Called() : name;
+	const std::string file = this->FreeFile(called);
+	if (file.empty()) { this->Tell("Give it a name with letters.", false); return; }
+	if (!this->SaveAs(file, called, true)) this->Tell("This world can't be saved.", false);
+}
+void GameLoop::QuickSave()
+{
+	if (!this->Own()) { this->Save("-"); return; } // Says why not.
+	if (!this->SaveAs(QUICK, "Quick save", true)) this->Tell("This world can't be saved.", false);
+}
+void GameLoop::QuickLoad() { if (this->Has(QUICK)) this->Load(QUICK); else this->Tell("There is no quick save yet.", false); }
+
+/** Why this file must be left alone for a moment. */
+std::string GameLoop::InUse(const std::string &file) const
+{
+	if ((this->writing && this->writing->what.file == file) || std::any_of(this->line.begin(), this->line.end(), [&](const Write &w) { return w.file == file; })) return "This game is just being saved.";
+	if (this->job && std::find(this->job->files.begin(), this->job->files.end(), file) != this->job->files.end()) return "This game is just being loaded.";
+	return "";
+}
+
+void GameLoop::Rename(const std::string &file, const std::string &name)
+{
+	if (const std::string why = this->InUse(file); !why.empty()) { this->Tell(why, false); return; }
+	const auto old = std::find_if(this->saves.begin(), this->saves.end(), [&](const SavedGame &s) { return s.file == file; });
+	if (old == this->saves.end()) { this->Tell("This saved game is gone.", false); return; }
+	if (old->card.name == name) return;
+	const std::string next = this->FreeFile(name);
+	if (next.empty()) { this->Tell("Give it a name with letters.", false); return; }
+	const fs::path path = this->PathOf(file), to = this->PathOf(next), fresh = With(to, ".new");
+	std::vector<uint8_t> bytes;
+	std::string problem;
+	std::error_code error;
+	const auto when = fs::last_write_time(path, error);
+	if (error || !ReadSave(path, bytes, problem) || !NameSave(bytes, name, problem)) { this->Tell("This saved game can't get another name.", false); return; }
+	{
+		std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
+		out.write(reinterpret_cast<const char *>(bytes.data()), std::streamsize(bytes.size()));
+		out.close();
+		if (!out) { fs::remove(fresh, error); this->Tell("The new file can't be written. Is the disk full?", false); return; }
+	}
+	fs::last_write_time(fresh, when, error); // It is as old as it was: "Continue" takes the newest.
+	fs::rename(fresh, to, error);
+	if (error) { fs::remove(fresh, error); this->Tell("The new file can't be written.", false); return; }
+	if (to != path) {
+		fs::rename(Players(path), Players(to), error);
+		fs::rename(OlderSave(path), OlderSave(to), error);
+		fs::remove(path, error);
+	}
+	if (this->from == file) this->from = next;
+	this->Read();
+}
+
+void GameLoop::Over(const std::string &file)
+{
+	const auto s = std::find_if(this->saves.begin(), this->saves.end(), [&](const SavedGame &x) { return x.file == file; });
+	if (!this->Own() || s == this->saves.end()) { this->Save("-"); return; } // Says why not.
+	if (!this->SaveAs(file, std::string(s->card.name), true)) this->Tell("This world can't be saved.", false);
+}
+
+void GameLoop::Likes(const Taste &taste) { this->together.save_every = taste.save_every; this->slots = std::clamp(taste.save_slots, 1, MOST_SLOTS); }
+
+void GameLoop::Remove(const std::string &file)
+{
+	if (const std::string why = this->InUse(file); !why.empty()) { this->Tell(why, false); return; }
+	if (!this->Has(file)) return;
+	const fs::path path = this->PathOf(file);
+	std::error_code error;
+	fs::remove(path, error);
+	if (error) { this->Tell("This file can't be deleted.", false); return; }
+	fs::remove(OlderSave(path), error);
+	fs::remove(Players(path), error);
+	if (this->from == file) { this->from.clear(); this->changed = true; }
+	this->Read();
+}
+
+void GameLoop::Cancel()
+{
+	if (this->together.Is() == Together::Role::Joining) { this->together.Leave(); this->asked = false; }
+	if (this->job && this->Now()) { this->Drop(); this->enter = false; }
+	else if (this->job && this->enter) { this->enter = false; this->menu = true; if (this->job->kind == Busy::Making) this->Drop(); }
+}
+
+void GameLoop::Host()
+{
+	if (const std::string no = this->together.Open(); !no.empty()) { this->Tell(no, false); return; }
+	this->Tell("Others can come in now.", true);
+	this->Open(Window::Players);
+}
+void GameLoop::Join(const std::string &address)
+{
+	this->Drop();
+	this->enter = false;
+	this->asked = false;
+	if (const std::string no = this->together.Join(address); !no.empty()) this->Tell(no, false);
+}
+void GameLoop::Leave() { if (this->together.Is() == Together::Role::Guest) { this->together.Leave(); this->menu = true; this->begun = false; } }
+
+void GameLoop::Quit()
+{
+	this->Drop();
+	this->enter = false;
+	if (!this->failed && this->Own() && this->Touched()) this->SaveAs(LAST, "Last game", false);
+	if (this->together.Is() == Together::Role::Guest || this->together.Is() == Together::Role::Joining) this->together.Leave();
+	this->together.Shut();
+	this->closing = true;
+	this->Work();
+}
+
+Together::Answer GameLoop::Do(const Command &command)
+{
+	Together::Answer a = this->together.Do(command);
+	if (!a.sent && a.result.ok) this->changed = true;
+	return a;
+}
+
+/* ---------------------------------------------------------------- Each frame */
+
+bool GameLoop::Still() const { return this->closing || (this->together.Is() != Together::Role::Open && this->together.Is() != Together::Role::Guest && (this->menu || (this->job && this->enter))); }
+
+void GameLoop::Update(double seconds)
+{
+	this->Work();
+	this->together.hold = this->Still();
+	this->together.Update(seconds);
+	const Together::Role role = this->together.Is();
+	if (role == Together::Role::Open) this->changed = true; // Others do things too.
+	if (role != this->was) {
+		if (role == Together::Role::Guest) { this->menu = false; this->begun = true; this->from.clear(); this->Tell("Welcome.", true); }
+		if (this->was == Together::Role::Guest && role == Together::Role::Alone) { this->from.clear(); this->changed = true; } // Goes on alone with a world that is nowhere on this computer.
+		if (this->was == Together::Role::Guest && role == Together::Role::Nothing) { this->menu = true; this->begun = false; }
+		if (this->was == Together::Role::Joining && (role == Together::Role::Alone || role == Together::Role::Nothing)) this->asked = false;
+		this->was = role;
+	}
+	if (this->together.NeedsPassword()) { if (!this->asked) this->Open(Window::Play); this->asked = true; } else this->asked = false;
+	/* The host has gone or the line is broken: that window has the ways on. */
+	if (this->together.Ended()) { if (!this->ended) this->Open(Window::Play); this->ended = true; } else this->ended = false;
+	/* After somebody else's game, and when nothing else could be loaded. */
+	if (role == Together::Role::Nothing && !this->Now() && !this->job && !this->closing) { this->menu = true; this->Newest(); }
+}
+
+GameLoop::State GameLoop::Is() const
+{
+	State s;
+	s.saving = this->writing || !this->line.empty();
+	if (this->closing) { s.busy = Busy::Leaving; s.text = "Saving the game"; }
+	else if (this->job) {
+		s.busy = this->job->kind;
+		s.text = s.busy == Busy::Making ? "Making the world" : "Loading the game";
+		if (const std::string step = this->job->step.load(); !step.empty()) s.text += ": " + step;
+		if (const int done = this->job->done; done >= 0) s.done = done / 1000.0;
+		s.covers = !this->Now() || this->enter;
+	} else if (this->together.Is() == Together::Role::Joining) {
+		s.busy = Busy::Joining;
+		s.text = this->together.Status(); s.done = this->together.Progress();
+		s.covers = !this->Now();
+	}
+	return s;
+}
+
+GameLoop::Menu GameLoop::Offers() const
+{
+	Menu m;
+	const std::string newest = this->NewestFile();
+	m.guest = this->together.Is() == Together::Role::Guest;
+	m.can_continue = !newest.empty() || this->Own() || (this->job && !this->Now());
+	m.at_once = this->Own() && !this->Touched() && (newest.empty() || newest == this->from);
+	for (const SavedGame &s : this->saves) if (s.file == newest) m.newest = s.card.name;
+	if (m.newest.empty()) m.newest = newest;
+	m.can_go_back = this->begun && this->Now();
+	m.can_save = this->Own();
+	return m;
+}
+
+} // namespace rvui

@@ -3,12 +3,19 @@
 #include "rv/tuning.h"
 #include <algorithm>
 #include <cmath>
+#include <map>
+#include <set>
 
 namespace rvui {
 
 using namespace rv;
 
-enum Columns : int32_t { NAME = 1, STATE, THIS_YEAR, LAST_YEAR, AGE, TRUST, WORTH };
+static constexpr int32_t SECOND = 20;      ///< Ticks at normal speed.
+
+enum Columns : int32_t { NAME = 1, STATE, THIS_YEAR, LAST_YEAR, AGE, TRUST, WORTH, NUMBER, MODEL, ROOM, SPEED, LEFT, LENGTH, LATE, SORTS };
+/** The last column shows what the list is sorted by, when that has no column of its own. */
+static const char *const SORTED[] = {"", "", "", "", "", "", "Reliable", "Worth", "Number", "Model", "Room", "Top speed", "Years left", "Length", "Late"};
+static_assert(std::size(SORTED) == size_t(SORTS));
 
 static bool Troubled(const Unit &u) { return u.trouble != Unit::Trouble::None || u.state == TrainState::Crashed || u.state == TrainState::Broken; }
 static bool Losing(const Unit &u) { return u.whole_year ? u.earned_before < u.cost_before : u.earned < u.cost && u.cost > 0; }
@@ -24,12 +31,67 @@ static bool Passes(const World &w, Kind kind, const Unit &u, FleetState state)
 		default: return true;
 	}
 }
-static bool StopsAt(const Dispatch &all, const Unit &u, uint32_t station)
+static bool Visits(const Dispatch &all, const Unit &u, OrderKind kind, uint32_t target)
 {
 	auto l = all.lists.find(u.list);
-	return l != all.lists.end() && std::any_of(l->second.orders.begin(), l->second.orders.end(), [&](const Order &o) { return o.kind == OrderKind::Station && o.target == station; });
+	return l != all.lists.end() && std::any_of(l->second.orders.begin(), l->second.orders.end(), [&](const Order &o) { return o.kind == kind && o.target == target; });
 }
-static Tone Profit(int64_t cents) { return cents < 0 ? Tone::Bad : cents > 0 ? Tone::Good : Tone::Dim; }
+static int32_t RoomIn(const Unit &u) { int32_t n = 0; for (const Hold &h : u.holds) n += h.room; return n; }
+static double LengthOf(Kind k, const Unit &u) { return k == Kind::Train ? static_cast<const RealTrain &>(u).made.length : ModelOf(k, ModelsIn(k, u)[0]).length / 10.0; }
+
+/** One row for all that share their orders. */
+static Part Lines(const World &w, const Ask &ask, const Eyes &eyes, const std::vector<Item> &all, int32_t &from)
+{
+	struct Line { int many = 0, trouble = 0; int64_t now = 0, before = 0; const Unit *first = nullptr; };
+	std::map<uint64_t, Line> lines;
+	for (const Item &i : all) {
+		const Kind k = KindOf(i.key);
+		const Unit &u = *Find(w, k, IdOf(i.key));
+		Line &l = lines[KeyOf(k, u.list)];
+		l.many++; l.trouble += Troubled(u); l.now += u.earned - u.cost; l.before += u.earned_before - u.cost_before;
+		if (!l.first) l.first = &u;
+	}
+	auto name = [&](uint64_t key, const Line &l) {
+		const Dispatch &d = AllOf(w, KindOf(key));
+		const OrderList &o = d.lists.at(IdOf(key));
+		if (!o.name.empty()) return o.name;
+		std::string out;
+		int stops = 0;
+		for (const Order &x : o.orders) if (x.kind == OrderKind::Station) { if (stops++ < 2) out += (out.empty() ? "" : " and ") + d.NameOf(x, eyes.scene); }
+		return out.empty() ? l.first->name + ", no stops" : out + (stops > 2 ? ", and " + Count(stops - 2) + " more" : "");
+	};
+	Part p;
+	p.kind = Part::Kind::Table;
+	p.empty = "No vehicle fits this choice.";
+	p.columns = {Title(ask, 1, "Same orders", "", false, true), Title(ask, 2, "Vehicles", "Vehicles", true), Title(ask, 3, "This year", "- $ 1,000,000", true), Title(ask, 4, "Each", "- $ 100,000", true, false, "This year, on average for one vehicle"), Title(ask, 5, "Last year", "- $ 1,000,000", true)};
+	std::vector<Item> items;
+	for (auto &[key, l] : lines) {
+		Item i{key, 0, {}};
+		switch (ask.sort) { case 1: i.text = Natural(name(key, l)); break; case 3: i.number = double(l.now); break; case 4: i.number = double(l.now) / l.many; break; case 5: i.number = double(l.before); break; default: i.number = ask.sort == 2 ? l.many : -l.many; }
+		items.push_back(std::move(i));
+	}
+	Choose(items, ask, ask.sort >= 1 && ask.sort <= 5 && ask.down, p);
+	from = p.from;
+	for (const Item &i : items) {
+		const Line &l = lines[i.key];
+		const Kind k = KindOf(i.key);
+		Row r;
+		r.key = i.key;
+		Cell n = Say(name(i.key, l));
+		n.icon = IconOf(k, *l.first);
+		if (l.trouble) n.tip = Count(l.trouble) + " in trouble";
+		r.cells = {n, Number(l.many, Measure::Count, l.trouble ? Tone::Bad : Tone::Normal), Number(double(l.now), Measure::Money, Profit(l.now)), Number(double(l.now / l.many), Measure::Money, Profit(l.now)), Number(double(l.before), Measure::Money, Profit(l.before))};
+		Ask to = About(ask, Window::Fleet, k, 0).With(6, int32_t(IdOf(i.key)));
+		to.other = ask.other;
+		r.act = Go(to);
+		if (l.first->company == ask.company) {
+			r.buttons.push_back(Press(1, "Orders", "", "Their orders", Go(About(ask, Window::Orders, k, l.first->id))));
+			r.buttons.push_back(Press(2, "Timetable", "", "Their timetable", Go(About(ask, Window::Times, k, l.first->id))));
+		}
+		p.rows.push_back(std::move(r));
+	}
+	return p;
+}
 
 Sheet MakeFleet(const World &w, const Ask &given)
 {
@@ -37,8 +99,12 @@ Sheet MakeFleet(const World &w, const Ask &given)
 	if (ask.kind >= uint8_t(Kind::COUNT)) ask.kind = 0;
 	const Kind kind = Kind(ask.kind);
 	const FleetState state = FleetState(std::clamp(ask.Filter(0), 0, int(FleetState::COUNT) - 1));
-	const Cargo cargo = ask.Filter(1) > 0 ? Cargo(ask.Filter(1) - 1) : NOTHING;
-	const uint32_t group = kind == Kind::All ? 0 : uint32_t(ask.Filter(2)), station = uint32_t(ask.Filter(3));
+	const int32_t load = ask.Filter(1);
+	const Cargo cargo = load > 0 ? Cargo(load - 1) : NOTHING;
+	const uint8_t whose = ask.other && ask.other < 256 ? uint8_t(ask.other) : ask.company; // Those of another company can be looked at.
+	const bool mine = whose == ask.company, lines = ask.Filter(7) != 0;
+	const uint32_t depot = uint32_t(ask.Filter(4)), point = uint32_t(ask.Filter(5)), shared = uint32_t(ask.Filter(6));
+	const uint32_t group = kind == Kind::All || ask.Filter(2) < 0 ? 0 : uint32_t(ask.Filter(2)), station = uint32_t(ask.Filter(3));
 	const int32_t day = w.Money()->clock.day;
 	Eyes eyes(w);
 
@@ -49,14 +115,18 @@ Sheet MakeFleet(const World &w, const Ask &given)
 	int32_t sort = ask.sort;
 	bool down = ask.down;
 	/* Without a wish: by name, and those in trouble are found with the filter. */
-	if (sort < NAME || sort > WORTH) { sort = NAME; down = false; }
-	Each(w, Kind::All, ask.company, [&](Kind k, const Unit &u) {
+	if (sort < NAME || sort >= SORTS || lines) { sort = NAME; down = false; }
+	Each(w, Kind::All, whose, [&](Kind k, const Unit &u) {
 		many[size_t(k)]++; all++;
 		if (kind != Kind::All && k != kind) return;
 		if (state != FleetState::Any && !Passes(w, k, u, state)) return;
 		if (cargo != NOTHING && std::none_of(u.holds.begin(), u.holds.end(), [&](const Hold &h) { return h.kind == cargo; })) return;
+		if (load == -1 && RoomIn(u)) return;
+		if (load == -2 && std::none_of(u.holds.begin(), u.holds.end(), [](const Hold &h) { return h.room > 0 && h.kind != Cargo::People && h.kind != Cargo::Mail; })) return;
+		if (kind != Kind::All && ask.Filter(2) < 0 && u.group) return;
 		if (group && !Within(AllOf(w, k), u.group, group)) return;
-		if (station && !StopsAt(AllOf(w, k), u, station)) return;
+		if (station && !Visits(AllOf(w, k), u, OrderKind::Station, station)) return;
+		if (kind != Kind::All && ((depot && !Visits(AllOf(w, k), u, OrderKind::Depot, depot)) || (point && !Visits(AllOf(w, k), u, OrderKind::Waypoint, point)) || (shared && u.list != shared))) return;
 		if (!Found(u.name, ask.find)) return;
 		Item i{KeyOf(k, u.id), 0, {}};
 		switch (sort) {
@@ -66,6 +136,13 @@ Sheet MakeFleet(const World &w, const Ask &given)
 			case AGE: i.number = day - BuiltOf(k, u); break;
 			case TRUST: i.number = u.reliability; break;
 			case WORTH: i.number = double(ValueOf(w, k, u)); break;
+			case NUMBER: i.number = u.id; break;
+			case MODEL: i.text = AllOf(w, k).ModelName(whose, ModelsIn(k, u).empty() ? 0 : ModelsIn(k, u)[0]); break;
+			case ROOM: i.number = RoomIn(u); break;
+			case SPEED: i.number = u.kmh; break;
+			case LEFT: i.number = LifeOf(k, u) * 365 - (day - BuiltOf(k, u)); break;
+			case LENGTH: i.number = LengthOf(k, u); break;
+			case LATE: i.number = u.late; break;
 			default: i.text = Natural(u.name);
 		}
 		together += u.earned - u.cost;
@@ -75,9 +152,10 @@ Sheet MakeFleet(const World &w, const Ask &given)
 	Sheet s;
 	const std::string in = group ? GroupName(w, kind, group) : "";
 	s.icon = kind == Kind::Road ? "Bus" : kind == Kind::Ship ? "Ship" : kind == Kind::Plane ? "Aircraft" : "Train";
-	s.company = ask.company;
+	s.company = whose;
 	s.title = !in.empty() ? in : kind == Kind::All ? "Vehicles" : std::string(kind == Kind::Road ? "Road vehicles" : kind == Kind::Ship ? "Ships" : kind == Kind::Plane ? "Aircraft" : "Trains");
 	const int found = int(items.size());
+	if (!mine) if (auto c = w.Money()->companies.find(whose); c != w.Money()->companies.end()) s.title += " of " + c->second.name;
 	s.title += " (" + Count(found) + ")";
 
 	Part kinds;
@@ -85,8 +163,8 @@ Sheet MakeFleet(const World &w, const Ask &given)
 	static const char *const ICONS[] = {"List", "Train", "Bus", "Ship", "Aircraft"}, *const NAMES[] = {"All", "Trains", "Road", "Ships", "Aircraft"};
 	for (int k = 0; k < 5; k++) {
 		Ask then = About(ask, Window::Fleet, Kind(k), 0);
-		then.sort = ask.sort; then.down = ask.down; then.find = ask.find; then.filter = ask.filter;
-		if (then.filter.size() > 2) then.filter[2] = 0;
+		then.sort = ask.sort; then.down = ask.down; then.find = ask.find; then.filter = ask.filter; then.other = ask.other;
+		for (size_t x : {2, 4, 5, 6}) if (then.filter.size() > x) then.filter[x] = 0; // Those numbers belong to one kind.
 		Button b = Press(1 + k, ICONS[k], NAMES[k], Count(k ? many[size_t(k)] : all) + " " + Word(Kind(k), true), Go(then));
 		b.pressed = kind == Kind(k); b.shape = Shape::Tab;
 		kinds.buttons.push_back(b);
@@ -98,14 +176,14 @@ Sheet MakeFleet(const World &w, const Ask &given)
 	sieve.buttons.push_back(Search(10, ask, "a vehicle"));
 	sieve.buttons.push_back(Choice(11, ask, 0, "Filter", "All states", "Which vehicles to show", {{0, "", "All states"}, {1, "Warning", "In trouble"}, {2, "Money", "Lost money last year"}, {3, "Depot", "In a depot"}, {4, "Halt", "Stopped"}, {5, "Age", "Old"}, {6, "Station", "At a station"}}));
 	{
-		std::vector<Option> o{{0, "", "All cargo"}};
+		std::vector<Option> o{{0, "", "All cargo"}, {-2, "Goods", "All freight"}, {-1, "Minus", "Carries nothing"}};
 		uint64_t used = 0;
-		Each(w, kind, ask.company, [&](Kind, const Unit &u) { for (const Hold &h : u.holds) if (size_t(h.kind) < 64) used |= 1ull << int(h.kind); });
+		Each(w, kind, whose, [&](Kind, const Unit &u) { for (const Hold &h : u.holds) if (size_t(h.kind) < 64) used |= 1ull << int(h.kind); });
 		for (int c = 0; c < 64; c++) if (used >> c & 1) o.push_back({c + 1, IconOf(Cargo(c)), NameOf(Cargo(c))});
 		sieve.buttons.push_back(Choice(12, ask, 1, "Goods", "All cargo", "Which cargo they carry", o));
 	}
-	if (kind != Kind::All) {
-		std::vector<Option> o{{0, "", "All groups"}};
+	if (kind != Kind::All && mine) {
+		std::vector<Option> o{{0, "", "All groups"}, {-1, "Minus", "In no group"}};
 		for (auto &[id, g] : AllOf(w, kind).groups) if (g.company == ask.company) o.push_back({id, "Group", g.name, true, "", false, g.colour});
 		sieve.buttons.push_back(Choice(13, ask, 2, "Group", "All groups", "Which group to show", o));
 		sieve.buttons.push_back(Press(14, "Edit", "Groups", "Make and change groups", Go(About(ask, Window::Groups, kind, 0))));
@@ -117,17 +195,70 @@ Sheet MakeFleet(const World &w, const Ask &given)
 		b.pressed = true;
 		sieve.buttons.push_back(b);
 	}
+	auto only = [&](int32_t id, size_t filter, const char *icon, OrderKind what, uint32_t target, const std::string &tip) {
+		if (!target || kind == Kind::All) return;
+		Order o;
+		o.kind = what; o.target = target;
+		Button b = Press(id, icon, AllOf(w, kind).NameOf(o, eyes.scene), tip + ". Click to show all", Go(ask.With(filter, 0)));
+		b.pressed = true; sieve.buttons.push_back(b);
+	};
+	only(17, 4, "Depot", OrderKind::Depot, depot, "Only vehicles with this depot in their orders");
+	only(18, 5, "Waypoint", OrderKind::Waypoint, point, "Only vehicles that go over this point");
+	if (shared && kind != Kind::All) {
+		auto l = AllOf(w, kind).lists.find(shared);
+		Button b = Press(19, "Shared", l == AllOf(w, kind).lists.end() || l->second.name.empty() ? "Same orders" : l->second.name, "Only vehicles that share these orders. Click to show all", Go(ask.With(6, 0)));
+		b.pressed = true; sieve.buttons.push_back(b);
+	}
+	{
+		Ask then = ask.With(7, !lines);
+		then.sort = 0; then.down = false; then.picked.clear();
+		Button b = Press(30, "Shared", "By orders", lines ? "One row for each vehicle again" : "One row for all vehicles that share their orders", Go(then));
+		b.pressed = lines; sieve.buttons.push_back(b);
+	}
+	if (!lines) {
+		Input i;
+		i.need = Need::Pick; i.question = "Sort by what?";
+		static const std::pair<int32_t, const char *> BY[] = {{NAME, "Sign"}, {NUMBER, "List"}, {MODEL, "Train"}, {STATE, "Warning"}, {THIS_YEAR, "Money"}, {LAST_YEAR, "Money"}, {WORTH, "Sell"}, {AGE, "Age"}, {LEFT, "Renew"}, {TRUST, "Service"}, {SPEED, "Speed"}, {ROOM, "Goods"}, {LENGTH, "Wagon"}, {LATE, "Clock"}};
+		static const char *const WORDS[] = {"", "Name", "What it does", "Profit this year", "Profit last year", "Age"};
+		for (auto [n, icon] : BY) i.options.push_back({n, icon, n < int32_t(std::size(WORDS)) ? WORDS[n] : SORTED[n], true, "", n == sort});
+		sieve.buttons.push_back(Press(31, "Sort", "Sort", "Sort the list. Choose the same once more for the other way round", i, [ask, sort, down](const Given &g) { Ask then = ask; then.down = g.number == sort ? !down : g.number != NAME && g.number != NUMBER && g.number != MODEL && g.number != STATE && g.number != LEFT; then.sort = int32_t(g.number); then.from = 0; return Go(then); }));
+	}
 	s.parts.push_back(sieve);
+	if (lines) {
+		s.parts.push_back(Lines(w, ask, eyes, items, s.from));
+		Part sum;
+		sum.kind = Part::Kind::Facts;
+		if (found) { sum.rows.push_back(Fact("Together this year", Number(double(together), Measure::Money, Profit(together)))); s.parts.push_back(std::move(sum)); }
+		return s;
+	}
 
 	Part list;
 	list.kind = Part::Kind::Table;
 	list.empty = (kind == Kind::All ? all : many[size_t(kind)]) ? std::string("No vehicle fits this choice.") : std::string("You have no ") + Word(kind, true) + " yet. Buy one in a " + ShedWord(kind) + ".";
-	list.columns = {Title(ask, 0, "", "", false, false, "Click to choose a vehicle"), Title(ask, NAME, "Name", "Road vehicle 1000", false, false), Title(ask, STATE, "What it does", "", false, true), Title(ask, THIS_YEAR, "This year", "- $ 1,000,000", true), Title(ask, LAST_YEAR, "Last year", "- $ 1,000,000", true), Title(ask, AGE, "Age", "Age 25", true, false, "In years"), Title(ask, TRUST, "Reliable", "Reliable", true)};
+	list.columns = {Title(ask, 0, "", "", false, false, "Click to choose a vehicle"), Title(ask, NAME, "Name", "Road vehicle 1000", false, false), Title(ask, 0, "", "MM", false, false, "What it carries"), Title(ask, STATE, "What it does", "", false, true), Title(ask, THIS_YEAR, "This year", "- $ 1,000,000", true), Title(ask, LAST_YEAR, "Last year", "- $ 1,000,000", true), Title(ask, AGE, "Age", "Age 25", true, false, "In years"), Title(ask, sort >= WORTH ? sort : int32_t(TRUST), SORTED[sort >= WORTH ? sort : int32_t(TRUST)], sort == MODEL ? "Westland Clipper 200" : sort == WORTH ? "$ 1,000,000" : "Reliable", sort != MODEL)};
 	Choose(items, ask, down, list);
 	s.from = list.from;
 	for (const Item &i : items) {
 		const Kind k = KindOf(i.key);
 		const Unit &u = *Find(w, k, IdOf(i.key));
+		const int64_t now = u.earned - u.cost;
+		Cell cargos = Say("");
+		if (const Cargo c = KindOf(u); c != NOTHING) {
+			cargos.icon = IconOf(c);
+			std::set<Cargo> kinds_of;
+			for (const Hold &h : u.holds) if (h.room > 0 && kinds_of.insert(h.kind).second) cargos.tip += (cargos.tip.empty() ? "" : ", ") + (cargos.tip.empty() ? NameOf(h.kind) : Lower(NameOf(h.kind)));
+		} else cargos.tip = "It has no room for cargo";
+		Cell last = Number(u.reliability / 1e6, Measure::Percent, u.reliability < 500000 ? Tone::Warning : Tone::Normal);
+		switch (sort) {
+			case WORTH: last = Number(i.number, Measure::Money); break;
+			case NUMBER: case ROOM: last = Number(i.number, Measure::Count); break;
+			case MODEL: last = Say(i.text); break;
+			case SPEED: last = Number(i.number, Measure::Speed); break;
+			case LEFT: last = Number(std::floor(i.number / 365), Measure::Count, i.number < 365 ? Tone::Warning : Tone::Normal); break;
+			case LENGTH: last = Number(i.number, Measure::Metres); break;
+			case LATE: last = u.late >= SECOND ? Say(Clock(u.late), Tone::Warning) : Say("On time", Tone::Dim); last.number = u.late; last.measure = Measure::Seconds; break;
+			default: break;
+		}
 		Row r;
 		r.key = i.key; r.picked = Picked(ask, i.key);
 		Cell choose = Say("");
@@ -138,7 +269,10 @@ Sheet MakeFleet(const World &w, const Ask &given)
 		if (u.group) if (auto g = AllOf(w, k).groups.find(u.group); g != AllOf(w, k).groups.end()) { name.colour = g->second.colour; name.tip = "Group: " + g->second.name; }
 		Cell age = Number((day - BuiltOf(k, u)) / 365, Measure::Count, (day - BuiltOf(k, u)) / 365 >= LifeOf(k, u) - 1 ? Tone::Warning : Tone::Normal);
 		if (age.tone == Tone::Warning) age.tip = "It is old, and will break down more and more";
-		r.cells = {choose, name, Say(StatusOf(eyes, k, u), Troubled(u) ? Tone::Bad : Tone::Normal), Number(double(u.earned - u.cost), Measure::Money, Profit(u.earned - u.cost)), Number(double(u.earned_before - u.cost_before), Measure::Money, Profit(u.earned_before - u.cost_before)), age, Number(u.reliability / 1e6, Measure::Percent, u.reliability < 500000 ? Tone::Warning : Tone::Normal)};
+		Cell year = Number(double(now), Measure::Money, Profit(now));
+		year.rgb = now > 0 ? 0x5C9E4A : now < 0 ? 0xC4452F : 0xB8A88E; // A spot, for who does not read the numbers.
+		r.cells = {choose, name, cargos, Say(StatusOf(eyes, k, u), Troubled(u) ? Tone::Bad : Tone::Normal), year, Number(double(u.earned_before - u.cost_before), Measure::Money, Profit(u.earned_before - u.cost_before)), age, last};
+		if (!mine) { r.cells[0].act.reset(); r.cells[0].tip = "This belongs to another company"; }
 		Ask open = About(ask, Window::Vehicle, k, u.id);
 		r.act = Go(open);
 		Act show;
@@ -148,10 +282,11 @@ Sheet MakeFleet(const World &w, const Ask &given)
 	}
 	s.parts.push_back(std::move(list));
 
+	if (!mine) return s;
 	/* What to do with the chosen ones, or with a whole group. */
 	std::vector<uint64_t> chosen;
 	for (uint64_t key : ask.picked) if (const Unit *u = KindOf(key) < Kind::COUNT ? Find(w, KindOf(key), IdOf(key)) : nullptr; u && u->company == ask.company) chosen.push_back(key);
-	const bool sieved = state != FleetState::Any || cargo != NOTHING || station || !ask.find.empty();
+	const bool sieved = state != FleetState::Any || load || station || depot || point || shared || ask.Filter(2) < 0 || !ask.find.empty();
 	const bool whole = chosen.empty() && kind != Kind::All && !sieved;
 	const std::string who = !chosen.empty() ? Count(int64_t(chosen.size())) + (chosen.size() == 1 ? " vehicle" : " vehicles") : group ? "the group " + in : std::string("all your ") + Word(kind, true);
 	const std::string none = found == 0 ? "There is no vehicle here." : chosen.empty() && !whole ? "Choose vehicles first: click before their names." : "";
@@ -205,8 +340,24 @@ Sheet MakeFleet(const World &w, const Ask &given)
 		});
 		if (chosen.empty()) Grey(b, "Choose vehicles first: click before their names.");
 		if (one == Kind::All) Grey(b, "A group is for one kind of vehicle. Choose only trains, for instance.");
-		if (i.options.size() < 2) Grey(b, "You have no groups yet. Make one in the window for groups.");
+		if (i.options.size() < 2) Grey(b, "You have no groups yet. Make one with the button beside this.");
 		work.buttons.push_back(b);
+		Input name;
+		name.need = Need::Text; name.question = "Name of the new group";
+		Button make = Press(27, "Group", "New group", "Make a group of the chosen vehicles", name, [ask, chosen, one](const Given &g) {
+			Act a = Send(ask, {Tell(ask, one, MakeGroup{g.text, 0})});
+			a.with_new = [ask, chosen, one](uint32_t id) { std::vector<Command> all; for (uint64_t key : chosen) all.push_back(Tell(ask, one, JoinGroup{IdOf(key), id})); return all; };
+			return a;
+		});
+		make.badge = "Plus";
+		if (chosen.empty()) Grey(make, "Choose vehicles first: click before their names.");
+		work.buttons.push_back(Grey(make, one == Kind::All ? "A group is for one kind of vehicle. Choose only trains, for instance." : ""));
+		/* Everybody with the same orders, to put them into a group together for instance. */
+		Ask all = ask;
+		std::set<uint64_t> those;
+		for (uint64_t key : chosen) those.insert(KeyOf(KindOf(key), Find(w, KindOf(key), IdOf(key))->list));
+		if (!those.empty()) Each(w, Kind::All, ask.company, [&](Kind k, const Unit &u) { if (those.contains(KeyOf(k, u.list)) && !Picked(all, KeyOf(k, u.id))) all = Pick(all, KeyOf(k, u.id)); });
+		work.buttons.push_back(Grey(Press(28, "Shared", "Same orders too", "Choose also all vehicles that share their orders", Go(all)), chosen.empty() ? "Choose vehicles first: click before their names." : all.picked == ask.picked ? "Nobody else shares their orders." : ""));
 	}
 	{
 		Ask then = ask;

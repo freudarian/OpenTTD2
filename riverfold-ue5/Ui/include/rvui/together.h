@@ -48,7 +48,8 @@ public:
 	std::function<void(const std::string &addon)> files; ///< All that a host gave for this add-on is on the disk now: load its pictures and sounds, and read the add-ons of Shelf again.
 	std::function<void(std::string)> tell; ///< A sentence for the player: why something was refused, that the line broke.
 	std::function<void(const rv::online::Chat &)> said; ///< For a line on the screen.
-	std::function<void(std::shared_ptr<const rv::Frozen>, std::vector<uint8_t> book)> keep; ///< Save this, beside the thread of the game. Every ten minutes, and before another world comes.
+	int32_t save_every = 10;               ///< Minutes between saving by itself, at most a day. 0: never.
+	std::function<void(std::shared_ptr<const rv::Frozen>, std::vector<uint8_t> book)> keep; ///< Save this, beside the thread of the game. Now and then, and before another world comes.
 
 	/* ---- Others */
 	enum class Role : uint8_t { Nothing, Alone, Open, Joining, Guest };
@@ -58,6 +59,9 @@ public:
 	std::string Join(const std::string &address); ///< Asks to come in. One's own world stays until the other one is there.
 	void Leave();                          ///< Of somebody else's game, or stops asking.
 	std::string Status() const;            ///< For a line on the screen while joining, or why the game stands still. May be empty.
+	bool hold = false;                     ///< The own world stands still, such as behind the main menu. Not while it is open to others.
+	bool Ended() const { return this->inside && this->over; } ///< The game of somebody else has ended. Its last world can still be seen.
+	bool NeedsPassword() const;            ///< The game that one wants to join asks for its password: open the window Play.
 	double Progress() const;               ///< Of loading, 0 to 1. Below 0: nothing loads.
 	int Unread() const { return this->unread; } ///< Lines of chat since the window was open.
 

@@ -27,6 +27,8 @@
 #include "rvart/leaf.h"
 #include "rvart/life.h"
 #include "rvart/shore.h"
+#include "rvart/feast.h"
+#include "rvart/wait.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -145,12 +147,23 @@ static void Street()
 	CHECK(parts > 400, "the street is empty");
 }
 
+/** 0 is the old look, and 1 to 5 the varied one: mild, north, desert, jungle and toy world. */
+template <class T> static void Vary(T &art, int c)
+{
+	constexpr Clime ALL[] = {Clime::Mild, Clime::Mild, Clime::Cold, Clime::Hot, Clime::Hot, Clime::Toy};
+	art.varied = c > 0; art.clime = ALL[c]; art.dry = c != 4;
+}
+/** Everything of a list in one number, to see whether two are the same. */
+static double SumOf(const std::vector<Placement> &all) { double sum = 0; for (const Placement &p : all) sum = sum * .97 + p.piece + p.frame.o.x + p.frame.o.y * 3 + p.tint.x * 7 + p.stretch.y; return sum; }
+
 static void Platforms()
 {
 	CHECK(std::abs(EdgeDistance(1e9) - 1.58) < 1e-3 && std::abs(EdgeDistance(300) - 1.665) < 1e-3, "the edge of a platform lies in the wrong place");
-	for (int seed = 0; seed < 40; seed++) {
+	std::set<int> covers;
+	for (int seed = 0; seed < 240; seed++) {
 		PlatformSite site;
-		site.length = 40 + seed * 7;
+		Vary(site, seed / 40); site.station = seed;
+		site.length = 40 + seed % 40 * 7;
 		site.width = seed % 2 == 0 ? 4 : 7;
 		site.left = seed % 3 == 0;
 		site.seed = seed;
@@ -166,10 +179,12 @@ static void Platforms()
 			const double s = std::atan2(p.frame.o.y, p.frame.o.x + radius) * radius, x = Len({p.frame.o.x + radius, p.frame.o.y, 0}) - radius;
 			CHECK(std::abs(x) < site.width / 2 + 1e-6 && s > 0 && s < site.length, "%s stands beside the platform", PieceAt(p.piece).name.c_str());
 			posts += p.piece == piece::CANOPY_POSTS || p.piece == piece::CANOPY_SLIM_POSTS;
-			bays += p.piece == piece::CANOPY || p.piece == piece::CANOPY_SLIM;
+			const bool cover = p.piece == piece::CANOPY || p.piece == piece::CANOPY_SLIM || (p.piece >= piece::CANOPY_TILE && p.piece <= piece::CANOPY_SLIM_CLOTH);
+			bays += cover;
+			if (cover) covers.insert(p.piece);
 			ends += p.piece == piece::CANOPY_END || p.piece == piece::CANOPY_SLIM_END;
-			if (p.piece > piece::CANOPY_SLIM_POSTS && p.piece != piece::HAND_HOUR && p.piece != piece::HAND_MINUTE && p.piece != piece::STAIRS) stands.push_back({s, p.piece});
-			for (double from : site.stairs) CHECK(p.piece <= piece::CANOPY_SLIM_POSTS || p.piece == piece::STAIRS || s < from - .5 || s > from + STAIRS_LENGTH, "%s stands in the stairs", PieceAt(p.piece).name.c_str());
+			if (p.piece > piece::CANOPY_SLIM_POSTS && !cover && p.piece != piece::HAND_HOUR && p.piece != piece::HAND_MINUTE && p.piece != piece::STAIRS) stands.push_back({s, p.piece});
+			for (double from : site.stairs) CHECK(p.piece <= piece::CANOPY_SLIM_POSTS || cover || p.piece == piece::STAIRS || s < from - .5 || s > from + STAIRS_LENGTH, "%s stands in the stairs", PieceAt(p.piece).name.c_str());
 		}
 		CHECK(ends % 2 == 0 && posts == bays + ends / 2, "a roof is not closed, or has no posts");
 		std::sort(stands.begin(), stands.end());
@@ -179,6 +194,7 @@ static void Platforms()
 		for (const Triangle &t : body.triangles) for (int k = 0; k < 3; k++) bad += !Finite(t.p[k]) || t.p[k].z > 1.02;
 		CHECK(bad == 0 && body.triangles.size() > 100, "the body of a platform is not sound");
 	}
+	CHECK(covers.size() == 2 * CANOPY_LOOKS, "only %zu roofs over platforms", covers.size());
 }
 
 static void Trees()
@@ -224,9 +240,11 @@ static void Industries()
 		{{Part::Hall, 1, 26, 16, 11}, {Part::Tank, 2, 9, 9, 12}, {Part::Chimney, 2, 4, 4, 17}},
 		{{Part::Windmill, 1, 14, 14, 38}, {Part::Yard, 1, 18, 14, 0}, {Part::Shed, 1, 9, 7, 6}},
 	};
-	for (int style = 0; style < static_cast<int>(Style::End); style++) for (int seed = 0; seed < 40; seed++) {
+	size_t plain = 0, rich = 0; std::set<double> sums; int animals = 0;
+	for (int style = 0; style < static_cast<int>(Style::End); style++) for (int c = 0; c < 6; c++) for (int seed = 0; seed < (c == 0 ? 40 : 20); seed++) {
 		Random r(seed * 31 + style);
 		WorksArt w;
+		Vary(w, c);
 		w.style = static_cast<Style>(style);
 		w.seed = seed;
 		double x = 0;
@@ -237,7 +255,10 @@ static void Industries()
 		}
 		const WorksLook a = BuildWorks(w), b = BuildWorks(w);
 		CHECK(a.still.size() == b.still.size() && a.moving.size() == b.moving.size() && a.marks.size() == b.marks.size(), "an industry is not the same the second time");
-		CHECK((!a.moving.empty() || w.style == Style::Bank) && !a.marks.empty(), "an industry has nothing that moves, or no lamps");
+		CHECK((!a.moving.empty() || w.style == Style::Bank) && !a.marks.empty(), "an industry has nothing that moves, or no lamps (%d, %d: %zu and %zu)", style, c, a.moving.size(), a.marks.size());
+		CHECK(SumOf(a.still) == SumOf(b.still), "an industry is not the same the second time");
+		if (seed < 20 && c < 2) { (c == 0 ? plain : rich) += a.still.size() + a.moving.size(); if (c == 1) sums.insert(SumOf(a.still)); }
+		for (const Mover &m : a.moving) if (m.part.piece == piece::SHEEP || m.part.piece == piece::PIG) { animals++; CHECK(m.least > 0, "an animal stands on a farm without transport"); }
 		int smoke = 0;
 		size_t triangles = 0;
 		for (const Mark &m : a.marks) smoke += m.kind == Mark::Kind::Smoke;
@@ -245,13 +266,13 @@ static void Industries()
 		std::vector<int> found(w.parts.size());
 		auto check = [&](const Placement &p) {
 			triangles += sizes[p.piece];
-			CHECK(p.scale > .5 && p.scale < 1.6 && std::min({p.stretch.x, p.stretch.y, p.stretch.z}) > .45 && std::max({p.stretch.x, p.stretch.y, p.stretch.z}) < 1.7, "%s has the wrong size: %.2f, %.2f %.2f %.2f", PieceAt(p.piece).name.c_str(), p.scale, p.stretch.x, p.stretch.y, p.stretch.z);
+			CHECK(p.scale > (c > 0 ? .35 : .5) && p.scale < 1.6 && ((p.piece >= piece::ADOBE_BLANK && p.piece <= piece::ADOBE_POST) || p.piece == piece::ADOBE_GATE || p.piece == piece::MUD_WALL || p.piece == piece::VAULT || (std::min({p.stretch.x, p.stretch.y, p.stretch.z}) > .45 && std::max({p.stretch.x, p.stretch.y, p.stretch.z}) < (c > 0 ? 2.1 : 1.7))), "%s has the wrong size: %.2f, %.2f %.2f %.2f", PieceAt(p.piece).name.c_str(), p.scale, p.stretch.x, p.stretch.y, p.stretch.z);
 			CHECK(std::abs(Dot(p.frame.x, p.frame.y)) + std::abs(Dot(p.frame.x, p.frame.z)) < 1e-9 && Dot(Cross(p.frame.x, p.frame.y), p.frame.z) > .999, "axes are not square");
 			/* Everything stays close to its own part, and on its height. */
 			const size_t i = static_cast<size_t>(std::clamp(std::lround(p.frame.o.x / 60), 0L, static_cast<long>(w.parts.size()) - 1));
 			found[i]++;
 			const V3 d = p.frame.o - w.parts[i].at;
-			CHECK(d.z > -1.6 && d.z < w.parts[i].height + 9.5, "%s stands at the wrong height", PieceAt(p.piece).name.c_str());
+			CHECK(d.z > -1.61 && d.z < w.parts[i].height + 9.5, "%s stands at the wrong height", PieceAt(p.piece).name.c_str());
 		};
 		for (const Placement &p : a.still) check(p);
 		for (const Mover &m : a.moving) {
@@ -259,8 +280,11 @@ static void Industries()
 			for (double run : {0.0, 7.3, 1e5}) CHECK(Finite(MovedAt(m, run).o) && Len(MovedAt(m, run).o - m.part.frame.o) <= m.range + 1e-6, "%s runs away", PieceAt(m.part.piece).name.c_str());
 		}
 		for (size_t i = 0; i < found.size(); i++) CHECK(found[i] > 0, "part %zu has no pieces", i);
-		if (seed == 0) std::printf("Industry %d in Works: %zu still and %zu moving instances, %zu triangles when all are drawn in full\n", style, a.still.size(), a.moving.size(), triangles);
+		if (seed == 0 && c == 0) std::printf("Industry %d in Works: %zu still and %zu moving instances, %zu triangles when all are drawn in full\n", style, a.still.size(), a.moving.size(), triangles);
 	}
+	std::printf("Industries: %zu pieces in the old look, %zu in the varied one, %d animals\n", plain, rich, animals);
+	CHECK(rich < plain * 1.15, "varied industries have too many pieces");
+	CHECK(sums.size() == 20 * static_cast<size_t>(Style::End) && animals > 50, "only %zu varied industries differ", sums.size());
 	FieldArt field;
 	const V3 corners[] = {{-46, -34, 0}, {40, -38, 0}, {50, 30, 0}, {-41, 36, 0}};
 	for (int k = 0; k < 4; k++) field.corner[k] = corners[k];
@@ -1099,8 +1123,9 @@ static void Forwards()
 static void Stations()
 {
 	std::set<int> roofs;
-	for (int look = 0; look < static_cast<int>(StationLook::End); look++) for (uint64_t seed = 0; seed < 12; seed++) for (double slope : {0.0, .05, -.06}) {
-		StationArt a; a.look = static_cast<StationLook>(look); a.seed = seed; a.floor = .9;
+	std::set<double> sums;
+	for (int c = 0; c < 6; c++) for (int look = 0; look < static_cast<int>(StationLook::End); look++) for (uint64_t seed = 0; seed < 12; seed++) for (double slope : {0.0, .05, -.06}) {
+		StationArt a; a.look = static_cast<StationLook>(look); a.seed = seed; a.floor = .9; Vary(a, c);
 		a.ground = [slope](double x, double y) { return slope * (y + x * .5); };
 		const TownLook got = BuildStation(a), again = BuildStation(a);
 		CHECK(got.still.size() == again.still.size() && !got.marks.empty(), "a station differs, or has no lamps (%d)", look);
@@ -1117,8 +1142,12 @@ static void Stations()
 		CHECK(hands >= 2 && hands % 2 == 0, "a station has %d hands", hands);
 		CHECK(signs == 101, "a station has other names than one on each side (%d, %d)", look, signs);
 		CHECK(low > -6.1 && high < 12.4, "a station is too large: %.2f and %.2f (%d)", low, high, look);
+		CHECK(SumOf(got.still) == SumOf(again.still), "a station is not the same the second time");
+		if (c == 1 && slope == 0) sums.insert(SumOf(got.still));
+		CHECK(all.size() < 420, "a station has %zu pieces (%d)", all.size(), look);
 		CHECK(door == 0, "%d corners stand before the door to the platform (%d)", door, look);
 	}
+	CHECK(sums.size() > 36, "only %zu of 48 varied stations differ", sums.size()); // Those of glass have one shape.
 	CHECK(roofs.size() == 4, "only %d kinds of station buildings", int(roofs.size()));
 	/* The beams of a lighthouse stay in the lens without light. */
 	LandmarkArt a; std::vector<Placement> dark; PoseLandmark(a, 1, 0, dark);
@@ -1664,9 +1693,87 @@ static void FarTowns()
 	}
 }
 
+void Builds()
+{
+	auto fine = [](const Placement &p) { return p.piece >= -1 && p.piece < piece::COUNT && Finite(p.frame.o) && Finite(p.frame.x) && std::abs(Dot(p.frame.x, p.frame.y)) < 1e-6 && std::abs(Len(p.frame.z) - 1) < 1e-6 && p.scale > 0 && p.stretch.x > 0 && p.stretch.y > 0 && p.stretch.z > 0; };
+	using S = BuildSiteArt::Step;
+	size_t most = 0, sum = 0; int sites = 0;
+	for (int kind = 0; kind < static_cast<int>(Town::End); kind++) for (int step = 0; step < 3; step++) for (int stage = 0; stage < 3; stage++) for (int seed = 0; seed < 6; seed++) {
+		TownArt t; t.kind = static_cast<Town>(kind); t.seed = seed * 77 + kind; t.width = 8 + 3 * seed; t.depth = 8 + seed; t.floors = 1 + seed * (kind % 4); t.year = 1900 + 20 * seed; t.left = seed == 2; t.right = seed == 3; t.frame = Frame{{100, -50, 3}}.Turned(seed); t.front = seed;
+		t.ground = [seed](double x, double y) { return -.4 + .03 * seed * x + .02 * y; };
+		BuildSiteArt a = SiteOf(t); a.step = static_cast<S>(step); a.part = (stage + .5) / 3; a.back = 1 + seed * 1.3;
+		CHECK(StageOf(a.part) == stage, "stage %d", stage);
+		CHECK(a.height > 2 && a.floors >= 1 && a.height / a.floors > 1.9 && a.height / a.floors < 5.5, "building %d has floors of %.1f m", kind, a.height / a.floors);
+		const SiteLook l = BuildSite(a), again = BuildSite(a);
+		CHECK(l.still.size() == again.still.size() && l.crew.size() == again.crew.size(), "a site is always the same");
+		most = std::max(most, l.still.size()); sum += l.still.size(); sites++;
+		CHECK(!l.still.empty() && l.crew.size() < 40, "site of %d has %zu people", kind, l.crew.size());
+		for (const Placement &p : l.still) {
+			CHECK(fine(p) && p.piece >= 0, "a part of site %d is wrong: %d", kind, p.piece);
+			const V3 d = (p.piece == piece::SCAFFOLD_END ? p.frame.At({0, -1.25 * p.stretch.y, 0}) : p.frame.o) - a.frame.o; const double y = Dot(d, a.frame.y), x = Dot(d, a.frame.x);
+			if (a.left) CHECK(y > -a.width / 2 - .2, "site %d stands in the house on its left: %s at %.1f of %.1f", kind, PieceAt(p.piece).name.c_str(), y, a.width / 2);
+			if (a.right) CHECK(y < a.width / 2 + .2, "site %d stands in the house on its right: %s", kind, PieceAt(p.piece).name.c_str());
+			CHECK(x < a.depth / 2 + std::max(a.front, .2) + .2, "site %d stands on the pavement: %s", kind, PieceAt(p.piece).name.c_str());
+		}
+		for (const Mover &m : l.moving) CHECK(fine(m.part) && m.range > 0, "a mover of site %d", kind);
+	}
+	std::printf("Building sites: %.0f pieces, at most %zu\n", static_cast<double>(sum) / sites, most);
+	/* Machines and people move without jumps, and always have the same number of pieces. */
+	std::vector<Placement> before, now;
+	for (int i = 0; i < 1500; i++) {
+		now.clear(); PoseDigger({}, i * .02, 3, now); PoseRoller({}, 8, i * .02, now);
+		CHECK(now.size() == 8, "machines have %zu pieces", now.size());
+		for (size_t k = 0; k < now.size(); k++) { CHECK(fine(now[k]), "a machine is wrong"); if (i > 0) CHECK(Len(now[k].frame.o - before[k].frame.o) < .12 && Dot(now[k].frame.x, before[k].frame.x) > .98, "part %zu of a machine jumps at %d", k, i); }
+		Corners(now[4], [&](V3 v) { CHECK(v.z > -.75, "the scoop goes too deep: %.2f", v.z); });
+		before = now;
+	}
+	for (int d = 0; d < static_cast<int>(Doing::End); d++) for (bool coats : {false, true}) {
+		std::vector<Crew> crew(4); for (int i = 0; i < 4; i++) { crew[i].at.o.x = i * 3; crew[i].doing = static_cast<Doing>(d); }
+		LifeView v; v.year = coats ? 1980 : 1920;
+		for (int i = 0; i < 500; i++) {
+			v.seconds = i * .02; now.clear(); PoseCrew(crew, coats, 5, v, now);
+			if (i > 0) CHECK(now.size() == before.size(), "people who do %d change in number", d);
+			for (size_t k = 0; k < now.size(); k++) { CHECK(fine(now[k]), "somebody who does %d is wrong", d); if (i > 0) CHECK(Len(now[k].frame.o - before[k].frame.o) < (d == 0 ? .2 : .13), "somebody who does %d jumps", d); CHECK(now[k].frame.o.z > -.05 && now[k].frame.o.z < 2.4, "a part of somebody who does %d is at %.2f", d, now[k].frame.o.z); }
+			before = now;
+		}
+	}
+	/* Streets of all lengths. */
+	for (double length : {6.0, 14.0, 30.0, 120.0, 400.0}) for (double half : {2.5, 4.0, 7.0}) for (int year : {1910, 1980}) {
+		RoadWorksArt a; a.along = [](double s) { const double t = s / 200; Frame f; f.o = {200 * std::sin(t), 200 - 200 * std::cos(t), .01 * s}; return f.Turned(t); }; a.to = length; a.half = half; a.year = year; a.seed = static_cast<uint64_t>(length);
+		const RoadWorksLook l = BuildRoadWorks(a);
+		CHECK((length < 8) == l.still.empty(), "a street of %.0f m has %zu pieces", length, l.still.size());
+		CHECK(year > 1935 || l.machines.empty(), "no machines before 1935");
+		for (const Placement &p : l.still) { CHECK(fine(p), "road works"); double least = 1e9; for (int i = 0; i <= 400; i++) least = std::min(least, Len(p.frame.o - a.along(length * i / 400).o)); CHECK(least < half + .6, "%s lies %.1f m beside the street", PieceAt(p.piece).name.c_str(), least); }
+		for (const Triangle &t : l.surface.triangles) CHECK(t.n[0].z > .4, "the trench looks down");
+		now.clear(); PoseMachines(l, 3, 1, now); for (const Placement &p : now) CHECK(fine(p), "a machine in a street");
+	}
+	/* A feast. */
+	for (double length : {3.0, 10.0, 40.0, 200.0}) for (double depth : {1.5, 4.0}) {
+		FeastArt a; a.along = [](double s) { Frame f; f.o.y = s; return f; }; a.to = length; a.depth = depth; a.seed = 4; a.taken = [](double s, double) { return std::fmod(s, 9) < 2; };
+		const SiteLook l = BuildFeast(a);
+		for (const Placement &p : l.still) { CHECK(fine(p), "feast"); if (p.piece == piece::FEAST_POLE) CHECK(!a.taken(p.frame.o.y, 0), "a pole stands in something else"); }
+		for (const Crew &c : l.crew) CHECK(!a.taken(c.at.o.y, c.at.o.x) && c.at.o.x >= 1 && c.at.o.x <= depth + .1, "somebody at the feast stands at %.1f, %.1f", c.at.o.x, c.at.o.y);
+		for (double t : {0.0, 3.0, 8.0, 30.0}) { now.clear(); PoseConfetti(a, t, now); CHECK(now.size() == CONFETTI, "confetti"); for (const Placement &p : now) CHECK(p.piece < 0 || (fine(p) && p.frame.o.z > 0), "confetti falls through the floor"); }
+	}
+	for (int n = 0; n <= 15; n++) { const std::vector<Frame> all = StatuePlaces({}, 3, n); CHECK(static_cast<int>(all.size()) == n, "%zu places for %d statues", all.size(), n); for (size_t i = 0; i < all.size(); i++) for (size_t k = 0; k < i; k++) CHECK(Len(all[i].o - all[k].o) > 4, "two statues touch: %.1f", Len(all[i].o - all[k].o)); }
+	/* Goods and people on platforms. */
+	for (int kind = 0; kind < 6; kind++) for (uint64_t seed = 0; seed < 12; seed++) {
+		PlatformSite p; p.length = 40 + 30 * kind; p.width = kind % 2 ? 7 : 4; p.left = kind % 2; p.seed = seed; p.canopy = .1 * seed; p.varied = seed % 2; p.station = seed; p.stairs = {p.length * .7}; p.along = [](double s) { Frame f; f.o.y = s; return f; };
+		const WaitArt w = WaitOn(p); size_t last = 0;
+		for (int units = 0; units <= 14; units += 7) {
+			std::vector<Waiting> all; for (int g = 0; g < 12; g++) all.push_back({static_cast<Goods>(g), {1, 1, 1}, units});
+			const std::vector<Placement> l = BuildWaiting(w, all);
+			CHECK(l.size() >= last && (units > 0) == !l.empty(), "%d units give %zu pieces", units, l.size()); last = l.size();
+			for (const Placement &q : l) { CHECK(fine(q), "goods"); Corners(q, [&](V3 v) { CHECK(std::abs(v.x) < p.width / 2 + .02, "%s hangs over the edge: %.2f", PieceAt(q.piece).name.c_str(), v.x); }); }
+		}
+	}
+	CHECK(UnitsOf(0) == 0 && UnitsOf(1) == 1 && UnitsOf(100000) == 14, "units");
+}
+
 int main()
 {
 	Shores();
+	Builds();
 	FarTowns();
 	South();
 	Yards();

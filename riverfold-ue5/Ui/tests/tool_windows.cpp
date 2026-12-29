@@ -1,6 +1,7 @@
 // The tools to build with: every panel, and a hand that uses all of them in a world with companies.
 #include "look.h"
 #include "rvui/tools.h"
+#include "rvui/measure.h"
 #include "rvui/vehicles.h"
 #include "rv/airfield.h"
 
@@ -186,6 +187,52 @@ static void TestUse(int nature)
 	Check(Unpack(Pack(*w->Freeze(), {}, 1, Threads), Threads, problem) != nullptr, "the game can still be saved and loaded " + problem);
 }
 
+/** Length, height difference and area: the same words everywhere, and right. */
+static void TestMeasure()
+{
+	auto w = Busy(3);
+	const uint8_t who = Largest(*w);
+	auto text = [](const std::vector<Row> &rows, const char *name) { for (const Row &r : rows) if (r.cells[0].text == name) return r.cells[1].text; return std::string(); };
+	/* A slope of its own: 100 m long, 5 m up. */
+	Measured m;
+	m.length = 100; m.rise = 5; m.steepest = 0.05;
+	Check(text(m.Rows(), "Length") == "100 m" && text(m.Rows(), "Height difference") == "5 m up" && text(m.Rows(), "Steepest") == "5%", "a slope in words");
+	m = {}; m.wide = 120; m.deep = 80; m.relief = 0.3; m.height = -2;
+	Check(text(m.Rows(), "Size") == "120 m x 80 m" && text(m.Rows(), "Area") == "9,600 m²" && text(m.Rows(), "Height difference") == "0.3 m" && text(m.Rows(), "Height") == "2 m below the sea", "an area in words");
+	Check(AreaText(34567) == "3.5 hectares" && AreaText(1234567) == "123 hectares" && AreaText(9999.6) == "1 hectare" && Measured{}.Rows().empty(), "large areas");
+	const Vec2 a{-400, 300}, b{200, -500};
+	const Measured line = AlongLand(w->land, a, b), area = OverArea(w->land, a, b), brush = AtBrush(w->land, a, 40);
+	Check(line.length == 1000 && std::abs(*line.rise - (w->land.Height(b.x, b.y) - w->land.Height(a.x, a.y))) < 1e-9 && *line.steepest >= std::abs(*line.rise) / 1000 - 1e-9, "over the land", *line.rise);
+	Check(area.wide == 600 && area.deep == 800 && *area.relief >= std::abs(*line.rise) - 1e-9 && *brush.height == w->land.Height(a.x, a.y), "in an area and below a brush", *area.relief);
+	/* Every tool that pulls tells it while it is pulled. */
+	int lines = 0, areas = 0, brushes = 0;
+	for (Window x : ALL) for (int tab = 0; tab < 4; tab++) {
+		Hand h = Take(*w, With(who, x, tab));
+		h = Use(*w, h, {a, true, true, 300, 0.05}).hand;
+		h = Use(*w, h, {b, true, true, 300, 0.05}).hand;
+		const Preview p = See(*w, h);
+		const std::string length = text(p.facts, "Length"), size = text(p.facts, "Size"), height = text(p.facts, "Height difference");
+		if (!p.shown) continue;
+		std::set<std::string> names;
+		for (const Row &r : p.facts) if (r.cells[0].text != "Left out" && !names.insert(r.cells[0].text).second) Check(false, "told twice: " + r.cells[0].text);
+		lines += length == "1 km" && !height.empty(); areas += size == "600 m x 800 m" && !height.empty(); brushes += !text(p.facts, "Height").empty();
+	}
+	Check(lines >= 4 && areas >= 3 && brushes == 3, "each tool that pulls or shapes tells it", lines * 100 + areas * 10 + brushes);
+	/* The tools of the game: the same words. */
+	Draft d;
+	d.ax = Mm(a.x); d.ay = Mm(a.y); d.bx = Mm(a.x + 200); d.by = Mm(a.y);
+	const Plan plan = MakePlan(w->land, *w->Net(), {}, d);
+	Taste t;
+	t.style.units = Style::Units::Imperial;
+	const Preview metric = TipOf(plan), feet = TipOf(plan, &t);
+	Check(metric.ok == plan.ok && !metric.problem.empty() == !plan.ok && text(metric.facts, "Length") == Number(plan.length, Measure::Metres).text && text(feet.facts, "Length").ends_with(" ft"), "a road that the game draws: " + text(metric.facts, "Length") + ", " + text(feet.facts, "Length"));
+	StationPlan s;
+	s.ok = true; s.length = 200; s.slope = 0.02; s.wagons = 10; s.cost = 1234500; s.fresh_station = true;
+	const Part panel = TipOf(s).Panel();
+	Check(text(panel.rows, "Price") == "$ 12,345" && text(panel.rows, "Length") == "200 m" && text(panel.rows, "Height difference") == "4 m" && text(panel.rows, "Slope") == "2%" && text(panel.rows, "Room for") == "10 wagons on each platform", "a station that the game places");
+	Check(!TipOf("Depot", false, "", {}, 0).problem.empty() && TipOf("Depot", true, "", {}, 5).cost == 5, "a depot");
+}
+
 /** Who a station serves, claimed track, and money that floats up. */
 static void TestHelp()
 {
@@ -325,6 +372,7 @@ int main(int argc, char **argv)
 	if (part.empty() || part == "use") rvui::TestUse(0);
 	if (part.empty() || part == "ships") rvui::TestUse(5);
 	if (part.empty() || part == "aircraft") rvui::TestUse(6);
+	if (part.empty() || part == "measure") rvui::TestMeasure();
 	if (part.empty() || part == "help") rvui::TestHelp();
 	if (part.empty() || part == "steps") rvui::TestSteps();
 	if (part.empty() || part == "designs") rvui::TestDesigns();

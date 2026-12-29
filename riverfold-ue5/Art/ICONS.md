@@ -1,6 +1,6 @@
 # Icons for buttons
 
-`rvart/icon.h` draws 218 icons in the warm miniature style: for the tools, the windows, the vehicles, orders, views of the map, weather and all 32 cargos. There are no meshes and no assets: code gives the pixels, like the [faces](FACES.md). All designs are our own.
+`rvart/icon.h` draws 238 icons in the warm miniature style: for the tools, the windows, the vehicles, orders, views of the map, weather and all 32 cargos. There are no meshes and no assets: code gives the pixels, like the [faces](FACES.md). All designs are our own.
 
 ```cpp
 IconArt art;
@@ -11,7 +11,7 @@ art.accent = ...;                     // Optional, linear: the colour of a compa
 std::vector<uint8_t> pixels = DrawIcon(art);   // RGBA, sRGB, alpha not multiplied, from the top row down.
 ```
 
-- **All in one texture:** `DrawIcons(64, 16, width, height)` gives one picture; icon `i` lies in column `i % 16` and row `i / 16`. All 218 take about half a second at 64 pixels, so do it once on a worker thread while the game loads. Then draw each with `DrawTexture` or `FCanvasTileItem` with `SE_BLEND_Translucent` and the UV of its cell.
+- **All in one texture:** `DrawIcons(64, 16, width, height)` gives one picture; icon `i` lies in column `i % 16` and row `i / 16`. All 238 take about half a second at 64 pixels, so do it once on a worker thread while the game loads. Then draw each with `DrawTexture` or `FCanvasTileItem` with `SE_BLEND_Translucent` and the UV of its cell.
 - In Unreal: `UTexture2D::CreateTransient(width, height, PF_R8G8B8A8)` with `SRGB` on, keep it in a `UPROPERTY`.
 - **Size:** draw at the size on the screen, so at `size * S` of the window. Icons are sharp from 24 pixels; 32 for small buttons, 48 to 64 for the bar. Without mips a texture of 64 looks rough at 24: make a second one of the right size.
 - **Not available:** draw the same icon with 35% opacity. Chosen: a lighter button behind it. The colours of the icon never have to change.
@@ -45,5 +45,10 @@ std::vector<uint8_t> pixels = DrawIcon(art);   // RGBA, sRGB, alpha not multipli
 | Views of the map (`MapView`): network, owners, towns, service, traffic, industries, flows | `Track`, `Owners`, `Towns`, `Catchment`, `Traffic`, `Industries`, `Flows` |
 | News (`NewsGroup`): arrivals, industries, companies, money, vehicles, accidents, towns, stations, advice | `Finish`, `Industries`, `Companies`, `Money`, `Train`, `Crash`, `Towns`, `Station`, `Info` |
 | Opinion of a town | `Happy`, `Fair`, `Sad` |
+| Favours of a town: adverts, road works, statue, new buildings, exclusive rights, bribe | `Adverts`, `RoadWorks`, `Statue`, `NewBuildings`, `Exclusive`, `Bribe` |
+| Map and views: heights, noise, see-through | `Heights`, `Noise`, `SeeThrough` |
+| Windows: keep open, roll up, unroll | `Pinned`, `RollUp`, `Unroll` |
+| Settings: full screen, keys, mouse, currency, quality of the picture, disasters, rules | `FullScreen`, `Keyboard`, `Mouse`, `Currency`, `Quality`, `Disaster`, `Rules` |
+| News of a first arrival | `Feast` |
 
 The rest is for windows that the game does not have yet: new game (`Dice`, `Settings`, `Rivals`), players (`Host`, `Players`, `Chat`, `Locked`), vehicles (`Refit`, `Service`, `Renew`, `Timetable`, `Group`, `Filter`, `Sort`), terrain (`Slope`, `Terrace`, `Cliff`, `Beach`, `Plant`, `Fell`, `BuyLand`) and so on. `NameOf` gives the names.
