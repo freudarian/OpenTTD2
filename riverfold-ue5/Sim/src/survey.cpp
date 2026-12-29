@@ -249,4 +249,28 @@ std::vector<uint32_t> DrawMap(const World &world, MapView view, Vec2 low, Vec2 h
 	return out;
 }
 
+/* ---------------------------------------------------------------- Vehicles */
+
+std::vector<Dot> DotsOn(const World &world, Vec2 low, Vec2 high)
+{
+	std::vector<Dot> out;
+	auto look = [&](const Dispatch *all, auto kind) {
+		if (all) all->LookAll([&](const Unit &u, Vec3 p) {
+			if (u.state == TrainState::InDepot || !(p.x >= low.x && p.y >= low.y && p.x <= high.x && p.y <= high.y)) return;
+			Dot d;
+			d.kind = kind(u); d.id = u.id; d.company = u.company; d.p = p;
+			d.mood = u.state == TrainState::Broken || u.state == TrainState::Crashed || u.trouble != Unit::Trouble::None ? Dot::Mood::Trouble : u.stopped || u.state == TrainState::AtStation ? Dot::Mood::Stands : Dot::Mood::Drives;
+			out.push_back(d);
+		});
+	};
+	look(world.Rail(), [](const Unit &) { return Dot::Kind::Train; });
+	look(world.Roads(), [](const Unit &u) {
+		const RoadModel &m = RoadModels()[static_cast<const RoadVehicle &>(u).model];
+		return m.tram ? Dot::Kind::Tram : SpecOf(m.load).group == CargoGroup::People ? Dot::Kind::Bus : Dot::Kind::Truck;
+	});
+	look(world.Fleet(), [](const Unit &) { return Dot::Kind::Ship; });
+	look(world.Air(), [](const Unit &) { return Dot::Kind::Aircraft; });
+	return out;
+}
+
 } // namespace rv
