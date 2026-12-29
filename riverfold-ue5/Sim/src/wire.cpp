@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstring>
 #include <deque>
 #include <mutex>
@@ -39,7 +40,7 @@ namespace {
 using Socket = SOCKET;
 using Watched = WSAPOLLFD;
 constexpr Socket NONE = INVALID_SOCKET;
-constexpr int QUIET = 0;
+constexpr int QUIET = 0, REFUSED = WSAECONNREFUSED;
 void Shut(Socket s) { closesocket(s); }
 int Error() { return WSAGetLastError(); }
 bool Later(int e) { return e == WSAEWOULDBLOCK || e == WSAEINTR || e == WSAEINPROGRESS; }
@@ -63,6 +64,7 @@ constexpr int QUIET = MSG_NOSIGNAL;
 #	else
 constexpr int QUIET = 0;
 #	endif
+constexpr int REFUSED = ECONNREFUSED;
 void Shut(Socket s) { ::close(s); }
 int Error() { return errno; }
 bool Later(int e) { return e == EWOULDBLOCK || e == EAGAIN || e == EINTR || e == EINPROGRESS; }
@@ -166,6 +168,8 @@ struct Wire::Works {
 	std::deque<News> news;
 	std::map<uint32_t, size_t> unread;
 	Socket ear = NONE;
+	uint32_t rounds = 0;                   ///< How often the thread has stopped waiting.
+	std::condition_variable round;
 	uint16_t port = 0;
 	uint32_t next = 1;
 	std::atomic<bool> stop{false};
@@ -191,7 +195,7 @@ struct Wire::Works {
 			Prepare(s);
 			if (::connect(s, reinterpret_cast<const sockaddr *>(&a), a.ss_family == AF_INET ? sizeof(sockaddr_in) : sizeof(sockaddr_in6)) != 0 && !Later(Error())) { Shut(s); continue; }
 			l.socket = s;
-			l.until = Seconds() + 8;
+			l.until = Seconds() + (l.others.empty() ? 8 : 3);
 			return true;
 		}
 		return false;
@@ -265,6 +269,8 @@ struct Wire::Works {
 			if (list.empty()) std::this_thread::sleep_for(std::chrono::milliseconds(3));
 			else Ask(list.data(), list.size(), 3);
 			const std::lock_guard hold(this->lock);
+			this->rounds++;
+			this->round.notify_all();
 			const double now = Seconds();
 			for (size_t i = 0; i < list.size(); i++) {
 				const auto got = list[i].revents;
@@ -276,15 +282,15 @@ struct Wire::Works {
 					int e = 0;
 					socklen_t size = sizeof e;
 					if (got) getsockopt(l.socket, SOL_SOCKET, SO_ERROR, reinterpret_cast<char *>(&e), &size);
-					if (got && e == 0 && (got & POLLOUT)) {
-						sockaddr_storage a{};
-						socklen_t length = sizeof a;
-						::getpeername(l.socket, reinterpret_cast<sockaddr *>(&a), &length);
+					/* Windows can call a line that failed ready, without an error yet. Only a real one has somebody on the other side. */
+					sockaddr_storage a{};
+					socklen_t length = sizeof a;
+					if (got && e == 0 && (got & POLLOUT) && ::getpeername(l.socket, reinterpret_cast<sockaddr *>(&a), &length) == 0) {
 						l.open = true;
 						this->news.push_back({News::What::Connected, ids[i], NameOf(a), {}});
 					} else if (got || now > l.until) {
 						Shut(l.socket); l.socket = NONE;
-						if (!this->Call(l)) this->End(ids[i], got && e ? Words(e) : "This computer does not answer.");
+						if (!this->Call(l)) this->End(ids[i], got ? Words(e ? e : REFUSED) : "This computer does not answer.");
 					}
 					continue;
 				}
@@ -348,10 +354,15 @@ uint16_t Wire::Port() const { const std::lock_guard hold(this->works->lock); ret
 
 void Wire::Deaf()
 {
-	const std::lock_guard hold(this->works->lock);
-	if (this->works->ear != NONE) Shut(this->works->ear);
-	this->works->ear = NONE;
-	this->works->port = 0;
+	Works &w = *this->works;
+	std::unique_lock hold(w.lock);
+	const Socket ear = w.ear;
+	w.ear = NONE;
+	w.port = 0;
+	if (ear == NONE) return;
+	/* While the thread still listens to it, the system goes on taking calls, that then nobody ever answers. It lets go within milliseconds. */
+	w.round.wait_for(hold, std::chrono::milliseconds(200), [&w, now = w.rounds] { return w.rounds != now; });
+	Shut(ear);
 }
 
 uint32_t Wire::Dial(const std::string &address)

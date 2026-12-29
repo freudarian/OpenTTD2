@@ -71,8 +71,11 @@ static void TestLines()
 	Here c;
 	Check(!c.wire.Listen(port).empty(), "a port can be used once");
 	a.wire.Deaf();
+	b.lines.clear();
+	const double called = Now();
 	b.wire.Dial(there);
-	Check(Until([&] { b.Poll(); return b.gone == 2; }) && !b.why.empty(), b.why);
+	const bool told = Until([&] { b.Poll(); return b.gone == 2; }, 20);
+	Check(told && b.lines.empty() && b.why.find("Nobody answers") != std::string::npos, "a closed game: " + b.why + " Times connected: " + std::to_string(b.lines.size()) + ", ms", Now() - called);
 	Check(a.wire.Listen(port).empty(), "the port is free again");
 	/* A slow side that never looks. */
 	b.lines.clear(); a.lines.clear(); a.gone = 0;
