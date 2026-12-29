@@ -2,6 +2,8 @@
 
 `Ui` is a small library in C++ without Unreal. For each window it says what to show and what each click does. The game draws it and passes on the clicks. It needs only `Sim`. The form is `Ui/include/rvui/sheet.h`.
 
+Which part to connect first, with what to check: [connect.md](connect.md).
+
 ## For the game
 
 1. Keep one `rvui::Ask` for each open window. It says which window, about what, and how the player looks at it: page, sorting, filter, chosen rows.

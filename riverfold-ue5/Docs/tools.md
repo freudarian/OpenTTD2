@@ -57,9 +57,20 @@ The game has the ready designs behind the V key. `Beside` changes them and makes
 - **Claimed track**: `Claimed(world, company, low, high)` for the rectangle in the picture, while the signal tool is in the hand. A few times in a second is enough.
 - **Money that floats up**: keep one `Till`, and call `Ring(world, company)` some times in a second. It gives a place and a text such as "+ $ 1,240" for each vehicle that was just paid. Under 0.1 ms with a hundred vehicles. Forget the `Till` when another game is loaded.
 
+## Measurements
+
+The same words for every tool, in `Ui/include/rvui/measure.h`: "Length", "Size" and "Area", "Height" above the sea, "Height difference", "Steepest".
+
+- The tools in this guide have them in `Preview::facts` already, as long as the button is down: a length for what goes along a line, two sides and an area for a rectangle, height and difference below a brush. The length is straight from where the button went down to the mouse; how much track or road changes stands in `what`.
+- For the tools of the game: `TipOf(plan, &taste)` for a road, track or canal, `TipOf(station plan, &taste)`, and `TipOf("Depot", ok, problem, where, cost, &taste)` for all else. Draw `Panel()` beside the mouse, as for the others. Brushes: `AtBrush(land, p, radius).Rows()`, each text through `Written`.
+- A piece shorter than 10 m does not count for the steepest, so a stone is not a hill. In a new road or track the slope of the plan itself counts.
+- From 10,000 m² an area is told in hectares.
+
+Test: `ui_tools_measure`.
+
 ## Wrappers
 
-`orders.cpp` (also the window `Orders`), `tools.cpp`, `ways.cpp`, `land.cpp`, `stops.cpp`, `beside.cpp`. `toolkit.h` is only for them.
+`orders.cpp` (also the window `Orders`), `tools.cpp`, `ways.cpp`, `land.cpp`, `stops.cpp`, `beside.cpp`, `measure.cpp`, `style.cpp`. `toolkit.h` is only for them.
 
 ## Choices that a player may notice
 

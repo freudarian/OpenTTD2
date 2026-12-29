@@ -1,5 +1,6 @@
 // Riverfold: tools for land and water: an area to clear, brushes, trees, land to buy, signs and rivers.
 #include "toolkit.h"
+#include "rvui/measure.h"
 #include "firm.h"
 #include "rv/canal.h"
 #include <algorithm>
@@ -110,8 +111,6 @@ static Preview ShapeWork(const Ground &g, const Terrain &land, const Hand &h)
 		}
 		const Vec3 a = h.ends[0], b = h.ends[1];
 		p.marks.push_back({Mark::Shape::Line, {a, b}, 2, Tone::Good, true});
-		const double far = (b.XY() - a.XY()).Length();
-		p.facts = {Fact("Slope", Say(std::to_string(std::lround(std::abs(b.z - a.z) / std::max(1.0, far) * 100)) + "%"))};
 		c.from_x = Mm(a.x); c.from_y = Mm(a.y); c.level = Mm(a.z); c.to_x = Mm(b.x); c.to_y = Mm(b.y); c.to_level = Mm(b.z);
 	} else if (tab == 3) {
 		const double water = WaterNear(land, h.at, radius + 20);
@@ -237,7 +236,7 @@ static Preview LandWork(const Ground &g, const Terrain &land, const Hand &h)
 	}
 	if (good.empty()) { p.problem = sell ? "You own no land here." : poor ? "You cannot pay for this land." : full ? "This land is not empty, or it belongs to somebody." : "You own this land already."; return p; }
 	Runs(p.marks, good, sell ? Tone::Bad : Tone::Good, 0);
-	p.facts.push_back(Fact("Size", Say(Count(int64_t(good.size()) * Lands::SQUARE * Lands::SQUARE) + " m²")));
+	p.facts.push_back(Fact(sell ? "To sell" : "To buy", Say(AreaText(double(good.size()) * Lands::SQUARE * Lands::SQUARE))));
 	if (full) p.facts.push_back(Fact("Left out", Say(Many(full, "square is", "squares are") + " not free", Tone::Warning)));
 	if (poor) p.facts.push_back(Fact("Left out", Say("no money for " + Many(poor, "square", "squares"), Tone::Warning)));
 	Finish(g, p, g.Cost(cost), false);
