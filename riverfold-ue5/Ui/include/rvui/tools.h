@@ -23,12 +23,14 @@ struct Mouse {
 	bool down = false;                     ///< The left button.
 	double far = 500;                      ///< Metres from the camera, for how near a click must be to a sign.
 	double seconds = 0;                    ///< Since the last frame.
+	bool other = false;                    ///< Ctrl is held: the other way to use a tool.
 };
 struct Hand {
 	Ask ask;                               ///< The tool with its options.
 	Vec2 at, from;                         ///< The mouse, and where the button went down.
 	bool over = false, down = false;
 	double far = 500;
+	bool other = false;
 	uint32_t held = 0;                     ///< A thing that is being pulled, such as a sign.
 	/* For brushes. */
 	uint32_t stroke = 0;
@@ -121,6 +123,9 @@ private:
 	std::map<uint64_t, int64_t> told;
 	bool open = false;
 };
+
+/** The way that a vehicle goes by its orders, to show while the window Orders is open: Ask::kind and Ask::about. */
+std::vector<Mark> Route(const rv::World &world, const Ask &ask);
 
 const std::vector<Maker> &ToolWindows();
 

@@ -79,10 +79,11 @@ bool Dispatch::Decide(const Unit &t, int32_t &order, const Scene &scene, Unit::T
 					case Ask::Speed: have = t.kmh; break;
 					case Ask::Age: have = age; break;
 					case Ask::YearsLeft: have = std::max(0, this->LifeOf(t) - age); break;
+					case Ask::BestReliability: have = this->BestOf(t, scene.economy.Today().year, scene.economy.clock.day) / 10000; break;
 					case Ask::ServiceDue: yes = this->Due(t, scene) != o.less; break;
 					default: yes = true; break;
 				}
-				if (o.ask <= Ask::YearsLeft) yes = o.less ? have < o.value : have >= o.value;
+				if (o.ask <= Ask::YearsLeft || o.ask == Ask::BestReliability) yes = o.less ? have < o.value : have >= o.value;
 				order = yes && o.jump >= 0 && o.jump < n ? o.jump : on;
 				asked = true;
 				continue;
@@ -170,6 +171,7 @@ std::vector<std::string> Dispatch::OddOf(const OrderList &list, const Scene &sce
 	/* Something to load for it somewhere. */
 	uint64_t carries = 0;
 	this->Each([&](const Unit &t) { if (t.list == list.id) for (const Hold &h : t.holds) if (h.room > 0) carries |= 1ull << int(h.kind); });
+	if (carries) for (const Order &o : list.orders) if (o.refit != NOTHING) carries |= 1ull << int(o.refit);
 	if (carries && stops > 1) {
 		bool loads = false, known = false;
 		for (const Order &o : list.orders) if (o.kind == OrderKind::Station && !o.pass && o.load != Loading::Nothing) if (auto s = scene.stations.all.find(o.target); s != scene.stations.all.end()) {
@@ -315,8 +317,9 @@ std::string Dispatch::NameOf(const Order &o, const Scene &scene) const
 		case OrderKind::NearestDepot: return "the nearest depot";
 		default: break;
 	}
-	static const char *what[] = {"the load is", "the reliability is", "the top speed is", "the age is", "the years left are", "", ""};
-	static const char *unit[] = {"%", "%", " km/h", " years", "", "", ""};
+	static const char *what[] = {"the load is", "the reliability is", "the top speed is", "the age is", "the years left are", "", "", "the best reliability is"};
+	static_assert(std::size(what) == size_t(Ask::COUNT));
+	static const char *unit[] = {"%", "%", " km/h", " years", "", "", "", "%"};
 	const std::string then = ", go on with order " + std::to_string(o.jump + 1);
 	if (o.ask == Ask::Always) return "Go on with order " + std::to_string(o.jump + 1);
 	if (o.ask == Ask::ServiceDue) return std::string(o.less ? "If no service is due" : "If a service is due") + then;

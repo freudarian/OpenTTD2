@@ -370,13 +370,13 @@ static void TestArea()
 	Check(Undone(w) == before, "one stroke is one step for undo");
 
 	/* Signs. */
-	r = w.Do({1, PutSign{0, Mm(p.x), Mm(p.y), "  Harbour here  "}}, Threads);
-	Check(r.ok && w.Signs().at(r.id).text == "Harbour here", "a sign");
+	r = w.Do({1, PutSign{0, Mm(p.x), Mm(p.y), "  Harbour here  ", false, 3}}, Threads);
+	Check(r.ok && w.Signs().at(r.id).text == "Harbour here" && w.Signs().at(r.id).colour == 3 && !w.Do({1, PutSign{0, Mm(p.x), Mm(p.y), "x", false, COLOURS + 1}}, Threads).ok, "a sign with a colour");
 	const uint32_t sign = r.id;
 	Check(!w.Do({2, PutSign{sign, 0, 0, "No"}, 2}, Threads).ok && !w.Do({1, PutSign{0, 0, 0, "two\nlines"}}, Threads).ok, "of others it stays as it is");
 	w.Do({1, BuyLand{Mm(p.x - 40), Mm(p.y - 40), Mm(p.x + 40), Mm(p.y + 40)}}, Threads);
 	auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
-	Check(copy && copy->Digest() == w.Digest() && copy->Signs().size() == 1 && copy->Bought()->At(p) == 1, "land and signs are saved " + why);
+	Check(copy && copy->Digest() == w.Digest() && copy->Signs().size() == 1 && copy->Signs().begin()->second.colour == 3 && copy->Bought()->At(p) == 1, "land and signs are saved " + why);
 	Check(w.Do({1, PutSign{sign, 0, 0, ""}}, Threads).ok && w.Signs().empty(), "and the sign goes");
 	/* Where lines cross at the same height, seen from both. */
 	for (const Kind kind : {Kind::Road, Kind::Track}) {
@@ -495,7 +495,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x39217762ed4e44ca;
+	constexpr uint64_t EXPECTED = 0x5645eb17a873357c;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);

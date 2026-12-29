@@ -302,6 +302,76 @@ std::vector<Plan> MakePlans()
 		OnRoof(p, 0, Kind::Chimney, {-2.6, -2.6, 4.0 + 2.3}, 0);
 		OnRoof(p, 1, Kind::Chimney, {-.7, 4.1, 3.1 + 2.4}, 0);
 	}
+	{
+		Plan &p = all[static_cast<int>(Body::Cabin)];
+		p.volumes = {{-3.6, 2.9, -4.8, 4.8, 0, 2.95, Roof::AlongY, .85}, {-.4, 4.3, -2.3, 2.3, 0, 3.05, Roof::AlongX, 1.0, false, 2.6}};
+		p.volumes[0].eaves = .7; p.volumes[1].eaves = .6;
+		Openings(p, 1, 0, 0, Kind::Door, .12, {-1.05});
+		Openings(p, 1, 0, 0, Kind::Window, 1.0, {.95});
+		Openings(p, 1, 0, 1, Kind::Attic, 3.55, {0});
+		Openings(p, 0, 0, 0, Kind::Window, 1.0, {-3.6, 3.6});
+		Openings(p, 0, 2, 0, Kind::Window, 1.0, {-3.0, 0, 3.0});
+		for (int side : {1, 3}) { Openings(p, 0, side, 0, Kind::Window, 1.0, {-1.5, 1.5}); Openings(p, 0, side, 1, Kind::Attic, 3.55, {0}); }
+		OnRoof(p, 0, Kind::Chimney, {-1.6, -3.2, 2.95 + 2.0 * .85}, 0);
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::Loft)];
+		p.volumes = {{-3.6, 3.2, -2.6, 2.6, 0, 2.85}, {-4.2, 4.2, -3.1, 3.1, 2.85, 5.5, Roof::AlongX, 1.0}};
+		p.volumes[1].eaves = .75;
+		Openings(p, 0, 0, 0, Kind::Door, .12, {-1.35});
+		Openings(p, 0, 0, 0, Kind::Window, 1.0, {1.1});
+		Openings(p, 1, 0, 1, Kind::Window, 3.65, {-1.55, 1.55});
+		Openings(p, 1, 0, 2, Kind::Attic, 6.2, {0});
+		for (int side : {1, 3}) { Openings(p, 0, side, 0, Kind::Window, 1.0, {-1.7, 1.7}); Openings(p, 1, side, 1, Kind::Window, 3.65, {-2.4, 0, 2.4}); }
+		Openings(p, 0, 2, 0, Kind::Window, 1.0, {0});
+		Openings(p, 1, 2, 1, Kind::Window, 3.65, {-1.5, 1.5});
+		OnRoof(p, 1, Kind::Chimney, {-1.8, .8, 5.5 + 2.2}, 0);
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::Lodge)];
+		p.volumes = {{-4.3, 1.6, -4.6, 4.6, 0, 3.2, Roof::AlongY, 1.7}, {-1.6, 4.2, .1, 4.3, 0, 3.4, Roof::AlongX, 1.75, false, 2.4}};
+		p.volumes[0].eaves = p.volumes[1].eaves = .55;
+		Openings(p, 0, 0, 0, Kind::Door, .12, {-1.2});
+		Openings(p, 0, 0, 0, Kind::Window, 1.0, {-3.2});
+		Openings(p, 1, 0, 0, Kind::WideWindow, .85, {0});
+		Openings(p, 1, 0, 1, Kind::Window, 4.1, {0});
+		Openings(p, 1, 3, 0, Kind::Window, 1.0, {1.5});
+		Openings(p, 1, 1, 0, Kind::Window, 1.0, {-1.4});
+		Openings(p, 0, 2, 0, Kind::Window, 1.0, {-3.0, 0, 3.0});
+		for (int side : {1, 3}) { Openings(p, 0, side, 0, Kind::Window, 1.0, {-1.5, 1.4}); Openings(p, 0, side, 1, Kind::Window, 4.0, {0}); }
+		OnRoof(p, 0, Kind::Dormer, {.75, -2.4, 3.2 + .85 * 1.7}, 0);
+		OnRoof(p, 0, Kind::Chimney, {-2.3, -3.4, 3.2 + 2.0 * 1.7}, 0);
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::ToyCake)];
+		p.volumes = {{-3.3, 3.2, -4.4, 4.4, 0, 3.0, Roof::AlongY, 1.3}, {-.2, 3.9, -1.9, 1.9, 0, 3.4, Roof::AlongX, 1.5, false, 2.6}};
+		p.volumes[0].eaves = .6;
+		Openings(p, 1, 0, 0, Kind::Door, .12, {0});
+		Openings(p, 1, 0, 1, Kind::Attic, 3.85, {0});
+		Openings(p, 0, 0, 0, Kind::Window, 1.0, {-3.15, 3.15});
+		Openings(p, 0, 2, 0, Kind::Window, 1.0, {-2.8, 0, 2.8});
+		for (int side : {1, 3}) { Openings(p, 0, side, 0, Kind::Window, 1.0, {-1.5, 1.5}); Openings(p, 0, side, 1, Kind::Attic, 3.9, {0}); }
+		OnRoof(p, 0, Kind::Chimney, {-1.3, -2.9, 3.0 + 2.0 * 1.3}, 0);
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::ToyBlocks)];
+		p.volumes = {{-4.0, 3.8, -4.5, 4.5, 0, 3.15, Roof::Hipped, .45}, {-2.6, 2.2, -2.6, 2.6, 3.15, 6.5, Roof::Hipped, 1.25}};
+		Openings(p, 0, 0, 0, Kind::Door, .12, {0});
+		Openings(p, 0, 0, 0, Kind::Window, 1.0, {-3.1, -1.6, 1.6, 3.1});
+		Openings(p, 0, 2, 0, Kind::Window, 1.0, {-2.8, 0, 2.8});
+		for (int side : {1, 3}) Openings(p, 0, side, 0, Kind::Window, 1.0, {-2.0, 2.0});
+		for (int side : {0, 2}) Openings(p, 1, side, 1, Kind::Window, 4.65, {-1.3, 1.3});
+		for (int side : {1, 3}) Openings(p, 1, side, 1, Kind::Window, 4.65, {0});
+	}
+	{
+		Plan &p = all[static_cast<int>(Body::ToyTower)];
+		p.volumes = {{-3.1, 3.1, -3.0, 3.0, 0, 7.9, Roof::Hipped, 1.7}};
+		p.volumes[0].eaves = .65;
+		Openings(p, 0, 0, 0, Kind::Door, .12, {-1.3});
+		Openings(p, 0, 0, 0, Kind::Window, 1.0, {1.3});
+		for (int floor : {1, 2}) for (int side = 0; side < 4; side++) Openings(p, 0, side, floor, Kind::Window, floor == 1 ? 3.6 : 6.1, {-1.3, 1.3});
+		for (int side = 1; side < 4; side++) Openings(p, 0, side, 0, Kind::Window, 1.0, {-1.3, 1.3});
+	}
 	return all;
 }
 
@@ -309,7 +379,7 @@ std::vector<Plan> MakePlans()
 
 Piece PieceAt(int i)
 {
-	static const char *const BODY[] = {"Gable", "Cottage", "Merchant", "Shop", "Corner", "Station", "Farm", "Row", "Inn", "Chapel", "Church", "School", "Villa", "Twin", "Workshop"}, *const FINISH[] = {"Plaster", "Brick", "Timber", "Boards", "Stone"}, *const COVER[] = {"Pantile", "Slate"};
+	static const char *const BODY[] = {"Gable", "Cottage", "Merchant", "Shop", "Corner", "Station", "Farm", "Row", "Inn", "Chapel", "Church", "School", "Villa", "Twin", "Workshop", "Cabin", "Loft", "Lodge", "ToyCake", "ToyBlocks", "ToyTower"}, *const FINISH[] = {"Plaster", "Brick", "Timber", "Boards", "Stone", "Log", "Block", "Cake"}, *const COVER[] = {"Pantile", "Slate"};
 	static const char *const OTHER[] = {
 		"Window_Casement", "Window_Sash", "Window_Leaded", "Window_Tall", "Window_Attic", "Window_Shop", "Window_Blind", "Door_Panels", "Door_Planks", "Door_Glass", "Door_Half", "Shutters", "FlowerBox", "Dormer", "Oriel", "Hood", "Porch", "WallLamp", "Awning",
 		"Sign_Baker", "Sign_Cafe", "Sign_Florist", "Sign_Books", "Chimney_Two", "Chimney_Wide", "Chimney_One", "Vane", "Step", "Ivy", "Pickets", "Gate", "Hedge", "Bush", "Flowers", "Bench", "Barrel", "Pots", "Logs", "Crates", "Bicycle", "Laundry", "StreetLamp", "Tree_Oak", "Tree_Birch", "Tree_Spruce", "Tree_Pine", "Tree_Poplar", "Tree_Willow", "Tree_Apple", "Plant_Hazel", "Plant_Gorse", "Plant_Fern", "Plant_Reeds", "Plant_Grass", "Plant_Meadow", "Rock_Boulder", "Rock_Group", "Rock_Ledge", "Stump",

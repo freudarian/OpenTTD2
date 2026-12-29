@@ -37,7 +37,11 @@ Marks: `Line` has a width and may have arrows. `Area` has corners. `Circle` has 
 | `Points` 315 | click | page: on the ground, in the air | Waypoints for trains and road vehicles, buoys, and points for aircraft. A click on one renames it or takes it away. |
 | `Demolish` 316 | click | | The remove tool of the game. Only for `Removal`. |
 
-Good width for all of them: 460, in units of a screen that is 1080 high. `Beside` and `Airfield`: 620.
+Good width for all of them: 520, in units of a screen that is 1080 high. `Beside` and `Airfield`: 620.
+
+### Stops for orders
+
+`AddOrders` 318: `kind` and `about` a vehicle, `other` one more than the place where the next stop comes. It opens from the window `Orders`, and is not in the window with all tools. A click takes what is nearest: a station within 6% of the distance to the camera (40 to 400 m), and a waypoint, buoy or depot within half of that. With `Mouse::other` (Ctrl) a click takes only that platform, stop or dock, and for aircraft it puts a new point there. The preview shows the whole way with numbers, and why a stop is not possible: too far for an aircraft, of another company, or twice the same.
 
 ## Designs beside a line
 
@@ -55,7 +59,7 @@ The game has the ready designs behind the V key. `Beside` changes them and makes
 
 ## Wrappers
 
-`tools.cpp`, `ways.cpp`, `land.cpp`, `stops.cpp`, `beside.cpp`. `toolkit.h` is only for them.
+`orders.cpp` (also the window `Orders`), `tools.cpp`, `ways.cpp`, `land.cpp`, `stops.cpp`, `beside.cpp`. `toolkit.h` is only for them.
 
 ## Choices that a player may notice
 

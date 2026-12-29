@@ -36,11 +36,11 @@ static const std::vector<Form> &Forms()
 	static const std::vector<Form> all = {
 		{Setting::FirstYear, T::Game, Shown::Year}, {Setting::LastYear, T::Game, Shown::Year}, {Setting::DayLength, T::Game, Shown::Pace},
 		{Setting::Climate, T::Game, Shown::Words, 1, {"Mild", "North", "South", "Toy world"}},
-		{Setting::Unlimited, T::Game, Shown::Switch}, {Setting::Creative, T::Game, Shown::Switch},
+		{Setting::Unlimited, T::Game, Shown::Switch}, {Setting::Creative, T::Game, Shown::Switch}, {Setting::OldModels, T::Game, Shown::Switch},
 		{Setting::StartLoan, T::Money, Shown::Thousands, 250}, {Setting::MostLoan, T::Money, Shown::Thousands, 250}, {Setting::Interest, T::Money, Shown::Hundredths, 25},
 		{Setting::BuildingCosts, T::Money, Shown::Percent, 10}, {Setting::RunningCosts, T::Money, Shown::Percent, 10},
 		{Setting::Inflation, T::Money, Shown::Switch}, {Setting::Recessions, T::Money, Shown::Switch}, {Setting::NetworkCosts, T::Money, Shown::Switch},
-		{Setting::Subsidies, T::Money, Shown::Switch}, {Setting::SubsidyFactor, T::Money, Shown::Percent, 50}, {Setting::SubsidyYears, T::Money, Shown::Count}, {Setting::BuyHealthy, T::Money, Shown::Switch},
+		{Setting::Subsidies, T::Money, Shown::Switch}, {Setting::SubsidyFactor, T::Money, Shown::Percent, 50}, {Setting::SubsidyYears, T::Money, Shown::Count}, {Setting::BuyHealthy, T::Money, Shown::Switch}, {Setting::FirstShare, T::Money, Shown::Percent, 5},
 		{Setting::Industries, T::Land, Shown::Percent, 10}, {Setting::Production, T::Land, Shown::Words, 1, {"Frozen", "Smooth", "Lively"}}, {Setting::Founding, T::Land, Shown::Words, 1, {"No", "Choose a place", "Search for mines", "Both"}},
 		{Setting::Disasters, T::Land, Shown::Switch}, {Setting::Flooding, T::Land, Shown::Switch},
 		{Setting::Councils, T::Towns, Shown::Words, 1, {"Friendly", "Normal", "Strict"}}, {Setting::AirportRule, T::Towns, Shown::Words, 1, {"No limit", "By noise", "A number"}}, {Setting::AirportsPerTown, T::Towns, Shown::Count},
@@ -197,7 +197,7 @@ static std::vector<Part> Likes(const Ask &ask, bool songs)
 	const std::vector<Song> &all = Songs();
 	const bool plays = now.song >= 0 && size_t(now.song) < all.size();
 	music.buttons.push_back(Press(33, "Play", "Player", "A small window with the buttons for the music", Go(Open(ask, Window::Music))));
-	music.buttons.push_back(Grey(Press(32, "Next", "Next song", plays ? "Now: " + all[size_t(now.song)].Name() + ", by " + all[size_t(now.song)].Artist() : "Play another song", skip), silent));
+	music.buttons.push_back(Grey(Press(32, "NextSong", "Next song", plays ? "Now: " + all[size_t(now.song)].Name() + ", by " + all[size_t(now.song)].Artist() : "Play another song", skip), silent));
 
 	static const char *const NAMES[] = {"Vehicles", "Places", "Weather", "Events", "Building"}, *const ICONS[] = {"Train", "Industries", "Rain", "News", "Track"};
 	static const char *const TIPS[] = {"Volume of engines, wheels and horns", "Volume of industries, towns and nature", "Volume of rain, wind and thunder", "Volume of arrivals, money and warnings", "Volume of building and clicks"};

@@ -834,6 +834,28 @@ static void TestYard()
 	Check(r.cars[0].model == Test::Model("Juniper") && r.name == "Old Faithful" && r.group == inner && r.list == list, "after one round a new engine, with the same name, orders and group");
 	Check(r.made.length <= before && r.cars.size() == 6, "a longer engine: the last wagon goes, so that it still fits", r.made.length);
 	Check(t.T(other).cars[0].model == 0, "others keep their engine");
+	/* Groups inside groups, and those that stay apart. */
+	const uint32_t third = t.Do(MakeGroup{"Third", 0}).id;
+	Check(!t.Do(MoveGroup{g, inner}).ok && !t.Do(MoveGroup{g, g}).ok && !t.Do(MoveGroup{g, 9999}).ok && !t.Do(MoveGroup{9999, 0}).ok, "a group doesn't go into itself");
+	Check(t.Do(MoveGroup{inner, third}).ok && t.rail.groups.at(inner).parent == third && t.Do(MoveGroup{g, inner}).ok && !t.Do(MoveGroup{third, g}).ok, "a group moves with everything inside");
+	Check(t.Do(MoveGroup{g, 0}).ok && t.Do(MoveGroup{inner, g}).ok, "and back");
+	t.Do(ChangeGroup{g, "", false, 5});
+	Check(t.rail.ColourOf(t.T(x)) == 5 && t.rail.ColourOf(t.T(other)) == -1, "a colour also holds for the groups inside");
+	t.Do(ChangeGroup{inner, "", false, 7});
+	Check(t.rail.ColourOf(t.T(x)) == 7, "unless they have their own");
+	const uint16_t juniper = Test::Model("Juniper"), wagon = Test::Model("Coal wagon"), next = Test::Model("Grain wagon");
+	(void)wagon; (void)next;
+	t.Do(ReplaceModel{g, 0, 0, true});
+	t.Do(ReplaceModel{0, 0, juniper});
+	Check(t.rail.RuleOf(1, inner, 0) && t.Do(KeepApart{g, true}).ok && !t.rail.RuleOf(1, inner, 0) && t.rail.RuleOf(1, 0, 0) && t.rail.RuleOf(1, third, 0), "a group apart, and those inside it, stay out of a rule for the company");
+	t.Do(ReplaceModel{g, 0, juniper});
+	Check(t.rail.RuleOf(1, inner, 0) && t.rail.RuleOf(1, inner, 0)->group == g, "but its own rule holds");
+	t.Do(KeepApart{g, false}); t.Do(ReplaceModel{g, 0, 0, true}); t.Do(ReplaceModel{0, 0, 0, true});
+	/* The same late. */
+	t.T(x).late = 500; t.T(other).late = 300;
+	Check(t.Do(ResetLate{x}).ok && t.T(x).late == 0 && t.T(other).late == 300, "on time again");
+	const uint32_t twin = t.Do(CopyTrain{x, 0, true}).id;
+	if (twin) { t.T(x).late = t.T(twin).late = 77; Check(t.Do(ResetLate{x, true}).ok && t.T(x).late == 0 && t.T(twin).late == 0 && t.T(other).late == 300, "and all with the same orders"); t.Do(SellCars{twin}); } else Check(false, "a twin");
 
 	/* Service and breakdowns. */
 	Settings many = Quiet();
@@ -868,6 +890,34 @@ static void TestYard()
 	o.Do(Renewal{true, 0});
 	o.Run(9000);
 	Check(o.T(y).cars[0].built > first && o.T(y).cars[1].built < o.T(y).cars[0].built, "with renewal it gets the same engine new, and the wagons stay");
+	/* Some months earlier or later, and rules only for old ones. */
+	Check(!o.Do(Renewal{true, 0, 25}).ok && !o.Do(Renewal{true, 0, -25}).ok, "at most two years earlier or later");
+	const int32_t life = TrainModels()[o.T(y).cars[0].model].life * 365;
+	auto now_with = [&](int32_t age, int32_t months) {
+		o.Do(Renewal{true, 0, months});
+		o.T(y).cars[0].built = o.e.clock.day - age;
+		const int32_t was = o.T(y).cars[0].built;
+		o.Run(9000);
+		return o.T(y).cars[0].built != was;
+	};
+	Check(!now_with(life - 200, 0) && now_with(life - 200, -12), "renewed a year before it is too old");
+	Check(!now_with(life + 100, 12) && now_with(life + 500, 12), "or a year after");
+	o.Do(Renewal{false, 0, 0});
+	while (o.e.Today().year < 1957) { o.e.clock.tick += 50; o.e.clock.calendar++; }
+	const uint16_t was_model = o.T(y).cars[0].model;
+	o.T(y).cars[0].built = o.e.clock.day - 3000;
+	Check(o.Do(ReplaceModel{0, was_model, Test::Model("Juniper"), false, true, true}).ok, "a rule for old ones");
+	o.Run(9000);
+	const bool waits = o.T(y).cars[0].model == was_model;
+	o.T(y).cars[0].built = o.e.clock.day - life - 10;
+	o.Run(9000);
+	Check(waits && o.T(y).cars[0].model == Test::Model("Juniper"), "it waits until the engine is old");
+	/* A question about the best that is still possible. */
+	std::vector<Order> ask = o.rail.lists.at(o.T(y).list).orders;
+	Order best;
+	best.kind = OrderKind::If; best.ask = Ask::BestReliability; best.less = true; best.value = 101; best.jump = 0;
+	ask.push_back(best);
+	Check(o.Do(SetOrders{y, ask}).ok, "best reliability as a question");
 	Facts f = o.rail.FactsOf(1, o.e.clock.day);
 	Check(f.vehicles == 1 && f.property > 0, "the company knows what its trains are worth", double(f.property) / 100);
 }
@@ -979,13 +1029,54 @@ static void TestSame()
 	}
 	Check(a.rail.Digest() == b.rail.Digest() && a.e.Digest() == b.e.Digest(), "and every train goes on in the same way");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)a.rail.Digest());
-	constexpr uint64_t EXPECTED = 0x59004c1b95713958;
+	constexpr uint64_t EXPECTED = 0x79ab78322fb9fe01;
 	Check(a.rail.Digest() == EXPECTED, "the same as on every other computer");
 }
 
 /** What came later: names and offers of models, old wagons, forecasts, platforms for one line, tracks of others, sharing cargo. */
 static void TestMore()
 {
+	/* Coal there and iron ore back: the wagons change at the stations. The second train is too long for its platforms. */
+	for (int wagons : {6, 16}) {
+		Settings s = Quiet();
+		s[Setting::TrainLength] = 600;
+		Line t(3000, s);
+		t.Add(Works::CoalMine, 100, 120); t.Add(Works::Steelworks, 100, -160);
+		t.Add(Works::IronMine, 3300, 120); t.Add(Works::PowerStation, 3300, -160);
+		const uint32_t id = t.Buy(t.depot, "Kestrel", "Coal wagon", wagons);
+		Order there = t.To(t.a, Loading::FullAny), back = t.To(t.b, Loading::FullAny);
+		there.refit = Cargo::Coal; back.refit = Cargo::IronOre;
+		Check(t.Do(SetOrders{id, {there, back}}).ok, "orders that change the wagons at a station");
+		int turns = 0;
+		bool pure = true;
+		Cargo now = t.T(id).holds[0].kind;
+		const bool fine = t.Run(60000, [&] {
+			const RealTrain &x = t.T(id);
+			for (const Hold &h : x.holds) { pure &= h.kind == x.holds[0].kind; for (const Packet &p : h.load.packets) pure &= p.kind == h.kind; }
+			if (x.holds[0].kind != now) { now = x.holds[0].kind; turns++; }
+		});
+		Check(fine && turns >= 3, std::to_string(wagons) + " wagons change for coal and iron ore in turn", turns);
+		Check(pure, "all of them, and nothing stands in the wrong wagon");
+		Check(t.Balanced() && t.e.lost[int(Cargo::Coal)] >= 0, "nothing appears or disappears");
+		Check(t.e.delivered[int(Cargo::Coal)] > 0 && t.e.delivered[int(Cargo::IronOre)] > 0, "both arrive", double(t.e.delivered[int(Cargo::IronOre)]));
+		/* What nobody takes stays aboard, and those wagons stay as they are. */
+		Order keep = t.To(t.b, Loading::Available, Unloading::Keep);
+		keep.refit = Cargo::IronOre;
+		t.Do(SetOrders{id, {there, keep}});
+		t.Run(30000);
+		Check(t.Balanced() && t.News(NewsKind::TrainLost) == 0, "a full train does not change");
+	}
+	{
+		/* Models after their last year. */
+		Settings s = Quiet();
+		s[Setting::FirstYear] = 1970;
+		Line now(3000, s);
+		s[Setting::OldModels] = 1;
+		Line old(3000, s);
+		uint16_t gone = 0xFFFF;
+		for (size_t i = 0; i < TrainModels().size() && gone == 0xFFFF; i++) if (TrainModels()[i].engine && TrainModels()[i].until < now.e.Today().year) gone = uint16_t(i);
+		Check(gone != 0xFFFF && !now.Do(BuyTrain{now.depot, {gone}, 0}).ok && old.Do(BuyTrain{old.depot, {gone}, 0}).ok, "an old model stays for sale when that is chosen", now.e.Today().year);
+	}
 	{
 		Line t;
 		const uint16_t kestrel = t.Model("Kestrel"), comet = t.Model("Comet");

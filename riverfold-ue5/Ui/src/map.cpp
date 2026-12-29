@@ -38,6 +38,21 @@ static double GoodFor(MapView view)
 	}
 }
 
+/* Ask::filter from 3: hidden companies, industries (two numbers) and cargo (two numbers), one bit for each. */
+static constexpr size_t COMPANIES_AT = 3, WORKS_AT = 4, CARGO_AT = 6;
+static constexpr int BITS = 31;
+static bool Hidden(const Ask &ask, size_t at, int n) { return n >= 0 && n < 2 * BITS && (ask.Filter(at + size_t(n / BITS)) >> (n % BITS) & 1); }
+static Ask Flip(const Ask &ask, size_t at, int n) { const size_t i = at + size_t(n / BITS); return ask.With(i, int32_t(uint32_t(ask.Filter(i)) ^ 1u << (n % BITS))); }
+static MapHide HideOf(const Ask &ask)
+{
+	MapHide h;
+	h.companies = uint32_t(ask.Filter(COMPANIES_AT));
+	for (int k = 0; k < std::min(WorksEnd(), 2 * BITS); k++) if (Hidden(ask, WORKS_AT, k)) h.works.push_back(Works(k));
+	for (int k = 0; k < std::min(CargosEnd(), 2 * BITS); k++) if (Hidden(ask, CARGO_AT, k)) h.cargo.push_back(Cargo(k));
+	return h;
+}
+bool MapWindow::Quiet(Works kind) const { return this->view == MapView::Industries && std::binary_search(this->hide.works.begin(), this->hide.works.end(), kind); }
+
 /* ---------------------------------------------------------------- The place */
 
 double MapWindow::Closest() const { return std::min(CLOSEST, this->Furthest()); }
@@ -101,7 +116,11 @@ void MapWindow::Take(const Ask &ask)
 	this->hidden = ask.Filter(0);
 	this->only_mine = ask.Filter(1) != 0;
 	this->names = ask.Filter(2) == 0;
-	if (view == this->view && ask.company == this->company) return;
+	if (ask.about != this->town) { this->town = ask.about; this->go = ask.about != 0; }
+	const MapHide hide = HideOf(ask);
+	const bool same = hide == this->hide;
+	this->hide = hide;
+	if (view == this->view && ask.company == this->company && same) return;
 	this->view = view;
 	this->company = ask.company;
 	this->over_old = true;
@@ -161,6 +180,11 @@ void MapWindow::Update(const World &world, double seconds, const Parallel &paral
 {
 	if (!world.Map()) return;
 	if (!this->bounded) this->Whole(world);
+	if (this->go) {
+		/* A town that the player wants to see, with the land around it. */
+		this->go = false;
+		if (auto t = world.Cities()->list.find(this->town); t != world.Cities()->list.end()) { this->metres = 5000.0 / this->width; this->GoTo(t->second.Centre()); }
+	}
 	this->rest += seconds; this->age += seconds; this->since += seconds;
 	if (this->age > GoodFor(this->view)) this->over_old = true;
 	if (this->pale != (!this->water && this->view != MapView::Network)) this->Colour();
@@ -186,7 +210,7 @@ void MapWindow::Update(const World &world, double seconds, const Parallel &paral
 			const int to = std::min(p.height, this->over_row + rows);
 			Vec2 low, high;
 			strip(p, this->over_row, to, low, high);
-			const std::vector<uint32_t> part = this->water ? DrawWater(world, this->ship, low, high, p.width, to - this->over_row, this->from.x < 1e8 ? &this->from : nullptr) : DrawMap(world, this->view, low, high, p.width, to - this->over_row, this->company, colours);
+			const std::vector<uint32_t> part = this->water ? DrawWater(world, this->ship, low, high, p.width, to - this->over_row, this->from.x < 1e8 ? &this->from : nullptr) : DrawMap(world, this->view, low, high, p.width, to - this->over_row, this->company, colours, this->hide);
 			std::copy(part.begin(), part.end(), p.pixels.begin() + ptrdiff_t(this->over_row) * p.width);
 			this->over_row = to;
 		} while (this->over_row < p.height && time());
@@ -221,7 +245,7 @@ std::vector<MapMark> MapWindow::Marks(const World &world) const
 	std::vector<MapMark> out;
 	std::map<uint8_t, uint32_t> colours;
 	for (const Dot &d : DotsOn(world, this->PlaceOf(0, this->height), this->PlaceOf(this->width, 0))) {
-		if (d.kind >= Dot::Kind::COUNT || (this->hidden >> int(d.kind) & 1) || (this->only_mine && d.company != this->company)) continue;
+		if (d.kind >= Dot::Kind::COUNT || (this->hidden >> int(d.kind) & 1) || (this->only_mine && d.company != this->company) || (d.company < 32 && this->hide.companies >> d.company & 1)) continue;
 		auto [c, fresh] = colours.insert({d.company, 0});
 		if (fresh) c->second = this->ColourOf(world, d.company);
 		MapMark m;
@@ -249,7 +273,7 @@ std::vector<MapName> MapWindow::Names(const World &world, double letter) const
 	/* Towns first, the largest before the others. From near also stations and industries. */
 	for (auto &[id, t] : world.Cities()->list) add((int64_t(1) << 40) + t.people, t.people >= 4000 ? MapName::Kind::City : MapName::Kind::Town, t.Centre(), t.name, id, 0);
 	if (this->metres < 12) for (auto &[id, s] : world.Stops()->all) if (!s.part_of && (!this->only_mine || s.company == this->company)) add((int64_t(1) << 30) + (s.company == this->company ? 1000000 : 0) - int64_t(id), MapName::Kind::Station, {s.x / 1000.0, s.y / 1000.0}, s.name, id, letter * 1.8);
-	if (this->metres < 16) for (auto &[id, i] : world.Money()->industries) if (!i.gone && i.site) add(-int64_t(id), MapName::Kind::Industry, i.site->Middle(), i.name, id, letter * 1.8);
+	if (this->metres < 16) for (auto &[id, i] : world.Money()->industries) if (!i.gone && i.site && !this->Quiet(i.kind)) add(-int64_t(id), MapName::Kind::Industry, i.site->Middle(), i.name, id, letter * 1.8);
 	std::sort(wishes.begin(), wishes.end(), [](const Wish &a, const Wish &b) { return a.weight != b.weight ? a.weight > b.weight : a.name.id < b.name.id; });
 	const double high = letter * 2.4;
 	auto wide = [&](const MapName &n) {
@@ -330,7 +354,7 @@ MapHit MapWindow::At(const World &world, double x, double y) const
 		auto c = world.Money()->companies.find(s.company);
 		hit.more = c == world.Money()->companies.end() ? "For everybody" : c->second.name;
 	}
-	for (auto &[id, i] : world.Money()->industries) if (!i.gone && i.site && near(i.site->Middle(), std::max(3.0, SpecOf(i.kind).half_width / this->metres))) {
+	for (auto &[id, i] : world.Money()->industries) if (!i.gone && i.site && !this->Quiet(i.kind) && near(i.site->Middle(), std::max(3.0, SpecOf(i.kind).half_width / this->metres))) {
 		hit.what = MapHit::What::Industry; hit.id = id; hit.place = i.site->Middle(); hit.name = i.name; hit.more.clear();
 		if (SpecOf(i.kind).type == WorksClass::Producer) hit.more = std::to_string(i.Carried(12) / 10) + "% taken away in the last year";
 	}
@@ -346,6 +370,15 @@ MapHit MapWindow::At(const World &world, double x, double y) const
 
 /* ---------------------------------------------------------------- The buttons and the legend */
 
+/** A click on this row of the legend hides it, or shows it again. */
+static void Turn(Row &r, const Ask &ask, size_t at, int n)
+{
+	const bool off = Hidden(ask, at, n);
+	r.picked = !off;
+	if (off) for (Cell &c : r.cells) c.tone = Tone::Dim;
+	r.cells[0].tip = off ? "Hidden. Click to show it" : "Click to hide it";
+	r.act = Go(Flip(ask, at, n));
+}
 static Sheet MakeMap(const World &w, const Ask &given)
 {
 	Ask ask = given;
@@ -371,10 +404,41 @@ static Sheet MakeMap(const World &w, const Ask &given)
 		std::vector<const Company *> all;
 		for (auto &[id, c] : w.Money()->companies) all.push_back(&c);
 		std::stable_sort(all.begin(), all.end(), [&](const Company *a, const Company *b) { return (a->id == ask.company) > (b->id == ask.company); });
-		for (const Company *c : all) { Row r = Sentence(c->name); r.key = 1000u + c->id; r.cells[0].company = c->id; r.cells[0].colour = c->colours[0]; if (c->id == ask.company) r.cells[0].tone = Tone::Title; legend.rows.push_back(r); }
+		for (const Company *c : all) { Row r = Sentence(c->name); r.key = 1000u + c->id; r.cells[0].company = c->id; r.cells[0].colour = c->colours[0]; if (c->id == ask.company) r.cells[0].tone = Tone::Title; if (c->id < BITS) Turn(r, ask, COMPANIES_AT, c->id); legend.rows.push_back(r); }
 		key(0x8a8a8a, "Towns and nobody");
 	}
 	s.parts.push_back(legend);
+
+	/* What can be switched on and off. */
+	if (view == MapView::Industries || view == MapView::Flows) {
+		const bool works = view == MapView::Industries;
+		const size_t at = works ? WORKS_AT : CARGO_AT;
+		std::map<int, int> there;          // How many industries, or how much travels in a month.
+		if (works) { for (auto &[id, i] : w.Money()->industries) if (!i.gone && i.site) there[int(i.kind)]++; }
+		else for (auto &[way, flow] : w.Stops()->flows) if (flow.month > 0) there[int(way.kind)] += flow.month;
+		Part list;
+		list.kind = Part::Kind::Table; list.title = works ? "Industries" : "Cargo"; list.empty = works ? "There are no industries." : "Nothing travels yet.";
+		list.columns = {Title(ask, 0, works ? "Kind" : "Cargo", "Building materials", false, true), Title(ask, 0, works ? "Number" : "In a month", "10,000", true)};
+		Ask none = ask, every = ask;
+		bool any = false, whole = true;
+		for (auto &[k, much] : there) {
+			if (k >= 2 * BITS) continue;
+			const bool off = Hidden(ask, at, k);
+			any |= off; whole &= off;
+			if (off) every = Flip(every, at, k); else none = Flip(none, at, k);
+			Row r;
+			r.key = uint64_t(k) + 1;
+			Cell name = Say(works ? SpecOf(Works(k)).name : SpecOf(Cargo(k)).name);
+			if (!name.text.empty() && name.text[0] >= 'a' && name.text[0] <= 'z') name.text[0] = char(name.text[0] - 'a' + 'A');
+			if (!works) name.icon = IconOf(Cargo(k));
+			r.cells = {name, Number(much, Measure::Count)};
+			Turn(r, ask, at, k);
+			list.rows.push_back(std::move(r));
+		}
+		list.total = int32_t(list.rows.size());
+		list.buttons = {Grey(Press(40, "Look", "All", "Show all of them", Go(every)), any ? "" : "All are shown."), Grey(Press(41, "Filter", "None", "Hide all of them, to choose a few", Go(none)), whole ? "All are hidden." : "")};
+		s.parts.push_back(std::move(list));
+	}
 
 	Part show;
 	show.kind = Part::Kind::Buttons;

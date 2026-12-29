@@ -26,7 +26,7 @@ set(RVUI_ICONS "${CMAKE_CURRENT_SOURCE_DIR}/../Art/include/rvart/icon.h" CACHE F
 add_executable(vehicle_windows tests/vehicle_windows.cpp)
 target_link_libraries(vehicle_windows PRIVATE rvui Threads::Threads)
 target_compile_definitions(vehicle_windows PRIVATE ICONS="${RVUI_ICONS}")
-foreach(part look press ships aircraft wagons large)
+foreach(part look press ships aircraft wagons orders large)
     add_test(NAME ui_vehicles_${part} COMMAND vehicle_windows ${part})
 endforeach()
 # The windows of the maps thread: each file is one test.

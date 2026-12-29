@@ -323,7 +323,7 @@ void Traffic::Arrive(RoadVehicle &v, Scene &scene)
 	c.stop = this->StopOf(this->lists.at(v.list), v.order);
 	c.kmh = v.kmh;
 	c.age = (scene.economy.clock.day - v.built) / 365;
-	c.load = o->load; c.unload = o->unload;
+	c.load = o->load; c.unload = o->unload; c.refit = o->refit;
 	const int32_t length = v.Model().length;
 	for (Hold &h : v.holds) { h.from = 0; h.to = length; }
 	scene.stations.Begin(c, goal, length, v.holds, scene.economy);
@@ -336,6 +336,12 @@ void Traffic::AtStop(RoadVehicle &v, Scene &scene)
 {
 	this->NoLonger(v);
 	const bool ready = scene.stations.Handle(v.caller, v.holds, scene.economy);
+	if (v.caller.phase == Caller::Phase::Changing) {
+		const Cargo before = v.kind;
+		if (this->Emptied(v)) { Answer a; if (!this->ChangeFor(v, v.caller.refit, scene, a, true)) v.caller.why = a.message; }
+		for (Hold &h : v.holds) { h.from = 0; h.to = v.Model().length; }
+		scene.stations.Changed(v.caller, v.holds, v.kind != before);
+	}
 	this->Refresh(v);
 	if (!ready) return;
 	if (v.stopped || v.passed_by || !this->MayGo(v, scene)) return;
@@ -552,8 +558,9 @@ void Traffic::Replace(RoadVehicle &v, Scene &scene)
 	Economy &e = scene.economy;
 	const int32_t year = e.Today().year, day = e.clock.day;
 	const Habits habit = this->habits.contains(v.company) ? this->habits.at(v.company) : Habits{};
-	Swap *rule = this->RuleFor(v, v.model);
-	if (!rule && !(habit.renew && day - v.built >= v.Model().life * 365)) return;
+	const bool old = habit.Old(day - v.built, v.Model().life);
+	Swap *rule = this->RuleFor(v, v.model, old);
+	if (!rule && !(habit.renew && old)) return;
 	const uint16_t to = rule ? rule->to : v.model;
 	const RoadModel &n = RoadModels()[to];
 	auto tell = [&](const std::string &text) {
@@ -640,13 +647,13 @@ template <> Answer Traffic::Run(uint8_t company, const CopyRoad &c, Scene &scene
 	if (c.share) { this->Clean(); scene.stations.DropLine(empty); }
 	return a;
 }
-bool Traffic::ChangeFor(RoadVehicle &v, Cargo kind, Scene &scene, Answer &a)
+bool Traffic::ChangeFor(RoadVehicle &v, Cargo kind, Scene &scene, Answer &a, bool stop)
 {
 	const RoadModel &m = v.Model();
 	if (!m.Takes(kind)) { a = No(std::string("The ") + m.name + " cannot carry " + (kind == NOTHING ? "this" : SpecOf(kind).name) + "."); return false; }
 	a = {true, "", 0, v.id};
 	if (v.kind == kind) return true;
-	const int64_t cost = scene.economy.Cost(m.price / 12, Setting::BuildingCosts);
+	const int64_t cost = scene.economy.Cost(m.price / (stop ? REFIT_STOP : REFIT_DEPOT), Setting::BuildingCosts);
 	if (std::string why = scene.economy.CannotPay(v.company, cost); !why.empty()) { a = No(why); return false; }
 	scene.economy.Post(v.company, Row::NewVehicles, -cost, {Reason::Type::Vehicle, v.id});
 	v.kind = kind; a.cost = cost;
@@ -712,6 +719,7 @@ Answer Traffic::ToDepot(uint8_t company, uint32_t unit, bool stay, Scene &scene)
 Answer Traffic::Do(uint8_t company, const TrafficCommand &command, Scene &scene)
 {
 	if (!scene.economy.companies.contains(company)) return No("This company no longer exists.");
+	this->keeps = scene.economy.settings[Setting::OldModels];
 	if (this->seen != scene.stations.Plan()) this->Watch(scene);
 	return std::visit([&](const auto &one) {
 		if constexpr (requires { this->Shared(company, one, scene); }) return this->Shared(company, one, scene);

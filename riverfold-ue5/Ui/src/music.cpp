@@ -57,16 +57,16 @@ Sheet MakeMusic(const Ask &ask)
 	const bool sounds = now.music && !now.paused;
 	play.pause_song = sounds;
 	if (!now.music) { Taste t = now; t.music = true; play.taste = t; }
-	keys.buttons.push_back(Grey(Press(1, "Back", "", "To the beginning, or to the song before", back), silent));
+	keys.buttons.push_back(Grey(Press(1, "PreviousSong", "", "To the beginning, or to the song before", back), silent));
 	Button main = Press(2, sounds ? "Pause" : "Play", "", sounds ? "Pause the music" : "Play", play);
 	main.shape = Shape::Main;
 	keys.buttons.push_back(std::move(main));
-	keys.buttons.push_back(Grey(Press(3, "Next", "", "The next song", next), silent));
+	keys.buttons.push_back(Grey(Press(3, "NextSong", "", "The next song", next), silent));
 	Taste other = now;
 	other.mute = !now.mute;
 	Act hush;
 	hush.taste = other;
-	Button mute = Press(4, "Sound", now.mute ? "Muted" : "Mute", now.mute ? "Hear the music again, as loud as before" : "No music for a moment. The volume is kept", hush);
+	Button mute = Press(4, now.mute ? "Mute" : "Sound", now.mute ? "Muted" : "Mute", now.mute ? "Hear the music again, as loud as before" : "No music for a moment. The volume is kept", hush);
 	mute.pressed = now.mute;
 	keys.buttons.push_back(Grey(std::move(mute), silent));
 	Input in;

@@ -125,7 +125,7 @@ struct RefitPlane { uint32_t plane = 0; Cargo kind = Cargo::Goods; template <cla
 struct CloseAirport { uint32_t field = 0; bool closed = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.field, s.closed); } }; ///< For landings. Those on the ground may leave.
 struct PutPoint { int32_t x = 0, y = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y); } };   ///< A new point for orders. Its number is the id of the answer. NameMark gives it another name.
 struct DropPoint { uint32_t point = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.point); } };
-using PlaneCommand = std::variant<BuyPlane, SellPlane, CopyPlane, RefitPlane, CloseAirport, RunTrain, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, FillTimes, Spacing, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders, NameModel, HideModel, AnswerOffer, PutPoint, DropPoint, NameMark>;
+using PlaneCommand = std::variant<BuyPlane, SellPlane, CopyPlane, RefitPlane, CloseAirport, RunTrain, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, FillTimes, Spacing, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders, NameModel, HideModel, AnswerOffer, PutPoint, DropPoint, NameMark, MoveGroup, KeepApart, ResetLate>;
 
 /* ---------------------------------------------------------------- All aircraft */
 
@@ -250,7 +250,7 @@ private:
 	void Day(Plane &plane, Scene &scene);
 	void Replace(Plane &plane, Scene &scene);
 	void Remove(uint32_t id, Scene &scene);
-	bool ChangeFor(Plane &plane, Cargo kind, Scene &scene, Answer &answer);
+	bool ChangeFor(Plane &plane, Cargo kind, Scene &scene, Answer &answer, bool stop = false);
 	Answer Buy(uint8_t company, uint32_t field, uint16_t model, Cargo kind, Scene &scene);
 	template <class T> Answer Run(uint8_t company, const T &command, Scene &scene);
 	bool Healthy(const Layout &layout) const;

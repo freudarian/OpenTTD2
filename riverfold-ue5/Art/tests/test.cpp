@@ -12,6 +12,7 @@
 #include "rvart/town.h"
 #include "rvart/adobe.h"
 #include "rvart/yard.h"
+#include "rvart/far.h"
 #include "rvart/canal.h"
 #include "rvart/harbour.h"
 #include "rvart/airport.h"
@@ -1582,8 +1583,39 @@ void South()
 	}
 }
 
+/** Towns from far away: one shape in place of many pieces, about as large, and never much lost. */
+static void FarTowns()
+{
+	auto bounds = [](const std::vector<Triangle> &all, V3 &low, V3 &high) { low = {1e9, 1e9, 1e9}; high = -low; for (const Triangle &t : all) for (V3 p : t.p) { low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)}; high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)}; } };
+	/* When a wall, roof or tree is new or changed, run rvart_bake_far again. */
+	for (int i = 0; i < piece::WINDOW; i++) {
+		if (i >= piece::ROOFS && i < piece::FEET && PlanOf(static_cast<Body>((i - piece::ROOFS) / COVERS)).volumes.empty()) continue;
+		CHECK(HasFar(i), "%s has no shape for far away", PieceAt(i).name.c_str());
+	}
+	for (int i = 0; i < piece::COUNT; i++) {
+		if (!HasFar(i) || DetailOf(i) > 1) continue;
+		Placement p; p.piece = i;
+		const FarTown far = JoinFar({&p, 1}, {});
+		V3 a, b, c, d;
+		bounds(far.shape.triangles, a, b); bounds(MakePiece(i).triangles, c, d);
+		CHECK(far.shape.triangles.size() < 260, "%s has %zu triangles far away", PieceAt(i).name.c_str(), far.shape.triangles.size());
+		CHECK(a.x > c.x - .5 && a.y > c.y - .5 && a.z > c.z - .5 && b.x < d.x + .5 && b.y < d.y + .5 && b.z < d.z + .5, "%s grows far away", PieceAt(i).name.c_str());
+		for (const Triangle &t : far.shape.triangles) CHECK(t.paint.rgb.x >= 0 && t.paint.rgb.x < 1.3 && t.paint.surface < Surface::End, "%s has strange paint far away", PieceAt(i).name.c_str());
+	}
+	for (Clime clime : {Clime::Mild, Clime::Cold, Clime::Hot, Clime::Toy}) {
+		const std::vector<Placement> town = SampleQuarter(true, 5, clime, 1950);
+		const FarTown near = JoinFar(town, {}), far = JoinFar(town, {{100, 200, 5}, false, 2});
+		CHECK(near.rest.empty(), "%zu pieces are left", near.rest.size());
+		CHECK(near.shape.triangles.size() < 27 * 1000 && far.shape.triangles.size() <= near.shape.triangles.size(), "%zu and %zu triangles", near.shape.triangles.size(), far.shape.triangles.size());
+		V3 a, b, c, d;
+		bounds(near.shape.triangles, a, b); bounds(far.shape.triangles, c, d);
+		CHECK(std::abs(d.z + 5 - b.z) < .1, "The origin is taken off");
+	}
+}
+
 int main()
 {
+	FarTowns();
 	South();
 	Yards();
 	Pieces();

@@ -36,8 +36,21 @@ struct Block {
 };
 
 /** Which body belongs to a kind that BuildHouse makes. */
-Body BodyOf(Town kind)
+Body BodyOf(Town kind, Clime clime)
 {
+	/* Homes of the north and of the toy world look different. They fit on the same plots. */
+	if (clime == Clime::Cold) switch (kind) {
+		case Town::Cottage: case Town::GardenHouse: return Body::Cabin;
+		case Town::GableHouse: return Body::Loft;
+		case Town::WingHouse: case Town::Villa: return Body::Lodge;
+		default: break;
+	}
+	if (clime == Clime::Toy) switch (kind) {
+		case Town::Cottage: case Town::GardenHouse: return Body::ToyCake;
+		case Town::GableHouse: case Town::Merchant: return Body::ToyTower;
+		case Town::WingHouse: case Town::Villa: return Body::ToyBlocks;
+		default: break;
+	}
 	Body body = Body::Corner;
 	switch (kind) {
 		case Town::GableHouse: body = Body::Gable; break;
@@ -1090,7 +1103,7 @@ private:
 	/** Buildings that have a body of their own, side by side when the plot has room for more. */
 	void Houses()
 	{
-		const Body body = BodyOf(this->art.kind);
+		const Body body = BodyOf(this->art.kind, this->art.clime);
 		const V3 low = PlanOf(body).Low(), high = PlanOf(body).High();
 		const double wide = high.y - low.y, x = std::max(0.0, this->art.depth / 2 - high.x);
 		const int count = std::clamp(static_cast<int>((this->art.width + .8) / wide), 1, 6);
@@ -1104,7 +1117,7 @@ private:
 			site.right = i < count - 1 || this->art.right;
 			site.floor = 0;
 			site.front = this->art.front;
-			site.town = this->art.town; site.yard = this->art.yard; site.varied = this->art.varied;
+			site.town = this->art.town; site.yard = this->art.yard; site.varied = this->art.varied; site.toy = this->art.clime == Clime::Toy;
 			if (this->art.ground) { const auto &land = this->art.ground; site.ground = [&land, x, y](double u, double v) { return land(u + x, v + y); }; }
 			const std::vector<Placement> house = BuildHouse(site);
 			this->out.still.insert(this->out.still.end(), house.begin(), house.end());
@@ -1119,7 +1132,7 @@ Lot LotOf(const TownArt &art)
 	Lot lot{art.frame, art.width, art.depth, YardUseOf(art.kind)};
 	const bool house = art.kind == Town::GableHouse || art.kind == Town::Cottage || art.kind == Town::Merchant || art.kind == Town::Farmhouse || art.kind == Town::WorkersRow || art.kind == Town::Villa || art.kind == Town::GardenHouse || art.kind == Town::WingHouse || art.kind == Town::Workshop || art.kind == Town::Shop || art.kind == Town::Inn;
 	if (!house || (art.clime == Clime::Hot && HasAdobe(art.kind))) return lot;
-	const Plan &plan = PlanOf(BodyOf(art.kind));
+	const Plan &plan = PlanOf(BodyOf(art.kind, art.clime));
 	const V3 low = plan.Low(), high = plan.High();
 	const double wide = high.y - low.y, x = std::max(0.0, art.depth / 2 - high.x); // As Houses.
 	lot.width = std::clamp(static_cast<int>((art.width + .8) / wide), 1, 6) * wide;

@@ -115,6 +115,29 @@ static void TestPlaces()
 		Look(w, For(Window::Stations), "stations");
 		for (int k = 0; k < 5; k++) for (int f = 0; f < 5; f++) { Ask a = For(Window::Stations).With(0, f); a.sort = k; a.down = f & 1; const std::string bad = Wrong(Make(w, a), a); if (!bad.empty()) Check(false, bad); }
 		for (auto &[kind, r] : stop->rated) { Ask a = For(Window::Station, at); a.tab = int32_t(kind) + 1; Look(w, a, "station-" + std::to_string(int(kind))); }
+		/* Who comes next: at one station at least somebody. */
+		size_t most = 0;
+		Ask best = For(Window::Station, at);
+		for (auto &[sid, t] : w.Stops()->all) {
+			Ask a = For(Window::Station, sid);
+			for (const Part &p : Make(w, a).parts) if (p.title == "Next departures" && p.rows.size() > most) { most = p.rows.size(); best = a; }
+		}
+		Check(most > 0, "a board with departures", double(most));
+		Look(w, best, "station-board");
+		/* A waypoint on a track or a road of this company. */
+		uint32_t way = 0;
+		for (const EdgePtr &e : w.Net()->edges) {
+			if (!e || way || e->kind != rv::Kind::Road || e->path.length < 60) continue;
+			RoadDraft d; d.tool = RoadTool::Point;
+			const Vec3 p = e->At(e->path.length / 2);
+			d.x = Millimetres(p.x); d.y = Millimetres(p.y);
+			if (w.Do(By(For(Window::Waypoint), BuildRoads{d}), Threads).ok) way = w.Roads()->Plan()->points.rbegin()->first;
+		}
+		Check(way != 0, "a waypoint");
+		Ask point = For(Window::Waypoint, way);
+		point.kind = 2;
+		Look(w, point, "waypoint");
+		for (int k = 0; k < 4; k++) { Ask a = For(Window::Waypoint); a.kind = uint8_t(k + 1); Check(Wrong(Make(w, a), a).empty(), "a list of points " + Wrong(Make(w, a), a)); }
 		Ask other = For(Window::Station, at);
 		other.company = 1;
 		const Sheet seen = Look(w, other, "station-other", false);

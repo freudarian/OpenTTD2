@@ -85,7 +85,7 @@ struct BuyShip { uint32_t yard = 0; uint16_t model = 0; Cargo kind = NOTHING; te
 struct SellShip { uint32_t ship = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.ship); } };
 struct CopyShip { uint32_t ship = 0, yard = 0; bool share = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.ship, s.yard, s.share); } };
 struct RefitShip { uint32_t ship = 0; Cargo kind = Cargo::Coal; template <class S, class A> static void Fields(S &s, A &a) { a(s.ship, s.kind); } };
-using ShipCommand = std::variant<BuyShip, SellShip, CopyShip, RefitShip, RunTrain, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, FillTimes, Spacing, NameMark, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders, NameModel, HideModel, AnswerOffer>;
+using ShipCommand = std::variant<BuyShip, SellShip, CopyShip, RefitShip, RunTrain, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, FillTimes, Spacing, NameMark, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders, NameModel, HideModel, AnswerOffer, MoveGroup, KeepApart, ResetLate>;
 
 /* ---------------------------------------------------------------- All ships */
 
@@ -200,7 +200,8 @@ private:
 	void Day(Ship &ship, Scene &scene);
 	void Replace(Ship &ship, Scene &scene);
 	void Remove(uint32_t id, Scene &scene);
-	bool ChangeFor(Ship &ship, Cargo kind, Scene &scene, Answer &answer);
+	bool ChangeFor(Ship &ship, Cargo kind, Scene &scene, Answer &answer, bool stop = false);
+	void PlaceHolds(Ship &ship, const Scene &scene) const;
 	Answer Buy(uint8_t company, uint32_t yard, uint16_t model, Cargo kind, Scene &scene);
 	template <class T> Answer Run(uint8_t company, const T &command, Scene &scene);
 	bool Healthy() const;

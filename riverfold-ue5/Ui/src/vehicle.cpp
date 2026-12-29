@@ -173,7 +173,7 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 			const RoadVehicle &v = static_cast<const RoadVehicle &>(u);
 			Button turn = Press(9, "TurnRound", "Turn round", "At the next crossing with enough room", Send(ask, {By(ask, TrafficCommand{TurnRoad{u.id}})}));
 			if (v.Model().tram) Grey(turn, "A tram follows its rails.");
-			if (v.state != TrainState::Driving) Grey(turn, "It is not on the road.");
+			if (v.state != TrainState::Driving || v.way.empty() || v.way.back().type != Strip::Type::Lane) Grey(turn, "It is not on the road.");
 			work.buttons.push_back(Grey(turn, no));
 		}
 	}

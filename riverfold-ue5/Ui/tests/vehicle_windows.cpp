@@ -1,5 +1,6 @@
 // Riverfold: tests of the windows for vehicles.
 #include "look.h"
+#include "rvui/tools.h"
 #include "rvui/vehicles.h"
 
 namespace rvui {
@@ -108,6 +109,7 @@ static void TestPress(int nature, int least)
 			if (i.need == Need::Text) g.text = random.Below(3) == 0 && !i.filled ? "" : "Name " + std::to_string(random.Below(500));
 			if (i.need == Need::Number) g.number = i.least + int64_t(random.Below(uint32_t(std::min<int64_t>((i.most - i.least) / i.step, 200)) + 1)) * i.step;
 			if (i.need == Need::Pick) { const Option &o = i.options[random.Below(uint32_t(i.options.size()))]; if (!o.enabled) continue; g.number = o.value; }
+			if (i.need == Need::Vehicle) { const Option &o = i.options[random.Below(uint32_t(i.options.size()))]; if (!o.enabled) continue; g.id = uint32_t(o.value); }
 			act = b.Do(g);
 			what = b.tip;
 			pressed[std::to_string(int(ask.window)) + "/" + std::to_string(b.id < 100 ? b.id : 100)]++;
@@ -120,7 +122,7 @@ static void TestPress(int nature, int least)
 			if (!last.ok && !may(last.message)) refused[last.message + "   [" + what + "]"]++;
 			if (!last.ok && !act.each) break;
 		}
-		if (act.go && last.ok) { ask = *act.go; if (act.about_new) ask.about = last.id; if (ask.window == Window::Orders) ask = homes[random.Below(4)]; }
+		if (act.go && last.ok) { ask = *act.go; if (act.about_new) ask.about = last.id; }
 		for (int i = 0; i < 6; i++) w->Step(&threads);
 		w->changed.clear();
 	}
@@ -237,6 +239,101 @@ static void TestLarge()
 	Check(s != Stamp(*w, v), "another name gives another stamp");
 }
 
+/** Orders of one vehicle of a kind: everything in the window, and clicking on the map. */
+static void TestOrders(Kind kind)
+{
+	auto w = kind == Kind::Ship ? Busy(3, 1, 8, 5) : kind == Kind::Plane ? Busy(3, 1, 8, 6) : Busy(3);
+	const Dispatch &all = kind == Kind::Train ? static_cast<const Dispatch &>(*w->Rail()) : kind == Kind::Road ? static_cast<const Dispatch &>(*w->Roads()) : kind == Kind::Ship ? static_cast<const Dispatch &>(*w->Fleet()) : *w->Air();
+	const char *names[] = {"", "train", "road", "ship", "plane"};
+	const std::string word = names[int(kind)];
+	Ask ask = For(*w, Window::Orders, kind);
+	/* A vehicle with stops, that others share. */
+	std::map<uint32_t, int> many;
+	all.LookAll([&](const Unit &u, Vec3) { if (u.company == ask.company) many[u.list]++; });
+	uint32_t list = 0;
+	all.LookAll([&](const Unit &u, Vec3) { if (u.company == ask.company && u.state != TrainState::Crashed && all.lists.at(u.list).orders.size() >= 2 && (!ask.about || many[u.list] > many[list])) { ask.about = u.id; list = u.list; } });
+	if (!ask.about) { Check(false, word + ": a vehicle with orders"); return; }
+	auto unit = [&] { const Unit *out = nullptr; all.LookAll([&](const Unit &u, Vec3) { if (u.id == ask.about) out = &u; }); return out; };
+	auto orders = [&] { return all.lists.at(unit()->list).orders; };
+	auto press = [&](int32_t id, const char *what, const Given &g = {}) { ask = Press(*w, ask, id, g, (word + ", " + what).c_str()); if (const std::string bad = Wrong(Make(*w, ask), ask); !bad.empty()) Check(false, bad); };
+	auto row = [&](int place, int32_t id, const char *what) {
+		const Sheet s = Make(*w, ask);
+		for (const Part &p : s.parts) if (p.kind == Part::Kind::Table) for (const Row &r : p.rows) if (r.key == uint64_t(place) + 1) for (const Button &b : r.buttons) if (b.id == id) {
+			const Act a = b.Do();
+			if (const Result done = Do(*w, a); !b.enabled || !done.ok) Check(false, word + ", " + what + ": " + b.why + done.message);
+			if (a.go) ask = *a.go;
+			return;
+		}
+		Check(false, word + ", " + what + ": no such button");
+	};
+	auto pick = [&](int64_t v) { Given g; g.number = v; return g; };
+	std::printf("     %s: %d share it, %d orders\n", unit()->name.c_str(), many[list], int(orders().size()));
+	ask.count = 200;
+	if (const std::string bad = Wrong(Make(*w, ask), ask); !bad.empty()) Check(false, bad);
+
+	if (many[list] > 1) { press(12, "its own list"); Check(unit()->list != list, word + ": it no longer shares its orders"); Given g; all.LookAll([&](const Unit &u, Vec3) { if (u.list == list) g.id = u.id; }); press(11, "share", g); Check(unit()->list == list, word + ": it shares them again"); press(12, "its own list again"); }
+	const std::vector<Order> first = orders();
+	const int n = int(first.size());
+	/* A question that points at the last one, and orders that move around it. */
+	press(5, "a question", pick(int(rv::Ask::BestReliability)));
+	Check(int(orders().size()) == n + 1 && orders().back().kind == OrderKind::If && ask.other == uint32_t(n + 1), word + ": the question is the last order, and chosen");
+	press(45, "where to go on", pick(1)); press(43, "at least"); press(44, "a value", pick(75));
+	{ const Order q = orders().back(); Check(q.jump == 1 && !q.less && q.value == 75 && q.ask == rv::Ask::BestReliability, word + ": the question is as chosen"); }
+	const Order second = orders()[1];
+	auto still = [&] { const auto now = orders(); for (const Order &o : now) if (o.kind == OrderKind::If) return size_t(o.jump) < now.size() && now[size_t(o.jump)].target == second.target && now[size_t(o.jump)].kind == second.kind; return false; };
+	press(46, "to the first place", pick(1)); Check(orders()[0].kind == OrderKind::If && still(), word + ": moved to the front, it still points at the same stop");
+	row(1, 3, "down"); Check(still(), word + ": also when that one moves down");
+	row(int(ask.other) - 1, 3, "the question down"); Check(orders()[ask.other - 1].kind == OrderKind::If && still(), word + ": the choice moves with it");
+	ask.other = 1;
+	press(3, "nearest depot", pick(-1)); Check(orders()[1].kind == OrderKind::NearestDepot && orders()[1].only_due && still(), word + ": a depot after the first one");
+	press(41, "stay"); press(40, "always"); press(38, "even"); Check(orders()[1].stay && !orders()[1].only_due && orders()[1].even, word + ": what it does in the depot");
+	row(1, 5, "remove"); Check(int(orders().size()) == n + 1 && still(), word + ": and gone again");
+	/* A stop. */
+	int stop = -1;
+	for (int i = 0; i < int(orders().size()); i++) if (orders()[size_t(i)].kind == OrderKind::Station) stop = i;
+	ask.other = uint32_t(stop + 1);
+	press(30, "load", pick(int(Loading::FullAny))); press(31, "unload", pick(int(Unloading::Transfer))); press(38, "even");
+	if (kind == Kind::Train) { press(34, "far", pick(2)); press(35, "turn", pick(1)); press(39, "stops on the way"); press(37, "speed", pick(80)); }
+	if (kind == Kind::Plane) { press(37, "speed", pick(30)); Check(orders()[size_t(stop)].most_kmh == 60, "plane: not slower than it can"); }
+	{ const Order o = orders()[size_t(stop)]; Check(o.load == Loading::FullAny && o.unload == Unloading::Transfer && o.even && (kind != Kind::Train || (o.place == 2 && o.turn == Side::Turn && o.calls && o.most_kmh == 80)), word + ": what it does at the station"); }
+	{ const Sheet s = Make(*w, ask); const Button *b = Of(s, 33); if (b && b->enabled) { const uint32_t berth = uint32_t(b->input.options.back().value); press(33, "a platform", pick(berth)); Check(orders()[size_t(stop)].berth == berth, word + ": always the same place in the station"); } }
+	if (std::getenv("RV_JSON")) { std::ofstream(std::string(std::getenv("RV_JSON")) + "/orders-" + word + ".json") << Json(Make(*w, ask)); }
+	press(32, "through"); Check(orders()[size_t(stop)].pass, word + ": it goes through without stopping");
+	Check(!Of(Make(*w, ask), 30)->enabled, word + ": then there is nothing to load");
+	row(0, 1, "skip there"); Check(unit()->order == 0 || unit()->state == TrainState::AtStation, word + ": it goes on with the first one");
+	/* On the map. */
+	press(16, "empty"); Check(orders().empty(), word + ": no orders");
+	Ask tool = Press(*w, ask, 1, {}, "add stops");
+	Hand hand = Take(*w, tool);
+	auto click = [&](Vec2 p, bool other = false) {
+		std::string said;
+		for (bool down : {false, true, false}) { const Reply r = Use(*w, hand, {p, true, down, 300, 0.02, other}); hand = r.hand; if (!r.say.empty()) said = r.say; if (r.act.Nothing()) continue; Result done = Do(*w, r.act); if (done.ok && r.act.with_new) { Act a; a.commands = r.act.with_new(done.id); done = Do(*w, a); } if (!done.ok) said = done.message; if (r.act.go) hand.ask = *r.act.go; }
+		return said;
+	};
+	int seen = 0;
+	for (const Order &o : first) if (o.kind == OrderKind::Station) if (auto s = w->Stops()->all.find(o.target); s != w->Stops()->all.end()) {
+		Vec2 p{s->second.x / 1000.0, s->second.y / 1000.0};
+		for (auto &[id, b] : w->Stops()->Plan()->berths) if (b.station == o.target && all.StopsAt(*unit(), b.kind)) p = b.line[b.line.size() / 2];
+		const std::string said = click(p);
+		if (!said.empty() && said != "This is already the order before it.") Check(false, word + ", a click on a station: " + said);
+		const auto now = orders();
+		seen += !now.empty() && now.back().target == o.target;
+		Check(click(p) == "This is already the order before it.", word + ": twice the same makes no sense");
+	}
+	Check(seen >= 2, word + ": clicking on stations puts them into the orders", seen);
+	if (kind == Kind::Plane) { const Vec2 p{8000 * 0.31, 8000 * 0.27}; Check(click(p, true).empty() && orders().back().kind == OrderKind::Waypoint, "plane: a new point comes into the orders"); }
+	{ Hand look = hand; look.at = {5, 5}; look.over = true; look.other = false; const Preview p = See(*w, look); Check(p.shown && !p.ok && !p.problem.empty() && p.marks.size() >= 2, word + ": the way is on the map, and a click beside everything says why not"); }
+	if (const std::string bad = Wrong(Make(*w, hand.ask), hand.ask); !bad.empty()) Check(false, bad);
+	ask.other = 0;
+	/* The orders of another one. */
+	Given from;
+	all.LookAll([&](const Unit &u, Vec3) { if (u.company == ask.company && u.list != unit()->list && !all.lists.at(u.list).orders.empty()) from.id = u.id; });
+	if (from.id && Of(Make(*w, ask), 10)->enabled) { const Sheet s = Make(*w, ask); const Button &b = *Of(s, 10); for (const Option &o : b.input.options) if (o.enabled) { from.id = uint32_t(o.value); press(10, "copy", from); uint32_t l = 0; all.LookAll([&](const Unit &u, Vec3) { if (u.id == from.id) l = u.list; }); Check(orders() == all.lists.at(l).orders && l != unit()->list, word + ": the same orders, in its own list"); break; } }
+	const double begin = Now();
+	for (int i = 0; i < 20; i++) Make(*w, ask);
+	std::printf("     %s: %.2f ms for the window\n", word.c_str(), (Now() - begin) / 20);
+}
+
 } // namespace rvui
 
 int main(int count, char **args)
@@ -247,6 +344,7 @@ int main(int count, char **args)
 	if (part.empty() || part == "ships") rvui::TestPress(5, 40);
 	if (part.empty() || part == "aircraft") rvui::TestPress(6, 40);
 	if (part.empty() || part == "wagons") rvui::TestWagons();
+	if (part.empty() || part == "orders") for (int k = 1; k < 5; k++) rvui::TestOrders(rvui::Kind(k));
 	if (part.empty() || part == "large") rvui::TestLarge();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

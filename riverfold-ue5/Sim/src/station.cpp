@@ -557,6 +557,7 @@ void Stations::Step(Economy &economy, const Place &place)
 
 /* ---------------------------------------------------------------- Loading and unloading */
 
+constexpr int CHANGE_STAY = 200; ///< Ticks for changing wagons at a station: 10 seconds.
 constexpr int SHIFT = 120; ///< Ticks for moving a long train to its next part.
 
 Drop Stations::DropAt(const Station &s, const Caller &c, Cargo kind) const
@@ -614,6 +615,7 @@ void Stations::Begin(Caller &c, uint32_t berth, int32_t train_length, std::vecto
 	c.windows = train_length > platform + 5 ? (train_length + platform - 1) / platform : 1;
 	if (c.windows > 1) c.why = "The platform is too short, so the train is handled in " + std::to_string(c.windows) + " parts.";
 	c.phase = Caller::Phase::Unloading;
+	if (std::all_of(holds.begin(), holds.end(), [&](const Hold &h) { return h.kind == c.refit; })) c.refit = NOTHING; // It is right already.
 
 	Station::Here here;
 	here.since = tick; here.line = c.line; here.berth = berth;
@@ -772,9 +774,32 @@ bool Stations::LoadUp(Station &s, Caller &c, Hold &hold, Economy &economy, int32
 	return more;
 }
 
+void Stations::Changed(Caller &c, const std::vector<Hold> &holds, bool any)
+{
+	if (c.phase != Caller::Phase::Changing) return;
+	c.phase = Caller::Phase::Loading;
+	c.refit = NOTHING;
+	c.shift = (any ? CHANGE_STAY : 0) + (c.windows > 1 ? SHIFT * c.windows : 0);
+	c.window = 0;
+	auto s = this->all.find(c.station);
+	auto b = this->layout->berths.find(c.berth);
+	if (!any || s == this->all.end() || b == this->layout->berths.end()) return;
+	uint64_t can = 0;
+	for (const Hold &h : holds) {
+		if (h.room <= 0 || h.kind == NOTHING || !Carries(b->second.kind, h.kind)) continue;
+		can |= Bit(h.kind);
+		if (c.load == Loading::Nothing) continue;
+		auto [r, fresh] = s->second.rated.try_emplace(h.kind);
+		if (fresh) r->second.rating = RATE_START;
+		r->second.last = c.since; r->second.kmh = c.kmh; r->second.age = c.age;
+	}
+	if (auto l = this->lines.find(c.line); l != this->lines.end()) l->second.carries |= can;
+}
+
 bool Stations::Handle(Caller &c, std::vector<Hold> &holds, Economy &economy)
 {
 	if (c.phase == Caller::Phase::Done || c.phase == Caller::Phase::Away) return true;
+	if (c.phase == Caller::Phase::Changing) return false;
 	auto b = this->layout->berths.find(c.berth);
 	auto found = this->all.find(c.station);
 	if (b == this->layout->berths.end() || found == this->all.end()) { c.phase = Caller::Phase::Done; c.why = "This station no longer exists."; return true; }
@@ -790,6 +815,12 @@ bool Stations::Handle(Caller &c, std::vector<Hold> &holds, Economy &economy)
 		bool more = false;
 		if (c.idle == 0) for (Hold &h : holds) if (here_now(h)) more |= this->Unload(s, c, h, economy, units(h));
 		if (more) return false;
+		if (c.refit != NOTHING) {
+			/* First all parts of a long train, because wagons only change when they are empty. */
+			if (c.window + 1 < c.windows) { c.window++; c.shift = SHIFT; return false; }
+			c.phase = Caller::Phase::Changing;
+			return false;
+		}
 		c.phase = Caller::Phase::Loading;
 		return false;
 	}
@@ -834,6 +865,7 @@ void Stations::Leave(Caller &c, std::vector<Hold> &holds, Economy &economy)
 		c.last_station = s.id; c.last_stop = c.stop; c.last_tick = tick;
 	}
 	c.phase = Caller::Phase::Away;
+	c.refit = NOTHING;
 	c.station = c.berth = 0;
 	c.why.clear();
 }
@@ -843,6 +875,7 @@ void Stations::Vanish(Caller &c, std::vector<Hold> &holds, Economy &economy)
 	if (auto s = this->all.find(c.station); s != this->all.end()) s->second.here.erase(c.vehicle);
 	for (Hold &h : holds) { for (Packet &p : h.load.packets) economy.Lose(p); h.load.packets.clear(); }
 	c.phase = Caller::Phase::Away;
+	c.refit = NOTHING;
 	c.station = c.berth = 0;
 }
 

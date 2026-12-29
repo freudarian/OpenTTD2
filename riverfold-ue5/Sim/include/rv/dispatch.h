@@ -7,14 +7,11 @@
 
 namespace rv {
 
-/** Saves a kind of cargo that can also be NOTHING. */
-template <class A> void MaybeCargo(A &a, const Cargo &kind) { const uint8_t n = uint8_t(kind); a(n); }
-template <class A> void MaybeCargo(A &a, Cargo &kind) { uint8_t n = uint8_t(kind); a(n); kind = Known(Cargo(n)) ? Cargo(n) : NOTHING; }
 
 /* ---------------------------------------------------------------- Orders */
 
 enum class OrderKind : uint8_t { Station, Waypoint, Depot, NearestDepot, If, COUNT };
-enum class Ask : uint8_t { Full, Reliability, Speed, Age, YearsLeft, ServiceDue, Always, COUNT };
+enum class Ask : uint8_t { Full, Reliability, Speed, Age, YearsLeft, ServiceDue, Always, BestReliability, COUNT }; ///< BestReliability: what a service still gives it at its age, in percent.
 enum class Side : uint8_t { Choose, Turn, Through, COUNT };
 struct Order {
 	OrderKind kind = OrderKind::Station;
@@ -30,7 +27,7 @@ struct Order {
 	bool only_due = false;                 ///< Skipped when no service is due.
 	bool stay = false;                     ///< Stops there.
 	bool even = false;                     ///< Leaves with even distances to the others that share the list. For stations too.
-	Cargo refit = NOTHING;                 ///< Changes the wagons for this.
+	Cargo refit = NOTHING;                 ///< Changes the wagons for this. At a station too: after unloading, those that are empty. That costs less than in a depot.
 	/* A question: if (ask) is less than (or at least) the value, go on with order `jump`. */
 	Ask ask = Ask::Full;
 	bool less = true;
@@ -124,8 +121,8 @@ struct MakeGroup { std::string name; uint32_t parent = 0; template <class S, cla
 struct ChangeGroup { uint32_t group = 0; std::string name; bool remove = false; int32_t colour = -1; template <class S, class A> static void Fields(S &s, A &a) { a(s.group, s.name, s.remove, s.colour); } };
 struct JoinGroup { uint32_t train = 0, group = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.group); } };
 struct GroupRun { uint32_t group = 0; enum What : uint8_t { Start, Stop, Service, COUNT } what = Start; template <class S, class A> static void Fields(S &s, A &a) { a(s.group, s.what); } };
-struct ReplaceModel { uint32_t group = 0; uint16_t from = 0, to = 0; bool stop = false; bool shorten = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.group, s.from, s.to, s.stop, s.shorten); } }; ///< Group 0: the whole company.
-struct Renewal { bool on = true; int64_t keep = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.on, s.keep); } };                  ///< Same model, when old, as long as so much money is left.
+struct ReplaceModel { uint32_t group = 0; uint16_t from = 0, to = 0; bool stop = false; bool shorten = true; bool old = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.group, s.from, s.to, s.stop, s.shorten); a.Since(7, s.old); } }; ///< Group 0: the whole company. Old: only when it is old (Renewal::months counts too), else as soon as it comes to a depot.
+struct Renewal { bool on = true; int64_t keep = 0; int32_t months = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.on, s.keep); a.Since(7, s.months); } };                  ///< Same model, when old, as long as so much money is left. Months: so long after the end of its life, below 0 before it.
 struct ServiceEvery { uint32_t train = 0; int32_t days = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.days); } };         ///< Train 0: the company. Days 0 for a train: as the company.
 struct NameOrders { uint32_t train = 0; std::string name; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.name); } };
 /** The same model can have another name in each company. An empty name: the old one again. */
@@ -134,12 +131,17 @@ struct HideModel { uint16_t model = 0; bool hide = true; template <class S, clas
 struct AnswerOffer { uint16_t model = 0; bool yes = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.model, s.yes); } };
 struct SendToDepot { uint32_t train = 0; bool stay = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.stay); } };          ///< Again: never mind.
 
+struct MoveGroup { uint32_t group = 0, parent = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.group, s.parent); } };                                                          ///< Into another group, with everything inside. Parent 0: out of all.
+struct KeepApart { uint32_t group = 0; bool apart = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.group, s.apart); } };                                                   ///< Rules to replace models that hold for the whole company don't hold for this group and those inside.
+struct ResetLate { uint32_t train = 0; bool all = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.all); } };                                                       ///< It is on time from now on. All: everybody with these orders.
+
 struct Group {
 	uint32_t id = 0, parent = 0;
 	uint8_t company = 0;
 	std::string name;
-	int32_t colour = -1;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.parent, s.company, s.name, s.colour); }
+	int32_t colour = -1;                   ///< Also of its vehicles, see Dispatch::ColourOf. -1: none.
+	bool apart = false;                    ///< See KeepApart.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.parent, s.company, s.name, s.colour); a.Since(7, s.apart); }
 };
 struct Swap {
 	uint8_t company = 0;
@@ -147,16 +149,20 @@ struct Swap {
 	uint16_t from = 0, to = 0;
 	bool shorten = true;
 	int32_t told = -1000;                  ///< Day of the last message that it doesn't work.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.company, s.group, s.from, s.to, s.shorten, s.told); }
+	bool old = false;                      ///< Only when it is old.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.company, s.group, s.from, s.to, s.shorten, s.told); a.Since(7, s.old); }
 };
 struct Habits {
 	bool renew = true;
 	int64_t keep = 20000000;
 	int32_t service = 200;                 ///< Days.
+	int32_t months = 0;                    ///< Renewal so long after the end of its life. Below 0: before it.
+	static constexpr int32_t MOST_MONTHS = 24;
+	bool Old(int32_t age, int32_t life) const { return age >= life * 365 + int64_t(this->months) * 365 / 12; } ///< Age in days, life in years.
 	std::map<uint16_t, std::string> names; ///< Own names for models.
 	std::vector<uint16_t> hidden;          ///< Models that this company doesn't want to see. In order.
 	std::vector<uint8_t> guests;           ///< Companies whose trains may use the tracks of this one. In order.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.renew, s.keep, s.service); a.Since(2, s.names); a.Since(2, s.hidden); a.Since(2, s.guests); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.renew, s.keep, s.service); a.Since(2, s.names); a.Since(2, s.hidden); a.Since(2, s.guests); a.Since(7, s.months); }
 };
 /** A maker lets one company have a new model a year before everybody else. */
 struct Offer {
@@ -195,11 +201,17 @@ public:
 	std::string ModelName(uint8_t company, uint16_t model) const; ///< As this company calls it.
 	bool Hidden(uint8_t company, uint16_t model) const;
 	bool Sells(uint8_t company, uint16_t model, int32_t year) const; ///< This company can buy it: it is on sale, or was offered to this company first.
+	bool keeps = false;                    ///< Setting::OldModels, as it was when somebody last looked. Not saved.
 	const Offer *OfferFor(uint8_t company) const; ///< One that waits for an answer of this company, or null.
 	std::vector<std::string> OddOf(const OrderList &list, const Scene &scene) const; ///< What makes no sense in the orders.
+	/** Why SetOrders with this list would be refused, for all that share it. Empty: it would not. */
+	std::string WhyNot(uint32_t unit, const std::vector<Order> &orders, const Scene &scene) const;
+	bool StopsAt(const Unit &unit, StopKind kind) const; ///< It can load at such a place.
 	struct Board { uint32_t train; int64_t tick; int32_t late; bool leaves; uint32_t to; };
 	/** Every vehicle and its place, in order of id. */
 	void LookAll(const std::function<void(const Unit &, Vec3)> &visit) const { this->Each([&](const Unit &u) { visit(u, this->PlaceOf(u)); }); }
+	int32_t ColourOf(const Unit &unit) const; ///< Of its group, or else of a group around that. -1: the colours of the company.
+	const Swap *RuleOf(uint8_t company, uint32_t group, uint16_t model) const; ///< What holds for a model in this group: the innermost rule. Null: none.
 	std::vector<Board> BoardOf(uint32_t station, const Scene &scene, int most) const; ///< The next arrivals and departures.
 
 protected:
@@ -253,11 +265,12 @@ protected:
 	/* fleet.cpp */
 	std::string NewName(uint8_t company) const;
 	bool InGroup(uint32_t group, uint32_t in) const;
-	Swap *RuleFor(const Unit &unit, uint16_t model);
+	Swap *RuleFor(const Unit &unit, uint16_t model, bool old); ///< Null when the rule waits until it is old.
 	void Tell(const Unit &unit, NewsKind kind, int weight, const std::string &text, Scene &scene) const;
 	static void NoLonger(Unit &unit) { if (unit.to_depot && (unit.caller.load == Loading::FullAll || unit.caller.load == Loading::FullAny)) unit.caller.load = Loading::Available; } ///< Called to a depot, it no longer waits for a full load.
 	void Vex(Unit &unit, Unit::Trouble trouble, Scene &scene);
 	bool Wear(Unit &unit, bool moving, Random &random, Scene &scene); ///< Each day. True: it breaks down now.
+	static bool Emptied(Unit &unit);       ///< Nothing is aboard, so it can be changed at a station. Otherwise it tells why not.
 	bool CameInside(Unit &unit, Cargo &refit); ///< A depot: goes on with the orders. True: it stays there.
 	void Serviced(Unit &unit, bool stay, Scene &scene);
 	void YearEnds(Scene &scene);
@@ -287,6 +300,9 @@ protected:
 	Answer Shared(uint8_t company, const NameModel &c, Scene &scene);
 	Answer Shared(uint8_t company, const HideModel &c, Scene &scene);
 	Answer Shared(uint8_t company, const AnswerOffer &c, Scene &scene);
+	Answer Shared(uint8_t company, const MoveGroup &c, Scene &scene);
+	Answer Shared(uint8_t company, const KeepApart &c, Scene &scene);
+	Answer Shared(uint8_t company, const ResetLate &c, Scene &scene);
 };
 
 } // namespace rv

@@ -69,8 +69,9 @@ void Planes::Replace(Plane &v, Scene &scene)
 	Economy &e = scene.economy;
 	const int32_t year = e.Today().year, day = e.clock.day;
 	const Habits habit = this->habits.contains(v.company) ? this->habits.at(v.company) : Habits{};
-	Swap *rule = this->RuleFor(v, v.model);
-	if (!rule && !(habit.renew && day - v.built >= v.Model().life * 365)) return;
+	const bool old = habit.Old(day - v.built, v.Model().life);
+	Swap *rule = this->RuleFor(v, v.model, old);
+	if (!rule && !(habit.renew && old)) return;
 	const uint16_t to = rule ? rule->to : v.model;
 	const PlaneModel &n = PlaneModels()[to];
 	auto tell = [&](const std::string &text) {
@@ -160,13 +161,13 @@ template <> Answer Planes::Run(uint8_t company, const CopyPlane &c, Scene &scene
 	if (c.share) { this->Clean(); scene.stations.DropLine(empty); }
 	return a;
 }
-bool Planes::ChangeFor(Plane &v, Cargo kind, Scene &scene, Answer &a)
+bool Planes::ChangeFor(Plane &v, Cargo kind, Scene &scene, Answer &a, bool stop)
 {
 	const PlaneModel &m = v.Model();
 	if (!m.Takes(kind)) { a = No(std::string("The ") + m.name + " cannot carry " + (kind == NOTHING ? "this" : SpecOf(kind).name) + "."); return false; }
 	a = {true, "", 0, v.id};
 	if (v.kind == kind) return true;
-	const int64_t cost = scene.economy.Cost(m.price / 10, Setting::BuildingCosts);
+	const int64_t cost = scene.economy.Cost(m.price / (stop ? REFIT_STOP : REFIT_PLANE), Setting::BuildingCosts);
 	if (std::string why = scene.economy.CannotPay(v.company, cost); !why.empty()) { a = No(why); return false; }
 	scene.economy.Post(v.company, Row::NewVehicles, -cost, {Reason::Type::Vehicle, v.id});
 	v.kind = kind; a.cost = cost;
@@ -250,6 +251,7 @@ Answer Planes::ToDepot(uint8_t company, uint32_t unit, bool stay, Scene &scene) 
 Answer Planes::Do(uint8_t company, const PlaneCommand &command, Scene &scene)
 {
 	if (!scene.economy.companies.contains(company)) return No("This company no longer exists.");
+	this->keeps = scene.economy.settings[Setting::OldModels];
 	if (this->seen != scene.stations.Plan()) this->Watch(scene);
 	this->Pace(scene);
 	return std::visit([&](const auto &one) {
