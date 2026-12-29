@@ -368,7 +368,7 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 				Say(F.Name, Ink, 0, 1.1f);
 				Say(F.bComputer ? TEXT("run by the computer") : *(TEXT("run by ") + F.Manager), Dim, 300, 0.9f);
 				Y += 24 * S;
-				Say(FString::Printf(TEXT("Value: %s     Performance: %d of 1,000%s"), *Cash(F.Value), F.Rating, F.bForSale ? TEXT("     For sale") : TEXT("")), F.bForSale ? Gold : Ink, 0, 0.9f);
+				Say(FString::Printf(TEXT("Price: %s     Performance: %d of 1,000%s"), *Cash(F.Value), F.Rating, F.bForSale ? TEXT("     For sale") : TEXT("")), F.bForSale ? Gold : Ink, 0, 0.9f);
 				Y += 22 * S;
 				float Bx = X;
 				Button(P, F.bLetIn ? TEXT("Their trains use your tracks") : TEXT("Tracks closed to them"), Bx, Y, S, ERvAct::LetIn, F.Id | (F.bLetIn ? 0 : 256), F.bLetIn, true);

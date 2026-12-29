@@ -235,7 +235,8 @@ static TSharedPtr<const FRvBooks, ESPMode::ThreadSafe> TakeBooks(const World& W)
 		if (Id == 1) continue;
 		FRvFirm F;
 		F.Id = Id; F.Name = Text(C.name); F.Manager = Text(C.manager); F.bComputer = C.computer; F.bForSale = C.for_sale;
-		if (!C.quarters.empty()) { F.Value = C.quarters.back().value; F.Rating = C.quarters.back().rating; }
+		if (!C.quarters.empty()) F.Rating = C.quarters.back().rating;
+		F.Value = W.PriceOf(Id);
 		F.bLetIn = W.Rail() && W.Rail()->Welcome(1, Id);
 		if (W.Stops()) if (const auto G = W.Stops()->guests.find(1); G != W.Stops()->guests.end()) F.bShares = std::find(G->second.begin(), G->second.end(), Id) != G->second.end();
 		Out->Firms.Add(F);
