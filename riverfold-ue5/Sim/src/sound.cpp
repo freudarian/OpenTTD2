@@ -53,6 +53,7 @@ const SoundSpec &SpecOf(Sound sound)
 		{"fanfare", G::Events, false, 1}, {"warning", G::Events, false, 1},
 		{"laytrack", G::Building, false, 1}, {"layroad", G::Building, false, 1}, {"hammer", G::Building, false, 1}, {"dig", G::Building, false, 1}, {"splash", G::Building, false, 1}, {"demolish", G::Building, false, 1},
 		{"plant", G::Building, false, 1}, {"fell", G::Building, false, 1}, {"buy", G::Building, false, 1}, {"sell", G::Building, false, 1}, {"click", G::Building, false, 1},
+		{"tyres", G::Vehicles, true, 240},
 	};
 	return all[int(sound)];
 }
@@ -83,6 +84,33 @@ Timbre CallOf(const TrainModel &m, uint32_t id)
 	return Tuned(v == Sound::Steam ? m.tonnes < 50 ? 1 : m.tonnes > 90 ? 2 : 0 : v == Sound::Monorail ? 2 : v == Sound::Electric, m.tonnes / 120.0, Signature(m) + 1, id);
 }
 Timbre CallOf(const ShipModel &m, uint32_t id) { return Tuned(m.length < 600, m.length / 1500.0, Signature(m) + 1, id); }
+
+double RateOf(const Voice &v)
+{
+	auto rate = [&] {
+		const double s = v.speed;
+		switch (v.sound) {
+			/* It idles, and then climbs through four gears. In each it begins a little higher, as the steps between gears become smaller. */
+			case Sound::Motor: {
+				constexpr double UP[] = {0.015, 0.13, 0.27, 0.45, 1.0}, LOW[] = {1.05, 1.12, 1.17, 1.2};
+				if (s < UP[0]) return 1.0;
+				int gear = 0;
+				while (gear < 3 && s >= UP[gear + 1]) gear++;
+				return Lerp(LOW[gear], 1.42, Clamp01((s - UP[gear]) / (UP[gear + 1] - UP[gear])));
+			}
+			case Sound::Tram: return 0.92 + 0.3 * Clamp01(s * 2);
+			case Sound::Tyres: return 0.9 + 0.25 * s;
+			case Sound::Steam: return 0.85 + 0.45 * s;                 // Faster beats.
+			case Sound::Diesel: return 0.95 + 0.3 * v.effort;          // It turns as fast as its work asks, whatever the train does.
+			case Sound::Electric: case Sound::Monorail: return 0.85 + 0.5 * s;
+			case Sound::Wheels: return 0.85 + 0.35 * s;
+			case Sound::SteamShip: case Sound::MotorShip: return 0.9 + 0.15 * s;
+			case Sound::Propeller: case Sound::Jet: case Sound::Hovercraft: return 0.9 + 0.15 * v.effort;
+			default: return 1.0;
+		}
+	};
+	return std::clamp(rate() * v.timbre.pitch, 0.75, 1.6);
+}
 
 double EffortOf(const Railway &railway, const RealTrain &t)
 {
@@ -161,6 +189,7 @@ std::vector<Voice> VoicesNear(const World &w, const Listener &l)
 		const double pace = Clamp01(t.speed / 30), effort = t.speed < 0.3 ? 0.1 : Clamp01(1.1 - t.speed / std::max(3.0, t.kmh / 3.6));
 		const Timbre own = TimbreOf(t.Model(), id);
 		add(VoiceOf(t.Model()), Key(4, id), p, 0.35 + 0.5 * std::max(pace, effort), pace, effort, Bed::Ground, &own);
+		if (!t.Model().tram && t.speed > 0.5) add(Sound::Tyres, Key(15, id), p, 0.6 * SmoothStep(0, 25, t.speed), pace);
 	}
 	{
 		Vec3 sum;
@@ -373,7 +402,7 @@ Sound SoundOf(const Command &command)
 		else if constexpr (std::is_same_v<T, BuyLand>) return Sound::Buy;
 		else if constexpr (std::is_same_v<T, TrainCommand> || std::is_same_v<T, TrafficCommand> || std::is_same_v<T, ShipCommand> || std::is_same_v<T, PlaneCommand>) return vehicle(c);
 		else if constexpr (std::is_same_v<T, EconomyCommand>) return std::holds_alternative<PlaceHead>(c) || std::holds_alternative<FoundIndustry>(c) ? Sound::Hammer : Sound::Click;
-		else if constexpr (std::is_same_v<T, TownCommand>) return std::holds_alternative<FoundTown>(c) || std::holds_alternative<PutBuilding>(c) ? Sound::Hammer : Sound::Click;
+		else if constexpr (std::is_same_v<T, TownCommand>) return std::holds_alternative<FoundTown>(c) || std::holds_alternative<PutBuilding>(c) || std::holds_alternative<ChangePlot>(c) ? Sound::Hammer : Sound::Click;
 		else if constexpr (std::is_same_v<T, Settle>) return Sound::COUNT;
 		else return Sound::Click;
 	}, command.what);

@@ -28,8 +28,9 @@ struct District {
 	uint8_t dense = 1;               ///< 0 loose, 1 as usual, 2 tight.
 	uint8_t frozen = 0;              ///< Nothing changes here.
 	std::vector<int32_t> corners;    ///< x and y in turn, in millimetres.
+	uint8_t road = 0;                ///< The kind of new streets: a RoadKind + 1 with doors. 0: as the town likes.
 	bool Has(Vec2 p) const;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.wish, s.floors, s.dense, s.frozen, s.corners); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.wish, s.floors, s.dense, s.frozen, s.corners); a.Since(2, s.road); }
 };
 
 /** What a company did for a town. This is the input for growth: stations and vehicles tell it, see Towns::Visit, Left and Got. */
@@ -110,6 +111,16 @@ struct FoundTown { int32_t x = 0, y = 0; int32_t people = 200; Pattern pattern =
 struct AskTown { uint32_t town = 0; Favour favour = Favour::SmallAdverts; template <class S, class A> static void Fields(S &s, A &a) { a(s.town, s.favour); } };
 struct DrawDistrict { District district; bool remove = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.district, s.remove); } }; ///< Id 0: a new one.
 struct Protect { uint32_t building = 0; int32_t x = 0, y = 0; bool on = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.building, s.x, s.y, s.on); } };
+/** One plot by hand. The building stays the same one, and the town leaves it alone from then on. In Company it costs money, and the council listens only to a good name. */
+struct ChangePlot {
+	uint32_t building = 0;
+	int32_t x = 0, y = 0;            ///< Where it is, in millimetres.
+	int32_t back = -1;               ///< Millimetres between the pavement and the house. -1: as it is.
+	int32_t turn = 0;                ///< Thousandths of a degree away from the street, at most 45 degrees to each side.
+	int32_t floors = 0;              ///< 0: as it is.
+	BuildingKind kind = BuildingKind::COUNT; ///< COUNT: as it is. Another kind only in Creative.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.building, s.x, s.y, s.back, s.turn, s.floors); a.OrNone(s.kind, BuildingKind::COUNT); }
+};
 struct FreezeTown { uint32_t town = 0; bool on = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.town, s.on); } };
 /* Only in Creative. */
 struct PutBuilding { BuildingKind kind = BuildingKind::Cottage; int32_t x = 0, y = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.x, s.y); } }; ///< Beside the nearest street. Takes the place of what stands there.
@@ -117,7 +128,7 @@ struct RenameTown { uint32_t town = 0; std::string name; template <class S, clas
 struct GrowTown { uint32_t town = 0; int32_t buildings = 10; template <class S, class A> static void Fields(S &s, A &a) { a(s.town, s.buildings); } };
 struct RemoveTown { uint32_t town = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.town); } };
 struct ChangeTownRules { TownRules rules; template <class S, class A> static void Fields(S &s, A &a) { a(s.rules); } }; ///< Only for the host.
-using TownCommand = std::variant<FoundTown, AskTown, DrawDistrict, Protect, FreezeTown, PutBuilding, RenameTown, GrowTown, RemoveTown, ChangeTownRules>;
+using TownCommand = std::variant<FoundTown, AskTown, DrawDistrict, Protect, FreezeTown, PutBuilding, RenameTown, GrowTown, RemoveTown, ChangeTownRules, ChangePlot>;
 
 /* ---------------------------------------------------------------- Making plans */
 
@@ -141,10 +152,17 @@ bool PlanAgain(const TownLand &w, const Draft &draft, Plan &out);
 /** The first streets of a new town. */
 bool PlanMainStreet(const TownLand &w, TownData &town, double length, Plan &out);
 
+/** What a player chose for a plot. */
+struct ByHand {
+	double garden = 0;               ///< Metres between the pavement and the house.
+	double turn = 0;                 ///< Radians away from the street.
+	int floors = 0;                  ///< 0: as many as usual.
+};
+
 /** Where a building could stand: beside a street, seen from its start to its end. */
 struct Frontage { uint32_t edge = 0; int side = 1; double s = 0; }; ///< s: the middle of the front.
 /** Puts a building of this kind beside a street. False if it does not fit. @param instead: a building that would go. */
-bool Fit(const TownLand &w, const TownData &town, BuildingKind kind, const Frontage &where, uint32_t seed, Building &out, uint32_t instead = 0);
+bool Fit(const TownLand &w, const TownData &town, BuildingKind kind, const Frontage &where, uint32_t seed, Building &out, uint32_t instead = 0, const ByHand *hand = nullptr);
 /** A kind for this place. COUNT: nothing. */
 BuildingKind Choose(const TownLand &w, const TownData &town, Vec2 p, bool work, Random &random, uint32_t instead = 0);
 /** A new building on a free plot beside a street. False if there is no place. */

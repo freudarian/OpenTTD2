@@ -149,6 +149,8 @@ bool PlanStreet(const TownLand &w, TownData &town, double reach, Plan &out)
 		Draft &d = idea.draft;
 		d.ax = Mm(a.x); d.ay = Mm(a.y); d.bx = Mm(b.x); d.by = Mm(b.y);
 		d.straight = regular;
+		/* The kind of street that a player wished for here. */
+		for (const District &wish : w.districts) if (wish.road && wish.Has((a + b) * 0.5)) d.road = SpecOf(RoadKind(wish.road - 1)).from <= w.year ? RoadKind(wish.road - 1) : RoadKind::Street;
 		if (!regular && !ahead) { Vec2 out_way = Way(Atan2(way.y, way.x) + wobble * 0.5); d.has_dir = true; d.dx = Mm(a.x + out_way.x * 40); d.dy = Mm(a.y + out_way.y * 40); }
 		ideas.push_back(idea);
 	}

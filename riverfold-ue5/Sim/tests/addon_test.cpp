@@ -71,6 +71,12 @@ static void TestRound()
 	}
 	Check(all > 120 && bad == 0, "everything can be written down and read again", all);
 
+	std::vector<AddOnProblem> none;
+	const auto told = MakeCatalog({{Example(), {{"dairy", 0}}}}, none);
+	bool brings = false, leaves = false;
+	if (told) for (const std::string &line : told->log) { brings |= line.find("brings train edelweiss, number") != std::string::npos; leaves |= line.find("leaves out") != std::string::npos; }
+	Check(brings && leaves, "the log says what came and what stayed away", told ? double(told->log.size()) : 0);
+
 	Preset p{"My evening", {{"alpine-valley", 1, {{"cost", 80}}}, {"other", 3, {}}}}, q;
 	Check(ReadPreset(WritePreset(p), q) && WritePreset(q) == WritePreset(p) && q.items.size() == 2, "a preset can be written and read");
 	std::vector<std::string> missing;

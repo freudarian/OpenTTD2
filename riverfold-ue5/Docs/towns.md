@@ -37,9 +37,13 @@ Stations tell the world what vehicles do (`Stations::heard`), and `World::TellTo
 
 ## Commands
 
-All are in `TownCommand`: found a town, ask the council (adverts, road works, statue, new buildings, exclusive rights, bribe), draw a district, protect a building, freeze a town. Only in Creative: put a building, rename, grow or remove a town, change the rules. `Remove` at a building demolishes it. `Undo` also works while towns go on building.
+All are in `TownCommand`: found a town, change a plot, ask the council (adverts, road works, statue, new buildings, exclusive rights, bribe), draw a district, protect a building, freeze a town. Only in Creative: put a building, rename, grow or remove a town, change the rules. `Remove` at a building demolishes it. `Undo` also works while towns go on building.
 
-In multiplayer the world must still check that only the host sends `ChangeTownRules`.
+- `ChangePlot` changes one building by hand: `turn` away from the street, `back` for the garden in front, `floors`. It stays the same building (`id`, `seed`), and the town leaves it alone afterwards. In Company the council must like the company, and it costs money for each square metre of floor. In Creative it is free, and `kind` puts something else there.
+- `Protect` keeps the company in `Building::kept`. Another company cannot free or change that building.
+- `District::road` is the kind of street that the town builds there: a `RoadKind` + 1 with doors, 0 as the town likes.
+
+Only the host may send `ChangeTownRules` (`ForHost`).
 
 ## Not done yet
 

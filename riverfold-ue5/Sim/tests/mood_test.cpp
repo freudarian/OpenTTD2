@@ -126,7 +126,7 @@ static void TestMusic()
 	Check(NextPiece(all, {0}, 1965, false, 8, 3, 0) == 0 && NextPiece({}, {}, 1965, false, 8, 0, -1) == -1, "an own list, and no music at all");
 	std::set<std::string> names;
 	bool named = true;
-	for (int s = 0; s < SOUNDS; s++) { const SoundSpec &spec = SpecOf(Sound(s)); named &= spec.name && spec.reach >= 1 && spec.goes_on == (s < int(Sound::ChurchBell)) && names.insert(spec.name).second; }
+	for (int s = 0; s < SOUNDS; s++) { const SoundSpec &spec = SpecOf(Sound(s)); named &= spec.name && spec.reach >= 1 && spec.goes_on == (s < int(Sound::ChurchBell) || s == int(Sound::Tyres)) && names.insert(spec.name).second; }
 	Check(named, "every sound has its own name");
 	Check(SoundOf(Line(Kind::Track, {0, 0}, {100, 0})) == Sound::LayTrack && SoundOf({1, Remove{0, 0}}) == Sound::Demolish && SoundOf({1, Settle{}}) == Sound::COUNT, "building has its sounds");
 	/* Kinds of vehicles differ, and two of the same model a little. */
@@ -149,6 +149,11 @@ static void TestMusic()
 	std::printf("  %s\n", all_files.c_str());
 	Check(files.size() == want, "each kind of engine and horn has a model that uses it, of " + std::to_string(want), double(files.size()));
 	Check(tones.size() > models * 0.8, "and models have their own tone", double(tones.size()));
+	/* Recordings are never played far from their own speed, and gears only go up while it drives faster. */
+	double slowest = 9, fastest = 0, idle = 0, before = 0;
+	int shifts = 0;
+	for (int x = 0; x < SOUNDS; x++) for (int i = 0; i <= 200; i++) { Voice v; v.sound = Sound(x); v.speed = i / 200.0; v.effort = 1; slowest = std::min(slowest, RateOf(v)); fastest = std::max(fastest, RateOf(v)); if (v.sound == Sound::Motor) { if (!i) idle = RateOf(v); shifts += RateOf(v) < before - 0.05; before = RateOf(v); } }
+	Check(slowest >= 0.84 && fastest < 1.5 && idle == 1 && shifts == 3, "sounds stay near the speed of their recording, and a bus has four gears", fastest);
 	std::string kinds;
 	for (const TrainModel &m : TrainModels()) if (m.engine) kinds += std::string(m.name) + "=" + SpecOf(VoiceOf(m)).name + " ";
 	for (const ShipModel &m : ShipModels()) kinds += std::string(m.name) + "=" + SpecOf(VoiceOf(m)).name + " ";

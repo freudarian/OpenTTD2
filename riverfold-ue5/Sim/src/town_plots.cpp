@@ -76,7 +76,7 @@ BuildingKind Choose(const TownLand &w, const TownData &t, Vec2 p, bool work, Ran
 	return BuildingKind::COUNT;
 }
 
-bool Fit(const TownLand &w, const TownData &t, BuildingKind kind, const Frontage &at, uint32_t seed, Building &b, uint32_t instead)
+bool Fit(const TownLand &w, const TownData &t, BuildingKind kind, const Frontage &at, uint32_t seed, Building &b, uint32_t instead, const ByHand *hand)
 {
 	const Edge &e = *w.net.GetEdge(at.edge);
 	if (!HasDoors(e.road)) return false; // No doors there.
@@ -89,16 +89,17 @@ bool Fit(const TownLand &w, const TownData &t, BuildingKind kind, const Frontage
 	b = {};
 	b.town = t.id; b.kind = kind; b.seed = seed; b.width = spec.width; b.depth = spec.depth; b.started = w.day; b.year = w.year;
 	b.zone = ZoneAt(t, road + out * 15);
-	const double garden = FrontGarden(b.zone, seed), side = SideRoom(b.zone, kind, seed);
+	const double garden = hand ? hand->garden : FrontGarden(b.zone, seed), side = hand ? 0 : SideRoom(b.zone, kind, seed);
 	const Vec2 p = road + out * (RulesOf(e).side + garden + spec.depth / 2.0);
-	b.turn = Atan2(-out.y, -out.x);
+	b.turn = Atan2(-out.y, -out.x) + (hand ? hand->turn : 0);
 	b.p = {p.x, p.y, 0};
 	const District *d = DistrictAt(w, p);
-	if (d && (d->frozen || d->wish == Wish::Empty || (d->wish == Wish::Park && kind != BuildingKind::Park))) return false;
+	if (d && !hand && (d->frozen || d->wish == Wish::Empty || (d->wish == Wish::Park && kind != BuildingKind::Park))) return false;
 	uint32_t range = uint32_t(spec.most_floors - spec.least_floors + 1);
 	b.floors = uint8_t(spec.least_floors + Hash(int32_t(seed), 5, 41) % range);
 	if (b.zone == Zone::Core && range > 1) b.floors = uint8_t(std::min<int>(spec.most_floors, b.floors + 1 + int(range) / 4));
-	if (d && d->floors) b.floors = std::max<uint8_t>(spec.least_floors, std::min(b.floors, d->floors));
+	if (hand && hand->floors) b.floors = uint8_t(std::clamp(hand->floors, int(spec.least_floors), int(spec.most_floors)));
+	else if (d && d->floors) b.floors = std::max<uint8_t>(spec.least_floors, std::min(b.floors, d->floors));
 
 	const Vec2 f = b.Front(), l = f.Left();
 	const double hx = std::abs(l.x) * half + std::abs(f.x) * b.depth / 2, hy = std::abs(l.y) * half + std::abs(f.y) * b.depth / 2;

@@ -47,6 +47,11 @@ def play(x, speed, loud, again=True):
     return y * loud
 
 
+def dull_of(x):
+    """What is far has lost its high tones."""
+    return shaped(x, (300, 0), (1500, -9), (6000, -30))
+
+
 def scenes(p):
     def time(seconds): return np.arange(int(seconds * RATE)) / RATE
     def sides(x, where):  # From -1, left, to 1, right.

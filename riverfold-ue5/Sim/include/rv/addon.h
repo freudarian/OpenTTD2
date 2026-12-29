@@ -77,6 +77,7 @@ struct Catalog {
 	std::vector<NameParts> names;          ///< Only those of add-ons. The first one is NameStyle(COUNT + 1).
 	std::array<std::vector<Origin>, size_t(Good::COUNT)> from;
 	std::deque<std::string> texts;         ///< Keeps what the names above point to.
+	std::vector<std::string> log;          ///< What each add-on brought, changed and left out, in order. For makers.
 
 	int Find(Good kind, const std::string &key) const; ///< By its key or its name. -1: there is none.
 	/** All that can be said about a thing, in the words of an add-on. For makers: copy it, and change what you like. */

@@ -36,6 +36,9 @@ change train molehill        changes something that exists
 - `rv_addon addon.txt` says what is wrong and in which line, or what the add-on brings.
 - `rv_addon show train badger` writes everything about a thing in the words of an add-on. Copy it and change what you like. This is also the list of all words.
 - `rv_addon list industry` gives all keys of a kind.
+- `rv_addon speed addon.txt` plays a year with four computer companies and says how long each part of a step takes. Without a file it measures the game alone, to compare.
+- `Catalog::log` says line by line what each add-on brought, changed, or left out because of a setting. A window for makers can show it, next to the `problems`.
+- `World::gauge` measures a running game: give a `Gauge` with a clock, and show `Text()`. Nothing in the game depends on it.
 
 Numbers are in the units of the windows: km/h, kW, kN, tonnes, metres, per cent, and whole money. An add-on finds its own keys first, then those of others as `other-addon:key`, then what is built in.
 

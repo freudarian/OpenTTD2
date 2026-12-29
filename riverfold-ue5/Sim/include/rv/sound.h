@@ -16,6 +16,7 @@ enum class Sound : uint8_t {
 	/* They happen once. */
 	ChurchBell, Applause, Till, Press, Crash, Thunder, Whistle, Horn, ShipHorn, Defect, Rumble, Fanfare, Warning,
 	LayTrack, LayRoad, Hammer, Dig, Splash, Demolish, Plant, Fell, Buy, Sell, Click,
+	Tyres, ///< Goes on: rubber on the road, beside the engine.
 	COUNT
 };
 constexpr int SOUNDS = int(Sound::COUNT);
@@ -52,6 +53,8 @@ struct Voice {
 	Bed on = Bed::Ground;    ///< On a bridge it rings, in a tunnel it is dull.
 	Timbre timbre;
 };
+/** How fast to play its file now, where 1 is as it was recorded: with its own pitch, and for vehicles with gears, speed and effort. Recordings sound wrong far from 1, so it stays from 0.75 to 1.6. */
+double RateOf(const Voice &voice);
 /** What goes on around the listener, the loudest first. Ask some times in a second, on the thread of the game. */
 std::vector<Voice> VoicesNear(const World &world, const Listener &listener);
 

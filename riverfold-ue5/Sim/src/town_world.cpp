@@ -315,6 +315,7 @@ Result World::Run(uint8_t, const FoundTown &c)
 		if ((o.Centre() - p).Length() < o.Radius() + t.Radius() + 350) return No("This is too close to " + o.name + ".");
 		if (o.name == c.name) return No("There is already a town with this name.");
 	}
+	if (c.name.size() > 40 || !IsText(c.name)) return No("This name is not possible.");
 	const int64_t cost = this->economy->Cost(300000000 + 1200000ll * c.people);
 	if (std::string no = this->CannotPay(cost); !no.empty()) return No(no);
 	t.id = all.next_town;
@@ -324,7 +325,7 @@ Result World::Run(uint8_t, const FoundTown &c)
 	TownData probe = t;
 	if (!PlanMainStreet(this->LandFor(around.get()), probe, 110, plan)) return No("There is no room for a street here. Try a flatter place.");
 	t = probe;
-	t.name = c.name.substr(0, 40);
+	t.name = c.name;
 	if (t.name.empty()) t.name = TownName(this->map->Choices().names, this->map->RiverDistance(p.x, p.y) < 300, false, z > 150, t.random, used);
 	all.next_town++;
 	t.largest = c.people;
@@ -398,7 +399,7 @@ Result World::Run(uint8_t, const DrawDistrict &c)
 	if (c.district.id != 0 && old == list.end()) return No("This district does not exist.");
 	const District &d = c.remove ? *old : c.district;
 	if (c.remove && c.district.id == 0) return No("This district does not exist.");
-	if (d.corners.size() < 6 || d.corners.size() > 128 || d.corners.size() % 2 || d.wish >= Wish::COUNT || d.dense > 2 || list.size() > 500) return No("This area is not possible.");
+	if (d.corners.size() < 6 || d.corners.size() > 128 || d.corners.size() % 2 || d.wish >= Wish::COUNT || d.dense > 2 || (d.road && !HasDoors(RoadKind(d.road - 1))) || list.size() > 500) return No("This area is not possible.");
 	/* The council of the town in the middle of the area decides. */
 	int64_t x = 0, y = 0;
 	for (size_t i = 0; i < d.corners.size(); i += 2) { x += d.corners[i]; y += d.corners[i + 1]; }
@@ -418,11 +419,55 @@ Result World::Run(uint8_t, const Protect &c)
 {
 	BuildingPtr b = this->towns->buildings.Find(c.building, {c.x / 1000.0, c.y / 1000.0});
 	if (!b) return No("There is no building here.");
+	if (!this->Creative()) {
+		if (b->kept && b->kept != this->payer && this->economy->companies.contains(b->kept)) return No(this->economy->companies.at(b->kept).name + " protects this building.");
+		if (auto t = this->towns->list.find(b->town); t != this->towns->list.end() && this->economy->settings[Setting::Councils] > 0 && t->second.OpinionOf(this->payer) < 0) return No("The council of " + t->second.name + " doesn't listen to you, because your name is " + OpinionWord(t->second.OpinionOf(this->payer)) + ".");
+	}
 	auto now = std::make_shared<Building>(*b);
-	now->kept = c.on;
+	now->kept = c.on ? std::max<uint8_t>(this->payer, 1) : 0;
 	this->towns->buildings.Add(now);
 	this->homes_copy = nullptr;
 	return Yes();
+}
+
+Result World::Run(uint8_t, const ChangePlot &c)
+{
+	const BuildingPtr old = this->towns->buildings.Find(c.building, {c.x / 1000.0, c.y / 1000.0});
+	if (!old) return No("There is no building here.");
+	const TownData &t = this->towns->list.at(old->town);
+	const BuildingKind kind = c.kind == BuildingKind::COUNT ? old->kind : c.kind;
+	if (!Known(kind) || c.back < -1 || c.back > 40000 || c.turn < -45000 || c.turn > 45000 || c.floors < 0 || c.floors > 100) return No("This is not possible.");
+	if (!this->Creative()) {
+		if (old->kept && old->kept != this->payer && this->economy->companies.contains(old->kept)) return No(this->economy->companies.at(old->kept).name + " protects this building.");
+		if (kind != old->kind) return No("Only in Creative you choose what stands here. In this game the town decides it.");
+		if (this->economy->settings[Setting::Councils] > 0 && t.OpinionOf(this->payer) < 200) return No("The council of " + t.name + " only listens to companies with a good name. Yours is " + OpinionWord(t.OpinionOf(this->payer)) + ".");
+	}
+	/* Its street is in front of the door. */
+	const Vec2 p = old->p.XY();
+	Hit h = this->net->Nearest(p + old->Front() * (old->depth / 2 + 4), 60, Kind::Road);
+	if (h.edge == 0) return No("A building needs a street.");
+	const Edge &e = *this->net->GetEdge(h.edge);
+	h = NearestOf(e, p);
+	const Frontage at{e.id, (p - e.path.At(h.s)).Dot(e.path.Direction(h.s).Left()) > 0 ? 1 : -1, h.s};
+	ByHand hand;
+	hand.garden = c.back >= 0 ? c.back / 1000.0 : std::max(0.3, (p - e.path.At(h.s)).Length() - RulesOf(e).side - old->depth / 2);
+	hand.turn = c.turn / 1000.0 * PI / 180;
+	hand.floors = c.floors ? c.floors : old->floors;
+	const auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, 0);
+	Building b;
+	if (!Fit(this->LandFor(around.get()), t, kind, at, old->seed, b, old->id, &hand)) return No("It doesn't fit here.");
+	const int64_t cost = this->Creative() ? 0 : this->economy->Cost(int64_t(b.width * b.depth) * b.floors * tune::PLOT_METRE);
+	if (std::string no = this->CannotPay(cost); !no.empty()) return No(no);
+	b.id = old->id; b.started = old->started; b.year = old->year; b.empty = old->empty;
+	b.reason = 5; b.kept = std::max<uint8_t>(this->payer, 1);
+	this->Demolish(*old);
+	this->Raise(b);
+	this->towns->Count(b.town, this->economy->clock.day);
+	Result r = Yes();
+	r.id = b.id;
+	Past unused;
+	this->Pay(cost, unused, r, Row::Towns);
+	return r;
 }
 
 Result World::Run(uint8_t, const FreezeTown &c)
@@ -459,7 +504,7 @@ Result World::Run(uint8_t, const PutBuilding &c)
 	for (int k = 0; k < 20 && !ok; k++) { Frontage near = at; near.s += (k % 2 ? 1 : -1) * ((k + 1) / 2); ok = Fit(then, *t, c.kind, near, Hash(c.x, c.y, uint32_t(this->tick) + uint32_t(k)), b); }
 	if (!ok) return No("It doesn't fit here.");
 	for (const BuildingPtr &o : gone) this->Demolish(*o);
-	b.reason = 5; b.kept = 1;
+	b.reason = 5; b.kept = std::max<uint8_t>(this->payer, 1);
 	const uint32_t town = t->id;
 	this->Raise(b);
 	this->towns->Count(town, this->economy->clock.day);
@@ -471,7 +516,7 @@ Result World::Run(uint8_t, const RenameTown &c)
 	auto t = this->towns->list.find(c.town);
 	if (t == this->towns->list.end()) return No("This town does not exist.");
 	if (!this->Creative()) return No(ONLY_CREATIVE);
-	if (c.name.empty() || c.name.size() > 40) return No("This name is not possible.");
+	if (c.name.empty() || c.name.size() > 40 || !IsText(c.name)) return No("This name is not possible.");
 	for (const auto &[id, o] : this->towns->list) if (o.name == c.name && id != c.town) return No("There is already a town with this name.");
 	t->second.name = c.name;
 	this->RefreshSpots();

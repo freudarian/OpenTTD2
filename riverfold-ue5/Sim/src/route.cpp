@@ -78,7 +78,7 @@ private:
 	std::vector<Vec2> Search(Vec2 a, Vec2 b)
 	{
 		const double far = (b - a).Length();
-		this->cell = std::clamp(far / 70, 25.0, 90.0);
+		this->cell = std::clamp(far / 55, 25.0, 100.0);
 		const double margin = std::max(300.0, far * 0.35);
 		const Vec2 most = this->land.Reach() - Vec2{80, 80};
 		this->x0 = std::max(-most.x, std::min(a.x, b.x) - margin);
@@ -92,6 +92,8 @@ private:
 		const int start = near(a, ax, ay), goal = near(b, bx, by);
 		if (start == goal) return {a, b};
 
+		/* A little eager for the goal: the way can be a bit longer, but it looks at far fewer places. */
+		constexpr double EAGER = 1.3;
 		static constexpr int STEPS[16][2] = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}, {1, 1}, {-1, 1}, {-1, -1}, {1, -1}, {2, 1}, {1, 2}, {-1, 2}, {-2, 1}, {-2, -1}, {-1, -2}, {1, -2}, {2, -1}};
 		std::vector<double> cost(this->spots.size(), 1e18);
 		std::vector<int> before(this->spots.size(), -1);
@@ -120,7 +122,7 @@ private:
 				if (cost[size_t(here)] + price >= cost[size_t(next)]) continue;
 				cost[size_t(next)] = cost[size_t(here)] + price;
 				before[size_t(next)] = here;
-				open.push({cost[size_t(next)] + (this->At(nx, ny) - this->At(bx, by)).Length(), next});
+				open.push({cost[size_t(next)] + (this->At(nx, ny) - this->At(bx, by)).Length() * EAGER, next});
 			}
 		}
 		if (before[size_t(goal)] < 0) return {};

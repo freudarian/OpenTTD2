@@ -313,7 +313,7 @@ Answer Stations::Do(uint8_t company, const StationCommand &command)
 		std::string name = c->name;
 		while (!name.empty() && name.back() == ' ') name.pop_back();
 		while (!name.empty() && name.front() == ' ') name.erase(0, 1);
-		if (name.empty() || name.size() > 40) { answer.message = "A name has 1 to 40 letters."; return answer; }
+		if (name.empty() || name.size() > 40 || !IsText(name)) { answer.message = "A name has 1 to 40 letters."; return answer; }
 		for (auto &[other, o] : this->all) if (other != id && o.name == name) { answer.message = "There is already a station with this name."; return answer; }
 		s.name = name; s.named = true;
 	} else if (auto *c = std::get_if<MoveLabel>(&command)) {
