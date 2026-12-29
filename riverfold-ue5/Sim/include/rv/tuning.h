@@ -83,6 +83,7 @@ constexpr int OFFER_NEAR = 2500, OFFER_FAR = 16000; ///< Metres. Near enough to 
 
 /* Stations. */
 constexpr double STATION_SLOPE = 0.03;    ///< The land may rise so much. Joris's wish.
+constexpr double END_SLOPE = 0.012;       ///< Of a track from whose end a new station goes on.
 constexpr double STATION_CUT = 7;         ///< Metres of earth above or below, at most.
 constexpr double PLATFORM_RADIUS = 300;   ///< See Art/STATIONS.md.
 constexpr double PLATFORM_LEAST = 20, PLATFORM_MOST = 450; ///< One wagon, up to a train of 22 wagons.

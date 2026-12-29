@@ -129,6 +129,8 @@ struct StationPlan {
 	std::vector<std::vector<Vec2>> felling;
 	double clear = 0;
 	double length = 0, slope = 0;
+	double limit = 0;                      ///< The highest slope that is possible there. With `slope` for a text beside the mouse.
+	bool along = false;                    ///< It became a platform beside a track that exists, also when the draft was drawn over that track without `along`.
 	int wagons = 0;                        ///< That fit beside each platform, of 20 m.
 	uint32_t station = 0;                  ///< The one that it joins or makes.
 	bool fresh_station = false;
@@ -136,6 +138,8 @@ struct StationPlan {
 	std::shared_ptr<Network> after;        ///< Null: no track changes.
 	std::vector<uint32_t> fresh, touched;  ///< As in Plan: for the land and for the picture.
 	std::shared_ptr<Layout> layout;
+	std::shared_ptr<const Rails> rails;    ///< Signals and waypoints on the changed tracks. Null: nothing changes, or the surroundings have none.
+	std::map<uint32_t, MovedTo> joined;     ///< Pieces of track that became one, because the platform lies beside more than one of them.
 	std::vector<Corridor> pads;            ///< Ground under the platforms.
 	int32_t depth = 0;                     ///< Decimetres of water at a dock.
 	std::vector<Vec3> area;                ///< Points of the new part. Everything closer than `reach` is served.
@@ -158,11 +162,22 @@ double ReachOf(StopKind kind);
 double ReachOf(const Berth &berth);       ///< Large docks serve a wider area.
 bool Carries(StopKind kind, Cargo cargo);  ///< People don't wait at a truck stop, and coal not at a bus stop.
 StationPlan PlanStation(const Place &place, const LayoutPtr &layout, uint8_t company, const StationDraft &draft, const Area &area, const Surroundings *around = nullptr); ///< Around: World::Around(), as for MakePlan.
+/** The same station somewhere else along the same track, or none. */
+struct StationSpot { bool found = false; StationDraft draft; StationPlan plan; double moved = 0; }; ///< Moved: metres along the track, below 0 from b towards a.
+/** The nearest place along the track where a platform fits that was refused, or the other side of the track. @param draft With or without `along`, but near a track. @param reach Metres in both directions, at most 1500. */
+StationSpot NearestStation(const Place &place, const LayoutPtr &layout, uint8_t company, const StationDraft &draft, const Area &area, const Surroundings *around = nullptr, double reach = 1000);
+/**
+ * A station with one click: its middle is at the mouse, and its length is given. Near a track of the company it is a platform beside that track, on the side of the mouse.
+ * Otherwise new tracks come with it, in the direction of @p way.
+ * @param base Everything else: the number of tracks, the style, the station that it joins. @return A draft for PlanStation and BuildStation.
+ */
+StationDraft StationAt(const Place &place, const LayoutPtr &layout, uint8_t company, Vec2 mouse, double length, Vec2 way, const StationDraft &base = {}, const Surroundings *around = nullptr);
 /** The part at a place is taken away. The station stays as long as one part is left. */
 StationPlan PlanRemoval(const LayoutPtr &layout, uint8_t company, Vec2 p, int64_t rate = 1000000); ///< Rate: from Surroundings.
 std::vector<Corridor> PadsOf(const Slab &slab);
 /** After roads or tracks were divided: the same platforms on the new edges. Null when a division lies inside a platform, so that it must be refused. */
 LayoutPtr FollowSplit(const LayoutPtr &layout, const Network &before, const Network &after, const std::map<uint32_t, std::vector<uint32_t>> &split);
+LayoutPtr FollowJoin(const LayoutPtr &layout, const std::map<uint32_t, MovedTo> &joined); ///< After pieces became one track.
 bool HoldsStop(const Layout &layout, uint32_t edge); ///< The edge cannot be removed.
 /** Takes away landings on roofs whose headquarters is gone or has moved. The same pointer when nothing changes. Call it whenever a headquarters is built, moved or gone. */
 LayoutPtr WithRoofs(const LayoutPtr &layout, const std::vector<std::pair<uint8_t, Vec2>> &heads);

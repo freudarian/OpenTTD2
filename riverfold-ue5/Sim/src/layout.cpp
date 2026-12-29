@@ -3,6 +3,7 @@
 #include "rv/bays.h"
 #include "rv/harbour.h"
 #include "rv/rails.h"
+#include "rv/run.h"
 #include "rv/streets.h"
 #include "rv/station.h"
 #include "rv/tuning.h"
@@ -207,6 +208,19 @@ LayoutPtr FollowSplit(const LayoutPtr &layout, const Network &before, const Netw
 	return now ? now : layout;
 }
 
+LayoutPtr FollowJoin(const LayoutPtr &layout, const std::map<uint32_t, MovedTo> &joined)
+{
+	if (joined.empty()) return layout;
+	auto now = std::make_shared<Layout>(*layout);
+	for (auto &[id, b] : now->berths) if (auto j = joined.find(b.edge); j != joined.end() && b.kind != StopKind::Air && b.kind != StopKind::Dock) {
+		b.edge = j->second.edge;
+		const double x = j->second.Of(b.from), y = j->second.Of(b.to);
+		b.from = std::min(x, y); b.to = std::max(x, y);
+		if (j->second.turned) { std::reverse(b.line.begin(), b.line.end()); b.side = int8_t(-b.side); }
+	}
+	return now;
+}
+
 /* ---------------------------------------------------------------- Planning */
 
 namespace {
@@ -290,6 +304,7 @@ struct Builder {
 			Vec2 rise{(xz * yy - yz * xy) / det, (yz * xx - xz * xy) / det};
 			this->plan.slope = rise.Length();
 		}
+		this->plan.limit = STATION_SLOPE;
 		if (this->plan.slope > STATION_SLOPE * 1.02) return this->Fail(m, Text("The land is too steep for a station: %.1f%%, and at most %.0f%% is possible.", this->plan.slope * 100, STATION_SLOPE * 100));
 		return true;
 	}
@@ -688,7 +703,7 @@ struct Builder {
 			double ahead = (b - a).Dot(way);
 			if (ahead > 0 && std::abs(way.Cross(b - a)) < 0.03 * (b - a).Length()) b = a + way * ahead;
 			if (ahead <= 0) return this->Fail(b, "The track cannot turn back here. Draw the platform further on.");
-			if (std::abs(e.Slope(e.a == snap.id ? 0 : e.Length() - 0.01)) > 0.012) return this->Fail(a, "The track still climbs here. A platform needs a level track before it.");
+			if (const double climb = std::abs(e.Slope(e.a == snap.id ? 0 : e.Length() - 0.01)); climb > END_SLOPE) { this->plan.slope = climb; this->plan.limit = END_SLOPE; return this->Fail(a, Text("The end of this track still climbs %.1f%%, and %.1f%% is possible before a platform. Let the track run out level first, or build the platform beside it.", climb * 100, END_SLOPE * 100)); }
 			path = Path::Bend(a, way, b);
 		} else {
 			snap = {};
@@ -764,109 +779,143 @@ struct Builder {
 		return true;
 	}
 
+	const Rails *Signs() const { return this->around ? this->around->rails.get() : nullptr; }
+
+	/** The track beside which the platform comes, and from where to where. Null, with a reason, when there is none. */
+	std::shared_ptr<const Run> FindRun(double &from, double &to)
+	{
+		const Network &net = this->place.net;
+		const Vec2 a{this->draft.ax / 1000.0, this->draft.ay / 1000.0}, b{this->draft.bx / 1000.0, this->draft.by / 1000.0};
+		const Hit h = net.Nearest(a, 15, Kind::Track);
+		if (h.edge == 0) { this->Fail(a, "Begin beside a track."); return nullptr; }
+		const Edge &e = *net.GetEdge(h.edge);
+		if (e.owner && e.owner != this->company) { this->Fail(a, "This track belongs to another company."); return nullptr; }
+		auto run = std::make_shared<const Run>(net, this->old, this->Signs(), this->company, h.edge, h.s);
+		double far;
+		from = run->start; to = run->Nearest(b, far);
+		if (to < from) {
+			/* The left side is always that of the player. */
+			run = std::make_shared<const Run>(net, this->old, this->Signs(), this->company, h.edge, h.s, false);
+			from = run->start; to = run->Nearest(b, far);
+		}
+		if (far > 15) { this->Fail(b, "Stay beside one track, without switches."); return nullptr; }
+		return run;
+	}
+
+	/** Whether the player draws new tracks right over one that exists. */
+	bool OverTrack() const
+	{
+		const Vec2 a{this->draft.ax / 1000.0, this->draft.ay / 1000.0}, b{this->draft.bx / 1000.0, this->draft.by / 1000.0};
+		if ((b - a).Length() < PLATFORM_LEAST) return false;
+		const Hit h = this->place.net.Nearest(a, 6, Kind::Track);
+		if (!h.edge) return false;
+		const Edge &e = *this->place.net.GetEdge(h.edge);
+		if (e.owner && e.owner != this->company) return false;
+		const Run run(this->place.net, this->old, this->Signs(), this->company, h.edge, h.s);
+		double far;
+		const double to = run.Nearest(b, far);
+		return far < 6 && std::abs(to - run.start) > 0.8 * (b - a).Length();
+	}
+
 	/** A platform beside a track that exists. The track becomes level there. */
 	bool Along()
 	{
+		double from, to;
+		const std::shared_ptr<const Run> run = this->FindRun(from, to);
+		return run && this->AtRun(*run, from, to);
+	}
+	bool AtRun(const Run &run, double from, double to)
+	{
 		const Network &net = this->place.net;
 		const Rules &rules = RulesOf(Kind::Track);
-		Vec2 a{this->draft.ax / 1000.0, this->draft.ay / 1000.0}, b{this->draft.bx / 1000.0, this->draft.by / 1000.0};
-		Hit ha = net.Nearest(a, 15, Kind::Track), hb = net.Nearest(b, 15, Kind::Track);
-		if (ha.edge == 0) return this->Fail(a, "Begin beside a track.");
-		if (hb.edge != ha.edge) return this->Fail(b, "Stay beside one track, without switches.");
-		const Edge &e = *net.GetEdge(ha.edge);
-		if (e.owner && e.owner != this->company) return this->Fail(a, "This track belongs to another company.");
-		double from = std::min(ha.s, hb.s), to = std::max(ha.s, hb.s);
-		Vec2 middle = e.path.At((from + to) / 2);
-		this->plan.length = to - from;
-		if (!this->CheckLength(middle)) return false;
-		Path path = e.path.Part(from, to);
-		if (!this->CheckRadius(middle, path.SmallestRadius())) return false;
-		for (double s : e.crossings) if (s > from - 8 && s < to + 8) return this->Fail(e.path.At(s), "A level crossing is in the way.");
-		for (double s = from; s <= to; s += 2) if (e.On(s) != Bed::Ground) return this->Fail(e.path.At(s), "A platform on a bridge or in a tunnel is not possible.");
-		for (uint32_t id : net.Near(middle.x - 300, middle.y - 300, middle.x + 300, middle.y + 300)) if (const Edge &r = *net.GetEdge(id); r.kind == Kind::Road) {
-			/* The road keeps no list on the track, so look where it crosses. */
-			for (double s : r.crossings) if (Hit h = net.Nearest(r.path.At(s), 1, Kind::Track); h.edge == e.id && h.s > from - 8 && h.s < to + 8) return this->Fail(r.path.At(s), "A level crossing is in the way.");
+		this->plan.along = true;
+		this->plan.limit = rules.grade;
+		/* A platform that reaches less than a metre into another piece ends before it. */
+		for (const Run::Link &l : run.links) {
+			if (std::abs(from - l.at) < 1 && to - from > PLATFORM_LEAST + 1) from = l.at;
+			if (std::abs(to - l.at) < 1 && to - from > PLATFORM_LEAST + 1) to = l.at;
 		}
 		const Berth *shared = nullptr;
-		for (auto &[id, o] : this->old.berths) {
-			if (o.edge != e.id || o.to < from + 0.5 || o.from > to - 0.5) continue;
-			if (this->old.owners.at(o.station) != this->company) return this->Fail(middle, "This platform belongs to another company.");
-			if (o.from > from + 1 || o.to < to - 1) return this->Fail(middle, "There is a platform beside a part of this already. Stay beside that one, or beside another part.");
+		for (const Run::Link &l : run.links) for (auto &[id, o] : this->old.berths) {
+			if (o.edge != l.edge || o.kind != StopKind::Rail) continue;
+			const double x = run.OnRun(l, o.from), y = run.OnRun(l, o.to), lo = std::min(x, y), hi = std::max(x, y);
+			if (hi < from + 0.5 || lo > to - 0.5) continue;
+			const Vec2 there = run.At((lo + hi) / 2).XY();
+			if (this->old.owners.at(o.station) != this->company) return this->Fail(there, "This platform belongs to another company.");
+			if (lo > from + 1 || hi < to - 1) return this->Fail(there, "There is a platform beside a part of this already. Stay beside that one, or beside another part.");
+			from = std::max(from, lo); to = std::min(to, hi);
 			shared = &o;
 		}
-
-		/* New heights: level beside the platform, and the rest of the track as it was as far as possible. */
-		const double step = e.Spacing();
-		const int last = int(e.z.size()) - 1, i0 = std::max(0, int(from / step)), i1 = std::min(last, int(std::ceil(to / step)));
-		double z = 0, low = 1e9, high = -1e9;
-		for (int i = i0; i <= i1; i++) { low = std::min(low, e.z[i]); high = std::max(high, e.z[i]); }
-		this->plan.slope = (high - low) / this->plan.length;
-		z = (low + high) / 2;
-		if (i0 == 0) z = e.z[0];
-		if (i1 == last) z = e.z[last];
-		if (shared) z = e.Z((from + to) / 2);
-		std::vector<double> heights = e.z;
-		if (high - low > 0.01) {
-			ProfileWish wish;
-			wish.spacing = step; wish.ground = e.z; wish.limit = rules.grade; wish.soft = rules.soft;
-			wish.fixed[0] = e.z[0]; wish.fixed[last] = e.z[last];
-			wish.has_start = i0 > 0; wish.has_end = i1 < last;
-			wish.start = e.Slope(0); wish.end = e.Slope(e.Length() - 0.01);
-			for (int i = 1; i < last; i++) if (e.bridge[i]) wish.fixed[i] = e.z[i];
-			for (uint32_t id : net.Near(middle.x - e.Length(), middle.y - e.Length(), middle.x + e.Length(), middle.y + e.Length())) if (const Edge &r = *net.GetEdge(id); r.kind == Kind::Road) {
-				for (double s : r.crossings) if (Hit h = net.Nearest(r.path.At(s), 1, Kind::Track); h.edge == e.id) for (int i = std::max(1, int(h.s / step) - 2); i <= std::min(last - 1, int(h.s / step) + 3); i++) wish.fixed[i] = e.z[i];
-			}
-			/* Where it crosses another track at the same height or shares its bed beside a switch, both stay as they are. The same below and on top of a bridge. */
-			std::vector<std::pair<int, double>> beside; // Other tracks on the same bed.
-			for (int i = 1; i < last; i++) for (uint32_t id : net.Near(e.line[i].x - 12, e.line[i].y - 12, e.line[i].x + 12, e.line[i].y + 12)) {
-				const Edge &o = *net.GetEdge(id);
-				if (id == e.id) continue;
-				const Hit h = NearestOf(o, e.line[i]);
-				const double up = o.Z(h.s) - e.z[i];
-				if (h.distance > rules.side + RulesOf(o).side || std::abs(up) > 14) continue;
-				if (std::abs(up) > 3 || h.distance < 3.5) wish.fixed[i] = e.z[i]; else if (o.kind == Kind::Track) beside.push_back({i, o.Z(h.s)});
-			}
-			for (auto &[id, o] : this->old.berths) if (o.edge == e.id) for (int i = int(o.from / step); i <= std::min(last, int(std::ceil(o.to / step))); i++) wish.fixed[i] = e.z[i];
-			for (int i = i0; i <= i1; i++) { if (auto f = wish.fixed.find(i); f != wish.fixed.end() && i > 0 && i < last && std::abs(f->second - z) > 0.3 && !shared) return this->Fail(e.line[i], "Another track or a bridge is here, so this one cannot become level."); wish.fixed[i] = z; }
-			if ((i0 == 0 || i1 == last) && (std::abs(e.z[0] - (i0 == 0 ? z : e.z[0])) > 0.01 || std::abs(e.z[last] - (i1 == last ? z : e.z[last])) > 0.01)) return this->Fail(middle, "The whole track climbs here, so it cannot become level.");
-			heights = Profile(wish);
-			for (int i = 0; i < last; i++) if (std::abs(heights[i + 1] - heights[i]) / step > rules.grade * 1.04) return this->Fail(e.line[i], "The track is too steep here for a level platform. Leave more room to climb before and after it.");
-			for (auto [i, other] : beside) if (std::abs(heights[i] - other) > std::max(1.0, std::abs(e.z[i] - other) + 0.3)) return this->Fail(e.line[i], "The track beside this one is not level here. Build the platform where both are level.");
+		const Vec2 middle = run.At((from + to) / 2).XY();
+		this->plan.length = to - from;
+		if (!this->CheckLength(middle)) return false;
+		Path path = run.Part(from, to);
+		if (!this->CheckRadius(middle, path.SmallestRadius())) return false;
+		for (double u = from; u <= to; u += 2) if (run.On(u) != Bed::Ground) return this->Fail(run.At(u).XY(), "A platform on a bridge or in a tunnel is not possible.");
+		double x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18;
+		for (double u = from; u <= to + 10; u += 10) { const Vec3 p = run.At(std::min(u, to)); x0 = std::min(x0, p.x); y0 = std::min(y0, p.y); x1 = std::max(x1, p.x); y1 = std::max(y1, p.y); }
+		for (uint32_t id : net.Near(x0 - 10, y0 - 10, x1 + 10, y1 + 10)) if (const Edge &r = *net.GetEdge(id); r.kind == Kind::Road) {
+			/* The road keeps no list on the track, so look where it crosses. */
+			for (double s : r.crossings) { double far; const double u = run.Nearest(r.path.At(s), far); if (far < 1 && u > from - 8 && u < to + 8) return this->Fail(r.path.At(s), "A level crossing is in the way."); }
 		}
+
+		const Run::Level level = run.MakeLevel(from, to);
+		this->plan.slope = level.slope;
+		if (!level.ok) return this->Fail(middle, level.problem);
+		const double z = level.z;
+		std::vector<const Run::Link *> under;
+		for (const Run::Link &l : run.links) if (l.at < to - 0.01 && l.at + l.length > from + 0.01) under.push_back(&l);
+		std::vector<uint32_t> mine;
+		for (const Run::Link &l : run.links) mine.push_back(l.edge);
 
 		const double edge = PlatformEdge(PLATFORM_RADIUS), side = this->draft.other_side ? -1 : 1, off = side * (edge + SLAB_ONE / 2);
 		this->Cover(path, std::min(side * edge, side * (edge + SLAB_ONE)), std::max(side * edge, side * (edge + SLAB_ONE)));
 		this->Fell(path, side > 0 ? edge : -edge - SLAB_ONE, side > 0 ? edge + SLAB_ONE : -edge);
-		if (!this->ReadGround() || !this->CheckFree(z, {e.id}, nullptr, {}) || !this->Level(z - rules.drop)) return false;
+		if (!this->ReadGround() || !this->CheckFree(z, mine, nullptr, {}) || !this->Level(z - rules.drop)) return false;
 		for (int i = 0; i <= int(path.length / 10) + 1; i++) { Vec2 p = path.At(std::min(i * 10.0, path.length)); this->plan.area.push_back({p.x, p.y, z}); }
+
+		if (level.to > level.from || under.size() > 1) {
+			auto after = std::make_shared<Network>(net);
+			std::vector<uint32_t> changed;
+			double earth = 0;
+			if (const std::string no = level.to > level.from ? run.Apply(level, *after, changed, earth) : ""; !no.empty()) return this->Fail(middle, no);
+			this->plan.cost += std::llround(earth);
+			if (under.size() > 1) {
+				/* A platform needs one piece of track beside it. */
+				std::vector<uint32_t> pieces;
+				std::vector<bool> turned;
+				for (const Run::Link *l : under) { pieces.push_back(l->edge); turned.push_back(l->turned); }
+				const uint32_t whole = after->Join(pieces, turned, this->plan.joined);
+				if (!whole) return this->Fail(run.At(under[1]->at).XY(), "Two kinds of track or bridge meet here. Build the platform beside one of them.");
+				this->now = std::make_shared<Layout>(*FollowJoin(this->now, this->plan.joined));
+				if (this->Signs()) this->plan.rails = FollowJoin(this->around->rails, this->plan.joined);
+				std::erase_if(changed, [&](uint32_t id) { return this->plan.joined.contains(id); });
+				changed.push_back(whole);
+			}
+			this->plan.fresh = changed;
+			this->plan.after = after;
+		}
+		const Edge &on = under.size() > 1 ? *this->plan.after->GetEdge(this->plan.fresh.back()) : *net.GetEdge(under.front()->edge);
 		uint32_t berth;
 		if (shared) { this->plan.station = shared->station; berth = shared->id; }
 		else {
 			if (!this->FindStation()) return false;
-			berth = this->AddBerth(StopKind::Rail, e.id, e.path, from, to, 0);
-		}
-		if (heights != e.z) {
-			this->plan.after = std::make_shared<Network>(net);
-			auto changed = std::make_shared<Edge>(e);
-			double earth = 0;
-			for (int i = 0; i <= last; i++) earth += EarthPrice(std::abs(heights[i] - e.z[i])) * step * 2 * rules.flat;
-			changed->z = std::move(heights);
-			this->plan.after->Replace(changed);
-			this->plan.fresh.push_back(e.id);
-			this->plan.cost += std::llround(earth);
+			double a = under.size() > 1 ? from - under.front()->at : run.Inside(*under.front(), from), b = under.size() > 1 ? to - under.front()->at : run.Inside(*under.front(), to);
+			if (a > b) std::swap(a, b);
+			berth = this->AddBerth(StopKind::Rail, on.id, on.path, std::max(0.0, a), std::min(on.Length(), b), 0);
 		}
 		Slab &slab = this->AddSlab(path, off, SLAB_ONE, z, side > 0 ? 0 : berth, side > 0 ? berth : 0);
-		this->AddHall(slab, {e.id});
+		this->AddHall(slab, mine);
 		this->plan.pads = PadsOf(slab);
 		return true;
 	}
 
-	StationPlan Run()
+	StationPlan Make(const Run *run = nullptr, double from = 0, double to = 0)
 	{
 		this->now = std::make_shared<Layout>(this->old);
 		this->plan.style = this->draft.style;
 		this->plan.reach = ReachOf(this->draft.kind);
-		bool ok = this->draft.door ? this->Door() : this->draft.roof ? this->Roof() : this->draft.kind == StopKind::Air ? this->AirPlace() : this->draft.kind == StopKind::Dock ? this->Dock() : this->draft.kind != StopKind::Rail ? this->draft.cover && !this->draft.bays ? this->Cover() : this->draft.bays ? this->Bays() : this->Stop() : this->draft.along ? this->Along() : this->NewTracks();
+		bool ok = run ? this->AtRun(*run, from, to) : this->draft.door ? this->Door() : this->draft.roof ? this->Roof() : this->draft.kind == StopKind::Air ? this->AirPlace() : this->draft.kind == StopKind::Dock ? this->Dock() : this->draft.kind != StopKind::Rail ? this->draft.cover && !this->draft.bays ? this->Cover() : this->draft.bays ? this->Bays() : this->Stop() : this->draft.along || this->OverTrack() ? this->Along() : this->NewTracks();
 		this->plan.ok = ok && this->plan.problem.empty();
 		const StyleSpec &style = SpecOf(this->draft.style);
 		if (this->plan.ok && !style.Free() && !this->draft.door && !this->draft.roof) {
@@ -893,7 +942,7 @@ struct Builder {
 			this->plan.problem = "A depot stands at the end of this track. Choose another place.";
 		}
 		if (this->plan.ok) this->plan.layout = this->now;
-		else { this->plan.after = nullptr; this->plan.fresh.clear(); this->plan.pads.clear(); this->plan.station = 0; }
+		else { this->plan.after = nullptr; this->plan.rails = nullptr; this->plan.joined.clear(); this->plan.fresh.clear(); this->plan.pads.clear(); this->plan.station = 0; }
 		return std::move(this->plan);
 	}
 };
@@ -902,7 +951,59 @@ struct Builder {
 
 StationPlan PlanStation(const Place &place, const LayoutPtr &layout, uint8_t company, const StationDraft &draft, const Area &area, const Surroundings *around)
 {
-	return Builder{place, *layout, company, draft, area, around, {}, nullptr, {}}.Run();
+	return Builder{place, *layout, company, draft, area, around, {}, nullptr, {}}.Make();
+}
+
+StationSpot NearestStation(const Place &place, const LayoutPtr &layout, uint8_t company, const StationDraft &draft, const Area &area, const Surroundings *around, double reach)
+{
+	StationSpot out;
+	if (draft.kind != StopKind::Rail) return out;
+	Builder first{place, *layout, company, draft, area, around, {}, nullptr, {}};
+	double from = 0, to = 0;
+	const std::shared_ptr<const Run> run = first.FindRun(from, to);
+	if (!run) return out;
+	reach = std::min(reach, 1500.0);
+	const double length = std::min(std::clamp(to - from, PLATFORM_LEAST, PLATFORM_MOST), run->length);
+	/* Another track or a house may stand on one side only. */
+	for (int k = 0; k * 10 <= reach + length; k++) for (int way : {1, -1}) for (bool over : {false, true}) {
+		if (k == 0 && way < 0) continue;
+		const double at = std::clamp(from + way * k * 10.0, 0.0, run->length - length);
+		if (std::abs(at - from) > reach || (k > 0 && std::abs(at - from) < k * 10 - 10)) continue; // At the end of the track once is enough.
+		StationDraft there = draft;
+		const Vec3 a = run->At(at), b = run->At(at + length);
+		there.along = true; there.other_side = draft.other_side != over;
+		there.ax = int32_t(std::lround(a.x * 1000)); there.ay = int32_t(std::lround(a.y * 1000)); there.bx = int32_t(std::lround(b.x * 1000)); there.by = int32_t(std::lround(b.y * 1000));
+		Builder b2{place, *layout, company, there, area, around, {}, nullptr, {}};
+		if (!b2.Make(run.get(), at, at + length).ok) continue;
+		/* The command only has the draft, so that decides. */
+		StationPlan plan = PlanStation(place, layout, company, there, area, around);
+		if (!plan.ok) continue;
+		out.found = true; out.draft = there; out.plan = std::move(plan); out.moved = at - from;
+		return out;
+	}
+	return out;
+}
+
+StationDraft StationAt(const Place &place, const LayoutPtr &layout, uint8_t company, Vec2 mouse, double length, Vec2 way, const StationDraft &base, const Surroundings *around)
+{
+	StationDraft d = base;
+	d.kind = StopKind::Rail;
+	length = std::clamp(length, PLATFORM_LEAST, PLATFORM_MOST);
+	Vec2 a = mouse - way.Unit() * (length / 2), b = mouse + way.Unit() * (length / 2);
+	d.along = false; d.has_dir = false;
+	const Hit h = place.net.Nearest(mouse, 12, Kind::Track);
+	const Edge *e = h.edge ? place.net.GetEdge(h.edge) : nullptr;
+	if (e && (!e->owner || e->owner == company)) {
+		const Run run(place.net, *layout, around ? around->rails.get() : nullptr, company, h.edge, h.s);
+		const double long_enough = std::min(length, run.length), from = std::clamp(run.start - long_enough / 2, 0.0, run.length - long_enough);
+		if (long_enough >= PLATFORM_LEAST) {
+			a = run.At(from).XY(); b = run.At(from + long_enough).XY();
+			d.along = true;
+			d.other_side = e->path.Direction(h.s).Cross(mouse - e->path.At(h.s)) < 0;
+		}
+	}
+	d.ax = int32_t(std::lround(a.x * 1000)); d.ay = int32_t(std::lround(a.y * 1000)); d.bx = int32_t(std::lround(b.x * 1000)); d.by = int32_t(std::lround(b.y * 1000));
+	return d;
 }
 
 LayoutPtr WithRoofs(const LayoutPtr &layout, const std::vector<std::pair<uint8_t, Vec2>> &heads)

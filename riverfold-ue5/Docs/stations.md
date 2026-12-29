@@ -43,11 +43,36 @@ Orders to load: what is there, full with all kinds, full with any kind, nothing.
 - `WhoIsServed(layout, station, place, economy, only)` gives the numbers of all buildings, industries and headquarters that a station serves, how many people live and work there, and what the place brings and takes. With `Stops()->Plan()` it is the layer for a station that exists, with `StationPlan::layout` and `StationPlan::station` it is the text beside the mouse while building. For the layer of all stations, ask it for each one near the camera.
 - `WishesOf(town)` for the window of a town. `Service::full` and `ride` for lines on the map.
 
+## The tool for a railway station
+
+One click with a fixed length is enough. Dragging still works.
+
+```cpp
+const auto around = world.Around(me);
+const LayoutPtr stops = world.Stops()->Plan();
+StationDraft base;                       // tracks, style, join
+StationDraft d = StationAt(world.Here(), stops, me, mouse, length, way, base, around.get());
+StationPlan plan = PlanStation(world.Here(), stops, me, d, area, around.get());
+if (!plan.ok) {
+	StationSpot spot = NearestStation(world.Here(), stops, me, d, area, around.get());
+	// spot.found: show spot.plan as a second, pale preview. A click builds spot.draft.
+}
+world.Do({me, BuildStation{d}});
+```
+
+- `StationAt`: within 12 m of a track of the company it is a platform beside that track, with its middle at the mouse and on the side of the mouse. Elsewhere new tracks come with it, in the direction `way`.
+- A draft without `along` that lies over a track of the company becomes a platform beside it by itself. `StationPlan::along` tells it.
+- `StationPlan::slope` and `limit` are the measured slope and the highest possible one, also when it is refused. `problem` has both in words. `cost` has the earth, the platform and the trees, and is what `BuildStation` takes.
+- `NearestStation` looks along the track, up to 1 km in both directions and on both sides, for the same length. `moved` is the distance in metres. When nothing is found, the `problem` of the first plan is the reason.
+- For the picture, `fresh` has every track with another height, `joined` the pieces that are gone, with their place in the new one, and `rails` the signals at their new places.
+- It works with trains on it. They stay where they are, and undo is possible as soon as no train is on that track.
+- Measured in the container: a plan takes 0.5 ms, the search at most 21 ms. Both are safe on any thread, like `PlanStation`.
+
 ## Choices, so that they can be changed
 
 - Platforms are always level. The land may slope up to 3% in any direction. The earth is 7 m high or deep at most.
 - Tracks and platforms alternate: track, platform of 7 m, track, then the next pair. The last one of an odd number gets a platform of 4 m. Up to 12 tracks, 20 to 450 m long.
-- A platform beside a track that exists makes that part level, and the climb before and after it stays at 2.8% at most. When there is no room for that, it is refused with the reason.
+- A platform beside a track that exists makes that part level, and the climb before and after it stays at 2.8% at most. The ramps are as short as possible. A track that was drawn in pieces counts as one track, from switch to switch (`rv::Run`, run.h). When the platform lies beside more than one piece, they become one piece, and trains, signals, waypoints and closed parts go along. A second track close beside it goes up and down with it where it can. Only bridges, tunnels, crossings, switches, depots and other platforms keep their height.
 - Reach: railway 420 m, bus 170 m, truck stop 200 m. Docks and airports come with ships and aircraft.
 - A new part joins an own station within 70 m by itself. A station is at most 900 m wide.
 - Ratings start at 55% when the first vehicle comes. A line of 5 km with three trains at 60 km/h reaches about 70%. One month without a train costs about 5 to 10 points in a hundred, half a year brings it below 30%. After a year without vehicles nothing is collected.
