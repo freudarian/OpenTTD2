@@ -162,6 +162,12 @@ void ARvPlayer::Play(float Delta)
 	if (Hit(EKeys::Z) && (Down(EKeys::LeftControl) || Down(EKeys::RightControl))) Undo();
 	if (Hit(EKeys::X) && Tool == RvDrawRoad) bStraight = !bStraight;
 	if ((Tool == RvDrawTrack || Tool == RvDrawRoad) && Hit(EKeys::J)) bOpens = !bOpens;
+	if ((Tool == RvDrawTrack || Tool == RvDrawRoad) && Hit(EKeys::V))
+	{
+		/* The next design. Walls and steps wait until the game can draw them. */
+		auto Fits = [](const Design& D) { for (const std::vector<Layer>* Side : {&D.left, &D.right}) for (const Layer& L : *Side) if (L.what == Layer::What::Wall || L.what == Layer::What::Steps) return false; return true; };
+		do Beside = (Beside + 1) % (int32(OwnDesigns().size()) + 1); while (Beside && !Fits(OwnDesigns()[Beside - 1]));
+	}
 	if (Tool == RvDrawTrack && Hit(EKeys::K))
 	{
 		/* The next kind of track that exists in this year. */
@@ -374,7 +380,18 @@ void ARvPlayer::Shape(const FVector2D& End)
 /** Builds what is drawn, exactly as the preview shows it, and goes on from its end. */
 bool ARvPlayer::BuildDraft()
 {
-	const Result R = World->Do(Build{Draft, More});
+	Build All{Draft, More};
+	if (Beside && Draft.kind != Kind::Canal)
+	{
+		/* What the chosen design puts beside the line: paths, tracks, rows of trees and building plots. */
+		const rv::Plan* Line = World->Plan();
+		if (!Line || !Line->ok) { Tell(TEXT("Wait a moment for the preview"), false); return false; }
+		const LayerPlan Extra = LayOut(*World->Now().Net, *Line, OwnDesigns()[Beside - 1]);
+		if (!Extra.problem.empty()) { Tell(UTF8_TO_TCHAR(Extra.problem.c_str()), false); return false; }
+		All.more.insert(All.more.end(), Extra.more.begin(), Extra.more.end());
+		All.rows = Extra.rows; All.walls = Extra.walls; All.plots = Extra.plots;
+	}
+	const Result R = World->Do(All);
 	if (!R.ok) { Tell(UTF8_TO_TCHAR(R.message.c_str()), false); return false; }
 	From = bBackwards ? FVector2D(Draft.ax / 1000.0, Draft.ay / 1000.0) : FVector2D(R.end.x, R.end.y);
 	More.clear();
@@ -1096,6 +1113,7 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 	Row(TEXT("Aim the end"), P.bPinned ? TEXT("pull, then let go") : TEXT("hold the button and pull"), P.bPinned ? Blue : Pale);
 	Row(TEXT("Slope"), P.bSteady ? TEXT("even, through hills   (G)") : TEXT("follows the land   (G)"), Pale);
 	Row(TEXT("Bridges"), (P.Bridge == BridgeKind::Auto ? FString(TEXT("best kind")) : FString(UTF8_TO_TCHAR(SpecOf(P.Bridge).name))) + TEXT("   (B)"), Pale);
+	if (Kind != Kind::Canal) Row(TEXT("Beside it"), (P.Beside ? FString(UTF8_TO_TCHAR(OwnDesigns()[P.Beside - 1].name.c_str())) : FString(TEXT("nothing"))) + TEXT("   (V)"), P.Beside ? Blue : Pale);
 	if (Kind != Kind::Canal) Row(TEXT("Over water"), P.bOpens ? TEXT("low, opens for ships   (J)") : TEXT("high enough for ships   (J)"), P.bOpens ? Blue : Pale);
 	if (!Plan || Plan->line.size() < 2) return;
 	const Rules& Limit = bRoad ? RulesOf(Kind, P.RoadSort) : RulesOf(Kind);

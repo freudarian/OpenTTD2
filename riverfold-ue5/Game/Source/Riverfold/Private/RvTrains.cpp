@@ -1056,6 +1056,27 @@ void ARvPlayer::ShootRoads(float Delta)
 			Stop(0.94, 3, 0, TEXT("a second bus stop"));
 			Stop(0.62, 9, 3, TEXT("a yard with three bays"));
 			Spots[5] = On(0.3, 0); Spots[6] = On(0.62, 14);
+			/* With -RvPlots=N: a street with design N beside it, from the country road into the fields. */
+			if (int32 Which = -1; FParse::Value(FCommandLine::Get(), TEXT("RvPlots="), Which) && Which >= 0 && Which < int32(OwnDesigns().size()))
+			{
+				for (const double Part : {0.2, 0.4, 0.75, 0.85, 0.15, 0.5})
+				{
+					for (const double Side : {-1.0, 1.0})
+					{
+						const FVector2D A = On(Part, 0), B = On(Part, Side * 260);
+						rv::Draft D;
+						D.kind = Kind::Road; D.ax = Mm(A.X); D.ay = Mm(A.Y); D.bx = Mm(B.X); D.by = Mm(B.Y); D.straight = true;
+						const rv::Plan Line = MakePlan(World->Land(), *World->Now().Net, {}, D);
+						const LayerPlan Extra = LayOut(*World->Now().Net, Line, OwnDesigns()[Which]);
+						UE_LOG(LogTemp, Display, TEXT("Riverfold beside: %s: plan %d, problem '%s', %d more, %d rows, %d plots"), UTF8_TO_TCHAR(OwnDesigns()[Which].name.c_str()), int32(Line.ok), UTF8_TO_TCHAR(Extra.problem.c_str()), int32(Extra.more.size()), int32(Extra.rows.size()), int32(Extra.plots.size()));
+						Build All{D, Extra.more, Extra.rows, Extra.walls, Extra.plots};
+						const Result Done = World->Do(All);
+						Say(TEXT("a street with a design beside it"), Done);
+						if (Done.ok) { Spots[6] = On(Part, Side * 130); Which = -1; break; }
+					}
+					if (Which < 0) break;
+				}
+			}
 			/* With -RvLay: one bay beside the lane, in the view of the yard. */
 			if (FParse::Param(FCommandLine::Get(), TEXT("RvLay"))) for (double Part : {0.12, 0.45, 0.8, 0.2}) { const int32 Before = World->Now().Layout ? int32(World->Now().Layout->berths.size()) : 0; Stop(Part, -3, 1, TEXT("a bay beside the lane")); World->Hurry(2); if (World->Now().Layout && int32(World->Now().Layout->berths.size()) > Before) { Spots[6] = On(Part, -8); break; } }
 			TArray<uint32> Stations;

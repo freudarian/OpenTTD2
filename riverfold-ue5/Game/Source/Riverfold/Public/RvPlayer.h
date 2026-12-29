@@ -59,6 +59,7 @@ public:
 	rv::Rail RailSort = rv::Rail::Plain; ///< And the track tool: plain, with wires, a monorail or a maglev.
 	bool bRoadOneWay = false, bRoadRails = false;
 	bool bYardRails = false; ///< A yard with bays is for trams.
+	int32 Beside = 0; ///< What lies beside a new road or track: 0 nothing, or one more than a design of rv::OwnDesigns().
 	bool bOpens = false; ///< Bridges that are drawn open for ships, so they may be low.
 	bool bCanal = false;               ///< The road tool draws a canal.
 	rv::Kind DrawKind() const { return Tool == RvDrawTrack ? rv::Kind::Track : bCanal ? rv::Kind::Canal : rv::Kind::Road; }
