@@ -51,7 +51,7 @@ double Planes::StartTime(const Plane &s, const FieldPlan &plan)
 
 bool Planes::Suits(const Plane &s, const Base &b) const
 {
-	if (b.company && b.company != s.company) return false;
+	if (b.company && b.company != s.company && !std::binary_search(b.guests.begin(), b.guests.end(), s.company)) return false;
 	if (!b.plan) return s.Model().Rises();
 	return Fits(b.plan->spec, s.Span(), s.Body()) && (s.Model().Rises() || b.plan->field.runways > 0);
 }

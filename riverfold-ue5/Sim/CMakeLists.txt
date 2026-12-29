@@ -32,7 +32,7 @@ endforeach()
 # Stations, ratings, loading and travellers.
 add_executable(rv_station tests/station.cpp)
 target_link_libraries(rv_station PRIVATE rv Threads::Threads)
-foreach(part platforms beside map stops reach rating loading travel wild large same)
+foreach(part platforms beside map stops reach rating loading travel share wild large same)
     add_test(NAME station_${part} COMMAND rv_station ${part})
 endforeach()
 # Trains, signals, orders and timetables.
@@ -88,7 +88,7 @@ add_test(NAME survey COMMAND survey_test)
 # Buses, depots and roundabouts in a whole game.
 add_executable(street_test tests/street_test.cpp)
 target_link_libraries(street_test PRIVATE rv Threads::Threads)
-foreach(part toll line ring wild1 wild2 wild3 more1 more2 more3 same)
+foreach(part toll line share ring wild1 wild2 wild3 more1 more2 more3 same)
     add_test(NAME street_${part} COMMAND street_test ${part})
 endforeach()
 # Trains in a whole game.

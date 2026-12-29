@@ -248,6 +248,11 @@ void Stations::Look(Station &station, Economy &economy, const Place &place)
 	int64_t homes = 0, pull = 0, shops = 0, neighbours = 0;
 	auto rating = [](const Station &s) { auto r = s.rated.find(Cargo::People); return r == s.rated.end() ? 0 : int64_t(r->second.rating); };
 	const int64_t own = std::max<int64_t>(rating(station), 1);
+	int64_t guests = 0; // The other companies here.
+	if (station.part_of) if (auto s = this->all.find(place_of); s != this->all.end()) guests += rating(s->second);
+	this->EachPart(place_of, [&](uint32_t id, const Station &o) { if (id != station.id) guests += rating(o); });
+	std::map<uint32_t, int64_t> theirs;
+	for (auto &[s, b] : others) if (!theirs.contains(s->id)) theirs[s->id] = this->RatingAt(s->id, Cargo::People);
 	const Walk walk(place, *this->layout, mine, Barrier(economy.settings[Setting::Walking]));
 	auto count = [&](Vec2 p, const HouseLife &life) {
 		if (p.x < x0 || p.y < y0 || p.x > x1 || p.y > y1) return;
@@ -256,9 +261,9 @@ void Stations::Look(Station &station, Economy &economy, const Place &place)
 		if (!people) return;
 		pull += life.people / 3 + life.jobs + life.shops * 3 + life.visits;
 		/* Who lives between two stations chooses the better one more often. */
-		int64_t sum = own;
+		int64_t sum = own + guests;
 		const Station *last = nullptr;
-		for (auto &[s, b] : others) if (s != last && !s->only && b->Distance(p) <= ReachOf(*b)) { sum += rating(*s); last = s; }
+		for (auto &[s, b] : others) if (s != last && !s->only && b->Distance(p) <= ReachOf(*b)) { sum += theirs.at(s->id); last = s; }
 		homes += life.people * 100 * own / sum;
 	};
 	if (!station.only) for (const House &h : place.houses) count(h.p.XY(), LifeOf(h));
@@ -268,9 +273,7 @@ void Stations::Look(Station &station, Economy &economy, const Place &place)
 	bool rig = false;
 	for (const Berth *b : mine) if (auto slab = this->layout->slabs.find(b->yard); slab != this->layout->slabs.end() && slab->second.rig) rig = true;
 	if (rig && station.town) {
-		int64_t sum = 0;
-		for (auto &[id, o] : this->all) if (o.part_of == place_of) sum += id == station.id ? own : rating(o);
-		homes = RIG_CREW * 100 * own / std::max(sum, own);
+		homes = RIG_CREW * 100 * own / (own + guests);
 		pull = RIG_CREW;
 	}
 	bool people = false;
@@ -293,7 +296,7 @@ void Stations::Look(Station &station, Economy &economy, const Place &place)
 	station.told = accepts;
 }
 
-Answer Stations::Do(uint8_t company, const StationCommand &command)
+Answer Stations::Do(uint8_t company, const StationCommand &command, const Economy &economy)
 {
 	Answer answer;
 	if (auto *rule = std::get_if<GoalRule>(&command)) {
@@ -302,13 +305,24 @@ Answer Stations::Do(uint8_t company, const StationCommand &command)
 		answer.ok = true;
 		return answer;
 	}
+	if (auto *share = std::get_if<ShareStations>(&command)) {
+		if (share->company == company || !economy.companies.contains(share->company)) { answer.message = "Choose another company."; return answer; }
+		std::vector<uint8_t> &g = this->guests[company];
+		std::erase(g, share->company);
+		if (share->on) g.insert(std::lower_bound(g.begin(), g.end(), share->company), share->company);
+		if (g.empty()) this->guests.erase(company);
+		this->layout = std::make_shared<const Layout>(*this->layout); // All vehicles look at their stations again.
+		answer.ok = true; answer.id = share->company;
+		return answer;
+	}
 	uint32_t id = std::visit([](auto &c) { if constexpr (requires { c.station; }) return c.station; else return 0u; }, command);
 	auto found = this->all.find(id);
 	if (found == this->all.end()) { answer.message = "This station no longer exists."; return answer; }
 	Station &s = found->second;
 	answer.id = id;
-	if (s.company == 0 || s.part_of) { answer.message = "This station is for everybody, so nobody can change it."; return answer; }
-	if (s.company != company) { answer.message = "This station belongs to another company."; return answer; }
+	const auto whole = this->all.find(PlaceOf(id));
+	if (whole != this->all.end() && whole->second.company == 0) { answer.message = "This station is for everybody, so nobody can change it."; return answer; }
+	if (s.company != company || s.part_of) { answer.message = "This station belongs to another company."; return answer; }
 	if (auto *c = std::get_if<NameStation>(&command)) {
 		std::string name = c->name;
 		while (!name.empty() && name.back() == ' ') name.pop_back();
@@ -326,6 +340,9 @@ Answer Stations::Do(uint8_t company, const StationCommand &command)
 		if (c->style >= StationStyle::COUNT) return answer;
 		s.style = c->style;
 	}
+	for (auto o = this->all.lower_bound(PART_STEP); o != this->all.end(); ++o) if (o->second.part_of == id) {
+		o->second.name = s.name; o->second.named = s.named; o->second.label_x = s.label_x; o->second.label_y = s.label_y; o->second.only = s.only; o->second.style = s.style;
+	}
 	answer.ok = true;
 	return answer;
 }
@@ -337,14 +354,40 @@ void Stations::Merged(uint8_t from, uint8_t to)
 	this->layout = now;
 	for (auto &[id, s] : this->all) if (s.company == from) s.company = to;
 	for (auto &[id, l] : this->lines) if (l.company == from) l.company = to;
+	this->Leaves(from, to);
 }
 
-/* ---------------------------------------------------------------- Stations for everybody */
+/* ---------------------------------------------------------------- Stations for everybody, and for friends */
+
+bool Stations::MayStop(uint32_t station, uint8_t company) const
+{
+	auto s = this->all.find(PlaceOf(station));
+	if (s == this->all.end()) return false;
+	if (s->second.company == 0 || s->second.company == company) return true;
+	auto g = this->guests.find(s->second.company);
+	return g != this->guests.end() && std::binary_search(g->second.begin(), g->second.end(), company);
+}
+
+void Stations::Leaves(uint8_t company, uint8_t heir)
+{
+	this->guests.erase(company);
+	for (auto &[id, g] : this->guests) if (std::erase(g, company) && heir && heir != id && !std::binary_search(g.begin(), g.end(), heir)) g.insert(std::lower_bound(g.begin(), g.end(), heir), heir);
+	std::erase_if(this->guests, [](const auto &g) { return g.second.empty(); });
+}
+
+int32_t Stations::RatingAt(uint32_t place, Cargo kind) const
+{
+	int32_t sum = 0;
+	auto add = [&](uint32_t, const Station &s) { if (auto r = s.rated.find(kind); r != s.rated.end()) sum += r->second.rating; };
+	if (auto s = this->all.find(place); s != this->all.end()) add(place, s->second);
+	this->EachPart(place, add);
+	return sum;
+}
 
 uint32_t Stations::PartFor(uint32_t station, uint8_t company) const
 {
 	auto s = this->all.find(station);
-	if (s == this->all.end() || s->second.company || s->second.part_of) return s == this->all.end() ? 0 : station;
+	if (s == this->all.end() || s->second.company == company || s->second.part_of) return s == this->all.end() ? 0 : station;
 	for (auto &[id, o] : this->all) if (o.part_of == station && o.company == company) return id;
 	return 0;
 }
@@ -354,6 +397,7 @@ uint32_t Stations::OpenPart(uint32_t station, uint8_t company)
 	if (const uint32_t id = this->PartFor(station, company); id || !this->all.contains(station)) return id;
 	Station s = this->all.at(station);
 	s.part_of = station; s.company = company; s.looked = false; s.homes = 0;
+	s.rated.clear(); s.waiting = {}; s.here.clear(); s.back.clear(); s.arrived = 0; s.boost = 0; s.boost_until = 0; s.statue = false;
 	/* A number that no station will ever have. */
 	s.id = station;
 	do s.id += PART_STEP; while (this->all.contains(s.id));
@@ -490,7 +534,7 @@ void Stations::Step(Economy &economy, const Place &place)
 		if (!(carried >> c & 1)) continue;
 		/* Two goals of each kind. */
 		auto s = this->all.lower_bound(this->next_way);
-		for (int n = 0; n < 2 && !this->all.empty(); n++) { if (s == this->all.end()) s = this->all.begin(); wanted.push_back(s->first * 64 + c); ++s; }
+		for (int n = 0; n < 2 && !this->all.empty(); n++) { if (s == this->all.end() || s->second.part_of) s = this->all.begin(); wanted.push_back(s->first * 64 + c); ++s; }
 	}
 	for (uint32_t key : wanted) { this->FindWays(key); this->next_way = key / 64 + 1; }
 
@@ -554,7 +598,8 @@ void Stations::Begin(Caller &c, uint32_t berth, int32_t train_length, std::vecto
 	c.total = c.earned = 0;
 	if (b == this->layout->berths.end()) { c.why = "This station no longer exists."; return; }
 	uint32_t at = b->second.station;
-	if (this->all.at(at).company == 0) {
+	if (!this->MayStop(at, c.company)) { c.why = "This station belongs to another company."; return; }
+	if (this->all.at(at).company != c.company) {
 		/* After companies have merged there can be two parts. Then its line knows which one. */
 		auto l = this->lines.find(c.line);
 		const uint32_t next = l != this->lines.end() && c.stop >= 0 && c.stop < int(l->second.stops.size()) ? l->second.stops[c.stop] : 0;
@@ -562,7 +607,6 @@ void Stations::Begin(Caller &c, uint32_t berth, int32_t train_length, std::vecto
 		at = known != this->all.end() && known->second.part_of == at && known->second.company == c.company ? next : this->OpenPart(at, c.company);
 	}
 	Station &s = this->all.at(at);
-	if (s.company != c.company) { c.why = "This station belongs to another company."; return; }
 	c.station = s.id; c.berth = berth; c.since = tick; c.window = 0; c.shift = 0; c.idle = 0;
 	int32_t platform = std::max(1, int32_t(std::lround(b->second.Length() * 10)));
 	c.windows = train_length > platform + 5 ? (train_length + platform - 1) / platform : 1;
@@ -612,6 +656,23 @@ bool Stations::First(const Station &s, const Caller &c, Cargo kind) const
 	return true;
 }
 
+/** Who changes here goes to the company with the best way. Other cargo that a guest brings is for the owner, unless another line of the guest takes it on. */
+Station &Stations::NextFor(Station &s, const Caller &c, const Packet &p)
+{
+	uint32_t best = s.id;
+	if (p.goal) {
+		int64_t least = this->WayFrom(s.id, p.goal, p.kind);
+		auto look = [&](uint32_t id, const Station &) { if (const int64_t way = this->WayFrom(id, p.goal, p.kind); way >= 0 && (least < 0 || way < least)) { least = way; best = id; } };
+		if (s.part_of) look(s.part_of, s);
+		this->EachPart(PlaceOf(s.id), look);
+	} else if (s.part_of && this->all.at(s.part_of).company) {
+		bool own = false;
+		for (auto &[id, l] : this->lines) own |= id != c.line && (l.carries & Bit(p.kind)) && std::find(l.stops.begin(), l.stops.end(), s.id) != l.stops.end();
+		if (!own) best = s.part_of;
+	}
+	return best == s.id ? s : this->all.at(best);
+}
+
 bool Stations::Unload(Station &s, Caller &c, Hold &hold, Economy &economy, int32_t units)
 {
 	if (c.unload == Unloading::Keep) return false;
@@ -621,8 +682,8 @@ bool Stations::Unload(Station &s, Caller &c, Hold &hold, Economy &economy, int32
 	auto decide = [&](const Packet &p) -> What {
 		const bool forced = c.unload == Unloading::Everything || c.unload == Unloading::Transfer;
 		if (p.goal) {
-			if (p.goal == s.id) return Deliver;
-			int64_t way = this->WayFrom(s.id, p.goal, p.kind), on = line ? this->Aboard(*line, c.stop, p.goal, p.kind) : -1;
+			if (PlaceOf(p.goal) == PlaceOf(s.id)) return Deliver;
+			int64_t way = this->WayOn(s.id, p.goal, p.kind), on = line ? this->Aboard(*line, c.stop, p.goal, p.kind) : -1;
 			if (way < 0 && on < 0) return Gone; // Their line is closed.
 			if (forced) return way >= 0 ? Drop_ : Stay;
 			return way >= 0 && (on < 0 || way + CHANGE_TICKS < on) ? Drop_ : Stay;
@@ -646,7 +707,7 @@ bool Stations::Unload(Station &s, Caller &c, Hold &hold, Economy &economy, int32
 			c.total += paid.total; c.earned += paid.vehicle;
 			if (paid.town > 0) this->heard.push_back({Heard::Type::Got, s.town, s.id, c.company, before.kind, paid.town});
 			if (paid.amount > 0 && before.station != s.id) this->flows[{before.station, s.id, before.kind}].now += paid.amount;
-			if (paid.amount > 0 && before.goal && !before.home && before.kind == Cargo::People) s.back[before.station] += paid.amount;
+			if (paid.amount > 0 && before.goal && !before.home && before.kind == Cargo::People) s.back[PlaceOf(before.station)] += paid.amount;
 			if (part.amount > 0 && before.goal) economy.Lose(part);
 			else if (part.amount > 0) { units += part.amount; hold.load.Add(std::move(part)); if (paid.amount == 0) break; }
 		} else if (what == Gone) {
@@ -657,8 +718,9 @@ bool Stations::Unload(Station &s, Caller &c, Hold &hold, Economy &economy, int32
 			int64_t share = economy.Transfer(c.company, s.x, s.y, part);
 			c.total += share; c.earned += share;
 			part.line = c.line;
-			if (!s.rated.contains(part.kind)) { Station::Rated r; r.rating = RATE_START; r.last = economy.clock.tick; r.kmh = c.kmh; r.age = c.age; s.rated[part.kind] = r; }
-			s.waiting.Add(std::move(part));
+			Station &to = this->NextFor(s, c, part); // Perhaps at the platform of another company.
+			if (!to.rated.contains(part.kind)) { Station::Rated r; r.rating = RATE_START; r.last = economy.clock.tick; r.kmh = c.kmh; r.age = c.age; to.rated[part.kind] = r; }
+			to.waiting.Add(std::move(part));
 		}
 	}
 	std::erase_if(hold.load.packets, [](const Packet &p) { return p.amount == 0; });
@@ -670,7 +732,7 @@ bool Stations::Boards(const Station &s, const Caller &c, const Packet &p) const
 {
 	if (p.goal == 0) return p.line == 0 || p.line != c.line;
 	auto l = this->lines.find(c.line);
-	if (l == this->lines.end() || p.goal == s.id) return false;
+	if (l == this->lines.end() || PlaceOf(p.goal) == PlaceOf(s.id)) return false;
 	int64_t on = this->Aboard(l->second, c.stop, p.goal, p.kind), way = this->WayFrom(s.id, p.goal, p.kind);
 	/* This one is here now. The best way still has to come. */
 	return on >= 0 && (way < 0 || on * 1000 <= way * (p.line && p.line == c.line ? 1000 : BOARD_MORE));
@@ -800,7 +862,7 @@ bool Stations::Healthy() const
 		if (s.id != id) return false;
 		if (!s.part_of) { whole++; continue; }
 		auto of = this->layout->owners.find(s.part_of);
-		if (of == this->layout->owners.end() || of->second != 0 || s.company == 0 || id % PART_STEP != s.part_of) return false;
+		if (of == this->layout->owners.end() || s.company == 0 || id % PART_STEP != s.part_of) return false;
 	}
 	if (whole != this->layout->owners.size()) return false;
 	for (auto &[id, company] : this->layout->owners) if (id >= this->layout->next_station || id >= PART_STEP || !this->all.contains(id)) return false;

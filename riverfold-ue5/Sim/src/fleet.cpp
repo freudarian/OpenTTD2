@@ -76,7 +76,7 @@ std::string Dispatch::CannotFollow(uint8_t company, const std::vector<Order> &or
 	for (const Order &o : orders) {
 		if (o.kind >= OrderKind::COUNT || o.load >= Loading::COUNT || o.unload >= Unloading::COUNT || o.turn >= Side::COUNT || o.ask >= Ask::COUNT || (o.refit != NOTHING && !Known(o.refit)) || o.travel < 0 || o.stand < 0 || o.most_kmh < 0) return "This order is not possible.";
 		/* A goal may be gone. That is told, not refused. */
-		if (o.kind == OrderKind::Station) if (auto s = scene.stations.all.find(o.target); s != scene.stations.all.end() && s->second.company && s->second.company != company) return s->second.name + " belongs to another company.";
+		if (o.kind == OrderKind::Station) if (auto s = scene.stations.all.find(o.target); s != scene.stations.all.end() && !scene.stations.MayStop(o.target, company)) return s->second.name + " belongs to another company. Ask them to share their stations.";
 		if (o.kind == OrderKind::Waypoint || o.kind == OrderKind::Depot) if (Mark m = this->MarkOf(o.kind, o.target); m.there && m.company && m.company != company) return m.name + " belongs to another company.";
 	}
 	return "";

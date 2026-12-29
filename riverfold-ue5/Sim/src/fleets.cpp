@@ -380,7 +380,7 @@ uint64_t Planes::Digest() const { Hasher h; h(*this); return h.hash; }
 std::shared_ptr<const Planes> Planes::Copy() const
 {
 	auto to = std::make_shared<Planes>(0);
-	to->planes = this->planes; to->wrecks = this->wrecks; to->closed = this->closed;
+	to->planes = this->planes; to->wrecks = this->wrecks; to->closed = this->closed; to->friends = this->friends;
 	to->lists = this->lists; to->groups = this->groups; to->swaps = this->swaps; to->habits = this->habits; to->offers = this->offers;
 	to->random = this->random; to->next = this->next; to->year = this->year; to->model_year = this->model_year; to->busy = this->busy;
 	return to;

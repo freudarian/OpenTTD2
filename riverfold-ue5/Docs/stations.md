@@ -72,3 +72,14 @@ People walk around what is in their way (`rv/walk.h`). The setting "Walking to s
 **On a roof:** `StationDraft::roof` with kind `Air` puts a landing for helicopters on the own headquarters, 11 m above its floor (`Slab::roof`). World: call `WithRoofs(layout, heads)` in `SiteChanged` when a headquarters is built, moved or gone.
 
 Not made: shared stations of companies that play together.
+
+## Sharing stations with another company
+
+`ShareStations{company, on}` lets the vehicles of another company stop at all stations of the one that gives the command. It works for buses, trucks, trams, ships and aircraft. Trains also need leave for the tracks, see `LetIn` in trains.md. `Stations::guests` has the lists, and `MayStop(station, company)` answers for one station.
+
+- The guest gets a part of its own in the station (`Station::part_of`), as at an oil rig: its own rating, passengers and cargo. The people around are divided by the ratings of all who stop there, so two companies do not bring twice as many.
+- **People and mail change between the companies.** They take the way that is fastest, and each company is paid for its part of the trip. `WayOn` gives the time with all companies, `WayFrom` only with those of one part.
+- What a guest unloads with "Transfer" goes to the owner's vehicles, unless another line of the guest takes it on from there.
+- It is free: friends may agree on a loan or a gift. Only the owner can rename, change or remove the station.
+- When the owner closes its stations again, orders to them stay, but vehicles do nothing there and travellers no longer count on them. The part goes when nothing is left in it.
+- **For the picture:** show parts (`part_of` set) in the window of the station, one tab for each company, and not as signs of their own. In the window of a company: one switch for the stations and one for the tracks.

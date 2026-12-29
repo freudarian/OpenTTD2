@@ -57,6 +57,7 @@ void World::Merged(uint8_t from, uint8_t to)
 void World::Closed(uint8_t company)
 {
 	this->PassProperty(company, 0);
+	this->stations->Leaves(company, 0);
 	std::vector<Corridor> sheds;
 	for (auto &[id, d] : this->railway->Plan()->depots) if (d.company == company) for (Corridor &c : PadsOf(d)) sheds.push_back(std::move(c));
 	for (auto &[id, y] : this->traffic->Plan()->yards) if (y.company == company) for (Corridor &c : PadsOf(y)) sheds.push_back(std::move(c));
@@ -198,7 +199,7 @@ Result World::Run(uint8_t, const StationCommand &c, const Parallel &)
 {
 	Result r;
 	if (!this->stations) { r.message = "There are no stations here."; return r; }
-	Answer a = this->stations->Do(this->payer, c);
+	Answer a = this->stations->Do(this->payer, c, *this->economy);
 	r.ok = a.ok; r.message = a.message; r.cost = a.cost; r.id = a.id;
 	return r;
 }
