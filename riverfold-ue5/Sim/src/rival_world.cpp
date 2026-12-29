@@ -13,6 +13,7 @@ namespace {
 constexpr int64_t K = 100000;              // A thousand, in cents.
 constexpr int TURN = 20;                   // Steps between two actions of any rival.
 constexpr int64_t PACE[3] = {120, 60, 30}; // Steps between two actions of one rival, for each skill.
+constexpr int64_t IDLE = 3000; // Steps. Two months of waiting for a load, or behind others who do, is more than a line needs.
 constexpr size_t LINES[3] = {8, 20, 50};
 constexpr int32_t YEAR = 365;
 constexpr double PLATFORM = 140;           // Metres.
@@ -939,17 +940,38 @@ void World::LookAfter(Rival &r, RivalLine &l)
 	}
 	auto close = [&] { l.closing = true; r.avoid[KeyOf(l)] = day + 6 * YEAR; };
 	if (!this->stations->all.contains(l.stops[0]) || !this->stations->all.contains(l.stops[1])) { close(); return; }
+	/* A mine that is gone, or a works that nobody needs any more. */
+	for (const Party &p : {l.from, l.to}) if (p.type == Party::Type::Industry && !this->economy->industries.contains(p.id)) { close(); return; }
 	if (l.vehicles.empty()) { if (!this->BuyFor(r, l) && day - l.bought > YEAR) close(); return; }
-	int64_t won = 0, room = 0;
+	int64_t won = 0, room = 0, paid_in = 0;
 	int stuck = 0, whole = 0;
 	for (uint32_t id : l.vehicles) {
 		const Unit &u = *unit(id);
 		won += u.earned - u.cost + u.earned_before - u.cost_before;
 		whole += u.whole_year;
+		paid_in += u.earned + u.earned_before;
 		stuck += u.trouble == Unit::Trouble::NoWay && int64_t(this->tick) - u.trouble_since > World::MONTH * 3;
 		for (const Hold &h : u.holds) room += h.room;
 	}
 	if (stuck > 0 && stuck == int(l.vehicles.size())) { close(); return; }
+	if (day - l.begun > YEAR && whole == int(l.vehicles.size()) && paid_in == 0) { close(); return; } // Nothing at all in more than a year.
+	/* Those that were sent away below. */
+	for (uint32_t id : l.vehicles) if (const Unit &u = *unit(id); l.vehicles.size() > 1 && u.state == TrainState::InDepot && u.stopped) {
+		if (rail) this->Act(r, TrainCommand{SellCars{id, 0, 0}}); else if (ship) this->Act(r, ShipCommand{SellShip{id}}); else if (air) this->Act(r, PlaneCommand{SellPlane{id}}); else this->Act(r, TrafficCommand{SellRoad{id}});
+		return;
+	}
+	/* Too many for what there is: one waits long for its load, and the others behind it. The first one goes, so that the road is free again. */
+	uint32_t first = 0;
+	int idle = 0;
+	for (uint32_t id : l.vehicles) {
+		const Unit &u = *unit(id);
+		if (u.to_depot && u.stay) continue; // Maybe behind the next one that has to go.
+		const bool loads = u.state == TrainState::AtStation && int64_t(this->tick) - u.caller.since > IDLE;
+		if (loads && (!first || u.caller.since < unit(first)->caller.since)) first = id;
+		const RoadVehicle *v = rail || ship || air ? nullptr : static_cast<const RoadVehicle *>(&u);
+		idle += loads || (v && u.state == TrainState::Driving && v->waiting >= 0 && int64_t(this->tick) - v->waiting > IDLE);
+	}
+	if (first && l.vehicles.size() > 1 && idle * 2 >= int(l.vehicles.size())) { this->Tell(r, l.kind, SendToDepot{first, true}); return; }
 	if (day - l.begun > 3 * YEAR && whole == int(l.vehicles.size()) && won < 0) { close(); return; }
 	/* More vehicles, while each of them is busy. */
 	const size_t most = rail ? 1 + std::size(LOOPS_AT) : ship || air ? 6 : l.kind == RivalLine::Kind::Truck ? 14 : l.kind == RivalLine::Kind::Tram ? 5 : 8;

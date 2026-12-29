@@ -366,6 +366,7 @@ void Planes::AtStand(Plane &s, Scene &scene)
 	const int64_t tick = scene.economy.clock.tick;
 	/* The stairs and trucks go away, and then it leaves. When the player stops it in that time they come back. */
 	const bool going = s.timer > 0;
+	this->NoLonger(s);
 	const bool ready = going || scene.stations.Handle(s.caller, s.holds, scene.economy);
 	/* On the deck of an oil rig there is room for one, and it is for everybody. */
 	bool sent = false;

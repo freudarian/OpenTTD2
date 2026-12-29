@@ -64,6 +64,8 @@ target_link_libraries(rv_headers PRIVATE rv)
 # New maps: see Docs/maps.md.
 add_executable(rv_map tools/map_picture.cpp)
 target_link_libraries(rv_map PRIVATE rv Threads::Threads)
+add_executable(rv_long tools/long_game.cpp)
+target_link_libraries(rv_long PRIVATE rv Threads::Threads)
 add_executable(rv_climates tools/climates.cpp)
 target_link_libraries(rv_climates PRIVATE rv Threads::Threads)
 add_executable(map_test tests/map_test.cpp)

@@ -435,19 +435,42 @@ void Traffic::Ask(int64_t tick)
 	}
 }
 
+/** Who stands where a tram wants to be after it has changed its direction. */
+const Mover *Traffic::InWay(const RoadVehicle &v) const
+{
+	const Strip &s = v.way.back();
+	const Lane to(Way{s.lane.edge, !s.lane.forward}, 0);
+	const double at = this->lanes->Of(s.lane.edge)->length - this->PlaceIn(v, s.queue) + v.body;
+	const int q = this->QueueOf(to);
+	const Mover *found = this->Behind(q, at, &v);
+	if (!found || this->PlaceIn(*found, q) < at - v.body - 2 * ROAD_GAP - 1) if (const Mover *u = this->Before(q, at, &v)) found = u;
+	if (!found) if (auto b = this->borrowed.find(to); b != this->borrowed.end()) for (auto &[who, x] : b->second) if (who != v.key) found = const_cast<Traffic *>(this)->Get(who, true);
+	return found;
+}
+
 bool Traffic::Jammed(const Mover &m) const
 {
 	const Mover *now = &m;
 	for (int step = 0; step < 300; step++) {
 		if (now->speed > 0.3) return false;
-		if (const RoadVehicle *v = this->Company(*now)) if (v->state != TrainState::Driving || v->stopped || v->way.empty()) return false; // Somebody loads there, or has broken down.
-		const Mover *next = nullptr;
+		const RoadVehicle *v = this->Company(*now);
+		const bool turns = v && v->state == TrainState::Turning && v->timer < 0; // It wants to go back, and the other side is not free.
+		if (v && ((v->state != TrainState::Driving && !turns) || v->stopped || v->way.empty())) return false; // Somebody loads there, or has broken down.
+		const Mover *next = turns ? this->InWay(*v) : nullptr;
+		if (turns && !next) return false;
 		double at = 0;
-		for (const Strip &s : now->way) {
+		if (!turns) for (const Strip &s : now->way) {
 			at += s.Length();
 			if (at < now->head || s.queue < 0) continue;
 			const std::vector<Mover *> &q = this->queues[size_t(s.queue)];
-			if (auto i = std::find(q.begin(), q.end(), now); i != q.end() && i != q.begin()) { next = *(i - 1); break; }
+			double gap = 1e9;
+			if (auto i = std::find(q.begin(), q.end(), now); i != q.end() && i != q.begin()) { next = *(i - 1); gap = this->PlaceIn(*next, s.queue) - next->body - this->PlaceIn(*now, s.queue); }
+			/* Or it keeps clear of a place that somebody needs to cross the road. */
+			if (s.type == Strip::Type::Lane) if (auto b = this->borrowed.find(s.lane); b != this->borrowed.end()) for (auto &[who, x] : b->second) {
+				const double away = at - s.Length() - now->head + x.from - s.from;
+				if (who != now->key && away > -0.5 && away < gap) if (const Mover *u = const_cast<Traffic *>(this)->Get(who, true)) { next = u; gap = away; }
+			}
+			if (next) break;
 		}
 		if (!next && now->blocker) next = const_cast<Traffic *>(this)->Get(now->blocker, true);
 		if (!next) return false;
@@ -809,7 +832,9 @@ void Traffic::StepCars(Scene &scene)
 		const double was = c.head;
 		const bool lane = c.way.size() == 1 && c.way.back().type == Strip::Type::Lane;
 		const Strip &s = c.way.back();
-		const bool stuck = c.waiting >= 0 && tick - c.waiting > ROAD_PATIENCE;
+		/* Also those behind others: when nothing moves for more than a minute, people give up. */
+		if (c.speed > 1) c.waiting = -1; else if (c.speed < 0.05 && c.waiting < 0) c.waiting = tick;
+		const bool stuck = c.waiting >= 0 && tick - c.waiting > (lane && s.end - this->PlaceIn(c, s.queue) < 8 ? ROAD_PATIENCE : ROAD_LOST);
 		/* Into a driveway: not on a crossing, not from the middle lane, and not beside a depot or on rails. */
 		if ((c.left <= 0 || stuck) && lane && s.lane.index == 0 && !c.passes && !c.passed_by && c.old_lane < 0 && c.borrowed.empty() && c.Tail() > 1 && (this->lanes->Of(s.lane.edge)->rank <= 3 || stuck) && this->lanes->Of(s.lane.edge)->gates.empty()) {
 			c.speed = std::max(std::min(c.speed, 1.5), c.speed - ROAD_EASE * DT);

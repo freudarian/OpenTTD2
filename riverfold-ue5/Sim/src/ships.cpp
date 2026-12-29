@@ -596,6 +596,7 @@ void Ships::Arrive(Ship &s, Scene &scene)
 
 void Ships::AtDock(Ship &s, Scene &scene)
 {
+	this->NoLonger(s);
 	const bool ready = scene.stations.Handle(s.caller, s.holds, scene.economy);
 	/* At a landing for everybody nobody keeps the others waiting: not for a full load, a timetable, or for ever. */
 	const int64_t tick = scene.economy.clock.tick;

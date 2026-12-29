@@ -280,6 +280,7 @@ private:
 	void Arrive(RoadVehicle &vehicle, Scene &scene);
 	void AtStop(RoadVehicle &vehicle, Scene &scene);
 	void Inside(RoadVehicle &vehicle, uint32_t yard, Scene &scene);
+	const Mover *InWay(const RoadVehicle &tram) const; ///< It is Turning, and cannot.
 	bool Jammed(const Mover &mover) const; ///< It waits for somebody who waits for it.
 	void Tow(RoadVehicle &vehicle, Scene &scene);
 	/* bays.cpp */
