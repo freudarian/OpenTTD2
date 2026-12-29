@@ -704,6 +704,29 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({0.6, [=, this] { ChooseTool(RvStation); StopSort = 0; StationLong = 100; OldCount = Slabs(); WantedFocus = FVector(Building.X + 160, Building.Y - 250, 0); WantedDistance = 760; }, [] {}});
 		ClickLand(330, -251);
 		Steps.Add({0.3, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(bAlong && Slabs() > OldCount, TEXT("one click on a track builds a platform beside it")); ChooseTool(RvLook); }});
+		/* A track that climbs, drawn in three pieces: a platform of 200 m lies beside all of them and makes its part level. */
+		Steps.Add({2.5, [this] {
+			const double Base = World->Land().Height(Building.X - 220, Building.Y + 1100);
+			for (int32 i = 0; i < 9; i++) MakeFlat(Building + FVector2D(-225 + i * 50, 1100), Building + FVector2D(-175 + i * 50, 1100), Base + i * 0.9);
+			WantedFocus = FVector(Building.X, Building.Y + 1100, 0); WantedDistance = 760; WantedYaw = -90; WantedPitch = -55;
+		}, [] {}});
+		Steps.Add({1.5, [] {}, [] {}});
+		Steps.Add(Tap(EKeys::Six));
+		ClickLand(-200, 1100);
+		ClickLand(-70, 1100);
+		ClickLand(70, 1100);
+		ClickLand(200, 1100);
+		Steps.Add(Tap(EKeys::Escape));
+		Steps.Add({0.6, [=, this] { ChooseTool(RvStation); StopSort = 0; StationLong = 200; OldCount = Slabs(); }, [] {}});
+		ClickLand(0, 1099);
+		Steps.Add({0.4, [] {}, [=, this] {
+			KeyReport += TEXT("       ") + Message + TEXT("\n");
+			double Low = 1e9, High = -1e9;
+			if (World->Now().Net) for (double X = -90; X <= 90; X += 10) if (const rv::Hit H = World->Now().Net->Nearest({Building.X + X, Building.Y + 1100}, 6, Kind::Track); H.edge) { const double Z = World->Now().Net->GetEdge(H.edge)->Z(H.s); Low = FMath::Min(Low, Z); High = FMath::Max(High, Z); }
+			KeyReport += FString::Printf(TEXT("       the track beside the platform differs %.2f m in height\n"), High - Low);
+			Check(Slabs() > OldCount && High - Low < 0.1, TEXT("one click builds a level platform on a climbing track of three pieces"));
+			ChooseTool(RvLook);
+		}});
 		/* Two fields for helicopters, and a helicopter between them, only with clicks. They exist from 1950: run the test with -RvYear=1950. */
 		if (World->Now().Date.year >= 1950)
 		{

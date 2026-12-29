@@ -102,6 +102,9 @@ struct FRvWish
 	bool bStation = false, bRoad = false, bHarbour = false;
 	rv::HarbourDraft Harbour;             ///< A shipyard or a buoy.
 	rv::StationDraft Station;
+	bool bAt = false;                     ///< A railway station with one click: the rules choose its place around Mouse, Long metres, along a track that is there or in the direction Way.
+	FVector2D Mouse = FVector2D::ZeroVector, Way = FVector2D(1, 0);
+	double Long = 0;
 	rv::RoadDraft Road;                   ///< A depot beside a road.
 	rv::RailDraft Rail;
 	bool Same(const FRvWish& O) const;
@@ -109,6 +112,10 @@ struct FRvWish
 struct FRvAnswer
 {
 	FRvWish Wish;
+	rv::StationDraft Draft;               ///< What a click builds: the station as the rules placed it.
+	bool bAlong = false, bMoved = false;  ///< Beside a track that was there. Moved: it does not fit at the mouse, this is the nearest place where it does.
+	double Long = 0, Moved = 0;           ///< Metres.
+	FString First;                        ///< Why it does not fit at the mouse.
 	bool bOk = false, bTight = false;
 	FString Problem, About;
 	int64 Cost = 0;

@@ -101,6 +101,12 @@ void ARvPlayer::UseRails(const FVector2D& At)
 			D.ax = Mm(Middle.X - Half.X); D.ay = Mm(Middle.Y - Half.Y); D.bx = Mm(Middle.X + Half.X); D.by = Mm(Middle.Y + Half.Y);
 			StationShown = StationLong;
 		}
+		if (!bPulled)
+		{
+			/* The rules place it: along the whole track from switch to switch, however many pieces it was drawn in. */
+			const double Turn = FMath::DegreesToRadians(StationTurn);
+			Wish.bAt = true; Wish.Mouse = Middle; Wish.Long = StationLong; Wish.Way = FVector2D(FMath::Cos(Turn), FMath::Sin(Turn));
+		}
 		if (bChain && !bDown && !bPressed) { bStationGo = true; bChain = false; }
 	}
 	else
@@ -131,6 +137,8 @@ void ARvPlayer::UseRails(const FVector2D& At)
 	}
 	World->WantSite(&Wish);
 	if (Tool == RvStation && !StopSort ? !bStationGo : !bPressed) return;
+	/* A station is built as the preview showed it. Before the first preview is there, as the game placed it itself. */
+	if (const FRvAnswer* Shown = World->Answer(); Wish.bStation && Shown && Shown->Wish.Same(Wish)) Wish.Station = Shown->Draft;
 	const Result R = Wish.bHarbour ? World->Do(BuildHarbour{Wish.Harbour}) : Wish.bRoad ? World->Do(BuildRoads{Wish.Road}) : Wish.bStation ? World->Do(BuildStation{Wish.Station}) : World->Do(BuildRails{Wish.Rail});
 	if (!R.ok) { Tell(Text(R.message), false); return; }
 	EndChain();
@@ -803,7 +811,7 @@ void ARvHud::DrawRails(ARvPlayer& P, float S)
 	}
 	if (!A) { Row(TEXT("Next"), P.Tool == RvStation ? (P.StopSort >= 8 ? TEXT("point at flat, open land") : P.StopSort >= 5 ? TEXT("point at a shore") : P.StopSort ? TEXT("point at a road") : TEXT("choose one end")) : P.Tool == RvDepot ? (P.DepotKind == 4 ? TEXT("point at open water") : P.DepotKind == 3 ? TEXT("point at a shore") : P.DepotKind ? TEXT("point beside a road") : TEXT("the end of a track")) : TEXT("point beside a track"), Pale); return; }
 	Row(TEXT("Price"), A->bOk ? Dollars(A->Cost) : FString(TEXT("-")), Pale);
-	if (A->bOk) { Row(TEXT(""), A->About, A->bTight ? Red : Pale); }
+	if (A->bOk) { Row(TEXT(""), A->About, A->bTight ? Red : Pale); if (A->bMoved) for (const FString& Line : Wrap(TEXT("At the mouse: ") + A->First, W - 28 * S, Font, S)) { DrawText(Line, Warm, X + 12 * S, Y, Font, S); Y += 21 * S; } }
 	else for (const FString& Line : Why) { DrawText(Line, Red, X + 12 * S, Y, Font, S); Y += 21 * S; }
 	const double Dot = FMath::Max(2.0, P.World->ViewPoint.Z * 0.008);
 	for (const FVector& M : A->Marks) Ring(P, M, Dot, A->bTight ? Warm : ::Good, 3 * S, false);
@@ -812,8 +820,9 @@ void ARvHud::DrawRails(ARvPlayer& P, float S)
 		/* A short line beside the mouse says what a click does. */
 		float Hx = 0, Hy = 0;
 		if (P.Tool != RvStation || P.StopSort || P.bTest || !GetOwningPlayerController()->GetMousePosition(Hx, Hy)) return;
-		const FString Help = P.bAlong ? FString::Printf(TEXT("Click: a platform of %.0f m beside this track"), P.StationShown)
-			: FString::Printf(TEXT("Click: a station of %.0f m with %d %s. Hold and pull for another length"), P.StationShown, P.Tracks, P.Tracks == 1 ? TEXT("track") : TEXT("tracks"));
+		const FString Help = A->bMoved ? FString::Printf(TEXT("It does not fit here. Click: a platform of %.0f m at the nearest place that fits, %.0f m away"), A->Long, A->Moved)
+			: A->bAlong ? FString::Printf(TEXT("Click: a platform of %.0f m beside this track"), A->Long)
+			: FString::Printf(TEXT("Click: a station of %.0f m with %d %s. Hold and pull for another length"), A->Long, P.Tracks, P.Tracks == 1 ? TEXT("track") : TEXT("tracks"));
 		float Hw = 0, Hh = 0;
 		GetTextSize(Help, Hw, Hh, Font, S);
 		const float Tx = FMath::Clamp(Hx + 22 * S, 0.f, Canvas->ClipX - Hw - 24 * S), Ty = Hy + 22 * S;

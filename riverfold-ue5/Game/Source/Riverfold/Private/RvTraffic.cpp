@@ -842,6 +842,7 @@ bool FRvWish::Same(const FRvWish& O) const
 	if (bHarbour) return Harbour == O.Harbour;
 	if (bRoad) return Road == O.Road;
 	if (!bStation) return Rail == O.Rail;
+	if (bAt != O.bAt || (bAt && (Mouse != O.Mouse || Way != O.Way || Long != O.Long))) return false;
 	const StationDraft &A = Station, &B = O.Station;
 	return A.kind == B.kind && A.ax == B.ax && A.ay == B.ay && A.bx == B.bx && A.by == B.by && A.has_dir == B.has_dir && A.dx == B.dx && A.dy == B.dy && A.along == B.along && A.bays == B.bays && A.tracks == B.tracks && A.other_side == B.other_side && A.both_sides == B.both_sides && A.join == B.join && A.style == B.style;
 }
@@ -873,7 +874,17 @@ static TSharedPtr<FRvAnswer> Think(const FRvShared& Shared, const FRvMoment& Now
 	else if (Wish.bStation)
 	{
 		const Vec2 H = Now.Map->Half();
-		const StationPlan P = PlanStation(Here, Now.Layout, 1, Wish.Station, {-H.x, -H.y, H.x, H.y}, Now.Around.get());
+		const Area All{-H.x, -H.y, H.x, H.y};
+		A->Draft = Wish.Station;
+		if (Wish.bAt) A->Draft = StationAt(Here, Now.Layout, 1, {Wish.Mouse.X, Wish.Mouse.Y}, Wish.Long, {Wish.Way.X, Wish.Way.Y}, Wish.Station, Now.Around.get());
+		StationPlan P = PlanStation(Here, Now.Layout, 1, A->Draft, All, Now.Around.get());
+		if (!P.ok && A->Draft.kind == StopKind::Rail)
+		{
+			/* It does not fit here: the nearest place along the track where it does. */
+			StationSpot Spot = NearestStation(Here, Now.Layout, 1, A->Draft, All, Now.Around.get());
+			if (Spot.found) { A->First = UTF8_TO_TCHAR(P.problem.c_str()); A->bMoved = true; A->Moved = FMath::Abs(Spot.moved); A->Draft = Spot.draft; P = std::move(Spot.plan); }
+		}
+		A->bAlong = P.along; A->Long = P.length;
 		A->bOk = P.ok; A->Problem = UTF8_TO_TCHAR(P.problem.c_str()); A->Cost = P.cost; A->Where = FVector(P.where.x, P.where.y, P.where.z);
 		A->About = FString::Printf(TEXT("%.0f m, room for %d wagons%s"), P.length, P.wagons, P.fresh_station ? TEXT(", a new station") : TEXT(", joins a station"));
 		if (Wish.Station.kind == StopKind::Dock) A->About = FString::Printf(TEXT("water of %.1f m at the quay%s"), P.depth / 10.0, P.fresh_station ? TEXT(", a new station") : TEXT(", joins the station near it"));
@@ -903,7 +914,7 @@ static TSharedPtr<FRvAnswer> Think(const FRvShared& Shared, const FRvMoment& Now
 	{
 		/* It can't be there: show the place anyway. */
 		std::vector<Vec3> L;
-		const Vec2 P{Wish.Station.ax / 1000.0, Wish.Station.ay / 1000.0}, Q{Wish.Station.bx / 1000.0, Wish.Station.by / 1000.0};
+		const Vec2 P{A->Draft.ax / 1000.0, A->Draft.ay / 1000.0}, Q{A->Draft.bx / 1000.0, A->Draft.by / 1000.0};
 		for (int32 i = 0; i <= 40; i++) { const Vec2 At = P + (Q - P) * (i / 40.0); L.push_back({At.x, At.y, FMath::Max(0.0, Shared.World->land.Height(At.x, At.y))}); }
 		Lines.push_back(L);
 	}
