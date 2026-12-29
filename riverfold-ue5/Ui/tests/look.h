@@ -24,7 +24,7 @@ namespace rvui {
 		std::printf("     %s: %s\n", name.c_str(), problem.c_str());
 	}
 	MapChoices c;
-	c.seed = nature ? 11 : 3; c.width = c.depth = size; c.first_year = 1960;
+	c.seed = nature ? 11 : 3; c.width = c.depth = size; c.first_year = 1960; if (nature == 5) c.sea = 45;
 	NewGame g;
 	g.map = MapPlan::Make(c, Threads);
 	g.settings[Setting::FirstYear] = 1960; g.settings[Setting::Rivals] = rivals; g.settings[Setting::RivalMonths] = 1; g.settings[Setting::RivalSkill] = 2; g.settings[Setting::RivalNature] = nature; g.settings[Setting::Unlimited] = 1;
