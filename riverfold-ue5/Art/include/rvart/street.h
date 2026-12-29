@@ -135,6 +135,7 @@ namespace piece {
 		AIRSHIP, AIRSHIP_WRECK, LOAD_BAND, LOAD_CHEESE, LOAD_PIG, LOAD_PIANO, VISITOR, VISITOR_RING, VISITOR_LEGS, VISITOR_STUDY, RAIDER, CLOD, WARNING_FENCE, SUBMARINE, PERISCOPE, ///< Rare events. See trouble.h.
 		SIGN_GIVE, SIGN_FIRST, SIGN_RING, SIGN_ONE_WAY, SIGN_NO_ENTRY, SIGN_TOLL, SIGN_RING_LEFT, SIGN_BEND, SIGN_BEND_LEFT, WORD_SIGN, TRACK_CLOSED, LAND_POST, TOLL_HOUSE, RING_WHEEL, DOOR_SHAFT, DOOR_TOP, HALL_COLUMN, HALL_BEAM, HALL_VAULT, HALL_END, GLOW_WHITE, GLOW_RED, GLOW_GREEN, ///< Signs, entrances and halls. See place.h and puff.h.
 		LIGHT_POOL, LIGHT_AHEAD, HEAD_BEAM, ///< Light at night, not Nanite. See night.h.
+		GARDEN_SHED, GLASS_HOUSE, VEGETABLES, BEANS, PLANK_FENCE, GARDEN_WALL, STONE_PATH, PATIO, WALL_FRUIT, WALL_ROSES, COMPOST, BIRD_TABLE, TREE_GRATE, LITTER, BIKE_STAND, AWNING_PLAIN, AWNING_ROUND, AWNING_BOARD, ///< Gardens and pavements. See yard.h.
 		COUNT
 	};
 }
@@ -202,6 +203,9 @@ struct Site {
 	double floor = NAN;    ///< Height of the ground floor in `frame`, when it must meet something such as a platform.
 	double front = 3;      ///< Depth of the garden before the house, or less than 1 for none.
 	std::function<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
+	uint64_t town = 0;     ///< A number for the town, or for its quarter: roofs there look alike.
+	bool yard = false;     ///< BuildYard makes the garden behind it, so the washing hangs there.
+	bool varied = false;   ///< Roofs in many colours, other awnings and plants on bare walls.
 };
 std::vector<Placement> BuildHouse(const Site &site);
 

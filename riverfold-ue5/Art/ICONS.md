@@ -1,6 +1,6 @@
 # Icons for buttons
 
-`rvart/icon.h` draws 215 icons in the warm miniature style: for the tools, the windows, the vehicles, orders, views of the map, weather and all 32 cargos. There are no meshes and no assets: code gives the pixels, like the [faces](FACES.md). All designs are our own.
+`rvart/icon.h` draws 218 icons in the warm miniature style: for the tools, the windows, the vehicles, orders, views of the map, weather and all 32 cargos. There are no meshes and no assets: code gives the pixels, like the [faces](FACES.md). All designs are our own.
 
 ```cpp
 IconArt art;
@@ -11,7 +11,7 @@ art.accent = ...;                     // Optional, linear: the colour of a compa
 std::vector<uint8_t> pixels = DrawIcon(art);   // RGBA, sRGB, alpha not multiplied, from the top row down.
 ```
 
-- **All in one texture:** `DrawIcons(64, 16, width, height)` gives one picture; icon `i` lies in column `i % 16` and row `i / 16`. All 215 take about half a second at 64 pixels, so do it once on a worker thread while the game loads. Then draw each with `DrawTexture` or `FCanvasTileItem` with `SE_BLEND_Translucent` and the UV of its cell.
+- **All in one texture:** `DrawIcons(64, 16, width, height)` gives one picture; icon `i` lies in column `i % 16` and row `i / 16`. All 218 take about half a second at 64 pixels, so do it once on a worker thread while the game loads. Then draw each with `DrawTexture` or `FCanvasTileItem` with `SE_BLEND_Translucent` and the UV of its cell.
 - In Unreal: `UTexture2D::CreateTransient(width, height, PF_R8G8B8A8)` with `SRGB` on, keep it in a `UPROPERTY`.
 - **Size:** draw at the size on the screen, so at `size * S` of the window. Icons are sharp from 24 pixels; 32 for small buttons, 48 to 64 for the bar. Without mips a texture of 64 looks rough at 24: make a second one of the right size.
 - **Not available:** draw the same icon with 35% opacity. Chosen: a lighter button behind it. The colours of the icon never have to change.
@@ -37,6 +37,7 @@ std::vector<uint8_t> pixels = DrawIcon(art);   // RGBA, sRGB, alpha not multipli
 | Window of a vehicle: run, stop, turn, pass a signal, to the depot, sell, copy, follow, orders | `Start`, `Halt`, `TurnRound`, `PassSignal`, `ToDepot`, `Sell`, `Copy`, `Camera`, `Orders` |
 | Orders: skip, remove, wait, full load, unload, transfer, condition, shared | `SkipOrder`, `Bin`, `Wait`, `FullLoad`, `Unload`, `Transfer`, `Condition`, `Shared` |
 | Every window: show, back, close, scroll | `Place`, `Back`, `Close`, `Up`, `Down` |
+| Music player: no sound, the song before, pause, play, the next song | `Mute`, `PreviousSong`, `Pause`, `Play`, `NextSong` |
 | Sound groups: everything, vehicles, stations and towns, weather, news, building | `Sound`, `Train`, `Towns`, `Rain`, `News`, `Remove` |
 | Save, load | `Save`, `Load` |
 | Company: tracks open to them, stations shared, buy it | `Track` or `Station` with `Badge::Check` or `Badge::Cross`; `Companies` with `Badge::Coin` |

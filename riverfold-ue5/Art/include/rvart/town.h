@@ -26,6 +26,8 @@ struct TownArt {
 	bool left = false, right = false; ///< A neighbour touches, on the side of -y or y.
 	int year = 1900;
 	std::function<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
+	uint64_t town = 0;                ///< As Site::town.
+	bool yard = false, varied = false; ///< As in Site.
 };
 
 struct TownLook {

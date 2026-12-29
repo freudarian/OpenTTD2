@@ -1,5 +1,5 @@
 // Riverfold: the rules that make each house its own. Runs in the game.
-#include "rvart/street.h"
+#include "rvart/yard.h"
 #include <algorithm>
 
 namespace rv::art {
@@ -28,6 +28,7 @@ private:
 	std::vector<Placement> out;
 	double floor = 0; ///< Height of the ground floor in the frame of the site.
 	V3 wall, accent, frames, door;
+	int awning = piece::AWNING;
 
 	double Ground(double x, double y) const { return this->site.ground ? this->site.ground(x, y) : 0; }
 	void Add(int piece, V3 at, double yaw, V3 tint = {1, 1, 1}, double scale = 1) { this->out.push_back({piece, this->site.frame.Moved(at).Turned(yaw), scale, tint}); }
@@ -38,6 +39,7 @@ private:
 	void Openings(Finish finish);
 	void Entrance(const Slot &slot);
 	void Garden();
+	void Climbers(); ///< Plants on walls without openings.
 	void Surroundings(); ///< Of the special buildings, instead of a garden.
 	void Clock(V3 at, double yaw, double scale);
 	void Fence(V3 a, V3 b, int piece, V3 tint);
@@ -66,7 +68,7 @@ void Builder::Openings(Finish finish)
 			case Kind::Attic: this->OnHouse(piece::ATTIC, slot.at, slot.yaw, this->frames); continue;
 			case Kind::ShopWindow:
 				this->OnHouse(piece::SHOP_WINDOW, slot.at, slot.yaw, this->accent);
-				this->OnHouse(piece::AWNING, slot.at + V3{0, 0, 2.62}, slot.yaw, this->accent);
+				this->OnHouse(this->awning, slot.at + V3{0, 0, 2.62}, slot.yaw, this->accent);
 				continue;
 			case Kind::Door: this->Entrance(slot); continue;
 			case Kind::Dormer: this->OnHouse(piece::DORMER, slot.at, slot.yaw, this->frames); continue;
@@ -167,7 +169,8 @@ void Builder::Garden()
 			this->Add(piece::IVY, {x, free, std::min(this->floor, this->Ground(x, free) + .3)}, way * Pi / 2);
 		}
 	}
-	if (this->r.Chance(.5)) this->OnGround(piece::LAUNDRY, low.x - 3, (low.y + high.y) / 2, 0);
+	if (this->r.Chance(.5) && !this->site.yard) this->OnGround(piece::LAUNDRY, low.x - 3, (low.y + high.y) / 2, 0);
+	if (this->site.varied) this->Climbers();
 	if (depth < 1.8 || this->site.body == Body::Shop) return;
 	/* A garden to the street, with a path to the gate. */
 	const double edge = high.x + depth, y0 = low.y - (this->site.left ? 0 : .5), y1 = high.y + (this->site.right ? 0 : .5);
@@ -192,6 +195,29 @@ void Builder::Garden()
 		this->OnGround(piece::FLOWERS, edge - .5, y, turn, {1, 1, 1}, size);
 	}
 	if (this->r.Chance(.5)) this->OnGround(piece::BENCH, wall + depth * .52, door.at.y > 0 ? low.y + 1.3 : high.y - 1.3, 0, this->accent);
+}
+
+void Builder::Climbers()
+{
+	Random own(this->site.seed ^ 0xC11B);
+	for (const Volume &v : this->plan.volumes) {
+		if (v.z0 > .1 || v.z1 < 2.9) continue;
+		for (int side : {1, 2, 3}) {
+			if ((side == 1 && this->site.right) || (side == 3 && this->site.left) || !own.Chance(.4)) continue;
+			const double yaw = side * Pi / 2, from = side == 2 ? v.y0 : v.x0, to = side == 2 ? v.y1 : v.x1, wall = side == 1 ? v.y1 : side == 2 ? v.x0 : v.y0;
+			const bool roses = own.Chance(.55);
+			const double half = roses ? .85 : 1.5;
+			if (to - from < 2 * half + .6) continue;
+			for (int k = 0; k < 6; k++) {
+				const double t = own.In(from + half + .3, to - half - .3);
+				const V3 at = side == 2 ? V3{wall, t, 0} : V3{t, wall, 0}, out{std::cos(yaw), std::sin(yaw), 0};
+				const bool blocked = std::any_of(this->plan.slots.begin(), this->plan.slots.end(), [&](const Slot &s) { return s.side == side && s.floor == 0 && s.at.z < 2.7 && std::abs(Dot(s.at - at, out)) < .5 && std::abs(side == 2 ? s.at.y - t : s.at.x - t) < half + OpeningSize(s.kind).y / 2 + .1; }) || std::any_of(this->plan.volumes.begin(), this->plan.volumes.end(), [&](const Volume &o) { const V3 p = at + out * .3; return &o != &v && p.x > o.x0 - 1 && p.x < o.x1 + 1 && p.y > o.y0 - 1 && p.y < o.y1 + 1; });
+				if (blocked) continue;
+				this->Add(roses ? piece::WALL_ROSES : piece::WALL_FRUIT, {at.x, at.y, std::min(this->floor, this->Ground(at.x, at.y) + .3)}, yaw);
+				break;
+			}
+		}
+	}
 }
 
 void Builder::Clock(V3 at, double yaw, double scale)
@@ -331,9 +357,10 @@ std::vector<Placement> Builder::Run()
 	this->accent = Pick(ACCENT, this->r);
 	this->frames = Pick(FRAMES, this->r);
 	this->door = this->r.Chance(.6) ? this->accent : Pick(ACCENT, this->r);
+	if (this->site.varied) { Random own(this->site.seed ^ 0xA3F1); constexpr int ALL[] = {piece::AWNING, piece::AWNING_PLAIN, piece::AWNING_ROUND, piece::AWNING_BOARD}; this->awning = ALL[own.Below(4)]; }
 	this->SetHeight();
 	this->OnHouse(piece::WALLS + WallPiece(body, static_cast<int>(finish)), {}, 0, this->wall);
-	this->OnHouse(piece::ROOFS + body * COVERS + static_cast<int>(cover), {}, 0);
+	this->OnHouse(piece::ROOFS + body * COVERS + static_cast<int>(cover), {}, 0, this->site.varied ? RoofTint(this->site.town, this->site.seed, cover == Cover::Slate) : V3{1, 1, 1});
 	this->OnHouse(piece::FEET + body, {}, 0);
 	this->Openings(finish);
 	if (this->site.body == Body::Corner && this->r.Chance(.6)) this->OnHouse(piece::VANE, {4.5, 2.6, 5.2 + 2.1 * 1.2 + .3}, 0);

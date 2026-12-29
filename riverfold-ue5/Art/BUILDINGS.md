@@ -127,3 +127,13 @@ The same `TownArt` always gives the same building, and it is safe on any thread.
 ## What the town rules need to give
 
 For each plot: the place, the direction to the street, width and depth, the zone, the size of the town, the year, the climate, whether a neighbour touches on each side, the step of building, and whether it is empty. The town rules decide **what kind** of building stands there, because homes and jobs depend on it. This folder decides only **how it looks**.
+
+## Gardens, courts, pavements and roofs (first set, waits for Joris)
+
+`rvart/yard.h`. Picture: project file `riverfold-art/unreal-gardens/before-after.png`. Everything is off until the game asks for it, so houses look as before.
+
+- **Behind a building:** `YardOf(lot, near, taken)` finds the room, `BuildYard` fills it. `near` are all other buildings within 45 m and `taken(x, y)` says whether a road, track, water or industry is there. The answer does not depend on the order of the buildings, and yards never overlap (tested). Fill in `seed`, `year` and `ground`. Build it again when a building, road or track within 45 m changes. `YardUseOf(kind)`: houses have gardens, shops and flats a court, all others nothing. Leave it out for buildings that are not finished or stand empty.
+- **`TownArt::yard = true`** when the building has one: its washing hangs there. Leave out the tree that the game puts behind houses.
+- **`TownArt::varied = true`** gives roofs in seven colours of tiles and six of slate, four kinds of awnings, and roses and fruit trees on bare walls. `TownArt::town` is a number for the quarter: roofs there look alike. The roofs are paint that is tinted, through `Placement::tint`.
+- **Along a street:** `BuildPavement` for each side between two crossings puts trees, lamps, flower boxes and bins within .85 m of the asphalt, where nobody walks (LIFE.md). `taken` keeps stops, depot doors and crossings free. Trees of one street are all the same kind.
+- **Cost:** in the sample 1,646 pieces become 2,524 for 27 houses. Of the new ones 82 count as outline, 482 as things on walls and 314 as small things (`DetailOf`). Not measured in Unreal.

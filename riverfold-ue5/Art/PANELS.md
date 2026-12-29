@@ -50,6 +50,34 @@ SkinPicture p = DrawSkin({Skin::Button, S, Mood::Day, PaintOf(company.colours[0]
 - **Icons on paper:** make the texture of icons with `edge = PaletteOf(mood).edge`, one for each mood.
 - **Faces:** `DrawFace` with `{PaintOf(colours[0]), PaintOf(colours[1])}`, in a `Field` that is 4 units larger on each side.
 
+## The bars at the bottom and the top
+
+Joris chose the small landscapes (2026-12-29): each group of tools has its own bit of the world. `rvart/bar.h` draws them, no assets. Picture: project file `riverfold-art/unreal-bar/bars.png`.
+
+```cpp
+BarPicture p = DrawBarButton({Scene::Ways, Press::On, S, 1, Mood::Day, PaintOf(company.colours[0])});  // Keep the texture: one for each scene, state and size. Only On depends on the colour.
+draw p at (button.x - p.x, button.y - p.y);  draw the icon, p.icon pixels, at (p.icon_x, p.icon_y) in that picture;  the number of the key at (p.key_x, p.key_y).
+```
+
+- **Bottom bar:** `size` 1, buttons of 62 x 64 units, 4 between them and 14 between groups, the lower edge 24 units above the edge of the screen. Behind them goes `DrawBarLedge` from the first button to the last, 22 units longer than they are.
+- **Top bar and other small buttons on the map:** `size` .62, buttons of 38 x 40. Inside windows keep the `Skin::Button…` ones: many pictures below each other make a window restless.
+- **States:** `Over` rises 3 units and gets lighter, `Down` is pressed in, `On` rises 7 units with a sunset and the company's colour around it, `Off` is grey. Draw the icon of `Off` in grey at 42%. Clicks count in the same place in every state.
+- **Icons** need the rim for paper: `edge = PaletteOf(mood).edge`.
+
+| Scene | For |
+|---|---|
+| `Land` | raise, lower, smooth, flatten, plant, rocks |
+| `Ways` | roads, tracks, bridges, tunnels, footpaths |
+| `Town` | stations, stops, depots; at the top: towns, industries, stations, companies |
+| `Rails` | signals, waypoints, trains and all other vehicles |
+| `Earth` | remove, undo, redo, clear |
+| `Water` | canals, locks, docks, shipyards, ships, buoys |
+| `Air` | airports, helipads, aircraft |
+| `Desk` | money, news, graphs, settings and other windows |
+| `Time` | pause, play, faster |
+
+`tools/bar_sheet.py` draws both bars over a picture of the game, and is an example of the placement.
+
 ## Text
 
 `fonts/Nunito-Text.ttf` and `fonts/Nunito-Head.ttf` (bold): Nunito by The Nunito Project Authors, SIL Open Font License 1.1, see `fonts/OFL.txt`. It must stand in the credits, and the license goes along with the game. They are two fixed weights (600 and 800) of the original, because a font with a sliding weight shows its thinnest one in many programs. In Unreal, a `FSlateFontInfo` can take the path of the file, and `FCanvasTextItem` can draw with it (not tried).
