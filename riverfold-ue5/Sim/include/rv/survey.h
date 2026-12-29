@@ -14,11 +14,15 @@ std::vector<Fact> WhatIsHere(const World &world, Vec2 p, uint8_t company);
 int64_t RemovalPrice(const World &world, Vec2 p, uint8_t company, std::string &problem); ///< Cents that Remove would cost here. With a problem: why not.
 
 /** What the map window shows over the land, which comes from MapPlan::Picture. */
-enum class MapView : uint8_t { Network, Owners, Towns, Service, Traffic, Industries, Flows, COUNT };
+enum class MapView : uint8_t { Network, Owners, Towns, Service, Traffic, Industries, Flows, Speed, COUNT };
 struct MapKey { const char *name; uint32_t rgb; };
 const std::vector<MapKey> &KeysOf(MapView view);       ///< For the legend. Owners has none: ask the companies.
 /** One pixel after the other, from the north-west corner, as 0xAARRGGBB. 0: nothing here. @param companies Colours for MapView::Owners, by number. On the thread of the game: see Docs/survey.md for the time that it takes. */
 std::vector<uint32_t> DrawMap(const World &world, MapView view, Vec2 low, Vec2 high, int width, int height, uint8_t company, const std::map<uint8_t, uint32_t> &companies = {});
+
+/** Where a ship of this size can go, for the same rectangle: as wide as the water is on the map. Show it while the player chooses a ship, a dock or a canal. @param from Only water that can be reached from here counts as open: a dock or a shipyard. Null: all of it. */
+std::vector<uint32_t> DrawWater(const World &world, const ShipSize &size, Vec2 low, Vec2 high, int width, int height, const Vec2 *from = nullptr);
+const std::vector<MapKey> &KeysOfWater();              ///< Open, cut off, and too shallow, narrow or low.
 
 /** One vehicle on the map. */
 struct Dot {

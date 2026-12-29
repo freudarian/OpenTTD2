@@ -12,6 +12,7 @@ struct SkyChoices {
 	double hold = -1;        ///< Stands still at this hour. -1: goes on.
 	bool always_fine = false;
 	bool seasons = true;     ///< Otherwise it is always summer.
+	bool low_snow = true;    ///< In the north the low land is white too in the depth of the winter. Otherwise only the mountains, and what a shower brings.
 };
 
 struct Daylight {
@@ -47,6 +48,10 @@ struct Weather {
 	double dust = 0;         ///< In the desert, with wind.
 	double Dark() const { return 0.45 * this->clouds * this->clouds + 0.25 * std::max(this->rain, this->snow); } ///< So much daylight is gone.
 };
+/** How much old snow lies here, from 0 to 1: what WeatherAt puts in white, without fresh snow. For one tree or roof, it is quick. */
+double SnowOn(const MapPlan &map, Vec3 p, const Season &season, const SkyChoices &choices = {});
+/** The height where it begins here, see MapPlan::SnowFrom. For a picture that compares it with the height of each point. */
+double SnowFrom(const MapPlan &map, Vec2 p, const Season &season, const SkyChoices &choices = {});
 /** At one place. About 0.02 ms: ask it for some places around the camera, and not for each house. */
 Weather WeatherAt(const MapPlan &map, Vec2 p, double seconds, const Season &season, const SkyChoices &choices = {});
 

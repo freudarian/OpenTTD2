@@ -277,7 +277,12 @@ static void TestToll()
 	Check(Run(w, 9000, why), "cars drive there " + why);
 	const int64_t cars = income() - start;
 	Check(cars > 0, "cars pay", double(cars) / 100);
+	StationDraft bay = std::get<BuildStation>(StopAt(middle).what).draft;
+	bay.bays = 1;
+	auto foreign = [&](const StationDraft &d) { return PlanStation(w.Here(), w.Stops()->Plan(), 1, d, {-1e5, -1e5, 1e5, 1e5}, w.Around().get()).problem.find("another company") != std::string::npos; };
+	Check(foreign(bay) && foreign(std::get<BuildStation>(StopAt(middle).what).draft), "no stop or bay on it");
 	w.Do({1, EconomyCommand{ChangeSetting{Setting::StopsForAll, 1}}}, Threads);
+	Check(!foreign(bay), "unless a setting allows it");
 	r = w.Do(StopAt(middle), Threads);
 	Check(r.ok, "a stop of the first company on it " + r.message);
 	Bus b;
@@ -400,7 +405,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x43fb30de817a061c;
+	constexpr uint64_t EXPECTED = 0x97488c9bba602dda;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);

@@ -89,7 +89,7 @@ struct BuildHarbour { HarbourDraft draft; template <class S, class A> static voi
 struct Settle { template <class S, class A> static void Fields(S &, A &) {} };
 
 /** One action, as it is also sent to others. The company pays: several players can work for the same one. */
-struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo, BuildRails, TrainCommand, Clear, BuyLand, PutSign, ChangeRoad, BuildRoads, BuildRing, DriveSide, TrafficCommand, DeepenRiver, BuildHarbour, ShipCommand, StoryCommand, PlaneCommand, ScriptCommand> what; uint8_t company = 1; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.what, s.company); } };
+struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo, BuildRails, TrainCommand, Clear, BuyLand, PutSign, ChangeRoad, BuildRoads, BuildRing, DriveSide, TrafficCommand, DeepenRiver, BuildHarbour, ShipCommand, StoryCommand, PlaneCommand, ScriptCommand, KeepDrafts> what; uint8_t company = 1; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.what, s.company); } };
 /** Changes the rules of the game, or concerns everybody. In multiplayer only the host may do it. */
 bool ForHost(const Command &command);
 
@@ -172,6 +172,7 @@ public:
 	bool UseLock(const Lock &lock, uint32_t ship, bool upper, AtLock what) { return this->locks.Use(lock, ship, upper, what); }
 	std::shared_ptr<const Lands> Bought() const { return this->lands; } ///< Take a copy of the pointer before using it on another thread.
 	const std::map<uint32_t, Sign> &Signs() const { return this->signs; } ///< Don't show the `own` ones of others.
+	const std::map<uint32_t, Kept> &Drafts() const { return this->kept; } ///< Show only those of the own company.
 	Towns *Service() { return this->towns.get(); }        ///< For tests. In a game the stations tell what vehicles do.
 	std::shared_ptr<const Buildings> Homes() const;       ///< All buildings of towns. The same rule about threads.
 	Place Here() const override;                          ///< The world as industries see it.
@@ -225,7 +226,8 @@ private:
 	Scars scars;
 	std::shared_ptr<const Lands> lands = std::make_shared<const Lands>();
 	std::map<uint32_t, Sign> signs;
-	uint32_t next_sign = 1;
+	std::map<uint32_t, Kept> kept;
+	uint32_t next_sign = 1;                              ///< Also for drafts that are kept.
 	Locks locks;
 	Leaves leaves;                         ///< Bridges that open for ships.
 	Flood flood;
@@ -265,6 +267,7 @@ private:
 	Result Run(uint8_t player, const Clear &c, const Parallel &parallel);
 	Result Run(uint8_t player, const BuyLand &c, const Parallel &parallel);
 	Result Run(uint8_t player, const PutSign &c, const Parallel &parallel);
+	Result Run(uint8_t player, const KeepDrafts &c, const Parallel &parallel);
 	Result DropPieces(uint8_t player, std::vector<ClearPlan::Piece> pieces, int &kept, const Parallel &parallel);
 	void FollowTrains(const std::map<uint32_t, std::vector<uint32_t>> &split);
 	void PassProperty(uint8_t from, uint8_t to);

@@ -98,6 +98,7 @@ public:
 	explicit Ships(uint64_t seed);
 	HarboursPtr Harbour() const { return this->harbours; } ///< Take a copy of the pointer before using it on another thread.
 	ChartPtr Water() const { return this->chart; }
+	const Fairways *Canals() const { return this->canals.get(); } ///< Null: there are none.
 
 	void SetHarbours(HarboursPtr now);     ///< After PlanHarbours, or for undo.
 	void SetCanals(const Network &net);    ///< When a canal has changed, before SetWater, and after loading.

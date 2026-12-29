@@ -150,7 +150,7 @@ static void TestTakeover()
 	for (auto &[id, t] : w.Rail()->trains) out += t.state != TrainState::InDepot;
 	for (auto &[id, s] : w.Fleet()->ships) out += s.state != TrainState::InDepot;
 	for (auto &[id, s] : w.Air()->planes) out += s.state != TrainState::InDepot;
-	const std::vector<Dot> dots = DotsOn(w, half * -1.5, half * 1.5); // Aircraft may turn just beyond the edge.
+	const std::vector<Dot> dots = DotsOn(w, half * -1, half);
 	for (const Dot &d : dots) wrong += !e.companies.contains(d.company) || d.id == 0;
 	Check(dots.size() == out && out > 10 && wrong == 0 && DotsOn(w, half, half * -1).empty(), "a dot on the map for each vehicle outside", double(dots.size()));
 	Show(w);
@@ -210,7 +210,7 @@ static void TestCopies(uint32_t seed, int nature)
 }
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0x73f2924d2f658196;
+	static constexpr uint64_t EXPECTED = 0x2b1f799ceb86cfd4;
 	const uint64_t now = Contest(5, 3, 4, false);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with rivals is the same as on other computers");

@@ -294,6 +294,17 @@ static void TestGround()
 	}
 	Check(std::abs(year / n - 0.35) < 0.08, "snow lies on the share of the land that the player chose", year / n);
 	Check(summer < year * 0.95 && winter > year * 1.05, "the snow line moves with the seasons", (winter - summer) / n);
+	int agree = 0, places = 0;
+	double deep = 0;
+	for (int k = 0; k < 4000; k++) {
+		const double x = (k % 80 - 40) * 90.0, y = (k / 80 - 25) * 130.0, z = north->Height(x, y);
+		if (z < 1) continue;
+		places++;
+		agree += north->InSnow({x, y}) == (north->SnowAt(x, y, z, 0) > 0.5);
+		deep += north->SnowAt(x, y, z, 1, 1);
+	}
+	Check(agree > places * 96 / 100, "the rules and the picture agree where snow lies", double(agree) / places);
+	Check(deep > places * 0.98, "in the depth of the winter low land is white too", deep / places);
 	auto south = MapPlan::Make(Some(4, 8, Relief::Hilly, Climate::South), Threads);
 	double desert = 0;
 	n = 0;
@@ -326,7 +337,7 @@ static void TestFirst()
 /** The same numbers on every computer. When a rule for maps changes on purpose, put the new numbers here. */
 static void TestSameMaps()
 {
-	static const uint64_t KNOWN[] = {0x5f3ae8fa4fa1f65eull, 0xfe4e8bf98fe0de5aull, 0xcbe7214281fd8d09ull, 0xcafc7bd65d1f3fa9ull};
+	static const uint64_t KNOWN[] = {0x5f3ae8fa4fa1f65eull, 0x7f1cd24c30b0ec53ull, 0xcbe7214281fd8d09ull, 0xcafc7bd65d1f3fa9ull};
 	for (int k = 0; k < 4; k++) {
 		auto m = MapPlan::Make(Some(uint32_t(100 + k), k == 0 ? 16 : 8, Relief(k), Climate(k)), Threads);
 		uint64_t h = m->Digest();

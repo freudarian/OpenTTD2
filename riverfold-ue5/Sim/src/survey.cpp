@@ -1,5 +1,6 @@
 // Riverfold: "What is here?" and the map window. See survey.h.
 #include "rv/survey.h"
+#include "rv/forecast.h"
 #include "rv/roadwork.h"
 #include <cstdarg>
 #include <cstdio>
@@ -150,7 +151,7 @@ std::vector<Fact> WhatIsHere(const World &world, Vec2 p, uint8_t company)
 /* ---------------------------------------------------------------- The map */
 
 static constexpr uint32_t INK_ROAD = 0xff5a5a5e, INK_TRACK = 0xff241f1c, INK_TRAM = 0xff7a5a34, INK_PATH = 0xffc9b48a, INK_CANAL = 0xff4f8fb8, INK_HOUSE = 0xffb5563c, INK_WORKS = 0xff6b5b7b, INK_FIELD = 0xff8a8a96, INK_STOP = 0xfff2f2f2, INK_LIGHT = 0xffd8443a, INK_MAST = 0xffb04a9a;
-static constexpr uint32_t INK_GOOD = 0xff3c9a4a, INK_FAIR = 0xffe0b83a, INK_BAD = 0xffc8402e, INK_QUIET = 0xff9a9a9a, INK_OTHERS = 0xffe08a3a, INK_PEOPLE = 0xff3f6fd0, INK_BULK = 0xff4a3b2e, INK_GOODS = 0xffd08a2c;
+static constexpr uint32_t INK_GOOD = 0xff3c9a4a, INK_QUICK = 0xff9cc24a, INK_SAIL = 0xc03c9a8a, INK_CUT = 0xc0e0b83a, INK_SHOAL = 0xc0c8402e, INK_FAIR = 0xffe0b83a, INK_BAD = 0xffc8402e, INK_QUIET = 0xff9a9a9a, INK_OTHERS = 0xffe08a3a, INK_PEOPLE = 0xff3f6fd0, INK_BULK = 0xff4a3b2e, INK_GOODS = 0xffd08a2c;
 
 const std::vector<MapKey> &KeysOf(MapView view)
 {
@@ -162,6 +163,7 @@ const std::vector<MapKey> &KeysOf(MapView view)
 		{{"Flows", INK_GOOD}, {"Slow", INK_FAIR}, {"Stands still", INK_BAD}, {"Other roads", INK_QUIET}},
 		{{"Most is taken away", INK_GOOD}, {"A part of it", INK_FAIR}, {"Hardly anything", INK_BAD}, {"Factories and users", INK_WORKS}},
 		{{"People and mail", INK_PEOPLE}, {"Raw materials", INK_BULK}, {"Products and valuables", INK_GOODS}, {"Stations", INK_STOP}},
+		{{"No limit, or above 120 km/h", INK_GOOD}, {"At most 120 km/h", INK_QUICK}, {"At most 80 km/h", INK_FAIR}, {"At most 50 km/h", INK_OTHERS}, {"At most 30 km/h", INK_BAD}},
 	};
 	return keys[view < MapView::COUNT ? int(view) : 0];
 }
@@ -221,6 +223,13 @@ std::vector<uint32_t> DrawMap(const World &world, MapView view, Vec2 low, Vec2 h
 			colour = INK_QUIET;
 			if (kind == Kind::Road && edge->road != RoadKind::Footpath && edge->road != RoadKind::Cyclepath) { const int jam = std::max(world.Roads()->JamOf({edge->id, true}), world.Roads()->JamOf({edge->id, false})); colour = jam >= 30 ? INK_BAD : jam >= 10 ? INK_FAIR : INK_GOOD; }
 		} else if (view != MapView::Network) colour = INK_QUIET;
+		if (view == MapView::Speed && kind != Kind::Canal && !(kind == Kind::Road && SpecOf(edge->road).path)) {
+			for (const LimitPiece &l : LimitsOn(*edge)) {
+				colour = l.kmh == 0 || l.kmh > 120 ? INK_GOOD : l.kmh > 80 ? INK_QUICK : l.kmh > 50 ? INK_FAIR : l.kmh > 30 ? INK_OTHERS : INK_BAD;
+				for (double s = l.from; s <= l.to; s += std::max(2.0, metre / 2)) dot(edge->path.At(s), RulesOf(*edge).side, colour);
+			}
+			continue;
+		}
 		const double half = RulesOf(*edge).side;
 		const size_t step = size_t(std::max(1.0, metre / 2));
 		for (size_t i = 0; i < edge->line.size(); i += step) dot(edge->line[i], half, colour);
@@ -248,6 +257,50 @@ std::vector<uint32_t> DrawMap(const World &world, MapView view, Vec2 low, Vec2 h
 	for (auto &[id, b] : layout.berths) {
 		const uint32_t colour = owners ? of(layout.owners.at(b.station)) : INK_STOP;
 		for (Vec2 q : b.line) dot(q, std::max(3.0, metre), colour);
+	}
+	return out;
+}
+
+/* ---------------------------------------------------------------- Water */
+
+const std::vector<MapKey> &KeysOfWater()
+{
+	static const std::vector<MapKey> keys{{"This ship can go here", INK_SAIL}, {"Open, but cut off", INK_CUT}, {"Too shallow, narrow or low", INK_SHOAL}};
+	return keys;
+}
+
+std::vector<uint32_t> DrawWater(const World &world, const ShipSize &size, Vec2 low, Vec2 high, int width, int height, const Vec2 *from)
+{
+	std::vector<uint32_t> out(size_t(std::max(width, 0)) * size_t(std::max(height, 0)), 0);
+	const SeaPtr sea = world.Fleet() ? world.Fleet()->SeaFor(size) : nullptr;
+	if (out.empty() || !sea || high.x <= low.x || high.y <= low.y) return out;
+	const Chart &chart = *sea->chart;
+	const bool narrow = !FitsCanals(size);
+	/* The water that belongs together, also through canals. */
+	std::map<int, bool> joined;
+	const int start = from ? sea->Nearest(*from, 200) : -1, home = start < 0 ? -1 : sea->part[size_t(start)];
+	const Fairways *canals = narrow ? nullptr : world.Fleet()->Canals();
+	auto reached = [&](int part) {
+		if (!from) return true;
+		if (home < 0) return false;
+		auto [known, fresh] = joined.insert({part, false});
+		if (fresh) known->second = part == home || (canals && Joined(*sea, canals, home, part));
+		return known->second;
+	};
+	for (int j = 0; j < height; j++) for (int i = 0; i < width; i++) {
+		const int at = chart.IndexOf({low.x + (i + 0.5) * (high.x - low.x) / width, high.y - (j + 0.5) * (high.y - low.y) / height});
+		if (at < 0 || chart.depth[size_t(at)] == 0) continue;
+		out[size_t(j) * size_t(width) + size_t(i)] = sea->room[size_t(at)] == 0 ? INK_SHOAL : reached(sea->part[size_t(at)]) ? INK_SAIL : INK_CUT;
+	}
+	/* Canals are not on the chart. */
+	const double metre = (high.x - low.x) / width;
+	for (const EdgePtr &e : world.Net()->edges) if (e && e->kind == Kind::Canal) for (double s = 0; s <= e->Length(); s += std::max(4.0, metre / 2)) {
+		const Vec2 p = e->path.At(s), side = e->path.Direction(s).Left();
+		for (double off = -CANAL_HALF; off <= CANAL_HALF; off += std::max(4.0, metre)) {
+			const Vec2 q = p + side * off;
+			const int x = int(std::floor((q.x - low.x) / metre)), y = int(std::floor((high.y - q.y) * height / (high.y - low.y)));
+			if (x >= 0 && y >= 0 && x < width && y < height) out[size_t(y) * size_t(width) + size_t(x)] = narrow ? INK_SHOAL : INK_SAIL;
+		}
 	}
 	return out;
 }

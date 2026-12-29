@@ -108,12 +108,19 @@ Tunnel mouths: `MouthsIn(net, low, high)` gives each end of a tunnel in the open
 - `Build::more` holds drafts that belong together: all of them are built, or nothing. One `Undo` takes them all back. `MakePlans` makes the preview.
 - `Redo` does again what `Undo` took back, for the same minute of play. After something new it is empty.
 
+## Stricter limits, drafts for later
+
+- `Draft::own_radius` (metres) and `own_grade` (thousandths) are limits of the player for a main line: tighter or steeper parts turn red, as with the limits of the game. 0: none. Keep the last values in the controls, and offer them with a switch.
+- **`KeepDrafts`** keeps drafts with a name, for the whole company and in the saved game. `World::Drafts()` is the list: show only those of the own company, thin and in its colour. Several can lie side by side, to compare them. To build a part, `Build` it and give `KeepDrafts` the drafts that are left. Without drafts it is thrown away.
+- What a line will be worth: length, tightest bend, slope and price are in `Plan`, and travel time in [survey.md](survey.md).
+
 ## Clearing an area, land, signs, even slopes
 
 - **`Clear`** takes away everything in a rectangle: platforms, stops and depots, houses, roads and tracks (cut at its sides) and, when asked, trees. Whatever cannot go stays, and `Result::message` tells how many things and the first reason. `PlanClear(net, around, draft)` gives the same for the preview: pieces of edges, platforms, depots, houses and the price. It is one step for undo. A cut never lies on a bridge, in a tunnel, in a crossing, beside a platform or at a signal: it moves outwards until there is room.
+- **`Clear::along`** takes away a part of one road, track or canal instead: click at the beginning (a) and at the end (b). It follows the shortest way between them, over crossings, for at most 10 km. Platforms, depots and houses stay, and so does the line below them.
 - **`BuyLand`** buys all empty squares of 16 m in a rectangle, or as many as there is money for, and sells them for half the price. `World::Bought()` shows who owns what. Others may only cross such land with bridges and tunnels, and towns and industries stay away. `Surroundings::ForeignLand` is the check for whoever builds.
 - **`PutSign`** makes, moves, changes and removes a sign. `World::Signs()` is the list. Don't show signs with `own` to other companies.
 - **`Brush::Slope`** makes an even slope from `level` at (`from_x`, `from_y`) to `to_level` at (`to_x`, `to_y`), as far as the brush reaches.
 - **`Brush::Terrace`** makes level steps, each `level` high (1 to 40 m), counted from the height of the sea, so that terraces on two hills fit together. **`Brush::Cliff`** does the same with steep walls of rock between them, up to 70 degrees. **`Brush::Beach`** lets the ground near the water slide into a gentle shore. For this one `level` is the height of the water there: 0 for the sea, or what `Terrain::Water` says.
 - **`Setting::LevelCrossings`** 0: new roads and tracks never cross at the same height.
-- **`Setting::Flooding`** 0: water never runs into low land (Docs/canals.md). **`MostTrains`, `MostRoadVehicles`, `MostShips`, `MostAircraft`**: for each company. **`StopsForAll`** 1: stops may stand on roads of other companies. **`AirportRule`** and **`AirportsPerTown`**: how towns limit airports.
+- **`Setting::Flooding`** 0: water never runs into low land (Docs/canals.md). **`MostTrains`, `MostRoadVehicles`, `MostShips`, `MostAircraft`**: for each company. **`StopsForAll`** 1: stops, and yards with bays, may stand on roads of other companies. The owner cannot remove that piece of road then. **`AirportRule`** and **`AirportsPerTown`**: how towns limit airports.

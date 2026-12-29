@@ -89,6 +89,13 @@ endforeach()
 add_executable(survey_test tests/survey_test.cpp)
 target_link_libraries(survey_test PRIVATE rv Threads::Threads)
 add_test(NAME survey COMMAND survey_test)
+# Travel times, own limits, drafts for later, demolishing along a line.
+add_executable(forecast_test tests/forecast_test.cpp)
+target_link_libraries(forecast_test PRIVATE rv Threads::Threads)
+target_compile_definitions(forecast_test PRIVATE DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
+foreach(part ride lines limits keep along water)
+    add_test(NAME forecast_${part} COMMAND forecast_test ${part})
+endforeach()
 # Buses, depots and roundabouts in a whole game.
 add_executable(street_test tests/street_test.cpp)
 target_link_libraries(street_test PRIVATE rv Threads::Threads)
