@@ -110,7 +110,7 @@ struct SellPlane { uint32_t plane = 0; template <class S, class A> static void F
 struct CopyPlane { uint32_t plane = 0, field = 0; bool share = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.plane, s.field, s.share); } };
 struct RefitPlane { uint32_t plane = 0; Cargo kind = Cargo::Goods; template <class S, class A> static void Fields(S &s, A &a) { a(s.plane, s.kind); } };
 struct CloseAirport { uint32_t field = 0; bool closed = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.field, s.closed); } }; ///< For landings. Those on the ground may leave.
-using PlaneCommand = std::variant<BuyPlane, SellPlane, CopyPlane, RefitPlane, CloseAirport, RunTrain, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, FillTimes, Spacing, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders>;
+using PlaneCommand = std::variant<BuyPlane, SellPlane, CopyPlane, RefitPlane, CloseAirport, RunTrain, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, FillTimes, Spacing, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders, NameModel, HideModel, AnswerOffer>;
 
 /* ---------------------------------------------------------------- All aircraft */
 
@@ -152,7 +152,7 @@ public:
 	bool Restore(const std::vector<uint8_t> &bytes, const LayoutPtr &layout);
 	bool Loaded(const LayoutPtr &layout);  ///< After reading Fields.
 	std::shared_ptr<const Planes> Copy() const;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.planes, s.wrecks, s.closed, s.lists, s.groups, s.swaps, s.habits, s.random.state, s.next, s.year, s.model_year, s.busy); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.planes, s.wrecks, s.closed, s.lists, s.groups, s.swaps, s.habits, s.random.state, s.next, s.year, s.model_year, s.busy); a.Since(2, s.offers); }
 
 private:
 	int32_t year = 0, model_year = 0;
@@ -252,6 +252,9 @@ private:
 	void Restart(Unit &unit) override { static_cast<Plane &>(unit).searched = -100000; }
 	Answer ToDepot(uint8_t company, uint32_t unit, bool stay, Scene &scene) override;
 	std::string BadSwap(uint16_t from, uint16_t to) const override;
+	size_t Wares() const override { return PlaneModels().size(); }
+	Ware WareOf(size_t model) const override { const auto &m = PlaneModels()[model]; return {m.name, m.type, m.about, m.from, m.until, true}; }
+	int32_t FirstWare() const override { return 3000; }
 	std::string Refuses(const Unit &unit, const std::vector<Order> &orders, const Scene &scene) const override;
 	void MoreOdd(const OrderList &list, std::vector<std::string> &out, const Scene &scene) const override;
 };

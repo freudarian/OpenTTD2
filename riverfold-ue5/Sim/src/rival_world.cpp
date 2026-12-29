@@ -1,5 +1,6 @@
 // Riverfold: what a computer rival does. It only gives commands, as a player would, and pays for them.
 #include "rv/route.h"
+#include "rv/walk.h"
 #include "rv/tuning.h"
 #include "rv/world.h"
 #include <algorithm>
@@ -254,8 +255,25 @@ std::vector<Vec2> World::StopsIn(const Rival &r, const TownData &t, Vec2 other, 
 		if (const double c = this->CatchAt(r, p); c > 20) good.push_back({-c, e->id});
 	}
 	std::sort(good.begin(), good.end());
+	if (good.size() > 12) good.resize(12);
+	/* Of the best ones it looks who can really walk there, around the water. */
+	const Barrier barrier = Barrier(this->economy->settings[Setting::Walking]);
+	const Place place = this->Here();
+	if (barrier != Barrier::None) for (auto &[catches, id] : good) {
+		const Edge &e = *this->net->GetEdge(id);
+		Berth stop;
+		stop.kind = StopKind::Bus; stop.edge = id;
+		const Vec2 p = e.path.At(e.Length() / 2);
+		stop.line = {p, p + e.path.Direction(e.Length() / 2)};
+		const Walk walk(place, *this->stations->Plan(), {&stop}, barrier);
+		if (walk.Open()) continue;
+		double all = 0, near = 0;
+		for (const BuildingPtr &b : this->towns->buildings.Near(p - Vec2{170, 170}, p + Vec2{170, 170})) if (b->Distance(p) < 170) { const double n = b->Homes() + b->Jobs(); all += n; if (walk.Reaches(b->p.XY(), Cargo::People)) near += n; }
+		if (all > 0) catches *= near / all;
+	}
+	std::sort(good.begin(), good.end());
 	std::vector<Vec2> out;
-	for (size_t i = 0; i < std::min<size_t>(good.size(), 12); i++) { const Edge &e = *this->net->GetEdge(good[i].second); out.push_back(e.path.At(e.Length() / 2)); }
+	for (size_t i = 0; i < good.size(); i++) { const Edge &e = *this->net->GetEdge(good[i].second); out.push_back(e.path.At(e.Length() / 2)); }
 	return out;
 }
 

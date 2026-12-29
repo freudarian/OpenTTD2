@@ -22,7 +22,7 @@ NewsGroup GroupOf(NewsKind kind)
 		case NewsKind::CompanyNew: case NewsKind::CompanyWarning: case NewsKind::CompanyForSale: case NewsKind::CompanyBought: case NewsKind::CompanyClosed: case NewsKind::GameOver: case NewsKind::Final: case NewsKind::GoalDone: case NewsKind::GoalFailed: case NewsKind::StoryWon: case NewsKind::StoryLost: case NewsKind::RightsGiven: return NewsGroup::Companies;
 		case NewsKind::FirstArrival: return NewsGroup::Arrivals;
 		case NewsKind::StationAccepts: case NewsKind::StationGone: return NewsGroup::Stations;
-		case NewsKind::VehicleNew: case NewsKind::TrainLost: case NewsKind::TrainLoss: case NewsKind::TrainOld: case NewsKind::TrainWaits: case NewsKind::TrainOrders: case NewsKind::TrainJam: case NewsKind::TrainReplace: return NewsGroup::Vehicles;
+		case NewsKind::VehicleNew: case NewsKind::VehicleOffer: case NewsKind::TrainLost: case NewsKind::TrainLoss: case NewsKind::TrainOld: case NewsKind::TrainWaits: case NewsKind::TrainOrders: case NewsKind::TrainJam: case NewsKind::TrainReplace: return NewsGroup::Vehicles;
 		case NewsKind::Accident: case NewsKind::Disaster: return NewsGroup::Accidents;
 		case NewsKind::TownNew: case NewsKind::TownGrows: case NewsKind::TownBuilding: case NewsKind::TownWorks: case NewsKind::TownBribe: return NewsGroup::Towns;
 		default: return NewsGroup::Money;
@@ -58,6 +58,7 @@ static const std::vector<const char *> &HeadlinesOf(NewsKind kind)
 		{NewsKind::FirstArrival, {"Flags and brass band in @", "Whole town turns out at @", "@ welcomes its first arrival", "Mayor loses hat in the crowd at @"}},
 		{NewsKind::StationAccepts, {"Changes at @"}},
 		{NewsKind::VehicleNew, {"Here comes the @", "First look at the @", "Engineers proud of the @", "Faster, shinier: the @"}},
+		{NewsKind::VehicleOffer, {"First pick of the @", "A salesman at the door, with the @"}},
 		{NewsKind::Accident, {"Terrible accident at @", "The country mourns after accident at @", "Disaster on the line"}},
 		{NewsKind::TownNew, {"@ is on the map", "First houses in @", "A town is born: @"}},
 		{NewsKind::Disaster, {"Disaster strikes @", "@ will not forget this day", "What happened last night?"}},
@@ -86,7 +87,7 @@ static const std::vector<const char *> &HeadlinesOf(NewsKind kind)
 
 static PageLook LookOf(const News &n)
 {
-	if (n.kind == NewsKind::VehicleNew) return PageLook::Vehicle;
+	if (n.kind == NewsKind::VehicleNew || n.kind == NewsKind::VehicleOffer) return PageLook::Vehicle;
 	NewsGroup g = GroupOf(n.kind);
 	if (g == NewsGroup::Companies && (n.actor || n.about.type == Party::Type::Head)) return PageLook::Company;
 	return n.x || n.y ? PageLook::Place : PageLook::Text;

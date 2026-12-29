@@ -329,7 +329,9 @@ void Traffic::Arrive(RoadVehicle &v, Scene &scene)
 
 void Traffic::AtStop(RoadVehicle &v, Scene &scene)
 {
-	if (!scene.stations.Handle(v.caller, v.holds, scene.economy)) return;
+	const bool ready = scene.stations.Handle(v.caller, v.holds, scene.economy);
+	this->Refresh(v);
+	if (!ready) return;
 	if (v.stopped || v.passed_by || !this->MayGo(v, scene)) return;
 	const int64_t earned = v.caller.earned;
 	scene.stations.Leave(v.caller, v.holds, scene.economy);
@@ -427,10 +429,7 @@ void Traffic::Step(Scene &scene, const Trains &trains)
 	const int64_t tick = scene.economy.clock.tick;
 	if (this->seen != scene.stations.Plan()) this->Watch(scene);
 	if (int32_t y = DateOf(scene.economy.clock.day).year; y != this->year) { if (this->year) this->YearEnds(scene); this->year = y; }
-	if (int32_t y = scene.economy.Today().year; y != this->model_year) {
-		if (this->model_year) for (size_t i = 0; i < RoadModels().size(); i++) if (const RoadModel &m = RoadModels()[i]; m.from == y) scene.economy.Tell(NewsKind::VehicleNew, 2, 0, {}, 0, 0, std::string("A new ") + (m.tram ? "tram" : m.load == Cargo::People ? "bus" : m.load == Cargo::Mail ? "mail van" : "truck") + " can be bought: the " + m.name + ". " + m.about, m.name, 0, 1000 + int32_t(i));
-		this->model_year = y;
-	}
+	this->Makers(this->model_year, false, this->random, scene);
 	if (tick % 20 == 0) {
 		bool over = false;
 		for (auto &[edge, until] : this->lanes->streets->works) over |= until <= tick;
@@ -471,6 +470,7 @@ void Traffic::Step(Scene &scene, const Trains &trains)
 	for (auto &[id, v] : this->vehicles) if ((tick + id * 13) % 200 == 0 && v.waiting >= 0 && tick - v.waiting > ROAD_STUCK && this->Jammed(v)) this->Tow(v, scene);
 	this->StepCars(scene);
 	this->Tolls(scene);
+	this->Line();
 }
 
 /* ---------------------------------------------------------------- Age, service, replacement */
@@ -554,7 +554,7 @@ void Traffic::Replace(RoadVehicle &v, Scene &scene)
 		told = day;
 		this->Tell(v, NewsKind::TrainReplace, 1, text, scene);
 	};
-	if (!OnSale(n, year)) return tell(std::string("The ") + n.name + " is not for sale any more, so the old ones go on.");
+	if (!this->Sells(v.company, to, year)) return tell("The " + this->ModelName(v.company, to) + " is not for sale any more, so the old ones go on.");
 	const int64_t price = e.Cost(n.price, Setting::BuildingCosts), cost = price - WorthOf(v, day);
 	if (!e.CannotPay(v.company, cost).empty() || (!rule && !e.settings[Setting::Unlimited] && e.companies.at(v.company).cash - cost < habit.keep)) return tell("There is not enough money to replace old vehicles, so they go on.");
 	e.Post(v.company, Row::NewVehicles, -price, {Reason::Type::Vehicle, v.id});
@@ -585,7 +585,7 @@ Answer Traffic::Buy(uint8_t company, uint32_t yard, uint16_t model, Cargo kind, 
 	if (y->second.company != company) return No("This depot belongs to another company.");
 	if (model >= RoadModels().size()) return No("This model does not exist.");
 	const RoadModel &m = RoadModels()[model];
-	if (!OnSale(m, scene.economy.Today().year)) return No(std::string("The ") + m.name + " is not for sale now.");
+	if (!this->Sells(company, model, scene.economy.Today().year)) return No("The " + this->ModelName(company, model) + " is not for sale now.");
 	if (m.tram != y->second.tram) return No(m.tram ? "Trams need a tram depot." : "This depot is only for trams.");
 	if (kind > NOTHING) return No("This cargo does not exist.");
 	if (kind != NOTHING && !m.Takes(kind)) return No(std::string("The ") + m.name + " cannot carry " + SpecOf(kind).name + ".");
@@ -906,7 +906,7 @@ uint64_t Traffic::Digest() const { Hasher h; h(*this); return h.hash; }
 std::shared_ptr<const Traffic> Traffic::Copy() const
 {
 	auto to = std::make_shared<Traffic>(0);
-	to->vehicles = this->vehicles; to->cars = this->cars; to->lists = this->lists; to->groups = this->groups; to->swaps = this->swaps; to->habits = this->habits;
+	to->vehicles = this->vehicles; to->cars = this->cars; to->lists = this->lists; to->groups = this->groups; to->swaps = this->swaps; to->habits = this->habits; to->offers = this->offers;
 	to->random = this->random; to->streets_saved = this->streets_saved; to->cars_percent = this->cars_percent; to->most_vehicles = this->most_vehicles;
 	to->next = this->next; to->next_car = this->next_car; to->year = this->year; to->model_year = this->model_year;
 	to->wrecks = this->wrecks; to->pace = this->pace; to->junctions = this->junctions;

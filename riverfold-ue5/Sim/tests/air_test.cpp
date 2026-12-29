@@ -458,6 +458,18 @@ static void TestRules()
 	Check(j.Do(CloseAirport{fq, false}).ok, "open again");
 	for (int i = 0; i < 12000 && !using_it(); i++) j.Step();
 	Check(using_it() > 0, "and they come back", using_it());
+	/* All three close at odd moments, also while somebody circles beside one. */
+	int circling = 0, lost = 0;
+	for (int i = 0; i < 300; i++) {
+		const bool shut = i % 2 == 0;
+		int now = 0;
+		for (int k = 0; k < 400 && !now; k++) { j.Step(); for (auto &[id, s] : j.pl.planes) now += s.phase == Plane::Phase::Circling && s.goal != 0; if (!shut && k > 60) break; }
+		if (shut) circling += now > 0;
+		for (uint32_t s : {p, q, r}) j.Do(CloseAirport{j.FieldOfStation(s), shut});
+		j.Step();
+		for (auto &[id, s] : j.pl.planes) lost += s.Aloft() && s.way.arcs.empty();
+	}
+	Check(circling > 5 && lost == 0, "whoever circles beside an airport that closes still has a way", circling + lost * 1000);
 	/* It disappears for another reason, with aircraft on it. */
 	j.st.SetLayout(gone.layout, j.e, j.Here());
 	j.jumps = 0; j.before.clear();
@@ -506,6 +518,43 @@ static void TestRig()
 	Check(fewest > 1 && both == 0, "all four land on it in turn", fewest);
 	Check(t.st.PartFor(landing, 1) && t.st.PartFor(landing, 2), "each company has its part");
 	t.Good("a rig");
+
+	/* On the roof of a headquarters. */
+	Sky r2(1, true, 1990);
+	Sky &w = r2;
+	Surroundings around;
+	around.company = 1; around.year = 1990;
+	StationDraft d;
+	d.roof = true; d.join = JOIN_NONE; d.kind = StopKind::Air;
+	Check(!PlanStation(w.Here(), w.st.Plan(), 1, d, w.All(), &around).ok, "without a headquarters no roof");
+	auto head = std::make_shared<WorksSite>();
+	const double z = w.land.Height(0, 0);
+	head->id = 1; head->parts.push_back({PartKind::Office, {0, 0, z}, 0.4, 26, 26, 10}); head->turn = 0.4;
+	around.heads.push_back(head);
+	const StationPlan p = PlanStation(w.Here(), w.st.Plan(), 1, d, w.All(), &around);
+	Check(p.ok, "a landing on the roof of the headquarters " + p.problem, double(p.cost) / 100);
+	Check(!PlanStation(w.Here(), w.st.Plan(), 2, d, w.All(), &around).ok, "not on that of somebody else");
+	if (!p.ok) return;
+	w.st.SetLayout(p.layout, w.e, w.Here());
+	const uint32_t field = w.Airport({1800, 300}, {1, 0}, 6);
+	const uint32_t h = w.Buy(field, "Hoverfly", {Sky::To(field), Sky::To(p.station)}), plane = w.Buy(field, "Wren", {});
+	Check(h && !plane, "helicopters only");
+	int came = 0;
+	bool high = true;
+	for (int i = 0; i < 9000; i++) {
+		const bool was = w.pl.planes.at(h).state == TrainState::AtStation;
+		w.Step();
+		const Plane &x = w.pl.planes.at(h);
+		if (x.state == TrainState::AtStation && x.visited == p.station) { came += !was; high &= std::abs(x.z - z - tune::ROOF_TOP) < 0.01; }
+	}
+	Check(came > 1 && high, "a helicopter lands on it", came);
+	Check(WithRoofs(w.st.Plan(), {{uint8_t(1), {0, 0}}}) == w.st.Plan(), "nothing changes while the house stands");
+	const LayoutPtr gone = WithRoofs(w.st.Plan(), {{uint8_t(1), {500, 0}}});
+	Check(!gone->owners.contains(p.station) && gone->owners.contains(field), "it goes when the headquarters moves");
+	w.st.SetLayout(gone, w.e, w.Here());
+	for (int i = 0; i < 4000; i++) w.Step();
+	Check(w.st.Healthy(), "and the helicopter goes on without it");
+	w.Good("a roof");
 }
 
 static void TestSame()
@@ -547,7 +596,7 @@ static void TestSame()
 	Check(wrong == 0, "a damaged save is refused", wrong);
 	t.Good("all kinds");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)one);
-	constexpr uint64_t EXPECTED = 0x55694c07124e0169;
+	constexpr uint64_t EXPECTED = 0x6fed990765e0ad4b;
 	Check(one == EXPECTED, "the same as on every other computer");
 }
 

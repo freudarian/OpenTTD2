@@ -17,6 +17,7 @@ enum class Setting : uint8_t {
 	Breakdowns, Councils, Rivals, Disasters, DayLength, LevelCrossings, Flooding, MostTrains, MostRoadVehicles, MostShips, MostAircraft, StopsForAll, AirportRule, AirportsPerTown,
 	RivalMonths, RivalSkill, RivalNature,
 	AirPace, AirAccidents, AirRange,
+	SlowWagons, SharedLoading, Walking,
 	COUNT
 };
 constexpr int SETTINGS = int(Setting::COUNT);
@@ -65,6 +66,7 @@ enum class NewsKind : uint8_t {
 	TownGrows, TownBuilding, TownWorks, TownBribe,
 	TrainLost, TrainLoss, TrainOld, TrainWaits, TrainOrders, TrainJam, TrainReplace,
 	GoalDone, GoalFailed, StoryWon, StoryLost,
+	VehicleOffer,
 	COUNT
 };
 struct News {

@@ -51,6 +51,10 @@ struct Slab {
 	uint8_t dock = 0;                      ///< Above 0 it is a dock of that size (harbour.h), with `bays` 1 for its quay. z is its deck.
 	double shore = 0;                      ///< Of a dock: how many metres of its width stand on land. The rest stands on piles.
 	uint32_t rig = 0;                      ///< The industry at sea that this is the deck of. Its station belongs to nobody and is for everybody.
+	double door = -1;                      ///< Of a second entrance: its place along the platform. -1: none.
+	double door_way = 0;                   ///< And how many metres to the left it comes out, beyond the tracks. Below 0: to the right.
+	uint8_t roof = 0;                      ///< The company on whose headquarters this landing for helicopters is. `bays` is 1.
+	Vec3 DoorAt() const;                   ///< The way out of the second entrance. Only when door is not -1.
 	Airport field;                           ///< Of an airport, with `bays` for its stands. The line of its middle goes in the direction of flying.
 	Vec3 At(double s) const;
 	Vec2 Direction(double s) const;
@@ -58,7 +62,7 @@ struct Slab {
 	/** The building: middle of its floor, and the direction of its front. Only when hall is not -1. */
 	Vec3 HallAt() const;
 	Vec2 HallFront() const;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.left, s.right, s.width, s.z, s.hall, s.stairs); a.Pairs(s.line); a.Since(2, s.bays); a.Since(2, s.dock); a.Since(2, s.shore); a.Since(2, s.rig); a.Since(2, s.field); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.left, s.right, s.width, s.z, s.hall, s.stairs); a.Pairs(s.line); a.Since(2, s.bays); a.Since(2, s.dock); a.Since(2, s.shore); a.Since(2, s.rig); a.Since(2, s.field); a.Since(2, s.door); a.Since(2, s.door_way); a.Since(2, s.roof); }
 };
 
 struct Layout {
@@ -92,7 +96,9 @@ struct StationDraft {
 	StationStyle style = StationStyle::Village;
 	uint8_t bays = 0;                      ///< Of a bus or truck stop: a yard with 2 to 10 bays, on the side of the road where a is. 0: a stop in the street. Of a dock or an airport: its size.
 	Airport field;                           ///< Of an airport. Numbers that are 0 become the usual ones. Its middle is a, and it flies towards (dx, dy). With `along` the airport at a is changed to this.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.has_dir, s.dx, s.dy, s.along, s.tracks, s.other_side, s.both_sides, s.join, s.style, s.bays); a.Since(2, s.field); }
+	bool door = false;                     ///< A second entrance for the platforms near a, on the side of a. Everything else is ignored.
+	bool roof = false;                     ///< A landing for helicopters on the headquarters of the company, near a.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.has_dir, s.dx, s.dy, s.along, s.tracks, s.other_side, s.both_sides, s.join, s.style, s.bays); a.Since(2, s.field); a.Since(2, s.door); a.Since(2, s.roof); }
 };
 
 struct StationPlan {
@@ -139,6 +145,8 @@ std::vector<Corridor> PadsOf(const Slab &slab);
 /** After roads or tracks were divided: the same platforms on the new edges. Null when a division lies inside a platform, so that it must be refused. */
 LayoutPtr FollowSplit(const LayoutPtr &layout, const Network &before, const Network &after, const std::map<uint32_t, std::vector<uint32_t>> &split);
 bool HoldsStop(const Layout &layout, uint32_t edge); ///< The edge cannot be removed.
+/** Takes away landings on roofs whose headquarters is gone or has moved. The same pointer when nothing changes. Call it whenever a headquarters is built, moved or gone. */
+LayoutPtr WithRoofs(const LayoutPtr &layout, const std::vector<std::pair<uint8_t, Vec2>> &heads);
 bool OnPlatform(const Layout &layout, Vec2 p, double room); ///< For roads, tracks and houses that may not come through.
 
 /* ---------------------------------------------------------------- Vehicles, as a station sees them */

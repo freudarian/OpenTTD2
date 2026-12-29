@@ -38,7 +38,7 @@ endforeach()
 # Trains, signals, orders and timetables.
 add_executable(rv_railway tests/railway.cpp)
 target_link_libraries(rv_railway PRIVATE rv Threads::Threads)
-foreach(part drive earn signals crash orders times yard build wild large same)
+foreach(part drive earn signals crash orders times yard build wild large more same)
     add_test(NAME railway_${part} COMMAND rv_railway ${part})
 endforeach()
 # Buses, trucks, trams and traffic.
@@ -78,13 +78,13 @@ add_test(NAME survey COMMAND survey_test)
 # Buses, depots and roundabouts in a whole game.
 add_executable(street_test tests/street_test.cpp)
 target_link_libraries(street_test PRIVATE rv Threads::Threads)
-foreach(part toll line ring wild1 wild2 wild3 more same)
+foreach(part toll line ring wild1 wild2 wild3 more1 more2 more3 same)
     add_test(NAME street_${part} COMMAND street_test ${part})
 endforeach()
 # Trains in a whole game.
 add_executable(rail_test tests/rail_test.cpp)
 target_link_libraries(rail_test PRIVATE rv Threads::Threads)
-foreach(part line shut goal area bays wild1 wild2 wild3 same)
+foreach(part line shut goal area bays wild1 wild2 wild3 same sound)
     add_test(NAME rail_${part} COMMAND rail_test ${part})
 endforeach()
 # Towns: see Docs/towns.md.
@@ -149,6 +149,18 @@ add_executable(sky_test tests/sky_test.cpp)
 target_link_libraries(sky_test PRIVATE rv Threads::Threads)
 foreach(part fly field wild1 wild2 same)
     add_test(NAME sky_${part} COMMAND sky_test ${part})
+endforeach()
+# Walking to stations.
+add_executable(walk_test tests/walk_test.cpp)
+target_link_libraries(walk_test PRIVATE rv Threads::Threads)
+foreach(part river doors)
+    add_test(NAME walk_${part} COMMAND walk_test ${part})
+endforeach()
+# Light, weather, seasons, lamps and music.
+add_executable(mood_test tests/mood_test.cpp)
+target_link_libraries(mood_test PRIVATE rv Threads::Threads)
+foreach(part light weather lamps music)
+    add_test(NAME mood_${part} COMMAND mood_test ${part})
 endforeach()
 
 add_executable(rival_test tests/rival_test.cpp)

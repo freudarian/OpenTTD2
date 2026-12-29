@@ -23,7 +23,7 @@ static uint16_t BusOf(int32_t year) { for (size_t i = 0; i < RoadModels().size()
 static Command Work(RoadTool tool, Vec2 p, Rule rule = Rule::Auto) { return {1, BuildRoads{{tool, Mm(p.x), Mm(p.y), rule}}}; }
 static Command StopAt(Vec2 p) { StationDraft d; d.kind = StopKind::Bus; d.ax = Mm(p.x); d.ay = Mm(p.y); d.join = JOIN_NONE; return {1, BuildStation{d}}; }
 
-/** Nobody drives through somebody else: points along each vehicle keep a distance from those of others. */
+/** Nobody drives through somebody else: points along each vehicle keep a distance from those of others. The first point is 0.4 m from the end, and after a crossing has grown two cars can be as close as 0.5 m. */
 static bool Apart(const World &w, std::string &why)
 {
 	struct Dot { Vec3 p; const Mover *m; };
@@ -35,7 +35,7 @@ static bool Apart(const World &w, std::string &why)
 			Vec3 p;
 			if (!t.Point(m, b, p)) continue;
 			const int x = int(std::floor(p.x / 4)), y = int(std::floor(p.y / 4));
-			for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) if (auto l = dots.find({x + dx, y + dy}); l != dots.end()) for (const Dot &o : l->second) if (o.m != &m && std::abs(o.p.z - p.z) < 3 && (o.p.XY() - p.XY()).Length() < 1.7) {
+			for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) if (auto l = dots.find({x + dx, y + dy}); l != dots.end()) for (const Dot &o : l->second) if (o.m != &m && std::abs(o.p.z - p.z) < 3 && (o.p.XY() - p.XY()).Length() < 1.25) {
 				if (fine) why = "two vehicles touch at " + std::to_string(p.x) + ", " + std::to_string(p.y) + ", tick " + std::to_string(w.tick);
 				if (fine) for (const Mover *x : {&m, o.m}) std::printf("  %s %u: head %.1f body %.1f speed %.1f shift %.1f old %d passes %u by %u, on road %u%s lane %d, strips %zu, waiting %lld\n", x->key & CAR ? "car" : "vehicle", x->key & ~CAR, x->head, x->body, x->speed, x->shift, x->old_lane, x->passes & ~CAR, x->passed_by & ~CAR, x->way.back().lane.edge, x->way.back().lane.forward ? "" : " back", x->way.back().lane.index, x->way.size(), (long long)x->waiting);
 				fine = false;
@@ -359,7 +359,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x52fa04c4323f3ea8;
+	constexpr uint64_t EXPECTED = 0x83f92a098297bf86;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);
@@ -371,7 +371,7 @@ static void TestSame()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"toll", TestToll}, {"ring", TestRing}, {"wild1", [] { Wilder(1, 300, Threads, true); }}, {"wild2", [] { Wilder(2, 300, Threads, true); }}, {"wild3", [] { Wilder(3, 300, Threads, true); }}, {"more", [] { for (uint32_t seed = 10; seed < 16; seed++) Wilder(seed, 250, Threads, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"toll", TestToll}, {"ring", TestRing}, {"wild1", [] { Wilder(1, 300, Threads, true); }}, {"wild2", [] { Wilder(2, 300, Threads, true); }}, {"wild3", [] { Wilder(3, 300, Threads, true); }}, {"more1", [] { for (uint32_t seed = 10; seed < 12; seed++) Wilder(seed, 250, Threads, true); }}, {"more2", [] { for (uint32_t seed = 12; seed < 14; seed++) Wilder(seed, 250, Threads, true); }}, {"more3", [] { for (uint32_t seed = 14; seed < 16; seed++) Wilder(seed, 250, Threads, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

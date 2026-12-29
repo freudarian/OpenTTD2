@@ -971,8 +971,173 @@ static void TestSame()
 	}
 	Check(a.rail.Digest() == b.rail.Digest() && a.e.Digest() == b.e.Digest(), "and every train goes on in the same way");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)a.rail.Digest());
-	constexpr uint64_t EXPECTED = 0xe8240a4adf3add34;
+	constexpr uint64_t EXPECTED = 0x59004c1b95713958;
 	Check(a.rail.Digest() == EXPECTED, "the same as on every other computer");
+}
+
+/** What came later: names and offers of models, old wagons, forecasts, platforms for one line, tracks of others, sharing cargo. */
+static void TestMore()
+{
+	{
+		Line t;
+		const uint16_t kestrel = t.Model("Kestrel"), comet = t.Model("Comet");
+		Check(t.Do(NameModel{kestrel, "Old Faithful"}).ok && t.rail.ModelName(1, kestrel) == "Old Faithful" && t.rail.ModelName(2, kestrel) == "Kestrel", "a company can give a model its own name, and others don't see it");
+		Check(!t.Do(NameModel{comet, "Old Faithful"}).ok && !t.Do(NameModel{9999, "x"}).ok, "two models can't have the same name");
+		Check(t.Do(BuyTrain{t.depot, {comet}, 0}).message.find("Comet") != std::string::npos && t.Do(NameModel{comet, "Rocket"}).ok && t.Do(BuyTrain{t.depot, {comet}, 0}).message.find("Rocket") != std::string::npos, "messages use the own name");
+		Check(t.Do(NameModel{kestrel, ""}).ok && t.rail.ModelName(1, kestrel) == "Kestrel", "an empty name gives the old one back");
+		Check(t.Do(HideModel{kestrel, true}).ok && t.rail.Hidden(1, kestrel) && !t.rail.Hidden(2, kestrel) && t.Do(HideModel{kestrel, false}).ok && !t.rail.Hidden(1, kestrel), "models can be hidden, and shown again");
+	}
+	{
+		/* Offers. Years go by until a maker comes. */
+		Settings s = Quiet();
+		s[Setting::FirstYear] = 1920;
+		Line t(400, s);
+		const uint32_t x = t.Buy(t.depot, "Kestrel", nullptr, 0, false);
+		for (int i = 0; i < 14 * YEAR && !t.rail.OfferFor(1); i++) t.Step();
+		const Offer *o = t.rail.OfferFor(1);
+		Check(x && o != nullptr, "a maker offers a new model to one company first", t.e.Today().year);
+		if (!o) return;
+		const uint16_t model = o->model;
+		Check(TrainModels()[model].from == t.e.Today().year + 1 && !OnSale(TrainModels()[model], t.e.Today().year), std::string("a year before everybody else: ") + TrainModels()[model].name);
+		Check(t.News(NewsKind::VehicleOffer) == 1, "and there is a letter about it");
+		const std::vector<uint8_t> saved = t.rail.Save();
+		Check(!t.Do(AnswerOffer{model, true}, 2).ok && !t.Do(BuyTrain{t.depot, {model}, 0}).ok, "nobody else can take it, and without an answer it can't be bought");
+		Check(t.Do(AnswerOffer{model, true}).ok && t.rail.Sells(1, model, t.e.Today().year) && !t.rail.Sells(2, model, t.e.Today().year), "after a yes this company can buy it, and others can't");
+		Check(t.Do(BuyTrain{t.depot, {model}, 0}).ok || TrainModels()[model].needs != Rail::Plain, "and it stands in the depot");
+		Check(t.rail.Restore(saved, t.rail.Map()->net) && t.rail.OfferFor(1), "an offer is saved");
+		Check(t.Do(AnswerOffer{model, false}).ok, "after a no");
+		t.Run(2 * tune::DAY_TICKS);
+		Check(!t.rail.OfferFor(1) && t.rail.offers.empty(), "the next company is asked, and here there is none");
+		/* Two companies: the other one gets it when the first lets the time go by. */
+		t.rail.Restore(saved, t.rail.Map()->net);
+		t.T(x).company = 1;
+		t.rail.trains.emplace(99999, t.T(x)); t.T(99999).id = 99999; t.T(99999).company = 2;
+		t.Run((tune::OFFER_STANDS + 3) * tune::DAY_TICKS);
+		Check(!t.rail.OfferFor(1) && t.rail.OfferFor(2), "when it doesn't answer, another company gets the offer");
+	}
+	{
+		/* A fast engine before old wagons. */
+		double most[2] = {0, 0};
+		for (int k = 0; k < 2; k++) {
+			Settings s = Quiet();
+			s[Setting::SlowWagons] = k == 0; s[Setting::FirstYear] = 1957;
+			Line t(6000, s);
+			const uint32_t x = t.Buy(t.depot, "Juniper", "Coal wagon", 3);
+			t.Do(SetOrders{x, {t.To(t.b)}});
+			t.Run(6000, [&] { most[k] = std::max(most[k], t.T(x).speed * 3.6); }, 100);
+		}
+		Check(most[0] < 75.1 && most[1] > 100 && most[1] < 110.1, "a setting says whether old wagons slow a fast engine", most[1]);
+	}
+	{
+		/* Two trains on a line without signals: the second waits for the first. */
+		Line t(2500);
+		const uint32_t x = t.Buy(t.depot, "Kestrel", "Coach", 2);
+		t.Do(SetOrders{x, {t.To(t.b, Loading::Nothing, Unloading::Keep), t.To(t.a, Loading::Nothing, Unloading::Keep)}});
+		/* Single track with a way out at the far end: a second pair of tracks there. */
+		Test w;
+		w.Track({-150, 0}, {0, 0});
+		const uint32_t m = w.Track({0, 0}, {2000, 0});
+		w.Swerve({2000, 0}, {2120, 6}); const uint32_t p2 = w.Track({2120, 6}, {2320, 6});
+		w.Track({2000, 0}, {2120, 0}); const uint32_t p1 = w.Track({2120, 0}, {2320, 0});
+		w.Ready();
+		const uint32_t b = w.Platform(p1); w.Platform(p2, b);
+		const uint32_t d = w.Shed(-150, 0);
+		w.Signal(m, 100, true);
+		w.Signal(m, 1980, true);
+		const uint32_t one = w.Buy(d, "Kestrel", "Coach", 2);
+		w.Do(SetOrders{one, {w.To(b)}});
+		w.Run(200);
+		const uint32_t two = w.Buy(d, "Kestrel", "Coach", 2);
+		w.Do(SetOrders{two, {w.To(b)}});
+		int64_t asked = 0, free = 0;
+		int said = -1;
+		std::string text;
+		w.Run(9000, [&] {
+			const RealTrain &q = w.T(two);
+			if (!asked && q.blocker == one && q.speed == 0 && q.state == TrainState::Driving) { Place p = w.Here(); said = w.rail.FreeIn(q, Railway::Scene{w.e, w.st, p}); asked = w.e.clock.tick; text = w.Status(two); }
+			else if (asked && !free && q.speed > 0) free = w.e.clock.tick;
+		});
+		const double took = double(free - asked) / 20;
+		Check(said > 0 && free > 0 && std::abs(said - took) < 8 + took * 0.5, "a waiting train says when the way will probably be free", said);
+		std::printf("      it took %.0f s. %s\n", took, text.c_str());
+		Check(text.find("Probably free in") != std::string::npos, "in its window");
+		/* Nobody knows how long a full load takes. */
+		w.Do(SetOrders{one, {w.To(b, Loading::FullAll)}});
+		(void)x;
+	}
+	{
+		/* A platform for one line. */
+		Test w;
+		w.Track({-150, 0}, {0, 0});
+		w.Swerve({0, 0}, {120, 6}); const uint32_t a2 = w.Track({120, 6}, {320, 6});
+		w.Track({0, 0}, {120, 0}); const uint32_t a1 = w.Track({120, 0}, {320, 0});
+		w.Track({320, 0}, {440, 0}); w.Swerve({320, 6}, {440, 0});
+		w.Track({440, 0}, {1440, 0});
+		const uint32_t q = w.Track({1440, 0}, {1640, 0});
+		w.Ready();
+		const uint32_t a = w.Platform(a1), b = w.Platform(q);
+		w.Platform(a2, a);
+		const uint32_t d = w.Shed(-150, 0);
+		uint32_t b1 = 0;
+		for (auto &[id, x] : w.st.Plan()->berths) if (x.edge == a1) b1 = id;
+		const uint32_t x = w.Buy(d, "Kestrel", "Coach", 2), y = w.Buy(d, "Kestrel", "Coach", 2, false);
+		w.Do(SetOrders{x, {w.To(a), w.To(b)}}); w.Do(SetOrders{y, {w.To(a), w.To(b)}});
+		Check(!w.Do(KeepPlatform{b1, x}, 2).ok && w.Do(KeepPlatform{b1, y}).ok, "a platform can be kept for one line, only by its owner");
+		bool wrong = false, came = false;
+		w.Run(15000, [&] { const RealTrain &t = w.T(x); if (t.state == TrainState::AtStation) { wrong |= t.caller.berth == b1; came = true; } });
+		Check(came && !wrong, "trains of other lines never stop there");
+		w.Do(KeepPlatform{b1, 0});
+		wrong = false;
+		w.Run(15000, [&] { const RealTrain &t = w.T(x); if (t.state == TrainState::AtStation) wrong |= t.caller.berth == b1; });
+		Check(wrong, "and afterwards they do again");
+	}
+	{
+		/* The line of another company. */
+		Test w;
+		w.Track({-150, 0}, {0, 0});
+		const uint32_t p1 = w.Track({0, 0}, {200, 0}), m = w.Track({200, 0}, {2200, 0}), p2 = w.Track({2200, 0}, {2400, 0});
+		auto e = std::make_shared<Edge>(*w.net->GetEdge(m));
+		e->owner = 2;
+		w.net->edges[m] = e;
+		w.Ready();
+		const uint32_t a = w.Platform(p1), b = w.Platform(p2), d = w.Shed(-150, 0);
+		const uint32_t x = w.Buy(d, "Kestrel", "Coach", 2);
+		w.Do(SetOrders{x, {w.To(a), w.To(b)}});
+		w.Run(4000);
+		Check(w.rail.HeadOf(w.T(x)).x <= 200.1 && w.T(x).trouble == Unit::Trouble::NoWay, "a train doesn't use the track of another company");
+		Check(!w.Do(LetIn{2, true}, 2).ok && w.Do(LetIn{1, true}, 2).ok, "until that company lets it in");
+		bool there = false;
+		w.Run(8000, [&] { there |= w.T(x).state == TrainState::AtStation && w.T(x).caller.station == b; });
+		const int64_t paid = w.e.companies.at(2).years.back().rows[int(Row::Network)];
+		Check(there && paid > 0, "then it drives there, and pays the owner", double(paid) / 100);
+		w.Run(20000, [&] { const double at = w.rail.HeadOf(w.T(x)).x; if (at > 900 && at < 1100 && w.rail.Welcome(2, 1)) w.Do(LetIn{1, false}, 2); }, 50);
+		const double at = w.rail.HeadOf(w.T(x)).x;
+		Check(!w.rail.Welcome(2, 1) && (at < 201 || at > 2199), "who is no longer welcome drives out first", at);
+	}
+	{
+		/* Two trains at one mine. */
+		int64_t least[2];
+		for (int k = 0; k < 2; k++) {
+			Settings s = Quiet();
+			s[Setting::SharedLoading] = k;
+			Test w(7, s);
+			const uint32_t in_way = w.Track({-150, 0}, {0, 0});
+			w.Swerve({0, 0}, {120, 6}); const uint32_t a2 = w.Track({120, 6}, {320, 6});
+			w.Track({0, 0}, {120, 0}); const uint32_t a1 = w.Track({120, 0}, {320, 0});
+			w.Ready();
+			const uint32_t a = w.Platform(a1); w.Platform(a2, a);
+			const uint32_t d = w.Shed(-150, 0);
+			w.Signal(in_way, 145, true);
+			w.Add(Works::CoalMine, 220, 180);
+			uint32_t ids[2];
+			for (uint32_t &id : ids) { id = w.Buy(d, "Kestrel", "Coal wagon", 8); w.Do(SetOrders{id, {w.To(a, Loading::FullAll)}}); w.Run(1200); }
+			auto in = [&](uint32_t id) { int64_t n = 0; for (const Hold &h : w.T(id).holds) n += h.load.Amount(); return n; };
+			for (int i = 0; i < 60000 && in(ids[0]) < 176 && in(ids[0]) + in(ids[1]) < 120; i++) w.Step();
+			least[k] = std::min(in(ids[0]), in(ids[1]));
+			std::printf("      %s: %d and %d tonnes\n", k ? "shared" : "in turn", int(in(ids[0])), int(in(ids[1])));
+		}
+		Check(least[0] < 15 && least[1] > 25, "a setting lets waiting trains share the coal", double(least[1]));
+	}
 }
 
 /** Signals, depots and waypoints as the player draws them, on the land of the first region. */
@@ -1187,7 +1352,7 @@ static void TestLarge()
 int main(int argc, char **argv)
 {
 	struct Part_ { const char *name; void (*run)(); };
-	static const Part_ parts[] = {{"drive", TestDrive}, {"earn", TestEarn}, {"signals", TestSignals}, {"crash", TestCrash}, {"orders", TestOrders}, {"times", TestTimes}, {"yard", TestYard}, {"build", TestBuild}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
+	static const Part_ parts[] = {{"drive", TestDrive}, {"earn", TestEarn}, {"signals", TestSignals}, {"crash", TestCrash}, {"orders", TestOrders}, {"times", TestTimes}, {"yard", TestYard}, {"build", TestBuild}, {"wild", TestWild}, {"large", TestLarge}, {"more", TestMore}, {"same", TestSame}};
 	bool found = false;
 	for (const Part_ &p : parts) if (argc < 2 || !std::strcmp(argv[1], p.name)) { p.run(); found = true; }
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);

@@ -9,7 +9,8 @@ about A mountain railway, a post bus, a cheese dairy and names for towns in the 
 setting cost 100 50 200 10 Prices of its vehicles, in per cent
 setting dairy 1 0 1 1 Cheese dairies
 
-file sound edelweiss-whistle sounds/whistle.ogg
+# With a sound and a model of your own in this folder, take away the # here and at picture:
+#file sound edelweiss-whistle sounds/whistle.ogg
 
 train edelweiss
 	like badger
@@ -20,7 +21,7 @@ train edelweiss
 	speed 55
 	power 700
 	pull 260
-	picture models/edelweiss.glb
+	#picture models/edelweiss.glb
 
 train saloon
 	like swift-coach

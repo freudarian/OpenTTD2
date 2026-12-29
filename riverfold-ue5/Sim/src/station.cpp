@@ -2,6 +2,7 @@
 #include "rv/addon.h"
 #include "rv/airfield.h"
 #include "rv/station.h"
+#include "rv/walk.h"
 #include "rv/tuning.h"
 #include <set>
 
@@ -189,13 +190,13 @@ Catchment WhoIsServed(const Layout &layout, uint32_t station, const Place &place
 	if (only) return out;
 	for (auto &[id, c] : economy.companies) if (c.head.built) for (const Berth *b : mine) if (b->Distance({c.head.x / 1000.0, c.head.y / 1000.0}) <= ReachOf(*b) + Headquarters::HALF) { out.heads.push_back(id); break; }
 	int64_t pull = 0, neighbours = 0, shops = 0;
+	const Walk walk(place, layout, mine, Barrier(economy.settings[Setting::Walking]));
 	auto count = [&](Vec2 p, const HouseLife &life) {
-		bool walk = false, goods = false;
-		for (const Berth *b : mine) if (b->Distance(p) <= ReachOf(*b)) { walk |= Carries(b->kind, Cargo::People); goods |= Carries(b->kind, Cargo::Food); }
+		const bool travels = walk.Reaches(p, Cargo::People), goods = walk.Reaches(p, Cargo::Food);
 		if (goods) { neighbours += life.people; shops += life.shops; }
-		if (walk) pull += life.people / 3 + life.jobs + life.shops * 3 + life.visits;
-		if (walk || goods) { out.people += life.people; out.jobs += life.jobs; out.shops += life.shops; }
-		return walk || goods;
+		if (travels) pull += life.people / 3 + life.jobs + life.shops * 3 + life.visits;
+		if (travels || goods) { out.people += life.people; out.jobs += life.jobs; out.shops += life.shops; }
+		return travels || goods;
 	};
 	for (const House &h : place.houses) count(h.p.XY(), LifeOf(h));
 	if (place.buildings) for (const BuildingPtr &b : place.buildings->Near({x0, y0}, {x1, y1})) if (count(b->p.XY(), LifeOf(*b, economy.clock.day))) out.buildings.push_back(b->id);
@@ -247,10 +248,10 @@ void Stations::Look(Station &station, Economy &economy, const Place &place)
 	int64_t homes = 0, pull = 0, shops = 0, neighbours = 0;
 	auto rating = [](const Station &s) { auto r = s.rated.find(Cargo::People); return r == s.rated.end() ? 0 : int64_t(r->second.rating); };
 	const int64_t own = std::max<int64_t>(rating(station), 1);
+	const Walk walk(place, *this->layout, mine, Barrier(economy.settings[Setting::Walking]));
 	auto count = [&](Vec2 p, const HouseLife &life) {
 		if (p.x < x0 || p.y < y0 || p.x > x1 || p.y > y1) return;
-		bool people = false, goods = false;
-		for (const Berth *b : mine) if (b->Distance(p) <= ReachOf(*b)) { people |= Carries(b->kind, Cargo::People); goods |= Carries(b->kind, Cargo::Food); }
+		const bool people = walk.Reaches(p, Cargo::People), goods = walk.Reaches(p, Cargo::Food);
 		if (goods) { neighbours += life.people; shops += life.shops; }
 		if (!people) return;
 		pull += life.people / 3 + life.jobs + life.shops * 3 + life.visits;
@@ -678,7 +679,17 @@ bool Stations::Boards(const Station &s, const Caller &c, const Packet &p) const
 bool Stations::LoadUp(Station &s, Caller &c, Hold &hold, Economy &economy, int32_t units)
 {
 	int32_t room = hold.room - hold.load.Amount();
-	if (room <= 0 || !this->First(s, c, hold.kind)) return false;
+	if (room <= 0) return false;
+	if (economy.settings[Setting::SharedLoading]) {
+		/* Those who take the same thing have turns of a second, and load faster in their turn. */
+		int count = 1, rank = 0;
+		for (auto &[id, h] : s.here) if (id != c.vehicle && (h.wants & Bit(hold.kind)) && (!(this->real & Bit(hold.kind)) || h.line == c.line)) { count++; rank += id < c.vehicle; }
+		if (economy.clock.tick / SHARE_TICKS % count != rank) {
+			for (const Packet &p : s.waiting.packets) if (p.kind == hold.kind && this->Boards(s, c, p)) return true;
+			return false;
+		}
+		units *= count;
+	} else if (!this->First(s, c, hold.kind)) return false;
 	bool more = false;
 	Load taken;
 	for (Packet &p : s.waiting.packets) {

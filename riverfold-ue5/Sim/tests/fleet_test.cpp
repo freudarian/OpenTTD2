@@ -284,7 +284,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xe200cbddce3bc88a;
+	constexpr uint64_t EXPECTED = 0xcd0e2ac9cddcbebf;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 100, Serial, false); });
 	digest[0] = Wilder(5, 100, Threads, false);

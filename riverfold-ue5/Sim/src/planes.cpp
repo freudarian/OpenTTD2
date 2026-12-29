@@ -394,7 +394,7 @@ void Planes::Survey(const LayoutPtr &layout)
 	std::map<uint32_t, std::vector<const Berth *>> at;
 	for (auto &[id, b] : layout->berths) if (b.kind == StopKind::Air) at[b.yard].push_back(&b);
 	for (auto &[id, slab] : layout->slabs) {
-		if (!slab.field.size && !slab.rig) continue;
+		if (!slab.field.size && !slab.rig && !slab.roof) continue;
 		Base b;
 		b.slab = id; b.station = slab.station; b.company = layout->owners.at(slab.station); b.z = slab.z;
 		b.middle = (slab.line.front() + slab.line.back()) * 0.5;
@@ -412,7 +412,7 @@ void Planes::Survey(const LayoutPtr &layout)
 		b.stands.resize(slab.field.size ? slab.field.stands : 1); b.berths.resize(b.stands.size());
 		if (auto a = at.find(id); a != at.end()) for (const Berth *k : a->second) if (k->bay < b.berths.size()) {
 			b.berths[k->bay] = k->id; b.stands[k->bay] = StandOf(*k);
-			if (!b.plan) b.z = slab.z + RIG_PAD;
+			if (!b.plan) b.z = slab.z + (slab.rig ? RIG_PAD : 0);
 		}
 		this->bases[id] = std::move(b);
 	}
@@ -452,10 +452,7 @@ void Planes::Step(Scene &scene)
 	const int64_t tick = scene.economy.clock.tick;
 	if (this->seen != scene.stations.Plan()) this->Watch(scene);
 	if (int32_t y = DateOf(scene.economy.clock.day).year; y != this->year) { if (this->year) this->YearEnds(scene); this->year = y; }
-	if (int32_t y = scene.economy.Today().year; y != this->model_year) {
-		if (this->model_year) for (size_t i = 0; i < PlaneModels().size(); i++) if (const PlaneModel &m = PlaneModels()[i]; m.from == y) scene.economy.Tell(NewsKind::VehicleNew, 2, 0, {}, 0, 0, std::string("A new ") + m.type + " can be bought: the " + m.name + ". " + m.about, m.name, 0, 3000 + int32_t(i));
-		this->model_year = y;
-	}
+	this->Makers(this->model_year, false, this->random, scene);
 	this->Pace(scene);
 	for (auto &[id, s] : this->planes) if ((tick + id * 7) % DAY_TICKS == 0) this->Day(s, scene);
 	/* Wrecks. */

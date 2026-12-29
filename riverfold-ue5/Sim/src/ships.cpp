@@ -714,10 +714,7 @@ void Ships::Step(Scene &scene)
 	const int64_t tick = scene.economy.clock.tick;
 	if (this->seen != scene.stations.Plan()) this->Watch(scene);
 	if (int32_t y = DateOf(scene.economy.clock.day).year; y != this->year) { if (this->year) this->YearEnds(scene); this->year = y; }
-	if (int32_t y = scene.economy.Today().year; y != this->model_year) {
-		if (this->model_year && this->chart) for (size_t i = 0; i < ShipModels().size(); i++) if (const ShipModel &m = ShipModels()[i]; m.from == y) scene.economy.Tell(NewsKind::VehicleNew, 2, 0, {}, 0, 0, std::string("A new ") + m.type + " can be bought: the " + m.name + ". " + m.about, m.name, 0, 2000 + int32_t(i));
-		this->model_year = y;
-	}
+	this->Makers(this->model_year, !this->chart, this->random, scene);
 	if (!this->chart) return;
 	this->searches = 0;
 	for (auto &[id, s] : this->ships) if ((tick + id * 7) % DAY_TICKS == 0) this->Day(s, scene);

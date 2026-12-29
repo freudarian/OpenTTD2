@@ -128,6 +128,10 @@ struct ReplaceModel { uint32_t group = 0; uint16_t from = 0, to = 0; bool stop =
 struct Renewal { bool on = true; int64_t keep = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.on, s.keep); } };                  ///< Same model, when old, as long as so much money is left.
 struct ServiceEvery { uint32_t train = 0; int32_t days = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.days); } };         ///< Train 0: the company. Days 0 for a train: as the company.
 struct NameOrders { uint32_t train = 0; std::string name; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.name); } };
+/** The same model can have another name in each company. An empty name: the old one again. */
+struct NameModel { uint16_t model = 0; std::string name; template <class S, class A> static void Fields(S &s, A &a) { a(s.model, s.name); } };
+struct HideModel { uint16_t model = 0; bool hide = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.model, s.hide); } };           ///< Only the list to buy from changes.
+struct AnswerOffer { uint16_t model = 0; bool yes = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.model, s.yes); } };
 struct SendToDepot { uint32_t train = 0; bool stay = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.stay); } };          ///< Again: never mind.
 
 struct Group {
@@ -149,8 +153,22 @@ struct Habits {
 	bool renew = true;
 	int64_t keep = 20000000;
 	int32_t service = 200;                 ///< Days.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.renew, s.keep, s.service); }
+	std::map<uint16_t, std::string> names; ///< Own names for models.
+	std::vector<uint16_t> hidden;          ///< Models that this company doesn't want to see. In order.
+	std::vector<uint8_t> guests;           ///< Companies whose trains may use the tracks of this one. In order.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.renew, s.keep, s.service); a.Since(2, s.names); a.Since(2, s.hidden); a.Since(2, s.guests); }
 };
+/** A maker lets one company have a new model a year before everybody else. */
+struct Offer {
+	uint16_t model = 0;
+	uint8_t company = 0;                   ///< Who can answer now, or who has taken it. 0: the maker has not asked anybody yet.
+	bool taken = false;
+	int32_t until = 0;                     ///< Day on which the next company is asked.
+	std::vector<uint8_t> asked;
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.model, s.company, s.taken, s.until, s.asked); }
+};
+/** What all lists of models have. */
+struct Ware { const char *name, *what, *about; uint16_t from, until; bool leads; }; ///< Leads: an engine or a vehicle, not a wagon.
 
 /** The part of Railway, and of the others, that knows orders and groups but not how vehicles move. */
 class Dispatch {
@@ -159,6 +177,7 @@ public:
 	std::map<uint32_t, Group> groups;
 	std::vector<Swap> swaps;
 	std::map<uint8_t, Habits> habits;
+	std::vector<Offer> offers;             ///< Of new models. They disappear when everybody can buy the model.
 
 	/** Everything around the vehicles during a step or a command. */
 	struct Scene {
@@ -171,6 +190,11 @@ public:
 	virtual ~Dispatch() = default;
 
 	std::string NameOf(const Order &order, const Scene &scene) const;
+	/* makers.cpp. The number of a model is its place in the list. */
+	std::string ModelName(uint8_t company, uint16_t model) const; ///< As this company calls it.
+	bool Hidden(uint8_t company, uint16_t model) const;
+	bool Sells(uint8_t company, uint16_t model, int32_t year) const; ///< This company can buy it: it is on sale, or was offered to this company first.
+	const Offer *OfferFor(uint8_t company) const; ///< One that waits for an answer of this company, or null.
 	std::vector<std::string> OddOf(const OrderList &list, const Scene &scene) const; ///< What makes no sense in the orders.
 	struct Board { uint32_t train; int64_t tick; int32_t late; bool leaves; uint32_t to; };
 	std::vector<Board> BoardOf(uint32_t station, const Scene &scene, int most) const; ///< The next arrivals and departures.
@@ -198,6 +222,11 @@ protected:
 	virtual std::string BadSwap(uint16_t from, uint16_t to) const = 0;
 	virtual std::string Refuses(const Unit &, const std::vector<Order> &, const Scene &) const { return ""; } ///< Orders that this one can never carry out.
 	virtual void MoreOdd(const OrderList &, std::vector<std::string> &, const Scene &) const {} ///< And what is only strange or dangerous.
+
+	virtual size_t Wares() const = 0;
+	virtual Ware WareOf(size_t model) const = 0;
+	virtual int32_t FirstWare() const = 0; ///< In the news the number of a model is this plus its place.
+	void Makers(int32_t &known, bool quiet, Random &random, Scene &scene); ///< In each tick. New models and offers. Known: the last year that it has seen. Quiet: nobody here needs such vehicles.
 
 	const Unit *Get(uint32_t id) const { return const_cast<Dispatch *>(this)->Get(id); }
 	void Each(const std::function<void(const Unit &)> &visit) const { const_cast<Dispatch *>(this)->Each([&](Unit &u) { visit(u); }); }
@@ -230,6 +259,7 @@ protected:
 	void YearEnds(Scene &scene);
 	void ListsMerged(uint8_t from, uint8_t to);
 	void ListsClosed(uint8_t company);
+	void Leaves(uint8_t company, uint8_t heir); ///< It takes no more offers and is nobody's guest. Heir 0: none.
 	std::string CannotFollow(uint8_t company, const std::vector<Order> &orders, const Scene &scene) const;
 	bool GroupOf(uint8_t company, uint32_t group) const; ///< It exists, or it is 0.
 	Unit *Mine(uint8_t company, uint32_t unit, Answer &answer);
@@ -250,6 +280,9 @@ protected:
 	Answer Shared(uint8_t company, const ReplaceModel &c, Scene &scene);
 	Answer Shared(uint8_t company, const Renewal &c, Scene &scene);
 	Answer Shared(uint8_t company, const ServiceEvery &c, Scene &scene);
+	Answer Shared(uint8_t company, const NameModel &c, Scene &scene);
+	Answer Shared(uint8_t company, const HideModel &c, Scene &scene);
+	Answer Shared(uint8_t company, const AnswerOffer &c, Scene &scene);
 };
 
 } // namespace rv

@@ -318,7 +318,7 @@ void Planes::HeadFor(Plane &s, Scene &scene)
 	const uint32_t goal = this->GoalOf(s, scene, false, trouble);
 	this->Vex(s, trouble, scene);
 	if (goal && s.goal == goal && !s.way.arcs.empty() && s.phase != Phase::Landing) return;
-	if (!goal && !s.goal && s.phase == Phase::Circling) return;
+	if (!goal && !s.goal && s.phase == Phase::Circling && !s.way.arcs.empty()) return;
 	s.layer = s.layer_from = -1; s.queued = -1; s.goal = goal; s.dodge_until = 0;
 	if (!goal) {
 		/* Nowhere to go: it circles where it is. */

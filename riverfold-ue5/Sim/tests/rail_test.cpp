@@ -1,6 +1,7 @@
 // Riverfold: checks of trains in a whole game: a line between two towns, building around it, saving and undo.
 // rail_test PART runs one part. The parts are in main().
 #include "common.h"
+#include "rv/sound.h"
 #include "rv/save.h"
 #include "rv/tuning.h"
 
@@ -32,6 +33,8 @@ struct Between { bool ok = false; uint32_t from = 0, to = 0, depot = 0; Vec2 she
 static Between Connect(World &w)
 {
 	Between b;
+	/* These tests are about tracks, so any river near the town may be crossed. */
+	w.Do({1, EconomyCommand{ChangeSetting{Setting::Walking, 0}}}, Threads);
 	std::vector<std::pair<const TownData *, const TownData *>> pairs;
 	for (auto &[i, s] : w.Cities()->list) for (auto &[j, t] : w.Cities()->list) if (double far = (s.Centre() - t.Centre()).Length(); i < j && far > 900 && far < 3400 && s.people > 250 && t.people > 250) pairs.push_back({&s, &t});
 	std::vector<Vec2> turns;
@@ -334,6 +337,26 @@ static void TestArea()
 	Check(r.ok && r.cost < 0 && w.Bought()->At(p) == 0, "a part is sold again " + r.message, double(r.cost) / 100);
 	Check(w.Do({1, Undo{}}, Threads).ok && w.Do({1, Undo{}}, Threads).ok && w.Bought()->owner.empty() && Undone(w) == before, "undo of both");
 
+	/* Tracks of two companies are only joined when the owner lets the other one in. */
+	Command on;
+	for (double turn = 0; turn < 3.1; turn += 0.4) {
+		const Vec2 way = Vec2{Cos(turn), Sin(turn)} * 150;
+		on = Line(Kind::Track, p, p + way);
+		on.player = on.company = 2;
+		if (!w.Do(on, Threads).ok) continue;
+		w.Do({2, Undo{}, 2}, Threads);
+		if (w.Do(Line(Kind::Track, p - way, p), Threads).ok) break;
+	}
+	r = w.Do(on, Threads);
+	Check(!r.ok, "the second one may not join it: " + r.message);
+	Check(w.Do({1, TrainCommand{LetIn{2, true}}}, Threads).ok && MakePlan(w.land, *w.Net(), *w.Houses(), std::get<Build>(on.what).draft, w.Around(2).get()).ok, "until it is let in");
+	r = w.Do(on, Threads);
+	int joined = 0;
+	for (const NodePtr &n : w.Net()->nodes) if (n && n->edges.size() == 2 && w.Net()->GetEdge(n->edges[0])->owner + w.Net()->GetEdge(n->edges[1])->owner == 3) joined++;
+	Check(r.ok && joined == 1 && Healthy(w, why), "then the tracks are joined " + r.message + why, joined);
+	w.Do({2, Undo{}, 2}, Threads); w.Do({1, Undo{}}, Threads);
+	Check(Undone(w) == before, "undo of both tracks");
+
 	/* An even slope. */
 	Sculpt slope{Brush::Slope, Mm(p.x), Mm(p.y), 60000, 3000, 50000, 0, 5};
 	const double low = w.land.Height(p.x, p.y);
@@ -451,7 +474,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x0ea9f4d38ae29d95;
+	constexpr uint64_t EXPECTED = 0xaf7d469de82ffe77;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);
@@ -514,9 +537,64 @@ static void TestBays()
 	Check(Healthy(w, why), "and the world goes on " + why);
 }
 
+/** What one hears, and that a game with all its light, weather and sound goes on as one without. */
+static void TestSound()
+{
+	World w = NewWorld(29, 8), quiet = NewWorld(29, 8);
+	const Between b = Connect(w);
+	Connect(quiet);
+	if (!b.ok) { Check(false, "a railway " + b.why); return; }
+	const uint32_t id = Buy(w, b, 4);
+	Buy(quiet, b, 4);
+	Check(w.Digest() == quiet.Digest(), "two equal games");
+	Ears ears;
+	std::array<int, SOUNDS> once{}, on{};
+	int most = 0, bridge = 0, jumps = 0;
+	double slowest = 0, sum = 0, smoke = 0;
+	int asked = 0;
+	uint64_t key = 0;
+	int64_t money = 0;
+	for (int i = 0; i < 15500; i++) {
+		w.Step(&PARALLEL); w.changed.clear(); quiet.Step(&PARALLEL); quiet.changed.clear();
+		const RealTrain &t = w.Rail()->trains.at(id);
+		const Vec3 head = w.Rail()->HeadOf(t);
+		Listener l;
+		l.ear = {head.x + 30, head.y + 20, head.z + 25}; l.company = 1;
+		if (i % 5 == 0) for (const Noted &h : ears.Listen(w, l)) { once[int(h.sound)]++; money += h.money; }
+		if (i % 7) continue;
+		const double begin = Now();
+		const std::vector<Voice> all = VoicesNear(w, l);
+		const double took = Now() - begin;
+		slowest = std::max(slowest, took); sum += took; asked++;
+		most = std::max(most, int(all.size()));
+		std::array<int, SOUNDS> now{};
+		for (const Voice &v : all) { on[int(v.sound)]++; now[int(v.sound)]++; bridge += v.on == Bed::Bridge; if (v.loud <= 0 || v.loud > 1 || v.effort < 0 || v.effort > 1 || v.speed < 0 || v.speed > 1) jumps = 1000; if (v.sound == Sound::Steam) { if (key && key != v.key) jumps++; key = v.key; } }
+		for (int n : now) if (n > tune::SAME_SOUND) jumps = 1000;
+		smoke = std::max(smoke, SmokeOf(*w.Rail(), t).steam);
+	}
+	for (int s = 0; s < SOUNDS; s++) if (on[s] || once[s]) std::printf("  %s: %d %d\n", SpecOf(Sound(s)).name, on[s], once[s]);
+	Check(on[int(Sound::Steam)] > 500 && on[int(Sound::Wheels)] > 200 && smoke > 0.8, "beside a train one hears its engine and its wheels", smoke);
+	Check(once[int(Sound::Whistle)] > 0 && once[int(Sound::Till)] > 0 && money > 0, "it whistles when it leaves, and the till rings for the income", double(money / 100));
+	Check(once[int(Sound::Applause)] > 0, "applause for the first arrival", once[int(Sound::Applause)]);
+	Check(jumps == 0 && most <= 24, "one source keeps its number, and there are never too many", most);
+	Check(sum / asked < 1, "milliseconds to ask what goes on", sum / asked);
+	Check(w.Digest() == quiet.Digest() && w.Money()->companies.at(1).cash == quiet.Money()->companies.at(1).cash, "the money and everything else is the same as without it");
+
+	/* From high above only the background. */
+	const Vec3 head = w.Rail()->HeadOf(w.Rail()->trains.at(id));
+	Listener high; high.ear = {head.x, head.y, 2600};
+	const Backdrop far = BackdropAt(w, high);
+	Check(VoicesNear(w, high).empty() && far.high == 1 && far.town > 0, "from high above it is one soft background", far.town);
+	for (int i = 0; i < 2000 && w.Rail()->trains.at(id).speed < 5; i++) { w.Step(&PARALLEL); w.changed.clear(); }
+	std::set<int> kinds;
+	bool good = true;
+	for (uint32_t k = 0; k < 40; k++) { const View v = NextView(w, 5, k); kinds.insert(int(v.what)); good &= v.seconds > 10 && v.distance > 40 && w.Map()->Inside(v.p.x, v.p.y); }
+	Check(good && kinds.contains(int(View::What::Train)) && kinds.contains(int(View::What::Town)) && kinds.contains(int(View::What::Valley)), "the camera that travels finds trains, towns and valleys", double(kinds.size()));
+}
+
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

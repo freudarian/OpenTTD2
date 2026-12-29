@@ -68,8 +68,29 @@ void Traffic::Enter(Mover &m, int queue, double at)
 {
 	std::vector<Mover *> &q = this->queues[size_t(queue)];
 	size_t i = q.size();
-	while (i > 0 && this->PlaceIn(*q[i - 1], queue) < at) i--;
+	for (; i > 0; i--) { const double tail = this->PlaceIn(*q[i - 1], queue) - q[i - 1]->body; if (tail > at - m.body || (tail == at - m.body && q[i - 1]->key < m.key)) break; }
 	q.insert(q.begin() + ptrdiff_t(i), &m);
+}
+uint64_t Traffic::Lines() const
+{
+	Hasher h;
+	for (const std::vector<Mover *> &q : this->queues) { uint32_t n = uint32_t(q.size()); h(n); for (const Mover *m : q) { uint32_t key = m->key; h(key); } }
+	return h.hash;
+}
+/** Who turns into a depot can come past somebody with its front, but its tail still stands in the way of those behind it. So the order follows from the tails, and from nothing else: a loaded copy must have the same one. */
+void Traffic::Line()
+{
+	std::vector<std::pair<double, Mover *>> row;
+	for (size_t n = 0; n < this->queues.size(); n++) {
+		std::vector<Mover *> &q = this->queues[n];
+		if (q.size() < 2) continue;
+		row.clear();
+		for (Mover *m : q) row.push_back({this->PlaceIn(*m, int(n)) - m->body, m});
+		auto before = [](const auto &a, const auto &b) { return a.first != b.first ? a.first > b.first : a.second->key < b.second->key; };
+		if (std::is_sorted(row.begin(), row.end(), before)) continue;
+		std::sort(row.begin(), row.end(), before);
+		for (size_t i = 0; i < q.size(); i++) q[i] = row[i].second;
+	}
 }
 void Traffic::Leave(Mover &m, int queue)
 {
@@ -809,6 +830,7 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 	};
 	std::vector<uint32_t> lost;
 	std::vector<std::pair<Mover *, Vec3>> moved; ///< And where its front was.
+	std::vector<Mover *> beside;                 ///< Of a company, and just passing somebody.
 	auto move = [&](Mover &m) {
 		if (m.way.empty()) return;
 		std::vector<Way> list;
@@ -825,6 +847,7 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 			else same &= next_lanes->Of(s.type == Strip::Type::Out ? s.to.edge : s.lane.edge) != nullptr;
 		}
 		if (same) return;
+		if (m.passes && !(m.key & CAR)) beside.push_back(&m);
 		if (m.passes) if (Mover *u = this->Get(m.passes, true)) u->passed_by = 0;
 		if (m.passed_by) if (Mover *u = this->Get(m.passed_by, true)) { u->passes = 0; u->borrowed.clear(); }
 		m.passes = m.passed_by = 0; m.old_lane = -1;
@@ -955,8 +978,40 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 		v.way.clear(); v.route.clear(); v.state = TrainState::InDepot; v.speed = v.head = 0; v.timer = 0;
 	}
 	this->Reset();
+	/* When a crossing becomes larger or smaller, its turns begin somewhere else. Who is on one stays where it is, as well as that goes. */
+	for (auto &[m, was] : moved) {
+		double at = 0, length = 0;
+		bool turning = false;
+		for (Strip &x : m->way) { this->Bind(x); length += x.Length(); }
+		for (const Strip &x : m->way) { turning |= x.type == Strip::Type::Turn && m->head >= at && m->head <= at + x.Length(); at += x.Length(); }
+		if (!turning) continue;
+		const double head = m->head, shift = m->shift;
+		double best = 1e9, found = head;
+		m->shift = 0;
+		for (int k = 0; k <= 96; k++) { // The nearest to the old place in its way first.
+			m->head = head + (k % 2 ? 1 : -1) * ((k + 1) / 2) * 0.25;
+			if (Vec3 p; m->head >= m->body && m->head < length && this->Point(*m, 0, p)) if (const double far = (p.XY() - was.XY()).Length(); far < best - 0.01) { best = far; found = m->head; }
+		}
+		m->head = found; m->shift = shift;
+	}
 	for (auto &[id, v] : this->vehicles) this->Register(v);
 	for (auto &[id, c] : this->cars) this->Register(c);
+	/* Who was beside another one of a company can't come back into the lane there. It takes the nearest free place before or behind it. */
+	for (Mover *m : beside) {
+		if (m->way.empty() || m->way.back().queue < 0 || m->way.back().type != Strip::Type::Lane) continue;
+		const Strip s = m->way.back();
+		const double place = this->PlaceIn(*m, s.queue);
+		std::vector<std::pair<double, double>> taken; // From tail to front.
+		for (const Mover *u : this->queues[size_t(s.queue)]) if (u != m && !(u->key & CAR)) { const double front = this->PlaceIn(*u, s.queue); taken.push_back({front - u->body, front}); }
+		auto fits = [&](double at) { return at <= s.end && m->head + at - place >= m->body && std::none_of(taken.begin(), taken.end(), [&](auto &t) { return at + 0.4 > t.first && at - m->body - 0.4 < t.second; }); };
+		if (fits(place)) continue;
+		double best = 1e9;
+		for (auto &[tail, front] : taken) for (double at : {tail - 0.5, front + m->body + 0.5}) if (fits(at) && std::abs(at - place) < std::abs(best - place)) best = at;
+		if (best > 1e8) continue;
+		this->Leave(*m, s.queue);
+		m->head += best - place;
+		this->Enter(*m, s.queue, best);
+	}
 	/* Nobody jumps to the side: from where they are, they drive to the middle of their lane. */
 	for (auto &[m, was] : moved) {
 		size_t i = 0;

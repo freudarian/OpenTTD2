@@ -1408,7 +1408,7 @@ struct Planner {
 		this->CheckNeighbours();
 		for (const Snap *snap : {&p.a, &p.b}) if (snap->type && !this->Road() && !this->Canal()) {
 			const Edge *e = this->net.GetEdge(snap->type == Snap::OnEdge ? snap->id : this->net.GetNode(snap->id)->edges[0]);
-			if (this->Foreign(*e)) this->Fail(snap->p, "This track belongs to another company.");
+			if (this->Foreign(*e) && !this->around->hosts.contains(e->owner)) this->Fail(snap->p, "This track belongs to another company. Ask them to let your trains in.");
 		}
 		this->CheckMouths();
 		this->ChooseBridge();

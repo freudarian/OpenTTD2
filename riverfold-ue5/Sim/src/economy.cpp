@@ -50,6 +50,9 @@ const SettingSpec &SpecOf(Setting setting)
 		{"Pace of aircraft", "How many times slower than on paper they fly, of what is above 150 km/h. 1: as on paper.", 1, 4, true, {3, 3, 3}},
 		{"Accidents of aircraft", "Never, rare, or as often as the risk is.", 0, 2, true, {0, 1, 2}},
 		{"Range of aircraft", "Whether an order can be too far away.", 0, 1, true, {1, 1, 1}},
+		{"Old wagons slow engines", "Whether a train is only as fast as its slowest wagon. Otherwise only the engine counts.", 0, 1, true, {1, 1, 1}},
+		{"Share cargo", "Vehicles that wait for the same cargo share what comes in. Otherwise the one that came first is filled first.", 0, 1, true, {0, 0, 0}},
+		{"Walking to stations", "0: straight ahead, also across a river. 1: water without a bridge keeps people away. 2: tracks too, so a station needs an entrance on each side.", 0, 2, true, {1, 1, 1}},
 	};
 	return specs[std::min(int(setting), SETTINGS - 1)];
 }

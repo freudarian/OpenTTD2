@@ -129,7 +129,7 @@ struct CopyRoad { uint32_t vehicle = 0; uint32_t yard = 0; bool share = false; t
 struct RefitRoad { uint32_t vehicle = 0; Cargo kind = Cargo::Coal; template <class S, class A> static void Fields(S &s, A &a) { a(s.vehicle); MaybeCargo(a, s.kind); } };
 struct TurnRoad { uint32_t vehicle = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.vehicle); } };                             ///< At the next place with enough room.
 struct CarsRule { int32_t percent = 100; template <class S, class A> static void Fields(S &s, A &a) { a(s.percent); } };                            ///< Private cars. In multiplayer only the host.
-using TrafficCommand = std::variant<BuyRoad, SellRoad, CopyRoad, RefitRoad, TurnRoad, CarsRule, RunTrain, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, FillTimes, Spacing, NameMark, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders>;
+using TrafficCommand = std::variant<BuyRoad, SellRoad, CopyRoad, RefitRoad, TurnRoad, CarsRule, RunTrain, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, FillTimes, Spacing, NameMark, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders, NameModel, HideModel, AnswerOffer>;
 
 /** A vehicle that was hit by a train, for the picture and the news. */
 struct RoadWreck {
@@ -194,6 +194,7 @@ public:
 	int64_t ValueOf(const RoadVehicle &vehicle) const;
 
 	uint64_t Digest() const;
+	uint64_t Lines() const;                ///< Who stands behind whom on every lane. Follows from the rest, so a loaded copy must have the same.
 	std::shared_ptr<const Traffic> Copy() const; ///< Only what is saved: for writing it, not for driving on.
 	std::vector<uint8_t> Save() const;
 	bool Restore(const std::vector<uint8_t> &bytes, NetworkPtr net);
@@ -209,7 +210,7 @@ public:
 		int64_t since = 0;
 		template <class S, class A> static void Fields(S &s, A &a) { a(s.busy, s.lights, s.phase, s.since); }
 	};
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.vehicles, s.cars, s.lists, s.groups, s.swaps, s.habits, s.random.state, s.streets_saved, s.cars_percent, s.most_vehicles, s.next, s.next_car, s.year, s.model_year, s.wrecks, s.pace, s.junctions); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.vehicles, s.cars, s.lists, s.groups, s.swaps, s.habits, s.random.state, s.streets_saved, s.cars_percent, s.most_vehicles, s.next, s.next_car, s.year, s.model_year, s.wrecks, s.pace, s.junctions); a.Since(2, s.offers); }
 
 private:
 	StreetsPtr streets_saved = std::make_shared<const Streets>(); ///< The same as in lanes.
@@ -238,6 +239,7 @@ private:
 	void Bind(Strip &strip) const;
 	void Enter(Mover &mover, int queue, double at);
 	void Leave(Mover &mover, int queue);
+	void Line();                           ///< Everybody in the order of the places, after each step.
 	void Register(Mover &mover);           ///< On all its strips, and what it has borrowed.
 	void Unregister(Mover &mover);
 	void Thin();
@@ -318,6 +320,9 @@ private:
 	void Restart(Unit &unit) override { static_cast<RoadVehicle &>(unit).searched = -100000; }
 	Answer ToDepot(uint8_t company, uint32_t unit, bool stay, Scene &scene) override;
 	std::string BadSwap(uint16_t from, uint16_t to) const override;
+	size_t Wares() const override { return RoadModels().size(); }
+	Ware WareOf(size_t model) const override { const auto &m = RoadModels()[model]; return {m.name, m.tram ? "tram" : m.load == Cargo::People ? "bus" : m.load == Cargo::Mail ? "mail van" : "truck", m.about, m.from, m.until, true}; }
+	int32_t FirstWare() const override { return 1000; }
 };
 
 } // namespace rv

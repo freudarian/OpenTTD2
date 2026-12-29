@@ -227,6 +227,7 @@ Railway::Route Railway::Find(const RealTrain &t, Part from, double start, const 
 	if (goal.what == Goal::Berths || goal.what == Goal::Pass) {
 		auto berth = [&](const Berth &b) {
 			if (b.station != goal.id || b.kind != StopKind::Rail || !tr.Get(b.edge)) return;
+			if (goal.what == Goal::Berths && !goal.berth && this->KeptFrom(b.id, t.list)) return;
 			const double extra = goal.what == Goal::Berths && b.Length() + 0.5 < t.made.length ? 700 : 0;
 			add({b.edge, true}, b.to, extra, b.id);
 			add({b.edge, false}, b.from, extra, b.id);
@@ -260,6 +261,7 @@ Railway::Route Railway::Find(const RealTrain &t, Part from, double start, const 
 		bool operator<(const Open &o) const { return this->sum != o.sum ? this->sum > o.sum : this->state != o.state ? this->state > o.state : this->end > o.end; }
 	};
 	std::priority_queue<Open> open;
+	const uint8_t left = net.GetEdge(from.edge)->owner; // Who is no longer welcome may drive out.
 	const uint32_t inside = tr.ShutAt(from, start); // Closed track: who is in it may drive out.
 	auto cut = [&](Part p, double pos, double to) { return tr.Enters(p, pos, to, inside) || (p.forward ? tr.Closed(p, pos, to) : tr.Closed(p, to, pos)); };
 	uint32_t before_end = 0; // The state in which it ended. 0 with first: at the start.
@@ -284,7 +286,8 @@ Railway::Route Railway::Find(const RealTrain &t, Part from, double start, const 
 		};
 		std::vector<Part> next = tr.After(p);
 		for (Part n : next) {
-			if (!t.May(*net.GetEdge(n.edge))) continue;
+			const Edge &track = *net.GetEdge(n.edge);
+			if (track.rail < t.made.needs || (track.owner != left && !this->Welcome(track.owner, t.company))) continue;
 			double more = 0;
 			if (auto l = this->on.find(n.edge); l != this->on.end()) for (uint32_t id : l->second) if (id != t.id) { more = TAKEN_COST; break; }
 			reach(n, more, false);
@@ -549,7 +552,8 @@ void Railway::Drive(RealTrain &t, Scene &scene)
 		return;
 	}
 	/* How fast it may go: its own limit, bends below and ahead of it, and where it must stop. */
-	double allowed = t.made.kmh / 3.6;
+	const int32_t most = scene.economy.settings[Setting::SlowWagons] ? t.made.kmh : t.made.engine_kmh;
+	double allowed = most / 3.6;
 	if (auto l = this->lists.find(t.list); l != this->lists.end() && t.order < int(l->second.orders.size()) && l->second.orders[t.order].most_kmh > 0) allowed = std::min(allowed, l->second.orders[t.order].most_kmh / 3.6);
 	if (t.sight) {
 		allowed = std::min(allowed, SIGHT_SPEED);
@@ -637,7 +641,7 @@ void Railway::Arrive(RealTrain &t, Scene &scene)
 	Caller &c = t.caller;
 	c.vehicle = t.id; c.company = t.company; c.fleet = Fleet::Trains; c.line = t.list;
 	c.stop = call ? -1 : this->StopOf(l->second, t.order);
-	c.kmh = t.made.kmh;
+	c.kmh = scene.economy.settings[Setting::SlowWagons] ? t.made.kmh : t.made.engine_kmh;
 	int32_t built = scene.economy.clock.day;
 	for (const RailCar &car : t.cars) built = std::min(built, car.built);
 	c.age = (scene.economy.clock.day - built) / 365;
@@ -798,6 +802,7 @@ void Railway::Watch(Scene &scene)
 	this->seen = scene.stations.Plan();
 	this->berths_on.clear();
 	for (auto &[id, b] : this->seen->berths) if (b.kind == StopKind::Rail) this->berths_on[b.edge].push_back(&b);
+	if (!loaded) std::erase_if(this->kept, [&](auto &k) { return !this->seen->berths.contains(k.first); });
 	if (loaded) return; // The trains know everything already.
 	for (auto &[id, t] : this->trains) if (t.aim == Aim::Berth && !this->seen->berths.contains(t.goal)) this->Forget(t);
 	for (auto &[id, l] : this->lists) { this->SyncLine(id, scene); this->TellOrders(l, scene); }
@@ -808,10 +813,7 @@ void Railway::Step(Scene &scene)
 	const int64_t tick = scene.economy.clock.tick;
 	if (this->seen != scene.stations.Plan()) this->Watch(scene);
 	if (int32_t y = DateOf(scene.economy.clock.day).year; y != this->year) { if (this->year) this->YearEnds(scene); this->year = y; }
-	if (int32_t y = scene.economy.Today().year; y != this->model_year) {
-		if (this->model_year) for (size_t i = 0; i < TrainModels().size(); i++) if (const TrainModel &m = TrainModels()[i]; m.from == y) scene.economy.Tell(NewsKind::VehicleNew, 2, 0, {}, 0, 0, std::string("A new ") + (m.engine ? "engine" : "wagon") + " can be bought: the " + m.name + ". " + m.about, m.name, 0, int32_t(i));
-		this->model_year = y;
-	}
+	this->Makers(this->model_year, false, this->random, scene);
 	std::vector<uint32_t> gone;
 	for (auto &[id, t] : this->trains) {
 		if ((tick + id * 7) % DAY_TICKS == 0) this->Day(t, scene);
@@ -895,6 +897,60 @@ std::string Railway::Danger(const RailsPtr &now) const
 
 /* ---------------------------------------------------------------- To look at */
 
+bool Railway::Welcome(uint8_t owner, uint8_t company) const
+{
+	if (owner == 0 || owner == company) return true;
+	auto h = this->habits.find(owner);
+	return h != this->habits.end() && std::binary_search(h->second.guests.begin(), h->second.guests.end(), company);
+}
+
+int Railway::FreeIn(const RealTrain &t, const Scene &scene, int depth) const
+{
+	auto found = this->trains.find(t.blocker);
+	if (found == this->trains.end() || found->first == t.id || depth > 6) return -1;
+	const RealTrain &o = found->second;
+	if (o.state == TrainState::Crashed) return o.timer / 20;
+	if (o.way.empty() || o.stopped || o.turn_after) return -1;
+	/* The last place on its way that the waiting train wants too. Behind a block signal it is all that it has claimed. */
+	double end = -1, at = 0;
+	for (Part p : o.way) {
+		const double length = this->tracks->net->GetEdge(p.edge)->Length();
+		auto reach = [&](double from, double to) { end = std::max(end, at + (p.forward ? to : length - from)); };
+		for (const Stretch &s : t.want) {
+			if (s.edge == p.edge) reach(s.from, s.to);
+			for (const Foul &f : this->tracks->FoulsOf(s.edge)) if (f.other == p.edge && f.to > s.from && f.from < s.to) reach(f.other_from, f.other_to);
+		}
+		at += length;
+	}
+	if (end < 0) end = o.claim;
+	double wait = o.state == TrainState::Broken || o.state == TrainState::Turning ? o.timer / 20.0 : 0;
+	/* What a stop at a platform takes. Nobody knows when a train is full. */
+	auto stop = [&]() -> double {
+		auto l = this->lists.find(o.list);
+		if (o.calls_at || l == this->lists.end() || o.order >= int(l->second.orders.size())) return STOP_GUESS;
+		const Order &order = l->second.orders[o.order];
+		if (order.load == Loading::FullAll || order.load == Loading::FullAny) return -1;
+		return order.stand > 0 ? order.stand / 20.0 : STOP_GUESS;
+	};
+	if (o.state == TrainState::AtStation) {
+		const double whole = stop();
+		if (whole < 0) return -1;
+		wait += std::max(3.0, whole - double(scene.economy.clock.tick - o.caller.since) / 20);
+	} else if (o.aim == Aim::TrackEnd && o.stop < end + o.made.length) return -1;
+	else if (o.aim == Aim::Berth && o.stop < end + o.made.length - 1) {
+		const double whole = stop();
+		if (whole < 0) return -1;
+		wait += whole;
+	}
+	if (o.blocker && o.speed < 1) {
+		const int more = this->FreeIn(o, scene, depth + 1);
+		if (more < 0) return -1;
+		wait += more;
+	}
+	const double speed = std::max(o.speed, o.made.kmh / 3.6 * 0.6);
+	return int(wait + std::max(0.0, end - o.Tail()) / std::max(speed, 1.0)) + 1;
+}
+
 std::string Railway::StatusOf(const RealTrain &t, const Scene &scene) const
 {
 	const int64_t tick = scene.economy.clock.tick;
@@ -917,7 +973,10 @@ std::string Railway::StatusOf(const RealTrain &t, const Scene &scene) const
 	if (t.speed == 0 && t.waiting_since >= 0) {
 		const int seconds = int((tick - t.waiting_since) / 20);
 		if (t.blocker == t.id) return Text("Waiting for %d seconds, because its own wagons are in the way.", seconds);
-		if (auto o = this->trains.find(t.blocker); o != this->trains.end()) return Text("Waiting for a free path for %d seconds, held by %s.", seconds, o->second.name.c_str());
+		if (auto o = this->trains.find(t.blocker); o != this->trains.end()) {
+			const int free = this->FreeIn(t, scene);
+			return Text("Waiting for a free path for %d seconds, held by %s.", seconds, o->second.name.c_str()) + (free < 0 ? "" : Text(" Probably free in %d seconds.", (free / 5 + 1) * 5));
+		}
 		return "Waiting for a free path.";
 	}
 	if (t.trouble == RealTrain::Trouble::Heavy) return Text("Too heavy for this hill: %d tonnes, %d km/h.", int(t.made.mass / 1000), kmh);

@@ -930,6 +930,12 @@ void World::SiteChanged(const Party &party)
 	if (party.type == Party::Type::Head) { if (auto c = this->economy->companies.find(uint8_t(party.id)); c != this->economy->companies.end() && c->second.head.built) site = SiteOf(c->second); }
 	/* Ships moor at oil rigs. */
 	if (party.type == Party::Type::Industry) if (LayoutPtr now = WithRigs(this->stations->Plan(), *this->economy->Sites()); now != this->stations->Plan()) this->Platforms(std::move(now));
+	/* Helicopters land on headquarters. */
+	if (party.type == Party::Type::Head && this->stations) {
+		std::vector<std::pair<uint8_t, Vec2>> heads;
+		for (auto &[id, c] : this->economy->companies) if (c.head.built) heads.push_back({id, {c.head.x / 1000.0, c.head.y / 1000.0}});
+		if (LayoutPtr now = WithRoofs(this->stations->Plan(), heads); now != this->stations->Plan()) this->Platforms(std::move(now));
+	}
 	/* What is gone leaves its flat ground behind. */
 	if (!site) return;
 	std::vector<LandChange> log;
@@ -981,7 +987,10 @@ std::shared_ptr<Surroundings> World::LookAround(std::shared_ptr<const Woods> tre
 	out->woods = std::move(trees);
 	out->sites = this->economy->Sites();
 	if (this->towns) out->buildings = trees_are_a_copy ? this->Homes() : std::shared_ptr<const Buildings>(std::shared_ptr<void>(), &this->towns->buildings);
-	for (auto &[id, c] : this->economy->companies) if (c.head.built) out->heads.push_back(SiteOf(c));
+	for (auto &[id, c] : this->economy->companies) {
+		if (c.head.built) out->heads.push_back(SiteOf(c));
+		if (company && id != company && this->railway->Welcome(id, company)) out->hosts.insert(id);
+	}
 	out->layout = this->stations->Plan();
 	out->rails = this->railway->Plan();
 	out->streets = this->traffic->Plan();

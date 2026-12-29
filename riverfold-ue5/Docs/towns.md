@@ -44,7 +44,7 @@ In multiplayer the world must still check that only the host sends `ChangeTownRu
 ## Not done yet
 
 - A new street is first planned, then its land is worked out one tile in each step, and then it is built. On a 32 km map that last step takes 3 ms, at most 8.
-- Road works do not slow down traffic yet, because there is none.
+- Road works close a street for a while, and traffic drives around it: Docs/roads.md.
 - Buildings in the test region: it has no towns with rules, so that speed can be compared.
 
 ## Tests
