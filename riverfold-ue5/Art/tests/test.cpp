@@ -1,4 +1,9 @@
 // Riverfold: checks the pieces and the rules that place them.
+#include "rvart/wall.h"
+#include "rvart/face.h"
+#include "rvart/icon.h"
+#include "rvart/trouble.h"
+#include "rvart/head.h"
 #include "rvart/town.h"
 #include "rvart/canal.h"
 #include "rvart/harbour.h"
@@ -1197,6 +1202,142 @@ static void Leaves()
 	}
 }
 
+/* Walls cover the slope of the land, and steps lie above it. */
+void Walls()
+{
+	for (bool steps : {false, true}) for (double high : {-6.0, -1.0, 1.0, 6.0}) {
+		WallArt a;
+		a.steps = steps;
+		for (int i = 0; i <= 10; i++) a.points.push_back({i * 3.0, 0, 0, -1, 10, 10 + high, std::abs(high) * 2, i != 10});
+		const Shape s = WallBody(a);
+		double low = 1e9, top = -1e9, front = 0, back = 0, under = 0;
+		int turned = 0;
+		for (const Triangle &t : s.triangles) for (int k = 0; k < 3; k++) {
+			const V3 p = t.p[k], n = Norm(Cross(t.p[1] - t.p[0], t.p[2] - t.p[0]));
+			turned += Dot(n, t.n[k]) < 0;
+			low = std::min(low, p.z); top = std::max(top, p.z); front = std::max(front, -p.y); back = std::max(back, p.y);
+			if (steps && n.z > .9) { const double out = -p.y, land = 10 + std::copysign(std::clamp(out / 2, 0.0, std::abs(high)), high); under = std::max(under, land - p.z); }
+		}
+		CHECK(turned == 0, "%d corners of a wall look the wrong way", turned);
+		CHECK(!s.triangles.empty(), "a wall has stones");
+		CHECK(low < std::min(10.0, 10 + high) && top > std::max(10.0, 10 + high) - .2 && top < std::max(10.0, 10 + high) + (steps ? 1.3 : .6), "a wall goes from the foot to the top");
+		if (!steps) CHECK(front >= 1 && back >= 1 && front < 1.8 && back < 1.8, "a wall covers the slope of the land");
+		else CHECK(under < .08, "steps lie on the land");
+		const WorksLook look = BuildWall(a);
+		int rails = 0;
+		for (const Placement &p : look.still) if (p.piece == piece::RAILING) rails++;
+		CHECK((rails > 5) == (!steps && high < -.9), "a railing stands where people can fall");
+	}
+	WallArt none; none.points.resize(5);
+	CHECK(WallBody(none).triangles.empty() && BuildWall(none).still.empty(), "no wall where nothing is seen");
+}
+
+/* Headquarters stay on their site, grow, and leave the air above the landing free. */
+void Heads()
+{
+	double before = 0;
+	for (int size = 0; size < 5; size++) for (int year : {1930, 1980}) for (bool landing : {false, true}) for (uint64_t seed = 0; seed < 6; seed++) {
+		HeadArt a; a.size = size; a.landing = landing; a.year = year; a.seed = seed;
+		const TownLook look = BuildHead(a);
+		int out = 0, air = 0, under = 0, colours = 0; double high = 0;
+		auto see = [&](const Placement &p) {
+			CHECK(p.piece >= 0 && p.piece < piece::COUNT, "a headquarters has a piece that is not there");
+			colours += p.piece >= piece::HEAD_BADGE;
+			const bool plant = p.piece == piece::FLAG || p.piece == piece::OAK || p.piece == piece::BIRCH || p.piece == piece::APPLE;
+			Corners(p, [&](V3 q) {
+				high = std::max(high, q.z);
+				out += !plant && std::max(std::abs(q.x), std::abs(q.y)) > 13.45;
+				if (landing && p.piece != piece::HELIPAD && p.piece != piece::HEAD_FRAME && std::hypot(q.x, q.y) < 9.5) { air += q.z > 11.02; under += q.z > 10.9; }
+			});
+		};
+		for (const Placement &p : look.still) see(p);
+		for (const Mover &m : look.moving) see(m.part);
+		CHECK(out == 0, "%d corners of headquarters %d (landing %d) are outside the site", out, size, landing);
+		CHECK(air == 0 && under == 0, "%d corners of headquarters %d stand above its landing, %d touch it", air, size, under);
+		CHECK(colours > 0 && !look.marks.empty(), "headquarters %d has no badge or no lamps", size);
+		if (!landing && year == 1980 && seed == 0) { CHECK(high > before + 1, "headquarters %d is not higher than the one before (%.1f)", size, high); before = high; }
+	}
+}
+
+/* Rare events keep their number of parts in a phase, and nothing jumps between two pictures. */
+void Troubles()
+{
+	using K = TroubleArt::Kind;
+	using P = TroubleArt::Phase;
+	const struct { K kind; P phase; double seconds; V3 from, to; } all[] = {
+		{K::Airship, P::Comes, 130, {-6000, 0, 300}, {0, 0, 220}}, {K::Airship, P::Falls, 7, {0, 0, 220}, {40, 25, 0}}, {K::Airship, P::Stays, 60, {40, 25, 0}, {40, 25, 0}},
+		{K::Visitors, P::Comes, 12, {900, 500, 1501}, {0, 0, 1}}, {K::Visitors, P::Follows, 25, {0, 0, 28}, {0, 0, 28}}, {K::Visitors, P::Stays, 600, {0, 0, 1}, {0, 0, 1}}, {K::Visitors, P::Leaves, 6, {0, 0, 1}, {-700, 900, 1501}},
+		{K::Raid, P::Comes, 60, {-6000, 0, 160}, {0, 0, 160}}, {K::Raid, P::Leaves, 30, {0, 0, 160}, {3000, 0, 160}}, {K::CaveIn, P::Comes, 8, {}, {}}, {K::CaveIn, P::Stays, 30, {}, {}},
+		{K::Submarine, P::Comes, 10, {0, 0, -14}, {30, 0, 0}}, {K::Submarine, P::Stays, 60, {30, 0, 0}, {120, 0, 0}}, {K::Submarine, P::Leaves, 10, {120, 0, 0}, {150, 0, -14}},
+	};
+	for (const auto &q : all) for (uint32_t seed = 0; seed < 4; seed++) {
+		TroubleArt a; a.kind = q.kind; a.phase = q.phase; a.seed = seed; a.from = q.from; a.to = q.to;
+		a.ground = [](double, double) { return 0.0; };
+		TroubleLook look, next;
+		size_t count = 0;
+		for (int i = 0; i <= 40; i++) {
+			a.part = i / 40.0; a.seconds = a.part * q.seconds; a.at = Mix(a.from, a.to, a.part);
+			PoseTrouble(a, look);
+			if (i == 0) count = look.parts.size();
+			CHECK(look.parts.size() == count, "event %d has %zu parts instead of %zu", static_cast<int>(q.kind), look.parts.size(), count);
+			for (const Placement &p : look.parts) CHECK(p.piece >= -1 && p.piece < piece::COUNT && std::isfinite(p.frame.o.x) && p.stretch.z > 0, "a part of event %d is wrong", static_cast<int>(q.kind));
+			for (const Mark &m : look.marks) CHECK(m.size > 0 && std::isfinite(m.at.x), "a mark of event %d is wrong", static_cast<int>(q.kind));
+			a.seconds += .02; PoseTrouble(a, next);
+			for (size_t k = 0; k < std::min(next.parts.size(), look.parts.size()); k++) CHECK(Len(next.parts[k].frame.o - look.parts[k].frame.o) < 1, "a part of event %d jumps", static_cast<int>(q.kind));
+			if (q.kind == K::Submarine && a.at.z == -14) for (const Placement &p : look.parts) Corners(p, [&](V3 v) { CHECK(v.z < 0, "the submarine can be seen before it comes up"); });
+		}
+	}
+}
+
+/* Each choice of each part of a face changes the picture, and any numbers give a whole one. */
+void Icons()
+{
+	std::set<std::vector<uint8_t>> seen;
+	for (int i = 0; i < ICONS; i++) {
+		IconArt a; a.icon = static_cast<Icon>(i); a.size = 32;
+		const std::vector<uint8_t> px = DrawIcon(a);
+		const std::string name = NameOf(a.icon);
+		CHECK(px.size() == 32 * 32 * 4, "icon %s has all its pixels", name.c_str());
+		int there = 0, edge = 0;
+		for (int j = 0; j < 32; j++) for (int k = 0; k < 32; k++) {
+			const int alpha = px[(j * 32 + k) * 4 + 3];
+			there += alpha > 200;
+			if (j == 0 || k == 0 || j == 31 || k == 31) edge += alpha > 200;
+		}
+		CHECK(there > 90, "icon %s is large enough: %d", name.c_str(), there);
+		CHECK(edge < 5, "icon %s is not cut off: %d", name.c_str(), edge);
+		CHECK(seen.insert(px).second, "icon %s is not the same as another one", name.c_str());
+	}
+	std::set<std::vector<uint8_t>> badges;
+	for (int i = 0; i < static_cast<int>(Badge::End); i++) { IconArt a; a.icon = Icon::Station; a.badge = static_cast<Badge>(i); a.size = 32; badges.insert(DrawIcon(a)); }
+	CHECK(badges.size() == static_cast<size_t>(Badge::End), "badges differ");
+	IconArt a; a.icon = Icon::Bus; const auto red = DrawIcon(a); a.accent = Rgb(0x3F7FBE); CHECK(red != DrawIcon(a), "a bus takes the colour of its company");
+	int w = 0, h = 0; const auto all = DrawIcons(16, 16, w, h); CHECK(all.size() == static_cast<size_t>(w) * h * 4 && w == 256, "one picture with all icons");
+}
+
+void Faces()
+{
+	FaceArt a; a.width = 48; a.height = 60;
+	a.parts = {1, 0, 0, 2, 1, 0, 0, 0, 0, 0};
+	for (int part = 0; part < FACE_PARTS; part++) {
+		std::set<std::vector<uint8_t>> seen;
+		FaceArt b = a;
+		for (int i = 0; i < FACE_CHOICES[part]; i++) { b.parts[part] = static_cast<uint8_t>(i); seen.insert(DrawFace(b)); }
+		CHECK(static_cast<int>(seen.size()) == FACE_CHOICES[part], "%s has only %zu different choices", NameOf(static_cast<FacePart>(part)), seen.size());
+	}
+	Random r(3);
+	int beards = 0, glasses = 0;
+	for (int i = 0; i < 400; i++) {
+		std::array<uint8_t, FACE_PARTS> any; for (uint8_t &p : any) p = static_cast<uint8_t>(r.Below(256));
+		const auto s = Settled(any);
+		for (int k = 0; k < FACE_PARTS; k++) CHECK(s[k] < FACE_CHOICES[k], "a settled face has no choice %d", s[k]);
+		CHECK(Settled(s) == s, "a settled face changes");
+		beards += s[8] > 1; glasses += s[9] >= 8;
+	}
+	CHECK(beards > 60 && beards < 200 && glasses > 80 && glasses < 220, "%d beards and %d glasses on 400 faces", beards, glasses);
+	for (int w : {17, 64, 300}) { a.width = w; a.height = w * 5 / 4; const auto p = DrawFace(a); CHECK(p.size() == static_cast<size_t>(w) * (w * 5 / 4) * 4 && p[3] == 255, "a face of %d has the wrong size", w); }
+}
+
 int main()
 {
 	Pieces();
@@ -1212,7 +1353,7 @@ int main()
 	Landmarks();
 	Life();
 	Forwards();
-	Stations();
+	Walls(); Heads(); Troubles(); Faces(); Icons(); Stations();
 	Lays();
 	Canals();
 	Boats();
