@@ -1,5 +1,6 @@
 // Riverfold: checks the pieces and the rules that place them.
 #include "rvart/wall.h"
+#include "rvart/face.h"
 #include "rvart/trouble.h"
 #include "rvart/head.h"
 #include "rvart/town.h"
@@ -1287,6 +1288,30 @@ void Troubles()
 	}
 }
 
+/* Each choice of each part of a face changes the picture, and any numbers give a whole one. */
+void Faces()
+{
+	FaceArt a; a.width = 48; a.height = 60;
+	a.parts = {1, 0, 0, 2, 1, 0, 0, 0, 0, 0};
+	for (int part = 0; part < FACE_PARTS; part++) {
+		std::set<std::vector<uint8_t>> seen;
+		FaceArt b = a;
+		for (int i = 0; i < FACE_CHOICES[part]; i++) { b.parts[part] = static_cast<uint8_t>(i); seen.insert(DrawFace(b)); }
+		CHECK(static_cast<int>(seen.size()) == FACE_CHOICES[part], "%s has only %zu different choices", NameOf(static_cast<FacePart>(part)), seen.size());
+	}
+	Random r(3);
+	int beards = 0, glasses = 0;
+	for (int i = 0; i < 400; i++) {
+		std::array<uint8_t, FACE_PARTS> any; for (uint8_t &p : any) p = static_cast<uint8_t>(r.Below(256));
+		const auto s = Settled(any);
+		for (int k = 0; k < FACE_PARTS; k++) CHECK(s[k] < FACE_CHOICES[k], "a settled face has no choice %d", s[k]);
+		CHECK(Settled(s) == s, "a settled face changes");
+		beards += s[8] > 1; glasses += s[9] >= 8;
+	}
+	CHECK(beards > 60 && beards < 200 && glasses > 80 && glasses < 220, "%d beards and %d glasses on 400 faces", beards, glasses);
+	for (int w : {17, 64, 300}) { a.width = w; a.height = w * 5 / 4; const auto p = DrawFace(a); CHECK(p.size() == static_cast<size_t>(w) * (w * 5 / 4) * 4 && p[3] == 255, "a face of %d has the wrong size", w); }
+}
+
 int main()
 {
 	Pieces();
@@ -1302,7 +1327,7 @@ int main()
 	Landmarks();
 	Life();
 	Forwards();
-	Walls(); Heads(); Troubles(); Stations();
+	Walls(); Heads(); Troubles(); Faces(); Stations();
 	Lays();
 	Canals();
 	Boats();
