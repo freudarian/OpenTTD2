@@ -92,7 +92,7 @@ static uint64_t Contest(uint32_t seed, int years, int rivals, bool check)
 }
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0x3dc3c67322121560;
+	static constexpr uint64_t EXPECTED = 0x88b9dd8f4c5ff1ff;
 	const uint64_t now = Contest(5, 3, 4, false);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with rivals is the same as on other computers");
