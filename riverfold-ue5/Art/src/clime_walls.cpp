@@ -208,7 +208,7 @@ void ClimePlane(Shape &s, V3 a, V3 b, V3 c, V3 d, bool toy, Cover cover, Random 
 			double end = y + wide * r.In(.6, 1.4);
 			if (y1 - end < .08) end = y1;
 			const double lift = .135 + r.Around(.012), slip = r.Around(.03);
-			const Paint p = r.Chance(.07) ? Vary(Made(Surface::Tile, 0x7F8F5A, .95), r, .1) : Vary(Made(Surface::Tile, r.Chance(.3) ? 0x9A8672 : 0x7E6650, .85), r, .14);
+			const Paint p = r.Chance(.04) ? Vary(Made(Surface::Tile, 0x74785A, .95, true), r, .1) : Vary(Made(Surface::Tile, r.Chance(.3) ? 0x7D6654 : 0x61493A, .85, true), r, .14);
 			const V3 l0{lift, y + .006, z0 + slip}, l1{lift, end - .006, z0 + slip}, h0{.10, y + .006, z1}, h1{.10, end - .006, z1}, down{-.032, 0, 0};
 			s.Quad(l0, l1, h1, h0, p);
 			s.Quad(l0 + down, l1 + down, l1, l0, p.Times(.75));

@@ -89,6 +89,7 @@ void MakeRig(Shape &s, int index);   ///< Oil rigs.
 void MakeLandmark(Shape &s, int index); ///< Lighthouses and transmitters.
 void MakeHead(Shape &s, int index);  ///< Headquarters.
 void MakeTrouble(Shape &s, int index); ///< Rare events.
+void MakeBuild(Shape &s, int index); ///< Building sites, road works, feasts and waypoints.
 void MakeAdobe(Shape &s, int index); ///< Houses of the south.
 void MakeShore(Shape &s, int index); ///< Small boats, jetties and beaches.
 void ShopWindow(Shape &s, int goods);  ///< 0 loaves, 1 flowers, 2 hats, 3 books and 4 toys.

@@ -96,6 +96,57 @@ void Door(Shape &s)
 	s.Box({-.34, -HALF - .1, -.4}, {.36, HALF + .1, .05}, Limestone, .02);
 }
 
+/** Large doors for carts, in a wall 3 m wide. */
+void Gate(Shape &s)
+{
+	constexpr double HALF = 1.18;
+	const auto top = Arch(HALF, 1.95, .85);
+	Wall(s, HALF, 0, top, .36);
+	Random r(2317);
+	for (double k : {-1.0, 1.0}) {
+		for (int i = 0; i < 6; i++) { const double a = k * (.012 + i * .194), b = k * (.200 + i * .194); s.Box({-.33, std::min(a, b), 0}, {-.28, std::max(a, b), top(std::abs(b)) + .03}, Vary(TintedWood, r, .07), .006); }
+		for (double z : {.35, 1.15, 1.95}) s.Box({-.29, std::min(k * .03, k * 1.16), z - .07}, {-.245, std::max(k * .03, k * 1.16), z + .07}, TintedWood.Times(.82), .008);
+		for (double z : {.35, 1.95}) for (int i = 0; i < 5; i++) s.Blob({-.24, k * (.14 + i * .22), z}, {.02, .025, .025}, 8, Iron);
+		s.Lathe({.05, k * (HALF + .05), 0}, {{.17, 0}, {.15, .4}, {.08, .62}, {0, .66}}, 12, Limestone);
+	}
+	s.Box({-.34, -HALF - .05, -.4}, {.12, HALF + .05, .04}, Limestone, .02);
+	Beams(s, 2.95);
+}
+
+/** Round roof along y, 4 m wide and 4 m long. */
+void Vault(Shape &s)
+{
+	constexpr int N = 20;
+	constexpr double W = 2.0, H = 1.55;
+	auto at = [&](double t, double q) { return V3{(W + q) * std::cos(t), 0, (H + q) * std::sin(t)}; };
+	auto way = [&](double t) { return Norm(V3{H * std::cos(t), 0, W * std::sin(t)}); };
+	for (int i = 0; i < N; i++) {
+		const double a = Pi * i / N, b = Pi * (i + 1) / N;
+		const V3 l{0, -2, 0}, h{0, 2, 0};
+		s.Quad({at(b, 0) + l, at(a, 0) + l, at(a, 0) + h, at(b, 0) + h}, {way(b), way(a), way(a), way(b)}, Mud.Times(1.03));
+	}
+}
+
+/** What closes a vault, looking along x. y = -2 to 2, and a small round window of stone lattice. */
+void VaultEnd(Shape &s)
+{
+	constexpr int N = 20;
+	constexpr double W = 2.0, H = 1.55;
+	auto on = [&](double t, double q) { return V3{0, (W + q) * std::cos(t), (H + q) * std::sin(t)}; };
+	const V3 mid{0, 0, .70}, in{-.2, 0, 0};
+	auto hole = [&](double t) { return mid + V3{0, .36 * std::cos(t), .36 * std::sin(t)}; };
+	for (int i = 0; i < N * 2; i++) { // The wall between the round window and the edge.
+		const double a = Pi * i / N, b = Pi * (i + 1) / N;
+		auto edge = [&](double t) { return t <= Pi ? on(t, 0) : V3{0, W * std::cos(t), 0}; };
+		s.Quad(hole(a), edge(a), edge(b), hole(b), Mud);
+		s.Quad(hole(b), hole(b) + in, hole(a) + in, hole(a), Mud.Times(.85));
+	}
+	s.Quad({-.19, -.4, .3}, {-.19, .4, .3}, {-.19, .4, 1.1}, {-.19, -.4, 1.1}, Made(Surface::Plain, 0x2E2620, .95));
+	for (int i = 0; i < 4; i++) { const double t = Pi * i / 4 + .2; s.Bar(mid + V3{-.08, .36 * std::cos(t), .36 * std::sin(t)}, mid - V3{.08, .36 * std::cos(t), .36 * std::sin(t)}, .03, .03, 6, Mud.Times(1.05), false); }
+	/* A raised edge. */
+	std::vector<V3> bow; for (int i = 0; i <= N; i++) bow.push_back(on(Pi * i / N, .02) + V3{-.04, 0, .02}); s.Tube(bow, .12, .12, 8, Mud.Times(1.05));
+}
+
 /** An open shop front with goods in sacks and bowls. */
 void Shop(Shape &s)
 {
@@ -178,6 +229,9 @@ void MakeAdobe(Shape &s, int index)
 		case piece::ADOBE_SCREEN: Screen(s); break;
 		case piece::ADOBE_DOOR: Door(s); break;
 		case piece::ADOBE_SHOP: Shop(s); break;
+		case piece::ADOBE_GATE: Gate(s); break;
+		case piece::VAULT: Vault(s); break;
+		case piece::VAULT_END: VaultEnd(s); break;
 		case piece::ADOBE_CORNER: Corner(s, 0, ADOBE_FLOOR); break;
 		case piece::ADOBE_FOOT: s.Box({-.3, -ADOBE_BAY / 2, -2}, {.05, ADOBE_BAY / 2, .16}, Mud.Times(.82), .02); break;
 		case piece::ADOBE_TOP: Top(s); break;

@@ -1,8 +1,10 @@
 // Riverfold: rules that put the buildings of a town together. This runs in the game, and is safe on any thread.
 #include "rvart/adobe.h"
+#include "rvart/build.h"
 #include "rvart/yard.h"
 #include "rvart/head.h"
 #include "rvart/station.h"
+#include "rvart/industry.h"
 #include <algorithm>
 
 namespace rv::art {
@@ -107,6 +109,12 @@ public:
 	{
 		this->accent = a.accent;
 		this->floor = a.floor;
+		this->varied = a.varied; this->clime = a.clime; this->dry = a.clime == Clime::Hot && a.dry;
+		if (a.varied && (a.look == StationLook::Halt || a.look == StationLook::Village)) {
+			const bool small = a.look == StationLook::Halt;
+			if (this->dry) this->MudStation(small); else if (small && !this->r.Chance(a.clime == Clime::Mild ? .25 : a.clime == Clime::Toy ? 0 : .7)) this->Halt(); else this->KitStation(small, a.seed);
+			return std::move(this->out);
+		}
 		switch (a.look) {
 			case StationLook::Halt: this->Halt(); break;
 			case StationLook::Town: this->TownStation(); break;
@@ -136,6 +144,8 @@ public:
 private:
 	V3 accent{1, 1, 1};
 	double floor = 0;
+	bool varied = false, dry = false; ///< Of stations.
+	Clime clime = Clime::Mild;
 	const TownArt &art;
 	Random r;
 	TownLook out;
@@ -823,7 +833,8 @@ private:
 
 	void Halt()
 	{
-		const V3 wall = this->Pick({0xE7B25E, 0xB9543F, 0x7FA08C, 0x8FB3BE, 0xE9D7B0});
+		V3 wall = this->Pick({0xE7B25E, 0xB9543F, 0x7FA08C, 0x8FB3BE, 0xE9D7B0});
+		if (this->varied) wall = this->clime == Clime::Toy ? this->Pick({0xF29BB8, 0x8FD0C8, 0xF4C95D, 0xB9A2E0, 0x9CCB6E, 0xF2A65A}) : this->Pick({0xE7B25E, 0xB9543F, 0x7FA08C, 0x8FB3BE, 0xE9D7B0, 0xC98A5C, 0x6E8FA6, 0xF1EADA, 0x9AA86C, 0xD08E7A});
 		this->In(piece::STATION_HALT, {}, 0, wall);
 		for (double k : {-1.0, 1.0}) {
 			this->Dial({k < 0 ? -4.74 : .09, 0, 3.98}, k > 0 ? 0 : Pi, .62);
@@ -834,6 +845,10 @@ private:
 			}
 		}
 		this->In(piece::TUB, {-4.3, 4.6, .12}); this->In(piece::LUGGAGE, {-4.25, -3.3, .12}, Pi / 2, Rgb(0xB5793F), .85);
+		if (this->varied) this->HaltGarden(); else this->PlainGarden();
+	}
+	void PlainGarden()
+	{
 		/* A garden to the street with a path to the passage. */
 		this->Down(.12, 0, .12, 2.6);
 		for (int i = 0; i < 2; i++) this->Stand(piece::LIGHT_PATH, 1.7 + i * 1.7, 0);
@@ -850,6 +865,188 @@ private:
 		this->Stand(this->r.Chance(.5) ? piece::BIRCH : piece::APPLE, 1.3, -7.6, this->r.In(0, 6), .72);
 		this->Stand(piece::HAZEL, 1.2, 7.4, this->r.In(0, 6), .8);
 	}
+	/** The same garden with another fence, other plants and other things. */
+	void HaltGarden()
+	{
+		this->Down(.12, 0, .12, 2.6);
+		for (int i = 0; i < 2; i++) this->Stand(piece::LIGHT_PATH, 1.7 + i * 1.7, 0);
+		const bool jungle = this->clime == Clime::Hot, cold = this->clime == Clime::Cold, toy = this->clime == Clime::Toy;
+		const int fence = this->r.Chance(.45) ? piece::HEDGE : piece::PICKETS, tree = toy ? (this->r.Chance(.5) ? piece::LOLLY : piece::CONE) : cold ? (this->r.Chance(.5) ? piece::SPRUCE : piece::BIRCH) : jungle ? piece::PALM : this->r.Chance(.33) ? piece::BIRCH : this->r.Chance(.5) ? piece::APPLE : piece::POPLAR;
+		const V3 paint = toy ? this->Pick({0xF29BB8, 0x8FD0C8, 0xF4C95D}) : this->Pick({0xFBF7EA, 0xFBF7EA, 0xB08A5C, 0x7FA08C, 0xC9D8DC});
+		const double beds = this->r.Unit();
+		if (this->r.Chance(.8)) for (double k : {-1.0, 1.0}) {
+			if (fence == piece::HEDGE) { for (int i = 0; i < 2; i++) this->Stand(piece::HEDGE, 3.8, k * (2.0 + i * 2.0)); this->Stand(piece::HEDGE, 2.8, k * 5.3, Pi / 2); }
+			else { for (int i = 0; i < 3; i++) this->Slope(piece::PICKETS, 3.8, k * (1.65 + i * 1.5), 0, paint); for (double x : {.95, 2.45}) this->Slope(piece::PICKETS, x + .6, k * 5.4, Pi / 2, paint); }
+		}
+		for (double k : {-1.0, 1.0}) {
+			if (beds < .25) { this->Stand(piece::VEGETABLES, 1.7, k * 3.2, 0, .9); continue; }
+			for (int i = 0; i < 7; i++) { const double y = k * (1.5 + i * .55), turn = this->r.In(0, 6), size = this->r.In(.8, 1.15); const bool bush = this->r.Chance(beds < .5 ? .8 : .3); this->Stand(jungle && bush ? piece::FERN : bush ? piece::BUSH : piece::FLOWERS, .55, y, turn, size); }
+			if (beds > .7) for (int i = 0; i < 4; i++) { const double y = k * (1.5 + i * 1.0) + this->r.Around(.2), turn = this->r.In(0, 6); this->Stand(piece::FLOWERS, 3.2, y, turn, .9); }
+		}
+		if (beds >= .25) this->Stand(this->r.Chance(.5) ? piece::BENCH : piece::CAFE_SET, 2.0, -2.9, 0, 1, this->accent);
+		this->Stand(this->r.Chance(.6) ? piece::BICYCLE : piece::MENU_BOARD, 2.2, 1.35, .2, 1, this->Wood());
+		this->Stand(piece::NOTICE, 3.4, 4.3, 0);
+		this->Stand(tree, 1.3, -7.6, this->r.In(0, 6), tree == piece::PALM ? .6 : .66);
+		const int other = this->r.Below(3);
+		if (other == 0) this->Stand(cold ? piece::LOG_STACK : piece::WATER_PUMP, 1.4, 7.4, 0, cold ? .3 : 1); else this->Stand(other == 1 ? tree : jungle ? piece::FERN : piece::HAZEL, 1.2, 7.4, this->r.In(0, 6), .7);
+	}
+	/** One part of a station from the kit of halls. Its ridge runs along x or y. `shut` has a bit for each side that another part covers; `pick` says what stands in a bay: 0 a blank wall, 1 a window, 2 a door. */
+	struct Room { double x0, x1, y0, y1; int floors; bool across; int shut; double rise; };
+	void Kit(const Room &q, int walls, int roof, V3 paint, V3 tiles, const std::function<int(int side, int floor, int i, int count)> &pick)
+	{
+		const bool brick = walls == piece::BRICK_BLANK;
+		const double z = this->floor + .12, down = this->art.base + z + .4, storey = brick ? 3.35 : 3.15;
+		const int deep = std::max(1, static_cast<int>(std::ceil(down / 2.6)));
+		for (int side = 0; side < 4; side++) {
+			if (q.shut >> side & 1) continue;
+			const double length = side % 2 == 0 ? q.y1 - q.y0 : q.x1 - q.x0, yaw = side * Pi / 2;
+			const V3 at[] = {{q.x1, (q.y0 + q.y1) / 2, z}, {(q.x0 + q.x1) / 2, q.y1, z}, {q.x0, (q.y0 + q.y1) / 2, z}, {(q.x0 + q.x1) / 2, q.y0, z}};
+			const Frame f = this->At(at[side], yaw);
+			const int count = std::max(1, static_cast<int>(std::lround(length / 2.75)));
+			const double wide = length / count;
+			for (int i = 0; i < count; i++) {
+				const Frame bay = f.Moved({0, (i + .5) * wide - length / 2, 0});
+				for (int n = 0; n < deep; n++) this->Add(piece::CITY_FOOT, bay.Moved({0, 0, -down * n / deep}), WHITE, {1, wide / CITY_BAY, down / deep / 2});
+				for (int floor = 0; floor < q.floors; floor++) {
+					const int what = pick(side, floor, i, count);
+					this->Add(walls + (what == 2 ? 2 : what), bay.Moved({0, 0, floor * storey}), paint, {1, wide / BAY_WIDE, storey / STOREY});
+					if (what == 2) this->Lamp(at[side] + V3{std::cos(yaw), std::sin(yaw), 2.6}, 7);
+				}
+				if (brick) this->Add(piece::CORNICE, bay.Moved({0, 0, q.floors * storey}), paint, {1, wide / BAY_WIDE, 1});
+			}
+			if (!(q.shut >> (side + 1) % 4 & 1)) for (int floor = 0; floor < q.floors; floor++) this->Add(walls + (brick ? piece::BRICK_CORNER - piece::BRICK_BLANK : piece::WOOD_CORNER - piece::WOOD_BLANK), f.Moved({0, length / 2, floor * storey}), paint, {1, 1, storey / STOREY});
+		}
+		/* The roof. */
+		const double span = q.across ? q.y1 - q.y0 : q.x1 - q.x0, run = q.across ? q.x1 - q.x0 : q.y1 - q.y0, top = z + q.floors * storey;
+		const Frame ridge = this->At({(q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2, top}, q.across ? Pi / 2 : 0); // Its y runs along the ridge.
+		const double length = run + (brick ? -.30 : .50);
+		const int parts = std::max(1, static_cast<int>(std::lround(length / BAY_WIDE)));
+		const double tall = q.rise / (SPAN_SMALL / 2 * WORKS_PITCH);
+		for (int i = 0; i < parts; i++) this->Add(roof, ridge.Moved({0, (i + .5 - parts / 2.0) * length / parts, 0}), tiles, {span / SPAN_SMALL, length / parts / BAY_WIDE, tall});
+		for (int side = 0; side < 4; side++) if (side % 2 == (q.across ? 0 : 1) && !(q.shut >> side & 1)) {
+			const V3 at[] = {{q.x1, (q.y0 + q.y1) / 2, top}, {(q.x0 + q.x1) / 2, q.y1, top}, {q.x0, (q.y0 + q.y1) / 2, top}, {(q.x0 + q.x1) / 2, q.y0, top}};
+			this->Add(walls + (brick ? piece::BRICK_GABLE_SMALL - piece::BRICK_BLANK : piece::WOOD_GABLE_SMALL - piece::WOOD_BLANK), this->At(at[side], side * Pi / 2), paint, {1, span / SPAN_SMALL, tall});
+		}
+	}
+	/** What stands along the front of a small station. `front` is the wall, and `wide` half of its length. */
+	void FrontThings(double front, double wide, double free)
+	{
+		const bool toy = this->clime == Clime::Toy, cold = this->clime == Clime::Cold, jungle = this->clime == Clime::Hot && !this->dry;
+		std::vector<std::pair<int, double>> all = {{piece::TUB, .8}, {piece::BENCH, 1.1}, {piece::BIKE_STAND, 1.4}, {piece::PLANTER, 1.2}, {piece::BICYCLE, 1.0}, {piece::POST_BOX, .5}, {piece::MENU_BOARD, .6}};
+		if (this->dry) all = {{piece::CLAY_JARS, .9}, {piece::BENCH, 1.1}, {piece::CACTUS, .8}, {piece::CLAY_JARS, .9}, {piece::BICYCLE, 1.0}, {piece::POST_BOX, .5}};
+		else if (cold) { all.push_back({piece::SLED, 1.0}); all.push_back({piece::LOG_STACK, 1.4}); }
+		else if (jungle) { all.push_back({piece::FRUIT_BOXES, 1.3}); all.push_back({piece::FERN, .7}); all.push_back({piece::FERN, .7}); }
+		else if (toy) { all.push_back({piece::FLOWERS, .7}); all.push_back({piece::FLOWERS, .7}); }
+		for (double k : {-1.0, 1.0}) {
+			for (double y = free; y < wide - .6;) {
+				const auto [piece, room] = all[this->r.Below(static_cast<int>(all.size()))];
+				if (y + 2 * room > wide + .3) break;
+				const V3 tint = piece == piece::BICYCLE ? this->Pick({0xD9483B, 0x3E8E6A, 0x2F6FA8, 0xE0A030}) : piece == piece::BENCH || piece == piece::MENU_BOARD ? this->accent : WHITE;
+				this->Stand(piece, front + (piece == piece::BIKE_STAND ? 1.1 : .75), k * (y + room), piece == piece::PLANTER ? Pi / 2 : this->r.Around(.08), piece == piece::CACTUS ? .5 : piece == piece::LOG_STACK ? .32 : 1, tint);
+				y += 2 * room + this->r.In(.2, 1.6);
+			}
+		}
+	}
+	/** Boards, logs or bricks: a high middle with its gable to the street, and one or two wings. */
+	void KitStation(bool small, uint64_t seed)
+	{
+		const bool cold = this->clime == Clime::Cold, jungle = this->clime == Clime::Hot, toy = this->clime == Clime::Toy, brick = !cold && !jungle && !toy && !small && this->r.Chance(.35);
+		const int walls = brick ? piece::BRICK_BLANK : cold ? piece::LOG_BLANK : piece::WOOD_BLANK;
+		const bool slate = this->r.Chance(.5) || cold, shingles = cold && this->r.Chance(.65);
+		const int roof = shingles ? piece::SHINGLE_SMALL : jungle ? piece::THATCH_SMALL : piece::WORKS_ROOF + (slate ? 0 : 1) * (static_cast<int>(Cover::Pantile) - static_cast<int>(Cover::Slate)) + static_cast<int>(Cover::Slate);
+		const V3 tiles = RoofTint(seed + 5, seed, slate);
+		const V3 paint = brick ? this->Bricks() : cold ? this->Pick({0xC08A55, 0xA06B40, 0x8A5A3A, 0xD2A56E, 0xA83A2C, 0xB5482F, 0xD9A441, 0x5C7F93}) : jungle ? this->Pick({0xE8D7B0, 0x8FC0B4, 0xF1EADA, 0xE9B77A, 0x9CC48A, 0xE0A08A, 0x7FB3C9}) : this->Pick({0xB4452F, 0xC9B08A, 0x8FB3C4, 0xE8D7B0, 0x7FA07A, 0xD9A868, 0xF1EADA, 0xB98A62});
+		const auto one = [this](int side, int floor, int i, int count) { return floor == 0 && side % 2 == 0 && i == count / 2 ? 2 : side % 2 == 0 && floor > 0 && i == count / 2 ? 0 : this->r.Chance(.8) ? 1 : 0; };
+		const auto wing = [this](int, int, int, int) { return this->r.Chance(.78) ? 1 : 0; };
+		const double storey = brick ? 3.35 : 3.15, front = small ? 0 : 3.0, back = small ? -4.05 : -3.9;
+		if (small) {
+			this->Kit({back, front, -4.2, 4.2, 1, false, 0, this->r.In(2.0, 2.6)}, walls, roof, paint, tiles, one);
+			for (double k : {-1.0, 1.0}) {
+				const double x = k > 0 ? front : back, yaw = k > 0 ? 0 : Pi;
+				this->In(piece::NAME_SIGN, {x + k * .10, 0, .12 + storey - .56}, yaw, this->accent, .75);
+				this->Dial({x + k * .10, k * 1.45, 2.45}, yaw, .55);
+				this->WallLamp({x + k * .12, -k * 1.45, 2.3}, yaw, .9);
+			}
+			this->HaltGarden();
+			return;
+		}
+		const double high = this->r.In(2.9, 3.9), low = this->r.In(1.9, 2.4), half = brick ? 4.2 : this->r.In(3.9, 4.4), k = this->r.Chance(.5) ? 1 : -1;
+		const bool two = this->r.Chance(.6);
+		this->Kit({back, front, -half, half, 2, true, 0, high}, walls, roof, paint, tiles, one);
+		for (double s : {-1.0, 1.0}) {
+			if (!two && s != k) continue;
+			const double to = 11.2;
+			this->Kit({back + .5, front - .9, s > 0 ? half : -to, s > 0 ? to : -half, 1, false, s > 0 ? 8 : 2, low}, walls, roof, paint, tiles, wing);
+		}
+		for (double s : {-1.0, 1.0}) {
+			const double x = s > 0 ? front : back, yaw = s > 0 ? 0 : Pi;
+			this->In(piece::NAME_SIGN, {x + s * (brick ? .16 : .10), 0, .12 + storey - .30}, yaw, this->accent);
+			this->Dial({x + s * (brick ? .14 : .10), 0, .12 + storey * 1.62}, yaw, 1.15);
+			for (double y : {-1.0, 1.0}) this->WallLamp({x + s * .12, y * 1.45, 2.35}, yaw);
+		}
+		this->Down(front + .1, 0, .12, 2.6);
+		this->FrontThings(front - .9, 11, half + .4);
+		for (double s : {-1.0, 1.0}) if (this->r.Chance(.8)) this->Stand(toy ? piece::FLOWERS : piece::TUB, front + .7, s * 2.4);
+		if (!two) { const int tree = cold ? (this->r.Chance(.5) ? piece::SPRUCE : piece::BIRCH) : jungle ? piece::PALM : toy ? piece::LOLLY : this->r.Chance(.5) ? piece::BIRCH : piece::APPLE; this->Stand(tree, .6, -k * 8.6, this->r.In(0, 6), .7); this->Stand(piece::BENCH, 2.6, -k * 6.6, 0, 1, this->accent); }
+	}
+	/** The dry south: pale blocks with a dome in the middle and round roofs beside it. */
+	void MudStation(bool small)
+	{
+		const V3 wall = this->Pick({0xF6EBD4, 0xEAD2A6, 0xE2BC90, 0xF7F2E6, 0xE8C2A6, 0xDDB183}), cloth = this->Pick({0xC9583C, 0x2F7F8A, 0xE0A63A, 0x7A4A8A, 0x4E7F5A});
+		const double z = this->floor + .12, down = this->art.base + z + .4;
+		auto block = [&](double x0, double x1, double y0, double y1, int floors, int shut, bool round, bool main) {
+			const double tall = floors * ADOBE_FLOOR;
+			const int vaults = std::max(1, static_cast<int>(std::lround((y1 - y0) / 3.6)));
+			const double each = (y1 - y0) / vaults, rise = std::min(1.7, 1.55 * each / 4);
+			for (int side = 0; side < 4; side++) {
+				if (shut >> side & 1) continue;
+				const double yaw = side * Pi / 2, whole = side % 2 == 0 ? y1 - y0 : x1 - x0, length = whole - 2 * ADOBE_ROUND;
+				const V3 at[] = {{x1, (y0 + y1) / 2, z}, {(x0 + x1) / 2, y1, z}, {x0, (y0 + y1) / 2, z}, {(x0 + x1) / 2, y0, z}};
+				const Frame f = this->At(at[side], yaw);
+				int count = std::max(1, static_cast<int>(std::lround(length / ADOBE_BAY)));
+				if (main && side % 2 == 0 && count % 2 == 0) count++;
+				const double w = length / count;
+				this->Add(piece::ADOBE_FOOT, f, wall, {1, length / ADOBE_BAY, down / 2});
+				for (int floor = 0; floor < floors; floor++) for (int i = 0; i < count; i++) {
+					const bool door = main && floor == 0 && side % 2 == 0 && i == count / 2, plain = main && floor == 1 && i == count / 2;
+					const int what = door ? piece::ADOBE_GATE : plain || this->r.Chance(.2) ? piece::ADOBE_BLANK : floor == 1 && this->r.Chance(.25) ? piece::ADOBE_SCREEN : piece::ADOBE_WINDOW;
+					this->Add(what, f.Moved({0, (i + .5) * w - length / 2, floor * ADOBE_FLOOR}), wall, {1, w / ADOBE_BAY, 1});
+				}
+				if (!(shut >> (side + 1) % 4 & 1)) { this->Add(piece::ADOBE_CORNER, f.Moved({0, whole / 2, -down}), wall, {1, 1, (tall + down) / ADOBE_FLOOR}); if (!round) this->Add(piece::ADOBE_POST, f.Moved({0, whole / 2, tall}), wall); }
+				if (!round) this->Add(piece::ADOBE_TOP, f.Moved({0, 0, tall}), wall, {1, length / ADOBE_BAY, 1});
+				else if (side % 2 == 0) for (int i = 0; i < vaults; i++) this->Add(piece::VAULT_END, f.Moved({.01, (i + .5 - vaults / 2.0) * each, tall}), wall, {1, each / 4, rise / 1.55});
+			}
+			const V3 mid{(x0 + x1) / 2, (y0 + y1) / 2, z + tall};
+			if (round) { for (int i = 0; i < vaults; i++) this->Add(piece::VAULT, this->At(mid + V3{0, (i + .5 - vaults / 2.0) * each, 0}, Pi / 2), wall, {each / 4, (x1 - x0 - .1) / 4, rise / 1.55}); return; }
+			this->Add(piece::ADOBE_ROOF, this->At(mid + V3{0, 0, .08}), wall, {(x1 - x0 - .3) / 4, (y1 - y0 - .3) / 4, 1});
+		};
+		const double front = small ? 0 : 3.0, back = small ? -4.05 : -3.9, half = small ? this->r.In(3.4, 4.6) : 4.4;
+		const bool round = small && this->r.Chance(.5), dome = !round && (!small || this->r.Chance(.6));
+		block(back, front, -half, half, small ? 1 : 2, 0, round, true);
+		const double top = z + (small ? 1 : 2) * ADOBE_FLOOR;
+		if (dome) this->Add(piece::ADOBE_DOME, this->At({(front + back) / 2, 0, top + .1}), this->Pick({0x4F9AA8, 0xF4EBD6, 0x3E8E7A, 0xE0B050}), WHITE, small ? 1 : 1.5);
+		if (!small) {
+			const bool vaults = this->r.Chance(.6);
+			const double k = this->r.Chance(.5) ? 1 : -1;
+			const bool two = this->r.Chance(.65);
+			for (double s : {-1.0, 1.0}) if (two || s == k) block(back + .5, front - .9, s > 0 ? half : -11.3, s > 0 ? 11.3 : -half, 1, s > 0 ? 8 : 2, vaults, false);
+			if (!vaults) this->Add(piece::SHADE_SEAT, this->At({-.6, k * 7.8, z + ADOBE_FLOOR + .13}), cloth);
+			if (!two) { this->Stand(piece::PALM, .4, -k * 8.2, this->r.In(0, 6), .8); this->Stand(piece::SHADE_SEAT, 1.6, -k * 6.4, 0, 1, cloth); }
+			this->FrontThings(front - .9, 11, half + .4);
+		} else {
+			for (double s : {-1.0, 1.0}) { this->Stand(this->r.Chance(.5) ? piece::CLAY_JARS : piece::CACTUS, .9, s * (half - .5), 0, .6); this->Stand(this->r.Chance(.6) ? piece::PALM : piece::ACACIA, 1.2, s * 7.6, this->r.In(0, 6), .6); }
+			this->Stand(piece::BENCH, .8, 2.0, 0, 1, this->accent);
+			this->Stand(piece::NOTICE, 2.6, -2.8);
+		}
+		for (double s : {-1.0, 1.0}) {
+			const double x = s > 0 ? front : back, yaw = s > 0 ? 0 : Pi;
+			this->Add(piece::SHADE_CLOTH, this->At({x, 0, z + 2.75}, yaw), cloth);
+			this->In(piece::NAME_SIGN, {x + s * .08, small ? s * -2.6 : 0, small ? 2.35 : ADOBE_FLOOR + .35}, yaw, this->accent, small ? .7 : 1);
+			this->Dial({x + s * .06, small ? s * 2.6 : 0, small ? 2.45 : ADOBE_FLOOR * 1.62 + .1}, yaw, small ? .6 : 1.1);
+			for (double y : {-1.0, 1.0}) this->WallLamp({x + s * .04, y * 1.5, 2.2}, yaw);
+		}
+		this->Down(front + .1, 0, .12, 2.6);
+	}
 	/** Part of a fence of 1.5 m that leans with the land. */
 	void Slope(int piece, double x, double y, double yaw, V3 tint)
 	{
@@ -862,7 +1059,10 @@ private:
 	{
 		this->wood = this->accent * 1.5;
 		const bool brick = this->r.Chance(.7);
-		const V3 tint = brick ? this->Bricks() : this->Warm(), pale = this->Stone();
+		V3 tint = brick ? this->Bricks() : this->Warm(), pale = this->Stone();
+		if (this->varied && this->clime == Clime::Toy) { tint = this->Pick({0xF4B8CC, 0xBFE3DC, 0xF8DE9A, 0xD6C6F0, 0xCFE6AE}); pale = Rgb(0xFFF8EC); }
+		else if (this->varied) { if (brick) tint = this->Pick({0xC4694A, 0xB85B42, 0xD08258, 0xD9A06E, 0xE6C48E, 0xA9583F, 0xC9B7A4}); if (this->dry) tint = this->Pick({0xF1DDB4, 0xE9C592, 0xE8B98E}); }
+		const bool towers = !this->varied || this->r.Chance(.6); // Else two equal wings.
 		const double k = this->r.Chance(.5) ? 1 : -1, z = this->floor + .12, front = 1.75, back = -3.9;
 		Block mid{back, front, -4.8, 4.8, 2, Ashlar, pale, Top::Flat};
 		mid.odd = true;
@@ -870,7 +1070,7 @@ private:
 		mid.pick = [](int side, int floor, int i, int count) { if (side % 2 == 1) return 0; if (floor == 0) return i == count / 2 ? 2 : 1; return side == 0 && i == count / 2 ? Balcony : Tall; };
 		this->Build(mid);
 		for (double s : {-1.0, 1.0}) {
-			const bool tower = s == k;
+			const bool tower = towers && s == k;
 			const double from = 4.8, to = tower ? 7.9 : 11.5;
 			Block b{tower ? -2.6 : back + .35, tower ? .5 : front - .55, s > 0 ? from : -to, s > 0 ? to : -from, 2, brick ? Brick : Plaster, tint, Top::Mansard};
 			b.floors = 1;
@@ -882,12 +1082,14 @@ private:
 			const int n = std::max(1, static_cast<int>(std::lround((to - from) / CITY_BAY)));
 			for (int i = 0; i < n; i++) this->Add(piece::AWNING, this->At({b.x1 + .16, s * (from + (i + .5) * (to - from) / n), z + 3.02}), this->accent * 1.6);
 		}
+		if (towers) {
 		Block high{-2.85, .75, k > 0 ? 7.9 : -11.5, k > 0 ? 11.5 : -7.9, 4, brick ? Brick : Plaster, tint, Top::Tower};
 		high.z = z;
 		high.pick = [](int side, int floor, int, int) { if (floor == 0) return 1; return floor == 3 ? Blank : side % 2 == 0 || floor == 1 ? Window : Tall; };
 		this->Build(high);
 		const double ty = k * 9.7, tx = -1.05, face = high.High() - this->floor - CITY_FLOOR / 2 - .15;
 		for (int side = 0; side < 4; side++) { const double yaw = side * Pi / 2; this->Dial({tx + 1.86 * std::cos(yaw), ty + 1.86 * std::sin(yaw), face}, yaw, 1.85); }
+		}
 		/* The middle: a porch to the street, and a gable with a clock on both sides. */
 		this->Add(piece::STONE_PORCH, this->At({front, 0, z}));
 		this->Pad(front, front + 2.45, 5.7, z);
@@ -910,7 +1112,9 @@ private:
 		this->out.marks.push_back({Mark::Kind::Smoke, this->art.frame.At({-1.5, -k * 9.4, z + CITY_BASE + CITY_ROOF + 2.4}), .25});
 		this->Stand(piece::POST_BOX, front + .2, -k * 5.3);
 		this->Stand(piece::BENCH, front + .1, -k * 8.2, 0, 1, this->accent);
-		this->Stand(piece::AD_COLUMN, front + 1.5, k * 9.7, .4);
+		if (this->varied && this->clime == Clime::Hot) { for (double s : {-1.0, 1.0}) this->Stand(piece::PALM, front + 1.6, s * 7.4, this->r.In(0, 6), .7); }
+		else if (this->varied && this->r.Chance(.5)) { for (int i = 0; i < 3; i++) this->Stand(this->clime == Clime::Toy ? piece::FLOWERS : piece::PLANTER, front + 1.0, k * (6.6 + i * 2.0), Pi / 2); }
+		else this->Stand(piece::AD_COLUMN, front + 1.5, k * 9.7, .4);
 	}
 
 	/** A flag in the colour of the company. */
@@ -1141,6 +1345,20 @@ Lot LotOf(const TownArt &art)
 	return lot;
 }
 
+BuildSiteArt SiteOf(const TownArt &art)
+{
+	BuildSiteArt a;
+	const Lot lot = LotOf(art);
+	a.frame = lot.frame; a.width = lot.width; a.depth = lot.depth; a.left = art.left; a.right = art.right; a.seed = art.seed; a.year = art.year; a.front = std::max(0.0, art.front); a.floors = std::max(1, art.floors);
+	const bool plan = lot.width != art.width || lot.depth != art.depth;
+	if (plan) { a.height = 0; for (const Volume &v : PlanOf(BodyOf(art.kind, art.clime)).volumes) a.height = std::max(a.height, v.z1); a.floors = std::max(1, static_cast<int>(std::lround(a.height / 2.9))); }
+	else a.height = art.floors <= 1 ? CITY_BASE : CITY_BASE + (art.floors - 1) * CITY_FLOOR;
+	a.pitched = plan;
+	Random r(art.seed ^ 0x51AB); constexpr uint32_t WALLS[] = {0xDB8E70, 0xE0A67E, 0xD07F68, 0xE6C8A4}; a.wall = Rgb(WALLS[r.Below(4)]);
+	if (art.ground) { const Frame from = art.frame, to = lot.frame; a.ground = [land = art.ground, from, to](double x, double y) { const V3 d = to.At({x, y, 0}) - from.o; return land(Dot(d, from.x), Dot(d, from.y)); }; }
+	return a;
+}
+
 TownLook BuildTown(const TownArt &art) { if (art.clime == Clime::Hot && HasAdobe(art.kind)) return BuildAdobe(art); return Builder(art).Run(); }
 
 TownLook BuildHead(const HeadArt &a)
@@ -1172,9 +1390,18 @@ std::vector<Placement> SampleHead(int which)
 	return out;
 }
 
+V3 StationAccent(uint64_t station, Clime clime)
+{
+	Random r(station ^ 0xACCE);
+	constexpr uint32_t ALL[] = {0x2F6B5E, 0x7C2F35, 0x2E4A6B, 0x3E6E3E, 0x8A5A2E, 0x5A4A7A, 0x2F7F8A, 0xA8483A}, TOY[] = {0xE0568A, 0x3FA9A0, 0xE8A020, 0x7A5AC0, 0x5CA83E, 0xE0702E};
+	return Rgb(clime == Clime::Toy ? TOY[r.Below(6)] : ALL[r.Below(8)]);
+}
+
 TownLook BuildStation(const StationArt &a)
 {
-	if (a.look == StationLook::Village || a.look >= StationLook::End) {
+	/* Half of the villages of the mild climate get a building from the kit of halls, and all those of the other climates. */
+	const bool house = !a.varied || a.clime == Clime::Toy || (a.clime == Clime::Mild && Random(a.seed ^ 0x57A7).Chance(.5));
+	if ((a.look == StationLook::Village && house) || a.look >= StationLook::End) {
 		Site site;
 		site.body = Body::Station;
 		site.seed = a.seed;
@@ -1182,6 +1409,7 @@ TownLook BuildStation(const StationArt &a)
 		site.floor = a.floor;
 		site.front = 0;
 		site.ground = a.ground;
+		if (a.varied) { site.varied = true; site.town = a.seed + 3; site.toy = a.clime == Clime::Toy; }
 		TownLook out;
 		out.still = BuildHouse(site);
 		for (const Placement &p : out.still) if (p.piece == piece::WALL_LAMP) out.marks.push_back({Mark::Kind::Lamp, p.frame.At({.3, 0, 0}), 6});

@@ -1,5 +1,5 @@
 // Riverfold: pieces for stations.
-#include "kit.h"
+#include "side.h"
 #include "rvart/station.h"
 
 namespace rv::art {
@@ -42,7 +42,7 @@ struct RoofShape { double half, post, eaves, ridge; };
 constexpr RoofShape WIDE{2.75, 1.35, 3.25, 4.15}, SLIM{1.65, 0, 3.2, 3.75};
 
 /** One bay of the roof, from y = -.1 to BAY + .1. */
-void Canopy(Shape &s, const RoofShape &q, bool slim)
+void Canopy(Shape &s, const RoofShape &q, bool slim, CanopyLook look = CanopyLook::Slate)
 {
 	Random r(slim ? 507 : 503);
 	const double y0 = -.10, y1 = BAY + .10, pitch = (q.ridge - q.eaves) / q.half;
@@ -56,7 +56,31 @@ void Canopy(Shape &s, const RoofShape &q, bool slim)
 	s.Box({-q.half * .55, -.035, q.eaves + q.half * .45 * pitch - .12}, {q.half * .55, .035, q.eaves + q.half * .45 * pitch - .03}, Painted, .012);
 	for (double k : {-1.0, 1.0}) {
 		const V3 a{k * q.half, k > 0 ? y0 : y1, q.eaves}, b{a.x, k > 0 ? y1 : y0, q.eaves}, c{0, b.y, q.ridge}, d{0, a.y, q.ridge};
-		TilePlane(s, a, b, c, d, Cover::Slate, r);
+		if (look == CanopyLook::Slate || look == CanopyLook::Tile) TilePlane(s, a, b, c, d, look == CanopyLook::Slate ? Cover::Slate : Cover::Pantile, r);
+		else if (look == CanopyLook::Shingle) ClimePlane(s, a, b, c, d, false, Cover::Slate, r);
+		else if (look == CanopyLook::Thatch) Thatch(s, a, b, d, r);
+		else {
+			/* Panes between bars, or strips of cloth that hang through a little. */
+			const bool cloth = look == CanopyLook::Cloth;
+			const int count = cloth ? 9 : 7;
+			const V3 along = b - a, up = d - a, out = Norm(Cross(along, up));
+			auto on = [&](double u, double v, double z) { return a + along * u + up * v + out * z; };
+			for (int i = 0; i < count; i++) {
+				const double u0 = static_cast<double>(i) / count, u1 = static_cast<double>(i + 1) / count;
+				const Paint p = cloth ? (i % 2 == 0 ? Made(Surface::Cloth, 0xFBF5E6, .95) : Made(Surface::Cloth, 0xFFFFFF, .95, true)) : Vary(Made(Surface::Glass, 0x86AEB4, .08), r, .10);
+				constexpr int PARTS = 6;
+				for (int k = 0; k < (cloth ? PARTS : 1); k++) {
+					const double v0 = cloth ? static_cast<double>(k) / PARTS : 0, v1 = cloth ? static_cast<double>(k + 1) / PARTS : 1;
+					auto sag = [&](double v) { return cloth ? .06 - .16 * std::sin(Pi * v) : .05; };
+					s.Quad(on(u0, v0, sag(v0)), on(u1, v0, sag(v0)), on(u1, v1, sag(v1)), on(u0, v1, sag(v1)), p);
+					s.Quad(on(u1, v0, sag(v0) - .015), on(u0, v0, sag(v0) - .015), on(u0, v1, sag(v1) - .015), on(u1, v1, sag(v1) - .015), p.Times(.85));
+				}
+			}
+			if (!cloth) {
+				for (int i = 0; i <= count; i++) { const double u = std::clamp(static_cast<double>(i) / count, .006, .994); s.Beam(on(u, 0, .05), on(u, 1, .05), out, .06, .045, Painted, .008); }
+				for (double v : {.02, .5}) s.Beam(on(0, v, .05), on(1, v, .05), out, .05, .045, Painted, .008);
+			}
+		}
 		/* Boards with a cut pattern along the edge. */
 		const double x = k * (q.half + .015);
 		s.Box({x - .02, y0 + .1, q.eaves - .10}, {x + .02, y1 - .1, q.eaves + .07}, Sign, .008);
@@ -68,7 +92,10 @@ void Canopy(Shape &s, const RoofShape &q, bool slim)
 			s.Plate(o, -.012, .012, i % 2 == 0 ? White : Sign);
 		}
 	}
-	RidgeTiles(s, {0, y0, q.ridge + .08}, {0, y1, q.ridge + .08}, Cover::Slate, r);
+	if (look == CanopyLook::Slate || look == CanopyLook::Tile) RidgeTiles(s, {0, y0, q.ridge + .08}, {0, y1, q.ridge + .08}, look == CanopyLook::Slate ? Cover::Slate : Cover::Pantile, r);
+	else if (look == CanopyLook::Shingle) ClimeRidge(s, {0, y0, q.ridge}, {0, y1, q.ridge}, false, Cover::Slate, r);
+	else if (look == CanopyLook::Thatch) s.Bar({0, y0, q.ridge + .16}, {0, y1, q.ridge + .16}, .22, .22, 12, Made(Surface::Leaf, 0xB8924F, .95), true);
+	else s.Bar({0, y0, q.ridge + .07}, {0, y1, q.ridge + .07}, .07, .07, 10, Painted);
 	s.Bar({0, BAY / 2, q.ridge - .15}, {0, BAY / 2, q.eaves - .15}, .010, .010, 6, Iron);
 	Lantern(s, {0, BAY / 2, q.eaves - .13}, 1.1);
 }
@@ -306,6 +333,12 @@ void Footbridge(Shape &s)
 
 void MakeStation(Shape &s, int index)
 {
+	if (index >= piece::CANOPY_TILE) {
+		const int k = index - piece::CANOPY_TILE;
+		const bool slim = k >= CANOPY_LOOKS - 1;
+		Canopy(s, slim ? SLIM : WIDE, slim, static_cast<CanopyLook>(k % (CANOPY_LOOKS - 1) + 1));
+		return;
+	}
 	switch (index) {
 		case piece::EDGE: Edge(s); break;
 		case piece::CANOPY: Canopy(s, WIDE, false); break;

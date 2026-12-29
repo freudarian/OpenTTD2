@@ -62,8 +62,10 @@ public:
 void LogWall(Shape &s, const Side &w, Random &r);
 void BlockWall(Shape &s, const Side &w, Random &r);
 void CakeWall(Shape &s, const Side &w, Random &r);
-/** Turf or wooden shingles for the north; round scales or icing for the toy world. */
+/** Wooden shingles or slate for the north; round scales or icing for the toy world. */
 void ClimePlane(Shape &s, V3 a, V3 b, V3 c, V3 d, bool toy, Cover cover, Random &r);
 void ClimeRidge(Shape &s, V3 a, V3 b, bool toy, Cover cover, Random &r);
+/** Dry grass in thick layers. */
+void Thatch(Shape &s, V3 a, V3 b, V3 d, Random &r);
 
 } // namespace rv::art

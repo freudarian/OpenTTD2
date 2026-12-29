@@ -38,6 +38,26 @@ Halls, barns, sheds and offices are built from bays of 4 m, so one kit fits ever
 | Head of the large bear | Sways around y |
 | Logs that roll into the sawmill | Slide along y |
 
+## No two the same
+
+Off by default. Set these in `WorksArt` and make the meshes of the new pieces:
+
+| Field | Value |
+| --- | --- |
+| `varied` | true |
+| `clime` | As for towns: `Mild`, `Cold`, `Hot`, `Toy` |
+| `dry` | In `Hot`: true in the desert, false in the jungle |
+| `ground` | Height of the land at a place in the world, so that trees and small things stand on it. They are left out where it is more than 1.5 m above or below their part |
+
+- Everything follows `seed`, so an industry keeps its look. The places of the parts still come from the rules.
+- A hall is plain, has its gable to the front, a lower wing at one side, a high gable between two wings, or a roof like a saw. Walls, roofs, ironwork and chimneys get other colours.
+- The north has logs and painted boards under slate or dark wooden shingles, the toy world candy colours, the desert pale walls with flat roofs, domes and round roofs, and the jungle light boards and thatch. A mine has an open or a boarded headframe.
+- A farm has cows, sheep or pigs. As before they have `least` above 0, so they only come with transport.
+- Yards have other goods in other places, on stones or on worn ground. Trees and small things stand around, never inside a part, up to about 8 m outside it. Leave them out where a road or a track lies: they are the last pieces of `still`, with `DetailOf` 1 (trees) or 3.
+- The number of pieces is about the same: 2% more over all kinds.
+
+`rvart_export works.bin -(10000 + C * 1000 + S * 100 + W)` writes one: `C` 0 the old look, 1 mild, 2 north, 3 desert, 4 jungle, 5 toy world; `S` a seed from 0 to 9; `W` the number of `SampleWorks`.
+
 ## Fields
 
 `BuildField` fills one `rv::Field` with patches of 4 m that follow the land. `Crop` has the order of `rv::FieldLook`. `BuildHedges` makes the hedges and trees around it once. Build a field again only when `LookOf` changes. Use `Crop::Meadow` for a farm that is asleep, so that crops appear when transport starts.

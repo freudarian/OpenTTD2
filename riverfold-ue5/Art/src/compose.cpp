@@ -350,7 +350,8 @@ std::vector<Placement> Builder::Run()
 	if (this->site.body == Body::Church && this->r.Chance(.5)) finish = Finish::Stone;
 	const bool church = this->site.body == Body::Church || this->site.body == Body::Chapel;
 	const bool north = this->site.body >= Body::Cabin && this->site.body <= Body::Lodge, toy = this->site.body >= Body::ToyCake;
-	const Cover cover = this->r.Chance(church ? .7 : north || toy ? .5 : this->site.body == Body::Shop || this->site.body == Body::Merchant ? .5 : .25) ? Cover::Slate : Cover::Pantile;
+	Cover cover = this->r.Chance(church ? .7 : north || toy ? .5 : this->site.body == Body::Shop || this->site.body == Body::Merchant ? .5 : .25) ? Cover::Slate : Cover::Pantile;
+	if (north) cover = this->site.body == Body::Cabin && Random(this->site.seed ^ 0x6A55).Chance(GRASS_ROOFS) ? Cover::Pantile : Cover::Slate;
 	this->wall = finish == Finish::Timber ? Pick(TIMBER, this->r) : finish == Finish::Boards ? Pick(BOARDS, this->r) : finish == Finish::Brick || finish == Finish::Stone ? Rgb(0xFFF4DC) : church ? Pick(TIMBER, this->r) : Pick(PLASTER, this->r);
 	this->accent = Pick(ACCENT, this->r);
 	this->frames = Pick(FRAMES, this->r);
@@ -358,7 +359,7 @@ std::vector<Placement> Builder::Run()
 	if (this->site.varied) { Random own(this->site.seed ^ 0xA3F1); constexpr int ALL[] = {piece::AWNING, piece::AWNING_PLAIN, piece::AWNING_ROUND, piece::AWNING_BOARD}; this->awning = ALL[own.Below(4)]; constexpr int GOODS[] = {piece::SHOP_WINDOW, piece::SHOP_FLOWERS, piece::SHOP_HATS, piece::SHOP_BOOKS, piece::SHOP_TOYS}; this->goods = GOODS[own.Below(5)]; }
 	if (this->site.toy && !toy && Allows(this->site.body, Finish::Plaster)) finish = Finish::Plaster;
 	V3 roof = this->site.varied ? RoofTint(this->site.town, this->site.seed, cover == Cover::Slate) : V3{1, 1, 1};
-	if (north) { this->wall = finish == Finish::Log ? Pick(LOGS, this->r) : Pick(NORDIC, this->r); roof = {1, 1, 1}; }
+	if (north) { this->wall = finish == Finish::Log ? Pick(LOGS, this->r) : Pick(NORDIC, this->r); constexpr V3 WOODS[] = {{1, 1, 1}, {.68, .70, .76}, {1.15, .92, .78}, {.84, .90, .82}}; roof = cover == Cover::Slate ? WOODS[Random(this->site.seed ^ 0x3C1).Below(4)] : V3{1, 1, 1}; }
 	if (toy) { this->wall = Pick(CAKE, this->r); roof = Pick(CANDY, this->r); this->accent = Pick(CANDY, this->r); this->door = Pick(CANDY, this->r); this->frames = {1, 1, 1}; }
 	if (this->site.toy && !toy) {
 		const V3 want = Pick(CANDY, this->r), tile = cover == Cover::Slate ? V3{.097, .143, .203} : V3{.555, .110, .046};

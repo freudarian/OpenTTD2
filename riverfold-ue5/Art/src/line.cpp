@@ -514,9 +514,9 @@ std::vector<Placement> BuildWires(const WireArt &w)
 		const double s = at.back(), left = w.to - s;
 		double step = std::min(roof(s) || roof(std::min(w.to, s + 8)) ? 20.0 : 48.0, left);
 		for (; step > 8; step *= .85) {
-			const V3 a = up(s).o, b = up(s + step).o, d = Norm(b - a);
+			const V3 a = up(s).o, b = up(s + step).o, d = Norm(b - a), flat = Norm(V3{b.x - a.x, b.y - a.y, 0});
 			double off = 0;
-			for (int i = 1; i < 6; i++) { const V3 p = up(s + step * i / 6).o - a; off = std::max(off, std::abs(p.x * d.y - p.y * d.x)); }
+			for (int i = 1; i < 6; i++) { const V3 p = up(s + step * i / 6).o - a; off = std::max({off, std::abs(p.x * flat.y - p.y * flat.x), 1.3 * std::abs(p.z - d.z * Len(b - a) * i / 6)}); } // Also over the top of a hill, where a long wire would come too low.
 			if (off < .32) break;
 		}
 		if (left - step > .5 && left - step < 8) step = left / 2;
