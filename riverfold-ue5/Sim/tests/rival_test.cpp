@@ -62,6 +62,26 @@ static void TestNature(int nature)
 	Check(copy && copy->Digest() == w.Digest(), "saved " + why);
 }
 
+/** Oil by ship from a rig: docks beside a refinery that lies at the shore itself, no years of waiting for a full load, and money at the end. */
+static void TestOil()
+{
+	MapChoices c;
+	c.seed = 1; c.width = c.depth = 16;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	g.settings[Setting::FirstYear] = 1950;
+	g.settings[Setting::Rivals] = 3; g.settings[Setting::RivalMonths] = 1; g.settings[Setting::RivalNature] = 5; g.settings[Setting::RivalSkill] = 2;
+	World w(g, Threads);
+	int64_t earned = 0;
+	int year = 0;
+	for (; year < 5 && earned <= 0; year++) {
+		Run(w, World::MONTH * 12);
+		for (auto &[id, s] : w.Fleet()->ships) if (!s.holds.empty() && s.holds[0].kind == Cargo::Oil) earned += s.earned + s.earned_before;
+	}
+	Show(w);
+	Check(earned > 0, "a tanker brings oil from a rig to the refinery, and is paid", double(earned / 100000));
+}
+
 /** Two trains on one line, that pass each other halfway. */
 static void TestLoop()
 {
@@ -150,7 +170,7 @@ static void TestTakeover()
 	for (auto &[id, t] : w.Rail()->trains) out += t.state != TrainState::InDepot;
 	for (auto &[id, s] : w.Fleet()->ships) out += s.state != TrainState::InDepot;
 	for (auto &[id, s] : w.Air()->planes) out += s.state != TrainState::InDepot;
-	const std::vector<Dot> dots = DotsOn(w, half * -1.5, half * 1.5); // Aircraft may turn just beyond the edge.
+	const std::vector<Dot> dots = DotsOn(w, half * -1, half);
 	for (const Dot &d : dots) wrong += !e.companies.contains(d.company) || d.id == 0;
 	Check(dots.size() == out && out > 10 && wrong == 0 && DotsOn(w, half, half * -1).empty(), "a dot on the map for each vehicle outside", double(dots.size()));
 	Show(w);
@@ -210,7 +230,7 @@ static void TestCopies(uint32_t seed, int nature)
 }
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0x1e025bbdc8303226;
+	static constexpr uint64_t EXPECTED = 0xaa02fea0d65e8be8;
 	const uint64_t now = Contest(5, 3, 4, false);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with rivals is the same as on other computers");
@@ -218,7 +238,7 @@ static void TestSame()
 
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

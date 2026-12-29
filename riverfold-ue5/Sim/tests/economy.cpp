@@ -400,6 +400,30 @@ static void TestWork()
 	run(65);
 	int half = e.industries.at(mine).past.back().could[0];
 	Check(half > 40 && half < 62, "half in a recession", half);
+
+	/* Two products of one works, and nobody wants the second one. */
+	e.recession = 0;
+	const uint32_t id = Put(e, Works::Refinery, 9000000, 9000000);
+	Industry &r = e.industries.at(id);
+	Drop oil; oil.company = me; oil.industries = {id};
+	int64_t fuel = 0;
+	auto month = [&](bool collected) {
+		for (int day = 0; day < 30; day++) {
+			Packet p = e.Make(Cargo::Oil, 14, {});
+			e.Deliver(oil, p);
+			e.Lose(p);
+			run(1);
+			if (collected) { fuel += r.out[0]; e.lost[int(Cargo::Fuel)] += r.out[0]; r.out[0] = 0; }
+		}
+	};
+	for (int n = 0; n < 12; n++) month(true);
+	const int64_t before = fuel;
+	for (int n = 0; n < 6; n++) month(true);
+	Check(r.out[1] == MostOut(Works::Refinery, 1) && fuel - before > 1000 && r.state == WorkState::Working, "a refinery goes on making fuel when nobody takes the chemicals: " + e.StatusOf(r), double(fuel - before));
+	Check(e.StatusOf(r).find("chemicals") != std::string::npos, "and says what is lost");
+	for (int n = 0; n < 6; n++) month(false);
+	Check(r.state == WorkState::Full && r.out[0] == MostOut(Works::Refinery, 0), "when nobody takes the fuel either, it stands still: " + e.StatusOf(r));
+	Check(Balanced(e, t, nullptr), "and all of it is counted");
 }
 
 static void TestGrowth()
@@ -723,7 +747,7 @@ static void TestWild()
 /** The same on every computer, see TestSame in test.cpp. */
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x461a141ee01fe87a;
+	constexpr uint64_t EXPECTED = 0x956ea193b8a15d38;
 	Chaos c(12);
 	for (int i = 0; i < 8 * YEAR; i++) c.Tick();
 	std::printf("digest: 0x%016llx\n", static_cast<unsigned long long>(c.e.Digest()));
