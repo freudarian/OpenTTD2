@@ -220,6 +220,9 @@ constexpr double BAYS_BEND = 0.6;         ///< Metres that the road beside it ma
 constexpr int64_t BAYS_PRICE = 6000000, BAY_PRICE = 3000000; ///< 60,000 for the ground and the ways, and 30,000 for each bay: with many bays cheaper than stops along streets, but it needs the room.
 constexpr double BAYS_HIGH = 5.4;         ///< Of the building over the bays. The highest truck is 4 m.
 constexpr int64_t BAYS_HALL = 4000000, BAY_HALL = 1500000; ///< 40,000 for a building over the bays, and 15,000 for each of them.
+constexpr double LAY_WIDE = 3.4;          ///< A bay beside the lane: room for a bus of 2.55 m and an open door.
+constexpr double LAY_SLIP = 12, LAY_LEAD = 2.5; ///< Metres along the road to get out of the lane, and the straight piece before it. Shorter ones would swing the tail over the pavement.
+constexpr int64_t LAY_PRICE = 2200000;    ///< 22,000: more than a stop in the street, because the pavement moves back, and far less than a yard.
 constexpr double CROSS_COST = 5;          ///< Seconds that it costs to wait for a gap and cross the road into a yard.
 constexpr double DRIVEWAY_SPEED = 3.5;
 constexpr int ROAD_PATIENCE = 600;        ///< Ticks at a crossing, after which somebody goes before the larger road.
@@ -372,6 +375,18 @@ constexpr double AIR_DETOUR = 9000;       ///< Metres that it flies for a servic
 /* Rivers */
 constexpr int64_t RIVER_PRICE = 80000;    ///< Cents for each metre of river that is dredged...
 constexpr double RIVER_EARTH = 8;         ///< ...and so many times the price of earth on land for what is dug out. Under water everything is slow.
+
+/* Lighthouses and transmitters */
+constexpr double LIGHT_APART = 2500;      ///< Metres. One can be seen from the next one in clear weather, but never two in one view of the shore.
+constexpr double LIGHT_HIGHEST = 45;      ///< Of the land that it stands on: higher up fog and clouds would hide its light.
+constexpr double LIGHT_HEIGHT = 24;       ///< A tower of seven floors with the lamp.
+constexpr double MAST_REACH = 1000;       ///< It stands on the highest land within this distance...
+constexpr double MAST_ABOVE = 18;         ///< ...and so many metres above the average there.
+constexpr double MAST_APART = 3500;       ///< So that each one marks a region.
+constexpr double MAST_HEIGHT = 95;        ///< High enough to find the way by, over any wood or town.
+constexpr double BEAM_LEAST = 9;          ///< Seconds for one turn of the light. The slowest takes six more.
+constexpr double BEAM_HALF = 0.09;        ///< Half the width of a beam, in radians: a flash of about a third of a second.
+constexpr double MAST_BLINK = 3;          ///< Seconds. The red lamps are on for half of it.
 
 /* Light and weather. Only the picture and the sound use them. */
 constexpr double LIGHT_DAY = 24;          ///< Minutes of play from sunrise to sunrise: a day that one can feel, in which a year and a half goes by on the calendar.

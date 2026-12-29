@@ -18,6 +18,7 @@ bool Lands::Healthy() const { for (auto [place, company] : this->owner) if (plac
 
 bool Surroundings::ForeignLand(Vec2 p, double room) const
 {
+	if (!this->company && this->map && this->map->LandmarkAt(p, room + 4)) return true; // Towns ask only this.
 	if (!this->lands || this->lands->owner.empty()) return false;
 	auto foreign = [&](Vec2 q) { const uint8_t owner = this->lands->At(q); return owner != 0 && owner != this->company; };
 	return foreign(p) || (room > 0 && (foreign(p + Vec2{room, 0}) || foreign(p - Vec2{room, 0}) || foreign(p + Vec2{0, room}) || foreign(p - Vec2{0, room})));
@@ -390,6 +391,7 @@ Result World::Run(uint8_t player, const BuyLand &c, const Parallel &)
 		const Vec2 m{x, y}, low = m - square * 0.5, high = m + square * 0.5;
 		const int32_t at = Lands::PlaceOf(m);
 		if (at < 0 || !this->map->Inside(x, y, 8)) continue;
+		if (!c.sell && this->map->LandmarkAt(m, 8)) { full++; continue; }
 		const uint8_t owner = this->lands->At(m);
 		int64_t price = LAND_PRICE;
 		for (const TownSpot &t : this->spots) if ((t.centre - m).Length() < t.radius + 30) { price *= 5; break; }

@@ -51,7 +51,7 @@ bool World::Empty(Vec2 p, double room) const
 	for (auto &[id, c] : this->economy->companies) if (c.head.built && (Vec2{c.head.x / 1000.0, c.head.y / 1000.0} - p).Length() < room + 30) return false;
 	const Place place = this->Here();
 	for (const Paved &c : PavedIn(place.layout, place.rails, place.streets, p - Vec2{room + 60, room + 60}, p + Vec2{room + 60, room + 60})) if ((c.p - p).Length() < room + c.radius + 5) return false;
-	return !this->lands->At(p);
+	return !this->lands->At(p) && !this->map->LandmarkAt(p, room);
 }
 
 void World::Tell(const Disaster &d, const std::string &who, const std::string &text)

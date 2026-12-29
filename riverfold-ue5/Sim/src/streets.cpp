@@ -302,6 +302,7 @@ struct StreetBuilder {
 		const Vec2 along = e.path.Direction(y.s);
 		y.side = along.Cross(this->Mouse() - e.path.At(y.s)) >= 0 ? 1 : -1;
 		const Vec3 on = e.At(y.s);
+		if (!this->lanes.LanesOf({y.edge, (y.side == 1) == (this->lanes.Kerb() == 1)})) return this->Fail(on, "On a one-way road vehicles only reach the other side. Put the depot there.");
 		if (std::abs(e.Slope(y.s)) > STOP_SLOPE) return this->Fail(on, "The road is too steep here for a depot.");
 		if (std::abs(e.path.Curve(y.s)) > 1 / 40.0) return this->Fail(on, "The bend is too sharp here for a depot.");
 		for (double at : {y.s - YARD_WIDE / 2, y.s, y.s + YARD_WIDE / 2}) if (e.On(at) != Bed::Ground) return this->Fail(on, "A depot beside a bridge or in a tunnel is not possible.");

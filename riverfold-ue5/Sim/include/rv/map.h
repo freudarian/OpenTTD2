@@ -70,8 +70,8 @@ struct MapChoices {
 	std::vector<TownWish> town_wishes;
 	std::vector<Site> site_wishes; ///< Places that must be there, unless they lie in the wrong element.
 	bool empty = false;            ///< Flat land without towns, water and industries, for builders.
-	static constexpr uint8_t RULES = 2;
-	uint8_t rules = RULES;         ///< How the land is made, so that older saved games find the same land. 1: the sea stays shallow far from the coast.
+	static constexpr uint8_t RULES = 3;
+	uint8_t rules = RULES;         ///< How the land is made, so that older saved games find the same land. 1: the sea stays shallow far from the coast. 2: there are no landmarks.
 
 	std::string Problem() const;   ///< Why these choices cannot be used, for the player. Empty if they can.
 	/** The picture is saved apart. */
@@ -112,6 +112,21 @@ struct TownPlace {
 	bool river, coast;
 };
 
+/** Things that stand in the landscape for everybody. Nobody can remove them. New kinds only at the end. */
+enum class LandmarkKind : uint8_t { Lighthouse, Transmitter, COUNT };
+struct Landmark {
+	static constexpr double ROUND = 9;  ///< Metres of level ground around the middle. Everything has to stay outside.
+	LandmarkKind kind;
+	Vec2 p;
+	double turn;         ///< Where its door looks: a lighthouse away from the sea.
+	double height;       ///< Metres above the ground.
+	uint32_t seed;       ///< For what only the picture shows, and the rhythm of its light.
+	std::string name;
+	/** How bright its light is now, from 0 to 1, for somebody in the direction @p towards from it. In the dark only: see Sky. */
+	double Light(Vec2 towards, double seconds) const;
+	double Beam(double seconds) const; ///< Lighthouse: the direction of its first beam. The second one looks the other way.
+};
+
 /** Called with the name of a step and how much is done, from 0 to 1. Give false to stop. */
 using MapProgress = std::function<bool(const char *step, double done)>;
 
@@ -149,6 +164,8 @@ public:
 	const std::vector<Lake> &Lakes() const { return this->lakes; }
 	const std::vector<TownPlace> &Towns() const { return this->towns; }
 	const std::vector<Site> &Sites() const { return this->sites; }
+	const std::vector<Landmark> &Landmarks() const { return this->landmarks; } ///< Lighthouses and transmitters.
+	const Landmark *LandmarkAt(Vec2 p, double room) const; ///< One that stands closer than this, or null.
 	const std::vector<TownWish> &MissedTowns() const { return this->missed; } ///< Wishes that stood in water or outside the map.
 	double Highest() const { return this->highest; }
 	double SnowLine() const { return this->snow_line; }
@@ -189,6 +206,7 @@ private:
 	std::vector<uint32_t> bucket_start, bucket;
 	std::vector<TownPlace> towns;
 	std::vector<Site> sites;
+	std::vector<Landmark> landmarks;
 	std::vector<TownWish> missed;
 	int pw = 0, ph = 0;              ///< Squares of 512 m, each with the towns and fields that touch it.
 	std::vector<std::vector<uint16_t>> town_near, site_near;

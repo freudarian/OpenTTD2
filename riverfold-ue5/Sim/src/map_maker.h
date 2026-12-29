@@ -33,6 +33,7 @@ public:
 	void Finish(const Parallel &parallel);
 	void PlaceTowns(const Parallel &parallel);
 	void PlaceSites();
+	void PlaceLandmarks();
 
 private:
 	struct Inflow { Vec2 p; double water; };

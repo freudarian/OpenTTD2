@@ -799,6 +799,7 @@ std::shared_ptr<const MapPlan> MapPlan::Make(const MapChoices &choices, const Pa
 	maker.PlaceTowns(parallel);
 	if (!go("Farms, woods and mines", 0.95)) return nullptr;
 	maker.PlaceSites();
+	maker.PlaceLandmarks();
 	go("Ready", 1);
 	return plan;
 }

@@ -28,6 +28,8 @@ struct Berth {
 	uint32_t yard = 0;                     ///< The slab of its yard, when this is a bay beside the road: `from` is where vehicles leave the road, or come back to it, and `to` the other one. See bays.h.
 	uint8_t bay = 0;                       ///< Its place in that yard, from where vehicles drive in.
 	bool rails = false;                    ///< Of a bay: it is for trams. Otherwise for vehicles with wheels on the road.
+	static constexpr uint8_t LAY = 255;    ///< `bay` of a bay beside the lane: its yard has only this one.
+	bool Lay() const { return this->yard && this->bay == LAY; }
 	double Length() const { return this->to - this->from; }
 	double Distance(Vec2 p) const;
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.kind, s.edge, s.from, s.to, s.side); a.Pairs(s.line); a.Since(2, s.yard); a.Since(2, s.bay); a.Since(3, s.rails); }
@@ -100,7 +102,7 @@ struct StationDraft {
 	bool both_sides = true;                ///< Of a street.
 	uint32_t join = JOIN_NEAREST;          ///< Or the number of a station, or JOIN_NONE.
 	StationStyle style = StationStyle::Village;
-	uint8_t bays = 0;                      ///< Of a bus or truck stop: a yard with 2 to 10 bays, on the side of the road where a is. 0: a stop in the street. Of a dock or an airport: its size.
+	uint8_t bays = 0;                      ///< Of a bus or truck stop: a yard with 2 to 10 bays, on the side of the road where a is. 1: one bay beside the lane, where others can pass. 0: a stop in the street. Of a dock or an airport: its size.
 	Airport field;                           ///< Of an airport. Numbers that are 0 become the usual ones. Its middle is a, and it flies towards (dx, dy). With `along` the airport at a is changed to this.
 	bool door = false;                     ///< A second entrance for the platforms near a, on the side of a. Everything else is ignored.
 	bool roof = false;                     ///< A landing for helicopters on the headquarters of the company, near a.

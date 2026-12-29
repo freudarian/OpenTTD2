@@ -21,12 +21,17 @@ const BayShape &ShapeOf(bool rails)
 static constexpr double AROUND = 6;          ///< Metres before the end of the yard where it leaves the front lane.
 static double AroundBend(double wide, bool rails) { return std::min(ShapeOf(rails).bend, wide / 2 - 0.05); }
 
-double BaysLong(int count, bool rails) { const BayShape &shape = ShapeOf(rails); return shape.First() + BAY_WIDE * (count - 1) + shape.Last(); }
+/* One bay beside the lane, in the place of the pavement: out of the lane, a straight piece, and back into it. */
+constexpr double LAY_ROUND = 15;             ///< Radius of its four bends.
+constexpr double LAY_CORNER = 2.6;           ///< So long is half of such a bend at most.
+static constexpr double LAY_NOSE = LAY_LEAD + LAY_SLIP + LAY_CORNER + BAY_LONG;
+
+double BaysLong(int count, bool rails) { if (count == 1) return LAY_NOSE + 1 + LAY_CORNER + LAY_SLIP + LAY_LEAD; const BayShape &shape = ShapeOf(rails); return shape.First() + BAY_WIDE * (count - 1) + shape.Last(); }
 
 Slab &AddBays(Layout &layout, uint32_t station, StopKind kind, const Edge &e, double from, int count, int side, double z, bool rails)
 {
 	const RoadSpec &spec = SpecOf(e.road);
-	const double to = from + BaysLong(count, rails), deep = ShapeOf(rails).Deep();
+	const double to = from + BaysLong(count, rails), deep = count == 1 ? LAY_WIDE : ShapeOf(rails).Deep();
 	const Vec2 a = e.path.At(from), b = e.path.At(to), along = (b - a).Unit(), out = along.Left() * side;
 	const double off = spec.half + spec.side + deep / 2, length = (b - a).Length();
 	Slab s;
@@ -36,7 +41,7 @@ Slab &AddBays(Layout &layout, uint32_t station, StopKind kind, const Edge &e, do
 	for (int i = 0; i < count; i++) {
 		Berth bay;
 		bay.id = layout.next++; bay.station = station; bay.kind = kind; bay.edge = e.id; bay.from = from; bay.to = to; bay.side = int8_t(side);
-		bay.yard = s.id; bay.bay = uint8_t(i); bay.rails = rails;
+		bay.yard = s.id; bay.bay = count == 1 ? Berth::LAY : uint8_t(i); bay.rails = rails;
 		bay.line = {a, a + along * (length / 2) + out * off};
 		layout.berths[bay.id] = bay;
 	}
@@ -49,6 +54,7 @@ double BayExit(const Lanes &lanes, const Berth &b) { const Way w = BaySide(lanes
 
 bool BayFar(const Lanes &lanes, const Berth &b)
 {
+	if (b.Lay()) return false;
 	const Street *s = lanes.Of(b.edge);
 	const Way w = BaySide(lanes, b);
 	const Edge &e = lanes.Get(b.edge);
@@ -98,6 +104,18 @@ std::vector<Vec3> BayLine(const Lanes &lanes, const Berth &b, double z, BayPart 
 	const double bend = shape.bend, front = FrontLane(lanes, lane, b.rails), nose = front + bend, tail = nose + shape.length, back = tail + bend;
 	const double bay = shape.First() + BAY_WIDE * b.bay, slip = length - shape.lead - shape.slip;
 	auto at = [&](double u, double d) { return in.XY() + along * u + away * d; };
+	if (b.Lay()) {
+		const RoadSpec &spec = SpecOf(lanes.Get(b.edge).road);
+		const double off = spec.half + LAY_WIDE / 2 - std::abs(lanes.OffsetOf(lane)), stop = length - LAY_LEAD - LAY_SLIP - LAY_CORNER;
+		auto place = [&](double u, double d) { return in.XY() + along * u + away * d; };
+		const Path way = part == BayPart::In ? Rounded({place(0, 0), place(LAY_LEAD, 0), place(LAY_LEAD + LAY_SLIP, off), place(LAY_NOSE, off)}, {LAY_ROUND, LAY_ROUND})
+			: part == BayPart::Out ? Rounded({place(LAY_NOSE - BAY_LONG, off), place(stop, off)}, {})
+			: Rounded({place(stop, off), place(stop + LAY_CORNER, off), place(length - LAY_LEAD, 0), place(length, 0)}, {LAY_ROUND, LAY_ROUND});
+		std::vector<Vec3> line;
+		/* Its ground follows the road. */
+		for (Vec2 p : way.Points(std::max(2, int(std::ceil(way.length)) + 1))) line.push_back({p.x, p.y, Lerp(in.z, out.z, std::clamp((p - in.XY()).Dot(along) / length, 0.0, 1.0))});
+		return line;
+	}
 	Path path;
 	double from = z, to = z;
 	if (far) {

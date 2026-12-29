@@ -101,6 +101,7 @@ An express on electric track, Larkspur with Swift coaches at 200 km/h, takes 442
 - **Own names, hiding:** `NameModel` and `HideModel`, for each company and kind of vehicle. Show `ModelName(company, model)` in windows, and leave out what is `Hidden`. The number of a model is its place in the list.
 - **Offers:** a maker offers half of the new models a year early to one company that has such vehicles. `OfferFor(company)`: ask the player, the answer is `AnswerOffer`. It stands 60 days, then another company is asked. `Sells(company, model, year)` says what can be bought, in place of `OnSale`. News: `VehicleOffer`, with the number of the model as in `VehicleNew`.
 - **Old wagons:** the setting "Old wagons slow engines".
+- **Three more settings:** "Longest train" (450 m, as the longest platform), "Weight of trains" and "Hills for trains" (per cent, for all trains; easy 80 and 70, hard 130). Trains that are longer than a new limit stay as they are.
 - **Forecast:** `FreeIn(train, scene)` gives seconds, or -1 when nobody can know, for instance behind a train that waits for a full load. It is in the sentence of `StatusOf` too. In the test it said 52 seconds, and it took 52.
 - **Signals in tunnels** are possible. For the picture: a lamp on the wall.
 - **When a company ends:** its property goes away with it. Only track that a guest's train stands on, or has claimed, stays: it belongs to nobody then, costs nothing, and anybody can take it away or join it. When a company is bought, its guests lose their leave, because the buyer decides anew.

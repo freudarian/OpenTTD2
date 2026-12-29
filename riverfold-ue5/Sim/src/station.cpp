@@ -872,7 +872,9 @@ bool Stations::Healthy() const
 		if (id >= this->layout->next || s.id != id || s.line.size() < 2 || !this->all.contains(s.station)) return false;
 		for (uint32_t b : {s.left, s.right}) if (b && !this->layout->berths.contains(b)) return false;
 		int bays = 0;
-		for (auto &[n, b] : this->layout->berths) bays += b.yard == id;
+		bool lay = false;
+		for (auto &[n, b] : this->layout->berths) bays += b.yard == id, lay |= b.yard == id && b.Lay();
+		if (lay && (s.bays != 1 || s.rails || s.dock || s.roof || s.field.size)) return false;
 		if (bays != s.bays || s.field.size > FIELDS || (s.field.size && (s.field.stands != s.bays || !PlanOf(s)))) return false;
 	}
 	for (auto &[id, l] : this->lines) for (size_t size : {l.ride.size(), l.every.size(), l.full.size(), l.left.size()}) if (size != l.stops.size()) return false;

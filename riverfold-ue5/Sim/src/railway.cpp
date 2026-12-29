@@ -814,6 +814,8 @@ void Railway::Watch(Scene &scene)
 void Railway::Step(Scene &scene)
 {
 	this->leaves = scene.leaves;
+	this->weight = scene.economy.settings[Setting::TrainWeight];
+	this->hills = scene.economy.settings[Setting::TrainHills];
 	const int64_t tick = scene.economy.clock.tick;
 	if (this->seen != scene.stations.Plan()) this->Watch(scene);
 	if (int32_t y = DateOf(scene.economy.clock.day).year; y != this->year) { if (this->year) this->YearEnds(scene); this->year = y; }

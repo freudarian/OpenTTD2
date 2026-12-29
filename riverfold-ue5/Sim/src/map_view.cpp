@@ -262,6 +262,7 @@ uint64_t MapPlan::Digest() const
 	for (const TownPlace &t : this->towns) { real(t.p.x); real(t.p.y); real(t.radius); add(uint64_t(t.people)); for (char ch : t.name) add(uint8_t(ch)); }
 	for (const Site &s : this->sites) { add(uint64_t(s.use)); real(s.p.x); real(s.p.y); real(s.radius); }
 	real(this->snow_line);
+	for (const Landmark &l : this->landmarks) { add(uint64_t(l.kind)); real(l.p.x); real(l.p.y); real(l.turn); add(l.seed); for (char ch : l.name) add(uint8_t(ch)); }
 	return h;
 }
 

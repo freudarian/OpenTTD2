@@ -636,7 +636,11 @@ Result World::Run(uint8_t player, const Remove &c, const Parallel &parallel)
 		return this->PullDown(player, this->towns->buildings.Find(target.building, at));
 	}
 	if (target.wall) return this->DropWalls(player, {target.wall}, {-1e9, -1e9}, {1e9, 1e9});
-	if (target.edge == 0 && target.house < 0) { r.message = "There is nothing to remove here."; return r; }
+	if (target.edge == 0 && target.house < 0) {
+		const Landmark *l = this->map ? this->map->LandmarkAt(at, 0) : nullptr;
+		r.message = !l ? "There is nothing to remove here." : std::string(l->kind == LandmarkKind::Lighthouse ? "The lighthouse shows all ships the way" : "The whole region listens to this transmitter") + ". It has to stay.";
+		return r;
+	}
 	if (target.edge) if (r.message = this->NotYours(this->net->GetEdge(target.edge)->owner); !r.message.empty()) return r;
 	if (target.edge && this->stations && HoldsStop(*this->stations->Plan(), target.edge)) { r.message = "There is a platform or a stop here. Remove that first."; return r; }
 	if (target.edge && this->towns && this->net->GetEdge(target.edge)->kind == Kind::Road && this->net->GetEdge(target.edge)->owner == 0) if (r.message = this->Council(at, "demolishing"); !r.message.empty()) return r;
@@ -1046,6 +1050,15 @@ static SitePtr SiteOf(const Company &c)
 	return site;
 }
 
+/** The same for a lighthouse or a transmitter. Its ground has the height of the land as it was made. */
+static SitePtr SiteOf(const MapPlan &map, const Landmark &l)
+{
+	auto site = std::make_shared<WorksSite>();
+	site->x = int32_t(std::lround(l.p.x * 1000)); site->y = int32_t(std::lround(l.p.y * 1000)); site->turn = l.turn;
+	site->parts.push_back({PartKind::Tower, {l.p.x, l.p.y, map.Height(l.p.x, l.p.y)}, l.turn, 12, 12, l.height});
+	return site;
+}
+
 void World::SiteChanged(const Party &party)
 {
 	SitePtr site;
@@ -1088,6 +1101,7 @@ std::vector<Corridor> World::PadsNear(Vec2 low, Vec2 high) const
 		for (Corridor &c : PadsOf(*s)) { c.old = true; out.push_back(std::move(c)); }
 	};
 	for (const SitePtr &s : *this->economy->Sites()) add(s);
+	if (this->map) for (const Landmark &l : this->map->Landmarks()) add(SiteOf(*this->map, l));
 	for (auto &[id, c] : this->economy->companies) if (c.head.built) add(SiteOf(c));
 	for (auto &[id, s] : this->stations->Plan()->slabs) {
 		const Vec2 p = s.line.front(), far{tune::PLATFORM_MOST, tune::PLATFORM_MOST};
@@ -1143,6 +1157,7 @@ const char *Surroundings::InTheWay(Vec3 at, double room) const
 		Vec2 q = p - s->Middle(), way{Cos(s->turn), Sin(s->turn)};
 		if (std::max(std::abs(q.Dot(way)), std::abs(q.Dot(way.Left()))) < Headquarters::HALF + room) return "The headquarters of a company";
 	}
+	if (this->map) if (const Landmark *l = this->map->LandmarkAt(p, room)) return l->kind == LandmarkKind::Lighthouse ? "A lighthouse" : "A transmitter";
 	if (this->rails) for (auto &[id, d] : this->rails->depots) if (at.z < d.p.z + 9 && InDepot(d, p, room)) return "A depot";
 	if (this->streets) for (auto &[id, y] : this->streets->yards) if (at.z < y.p.z + 9 && InYard(y, p, room)) return "A depot";
 	if (this->layout && at.z + 5 > FreeAbove(*this->layout, p)) return "The free air of an airport";
@@ -1167,6 +1182,7 @@ bool World::FreeForTree(Vec2 p, const Network *net, double beside) const
 	if (z < 0.8 || this->land.Water(p.x, p.y, z) != Terrain::NO_WATER) return false;
 	for (uint32_t id : net->Near(p.x - 15, p.y - 15, p.x + 15, p.y + 15)) if (const Edge &e = *net->GetEdge(id); NearestOf(e, p, false).distance <= (beside ? RulesOf(e).side + beside : TreeRoom(e))) return false;
 	for (const House &h : *this->houses) if (std::abs(h.p.x - p.x) < 11 && std::abs(h.p.y - p.y) < 11) return false;
+	if (this->map->LandmarkAt(p, 2)) return false;
 	for (const SitePtr &s : *this->economy->Sites()) if (s->Distance(p) < 3) return false;
 	if (this->towns->buildings.At(p, 2.5) || OnDepot(*this->railway->Plan(), p, 2.5) || OnYard(*this->traffic->Plan(), p, 2.5) || (this->ships && OnHarbour(*this->ships->Harbour(), p, 2.5))) return false;
 	return true;
@@ -1343,6 +1359,12 @@ World::World(const NewGame &game, const Parallel &parallel) : land(game.map), ma
 	this->railway = std::make_unique<Railway>(uint64_t(this->map->Choices().seed) * 2654435761u + 6);
 	this->traffic = std::make_unique<Traffic>(uint64_t(this->map->Choices().seed) * 2654435761u + 7);
 	this->workers = &parallel;
+	std::vector<LandChange> log;
+	for (const Landmark &l : this->map->Landmarks()) {
+		this->land.Shape(PadsOf(*SiteOf(*this->map, l)), parallel, log);
+		const Vec2 room{Landmark::ROUND + 2, Landmark::ROUND + 2};
+		this->woods->Clear(l.p - room, l.p + room, [&](Vec2 p) { return (p - l.p).Length() < room.x; });
+	}
 	this->MakeTowns(game, parallel);
 	this->SetNet(this->net);
 	this->ships = std::make_unique<Ships>(uint64_t(this->map->Choices().seed) * 2654435761u + 8);

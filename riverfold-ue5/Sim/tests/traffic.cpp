@@ -755,6 +755,67 @@ static void TestRing()
 	Check(!again.ok, "not two at one place: " + again.problem);
 }
 
+static void TestLayby()
+{
+	/* A bus stands beside its lane, and everybody else drives on. Compared with a stop in the street. */
+	int64_t passed[2] = {0, 0};
+	for (int way = 0; way < 6; way++) {
+		const bool left = way & 1, beside = way != 4;
+		const RoadKind kind = way == 2 ? RoadKind::Avenue : way == 3 ? RoadKind::Country : RoadKind::Street;
+		const int8_t one = way == 5 ? 1 : 0;
+		Test t(7, Quiet(1985));
+		const uint32_t a = t.Road({0, 0}, {300, 0}, kind, one), b = t.Road({300, 0}, {600, 0}, kind, one), c = t.Road({600, 0}, {900, 0}, kind, one), d = t.Road({900, 0}, {900, 300}, kind, one), e = t.Road({900, 300}, {0, 300}, kind, one), f = t.Road({0, 300}, {0, 0}, kind, one);
+		(void)d; (void)f;
+		t.Ready();
+		if (left) { auto s = t.Copy(); s->left_hand = true; t.tr.SetStreets(t.tr.Map()->net, s); }
+		const int side = left ? -1 : 1;
+		uint32_t slab = 0;
+		const uint32_t depot = t.Shed(a, 60, side), stop = beside ? t.Bays(b, 120, 1, side, StopKind::Bus, &slab) : t.Stop(b, 120, StopKind::Bus, 0, 0, 28), far = t.Stop(c, 150, StopKind::Bus, 0, 0, 28), end = t.Stop(e, 400, StopKind::Bus, 0, 0, 28);
+		Order stand = t.To(stop);
+		stand.stand = 1200;
+		std::vector<uint32_t> slow, quick;
+		for (int i = 0; i < 2; i++) slow.push_back(t.Buy(depot, i ? "Swallowtail" : "Dragonfly", {stand, t.To(end)}));
+		for (int i = 0; i < 6; i++) quick.push_back(t.Buy(depot, "Dragonfly", {t.To(far), t.To(end)}));
+		t.e.Step(t);
+		std::map<uint32_t, int> visits;
+		std::map<uint32_t, TrainState> was;
+		std::map<uint32_t, Vec3> at;
+		int inside = 0, together = 0;
+		double jump = 0;
+		const bool fine = t.Run(18000, [&] {
+			int here = 0;
+			for (auto *list : {&slow, &quick}) for (uint32_t id : *list) {
+				RoadVehicle &v = t.V(id);
+				Vec3 p, q;
+				if (v.state != TrainState::InDepot && t.tr.Point(v, 0, p)) { if (at.contains(id)) jump = std::max(jump, (p.XY() - at[id].XY()).Length()); at[id] = p; } else at.erase(id);
+				if (v.state == TrainState::AtStation && was[id] != v.state) visits[id]++;
+				if (beside && v.state == TrainState::AtStation && !v.way.empty() && v.way.back().court == slab) {
+					here++;
+					/* Its whole length is beyond the lane. */
+					const double lane = std::abs(t.tr.Map()->OffsetOf(Lane(Way{b, true}, 0)));
+					inside += !t.tr.Point(v, 1, p) || !t.tr.Point(v, v.body - 2, q) || std::abs(p.y) < lane + 2.8 || std::abs(q.y) < lane + 2.8;
+				}
+				was[id] = v.state;
+			}
+			together += here > 1;
+		});
+		int rounds = 0;
+		for (uint32_t id : quick) rounds += visits[id];
+		const std::string where = way == 0 ? "in a street" : way == 1 ? "on the left" : way == 2 ? "beside an avenue" : way == 3 ? "beside a country road" : way == 4 ? "without a bay" : "in one direction";
+		std::printf("      %s: %d stops of the others, longest move in a tick %.2f m\n", where.c_str(), rounds, jump);
+		Check(fine, "nobody touches " + where);
+		for (uint32_t id : slow) Check(visits[id] >= 4, "it stops again and again: " + t.Status(id), visits[id]);
+		Check(jump < 1.6, "and never jumps", jump);
+		Check(!inside && !together, "it stands beside the lane, alone", inside + together);
+		if (way == 0) passed[0] = rounds;
+		if (way == 4) passed[1] = rounds;
+		const std::vector<uint8_t> save = t.tr.Save();
+		Traffic copy(1);
+		Check(copy.Restore(save, t.tr.Map()->net) && copy.Save() == save, "saved");
+	}
+	Check(passed[0] > passed[1], "the others lose less time than at a stop in the street", double(passed[0] - passed[1]));
+}
+
 static void TestTramYard()
 {
 	/* Long trams, and trams with one cab that turn around in the yard, because the line ends there. */
@@ -975,7 +1036,7 @@ static void TestAcross()
 
 int main(int argc, char **argv)
 {
-	const std::map<std::string, void (*)()> parts{{"drive", TestDrive}, {"city", TestCity}, {"stops", TestStops}, {"lanes", TestLanes}, {"pass", TestPass}, {"gates", TestGates}, {"trams", TestTrams}, {"ring", TestRing}, {"yard", TestYard}, {"tramyard", TestTramYard}, {"across", TestAcross}, {"build", TestBuild}, {"change", TestChange}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
+	const std::map<std::string, void (*)()> parts{{"drive", TestDrive}, {"city", TestCity}, {"stops", TestStops}, {"lanes", TestLanes}, {"pass", TestPass}, {"gates", TestGates}, {"trams", TestTrams}, {"ring", TestRing}, {"yard", TestYard}, {"tramyard", TestTramYard}, {"layby", TestLayby}, {"across", TestAcross}, {"build", TestBuild}, {"change", TestChange}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
 	for (auto &[name, test] : parts) if (argc < 2 || name == argv[1]) test();
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);
 	return failures != 0;

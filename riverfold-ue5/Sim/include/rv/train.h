@@ -136,7 +136,7 @@ public:
 	std::vector<Jam> jams;                 ///< Found again from time to time.
 	bool turn_when_stuck = false;          ///< Trains may turn around after a long wait at a signal.
 	std::map<uint32_t, uint32_t> kept;     ///< Platforms for one line only: the list of orders of its trains. Without trains it is for all again.
-	int32_t weight = 100, hills = 100;     ///< Per cent, for all trains in the game.
+	int32_t weight = 100, hills = 100;     ///< Per cent, for all trains in the game. Step() takes them from the settings.
 	int32_t most_trains = 5000;            ///< For each company.
 
 	explicit Railway(uint64_t seed) { this->random.state = seed; }
@@ -259,7 +259,7 @@ private:
 	void Replace(RealTrain &train, Scene &scene);
 	bool ChangeFor(RealTrain &train, Cargo kind, int car, Scene &scene, Answer &answer);
 	void Remove(uint32_t train, Scene &scene);
-	bool Fits(const std::vector<RailCar> &cars) const;
+	bool Fits(const std::vector<RailCar> &cars, const Scene &scene) const;
 	int Whole(const RealTrain &train, int from, int count, int &first) const; ///< With the sets that belong together.
 	uint32_t NewTrain(uint8_t company, uint32_t depot, uint32_t list, Scene &scene);
 	Answer BuyInto(uint8_t company, uint32_t depot, uint32_t train, const std::vector<uint16_t> &models, const std::vector<Cargo> *kinds, Scene &scene);

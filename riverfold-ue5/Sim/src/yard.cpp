@@ -51,7 +51,7 @@ void Railway::Fit(RealTrain &t, Scene &scene)
 	this->SyncLine(t.list, scene);
 }
 
-bool Railway::Fits(const std::vector<RailCar> &cars) const { return LengthOf(cars) <= int32_t(TRAIN_LONGEST * 10); }
+bool Railway::Fits(const std::vector<RailCar> &cars, const Scene &scene) const { return LengthOf(cars) <= scene.economy.settings[Setting::TrainLength] * 10; }
 
 int Railway::Whole(const RealTrain &t, int from, int count, int &first) const
 {
@@ -126,7 +126,7 @@ Answer Railway::BuyInto(uint8_t company, uint32_t depot, uint32_t train, const s
 	}
 	std::vector<RailCar> all = old ? old->cars : std::vector<RailCar>{};
 	all.insert(all.end(), cars.begin(), cars.end());
-	if (!this->Fits(all)) return No("This train would be too long. The longest one is " + std::to_string(int(TRAIN_LONGEST)) + " m.");
+	if (!this->Fits(all, scene)) return No("This train would be too long. The longest one is " + std::to_string(scene.economy.settings[Setting::TrainLength]) + " m.");
 	if (std::string why = scene.economy.CannotPay(company, cost); !why.empty()) return No(why);
 	const uint32_t id = old ? old->id : this->NewTrain(company, depot, 0, scene);
 	RealTrain &t = this->trains.at(id);
@@ -180,7 +180,7 @@ template <> Answer Railway::Run(uint8_t company, const MoveCars &c, Scene &scene
 	place = std::clamp(place, 0, int(target.size()));
 	while (place > 0 && place < int(target.size()) && target[place - 1].tied) place++;
 	target.insert(target.begin() + place, moved.begin(), moved.end());
-	if (!this->Fits(target)) return No("This train would be too long. The longest one is " + std::to_string(int(TRAIN_LONGEST)) + " m.");
+	if (!this->Fits(target, scene)) return No("This train would be too long. The longest one is " + std::to_string(scene.economy.settings[Setting::TrainLength]) + " m.");
 	if (to == t) { t->cars = target; this->Fit(*t, scene); return {true, "", 0, t->id}; }
 	const uint32_t id = to ? to->id : this->NewTrain(company, t->depot, 0, scene);
 	t = &this->trains.at(c.train); // A new one does not move the others, but this keeps it clear.

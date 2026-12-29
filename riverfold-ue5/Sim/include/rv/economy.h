@@ -18,6 +18,7 @@ enum class Setting : uint8_t {
 	RivalMonths, RivalSkill, RivalNature,
 	AirPace, AirAccidents, AirRange,
 	SlowWagons, SharedLoading, Walking,
+	TrainLength, TrainWeight, TrainHills,
 	COUNT
 };
 constexpr int SETTINGS = int(Setting::COUNT);

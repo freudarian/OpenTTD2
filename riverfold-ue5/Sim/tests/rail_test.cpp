@@ -488,7 +488,7 @@ static void TestSame()
 /** A bus yard in a world: its ground, its price, and taking it away again. */
 static void TestBays()
 {
-	World w = NewWorld(31, 6);
+	World w = NewWorld(31, 8);
 	std::string why, first;
 	const Vec2 way{0, 1};
 	Vec2 p{};
@@ -501,7 +501,7 @@ static void TestBays()
 		if (!w.Do(Line(Kind::Road, p - way * 90, p + way * 90), Threads).ok) continue;
 		roads++;
 		StationDraft d;
-		d.kind = built % 2 ? StopKind::Truck : StopKind::Bus; d.bays = uint8_t(2 + built % 7); d.join = JOIN_NONE;
+		d.kind = built % 2 ? StopKind::Truck : StopKind::Bus; d.bays = uint8_t(built % 4 == 3 ? 1 : 2 + built % 7); d.join = JOIN_NONE;
 		d.ax = Mm(x + (built % 3 ? 10 : -10)); d.ay = Mm(y);
 		const uint64_t before = Undone(w);
 		StationPlan plan = PlanStation(w.Here(), w.Stops()->Plan(), 1, d, {-1e5, -1e5, 1e5, 1e5}, w.Around().get());
@@ -570,6 +570,50 @@ static void TestBays()
 		Check(r.ok && Undone(w) == before, "undo " + r.message);
 	}
 	Check(built == 1, "trams get a yard too" + (first.empty() ? "" : ", or else: " + first));
+	/* One bay beside the lane, and roads where everybody goes one way. */
+	first.clear(); built = 0;
+	for (double y = -2950; y < 3000 && !built; y += 230) for (double x = -2850; x < 3000 && !built; x += 190) {
+		p = {x, y};
+		if (w.land.Height(x, y) < 5 || w.Net()->Nearest(p, 200, Kind::Road).edge || w.Map()->Slope(x, y) > 0.02) continue;
+		if (!w.Do(Line(Kind::Road, p - way * 90, p + way * 90), Threads).ok) continue;
+		StationDraft d;
+		d.kind = StopKind::Bus; d.bays = 1; d.join = JOIN_NONE; d.ax = Mm(x + 8); d.ay = Mm(y - 40);
+		const uint64_t before = Undone(w);
+		r = w.Do({1, BuildStation{d}}, Threads);
+		if (!r.ok) { if (first.empty()) first = r.message; continue; }
+		built++;
+		const uint64_t with = Undone(w);
+		const Slab bay = w.Stops()->Plan()->slabs.rbegin()->second;
+		std::printf("  a bay beside the lane costs %s and is %.0f m long\n", MoneyText(r.cost).c_str(), bay.Length() + 6);
+		Check(w.Stops()->Plan()->berths.rbegin()->second.Lay() && Healthy(w, why), "a bay beside the lane " + why);
+		auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
+		Check(copy && copy->Digest() == w.Digest(), "saved " + why);
+		r = w.Do({1, Undo{}}, Threads);
+		Check(r.ok && Undone(w) == before, "undo " + r.message);
+		r = w.Do({1, Redo{}}, Threads);
+		Check(r.ok && Undone(w) == with && Healthy(w, why), "redo " + r.message);
+		StationDraft roof = d;
+		roof.bays = 0; roof.cover = true;
+		Check(!w.Do({1, BuildStation{roof}}, Threads).ok, "no building over a single bay");
+		/* A depot on the other side. Then no direction serves both. */
+		RoadDraft shed;
+		shed.x = Mm(x - 8); shed.y = Mm(y + 40);
+		r = w.Do({1, BuildRoads{shed}}, Threads);
+		Check(r.ok, "a depot on the other side " + r.message);
+		auto flow = [&](int value) { return w.Do({1, ChangeRoad{Mm(x), Mm(y - 60), Mm(x), Mm(y + 60), ChangeRoad::What::Flow, int8_t(value)}}, Threads); };
+		const Result one = flow(1), other = flow(-1);
+		Check(!one.ok && !other.ok && one.message != other.message, "a road doesn't get a direction in which one of them is lost: " + one.message + " / " + other.message);
+		r = w.Do({1, Undo{}}, Threads);
+		const Result again = flow(1), back = flow(-1);
+		Check(r.ok && again.ok != back.ok, "with only the bay one direction is possible");
+		Check(!w.Do({1, BuildRoads{shed}}, Threads).ok, "and then no depot on the side that nobody reaches");
+		StationDraft stop;
+		stop.kind = StopKind::Bus; stop.join = JOIN_NONE; stop.ax = Mm(x); stop.ay = Mm(y + 45);
+		const size_t had = w.Stops()->Plan()->berths.size();
+		r = w.Do({1, BuildStation{stop}}, Threads);
+		Check(r.ok && w.Stops()->Plan()->berths.size() == had + 1 && Healthy(w, why), "a stop in the street has only one side there " + r.message + why);
+	}
+	Check(built == 1, "a bay beside the lane fits somewhere" + (first.empty() ? "" : ", or else: " + first));
 }
 
 /** What one hears, and that a game with all its light, weather and sound goes on as one without. */
