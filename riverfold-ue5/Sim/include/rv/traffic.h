@@ -303,7 +303,7 @@ private:
 	void Fit(RoadVehicle &vehicle, Scene &scene);
 	void Refresh(RoadVehicle &vehicle) const;
 	void Replace(RoadVehicle &vehicle, Scene &scene);
-	bool ChangeFor(RoadVehicle &vehicle, Cargo kind, Scene &scene, Answer &answer);
+	bool ChangeFor(RoadVehicle &vehicle, Cargo kind, Scene &scene, Answer &answer, bool stop = false);
 	void Remove(uint32_t vehicle, Scene &scene);
 	bool Healthy() const;
 	Strip Driveway(const Yard &yard, const Lane &lane, bool out) const;

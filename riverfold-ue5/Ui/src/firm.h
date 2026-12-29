@@ -13,6 +13,7 @@ const rv::Company *FirmOf(const rv::World &w, const Ask &ask);    ///< Ask::abou
 Ask Open(const Ask &from, Window window, uint32_t about = 0);     ///< Another window, for the same player.
 Face PortraitOf(const rv::Company &c);
 Cell Named(const rv::Company &c);                                 ///< With its colour.
+const char *PaintName(int number);                                ///< Of the palette of COLOURS: "Red"
 Tone Gain(int64_t cents);
 std::string CargoName(rv::Cargo kind);                             ///< "Coal"
 void LoanButtons(const rv::World &w, const Ask &ask, int32_t id, Part &part); ///< Borrow and pay back. Four numbers from id.

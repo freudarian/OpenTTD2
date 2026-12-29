@@ -413,6 +413,14 @@ static void TestEarn()
 		std::printf("      %s over %.0f km: %.0f thousand in a year, %.0f after costs, for a price of %.0f, %d landings\n", x.model, x.far / 1000, double(sales) / 3 / 1e5, double(earned) / 3 / 1e5, double(price) / 1e5, t.landings);
 		Check(earned > 0, std::string("the ") + x.model + " pays");
 		Check(earned / 3 < price, "but not back within a year", double(earned) / 3 / double(price));
+		if (std::string("Swan") != x.model) continue;
+		Order people = Sky::To(a), mail = Sky::To(b);
+		people.refit = Cargo::People; mail.refit = Cargo::Mail;
+		t.Do(SetOrders{id, {people, mail}});
+		int turns = 0;
+		Cargo now = t.pl.planes.at(id).kind;
+		for (int i = 0; i < 4 * 365 * tune::DAY_TICKS && turns < 3; i++) { t.Step(); if (t.pl.planes.at(id).kind != now) { now = t.pl.planes.at(id).kind; turns++; } }
+		Check(turns == 3, "an aircraft changes for people and mail in turn", turns);
 	}
 }
 

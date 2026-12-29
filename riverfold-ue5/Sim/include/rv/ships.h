@@ -200,7 +200,8 @@ private:
 	void Day(Ship &ship, Scene &scene);
 	void Replace(Ship &ship, Scene &scene);
 	void Remove(uint32_t id, Scene &scene);
-	bool ChangeFor(Ship &ship, Cargo kind, Scene &scene, Answer &answer);
+	bool ChangeFor(Ship &ship, Cargo kind, Scene &scene, Answer &answer, bool stop = false);
+	void PlaceHolds(Ship &ship, const Scene &scene) const;
 	Answer Buy(uint8_t company, uint32_t yard, uint16_t model, Cargo kind, Scene &scene);
 	template <class T> Answer Run(uint8_t company, const T &command, Scene &scene);
 	bool Healthy() const;

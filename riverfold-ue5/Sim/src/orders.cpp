@@ -170,6 +170,7 @@ std::vector<std::string> Dispatch::OddOf(const OrderList &list, const Scene &sce
 	/* Something to load for it somewhere. */
 	uint64_t carries = 0;
 	this->Each([&](const Unit &t) { if (t.list == list.id) for (const Hold &h : t.holds) if (h.room > 0) carries |= 1ull << int(h.kind); });
+	if (carries) for (const Order &o : list.orders) if (o.refit != NOTHING) carries |= 1ull << int(o.refit);
 	if (carries && stops > 1) {
 		bool loads = false, known = false;
 		for (const Order &o : list.orders) if (o.kind == OrderKind::Station && !o.pass && o.load != Loading::Nothing) if (auto s = scene.stations.all.find(o.target); s != scene.stations.all.end()) {

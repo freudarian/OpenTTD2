@@ -30,7 +30,7 @@ A `World` on a new map holds an `Economy` (`World::Money()`, only to read) and i
 1. Each two days an industry works. `Outside::Claims` tells it which stations of whom reach it, and their ratings from 0 to 1,000. The best rating is the share that is taken. Several stations divide it by their ratings. `Outside::Arrive` gets the packets.
 2. `PutInto(vehicle, waiting.Take(kind, room))` loads. The time runs from the first loading, not while cargo waits at its first station.
 3. `Deliver(drop, packet)` unloads what is accepted, and pays. `Paid::total` is the floating number, `Paid::vehicle` counts for this vehicle, and `Paid::why` says why something stays aboard. The rest stays in the packet.
-4. `Transfer(company, x, y, packet)` instead leaves it for the next vehicle, and gives the share that is "not paid yet". Then put it on the platform.
+4. `Transfer(company, x, y, packet)` instead leaves it for the next vehicle, and gives the share that is "not paid yet" (all of what the way so far is worth, or less with `Setting::FirstShare`: then the last vehicle gets the rest). Then put it on the platform.
 5. Whatever disappears goes through `Lose`. What houses make comes from `Make`. So this is always true for each kind: made = in stores + waiting + on the way + delivered + lost.
 6. Goods from industries go to anybody who takes them. People and mail get their destination in `Arrive`, in `Packet::to`.
 

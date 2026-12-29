@@ -584,21 +584,32 @@ void Ships::Arrive(Ship &s, Scene &scene)
 	c.stop = this->StopOf(this->lists.at(s.list), s.order);
 	c.kmh = s.kmh;
 	c.age = (scene.economy.clock.day - s.built) / 365;
-	c.load = o->load; c.unload = o->unload;
-	bool cranes = false;
-	if (auto slab = layout.slabs.find(b.yard); slab != layout.slabs.end()) cranes = DockOf(slab->second.dock).cranes;
-	const int32_t length = s.Model().length;
-	for (Hold &h : s.holds) { h.from = 0; h.to = length; h.speed = s.Model().speed * (cranes ? 2 : 1); }
-	scene.stations.Begin(c, s.berth, length, s.holds, scene.economy);
+	c.load = o->load; c.unload = o->unload; c.refit = o->refit;
+	this->PlaceHolds(s, scene);
+	scene.stations.Begin(c, s.berth, s.Model().length, s.holds, scene.economy);
 	s.state = TrainState::AtStation;
 	s.visited = b.station;
 	this->CameTo(s, scene);
+}
+
+void Ships::PlaceHolds(Ship &s, const Scene &scene) const
+{
+	const Layout &layout = *scene.stations.Plan();
+	bool cranes = false;
+	if (auto b = layout.berths.find(s.berth); b != layout.berths.end()) if (auto slab = layout.slabs.find(b->second.yard); slab != layout.slabs.end()) cranes = DockOf(slab->second.dock).cranes;
+	for (Hold &h : s.holds) { h.from = 0; h.to = s.Model().length; h.speed = s.Model().speed * (cranes ? 2 : 1); }
 }
 
 void Ships::AtDock(Ship &s, Scene &scene)
 {
 	this->NoLonger(s);
 	const bool ready = scene.stations.Handle(s.caller, s.holds, scene.economy);
+	if (s.caller.phase == Caller::Phase::Changing) {
+		const Cargo before = s.kind;
+		if (this->Emptied(s)) { Answer a; if (!this->ChangeFor(s, s.caller.refit, scene, a, true)) s.caller.why = a.message; }
+		this->PlaceHolds(s, scene);
+		scene.stations.Changed(s.caller, s.holds, s.kind != before);
+	}
 	/* At a landing for everybody nobody keeps the others waiting: not for a full load, a timetable, or for ever. */
 	const int64_t tick = scene.economy.clock.tick;
 	bool sent = false;

@@ -257,7 +257,9 @@ private:
 	void Day(RealTrain &train, Scene &scene);
 	void Fit(RealTrain &train, Scene &scene);      ///< After a change of its cars.
 	void Replace(RealTrain &train, Scene &scene);
-	bool ChangeFor(RealTrain &train, Cargo kind, int car, Scene &scene, Answer &answer);
+	bool ChangeFor(RealTrain &train, Cargo kind, int car, Scene &scene, Answer &answer, bool stop = false); ///< Stop: at a station, for less money.
+	void ChangeHere(RealTrain &train, Scene &scene);
+	int32_t PlaceHolds(RealTrain &train) const; ///< Where each wagon stands beside the platform. Gives the length, in decimetres.
 	void Remove(uint32_t train, Scene &scene);
 	bool Fits(const std::vector<RailCar> &cars, const Scene &scene) const;
 	int Whole(const RealTrain &train, int from, int count, int &first) const; ///< With the sets that belong together.

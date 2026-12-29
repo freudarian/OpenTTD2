@@ -7,9 +7,6 @@
 
 namespace rv {
 
-/** Saves a kind of cargo that can also be NOTHING. */
-template <class A> void MaybeCargo(A &a, const Cargo &kind) { const uint8_t n = uint8_t(kind); a(n); }
-template <class A> void MaybeCargo(A &a, Cargo &kind) { uint8_t n = uint8_t(kind); a(n); kind = Known(Cargo(n)) ? Cargo(n) : NOTHING; }
 
 /* ---------------------------------------------------------------- Orders */
 
@@ -30,7 +27,7 @@ struct Order {
 	bool only_due = false;                 ///< Skipped when no service is due.
 	bool stay = false;                     ///< Stops there.
 	bool even = false;                     ///< Leaves with even distances to the others that share the list. For stations too.
-	Cargo refit = NOTHING;                 ///< Changes the wagons for this.
+	Cargo refit = NOTHING;                 ///< Changes the wagons for this. At a station too: after unloading, those that are empty. That costs less than in a depot.
 	/* A question: if (ask) is less than (or at least) the value, go on with order `jump`. */
 	Ask ask = Ask::Full;
 	bool less = true;
@@ -195,6 +192,7 @@ public:
 	std::string ModelName(uint8_t company, uint16_t model) const; ///< As this company calls it.
 	bool Hidden(uint8_t company, uint16_t model) const;
 	bool Sells(uint8_t company, uint16_t model, int32_t year) const; ///< This company can buy it: it is on sale, or was offered to this company first.
+	bool keeps = false;                    ///< Setting::OldModels, as it was when somebody last looked. Not saved.
 	const Offer *OfferFor(uint8_t company) const; ///< One that waits for an answer of this company, or null.
 	std::vector<std::string> OddOf(const OrderList &list, const Scene &scene) const; ///< What makes no sense in the orders.
 	struct Board { uint32_t train; int64_t tick; int32_t late; bool leaves; uint32_t to; };
@@ -258,6 +256,7 @@ protected:
 	static void NoLonger(Unit &unit) { if (unit.to_depot && (unit.caller.load == Loading::FullAll || unit.caller.load == Loading::FullAny)) unit.caller.load = Loading::Available; } ///< Called to a depot, it no longer waits for a full load.
 	void Vex(Unit &unit, Unit::Trouble trouble, Scene &scene);
 	bool Wear(Unit &unit, bool moving, Random &random, Scene &scene); ///< Each day. True: it breaks down now.
+	static bool Emptied(Unit &unit);       ///< Nothing is aboard, so it can be changed at a station. Otherwise it tells why not.
 	bool CameInside(Unit &unit, Cargo &refit); ///< A depot: goes on with the orders. True: it stays there.
 	void Serviced(Unit &unit, bool stay, Scene &scene);
 	void YearEnds(Scene &scene);

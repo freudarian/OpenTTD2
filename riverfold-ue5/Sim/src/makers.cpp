@@ -23,7 +23,7 @@ bool Dispatch::Sells(uint8_t company, uint16_t model, int32_t year) const
 {
 	if (model >= this->Wares()) return false;
 	const Ware w = this->WareOf(model);
-	if (year >= w.from && year <= w.until) return true;
+	if (year >= w.from && (year <= w.until || this->keeps)) return true;
 	for (const Offer &o : this->offers) if (o.model == model && o.taken && o.company == company) return true;
 	return false;
 }
@@ -33,6 +33,7 @@ void Dispatch::Makers(int32_t &known, bool quiet, Random &random, Scene &scene)
 {
 	Economy &e = scene.economy;
 	const int32_t year = e.Today().year, day = e.clock.day;
+	this->keeps = e.settings[Setting::OldModels];
 	if (year != known) {
 		if (known && !quiet) for (size_t i = 0; i < this->Wares(); i++) {
 			const Ware w = this->WareOf(i);

@@ -185,7 +185,7 @@ struct Hold {
 
 /** A visit of a vehicle to a station. A vehicle keeps one of these for its whole life, and saves it. */
 struct Caller {
-	enum class Phase : uint8_t { Away, Unloading, Loading, Done, COUNT };
+	enum class Phase : uint8_t { Away, Unloading, Loading, Done, Changing, COUNT }; ///< Changing: all is unloaded, and the vehicle changes its wagons for `refit` now. It says so with Stations::Changed.
 	/* The vehicle fills this in. */
 	uint32_t vehicle = 0;
 	uint8_t company = 0;
@@ -207,10 +207,11 @@ struct Caller {
 	int64_t last_tick = 0;
 	int64_t total = 0, earned = 0;         ///< Of this visit: the floating number, and for this vehicle.
 	std::string why;                       ///< What stops it from unloading or loading, for its window.
+	Cargo refit = NOTHING;                 ///< Set by the vehicle before Begin: what it wants to load here. NOTHING again when that is done.
 	template <class S, class A> static void Fields(S &s, A &a)
 	{
 		a(s.vehicle, s.company, s.fleet, s.line, s.stop, s.kmh, s.age, s.load, s.unload, s.phase, s.station, s.berth, s.since, s.window, s.windows, s.shift, s.idle);
-		a(s.last_station, s.last_stop, s.last_tick, s.total, s.earned, s.why);
+		a(s.last_station, s.last_stop, s.last_tick, s.total, s.earned, s.why); if (a.version >= 7) MaybeCargo(a, s.refit);
 	}
 };
 
@@ -330,6 +331,7 @@ public:
 	void SetLine(uint32_t id, uint8_t company, const std::vector<uint32_t> &stops, int vehicles, int kmh); ///< Whenever the list or the number of vehicles changes.
 	void DropLine(uint32_t id);
 	void Begin(Caller &caller, uint32_t berth, int32_t train_length, std::vector<Hold> &holds, Economy &economy); ///< It stands still. Length in decimetres.
+	void Changed(Caller &caller, const std::vector<Hold> &holds, bool any); ///< After Phase::Changing, with the new holds. Any: something was changed, and that took time.
 	bool Handle(Caller &caller, std::vector<Hold> &holds, Economy &economy); ///< In each tick. True when it may leave.
 	void Leave(Caller &caller, std::vector<Hold> &holds, Economy &economy);  ///< Also when it is sent away early.
 	void Vanish(Caller &caller, std::vector<Hold> &holds, Economy &economy); ///< Sold or crashed: everything aboard is lost.

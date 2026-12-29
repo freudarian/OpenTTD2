@@ -1,5 +1,6 @@
 // Riverfold: tools for land and water: an area to clear, brushes, trees, land to buy, signs and rivers.
 #include "toolkit.h"
+#include "firm.h"
 #include "rv/canal.h"
 #include <algorithm>
 
@@ -246,9 +247,17 @@ static Preview LandWork(const Ground &g, const Terrain &land, const Hand &h)
 
 /* ---------------------------------------------------------------- Signs */
 
+/** The colours of a sign: 0 is that of the company. */
+static std::vector<Option> SignColours(int now)
+{
+	std::vector<Option> out{{0, "Companies", "Of the company"}};
+	for (int i = 0; i < COLOURS; i++) { out.push_back({i + 1, "", PaintName(i)}); out.back().colour = i; }
+	for (Option &o : out) o.now = o.value == now;
+	return out;
+}
 static Sheet SignPanel(const World &w, const Ask &ask)
 {
-	Sheet s = Panel(ask, {}, {Toggle(10, ask, 0, false, "Hidden", "Only for us", "Other companies do not see new signs")}, {"Click on the land to put a sign there. Click on one of your signs to change it.", "Pull a sign to move it."});
+	Sheet s = Panel(ask, {}, {Toggle(10, ask, 0, false, "Hidden", "Only for us", "Other companies do not see new signs"), Choice(11, ask, 1, "Colours", "Of the company", "The colour of new signs", SignColours(std::clamp(ask.Filter(1), 0, COLOURS)))}, {"Click on the land to put a sign there. Click on one of your signs to change it.", "Pull a sign to move it."});
 	Part table;
 	table.kind = Part::Kind::Table; table.title = "Your signs"; table.empty = "You have no signs yet.";
 	table.columns = {Title(ask, 0, "Sign", "A long name for a place", false, true)};
@@ -262,7 +271,10 @@ static Sheet SignPanel(const World &w, const Ask &ask)
 		Act go;
 		go.look = Look{{Metres(x.x), Metres(x.y)}, 400};
 		r.act = go;
-		r.buttons = {Press(1, "Bin", "", "Take this sign away", Send(ask, {By(ask, PutSign{x.id, x.x, x.y, "", x.own})}, "The sign is gone"))};
+		if (x.colour) r.cells[0].colour = x.colour - 1;
+		Input paint;
+		paint.need = Need::Pick; paint.question = "The colour of this sign"; paint.options = SignColours(x.colour);
+		r.buttons = {Press(2, "Colours", "", "Another colour", paint, [ask, x](const Given &g) { return Send(ask, {By(ask, PutSign{x.id, x.x, x.y, x.text, x.own, uint8_t(g.number)})}); }), Press(1, "Bin", "", "Take this sign away", Send(ask, {By(ask, PutSign{x.id, x.x, x.y, "", x.own})}, "The sign is gone"))};
 		table.rows.push_back(std::move(r));
 	}
 	s.from = table.from;
@@ -281,15 +293,15 @@ static Preview SignWork(const Ground &g, const Terrain &, const Hand &h)
 	if (g.map && !g.map->Inside(h.at.x, h.at.y)) return Fail("A sign", "This is beyond the edge of the map.");
 	if (near && h.Pulls()) {
 		p.what = "Move \"" + near->text + "\""; p.marks = {Spot({h.at.x, h.at.y, 0}, "Sign", Tone::Good, near->text)};
-		p.commands = {By(h.ask, PutSign{near->id, Mm(h.at.x), Mm(h.at.y), near->text, near->own})};
+		p.commands = {By(h.ask, PutSign{near->id, Mm(h.at.x), Mm(h.at.y), near->text, near->own, near->colour})};
 		return p;
 	}
-	const Sign now = near ? *near : Sign{0, g.company, Mm(h.at.x), Mm(h.at.y), "", Yes(h.ask, 0, false)};
+	const Sign now = near ? *near : Sign{0, g.company, Mm(h.at.x), Mm(h.at.y), "", Yes(h.ask, 0, false), uint8_t(std::clamp(h.ask.Filter(1), 0, COLOURS))};
 	p.what = near ? near->text : "A new sign";
 	p.marks = {Spot({Metres(now.x), Metres(now.y), 0}, "Sign", Tone::Good, now.text)};
 	Input in;
 	in.need = Need::Text; in.question = near ? "Other words. Leave it empty to take the sign away" : "What must stand on the sign?"; in.text = now.text; in.filled = !near;
-	p.ask = Press(1, "Sign", near ? "Change" : "Put it here", near ? "Other words on this sign" : "A sign on this place", in, [ask = h.ask, now](const Given &given) { return Send(ask, {By(ask, PutSign{now.id, now.x, now.y, given.text, now.own})}); });
+	p.ask = Press(1, "Sign", near ? "Change" : "Put it here", near ? "Other words on this sign" : "A sign on this place", in, [ask = h.ask, now](const Given &given) { return Send(ask, {By(ask, PutSign{now.id, now.x, now.y, given.text, now.own, now.colour})}); });
 	return p;
 }
 

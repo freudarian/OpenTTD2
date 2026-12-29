@@ -28,7 +28,8 @@ struct Sign {
 	int32_t x = 0, y = 0;                  ///< Millimetres.
 	std::string text;                      ///< 1 to 60 letters.
 	bool own = false;                      ///< Only for the company itself.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.company, s.x, s.y, s.text, s.own); }
+	uint8_t colour = 0;                    ///< One more than a number of the palette of COLOURS. 0: that of the company.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.company, s.x, s.y, s.text, s.own); a.Since(7, s.colour); }
 };
 
 /** Lines that a company has drawn and not built yet: the way around the hill and the one through it, or a bridge for when there is money. */
@@ -46,7 +47,7 @@ constexpr int KEPT_MOST = 100, KEPT_DRAFTS = 200; ///< For each company, and in 
 /** All empty squares that touch this rectangle, or as many as there is money for. Millimetres. */
 struct BuyLand { int32_t ax = 0, ay = 0, bx = 0, by = 0; bool sell = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.ax, s.ay, s.bx, s.by, s.sell); } };
 /** A new sign (id 0), or other words or another place for one that exists. Without text it goes away. */
-struct PutSign { uint32_t id = 0; int32_t x = 0, y = 0; std::string text; bool own = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.x, s.y, s.text, s.own); } };
+struct PutSign { uint32_t id = 0; int32_t x = 0, y = 0; std::string text; bool own = false; uint8_t colour = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.x, s.y, s.text, s.own); a.Since(7, s.colour); } };
 /** Keeps drafts for later (id 0), or puts others in the place of those that were kept. Without drafts it is thrown away. To build a part: Build it, and keep the rest. */
 struct KeepDrafts { uint32_t id = 0; std::string name; std::vector<Draft> drafts; template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.name, s.drafts); } };
 /** Everything in a rectangle goes, except what cannot. Roads and tracks are cut at its sides. Millimetres. */

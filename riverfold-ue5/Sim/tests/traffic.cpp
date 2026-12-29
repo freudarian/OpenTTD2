@@ -303,6 +303,16 @@ static void TestStops()
 	Check(copy.ok && t.V(copy.id).list == t.V(truck).list, "a copy shares its orders");
 	Check(t.Do(RefitRoad{copy.id, Cargo::Wood}).ok && t.V(copy.id).holds[0].kind == Cargo::Wood, "another body for wood", t.V(copy.id).holds[0].room);
 	Check(!t.Do(SellRoad{truck}).ok, "a truck on the road cannot be sold");
+	{
+		/* It changes its body on the way, where it is empty. */
+		Order there = t.To(mine, Loading::FullAll), back = t.To(power);
+		there.refit = Cargo::Coal; back.refit = Cargo::Wood;
+		t.Do(SetOrders{copy.id, {there, back}});
+		t.Do(RunTrain{copy.id, true});
+		int turns = 0;
+		Cargo now = t.V(copy.id).kind;
+		Check(t.Run(30000, [&] { if (t.V(copy.id).kind != now) { now = t.V(copy.id).kind; turns++; } }) && turns >= 3, "a truck changes for coal and wood in turn", turns);
+	}
 }
 
 static void TestLanes()

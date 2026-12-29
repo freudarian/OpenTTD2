@@ -148,13 +148,13 @@ template <> Answer Ships::Run(uint8_t company, const CopyShip &c, Scene &scene)
 	if (c.share) { this->Clean(); scene.stations.DropLine(empty); }
 	return a;
 }
-bool Ships::ChangeFor(Ship &v, Cargo kind, Scene &scene, Answer &a)
+bool Ships::ChangeFor(Ship &v, Cargo kind, Scene &scene, Answer &a, bool stop)
 {
 	const ShipModel &m = v.Model();
 	if (!m.Takes(kind)) { a = No(std::string("The ") + m.name + " cannot carry " + (kind == NOTHING ? "this" : SpecOf(kind).name) + "."); return false; }
 	a = {true, "", 0, v.id};
 	if (v.kind == kind) return true;
-	const int64_t cost = scene.economy.Cost(m.price / 12, Setting::BuildingCosts);
+	const int64_t cost = scene.economy.Cost(m.price / (stop ? REFIT_STOP : REFIT_DEPOT), Setting::BuildingCosts);
 	if (std::string why = scene.economy.CannotPay(v.company, cost); !why.empty()) { a = No(why); return false; }
 	scene.economy.Post(v.company, Row::NewVehicles, -cost, {Reason::Type::Vehicle, v.id});
 	v.kind = kind; a.cost = cost;
@@ -199,6 +199,7 @@ Answer Ships::ToDepot(uint8_t company, uint32_t unit, bool stay, Scene &scene) {
 Answer Ships::Do(uint8_t company, const ShipCommand &command, Scene &scene)
 {
 	if (!scene.economy.companies.contains(company)) return No("This company no longer exists.");
+	this->keeps = scene.economy.settings[Setting::OldModels];
 	if (this->seen != scene.stations.Plan()) this->Watch(scene);
 	return std::visit([&](const auto &one) {
 		if constexpr (requires { this->Shared(company, one, scene); }) return this->Shared(company, one, scene);

@@ -648,8 +648,15 @@ void Railway::Arrive(RealTrain &t, Scene &scene)
 	int32_t built = scene.economy.clock.day;
 	for (const RailCar &car : t.cars) built = std::min(built, car.built);
 	c.age = (scene.economy.clock.day - built) / 365;
-	c.load = call ? Loading::Available : o->load; c.unload = call ? Unloading::Accepted : o->unload;
-	/* Where each wagon stands now. */
+	c.load = call ? Loading::Available : o->load; c.unload = call ? Unloading::Accepted : o->unload; c.refit = call ? NOTHING : o->refit;
+	scene.stations.Begin(c, goal, this->PlaceHolds(t), t.holds, scene.economy);
+	t.state = TrainState::AtStation;
+	t.visited = b->second.station;
+	if (call) t.calls_at = call; else this->CameTo(t, scene);
+}
+
+int32_t Railway::PlaceHolds(RealTrain &t) const
+{
 	int32_t whole = 0;
 	for (const RailCar &car : t.cars) whole += TrainModels()[car.model].length;
 	int32_t place = 0;
@@ -659,16 +666,38 @@ void Railway::Arrive(RealTrain &t, Scene &scene)
 		if (h < t.holds.size() && t.hold_car[h] == i) { t.holds[h].from = t.flipped ? whole - place - length : place; t.holds[h].to = t.holds[h].from + length; h++; }
 		place += length;
 	}
-	scene.stations.Begin(c, goal, whole, t.holds, scene.economy);
-	t.state = TrainState::AtStation;
-	t.visited = b->second.station;
-	if (call) t.calls_at = call; else this->CameTo(t, scene);
+	return whole;
+}
+
+/** Changes the empty wagons that can carry what the order wants. The others keep what they have. */
+void Railway::ChangeHere(RealTrain &t, Scene &scene)
+{
+	const Cargo kind = t.caller.refit;
+	bool any = false, can = false, full = false;
+	for (size_t i = 0; i < t.cars.size(); i++) {
+		const TrainModel &m = TrainModels()[t.cars[i].model];
+		if (m.room <= 0 || !m.Takes(kind)) continue;
+		can = true;
+		if (t.cars[i].kind == kind) continue;
+		bool empty = true;
+		for (size_t h = 0; h < t.holds.size(); h++) if (t.hold_car[h] == i) empty = t.holds[h].load.Amount() == 0;
+		if (!empty) { full = true; continue; }
+		Answer a;
+		if (!this->ChangeFor(t, kind, int(i), scene, a, true)) { t.caller.why = a.message; break; }
+		any = true;
+	}
+	if (!can) t.caller.why = std::string("No wagon of this train can carry ") + SpecOf(kind).name + ".";
+	else if (full && t.caller.why.empty()) t.caller.why = "Some wagons are not empty, so they were not changed.";
+	this->PlaceHolds(t);
+	scene.stations.Changed(t.caller, t.holds, any);
 }
 
 void Railway::AtStation(RealTrain &t, Scene &scene)
 {
 	this->NoLonger(t);
-	if (!scene.stations.Handle(t.caller, t.holds, scene.economy)) return;
+	const bool ready = scene.stations.Handle(t.caller, t.holds, scene.economy);
+	if (t.caller.phase == Caller::Phase::Changing) this->ChangeHere(t, scene);
+	if (!ready) return;
 	if (t.stopped || (!t.calls_at && !this->MayGo(t, scene))) return;
 	const int64_t earned = t.caller.earned;
 	scene.stations.Leave(t.caller, t.holds, scene.economy);

@@ -250,7 +250,7 @@ private:
 	void Day(Plane &plane, Scene &scene);
 	void Replace(Plane &plane, Scene &scene);
 	void Remove(uint32_t id, Scene &scene);
-	bool ChangeFor(Plane &plane, Cargo kind, Scene &scene, Answer &answer);
+	bool ChangeFor(Plane &plane, Cargo kind, Scene &scene, Answer &answer, bool stop = false);
 	Answer Buy(uint8_t company, uint32_t field, uint16_t model, Cargo kind, Scene &scene);
 	template <class T> Answer Run(uint8_t company, const T &command, Scene &scene);
 	bool Healthy(const Layout &layout) const;
