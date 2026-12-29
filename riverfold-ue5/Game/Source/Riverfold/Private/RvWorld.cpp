@@ -158,6 +158,21 @@ static TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> TakeInfos(const World& W)
 		for (const Order& O : I.Orders) I.OrderNames.Add(Text(Fleet->NameOf(O, Scene)));
 		for (const std::string& O : Fleet->OddOf(L->second, Scene)) I.Odd.Add(Text(O));
 	}
+	if (const Planes* Air = W.Air()) for (const auto& [Id, S] : Air->planes)
+	{
+		if (S.company != 1 || S.model >= PlaneModels().size()) continue;
+		FRvTrainInfo& I = Out->Trains.AddDefaulted_GetRef();
+		I.bPlane = true; I.Models.Add(S.model);
+		I.Id = Id; I.Depot = S.depot; I.Name = Text(S.name); I.Status = Text(Air->StatusOf(S, Scene));
+		I.bStopped = S.stopped; I.bInDepot = !Air->Out(S); I.bToDepot = S.to_depot;
+		I.Kmh = FMath::RoundToInt32(S.speed * 3.6); I.Most = WorldSpeed(S.Model().kmh, 3); I.Full = Stations::FullOf(S.holds); I.Order = S.order;
+		I.Earned = S.earned; I.Cost = S.cost; I.Value = Air->ValueOf(S);
+		const auto L = Air->lists.find(S.list);
+		if (L == Air->lists.end()) continue;
+		I.Orders = L->second.orders;
+		for (const Order& O : I.Orders) I.OrderNames.Add(Text(Air->NameOf(O, Scene)));
+		for (const std::string& O : Air->OddOf(L->second, Scene)) I.Odd.Add(Text(O));
+	}
 	for (const auto& [Id, S] : W.Stops()->all)
 	{
 		FRvStationInfo& I = Out->Stations.AddDefaulted_GetRef();
@@ -372,6 +387,18 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRv
 	M->Longest = Rail.LongestOf(1);
 	M->Wrecks = Rail.wrecks;
 	TakeRoads(W, Before, *M);
+	if (const Planes* Air = W.Air())
+	{
+		for (const auto& [Id, S] : Air->planes)
+		{
+			if (!Air->Out(S) || S.model >= PlaneModels().size()) continue;
+			FRvPlaneView& V = M->Planes.AddDefaulted_GetRef();
+			V.Id = Id; V.Field = S.field; V.Model = S.model; V.Company = S.company; V.Phase = uint8(S.phase); V.Place = S.place;
+			V.Speed = float(S.speed); V.Bank = float(Air->BankOf(S)); V.Pitch = float(Air->PitchOf(S));
+			V.Z = S.z; V.P = FVector2D(S.p.x, S.p.y); V.Dir = FVector2D(S.dir.x, S.dir.y);
+		}
+		for (const AirWreck& K : Air->wrecks) M->AirWrecks.Add({K.model, FVector(K.p.x, K.p.y, K.p.z), FVector2D(K.dir.x, K.dir.y)});
+	}
 	if (const Ships* Fleet = W.Fleet())
 	{
 		M->Harbours = Fleet->Harbour();

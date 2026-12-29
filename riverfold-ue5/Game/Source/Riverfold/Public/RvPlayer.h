@@ -14,7 +14,7 @@ class UCameraComponent;
 enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDrawTrack, RvStation, RvDepot, RvSignal, RvTrain, RvRemove, RvUndo, RvTools };
 
 /** What the buttons of the windows do. */
-enum class ERvAct : uint8 { OpenTrain, OpenDepot, Back, Close, Page, Add, Less, Buy, Run, Turn, Pass, ToDepot, Sell, Copy, Watch, Orders, Skip, Forget, Wait, Goto, Sheet, Town, Works, Station, Place, Borrow, Repay, Ask, ClosePage, PagePlace, OpenYard, BuyRoad, OpenShipyard, BuyShip };
+enum class ERvAct : uint8 { OpenTrain, OpenDepot, Back, Close, Page, Add, Less, Buy, Run, Turn, Pass, ToDepot, Sell, Copy, Watch, Orders, Skip, Forget, Wait, Goto, Sheet, Town, Works, Station, Place, Borrow, Repay, Ask, ClosePage, PagePlace, OpenYard, BuyRoad, OpenShipyard, BuyShip, OpenHangar, BuyPlane };
 /** The windows for the company and the world. */
 enum ERvSheet { RvNoSheet, RvMoney, RvTowns, RvWorksList, RvStations, RvNews, RvOneTown, RvOneWorks };
 struct FRvButton { FBox2D Box; ERvAct Act; int32 Value; };
@@ -59,7 +59,10 @@ public:
 	bool bCanal = false;               ///< The road tool draws a canal.
 	rv::Kind DrawKind() const { return Tool == RvDrawTrack ? rv::Kind::Track : bCanal ? rv::Kind::Canal : rv::Kind::Road; }
 	int32 DepotKind = 0;               ///< 0 for trains, 1 for buses and trucks, 2 for trams.
+	double AirTurn = 0;                ///< Degrees: the direction in which aircraft fly at a new airport.
+	bool bAirMirror = false;           ///< Its terminal lies on the other side.
 	int32 StopSort = 0, Bays = 4;      ///< 0 a railway station, 1 a bus stop, 2 a truck stop, 3 a yard for buses, 4 a yard for trucks.
+	bool bHangar = false;              ///< The depot of the window is an airport with a hangar: its number is that of the airport.
 	bool bShipyard = false;            ///< The depot of the window is a shipyard.
 	bool bYard = false;                ///< The depot of the window stands beside a road.
 	bool bAlong = false, bOther = false, bOneWay = false, bBoth = false, bRow = false;
@@ -77,7 +80,7 @@ public:
 	double PaperUntil = 0;
 	FBox2D Window = FBox2D(ForceInit);
 	const FRvTrainInfo* Info(uint32 Id) const;
-	void OpenDepot(uint32 Id, bool bRoad = false, bool bShip = false);
+	void OpenDepot(uint32 Id, bool bRoad = false, bool bShip = false, bool bAir = false);
 	bool Sent(const rv::Result& R, const TCHAR* Done);
 	bool CommandRoad(const rv::TrafficCommand& What, const TCHAR* Done);
 	FString Message;                   ///< Shown for a few seconds.
@@ -120,6 +123,7 @@ private:
 	void ShootRoads(float Delta);
 	void ShootCanals(float Delta);
 	void ShootShips(float Delta);
+	void ShootAir(float Delta);
 	void Film(float Delta);
 	FVector2D Stage = FVector2D::ZeroVector;
 	double StageTurn = 0;
@@ -132,6 +136,7 @@ private:
 	FVector Focus = FVector::ZeroVector, WantedFocus = FVector::ZeroVector;
 	double Distance = 700, WantedDistance = 700, Yaw = -60, WantedYaw = -60, Pitch = -35, WantedPitch = -35;
 	double Level = 0, FocusHeight = 0;
+	double Aloft = 0;                  ///< How high above the land the camera looks: at an aircraft that it follows.
 	FVector2D Mouse = FVector2D::ZeroVector;
 	bool bDragging = false;
 	double Dragged = 0;

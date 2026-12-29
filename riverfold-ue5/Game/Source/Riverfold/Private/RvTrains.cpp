@@ -28,17 +28,27 @@ void ARvPlayer::UseRails(const FVector2D& At)
 	const bool bPressed = Hit(EKeys::LeftMouseButton), bDown = PC->IsInputKeyDown(EKeys::LeftMouseButton);
 	FRvWish Wish;
 	/* B goes through the kinds: for trains, or for what drives on roads. */
-	if (Tool == RvStation && Hit(EKeys::B)) { StopSort = (StopSort + 1) % 8; bChain = false; }
+	if (Tool == RvStation && Hit(EKeys::B)) { StopSort = (StopSort + 1) % 14; bChain = false; }
 	if (Tool == RvDepot && Hit(EKeys::B)) DepotKind = (DepotKind + 1) % 5;
 	if (Tool == RvStation && StopSort)
 	{
-		if (Hit(EKeys::R)) Bays = FMath::Min(10, Bays + 1);
-		if (Hit(EKeys::F)) Bays = FMath::Max(2, Bays - 1);
+		if (StopSort < 8 && Hit(EKeys::R)) Bays = FMath::Min(10, Bays + 1);
+		if (StopSort < 8 && Hit(EKeys::F)) Bays = FMath::Max(2, Bays - 1);
+		if (StopSort >= 8 && Hit(EKeys::R)) AirTurn = FMath::Fmod(AirTurn + 15, 360.0);
+		if (StopSort >= 8 && Hit(EKeys::F)) AirTurn = FMath::Fmod(AirTurn + 345, 360.0);
+		if (StopSort >= 8 && Hit(EKeys::C)) bAirMirror = !bAirMirror;
 		Wish.bStation = true;
 		StationDraft& D = Wish.Station;
-		D.kind = StopSort >= 5 ? StopKind::Dock : StopSort == 2 || StopSort == 4 ? StopKind::Truck : StopKind::Bus;
+		D.kind = StopSort >= 8 ? StopKind::Air : StopSort >= 5 ? StopKind::Dock : StopSort == 2 || StopSort == 4 ? StopKind::Truck : StopKind::Bus;
 		D.ax = D.bx = Mm(At.X); D.ay = D.by = Mm(At.Y);
-		D.bays = StopSort >= 5 ? uint8(StopSort - 4) : StopSort >= 3 ? uint8(Bays) : 0;
+		D.bays = StopSort >= 8 ? uint8(StopSort - 7) : StopSort >= 5 ? uint8(StopSort - 4) : StopSort >= 3 ? uint8(Bays) : 0;
+		if (StopSort >= 8)
+		{
+			/* Its middle is here, and aircraft fly in the chosen direction. */
+			D.field.mirror = bAirMirror;
+			D.has_dir = true;
+			D.dx = Mm(At.X + 1000 * FMath::Cos(FMath::DegreesToRadians(AirTurn))); D.dy = Mm(At.Y + 1000 * FMath::Sin(FMath::DegreesToRadians(AirTurn)));
+		}
 	}
 	else if (Tool == RvDepot && DepotKind >= 3)
 	{
@@ -114,6 +124,7 @@ void ARvPlayer::UseRails(const FVector2D& At)
 		OpenDepot(R.id, true);
 		Tell(DepotKind == 2 ? TEXT("The depot is ready. Choose a tram.") : TEXT("The depot is ready. Choose a bus or a truck."), true);
 	}
+	else if (Tool == RvStation && StopSort >= 8) Tell(TEXT("The airport is ready"), true);
 	else if (Tool == RvStation && StopSort >= 5) Tell(TEXT("The dock is ready"), true);
 	else if (Tool == RvStation && StopSort) Tell(StopSort >= 3 ? TEXT("The yard is ready") : TEXT("The stop is ready"), true);
 	else if (Tool == RvDepot)
@@ -127,7 +138,7 @@ void ARvPlayer::UseRails(const FVector2D& At)
 	else Tell(TEXT("The station is ready"), true);
 }
 
-void ARvPlayer::OpenDepot(uint32 Id, bool bRoad, bool bShip) { bShipyard = bShip; bYard = bRoad; Depot = Id; Chosen = 0; Basket.Empty(); bOrdering = false; ShopPage = 0; }
+void ARvPlayer::OpenDepot(uint32 Id, bool bRoad, bool bShip, bool bAir) { bHangar = bAir; bShipyard = bShip; bYard = bRoad; Depot = Id; Chosen = 0; Basket.Empty(); bOrdering = false; ShopPage = 0; }
 
 /** A click on the land without a building tool: a train, a depot or a station. */
 void ARvPlayer::Select(const FVector2D& At)
@@ -155,7 +166,8 @@ void ARvPlayer::Select(const FVector2D& At)
 		Order O;
 		O.target = Best->Id;
 		List.push_back(O);
-		if (RvFleetOf(Chosen) == 2) Sent(World->Do(ShipCommand{SetOrders{Chosen, List}}), *(TEXT("Next stop: ") + Best->Name));
+		if (RvFleetOf(Chosen) == 3) Sent(World->Do(PlaneCommand{SetOrders{Chosen, List}}), *(TEXT("Next stop: ") + Best->Name));
+		else if (RvFleetOf(Chosen) == 2) Sent(World->Do(ShipCommand{SetOrders{Chosen, List}}), *(TEXT("Next stop: ") + Best->Name));
 		else if (RvFleetOf(Chosen) == 1) CommandRoad(SetOrders{Chosen, List}, *(TEXT("Next stop: ") + Best->Name));
 		else Command(SetOrders{Chosen, List}, *(TEXT("Next stop: ") + Best->Name));
 		return;
@@ -168,7 +180,14 @@ void ARvPlayer::Select(const FVector2D& At)
 		if (const double Far = FVector2D::Distance(At, FVector2D(V.Holds[0] + V.Holds.Last()) / 2); Far < Near) { Near = Far; Found = V.Id; }
 	for (const FRvShipView& V : Now.Ships) if (V.Company == 1)
 		if (const double Far = FVector2D::Distance(At, V.P) - ShipModels()[V.Model].length / 25.0; Far < Near) { Near = Far; Found = V.Id; }
+	for (const FRvPlaneView& V : Now.Planes) if (V.Company == 1)
+		if (const double Far = FVector2D::Distance(At, V.P) - PlaneModels()[V.Model].length / 25.0; Far < Near) { Near = Far; Found = V.Id; }
 	if (Found) { ChooseTool(RvTrain); Chosen = Found; Depot = 0; return; }
+	/* A hangar of an airport: its window sells aircraft. */
+	if (Now.Layout) for (const auto& [Id, S] : Now.Layout->slabs) if (S.field.size && S.field.hangars && !S.rig)
+		if (const FRvStationInfo* I = Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == S.station; }); I && I->Company == 1)
+			if (const FieldPtr Plan = PlanOf(S)) for (int32 H = 0; H < int32(S.field.hangars) && H < int32(Plan->slots.size()); H++)
+				if (const Vec2 Q = Plan->links[Plan->slots[H]].line.back(); FVector2D::Distance(At, FVector2D(Q.x, Q.y)) < 40) { ChooseTool(RvTrain); OpenDepot(Id, false, false, true); return; }
 	if (Now.Harbours) for (const auto& [Id, Y] : Now.Harbours->yards) if (Y.company == 1 && FVector2D::Distance(At, FVector2D(Y.p.x, Y.p.y)) < 30) { ChooseTool(RvTrain); OpenDepot(Id, false, true); return; }
 	if (Now.Lanes) for (const auto& [Id, Y] : Now.Lanes->streets->yards) if (Y.company == 1 && InYard(Y, {At.X, At.Y}, FMath::Max(2.0, Distance * 0.008))) { ChooseTool(RvTrain); OpenDepot(Id, true); return; }
 	for (const auto& [Id, D] : Now.Rails->depots) if (InDepot(D, {At.X, At.Y}, FMath::Max(4.0, Distance * 0.008))) { ChooseTool(RvTrain); OpenDepot(Id); return; }
@@ -215,12 +234,23 @@ void ARvPlayer::Press(const FRvButton& B)
 {
 	const FRvTrainInfo* T = Info(Chosen);
 	/* Orders and starting are the same for everything; the rest has its own commands. */
-	const bool bRoad = RvFleetOf(Chosen) == 1, bShip = RvFleetOf(Chosen) == 2;
-	auto Send = [&](const auto& What, const TCHAR* Done) { return bShip ? Sent(World->Do(ShipCommand{What}), Done) : bRoad ? CommandRoad(TrafficCommand{What}, Done) : Command(TrainCommand{What}, Done); };
+	const bool bRoad = RvFleetOf(Chosen) == 1, bShip = RvFleetOf(Chosen) == 2, bPlane = RvFleetOf(Chosen) == 3;
+	auto Send = [&](const auto& What, const TCHAR* Done) { return bPlane ? Sent(World->Do(PlaneCommand{What}), Done) : bShip ? Sent(World->Do(ShipCommand{What}), Done) : bRoad ? CommandRoad(TrafficCommand{What}, Done) : Command(TrainCommand{What}, Done); };
 	switch (B.Act)
 	{
 		case ERvAct::OpenYard: OpenDepot(B.Value, true); break;
 		case ERvAct::OpenShipyard: OpenDepot(B.Value, false, true); break;
+		case ERvAct::OpenHangar: OpenDepot(B.Value, false, false, true); break;
+		case ERvAct::BuyPlane:
+		{
+			const Result R = World->Do(PlaneCommand{BuyPlane{Depot, uint16(B.Value), NOTHING}});
+			if (!R.ok) { Tell(Text(R.message), false); break; }
+			Chosen = R.id;
+			Depot = 0;
+			bOrdering = true;
+			Tell(TEXT("Now click on the airports where it must call, one after another"), true);
+			break;
+		}
 		case ERvAct::BuyShip:
 		{
 			const Result R = World->Do(ShipCommand{BuyShip{Depot, uint16(B.Value), NOTHING}});
@@ -260,11 +290,11 @@ void ARvPlayer::Press(const FRvButton& B)
 			break;
 		}
 		case ERvAct::Run: if (T) { bOrdering = false; Send(RunTrain{Chosen, T->bStopped}, T->bStopped ? TEXT("It leaves") : TEXT("It stops")); } break;
-		case ERvAct::Turn: if (bShip) break; else if (bRoad) CommandRoad(TurnRoad{Chosen}, TEXT("It turns around where there is room")); else Command(TurnTrain{Chosen}, TEXT("The train turns around")); break;
+		case ERvAct::Turn: if (bShip || bPlane) break; else if (bRoad) CommandRoad(TurnRoad{Chosen}, TEXT("It turns around where there is room")); else Command(TurnTrain{Chosen}, TEXT("The train turns around")); break;
 		case ERvAct::Pass: Command(PassRed{Chosen}, TEXT("It goes on past the red signal. Take care!")); break;
-		case ERvAct::ToDepot: if (T) Send(SendToDepot{Chosen, T->bToDepot}, T->bToDepot ? TEXT("It goes on with its orders") : TEXT("It goes to the nearest depot")); break;
-		case ERvAct::Sell: if (bShip ? Sent(World->Do(ShipCommand{SellShip{Chosen}}), TEXT("The ship is sold")) : bRoad ? CommandRoad(SellRoad{Chosen}, TEXT("It is sold")) : Command(SellCars{Chosen, 0, 0}, TEXT("The train is sold"))) Chosen = 0; break;
-		case ERvAct::Copy: if (T) { const Result R = bShip ? World->Do(ShipCommand{CopyShip{Chosen, T->Depot, true}}) : bRoad ? World->Do(TrafficCommand{CopyRoad{Chosen, T->Depot, true}}) : World->Do(TrainCommand{CopyTrain{Chosen, T->Depot, true}}); Tell(R.ok ? TEXT("The same train again, with the same orders") : Text(R.message), R.ok); if (R.ok) Chosen = R.id; } break;
+		case ERvAct::ToDepot: if (T) Send(SendToDepot{Chosen, T->bToDepot}, T->bToDepot ? TEXT("It goes on with its orders") : bPlane ? TEXT("It flies to the nearest hangar") : TEXT("It goes to the nearest depot")); break;
+		case ERvAct::Sell: if (bPlane ? Sent(World->Do(PlaneCommand{SellPlane{Chosen}}), TEXT("The aircraft is sold")) : bShip ? Sent(World->Do(ShipCommand{SellShip{Chosen}}), TEXT("The ship is sold")) : bRoad ? CommandRoad(SellRoad{Chosen}, TEXT("It is sold")) : Command(SellCars{Chosen, 0, 0}, TEXT("The train is sold"))) Chosen = 0; break;
+		case ERvAct::Copy: if (T) { const Result R = bPlane ? World->Do(PlaneCommand{CopyPlane{Chosen, T->Depot, true}}) : bShip ? World->Do(ShipCommand{CopyShip{Chosen, T->Depot, true}}) : bRoad ? World->Do(TrafficCommand{CopyRoad{Chosen, T->Depot, true}}) : World->Do(TrainCommand{CopyTrain{Chosen, T->Depot, true}}); Tell(R.ok ? TEXT("The same train again, with the same orders") : Text(R.message), R.ok); if (R.ok) Chosen = R.id; } break;
 		case ERvAct::Watch: bFollow = !bFollow; if (bFollow) WantedDistance = FMath::Min(WantedDistance, 160.0); break;
 		case ERvAct::Orders: bOrdering = !bOrdering; break;
 		case ERvAct::Skip: Send(SkipTo{Chosen, B.Value}, nullptr); break;
@@ -323,6 +353,44 @@ void ARvHud::DrawTrains(ARvPlayer& P, float S)
 	}
 	float Y = Top + 9 * S;
 	const std::vector<TrainModel>& Models = TrainModels();
+	if (P.Depot && P.bHangar)
+	{
+		const Slab* D = nullptr;
+		if (Now.Layout) if (const auto F = Now.Layout->slabs.find(P.Depot); F != Now.Layout->slabs.end() && F->second.field.hangars) D = &F->second;
+		if (!D) { P.Depot = 0; return; }
+		const FieldSpec& Spec = FieldOf(D->field.size);
+		const std::vector<PlaneModel>& All = PlaneModels();
+		/* What is sold now and fits here: helicopters at a field for helicopters, and aircraft that are not too large for the stands. */
+		TArray<int32> Shop;
+		for (int32 i = 0; i < int32(All.size()); i++) if (OnSale(All[i], Now.Date.year) && (Spec.length > 0 || All[i].Rises()) && Fits(Spec, All[i].span / 10.0, All[i].length / 10.0)) Shop.Add(i);
+		TArray<const FRvTrainInfo*> Inside;
+		for (const FRvTrainInfo& T : Now.Infos->Trains) if (T.bPlane && T.bInDepot && T.Depot == P.Depot) Inside.Add(&T);
+		const int32 Seen = FMath::Min(6, Inside.Num());
+		Open(150 + FMath::Max(1, Shop.Num()) * 44 + Seen * 29);
+		const FRvStationInfo* Name = Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == D->station; });
+		Line((Name ? Name->Name : FString(TEXT("Airport"))) + TEXT(": hangar"), Y, Warm, 1.25f);
+		Y += 34 * S;
+		for (int32 i = 0; i < Seen; i++) { float Bx = X; Button(P, Inside[i]->Name + TEXT(":  ") + Inside[i]->Status.Left(44), Bx, Y, S, ERvAct::OpenTrain, Inside[i]->Id, false, true); Y += 29 * S; }
+		Line(TEXT("A new aircraft"), Y, Pale, 1.1f);
+		Y += 30 * S;
+		if (Shop.IsEmpty()) { Line(TEXT("Nothing that fits here is sold in this year."), Y, Dim); Y += 44 * S; }
+		for (int32 i : Shop)
+		{
+			const PlaneModel& M = All[i];
+			float Bx = X;
+			Button(P, TEXT("Buy"), Bx, Y + 4 * S, S, ERvAct::BuyPlane, i, false, true);
+			Line(Text(M.name), Y, Pale, 1.05f, 62);
+			Line(Dollars(M.price), Y, Warm, 1, 400);
+			const bool bShort = M.runway > D->field.length;
+			Line(FString::Printf(TEXT("%s, %d km/h, %d %s%s%s, %d km far%s"), UTF8_TO_TCHAR(M.type), WorldSpeed(M.kmh, 3), M.room, UTF8_TO_TCHAR(SpecOf(M.load).unit), SpecOf(M.load).unit[0] ? TEXT(" ") : TEXT(""), UTF8_TO_TCHAR(SpecOf(M.load).name), M.range / 1000,
+				M.Rises() ? TEXT(", needs no runway") : *FString::Printf(TEXT(", runway of %d m%s"), M.runway, bShort ? TEXT(": too short here") : TEXT(""))), Y + 19 * S, bShort ? Red : Dim, 0.9f, 62);
+			Y += 44 * S;
+		}
+		Y += 8 * S;
+		float Bx = X;
+		Button(P, TEXT("All vehicles"), Bx, Y, S * 1.05f, ERvAct::Back, 0, false, true);
+		return;
+	}
 	if (P.Depot && P.bShipyard)
 	{
 		const Shipyard* D = nullptr;
@@ -454,11 +522,11 @@ void ARvHud::DrawTrains(ARvPlayer& P, float S)
 		Button(P, T->bStopped ? TEXT("Start") : TEXT("Stop"), Bx, Y, S, ERvAct::Run, 0, T->bStopped && T->WhyNot.IsEmpty() && Stops > 0, true);
 		Button(P, TEXT("Follow (T)"), Bx, Y, S, ERvAct::Watch, 0, P.bFollow, true);
 		Button(P, TEXT("Show"), Bx, Y, S, ERvAct::Goto, 0, false, true);
-		if (!T->bShip) Button(P, TEXT("Turn"), Bx, Y, S, ERvAct::Turn, 0, false, !T->bInDepot);
-		if (!T->bRoad && !T->bShip) Button(P, TEXT("Pass red signal"), Bx, Y, S, ERvAct::Pass, 0, false, !T->bInDepot);
+		if (!T->bShip && !T->bPlane) Button(P, TEXT("Turn"), Bx, Y, S, ERvAct::Turn, 0, false, !T->bInDepot);
+		if (!T->bRoad && !T->bShip && !T->bPlane) Button(P, TEXT("Pass red signal"), Bx, Y, S, ERvAct::Pass, 0, false, !T->bInDepot);
 		Y += 31 * S;
 		Bx = X;
-		Button(P, TEXT("To a depot"), Bx, Y, S, ERvAct::ToDepot, 0, T->bToDepot, !T->bInDepot);
+		Button(P, T->bPlane ? TEXT("To a hangar") : TEXT("To a depot"), Bx, Y, S, ERvAct::ToDepot, 0, T->bToDepot, !T->bInDepot);
 		Button(P, TEXT("Copy"), Bx, Y, S, ERvAct::Copy, 0, false, T->bInDepot);
 		Button(P, TEXT("Sell for ") + Dollars(T->Value), Bx, Y, S, ERvAct::Sell, 0, false, T->bInDepot);
 		Button(P, TEXT("All trains"), Bx, Y, S, ERvAct::Back, 0, false, true);
@@ -468,7 +536,7 @@ void ARvHud::DrawTrains(ARvPlayer& P, float S)
 		Button(P, P.bOrdering ? TEXT("Ready") : TEXT("Add stations"), Bx, Y - 3 * S, S, ERvAct::Orders, 0, P.bOrdering, true);
 		if (P.bOrdering) DrawText(TEXT("click on stations in the world"), Dim, Bx + 4 * S, Y, Font, S);
 		Y += 32 * S;
-		if (!Stops) { Line(T->bShip ? TEXT("None yet. It needs at least two docks.") : T->bRoad ? TEXT("None yet. It needs at least two stops.") : TEXT("None yet. A train needs at least two stations."), Y, Dim); Y += 30 * S; }
+		if (!Stops) { Line(T->bPlane ? TEXT("None yet. It needs at least two airports.") : T->bShip ? TEXT("None yet. It needs at least two docks.") : T->bRoad ? TEXT("None yet. It needs at least two stops.") : TEXT("None yet. A train needs at least two stations."), Y, Dim); Y += 30 * S; }
 		for (int32 i = 0; i < Stops; i++)
 		{
 			Bx = X;
@@ -488,7 +556,10 @@ void ARvHud::DrawTrains(ARvPlayer& P, float S)
 	int32 Yards = 0;
 	if (Now.Lanes) for (const auto& [Id, D] : Now.Lanes->streets->yards) Yards += D.company == 1;
 	if (Now.Harbours) for (const auto& [Id, D] : Now.Harbours->yards) Yards += D.company == 1;
-	Yards = FMath::Min(8, Yards);
+	TArray<TPair<uint32, FString>> Hangars;
+	if (Now.Layout) for (const auto& [Id, D] : Now.Layout->slabs) if (D.field.size && D.field.hangars && !D.rig)
+		if (const FRvStationInfo* I = Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == D.station; }); I && I->Company == 1) Hangars.Emplace(Id, I->Name + TEXT(": hangar"));
+	Yards = FMath::Min(8, Yards + Hangars.Num());
 	const int32 Trains = FMath::Min(16, Now.Infos->Trains.Num()), Depots = FMath::Min<int32>(8, int32(Now.Rails->depots.size()));
 	Open(104 + FMath::Max(1, Trains) * 29 + FMath::Max(1, Depots + Yards) * 29);
 	Line(FString::Printf(TEXT("Trains and road vehicles (%d)"), Now.Infos->Trains.Num()), Y, Warm, 1.25f);
@@ -529,6 +600,13 @@ void ARvHud::DrawTrains(ARvPlayer& P, float S)
 		Button(P, Text(D.name), Bx, Y, S, ERvAct::OpenShipyard, Id, false, true);
 		Y += 29 * S;
 	}
+	for (const TPair<uint32, FString>& H : Hangars)
+	{
+		if (Shown++ >= Yards) continue;
+		float Bx = X;
+		Button(P, H.Value, Bx, Y, S, ERvAct::OpenHangar, H.Key, false, true);
+		Y += 29 * S;
+	}
 }
 
 /** The panel at the right for a station, a depot or signals. */
@@ -538,7 +616,7 @@ void ARvHud::DrawRails(const ARvPlayer& P, float S)
 	const float W = 370 * S, X = Canvas->ClipX - W - 14 * S;
 	float Y = 14 * S;
 	const FRvAnswer* A = P.World->Answer();
-	const int32 Rows = (P.Tool == RvStation ? (P.StopSort == 0 ? 4 : P.StopSort >= 3 ? 2 : 1) : P.Tool == RvSignal ? 4 : 1) + (A ? 3 : 1);
+	const int32 Rows = (P.Tool == RvStation ? (P.StopSort == 0 ? 4 : P.StopSort >= 8 ? 3 : P.StopSort >= 3 ? 2 : 1) : P.Tool == RvSignal ? 4 : 1) + (A ? 3 : 1);
 	DrawRect(Panel, X, Y, W, (48 + Rows * 21) * S);
 	Y += 9 * S;
 	DrawText(P.Tool == RvStation ? TEXT("Station") : P.Tool == RvDepot ? TEXT("Depot") : TEXT("Signals"), Warm, X + 12 * S, Y, Font, 1.25f * S);
@@ -551,9 +629,10 @@ void ARvHud::DrawRails(const ARvPlayer& P, float S)
 	if (P.Tool == RvDepot) Row(TEXT("For"), P.DepotKind == 0 ? TEXT("trains   (B)") : P.DepotKind == 1 ? TEXT("buses and trucks   (B)") : P.DepotKind == 2 ? TEXT("trams   (B)") : P.DepotKind == 3 ? TEXT("ships: a shipyard   (B)") : TEXT("ships: a buoy   (B)"), Pale);
 	if (P.Tool == RvStation)
 	{
-		const TCHAR* Sorts[] = {TEXT("railway station   (B)"), TEXT("bus stop   (B)"), TEXT("truck stop   (B)"), TEXT("yard for buses   (B)"), TEXT("yard for trucks   (B)"), TEXT("landing for ships   (B)"), TEXT("quay for ships   (B)"), TEXT("harbour with cranes   (B)")};
+		const TCHAR* Sorts[] = {TEXT("railway station   (B)"), TEXT("bus stop   (B)"), TEXT("truck stop   (B)"), TEXT("yard for buses   (B)"), TEXT("yard for trucks   (B)"), TEXT("landing for ships   (B)"), TEXT("quay for ships   (B)"), TEXT("harbour with cranes   (B)"), TEXT("grass airstrip   (B)"), TEXT("town airport   (B)"), TEXT("city airport   (B)"), TEXT("international airport   (B)"), TEXT("field for helicopters   (B)"), TEXT("helicopters with a hangar   (B)")};
 		Row(TEXT("Kind"), Sorts[P.StopSort], Pale);
 		if (P.StopSort == 3 || P.StopSort == 4) Row(TEXT("Bays"), FString::Printf(TEXT("%d   (R, F)"), P.Bays), Pale);
+		if (P.StopSort >= 8) { Row(TEXT("Flying towards"), FString::Printf(TEXT("%.0f degrees   (R, F)"), P.AirTurn), Pale); Row(TEXT("Terminal"), P.bAirMirror ? TEXT("on the right   (C)") : TEXT("on the left   (C)"), Pale); }
 	}
 	if (P.Tool == RvStation && P.StopSort == 0)
 	{
@@ -568,7 +647,7 @@ void ARvHud::DrawRails(const ARvPlayer& P, float S)
 		Row(TEXT("One way"), P.bOneWay ? TEXT("yes, nothing comes back   (C)") : TEXT("no   (C)"), Pale);
 		Row(TEXT("In a row"), FString::Printf(TEXT("every %d m   (R, F)"), P.Every), Pale);
 	}
-	if (!A) { Row(TEXT("Next"), P.Tool == RvStation ? (P.StopSort >= 5 ? TEXT("point at a shore") : P.StopSort ? TEXT("point at a road") : TEXT("choose one end")) : P.Tool == RvDepot ? (P.DepotKind == 4 ? TEXT("point at open water") : P.DepotKind == 3 ? TEXT("point at a shore") : P.DepotKind ? TEXT("point beside a road") : TEXT("the end of a track")) : TEXT("point beside a track"), Pale); return; }
+	if (!A) { Row(TEXT("Next"), P.Tool == RvStation ? (P.StopSort >= 8 ? TEXT("point at flat, open land") : P.StopSort >= 5 ? TEXT("point at a shore") : P.StopSort ? TEXT("point at a road") : TEXT("choose one end")) : P.Tool == RvDepot ? (P.DepotKind == 4 ? TEXT("point at open water") : P.DepotKind == 3 ? TEXT("point at a shore") : P.DepotKind ? TEXT("point beside a road") : TEXT("the end of a track")) : TEXT("point beside a track"), Pale); return; }
 	Row(TEXT("Price"), A->bOk ? Dollars(A->Cost) : FString(TEXT("-")), Pale);
 	if (A->bOk) { Row(TEXT(""), A->About, A->bTight ? Red : Pale); }
 	else Row(TEXT(""), A->Problem.Left(34), Red);
@@ -1130,6 +1209,126 @@ void ARvPlayer::ShootShips(float Delta)
 	Yaw = WantedYaw = V.Yaw + Turns[V.Spot];
 	Pitch = WantedPitch = V.Pitch;
 	FocusHeight = World->Surface(At.X, At.Y);
+	PlaceCamera(0);
+	TestWait += Delta;
+	Settled = World->IsComplete() ? Settled + 1 : 0;
+	if (TestWait < 1000 && TestWait > 5 && (Settled > 20 || TestWait > 14))
+	{
+		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + V.Name + TEXT(".png")), false, false);
+		TestWait = 1000;
+	}
+	if (TestWait > 1000.5) { TestWait = 0.001; Settled = 0; if (++Shot >= int32(UE_ARRAY_COUNT(Views))) { Shot = UE_ARRAY_COUNT(Views) - 1; FGenericPlatformMisc::RequestExit(false); } }
+}
+
+/** Pictures of an airport of each size, with -RvShots -RvAir. */
+void ARvPlayer::ShootAir(float Delta)
+{
+	struct FView { const TCHAR* Name; int32 Spot; double Distance, Yaw, Pitch; };
+	static const FView Views[] = {{TEXT("1-grass"), 0, 420, 30, -35}, {TEXT("1-grass-low"), 0, 120, 60, -16}, {TEXT("2-town"), 1, 700, 30, -40}, {TEXT("2-town-low"), 1, 170, 70, -18}, {TEXT("3-city"), 2, 1100, 30, -42}, {TEXT("3-city-low"), 2, 220, 110, -18},
+		{TEXT("4-large"), 3, 1700, 30, -45}, {TEXT("4-large-low"), 3, 300, 70, -20}, {TEXT("4-large-above"), 3, 500, 0, -85}, {TEXT("5-pads"), 4, 110, 30, -30}, {TEXT("6-pads-hangar"), 5, 130, 30, -30},
+		{TEXT("7-plane"), 6, 70, 40, -14}, {TEXT("7-plane-b"), 6, 120, 130, -20}, {TEXT("7-plane-c"), 6, 60, 200, -8}, {TEXT("7-plane-d"), 6, 300, 60, -30}, {TEXT("7-plane-e"), 6, 80, 300, -12}, {TEXT("7-plane-f"), 6, 150, 20, -25},
+		{TEXT("8-second"), 7, 70, 60, -14}, {TEXT("8-second-b"), 7, 110, 150, -18}, {TEXT("9-helicopter"), 8, 40, 40, -15}, {TEXT("9-helicopter-b"), 8, 70, 140, -20}, {TEXT("7-plane-g"), 6, 90, 40, -14}, {TEXT("7-plane-h"), 6, 200, 100, -30}};
+	static FVector2D Spots[9];
+	static double Turns[9];
+	static uint32 Craft[3] = {};
+	if (TestWait == 0 && Shot == 0)
+	{
+		const Vec2 H = World->Home();
+		for (int32 i = 0; i < 9; i++) { Spots[i] = FVector2D(H.x, H.y); Turns[i] = 0; }
+		TArray<Vec2> Built;
+		uint32 Slabs[FIELDS + 1] = {}, Halts[FIELDS + 1] = {};
+		for (int32 Size = 1; Size <= FIELDS; Size++)
+		{
+			FString Why;
+			bool bDone = false;
+			for (double R = 400; R < 12000 && !bDone; R += 300) for (int32 k = 0; k < 24 && !bDone; k++)
+			{
+				const Vec2 P = H + Vec2{FMath::Cos(k * 0.262), FMath::Sin(k * 0.262)} * R;
+				if (FMath::Abs(P.x) > 14000 || FMath::Abs(P.y) > 14000) continue;
+				bool bNear = false;
+				for (const Vec2& Q : Built) bNear |= (Q - P).Length() < 3500;
+				if (bNear) continue;
+				for (int32 d = 0; d < 4 && !bDone; d++)
+				{
+					StationDraft D;
+					D.kind = StopKind::Air; D.join = JOIN_NONE; D.bays = uint8(Size);
+					D.ax = D.bx = Mm(P.x); D.ay = D.by = Mm(P.y);
+					D.has_dir = true; D.dx = Mm(P.x + 1000 * FMath::Cos(d * 0.785)); D.dy = Mm(P.y + 1000 * FMath::Sin(d * 0.785));
+					const Result Done = World->Do(BuildStation{D});
+					if (!Done.ok) { Why = Text(Done.message); continue; }
+					Spots[Size - 1] = FVector2D(P.x, P.y); Turns[Size - 1] = d * 45.0;
+					Built.Add(P); bDone = true;
+				}
+			}
+			UE_LOG(LogTemp, Display, TEXT("Riverfold air: size %d (%s): %s, last refusal: %s"), Size, UTF8_TO_TCHAR(FieldOf(Size).name), bDone ? TEXT("built") : TEXT("not built"), *Why);
+		}
+		if (World->Now().Layout) for (const auto& [Id, S] : World->Now().Layout->slabs) if (S.field.size)
+			if (const FieldPtr Plan = PlanOf(S))
+			{
+				Slabs[S.field.size] = Id; Halts[S.field.size] = S.station;
+				int32 Stands = 0;
+				for (const auto& [Bid, B] : World->Now().Layout->berths) if (B.kind == StopKind::Air && B.yard == S.id) Stands++;
+				UE_LOG(LogTemp, Display, TEXT("Riverfold air: slab %u size %d: %d stands as berths, %d hangars, %d runways of %d m, %d links, wall %.0f, row %.0f, lane %.0f, between runways %.0f"), S.id, int32(S.field.size), Stands, int32(S.field.hangars), int32(S.field.runways), S.field.length, int32(Plan->links.size()), Plan->wall, Plan->row_y, Plan->lane_y, Plan->height);
+			}
+		auto Say = [](const TCHAR* What, const Result& R) { UE_LOG(LogTemp, Display, TEXT("Riverfold air: %s: %s"), What, R.ok ? TEXT("ok") : *Text(R.message)); return R.ok; };
+		/* Two aircraft between the airports with a runway, and a helicopter between the two fields for them. */
+		auto Buy = [&](int32 Which, int32 From, int32 To, bool bRises, bool bLargest) {
+			if (!Slabs[From] || !Halts[To]) return;
+			const FieldSpec& Spec = FieldOf(From);
+			int32 Best = -1;
+			for (int32 i = 0; i < int32(PlaneModels().size()); i++)
+			{
+				const PlaneModel& M = PlaneModels()[i];
+				if (!OnSale(M, World->Now().Date.year) || M.Rises() != bRises || !Fits(Spec, M.span / 10.0, M.length / 10.0) || M.runway > FieldOf(To).length || M.runway > Spec.length) continue;
+				if (Best < 0 || (bLargest ? M.span > PlaneModels()[Best].span : M.span < PlaneModels()[Best].span)) Best = i;
+			}
+			if (Best < 0) { UE_LOG(LogTemp, Display, TEXT("Riverfold air: nothing fits at size %d"), From); return; }
+			const Result Bought = World->Do(PlaneCommand{BuyPlane{Slabs[From], uint16(Best), NOTHING}});
+			if (!Say(*FString::Printf(TEXT("buying a %s"), UTF8_TO_TCHAR(PlaneModels()[Best].name)), Bought)) return;
+			Craft[Which] = Bought.id;
+			std::vector<Order> List(2);
+			List[0].target = Halts[To]; List[1].target = Halts[From];
+			/* For a picture at a stand it waits there until it is full. */
+			if (FParse::Param(FCommandLine::Get(), TEXT("RvAirStand"))) List[0].load = Loading::FullAny;
+			Say(TEXT("its orders"), World->Do(PlaneCommand{SetOrders{Craft[Which], List}}));
+			Say(TEXT("starting it"), World->Do(PlaneCommand{RunTrain{Craft[Which], true}}));
+		};
+		Buy(0, Slabs[3] ? 3 : 2, Slabs[4] ? 4 : 2, false, true);
+		Buy(1, 2, Slabs[3] ? 3 : 4, false, false);
+		Buy(2, 6, 5, true, false);
+		World->Hurry(FParse::Param(FCommandLine::Get(), TEXT("RvAirLong")) ? 2400 : 250);
+		/* With -RvAirStand: go on until the first aircraft stands at a stand of the other airport. */
+		if (FParse::Param(FCommandLine::Get(), TEXT("RvAirStand")) && Craft[0])
+		{
+			int32 Rounds = 0;
+			bool bLeft = false;
+			for (; Rounds < 1200; Rounds++)
+			{
+				World->Hurry(20);
+				const FRvPlaneView* Mine = World->Now().Planes.FindByPredicate([](const FRvPlaneView& V) { return V.Id == Craft[0]; });
+				if (Mine && Mine->Phase >= uint8(Plane::Phase::Flying)) bLeft = true;
+				if (Mine && bLeft && Mine->Phase == uint8(Plane::Phase::Parked)) { World->Hurry(120); break; }
+			}
+			UE_LOG(LogTemp, Display, TEXT("Riverfold air: waited %d rounds for the first aircraft to stand at a stand"), Rounds);
+		}
+		UE_LOG(LogTemp, Display, TEXT("Riverfold air: %d aircraft are out"), World->Now().Planes.Num());
+	}
+	const FView& V = Views[Shot];
+	bShowPanels = false;
+	FVector2D At = Spots[V.Spot];
+	FVector Place, Forward;
+	double High = -1;
+	if (V.Spot >= 6 && Craft[V.Spot - 6] && World->TrainAt(Craft[V.Spot - 6], Place, Forward))
+	{
+		At = FVector2D(Place); High = Place.Z; Turns[V.Spot] = FMath::RadiansToDegrees(FMath::Atan2(Forward.Y, Forward.X));
+		if (TestWait >= 1000 && TestWait - Delta < 1000) if (const FRvTrainInfo* I = Info(Craft[V.Spot - 6])) UE_LOG(LogTemp, Display, TEXT("Riverfold air: %s: %s: %s, %.0f m above the land"), V.Name, *I->Name, *I->Status, Place.Z - World->Surface(At.X, At.Y));
+	}
+	Focus = WantedFocus = FVector(At, 0);
+	Distance = WantedDistance = V.Distance;
+	Yaw = WantedYaw = V.Yaw + Turns[V.Spot];
+	Pitch = WantedPitch = V.Pitch;
+	Aloft = High >= 0 ? FMath::Max(0.0, High - World->Surface(At.X, At.Y)) : 0;
+	FocusHeight = World->Surface(At.X, At.Y) + Aloft;
 	PlaceCamera(0);
 	TestWait += Delta;
 	Settled = World->IsComplete() ? Settled + 1 : 0;

@@ -136,6 +136,14 @@ static art::Frame OnTrack(const FVector& Place, const FVector& Way)
 
 bool ARvWorld::TrainAt(uint32 Id, FVector& Place, FVector& Forward) const
 {
+	if (RvFleetOf(Id) == 3)
+	{
+		const FRvPlaneView* V = Moment->Planes.FindByPredicate([Id](const FRvPlaneView& S) { return S.Id == Id; });
+		if (!V) return false;
+		Place = FVector(V->P, V->Z);
+		Forward = FVector(V->Dir, 0);
+		return true;
+	}
 	if (RvFleetOf(Id) == 2)
 	{
 		const FRvShipView* V = Moment->Ships.FindByPredicate([Id](const FRvShipView& S) { return S.Id == Id; });
@@ -340,6 +348,120 @@ void ARvWorld::UpdateTraffic(float Delta)
 	}
 
 	/* Level crossings: the arms take 3 s. */
+	/* Aircraft, and what moves at an airport: the doors of hangars, and the people and trucks at a stand. */
+	{
+		using EPhase = Plane::Phase;
+		const double Part = FMath::Clamp(SimTime / World::STEP, 0.0, 1.0);
+		struct FLook { double Turns = 0, Gear = 1, Ground = 1, Open = 0; int32 Seen = 0; };
+		static TMap<uint32, FLook> Looks;
+		static int32 Frame = 0;
+		Frame++;
+		std::vector<art::Placement> Out;
+		TMap<uint32, art::PlaneArt> Arts;
+		auto Towards = [Delta](double& Value, double To, double Seconds) { Value = To > Value ? FMath::Min(To, Value + Delta / Seconds) : FMath::Max(To, Value - Delta / Seconds); };
+		for (const FRvPlaneView& V : Moment->Planes)
+		{
+			if (FVector2D::DistSquared(V.P, FVector2D(ViewPoint)) > FMath::Square(9000.0)) continue;
+			FVector2D P = V.P, Dir = V.Dir;
+			double Z = V.Z, Bank = V.Bank, Pitch = V.Pitch;
+			if (Earlier) if (const FRvPlaneView* O = Earlier->Planes.FindByPredicate([&](const FRvPlaneView& S) { return S.Id == V.Id; }); O && FVector2D::DistSquared(O->P, V.P) < 2500)
+			{
+				P = FMath::Lerp(O->P, V.P, Part); Dir = FMath::Lerp(O->Dir, V.Dir, Part).GetSafeNormal(); Z = FMath::Lerp(O->Z, V.Z, Part);
+				Bank = FMath::Lerp(double(O->Bank), Bank, Part); Pitch = FMath::Lerp(double(O->Pitch), Pitch, Part);
+			}
+			const EPhase Phase = EPhase(V.Phase);
+			const bool bAloft = Phase >= EPhase::Flying && Phase <= EPhase::Sinking, bRises = PlaneModels()[V.Model].Rises();
+			FLook& L = Looks.FindOrAdd(V.Id);
+			if (L.Seen != Frame - 1) { L.Gear = bAloft && Phase != EPhase::Landing ? 0 : 1; L.Ground = bAloft ? 0 : 1; L.Open = 0; }
+			L.Seen = Frame;
+			/* Propellers and rotors: fast in the air, slower on the ground, and still at a stand. A helicopter keeps turning while it rolls. */
+			const double Spin = bAloft ? 25 : Phase == EPhase::Parked || Phase == EPhase::Wreck ? 0 : bRises ? 22 : 9 + FMath::Min(16.0, double(V.Speed) * 0.4);
+			L.Turns = FMath::Fmod(L.Turns + Spin * Delta, 2000 * UE_DOUBLE_PI);
+			Towards(L.Gear, Phase == EPhase::Flying || Phase == EPhase::Circling ? 0 : 1, 4);
+			Towards(L.Ground, bAloft ? 0 : 1, 2.5);
+			Towards(L.Open, Phase == EPhase::Parked ? 1 : 0, 6);
+			art::PlaneArt& Art = Arts.Add(V.Id);
+			Art.plane = art::Plane(V.Model);
+			Art.company = CompanyColour;
+			Art.turns = L.Turns; Art.gear = L.Gear; Art.ground = L.Ground; Art.open = L.Open;
+			art::Frame F;
+			const double C = FMath::Cos(Pitch), S2 = FMath::Sin(Pitch);
+			F.o = {P.X, P.Y, Z};
+			F.x = {Dir.X * C, Dir.Y * C, S2};
+			F.y = {-Dir.Y, Dir.X, 0};
+			F.z = {-Dir.X * S2, -Dir.Y * S2, C};
+			/* The rules lean to the left above 0, and the frame turns the other way. */
+			F = F.Rolled(-Bank);
+			Out.clear();
+			art::PosePlane(Art, F, Out);
+			if (Phase == EPhase::Pushing) art::PosePush(Art.plane, F, Out);
+			for (const art::Placement& Q : Out) if (Q.piece >= 0) Loose.Add(Q);
+		}
+		for (const FRvAirWreck& K : Moment->AirWrecks)
+		{
+			if (FVector::DistSquared(K.P, ViewPoint) > FMath::Square(4000.0) || K.Model >= PlaneModels().size()) continue;
+			art::PlaneArt Art;
+			Art.plane = art::Plane(K.Model);
+			Art.company = CompanyColour;
+			Art.gear = 0;
+			art::Frame F = FrameAt({K.P.X, K.P.Y, K.P.Z + 0.6}, {K.Dir.X, K.Dir.Y});
+			F = F.Rolled(0.16);
+			Out.clear();
+			art::PosePlane(Art, F, Out);
+			for (const art::Placement& Q : Out) if (Q.piece >= 0) Loose.Add(Q);
+			if (FMath::FloorToDouble(Seconds / 0.3) != FMath::FloorToDouble((Seconds - Delta) / 0.3)) Puff(K.P + FVector(0, 0, 3), FVector(1.5, 0.6, 3.5), 2.2f, 3.0f, 9, FLinearColor(0.05f, 0.05f, 0.05f, 0.5f));
+		}
+		/* The airports of this layout, as the models want them. */
+		struct FField { uint32 Slab = 0; int32 Hangars = 0; bool bPads = false; FVector2D Middle; art::AirportArt Art; };
+		static LayoutPtr SeenStops;
+		static TArray<FField> Fields;
+		static TMap<uint64, double> Doors, Served;
+		if (Moment->Layout != SeenStops)
+		{
+			SeenStops = Moment->Layout;
+			Fields.Reset();
+			if (SeenStops) for (const auto& [Id, S] : SeenStops->slabs) if (S.field.size && !S.rig && !S.line.empty())
+			{
+				FField& A = Fields.AddDefaulted_GetRef();
+				if (!AirportArtOf(S, *SeenStops, A.Art)) { Fields.Pop(); continue; }
+				const Vec3 Middle = S.At(S.Length() / 2);
+				A.Slab = Id; A.Hangars = S.field.hangars; A.bPads = A.Art.stands.empty(); A.Middle = FVector2D(Middle.x, Middle.y);
+			}
+		}
+		for (const FField& A : Fields)
+		{
+			if (FVector2D::DistSquared(A.Middle, FVector2D(ViewPoint)) > FMath::Square(3500.0)) continue;
+			for (int32 H = 0; H < int32(A.Art.hangars.size()); H++)
+			{
+				/* The doors open for whoever is near them. */
+				const art::Spot& Spot = A.Art.hangars[H];
+				bool bNear = false;
+				for (const FRvPlaneView& V : Moment->Planes) bNear |= V.Field == A.Slab && V.Z < Spot.at.z + 5 && FVector2D::DistSquared(V.P, FVector2D(Spot.at.x, Spot.at.y)) < FMath::Square(75.0);
+				double& Open = Doors.FindOrAdd(uint64(A.Slab) << 8 | H);
+				Towards(Open, bNear ? 1 : 0, 5);
+				Out.clear();
+				art::PoseHangar(Spot, Open, A.Art.company, Out);
+				for (const art::Placement& Q : Out) if (Q.piece >= 0) Loose.Add(Q);
+			}
+			for (int32 K = 0; K < int32(A.Art.stands.size()); K++)
+			{
+				art::StandArt Stand;
+				Stand.stand = A.Art.stands[K];
+				Stand.bridge = Moment->Date.year >= 1965 && Stand.stand.size >= 1;
+				Stand.company = A.Art.company;
+				Stand.seed = uint64(A.Slab) * 64 + K;
+				const FRvPlaneView* Here = Moment->Planes.FindByPredicate([&](const FRvPlaneView& V) { return V.Field == A.Slab && V.Place == A.Hangars + K && EPhase(V.Phase) == EPhase::Parked; });
+				double& Busy = Served.FindOrAdd(uint64(A.Slab) << 8 | K);
+				Towards(Busy, Here ? 1 : 0, Here ? 15 : 4);
+				if (Here) if (const art::PlaneArt* Art = Arts.Find(Here->Id)) Stand.plane = Art;
+				Stand.served = Busy;
+				Out.clear();
+				art::PoseStand(Stand, Out);
+				for (const art::Placement& Q : Out) if (Q.piece >= 0) Loose.Add(Q);
+			}
+		}
+	}
+
 	/* Ships, and the buoys that show them the way. */
 	{
 		const double Part = FMath::Clamp(SimTime / World::STEP, 0.0, 1.0);

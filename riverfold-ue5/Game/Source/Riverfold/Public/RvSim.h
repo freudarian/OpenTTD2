@@ -43,6 +43,19 @@ inline int32 RvFleetOf(uint32 Id) { return Id < (1u << 28) ? 0 : Id < (1u << 29)
 /** A lock that is at work: its gates from 0 closed to 1 open, and the water in its chamber. */
 struct FRvSluice { uint32 Id = 0; float Lower = 0, Upper = 0; double Water = 0; };
 
+/** An aircraft that is out of its hangar. */
+struct FRvPlaneView
+{
+	uint32 Id = 0, Field = 0;
+	uint16 Model = 0;
+	uint8 Company = 0, Phase = 0;
+	int32 Place = -1;                     ///< Its stand or hangar at that airport, as the rules count them.
+	float Speed = 0, Bank = 0, Pitch = 0;
+	double Z = 0;                         ///< Its wheels.
+	FVector2D P = FVector2D::ZeroVector, Dir = FVector2D(1, 0);
+};
+struct FRvAirWreck { uint16 Model = 0; FVector P = FVector::ZeroVector; FVector2D Dir = FVector2D(1, 0); };
+
 /** A ship on the water. */
 struct FRvShipView
 {
@@ -81,7 +94,7 @@ struct FRvTrainInfo
 	std::vector<rv::Order> Orders;
 	TArray<FString> OrderNames, Odd;
 	TArray<uint16> Models;
-	bool bShip = false;
+	bool bShip = false, bPlane = false;
 	bool bRoad = false, bTram = false;    ///< A bus, a truck or a tram: Models has its one model.
 };
 struct FRvStationInfo { uint32 Id = 0; uint8 Company = 0; int32 Waiting = 0; FString Name; FVector2D Place = FVector2D::ZeroVector; TArray<FString> Lines; };
@@ -144,6 +157,8 @@ struct FRvMoment
 	rv::HarboursPtr Harbours;             ///< Shipyards and buoys. Null in the test region.
 	rv::ChartPtr Chart;                   ///< Where ships can go.
 	TArray<FRvShipView> Ships;
+	TArray<FRvPlaneView> Planes;
+	TArray<FRvAirWreck> AirWrecks;
 	TArray<FRvSluice> Sluices;            ///< Only the locks with ships, or with water that is not low yet.
 	TSet<uint32> DoorsWanted;             ///< Depots beside a road where a vehicle drives in or out.
 	TBitArray<> Shut;                                        ///< For each of the gates.

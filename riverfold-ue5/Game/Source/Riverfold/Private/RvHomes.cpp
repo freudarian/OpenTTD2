@@ -53,6 +53,71 @@ int32 LevelOf(int32 Piece)
 	return FMath::Clamp(art::DetailOf(Piece), 0, 3);
 }
 
+/** An airport as the models want it. Everything follows from the plan of the rules. Stands come in the order of the rules, and hangars too. */
+bool AirportArtOf(const Slab& S, const Layout& Stops, art::AirportArt& Art)
+{
+	const FieldPtr Plan = PlanOf(S);
+	if (!Plan) return false;
+	const FieldPlan& P = *Plan;
+	const int32 Size = S.field.size;
+	Art.field = Size == 1 ? art::Field::Grass : Size == 3 ? art::Field::City : Size == 4 ? art::Field::Large : art::Field::Town;
+	Art.company = CompanyColour;
+	Art.seed = S.id;
+	auto V = [&](Vec2 Q) { return art::V3{Q.x, Q.y, P.z}; };
+	auto TurnOf = [](Vec2 D) { return FMath::Atan2(D.y, D.x); };
+	if (P.spec.length > 0) for (int32 R = 0; R < FMath::Max(1, int32(S.field.runways)); R++)
+		Art.runways.push_back({{V(P.At(0, -R * P.height)), V(P.At(S.field.length, -R * P.height))}, P.spec.width});
+	/* Lanes: links that follow each other become one line, so that the marks for waiting come once. */
+	using EWay = FieldPlan::Way;
+	std::vector<std::pair<EWay, std::vector<Vec2>>> Lanes;
+	for (const FieldPlan::Link& L : P.links)
+	{
+		if (L.line.size() < 2) continue;
+		if (L.way == EWay::Slot) { std::vector<art::V3> Line; for (Vec2 Q : L.line) Line.push_back(V(Q)); Art.guides.push_back(Line); continue; }
+		if (L.way != EWay::Clear && L.way != EWay::Wait && L.way != EWay::Cross && L.way != EWay::Join && L.way != EWay::Outer && L.way != EWay::Turn && L.way != EWay::Row && L.way != EWay::Hold) continue;
+		bool bJoined = false;
+		for (auto& [Way, Line] : Lanes) if (Way == L.way && (Line.back() - L.line.front()).Length() < 0.2) { Line.insert(Line.end(), L.line.begin() + 1, L.line.end()); bJoined = true; break; }
+		if (!bJoined) Lanes.push_back({L.way, L.line});
+	}
+	for (const auto& [Way, Line] : Lanes) { art::AirportArt::Way W; W.width = P.spec.lane; for (Vec2 Q : Line) W.line.push_back(V(Q)); Art.taxiways.push_back(W); }
+	Art.deep = FMath::Max(0.0, P.wall - (P.row_y + P.spec.lane / 2));
+	/* Stands: where the nose stops, 12 m before the wall. A field for helicopters has only its circles. */
+	int32 StandSize = 0;
+	while (StandSize < 2 && art::SizeOfStand(StandSize).wings < P.spec.span) StandSize++;
+	double Low = 1e9, High = -1e9;
+	TArray<TPair<double, const Berth*>> Rows;
+	for (const auto& [Id, B] : Stops.berths) if (B.kind == StopKind::Air && B.yard == S.id && B.line.size() >= 2) Rows.Emplace((StandOf(B).p - P.start).Dot(P.along), &B);
+	Rows.Sort([](const TPair<double, const Berth*>& A, const TPair<double, const Berth*>& B) { return A.Key < B.Key; });
+	for (const TPair<double, const Berth*>& Row : Rows)
+	{
+		const Stand At = StandOf(*Row.Value);
+		if (P.spec.length <= 0) { Art.pads.push_back({V(At.p), TurnOf(At.dir), 0}); continue; }
+		const double X = Row.Key;
+		Art.stands.push_back({V(P.At(X, P.wall - art::STAND_STOP)), TurnOf(P.aside), StandSize});
+		Low = FMath::Min(Low, X); High = FMath::Max(High, X);
+	}
+	if (High >= Low)
+	{
+		Art.terminals.push_back({V(P.At((Low + High) / 2, P.wall)), TurnOf(P.aside * -1), FMath::Max(24.0, High - Low + P.spec.pitch)});
+		if (P.spec.tower > 0) Art.towers.push_back({V(P.At(High + P.spec.pitch / 2 + 18, P.wall + 10)), TurnOf(P.aside * -1), 0});
+	}
+	/* Hangars: the way into each one ends where the aircraft stops, half the depth of the hangar behind its door. */
+	int32 HangarSize = 0;
+	while (HangarSize < 2 && Size < 5 && art::SizeOfHangar(HangarSize).wide < P.spec.span + 6) HangarSize++;
+	for (int32 H = 0; H < int32(S.field.hangars) && H < int32(P.slots.size()); H++)
+	{
+		const FieldPlan::Link& L = P.links[P.slots[H]];
+		if (L.line.size() < 2) continue;
+		const Vec2 Stop = L.line.back(), In = (L.line.back() - L.line[L.line.size() - 2]).Unit(), Out2 = In * -1;
+		const art::HangarSize Box = art::SizeOfHangar(HangarSize);
+		const Vec2 Door = Stop + Out2 * (Box.deep / 2);
+		Art.hangars.push_back({V(Door), TurnOf(Out2), HangarSize});
+		const double Far = FMath::Max(6.0, (L.line.front() - Door).Dot(Out2) + P.spec.lane / 2);
+		Art.ramps.push_back({V(Door + Out2 * (Far / 2)), TurnOf(Out2), Box.wide, Far});
+	}
+	return true;
+}
+
 namespace {
 
 /** Collects pieces for one square. */
@@ -96,6 +161,7 @@ struct FBuilder
 	void AddYard(const Yard& Y);
 	void AddCanal(uint32 Id, const FRvMoment& Now);
 	void AddDock(const Slab& S);
+	void AddAirport(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh);
 	void AddShipyard(const Shipyard& Y);
 	void AddTram(uint32 Id, const FRvMoment& Now, FRvMesh& Mesh);
 	void AddStop(const Berth& B, const FRvMoment& Now, FRvMesh& Mesh);
@@ -281,6 +347,17 @@ void FBuilder::AddYard(const Yard& Y)
 }
 
 /** A dock: its yard on land and its deck on piles. */
+/** An airport: its ground as one mesh, and its buildings. */
+void FBuilder::AddAirport(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh)
+{
+	art::AirportArt Art;
+	if (!Now.Layout || !AirportArtOf(S, *Now.Layout, Art)) return;
+	AddShape(Mesh, art::PaveAirport(Art), Out.Origin);
+	const art::WorksLook Look = art::BuildAirport(Art);
+	for (const art::Placement& Q : Look.still) Add(Q);
+	for (const art::Mover& M : Look.moving) Out.Movers.Add({0, M});
+}
+
 void FBuilder::AddDock(const Slab& S)
 {
 	const double Long = S.Length();
@@ -702,7 +779,8 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	if (Now.Layout) for (uint32 Id : Wanted.Slabs) if (const auto S = Now.Layout->slabs.find(Id); S != Now.Layout->slabs.end())
 	{
 		/* Docks, airports and decks at sea come with water and aircraft. */
-		if (S->second.rig || S->second.field.size) continue;
+		if (S->second.rig) continue;
+		if (S->second.field.size) { B.AddAirport(S->second, Now, Bodies); continue; }
 		if (S->second.dock) { B.AddDock(S->second); continue; }
 		if (S->second.bays) B.AddBays(S->second, Now, Bodies); else B.AddPlatform(S->second, *Now.Layout, Bodies);
 	}

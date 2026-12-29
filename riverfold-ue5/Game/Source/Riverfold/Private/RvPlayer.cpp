@@ -111,7 +111,7 @@ void ARvPlayer::PlaceCamera(float Delta)
 	Distance = FMath::Exp(Follow(FMath::Loge(Distance), FMath::Loge(WantedDistance), 10, D));
 	Yaw = Follow(Yaw, WantedYaw, 14, D);
 	Pitch = Follow(Pitch, WantedPitch, 14, D);
-	FocusHeight = Follow(FocusHeight, Ground(Focus.X, Focus.Y), 6, D);
+	FocusHeight = Follow(FocusHeight, Ground(Focus.X, Focus.Y) + Aloft, 6, D);
 	const FRotator Turn(Pitch, Yaw, 0);
 	FVector P = FVector(Focus.X, Focus.Y, FocusHeight + 1.5) - Turn.Vector() * Distance;
 	P.Z = FMath::Max(P.Z, Ground(P.X, P.Y) + 2.0);
@@ -235,7 +235,8 @@ void ARvPlayer::Play(float Delta)
 
 	UseTool(Delta, Start / 100, Sight);
 	FVector P, F;
-	if (bFollow && World->TrainAt(Chosen, P, F)) WantedFocus = Focus = FVector(P.X, P.Y, 0);
+	Aloft = 0;
+	if (bFollow && World->TrainAt(Chosen, P, F)) { WantedFocus = Focus = FVector(P.X, P.Y, 0); if (RvFleetOf(Chosen) == 3) Aloft = FMath::Max(0.0, P.Z - World->Surface(P.X, P.Y)); }
 	else if (bFollow && !World->Now().Trains.empty())
 	{
 		World->TrainPlace(P, F, World->Now().Trains.size() - 1);
@@ -788,6 +789,7 @@ void ARvPlayer::RunTest(float Delta)
 	}
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvCanals"))) { ShootCanals(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvShips"))) { ShootShips(Delta); return; }
+	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvAir"))) { ShootAir(Delta); return; }
 	if (bShots && bTrains) { ShootTrains(Delta); return; }
 	if (bShots)
 	{

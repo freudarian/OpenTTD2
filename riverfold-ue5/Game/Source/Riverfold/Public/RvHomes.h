@@ -8,6 +8,9 @@
 #include "rvart/roadside.h"
 #include "rvart/canal.h"
 #include "rvart/harbour.h"
+#include "rvart/airport.h"
+#include "rvart/plane.h"
+#include "rv/airfield.h"
 #include "rvart/ship.h"
 #include "rvart/town.h"
 #include "rvart/station.h"
@@ -46,6 +49,8 @@ struct FRvHomesWanted
 /** Runs on any thread. */
 FRvHomes MakeHomes(const rv::Terrain& Land, const FRvHomesWanted& Wanted);
 FTransform PlaceOf(const rv::art::Placement& P);
+/** An airport as the models want it, with stands and hangars in the order of the rules. False: it is no airport. */
+bool AirportArtOf(const rv::Slab& S, const rv::Layout& Stops, rv::art::AirportArt& Art);
 /** x along a direction, z up. */
 rv::art::Frame FrameAt(const rv::Vec3& P, rv::Vec2 Way);
 /** A stop at the kerb as the models want it. False: its road is gone. */
