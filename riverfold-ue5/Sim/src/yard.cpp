@@ -414,6 +414,7 @@ std::string Railway::BadSwap(uint16_t from, uint16_t to) const
 	if (from >= TrainModels().size() || to >= TrainModels().size()) return "This model does not exist.";
 	const TrainModel &a = TrainModels()[from], &b = TrainModels()[to];
 	if (a.engine != b.engine) return "An engine can only be replaced by an engine, and a wagon by a wagon.";
+	if (!Carries(a.needs, b.needs) && !Carries(b.needs, a.needs)) return std::string("The ") + a.name + " runs on another kind of track than the " + b.name + ".";
 	return (a.partner >= 0) != (b.partner >= 0) ? "A fixed set can only be replaced by a fixed set." : "";
 }
 
@@ -467,7 +468,7 @@ void Railway::Replace(RealTrain &t, Scene &scene)
 		};
 		const TrainModel &n = TrainModels()[to];
 		if (!this->Sells(t.company, to, year)) { tell("The " + this->ModelName(t.company, to) + " is not for sale any more, so the old ones go on."); continue; }
-		if (const Node *node = this->tracks->net->GetNode(this->rails->depots.at(t.depot).node); node && !node->edges.empty() && this->tracks->net->GetEdge(node->edges[0])->rail < n.needs) { tell(std::string("The ") + n.name + " needs wires above the track, so the old ones go on."); continue; }
+		if (const Node *node = this->tracks->net->GetNode(this->rails->depots.at(t.depot).node); node && !node->edges.empty() && !Carries(this->tracks->net->GetEdge(node->edges[0])->rail, n.needs)) { tell(std::string("The ") + n.name + (n.needs == Rail::Electric ? " needs wires above the track of its depot, so the old ones go on." : " cannot run on the track of its depot, so the old ones go on.")); continue; }
 		const int64_t price = e.Cost(n.price, Setting::BuildingCosts), cost = price - WorthOf(c, day);
 		const Company &company = e.companies.at(t.company);
 		if (!e.CannotPay(t.company, cost).empty() || (!rule && !e.settings[Setting::Unlimited] && company.cash - cost < habit.keep)) { tell("There is not enough money to replace old vehicles, so they go on."); continue; }

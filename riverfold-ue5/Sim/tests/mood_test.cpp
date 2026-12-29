@@ -143,8 +143,7 @@ static void TestMusic()
 	Check(sisters && low > 0.85 && high < 1.15, "two of the same model differ a little", high - low);
 	std::string all_files;
 	size_t want = 0;
-	for (Sound x : {Sound::Steam, Sound::Diesel, Sound::Electric, Sound::Motor, Sound::Tram, Sound::SteamShip, Sound::MotorShip, Sound::Hovercraft, Sound::Propeller, Sound::Jet, Sound::Helicopter, Sound::Whistle, Sound::Horn, Sound::ShipHorn}) want += size_t(SpecOf(x).kinds);
-	want--; // The horn of a monorail: only add-ons have one.
+	for (Sound x : {Sound::Steam, Sound::Diesel, Sound::Electric, Sound::Monorail, Sound::Motor, Sound::Tram, Sound::SteamShip, Sound::MotorShip, Sound::Hovercraft, Sound::Propeller, Sound::Jet, Sound::Helicopter, Sound::Whistle, Sound::Horn, Sound::ShipHorn}) want += size_t(SpecOf(x).kinds);
 	for (const std::string &f : files) all_files += f + " ";
 	std::printf("  %s\n", all_files.c_str());
 	Check(files.size() == want, "each kind of engine and horn has a model that uses it, of " + std::to_string(want), double(files.size()));
