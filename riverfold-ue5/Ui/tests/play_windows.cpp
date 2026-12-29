@@ -99,7 +99,7 @@ static void TestPlay()
 	const uint8_t his = bob->t.Company();
 	Check(his > 1 && bob->done == 1, "Bob has a company, and " + std::to_string(bob->done) + " answers", his);
 	Check(bob->Press(Window::Players, "With a password", Text("rails")).empty(), "a door with a password");
-	auto door = [&](uint8_t c) { for (const Row &r : a.See(Window::Players).parts.at(2).rows) if (r.key == c) return r.cells.at(2).text; return std::string(); };
+	auto door = [&](uint8_t c) { const Sheet s = a.See(Window::Players); for (const Row &r : s.parts.at(2).rows) if (r.key == c) return r.cells.at(2).text; return std::string(); };
 	Until([&] { frame(); return door(his) == "With a password"; });
 	Check(door(his) == "With a password", "Anna sees it: " + door(his));
 	a.See(Window::Players, true, "players-host");
