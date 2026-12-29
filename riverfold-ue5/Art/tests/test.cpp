@@ -1,4 +1,5 @@
 // Riverfold: checks the pieces and the rules that place them.
+#include "rvart/wall.h"
 #include "rvart/town.h"
 #include "rvart/canal.h"
 #include "rvart/harbour.h"
@@ -1197,6 +1198,36 @@ static void Leaves()
 	}
 }
 
+/* Walls cover the slope of the land, and steps lie above it. */
+void Walls()
+{
+	for (bool steps : {false, true}) for (double high : {-6.0, -1.0, 1.0, 6.0}) {
+		WallArt a;
+		a.steps = steps;
+		for (int i = 0; i <= 10; i++) a.points.push_back({i * 3.0, 0, 0, -1, 10, 10 + high, std::abs(high) * 2, i != 10});
+		const Shape s = WallBody(a);
+		double low = 1e9, top = -1e9, front = 0, back = 0, under = 0;
+		int turned = 0;
+		for (const Triangle &t : s.triangles) for (int k = 0; k < 3; k++) {
+			const V3 p = t.p[k], n = Norm(Cross(t.p[1] - t.p[0], t.p[2] - t.p[0]));
+			turned += Dot(n, t.n[k]) < 0;
+			low = std::min(low, p.z); top = std::max(top, p.z); front = std::max(front, -p.y); back = std::max(back, p.y);
+			if (steps && n.z > .9) { const double out = -p.y, land = 10 + std::copysign(std::clamp(out / 2, 0.0, std::abs(high)), high); under = std::max(under, land - p.z); }
+		}
+		CHECK(turned == 0, "%d corners of a wall look the wrong way", turned);
+		CHECK(!s.triangles.empty(), "a wall has stones");
+		CHECK(low < std::min(10.0, 10 + high) && top > std::max(10.0, 10 + high) - .2 && top < std::max(10.0, 10 + high) + (steps ? 1.3 : .6), "a wall goes from the foot to the top");
+		if (!steps) CHECK(front >= 1 && back >= 1 && front < 1.8 && back < 1.8, "a wall covers the slope of the land");
+		else CHECK(under < .08, "steps lie on the land");
+		const WorksLook look = BuildWall(a);
+		int rails = 0;
+		for (const Placement &p : look.still) if (p.piece == piece::RAILING) rails++;
+		CHECK((rails > 5) == (!steps && high < -.9), "a railing stands where people can fall");
+	}
+	WallArt none; none.points.resize(5);
+	CHECK(WallBody(none).triangles.empty() && BuildWall(none).still.empty(), "no wall where nothing is seen");
+}
+
 int main()
 {
 	Pieces();
@@ -1212,7 +1243,7 @@ int main()
 	Landmarks();
 	Life();
 	Forwards();
-	Stations();
+	Walls(); Stations();
 	Lays();
 	Canals();
 	Boats();
