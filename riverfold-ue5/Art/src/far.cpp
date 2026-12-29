@@ -19,6 +19,7 @@ const std::vector<std::vector<Face>> &Faces()
 		const int16_t *at = FAR_DATA, *end = FAR_DATA + FAR_SIZE;
 		auto next = [&] { return static_cast<int>(*at++); };
 		auto three = [&](double unit) { V3 v; v.x = next() * unit; v.y = next() * unit; v.z = next() * unit; return v; };
+		if (at == end || next() != piece::COUNT % 32768) return out; // The numbers of the pieces have changed since: everything stays as it is near by.
 		while (at < end) {
 			const int index = next(), faces = next();
 			for (int i = 0; i < faces; i++) {

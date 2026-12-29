@@ -151,7 +151,8 @@ Add(BuildTown(art)); Add(BuildYard(yard));
 - **Corners and gaps:** `PatchRoom(at, taken)` says how much room a place has and `BuildPatch` fills it: flowers, a post box, a pump, a kiosk, a tree with a bench around it, or a small square with a fountain. Good places are the four corners of a crossing, 2 to 6 m behind the pavement.
 - **A baker has tables outside** when `TownArt::front` is above 1.
 - **Fences** use parts of 6 m where the land is straight (`FenceLine`).
-- **Cost,** in the sample with 27 houses: 1,646 pieces before, 1,545 now without the new things, 2,113 with all of them (653 of these are small things, `DetailOf` 3), and 1,573 in the south. Not measured in Unreal. If a large town gets too slow, let pieces of `DetailOf` 3 disappear earlier: they are a third.
+- **The north and the toy world** have homes of their own (`BodyOf` in `src/town.cpp`), on the same plots. North: `Cabin`, `Loft` and `Lodge`, of logs or boards, with turf or wooden shingles. Toy world: `ToyCake`, `ToyBlocks` and `ToyTower`, of gingerbread or blocks, with scales or icing, and every other house gets the colours of sweets (`Site::toy`). `BuildTown` chooses them by `clime`; a call of `BuildHouse` with a body must ask for them itself. They are bodies like the others, so numbers of pieces have moved: run RvMakeAssets again.
+- **Cost,** in the sample with 27 houses: 1,646 pieces before, 1,545 now without the new things, and with all of them 2,113 (mild), 1,945 (north), 1,573 (south) and 1,948 (toy world). About a third are small things (`DetailOf` 3). Not measured in Unreal. If a large town gets too slow, let pieces of `DetailOf` 3 disappear earlier.
 
 ## Towns from far away
 
@@ -164,6 +165,6 @@ const FarTown far = JoinFar(placements, {.origin = middle, .openings = away < 30
 ```
 
 - Give it all placements of the square, of all levels. It takes what belongs far away. It keeps windows and doors, which the game now drops at 1,300 m, as dark sides.
-- **Cost,** in the sample with 27 houses and everything on: 206 instances of 48 kinds with about 5.6 million triangles become 1 mesh with 8,000 triangles, or 6,900 without openings. In the south 1,232 instances of 15 kinds become 21,400 triangles. Making it takes 1 to 3 ms on a worker. Not measured in Unreal.
+- **Cost,** in the sample with 27 houses and everything on: 206 instances of 48 kinds with about 5.6 million triangles become 1 mesh with 7,700 triangles, or about 6,500 without openings. In the south 1,232 instances of 15 kinds become 21,400 triangles. Making it takes 1 to 3 ms on a worker. Not measured in Unreal.
 - Show it where the level is 1 now, and let both be there for a moment while they change places. Turn off its shadow in the distance if that costs much.
-- The shapes come from `tools/bake_far.cpp`, which writes `src/far_data.cpp` (2 minutes): run `rvart_bake_far` again when a piece of a town is new or changed. A piece without a shape goes to `rest`, so nothing disappears when somebody forgets it. Compile `far.cpp` and `far_data.cpp` into the game.
+- The shapes come from `tools/bake_far.cpp`, which writes `src/far_data.cpp` (2 minutes): run `rvart_bake_far` again when a piece of a town is new or changed. A piece without a shape goes to `rest`, and when numbers of pieces have moved all of them do, so nothing disappears when somebody forgets it. The test then fails. Compile `far.cpp` and `far_data.cpp` into the game.
