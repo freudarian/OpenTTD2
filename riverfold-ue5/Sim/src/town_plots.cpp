@@ -76,6 +76,14 @@ BuildingKind Choose(const TownLand &w, const TownData &t, Vec2 p, bool work, Ran
 	return BuildingKind::COUNT;
 }
 
+/** The whole house stands in the strip. A bend may cut off a little of a corner. */
+static bool Within(const District &d, const Building &b)
+{
+	const Vec2 f = b.Front(), l = f.Left(), p = b.p.XY();
+	for (int j = -1; j <= 1; j += 2) for (int i = -1; i <= 1; i++) if (!d.Has(p + l * ((b.width / 2.0 - 0.5) * i) + f * ((b.depth / 2.0 - 0.8) * j))) return false;
+	return true;
+}
+
 bool Fit(const TownLand &w, const TownData &t, BuildingKind kind, const Frontage &at, uint32_t seed, Building &b, uint32_t instead, const ByHand *hand)
 {
 	const Edge &e = *w.net.GetEdge(at.edge);
@@ -89,11 +97,22 @@ bool Fit(const TownLand &w, const TownData &t, BuildingKind kind, const Frontage
 	b = {};
 	b.town = t.id; b.kind = kind; b.seed = seed; b.width = spec.width; b.depth = spec.depth; b.started = w.day; b.year = w.year;
 	b.zone = ZoneAt(t, road + out * 15);
-	const double garden = hand ? hand->garden : FrontGarden(b.zone, seed), side = hand ? 0 : SideRoom(b.zone, kind, seed);
-	const Vec2 p = road + out * (RulesOf(e).side + garden + spec.depth / 2.0);
+	double garden = hand ? hand->garden : FrontGarden(b.zone, seed), side = hand ? 0 : SideRoom(b.zone, kind, seed);
+	Vec2 p = road + out * (RulesOf(e).side + garden + spec.depth / 2.0);
 	b.turn = Atan2(-out.y, -out.x) + (hand ? hand->turn : 0);
 	b.p = {p.x, p.y, 0};
-	const District *d = DistrictAt(w, p);
+	const District *d = nullptr;
+	if (!hand && !w.districts.empty()) {
+		d = DistrictAt(w, p);
+		/* Plots further from the road: the house moves back until it stands in the strip, and leaves the land before it alone. */
+		for (double far = 4; far < 48 && !(d && d->plots); far += 6) if (const District *o = DistrictAt(w, road + out * (RulesOf(e).side + far)); o && o->plots) d = o;
+		if (d && d->plots && !Within(*d, b)) {
+			const District *strip = d;
+			for (int k = 1; k <= 50 && !Within(*strip, b); k++) { b.p.x += out.x; b.p.y += out.y; garden += 1; }
+			p = b.p.XY();
+			if (!Within(*strip, b) || DistrictAt(w, p) != strip) return false;
+		}
+	} else d = DistrictAt(w, p);
 	if (d && !hand && (d->frozen || d->wish == Wish::Empty || (d->wish == Wish::Park && kind != BuildingKind::Park))) return false;
 	uint32_t range = uint32_t(spec.most_floors - spec.least_floors + 1);
 	b.floors = uint8_t(spec.least_floors + Hash(int32_t(seed), 5, 41) % range);
@@ -244,12 +263,47 @@ static void Slide(const TownLand &w, const TownData &t, Frontage at, uint32_t se
 /** Work follows people, and the work in industries near by counts too. */
 static bool NeedsWork(const TownData &t) { return int64_t(t.jobs + t.work_near) * 100 < int64_t(std::max(1, t.homes + t.begun)) * 44; }
 
+/** A house on the plots that somebody laid out beside a road. */
+static bool PlanLaidOut(const TownLand &w, TownData &t, bool work, Building &out)
+{
+	std::vector<const District *> mine;
+	for (const District &d : w.districts) if (d.plots == t.id && !d.frozen && d.corners.size() >= 8) mine.push_back(&d);
+	if (mine.empty()) return false;
+	Random &r = t.random;
+	for (int n = 0; n < 8; n++) {
+		const District &d = *mine[r.Below(uint32_t(mine.size()))];
+		const size_t half = d.corners.size() / 4;
+		const size_t i = r.Below(uint32_t(half - 1));
+		const double u = Share(r);
+		const uint32_t seed = r.Next();
+		auto corner = [&](size_t k) { return Vec2{d.corners[2 * k] / 1000.0, d.corners[2 * k + 1] / 1000.0}; };
+		const Vec2 front = corner(i) + (corner(i + 1) - corner(i)) * u, back = corner(2 * half - 1 - i) + (corner(2 * half - 2 - i) - corner(2 * half - 1 - i)) * u;
+		const Vec2 q = (front + back) * 0.5;
+		const Hit h = w.net.NearestDoor(front, 60);
+		if (h.edge == 0) continue;
+		const Edge &e = *w.net.GetEdge(h.edge);
+		const Frontage at{h.edge, (q - e.path.At(h.s)).Dot(e.path.Direction(h.s).Left()) > 0 ? 1 : -1, h.s};
+		const BuildingKind kind = Choose(w, t, q, work, r);
+		if (kind == BuildingKind::COUNT) continue;
+		for (int k = 0; k < 14; k++) {
+			Frontage here = at;
+			here.s += (k % 2 ? 1 : -1) * ((k + 1) / 2) * 5.0;
+			if (!Fit(w, t, kind, here, seed, out) || !d.Has(out.p.XY())) continue;
+			Slide(w, t, here, seed, out, 0);
+			out.reason = work ? 2 : 1;
+			return true;
+		}
+	}
+	return false;
+}
+
 bool PlanPlot(const TownLand &w, TownData &t, Building &out)
 {
 	Random &r = t.random;
 	const Vec2 c = t.Centre();
 	const double reach = t.Radius() * 1.12;
 	const bool work = NeedsWork(t);
+	if (PlanLaidOut(w, t, work, out)) return true;
 	for (int n = 0; n < 16; n++) {
 		double u = Share(r);
 		double v = Share(r);

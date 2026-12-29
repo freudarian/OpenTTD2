@@ -345,8 +345,8 @@ Result World::Run(uint8_t player, const Build &c, const Parallel &parallel)
 		const Vec2 a{c.draft.ax / 1000.0, c.draft.ay / 1000.0}, b{c.draft.bx / 1000.0, c.draft.by / 1000.0};
 		quays = this->QuaysNear((a + b) * 0.5, std::min(4000.0, (b - a).Length() + 200));
 	}
-	Result r = this->Lay(player, c.draft, parallel, c.rows.empty() ? nullptr : &first, c.walls.empty() ? nullptr : &c.walls, &walls);
-	if (!r.ok || (c.more.empty() && c.rows.empty() && c.walls.empty())) return r;
+	Result r = this->Lay(player, c.draft, parallel, c.rows.empty() && c.plots.empty() ? nullptr : &first, c.walls.empty() ? nullptr : &c.walls, &walls);
+	if (!r.ok || (c.more.empty() && c.rows.empty() && c.walls.empty() && c.plots.empty())) return r;
 	/* First the land behind the walls, for everything that stands on it. */
 	if (!c.walls.empty()) {
 		Result now = this->PutWalls(player, walls, quays, false, parallel);
@@ -379,6 +379,11 @@ Result World::Run(uint8_t player, const Build &c, const Parallel &parallel)
 		if (now.ok) this->past[player].back().tied = true;
 		r.tiles.insert(r.tiles.end(), now.tiles.begin(), now.tiles.end());
 		r.cost += now.cost;
+	}
+	if (!c.plots.empty()) {
+		Result plots = this->PutPlots(player, first, c.plots);
+		if (!plots.ok) { this->TakeBack(player); plots.tiles = r.tiles; return plots; }
+		this->past[player].back().tied = true;
 	}
 	if (!c.rows.empty()) {
 		Result trees = this->PlantRows(player, first, c.rows);
@@ -462,7 +467,8 @@ World::Preview World::Try(const Build &build, uint8_t company) const
 	}
 	for (const Plan &p : out.plans) { out.cost += p.cost; if (!p.ok && out.problem.empty()) { out.problem = p.problem; out.where = p.where; } }
 	if (!out.problem.empty() || !this->map) return out;
-	if (build.rows.empty()) return out;
+	if (!build.plots.empty()) out.plots = this->PlotsFor(first, build.plots, out.problem);
+	if (build.rows.empty() || !out.problem.empty()) return out;
 	Woods woods = *this->Trees();
 	for (const TreeRow &t : build.rows) if (t.wide >= 1000 && t.wide <= MOST_BESIDE && std::abs(int64_t(t.apart)) <= MOST_BESIDE) out.trees += this->PlantRow(woods, out.plans.front(), t, out.plans.back().after.get());
 	out.cost += this->economy->Cost(out.trees * PLANT_PRICE);
@@ -945,6 +951,7 @@ Result World::TakeBack(uint8_t player)
 		for (const WallPtr &w : p.walls_gone) now->walls[w->id] = w;
 		this->lands = now;
 	}
+	if (!p.plots.empty()) std::erase_if(this->towns->districts, [&](const District &d) { return std::find(p.plots.begin(), p.plots.end(), d.id) != p.plots.end(); });
 	if (p.town) this->towns->Judge(p.town, p.company, -p.opinion);
 	if (p.houses_before) this->houses = p.houses_before;
 	if (this->woods && !p.woods.empty()) { this->woods->Undo(p.woods); this->woods_copy = nullptr; }
