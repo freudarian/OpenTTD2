@@ -161,8 +161,21 @@ void ARvPlayer::Select(const FVector2D& At)
 		/* Stops at the kerb have no platform. */
 		if (Now.Layout) for (const auto& [Id, B] : Now.Layout->berths) if (B.kind == StopKind::Bus || B.kind == StopKind::Truck || B.kind == StopKind::Dock)
 			if (const double Far = B.Distance({At.X, At.Y}); Far < FMath::Min(Near, B.kind == StopKind::Dock ? 90.0 : 60.0)) if (const FRvStationInfo* I = Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == B.station; })) { Near = Far; Best = I; }
-		if (!Best) { Tell(TEXT("Click on a station"), false); return; }
 		const FRvTrainInfo* T = Info(Chosen);
+		/* An aircraft can also fly over a point: Ctrl and a click anywhere. */
+		if (auto* PC = Cast<APlayerController>(GetController()); T && RvFleetOf(Chosen) == 3 && PC && (PC->IsInputKeyDown(EKeys::LeftControl) || PC->IsInputKeyDown(EKeys::RightControl)))
+		{
+			const Result Put = World->Do(PlaneCommand{PutPoint{Mm(At.X), Mm(At.Y)}});
+			if (!Put.ok) { Sent(Put, TEXT("")); return; }
+			std::vector<Order> List = T->Orders;
+			Order O;
+			O.kind = OrderKind::Waypoint;
+			O.target = Put.id;
+			List.push_back(O);
+			Sent(World->Do(PlaneCommand{SetOrders{Chosen, List}}), TEXT("It flies over this point"));
+			return;
+		}
+		if (!Best) { Tell(RvFleetOf(Chosen) == 3 ? TEXT("Click on an airport, or hold Ctrl for a point to fly over") : TEXT("Click on a station"), false); return; }
 		if (!T) return;
 		std::vector<Order> List = T->Orders;
 		Order O;
@@ -536,7 +549,7 @@ void ARvHud::DrawTrains(ARvPlayer& P, float S)
 		Line(TEXT("Orders"), Y, Pale, 1.1f);
 		Bx = X + 90 * S;
 		Button(P, P.bOrdering ? TEXT("Ready") : TEXT("Add stations"), Bx, Y - 3 * S, S, ERvAct::Orders, 0, P.bOrdering, true);
-		if (P.bOrdering) DrawText(TEXT("click on stations in the world"), Dim, Bx + 4 * S, Y, Font, S);
+		if (P.bOrdering) DrawText(T->bPlane ? TEXT("click on airports; Ctrl + click: a point to fly over") : TEXT("click on stations in the world"), Dim, Bx + 4 * S, Y, Font, S);
 		Y += 32 * S;
 		if (!Stops) { Line(T->bPlane ? TEXT("None yet. It needs at least two airports.") : T->bShip ? TEXT("None yet. It needs at least two docks.") : T->bRoad ? TEXT("None yet. It needs at least two stops.") : TEXT("None yet. A train needs at least two stations."), Y, Dim); Y += 30 * S; }
 		for (int32 i = 0; i < Stops; i++)
@@ -1295,6 +1308,13 @@ void ARvPlayer::ShootAir(float Delta)
 			List[0].target = Halts[To]; List[1].target = Halts[From];
 			/* For a picture at a stand it waits there until it is full. */
 			if (FParse::Param(FCommandLine::Get(), TEXT("RvAirStand"))) List[0].load = Loading::FullAny;
+			/* With -RvAirPoint the first one also flies over a point beside its way. */
+			if (Which == 0 && FParse::Param(FCommandLine::Get(), TEXT("RvAirPoint")))
+			{
+				const Result Put = World->Do(PlaneCommand{PutPoint{Mm(World->Home().x + 1500), Mm(World->Home().y + 2500)}});
+				Say(TEXT("a point to fly over"), Put);
+				if (Put.ok) { Order O; O.kind = OrderKind::Waypoint; O.target = Put.id; List.push_back(O); }
+			}
 			Say(TEXT("its orders"), World->Do(PlaneCommand{SetOrders{Craft[Which], List}}));
 			Say(TEXT("starting it"), World->Do(PlaneCommand{RunTrain{Craft[Which], true}}));
 		};
