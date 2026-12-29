@@ -114,6 +114,9 @@ Sheet MakeTimes(const World &w, const Ask &ask)
 		who.rows.push_back(Fact(x.name, c));
 	}
 	if (line.size() > 12) who.rows.push_back(Fact("", Say("and " + Count(int64_t(line.size()) - 12) + " more", Tone::Dim)));
+	const bool any = std::any_of(line.begin(), line.end(), [](const Unit *x) { return x->late != 0; });
+	who.buttons.push_back(Grey(Grey(Press(20, "Clock", "On time from now", "Forget how late " + u.name + " is", Send(ask, {Tell(ask, kind, ResetLate{u.id, false})})), wreck), u.late ? "" : "It is on time."));
+	if (line.size() > 1) who.buttons.push_back(Grey(Grey(Press(21, "Clock", "All of them", "Forget how late everybody with these orders is", Send(ask, {Tell(ask, kind, ResetLate{u.id, true})})), wreck), any ? "" : "All are on time."));
 	s.parts.push_back(std::move(who));
 	return s;
 }

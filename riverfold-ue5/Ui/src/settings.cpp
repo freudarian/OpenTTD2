@@ -197,7 +197,7 @@ static std::vector<Part> Likes(const Ask &ask, bool songs)
 	const std::vector<Song> &all = Songs();
 	const bool plays = now.song >= 0 && size_t(now.song) < all.size();
 	music.buttons.push_back(Press(33, "Play", "Player", "A small window with the buttons for the music", Go(Open(ask, Window::Music))));
-	music.buttons.push_back(Grey(Press(32, "Next", "Next song", plays ? "Now: " + all[size_t(now.song)].Name() + ", by " + all[size_t(now.song)].Artist() : "Play another song", skip), silent));
+	music.buttons.push_back(Grey(Press(32, "NextSong", "Next song", plays ? "Now: " + all[size_t(now.song)].Name() + ", by " + all[size_t(now.song)].Artist() : "Play another song", skip), silent));
 
 	static const char *const NAMES[] = {"Vehicles", "Places", "Weather", "Events", "Building"}, *const ICONS[] = {"Train", "Industries", "Rain", "News", "Track"};
 	static const char *const TIPS[] = {"Volume of engines, wheels and horns", "Volume of industries, towns and nature", "Volume of rain, wind and thunder", "Volume of arrivals, money and warnings", "Volume of building and clicks"};

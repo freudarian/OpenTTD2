@@ -1095,6 +1095,7 @@ private:
 			site.right = i < count - 1 || this->art.right;
 			site.floor = 0;
 			site.front = this->art.front;
+			site.town = this->art.town; site.yard = this->art.yard; site.varied = this->art.varied;
 			if (this->art.ground) { const auto &land = this->art.ground; site.ground = [&land, x, y](double u, double v) { return land(u + x, v + y); }; }
 			const std::vector<Placement> house = BuildHouse(site);
 			this->out.still.insert(this->out.still.end(), house.begin(), house.end());

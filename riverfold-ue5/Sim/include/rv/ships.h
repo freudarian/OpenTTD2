@@ -85,7 +85,7 @@ struct BuyShip { uint32_t yard = 0; uint16_t model = 0; Cargo kind = NOTHING; te
 struct SellShip { uint32_t ship = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.ship); } };
 struct CopyShip { uint32_t ship = 0, yard = 0; bool share = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.ship, s.yard, s.share); } };
 struct RefitShip { uint32_t ship = 0; Cargo kind = Cargo::Coal; template <class S, class A> static void Fields(S &s, A &a) { a(s.ship, s.kind); } };
-using ShipCommand = std::variant<BuyShip, SellShip, CopyShip, RefitShip, RunTrain, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, FillTimes, Spacing, NameMark, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders, NameModel, HideModel, AnswerOffer>;
+using ShipCommand = std::variant<BuyShip, SellShip, CopyShip, RefitShip, RunTrain, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, FillTimes, Spacing, NameMark, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders, NameModel, HideModel, AnswerOffer, MoveGroup, KeepApart, ResetLate>;
 
 /* ---------------------------------------------------------------- All ships */
 

@@ -84,8 +84,17 @@ Sheet MakeGroups(const World &w, const Ask &given)
 			c.need = Need::Pick; c.question = "Colour of the group";
 			c.options.push_back({-1, "", "None", true, "", g->colour < 0});
 			for (int k = 0; k < COLOURS; k++) c.options.push_back({k, "", "Colour " + std::to_string(k + 1), true, "", g->colour == k, k});
-			r.buttons.push_back(Press(2, "Colours", "", "A colour to find it in lists", c, [ask, kind, id](const Given &v) { return Send(ask, {Tell(ask, kind, ChangeGroup{id, "", false, int32_t(v.number)})}); }));
+			r.buttons.push_back(Press(2, "Colours", "", "A colour for its vehicles, and to find it in lists", c, [ask, kind, id](const Given &v) { return Send(ask, {Tell(ask, kind, ChangeGroup{id, "", false, int32_t(v.number)})}); }));
 			r.buttons.push_back(NewGroup(ask, 3, id, g->name));
+			Input to;
+			to.need = Need::Pick; to.question = "Where does " + g->name + " go, with everything inside?";
+			to.options.push_back({0, "List", "In no other group", g->parent != 0, g->parent ? "" : "It is there already.", !g->parent});
+			for (const auto &[o, deep] : order) if (o && o->id != id && !Within(all, o->id, id)) to.options.push_back({o->id, "Group", o->name, o->id != g->parent, o->id != g->parent ? "" : "It is there already.", o->id == g->parent, o->colour});
+			const bool nowhere = std::none_of(to.options.begin(), to.options.end(), [](const Option &o) { return o.enabled; });
+			r.buttons.push_back(Grey(Press(9, "Next", "", "Put it into another group", to, [ask, kind, id](const Given &v) { return Send(ask, {Tell(ask, kind, MoveGroup{id, uint32_t(v.number)})}); }), nowhere ? "There is no other group for it." : ""));
+			Button apart = Press(11, g->apart ? "Locked" : "Unlocked", "", g->apart ? "Rules to replace models for the whole company don't hold here. Click to let them hold" : "Keep it apart from rules to replace models for the whole company", Send(ask, {Tell(ask, kind, KeepApart{id, !g->apart})}));
+			apart.pressed = g->apart;
+			r.buttons.push_back(apart);
 		}
 		auto run = [&](int32_t button, const char *icon, const char *text, GroupRun::What what) {
 			Input i;
@@ -139,12 +148,18 @@ Sheet MakeReplace(const World &w, const Ask &given)
 
 	Part rules;
 	rules.kind = Part::Kind::Buttons; rules.title = "For the whole company";
-	Button renew = Press(10, habit.renew ? "Check" : "Renew", habit.renew ? "Old ones are renewed" : "Old ones are not renewed", "An old vehicle is replaced by a new one of the same model, when it is in a depot", Send(ask, {Tell(ask, kind, Renewal{!habit.renew, habit.keep})}));
+	Button renew = Press(10, habit.renew ? "Check" : "Renew", habit.renew ? "Old ones are renewed" : "Old ones are not renewed", "An old vehicle is replaced by a new one of the same model, when it is in a depot", Send(ask, {Tell(ask, kind, Renewal{!habit.renew, habit.keep, habit.months})}));
 	renew.pressed = habit.renew;
 	rules.buttons.push_back(renew);
 	Input keep;
 	keep.need = Need::Number; keep.question = "Only when so much money is left"; keep.number = std::clamp<int64_t>(habit.keep, 0, 100000000000); keep.most = 100000000000; keep.step = 1000000; keep.measure = Measure::Money;
-	rules.buttons.push_back(Press(11, "Money", "Keep " + Cash(habit.keep), "Nothing is renewed or replaced when less money would be left", keep, [ask, kind, on = habit.renew](const Given &g) { return Send(ask, {Tell(ask, kind, Renewal{on, g.number})}); }));
+	rules.buttons.push_back(Press(11, "Money", "Keep " + Cash(habit.keep), "Nothing is renewed or replaced when less money would be left", keep, [ask, kind, on = habit.renew, months = habit.months](const Given &g) { return Send(ask, {Tell(ask, kind, Renewal{on, g.number, months})}); }));
+	Input when;
+	when.need = Need::Number; when.question = "Months after the end of its life. Below 0: before it"; when.number = habit.months; when.least = -Habits::MOST_MONTHS; when.most = Habits::MOST_MONTHS; when.step = 1;
+	const std::string months = std::to_string(std::abs(habit.months)) + (std::abs(habit.months) == 1 ? " month " : " months ");
+	Button old = Press(14, "Clock", habit.months ? months + (habit.months < 0 ? "before the end" : "after the end") : "At the end of its life", "When a vehicle is old enough to be renewed, or replaced by a rule for old ones only", when, [ask, kind, now = habit](const Given &g) { return Send(ask, {Tell(ask, kind, Renewal{now.renew, now.keep, int32_t(g.number)})}); });
+	old.shape = Shape::Slider;
+	rules.buttons.push_back(old);
 	Input service;
 	service.need = Need::Number; service.question = "Days between two services"; service.number = std::clamp(habit.service, 10, 3650); service.least = 10; service.most = 3650; service.step = 10; service.measure = Measure::Days;
 	Button often = Press(12, "Service", "Service each " + Count(habit.service) + " days", "How often vehicles look for a depot. One vehicle can have its own number", service, [ask, kind](const Given &g) { return Send(ask, {Tell(ask, kind, ServiceEvery{0, int32_t(g.number)})}); });
@@ -181,14 +196,7 @@ Sheet MakeReplace(const World &w, const Ask &given)
 		const uint16_t n = uint16_t(it.key);
 		const Have &h = have[n];
 		const Model m = ModelOf(kind, n);
-		/* The rule of the innermost group counts. */
-		const rv::Swap *rule = nullptr;
-		for (uint32_t g = group; !rule;) {
-			for (const rv::Swap &x : all.swaps) if (x.company == ask.company && x.group == g && x.from == n) rule = &x;
-			if (!g) break;
-			auto up = all.groups.find(g);
-			g = up == all.groups.end() ? 0 : up->second.parent;
-		}
+		const rv::Swap *rule = all.RuleOf(ask.company, group, n); // The rule of the innermost group counts.
 		const bool own = rule && rule->group == group;
 		Row r;
 		r.key = n;
@@ -196,6 +204,7 @@ Sheet MakeReplace(const World &w, const Ask &given)
 		name.icon = m.icon; name.tip = m.about;
 		const int32_t age = h.many ? (day - h.oldest) / 365 : 0;
 		Cell to = Say(rule ? all.ModelName(ask.company, rule->to) : all.Sells(ask.company, n, year) ? "The same" : "Not for sale any more", rule ? (own ? Tone::Good : Tone::Dim) : all.Sells(ask.company, n, year) ? Tone::Dim : Tone::Warning);
+		if (rule && rule->old) to.text += ", when old";
 		if (rule && !own) to.tip = rule->group ? "By the rule of the group " + GroupName(w, kind, rule->group) : "By the rule for the whole company";
 		r.cells = {name, Number(h.many, Measure::Count), Number(age, Measure::Count, age >= m.life - 1 ? Tone::Warning : Tone::Normal), to};
 		if (!h.many) r.cells[2] = Say("");
@@ -206,11 +215,16 @@ Sheet MakeReplace(const World &w, const Ask &given)
 			if (k == n || !all.Sells(ask.company, uint16_t(k), year) || all.Hidden(ask.company, uint16_t(k)) || (o.partner >= 0 && o.partner < int32_t(k)) || !CanFollow(kind, m, o)) continue;
 			i.options.push_back({int64_t(k), o.icon, all.ModelName(ask.company, uint16_t(k)) + ", " + (o.kmh ? Count(o.kmh) + " km/h, " : "") + Cash(e.Cost(o.price, Setting::BuildingCosts)), true, "", own && rule->to == k});
 		}
-		const bool shorten = !own || rule->shorten;
-		r.buttons.push_back(Grey(Press(1, "Renew", "", "Choose what comes in its place", i, [ask, kind, group, n, shorten](const Given &g) { return Send(ask, {Tell(ask, kind, ReplaceModel{group, n, uint16_t(g.number), false, shorten})}); }), i.options.empty() ? "No other model that is for sale now can take its place." : ""));
+		const bool shorten = !own || rule->shorten, only_old = own && rule->old;
+		r.buttons.push_back(Grey(Press(1, "Renew", "", "Choose what comes in its place", i, [ask, kind, group, n, shorten, only_old](const Given &g) { return Send(ask, {Tell(ask, kind, ReplaceModel{group, n, uint16_t(g.number), false, shorten, only_old})}); }), i.options.empty() ? "No other model that is for sale now can take its place." : ""));
 		r.buttons.push_back(Grey(Press(2, "Bin", "", "Keep this model", Send(ask, {Tell(ask, kind, ReplaceModel{group, n, n, true, true})})), own ? "" : rule ? "This rule belongs to a group around this one." : "There is no rule for it."));
+		{
+			Button b = Press(4, "Clock", "", only_old ? "Only old ones are replaced. Click to replace all of them" : "All of them are replaced, as soon as they come to a depot. Click to replace only old ones", Send(ask, {Tell(ask, kind, ReplaceModel{group, n, own ? rule->to : n, false, shorten, !only_old})}));
+			b.pressed = only_old;
+			r.buttons.push_back(Grey(b, own ? "" : "There is no rule for it."));
+		}
 		if (kind == Kind::Train && m.leads) {
-			Button b = Press(3, "Wagon", "", "Leave wagons out when the train would become longer than it was", Send(ask, {Tell(ask, kind, ReplaceModel{group, n, own ? rule->to : n, false, !shorten})}));
+			Button b = Press(3, "Wagon", "", "Leave wagons out when the train would become longer than it was", Send(ask, {Tell(ask, kind, ReplaceModel{group, n, own ? rule->to : n, false, !shorten, only_old})}));
 			b.pressed = own && rule->shorten;
 			r.buttons.push_back(Grey(b, own ? "" : "There is no rule for it."));
 		}

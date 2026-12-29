@@ -185,7 +185,7 @@ static Sheet BesidePanel(const World &w, const Ask &ask)
 	double wide = 0;
 	auto put = [&](const Layer &l, uint32_t key) {
 		Cell c = Say(NameOf(l));
-		c.icon = IconOf(l); c.key = key; c.picked = ask.other == key; c.length = int32_t(WideOf(l) * 10);
+		c.icon = IconOf(l); c.key = key; c.picked = ask.other == key; c.length = std::max(120, int32_t(WideOf(l) * 20)); // Wide enough for its icon.
 		c.tip = NameOf(l) + (AtTheEnd(l) ? "" : ", " + Long(WideOf(l)) + " wide");
 		c.act = to(d, ask.other == key ? 0 : key);
 		wide += WideOf(l);
@@ -193,7 +193,7 @@ static Sheet BesidePanel(const World &w, const Ask &ask)
 	};
 	for (size_t i = d.left.size(); i-- > 0;) put(d.left[i], uint32_t(i) + 1);
 	Cell line = Say("The line", Tone::Title);
-	line.icon = "Next"; line.key = 999; line.tip = "The road or track that you draw"; line.length = 80;
+	line.icon = "Next"; line.key = 999; line.tip = "The road or track that you draw"; line.length = 160;
 	row.cells.push_back(std::move(line));
 	for (size_t i = 0; i < d.right.size(); i++) put(d.right[i], uint32_t(i) + 101);
 	strip.rows.push_back(std::move(row));

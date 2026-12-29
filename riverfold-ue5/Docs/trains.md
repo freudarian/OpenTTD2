@@ -68,6 +68,13 @@ Trains crash when they touch. The rules prevent that, except for a train that th
 - Copies of a train need a depot: that of the original, unless another is chosen.
 - Service each 200 days, when a depot is at most 4 km away and the orders have no depot. A Kestrel then breaks down about once in two or three years with "many breakdowns", and the setting "few" makes it a third of that.
 - Old vehicles are replaced by the same model by themselves when 200,000 stays in the bank.
+- `Renewal::months`: that happens so many months after the end of its life, or before it when below 0. At most 24.
+- A rule to replace a model holds at once for all of them, or with `ReplaceModel::old` only for each one that is old. The months count there too, also when renewal is off.
+- `MoveGroup` puts a group with everything inside it into another one, or with parent 0 out of all.
+- `KeepApart`: rules for the whole company don't hold in this group and those inside it. Its own rules, and those of groups around it, do. Renewal by the same model also goes on.
+- `Dispatch::ColourOf(vehicle)`: the colour of its group, or of the nearest group around that; -1 is the colours of the company. **For the game:** paint the vehicle with `art::PaintOf` of this number in the place of the first colour of the company.
+- `ResetLate`: on time from now on, for one vehicle or for all with the same orders.
+- An order can ask for the best reliability that a service still gives the vehicle at its age (`Ask::BestReliability`, in percent). **For the game:** one more line in the list of questions, "Best reliability".
 - Timetables count in ticks of 1/20 second. An early train waits, a late one leaves as soon as it is ready.
 - Even distances on the first stop of the list. A slot that nobody takes is lost.
 - Models: 50, from 1890 on. Three electric ones need wires, 11 are for monorail and 11 for maglev.

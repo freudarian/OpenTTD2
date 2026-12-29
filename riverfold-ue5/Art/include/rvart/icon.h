@@ -17,7 +17,8 @@ namespace rv::art {
 	/* On all windows */ X(Pause) X(Play) X(Fast) X(Fastest) X(Close) X(Back) X(Next) X(Up) X(Down) X(Plus) X(Minus) X(Check) X(Search) X(Filter) X(Sort) X(List) X(Help) X(Info) X(Warning) X(Locked) X(Unlocked) X(Seen) X(Hidden) X(Camera) X(Home) X(Place) X(Copy) X(Edit) X(Colours) X(Dice) X(Bin) \
 	/* Views of the map, and feelings */ X(Owners) X(Traffic) X(Flows) X(Happy) X(Fair) X(Sad) X(Person) X(House) X(Trees) \
 	/* Weather and time */ X(Sun) X(Moon) X(Cloud) X(Rain) X(Storm) X(Snow) X(Fog) X(Spring) X(Summer) X(Autumn) X(Winter) X(Clock) X(Calendar) \
-	/* Cargo */ X(People) X(Mail) X(Coal) X(IronOre) X(Stone) X(Wood) X(Grain) X(Animals) X(Fish) X(Oil) X(Steel) X(Planks) X(Fuel) X(Chemicals) X(Food) X(Goods) X(Valuables) X(Paper) X(Gold) X(Fruit) X(CopperOre) X(Copper) X(Rubber) X(Gems) X(Water) X(Buttons) X(Yarn) X(PaintCans) X(Moonberries) X(Kites) X(Plush) X(Jam)
+	/* Cargo */ X(People) X(Mail) X(Coal) X(IronOre) X(Stone) X(Wood) X(Grain) X(Animals) X(Fish) X(Oil) X(Steel) X(Planks) X(Fuel) X(Chemicals) X(Food) X(Goods) X(Valuables) X(Paper) X(Gold) X(Fruit) X(CopperOre) X(Copper) X(Rubber) X(Gems) X(Water) X(Buttons) X(Yarn) X(PaintCans) X(Moonberries) X(Kites) X(Plush) X(Jam) \
+	/* The music player */ X(Mute) X(PreviousSong) X(NextSong)
 
 enum class Icon : uint16_t {
 #define RV_ART_ICON(name) name,
