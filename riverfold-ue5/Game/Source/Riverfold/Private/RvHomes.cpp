@@ -774,6 +774,7 @@ void FBuilder::AddBridges(const Edge& E)
 		while (End + 1 < Count && E.bridge[End + 1] == uint8(Bed::Bridge)) End++;
 		art::BridgeArt Art;
 		Art.road = E.kind == Kind::Road;
+		if (Art.road) Art.half = SpecOf(E.road).half + SpecOf(E.road).side + 0.38;
 		static_assert(int(art::BridgeArt::Style::End) == int(BridgeKind::COUNT));
 		Art.style = art::BridgeArt::Style(E.bridge_kind);
 		Art.along = [&E](double S) {
