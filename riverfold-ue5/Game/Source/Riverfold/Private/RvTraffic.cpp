@@ -253,6 +253,99 @@ void ARvWorld::UpdateTraffic(float Delta)
 		}
 	}
 
+	/* Buses, trucks, trams and cars. Both moments have them in the same order. */
+	{
+		const TArray<FRvRoadView>* Was = Earlier ? &Earlier->Wheels : nullptr;
+		auto Before = [](const FRvRoadView& A, const FRvRoadView& B) { return A.bCar != B.bCar ? B.bCar : A.Id < B.Id; };
+		int32 o = 0;
+		const int32 Year = Moment->Date.year;
+		TArray<art::V3, TInlineAllocator<6>> Holds;
+		for (const FRvRoadView& V : Moment->Wheels)
+		{
+			const FRvRoadView* O = nullptr;
+			if (Was)
+			{
+				while (o < Was->Num() && Before((*Was)[o], V)) o++;
+				if (o < Was->Num() && (*Was)[o].Id == V.Id && (*Was)[o].bCar == V.bCar && (*Was)[o].Holds.Num() == V.Holds.Num() && (*Was)[o].bTurned == V.bTurned && FVector::DistSquared((*Was)[o].Holds[0], V.Holds[0]) < 64) O = &(*Was)[o];
+			}
+			const double Far = FVector::Dist(V.Holds[0], ViewPoint);
+			if (Far > (V.bCar ? 1500 : 5000)) continue;
+			Holds.Reset();
+			for (int32 h = 0; h < V.Holds.Num(); h++) Holds.Add(ToA(O ? FMath::Lerp(O->Holds[h], V.Holds[h], Part) : V.Holds[h]));
+			const double Travelled = O && FMath::Abs(O->Travelled - V.Travelled) < 8 ? FMath::Lerp(O->Travelled, V.Travelled, Part) : V.Travelled;
+			Out.clear();
+			if (V.bCar) art::PoseCar(V.Look, Year, std::span<const art::V3>(Holds.GetData(), Holds.Num()), Travelled, Out);
+			else
+			{
+				art::RoadArt Art;
+				Art.road = art::Road(V.Model);
+				Art.company = CompanyColour;
+				if (Cargo(V.Cargo) != NOTHING) Art.goods = art::Goods(SpecOf(Cargo(V.Cargo)).look);
+				Art.colour = GoodsColour(Cargo(V.Cargo));
+				Art.fill = V.Fill;
+				float& Doors = DoorsOpen.FindOrAdd(V.Id);
+				Doors = FMath::FInterpConstantTo(Doors, V.bDoors ? 1.f : 0.f, Delta, 1.2f);
+				Art.doors = Doors;
+				Art.turned = V.bTurned;
+				art::PoseRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), Travelled, Out);
+				if (V.bBroken && Far < 900 && FMath::FloorToDouble(Seconds / 0.3) != FMath::FloorToDouble((Seconds - Delta) / 0.3)) Puff(ToV(Holds[0]) + FVector(0, 0, 1.2), FVector(0.4, 0.2, 1.6), 0.5f, 0.7f, 4, FLinearColor(0.2f, 0.2f, 0.2f, 0.4f));
+			}
+			/* From far away the wheels are not seen. */
+			const size_t Most = V.bCar && Far > 500 ? 1 : Out.size();
+			for (size_t i = 0; i < Most; i++) Loose.Add(Out[i]);
+		}
+	}
+
+	/* What a train has hit stands there for a minute, and smokes. */
+	for (const RoadWreck& W : Moment->RoadWrecks)
+	{
+		const FVector At(W.p.x, W.p.y, W.p.z), Way = FVector(W.along.x, W.along.y, 0).RotateAngleAxis(35 + 40 * Dice(W.id, 3), FVector::UpVector);
+		if (FVector::Dist(At, ViewPoint) > 2500) continue;
+		{
+			TArray<art::V3, TInlineAllocator<6>> Holds;
+			Out.clear();
+			if (W.vehicle && W.model < int32(art::Road::End))
+			{
+				art::RoadArt Art;
+				Art.road = art::Road(W.model);
+				Art.company = CompanyColour;
+				for (double B : art::HoldsOf(Art.road)) Holds.Add(ToA(At - Way * B));
+				art::PoseRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), 0, Out);
+			}
+			else
+			{
+				for (double B : art::CAR_HOLDS) Holds.Add(ToA(At - Way * B));
+				art::PoseCar(W.look, Moment->Date.year, std::span<const art::V3>(Holds.GetData(), Holds.Num()), 0, Out);
+			}
+			for (const art::Placement& P : Out) Loose.Add(P);
+		}
+		if (FMath::FloorToDouble(Seconds / 0.35) != FMath::FloorToDouble((Seconds - Delta) / 0.35)) Puff(At + FVector(0, 0, 1.3), FVector(0.8, 0.3, 2.4), 0.7f, 1.0f, 7, FLinearColor(0.06f, 0.06f, 0.06f, 0.4f));
+	}
+
+	/* Level crossings: the arms take 3 s. */
+	if (Moment->Gates && Moment->Net) for (int32 i = 0; i < Moment->Gates->Num(); i++)
+	{
+		const FRvGate& G = (*Moment->Gates)[i];
+		if (FVector::Dist(G.Place, ViewPoint) > 1300) continue;
+		const Edge* E = Moment->Net->GetEdge(G.Edge);
+		if (!E) continue;
+		const bool bShut = Moment->Shut.IsValidIndex(i) && Moment->Shut[i];
+		float& Now = Barriers.FindOrAdd(uint64(G.Edge) << 8 | G.Index, bShut ? 1.f : 0.f);
+		Now = FMath::FInterpConstantTo(Now, bShut ? 1.f : 0.f, Delta, 1 / 3.f);
+		art::CrossingArt Art;
+		Art.road = [E, Middle = G.Middle](double S) {
+			const double At = FMath::Clamp(Middle + S, 0.0, E->Length());
+			const Vec2 P = E->path.At(At);
+			return FrameAt({P.x, P.y, E->Z(At)}, E->path.Direction(At));
+		};
+		Art.angle = G.Angle;
+		Art.tracks = G.Tracks;
+		for (const art::Placement& Q : art::BuildCrossing(Art)) Loose.Add(Q);
+		Out.clear();
+		art::PoseCrossing(Art, Now, Seconds, Out);
+		for (const art::Placement& Q : Out) Loose.Add(Q);
+	}
+
 	/* Wrecks burn, and the smoke gets less. */
 	for (const Wreck& W : Moment->Wrecks)
 	{

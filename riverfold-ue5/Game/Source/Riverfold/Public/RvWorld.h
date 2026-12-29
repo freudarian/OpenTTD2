@@ -132,7 +132,7 @@ public:
 	static bool Load(const UObject* Context, const FString& Name); ///< Starts again with a saved game. False if there is none.
 	FString Report;                                      ///< What saving or loading has to say. The player empties it.
 	const rv::Terrain& Land() const { return Shared->World->land; }
-	std::optional<rv::Page> NextPage();
+	std::optional<rv::PaperPage> NextPage();
 	std::optional<rv::Line> NextLine();
 	void ClosePage();
 	rv::Result Do(const decltype(rv::Command::what)& What); ///< The only way for a player to change something.
@@ -211,10 +211,11 @@ protected:
 	rv::SitesPtr ShownSites;
 	std::map<uint32_t, bool> Awake;
 	TMap<uint32, double> Runs;               ///< How long each industry has worked, for its wheels.
-	FRvLoose Loose;
 	rv::LayoutPtr ShownLayout;
 	rv::RailsPtr ShownRails;
 	TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Earlier; ///< The step before this one.
+	TMap<uint32, float> DoorsOpen;           ///< Of buses and trams at a stop.
+	TMap<uint64, float> Barriers;            ///< How far the arms of each level crossing are down.
 	TMap<uint32, float> Clear, Open;         ///< How far the arm of each signal and the doors of each depot have moved.
 	TArray<FRvPuff> Puffs;
 	UInstancedStaticMeshComponent* PuffPart = nullptr;
@@ -262,7 +263,10 @@ protected:
 	UPROPERTY() TObjectPtr<UMaterialInterface> PavementMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> BallastMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> VergeMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> ShoulderMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> RailMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> CloudMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> PreviewMaterial;
+	/* Last, because it is large: the engine keeps the places of the members above in 16 bits. */
+	FRvLoose Loose;
 };

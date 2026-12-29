@@ -18,14 +18,14 @@ struct FStrip
 	TSharedPtr<FRvGpuMesh> Make() const { return M.Indices.Num() ? FRvGpuMesh::Make(M, nullptr) : nullptr; }
 };
 
-static TSharedPtr<FRvGpuMesh> FromSurface(const Surface& S, const FVector& Origin)
+static TSharedPtr<FRvGpuMesh> FromSurface(const Surface& S, const FVector& Origin, const TArray<FColor>* Colours = nullptr)
 {
 	if (S.indices.empty()) return nullptr;
 	FRvMesh M;
 	for (const Vertex& V : S.vertices)
 	{
 		const FVector3f Q(Cm(V.p) - Origin);
-		M.Positions.Add(Q); M.Normals.Add(FVector3f::ZeroVector); M.UVs.Add(FVector2f(V.u, V.v)); M.Colours.Add(FColor::White); M.Box += Q;
+		M.Positions.Add(Q); M.Normals.Add(FVector3f::ZeroVector); M.UVs.Add(FVector2f(V.u, V.v)); M.Colours.Add(Colours && Colours->IsValidIndex(M.Colours.Num()) ? (*Colours)[M.Colours.Num()] : FColor::White); M.Box += Q;
 	}
 	for (size_t i = 0; i < S.indices.size(); i += 3)
 	{
@@ -58,7 +58,8 @@ static void AddTrack(const Edge& E, bool bOpenA, bool bOpenB, FStrip& Bed, FStri
 		const FVector3f BankR = bHigh ? -L : (Up * 1.35f - L * 0.56f).GetUnsafeNormal(), BankL = bHigh ? L : (Up * 1.35f + L * 0.56f).GetUnsafeNormal();
 		const FVector3f RoundR = bHigh ? BankR : (BankR + Up).GetUnsafeNormal(), RoundL = bHigh ? BankL : (BankL + Up).GetUnsafeNormal();
 		const FVector3f CrownR = bHigh ? Up : (Up * 4 - L).GetUnsafeNormal(), CrownL = bHigh ? Up : (Up * 4 + L).GetUnsafeNormal();
-		const uint32 B = Bed.Add(P - Left * Foot - FVector(0, 0, Deep), BankR, -FootU, S);
+		/* The foot takes the light as the land does. With the slope of the bank its side stood out from far away as a dark line, as if the track floated. */
+		const uint32 B = Bed.Add(P - Left * Foot - FVector(0, 0, Deep), bHigh ? BankR : Up, -FootU, S);
 		Bed.Add(P - Left * Edge - FVector(0, 0, Low), RoundR, -EdgeU, S);
 		Bed.Add(P - Left * Edge - FVector(0, 0, Low), RoundR, -EdgeU, S);
 		Bed.Add(P - Left * Top - FVector(0, 0, 12), CrownR, -TopU, S);
@@ -67,7 +68,7 @@ static void AddTrack(const Edge& E, bool bOpenA, bool bOpenB, FStrip& Bed, FStri
 		Bed.Add(P + Left * Top - FVector(0, 0, 12), CrownL, TopU, S);
 		Bed.Add(P + Left * Edge - FVector(0, 0, Low), RoundL, EdgeU, S);
 		Bed.Add(P + Left * Edge - FVector(0, 0, Low), RoundL, EdgeU, S);
-		Bed.Add(P + Left * Foot - FVector(0, 0, Deep), BankL, FootU, S);
+		Bed.Add(P + Left * Foot - FVector(0, 0, Deep), bHigh ? BankL : Up, FootU, S);
 		Bed.Add(P + Left * Foot - FVector(0, 0, Deep), -Up, FootU, S);
 		Bed.Add(P - Left * Foot - FVector(0, 0, Deep), -Up, -FootU, S);
 		/* The model of the bridge has its own sides. */
@@ -120,6 +121,10 @@ static void AddVerge(const Terrain& Land, const Edge& E, FStrip& Out, double Bes
 		{
 			const double S = i * E.Spacing();
 			if (E.bridge[i] != uint8(Bed::Ground)) { bBefore = false; continue; }
+			/* Not inside a crossing of roads, and not over a track: there the strip lay just under the other road, and showed through it as thin brown lines from the corners of the pavement. */
+			bool bOver = !bTrack && (S < E.cut_a - 0.5 || S > E.Length() - E.cut_b + 0.5);
+			if (!bTrack) for (double Rails : E.crossings) bOver |= FMath::Abs(S - Rails) < Beside + Wide + 4;
+			if (bOver) { bBefore = false; continue; }
 			const Vec2 D = E.path.Direction(S), Out2 = D.Left() * double(Side);
 			uint32 First = 0;
 			for (int32 k = 0; k < ROWS; k++)
@@ -185,6 +190,7 @@ FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>
 	FRvLines Out;
 	Out.Origin = Origin;
 	RoadSurface Roads;
+	TArray<FColor> Paint; // For the asphalt: what kind of road it is, see M_Road.
 	FStrip Bed, Rails, Verge;
 	Bed.Origin = Rails.Origin = Verge.Origin = Origin;
 	for (uint32 Id : Edges)
@@ -195,16 +201,21 @@ FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>
 			/* Without the plain sides of a bridge. */
 			const size_t Points = Roads.deck.vertices.size(), Corners = Roads.deck.indices.size();
 			AddRoad(Roads, E);
+			const RoadSpec& Spec = SpecOf(E.road);
+			const int32 Lanes = !Spec.cars ? 0 : E.road == RoadKind::Highway ? Spec.lanes : Spec.lanes * 2;
+			const FColor Kind(uint8(FMath::Clamp(FMath::RoundToInt(Spec.half * 10), 0, 127) + (E.one_way ? 0 : 128)), uint8(Lanes * 20 + (E.tram || !Spec.cars ? 128 : 0)), uint8(FMath::Clamp(Spec.lane * 50, 0.0, 255.0)), 255);
+			while (Paint.Num() < int32(Roads.asphalt.vertices.size())) Paint.Add(Kind);
 			Roads.deck.vertices.resize(Points);
 			Roads.deck.indices.resize(Corners);
 			/* Earth against the kerb, so that the pavement does not stand on the grass like a box. */
-			AddVerge(Land, E, Verge, RulesOf(E.kind).side - 0.04, 1.9, 0.03, false);
+			AddVerge(Land, E, Verge, RulesOf(E).side - 0.04, 1.9, 0.03, false);
 		}
 		else AddVerge(Land, E, Verge, 2.85, 2.5, 0.52, true);
 		if (E.kind != Kind::Road) AddTrack(E, Net.GetNode(E.a)->edges.size() == 1, Net.GetNode(E.b)->edges.size() == 1, Bed, Rails, Out.Sleepers);
 	}
 	for (uint32 Id : Nodes) AddCrossing(Roads, Net, Id);
-	Out.Parts[RvRoad] = FromSurface(Roads.asphalt, Origin);
+	Out.Parts[RvRoad] = FromSurface(Roads.asphalt, Origin, &Paint);
+	Out.Parts[RvShoulder] = FromSurface(Roads.verge, Origin);
 	Out.Parts[RvPavement] = FromSurface(Roads.pavement, Origin);
 	Out.Parts[RvDeck] = FromSurface(Roads.deck, Origin);
 	Out.Parts[RvBed] = Bed.Make();
@@ -278,7 +289,7 @@ TSharedPtr<FRvPreview> MakeMark(const Edge& E)
 	for (size_t i = 0; i < E.line.size(); i++) Line.push_back({E.line[i].x, E.line[i].y, E.z[i]});
 	FStrip Strip;
 	Strip.Origin = Out->Origin = Cm(Line[0]);
-	AddRibbon(Strip, Line, [](int32) { return WRONG; }, nullptr, RulesOf(E.kind).side);
+	AddRibbon(Strip, Line, [](int32) { return WRONG; }, nullptr, RulesOf(E).side);
 	Out->Mesh = Strip.Make();
 	return Out;
 }

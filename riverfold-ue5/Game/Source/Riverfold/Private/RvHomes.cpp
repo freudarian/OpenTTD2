@@ -50,7 +50,12 @@ struct FBuilder
 		Add(P);
 	}
 	/** Metres from the front of a house to the pavement. */
-	double Garden(Vec2 P, double Front, double Most = 5) const { return FMath::Clamp(Net.Nearest(P, 45, Kind::Road).distance - ROAD_HALF - PAVEMENT - Front - 0.2, 0.0, Most); }
+	double Garden(Vec2 P, double Front, double Most = 5) const
+	{
+		const Hit H = Net.Nearest(P, 45, Kind::Road);
+		const Edge* E = Net.GetEdge(H.edge);
+		return FMath::Clamp(H.distance - (E ? RulesOf(*E).side : ROAD_HALF + PAVEMENT) - Front - 0.2, 0.0, Most);
+	}
 
 	void AddHouse(const House& H, bool bTree);
 	void AddBuilding(const Building& B, int32 Day);

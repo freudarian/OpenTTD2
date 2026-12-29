@@ -4,6 +4,7 @@
 #include "RvPatch.h"
 #include "RvSim.h"
 #include "rvart/line.h"
+#include "rvart/road.h"
 #include "rvart/town.h"
 #include "rvart/station.h"
 #include "rvart/train.h"

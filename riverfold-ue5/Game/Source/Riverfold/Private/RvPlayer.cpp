@@ -651,9 +651,12 @@ void ARvPlayer::RunTest(float Delta)
 		FocusHeight = World->Surface(X, Y);
 	};
 	static const bool bTrains = FParse::Param(FCommandLine::Get(), TEXT("RvTrains"));
+	static const bool bFilm = FParse::Param(FCommandLine::Get(), TEXT("RvFilm"));
+	if (bFilm && !bShots) { Film(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvSpans"))) { ShootSpans(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvSheets"))) { ShootSheets(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvGround"))) { ShootGround(Delta); return; }
+	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvRoads"))) { ShootRoads(Delta); return; }
 	if (bShots && bTrains) { ShootTrains(Delta); return; }
 	if (bShots)
 	{

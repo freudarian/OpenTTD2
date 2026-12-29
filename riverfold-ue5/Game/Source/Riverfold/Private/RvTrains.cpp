@@ -631,7 +631,7 @@ void ARvPlayer::ShootGround(float Delta)
 {
 	struct FView { const TCHAR* Name; double X, Y, Distance, Yaw, Pitch; bool bHome; };
 	static const FView Views[] = {{TEXT("1-track"), 150, 0, 20, 25, -13, false}, {TEXT("2-track-above"), 150, 0, 55, 60, -45, false}, {TEXT("3-grass"), 150, 60, 11, 40, -14, false}, {TEXT("4-station"), 65, 0, 60, 30, -22, false},
-		{TEXT("5-middle"), 150, 0, 230, 50, -30, false}, {TEXT("6-road"), 0, 0, 45, -60, -22, true}, {TEXT("7-road-edge"), 0, 0, 16, 120, -14, true}, {TEXT("8-low"), 150, 6, 7, 15, -9, false}};
+		{TEXT("5-middle"), 150, 0, 230, 50, -30, false}, {TEXT("6-road"), 0, 0, 45, -60, -22, true}, {TEXT("7-road-edge"), 0, 0, 16, 120, -14, true}, {TEXT("8-low"), 150, 6, 7, 15, -9, false}, {TEXT("9-track-far"), 300, 0, 420, 60, -38, false}, {TEXT("10-crossroads"), 0, 0, 42, 25, -38, true}, {TEXT("11-crossroads-low"), 0, 0, 20, 115, -22, true}};
 	const FView& V = Views[Shot];
 	if (TestWait == 0 && Shot == 0 && !StageLines()) { FGenericPlatformMisc::RequestExit(false); return; }
 	bShowPanels = false;
@@ -649,6 +649,14 @@ void ARvPlayer::ShootGround(float Delta)
 			const Vec2 P = E.line[E.line.size() / 2];
 			if (const double D = (P - H).Length(); D > Far && D < 480) { Far = D; At = FVector2D(P.x, P.y); }
 		}
+		/* The last views: the crossing of four streets that is nearest to the middle of the town. */
+		if (Shot >= 9 && World->Now().Net)
+		{
+			double Near = 1e9;
+			const Network& Net = *World->Now().Net;
+			for (uint32 Id = 1; Id < Net.nodes.size(); Id++) if (const Node* N = Net.GetNode(Id); N && N->edges.size() >= 4)
+				if (const double D = (N->p.XY() - H).Length(); D < Near) { Near = D; At = FVector2D(N->p.x, N->p.y); }
+		}
 	}
 	Focus = WantedFocus = FVector(At, 0);
 	Distance = WantedDistance = V.Distance;
@@ -664,4 +672,139 @@ void ARvPlayer::ShootGround(float Delta)
 		TestWait = 1000;
 	}
 	if (TestWait > 1000.5) { TestWait = 0; Settled = 0; if (++Shot >= int32(UE_ARRAY_COUNT(Views))) { Shot = UE_ARRAY_COUNT(Views) - 1; FGenericPlatformMisc::RequestExit(false); } }
+}
+
+/** Pictures of the traffic on the roads, with -RvShots -RvRoads -RvYear=1975. */
+void ARvPlayer::ShootRoads(float Delta)
+{
+	struct FView { const TCHAR* Name; int32 Spot; double Distance, Yaw, Pitch; };
+	static const FView Views[] = {{TEXT("1-town"), 0, 130, 30, -40}, {TEXT("2-street"), 0, 26, 30, -13}, {TEXT("3-country"), 1, 38, 0, -20}, {TEXT("4-avenue"), 2, 46, 0, -24}, {TEXT("5-crossing"), 3, 34, 35, -17}, {TEXT("6-crossing-above"), 3, 60, 80, -50}};
+	static FVector2D Spots[4];
+	static double Turns[4];
+	if (TestWait == 0 && Shot == 0)
+	{
+		/* Three streets of the home town, far from each other: a country road, an avenue, and one that a track crosses. */
+		const Vec2 H = World->Home();
+		struct FRoad { uint32 Id; Vec2 P, Way; double Far; };
+		TArray<FRoad> Roads;
+		if (World->Now().Net) for (uint32_t Id : World->Now().Net->Near(H.x - 500, H.y - 500, H.x + 500, H.y + 500))
+		{
+			const Edge& E = *World->Now().Net->GetEdge(Id);
+			if (E.kind != Kind::Road || E.Length() < 60) continue;
+			const Vec2 P = E.path.At(E.Length() / 2);
+			if ((P - H).Length() < 480) Roads.Add({Id, P, E.path.Direction(E.Length() / 2), (P - H).Length()});
+		}
+		Roads.Sort([](const FRoad& A, const FRoad& B) { return A.Far > B.Far; });
+		/* The street view: along the street nearest to the middle. */
+		Spots[0] = FVector2D(H.x, H.y); Turns[0] = 0;
+		if (Roads.Num()) { const FRoad& R = Roads.Last(); Spots[0] = FVector2D(R.P.x, R.P.y); Turns[0] = FMath::RadiansToDegrees(FMath::Atan2(R.Way.y, R.Way.x)) - 30; }
+		for (int32 Found = 1; Found < 4; Found++)
+		{
+			Spots[Found] = Spots[0]; Turns[Found] = 0;
+			FString Why;
+			for (const FRoad& R : Roads)
+			{
+				bool bNear = false;
+				for (int32 i = 1; i < Found; i++) bNear |= FVector2D::Distance(Spots[i], FVector2D(R.P.x, R.P.y)) < 140;
+				if (bNear) continue;
+				Result Done;
+				FVector2D At(R.P.x, R.P.y);
+				if (Found == 1)
+				{
+					/* A new road out of the town. */
+					const Vec2 Out = (R.P - H).Unit(), A = R.P + Out * 60, B = R.P + Out * 330;
+					rv::Draft D;
+					D.kind = Kind::Road; D.road = RoadKind::Country; D.ax = Mm(A.x); D.ay = Mm(A.y); D.bx = Mm(B.x); D.by = Mm(B.y); D.straight = true;
+					Done = World->Do(Build{D});
+					At = FVector2D((A.x + B.x) / 2, (A.y + B.y) / 2);
+					Turns[Found] = FMath::RadiansToDegrees(FMath::Atan2(Out.y, Out.x)) - 55;
+				}
+				else if (Found == 2)
+				{
+					ChangeRoad C;
+					C.ax = C.bx = Mm(R.P.x); C.ay = C.by = Mm(R.P.y);
+					C.value = int8(RoadKind::Avenue);
+					C.houses = true;
+					Done = World->Do(C);
+				}
+				else
+				{
+					rv::Draft D;
+					const Vec2 A = R.P + R.Way.Left() * 70, B = R.P - R.Way.Left() * 70;
+					D.kind = Kind::Track; D.ax = Mm(A.x); D.ay = Mm(A.y); D.bx = Mm(B.x); D.by = Mm(B.y); D.straight = true;
+					Done = World->Do(Build{D});
+				}
+				if (!Done.ok) { Why = Text(Done.message); continue; }
+				Spots[Found] = At;
+				if (Found > 1) Turns[Found] = FMath::RadiansToDegrees(FMath::Atan2(R.Way.y, R.Way.x)) - 55;
+				Why = TEXT("ok");
+				break;
+			}
+			UE_LOG(LogTemp, Display, TEXT("Riverfold roads: %s: %s"), Found == 1 ? TEXT("a country road") : Found == 2 ? TEXT("an avenue") : TEXT("a track over a street"), *Why);
+		}
+		World->Hurry(5000);
+		int32 Cars = 0;
+		for (const FRvRoadView& V : World->Now().Wheels) Cars += V.bCar;
+		UE_LOG(LogTemp, Display, TEXT("Riverfold roads: %d cars near the camera, %d level crossings"), Cars, World->Now().Gates ? World->Now().Gates->Num() : 0);
+	}
+	const FView& V = Views[Shot];
+	bShowPanels = false;
+	const FVector2D At = Spots[V.Spot];
+	Focus = WantedFocus = FVector(At, 0);
+	Distance = WantedDistance = V.Distance;
+	Yaw = WantedYaw = V.Yaw + Turns[V.Spot];
+	Pitch = WantedPitch = V.Pitch;
+	FocusHeight = World->Surface(At.X, At.Y);
+	PlaceCamera(0);
+	TestWait += Delta;
+	Settled = World->IsComplete() ? Settled + 1 : 0;
+	if (TestWait < 1000 && TestWait > 5 && (Settled > 20 || TestWait > 14))
+	{
+		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + V.Name + TEXT(".png")), false, false);
+		TestWait = 1000;
+	}
+	if (TestWait > 1000.5) { TestWait = 0.001; Settled = 0; if (++Shot >= int32(UE_ARRAY_COUNT(Views))) { Shot = UE_ARRAY_COUNT(Views) - 1; FGenericPlatformMisc::RequestExit(false); } }
+}
+
+/**
+ * Moves the camera as a player does and saves every frame, with -RvTest=NAME -RvFilm. A script then looks for squares that flash.
+ * The camera follows the clock, so the speed is that of the game even when saving makes the frames slow.
+ */
+void ARvPlayer::Film(float Delta)
+{
+	static double T = -1;
+	static int32 Count = 0;
+	static FString Times;
+	const Vec2 H = World->Home();
+	bShowPanels = false;
+	auto Set = [&](double X, double Y, double D, double InYaw, double InPitch) {
+		Focus = WantedFocus = FVector(X, Y, 0); Distance = WantedDistance = D; Yaw = WantedYaw = InYaw; Pitch = WantedPitch = InPitch;
+		FocusHeight = World->Surface(X, Y);
+		PlaceCamera(0);
+	};
+	if (T < 0)
+	{
+		Set(H.x, H.y, 350, -60, -35);
+		TestWait += Delta;
+		Settled = World->IsComplete() ? Settled + 1 : 0;
+		if (Settled > 40 || TestWait > 25) T = 0;
+		return;
+	}
+	T += FMath::Min(Delta, 0.1f);
+	auto Ease = [](double A) { A = FMath::Clamp(A, 0.0, 1.0); return A * A * (3 - 2 * A); };
+	int32 Part = 0;
+	if (T < 8) { Part = 0; Set(H.x + 400 * Ease(T / 8), H.y, 350, -60 + 90 * Ease(T / 8), -35); }                                   // A slow turn and walk.
+	else if (T < 15) { Part = 1; Set(H.x + 400, H.y, 350 * FMath::Pow(5000.0 / 350, Ease((T - 8) / 7)), 30, -35 - 15 * Ease((T - 8) / 7)); } // Zooming out.
+	else if (T < 22) { Part = 2; Set(H.x + 400, H.y, 5000 * FMath::Pow(90.0 / 5000, Ease((T - 15) / 7)), 30, -50 + 25 * Ease((T - 15) / 7)); } // And in.
+	else if (T < 30) { Part = 3; Set(H.x + 400 + 2600 * Ease((T - 22) / 8), H.y + 900 * Ease((T - 22) / 8), 90 + 500 * FMath::Sin(UE_PI * (T - 22) / 8), 30, -25 - 15 * FMath::Sin(UE_PI * (T - 22) / 8)); } // A fast flight.
+	else if (T < 38) { Part = 4; Set(H.x + 3000 - 700 * (T - 30) / 8, H.y + 900, 70, 30 + 40 * (T - 30) / 8, -16); }                    // Low and steady.
+	else if (T < 44) { Part = 5; Set(H.x + 2300, H.y + 900, 70 * FMath::Pow(1500.0 / 70, Ease((T - 38) / 6)), 70, -16 - 30 * Ease((T - 38) / 6)); } // Zooming out from the ground.
+	else
+	{
+		FFileHelper::SaveStringToFile(Times, *(FPaths::ProjectSavedDir() / TEXT("Film") / (TestName + TEXT(".txt"))));
+		FGenericPlatformMisc::RequestExit(false);
+		return;
+	}
+	Times += FString::Printf(TEXT("%d %.3f %d\n"), Count, T, Part);
+	FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Film") / FString::Printf(TEXT("%s_%05d.bmp"), *TestName, Count++), false, false);
 }

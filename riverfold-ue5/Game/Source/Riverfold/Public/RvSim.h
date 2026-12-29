@@ -7,9 +7,12 @@
 #undef PI
 #undef IN
 #undef OUT
-#include "rv/paper.h"
-#include "rv/surface.h"
 #include "rv/world.h"
+#include "rv/surface.h"
+/* The rules have two things called Page: a page of the story (scenario.h) and one of the newspaper. Here the newspaper's is rv::PaperPage. */
+#define Page PaperPage
+#include "rv/paper.h"
+#undef Page
 #pragma pop_macro("OUT")
 #pragma pop_macro("IN")
 #pragma pop_macro("PI")
@@ -25,6 +28,25 @@ struct FRvTrainView
 	double Speed = 0, Travelled = 0;
 	FVector Head = FVector::ZeroVector;
 	TArray<FRvCarView> Cars;
+};
+/** A bus, truck or tram, or somebody's car. Metres, on the surface of the road. */
+struct FRvRoadView
+{
+	uint32 Id = 0;
+	uint16 Model = 0;
+	uint8 Company = 0, Cargo = 0, Look = 0;
+	bool bCar = false, bTurned = false, bDoors = false, bBroken = false;
+	float Fill = 0, Speed = 0;
+	double Travelled = 0;
+	TArray<FVector, TInlineAllocator<6>> Holds; ///< The places that its model asks for.
+};
+/** A level crossing. */
+struct FRvGate
+{
+	uint32 Edge = 0, Index = 0;   ///< The road, and the number of the gate on it.
+	double Middle = 0, Angle = 0; ///< Along the road, and from the road to the track.
+	std::vector<double> Tracks;   ///< Metres across the tracks, from the middle.
+	FVector Place = FVector::ZeroVector;
 };
 /** For the windows. Made a few times in a second. */
 struct FRvTrainInfo
@@ -90,6 +112,11 @@ struct FRvMoment
 	TArray<FRvTrainView> Fleet;
 	std::shared_ptr<const std::map<uint32_t, bool>> Green;   ///< The signals that show green.
 	std::vector<rv::Wreck> Wrecks;
+	rv::LanesPtr Lanes;                                      ///< Null in the test region.
+	TArray<FRvRoadView> Wheels;                              ///< Vehicles of companies in order of their numbers, then the cars near the camera in order of theirs.
+	TSharedPtr<const TArray<FRvGate>, ESPMode::ThreadSafe> Gates;
+	TBitArray<> Shut;                                        ///< For each of the gates.
+	std::vector<rv::RoadWreck> RoadWrecks;
 	TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> Infos;
 	TSharedPtr<const FRvBooks, ESPMode::ThreadSafe> Books;
 	std::vector<rv::Train> Trains;

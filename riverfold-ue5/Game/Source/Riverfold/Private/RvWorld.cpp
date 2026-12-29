@@ -45,7 +45,7 @@ ARvWorld::ARvWorld()
 	LandMaterial = Material(TEXT("M_Land")); WaterMaterial = Material(TEXT("M_Water")); RiverMaterial = Material(TEXT("M_River")); FieldMaterial = Material(TEXT("M_Field")); ArtMaterial = Material(TEXT("M_Art"));
 	PuffMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Generated/SM_Puff.SM_Puff"));
 	Answers = MakeShared<TQueue<TSharedPtr<FRvAnswer>, EQueueMode::Mpsc>, ESPMode::ThreadSafe>(); RoadMaterial = Material(TEXT("M_Road"));
-	PavementMaterial = Material(TEXT("M_Pavement")); BallastMaterial = Material(TEXT("M_Ballast")); VergeMaterial = Material(TEXT("M_Verge")); RailMaterial = Material(TEXT("M_Rail"));
+	PavementMaterial = Material(TEXT("M_Pavement")); BallastMaterial = Material(TEXT("M_Ballast")); VergeMaterial = Material(TEXT("M_Verge")); ShoulderMaterial = Material(TEXT("M_Shoulder")); RailMaterial = Material(TEXT("M_Rail"));
 	PreviewMaterial = Material(TEXT("M_Preview"));
 	CloudMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst"));
 	for (const TCHAR* Name : {TEXT("SM_TreeRound"), TEXT("SM_TreeTall"), TEXT("SM_TreePine"), TEXT("SM_Bush")}) PlantMeshes.Add(Mesh(Name));
@@ -194,9 +194,83 @@ void FRvShared::ReadNews()
 	}
 	Desk->Read(*World->Money());
 }
-std::optional<Page> ARvWorld::NextPage() { FScopeLock Lock(&Shared->DeskLock); return Shared->Desk ? Shared->Desk->NextPage(FPlatformTime::Seconds()) : std::optional<Page>(); }
+std::optional<PaperPage> ARvWorld::NextPage() { FScopeLock Lock(&Shared->DeskLock); return Shared->Desk ? Shared->Desk->NextPage(FPlatformTime::Seconds()) : std::optional<PaperPage>(); }
 std::optional<Line> ARvWorld::NextLine() { FScopeLock Lock(&Shared->DeskLock); return Shared->Desk ? Shared->Desk->NextLine(FPlatformTime::Seconds()) : std::optional<Line>(); }
 void ARvWorld::ClosePage() { FScopeLock Lock(&Shared->DeskLock); if (Shared->Desk) Shared->Desk->ClosePage(FPlatformTime::Seconds()); }
+
+int32 GRvLinesMade = 0, GRvLandMade = 0, GRvTiles = 0; // Counted for -RvSlow.
+static std::atomic<float> GViewX{0}, GViewY{0}; ///< Where the camera is, for the thread of the rules.
+
+/** Everything on the roads, and the level crossings. */
+static void TakeRoads(const World& W, const FRvMoment* Before, FRvMoment& M)
+{
+	const Traffic* Road = W.Roads();
+	if (!Road) return;
+	M.Lanes = Road->Map();
+	M.RoadWrecks = Road->wrecks;
+	auto Hold = [Road](const Mover& Mv, std::span<const double> Behind, FRvRoadView& V) {
+		for (double B : Behind) { Vec3 P; if (!Road->Point(Mv, B, P)) return false; V.Holds.Add(FVector(P.x, P.y, P.z)); }
+		return true;
+	};
+	const std::vector<RoadModel>& Models = RoadModels();
+	for (const auto& [Id, R] : Road->vehicles)
+	{
+		if (R.state == TrainState::InDepot || R.model >= Models.size() || R.model >= int32(art::Road::End)) continue;
+		FRvRoadView V;
+		if (!Hold(R, art::HoldsOf(art::Road(R.model)), V)) continue;
+		V.Id = Id; V.Model = R.model; V.Company = R.company; V.Cargo = uint8(R.kind != NOTHING ? R.kind : Models[R.model].load);
+		V.bTurned = R.flips & 1; V.bDoors = R.state == TrainState::AtStation; V.bBroken = R.state == TrainState::Broken;
+		V.Speed = float(static_cast<const Mover&>(R).speed); V.Travelled = static_cast<const Mover&>(R).travelled;
+		if (!R.holds.empty() && R.holds[0].room > 0) V.Fill = float(R.holds[0].load.Amount()) / R.holds[0].room;
+		M.Wheels.Add(MoveTemp(V));
+	}
+	const FVector2D View(GViewX, GViewY);
+	for (const auto& [Id, C] : Road->cars)
+	{
+		Vec3 P;
+		if (!Road->Point(C, 0, P) || FVector2D::DistSquared(View, FVector2D(P.x, P.y)) > FMath::Square(1700.0)) continue;
+		FRvRoadView V;
+		if (!Hold(C, art::CAR_HOLDS, V)) continue;
+		V.Id = Id; V.bCar = true; V.Look = C.look; V.Speed = float(C.speed); V.Travelled = C.travelled;
+		M.Wheels.Add(MoveTemp(V));
+	}
+
+	if (Before && Before->Lanes == M.Lanes && Before->Gates) M.Gates = Before->Gates;
+	else
+	{
+		auto Gates = MakeShared<TArray<FRvGate>, ESPMode::ThreadSafe>();
+		const Network& Net = *M.Lanes->net;
+		for (uint32 Id = 1; Id < Net.edges.size(); Id++)
+		{
+			const Street* S = M.Lanes->Of(Id);
+			if (!S || S->gates.empty()) continue;
+			const Edge& E = *Net.GetEdge(Id);
+			for (size_t g = 0; g < S->gates.size(); g++)
+			{
+				const Gate& G = S->gates[g];
+				std::vector<double> At;
+				for (double D : E.crossings) if (D >= G.from - 0.01 && D <= G.to + 0.01) At.push_back(D);
+				if (At.empty() || G.rails.empty()) continue;
+				const Edge* Track = Net.GetEdge(G.rails[0].edge);
+				if (!Track) continue;
+				FRvGate Out;
+				Out.Edge = Id; Out.Index = uint32(g);
+				Out.Middle = (At.front() + At.back()) / 2;
+				const Vec2 Along = E.path.Direction(Out.Middle), Rail = Track->path.Direction(G.rails[0].s);
+				double Angle = FMath::Atan2(Along.x * Rail.y - Along.y * Rail.x, Along.x * Rail.x + Along.y * Rail.y);
+				if (Angle < 0) Angle += UE_DOUBLE_PI;
+				Out.Angle = FMath::Clamp(Angle, 0.3, UE_DOUBLE_PI - 0.3);
+				for (double D : At) Out.Tracks.push_back((D - Out.Middle) * FMath::Sin(Out.Angle));
+				const Vec2 P = E.path.At(Out.Middle);
+				Out.Place = FVector(P.x, P.y, E.Z(Out.Middle));
+				Gates->Add(MoveTemp(Out));
+			}
+		}
+		M.Gates = Gates;
+	}
+	M.Shut.Init(false, M.Gates->Num());
+	for (int32 i = 0; i < M.Gates->Num(); i++) M.Shut[i] = Road->GateClosed((*M.Gates)[i].Edge, (*M.Gates)[i].Index);
+}
 
 /** @param bNew The player has just changed something, so all texts are made again. */
 static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRvMoment* Before, bool bNew = true)
@@ -219,6 +293,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRv
 	M->Tracks = Rail.Map();
 	M->Longest = Rail.LongestOf(1);
 	M->Wrecks = Rail.wrecks;
+	TakeRoads(W, Before, *M);
 	M->Fleet.Reserve(int32(Rail.trains.size()));
 	for (const auto& [Id, T] : Rail.trains)
 	{
@@ -687,13 +762,14 @@ void ARvWorld::UpdateLines()
 	while (FPlatformTime::Seconds() - Start < 0.0015 && Laid->Dequeue(Done))
 	{
 		BusyLines--;
+		GRvLinesMade++;
 		FRvLineCell& C = LineCells[Done.Cell];
 		C.bBusy = false;
-		UMaterialInterface* Materials[] = {RoadMaterial, PavementMaterial, PavementMaterial, BallastMaterial, RailMaterial, VergeMaterial};
+		UMaterialInterface* Materials[] = {RoadMaterial, PavementMaterial, PavementMaterial, BallastMaterial, RailMaterial, VergeMaterial, ShoulderMaterial};
 		for (int32 k = 0; k < RvParts; k++)
 		{
 			if (!C.Parts[k] && !Done.Parts[k]) continue;
-			if (!C.Parts[k]) C.Parts[k] = AddPatch(Materials[k], k == RvDeck || k == RvBed);
+			if (!C.Parts[k]) C.Parts[k] = AddPatch(Materials[k], k == RvDeck); // The low bank of a track throws no shadow: from far away that was a hard dark line.
 			if (Done.Parts[k]) Done.Parts[k]->Upload();
 			C.Parts[k]->Show(Done.Parts[k], Done.Origin);
 		}
@@ -904,8 +980,7 @@ void ARvWorld::Visit(int32 Index, bool bShow, double Now)
 	{
 		if (!Node.Component)
 		{
-			if (Spare.Num()) Node.Component = Spare.Pop(EAllowShrinking::No);
-			else
+			/* Always a new one. A used one kept the engine's memory of being hidden, and was then left out for one frame: a square of water flashed where land should be. */
 			{
 				Node.Component = NewObject<URvPatchComponent>(this);
 				Node.Component->SetupAttachment(RootComponent);
@@ -918,8 +993,8 @@ void ARvWorld::Visit(int32 Index, bool bShow, double Now)
 	}
 	else if (Node.Component)
 	{
-		Node.Component->Show(nullptr, FVector::ZeroVector);
-		Spare.Add(Node.Component);
+		Kept.RemoveSingleSwap(Node.Component);
+		Node.Component->DestroyComponent();
 		Node.Component = nullptr;
 	}
 	/* Forget pieces that nobody needed for a while. */
@@ -939,7 +1014,7 @@ void ARvWorld::UpdateLand()
 		Node.Made = Done.Version;
 		Node.Mesh = Done.Mesh;
 		Node.Mesh->Upload();
-		Uploads++;
+		Uploads++; GRvLandMade++;
 	}
 	bComplete = true;
 	Asking.Reset();
@@ -1004,20 +1079,27 @@ void ARvWorld::Adopt(const FRvStepped& Step)
 	if (Step.Now->Tick != Moment->Tick) Earlier = Moment;
 	Moment = Step.Now;
 	FollowNetwork();
+	GRvTiles += int32(Step.Tiles.size());
 	TouchTiles(Step.Tiles);
 }
 
 /** The rules work out the next step on another thread, while the picture shows the last one. */
 void ARvWorld::StartStep()
 {
+	GViewX = float(ViewPoint.X); GViewY = float(ViewPoint.Y);
 	Stepping = UE::Tasks::Launch(TEXT("RvStep"), [Shared = Shared, Before = Moment] {
 		FRvStepped Out;
 		static const Parallel Threads = Many;
 		World& W = *Shared->World;
+		const double T0 = FPlatformTime::Seconds();
 		W.Step(&Threads);
+		const double T1 = FPlatformTime::Seconds();
 		Out.Tiles.swap(W.changed);
 		Out.Now = Take(W, Before.Get(), false);
+		const double T2 = FPlatformTime::Seconds();
 		if (W.tick % 10 == 0) Shared->ReadNews();
+		const double T3 = FPlatformTime::Seconds();
+		if (T3 - T0 > 0.03) UE_LOG(LogTemp, Display, TEXT("Riverfold slow step: tick %lld, step %.0f ms, take %.0f ms, news %.0f ms"), int64(W.tick), (T1 - T0) * 1000, (T2 - T1) * 1000, (T3 - T2) * 1000);
 		return Out;
 	}, UE::Tasks::ETaskPriority::High);
 }
@@ -1025,7 +1107,9 @@ void ARvWorld::StartStep()
 void ARvWorld::Settle()
 {
 	if (!Stepping.IsValid()) return;
+	const double Waited = FPlatformTime::Seconds();
 	Stepping.Wait();
+	if (FPlatformTime::Seconds() - Waited > 0.03) UE_LOG(LogTemp, Display, TEXT("Riverfold waited %.0f ms for a step"), (FPlatformTime::Seconds() - Waited) * 1000);
 	Adopt(Stepping.GetResult());
 	Stepping = {};
 	SimTime -= World::STEP;
@@ -1216,7 +1300,7 @@ void ARvWorld::UpdateGrass()
 			if (Now->Net) for (uint32_t Id : Now->Net->Near(X0 - 12, Y0 - 12, X0 + SQUARE + 12, Y0 + SQUARE + 12))
 			{
 				const Edge& E = *Now->Net->GetEdge(Id);
-				const Rules& R = RulesOf(E.kind);
+				const Rules& R = RulesOf(E);
 				for (size_t k = 0; k + 1 < E.line.size(); k++) if (E.bridge[k] == uint8(Bed::Ground) || E.bridge[k + 1] == uint8(Bed::Ground))
 				{
 					const Vec2 A = E.line[k], B = E.line[k + 1];
@@ -1324,21 +1408,28 @@ void ARvWorld::Tick(float Delta)
 {
 	Super::Tick(Delta);
 	Frame++;
-	MoveTrains(Delta);
+	/* With -RvSlow the log names the part of a frame that took long. */
+	static const bool bSlow = FParse::Param(FCommandLine::Get(), TEXT("RvSlow"));
+	double Mark = FPlatformTime::Seconds();
+	FString Parts;
+	auto Lap = [&](const TCHAR* Name) { const double Now = FPlatformTime::Seconds(); if (bSlow && Now - Mark > 0.004) Parts += FString::Printf(TEXT(" %s %.0f"), Name, (Now - Mark) * 1000); Mark = Now; };
+	if (bSlow && Delta > 0.06) UE_LOG(LogTemp, Display, TEXT("Riverfold long frame %d: lines %d, land %d, tiles %d, %.0f ms, game %.0f, render %.0f, gpu %.0f"), Frame, GRvLinesMade, GRvLandMade, GRvTiles, Delta * 1000, FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
+	MoveTrains(Delta); Lap(TEXT("trains"));
 	Written->Dequeue(Report);
 	/* Clouds must not hide the map. */
 	if (Cloud) Cloud->SetVisibility(ViewPoint.Z < 2600);
 	const double Start = FPlatformTime::Seconds();
-	UpdateLand();
-	UpdateLines();
-	UpdateHomes();
-	UpdateMovers(Delta);
-	UpdateTraffic(Delta);
-	UpdateSmoke(Delta);
-	ShowLoose();
-	UpdatePreview();
-	UpdatePlants();
-	UpdateGrass();
+	UpdateLand(); Lap(TEXT("land"));
+	UpdateLines(); Lap(TEXT("lines"));
+	UpdateHomes(); Lap(TEXT("homes"));
+	UpdateMovers(Delta); Lap(TEXT("movers"));
+	UpdateTraffic(Delta); Lap(TEXT("traffic"));
+	UpdateSmoke(Delta); Lap(TEXT("smoke"));
+	ShowLoose(); Lap(TEXT("loose"));
+	UpdatePreview(); Lap(TEXT("preview"));
+	UpdatePlants(); Lap(TEXT("plants"));
+	UpdateGrass(); Lap(TEXT("grass"));
+	if (Parts.Len()) UE_LOG(LogTemp, Display, TEXT("Riverfold slow parts in frame %d:%s"), Frame, *Parts);
 	StreamMs = (FPlatformTime::Seconds() - Start) * 1000;
 }
 

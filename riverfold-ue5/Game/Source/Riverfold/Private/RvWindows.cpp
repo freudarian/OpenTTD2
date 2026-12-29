@@ -408,7 +408,7 @@ void ARvPlayer::ShootSheets(float Delta)
 			case 7: OpenSheet(RvNoSheet); break;
 			case 8:
 			{
-				Page Sheet;
+				PaperPage Sheet;
 				Sheet.paper = "The Riverfold Lantern"; Sheet.date = TextOf(World->Now().Date);
 				Sheet.headline = "First train arrives!"; Sheet.text = "Citizens celebrate. The first train of the company has arrived at the station, and many people came to see it.";
 				Sheet.seconds = 60; Sheet.has_place = true;

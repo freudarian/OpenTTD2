@@ -8,7 +8,7 @@
 inline rv::Vec3 Mix(const rv::Vec3& A, const rv::Vec3& B, double F) { return {A.x + (B.x - A.x) * F, A.y + (B.y - A.y) * F, A.z + (B.z - A.z) * F}; }
 inline FVector Cm(const rv::Vec3& P) { return FVector(P.x, P.y, P.z) * 100; }
 
-enum ERvPart { RvRoad, RvPavement, RvDeck, RvBed, RvRail, RvVerge, RvParts };
+enum ERvPart { RvRoad, RvPavement, RvDeck, RvBed, RvRail, RvVerge, RvShoulder, RvParts };
 
 /** Everything of the roads and tracks in one square of the map. */
 struct FRvLines

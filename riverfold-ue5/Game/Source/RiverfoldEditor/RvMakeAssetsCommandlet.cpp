@@ -254,7 +254,7 @@ return lerp(float3(0.010, 0.050, 0.055), float3(0.018, 0.075, 0.072), RvFbm(P / 
 	}
 	auto Ground = [](const TCHAR* Name, const TCHAR* Text) {
 		FMaterialMaker K(Name);
-		auto* C = K.Code(Text, CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}});
+		auto* C = K.Code(Text, CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", K.Add<UMaterialExpressionVertexColor>()}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}});
 		auto* E = K.M->GetEditorOnlyData();
 		Connect(E->BaseColor, C, 0);
 		Connect(E->Roughness, C, 1);
@@ -266,10 +266,27 @@ return lerp(float3(0.010, 0.050, 0.055), float3(0.018, 0.075, 0.072), RvFbm(P / 
 float2 P = RvD(WP).xy * 0.01;
 float3 col = lerp(float3(0.052, 0.052, 0.056), float3(0.088, 0.085, 0.082), RvFbm(P / 5)) * (0.86 + 0.28 * RvNoise(P * 9) * saturate(0.35 / max(fwidth(P.x) + fwidth(P.y), 0.01)));
 float road = step(UV.x, 50);
+/* The colour of a corner tells the kind of road: ten times half its width with 128 more for two directions, the number of lanes with 128 more for rails, and the width of a lane. */
+float two = step(127.5, VC.r * 255), wide = (VC.r * 255 - two * 128) / 10, code = VC.g * 255, tram = step(127.5, code) * road, n = round((code - step(127.5, code) * 128) / 20), lane = max(VC.b * 5.1, 2.5);
+float k = UV.x / lane + n * 0.5, idx = round(k), off = (k - idx) * lane;
+float inner = step(0.5, idx) * step(idx, n - 0.5);
+float solid = step(abs(idx - n * 0.5), 0.25) * two * step(3.5, n);
 float dash = step(frac(UV.y / 7), 0.45);
-float paint = road * (RvLine(UV.x, 0.07) * dash + RvLine(abs(UV.x) - 3.55, 0.06));
+float rim = n * lane * 0.5 - 0.05 < wide - 0.1 ? n * lane * 0.5 - 0.05 : wide - 0.45;
+float paint = road * step(0.5, n) * (inner * lerp(RvLine(off, 0.07) * dash, RvLine(abs(off) - 0.13, 0.055), solid) + RvLine(abs(UV.x) - rim, 0.06));
+/* Only trams: two tracks in the grass. */
+col = lerp(col, RvMeadow(P, length(RvD(Cam) - RvD(WP)) * 0.01, 1) * 0.94, tram * step(n, 0.5));
 col = lerp(col, float3(0.62, 0.60, 0.54), saturate(paint) * 0.85);
-Rough = 0.78; Metal = 0;
+float rail = RvLine(abs(abs(UV.x) - lane * 0.5) - 0.75, 0.05) * tram;
+col = lerp(col, float3(0.21, 0.20, 0.195), rail);
+Rough = lerp(0.78, 0.35, rail); Metal = rail * 0.8;
+return col;
+)"));
+	Ground(TEXT("M_Shoulder"), TEXT(R"(
+float2 P = RvD(WP).xy * 0.01; float dist = length(RvD(Cam) - RvD(WP)) * 0.01;
+float3 col = lerp(float3(0.165, 0.145, 0.112), float3(0.27, 0.245, 0.20), RvNoise(P * 13)) * (0.82 + 0.36 * RvFbm(P * 2.3));
+col = lerp(col, RvMeadow(P, dist, 1) * 0.9, smoothstep(0.42, 0.72, RvFbm(P * 0.9 + 31)) * 0.85);
+Rough = 0.95; Metal = 0;
 return col;
 )"));
 	Ground(TEXT("M_Pavement"), TEXT(R"(
