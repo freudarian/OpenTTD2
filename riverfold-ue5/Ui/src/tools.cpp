@@ -39,6 +39,7 @@ static std::shared_ptr<const Ground> Moment(const World &w, const Hand &h, const
 	if (h.ask.window == Window::ChangeTrack) for (auto &[id, t] : w.Rail()->trains) for (const Stretch &s : w.Rail()->ClaimOf(t)) g->busy.insert(s.edge);
 	if (h.ask.window == Window::Signs) for (auto &[id, s] : w.Signs()) if ((!s.own || s.company == h.ask.company) && (Vec2{Metres(s.x), Metres(s.y)} - h.at).Length() < 600 + h.far * 2) g->signs[id] = s;
 	if (h.ask.window == Window::Points) for (auto &[id, x] : w.Air()->points) if (x.company == h.ask.company) g->air[id] = x;
+	if (h.ask.window == Window::AddOrders) ClickOrder(w, h, g->ready);
 	if (kit.council && !g->creative && !w.Tale().remove_all) if (const TownData *t = w.Cities()->At(h.ask.window == Window::ClearArea && h.down ? (h.from + h.at) * 0.5 : h.at, 60)) g->council = w.Cities()->Refuses(t->id, h.ask.company, kit.council, e.settings[Setting::Councils]);
 	return g;
 }
@@ -53,7 +54,7 @@ static const std::vector<Kit> &OwnKits()
 }
 const std::vector<const std::vector<Kit> *> &Kits()
 {
-	static const std::vector<const std::vector<Kit> *> ALL = {&OwnKits(), &WayKits(), &LandKits(), &StopKits(), &BesideKits()};
+	static const std::vector<const std::vector<Kit> *> ALL = {&OwnKits(), &WayKits(), &LandKits(), &StopKits(), &BesideKits(), &OrderKits()};
 	return ALL;
 }
 const Kit *KitOf(Window window) { for (const auto *list : Kits()) for (const Kit &k : *list) if (k.window == window) return &k; return nullptr; }
@@ -61,7 +62,7 @@ const std::vector<Maker> &ToolWindows()
 {
 	static const std::vector<Maker> LIST = [] {
 		std::vector<Maker> out;
-		for (const auto *list : Kits()) for (const Kit &k : *list) out.push_back({k.window, k.name, k.panel, k.window == Window::Airfield});
+		for (const auto *list : Kits()) for (const Kit &k : *list) out.push_back({k.window, k.name, k.panel, k.window == Window::Airfield || k.window == Window::AddOrders});
 		return out;
 	}();
 	return LIST;
@@ -115,11 +116,11 @@ Thought Think(const World &w, const Hand &h)
 	uint64_t key = 1469598103934665603ull;
 	auto put = [&](uint64_t v) { key = (key ^ v) * 1099511628211ull; key ^= key >> 29; };
 	Ask a = h.ask;
-	put(uint64_t(a.window)); put(a.company); put(uint64_t(a.tab)); put(a.about); put(a.other);
+	put(uint64_t(a.window)); put(a.company); put(uint64_t(a.tab)); put(a.about); put(a.other); put(a.kind);
 	for (int32_t f : a.filter) put(uint64_t(f) + 1);
 	for (uint64_t p : a.picked) put(p);
 	for (Vec2 p : {h.at, h.down ? h.from : h.at}) { put(uint64_t(std::llround(p.x * 4))); put(uint64_t(std::llround(p.y * 4))); }
-	put(h.down); put(h.held); put(h.ends.size());
+	put(h.down); put(h.other); put(h.held); put(h.ends.size());
 	put(uint64_t(reinterpret_cast<uintptr_t>(w.Net().get()))); put(w.tick / 40);
 	t.key = key ? key : 1;
 	return t;
@@ -152,7 +153,7 @@ Reply Use(const World &w, const Hand &hand, const Mouse &m)
 	Hand &h = r.hand;
 	const Kit *k = KitOf(h.ask.window);
 	const bool pressed = m.down && !hand.down && m.over, released = !m.down && hand.down;
-	h.at = m.at; h.over = m.over; h.far = m.far;
+	h.at = m.at; h.over = m.over; h.far = m.far; h.other = m.other;
 	if (!k || !k->work || !w.Money()) { h.down = m.down; return r; }
 	if (pressed) { h.down = true; h.from = m.at; }
 	/* A slope first needs its two ends. */

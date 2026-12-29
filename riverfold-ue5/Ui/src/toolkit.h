@@ -19,6 +19,7 @@ struct Ground {
 	std::vector<rv::TownSpot> towns;
 	std::map<uint32_t, rv::Sign> signs;    ///< Only near the mouse, and those that this company may see.
 	std::map<uint32_t, rv::AirPoint> air;  ///< Own points for aircraft.
+	Preview ready;                         ///< For a tool that knows its answer at once, without the land.
 	std::set<uint32_t> busy;               ///< Tracks with a train on them, or on its way there.
 	std::string council;                   ///< Why the town here does not allow it.
 	uint8_t company = 0;
@@ -46,7 +47,8 @@ struct Kit {
 };
 const std::vector<const std::vector<Kit> *> &Kits();
 const Kit *KitOf(Window window);
-const std::vector<Kit> &WayKits(), &LandKits(), &StopKits(), &BesideKits();
+const std::vector<Kit> &WayKits(), &LandKits(), &StopKits(), &BesideKits(), &OrderKits();
+void ClickOrder(const rv::World &world, const Hand &hand, Preview &p); ///< For the tool AddOrders.
 
 inline int32_t Mm(double metres) { return int32_t(std::lround(metres * 1000)); }
 inline double Metres(int32_t mm) { return mm / 1000.0; }

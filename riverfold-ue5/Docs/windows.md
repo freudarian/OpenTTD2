@@ -7,7 +7,7 @@
 1. Keep one `rvui::Ask` for each open window. It says which window, about what, and how the player looks at it: page, sorting, filter, chosen rows.
 2. `Sheet sheet = rvui::Make(world, ask)`, on a world between two steps, some times in a second and right after a click. Fill in `ask.eye` first, and take over `sheet.from` afterwards. Draw again only when `sheet.stamp` has changed. For windows where `Slow(window)` is true: on a worker.
 3. Draw the parts below each other: `Text`, `Facts`, `Buttons`, `Table`, `Strip` (wagons of trains), `Graph`. One function for each kind of part draws every window.
-4. A click on a button, a cell, a row or the title of a column gives an `Act`. In this order: call `run` when there is one (it gives what went wrong, or nothing; only the windows for playing together have it), send `commands` (stop at the first one that is refused, unless `each`), tell `done` or the message, `ask = *go`, move the camera to `look`, `close`. With `about_new` the id of the last result goes into `go->about` first.
+4. A click on a button, a cell, a row or the title of a column gives an `Act`. In this order: call `run` when there is one (it gives what went wrong, or nothing; only the windows for playing together have it), send `commands` (stop at the first one that is refused, unless `each`), tell `done` or the message, `ask = *go`, move the camera to `look`, `close`. With `with_new`, send what it gives for the id of the last result right after the commands. With `about_new` the id of the last result goes into `go->about` first.
 5. A button with `input.need` other than `Nothing` asks for something first: a text, a number, a choice from `options`, yes or no, a click on the map, a vehicle or a station, or an area on the map (`Need::Area`: corners in `given.area`). Then its act is `button.then(given)`.
 6. A button that is not `enabled` has the reason in `why`. Icons are names of `art::Icon`: make a table from `NameOf` once. An empty name is no icon. A cell with `rgb` of 0 or more begins with a square of that colour (0xRRGGBB), for legends.
 7. In a `Table`, `from`, `rows.size()` and `total` are for the scroll bar. The wheel changes `ask.from`. `ask.count` is how many rows fit.
@@ -39,7 +39,7 @@ Write `rvui::` before the names, and no `using namespace rvui`: the rules have o
 | `Replace` 6 | `kind`, `filter` 0 a group | Renewal of old vehicles, some months earlier or later, only old ones, money to keep, service interval, and which model comes in the place of which. |
 | `Times` 7 | `kind`, `about` a vehicle | Timetable of its orders, measuring, distances between the vehicles of a line, and who is late. |
 | `Models` 8 | `kind` | Offers of makers, own names for models, and hiding them. |
-| `Orders` 9 | `kind`, `about` | Not here: the game has this window. The others open it with `go`. |
+| `Orders` 9 | `kind`, `about` a vehicle, `other` | Its orders. `other`: one more than the place of the chosen order, or 0. See "Orders" below. |
 | `Map` | `tab`, `filter` | Buttons and legend beside the map: see map-window.md. |
 | `Towns` | | All towns. Sort, search, filter. Found a town: size, pattern of the streets, then a click on the map. |
 | `Town` | `about` | Pages: people and growth with the reason, the council with its favours, history. Rename and remove (Creative), freeze. |
@@ -83,6 +83,23 @@ Good widths, in units of a screen that is 1080 high: Fleet and Groups 900, Shed 
 Where a click on something in the picture must open a window: a vehicle opens `Vehicle`, a depot `Shed`, and "all vehicles that stop here" in the window of a station `Fleet` with the station in `filter` 3. When the news has `VehicleOffer` for this company, its button opens `Models`.
 
 Tests: `ui_vehicles_press` clicks 6,000 times on whatever can be clicked, in worlds with trains, road vehicles, ships and aircraft (`ui_vehicles_ships`, `ui_vehicles_aircraft`), and looks whether the rules allow what the button promised. Only what cannot be known before trying may be refused: no way to a depot, no room to turn, a name that is used.
+
+### Orders
+
+The window `Orders` replaces the one that the game drew itself. What that one had and where it is now:
+
+- Name, status and what is wrong: at the top. Start, stop, follow, turn round, pass a signal, to a depot, copy, sell: in the window `Vehicle`, one step back.
+- "Add stops" opens the tool `AddOrders` (318, see Docs/tools.md): click on stations, waypoints, buoys and depots one after another. Also from a list by name.
+- The number of an order that made the vehicle go there: the first button in its row. Then up, down, show on the map, and remove.
+- A click on a row chooses that order. Below the table stands what it does: loading, unloading, passing without stopping, a certain platform, where a train stands and how it leaves, stops on the way, even distances, the highest speed, another cargo in a depot; and for a question what it looks at, the value, and where to go on.
+- New orders come after the chosen one, or at the end. Questions keep pointing at the same order when others move or go away.
+- Copy and share: `Need::Vehicle` with options. Let the player click on a vehicle of kind `number`, or choose from the options. `Given::id` is the vehicle in both cases (`Given::number` works too for an option).
+
+While the window is open, draw `Route(world, ask)` of tools.h: lines from stop to stop and a sign with its number at each.
+
+An `Act` can have `with_new`: when all commands went well, call it with the id of the last result and send what it gives. The tool uses it for a new point in the air.
+
+`Order::refit` at a station is offered as soon as the rules carry it out: `REFIT_AT_STATIONS` in orders.cpp.
 
 ### The own company
 

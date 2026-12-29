@@ -20,6 +20,7 @@ Sheet MakeShop(const rv::World &world, const Ask &ask);    ///< To buy in the de
 Sheet MakeGroups(const rv::World &world, const Ask &ask);  ///< Ask::kind.
 Sheet MakeReplace(const rv::World &world, const Ask &ask); ///< Renewal, replacement and service. Ask::kind, and the group in Ask::filter 0.
 Sheet MakeTimes(const rv::World &world, const Ask &ask);   ///< Timetable and distances: Ask::kind and Ask::about, a vehicle.
+Sheet MakeOrders(const rv::World &world, const Ask &ask);  ///< Where it goes: Ask::kind and Ask::about, a vehicle. Ask::other: one more than the place of the chosen order, or 0.
 Sheet MakeModels(const rv::World &world, const Ask &ask);  ///< Offers of makers, names of models, and hiding them. Ask::kind.
 
 const std::vector<Maker> &VehicleWindows();

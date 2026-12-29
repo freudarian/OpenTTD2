@@ -13,6 +13,7 @@ const std::vector<Maker> &VehicleWindows()
 		{Window::Groups, "Groups", MakeGroups},
 		{Window::Replace, "Renewal", MakeReplace},
 		{Window::Times, "Timetable", MakeTimes},
+		{Window::Orders, "Orders", MakeOrders, true},
 		{Window::Models, "Models", MakeModels},
 	};
 	return LIST;

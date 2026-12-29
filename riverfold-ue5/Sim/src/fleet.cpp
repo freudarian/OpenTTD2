@@ -173,6 +173,18 @@ Answer Dispatch::Shared(uint8_t company, const SkipTo &c, Scene &)
 	return {true, "", 0, t->id};
 }
 
+std::string Dispatch::WhyNot(uint32_t unit, const std::vector<Order> &orders, const Scene &scene) const
+{
+	const Unit *t = this->Get(unit);
+	if (!t) return std::string("This ") + this->Word() + " no longer exists.";
+	if (orders.size() > 200) return "A list can have at most 200 orders.";
+	if (std::string why = this->CannotFollow(t->company, orders, scene); !why.empty()) return why;
+	std::string never;
+	this->Each([&](const Unit &x) { if (x.list == t->list && never.empty()) never = this->Refuses(x, orders, scene); });
+	return never;
+}
+bool Dispatch::StopsAt(const Unit &t, StopKind kind) const { auto l = this->lists.find(t.list); return l != this->lists.end() && this->Stops(kind, l->second); }
+
 Answer Dispatch::Shared(uint8_t company, const SetOrders &c, Scene &scene)
 {
 	Answer a;

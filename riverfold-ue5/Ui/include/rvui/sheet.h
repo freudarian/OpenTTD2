@@ -28,7 +28,7 @@ enum class Window : uint16_t {
 	None = 0,
 	/* 1 to 99: vehicles. See vehicles.h. */
 	Fleet = 1, Vehicle = 2, Shed = 3, Shop = 4, Groups = 5, Replace = 6, Times = 7, Models = 8,
-	Orders = 9,                            ///< The game has this one itself. It is only here to be opened: about and kind say of which vehicle.
+	Orders = 9,
 	/* 100 to 199: map, towns, industries, news and playing together. */
 	Map = 100,                             ///< The buttons and the legend beside the map itself: see map.h.
 	Towns = 101, Town = 102, Building = 103, Districts = 104, District = 105,
@@ -38,6 +38,7 @@ enum class Window : uint16_t {
 	/* 200 to 299: the own company. See company.h. */
 	Company = 200, FaceMaker = 201, Books = 202, Subsidies = 203, Graphs = 204, League = 205, Final = 206,
 	/* 300 to 399: tools and their panels. See tools.h. */
+	AddOrders = 318,                       ///< Orders with the tool to click on stops in the hand: see tools.h.
 	Tools = 300, ChangeTrack = 301, ChangeRoad = 302, ChangeBridge = 303, ClearArea = 304, Crossing = 305, CloseTrack = 306, ShapeLand = 307, Trees = 308,
 	Land = 309, Signs = 310, River = 311, Beside = 312, Improve = 313, Airfield = 314, Points = 315, Demolish = 316,
 	Music = 317,                           ///< The small player. See music.h.
@@ -132,6 +133,7 @@ struct Act {
 	bool each = false;                     ///< The commands have nothing to do with each other: when one is refused, go on with the next. Tell the first message.
 	std::string done;                      ///< To tell when all went well and the last result had no message of its own. May be empty.
 	std::optional<Ask> go;                 ///< The window looks like this now, or another window opens.
+	std::function<std::vector<rv::Command>(uint32_t)> with_new; ///< When all went well: these commands too, made with the id of the last result. A new point goes into the orders this way.
 	bool about_new = false;                ///< Put the id of the last result in go->about: for what was just made.
 	bool quiet = false;                    ///< A brush: do not tell when it is refused. The preview shows why.
 	std::optional<Look> look;
@@ -154,7 +156,7 @@ enum class Need : uint8_t {
 	Pick,        ///< Given::number is the `value` of one of the options.
 	Sure,        ///< Yes or no: `question`. Only yes goes on.
 	Place,       ///< Given::place: a click on the map.
-	Vehicle,     ///< Given::id: a click on a vehicle, or on a row of a list of vehicles.
+	Vehicle,     ///< Given::id: a click on a vehicle, or on a row of a list of vehicles. When `number` is not 0, only of that kind (Kind in vehicles.h). When there are `options`, show them as well: the value of one is an id.
 	Station,     ///< Given::id: a click on a station.
 	Area,        ///< Given::area: 3 to 60 corners, each a click on the map. A double click or a click on the first one ends it.
 	File,        ///< Given::text is all that is in a file that the player chooses. `text` says which: "txt" or "png".
