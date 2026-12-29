@@ -204,6 +204,9 @@ public:
 	bool keeps = false;                    ///< Setting::OldModels, as it was when somebody last looked. Not saved.
 	const Offer *OfferFor(uint8_t company) const; ///< One that waits for an answer of this company, or null.
 	std::vector<std::string> OddOf(const OrderList &list, const Scene &scene) const; ///< What makes no sense in the orders.
+	/** Why SetOrders with this list would be refused, for all that share it. Empty: it would not. */
+	std::string WhyNot(uint32_t unit, const std::vector<Order> &orders, const Scene &scene) const;
+	bool StopsAt(const Unit &unit, StopKind kind) const; ///< It can load at such a place.
 	struct Board { uint32_t train; int64_t tick; int32_t late; bool leaves; uint32_t to; };
 	/** Every vehicle and its place, in order of id. */
 	void LookAll(const std::function<void(const Unit &, Vec3)> &visit) const { this->Each([&](const Unit &u) { visit(u, this->PlaceOf(u)); }); }
