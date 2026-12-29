@@ -621,8 +621,66 @@ static void TestSame()
 	Check(wrong == 0, "a damaged save is refused", wrong);
 	t.Good("all kinds");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)one);
-	constexpr uint64_t EXPECTED = 0x4e785b671f6b401a;
+	constexpr uint64_t EXPECTED = 0x6b52210c873d68ba;
 	Check(one == EXPECTED, "the same as on every other computer");
+}
+
+/** Orders to fly over a point: on the way to an airport, and back to the same one. */
+static void TestPoints()
+{
+	Sky t(1, true, 1990, 16);
+	const uint32_t a = t.Airport({-2500, 0}, {1, 0}, 3), b = t.Airport({2500, 0}, {1, 0}, 3);
+	Check(a && b, "two airports");
+	if (!a || !b) return;
+	const Vec2 far{0, 3500}, near{-1500, -2500};
+	auto put = [&](Vec2 p, uint8_t company = 1) { return t.Do(PutPoint{int32_t(p.x * 1000), int32_t(p.y * 1000)}, company); };
+	const Answer one = put(far), two = put(near), hers = put({0, -3500}, 2);
+	Check(one.ok && two.ok && hers.ok && !put(far + Vec2{50, 0}).ok && !put({1e6, 0}).ok, "points: " + t.pl.points.at(one.id).name + ", " + t.pl.points.at(two.id).name + ", " + put({1e6, 0}).message);
+	Check(t.Do(NameMark{one.id, "The lake"}).ok && !t.Do(NameMark{two.id, "The lake"}).ok && !t.Do(NameMark{hers.id, "Mine"}).ok && !t.Do(DropPoint{hers.id}).ok, "names, and only one's own");
+	auto over = [](uint32_t id) { Order o; o.kind = OrderKind::Waypoint; o.target = id; return o; };
+
+	const uint32_t jet = t.Buy(a, "Swan", {Sky::To(a), over(one.id), Sky::To(b)}), tour = t.Buy(a, "Hoverfly", {Sky::To(a), over(two.id)});
+	Check(!t.Do(SetOrders{jet, {Sky::To(a), over(hers.id), Sky::To(b)}}).ok, "not over the point of somebody else");
+	if (!jet || !tour) return;
+	struct Seen { double lake = 1e9, hill = 1e9; int calls = 0, passed = 0; std::string text; } jets, tours;
+	bool same = true;
+	auto watch = [&](uint32_t id, Seen &s) {
+		const Plane &p = t.pl.planes.at(id);
+		if (!p.Aloft()) return;
+		s.lake = std::min(s.lake, (p.p - far).Length()); s.hill = std::min(s.hill, (p.p - near).Length());
+		if (p.via && s.text.empty() && p.phase == Plane::Phase::Flying) s.text = t.Status(id);
+	};
+	for (int i = 0; i < 24000; i++) {
+		const TrainState j = t.pl.planes.at(jet).state, h = t.pl.planes.at(tour).state;
+		const uint32_t v = t.pl.planes.at(tour).via;
+		t.Step();
+		jets.calls += j != TrainState::AtStation && t.pl.planes.at(jet).state == TrainState::AtStation;
+		tours.calls += h != TrainState::AtStation && t.pl.planes.at(tour).state == TrainState::AtStation;
+		tours.passed += v && !t.pl.planes.at(tour).via;
+		watch(jet, jets); watch(tour, tours);
+		if (i % 3000 == 1500) { Planes other(0); same &= other.Restore(t.pl.Save(), t.st.Plan()) && other.Digest() == t.pl.Digest() && other.points.size() == 3; }
+	}
+	Check(jets.calls >= 3 && jets.lake < 5 && jets.text.find("On the way to The lake") == 0, "a jet goes over it and lands on the other side. " + jets.text, jets.lake);
+	Check(tours.calls >= 3 && tours.passed >= 2 && tours.hill < 5, "a helicopter shows people a hill, and comes back to the same airport", tours.calls);
+	const uint32_t round = t.Buy(b, "Swan", {Sky::To(b), over(one.id)});
+	int back = 0;
+	for (int i = 0; i < 16000 && round; i++) { const TrainState was = t.pl.planes.at(round).state; t.Step(); back += was != TrainState::AtStation && t.pl.planes.at(round).state == TrainState::AtStation; }
+	Check(back >= 2, "and so does a jet", back);
+	Check(same, "saved on the way");
+
+	/* Range counts the way over the points. */
+	const Answer edge = put({7000, 7000}), corner = put({-7000, 7000});
+	const uint32_t small = t.Buy(a, "Hoverfly", {Sky::To(a), Sky::To(b)});
+	const Answer no = t.Do(SetOrders{small, {Sky::To(a), over(edge.id), over(corner.id), Sky::To(b)}});
+	Check(edge.ok && corner.ok && small && !no.ok, "too far: " + no.message);
+
+	/* The point goes away while somebody flies there. */
+	for (int i = 0; i < 20000 && t.pl.planes.at(jet).via != one.id; i++) t.Step();
+	Check(t.pl.planes.at(jet).via == one.id && t.Do(DropPoint{one.id}).ok, "taken away");
+	int calls = 0;
+	for (int i = 0; i < 9000; i++) { const TrainState was = t.pl.planes.at(jet).state; t.Step(); calls += was != TrainState::AtStation && t.pl.planes.at(jet).state == TrainState::AtStation; }
+	Check(calls >= 1 && !t.pl.planes.at(jet).via, "then it goes straight on, " + t.Status(jet), calls);
+	t.Good("points");
 }
 
 int main(int count, char **args)
@@ -636,6 +694,7 @@ int main(int count, char **args)
 	run("earn", TestEarn);
 	run("rules", TestRules);
 	run("rig", TestRig);
+	run("points", TestPoints);
 	run("same", TestSame);
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);
 	return failures != 0;

@@ -33,6 +33,8 @@ Rules for gameplay description 15. Files: `airfield.h` (airports), `planes.h` (a
 
 **With two runways** the second one is for landings and the first one for starts. Those who have landed cross the first one, and starts wait for them.
 
+**Over a point:** `PutPoint{x, y}` makes a point anywhere on the map, and the `id` of the answer goes into an order `OrderKind::Waypoint`. `DropPoint` takes it away, `NameMark` renames it, and `Planes::points` has all of them. An aircraft flies exactly over it, without slowing down, and goes on to the next order. The points count for its range, so an order that is too far says so. An order list with one airport and a point is a round trip. Nothing stands at a point, it costs nothing, and only the company that made it can use it: at most 500, and 100 m apart. **For the picture:** show the names only while the player chooses orders.
+
 ## Choices that players may notice
 
 - Speeds above 150 km/h count for a third in the world, so a jet does about 400 km/h: twice a fast train. Windows and ratings use the speed in the world.

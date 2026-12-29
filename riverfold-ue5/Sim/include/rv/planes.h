@@ -79,6 +79,7 @@ struct Plane : Unit {
 	int32_t limp = 0;                      ///< Ticks that it still flies slowly, with a defect.
 	double sink = 0;                       ///< Metres in a second, up above 0.
 	bool last_way = false;                 ///< Landing: it has the runway, or is above the stand.
+	uint32_t via = 0;                      ///< The point to which it flies first. 0: straight to its goal.
 	const PlaneModel &Model() const { return PlaneModels()[this->model]; }
 	double Body() const { return this->Model().length / 10.0; }
 	double Span() const { return this->Model().span / 10.0; }
@@ -90,6 +91,7 @@ struct Plane : Unit {
 		a(s.model, s.built, s.value, s.p.x, s.p.y, s.dir.x, s.dir.y, s.z, s.phase, s.field, s.place, s.from, s.route, s.leg, s.taken, s.on, s.behind, s.asked);
 		a(s.goal, s.way.arcs, s.way.length, s.along, s.over, s.strip, s.layer, s.layer_from, s.round.x, s.round.y, s.lowest, s.level, s.dodge, s.dodge_z, s.dodge_until, s.queued, s.searched, s.limp, s.sink, s.last_way);
 		MaybeCargo(a, s.kind);
+		a.Since(2, s.via);
 	}
 };
 
@@ -104,6 +106,16 @@ struct AirWreck {
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.plane, s.field, s.tick, s.p.x, s.p.y, s.p.z, s.dir.x, s.dir.y, s.model, s.strip, s.dead); }
 };
 
+/** A place on the map over which aircraft can fly, for OrderKind::Waypoint. Nothing stands there. Only for the company that made it. */
+struct AirPoint {
+	uint32_t id = 0;
+	uint8_t company = 0;
+	std::string name;
+	int32_t x = 0, y = 0;                  ///< Millimetres.
+	Vec2 At() const { return {this->x / 1000.0, this->y / 1000.0}; }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.company, s.name, s.x, s.y); }
+};
+
 /* ---------------------------------------------------------------- Commands. Airports: BuildStation */
 
 struct BuyPlane { uint32_t field = 0; uint16_t model = 0; Cargo kind = NOTHING; template <class S, class A> static void Fields(S &s, A &a) { a(s.field, s.model); MaybeCargo(a, s.kind); } };
@@ -111,7 +123,9 @@ struct SellPlane { uint32_t plane = 0; template <class S, class A> static void F
 struct CopyPlane { uint32_t plane = 0, field = 0; bool share = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.plane, s.field, s.share); } };
 struct RefitPlane { uint32_t plane = 0; Cargo kind = Cargo::Goods; template <class S, class A> static void Fields(S &s, A &a) { a(s.plane, s.kind); } };
 struct CloseAirport { uint32_t field = 0; bool closed = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.field, s.closed); } }; ///< For landings. Those on the ground may leave.
-using PlaneCommand = std::variant<BuyPlane, SellPlane, CopyPlane, RefitPlane, CloseAirport, RunTrain, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, FillTimes, Spacing, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders, NameModel, HideModel, AnswerOffer>;
+struct PutPoint { int32_t x = 0, y = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y); } };   ///< A new point for orders. Its number is the id of the answer. NameMark gives it another name.
+struct DropPoint { uint32_t point = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.point); } };
+using PlaneCommand = std::variant<BuyPlane, SellPlane, CopyPlane, RefitPlane, CloseAirport, RunTrain, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, FillTimes, Spacing, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders, NameModel, HideModel, AnswerOffer, PutPoint, DropPoint, NameMark>;
 
 /* ---------------------------------------------------------------- All aircraft */
 
@@ -120,6 +134,7 @@ public:
 	std::map<uint32_t, Plane> planes;
 	std::vector<AirWreck> wrecks;
 	std::map<uint32_t, uint8_t> closed;           ///< Airports that take nobody now.
+	std::map<uint32_t, AirPoint> points;
 	Random random;
 
 	explicit Planes(uint64_t seed);
@@ -132,7 +147,7 @@ public:
 	Answer Do(uint8_t company, const PlaneCommand &command, Scene &scene);
 	void Step(Scene &scene);
 	double PitchOf(const Plane &plane) const; ///< Its nose up, in radians.
-	void Merged(uint8_t from, uint8_t to) { this->ListsMerged(from, to); }
+	void Merged(uint8_t from, uint8_t to) { for (auto &[id, p] : this->points) if (p.company == from) p.company = to; this->ListsMerged(from, to); }
 	void Closed(uint8_t company, Scene &scene);
 
 	/* To look at. */
@@ -154,7 +169,7 @@ public:
 	bool Restore(const std::vector<uint8_t> &bytes, const LayoutPtr &layout);
 	bool Loaded(const LayoutPtr &layout);  ///< After reading Fields.
 	std::shared_ptr<const Planes> Copy() const;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.planes, s.wrecks, s.closed, s.lists, s.groups, s.swaps, s.habits, s.random.state, s.next, s.year, s.model_year, s.busy); a.Since(2, s.offers); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.planes, s.wrecks, s.closed, s.lists, s.groups, s.swaps, s.habits, s.random.state, s.next, s.year, s.model_year, s.busy); a.Since(2, s.offers); a.Since(2, s.points); }
 
 private:
 	int32_t year = 0, model_year = 0;
@@ -197,6 +212,7 @@ private:
 
 	/* flights.cpp: the air */
 	uint32_t GoalOf(Plane &plane, const Scene &scene, bool ground, Unit::Trouble &trouble); ///< The airport of its order. 0: none that fits.
+	const AirPoint *PointOf(const Plane &plane) const; ///< When its order is to fly over one.
 	bool ToHangar(const Plane &plane) const; ///< Its goal is a hangar and not a stand.
 	uint32_t HangarFor(const Plane &plane, double *far = nullptr) const;
 	bool Suits(const Plane &plane, const Base &base) const;
