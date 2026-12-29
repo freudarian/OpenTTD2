@@ -17,14 +17,14 @@ double Fuselage::Size(double x, double &shift) const
 V3 Fuselage::P(double x, double a) const
 {
 	double shift;
-	const double f = this->Size(x, shift), q = std::sin(a);
+	const double f = this->Size(x, shift), full = this->square == 2 ? 1 : std::pow(std::pow(std::abs(std::cos(a)), this->square) + std::pow(std::abs(std::sin(a)), this->square), -1 / this->square), q = std::sin(a) * full, c = std::cos(a) * full;
 	double up = 1;
 	if (this->hump > 0 && q > 0) {
 		/* It begins right behind the nose, and gets lower slowly behind. */
 		const double in = std::clamp((this->hump1 - x) / 5.0, 0.0, 1.0), back = std::clamp((x - this->hump0) / 11.0, 0.0, 1.0);
 		up += this->hump * (in * in * (3 - 2 * in)) * (back * back * (3 - 2 * back));
 	}
-	return {x, this->wide * f * std::cos(a) * (up > 1 ? 1 - .10 * (up - 1) * q : 1), this->z + shift + this->tall * f * q * up};
+	return {x, this->wide * f * c * (up > 1 ? 1 - .10 * (up - 1) * q : 1), this->z + shift + this->tall * f * q * up};
 }
 V3 Fuselage::Out(double x, double a) const
 {
@@ -90,7 +90,7 @@ void Fuselage::Window(Shape &s, double x, double a, double w, double h, const Pa
 	for (int side = 0; side < 2; side++) {
 		if ((sides > 0 && side == 1) || (sides < 0 && side == 0)) continue;
 		for (int ring = 0; ring < 2; ring++) {
-			constexpr int N = 16;
+			constexpr int N = 24;
 			const double g = ring == 0 ? 1.0 + .035 / std::min(w, h) : 1, lift = ring == 0 ? .012 : .020;
 			auto on = [&](double c, double q, V3 *n) { double b = a + turn * g * q; const double px = x + w * g * c; if (side) b = Pi - b; *n = this->Out(px, b); return this->P(px, b) + *n * lift; };
 			V3 nm; const V3 m = on(0, 0, &nm);

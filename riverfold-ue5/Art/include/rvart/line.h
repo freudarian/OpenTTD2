@@ -4,6 +4,9 @@
 
 namespace rv::art {
 
+/** What trains ride on. For more about beams and guideways see way.h. */
+enum class Way : uint8_t { Rails, Beam, Glide };
+
 /* ---- Signals. ---- */
 
 struct SignalArt {
@@ -36,6 +39,7 @@ struct DepotArt {
 	double length = 24;
 	V3 company = Rgb(0x2F6B5E);
 	uint64_t seed = 0;
+	Way way = Way::Rails;      ///< Other tracks get a light hall with a floor, without smoke, coal and water.
 };
 constexpr double DEPOT_TRACK = 6.5; ///< Between the tracks of a depot.
 /** x points out of the doors, along the track, and x = 0 is the wall with the doors. The first track lies at y = 0 and the others follow along y. z = 0 is the height of the track. */
@@ -50,10 +54,11 @@ struct CrossingArt {
 	std::function<Frame(double s)> road;
 	double angle = Pi / 2;     ///< From the road to the track, more than 0 and less than Pi.
 	std::vector<double> tracks{0}; ///< Where the tracks lie, in metres across them, further along the road is more. Planks lie between their rails.
+	Way way = Way::Rails;          ///< A beam comes up out of the road when the arms are down, and a guideway lies level in it.
 };
 /** Posts, signs and planks, which stand still. The road lies .02 m below the top of the rails, as in the rules. */
 std::vector<Placement> BuildCrossing(const CrossingArt &crossing);
-/** Four arms and eight lamps. `closed` goes from 0 to 1, and `time` in seconds makes the lamps blink while they are not open. */
+/** Four arms and eight lamps, and then the beam of each track of a monorail. `closed` goes from 0 to 1, and `time` in seconds makes the lamps blink while they are not open. */
 void PoseCrossing(const CrossingArt &crossing, double closed, double time, std::vector<Placement> &out);
 
 /* ---- Bridges. ---- */

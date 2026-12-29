@@ -20,6 +20,7 @@ public:
 	double blunt = .6;         ///< Shape of the nose: less is rounder.
 	double end = .08;          ///< Size of the tail at its end.
 	double hump0 = 0, hump1 = 0, hump = 0; ///< A second floor from x = hump0 to hump1, so much higher, as a part of `tall`.
+	double square = 2;         ///< Of its cut: 2 is an ellipse, and more is more like a box.
 	double cut = 1e9;          ///< Nothing before this x,
 	bool closed = false;       ///< With a wall there,
 	double from = -1e9;        ///< and nothing behind this one.

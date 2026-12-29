@@ -35,6 +35,30 @@ enum class Car : uint8_t { ///< In the order of rv::TrainModels(), so that a num
 	Bluebell,     ///< Electric locomotive with two long noses that turn in bends.
 	Thistle,      ///< Heavy electric locomotive on twelve wheels.
 	Larkspur,     ///< Fast electric locomotive.
+	/* Monorail. They ride on a beam, see way.h. */
+	Heron,        ///< Express with a long beak.
+	Buffalo,      ///< Heavy one with horns.
+	Damselfly,    ///< Coach with a cab in front, sold in pairs as Breeze.
+	Peregrine,    ///< The fastest one.
+	BeamCoach,
+	BeamHopper,   ///< Two tubs, one on each side of the beam.
+	BeamSilo,     ///< Three closed bins for grain.
+	BeamVan,
+	BeamFlat,
+	BeamTank,
+	BeamStable,   ///< For animals.
+	/* Maglev. They float above a guideway. */
+	Moonbeam,     ///< Express.
+	Whisper,      ///< Coach with a cab in front, sold in pairs.
+	Glacier,      ///< Heavy one.
+	Meteor,       ///< The fastest one.
+	GlideCoach,
+	GlideHopper,  ///< Closed by two shells.
+	GlideSilo,
+	GlideVan,
+	GlideFlat,    ///< With a hood over the goods.
+	GlideTank,    ///< A drop on its side.
+	GlideStable,
 	End
 };
 struct CarSize {
@@ -79,8 +103,8 @@ std::vector<CarMark> MarksOf(Car car);
 
 /** Two trains in a bend with a radius of 300 m, one of coaches and one of wagons that are empty, half full and full. `body` gets the tracks. */
 std::vector<Placement> SampleTrains(Shape &body);
-/** Kinds beside each other: 0 steam, 1 and 2 diesel, 3 electric, 4 old wagons, 5 new wagons, 6 coaches. */
+/** Kinds beside each other: 0 steam, 1 and 2 diesel, 3 electric, 4 old wagons, 5 new wagons, 6 coaches, 7 to 9 monorail and 10 to 12 maglev. */
 std::vector<Placement> SampleCars(int look, Shape &body);
-constexpr int CAR_SAMPLES = 7;
+constexpr int CAR_SAMPLES = 13;
 
 } // namespace rv::art
