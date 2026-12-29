@@ -185,6 +185,7 @@ public:
 		Stations &stations;
 		const Place &place;
 		class Locks *locks = nullptr;      ///< Of canals. Only ships need them. Null: they stand open.
+		class Leaves *leaves = nullptr;    ///< Bridges that open for ships. Null: they always stand open for ships, and are never closed for others.
 		bool no_crashes = false;           ///< Only in the sandbox.
 	};
 	virtual ~Dispatch() = default;

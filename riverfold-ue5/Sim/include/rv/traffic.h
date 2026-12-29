@@ -179,6 +179,7 @@ public:
 
 	Answer Do(uint8_t company, const TrafficCommand &command, Scene &scene);
 	void Step(Scene &scene, const Trains &trains = {});
+	bool Upon(uint32_t edge, double from, double to) const; ///< Somebody is on this piece of a road.
 	void Merged(uint8_t from, uint8_t to);
 	void Closed(uint8_t company, Scene &scene);
 

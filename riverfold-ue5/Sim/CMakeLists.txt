@@ -187,3 +187,9 @@ target_compile_definitions(addon_test PRIVATE RV_SOURCE="${CMAKE_CURRENT_SOURCE_
 foreach(part wrong round language play same)
     add_test(NAME addon_${part} COMMAND addon_test ${part})
 endforeach()
+# Bridges that open for ships: see Docs/opening-bridges.md.
+add_executable(bridge_test tests/bridge_test.cpp)
+target_link_libraries(bridge_test PRIVATE rv Threads::Threads)
+foreach(part work draw road track)
+    add_test(NAME bridge_${part} COMMAND bridge_test ${part})
+endforeach()

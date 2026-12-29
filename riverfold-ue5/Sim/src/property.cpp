@@ -109,6 +109,7 @@ ClearPlan PlanClear(const Network &net, const Surroundings &around, const Clear 
 		std::vector<std::pair<double, double>> never;
 		for (double s : e.crossings) never.push_back({s - 9, s + 9});
 		for (const Lock &l : e.locks) never.push_back({l.s - LOCK_ROOM / 2 - 40, l.s + LOCK_ROOM / 2 + 40});
+		for (const Leaf &l : e.leaves) never.push_back({l.s - l.half - 12, l.s + l.half + 12});
 		if (e.kind == Kind::Track) for (uint32_t other : net.Near(box.low.x - 300, box.low.y - 300, box.high.x + 300, box.high.y + 300)) {
 			const Edge &road = *net.GetEdge(other);
 			for (double s : road.crossings) if (Hit h = NearestOf(e, road.path.At(s)); h.distance < 1) never.push_back({h.s - 9, h.s + 9});

@@ -34,6 +34,8 @@ Rules for ships, docks, shipyards and buoys, after description 14. Code: `water.
 - `StationPlan::depth` and `HarbourPlan::depth`: decimetres of water, for the preview.
 - A shipyard: `p` and `out` for the hall, `slip` metres to the gate. News about new models have number 2000 + model.
 
+- A bridge can open for ships: Docs/opening-bridges.md. For the chart the water below that part is free.
+
 ## Choices
 
 - Five sizes of ships only: river, coast, sea, ocean and air cushion. So players learn quickly what fits where.

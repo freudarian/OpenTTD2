@@ -1,6 +1,7 @@
 // Riverfold: the network of roads and tracks, and the plan for a new part of it.
 #include "own.h"
 #include "rv/around.h"
+#include "rv/harbour.h"
 #include "rv/rails.h"
 #include "rv/station.h"
 #include "rv/streets.h"
@@ -382,6 +383,7 @@ bool Network::Load(Loader &l)
 		for (const Arc &a : e->path.arcs) if (!std::isfinite(a.start.x + a.start.y + a.dir.x + a.dir.y + a.curve + a.length)) return false;
 		for (double z : e->z) if (!std::isfinite(z)) return false;
 		if (e->kind >= Kind::COUNT || (e->kind != Kind::Canal && !e->locks.empty())) return false;
+		for (const Leaf &k : e->leaves) if (e->kind == Kind::Canal || !std::isfinite(k.s + k.half + k.room) || k.half < 1 || k.half > 1000 || k.s < 0 || k.s > e->Length()) return false;
 		for (size_t i = 0; i < e->locks.size(); i++) if (const Lock &k = e->locks[i]; !std::isfinite(k.s + k.a + k.b) || k.s < LOCK_LONG / 2 || k.s > e->Length() - LOCK_LONG / 2 || (i > 0 && (k.s < e->locks[i - 1].s + LOCK_LONG || k.a != e->locks[i - 1].b))) return false;
 		e->line = e->path.Points(int(e->z.size()));
 		this->edges[id] = e;
@@ -415,6 +417,7 @@ void Network::Split(uint32_t id, const std::vector<double> &at, std::vector<uint
 		if (i == at.size()) e->cut_b = old->cut_b;
 		for (double s : old->crossings) if (s >= from && s < to) e->crossings.push_back(s - from);
 		for (const Lock &l : old->locks) if (l.s >= from && l.s < to) { e->locks.push_back(l); e->locks.back().s -= from; }
+		for (const Leaf &l : old->leaves) if (l.s >= from && l.s < to) { e->leaves.push_back(l); e->leaves.back().s -= from; }
 		this->Replace(e);
 		parts.push_back(part);
 	}
@@ -938,8 +941,9 @@ struct Planner {
 		Plan &p = this->plan;
 		if (this->Canal()) { this->FindWater(); return; }
 		/* A bridge over a canal leaves room for ships. */
+		const double air = p.draft.opens ? this->rules.water + 0.2 : 8.2; // Or it opens for them.
 		for (const Cross &c : this->crosses) if (const Edge &e = *this->net.GetEdge(c.edge); e.kind == Kind::Canal && !e.OnBridge(c.other)) {
-			for (int i = 0; i <= this->Last(); i++) if (std::abs(i * this->spacing - c.s) < 22) this->lowest[size_t(i)] = std::max(this->lowest[size_t(i)], e.LockNear(c.other) ? e.LockNear(c.other)->High() + 8.2 : e.Z(c.other) + 8.2);
+			for (int i = 0; i <= this->Last(); i++) if (std::abs(i * this->spacing - c.s) < 22) this->lowest[size_t(i)] = std::max(this->lowest[size_t(i)], e.LockNear(c.other) ? e.LockNear(c.other)->High() + air : e.Z(c.other) + air);
 		}
 		ProfileWish wish;
 		wish.spacing = this->spacing;
@@ -988,10 +992,10 @@ struct Planner {
 				if (c.level) continue;
 				const Edge &e = *this->net.GetEdge(c.edge);
 				double up = z[int(c.s / this->spacing)] - e.Z(c.other);
-				if (up >= this->Room(e, true) || -up >= this->Room(e, false)) continue;
+				if (up >= (p.draft.opens && e.kind == Kind::Canal && !e.OnBridge(c.other) ? this->rules.water : this->Room(e, true)) || -up >= this->Room(e, false)) continue;
 				if (e.kind == Kind::Canal && up > -3 && !e.OnBridge(c.other) && raised.insert(c.edge).second) {
 					/* The climb begins early enough to be above the ships there. */
-					const double least = (e.LockNear(c.other) ? e.LockNear(c.other)->High() : e.Z(c.other)) + 8.3;
+					const double least = (e.LockNear(c.other) ? e.LockNear(c.other)->High() : e.Z(c.other)) + air + 0.1;
 					for (int i = 1; i < this->Last(); i++) if (std::abs(i * this->spacing - c.s) < CANAL_HALF + 3) wish.fixed[i] = std::max(least, z[size_t(i)]);
 					again = true;
 					break;
@@ -1081,6 +1085,9 @@ struct Planner {
 				this->Fail(this->Point(c.s), "There is a bank of earth in the way. Go over it, or rebuild that part as a bridge.");
 			}
 		}
+		/* The part that opens needs bridge on both sides of it. */
+		if (p.draft.opens && !this->Canal()) for (const Cross &c : this->crosses) if (const Edge &e = *this->net.GetEdge(c.edge); e.kind == Kind::Canal && !c.level && !e.OnBridge(c.other) && this->Point(c.s).z > e.Z(c.other))
+			for (int i = 0; i <= this->Last(); i++) if (std::abs(i * this->spacing - c.s) < this->OverCanal(c) + 4 && p.state[i] == 0) p.state[i] = 1;
 		for (int i = 0; i <= this->Last(); i++) {
 			double high = p.line[i].z - this->rules.drop - p.ground[i];
 			if (p.state[i] == 3) continue;
@@ -1095,6 +1102,86 @@ struct Planner {
 			if (high > HIGHEST_BRIDGE) { p.state[i] = 2; this->Fail(p.line[i], "This bridge would be %.0f m high. At most %.0f m is possible.", high, HIGHEST_BRIDGE); }
 			if (high < -20) { p.state[i] = 2; this->Fail(p.line[i], "This goes %.0f m below the ground, but not far enough for a tunnel. Go around or higher.", -high); }
 		}
+	}
+
+	/** Half the length of the part that opens over a canal: from bank to bank, also when it crosses at an angle. */
+	double OverCanal(const Cross &c) const
+	{
+		const double sine = std::abs(this->plan.path.Direction(c.s).Cross(this->net.GetEdge(c.edge)->path.Direction(c.other)));
+		return std::clamp((CANAL_HALF + tune::LEAF_PIER / 2) / std::max(sine, 0.3), tune::LEAF_LEAST, tune::LEAF_MOST);
+	}
+
+	/** The parts of its bridges that open for ships. */
+	void FindLeaves()
+	{
+		Plan &p = this->plan;
+		if (!p.draft.opens) return;
+		if (this->Canal()) { this->Fail(p.line.front(), "Only bridges of roads and tracks open for ships."); return; }
+		std::vector<uint8_t> canal(p.line.size(), 0);
+		for (const Cross &c : this->crosses) {
+			const Edge &e = *this->net.GetEdge(c.edge);
+			if (e.kind != Kind::Canal || c.level || e.OnBridge(c.other) || this->Point(c.s).z < e.Z(c.other)) continue;
+			for (int i = 0; i <= this->Last(); i++) if (std::abs(i * this->spacing - c.s) < 40) canal[size_t(i)] = 1;
+			if (this->Point(c.s).z - tune::DECK_THICK - e.Z(c.other) >= RulesOf(Kind::Canal).room) continue; // High enough for all boats of canals.
+			if (e.LockNear(c.other, LOCK_ROOM / 2 + 20)) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "There is a lock here. Cross the canal further away from it, where ships have room to wait."); }
+			p.leaves.push_back({0, c.s, this->OverCanal(c), this->Point(c.s).z - tune::DECK_THICK - e.Z(c.other)});
+		}
+		/* And one over the deepest part of all other water. */
+		std::vector<double> level(p.line.size()), deep(p.line.size(), 0);
+		for (int i = 0; i <= this->Last(); i++) {
+			const Vec2 q = p.line[size_t(i)].XY();
+			const double ground = p.ground[size_t(i)];
+			level[size_t(i)] = this->land.Map() ? this->land.Water(q.x, q.y, ground) : 0;
+			if (!canal[size_t(i)] && p.state[size_t(i)] == 1 && level[size_t(i)] != Terrain::NO_WATER) deep[size_t(i)] = std::max(0.0, level[size_t(i)] - ground);
+		}
+		for (int i = 0; i <= this->Last();) {
+			if (deep[size_t(i)] < tune::LEAF_SHALLOW) { i++; continue; }
+			int end = i;
+			while (end < this->Last() && deep[size_t(end) + 1] >= tune::LEAF_SHALLOW) end++;
+			const double wide = (end - i) * this->spacing, middle = (i + end) * this->spacing / 2;
+			if (wide >= 14) {
+				const double half = std::clamp(wide / 2 + 2, tune::LEAF_LEAST, tune::LEAF_MOST);
+				const int reach = int(half / this->spacing);
+				int best = -1;
+				double most = -1e9;
+				for (int k = i; k <= end; k++) {
+					if (k - reach - 2 < 0 || k + reach + 2 > this->Last()) continue;
+					double least = 1e9;
+					bool good = true;
+					/* It needs bridge on both sides, and a straight line. */
+					for (int j = k - reach - 2; j <= k + reach + 2; j++) good &= p.state[size_t(j)] == 1;
+					for (int j = k - reach / 2; j <= k + reach / 2; j++) least = std::min(least, deep[size_t(j)]);
+					if (!good || this->Bends(k * this->spacing, half)) continue;
+					const double score = std::min(least, 9.0) - std::abs(k * this->spacing - middle) / std::max(wide, 1.0);
+					if (score > most + 1e-9) { most = score; best = k; }
+				}
+				if (best < 0) { this->Wrong(i * this->spacing, end * this->spacing); this->Fail(this->Point(middle), "The part that opens has no place here. It needs %.0f m of straight bridge.", half * 2 + 8); }
+				else p.leaves.push_back({0, best * this->spacing, half, this->Point(best * this->spacing).z - tune::DECK_THICK - level[size_t(best)]});
+			}
+			i = end + 1;
+		}
+		std::sort(p.leaves.begin(), p.leaves.end(), [](const Leaf &a, const Leaf &b) { return a.s < b.s; });
+		if (p.leaves.empty()) { this->Fail(p.line[size_t(this->Last() / 2)], "No ship needs this bridge to open. Build a usual one."); return; }
+		for (size_t i = 0; i < p.leaves.size(); i++) {
+			const Leaf &l = p.leaves[i];
+			auto wrong = [&](const char *why) { this->Wrong(l.s - l.half, l.s + l.half); this->Fail(this->Point(l.s), "%s", why); };
+			if (l.s - l.half < 12 || l.s + l.half > p.length - 12) wrong("The part that opens is too close to the end of this piece. Begin it further away from the water.");
+			if (this->Bends(l.s, l.half)) wrong("The part that opens must be straight.");
+			if (i && l.s - l.half < p.leaves[i - 1].s + p.leaves[i - 1].half + 20) wrong("Two parts that open would be too close together.");
+			bool dock = false;
+			const Vec2 from = this->plan.path.At(l.s - l.half), way = this->plan.path.At(l.s + l.half) - from;
+			auto close = [&](Vec2 q) { return (q - from - way * Clamp01((q - from).Dot(way) / std::max(way.Dot(way), 1e-9))).Length() < tune::LEAF_DOCK; };
+			if (this->around && this->around->layout) for (auto &[id, b] : this->around->layout->berths) if (b.kind == StopKind::Dock) for (Vec2 q : b.line) dock |= close(q);
+			if (this->around && this->around->harbours) for (auto &[id, y] : this->around->harbours->yards) dock |= close(y.Gate());
+			if (dock) wrong("The part that opens is too close to a dock or a shipyard. Ships need room to wait before it.");
+			for (const Cross &c : this->crosses) if (c.level && std::abs(c.s - l.s) < l.half + 16) wrong("A crossing is too close to the part that opens.");
+		}
+	}
+	/** Whether the line bends away more than a little from a straight one there. */
+	bool Bends(double s, double half) const
+	{
+		const Vec2 a = this->plan.path.At(std::max(0.0, s - half)), b = this->plan.path.At(std::min(this->plan.length, s + half));
+		return std::abs((this->plan.path.At(s) - a).Cross((b - a).Unit())) > 0.5;
 	}
 
 	void CheckCrosses()
@@ -1161,6 +1248,7 @@ struct Planner {
 			for (Vec2 d : others) if (d.Dot(out) > 0.906) { this->Wrong(end ? p.length - 25 : 0, end ? p.length : 25); this->Fail(snap.p, "This leaves the crossing at too sharp an angle."); }
 			if (others.size() > 5) this->Fail(snap.p, "This crossing already has %d roads, which is the most.", int(others.size()));
 		}
+		for (const Snap &snap : {p.a, p.b}) if (snap.type == Snap::OnEdge && this->net.GetEdge(snap.id)->LeafNear(snap.s, 12)) this->Fail(snap.p, "This part of the bridge opens for ships. Join it further away.");
 		if (this->Canal()) for (const Snap &snap : {p.a, p.b}) {
 			if (snap.type == Snap::OnEdge && this->net.GetEdge(snap.id)->LockNear(snap.s, LOCK_ROOM / 2 + 20)) this->Fail(snap.p, "There is a lock here. Join the canal further away from it.");
 		}
@@ -1306,6 +1394,11 @@ struct Planner {
 		for (uint8_t state : p.state) beds.push_back(state == 1);
 		const double room = RoomBeside(this->net, DeckHalf(p.draft.kind, p.draft.road), p.line, beds);
 		p.bridge = p.draft.bridge == BridgeKind::Auto ? this->Canal() ? Aqueduct(year, p.bridge_length, p.bridge_height, room) : BestBridge(year, p.bridge_length, p.bridge_height, room, p.draft.rail) : p.draft.bridge;
+		if (p.draft.opens && !this->Canal()) {
+			/* The cheapest one that can open and is not slow. */
+			if (p.draft.bridge == BridgeKind::Auto) p.bridge = BestBridge(year, p.bridge_length, p.bridge_height, std::min(room, 0.0));
+			if (p.bridge != BridgeKind::Auto && !CanOpen(p.bridge)) this->Fail(top, "%s cannot open for ships. Choose girders, beams, stone or timber.", SpecOf(p.bridge).name);
+		}
 		if (this->Canal() && p.bridge != BridgeKind::Auto && !SpecOf(p.bridge).water) this->Fail(top, "Water is too heavy for this kind of bridge. Stone, iron, steel lattice or concrete can carry it.");
 		if (p.bridge == BridgeKind::Auto && room < 0) { p.bridge = BridgeKind::Stone; this->Fail(top, "%s", Unfit(p.bridge, year, 0, 0, room).c_str()); }
 		if (p.bridge == BridgeKind::Auto) { p.bridge = BridgeKind::Stone; this->Fail(top, "No bridge of this time is %.0f m long and %.0f m high.", p.bridge_length, p.bridge_height); }
@@ -1335,6 +1428,7 @@ struct Planner {
 		}
 		p.cost = std::llround(metres) * this->rules.price + std::llround(high) * this->rules.bridge / 1000 * SpecOf(p.bridge).price + std::llround(deep) * this->rules.bridge / 100 * 170 + std::llround(p.length) * (SpecOf(p.draft.rail).extra + (this->Road() && p.draft.tram && p.draft.road != RoadKind::Tramway ? TRAM_PRICE : 0)) + std::llround(earth);
 		for (const Lock &l : p.locks) p.cost += LOCK_PRICE + std::llround((l.High() - l.Low()) * double(LOCK_METRE));
+		for (const Leaf &l : p.leaves) p.cost += tune::LEAF_PRICE + std::llround(l.half * 2) * tune::LEAF_METRE;
 		if (!this->around) return;
 		/* Marsh, rock and fields cost more than grass. */
 		double extra = 0;
@@ -1392,6 +1486,7 @@ struct Planner {
 				e->rail = p.draft.rail;
 				for (const Lock &l : p.locks) if (l.s > from && l.s < to) { e->locks.push_back(l); e->locks.back().s -= from; e->locks.back().id = id * 64 + uint32_t(e->locks.size()); }
 				if (!e->locks.empty()) for (size_t k = 0; k < e->z.size(); k++) e->z[k] = e->Z(double(k) * e->Spacing());
+				for (const Leaf &l : p.leaves) if (l.s > from && l.s < to) { e->leaves.push_back(l); e->leaves.back().s -= from; e->leaves.back().id = id * 64 + uint32_t(e->leaves.size()); }
 				if (this->Road()) { e->road = p.draft.road; e->one_way = p.draft.one_way; e->tram = p.draft.tram; }
 				if (std::find(bridge.begin(), bridge.end(), uint8_t(Bed::Bridge)) != bridge.end()) e->bridge_kind = p.bridge;
 				if (this->Road()) for (const Cross &c : this->crosses) if (c.level && c.s > from && c.s < to && this->net.GetEdge(c.edge)->kind == Kind::Track) e->crossings.push_back(c.s - from);
@@ -1453,6 +1548,7 @@ struct Planner {
 		this->FindCrosses();
 		this->FindHeights();
 		this->CheckGround();
+		this->FindLeaves();
 		this->CheckCrosses();
 		this->CheckShape();
 		this->CheckNeighbours();

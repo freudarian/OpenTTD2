@@ -3,6 +3,7 @@
 // Nobody can drive through somebody else, because of two rules. On a lane everybody keeps a distance from which braking is
 // enough. A crossing is only entered by who has a turn that no other one with a turn comes near, and room behind it.
 #include "rv/bays.h"
+#include "rv/leaf.h"
 #include "rv/ring.h"
 #include "rv/traffic.h"
 #include "rv/tuning.h"
@@ -42,6 +43,7 @@ void Traffic::Reset()
 	this->borrowed.clear();
 	this->gate_of.clear();
 	this->closed.clear();
+
 }
 
 void Traffic::Bind(Strip &s) const
@@ -513,6 +515,8 @@ double Traffic::Allowed(Mover &m, double stop_at, double &rest) const
 			if (a < 0 || a > look) continue;
 			const uint32_t number = uint32_t(&g - street.gates.data());
 			bool wait = this->closed.contains({s.lane.edge, number}) && a > m.speed * m.speed / (2 * ROAD_BRAKE * 1.5);
+			/* On a bridge that opens they may stand. Then it opens when they are gone. */
+			if (g.leaf) { if (wait) line(a - 0.3); continue; }
 			/* Never stop on the rails: there must be room behind them. */
 			if (last && s.end - to < m.body + 1 && !(stop_at > to + m.body + 1)) wait = true;
 			if (const Mover *u = this->Before(s.queue, from + 0.01, &m); u && this->PlaceIn(*u, s.queue) - u->body + 0.9 * u->speed * u->speed / (2 * ROAD_BRAKE) < to + m.body + ROAD_GAP) wait = true;
@@ -729,6 +733,10 @@ void Traffic::Drive(Mover &m, double stop_at, bool halt, int64_t tick)
 void Traffic::Gates(Scene &scene, const Trains &trains)
 {
 	this->closed.clear();
+	if (scene.leaves) for (uint32_t edge : this->gated) {
+		const Street &street = *this->lanes->Of(edge);
+		for (size_t g = 0; g < street.gates.size(); g++) if (street.gates[g].leaf && scene.leaves->Shut(street.gates[g].leaf)) this->closed[{edge, uint32_t(g)}] = true;
+	}
 	if (!trains) return;
 	std::vector<std::pair<Mover *, Vec3>> hit;
 	for (uint32_t edge : this->gated) {
@@ -748,6 +756,25 @@ void Traffic::Gates(Scene &scene, const Trains &trains)
 		}
 	}
 	if (!scene.no_crashes) for (auto &[m, p] : hit) this->Struck(*m, p, scene);
+}
+
+/** Somebody is on this piece of a road, in either direction. */
+bool Traffic::Upon(uint32_t edge, double from, double to) const
+{
+	const Street *street = this->lanes->Of(edge);
+	if (!street) return false;
+	auto on = [&](const Mover &m) {
+		double at = 0;
+		for (const Strip &s : m.way) {
+			const double a = std::max(m.Tail(), at) - at + s.from, b = std::min(m.head, at + s.Length()) - at + s.from;
+			if (s.type == Strip::Type::Lane && s.lane.edge == edge && a < b && (s.lane.forward ? a < to && b > from : street->length - b < to && street->length - a > from)) return true;
+			at += s.Length();
+		}
+		return false;
+	};
+	for (auto &[id, v] : this->vehicles) if (on(v)) return true;
+	for (auto &[id, c] : this->cars) if (on(c)) return true;
+	return false;
 }
 
 void Traffic::Struck(Mover &m, Vec3 p, Scene &scene)

@@ -82,6 +82,9 @@ void Chart::Bridges(const Place &place, int x0, int y0, int x1, int y1)
 	for (uint32_t id : place.net.Near(a.x - CELL, a.y - CELL, b.x + CELL, b.y + CELL)) {
 		const Edge &e = *place.net.GetEdge(id);
 		const double wide = (e.kind == Kind::Road ? SpecOf(e.road).half + SpecOf(e.road).side : RulesOf(e.kind).side) + CELL / 2.0;
+		struct Free { Vec2 p, along; double half; };
+		std::vector<Free> open;
+		for (const Leaf &l : e.leaves) open.push_back({e.path.At(l.s), e.path.Direction(l.s), l.half - LEAF_PIER});
 		for (size_t i = 0; i < e.line.size(); i++) {
 			if (e.bridge[i] != uint8_t(Bed::Bridge)) continue;
 			const Vec2 p = e.line[i];
@@ -90,6 +93,8 @@ void Chart::Bridges(const Place &place, int x0, int y0, int x1, int y1)
 			for (int y = ly; y <= hy; y++) for (int x = lx; x <= hx; x++) {
 				const size_t n = size_t(y) * size_t(this->side) + size_t(x);
 				if (!this->depth[n]) continue;
+				/* Free below the part that opens, except close to its piers. */
+				if (std::any_of(open.begin(), open.end(), [&](const Free &f) { const Vec2 to = this->PointOf(int(n)) - f.p; return std::abs(to.Dot(f.along)) <= f.half && std::abs(to.Cross(f.along)) < wide + CELL; })) continue;
 				double ground;
 				const double water = WaterAt(place, this->PointOf(int(n)), ground), free = e.z[i] - (e.kind == Kind::Canal ? TROUGH : DECK_THICK) - water;
 				this->head[n] = std::min(this->head[n], uint8_t(std::clamp(free * 2, 0.0, 254.0)));

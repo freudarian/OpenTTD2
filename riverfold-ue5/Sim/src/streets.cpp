@@ -68,6 +68,7 @@ std::shared_ptr<const Street> Lanes::MakeStreet(const Edge &e) const
 		out->gates.back().to = c + GATE_ROOM; // Tracks beside each other make one level crossing: no bus fits between them.
 		out->gates.back().rails.push_back({h.edge, h.s});
 	}
+	for (const Leaf &l : e.leaves) out->gates.push_back({l.s - l.half - LEAF_BARRIER, l.s + l.half + LEAF_BARRIER, {}, l.id});
 	return out;
 }
 

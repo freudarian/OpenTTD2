@@ -528,6 +528,7 @@ struct Builder {
 		const Quay q = FindQuay(this->place, mouse, this->draft.has_dir ? pull : Vec2{}, spec.length, spec.yard, spec.depth);
 		if (!q.ok) return this->Fail(mouse, q.problem);
 		const Vec2 along = q.out.Left() * -1, middle = (q.back + q.front) * 0.5; // So that Left() of the line is towards the water.
+		for (double part : {-0.5, 0.0, 0.5}) if (LeafWithin(this->place.net, q.front + along * (spec.length * part), LEAF_DOCK)) return this->Fail(mouse, "This is too close to a bridge that opens for ships. They need room to wait before it.");
 		const double deep = (q.front - q.back).Length(), z = q.level + DOCK_TOP;
 		Vec2 where;
 		if (std::string why = Blocked(this->place, this->around, q.back, q.out, spec.length, deep + 45, where); !why.empty()) return this->Fail(where, why);

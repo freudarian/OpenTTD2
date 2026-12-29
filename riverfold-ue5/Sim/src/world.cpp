@@ -719,6 +719,7 @@ Result World::Run(uint8_t player, const NewBridge &c, const Parallel &)
 	int64_t cost = std::llround(metres) * rules.bridge / 1000 * SpecOf(c.kind).price;
 	if (this->economy) cost = this->economy->Cost(cost);
 	if (r.message = this->CannotPay(cost); !r.message.empty()) return r;
+	if (!e->leaves.empty() && !CanOpen(c.kind)) { r.message = std::string(SpecOf(c.kind).name) + " cannot open for ships."; return r; }
 	e->bridge_kind = c.kind;
 	this->Change(player, {e}, cost, r);
 	return r;
@@ -1241,6 +1242,7 @@ static void AddTo(Hasher &h, const Edge &edge)
 	for (double z : e->z) real(z);
 	for (uint8_t b : e->bridge) add(b);
 	for (double s : e->crossings) real(s);
+	for (const Leaf &l : e->leaves) { add(l.id); real(l.s); real(l.half); real(l.room); }
 }
 
 uint64_t World::Digest() const
@@ -1257,7 +1259,7 @@ uint64_t World::Digest() const
 	h = net.hash;
 	for (const House &p : *this->houses) { real(p.p.x); real(p.p.y); real(p.p.z); real(p.turn); add(p.kind); }
 	for (const Train &t : this->trains) { real(t.head); real(t.speed); add(t.pushing); add(uint64_t(t.wait)); add(t.random.state); for (Train::Part p : t.path) add(p.edge * 2 + p.forward); }
-	if (this->map) { add(this->map_digest); add(this->woods->Digest()); add(this->scars.Digest()); add(this->economy->Digest()); add(this->towns->Digest()); add(this->stations->Digest()); add(this->railway->Digest()); add(this->traffic->Digest()); add(this->ships->Digest()); add(this->planes->Digest()); { Hasher more; more(this->story, this->disasters, this->rivals); add(more.hash); } if (!this->lands->owner.empty() || this->next_sign > 1) { Hasher more; more(*this->lands, this->signs, this->next_sign); add(more.hash); } if (!this->locks.chambers.empty() || !this->flood.fronts.empty()) { Hasher more; more(this->locks, this->flood); add(more.hash); } }
+	if (this->map) { add(this->map_digest); add(this->woods->Digest()); add(this->scars.Digest()); add(this->economy->Digest()); add(this->towns->Digest()); add(this->stations->Digest()); add(this->railway->Digest()); add(this->traffic->Digest()); add(this->ships->Digest()); add(this->planes->Digest()); { Hasher more; more(this->story, this->disasters, this->rivals); add(more.hash); } if (!this->lands->owner.empty() || this->next_sign > 1) { Hasher more; more(*this->lands, this->signs, this->next_sign); add(more.hash); } if (!this->locks.chambers.empty() || !this->flood.fronts.empty()) { Hasher more; more(this->locks, this->flood); add(more.hash); } if (!this->leaves.states.empty()) { Hasher more; more(this->leaves); add(more.hash); } }
 	return h;
 }
 
@@ -1281,7 +1283,7 @@ uint64_t World::Piece(uint32_t number) const
 	if (n % 8 == 3) h.Add(this->planes->Digest());
 	if (n == 1) { h.Add(this->woods->Digest()); h.Add(this->scars.Digest()); }
 	if (n == 3) h(*this->lands, this->signs, this->next_sign);
-	if (n == 5) h(this->locks, this->flood);
+	if (n == 5) { h(this->locks, this->flood); if (!this->leaves.states.empty()) h(this->leaves); }
 	if (n % 16 == 9) h(this->story, this->disasters, this->rivals);
 	return h.hash;
 }
