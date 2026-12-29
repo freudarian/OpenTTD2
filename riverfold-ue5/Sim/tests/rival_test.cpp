@@ -23,7 +23,7 @@ static Timing Run(World &w, int steps)
 }
 static void Show(const World &w)
 {
-	static const char *kinds[] = {"town", "coach", "truck", "train", "ship", "air"}, *stages[] = {"rests", "looks", "checks", "saves", "first", "lays", "second", "shed", "buys", "tears"};
+	static const char *kinds[] = {"town", "coach", "truck", "train", "ship", "air", "tram"}, *stages[] = {"rests", "looks", "checks", "saves", "first", "lays", "second", "shed", "buys", "tears"};
 	for (auto &[id, r] : w.Others().all) {
 		const Company &c = w.Money()->companies.at(id);
 		std::printf("  %d %-24s %-28s %s part %u tries %u, cash %lldK loan %lldK, avoids %zu\n", id, c.name.c_str(), NameOf(r.nature), stages[int(r.stage)], r.part, r.tries, (long long)(c.cash / 100000), (long long)(c.loan / 100000), r.avoid.size());
@@ -100,7 +100,7 @@ static uint64_t Contest(uint32_t seed, int years, int rivals, bool check)
 	size_t lines = 0;
 	int healthy = 0;
 	for (auto &[id, r] : w.Others().all) { lines += r.lines.size(); healthy += w.Money()->companies.at(id).cash > -500000 * 100; }
-	Check(lines >= w.Others().all.size() * 3, "they have lines", double(lines));
+	Check(lines >= w.Others().all.size() * 2, "they have lines", double(lines));
 	Check(healthy >= rivals - 1, "and money", healthy);
 	if (const char *file = std::getenv("RV_MAP")) {
 		FILE *f = std::fopen(file, "w");

@@ -88,6 +88,48 @@ static uint32_t Buy(World &w, const Line2 &l, const Parallel &parallel = PARALLE
 	return r.id;
 }
 
+/** Nobody makes land where ships need their water. */
+static void TestBury()
+{
+	World w = NewWorld(6, 8);
+	const Line2 l = Connect(w, 5);
+	Check(l.ok, "two docks and a shipyard " + l.why);
+	if (!l.ok) return;
+	const uint8_t rival = uint8_t(w.Do({0, EconomyCommand{StartCompany{}}}, Threads).id);
+	const uint32_t id = Buy(w, l);
+	const Shipyard yard = w.Fleet()->Harbour()->yards.at(l.yard);
+	std::vector<Vec2> places{yard.Gate(), yard.Gate() + yard.out * 60};
+	for (auto &[n, b] : w.Stops()->Plan()->berths) if (b.kind == StopKind::Dock) places.push_back(MooringAt(b, DockLength(b) / 2, 8).before);
+	const auto deep = [&](Vec2 p) { return -w.land.Height(p.x, p.y); };
+	auto fill = [&](Vec2 p, Brush brush) {
+		Sculpt s;
+		s.brush = brush; s.x = Mm(p.x); s.y = Mm(p.y); s.radius = 40000; s.strength = 10000; s.microseconds = 400000; s.level = 6000; s.stroke = 7;
+		int done = 0;
+		for (int k = 0; k < 12; k++) done += w.Do({rival, s, rival}, Threads).ok;
+		return done;
+	};
+	int done = 0;
+	bool same = true;
+	for (Vec2 p : places) for (Brush b : {Brush::Flatten, Brush::Raise}) { const double was = deep(p); done += fill(p, b); same &= std::abs(deep(p) - was) < 0.06; }
+	Check(places.size() == 4 && same, "the water in front of docks and shipyards stays", done);
+	/* On the land behind it anybody may work, and out on the water too. */
+	Check(fill(yard.p - yard.out * 200, Brush::Raise) > 0, "land behind it can be shaped");
+	Check(fill(yard.Gate() + yard.out * 160, Brush::Raise) > 0, "and water farther away");
+	Run(w, 9000);
+	const Ship &s = w.Fleet()->ships.at(id);
+	std::string why;
+	Check(s.trouble == Unit::Trouble::None && Healthy(w, why), "the ship sails " + why);
+
+	/* Rows of trees with a wrong size are refused before anything is built. */
+	Command c = Line(Kind::Road, yard.p - yard.out * 300, yard.p - yard.out * 300 + yard.out.Left() * 200);
+	TreeRow row;
+	row.wide = 5;
+	std::get<Build>(c.what).rows.push_back(row);
+	const uint64_t before = w.Digest();
+	const Result r = w.Do(c, Threads);
+	Check(!r.ok && w.Digest() == before, r.message);
+}
+
 static void TestLine()
 {
 	World w = NewWorld(6, 8);
@@ -296,7 +338,7 @@ static void TestSame()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"canal", TestCanal}, {"wild1", [] { Wilder(1, 200, Threads, true); }}, {"wild2", [] { Wilder(2, 200, Threads, true); }}, {"wild3", [] { Wilder(3, 200, Threads, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"bury", TestBury}, {"canal", TestCanal}, {"wild1", [] { Wilder(1, 200, Threads, true); }}, {"wild2", [] { Wilder(2, 200, Threads, true); }}, {"wild3", [] { Wilder(3, 200, Threads, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

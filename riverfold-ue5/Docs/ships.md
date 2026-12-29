@@ -37,6 +37,7 @@ Rules for ships, docks, shipyards and buoys, after description 14. Code: `water.
 ## Choices
 
 - Five sizes of ships only: river, coast, sea, ocean and air cushion. So players learn quickly what fits where.
+- Nobody, not even the owner, can raise the ground under water up to 90 m in front of a dock or a shipyard (`World::QuaysNear`).
 - A dock looks for the best place at the shore near the mouse, and reaches out up to 110 m to deep water. It may be shallower than it wants. Then only smaller ships come, and the preview shows the depth.
 - Docks and their sizes: Landing (60 m of quay), Quay (130 m), Harbour with cranes (240 m, from 1905, loads twice as fast and serves the widest area). A ship must not be longer than the quay.
 - Several ships lie at one quay when they fit behind each other. One at a time comes or leaves, and those that leave go first.

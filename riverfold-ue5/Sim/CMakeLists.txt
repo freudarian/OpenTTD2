@@ -145,7 +145,7 @@ endforeach()
 # Ships in the whole world.
 add_executable(fleet_test tests/fleet_test.cpp)
 target_link_libraries(fleet_test PRIVATE rv Threads::Threads)
-foreach(part line canal wild1 wild2 wild3 same)
+foreach(part line bury canal wild1 wild2 wild3 same)
     add_test(NAME fleet_${part} COMMAND fleet_test ${part})
 endforeach()
 

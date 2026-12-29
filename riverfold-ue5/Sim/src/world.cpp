@@ -160,6 +160,32 @@ void World::Remember(uint8_t player, Past &&now)
 	}
 }
 
+/** Metres of water, 0 on land. */
+double World::DepthAt(Vec2 p) const
+{
+	const double z = this->land.Height(p.x, p.y), water = this->land.Water(p.x, p.y, z);
+	return water == Terrain::NO_WATER ? 0 : std::max(0.0, water - z);
+}
+
+/** Places near p where ships lie at docks, come out of shipyards, and turn in front of them. With the depth that they have now. */
+std::vector<std::pair<Vec2, double>> World::QuaysNear(Vec2 p, double reach) const
+{
+	constexpr double OUT = 90; // Metres of water that stay free in front of them.
+	std::vector<std::pair<Vec2, double>> out;
+	auto add = [&](Vec2 q) { if ((q - p).Length() < reach) if (const double deep = this->DepthAt(q); deep > 0) out.push_back({q, deep}); };
+	auto field = [&](Vec2 middle, Vec2 way, double half) {
+		if ((middle - p).Length() > reach + half + OUT) return;
+		for (double far = 0; far <= OUT; far += 10) for (double side = -half; side <= half + 0.1; side += half / std::ceil(half / 10)) add(middle + way * far + way.Left() * side);
+	};
+	if (this->ships) for (auto &[id, y] : this->ships->Harbour()->yards) field(y.Gate() - y.out * 8, y.out, Shipyard::HALF);
+	if (this->stations) for (auto &[id, b] : this->stations->Plan()->berths) if (b.kind == StopKind::Dock) {
+		const double length = DockLength(b);
+		const Mooring m = MooringAt(b, length / 2, 8);
+		field(m.at, (m.before - m.at).Unit(), length / 2);
+	}
+	return out;
+}
+
 Result World::Run(uint8_t player, const Sculpt &c, const Parallel &parallel)
 {
 	Result r;
@@ -174,6 +200,7 @@ Result World::Run(uint8_t player, const Sculpt &c, const Parallel &parallel)
 		if (r.message = this->NotYours(this->lands->At(q + Vec2{c.x / 1000.0, c.y / 1000.0})); !r.message.empty()) return r;
 	}
 	const Ramp ramp{{c.from_x / 1000.0, c.from_y / 1000.0, c.level / 1000.0}, {c.to_x / 1000.0, c.to_y / 1000.0, c.to_level / 1000.0}};
+	const std::vector<std::pair<Vec2, double>> quays = c.brush == Brush::Lower ? std::vector<std::pair<Vec2, double>>{} : this->QuaysNear({c.x / 1000.0, c.y / 1000.0}, c.radius / 1000.0 + 3);
 	std::vector<LandChange> log;
 	this->land.Apply(c.brush, c.x / 1000.0, c.y / 1000.0, c.radius / 1000.0, c.strength / 1000.0, c.microseconds / 1e6, c.level / 1000.0, parallel, log, ramp);
 	/* Brushes work below bridges, but the ground may not come up through them. */
@@ -206,6 +233,13 @@ Result World::Run(uint8_t player, const Sculpt &c, const Parallel &parallel)
 			r.message = "Aircraft come down and go up here, so the land may not be higher.";
 			return r;
 		}
+	}
+	/* In front of docks and shipyards ships need their water, whoever they belong to. */
+	if (!log.empty()) for (auto [q, before] : quays) if (const double now = this->DepthAt(q); now < before - 0.05 && now < 12) {
+		std::vector<int> back;
+		this->land.Restore(log, back);
+		r.message = "Ships sail to a dock or a shipyard here, so the water has to stay deep.";
+		return r;
 	}
 	/* Where a canal goes through a river or the sea, the water has to stay deep enough. */
 	if (!log.empty() && c.brush != Brush::Lower) for (uint32_t id : this->net->Near(x - reach - CANAL_HALF, y - reach - CANAL_HALF, x + reach + CANAL_HALF, y + reach + CANAL_HALF)) {
@@ -303,6 +337,7 @@ std::string World::NotYours(uint8_t owner) const
 Result World::Run(uint8_t player, const Build &c, const Parallel &parallel)
 {
 	Plan first;
+	if (const std::string wrong = this->WrongRows(c.rows); !wrong.empty()) { Result no; no.message = wrong; return no; }
 	Result r = this->Lay(player, c.draft, parallel, c.rows.empty() ? nullptr : &first);
 	if (!r.ok || (c.more.empty() && c.rows.empty())) return r;
 	std::vector<const Draft *> rest;
@@ -350,13 +385,21 @@ int World::PlantRow(Woods &woods, const Plan &line, const TreeRow &row, const Ne
 	return n;
 }
 
+/** Why these rows of trees are not possible, or nothing. */
+std::string World::WrongRows(const std::vector<TreeRow> &rows) const
+{
+	if (rows.empty()) return "";
+	if (!this->map) return "There are no woods to work in here.";
+	if (rows.size() > 24) return "A line can have at most 12 layers on each side.";
+	for (const TreeRow &t : rows) if (std::abs(int64_t(t.apart)) > MOST_BESIDE || t.wide < 1000 || t.wide > MOST_BESIDE || (t.kind >= TreeKind::COUNT && t.kind != TreeKind::Mix)) return "This layer has a wrong size.";
+	return "";
+}
+
 /** Without a message and not ok: there was no room for a tree. */
 Result World::PlantRows(uint8_t player, const Plan &line, const std::vector<TreeRow> &rows)
 {
 	Result r;
-	if (!this->map) { r.message = "There are no woods to work in here."; return r; }
-	if (rows.size() > 24) { r.message = "A line can have at most 12 layers on each side."; return r; }
-	for (const TreeRow &t : rows) if (std::abs(int64_t(t.apart)) > MOST_BESIDE || t.wide < 1000 || t.wide > MOST_BESIDE || (t.kind >= TreeKind::COUNT && t.kind != TreeKind::Mix)) { r.message = "This layer has a wrong size."; return r; }
+	if (r.message = this->WrongRows(rows); !r.message.empty()) return r;
 	Past p;
 	this->woods->Log(&p.woods);
 	const std::shared_ptr<const Woods> before = this->Trees();

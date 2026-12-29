@@ -21,7 +21,7 @@ const char *NameOf(Nature nature); ///< "loves trains"
 
 /** One connection of a rival. */
 struct RivalLine {
-	enum class Kind : uint8_t { Town, Coach, Truck, Train, Ship, Air, COUNT } kind = Kind::Town;
+	enum class Kind : uint8_t { Town, Coach, Truck, Train, Ship, Air, Tram, COUNT } kind = Kind::Town;
 	uint32_t id = 0;
 	Cargo cargo = Cargo::People;
 	Party from, to;
