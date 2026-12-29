@@ -59,6 +59,7 @@ static World NewWorld(uint32_t seed, int size, int growth = 2)
 	g.map = MapPlan::Make(c, Threads);
 	g.settings[Setting::Unlimited] = 1;
 	g.settings[Setting::Disasters] = 0;
+	g.settings[Setting::Rivals] = 0;
 	g.towns.growth = growth;
 	return World(g, Threads);
 }

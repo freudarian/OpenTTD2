@@ -99,9 +99,9 @@ static uint64_t Contest(uint32_t seed, int years, int rivals, bool check)
 	return 0;
 }
 /** Somebody can join at any moment: what isn't saved must follow from what is. */
-static void TestCopies(uint32_t seed)
+static void TestCopies(uint32_t seed, int nature)
 {
-	World w = NewWorld(seed, 8, 5, 0, 2);
+	World w = NewWorld(seed, 8, 5, nature, 2);
 	Run(w, 9000);
 	int differ = 0, refused = 0;
 	for (int i = 0; i < 2600; i++) {
@@ -123,7 +123,7 @@ static void TestSame()
 
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(12); }}, {"copies2", [] { TestCopies(17); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
