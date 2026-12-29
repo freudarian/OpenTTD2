@@ -161,6 +161,22 @@ static void TestLarge()
 	Check(b && b->Digest() == w.Digest(), "a very big game is the same after loading " + why);
 }
 
+/** An older game opens, goes on and can be saved. */
+static void Opens(const char *name)
+{
+	std::string why;
+	std::ifstream in(std::string(DATA) + name, std::ios::binary);
+	auto v = Unpack(std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), {}), Threads, why);
+	Check(v != nullptr, std::string(name + 1) + " opens " + why);
+	if (!v) return;
+	for (int i = 0; i < 3000; i++) v->Step();
+	auto copy = Unpack(Pack(*v->Freeze(), {}, 1, Threads), Threads, why, {}, v->Map());
+	Check(copy && copy->Digest() == v->Digest(), "goes on, and can be saved again " + why, double(v->Roads()->vehicles.size()));
+}
+
+/** With add-ons, from before the settings for trains. Runs alone, because a program keeps its add-ons. */
+static void TestOlderAddOns() { Opens("/version2.save"); }
+
 /** A game that version 1 saved: with a train between two towns and a bus stop, before there were road vehicles. */
 static void TestOlder()
 {
@@ -178,11 +194,13 @@ static void TestOlder()
 	Check(std::abs(w->Rail()->trains.begin()->second.travelled - before) > 100 && !w->Roads()->cars.empty(), "the train goes on, and cars appear", double(w->Roads()->cars.size()));
 	auto again = Unpack(Pack(*w->Freeze(), {}, 1, Threads), Threads, why, {}, w->Map());
 	Check(again && again->Digest() == w->Digest(), "and it can be saved as a new one " + why);
+	Opens("/version3.save");
 }
 
 int main(int count, char **words)
 {
 	struct Part { const char *name; std::function<void()> run; } parts[] = {{"exact", TestExact}, {"damage", TestDamage}, {"files", TestFiles}, {"large", TestLarge}, {"older", TestOlder}};
+	if (count > 1 && !std::strcmp(words[1], "older2")) TestOlderAddOns();
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

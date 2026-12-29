@@ -112,7 +112,7 @@ void MapMaker::PlaceTowns(const Parallel &parallel)
 		}
 	});
 	/* Some towns must live in the snow or the desert, or nobody would ever have to bring them food and water. Half the share of such land. */
-	const int hard_share = c.rules < 3 ? 0 : c.climate == Climate::North ? c.snow / 2 : c.climate == Climate::South ? c.desert / 2 : 0;
+	const int hard_share = c.rules < 4 ? 0 : c.climate == Climate::North ? c.snow / 2 : c.climate == Climate::South ? c.desert / 2 : 0;
 	int hard_due = 50;
 	for (int k = 0; k < count && m.towns.size() < 2000; k++) {
 		bool city = people[k] >= 4000;

@@ -83,4 +83,4 @@ They belong to the map, like the towns: nobody builds, buys or removes them, and
 
 - Sizes: 2 to 32 km for each side. On small maps the highest mountains are lower, because they would not fit.
 - Large cities have 4,000 people or more at the start, hamlets fewer than 200. An 8 km map has about 13 towns and a 32 km map about 90.
-- Snow and desert are shares of the land. The snow line follows from them. Some of the towns with 300 people or more stand there on purpose (half the share of such land), because only they need food and water. Maps with `rules` below 3 have hardly any.
+- Snow and desert are shares of the land. The snow line follows from them. Some of the towns with 300 people or more stand there on purpose (half the share of such land), because only they need food and water. Maps with `rules` below 4 have hardly any.
