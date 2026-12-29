@@ -930,8 +930,11 @@ void ARvWorld::WantSite(const FRvWish* Wish)
 namespace
 {
 struct FRvLifeCell { std::vector<art::Herd> Herds; std::shared_ptr<std::vector<uint8>> Blocked; };
+struct FRvLifeFound { NetworkPtr Roads; std::vector<art::Pavement> Walks, Rides; std::vector<FVector2D> WalkAt, RideAt; std::vector<art::Gathering> Squares; };
 struct FRvLife
 {
+	UE::Tasks::TTask<TSharedPtr<FRvLifeFound>> Finding;
+	NetworkPtr Held; ///< The network of the edges that the pavements point to.
 	const void* Net = nullptr;
 	FVector2D At = FVector2D(1e9, 1e9);
 	bool bNight = false;
@@ -962,27 +965,36 @@ void ARvWorld::AddLife(double Seconds)
 	const art::LifeLand Climate = art::LifeLand(FMath::Min(int32(Moment->Map->Choices().climate), 3));
 
 	if (GLife.Net != &Net || bNight != GLife.bNight) GLife.Cells.Empty();
-	if (GLife.Net != &Net || FVector2D::Distance(GLife.At, Eye) > 30)
+	/* The search runs beside the frames, and its answer is taken when it is ready. */
+	if (GLife.Finding.IsValid() && GLife.Finding.IsCompleted())
+	{
+		const TSharedPtr<FRvLifeFound> Found = GLife.Finding.GetResult();
+		GLife.Finding = {};
+		if (Found && Found->Roads.get() == &Net) { GLife.Walks = MoveTemp(Found->Walks); GLife.Rides = MoveTemp(Found->Rides); GLife.WalkAt = MoveTemp(Found->WalkAt); GLife.RideAt = MoveTemp(Found->RideAt); GLife.Squares = MoveTemp(Found->Squares); GLife.Held = Found->Roads; }
+	}
+	if (!GLife.Finding.IsValid() && High < 150 && (GLife.Net != &Net || FVector2D::Distance(GLife.At, Eye) > 30))
 	{
 		GLife.Net = &Net; GLife.At = Eye;
-		GLife.Walks.clear(); GLife.Rides.clear(); GLife.WalkAt.clear(); GLife.RideAt.clear(); GLife.Squares.clear();
+		GLife.Finding = UE::Tasks::Launch(TEXT("RvLife"), [Roads = Moment->Net, Homes = Moment->Homes, Layout = Moment->Layout, Eye] {
+		TSharedPtr<FRvLifeFound> Out = MakeShared<FRvLifeFound>();
+		Out->Roads = Roads;
 		TSet<uint32> WithStop;
-		if (Moment->Layout) for (const auto& [Id, B] : Moment->Layout->berths) WithStop.Add(B.edge);
+		if (Layout) for (const auto& [Id, B] : Layout->berths) WithStop.Add(B.edge);
 		constexpr double REACH = 190, ENDS = 12;
-		for (const uint32 Id : Net.Near(Eye.X - REACH, Eye.Y - REACH, Eye.X + REACH, Eye.Y + REACH))
+		for (const uint32 Id : Roads->Near(Eye.X - REACH, Eye.Y - REACH, Eye.X + REACH, Eye.Y + REACH))
 		{
-			const Edge* E = Net.GetEdge(Id);
+			const Edge* E = Roads->GetEdge(Id);
 			if (!E || E->kind != Kind::Road || E->Length() < 2 * ENDS + 15 || !E->leaves.empty() || WithStop.Contains(Id)) continue;
 			const RoadSpec& Spec = SpecOf(E->road);
 			const bool bPath = E->road == RoadKind::Footpath, bCycle = E->road == RoadKind::Cyclepath;
 			if (!bPath && !bCycle && (!Spec.Paved() || Spec.side < 1.3)) continue;
-			if (!Net.MeetsOf(Id).empty()) continue;
+			if (!Roads->MeetsOf(Id).empty()) continue;
 			const double Long = E->Length() - 2 * ENDS;
 			const Vec2 Mid = E->path.At(E->Length() / 2);
 			if (FVector2D::Distance(FVector2D(Mid.x, Mid.y), Eye) > REACH + Long / 2) continue;
 			/* More people where more houses stand. */
 			int32 Houses = 0;
-			if (Moment->Homes) Houses = int32(Moment->Homes->Near({Mid.x - 45, Mid.y - 45}, {Mid.x + 45, Mid.y + 45}).size());
+			if (Homes) Houses = int32(Homes->Near({Mid.x - 45, Mid.y - 45}, {Mid.x + 45, Mid.y + 45}).size());
 			const double Each = Houses >= 14 ? 9 : Houses >= 6 ? 6 : Houses >= 1 ? 3 : 0.7;
 			for (const double Side : {-1.0, 1.0})
 			{
@@ -990,25 +1002,25 @@ void ARvWorld::AddLife(double Seconds)
 				art::Pavement P;
 				P.length = Long;
 				P.seed = uint64(Id) * 2 + (Side > 0 ? 1 : 0);
-				const double Out = bPath || bCycle ? 0 : Spec.half, Up = bPath || bCycle ? 0.02 : Spec.kerb;
-				P.along = [E, Side, Out, Up, ENDS](double S) {
+				const double Off = bPath || bCycle ? 0 : Spec.half, Up = bPath || bCycle ? 0.02 : Spec.kerb;
+				P.along = [E, Side, Off, Up, ENDS](double S) {
 					const double Where = FMath::Clamp(ENDS + S, 0.0, E->Length());
-					const Vec2 D = E->path.Direction(Where), Away = D.Left() * Side, Q = E->path.At(Where) + Away * Out;
+					const Vec2 D = E->path.Direction(Where), Away = D.Left() * Side, Q = E->path.At(Where) + Away * Off;
 					art::Frame F;
 					F.o = {Q.x, Q.y, E->Z(Where) + Up};
 					F.x = {Away.x, Away.y, 0};
 					F.y = {-Away.y, Away.x, 0};
 					return F;
 				};
-				if (bCycle) { P.from = -1; P.to = 1; P.people = FMath::CeilToInt(Long / 100 * 2.5); GLife.Rides.push_back(P); GLife.RideAt.push_back(FVector2D(Mid.x, Mid.y)); continue; }
+				if (bCycle) { P.from = -1; P.to = 1; P.people = FMath::CeilToInt(Long / 100 * 2.5); Out->Rides.push_back(P); Out->RideAt.push_back(FVector2D(Mid.x, Mid.y)); continue; }
 				if (bPath) { P.from = -0.8; P.to = 0.8; }
 				else { P.from = FMath::Min(0.9, Spec.side * 0.4); P.to = FMath::Max(P.from + 0.4, Spec.side - 0.4); }
 				P.people = FMath::CeilToInt(Long / 100 * Each);
-				GLife.Walks.push_back(P); GLife.WalkAt.push_back(FVector2D(Mid.x, Mid.y));
+				Out->Walks.push_back(P); Out->WalkAt.push_back(FVector2D(Mid.x, Mid.y));
 			}
 		}
 		/* Squares and parks of the towns. */
-		if (Moment->Homes) for (const BuildingPtr& H : Moment->Homes->Near({Eye.X - REACH, Eye.Y - REACH}, {Eye.X + REACH, Eye.Y + REACH}))
+		if (Homes) for (const BuildingPtr& H : Homes->Near({Eye.X - REACH, Eye.Y - REACH}, {Eye.X + REACH, Eye.Y + REACH}))
 		{
 			if (H->kind != BuildingKind::Square && H->kind != BuildingKind::Park) continue;
 			art::Gathering Sq;
@@ -1018,9 +1030,12 @@ void ARvWorld::AddLife(double Seconds)
 			Sq.seed = H->id;
 			/* The middle has a fountain, a statue or a bandstand. */
 			Sq.free = [M = Sq.middle](double x, double y) { return FMath::Square(x - M.x) + FMath::Square(y - M.y) > 9; };
-			GLife.Squares.push_back(Sq);
+			Out->Squares.push_back(Sq);
 		}
+		return Out;
+		});
 	}
+	if (GLife.Held.get() != &Net) { GLife.Walks.clear(); GLife.Rides.clear(); GLife.WalkAt.clear(); GLife.RideAt.clear(); GLife.Squares.clear(); GLife.Held = nullptr; }
 
 	art::LifeView View;
 	View.eye = {ViewPoint.X, ViewPoint.Y, ViewPoint.Z};
@@ -1054,6 +1069,7 @@ void ARvWorld::AddLife(double Seconds)
 		const double CELL = art::LIFE_CELL;
 		const int32 Cx = FMath::FloorToInt(Eye.X / CELL), Cy = FMath::FloorToInt(Eye.Y / CELL);
 		int32 Animals = 0;
+		bool bMadeCell = false; ///< One new square in a frame, so that a fast flight stays smooth.
 		for (int32 Ring = 0; Ring <= 5 && Animals < GLifeAnimals; Ring++) for (int32 Dy = -Ring; Dy <= Ring; Dy++) for (int32 Dx = -Ring; Dx <= Ring; Dx++)
 		{
 			if (FMath::Max(FMath::Abs(Dx), FMath::Abs(Dy)) != Ring || Animals >= GLifeAnimals) continue;
@@ -1061,6 +1077,8 @@ void ARvWorld::AddLife(double Seconds)
 			FRvLifeCell* Cell = GLife.Cells.Find(Key);
 			if (!Cell)
 			{
+				if (bMadeCell) continue;
+				bMadeCell = true;
 				Cell = &GLife.Cells.Add(Key);
 				const Vec2 Low{Key.X * CELL, Key.Y * CELL}, Top{Low.x + CELL, Low.y + CELL};
 				if (!Moment->Map->Inside(Low.x + CELL / 2, Low.y + CELL / 2, CELL)) continue;
