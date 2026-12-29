@@ -350,6 +350,23 @@ void FBuilder::AddCanal(uint32 Id, const FRvMoment& Now)
 		At = Next;
 	}
 	End(Long);
+	/* Aqueducts: the trough and what carries it. The water on it comes from the world. */
+	const int32 Count = int32(E->bridge.size());
+	for (int32 i = 0; i < Count; i++)
+	{
+		if (E->bridge[i] != uint8(Bed::Bridge)) continue;
+		int32 Last = i;
+		while (Last + 1 < Count && E->bridge[Last + 1] == uint8(Bed::Bridge)) Last++;
+		art::AqueductArt Art;
+		Art.style = E->bridge_kind == BridgeKind::Iron ? art::AqueductArt::Style::Iron : E->bridge_kind == BridgeKind::Steel ? art::AqueductArt::Style::Steel : E->bridge_kind == BridgeKind::Concrete ? art::AqueductArt::Style::Concrete : art::AqueductArt::Style::Stone;
+		Art.along = Along;
+		Art.from = FMath::Max(0.0, (i - 1.0) * E->Spacing());
+		Art.to = FMath::Min(Long, (Last + 1.0) * E->Spacing());
+		Art.ground = [&Land = Land](double X, double Y) { return Land.Height(X, Y); };
+		Art.free = [this, E](double S) { return IsFreeBelow(Net, *E, S); };
+		for (const art::Placement& P : art::BuildAqueduct(Art).still) Add(P);
+		i = Last;
+	}
 	for (const Lock& L : E->locks)
 	{
 		art::LockArt Art;
@@ -574,6 +591,7 @@ void FBuilder::AddFields(const WorksSite& Site, const FRvMoment& Now, FRvMesh& M
 
 void FBuilder::AddBridges(const Edge& E)
 {
+	if (E.kind == Kind::Canal) return; // An aqueduct comes with the canal.
 	const int32 Count = int32(E.bridge.size());
 	for (int32 i = 0; i < Count; i++)
 	{

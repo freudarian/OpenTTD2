@@ -712,6 +712,7 @@ void ARvWorld::FollowNetwork()
 			if (Deep(A) || Deep(B)) Touch(0, Rect);
 		}
 		ShownNet = Now;
+		ShowAqueducts();
 		Changes++;
 	}
 	if (Moment->Houses != ShownHouses)
@@ -1270,6 +1271,49 @@ void ARvWorld::ShowWaters(const TArray<TPair<int32, WaterShape>>& Waters)
 		URvPatchComponent* C = AddPatch(RiverMaterial, false);
 		C->Show(Gpu, From * 100);
 		ExtraWater.Add(Tile, C);
+	}
+}
+
+/** A strip of water on each aqueduct. Made again when the network changes: there are only a few. */
+void ARvWorld::ShowAqueducts()
+{
+	for (URvPatchComponent* C : BridgeWater) { Kept.RemoveSingleSwap(C); C->DestroyComponent(); }
+	BridgeWater.Reset();
+	if (!ShownNet) return;
+	for (const EdgePtr& E : ShownNet->edges)
+	{
+		if (!E || E->kind != Kind::Canal) continue;
+		const int32 Count = int32(E->bridge.size());
+		for (int32 i = 0; i < Count; i++)
+		{
+			if (E->bridge[i] != uint8(Bed::Bridge)) continue;
+			int32 End = i;
+			while (End + 1 < Count && E->bridge[End + 1] == uint8(Bed::Bridge)) End++;
+			const double From = FMath::Max(0.0, (i - 1.0) * E->Spacing()), To = FMath::Min(E->Length(), (End + 1.0) * E->Spacing());
+			const Vec2 First = E->path.At(From);
+			const FVector Origin(First.x, First.y, 0);
+			FRvMesh M;
+			const int32 Parts = FMath::Max(1, FMath::CeilToInt32((To - From) / 4));
+			for (int32 k = 0; k <= Parts; k++)
+			{
+				const double S = From + (To - From) * k / Parts;
+				const Vec2 P = E->path.At(S), D = E->path.Direction(S);
+				for (const double Side : {-1.0, 1.0})
+				{
+					const FVector3f Q((FVector(P.x - D.y * Side * (CANAL_HALF - 0.2), P.y + D.x * Side * (CANAL_HALF - 0.2), E->Z(S)) - Origin) * 100);
+					M.Positions.Add(Q); M.Normals.Add(FVector3f(0, 0, 1)); M.UVs.Add(FVector2f::ZeroVector); M.Colours.Add(FColor::White); M.Box += Q;
+				}
+				if (k == 0) continue;
+				const uint32 A = uint32(2 * k - 2);
+				M.Indices.Append({A, A + 1, A + 2, A + 1, A + 3, A + 2});
+			}
+			TSharedPtr<FRvGpuMesh> Gpu = FRvGpuMesh::Make(M, nullptr);
+			Gpu->Upload();
+			URvPatchComponent* C = AddPatch(RiverMaterial, false);
+			C->Show(Gpu, Origin * 100);
+			BridgeWater.Add(C);
+			i = End;
+		}
 	}
 }
 

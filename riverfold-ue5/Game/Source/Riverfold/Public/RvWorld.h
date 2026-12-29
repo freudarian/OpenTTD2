@@ -164,6 +164,7 @@ protected:
 	void BuildWater();
 	void ShowWaters(const TArray<TPair<int32, rv::WaterShape>>& Waters);
 	void ShowSluices();
+	void ShowAqueducts();
 	void MakeWorld();
 	void StartStep();
 	void Settle();                           ///< Waits until the rules have nothing to do.
@@ -250,6 +251,7 @@ protected:
 	UPROPERTY() TObjectPtr<class UVolumetricCloudComponent> Cloud;
 	UPROPERTY() TArray<TObjectPtr<URvPatchComponent>> Kept;
 	TMap<uint32, URvPatchComponent*> LockWater; ///< The water in the chamber of each lock that is at work. It only moves up and down. In Kept as well.
+	TArray<URvPatchComponent*> BridgeWater;     ///< The water on each aqueduct. In Kept as well.
 	TMap<int32, URvPatchComponent*> ExtraWater; ///< For each tile of land with water that the map does not have. They are in Kept as well.
 	UPROPERTY() TArray<TObjectPtr<URvPatchComponent>> Spare;
 	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> KeptPlants;

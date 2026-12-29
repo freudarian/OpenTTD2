@@ -1174,6 +1174,29 @@ void ARvPlayer::ShootCanals(float Delta)
 		}
 		UE_LOG(LogTemp, Display, TEXT("Riverfold canals: %d built, a lock: %d, last refusal: %s"), Built, int32(bLock), *Why);
 		if (!bLock) Spots[1] = Spots[0];
+		/* With -RvAqueduct: a canal with raised ends, until one stands on an aqueduct. The views of the lock show it. */
+		if (FParse::Param(FCommandLine::Get(), TEXT("RvAqueduct"))) for (int32 Try = 0; Try < 60; Try++)
+		{
+			const double Angle = Try * 0.83 + 0.4, Far = 900 + 210 * (Try % 8);
+			const Vec2 Way{FMath::Cos(Angle), FMath::Sin(Angle)}, A = H + Way * Far, B = A + Vec2{FMath::Cos(Angle + 1.3), FMath::Sin(Angle + 1.3)} * 420;
+			rv::Draft D;
+			D.kind = Kind::Canal; D.ax = Mm(A.x); D.ay = Mm(A.y); D.bx = Mm(B.x); D.by = Mm(B.y); D.straight = true;
+			D.a_up = D.b_up = Mm(9); D.bridge = BridgeKind(int32(BridgeKind::Stone) + Try % 4);
+			const Result Done = World->Do(Build{D});
+			if (!Done.ok) { Why = Text(Done.message); continue; }
+			const Edge* Found = nullptr;
+			int32 At = 0;
+			for (const EdgePtr& E : World->Now().Net->edges) if (E && E->kind == Kind::Canal) for (int32 i = 0; i < int32(E->bridge.size()); i++) if (E->bridge[i] == uint8(Bed::Bridge)) { Found = E.get(); At = i; break; }
+			if (!Found) { World->Do(rv::Undo{}); continue; }
+			int32 Last = At;
+			while (Last + 1 < int32(Found->bridge.size()) && Found->bridge[Last + 1] == uint8(Bed::Bridge)) Last++;
+			const double S = (At + Last) / 2.0 * Found->Spacing();
+			const Vec2 M = Found->path.At(S), Dir = Found->path.Direction(S);
+			Spots[1] = FVector2D(M.x, M.y); Turn = FMath::RadiansToDegrees(FMath::Atan2(Dir.y, Dir.x));
+			UE_LOG(LogTemp, Display, TEXT("Riverfold canals: an aqueduct of %.0f m, kind %d, water at %.1f m, ground %.1f m"), (Last - At) * Found->Spacing(), int32(Found->bridge_kind), Found->Z(S), World->Land().Height(M.x, M.y));
+			break;
+		}
+		UE_LOG(LogTemp, Display, TEXT("Riverfold canals: after the aqueduct, last refusal: %s"), *Why);
 		World->Hurry(200);
 	}
 	const FView& V = Views[Shot];

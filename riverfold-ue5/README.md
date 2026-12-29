@@ -34,7 +34,7 @@ W A S D move (Shift: faster), wheel zooms to the mouse, right mouse or Q / E tur
 
 Important news comes as a page of the newspaper at the right, and goes away by itself.
 
-Not there yet: the white line where vehicles wait at traffic lights, a hall over a yard with bays, lock gates that open and water that rises for a ship, aqueducts, oil rigs. For now the company may go below zero (`-RvLimit` switches the limit on).
+Not there yet: the white line where vehicles wait at traffic lights, a hall over a yard with bays, oil rigs. Lock gates open and the water rises for a ship, and a canal with raised ends crosses a valley on an aqueduct (`shots NAME -RvCanals -RvAqueduct`, and `-RvLockDemo` for an open lock). For now the company may go below zero (`-RvLimit` switches the limit on).
 
 `shots NAME -RvTrains` builds two lines that cross, lets two trains collide and takes pictures of it.
 
