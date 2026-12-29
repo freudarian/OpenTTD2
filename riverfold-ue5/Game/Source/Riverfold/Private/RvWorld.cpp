@@ -779,6 +779,7 @@ void ARvWorld::UpdateSky(float Delta)
 			float ForcedWhite = -1, ForcedRain = -1;
 			FParse::Value(FCommandLine::Get(), TEXT("RvWhite="), ForcedWhite);
 			FParse::Value(FCommandLine::Get(), TEXT("RvRain="), ForcedRain);
+			if (FCString::Strifind(FCommandLine::Get(), TEXT("RvSnow=")) != nullptr) ForcedWhite = 1; // Snow that falls everywhere lies everywhere.
 			WeatherTask = UE::Tasks::Launch(TEXT("RvWeatherMap"), [Map = Moment->Map, Seconds, Time, Chosen = Choices, ForcedWhite, ForcedRain]() -> TSharedPtr<TArray<FColor>> {
 				auto Out = MakeShared<TArray<FColor>>();
 				Out->SetNumUninitialized(128 * 128);

@@ -657,6 +657,14 @@ void ARvPlayer::ShootSheets(float Delta)
 	Yaw = WantedYaw = -60;
 	Pitch = WantedPitch = bFar ? -50 : -38;
 	FocusHeight = World->Surface(Home.x, Home.y);
+	/* With -RvZoom: the same place from close to as far as the wheel goes, to see that nothing changes with the distance. */
+	if (static const bool bZoom = FParse::Param(FCommandLine::Get(), TEXT("RvZoom")); bZoom)
+	{
+		static const double Far[] = {60, 220, 700, 2000, 5000, 11000, 20000, 32000, 32000};
+		Distance = WantedDistance = Far[FMath::Clamp(Shot, 0, 8)];
+		Pitch = WantedPitch = Shot == 8 ? -85 : -42;
+		Sheet = RvNoSheet; bChart = false;
+	}
 	PlaceCamera(0);
 	TestWait += Delta;
 	Settled = World->IsComplete() ? Settled + 1 : 0;

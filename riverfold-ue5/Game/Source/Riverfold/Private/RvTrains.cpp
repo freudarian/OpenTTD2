@@ -344,6 +344,13 @@ void ARvPlayer::Press(const FRvButton& B)
 			std::vector<Order> List = T->Orders;
 			const int32 i = B.Value & 255, What = B.Value >> 8;
 			if (What == 4) { Order Service; Service.kind = OrderKind::NearestDepot; Service.only_due = true; List.push_back(Service); }
+			else if (What == 10) { Order Ask; Ask.kind = OrderKind::If; Ask.ask = rv::Ask::Full; Ask.less = true; Ask.value = 50; Ask.jump = 0; List.push_back(Ask); }
+			else if (i >= int32(List.size())) break;
+			else if (What == 5) List[i].ask = rv::Ask((int32(List[i].ask) + 1) % int32(rv::Ask::COUNT));
+			else if (What == 6) List[i].less = !List[i].less;
+			else if (What == 7) List[i].value = FMath::Max(0, List[i].value - 10);
+			else if (What == 8) List[i].value += 10;
+			else if (What == 9) List[i].jump = (List[i].jump + 1) % int32(List.size());
 			else if (i >= int32(List.size())) break;
 			else if (What == 0) List[i].load = List[i].load == Loading::Available ? Loading::FullAny : List[i].load == Loading::FullAny ? Loading::FullAll : List[i].load == Loading::FullAll ? Loading::Nothing : Loading::Available;
 			else if (What == 1) List[i].unload = Unloading((int32(List[i].unload) + 1) % int32(Unloading::COUNT));
@@ -580,7 +587,9 @@ void ARvHud::DrawTrains(ARvPlayer& P, float S)
 		const int32 Stops = int32(T->Orders.size());
 		int32 Others = 0;
 		if (P.Taking) for (const FRvTrainInfo& Other : Now.Infos->Trains) Others += Other.Id != T->Id && !Other.Orders.empty() && Other.bRoad == T->bRoad && Other.bShip == T->bShip && Other.bPlane == T->bPlane;
-		Open(292 + FMath::Max(1, Stops) * 30 + T->Odd.Num() * 21 + (P.Taking ? FMath::Clamp(Others, 1, 6) * 28 : 0));
+		int32 Asked = 0;
+		for (const Order& O : T->Orders) Asked += O.kind == OrderKind::If;
+		Open(292 + FMath::Max(1, Stops) * 30 + Asked * 22 + T->Odd.Num() * 21 + (P.Taking ? FMath::Clamp(Others, 1, 6) * 28 : 0));
 		Line(T->Name, Y, Warm, 1.25f);
 		Y += 30 * S;
 		Line(T->Status.Left(66), Y, Pale);
@@ -610,7 +619,9 @@ void ARvHud::DrawTrains(ARvPlayer& P, float S)
 		{
 			Bx = X;
 			Button(P, FString::FromInt(i + 1), Bx, Y, S, ERvAct::Skip, i, T->Order == i, true);
-			DrawText(T->OrderNames[i].Left(30), Pale, Bx + 2 * S, Y + 4 * S, Font, S);
+			const bool bAsk = T->Orders[i].kind == OrderKind::If;
+			if (bAsk) DrawText(T->OrderNames[i].Left(64), Pale, Bx + 2 * S, Y + 30 * S, Font, 0.9f * S); // A question needs the whole line below its buttons.
+			else DrawText(T->OrderNames[i].Left(30), Pale, Bx + 2 * S, Y + 4 * S, Font, S);
 			Bx = X + 290 * S;
 			const Order& O = T->Orders[i];
 			if (O.kind == OrderKind::Station)
@@ -620,15 +631,27 @@ void ARvHud::DrawTrains(ARvPlayer& P, float S)
 				IconButton(P, int32(O.load == Loading::Nothing ? art::Icon::Closed : O.load == Loading::Available ? art::Icon::Wait : art::Icon::FullLoad), Loads[int32(O.load)], Bx, Y - 1 * S, S, ERvAct::OrderDo, i, O.load != Loading::Available, true, 27);
 				IconButton(P, int32(O.unload == Unloading::Transfer ? art::Icon::Transfer : O.unload == Unloading::Keep ? art::Icon::Locked : art::Icon::Unload), Unloads[int32(O.unload)], Bx, Y - 1 * S, S, ERvAct::OrderDo, i | 1 << 8, O.unload != Unloading::Accepted, true, 27);
 			}
+			if (O.kind == OrderKind::If)
+			{
+				/* A question: what is asked, less or more, the number, and the order to go on with. */
+				Bx = X + 40 * S;
+				static const TCHAR* Asks[] = {TEXT("Asks how full it is, in percent"), TEXT("Asks how reliable it is, in percent"), TEXT("Asks its top speed, in km/h"), TEXT("Asks its age, in years"), TEXT("Asks how many years it has left"), TEXT("Asks whether service is due"), TEXT("Always goes on with that order")};
+				IconButton(P, int32(art::Icon::Condition), FString(Asks[FMath::Min(int32(O.ask), 6)]) + TEXT(". Click: another question"), Bx, Y - 1 * S, S, ERvAct::OrderDo, i | 5 << 8, false, true, 27);
+				IconButton(P, int32(O.less ? art::Icon::Down : art::Icon::Up), O.less ? TEXT("If it is less than the number. Click: if it is at least the number") : TEXT("If it is at least the number. Click: if it is less"), Bx, Y - 1 * S, S, ERvAct::OrderDo, i | 6 << 8, false, true, 27);
+				IconButton(P, int32(art::Icon::Minus), TEXT("Number 10 lower"), Bx, Y - 1 * S, S, ERvAct::OrderDo, i | 7 << 8, false, true, 27);
+				IconButton(P, int32(art::Icon::Plus), TEXT("Number 10 higher"), Bx, Y - 1 * S, S, ERvAct::OrderDo, i | 8 << 8, false, true, 27);
+				IconButton(P, int32(art::Icon::Next), TEXT("Goes on with another order"), Bx, Y - 1 * S, S, ERvAct::OrderDo, i | 9 << 8, false, true, 27);
+			}
 			Bx = X + 356 * S;
 			IconButton(P, int32(art::Icon::Up), TEXT("Earlier in the list"), Bx, Y - 1 * S, S, ERvAct::OrderDo, i | 2 << 8, false, i > 0, 27);
 			IconButton(P, int32(art::Icon::Down), TEXT("Later in the list"), Bx, Y - 1 * S, S, ERvAct::OrderDo, i | 3 << 8, false, i + 1 < Stops, 27);
 			IconButton(P, int32(art::Icon::Bin), TEXT("Take this order away"), Bx, Y - 1 * S, S, ERvAct::Forget, i, false, true, 27);
-			Y += 30 * S;
+			Y += (bAsk ? 52 : 30) * S;
 		}
 		Bx = X;
 		Y += 4 * S;
 		IconButton(P, int32(art::Icon::Service), T->bPlane ? TEXT("Add: service in a hangar when it is due") : TEXT("Add: service in the nearest depot when it is due"), Bx, Y, S, ERvAct::OrderDo, 4 << 8, false, Stops > 0);
+		IconButton(P, int32(art::Icon::Condition), TEXT("Add a question: if it is less than half full, go on with order 1"), Bx, Y, S, ERvAct::OrderDo, 10 << 8, false, Stops > 1);
 		IconButton(P, int32(art::Icon::Copy), TEXT("Copy the orders of another vehicle"), Bx, Y, S, ERvAct::Taking, 1, P.Taking == 1, true);
 		IconButton(P, int32(art::Icon::Shared), TEXT("Share the orders of another vehicle: a change counts for both"), Bx, Y, S, ERvAct::Taking, 2, P.Taking == 2, true);
 		Y += 40 * S;
@@ -891,7 +914,21 @@ void ARvPlayer::ShootTrains(float Delta)
 				break;
 			}
 			case 5: Log(TEXT("the train drives"), HurryUntil([&] { return Head(0).X > 170; }, 6000)); break;
-			case 6: ChooseTool(RvTrain); Chosen = StageTrain[0]; Depot = 0; break;
+			case 6:
+				ChooseTool(RvTrain); Chosen = StageTrain[0]; Depot = 0;
+				/* With -RvAsk: the window shows a question and a service order, and the second train shares the list. */
+				if (FParse::Param(FCommandLine::Get(), TEXT("RvAsk"))) if (const FRvTrainInfo* T = Info(Chosen))
+				{
+					std::vector<Order> List = T->Orders;
+					Order Ask; Ask.kind = OrderKind::If; Ask.ask = rv::Ask::Full; Ask.value = 50; Ask.jump = 0;
+					Order Service; Service.kind = OrderKind::NearestDepot; Service.only_due = true;
+					List.push_back(Ask); List.push_back(Service);
+					const Result Set = World->Do(TrainCommand{SetOrders{Chosen, List}});
+					const Result Share = World->Do(TrainCommand{UseOrders{StageTrain[1], Chosen, true}});
+					UE_LOG(LogTemp, Display, TEXT("Riverfold orders: question and service %s %s, sharing %s %s"), Set.ok ? TEXT("accepted") : TEXT("REFUSED"), UTF8_TO_TCHAR(Set.message.c_str()), Share.ok ? TEXT("accepted") : TEXT("REFUSED"), UTF8_TO_TCHAR(Share.message.c_str()));
+					Taking = 2;
+				}
+				break;
 			case 7:
 				ChooseTool(RvLook);
 				Log(TEXT("the first one waits at the signal"), HurryUntil([&] { const FRvTrainView* T = World->Train(StageTrain[0]); return T && T->Speed == 0 && Head(0).X > 200 && T->State == TrainState::Driving; }, 6000));
