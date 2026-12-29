@@ -18,9 +18,9 @@ void Stations::SetLine(uint32_t id, uint8_t company, const std::vector<uint32_t>
 {
 	if (id == 0) return;
 	if (orders.size() < 2 || vehicles <= 0) { this->DropLine(id); return; }
-	/* In a station for everybody it has a part of its own. */
+	/* In a station for everybody or of a friend it has a part of its own. */
 	std::vector<uint32_t> stops = orders;
-	for (uint32_t &s : stops) if (auto at = this->all.find(s); at != this->all.end() && at->second.company == 0) s = this->OpenPart(s, company);
+	for (uint32_t &s : stops) if (auto at = this->all.find(s); at != this->all.end() && at->second.company != company) s = this->MayStop(s, company) ? this->OpenPart(s, company) : 0; // 0: nobody can count on it.
 	Service &l = this->lines[id];
 	const int n = int(stops.size());
 	if (l.stops != stops) {
@@ -47,11 +47,20 @@ void Stations::DropLine(uint32_t id) { this->lines.erase(id); }
 
 int64_t Stations::WayFrom(uint32_t station, uint32_t goal, Cargo kind) const
 {
-	if (station == goal) return 0;
-	auto w = this->ways.find(goal * 64 + uint32_t(kind));
+	if (PlaceOf(station) == PlaceOf(goal)) return 0;
+	auto w = this->ways.find(PlaceOf(goal) * 64 + uint32_t(kind));
 	if (w == this->ways.end()) return -1;
 	auto at = std::lower_bound(w->second.from.begin(), w->second.from.end(), station);
 	return at != w->second.from.end() && *at == station ? w->second.ticks[at - w->second.from.begin()] : -1;
+}
+
+int64_t Stations::WayOn(uint32_t station, uint32_t goal, Cargo kind) const
+{
+	int64_t best = this->WayFrom(station, goal, kind);
+	auto look = [&](uint32_t id, const Station &) { if (const int64_t way = this->WayFrom(id, goal, kind); way >= 0 && (best < 0 || way < best)) best = way; };
+	if (PlaceOf(station) != station) if (auto s = this->all.find(PlaceOf(station)); s != this->all.end()) look(s->first, s->second);
+	if (this->all.lower_bound(PART_STEP) != this->all.end()) this->EachPart(PlaceOf(station), look);
+	return best;
 }
 
 int64_t Stations::Aboard(const Service &l, int stop, uint32_t goal, Cargo kind) const
@@ -62,9 +71,9 @@ int64_t Stations::Aboard(const Service &l, int stop, uint32_t goal, Cargo kind) 
 	for (int k = 0; k < n; k++) {
 		int i = (stop + k) % n, next = (i + 1) % n;
 		time += RideOf(l, i);
-		if (l.stops[next] == goal) { best = std::min(best, time); break; }
+		if (PlaceOf(l.stops[next]) == PlaceOf(goal)) { best = std::min(best, time); break; }
 		if (l.stops[next] == l.stops[stop]) break; // Back where they began.
-		if (int64_t way = this->WayFrom(l.stops[next], goal, kind); way >= 0) best = std::min(best, time + CHANGE_TICKS + way);
+		if (int64_t way = this->WayOn(l.stops[next], goal, kind); way >= 0) best = std::min(best, time + CHANGE_TICKS + way);
 		time += STAY_TICKS;
 	}
 	return best == NO_WAY ? -1 : best;
@@ -72,29 +81,57 @@ int64_t Stations::Aboard(const Service &l, int stop, uint32_t goal, Cargo kind) 
 
 void Stations::FindWays(uint32_t key)
 {
-	const uint32_t goal = key / 64;
+	const uint32_t goal = PlaceOf(key / 64);
 	const Cargo kind = Cargo(key % 64);
 	std::map<uint32_t, int64_t> best{{goal, 0}};
 	auto at = [&](uint32_t s) { auto f = best.find(s); return f == best.end() ? NO_WAY : f->second; };
+	/* Who gets out can go on with any company that stops there. */
+	std::map<uint32_t, std::vector<uint32_t>> shared;
+	for (auto s = this->all.lower_bound(PART_STEP); s != this->all.end(); ++s) shared[s->second.part_of].push_back(s->first);
+	std::map<uint32_t, uint32_t> next_of;
+	auto place = [&](uint32_t s) {
+		int64_t least = at(s);
+		if (shared.empty()) return least;
+		if (auto f = shared.find(PlaceOf(s)); f != shared.end()) { least = std::min(least, at(f->first)); for (uint32_t o : f->second) least = std::min(least, at(o)); }
+		return least;
+	};
 	/* From the goal backwards, until nothing becomes better. Each round allows one more change. */
 	for (int round = 0; round < 12; round++) {
 		bool better = false;
 		for (auto &[id, l] : this->lines) {
 			if (!(l.carries & Bit(kind))) continue;
 			const int n = int(l.stops.size());
+			uint32_t out = 0;    // Where they get out.
 			int64_t on = NO_WAY; // For somebody who sits in the vehicle when it leaves stop i.
 			for (int k = 2 * n - 1; k >= 0; k--) {
 				int i = k % n, next = (i + 1) % n;
 				uint32_t there = l.stops[next];
-				int64_t off = there == goal ? 0 : std::min(at(there) + CHANGE_TICKS, on + STAY_TICKS);
+				int64_t off = PlaceOf(there) == goal ? 0 : std::min(place(there) + CHANGE_TICKS, on + STAY_TICKS);
+				if (PlaceOf(there) == goal || place(there) + CHANGE_TICKS <= on + STAY_TICKS) out = there;
 				on = std::min(NO_WAY, off + RideOf(l, i));
-				if (int64_t all = on + WaitOf(l, i); all < at(l.stops[i])) { best[l.stops[i]] = all; better = true; }
+				if (int64_t all = on + WaitOf(l, i); all < at(l.stops[i])) { best[l.stops[i]] = all; better = true; if (!shared.empty()) next_of[l.stops[i]] = out; }
 			}
 		}
 		if (!better) break;
 	}
+	/* Nobody goes out and back only to change to another company at the place where they began. */
+	auto round_trip = [&](uint32_t from) {
+		uint32_t s = from;
+		for (int k = 0; k < 12; k++) {
+			auto n = next_of.find(s);
+			if (n == next_of.end() || PlaceOf(n->second) == goal) return false;
+			if (PlaceOf(n->second) == PlaceOf(from)) return true;
+			s = n->second;
+			if (auto f = shared.find(PlaceOf(s)); f != shared.end()) { if (at(f->first) < at(s)) s = f->first; for (uint32_t o : f->second) if (at(o) < at(s)) s = o; }
+		}
+		return false;
+	};
+	for (auto &[root, parts] : shared) {
+		if (next_of.contains(root) && round_trip(root)) best.erase(root);
+		for (uint32_t s : parts) if (next_of.contains(s) && round_trip(s)) best.erase(s);
+	}
 	Ways found;
-	for (auto &[s, ticks] : best) if (s != goal && ticks < INT32_MAX) { found.from.push_back(s); found.ticks.push_back(int32_t(ticks)); }
+	for (auto &[s, ticks] : best) if (s && PlaceOf(s) != goal && ticks < INT32_MAX) { found.from.push_back(s); found.ticks.push_back(int32_t(ticks)); }
 	if (found.from.empty()) this->ways.erase(key); else this->ways[key] = std::move(found);
 }
 
@@ -112,7 +149,7 @@ uint32_t Stations::ChooseGoal(const Station &from, Cargo kind, bool may_stay)
 	std::vector<std::pair<uint32_t, int64_t>> goals;
 	int64_t sum = 0;
 	for (auto &[id, s] : this->all) {
-		if (id == from.id || !(s.accepts & Bit(kind))) continue;
+		if (s.part_of || id == PlaceOf(from.id) || !(s.accepts & Bit(kind))) continue;
 		int64_t way = this->WayFrom(from.id, id, kind);
 		if (way < 0) continue;
 		int64_t want = (people ? std::max(s.pull, 1) : 100) * Charm(way, people ? Metres(from.x, from.y, s.x, s.y) : TRIP_WALK);

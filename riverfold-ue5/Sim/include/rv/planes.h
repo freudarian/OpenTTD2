@@ -91,7 +91,7 @@ struct Plane : Unit {
 		a(s.model, s.built, s.value, s.p.x, s.p.y, s.dir.x, s.dir.y, s.z, s.phase, s.field, s.place, s.from, s.route, s.leg, s.taken, s.on, s.behind, s.asked);
 		a(s.goal, s.way.arcs, s.way.length, s.along, s.over, s.strip, s.layer, s.layer_from, s.round.x, s.round.y, s.lowest, s.level, s.dodge, s.dodge_z, s.dodge_until, s.queued, s.searched, s.limp, s.sink, s.last_way);
 		MaybeCargo(a, s.kind);
-		a.Since(2, s.via);
+		a.Since(3, s.via);
 	}
 };
 
@@ -169,15 +169,16 @@ public:
 	bool Restore(const std::vector<uint8_t> &bytes, const LayoutPtr &layout);
 	bool Loaded(const LayoutPtr &layout);  ///< After reading Fields.
 	std::shared_ptr<const Planes> Copy() const;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.planes, s.wrecks, s.closed, s.lists, s.groups, s.swaps, s.habits, s.random.state, s.next, s.year, s.model_year, s.busy); a.Since(2, s.offers); a.Since(2, s.points); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.planes, s.wrecks, s.closed, s.lists, s.groups, s.swaps, s.habits, s.random.state, s.next, s.year, s.model_year, s.busy); a.Since(2, s.offers); a.Since(3, s.friends); a.Since(3, s.points); }
 
 private:
 	int32_t year = 0, model_year = 0;
 	std::map<uint32_t, int32_t> busy;      ///< Of the runways of each airport, in millionths.
 	/* These follow from the layout. */
 	LayoutPtr seen;
-	struct Base { uint32_t slab = 0, station = 0; uint8_t company = 0; FieldPtr plan; std::vector<Stand> stands; std::vector<uint32_t> berths; double z = 0; Vec2 middle, stack, pile; Vec2 Round(const Plane &s) const { return s.Model().Rises() ? this->pile : this->stack; } }; ///< Plan is null for the landing of an oil rig. Berths: of each stand. Stack: the middle of the circles, and pile that of helicopters.
+	struct Base { uint32_t slab = 0, station = 0; uint8_t company = 0; std::vector<uint8_t> guests; FieldPtr plan; std::vector<Stand> stands; std::vector<uint32_t> berths; double z = 0; Vec2 middle, stack, pile; Vec2 Round(const Plane &s) const { return s.Model().Rises() ? this->pile : this->stack; } }; ///< Plan is null for the landing of an oil rig. Berths: of each stand. Stack: the middle of the circles, and pile that of helicopters.
 	std::map<uint32_t, Base> bases;
+	std::map<uint8_t, std::vector<uint8_t>> friends; ///< Who may land where: Stations::guests when the bases were filled in.
 	/* In this step. */
 	std::map<uint32_t, std::vector<std::vector<uint32_t>>> holds; ///< For each airport, and each of its blocks, who has it.
 	std::vector<Plane *> aloft;

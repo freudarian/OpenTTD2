@@ -120,7 +120,7 @@ The player draws one line and chooses what lies beside it. `layers.h` has it all
 
 1. A `Design` has layers to the left and to the right, from the middle outwards: grass, trees, a road or path of any kind but a highway, or a track. Grass and trees have a width of their own. `OwnDesigns()` gives four to begin with. Players keep theirs under a name, as a file or in their settings: `Design` has `Fields` like everything else that is saved.
 2. Plan the line itself with `MakePlan`, and give the plan to `LayOut(net, plan, design)`. It answers with drafts and rows of trees, or a `problem`. `left` and `right` say where each layer lies, for a cross-section in the window.
-3. Put them in one command: `Build{line, beside.more, beside.rows}`. `World::Try(build)` is the preview of all of it: a plan for each line, the number of new trees and the whole price. When a layer does not fit, `problem` and `where` tell which bend is too tight. To make only that part narrower, end the line before it and go on with a narrower design.
+3. Put them in one command: `Build{line, beside.more, beside.rows, beside.walls, beside.plots}`. `World::Try(build)` is the preview of all of it: a plan for each line, the number of new trees and the whole price. When a layer does not fit, `problem` and `where` tell which bend is too tight. To make only that part narrower, end the line before it and go on with a narrower design.
 
 Everything is built or nothing, and one undo takes it all back. When the next line goes on from the end of the first, with the same design, all layers join. Where a line begins at the side of a road or at a crossing, the layers begin a little further on, so that they don't lie on that road.
 
@@ -138,4 +138,13 @@ Trees in a row stand 10 m apart and are all of one kind. A strip of 18 m has two
 - **For the picture:** `World::Around()->lands->walls` has all of them, `FacesOf(land, wall)` gives for each point the top, the foot, the direction to the front and how far steps go out. Ask again whenever the land there has changed: a wall never holds anything back by itself, so it always fits, whatever is built or dug beside it. Where there is nothing to hold back, `seen` is false. The land itself has a slope of one metre wide there, just below the model. `Preview::walls` has the same walls before they are built, with their greatest height, and `beds` with the heights behind them.
 - `FindTarget` gives `Target::wall` when the mouse is on it. `Remove` takes the whole wall, `Clear` with roads only the part in the rectangle. The land stays.
 
-Not there yet: building plots as a layer. Towns put houses beside the roads by themselves.
+### Building plots
+
+`Layer::What::Plots` is a strip where the town builds first: 14 to 60 m deep, with a wish (homes, shops, workshops, offices, a mix, a park), a number of floors and how dense. `LayOut` gives them as `LayerPlan::plots`, for `Build::plots`. `World::Preview::plots` has the areas, to draw them before building.
+
+- The middle of the line or one of its ends must lie within 400 m of a town. That town builds there as fast as it grows; the plots do not make it grow faster.
+- Houses stay whole within the strip. With trees or a path between the road and the plots, that land stays free, and the houses stand behind it. Their doors are at the nearest street within 60 m.
+- They cost nothing, and one undo takes them away with the road. Houses that already stand there stay.
+- They are districts with `District::plots` set, so `DrawDistrict` with their number changes the wish or removes them. When the street is gone, they go within a month.
+
+Towns also put houses beside ordinary streets by themselves.

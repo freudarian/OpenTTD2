@@ -178,6 +178,7 @@ public:
 	const Node *GetNode(uint32_t id) const { return id < this->nodes.size() ? this->nodes[id].get() : nullptr; }
 	std::vector<uint32_t> Near(double x0, double y0, double x1, double y1) const; ///< Edges that may touch a rectangle, in order of id.
 	Hit Nearest(Vec2 p, double reach, Kind kind, bool tunnels = false) const; ///< Tunnels only count when asked.
+	Hit NearestDoor(Vec2 p, double reach) const; ///< The nearest road where houses can have their door.
 
 	/* For a network that is not in the world yet. */
 	uint32_t AddNode(Vec3 p);

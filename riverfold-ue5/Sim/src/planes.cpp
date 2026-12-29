@@ -415,6 +415,7 @@ void Planes::Survey(const LayoutPtr &layout)
 		if (!slab.field.size && !slab.rig && !slab.roof) continue;
 		Base b;
 		b.slab = id; b.station = slab.station; b.company = layout->owners.at(slab.station); b.z = slab.z;
+		if (auto g = this->friends.find(b.company); g != this->friends.end()) b.guests = g->second;
 		b.middle = (slab.line.front() + slab.line.back()) * 0.5;
 		if (slab.field.size) {
 			b.plan = PlanOf(slab);
@@ -443,6 +444,7 @@ void Planes::Watch(Scene &scene)
 	const bool loaded = !this->seen;
 	const std::map<uint32_t, Base> old = std::move(this->bases);
 	this->seen = scene.stations.Plan();
+	this->friends = scene.stations.guests;
 	this->Survey(this->seen);
 	if (loaded) return;
 	auto same = [&](uint32_t id) {

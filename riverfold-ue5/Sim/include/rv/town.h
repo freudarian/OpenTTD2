@@ -29,8 +29,9 @@ struct District {
 	uint8_t frozen = 0;              ///< Nothing changes here.
 	std::vector<int32_t> corners;    ///< x and y in turn, in millimetres.
 	uint8_t road = 0;                ///< The kind of new streets: a RoadKind + 1 with doors. 0: as the town likes.
+	uint32_t plots = 0;              ///< The town that builds here first. These are building plots beside a road: the first half of the corners is the front. 0: an ordinary district.
 	bool Has(Vec2 p) const;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.wish, s.floors, s.dense, s.frozen, s.corners); a.Since(2, s.road); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.wish, s.floors, s.dense, s.frozen, s.corners); a.Since(2, s.road); a.Since(3, s.plots); }
 };
 
 /** What a company did for a town. This is the input for growth: stations and vehicles tell it, see Towns::Visit, Left and Got. */
