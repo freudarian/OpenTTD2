@@ -46,7 +46,7 @@ std::vector<Traffic::Goal> Traffic::GoalsOf(const RoadVehicle &v, const Scene &s
 		if (b.yard) {
 			/* All bays of a yard are one goal. Which one it gets is seen at the gate. */
 			const Way way = BaySide(*this->lanes, b);
-			if (tram || !this->lanes->LanesOf(way) || !yards.insert(b.yard).second) continue;
+			if (tram != b.rails || !this->lanes->LanesOf(way) || !yards.insert(b.yard).second) continue;
 			int busy = 1 - (o->berth ? 1 : int(scene.stations.Plan()->slabs.at(b.yard).bays));
 			for (auto &[other, x] : this->vehicles) if (other != v.id && x.aim == Aim::Berth) if (auto g = scene.stations.Plan()->berths.find(x.goal); g != scene.stations.Plan()->berths.end() && g->second.yard == b.yard) busy++;
 			out.push_back({o->pass ? Aim::Point : Aim::Berth, id, way, BayEntry(*this->lanes, b), std::max(0, busy) * QUEUE_COST});

@@ -8,31 +8,35 @@ namespace rv {
 
 using namespace tune;
 
-/* Along the road, from where a vehicle leaves its lane: two bends to the back lane and one into the first bay. */
-static constexpr double FIRST = 3 * BAY_BEND, SLIP = 16, SLIP_BEND = 15;
-/* From the last bay: the bend out of it, the front lane, and the slip road into the lane of the road. */
-static constexpr double LAST = BAY_BEND + 3 + SLIP + 3;
+double BayShape::First() const { return 3 * this->bend; } // Two bends to the back lane and one into the first bay.
+double BayShape::Last() const { return this->bend + this->lead + this->slip + this->lead; } // The bend out of the last bay, the front lane, and the slip road into the lane of the road.
+double BayShape::Deep() const { return this->edge + BAYS_EDGE + 2 * this->bend + this->length; }
+const BayShape &ShapeOf(bool rails)
+{
+	static const BayShape wheels{BAY_BEND, BAY_LONG, BAYS_EDGE, 16, 15, 3}, trams{TRAM_BAY_BEND, TRAM_BAY_LONG, TRAM_BAYS_EDGE, 24, 15, 5};
+	return rails ? trams : wheels;
+}
 
 /* To the other lane: around at the end of the front lane. */
 static constexpr double AROUND = 6;          ///< Metres before the end of the yard where it leaves the front lane.
-static double AroundBend(double wide) { return std::min(BAY_BEND, wide / 2 - 0.05); }
+static double AroundBend(double wide, bool rails) { return std::min(ShapeOf(rails).bend, wide / 2 - 0.05); }
 
-double BaysLong(int count) { return FIRST + BAY_WIDE * (count - 1) + LAST; }
+double BaysLong(int count, bool rails) { const BayShape &shape = ShapeOf(rails); return shape.First() + BAY_WIDE * (count - 1) + shape.Last(); }
 
-Slab &AddBays(Layout &layout, uint32_t station, StopKind kind, const Edge &e, double from, int count, int side, double z)
+Slab &AddBays(Layout &layout, uint32_t station, StopKind kind, const Edge &e, double from, int count, int side, double z, bool rails)
 {
 	const RoadSpec &spec = SpecOf(e.road);
-	const double to = from + BaysLong(count);
+	const double to = from + BaysLong(count, rails), deep = ShapeOf(rails).Deep();
 	const Vec2 a = e.path.At(from), b = e.path.At(to), along = (b - a).Unit(), out = along.Left() * side;
-	const double off = spec.half + spec.side + BAYS_DEEP / 2, length = (b - a).Length();
+	const double off = spec.half + spec.side + deep / 2, length = (b - a).Length();
 	Slab s;
-	s.id = layout.next++; s.station = station; s.width = BAYS_DEEP; s.z = z; s.bays = uint8_t(count);
+	s.id = layout.next++; s.station = station; s.width = deep; s.z = z; s.bays = uint8_t(count); s.rails = rails;
 	const int parts = int(std::ceil((length - 6) / 2));
 	for (int i = 0; i <= parts; i++) s.line.push_back(a + along * Lerp(3, length - 3, double(i) / parts) + out * off);
 	for (int i = 0; i < count; i++) {
 		Berth bay;
 		bay.id = layout.next++; bay.station = station; bay.kind = kind; bay.edge = e.id; bay.from = from; bay.to = to; bay.side = int8_t(side);
-		bay.yard = s.id; bay.bay = uint8_t(i);
+		bay.yard = s.id; bay.bay = uint8_t(i); bay.rails = rails;
 		bay.line = {a, a + along * (length / 2) + out * off};
 		layout.berths[bay.id] = bay;
 	}
@@ -47,17 +51,18 @@ bool BayFar(const Lanes &lanes, const Berth &b)
 {
 	const Street *s = lanes.Of(b.edge);
 	const Way w = BaySide(lanes, b);
-	return s && s->plain && lanes.LanesOf(w) && lanes.LanesOf({w.edge, !w.forward});
+	const Edge &e = lanes.Get(b.edge);
+	return s && (s->plain || (b.rails && !e.one_way && SpecOf(e.road).lanes == 1)) && lanes.LanesOf(w) && lanes.LanesOf({w.edge, !w.forward});
 }
 /** The yard begins behind the pavement: how far its front lane is from the lane beside it. */
-static double FrontLane(const Lanes &lanes, const Lane &lane) { const RoadSpec &spec = SpecOf(lanes.Get(lane.edge).road); return spec.half + spec.side - std::abs(lanes.OffsetOf(lane)) + BAYS_EDGE; }
+static double FrontLane(const Lanes &lanes, const Lane &lane, bool rails) { const RoadSpec &spec = SpecOf(lanes.Get(lane.edge).road); return spec.half + spec.side - std::abs(lanes.OffsetOf(lane)) + ShapeOf(rails).edge; }
 static double Gap(const Lanes &lanes, const Lane &near, const Lane &far) { return std::abs(lanes.OffsetOf(near)) + std::abs(lanes.OffsetOf(far)); }
 double BayGate(const Lanes &lanes, const Berth &b, Way way, bool out)
 {
 	const Way near = BaySide(lanes, b);
 	if (way == near) return out ? BayExit(lanes, b) : BayEntry(lanes, b);
 	const Lane n(near, 0), f(way, 0);
-	const double at = out ? BayExit(lanes, b) - AROUND - AroundBend(FrontLane(lanes, n) + Gap(lanes, n, f)) - 3 : BayEntry(lanes, b) + 2 * BAY_BEND;
+	const double at = out ? BayExit(lanes, b) - AROUND - AroundBend(FrontLane(lanes, n, b.rails) + Gap(lanes, n, f), b.rails) - 3 : BayEntry(lanes, b) + 2 * ShapeOf(b.rails).bend;
 	return lanes.Of(b.edge)->length - at;
 }
 
@@ -89,21 +94,22 @@ std::vector<Vec3> BayLine(const Lanes &lanes, const Berth &b, double z, BayPart 
 	const Vec2 along = (out.XY() - in.XY()).Unit(), away = along.Left() * lanes.Kerb();
 	const double length = (out.XY() - in.XY()).Length();
 	/* Its lane along the front, the bays, and the lane at the back. */
-	const double front = FrontLane(lanes, lane), nose = front + BAY_BEND, tail = nose + BAY_LONG, back = tail + BAY_BEND;
-	const double bay = FIRST + BAY_WIDE * b.bay, slip = length - 3 - SLIP;
+	const BayShape &shape = ShapeOf(b.rails);
+	const double bend = shape.bend, front = FrontLane(lanes, lane, b.rails), nose = front + bend, tail = nose + shape.length, back = tail + bend;
+	const double bay = shape.First() + BAY_WIDE * b.bay, slip = length - shape.lead - shape.slip;
 	auto at = [&](double u, double d) { return in.XY() + along * u + away * d; };
 	Path path;
 	double from = z, to = z;
 	if (far) {
 		const Vec3 p = lanes.Point(other, BayGate(lanes, b, other, part != BayPart::In));
 		const double u = (p.XY() - in.XY()).Dot(along), d = (p.XY() - in.XY()).Dot(away);
-		if (part == BayPart::In) { path = Rounded({at(u, d), at(BAY_BEND, d), at(BAY_BEND, back), at(bay, back), at(bay, nose)}, {BAY_BEND, BAY_BEND, BAY_BEND}); from = p.z; }
-		else if (part == BayPart::Join) { const double x = length - AROUND, r = AroundBend(front - d); path = Rounded({at(slip - 3, front), at(x, front), at(x, d), at(u, d)}, {r, r}); to = p.z; }
+		if (part == BayPart::In) { path = Rounded({at(u, d), at(bend, d), at(bend, back), at(bay, back), at(bay, nose)}, {bend, bend, bend}); from = p.z; }
+		else if (part == BayPart::Join) { const double x = length - AROUND, r = AroundBend(front - d, b.rails); path = Rounded({at(slip - shape.lead, front), at(x, front), at(x, d), at(u, d)}, {r, r}); to = p.z; }
 	}
 	if (path.arcs.empty()) switch (part) {
-		case BayPart::In: path = Rounded({at(0, 0), at(BAY_BEND, 0), at(BAY_BEND, back), at(bay, back), at(bay, nose)}, {BAY_BEND, BAY_BEND, BAY_BEND}); from = in.z; break;
-		case BayPart::Out: path = Rounded({at(bay, tail), at(bay, front), at(slip - 3, front)}, {BAY_BEND}); break;
-		default: path = Rounded({at(slip - 3, front), at(slip, front), at(slip + SLIP, 0), at(length, 0)}, {SLIP_BEND, SLIP_BEND}); to = out.z; break;
+		case BayPart::In: path = Rounded({at(0, 0), at(bend, 0), at(bend, back), at(bay, back), at(bay, nose)}, {bend, bend, bend}); from = in.z; break;
+		case BayPart::Out: path = Rounded({at(bay, tail), at(bay, front), at(slip - shape.lead, front)}, {bend}); break;
+		default: path = Rounded({at(slip - shape.lead, front), at(slip, front), at(slip + shape.slip, 0), at(length, 0)}, {shape.slip_bend, shape.slip_bend}); to = out.z; break;
 	}
 	const std::vector<Vec2> flat = path.Points(std::max(2, int(std::ceil(path.length)) + 1));
 	std::vector<Vec3> line;
@@ -118,18 +124,19 @@ std::vector<Vec3> BayLine(const Lanes &lanes, const Berth &b, double z, BayPart 
 BayHall HallOver(const Lanes &lanes, const Layout &layout, const Slab &s)
 {
 	BayHall h;
+	const double deep = ShapeOf(s.rails).length;
 	std::vector<std::pair<Vec2, Vec2>> bays; // Nose and tail of each.
 	for (auto &[id, b] : layout.berths) if (b.yard == s.id && b.kind != StopKind::Air && b.kind != StopKind::Dock) {
 		const std::vector<Vec3> in = BayLine(lanes, b, s.z, BayPart::In);
 		const Vec2 nose = in.back().XY(), way = (nose - in[in.size() - 6].XY()).Unit();
-		bays.push_back({nose, nose - way * BAY_LONG}); h.front = way;
+		bays.push_back({nose, nose - way * deep}); h.front = way;
 	}
 	if (bays.empty()) return h;
 	const Vec2 first = (bays.front().first + bays.front().second) * 0.5, last = (bays.back().first + bays.back().second) * 0.5, middle = (first + last) * 0.5;
 	h.p = {middle.x, middle.y, s.z};
-	h.length = BAY_WIDE * double(bays.size()); h.depth = BAY_LONG; h.height = BAYS_HIGH;
+	h.length = BAY_WIDE * double(bays.size()); h.depth = deep; h.height = BAYS_HIGH;
 	const Vec2 along = h.front.Left();
-	for (size_t i = 0; i <= bays.size(); i++) for (double d : {-0.4, 0.0, 0.4}) h.columns.push_back(middle + along * (BAY_WIDE * double(i) - h.length / 2) + h.front * (d * BAY_LONG));
+	for (size_t i = 0; i <= bays.size(); i++) for (double d : {-0.4, 0.0, 0.4}) h.columns.push_back(middle + along * (BAY_WIDE * double(i) - h.length / 2) + h.front * (d * deep));
 	return h;
 }
 
@@ -156,7 +163,7 @@ Traffic::Court Traffic::CourtOf(uint32_t slab, const Mover *not_me, double ahead
 			if (s.bay) c.bays.insert(s.bay);
 			else { c.joins = true; c.crosses |= s.across > 0; }
 			/* Both ways in come together: measured as from the lane beside the yard. */
-			if (s.type == Strip::Type::In) { if (front - v.body < s.end - BAY_LONG && front - s.across > ahead_of) c.in = std::min(c.in, front - v.body - s.across); }
+			if (s.type == Strip::Type::In) { if (front - v.body < s.end - ShapeOf(v.Model().tram).length && front - s.across > ahead_of) c.in = std::min(c.in, front - v.body - s.across); }
 			else if (s.bay) { if (front - s.end > ahead_of) c.out = std::max(c.out, s.end - front + v.body); }
 		}
 	}
@@ -193,8 +200,8 @@ bool Traffic::IntoBay(RoadVehicle &v, const Berth &any, Scene &scene)
 	if (!best) return false;
 	const Way near = BaySide(*this->lanes, *best), mine = s.lane;
 	const double gate = BayEntry(*this->lanes, *best);
-	if (!(mine == near)) { if (!this->Borrow(v, Lane(near, 0), gate + 1.5, gate + 2 * BAY_BEND + 1)) return false; }
-	else if (auto l = this->borrowed.find(Lane(near, 0)); l != this->borrowed.end() && std::any_of(l->second.begin(), l->second.end(), [&](auto &x) { return x.first != v.key && x.second.to > gate && x.second.from < gate + BAY_BEND + 3; })) return false;
+	if (!(mine == near)) { if (!this->Borrow(v, Lane(near, 0), gate + 1.5, gate + 2 * ShapeOf(best->rails).bend + 1)) return false; }
+	else if (auto l = this->borrowed.find(Lane(near, 0)); l != this->borrowed.end() && std::any_of(l->second.begin(), l->second.end(), [&](auto &x) { return x.first != v.key && x.second.to > gate && x.second.from < gate + ShapeOf(best->rails).bend + 3; })) return false;
 	v.goal = best->id;
 	s.end = std::max(v.goal_s, place);
 	v.way.push_back(this->BayStrip(*best, *layout, BayPart::In, mine));
@@ -212,6 +219,7 @@ void Traffic::InBay(RoadVehicle &v, Scene &scene)
 	for (const Strip &s : v.way) rest += s.Length();
 	Strip &s = v.way.back();
 	/* The yard is gone, which only happens when somebody did not ask Danger(). */
+	const BayShape &shape = ShapeOf(v.Model().tram);
 	const Berth *bay = nullptr;
 	for (const Strip &x : v.way) if (x.bay) if (auto b = layout->berths.find(x.bay); b != layout->berths.end()) bay = &b->second;
 	if (!bay) { if (v.speed == 0) this->Tow(v, scene); return; }
@@ -223,7 +231,7 @@ void Traffic::InBay(RoadVehicle &v, Scene &scene)
 		const Way near = BaySide(*this->lanes, *bay);
 		Strip out = this->BayStrip(*bay, *layout, BayPart::Out, near);
 		/* Those who pass in front of it go first. */
-		if (this->CourtOf(s.court, &v, -1e9).out > out.end - BAY_LONG - 2 * BAY_BEND) return;
+		if (this->CourtOf(s.court, &v, -1e9).out > out.end - shape.length - 2 * shape.bend) return;
 		/* Where to? Without an answer it drives out as well, and does not keep the bay from others. */
 		if (tick - v.searched < ROAD_SEARCH / 2) return;
 		v.searched = tick;
@@ -241,7 +249,7 @@ void Traffic::InBay(RoadVehicle &v, Scene &scene)
 		}
 		this->Unregister(v);
 		v.way.assign(1, out);
-		v.head = BAY_LONG;
+		v.head = shape.length;
 		v.route.clear(); v.goal = 0;
 		if (f.found) { v.aim = f.goal.aim; v.goal = f.goal.id; v.goal_way = f.goal.way; v.goal_s = f.goal.s; v.route = f.route; }
 		this->Register(v);
@@ -252,6 +260,7 @@ void Traffic::InBay(RoadVehicle &v, Scene &scene)
 	const Way near = BaySide(*this->lanes, *bay);
 	if (!(static_cast<const Way &>(s.to) == near) && (!BayFar(*this->lanes, *bay) || (v.waiting >= 0 && tick - v.waiting > ROAD_PATIENCE))) {
 		/* It can't cross the road any more, or finds no gap. Then along the lane beside it, and it looks for another way from there. */
+		if (v.Model().tram && BayFar(*this->lanes, *bay) && !this->Find(v, near, BayExit(*this->lanes, *bay), this->GoalsOf(v, scene)).found) { v.waiting = tick; return; } // A tram can't turn around on the way: it goes on waiting.
 		s.to = Lane(near, 0);
 		v.waiting = -1;
 		this->Forget(v);

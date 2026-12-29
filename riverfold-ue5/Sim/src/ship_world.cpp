@@ -131,7 +131,7 @@ Result World::Run(uint8_t, const ShipCommand &c, const Parallel &)
 	Result r;
 	if (!this->ships) { r.message = "There are no ships here."; return r; }
 	const Place place = this->Here();
-	Ships::Scene scene{*this->economy, *this->stations, place, &this->locks};
+	Ships::Scene scene{*this->economy, *this->stations, place, &this->locks, &this->leaves};
 	const Answer a = this->ships->Do(this->payer, c, scene);
 	r.ok = a.ok; r.message = a.message; r.cost = a.cost; r.id = a.id;
 	return r;

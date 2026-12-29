@@ -313,11 +313,14 @@ bool Ships::Sail(Ship &s, Scene &scene)
 	double top = std::min(s.kmh / 3.6, std::max(0.0, s.limit));
 	if (const int i = sea->chart->IndexOf(s.p); i >= 0 && sea->room[size_t(i)] < 3) top = std::min(top, s.kmh / 3.6 * s.Model().river / 100);
 	top = std::min(top, std::sqrt(2 * SHIP_EASE * std::max(rest, 0.0)) + 0.15);
+	const double bridge = s.stopped ? 1e9 : this->Leaves(s, scene, true);
+	if (bridge < 1e8) top = std::min(top, std::sqrt(2 * SHIP_EASE * bridge) + (bridge > 0.05 ? 0.1 : 0));
 	if (s.follow < 1e8) top = std::min(top, std::sqrt(2 * SHIP_EASE * std::max(s.follow - s.along, 0.0)));
 	top *= std::clamp(s.dir.Dot(along) * 1.1, 0.12, 1.0);
 	if (s.stopped || s.state == TrainState::Broken) top = 0;
 	s.speed = s.speed < top ? std::min(top, s.speed + SHIP_PULL * DT) : std::max(top, s.speed - SHIP_EASE * (s.limit < 0 ? 5 : 1.5) * DT);
-	double move = std::min(s.speed * DT, rest);
+	double move = std::min({s.speed * DT, rest, bridge});
+	if (bridge <= 0) s.speed = 0;
 	/* On the outside of a bend the way is longer. */
 	if (move > 0) { Vec2 a, b; const Vec2 p = this->PointOf(s, s.along, &a), q = this->PointOf(s, s.along + move, &b); move *= std::min(1.0, move * 1.2 / std::max(1e-9, (q + b.Left() * s.aside - p - a.Left() * s.aside).Length())); }
 	s.along += move; s.travelled += move;

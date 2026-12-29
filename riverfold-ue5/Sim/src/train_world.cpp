@@ -123,7 +123,7 @@ Result World::Run(uint8_t, const TrainCommand &c, const Parallel &)
 	Result r;
 	if (!this->railway) { r.message = "There are no depots here."; return r; }
 	const Place place = this->Here();
-	Railway::Scene scene{*this->economy, *this->stations, place};
+	Railway::Scene scene{*this->economy, *this->stations, place, &this->locks, &this->leaves};
 	Answer a = this->railway->Do(this->payer, c, scene);
 	r.ok = a.ok; r.message = a.message; r.cost = a.cost; r.id = a.id;
 	return r;
@@ -133,11 +133,16 @@ void World::StepTrains()
 {
 	const StreetsPtr streets = this->traffic->Plan(); // Road works can end during the step.
 	const Place place = this->Here();
-	Railway::Scene scene{*this->economy, *this->stations, place, &this->locks};
+	this->leaves.Follow(this->net);
+	Railway::Scene scene{*this->economy, *this->stations, place, &this->locks, &this->leaves};
 	scene.no_crashes = this->story.no_crashes;
 	this->railway->Step(scene);
 	this->traffic->Step(scene, [&](uint32_t edge, double s, double seconds) { return this->railway->Coming(edge, s, seconds); });
 	this->ships->Step(scene);
+	this->leaves.Step([&](const LeafSite &x) {
+		const double from = x.s - x.half - 1, to = x.s + x.half + 1;
+		return !this->traffic->Upon(x.edge, from, to) && !this->railway->Claimed(x.edge, from, to);
+	});
 	this->planes->Step(scene);
 }
 

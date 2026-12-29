@@ -867,7 +867,7 @@ bool Stations::Healthy() const
 	}
 	if (whole != this->layout->owners.size()) return false;
 	for (auto &[id, company] : this->layout->owners) if (id >= this->layout->next_station || id >= PART_STEP || !this->all.contains(id)) return false;
-	for (auto &[id, b] : this->layout->berths) if (id >= this->layout->next || b.id != id || b.line.size() < 2 || !this->all.contains(b.station) || (b.yard && !this->layout->slabs.contains(b.yard))) return false;
+	for (auto &[id, b] : this->layout->berths) if (id >= this->layout->next || b.id != id || b.line.size() < 2 || !this->all.contains(b.station) || (b.yard ? !this->layout->slabs.contains(b.yard) || this->layout->slabs.at(b.yard).rails != b.rails : b.rails)) return false;
 	for (auto &[id, s] : this->layout->slabs) {
 		if (id >= this->layout->next || s.id != id || s.line.size() < 2 || !this->all.contains(s.station)) return false;
 		for (uint32_t b : {s.left, s.right}) if (b && !this->layout->berths.contains(b)) return false;

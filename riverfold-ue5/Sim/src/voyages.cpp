@@ -279,6 +279,7 @@ std::string Ships::StatusOf(const Ship &s, const Scene &scene) const
 	if (s.door_since >= 0) return "Waits at anchor before a full canal.";
 	if (this->NarrowOf(s) && s.speed < 0.3 && !s.gates.empty() && !s.gates.front().taken && s.follow > s.along + 5) return s.gates.front().lock ? "Waits for its turn at a lock." : "Waits for its turn where canals meet.";
 	if (this->NarrowOf(s) && !s.gates.empty() && s.gates.front().lock && std::abs(s.gates.front().at - s.along) < 0.2) return "In a lock.";
+	if (s.speed < 0.3 && !s.stopped && this->Leaves(s, scene, false) < 3) return "Waits for a bridge to open.";
 	if (s.waiting >= 0 && scene.economy.clock.tick - s.waiting > 60) return "Gives way to another ship.";
 	return Text("On the way to %s, %d km/h.", goal.c_str(), int(std::lround(s.speed * 3.6)));
 }

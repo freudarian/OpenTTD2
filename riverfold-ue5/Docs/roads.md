@@ -96,15 +96,17 @@ For busy stops of buses or trucks (rv/bays.h). `BuildStation` makes one when `St
 
 Vehicles come in at one end, drive around the back into a bay, and leave along the front at the other end. They follow each other at a distance, and who passes in front of a bay goes first. Whoever comes to a full yard waits on the road for 30 seconds, and then drives around once.
 
-Choices: 60,000 and 30,000 for each bay, plus earth. 55 m of straight road without a crossing for 2 bays, and 5 m more for each further one; 38 m deep. The road may climb 1.2 m along it. No trams.
+Choices: 60,000 and 30,000 for each bay, plus earth. 55 m of straight road without a crossing for 2 bays, and 5 m more for each further one; 38 m deep. The road may climb 1.2 m along it.
 
 On a road with one lane for each direction they also come in and leave across the other lane, alone and when there is a gap in both directions. It counts as 5 seconds in the choice of the way, so with much traffic many still go around. After 30 seconds without a gap a vehicle leaves along its own side. On avenues and one-way streets only the lane beside the yard counts.
 
 **A building over the bays:** `StationDraft::cover`, with `bays` for a new yard, or with `bays` 0 and the mouse on a yard that exists; the traffic goes on meanwhile. 40,000 and 15,000 for each bay. In the layout it is `Slab::cover`. Like other styles of a station it changes the look only. For the picture: `HallOver(lanes, layout, slab)` in bays.h gives its middle, the direction of its front, its size, and places for columns where nobody drives; the front and the back stay open, because vehicles drive in at the back and out at the front. World needs nothing new.
 
-## Not there yet
+**For trams:** `StationDraft::rails` with `bays`, beside a road with rails, or beside a track that is only for trams (there every yard is for trams). `Berth::rails` and `Slab::rails` tell it. Trams and vehicles with wheels never share a yard, but both yards can belong to one station. It is longer and deeper, because the longest tram is 27 m and rails need wider bends (10 m): 79 m along the road for 2 bays, 5 m more for each further one, and 60 m deep. A bay costs 15,000 more. The measures are in `ShapeOf(rails)`.
 
-- Trams in a yard with bays.
+Trams leave towards both sides also beside a track that is only for trams. So a yard is a place to turn around for trams with one cab, at the end of a line or in the middle. Such a tram waits for a gap as long as it takes, unless its way also goes on along the lane beside the yard. The rails can't be taken out of the road while the yard stands.
+
+For the picture: rails follow the same `BayLine` ways, `In` and `Out` for each bay and `Join` once, also with `far` where `BayFar` says so, with wires above them. The rails of all bays lie on each other in the lane at the back and the lane along the front.
 
 ## Paths and tolls
 

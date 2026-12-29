@@ -218,6 +218,7 @@ struct HarbourBuilder {
 		y.slip = (q.front - y.p).Length() + 24;
 		for (auto &[id, o] : this->old.yards) if ((o.p - y.p).Length() < 110) return this->Fail(y.p, "There is another shipyard here.");
 		if (this->place.layout) for (auto &[id, b] : this->place.layout->berths) if (b.kind == StopKind::Dock && b.Distance(y.Gate()) < 90) return this->Fail(y.p, "Too close to a dock: ships need room to turn.");
+		if (LeafWithin(this->place.net, y.Gate(), LEAF_DOCK)) return this->Fail(y.p, "This is too close to a bridge that opens for ships. They need room to wait before it.");
 		Vec2 where;
 		if (std::string why = Blocked(this->place, this->around, y.p - y.out * Shipyard::BACK, y.out, Shipyard::HALF * 2, Shipyard::BACK + y.slip - 12, where); !why.empty()) return this->Fail(where, why);
 		y.name = this->NameFor(y.p, "Shipyard");

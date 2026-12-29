@@ -122,6 +122,17 @@ struct Lock {
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.s, s.a, s.b); }
 };
 
+/** A part of a bridge that opens for ships. See leaf.h. */
+struct Leaf {
+	uint32_t id = 0;                  ///< Stays the same when the road or track is divided.
+	double s = 0, half = 0;           ///< Its middle, and half its length.
+	double room = 0;                  ///< Metres from the water to its beams when it is closed. Ships that fit below it do not ask.
+	bool operator==(const Leaf &) const = default;
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.s, s.half, s.room); }
+};
+bool LeafWithin(const class Network &net, Vec2 p, double room); ///< A part that opens lies so close to this place.
+bool CanOpen(BridgeKind kind);         ///< Whether a bridge of this kind can have such a part.
+
 /** One road, track or canal between two nodes. */
 struct Edge {
 	uint32_t id = 0;
@@ -141,13 +152,15 @@ struct Edge {
 	bool tram = false;                ///< Rails for trams in the road, with wires.
 	std::vector<Lock> locks;          ///< Of a canal, from a to b.
 	uint8_t toll = 0;                 ///< What others pay on a road of a company. 0: nothing, 1 to 3: low, normal, high. See TollFor.
+	std::vector<Leaf> leaves;         ///< Of a bridge, from a to b.
 	/** The line follows from the path. */
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.a, s.b, s.path.arcs, s.path.length, s.z, s.bridge, s.crossings, s.cut_a, s.cut_b, s.owner, s.bridge_kind, s.rail, s.road, s.one_way, s.tram); a.Since(2, s.locks); a.Since(2, s.toll); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.a, s.b, s.path.arcs, s.path.length, s.z, s.bridge, s.crossings, s.cut_a, s.cut_b, s.owner, s.bridge_kind, s.rail, s.road, s.one_way, s.tram); a.Since(2, s.locks); a.Since(2, s.toll); a.Since(3, s.leaves); }
 
 	double Length() const { return this->path.length; }
 	double Spacing() const { return this->path.length / (this->line.size() - 1); }
 	double Z(double s) const;
 	const Lock *LockNear(double s, double room = LOCK_ROOM / 2) const; ///< A lock at most so far from this place.
+	const Leaf *LeafNear(double s, double room = 0) const; ///< A part that opens, at this place or so far from it.
 	double Slope(double s) const;     ///< Rise for each metre, towards b.
 	Bed On(double s) const;           ///< What it lies on there.
 	bool OnBridge(double s) const { return this->On(s) == Bed::Bridge; }
@@ -241,8 +254,9 @@ struct Draft {
 	bool other = false;                       ///< With `beside`: a track follows a road, and a road follows a track.
 	bool has_end = false;                     ///< Arrive at b as if the line went on towards (ex, ey). What b joins comes first, as at a. With has_dir too: an S or a hook in one piece.
 	int32_t ex = 0, ey = 0;
+	bool opens = false;                       ///< Its bridges open for ships: a part over each canal, and one over the deepest water of each river or bay. So it may be low.
 	bool operator==(const Draft &) const = default;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.a_up, s.b_up, s.has_dir, s.dx, s.dy, s.straight, s.bridge, s.rail, s.wish, s.steady, s.beside, s.apart, s.slip); a.Since(2, s.road); a.Since(2, s.one_way); a.Since(2, s.tram); a.Since(2, s.exact); a.Since(2, s.other); a.Since(2, s.has_end); a.Since(2, s.ex); a.Since(2, s.ey); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.a_up, s.b_up, s.has_dir, s.dx, s.dy, s.straight, s.bridge, s.rail, s.wish, s.steady, s.beside, s.apart, s.slip); a.Since(2, s.road); a.Since(2, s.one_way); a.Since(2, s.tram); a.Since(2, s.exact); a.Since(2, s.other); a.Since(2, s.has_end); a.Since(2, s.ex); a.Since(2, s.ey); a.Since(3, s.opens); }
 };
 /** The curves that let trains change from one track to the other where two tracks cross. One for a single slip, or two. Empty when that is not possible there. Build them with one command. */
 std::vector<Draft> SlipsAt(const Network &net, Vec2 p, bool both, std::string &problem);
@@ -260,6 +274,7 @@ struct Plan {
 	Vec3 where;                      ///< The place of the problem.
 	Snap a, b;
 	std::vector<Lock> locks;         ///< Of a canal.
+	std::vector<Leaf> leaves;        ///< Parts of its bridges that open for ships.
 	Path path;
 	std::vector<Vec3> line;
 	std::vector<double> ground;

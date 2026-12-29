@@ -167,6 +167,8 @@ private:
 	double AheadOf(const Ship &ship, const Ship &other, double *off, Vec2 *dir) const;
 	void LookAhead(Ship &ship, int64_t tick);
 	bool SameDoor(const Ship &ship, const Ship &other, double &mine, double &theirs) const; ///< Both are on their way into the same end of a canal. And how far they still have to go.
+	/** Metres that it may go on, because of bridges that open. It asks for them. @param site Only looks: the one where it waits. */
+	double Leaves(const Ship &ship, const Scene &scene, bool ask) const;
 	double Queue(const Ship &ship) const;  ///< Metres along its way where it must wait behind others for that.
 	void Fan(Ship &ship) const;
 	bool DoorFree(const Ship &ship) const;

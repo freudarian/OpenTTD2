@@ -25,7 +25,7 @@ Every player sees the same sun and the same shower at the same time, because the
 - **`SoundOf(command)`** when a command of this player was carried out.
 - **Variety:** `Voice::timbre` and `Noted::timbre` say which file to play and how. `FileOf(sound, timbre)` is its name, for instance `motor2` for a truck. For `Noted`, play it at `timbre.pitch`. Begin a loop at `timbre.start`. A model keeps its tone, and two of the same model differ by at most 4%.
 - **`Sound::Tyres`** is the rubber on the road, beside the engine of a bus or truck. New, at the end of the list.
-- **Where the files are:** `Sound/recorded/*.ogg`, 64 real recordings; the 13 others come from `Sound/make_sounds.py`. A recording goes before a calculated file with the same name. The whole pack as WAV is in the project files, `riverfold-sounds/pack`.
+- **Where the files are:** `Sound/recorded/*.ogg`, 64 real recordings; `Sound/calculated/*.ogg`, the 13 others, made by `Sound/make_sounds.py`. A recording goes before a calculated file with the same name. The whole pack as WAV is in the project files, `riverfold-sounds/pack`.
 - **Credits:** the recordings under CC BY must be named in the game. Show the table of `Sound/CREDITS.md` in the credits, with title, author, license and link, and the line above it that says what was changed.
 - **Files:** `SpecOf(sound).name` is the name in a pack: `steam`, `squeal`, `churchbell`. A pack of a player only holds what it replaces. Volumes for `SoundGroup`, and one for music.
 - **Music:** `NextPiece` chooses by year and darkness, plays everything once before it repeats, or follows an own list. The pieces must be made for Riverfold, or be under CC0 or CC BY with credit.

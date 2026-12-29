@@ -82,7 +82,7 @@ struct Crossing {
 	bool flat = true;                      ///< Not on a bridge.
 };
 /** A place where a road crosses tracks at the same height. */
-struct Gate { double from, to; struct Rail { uint32_t edge; double s; }; std::vector<Rail> rails; }; ///< Along the road, with room for the wagons.
+struct Gate { double from, to; struct Rail { uint32_t edge; double s; }; std::vector<Rail> rails; uint32_t leaf = 0; }; ///< Along the road, with room for the wagons. Leaf: no track, but the barriers of a bridge that opens for ships.
 struct Street {
 	double length = 0;
 	double from = 0, to = 0;               ///< Between its crossings, along the edge.

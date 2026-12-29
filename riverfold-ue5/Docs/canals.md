@@ -23,7 +23,7 @@ An `Edge` with `Kind::Canal`, drawn with `Build` like a road: with preview, snap
 
 ## Other things in the way
 
-- **A new road or track over a canal** gets a bridge by itself, 8 m above the water. When there is no room for the climb the player reads why.
+- **A new road or track over a canal** gets a bridge by itself, 8 m above the water, or a low one that opens for ships (Docs/opening-bridges.md). When there is no room for the climb the player reads why.
 - **A new canal** goes under a bridge that is high enough, or over a road on an aqueduct (raise its ends for that). It does not move roads.
 - An aqueduct needs `TROUGH`, 5 m, from its water to its lowest beam. Only stone, iron, steel lattice and concrete can carry it.
 

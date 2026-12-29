@@ -102,11 +102,11 @@ struct Test : Outside {
 		return station;
 	}
 	/** A yard with bays. The number of its slab comes from `yard`. */
-	uint32_t Bays(uint32_t edge, double from, int count, int side = 1, StopKind kind = StopKind::Bus, uint32_t *yard = nullptr)
+	uint32_t Bays(uint32_t edge, double from, int count, int side = 1, StopKind kind = StopKind::Bus, uint32_t *yard = nullptr, bool rails = false)
 	{
 		auto l = std::make_shared<Layout>(*st.Plan());
 		const uint32_t station = l->next_station++;
-		const Slab &s = AddBays(*l, station, kind, *net->GetEdge(edge), from, count, side, 50);
+		const Slab &s = AddBays(*l, station, kind, *net->GetEdge(edge), from, count, side, 50, rails);
 		if (yard) *yard = s.id;
 		l->owners[station] = 1;
 		st.SetLayout(l, e, Here());
@@ -755,6 +755,76 @@ static void TestRing()
 	Check(!again.ok, "not two at one place: " + again.problem);
 }
 
+static void TestTramYard()
+{
+	/* Long trams, and trams with one cab that turn around in the yard, because the line ends there. */
+	for (int way = 0; way < 4; way++) {
+		const bool left = way & 1, track = way & 2;
+		Test t(7, Quiet(1995));
+		const RoadKind kind = track ? RoadKind::Tramway : RoadKind::Street;
+		const uint32_t a = t.Road({0, 0}, {250, 0}, kind, 0, true), b = t.Road({250, 0}, {600, 0}, kind, 0, true);
+		t.Ready();
+		if (left) { auto s = t.Copy(); s->left_hand = true; t.tr.SetStreets(t.tr.Map()->net, s); }
+		uint32_t west = 0, east = 0;
+		const uint32_t from = t.Bays(a, 20, 3, 1, StopKind::Bus, &west, true), depot = t.Shed(a, 180, left ? -1 : 1, true), to = t.Bays(b, 200, 5, -1, StopKind::Bus, &east, true), wheels = t.Bays(b, 40, 3, 1);
+		std::vector<uint32_t> ids;
+		Order stand = t.To(to);
+		stand.stand = 600;
+		for (int i = 0; i < 6; i++) ids.push_back(t.Buy(depot, i % 3 ? "Silver birch" : "Maple", {stand, t.To(from)}));
+		t.e.Step(t);
+		std::map<uint32_t, int> visits;
+		std::map<uint32_t, TrainState> was;
+		size_t most = 0;
+		int out = 0;
+		double jump = 0;
+		std::map<uint32_t, Vec3> at;
+		const bool fine = t.Run(24000, [&] {
+			size_t taken = 0;
+			for (uint32_t id : ids) {
+				RoadVehicle &v = t.V(id);
+				Vec3 p, q;
+				if (v.state != TrainState::InDepot && t.tr.Point(v, 0, p)) { if (at.contains(id)) jump = std::max(jump, (p.XY() - at[id].XY()).Length()); at[id] = p; } else at.erase(id);
+				if (v.state == TrainState::AtStation) {
+					const uint32_t slab = v.way.back().court;
+					taken += slab == east;
+					if (was[id] != v.state) visits[id]++;
+					out += !slab || !t.tr.Point(v, v.body, q) || !OnBays(t.st.Plan()->slabs.at(slab), p.XY(), 0.1) || !OnBays(t.st.Plan()->slabs.at(slab), q.XY(), 0.1);
+				}
+				was[id] = v.state;
+			}
+			most = std::max(most, taken);
+		});
+		const std::string where = std::string(track ? "on a track" : "in a street") + (left ? ", on the left" : "");
+		Check(fine, "nobody touches in a yard for trams " + where);
+		for (uint32_t id : ids) Check(visits[id] >= 4, "it drives between both yards: " + t.Status(id), visits[id]);
+		Check(out == 0, "a tram stands inside with its whole length", out);
+		Check(most >= 2, "several at a time", double(most));
+		Check(jump < 2, "and never jumps", jump);
+		if (track) continue;
+		const uint32_t lost = t.Buy(depot, "Silver birch", {t.To(wheels)}), buses = t.Shed(a, 100, -1), bus = t.Buy(buses, "Swallowtail", {t.To(from)});
+		t.Run(1500);
+		Check(t.V(lost).state != TrainState::AtStation && t.V(bus).state != TrainState::AtStation, "a tram doesn't use the bays of buses, and a bus not those of trams");
+		const std::vector<uint8_t> save = t.tr.Save();
+		Traffic copy(1);
+		Check(copy.Restore(save, t.tr.Map()->net) && copy.Save() == save, "saved with trams inside");
+	}
+	/* The shape: smooth ways, no tighter than rails can be laid. */
+	Test t;
+	const uint32_t a = t.Road({0, 0}, {250, 0}, RoadKind::Street, 0, true);
+	t.Ready();
+	t.Bays(a, 20, 4, 1, StopKind::Bus, nullptr, true);
+	double tight = 1e9;
+	for (auto &[id, b] : t.st.Plan()->berths) for (BayPart part : {BayPart::In, BayPart::Out, BayPart::Join}) for (bool far : {false, true}) {
+		const std::vector<Vec3> line = BayLine(*t.tr.Map(), b, 50, part, far);
+		for (size_t i = 4; i + 4 < line.size(); i++) {
+			const Vec2 p = (line[i].XY() - line[i - 4].XY()), q = (line[i + 4].XY() - line[i].XY());
+			const double turn = std::abs(std::atan2(p.Cross(q), p.Dot(q)));
+			if (turn > 0.01) tight = std::min(tight, p.Length() / turn);
+		}
+	}
+	Check(tight > 8, "its bends", tight);
+}
+
 static void TestYard()
 {
 	/* A bus turns into its depot, right behind another one that stands. Who joins the game then must see both in the same order. */
@@ -905,7 +975,7 @@ static void TestAcross()
 
 int main(int argc, char **argv)
 {
-	const std::map<std::string, void (*)()> parts{{"drive", TestDrive}, {"city", TestCity}, {"stops", TestStops}, {"lanes", TestLanes}, {"pass", TestPass}, {"gates", TestGates}, {"trams", TestTrams}, {"ring", TestRing}, {"yard", TestYard}, {"across", TestAcross}, {"build", TestBuild}, {"change", TestChange}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
+	const std::map<std::string, void (*)()> parts{{"drive", TestDrive}, {"city", TestCity}, {"stops", TestStops}, {"lanes", TestLanes}, {"pass", TestPass}, {"gates", TestGates}, {"trams", TestTrams}, {"ring", TestRing}, {"yard", TestYard}, {"tramyard", TestTramYard}, {"across", TestAcross}, {"build", TestBuild}, {"change", TestChange}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
 	for (auto &[name, test] : parts) if (argc < 2 || name == argv[1]) test();
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);
 	return failures != 0;

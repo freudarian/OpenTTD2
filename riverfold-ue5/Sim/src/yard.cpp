@@ -275,6 +275,7 @@ template <> Answer Railway::Run(uint8_t company, const PassRed &c, Scene &)
 	RealTrain *t = this->Mine(company, c.train, a);
 	if (!t) return a;
 	if (t->state != TrainState::Driving || !t->blocker) return No(t->name + " does not wait at a red signal.");
+	if (t->blocker == BRIDGE) return No("The bridge before " + t->name + " is open for a ship.");
 	t->force = !t->force;
 	return {true, t->force ? "Slowly now. Nobody watches the track but the driver." : "", 0, t->id};
 }
@@ -348,6 +349,7 @@ Answer Railway::ToDepot(uint8_t company, uint32_t unit, bool stay, Scene &scene)
 
 Answer Railway::Do(uint8_t company, const TrainCommand &command, Scene &scene)
 {
+	this->leaves = scene.leaves;
 	auto c = scene.economy.companies.find(company);
 	if (c == scene.economy.companies.end()) return No("This company no longer exists.");
 	if (this->seen != scene.stations.Plan()) this->Watch(scene);

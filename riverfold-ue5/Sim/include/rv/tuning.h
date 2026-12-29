@@ -210,7 +210,10 @@ constexpr double DRIVEWAY = 9;            ///< Metres along the lane for the ben
 constexpr double BAY_LONG = 19, BAY_WIDE = 5; ///< The longest bus is 17.8 m. Between two of them there is room for people.
 constexpr double BAY_BEND = 7;            ///< Radius of the ways in a yard: tight, but they drive slowly there.
 constexpr double BAYS_EDGE = 2.5;         ///< From the pavement to the middle of the lane along the front, and the same behind the lane at the back.
-constexpr double BAYS_DEEP = 2 * BAYS_EDGE + 2 * BAY_BEND + BAY_LONG;
+constexpr double TRAM_BAY_LONG = 28.5;    ///< The longest tram is 27 m.
+constexpr double TRAM_BAY_BEND = 10;      ///< Radius of rails in a yard: tight, as in old depots of trams, but a wider one takes the ground of a whole block.
+constexpr double TRAM_BAYS_EDGE = 9;      ///< From the pavement to the rails along the front: so much, that a tram can turn around into the other lane with nearly that radius.
+constexpr int64_t TRAM_BAY_RAILS = 1500000; ///< 15,000 more for each bay, for rails and points.
 constexpr int BAYS_LEAST = 2, BAYS_MOST = 10;
 constexpr double BAYS_FALL = 1.2;         ///< Metres that the road may climb beside it, because the yard itself is level.
 constexpr double BAYS_BEND = 0.6;         ///< Metres that the road beside it may bend away from a straight line.
@@ -245,6 +248,13 @@ constexpr double DRIVEWAY_CAR = 4.6;      ///< Metres from the kerb lane to a pa
 /* ---------------------------------------------------------------- Ships and water */
 constexpr double RAPIDS = 0.003;          ///< A river that falls more than 3 m in a kilometre is too fast. Large rivers with ships fall ten times less.
 constexpr double DECK_THICK = 1.4;        ///< Of a bridge, from the road or rails to its lowest beam.
+constexpr double LEAF_LEAST = 12, LEAF_MOST = 35; ///< Half the length of the part of a bridge that opens. 70 m in all is as much as the largest real ones, and leaves room for the widest ship.
+constexpr double LEAF_PIER = 6;           ///< At each end of it ships keep so far away from the pier.
+constexpr double LEAF_SHALLOW = 1.7;      ///< Metres of water where the smallest ship can go. Nowhere else a bridge needs to open.
+constexpr double LEAF_BARRIER = 4;        ///< Road vehicles wait behind barriers so far before it.
+constexpr double LEAF_STOP = 10;          ///< A ship that waits lies so far before the bridge.
+constexpr double LEAF_DOCK = 110;         ///< Metres to a dock or shipyard: the longest ship that passes can lie between them and wait.
+constexpr int64_t LEAF_PRICE = 12000000, LEAF_METRE = 400000; ///< 120,000 for the machines, and 4,000 for each metre that opens: about as much as a ramp up to 8 m, but without the room for it.
 constexpr int KEEL_ROOM = 5, MAST_ROOM = 5; ///< Decimetres between a ship and the ground, and between it and a bridge.
 constexpr int32_t SHALLOWEST = 16;         ///< Decimetres: less is no place for a dock, a shipyard or a buoy. The smallest boat needs that.
 constexpr double DOCK_FAR = 110;          ///< Metres that a deck may reach out to deep water. Longer ones exist, but the shore is long enough to find a better place.
