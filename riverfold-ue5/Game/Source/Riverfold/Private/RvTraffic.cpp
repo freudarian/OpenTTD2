@@ -1004,7 +1004,8 @@ void ARvWorld::AddLife(double Seconds)
 				P.seed = uint64(Id) * 2 + (Side > 0 ? 1 : 0);
 				const double Off = bPath || bCycle ? 0 : Spec.half, Up = bPath || bCycle ? 0.02 : Spec.kerb;
 				P.along = [E, Side, Off, Up, ENDS](double S) {
-					const double Where = FMath::Clamp(ENDS + S, 0.0, E->Length());
+					/* y of the frame is against the edge on its left side, so there the distance counts back. Or people walk backwards. */
+					const double Where = FMath::Clamp(Side > 0 ? E->Length() - ENDS - S : ENDS + S, 0.0, E->Length());
 					const Vec2 D = E->path.Direction(Where), Away = D.Left() * Side, Q = E->path.At(Where) + Away * Off;
 					art::Frame F;
 					F.o = {Q.x, Q.y, E->Z(Where) + Up};
@@ -1055,6 +1056,29 @@ void ARvWorld::AddLife(double Seconds)
 		TArray<TPair<double, int32>> Order;
 		for (size_t i = 0; i < GLife.Walks.size(); i++) Order.Add({FVector2D::Distance(GLife.WalkAt[i], Eye), int32(i)});
 		Order.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
+		/* With -RvLifeCheck: do the pieces of the walkers look where they go? Once, for each stretch nearby. */
+		static bool bCheck = FParse::Param(FCommandLine::Get(), TEXT("RvLifeCheck"));
+		if (bCheck && !Order.IsEmpty())
+		{
+			bCheck = false;
+			for (const auto& [Far, i] : Order)
+			{
+				std::vector<art::Placement> A, B;
+				art::LifeView Later = View;
+				Later.seconds += 0.2;
+				art::PoseWalkers(GLife.Walks[i], View, A);
+				art::PoseWalkers(GLife.Walks[i], Later, B);
+				int32 Right = 0, Wrong = 0;
+				if (A.size() == B.size()) for (size_t k = 0; k < A.size(); k++)
+				{
+					const art::V3 D{B[k].frame.o.x - A[k].frame.o.x, B[k].frame.o.y - A[k].frame.o.y, 0};
+					const double Long = FMath::Sqrt(D.x * D.x + D.y * D.y);
+					if (A[k].piece != B[k].piece || Long < 0.15 || Long > 0.5) continue;
+					(D.x * A[k].frame.x.x + D.y * A[k].frame.x.y > 0 ? Right : Wrong)++;
+				}
+				UE_LOG(LogTemp, Display, TEXT("Riverfold life: stretch %llu (side %d), %d pieces: %d look where they go, %d look back"), GLife.Walks[i].seed / 2, int32(GLife.Walks[i].seed % 2), int32(A.size()), Right, Wrong);
+			}
+		}
 		for (const art::Gathering& Sq : GLife.Squares) if (Parts.size() < Most) art::PoseGathering(Sq, View, Parts);
 		for (const auto& [Far, i] : Order) { if (Parts.size() >= Most) break; art::PoseWalkers(GLife.Walks[i], View, Parts); }
 		for (size_t i = 0; i < GLife.Rides.size() && Parts.size() < Most; i++) art::PoseCyclists(GLife.Rides[i], View, Parts);

@@ -52,6 +52,7 @@ ARvWorld::ARvWorld()
 	PavementMaterial = Material(TEXT("M_Pavement")); BallastMaterial = Material(TEXT("M_Ballast")); VergeMaterial = Material(TEXT("M_Verge")); ShoulderMaterial = Material(TEXT("M_Shoulder")); RailMaterial = Material(TEXT("M_Rail"));
 	PreviewMaterial = Material(TEXT("M_Preview"));
 	SkyValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Generated/MPC_Sky.MPC_Sky"));
+	WeatherMap = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Generated/T_Weather.T_Weather"));
 	CloudMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst"));
 	for (const TCHAR* Name : {TEXT("SM_TreeRound"), TEXT("SM_TreeTall"), TEXT("SM_TreePine"), TEXT("SM_Bush")}) PlantMeshes.Add(Mesh(Name));
 	for (int32 i = 0; i < art::piece::COUNT; i++)
@@ -698,7 +699,59 @@ void ARvWorld::UpdateSky(float Delta)
 	}();
 	const double Seconds = (double(Moment->Tick) + FMath::Clamp(SimTime / World::STEP, 0.0, 1.0)) * World::STEP;
 	Light = DaylightAt(Seconds, Choices);
-	if (Moment->Map) Sky = WeatherAt(*Moment->Map, {ViewPoint.X, ViewPoint.Y}, Seconds, SeasonOf(Moment->Date.day_of_year, Moment->Map->Choices().climate, Choices), Choices);
+	if (Moment->Map)
+	{
+		/* The weather of the place that the camera looks at, not of where it hangs: or zooming out, which moves the camera far back, changes the snow and the rain. */
+		const double Ground = Land().Height(ViewPoint.X, ViewPoint.Y);
+		const double Along = ViewWay.Z < -0.05 ? FMath::Clamp((ViewPoint.Z - Ground) / -ViewWay.Z, 0.0, 30000.0) : 0;
+		const Vec2 Look{FMath::Clamp(ViewPoint.X + ViewWay.X * Along, -REGION_HALF, REGION_HALF), FMath::Clamp(ViewPoint.Y + ViewWay.Y * Along, -REGION_HALF, REGION_HALF)};
+		const Season Time = SeasonOf(Moment->Date.day_of_year, Moment->Map->Choices().climate, Choices);
+		Sky = WeatherAt(*Moment->Map, Look, Seconds, Time, Choices);
+		/* Snow and wet ground are one number for the whole picture. The middle of nine places, and slowly, so that it does not flicker when the camera moves. */
+		double White = Sky.white, Wet = Sky.wet;
+		for (int32 k = 0; k < 8; k++)
+		{
+			const Weather Near = WeatherAt(*Moment->Map, Look + Vec2{FMath::Cos(k * 0.785), FMath::Sin(k * 0.785)} * 400, Seconds, Time, Choices);
+			White += Near.white; Wet += Near.wet;
+		}
+		const double Step = SkyWhite < 0 ? 1 : 1 - FMath::Exp(-Delta / 1.5);
+		SkyWhite = FMath::Max(SkyWhite, 0.0) + (White / 9 - FMath::Max(SkyWhite, 0.0)) * Step;
+		SkyWet = FMath::Max(SkyWet, 0.0) + (Wet / 9 - FMath::Max(SkyWet, 0.0)) * Step;
+		Sky.white = SkyWhite; Sky.wet = SkyWet;
+
+		/* Snow and wet ground of every place, for the surfaces. Worked out beside the frames, every few seconds: it changes slowly. */
+		WeatherAge += Delta;
+		if (WeatherMap && WeatherTask.IsValid() && WeatherTask.IsCompleted())
+		{
+			const TSharedPtr<TArray<FColor>> Made = WeatherTask.GetResult();
+			WeatherTask = {};
+			if (Made && Made->Num() == 128 * 128)
+			{
+				uint8* Data = static_cast<uint8*>(FMemory::Malloc(128 * 128 * 4));
+				FMemory::Memcpy(Data, Made->GetData(), 128 * 128 * 4);
+				FUpdateTextureRegion2D* Region = new FUpdateTextureRegion2D(0, 0, 0, 0, 128, 128);
+				WeatherMap->UpdateTextureRegions(0, 1, Region, 128 * 4, 4, Data, [](uint8* Old, const FUpdateTextureRegion2D* Regions) { FMemory::Free(Old); delete Regions; });
+			}
+		}
+		if (WeatherMap && !WeatherTask.IsValid() && WeatherAge > 3)
+		{
+			WeatherAge = 0;
+			float ForcedWhite = -1, ForcedRain = -1;
+			FParse::Value(FCommandLine::Get(), TEXT("RvWhite="), ForcedWhite);
+			FParse::Value(FCommandLine::Get(), TEXT("RvRain="), ForcedRain);
+			WeatherTask = UE::Tasks::Launch(TEXT("RvWeatherMap"), [Map = Moment->Map, Seconds, Time, Chosen = Choices, ForcedWhite, ForcedRain]() -> TSharedPtr<TArray<FColor>> {
+				auto Out = MakeShared<TArray<FColor>>();
+				Out->SetNumUninitialized(128 * 128);
+				for (int32 y = 0; y < 128; y++) for (int32 x = 0; x < 128; x++)
+				{
+					const Weather Here = WeatherAt(*Map, {(x + 0.5) / 128 * 32000 - 16000, (y + 0.5) / 128 * 32000 - 16000}, Seconds, Time, Chosen);
+					const double White = ForcedWhite >= 0 ? ForcedWhite : Here.white, Wet = ForcedRain >= 0 ? 1.0 * (1 - White) : Here.wet;
+					(*Out)[y * 128 + x] = FColor(uint8(FMath::Clamp(White, 0.0, 1.0) * 255), uint8(FMath::Clamp(Wet, 0.0, 1.0) * 255), 0, 255);
+				}
+				return Out;
+			});
+		}
+	}
 	float Forced = 0;
 	if (FParse::Value(FCommandLine::Get(), TEXT("RvWhite="), Forced)) Sky.white = Forced;
 	if (FParse::Value(FCommandLine::Get(), TEXT("RvRain="), Forced)) { Sky.rain = Forced; Sky.clouds = FMath::Max(Sky.clouds, 0.6 + 0.4 * Forced); Sky.wet = 1; }

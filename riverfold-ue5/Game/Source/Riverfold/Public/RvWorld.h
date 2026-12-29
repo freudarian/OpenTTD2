@@ -175,7 +175,11 @@ public:
 	void AddLife(double Seconds); ///< People and animals near the camera.
 	void WantChart(bool bOn); ///< The map window is open or not.
 	FVector ViewPoint = FVector::ZeroVector; ///< Metres. The player sets this before each frame.
+	double SkyWhite = -1, SkyWet = -1;       ///< Snow and wet ground as the picture shows them now.
 	FVector ViewWay = FVector(1, 0, 0);      ///< Where the camera looks.
+	UPROPERTY() TObjectPtr<class UTexture2D> WeatherMap; ///< Snow and wet ground for each place, 128 x 128 over the whole map.
+	UE::Tasks::TTask<TSharedPtr<TArray<FColor>>> WeatherTask;
+	double WeatherAge = 1e9;
 	UPROPERTY() TObjectPtr<class UMaterialParameterCollection> SkyValues; ///< Wet, white and lit, for all materials.
 	UPROPERTY() TArray<TObjectPtr<class USpotLightComponent>> BeamLights; ///< The two beams of the nearest lighthouse.
 	std::shared_ptr<const rv::MapPlan> MarksOf; ///< The map whose lighthouses and transmitters have their squares.
