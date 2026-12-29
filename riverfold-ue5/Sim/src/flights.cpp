@@ -66,6 +66,14 @@ uint32_t Planes::HangarFor(const Plane &s, double *far) const
 	return best;
 }
 
+const AirPoint *Planes::PointOf(const Plane &s) const
+{
+	const Order *o = s.to_depot ? nullptr : this->OrderOf(s);
+	if (!o || o->kind != OrderKind::Waypoint) return nullptr;
+	auto p = this->points.find(o->target);
+	return p == this->points.end() ? nullptr : &p->second;
+}
+
 bool Planes::ToHangar(const Plane &s) const
 {
 	const Order *o = this->OrderOf(s);
@@ -76,28 +84,38 @@ uint32_t Planes::GoalOf(Plane &s, const Scene &scene, bool ground, Unit::Trouble
 {
 	trouble = Unit::Trouble::None;
 	if (s.to_depot) { if (uint32_t h = this->HangarFor(s)) return h; s.to_depot = s.stay = false; }
-	const Vec2 here = this->PlaceOf(s).XY();
+	Vec2 here = this->PlaceOf(s).XY();
+	const Vec2 start = here;
 	const int32_t before = s.order;
+	/* Points come before the airport behind them, and the way over them counts for its range. */
+	int32_t at = s.order, first = -1;
+	double way = 0;
 	auto l = this->lists.find(s.list);
 	const int count = l == this->lists.end() ? 0 : int(l->second.orders.size());
 	for (int k = 0; k < std::max(1, count); k++) {
-		if (!this->Decide(s, s.order, scene, trouble)) { s.order = count ? before : 0; return 0; }
+		if (!this->Decide(s, at, scene, trouble)) { s.order = count ? before : 0; return 0; }
 		trouble = Unit::Trouble::None;
-		const Order &o = l->second.orders[size_t(s.order)];
+		const Order &o = l->second.orders[size_t(at)];
+		if (o.kind == OrderKind::Waypoint) {
+			if (auto p = this->points.find(o.target); p != this->points.end()) { way += (p->second.At() - here).Length(); here = p->second.At(); if (first < 0) first = at; }
+			at = (at + 1) % count;
+			continue;
+		}
 		uint32_t best = 0;
 		double least = 1e18;
 		if (o.kind == OrderKind::NearestDepot) best = this->HangarFor(s);
 		else for (auto &[id, b] : this->bases) {
 			if (o.kind == OrderKind::Station ? b.station != o.target : id != o.target || !b.plan || !b.plan->field.hangars) continue;
 			if (this->closed.contains(id) || !this->Suits(s, b)) continue;
-			double d = (b.middle - here).Length();
+			double d = way + (b.middle - here).Length();
 			if (ground && scene.economy.settings[Setting::AirRange] && d > s.Model().range * 1.05) continue;
 			/* A station can have several airports. It takes the one where fewer others go. */
 			for (auto &[n, x] : this->planes) if (n != s.id && x.goal == id) d += 1500;
 			if (d < least) { least = d; best = id; }
 		}
-		if (best) return best;
-		s.order = (s.order + 1) % count; // Closed or gone: the next one, and if there is none, it waits.
+		if (best) { s.order = first >= 0 ? first : at; return best; }
+		at = (at + 1) % count; // Closed or gone: the next one, and if there is none, it waits.
+		first = -1; way = 0; here = start;
 	}
 	s.order = before;
 	trouble = Unit::Trouble::NoWay;
@@ -328,9 +346,11 @@ void Planes::HeadFor(Plane &s, Scene &scene)
 	Unit::Trouble trouble = Unit::Trouble::None;
 	const uint32_t goal = this->GoalOf(s, scene, false, trouble);
 	this->Vex(s, trouble, scene);
-	if (goal && s.goal == goal && !s.way.arcs.empty() && s.phase != Phase::Landing) return;
+	const AirPoint *over = goal ? this->PointOf(s) : nullptr;
+	const uint32_t via = over ? over->id : 0;
+	if (goal && s.goal == goal && s.via == via && !s.way.arcs.empty() && s.phase != Phase::Landing) return;
 	if (!goal && !s.goal && s.phase == Phase::Circling && !s.way.arcs.empty()) return;
-	s.layer = s.layer_from = -1; s.queued = -1; s.goal = goal; s.dodge_until = 0;
+	s.layer = s.layer_from = -1; s.queued = -1; s.goal = goal; s.via = via; s.dodge_until = 0;
 	if (!goal) {
 		/* Nowhere to go: it circles where it is. */
 		this->Circle(s);
@@ -347,7 +367,8 @@ void Planes::HeadFor(Plane &s, Scene &scene)
 	const double far = way.Length();
 	Vec2 d = s.dir;
 	if (far > r * 1.1) { const double sin = r / far; d = Turned(way.Unit(), std::sqrt(1 - sin * sin), -sin).Unit(); }
-	const Vec2 enter = round - d.Left() * r;
+	Vec2 enter = round - d.Left() * r;
+	if (over) { enter = over->At(); if (const Vec2 to = enter - s.p; to.Length() > 1) d = to.Unit(); }
 	s.way = this->Curve(s, enter, d, &b);
 	s.along = 0;
 	s.round = round;
@@ -374,7 +395,7 @@ void Planes::Fly(Plane &s, Scene &scene)
 	auto before = [&](double v, double metres) { most = std::min(most, std::sqrt(v * v + 2 * AIR_SLOWER * std::max(0.0, metres))); };
 	if (s.phase == Phase::Circling) most = std::min(most, slow * 1.15);
 	else if (landing) { if (rises) before(1, rest); else before(slow, rest - FINAL); }
-	else if (s.goal) before(slow * 1.15, rest);
+	else if (s.goal && !s.via) before(slow * 1.15, rest);
 	double at = 0;
 	for (const Arc &a : s.way.arcs) {
 		if (a.curve != 0 && at + a.length > s.along) before(slow * 1.15, at - s.along);
@@ -408,6 +429,10 @@ void Planes::Fly(Plane &s, Scene &scene)
 	}
 
 	/* What comes next. */
+	if (s.phase == Phase::Flying && s.via) {
+		if (left <= 0) { this->NextOrder(s); s.via = 0; s.goal = 0; s.way = {}; s.searched = -100000; }
+		return;
+	}
 	if (s.phase == Phase::Flying && !s.over && s.goal && s.queued < 0 && left < ASK_FAR) {
 		if (const Order *o = this->OrderOf(s); o && !s.to_depot && o->kind == OrderKind::Station && o->pass) { if (left < 1500) { this->NextOrder(s); s.goal = 0; s.way = {}; } return; }
 		s.queued = tick;

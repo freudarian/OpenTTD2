@@ -223,7 +223,7 @@ void Planes::Leave(Plane &s, Scene &scene)
 		this->Vex(s, trouble, scene);
 		if (!goal) return;
 		if (inside && !this->MayGo(s, scene)) return;
-		s.goal = goal;
+		s.goal = goal == b->slab && this->PointOf(s) ? 0 : goal; // A round trip begins on the runway, not on the lanes.
 	}
 	const bool rises = s.Model().Rises(), here = s.goal == b->slab && !rises;
 	if (rises && !this->MayRise(s, *b)) return;
