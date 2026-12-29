@@ -255,6 +255,7 @@ protected:
 	bool InGroup(uint32_t group, uint32_t in) const;
 	Swap *RuleFor(const Unit &unit, uint16_t model);
 	void Tell(const Unit &unit, NewsKind kind, int weight, const std::string &text, Scene &scene) const;
+	static void NoLonger(Unit &unit) { if (unit.to_depot && (unit.caller.load == Loading::FullAll || unit.caller.load == Loading::FullAny)) unit.caller.load = Loading::Available; } ///< Called to a depot, it no longer waits for a full load.
 	void Vex(Unit &unit, Unit::Trouble trouble, Scene &scene);
 	bool Wear(Unit &unit, bool moving, Random &random, Scene &scene); ///< Each day. True: it breaks down now.
 	bool CameInside(Unit &unit, Cargo &refit); ///< A depot: goes on with the orders. True: it stays there.

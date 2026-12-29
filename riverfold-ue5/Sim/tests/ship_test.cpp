@@ -49,7 +49,7 @@ static void TestChart()
 		begin = Now();
 		const SeaPtr sea = Sea::Make(chart, s);
 		size_t open = 0;
-		for (uint8_t x : sea->room) open += x > 0;
+		for (uint8_t x : sea->room.All()) open += x > 0;
 		std::printf("      %.1f m deep and %.0f m wide: %.1f%% of the map, in %.1f ms\n", s.draught / 10.0, s.beam / 10.0, 100.0 * double(open) / double(sea->room.size()), Now() - begin);
 		Check(open > 0 && (!before || open < before), "larger ships have less water", double(open));
 		before = open;
@@ -78,6 +78,66 @@ static void TestChart()
 	const ChartPtr under = next->Changed(t.Here(), {{q - Vec2{50, 20}, q + Vec2{50, 20}}});
 	Check(under && under->head[size_t(low)] == 15, "7.5 m under a bridge", under ? under->head[size_t(low)] / 2.0 : -1);
 	Check(under && Sea::Make(under, BOAT)->Open(q) && !Sea::Make(under, COASTER)->Open(q), "a small boat fits under it, a coaster does not");
+}
+
+/** The same as its description, point by point: steps to the nearest closed point, and water that is connected. */
+static bool AsDescribed(const Sea &sea)
+{
+	const Chart &c = *sea.chart;
+	const int side = c.Side(), wide = sea.size.beam > 120 ? 1 : 0;
+	const auto good = [&](int x, int y) { const size_t i = size_t(y * side + x); return x >= 0 && y >= 0 && x < side && y < side && c.depth[i] >= sea.size.draught + tune::KEEL_ROOM && c.head[i] >= (sea.size.height + tune::MAST_ROOM + 4) / 5; };
+	std::vector<int32_t> part(c.depth.size(), -1);
+	int32_t next = 0;
+	for (int i = 0; i < side * side; i++) {
+		int steps = 0;
+		for (bool all = true; all && steps < tune::SEA_ROOM + wide; steps += all) for (int y = -steps; y <= steps && all; y++) for (int x = -steps; x <= steps && all; x++) all = good(i % side + x, i / side + y);
+		if (sea.room[size_t(i)] != std::max(0, steps - wide)) return false;
+	}
+	for (int i = 0; i < side * side; i++) if (sea.room[size_t(i)] && part[size_t(i)] < 0) {
+		std::vector<int> stack{i};
+		part[size_t(i)] = next;
+		while (!stack.empty()) {
+			const int at = stack.back();
+			stack.pop_back();
+			for (auto [x, y] : {std::pair{at % side - 1, at / side}, {at % side + 1, at / side}, {at % side, at / side - 1}, {at % side, at / side + 1}}) {
+				const size_t n = size_t(y * side + x);
+				if (x >= 0 && y >= 0 && x < side && y < side && sea.room[n] && part[n] < 0) { part[n] = next; stack.push_back(int(n)); }
+			}
+		}
+		next++;
+	}
+	return part == sea.part.All();
+}
+
+/** The sea of one size of ship, made new and brought up to date after changes. */
+static void TestSeas()
+{
+	Coast t(3, 8);
+	const ChartPtr first = Chart::Make(t.Here(), t.land.Reach(), Threads);
+	const int side = first->Side();
+	Random r{5};
+	for (ShipSize size : {BOAT, LARGE}) {
+		ChartPtr chart = first;
+		SeaPtr sea = Sea::Make(chart, size);
+		bool made = AsDescribed(*sea), same = true;
+		for (int n = 0; n < 40; n++) {
+			auto next = std::make_shared<Chart>(*chart);
+			for (int k = 0; k < 3; k++) {
+				/* Squares and long walls, some at the edge of the map. */
+				const int x = int(r.Below(uint32_t(side))), y = int(r.Below(uint32_t(side))), w = int(r.Below(k ? 6 : 200)) + 1, h = int(r.Below(k == 1 ? 200 : 6)) + 1;
+				const uint8_t deep = r.Below(2) ? 200 : 0, high = r.Below(3) ? Chart::OPEN : 10;
+				for (int b = y; b < std::min(side, y + h); b++) for (int a = x; a < std::min(side, x + w); a++) { next->depth[size_t(b * side + a)] = deep; next->head[size_t(b * side + a)] = high; }
+			}
+			sea = Sea::After(*sea, next);
+			chart = next;
+			const SeaPtr fresh = Sea::Make(chart, size);
+			same &= fresh->room.All() == sea->room.All() && fresh->part.All() == sea->part.All() && sea->chart == chart;
+			if (n % 10 == 9) made &= AsDescribed(*fresh);
+		}
+		Check(made, "the sea of a ship is as described");
+		Check(same, "a sea after changes is the same as a new one");
+		Check(Sea::After(*sea, std::make_shared<Chart>(*chart))->room.Shares(sea->room), "without a change nothing is copied");
+	}
 }
 
 static void TestWays()
@@ -686,13 +746,13 @@ static void TestSame()
 	}
 	Check(wrong == 0, "a damaged save is refused", wrong);
 	std::printf("      digest 0x%016llx\n", (unsigned long long)one);
-	constexpr uint64_t EXPECTED = 0x823808ce6bf64beb;
+	constexpr uint64_t EXPECTED = 0x5e288039c8296567;
 	Check(one == EXPECTED, "the same as on every other computer");
 }
 
 int main(int argc, char **argv)
 {
-	struct Part { const char *name; void (*run)(); } parts[] = {{"chart", TestChart}, {"ways", TestWays}, {"docks", TestDocks}, {"sail", TestSail}, {"wait", TestWait}, {"meet", TestMeet}, {"earn", TestEarn}, {"change", TestChange}, {"rig", TestRig}, {"canal", TestCanal}, {"same", TestSame}};
+	struct Part { const char *name; void (*run)(); } parts[] = {{"chart", TestChart}, {"seas", TestSeas}, {"ways", TestWays}, {"docks", TestDocks}, {"sail", TestSail}, {"wait", TestWait}, {"meet", TestMeet}, {"earn", TestEarn}, {"change", TestChange}, {"rig", TestRig}, {"canal", TestCanal}, {"same", TestSame}};
 	for (const Part &p : parts) if (argc < 2 || !std::strcmp(argv[1], p.name)) p.run();
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);
 	return failures != 0;

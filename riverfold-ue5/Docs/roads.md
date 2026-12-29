@@ -72,7 +72,8 @@ A test looks at each vehicle on its real place, all the time, and fails when two
 - Lights come by themselves at a crossing where vehicles wait long, from 1920 on, and go when it is quiet. The player can choose lights or none.
 - Two vehicles stand behind each other at a stop that is long enough. The next ones wait on the road, or go to another place of the same stop where fewer are on their way.
 - A vehicle without a way drives around, so that it does not block a road.
-- After 30 seconds at a crossing somebody goes before the larger road. After 75 seconds it may stand on the crossing. When all in a circle have waited two and a half minutes for each other, one is towed to the nearest own depot, with a message.
+- After 30 seconds at a crossing somebody goes before the larger road. After 75 seconds it may stand on the crossing. When all in a circle have waited two and a half minutes for each other, one is towed to the nearest own depot, with a message. In such a circle also count: a tram that wants to turn around at the end of its rails, somebody who overtook and can't come back into its lane, and places kept free for others to cross the road. Private cars that stand too long drive into a driveway.
+- Whoever waits for a full load comes at once when it is called to its depot. This holds for trains, ships and aircraft too.
 - A depot lets out one vehicle at a time. One that is waited for too long before its gate is passed, and tried again after going around.
 - Private cars: one for 30 people, from 1905 to 1965 more and more, at most 2,500 on the map. They come out of driveways and go into them, do not turn on purpose into jams, and stay off highways when they begin.
 - Trams never turn on the road. With two cabs they go back where the rails end, with one they need a loop. They wait there until all lanes beside them are free, and have them for themselves while they go over to the other side.

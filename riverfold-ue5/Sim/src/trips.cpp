@@ -59,7 +59,7 @@ std::vector<Traffic::Goal> Traffic::GoalsOf(const RoadVehicle &v, const Scene &s
 			/* Others who are on their way to the same one. */
 			int busy = 0;
 			for (auto &[other, x] : this->vehicles) busy += other != v.id && x.aim == Aim::Berth && x.goal == id;
-			out.push_back({o->pass ? Aim::Point : Aim::Berth, id, way, (f ? b.to : this->lanes->Of(b.edge)->length - b.from) - 0.5, busy * QUEUE_COST});
+			out.push_back({o->pass ? Aim::Point : Aim::Berth, id, way, std::min((f ? b.to : this->lanes->Of(b.edge)->length - b.from) - 0.5, this->lanes->End(way) - STOP_LINE), busy * QUEUE_COST});
 		}
 	}
 	return out;
@@ -150,7 +150,10 @@ bool Traffic::Seek(RoadVehicle &v, Scene &scene)
 	}
 	const Strip &s = v.way.back();
 	const double place = std::max(s.from, this->PlaceIn(v, s.queue)) + v.speed * v.speed / (2 * ROAD_EASE) + v.speed * 0.3;
-	const Found f = this->Find(v, s.lane, place, this->GoalsOf(v, scene));
+	const std::vector<Goal> goals = this->GoalsOf(v, scene);
+	Found f = this->Find(v, s.lane, place, goals);
+	/* Where it has just been, and all its other stops are gone: around first, or it would stand there for ever in front of the others. */
+	if (f.found && f.route.empty() && f.goal.aim == Aim::Berth && f.goal.s - place < 1 && tick - v.left < 2 * ROAD_SEARCH) if (const Order *o = this->OrderOf(v); o && o->kind == OrderKind::Station && o->target == v.visited) if (Found on = this->Find(v, s.lane, f.goal.s + 1, goals); on.found) f = std::move(on);
 	if (!f.found) {
 		if (v.to_depot && !v.stay && !this->PlansDepot(v)) { v.to_depot = false; return false; } // A service must wait then.
 		this->Vex(v, Unit::Trouble::NoWay, scene);
@@ -270,6 +273,7 @@ void Traffic::Move(RoadVehicle &v, Scene &scene)
 	/* A tram with two cabs at the end of the track: the driver walks to the other end. */
 	const bool flips = !inside && v.Model().tram && v.Model().cab && !v.route.empty() && v.route.front().edge == s.lane.edge;
 	this->Drive(v, stop, halt, tick);
+	if (v.waiting < 0 && v.speed == 0 && !halt) v.waiting = tick; // Also behind others.
 	if (here && (v.aim == Aim::Yard || yard) && v.way.back().type == Strip::Type::Lane && v.speed == 0 && !halt && v.goal_s - this->PlaceIn(v, v.way.back().queue) < 1) {
 		/* The gate is busy for too long: once around, so that those behind it get on. Otherwise all could wait for each other. */
 		if (v.waiting < 0) v.waiting = tick;
@@ -330,6 +334,7 @@ void Traffic::Arrive(RoadVehicle &v, Scene &scene)
 
 void Traffic::AtStop(RoadVehicle &v, Scene &scene)
 {
+	this->NoLonger(v);
 	const bool ready = scene.stations.Handle(v.caller, v.holds, scene.economy);
 	this->Refresh(v);
 	if (!ready) return;
@@ -410,7 +415,7 @@ void Traffic::Forget(Unit &unit)
 	if (v.state == TrainState::InDepot || v.state == TrainState::AtStation) { v.searched = -100000; return; }
 	if (!v.way.empty() && v.way.back().type == Strip::Type::In) return; // Already in the gate.
 	v.aim = Aim::None; v.goal = 0; v.route.clear(); v.searched = -100000;
-	if (v.state == TrainState::Turning) v.state = TrainState::Driving;
+	if (v.state == TrainState::Turning) { v.state = TrainState::Driving; v.timer = 0; }
 }
 
 /* ---------------------------------------------------------------- One step */
@@ -449,8 +454,7 @@ void Traffic::Step(Scene &scene, const Trains &trains)
 		case TrainState::Driving: case TrainState::Broken: this->Move(v, scene); break;
 		case TrainState::AtStation: v.speed = 0; this->AtStop(v, scene); break;
 		case TrainState::Turning: {
-			if (v.stopped || --v.timer > 0) break;
-			v.timer = 0;
+			if (v.stopped || --v.timer > 0) break; // Below 0: so long it has waited for the other side.
 			const Strip s = v.way.back();
 			const Way back{s.lane.edge, !s.lane.forward};
 			const double length = this->lanes->Of(s.lane.edge)->length, tail = this->PlaceIn(v, s.queue) - v.body, at = length - tail;
@@ -467,12 +471,12 @@ void Traffic::Step(Scene &scene, const Trains &trains)
 			v.head = at - n.from; v.shift = side; v.flips++; v.entered = -1; v.waiting = -1;
 			if (!v.route.empty()) v.route.pop_front();
 			this->Register(v);
-			v.state = TrainState::Driving;
+			v.state = TrainState::Driving; v.timer = 0;
 			break;
 		}
 		default: break;
 	}
-	for (auto &[id, v] : this->vehicles) if ((tick + id * 13) % 200 == 0 && v.waiting >= 0 && tick - v.waiting > ROAD_STUCK && this->Jammed(v)) this->Tow(v, scene);
+	for (auto &[id, v] : this->vehicles) if ((tick + id * 13) % 200 == 0 && ((v.waiting >= 0 && tick - v.waiting > ROAD_STUCK) || (v.state == TrainState::Turning && v.timer < -ROAD_STUCK)) && this->Jammed(v)) this->Tow(v, scene);
 	this->StepCars(scene);
 	this->Tolls(scene);
 }
@@ -883,6 +887,7 @@ std::string Traffic::StatusOf(const RoadVehicle &v, const Scene &scene) const
 	if (!v.way.empty() && v.way.back().court && v.aim != Aim::Berth) return "Leaving its bay.";
 	if (seconds > 3 && v.aim == Aim::Berth && v.route.empty()) if (auto b = scene.stations.Plan()->berths.find(v.goal); b != scene.stations.Plan()->berths.end() && b->second.yard) return "Waiting for a free bay.";
 	if (seconds > 3 && v.aim == Aim::Yard && v.route.empty()) return "Waiting until the gate of the depot is free.";
+	if (seconds > 3 && !v.way.empty() && v.way.back().type == Strip::Type::Lane && v.way.back().end - this->PlaceIn(v, v.way.back().queue) > 6) return Text("Waiting behind others for %d seconds.", seconds);
 	if (seconds > 3) return Text("Waiting at a crossing for %d seconds.", seconds);
 	return Text("On the way to %s, %d km/h.", goal.c_str(), kmh);
 }

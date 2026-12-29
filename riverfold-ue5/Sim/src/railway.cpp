@@ -667,6 +667,7 @@ void Railway::Arrive(RealTrain &t, Scene &scene)
 
 void Railway::AtStation(RealTrain &t, Scene &scene)
 {
+	this->NoLonger(t);
 	if (!scene.stations.Handle(t.caller, t.holds, scene.economy)) return;
 	if (t.stopped || (!t.calls_at && !this->MayGo(t, scene))) return;
 	const int64_t earned = t.caller.earned;

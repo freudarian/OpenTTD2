@@ -57,6 +57,7 @@ Ratings, loading times, routes and the choice of destinations belong to stations
 - `World::PriceOf(company)` is the price to buy a company now (`BuyCompany`), and 0 when it does not exist. The buyer also needs enough for its debts and gets its cash and loan.
 - Off at the start of a normal game: inflation, recessions, costs of large networks, buying healthy companies. On at "hard", except the last one.
 - Each larger town in the desert has a water tower at the start, and there is a spring for them. What is made always has a taker on the map: when a refinery finds no water, the wells go too.
+- `rv_long seed=1 size=32 years=20 crowd=3 from=1950` lets 14 computer companies play for years, with three times as many vehicles on their lines. For each year it tells how long the steps took and which part was slow, and which vehicles stand still. At the end: what each model earned against its price. `RV_SAVE=file` keeps the last state.
 - The climates are equally good for a company. Measured with `rv_climates play`: ten years, 16 companies in each on four maps of 8 km. Without building and buying they earn 470,000 a year in the mild climate, 550,000 in the north, 450,000 in the south and 820,000 in the toy world. Of the first industries at most a tenth closed. `rv_climates start` shows what stands on the maps and how far cargo has to go.
 
 ## Not there yet
