@@ -47,9 +47,10 @@ struct Strip {
 	uint32_t yard = 0;
 	double from = 0, end = 0;              ///< Along the lane, in the direction of travel. For the others 0 and the length.
 	uint32_t court = 0, bay = 0;           ///< In a yard with bays: the slab, and the berth. The last part of the way out has no bay.
+	double across = 0;                     ///< In a yard with bays, when it crosses the road to or from the other lane: how many metres that lane is further away.
 	struct Spot : Vec3 { template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y, s.z); } };
 	std::vector<Spot> line;                ///< The way through it, with points at equal distances.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.type, s.lane, s.to, s.yard, s.from, s.end, s.court, s.bay, s.line); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.type, s.lane, s.to, s.yard, s.from, s.end, s.court, s.bay, s.line); a.Since(2, s.across); }
 	double Length() const { return this->end - this->from; }
 	/* These follow from the lanes. */
 	int queue = -1;                        ///< Everybody who is on it, or may come on to it.
@@ -194,7 +195,7 @@ public:
 	int64_t ValueOf(const RoadVehicle &vehicle) const;
 
 	uint64_t Digest() const;
-	uint64_t Lines() const;                ///< Who stands behind whom on every lane. Follows from the rest, so a loaded copy must have the same.
+	std::vector<uint32_t> Standing() const; ///< Everybody on each lane and turn, the first one in front. It isn't saved, so a loaded game must find the same.
 	std::shared_ptr<const Traffic> Copy() const; ///< Only what is saved: for writing it, not for driving on.
 	std::vector<uint8_t> Save() const;
 	bool Restore(const std::vector<uint8_t> &bytes, NetworkPtr net);
@@ -239,7 +240,6 @@ private:
 	void Bind(Strip &strip) const;
 	void Enter(Mover &mover, int queue, double at);
 	void Leave(Mover &mover, int queue);
-	void Line();                           ///< Everybody in the order of the places, after each step.
 	void Register(Mover &mover);           ///< On all its strips, and what it has borrowed.
 	void Unregister(Mover &mover);
 	void Thin();
@@ -286,9 +286,10 @@ private:
 		std::set<uint32_t> bays;
 		double in = 1e9;                   ///< Metres from the start of the way in to the last tail that is not in its bay yet.
 		double out = -1e9;                 ///< Metres from the last tail to the edge of the road. Below 0: beyond it.
+		bool joins = false, crosses = false; ///< Somebody drives from there on to the road. Crosses: to the other lane.
 	};
 	Court CourtOf(uint32_t slab, const Mover *not_me, double ahead_of) const; ///< @param ahead_of Only those in front of this place on the way in, or on the way out. Below -1e8: all.
-	Strip BayStrip(const Berth &bay, const Layout &layout, BayPart part) const;
+	Strip BayStrip(const Berth &bay, const Layout &layout, BayPart part, Way way) const; ///< @param way The lane from which it comes, or to which it goes.
 	bool IntoBay(RoadVehicle &vehicle, const Berth &any, Scene &scene); ///< From the lane, when a bay is free.
 	void InBay(RoadVehicle &vehicle, Scene &scene); ///< One step in the yard.
 	void LeaveYards(Scene &scene);

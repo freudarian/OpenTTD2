@@ -50,6 +50,7 @@ std::vector<Traffic::Goal> Traffic::GoalsOf(const RoadVehicle &v, const Scene &s
 			int busy = 1 - (o->berth ? 1 : int(scene.stations.Plan()->slabs.at(b.yard).bays));
 			for (auto &[other, x] : this->vehicles) if (other != v.id && x.aim == Aim::Berth) if (auto g = scene.stations.Plan()->berths.find(x.goal); g != scene.stations.Plan()->berths.end() && g->second.yard == b.yard) busy++;
 			out.push_back({o->pass ? Aim::Point : Aim::Berth, id, way, BayEntry(*this->lanes, b), std::max(0, busy) * QUEUE_COST});
+			if (const Way far{way.edge, !way.forward}; !o->pass && BayFar(*this->lanes, b)) out.push_back({Aim::Berth, id, far, BayGate(*this->lanes, b, far, false), std::max(0, busy) * QUEUE_COST + CROSS_COST});
 			continue;
 		}
 		for (bool f : {true, false}) {
@@ -345,8 +346,9 @@ void Traffic::AtStop(RoadVehicle &v, Scene &scene)
 		v.to_depot = true; v.stay = false;
 		const Strip &s = v.way.back();
 		double at = std::max(s.from, this->PlaceIn(v, s.queue));
-		if (s.court) if (auto b = scene.stations.Plan()->berths.find(s.bay); b != scene.stations.Plan()->berths.end()) at = BayExit(*this->lanes, b->second);
-		const Found f = this->Find(v, s.lane, at, this->GoalsOf(v, scene));
+		Way way = s.lane;
+		if (s.court) if (auto b = scene.stations.Plan()->berths.find(s.bay); b != scene.stations.Plan()->berths.end()) { way = BaySide(*this->lanes, b->second); at = BayExit(*this->lanes, b->second); }
+		const Found f = this->Find(v, way, at, this->GoalsOf(v, scene));
 		v.to_depot = f.found && f.cost < ROAD_DETOUR;
 	}
 }
@@ -470,7 +472,6 @@ void Traffic::Step(Scene &scene, const Trains &trains)
 	for (auto &[id, v] : this->vehicles) if ((tick + id * 13) % 200 == 0 && v.waiting >= 0 && tick - v.waiting > ROAD_STUCK && this->Jammed(v)) this->Tow(v, scene);
 	this->StepCars(scene);
 	this->Tolls(scene);
-	this->Line();
 }
 
 /* ---------------------------------------------------------------- Age, service, replacement */
@@ -903,6 +904,12 @@ Facts Traffic::FactsOf(uint8_t company, int32_t day) const
 /* ---------------------------------------------------------------- Saving */
 
 uint64_t Traffic::Digest() const { Hasher h; h(*this); return h.hash; }
+std::vector<uint32_t> Traffic::Standing() const
+{
+	std::vector<uint32_t> out;
+	for (size_t q = 0; q < this->queues.size(); q++) if (!this->queues[q].empty()) { out.push_back(uint32_t(q)); for (const Mover *m : this->queues[q]) out.push_back(m->key); out.push_back(0); }
+	return out;
+}
 std::shared_ptr<const Traffic> Traffic::Copy() const
 {
 	auto to = std::make_shared<Traffic>(0);
@@ -926,7 +933,7 @@ bool Traffic::Healthy() const
 			if (s.type == Strip::Type::Lane && !lane(s.lane)) return false;
 			if (s.type == Strip::Type::Turn && !(lane(s.lane) && lane(s.to) && l.Find(s.lane, s.to))) return false;
 			if ((s.type == Strip::Type::In && !lane(s.lane)) || (s.type == Strip::Type::Out && !lane(s.to))) return false;
-			if ((s.court != 0) != !s.line.empty() || (s.court && (s.line.size() < 2 || s.end > 1000 || s.yard))) return false;
+			if ((s.court != 0) != !s.line.empty() || (s.court && (s.line.size() < 2 || s.end > 1000 || s.yard)) || !(s.across >= 0 && s.across < 40)) return false;
 			if ((s.yard != 0 || s.court != 0) != (s.type == Strip::Type::In || s.type == Strip::Type::Out) || (s.yard && !l.streets->yards.contains(s.yard))) return false;
 		}
 		if (m.old_lane >= 0 && (m.way.empty() || m.way.back().type != Strip::Type::Lane || m.old_lane >= l.LanesOf(m.way.back().lane))) return false;
@@ -935,7 +942,7 @@ bool Traffic::Healthy() const
 	for (auto &[id, x] : this->lists) if (x.id != id) return false;
 	for (auto &[id, v] : this->vehicles) {
 		if (v.id != id || v.key != id || (id & CAR) || v.model >= RoadModels().size() || !this->lists.contains(v.list) || !fine(v) || v.way.empty() != (v.state == TrainState::InDepot)) return false;
-		if (v.aim != Aim::None && !v.route.empty() && !l.Of(v.goal_way.edge)) return false;
+		if (v.state != TrainState::AtStation && v.aim != Aim::None && !v.route.empty() && !l.Of(v.goal_way.edge)) return false; // At a stop its road may be divided: it looks for a new way when it leaves.
 		if (const int n = int(this->lists.at(v.list).orders.size()); v.order < 0 || (n ? v.order >= n : v.order != 0)) return false;
 		for (uint32_t o : {v.passes, v.passed_by}) if (o && o != NOBODY && !(o & CAR ? this->cars.contains(o & ~CAR) : this->vehicles.contains(o))) return false;
 	}

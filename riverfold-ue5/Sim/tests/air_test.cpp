@@ -459,23 +459,37 @@ static void TestRules()
 	for (int i = 0; i < 12000 && !using_it(); i++) j.Step();
 	Check(using_it() > 0, "and they come back", using_it());
 	/* All three close at odd moments, also while somebody circles beside one. */
-	int circling = 0, lost = 0;
+	int beside = 0, without = 0;
 	for (int i = 0; i < 300; i++) {
 		const bool shut = i % 2 == 0;
 		int now = 0;
 		for (int k = 0; k < 400 && !now; k++) { j.Step(); for (auto &[id, s] : j.pl.planes) now += s.phase == Plane::Phase::Circling && s.goal != 0; if (!shut && k > 60) break; }
-		if (shut) circling += now > 0;
+		if (shut) beside += now > 0;
 		for (uint32_t s : {p, q, r}) j.Do(CloseAirport{j.FieldOfStation(s), shut});
 		j.Step();
-		for (auto &[id, s] : j.pl.planes) lost += s.Aloft() && s.way.arcs.empty();
+		for (auto &[id, s] : j.pl.planes) without += s.Aloft() && s.way.arcs.empty();
 	}
-	Check(circling > 5 && lost == 0, "whoever circles beside an airport that closes still has a way", circling + lost * 1000);
+	Check(beside > 5 && without == 0, "whoever circles beside an airport that closes still has a way", beside + without * 1000);
 	/* It disappears for another reason, with aircraft on it. */
 	j.st.SetLayout(gone.layout, j.e, j.Here());
 	j.jumps = 0; j.before.clear();
 	for (int i = 0; i < 6000; i++) j.Step();
 	Check(Planes(0).Restore(j.pl.Save(), j.st.Plan()), "all goes on without it");
 	j.jumps = j.spins = 0; // They were lifted up.
+	/* All airports close while somebody circles above one: it has nowhere to go, and goes on circling. */
+	auto circling = [&] { int n = 0; for (auto &[k, s] : j.pl.planes) n += s.phase == Plane::Phase::Circling && s.queued >= 0 && s.goal; return n; };
+	int above = 0;
+	for (int i = 0; i < 40000 && !above; i++) { j.Step(); above = circling(); }
+	for (uint32_t f : {p, r}) j.Do(CloseAirport{j.FieldOfStation(f), true});
+	for (int i = 0; i < 4000; i++) j.Step();
+	int lost = 0;
+	for (auto &[k, s] : j.pl.planes) lost += s.Aloft() && !s.goal;
+	Check(above > 0 && lost > 0, "nowhere to land, so they circle", above * 100 + lost);
+	for (uint32_t f : {p, r}) j.Do(CloseAirport{j.FieldOfStation(f), false});
+	for (int i = 0; i < 6000; i++) j.Step();
+	int left = 0;
+	for (auto &[k, s] : j.pl.planes) left += s.Aloft() && !s.goal;
+	Check(left == 0, "until one opens again", left);
 	j.Good("closing");
 }
 

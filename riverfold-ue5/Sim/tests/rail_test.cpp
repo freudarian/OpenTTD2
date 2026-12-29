@@ -474,7 +474,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xaf7d469de82ffe77;
+	constexpr uint64_t EXPECTED = 0x7b4e5c49287d2fe9;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);
@@ -529,6 +529,15 @@ static void TestBays()
 		Check(r.ok && w.Stops()->Plan()->berths.empty() && Healthy(w, why), "cleared with its area " + r.message + why);
 		r = w.Do({1, Undo{}}, Threads);
 		Check(r.ok && int(w.Stops()->Plan()->berths.size()) == d.bays && Healthy(w, why), "and back again " + r.message + why);
+		/* A building over its bays. */
+		StationDraft hall;
+		hall.kind = d.kind; hall.cover = true; hall.ax = Mm(inside.x); hall.ay = Mm(inside.y);
+		const uint64_t open = Undone(w);
+		r = w.Do({1, BuildStation{hall}}, Threads);
+		Check(r.ok && w.Stops()->Plan()->slabs.rbegin()->second.cover == 1 && Healthy(w, why), "a building over the bays " + r.message + why, double(r.cost) / 100);
+		Check(!w.Do({1, BuildStation{hall}}, Threads).ok, "but only one");
+		r = w.Do({1, Undo{}}, Threads);
+		Check(r.ok && Undone(w) == open && w.Stops()->Plan()->slabs.rbegin()->second.cover == 0, "undo takes it away " + r.message);
 	}
 	Check(built >= 8, "yards beside many roads" + (first.empty() ? "" : ", or else: " + first), double(built) / std::max(1, roads));
 	Check(worst < 0.35, "on level ground", worst);

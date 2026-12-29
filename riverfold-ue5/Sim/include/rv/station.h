@@ -54,6 +54,7 @@ struct Slab {
 	double door = -1;                      ///< Of a second entrance: its place along the platform. -1: none.
 	double door_way = 0;                   ///< And how many metres to the left it comes out, beyond the tracks. Below 0: to the right.
 	uint8_t roof = 0;                      ///< The company on whose headquarters this landing for helicopters is. `bays` is 1.
+	uint8_t cover = 0;                     ///< Of a yard with bays: a building stands over them. See HallOver in bays.h.
 	Vec3 DoorAt() const;                   ///< The way out of the second entrance. Only when door is not -1.
 	Airport field;                           ///< Of an airport, with `bays` for its stands. The line of its middle goes in the direction of flying.
 	Vec3 At(double s) const;
@@ -62,7 +63,7 @@ struct Slab {
 	/** The building: middle of its floor, and the direction of its front. Only when hall is not -1. */
 	Vec3 HallAt() const;
 	Vec2 HallFront() const;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.left, s.right, s.width, s.z, s.hall, s.stairs); a.Pairs(s.line); a.Since(2, s.bays); a.Since(2, s.dock); a.Since(2, s.shore); a.Since(2, s.rig); a.Since(2, s.field); a.Since(2, s.door); a.Since(2, s.door_way); a.Since(2, s.roof); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.left, s.right, s.width, s.z, s.hall, s.stairs); a.Pairs(s.line); a.Since(2, s.bays); a.Since(2, s.dock); a.Since(2, s.shore); a.Since(2, s.rig); a.Since(2, s.field); a.Since(2, s.door); a.Since(2, s.door_way); a.Since(2, s.roof); a.Since(2, s.cover); }
 };
 
 struct Layout {
@@ -98,7 +99,8 @@ struct StationDraft {
 	Airport field;                           ///< Of an airport. Numbers that are 0 become the usual ones. Its middle is a, and it flies towards (dx, dy). With `along` the airport at a is changed to this.
 	bool door = false;                     ///< A second entrance for the platforms near a, on the side of a. Everything else is ignored.
 	bool roof = false;                     ///< A landing for helicopters on the headquarters of the company, near a.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.has_dir, s.dx, s.dy, s.along, s.tracks, s.other_side, s.both_sides, s.join, s.style, s.bays); a.Since(2, s.field); a.Since(2, s.door); a.Since(2, s.roof); }
+	bool cover = false;                    ///< A building over the bays of a bus or truck yard. With `bays` 0: over the yard that is at a.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.has_dir, s.dx, s.dy, s.along, s.tracks, s.other_side, s.both_sides, s.join, s.style, s.bays); a.Since(2, s.field); a.Since(2, s.door); a.Since(2, s.roof); a.Since(2, s.cover); }
 };
 
 struct StationPlan {

@@ -307,6 +307,14 @@ private:
 	bool GateOf(const TownData &t, Vec2 towards, uint32_t turn, Vec2 &out) const;
 	bool PlatformAt(const Rival &r, const Party &party, Vec2 way, uint32_t turn, bool first, Vec2 &out, double &z, double &slope) const;
 	StationDraft PlatformDraft(Vec2 a, Vec2 way) const;
+	template <class T> Result Tell(const Rival &r, RivalLine::Kind kind, T &&what);
+	const Unit *UnitOf(const Rival &r, RivalLine::Kind kind, uint32_t id) const;
+	StationDraft EndDraft(const RivalLine &line, Vec2 at, Vec2 way) const;
+	uint32_t RigStop(const Party &party) const;
+	bool DockAt(const Rival &r, const Party &party, uint32_t turn, Vec2 &at, Vec2 &out, int32_t &depth) const;
+	bool FieldAt(const Rival &r, const Party &party, uint32_t turn, int32_t size, Vec2 &at, Vec2 &way) const;
+	int ShipFor(Cargo cargo, int32_t depth, Vec2 a, Vec2 b) const;
+	Result YardFor(const Rival &r, const RivalLine &line, uint32_t turn, Vec2 &at);
 	Draft SpurDraft(Vec2 a, Vec2 way) const;
 	bool Prepare(Rival &r);
 	Result NearRoad(const Rival &r, Vec2 p, double least, double most, uint32_t turn, bool shed, Vec2 &at);
