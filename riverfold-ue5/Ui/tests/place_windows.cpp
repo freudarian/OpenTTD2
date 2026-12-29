@@ -116,6 +116,7 @@ static void TestPlaces()
 		Ask other = For(Window::Station, at);
 		other.company = 1;
 		const Sheet seen = Look(w, other, "station-other", false);
+		for (const Row &r : Make(w, For(Window::Stations)).parts.at(1).rows) Check(r.cells.at(3).number <= 1, "a rating of at most 100%, " + r.cells[3].text);
 		Check(!ButtonOf(seen, 3)->enabled && !ButtonOf(seen, 5)->enabled, "others cannot change it");
 		ask = For(Window::Station, at);
 		Given g;

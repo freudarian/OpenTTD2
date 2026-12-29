@@ -32,7 +32,7 @@ static std::string Kinds(uint64_t bits)
 	for (int k = 0; k < std::min(CargosEnd(), 64); k++) if (bits >> k & 1) s += (s.empty() ? "" : ", ") + std::string(SpecOf(Cargo(k)).name);
 	return Capital(s);
 }
-static Cell Rate(int32_t thousandths) { Cell c = Number(thousandths / 10.0, Measure::Percent, Judge(thousandths)); c.share = std::clamp(thousandths / 1000.0, 0.0, 1.0); return c; }
+static Cell Rate(int32_t thousandths) { Cell c = Number(thousandths / 1000.0, Measure::Percent, Judge(thousandths)); c.share = std::clamp(thousandths / 1000.0, 0.0, 1.0); return c; }
 
 Sheet MakeStations(const World &w, const Ask &ask)
 {
@@ -238,7 +238,7 @@ Sheet MakeStation(const World &w, const Ask &ask)
 			graph.kind = Part::Kind::Graph; graph.title = of + ": rating"; graph.measure = Measure::Percent;
 			graph.lines = {{"Rating", Tone::Good, 0, {}}};
 			int back = int(one->ratings.size());
-			for (int32_t v : one->ratings) { graph.lines[0].values.push_back(v / 10.0); graph.along.push_back(back % 12 == 0 ? std::to_string(back / 12) + (back == 12 ? " year ago" : " years ago") : ""); back--; }
+			for (int32_t v : one->ratings) { graph.lines[0].values.push_back(v / 1000.0); graph.along.push_back(back % 12 == 0 ? std::to_string(back / 12) + (back == 12 ? " year ago" : " years ago") : ""); back--; }
 			s.parts.push_back(graph);
 		}
 	}
@@ -259,7 +259,7 @@ Sheet MakeStation(const World &w, const Ask &ask)
 		if (others.size() > 4) to += " and " + std::to_string(others.size() - 4) + " more";
 		Row row;
 		row.key = id;
-		row.cells = {to.empty() ? Say("Only here", Tone::Warning) : Say(to), at < l.every.size() && l.every[at] > 0 ? Say(Clock(l.every[at])) : Say("not known", Tone::Dim), at < l.full.size() ? Number(l.full[at] / 10.0, Measure::Percent) : Say("")};
+		row.cells = {to.empty() ? Say("Only here", Tone::Warning) : Say(to), at < l.every.size() && l.every[at] > 0 ? Say(Clock(l.every[at])) : Say("not known", Tone::Dim), at < l.full.size() ? Number(l.full[at] / 1000.0, Measure::Percent) : Say("")};
 		if (lines.rows.size() < 20) lines.rows.push_back(std::move(row));
 		lines.total++;
 	}
