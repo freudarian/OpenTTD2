@@ -1010,8 +1010,12 @@ void Traffic::Thin()
 	std::vector<uint32_t> gone;
 	for (auto &[id, c] : this->cars) {
 		double length = 0;
-		for (const Strip &s : c.way) length += s.Length();
-		const bool free = c.head < length + 0.5 && !clash(c) && each(c, [&](Vec3 p, int x, int y) {
+		bool path = false; // Two cars cannot meet on a road that has become a path.
+		for (const Strip &s : c.way) {
+			length += s.Length();
+			for (const Lane *l : {&s.lane, &s.to}) if (const Edge *e = l->edge ? this->lanes->net->GetEdge(l->edge) : nullptr) path |= SpecOf(e->road).path;
+		}
+		const bool free = !path && c.head < length + 0.5 && !clash(c) && each(c, [&](Vec3 p, int x, int y) {
 			for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) if (auto l = dots.find({x + dx, y + dy}); l != dots.end()) for (Vec3 o : l->second) if (std::abs(o.z - p.z) < 3 && (o.XY() - p.XY()).Length() < 1.9) return false;
 			return true;
 		});

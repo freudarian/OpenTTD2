@@ -56,6 +56,7 @@ static void TestCrossings()
 		Network net;
 		const uint32_t middle = net.AddNode({0, 0, 10});
 		const double tilt = r.Below(60) / 1000.0;
+		const bool paths = r.Below(2) == 0; // These never meet a highway.
 		for (double angle : angles) {
 			const Vec2 way{Cos(angle * PI / 180), Sin(angle * PI / 180)}, end = way * 160;
 			const double slope = tilt * way.x;
@@ -64,7 +65,7 @@ static void TestCrossings()
 			for (int k = 0; k <= 80; k++) z.push_back(10 + slope * 2 * k);
 			const uint32_t id = net.AddEdge(Kind::Road, middle, far, Path::Straight({0, 0}, end), z, std::vector<uint8_t>(z.size(), 0));
 			auto e = std::make_shared<Edge>(*net.GetEdge(id));
-			e->road = RoadKind(r.Below(int(RoadKind::COUNT)));
+			do e->road = RoadKind(r.Below(int(RoadKind::COUNT))); while (paths ? e->road == RoadKind::Highway : SpecOf(e->road).path);
 			net.Replace(e);
 		}
 		made++;
@@ -340,7 +341,7 @@ static void TestWild(uint32_t seed)
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x1d8864885b5a9039;
+	constexpr uint64_t EXPECTED = 0xa2218bd8a5dffb21;
 	uint64_t digest[2];
 	const NewGame game = Rich(3);
 	auto play = [&](int k) {
