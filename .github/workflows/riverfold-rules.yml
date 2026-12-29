@@ -1,0 +1,35 @@
+name: Riverfold rules
+
+# Builds and tests the rules of Riverfold without Unreal. All computers must get the same world.
+# Only starts by hand. The rules are tested with GCC and Clang before each push, and on Windows on our own computer once for each milestone.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - { name: Linux GCC, os: ubuntu-24.04, compiler: g++-14 }
+        - { name: Linux Clang, os: ubuntu-24.04, compiler: clang++-18 }
+        - { name: Linux ARM, os: ubuntu-24.04-arm, compiler: g++-14 }
+        - { name: Windows, os: windows-latest, compiler: '' }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CXX: ${{ matrix.compiler }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        sparse-checkout: |
+          riverfold-ue5/Sim
+          riverfold-ue5/AddOns
+          riverfold-ue5/Scripted
+    - run: cmake -S riverfold-ue5/Sim -B build -DCMAKE_BUILD_TYPE=Release
+    - run: cmake --build build --config Release --parallel 4
+    - run: ctest --test-dir build -C Release -j 4 --output-on-failure

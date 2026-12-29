@@ -1,0 +1,280 @@
+// Riverfold: a way over the land. First a chain of points on a coarse grid, by A*, then as few straight parts as
+// possible, and a wide bend in each corner.
+#include "rv/route.h"
+#include <algorithm>
+#include <queue>
+
+namespace rv {
+
+namespace {
+
+class Finder {
+public:
+	Finder(const Terrain &land, const Network &net, const Surroundings &around, const RouteWish &wish) : land(land), net(net), around(around), wish(wish), rules(RulesOf(wish.kind, wish.road)) {}
+
+	Route Find()
+	{
+		Route out;
+		const bool track = this->wish.kind == Kind::Track;
+		const double far = (this->wish.b - this->wish.a).Length();
+		if (far < this->rules.shortest * 2) { out.problem = "These places are too close to each other."; return out; }
+		/* The ends keep their direction for some metres. */
+		const double lead = std::min(track ? 150.0 : 40.0, far / 5);
+		const bool leaves = this->wish.leave.Length() > 0.5, arrives = this->wish.arrive.Length() > 0.5;
+		const Vec2 a = leaves ? this->wish.a + this->wish.leave * lead : this->wish.a;
+		const Vec2 b = arrives ? this->wish.b - this->wish.arrive * lead : this->wish.b;
+		std::vector<Vec2> chain = this->Search(a, b);
+		if (chain.empty()) { out.problem = "There is no way between these places."; return out; }
+		chain = this->Pull(chain);
+		if (leaves) chain.insert(chain.begin(), this->wish.a);
+		if (arrives) chain.push_back(this->wish.b);
+		this->Lines(chain, out);
+		this->Heights(out);
+		return out;
+	}
+
+private:
+	const Terrain &land;
+	const Network &net;
+	const Surroundings &around;
+	const RouteWish &wish;
+	const Rules &rules;
+	double cell = 50, x0 = 0, y0 = 0;
+	int wide = 0, deep = 0;
+	/** What the grid knows of a place. */
+	struct Spot { double z = 0; float extra = -1; bool wet = false; }; ///< Extra: metres that it seems longer, for each metre. Below 0: not looked at. From 1000: in the way.
+	std::vector<Spot> spots;
+
+	Vec2 At(int x, int y) const { return {this->x0 + x * this->cell, this->y0 + y * this->cell}; }
+	Spot Look(Vec2 p) const
+	{
+		Spot s;
+		s.z = this->land.Height(p.x, p.y);
+		const double water = this->land.Water(p.x, p.y, s.z);
+		s.wet = water != Terrain::NO_WATER;
+		if (s.wet) s.z = water;
+		s.extra = 0;
+		const bool ends = std::min((p - this->wish.a).Length(), (p - this->wish.b).Length()) < 60;
+		const double room = this->rules.flat + 4;
+		if (!ends && (this->around.InTheWay({p.x, p.y, s.z + 1}, room) || this->around.OnStation({p.x, p.y, s.z}, room) || this->around.ForeignLand(p, room))) { s.extra = 1000; return s; }
+		if (s.wet) s.extra += 5;
+		/* Beside something that is there already is not enough room, and it looks untidy. To cross it is no problem. */
+		for (uint32_t id : this->net.Near(p.x - 22, p.y - 22, p.x + 22, p.y + 22)) if (NearestOf(*this->net.GetEdge(id), p, false).distance < 22) { s.extra += 2.5f; break; }
+		return s;
+	}
+	const Spot &Get(int x, int y)
+	{
+		Spot &s = this->spots[size_t(y * this->wide + x)];
+		if (s.extra < 0) s = this->Look(this->At(x, y));
+		return s;
+	}
+	/** What a slope adds, for each metre. */
+	double Climb(double grade) const
+	{
+		const double part = std::abs(grade) / this->rules.grade;
+		return part <= 1 ? part * 0.8 : std::min(0.8 + (part - 1) * 3, 9.0);
+	}
+
+	std::vector<Vec2> Search(Vec2 a, Vec2 b)
+	{
+		const double far = (b - a).Length();
+		this->cell = std::clamp(far / 55, 25.0, 100.0);
+		const double margin = std::max(300.0, far * 0.35);
+		const Vec2 most = this->land.Reach() - Vec2{80, 80};
+		this->x0 = std::max(-most.x, std::min(a.x, b.x) - margin);
+		this->y0 = std::max(-most.y, std::min(a.y, b.y) - margin);
+		this->wide = int((std::min(most.x, std::max(a.x, b.x) + margin) - this->x0) / this->cell) + 1;
+		this->deep = int((std::min(most.y, std::max(a.y, b.y) + margin) - this->y0) / this->cell) + 1;
+		if (this->wide < 3 || this->deep < 3) return {};
+		this->spots.assign(size_t(this->wide) * size_t(this->deep), {});
+		auto near = [&](Vec2 p, int &x, int &y) { x = std::clamp(int((p.x - this->x0) / this->cell + 0.5), 0, this->wide - 1); y = std::clamp(int((p.y - this->y0) / this->cell + 0.5), 0, this->deep - 1); return y * this->wide + x; };
+		int ax, ay, bx, by;
+		const int start = near(a, ax, ay), goal = near(b, bx, by);
+		if (start == goal) return {a, b};
+
+		/* A little eager for the goal: the way can be a bit longer, but it looks at far fewer places. */
+		constexpr double EAGER = 1.3;
+		static constexpr int STEPS[16][2] = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}, {1, 1}, {-1, 1}, {-1, -1}, {1, -1}, {2, 1}, {1, 2}, {-1, 2}, {-2, 1}, {-2, -1}, {-1, -2}, {1, -2}, {2, -1}};
+		std::vector<double> cost(this->spots.size(), 1e18);
+		std::vector<int> before(this->spots.size(), -1);
+		std::vector<uint8_t> done(this->spots.size(), 0);
+		using Open = std::pair<double, int>; // The number of the place makes the order complete.
+		std::priority_queue<Open, std::vector<Open>, std::greater<Open>> open;
+		cost[size_t(start)] = 0;
+		open.push({0, start});
+		while (!open.empty()) {
+			const int here = open.top().second;
+			open.pop();
+			if (done[size_t(here)]) continue;
+			done[size_t(here)] = 1;
+			if (here == goal) break;
+			const int x = here % this->wide, y = here / this->wide;
+			const Spot from = this->Get(x, y);
+			for (auto &step : STEPS) {
+				const int nx = x + step[0], ny = y + step[1];
+				if (nx < 0 || ny < 0 || nx >= this->wide || ny >= this->deep) continue;
+				const int next = ny * this->wide + nx;
+				if (done[size_t(next)]) continue;
+				const Spot to = this->Get(nx, ny);
+				if (to.extra >= 1000 && next != goal) continue;
+				const double length = this->cell * std::sqrt(double(step[0] * step[0] + step[1] * step[1]));
+				const double price = length * (1 + this->Climb((to.z - from.z) / length) + 0.5 * (double(from.extra >= 1000 ? 0 : from.extra) + double(to.extra >= 1000 ? 0 : to.extra)));
+				if (cost[size_t(here)] + price >= cost[size_t(next)]) continue;
+				cost[size_t(next)] = cost[size_t(here)] + price;
+				before[size_t(next)] = here;
+				open.push({cost[size_t(next)] + (this->At(nx, ny) - this->At(bx, by)).Length() * EAGER, next});
+			}
+		}
+		if (before[size_t(goal)] < 0) return {};
+		std::vector<Vec2> out;
+		for (int k = goal; k >= 0; k = before[size_t(k)]) out.push_back(this->At(k % this->wide, k / this->wide));
+		std::reverse(out.begin(), out.end());
+		out.front() = a; out.back() = b;
+		return out;
+	}
+
+	/** The same price as in the search, for a straight line. */
+	double Price(Vec2 a, Vec2 b) const
+	{
+		const double length = (b - a).Length();
+		const int parts = std::max(1, int(std::ceil(length / std::min(this->cell, 40.0))));
+		double sum = 0;
+		Spot last = this->Look(a);
+		for (int i = 1; i <= parts; i++) {
+			const Spot now = this->Look(a + (b - a) * (double(i) / parts));
+			if (now.extra >= 1000 && i < parts) return 1e18;
+			const double step = length / parts;
+			sum += step * (1 + this->Climb((now.z - last.z) / step) + 0.5 * (double(last.extra >= 1000 ? 0 : last.extra) + double(now.extra >= 1000 ? 0 : now.extra)));
+			last = now;
+		}
+		return sum;
+	}
+
+	/** Fewer corners: a straight line where it is hardly worse. */
+	std::vector<Vec2> Pull(const std::vector<Vec2> &chain) const
+	{
+		std::vector<double> sum{0};
+		for (size_t i = 1; i < chain.size(); i++) sum.push_back(sum.back() + this->Price(chain[i - 1], chain[i]));
+		std::vector<Vec2> out{chain[0]};
+		for (size_t i = 0; i + 1 < chain.size();) {
+			size_t next = i + 1;
+			/* From far to near, in steps that keep the number of tries small. */
+			for (size_t reach = std::min<size_t>(chain.size() - 1 - i, 40); reach > 1; reach = reach * 4 / 5) {
+				const double line = this->Price(chain[i], chain[i + reach]);
+				if (line < 1e17 && line <= (sum[i + reach] - sum[i]) * 1.08 + 30) { next = i + reach; break; }
+			}
+			out.push_back(chain[next]);
+			i = next;
+		}
+		return out;
+	}
+
+	/** The parts are built one after another, so each joint gets the height that suits the whole way. */
+	void Heights(Route &out) const
+	{
+		if (out.drafts.empty()) return;
+		constexpr double SPACING = 10;
+		ProfileWish wish{SPACING, {}, {}, false, false, 0, 0, this->rules.grade * 0.75, this->rules.soft * 1.5};
+		std::vector<int> joints;
+		std::vector<Vec2> places;
+		for (const Draft &d : out.drafts) {
+			const Vec2 a{d.ax / 1000.0, d.ay / 1000.0}, b{d.bx / 1000.0, d.by / 1000.0};
+			const Path path = Path::Bend(a, Vec2{d.dx / 1000.0 - a.x, d.dy / 1000.0 - a.y}.Unit(), b);
+			if (path.arcs.empty()) return;
+			joints.push_back(int(wish.ground.size()));
+			const int parts = std::max(1, int(path.length / SPACING + 0.5));
+			for (int i = 0; i < parts; i++) places.push_back(path.At(path.length * i / parts));
+			for (int i = int(wish.ground.size()); i < int(places.size()); i++) wish.ground.push_back(this->Bottom(places[size_t(i)]));
+		}
+		const Draft &last = out.drafts.back();
+		places.push_back({last.bx / 1000.0, last.by / 1000.0});
+		wish.ground.push_back(this->Bottom(places.back()));
+		wish.has_start = wish.has_end = this->wish.level;
+		wish.start = this->wish.a_slope; wish.end = this->wish.b_slope;
+		wish.fixed[0] = wish.ground.front();
+		wish.fixed[int(wish.ground.size()) - 1] = wish.ground.back();
+		if (this->wish.level) {
+			wish.fixed[0] = this->wish.a_z;
+			wish.fixed[int(wish.ground.size()) - 1] = this->wish.b_z;
+			out.drafts.front().a_up = int32_t(std::llround((this->wish.a_z - wish.ground.front()) * 1000));
+			out.drafts.back().b_up = int32_t(std::llround((this->wish.b_z - wish.ground.back()) * 1000));
+		}
+		const std::vector<double> z = Profile(wish);
+		for (size_t i = 1; i < out.drafts.size(); i++) {
+			const size_t k = size_t(joints[i]);
+			const double up = std::clamp(z[k] - wish.ground[k], -30.0, 40.0);
+			out.drafts[i].a_up = out.drafts[i - 1].b_up = int32_t(std::llround(up * 1000));
+		}
+	}
+	/** What a line follows, as in MakePlan: its bed on the ground, or free height above the water. Its heights are counted from there. */
+	double Bottom(Vec2 p) const
+	{
+		const double z = this->land.Height(p.x, p.y), water = this->land.Water(p.x, p.y, z);
+		return std::max(z + this->rules.drop, (water == Terrain::NO_WATER ? 0 : water) + this->rules.water);
+	}
+
+	Draft Part(Vec2 a, Vec2 b, Vec2 way) const
+	{
+		auto mm = [](double v) { return int32_t(std::llround(v * 1000)); };
+		Draft d;
+		d.kind = this->wish.kind; d.road = this->wish.kind == Kind::Road ? this->wish.road : RoadKind::Street; d.rail = this->wish.rail;
+		d.ax = mm(a.x); d.ay = mm(a.y); d.bx = mm(b.x); d.by = mm(b.y);
+		d.exact = true;
+		d.has_dir = true; d.dx = mm(a.x + way.x * 100); d.dy = mm(a.y + way.y * 100);
+		return d;
+	}
+
+	void Lines(std::vector<Vec2> chain, Route &out) const
+	{
+		const bool track = this->wish.kind == Kind::Track;
+		const double least = this->rules.radius * 1.15, usual = this->wish.radius > 0 ? this->wish.radius : track ? 420 : 130;
+		const double keep = track ? 60 : this->rules.shortest + 6;
+		/* Corners that are hardly there, or too close together, only make it restless. */
+		for (size_t i = 1; i + 1 < chain.size();) {
+			const Vec2 in = chain[i] - chain[i - 1], on = chain[i + 1] - chain[i];
+			if (chain.size() > 3 && (in.Length() < 2 * keep || on.Length() < 2 * keep) && i > 1 && i + 2 < chain.size()) chain.erase(chain.begin() + long(i)); else i++;
+		}
+		Vec2 at = chain[0];
+		for (size_t i = 1; i < chain.size(); i++) {
+			const Vec2 way = (chain[i] - chain[i - 1]).Unit();
+			double cut = 0;
+			Vec2 next = way;
+			if (i + 1 < chain.size()) {
+				next = (chain[i + 1] - chain[i]).Unit();
+				const double cosine = std::clamp(way.Dot(next), -1.0, 1.0);
+				if (cosine < -0.75) { out.drafts.clear(); out.problem = "This way turns back too far."; return; }
+				/* The tangent of half the angle. */
+				const double tangent = std::sqrt((1 - cosine) / (1 + cosine));
+				if (tangent > 0.004) {
+					const double room = std::min((chain[i] - at).Length() - (i == 1 ? 0 : keep), (chain[i + 1] - chain[i]).Length() * (i + 2 == chain.size() ? 1.0 : 0.5) - keep);
+					/* Never very short: slopes need some length to change. */
+					cut = std::min(std::max(usual * tangent, track ? 55.0 : 15.0), room);
+					if (cut < least * tangent) { out.drafts.clear(); out.problem = "There is no room for the bends."; return; }
+					/* A very short bend is no part of its own: the next line takes the small angle. */
+					if (2 * cut < keep) cut = std::min(keep * 0.55, room);
+				}
+			}
+			const Vec2 to = chain[i] - way * cut;
+			/* Long lines in pieces, so that none takes long to build. */
+			const double length = (to - at).Length();
+			if (length > keep * 0.9) {
+				const int parts = std::max(1, int(std::ceil(length / 700)));
+				for (int k = 0; k < parts; k++) out.drafts.push_back(this->Part(at + (to - at) * (double(k) / parts), at + (to - at) * (double(k + 1) / parts), way));
+				out.length += length;
+				at = to;
+			}
+			if (cut > 0) {
+				const Vec2 end = chain[i] + next * cut;
+				out.drafts.push_back(this->Part(at, end, way));
+				out.length += (end - at).Length() * 1.02;
+				at = end;
+			}
+		}
+	}
+};
+
+} // namespace
+
+Route FindRoute(const Terrain &land, const Network &net, const Surroundings &around, const RouteWish &wish) { return Finder(land, net, around, wish).Find(); }
+
+} // namespace rv

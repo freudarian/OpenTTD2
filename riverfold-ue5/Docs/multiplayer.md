@@ -1,0 +1,77 @@
+# Several players in one world
+
+`rv/multiplayer.h` lets several copies of the game share one world. It knows no network. Unreal gives it lines that bring bytes to the other side.
+
+One computer is the host. It puts all commands in order and sends them, together with the steps between them. Everybody carries out the same commands at the same place in the row. So a hundred trains cost nothing on the line, only what people do.
+
+## What Unreal must give
+
+- **For each guest a line** that brings all bytes, in order, both ways. How they are cut on the way does not matter. `send` may never wait.
+- **Encryption** of that line. The rules never send a readable password, but they do not hide chat or the ticket that lets somebody come back. Use what Unreal has for this (DTLS or TLS), not something of our own.
+- **Connected** with the address of the other side, and **Gone** when the line breaks. The address slows down who tries passwords, and is used for bans.
+- **`Update`** each frame with the seconds since the last time, on the thread of the game.
+- **`Aside`**: a way to run long work on another thread (making the copy, loading it, passwords). The game may not end before that work is done.
+- Room for the copy of the world when somebody joins: 9 MB for 16 km, up to about 30 MB.
+- Finding a game: an address, an invitation code, the home network, and passing through home routers. That is all outside the rules.
+
+## The host
+
+```cpp
+Host host(std::move(world), GameVersion, "Joris", {send, close}, parallel, aside);
+host.Password("river");
+host.on_done = [&](const Command &c, const Result &r, uint32_t) { /* redraw r.tiles, for commands of everybody */ };
+// Each frame:
+host.Update(seconds);
+Draw(host.Now(), host.Between());
+// What the player does:
+Result r = host.Do(command);
+```
+
+A game for one player can also be a `Host` without guests. Then others can join at any time.
+
+- `GameVersion` must differ when the rules differ, for instance the number of the commit. Others are refused with a sentence.
+- With an empty name nobody plays at the host. Then the host only runs the world.
+- `on_keep` comes every ten minutes (`HouseRules::keep_every`) with a frozen world and the book. Write both. `Recall(book)` brings back players, companies, doors, passwords and bans. The book does not belong inside a save, because people give saves away.
+- `Look(Manage)` removes and bans players, lets them only watch, closes companies, pauses, sets the speed (25 to 1000 per cent), saves, begins again and changes the `HouseRules`. Who gives the password of `ManagerPassword` can do the same as a guest, also from another program.
+- `Change(world)` puts everybody in another world.
+
+## A guest
+
+```cpp
+Guest guest(GameVersion, "Anna", send, parallel, aside, ticket);
+guest.on_new_world = [&] { /* draw everything again from guest.Now() */ };
+guest.Update(seconds);                  // Each frame.
+Draw(*guest.Now(), guest.Between());
+uint32_t number = guest.Do(command);    // Asks the host.
+```
+
+- `Stands()`, `Text()` and `Progress()` say what happens while joining, and why it ended.
+- **What I do feels immediate:** `Do` only asks. Until `on_done` comes with the same number, the command stands in `Hoped()`. Draw its draft as if it were built. When the host says no, `on_refused` comes with the reason. When the world says no, `on_done` has a `Result` that is not ok.
+- Save `Pass()` for each game. With that ticket somebody comes back as the same player, with the same company.
+- A guest first watches. `Do(StartCompany)` starts a company, `Join(company, password)` joins one, `Join(0)` watches again. Whoever started a company that still exists cannot start another one: they join it again, or the host closes it.
+- The list of players (`People()`, `Room()`) can be a moment earlier than the world: look up a company before you use it.
+- `on_new_world` can come again later: when the worlds became different, or when the host began another one. Never keep pointers into the old world.
+
+## Together and against each other
+
+- Several players can work for one company. They have the same money and rights. `History()` tells who did what. Undo is for each player.
+- A company is open, has a password, or only lets in who is invited. That last one is the standard. Whoever was in it can come back, unless the host made them watch.
+- The host puts the player and the company into each command, so nobody can act for somebody else. The world itself checks what belongs to whom.
+- `ForHost(command)` tells which commands only the host may give.
+- When somebody joins, undo ends for everybody (`Settle`), because the newcomer does not know what there was to undo.
+
+## The same world
+
+Twice in a second the host sends the fingerprint of a small piece (`World::Piece`), and all pieces have their turn in 48 seconds. Money and trains come back much more often. A guest whose piece differs gets the world again by itself, and `Report()` has a text for the makers. The fourth time within ten minutes the guest is asked to leave. This should never happen: when it does, a rule depends on something that is not in the world. See borders.md.
+
+## Strangers
+
+- A message that cannot be read, is too large, or comes at the wrong moment ends the line. Texts must be good UTF-8 without hidden signs. No list has more than 400 parts.
+- Commands wait in a row for each player, and everybody has a turn. The host works at most 15 ms on them in a frame, and a quarter of a second in each second for one player.
+- Two wrong passwords are free. After that an address waits longer each time, up to a minute.
+- Passwords use PBKDF2 with 600,000 rounds, and the exchange of SCRAM (RFC 5802): both sides prove that they know the password, and nobody who listens can use the answer again.
+- Who says nothing for 15 seconds is dropped. Who stays more than 20 seconds behind gets a warning, and has to leave after a minute.
+
+## Trying it
+
+`online_test` runs a host and guests in one program, with slow lines that cut everything in odd pieces: `join`, `companies`, `trouble`, `strangers`, `together`, `nonsense` (thousands of commands with impossible values) and `large`. Two real computers with a real line have not been tried yet.

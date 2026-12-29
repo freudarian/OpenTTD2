@@ -1,0 +1,77 @@
+rival coal-baron
+name The coal baron
+maker Riverfold
+version 1
+about Wants every mine on the map, and looks at towns only when there is nothing left to dig.
+
+keep likes = ["coal", "oil", "iron-ore", "copper-ore", "stone", "gold"]
+keep mines = 0         # how many lines it has built for them
+
+on start
+    call_me("Blackstone Coal")
+end
+
+# What an idea is worth to this rival: the profit in per cent of the cost.
+function score(idea)
+    let s = idea_profit(idea) * 100 / most(idea_cost(idea), 1)
+    # Trains are a matter of honour.
+    if idea_kind(idea) == "train"
+        s = s * 3 / 2
+    end
+    return s
+end
+
+# The best one that earns at least so many per cent. 0: there is none.
+function best_of(list, points)
+    let best = 0
+    for idea in list
+        if score(idea) >= points
+            best = idea
+            points = score(idea) + 1
+        end
+    end
+    return best
+end
+
+on think
+    # Money for a bad month stays in the bank.
+    if count(lines()) > 0 and can_spend() < 400_000
+        return
+    end
+    # First everything that comes out of the ground, also when it earns little.
+    let best = 0
+    let points = 0
+    for cargo in likes
+        let one = best_of(ideas(cargo: cargo, most: 10), 5)
+        if one != 0 and score(one) > points
+            best = one
+            points = score(one)
+        end
+    end
+    # Only then the people, but not in every town at once.
+    if best == 0 and random(20) == 0
+        best = best_of(ideas(most: 40), 12)
+    end
+    if best != 0
+        choose(best)
+    end
+end
+
+on built(line)
+    if has(likes, line_cargo(line))
+        mines = mines + 1
+    end
+    log(line_kind(line) + " with " + line_cargo(line) + ": " + name(line_from(line)) + " to " + name(line_to(line)))
+end
+
+on year
+    # What lost money for two years goes away.
+    for line in lines()
+        if line_profit(line) < 0 and random(2) == 0
+            close_line(line)
+        end
+    end
+    if loan(me()) > 0 and cash(me()) > 2_000_000
+        repay(cash(me()) - 1_500_000)
+    end
+end

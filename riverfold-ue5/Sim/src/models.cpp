@@ -1,0 +1,140 @@
+// Riverfold: engines and wagons that can be bought. All names and numbers are chosen for Riverfold.
+//
+// The first train for coal, a Kestrel with 8 wagons, costs 600,000, carries 176 tonnes and runs for 80,000 a year.
+// The test "firstline" of the economy needs that. Later models earn more for each metre of track, not for each cent.
+#include "own.h"
+#include "rv/tuning.h"
+
+namespace rv {
+
+using namespace tune;
+
+static constexpr uint32_t Looks(std::initializer_list<CargoLook> all) { uint32_t bits = 0; for (CargoLook l : all) bits |= 1u << int(l); return bits; }
+
+const std::vector<TrainModel> &OwnTrains()
+{
+	constexpr int64_t K = 100000; // A thousand, in cents.
+	constexpr Cargo NO = NOTHING;
+	constexpr uint32_t BOX = Looks({CargoLook::Bags, CargoLook::Crates, CargoLook::Sacks, CargoLook::Safe}), OPEN = Looks({CargoLook::Heap}), FLAT = Looks({CargoLook::Logs, CargoLook::Stack, CargoLook::Rolls, CargoLook::Containers});
+	constexpr uint32_t TANK = Looks({CargoLook::Tank}), PEN = Looks({CargoLook::Animals}), HOPPER = Looks({CargoLook::Sacks});
+	/* Name, about, engine, cab, years of sale, life, price, a year of running, km/h, kW, kN, tonnes, length, pivot, reliability, cargo, room, loading, looks, track, partner. */
+	static const std::vector<TrainModel> all{
+		{"Kestrel", "Steam. Good at everything, best at nothing.", true, false, 1890, 1958, 24, 320 * K, 56 * K, 75, 450, 110, 62, 123, 39, 780, NO, 0, 0, 0, Rail::Plain, -1},
+		{"Molehill", "Small steam engine for short lines and yards.", true, false, 1890, 1950, 26, 210 * K, 36 * K, 55, 260, 70, 38, 96, 26, 800, NO, 0, 0, 0, Rail::Plain, -1},
+		{"Badger", "Heavy steam engine for long coal trains and steep hills.", true, false, 1922, 1965, 24, 480 * K, 82 * K, 65, 900, 210, 108, 192, 62, 760, NO, 0, 0, 0, Rail::Plain, -1},
+		{"Marigold", "Fast steam engine for expresses.", true, false, 1931, 1966, 22, 560 * K, 90 * K, 125, 1200, 140, 118, 198, 66, 740, NO, 0, 0, 0, Rail::Plain, -1},
+		{"Lantern", "Diesel railcar: carries people, and turns around quickly.", true, true, 1934, 1972, 22, 290 * K, 40 * K, 90, 220, 45, 34, 190, 65, 770, Cargo::People, 64, 8, 0, Rail::Plain, -1},
+		{"Juniper", "Diesel with a cab at both ends, for all kinds of trains.", true, true, 1956, 1996, 25, 520 * K, 66 * K, 110, 950, 220, 76, 152, 48, 800, NO, 0, 0, 0, Rail::Plain, -1},
+		{"Granite", "Very strong diesel for the heaviest trains.", true, true, 1964, 2012, 25, 780 * K, 94 * K, 100, 2200, 400, 122, 198, 66, 800, NO, 0, 0, 0, Rail::Plain, -1},
+		{"Comet", "Fast diesel for expresses.", true, true, 1976, 2022, 22, 900 * K, 100 * K, 200, 1750, 150, 72, 178, 58, 790, NO, 0, 0, 0, Rail::Plain, -1},
+		{"Tundra", "Modern diesel, strong and quiet.", true, true, 1998, 9999, 26, 1150 * K, 104 * K, 140, 3200, 480, 128, 200, 67, 860, NO, 0, 0, 0, Rail::Plain, -1},
+		{"Breeze", "Two coaches with a cab at each end, always together.", true, true, 1988, 9999, 24, 420 * K, 38 * K, 150, 420, 60, 46, 198, 66, 850, Cargo::People, 76, 16, 0, Rail::Plain, 9},
+
+		{"Coach", "Wooden seats, brass lamps.", false, false, 1890, 1955, 30, 45 * K, 4 * K, 90, 0, 0, 24, 187, 61, 1000, Cargo::People, 60, 6, 0, Rail::Plain, -1},
+		{"Coal wagon", "For coal, ore, stone and sand.", false, false, 1890, 1962, 34, 35 * K, 3 * K, 75, 0, 0, 9, 104, 29, 1000, Cargo::Coal, 22, 6, OPEN, Rail::Plain, -1},
+		{"Grain wagon", "High sides, and a cover against the rain.", false, false, 1890, 1962, 34, 36 * K, 3 * K, 75, 0, 0, 10, 116, 35, 1000, Cargo::Grain, 22, 6, HOPPER, Rail::Plain, -1},
+		{"Van", "Closed and dry, for mail, food and goods.", false, false, 1890, 1960, 32, 38 * K, 3 * K, 80, 0, 0, 11, 110, 32, 1000, Cargo::Goods, 18, 4, BOX, Rail::Plain, -1},
+		{"Flat wagon", "For wood, steel and everything long.", false, false, 1890, 1962, 34, 32 * K, 3 * K, 75, 0, 0, 8, 120, 38, 1000, Cargo::Wood, 22, 5, FLAT, Rail::Plain, -1},
+		{"Tank wagon", "For everything that flows.", false, false, 1890, 1964, 32, 42 * K, 4 * K, 75, 0, 0, 11, 104, 29, 1000, Cargo::Oil, 21, 7, TANK, Rail::Plain, -1},
+		{"Cattle wagon", "Fresh air and straw.", false, false, 1890, 1968, 30, 34 * K, 3 * K, 75, 0, 0, 10, 110, 32, 1000, Cargo::Animals, 20, 4, PEN, Rail::Plain, -1},
+
+		{"Panorama coach", "Large windows and soft seats.", false, false, 1952, 1998, 30, 78 * K, 6 * K, 160, 0, 0, 32, 198, 66, 1000, Cargo::People, 72, 10, 0, Rail::Plain, -1},
+		{"Steel hopper", "Opens below, so it is empty in a moment.", false, false, 1958, 9999, 34, 66 * K, 5 * K, 100, 0, 0, 18, 140, 46, 1000, Cargo::Coal, 46, 14, OPEN, Rail::Plain, -1},
+		{"Grain hopper", "Round roof, large mouth.", false, false, 1960, 9999, 34, 68 * K, 5 * K, 100, 0, 0, 18, 150, 50, 1000, Cargo::Grain, 46, 14, HOPPER, Rail::Plain, -1},
+		{"Sliding van", "Walls that slide away for quick loading.", false, false, 1957, 9999, 32, 72 * K, 5 * K, 110, 0, 0, 19, 160, 53, 1000, Cargo::Goods, 38, 9, BOX, Rail::Plain, -1},
+		{"Long flat", "For wood, steel and containers.", false, false, 1959, 9999, 34, 60 * K, 5 * K, 110, 0, 0, 16, 180, 60, 1000, Cargo::Wood, 48, 12, FLAT, Rail::Plain, -1},
+		{"Long tank", "Shiny outside, spotless inside.", false, false, 1961, 9999, 32, 80 * K, 6 * K, 105, 0, 0, 20, 150, 50, 1000, Cargo::Oil, 46, 15, TANK, Rail::Plain, -1},
+		{"Straw car", "Two floors for animals.", false, false, 1964, 9999, 30, 62 * K, 5 * K, 105, 0, 0, 17, 160, 53, 1000, Cargo::Animals, 42, 9, PEN, Rail::Plain, -1},
+		{"Swift coach", "Quiet, cool, and quick at the doors.", false, false, 1992, 9999, 28, 140 * K, 9 * K, 200, 0, 0, 36, 198, 66, 1000, Cargo::People, 82, 18, 0, Rail::Plain, -1},
+
+		{"Bluebell", "Electric. Pulls hard and gets going quickly. Needs wires.", true, true, 1928, 1975, 32, 540 * K, 44 * K, 100, 1300, 200, 82, 148, 46, 830, NO, 0, 0, 0, Rail::Electric, -1},
+		{"Thistle", "Heavy electric engine for mountains. Needs wires.", true, true, 1953, 2005, 32, 860 * K, 62 * K, 120, 3600, 390, 112, 184, 60, 840, NO, 0, 0, 0, Rail::Electric, -1},
+		{"Larkspur", "Fast electric engine for expresses. Needs wires.", true, true, 1974, 9999, 30, 1240 * K, 78 * K, 220, 5200, 270, 84, 180, 58, 860, NO, 0, 0, 0, Rail::Electric, -1},
+
+		/* A monorail train sits on a beam. Its wagons are short of nothing but patience: freight goes at half the speed of people. */
+		{"Heron", "Monorail for expresses, on rubber tyres. Climbs well.", true, true, 1984, 2019, 26, 1580 * K, 112 * K, 260, 4600, 300, 58, 186, 62, 830, NO, 0, 0, 0, Rail::Monorail, -1},
+		{"Buffalo", "Strong monorail for heavy goods.", true, true, 1988, 9999, 28, 1720 * K, 118 * K, 180, 6000, 480, 88, 194, 65, 840, NO, 0, 0, 0, Rail::Monorail, -1},
+		{"Damselfly", "Two monorail coaches with a cab at each end, always together.", true, true, 1991, 9999, 25, 760 * K, 54 * K, 220, 1500, 120, 40, 198, 66, 850, Cargo::People, 80, 22, 0, Rail::Monorail, 30},
+		{"Peregrine", "The fastest monorail, with a long nose.", true, true, 2003, 9999, 26, 2150 * K, 132 * K, 320, 7400, 330, 62, 198, 66, 850, NO, 0, 0, 0, Rail::Monorail, -1},
+		{"Beam coach", "Rides high, with a view over the hedges.", false, false, 1984, 9999, 28, 190 * K, 11 * K, 320, 0, 0, 30, 198, 66, 1000, Cargo::People, 86, 22, 0, Rail::Monorail, -1},
+		{"Beam hopper", "Two tubs, one on each side of the beam.", false, false, 1988, 9999, 32, 98 * K, 7 * K, 180, 0, 0, 17, 150, 50, 1000, Cargo::Coal, 50, 18, OPEN, Rail::Monorail, -1},
+		{"Beam silo", "For grain and everything that must stay dry.", false, false, 1988, 9999, 32, 100 * K, 7 * K, 180, 0, 0, 17, 160, 53, 1000, Cargo::Grain, 50, 18, HOPPER, Rail::Monorail, -1},
+		{"Beam van", "For mail, food and goods in a hurry.", false, false, 1984, 9999, 30, 110 * K, 7 * K, 260, 0, 0, 18, 170, 56, 1000, Cargo::Goods, 42, 13, BOX, Rail::Monorail, -1},
+		{"Beam flat", "For wood, steel and containers.", false, false, 1988, 9999, 32, 92 * K, 7 * K, 180, 0, 0, 15, 180, 60, 1000, Cargo::Wood, 52, 16, FLAT, Rail::Monorail, -1},
+		{"Beam tank", "A long tank that hangs low.", false, false, 1988, 9999, 32, 112 * K, 8 * K, 180, 0, 0, 19, 160, 53, 1000, Cargo::Oil, 50, 19, TANK, Rail::Monorail, -1},
+		{"Beam stable", "Soft springs, so the animals sleep.", false, false, 1988, 9999, 30, 96 * K, 7 * K, 180, 0, 0, 16, 170, 56, 1000, Cargo::Animals, 46, 12, PEN, Rail::Monorail, -1},
+
+		/* Maglev: nothing touches the track. Dear to buy, nothing wears out, and faster than any wheel. */
+		{"Moonbeam", "Maglev for expresses. Floats a hand above its track.", true, true, 2010, 9999, 30, 2900 * K, 165 * K, 430, 11000, 420, 54, 196, 66, 860, NO, 0, 0, 0, Rail::Maglev, -1},
+		{"Whisper", "Two floating coaches with a cab at each end, always together.", true, true, 2014, 9999, 28, 1350 * K, 78 * K, 360, 3600, 170, 38, 198, 66, 870, Cargo::People, 84, 28, 0, Rail::Maglev, 40},
+		{"Glacier", "Maglev for heavy goods. Slow to look at, hard to stop.", true, true, 2016, 9999, 30, 3100 * K, 172 * K, 280, 13000, 640, 82, 198, 66, 870, NO, 0, 0, 0, Rail::Maglev, -1},
+		{"Meteor", "The fastest thing on the ground.", true, true, 2029, 9999, 30, 3900 * K, 195 * K, 500, 16500, 480, 56, 198, 66, 880, NO, 0, 0, 0, Rail::Maglev, -1},
+		{"Glide coach", "So smooth that a coin stays on its edge.", false, false, 2010, 9999, 30, 270 * K, 14 * K, 500, 0, 0, 26, 198, 66, 1000, Cargo::People, 90, 28, 0, Rail::Maglev, -1},
+		{"Glide hopper", "Closed above, so that nothing blows away.", false, false, 2016, 9999, 34, 150 * K, 9 * K, 280, 0, 0, 14, 160, 53, 1000, Cargo::Coal, 54, 24, OPEN, Rail::Maglev, -1},
+		{"Glide silo", "For grain, and as clean as a kitchen.", false, false, 2016, 9999, 34, 152 * K, 9 * K, 280, 0, 0, 14, 170, 56, 1000, Cargo::Grain, 54, 24, HOPPER, Rail::Maglev, -1},
+		{"Glide van", "For mail, food and goods that cannot wait.", false, false, 2010, 9999, 32, 165 * K, 9 * K, 430, 0, 0, 15, 180, 60, 1000, Cargo::Goods, 46, 18, BOX, Rail::Maglev, -1},
+		{"Glide flat", "For wood, steel and containers, under a hood.", false, false, 2016, 9999, 34, 145 * K, 9 * K, 280, 0, 0, 13, 190, 63, 1000, Cargo::Wood, 56, 22, FLAT, Rail::Maglev, -1},
+		{"Glide tank", "Round and shiny as a drop.", false, false, 2016, 9999, 34, 170 * K, 10 * K, 280, 0, 0, 16, 170, 56, 1000, Cargo::Oil, 54, 26, TANK, Rail::Maglev, -1},
+		{"Glide stable", "Straw, warm air and no bumps.", false, false, 2016, 9999, 32, 148 * K, 9 * K, 280, 0, 0, 13, 180, 60, 1000, Cargo::Animals, 50, 16, PEN, Rail::Maglev, -1},
+	};
+	return all;
+}
+
+const Ride &RideOf(Rail needs)
+{
+	const Rail like = SpecOf(needs).like;
+	return like == Rail::Monorail ? ON_BEAM : like == Rail::Maglev ? ON_MAGNETS : ON_RAILS;
+}
+
+bool OnSale(const TrainModel &m, int32_t year) { return year >= m.from && year <= m.until; }
+
+int32_t RoomFor(const TrainModel &m, Cargo kind)
+{
+	if (m.room == 0 || !m.Takes(kind)) return 0;
+	if (kind == m.load) return m.room;
+	/* The same weight, but light things fill it before that. */
+	return int32_t(std::clamp<int64_t>(int64_t(m.room) * SpecOf(m.load).kilograms / std::max(1, SpecOf(kind).kilograms), 1, m.room * 2));
+}
+
+int32_t AllowedReliability(const TrainModel &m, int32_t year, int32_t age)
+{
+	int64_t r = m.reliability * 1000;
+	if (int young = year - m.from; young < TEETHING_YEARS && young >= 0 && m.from > 1900) r = r * (750 + 250 * young / TEETHING_YEARS) / 1000;
+	if (year > m.until) r -= std::min(year - m.until, 20) * 8000;       // Nobody makes parts for it any more.
+	if (age > m.life) r -= std::min<int64_t>(age - m.life, 12) * 40000;
+	return int32_t(std::max<int64_t>(r, 150000));
+}
+
+void RealTrain::Refresh()
+{
+	Made m;
+	m.kmh = m.engine_kmh = 9999;
+	int64_t kilograms = 0;
+	for (const RailCar &c : this->cars) {
+		const TrainModel &x = TrainModels()[c.model];
+		m.length += x.length / 10.0;
+		kilograms += x.tonnes * 1000;
+		if (x.kmh > 0) m.kmh = std::min(m.kmh, x.kmh);
+		if (x.kmh > 0 && x.engine) m.engine_kmh = std::min(m.engine_kmh, x.kmh);
+		m.power += x.power; m.pull += x.pull;
+		if (&c == &this->cars.front() || Carries(x.needs, m.needs)) m.needs = x.needs; // All were bought on one track, so one of them asks the most.
+	}
+	for (const Hold &h : this->holds) for (const Packet &p : h.load.packets) kilograms += int64_t(p.amount) * SpecOf(p.kind).kilograms;
+	m.mass = double(kilograms);
+	if (!this->cars.empty()) {
+		/* A driver at both ends: an engine there that looks outwards, or one with two cabs. */
+		auto cab = [](const RailCar &c, bool outwards) { const TrainModel &x = TrainModels()[c.model]; return x.engine && (x.cab || outwards); };
+		m.cab = cab(this->cars.front(), !this->cars.front().turned) && cab(this->cars.back(), this->cars.back().turned);
+	}
+	this->made = m;
+	this->kmh = m.kmh;
+}
+
+std::string RealTrain::WhyNot() const
+{
+	if (this->cars.empty()) return "This train is empty.";
+	for (const RailCar &c : this->cars) if (TrainModels()[c.model].engine) return this->made.length > TRAIN_LONGEST + 0.05 ? "This train is too long." : "";
+	return "This train has no engine.";
+}
+
+} // namespace rv

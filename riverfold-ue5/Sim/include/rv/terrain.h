@@ -1,5 +1,6 @@
 // Riverfold: the land of the whole 32 x 32 km region.
 #pragma once
+#include "rv/archive.h"
 #include "rv/math.h"
 #include <array>
 #include <atomic>
@@ -9,6 +10,9 @@
 
 namespace rv {
 
+class MapPlan;
+struct FloodFront;
+
 constexpr int REGION_HALF = 16000;                 ///< The region runs from -16,000 to 16,000 m.
 constexpr int TILE = 64;                           ///< Edited land is kept in tiles of 64 m, with a height for each metre.
 constexpr int TILE_COUNT = 2 * REGION_HALF / TILE; ///< Tiles along one side.
@@ -17,56 +21,130 @@ constexpr int TILE_COUNT = 2 * REGION_HALF / TILE; ///< Tiles along one side.
 struct LandTile {
 	std::array<float, TILE * TILE> height;
 	std::array<uint8_t, TILE * TILE> keep; ///< 255 below a road or track, where brushes do nothing.
+	/** The level of water that did not come from the map: canals and floods. BY_MAP: as the map says. DRY: none, though the map would have some. Null: BY_MAP everywhere. */
+	using Levels = std::array<float, TILE * TILE>;
+	std::shared_ptr<const Levels> water;
+	static constexpr float BY_MAP = 1e9f, DRY = -1e9f;
 };
 
 struct LandRect { int x0, y0, x1, y1; }; ///< Metres. The end is included.
+using TilePtr = std::shared_ptr<const LandTile>;
+/** One tile in few bytes: only what differs from the map. */
+void SaveTile(Saver &s, const MapPlan &map, int tile, const LandTile &land);
+bool LoadTile(Loader &l, const MapPlan &map, int tile, LandTile &land);
+struct LandChange { int tile; TilePtr before, after; }; ///< Without a tile the land is as it was generated.
+LandRect TileRect(int tile);
+struct Triangle { Vec3 a, b, c; };
 
-enum class Brush : uint8_t { Raise, Lower, Smooth, Flatten };
+/** Terrace: level steps, each as high as the level given to Apply(). Cliff: the same with walls of bare rock between them.
+ * Beach: ground near the height of the water, which is the level, slides into a gentle shore. */
+enum class Brush : uint8_t { Raise, Lower, Smooth, Flatten, Slope, Terrace, Cliff, Beach, COUNT };
+/** For Brush::Slope: the land goes evenly from the height of a to that of b, and stays level beyond them. */
+struct Ramp { Vec3 a, b; };
 
 /** What grows or lies on the land, each from 0 to 1. */
-struct Cover { float forest, farm, sand, town; };
+struct Cover { float forest, farm, sand, town, rock, marsh, snow, desert, jungle; };
 
 /** A line on the ground that the land must follow. */
 struct Corridor {
-	std::vector<Vec3> line; ///< Points about 1 m apart.
+	std::vector<Vec3> line; ///< Points at most 2 m apart.
+	std::vector<uint8_t> bridge; ///< Leave the land alone at these points.
 	double half_width;      ///< Flat part on each side.
 	double drop;            ///< How far the land lies below the line.
-	bool bridges = false;   ///< Leave the land alone where the line is high above it.
+	bool old = false;       ///< It is already there: land that is closest to it stays as it is.
 };
+
+/** The bed of a canal, along its line. */
+struct Channel {
+	struct Point { Vec2 p; double level, bed, half; bool dig, banks; double fill; double margin = 0.5; }; ///< Heights of the water and the bed, and half the width of the water. Fill: of the ground beside it. Banks: false in water that is there already. Margin: how far the ditch goes past the water.
+	std::vector<Point> points; ///< At most 2 m apart.
+};
+
+/** The land beside a line with a wall. */
+struct WallBed {
+	struct Point { Vec2 p, dir; double level; double beyond; bool joins, start; }; ///< Of the middle of the line. Beyond: metres past the end of the wall, or before its start. Joins: another wall is there already.
+	std::vector<Point> points; ///< At most 2 m apart.
+	double side;               ///< 1: to the left, -1: to the right.
+	double from, wide;         ///< Metres from the middle to the side of the line, and to the wall.
+	bool steps;
+	bool Holds(Vec2 p, double &level) const; ///< Whether this is land behind the wall, and its height.
+};
+
+/** Flat ground below a building. */
+struct Pad { Vec2 p; double turn, half_width, half_depth, z; }; ///< The width lies across the direction of turn.
 
 /** Runs work(0) to work(count - 1), possibly at the same time. */
 using Parallel = std::function<void(int count, const std::function<void(int)> &work)>;
 
 class Terrain {
 public:
-	explicit Terrain(uint32_t seed);
+	static constexpr double NO_WATER = -1e9;
+
+	explicit Terrain(uint32_t seed);                    ///< The test region.
+	explicit Terrain(std::shared_ptr<const MapPlan> map); ///< A new map.
 
 	double Generated(double x, double y) const;     ///< Land before any edit.
 	float Sample(int x, int y) const;               ///< Height at a whole metre. Safe on any thread.
 	double Height(double x, double y) const;        ///< Height between the whole metres.
 	uint8_t Kept(int x, int y) const;
 	Cover CoverAt(double x, double y, double height) const;
-	double RiverY(double x) const;                  ///< Middle of the river.
+	double RiverY(double x) const;                  ///< Middle of the river. Only in the test region.
+	/** Height of the river, lake or sea above this ground, or NO_WATER. */
+	double Water(double x, double y, double ground) const;
+	/** The same, with the ground as it is here. */
+	double Water(double x, double y) const { return this->Water(x, y, this->Height(x, y)); }
+	Vec2 Reach() const { return this->half; }       ///< The land that players can use runs from -Reach() to Reach().
+	const MapPlan *Map() const { return this->map.get(); } ///< Null in the test region.
 	double RiverDistance(double x, double y) const;
 
 	/**
 	 * Use a brush for a short time. The result does not depend on the number of frames in that time.
-	 * @param level Height for Brush::Flatten.
-	 * @return The metres that changed.
+	 * @param level Height for Brush::Flatten, see Brush for the others.
+	 * @param log Gets each tile that changed.
 	 */
-	LandRect Apply(Brush brush, double x, double y, double radius, double strength, double seconds, double level, const Parallel &parallel);
+	void Apply(Brush brush, double x, double y, double radius, double strength, double seconds, double level, const Parallel &parallel, std::vector<LandChange> &log, const Ramp &ramp = {});
 
-	void Shape(const std::vector<Corridor> &corridors, const Parallel &parallel); ///< Fit the land to roads and tracks.
+	/** Fits the land to roads and tracks. Ground below other roads and tracks stays as it is. */
+	void Shape(const std::vector<Corridor> &corridors, const Parallel &parallel, std::vector<LandChange> &log);
+	/** Digs these canals and fills them with water. The ground beside them was made by Shape. */
+	void Dig(const std::vector<Channel> &canals, const Parallel &parallel, std::vector<LandChange> &log);
+	/** After a brush: low land stays dry until water reaches it. Gives the places where water comes in. @param log What the brush changed. */
+	void Shore(const Parallel &parallel, std::vector<FloodFront> &fronts, std::vector<LandChange> &log);
+	/** After land came back as it was: the same for low land beside water that ran in. */
+	void Refill(const std::vector<int> &tiles, std::vector<FloodFront> &fronts) const;
+	/** Water that runs along a river falls with it: the level that a flood gets in this block. */
+	float Falls(int32_t block, float level) const;
+	/** Lets water run on by one block from each front, and gives the new fronts. @param left Blocks that water above the sea may still fill. */
+	std::vector<FloodFront> Spread(const std::vector<FloodFront> &fronts, int32_t &left, std::vector<LandChange> &log);
+	/** Takes the water of a canal away again, and fills the ditch. */
+	void Drain(const std::vector<Channel> &canals, std::vector<LandChange> &log);
+	/** Makes the ground below buildings flat, with a short bank. Ground below roads stays. @param only_keep Changes no heights, only where brushes may work. */
+	void Level(const std::vector<Pad> &pads, bool only_keep, const Parallel &parallel, std::vector<LandChange> &log);
+	/** Fills the land between lines and their walls, and gives the land in front its old shape back. @param before Tiles as they were before those lines were built. @param lines Their beds stay as they are. @param front Only the land in front. */
+	void Embank(const std::vector<WallBed> &beds, const std::map<int, TilePtr> &before, const std::vector<Corridor> &lines, bool front, const Parallel &parallel, std::vector<LandChange> &log);
+	/** Takes away land that would come through these triangles. */
+	void Clear(const std::vector<Triangle> &triangles, double below, std::vector<LandChange> &log);
+	/** Works out again where brushes may work, after something is gone. Give everything that is near. */
+	void Release(const std::vector<int> &tiles, const std::vector<Corridor> &corridors, std::vector<LandChange> &log);
+	bool Restore(const std::vector<LandChange> &changes, std::vector<int> &tiles); ///< Undoes changes, unless the land changed again after them.
+	uint64_t Digest(size_t first = 0, size_t step = 1) const; ///< Of all land that was changed, or only of each so many tiles.
+	bool Prepare(int tile); ///< Works out the heights of a tile that nobody changed yet. Then changing it takes less time. False: that was done before.
+	std::vector<std::pair<int, TilePtr>> Edited() const;           ///< All land that differs from the map.
+	TilePtr At(int tile) const { return this->tiles[size_t(tile)].load(std::memory_order_acquire); } ///< Null when nobody changed it.
+	void Load(int tile, TilePtr now);                              ///< Only while a game is being loaded.
+	static std::vector<int> TilesAround(const Corridor &corridor);
 
 	void SetTown(Vec2 centre, double radius) { this->town = centre; this->town_radius = radius; }
 	size_t EditedTiles() const { return this->edited.load(); }
 
 private:
-	using TilePtr = std::shared_ptr<const LandTile>;
 	TilePtr Find(int tx, int ty) const;
 	std::shared_ptr<LandTile> CopyOrGenerate(int tx, int ty) const;
+	void Put(int tile, TilePtr now, std::vector<LandChange> &log);
 
 	uint32_t seed;
+	std::shared_ptr<const MapPlan> map;
+	Vec2 half{REGION_HALF, REGION_HALF};
 	Vec2 town{1e9, 1e9};
 	double town_radius = 1;
 	std::vector<std::atomic<TilePtr>> tiles;

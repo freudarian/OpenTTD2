@@ -1,0 +1,337 @@
+// Riverfold: saving a whole game, and loading it again. See Docs/saving.md.
+#include "rv/addon.h"
+#include "rv/save.h"
+#include <cstring>
+#include <fstream>
+
+namespace rv {
+
+/* A save: 8 letters, the version (4 bytes), then sections. A section: 4 letters, its size (8 bytes), its seal (8 bytes), its bytes. The first one is the card. */
+static constexpr char LETTERS[] = "RIVERFLD";
+static constexpr size_t FIRST = 12, HEAD = 20;
+static constexpr int LAND_PARTS = 16;
+static const char *const DAMAGED = "This saved game is damaged. Try the save before it.";
+
+std::shared_ptr<const Frozen> World::Freeze() const
+{
+	if (!this->map) return nullptr;
+	std::map<uint8_t, uint32_t> train_of;
+	for (auto [player, train] : this->train_of) train_of[player] = uint32_t(train);
+	return std::make_shared<const Frozen>(Frozen{this->map, this->map_digest, this->tick, this->town, this->land.Edited(), this->net, this->trains, train_of, this->Trees(), this->scars, *this->economy, *this->towns, *this->stations, *this->railway, this->traffic->Copy(), this->ships->Copy(), this->planes->Copy(), this->spots, this->lands, this->signs, this->next_sign, this->kept, this->locks, this->leaves, this->flood, this->story, this->disasters, this->rivals, this->scripts, &Goods(), uint8_t(this->railway->Waits(this->stations->Plan()) + 2 * this->traffic->Waits(this->stations->Plan()) + 4 * this->ships->Waits(this->stations->Plan()) + 8 * this->planes->Waits(this->stations->Plan()))});
+}
+
+World::World(std::shared_ptr<const MapPlan> plan) : land(plan), map(std::move(plan)), map_digest(map->Digest()), economy(std::make_unique<Economy>(0, Settings{}, Area{})), towns(std::make_unique<Towns>()), stations(std::make_unique<Stations>(0)), railway(std::make_unique<Railway>(0)), traffic(std::make_unique<Traffic>(0)), ships(std::make_unique<Ships>(0)), planes(std::make_unique<Planes>(0)), woods(std::make_unique<Woods>(map)), houses(std::make_shared<const std::vector<House>>()) {}
+
+Result World::Run(uint8_t, const Settle &, const Parallel &)
+{
+	this->past.clear();
+	this->again.clear();
+	Result r;
+	r.ok = true;
+	return r;
+}
+
+/** Small bumps are not in the digest of a map, so these heights are compared as well. */
+static uint64_t HeightsOf(const MapPlan &map)
+{
+	Hasher h;
+	const Vec2 half = map.Half();
+	for (int j = 0; j < 24; j++) for (int i = 0; i < 24; i++) h.Number(map.Height(half.x * (i / 12.0 - 0.97), half.y * (j / 12.0 - 0.97)));
+	return h.hash;
+}
+
+/* ---------------------------------------------------------------- Writing */
+
+static void Section(std::vector<uint8_t> &out, const char *name, const std::vector<uint8_t> &bytes)
+{
+	Saver s;
+	for (int i = 0; i < 4; i++) s.Whole(uint8_t(name[i]), 1);
+	s.Whole(bytes.size(), 8);
+	s.Whole(SealOf(bytes.data(), bytes.size()), 8);
+	out.insert(out.end(), s.bytes.begin(), s.bytes.end());
+	out.insert(out.end(), bytes.begin(), bytes.end());
+}
+
+std::vector<uint8_t> Pack(const Frozen &game, SaveCard card, uint8_t company, const Parallel &parallel)
+{
+	const MapChoices &choices = game.map->Choices();
+	if (auto c = game.economy.companies.find(company); c != game.economy.companies.end()) { card.company = c->second.name; card.cash = c->second.cash; }
+	card.add_ons.clear();
+	for (const AddOn &a : game.goods->addons) card.add_ons.push_back({a.name, std::to_string(a.version)});
+	card.people = 0;
+	for (auto &[id, t] : game.towns.list) card.people += t.people;
+	card.towns = int32_t(game.towns.list.size());
+	card.day = game.economy.clock.calendar;
+	card.width = choices.width; card.depth = choices.depth;
+	card.climate = choices.climate;
+	card.ticks = game.tick;
+
+	std::vector<std::pair<std::string, std::function<void(Saver &)>>> jobs;
+	jobs.push_back({"card", [&](Saver &s) { s(card); }});
+	jobs.push_back({"map ", [&](Saver &s) {
+		s(choices);
+		s.Number(bool(choices.picture));
+		if (choices.picture) s(*choices.picture);
+		s.Whole(game.map_digest, 8);
+		s.Whole(HeightsOf(*game.map), 8);
+	}});
+	jobs.push_back({"main", [&](Saver &s) { s(game.tick, game.town.x, game.town.y, game.trains, game.train_of, game.spots); }});
+	if (!game.goods->used.empty()) jobs.push_back({"adds", [&](Saver &s) { s(game.goods->used); }}), jobs.push_back({"mine", [&](Saver &s) { for (int32_t n : game.goods->own) s(n); }});
+	jobs.push_back({"net ", [&](Saver &s) { game.net->Save(s); }});
+	jobs.push_back({"wood", [&](Saver &s) { s(*game.woods, game.scars); }});
+	jobs.push_back({"econ", [&](Saver &s) { s(game.economy); }});
+	jobs.push_back({"town", [&](Saver &s) { game.towns.Save(s); }});
+	jobs.push_back({"stop", [&](Saver &s) { s(game.stations); }});
+	jobs.push_back({"rail", [&](Saver &s) { s(game.railway); }});
+	jobs.push_back({"road", [&](Saver &s) { s(*game.traffic); }});
+	jobs.push_back({"ship", [&](Saver &s) { s(*game.ships); }});
+	jobs.push_back({"fly ", [&](Saver &s) { s(*game.planes); }});
+	jobs.push_back({"lock", [&](Saver &s) { s(game.locks, game.flood, game.waits); s.Since(3, game.leaves); }});
+	jobs.push_back({"tale", [&](Saver &s) { s(game.story, game.disasters); }});
+	jobs.push_back({"comp", [&](Saver &s) { s(game.rivals); }});
+	if (!game.scripts.all.empty()) jobs.push_back({"code", [&](Saver &s) { s(game.scripts); }});
+	jobs.push_back({"own ", [&](Saver &s) { s(*game.lands, game.signs, game.next_sign); s.Since(6, game.kept); }});
+	for (int part = 0; part < LAND_PARTS; part++) jobs.push_back({"land", [&, part](Saver &s) {
+		for (size_t i = size_t(part); i < game.tiles.size(); i += LAND_PARTS) {
+			s.Short(uint64_t(game.tiles[i].first) + 1);
+			SaveTile(s, *game.map, game.tiles[i].first, *game.tiles[i].second);
+		}
+		s.Short(0);
+	}});
+
+	std::vector<Saver> made(jobs.size());
+	parallel(int(jobs.size()), [&](int i) { jobs[size_t(i)].second(made[size_t(i)]); });
+	std::vector<uint8_t> out(LETTERS, LETTERS + 8);
+	for (int i = 0; i < 4; i++) out.push_back(uint8_t(SAVE_VERSION >> (8 * i)));
+	size_t size = out.size();
+	for (const Saver &s : made) size += HEAD + s.bytes.size();
+	out.reserve(size);
+	for (size_t i = 0; i < jobs.size(); i++) Section(out, jobs[i].first.c_str(), made[i].bytes);
+	return out;
+}
+
+/* ---------------------------------------------------------------- Reading */
+
+static uint64_t WholeAt(const std::vector<uint8_t> &bytes, size_t at, int size)
+{
+	uint64_t n = 0;
+	for (int i = 0; i < size; i++) n |= uint64_t(bytes[at + size_t(i)]) << (8 * i);
+	return n;
+}
+
+struct Slice { std::string name; std::vector<uint8_t> bytes; };
+
+/** Reads the section at a place, and goes on to the next one. */
+static bool NextSlice(const std::vector<uint8_t> &bytes, size_t &at, Slice &out)
+{
+	if (bytes.size() - at < HEAD) return false;
+	out.name.assign(bytes.begin() + long(at), bytes.begin() + long(at) + 4);
+	const uint64_t size = WholeAt(bytes, at + 4, 8), seal = WholeAt(bytes, at + 12, 8);
+	at += HEAD;
+	if (size > bytes.size() - at || SealOf(bytes.data() + at, size_t(size)) != seal) return false;
+	out.bytes.assign(bytes.begin() + long(at), bytes.begin() + long(at + size));
+	at += size_t(size);
+	return true;
+}
+
+bool ReadCard(const std::vector<uint8_t> &bytes, SaveCard &out, std::string &problem)
+{
+	if (bytes.size() < 8 || std::memcmp(bytes.data(), LETTERS, 8)) { problem = "This is not a saved game of Riverfold."; return false; }
+	problem = DAMAGED;
+	if (bytes.size() < FIRST) return false;
+	const uint32_t version = uint32_t(WholeAt(bytes, 8, 4));
+	if (version == 0) return false;
+	if (version > SAVE_VERSION) { problem = "A newer version of Riverfold made this saved game. Update the game to open it."; return false; }
+	size_t at = FIRST;
+	Slice first;
+	if (!NextSlice(bytes, at, first) || first.name != "card") return false;
+	Loader l(first.bytes);
+	l.version = version;
+	SaveCard card;
+	l(card);
+	if (!l.Good()) return false;
+	card.version = version;
+	out = std::move(card);
+	problem.clear();
+	return true;
+}
+
+std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel &parallel, std::string &problem, const MapProgress &progress, std::shared_ptr<const MapPlan> known)
+{
+	SaveCard card;
+	if (!ReadCard(bytes, card, problem)) return nullptr;
+	problem = DAMAGED;
+	std::map<std::string, std::vector<uint8_t>> parts;
+	std::vector<std::vector<uint8_t>> land;
+	for (size_t at = FIRST; at < bytes.size();) {
+		Slice s;
+		if (!NextSlice(bytes, at, s)) return nullptr;
+		if (s.name == "land") land.push_back(std::move(s.bytes)); else parts[s.name] = std::move(s.bytes);
+	}
+	for (const char *name : {"map ", "main", "net ", "wood", "econ", "town", "stop", "rail", "own "}) if (!parts.contains(name)) return nullptr;
+	if (land.size() != LAND_PARTS || (card.version >= 2 && !parts.contains("road"))) return nullptr;
+	auto read = [&](const char *name, const std::function<bool(Loader &)> &fill) {
+		Loader l(parts[name]);
+		l.version = card.version;
+		return fill(l) && l.Good() && l.AtEnd();
+	};
+
+	/* The add-ons come first, because everything else uses their models. */
+	std::vector<UsedAddOn> used;
+	if (parts.contains("adds") && !read("adds", [&](Loader &l) { l(used); return true; })) return nullptr;
+	Catalog::Counts own{28, 17, 12, 12}; // As in the last version that did not write them down.
+	if (parts.contains("mine") && !read("mine", [&](Loader &l) { for (int32_t &n : own) l(n); return true; })) return nullptr;
+	if (std::vector<AddOnProblem> wrong; !UseAddOns(used, wrong, used.empty() ? nullptr : &own)) {
+		if (!wrong.empty()) problem = wrong[0].addon.empty() ? wrong[0].text : "The add-on \"" + wrong[0].addon + "\" does not work with this version of Riverfold. " + wrong[0].text;
+		return nullptr;
+	}
+
+	/* The map comes from the choices again. */
+	MapChoices choices;
+	if (card.version < 2) choices.rules = 1;
+	uint64_t digest = 0, heights = 0;
+	bool ok = read("map ", [&](Loader &l) {
+		l(choices);
+		bool picture = false;
+		l(picture);
+		if (picture) { auto p = std::make_shared<HeightPicture>(); l(*p); choices.picture = p; }
+		digest = l.Whole(8);
+		heights = l.Whole(8);
+		return true;
+	});
+	if (!ok || !choices.Problem().empty()) return nullptr;
+	std::shared_ptr<const MapPlan> map = known;
+	if (!map || map->Digest() != digest) map = MapPlan::Make(choices, parallel, progress);
+	if (!map) { problem.clear(); return nullptr; }
+	if (map->Digest() != digest || HeightsOf(*map) != heights) { problem = "This version of Riverfold makes another land than the one that this game was saved with."; return nullptr; }
+
+	std::unique_ptr<World> w(new World(map));
+	std::atomic<bool> good = true;
+	std::vector<std::vector<std::pair<int, TilePtr>>> tiles(land.size());
+	uint8_t waits = 0;
+	std::vector<std::function<bool()>> jobs{
+		[&] {
+			std::map<uint8_t, uint32_t> train_of;
+			if (!read("main", [&](Loader &l) { l(w->tick, w->town.x, w->town.y, w->trains, train_of, w->spots); return true; })) return false;
+			for (auto [player, train] : train_of) { if (train >= w->trains.size()) return false; w->train_of[player] = train; }
+			return true;
+		},
+		[&] { auto net = std::make_shared<Network>(); bool fine = read("net ", [&](Loader &l) { return net->Load(l); }); w->net = net; return fine; },
+		[&] { return read("wood", [&](Loader &l) { l(*w->woods, w->scars); return true; }); },
+		[&] { return read("econ", [&](Loader &l) { l(*w->economy); return l.Good() && w->economy->Loaded(); }); },
+		[&] { return read("town", [&](Loader &l) { return w->towns->Load(l); }); },
+		[&] { return read("stop", [&](Loader &l) { l(*w->stations); return l.Good() && w->stations->Healthy(); }); },
+		[&] { auto lands = std::make_shared<Lands>(); const bool fine = read("own ", [&](Loader &l) { l(*lands, w->signs, w->next_sign); l.Since(6, w->kept); return lands->Healthy(); }); w->lands = lands; return fine; },
+		[&] { return !parts.contains("road") || read("road", [&](Loader &l) { l(*w->traffic); return true; }); }, // Before version 2 there were no road vehicles.
+		[&] { return !parts.contains("ship") || read("ship", [&](Loader &l) { l(*w->ships); return true; }); },
+		[&] { return !parts.contains("fly ") || read("fly ", [&](Loader &l) { l(*w->planes); return true; }); },
+		[&] { return !parts.contains("lock") || read("lock", [&](Loader &l) { l(w->locks, w->flood, waits); l.Since(3, w->leaves); return w->leaves.Healthy() && w->locks.Healthy() && w->flood.Healthy(); }); },
+		[&] { return !parts.contains("tale") || read("tale", [&](Loader &l) { l(w->story, w->disasters); return w->story.Healthy() && w->disasters.Healthy(); }); },
+		[&] { return !parts.contains("comp") || read("comp", [&](Loader &l) { l(w->rivals); return w->rivals.Healthy(); }); },
+		[&] { return !parts.contains("code") || read("code", [&](Loader &l) { l(w->scripts); return l.Good() && w->scripts.Loaded(); }); },
+		[&] { return read("rail", [&](Loader &l) { l(*w->railway); return true; }); },
+	};
+	for (size_t part = 0; part < land.size(); part++) jobs.push_back([&, part] {
+		Loader l(land[part]);
+		l.version = card.version;
+		for (uint64_t tile; (tile = l.Short()) != 0;) {
+			if (tile > uint64_t(TILE_COUNT) * TILE_COUNT) return false;
+			auto now = std::make_shared<LandTile>();
+			if (!LoadTile(l, *map, int(tile - 1), *now)) return false;
+			tiles[part].push_back({int(tile - 1), now});
+		}
+		return l.Good() && l.AtEnd();
+	});
+	parallel(int(jobs.size()), [&](int i) { if (!jobs[size_t(i)]()) good = false; });
+	if (!good) return nullptr;
+	for (auto &list : tiles) for (auto &[tile, now] : list) w->land.Load(tile, std::move(now));
+
+	/* What the parts say about each other. */
+	if (!w->Holds(*w->stations->Plan(), *w->net) || !FitsOn(*w->railway->Plan(), *w->net) || !w->railway->Loaded(w->net) || !w->traffic->Loaded(w->net)) return nullptr;
+	if (!w->ships->Loaded(Chart::Make(w->Here(), w->land.Reach(), parallel), w->net.get())) return nullptr;
+	if (!w->planes->Loaded(w->stations->Plan())) return nullptr;
+	w->charted = w->net;
+	w->charted_layout = w->stations->Plan();
+	w->ships->Knows(w->stations->Plan(), waits & 4);
+	w->planes->Knows(w->stations->Plan(), waits & 8);
+	w->railway->Knows(w->stations->Plan(), waits & 1);
+	w->traffic->Knows(w->stations->Plan(), waits & 2);
+	for (auto &[id, k] : w->kept) if (k.id != id || id >= w->next_sign || k.drafts.empty() || !w->economy->companies.contains(k.company)) return nullptr;
+	for (auto &[id, s] : w->signs) if (s.id != id || id >= w->next_sign || !w->economy->companies.contains(s.company)) return nullptr;
+	for (auto &[at, owner] : w->lands->owner) if (!w->economy->companies.contains(owner)) return nullptr;
+	for (auto &[id, wall] : w->lands->walls) if (wall->company && !w->economy->companies.contains(wall->company)) return nullptr;
+	for (auto &[id, t] : w->railway->trains) if (!w->economy->companies.contains(t.company)) return nullptr;
+	for (auto &[id, v] : w->traffic->vehicles) if (!w->economy->companies.contains(v.company)) return nullptr;
+	for (auto &[id, y] : w->traffic->Plan()->yards) if (!w->economy->companies.contains(y.company)) return nullptr;
+	for (auto &[id, s] : w->ships->ships) if (!w->economy->companies.contains(s.company)) return nullptr;
+	for (auto &[id, s] : w->planes->planes) if (!w->economy->companies.contains(s.company)) return nullptr;
+	for (auto &[id, y] : w->ships->Harbour()->yards) if (!w->economy->companies.contains(y.company)) return nullptr;
+	for (const Train &t : w->trains) for (const Train::Part &p : t.path) if (!w->net->GetEdge(p.edge)) return nullptr;
+	problem.clear();
+	return w;
+}
+
+/* ---------------------------------------------------------------- Files */
+
+std::filesystem::path OlderSave(const std::filesystem::path &file) { std::filesystem::path out = file; out += ".old"; return out; }
+
+bool WriteSave(const std::filesystem::path &file, const std::vector<uint8_t> &bytes, std::string &problem, std::shared_ptr<const MapPlan> proof, const Parallel &parallel)
+{
+	if (proof) {
+		const Parallel one = [](int count, const std::function<void(int)> &work) { for (int i = 0; i < count; i++) work(i); };
+		if (!Unpack(bytes, parallel ? parallel : one, problem, {}, proof)) { problem = "The game could not be saved, because something in it is wrong. The save before it is still there."; return false; }
+	}
+	std::filesystem::path fresh = file;
+	fresh += ".new";
+	std::error_code error;
+	{
+		std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
+		out.write(reinterpret_cast<const char *>(bytes.data()), std::streamsize(bytes.size()));
+		out.flush();
+		if (!out) {
+			out.close();
+			std::filesystem::remove(fresh, error);
+			problem = "The game could not be saved. Is the disk full, or may Riverfold not write there?";
+			return false;
+		}
+	}
+	/* The save that is there becomes the older one, unless it is damaged: then the older one is worth more. */
+	SaveCard card;
+	std::string why;
+	if (ReadCard(file, card, why)) std::filesystem::rename(file, OlderSave(file), error);
+	std::filesystem::rename(fresh, file, error);
+	if (error) { problem = "The game was saved, but only as " + std::string(reinterpret_cast<const char *>(fresh.filename().u8string().c_str())) + "."; return false; }
+	problem.clear();
+	return true;
+}
+
+static bool ReadFile(const std::filesystem::path &file, size_t most, std::vector<uint8_t> &out)
+{
+	std::ifstream in(file, std::ios::binary | std::ios::ate);
+	if (!in) return false;
+	const size_t size = std::min(size_t(in.tellg()), most);
+	out.resize(size);
+	in.seekg(0);
+	in.read(reinterpret_cast<char *>(out.data()), std::streamsize(size));
+	return bool(in);
+}
+
+bool ReadSave(const std::filesystem::path &file, std::vector<uint8_t> &out, std::string &problem)
+{
+	if (ReadFile(file, SIZE_MAX, out)) return true;
+	problem = "This file could not be read.";
+	return false;
+}
+
+bool ReadCard(const std::filesystem::path &file, SaveCard &out, std::string &problem)
+{
+	std::vector<uint8_t> bytes;
+	if (!ReadFile(file, FIRST + HEAD, bytes)) { problem = "This file could not be read."; return false; }
+	if (bytes.size() == FIRST + HEAD) {
+		const uint64_t size = WholeAt(bytes, FIRST + 4, 8);
+		if (size < 100000000 && !ReadFile(file, FIRST + HEAD + size_t(size), bytes)) { problem = "This file could not be read."; return false; }
+	}
+	return ReadCard(bytes, out, problem);
+}
+
+} // namespace rv

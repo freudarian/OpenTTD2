@@ -1,0 +1,75 @@
+story long-winter
+name The long winter
+maker Riverfold
+version 1
+about The largest town has little coal left. Bring it before spring, and decide what to do when the other towns ask for help as well.
+
+# What the story remembers. It is in the saved game too.
+keep town = 0
+keep mine = 0
+keep coal = 0          # the goal
+keep second = 0        # the goal that somebody can accept
+keep asked = 0         # the page with the question
+
+on start
+    # The largest town, and the coal mine that is nearest to it.
+    town = towns()[1]
+    for m in industries("coal-mine")
+        if mine == 0
+            mine = m
+        else if distance(m, town) < distance(mine, town)
+            mine = m
+        end
+    end
+    if mine == 0
+        news("There is no coal on this map, so nobody will ever be cold here. The story is over.")
+        return
+    end
+    coal = goal("carry", 300, cargo: "coal", from: mine, days: 365, reward: 200000, points: 100,
+        text: "Bring 300 tonnes of coal from " + name(mine) + " before the winter is over.")
+    page("The long winter", [
+        "The stoves of " + name(town) + " go out one by one.",
+        "There is coal at " + name(mine) + ", " + distance(mine, town) / 1000 + " kilometres away. Bring it to anybody who burns it, and the trains with firewood can come here."
+    ], place: mine)
+end
+
+on month
+    # The mayor is not patient.
+    if coal != 0 and month() == 6
+        news(name(town) + " counts its last sacks of coal.", place: town)
+    end
+end
+
+on done(company, goal)
+    if goal == coal
+        asked = page("Warm hands", [
+            "Children skate on the pond again, and the mayor of " + name(town) + " takes off a glove to shake your hand.",
+            "But the other towns have heard of it. Will you help them too? It is twice as much, and pays well."
+        ], ["We will help", "We have done enough"], company)
+    else if goal == second
+        page("The end of the winter", "Everybody is warm. There will be a statue of a coal wagon.", company: company)
+        win(company)
+    end
+end
+
+on failed(company, goal)
+    if goal == coal
+        page("Too late", "Spring came by itself. Nobody says anything about it, and that is worse.", company: company)
+        lose(company)
+    else if goal == second
+        win(company)       # the first part was enough
+    end
+end
+
+on button(company, page, button)
+    if page != asked
+        return
+    end
+    if button == 1
+        second = goal("carry", 600, cargo: "coal", days: 365, reward: 500000, points: 200, company: company)
+        give(company, 100000)
+        news(name(company) + " helps all towns through the winter.")
+    else
+        win(company)
+    end
+end

@@ -1,0 +1,86 @@
+# New maps
+
+`rv::MapPlan` in `Sim/include/rv/map.h` makes a landscape from the choices of a player: land, sea, rivers, lakes, ground, towns and places for industries. It is written new, with well-known methods from the study of landscapes. It never changes after it is made, so every thread can read it.
+
+```cpp
+MapChoices choices;                       // seed, size, relief, sea, climate ...
+if (choices.Problem().empty()) auto plan = MapPlan::Make(choices, parallel, progress);
+```
+
+Making a map of 8 x 8 km takes about 0.15 s and one of 32 x 32 km about 2.5 s on four cores. The picture for the window with choices is therefore the real map: `plan->Picture(...)`. `progress` gets the name of each step, and stops the work when it gives false.
+
+## How it works
+
+1. Broad shapes say where the ground rises (plains, hills, ranges) and where the sea is. The coast moves until the sea has the share that the player chose.
+2. Water flows over the land and wears it down, on grids of 128, 64 and 32 m. This makes valleys that all lead to the sea or beyond the edge.
+3. Lakes are dug along valleys and fill up to their lowest edge.
+4. Rivers follow the most water. They get a smooth line, bends on level land, a level valley floor, and a height that never rises. Near the sea they are wide and level, for ships. One to three large rivers come from beyond the edge.
+5. Towns take the best places: beside a river, at a bay, on level land. First cities, then towns, villages and hamlets.
+6. Industries get places that suit them. Farms have fields around them, loggers have woods.
+
+## What a map gives
+
+| Question | Call |
+| --- | --- |
+| Height of the land | `Height(x, y)`, about 0.1 microseconds |
+| Height of the water, or none | `Water(x, y)`, or `Water(x, y, ground)` where the land was changed |
+| Shapes of rivers and lakes for the picture | `WaterIn(x0, y0, size)`. The sea is a flat sheet at height 0 |
+| What covers the land | `GroundAt(x, y, height)`: forest, farm, sand, town, rock, marsh, snow, desert, jungle |
+| Towns, with size, people and name | `Towns()` |
+| Places for industries | `Sites()`. For new ones during the game: `Suits(use, place)` and `FindSite(...)` |
+| Lighthouses and transmitters | `Landmarks()`, `LandmarkAt(place, room)` |
+| Whether a player may build here | `Inside(x, y, margin)`. The land goes on for about 1 km beyond the edge |
+
+A map can also begin with a picture of heights (`MapChoices::picture`), a list of towns (`ReadTowns`) or flat empty land (`empty`). `Heights()` gives the picture back. Reading and writing files is work for the game, not for the rules.
+
+## Lighthouses and transmitters
+
+They belong to the map, like the towns: nobody builds, buys or removes them, and they are not saved. Code: `src/map_marks.cpp`, test: `mark_test`. Maps with `rules` 1 or 2 have none, so older games stay as they were.
+
+- A **lighthouse** stands on dry, level land at the sea, best on a cape: the sea lies in at least 7 of 16 directions at 600 m. Two are at least 2.5 km apart. A map of 8 km has about three.
+- A **transmitter** stands on the highest place within 1 km, 18 m or more above the average there. Two are at least 3.5 km apart.
+- The ground below them is level, 9 m around. Roads, tracks, houses, stations, industries and trees stay outside (`Surroundings::InTheWay`), tunnels may go below, and no runway points at one. Remove says why it stays.
+- **For the picture:** `p`, `turn` (the door), `height` (24 and 95 m), `seed`, `name` ("Lighthouse of Alderbend"). The ground height is `land.Height(p)`. In the dark: a lighthouse has two beams, one opposite the other; `Beam(seconds)` is the direction of the first, and `Light(towards, seconds)` how bright it looks from there. Each has its own rhythm, 9 to 15 seconds for a turn. The lamps of a transmitter are red and go on and off, `Light` gives 1 or 0. `seconds` as in atmosphere.md.
+
+## The River Bend
+
+`TheRiverBend()` gives the choices of the first map and the places of its town, farm, mill and port. The town Alderbend lies in a wide bend, the farm in fields north east of it, the mill at the river, and the port some 23 km away in the opposite corner. Other maps can use `town_wishes` and `site_wishes` in the same way.
+
+## Trees
+
+`rv::Woods` in `woods.h`. Trees follow from the map and the month: they grow, get old after 40 to 130 years, die, and leave a gap for a new one. This costs no memory. Only squares of 72 m where somebody planted or felled something are kept. There, grown trees sow new ones close by, so a felled wood fills up again from its edge, and a planted wood grows a little wider. The setting `spreads` switches sowing off.
+
+- `In(low, high)` gives all trees with kind, size, turn and age, about 2 ms for a square of 512 m. Copies are cheap: give each worker thread and each undo step its own.
+- `Plant` and `Fell` are for the tools of the player and for sawmills. `Clear` is for building: it also keeps new trees away at that moment. `NextMonth` belongs in the step of the world, once in each month of the calendar.
+- `Free` must say no for roads, tracks, houses and stations. Give the same answer on every computer.
+
+## In the world
+
+`World(NewGame{plan, settings}, parallel)` starts a game on a new map: towns with streets and houses, industries and company 1 are there, but no tracks or trains. `TheFirstGame(parallel)` gives The River Bend with its farm, mill and port. `World(seed, parallel)` is still the test region with its town and railway. It never changes, so speed can be compared.
+
+- `Terrain` reads the map. `land.Reach()` is where players may work, `land.Water(x, y, ground)` the water above a place.
+- Roads and tracks become bridges over rivers and lakes at any height, and stay above the water. `MakePlan` gets `World::Around().get()` as its last value: then the preview knows the trees (`Plan::trees`), industries, headquarters and today's prices, just like the building.
+- `World::Trees()` gives a copy of the woods that any thread can read. Ask for it on the thread of the game. `World::Bare()` is the bare earth.
+- Building fells the trees below it, and undo gives them back. The commands `PlantTrees` and `FellTrees` are for the player.
+- `PlantsIn(land, woods, ...)` gives the trees of a square. `SimpleShape(kind)` gives one of the first four shapes, for kinds without a model.
+
+`world_test` plays on new maps, `world_test same` compares a long game with a known number.
+
+## Ground
+
+`GroundCost(ground)` says how much more building costs on rock, marsh, fields and so on, compared with grass. `SnowAt(x, y, height, winter)` moves the snow line with the seasons, for the picture; the rules use the mean of the year: `InSnow(p)` for towns that need food, and the snow in `GroundAt`. `rv::Scars` in `woods.h` keeps bare earth where somebody built: call `Mark` after building, and grass comes back within ten months.
+
+## Rules to keep
+
+- The same choices must give the same map on every computer: see [borders.md](borders.md). `map_test same` compares four maps with known numbers. Change those numbers only when all four computers of the test on GitHub agree.
+- A saved game keeps the choices, not the land. So a change to these files changes old saved games. As soon as saved games exist, keep a version number in `MapChoices` and the old way beside the new one.
+
+## Look at a map without the game
+
+`rv_map FILE.ppm seed=7 size=8 relief=1 climate=0` draws one. `at=X,Y,METRES` shows a part from near by. All words are at the top of `Sim/tools/map_picture.cpp`.
+
+## Chosen by us
+
+- Sizes: 2 to 32 km for each side. On small maps the highest mountains are lower, because they would not fit.
+- Large cities have 4,000 people or more at the start, hamlets fewer than 200. An 8 km map has about 13 towns and a 32 km map about 90.
+- Snow and desert are shares of the land. The snow line follows from them. Some of the towns with 300 people or more stand there on purpose (half the share of such land), because only they need food and water. Maps with `rules` below 4 have hardly any.

@@ -1,0 +1,28 @@
+# News, the newspaper and advice
+
+The rules of the news part of gameplay file 16. Code: `Sim/include/rv/paper.h` and `src/paper.cpp`. Test: `rv_paper`.
+
+The news itself is part of the world: `Economy::news`, written with `Economy::Tell`. What a player sees of it is not. Each player has a `NewsDesk` with their own choices, on their own computer. It only reads the world, so it is not saved with the game and not part of the fingerprint. Save `choice` with the settings of the player.
+
+## For the game
+
+1. Make a `NewsDesk` with the player's company, the name of the largest town, and the seed of the map. After loading a game, make a new one: old news goes into the list, and no page opens.
+2. After the steps of a frame: `Read(economy)`. Then ask `NextPage`, `NextLine` and `NextAdvice` with the seconds of a real clock. They give something only when it is time for it. Don't ask while a menu is open or the game is paused.
+3. `Page` has everything for the newspaper: the name of the paper, date, headline, text, the era of the print, and what the picture shows: the place, a vehicle, the manager's face, or nothing. A click goes to the place. Call `ClosePage` when the player closes it early.
+4. `past` and `Find(words, group)` are for the window with old news. Lines with `has_place` can be clicked.
+5. "Paused" and "saving" in the lower line come from the game itself.
+
+## For vehicles and towns
+
+- `Tell(kind, weight, company, about, x, y, text, who, actor, number)`. Weight 0 is only for the list, 1 is a small line, 2 a page. `who` is the name for the headline, `actor` the company that did it, `number` the victims or the model.
+- Kinds that wait for their makers: `VehicleNew`, `Accident`, `TownNew`, `Disaster`, `RightsGiven`, `StationGone`. Their headlines are ready.
+- Advice: `Advise(kind, vehicle, name, fleet, truck, day)` as often as you like, and `Solved` when it is over. Kinds: lost, loses money, old, odd orders, no orders, platform too short, runway too short.
+
+## Choices, so that they can be changed
+
+- Print with engravings until 1929, black and white until 1985, then colour.
+- Each kind of news has several headlines, which take turns. New ones can be added to the list in `paper.cpp`.
+- Nine groups of news, each off, small or a page, separately for the player's company and for everything else. First arrivals of others are small. What stations take is small for the player and off for others.
+- A page stays 14 seconds, with 6 seconds of rest after it. At most 2 pages and 5 lines wait. What is too much becomes one line, such as "12 industries produce more", or stays in the list.
+- One piece of advice in 45 seconds, the most urgent kind first, with a remedy. The same vehicle comes back after a year.
+- All texts are in English in the code for now, like the other rules. Translations need numbers in place of texts everywhere at once.
