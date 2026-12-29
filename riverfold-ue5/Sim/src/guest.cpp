@@ -1,5 +1,6 @@
 // Riverfold: somebody who plays in the world of another computer. See multiplayer.h.
 #include "rv/multiplayer.h"
+#include <algorithm>
 #include <chrono>
 
 namespace rv::online {
@@ -117,6 +118,7 @@ void Guest::Take(ToGuest &message)
 		this->bytes.clear();
 		this->copy = {};
 		this->parts = 0;
+		this->goods = m->goods;
 		this->progress = 0;
 		this->state = State::Waiting;
 		while (!this->hoped.empty() && this->hoped.front().number <= m->handled) this->hoped.pop_front();
@@ -155,14 +157,50 @@ void Guest::Take(ToGuest &message)
 		if (this->on_refused) this->on_refused(m->number, m->text);
 	} else if (Deeds *m = std::get_if<Deeds>(&message)) {
 		this->deeds.assign(m->list.begin(), m->list.end());
+	} else if (Offers *m = std::get_if<Offers>(&message)) {
+		uint64_t sum = 0;
+		bool good = m->files.size() <= MOST_FILES;
+		for (const FileNote &f : m->files) { sum += f.size; good &= f.size > 0 && f.size <= MOST_FILE && f.addon.size() <= 40 && f.path.size() <= 160; }
+		if (!good || sum > MOST_OF_FILES) { this->Finish(End::Nonsense, "The host offers files that cannot be right."); return; }
+		this->offers = std::move(m->files);
+		this->fetching.clear(); this->file.clear();
+		this->fetch_size = this->fetch_got = 0;
+		if (this->on_offers) this->on_offers();
+	} else if (FilePart *m = std::get_if<FilePart>(&message)) {
+		if (this->fetching.empty() || m->number != this->fetching.front() || m->bytes.empty() || this->file.size() + m->bytes.size() > this->offers[m->number].size) { this->Finish(End::Nonsense, "The host sends a file that nobody asked for."); return; }
+		this->file.insert(this->file.end(), m->bytes.begin(), m->bytes.end());
+		this->fetch_got += m->bytes.size();
+		const bool whole = this->file.size() == this->offers[m->number].size;
+		if (++this->file_parts % 2 == 0 || whole) this->Send(GotFiles{this->file_parts});
+		if (!whole) return;
+		std::vector<uint8_t> done;
+		done.swap(this->file);
+		this->fetching.pop_front();
+		if (this->fetching.empty()) this->fetch_size = this->fetch_got = 0;
+		if (this->on_file) this->on_file(this->offers[m->number], std::move(done));
 	} else if (Chat *m = std::get_if<Chat>(&message)) {
 		this->Hear(*m);
 	}
 }
 
+void Guest::Fetch(const std::vector<uint32_t> &numbers)
+{
+	online::Fetch f;
+	for (uint32_t n : numbers) if (n < this->offers.size() && std::find(this->fetching.begin(), this->fetching.end(), n) == this->fetching.end()) {
+		f.files.push_back(n);
+		this->fetching.push_back(n);
+		this->fetch_size += this->offers[n].size;
+	}
+	if (!f.files.empty()) this->Send(f);
+}
+
 void Guest::Load()
 {
 	if (SealOf(this->bytes.data(), this->bytes.size()) != this->copy.seal) { this->Finish(End::World, "The world arrived damaged. Try again."); return; }
+	if (this->goods != Goods().digest) {
+		this->world = nullptr;
+		if (this->on_room) this->on_room();
+	}
 	this->loading = std::make_shared<Job>();
 	this->aside([job = this->loading, bytes = std::move(this->bytes), parallel = this->parallel, map = this->world ? this->world->Map() : nullptr] {
 		job->world = Unpack(bytes, parallel, job->problem, [&](const char *, double done) { job->progress = done; return true; }, map);

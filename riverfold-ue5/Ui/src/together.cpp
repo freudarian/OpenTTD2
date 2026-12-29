@@ -37,9 +37,12 @@ void Together::Hear(const on::Chat &c)
 void Together::Begin(std::unique_ptr<World> world, uint8_t company, const std::vector<uint8_t> &book)
 {
 	if (this->guest) { this->guest->Leave(); this->wire.Close(this->line); this->guest = nullptr; this->inside = false; }
+	this->waiting.reset();
 	if (this->host && this->open) {
 		this->host->Change(std::move(world), book);
 		this->host->Join(company);
+		this->Stock();
+		this->SeeLacking(true);
 		if (this->fresh) this->fresh();
 		return;
 	}
@@ -52,6 +55,7 @@ void Together::Begin(std::unique_ptr<World> world, uint8_t company, const std::v
 	this->chat.clear();
 	this->unread = 0;
 	this->problem.clear();
+	this->SeeLacking(true);
 	if (this->fresh) this->fresh();
 }
 
@@ -92,6 +96,7 @@ void Together::Save() { if (this->host && !this->inside && this->keep) if (auto 
 /** The world of somebody else is there. */
 void Together::Arrive()
 {
+	this->waiting.reset();
 	if (!this->inside) {
 		this->Save();
 		this->host = nullptr;
@@ -99,7 +104,103 @@ void Together::Arrive()
 		this->chat.clear();
 		this->unread = 0;
 	}
+	this->SeeLacking(false);
+	if (uint64_t size = 0; !this->Missing(size).empty()) this->Tell("This game has add-ons with pictures or sounds that you do not have. You can get them in \"Play together\".");
 	if (this->fresh) this->fresh();
+}
+
+void Together::End()
+{
+	this->Leave();
+	this->Shut();
+	this->waiting.reset();
+	this->Save();
+	this->host = nullptr;
+	this->lacking.clear();
+	if (this->fresh) this->fresh();
+}
+
+/* ---------------------------------------------------------------- Add-ons */
+
+/** The world that comes has other add-ons, so the own one cannot stay beside it. */
+void Together::MakeRoom()
+{
+	if (this->host) {
+		if (auto f = this->host->Now().Freeze()) {
+			const uint8_t company = this->host->Company();
+			std::vector<uint8_t> book = this->host->Book();
+			this->waiting = Packed{Pack(*f, {}, company, this->parallel), book, company};
+			if (this->keep) this->keep(f, std::move(book));
+		}
+		this->host = nullptr;
+	}
+	if (this->fresh) this->fresh();
+}
+
+/** Joining failed after that: the own world comes back. */
+void Together::Return()
+{
+	if (!this->waiting || this->guest || !this->works.empty()) return; // The other world may still be loading.
+	const Packed was = std::move(*this->waiting);
+	this->waiting.reset();
+	std::string no;
+	const std::string why = this->problem;
+	if (auto world = Unpack(was.bytes, this->parallel, no)) { this->Begin(std::move(world), was.company, was.book); this->problem = why; }
+	else this->Tell("Your own game could not come back. Load it again. " + no);
+}
+
+/** What the host can give to guests. */
+void Together::Stock()
+{
+	this->stocking = nullptr;
+	if (!this->open || this->shelf.empty() || Goods().used.empty()) return;
+	this->stocking = std::make_shared<Loading>();
+	this->Aside()([job = this->stocking, root = this->shelf, used = Goods().used] { job->stock = StockOf(root, used, job->left); job->over = true; });
+}
+
+void Together::SeeLacking(bool tell)
+{
+	this->lacking = this->shelf.empty() ? std::vector<LackingAddOn>() : Lacking(this->shelf, Goods().used);
+	if (tell) for (const LackingAddOn &l : this->lacking) this->Tell(l.Text());
+}
+
+std::vector<uint32_t> Together::Missing(uint64_t &size) const
+{
+	std::vector<uint32_t> out;
+	size = 0;
+	if (!this->inside || this->shelf.empty()) return out;
+	const auto &all = this->guest->Offered();
+	for (size_t i = 0; i < all.size(); i++) for (const LackingAddOn &l : this->lacking) if (l.key == all[i].addon && std::binary_search(l.paths.begin(), l.paths.end(), all[i].path)) { out.push_back(uint32_t(i)); size += all[i].size; }
+	return out;
+}
+
+/** The player has agreed. */
+std::string Together::Take()
+{
+	uint64_t size = 0;
+	const std::vector<uint32_t> all = this->Missing(size);
+	if (all.empty()) return "There is nothing to get.";
+	this->still.clear();
+	for (uint32_t n : all) this->still[this->guest->Offered()[n].addon]++;
+	this->guest->Fetch(all);
+	return "";
+}
+
+void Together::Took(const FileNote &note, std::vector<uint8_t> bytes)
+{
+	std::string text;
+	const Catalog &goods = Goods();
+	for (size_t i = 0; i < goods.addons.size(); i++) if (goods.addons[i].key == note.addon) text = goods.used[i].text;
+	auto job = std::make_shared<Loading>();
+	job->addon = note.addon;
+	this->storing.push_back(job);
+	/* One after the other: the first one makes the folder. */
+	std::shared_ptr<Loading> before = this->storing.size() > 1 ? this->storing[this->storing.size() - 2] : nullptr;
+	this->Aside()([job, before, root = this->shelf, text = std::move(text), note, bytes = std::move(bytes)] {
+		while (before && !before->over) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+		job->problem = PutFile(root, text, note, bytes);
+		job->over = true;
+	});
 }
 
 void Together::Update(double seconds)
@@ -115,6 +216,23 @@ void Together::Update(double seconds)
 			if (this->guest) this->guest->Gone();
 		}});
 
+	if (this->stocking && this->stocking->over) {
+		const auto job = std::move(this->stocking);
+		this->stocking = nullptr;
+		if (this->host && this->open) this->host->Give(std::move(job->stock));
+		for (size_t i = 0; i < job->left.size() && i < 3; i++) this->Tell("Guests do not get a file of an add-on. " + job->left[i]);
+	}
+	while (!this->storing.empty() && this->storing.front()->over) {
+		const auto job = this->storing.front();
+		this->storing.erase(this->storing.begin());
+		if (!job->problem.empty()) this->Tell(job->problem);
+		if (auto s = this->still.find(job->addon); s != this->still.end() && --s->second <= 0) {
+			this->still.erase(s);
+			this->SeeLacking(false);
+			if (this->files) this->files(job->addon);
+		}
+	}
+	this->Return();
 	if (this->guest) {
 		this->guest->Update(seconds);
 		if (this->inside || this->guest->Now()) this->Remember(this->address, this->guest->Room().rules.name, this->guest->Pass());
@@ -165,6 +283,7 @@ std::string Together::Open()
 	this->beacon = std::make_unique<on::Beacon>();
 	if (!this->beacon->Begin(this->wire.Port()).empty()) this->beacon = nullptr; // They can still come with the address.
 	this->open = true;
+	this->Stock();
 	return "";
 }
 
@@ -172,9 +291,10 @@ void Together::Shut()
 {
 	if (!this->open) return;
 	this->open = false;
+	this->stocking = nullptr;
 	this->wire.Deaf();
 	this->beacon = nullptr;
-	if (this->host) this->host->Close();
+	if (this->host) { this->host->Close(); this->host->Give({}); }
 }
 
 std::string Together::Join(const std::string &where)
@@ -196,6 +316,9 @@ std::string Together::Join(const std::string &where)
 	this->guest->on_refused = [this](uint32_t, const std::string &why) { this->Tell(why); };
 	this->guest->on_chat = [this](const on::Chat &c) { this->Hear(c); };
 	this->guest->on_new_world = [this] { this->Arrive(); };
+	this->guest->on_offers = [this] { if (uint64_t size = 0; !this->Missing(size).empty()) this->Tell("The host offers pictures and sounds of add-ons that you do not have. You can get them in \"Play together\"."); };
+	this->guest->on_room = [this] { this->MakeRoom(); };
+	this->guest->on_file = [this](const FileNote &note, std::vector<uint8_t> b) { this->Took(note, std::move(b)); };
 	return "";
 }
 
@@ -267,7 +390,10 @@ Sheet Together::Make(const Ask &from)
 		case Window::Players: s = this->MakePlayers(ask); break;
 		case Window::Chat: s = this->MakeChat(ask); break;
 		case Window::HouseRules: s = this->MakeRules(ask); break;
-		default: if (const World *w = this->Now()) return rvui::Make(*w, ask); s.gone = true;
+		default:
+			if (const World *w = this->Now()) s = rvui::Make(*w, ask); else s.gone = true;
+			if (ask.window != Window::AddOns || s.gone) return s;
+			this->PartOfAddOns(s);
 	}
 	s.stamp = DigestOf(s);
 	return s;

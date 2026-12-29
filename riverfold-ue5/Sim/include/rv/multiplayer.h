@@ -2,6 +2,7 @@
 // The host puts all commands in order. Everybody carries out the same ones between the same steps, so only commands travel.
 // None of this knows a network: the game gives it lines that bring bytes to the other side, complete and in order.
 #pragma once
+#include "rv/addon_files.h"
 #include "rv/save.h"
 #include "rv/secret.h"
 #include <atomic>
@@ -84,7 +85,7 @@ enum class End : uint8_t { Left, Version, Password, Wait, Full, Banned, Removed,
 struct Greet { uint32_t magic = 0; std::string version, name; bool password = false; secret::Question question; template <class S, class A> static void Fields(S &s, A &a) { a(s.magic, s.version, s.name, s.password, s.question); } };
 struct Goodbye { End why = End::Left; std::string text; template <class S, class A> static void Fields(S &s, A &a) { a(s.why, s.text); } };
 struct Welcome { uint8_t player = 0; secret::Key ticket{}, reply{}; bool known = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.ticket, s.reply, s.known); } }; ///< With the ticket somebody comes back as the same player.
-struct Copying { uint64_t tick = 0; uint32_t handled = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.tick, s.handled); } }; ///< All events after this belong to the copy that comes. What this guest asked up to number `handled` is in it.
+struct Copying { uint64_t tick = 0; uint32_t handled = 0; uint64_t goods = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.tick, s.handled, s.goods); } }; ///< All events after this belong to the copy that comes. What this guest asked up to number `handled` is in it.
 struct Copy { uint64_t size = 0, seal = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.size, s.seal); } };
 struct Part { std::vector<uint8_t> bytes; template <class S, class A> static void Fields(S &s, A &a) { a(s.bytes); } };
 struct Go { std::vector<Event> events; template <class S, class A> static void Fields(S &s, A &a) { a(s.events); } };
@@ -94,7 +95,9 @@ struct Ping { uint32_t number = 0; template <class S, class A> static void Field
 struct AskAgain { secret::Question question; template <class S, class A> static void Fields(S &s, A &a) { a(s.question); } }; ///< The password of a company, or of the manager.
 struct Refused { uint32_t number = 0; std::string text; template <class S, class A> static void Fields(S &s, A &a) { a(s.number, s.text); } }; ///< A command. 0: something else.
 struct Deeds { std::vector<Deed> list; template <class S, class A> static void Fields(S &s, A &a) { a(s.list); } };
-using ToGuest = std::variant<Greet, Goodbye, Welcome, Copying, Copy, Part, Go, Table, Ping, AskAgain, Refused, Deeds, Chat>;
+struct Offers { std::vector<FileNote> files; template <class S, class A> static void Fields(S &s, A &a) { a(s.files); } }; ///< Pictures, sounds and languages of the add-ons, for who wants them. The rules of the add-ons come with the world.
+struct FilePart { uint32_t number = 0; std::vector<uint8_t> bytes; template <class S, class A> static void Fields(S &s, A &a) { a(s.number, s.bytes); } }; ///< Number: the place in Offers.
+using ToGuest = std::variant<Greet, Goodbye, Welcome, Copying, Copy, Part, Go, Table, Ping, AskAgain, Refused, Deeds, Chat, Offers, FilePart>;
 
 /* From a guest. */
 struct Enter { std::string version, name; secret::Proof proof; uint8_t back = 0; secret::Proof ticket; template <class S, class A> static void Fields(S &s, A &a) { a(s.version, s.name, s.proof, s.back, s.ticket); } }; ///< Back: the player that it was before.
@@ -109,7 +112,9 @@ struct Answered { secret::Proof proof; template <class S, class A> static void F
 struct SetDoor { Entry entry = Entry::Invited; secret::Lock lock; template <class S, class A> static void Fields(S &s, A &a) { a(s.entry, s.lock); } };
 struct Invite { uint8_t player = 0; bool on = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.on); } };
 struct Rename { std::string name; template <class S, class A> static void Fields(S &s, A &a) { a(s.name); } };
-using ToHost = std::variant<Enter, Goodbye, GotParts, Ready, Please, Here, Differs, Join, BeManager, Answered, SetDoor, Invite, Rename, Chat, Manage>;
+struct Fetch { std::vector<uint32_t> files; template <class S, class A> static void Fields(S &s, A &a) { a(s.files); } }; ///< Places in Offers. Each one only once in a visit.
+struct GotFiles { uint32_t count = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.count); } }; ///< Parts of files, all together.
+using ToHost = std::variant<Enter, Goodbye, GotParts, Ready, Please, Here, Differs, Join, BeManager, Answered, SetDoor, Invite, Rename, Chat, Manage, Fetch, GotFiles>;
 
 constexpr uint32_t MAGIC = 0x52564631;     ///< Another program that answers is noticed at once.
 constexpr uint32_t PART = 32 * 1024;       ///< Bytes of the world in one message.
@@ -208,6 +213,7 @@ public:
 	void Invite(uint8_t player, bool on);
 	void Change(std::unique_ptr<World> world, const std::vector<uint8_t> &book = {}); ///< Another world. Everybody gets it.
 	void Close(const std::string &text = {});             ///< Ends the game for all guests.
+	void Give(std::vector<AddOnFile> files);              ///< From StockOf(): guests may ask for these. After Change() it must be done again.
 
 	/** Players, tickets, doors, passwords (not readable) and bans. Save it beside the world, not inside: a saved game may be given away. */
 	std::vector<uint8_t> Book() const;
@@ -266,6 +272,11 @@ private:
 		std::shared_ptr<const std::vector<uint8_t>> copy;
 		uint32_t sent = 0, got = 0;        ///< Parts.
 		std::deque<Please> queue;
+		std::set<uint32_t> fetched;        ///< Files that it has asked for.
+		std::deque<uint32_t> wants;        ///< Those that are not sent yet.
+		uint32_t file_at = 0;              ///< Bytes of the first of them.
+		uint32_t files_sent = 0, files_got = 0; ///< Parts.
+		Tap files{1e6, 1e6};               ///< Bytes. The game itself goes first.
 		double since = 0;                  ///< This stage began.
 		double heard = 0;                  ///< The last sign of life.
 		double slow_since = -1;
@@ -293,6 +304,7 @@ private:
 	bool paused = false;                   ///< By the host.
 	int32_t speed = 100;
 	std::vector<Event> events;             ///< Not sent yet.
+	std::vector<AddOnFile> stock;
 	uint32_t compared = 0;
 	uint32_t turn = 0;                     ///< Who may go first.
 	std::shared_ptr<Job> copying, making;
@@ -317,6 +329,10 @@ private:
 	void On(Visitor &g, Rename &m);
 	void On(Visitor &g, Chat &m);
 	void On(Visitor &g, Manage &m);
+	void On(Visitor &g, Fetch &m);
+	void On(Visitor &g, GotFiles &m);
+	void ServeFiles();
+	Offers Offered() const;
 	std::string WhyNot(const Command &command, uint8_t player, bool host) const;
 	Result Carry(const Command &command);
 	void RunQueues();
@@ -373,6 +389,14 @@ public:
 	void Manager(const std::string &password);            ///< Asks for the rights to look after the game.
 	void Look(const Manage &what);
 	void Leave();
+	/** The world that comes has other add-ons than the one that is here, and two such worlds cannot exist together. The guest gives up its own one, and the game must do that too, now. */
+	std::function<void()> on_room;
+	/* Files of add-ons. */
+	const std::vector<FileNote> &Offered() const { return this->offers; }
+	std::function<void()> on_offers;
+	void Fetch(const std::vector<uint32_t> &numbers);     ///< Places in Offered(). Only when the player wants it.
+	double Fetched() const { return this->fetch_size ? double(this->fetch_got) / double(this->fetch_size) : -1; } ///< 0 to 1. Below 0: nothing is coming.
+	std::function<void(const FileNote &, std::vector<uint8_t> bytes)> on_file; ///< Not checked yet: give it to PutFile().
 	std::string Report() const { return this->report; }   ///< For the makers, when worlds differed.
 
 private:
@@ -398,6 +422,12 @@ private:
 	std::vector<uint8_t> bytes;
 	online::Copy copy;
 	uint32_t parts = 0;
+	uint64_t goods = 0;                    ///< Catalog::digest of the world that comes.
+	std::vector<FileNote> offers;
+	std::deque<uint32_t> fetching;
+	std::vector<uint8_t> file;             ///< The first of them, as far as it is.
+	uint32_t file_parts = 0;
+	uint64_t fetch_size = 0, fetch_got = 0; ///< Bytes.
 	std::shared_ptr<Job> loading;
 	std::vector<std::shared_ptr<Job>> jobs; ///< Work on passwords.
 	secret::Question question;
