@@ -538,11 +538,12 @@ private:
 			case 8: this->c.Area(Curve(this->Fit({{.05, .84}, {.22, 1.02}, {.44, .96}, {.58, .66}, {.60, .20}, {.56, -.30}, {.45, -.62}, {.42, -.20}, {.40, .30}, {.30, .70}}), true), this->Down(.2, -.2), clay); break;
 			case 9: this->c.Area(Curve(this->Fit(Mirrored({{0, .92}, {.33, .84}, {.47, .52}, {.465, .24}, {.51, .0}, {.48, -.22}, {.535, -.44}, {.44, -.62}, {.25, -.60}, {0, -.5}})), true), this->Strands([](double x, double y) { return P{x * 1.2 + .06 * std::sin(y * 15), y - .1}; }), clay); break;
 			case 11: this->c.Area(Curve(this->Fit(Mirrored({{0, 1.09}, {.28, 1.03}, {.49, .85}, {.565, .57}, {.53, .30}, {.42, .14}, {0, .1}})), true, 9), this->Curls(58), {.18, 0, .3, .03, .07, .6}); break;
-			case 12: for (int i = 0; i < 5; i++) for (double k : {-1.0, 1.0}) { /* Thick locks, with gold. */
+			case 12:
+				for (int i = 0; i < 5; i++) for (double k : {-1.0, 1.0}) { /* Thick locks, with gold. */
 				const double x = k * (.27 + i * .055), end = -.62 + i * .075; const V3 h = this->hair * (k > 0 ? .85 : 1);
 				this->c.Stroke(Curve({{x * .8, .62}, {x * 1.02, .25}, {x * 1.06, -.15}, {x * 1.10, end}}, false), .034, .026, [h, x](double u, double v) { return h * (1.05 + .30 * std::sin(v * 85 + (u - x) * 55)) + V3{.008, .007, .006}; }, {.035, .02, .4, .015, .03, .6});
 				if (i % 2 == 0) this->c.Stroke({{x * 1.095, end + .09}, {x * 1.09, end + .14}}, .032, .032, Flat(Rgb(0xE0B04A)), {.02, .4, .3, .008, .012, .7});
-			} break;
+				} break;
 			case 17:
 				for (double k : {-1.0, 1.0}) this->c.Blob(k * .285, .945, .145, .130, this->Strands([k](double x, double y) { return P{std::hypot(x - k * .285, y - .93) * 5, x * .5}; }), clay);
 				this->c.Area(Curve(this->Fit(Mirrored({{0, .91}, {.32, .83}, {.455, .50}, {.465, .10}, {.475, -.20}, {.44, -.46}, {.30, -.52}, {0, -.4}})), true), this->Down(), clay); break;
