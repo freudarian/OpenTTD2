@@ -258,6 +258,7 @@ static uint64_t Flights(uint32_t seed, int steps, bool check)
 		if (!check) continue;
 		if (i % 997 == 500) {
 			if (copy) equal &= copy->Digest() == w.Digest();
+			if (i == 997 * 7 + 500) w.Do({1, EconomyCommand{ChangeSetting{Setting::AirPace, 1}}}, Threads); // Saved right after it, and later with it.
 			copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
 			if (!copy || copy->Digest() != w.Digest()) { Check(false, "saved with aircraft at step " + std::to_string(i) + " " + why); return 0; }
 		}
@@ -283,7 +284,7 @@ static uint64_t Flights(uint32_t seed, int steps, bool check)
 
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0xb7bdd2b01221a274;
+	static constexpr uint64_t EXPECTED = 0x9630522b7e72e497;
 	uint64_t flown = 0;
 	std::thread other([&] { flown = Flights(6, 6000, false); });
 	const uint64_t wild = Wilder(9, 40, false);

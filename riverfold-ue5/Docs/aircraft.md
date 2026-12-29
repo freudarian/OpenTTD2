@@ -48,7 +48,6 @@ Rules for gameplay description 15. Files: `airfield.h` (airports), `planes.h` (a
 
 ## Not made
 
-- An order to fly over a point: buoys are for ships only.
 - Fuel. An aircraft can circle for ever.
 
 ## Known
