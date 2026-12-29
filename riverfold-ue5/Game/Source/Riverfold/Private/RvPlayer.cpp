@@ -639,6 +639,51 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({0.8, [] {}, [=, this] { FVector P, F; Check(bFollow && World->TrainAt(Chosen, P, F) && FVector::Dist2D(P, WantedFocus) < 5, TEXT("the camera follows the train")); }});
 		ClickButton(ERvAct::Close, -1);
 		Steps.Add({0.1, [] {}, [=, this] { Check(Tool == RvLook, TEXT("the window closes")); bFollow = false; }});
+		/* Two fields for helicopters, and a helicopter between them, only with clicks. */
+		if (World->Now().Date.year >= 1950)
+		{
+			auto Fields = [this] { int32 Count = 0; if (World->Now().Layout) for (const auto& [Id, S] : World->Now().Layout->slabs) Count += S.field.size != 0; return Count; };
+			Steps.Add({0.8, [this] { bFollow = false; WantedFocus = FVector(Building.X, Building.Y + 650, 0); WantedDistance = 800; WantedYaw = -90; WantedPitch = -60; }, [] {}});
+			Steps.Add({1.5, [this] { MakeFlat(Building + FVector2D(-120, 500), Building + FVector2D(120, 500), World->Land().Height(Building.X, Building.Y + 500)); MakeFlat(Building + FVector2D(-120, 800), Building + FVector2D(120, 800), World->Land().Height(Building.X, Building.Y + 800)); }, [] {}});
+			Steps.Add({0.3, [=, this] { ChooseTool(RvStation); StopSort = 13; OldCount = Fields(); }, [] {}});
+			ClickLand(0, 500);
+			Steps.Add({0.3, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(Fields() == OldCount + 1, TEXT("a click builds a field for helicopters with a hangar")); StopSort = 12; }});
+			ClickLand(0, 800);
+			Steps.Add({0.3, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(Fields() == OldCount + 2, TEXT("a click builds a second field for helicopters")); ChooseTool(RvLook); }});
+			Steps.Add({0.6, [=, this] {
+				/* The hangar is where the way into its place ends. */
+				if (World->Now().Layout) for (const auto& [Id, S] : World->Now().Layout->slabs) if (S.field.hangars) if (const FieldPtr Plan = PlanOf(S); Plan && !Plan->slots.empty())
+				{
+					const Vec2 Q = Plan->links[Plan->slots[0]].line.back();
+					FVector2D At;
+					if (PC->ProjectWorldLocationToScreen(FVector(Q.x, Q.y, S.z + 8) * 100, At)) PC->SetMouseLocation(At.X, At.Y);
+				}
+			}, [] {}});
+			Steps.Add(Tap(EKeys::LeftMouseButton));
+			Steps.Add({0.4, [] {}, [=, this] { Check(Depot && bHangar && Tool == RvTrain, TEXT("a click on a hangar opens its window")); }});
+			ClickButton(ERvAct::BuyPlane, -1);
+			Steps.Add({0.3, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(Chosen && RvFleetOf(Chosen) == 3 && bOrdering, TEXT("Buy gives a helicopter and asks for its airports")); }});
+			ClickLand(0, 800);
+			ClickLand(0, 500);
+			Steps.Add({0.6, [] {}, [=, this] { const FRvTrainInfo* T = Info(Chosen); KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(T && T->bPlane && T->Orders.size() == 2, TEXT("clicks on two airports give it orders")); }});
+			ClickButton(ERvAct::Run, -1);
+			Steps.Add({1, [] {}, [=, this] {
+				bool bFlew = false;
+				for (int32 Round = 0; Round < 150 && !bFlew; Round++)
+				{
+					World->Hurry(10);
+					for (const FRvPlaneView& V : World->Now().Planes) bFlew |= V.Id == Chosen && V.Phase >= uint8(Plane::Phase::Flying) && V.Z > World->Surface(V.P.X, V.P.Y) + 10;
+				}
+				const FRvTrainInfo* I = Info(Chosen);
+				KeyReport += TEXT("       ") + (I ? I->Name + TEXT(": ") + I->Status : FString()) + TEXT("\n");
+				Check(bFlew, TEXT("the helicopter comes out of the hangar and flies"));
+			}});
+			ClickButton(ERvAct::Watch, -1);
+			Steps.Add({1.2, [] {}, [=, this] { FVector P, F; Check(bFollow && World->TrainAt(Chosen, P, F) && FVector::Dist2D(P, WantedFocus) < 5 && (P.Z < World->Surface(P.X, P.Y) + 5 || Aloft > 3), TEXT("the camera follows the helicopter into the air")); }});
+			ClickButton(ERvAct::Close, -1);
+			Steps.Add({0.1, [] {}, [=, this] { Check(Tool == RvLook, TEXT("the window closes again")); bFollow = false; }});
+		}
+		else KeyReport += TEXT("       no helicopters before 1950: that part is left out\n");
 		/* The windows of the company and the world. */
 		ClickButton(ERvAct::Sheet, RvMoney);
 		Steps.Add({0.1, [] {}, [=, this] { Check(Sheet == RvMoney && Window.bIsValid, TEXT("a button opens the window for money")); OldCount = int32(World->Now().Loan / 100000); }});
