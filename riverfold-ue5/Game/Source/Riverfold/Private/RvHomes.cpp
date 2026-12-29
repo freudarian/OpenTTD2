@@ -95,6 +95,8 @@ struct FBuilder
 	void AddDepot(const Depot& D);
 	void AddYard(const Yard& Y);
 	void AddCanal(uint32 Id, const FRvMoment& Now);
+	void AddDock(const Slab& S);
+	void AddShipyard(const Shipyard& Y);
 	void AddTram(uint32 Id, const FRvMoment& Now, FRvMesh& Mesh);
 	void AddStop(const Berth& B, const FRvMoment& Now, FRvMesh& Mesh);
 	void AddBays(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh);
@@ -276,6 +278,33 @@ void FBuilder::AddYard(const Yard& Y)
 	Art.seed = Y.id;
 	const art::WorksLook Look = art::BuildRoadDepot(Art, GateOf(Y));
 	for (const art::Placement& P : Look.still) Add(P);
+}
+
+/** A dock: its yard on land and its deck on piles. */
+void FBuilder::AddDock(const Slab& S)
+{
+	const double Long = S.Length();
+	const Vec3 Middle = S.At(Long / 2);
+	const Vec2 Out2 = S.Direction(Long / 2).Left() * (S.left ? 1.0 : -1.0);
+	art::DockArt Art;
+	Art.size = S.dock; Art.length = Long; Art.deep = S.width; Art.shore = S.shore;
+	Art.company = CompanyColour;
+	Art.seed = S.id;
+	const Vec2 Front = Middle.XY() + Out2 * (S.width / 2);
+	/* A little above the levelled ground, so that no grass shows through the paving of its yard. */
+	for (const art::Placement& P : art::BuildDock(Art, FrameAt({Front.x, Front.y, S.z + 0.08}, Out2)).still) Add(P);
+}
+
+void FBuilder::AddShipyard(const Shipyard& Y)
+{
+	const Vec2 Gate = Y.Gate();
+	const double Water = Land.Water(Gate.x, Gate.y);
+	art::ShipyardArt Art;
+	Art.slip = Y.slip;
+	if (Water != Terrain::NO_WATER) Art.above = FMath::Max(0.3, Y.z - Water);
+	Art.company = CompanyColour;
+	Art.seed = Y.id;
+	for (const art::Placement& P : art::BuildShipyard(Art, FrameAt({Y.p.x, Y.p.y, Y.z}, Y.out)).still) Add(P);
 }
 
 /** The stone banks of a canal and its locks. Parts in water that was there, and aqueducts, have none. */
@@ -658,11 +687,13 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	if (Now.Layout) for (uint32 Id : Wanted.Slabs) if (const auto S = Now.Layout->slabs.find(Id); S != Now.Layout->slabs.end())
 	{
 		/* Docks, airports and decks at sea come with water and aircraft. */
-		if (S->second.dock || S->second.rig || S->second.field.size) continue;
+		if (S->second.rig || S->second.field.size) continue;
+		if (S->second.dock) { B.AddDock(S->second); continue; }
 		if (S->second.bays) B.AddBays(S->second, Now, Bodies); else B.AddPlatform(S->second, *Now.Layout, Bodies);
 	}
 	for (uint32 Id : Wanted.Trams) B.AddTram(Id, Now, Bodies);
 	for (uint32 Id : Wanted.Canals) B.AddCanal(Id, Now);
+	if (Now.Harbours) for (uint32 Id : Wanted.Shipyards) if (const auto Y = Now.Harbours->yards.find(Id); Y != Now.Harbours->yards.end()) B.AddShipyard(Y->second);
 	if (Now.Lanes) for (uint32 Id : Wanted.Yards) if (const auto Y = Now.Lanes->streets->yards.find(Id); Y != Now.Lanes->streets->yards.end()) B.AddYard(Y->second);
 	if (Now.Layout) for (uint32 Id : Wanted.Stops) if (const auto S = Now.Layout->berths.find(Id); S != Now.Layout->berths.end()) B.AddStop(S->second, Now, Bodies);
 	if (Now.Rails) for (uint32 Id : Wanted.Depots) if (const auto D = Now.Rails->depots.find(Id); D != Now.Rails->depots.end()) B.AddDepot(D->second);

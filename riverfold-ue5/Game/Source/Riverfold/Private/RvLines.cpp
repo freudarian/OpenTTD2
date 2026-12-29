@@ -259,16 +259,44 @@ static void AddRibbon(FStrip& Out, const std::vector<Vec3>& Line, TFunctionRef<F
 	}
 }
 
-TSharedPtr<FRvPreview> MakePreview(const Terrain& Land, const Network& Net, const std::vector<House>& Houses, const Draft& Draft, const Surroundings* Around)
+TSharedPtr<FRvPreview> MakePreview(const Terrain& Land, const Network& Net, const std::vector<House>& Houses, const Draft& Draft, const Surroundings* Around, const std::vector<rv::Draft>& More)
 {
 	auto Out = MakeShared<FRvPreview>();
-	Out->Plan = MakePlan(Land, Net, Houses, Draft, Around);
-	const Plan& P = Out->Plan;
-	if (P.line.size() < 2) return Out;
+	Out->More = More;
+	std::vector<rv::Draft> All{Draft};
+	All.insert(All.end(), More.begin(), More.end());
+	std::vector<Plan> Plans = MakePlans(Land, Net, Houses, All, Around);
+	if (Plans.empty()) return Out;
 	FStrip Strip;
-	Strip.Origin = Out->Origin = Cm(P.line[0]);
-	AddRibbon(Strip, P.line, [&](int32 i) { return P.state[i] == 2 ? WRONG : P.state[i] == 1 ? HIGH : P.state[i] == 3 ? DEEP : GOOD; }, &P.ground, RulesOf(Draft.kind).side);
-	Out->Mesh = Strip.Make();
+	bool bAny = false;
+	for (const Plan& P : Plans)
+	{
+		if (P.line.size() < 2) continue;
+		if (!bAny) Strip.Origin = Out->Origin = Cm(P.line[0]);
+		bAny = true;
+		AddRibbon(Strip, P.line, [&](int32 i) { return P.state[i] == 2 ? WRONG : P.state[i] == 1 ? HIGH : P.state[i] == 3 ? DEEP : GOOD; }, &P.ground, RulesOf(Draft.kind).side);
+	}
+	/* One plan for the panel: the parts in a row. */
+	Plan& P = Out->Plan = MoveTemp(Plans[0]);
+	for (size_t i = 1; i < Plans.size(); i++)
+	{
+		const Plan& Q = Plans[i];
+		if (Q.line.size() > 1 && Q.ground.size() == Q.line.size() && Q.state.size() == Q.line.size())
+		{
+			P.line.insert(P.line.end(), Q.line.begin() + 1, Q.line.end());
+			P.ground.insert(P.ground.end(), Q.ground.begin() + 1, Q.ground.end());
+			P.state.insert(P.state.end(), Q.state.begin() + 1, Q.state.end());
+		}
+		P.joints.insert(P.joints.end(), Q.joints.begin(), Q.joints.end());
+		P.locks.insert(P.locks.end(), Q.locks.begin(), Q.locks.end());
+		P.length += Q.length; P.cost += Q.cost; P.trees += Q.trees; P.tunnel_length += Q.tunnel_length;
+		P.radius = std::min(P.radius, Q.radius); P.grade = std::max(P.grade, Q.grade);
+		if (Q.speed > 0) P.speed = P.speed > 0 ? std::min(P.speed, Q.speed) : Q.speed;
+		if (Q.bridge_length > P.bridge_length) { P.bridge = Q.bridge; P.bridge_length = Q.bridge_length; P.bridge_height = Q.bridge_height; }
+		if (!Q.ok) { P.ok = false; P.problem = Q.problem; P.where = Q.where; }
+		P.after = Q.after;
+	}
+	if (bAny) Out->Mesh = Strip.Make();
 	return Out;
 }
 

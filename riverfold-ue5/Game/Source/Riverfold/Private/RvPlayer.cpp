@@ -252,7 +252,7 @@ void ARvPlayer::Tell(const FString& Text, bool bGood)
 	MessageTime = 5;
 }
 
-void ARvPlayer::EndChain() { bRow = bChain = bHasWay = bPulling = false; }
+void ARvPlayer::EndChain() { bRow = bChain = bHasWay = bPulling = bPinned = bHasTurn = bBackwards = false; More.clear(); }
 
 void ARvPlayer::ChooseTool(int32 NewTool)
 {
@@ -309,12 +309,69 @@ FVector2D ARvPlayer::Aim(const FVector& Start, const FVector& Direction) const
 	return Found;
 }
 
+/** The drafts for a piece that ends at a place. With a pulled handle it arrives in that direction: as two bends, or as one bend when the start has no direction. */
+void ARvPlayer::Shape(const FVector2D& End)
+{
+	Draft = MakeDraft(End);
+	More.clear();
+	bBackwards = false;
+	if (!bHasTurn) return;
+	Vec2 Arrive{Turn.X - End.X, Turn.Y - End.Y};
+	if (Arrive.Length() < 1) return;
+	Arrive = Arrive.Unit();
+	const Network& Net = *World->Now().Net;
+	const Kind K = Draft.kind;
+	const Snap Sa = FindSnap(Net, K, {From.X, From.Y}), Sb = FindSnap(Net, K, {End.X, End.Y});
+	if (Sb.type) return; // It joins something there, and that decides.
+	const Vec2 A = Sa.type ? Sa.p.XY() : Vec2{From.X, From.Y}, B{End.X, End.Y};
+	/* The directions in which the rules let it leave. */
+	std::vector<Vec2> Ways;
+	if (Sa.type == Snap::AtNode)
+	{
+		const Node& N = *Net.GetNode(Sa.id);
+		if (K == Kind::Track || N.edges.size() == 1) for (uint32_t Id : N.edges) Ways.push_back(Net.GetEdge(Id)->Away(N.id) * -1);
+	}
+	else if (Sa.type == Snap::OnEdge && K == Kind::Track)
+	{
+		const Vec2 D = Net.GetEdge(Sa.id)->path.Direction(Sa.s);
+		Ways.push_back(D); Ways.push_back(D * -1);
+	}
+	if (Draft.straight && K == Kind::Road) Ways.clear();
+	if (Ways.empty() && Draft.has_dir) { const Vec2 Pull = Vec2{Way.X, Way.Y} - A; if (Pull.Length() > 1) Ways.push_back(Pull.Unit()); }
+	if (Ways.empty())
+	{
+		/* One bend. It is the same line drawn from its end, leaving against the handle. */
+		std::swap(Draft.ax, Draft.bx); std::swap(Draft.ay, Draft.by); std::swap(Draft.a_up, Draft.b_up);
+		Draft.has_dir = true;
+		Draft.dx = Mm(End.X - Arrive.x * 50); Draft.dy = Mm(End.Y - Arrive.y * 50);
+		Draft.exact = true;
+		Draft.one_way = Draft.one_way ? -Draft.one_way : (K == Kind::Road && Draft.road == RoadKind::Highway ? -1 : 0);
+		bBackwards = true;
+		return;
+	}
+	auto Best = [&](Vec2 To) { size_t At = 0; for (size_t i = 1; i < Ways.size(); i++) if (Ways[i].Dot(To) > Ways[At].Dot(To)) At = i; return At; };
+	const size_t Chosen = Best(B - A);
+	const Path Both = Path::Join(A, Ways[Chosen], B, Arrive);
+	if (Both.arcs.size() != 2 || !(Both.length > 1)) return;
+	const Vec2 Middle = Both.arcs[1].start;
+	if (Best(Middle - A) != Chosen) return;
+	rv::Draft Second = Draft;
+	Draft.bx = Mm(Middle.x); Draft.by = Mm(Middle.y);
+	Draft.b_up = int32_t(Draft.a_up + (Draft.b_up - Draft.a_up) * (Both.arcs[0].length / Both.length));
+	Draft.exact = true;
+	Second.ax = Draft.bx; Second.ay = Draft.by; Second.a_up = Draft.b_up;
+	Second.has_dir = false; Second.straight = false; Second.exact = true;
+	More.push_back(Second);
+}
+
 /** Builds what is drawn, exactly as the preview shows it, and goes on from its end. */
 bool ARvPlayer::BuildDraft()
 {
-	const Result R = World->Do(Build{Draft});
+	const Result R = World->Do(Build{Draft, More});
 	if (!R.ok) { Tell(UTF8_TO_TCHAR(R.message.c_str()), false); return false; }
-	From = FVector2D(R.end.x, R.end.y);
+	From = bBackwards ? FVector2D(Draft.ax / 1000.0, Draft.ay / 1000.0) : FVector2D(R.end.x, R.end.y);
+	More.clear();
+	bBackwards = false;
 	FromUp = Up;
 	bHasWay = false;
 	MessageTime = 0;
@@ -359,9 +416,19 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 			if (FVector2D::Distance(From, To) > FMath::Max(6.0, Distance * 0.02)) { bHasWay = true; Way = To; }
 			return;
 		}
-		Draft = MakeDraft(To);
-		World->WantPlan(&Draft);
-		if (bPressed) BuildDraft();
+		/* A click builds a piece. Keeping the button down and pulling away aims the end first, like a handle. */
+		if (bPinned)
+		{
+			if (FVector2D::Distance(Pin, To) > FMath::Max(6.0, Distance * 0.02)) { bHasTurn = true; Turn = To; }
+			Shape(Pin);
+			World->WantPlan(&Draft, &More);
+			if (!bDown) { bPinned = false; BuildDraft(); bHasTurn = false; }
+			return;
+		}
+		bHasTurn = false;
+		Shape(To);
+		World->WantPlan(&Draft, &More);
+		if (bPressed) { bPinned = true; Pin = To; }
 		return;
 	}
 	if (Tool == RvStation || Tool == RvDepot || Tool == RvSignal)
@@ -472,6 +539,15 @@ void ARvPlayer::PressKeys(float Delta)
 	Count(1, TEXT("two clicks build a road"));
 	Click(0.57, 0.48);
 	Count(1, TEXT("the next click goes on in a bend"));
+	/* Hold the button on the end and pull: the piece arrives in that direction, as two bends. */
+	Steps.Add(Move(0.66, 0.5));
+	Steps.Add({0.15, [=] { Key(EKeys::LeftMouseButton, true); }, [] {}});
+	Steps.Add(Move(0.66, 0.4));
+	Steps.Add({0.5, [] {}, [=, this] { const Plan* P = World->Plan(); const size_t N = P ? P->line.size() : 0; const FVector2D Aimed = (Turn - Pin).GetSafeNormal(); const bool bUp = N > 2 && (P->line[N - 1].x - P->line[N - 2].x) * Aimed.X + (P->line[N - 1].y - P->line[N - 2].y) * Aimed.Y > 0.95 * (P->line[N - 1].XY() - P->line[N - 2].XY()).Length(); Check(bPinned && bHasTurn && More.size() == 1 && P && P->ok && bUp, TEXT("pulling with the button down aims the end of the road")); if (P) KeyReport += FString::Printf(TEXT("       %.0f m, tightest bend %.0f m %s\n"), P->length, P->radius, UTF8_TO_TCHAR(P->problem.c_str())); }});
+	Steps.Add({0.15, [=] { Key(EKeys::LeftMouseButton, false); }, [] {}});
+	Steps.Add({0.2, [] {}, [] {}});
+	/* Two parts, and more when it crosses the road that is there. */
+	Steps.Add({0.1, [] {}, [=, this] { const int32 N = CountEdges(World); KeyReport += FString::Printf(TEXT("       %d parts, %s\n"), N, *Message); Check(N >= OldCount + 2, TEXT("letting go builds the two bends")); OldCount = N; }});
 	Steps.Add(Tap(EKeys::Escape));
 	Steps.Add({0.1, [] {}, [=, this] { Check(!bChain && Tool == RvDrawRoad, TEXT("Escape ends the line and keeps the tool")); }});
 	/* From the road that is there, over a deep valley: with a chosen kind of bridge. */
@@ -489,7 +565,8 @@ void ARvPlayer::PressKeys(float Delta)
 	Steps.Add({0.1, [=] { Key(EKeys::LeftControl, true); }, [] {}});
 	Steps.Add(Tap(EKeys::Z));
 	Steps.Add({0.1, [=] { Key(EKeys::LeftControl, false); }, [] {}});
-	Count(-1, TEXT("Ctrl+Z takes the last part back"));
+	/* The two bends were one piece, so they go together. */
+	Steps.Add({0.1, [] {}, [=, this] { const int32 N = CountEdges(World); KeyReport += FString::Printf(TEXT("       %d parts, %s\n"), N, *Message); Check(N <= OldCount - 2, TEXT("Ctrl+Z takes the last piece back, with both its bends")); OldCount = N; }});
 	Steps.Add(Tap(EKeys::Six));
 	Click(0.3, 0.75);
 	Click(0.66, 0.75);
@@ -675,7 +752,48 @@ void ARvPlayer::RunTest(float Delta)
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvSheets"))) { ShootSheets(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvGround"))) { ShootGround(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvRoads"))) { ShootRoads(Delta); return; }
+	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvBends")))
+	{
+		/* Which places can the next piece of a road reach? A map of letters for each kind of road. */
+		const FRvMoment& M = World->Now();
+		const Terrain& Land = World->Land();
+		TArray<FString> Names;
+		for (int32 Place = 0; Place < 3; Place++) for (RoadKind Sort : {RoadKind::Street, RoadKind::Country, RoadKind::Avenue, RoadKind::Highway})
+		{
+			const Vec2 H = World->Home();
+			const FVector2D A(H.x + 300 + 700 * Place, H.y + 500 + 300 * Place);
+			rv::Draft First;
+			First.kind = Kind::Road; First.road = Sort;
+			First.ax = Mm(A.X); First.ay = Mm(A.Y); First.bx = Mm(A.X + 90); First.by = Mm(A.Y);
+			const rv::Plan One = MakePlan(Land, *M.Net, *M.Houses, First, M.Around.get());
+			UE_LOG(LogTemp, Display, TEXT("Riverfold bends: place %d, %s, first piece %s %s"), Place, UTF8_TO_TCHAR(SpecOf(Sort).name), One.ok ? TEXT("ok") : TEXT("refused:"), UTF8_TO_TCHAR(One.problem.c_str()));
+			if (!One.ok) continue;
+			const Vec3 E = One.line.back();
+			for (int32 y = 200; y >= -200; y -= 20)
+			{
+				FString Row;
+				for (int32 x = -120; x <= 300; x += 10)
+				{
+					rv::Draft D = First;
+					D.ax = Mm(E.x); D.ay = Mm(E.y); D.bx = Mm(E.x + x); D.by = Mm(E.y + y);
+					const rv::Plan P = MakePlan(Land, *One.after, *M.Houses, D, M.Around.get());
+					if (x == 0 && y == 0) { Row += TEXT('@'); continue; }
+					if (P.ok) { Row += TEXT('.'); continue; }
+					FString Why = UTF8_TO_TCHAR(P.problem.c_str());
+					Why = Why.Left(22);
+					int32 At = Names.Find(Why);
+					if (At < 0) At = Names.Add(Why);
+					Row += TCHAR(TEXT('A') + At);
+				}
+				UE_LOG(LogTemp, Display, TEXT("Riverfold bends: %s"), *Row);
+			}
+		}
+		for (int32 i = 0; i < Names.Num(); i++) UE_LOG(LogTemp, Display, TEXT("Riverfold bends: %c = %s"), TCHAR(TEXT('A') + i), *Names[i]);
+		FGenericPlatformMisc::RequestExit(false);
+		return;
+	}
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvCanals"))) { ShootCanals(Delta); return; }
+	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvShips"))) { ShootShips(Delta); return; }
 	if (bShots && bTrains) { ShootTrains(Delta); return; }
 	if (bShots)
 	{
@@ -894,6 +1012,11 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 		const FVector A = Project(FVector(P.From.X, P.From.Y, P.World->Land().Height(P.From.X, P.From.Y) + 1) * 100), B = Project(FVector(P.Way.X, P.Way.Y, P.World->Land().Height(P.Way.X, P.Way.Y) + 1) * 100);
 		if (A.Z > 0 && B.Z > 0) AHUD::DrawLine(A.X, A.Y, B.X, B.Y, Blue, 3 * S);
 	}
+	if (P.bChain && P.bPinned && P.bHasTurn)
+	{
+		const FVector A = Project(FVector(P.Pin.X, P.Pin.Y, P.World->Land().Height(P.Pin.X, P.Pin.Y) + 1) * 100), B = Project(FVector(P.Turn.X, P.Turn.Y, P.World->Land().Height(P.Turn.X, P.Turn.Y) + 1) * 100);
+		if (A.Z > 0 && B.Z > 0) AHUD::DrawLine(A.X, A.Y, B.X, B.Y, Blue, 3 * S);
+	}
 
 	const float W = 330 * S, X = Canvas->ClipX - W - 14 * S;
 	float Y = 14 * S;
@@ -903,7 +1026,7 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 		Y += 21 * S;
 	};
 	const bool bRoad = Kind == Kind::Road;
-	DrawRect(Panel, X, Y, W, ((Plan && Plan->line.size() > 1 ? 364 + (Plan->bridge_length > 0 ? 21 : 0) + (Plan->tunnel_length > 0 ? 21 : 0) : 140) + (bRoad ? 63 : 0)) * S);
+	DrawRect(Panel, X, Y, W, ((Plan && Plan->line.size() > 1 ? 385 + (Plan->bridge_length > 0 ? 21 : 0) + (Plan->tunnel_length > 0 ? 21 : 0) : 161) + (bRoad ? 63 : 0)) * S);
 	Y += 9 * S;
 	DrawText(bRoad ? TEXT("Road") : Kind == Kind::Canal ? TEXT("Canal   (K: back to roads)") : TEXT("Track"), Warm, X + 12 * S, Y, Font, 1.25f * S);
 	Y += 28 * S;
@@ -916,6 +1039,7 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 		Row(TEXT("Direction"), P.RoadSort == RoadKind::Highway ? TEXT("one way, always") : P.bRoadOneWay ? TEXT("one way   (O)") : TEXT("both ways   (O)"), Pale);
 		Row(TEXT("Tram rails"), !Sort.cars ? TEXT("yes, always") : P.bRoadRails ? TEXT("yes   (Y)") : TEXT("no   (Y)"), Pale);
 	}
+	Row(TEXT("Aim the end"), P.bPinned ? TEXT("pull, then let go") : TEXT("hold the button and pull"), P.bPinned ? Blue : Pale);
 	Row(TEXT("Slope"), P.bSteady ? TEXT("even, through hills   (G)") : TEXT("follows the land   (G)"), Pale);
 	Row(TEXT("Bridges"), (P.Bridge == BridgeKind::Auto ? FString(TEXT("best kind")) : FString(UTF8_TO_TCHAR(SpecOf(P.Bridge).name))) + TEXT("   (B)"), Pale);
 	if (!Plan || Plan->line.size() < 2) return;

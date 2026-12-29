@@ -36,12 +36,13 @@ bool IsFreeBelow(const rv::Network& Net, const rv::Edge& Edge, double S);
 /** What the player is drawing, with everything worked out. */
 struct FRvPreview
 {
-	rv::Plan Plan;
+	rv::Plan Plan;                 ///< Of the first draft. With more drafts: of all of them together.
+	std::vector<rv::Draft> More;   ///< The drafts after the first one.
 	FVector Origin = FVector::ZeroVector;
 	TSharedPtr<FRvGpuMesh> Mesh;
 	bool bUploaded = false;
 };
-TSharedPtr<FRvPreview> MakePreview(const rv::Terrain& Land, const rv::Network& Net, const std::vector<rv::House>& Houses, const rv::Draft& Draft, const rv::Surroundings* Around);
+TSharedPtr<FRvPreview> MakePreview(const rv::Terrain& Land, const rv::Network& Net, const std::vector<rv::House>& Houses, const rv::Draft& Draft, const rv::Surroundings* Around, const std::vector<rv::Draft>& More = std::vector<rv::Draft>());
 /** Ribbons for a station or a depot that is not there yet. */
 TSharedPtr<FRvPreview> MakeSite(const std::vector<std::vector<rv::Vec3>>& Lines, double Half, bool bOk);
 /** A ribbon over an existing road or track. */

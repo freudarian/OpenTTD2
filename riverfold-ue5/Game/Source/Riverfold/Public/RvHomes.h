@@ -7,6 +7,8 @@
 #include "rvart/road.h"
 #include "rvart/roadside.h"
 #include "rvart/canal.h"
+#include "rvart/harbour.h"
+#include "rvart/ship.h"
 #include "rvart/town.h"
 #include "rvart/station.h"
 #include "rvart/train.h"
@@ -38,7 +40,7 @@ struct FRvHomesWanted
 	TArray<uint32> Spans;                      ///< Roads and tracks with a bridge or a tunnel.
 	TArray<uint32> Yards, Stops;               ///< Depots beside a road, and stops at the kerb.
 	TArray<uint32> Trams;                      ///< Roads with rails.
-	TArray<uint32> Canals;
+	TArray<uint32> Canals, Shipyards;
 	bool bTrees = false;                       ///< Gives each house of the test region a tree behind it, to measure gardens.
 };
 /** Runs on any thread. */

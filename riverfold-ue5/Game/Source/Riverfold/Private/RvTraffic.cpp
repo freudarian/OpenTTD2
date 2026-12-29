@@ -136,7 +136,15 @@ static art::Frame OnTrack(const FVector& Place, const FVector& Way)
 
 bool ARvWorld::TrainAt(uint32 Id, FVector& Place, FVector& Forward) const
 {
-	if (Id >= 1u << 28)
+	if (RvFleetOf(Id) == 2)
+	{
+		const FRvShipView* V = Moment->Ships.FindByPredicate([Id](const FRvShipView& S) { return S.Id == Id; });
+		if (!V) return false;
+		Place = FVector(V->P, V->Z);
+		Forward = FVector(V->Dir, 0);
+		return true;
+	}
+	if (RvFleetOf(Id) == 1)
 	{
 		/* A bus, a truck or a tram. */
 		const FRvRoadView* V = Moment->Wheels.FindByPredicate([Id](const FRvRoadView& R) { return R.Id == Id; });
@@ -332,6 +340,45 @@ void ARvWorld::UpdateTraffic(float Delta)
 	}
 
 	/* Level crossings: the arms take 3 s. */
+	/* Ships, and the buoys that show them the way. */
+	{
+		const double Part = FMath::Clamp(SimTime / World::STEP, 0.0, 1.0);
+		std::vector<art::Placement> Out;
+		for (const FRvShipView& V : Moment->Ships)
+		{
+			if (FVector2D::DistSquared(V.P, FVector2D(ViewPoint)) > FMath::Square(6000.0)) continue;
+			FVector2D P = V.P, Dir = V.Dir;
+			double Travelled = V.Travelled, Z = V.Z;
+			if (Earlier) if (const FRvShipView* O = Earlier->Ships.FindByPredicate([&](const FRvShipView& S) { return S.Id == V.Id; }); O && FVector2D::DistSquared(O->P, V.P) < 400)
+			{
+				P = FMath::Lerp(O->P, V.P, Part); Dir = FMath::Lerp(O->Dir, V.Dir, Part).GetSafeNormal(); Travelled = FMath::Lerp(O->Travelled, V.Travelled, Part); Z = FMath::Lerp(O->Z, V.Z, Part);
+			}
+			art::BoatArt Art;
+			Art.boat = art::Boat(V.Model);
+			Art.company = CompanyColour;
+			if (Cargo(V.Cargo) != NOTHING) Art.look = art::Goods(SpecOf(Cargo(V.Cargo)).look);
+			Art.goods = GoodsColour(Cargo(V.Cargo));
+			Art.fill = V.Fill; Art.travelled = Travelled; Art.time = Seconds; Art.running = !V.bMoored;
+			art::Frame F;
+			F.o = {P.X, P.Y, Z};
+			F.x = {Dir.X, Dir.Y, 0};
+			F.y = {-Dir.Y, Dir.X, 0};
+			/* A slow roll, so that it lies in the water and not on it. */
+			F = F.Rolled(FMath::Sin(Seconds * 0.7 + V.Id) * 0.014);
+			Out.clear();
+			art::PoseBoat(Art, F, Out);
+			for (const art::Placement& Q : Out) Loose.Add(Q);
+		}
+		if (Moment->Harbours) for (const auto& [Id, B] : Moment->Harbours->buoys)
+		{
+			if (FVector2D::DistSquared(FVector2D(B.p.x, B.p.y), FVector2D(ViewPoint)) > FMath::Square(3000.0)) continue;
+			art::Frame F;
+			F.o = {B.p.x, B.p.y, Surface(B.p.x, B.p.y)};
+			Out.clear();
+			art::PoseBuoy(F, Seconds + Id, Out);
+			for (const art::Placement& Q : Out) Loose.Add(Q);
+		}
+	}
 	/* Traffic lights: amber for a moment after each change. */
 	if (Moment->Arms && Moment->Lanes) for (int32 i = 0; i < Moment->Lamps.Num() && i < Moment->Arms->Num(); i++)
 	{
@@ -502,7 +549,8 @@ void ARvWorld::UpdateSmoke(float Delta)
 
 bool FRvWish::Same(const FRvWish& O) const
 {
-	if (bStation != O.bStation || bRoad != O.bRoad) return false;
+	if (bStation != O.bStation || bRoad != O.bRoad || bHarbour != O.bHarbour) return false;
+	if (bHarbour) return Harbour == O.Harbour;
 	if (bRoad) return Road == O.Road;
 	if (!bStation) return Rail == O.Rail;
 	const StationDraft &A = Station, &B = O.Station;
@@ -514,10 +562,18 @@ static TSharedPtr<FRvAnswer> Think(const FRvShared& Shared, const FRvMoment& Now
 	auto A = MakeShared<FRvAnswer>();
 	A->Wish = Wish;
 	if (!Now.Map || !Now.Towns) { A->Problem = TEXT("Only on a map."); return A; }
-	const Place Here{&Shared.World->land, *Now.Net, *Now.Houses, *Now.Towns, Now.Map.get(), Now.Homes.get(), Now.Layout.get(), Now.Rails.get()};
+	const Place Here{&Shared.World->land, *Now.Net, *Now.Houses, *Now.Towns, Now.Map.get(), Now.Homes.get(), Now.Layout.get(), Now.Rails.get(), Now.Lanes ? Now.Lanes->streets.get() : nullptr, nullptr, Now.Chart.get()};
 	std::vector<std::vector<Vec3>> Lines;
 	double Half = 2;
-	if (Wish.bRoad)
+	if (Wish.bHarbour)
+	{
+		if (!Now.Harbours || !Now.Chart) { A->Problem = TEXT("There is no water for ships here."); return A; }
+		const HarbourPlan P = PlanHarbours(Here, Now.Harbours, 1, Wish.Harbour, Now.Around.get());
+		A->bOk = P.ok; A->Problem = UTF8_TO_TCHAR(P.problem.c_str()); A->Cost = P.cost; A->Where = FVector(P.where.x, P.where.y, P.where.z);
+		A->About = Wish.Harbour.tool == HarbourTool::Buoy ? FString(TEXT("a point on the water for orders")) : FString::Printf(TEXT("water of %.1f m at its gate"), P.depth / 10.0);
+		for (const Corridor& C : P.pads) { Lines.push_back(C.line); Half = FMath::Max(2.0, C.half_width - 0.5); }
+	}
+	else if (Wish.bRoad)
 	{
 		if (!Now.Lanes) { A->Problem = TEXT("There are no roads here."); return A; }
 		const RoadPlan P = PlanStreets(Here, Now.Lanes, Now.Layout, 1, Wish.Road, Now.Around.get());
@@ -531,7 +587,8 @@ static TSharedPtr<FRvAnswer> Think(const FRvShared& Shared, const FRvMoment& Now
 		const StationPlan P = PlanStation(Here, Now.Layout, 1, Wish.Station, {-H.x, -H.y, H.x, H.y}, Now.Around.get());
 		A->bOk = P.ok; A->Problem = UTF8_TO_TCHAR(P.problem.c_str()); A->Cost = P.cost; A->Where = FVector(P.where.x, P.where.y, P.where.z);
 		A->About = FString::Printf(TEXT("%.0f m, room for %d wagons%s"), P.length, P.wagons, P.fresh_station ? TEXT(", a new station") : TEXT(", joins a station"));
-		if (Wish.Station.kind != StopKind::Rail) A->About = P.fresh_station ? TEXT("a new station") : TEXT("joins the station near it");
+		if (Wish.Station.kind == StopKind::Dock) A->About = FString::Printf(TEXT("water of %.1f m at the quay%s"), P.depth / 10.0, P.fresh_station ? TEXT(", a new station") : TEXT(", joins the station near it"));
+		else if (Wish.Station.kind != StopKind::Rail) A->About = P.fresh_station ? TEXT("a new station") : TEXT("joins the station near it");
 		for (const Corridor& C : P.pads) { Lines.push_back(C.line); Half = FMath::Max(2.0, C.half_width - 0.5); }
 		if (P.after) for (uint32 Id : P.fresh) if (const Edge* E = P.after->GetEdge(Id))
 		{

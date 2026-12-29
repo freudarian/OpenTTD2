@@ -143,6 +143,21 @@ static TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> TakeInfos(const World& W)
 		for (const Order& O : I.Orders) I.OrderNames.Add(Text(Road->NameOf(O, Scene)));
 		for (const std::string& O : Road->OddOf(L->second, Scene)) I.Odd.Add(Text(O));
 	}
+	if (const Ships* Fleet = W.Fleet()) for (const auto& [Id, S] : Fleet->ships)
+	{
+		if (S.company != 1 || S.model >= ShipModels().size()) continue;
+		FRvTrainInfo& I = Out->Trains.AddDefaulted_GetRef();
+		I.bShip = true; I.Models.Add(S.model);
+		I.Id = Id; I.Depot = S.depot; I.Name = Text(S.name); I.Status = Text(Fleet->StatusOf(S, Scene));
+		I.bStopped = S.stopped; I.bInDepot = !Fleet->Afloat(S); I.bToDepot = S.to_depot;
+		I.Kmh = FMath::RoundToInt32(S.speed * 3.6); I.Most = S.Model().kmh; I.Full = Stations::FullOf(S.holds); I.Order = S.order;
+		I.Earned = S.earned; I.Cost = S.cost; I.Value = Fleet->ValueOf(S);
+		const auto L = Fleet->lists.find(S.list);
+		if (L == Fleet->lists.end()) continue;
+		I.Orders = L->second.orders;
+		for (const Order& O : I.Orders) I.OrderNames.Add(Text(Fleet->NameOf(O, Scene)));
+		for (const std::string& O : Fleet->OddOf(L->second, Scene)) I.Odd.Add(Text(O));
+	}
 	for (const auto& [Id, S] : W.Stops()->all)
 	{
 		FRvStationInfo& I = Out->Stations.AddDefaulted_GetRef();
@@ -357,6 +372,22 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRv
 	M->Longest = Rail.LongestOf(1);
 	M->Wrecks = Rail.wrecks;
 	TakeRoads(W, Before, *M);
+	if (const Ships* Fleet = W.Fleet())
+	{
+		M->Harbours = Fleet->Harbour();
+		M->Chart = Fleet->Water();
+		for (const auto& [Id, S] : Fleet->ships)
+		{
+			if (!Fleet->Afloat(S)) continue;
+			FRvShipView& V = M->Ships.AddDefaulted_GetRef();
+			V.Id = Id; V.Model = S.model; V.Company = S.company; V.Cargo = uint8(S.kind != NOTHING ? S.kind : S.Model().load);
+			V.bMoored = S.phase == Ship::Phase::Moored;
+			V.Fill = Stations::FullOf(S.holds) / 100.f; V.Speed = float(S.speed); V.Travelled = S.travelled;
+			V.P = FVector2D(S.p.x, S.p.y); V.Dir = FVector2D(S.dir.x, S.dir.y);
+			const double Ground = W.land.Height(S.p.x, S.p.y), Water = W.land.Water(S.p.x, S.p.y, Ground);
+			V.Z = Water == Terrain::NO_WATER ? Ground : Water;
+		}
+	}
 	M->Fleet.Reserve(int32(Rail.trains.size()));
 	for (const auto& [Id, T] : Rail.trains)
 	{
@@ -733,6 +764,14 @@ void ARvWorld::FollowNetwork()
 		for (auto& [Key, List] : Yards) { FRvHomeCell& C = HomeCells.FindOrAdd(Key); if (C.Yards != List) { C.Yards = MoveTemp(List); C.Wanted++; } }
 		for (auto& [Key, List] : Stops) { FRvHomeCell& C = HomeCells.FindOrAdd(Key); if (C.Stops != List) { C.Stops = MoveTemp(List); C.Wanted++; } }
 		ShownStreets = Streets;
+	}
+	if (Moment->Harbours != ShownHarbours)
+	{
+		TMap<int32, TArray<uint32>> Yards;
+		if (Moment->Harbours) for (const auto& [Id, Y] : Moment->Harbours->yards) Yards.FindOrAdd(LineCell(Y.p)).Add(Id);
+		for (auto& [Key, C] : HomeCells) if (C.Shipyards.Num()) Yards.FindOrAdd(Key);
+		for (auto& [Key, List] : Yards) { FRvHomeCell& C = HomeCells.FindOrAdd(Key); if (C.Shipyards != List) { C.Shipyards = MoveTemp(List); C.Wanted++; } }
+		ShownHarbours = Moment->Harbours;
 		Changes++;
 	}
 	if (Moment->Layout != ShownLayout || Moment->Rails != ShownRails)
@@ -794,7 +833,7 @@ void ARvWorld::UpdateHomes()
 			C.bBusy = true;
 			BusyHomes++;
 			static const bool bTrees = FCString::Strifind(FCommandLine::Get(), TEXT("RvStreets=")) != nullptr;
-			UE::Tasks::Launch(TEXT("RvHomes"), [Shared = Shared, Housed = Housed, Key, W = FRvHomesWanted{Moment, Square, C.Houses, C.Sites, C.Slabs, C.Depots, C.Spans, C.Yards, C.Stops, C.Trams, C.Canals, bTrees}] {
+			UE::Tasks::Launch(TEXT("RvHomes"), [Shared = Shared, Housed = Housed, Key, W = FRvHomesWanted{Moment, Square, C.Houses, C.Sites, C.Slabs, C.Depots, C.Spans, C.Yards, C.Stops, C.Trams, C.Canals, C.Shipyards, bTrees}] {
 				if (Shared->bStop) return;
 				FRvHomes H = MakeHomes(Shared->World->land, W);
 				H.Cell = Key;
@@ -881,10 +920,11 @@ void ARvWorld::UpdateLines()
 	if (BusyLines > 0) bComplete = false;
 }
 
-void ARvWorld::WantPlan(const Draft* Draft)
+void ARvWorld::WantPlan(const Draft* Draft, const std::vector<rv::Draft>* More)
 {
-	if (Draft) { Drawing = *Draft; return; }
+	if (Draft) { Drawing = *Draft; if (More) DrawingMore = *More; else DrawingMore.clear(); return; }
 	Drawing.Reset();
+	DrawingMore.clear();
 	Planned.Reset();
 	Preview.Reset();
 }
@@ -908,13 +948,14 @@ void ARvWorld::UpdatePreview()
 		if (!Drawing) continue;
 		Preview = Done.Preview;
 		Planned = Preview->Plan.draft;
+		PlannedMore = Preview->More;
 	}
-	if (Drawing && !bPlanning && (!Planned || !(*Planned == *Drawing) || PlannedChanges != Changes))
+	if (Drawing && !bPlanning && (!Planned || !(*Planned == *Drawing) || !(PlannedMore == DrawingMore) || PlannedChanges != Changes))
 	{
 		bPlanning = true;
 		PlannedChanges = Changes;
-		UE::Tasks::Launch(TEXT("RvPlan"), [Shared = Shared, Thought = Thought, Now = Moment, Draft = *Drawing] {
-			if (!Shared->bStop) Thought->Enqueue(FPlanned{MakePreview(Shared->World->land, *Now->Net, *Now->Houses, Draft, Now->Around.get())});
+		UE::Tasks::Launch(TEXT("RvPlan"), [Shared = Shared, Thought = Thought, Now = Moment, Draft = *Drawing, More = DrawingMore] {
+			if (!Shared->bStop) Thought->Enqueue(FPlanned{MakePreview(Shared->World->land, *Now->Net, *Now->Houses, Draft, Now->Around.get(), More)});
 		}, UE::Tasks::ETaskPriority::High);
 	}
 	const TSharedPtr<FRvPreview> Now = Drawing ? Preview : Wished ? (Answered ? Answered->Look : nullptr) : Mark;
@@ -1197,6 +1238,15 @@ void ARvWorld::ShowWaters(const TArray<TPair<int32, WaterShape>>& Waters)
 		if (W.indices.empty()) continue;
 		const LandRect Rect = TileRect(Tile);
 		const FVector From(Rect.x0, Rect.y0, 0);
+		static const bool bTell = FParse::Param(FCommandLine::Get(), TEXT("RvWaterLog"));
+		if (bTell)
+		{
+			FBox Box(ForceInit);
+			for (const Vec3& P : W.points) Box += FVector(P.x, P.y, P.z);
+			const FVector C = Box.GetCenter();
+			UE_LOG(LogTemp, Display, TEXT("Riverfold water: tile %d at %d %d, %d points, x %.0f..%.0f y %.0f..%.0f z %.2f..%.2f, ground in its middle %.2f, map water there %.2f"), Tile, Rect.x0, Rect.y0, int32(W.points.size()), Box.Min.X, Box.Max.X, Box.Min.Y, Box.Max.Y, Box.Min.Z, Box.Max.Z,
+				Shared->World->land.Height(C.X, C.Y), Shared->World->land.Water(C.X, C.Y));
+		}
 		FRvMesh M;
 		for (size_t i = 0; i < W.points.size(); i++)
 		{

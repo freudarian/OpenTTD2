@@ -68,7 +68,7 @@ struct FRvHomeCell
 	bool bBusy = false;
 	TArray<rv::House> Houses;
 	TArray<rv::SitePtr> Sites;
-	TArray<uint32> Slabs, Depots, Spans, Yards, Stops, Trams, Canals;
+	TArray<uint32> Slabs, Depots, Spans, Yards, Stops, Trams, Canals, Shipyards;
 	FRvHomes Content;
 	uint32 Version = 0;              ///< Of the content.
 	int32 Level = 0;                 ///< How much of it is shown: 0 nothing, 3 everything.
@@ -95,7 +95,8 @@ struct FRvPuff { FVector Place, Speed; float Age = 0, Life = 1, Size = 1, Grow =
 /** What the player wants to build at a station or on the tracks, and what the rules say about it. */
 struct FRvWish
 {
-	bool bStation = false, bRoad = false;
+	bool bStation = false, bRoad = false, bHarbour = false;
+	rv::HarbourDraft Harbour;             ///< A shipyard or a buoy.
 	rv::StationDraft Station;
 	rv::RoadDraft Road;                   ///< A depot beside a road.
 	rv::RailDraft Rail;
@@ -138,7 +139,7 @@ public:
 	std::optional<rv::Line> NextLine();
 	void ClosePage();
 	rv::Result Do(const decltype(rv::Command::what)& What); ///< The only way for a player to change something.
-	void WantPlan(const rv::Draft* Draft);   ///< Call in each frame: what the player is drawing now, or nothing.
+	void WantPlan(const rv::Draft* Draft, const std::vector<rv::Draft>* More = nullptr);   ///< Call in each frame: what the player is drawing now, or nothing.
 	void WantMark(uint32 Edge);              ///< Shows a road or track in red. 0 is nothing.
 	const rv::Plan* Plan() const { return Preview && Planned.IsSet() ? &Preview->Plan : nullptr; } ///< The last plan that is ready.
 	void WantSite(const FRvWish* Wish);      ///< The same for stations, depots and signals.
@@ -217,6 +218,7 @@ protected:
 	rv::LayoutPtr ShownLayout;
 	rv::RailsPtr ShownRails;
 	rv::StreetsPtr ShownStreets;
+	rv::HarboursPtr ShownHarbours;
 	TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Earlier; ///< The step before this one.
 	TMap<uint32, float> DoorsOpen;           ///< Of buses and trams at a stop.
 	TMap<uint64, float> Barriers;            ///< How far the arms of each level crossing are down.
@@ -238,6 +240,7 @@ protected:
 	struct FPlanned { TSharedPtr<FRvPreview> Preview; };
 	TSharedPtr<TQueue<FPlanned, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Thought;
 	TSharedPtr<FRvPreview> Preview, Mark;
+	std::vector<rv::Draft> DrawingMore, PlannedMore; ///< The drafts after the first, built with it.
 	TOptional<rv::Draft> Drawing, Planned;  ///< What the player draws now, and what was worked out last.
 	uint32 Changes = 1, PlannedChanges = 0; ///< Counts the changes of the world.
 	uint32 Marked = 0;

@@ -38,6 +38,19 @@ struct FRvRoadView
 	double Travelled = 0;
 	TArray<FVector, TInlineAllocator<6>> Holds; ///< The places that its model asks for.
 };
+/** Whose list a vehicle is in, by its number: 0 a train, 1 on a road, 2 a ship, 3 an aircraft. The rules give each its own range. */
+inline int32 RvFleetOf(uint32 Id) { return Id < (1u << 28) ? 0 : Id < (1u << 29) ? 1 : Id < (3u << 28) ? 2 : 3; }
+/** A ship on the water. */
+struct FRvShipView
+{
+	uint32 Id = 0;
+	uint16 Model = 0;
+	uint8 Company = 0, Cargo = 0;
+	bool bMoored = false;
+	float Fill = 0, Speed = 0;
+	double Travelled = 0, Z = 0;          ///< Z: the water where it lies.
+	FVector2D P = FVector2D::ZeroVector, Dir = FVector2D(1, 0);
+};
 /** A level crossing. */
 struct FRvGate
 {
@@ -65,6 +78,7 @@ struct FRvTrainInfo
 	std::vector<rv::Order> Orders;
 	TArray<FString> OrderNames, Odd;
 	TArray<uint16> Models;
+	bool bShip = false;
 	bool bRoad = false, bTram = false;    ///< A bus, a truck or a tram: Models has its one model.
 };
 struct FRvStationInfo { uint32 Id = 0; uint8 Company = 0; int32 Waiting = 0; FString Name; FVector2D Place = FVector2D::ZeroVector; TArray<FString> Lines; };
@@ -124,6 +138,9 @@ struct FRvMoment
 	TSharedPtr<const TArray<FRvGate>, ESPMode::ThreadSafe> Gates;
 	TSharedPtr<const TArray<FRvLampArm>, ESPMode::ThreadSafe> Arms;
 	TArray<uint8> Lamps;                  ///< For each arm: 0 no lights or far away, 1 red, 2 green.
+	rv::HarboursPtr Harbours;             ///< Shipyards and buoys. Null in the test region.
+	rv::ChartPtr Chart;                   ///< Where ships can go.
+	TArray<FRvShipView> Ships;
 	TSet<uint32> DoorsWanted;             ///< Depots beside a road where a vehicle drives in or out.
 	TBitArray<> Shut;                                        ///< For each of the gates.
 	std::vector<rv::RoadWreck> RoadWrecks;

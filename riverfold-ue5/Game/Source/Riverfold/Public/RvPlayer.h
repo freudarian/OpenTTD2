@@ -14,7 +14,7 @@ class UCameraComponent;
 enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDrawTrack, RvStation, RvDepot, RvSignal, RvTrain, RvRemove, RvUndo, RvTools };
 
 /** What the buttons of the windows do. */
-enum class ERvAct : uint8 { OpenTrain, OpenDepot, Back, Close, Page, Add, Less, Buy, Run, Turn, Pass, ToDepot, Sell, Copy, Watch, Orders, Skip, Forget, Wait, Goto, Sheet, Town, Works, Station, Place, Borrow, Repay, Ask, ClosePage, PagePlace, OpenYard, BuyRoad };
+enum class ERvAct : uint8 { OpenTrain, OpenDepot, Back, Close, Page, Add, Less, Buy, Run, Turn, Pass, ToDepot, Sell, Copy, Watch, Orders, Skip, Forget, Wait, Goto, Sheet, Town, Works, Station, Place, Borrow, Repay, Ask, ClosePage, PagePlace, OpenYard, BuyRoad, OpenShipyard, BuyShip };
 /** The windows for the company and the world. */
 enum ERvSheet { RvNoSheet, RvMoney, RvTowns, RvWorksList, RvStations, RvNews, RvOneTown, RvOneWorks };
 struct FRvButton { FBox2D Box; ERvAct Act; int32 Value; };
@@ -45,6 +45,11 @@ public:
 	double FromUp = 0, Up = 0;         ///< Metres above the ground.
 	rv::BridgeKind Bridge = rv::BridgeKind::Auto;
 	bool bHasWay = false, bPulling = false, bStraight = false, bSteady = false, bOverBar = false;
+	/* The end is chosen and the button is still down: pulling away from it gives the direction in which the line arrives. */
+	bool bPinned = false, bHasTurn = false, bBackwards = false;
+	FVector2D Pin = FVector2D::ZeroVector, Turn = FVector2D::ZeroVector;
+	std::vector<rv::Draft> More;       ///< Built together with Draft.
+	void Shape(const FVector2D& End);
 	rv::Draft Draft;
 	rv::Target Target;                 ///< What the remove tool would take.
 	/* Stations, depots and signals. */
@@ -55,6 +60,7 @@ public:
 	rv::Kind DrawKind() const { return Tool == RvDrawTrack ? rv::Kind::Track : bCanal ? rv::Kind::Canal : rv::Kind::Road; }
 	int32 DepotKind = 0;               ///< 0 for trains, 1 for buses and trucks, 2 for trams.
 	int32 StopSort = 0, Bays = 4;      ///< 0 a railway station, 1 a bus stop, 2 a truck stop, 3 a yard for buses, 4 a yard for trucks.
+	bool bShipyard = false;            ///< The depot of the window is a shipyard.
 	bool bYard = false;                ///< The depot of the window stands beside a road.
 	bool bAlong = false, bOther = false, bOneWay = false, bBoth = false, bRow = false;
 	/* The window for trains. The screen fills in where its buttons are. */
@@ -71,7 +77,8 @@ public:
 	double PaperUntil = 0;
 	FBox2D Window = FBox2D(ForceInit);
 	const FRvTrainInfo* Info(uint32 Id) const;
-	void OpenDepot(uint32 Id, bool bRoad = false);
+	void OpenDepot(uint32 Id, bool bRoad = false, bool bShip = false);
+	bool Sent(const rv::Result& R, const TCHAR* Done);
 	bool CommandRoad(const rv::TrafficCommand& What, const TCHAR* Done);
 	FString Message;                   ///< Shown for a few seconds.
 	double MessageTime = 0;
@@ -112,6 +119,7 @@ private:
 	void ShootGround(float Delta);
 	void ShootRoads(float Delta);
 	void ShootCanals(float Delta);
+	void ShootShips(float Delta);
 	void Film(float Delta);
 	FVector2D Stage = FVector2D::ZeroVector;
 	double StageTurn = 0;
