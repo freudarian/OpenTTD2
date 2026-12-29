@@ -10,6 +10,21 @@ static const float GROUPS[] = {0.85f, 0.6f, 0.65f, 0.85f, 0.75f};
 /** -RvSoundQuiet plays everything so softly that nobody hears it, to test on a computer where somebody works. */
 static float AllLoud() { static const float Is = FParse::Param(FCommandLine::Get(), TEXT("RvSoundQuiet")) ? 0.002f : 0.8f; return Is; }
 #define ALL AllLoud()
+/* What the player chose, from 0 to 10: all sounds first, then each group. Kept in the settings file of the game. */
+int32 GRvLoud[6] = {10, 10, 10, 10, 10, 10};
+static bool GLoudRead = false;
+void RvKeepLoud(bool bWrite)
+{
+	for (int32 i = 0; i < 6; i++)
+	{
+		const FString Key = FString::Printf(TEXT("Loud%d"), i);
+		if (bWrite) GConfig->SetInt(TEXT("Riverfold"), *Key, GRvLoud[i], GGameUserSettingsIni);
+		else if (int32 Is = 10; GConfig->GetInt(TEXT("Riverfold"), *Key, Is, GGameUserSettingsIni)) GRvLoud[i] = FMath::Clamp(Is, 0, 10);
+	}
+	if (bWrite) GConfig->Flush(false, GGameUserSettingsIni);
+	GLoudRead = true;
+}
+static float Chosen(int32 Group) { if (!GLoudRead) RvKeepLoud(false); return GRvLoud[0] * GRvLoud[FMath::Clamp(Group, 0, 4) + 1] * 0.01f; }
 static const uint64 BACKDROP = uint64(1) << 63;
 
 USoundWave* ARvWorld::WaveOf(Sound What, const Timbre& Tone)
@@ -73,7 +88,7 @@ void ARvWorld::Hear(const FRvHeard& Heard)
 		if (!S && Loud > 0.01f) S = Begin(What, Tone, Key, false, bEverywhere, Place);
 		if (!S) return;
 		S->bSeen = true;
-		S->Wanted = Loud * GROUPS[int32(SpecOf(What).group)] * ALL;
+		S->Wanted = Loud * GROUPS[int32(SpecOf(What).group)] * ALL * Chosen(int32(SpecOf(What).group));
 		S->WantedRate = Rate;
 		if (!bEverywhere) S->Player->SetWorldLocation(FVector(Place.x, Place.y, Place.z) * 100);
 		S->Player->SetLowPassFilterEnabled(bDull);
@@ -116,7 +131,7 @@ void ARvWorld::PlaySounds(float Delta)
 		if (N.sound == Sound::COUNT) continue;
 		if (FRvSpeaker* S = Begin(N.sound, N.timbre, 0, true, N.everywhere, N.p))
 		{
-			S->Player->SetVolumeMultiplier(FMath::Max(0.0001f, float(N.loud) * GROUPS[int32(SpecOf(N.sound).group)] * ALL));
+			S->Player->SetVolumeMultiplier(FMath::Max(0.0001f, float(N.loud) * GROUPS[int32(SpecOf(N.sound).group)] * ALL * Chosen(int32(SpecOf(N.sound).group))));
 			S->Loud = 0;
 		}
 	}

@@ -34,6 +34,23 @@ void ARvPlayer::GoTo(const FVector2D& Place, double Far)
 	bFollow = false;
 }
 
+/** The saved games on disk, newest first. Looked up again every two seconds while their window is open. */
+struct FRvSaved { FString Name; FDateTime When; };
+static TArray<FRvSaved> GSaved;
+static double GSavedAt = -10;
+static const TArray<FRvSaved>& SavedGames()
+{
+	if (FPlatformTime::Seconds() - GSavedAt < 2) return GSaved;
+	GSavedAt = FPlatformTime::Seconds();
+	GSaved.Reset();
+	const FString Folder = FPaths::ProjectSavedDir() / TEXT("SaveGames");
+	TArray<FString> Files;
+	IFileManager::Get().FindFiles(Files, *(Folder / TEXT("*.riverfold")), true, false);
+	for (const FString& F : Files) GSaved.Add({FPaths::GetBaseFilename(F), IFileManager::Get().GetTimeStamp(*(Folder / F))});
+	GSaved.Sort([](const FRvSaved& A, const FRvSaved& B) { return A.When > B.When; });
+	return GSaved;
+}
+
 void ARvPlayer::PressSheet(const FRvButton& B)
 {
 	const auto Books = World->Now().Books;
@@ -54,6 +71,20 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 		case ERvAct::Share: Do(StationCommand{ShareStations{uint8_t(B.Value & 255), (B.Value & 256) != 0}}, (B.Value & 256) ? TEXT("Their vehicles may stop at your stations") : TEXT("Their vehicles may no longer stop at your stations")); break;
 		case ERvAct::BuyFirm: Do(EconomyCommand{BuyCompany{uint8_t(B.Value)}}, TEXT("The company is yours")); break;
 		case ERvAct::Pace: World->Pace = B.Value; break;
+		case ERvAct::Loud: GRvLoud[B.Value & 15] = FMath::Clamp(B.Value >> 4, 0, 10); RvKeepLoud(true); break;
+		case ERvAct::SaveNew:
+		{
+			/* Named after the company and the day in the game, so that the list reads like a diary. */
+			FString Name = FString(UTF8_TO_TCHAR(World->Now().Company.c_str())) + TEXT(", ") + FString(UTF8_TO_TCHAR(TextOf(World->Now().Date).c_str()));
+			for (const TCHAR* Bad = TEXT("\\/:*?\"<>|"); *Bad; Bad++) Name.ReplaceCharInline(*Bad, TEXT(' '));
+			if (World->Save(Name)) Tell(TEXT("Saving..."), true); else Tell(TEXT("The test region cannot be saved"), false);
+			GSavedAt = -10;
+			break;
+		}
+		case ERvAct::LoadSave:
+			GSavedAt = -10;
+			if (!SavedGames().IsValidIndex(B.Value) || !ARvWorld::Load(this, SavedGames()[B.Value].Name)) Tell(TEXT("That saved game is gone."), false);
+			break;
 		case ERvAct::Borrow: Do(EconomyCommand{Borrow{int64_t(B.Value) * 100}}, TEXT("The bank has paid")); break;
 		case ERvAct::Repay: Do(EconomyCommand{Repay{int64_t(B.Value) * 100}}, TEXT("Paid back to the bank")); break;
 		case ERvAct::Ask: Do(TownCommand{AskTown{Subject, Favour(B.Value)}}, TEXT("The council agrees")); break;
@@ -90,14 +121,14 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 		const TPair<const TCHAR*, int32> Paces[] = {{TEXT("II"), 0}, {TEXT(">"), 1}, {TEXT(">>"), 2}, {TEXT(">>>"), 4}};
 		for (const auto& [Sign, Pace] : Paces) Button(P, Sign, Px, 20 * S, S, ERvAct::Pace, Pace, FMath::RoundToInt(P.World->Pace) == Pace, true);
 	}
-	const TCHAR* Names[] = {TEXT("Money"), TEXT("Towns"), TEXT("Industries"), TEXT("Stations"), TEXT("News"), TEXT("Companies")};
-	float X = Canvas->ClipX / 2 - 264 * S;
-	DrawRect(Back, X - 4 * S, 54 * S, 536 * S, 29 * S);
-	for (int32 i = 0; i < 6; i++)
+	const TCHAR* Names[] = {TEXT("Money"), TEXT("Towns"), TEXT("Industries"), TEXT("Stations"), TEXT("News"), TEXT("Companies"), TEXT("Game")};
+	float X = Canvas->ClipX / 2 - 308 * S;
+	DrawRect(Back, X - 4 * S, 54 * S, 624 * S, 29 * S);
+	for (int32 i = 0; i < 7; i++)
 	{
 		const FString Name = Names[i];
 		const float Start = X;
-		const int32 Which = i == 5 ? int32(RvFirms) : RvMoney + i;
+		const int32 Which = i == 6 ? int32(RvGame) : i == 5 ? int32(RvFirms) : RvMoney + i;
 		Button(P, Name, X, 56 * S, S, ERvAct::Sheet, Which, P.Sheet == Which, true);
 		X = FMath::Max(X, Start + 88 * S);
 	}
@@ -366,6 +397,40 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 			Bottom(Num);
 			break;
 		}
+		case RvGame:
+		{
+			const TArray<FRvSaved>& Saved = SavedGames();
+			const int32 Num = FMath::Min(10, Saved.Num());
+			Open(TEXT("Game"), 330 + FMath::Max(1, Num) * 28);
+			Say(TEXT("Sound"), Gold, 0, 1.05f);
+			Y += 26 * S;
+			const TCHAR* Groups[] = {TEXT("Everything"), TEXT("Vehicles"), TEXT("Stations and towns"), TEXT("Weather and nature"), TEXT("News and warnings"), TEXT("Building")};
+			for (int32 g = 0; g < 6; g++)
+			{
+				Say(Groups[g], Ink);
+				float Bx = X + 170 * S;
+				Button(P, TEXT("-"), Bx, Y - 3 * S, S, ERvAct::Loud, g | (GRvLoud[g] - 1) << 4, false, GRvLoud[g] > 0);
+				for (int32 i = 0; i < 10; i++) DrawRect(i < GRvLoud[g] ? Gold : Dim * 0.5f, Bx + i * 13 * S, Y + (9 - i) * 0.9f * S, 10 * S, (7 + i * 0.9f) * S);
+				Bx += 136 * S;
+				Button(P, TEXT("+"), Bx, Y - 3 * S, S, ERvAct::Loud, g | (GRvLoud[g] + 1) << 4, false, GRvLoud[g] < 10);
+				Y += (g ? 26 : 32) * S;
+			}
+			Y += 10 * S;
+			Say(TEXT("Saved games"), Gold, 0, 1.05f);
+			float Sx = X + 170 * S;
+			Button(P, TEXT("Save now"), Sx, Y - 3 * S, S, ERvAct::SaveNew, 0, false, true);
+			Y += 30 * S;
+			if (!Num) Say(TEXT("None yet. F5 saves quickly and F9 brings that one back."), Dim);
+			for (int32 i = 0; i < Num; i++)
+			{
+				float Bx = X;
+				Button(P, Saved[i].Name.Left(44), Bx, Y, S, ERvAct::LoadSave, i, false, true);
+				const FDateTime Local = Saved[i].When + (FDateTime::Now() - FDateTime::UtcNow());
+				DrawText(Local.ToString(TEXT("%d-%m-%Y  %H:%M")), Dim, FMath::Max(Bx + 8 * S, X + 330 * S), Y + 4 * S, Font, 0.9f * S);
+				Y += 28 * S;
+			}
+			break;
+		}
 		case RvFirms:
 		{
 			const int32 Num = Books.Firms.Num();
@@ -491,6 +556,8 @@ void ARvPlayer::ShootSheets(float Delta)
 				Sheet.seconds = 60; Sheet.has_place = true;
 				Paper = Sheet;
 				PaperUntil = FPlatformTime::Seconds() + 60;
+				bChart = false; World->WantChart(false);
+				OpenSheet(RvGame);
 				break;
 			}
 		}
