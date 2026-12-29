@@ -47,6 +47,13 @@ int64_t RemovalPrice(const World &world, Vec2 p, uint8_t company, std::string &p
 		if (HoldsStop(*world.Stops()->Plan(), t.edge)) { problem = "There is a platform or a stop here. Remove that first."; return 0; }
 		return e.Cost(std::llround(edge.Length()) * 5000);
 	}
+	if (t.wall) {
+		const Wall &w = *around->lands->walls.at(t.wall);
+		if (w.company && w.company != company) { problem = "This belongs to " + CompanyName(e, w.company) + "."; return 0; }
+		double metres = 0;
+		for (size_t i = 1; i < w.line.size(); i++) metres += (w.line[i] - w.line[i - 1]).Length();
+		return e.Cost(std::llround(metres) * (WALL_PRICE / 4));
+	}
 	problem = t.platform || t.depot || t.yard || t.harbour ? "Some money comes back." : "There is nothing to remove here.";
 	return 0;
 }
@@ -92,6 +99,7 @@ std::vector<Fact> WhatIsHere(const World &world, Vec2 p, uint8_t company)
 		if (t.depot) if (auto d = around->rails->depots.find(t.depot); d != around->rails->depots.end()) { owner = d->second.company; add(About::Thing, d->second.name); }
 		if (t.yard) if (auto y = around->streets->yards.find(t.yard); y != around->streets->yards.end()) { owner = y->second.company; add(About::Thing, y->second.name); }
 	} else if (t.harbour) add(About::Thing, "A shipyard or a buoy");
+	else if (t.wall) { const Wall &w = *around->lands->walls.at(t.wall); owner = w.company; add(About::Thing, w.steps ? "Steps" : "A wall"); }
 	else if (t.edge) {
 		const Edge &edge = *net->GetEdge(t.edge);
 		const double s = net->Nearest(p, 40, edge.kind, true).edge == edge.id ? net->Nearest(p, 40, edge.kind, true).s : NearestOf(edge, p).s;

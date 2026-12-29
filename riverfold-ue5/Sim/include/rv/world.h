@@ -53,7 +53,7 @@ struct Sculpt {
 	int32_t from_x = 0, from_y = 0, to_x = 0, to_y = 0, to_level = 0; ///< Millimetres, for Brush::Slope: an even slope from `level` at the first place to `to_level` at the second.
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.brush, s.x, s.y, s.radius, s.strength, s.microseconds, s.level, s.stroke, s.from_x, s.from_y, s.to_x, s.to_y, s.to_level); }
 };
-struct Build { Draft draft; std::vector<Draft> more{}; std::vector<TreeRow> rows{}; template <class S, class A> static void Fields(S &s, A &a) { a(s.draft, s.more); a.Since(2, s.rows); } }; ///< All of them, or nothing. More: for instance both curves of SlipsAt(), or a second track beside the first. At most 30. For many layers and rows of trees, see LayOut().
+struct Build { Draft draft; std::vector<Draft> more{}; std::vector<TreeRow> rows{}; std::vector<WallRow> walls{}; template <class S, class A> static void Fields(S &s, A &a) { a(s.draft, s.more); a.Since(2, s.rows); a.Since(2, s.walls); } }; ///< All of them, or nothing. More: for instance both curves of SlipsAt(), or a second track beside the first. At most 30. For many layers and rows of trees, see LayOut().
 struct Remove { int32_t x = 0, y = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y); } };      ///< The nearest platform, stop, road, track or house. Millimetres.
 struct PlaceTrain { int32_t x = 0, y = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y); } };  ///< Puts the train of the player on a track.
 /** Another kind for a bridge that exists, while the traffic goes on. */
@@ -143,6 +143,7 @@ public:
 	std::shared_ptr<const Woods> Trees() const;           ///< Null in the test region. Ask on the thread of the game, then read it on any thread.
 	/** What a Build with all its lines and rows of trees would do. */
 	struct Preview { std::vector<Plan> plans; std::string problem; Vec3 where; int64_t cost = 0; int trees = 0; ///< New ones.
+		WallPlan walls;
 	};
 	Preview Try(const Build &build, uint8_t company = 1) const; ///< On the thread of the game.
 	std::shared_ptr<const Surroundings> Around(uint8_t company = 1) const; ///< For MakePlan, as this company would build. Null in the test region. The same rule about threads.
@@ -192,6 +193,8 @@ private:
 		uint32_t town = 0;
 		std::vector<std::pair<int32_t, uint8_t>> squares; ///< Of land that was bought or sold, with the owner before that.
 		uint8_t square_owner = 0;                        ///< And after it.
+		std::vector<uint32_t> walls_made;
+		std::vector<WallPtr> walls_gone;
 		int32_t opinion = 0;                             ///< Of this town, and how it changed.
 	};
 	std::shared_ptr<const MapPlan> map;
@@ -253,7 +256,7 @@ private:
 	Result DropPieces(uint8_t player, std::vector<ClearPlan::Piece> pieces, int &kept, const Parallel &parallel);
 	void FollowTrains(const std::map<uint32_t, std::vector<uint32_t>> &split);
 	void PassProperty(uint8_t from, uint8_t to);
-	Result Lay(uint8_t player, const Draft &draft, const Parallel &parallel, Plan *keep = nullptr);
+	Result Lay(uint8_t player, const Draft &draft, const Parallel &parallel, Plan *keep = nullptr, const std::vector<WallRow> *rows = nullptr, WallPlan *walls = nullptr);
 	Result TakeBack(uint8_t player);
 	Result PullDown(uint8_t player, BuildingPtr building);
 	Result Run(uint8_t player, const NewBridge &c, const Parallel &parallel);
@@ -295,6 +298,9 @@ private:
 	Answer Play(const Sandbox &c);
 	void StepStory();
 	uint8_t OwnerOf(const struct Target &target) const;
+	Result PutWalls(uint8_t player, const WallPlan &plan, const std::vector<std::pair<Vec2, double>> &quays, bool again, const Parallel &parallel);
+	void AddWall(Lands &now, std::shared_ptr<Wall> wall, Past &p);
+	Result DropWalls(uint8_t player, const std::vector<uint32_t> &which, Vec2 low, Vec2 high);
 	/* Disasters: see disaster.cpp. */
 	bool Empty(Vec2 p, double room) const;
 	void Tell(const Disaster &d, const std::string &who, const std::string &text);

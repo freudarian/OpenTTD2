@@ -254,6 +254,7 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 	w->traffic->Knows(w->stations->Plan(), waits & 2);
 	for (auto &[id, s] : w->signs) if (s.id != id || id >= w->next_sign || !w->economy->companies.contains(s.company)) return nullptr;
 	for (auto &[at, owner] : w->lands->owner) if (!w->economy->companies.contains(owner)) return nullptr;
+	for (auto &[id, wall] : w->lands->walls) if (wall->company && !w->economy->companies.contains(wall->company)) return nullptr;
 	for (auto &[id, t] : w->railway->trains) if (!w->economy->companies.contains(t.company)) return nullptr;
 	for (auto &[id, v] : w->traffic->vehicles) if (!w->economy->companies.contains(v.company)) return nullptr;
 	for (auto &[id, y] : w->traffic->Plan()->yards) if (!w->economy->companies.contains(y.company)) return nullptr;

@@ -708,6 +708,10 @@ struct Planner {
 			if (pull.Length() > 1) from.push_back(pull.Unit());
 		}
 		for (Vec2 &w : to) w = w * -1; // Arriving goes against the way on.
+		if (to.empty() && d.has_end) {
+			Vec2 on = Vec2{d.ex / 1000.0, d.ey / 1000.0} - b;
+			if (on.Length() > 1) to.push_back(on.Unit());
+		}
 		const Vec2 *start = BestWay(from, way), *end = BestWay(to, way);
 		if (start && !end) {
 			double ahead = way.Dot(*start);
@@ -720,6 +724,11 @@ struct Planner {
 			this->plan.path = Path::Bend(b, *end * -1, a).Reversed();
 		} else {
 			this->plan.path = Path::Straight(a, b);
+		}
+		/* Where that is too tight, bends as tight as allowed with a straight part between them may still fit. */
+		if (start && end && (this->plan.path.arcs.empty() || !(this->plan.path.SmallestRadius() >= this->rules.radius))) {
+			Path round = Path::Round(a, *start, b, *end, this->rules.radius);
+			if (!round.arcs.empty() && round.Turn() <= 4.4) this->plan.path = round;
 		}
 		/* Written so that it also refuses a length that is not a number, from a bend straight back. */
 		if (this->plan.path.arcs.empty() || !(this->plan.path.Turn() <= 4.4) || !(this->plan.path.length <= 6000)) { this->Fail({b.x, b.y, 0}, "This bend turns too far. Draw it in two parts."); return false; }
@@ -1171,7 +1180,8 @@ struct Planner {
 					continue;
 				}
 				if (h.distance >= needed) continue;
-				if (this->Joined(e, s, h.s, zone) || (p.draft.slip && both_tracks)) continue;
+				/* Where they meet they may lie side by side, but not with a step between them. */
+				if ((this->Joined(e, s, h.s, zone) && std::abs(up) < 2) || (p.draft.slip && both_tracks)) continue;
 				bool crossing = false;
 				for (const Cross &c : this->crosses) crossing |= c.edge == id && std::abs(c.s - s) < std::max(45.0, needed * 2.5);
 				/* Beside a canal a bridge may be a little lower than above it, but its end stays away. */
@@ -1388,7 +1398,9 @@ struct Planner {
 			p.line.push_back({q.x, q.y, 0});
 			Vec2 edge = this->land.Reach() - Vec2{40, 40};
 			if (std::abs(q.x) > edge.x || std::abs(q.y) > edge.y) { this->Fail({q.x, q.y, 0}, "This is too close to the edge of the map."); q = {std::clamp(q.x, -edge.x, edge.x), std::clamp(q.y, -edge.y, edge.y)}; }
-			p.ground.push_back(this->land.Sample(int(std::lround(q.x)), int(std::lround(q.y))));
+			double z = this->land.Sample(int(std::lround(q.x)), int(std::lround(q.y)));
+			if (this->around && this->around->strips) for (const WallBed &b : *this->around->strips) if (double level; b.Holds(q, level)) z = level;
+			p.ground.push_back(z);
 			this->AddWater(q);
 		}
 		/* Bridges on a new map begin a little before the water, so their banks stay out of it. */

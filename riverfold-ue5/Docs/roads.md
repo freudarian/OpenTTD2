@@ -126,4 +126,14 @@ Everything lies within 60 m of the line. After building, each layer is an ordina
 
 Trees in a row stand 10 m apart and are all of one kind. A strip of 18 m has two rows, one of 27 m three. They don't sow, and an old one is replaced by a young one of the same kind. `Woods::In` gives them with all other trees, so the picture needs nothing new.
 
-Not there yet: a wall or steps along the water as a layer, and building plots. Towns put houses beside the roads by themselves.
+### Walls and steps
+
+`Layer::What::Wall` and `Steps` end a side: at the water, or against a hill. Only the last layer of a side can be one. `LayOut` gives them as `LayerPlan::walls`, for `Build::walls`.
+
+- The land between the line and the wall gets the height of the line, also where it was water, so paths and trees stand on it. In front the land stays as it was before. Steps go down with a slope of one to two until the ground, or just above the water.
+- At the ends the land goes down like any bank, and the wall with it (`wing_a`, `wing_b`). When the next line goes on with the same design, those ends go away and the walls join. There is a gap at bridges, tunnels, roads, tracks and canals.
+- At most 15 m high (`WALL_HIGH`). Not where ships need their water in front of a dock or a shipyard.
+- **For the picture:** `World::Around()->lands->walls` has all of them, `FacesOf(land, wall)` gives for each point the top, the foot, the direction to the front and how far steps go out. Ask again whenever the land there has changed: a wall never holds anything back by itself, so it always fits, whatever is built or dug beside it. Where there is nothing to hold back, `seen` is false. The land itself has a slope of one metre wide there, just below the model. `Preview::walls` has the same walls before they are built, with their greatest height, and `beds` with the heights behind them.
+- `FindTarget` gives `Target::wall` when the mouse is on it. `Remove` takes the whole wall, `Clear` with roads only the part in the rectangle. The land stays.
+
+Not there yet: building plots as a layer. Towns put houses beside the roads by themselves.

@@ -60,6 +60,16 @@ struct Channel {
 	std::vector<Point> points; ///< At most 2 m apart.
 };
 
+/** The land beside a line with a wall. */
+struct WallBed {
+	struct Point { Vec2 p, dir; double level; double beyond; bool joins, start; }; ///< Of the middle of the line. Beyond: metres past the end of the wall, or before its start. Joins: another wall is there already.
+	std::vector<Point> points; ///< At most 2 m apart.
+	double side;               ///< 1: to the left, -1: to the right.
+	double from, wide;         ///< Metres from the middle to the side of the line, and to the wall.
+	bool steps;
+	bool Holds(Vec2 p, double &level) const; ///< Whether this is land behind the wall, and its height.
+};
+
 /** Flat ground below a building. */
 struct Pad { Vec2 p; double turn, half_width, half_depth, z; }; ///< The width lies across the direction of turn.
 
@@ -110,6 +120,8 @@ public:
 	void Drain(const std::vector<Channel> &canals, std::vector<LandChange> &log);
 	/** Makes the ground below buildings flat, with a short bank. Ground below roads stays. @param only_keep Changes no heights, only where brushes may work. */
 	void Level(const std::vector<Pad> &pads, bool only_keep, const Parallel &parallel, std::vector<LandChange> &log);
+	/** Fills the land between lines and their walls, and gives the land in front its old shape back. @param before Tiles as they were before those lines were built. @param lines Their beds stay as they are. @param front Only the land in front. */
+	void Embank(const std::vector<WallBed> &beds, const std::map<int, TilePtr> &before, const std::vector<Corridor> &lines, bool front, const Parallel &parallel, std::vector<LandChange> &log);
 	/** Takes away land that would come through these triangles. */
 	void Clear(const std::vector<Triangle> &triangles, double below, std::vector<LandChange> &log);
 	/** Works out again where brushes may work, after something is gone. Give everything that is near. */

@@ -2,6 +2,7 @@
 #pragma once
 #include "rv/around.h"
 #include "rv/network.h"
+#include "rv/walls.h"
 #include <map>
 #include <string>
 
@@ -12,11 +13,13 @@ struct Lands {
 	static constexpr int SQUARE = 16;      ///< Metres.
 	static constexpr int COUNT = 2048;     ///< In a row, on the largest map.
 	std::map<int32_t, uint8_t> owner;      ///< The place is y * COUNT + x.
+	std::map<uint32_t, WallPtr> walls;     ///< Walls and steps along lines.
+	uint32_t next_wall = 1;
 	static int32_t PlaceOf(Vec2 p);        ///< -1: beyond the map.
 	static Vec2 MiddleOf(int32_t place);
 	uint8_t At(Vec2 p) const { auto o = this->owner.find(PlaceOf(p)); return o == this->owner.end() ? 0 : o->second; }
 	bool Healthy() const;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.owner); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.owner); a.Since(2, s.walls); a.Since(2, s.next_wall); }
 };
 
 struct Sign {
@@ -48,7 +51,7 @@ struct ClearPlan {
 	std::string problem;
 	struct Piece { uint32_t edge = 0; double from = 0, to = 0; };
 	std::vector<Piece> pieces;             ///< Of roads and tracks.
-	std::vector<uint32_t> platforms, depots, yards, harbours, buildings; ///< Platforms, yards and harbours: as in Target.
+	std::vector<uint32_t> platforms, depots, yards, harbours, buildings, walls; ///< Platforms, yards and harbours: as in Target.
 	int skipped = 0;                       ///< Things that stay.
 	std::string why;                       ///< The first reason for that.
 	int64_t cost = 0;                      ///< Without the trees.

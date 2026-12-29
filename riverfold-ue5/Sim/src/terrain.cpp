@@ -630,6 +630,79 @@ void Terrain::Level(const std::vector<Pad> &pads, bool only_keep, const Parallel
 	for (size_t k = 0; k < jobs.size(); k++) this->Put(jobs[k].first, made[k], log);
 }
 
+void Terrain::Embank(const std::vector<WallBed> &beds, const std::map<int, TilePtr> &before, const std::vector<Corridor> &lines, bool front, const Parallel &parallel, std::vector<LandChange> &log)
+{
+	struct Spot { const WallBed *bed; size_t i; };
+	std::map<int, std::vector<Spot>> lists;
+	for (const WallBed &b : beds) {
+		const double far = b.wide + REACH + 2;
+		for (size_t i = 0; i < b.points.size(); i++) {
+			const Vec2 p = b.points[i].p;
+			for (int ty = std::max(0, TileOf(int(std::floor(p.y - far)))); ty <= std::min(TILE_COUNT - 1, TileOf(int(std::ceil(p.y + far)))); ty++) {
+				for (int tx = std::max(0, TileOf(int(std::floor(p.x - far)))); tx <= std::min(TILE_COUNT - 1, TileOf(int(std::ceil(p.x + far)))); tx++) lists[ty * TILE_COUNT + tx].push_back({&b, i});
+			}
+		}
+	}
+	const auto roads = NearTiles(lines);
+	std::vector<std::pair<int, const std::vector<Spot> *>> jobs;
+	for (auto &[tile, list] : lists) jobs.push_back({tile, &list});
+	std::vector<std::shared_ptr<LandTile>> made(jobs.size());
+	parallel(int(jobs.size()), [&](int n) {
+		const int key = jobs[size_t(n)].first;
+		auto tile = this->CopyOrGenerate(key % TILE_COUNT, key / TILE_COUNT);
+		const LandRect rect = TileRect(key);
+		const auto was = before.find(key);
+		const auto road = roads.find(key);
+		std::vector<std::pair<const WallBed *, std::vector<const WallBed::Point *>>> here;
+		for (const Spot &s : *jobs[size_t(n)].second) {
+			if (here.empty() || here.back().first != s.bed) here.push_back({s.bed, {}});
+			here.back().second.push_back(&s.bed->points[s.i]);
+		}
+		bool changed = false;
+		for (auto &[bed, points] : here) for (int j = 0; j < TILE; j++) for (int i = 0; i < TILE; i++) {
+			const Vec2 q{double(rect.x0 + i), double(rect.y0 + j)};
+			const WallBed::Point *near = nullptr;
+			double best = 1e18;
+			for (const WallBed::Point *p : points) if (const Vec2 d = q - p->p; d.Dot(d) < best) { best = d.Dot(d); near = p; }
+			const Vec2 d = q - near->p;
+			const double out = d.Dot(near->dir.Left()) * bed->side, along = d.Dot(near->dir);
+			if (out <= bed->from || out > bed->wide + REACH) continue;
+			if ((near == &bed->points.front() && along < -1.1) || (near == &bed->points.back() && along > 1.1)) continue;
+			const int at = j * TILE + i;
+			float &land = tile->height[size_t(at)];
+			uint8_t &keep = tile->keep[size_t(at)];
+			/* What was there before the line. In a tile that the line did not touch that is what is there now. */
+			const float old = was == before.end() ? land : was->second ? was->second->height[size_t(at)] : float(this->Generated(q.x, q.y));
+			const uint8_t held = was == before.end() ? keep : was->second ? was->second->keep[size_t(at)] : uint8_t(0);
+			if (road != roads.end()) if (double side; Closest(road->second, q.x, q.y, side) && side <= 0.3) continue;
+			/* Beyond the end the ground goes down like any bank. */
+			const double beyond = near->beyond > 0 ? std::max(0.0, near->beyond + (near->start ? -along : along)) : 0;
+			const double share = 1 - SmoothStep(0, std::clamp(std::abs(near->level - old) * 2, 5.0, REACH - 6), beyond);
+			if (out <= bed->wide) {
+				if (near->joins || front) continue;
+				const double f = share * (1 - held / 255.0);
+				if (f <= 0) continue;
+				land = float(land + (near->level - land) * f);
+				keep = std::max(keep, uint8_t(255 * f));
+			} else {
+				double z = old;
+				if (bed->steps && !near->joins && held < 255) {
+					/* Down to the water or the ground with a slope of one to two, or up a hill. */
+					const double slope = (out - bed->wide) / 2, water = this->Water(q.x, q.y, old);
+					if (old > near->level) z = std::min(z, near->level + slope);
+					else if (const double step = near->level - slope; water == NO_WATER || step > water + 0.3) z = std::max(z, step);
+					z = old + (z - old) * share;
+				}
+				land = float(z);
+				keep = std::max(held, near->beyond == 0 && out < bed->wide + 2 ? uint8_t(255) : uint8_t(0));
+			}
+			changed = true;
+		}
+		if (changed) made[size_t(n)] = tile;
+	});
+	for (size_t n = 0; n < jobs.size(); n++) if (made[n]) this->Put(jobs[n].first, made[n], log);
+}
+
 void Terrain::Release(const std::vector<int> &which, const std::vector<Corridor> &corridors, std::vector<LandChange> &log)
 {
 	auto lists = NearTiles(corridors);

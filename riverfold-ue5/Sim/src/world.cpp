@@ -338,8 +338,23 @@ Result World::Run(uint8_t player, const Build &c, const Parallel &parallel)
 {
 	Plan first;
 	if (const std::string wrong = this->WrongRows(c.rows); !wrong.empty()) { Result no; no.message = wrong; return no; }
-	Result r = this->Lay(player, c.draft, parallel, c.rows.empty() ? nullptr : &first);
-	if (!r.ok || (c.more.empty() && c.rows.empty())) return r;
+	if (!c.walls.empty() && (!this->map || c.walls.size() > 2)) { Result no; no.message = "There can be one wall on each side."; return no; }
+	WallPlan walls;
+	std::vector<std::pair<Vec2, double>> quays;
+	if (!c.walls.empty()) {
+		const Vec2 a{c.draft.ax / 1000.0, c.draft.ay / 1000.0}, b{c.draft.bx / 1000.0, c.draft.by / 1000.0};
+		quays = this->QuaysNear((a + b) * 0.5, std::min(4000.0, (b - a).Length() + 200));
+	}
+	Result r = this->Lay(player, c.draft, parallel, c.rows.empty() ? nullptr : &first, c.walls.empty() ? nullptr : &c.walls, &walls);
+	if (!r.ok || (c.more.empty() && c.rows.empty() && c.walls.empty())) return r;
+	/* First the land behind the walls, for everything that stands on it. */
+	if (!c.walls.empty()) {
+		Result now = this->PutWalls(player, walls, quays, false, parallel);
+		if (!now.message.empty()) { this->TakeBack(player); now.tiles = r.tiles; return now; }
+		if (now.ok) this->past[player].back().tied = true;
+		r.tiles.insert(r.tiles.end(), now.tiles.begin(), now.tiles.end());
+		r.cost += now.cost;
+	}
 	std::vector<const Draft *> rest;
 	for (const Draft &d : c.more) rest.push_back(&d);
 	if (rest.size() > 30) rest.resize(30);
@@ -357,6 +372,13 @@ Result World::Run(uint8_t player, const Build &c, const Parallel &parallel)
 		next.tiles = r.tiles;
 		next.cost = 0;
 		return next;
+	}
+	if (!c.walls.empty() && !c.more.empty()) {
+		Result now = this->PutWalls(player, walls, quays, true, parallel);
+		if (!now.message.empty()) { this->TakeBack(player); now.tiles = r.tiles; return now; }
+		if (now.ok) this->past[player].back().tied = true;
+		r.tiles.insert(r.tiles.end(), now.tiles.begin(), now.tiles.end());
+		r.cost += now.cost;
 	}
 	if (!c.rows.empty()) {
 		Result trees = this->PlantRows(player, first, c.rows);
@@ -420,23 +442,42 @@ Result World::PlantRows(uint8_t player, const Plan &line, const std::vector<Tree
 World::Preview World::Try(const Build &build, uint8_t company) const
 {
 	Preview out;
-	std::vector<Draft> all{build.draft};
-	all.insert(all.end(), build.more.begin(), build.more.end());
 	const auto around = this->Around(company);
-	out.plans = MakePlans(this->land, *this->net, *this->houses, all, around.get());
-	for (const Plan &p : out.plans) { out.cost += p.cost; if (!p.ok) { out.problem = p.problem; out.where = p.where; } }
-	if (!out.problem.empty() || build.rows.empty() || !this->map) return out;
+	out.plans = MakePlans(this->land, *this->net, *this->houses, {build.draft}, around.get());
+	Surroundings now;
+	if (around) now = *around;
+	const Plan &first = out.plans.front();
+	if (first.ok && this->map && !build.walls.empty()) {
+		out.walls = PlanWalls(this->land, *this->net, first, build.walls, *around);
+		out.cost += this->economy->Cost(out.walls.cost);
+		if (!out.walls.problem.empty()) { out.problem = out.walls.problem; out.where = out.walls.where; }
+		now.strips = std::make_shared<const std::vector<WallBed>>(out.walls.beds);
+	}
+	if (first.ok && !build.more.empty()) {
+		if (first.layout) now.layout = first.layout;
+		if (first.rails) now.rails = first.rails;
+		if (first.streets) now.streets = first.streets;
+		std::vector<Plan> rest = MakePlans(this->land, *first.after, *this->houses, build.more, around ? &now : nullptr);
+		out.plans.insert(out.plans.end(), std::make_move_iterator(rest.begin()), std::make_move_iterator(rest.end()));
+	}
+	for (const Plan &p : out.plans) { out.cost += p.cost; if (!p.ok && out.problem.empty()) { out.problem = p.problem; out.where = p.where; } }
+	if (!out.problem.empty() || !this->map) return out;
+	if (build.rows.empty()) return out;
 	Woods woods = *this->Trees();
 	for (const TreeRow &t : build.rows) if (t.wide >= 1000 && t.wide <= MOST_BESIDE && std::abs(int64_t(t.apart)) <= MOST_BESIDE) out.trees += this->PlantRow(woods, out.plans.front(), t, out.plans.back().after.get());
 	out.cost += this->economy->Cost(out.trees * PLANT_PRICE);
 	return out;
 }
 
-Result World::Lay(uint8_t player, const Draft &draft, const Parallel &parallel, Plan *keep)
+Result World::Lay(uint8_t player, const Draft &draft, const Parallel &parallel, Plan *keep, const std::vector<WallRow> *rows, WallPlan *walls)
 {
 	Result r;
 	Plan plan = MakePlan(this->land, *this->net, *this->houses, draft, this->LookAround({std::shared_ptr<void>(), this->woods.get()}, this->payer).get());
 	if (!plan.ok) { r.message = plan.problem; return r; }
+	if (rows) {
+		*walls = PlanWalls(this->land, *this->net, plan, *rows, *this->LookAround({std::shared_ptr<void>(), this->woods.get()}, this->payer));
+		if (!walls->problem.empty()) { r.message = walls->problem; return r; }
+	}
 	if (r.message = this->CannotPay(plan.cost); !r.message.empty()) return r;
 	r.end = plan.line.back();
 	Past p;
@@ -488,6 +529,7 @@ Target FindTarget(const Network &net, const std::vector<House> &houses, Vec2 p, 
 		for (auto &[id, b] : around->harbours->buoys) if ((b.p - p).Length() < 8) { Target t; t.harbour = id; return t; }
 	}
 	Hit road = net.Nearest(p, 11, Kind::Road, true), track = net.Nearest(p, 5, Kind::Track, true);
+	if (around && around->lands && !(road.edge && road.distance <= RulesOf(*net.GetEdge(road.edge)).side) && track.distance > 2.3) if (const uint32_t wall = WallAt(*around->lands, p, 1.6)) { Target t; t.wall = wall; return t; }
 	const Hit canal = net.Nearest(p, CANAL_HALF + 3, Kind::Canal);
 	const double beside = road.edge ? RulesOf(*net.GetEdge(road.edge)).side : 0;
 	if (road.distance > std::max(8.0, beside)) road = {};
@@ -587,6 +629,7 @@ Result World::Run(uint8_t player, const Remove &c, const Parallel &parallel)
 		if (r.message = this->Council(at, "demolishing"); !r.message.empty()) return r;
 		return this->PullDown(player, this->towns->buildings.Find(target.building, at));
 	}
+	if (target.wall) return this->DropWalls(player, {target.wall}, {-1e9, -1e9}, {1e9, 1e9});
 	if (target.edge == 0 && target.house < 0) { r.message = "There is nothing to remove here."; return r; }
 	if (target.edge) if (r.message = this->NotYours(this->net->GetEdge(target.edge)->owner); !r.message.empty()) return r;
 	if (target.edge && this->stations && HoldsStop(*this->stations->Plan(), target.edge)) { r.message = "There is a platform or a stop here. Remove that first."; return r; }
@@ -882,6 +925,12 @@ Result World::TakeBack(uint8_t player)
 	if (!p.squares.empty()) {
 		auto now = std::make_shared<Lands>(*this->lands);
 		for (auto [at, owner] : p.squares) if (owner) now->owner[at] = owner; else now->owner.erase(at);
+		this->lands = now;
+	}
+	if (!p.walls_made.empty() || !p.walls_gone.empty()) {
+		auto now = std::make_shared<Lands>(*this->lands);
+		for (uint32_t id : p.walls_made) now->walls.erase(id);
+		for (const WallPtr &w : p.walls_gone) now->walls[w->id] = w;
 		this->lands = now;
 	}
 	if (p.town) this->towns->Judge(p.town, p.company, -p.opinion);

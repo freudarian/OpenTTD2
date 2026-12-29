@@ -216,8 +216,10 @@ struct Draft {
 	bool tram = false;                        ///< With rails for trams. A tram track always has them.
 	bool exact = false;                       ///< The end stays where it is. Otherwise a line that is almost straight becomes quite straight, and ends beside b.
 	bool other = false;                       ///< With `beside`: a track follows a road, and a road follows a track.
+	bool has_end = false;                     ///< Arrive at b as if the line went on towards (ex, ey). What b joins comes first, as at a. With has_dir too: an S or a hook in one piece.
+	int32_t ex = 0, ey = 0;
 	bool operator==(const Draft &) const = default;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.a_up, s.b_up, s.has_dir, s.dx, s.dy, s.straight, s.bridge, s.rail, s.wish, s.steady, s.beside, s.apart, s.slip); a.Since(2, s.road); a.Since(2, s.one_way); a.Since(2, s.tram); a.Since(2, s.exact); a.Since(2, s.other); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.ax, s.ay, s.bx, s.by, s.a_up, s.b_up, s.has_dir, s.dx, s.dy, s.straight, s.bridge, s.rail, s.wish, s.steady, s.beside, s.apart, s.slip); a.Since(2, s.road); a.Since(2, s.one_way); a.Since(2, s.tram); a.Since(2, s.exact); a.Since(2, s.other); a.Since(2, s.has_end); a.Since(2, s.ex); a.Since(2, s.ey); }
 };
 /** The curves that let trains change from one track to the other where two tracks cross. One for a single slip, or two. Empty when that is not possible there. Build them with one command. */
 std::vector<Draft> SlipsAt(const Network &net, Vec2 p, bool both, std::string &problem);
@@ -279,7 +281,7 @@ constexpr double MOUTHS_TOGETHER = 7.5, MOUTHS_APART = 13; ///< Metres between t
 std::vector<Mouth> MouthsIn(const Network &net, Vec2 low, Vec2 high); ///< Those of all edges that touch this rectangle, from left to right in each group.
 
 /** What the command Remove would take away at a place: an edge, a house, or nothing. */
-struct Target { uint32_t edge = 0; int house = -1; uint32_t building = 0; uint32_t platform = 0, depot = 0, yard = 0, harbour = 0; }; ///< Harbour: a shipyard or a buoy. Edge: a canal too. Platform: a Slab, or the Berth of a stop on a road. Yard: a depot beside a road.
+struct Target { uint32_t edge = 0; int house = -1; uint32_t building = 0; uint32_t platform = 0, depot = 0, yard = 0, harbour = 0, wall = 0; }; ///< Harbour: a shipyard or a buoy. Edge: a canal too. Platform: a Slab, or the Berth of a stop on a road. Yard: a depot beside a road.
 Target FindTarget(const Network &net, const std::vector<House> &houses, Vec2 p, const Surroundings *around = nullptr);
 
 Snap FindSnap(const Network &net, Kind kind, Vec2 p);

@@ -648,6 +648,8 @@ void Traffic::Passing(Mover &m)
 				}
 			}
 			if (place - m.body < this->PlaceIn(*u, s.queue) + ROAD_GAP) return;
+			/* Somebody who was too fast to be passed may still be beside it. */
+			for (const Mover *w : this->queues[size_t(s.queue)]) if (const double p = this->PlaceIn(*w, s.queue); w != &m && w != u && p > place - m.body - 1 && p - w->body < place + 1) return;
 			/* What it keeps free is for this one. */
 			u->passed_by = 0;
 			this->Enter(m, s.queue, place);
@@ -872,7 +874,7 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 		if (same) return;
 		if (m.passes && !(m.key & CAR)) beside.push_back(&m);
 		if (m.passes) if (Mover *u = this->Get(m.passes, true)) u->passed_by = 0;
-		if (m.passed_by) if (Mover *u = this->Get(m.passed_by, true)) { u->passes = 0; u->borrowed.clear(); }
+		if (m.passed_by) if (Mover *u = this->Get(m.passed_by, true)) { u->passes = 0; u->borrowed.clear(); if (!(u->key & CAR)) beside.push_back(u); }
 		m.passes = m.passed_by = 0; m.old_lane = -1;
 		/* Who crosses the road to or from a depot still needs that piece of it. */
 		std::vector<Borrowed> keep;
@@ -1045,7 +1047,7 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 		const Vec3 now = this->lanes->Point(s.lane, s.from + at);
 		m->shift = std::clamp((was.XY() - now.XY()).Dot(this->lanes->Direction(s.lane, s.from + at).Left()), -7.0, 7.0);
 	}
-	if (!moved.empty()) this->Thin();
+	if (!moved.empty() || !lost.empty()) this->Thin(); // Also when the one that somebody was overtaking is gone.
 	std::erase_if(this->pace, [&](auto &p) { return !this->lanes->Of(p.first.edge); });
 	std::erase_if(this->junctions, [&](auto &j) { return !this->lanes->At(j.first); });
 	for (auto &[id, v] : this->vehicles) if (v.aim == RoadVehicle::Aim::Yard && !this->lanes->streets->yards.contains(v.goal)) this->Forget(v);

@@ -125,6 +125,31 @@ Path Path::Join(Vec2 a, Vec2 dir_a, Vec2 b, Vec2 dir_b)
 	return out;
 }
 
+Path Path::Round(Vec2 a, Vec2 dir_a, Vec2 b, Vec2 dir_b, double radius)
+{
+	/* The angle from one direction to another when turning to one side only. */
+	auto angle = [](Vec2 from, Vec2 to, int side) {
+		const double turn = Atan2(from.Cross(to), from.Dot(to)) * side;
+		return turn > -1e-9 ? std::max(turn, 0.0) : turn + 2 * PI;
+	};
+	Path best;
+	for (int first : {1, -1}) for (int last : {1, -1}) {
+		const Vec2 from = a + dir_a.Left() * (first * radius), to = b + dir_b.Left() * (last * radius), way = to - from;
+		/* The straight part touches both circles. */
+		const double square = way.Dot(way), across = (last - first) * radius;
+		if (square < 1e-6 || square < across * across) continue;
+		const double length = std::sqrt(square - across * across);
+		const Vec2 on = (way * length - way.Left() * across) * (1 / square);
+		const double turn = angle(dir_a, on, first);
+		Path now;
+		now.Add({a, dir_a, first / radius, turn * radius});
+		now.Add({from - on.Left() * (first * radius), on, 0, length});
+		now.Add({to - on.Left() * (last * radius), on, last / radius, angle(on, dir_b, last) * radius});
+		if (!now.arcs.empty() && (best.arcs.empty() || now.length < best.length)) best = now;
+	}
+	return best;
+}
+
 /** Follows the ground between two fixed values without getting steeper than a limit. */
 static void Follow(const std::vector<double> &ground, std::vector<double> &z, int from, int to, double za, double zb, double step, double limit)
 {
