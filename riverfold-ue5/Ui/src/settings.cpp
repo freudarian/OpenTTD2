@@ -196,7 +196,8 @@ static std::vector<Part> Likes(const Ask &ask, bool songs)
 	skip.next_song = true;
 	const std::vector<Song> &all = Songs();
 	const bool plays = now.song >= 0 && size_t(now.song) < all.size();
-	music.buttons.push_back(Grey(Press(32, "Next", "Next song", plays ? "Now: " + std::string(all[size_t(now.song)].title) + ", by " + all[size_t(now.song)].maker : "Play another song", skip), silent));
+	music.buttons.push_back(Press(33, "Play", "Player", "A small window with the buttons for the music", Go(Open(ask, Window::Music))));
+	music.buttons.push_back(Grey(Press(32, "Next", "Next song", plays ? "Now: " + all[size_t(now.song)].Name() + ", by " + all[size_t(now.song)].Artist() : "Play another song", skip), silent));
 
 	static const char *const NAMES[] = {"Vehicles", "Places", "Weather", "Events", "Building"}, *const ICONS[] = {"Train", "Industries", "Rain", "News", "Track"};
 	static const char *const TIPS[] = {"Volume of engines, wheels and horns", "Volume of industries, towns and nature", "Volume of rain, wind and thunder", "Volume of arrivals, money and warnings", "Volume of building and clicks"};
@@ -224,12 +225,12 @@ static std::vector<Part> Likes(const Ask &ask, bool songs)
 		const bool in = now.own.empty() || std::find(now.own.begin(), now.own.end(), int32_t(i)) != now.own.end();
 		Row r;
 		r.key = i + 1; r.picked = plays && size_t(now.song) == i;
-		Cell name = Say(all[i].title, in ? Tone::Normal : Tone::Dim);
+		Cell name = Say(all[i].Name(), in ? Tone::Normal : Tone::Dim);
 		name.icon = r.picked ? "Play" : "Music";
 		const int seconds = int(all[i].seconds + 0.5);
 		Cell length = Number(all[i].seconds, Measure::Seconds, Tone::Dim);
 		length.text = std::to_string(seconds / 60) + (seconds % 60 < 10 ? ":0" : ":") + std::to_string(seconds % 60);
-		r.cells = {name, Say(all[i].maker, Tone::Dim), length};
+		r.cells = {name, Say(all[i].Artist(), Tone::Dim), length};
 		Taste t = now;
 		if (t.own.empty()) for (size_t k = 0; k < all.size(); k++) t.own.push_back(int32_t(k));
 		if (in) std::erase(t.own, int32_t(i)); else t.own.insert(std::lower_bound(t.own.begin(), t.own.end(), int32_t(i)), int32_t(i));

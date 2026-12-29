@@ -453,11 +453,26 @@ const std::vector<Song> &Songs()
 #undef MACLEOD
 #undef BY4
 
+std::string Song::Name() const
+{
+	std::string out = this->title;
+	const size_t last = out.find_last_not_of("0123456789");
+	if (last != std::string::npos && last + 1 < out.size() && last > 0 && out[last] == ' ') out.erase(last);
+	return out;
+}
+std::string Song::Artist() const { const std::string all = this->maker; return all.substr(0, all.find(" (")); }
+
 namespace {
 /* Seconds. The songs are recorded with their own beginning and end, so the fades there are short. */
-constexpr double FADE_IN = 1.5, FADE_OUT = 4, FADE_SKIP = 1.2, REST_LEAST = 6, REST_MORE = 18;
+constexpr double FADE_IN = 1.5, FADE_OUT = 4, FADE_SKIP = 1.2, REST_LEAST = 6, REST_MORE = 18, FADE_PAUSE = 0.35, FIRST_SECONDS = 4;
 }
 
+void Jukebox::Back()
+{
+	/* Late in a song the first time means: this one again. */
+	if (!this->back && this->song >= 0 && this->at > FIRST_SECONDS) this->back = 1; else this->back = std::max(this->back, 1) + 1;
+	this->skip = true; this->hold = false;
+}
 int Jukebox::Choose(const std::vector<Piece> &pieces, const MusicWish &wish)
 {
 	std::vector<int> fit;
@@ -465,6 +480,18 @@ int Jukebox::Choose(const std::vector<Piece> &pieces, const MusicWish &wish)
 	if (fit.empty()) for (int i = 0; i < int(pieces.size()); i++) if (wish.year >= pieces[size_t(i)].from && wish.year <= pieces[size_t(i)].until && (wish.dark || !pieces[size_t(i)].night)) fit.push_back(i);
 	if (fit.empty()) for (int i = 0; i < int(pieces.size()); i++) fit.push_back(i);
 	if (fit.empty()) return -1;
+	/* Back, and forward again. */
+	if (this->back > 0 && !this->heard.empty()) {
+		for (; this->back > 1 && this->heard.size() > 1; this->back--) { this->ahead.push_back(this->heard.back()); this->heard.pop_back(); }
+		this->back = 0;
+		if (this->heard.back() < int(pieces.size())) return this->heard.back();
+	}
+	this->back = 0;
+	while (!this->ahead.empty()) {
+		const int next = this->ahead.back();
+		this->ahead.pop_back();
+		if (std::find(fit.begin(), fit.end(), next) != fit.end()) { this->heard.push_back(next); return next; }
+	}
 	/* When each was heard for the last time: -1 is never. The third that waits longest may come, by chance, so the order differs and nothing comes back soon. */
 	auto when = [&](int i) { for (size_t k = this->heard.size(); k-- > 0;) if (this->heard[k] == i) return int(k); return -1; };
 	std::stable_sort(fit.begin(), fit.end(), [&](int a, int b) { return when(a) < when(b); });
@@ -485,7 +512,10 @@ Jukebox::Now Jukebox::Step(double seconds, const std::vector<Piece> &pieces, con
 	const bool quiet = !wish.on || wish.volume <= 0;
 	this->soft += std::clamp(std::clamp(wish.hush, 0.0, 1.0) - this->soft, -seconds / 3, seconds / 0.4);
 	if (this->song >= int(pieces.size())) this->song = -1; // Another list.
+	this->held = std::clamp(this->held + (this->hold ? -seconds : seconds) / FADE_PAUSE, 0.0, 1.0);
+	this->open = std::clamp(this->open + (wish.mute ? -seconds : seconds) / FADE_PAUSE, 0.0, 1.0);
 	if (this->song < 0) {
+		if (this->hold) return now;
 		this->rest -= seconds;
 		if (this->skip) { this->rest = 0; this->skip = false; }
 		if (quiet || this->rest > 0) return now;
@@ -493,7 +523,7 @@ Jukebox::Now Jukebox::Step(double seconds, const std::vector<Piece> &pieces, con
 		if (this->song < 0) { this->rest = 5; return now; }
 		this->at = 0; this->level = 1;
 		now.begins = true;
-	} else this->at += seconds;
+	} else if (this->held > 0) this->at += seconds;
 	/* Off, or the next one, please. */
 	const bool leaves = quiet || this->skip;
 	if (leaves) this->level -= seconds / FADE_SKIP;
@@ -505,8 +535,8 @@ Jukebox::Now Jukebox::Step(double seconds, const std::vector<Piece> &pieces, con
 	}
 	if (!leaves) this->level = std::min(1.0, this->level + seconds / FADE_SKIP);
 	auto smooth = [](double t) { t = std::clamp(t, 0.0, 1.0); return t * t * (3 - 2 * t); };
-	now.song = this->song;
-	now.loud = std::clamp(wish.volume, 0.0, 1.0) * smooth(this->at / FADE_IN + 0.05) * smooth(left / FADE_OUT) * smooth(this->level) * (1 - 0.65 * this->soft);
+	now.song = this->song; now.at = this->at; now.paused = this->held <= 0;
+	now.loud = std::clamp(wish.volume, 0.0, 1.0) * smooth(this->at / FADE_IN + 0.05) * smooth(left / FADE_OUT) * smooth(this->level) * smooth(this->held) * smooth(this->open) * (1 - 0.65 * this->soft);
 	return now;
 }
 

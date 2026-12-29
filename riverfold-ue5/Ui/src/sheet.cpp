@@ -152,7 +152,7 @@ struct Mix {
 	}
 	void Put(const Act &a)
 	{
-		this->Put(uint64_t(a.commands.size())); this->Put(uint64_t(a.about_new) | uint64_t(a.close) << 1 | uint64_t(a.go.has_value()) << 2 | uint64_t(a.look.has_value()) << 3 | uint64_t(a.keep.has_value()) << 4 | uint64_t(a.taste.has_value()) << 5 | uint64_t(a.next_song) << 6);
+		this->Put(uint64_t(a.commands.size())); this->Put(uint64_t(a.about_new) | uint64_t(a.close) << 1 | uint64_t(a.go.has_value()) << 2 | uint64_t(a.look.has_value()) << 3 | uint64_t(a.keep.has_value()) << 4 | uint64_t(a.taste.has_value()) << 5 | uint64_t(a.next_song) << 6 | uint64_t(a.shoot.has_value()) << 7 | uint64_t(a.last_song) << 8 | uint64_t(a.pause_song.has_value()) << 9 | uint64_t(a.pause_song.value_or(false)) << 10);
 		for (const rv::Command &c : a.commands) this->Put(uint64_t(c.what.index()));
 		if (a.go) this->Put(*a.go);
 		if (a.look) this->Put(uint64_t(a.look->follow)); // Not the place: that changes all the time for a vehicle, and is not to be seen.
@@ -185,6 +185,7 @@ uint64_t DigestOf(const Sheet &s)
 	if (s.back) m.Put(*s.back);
 	for (const Part &p : s.parts) {
 		m.Put(uint64_t(p.kind)); m.Put(p.title); m.Put(p.empty); m.Put(uint64_t(p.from)); m.Put(uint64_t(p.total)); m.Put(uint64_t(p.measure) | uint64_t(p.bars) << 8);
+		if (p.kind == Part::Kind::View) { m.Put(uint64_t(p.subject.kind) | uint64_t(p.subject.id) << 8 | uint64_t(p.way) << 40); m.Put(p.subject.p.x); m.Put(p.subject.p.y); m.Put(p.subject.far); }
 		for (const Column &c : p.columns) { m.Put(uint64_t(c.id)); m.Put(c.title); m.Put(uint64_t(c.sorted)); }
 		for (const Row &r : p.rows) m.Put(r);
 		for (const Button &b : p.buttons) m.Put(b);
@@ -252,7 +253,7 @@ struct Text {
 }
 std::string Json(const Sheet &s)
 {
-	static const char *const KINDS[] = {"text", "facts", "buttons", "table", "strip", "graph"}, *const TONES[] = {"normal", "dim", "title", "good", "bad", "warning", "company"};
+	static const char *const KINDS[] = {"text", "facts", "buttons", "table", "strip", "graph", "view"}, *const TONES[] = {"normal", "dim", "title", "good", "bad", "warning", "company"};
 	Text t;
 	t.Object(nullptr, [&] {
 		t.Put("title", s.title); t.Put("icon", s.icon); t.Put("company", s.company); t.Yes("gone", s.gone); t.Yes("back", s.back.has_value());

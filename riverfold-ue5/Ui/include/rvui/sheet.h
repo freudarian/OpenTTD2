@@ -35,9 +35,17 @@ enum class Window : uint16_t {
 	/* 300 to 399: tools and their panels. See tools.h. */
 	Tools = 300, ChangeTrack = 301, ChangeRoad = 302, ChangeBridge = 303, ClearArea = 304, Crossing = 305, CloseTrack = 306, ShapeLand = 307, Trees = 308,
 	Land = 309, Signs = 310, River = 311, Beside = 312, Improve = 313, Airfield = 314, Points = 315, Demolish = 316,
+	Music = 317,                           ///< The small player. See music.h.
 	/* And the game itself. See game.h. */
 	Settings = 207, Here = 208, Story = 209, Page = 210, Scripts = 211, Rivals = 212, Scenario = 213, GoalMaker = 214, PageMaker = 215, AddOns = 216, Languages = 217, Creative = 218,
+	/* Looking. See camera.h. */
+	View = 219, Photo = 220, SeeThrough = 221,
 };
+
+/** What can be made see-through, and which names float above the land. */
+enum class Thing : uint8_t { Trees, Houses, Industries, Stations, Bridges, Wires, COUNT };
+enum class See : uint8_t { Solid, Glass, Hidden, COUNT };
+enum class Tag : uint8_t { Towns, Stations, Waypoints, Signs, Money, Loading, COUNT }; ///< Money: costs and income that rise. Loading: how full a vehicle is.
 
 /** What a player likes. It belongs to the player and this computer, not to a world or a saved game: the game keeps it in its own settings. */
 struct Taste {
@@ -47,7 +55,13 @@ struct Taste {
 	std::vector<int32_t> own;              ///< Only these of rv::Songs(), in order. Empty: all. For MusicWish::own.
 	std::array<int32_t, size_t(rv::SoundGroup::COUNT)> loud{10, 10, 10, 10, 10}; ///< Of each group of sounds.
 	bool dark = false;                     ///< The evening colours of the windows. Light paper is usual.
-	int32_t song = -1;                     ///< What plays now, for the window. The game fills it in. Not kept.
+	std::array<See, size_t(Thing::COUNT)> see{};
+	bool near_mouse = true;                ///< While building, trees and houses near the mouse fade by themselves.
+	std::array<bool, size_t(Tag::COUNT)> tags{true, true, true, true, true, true};
+	bool mute = false;                     ///< No music for a moment: the song goes on, and the volume is kept.
+	int32_t song = -1;                     ///< What plays now, for the window. The game fills these three in with Fill() of music.h. Not kept.
+	int32_t second = 0;                    ///< Of that song.
+	bool paused = false;
 	bool operator==(const Taste &) const = default;
 };
 
@@ -85,6 +99,22 @@ struct Look {
 	uint8_t kind = 0;                      ///< Of that vehicle, as in Ask.
 };
 
+/** What a camera looks at. */
+struct Subject {
+	uint8_t kind = 0;                      ///< Of the vehicle, as in Ask. 0: a place.
+	uint32_t id = 0;
+	Vec2 p;                                ///< Of the place.
+	double far = 200;                      ///< Metres from there.
+};
+/** How it moves. */
+enum class Way : uint8_t { Round, Still, Beside, Behind, Above, Ride, COUNT }; ///< Ride: from its front. The last four are for vehicles.
+/** A picture to take. The game writes the file. */
+struct Shoot {
+	enum class What : uint8_t { Screen, Clean, Map, COUNT } what = What::Clean; ///< Screen: with the windows. Clean: without them, and without names and marks. Map: the whole land from above, see TilesOf in camera.h.
+	int32_t times = 1;                     ///< So many times as wide and as high as the screen.
+	double metres = 4;                     ///< Of a Map: for each point of the picture.
+};
+
 /** Something for the game to write to a file of the player. */
 struct Keep {
 	enum class What : uint8_t { AddOnList, Scenario, Design, COUNT } what = What::AddOnList; ///< Scenario: save this game (Pack) among the scenarios. There is no text then. Design: what lies beside a line, see tools.h; without text it is thrown away.
@@ -102,9 +132,12 @@ struct Act {
 	std::optional<Look> look;
 	bool close = false;
 	std::optional<Keep> keep;              ///< After the commands.
+	std::optional<Shoot> shoot;
 	std::optional<Taste> taste;            ///< The player likes this from now on. At once: a slider can be heard while it moves.
-	bool next_song = false;                ///< Jukebox::Skip().
-	bool Nothing() const { return this->commands.empty() && !this->go && !this->look && !this->close && !this->keep && !this->taste && !this->next_song; }
+	bool next_song = false;                ///< Jukebox::Skip(). These three: Carry() of music.h does them.
+	bool last_song = false;                ///< Jukebox::Back().
+	std::optional<bool> pause_song;        ///< Jukebox::Pause().
+	bool Nothing() const { return this->commands.empty() && !this->go && !this->look && !this->close && !this->keep && !this->taste && !this->shoot && !this->next_song && !this->last_song && !this->pause_song; }
 };
 
 /** What must be asked before a button can do its work. */
@@ -207,6 +240,7 @@ struct Part {
 		Table,     ///< `columns` and `rows`. A part of a long list: rows `from` to `from` + rows.size() of `total`.
 		Strip,     ///< `rows` of things beside each other, such as the wagons of trains. The first cell of each row is its title.
 		Graph,     ///< `lines`: all have as many values, one for each of `along`.
+		View,      ///< The land through a camera of its own: `subject` and `way`. A Chaser of camera.h moves it.
 		COUNT
 	} kind = Kind::Text;
 	std::string title;                     ///< May be empty.
@@ -219,6 +253,8 @@ struct Part {
 	std::vector<std::string> along;        ///< Below the graph. Empty texts: nothing there.
 	Measure measure = Measure::None;       ///< Of the values.
 	bool bars = false;                     ///< Bars instead of lines.
+	Subject subject;
+	Way way = Way::Round;
 };
 
 struct Sheet {
