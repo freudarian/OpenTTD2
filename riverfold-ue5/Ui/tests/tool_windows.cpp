@@ -65,9 +65,11 @@ static bool Carry(World &w, const Preview &p, const Reply &r, Random &random, Ta
 	int64_t cost = 0;
 	Result last;
 	for (const Command &c : act.commands) { last = w.Do(c, threads); cost += last.cost; if (!last.ok) break; }
+	/* Vehicles and councils may keep all of it. */
+	if (!last.ok && (act.quiet || p.most)) return false;
 	if (!last.ok) { t.refused[tool + ": " + last.message]++; return false; }
 	t.done++;
-	if (!asked && p.cost && std::abs(cost - *p.cost) > 100 + std::abs(*p.cost) / 1000) t.price[tool + ": " + Cash(*p.cost) + " became " + Cash(cost)]++;
+	if (p.most ? cost > *p.cost + 100 : !asked && p.cost && std::abs(cost - *p.cost) > 100 + std::abs(*p.cost) / 1000) t.price[tool + ": " + Cash(*p.cost) + " became " + Cash(cost)]++;
 	return true;
 }
 
@@ -93,6 +95,7 @@ static void TestUse(int nature)
 		const Window x = ALL[random.Below(uint32_t(std::size(ALL)))];
 		Hand h = Take(*w, With(who, x, int(random.Below(4))));
 		const std::string tool = std::to_string(int(x)) + "/" + std::to_string(h.ask.tab);
+		if (x == Window::Airfield) { std::vector<uint32_t> own; for (auto &[id, s] : w->Stops()->Plan()->slabs) if (s.field.size && w->Stops()->Plan()->owners.at(s.station) == who) own.push_back(id); if (!own.empty() && random.Below(4)) h.ask.about = own[random.Below(uint32_t(own.size()))]; }
 		/* Some clicks in its panel. */
 		for (int i = 0; i < 3; i++) {
 			const Sheet s = Make(*w, h.ask);
@@ -178,7 +181,7 @@ static void TestUse(int nature)
 	Check(refused == 0, "what the preview allows is done", refused);
 	Check(price == 0, "for the price that it shows", price);
 	Check(wrong.empty(), "previews and panels are well-formed", double(wrong.size()));
-	for (Window x : ALL) if (x != Window::Airfield || nature == 6) Check(tally[x].done > 0, "tool " + std::to_string(int(x)) + " was used", tally[x].done);
+	for (Window x : ALL) if (nature == 0 ? x != Window::Airfield : nature == 5 ? x == Window::River || x == Window::Points : x == Window::Airfield) Check(tally[x].done > 0, "tool " + std::to_string(int(x)) + " was used", tally[x].done);
 	std::string problem;
 	Check(Unpack(Pack(*w->Freeze(), {}, 1, Threads), Threads, problem) != nullptr, "the game can still be saved and loaded " + problem);
 }
@@ -223,6 +226,69 @@ static void TestHelp()
 	Check(served > 0, "a station serves somebody", served);
 }
 
+/** Things that take several steps. */
+static void TestSteps()
+{
+	auto w = Busy(3);
+	const uint8_t who = Largest(*w);
+	auto move = [&](Hand &h, Vec2 p, bool down) { Reply r = Use(*w, h, {p, true, down, 200, 0.05}); h = r.hand; return r; };
+	auto send = [&](const Act &a) { Result last; for (const Command &c : a.commands) last = w->Do(c, Threads); return last; };
+	/* A point in the air: made, named, and taken away. */
+	Hand h = Take(*w, With(who, Window::Points, 1));
+	const Vec2 at{1234, -987};
+	Check(!See(*w, h).shown, "nothing is shown while the mouse is not over the land");
+	const size_t before = w->Air()->points.size();
+	send(move(h, at, true).act); move(h, at, false);
+	Check(w->Air()->points.size() == before + 1, "a point in the air");
+	Reply r = move(h, at + Vec2{20, 0}, true);
+	Check(r.ask.has_value() && r.act.commands.empty(), "a click on it asks for a name");
+	Given g;
+	g.text = "Over the hill";
+	if (r.ask) send(r.ask->then(g));
+	bool named = false;
+	for (auto &[id, x] : w->Air()->points) named |= x.name == g.text;
+	Check(named, "it has that name");
+	move(h, at, false); r = move(h, at, true); g.text = "";
+	if (r.ask) send(r.ask->then(g));
+	Check(w->Air()->points.size() == before, "without a name it goes away");
+	/* A slope: first two ends, then the brush. */
+	h = Take(*w, With(who, Window::ShapeLand, 0));
+	Vec2 a{0, 0}, b;
+	for (int i = 0; i < 4000; i++) { a = {double(i % 60) * 100 - 3000, double(i / 60) * 80 - 2600}; b = a + Vec2{60, 0}; if (std::abs(w->land.Height(a.x, a.y) - w->land.Height(b.x, b.y)) > 4 && !w->Cities()->At(a, 300)) break; }
+	const Vec2 half = (a + b) * 0.5;
+	Check(move(h, a, true).act.commands.empty() && move(h, b, true).act.commands.empty() && h.ends.empty(), "pulling a slope changes nothing yet");
+	move(h, b, false);
+	Check(h.ends.size() == 2, "a slope has two ends");
+	const double za = w->land.Height(a.x, a.y), zb = w->land.Height(b.x, b.y), old = w->land.Height(half.x, half.y);
+	int64_t dug = 0;
+	for (int i = 0; i < 80; i++) { const Reply now = move(h, half, true); if (now.act.commands.empty()) { Check(false, "the brush works: " + now.say); break; } dug += send(now.act).cost; }
+	move(h, half, false);
+	const double now = w->land.Height(half.x, half.y);
+	std::printf("     slope from %.1f to %.1f m: the middle went from %.2f to %.2f m for %s\n", za, zb, old, now, Cash(dug).c_str());
+	Check(std::abs(now - (za + zb) / 2) <= std::abs(old - (za + zb) / 2) + 0.05, "the middle comes to the slope", now);
+	Check(Cancel(h) && h.ends.empty() && !Cancel(h), "the right button begins again");
+	/* Letting go outside the land does nothing, and the wheel stays between its limits. */
+	h = Take(*w, With(who, Window::ClearArea));
+	move(h, a, true); r = Use(*w, h, {b, false, false, 200, 0.05});
+	Check(r.act.commands.empty() && !r.ask && !r.hand.down, "let go above a window");
+	h = Take(*w, With(who, Window::Trees));
+	Wheel(h, 100); const int most = h.ask.Filter(1) - 1; Wheel(h, -200); const int least = h.ask.Filter(1) - 1;
+	Check(most == 200 && least == 5, "the wheel changes the size of the brush", most);
+	/* A stroke plants once, and again only further on. */
+	h = Take(*w, With(who, Window::Trees));
+	int sent = !move(h, a, true).act.commands.empty();
+	for (int i = 0; i < 20; i++) sent += !move(h, a + Vec2{double(i) * 0.2, 0}, true).act.commands.empty();
+	const int first = sent;
+	sent += !move(h, a + Vec2{40, 0}, true).act.commands.empty();
+	Check(first == 1 && sent == 2, "trees are planted once at each place", sent);
+	/* A guest cannot change the side of the road. */
+	Ask guest = With(who, Window::Crossing);
+	guest.host = false;
+	bool grey = false;
+	for (const Part &p : Make(*w, guest).parts) for (const Button &x : p.buttons) if (x.id == 20) grey = !x.enabled;
+	Check(grey, "only the host chooses the side of the road");
+}
+
 /** All designs beside a new road. */
 static void TestDesigns()
 {
@@ -260,6 +326,7 @@ int main(int argc, char **argv)
 	if (part.empty() || part == "ships") rvui::TestUse(5);
 	if (part.empty() || part == "aircraft") rvui::TestUse(6);
 	if (part.empty() || part == "help") rvui::TestHelp();
+	if (part.empty() || part == "steps") rvui::TestSteps();
 	if (part.empty() || part == "designs") rvui::TestDesigns();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

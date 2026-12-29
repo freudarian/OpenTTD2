@@ -231,7 +231,7 @@ static Sheet CrossingPanel(const World &w, const Ask &ask)
 	Button side = Press(20, "Convert", left ? "Drive on the right" : "Drive on the left", "The side of the road for the whole world. Only while there are no vehicles", in, [ask, left](const Given &) { return Send(ask, {By(ask, DriveSide{!left})}, left ? "Everybody drives on the right now" : "Everybody drives on the left now"); });
 	auto next = std::make_shared<Streets>(*w.Roads()->Plan());
 	next->left_hand = !left;
-	options.push_back(Grey(std::move(side), w.Roads()->vehicles.empty() ? w.Roads()->Danger(StreetsPtr(next)) : "There are vehicles on the roads already."));
+	options.push_back(Grey(std::move(side), !ask.host ? "Only the host of the game can change this." : w.Roads()->vehicles.empty() ? w.Roads()->Danger(StreetsPtr(next)) : "There are vehicles on the roads already."));
 	return Panel(ask, std::move(tabs), std::move(options), std::move(help));
 }
 static Preview CrossingWork(const Ground &g, const Terrain &land, const Hand &h)
@@ -313,14 +313,17 @@ namespace {
 struct Point { enum class On : uint8_t { None, Track, Road, Water, Air } on = On::None; uint32_t id = 0; std::string name; Vec3 p; };
 }
 /** The own point nearest to a place. */
-static Point PointAt(const Ground &g, const std::map<uint32_t, Vec2> &air, Vec2 at, double reach)
+static Point PointAt(const Ground &g, bool high, Vec2 at, double reach)
 {
 	Point best;
 	auto look = [&](Point::On on, uint32_t id, const std::string &name, Vec3 p) { if (const double d = (p.XY() - at).Length(); d < reach) { reach = d; best = {on, id, name, p}; } };
+	if (high) {
+		for (auto &[id, x] : g.air) look(Point::On::Air, id, x.name, {x.At().x, x.At().y, 0});
+		return best;
+	}
 	for (auto &[id, x] : g.around->rails->waypoints) if (x.company == g.company) if (const Edge *e = g.net->GetEdge(x.edge)) look(Point::On::Track, id, x.name, e->At(x.s));
 	for (auto &[id, x] : g.around->streets->points) if (x.company == g.company) if (const Edge *e = g.net->GetEdge(x.edge)) look(Point::On::Road, id, x.name, e->At(x.s));
 	for (auto &[id, x] : g.harbours->buoys) look(Point::On::Water, id, x.name, {x.p.x, x.p.y, 0});
-	for (auto &[id, p] : air) look(Point::On::Air, id, "", {p.x, p.y, 0});
 	return best;
 }
 static Sheet PointPanel(const World &, const Ask &ask)
@@ -333,21 +336,15 @@ static Preview PointWork(const Ground &g, const Terrain &land, const Hand &h)
 	const Place place = g.At(land);
 	const Vec2 at = h.at;
 	Preview p;
-	if (h.ask.tab == 1) {
-		p.what = "A point for aircraft"; p.marks = {Spot({at.x, at.y, 0}, "Aircraft", Tone::Good)};
-		if (g.map && !g.map->Inside(at.x, at.y)) return Fail(p.what, "This is beyond the edge of the map.");
-		Finish(g, p, 0, false);
-		p.commands = {By(h.ask, PlaneCommand{PutPoint{Mm(at.x), Mm(at.y)}})};
-		return p;
-	}
-	const Point old = PointAt(g, {}, at, 10);
+	const Point old = PointAt(g, h.ask.tab == 1, at, h.ask.tab == 1 ? tune::POINT_APART : 10);
 	if (old.on != Point::On::None) {
 		p.shown = p.ok = true; p.what = old.name; p.marks = {Round(old.p.XY(), 6, Tone::Good)};
 		p.facts = {Fact("A click", Say("changes its name, or takes it away"))};
 		Input in;
 		in.need = Need::Text; in.question = "Another name. Leave it empty to take the point away"; in.text = old.name;
-		p.ask = Press(1, old.on == Point::On::Water ? "Buoy" : "Waypoint", "Name", "Give it another name, or take it away", in, [ask = h.ask, old](const Given &given) {
+		p.ask = Press(1, old.on == Point::On::Water ? "Buoy" : old.on == Point::On::Air ? "Aircraft" : "Waypoint", "Name", "Give it another name, or take it away", in, [ask = h.ask, old](const Given &given) {
 			const int32_t x = Mm(old.p.x), y = Mm(old.p.y);
+			if (given.text.empty() && old.on == Point::On::Air) return Send(ask, {By(ask, PlaneCommand{DropPoint{old.id}})}, old.name + " is gone");
 			if (given.text.empty()) {
 				RailDraft r; r.tool = RailTool::Remove; r.ax = x; r.ay = y;
 				RoadDraft s; s.tool = RoadTool::Remove; s.x = x; s.y = y;
@@ -355,8 +352,15 @@ static Preview PointWork(const Ground &g, const Terrain &land, const Hand &h)
 			}
 			if (given.text == old.name) return Go(ask);
 			const NameMark name{old.id, given.text};
-			return Send(ask, {old.on == Point::On::Track ? By(ask, TrainCommand{name}) : old.on == Point::On::Road ? By(ask, TrafficCommand{name}) : By(ask, ShipCommand{name})});
+			return Send(ask, {old.on == Point::On::Air ? By(ask, PlaneCommand{name}) : old.on == Point::On::Track ? By(ask, TrainCommand{name}) : old.on == Point::On::Road ? By(ask, TrafficCommand{name}) : By(ask, ShipCommand{name})});
 		});
+		return p;
+	}
+	if (h.ask.tab == 1) {
+		p.what = "A point for aircraft"; p.marks = {Spot({at.x, at.y, 0}, "Aircraft", Tone::Good)};
+		if (g.map && !g.map->Inside(at.x, at.y)) return Fail(p.what, "This is beyond the edge of the map.");
+		Finish(g, p, 0, false);
+		p.commands = {By(h.ask, PlaneCommand{PutPoint{Mm(at.x), Mm(at.y)}})};
 		return p;
 	}
 	const Hit track = g.net->Nearest(at, 8, Kind::Track), road = g.net->Nearest(at, 12, Kind::Road);

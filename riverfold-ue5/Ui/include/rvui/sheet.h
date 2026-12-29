@@ -98,6 +98,7 @@ struct Act {
 	std::string done;                      ///< To tell when all went well and the last result had no message of its own. May be empty.
 	std::optional<Ask> go;                 ///< The window looks like this now, or another window opens.
 	bool about_new = false;                ///< Put the id of the last result in go->about: for what was just made.
+	bool quiet = false;                    ///< A brush: do not tell when it is refused. The preview shows why.
 	std::optional<Look> look;
 	bool close = false;
 	std::optional<Keep> keep;              ///< After the commands.

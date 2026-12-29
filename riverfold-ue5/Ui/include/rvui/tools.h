@@ -57,6 +57,7 @@ struct Preview {
 	std::string problem;                   ///< Why not.
 	std::optional<Vec3> where;             ///< Of the problem: put a sign there.
 	std::optional<int64_t> cost;           ///< Cents. Less than 0: money comes back.
+	bool most = false;                     ///< The price is the most it can be: part of it may stay, when a vehicle or a council is in the way.
 	std::vector<Row> facts;                ///< More to know, two cells each.
 	std::vector<Mark> marks;
 	std::string sure;                      ///< To be asked before it happens. Empty: nothing.

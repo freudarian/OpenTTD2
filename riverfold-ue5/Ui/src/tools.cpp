@@ -38,7 +38,8 @@ static std::shared_ptr<const Ground> Moment(const World &w, const Hand &h, const
 	g->longest = w.Rail()->LongestOf(h.ask.company);
 	if (h.ask.window == Window::ChangeTrack) for (auto &[id, t] : w.Rail()->trains) for (const Stretch &s : w.Rail()->ClaimOf(t)) g->busy.insert(s.edge);
 	if (h.ask.window == Window::Signs) for (auto &[id, s] : w.Signs()) if ((!s.own || s.company == h.ask.company) && (Vec2{Metres(s.x), Metres(s.y)} - h.at).Length() < 600 + h.far * 2) g->signs[id] = s;
-	if (kit.council && !g->creative && !w.Tale().remove_all) if (const TownData *t = w.Cities()->At(h.at, 60)) g->council = w.Cities()->Refuses(t->id, h.ask.company, kit.council, e.settings[Setting::Councils]);
+	if (h.ask.window == Window::Points) for (auto &[id, x] : w.Air()->points) if (x.company == h.ask.company) g->air[id] = x;
+	if (kit.council && !g->creative && !w.Tale().remove_all) if (const TownData *t = w.Cities()->At(h.ask.window == Window::ClearArea && h.down ? (h.from + h.at) * 0.5 : h.at, 60)) g->council = w.Cities()->Refuses(t->id, h.ask.company, kit.council, e.settings[Setting::Councils]);
 	return g;
 }
 
@@ -106,7 +107,10 @@ Thought Think(const World &w, const Hand &h)
 	Thought t;
 	const Kit *k = KitOf(h.ask.window);
 	if (!k || !k->work || !w.Money() || (!h.over && !h.down)) return t;
-	t.work = [g = Moment(w, h, *k), h, work = k->work](const Terrain &land) { return work(*g, land, h); };
+	t.work = [g = Moment(w, h, *k), h, k](const Terrain &land) {
+		if (k->grip == Kit::Grip::Brush && g->map && !g->map->Inside(h.at.x, h.at.y)) return Fail(k->name, "This is beyond the edge of the map.");
+		return k->work(*g, land, h);
+	};
 	/* A new answer when the hand has moved by a quarter of a metre, when something was built, and every two seconds. */
 	uint64_t key = 1469598103934665603ull;
 	auto put = [&](uint64_t v) { key = (key ^ v) * 1099511628211ull; key ^= key >> 29; };
@@ -138,6 +142,7 @@ static void Stroke(const World &w, Reply &r, bool pressed, double seconds)
 	const Preview p = See(w, look);
 	if (!p.ok) { if (pressed) r.say = p.problem; return; }
 	r.act = Send(h.ask, p.commands);
+	r.act.quiet = true;
 }
 
 Reply Use(const World &w, const Hand &hand, const Mouse &m)
@@ -200,7 +205,7 @@ Part Preview::Panel() const
 {
 	Part p;
 	p.kind = Part::Kind::Facts; p.title = this->what;
-	if (this->cost && *this->cost) p.rows.push_back(Fact(*this->cost < 0 ? "Comes back" : "Price", Say(Cash(std::abs(*this->cost)), *this->cost < 0 ? Tone::Good : Tone::Normal)));
+	if (this->cost && *this->cost) p.rows.push_back(Fact(*this->cost < 0 ? "Comes back" : this->most ? "Price at most" : "Price", Say(Cash(std::abs(*this->cost)), *this->cost < 0 ? Tone::Good : Tone::Normal)));
 	p.rows.insert(p.rows.end(), this->facts.begin(), this->facts.end());
 	if (!this->problem.empty()) p.rows.push_back(Fact("", Say(this->problem, Tone::Bad)));
 	for (size_t i = 0; i < p.rows.size(); i++) p.rows[i].key = i + 1;

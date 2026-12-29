@@ -18,6 +18,7 @@ struct Ground {
 	rv::ChartPtr chart;
 	std::vector<rv::TownSpot> towns;
 	std::map<uint32_t, rv::Sign> signs;    ///< Only near the mouse, and those that this company may see.
+	std::map<uint32_t, rv::AirPoint> air;  ///< Own points for aircraft.
 	std::set<uint32_t> busy;               ///< Tracks with a train on them, or on its way there.
 	std::string council;                   ///< Why the town here does not allow it.
 	uint8_t company = 0;

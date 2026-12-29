@@ -31,7 +31,19 @@ static Preview ClearWork(const Ground &g, const Terrain &, const Hand &h)
 	c.roads = Yes(h.ask, 0, true); c.tracks = Yes(h.ask, 1, true); c.canals = Yes(h.ask, 2, true);
 	c.along = h.ask.tab == 1;
 	c.stations = !c.along && Yes(h.ask, 3, true); c.buildings = !c.along && Yes(h.ask, 4, false); c.trees = !c.along && Yes(h.ask, 5, false);
-	const ClearPlan plan = PlanClear(*g.net, *g.around, c);
+	ClearPlan plan = PlanClear(*g.net, *g.around, c);
+	const auto of_town = [&](const ClearPlan::Piece &x) { const Edge &e = *g.net->GetEdge(x.edge); return e.kind == Kind::Road && e.owner == 0; };
+	/* The council keeps the houses and streets. The rest can still go. */
+	std::string stays = plan.why;
+	const bool council = !g.council.empty() && (!plan.buildings.empty() || std::any_of(plan.pieces.begin(), plan.pieces.end(), of_town));
+	if (council) {
+		plan.skipped += int(plan.buildings.size() + std::erase_if(plan.pieces, of_town));
+		plan.buildings.clear();
+		if (stays.empty()) stays = g.council;
+		if (plan.pieces.empty() && plan.platforms.empty() && plan.depots.empty() && plan.yards.empty() && plan.harbours.empty() && plan.walls.empty() && !c.trees) return Fail("Clear", g.council);
+	}
+	const size_t woods = c.trees ? g.around->woods->In({std::min(h.from.x, h.at.x), std::min(h.from.y, h.at.y)}, {std::max(h.from.x, h.at.x), std::max(h.from.y, h.at.y)}).size() : 0;
+	if (plan.ok && !woods && plan.pieces.empty() && plan.platforms.empty() && plan.depots.empty() && plan.yards.empty() && plan.harbours.empty() && plan.walls.empty() && plan.buildings.empty()) return Fail("Clear", stays.empty() ? "There is nothing to clear here." : stays);
 	const Vec2 low{std::min(h.from.x, h.at.x), std::min(h.from.y, h.at.y)}, high{std::max(h.from.x, h.at.x), std::max(h.from.y, h.at.y)};
 	if (!plan.ok) { p = Fail("Clear", plan.problem); if (!c.along) p.marks.push_back(Rect(low, high, Tone::Normal)); return p; }
 	if (!c.along) p.marks.push_back(Rect(low, high, Tone::Bad));
@@ -48,9 +60,10 @@ static Preview ClearWork(const Ground &g, const Terrain &, const Hand &h)
 	if (stops) p.facts.push_back(Fact("Platforms and stops", Number(double(stops), Measure::Count, Tone::Warning)));
 	if (sheds) p.facts.push_back(Fact("Depots", Number(double(sheds), Measure::Count, Tone::Warning)));
 	if (!plan.buildings.empty()) p.facts.push_back(Fact("Buildings", Number(double(plan.buildings.size()), Measure::Count, Tone::Warning)));
-	if (c.trees) { const size_t trees = g.around->woods->In(low, high).size(); cost += g.Cost(int64_t(trees) * TREE_PRICE); p.facts.push_back(Fact("Trees", Number(double(trees), Measure::Count))); }
-	if (plan.skipped) p.facts.push_back(Fact("Stays", Say(Many(plan.skipped, "thing", "things") + ". " + plan.why, Tone::Warning)));
+	if (c.trees) { cost += g.Cost(int64_t(woods) * TREE_PRICE); p.facts.push_back(Fact("Trees", Number(double(woods), Measure::Count))); }
+	if (plan.skipped) p.facts.push_back(Fact("Stays", Say(Many(plan.skipped, "thing", "things") + ". " + stays, Tone::Warning)));
 	Finish(g, p, cost, false);
+	p.most = true;
 	if (!plan.buildings.empty() || stops || sheds) p.sure = "This takes away " + (stops + sheds ? Many(int64_t(stops + sheds), "part of a station or depot", "parts of stations and depots") : std::string()) + (stops + sheds && !plan.buildings.empty() ? " and " : "") + (plan.buildings.empty() ? "" : Many(int64_t(plan.buildings.size()), "building", "buildings")) + ". Go on?";
 	p.commands = {By(h.ask, c)};
 	return p;
@@ -309,7 +322,7 @@ const std::vector<Kit> &LandKits()
 {
 	using G = Kit::Grip;
 	static const std::vector<Kit> LIST = {
-		{Window::ClearArea, "Clear an area", "Clear", "Take away many things at once", G::Pull, nullptr, ClearPanel, ClearWork},
+		{Window::ClearArea, "Clear an area", "Clear", "Take away many things at once", G::Pull, "demolishing", ClearPanel, ClearWork},
 		{Window::ShapeLand, "Shape land", "Terrace", "Slopes, terraces, cliffs and beaches", G::Brush, "digging", ShapePanel, ShapeWork, 0, 8, 200, 45},
 		{Window::Trees, "Trees", "Plant", "Plant or fell trees", G::Brush, nullptr, TreePanel, TreeWork, 1, 5, 200, 30},
 		{Window::Land, "Land", "BuyLand", "Buy land, so that nobody else builds there", G::Pull, nullptr, LandPanel, LandWork},
