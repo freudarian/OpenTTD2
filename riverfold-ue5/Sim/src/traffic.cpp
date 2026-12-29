@@ -957,6 +957,22 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 		v.way.clear(); v.route.clear(); v.state = TrainState::InDepot; v.speed = v.head = 0; v.timer = 0;
 	}
 	this->Reset();
+	/* When a crossing becomes larger or smaller, its turns begin somewhere else. Who is on one stays where it is, as well as that goes. */
+	for (auto &[m, was] : moved) {
+		double at = 0, length = 0;
+		bool turning = false;
+		for (Strip &x : m->way) { this->Bind(x); length += x.Length(); }
+		for (const Strip &x : m->way) { turning |= x.type == Strip::Type::Turn && m->head >= at && m->head <= at + x.Length(); at += x.Length(); }
+		if (!turning) continue;
+		const double head = m->head, shift = m->shift;
+		double best = 1e9, found = head;
+		m->shift = 0;
+		for (int k = 0; k <= 96; k++) { // The nearest to the old place in its way first.
+			m->head = head + (k % 2 ? 1 : -1) * ((k + 1) / 2) * 0.25;
+			if (Vec3 p; m->head >= m->body && m->head < length && this->Point(*m, 0, p)) if (const double far = (p.XY() - was.XY()).Length(); far < best - 0.01) { best = far; found = m->head; }
+		}
+		m->head = found; m->shift = shift;
+	}
 	for (auto &[id, v] : this->vehicles) this->Register(v);
 	for (auto &[id, c] : this->cars) this->Register(c);
 	/* Who was beside another one of a company can't come back into the lane there. It takes the nearest free place before or behind it. */
