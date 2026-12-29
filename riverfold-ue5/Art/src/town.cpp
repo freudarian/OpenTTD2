@@ -1,4 +1,5 @@
 // Riverfold: rules that put the buildings of a town together. This runs in the game, and is safe on any thread.
+#include "rvart/head.h"
 #include "rvart/station.h"
 #include <algorithm>
 
@@ -73,6 +74,23 @@ public:
 			case StationLook::Town: this->TownStation(); break;
 			case StationLook::Glass: this->GlassStation(); break;
 			default: break;
+		}
+		return std::move(this->out);
+	}
+
+	/** The seat of a company. The site is 26 x 26 m. */
+	TownLook Head(const HeadArt &a)
+	{
+		const int size = std::clamp(a.size, 0, 4);
+		if (size == 0) this->HeadOffice(a); else if (size == 1) this->HeadHouse(a); else this->HeadPalace(a, size);
+		if (a.landing) {
+			this->Add(piece::HELIPAD, this->At({0, 0, HEAD_PAD}), WHITE, WHITE, HEAD_PAD_ROUND / 12);
+			if (size < 2) this->Add(piece::HEAD_FRAME, this->At({0, 0, HEAD_PAD - .4 * HEAD_PAD_ROUND / 12}), a.colours[0]);
+			const Frame sock = this->At({-10.6, -9.8, size < 2 ? this->Land(-10.6, -9.8) : HEAD_PAD});
+			if (size < 2) { this->Add(piece::WINDSOCK_POLE, sock, WHITE, {1, 1, 2.2}); }
+			else this->Add(piece::WINDSOCK_POLE, sock.Moved({.9, .0, -.3}), WHITE, WHITE, .5);
+			this->Add(piece::WINDSOCK, size < 2 ? sock.Moved({0, 0, 5.8 * 2.2}).Turned(.5) : sock.Moved({.9, 0, 2.6}).Turned(.5), WHITE, WHITE, size < 2 ? 1 : .6);
+			for (int i = 0; i < 4; i++) this->Lamp({HEAD_PAD_ROUND * std::cos(i * Pi / 2), HEAD_PAD_ROUND * std::sin(i * Pi / 2), HEAD_PAD + .2}, 5);
 		}
 		return std::move(this->out);
 	}
@@ -857,6 +875,175 @@ private:
 		this->Stand(piece::AD_COLUMN, front + 1.5, k * 9.7, .4);
 	}
 
+	/** A flag in the colour of the company. */
+	void Colours(V3 at, V3 tint, double scale = 1)
+	{
+		const Frame f = this->At(at);
+		const double phase = this->r.In(0, 9);
+		this->Add(piece::FLAG_POLE, f, WHITE, WHITE, scale);
+		this->out.moving.push_back({Mover::Way::Swing, {piece::FLAG, f.Moved({0, 0, 5.85 * scale}).Turned(.3), scale, tint, WHITE}, .22, .25, phase, 0});
+	}
+
+	/** The way to the door, with the board, lamps and the flags. */
+	void Forecourt(const HeadArt &a, double front, double wide, bool board)
+	{
+		const int n = std::max(1, static_cast<int>(std::lround((13 - front) / 2)));
+		const double one = (13 - front) / n;
+		for (int i = 0; i < n; i++) for (int k = 0; k < wide / 2; k++) { const double x = front + (i + .5) * one, y = (k + .5) * 2 - wide / 2; this->Add(piece::PAVING, this->At({x, y, this->Land(x, y) + .03}), WHITE, {one / 2, 1, 1}); }
+		for (double k : {-1.0, 1.0}) { const double y = k * (wide / 2 + .5); this->Stand(piece::STREET_LAMP, 12.2, y); this->Lamp({12.2, y, this->Land(12.2, y) + 3.4}, 11); }
+		if (board) this->Stand(piece::HEAD_BOARD, 11.9, wide > 3 ? -8.6 : -4.2, 0, 1, a.colours[0]);
+	}
+
+	/** One room, a garden, and large plans. */
+	void HeadOffice(const HeadArt &a)
+	{
+		TownArt t = this->art;
+		t.kind = Town::Cottage; t.width = 9; t.depth = 8; t.front = 0;
+		t.frame = this->art.frame.Moved({-1.5, 1, 0});
+		if (a.ground) t.ground = [&a](double x, double y) { return a.ground(x - 1.5, y + 1); };
+		const TownLook house = BuildTown(t);
+		double front = 0, high = 0;
+		for (const Placement &p : house.still) { if (p.piece < piece::ROOFS) { front = PlanOf(Body::Cottage).High().x; } high = std::max(high, p.frame.o.z); }
+		this->out.still = house.still; this->out.moving = house.moving; this->out.marks = house.marks;
+		const double x = -1.5 + t.depth / 2;
+		(void)front; (void)high;
+		this->Forecourt(a, x + .3, 2, true);
+		this->Colours({11.6, 4.2, this->Land(11.6, 4.2)}, a.colours[0], 1);
+		for (int i = 0; i < 5; i++) for (double k : {-1.0, 1.0}) this->Stand(piece::HEDGE, -9.6 + i * 2.0, k * 11.6, Pi / 2);
+		for (int i = 0; i < 4; i++) { this->Stand(piece::FLOWERS, 5 + i * 1.6, 1.9); this->Stand(piece::FLOWERS, 5 + i * 1.6, -1.9); }
+		this->Stand(piece::BICYCLE, x + .9, -4.0, .2, 1, a.colours[1]);
+		this->Stand(piece::BENCH, x + .8, 4.6, 0, 1, a.colours[1]);
+		if (!a.landing) { this->Stand(piece::OAK, -9.5, -8.5, this->r.In(0, 6), .6); this->Stand(piece::APPLE, -4.5, 9.6, this->r.In(0, 6), .9); this->Stand(piece::BIRCH, 8.6, 9.8, this->r.In(0, 6), .5); }
+		else for (double k : {-1.0, 1.0}) this->Stand(piece::BUSH, 7, k * 9, this->r.In(0, 6));
+	}
+
+	/** Two floors of brick. */
+	void HeadHouse(const HeadArt &a)
+	{
+		this->wood = a.colours[0] * 1.4;
+		Block b{-7.6, 4.4, -8, 8, 2, Brick, this->Bricks(), a.landing ? Top::Flat : Top::Mansard};
+		b.odd = true;
+		b.pick = [](int side, int floor, int i, int count) { if (floor == 0) return side % 2 == 0 && i == count / 2 ? 2 : 1; return side == 0 && i == count / 2 ? Balcony : side == 0 ? Tall : Window; };
+		this->Build(b);
+		const double x = b.x1, top = b.High() + .1;
+		if (!a.landing) {
+			this->OnRoof(b, true);
+			this->Add(piece::CLOCK_GABLE, this->At({x + .10, 0, top}));
+			this->Add(piece::HEAD_BADGE, this->At({x + .22, 0, top + 1.75}), a.colours[0], WHITE, .72);
+		} else this->Add(piece::HEAD_BADGE, this->At({x + .20, 0, b.High() - .1}), a.colours[0], WHITE, .72);
+		for (double k : {-1.0, 1.0}) {
+			this->Add(piece::HEAD_BANNER, this->At({x + .12, k * 1.72, b.High() - .55}), a.colours[k > 0 ? 0 : 1], WHITE, .72);
+			this->Colours({11.4, k * 5.2, this->Land(11.4, k * 5.2)}, a.colours[k > 0 ? 0 : 1]);
+			for (int i = 0; i < 2; i++) { this->Add(piece::AWNING, this->At({x + .16, k * (3.2 + i * 3.2), 3.02}), a.colours[0] * 1.3); this->Stand(piece::TUB, x + 1.2, k * (2.2 + i * 3.2)); }
+			for (int i = 0; i < 7; i++) this->Stand(piece::HEDGE, -7 + i * 2.0, k * 11.8, Pi / 2);
+			this->Stand(piece::BENCH, x + 1.2, k * 6.6, 0, 1, a.colours[1]);
+			if (!a.landing) this->Stand(piece::BIRCH, 8.6, k * 10, this->r.In(0, 6), .55);
+		}
+		this->Forecourt(a, x + .3, 4, true);
+	}
+
+	/** Three floors of stone, and a tower for the largest two. */
+	void HeadPalace(const HeadArt &a, int size)
+	{
+		this->wood = a.colours[0] * 1.4;
+		const bool glass = size == 4 && a.year >= 1955;
+		const V3 pale = this->Stone();
+		const double wide = size == 2 ? 11.2 : 12;
+		Block b{-10.2, 9.9, -wide, wide, 3, Ashlar, pale, Top::Flat};
+		b.odd = true;
+		b.pick = [](int side, int floor, int i, int count) {
+			if (floor == 0) return side % 2 == 0 && i == count / 2 ? 2 : 1;
+			if (floor == 1 && side == 0) return i == count / 2 ? Balcony : Tall;
+			return floor == 1 ? Tall : Window;
+		};
+		this->Build(b);
+		const double front = b.x1, top = b.High() + .1;
+		const int count = static_cast<int>(std::lround(2 * wide / CITY_BAY)) | 1;
+		const double bay = 2 * wide / count;
+		for (int i = 0; i < count; i++) if (i != count / 2) this->Add(piece::AWNING, this->At({front + .16, (i - count / 2) * bay, 3.02}), a.colours[0] * 1.3);
+		for (double k : {-1.0, 1.0}) {
+			for (int i = 0; i < 2; i++) this->Add(piece::HEAD_BANNER, this->At({front + .12, k * (i + .5) * bay * 1 + k * i * bay, b.High() - .45}), a.colours[i], WHITE, 1.15);
+			this->Colours({front + 2.3, k * (wide - 1.4), this->Land(front + 2.3, k * (wide - 1.4))}, a.colours[k > 0 ? 0 : 1], 1.1);
+			for (int i = 0; i < 2; i++) this->Stand(piece::TUB, front + 1.5, k * (2.4 + i * 4.2));
+			this->Stand(piece::BENCH, front + 1.1, k * 4.5, 0, 1, a.colours[1]);
+		}
+		this->Forecourt(a, front + .3, 4, false);
+		this->Stand(piece::HEAD_BOARD, 12.1, -6.6, 0, 1, a.colours[0]);
+		if (!a.landing) this->Add(piece::CLOCK_GABLE, this->At({front + .10, 0, top}));
+		this->Add(piece::HEAD_BADGE, a.landing ? this->At({front + .55, 0, b.High() + .3}) : this->At({front + .22, 0, top + 1.75}), a.colours[0], WHITE, .72);
+		if (a.landing) {
+			/* The landing takes the roof, so the towers stand at its corners. */
+			for (double k : {1.0, -1.0}) {
+				if (size < 3 || (size == 3 && k < 0)) continue;
+				const int floors = size == 3 ? 7 : 10;
+				Block t{-12.7, -8.3, k > 0 ? 8.3 : -12.7, k > 0 ? 12.7 : -8.3, floors, glass ? Modern : Ashlar, glass ? Rgb(0xF4EFE4) : pale, glass ? Top::Plain : Top::Tower};
+				t.pick = [](int, int floor, int, int) { return floor == 0 ? 1 : floor % 3 == 1 ? Tall : Window; };
+				this->Build(t);
+				this->Crown(a, t);
+				if (glass) this->Colours({-10.5, k * 10.5, t.High() + .1}, a.colours[k > 0 ? 0 : 1], .8);
+			}
+			return;
+		}
+		if (size == 2) {
+			this->Add(piece::DOME, this->At({0, 0, top + .5}), WHITE, WHITE, 1.5);
+			for (double k : {-1.0, 1.0}) this->Add(piece::ROOF_HUT, this->At({-6, k * 7, top + .1}), Rgb(0xE8DCC6));
+			this->Garden(4, 8.6, -9, 9, top + .12);
+			return;
+		}
+		/* A garden around the foot of the tower. */
+		this->Garden(6.6, 9.2, -10.6, 10.6, top + .12);
+		for (double k : {-1.0, 1.0}) for (int i = 0; i < 3; i++) this->Add(i % 2 ? piece::BUSH : piece::PLANTER, this->At({-6 + i * 4.6, k * 10.2, top + .12}, Pi / 2));
+		if (glass) {
+			Block t{-8.2, 5.4, -8.4, 8.4, 9, Curtain, Rgb(0xC9E4E6), Top::Plain};
+			t.z = b.High(); t.upper = true; t.round = GLASS_ROUND; t.odd = true;
+			t.pick = [](int, int, int, int) { return 1; };
+			this->Build(t);
+			Block u = t;
+			u.x0 += 2; u.x1 -= 2; u.y0 += 2.6; u.y1 -= 2.6; u.floors = 4; u.z = t.High();
+			this->Build(u);
+			const Frame lift = this->At({(t.x0 + t.x1) / 2, t.y0 - .05, t.z}, -Pi / 2);
+			const double high = t.High() - t.z;
+			const int n = static_cast<int>(std::ceil(high / 4));
+			for (int i = 0; i < n; i++) this->Add(piece::LIFT_RAIL, lift.Moved({0, 0, i * high / n}), WHITE, {1, 1, high / n / 4});
+			this->out.moving.push_back({Mover::Way::Lift, {piece::LIFT_CAR, lift.Moved({0, 0, .2}), 1, WHITE, WHITE}, 1.6, high - 3.2, this->r.In(0, 30), 0});
+			this->Garden(3.2, 5, -6, 6, t.High() + .12);
+			this->Add(piece::ROOF_HUT, this->At({-1.4, 0, u.High() + .1}), Rgb(0xF4EFE4), {1.4, 1.5, 1.3});
+			this->Crown(a, u);
+			return;
+		}
+		Block t{-7.6, 5.4, -8, 8, size == 3 ? 4 : 7, Ashlar, pale, size == 3 ? Top::Mansard : Top::Flat};
+		t.z = b.High(); t.upper = true; t.odd = true;
+		t.pick = [](int side, int floor, int i, int count) { return side % 2 == 0 && i == count / 2 ? Balcony : floor % 3 == 0 ? Tall : Window; };
+		this->Build(t);
+		if (size == 3) {
+			this->OnRoof(t, false);
+			this->Add(piece::CLOCK_GABLE, this->At({t.x1 + .10, 0, t.High() + .1}));
+			this->Clock({t.x1 + .19, 0, t.High() + 1.85}, 0, 1.5);
+			this->Colours({-1, 0, t.High() + CITY_ROOF}, a.colours[0], 1.2);
+			return;
+		}
+		Block u{-4.9, 2.7, -4.8, 4.8, 3, Ashlar, pale, Top::Flat};
+		u.z = t.High(); u.upper = true; u.odd = true; u.pick = t.pick;
+		this->Build(u);
+		this->Add(piece::TOWN_SPIRE, this->At({-1.1, 0, u.High() + .1}), pale);
+		for (int side = 0; side < 4; side++) { const Frame f = Frame{{-1.1, 0, u.High() + 4.7}}.Turned(side * Pi / 2).Moved({2.14, 0, 0}); this->Clock(f.o, side * Pi / 2, 1.9); }
+		this->Crown(a, u);
+	}
+
+	/** Badges on the four sides of a tower. */
+	void Crown(const HeadArt &a, const Block &t)
+	{
+		const bool small = t.x1 - t.x0 < 5;
+		const double z = t.High() - (small ? 1.55 : 1.7), size = small ? .9 : 1.45;
+		for (int side = 0; side < 4; side++) {
+			double length;
+			const Frame f = this->Side(t, side, length);
+			const V3 p = this->Local(f, {.06, 0, z - t.z});
+			this->Add(piece::HEAD_BADGE, this->At(p, side * Pi / 2), a.colours[0], WHITE, size);
+			this->Lamp(this->Local(f, {1, 0, z - t.z}), 9);
+		}
+	}
+
 	/** A hall of glass that rises from the street. */
 	void GlassStation()
 	{
@@ -918,6 +1105,35 @@ private:
 } // namespace
 
 TownLook BuildTown(const TownArt &art) { return Builder(art).Run(); }
+
+TownLook BuildHead(const HeadArt &a)
+{
+	TownArt art;
+	art.seed = a.seed * 16 + 5;
+	art.frame = a.frame;
+	art.ground = a.ground;
+	art.base = a.base;
+	art.year = a.year;
+	return Builder(art).Head(a);
+}
+
+std::vector<Placement> SampleHead(int which)
+{
+	std::vector<Placement> out;
+	const V3 all[][2] = {{Rgb(0x2F6B5E), Rgb(0xE3B04B)}, {Rgb(0xB23A32), Rgb(0x2E4A6B)}, {Rgb(0x2F5F9A), Rgb(0xE07B39)}, {Rgb(0x6A3F75), Rgb(0xE3B04B)}, {Rgb(0xC97A1E), Rgb(0x2F6B5E)}};
+	for (int i = 0; i < 5; i++) {
+		if (which < 10 && i != which % 5) continue;
+		if (which == 10 && i != 4) continue;
+		HeadArt a;
+		a.size = i; a.seed = i + 1; a.landing = which >= 5 && which < 10; a.year = which == 10 ? 1930 : 1975;
+		a.colours[0] = all[i][0]; a.colours[1] = all[i][1];
+		if (which == 11) a.frame.o.y = (i - 2) * 32.0;
+		const TownLook look = BuildHead(a);
+		out.insert(out.end(), look.still.begin(), look.still.end());
+		for (const Mover &m : look.moving) { Placement p = m.part; p.frame = MovedAt(m, 3); out.push_back(p); }
+	}
+	return out;
+}
 
 TownLook BuildStation(const StationArt &a)
 {

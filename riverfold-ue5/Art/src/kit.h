@@ -87,6 +87,7 @@ void MakeAirport(Shape &s, int index);
 void MakeRoadside(Shape &s, int index); ///< Depots and stops for buses, trucks and trams.
 void MakeRig(Shape &s, int index);   ///< Oil rigs.
 void MakeLandmark(Shape &s, int index); ///< Lighthouses and transmitters.
+void MakeHead(Shape &s, int index);  ///< Headquarters.
 void MakeLeaf(Shape &s, int index);  ///< Bridges that open.
 void MakeWay(Shape &s, int index);   ///< Beams and guideways.
 void MakeBeamTrain(Shape &s, int index);  ///< Monorail trains.

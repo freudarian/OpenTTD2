@@ -1,5 +1,6 @@
 // Riverfold: checks the pieces and the rules that place them.
 #include "rvart/wall.h"
+#include "rvart/head.h"
 #include "rvart/town.h"
 #include "rvart/canal.h"
 #include "rvart/harbour.h"
@@ -1228,6 +1229,33 @@ void Walls()
 	CHECK(WallBody(none).triangles.empty() && BuildWall(none).still.empty(), "no wall where nothing is seen");
 }
 
+/* Headquarters stay on their site, grow, and leave the air above the landing free. */
+void Heads()
+{
+	double before = 0;
+	for (int size = 0; size < 5; size++) for (int year : {1930, 1980}) for (bool landing : {false, true}) for (uint64_t seed = 0; seed < 6; seed++) {
+		HeadArt a; a.size = size; a.landing = landing; a.year = year; a.seed = seed;
+		const TownLook look = BuildHead(a);
+		int out = 0, air = 0, under = 0, colours = 0; double high = 0;
+		auto see = [&](const Placement &p) {
+			CHECK(p.piece >= 0 && p.piece < piece::COUNT, "a headquarters has a piece that is not there");
+			colours += p.piece >= piece::HEAD_BADGE;
+			const bool plant = p.piece == piece::FLAG || p.piece == piece::OAK || p.piece == piece::BIRCH || p.piece == piece::APPLE;
+			Corners(p, [&](V3 q) {
+				high = std::max(high, q.z);
+				out += !plant && std::max(std::abs(q.x), std::abs(q.y)) > 13.45;
+				if (landing && p.piece != piece::HELIPAD && p.piece != piece::HEAD_FRAME && std::hypot(q.x, q.y) < 9.5) { air += q.z > 11.02; under += q.z > 10.9; }
+			});
+		};
+		for (const Placement &p : look.still) see(p);
+		for (const Mover &m : look.moving) see(m.part);
+		CHECK(out == 0, "%d corners of headquarters %d (landing %d) are outside the site", out, size, landing);
+		CHECK(air == 0 && under == 0, "%d corners of headquarters %d stand above its landing, %d touch it", air, size, under);
+		CHECK(colours > 0 && !look.marks.empty(), "headquarters %d has no badge or no lamps", size);
+		if (!landing && year == 1980 && seed == 0) { CHECK(high > before + 1, "headquarters %d is not higher than the one before (%.1f)", size, high); before = high; }
+	}
+}
+
 int main()
 {
 	Pieces();
@@ -1243,7 +1271,7 @@ int main()
 	Landmarks();
 	Life();
 	Forwards();
-	Walls(); Stations();
+	Walls(); Heads(); Stations();
 	Lays();
 	Canals();
 	Boats();
