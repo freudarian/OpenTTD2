@@ -314,8 +314,17 @@ std::vector<MapLine> MapWindow::View(const Vec2 (&corners)[4]) const
 	return out;
 }
 
-std::string MapWindow::Ruler(double most, double &pixels) const
+std::string MapWindow::Ruler(double most, double &pixels, const Taste *taste) const
 {
+	if (taste && taste->style.units == Style::Units::Imperial) {
+		const double foot = 0.3048, mile = 1609.344;
+		double long_one = 50 * foot;
+		std::string text = "50 ft";
+		for (int n : {100, 200, 500, 1000, 2000}) if (n * foot <= most * this->metres) { long_one = n * foot; text = std::to_string(n) + " ft"; }
+		for (int n : {1, 2, 5, 10, 20}) if (n * mile <= most * this->metres) { long_one = n * mile; text = std::to_string(n) + " mi"; }
+		pixels = this->metres > 0 ? long_one / this->metres : 0;
+		return text;
+	}
 	int best = 10;
 	for (int ten = 10; ten <= 10000; ten *= 10) for (int k : {1, 2, 5}) if (ten * k <= most * this->metres) best = ten * k;
 	pixels = this->metres > 0 ? best / this->metres : 0;

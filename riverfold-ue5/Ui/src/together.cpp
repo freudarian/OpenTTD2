@@ -1,5 +1,6 @@
 // Riverfold: playing together, without its windows: those are in play.cpp.
 #include "rvui/together.h"
+#include "rvui/style.h"
 #include "rv/save.h"
 #include <algorithm>
 
@@ -395,7 +396,10 @@ Sheet Together::Make(const Ask &from)
 			if (const World *w = this->Now()) s = rvui::Make(*w, ask); else s.gone = true;
 			if (ask.window != Window::AddOns || s.gone) return s;
 			this->PartOfAddOns(s);
+			s.stamp = DigestOf(s);
+			return s;
 	}
+	if (ask.taste) Dress(ask.taste->style, s);
 	s.stamp = DigestOf(s);
 	return s;
 }

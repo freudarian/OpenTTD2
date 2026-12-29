@@ -1,0 +1,153 @@
+// Riverfold: what the player likes about orders, the mouse, texts and windows.
+#include "rvui/likes.h"
+#include "rvui/vehicles.h"
+#include <algorithm>
+#include <sstream>
+
+namespace rvui {
+
+namespace {
+
+Act Like(Taste t) { Act a; a.taste = std::move(t); return a; }
+
+/** A choice out of some, and a switch. */
+template <class Put> Button Choice(const Taste &now, int32_t id, const char *icon, const std::string &name, const char *tip, const char *question, const std::vector<std::string> &texts, size_t is, Put put)
+{
+	Input in;
+	in.need = Need::Pick; in.question = question;
+	for (size_t i = 0; i < texts.size(); i++) in.options.push_back({int64_t(i), "", texts[i], true, "", i == is});
+	return Press(id, icon, name + (is < texts.size() ? ": " + Lower(texts[is]) : ""), tip, in, [now, put, count = int64_t(texts.size())](const Given &g) { Taste t = now; put(t, std::clamp<int64_t>(g.number, 0, count - 1)); return Like(std::move(t)); });
+}
+template <class Put> Button Switch(const Taste &now, int32_t id, const char *icon, const char *name, const char *tip, bool on, Put put)
+{
+	Taste t = now;
+	put(t, !on);
+	Button b = Press(id, icon, name, tip, Like(std::move(t)));
+	b.pressed = on;
+	return b;
+}
+template <class Put> Button Slide(const Taste &now, int32_t id, const char *icon, const char *name, const char *tip, int32_t value, Put put)
+{
+	Input in;
+	in.need = Need::Number; in.question = tip; in.measure = Measure::Percent; in.least = Steering::SLOWEST; in.most = Steering::FASTEST; in.step = 5;
+	in.number = std::clamp(value, Steering::SLOWEST, Steering::FASTEST);
+	Button b = Press(id, icon, std::string(name) + ": " + std::to_string(in.number) + "%", tip, in, [now, put](const Given &g) { Taste t = now; put(t, int32_t(std::clamp<int64_t>(g.number, Steering::SLOWEST, Steering::FASTEST))); return Like(std::move(t)); });
+	b.shape = Shape::Slider;
+	return b;
+}
+
+struct Sign { const char *sign, *name; bool behind; };
+constexpr Sign SIGNS[] = {{"$", "Dollar", false}, {"€", "Euro", false}, {"£", "Pound", false}, {"¥", "Yen", false}, {"kr", "Krone", true}, {"zł", "Złoty", true}, {"Fr.", "Franc", false}};
+
+/** At most four letters, and nothing that looks like a number. Empty: it can't be used. */
+std::string CleanSign(const std::string &text)
+{
+	std::string out;
+	int letters = 0;
+	for (size_t i = 0; i < text.size();) {
+		const uint8_t c = uint8_t(text[i]);
+		const size_t many = c < 0x80 ? 1 : c >= 0xC2 && c < 0xE0 ? 2 : c >= 0xE0 && c < 0xF0 ? 3 : c >= 0xF0 && c < 0xF5 ? 4 : 0;
+		if (!many || i + many > text.size()) return "";
+		for (size_t k = 1; k < many; k++) if ((uint8_t(text[i + k]) & 0xC0) != 0x80) return "";
+		if (c <= ' ' || c == 127 || (c >= '0' && c <= '9') || c == '-' || c == ',') { if (c == ' ') { i++; continue; } return ""; }
+		if (++letters > 4) return "";
+		out += text.substr(i, many); i += many;
+	}
+	return out;
+}
+
+} // namespace
+
+std::vector<Part> LikesOf(const Ask &ask)
+{
+	std::vector<Part> out;
+	if (!ask.taste) return out;
+	const Taste &now = *ask.taste;
+	out.resize(5);
+	Part &orders = out[0], &mouse = out[1], &texts = out[2], &example = out[3], &windows = out[4];
+	for (Part *p : {&orders, &mouse, &texts, &windows}) p->kind = Part::Kind::Buttons;
+	orders.title = "What a new stop in the orders does"; mouse.title = "Mouse and camera"; texts.title = "Money, sizes and dates"; windows.title = "Places of the windows";
+	orders.buttons = OrderLikes(ask, uint8_t(Kind::All));
+
+	const Steering &s = now.steering;
+	mouse.buttons.push_back(Choice(now, 63, "Map", "At the edge", "Move over the land when the mouse is at the edge of the screen", "When must the edge of the screen move the view?", {"Never", "Only on the whole screen", "Also in a window"}, size_t(s.edge), [](Taste &t, int64_t v) { t.steering.edge = Steering::Edge(v); }));
+	mouse.buttons.push_back(Choice(now, 64, "Camera", "Turn with", "The other one pulls the land along", "Which button turns the camera while you hold it?", {"The right button", "The middle button"}, s.middle, [](Taste &t, int64_t v) { t.steering.middle = v != 0; }));
+	mouse.buttons.push_back(Slide(now, 65, "Speed", "Moving", "How fast keys and the edge move over the land", s.move, [](Taste &t, int32_t v) { t.steering.move = v; }));
+	mouse.buttons.push_back(Slide(now, 66, "TurnRound", "Turning", "How fast the camera turns", s.turn, [](Taste &t, int32_t v) { t.steering.turn = v; }));
+	mouse.buttons.push_back(Slide(now, 67, "Search", "Wheel", "How far one step of the wheel goes", s.wheel, [](Taste &t, int32_t v) { t.steering.wheel = v; }));
+	mouse.buttons.push_back(Switch(now, 68, "Down", "Wheel the other way", "Turn the wheel towards you to come nearer", s.wheel_back, [](Taste &t, bool v) { t.steering.wheel_back = v; }));
+	mouse.buttons.push_back(Switch(now, 69, "Up", "Tilt the other way", "Pull the mouse down to look up", s.tilt_back, [](Taste &t, bool v) { t.steering.tilt_back = v; }));
+
+	const Style &w = now.style;
+	std::vector<std::string> signs;
+	size_t sign = std::size(SIGNS);
+	for (const Sign &x : SIGNS) { if (w.sign == x.sign) sign = signs.size(); signs.push_back(std::string(x.name) + " (" + x.sign + ")"); }
+	Button money = Choice(now, 70, "Money", "Money", "Only the sign changes. The amounts stay the same", "Which sign must money have?", signs, sign, [](Taste &t, int64_t v) { t.style.sign = SIGNS[v].sign; t.style.behind = SIGNS[v].behind; });
+	money.text = "Money: " + w.sign;
+	texts.buttons.push_back(std::move(money));
+	Input own;
+	own.need = Need::Text; own.question = "A sign of your own, at most four letters"; own.text = w.sign; own.filled = true;
+	texts.buttons.push_back(Press(71, "Edit", "Own sign", "Any sign for money that you like", own, [now](const Given &g) {
+		const std::string clean = CleanSign(g.text);
+		Act a;
+		if (clean.empty()) { a.done = "Use one to four letters, and no numbers."; return a; }
+		a.taste = now; a.taste->style.sign = clean;
+		return a;
+	}));
+	texts.buttons.push_back(Switch(now, 75, "Next", "Sign behind the amount", "The sign of money stands behind the amount", w.behind, [](Taste &t, bool v) { t.style.behind = v; }));
+	texts.buttons.push_back(Choice(now, 72, "Weight", "Sizes", "For lengths, speeds, weights and power", "In what must sizes be told?", {"Metres and kilometres", "Feet and miles"}, size_t(w.units), [](Taste &t, int64_t v) { t.style.units = Style::Units(v); }));
+	texts.buttons.push_back(Choice(now, 73, "Calendar", "Dates", "How a day is written", "How must a day be written?", {"Day, month, year", "Month, day, year", "Only numbers, the day first", "Only numbers, the year first"}, size_t(w.days), [](Taste &t, int64_t v) { t.style.days = Style::Days(v); }));
+	texts.buttons.push_back(Choice(now, 74, "Sort", "Thousands", "What stands in large numbers", "What must stand between the thousands?", {"A comma", "A dot", "A space"}, size_t(w.groups), [](Taste &t, int64_t v) { t.style.groups = Style::Groups(v); }));
+	/* Written as always: the style comes over it as over every window. */
+	example.kind = Part::Kind::Facts;
+	example.rows = {Fact("Money looks like this", Say("$ 1,250,000")), Fact("Sizes", Say("120 km/h, 340 m, 7.5 km, 80 t")), Fact("Days", Say("3 Mar 1925"))};
+
+	windows.buttons.push_back(Switch(now, 76, "Place", "Keep their places", "A window opens where you left it, and as large as you made it", now.frames, [](Taste &t, bool v) { t.frames = v; }));
+	Act back;
+	back.frames_back = true;
+	windows.buttons.push_back(Press(77, "Undo", "All as usual", "Forget the places and sizes of all windows", back));
+	return out;
+}
+
+/* ---------------------------------------------------------------- As text */
+
+std::string TextOfLikes(const Taste &t)
+{
+	const Taste usual;
+	std::string out;
+	auto put = [&](const char *word, int64_t value, int64_t as) { if (value != as) out += std::string(word) + " = " + std::to_string(value) + "\n"; };
+	put("order-load", int(t.orders.load), int(usual.orders.load)); put("order-place", t.orders.place, usual.orders.place); put("order-calls", t.orders.calls, usual.orders.calls);
+	put("edge", int(t.steering.edge), int(usual.steering.edge)); put("middle-turns", t.steering.middle, usual.steering.middle);
+	put("move", t.steering.move, usual.steering.move); put("turn", t.steering.turn, usual.steering.turn); put("wheel", t.steering.wheel, usual.steering.wheel);
+	put("wheel-back", t.steering.wheel_back, usual.steering.wheel_back); put("tilt-back", t.steering.tilt_back, usual.steering.tilt_back);
+	put("units", int(t.style.units), int(usual.style.units)); put("days", int(t.style.days), int(usual.style.days)); put("thousands", int(t.style.groups), int(usual.style.groups));
+	put("sign-behind", t.style.behind, usual.style.behind); put("frames", t.frames, usual.frames);
+	if (t.style.sign != usual.style.sign) out += "sign = " + t.style.sign + "\n";
+	return out;
+}
+void ReadLikes(Taste &t, const std::string &text)
+{
+	const Taste usual;
+	t.orders = usual.orders; t.steering = usual.steering; t.style = usual.style; t.frames = usual.frames;
+	std::istringstream all(text);
+	for (std::string line; std::getline(all, line);) {
+		while (!line.empty() && line.back() == '\r') line.pop_back();
+		const size_t is = line.find(" = ");
+		if (is == std::string::npos) continue;
+		const std::string word = line.substr(0, is), rest = line.substr(is + 3);
+		if (word == "sign") { if (const std::string clean = CleanSign(rest); !clean.empty()) t.style.sign = clean; continue; }
+		std::istringstream in(rest);
+		int v = -1;
+		if (!(in >> v) || v < 0) continue;
+		auto one = [&](const char *name, int count, auto put) { if (word == name && v < count) put(v); };
+		auto yes = [&](const char *name, bool &on) { if (word == name && v < 2) on = v != 0; };
+		auto speed = [&](const char *name, int32_t &much) { if (word == name && v >= Steering::SLOWEST && v <= Steering::FASTEST) much = v; };
+		one("order-load", int(rv::Loading::COUNT), [&](int x) { t.orders.load = rv::Loading(x); }); one("order-place", 3, [&](int x) { t.orders.place = uint8_t(x); });
+		one("edge", int(Steering::Edge::COUNT), [&](int x) { t.steering.edge = Steering::Edge(x); });
+		one("units", int(Style::Units::COUNT), [&](int x) { t.style.units = Style::Units(x); }); one("days", int(Style::Days::COUNT), [&](int x) { t.style.days = Style::Days(x); }); one("thousands", int(Style::Groups::COUNT), [&](int x) { t.style.groups = Style::Groups(x); });
+		yes("order-calls", t.orders.calls); yes("middle-turns", t.steering.middle); yes("wheel-back", t.steering.wheel_back); yes("tilt-back", t.steering.tilt_back); yes("sign-behind", t.style.behind); yes("frames", t.frames);
+		speed("move", t.steering.move); speed("turn", t.steering.turn); speed("wheel", t.steering.wheel);
+	}
+}
+
+} // namespace rvui

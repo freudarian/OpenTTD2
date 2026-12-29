@@ -94,3 +94,10 @@ target_compile_definitions(evening PRIVATE ICONS="${RVUI_ICONS}" EXAMPLES="${CMA
 foreach(part alone together addons wild1 wild2 wild3)
     add_test(NAME ui_evening_${part} COMMAND evening ${part})
 endforeach()
+# What the player likes: orders, mouse, style of texts, places of windows.
+add_executable(likes tests/likes.cpp)
+target_link_libraries(likes PRIVATE rvui Threads::Threads)
+target_compile_definitions(likes PRIVATE ICONS="${RVUI_ICONS}")
+foreach(part texts windows orders settings mouse frames)
+    add_test(NAME ui_likes_${part} COMMAND likes ${part})
+endforeach()

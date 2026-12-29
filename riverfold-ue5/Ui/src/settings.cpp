@@ -1,5 +1,6 @@
 // Riverfold: all settings of a game, in groups. The same window before a game and during it.
 #include "knobs.h"
+#include "rvui/likes.h"
 #include "rv/sound.h"
 #include "rv/tuning.h"
 #include <algorithm>
@@ -184,7 +185,7 @@ static std::vector<Part> Likes(const Ask &ask, bool songs)
 	std::vector<Part> out(3);
 	Part &music = out[0], &sounds = out[1], &look = out[2];
 	music.kind = sounds.kind = look.kind = Part::Kind::Buttons;
-	music.title = "Music"; sounds.title = "Sounds"; look.title = "Colours of the windows";
+	music.title = "Music"; sounds.title = "Sounds"; look.title = "Windows, keys and language";
 	Taste other = now;
 	other.music = !now.music;
 	Button on = Press(30, now.music ? "Check" : "Music", now.music ? "On" : "Off", now.music ? "Turn the music off" : "Turn the music on", like(other));
@@ -214,6 +215,7 @@ static std::vector<Part> Likes(const Ask &ask, bool songs)
 	Act tongue = Go(Open(ask, Window::Languages));
 	look.buttons.push_back(Press(53, "Buttons", "Keys", "All keys, and to change them", Go(Open(ask, Window::Keys))));
 	look.buttons.push_back(Press(52, "Language", "Language", "The language of all texts", tongue));
+	for (Part &p : LikesOf(ask)) out.push_back(std::move(p));
 	if (!songs) return out;
 	/* Which songs may play. */
 	Part list;
@@ -243,13 +245,13 @@ static std::vector<Part> Likes(const Ask &ask, bool songs)
 		list.rows.push_back(std::move(r));
 	}
 	list.total = int32_t(list.rows.size());
-	out.insert(out.begin() + 2, std::move(list));
+	out.push_back(std::move(list));
 	return out;
 }
 
 static Sheet SheetOf(const World *w, const Settings &settings, const TownRules &towns, const Ask &given)
 {
-	static const char *const ICONS[] = {"Sound", "Game", "Money", "Industries", "Towns", "Bus", "Train", "Aircraft", "Rivals"}, *const NAMES[] = {"Sound and look", "Game", "Money", "Land", "Towns", "Roads", "Trains", "Air and sea", "Rivals"};
+	static const char *const ICONS[] = {"Sound", "Game", "Money", "Industries", "Towns", "Bus", "Train", "Aircraft", "Rivals"}, *const NAMES[] = {"Your choices", "Game", "Money", "Land", "Towns", "Roads", "Trains", "Air and sea", "Rivals"};
 	static const char *const TIPS[] = {"Music, sounds, and light or dark windows. Only for you", "Years, climate and Creative", "Loans, prices and subsidies", "Industries, disasters and water", "Growth, councils and airports", "Roads, stops and travellers", "Trains and breakdowns", "Aircraft and ships", "Companies of the computer"};
 	Ask ask = given;
 	const int32_t first = ask.taste ? 0 : 1;

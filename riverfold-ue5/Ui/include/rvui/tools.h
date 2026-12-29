@@ -69,6 +69,7 @@ struct Preview {
 	/* For who can draw the new roads themselves. */
 	std::shared_ptr<const rv::Network> after;
 	std::vector<uint32_t> edges;           ///< Of `after`: new or changed.
+	Style style;                           ///< Of the player, for Panel().
 	Part Panel() const;                    ///< The words beside the mouse: what, the price, the facts, and the problem in red.
 };
 struct Thought {
