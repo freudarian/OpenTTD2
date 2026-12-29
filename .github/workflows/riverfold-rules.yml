@@ -1,11 +1,9 @@
 name: Riverfold rules
 
 # Builds and tests the rules of Riverfold without Unreal. All computers must get the same world.
+# Only by hand: the tests run on our own computers.
 on:
-  push:
-    paths:
-    - 'riverfold-ue5/Sim/**'
-    - '.github/workflows/riverfold-rules.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
