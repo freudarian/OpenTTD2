@@ -45,7 +45,7 @@ struct Building {
 	uint8_t floors = 1;
 	uint8_t touches = 0;             ///< 1: a neighbour against the left side, seen from the street. 2: against the right side.
 	uint8_t empty = 0;               ///< Nobody lives or works here.
-	uint8_t kept = 0;                ///< A player protects it: the town leaves it alone.
+	uint8_t kept = 0;                ///< The company that protects it: the town leaves it alone. Others cannot change that.
 	uint8_t reason = 0;              ///< Why it was built, see WhyOf().
 	int32_t started = 0;             ///< Day of the money clock.
 	int32_t year = 0;                ///< Of the calendar, for its style.

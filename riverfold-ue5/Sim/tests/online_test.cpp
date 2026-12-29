@@ -405,6 +405,10 @@ static void TestCompanies()
 	net.Run(1);
 	const uint8_t left = net.At(cleo).Company();
 	net.At(cleo).Join(0);
+	net.Run(1);
+	net.ends.at(cleo)->refused.clear();
+	net.At(cleo).Do({0, EconomyCommand{StartCompany{}}});
+	refused(cleo, "Join it again");
 	net.host.Look({on::Manage::What::Speed, 0, 1000, "", {}});
 	net.Until([&] { return !net.host.Now().Money()->companies.contains(left); }, 40);
 	Check(left && !net.host.Now().Money()->companies.contains(left) && net.host.Now().Money()->companies.contains(1), "an unused company closes by itself, and a used one does not");

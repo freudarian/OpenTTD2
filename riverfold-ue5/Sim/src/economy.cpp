@@ -106,11 +106,11 @@ bool Economy::Healthy() const
 	for (int i = 0; i < SETTINGS; i++) if (this->settings.value[i] < SpecOf(Setting(i)).least || this->settings.value[i] > SpecOf(Setting(i)).most) return false;
 	if (this->clock.day < 0 || this->clock.calendar < 0 || this->costs_index <= 0 || this->pay_index <= 0) return false;
 	for (auto &[id, i] : this->industries) {
-		if (id == 0 || id >= this->next_industry || i.id != id || i.site->id != id || i.site->kind != i.kind) return false;
+		if (id == 0 || id >= this->next_industry || i.id != id || i.level <= 0 || i.site->id != id || i.site->kind != i.kind) return false;
 		for (size_t s = 0; s < SlotsOf(i.kind).in.size(); s++) if (i.in[s] < 0 || i.in[s] > MostIn(i.kind, int(s))) return false;
 		for (size_t s = 0; s < SlotsOf(i.kind).out.size(); s++) if (i.out[s] < 0 || i.out[s] > MostOut(i.kind, int(s))) return false;
 	}
-	for (auto &[id, c] : this->companies) if (id == 0 || c.id != id || c.years.empty() || c.years.back().start + c.years.back().Total() != c.cash) return false;
+	for (auto &[id, c] : this->companies) if (id == 0 || c.id != id || c.head.size > 4 || c.years.empty() || c.years.back().start + c.years.back().Total() != c.cash) return false;
 	return true;
 }
 

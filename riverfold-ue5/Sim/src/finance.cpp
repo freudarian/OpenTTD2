@@ -137,7 +137,7 @@ Answer Economy::Run(uint8_t company, const NameCompany &c, Outside &)
 	Company &me = this->companies.at(company);
 	for (const std::string *text : {&c.name, &c.manager}) {
 		if (text->size() > 48) return {false, "This name is too long."};
-		for (char q : *text) if (uint8_t(q) < 32) return {false, "This name has a sign that cannot be used."};
+		if (!IsText(*text)) return {false, "This name has a sign that cannot be used."};
 		if (!text->empty() && text->find_first_not_of(' ') == std::string::npos) return {false, "A name needs at least one letter."};
 	}
 	for (auto &[id, o] : this->companies) if (id != company && !c.name.empty() && o.name == c.name) return {false, "Another company has this name."};

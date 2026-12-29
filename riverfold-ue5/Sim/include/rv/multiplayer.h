@@ -224,7 +224,8 @@ private:
 		secret::Lock ticket;
 		uint8_t company = 0;
 		uint64_t seen = 0;                 ///< Goes up with each visit. Who was away longest makes room.
-		template <class S, class A> static void Fields(S &s, A &a) { a(s.name, s.ticket, s.company, s.seen); }
+		uint8_t founded = 0;               ///< The company that this player started, as long as it is there.
+		template <class S, class A> static void Fields(S &s, A &a) { a(s.name, s.ticket, s.company, s.seen); a.Since(2, s.founded); }
 	};
 	struct Gate {
 		Entry entry = Entry::Invited;

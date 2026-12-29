@@ -266,6 +266,7 @@ private:
 	Result Run(uint8_t player, const Protect &c);
 	Result Run(uint8_t player, const FreezeTown &c);
 	Result Run(uint8_t player, const PutBuilding &c);
+	Result Run(uint8_t player, const ChangePlot &c);
 	Result Run(uint8_t player, const RenameTown &c);
 	Result Run(uint8_t player, const GrowTown &c);
 	Result Run(uint8_t player, const RemoveTown &c);

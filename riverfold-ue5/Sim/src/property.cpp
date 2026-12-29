@@ -424,7 +424,7 @@ Result World::Run(uint8_t, const PutSign &c, const Parallel &)
 	while (!text.empty() && text.back() == ' ') text.pop_back();
 	while (!text.empty() && text.front() == ' ') text.erase(0, 1);
 	if (text.size() > 60) { r.message = "A sign has at most 60 letters."; return r; }
-	for (char ch : text) if (uint8_t(ch) < 32) { r.message = "A sign has one line."; return r; }
+	if (!IsText(text)) { r.message = "A sign has one line, without special signs."; return r; }
 	const Vec2 p{c.x / 1000.0, c.y / 1000.0};
 	if (c.id) {
 		auto s = this->signs.find(c.id);

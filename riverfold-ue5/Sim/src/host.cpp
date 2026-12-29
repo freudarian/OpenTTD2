@@ -311,6 +311,7 @@ void Host::SeeCompanies()
 		gates[id] = g;
 	}
 	std::erase_if(gates, [&](const auto &g) { return !e->companies.contains(g.first); });
+	for (auto &[player, a] : this->book.accounts) if (a.founded && !gates.contains(a.founded)) a.founded = 0;
 	for (auto &[player, a] : this->book.accounts) if (a.company && !gates.contains(a.company)) {
 		a.company = 0;
 		this->Seat(player, 0);
@@ -455,6 +456,8 @@ std::string Host::WhyNot(const Command &c, uint8_t player, bool host) const
 	const uint8_t company = this->CompanyOf(player);
 	if (const EconomyCommand *e = std::get_if<EconomyCommand>(&c.what); e && std::holds_alternative<StartCompany>(*e)) {
 		if (company) return "You already have a company.";
+		/* Otherwise one player could take all the places, by leaving each company again. */
+		if (auto a = this->book.accounts.find(player); a != this->book.accounts.end() && a->second.founded) return "You started " + this->world->Money()->companies.at(a->second.founded).name + " before, and it is still there. Join it again, or ask the host to close it.";
 		int people = 0;
 		for (auto &[id, o] : this->world->Money()->companies) people += !o.computer;
 		if (people >= this->book.rules.most_companies) return "There are as many companies as this game allows. Join one of them, or watch.";
@@ -470,7 +473,7 @@ Result Host::Carry(const Command &command)
 	this->events.push_back(command);
 	const EconomyCommand *e = std::get_if<EconomyCommand>(&command.what);
 	const StartCompany *start = e ? std::get_if<StartCompany>(e) : nullptr;
-	if (r.ok && start && !start->computer && command.player) this->Seat(command.player, uint8_t(r.id));
+	if (r.ok && start && !start->computer && command.player) { this->Seat(command.player, uint8_t(r.id)); this->book.accounts.at(command.player).founded = uint8_t(r.id); }
 	Command told = command;
 	if (r.ok && start) told.company = uint8_t(r.id);
 	this->Note(*this->world, told, r);
@@ -737,7 +740,7 @@ void Host::Change(std::unique_ptr<World> next, const std::vector<uint8_t> &recor
 	this->due = 0;
 	this->month = -1;
 	this->book.gates.clear();
-	for (auto &[id, a] : this->book.accounts) a.company = 0;
+	for (auto &[id, a] : this->book.accounts) a.company = a.founded = 0;
 	for (auto &[line, g] : this->guests) if (!g.over && g.stage != Stage::Stranger) {
 		for (const Please &p : g.queue) g.handled = p.number;
 		g.queue.clear();

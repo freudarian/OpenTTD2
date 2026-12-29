@@ -373,7 +373,7 @@ Sound SoundOf(const Command &command)
 		else if constexpr (std::is_same_v<T, BuyLand>) return Sound::Buy;
 		else if constexpr (std::is_same_v<T, TrainCommand> || std::is_same_v<T, TrafficCommand> || std::is_same_v<T, ShipCommand> || std::is_same_v<T, PlaneCommand>) return vehicle(c);
 		else if constexpr (std::is_same_v<T, EconomyCommand>) return std::holds_alternative<PlaceHead>(c) || std::holds_alternative<FoundIndustry>(c) ? Sound::Hammer : Sound::Click;
-		else if constexpr (std::is_same_v<T, TownCommand>) return std::holds_alternative<FoundTown>(c) || std::holds_alternative<PutBuilding>(c) ? Sound::Hammer : Sound::Click;
+		else if constexpr (std::is_same_v<T, TownCommand>) return std::holds_alternative<FoundTown>(c) || std::holds_alternative<PutBuilding>(c) || std::holds_alternative<ChangePlot>(c) ? Sound::Hammer : Sound::Click;
 		else if constexpr (std::is_same_v<T, Settle>) return Sound::COUNT;
 		else return Sound::Click;
 	}, command.what);

@@ -1,6 +1,7 @@
 // Riverfold: checks of towns: streets, houses, growth and the council.
 // town_test PART runs one part. The parts are in main().
 #include "common.h"
+#include "rv/save.h"
 
 static bool SoundTowns(const World &w, std::string &why, bool dug = false);
 static void Sound(const World &w, const char *what)
@@ -187,6 +188,80 @@ static void TestShape()
 	Check(w.Do({1, TownCommand{FreezeTown{id, true}}}, Threads).ok && w.Cities()->SpeedOf(w.Cities()->list.at(id), *w.Map(), w.Money()->clock.day) == 0, "a frozen town doesn't grow");
 }
 
+/** Single plots by hand, and a district with its own kind of street. */
+static void TestPlots()
+{
+	NewGame g = Game(21, 8);
+	g.settings[Setting::FirstYear] = 1960;
+	World w(g, Threads);
+	const TownData *t = TownLike(w, 500, 3000);
+	if (!t) { Check(false, "there is a town"); return; }
+	const uint32_t id = t->id;
+	const Vec2 c = t->Centre();
+	auto at = [](const BuildingPtr &b) { ChangePlot p; p.building = b->id; p.x = Mm(b->p.x); p.y = Mm(b->p.y); return p; };
+	const std::vector<BuildingPtr> all = w.Cities()->buildings.Near(c - Vec2{300, 300}, c + Vec2{300, 300});
+	if (all.empty()) { Check(false, "there are houses"); return; }
+	Check(!w.Do({1, TownCommand{at(all[0])}}, Threads).ok, "the council must like the company");
+	w.Service()->Judge(id, 1, 1000);
+	ChangePlot other = at(all[0]);
+	other.kind = BuildingKind::Theatre;
+	Check(!w.Do({1, TownCommand{other}}, Threads).ok, "what stands there is the choice of the town");
+	/* What one company protects, another one leaves alone. */
+	{
+		const uint8_t other_one = uint8_t(w.Do({0, EconomyCommand{StartCompany{}}}, Threads).id);
+		w.Service()->Judge(id, other_one, 1000);
+		const Protect on{all[0]->id, Mm(all[0]->p.x), Mm(all[0]->p.y), true}, off{on.building, on.x, on.y, false};
+		Check(other_one > 1 && w.Do({other_one, TownCommand{on}, other_one}, Threads).ok, "a company protects a building");
+		const Result no = w.Do({1, TownCommand{off}}, Threads);
+		Check(!no.ok && !w.Do({1, TownCommand{at(all[0])}}, Threads).ok, no.message);
+		Check(w.Do({other_one, TownCommand{off}, other_one}, Threads).ok, "and frees it again");
+	}
+	int turned = 0, moved = 0, higher = 0, tried = 0;
+	bool right = true, exact = true;
+	int64_t cost = 0;
+	std::vector<BuildingPtr> mine;
+	for (const BuildingPtr &b : all) {
+		if (SpecOf(b->kind).once) continue;
+		ChangePlot p = at(b);
+		const int what = tried++ % 3;
+		if (what == 0) p.turn = 15000; else if (what == 1) p.back = 6000; else p.floors = SpecOf(b->kind).most_floors;
+		const uint64_t before = w.Digest();
+		const Result r = w.Do({1, TownCommand{p}}, Threads);
+		if (!r.ok) { exact &= w.Digest() == before; continue; }
+		const BuildingPtr now = w.Cities()->buildings.Find(b->id, b->p.XY());
+		right &= now && now->kept && now->kind == b->kind && now->seed == b->seed && r.cost > 0;
+		if (!now) continue;
+		cost += r.cost;
+		mine.push_back(now);
+		if (what == 0) turned += std::abs(now->Front().Dot(b->Front()) - Cos(15 * PI / 180)) < 0.05; else if (what == 1) moved += (now->p.XY() - b->p.XY()).Length() > 0.3; else higher += now->floors == SpecOf(b->kind).most_floors;
+	}
+	std::printf("  %d plots, %d turned, %d moved, %d with all floors, %.0f in all\n", tried, turned, moved, higher, double(cost) / 100);
+	Check(turned > 2 && moved > 2 && higher > 2, "houses turn, move back and become higher", turned + moved + higher);
+	Check(right, "each one stays the same house");
+	Check(exact, "what doesn't fit changes nothing");
+	Sound(w, "everything is sound");
+
+	District d;
+	d.corners = {Mm(c.x - 900), Mm(c.y - 900), Mm(c.x + 900), Mm(c.y - 900), Mm(c.x + 900), Mm(c.y + 900), Mm(c.x - 900), Mm(c.y + 900)};
+	d.road = uint8_t(RoadKind::Highway) + 1;
+	Check(!w.Do({1, TownCommand{DrawDistrict{d}}}, Threads).ok, "no doors beside a highway");
+	d.road = uint8_t(RoadKind::Avenue) + 1;
+	Check(w.Do({1, TownCommand{DrawDistrict{d}}}, Threads).ok, "a district with avenues");
+	const NetworkPtr before = w.Net();
+	Years(w, 6, {id}, 5);
+	int avenues = 0, streets = 0;
+	for (const EdgePtr &e : w.Net()->edges) if (e && e->kind == Kind::Road && !e->owner && !before->GetEdge(e->id) && (e->path.At(e->Length() / 2) - c).Length() < 850) (e->road == RoadKind::Avenue ? avenues : streets)++;
+	Check(avenues > 2, "new streets are avenues", avenues);
+	std::printf("  %d avenues, %d other new pieces\n", avenues, streets);
+	bool same = true;
+	for (const BuildingPtr &b : mine) { const BuildingPtr now = w.Cities()->buildings.Find(b->id, b->p.XY()); same &= now && now->turn == b->turn && now->floors == b->floors; }
+	Check(same && !mine.empty(), "what was done by hand stays", double(mine.size()));
+	Sound(w, "and everything is still sound");
+	std::string why;
+	const auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
+	Check(copy && copy->Digest() == w.Digest(), "saved " + why);
+}
+
 static void TestCouncil()
 {
 	NewGame g = Game(33, 6);
@@ -309,7 +384,7 @@ static void TestSame()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"shape", TestShape}, {"council", TestCouncil}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"shape", TestShape}, {"council", TestCouncil}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
