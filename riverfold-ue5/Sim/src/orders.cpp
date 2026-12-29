@@ -317,8 +317,9 @@ std::string Dispatch::NameOf(const Order &o, const Scene &scene) const
 		case OrderKind::NearestDepot: return "the nearest depot";
 		default: break;
 	}
-	static const char *what[] = {"the load is", "the reliability is", "the top speed is", "the age is", "the years left are", "", ""};
-	static const char *unit[] = {"%", "%", " km/h", " years", "", "", ""};
+	static const char *what[] = {"the load is", "the reliability is", "the top speed is", "the age is", "the years left are", "", "", "the best reliability is"};
+	static_assert(std::size(what) == size_t(Ask::COUNT));
+	static const char *unit[] = {"%", "%", " km/h", " years", "", "", "", "%"};
 	const std::string then = ", go on with order " + std::to_string(o.jump + 1);
 	if (o.ask == Ask::Always) return "Go on with order " + std::to_string(o.jump + 1);
 	if (o.ask == Ask::ServiceDue) return std::string(o.less ? "If no service is due" : "If a service is due") + then;
