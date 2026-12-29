@@ -892,10 +892,41 @@ V3 GoodsOf(Trade trade)
 	}
 }
 
+/** A lamp beside each open part, at the corner next to the middle of the industry, where there is room and no other lamp near. */
+static void YardLamps(const WorksArt &works, WorksLook &out)
+{
+	V3 middle;
+	for (const WorksPart &p : works.parts) middle = middle + p.at * (1.0 / static_cast<double>(works.parts.size()));
+	auto frame = [](const WorksPart &p) { Frame f; f.o = p.at; return f.Turned(p.turn); };
+	for (const WorksPart &p : works.parts) {
+		if (p.kind != Part::Heap && p.kind != Part::Headframe && p.kind != Part::Chimney && p.kind != Part::Tank && p.kind != Part::Cooler && p.kind != Part::Pump && p.kind != Part::Crane && p.kind != Part::Silo) continue;
+		const Frame f = frame(p);
+		V3 best;
+		double least = 1e9;
+		for (double i : {-1.0, 1.0}) for (double k : {-1.0, 1.0}) {
+			const V3 at = f.At({i * (p.width / 2 + .3), k * (p.depth / 2 + .3), 0});
+			bool room = true;
+			for (const WorksPart &q : works.parts) {
+				if (&q == &p) continue;
+				const V3 d = at - q.at;
+				const Frame g = frame(q);
+				if (std::abs(Dot(d, g.x)) < q.width / 2 + 1.2 && std::abs(Dot(d, g.y)) < q.depth / 2 + 1.2) room = false;
+			}
+			for (const Placement &q : out.still) if (Len(q.frame.o - at) < (q.piece == piece::STREET_LAMP ? 13 : 1.3)) { room = false; break; }
+			if (const double d = Len(at - middle); room && d < least) { least = d; best = at; }
+		}
+		if (least > 1e8) continue;
+		Frame lamp = f; lamp.o = best;
+		out.still.push_back({piece::STREET_LAMP, lamp, 1, {1, 1, 1}, {1, 1, 1}});
+		out.marks.push_back({Mark::Kind::Lamp, lamp.At({0, 0, 3.4}), 11});
+	}
+}
+
 WorksLook BuildWorks(const WorksArt &works)
 {
 	Builder b(works);
 	b.Run();
+	YardLamps(works, b.out);
 	return std::move(b.out);
 }
 

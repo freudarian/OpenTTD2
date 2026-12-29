@@ -2,6 +2,7 @@
 #include "rvart/wall.h"
 #include "rvart/face.h"
 #include "rvart/icon.h"
+#include "rvart/night.h"
 #include "rvart/place.h"
 #include "rvart/puff.h"
 #include "rvart/trouble.h"
@@ -1291,6 +1292,88 @@ void Troubles()
 	}
 }
 
+/* Light at night. */
+void Nights()
+{
+	/* Each lamp in the table must be where the model has its glass. */
+	for (int i = 0; i < piece::LIGHT_POOL; i++) {
+		Placement p; p.piece = i;
+		std::vector<NightLight> lights;
+		LampsOf(std::span(&p, 1), {}, lights);
+		if (lights.empty()) continue;
+		const Shape s = MakePiece(i);
+		for (const NightLight &l : lights) {
+			double near = 1e9;
+			for (const Triangle &t : s.triangles) if (t.paint.surface == Surface::Lamp) near = std::min(near, Len((t.p[0] + t.p[1] + t.p[2]) * (1 / 3.0) - l.at));
+			CHECK(near < 1.65 || (i == piece::SHOP_WINDOW && near < 2.1) || (i == piece::LIGHT_MAST && near < 2.5) || (i == piece::RAMP_MAST && near < 2.5) || (i >= piece::TERMINAL_TOWN && i <= piece::TERMINAL_PORCH && near < 4.5) || (i == piece::HARBOUR_LIGHT || i == piece::PORTICO || i == piece::STONE_PORCH ? near < 2.6 : false) || (i == piece::ROAD_DEPOT_HALL && near < 3) || (i == piece::YARD_STORE && near < 2.5) || (i == piece::STATION_GLASS && near < 2), "the light of %s is %.2f m from its lamp", PieceAt(i).name.c_str(), near);
+		}
+	}
+	/* A street of lamps: never too many, nothing jumps when the camera moves a little, and each lamp keeps its light. */
+	std::vector<NightLight> lamps;
+	for (int i = 0; i < 4000; i++) { NightLight l; l.at = {i % 80 * 25.0, i / 80 * 30.0, 3}; l.order = static_cast<float>(i % 97) / 97; l.reach = i % 40 == 0 ? 40 : 11; lamps.push_back(l); }
+	auto shares = [&](V3 eye) {
+		const NightPlan plan = PlanNight(lamps, eye, {1, 0});
+		CHECK(plan.real.size() <= 24 && plan.pools.size() <= 1500 && plan.pools.size() > 800, "%zu real lights and %zu pools", plan.real.size(), plan.pools.size());
+		std::map<std::array<long, 2>, std::pair<double, double>> all;
+		for (const NightPlan::Real &r : plan.real) all[{std::lround(lamps[r.light].at.x), std::lround(lamps[r.light].at.y)}].first = r.share;
+		for (const Placement &p : plan.pools) all[{std::lround(p.frame.o.x), std::lround(p.frame.o.y)}].second = p.tint.x;
+		return all;
+	};
+	for (double x = 300; x < 1500; x += 77) {
+		const V3 eye{x, 700, 40};
+		auto a = shares(eye), b = shares(eye + V3{.5, .3, 0});
+		for (const auto &[at, s] : a) {
+			const auto t = b[at];
+			CHECK(std::abs(s.first - t.first) < .12 && std::abs(s.second - t.second) < .12, "a lamp jumps from %.2f to %.2f", s.first, t.first);
+			if (std::hypot(at[0] - x, at[1] - 700) < 200) CHECK(std::abs(s.first + s.second - 1) < .01, "a lamp near the camera has %.2f of its light", s.first + s.second);
+		}
+	}
+	CHECK(PlanNight(lamps, {}, {0, 0}).pools.empty() && PlanNight(lamps, {}, {0, 0}).real.empty(), "lamps are on by day");
+	/* All light of a pool lies in the model that draws it. */
+	for (bool ahead : {false, true}) {
+		NightLight l; l.ahead = ahead; l.reach = 10; l.way = {0, 1, 0}; l.at = {3, 4, 5};
+		const Placement p = PoolOf(l, 1);
+		const Shape hull = MakePiece(p.piece);
+		CHECK(hull.triangles.size() < 200, "the model of a pool is too heavy");
+		Random r(3);
+		for (int i = 0; i < 20000; i++) {
+			const double x = r.Around(1.1), y = r.Around(1.1), z = r.Around(1.1);
+			const V3 at = p.frame.At(V3{x, y, z} * p.scale);
+			const double lit = PoolAt(p, at, Norm(p.frame.o - at)).x;
+			CHECK(lit >= 0 && std::isfinite(lit), "a pool has no sound light");
+			if (lit < (ahead ? 12 : 2)) continue;
+			bool inside = true;
+			for (const Triangle &t : hull.triangles) inside = inside && Dot(V3{x, y, z} - t.p[0], Cross(t.p[1] - t.p[0], t.p[2] - t.p[0])) > -1e-6;
+			CHECK(inside, "light of %.1f at %.2f %.2f %.2f lies outside its model", lit, x, y, z);
+		}
+	}
+	/* Vehicles: the same number of parts with and without light, white in front and red behind. */
+	for (int c = 0; c < static_cast<int>(Car::End); c++) for (double way : {1.0, -1.0}) {
+		Frame f;
+		size_t count = 0;
+		for (int k = 0; k < 4; k++) {
+			NightPose pose;
+			LightCar(static_cast<Car>(c), f, {way, 0, 0}, k & 1, k & 2, pose);
+			if (k == 0) count = pose.parts.size();
+			CHECK(count > 0 && pose.parts.size() == count && pose.lights.size() == (k & 1), "vehicle %d has %zu parts and %zu lights", c, pose.parts.size(), pose.lights.size());
+			for (const Placement &p : pose.parts) {
+				if (p.piece == piece::GLOW_WHITE) CHECK((k & 1) && p.frame.o.x * way > 0, "a white lamp is behind");
+				if (p.piece == piece::GLOW_RED) CHECK((k & 2) && p.frame.o.x * way < 0, "a red lamp is in front");
+			}
+		}
+	}
+	for (int c = 0; c < static_cast<int>(Road::End); c++) {
+		RoadArt a; a.road = static_cast<Road>(c);
+		std::vector<V3> holds;
+		for (double h : HoldsOf(a.road)) holds.push_back({-h, 0, 0});
+		NightPose pose;
+		LightRoad(a, holds, false, pose);
+		CHECK(pose.lights.size() == 1 && pose.lights[0].way.x > .9 && pose.lights[0].at.x > -3, "road vehicle %d has no light ahead", c);
+	}
+	for (int c = 0; c < static_cast<int>(Boat::End); c++) { NightPose pose; LightBoat(static_cast<Boat>(c), {}, pose); CHECK(pose.parts.size() >= 3, "ship %d has too few lamps", c); }
+	for (int c = 0; c < static_cast<int>(Plane::End); c++) { NightPose a, b; LightPlane(static_cast<Plane>(c), {}, true, a); LightPlane(static_cast<Plane>(c), {}, false, b); CHECK(a.parts.size() == 1 && b.parts.size() == 1 && a.lights.size() == 1 && b.lights.empty(), "aircraft %d has no landing light", c); }
+}
+
 /* Signs, bought land, tolls, roundabouts, second entrances and halls. */
 void Places()
 {
@@ -1415,7 +1498,7 @@ int main()
 	Landmarks();
 	Life();
 	Forwards();
-	Walls(); Heads(); Troubles(); Places(); Faces(); Icons(); Stations();
+	Walls(); Heads(); Troubles(); Places(); Nights(); Faces(); Icons(); Stations();
 	Lays();
 	Canals();
 	Boats();
