@@ -8,7 +8,7 @@ SOURCES holds <number>.mp3, the preview of that sound on Freesound. Only CC0 and
 import subprocess, sys
 from pathlib import Path
 import numpy as np
-from make_sounds import dull_of, save
+from make_sounds import dull_of, finished, save
 from tools import *
 
 CC0, BY3, BY4 = 'CC0 1.0', 'CC BY 3.0', 'CC BY 4.0'
@@ -23,9 +23,102 @@ SOURCES = {
     343424: ('Car passing by.wav', 'dankri2', CC0),
     176215: ('TRANSPORTATION CAR PASS BY 01.wav', 'sengjinn', CC0),
     244407: ('Car passing by.wav', '961_Studios', CC0),
+    # Trains
+    578759: ('Steam train passing by.wav', 'Stek59', CC0),
+    234678: ('Diesel loco idling and departing', 'odilonmarcenaro', CC0),
+    773336: ('Diesel Locomotive V16 GE Engine Idling (Loop)', 'WeenyBeany', BY4),
+    700034: ('Electric Train Motor Idle - Loop (Queensland Rail InterCity Express).wav', 'JotrainG', CC0),
+    647663: ('Electric Train Motor Idle - Loop (New Generation Rollingstock).wav', 'JotrainG', CC0),
+    87317: ('Skytrain Acceleration FS.wav', 'Sailor55', BY4),
+    181868: ('train screech.wav', 'cognito perceptu', CC0),
+    457125: ('Railway Crossing Warning Bell / Signal', 'mycompasstv', CC0),
+    575649: ('small steam locomotive hiss and honk sound effect', 'Garuda1982', CC0),
+    803177: ('Steamtrain start and roll past from station', 'geoffvt', CC0),
+    591867: ('Train Horn 62 (Clean).mp3', 'FunWithSound', CC0),
+    591847: ('Train Horn 41.mp3', 'FunWithSound', CC0),
+    591841: ('Train Horn 28 (Whistle-Like).mp3', 'FunWithSound', CC0),
+    # Ships and aircraft
+    587171: ('Running ship steam engine', 'derplayer', CC0),
+    264864: ('Marine diesel engine', 'AugustSandberg', CC0),
+    35499: ('Diesel motor on Fishing Boat.MP3', 'Bansemer', CC0),
+    155331: ('hovercarft.wav', 'Bradduhig', BY3),
+    570906: ('foghorn.wav', 'bruno.auzet', CC0),
+    636075: ('Ship Horn - Fog Horn - Cruise Ship Grand Princess', 'coalcon', CC0),
+    440163: ('Prop Plane', 'Mozfoo', CC0),
+    330816: ('Hercules C130.WAV', 'Sandermotions', CC0),
+    219466: ('Jet Takeoff 1.WAV', 'bigpickle51', CC0),
+    433581: ('Boeing 777 takeoff.wav', 'Sonicwave32', CC0),
+    187678: ('Helicopter Loop.flac', 'qubodup', CC0),
+    # Work
+    144161: ('Gravel Pit.wav', 'cinevid', CC0),
+    156362: ('excavator.wav', 'radiopassiveboy', CC0),
+    538821: ('sawmill noises.mp3', 'C-V', CC0),
+    385943: ('Ambience, Machine Factory, A.wav', 'InspectorJ (www.jshaw.co.uk)', BY4),
+    390562: ('Furnace.wav', 'joe_anderson22', CC0),
+    453444: ('hum electric transformer in large room1.flac', 'kyles', CC0),
+    203990: ('An oil pump is squeaking in an industrial oil field in California', 'felix.blume', CC0),
+    278987: ('Large Warehouse/Factory Ambience.wav', 'fimrod', CC0),
+    475217: ('Ambience - Metal workshop with grinders and machinery.wav', 'jodybruchon', CC0),
+    233271: ('Ambience - General Farm - 96kHz.wav', 'JarredGibb', CC0),
+    441801: ('180081 Sheep Farm 01.WAV', 'FST180081', BY4),
+    237364: ('seaport ambience 140428_0179.wav', 'klankbeeld', BY4),
+    503672: ('Shovel in dirt', 'RavenWolfProds', CC0),
+    264500: ('amb_market-lively-belgrade.aif', 'alfrd_jpn', CC0),
+    # Weather and what happens
+    325182: ('River, stream, creek, sound of waves, moving water', 'kentspublicdomain', CC0),
+    376795: ('Gentle Waves - Quiet Beach', 'amholma', CC0),
+    175020: ('AMBIENCE NIGHT FIELD CRICKET 01.wav', 'sengjinn', CC0),
+    871475: ('Peruvian Amazon Jungle Sounds', 'edfrederick', CC0),
+    716433: ('Strong Wind & Creaking Trees', 'eqavox', BY4),
+    483318: ('R27-25-Large Fire Burning.wav', 'craigsmith', CC0),
+    397952: ('Thunder Clap And Rumble #1', 'Kinoton', CC0),
+    397434: ('Crowd Cheer', 'FoolBoyMedia', CC0),
+    452572: ('cash register old antique open close drawer with bell ring various combinations.wav', 'kyles', CC0),
+    209578: ('Cash Register Purchase', 'Zott820', CC0),
+    94713: ('Printing press room.wav', 'mr101986', CC0),
+    587443: ('Scrap metal dropping / crashing', 'SamsterBirdies', CC0),
+    67617: ('Metal Crash Collision', 'qubodup', CC0),
+    438528: ('G33-22-Falling Debris and Explosion.wav', 'craigsmith', CC0),
+    829103: ('Smashed/demolished brick wall crumbling/caving in', 'Squirrel_404', CC0),
+    207758: ('solid steel hammering LOOP 130903_00.wav', 'klankbeeld', BY4),
+    588259: ('hammering on metal.wav', 'Fenodyrie', CC0),
+    442773: ('Big Water Splash', 'qubodup', CC0),
+    515313: ('timber tree falling 1', 'matt_beer', CC0),
 }
 # Name: number, first second, seconds. An engine becomes a loop.
 ENGINES = {'motor': (54909, 0.8, 9.0), 'motor2': (637514, 7.5, 9.0), 'motor3': (327925, 119.5, 8.0), 'tram': (99637, 72.5, 14.0), 'tram2': (709740, 0.4, 5.2)}
+# Name: what is mixed, each as number, first second, seconds and how loud. Then the lowest tone that stays, and whether the loudness is made even.
+LOOPS = {
+    'steam2': ([(578759, 16.0, 11.0, 1)], 45, True),
+    'diesel': ([(234678, 139.0, 12.0, 1)], 35, True), 'diesel2': ([(773336, 0.1, 8.4, 1)], 35, True),
+    'electric2': ([(87317, 44.0, 12.0, 1)], 60, True),
+    'squeal': ([(181868, 0.0, 13.0, 1)], 420, False), 'crossing': ([(457125, 6.0, 12.0, 1)], 200, False),
+    'steamship': ([(587171, 0.1, 9.2, 1)], 30, False), 'motorship': ([(264864, 42.0, 14.0, 1)], 30, True), 'motorship2': ([(35499, 14.5, 12.0, 1)], 40, True),
+    'hovercraft': ([(155331, 32.0, 12.0, 1)], 90, True),
+    'propeller': ([(440163, 59.0, 12.0, 1)], 45, True), 'propeller2': ([(330816, 3.0, 8.5, 1)], 40, True),
+    'jet': ([(219466, 8.2, 6.5, 1)], 45, True), 'jet2': ([(433581, 19.0, 10.0, 1)], 45, True),
+    'helicopter': ([(187678, 0.0, 5.8, 1)], 35, False),
+    'mine': ([(144161, 2.0, 21.0, 0.6), (278987, 0.5, 21.0, 0.8)], 90, True), 'quarry': ([(156362, 86.0, 22.0, 1)], 60, True),
+    'saw': ([(538821, 24.0, 28.0, 1)], 60, False), 'mill': ([(385943, 22.0, 28.0, 1)], 45, True),
+    'furnace': ([(390562, 1.0, 22.0, 1)], 40, True), 'power': ([(453444, 1.5, 24.0, 1)], 60, True),
+    'pumps': ([(203990, 29.0, 24.0, 0.35), (278987, 0.5, 21.0, 0.9)], 90, False), 'workshop': ([(475217, 48.0, 30.0, 1)], 80, False),
+    'animals': ([(233271, 60.0, 45.0, 1), (441801, 100.0, 45.0, 0.5)], 120, True), 'harbour': ([(237364, 95.0, 48.0, 1)], 150, False), 'market': ([(264500, 60.0, 40.0, 1)], 90, True),
+    'river': ([(325182, 1.0, 29.0, 1)], 120, True), 'waves': ([(376795, 30.0, 60.0, 1)], 80, False), 'crickets': ([(175020, 5.0, 50.0, 1)], 900, True), 'jungle': ([(871475, 3.0, 54.0, 1)], 150, True),
+    'storm': ([(716433, 14.0, 40.0, 1)], 60, False), 'fire': ([(483318, 12.0, 24.0, 1)], 50, False),
+}
+SHORT = {'electric': 700034, 'monorail': 647663}  # Even hums of two seconds. They become longer out of many pieces.
+# Name: number, first second, seconds, how loud, and when it begins.
+ONCE = {
+    'whistle2': [(575649, 11.45, 1.3, 1, 0), (575649, 16.6, 1.3, 1, 1.35)], 'whistle3': [(803177, 2.7, 1.55, 1, 0), (803177, 3.35, 0.9, 1, 1.7)],
+    'horn': [(591867, 0, 2.6, 1, 0)], 'horn2': [(591847, 0, 2.1, 1, 0)], 'horn3': [(591841, 0, 1.75, 1, 0)],
+    'shiphorn': [(570906, 15.1, 5.4, 1, 0)], 'shiphorn2': [(636075, 0, 5.4, 1, 0)],
+    'thunder': [(397952, 0.35, 15, 1, 0)], 'applause': [(397434, 0, 7.5, 1, 0)], 'press': [(94713, 5, 2.6, 1, 0)],
+    'till': [(452572, 5.7, 2.6, 1, 0)], 'sell': [(209578, 0.08, 2.0, 1, 0)], 'buy': [(209578, 0.36, 1.2, 1, 0)],
+    'crash': [(67617, 0, 0.6, 1, 0), (587443, 0, 2.0, 0.8, 0.12), (587443, 4.35, 3.0, 0.5, 0.9)], 'rumble': [(438528, 17.0, 8.5, 1, 0)], 'demolish': [(829103, 0.15, 3.3, 1, 0)],
+    'laytrack': [(207758, 0.05, 1.25, 1, 0), (207758, 1.33, 1.1, 0.8, 0.5)], 'hammer': [(588259, 1.05, 1.2, 1, 0)],
+    'dig': [(503672, 1.4, 1.4, 1, 0)], 'plant': [(503672, 3.95, 1.25, 1, 0)], 'layroad': [(144161, 12, 1.7, 0.45, 0), (503672, 2.75, 1.25, 1, 0.1)],
+    'splash': [(442773, 0, 2.1, 1, 0)], 'fell': [(515313, 1.2, 4.2, 1, 0)],
+}
 PASSES = [(343424, 9.0, 13.0), (176215, 1.0, 11.5), (244407, 0.1, 7.0)]  # The seconds in which a car comes and goes.
 
 
@@ -85,6 +178,35 @@ def tyres(folder):
     return out
 
 
+def texture(x, seconds=8, piece=0.7):
+    """A longer sound without a seam out of many pieces of a short one."""
+    rng, out, n = dice('pieces'), np.zeros(int(seconds * RATE)), int(piece * RATE)
+    for i in range(int(seconds * 6)): at = rng.integers(0, len(x) - n); put(out, i / 6, x[at:at + n] * np.hanning(n))
+    return out
+
+
+def goes_on(folder, parts, low, even):
+    layers = []
+    for number, at, long, loud in parts:
+        x = load(folder, number)[int(at * RATE):int((at + long) * RATE)]
+        x = shaped(x, (low * 0.4, -40), (low * 0.75, -8), (low, 0), (11000, 0), (17000, -15))
+        x = looped(calm(x) if even else x)
+        layers.append(x / np.sqrt(np.mean(x * x)) * loud)
+    n = min(len(x) for x in layers)  # All as long as the shortest, or there would be a seam.
+    return sum(np.interp(np.arange(n) * len(x) / n, np.arange(len(x) + 1), np.append(x, x[0])) for x in layers)
+
+
+def once(folder, name, parts):
+    out = np.zeros(int(max(at + long for _, _, long, _, at in parts) * RATE) + 1)
+    for number, start, long, loud, at in parts:
+        x = load(folder, number)[int(start * RATE):int((start + long) * RATE)]
+        i = np.arange(len(x)) / RATE
+        x = x * np.minimum(1, i / 0.004) * np.minimum(1, (len(x) / RATE - i) / min(0.5, long * 0.3)) ** 2 / np.max(np.abs(x)) * loud
+        k = int(at * RATE); out[k:k + len(x)] += x[:len(out) - k]
+    low = 110 if name in ('till', 'sell', 'buy', 'demolish') else 40  # Bumps against the microphone.
+    return shaped(out, (low / 2, -40), (low, 0), (12000, 0), (18000, -12))
+
+
 def credits(path, used):
     lines = ['# Recordings by others', '', 'Changed for the game: cut, made even in loudness, turned into loops, and mixed. Those under CC BY must be named in the credits of the game.', '', '| Used for | Title | Author | License | Link |', '|---|---|---|---|---|']
     for number, names in used.items():
@@ -97,17 +219,45 @@ if __name__ == '__main__':
     folder, out = sys.argv[1], Path(sys.argv[2])
     pack = {name: engine(folder, *what) for name, what in ENGINES.items()}
     pack['traffic'], pack['tyres'] = traffic(folder), tyres(folder)
-    for name, x in pack.items():
-        x = x * 10 ** (-21 / 20) / np.sqrt(np.mean(x * x))
-        most = np.max(np.abs(x))
-        pack[name] = x if most < 0.89 else 0.89 * np.tanh(x / 0.89) / np.tanh(most / 0.89)
-        save(out / 'pack' / f'{name}.wav', pack[name])
-    used = {}
-    for name, what in ENGINES.items(): used.setdefault(what[0], []).append(name)
-    for number, _, _ in PASSES: used.setdefault(number, []).append('traffic')
+    for name, what in LOOPS.items(): pack[name] = goes_on(folder, *what)
+    for name, number in SHORT.items(): pack[name] = texture(shaped(load(folder, number), (30, -30), (60, 0)))
+    for name, what in ONCE.items(): pack[name] = once(folder, name, what)
+    pack = {name: finished('motor' if name == 'tyres' else name, x) for name, x in pack.items()}
+    for name, x in pack.items(): save(out / 'pack' / f'{name}.wav', x)
+    used = {number: [] for number in SOURCES}
+    for name, what in ENGINES.items(): used[what[0]].append(name)
+    for number, _, _ in PASSES: used[number].append('traffic')
     used[343424].append('tyres')
-    credits(out / 'CREDITS.md', used)
+    for name, number in SHORT.items(): used[number].append(name)
+    for name, parts in [(name, what[0]) for name, what in LOOPS.items()] + list(ONCE.items()):
+        for part in parts:
+            if name not in used[part[0]]: used[part[0]].append(name)
+    credits(out / 'CREDITS.md', {number: names for number, names in used.items() if names})
     if '--listen' in sys.argv:
+        def fade(x, long=0.6): i = np.arange(len(x)) / RATE; return x * np.minimum(1, np.minimum(i / long, (len(x) / RATE - i) / long))[:, None]
+        def wide(x, seconds, at=0): x = np.roll(np.resize(x, max(len(x), int(seconds * RATE))), -int(at * RATE))[:int(seconds * RATE)]; return np.stack([x, np.roll(x, 7919)], 1) * 0.7
+        def spot(name, seconds, at, loud, where=0.0):
+            y = np.zeros(int(seconds * RATE)); put(y, at, pack[name], loud); a = (where + 1) * np.pi / 4
+            return np.stack([y * np.cos(a), y * np.sin(a)], 1)
+        def passes(name, seconds, speed, far, rate=1.0, call=None, more=None):
+            """It comes by, with the pitch that falls as it passes."""
+            t = np.arange(int(seconds * RATE)) / RATE; along = (t - seconds / 2) * speed; away = np.sqrt(far ** 2 + along ** 2); near = np.clip(far / away, 0, 1) ** 0.9
+            def go(x, k): at = np.cumsum((1 - speed * along / away / 340) * k); i = at.astype(int); return x[i % len(x)] * (1 - at % 1) + x[(i + 1) % len(x)] * (at % 1)
+            x = go(pack[name], rate) + (go(pack[more], 1.0) * 0.6 if more else 0); x = (x * near + dull_of(x) * (1 - near)) * near
+            side = (np.clip(along / far / 2, -1, 1) + 1) * np.pi / 4
+            return np.stack([x * np.cos(side), x * np.sin(side)], 1) + (spot(call, seconds, 0.8, 0.25, -0.6) if call else 0)
+        def line(*parts): return np.concatenate([fade(x) * 0.11 / np.sqrt(np.mean(x ** 2)) for x in parts])
+        def said(*names):
+            out = np.zeros(int((sum(len(pack[n]) for n in names) / RATE + 0.5 * len(names) + 0.3) * RATE)); at = 0.2
+            for n in names: put(out, at, pack[n], 0.9); at += len(pack[n]) / RATE + 0.5
+            return np.stack([out, out], 1) * 0.75
+        scenes = {
+            'trains': line(passes('steam2', 10, 12, 25, 1, 'whistle2'), passes('diesel', 10, 16, 25, 1.15, 'horn'), passes('diesel2', 9, 22, 25, 1.15), passes('electric', 9, 18, 25, 1.05, 'horn2'), passes('electric2', 8, 28, 25, 1.15), wide(pack['squeal'], 5) * 0.6, wide(pack['crossing'], 6) * 0.6),
+            'ships-and-aircraft': line(wide(pack['harbour'], 14) + passes('steamship', 14, 5, 40, 1, 'shiphorn'), wide(pack['waves'], 10) + passes('motorship2', 10, 6, 25), passes('motorship', 9, 6, 40, 1, 'shiphorn2'), passes('hovercraft', 8, 20, 50, 1), passes('propeller', 9, 45, 120), passes('propeller2', 9, 55, 130), passes('jet', 9, 65, 160), passes('jet2', 9, 70, 160), passes('helicopter', 9, 30, 70)),
+            'industries': line(*(wide(pack[n], 7) for n in ('mine', 'quarry', 'saw', 'mill', 'furnace', 'power', 'pumps', 'workshop'))),
+            'nature': line(wide(pack['animals'], 14), wide(pack['market'], 8), wide(pack['river'], 7), wide(pack['waves'], 12), wide(pack['crickets'], 8), wide(pack['jungle'], 10), wide(pack['storm'], 16) + spot('thunder', 16, 2, 0.8, 0.2), wide(pack['fire'], 7)),
+            'building-and-news': said('laytrack', 'layroad', 'hammer', 'dig', 'plant', 'fell', 'splash', 'demolish', 'buy', 'sell', 'till', 'press', 'applause', 'crash', 'rumble')}
+        for scene, x in scenes.items(): save(out / 'listen' / f'{scene}.wav', x * 0.8 / np.max(np.abs(x)))
         def stop_and_go(name, top, far=9, rolling=0.55):
             """It comes, stops, and drives away. The pitch of the engine never goes above 1.45."""
             t = np.arange(20 * RATE) / RATE

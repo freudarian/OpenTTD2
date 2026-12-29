@@ -18,11 +18,15 @@ Every player sees the same sun and the same shower at the same time, because the
 
 ## For the sound
 
-- **`VoicesNear`** some times in a second: what goes on around the camera, the loudest first, at most 24 and at most three of one kind. The distance is in `loud` already, so switch off the weakening of the engine and use only its direction. `key` stays the same for the same source. `speed` is for the pitch, `effort` for how hard it works, `on` for a bridge or tunnel.
+- **`VoicesNear`** some times in a second: what goes on around the camera, the loudest first, at most 24 and at most three of one kind. The distance is in `loud` already, so switch off the weakening of the engine and use only its direction. `key` stays the same for the same source. `effort` is how hard it works, `on` a bridge or tunnel.
+- **`RateOf(voice)`** is the pitch at which to play the file now, with `timbre.pitch` in it already: the gears of a bus, a diesel that works harder. Let it glide in about 0.15 seconds, and the loudness too. Never play a recording faster than this: far from their own speed they sound wrong.
 - **`BackdropAt`** when the camera is high: single voices fade out between 250 and 1,300 m above the land, and shares of town, work, farm, forest and water take over. Mix with `high`.
 - **`Ears`**, one for each screen: `Listen` tells once what has happened. The till for own income, applause, crashes, defects, whistles, bells of churches at 8, 12 and 18 o'clock, thunder with its delay, the press for a page in the newspaper.
 - **`SoundOf(command)`** when a command of this player was carried out.
-- **Variety:** `Voice::timbre` and `Noted::timbre` say which file to play and how. `FileOf(sound, timbre)` is its name, for instance `motor2` for a truck. Multiply the pitch by `timbre.pitch`, and begin the loop at `timbre.start`. A model keeps its tone, and two of the same model differ by at most 4%.
+- **Variety:** `Voice::timbre` and `Noted::timbre` say which file to play and how. `FileOf(sound, timbre)` is its name, for instance `motor2` for a truck. For `Noted`, play it at `timbre.pitch`. Begin a loop at `timbre.start`. A model keeps its tone, and two of the same model differ by at most 4%.
+- **`Sound::Tyres`** is the rubber on the road, beside the engine of a bus or truck. New, at the end of the list.
+- **Where the files are:** `Sound/recorded/*.ogg`, 64 real recordings; the 13 others come from `Sound/make_sounds.py`. A recording goes before a calculated file with the same name. The whole pack as WAV is in the project files, `riverfold-sounds/pack`.
+- **Credits:** the recordings under CC BY must be named in the game. Show the table of `Sound/CREDITS.md` in the credits, with title, author, license and link, and the line above it that says what was changed.
 - **Files:** `SpecOf(sound).name` is the name in a pack: `steam`, `squeal`, `churchbell`. A pack of a player only holds what it replaces. Volumes for `SoundGroup`, and one for music.
 - **Music:** `NextPiece` chooses by year and darkness, plays everything once before it repeats, or follows an own list. The pieces must be made for Riverfold, or be under CC0 or CC BY with credit.
 
