@@ -522,7 +522,7 @@ bool Finder::Update(double seconds)
 		l.strict = true;
 		Card c;
 		l(c);
-		if (!l.Good() || !l.AtEnd() || !c.n.port) continue;
+		if (!l.Good() || !l.AtEnd() || !c.n.port || c.n.players < 0 || c.n.most < 1 || c.n.most > 255 || c.n.players > c.n.most) continue;
 		c.n.address = NameOf(from) + ":" + std::to_string(c.n.port);
 		this->age[c.n.address] = 0;
 		auto old = std::find_if(this->found.begin(), this->found.end(), [&](const Notice &o) { return o.address == c.n.address; });

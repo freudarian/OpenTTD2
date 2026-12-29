@@ -99,6 +99,11 @@ static void TestFinding()
 	uint16_t p = 0;
 	Check(on::ReadAddress(finder.Found()[0].address, h, p) && p == 28479, finder.Found()[0].address);
 	Check(finder.Update(8) && finder.Found().empty(), "who does not answer any more goes away");
+	/* Numbers that no game has: that card is not shown. */
+	n.players = -2057; n.most = 0;
+	Check(!Until([&] { look(true); return !finder.Found().empty(); }, 1.5), "a card with impossible numbers is left out");
+	n.players = 2; n.most = 16;
+	Check(Until([&] { look(true); return !finder.Found().empty(); }), "a right one comes back");
 }
 
 /** A host and a guest that only know each other over a real line. */
