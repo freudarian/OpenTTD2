@@ -547,7 +547,8 @@ static std::unique_ptr<Catalog> BuiltIn()
 	c->years.push_back({FOREVER, 0});
 	c->bridges.push_back(OwnBridge(BridgeKind::Stone));
 	c->bridges.back().from = FOREVER + 1;
-	c->rails.push_back(OwnRail(Rail::Maglev)); // From no year at all.
+	c->rails.push_back(OwnRail(Rail::Maglev));
+	c->rails.back().from = 0; // From no year at all.
 	c->from[size_t(Good::Bridge)].push_back({}); c->from[size_t(Good::Track)].push_back({});
 	c->from[size_t(Good::House)].push_back({}); c->from[size_t(Good::Industry)].push_back({});
 	for (const WorksSpec &s : c->works) c->slots.push_back(SlotsFor(s));

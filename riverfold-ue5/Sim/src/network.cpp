@@ -65,8 +65,8 @@ const RoadSpec &SpecOf(RoadKind road)
 
 const RailSpec &OwnRail(Rail rail)
 {
-	/* The last two have no trains yet. An add-on that brings trains for them says from which year they are there. */
-	static const RailSpec list[int(Rail::COUNT)] = {{"Plain track", 1, 0, 1000, 0, false, Rail::Plain}, {"Electric track", 1895, 45000, 1500, 0, false, Rail::Electric}, {"Monorail", 0, 260000, 2000, 0, true, Rail::Monorail}, {"Maglev", 0, 700000, 3000, 0, true, Rail::Maglev}};
+	/* The first trains for the last two come in the same year, see models.cpp. */
+	static const RailSpec list[int(Rail::COUNT)] = {{"Plain track", 1, 0, 1000, 0, false, Rail::Plain}, {"Electric track", 1895, 45000, 1500, 0, false, Rail::Electric}, {"Monorail", 1984, 260000, 2000, 0, true, Rail::Monorail}, {"Maglev", 2010, 700000, 3000, 0, true, Rail::Maglev}};
 	return list[int(rail)];
 }
 
