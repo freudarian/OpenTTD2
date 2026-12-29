@@ -139,7 +139,7 @@ std::vector<Fact> WhatIsHere(const World &world, Vec2 p, uint8_t company)
 /* ---------------------------------------------------------------- The map */
 
 static constexpr uint32_t INK_ROAD = 0xff5a5a5e, INK_TRACK = 0xff241f1c, INK_TRAM = 0xff7a5a34, INK_PATH = 0xffc9b48a, INK_CANAL = 0xff4f8fb8, INK_HOUSE = 0xffb5563c, INK_WORKS = 0xff6b5b7b, INK_FIELD = 0xff8a8a96, INK_STOP = 0xfff2f2f2;
-static constexpr uint32_t INK_GOOD = 0xff3c9a4a, INK_FAIR = 0xffe0b83a, INK_BAD = 0xffc8402e, INK_QUIET = 0xff9a9a9a, INK_OTHERS = 0xffe08a3a;
+static constexpr uint32_t INK_GOOD = 0xff3c9a4a, INK_FAIR = 0xffe0b83a, INK_BAD = 0xffc8402e, INK_QUIET = 0xff9a9a9a, INK_OTHERS = 0xffe08a3a, INK_PEOPLE = 0xff3f6fd0, INK_BULK = 0xff4a3b2e, INK_GOODS = 0xffd08a2c;
 
 const std::vector<MapKey> &KeysOf(MapView view)
 {
@@ -150,6 +150,7 @@ const std::vector<MapKey> &KeysOf(MapView view)
 		{{"Served by you", INK_GOOD}, {"Only by others", INK_OTHERS}, {"By nobody", INK_QUIET}},
 		{{"Flows", INK_GOOD}, {"Slow", INK_FAIR}, {"Stands still", INK_BAD}, {"Other roads", INK_QUIET}},
 		{{"Most is taken away", INK_GOOD}, {"A part of it", INK_FAIR}, {"Hardly anything", INK_BAD}, {"Factories and users", INK_WORKS}},
+		{{"People and mail", INK_PEOPLE}, {"Raw materials", INK_BULK}, {"Products and valuables", INK_GOODS}, {"Stations", INK_STOP}},
 	};
 	return keys[view < MapView::COUNT ? int(view) : 0];
 }
@@ -213,6 +214,24 @@ std::vector<uint32_t> DrawMap(const World &world, MapView view, Vec2 low, Vec2 h
 		const size_t step = size_t(std::max(1.0, metre / 2));
 		for (size_t i = 0; i < edge->line.size(); i += step) dot(edge->line[i], half, colour);
 		dot(edge->line.back(), half, colour);
+	}
+	if (view == MapView::Flows) {
+		/* The largest last, so that it lies on top. A line is as wide as its flow, and lies to the right of the way it goes. */
+		struct Line { int32_t much; Stations::Way way; };
+		std::vector<Line> lines;
+		for (auto &[way, flow] : world.Stops()->flows) if (flow.month > 0) lines.push_back({flow.month, way});
+		std::sort(lines.begin(), lines.end(), [](const Line &a, const Line &b) { return a.much != b.much ? a.much < b.much : a.way < b.way; });
+		for (const Line &l : lines) {
+			auto a = world.Stops()->all.find(l.way.from), b = world.Stops()->all.find(l.way.to);
+			if (a == world.Stops()->all.end() || b == world.Stops()->all.end()) continue;
+			const Vec2 p{a->second.x / 1000.0, a->second.y / 1000.0}, q{b->second.x / 1000.0, b->second.y / 1000.0};
+			const double pixels = std::min(8.0, 1 + std::sqrt(double(l.much) / 100) / 6), length = (q - p).Length();
+			const Vec2 aside = (q - p).Unit().Left() * (-pixels / 2 * metre);
+			const CargoGroup group = SpecOf(l.way.kind).group;
+			const uint32_t colour = group == CargoGroup::People ? INK_PEOPLE : group == CargoGroup::Raw ? INK_BULK : INK_GOODS;
+			const int steps = int(std::min(length / metre, 4.0 * (width + height))) + 1;
+			for (int i = 0; i <= steps; i++) dot(p + (q - p) * (double(i) / steps) + aside, pixels / 2 * metre, colour);
+		}
 	}
 	for (auto &[id, b] : layout.berths) {
 		const uint32_t colour = owners ? of(layout.owners.at(b.station)) : INK_STOP;

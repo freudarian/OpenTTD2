@@ -476,7 +476,11 @@ void Stations::Step(Economy &economy, const Place &place)
 		this->Look(s->second, economy, place);
 		this->next_look = s->first + 1;
 	}
-	if (tick % MONTH_TICKS == 0) this->DropParts();
+	if (tick % MONTH_TICKS == 0) {
+		this->DropParts();
+		for (auto &[way, f] : this->flows) { f.month = int32_t((f.month * int64_t(3) + std::min(f.now, 1000000) * int64_t(100)) / 4); f.now = 0; }
+		std::erase_if(this->flows, [&](auto &f) { return f.second.month < 25 || !this->all.contains(f.first.from) || !this->all.contains(f.first.to); });
+	}
 	std::vector<uint32_t> wanted;
 	for (int c = 0; c < CARGOS; c++) {
 		if (!(this->real >> c & 1)) continue;
@@ -640,6 +644,7 @@ bool Stations::Unload(Station &s, Caller &c, Hold &hold, Economy &economy, int32
 			Paid paid = economy.Deliver(drop, part);
 			c.total += paid.total; c.earned += paid.vehicle;
 			if (paid.town > 0) this->heard.push_back({Heard::Type::Got, s.town, s.id, c.company, before.kind, paid.town});
+			if (paid.amount > 0 && before.station != s.id) this->flows[{before.station, s.id, before.kind}].now += paid.amount;
 			if (paid.amount > 0 && before.goal && !before.home && before.kind == Cargo::People) s.back[before.station] += paid.amount;
 			if (part.amount > 0 && before.goal) economy.Lose(part);
 			else if (part.amount > 0) { units += part.amount; hold.load.Add(std::move(part)); if (paid.amount == 0) break; }
@@ -647,6 +652,7 @@ bool Stations::Unload(Station &s, Caller &c, Hold &hold, Economy &economy, int32
 			economy.Lose(part);
 		} else {
 			/* For the next vehicle, with a share for this one. */
+			if (part.station != s.id) this->flows[{part.station, s.id, part.kind}].now += part.amount;
 			int64_t share = economy.Transfer(c.company, s.x, s.y, part);
 			c.total += share; c.earned += share;
 			part.line = c.line;

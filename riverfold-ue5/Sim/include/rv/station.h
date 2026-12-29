@@ -309,6 +309,11 @@ public:
 
 	uint32_t PartFor(uint32_t station, uint8_t company) const; ///< Where this company loads: the station itself, or its part of one for everybody. 0: it has none yet.
 
+	/** What goes from one station to another, for the map. A transfer counts from its first station to each place where it gets out. */
+	struct Way { uint32_t from = 0, to = 0; Cargo kind = Cargo::People; auto operator<=>(const Way &) const = default; template <class S, class A> static void Fields(S &s, A &a) { a(s.from, s.to, s.kind); } };
+	struct Flow { int32_t now = 0, month = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.now, s.month); } }; ///< In this month, and in a usual one, in hundredths.
+	std::map<Way, Flow> flows;
+
 	/* To look at. */
 	struct Pull { const char *name; int32_t points; };
 	std::vector<Pull> ReasonsOf(const Station &station, Cargo kind, int64_t tick) const; ///< What makes the rating, in thousandths.
@@ -322,7 +327,7 @@ public:
 	std::vector<uint8_t> Save() const;
 	bool Restore(const std::vector<uint8_t> &bytes);
 	bool Healthy() const;                    ///< Whether the fields make sense, after loading.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.all, s.lines, s.real, s.rights, s.random.state, s.layout, s.ways, s.next_way, s.next_look); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.all, s.lines, s.real, s.rights, s.random.state, s.layout, s.ways, s.next_way, s.next_look); a.Since(2, s.flows); }
 
 private:
 	/** The time from each station to one goal. */

@@ -14,7 +14,7 @@ std::vector<Fact> WhatIsHere(const World &world, Vec2 p, uint8_t company);
 int64_t RemovalPrice(const World &world, Vec2 p, uint8_t company, std::string &problem); ///< Cents that Remove would cost here. With a problem: why not.
 
 /** What the map window shows over the land, which comes from MapPlan::Picture. */
-enum class MapView : uint8_t { Network, Owners, Towns, Service, Traffic, Industries, COUNT };
+enum class MapView : uint8_t { Network, Owners, Towns, Service, Traffic, Industries, Flows, COUNT };
 struct MapKey { const char *name; uint32_t rgb; };
 const std::vector<MapKey> &KeysOf(MapView view);       ///< For the legend. Owners has none: ask the companies.
 /** One pixel after the other, from the north-west corner, as 0xAARRGGBB. 0: nothing here. @param companies Colours for MapView::Owners, by number. On the thread of the game: see Docs/survey.md for the time that it takes. */

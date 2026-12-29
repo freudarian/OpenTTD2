@@ -595,6 +595,9 @@ static void TestTravel()
 	std::printf("      rating %d, fullness of line 1: %d %d, waiting %d and %d\n", t.st.all.at(t.a).rated.at(Cargo::People).rating, t.st.lines.at(1).full[0], t.st.lines.at(1).full[1], t.st.all.at(t.a).waiting.Amount(), t.st.all.at(t.b).waiting.Amount());
 	Check(t.cars[0].earned > 0 && Balanced(t, t.cars), "it earns, and nobody is lost", t.cars[0].earned / 100.0);
 
+	const Stations::Flow there = t.st.flows[{t.a, t.b, Cargo::People}], back = t.st.flows[{t.b, t.a, Cargo::People}];
+	Check(there.month > 0 && back.month > 0, "the map knows what goes from one station to the other", there.month);
+
 	/* A third town joins. */
 	t.Third();
 	Run(t, t.cars, 2 * YEAR);

@@ -20,9 +20,10 @@ Ask it on the thread of the game when the mouse has stood still for a moment, no
 | `Service` | Which houses a stop reaches: mine, only of others, none |
 | `Traffic` | Where vehicles lose time |
 | `Industries` | How much of what a producer makes is taken away, in a year |
+| `Flows` | What usually goes from station to station in a month, `Stations::flows`: the wider the line, the more. It lies to the right of its direction |
 
 `KeysOf(view)` is the legend. For `Owners` the colours come from the caller. With 1,024 x 1,024 pixels a view takes 1 to 2 ms on a map of 8 km, `Towns` about 30 ms. Draw it once in a second at most, and `Towns` only when the window opens or an opinion changes.
 
-Not there yet: vehicles as dots (the picture knows where they are), and flows of cargo between stations.
+Not there yet: vehicles as dots. The picture knows where they are.
 
 `survey_test` checks both. With `RV_MAP=FILE` it writes all maps as pictures.
