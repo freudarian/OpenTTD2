@@ -8,7 +8,7 @@ Everything in this folder is written new. No code or data from OpenTTD or from t
 - `Docs/atmosphere.md`: light, weather, seasons, sound and music.
 - `Game/`: the Unreal project. It compiles the same rules. The commandlet `RvMakeAssets` makes all models and materials from code, `-RvArt` only the pieces of `Art/`.
 - `Art/`: houses, gardens and trees from pieces, see its own README.
-- `Scripts/dev.sh`: `build`, `assets`, `shots NAME`, `package Development|Shipping`, `test NAME [-RvLumen=0|1] [-RvKeys] [-RenderOffscreen]`.
+- `Scripts/dev.sh`: `build`, `assets`, `shots NAME`, `package Development|Shipping`, `test NAME [-RvLumen=0|1] [-RvKeys -RvYear=1950] [-RenderOffscreen]` (the click test needs 1950 for its helicopter).
 - `Scripts/slow.py TEST.csv`: the slowest frames of a test.
 
 Needs Unreal Engine 5.9 and Visual Studio 2026 with the C++ tools 14.50.
@@ -54,6 +54,7 @@ RTX 5060 Ti, i9-12900, 3440 x 1440 (drawn at 67% and scaled up by TSR), test of 
 | The same with windows for money and towns, new grass, the round track bed and the worn strips beside lines (2026-12-28, version to play). The version before it gave 77 fps in the same minutes | 78 | 17.2 ms | 19.0 ms | 24.7 ms |
 | The same with cars on the roads, painted lanes and the three repairs of 2026-12-29 (version to play) | 75 | 16.5 ms | 20.5 ms | 24.0 ms |
 | The same with depots, stops, yards, traffic lights and tram rails (2026-12-29, version to play) | 74 | 17.1 ms | 20.4 ms | 25.6 ms |
+| The same with ships, locks, aqueducts, airports and aircraft (2026-12-29, version to play) | 79 | 15.7 ms | 19.2 ms | 23.2 ms |
 | Lumen on, first real map (The River Bend) | 84 | 15.6 ms | 17.6 ms | 26.9 ms |
 | Lumen off, first real map | 99 | 13.1 ms | 14.3 ms | 18.7 ms |
 | Lumen on, town of 336 houses | 85 | 14.6 ms | 16.3 ms | 21.2 ms |
