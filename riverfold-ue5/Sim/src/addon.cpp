@@ -2,6 +2,7 @@
 #include "own.h"
 #include "rv/tuning.h"
 #include <atomic>
+#include <cstring>
 #include <mutex>
 
 namespace rv {
@@ -386,7 +387,9 @@ struct Form {
 	void Thing(CargoSpec &s)
 	{
 		this->Text("name", s.name, 30);
-		this->Text("unit", s.unit, 30);
+		if (!*s.unit) s.unit = "-";
+		this->Text("unit", s.unit, 30); // "-" for things that are counted themselves: 12 kites.
+		if (!std::strcmp(s.unit, "-")) s.unit = "";
 		this->Number("weight", s.kilograms, 1, 1, 5000);
 		this->Number("price", s.price, 100, 100, 10000000);
 		this->Number("patience", s.patience, 1, 10, 10000);

@@ -20,9 +20,9 @@ template <> uint64_t Beyond<Cargo>();     ///< Add-ons bring more, from COUNT + 
 inline int CargosEnd() { return int(Beyond<Cargo>()); } ///< Go through all below this. CARGOS itself is NOTHING.
 /** A number for each kind. Those of add-ons are only saved when there are any. */
 struct PerCargo : std::array<int64_t, MOST_CARGOS> {
-	int32_t end = CargosEnd();
+	int32_t kinds = CargosEnd();
 	PerCargo() { this->fill(0); }
-	template <class S, class A> static void Fields(S &s, A &a) { for (int i = 0; i < s.end; i++) if (i != CARGOS) a(s[size_t(i)]); }
+	template <class S, class A> static void Fields(S &s, A &a) { for (int i = 0; i < s.kinds; i++) if (i != CARGOS) a(s[size_t(i)]); }
 };
 
 enum class CargoGroup : uint8_t { People, Raw, Product, Valuable };
