@@ -664,11 +664,10 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({1.2, [this] { MakeFlat(Building + FVector2D(-160, -250), Building + FVector2D(620, -250), World->Land().Height(Building.X + 200, Building.Y - 250)); }, [] {}});
 		Steps.Add({2, [] {}, [] {}});
 		Steps.Add(Tap(EKeys::Seven));
-		ClickLand(0, -250);
-		ClickLand(130, -250);
-		Steps.Add({0.1, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(Slabs() > 0, TEXT("two clicks build a station")); OldCount = Slabs(); }});
-		ClickLand(400, -250);
-		ClickLand(530, -250);
+		Steps.Add({0.1, [this] { StationLong = 130; StationTurn = 0; Tracks = 2; }, [] {}});
+		ClickLand(65, -250);
+		Steps.Add({0.1, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(Slabs() > 0, TEXT("one click builds a station")); OldCount = Slabs(); }});
+		ClickLand(465, -250);
 		Steps.Add({0.1, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(Slabs() > OldCount, TEXT("and a second one")); }});
 		Steps.Add({0.1, [this] { Tracks = 1; }, [] {}});
 		Steps.Add(Tap(EKeys::Six));
@@ -701,6 +700,10 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({0.8, [] {}, [=, this] { FVector P, F; Check(bFollow && World->TrainAt(Chosen, P, F) && FVector::Dist2D(P, WantedFocus) < 5, TEXT("the camera follows the train")); }});
 		ClickButton(ERvAct::Close, -1);
 		Steps.Add({0.1, [] {}, [=, this] { Check(Tool == RvLook, TEXT("the window closes")); bFollow = false; }});
+		/* Over a track that is there, the station tool lays a platform along it with one click. */
+		Steps.Add({0.6, [=, this] { ChooseTool(RvStation); StopSort = 0; StationLong = 100; OldCount = Slabs(); WantedFocus = FVector(Building.X + 160, Building.Y - 250, 0); WantedDistance = 760; }, [] {}});
+		ClickLand(330, -251);
+		Steps.Add({0.3, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(bAlong && Slabs() > OldCount, TEXT("one click on a track builds a platform beside it")); ChooseTool(RvLook); }});
 		/* Two fields for helicopters, and a helicopter between them, only with clicks. They exist from 1950: run the test with -RvYear=1950. */
 		if (World->Now().Date.year >= 1950)
 		{
@@ -1370,7 +1373,7 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 		SceneButton(nullptr, int32(Scenes[i - 1]), int32(Pictures[i - 1]), FString::Printf(TEXT("%s (%s)"), Names[i - 1], *Key), B.Min.X, B.Min.Y, Unit, false, P.Tool == i, true, ERvAct::Close, 0, i < 11 ? Key : FString());
 	}
 	const TCHAR* Hints[] = {TEXT(""), TEXT("Hold the left mouse button. Ctrl + wheel: size"), TEXT("Hold the left mouse button. Ctrl + wheel: size"), TEXT("Hold the left mouse button. Ctrl + wheel: size"), TEXT("Hold the left mouse button. Ctrl + wheel: size"),
-		TEXT("Click where the road starts, then click on. Right click: ready"), TEXT("Click where the track starts, then click on. Right click: ready"), TEXT("Click where the platforms start, and then where they end"), TEXT("Click on the end of a track"), TEXT("Click beside a track, or pull along it for a row"), P.World->Now().Map ? TEXT("Click on a train or a depot, or choose one in the list") : TEXT("Click on a track to put your train there"), TEXT("Click on a road, a track, a platform, a depot or a house")};
+		TEXT("Click where the road starts, then click on. Right click: ready"), TEXT("Click where the track starts, then click on. Right click: ready"), TEXT("Point at your track, or at open land, and click"), TEXT("Click on the end of a track"), TEXT("Click beside a track, or pull along it for a row"), P.World->Now().Map ? TEXT("Click on a train or a depot, or choose one in the list") : TEXT("Click on a track to put your train there"), TEXT("Click on a road, a track, a platform, a depot or a house")};
 	FString Text = P.MessageTime > 0 ? P.Message : FString(Hints[P.Tool]);
 	if (Text.IsEmpty()) return;
 	float W = 0, H = 0;

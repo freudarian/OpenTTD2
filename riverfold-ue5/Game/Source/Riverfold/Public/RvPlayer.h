@@ -16,7 +16,7 @@ class UCameraComponent;
 enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDrawTrack, RvStation, RvDepot, RvSignal, RvTrain, RvRemove, RvUndo, RvTools };
 
 /** What the buttons of the windows do. */
-enum class ERvAct : uint8 { OpenTrain, OpenDepot, Back, Close, Page, Add, Less, Buy, Run, Turn, Pass, ToDepot, Sell, Copy, Watch, Orders, Skip, Forget, Wait, Goto, Sheet, Town, Works, Station, Place, Borrow, Repay, Ask, ClosePage, PagePlace, OpenYard, BuyRoad, OpenShipyard, BuyShip, OpenHangar, BuyPlane, LetIn, Share, BuyFirm, Style, Pace, Loud, SaveNew, LoadSave, Menu, NewSet, NewStart, OrderDo, Taking, TakeFrom, Ui, UiGive, Music };
+enum class ERvAct : uint8 { OpenTrain, OpenDepot, Back, Close, Page, Add, Less, Buy, Run, Turn, Pass, ToDepot, Sell, Copy, Watch, Orders, Skip, Forget, Wait, Goto, Sheet, Town, Works, Station, Place, Borrow, Repay, Ask, ClosePage, PagePlace, OpenYard, BuyRoad, OpenShipyard, BuyShip, OpenHangar, BuyPlane, LetIn, Share, BuyFirm, Style, Pace, Loud, SaveNew, LoadSave, Menu, NewSet, NewStart, OrderDo, Taking, TakeFrom, Ui, UiGive, Music, StationSet };
 /** The windows for the company and the world. */
 enum ERvSheet { RvNoSheet, RvMoney, RvTowns, RvWorksList, RvStations, RvNews, RvOneTown, RvOneWorks, RvFirms, RvGame, RvNew };
 extern rvui::Taste GRvTaste; rv::Jukebox& RvJukebox(); extern FString GRvSong; ///< Music: volume from 0 to 10, the switch, a wish for the next song, and the song that has just begun.
@@ -60,6 +60,8 @@ public:
 	rv::Target Target;                 ///< What the remove tool would take.
 	/* Stations, depots and signals. */
 	int32 Tracks = 2, SignalType = 0, Every = 250;
+	int32 StationLong = 200;           ///< Metres of a station that one click builds.
+	double StationTurn = 0, StationShown = 0; ///< Degrees in which a new station lies, and the metres that the preview shows.
 	rv::RoadKind RoadSort = rv::RoadKind::Street; ///< What the road tool draws.
 	rv::Rail RailSort = rv::Rail::Plain; ///< And the track tool: plain, with wires, a monorail or a maglev.
 	bool bRoadOneWay = false, bRoadRails = false;
@@ -206,7 +208,7 @@ private:
 	void DrawBar(const ARvPlayer& P, float S);
 	void DrawCompany(const ARvPlayer& P, float S);
 	void DrawTrains(ARvPlayer& P, float S);
-	void DrawRails(const ARvPlayer& P, float S);
+	void DrawRails(ARvPlayer& P, float S);
 	void DrawNames(ARvPlayer& P, float S);
 	void DrawSheet(ARvPlayer& P, float S);
 	void DrawChart(ARvPlayer& P, float S);        ///< The map window.

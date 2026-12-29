@@ -28,6 +28,7 @@ void ARvPlayer::UseRails(const FVector2D& At)
 	auto Hit = [&](const FKey& K) { return PC->WasInputKeyJustPressed(K); };
 	const bool bPressed = Hit(EKeys::LeftMouseButton), bDown = PC->IsInputKeyDown(EKeys::LeftMouseButton);
 	FRvWish Wish;
+	bool bStationGo = false; // The mouse button came up: build the railway station.
 	/* B goes through the kinds: for trains, or for what drives on roads. */
 	if (Tool == RvStation && Hit(EKeys::B)) { StopSort = (StopSort + 1) % 14; bChain = false; }
 	if (Tool == RvDepot && Hit(EKeys::B)) DepotKind = (DepotKind + 1) % 5;
@@ -69,18 +70,38 @@ void ARvPlayer::UseRails(const FVector2D& At)
 	{
 		if (Hit(EKeys::R)) Tracks = FMath::Min(12, Tracks + 1);
 		if (Hit(EKeys::F)) Tracks = FMath::Max(1, Tracks - 1);
-		if (Hit(EKeys::X)) bAlong = !bAlong;
+		if (Hit(EKeys::X)) StationTurn = FMath::Fmod(StationTurn + 15, 180.0);
 		if (Hit(EKeys::C)) bOther = !bOther;
-		if (!bChain)
-		{
-			World->WantSite(nullptr);
-			if (bPressed) { bChain = true; From = At; }
-			return;
-		}
+		/* One click is enough. Near a track of your own the platform lies along that track, around the mouse.
+		 * On open land it is a station with new tracks. Holding the button and pulling gives another length. */
+		if (bPressed) { bChain = true; From = At; }
+		const bool bPulled = bChain && FVector2D::Distance(From, At) > 20;
+		const FVector2D Middle = bChain ? From : At;
+		const auto Net = World->Now().Net;
+		const rv::Hit Near = Net ? Net->Nearest({Middle.X, Middle.Y}, 12, Kind::Track) : rv::Hit{};
+		const Edge* Track = Net ? Net->GetEdge(Near.edge) : nullptr;
+		bAlong = Track != nullptr;
 		Wish.bStation = true;
 		StationDraft& D = Wish.Station;
-		D.ax = Mm(From.X); D.ay = Mm(From.Y); D.bx = Mm(At.X); D.by = Mm(At.Y);
 		D.tracks = uint8(Tracks); D.along = bAlong; D.other_side = bOther;
+		if (bPulled) { D.ax = Mm(From.X); D.ay = Mm(From.Y); D.bx = Mm(At.X); D.by = Mm(At.Y); StationShown = FVector2D::Distance(From, At); }
+		else if (Track)
+		{
+			/* As long as chosen where the piece of track allows it, and never past its ends. */
+			const double Whole = Track->Length(), Long = FMath::Min(double(StationLong), Whole - 1);
+			const double S0 = FMath::Clamp(Near.s - Long / 2, 0.5, FMath::Max(0.5, Whole - 0.5 - Long)), S1 = FMath::Min(Whole - 0.5, S0 + Long);
+			const Vec2 A = Track->path.At(S0), B = Track->path.At(S1);
+			D.ax = Mm(A.x); D.ay = Mm(A.y); D.bx = Mm(B.x); D.by = Mm(B.y);
+			StationShown = S1 - S0;
+		}
+		else
+		{
+			const double Turn = FMath::DegreesToRadians(StationTurn);
+			const FVector2D Half = FVector2D(FMath::Cos(Turn), FMath::Sin(Turn)) * (StationLong / 2.0);
+			D.ax = Mm(Middle.X - Half.X); D.ay = Mm(Middle.Y - Half.Y); D.bx = Mm(Middle.X + Half.X); D.by = Mm(Middle.Y + Half.Y);
+			StationShown = StationLong;
+		}
+		if (bChain && !bDown && !bPressed) { bStationGo = true; bChain = false; }
 	}
 	else
 	{
@@ -109,7 +130,7 @@ void ARvPlayer::UseRails(const FVector2D& At)
 		}
 	}
 	World->WantSite(&Wish);
-	if (!bPressed) return;
+	if (Tool == RvStation && !StopSort ? !bStationGo : !bPressed) return;
 	const Result R = Wish.bHarbour ? World->Do(BuildHarbour{Wish.Harbour}) : Wish.bRoad ? World->Do(BuildRoads{Wish.Road}) : Wish.bStation ? World->Do(BuildStation{Wish.Station}) : World->Do(BuildRails{Wish.Rail});
 	if (!R.ok) { Tell(Text(R.message), false); return; }
 	EndChain();
@@ -733,13 +754,15 @@ void ARvHud::DrawTrains(ARvPlayer& P, float S)
 }
 
 /** The panel at the right for a station, a depot or signals. */
-void ARvHud::DrawRails(const ARvPlayer& P, float S)
+void ARvHud::DrawRails(ARvPlayer& P, float S)
 {
 	UFont* Font = GEngine->GetMediumFont();
 	const float W = 370 * S, X = Canvas->ClipX - W - 14 * S;
 	float Y = 14 * S;
 	const FRvAnswer* A = P.World->Answer();
-	const int32 Rows = (P.Tool == RvStation ? (P.StopSort == 0 ? 4 : P.StopSort >= 8 ? 3 : P.StopSort >= 3 ? 2 : 1) : P.Tool == RvSignal ? 4 : 1) + (A ? 3 : 1);
+	/* Why it cannot be built, in full: over as many lines as it needs. */
+	const TArray<FString> Why = A && !A->bOk ? Wrap(A->Problem, W - 28 * S, Font, S) : TArray<FString>();
+	const int32 Rows = (P.Tool == RvStation ? (P.StopSort == 0 ? 6 : P.StopSort >= 8 ? 3 : P.StopSort >= 3 ? 2 : 1) : P.Tool == RvSignal ? 4 : 1) + (A ? 3 : 1) + FMath::Max(0, Why.Num() - 1);
 	DrawRect(Panel, X, Y, W, (48 + Rows * 21) * S);
 	Y += 9 * S;
 	DrawText(P.Tool == RvStation ? TEXT("Station") : P.Tool == RvDepot ? TEXT("Depot") : TEXT("Signals"), Warm, X + 12 * S, Y, Font, 1.25f * S);
@@ -760,9 +783,16 @@ void ARvHud::DrawRails(const ARvPlayer& P, float S)
 	}
 	if (P.Tool == RvStation && P.StopSort == 0)
 	{
-		Row(TEXT("Tracks"), P.bAlong ? FString(TEXT("beside your own track   (X)")) : FString::Printf(TEXT("%d new   (R, F)"), P.Tracks), Pale);
-		Row(TEXT("Side"), P.bOther ? TEXT("the other side   (C)") : TEXT("this side   (C)"), Pale);
-		Row(TEXT("New tracks"), P.bAlong ? TEXT("no   (X)") : TEXT("yes   (X)"), Pale);
+		/* Buttons that are easy to see: how long, how many tracks, which side and which way. */
+		auto Choice = [&](const TCHAR* Name, TFunctionRef<void(float&)> Draw) {
+			DrawText(Name, Pale.CopyWithNewOpacity(0.7f), X + 12 * S, Y + 3 * S, Font, S);
+			float Bx = X + 96 * S;
+			Draw(Bx);
+			Y += 28 * S;
+		};
+		Choice(TEXT("Length"), [&](float& Bx) { for (const int32 Long : {100, 150, 200, 300, 400}) Button(P, FString::Printf(TEXT("%d m"), Long), Bx, Y, S, ERvAct::StationSet, Long, P.StationLong == Long, true); });
+		Choice(TEXT("Tracks"), [&](float& Bx) { for (const int32 Count : {1, 2, 3, 4, 6, 8}) Button(P, FString::FromInt(Count), Bx, Y, S, ERvAct::StationSet, Count, !P.bAlong && P.Tracks == Count, !P.bAlong); if (P.bAlong) DrawText(TEXT("along this track"), Pale, Bx + 6 * S, Y + 3 * S, Font, S); });
+		Choice(TEXT("Place"), [&](float& Bx) { Button(P, P.bOther ? TEXT("Right side (C)") : TEXT("Left side (C)"), Bx, Y, S, ERvAct::StationSet, 20, false, true); Button(P, TEXT("Turn (X)"), Bx, Y, S, ERvAct::StationSet, 21, false, !P.bAlong); });
 	}
 	if (P.Tool == RvSignal)
 	{
@@ -774,10 +804,23 @@ void ARvHud::DrawRails(const ARvPlayer& P, float S)
 	if (!A) { Row(TEXT("Next"), P.Tool == RvStation ? (P.StopSort >= 8 ? TEXT("point at flat, open land") : P.StopSort >= 5 ? TEXT("point at a shore") : P.StopSort ? TEXT("point at a road") : TEXT("choose one end")) : P.Tool == RvDepot ? (P.DepotKind == 4 ? TEXT("point at open water") : P.DepotKind == 3 ? TEXT("point at a shore") : P.DepotKind ? TEXT("point beside a road") : TEXT("the end of a track")) : TEXT("point beside a track"), Pale); return; }
 	Row(TEXT("Price"), A->bOk ? Dollars(A->Cost) : FString(TEXT("-")), Pale);
 	if (A->bOk) { Row(TEXT(""), A->About, A->bTight ? Red : Pale); }
-	else Row(TEXT(""), A->Problem.Left(34), Red);
+	else for (const FString& Line : Why) { DrawText(Line, Red, X + 12 * S, Y, Font, S); Y += 21 * S; }
 	const double Dot = FMath::Max(2.0, P.World->ViewPoint.Z * 0.008);
 	for (const FVector& M : A->Marks) Ring(P, M, Dot, A->bTight ? Warm : ::Good, 3 * S, false);
-	if (A->bOk) return;
+	if (A->bOk)
+	{
+		/* A short line beside the mouse says what a click does. */
+		float Hx = 0, Hy = 0;
+		if (P.Tool != RvStation || P.StopSort || P.bTest || !GetOwningPlayerController()->GetMousePosition(Hx, Hy)) return;
+		const FString Help = P.bAlong ? FString::Printf(TEXT("Click: a platform of %.0f m beside this track"), P.StationShown)
+			: FString::Printf(TEXT("Click: a station of %.0f m with %d %s. Hold and pull for another length"), P.StationShown, P.Tracks, P.Tracks == 1 ? TEXT("track") : TEXT("tracks"));
+		float Hw = 0, Hh = 0;
+		GetTextSize(Help, Hw, Hh, Font, S);
+		const float Tx = FMath::Clamp(Hx + 22 * S, 0.f, Canvas->ClipX - Hw - 24 * S), Ty = Hy + 22 * S;
+		DrawRect(Panel, Tx, Ty, Hw + 20 * S, Hh + 12 * S);
+		DrawText(Help, Pale, Tx + 10 * S, Ty + 6 * S, Font, S);
+		return;
+	}
 	if (!A->Where.IsZero()) Ring(P, A->Where, Dot * 1.6, Red, 3 * S, false);
 	float Mx = 0, My = 0;
 	if (P.bTest || A->Problem.IsEmpty() || !GetOwningPlayerController()->GetMousePosition(Mx, My)) return;

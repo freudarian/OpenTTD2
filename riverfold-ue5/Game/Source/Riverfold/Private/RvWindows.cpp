@@ -130,6 +130,13 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 			else if (B.Value == 7) bMusic = !bMusic;
 			if (B.Value == 2 || B.Value == 5 || B.Value == 6) RvKeepLoud(true);
 			break;
+		case ERvAct::StationSet:
+			/* The buttons of the station tool: a length, a number of tracks, the side, and a turn. */
+			if (B.Value >= 100) StationLong = B.Value;
+			else if (B.Value == 20) bOther = !bOther;
+			else if (B.Value == 21) StationTurn = FMath::Fmod(StationTurn + 15, 180.0);
+			else Tracks = FMath::Clamp(B.Value, 1, 12);
+			break;
 		case ERvAct::SaveNew:
 		{
 			/* Named after the company and the day in the game, so that the list reads like a diary. */

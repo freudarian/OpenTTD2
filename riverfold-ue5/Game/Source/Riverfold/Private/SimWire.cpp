@@ -2,5 +2,6 @@
 #include "CoreMinimal.h"
 #include "Windows/AllowWindowsPlatformTypes.h"
 #undef PI
+#pragma warning(disable: 4800) // A number used as yes or no: meant so there.
 #include "../../../../Sim/src/wire.cpp"
 #include "Windows/HideWindowsPlatformTypes.h"
