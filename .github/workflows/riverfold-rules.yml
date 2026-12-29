@@ -1,7 +1,7 @@
 name: Riverfold rules
 
 # Builds and tests the rules of Riverfold without Unreal. All computers must get the same world.
-# Only by hand: the tests run on our own computers.
+# Only starts by hand. The rules are tested with GCC and Clang before each push, and on Windows on our own computer once for each milestone.
 on:
   workflow_dispatch:
 
