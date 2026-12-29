@@ -10,6 +10,7 @@
 #include "rvart/trouble.h"
 #include "rvart/head.h"
 #include "rvart/town.h"
+#include "rvart/adobe.h"
 #include "rvart/yard.h"
 #include "rvart/canal.h"
 #include "rvart/harbour.h"
@@ -1308,7 +1309,7 @@ void Nights()
 		for (const NightLight &l : lights) {
 			double near = 1e9;
 			for (const Triangle &t : s.triangles) if (t.paint.surface == Surface::Lamp) near = std::min(near, Len((t.p[0] + t.p[1] + t.p[2]) * (1 / 3.0) - l.at));
-			CHECK(near < 1.65 || (i == piece::SHOP_WINDOW && near < 2.1) || (i == piece::LIGHT_MAST && near < 2.5) || (i == piece::RAMP_MAST && near < 2.5) || (i >= piece::TERMINAL_TOWN && i <= piece::TERMINAL_PORCH && near < 4.5) || (i == piece::HARBOUR_LIGHT || i == piece::PORTICO || i == piece::STONE_PORCH ? near < 2.6 : false) || (i == piece::ROAD_DEPOT_HALL && near < 3) || (i == piece::YARD_STORE && near < 2.5) || (i == piece::STATION_GLASS && near < 2), "the light of %s is %.2f m from its lamp", PieceAt(i).name.c_str(), near);
+			CHECK(near < 1.65 || ((i == piece::SHOP_WINDOW || (i >= piece::SHOP_FLOWERS && i <= piece::SHOP_TOYS)) && near < 2.1) || (i == piece::LIGHT_MAST && near < 2.5) || (i == piece::RAMP_MAST && near < 2.5) || (i >= piece::TERMINAL_TOWN && i <= piece::TERMINAL_PORCH && near < 4.5) || (i == piece::HARBOUR_LIGHT || i == piece::PORTICO || i == piece::STONE_PORCH ? near < 2.6 : false) || (i == piece::ROAD_DEPOT_HALL && near < 3) || (i == piece::YARD_STORE && near < 2.5) || (i == piece::STATION_GLASS && near < 2), "the light of %s is %.2f m from its lamp", PieceAt(i).name.c_str(), near);
 		}
 	}
 	/* A street of lamps: never too many, nothing jumps when the camera moves a little, and each lamp keeps its light. */
@@ -1534,7 +1535,7 @@ void Yards()
 			lots.push_back(l);
 		}
 		std::vector<YardArt> yards;
-		for (size_t i = 0; i < lots.size(); i++) { std::vector<Lot> near = lots; near.erase(near.begin() + static_cast<long>(i)); yards.push_back(YardOf(lots[i], near, {})); yards.back().seed = r.Bits(); }
+		for (size_t i = 0; i < lots.size(); i++) { std::vector<Lot> near = lots; near.erase(near.begin() + static_cast<long>(i)); yards.push_back(YardOf(lots[i], near, {})); yards.back().seed = r.Bits(); yards.back().clime = static_cast<Clime>(round % 4); yards.back().year = 1900 + round * 3; }
 		int wrong = 0, tests = 0, found = 0;
 		for (size_t i = 0; i < yards.size(); i++) {
 			const YardArt &y = yards[i];
@@ -1559,8 +1560,31 @@ void Yards()
 	}
 }
 
+/* Houses of the south stand on their plot, for every kind and size, and a free corner is filled without leaving it. */
+void South()
+{
+	for (int kind = 0; kind < static_cast<int>(Town::End); kind++) for (int seed = 0; seed < 12; seed++) {
+		TownArt a; a.kind = static_cast<Town>(kind); if (!HasAdobe(a.kind)) continue;
+		a.clime = Clime::Hot; a.seed = seed; a.width = 5 + seed * 1.7; a.depth = 6 + seed % 5 * 2; a.floors = 1 + seed % 5; a.left = seed % 3 == 0; a.right = seed % 4 == 0; a.front = seed % 2 ? 3 : 0;
+		const TownLook look = BuildTown(a);
+		int doors = 0;
+		for (const Placement &p : look.still) {
+			if (p.piece == piece::ADOBE_DOOR && std::abs(p.frame.o.z) < .01) doors++;
+			if (p.piece >= piece::ADOBE_BLANK && p.piece <= piece::ADOBE_DOME) CHECK(std::abs(p.frame.o.x) < a.depth / 2 + .01 && std::abs(p.frame.o.y) < a.width / 2 + .01 && p.frame.o.z < a.floors * ADOBE_FLOOR + .2, "%s leaves its plot", PieceAt(p.piece).name.c_str());
+		}
+		CHECK(doors == 1 && look.still.size() < 260, "a house of the south has %d doors and %zu pieces", doors, look.still.size());
+	}
+	for (int i = 0; i < 400; i++) {
+		PatchArt p; p.radius = i % 60 * .1; p.seed = i; p.clime = static_cast<Clime>(i % 4); p.year = i % 2 ? 1900 : 1990;
+		const auto out = BuildPatch(p);
+		CHECK((p.radius < 1) == out.empty(), "a patch of %.1f m has %zu pieces", p.radius, out.size());
+		for (const Placement &q : out) CHECK(std::hypot(q.frame.o.x, q.frame.o.y) < p.radius, "something stands outside a patch");
+	}
+}
+
 int main()
 {
+	South();
 	Yards();
 	Pieces();
 	NoDoubles();

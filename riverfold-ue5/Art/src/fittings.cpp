@@ -111,7 +111,9 @@ void Attic(Shape &s)
 	s.Box({-.02, -w - .14, -.15}, {.12, w + .14, -.09}, White, .015);
 }
 
-void ShopWindow(Shape &s)
+} // namespace
+
+void ShopWindow(Shape &s, int goods)
 {
 	const V3 size = OpeningSize(Slot::Kind::ShopWindow);
 	const double w = size.y / 2, h = size.z;
@@ -126,17 +128,45 @@ void ShopWindow(Shape &s)
 	s.Box({-.94, -w + .05, 1.02}, {-.62, w - .05, 1.06}, Pine);
 	s.Box({-.94, -w + .05, 1.52}, {-.68, w - .05, 1.56}, Pine);
 	for (double y : {-.6, .6}) s.Blob({-.6, y, h - .16}, {.07, .07, .09}, 12, Light);
-	for (int i = 0; i < 8; i++) { // Loaves.
-		const double y = -w + .2 + i * .29, x = -.55 + r.Around(.05), turn = r.Around(.4);
-		const Placed placed(s, s.at.Moved({x, y, .13}).Turned(turn));
-		s.Blob({}, {.17, .10, .085}, 12, Vary(Made(Surface::Plain, 0xD08A42, .8), r, .15));
-	}
-	constexpr uint32_t JARS[] = {0xD8553C, 0xE9B23C, 0x5E8B4A, 0x4C7FA0, 0xF0E4C8};
-	for (double z : {1.06, 1.56}) for (int i = 0; i < 9; i++) {
-		const double y = -w + .2 + i * .265 + r.Around(.03);
-		const Paint p = Made(Surface::Tile, JARS[r.Below(5)], .35);
-		if (r.Chance(.3)) { s.Box({-.85, y - .08, z}, {-.7, y + .08, z + .22}, p, .012); continue; }
-		s.Lathe({-.77, y, z}, {{0, 0}, {.07, 0}, {.085, .06}, {.08, .16}, {.05, .19}, {.055, .23}, {0, .235}}, 10, p);
+	if (goods == 0) {
+		for (int i = 0; i < 8; i++) { // Loaves.
+			const double y = -w + .2 + i * .29, x = -.55 + r.Around(.05), turn = r.Around(.4);
+			const Placed placed(s, s.at.Moved({x, y, .13}).Turned(turn));
+			s.Blob({}, {.17, .10, .085}, 12, Vary(Made(Surface::Plain, 0xD08A42, .8), r, .15));
+		}
+		constexpr uint32_t JARS[] = {0xD8553C, 0xE9B23C, 0x5E8B4A, 0x4C7FA0, 0xF0E4C8};
+		for (double z : {1.06, 1.56}) for (int i = 0; i < 9; i++) {
+			const double y = -w + .2 + i * .265 + r.Around(.03);
+			const Paint p = Made(Surface::Tile, JARS[r.Below(5)], .35);
+			if (r.Chance(.3)) { s.Box({-.85, y - .08, z}, {-.7, y + .08, z + .22}, p, .012); continue; }
+			s.Lathe({-.77, y, z}, {{0, 0}, {.07, 0}, {.085, .06}, {.08, .16}, {.05, .19}, {.055, .23}, {0, .235}}, 10, p);
+		}
+	} else for (int row = 0; row < 3; row++) {
+		const double z = row == 0 ? .06 : row == 1 ? 1.06 : 1.56, x = row == 0 ? -.55 : -.78, step = goods == 3 ? .055 : goods == 2 ? .42 : .34;
+		for (double y = -w + .2; y < w - .15; y += step) {
+			const V3 at{x + r.Around(.02), y + r.Around(.02), z};
+			constexpr uint32_t BRIGHT[] = {0xD8453A, 0xE9B23C, 0x3E8E6A, 0x3F78B5, 0xD774A0, 0x8A5AA8, 0xF0E4C8};
+			const Paint p = Vary(Made(Surface::Cloth, BRIGHT[r.Below(7)], .7), r, .1);
+			if (goods == 1) { // Flowers in buckets.
+				s.Lathe(at, {{0, 0}, {.075, 0}, {.10, .16}, {.085, .16}, {0, .13}}, 12, Zinc);
+				for (int i = 0; i < 9; i++) { const V3 top = at + V3{r.Around(.10), r.Around(.12), r.In(.26, .36)}; s.Bar(at + V3{0, 0, .14}, top, .005, .004, 4, Green, false); Bloom(s, top, Norm({.6, r.Around(.5), 1}), .05, p); Leaf(s, Mix(at, top, .7), Norm({r.Around(1), r.Around(1), .8}), {0, 0, 1}, .10, .04, Green); }
+			} else if (goods == 2) { // Hats on stands.
+				s.Bar(at, at + V3{0, 0, .17}, .012, .012, 6, Brass); s.Lathe(at, {{0, 0}, {.06, 0}, {.05, .015}, {0, .02}}, 12, Brass);
+				s.Lathe(at + V3{0, 0, .17}, {{0, 0}, {.16, .0}, {.165, .015}, {.095, .025}, {.09, .045}, {.092, .05}, {.085, .13}, {.05, .15}, {0, .15}}, 18, p);
+				s.Lathe(at + V3{0, 0, .197}, {{.094, 0}, {.097, 0}, {.097, .03}, {.094, .03}}, 18, Made(Surface::Cloth, 0x3A2F28, .7));
+			} else if (goods == 3) { // Books.
+				if (r.Chance(.06)) continue;
+				const double high = r.In(.20, .30), wide = r.In(.17, .22);
+				s.Box({x - .10, y - .023, z}, {x - .10 + wide, y + .023, z + high}, p, .005);
+				s.Box({x - .10 + wide, y - .017, z + high * .7}, {x - .097 + wide, y + .017, z + high * .8}, Brass, 0);
+			} else if (r.Chance(.5)) { // Toys: a bear, a ball or a tower of blocks.
+				const Paint fur = Vary(Made(Surface::Cloth, 0xB07A45, .95), r, .15);
+				s.Blob(at + V3{0, 0, .10}, {.075, .08, .10}, 12, fur); s.Blob(at + V3{0, 0, .245}, {.065, .07, .065}, 12, fur);
+				for (double k : {-1.0, 1.0}) { s.Blob(at + V3{0, k * .055, .30}, {.02, .026, .026}, 8, fur); s.Blob(at + V3{.06, k * .055, .03}, {.055, .03, .03}, 8, fur); s.Blob(at + V3{.05, k * .075, .14}, {.04, .025, .025}, 8, fur); s.Blob(at + V3{.06, k * .025, .26}, {.008, .008, .008}, 6, Iron); }
+				s.Blob(at + V3{.06, 0, .235}, {.02, .024, .018}, 8, fur.Times(1.4));
+			} else if (r.Chance(.5)) s.Blob(at + V3{0, 0, .10}, {.10, .10, .10}, 14, p);
+			else for (int i = 0; i < 3; i++) { const double q = .065 - i * .012; s.Box(at + V3{-q, -q, i * .105}, at + V3{q, q, i * .105 + .10}, Made(Surface::Wood, BRIGHT[(i + static_cast<int>(y * 7 + 30)) % 7], .5), .01); }
+		}
 	}
 	Rim(s, -w, w, 0, h, .09, -.22, -.06, TintedWood, .015);
 	for (double y : {-w / 3, w / 3}) s.Box({-.2, y - .03, .09}, {-.08, y + .03, h - .09}, TintedWood);
@@ -150,6 +180,8 @@ void ShopWindow(Shape &s)
 	s.Box({-.02, -w - .2, h + .42}, {.2, w + .2, h + .50}, TintedWood, .025);
 	Rim(s, -w, w, h + .17, h + .37, .018, .08, .10, Brass, .004);
 }
+
+namespace {
 
 void Blind(Shape &s)
 {
@@ -561,7 +593,7 @@ void MakeFitting(Shape &s, int index)
 {
 	if (index < piece::WINDOW + WINDOWS) Window(s, index - piece::WINDOW);
 	else if (index == piece::ATTIC) Attic(s);
-	else if (index == piece::SHOP_WINDOW) ShopWindow(s);
+	else if (index == piece::SHOP_WINDOW) ShopWindow(s, 0);
 	else if (index == piece::BLIND) Blind(s);
 	else if (index < piece::DOOR + DOORS) Door(s, index - piece::DOOR);
 	else if (index == piece::SHUTTERS) Shutters(s);
