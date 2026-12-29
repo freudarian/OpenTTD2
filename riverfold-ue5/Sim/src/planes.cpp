@@ -230,7 +230,11 @@ void Planes::Leave(Plane &s, Scene &scene)
 	if (!b->plan) { s.phase = Phase::Rising; s.from = s.place; s.place = -1; s.asked = -1; return; }
 	const FieldPlan &plan = *b->plan;
 	int slot = inside ? -1 : s.from >= 0 ? s.from : s.place;
-	if (inside) { for (int h = plan.field.hangars - 1; h >= 0 && slot < 0; h--) if (this->SlotFree(s, b->slab, h)) slot = h; if (slot < 0) return; }
+	if (inside) {
+		for (int h = plan.field.hangars - 1; h >= 0 && slot < 0; h--) if (this->SlotFree(s, b->slab, h)) slot = h;
+		/* Somebody comes in through the last door. That one may not have to wait for this one, so it asks again later. */
+		if (slot < 0) { s.asked = -1; s.field = 0; s.place = -1; return; }
+	}
 	if (rises && !inside && slot >= plan.field.hangars) { s.phase = Phase::Rising; s.from = slot; s.place = -1; s.asked = -1; return; }
 	int next = -1;
 	if (here) { next = this->PlaceFor(s, *b, this->ToHangar(s)); if (next < 0 || next == slot || plan.Between(slot, next).empty()) { s.asked = -1; if (next == slot && !inside) { s.phase = Phase::Parked; this->Arrive(s, scene); } return; } }
@@ -366,6 +370,7 @@ void Planes::AtStand(Plane &s, Scene &scene)
 	const int64_t tick = scene.economy.clock.tick;
 	/* The stairs and trucks go away, and then it leaves. When the player stops it in that time they come back. */
 	const bool going = s.timer > 0;
+	this->NoLonger(s);
 	const bool ready = going || scene.stations.Handle(s.caller, s.holds, scene.economy);
 	/* On the deck of an oil rig there is room for one, and it is for everybody. */
 	bool sent = false;

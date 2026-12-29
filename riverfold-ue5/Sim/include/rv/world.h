@@ -345,6 +345,7 @@ private:
 	StationDraft PlatformDraft(Vec2 a, Vec2 way) const;
 	template <class T> Result Tell(const Rival &r, RivalLine::Kind kind, T &&what);
 	const Unit *UnitOf(const Rival &r, RivalLine::Kind kind, uint32_t id) const;
+	bool ReadyLand(Vec2 middle, Vec2 way, Vec2 size, int most);
 	StationDraft EndDraft(const RivalLine &line, Vec2 at, Vec2 way) const;
 	std::array<ChangeRoad, 2> RailsFor(const RivalLine &line) const;
 	bool PassingLoop(const Rival &r, RivalLine &line);
@@ -352,6 +353,7 @@ private:
 	bool DockAt(const Rival &r, const Party &party, uint32_t turn, Vec2 &at, Vec2 &out, int32_t &depth) const;
 	bool FieldAt(const Rival &r, const Party &party, uint32_t turn, int32_t size, Vec2 &at, Vec2 &way) const;
 	int ShipFor(Cargo cargo, int32_t depth, Vec2 a, Vec2 b) const;
+	bool SuitShip(RivalLine &line) const; ///< The best ship, its income and how many, for docks that have their places. False: none that earns its price.
 	Result YardFor(const Rival &r, const RivalLine &line, uint32_t turn, Vec2 &at);
 	Draft SpurDraft(Vec2 a, Vec2 way) const;
 	bool Prepare(Rival &r);

@@ -74,4 +74,4 @@ Canals are too narrow for the chart, so they are a second kind of way beside it 
 
 The same in the whole world: `fleet_test canal`.
 
-Known: the first search for a long way with canals can take up to about 60 ms on a large map. The result is kept.
+Known: the first search for a long way over water takes about 10 ms, and up to 40 ms for 50 km on a large map. The result is kept. When land, a road or a bridge changes, `Sea::After` renews only what changed around it (`Sea::Make` looks at the whole map, 25 ms at 32 km).

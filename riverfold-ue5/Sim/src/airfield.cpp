@@ -306,6 +306,15 @@ double FreeAbove(const Layout &layout, Vec2 p)
 
 const char *InTheAir(const Layout &layout, Vec3 p, double room) { return p.z + room > FreeAbove(layout, p.XY()) ? "Aircraft come down and go up here, so nothing this high may stand here." : nullptr; }
 
+Vec2 FieldSize(int size)
+{
+	const FieldSpec &f = FieldOf(size);
+	Airport field;
+	field.size = uint8_t(size); field.stands = uint8_t(f.stands); field.hangars = uint8_t(f.hangars); field.runways = f.length > 0; field.length = int32_t(f.length);
+	const Measures m = MeasuresOf(field);
+	return {m.x1 - m.x0, m.y1 - m.y0};
+}
+
 FieldGround GroundFor(const Place &place, const Surroundings *around, const FieldWish &wish, const Slab *old)
 {
 	FieldGround g;

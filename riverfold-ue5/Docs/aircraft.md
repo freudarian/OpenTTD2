@@ -50,6 +50,8 @@ Rules for gameplay description 15. Files: `airfield.h` (airports), `planes.h` (a
 
 - Fuel. An aircraft can circle for ever.
 
+- When an aircraft waits outside for the only free door of a hangar, those inside wait with leaving.
+
 ## Known
 
 In 24 long test flights with up to 40 aircraft between two airports that are far too small, two aircraft came through each other in the air once, for a moment, and a few passed within 20 m of height. That has no effect in the rules: a crash happens only at a landing.

@@ -3,7 +3,8 @@
 #include "rv/water.h"
 #include "rv/tuning.h"
 #include <algorithm>
-#include <queue>
+#include <cstring>
+#include <array>
 
 namespace rv {
 
@@ -135,51 +136,127 @@ ChartPtr Chart::Changed(const Place &place, const std::vector<Area> &areas) cons
 
 /* ---------------------------------------------------------------- For one size of ship */
 
+/** Which points are deep and high enough for a ship. */
+struct Enough {
+	const Chart &chart;
+	int deep, high;
+	Enough(const Chart &chart, const ShipSize &size) : chart(chart), deep(size.draught + KEEL_ROOM), high((size.height + MAST_ROOM + 4) / 5) {}
+	bool operator()(size_t i) const { return this->chart.depth[i] >= this->deep && this->chart.head[i] >= this->high; }
+};
+
+/** Steps to the nearest closed point in eight directions, for the points in this square. Outside the map all is closed. */
+static void Shores(const Enough &good, int wide, int x0, int y0, int x1, int y1, std::vector<uint8_t> &room)
+{
+	const int side = good.chart.Side(), most = SEA_ROOM + wide, near = most - 1;
+	const int left = std::max(0, x0 - near), right = std::min(side, x1 + near), width = right - left;
+	/* First along each row, then the least over the rows around it. */
+	std::vector<uint8_t> rows(size_t(width) * size_t(most + near), 0), best(static_cast<size_t>(width));
+	const auto row = [&](int y) { return rows.data() + size_t(width) * size_t((y + most + near) % (most + near)); };
+	const auto fill = [&](int y) {
+		uint8_t *to = row(y);
+		if (y < 0 || y >= side) { std::fill(to, to + width, uint8_t(0)); return; }
+		const size_t from = size_t(y) * size_t(side) + size_t(left);
+		int d = left == 0 ? 0 : near;
+		for (int x = 0; x < width; x++) { d = good(from + size_t(x)) ? std::min(most, d + 1) : 0; to[x] = uint8_t(d); }
+		d = right == side ? 0 : near;
+		for (int x = width - 1; x >= 0; x--) { d = std::min<int>(to[x], d + 1); to[x] = uint8_t(d); }
+	};
+	for (int y = y0 - near; y < y0 + near; y++) fill(y);
+	for (int y = y0; y < y1; y++) {
+		fill(y + near);
+		const uint8_t *mid = row(y);
+		std::copy(mid, mid + width, best.begin());
+		for (int k = 1; k <= near; k++) {
+			const uint8_t *up = row(y - k), *down = row(y + k);
+			for (int x = 0; x < width; x++) { const uint8_t a = std::min(up[x], down[x]), b = std::max(a, uint8_t(k)); best[size_t(x)] = std::min(best[size_t(x)], b); }
+		}
+		uint8_t *to = room.data() + size_t(y) * size_t(side);
+		for (int x = x0; x < x1; x++) to[x] = uint8_t(std::max(0, best[size_t(x - left)] - wide));
+	}
+}
+
+/** What is connected. Numbered in the order of the first point of each water. */
+static std::vector<int32_t> Waters(const std::vector<uint8_t> &room, int side)
+{
+	/* Whole pieces of rows, joined with those of the row before. */
+	struct Run { int from, to; int32_t water; };
+	std::vector<Run> runs;
+	const auto head = [&](int32_t n) { while (runs[size_t(n)].water != n) n = runs[size_t(n)].water = runs[size_t(runs[size_t(n)].water)].water; return n; };
+	size_t before = 0, until = 0;
+	for (int y = 0; y < side; y++) {
+		const uint8_t *r = room.data() + size_t(y) * size_t(side), *end = r + side;
+		const size_t first = runs.size();
+		size_t up = before;
+		for (const uint8_t *p = r; p < end; ) {
+			p = std::find_if(p, end, [](uint8_t v) { return v != 0; });
+			if (p == end) break;
+			const uint8_t *q = std::find(p, end, uint8_t(0));
+			const int a = int(p - room.data()), b = int(q - room.data());
+			const int32_t me = int32_t(runs.size());
+			runs.push_back({a, b, me});
+			while (up < until && runs[up].to + side <= a) up++;
+			for (size_t k = up; k < until && runs[k].from + side < b; k++) {
+				const int32_t one = head(int32_t(k)), two = head(me);
+				runs[size_t(std::max(one, two))].water = std::min(one, two);
+			}
+			p = q;
+		}
+		before = first; until = runs.size();
+	}
+	std::vector<int32_t> part(room.size(), -1), number(runs.size(), -1);
+	int32_t count = 0;
+	for (size_t n = 0; n < runs.size(); n++) {
+		int32_t &is = number[size_t(head(int32_t(n)))];
+		if (is < 0) is = count++;
+		std::fill(part.begin() + runs[n].from, part.begin() + runs[n].to, is);
+	}
+	return part;
+}
+
+/** Each point is good for 6 m around it. A wider ship needs those beside it as well. */
+static int WideOf(const ShipSize &size) { return size.beam > 120 ? 1 : 0; }
+
 SeaPtr Sea::Make(ChartPtr chart, ShipSize size)
 {
 	auto s = std::make_shared<Sea>();
-	const int side = chart->Side();
-	const size_t count = chart->depth.size();
-	const int deep = size.draught + KEEL_ROOM, high = (size.height + MAST_ROOM + 4) / 5;
-	/* Each point is good for 6 m around it. A wider ship needs those beside it as well. */
-	const int wide = size.beam > 120 ? 1 : 0;
-	s->room.assign(count, 0);
-	std::vector<uint8_t> good(count, 0);
-	for (size_t i = 0; i < count; i++) good[i] = chart->depth[i] >= deep && chart->head[i] >= high;
-	/* Metres to the shore, as steps in eight directions. */
-	auto shrink = [&](const std::vector<uint8_t> &from, std::vector<uint8_t> &to) {
-		std::vector<uint8_t> row(count, 0);
-		for (int y = 0; y < side; y++) for (int x = 1; x + 1 < side; x++) { const size_t i = size_t(y) * size_t(side) + size_t(x); row[i] = from[i] & from[i - 1] & from[i + 1]; }
-		std::fill(to.begin(), to.end(), uint8_t(0));
-		for (int y = 1; y + 1 < side; y++) for (int x = 0; x < side; x++) { const size_t i = size_t(y) * size_t(side) + size_t(x); to[i] = row[i] & row[i - size_t(side)] & row[i + size_t(side)]; }
-	};
-	std::vector<uint8_t> next(count);
-	for (int k = 0; k < wide; k++) { shrink(good, next); std::swap(good, next); }
-	for (int k = 0; k < SEA_ROOM; k++) {
-		for (size_t i = 0; i < count; i++) s->room[i] = uint8_t(s->room[i] + good[i]);
-		if (k + 1 < SEA_ROOM) { shrink(good, next); std::swap(good, next); }
-	}
-	/* What is connected. */
-	s->part.assign(count, -1);
-	std::vector<int> stack;
-	int32_t number = 0;
-	for (size_t i = 0; i < count; i++) {
-		if (!s->room[i] || s->part[i] >= 0) continue;
-		s->part[i] = number;
-		stack.push_back(int(i));
-		while (!stack.empty()) {
-			const int at = stack.back(), x = at % side, y = at / side;
-			stack.pop_back();
-			auto go = [&](int n) { if (s->room[size_t(n)] && s->part[size_t(n)] < 0) { s->part[size_t(n)] = number; stack.push_back(n); } };
-			if (x > 0) go(at - 1);
-			if (x + 1 < side) go(at + 1);
-			if (y > 0) go(at - side);
-			if (y + 1 < side) go(at + side);
-		}
-		number++;
-	}
+	std::vector<uint8_t> room(chart->depth.size(), 0);
+	Shores(Enough(*chart, size), WideOf(size), 0, 0, chart->Side(), chart->Side(), room);
+	s->part = Waters(room, chart->Side());
+	s->room = std::move(room);
 	s->chart = std::move(chart);
 	s->size = size;
+	return s;
+}
+
+SeaPtr Sea::After(const Sea &old, ChartPtr chart)
+{
+	if (old.chart->Side() != chart->Side()) return Make(std::move(chart), old.size);
+	auto s = std::make_shared<Sea>(old);
+	const Enough was(*old.chart, old.size), is(*chart, old.size);
+	const int side = chart->Side(), near = SEA_ROOM + WideOf(old.size) - 1;
+	struct Square { int x0, y0, x1, y1; };
+	std::vector<Square> changed;
+	for (int y = 0; y < side; y++) {
+		const size_t from = size_t(y) * size_t(side), n = size_t(side);
+		if (!std::memcmp(&was.chart.depth[from], &is.chart.depth[from], n) && !std::memcmp(&was.chart.head[from], &is.chart.head[from], n)) continue;
+		int a = side, b = 0;
+		for (int x = 0; x < side; x++) if (was(from + size_t(x)) != is(from + size_t(x))) { a = std::min(a, x); b = x + 1; }
+		if (a >= b) continue;
+		a = std::max(0, a - near); b = std::min(side, b + near);
+		if (!changed.empty() && changed.back().y1 >= y - near) { Square &c = changed.back(); c.x0 = std::min(c.x0, a); c.x1 = std::max(c.x1, b); c.y1 = std::min(side, y + 1 + near); }
+		else changed.push_back({a, std::max(0, y - near), b, std::min(side, y + 1 + near)});
+	}
+	if (!changed.empty()) {
+		std::vector<uint8_t> room = old.room.All();
+		bool shape = false;
+		for (const Square &c : changed) {
+			Shores(is, WideOf(old.size), c.x0, c.y0, c.x1, c.y1, room);
+			for (int y = c.y0; y < c.y1; y++) for (int x = c.x0; x < c.x1; x++) { const size_t i = size_t(y) * size_t(side) + size_t(x); shape |= !room[i] != !old.room[i]; }
+		}
+		if (shape) s->part = Waters(room, side);
+		s->room = std::move(room);
+	}
+	s->chart = std::move(chart);
 	return s;
 }
 
@@ -221,14 +298,20 @@ SeaWay FindWay(const Sea &sea, Vec2 a, Vec2 b, double reach)
 	const int tx = to % side, ty = to / side;
 	/* Whole numbers: 10 for a step, 14 for a slanting one. */
 	auto still = [&](int i) { const int dx = std::abs(i % side - tx), dy = std::abs(i / side - ty); return 10 * std::max(dx, dy) + 4 * std::min(dx, dy); };
-	struct Open { int32_t guess; int32_t cost; int32_t at; bool operator>(const Open &o) const { return this->guess != o.guess ? this->guess > o.guess : this->cost != o.cost ? this->cost < o.cost : this->at > o.at; } };
-	std::priority_queue<Open, std::vector<Open>, std::greater<>> open;
+	/* No step makes the guess smaller, or more than 40 larger, so a ring of 64 lists is always in order. The last one that came in goes first: it is the nearest to the end. */
+	struct Open { int32_t cost; int32_t at; };
+	static thread_local std::array<std::vector<Open>, 64> ring;
+	for (auto &list : ring) list.clear();
+	int32_t guess = still(from);
+	size_t waiting = 1;
 	seen[size_t(from)] = {0, -1, search};
-	open.push({still(from), 0, from});
+	ring[size_t(guess % 64)].push_back({0, from});
 	static constexpr int32_t NEAR_SHORE[SEA_ROOM + 1] = {0, 12, 6, 2, 0};
-	while (!open.empty()) {
-		const Open o = open.top();
-		open.pop();
+	while (waiting) {
+		std::vector<Open> &now = ring[size_t(guess % 64)];
+		if (now.empty()) { guess++; continue; }
+		const Open o = now.back();
+		now.pop_back(); waiting--;
 		if (seen[size_t(o.at)].cost < o.cost) continue;
 		out.looked++;
 		if (o.at == to) { out.ok = true; break; }
@@ -242,7 +325,7 @@ SeaWay FindWay(const Sea &sea, Vec2 a, Vec2 b, double reach)
 			Seen &s = seen[size_t(n)];
 			if (s.search == search && s.cost <= cost) continue;
 			s = {cost, o.at, search};
-			open.push({cost + still(n), cost, n});
+			ring[size_t((cost + still(n)) % 64)].push_back({cost, n}); waiting++;
 		}
 	}
 	if (!out.ok) return out;

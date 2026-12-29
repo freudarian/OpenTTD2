@@ -83,6 +83,7 @@ struct FieldGround {
 	Vec2 where;
 };
 FieldGround GroundFor(const Place &place, const Surroundings *around, const FieldWish &wish, const Slab *old = nullptr); ///< Old: the same airport before the change.
+Vec2 FieldSize(int size);                  ///< Metres along the runway and across, of the usual airport of this size. Its middle is where the player clicks.
 int64_t FieldPrice(const Airport &field);
 int FieldUpkeep(const Airport &field);       ///< As so many platforms.
 
