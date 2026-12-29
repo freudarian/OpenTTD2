@@ -35,8 +35,8 @@ Write `rvui::` before the names, and no `using namespace rvui`: the rules have o
 | `Vehicle` 2 | `kind`, `about` | What it does and why, all commands, name, refit, copy, sell, own service interval, a platform for its line, solve a jam, load, facts. |
 | `Shed` 3 | `kind`, `about` | A depot, shipyard or hangar. For trains a `Strip`: click on wagons, also of several trains, and then on a gap, or on "New train", "Turn round", "Refit" or "Sell". `about` 0: the list of all of them. |
 | `Shop` 4 | `kind`, `about` the depot, `other` a train | What can be bought here, with facts, and why something can't. A train is put together from pieces and bought at once. |
-| `Groups` 5 | `kind` | A tree of groups: make, name, colour, remove, start, stop, service. A click on one opens `Fleet` with it. |
-| `Replace` 6 | `kind`, `filter` 0 a group | Renewal of old vehicles, money to keep, service interval, and which model comes in the place of which. |
+| `Groups` 5 | `kind` | A tree of groups: make, move into another, keep apart, name, colour, remove, start, stop, service. A click on one opens `Fleet` with it. |
+| `Replace` 6 | `kind`, `filter` 0 a group | Renewal of old vehicles, some months earlier or later, only old ones, money to keep, service interval, and which model comes in the place of which. |
 | `Times` 7 | `kind`, `about` a vehicle | Timetable of its orders, measuring, distances between the vehicles of a line, and who is late. |
 | `Models` 8 | `kind` | Offers of makers, own names for models, and hiding them. |
 | `Orders` 9 | `kind`, `about` | Not here: the game has this window. The others open it with `go`. |

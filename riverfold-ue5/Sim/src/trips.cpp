@@ -552,8 +552,9 @@ void Traffic::Replace(RoadVehicle &v, Scene &scene)
 	Economy &e = scene.economy;
 	const int32_t year = e.Today().year, day = e.clock.day;
 	const Habits habit = this->habits.contains(v.company) ? this->habits.at(v.company) : Habits{};
-	Swap *rule = this->RuleFor(v, v.model);
-	if (!rule && !(habit.renew && day - v.built >= v.Model().life * 365)) return;
+	const bool old = habit.Old(day - v.built, v.Model().life);
+	Swap *rule = this->RuleFor(v, v.model, old);
+	if (!rule && !(habit.renew && old)) return;
 	const uint16_t to = rule ? rule->to : v.model;
 	const RoadModel &n = RoadModels()[to];
 	auto tell = [&](const std::string &text) {

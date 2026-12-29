@@ -42,15 +42,29 @@ Unit *Dispatch::InShed(uint8_t company, uint32_t train, Answer &a)
 
 bool Dispatch::GroupOf(uint8_t company, uint32_t group) const { auto g = this->groups.find(group); return !group || (g != this->groups.end() && g->second.company == company); }
 
-/** The rule of the innermost group counts. */
-Swap *Dispatch::RuleFor(const Unit &t, uint16_t model)
+const Swap *Dispatch::RuleOf(uint8_t company, uint32_t group, uint16_t model) const
 {
-	for (uint32_t g = t.group;;) {
-		for (Swap &s : this->swaps) if (s.company == t.company && s.group == g && s.from == model) return &s;
-		if (!g) return nullptr;
-		auto up = this->groups.find(g);
-		g = up == this->groups.end() ? 0 : up->second.parent;
+	bool apart = false;
+	for (int k = 0; k < 64; k++) {
+		if (!group && apart) return nullptr;
+		for (const Swap &s : this->swaps) if (s.company == company && s.group == group && s.from == model) return &s;
+		if (!group) return nullptr;
+		auto up = this->groups.find(group);
+		if (up == this->groups.end()) { group = 0; continue; }
+		apart |= up->second.apart; group = up->second.parent;
 	}
+	return nullptr;
+}
+Swap *Dispatch::RuleFor(const Unit &t, uint16_t model, bool old)
+{
+	Swap *rule = const_cast<Swap *>(this->RuleOf(t.company, t.group, model));
+	return rule && (old || !rule->old) ? rule : nullptr;
+}
+int32_t Dispatch::ColourOf(const Unit &t) const
+{
+	auto g = this->groups.find(t.group);
+	for (int k = 0; k < 64 && g != this->groups.end(); k++) { if (g->second.colour >= 0) return g->second.colour; g = this->groups.find(g->second.parent); }
+	return -1;
 }
 
 void Dispatch::Tell(const Unit &t, NewsKind kind, int weight, const std::string &text, Scene &scene) const
@@ -291,6 +305,36 @@ Answer Dispatch::Shared(uint8_t company, const ChangeGroup &c, Scene &)
 	return {true, "", 0, c.group};
 }
 
+Answer Dispatch::Shared(uint8_t company, const MoveGroup &c, Scene &)
+{
+	auto g = this->groups.find(c.group);
+	if (g == this->groups.end() || g->second.company != company || !this->GroupOf(company, c.parent)) return No("This group no longer exists.");
+	if (c.parent && this->InGroup(c.parent, c.group)) return No("A group cannot go into itself, or into a group that is inside it.");
+	/* Nobody looks deeper than 64. */
+	auto parent_of = [&](uint32_t id) { auto x = this->groups.find(id); return x == this->groups.end() ? 0 : x->second.parent; };
+	int above = 0, below = 0;
+	for (uint32_t id = c.parent; id && above < 100; id = parent_of(id)) above++;
+	for (auto &[id, o] : this->groups) if (this->InGroup(id, c.group)) { int n = 1; for (uint32_t x = id; x != c.group; x = parent_of(x)) n++; below = std::max(below, n); }
+	if (above + below > 60) return No("There are too many groups inside each other.");
+	g->second.parent = c.parent;
+	return {true, "", 0, c.group};
+}
+Answer Dispatch::Shared(uint8_t company, const KeepApart &c, Scene &)
+{
+	auto g = this->groups.find(c.group);
+	if (g == this->groups.end() || g->second.company != company) return No("This group no longer exists.");
+	g->second.apart = c.apart;
+	return {true, "", 0, c.group};
+}
+Answer Dispatch::Shared(uint8_t company, const ResetLate &c, Scene &)
+{
+	Answer a;
+	Unit *t = this->Mine(company, c.train, a);
+	if (!t) return a;
+	if (c.all) this->Each([&](Unit &x) { if (x.list == t->list) x.late = 0; }); else t->late = 0;
+	return {true, "", 0, c.train};
+}
+
 Answer Dispatch::Shared(uint8_t company, const JoinGroup &c, Scene &)
 {
 	Answer a;
@@ -322,12 +366,18 @@ Answer Dispatch::Shared(uint8_t company, const ReplaceModel &c, Scene &)
 	if (c.from == c.to) return No("Choose another model.");
 	if (!bad.empty()) return No(bad);
 	Swap s;
-	s.company = company; s.group = c.group; s.from = c.from; s.to = c.to; s.shorten = c.shorten;
+	s.company = company; s.group = c.group; s.from = c.from; s.to = c.to; s.shorten = c.shorten; s.old = c.old;
 	this->swaps.push_back(s);
 	return {true, "", 0, 0};
 }
 
-Answer Dispatch::Shared(uint8_t company, const Renewal &c, Scene &) { Habits &h = this->habits[company]; h.renew = c.on; h.keep = std::max<int64_t>(c.keep, 0); return {true, "", 0, 0}; }
+Answer Dispatch::Shared(uint8_t company, const Renewal &c, Scene &)
+{
+	if (std::abs(int64_t(c.months)) > Habits::MOST_MONTHS) return No("Choose at most " + std::to_string(Habits::MOST_MONTHS) + " months before or after the end of its life.");
+	Habits &h = this->habits[company];
+	h.renew = c.on; h.keep = std::max<int64_t>(c.keep, 0); h.months = c.months;
+	return {true, "", 0, 0};
+}
 Answer Dispatch::Shared(uint8_t company, const ServiceEvery &c, Scene &)
 {
 	if (c.days < 0 || c.days > 3650 || (!c.train && c.days < 10)) return No("Choose between 10 and 3,650 days.");

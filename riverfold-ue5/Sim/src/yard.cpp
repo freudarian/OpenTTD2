@@ -458,9 +458,9 @@ void Railway::Replace(RealTrain &t, Scene &scene)
 	for (size_t i = 0; i < t.cars.size(); i++) {
 		RailCar &c = t.cars[i];
 		const TrainModel &m = TrainModels()[c.model];
-		Swap *rule = this->RuleFor(t, c.model);
-		const bool old = habit.renew && day - c.built >= m.life * 365;
-		if (!rule && !old) continue;
+		const bool old = habit.Old(day - c.built, m.life);
+		Swap *rule = this->RuleFor(t, c.model, old);
+		if (!rule && !(habit.renew && old)) continue;
 		uint16_t to = rule ? rule->to : c.model;
 		auto tell = [&](const std::string &text) {
 			if (rule && day - rule->told < 365) return;

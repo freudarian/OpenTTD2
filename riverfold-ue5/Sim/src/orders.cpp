@@ -79,10 +79,11 @@ bool Dispatch::Decide(const Unit &t, int32_t &order, const Scene &scene, Unit::T
 					case Ask::Speed: have = t.kmh; break;
 					case Ask::Age: have = age; break;
 					case Ask::YearsLeft: have = std::max(0, this->LifeOf(t) - age); break;
+					case Ask::BestReliability: have = this->BestOf(t, scene.economy.Today().year, scene.economy.clock.day) / 10000; break;
 					case Ask::ServiceDue: yes = this->Due(t, scene) != o.less; break;
 					default: yes = true; break;
 				}
-				if (o.ask <= Ask::YearsLeft) yes = o.less ? have < o.value : have >= o.value;
+				if (o.ask <= Ask::YearsLeft || o.ask == Ask::BestReliability) yes = o.less ? have < o.value : have >= o.value;
 				order = yes && o.jump >= 0 && o.jump < n ? o.jump : on;
 				asked = true;
 				continue;

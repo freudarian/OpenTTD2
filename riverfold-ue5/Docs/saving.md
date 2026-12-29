@@ -40,7 +40,7 @@ In multiplayer the host first gives the command `Settle`. It ends undo for every
 
 A struct that is saved has one list `Fields`. It is used for the fingerprint, saving and loading.
 
-Version 2 has the kinds of roads and road vehicles. As long as nobody plays with saves that must stay, just change `Fields`. After the first version for players:
+Version 7 has renewal some months earlier or later, rules only for old vehicles, and groups that stay apart. Version 2 has the kinds of roads and road vehicles. As long as nobody plays with saves that must stay, just change `Fields`. After the first version for players:
 
 1. Add 1 to `SAVE_VERSION` in `archive.h`.
 2. Put a new field at the end: `a.Since(2, s.field)`. An older save gives it the value of a new struct.

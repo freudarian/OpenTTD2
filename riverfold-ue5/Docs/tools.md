@@ -37,7 +37,7 @@ Marks: `Line` has a width and may have arrows. `Area` has corners. `Circle` has 
 | `Points` 315 | click | page: on the ground, in the air | Waypoints for trains and road vehicles, buoys, and points for aircraft. A click on one renames it or takes it away. |
 | `Demolish` 316 | click | | The remove tool of the game. Only for `Removal`. |
 
-Good width for all of them: 460, in units of a screen that is 1080 high. `Beside` and `Airfield`: 620.
+Good width for all of them: 520, in units of a screen that is 1080 high. `Beside` and `Airfield`: 620.
 
 ## Designs beside a line
 
