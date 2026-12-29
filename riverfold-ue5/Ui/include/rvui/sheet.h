@@ -1,0 +1,245 @@
+// Riverfold: the shared form of all windows. A window is plain data: what to show, and what each click does.
+// Nothing here knows about pixels, fonts or Unreal. See Docs/windows.md.
+//
+//     Ask ask;                          // Which window, and how the player looks at it. The game keeps this.
+//     Sheet sheet = Make(world, ask);   // What to draw.
+//     a click on a button, a cell, a row or the title of a column gives an Act:
+//         send act.commands to the world; when act.go is set, ask = *act.go; when act.look is set, move the camera.
+//     a button whose `input` needs something: ask for that first, then act = button.then(given).
+//
+// These names are in namespace rvui, because rv has other things called Ask, Row and Part. Don't write `using namespace rvui`.
+#pragma once
+#include "rv/world.h"
+#include <array>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace rvui {
+
+using rv::Vec2;
+
+/** Every window has a fixed number. Never change one: the game may keep it. */
+enum class Window : uint16_t {
+	None = 0,
+	/* 1 to 99: vehicles. See vehicles.h. */
+	Fleet = 1, Vehicle = 2, Shed = 3, Shop = 4, Groups = 5, Replace = 6, Times = 7, Models = 8,
+	Orders = 9,                            ///< The game has this one itself. It is only here to be opened: about and kind say of which vehicle.
+	/* 100 to 199: for the maps thread. */
+	/* 200 to 299: for the models thread. */
+};
+
+/** How a player looks at a window. Equal questions about an equal world give equal answers. */
+struct Ask {
+	Window window = Window::None;
+	uint8_t company = 1, player = 0;       ///< Who looks. All commands are made for them.
+	uint32_t about = 0;                    ///< The vehicle, depot, town... that the window is about. 0: none, or all.
+	uint32_t other = 0;                    ///< A second thing, such as the train that new wagons go into.
+	uint8_t kind = 0;                      ///< What sort of thing `about` is, where numbers alone are not clear. For vehicles: Kind in vehicles.h.
+	int32_t tab = 0;                       ///< The page of the window.
+	int32_t from = 0, count = 24;          ///< Which rows of the long list: the game changes these when the wheel turns.
+	int32_t sort = 0;                      ///< The number of the column. 0: as the window likes best.
+	bool down = false;                     ///< The highest first.
+	std::string find;                      ///< Only rows with these letters.
+	std::vector<int32_t> filter;           ///< Choices of the filter buttons. Each window says what they mean.
+	std::vector<uint64_t> picked;          ///< Rows or cells that the player has chosen, by key. In order.
+	Vec2 eye;                              ///< Where the camera looks, for "the nearest first". The game fills it in before each Make. Not a reason to draw again.
+	int32_t Filter(size_t i) const { return i < this->filter.size() ? this->filter[i] : 0; } ///< 0: no choice.
+	Ask With(size_t i, int32_t value) const { Ask a = *this; if (a.filter.size() <= i) a.filter.resize(i + 1); a.filter[i] = value; a.from = 0; return a; }
+};
+
+/** The meaning of a colour. The game chooses the colour itself: Dim is soft, Title a head, Warning gold. */
+enum class Tone : uint8_t { Normal, Dim, Title, Good, Bad, Warning, Company, COUNT };
+/** What a number is, for sorting, bars and graphs. The text is always there already, so nobody has to use this. */
+enum class Measure : uint8_t { None, Count, Money, Percent, Speed, Metres, Tonnes, Days, Years, Seconds, COUNT }; ///< Money in cents, Speed in km/h.
+
+/** To move the camera. */
+struct Look {
+	Vec2 p;
+	double far = 500;                      ///< Metres from there.
+	uint32_t follow = 0;                   ///< Go on with this vehicle, until the player moves the camera. 0: stay there.
+	uint8_t kind = 0;                      ///< Of that vehicle, as in Ask.
+};
+
+/** What a click does. All of it, in this order. */
+struct Act {
+	std::vector<rv::Command> commands;     ///< When one is refused, tell its message, and do nothing more.
+	bool each = false;                     ///< The commands have nothing to do with each other: when one is refused, go on with the next. Tell the first message.
+	std::string done;                      ///< To tell when all went well and the last result had no message of its own. May be empty.
+	std::optional<Ask> go;                 ///< The window looks like this now, or another window opens.
+	bool about_new = false;                ///< Put the id of the last result in go->about: for what was just made.
+	std::optional<Look> look;
+	bool close = false;
+	bool Nothing() const { return this->commands.empty() && !this->go && !this->look && !this->close; }
+};
+
+/** What must be asked before a button can do its work. */
+enum class Need : uint8_t {
+	Nothing,
+	Text,        ///< Given::text. `text` is what stands there now.
+	Number,      ///< Given::number, from least to most in steps. `number` is what it is now. For Money in cents.
+	Pick,        ///< Given::number is the `value` of one of the options.
+	Sure,        ///< Yes or no: `question`. Only yes goes on.
+	Place,       ///< Given::place: a click on the map.
+	Vehicle,     ///< Given::id: a click on a vehicle, or on a row of a list of vehicles.
+	Station,     ///< Given::id: a click on a station.
+	COUNT
+};
+struct Option { int64_t value = 0; const char *icon = ""; std::string text{}; bool enabled = true; std::string why{}; bool now = false; int32_t colour = -1; }; ///< Now: what it is at this moment. Colour: a number in the palette for companies.
+struct Input {
+	Need need = Need::Nothing;
+	std::string question;                  ///< Above the field, or what to click on.
+	std::string text;
+	int64_t number = 0, least = 0, most = 0, step = 1;
+	Measure measure = Measure::None;
+	std::vector<Option> options;
+};
+struct Given { std::string text; int64_t number = 0; Vec2 place; uint32_t id = 0; };
+
+/** How a button looks. The game may show all of them as Normal. */
+enum class Shape : uint8_t {
+	Normal,
+	Main,        ///< What most players want here.
+	Danger,      ///< It takes something away.
+	Tab,         ///< One of the pages of the window. Tabs stand together in the first part.
+	Slider,      ///< For Need::Number: a bar with a value.
+	Arrows,      ///< For Need::Pick: the option of now between two arrows.
+	Field,       ///< For Need::Text: a field to write in.
+	COUNT
+};
+struct Button {
+	int32_t id = 0;                        ///< Stable, and unique in its window. In a row: unique in that row.
+	const char *icon = "";                 ///< Name of an art::Icon, or empty.
+	const char *badge = "";                ///< Name of an art::Badge, or empty.
+	std::string text;                      ///< On the button. May be empty when there is an icon.
+	std::string tip;                       ///< What it does.
+	bool enabled = true;
+	std::string why;                       ///< When it is not enabled: the reason. Show it below the tip.
+	bool pressed = false;                  ///< It is on, or it is the page that is shown.
+	Shape shape = Shape::Normal;
+	Act act;
+	Input input;                           ///< When it needs something, `act` is empty and `then` makes it.
+	std::function<Act(const Given &)> then;
+	Act Do(const Given &given = {}) const { return this->then ? this->then(given) : this->act; }
+};
+
+/** A portrait, for DrawFace of the models. */
+struct Face { std::array<uint8_t, rv::FACE_PARTS> parts{}; std::array<uint8_t, 2> colours{}; };
+struct Cell {
+	std::string text;
+	const char *icon = "";                 ///< Before the text.
+	Tone tone = Tone::Normal;
+	uint8_t company = 0;                   ///< For Tone::Company, and for icons with an accent.
+	int32_t colour = -1;                   ///< A spot in this colour of the palette for companies. -1: none.
+	double number = 0;
+	Measure measure = Measure::None;       ///< Not None: put it at the right side of its column.
+	std::optional<Face> face;
+	double share = -1;                     ///< 0 to 1: a bar behind or below the text. Below 0: none.
+	std::string tip;
+	uint64_t key = 0;                      ///< In a strip: what it is.
+	bool picked = false;
+	bool gap = false;                      ///< In a strip: a place between two things, where the picked ones can go. Small, or shown when something is dragged there.
+	int32_t length = 0;                    ///< In a strip: how long the thing is, in decimetres, to draw wagons to scale. 0: as the text.
+	std::optional<Act> act;                ///< A click on this cell. None: the click is for the row.
+};
+struct Row {
+	uint64_t key = 0;                      ///< Stable, so that the choice and the place in the list survive.
+	std::vector<Cell> cells;               ///< One for each column. In a strip: as many as you like.
+	std::vector<Button> buttons;           ///< At the right side, or when the pointer is on it.
+	bool picked = false;
+	int32_t depth = 0;                     ///< In a tree: how far to the right it begins.
+	std::optional<Act> act;                ///< A click on the row.
+};
+struct Column {
+	int32_t id = 0;                        ///< For Ask::sort. 0: cannot be sorted.
+	std::string title, tip;
+	std::string widest;                    ///< The longest text to expect, to measure its width.
+	bool grows = false;                    ///< It gets the room that is left.
+	bool right = false;                    ///< Numbers: at the right side.
+	int32_t sorted = 0;                    ///< 1: this column decides, upwards. -1: downwards.
+	std::optional<Act> act;                ///< A click on its title: sort, or the other way round.
+};
+struct Line { std::string name; Tone tone = Tone::Normal; uint8_t company = 0; std::vector<double> values; }; ///< A value that is not a number (NaN) leaves a hole.
+
+/** A piece of a window. They stand below each other. */
+struct Part {
+	enum class Kind : uint8_t {
+		Text,      ///< `rows` with one cell each: sentences, to be broken where they are too long.
+		Facts,     ///< `rows` with two cells: what, and how much.
+		Buttons,   ///< `buttons` beside each other, on a new line when there is no room.
+		Table,     ///< `columns` and `rows`. A part of a long list: rows `from` to `from` + rows.size() of `total`.
+		Strip,     ///< `rows` of things beside each other, such as the wagons of trains. The first cell of each row is its title.
+		Graph,     ///< `lines`: all have as many values, one for each of `along`.
+		COUNT
+	} kind = Kind::Text;
+	std::string title;                     ///< May be empty.
+	std::vector<Column> columns;
+	std::vector<Row> rows;
+	std::vector<Button> buttons;           ///< For the other kinds: beside the title.
+	int32_t from = 0, total = 0;
+	std::string empty;                     ///< What to say when there are no rows.
+	std::vector<Line> lines;
+	std::vector<std::string> along;        ///< Below the graph. Empty texts: nothing there.
+	Measure measure = Measure::None;       ///< Of the values.
+	bool bars = false;                     ///< Bars instead of lines.
+};
+
+struct Sheet {
+	std::string title;
+	const char *icon = "";
+	uint8_t company = 0;                   ///< Whose it is, for a band in its colour. 0: nobody's.
+	bool gone = false;                     ///< What it was about no longer exists: close it, or go to `back`.
+	std::optional<Ask> back;               ///< The window before it. None: only close.
+	std::vector<Part> parts;
+	int32_t from = 0;                      ///< Ask::from as it really is, when the list became shorter. Put it in your Ask.
+	uint64_t stamp = 0;                    ///< Changes when something that can be seen changes. Draw again only then.
+};
+
+/* ---------------------------------------------------------------- For the game */
+
+Sheet Make(const rv::World &world, const Ask &ask); ///< Any window. On a world that stands still: between two steps, or on a copy. An unknown window is `gone`.
+/** Changes only when the window would change. It is as quick as Make, because it is made of the same: when you want the sheet anyway, compare Sheet::stamp instead. */
+uint64_t Stamp(const rv::World &world, const Ask &ask);
+bool Slow(Window window);                  ///< Can take more than a millisecond in a large game: make it on a worker, some times in a second.
+
+/* ---------------------------------------------------------------- For who makes a window */
+
+/** Each group of windows gives a list of these. windows.cpp puts the lists together. */
+struct Maker { Window window; const char *name; Sheet (*make)(const rv::World &, const Ask &); bool slow = false; };
+
+std::string Cash(int64_t cents);           ///< "$ 1,250", "- $ 30"
+std::string Count(int64_t number);         ///< "12,500"
+std::string Percent(double share);         ///< 0.5: "50%"
+std::string Date(int32_t day);             ///< "3 Mar 1925", for a narrow column.
+std::string Clock(int64_t ticks);          ///< Real time at normal speed: "1:05"
+std::string Lower(const std::string &text);
+bool Found(const std::string &text, const std::string &find); ///< Without a difference between A and a. Nothing to find: always.
+const char *IconOf(rv::Cargo cargo);
+
+Cell Say(std::string text, Tone tone = Tone::Normal);
+Cell Number(double number, Measure measure, Tone tone = Tone::Normal); ///< With its text.
+Row Fact(std::string what, Cell much);
+Row Sentence(std::string text, Tone tone = Tone::Normal);
+Button Press(int32_t id, const char *icon, std::string text, std::string tip, Act act);
+Button Press(int32_t id, const char *icon, std::string text, std::string tip, Input input, std::function<Act(const Given &)> then);
+Button &Grey(Button &button, const std::string &why); ///< Not enabled when there is a reason.
+Act Send(const Ask &ask, std::vector<rv::Command> commands, std::string done = {});
+Act Go(Ask ask);
+template <class Command> rv::Command By(const Ask &ask, Command what) { return {ask.player, std::move(what), ask.company}; }
+
+/** For a long list. Fill `items` with what passes the filter, give for each column a number or a text to sort by, and it chooses the rows. */
+struct Item { uint64_t key; double number = 0; std::string text; };
+/** Sorts, corrects Ask::from, and leaves the items that can be seen. Equal ones stand in the order of their keys. */
+void Choose(std::vector<Item> &items, const Ask &ask, bool down, Part &part);
+/** The titles, with what a click on them does. */
+Column Title(const Ask &ask, int32_t id, std::string title, std::string widest, bool right = false, bool grows = false, std::string tip = {});
+Button Choice(int32_t id, const Ask &ask, size_t filter, const char *icon, std::string text, std::string tip, std::vector<Option> options); ///< A menu for one number of Ask::filter.
+Button Search(int32_t id, const Ask &ask, const std::string &what); ///< A field for Ask::find.
+bool Picked(const Ask &ask, uint64_t key);
+Ask Pick(Ask ask, uint64_t key);           ///< Chosen, or no longer chosen.
+uint64_t DigestOf(const Sheet &sheet);
+std::string Json(const Sheet &sheet);      ///< All that can be seen, for the tools that draw windows without the game.
+
+} // namespace rvui

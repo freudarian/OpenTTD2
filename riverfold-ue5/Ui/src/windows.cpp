@@ -1,0 +1,26 @@
+// Riverfold: all windows together. A new group of windows adds one line to Lists().
+#include "rvui/vehicles.h"
+
+namespace rvui {
+
+static std::vector<const std::vector<Maker> *> Lists()
+{
+	return {
+		&VehicleWindows(),
+	};
+}
+static const Maker *Of(Window window) { for (const auto *list : Lists()) for (const Maker &m : *list) if (m.window == window) return &m; return nullptr; }
+
+Sheet Make(const rv::World &world, const Ask &ask)
+{
+	const Maker *m = Of(ask.window);
+	Sheet s;
+	/* The test region has no companies, so there is nothing to show. */
+	if (m && world.Money()) s = m->make(world, ask); else s.gone = true;
+	s.stamp = DigestOf(s);
+	return s;
+}
+uint64_t Stamp(const rv::World &world, const Ask &ask) { return Make(world, ask).stamp; }
+bool Slow(Window window) { const Maker *m = Of(window); return m && m->slow; }
+
+} // namespace rvui
