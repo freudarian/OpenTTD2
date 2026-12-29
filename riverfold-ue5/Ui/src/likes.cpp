@@ -121,6 +121,7 @@ std::string TextOfLikes(const Taste &t)
 	put("move", t.steering.move, usual.steering.move); put("turn", t.steering.turn, usual.steering.turn); put("wheel", t.steering.wheel, usual.steering.wheel);
 	put("wheel-back", t.steering.wheel_back, usual.steering.wheel_back); put("tilt-back", t.steering.tilt_back, usual.steering.tilt_back);
 	put("units", int(t.style.units), int(usual.style.units)); put("days", int(t.style.days), int(usual.style.days)); put("thousands", int(t.style.groups), int(usual.style.groups));
+	put("save-every", t.save_every, usual.save_every); put("save-slots", t.save_slots, usual.save_slots);
 	put("sign-behind", t.style.behind, usual.style.behind); put("frames", t.frames, usual.frames);
 	if (t.style.sign != usual.style.sign) out += "sign = " + t.style.sign + "\n";
 	return out;
@@ -128,7 +129,7 @@ std::string TextOfLikes(const Taste &t)
 void ReadLikes(Taste &t, const std::string &text)
 {
 	const Taste usual;
-	t.orders = usual.orders; t.steering = usual.steering; t.style = usual.style; t.frames = usual.frames;
+	t.orders = usual.orders; t.steering = usual.steering; t.style = usual.style; t.frames = usual.frames; t.save_every = usual.save_every; t.save_slots = usual.save_slots;
 	std::istringstream all(text);
 	for (std::string line; std::getline(all, line);) {
 		while (!line.empty() && line.back() == '\r') line.pop_back();
@@ -143,6 +144,7 @@ void ReadLikes(Taste &t, const std::string &text)
 		auto yes = [&](const char *name, bool &on) { if (word == name && v < 2) on = v != 0; };
 		auto speed = [&](const char *name, int32_t &much) { if (word == name && v >= Steering::SLOWEST && v <= Steering::FASTEST) much = v; };
 		one("order-load", int(rv::Loading::COUNT), [&](int x) { t.orders.load = rv::Loading(x); }); one("order-place", 3, [&](int x) { t.orders.place = uint8_t(x); });
+		one("save-every", 1441, [&](int x) { t.save_every = x; }); if (word == "save-slots" && v >= 1 && v <= 10) t.save_slots = v;
 		one("edge", int(Steering::Edge::COUNT), [&](int x) { t.steering.edge = Steering::Edge(x); });
 		one("units", int(Style::Units::COUNT), [&](int x) { t.style.units = Style::Units(x); }); one("days", int(Style::Days::COUNT), [&](int x) { t.style.days = Style::Days(x); }); one("thousands", int(Style::Groups::COUNT), [&](int x) { t.style.groups = Style::Groups(x); });
 		yes("order-calls", t.orders.calls); yes("middle-turns", t.steering.middle); yes("wheel-back", t.steering.wheel_back); yes("tilt-back", t.steering.tilt_back); yes("sign-behind", t.style.behind); yes("frames", t.frames);

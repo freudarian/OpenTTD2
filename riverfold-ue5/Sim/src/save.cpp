@@ -156,6 +156,20 @@ bool ReadCard(const std::vector<uint8_t> &bytes, SaveCard &out, std::string &pro
 	return true;
 }
 
+bool NameSave(std::vector<uint8_t> &bytes, const std::string &name, std::string &problem)
+{
+	SaveCard card;
+	if (!ReadCard(bytes, card, problem)) return false;
+	card.name = name;
+	Saver s;
+	s(card);
+	std::vector<uint8_t> out(bytes.begin(), bytes.begin() + long(FIRST));
+	Section(out, "card", s.bytes);
+	out.insert(out.end(), bytes.begin() + long(FIRST + HEAD + size_t(WholeAt(bytes, FIRST + 4, 8))), bytes.end());
+	bytes = std::move(out);
+	return true;
+}
+
 std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel &parallel, std::string &problem, const MapProgress &progress, std::shared_ptr<const MapPlan> known)
 {
 	SaveCard card;

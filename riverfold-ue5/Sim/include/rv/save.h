@@ -66,6 +66,8 @@ struct SaveCard {
 std::vector<uint8_t> Pack(const Frozen &game, SaveCard card, uint8_t company, const Parallel &parallel);
 /** Reads only the card. The bytes may stop after it. False with a sentence for the player. */
 bool ReadCard(const std::vector<uint8_t> &bytes, SaveCard &out, std::string &problem);
+/** Another name on the card. Nothing else is touched. False with a sentence for the player. */
+bool NameSave(std::vector<uint8_t> &bytes, const std::string &name, std::string &problem);
 /** Makes the game again. Null with a sentence for the player. @param known A map that is already in memory. It is used if it is the same one. */
 std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel &parallel, std::string &problem, const MapProgress &progress = {}, std::shared_ptr<const MapPlan> known = nullptr);
 

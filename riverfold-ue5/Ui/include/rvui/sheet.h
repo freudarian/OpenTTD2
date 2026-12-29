@@ -44,6 +44,7 @@ enum class Window : uint16_t {
 	Tools = 300, ChangeTrack = 301, ChangeRoad = 302, ChangeBridge = 303, ClearArea = 304, Crossing = 305, CloseTrack = 306, ShapeLand = 307, Trees = 308,
 	Land = 309, Signs = 310, River = 311, Beside = 312, Improve = 313, Airfield = 314, Points = 315, Demolish = 316,
 	Music = 317,                           ///< The small player. See music.h.
+	Saves = 118,                           ///< Saved games. Only from GameLoop::Make: see loop.h.
 	Keys = 319,                            ///< See keys.h.
 	/* And the game itself. See game.h. */
 	Settings = 207, Here = 208, Story = 209, Page = 210, Scripts = 211, Rivals = 212, Scenario = 213, GoalMaker = 214, PageMaker = 215, AddOns = 216, Languages = 217, Creative = 218,
@@ -92,6 +93,8 @@ struct Taste {
 	int32_t music_loud = 5;                ///< From 0 to LOUDEST.
 	std::vector<int32_t> own;              ///< Only these of rv::Songs(), in order. Empty: all. For MusicWish::own.
 	std::array<int32_t, size_t(rv::SoundGroup::COUNT)> loud{10, 10, 10, 10, 10}; ///< Of each group of sounds.
+	int32_t save_every = 10;               ///< Minutes between saving by itself. 0: only when a game is left. For GameLoop::Likes().
+	int32_t save_slots = 3;                ///< So many of those are kept, 1 to 10.
 	bool dark = false;                     ///< The evening colours of the windows. Light paper is usual.
 	std::array<See, size_t(Thing::COUNT)> see{};
 	bool near_mouse = true;                ///< While building, trees and houses near the mouse fade by themselves.

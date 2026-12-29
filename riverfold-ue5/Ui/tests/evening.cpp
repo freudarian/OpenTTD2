@@ -1,5 +1,6 @@
 // Riverfold: whole evenings: the menu, continue, saving, loading, open to others, a guest who leaves, and back to the menu.
 #include "look.h"
+#include "rvui/likes.h"
 #include "rvui/loop.h"
 
 namespace rvui {
@@ -316,6 +317,111 @@ static void TestAddOns()
 	Until({&s}, [&] { return s.g.MayClose(); });
 }
 
+static const Button *Find(const Sheet &s, const std::string &text) { for (const Part &p : s.parts) for (const Button &b : p.buttons) if (b.text == text) return &b; return nullptr; }
+/** Presses a button, as the game does. */
+static std::string Click(Seat &s, Ask &ask, const std::string &text, const Given &given = {})
+{
+	const Sheet sheet = s.g.Make(ask);
+	const Button *b = Find(sheet, text);
+	if (!b) return "no button " + text;
+	if (!b->enabled) return b->why;
+	const Act act = b->Do(given);
+	const std::string no = act.run ? act.run() : "";
+	if (no.empty() && act.go) ask = *act.go;
+	if (act.taste) { ask.taste = std::make_shared<const Taste>(*act.taste); s.g.Likes(*act.taste); }
+	return no;
+}
+static const Part &Table(const Sheet &s) { for (const Part &p : s.parts) if (p.kind == Part::Kind::Table) return p; return s.parts.at(0); }
+
+/** The window for saved games. */
+static void TestSaves()
+{
+	const fs::path folder = Empty("window");
+	Seat s(folder);
+	Ask ask;
+	ask.window = Window::Saves;
+	Check(Wrong(s.g.Make(ask), ask).empty() && !Find(s.g.Make(ask), "Save this game"), "without a world " + Wrong(s.g.Make(ask), ask));
+	s.g.New(Small(3));
+	Idle(s);
+	ask.taste = std::make_shared<const Taste>();
+	s.g.Do(Rename(s, "Evening Lines"));
+	std::vector<uint64_t> prints;
+	Given g;
+	for (const char *name : {"First", "Second one", "Third"}) {
+		Play(s, 30);
+		g.text = name;
+		const std::string no = Click(s, ask, "Save this game", g);
+		prints.push_back(s.Print());
+		Idle(s);
+		if (!no.empty()) Check(false, no);
+	}
+	Check(!Click(s, ask, "Save this game", g).empty(), "the same name is not saved over by accident");
+	Sheet sheet = s.g.Make(ask);
+	Check(Wrong(sheet, ask).empty() && Table(sheet).rows.size() == 3 && Table(sheet).total == 3 && Table(sheet).rows[0].cells[1].text == "Evening Lines", "three games " + Wrong(sheet, ask), double(Table(sheet).rows.size()));
+	ask.sort = 1;
+	Check(Table(s.g.Make(ask)).rows[1].cells[0].text == "Second one", "sorted by name");
+	ask.find = "SECOND";
+	sheet = s.g.Make(ask);
+	Check(Table(sheet).rows.size() == 1, "searching");
+	ask = *Table(sheet).rows[0].act->go;
+	ask.find.clear();
+	sheet = s.g.Make(ask);
+	Check(Wrong(sheet, ask).empty() && Find(sheet, "Delete") && Find(sheet, "Load") && sheet.parts.size() == 6 && s.g.PictureOf(ask.picked.at(0)), "its details " + Wrong(sheet, ask), double(sheet.parts.size()));
+
+	/* Another name: the same game, as old as it was, and the file goes along. */
+	const std::string newest = s.g.Saves()[0].file;
+	g.text = "Zweite: Fahrt";
+	Check(Click(s, ask, "Another name", g).empty() && s.g.Saves().size() == 3 && s.g.Saves()[0].file == newest, "another name:" + s.All());
+	bool there = false;
+	for (const SavedGame &x : s.g.Saves()) there |= x.card.name == g.text && x.problem.empty() && x.card.company == "Evening Lines";
+	Check(there && !fs::exists(folder / "Second one.riverfold") && !fs::exists(folder / "Second one.players"), "nothing of the old name is left");
+	ask.find = "fahrt";
+	ask = *Table(s.g.Make(ask)).rows[0].act->go;
+	Check(Click(s, ask, "Load").empty() && Idle(s) && s.Print() == prints[1], "and it loads");
+	const std::string from = s.g.From();
+	Play(s, 20);
+	Check(Click(s, ask, "Save over it").empty(), "saving over it");
+	const uint64_t now = s.Print();
+	Play(s, 20);
+	Idle(s);
+	Check(Click(s, ask, "Load").empty() && Idle(s) && s.Print() == now && s.g.From() == from, "gives the newer one");
+	const size_t before = s.g.Saves().size();
+	Check(Click(s, ask, "Delete").empty() && s.g.Saves().size() == before - 1, "deleted", double(before));
+
+	/* How often by itself, and how many are kept. */
+	g.number = 2;
+	Check(Click(s, ask, "Every 10 minutes", g).empty() && s.g.together.save_every == 2, "every two minutes");
+	g.number = 2;
+	Click(s, ask, "Keep 3", g);
+	for (int i = 0; i < 4; i++) { s.g.Do(Rename(s, "Line " + std::to_string(i))); for (int k = 0; k < 130; k++) s.Frame(1); Idle(s); }
+	int slots = 0;
+	for (const SavedGame &x : s.g.Saves()) slots += x.file.starts_with("autosave-") && x.card.company.starts_with("Line ");
+	Check(slots == 2, "the last two are kept", slots);
+	g.number = 0;
+	Check(Click(s, ask, "Every 2 minutes", g).empty(), "and never");
+	const int64_t last = s.g.Saves()[0].written;
+	s.g.Do(Rename(s, "Quiet Lines"));
+	for (int k = 0; k < 200; k++) s.Frame(1);
+	Idle(s);
+	Check(s.g.Saves()[0].written == last, "then it does not");
+	Taste read;
+	ReadLikes(read, TextOfLikes(*ask.taste));
+	Check(read.save_every == 0 && read.save_slots == 2, "the choice is kept");
+
+	/* A file that is no game. */
+	std::ofstream(folder / "Broken.riverfold", std::ios::binary) << "nonsense";
+	Seat t(folder);
+	t.g.Start();
+	Idle(t);
+	Ask look;
+	look.window = Window::Saves; look.sort = 1; look.find = "broken";
+	sheet = t.g.Make(look);
+	Check(Table(sheet).rows.size() == 1, "a damaged file is in the list");
+	look = *Table(sheet).rows[0].act->go;
+	sheet = t.g.Make(look);
+	Check(Wrong(sheet, look).empty() && !Find(sheet, "Load")->enabled && Click(t, look, "Delete").empty() && !fs::exists(folder / "Broken.riverfold"), "it can only be deleted " + Wrong(sheet, look));
+}
+
 /** Somebody who clicks on everything, in any order. */
 static void TestWild(uint32_t seed)
 {
@@ -369,7 +475,7 @@ int main(int argc, char **argv)
 {
 	std::setvbuf(stdout, nullptr, _IOLBF, 0);
 	using namespace rvui;
-	const std::pair<const char *, std::function<void()>> parts[] = {{"alone", TestAlone}, {"together", TestTogether}, {"addons", TestAddOns}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}};
+	const std::pair<const char *, std::function<void()>> parts[] = {{"alone", TestAlone}, {"together", TestTogether}, {"addons", TestAddOns}, {"saves", TestSaves}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}};
 	for (const auto &[name, run] : parts) if (argc < 2 || !std::strcmp(argv[1], name)) run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

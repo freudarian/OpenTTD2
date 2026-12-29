@@ -206,6 +206,12 @@ void Together::Took(const FileNote &note, std::vector<uint8_t> bytes)
 
 void Together::Update(double seconds)
 {
+	if (const int32_t every = std::clamp(this->save_every, 0, 1440); this->host && !this->inside && this->host->Room().rules.keep_every != every) {
+		on::HouseRules rules = this->host->Room().rules;
+		rules.keep_every = every;
+		std::string no;
+		this->host->Look({on::Manage::What::Rules, 0, 0, "", rules}, &no);
+	}
 	for (auto w = this->works.begin(); w != this->works.end();) if (*w->over) { w->thread.join(); w = this->works.erase(w); } else ++w;
 
 	this->wire.Poll({

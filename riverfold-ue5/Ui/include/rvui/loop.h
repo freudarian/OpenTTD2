@@ -54,6 +54,9 @@ public:
 	void QuickSave();
 	void QuickLoad();
 	void Remove(const std::string &file);  ///< Deletes a saved game.
+	void Rename(const std::string &file, const std::string &name); ///< Also a way to keep one that the game made by itself.
+	void Over(const std::string &file);    ///< Saves in the place of this one, under the same name.
+	void Likes(const Taste &taste);        ///< How often it saves by itself. Call it at the start, and after each Act::taste.
 	void Cancel();                         ///< Stops making or loading a world, and stops asking to join.
 	void Host();                           ///< Lets others in, with the choices of the window Play.
 	void Join(const std::string &address);
@@ -93,14 +96,16 @@ public:
 		bool guest = false;                ///< "Leave this game" instead of "Save and quit".
 	};
 	Menu Offers() const;
+	Sheet Make(const Ask &ask);           ///< Every window: those of `together`, and the saved games. Also in the menu.
 	const std::vector<SavedGame> &Saves() const { return this->saves; } ///< The newest first.
+	const std::vector<uint8_t> *PictureOf(uint64_t key) const; ///< For a Cell with `picture` in the window Saves: a PNG. Null: none.
 	const std::string &From() const { return this->from; } ///< The saved game that the world of now came from. Empty: a new one, or somebody else's.
 	bool Touched() const;                  ///< Something has happened in it since it was loaded or saved.
 	bool MayClose() const { return this->closing && !this->writing && this->line.empty(); } ///< After Quit: the program can end now.
 
 	static std::string FileFor(const std::string &name); ///< A name that every computer can write. Empty when nothing is left of it.
 
-	static constexpr int AUTOSAVES = 3;
+	static constexpr int MOST_SLOTS = 10;
 	static constexpr const char *AUTOSAVE = "autosave", *QUICK = "quick", *LAST = "last game", *END = ".riverfold";
 
 private:
@@ -141,6 +146,7 @@ private:
 	std::string from;
 	std::string file_next, name_next;      ///< For the next call of `keep`. Empty: it saves by itself.
 	bool tell_next = false, kept = false;
+	int slots = 3;                         ///< Of saves by itself.
 	int slot = 0;                          ///< Of the last save by itself, from 1.
 	uint32_t number = 0;
 	uint64_t clean = 0;                    ///< The step at which the world was the same as in `from`.
@@ -154,6 +160,9 @@ private:
 	void Open(Window window);
 	void Read();
 	std::filesystem::path PathOf(const std::string &file) const;
+	std::string Called() const;            ///< The usual name for a game of now.
+	std::string InUse(const std::string &file) const;
+	Sheet MakeSaves(const Ask &ask);
 	std::string FreeFile(const std::string &name) const;
 	void Keep(std::shared_ptr<const rv::Frozen> game, std::vector<uint8_t> book);
 	bool SaveAs(const std::string &file, const std::string &name, bool tell);
