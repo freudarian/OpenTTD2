@@ -116,6 +116,8 @@ Sheet MakeIndustry(const World &w, const Ask &ask)
 			std::string from;
 			for (Works maker : MakersOf(slots.in[k], climate)) from += (from.empty() ? "It comes from: " : ", ") + std::string(SpecOf(maker).name);
 			c.tip = from;
+			c.act = Go(OpenAt(ask, Window::Chain, uint32_t(slots.in[k]) + 1));
+			c.act->go->other = i.id;
 			r.cells = {c, stock(i.in[k], MostIn(i.kind, int(k))), Number(last.got[k], Measure::Count)};
 			in.rows.push_back(r);
 		}
@@ -135,6 +137,8 @@ Sheet MakeIndustry(const World &w, const Ask &ask)
 			for (Works taker : TakersOf(slots.out[k], climate)) to += (to.empty() ? "Who takes it: " : ", ") + std::string(SpecOf(taker).name);
 			if (TownTakes(slots.out[k])) to += to.empty() ? "Who takes it: towns" : ", towns";
 			c.tip = to;
+			c.act = Go(OpenAt(ask, Window::Chain, uint32_t(slots.out[k]) + 1));
+			c.act->go->other = i.id;
 			r.cells = {c, stock(i.out[k], MostOut(i.kind, int(k))), Number(last.made[k], Measure::Count), Number(last.taken[k], Measure::Count, last.made[k] ? Share(int(int64_t(last.taken[k]) * 100 / last.made[k])) : Tone::Dim)};
 			out.rows.push_back(r);
 		}
@@ -170,6 +174,68 @@ Sheet MakeIndustry(const World &w, const Ask &ask)
 	below.kind = Part::Kind::Buttons;
 	if (i.site) below.buttons.push_back(Press(10, "Place", "", "Show it", Show(i.site->Middle(), 500)));
 	s.parts.push_back(below);
+	return s;
+}
+
+/* Ask::about: one more than the cargo. Ask::other: the industry where the player came from, for the way back. */
+Sheet MakeChain(const World &w, const Ask &ask)
+{
+	const Economy &e = *w.Money();
+	const Climate climate = Climate(e.settings[Setting::Climate]);
+	Sheet s;
+	s.company = ask.company; s.icon = "Goods";
+	s.back = ask.other ? OpenAt(ask, Window::Industry, ask.other) : OpenAt(ask, Window::Industries);
+	if (!ask.about || int64_t(ask.about) > CargosEnd() || Cargo(ask.about - 1) == NOTHING) { s.gone = true; return s; }
+	const Cargo kind = Cargo(ask.about - 1);
+	s.title = Capital(SpecOf(kind).name); s.icon = IconOf(kind);
+	auto link = [&](Cargo c) { Ask a = OpenAt(ask, Window::Chain, uint32_t(c) + 1); a.other = ask.other; return a; };
+	/* Before and after it: one row for each kind of industry, with cargo that can be clicked. */
+	auto side = [&](const std::vector<Works> &all, bool makers) {
+		Part p;
+		p.kind = Part::Kind::Table; p.title = makers ? "Who makes it" : "Who takes it"; p.empty = makers ? "No industry makes it." : "No industry takes it.";
+		p.columns = {Title(ask, 0, "Industry", "Upper Longbridge coal mine", false, true), Title(ask, 0, makers ? "Made" : "Got", "10,000", true, false, "Last month"), Title(ask, 0, makers ? "Taken away" : "In store", "10,000", true)};
+		for (Works works : all) {
+			const std::vector<Cargo> others = makers ? NeedsOf(works, climate) : SlotsOf(works).out;
+			Row head;
+			head.key = uint64_t(works) + 1;
+			head.cells = {Say(Capital(SpecOf(works).name), Tone::Title), Say(""), Say("")};
+			for (size_t k = 0; k < others.size() && k < 4; k++) {
+				Button b = Press(int32_t(k) + 1, IconOf(others[k]), Capital(SpecOf(others[k]).name), makers ? "It needs this" : "It makes this of it", Go(link(others[k])));
+				head.buttons.push_back(b);
+			}
+			p.rows.push_back(std::move(head));
+			for (auto &[id, i] : e.industries) {
+				if (i.kind != works || i.gone) continue;
+				const Slots &slots = SlotsOf(works);
+				const int at = makers ? slots.Out(kind) : slots.In(kind);
+				if (at < 0) continue;
+				p.total++;
+				if (p.total > 60) continue;    // Enough to look at. The list of industries has all, with a filter for this cargo.
+				const Industry::Month last = i.past.empty() ? Industry::Month() : i.past.back();
+				Row r;
+				r.key = uint64_t(id) << 16; r.depth = 1;
+				r.cells = {Say(i.name), Number(makers ? last.made[size_t(at)] : last.got[size_t(at)], Measure::Count), Number(makers ? last.taken[size_t(at)] : i.in[size_t(at)], Measure::Count)};
+				r.act = Go(OpenAt(ask, Window::Industry, id));
+				if (i.site) r.buttons.push_back(Press(1, "Place", "", "Show " + i.name, Show(i.site->Middle(), 500)));
+				p.rows.push_back(std::move(r));
+			}
+		}
+		p.total = int32_t(p.rows.size());
+		return p;
+	};
+	Part what;
+	const std::vector<Works> makers = MakersOf(kind, climate), takers = TakersOf(kind, climate);
+	const bool everybody = kind == Cargo::People || kind == Cargo::Mail;
+	if (everybody) what.rows.push_back(Sentence("It comes from the houses of towns, and goes to other towns."));
+	else if (TownTakes(kind)) what.rows.push_back(Sentence(takers.empty() ? "Towns take it." : "Towns take it too."));
+	Part more;
+	more.kind = Part::Kind::Buttons;
+	more.buttons.push_back(Press(1, "List", "All industries with it", "The list of industries that make it or need it", Go(OpenAt(ask, Window::Industries).With(1, int32_t(ask.about)))));
+	more.buttons.push_back(Press(2, "Station", "My stations with it", "Your stations where it is collected", Go(OpenAt(ask, Window::Stations).With(1, int32_t(ask.about)))));
+	if (!what.rows.empty()) s.parts.push_back(what);
+	s.parts.push_back(more);
+	if (!makers.empty() || !everybody) s.parts.push_back(side(makers, true));
+	if (!takers.empty() || (!everybody && !TownTakes(kind))) s.parts.push_back(side(takers, false));
 	return s;
 }
 

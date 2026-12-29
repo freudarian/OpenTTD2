@@ -48,8 +48,9 @@ Write `rvui::` before the names, and no `using namespace rvui`: the rules have o
 | `Industry` | `about` | What it needs and makes, stores, history, who comes. |
 | `NewIndustry` | | Every kind with its price: build it at a click on the map, or search for a mine. |
 | `News` | `tab`, `filter` | The list of the past, and which news opens the newspaper. After each click give `WishOf(ask, group)` to `NewsDesk::choice`, and keep the filter between games. |
-| `Stations` | `filter`: which, cargo | Own stations, others, a poor rating. Who may stop at one's own ones. |
-| `Station` | `about`, `tab`: cargo + 1 | What waits and where to, the rating with its reasons and history, lines with their times. Rename, move the name, another look, serve one industry. |
+| `Chain` | `about`: cargo + 1 | One cargo: who makes it of what, who takes it and makes what of it. A click on cargo in `Industry` opens it. |
+| `Stations` | `filter`: which, cargo, kind of stop | Own stations, others, a poor rating. Who may stop at one's own ones. |
+| `Station` | `about`, `tab`: cargo + 1 | What waits and where to, the rating with its reasons and history, lines with their times. Rename, move the name, another look, serve one industry, close an airport. `filter` 0: goals or origins. |
 | `Play`, `Players`, `Chat`, `HouseRules` | | Only from `rvui::Together::Make`: see together.md. |
 | `Company` | `about`, `tab` | `about` 0: the own company, with name, manager, headquarters, loan and colours of every kind of vehicle. Another one: share tracks and stations, give money, buy it. Tabs: `CompanyTab`. |
 | `FaceMaker` | `filter` | Ten parts of the face with arrows, by chance, keep. Nothing is sent before Keep. |

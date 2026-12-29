@@ -56,7 +56,9 @@ Sheet MakeTowns(const World &w, const Ask &ask)
 	const Towns &all = *w.Cities();
 	const int32_t day = w.Money()->clock.day;
 	Sheet s;
-	s.title = "Towns (" + Count(int64_t(all.list.size())) + ")"; s.icon = "Towns"; s.company = ask.company;
+	int64_t everybody = 0;
+	for (auto &[id, t] : all.list) everybody += t.people;
+	s.title = "Towns (" + Count(int64_t(all.list.size())) + ", " + Count(everybody) + " people)"; s.icon = "Towns"; s.company = ask.company;
 	Part tools;
 	tools.kind = Part::Kind::Buttons;
 	tools.buttons.push_back(Search(1, ask, "a town"));
@@ -245,7 +247,7 @@ const std::vector<Maker> &PlaceWindows()
 {
 	static const std::vector<Maker> list{
 		{Window::Towns, "Towns", MakeTowns}, {Window::Town, "Town", MakeTown}, {Window::Building, "Building", MakeBuilding}, {Window::Districts, "Districts", MakeDistricts}, {Window::District, "District", MakeDistrict},
-		{Window::Industries, "Industries", MakeIndustries}, {Window::Industry, "Industry", MakeIndustry}, {Window::NewIndustry, "New industry", MakeNewIndustry}, {Window::News, "News", MakeNews}, {Window::Station, "Station", MakeStation}, {Window::Stations, "Stations", MakeStations},
+		{Window::Industries, "Industries", MakeIndustries}, {Window::Industry, "Industry", MakeIndustry}, {Window::NewIndustry, "New industry", MakeNewIndustry}, {Window::News, "News", MakeNews}, {Window::Station, "Station", MakeStation}, {Window::Stations, "Stations", MakeStations}, {Window::Chain, "Cargo", MakeChain},
 	};
 	return list;
 }

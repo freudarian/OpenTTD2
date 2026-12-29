@@ -104,6 +104,8 @@ static void TestPlaces()
 		Check(w.Cities()->districts.back().wish == Wish::Workshops && w.Cities()->districts.back().floors == 4, "and the town knows it");
 		Press(w, ButtonOf(Make(w, ask), 23), ask, "removing it");
 	}
+	for (int c = 0; c < CargosEnd(); c++) if (Cargo(c) != NOTHING) { Ask a = For(Window::Chain, uint32_t(c) + 1); const Sheet s = Make(w, a); const std::string bad = Wrong(s, a); if (!bad.empty() || s.gone) Check(false, "cargo " + std::to_string(c) + ": " + bad); }
+	Look(w, For(Window::Chain, uint32_t(Cargo::Steel) + 1), "chain");
 	/* Stations: of a rival, seen by that company. */
 	const Station *stop = nullptr;
 	for (auto &[sid, t] : w.Stops()->all) if (t.company == 2 && !t.part_of && (!stop || t.rated.size() > stop->rated.size())) stop = &t;
@@ -129,6 +131,8 @@ static void TestPlaces()
 		const Sheet s = Make(w, ask);
 		if (const Button *b = ButtonOf(s, 5); b->enabled) { g.number = b->input.options.back().value; Press(w, b, ask, "another look", g); }
 		if (const Button *b = ButtonOf(s, 6)) { g.number = b->input.options.back().value; Press(w, b, ask, "only one industry", g); Check(w.Stops()->all.at(at).only == uint32_t(g.number), "and it is so"); }
+		{ Ask a = For(Window::Station, at).With(0, 1); Look(w, a, "station-from", false); }
+		for (int f = 1; f < 6; f++) { Ask a = For(Window::Stations).With(2, f).With(0, 2); const std::string bad = Wrong(Make(w, a), a); if (!bad.empty()) Check(false, bad); }
 		ask = For(Window::Stations);
 		Press(w, ButtonOf(Make(w, ask), 101), ask, "sharing stations");
 		Check(w.Stops()->MayStop(at, 1) && ButtonOf(Make(w, ask), 101)->pressed, "the other may stop there now");

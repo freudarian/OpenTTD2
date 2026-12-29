@@ -49,7 +49,14 @@ Sheet MakeStations(const World &w, const Ask &ask)
 	std::vector<Option> cargo{{0, "", "All cargo"}};
 	for (int c = 0; c < std::min(CargosEnd(), 64); c++) if (used >> c & 1) cargo.push_back({c + 1, IconOf(Cargo(c)), Capital(SpecOf(Cargo(c)).name)});
 	tools.buttons.push_back(Choice(3, ask, 1, "Goods", "All cargo", "Only stations with this cargo", cargo));
+	tools.buttons.push_back(Choice(4, ask, 2, "Station", "Every kind", "Only stations with such a stop", {{0, "", "Every kind"}, {1, "Train", "Trains"}, {2, "Bus", "Buses and trams"}, {3, "Truck", "Trucks"}, {4, "Ship", "Ships"}, {5, "Aircraft", "Aircraft"}}));
 	s.parts.push_back(tools);
+	std::vector<uint32_t> such;            // Those with the chosen kind of stop.
+	if (ask.Filter(2)) {
+		const LayoutPtr plan = all.Plan();
+		for (auto &[id, b] : plan->berths) if (int(b.kind) == ask.Filter(2) - 1) such.push_back(b.station);
+		std::sort(such.begin(), such.end());
+	}
 
 	Part list;
 	list.kind = Part::Kind::Table; list.empty = ask.Filter(0) == 0 && ask.find.empty() && !ask.Filter(1) ? "You have no stations yet." : "No station fits this choice.";
@@ -73,6 +80,7 @@ Sheet MakeStations(const World &w, const Ask &ask)
 	for (auto &[id, t] : all.all) {
 		if (t.part_of || !Found(t.name, ask.find)) continue;
 		const int32_t which = ask.Filter(0);
+		if (ask.Filter(2) && !std::binary_search(such.begin(), such.end(), id)) continue;
 		if (which == 1 ? !all.MayStop(id, ask.company) : which != 2 && t.company != ask.company) continue;
 		const Station *own = Own(all, t, ask.company);
 		if (const int32_t c = ask.Filter(1); c > 0 && (!own || !own->rated.contains(Cargo(c - 1)))) continue;
@@ -183,6 +191,14 @@ Sheet MakeStation(const World &w, const Ask &ask)
 		b.shape = Shape::Arrows;
 		what.buttons.push_back(Grey(b, no));
 	}
+	/* An airport can take nobody for a while. */
+	const LayoutPtr plan = all.Plan();
+	if (w.Air()) for (auto &[id, slab] : plan->slabs) if (slab.station == t.id && slab.field.size) {
+		const bool closed = w.Air()->closed.contains(id);
+		Button b = Press(200 + int32_t(id), closed ? "Closed" : "Airport", closed ? "Closed for landings" : "Open for landings", closed ? "Let aircraft land again" : "Let nobody land for now. Aircraft on the ground may leave", Send(ask, {By(ask, PlaneCommand{CloseAirport{id, !closed}})}));
+		b.pressed = closed;
+		what.buttons.push_back(Grey(b, no));
+	}
 	s.parts.push_back(what);
 
 	/* What waits, one row for each kind. A click shows more about it. */
@@ -212,23 +228,30 @@ Sheet MakeStation(const World &w, const Ask &ask)
 		for (const Stations::Pull &p : all.ReasonsOf(*own, kind, e.clock.tick)) why.rows.push_back(Fact(p.name, Say((p.points > 0 ? "+" : "") + std::to_string(p.points / 10) + "%", p.points > 0 ? Tone::Good : p.points < 0 ? Tone::Bad : Tone::Dim)));
 		s.parts.push_back(why);
 
-		/* Where it wants to go. */
+		/* Where it wants to go, or in filter 0 where it came from. */
+		const bool origin = ask.Filter(0) == 1;
 		std::map<uint32_t, int64_t> goals;
-		for (const Packet &p : own->waiting.packets) if (p.kind == kind) goals[p.goal ? Stations::PlaceOf(p.goal) : 0] += p.amount;
-		if (goals.size() > 1 || (goals.size() == 1 && goals.begin()->first)) {
+		for (const Packet &p : own->waiting.packets) if (p.kind == kind) { const uint32_t o = origin ? (p.left < 0 ? t.id : p.station) : p.goal; goals[o ? Stations::PlaceOf(o) : 0] += p.amount; }
+		if (!goals.empty()) {
+			Part way;
+			way.kind = Part::Kind::Buttons;
+			way.buttons.push_back(Choice(20, ask, 0, "Flows", "Where it goes", "Look at the goals of what waits, or at where it came from", {{0, "Next", "Where it goes"}, {1, "Back", "Where it came from"}}));
+			s.parts.push_back(way);
 			std::vector<std::pair<uint32_t, int64_t>> order(goals.begin(), goals.end());
 			std::stable_sort(order.begin(), order.end(), [](const auto &a, const auto &b) { return a.second > b.second; });
 			Part to;
-			to.kind = Part::Kind::Table; to.title = of + ": where it wants to go"; to.empty = "Nothing waits.";
-			to.columns = {Title(ask, 0, "To", "Upper Longbridge North", false, true), Title(ask, 0, "Waiting", "10,000", true), Title(ask, 0, "Travel time", "100:00", true, false, "With waiting and changing, at normal speed")};
+			to.kind = Part::Kind::Table; to.title = of + (origin ? ": where it came from" : ": where it wants to go"); to.empty = "Nothing waits.";
+			to.columns = {Title(ask, 0, origin ? "From" : "To", "Upper Longbridge North", false, true), Title(ask, 0, "Waiting", "10,000", true)};
+			if (!origin) to.columns.push_back(Title(ask, 0, "Travel time", "100:00", true, false, "With waiting and changing, at normal speed"));
 			to.total = int32_t(order.size());
 			for (size_t k = 0; k < order.size() && k < 12; k++) {
 				const uint32_t goal = order[k].first;
-				const int64_t way = goal ? all.WayFrom(own->id, goal, kind) : -1;
+				const int64_t ticks = goal && !origin ? all.WayFrom(own->id, goal, kind) : -1;
 				Row row;
 				row.key = uint64_t(goal) + 1;
-				row.cells = {goal ? Say(StopName(all, goal)) : Say("Anywhere"), Number(double(order[k].second), Measure::Count), !goal ? Say("") : way < 0 ? Say("no way", Tone::Bad) : Say(Clock(way))};
-				if (all.all.contains(goal)) row.act = Go(OpenAt(ask, Window::Station, goal));
+				row.cells = {goal == t.id ? Say("Here") : goal ? Say(StopName(all, goal)) : Say("Anywhere"), Number(double(order[k].second), Measure::Count)};
+				if (!origin) row.cells.push_back(!goal ? Say("") : ticks < 0 ? Say("no way", Tone::Bad) : Say(Clock(ticks)));
+				if (goal != t.id && all.all.contains(goal)) row.act = Go(OpenAt(ask, Window::Station, goal));
 				to.rows.push_back(std::move(row));
 			}
 			s.parts.push_back(to);
@@ -240,6 +263,12 @@ Sheet MakeStation(const World &w, const Ask &ask)
 			int back = int(one->ratings.size());
 			for (int32_t v : one->ratings) { graph.lines[0].values.push_back(v / 1000.0); graph.along.push_back(back % 12 == 0 ? std::to_string(back / 12) + (back == 12 ? " year ago" : " years ago") : ""); back--; }
 			s.parts.push_back(graph);
+			Part pile;
+			pile.kind = Part::Kind::Graph; pile.title = of + ": waiting"; pile.measure = Measure::Count;
+			pile.lines = {{"Waiting", Tone::Normal, 0, {}}};
+			for (int32_t v : one->piles) pile.lines[0].values.push_back(v);
+			pile.along = graph.along;
+			if (one->piles.size() == one->ratings.size()) s.parts.push_back(pile);
 		}
 	}
 

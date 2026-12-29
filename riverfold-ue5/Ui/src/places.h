@@ -12,6 +12,7 @@ Sheet MakeDistrict(const rv::World &w, const Ask &ask);
 Sheet MakeIndustries(const rv::World &w, const Ask &ask);
 Sheet MakeIndustry(const rv::World &w, const Ask &ask);
 Sheet MakeNewIndustry(const rv::World &w, const Ask &ask);
+Sheet MakeChain(const rv::World &w, const Ask &ask);
 Sheet MakeNews(const rv::World &w, const Ask &ask);
 Sheet MakeStations(const rv::World &w, const Ask &ask);
 Sheet MakeStation(const rv::World &w, const Ask &ask);
