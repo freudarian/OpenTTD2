@@ -304,7 +304,7 @@ private:
 	void Refresh(RoadVehicle &vehicle) const;
 	std::string Replace(RoadVehicle &vehicle, Scene &scene, bool now = false); ///< By a rule or because of age. Now: the player wants it, and it gives why not.
 	std::string Renew(Unit &unit, Scene &scene) override { return this->Replace(static_cast<RoadVehicle &>(unit), scene, true); }
-	bool ChangeFor(RoadVehicle &vehicle, Cargo kind, Scene &scene, Answer &answer);
+	bool ChangeFor(RoadVehicle &vehicle, Cargo kind, Scene &scene, Answer &answer, bool stop = false);
 	void Remove(uint32_t vehicle, Scene &scene);
 	bool Healthy() const;
 	Strip Driveway(const Yard &yard, const Lane &lane, bool out) const;

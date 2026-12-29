@@ -303,6 +303,16 @@ static void TestStops()
 	Check(copy.ok && t.V(copy.id).list == t.V(truck).list, "a copy shares its orders");
 	Check(t.Do(RefitRoad{copy.id, Cargo::Wood}).ok && t.V(copy.id).holds[0].kind == Cargo::Wood, "another body for wood", t.V(copy.id).holds[0].room);
 	Check(!t.Do(SellRoad{truck}).ok, "a truck on the road cannot be sold");
+	{
+		/* It changes its body on the way, where it is empty. */
+		Order there = t.To(mine, Loading::FullAll), back = t.To(power);
+		there.refit = Cargo::Coal; back.refit = Cargo::Wood;
+		t.Do(SetOrders{copy.id, {there, back}});
+		t.Do(RunTrain{copy.id, true});
+		int turns = 0;
+		Cargo now = t.V(copy.id).kind;
+		Check(t.Run(30000, [&] { if (t.V(copy.id).kind != now) { now = t.V(copy.id).kind; turns++; } }) && turns >= 3, "a truck changes for coal and wood in turn", turns);
+	}
 }
 
 static void TestLanes()
@@ -699,7 +709,7 @@ static void TestSame()
 	}
 	Check(a.tr.Digest() == b.tr.Digest() && a.e.Digest() == b.e.Digest(), "and everybody goes on in the same way");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)a.tr.Digest());
-	constexpr uint64_t EXPECTED = 0xc95c6a6850c3efba;
+	constexpr uint64_t EXPECTED = 0x7263b3d8c10a8232;
 	Check(a.tr.Digest() == EXPECTED, "the same as on every other computer");
 }
 

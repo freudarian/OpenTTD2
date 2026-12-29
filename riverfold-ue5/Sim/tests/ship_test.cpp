@@ -479,6 +479,13 @@ static void TestEarn()
 	std::printf("      %.1f km: %.0f in a year after costs, for a ship of %.0f\n", (a - b).Length() / 1000, profit, double(price) / 100);
 	Check(profit > 0, "a coal line pays", profit);
 	Check(profit * 100 < double(price), "but not back in a year", profit);
+	Order there = Port::To(t.stations[0], Loading::FullAny), back = Port::To(t.stations[1]);
+	there.refit = Cargo::Coal; back.refit = Cargo::IronOre;
+	t.Do(SetOrders{id, {there, back}});
+	int turns = 0;
+	Cargo now = t.sh.ships.at(id).kind;
+	for (int i = 0; i < 6 * 365 * tune::DAY_TICKS && turns < 3; i++) { t.Step(); if (t.sh.ships.at(id).kind != now) { now = t.sh.ships.at(id).kind; turns++; } }
+	Check(turns == 3, "a ship changes for coal and iron ore in turn", turns);
 }
 
 /** What happens when docks, shipyards, land and bridges change. */
@@ -746,7 +753,7 @@ static void TestSame()
 	}
 	Check(wrong == 0, "a damaged save is refused", wrong);
 	std::printf("      digest 0x%016llx\n", (unsigned long long)one);
-	constexpr uint64_t EXPECTED = 0x5e288039c8296567;
+	constexpr uint64_t EXPECTED = 0xab510e2e1abaa13b;
 	Check(one == EXPECTED, "the same as on every other computer");
 }
 

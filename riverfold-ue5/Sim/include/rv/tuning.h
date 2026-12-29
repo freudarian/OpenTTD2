@@ -111,6 +111,7 @@ constexpr int TRIPS = 150, LETTERS = 40;  ///< Trips and bags of mail in a month
 constexpr int TRIP_TIME = 6000;           ///< Ticks: a trip of five minutes is half as attractive as one next door.
 constexpr int TRIP_WALK = 700;            ///< Metres that people rather walk.
 constexpr int TRIP_WISH = 400;            ///< With places of so many people in reach, half of all wishes to travel come true.
+constexpr int REFIT_DEPOT = 12, REFIT_PLANE = 10, REFIT_STOP = 120; ///< Changing a vehicle for another cargo costs this part of its price: in a depot, in a hangar, and at a stop on its way.
 constexpr int CHANGE_TICKS = 600;         ///< What people think of a change: 30 seconds longer.
 constexpr int STAY_TICKS = 400;           ///< Of a vehicle at a stop, before it is known.
 constexpr int BOARD_MORE = 1200;          ///< People take a vehicle that comes now, when it is at most 20% slower than the best way.

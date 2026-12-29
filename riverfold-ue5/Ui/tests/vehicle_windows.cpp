@@ -109,6 +109,7 @@ static void TestPress(int nature, int least)
 			if (i.need == Need::Text) g.text = random.Below(3) == 0 && !i.filled ? "" : "Name " + std::to_string(random.Below(500));
 			if (i.need == Need::Number) g.number = i.least + int64_t(random.Below(uint32_t(std::min<int64_t>((i.most - i.least) / i.step, 200)) + 1)) * i.step;
 			if (i.need == Need::Pick) { const Option &o = i.options[random.Below(uint32_t(i.options.size()))]; if (!o.enabled) continue; g.number = o.value; }
+			if (i.need == Need::Vehicle && i.options.empty()) continue; // Only by a click on the land.
 			if (i.need == Need::Vehicle) { const Option &o = i.options[random.Below(uint32_t(i.options.size()))]; if (!o.enabled) continue; g.id = uint32_t(o.value); }
 			act = b.Do(g);
 			what = b.tip;
@@ -119,7 +120,7 @@ static void TestPress(int nature, int least)
 		for (const Command &c : act.commands) {
 			commands++;
 			last = w->Do(c, threads);
-			if (!last.ok && !may(last.message)) refused[last.message + "   [" + what + "]"]++;
+			if (!last.ok && !may(last.message) && !(act.each && last.message.ends_with("The old ones go on."))) refused[last.message + "   [" + what + "]"]++;
 			if (!last.ok && !act.each) break;
 		}
 		if (act.go && last.ok) { ask = *act.go; if (act.about_new) ask.about = last.id; }
@@ -389,7 +390,8 @@ static void TestMore(Kind kind)
 		if (shed) {
 			depot.about = shed;
 			const Button b = *Of(Make(*w, depot), 17);
-			Check(b.enabled, word + ": it can be renewed: " + b.why);
+			const bool sold = b.why.find("not for sale") == std::string::npos; // Old models leave the shops.
+			Check(b.enabled == sold, word + ": it can be renewed: " + b.why);
 			const int64_t before = w->Money()->companies.at(fleet.company).cash;
 			if (b.enabled) { const Result r = Do(*w, b.Do()); Check(r.ok, word + ": renewed " + r.message); Check(w->Money()->companies.at(fleet.company).cash < before, word + ": that costs money", double(before - w->Money()->companies.at(fleet.company).cash) / 100); }
 			Check(!Of(Make(*w, depot), 17)->enabled || kind == Kind::Train, word + ": now it is new");
@@ -398,9 +400,11 @@ static void TestMore(Kind kind)
 			Given g;
 			g.id = unit;
 			const Button copy = *Of(Make(*w, depot), 16);
-			if (copy.enabled) { const Result r = Do(*w, copy.Do(g)); Check(r.ok, word + ": a copy " + r.message); }
+			const bool may = copy.enabled && std::any_of(copy.input.options.begin(), copy.input.options.end(), [&](const Option &o) { return uint32_t(o.value) == unit && o.enabled; });
+			Check(may == sold, word + ": copies only of what is for sale");
+			if (may) { const Result r = Do(*w, copy.Do(g)); Check(r.ok, word + ": a copy " + r.message); }
 			mine.clear(); all.LookAll([&](const Unit &u, Vec3) { if (u.company == fleet.company) mine.push_back(&u); });
-			Check(mine.size() == had + 1, word + ": there is one more");
+			Check(mine.size() == had + may, word + ": there is one more");
 			const Button sell = *Of(Make(*w, depot), 18);
 			Check(sell.enabled && Do(*w, sell.Do()).ok, word + ": everything sold " + sell.why);
 			Keep(Make(*w, depot), "depot-" + word);

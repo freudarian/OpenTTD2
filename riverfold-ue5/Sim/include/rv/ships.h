@@ -201,7 +201,8 @@ private:
 	std::string Replace(Ship &vehicle, Scene &scene, bool now = false); ///< By a rule or because of age. Now: the player wants it, and it gives why not.
 	std::string Renew(Unit &unit, Scene &scene) override { return this->Replace(static_cast<Ship &>(unit), scene, true); }
 	void Remove(uint32_t id, Scene &scene);
-	bool ChangeFor(Ship &ship, Cargo kind, Scene &scene, Answer &answer);
+	bool ChangeFor(Ship &ship, Cargo kind, Scene &scene, Answer &answer, bool stop = false);
+	void PlaceHolds(Ship &ship, const Scene &scene) const;
 	Answer Buy(uint8_t company, uint32_t yard, uint16_t model, Cargo kind, Scene &scene);
 	template <class T> Answer Run(uint8_t company, const T &command, Scene &scene);
 	bool Healthy() const;

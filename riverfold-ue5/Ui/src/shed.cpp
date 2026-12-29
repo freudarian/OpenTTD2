@@ -392,7 +392,7 @@ Sheet MakeShed(const World &w, const Ask &ask)
 		std::vector<Item> units;
 		Each(w, kind, ask.company, [&](Kind, const Unit &u) { if (kind != Kind::Road || static_cast<const RoadVehicle &>(u).Model().tram == d->tram) units.push_back({u.id, 0, Natural(u.name)}); });
 		std::sort(units.begin(), units.end(), [](const Item &a, const Item &b) { return a.text < b.text; });
-		for (const Item &x : units) if (i.options.size() < 300) { const Unit &u = *Find(w, kind, uint32_t(x.key)); int64_t price = 0; for (uint16_t m : ModelsIn(kind, u)) price += w.Money()->Cost(ModelOf(kind, m).price, Setting::BuildingCosts); i.options.push_back({int64_t(u.id), IconOf(kind, u), u.name + ", " + Cash(price)}); }
+		for (const Item &x : units) if (i.options.size() < 300) { const Unit &u = *Find(w, kind, uint32_t(x.key)); int64_t price = 0; for (uint16_t m : ModelsIn(kind, u)) price += w.Money()->Cost(ModelOf(kind, m).price, Setting::BuildingCosts); std::string gone; for (uint16_t m : ModelsIn(kind, u)) if (!AllOf(w, kind).Sells(ask.company, m, w.Money()->Today().year)) gone = "The " + AllOf(w, kind).ModelName(ask.company, m) + " is not for sale any more."; if (gone.empty()) gone = w.Money()->CannotPay(ask.company, price); i.options.push_back({int64_t(u.id), IconOf(kind, u), u.name + ", " + Cash(price), gone.empty(), gone}); }
 		for (int share = 0; share < 2; share++) {
 			Button b = Press(15 + share, share ? "Shared" : "Copy", share ? "Copy, same orders" : "Copy", share ? "Buy one as another that you have, and share its orders" : "Buy one as another that you have, with the same orders in a list of its own", i, [ask, kind, shed = d->id, share](const Given &g) {
 				Act a = Send(ask, {CopyOf(ask, kind, g.id ? g.id : uint32_t(g.number), shed, share != 0)}, "Bought. It waits for you to start it");
@@ -422,7 +422,7 @@ Sheet MakeShed(const World &w, const Ask &ask)
 		};
 		const bool nothing = renew.empty();
 		Button now = sure(17, "Renew", "Renew all", "Everything that stands here becomes new now, or another model where a rule for replacement says so", "Renew " + Count(int64_t(renew.size())) + " " + Word(kind, renew.size() != 1) + " for about " + Cash(cost) + "?", renew, "Renewed");
-		top.buttons.push_back(Grey(Grey(Grey(now, many ? "" : none), nothing ? "They are all new." : ""), w.Money()->CannotPay(ask.company, cost)));
+		top.buttons.push_back(Grey(Grey(Grey(now, many ? "" : none), nothing ? "They are all new, or their models are not for sale any more." : ""), w.Money()->CannotPay(ask.company, cost)));
 		Button away = sure(18, "Sell", "Sell all", "Sell everything that stands here", "Sell " + Count(int64_t(many)) + " " + Word(kind, many != 1) + " for " + Cash(worth) + "?" + (moving ? " Those that are about to leave stay." : ""), sell, "Sold");
 		away.shape = Shape::Danger;
 		top.buttons.push_back(Grey(away, many ? "" : none));

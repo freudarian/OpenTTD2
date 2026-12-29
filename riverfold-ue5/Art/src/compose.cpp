@@ -28,7 +28,7 @@ private:
 	std::vector<Placement> out;
 	double floor = 0; ///< Height of the ground floor in the frame of the site.
 	V3 wall, accent, frames, door;
-	int awning = piece::AWNING;
+	int awning = piece::AWNING, goods = piece::SHOP_WINDOW;
 
 	double Ground(double x, double y) const { return this->site.ground ? this->site.ground(x, y) : 0; }
 	void Add(int piece, V3 at, double yaw, V3 tint = {1, 1, 1}, double scale = 1) { this->out.push_back({piece, this->site.frame.Moved(at).Turned(yaw), scale, tint}); }
@@ -42,7 +42,7 @@ private:
 	void Climbers(); ///< Plants on walls without openings.
 	void Surroundings(); ///< Of the special buildings, instead of a garden.
 	void Clock(V3 at, double yaw, double scale);
-	void Fence(V3 a, V3 b, int piece, V3 tint);
+	void Fence(V3 a, V3 b, int piece, V3 tint) { FenceLine(this->out, this->site.frame, a, b, piece, tint, this->site.ground); }
 };
 
 /** The floor lies just above the highest ground that touches the house. The foot reaches the lowest. */
@@ -67,7 +67,7 @@ void Builder::Openings(Finish finish)
 		switch (slot.kind) {
 			case Kind::Attic: this->OnHouse(piece::ATTIC, slot.at, slot.yaw, this->frames); continue;
 			case Kind::ShopWindow:
-				this->OnHouse(piece::SHOP_WINDOW, slot.at, slot.yaw, this->accent);
+				this->OnHouse(this->goods, slot.at, slot.yaw, this->accent);
 				this->OnHouse(this->awning, slot.at + V3{0, 0, 2.62}, slot.yaw, this->accent);
 				continue;
 			case Kind::Door: this->Entrance(slot); continue;
@@ -107,8 +107,8 @@ void Builder::Openings(Finish finish)
 			const double d = std::abs(Dot(other.at - slot.at, along));
 			if (&other != &slot && other.side == slot.side && std::abs(other.at.z - slot.at.z) < 1.3 && std::abs(Dot(other.at - slot.at, way)) < 1 && d < (other.kind == Kind::Window ? 2.05 : 1.75)) room = false;
 		}
-		if (shutters && room) this->OnHouse(piece::SHUTTERS, slot.at, slot.yaw, this->accent);
-		if (boxes && (front || slot.floor > 0) && this->r.Chance(front ? full : full * .4)) this->OnHouse(piece::FLOWER_BOX, slot.at, slot.yaw, this->accent);
+		const bool box = boxes && (front || slot.floor > 0) && this->r.Chance(front ? full : full * .4), leaves = shutters && room;
+		if (box || leaves) this->OnHouse(box && leaves ? piece::SHUTTERS_BOX : box ? piece::FLOWER_BOX : piece::SHUTTERS, slot.at, slot.yaw, this->accent);
 	}
 }
 
@@ -133,23 +133,16 @@ void Builder::Entrance(const Slot &slot)
 	if (!shop) return;
 	this->OnHouse(piece::SIGN + this->r.Below(SIGNS), {slot.at.x, slot.at.y + (this->r.Chance(.5) ? .98 : -.98), 3.05}, 0, this->accent);
 	const V3 low = this->plan.Low(), high = this->plan.High();
-	if (this->r.Chance(.8)) this->OnGround(piece::CRATES, high.x + .5, this->r.In(1.7, 2.6), 0);
+	if (this->goods != piece::SHOP_WINDOW) {
+		const double y = this->r.In(1.7, 2.3);
+		if (this->goods == piece::SHOP_FLOWERS) this->OnGround(piece::FLOWER_STAND, high.x + .5, y, 0);
+		else if (this->goods == piece::SHOP_BOOKS) this->OnGround(piece::BOOK_CART, high.x + .55, y, 0, this->accent);
+		else this->OnGround(piece::MENU_BOARD, high.x + .75, y - .6, .3, this->accent);
+	} else if (this->site.varied && this->site.front > 1) { // A baker with some tables.
+		for (double y : {-1.6, 1.9}) this->OnGround(piece::CAFE_SET, high.x + .75, y, this->r.In(-.3, .3), this->accent);
+		this->OnGround(piece::MENU_BOARD, high.x + .8, .95, .3, this->accent);
+	} else if (this->r.Chance(.8)) this->OnGround(piece::CRATES, high.x + .5, this->r.In(1.7, 2.6), 0);
 	if (this->r.Chance(.6)) this->OnGround(piece::BICYCLE, high.x + .08, low.y + 1.4, 0, this->door);
-}
-
-/** Pieces in a line that follows the ground. */
-void Builder::Fence(V3 a, V3 b, int which, V3 tint)
-{
-	const double length = std::hypot(b.x - a.x, b.y - a.y);
-	const int count = static_cast<int>(std::lround(length / 1.5));
-	if (count < 1) return;
-	const double yaw = std::atan2(b.y - a.y, b.x - a.x) - Pi / 2;
-	for (int i = 0; i < count; i++) {
-		const V3 p = Mix(a, b, static_cast<double>(i) / count), q = Mix(a, b, static_cast<double>(i + 1) / count), m = (p + q) * .5;
-		const double h0 = this->Ground(p.x, p.y), h1 = this->Ground(q.x, q.y), tilt = std::atan2(h1 - h0, length / count);
-		const Frame f = this->site.frame.Moved({m.x, m.y, (h0 + h1) / 2}).Turned(yaw).Rolled(tilt);
-		this->out.push_back({which, f, length / count / 1.5 / std::cos(tilt), tint});
-	}
 }
 
 void Builder::Garden()
@@ -357,7 +350,7 @@ std::vector<Placement> Builder::Run()
 	this->accent = Pick(ACCENT, this->r);
 	this->frames = Pick(FRAMES, this->r);
 	this->door = this->r.Chance(.6) ? this->accent : Pick(ACCENT, this->r);
-	if (this->site.varied) { Random own(this->site.seed ^ 0xA3F1); constexpr int ALL[] = {piece::AWNING, piece::AWNING_PLAIN, piece::AWNING_ROUND, piece::AWNING_BOARD}; this->awning = ALL[own.Below(4)]; }
+	if (this->site.varied) { Random own(this->site.seed ^ 0xA3F1); constexpr int ALL[] = {piece::AWNING, piece::AWNING_PLAIN, piece::AWNING_ROUND, piece::AWNING_BOARD}; this->awning = ALL[own.Below(4)]; constexpr int GOODS[] = {piece::SHOP_WINDOW, piece::SHOP_FLOWERS, piece::SHOP_HATS, piece::SHOP_BOOKS, piece::SHOP_TOYS}; this->goods = GOODS[own.Below(5)]; }
 	this->SetHeight();
 	this->OnHouse(piece::WALLS + WallPiece(body, static_cast<int>(finish)), {}, 0, this->wall);
 	this->OnHouse(piece::ROOFS + body * COVERS + static_cast<int>(cover), {}, 0, this->site.varied ? RoofTint(this->site.town, this->site.seed, cover == Cover::Slate) : V3{1, 1, 1});

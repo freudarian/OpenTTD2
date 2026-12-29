@@ -13,7 +13,7 @@ using Row = rvui::Row;
 using Asks = rv::Ask;                      ///< What a question in the orders is about.
 
 static constexpr int MOST_ORDERS = 200;
-static constexpr bool REFIT_AT_STATIONS = false; ///< True as soon as the rules carry out Order::refit at a station.
+static constexpr bool REFIT_AT_STATIONS = true; ///< The rules carry out Order::refit at a station too.
 static constexpr size_t MOST_OPTIONS = 300; ///< In one menu.
 
 /* ---------------------------------------------------------------- Lists. Questions keep pointing at the same order. */

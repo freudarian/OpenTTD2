@@ -137,6 +137,28 @@ static void TestCargo()
 	Check(UnitPay(Cargo::Coal, 5000, 6000) >= UnitPay(Cargo::Coal, 5000, 9000) && UnitPay(Cargo::Coal, 0, 0) == 0, "a detour never earns more, and going nowhere earns nothing");
 	Check(rate(Cargo::Coal, 60, 400) < rate(Cargo::Coal, 60, 5000) / 2.5, "very short trips hardly pay", rate(Cargo::Coal, 60, 400) / rate(Cargo::Coal, 60, 5000));
 
+	{
+		/* The first vehicle of a chain gets less, and the last one the rest. */
+		int64_t first[2], last[2], total[2];
+		for (int i = 0; i < 2; i++) {
+			Town t;
+			Settings s = Quiet();
+			if (i) s[Setting::FirstShare] = 50;
+			Economy e(3, s, {});
+			const uint8_t me = uint8_t(e.Do(0, StartCompany{}, t).id);
+			const uint32_t mine = Put(e, Works::CoalMine, 0, 0), power = Put(e, Works::PowerStation, 9000000, 0);
+			Packet p = e.Make(Cargo::Coal, 100, {Party::Type::Industry, mine});
+			e.Leave(p);
+			e.clock.tick += 3000;
+			first[i] = e.Transfer(me, 5000000, 0, p);
+			e.clock.tick += 3000;
+			Drop d; d.company = me; d.x = 9000000; d.industries = {power};
+			const Paid paid = e.Deliver(d, p);
+			last[i] = paid.vehicle; total[i] = paid.total;
+		}
+		Check(first[0] > 0 && first[1] == first[0] / 2 && total[0] == total[1] && first[1] + last[1] == total[1], "with a smaller share for the first vehicle, the last one gets the rest", double(first[1]) / double(first[0]));
+	}
+
 	/* Two companies and three vehicles on one trip. */
 	Town t;
 	Economy e(3, Quiet(), {});
@@ -747,7 +769,7 @@ static void TestWild()
 /** The same on every computer, see TestSame in test.cpp. */
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x956ea193b8a15d38;
+	constexpr uint64_t EXPECTED = 0xdc25b3cd0b922b34;
 	Chaos c(12);
 	for (int i = 0; i < 8 * YEAR; i++) c.Tick();
 	std::printf("digest: 0x%016llx\n", static_cast<unsigned long long>(c.e.Digest()));

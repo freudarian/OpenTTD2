@@ -56,6 +56,8 @@ const SettingSpec &SpecOf(Setting setting)
 		{"Longest train", "In metres. Trains that are longer already may stay.", 40, int32_t(tune::TRAIN_LONGEST), true, {int32_t(tune::TRAIN_LONGEST), int32_t(tune::TRAIN_LONGEST), int32_t(tune::TRAIN_LONGEST)}},
 		{"Weight of trains", "For the engines, in per cent. More asks for stronger engines or shorter trains.", 25, 400, true, {80, 100, 130}},
 		{"Hills for trains", "How much a slope pulls, in per cent. 100: as in the real world.", 0, 300, true, {70, 100, 130}},
+		{"Old models stay for sale", "Whether models can still be bought after their last year. Nobody makes parts for them any more, so they break down more often.", 0, 1, true, {0, 0, 0}},
+		{"Share of the first vehicle", "When cargo changes to another vehicle on its way: how much of what the way so far is worth the vehicle gets that brought it, in per cent. The last one gets the rest.", 25, 100, true, {100, 100, 100}},
 	};
 	return specs[std::min(int(setting), SETTINGS - 1)];
 }
@@ -654,6 +656,7 @@ int64_t Economy::Worth(const Packet &p, int32_t x, int32_t y) const
 int64_t Economy::Transfer(uint8_t company, int32_t x, int32_t y, Packet &p) const
 {
 	int64_t share = this->Worth(p, x, y) - p.Credited();
+	if (const int32_t part = this->settings[Setting::FirstShare]; part < 100 && share > 0) share = share * part / 100;
 	for (Credit &c : p.credits) if (c.company == company) { c.cents += share; return share; }
 	p.credits.push_back({company, share});
 	return share;

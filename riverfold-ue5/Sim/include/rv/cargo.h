@@ -51,6 +51,10 @@ struct Party {
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.type, s.id); }
 };
 
+/** Saves a kind of cargo that can also be NOTHING. */
+template <class A> void MaybeCargo(A &a, const Cargo &kind) { const uint8_t n = uint8_t(kind); a(n); }
+template <class A> void MaybeCargo(A &a, Cargo &kind) { uint8_t n = uint8_t(kind); a(n); kind = Known(Cargo(n)) ? Cargo(n) : NOTHING; }
+
 /** What a company gets when a load arrives, for the part of the trip that is done. */
 struct Credit {
 	uint8_t company = 0;

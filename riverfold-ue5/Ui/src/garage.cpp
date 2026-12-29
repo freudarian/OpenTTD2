@@ -135,6 +135,7 @@ int64_t RenewCost(const World &w, Kind kind, const Unit &u)
 		const Swap *rule = all.RuleOf(u.company, u.group, models[i]);
 		const int32_t built = kind == Kind::Train ? T(u).cars[i].built : BuiltOf(kind, u);
 		if (!rule && built == day) continue;
+		if (!all.Sells(u.company, rule ? rule->to : models[i], e.Today().year)) continue;
 		cost += e.Cost(ModelOf(kind, rule ? rule->to : models[i]).price, Setting::BuildingCosts);
 		if (kind == Kind::Train) { RealTrain one; one.day = day; one.cars = {T(u).cars[i]}; cost -= w.Rail()->ValueOf(one); }
 		any = true;

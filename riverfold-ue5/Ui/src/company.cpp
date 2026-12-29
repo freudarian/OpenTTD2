@@ -9,7 +9,7 @@ namespace rvui {
 using namespace rv;
 
 /** The colours of the palette, in the order of art::PaintOf. */
-static const char *const PAINTS[COLOURS] = {"Pine", "Brick", "Harbour", "Honey", "Plum", "Copper", "Lagoon", "Olive", "Peony", "Chestnut", "Iris", "Clover", "Slate", "Cherry", "Lilac", "Midnight"};
+const char *PaintName(int number) { static const char *const PAINTS[COLOURS] = {"Pine", "Brick", "Harbour", "Honey", "Plum", "Copper", "Lagoon", "Olive", "Peony", "Chestnut", "Iris", "Clover", "Slate", "Cherry", "Lilac", "Midnight"}; return number >= 0 && number < COLOURS ? PAINTS[number] : ""; }
 
 static Row Info(const char *icon, std::string what, Cell much, std::string tip = {})
 {
@@ -199,7 +199,7 @@ static Button Colour(const World &w, const Ask &ask, int32_t id, const char *tex
 	Input in;
 	in.need = Need::Pick; in.question = text;
 	for (int i = 0; i < COLOURS; i++) {
-		Option o{i, "", PAINTS[i]};
+		Option o{i, "", PaintName(i)};
 		o.colour = i; o.now = now[second] == i;
 		/* Only the first colour of a whole company must be its own. */
 		if (!second && kind == Livery::COUNT) for (auto &[n, c] : w.Money()->companies) if (n != ask.company && c.colours[0] == i) { o.enabled = false; o.why = c.name + " has this colour."; }
@@ -231,7 +231,7 @@ static void Colours(const World &w, const Ask &ask, const Company &c, Sheet &s)
 		Cell name = Say(i < 0 ? "Whole company" : NAMES[i], i < 0 ? Tone::Title : Tone::Normal);
 		name.icon = i < 0 ? "Companies" : ICONS[i];
 		r.cells.push_back(name);
-		for (uint8_t v : now) { Cell spot = Say(""); spot.tip = PAINTS[v % COLOURS]; spot.colour = v % COLOURS; r.cells.push_back(spot); }
+		for (uint8_t v : now) { Cell spot = Say(""); spot.tip = PaintName(v % COLOURS); spot.colour = v % COLOURS; r.cells.push_back(spot); }
 		r.buttons.push_back(Colour(w, ask, 1, "First", now, false, kind));
 		r.buttons.push_back(Colour(w, ask, 2, "Second", now, true, kind));
 		if (i >= 0) {

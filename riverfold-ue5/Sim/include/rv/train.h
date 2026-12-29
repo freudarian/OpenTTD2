@@ -258,7 +258,9 @@ private:
 	void Fit(RealTrain &train, Scene &scene);      ///< After a change of its cars.
 	std::string Replace(RealTrain &vehicle, Scene &scene, bool now = false); ///< By a rule or because of age. Now: the player wants it, and it gives why not.
 	std::string Renew(Unit &unit, Scene &scene) override { return this->Replace(static_cast<RealTrain &>(unit), scene, true); }
-	bool ChangeFor(RealTrain &train, Cargo kind, int car, Scene &scene, Answer &answer);
+	bool ChangeFor(RealTrain &train, Cargo kind, int car, Scene &scene, Answer &answer, bool stop = false); ///< Stop: at a station, for less money.
+	void ChangeHere(RealTrain &train, Scene &scene);
+	int32_t PlaceHolds(RealTrain &train) const; ///< Where each wagon stands beside the platform. Gives the length, in decimetres.
 	void Remove(uint32_t train, Scene &scene);
 	bool Fits(const std::vector<RailCar> &cars, const Scene &scene) const;
 	int Whole(const RealTrain &train, int from, int count, int &first) const; ///< With the sets that belong together.

@@ -1,4 +1,6 @@
 // Riverfold: rules that put the buildings of a town together. This runs in the game, and is safe on any thread.
+#include "rvart/adobe.h"
+#include "rvart/yard.h"
 #include "rvart/head.h"
 #include "rvart/station.h"
 #include <algorithm>
@@ -32,6 +34,29 @@ struct Block {
 	double High() const { return this->z + this->Level(this->floors); }
 	double Level(int floor) const { return this->upper ? floor * CITY_FLOOR : floor == 0 ? 0 : CITY_BASE + (floor - 1) * CITY_FLOOR; } ///< Of a floor above the lowest one.
 };
+
+/** Which body belongs to a kind that BuildHouse makes. */
+Body BodyOf(Town kind)
+{
+	Body body = Body::Corner;
+	switch (kind) {
+		case Town::GableHouse: body = Body::Gable; break;
+		case Town::Cottage: body = Body::Cottage; break;
+		case Town::Merchant: body = Body::Merchant; break;
+		case Town::Farmhouse: body = Body::Farm; break;
+		case Town::WorkersRow: body = Body::Row; break;
+		case Town::Villa: body = Body::Villa; break;
+		case Town::GardenHouse: body = Body::Twin; break;
+		case Town::Workshop: body = Body::Workshop; break;
+		case Town::Shop: body = Body::Shop; break;
+		case Town::Inn: body = Body::Inn; break;
+		case Town::Chapel: body = Body::Chapel; break;
+		case Town::Church: body = Body::Church; break;
+		case Town::School: body = Body::School; break;
+		default: break;
+	}
+	return body;
+}
 
 class Builder {
 public:
@@ -1065,23 +1090,7 @@ private:
 	/** Buildings that have a body of their own, side by side when the plot has room for more. */
 	void Houses()
 	{
-		Body body = Body::Corner;
-		switch (this->art.kind) {
-			case Town::GableHouse: body = Body::Gable; break;
-			case Town::Cottage: body = Body::Cottage; break;
-			case Town::Merchant: body = Body::Merchant; break;
-			case Town::Farmhouse: body = Body::Farm; break;
-			case Town::WorkersRow: body = Body::Row; break;
-			case Town::Villa: body = Body::Villa; break;
-			case Town::GardenHouse: body = Body::Twin; break;
-			case Town::Workshop: body = Body::Workshop; break;
-			case Town::Shop: body = Body::Shop; break;
-			case Town::Inn: body = Body::Inn; break;
-			case Town::Chapel: body = Body::Chapel; break;
-			case Town::Church: body = Body::Church; break;
-			case Town::School: body = Body::School; break;
-			default: break;
-		}
+		const Body body = BodyOf(this->art.kind);
 		const V3 low = PlanOf(body).Low(), high = PlanOf(body).High();
 		const double wide = high.y - low.y, x = std::max(0.0, this->art.depth / 2 - high.x);
 		const int count = std::clamp(static_cast<int>((this->art.width + .8) / wide), 1, 6);
@@ -1105,7 +1114,21 @@ private:
 
 } // namespace
 
-TownLook BuildTown(const TownArt &art) { return Builder(art).Run(); }
+Lot LotOf(const TownArt &art)
+{
+	Lot lot{art.frame, art.width, art.depth, YardUseOf(art.kind)};
+	const bool house = art.kind == Town::GableHouse || art.kind == Town::Cottage || art.kind == Town::Merchant || art.kind == Town::Farmhouse || art.kind == Town::WorkersRow || art.kind == Town::Villa || art.kind == Town::GardenHouse || art.kind == Town::WingHouse || art.kind == Town::Workshop || art.kind == Town::Shop || art.kind == Town::Inn;
+	if (!house || (art.clime == Clime::Hot && HasAdobe(art.kind))) return lot;
+	const Plan &plan = PlanOf(BodyOf(art.kind));
+	const V3 low = plan.Low(), high = plan.High();
+	const double wide = high.y - low.y, x = std::max(0.0, art.depth / 2 - high.x); // As Houses.
+	lot.width = std::clamp(static_cast<int>((art.width + .8) / wide), 1, 6) * wide;
+	lot.depth = high.x - low.x;
+	lot.frame = art.frame.Moved({x + (low.x + high.x) / 2, (low.y + high.y) / 2, 0});
+	return lot;
+}
+
+TownLook BuildTown(const TownArt &art) { if (art.clime == Clime::Hot && HasAdobe(art.kind)) return BuildAdobe(art); return Builder(art).Run(); }
 
 TownLook BuildHead(const HeadArt &a)
 {

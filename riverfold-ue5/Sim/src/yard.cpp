@@ -219,7 +219,7 @@ template <> Answer Railway::Run(uint8_t company, const CopyTrain &c, Scene &scen
 }
 
 /** Changes wagons for another cargo. A small part of their price. */
-bool Railway::ChangeFor(RealTrain &t, Cargo kind, int car, Scene &scene, Answer &a)
+bool Railway::ChangeFor(RealTrain &t, Cargo kind, int car, Scene &scene, Answer &a, bool stop)
 {
 	int64_t cost = 0;
 	bool any = false, can = false;
@@ -227,7 +227,7 @@ bool Railway::ChangeFor(RealTrain &t, Cargo kind, int car, Scene &scene, Answer 
 		const TrainModel &m = TrainModels()[t.cars[i].model];
 		if ((car >= 0 && int(i) != car) || m.room <= 0 || !m.Takes(kind)) continue;
 		can = true;
-		if (t.cars[i].kind != kind) { any = true; cost += scene.economy.Cost(m.price / 12, Setting::BuildingCosts); }
+		if (t.cars[i].kind != kind) { any = true; cost += scene.economy.Cost(m.price / (stop ? REFIT_STOP : REFIT_DEPOT), Setting::BuildingCosts); }
 	}
 	if (!can) { a = No(std::string("These wagons cannot carry ") + (kind == NOTHING ? "this" : SpecOf(kind).name) + "."); return false; }
 	if (!any) { a = {true, "", 0, t.id}; return true; }
@@ -350,6 +350,7 @@ Answer Railway::ToDepot(uint8_t company, uint32_t unit, bool stay, Scene &scene)
 Answer Railway::Do(uint8_t company, const TrainCommand &command, Scene &scene)
 {
 	this->leaves = scene.leaves;
+	this->keeps = scene.economy.settings[Setting::OldModels];
 	auto c = scene.economy.companies.find(company);
 	if (c == scene.economy.companies.end()) return No("This company no longer exists.");
 	if (this->seen != scene.stations.Plan()) this->Watch(scene);

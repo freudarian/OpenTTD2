@@ -54,6 +54,9 @@ enum class See : uint8_t { Solid, Glass, Hidden, COUNT };
 enum class Tag : uint8_t { Towns, Stations, Waypoints, Signs, Money, Loading, COUNT }; ///< Money: costs and income that rise. Loading: how full a vehicle is.
 
 /** What a player likes. It belongs to the player and this computer, not to a world or a saved game: the game keeps it in its own settings. */
+struct OwnState;
+enum class MusicFrom : uint8_t { Riverfold, Mine, Both, COUNT };
+
 struct Taste {
 	static constexpr int LOUDEST = 10;
 	bool music = true;
@@ -68,6 +71,8 @@ struct Taste {
 	int32_t song = -1;                     ///< What plays now, for the window. The game fills these three in with Fill() of music.h. Not kept.
 	int32_t second = 0;                    ///< Of that song.
 	bool paused = false;
+	MusicFrom from = MusicFrom::Riverfold;  ///< Whose songs play.
+	std::shared_ptr<const OwnState> mine;  ///< The player's own songs, from OwnMusic::State() in own_music.h. Not kept.
 	bool operator==(const Taste &) const = default;
 };
 
@@ -145,7 +150,8 @@ struct Act {
 	bool next_song = false;                ///< Jukebox::Skip(). These three: Carry() of music.h does them.
 	bool last_song = false;                ///< Jukebox::Back().
 	std::optional<bool> pause_song;        ///< Jukebox::Pause().
-	bool Nothing() const { return this->commands.empty() && !this->go && !this->look && !this->close && !this->run && !this->keep && !this->taste && !this->shoot && !this->next_song && !this->last_song && !this->pause_song; }
+	bool open_music = false;               ///< Show OwnMusic::Folder() in the file window of the computer.
+	bool Nothing() const { return this->commands.empty() && !this->go && !this->look && !this->close && !this->run && !this->keep && !this->taste && !this->shoot && !this->next_song && !this->last_song && !this->pause_song && !this->open_music; }
 };
 
 /** What must be asked before a button can do its work. */

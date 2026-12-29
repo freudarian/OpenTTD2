@@ -198,6 +198,7 @@ static void TestOlder()
 	Opens("/version4.save");
 	Opens("/version5.save");
 	Opens("/version6.save");
+	Opens("/version7.save");
 }
 
 int main(int count, char **words)

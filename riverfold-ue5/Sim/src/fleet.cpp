@@ -111,6 +111,12 @@ bool Dispatch::Wear(Unit &t, bool moving, Random &random, Scene &scene)
 	return int32_t(luck) < 1000 - t.reliability / 1000;
 }
 
+bool Dispatch::Emptied(Unit &t)
+{
+	for (const Hold &h : t.holds) if (h.load.Amount() > 0) { t.caller.why = "It is not empty, so it was not changed for another cargo."; return false; }
+	return true;
+}
+
 bool Dispatch::CameInside(Unit &t, Cargo &refit)
 {
 	const bool sent = t.to_depot;

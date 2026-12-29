@@ -346,7 +346,7 @@ void Planes::Arrive(Plane &s, Scene &scene)
 	c.stop = this->StopOf(this->lists.at(s.list), s.order);
 	c.kmh = std::min(s.kmh, 1200);
 	c.age = (scene.economy.clock.day - s.built) / 365;
-	c.load = o->load; c.unload = o->unload;
+	c.load = o->load; c.unload = o->unload; c.refit = o->refit;
 	const int32_t length = s.Model().length;
 	for (Hold &h : s.holds) { h.from = 0; h.to = length; h.speed = s.Model().speed; }
 	scene.stations.Begin(c, berth, length, s.holds, scene.economy);
@@ -372,6 +372,12 @@ void Planes::AtStand(Plane &s, Scene &scene)
 	const bool going = s.timer > 0;
 	this->NoLonger(s);
 	const bool ready = going || scene.stations.Handle(s.caller, s.holds, scene.economy);
+	if (s.caller.phase == Caller::Phase::Changing) {
+		const Cargo before = s.kind;
+		if (this->Emptied(s)) { Answer a; if (!this->ChangeFor(s, s.caller.refit, scene, a, true)) s.caller.why = a.message; }
+		for (Hold &h : s.holds) { h.from = 0; h.to = s.Model().length; }
+		scene.stations.Changed(s.caller, s.holds, s.kind != before);
+	}
 	/* On the deck of an oil rig there is room for one, and it is for everybody. */
 	bool sent = false;
 	if (tick - s.caller.since >= PUBLIC_STAY && (tick + s.id * 3) % 20 == 0) if (const Base *b = this->BaseOf(s.field); b && !b->plan) for (auto &[id, o] : this->planes) sent |= o.company != s.company && o.goal == s.field && o.queued >= 0;

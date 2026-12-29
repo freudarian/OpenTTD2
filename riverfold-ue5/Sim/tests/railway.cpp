@@ -748,6 +748,15 @@ static void TestTimes()
 	for (int i = 0; i < 40 && t.T(x).fill; i++) fine &= t.Run(500);
 	const std::vector<Order> &o = t.rail.lists.at(t.T(x).list).orders;
 	Check(fine && !t.T(x).fill && o[0].travel > 1000 && o[1].travel > 1000 && o[0].stand > 0 && o[1].stand > 0, "one round fills in the timetable", o[0].travel);
+	/* Only the rides: the waiting times that somebody chose stay. */
+	{
+		std::vector<Order> own = o;
+		own[0].travel = own[1].travel = 77; own[0].stand = 500; own[1].stand = 600;
+		t.Do(SetOrders{x, own});
+		t.Do(FillTimes{x, true, true});
+		for (int i = 0; i < 60 && t.T(x).fill; i++) fine &= t.Run(500);
+		Check(fine && !t.T(x).fill && o[0].travel > 1000 && o[1].travel > 1000 && o[0].stand == 500 && o[1].stand == 600, "measuring only the rides keeps the waiting times", o[0].stand);
+	}
 	/* With some reserve it waits until it is time. */
 	std::vector<Order> with = o;
 	with[0].travel += 200; with[1].stand += 100;
@@ -1029,13 +1038,54 @@ static void TestSame()
 	}
 	Check(a.rail.Digest() == b.rail.Digest() && a.e.Digest() == b.e.Digest(), "and every train goes on in the same way");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)a.rail.Digest());
-	constexpr uint64_t EXPECTED = 0x59004c1b95713958;
+	constexpr uint64_t EXPECTED = 0x79ab78322fb9fe01;
 	Check(a.rail.Digest() == EXPECTED, "the same as on every other computer");
 }
 
 /** What came later: names and offers of models, old wagons, forecasts, platforms for one line, tracks of others, sharing cargo. */
 static void TestMore()
 {
+	/* Coal there and iron ore back: the wagons change at the stations. The second train is too long for its platforms. */
+	for (int wagons : {6, 16}) {
+		Settings s = Quiet();
+		s[Setting::TrainLength] = 600;
+		Line t(3000, s);
+		t.Add(Works::CoalMine, 100, 120); t.Add(Works::Steelworks, 100, -160);
+		t.Add(Works::IronMine, 3300, 120); t.Add(Works::PowerStation, 3300, -160);
+		const uint32_t id = t.Buy(t.depot, "Kestrel", "Coal wagon", wagons);
+		Order there = t.To(t.a, Loading::FullAny), back = t.To(t.b, Loading::FullAny);
+		there.refit = Cargo::Coal; back.refit = Cargo::IronOre;
+		Check(t.Do(SetOrders{id, {there, back}}).ok, "orders that change the wagons at a station");
+		int turns = 0;
+		bool pure = true;
+		Cargo now = t.T(id).holds[0].kind;
+		const bool fine = t.Run(60000, [&] {
+			const RealTrain &x = t.T(id);
+			for (const Hold &h : x.holds) { pure &= h.kind == x.holds[0].kind; for (const Packet &p : h.load.packets) pure &= p.kind == h.kind; }
+			if (x.holds[0].kind != now) { now = x.holds[0].kind; turns++; }
+		});
+		Check(fine && turns >= 3, std::to_string(wagons) + " wagons change for coal and iron ore in turn", turns);
+		Check(pure, "all of them, and nothing stands in the wrong wagon");
+		Check(t.Balanced() && t.e.lost[int(Cargo::Coal)] >= 0, "nothing appears or disappears");
+		Check(t.e.delivered[int(Cargo::Coal)] > 0 && t.e.delivered[int(Cargo::IronOre)] > 0, "both arrive", double(t.e.delivered[int(Cargo::IronOre)]));
+		/* What nobody takes stays aboard, and those wagons stay as they are. */
+		Order keep = t.To(t.b, Loading::Available, Unloading::Keep);
+		keep.refit = Cargo::IronOre;
+		t.Do(SetOrders{id, {there, keep}});
+		t.Run(30000);
+		Check(t.Balanced() && t.News(NewsKind::TrainLost) == 0, "a full train does not change");
+	}
+	{
+		/* Models after their last year. */
+		Settings s = Quiet();
+		s[Setting::FirstYear] = 1970;
+		Line now(3000, s);
+		s[Setting::OldModels] = 1;
+		Line old(3000, s);
+		uint16_t gone = 0xFFFF;
+		for (size_t i = 0; i < TrainModels().size() && gone == 0xFFFF; i++) if (TrainModels()[i].engine && TrainModels()[i].until < now.e.Today().year) gone = uint16_t(i);
+		Check(gone != 0xFFFF && !now.Do(BuyTrain{now.depot, {gone}, 0}).ok && old.Do(BuyTrain{old.depot, {gone}, 0}).ok, "an old model stays for sale when that is chosen", now.e.Today().year);
+	}
 	{
 		Line t;
 		const uint16_t kestrel = t.Model("Kestrel"), comet = t.Model("Comet");

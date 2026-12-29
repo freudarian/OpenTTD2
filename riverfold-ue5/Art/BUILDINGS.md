@@ -128,12 +128,42 @@ The same `TownArt` always gives the same building, and it is safe on any thread.
 
 For each plot: the place, the direction to the street, width and depth, the zone, the size of the town, the year, the climate, whether a neighbour touches on each side, the step of building, and whether it is empty. The town rules decide **what kind** of building stands there, because homes and jobs depend on it. This folder decides only **how it looks**.
 
-## Gardens, courts, pavements and roofs (first set, waits for Joris)
+## Gardens, courts, pavements, corners and roofs
 
-`rvart/yard.h`. Picture: project file `riverfold-art/unreal-gardens/before-after.png`. Everything is off until the game asks for it, so houses look as before.
+`rvart/yard.h`. Joris, 2026-12-29: "Yeah, it looks cool. You can implement it." Pictures: project files `riverfold-art/unreal-gardens/before-after.png`, `climates.png`. Everything is off until the game asks for it.
 
-- **Behind a building:** `YardOf(lot, near, taken)` finds the room, `BuildYard` fills it. `near` are all other buildings within 45 m and `taken(x, y)` says whether a road, track, water or industry is there. The answer does not depend on the order of the buildings, and yards never overlap (tested). Fill in `seed`, `year` and `ground`. Build it again when a building, road or track within 45 m changes. `YardUseOf(kind)`: houses have gardens, shops and flats a court, all others nothing. Leave it out for buildings that are not finished or stand empty.
-- **`TownArt::yard = true`** when the building has one: its washing hangs there. Leave out the tree that the game puts behind houses.
-- **`TownArt::varied = true`** gives roofs in seven colours of tiles and six of slate, four kinds of awnings, and roses and fruit trees on bare walls. `TownArt::town` is a number for the quarter: roofs there look alike. The roofs are paint that is tinted, through `Placement::tint`.
-- **Along a street:** `BuildPavement` for each side between two crossings puts trees, lamps, flower boxes and bins within .85 m of the asphalt, where nobody walks (LIFE.md). `taken` keeps stops, depot doors and crossings free. Trees of one street are all the same kind.
-- **Cost:** in the sample 1,646 pieces become 2,524 for 27 houses. Of the new ones 82 count as outline, 482 as things on walls and 314 as small things (`DetailOf`). Not measured in Unreal.
+```cpp
+TownArt art = ...;                       // As now, and also:
+art.varied = true;                       // Roof colours, four awnings, five shop windows with goods outside, plants on bare walls.
+art.town = quarter;                      // A number for the town or its quarter: roofs there look alike.
+art.clime = Clime(climate);              // The order of rv::Climate. Hot gives homes and shops with flat roofs (adobe.h).
+const Lot lot = LotOf(art);              // The real walls. Often smaller than the plot.
+YardArt yard = YardOf(lot, near, taken); // near: LotOf of all other buildings within 45 m. taken(x, y): roads with pavement, tracks, water, industries.
+yard.seed = art.seed; yard.year = year; yard.clime = art.clime;
+yard.ground = ...;                       // Height of the land, seen from yard.frame, which is not art.frame.
+art.yard = yard.use != YardUse::None;    // Then its washing hangs in the yard. Leave out the tree that the game puts behind houses.
+Add(BuildTown(art)); Add(BuildYard(yard));
+```
+
+- **Yards** never overlap and do not depend on the order of the buildings (tested). Build one again when a building, road or track within 45 m changes. Leave it out for buildings that are not finished or stand empty. Houses have gardens, shops and flats a court, all others nothing.
+- **What grows and stands there** follows the climate and the year: vegetables, swings, roses and washing; from 1965 also grills, trampolines and paddling pools; logs, spruces and sleds in the cold; shade, palms, tiles and jars in the south.
+- **Along a street:** `BuildPavement` for each side between two crossings puts trees, lamps, flower boxes and bins within .85 m of the asphalt, where nobody walks (LIFE.md). `taken` keeps stops, depot doors and crossings free.
+- **Corners and gaps:** `PatchRoom(at, taken)` says how much room a place has and `BuildPatch` fills it: flowers, a post box, a pump, a kiosk, a tree with a bench around it, or a small square with a fountain. Good places are the four corners of a crossing, 2 to 6 m behind the pavement.
+- **A baker has tables outside** when `TownArt::front` is above 1.
+- **Fences** use parts of 6 m where the land is straight (`FenceLine`).
+- **Cost,** in the sample with 27 houses: 1,646 pieces before, 1,545 now without the new things, 2,113 with all of them (653 of these are small things, `DetailOf` 3), and 1,573 in the south. Not measured in Unreal. If a large town gets too slow, let pieces of `DetailOf` 3 disappear earlier: they are a third.
+
+## Towns from far away
+
+`rvart/far.h`. Beyond 1,300 m the game still places every house, chimney and garden tree as its own instance, up to 9 km, each made of up to 100,000 triangles, and in every square a component for each kind of piece. `JoinFar` makes one simple shape of a whole square instead:
+
+```cpp
+const FarTown far = JoinFar(placements, {.origin = middle, .openings = away < 3000, .smallest = away < 3000 ? 0 : 1.5});
+// far.shape: one mesh, not Nanite, with ArtMaterial, as for airports. Its paint is already tinted.
+// far.rest:  pieces with DetailOf 0 and 1 that have no simple shape, such as those of industries. Place them as now.
+```
+
+- Give it all placements of the square, of all levels. It takes what belongs far away. It keeps windows and doors, which the game now drops at 1,300 m, as dark sides.
+- **Cost,** in the sample with 27 houses and everything on: 206 instances of 48 kinds with about 5.6 million triangles become 1 mesh with 8,000 triangles, or 6,900 without openings. In the south 1,232 instances of 15 kinds become 21,400 triangles. Making it takes 1 to 3 ms on a worker. Not measured in Unreal.
+- Show it where the level is 1 now, and let both be there for a moment while they change places. Turn off its shadow in the distance if that costs much.
+- The shapes come from `tools/bake_far.cpp`, which writes `src/far_data.cpp` (2 minutes): run `rvart_bake_far` again when a piece of a town is new or changed. A piece without a shape goes to `rest`, so nothing disappears when somebody forgets it. Compile `far.cpp` and `far_data.cpp` into the game.

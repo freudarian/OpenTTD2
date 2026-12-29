@@ -493,8 +493,9 @@ Result World::Run(uint8_t, const PutSign &c, const Parallel &)
 		if (count >= 1000) { r.message = "A company can have 1,000 signs."; return r; }
 	}
 	if (!this->map->Inside(p.x, p.y)) { r.message = "This is beyond the edge of the map."; return r; }
+	if (c.colour > COLOURS) { r.message = "This colour does not exist."; return r; }
 	const uint32_t id = c.id ? c.id : this->next_sign++;
-	this->signs[id] = {id, this->payer, c.x, c.y, text, c.own};
+	this->signs[id] = {id, this->payer, c.x, c.y, text, c.own, c.colour};
 	r.id = id;
 	r.end = {p.x, p.y, this->land.Height(p.x, p.y)};
 	r.ok = true;

@@ -33,6 +33,8 @@ A vehicle keeps a `Caller` and a list of `Hold` (one for each kind of cargo in e
 
 Orders to load: what is there, full with all kinds, full with any kind, nothing. To unload: what is accepted, everything, transfer, keep aboard.
 
+**Another cargo on the way.** An order for a station with `refit` changes the vehicle there, after unloading and before loading. Only what is empty changes: single wagons of a train, or the whole of another vehicle. It costs a 120th part of the price of what changes (a 12th in a depot, with `REFIT_STOP` in tuning.h) and 10 seconds. Without money, or when nothing can carry it, the vehicle goes on with what it had, and `Caller::why` tells the reason for its window. Give `refit` to every stop of the list where it matters: coal there, iron ore back.
+
 ## For the picture
 
 - `Slab`: `line` and `At(s)` for the middle at the height of the top, `width` 4 or 7 m, `left` and `right` (not 0: a track on that side), `stairs` (where the stairs of a footbridge begin, the same on all platforms that were built together), `hall` with `HallAt()` and `HallFront()` for the station building. Left is `Direction.Left()`, so from x towards y. `PlatformSite` in `Art` has x to the right: check the side once on the screen.
