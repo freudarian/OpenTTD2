@@ -25,8 +25,13 @@ struct SoundSpec {
 	SoundGroup group;
 	bool goes_on;
 	double reach;            ///< Metres. There it can't be heard any more.
+	int kinds = 1;           ///< So many files: "motor", "motor2", "motor3". A pack may have fewer: then the first one.
 };
 const SoundSpec &SpecOf(Sound sound);
+
+/** Which of the files of a sound, and its pitch: so that two models differ, and two of one model a little. It never changes for the same vehicle or place. */
+struct Timbre { uint8_t kind = 0; double pitch = 1; double start = 0; }; ///< Kind: 0 is the first file, 1 has a 2 behind its name. Start: where in its loop it begins, from 0 to 1.
+std::string FileOf(Sound sound, const Timbre &timbre); ///< "motor2"
 
 /** Who listens: the camera. */
 struct Listener {
@@ -45,6 +50,7 @@ struct Voice {
 	double speed = 0;        ///< From 0 to 1, for its pitch.
 	double effort = 0;       ///< From 0 to 1: how hard an engine works, or how busy a place is.
 	Bed on = Bed::Ground;    ///< On a bridge it rings, in a tunnel it is dull.
+	Timbre timbre;
 };
 /** What goes on around the listener, the loudest first. Ask some times in a second, on the thread of the game. */
 std::vector<Voice> VoicesNear(const World &world, const Listener &listener);
@@ -60,6 +66,7 @@ struct Noted {
 	double loud = 1;
 	double delay = 0;        ///< Seconds. The thunder comes after the lightning.
 	int64_t money = 0;       ///< Till: cents.
+	Timbre timbre;
 };
 /** Notices what has happened since it was asked for the last time. Each screen has one. After loading another game: a new one. */
 class Ears {
@@ -85,6 +92,15 @@ Sound VoiceOf(const TrainModel &model); ///< Steam, Diesel, Electric or Monorail
 Sound VoiceOf(const RoadModel &model);
 Sound VoiceOf(const ShipModel &model);
 Sound VoiceOf(const PlaneModel &model);
+/** From the data of a model, so also for those of an add-on. Id: of the vehicle. Kinds: steam large, small; diesel old, new; electric old, new; motor bus, truck, from before 1945; tram old, new;
+ *  motorship large, small; propeller with cylinders, with a turbine; jet old, new. */
+Timbre TimbreOf(const TrainModel &model, uint32_t id);
+Timbre TimbreOf(const RoadModel &model, uint32_t id);
+Timbre TimbreOf(const ShipModel &model, uint32_t id);
+Timbre TimbreOf(const PlaneModel &model, uint32_t id);
+/** Its whistle or horn. Whistle: middle, small, large. Horn: diesel, electric, monorail. Ship's horn: large, small. */
+Timbre CallOf(const TrainModel &model, uint32_t id);
+Timbre CallOf(const ShipModel &model, uint32_t id);
 bool Awake(const Industry &industry, int32_t day); ///< It works, and vehicles come: smoke, moving parts, light. Day: Clock::day.
 
 /* ---------------------------------------------------------------- Music */

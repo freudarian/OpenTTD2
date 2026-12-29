@@ -40,16 +40,16 @@ Sound WorksSound(Works kind)
 const SoundSpec &SpecOf(Sound sound)
 {
 	static const SoundSpec all[SOUNDS] = {
-		{"steam", G::Vehicles, true, 900}, {"diesel", G::Vehicles, true, 800}, {"electric", G::Vehicles, true, 450}, {"monorail", G::Vehicles, true, 450}, {"motor", G::Vehicles, true, 260},
-		{"tram", G::Vehicles, true, 280}, {"steamship", G::Vehicles, true, 700}, {"motorship", G::Vehicles, true, 700}, {"hovercraft", G::Vehicles, true, 900}, {"propeller", G::Vehicles, true, 1400},
-		{"jet", G::Vehicles, true, 2400}, {"helicopter", G::Vehicles, true, 1200}, {"wheels", G::Vehicles, true, 380}, {"squeal", G::Vehicles, true, 420},
+		{"steam", G::Vehicles, true, 900, 2}, {"diesel", G::Vehicles, true, 800, 2}, {"electric", G::Vehicles, true, 450, 2}, {"monorail", G::Vehicles, true, 450}, {"motor", G::Vehicles, true, 260, 3},
+		{"tram", G::Vehicles, true, 280, 2}, {"steamship", G::Vehicles, true, 700}, {"motorship", G::Vehicles, true, 700, 2}, {"hovercraft", G::Vehicles, true, 900}, {"propeller", G::Vehicles, true, 1400, 2},
+		{"jet", G::Vehicles, true, 2400, 2}, {"helicopter", G::Vehicles, true, 1200}, {"wheels", G::Vehicles, true, 380}, {"squeal", G::Vehicles, true, 420},
 		{"mine", G::Places, true, 600}, {"quarry", G::Places, true, 700}, {"saw", G::Places, true, 600}, {"mill", G::Places, true, 420}, {"furnace", G::Places, true, 650}, {"power", G::Places, true, 500},
 		{"pumps", G::Places, true, 420}, {"workshop", G::Places, true, 420}, {"animals", G::Places, true, 450}, {"toys", G::Places, true, 420}, {"harbour", G::Places, true, 650}, {"market", G::Places, true, 260},
 		{"travellers", G::Places, true, 200}, {"traffic", G::Places, true, 350}, {"crossing", G::Vehicles, true, 380},
 		{"birds", G::Places, true, 1}, {"crickets", G::Places, true, 1}, {"jungle", G::Places, true, 1}, {"wind", G::Weather, true, 1}, {"river", G::Places, true, 320}, {"waves", G::Places, true, 500},
 		{"rain", G::Weather, true, 1}, {"storm", G::Weather, true, 1}, {"fire", G::Events, true, 700},
 		{"churchbell", G::Events, false, 1100}, {"applause", G::Events, false, 700}, {"till", G::Events, false, 900}, {"press", G::Events, false, 1}, {"crash", G::Events, false, 3000}, {"thunder", G::Weather, false, 9000},
-		{"whistle", G::Vehicles, false, 1000}, {"horn", G::Vehicles, false, 800}, {"shiphorn", G::Vehicles, false, 1600}, {"defect", G::Events, false, 700}, {"rumble", G::Events, false, 3000},
+		{"whistle", G::Vehicles, false, 1000, 3}, {"horn", G::Vehicles, false, 800, 3}, {"shiphorn", G::Vehicles, false, 1600, 2}, {"defect", G::Events, false, 700}, {"rumble", G::Events, false, 3000},
 		{"fanfare", G::Events, false, 1}, {"warning", G::Events, false, 1},
 		{"laytrack", G::Building, false, 1}, {"layroad", G::Building, false, 1}, {"hammer", G::Building, false, 1}, {"dig", G::Building, false, 1}, {"splash", G::Building, false, 1}, {"demolish", G::Building, false, 1},
 		{"plant", G::Building, false, 1}, {"fell", G::Building, false, 1}, {"buy", G::Building, false, 1}, {"sell", G::Building, false, 1}, {"click", G::Building, false, 1},
@@ -64,6 +64,25 @@ Sound VoiceOf(const TrainModel &m) { return m.needs == Rail::Electric ? Sound::E
 Sound VoiceOf(const RoadModel &m) { return m.tram ? Sound::Tram : Sound::Motor; }
 Sound VoiceOf(const ShipModel &m) { return m.kmh > 90 ? Sound::Hovercraft : m.from < 1920 ? Sound::SteamShip : Sound::MotorShip; }
 Sound VoiceOf(const PlaneModel &m) { return m.Rises() ? Sound::Helicopter : m.kmh > 600 ? Sound::Jet : Sound::Propeller; }
+
+/** From 0 to 1, always the same for a number. */
+static double Luck(uint64_t n) { n = (n ^ n >> 31) * 0x9e3779b97f4a7c15u; n = (n ^ n >> 29) * 0xd6e8feb86659fd93u; return double((n ^ n >> 32) & 0xffff) / 65536; }
+/* Large ones are lower. Each model has its own tone, and each vehicle differs a little from its sisters. */
+static Timbre Tuned(uint8_t kind, double size, uint64_t model, uint64_t id) { return {kind, (1.06 - 0.12 * Clamp01(size)) * (0.96 + 0.08 * Luck(model)) * (0.982 + 0.036 * Luck(id + 7)), Luck(id * 3 + 1)}; }
+template <class M> static uint64_t Signature(const M &m) { return uint64_t(m.from) << 40 ^ uint64_t(m.length) << 20 ^ uint64_t(m.kmh); }
+static uint8_t KindOf(const TrainModel &m) { return VoiceOf(m) == Sound::Steam ? m.tonnes < 50 : m.from >= (VoiceOf(m) == Sound::Electric ? 1970 : 1985); }
+
+std::string FileOf(Sound sound, const Timbre &t) { const SoundSpec &s = SpecOf(sound); return t.kind && t.kind < s.kinds ? s.name + std::to_string(t.kind + 1) : s.name; }
+Timbre TimbreOf(const TrainModel &m, uint32_t id) { return Tuned(VoiceOf(m) == Sound::Monorail ? 0 : KindOf(m), m.tonnes / 120.0, Signature(m), id); }
+Timbre TimbreOf(const RoadModel &m, uint32_t id) { return Tuned(m.tram ? m.from >= 1960 : m.from < 1945 ? 2 : m.load != Cargo::People, m.kilograms / 16000.0, Signature(m), id); }
+Timbre TimbreOf(const ShipModel &m, uint32_t id) { return Tuned(VoiceOf(m) == Sound::MotorShip && m.length < 600, m.length / 1500.0, Signature(m), id); }
+Timbre TimbreOf(const PlaneModel &m, uint32_t id) { const Sound v = VoiceOf(m); return Tuned(v == Sound::Propeller ? m.from >= 1950 : v == Sound::Jet && m.from >= 1980, m.length / 600.0, Signature(m), id); }
+Timbre CallOf(const TrainModel &m, uint32_t id)
+{
+	const Sound v = VoiceOf(m);
+	return Tuned(v == Sound::Steam ? m.tonnes < 50 ? 1 : m.tonnes > 90 ? 2 : 0 : v == Sound::Monorail ? 2 : v == Sound::Electric, m.tonnes / 120.0, Signature(m) + 1, id);
+}
+Timbre CallOf(const ShipModel &m, uint32_t id) { return Tuned(m.length < 600, m.length / 1500.0, Signature(m) + 1, id); }
 
 double EffortOf(const Railway &railway, const RealTrain &t)
 {
@@ -99,9 +118,9 @@ std::vector<Voice> VoicesNear(const World &w, const Listener &l)
 	const Economy *economy = w.Money();
 	const double high = High(w, l.ear);
 	if (!economy || high >= 1) return out;
-	auto add = [&](Sound sound, uint64_t key, Vec3 p, double loud, double speed = 0, double effort = 0, Bed on = Bed::Ground) {
+	auto add = [&](Sound sound, uint64_t key, Vec3 p, double loud, double speed = 0, double effort = 0, Bed on = Bed::Ground, const Timbre *timbre = nullptr) {
 		loud *= Fade(Between(p, l.ear), SpecOf(sound).reach) * (1 - high);
-		if (loud > 0.004) out.push_back({sound, key, p, std::min(loud, 1.0), speed, effort, on});
+		if (loud > 0.004) out.push_back({sound, key, p, std::min(loud, 1.0), speed, effort, on, timbre ? *timbre : Tuned(0, 0.5, uint64_t(sound), key)});
 	};
 	auto far = [&](double x, double y, double most) { return std::abs(x - l.ear.x) > most || std::abs(y - l.ear.y) > most; };
 	const NetworkPtr net = w.Net();
@@ -123,7 +142,8 @@ std::vector<Voice> VoicesNear(const World &w, const Listener &l)
 			if (there && Between(at, l.ear) < Between(middle, l.ear)) middle = at; // The wheels sound from where they are nearest.
 			const TrainModel &m = TrainModels()[t.cars[c].model];
 			if (!there || !m.engine || engines >= 2) continue;
-			add(VoiceOf(m), Key(1, id, engines++), at, 0.35 + 0.65 * effort, pace, effort, on);
+			const Timbre own = TimbreOf(m, id * 4 + uint32_t(engines));
+			add(VoiceOf(m), Key(1, id, engines++), at, 0.35 + 0.65 * effort, pace, effort, on, &own);
 		}
 		if (t.speed > 0.5) {
 			const bool floats = t.made.needs > Rail::Electric;
@@ -139,7 +159,8 @@ std::vector<Voice> VoicesNear(const World &w, const Listener &l)
 		const Vec3 p = roads.HeadOf(t);
 		if (far(p.x, p.y, 280)) continue;
 		const double pace = Clamp01(t.speed / 30), effort = t.speed < 0.3 ? 0.1 : Clamp01(1.1 - t.speed / std::max(3.0, t.kmh / 3.6));
-		add(VoiceOf(t.Model()), Key(4, id), p, 0.35 + 0.5 * std::max(pace, effort), pace, effort);
+		const Timbre own = TimbreOf(t.Model(), id);
+		add(VoiceOf(t.Model()), Key(4, id), p, 0.35 + 0.5 * std::max(pace, effort), pace, effort, Bed::Ground, &own);
 	}
 	{
 		Vec3 sum;
@@ -165,14 +186,16 @@ std::vector<Voice> VoicesNear(const World &w, const Listener &l)
 	for (auto &[id, s] : w.Fleet()->ships) {
 		if (s.state == TrainState::InDepot || far(s.p.x, s.p.y, 900)) continue;
 		const double pace = Clamp01(s.speed * 3.6 / std::max(1, s.Model().kmh));
-		add(VoiceOf(s.Model()), Key(7, id), {s.p.x, s.p.y, std::max(0.0, w.land.Height(s.p.x, s.p.y))}, 0.2 + 0.7 * pace, pace, pace);
+		const Timbre own = TimbreOf(s.Model(), id);
+		add(VoiceOf(s.Model()), Key(7, id), {s.p.x, s.p.y, std::max(0.0, w.land.Height(s.p.x, s.p.y))}, 0.2 + 0.7 * pace, pace, pace, Bed::Ground, &own);
 	}
 	for (auto &[id, a] : w.Air()->planes) {
 		using P = Plane::Phase;
 		if (a.state == TrainState::InDepot || a.phase == P::Wreck || a.phase == P::Parked || far(a.p.x, a.p.y, 2400)) continue;
 		const bool pushed = a.phase == P::Pushing, up = a.sink > 1 || a.phase == P::Rising; // Climbing is loud, landing is quiet.
 		const double effort = pushed ? 0.05 : up ? 1 : a.phase == P::Rolling ? 0.2 + 0.8 * SmoothStep(12, 30, a.speed) : a.phase == P::Landing ? 0.35 : 0.55;
-		add(VoiceOf(a.Model()), Key(8, id), {a.p.x, a.p.y, a.z}, 0.15 + 0.85 * effort, Clamp01(a.speed / 120), effort);
+		const Timbre own = TimbreOf(a.Model(), id);
+		add(VoiceOf(a.Model()), Key(8, id), {a.p.x, a.p.y, a.z}, 0.15 + 0.85 * effort, Clamp01(a.speed / 120), effort, Bed::Ground, &own);
 	}
 
 	/* Places. */
@@ -203,7 +226,7 @@ std::vector<Voice> VoicesNear(const World &w, const Listener &l)
 	const Ground ground = map.GroundAt(x, y, z);
 	const Season season = SeasonOf(economy->Today().day_of_year, map.Choices().climate, l.sky);
 	const Weather weather = WeatherAt(map, {x, y}, (w.tick + l.part) * World::STEP, season, l.sky);
-	auto around = [&](Sound sound, double loud, double effort) { loud *= 1 - high; if (loud > 0.02) out.push_back({sound, Key(14, uint64_t(sound)), l.ear, std::min(1.0, loud), 0, Clamp01(effort), Bed::Ground}); };
+	auto around = [&](Sound sound, double loud, double effort) { loud *= 1 - high; if (loud > 0.02) out.push_back({sound, Key(14, uint64_t(sound)), l.ear, std::min(1.0, loud), 0, Clamp01(effort), Bed::Ground, {}}); };
 	const double calm = 1 - std::max(weather.rain, weather.snow), wet = map.RiverDistance(x, y), green = Clamp01(0.35 + ground.forest + ground.marsh - ground.desert - ground.snow - 0.6 * ground.town);
 	around(Sound::Birds, 0.45 * green * (1 - ground.jungle) * calm * light.day * (1 - 0.7 * weather.white) * (1 + 0.6 * light.glow * SmoothStep(12, 8, light.hour)), green); // Loudest at sunrise.
 	around(Sound::Crickets, 0.35 * green * calm * (1 - light.day) * SmoothStep(9, 17, weather.degrees), green);
@@ -266,11 +289,11 @@ std::vector<Noted> Ears::Listen(const World &w, const Listener &l)
 	}
 	if (now == before) return out;
 	const double close = 1 - High(w, l.ear);
-	auto add = [&](Sound sound, Vec3 p, double loud, int64_t money = 0, double delay = 0) {
+	auto add = [&](Sound sound, Vec3 p, double loud, int64_t money = 0, double delay = 0, Timbre timbre = {}) {
 		loud *= Fade(Between(p, l.ear), SpecOf(sound).reach) * (sound == Sound::Thunder || sound == Sound::Crash ? 1 : close);
-		if (loud > 0.01) out.push_back({sound, p, false, std::min(1.0, loud), delay, money});
+		if (loud > 0.01) out.push_back({sound, p, false, std::min(1.0, loud), delay, money, timbre});
 	};
-	auto all = [&](Sound sound) { if (std::none_of(out.begin(), out.end(), [&](const Noted &h) { return h.sound == sound && h.everywhere; })) out.push_back({sound, l.ear, true, 1, 0, 0}); };
+	auto all = [&](Sound sound) { if (std::none_of(out.begin(), out.end(), [&](const Noted &h) { return h.sound == sound && h.everywhere; })) out.push_back({sound, l.ear, true, 1, 0, 0, {}}); };
 	auto fresh = [&](int64_t when) { return when > before && when <= now; };
 
 	for (auto n = economy->news.rbegin(); n != economy->news.rend() && n->id > this->news; ++n) {
@@ -283,7 +306,7 @@ std::vector<Noted> Ears::Listen(const World &w, const Listener &l)
 	std::set<uint32_t> still;
 	std::map<uint32_t, int64_t> till;
 	/* Money, departures and defects of every kind of vehicle. */
-	auto unit = [&](const Unit &t, Vec3 p, Sound leaves) {
+	auto unit = [&](const Unit &t, Vec3 p, Sound leaves, Timbre call = {}) {
 		if (t.company == l.company && l.company) {
 			/* Once for each visit, when everything is out. */
 			auto told = this->paid.find(t.id);
@@ -291,12 +314,12 @@ std::vector<Noted> Ears::Listen(const World &w, const Listener &l)
 			if (t.caller.total < now_told) now_told = 0;
 			if (t.caller.phase != Caller::Phase::Unloading && t.caller.total > now_told) { add(Sound::Till, p, 0.4 + 0.6 * Clamp01(double(t.caller.total - now_told) / 3000000), t.caller.total - now_told); now_told = t.caller.total; }
 		}
-		if (fresh(t.left) && t.state == TrainState::Driving && leaves != Sound::COUNT) add(leaves, p, 0.6);
+		if (fresh(t.left) && t.state == TrainState::Driving && leaves != Sound::COUNT) add(leaves, p, 0.6, 0, 0, call);
 		if (t.state == TrainState::Broken) { still.insert(t.id); if (!this->broken.contains(t.id)) add(Sound::Defect, p, 0.9); }
 	};
-	for (auto &[id, t] : w.Rail()->trains) if (!t.cars.empty() && t.Moves()) unit(t, w.Rail()->HeadOf(t), VoiceOf(TrainModels()[t.cars[0].model]) == Sound::Steam ? Sound::Whistle : Sound::Horn);
+	for (auto &[id, t] : w.Rail()->trains) if (!t.cars.empty() && t.Moves()) unit(t, w.Rail()->HeadOf(t), VoiceOf(TrainModels()[t.cars[0].model]) == Sound::Steam ? Sound::Whistle : Sound::Horn, CallOf(TrainModels()[t.cars[0].model], id));
 	for (auto &[id, t] : w.Roads()->vehicles) if (t.state != TrainState::InDepot && !t.way.empty()) unit(t, w.Roads()->HeadOf(t), Sound::COUNT);
-	for (auto &[id, t] : w.Fleet()->ships) if (t.state != TrainState::InDepot) unit(t, {t.p.x, t.p.y, 0}, Sound::ShipHorn);
+	for (auto &[id, t] : w.Fleet()->ships) if (t.state != TrainState::InDepot) unit(t, {t.p.x, t.p.y, 0}, Sound::ShipHorn, CallOf(t.Model(), id));
 	for (auto &[id, t] : w.Air()->planes) if (t.state != TrainState::InDepot) unit(t, {t.p.x, t.p.y, t.z}, Sound::COUNT);
 	this->broken = std::move(still); this->paid = std::move(till);
 	for (const Wreck &x : w.Rail()->wrecks) if (fresh(x.tick)) add(Sound::Crash, x.p, 1);
@@ -307,13 +330,13 @@ std::vector<Noted> Ears::Listen(const World &w, const Listener &l)
 	/* Church bells at eight, noon and six. */
 	const double from = before * World::STEP, to = now * World::STEP, h0 = HourAt(from, l.sky), h1 = HourAt(to, l.sky);
 	if (l.sky.hold < 0) for (double hour : {8.0, 12.0, 18.0}) if (h0 < hour && h1 >= hour && h1 - h0 < 6) {
-		for (const BuildingPtr &b : w.Homes()->Near(l.ear.XY() - Vec2{1100, 1100}, l.ear.XY() + Vec2{1100, 1100})) if (const BuildingKind kind = LikeOf(b->kind); kind == BuildingKind::Church || kind == BuildingKind::Chapel) add(Sound::ChurchBell, b->p, 0.8);
+		for (const BuildingPtr &b : w.Homes()->Near(l.ear.XY() - Vec2{1100, 1100}, l.ear.XY() + Vec2{1100, 1100})) if (const BuildingKind kind = LikeOf(b->kind); kind == BuildingKind::Church || kind == BuildingKind::Chapel) add(Sound::ChurchBell, b->p, 0.8, 0, 0, Tuned(0, Luck(b->id) * 2 - 0.5, b->id, b->id));
 	}
 	const MapPlan &map = *w.Map();
 	const Season season = SeasonOf(economy->Today().day_of_year, map.Choices().climate, l.sky);
 	for (const Strike &s : StrikesIn(map, l.ear.XY(), 9000, from, to, season, l.sky)) {
 		const double far = (s.p - l.ear.XY()).Length();
-		add(Sound::Thunder, {s.p.x, s.p.y, 800}, 1, 0, far / 340);
+		add(Sound::Thunder, {s.p.x, s.p.y, 800}, 1, 0, far / 340, Tuned(0, Clamp01(far / 6000), uint64_t(std::abs(s.p.x)), uint64_t(std::abs(s.p.y))));
 	}
 	std::stable_sort(out.begin(), out.end(), [](const Noted &a, const Noted &b) { return a.loud > b.loud; });
 	std::array<int, SOUNDS> have{};

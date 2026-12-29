@@ -129,6 +129,26 @@ static void TestMusic()
 	for (int s = 0; s < SOUNDS; s++) { const SoundSpec &spec = SpecOf(Sound(s)); named &= spec.name && spec.reach >= 1 && spec.goes_on == (s < int(Sound::ChurchBell)) && names.insert(spec.name).second; }
 	Check(named, "every sound has its own name");
 	Check(SoundOf(Line(Kind::Track, {0, 0}, {100, 0})) == Sound::LayTrack && SoundOf({1, Remove{0, 0}}) == Sound::Demolish && SoundOf({1, Settle{}}) == Sound::COUNT, "building has its sounds");
+	/* Kinds of vehicles differ, and two of the same model a little. */
+	std::set<std::string> files;
+	std::set<double> tones;
+	double low = 9, high = 0;
+	auto hears = [&](Sound sound, const Timbre &a, const Timbre &b) { files.insert(FileOf(sound, a)); tones.insert(a.pitch); low = std::min({low, a.pitch, b.pitch}); high = std::max({high, a.pitch, b.pitch}); return a.kind == b.kind && a.pitch != b.pitch && std::abs(a.pitch - b.pitch) < 0.05 && a.start >= 0 && a.start < 1; };
+	bool sisters = true;
+	size_t models = 0;
+	for (const TrainModel &m : TrainModels()) if (m.engine) { models++; sisters &= hears(VoiceOf(m), TimbreOf(m, 1), TimbreOf(m, 2)); hears(VoiceOf(m) == Sound::Steam ? Sound::Whistle : Sound::Horn, CallOf(m, 1), CallOf(m, 1)); }
+	for (const RoadModel &m : RoadModels()) { models++; sisters &= hears(VoiceOf(m), TimbreOf(m, 1), TimbreOf(m, 2)); }
+	for (const ShipModel &m : ShipModels()) { models++; sisters &= hears(VoiceOf(m), TimbreOf(m, 1), TimbreOf(m, 2)); hears(Sound::ShipHorn, CallOf(m, 1), CallOf(m, 1)); }
+	for (const PlaneModel &m : PlaneModels()) { models++; sisters &= hears(VoiceOf(m), TimbreOf(m, 1), TimbreOf(m, 2)); }
+	Check(sisters && low > 0.85 && high < 1.15, "two of the same model differ a little", high - low);
+	std::string all_files;
+	size_t want = 0;
+	for (Sound x : {Sound::Steam, Sound::Diesel, Sound::Electric, Sound::Motor, Sound::Tram, Sound::SteamShip, Sound::MotorShip, Sound::Hovercraft, Sound::Propeller, Sound::Jet, Sound::Helicopter, Sound::Whistle, Sound::Horn, Sound::ShipHorn}) want += size_t(SpecOf(x).kinds);
+	want--; // The horn of a monorail: only add-ons have one.
+	for (const std::string &f : files) all_files += f + " ";
+	std::printf("  %s\n", all_files.c_str());
+	Check(files.size() == want, "each kind of engine and horn has a model that uses it, of " + std::to_string(want), double(files.size()));
+	Check(tones.size() > models * 0.8, "and models have their own tone", double(tones.size()));
 	std::string kinds;
 	for (const TrainModel &m : TrainModels()) if (m.engine) kinds += std::string(m.name) + "=" + SpecOf(VoiceOf(m)).name + " ";
 	for (const ShipModel &m : ShipModels()) kinds += std::string(m.name) + "=" + SpecOf(VoiceOf(m)).name + " ";

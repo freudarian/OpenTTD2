@@ -22,6 +22,7 @@ Every player sees the same sun and the same shower at the same time, because the
 - **`BackdropAt`** when the camera is high: single voices fade out between 250 and 1,300 m above the land, and shares of town, work, farm, forest and water take over. Mix with `high`.
 - **`Ears`**, one for each screen: `Listen` tells once what has happened. The till for own income, applause, crashes, defects, whistles, bells of churches at 8, 12 and 18 o'clock, thunder with its delay, the press for a page in the newspaper.
 - **`SoundOf(command)`** when a command of this player was carried out.
+- **Variety:** `Voice::timbre` and `Noted::timbre` say which file to play and how. `FileOf(sound, timbre)` is its name, for instance `motor2` for a truck. Multiply the pitch by `timbre.pitch`, and begin the loop at `timbre.start`. A model keeps its tone, and two of the same model differ by at most 4%.
 - **Files:** `SpecOf(sound).name` is the name in a pack: `steam`, `squeal`, `churchbell`. A pack of a player only holds what it replaces. Volumes for `SoundGroup`, and one for music.
 - **Music:** `NextPiece` chooses by year and darkness, plays everything once before it repeats, or follows an own list. The pieces must be made for Riverfold, or be under CC0 or CC BY with credit.
 
@@ -31,4 +32,4 @@ Every player sees the same sun and the same shower at the same time, because the
 - It rains more in the mild climate, snows in the north, and is dry in deserts. In the south there is no snow.
 - An industry without transport makes no sound.
 
-Not made: animals, people in the streets, and small additions such as ivy and benches. They are a picture only, and `Building::seed` is there for them. Most of the files with sounds, and all music. The first eleven files are made by `Sound/make_sounds.py`; `Sound/README.md` lists them with their source. The game plays a file at a speed that follows `Voice::speed`: for an engine from 1, standing, to 3, at its top speed.
+Not made: animals, people in the streets, and small additions such as ivy and benches. They are a picture only, and `Building::seed` is there for them. Music. All 76 files with sounds are made by `Sound/make_sounds.py`; see `Sound/README.md`. The game plays a file at a speed that follows `Voice::speed`: for an engine from 1, standing, to 3, at its top speed.
