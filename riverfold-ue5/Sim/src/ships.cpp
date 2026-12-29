@@ -750,12 +750,21 @@ std::string Ships::Danger(const Chart &next) const
 	return "";
 }
 
-std::vector<std::string> Ships::CutOff(const ChartPtr &next, const Layout &layout, const Network *net) const
+std::vector<std::string> Ships::CutOff(const ChartPtr &next, const Layout &layout, const Network *net, uint8_t except) const
 {
 	const FairwaysPtr later = net ? Fairways::Make(*net) : this->canals;
 	std::vector<std::string> out;
 	std::map<ShipSize, SeaPtr> after;
+	std::map<ShipSize, bool> worse;
 	for (auto &[id, s] : this->ships) {
+		if (except && s.company == except) continue;
+		/* Most changes take no water away from a ship of this size. That is quickly seen. */
+		if (const auto [w, first] = worse.try_emplace(s.Model().size, false); first) {
+			const int deep = w->first.draught + KEEL_ROOM, high = (w->first.height + MAST_ROOM + 4) / 5;
+			if (!net && this->chart) for (size_t i = 0; i < next->depth.size() && !w->second; i++) w->second = this->chart->depth[i] >= deep && this->chart->head[i] >= high && (next->depth[i] < deep || next->head[i] < high);
+			else w->second = true;
+		}
+		if (!worse.at(s.Model().size)) continue;
 		const Sea *now = this->SeaOf(s.Model().size);
 		if (!now) return out;
 		SeaPtr &then = after[s.Model().size];

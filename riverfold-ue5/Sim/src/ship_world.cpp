@@ -7,10 +7,11 @@ namespace rv {
 void FitLand(Terrain &land, const Network &net, const std::vector<uint32_t> &edges, const std::vector<uint32_t> &nodes, const Parallel &parallel, std::vector<LandChange> &log, const std::vector<Corridor> &pads = {}); // world.cpp
 
 /** The chart after a change of land or of the network. Null: nothing changed for ships. */
-ChartPtr World::ChartFor(const std::vector<int> &tiles) const
+ChartPtr World::ChartFor(const std::vector<int> &tiles, const Network &net) const
 {
 	const ChartPtr old = this->ships->Water();
-	const Place place = this->Here();
+	const Place here = this->Here();
+	const Place place{here.land, net, here.houses, here.towns, here.map, here.buildings, here.layout, here.rails, here.streets, here.lands, here.chart};
 	std::vector<int> list = tiles;
 	std::sort(list.begin(), list.end());
 	list.erase(std::unique(list.begin(), list.end()), list.end());
@@ -25,7 +26,7 @@ ChartPtr World::ChartFor(const std::vector<int> &tiles) const
 		}
 		if (wet) areas.push_back({{double(r.x0), double(r.y0)}, {double(r.x1), double(r.y1)}});
 	}
-	if (this->charted != this->net) {
+	if (this->charted.get() != &net) {
 		auto along = [&](const Edge &e) {
 			for (size_t i = 0; i < e.line.size(); i += 8) {
 				bool over = e.kind == Kind::Canal;
@@ -36,7 +37,7 @@ ChartPtr World::ChartFor(const std::vector<int> &tiles) const
 				areas.push_back({low - Vec2{side, side}, high + Vec2{side, side}});
 			}
 		};
-		const auto &was = this->charted->edges, &now = this->net->edges;
+		const auto &was = this->charted->edges, &now = net.edges;
 		for (size_t i = 0; i < std::max(was.size(), now.size()); i++) {
 			const EdgePtr a = i < was.size() ? was[i] : nullptr, b = i < now.size() ? now[i] : nullptr;
 			if (a == b) continue;
@@ -59,7 +60,7 @@ ChartPtr World::ChartFor(const std::vector<int> &tiles) const
 void World::FollowWater(const std::vector<int> &tiles)
 {
 	if (!this->ships || (tiles.empty() && this->charted == this->net && this->charted_layout == this->stations->Plan())) return;
-	ChartPtr now = this->ChartFor(tiles);
+	ChartPtr now = this->ChartFor(tiles, *this->net);
 	bool canals = false;
 	if (this->charted != this->net) {
 		const auto &was = this->charted->edges, &is = this->net->edges;
@@ -74,14 +75,30 @@ void World::FollowWater(const std::vector<int> &tiles)
 	this->charted_layout = this->stations->Plan();
 }
 
-/** Whether a ship would lie on land now. Empty when all is well. */
-std::string World::Stranded(const std::vector<LandChange> &log) const
+std::string World::LocksIn(const ChartPtr &now) const
+{
+	if (!now || std::none_of(this->ships->ships.begin(), this->ships->ships.end(), [&](const auto &s) { return s.second.company != this->payer; })) return "";
+	const std::vector<std::string> cut = this->ships->CutOff(now, *this->stations->Plan(), nullptr, this->payer);
+	return cut.empty() ? "" : cut.front() + " of another company could not reach its harbour any more. Leave a way for ships: 8 m of air, or a bridge that opens.";
+}
+
+std::vector<std::string> World::ShipsCutOff(const Network &after) const
+{
+	if (!this->ships || this->ships->ships.empty()) return {};
+	const ChartPtr now = this->ChartFor({}, after);
+	return now ? this->ships->CutOff(now, *this->stations->Plan()) : std::vector<std::string>{};
+}
+
+/** Whether a ship would lie on land now, or one of somebody else would be locked in. Empty when all is well. */
+std::string World::Stranded(const std::vector<LandChange> &log, const Network *net) const
 {
 	if (!this->ships || this->ships->ships.empty()) return "";
 	std::vector<int> tiles;
 	for (const LandChange &c : log) tiles.push_back(c.tile);
-	const ChartPtr now = this->ChartFor(tiles);
-	return now ? this->ships->Danger(*now) : "";
+	const ChartPtr now = this->ChartFor(tiles, net ? *net : *this->net);
+	if (!now) return "";
+	const std::string danger = this->ships->Danger(*now);
+	return danger.empty() ? this->LocksIn(now) : danger;
 }
 
 void World::SetHarbours(HarboursPtr now) { this->ships->SetHarbours(std::move(now)); }

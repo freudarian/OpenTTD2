@@ -226,7 +226,7 @@ void World::NextStreet(TownData &t)
 	}
 	t.wants_street = 0;
 	auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, 0);
-	if (Plan plan; !t.frozen && PlanAgain(this->LandFor(around.get()), t.street, plan)) this->BuildStreet(plan);
+	if (Plan plan; !t.frozen && PlanAgain(this->LandFor(around.get()), t.street, plan) && this->ShipsCutOff(*plan.after).empty()) this->BuildStreet(plan);
 }
 
 void World::StepTowns()

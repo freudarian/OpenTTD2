@@ -71,8 +71,6 @@ People walk around what is in their way (`rv/walk.h`). The setting "Walking to s
 
 **On a roof:** `StationDraft::roof` with kind `Air` puts a landing for helicopters on the own headquarters, 11 m above its floor (`Slab::roof`). World: call `WithRoofs(layout, heads)` in `SiteChanged` when a headquarters is built, moved or gone.
 
-Not made: shared stations of companies that play together.
-
 ## Sharing stations with another company
 
 `ShareStations{company, on}` lets the vehicles of another company stop at all stations of the one that gives the command. It works for buses, trucks, trams, ships and aircraft. Trains also need leave for the tracks, see `LetIn` in trains.md. `Stations::guests` has the lists, and `MayStop(station, company)` answers for one station.

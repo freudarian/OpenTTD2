@@ -148,6 +148,9 @@ public:
 		std::vector<District> plots;                     ///< The areas of the building plots, to draw them.
 	};
 	Preview Try(const Build &build, uint8_t company = 1) const; ///< On the thread of the game.
+	/** The ships that would lose a goal below a low bridge, by name, when this network (Plan::after) is built. For a warning: Do refuses it only for
+	 * ships of others. Not for every picture: on a large map it takes some tens of milliseconds, so ask when the pointer rests. On the thread of the game. */
+	std::vector<std::string> ShipsCutOff(const Network &after) const;
 	std::shared_ptr<const Surroundings> Around(uint8_t company = 1) const; ///< For MakePlan, as this company would build. Null in the test region. The same rule about threads.
 	const Economy *Money() const { return this->economy.get(); } ///< Industries, companies and the calendar. Null in the test region.
 	const Towns *Cities() const { return this->towns.get(); } ///< All towns. Null in the test region.
@@ -344,9 +347,10 @@ private:
 	void Think(Rival &r);
 	void StepRivals();
 	/* Ships: see ship_world.cpp. */
-	ChartPtr ChartFor(const std::vector<int> &tiles) const;
+	ChartPtr ChartFor(const std::vector<int> &tiles, const Network &net) const;
+	std::string LocksIn(const ChartPtr &now) const; ///< Whether a ship of somebody else could not reach a goal any more. Empty when all is well.
 	void FollowWater(const std::vector<int> &tiles);
-	std::string Stranded(const std::vector<LandChange> &log) const;
+	std::string Stranded(const std::vector<LandChange> &log, const Network *net = nullptr) const; ///< Net: as it will be.
 	void SetHarbours(HarboursPtr now);
 	bool FreeForShipyard(const Shipyard &yard) const;
 	Result Run(uint8_t player, const BuildHarbour &c, const Parallel &parallel);
