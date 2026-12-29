@@ -168,7 +168,7 @@ const std::vector<MapKey> &KeysOf(MapView view)
 	return keys[view < MapView::COUNT ? int(view) : 0];
 }
 
-std::vector<uint32_t> DrawMap(const World &world, MapView view, Vec2 low, Vec2 high, int width, int height, uint8_t company, const std::map<uint8_t, uint32_t> &companies)
+std::vector<uint32_t> DrawMap(const World &world, MapView view, Vec2 low, Vec2 high, int width, int height, uint8_t company, const std::map<uint8_t, uint32_t> &companies, const MapHide &hide)
 {
 	std::vector<uint32_t> out(size_t(std::max(width, 0)) * size_t(std::max(height, 0)), 0);
 	if (out.empty() || !world.Money() || high.x <= low.x || high.y <= low.y) return out;
@@ -180,7 +180,7 @@ std::vector<uint32_t> DrawMap(const World &world, MapView view, Vec2 low, Vec2 h
 		const int x0 = std::max(0, int(std::floor(x - r + 0.5))), x1 = std::min(width - 1, int(std::ceil(x + r - 0.5)) - (r <= 0.5)), y0 = std::max(0, int(std::floor(y - r + 0.5))), y1 = std::min(height - 1, int(std::ceil(y + r - 0.5)) - (r <= 0.5));
 		for (int j = y0; j <= std::max(y1, r <= 0.5 ? std::min(y0, height - 1) : y1); j++) for (int i = x0; i <= std::max(x1, r <= 0.5 ? std::min(x0, width - 1) : x1); i++) if (r < 1.5 || (i + 0.5 - x) * (i + 0.5 - x) + (j + 0.5 - y) * (j + 0.5 - y) <= r * r) out[size_t(j) * size_t(width) + size_t(i)] = colour;
 	};
-	auto of = [&](uint8_t owner) { auto c = companies.find(owner); return c == companies.end() ? INK_QUIET : 0xff000000 | c->second; };
+	auto of = [&](uint8_t owner) { if (owner < 32 && hide.companies >> owner & 1) return INK_QUIET; auto c = companies.find(owner); return c == companies.end() ? INK_QUIET : 0xff000000 | c->second; };
 	const Economy &e = *world.Money();
 	const NetworkPtr net = world.Net();
 	const Layout &layout = *world.Stops()->Plan();
@@ -196,6 +196,7 @@ std::vector<uint32_t> DrawMap(const World &world, MapView view, Vec2 low, Vec2 h
 	for (const SitePtr &s : *e.Sites()) {
 		uint32_t colour = owners ? INK_QUIET : INK_WORKS;
 		if (view == MapView::Industries) if (auto i = e.industries.find(s->id); i != e.industries.end() && SpecOf(s->kind).type == WorksClass::Producer) { const int share = i->second.Carried(12); colour = share >= 50 ? INK_GOOD : share >= 15 ? INK_FAIR : INK_BAD; }
+		if (view == MapView::Industries && std::binary_search(hide.works.begin(), hide.works.end(), s->kind)) colour = INK_QUIET;
 		dot(s->Middle(), std::max(SpecOf(s->kind).half_width * 1.0, view == MapView::Industries ? 3 * metre : 1.5 * metre), colour);
 	}
 	/* Houses that somebody reaches: each stop marks the squares of 32 m around it. */
@@ -240,7 +241,7 @@ std::vector<uint32_t> DrawMap(const World &world, MapView view, Vec2 low, Vec2 h
 		/* The largest last, so that it lies on top. A line is as wide as its flow, and lies to the right of the way it goes. */
 		struct Line { int32_t much; Stations::Way way; };
 		std::vector<Line> lines;
-		for (auto &[way, flow] : world.Stops()->flows) if (flow.month > 0) lines.push_back({flow.month, way});
+		for (auto &[way, flow] : world.Stops()->flows) if (flow.month > 0 && !std::binary_search(hide.cargo.begin(), hide.cargo.end(), way.kind)) lines.push_back({flow.month, way});
 		std::sort(lines.begin(), lines.end(), [](const Line &a, const Line &b) { return a.much != b.much ? a.much < b.much : a.way < b.way; });
 		for (const Line &l : lines) {
 			auto a = world.Stops()->all.find(l.way.from), b = world.Stops()->all.find(l.way.to);

@@ -1,5 +1,6 @@
 // Riverfold: the list of towns, and the window of one town.
 #include "places.h"
+#include "rvui/map.h"
 #include "rv/tuning.h"
 #include <algorithm>
 #include <cmath>
@@ -230,6 +231,9 @@ Sheet MakeTown(const World &w, const Ask &ask)
 	freeze.pressed = t.frozen;
 	below.buttons.push_back(Grey(freeze, CouncilNo(w, t, ask.company, 200)));
 	Ask districts = OpenAt(ask, Window::Districts, t.id);
+	Ask area = OpenAt(ask, Window::Map, t.id);
+	area.tab = int32_t(MapView::Towns);
+	below.buttons.push_back(Press(16, "Map", "Council area", "Show on the map where this council decides", Go(area)));
 	below.buttons.push_back(Press(13, "Design", "Districts", "Say what a part of the town should become", Go(districts)));
 	if (Creative(w)) {
 		below.buttons.push_back(Press(14, "Plus", "Grow", "Ten more buildings at once", Send(ask, {By(ask, TownCommand{GrowTown{t.id, 10}})})));
@@ -247,7 +251,7 @@ const std::vector<Maker> &PlaceWindows()
 {
 	static const std::vector<Maker> list{
 		{Window::Towns, "Towns", MakeTowns}, {Window::Town, "Town", MakeTown}, {Window::Building, "Building", MakeBuilding}, {Window::Districts, "Districts", MakeDistricts}, {Window::District, "District", MakeDistrict},
-		{Window::Industries, "Industries", MakeIndustries}, {Window::Industry, "Industry", MakeIndustry}, {Window::NewIndustry, "New industry", MakeNewIndustry}, {Window::News, "News", MakeNews}, {Window::Station, "Station", MakeStation}, {Window::Stations, "Stations", MakeStations}, {Window::Chain, "Cargo", MakeChain},
+		{Window::Waypoint, "Waypoints", MakeWaypoint}, {Window::Industries, "Industries", MakeIndustries}, {Window::Industry, "Industry", MakeIndustry}, {Window::NewIndustry, "New industry", MakeNewIndustry}, {Window::News, "News", MakeNews}, {Window::Station, "Station", MakeStation}, {Window::Stations, "Stations", MakeStations}, {Window::Chain, "Cargo", MakeChain},
 	};
 	return list;
 }

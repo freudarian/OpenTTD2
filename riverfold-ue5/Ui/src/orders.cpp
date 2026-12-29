@@ -67,10 +67,9 @@ std::optional<Vec3> GoalOf(const World &w, Kind kind, const Order &o)
 }
 
 /** All points of a kind that a company may use, with their places. */
-struct Point { uint32_t id; std::string name; Vec2 p; };
-static std::vector<Point> PointsOf(const World &w, Kind kind, uint8_t company)
+std::vector<Beacon> BeaconsOf(const World &w, Kind kind, uint8_t company)
 {
-	std::vector<Point> out;
+	std::vector<Beacon> out;
 	auto add = [&](uint32_t id, uint8_t owner, const std::string &name) {
 		if (owner && owner != company) return;
 		Order o;
@@ -245,13 +244,13 @@ struct Desk {
 		return Grey(Grey(Grey(b, this->wreck), this->full), empty ? none : "");
 	}
 	/** Names with places as options, the nearest first. */
-	std::vector<Option> Near(std::vector<Point> all, const char *icon) const
+	std::vector<Option> Near(std::vector<Beacon> all, const char *icon) const
 	{
 		Vec2 from = PlaceOf(this->w, this->kind, this->u);
 		for (int i = this->End() - 1; i >= 0; i--) if (auto p = GoalOf(this->w, this->kind, this->orders[size_t(i)])) { from = p->XY(); break; }
-		std::stable_sort(all.begin(), all.end(), [&](const Point &a, const Point &b) { return (a.p - from).Length() < (b.p - from).Length(); });
+		std::stable_sort(all.begin(), all.end(), [&](const Beacon &a, const Beacon &b) { return (a.p - from).Length() < (b.p - from).Length(); });
 		std::vector<Option> out;
-		for (Point &p : all) if (out.size() < MOST_OPTIONS) out.push_back({p.id, icon, p.name + ", " + Long((p.p - from).Length())});
+		for (Beacon &p : all) if (out.size() < MOST_OPTIONS) out.push_back({p.id, icon, p.name + ", " + Long((p.p - from).Length())});
 		return out;
 	}
 };
@@ -268,7 +267,7 @@ static Part Adding(const Desk &d)
 	click.badge = "Plus"; click.shape = Shape::Main;
 	p.buttons.push_back(Grey(Grey(click, d.wreck), d.full));
 
-	std::vector<Point> stops;
+	std::vector<Beacon> stops;
 	std::set<uint32_t> serve;
 	for (auto &[id, b] : d.w.Stops()->Plan()->berths) if (d.all.StopsAt(d.u, b.kind)) serve.insert(b.station);
 	for (uint32_t id : serve) if (auto s = d.w.Stops()->all.find(id); s != d.w.Stops()->all.end() && d.w.Stops()->MayStop(id, d.ask.company)) stops.push_back({id, s->second.name, {Metres(s->second.x), Metres(s->second.y)}});
@@ -276,14 +275,14 @@ static Part Adding(const Desk &d)
 	list.badge = "Plus"; p.buttons.push_back(list);
 
 	std::vector<Option> sheds{{-1, "Service", "The nearest " + shed + ", when a service is due"}, {-2, "Depot", "The nearest " + shed + ", always"}};
-	std::vector<Point> own;
+	std::vector<Beacon> own;
 	const bool tram = d.kind == Kind::Road && static_cast<const RoadVehicle &>(d.u).Model().tram;
 	for (const Shed &s : ShedsOf(d.w, d.kind, d.ask.company)) if (d.kind != Kind::Road || s.tram == tram) own.push_back({s.id, s.name, s.p});
 	for (Option &o : d.Near(std::move(own), d.kind == Kind::Ship ? "Shipyard" : "Depot")) sheds.push_back(std::move(o));
 	Button depot = d.Add(3, d.kind == Kind::Ship ? "Shipyard" : "Depot", d.kind == Kind::Ship ? "Shipyard" : d.kind == Kind::Plane ? "Hangar" : "Depot", "For a service, for another cargo, or to stay there", "Which " + shed + "?", std::move(sheds), [](int64_t v) { Order o; o.kind = v < 0 ? OrderKind::NearestDepot : OrderKind::Depot; o.target = v < 0 ? 0 : uint32_t(v); o.only_due = v == -1; return o; }, "");
 	depot.badge = "Plus"; p.buttons.push_back(depot);
 
-	Button way = d.Add(4, d.kind == Kind::Ship ? "Buoy" : "Waypoint", d.kind == Kind::Ship ? "Buoy" : "Waypoint", "It goes over that point on its way, without stopping", "Which " + point + "?", d.Near(PointsOf(d.w, d.kind, d.ask.company), d.kind == Kind::Ship ? "Buoy" : "Waypoint"), [](int64_t v) { Order o; o.kind = OrderKind::Waypoint; o.target = uint32_t(v); return o; }, d.kind == Kind::Plane ? "There are no points yet. Hold Ctrl and click on the map while you add stops." : "There is no " + point + " yet. Put one there with the tool Waypoints.");
+	Button way = d.Add(4, d.kind == Kind::Ship ? "Buoy" : "Waypoint", d.kind == Kind::Ship ? "Buoy" : "Waypoint", "It goes over that point on its way, without stopping", "Which " + point + "?", d.Near(BeaconsOf(d.w, d.kind, d.ask.company), d.kind == Kind::Ship ? "Buoy" : "Waypoint"), [](int64_t v) { Order o; o.kind = OrderKind::Waypoint; o.target = uint32_t(v); return o; }, d.kind == Kind::Plane ? "There are no points yet. Hold Ctrl and click on the map while you add stops." : "There is no " + point + " yet. Put one there with the tool Waypoints.");
 	way.badge = "Plus"; p.buttons.push_back(way);
 
 	std::vector<Option> what;
@@ -588,7 +587,7 @@ void ClickOrder(const World &w, const Hand &h, Preview &p)
 		if (least < before) berth = id;
 	}
 	const double stop = least;
-	for (const Point &x : PointsOf(w, kind, ask.company)) look(OrderKind::Waypoint, x.id, (x.p - h.at).Length(), small);
+	for (const Beacon &x : BeaconsOf(w, kind, ask.company)) look(OrderKind::Waypoint, x.id, (x.p - h.at).Length(), small);
 	const bool tram = kind == Kind::Road && static_cast<const RoadVehicle &>(*u).Model().tram;
 	for (const Shed &x : ShedsOf(w, kind, ask.company)) if ((kind != Kind::Road || x.tram == tram) && kind != Kind::Plane) look(OrderKind::Depot, x.id, (x.p - h.at).Length(), small);
 

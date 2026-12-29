@@ -22,6 +22,12 @@ The mouse: `Zoom(1, x, y)` for one step of the wheel, `Drag(dx, dy)`, `GoTo(plac
 
 `ShowWater(&size, &dock)` shows where a ship can go, for as long as somebody chooses a ship, a dock or a canal. The colours are explained by `KeysOfWater()`.
 
+## Switches in the legend
+
+In `Owners`, `Industries` and `Flows` each company, kind of industry or cargo is a row with an `act`: a click hides it, or shows it again. `picked` rows are shown, the others are dim. The choice lives in the Ask, so `Take(ask)` is enough. A hidden company also hides its vehicles, in every view.
+
+`Ask::about` is a town: the map goes there once, close enough to see the area of its council. The window of a town opens it this way ("Council area").
+
 ## Good to know
 
 - Pictures are made in strips, at most about 4 ms in a frame with 4 cores (7 ms was the longest at 700 x 500). Call it on the thread of the game, between two steps.

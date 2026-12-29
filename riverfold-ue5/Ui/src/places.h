@@ -15,6 +15,9 @@ Sheet MakeNewIndustry(const rv::World &w, const Ask &ask);
 Sheet MakeChain(const rv::World &w, const Ask &ask);
 Sheet MakeNews(const rv::World &w, const Ask &ask);
 Sheet MakeStations(const rv::World &w, const Ask &ask);
+Sheet MakeWaypoint(const rv::World &w, const Ask &ask);
+/** The own vehicles whose next stop is this station, the first one on top. */
+Part BoardOf(const rv::World &w, const Ask &ask, const rv::Station &station);
 Sheet MakeStation(const rv::World &w, const Ask &ask);
 
 /** Another window for the same player. */

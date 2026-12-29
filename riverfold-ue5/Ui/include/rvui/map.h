@@ -9,7 +9,8 @@ namespace rvui {
 
 using rv::Dot, rv::MapView;
 
-/* Ask::tab is the MapView. Ask::filter: which vehicles are hidden (one bit for each Dot::Kind), 1 for only one's own, 1 for no names. */
+/* Ask::tab is the MapView. Ask::filter: which vehicles are hidden (one bit for each Dot::Kind), 1 for only one's own, 1 for no names; then what is
+   switched off in the legend. Ask::about: a town to show, with the area of its council. */
 const std::vector<Maker> &MapWindows();
 
 /** A picture and the land that it shows. While the map moves, the old one stays a moment: draw it where its corners are now. */
@@ -93,6 +94,9 @@ private:
 	double metres = 0;                     ///< 0: not known yet.
 	MapView view = MapView::Network;
 	int32_t hidden = 0;                    ///< One bit for each kind of vehicle.
+	rv::MapHide hide;                      ///< Switched off in the legend.
+	uint32_t town = 0;                     ///< To go there once.
+	bool go = false;
 	bool only_mine = false, names = true, water = false, bounded = false;
 	rv::ShipSize ship;
 	Vec2 from;
@@ -104,6 +108,7 @@ private:
 	double rest = 0, age = 0, since = 0;   ///< Seconds: since the last move, of the view, and since the last picture.
 	uint32_t number = 0;
 
+	bool Quiet(rv::Works kind) const;      ///< Switched off, in the view about industries.
 	double Closest() const;
 	double Furthest() const;
 	void Keep();                           ///< Inside the region, and not too close.

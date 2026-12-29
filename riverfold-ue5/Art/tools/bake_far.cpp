@@ -151,7 +151,7 @@ struct Mixed {
 };
 
 /** Paint that can be seen from outside, looking against `n`. Mortar behind bricks doesn't count. */
-Mixed Seen(const std::vector<Point> &points, V3 n, const std::function<bool(V3)> &inside)
+Mixed Seen(const std::vector<Point> &points, V3 n, const std::function<bool(V3)> &inside, double deep = .012)
 {
 	constexpr double CELL = .2;
 	const V3 u = Norm(Cross(n, std::abs(n.z) < .9 ? V3{0, 0, 1} : V3{1, 0, 0})), v = Cross(n, u);
@@ -159,14 +159,15 @@ Mixed Seen(const std::vector<Point> &points, V3 n, const std::function<bool(V3)>
 	std::map<std::pair<int, int>, double> top;
 	for (const Point &q : points) if (inside(q.p) && Dot(q.n, n) > .3) { auto [it, fresh] = top.try_emplace(cell(q.p), -1e9); it->second = std::max(it->second, Dot(q.p, n)); }
 	Mixed out;
-	for (const Point &q : points) if (Dot(q.n, n) > .7 && inside(q.p)) if (const auto it = top.find(cell(q.p)); it != top.end() && Dot(q.p, n) > it->second - (n.z > .2 ? .06 : .012)) out.Add(q);
+	for (const Point &q : points) if (Dot(q.n, n) > .7 && inside(q.p)) if (const auto it = top.find(cell(q.p)); it != top.end() && Dot(q.p, n) > it->second - (n.z > .2 ? .06 : deep)) out.Add(q);
 	return out;
 }
 
 /** The walls of a house, from its plan. */
-std::vector<Face> BakeWalls(const Shape &shape, const Plan &plan)
+std::vector<Face> BakeWalls(const Shape &shape, const Plan &plan, bool wood)
 {
-	const std::vector<Point> points = Sample(shape);
+	std::vector<Point> points = Sample(shape);
+	if (wood) std::erase_if(points, [](const Point &q) { return !q.paint->tinted; }); // Not the white planks around the windows.
 	std::vector<Face> out;
 	Mixed all;
 	for (const Point &q : points) all.Add(q);
@@ -178,7 +179,7 @@ std::vector<Face> BakeWalls(const Shape &shape, const Plan &plan)
 		const V3 u = Cross({0, 0, 1}, n), o = n * at;
 		auto to = [&](double s, double z) { V3 p = o + V3{0, 0, z}; if (x) p.y = s; else p.x = s; return p; };
 		Face f;
-		const Mixed seen = Seen(points, n, [&](V3 p) { const double s = x ? p.y : p.x; return std::abs(Dot(p, n) - at) < .35 && s > low - .1 && s < high + .1 && p.z > v.z0 && p.z < v.z1 + rise; });
+		const Mixed seen = Seen(points, n, [&](V3 p) { const double s = x ? p.y : p.x; return std::abs(Dot(p, n) - at) < .35 && s > low - .1 && s < high + .1 && p.z > v.z0 && p.z < v.z1 + rise; }, wood ? .08 : .012);
 		(seen.area > 1 ? seen : all).Give(f);
 		const bool turn = (x ? u.y : u.x) < 0;
 		const double a = turn ? high : low, b = turn ? low : high;
@@ -203,7 +204,7 @@ std::vector<Face> BakeWalls(const Shape &shape, const Plan &plan)
 std::vector<Face> BakeRoof(const Shape &shape, const Plan &plan)
 {
 	std::vector<Point> points = Sample(shape);
-	std::erase_if(points, [](const Point &q) { return q.paint->surface != Surface::Tile; }); // Not the boards below them.
+	if (std::any_of(points.begin(), points.end(), [](const Point &q) { return q.paint->surface == Surface::Tile; })) std::erase_if(points, [](const Point &q) { return q.paint->surface != Surface::Tile; }); // Not the boards below them.
 	std::vector<Face> out;
 	Mixed all;
 	for (const Point &q : points) all.Add(q);
@@ -374,20 +375,22 @@ int main(int argc, char **argv)
 	FILE *f = std::fopen(argc > 1 ? argv[1] : "src/far_data.cpp", "wb");
 	if (f == nullptr) return 1;
 	std::fprintf(f, "// Riverfold: simple shapes of pieces for far away. Written by tools/bake_far.cpp: do not change it by hand.\n#include <cstdint>\n\nnamespace rv::art {\n\nextern const int16_t FAR_DATA[];\nextern const int FAR_SIZE;\n\nconst int16_t FAR_DATA[] = {\n");
-	int size = 0, made = 0, left = 0;
+	std::fprintf(f, "%d,\n", piece::COUNT % 32768);
+	int size = 1, made = 0, left = 0;
 	for (int i : used) {
 		const int detail = DetailOf(i);
 		const std::string name = PieceAt(i).name;
 		const bool opening = detail == 2 && (name.find("Window") != std::string::npos || name.find("Door") != std::string::npos);
 		if (detail > 1 && !opening) continue;
-		const Shape s = MakePiece(i);
+		Shape s = MakePiece(i);
+		if (i == piece::LOLLY || i == piece::CONE) for (Triangle &t : s.triangles) if (t.p[0].z > 1.2) t.paint.surface = Surface::Leaf; // Round like other trees.
 		double leaf = 0;
 		for (const Triangle &t : s.triangles) leaf += t.paint.surface == Surface::Leaf;
 		double miss = 0, total = 0;
 		const bool leafy = leaf > s.triangles.size() * .25 || name.rfind("Tree_", 0) == 0;
 		bool bay = false;
 		if (i >= piece::CITY_FOOT) for (const char *part : {"Blank", "Window", "_Wall", "Base", "Foot", "Door", "Shop"}) bay = bay || name.find(part) != std::string::npos;
-		const std::vector<Face> faces = i < piece::ROOFS ? BakeWalls(s, PlanOf(wall_of(i))) : i < piece::FEET ? BakeRoof(s, PlanOf(static_cast<Body>((i - piece::ROOFS) / COVERS))) : Bake(s, leafy, opening, bay, miss, total);
+		const std::vector<Face> faces = i < piece::ROOFS ? BakeWalls(s, PlanOf(wall_of(i)), name.find("_Log") != std::string::npos) : i < piece::FEET ? BakeRoof(s, PlanOf(static_cast<Body>((i - piece::ROOFS) / COVERS))) : Bake(s, leafy, opening, bay, miss, total);
 		int triangles = 0;
 		for (const Face &q : faces) triangles += static_cast<int>(q.corners.size()) - 2;
 		/* A shape with much open space, such as a mast, would become a block. */

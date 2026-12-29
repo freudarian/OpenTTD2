@@ -34,6 +34,7 @@ enum class Window : uint16_t {
 	Towns = 101, Town = 102, Building = 103, Districts = 104, District = 105,
 	Industries = 106, Industry = 107, NewIndustry = 108, News = 109,
 	Station = 114, Stations = 115, Chain = 116,
+	Waypoint = 117,                        ///< Also buoys and points for aircraft. Ask::kind says which, about is its number. 0: a list of all.
 	Play = 110, Players = 111, Chat = 112, HouseRules = 113, ///< Only from Together::Make: see together.h.
 	/* 200 to 299: the own company. See company.h. */
 	Company = 200, FaceMaker = 201, Books = 202, Subsidies = 203, Graphs = 204, League = 205, Final = 206,
