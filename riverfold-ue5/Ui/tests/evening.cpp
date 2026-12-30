@@ -128,6 +128,20 @@ static void TestAlone()
 		for (const SavedGame &x : s.g.Saves()) autosaves += x.card.name.starts_with("Autosave");
 		Check(autosaves >= 2, "it saves by itself", autosaves);
 
+		/* One file goes while another one is written: the list must not bring it back. */
+		const auto file_of = [&](const char *name) { std::string out; for (const SavedGame &x : s.g.Saves()) if (x.card.name == name) out = x.file; return out; };
+		const size_t many = s.g.Saves().size();
+		s.g.Save("Goes away");
+		Idle(s);
+		s.g.Save("One more");
+		Check(!file_of("Goes away").empty(), "it was there");
+		s.g.Remove(file_of("Goes away"));
+		Idle(s);
+		Check(s.g.Saves().size() == many + 1 && file_of("Goes away").empty() && s.g.Saves()[0].card.name == "One more", "a game that goes while another is saved stays away", double(s.g.Saves().size()));
+		s.g.Remove(file_of("One more"));
+		Play(s, 20);
+		Check(s.g.Saves().size() == many, "and that one can go too", double(s.g.Saves().size()));
+
 		s.g.Quit();
 		print = s.Print();
 		Check(Until({&s}, [&] { return s.g.MayClose(); }) && s.Print() == print, "saves, and then the program can close");

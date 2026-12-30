@@ -275,6 +275,15 @@ When neither loading waited, the driver knew this package already, because no ma
 - Don't set `r.PSOPrecache.KeepInMemoryUntilUsed`. Epic advises it for some pauses with NVIDIA cards, but somebody [reports](https://forums.unrealengine.com/t/guaranteed-startup-crash-in-packaged-builds-when-the-pso-precache-option-keepinmemoryuntilused-is-enabled-on-nvidia-qualcomm-gpus/2742282) that a package of 5.8.1 then ends at its start.
 - Programs that a store delivers ready made (Advanced Shader Delivery) need the Microsoft Store and an engine built from source, so not now.
 
+## Version 35, so far
+
+Not built in Unreal yet. Version 34 is e0d0efea2.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| Moss on roofs, lawns in towns, farm yards (from the models thread) | [look.md](look.md); `-RvNoGreens`, `-RvNoFarmGround` | **needs `dev.sh assets`** |
+| The list of saved games is read by the thread that saves, and the settings are written once, 1.5 seconds after the last change | `GameLoop::Work`, `RvKeepSoon` | the test `ui_evening_alone`; with `-RvSlow` no line "slow turn without a step" after a save. Change a setting, close the game within a second, and it must still be there |
+
 ## The checks by themselves
 
 `Scripts/dev.sh checks` does what a person would try after a new build, with the real mouse and keys and with fixed cameras, on 3440 x 1440 (about eight minutes, a guess). `Scripts/dev.sh checks shore` does one of them. The switch is `-RvKeys -RvChecks`, or `-RvChecks=NAME`. Each line of the report begins with `ok` or `FAILED`; the log has the same lines behind "Riverfold check:". It is written after each line, so it also tells how far a run came that broke. The pictures are `Saved/Tests/checks-*.png`.
