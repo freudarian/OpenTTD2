@@ -515,6 +515,18 @@ static void TestTrams()
 	const uint32_t maple = t.Buy(yard, "Maple", {t.To(sa), t.To(sb)});
 	t.Run(3000);
 	Check(t.V(maple).flips == 0, "a tram with one cab never goes back at a dead end: " + t.Status(maple));
+	/* Rails that end just behind a stop: hardly longer than the tram. Its tail is only just past the crossing. */
+	for (double rest : {25.0, 27.0, 28.0, 29.0, 30.0, 31.0, 32.0, 34.0, 38.0}) {
+		Test u;
+		const uint32_t main = u.Road({0, 0}, {300, 0}, RoadKind::Street, 0, true);
+		u.Road({300, 0}, {300 + rest, 0}, RoadKind::Street, 0, true); u.Road({300, 0}, {300, 200}); u.Road({300 + rest, 0}, {600, 0});
+		u.Ready();
+		const uint32_t shed = u.Shed(main, 60, 1, true), s1 = u.Stop(main, 120, StopKind::Bus, 0, 0, 30), s2 = u.Stop(main, 250, StopKind::Bus, 0, 0, 30);
+		const uint32_t tram = u.Buy(shed, "Linden", {u.To(s1), u.To(s2)});
+		bool stands = false;
+		u.Run(6000, [&] { stands |= u.V(tram).state == TrainState::Turning && u.V(tram).timer < -400; });
+		Check(!stands, "it goes back also where the rails are short: " + u.Status(tram), rest);
+	}
 	const uint32_t bus_yard = t.Shed(no, 150);
 	Check(t.Do(BuyRoad{bus_yard, t.Model("Ladybird")}).ok, "buses beside them");
 	/* The rails lie at the kerb, also over a crossing of wide roads and in the turn that crosses the oncoming traffic. */

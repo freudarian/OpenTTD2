@@ -149,8 +149,9 @@ struct RoadDraft {
 	RoadTool tool = RoadTool::Yard;
 	int32_t x = 0, y = 0;                  ///< Millimetres. A depot comes on the side of the road where the mouse is.
 	Rule rule = Rule::Auto;
+	bool houses = false;                   ///< Pull down the houses of a town where the depot would stand. Otherwise it is refused when there are any.
 	bool operator==(const RoadDraft &) const = default;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.tool, s.x, s.y, s.rule); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.tool, s.x, s.y, s.rule, s.houses); }
 };
 struct RoadPlan {
 	bool ok = false;
@@ -160,6 +161,7 @@ struct RoadPlan {
 	std::shared_ptr<Streets> streets;
 	uint32_t fresh = 0;                    ///< The new depot or waypoint.
 	std::vector<Corridor> pads;            ///< Ground under a depot.
+	std::vector<BuildingPtr> houses;       ///< That have to go. Also filled when they are the only reason that it is refused, so that the player can be asked.
 };
 /** The preview and the building use the same plan. Safe on any thread. */
 RoadPlan PlanStreets(const Place &place, const LanesPtr &lanes, const LayoutPtr &stations, uint8_t company, const RoadDraft &draft, const Surroundings *around = nullptr);

@@ -250,6 +250,18 @@ Sheet MakeNewGame(const Shelf &shelf, const Ask &given)
 	if (m.picture) { Act made; made.map = m; made.map->picture = nullptr; go.buttons.push_back(Press(7, "Bin", "Without the picture", "The game makes the land again", made)); }
 	s.parts.push_back(go);
 
+	/* Measured with whole lines, see Docs/economy.md. The setting itself is under "All rules". */
+	struct Pace { const char *icon, *name, *tip; int32_t costs; };
+	static constexpr Pace PACES[] = {{"Fast", "Quick", "A good railway earns its price back in 2 to 3 years", 100}, {"Play", "Normal", "Everything costs two thirds more. A good railway earns its price back in 3 to 4 years", 165}, {"Clock", "Slow", "Everything costs three times as much. Each line has to be planned well", 300}};
+	Part pace;
+	pace.kind = Part::Kind::Buttons; pace.title = "Prices";
+	for (int i = 0; i < 3; i++) {
+		Button b = Press(20 + i, PACES[i].icon, PACES[i].name, PACES[i].tip, Send(ask, {By(ask, EconomyCommand{ChangeSetting{Setting::BuildingCosts, PACES[i].costs}})}));
+		b.pressed = shelf.settings[Setting::BuildingCosts] == PACES[i].costs;
+		pace.buttons.push_back(b);
+	}
+	s.parts.push_back(std::move(pace));
+
 	Part tabs;
 	tabs.kind = Part::Kind::Buttons;
 	static const char *const NAMES[] = {"World", "Nature", "Towns and industries", "Game and rivals"}, *const ICONS[] = {"Heights", "Water", "Towns", "Rivals"};

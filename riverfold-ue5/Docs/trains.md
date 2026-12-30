@@ -84,7 +84,7 @@ Trains crash when they touch. The rules prevent that, except for a train that th
 | | Monorail | Maglev |
 |---|---|---|
 | From | 1984 | 2010 |
-| A metre costs more than plain track (800) | 2,600 | 7,000 |
+| A metre costs more than plain track (160) | 520 | 1,400 |
 | To keep, against plain track | 2 times | 3 times |
 | Expresses | Heron 260 km/h, Peregrine 320 (2003) | Moonbeam 430 km/h, Meteor 500 (2029) |
 | Fixed set of two coaches | Damselfly 220 km/h (1991) | Whisper 360 km/h (2014) |

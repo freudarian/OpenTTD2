@@ -299,7 +299,7 @@ static Sheet SheetOf(const World *w, const Settings &settings, const TownRules &
 			const Setting which = Setting(k.id - 1);
 			const int32_t v = SpecOf(which).level[l];
 			/* These are a matter of taste. */
-			if (which == Setting::Climate || which == Setting::FirstYear || which == Setting::LastYear || which == Setting::DayLength || which == Setting::Unlimited || which == Setting::Creative || (w && !SpecOf(which).later) || v == settings[which]) continue;
+			if (which == Setting::Climate || which == Setting::FirstYear || which == Setting::LastYear || which == Setting::DayLength || which == Setting::BuildingCosts || which == Setting::Unlimited || which == Setting::Creative || (w && !SpecOf(which).later) || v == settings[which]) continue;
 			same = false;
 			levels[size_t(l)].push_back(By(ask, EconomyCommand{ChangeSetting{which, v}}));
 		}

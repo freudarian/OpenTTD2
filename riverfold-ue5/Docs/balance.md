@@ -1,5 +1,7 @@
 # Is there money in it?
 
+The table below is from before version 37, with the old prices for building. What changed since then is at the end.
+
 Measured on 2026-12-30 with normal settings and no rise of prices. Tools: `rv_beginner climate=0..3 nature=1..6 seed=1 years=30` plays one careful company alone, led by the computer with ordinary commands. A year of money takes 15 minutes.
 
 ## How many years a line needs to earn its whole price back

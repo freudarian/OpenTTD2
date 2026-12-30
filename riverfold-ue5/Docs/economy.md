@@ -48,7 +48,9 @@ Ratings, loading times, routes and the choice of destinations belong to stations
 ## Chosen by us
 
 - A year lasts 15 minutes. The money clock always runs at this speed. The calendar can run slower or stand still.
-- The first line: 5 km of track, three trains and two stations cost about 6.5 million of the 9 million that a company starts with. It pays back the loan in about six years. A line of 700 m loses money.
+- Since version 37 building is much cheaper, and payments and vehicles are as they were. For each metre: track 160 (it was 800), country road 168, street 180, avenue 252, highway 315, tram rails 135. Bridges and tunnels for a railway cost a fifth of before, for a road 30 per cent, moving earth 60 per cent, platforms and train depots half. A railway bridge costs 17 times as much as track on the ground, so a line that follows the land is still the cheap one.
+- Why: with the old prices a good railway needed eight years to earn its price back, and most of the start of a game was waiting. Bridges and tunnels were 38 per cent of that price, more than the track.
+- Three paces for a new game, in the window New game: Quick (100, also when nothing is chosen), Normal (165) and Slow (300). They are only values of the setting `Setting::BuildingCosts`, which raises everything that is bought, vehicles too. Easy and hard games do not change it.
 - What a poor station leaves behind stays in the store of the industry. When the store is full, a mine stops. So a bad rating means less production, not heaps of lost coal.
 - A works with two products, such as a refinery with fuel and chemicals, goes on while there is room for one of them. What no longer fits of the other is lost, and the window says so. Before, one product that nobody collected stopped the works, the ships with oil and the trucks with fuel for ever.
 - A mine without transport shrinks and closes after 20 to 30 years or later, always a year after a warning. With at least half of its cargo carried away it never closes.
