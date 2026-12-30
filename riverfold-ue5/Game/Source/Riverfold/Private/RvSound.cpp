@@ -45,8 +45,8 @@ std::shared_ptr<rvui::OwnMusic> RvOwnMusic()
 	Folder = FPaths::ProjectSavedDir() / TEXT("MP3");
 #endif
 	FParse::Value(FCommandLine::Get(), TEXT("RvMp3="), Folder);
+	if (!IFileManager::Get().MakeDirectory(*Folder, true)) Folder = FPaths::ProjectSavedDir() / TEXT("MP3"); // Where Windows lets nobody write.
 	GMine = std::make_shared<rvui::OwnMusic>(std::filesystem::path(*FPaths::ConvertRelativePathToFull(Folder)));
-	if (const auto State = GMine->State(); State && !State->folder) GMine = std::make_shared<rvui::OwnMusic>(std::filesystem::path(*FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("MP3")))); // Where Windows lets nobody write.
 	UE_LOG(LogTemp, Display, TEXT("Riverfold music: the folder for own songs is %s"), *RvPathText(GMine->Folder()));
 	RvBeforeEnd([] { GMine->Stop(); if (GIsLooking) GLooking.Wait(); GLooking = {}; GIsLooking = false; });
 	return GMine;

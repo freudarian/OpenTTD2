@@ -286,6 +286,8 @@ Not built in Unreal yet. Version 36 is 7b462a773. **All assets again** (`dev.sh 
 | Windows with blinds, curtains and plants, banks with flowers and stones beside roads and tracks, streets with patches and drains (from the models thread) | [look.md](look.md), "Seen from close by" | `Scripts/dev.sh cheap close -RvOnly=windows+slopes+streets`; switches -RvNoWindowDress, -RvNoSlopes, -RvNoStreetWear |
 | Stations, bridges and tracks of add-ons (from the models thread) | [own-looks.md](own-looks.md) | the add-on Toy box |
 | Shorter steps when somebody looks for a way or lays a road (from the maps thread) | rules only | -RvSlow while a road is drawn over 10 km |
+| Less work for the picture: wooden walls and foundations in fewer pieces, fewer shadows, galleries only to 3.5 km (from the models thread) | [near.md](near.md), "Everything of 35, 36 and 37 beside version 33", with the order for switching off when the speed drops | a south city; `Scripts/dev.sh cheap order -RvOnly=trees+five+still+streets+slopes+windows` |
+| The player's own songs come from Saved/MP3 when Windows lets nobody write beside the game | `RvOwnMusic` in `RvSound.cpp` | a game in a protected folder: the log says "the folder for own songs is", with Saved |
 | A check of what nobody has seen in the real game: other climates, a flood, an air crash, a change of buses, the lumber works | part `scenes` in `RvChecks.cpp`, `Sim/tools/scenes.cpp` | `Scripts/dev.sh checks scenes`: no mouse, about five minutes (a guess) |
 
 ## Version 36, closed for new features
