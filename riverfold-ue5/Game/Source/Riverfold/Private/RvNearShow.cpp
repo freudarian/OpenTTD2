@@ -176,7 +176,7 @@ void ARvWorld::UpdateNear(float Delta)
 	}
 }
 
-void ARvWorld::NearLamps(TFunctionRef<void(const FVector&)> Each) const
+void ARvWorld::NearLamps(std::vector<art::NightLight>& All) const
 {
-	if (NearShown) for (const auto& [Key, T] : NearShown->Things) for (const FVector& L : T->Lamps) Each(L);
+	if (NearShown) for (const auto& [Key, T] : NearShown->Things) All.insert(All.end(), T->Lights.begin(), T->Lights.end());
 }

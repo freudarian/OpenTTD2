@@ -17,6 +17,7 @@
 #include "rvart/train.h"
 #include "rvart/landmark.h"
 #include "rvart/life.h"
+#include "rvart/night.h"
 
 struct FRvMover { uint32 Site; rv::art::Mover Mover; };
 struct FRvSmoke { uint32 Site; rv::art::Mark Mark; };
@@ -29,7 +30,7 @@ struct FRvHomes
 	TArray<float> Tint[rv::art::piece::COUNT]; ///< Three for each instance.
 	TArray<FRvMover> Movers;                   ///< Wheels, belts and animals.
 	TArray<FRvSmoke> Smoke;                    ///< Chimneys, steam and dust.
-	TArray<FVector> Lamps;                     ///< Where lamps shine from, in metres.
+	std::vector<rv::art::NightLight> Lights;   ///< Every lamp, and light out of shops, in metres. For ARvWorld::UpdateNight.
 	TSharedPtr<FRvGpuMesh> Fields;             ///< The colour of the crops, for far away.
 	TSharedPtr<FRvGpuMesh> Bodies;             ///< Platforms, which bend with the tracks.
 	TSharedPtr<FRvGpuMesh> Far;                ///< All buildings of the square as one simple shape, for level 1. Only with -RvFarTowns.

@@ -44,7 +44,7 @@ struct FRvThing
 	FVector Middle = FVector::ZeroVector;              ///< Metres.
 	TMap<int32, TArray<FTransform>> Where;
 	TMap<int32, TArray<float>> Tint;
-	TArray<FVector> Lamps;
+	std::vector<rv::art::NightLight> Lights;
 	TArray<FRvWords> Words;
 	TSharedPtr<FRvGpuMesh> Body;                       ///< Centimetres from Middle.
 	TArray<rv::art::Mover> Moving;

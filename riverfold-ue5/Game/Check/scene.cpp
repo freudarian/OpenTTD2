@@ -77,11 +77,24 @@ int main(int argc, char** argv)
 	for (auto& T : F->Fresh) { if (std::abs(T->Middle.X - X) > R + 60 || std::abs(T->Middle.Y - Y) > R + 60) continue; for (auto& [k, w] : T->Where) for (int32 i = 0; i < w.Num(); i++) Back(k, w[i], &T->Tint[k][i * 3]); Mesh(T->Body, T->Middle * 100, -1); PoseNear(*T, *M, P, Moving); }
 	std::vector<art::Mark> Marks; double Shake = 0; PoseTroubles(*M, W->land, A.Eye, 0, Moving, Marks, Shake);
 	for (art::Placement p : Moving) if (p.piece >= 0) { p.frame.o = p.frame.o - art::V3{X, Y, Z0}; Out.push_back(p); }
+	/* Buses and cars with their headlights. */
+	art::NightPose Night; std::vector<art::Placement> Wheels; const Traffic* Road = W->Roads();
+	auto Drive = [&](const Mover& Mv, std::span<const double> Behind, auto&& Pose) { std::vector<art::V3> Holds; for (double b : Behind) { Vec3 p; if (!Road->Point(Mv, b, p) || std::abs(p.x - X) > R || std::abs(p.y - Y) > R) return; Holds.push_back({p.x, p.y, p.z}); } Pose(std::span<const art::V3>(Holds)); };
+	for (const auto& [Id, C] : Road->cars) Drive(C, art::CAR_HOLDS, [&](auto Holds) { art::PoseCar(C.look, M->Date.year, Holds, C.travelled, Wheels); art::LightCar(Holds, Night); });
+	for (const auto& [Id, C] : Road->vehicles) if (C.state != TrainState::InDepot) Drive(C, art::HoldsOf(art::Road(C.model)), [&](auto Holds) { art::RoadArt Art; Art.road = art::Road(C.model); Art.company = CompanyColour; Art.turned = C.flips & 1; art::PoseRoad(Art, Holds, C.travelled, Wheels); art::LightRoad(Art, Holds, Art.turned, Night); });
+	if (std::getenv("NIGHT")) Wheels.insert(Wheels.end(), Night.parts.begin(), Night.parts.end());
+	for (art::Placement p : Wheels) if (p.piece >= 0) { p.frame.o = p.frame.o - art::V3{X, Y, Z0}; Out.push_back(p); }
 	std::erase_if(Out, [&](const art::Placement& p) { return std::abs(p.frame.o.x) > R || std::abs(p.frame.o.y) > R; });
 	Out.push_back({art::piece::COUNT, {}, 1, {1, 1, 1}, {1, 1, 1}});
 	std::set<int> used; for (auto& p : Out) used.insert(p.piece);
 	FILE* f = fopen(argv[6], "wb"); Number(f, int(used.size()));
-	for (int i : used) { const art::Shape s = i == art::piece::COUNT ? Body : art::MakePiece(i); Number(f, i); Number(f, int(s.triangles.size())); for (auto& t : s.triangles) { for (int k = 0; k < 3; k++) Put(f, {t.p[k].x, t.p[k].y, t.p[k].z, t.n[k].x, t.n[k].y, t.n[k].z}); Put(f, {t.paint.rgb.x, t.paint.rgb.y, t.paint.rgb.z, t.paint.rough, double(t.paint.surface), t.paint.tinted ? 1. : 0.}); } }
+	for (int i : used) { const art::Shape s = i == art::piece::COUNT ? Body : art::MakePiece(i); Number(f, i); Number(f, int(s.triangles.size())); for (auto& t : s.triangles) { for (int k = 0; k < 3; k++) Put(f, {t.p[k].x, t.p[k].y, t.p[k].z, t.n[k].x, t.n[k].y, t.n[k].z}); Put(f, {t.paint.rgb.x, t.paint.rgb.y, t.paint.rgb.z, t.paint.rough, i == art::piece::HEAD_BEAM || i == art::piece::LIGHT_BEAM ? double(art::Surface::End) : double(t.paint.surface), t.paint.tinted ? 1. : 0.}); } }
 	Number(f, int(Out.size())); for (auto& p : Out) { Number(f, p.piece); for (art::V3 v : {p.frame.o, p.frame.x * (p.scale * p.stretch.x), p.frame.y * (p.scale * p.stretch.y), p.frame.z * (p.scale * p.stretch.z), p.tint}) Put(f, {v.x, v.y, v.z}); }
-	for (int i = 0; i <= 160 * 161 + 160; i++) Put(f, {-1000}); Number(f, 0); Number(f, 0); fclose(f); printf("%d placed, %d triangles\n", int(Out.size()), int(Body.triangles.size()));
+	/* The light of all lamps that are on, as preview.py wants it with NIGHT=1. */
+	std::vector<art::NightLight> Lights = H.Lights; for (auto& T : F->Fresh) Lights.insert(Lights.end(), T->Lights.begin(), T->Lights.end()); Lights.insert(Lights.end(), Night.lights.begin(), Night.lights.end());
+	const double t0 = FPlatformTime::Seconds(); const art::NightPlan Plan = art::PlanNight(Lights, {X, Y, Z0 + High}, {1, .5}, {.real = 0}); printf("%d lights, %d pools, %.2f ms\n", int(Lights.size()), int(Plan.pools.size()), (FPlatformTime::Seconds() - t0) * 1000);
+	std::vector<art::Placement> Pools = Plan.pools; std::erase_if(Pools, [&](const art::Placement& p) { return std::abs(p.frame.o.x - X) > R || std::abs(p.frame.o.y - Y) > R; });
+	for (int i = 0; i < 161 * 161; i++) Put(f, {-1000}); Number(f, 0); Number(f, int(Pools.size()));
+	for (auto& p : Pools) { Number(f, p.piece == art::piece::LIGHT_AHEAD); for (art::V3 v : {p.frame.o - art::V3{X, Y, Z0}, p.frame.x, p.frame.y, p.frame.z, p.tint}) Put(f, {v.x, v.y, v.z}); Put(f, {p.scale}); }
+	fclose(f); printf("%d placed, %d triangles\n", int(Out.size()), int(Body.triangles.size()));
 }

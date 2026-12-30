@@ -1,6 +1,8 @@
 // Everything that moves: trains, signals, doors, wheels of the industries, and smoke.
 #include "Components/SpotLightComponent.h"
 #include "RvWorld.h"
+#include "RvNear.h"
+#include "rvart/puff.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 
@@ -32,7 +34,7 @@ void ARvWorld::ShowLoose()
 		TArray<FTransform>& Last = Loose.Last[k];
 		if (Where.IsEmpty() && Last.IsEmpty()) continue;
 		UInstancedStaticMeshComponent*& Part = Loose.Parts[k];
-		if (!Part) { Part = AddInstances(PieceMeshes[k], {}); Part->SetNumCustomDataFloats(3); Part->SetHasPerInstancePrevTransforms(true); if (k == art::piece::LIGHT_BEAM) Part->SetCastShadow(false); }
+		if (!Part) { Part = AddInstances(PieceMeshes[k], {}); Part->SetNumCustomDataFloats(3); Part->SetHasPerInstancePrevTransforms(true); if (k == art::piece::LIGHT_BEAM || k == art::piece::HEAD_BEAM || k == art::piece::LIGHT_POOL || k == art::piece::LIGHT_AHEAD) Part->SetCastShadow(false); }
 		const int32 Before = Last.Num();
 		if (Where.Num() > Before)
 		{
@@ -274,6 +276,12 @@ void ARvWorld::UpdateTraffic(float Delta)
 			Out.clear();
 			art::PoseCar(Car, Front, Back, Travelled, Out);
 			for (const art::Placement& P : Out) Loose.Add(P);
+			if (!Hit && HasNight(Middle, 900) && (c == 0 || c + 1 == Stand.Num()) && Shared->World->land.Height(Middle.X, Middle.Y) < Middle.Z + 6)
+			{
+				art::NightPose Pose;
+				art::LightCar(Car.car, art::BodyOf(Car, Front, Back), ToA(Way), c == 0, c + 1 == Stand.Num(), Pose);
+				ShowNight(Pose);
+			}
 
 			if (!M.engine || Hit || FVector::Dist(Middle, ViewPoint) > 1600) continue;
 			const bool bWorks = T.State == TrainState::Driving && T.Speed > 0.3;
@@ -312,6 +320,9 @@ void ARvWorld::UpdateTraffic(float Delta)
 			for (int32 h = 0; h < V.Holds.Num(); h++) Holds.Add(ToA(O ? FMath::Lerp(O->Holds[h], V.Holds[h], Part) : V.Holds[h]));
 			const double Travelled = O && FMath::Abs(O->Travelled - V.Travelled) < 8 ? FMath::Lerp(O->Travelled, V.Travelled, Part) : V.Travelled;
 			Out.clear();
+			const bool bNight = !V.bBroken && HasNight(V.Holds[0], 600) && Shared->World->land.Height(V.Holds[0].X, V.Holds[0].Y) < V.Holds[0].Z + 5;
+			art::NightPose Pose;
+			if (bNight && V.bCar) art::LightCar(std::span<const art::V3>(Holds.GetData(), Holds.Num()), Pose);
 			if (V.bCar) art::PoseCar(V.Look, Year, std::span<const art::V3>(Holds.GetData(), Holds.Num()), Travelled, Out);
 			else
 			{
@@ -326,8 +337,10 @@ void ARvWorld::UpdateTraffic(float Delta)
 				Art.doors = Doors;
 				Art.turned = V.bTurned;
 				art::PoseRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), Travelled, Out);
+				if (bNight) art::LightRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), V.bTurned, Pose);
 				if (V.bBroken && Far < 900 && FMath::FloorToDouble(Seconds / 0.3) != FMath::FloorToDouble((Seconds - Delta) / 0.3)) Puff(ToV(Holds[0]) + FVector(0, 0, 1.2), FVector(0.4, 0.2, 1.6), 0.5f, 0.7f, 4, FLinearColor(0.2f, 0.2f, 0.2f, 0.4f));
 			}
+			if (bNight) ShowNight(Pose);
 			/* From far away the wheels are not seen. */
 			const size_t Most = V.bCar && Far > 500 ? 1 : Out.size();
 			for (size_t i = 0; i < Most; i++) Loose.Add(Out[i]);
@@ -408,6 +421,17 @@ void ARvWorld::UpdateTraffic(float Delta)
 			Out.clear();
 			art::PosePlane(Art, F, Out);
 			if (Phase == EPhase::Pushing) art::PosePush(Art.plane, F, Out);
+			/* Its lamps, also by day. The strong ones while it lands or takes off. */
+			const FVector Here(P.X, P.Y, Z);
+			const bool bStrong = Phase == EPhase::Landing || Phase == EPhase::Rising || Phase == EPhase::Sinking || (Phase == EPhase::Rolling && V.Speed > 25);
+			static const bool bLamps = RvHas(TEXT("PlaneLamps"));
+			if (bLamps && Phase != EPhase::Parked && Phase != EPhase::Wreck && FVector::DistSquared(Here, ViewPoint) < FMath::Square(NightIs.lamps > 0 ? 5000.0 : 1500.0)) art::PosePlaneLamps(Art.plane, F, bStrong, Seconds, V.Id, Out);
+			if (bStrong && HasNight(Here, 2500))
+			{
+				art::NightPose Pose;
+				art::LightPlane(Art.plane, F, true, Pose);
+				ShowNight(Pose);
+			}
 			for (const art::Placement& Q : Out) if (Q.piece >= 0) Loose.Add(Q);
 		}
 		for (const FRvAirWreck& K : Moment->AirWrecks)
@@ -503,6 +527,12 @@ void ARvWorld::UpdateTraffic(float Delta)
 			F = F.Rolled(FMath::Sin(Seconds * 0.7 + V.Id) * 0.014);
 			Out.clear();
 			art::PoseBoat(Art, F, Out);
+			if (HasNight(FVector(P.X, P.Y, Z), 2500))
+			{
+				art::NightPose Pose;
+				art::LightBoat(Art.boat, F, Pose);
+				ShowNight(Pose);
+			}
 			for (const art::Placement& Q : Out) Loose.Add(Q);
 		}
 		/* The gates of all locks. A lock without ships rests with closed gates. */

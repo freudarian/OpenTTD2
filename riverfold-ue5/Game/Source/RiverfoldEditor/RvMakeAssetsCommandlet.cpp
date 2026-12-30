@@ -21,6 +21,11 @@
 #include "Materials/MaterialExpressionVertexColor.h"
 #include "Materials/MaterialExpressionVertexNormalWS.h"
 #include "Materials/MaterialExpressionWorldPosition.h"
+#include "Materials/MaterialExpressionPixelDepth.h"
+#include "Materials/MaterialExpressionSceneDepth.h"
+#include "Materials/MaterialExpressionSceneTexture.h"
+#include "Materials/MaterialExpressionTransform.h"
+#include "Materials/MaterialExpressionTransformPosition.h"
 #include "MeshDescription.h"
 #include "Misc/PackageName.h"
 #include "StaticMeshAttributes.h"
@@ -335,6 +340,43 @@ return lerp(float3(0.010, 0.050, 0.055), float3(0.018, 0.075, 0.072), RvFbm(P / 
 		auto* L = K.Code(TEXT("return VC.rgb * VC.rgb * pow(saturate(abs(dot(normalize(N), normalize(C)))), 2.5) * Lamps * LampGlow * 0.25;"), CMOT_Float3, {{"VC", K.Add<UMaterialExpressionVertexColor>()}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"C", K.Add<UMaterialExpressionCameraVectorWS>()}, {"Lamps", K.Sky(TEXT("Lamps"))}, {"LampGlow", K.Sky(TEXT("LampGlow"))}});
 		auto* Data = K.M->GetEditorOnlyData();
 		Connect(Data->EmissiveColor, L);
+		K.Finish(true, false);
+	}
+	/* Light of a lamp on whatever stands behind these shapes: see Art/NIGHT.md. The sum is that of rv::art::PoolAt. M_PoolAhead is for headlights. */
+	for (const bool bAhead : {false, true})
+	{
+		FMaterialMaker K(bAhead ? TEXT("M_PoolAhead") : TEXT("M_Pool"));
+		K.M->BlendMode = BLEND_Additive;
+		K.M->SetShadingModel(MSM_Unlit);
+		K.M->bDisableDepthTest = true;
+		auto* Tint = K.Add<UMaterialExpressionPerInstanceCustomData3Vector>();
+		Tint->ConstDefaultValue = FLinearColor::White;
+		/* The place behind this pixel. */
+		auto* Spot = K.Code(TEXT("float3 w = RvD(WP); return w + (w - RvD(Cam)) * (Scene / max(Pixel, 1) - 1);"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"Scene", K.Add<UMaterialExpressionSceneDepth>()}, {"Pixel", K.Add<UMaterialExpressionPixelDepth>()}});
+		auto* In = K.Add<UMaterialExpressionTransformPosition>();
+		In->TransformSourceType = TRANSFORMPOSSOURCE_World;
+		In->TransformType = TRANSFORMPOSSOURCE_Instance;
+		In->Input.Expression = Spot;
+		auto Look = [&](ESceneTextureId Id) { auto* T = K.Add<UMaterialExpressionSceneTexture>(); T->SceneTextureId = Id; return T; };
+		auto* Nor = K.Add<UMaterialExpressionTransform>();
+		Nor->TransformSourceType = TRANSFORMSOURCE_World;
+		Nor->TransformType = TRANSFORM_Instance;
+		Nor->Input.Expression = K.Code(TEXT("return N.xyz;"), CMOT_Float3, {{"N", Look(PPI_WorldNormal)}});
+		auto* L = K.Code(bAhead ? TEXT(R"(
+float3 p = P * 0.01; float d2 = dot(p, p);
+if (d2 >= 1 || p.x <= 0) return 0;
+float w = 1 - d2 * d2; w *= w;
+float lean = saturate(-dot(normalize(p), normalize(N)));
+float2 side = p.yz / p.x / float2(0.24, 0.13);
+return Base.rgb * Tint * (220 * w * (0.3 + 0.7 * lean) * exp(-dot(side, side)) / (d2 + 0.02)) / 3.14159;
+)") : TEXT(R"(
+float3 p = P * 0.01; float d2 = dot(p, p);
+if (d2 >= 1) return 0;
+float w = 1 - d2 * d2; w *= w;
+float lean = saturate(-dot(normalize(p), normalize(N)));
+return Base.rgb * Tint * (29 * w * lean * smoothstep(0.5, 0.12, p.z) / (d2 + 0.0008)) / 3.14159;
+)"), CMOT_Float3, {{"P", In}, {"N", Nor}, {"Base", Look(PPI_BaseColor)}, {"Tint", Tint}});
+		Connect(K.M->GetEditorOnlyData()->EmissiveColor, L);
 		K.Finish(true, false);
 	}
 	auto Ground = [](const TCHAR* Name, const TCHAR* Text) {
@@ -682,7 +724,7 @@ static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = fals
 	Model.BuildSettings.bUseFullPrecisionUVs = false;
 	Model.BuildSettings.DistanceFieldResolutionScale = bLeaves ? 0.6f : 1.5f;
 	FMeshNaniteSettings Nanite = Mesh->GetNaniteSettings();
-	Nanite.bEnabled = FCString::Strcmp(Material, TEXT("M_Smoke")) != 0 && FCString::Strcmp(Material, TEXT("M_Beam")) != 0;
+	Nanite.bEnabled = FCString::Strcmp(Material, TEXT("M_Smoke")) != 0 && FCString::Strcmp(Material, TEXT("M_Beam")) != 0 && FCString::Strncmp(Material, TEXT("M_Pool"), 6) != 0;
 	if (bLeaves) Nanite.ShapePreservation = ENaniteShapePreservation::Voxelize; // Or crowns get bare from far away.
 	Mesh->SetNaniteSettings(Nanite);
 	Mesh->CommitMeshDescription(0);
@@ -1079,7 +1121,7 @@ static void MakePieces()
 			S.Tri(F(T.p[0]), F(T.p[1]), F(T.p[2]), F(T.n[0]), F(T.n[1]), F(T.n[2]), C);
 			if (S.bLoose) S.Tri(F(T.p[2]), F(T.p[1]), F(T.p[0]), F(T.n[2]), F(T.n[1]), F(T.n[0]), C);
 		}
-		MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str()))), S, Piece.leaves, TEXT("Art/"), i == rv::art::piece::LIGHT_BEAM ? TEXT("M_Beam") : TEXT("M_Art"));
+		MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str()))), S, Piece.leaves, TEXT("Art/"), i == rv::art::piece::LIGHT_BEAM || i == rv::art::piece::HEAD_BEAM ? TEXT("M_Beam") : i == rv::art::piece::LIGHT_POOL ? TEXT("M_Pool") : i == rv::art::piece::LIGHT_AHEAD ? TEXT("M_PoolAhead") : TEXT("M_Art"));
 	}
 }
 

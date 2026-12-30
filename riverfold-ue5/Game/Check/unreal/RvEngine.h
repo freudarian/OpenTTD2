@@ -2,7 +2,7 @@
 #include "CoreMinimal.h"
 struct FRawStaticIndexBuffer {}; struct FPositionVertexBuffer {}; struct FStaticMeshVertexBuffer {}; struct FColorVertexBuffer {}; struct FLocalVertexFactory { FLocalVertexFactory(int, const char *) {} }; inline int GMaxRHIFeatureLevel = 0;
 struct FPrimitiveSceneProxy; struct FPSOPrecacheParams; struct FMaterialInterfacePSOPrecacheParamsList;
-enum class ECollisionEnabled { NoCollision }; enum class EComponentMobility { Movable }; class USceneComponent : public UObject { public: void SetupAttachment(USceneComponent *) {} void RegisterComponent() {} void SetVisibility(bool) {} void SetWorldLocationAndRotation(FVector, FRotator) {} };
+enum class ECollisionEnabled { NoCollision }; enum class EComponentMobility { Movable }; class USceneComponent : public UObject { public: void SetupAttachment(USceneComponent *) {} void RegisterComponent() {} bool visible = true; void SetVisibility(bool b) { visible = b; } bool IsVisible() const { return visible; } void SetWorldLocation(const FVector &) {} void SetWorldLocationAndRotation(FVector, FRotator) {} };
 class UPrimitiveComponent : public USceneComponent { public: void SetCastShadow(bool) {} void SetCollisionEnabled(ECollisionEnabled) {} void SetCullDistance(float) {} void SetMaterial(int, UMaterialInterface *) {} void SetCanEverAffectNavigation(bool) {} };
 class UMeshComponent : public UPrimitiveComponent { public: virtual FPrimitiveSceneProxy *CreateSceneProxy() { return nullptr; } virtual FBoxSphereBounds CalcBounds(const FTransform &) const { return {}; } virtual int32 GetNumMaterials() const { return 0; } virtual void CollectPSOPrecacheData(const FPSOPrecacheParams &, FMaterialInterfacePSOPrecacheParamsList &) {} };
 class UStaticMesh : public UObject {};
@@ -12,3 +12,5 @@ struct EEndPlayReason { enum Type { Quit }; };
 class AActor : public UObject { public: USceneComponent *RootComponent = nullptr; virtual void EndPlay(const EEndPlayReason::Type) {} virtual void Tick(float) {} virtual ~AActor() = default; };
 enum EHorizTextAligment { EHTA_Center }; enum EVerticalTextAligment { EVRTA_TextCenter };
 class UTextRenderComponent : public UPrimitiveComponent { public: void SetHorizontalAlignment(EHorizTextAligment) {} void SetVerticalAlignment(EVerticalTextAligment) {} void SetTextRenderColor(FColor) {} void SetText(const FText &) {} void SetWorldSize(float) {} };
+enum class ELightUnits { Candelas };
+class UPointLightComponent : public USceneComponent { public: void SetMobility(EComponentMobility) {} void SetIntensityUnits(ELightUnits) {} void SetSourceRadius(float) {} void SetCastShadows(bool) {} void SetLightColor(const FLinearColor &) {} void SetIntensity(float) {} void SetAttenuationRadius(float) {} };

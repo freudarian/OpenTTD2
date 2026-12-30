@@ -74,6 +74,7 @@ struct FRvHomeCell
 	TArray<rv::SitePtr> Sites;
 	TArray<uint32> Slabs, Depots, Spans, Yards, Stops, Trams, Canals, Shipyards, Ways;
 	FRvHomes Content;
+	std::shared_ptr<const std::vector<rv::art::NightLight>> Lights; ///< Of the content. A worker reads them too.
 	uint32 Version = 0;              ///< Of the content.
 	int32 Level = 0;                 ///< How much of it is shown: 0 nothing, 3 everything.
 	int32 Next = rv::art::piece::COUNT;
@@ -198,7 +199,9 @@ public:
 	UPROPERTY() TArray<TObjectPtr<class USpotLightComponent>> BeamLights; ///< The two beams of the nearest lighthouse.
 	std::shared_ptr<const rv::MapPlan> MarksOf; ///< The map whose lighthouses and transmitters have their squares.
 	UPROPERTY() TArray<TObjectPtr<class UPointLightComponent>> LampLights; ///< For the lamps nearest to the camera.
-	double LampsAsked = -1e9;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> PoolPart; ///< Light on the ground below all other lamps.
+	TSharedPtr<struct FRvNightShown> Night;
+	rv::art::NightNow NightIs{0, 0};         ///< How many lamps and windows are lit, from 0 to 1.
 	float LitWindows = 0;                    ///< The part of the windows with light.
 	double LitAsked = -1e9;
 	bool bBuilding = false;                  ///< A tool is in the hand: then the night is as clear as the day.
@@ -222,7 +225,10 @@ protected:
 	void UpdateMovers(float Delta);
 	void UpdateTraffic(float Delta);
 	void UpdateNear(float Delta);            ///< Building sites, headquarters, banks and so on: see RvNear.h.
-	void NearLamps(TFunctionRef<void(const FVector&)> Each) const; ///< Their lamps. Metres.
+	void NearLamps(std::vector<rv::art::NightLight>& All) const; ///< Their lamps. Metres.
+	void UpdateNight(double Lamps);          ///< Light of lamps on the ground, see RvNight.cpp. Lamps: the part that is lit.
+	bool HasNight(const FVector& Place, double Far) const; ///< Whether a vehicle there shows its lamps now.
+	void ShowNight(const rv::art::NightPose& Pose);
 	void UpdateSmoke(float Delta);
 	void ShowLoose();
 	void Puff(const FVector& Place, const FVector& Speed, float Size, float Grow, float Life, const FLinearColor& Colour);

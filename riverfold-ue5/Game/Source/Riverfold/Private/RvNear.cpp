@@ -174,7 +174,7 @@ struct FFinder
 	{
 		T.Add(Look.still);
 		for (const art::Mover& M : Look.moving) T.Moving.Add(M);
-		for (const art::Mark& M : Look.marks) if (M.kind == art::Mark::Kind::Lamp) T.Lamps.Add(FVector(M.at.x, M.at.y, M.at.z));
+		art::LampsOf(Look.still, Look.marks, T.Lights);
 	}
 	std::function<double(double, double)> Seen_(const art::Frame& F) const { return [this, F](double X, double Y) { const art::V3 Q = F.At({X, Y, 0}); return Land.Height(Q.x, Q.y) - F.o.z; }; }
 
