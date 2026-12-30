@@ -122,7 +122,7 @@ static void Wagons(const World &w, const Ask &ask, Kind kind, const Unit &u, She
 			const Hold &x = u.holds[h];
 			if (!x.room) continue;
 			if (!*load.icon) load.icon = IconOf(x.kind);
-			load.tip += (load.tip.empty() ? "" : ", ") + Count(x.load.Amount()) + " of " + Count(x.room) + " " + (*SpecOf(x.kind).unit ? std::string(SpecOf(x.kind).unit) + " of " : "") + SpecOf(x.kind).name;
+			load.tip += (load.tip.empty() ? "" : ", ") + Count(x.load.Amount()) + " of " + CargoText(x.room, x.kind);
 			in += x.load.Amount(); room += x.room;
 		}
 		if (room) { load.text = Count(in) + " of " + Count(room); load.number = double(in); load.measure = Measure::Count; load.share = std::min(1.0, double(in) / double(room)); }
@@ -383,7 +383,9 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 	load.kind = Part::Kind::Facts; load.title = "Aboard";
 	for (auto &[cargo, x] : aboard) {
 		if (!x.second) continue;
-		Cell c = Say(Count(x.first) + " of " + Count(x.second) + (*SpecOf(cargo).unit ? std::string(" ") + SpecOf(cargo).unit : ""));
+		std::string unit = SpecOf(cargo).unit; // "tonnes of": here without the name behind it.
+		if (unit.ends_with(" of")) unit.resize(unit.size() - 3);
+		Cell c = Say(Count(x.first) + " of " + Count(x.second) + (unit.empty() ? "" : " " + unit));
 		c.share = std::min(1.0, double(x.first) / double(x.second)); c.number = double(x.first);
 		Row r = Fact(NameOf(cargo), c);
 		r.cells[0].icon = IconOf(cargo);

@@ -101,3 +101,8 @@ target_compile_definitions(likes PRIVATE ICONS="${RVUI_ICONS}")
 foreach(part texts windows orders settings mouse frames)
     add_test(NAME ui_likes_${part} COMMAND likes ${part})
 endforeach()
+# Every text can be translated: Languages/english.txt holds them all, made by Scripts/words.py.
+add_executable(words tests/words.cpp)
+target_link_libraries(words PRIVATE rvui Threads::Threads)
+target_compile_definitions(words PRIVATE ICONS="${RVUI_ICONS}" WORDS="${CMAKE_CURRENT_SOURCE_DIR}/../Languages/english.txt")
+add_test(NAME ui_words COMMAND words)

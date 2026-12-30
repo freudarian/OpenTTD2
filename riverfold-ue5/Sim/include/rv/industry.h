@@ -184,6 +184,18 @@ struct Field { Vec2 corner[4]; uint32_t seed = 0; };
 std::vector<Field> FieldsOf(const WorksSite &site, const Place &place); ///< Safe on any thread.
 enum class FieldLook : uint8_t { Ploughed, Green, Ripe, Harvested, Meadow };
 FieldLook LookOf(const Field &field, int day_of_year, int year);
+/** Fences on both sides of a track where it goes through fields, following the ground. They leave room for level crossings, roads, other tracks, platforms and depots, and there are none on bridges and in tunnels.
+ * Like the fields they follow from what is there, so they are never saved. Safe on any thread. @param fields Those of the farms around. */
+std::vector<std::vector<Vec3>> FencesOf(const Edge &track, const std::vector<Field> &fields, const Place &place);
+
+/** Loose rocks on steep and bare land, a few beside rivers and in the hills. Only to look at: they cost nothing, stop nobody, and are gone where somebody builds or moves the earth.
+ * They follow from the map, so they are never saved, and an area gives the same ones however it is cut up. Safe on any thread. Needs Place::map. */
+struct Stone {
+	enum class Kind : uint8_t { Boulder, Group, Ledge } kind = Kind::Boulder; ///< Ledge: rock that comes out of a slope, with its long side along `turn`.
+	Vec3 p;
+	double size = 1, turn = 0;             ///< Metres across, and radians.
+};
+std::vector<Stone> StonesIn(const Place &place, const std::vector<SitePtr> &sites, const Area &area);
 
 /* Chains. */
 std::vector<Works> MakersOf(Cargo kind, Climate climate);

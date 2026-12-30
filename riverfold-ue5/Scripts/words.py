@@ -75,6 +75,8 @@ def wanted(s):
     words = re.sub(r"\{\d\}|%\S*", "", s).strip()
     if len(words) < 3 or re.search(r"\{[1-9]\d|[_<>=\\]|\.(cpp|h|ogg)\b", s):
         return False
+    if re.search(r"\{\d\}\{\d\}", s):
+        return False  # Two gaps that touch: nobody could tell what stands in which.
     return words[0].isupper() or (" " in words and re.match(r"[a-z]", words) is not None)
 
 
@@ -82,7 +84,13 @@ def main():
     have = set()
     for name in sys.argv[1:]:
         have |= {line[3:].strip() for line in open(name, encoding="utf-8") if line.startswith("en ")}
-    for file in sorted((ROOT / "Sim" / "src").glob("*.cpp")):
+    for name in ("joints.txt",):
+        print("\n# Joints and small words")
+        for line in (ROOT / "Languages" / name).read_text(encoding="utf-8").split("\n"):
+            if line.startswith("en ") and line[3:].strip() not in have:
+                have.add(line[3:].strip())
+                print(line.strip() + "\n# to")
+    for file in [f for part in ("Sim", "Ui") for kind in ("include/*/*.h", "src/*.cpp") for f in sorted((ROOT / part).glob(kind))]:
         if file.name in SKIP:
             continue
         new = []
@@ -92,7 +100,7 @@ def main():
                 have.add(s)
                 new.append(s)
         if new:
-            print("\n# " + file.stem)
+            print("\n# " + file.relative_to(ROOT).parts[0] + " " + file.stem)
             for s in new:
                 print("en " + s + "\n# to")
 
