@@ -70,6 +70,10 @@ private:
 		int parts = 1;
 		while (parts < 4 && this->Height(s, from + parts * 4) > -.8) parts++;
 		const double end = from + parts * 4 + 3;
+		/* In a river the middle stays free for boats, also when a jetty comes from the other bank. */
+		double other = end;
+		while (other < 60 && this->Height(s, other) < -.2) other += 2;
+		if (other < 60 && end + 1 > other * .4) return;
 		if (this->Height(s, end) > -.5 || this->Height(s, end) < -6 || !this->Free(s, 4, from, end + 3)) return;
 		this->Use(s, 4);
 		this->pier = s;

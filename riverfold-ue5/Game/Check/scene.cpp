@@ -104,7 +104,7 @@ int main(int argc, char** argv)
 			for (int a = 0; a < N2; a++) for (int b = 0; a + b < N2; b++) for (int up = 0; up < (a + b + 1 < N2 ? 2 : 1); up++) {
 				const art::ShorePoint p[3] = {up ? At((a + 1.) / N2, double(b) / N2) : At(double(a) / N2, double(b) / N2), up ? At((a + 1.) / N2, (b + 1.) / N2) : At((a + 1.) / N2, double(b) / N2), At(double(a) / N2, (b + 1.) / N2)};
 				art::ShorePoint m = p[0]; m.at = (p[0].at + p[1].at + p[2].at) * (1. / 3); m.across = (p[0].across + p[1].across + p[2].across) / 3; m.high = (p[0].high + p[1].high + p[2].high) / 3;
-				const art::ShoreLook L = art::ShoreAt(m, Time, std::getenv("SNOW") ? 1 : 0); if (std::getenv("SNOW") && L.opacity < .06) continue;
+				const art::ShoreLook L = art::ShoreAt(m, Time, std::getenv("SNOW") ? 1 : 0); if (L.opacity < (std::getenv("SNOW") ? .06 : .02)) continue; /* Two strips can meet in the middle of a river, and they are not see-through here. */
 				const Cover c = W->land.CoverAt(m.at.x, m.at.y, m.at.z); const bool bWater = m.across >= 0; const art::V3 Under = bWater ? art::Rgb(0x3F7F8C) : std::getenv("SNOW") ? art::V3{.68, .73, .80} : art::Mix(art::Rgb(0x86AE55), art::Rgb(0xDCC79A), c.sand);
 				art::Triangle t; for (int k = 0; k < 3; k++) { t.p[k] = p[k].at - art::V3{X, Y, Z0 + (std::getenv("SNOW") ? -.05 : .024) * std::clamp(p[k].across > 0 ? double(p[k].across) : -p[k].across - 3., 0., 1.)}; t.n[k] = {0, 0, 1}; } t.paint.rgb = art::Mix(Under, L.colour, L.opacity); if (std::getenv("SNOW")) t.paint.surface = art::Surface::Glass; t.paint.rough = std::lerp(bWater ? .15 : .95, L.rough, L.opacity); Body.triangles.push_back(t);
 			}
