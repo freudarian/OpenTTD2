@@ -212,8 +212,7 @@ void ARvPlayer::Play(float Delta)
 
 	if (bHand)
 	{
-		if (Hit(EKeys::LeftMouseButton) && bHasPoint) bHandDown = true;
-		UseHand(Delta, bHasPoint, Point, Down(EKeys::LeftMouseButton), Down(EKeys::LeftControl) || Down(EKeys::RightControl));
+		UseHand(Delta, bHasPoint, Point, Hit(EKeys::LeftMouseButton), Down(EKeys::LeftMouseButton), Down(EKeys::LeftControl) || Down(EKeys::RightControl));
 	}
 	UseTool(Delta, Start / 100, Sight);
 	FVector P, F;
@@ -761,6 +760,21 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({0.3, [] {}, [=, this] { Check(bUi && FrontUi() && FrontUi()->sort != OldCount, TEXT("a click on the title of a column sorts the list")); }});
 		Steps.Add(Tap(EKeys::F10));
 		Steps.Add({0.2, [] {}, [=, this] { Check(!bUi, TEXT("F10 closes the list again")); }});
+		/* Two windows at once, and the order window of the library with its tool "Add stops". */
+		Steps.Add({1.5, [this] {
+			WantedFocus = FVector(Building.X + 265, Building.Y - 250, 0); WantedDistance = 900; WantedYaw = -90; WantedPitch = -55;
+			rvui::Ask Fleet; Fleet.window = rvui::Window::Fleet; OpenUi(Fleet);
+			rvui::Ask Orders; Orders.window = rvui::Window::Orders; Orders.kind = uint8(rvui::Kind::Train); Orders.about = World->Now().Fleet.Num() ? World->Now().Fleet[0].Id : 0;
+			OpenUi(Orders, -2);
+		}, [=, this] { bool bFresh = false; const auto Made = Panes.Num() == 2 ? World->UiSheet(bFresh, Panes[1].Slot) : nullptr; Check(Made && !Made->gone && !Made->parts.empty(), TEXT("two windows are open at once, and one is the order window")); const FRvTrainInfo* T = World->Now().Fleet.Num() ? Info(World->Now().Fleet[0].Id) : nullptr; OldCount = T ? int32(T->Orders.size()) : -1; }});
+		Steps.Add({0.3, [=, this] { for (int32 i = Buttons.Num() - 1; i >= 0; i--) if (Buttons[i].Act == ERvAct::Ui && Buttons[i].Value >= 0 && Buttons[i].Value < int32(UiActs.size()) && UiActs[Buttons[i].Value].Act.go && UiActs[Buttons[i].Value].Act.go->window == rvui::Window::AddOrders) { const FVector2D C = Buttons[i].Box.GetCenter(); PC->SetMouseLocation(C.X, C.Y); return; } Check(false, TEXT("the order window has a button to add stops")); }, [] {}});
+		Steps.Add(Tap(EKeys::LeftMouseButton));
+		Steps.Add({0.4, [] {}, [=, this] { Check(bHand && Panes.Num() == 3, TEXT("Add stops puts a tool in the hand, with its own window")); }});
+		Steps.Add({0.2, [this] { int32 N = 0; for (FPane& Each : Panes) if (!Each.bTool) Each.At = FVector2D(10 + 560 * N++, 400); }, [] {}}); // Out of the way of the stations.
+		ClickLand(65, -250);
+		Steps.Add({0.5, [this] { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT("-orders.png"), true, false); }, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); const FRvTrainInfo* T = World->Now().Fleet.Num() ? Info(World->Now().Fleet[0].Id) : nullptr; Check(T && int32(T->Orders.size()) == OldCount + 1, TEXT("a click on a station with that tool adds a stop to the orders")); }});
+		Steps.Add(Tap(EKeys::Escape));
+		Steps.Add({0.3, [] {}, [=, this] { Check(!bHand, TEXT("Escape puts the tool away")); CloseUi(); }});
 		/* The small music player in the corner. */
 		ClickButton(ERvAct::Music, 7);
 		Steps.Add({0.2, [] {}, [=, this] { Check(bMusic, TEXT("the button in the corner opens the music player")); OldCount = GRvTaste.music_loud; }});

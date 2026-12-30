@@ -553,6 +553,16 @@ void ARvPlayer::ShootSheets(float Delta)
 		if (Shot == 3) Fleet.find = "2";
 		OpenUi(Fleet);
 		if (Shot == 4 && !UiNeeds.empty()) PressUi(-1);
+		if (Shot >= 5)
+		{
+			/* Two and three windows at once: the orders of the first vehicle, and the tool that adds stops. */
+			rvui::Ask Orders;
+			Orders.window = rvui::Window::Orders;
+			if (World->Now().Fleet.Num()) { Orders.kind = uint8(rvui::Kind::Train); Orders.about = World->Now().Fleet[0].Id; }
+			else for (const FRvRoadView& V : World->Now().Wheels) if (!V.bCar && V.Company == 1) { Orders.kind = uint8(rvui::Kind::Road); Orders.about = V.Id; break; }
+			OpenUi(Orders, -2);
+			if (Shot >= 6) { rvui::Ask Add = Orders; Add.window = rvui::Window::AddOrders; Add.other = 1; OpenUi(Add, -2); }
+		}
 	}
 	/* With -RvFall: one snowfall from before it begins until after it has melted, each moment from near and from far. */
 	static const bool bFall = FParse::Param(FCommandLine::Get(), TEXT("RvFall"));
