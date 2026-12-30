@@ -188,6 +188,7 @@ static void TestRich()
 	Check(!w->Rail()->trains.empty() && w->Roads()->vehicles.size() > 20 && w->Fleet()->ships.size() > 2 && w->Air()->planes.size() > 2, "with trains, road vehicles, ships and aircraft", double(w->Roads()->vehicles.size()));
 	Check(Healthy(*w, why), "it is sound " + why);
 	Opens("/version7_rich.save");
+	Opens("/version8_rich.save"); // Made with the rules of 28.
 }
 
 /** A game that version 1 saved: with a train between two towns and a bus stop, before there were road vehicles. */

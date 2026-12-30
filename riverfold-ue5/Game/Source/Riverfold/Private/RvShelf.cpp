@@ -157,7 +157,7 @@ void ARvPlayer::ShowShelf(rvui::Window Which)
 	if (const int32 Is = Panes.IndexOfByPredicate([&](const FPane& P) { return P.bShelf && P.Ask.window == Which; }); Is >= 0) { ClosePane(Is); return; }
 	RvReadShelf();
 	rvui::Ask Next;
-	Next.window = Which; Next.company = 1; Next.player = 1;
+	Next.window = Which; Next.company = RvMe(); Next.player = RvSeat();
 	if (Which == rvui::Window::AddOns) Next = AddOnAsk(Next);
 	if (Which == rvui::Window::Settings) ShelfRules(true);
 	OpenUi(Next, -2, false, true); // -2: the window for a new game stays open beside it.

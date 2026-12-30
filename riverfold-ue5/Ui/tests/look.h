@@ -7,6 +7,7 @@
 #include "shown.h"
 #endif
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <regex>
 #include <set>
@@ -15,19 +16,31 @@
 /* Tests stand inside rvui, so that its Ask, Row and Part come before those of the rules. */
 namespace rvui {
 
+/** A world made by other rules than those of now would hide what the new ones break. */
+[[maybe_unused]] static bool OlderThanRules(const std::string &file)
+{
+	namespace fs = std::filesystem;
+	std::error_code e;
+	const auto made = fs::last_write_time(file, e);
+	if (e) return true;
+	const fs::path sim = fs::path(__FILE__).parent_path() / "../../Sim";
+	for (const char *folder : {"src", "include/rv"}) for (fs::directory_iterator f(sim / folder, e), end; !e && f != end; f.increment(e)) { std::error_code no; if (f->last_write_time(no) > made && !no) return true; }
+	return false;
+}
+
 /** A world where the computer has built lines of every kind. Its companies are the players of the tests. Nature: 0 all kinds, 5 ships, 6 aircraft. RV_WORLD: a file to keep it in, to begin at once. */
 [[maybe_unused]] static std::unique_ptr<World> Busy(int years, int rivals = 7, int size = 8, int nature = 0)
 {
 	const char *file = std::getenv("RV_WORLD");
 	const std::string name = file ? std::string(file) + "-" + std::to_string(years) + "-" + std::to_string(size) + "-" + std::to_string(rivals) + "-" + std::to_string(nature) : "";
-	if (file) if (std::ifstream in(name, std::ios::binary); in) {
+	if (file && !OlderThanRules(name)) if (std::ifstream in(name, std::ios::binary); in) {
 		std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), {});
 		std::string problem;
 		if (auto w = Unpack(bytes, Threads, problem)) return w;
 		std::printf("     %s: %s\n", name.c_str(), problem.c_str());
 	}
 	MapChoices c;
-	c.seed = nature ? 11 : 3; c.width = c.depth = size; c.first_year = 1960; if (nature == 5) c.sea = 45;
+	c.seed = nature == 4 ? 4 : nature ? 11 : 3; c.width = c.depth = size; c.first_year = 1960; if (nature == 5) c.sea = 45;
 	NewGame g;
 	g.map = MapPlan::Make(c, Threads);
 	g.settings[Setting::FirstYear] = 1960; g.settings[Setting::Rivals] = rivals; g.settings[Setting::RivalMonths] = 1; g.settings[Setting::RivalSkill] = 2; g.settings[Setting::RivalNature] = nature; g.settings[Setting::Unlimited] = 1;
@@ -37,6 +50,9 @@ namespace rvui {
 	if (file) { std::ofstream out(name, std::ios::binary); const auto bytes = Pack(*w->Freeze(), {}, 1, Threads); out.write(reinterpret_cast<const char *>(bytes.data()), std::streamsize(bytes.size())); }
 	return w;
 }
+
+/** The same, but every company of the computer loves trains. For tests that need much track: in a world of all kinds there can be one train. */
+[[maybe_unused]] static std::unique_ptr<World> Rails(int years) { return Busy(years, 7, 8, 4); }
 
 static std::set<std::string> IconNames()
 {

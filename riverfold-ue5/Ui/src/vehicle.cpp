@@ -334,14 +334,23 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 			for (const Shed &d : sheds) if (kind != Kind::Road || d.tram == tram) near.push_back(&d);
 			const Vec2 at = PlaceOf(w, kind, u);
 			std::stable_sort(near.begin(), near.end(), [&](const Shed *a, const Shed *b) { return (a->p - at).Length() < (b->p - at).Length(); });
-			for (const Shed *d : near) i.options.push_back({d->id, "Depot", d->name, true, "", d->id == u.depot});
+			std::string nowhere = near.empty() ? std::string("You have no ") + ShedWord(kind) + " for it." : "";
+			bool any = false;
+			for (const Shed *d : near) {
+				std::string why;
+				for (uint16_t m : ModelsIn(kind, u)) if (why.empty()) why = NotHere(w, ask.company, *d, m);
+				if (nowhere.empty()) nowhere = why;
+				any |= why.empty();
+				i.options.push_back({d->id, "Depot", d->name, why.empty(), why, d->id == u.depot});
+			}
+			if (any) nowhere.clear();
 			Button b = Press(23 + share, share ? "Shared" : "Copy", share ? "Copy, same orders" : "Copy", share ? "Buy another one that shares its orders" : "Buy another one with a list of orders of its own", i, [ask, kind, id = u.id, share](const Given &g) {
 				Act a = Send(ask, {CopyOf(ask, kind, id, uint32_t(g.number), share != 0)}, "Bought. It waits for you to start it");
 				a.go = About(ask, Window::Vehicle, kind, 0); a.about_new = true;
 				return a;
 			});
-			if (near.empty()) Grey(b, std::string("You have no ") + ShedWord(kind) + " for it.");
 			Grey(b, gone);
+			Grey(b, nowhere);
 			more.buttons.push_back(Grey(b, e.CannotPay(ask.company, cost)));
 		}
 		Act sold = Send(ask, {SellAll(ask, kind, u.id)}, "Sold");

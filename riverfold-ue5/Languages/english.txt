@@ -5453,6 +5453,10 @@ en Player
 en Change 340 m of road
 # to
 
+# Ui trial
+en ok     two clicks build a track
+# to
+
 # Ui addons
 en road vehicle
 # to
@@ -9170,6 +9174,8 @@ en Gear
 # Ui place
 en Takes
 # to
+en People close by
+# to
 en The other side of the road or track. Ctrl and the wheel do this too
 # to
 en By 15 degrees. Ctrl and the wheel do this too
@@ -9249,6 +9255,10 @@ en on the other side of the road, because there is no room on this one
 en of tram track
 # to
 en of road
+# to
+en not joined to other rails yet: draw a track to it
+# to
+en not joined to another road yet: draw a road to it
 # to
 en StationHalt
 # to
@@ -10838,8 +10848,6 @@ en Nothing here is about to leave.
 # to
 en Copy which
 # to
-en The {1} is not for sale any more.
-# to
 en Copy, same orders
 # to
 en Buy one as another that you have, and share its orders
@@ -10939,6 +10947,12 @@ en For each dollar that it costs in a year
 en and {1} bags of mail
 # to
 en Also for
+# to
+en Cabs
+# to
+en at both ends: it goes back where the rails end
+# to
+en one: it needs a loop or a yard with bays at the end
 # to
 en Not here
 # to
@@ -11798,6 +11812,8 @@ en Each wagon with its model, age and value
 # to
 en Where everything on board comes from, and where it goes
 # to
+en This tram has a cab at one end only. It needs a loop, or a stop with bays, where the rails end.
+# to
 en Let it stop
 # to
 en The camera goes with it
@@ -11872,13 +11888,15 @@ en Put it into a group
 # to
 en You have no groups yet. Make one in the window for groups.
 # to
+en The {1} is not for sale any more.
+# to
 en In which
+# to
+en {1} for it.
 # to
 en Buy another one that shares its orders
 # to
 en Buy another one with a list of orders of its own
-# to
-en {1} for it.
 # to
 en It brings {1}
 # to
@@ -12342,6 +12360,8 @@ en no limit
 # to
 en Saving...
 # to
+en {1} new in the chat
+# to
 en {1} fps   longest {2} ms   Lumen {3}
 # to
 en Sounds in Riverfold
@@ -12527,6 +12547,8 @@ en Back to the game
 en New game
 # to
 en Sound, music and choices
+# to
+en Quit
 # to
 en Quit without saving
 # to

@@ -12,16 +12,19 @@ namespace {
 /** One flat side. Colours are in linear light: `tinted` is multiplied by the colour of the instance, and `plain` is added. */
 struct Face { V3 plain, tinted, centre; double rough; Surface surface; bool round; std::vector<V3> corners; };
 
-const std::vector<std::vector<Face>> &Faces()
+struct Simple { std::vector<Face> faces; bool town = true; };
+
+const std::vector<Simple> &Faces()
 {
-	static const std::vector<std::vector<Face>> all = [] {
-		std::vector<std::vector<Face>> out(piece::COUNT);
+	static const std::vector<Simple> all = [] {
+		std::vector<Simple> out(piece::COUNT);
 		const int16_t *at = FAR_DATA, *end = FAR_DATA + FAR_SIZE;
 		auto next = [&] { return static_cast<int>(*at++); };
 		auto three = [&](double unit) { V3 v; v.x = next() * unit; v.y = next() * unit; v.z = next() * unit; return v; };
 		if (at == end || next() != piece::COUNT % 32768) return out; // The numbers of the pieces have changed since: everything stays as it is near by.
 		while (at < end) {
-			const int index = next(), faces = next();
+			const int number = next(), index = number % 8192, faces = next();
+			if (index >= 0 && index < piece::COUNT) out[index].town = number < 8192;
 			for (int i = 0; i < faces; i++) {
 				Face f;
 				f.surface = static_cast<Surface>(next());
@@ -32,7 +35,7 @@ const std::vector<std::vector<Face>> &Faces()
 				if (f.round) f.centre = three(.01);
 				const int corners = next();
 				for (int k = 0; k < corners; k++) f.corners.push_back(three(.01));
-				if (index >= 0 && index < piece::COUNT) out[index].push_back(std::move(f));
+				if (index >= 0 && index < piece::COUNT) out[index].faces.push_back(std::move(f));
 			}
 		}
 		return out;
@@ -42,7 +45,8 @@ const std::vector<std::vector<Face>> &Faces()
 
 } // namespace
 
-bool HasFar(int piece) { return piece >= 0 && piece < piece::COUNT && !Faces()[piece].empty(); }
+bool HasFar(int piece) { return piece >= 0 && piece < piece::COUNT && !Faces()[piece].faces.empty(); }
+bool InTown(int piece) { return piece >= 0 && piece < piece::COUNT && Faces()[piece].town; }
 
 FarTown JoinFar(std::span<const Placement> all, const FarArt &art)
 {
@@ -51,7 +55,7 @@ FarTown JoinFar(std::span<const Placement> all, const FarArt &art)
 	for (const Placement &p : all) {
 		if (p.piece < 0 || p.piece >= piece::COUNT) continue;
 		const int detail = DetailOf(p.piece);
-		const std::vector<Face> &own = faces[p.piece];
+		const std::vector<Face> &own = faces[p.piece].faces;
 		if (own.empty()) { if (detail <= 1) out.rest.push_back(p); continue; }
 		if (detail > 1 && !art.openings) continue;
 		const V3 size = p.stretch * p.scale;

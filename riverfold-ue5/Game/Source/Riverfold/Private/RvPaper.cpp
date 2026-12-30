@@ -123,7 +123,7 @@ void ARvHud::EndPaper()
 rvui::PageLook ARvHud::PaperLook() const
 {
 	rvui::PageLook Like;
-	Like.own = 1;
+	Like.own = RvMe();
 	Like.paint = [](uint8_t Company) { return Company <= 1 ? 0 : (Company - 1) % 16; };
 	if (!RvIsEnglish()) Like.say = [](const std::string& Text) { return RvSpoken(Text); };
 	return Like;

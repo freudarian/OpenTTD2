@@ -250,6 +250,11 @@ void ARvPlayer::TakeEvening()
 	std::vector<rvui::Ask> Windows;
 	Windows.swap(Evening.Windows);
 	for (const rvui::Ask& Ask : Windows) OpenUi(Ask, -2);
+	std::vector<URvEvening::FAnswer> Answers;
+	Answers.swap(Evening.Answers);
+	for (const URvEvening::FAnswer& A : Answers) if (!World->IsGone()) HearHost(A.Number, A.Result);
+	/* Another company, such as a new one of a guest: every window must know it. */
+	if (WasMe != RvMe()) { WasMe = RvMe(); for (int32 i = 0; i < Panes.Num(); i++) SendUi(i); if (bChart) ShowMap(true); }
 }
 
 /** Takes a small picture for the list of saved games first. That needs one frame without windows. */
@@ -277,8 +282,8 @@ void ARvPlayer::ChooseTool(int32 NewTool)
 void ARvPlayer::Undo()
 {
 	EndChain();
-	const Result R = World->Do(rv::Undo{});
-	Tell(R.ok ? TEXT("Undone") : UTF8_TO_TCHAR(R.message.c_str()), R.ok);
+	const FRvDone R = World->Do(rv::Undo{});
+	if (!R.bSent) Tell(R.ok ? TEXT("Undone") : UTF8_TO_TCHAR(R.message.c_str()), R.ok);
 }
 
 Draft ARvPlayer::MakeDraft(const FVector2D& To) const
@@ -382,9 +387,11 @@ bool ARvPlayer::BuildDraft()
 		All.more.insert(All.more.end(), Extra.more.begin(), Extra.more.end());
 		All.rows = Extra.rows; All.walls = Extra.walls; All.plots = Extra.plots;
 	}
-	const Result R = World->Do(All);
+	const FRvDone R = World->Do(All);
 	if (!R.ok) { Tell(UTF8_TO_TCHAR(R.message.c_str()), false); return false; }
-	From = bBackwards ? FVector2D(Draft.ax / 1000.0, Draft.ay / 1000.0) : FVector2D(R.end.x, R.end.y);
+	/* The host has not built it yet: go on from the end that the preview shows. */
+	const FVector2D Shown = More.empty() ? FVector2D(Draft.bx / 1000.0, Draft.by / 1000.0) : FVector2D(More.back().bx / 1000.0, More.back().by / 1000.0);
+	From = bBackwards ? FVector2D(Draft.ax / 1000.0, Draft.ay / 1000.0) : R.bSent ? Shown : FVector2D(R.end.x, R.end.y);
 	More.clear();
 	bBackwards = false;
 	FromUp = Up;
@@ -403,9 +410,14 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 	if (Tool >= RvRaise && Tool <= RvFlatten)
 	{
 		if (!bHasPoint || !bDown) return;
-		if (bPressed) { Level = World->Land().Height(Point.X, Point.Y); Stroke++; }
+		if (bPressed) { Level = World->Land().Height(Point.X, Point.Y); Stroke++; BrushOwed = 0; }
 		if (!Stroke) return;
-		const Result R = World->Do(MakeSculpt(Brush(Tool - RvRaise), FVector2D(Point), Radius, Delta, Level, Stroke));
+		/* A guest sends the work of the brush ten times in a second, not in each frame. */
+		BrushOwed += Delta;
+		if (World->Evening->Now.bGuest && BrushOwed < 0.1) return;
+		const double Worked = BrushOwed;
+		BrushOwed = 0;
+		const Result R = World->Do(MakeSculpt(Brush(Tool - RvRaise), FVector2D(Point), Radius, Worked, Level, Stroke));
 		if (!R.ok && !R.message.empty()) Tell(UTF8_TO_TCHAR(R.message.c_str()), false);
 		return;
 	}
@@ -1693,7 +1705,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	DrawPaper(*P, S);
 	DrawLoad(*P, S);
 	/* A small sign while something is saved or loaded beside the game. */
-	if (const FString Busy = !Evening.Text.IsEmpty() ? Evening.Text : Evening.bSaving ? FString(TEXT("Saving...")) : FString(); !Busy.IsEmpty())
+	if (const FString Busy = !Evening.Text.IsEmpty() ? Evening.Text : !Evening.Waits.IsEmpty() ? Evening.Waits : Evening.bSaving ? FString(TEXT("Saving...")) : Evening.Unread ? FString::Printf(TEXT("%d new in the chat"), Evening.Unread) : FString(); !Busy.IsEmpty())
 	{
 		float Tw = 0, Th = 0;
 		GetTextSize(Busy, Tw, Th, GEngine->GetMediumFont(), S);

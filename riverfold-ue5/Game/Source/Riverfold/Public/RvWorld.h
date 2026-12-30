@@ -172,6 +172,9 @@ struct FRvSpeaker
 };
 struct FRvLater { rv::Noted What; double At = 0; };
 
+/** What became of a command. In somebody else's game it was only sent: then ok is true, there is no number of a new thing yet, and the end of a line is not known. */
+struct FRvDone : rv::Result { bool bSent = false; uint32 Number = 0; };
+
 UCLASS()
 class ARvWorld : public AActor
 {
@@ -199,7 +202,7 @@ public:
 	std::vector<uint8_t> StoryPicture(uint32 Page); ///< The PNG of a page of the story. Empty: none.
 	void ChooseNews(const rvui::Ask& Wanted); ///< Wanted: the window with the news, whose filter has the choice.
 	void SoundOnce(const rv::Noted& Once) { if (Later.Num() < 32) Later.Add({Once, 0}); } ///< A sound that the player asked for.
-	rv::Result Do(const decltype(rv::Command::what)& What); ///< The only way for a player to change something.
+	FRvDone Do(const decltype(rv::Command::what)& What); ///< The only way for a player to change something.
 	void WantPlan(const rv::Draft* Draft, const std::vector<rv::Draft>* More = nullptr);   ///< Call in each frame: what the player is drawing now, or nothing.
 	void WantMark(uint32 Edge);              ///< Shows a road or track in red. 0 is nothing.
 	const rv::Plan* Plan() const { return Preview && Planned.IsSet() ? &Preview->Plan : nullptr; } ///< The last plan that is ready.
@@ -313,6 +316,7 @@ protected:
 	int32 Busy = 0, BusyPlants = 0, Frame = 0;
 	bool bComplete = false;
 	double SimTime = 0;
+	double Owed = 0;                         ///< Real seconds that the GameLoop has not got yet.
 	bool bChart = false;
 	double SinceStill = 0;
 	TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Moment;

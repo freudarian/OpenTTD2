@@ -897,7 +897,7 @@ static TSharedPtr<FRvAnswer> Think(const FRvShared& Shared, const FRvMoment& Now
 	if (Wish.bHarbour)
 	{
 		if (!Now.Harbours || !Now.Chart) { A->Problem = TEXT("There is no water for ships here."); return A; }
-		const HarbourPlan P = PlanHarbours(Here, Now.Harbours, 1, Wish.Harbour, Now.Around.get());
+		const HarbourPlan P = PlanHarbours(Here, Now.Harbours, RvMe(), Wish.Harbour, Now.Around.get());
 		A->bOk = P.ok; A->Problem = UTF8_TO_TCHAR(P.problem.c_str()); A->Cost = P.cost; A->Where = FVector(P.where.x, P.where.y, P.where.z);
 		A->About = Wish.Harbour.tool == HarbourTool::Buoy ? FString(TEXT("a point on the water for orders")) : FString::Printf(TEXT("water of %.1f m at its gate"), P.depth / 10.0);
 		for (const Corridor& C : P.pads) { Lines.push_back(C.line); Half = FMath::Max(2.0, C.half_width - 0.5); }
@@ -905,7 +905,7 @@ static TSharedPtr<FRvAnswer> Think(const FRvShared& Shared, const FRvMoment& Now
 	else if (Wish.bRoad)
 	{
 		if (!Now.Lanes) { A->Problem = TEXT("There are no roads here."); return A; }
-		const RoadPlan P = PlanStreets(Here, Now.Lanes, Now.Layout, 1, Wish.Road, Now.Around.get());
+		const RoadPlan P = PlanStreets(Here, Now.Lanes, Now.Layout, RvMe(), Wish.Road, Now.Around.get());
 		A->bOk = P.ok; A->Problem = UTF8_TO_TCHAR(P.problem.c_str()); A->Cost = P.cost; A->Where = FVector(P.where.x, P.where.y, P.where.z);
 		A->About = TEXT("its gate opens on this road");
 		for (const Corridor& C : P.pads) { Lines.push_back(C.line); Half = FMath::Max(2.0, C.half_width - 0.5); }
@@ -915,12 +915,12 @@ static TSharedPtr<FRvAnswer> Think(const FRvShared& Shared, const FRvMoment& Now
 		const Vec2 H = Now.Map->Half();
 		const Area All{-H.x, -H.y, H.x, H.y};
 		A->Draft = Wish.Station;
-		if (Wish.bAt) A->Draft = StationAt(Here, Now.Layout, 1, {Wish.Mouse.X, Wish.Mouse.Y}, Wish.Long, {Wish.Way.X, Wish.Way.Y}, Wish.Station, Now.Around.get());
-		StationPlan P = PlanStation(Here, Now.Layout, 1, A->Draft, All, Now.Around.get());
+		if (Wish.bAt) A->Draft = StationAt(Here, Now.Layout, RvMe(), {Wish.Mouse.X, Wish.Mouse.Y}, Wish.Long, {Wish.Way.X, Wish.Way.Y}, Wish.Station, Now.Around.get());
+		StationPlan P = PlanStation(Here, Now.Layout, RvMe(), A->Draft, All, Now.Around.get());
 		if (!P.ok && A->Draft.kind == StopKind::Rail)
 		{
 			/* It does not fit here: the nearest place along the track where it does. */
-			StationSpot Spot = NearestStation(Here, Now.Layout, 1, A->Draft, All, Now.Around.get());
+			StationSpot Spot = NearestStation(Here, Now.Layout, RvMe(), A->Draft, All, Now.Around.get());
 			if (Spot.found) { A->First = UTF8_TO_TCHAR(P.problem.c_str()); A->bMoved = true; A->Moved = FMath::Abs(Spot.moved); A->Draft = Spot.draft; P = std::move(Spot.plan); }
 		}
 		A->bAlong = P.along; A->Long = P.length;
@@ -938,7 +938,7 @@ static TSharedPtr<FRvAnswer> Think(const FRvShared& Shared, const FRvMoment& Now
 	}
 	else
 	{
-		const RailPlan P = PlanRails(Here, Now.Tracks, Now.Layout, 1, Wish.Rail, Now.Longest, Now.Around.get());
+		const RailPlan P = PlanRails(Here, Now.Tracks, Now.Layout, RvMe(), Wish.Rail, Now.Longest, Now.Around.get());
 		A->bOk = P.ok; A->bTight = P.tight; A->Problem = UTF8_TO_TCHAR(P.problem.c_str()); A->Cost = P.cost; A->Where = FVector(P.where.x, P.where.y, P.where.z);
 		for (const Corridor& C : P.pads) { Lines.push_back(C.line); Half = C.half_width; }
 		if (P.room < 1e8) A->About = FString::Printf(TEXT("%.0f m to the next switch%s"), P.room, P.tight ? TEXT(": too short for your longest train") : TEXT(""));

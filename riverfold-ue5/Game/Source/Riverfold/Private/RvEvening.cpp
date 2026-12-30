@@ -9,6 +9,7 @@
 #include "ImageUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
+#include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/SecureHash.h"
@@ -18,6 +19,8 @@
 #include "UnrealClient.h"
 
 using namespace rv;
+
+std::atomic<uint8> GRvCompany{1}, GRvSeat{1};
 
 static void ManyThreads(int Count, const std::function<void(int)>& Work) { ParallelFor(Count, [&](int32 i) { Work(i); }, Count < 4 ? EParallelForFlags::ForceSingleThread : EParallelForFlags::None); }
 static std::filesystem::path PathOf(const FString& Folder) { return std::filesystem::path(*FPaths::ConvertRelativePathToFull(Folder)); }
@@ -83,6 +86,16 @@ void URvEvening::Init()
 	Game = std::make_unique<rvui::GameLoop>(std::move(Setup));
 	Game->together.leaving = [this] { if (Leaving) Leaving(); };
 	Game->together.done = [this](const Command&, const Result& R, bool) { bDone = true; Tiles.insert(Tiles.end(), R.tiles.begin(), R.tiles.end()); };
+	Game->together.answered = [this](uint32_t Number, const Result& R) { Answers.push_back({Number, R}); };
+	Game->together.said = [this](const online::Chat& C) {
+		/* One's own words stand in the window already. */
+		if (C.to != online::Chat::To::Notice && C.from == Game->together.Player()) return;
+		Said.Add({FString(UTF8_TO_TCHAR((C.name.empty() ? C.text : C.name + ": " + C.text).c_str())), true});
+	};
+	PlayerFile = FPaths::ProjectSavedDir() / (bTest ? TEXT("Tests/player.dat") : TEXT("player.dat"));
+	if (TArray<uint8> Bytes; FFileHelper::LoadFileToArray(Bytes, *PlayerFile, FILEREAD_Silent))
+		if (!Game->together.Recall(std::vector<uint8_t>(Bytes.GetData(), Bytes.GetData() + Bytes.Num()))) UE_LOG(LogTemp, Warning, TEXT("Riverfold: player.dat is damaged, so the names and addresses for playing together are gone"));
+	KeptPlayer = Game->together.Remember();
 	RvKeepLoud(false);
 	Game->Likes(GRvTaste);
 	if (bTest) Game->together.save_every = 0;
@@ -100,6 +113,7 @@ void URvEvening::Init()
 void URvEvening::Shutdown()
 {
 	if (Shot.IsValid()) UGameViewportClient::OnScreenshotCaptured().Remove(Shot);
+	KeepPlayer(true);
 	Leaving = nullptr;
 	Game.reset(); // Waits until the last file is written.
 	Super::Shutdown();
@@ -117,10 +131,33 @@ void URvEvening::Look()
 	Now.Done = Is.done;
 	if (Is.busy == rvui::GameLoop::Busy::No) Now.Text.Reset(); else Now.Text = UTF8_TO_TCHAR(Is.text.c_str());
 	Now.Pace = Game->together.Paused() ? 0 : Game->together.Speed() / 100.0;
+	const rvui::Together& With = Game->together;
+	const rvui::Together::Role Role = With.Is();
+	Now.bGuest = Role == rvui::Together::Role::Guest;
+	Now.bOthers = Now.bGuest || Role == rvui::Together::Role::Open;
+	Now.Unread = With.Unread();
+	if (Now.bOthers) Now.Waits = UTF8_TO_TCHAR(With.Status().c_str()); else Now.Waits.Reset();
+	GRvCompany = Game->Now() ? With.Company() : 1;
+	GRvSeat = Game->Now() ? With.Player() : 1;
+	KeepPlayer(false);
 	if (Now.bMenu) Now.Offers = Game->Offers();
 	for (rvui::GameLoop::Message M; Game->Take(M);) Said.Add({FString(UTF8_TO_TCHAR(M.text.c_str())), M.good});
 	for (rvui::Ask Ask; Game->Take(Ask);) Windows.push_back(Ask);
 	if (Game->MayClose()) FGenericPlatformMisc::RequestExit(false);
+}
+
+void URvEvening::KeepPlayer(bool bNow)
+{
+	/* Nothing tells when it changes, so look every two seconds. */
+	const double Time = FPlatformTime::Seconds();
+	if (!Game || (!bNow && Time - SincePlayer < 2)) return;
+	SincePlayer = Time;
+	std::vector<uint8_t> Bytes = Game->together.Remember();
+	if (Bytes == KeptPlayer) return;
+	/* First beside the old one: a program that is stopped here loses nothing. */
+	const FString Beside = PlayerFile + TEXT(".new");
+	if (!FFileHelper::SaveArrayToFile(TArrayView<const uint8>(Bytes.data(), int32(Bytes.size())), *Beside) || !IFileManager::Get().Move(*PlayerFile, *Beside, true)) return;
+	KeptPlayer = std::move(Bytes);
 }
 
 /* ---------------------------------------------------------------- Pictures for the list of saved games */

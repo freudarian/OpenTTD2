@@ -62,6 +62,7 @@ RTX 5060 Ti, i9-12900, 3440 x 1440 (drawn at 67% and scaled up by TSR), test of 
 | The same with cars on the roads, painted lanes and the three repairs of 2026-12-29 (version to play) | 75 | 16.5 ms | 20.5 ms | 24.0 ms |
 | The same with depots, stops, yards, traffic lights and tram rails (2026-12-29, version to play) | 74 | 17.1 ms | 20.4 ms | 25.6 ms |
 | The same with ships, locks, aqueducts, airports and aircraft (2026-12-29, version to play) | 79 | 15.7 ms | 19.2 ms | 23.2 ms |
+| The same with the build bars, several windows, own MP3s and the buildings of the worlds (2026-12-30, version 28) | 81 | 15.2 ms | 17.9 ms | 22.5 ms |
 | Lumen on, first real map (The River Bend) | 84 | 15.6 ms | 17.6 ms | 26.9 ms |
 | Lumen off, first real map | 99 | 13.1 ms | 14.3 ms | 18.7 ms |
 | Lumen on, town of 336 houses | 85 | 14.6 ms | 16.3 ms | 21.2 ms |

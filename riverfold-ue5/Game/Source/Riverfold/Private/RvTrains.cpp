@@ -179,11 +179,11 @@ void ARvPlayer::Select(const FVector2D& At)
 	uint32 Found = 0;
 	for (const FRvTrainView& T : Now.Fleet) if (T.State != TrainState::InDepot) for (const FRvCarView& C : T.Cars)
 		if (const double Far = FVector2D::Distance(At, FVector2D((C.Front + C.Back) / 2)); C.bShown && Far < Near) { Near = Far; Found = T.Id; }
-	for (const FRvRoadView& V : Now.Wheels) if (!V.bCar && V.Company == 1 && V.Holds.Num())
+	for (const FRvRoadView& V : Now.Wheels) if (!V.bCar && V.Company == RvMe() && V.Holds.Num())
 		if (const double Far = FVector2D::Distance(At, FVector2D(V.Holds[0] + V.Holds.Last()) / 2); Far < Near) { Near = Far; Found = V.Id; }
-	for (const FRvShipView& V : Now.Ships) if (V.Company == 1)
+	for (const FRvShipView& V : Now.Ships) if (V.Company == RvMe())
 		if (const double Far = FVector2D::Distance(At, V.P) - ShipModels()[V.Model].length / 25.0; Far < Near) { Near = Far; Found = V.Id; }
-	for (const FRvPlaneView& V : Now.Planes) if (V.Company == 1)
+	for (const FRvPlaneView& V : Now.Planes) if (V.Company == RvMe())
 		if (const double Far = FVector2D::Distance(At, V.P) - PlaneModels()[V.Model].length / 25.0; Far < Near) { Near = Far; Found = V.Id; }
 	/* A click on the train or ship that is already chosen: it answers with its whistle or horn. */
 	if (Found && Found == Chosen && Shows(rvui::Window::Vehicle))
@@ -204,12 +204,12 @@ void ARvPlayer::Select(const FVector2D& At)
 	if (Found) { Chosen = Found; ShowUi(rvui::Window::Vehicle, Found, uint8(KindOfId(Found))); return; }
 	/* A hangar of an airport: its window sells aircraft. */
 	if (Now.Layout) for (const auto& [Id, S] : Now.Layout->slabs) if (S.field.size && S.field.hangars && !S.rig)
-		if (const FRvStationInfo* I = Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == S.station; }); I && I->Company == 1)
+		if (const FRvStationInfo* I = Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == S.station; }); I && I->Company == RvMe())
 			if (const FieldPtr Plan = PlanOf(S)) for (int32 H = 0; H < int32(S.field.hangars) && H < int32(Plan->slots.size()); H++)
 				if (const Vec2 Q = Plan->links[Plan->slots[H]].line.back(); FVector2D::Distance(At, FVector2D(Q.x, Q.y)) < 40) { ShowUi(rvui::Window::Shed, Id, uint8(rvui::Kind::Plane)); return; }
-	if (Now.Harbours) for (const auto& [Id, Y] : Now.Harbours->yards) if (Y.company == 1 && FVector2D::Distance(At, FVector2D(Y.p.x, Y.p.y)) < 30) { ShowUi(rvui::Window::Shed, Id, uint8(rvui::Kind::Ship)); return; }
-	if (Now.Lanes) for (const auto& [Id, Y] : Now.Lanes->streets->yards) if (Y.company == 1 && InYard(Y, {At.X, At.Y}, FMath::Max(2.0, Distance * 0.008))) { ShowUi(rvui::Window::Shed, Id, uint8(rvui::Kind::Road)); return; }
-	for (const auto& [Id, D] : Now.Rails->depots) if (D.company == 1 && InDepot(D, {At.X, At.Y}, FMath::Max(4.0, Distance * 0.008))) { ShowUi(rvui::Window::Shed, Id, uint8(rvui::Kind::Train)); return; }
+	if (Now.Harbours) for (const auto& [Id, Y] : Now.Harbours->yards) if (Y.company == RvMe() && FVector2D::Distance(At, FVector2D(Y.p.x, Y.p.y)) < 30) { ShowUi(rvui::Window::Shed, Id, uint8(rvui::Kind::Ship)); return; }
+	if (Now.Lanes) for (const auto& [Id, Y] : Now.Lanes->streets->yards) if (Y.company == RvMe() && InYard(Y, {At.X, At.Y}, FMath::Max(2.0, Distance * 0.008))) { ShowUi(rvui::Window::Shed, Id, uint8(rvui::Kind::Road)); return; }
+	for (const auto& [Id, D] : Now.Rails->depots) if (D.company == RvMe() && InDepot(D, {At.X, At.Y}, FMath::Max(4.0, Distance * 0.008))) { ShowUi(rvui::Window::Shed, Id, uint8(rvui::Kind::Train)); return; }
 	if (Now.Layout) for (const auto& [Id, S] : Now.Layout->slabs) for (double s = 0; s <= S.Length(); s += 8)
 	{
 		const Vec3 P = S.At(s);
@@ -221,7 +221,7 @@ void ARvPlayer::Select(const FVector2D& At)
 	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near({At.X - 40, At.Y - 40}, {At.X + 40, At.Y + 40})) if (H->Distance({At.X, At.Y}) < 2)
 	{
 		rvui::Ask From;
-		From.company = 1; From.player = 1;
+		From.company = RvMe(); From.player = RvSeat();
 		OpenUi(rvui::AboutBuilding(From, *H));
 		return;
 	}
