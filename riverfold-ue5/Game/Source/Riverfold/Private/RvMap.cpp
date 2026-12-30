@@ -155,7 +155,7 @@ bool ARvPlayer::MapMouse(bool bMouse, const FVector2D& At, bool bPressed, bool b
 	if (!Chart) return false;
 	FRvMap& M = *Chart;
 	M.bOver = false;
-	if (!bChart || bMenu || !bMouse || !M.Frame.bIsValid) { M.Hold = FRvMap::EHold::Nothing; M.Click.Reset(); M.Clicked.Reset(); return false; }
+	if (!bChart || bMenu || bHidden || !bMouse || !M.Frame.bIsValid) { M.Hold = FRvMap::EHold::Nothing; M.Click.Reset(); M.Clicked.Reset(); return false; }
 	if (M.Clicked)
 	{
 		/* What was clicked is known now: the camera goes there, and its window opens unless a tool is in the hand. */

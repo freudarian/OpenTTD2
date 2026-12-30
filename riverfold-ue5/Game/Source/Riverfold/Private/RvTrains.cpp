@@ -25,8 +25,8 @@ const TCHAR* SignalName(int32 Kind)
 void ARvPlayer::UseRails(const FVector2D& At)
 {
 	auto* PC = Cast<APlayerController>(GetController());
-	auto Hit = [&](const FKey& K) { return PC->WasInputKeyJustPressed(K); };
-	const bool bPressed = Hit(EKeys::LeftMouseButton), bDown = PC->IsInputKeyDown(EKeys::LeftMouseButton);
+	auto Hit = [&](const FKey& K) { return ToolKey(PC, K); };
+	const bool bPressed = PC->WasInputKeyJustPressed(EKeys::LeftMouseButton), bDown = PC->IsInputKeyDown(EKeys::LeftMouseButton);
 	FRvWish Wish;
 	bool bStationGo = false; // The mouse button came up: build the railway station.
 	/* B goes through the kinds: for trains, or for what drives on roads. */

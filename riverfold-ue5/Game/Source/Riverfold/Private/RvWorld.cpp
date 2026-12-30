@@ -302,6 +302,18 @@ rvui::Reply ARvWorld::UseHand(const rvui::Hand& Hand, const rvui::Mouse& Mouse)
 	Settle();
 	return rvui::Use(*Shared->World, Hand, Mouse);
 }
+std::optional<rvui::Load> ARvWorld::LiftUi(const rvui::Ask& Ask, const rvui::Spot& Spot)
+{
+	if (!Shared || !Shared->World || !Shared->World->Money()) return {};
+	Settle();
+	return rvui::Lift(*Shared->World, Ask, Spot);
+}
+rvui::Landing ARvWorld::OverUi(const rvui::Load& Load, const rvui::Ask& On, const rvui::Spot& Spot)
+{
+	if (!Shared || !Shared->World || !Shared->World->Money()) return {};
+	Settle();
+	return rvui::Over(*Shared->World, Load, On, Spot);
+}
 
 static std::atomic<float> GViewX{0}, GViewY{0}; ///< Where the camera is, for the thread of the rules.
 

@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "RvHomes.h"
 #include "RvLines.h"
+#include "rvui/drag.h"
 #include "Tasks/Task.h"
 #include "RvWorld.generated.h"
 
@@ -291,6 +292,8 @@ public:
 	TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> UiNow[RV_PANES]; uint32 UiNowVersion[RV_PANES] = {}; uint64 UiNowTick[RV_PANES] = {};
 	rvui::Hand TakeHand(const rvui::Ask& Ask);                          ///< A tool of the library Ui in the hand: see Docs/tools.md.
 	rvui::Reply UseHand(const rvui::Hand& Hand, const rvui::Mouse& Mouse);
+	std::optional<rvui::Load> LiftUi(const rvui::Ask& Ask, const rvui::Spot& Spot); ///< Dragging in windows: see Docs/keys.md.
+	rvui::Landing OverUi(const rvui::Load& Load, const rvui::Ask& On, const rvui::Spot& Spot);
 	double SkyShift = 0; ///< Seconds that the weather is ahead, for a test that looks at a snowfall.
 	bool NextSnowfall(const rv::Vec2& At, double& From, double& Until) const;
 private:

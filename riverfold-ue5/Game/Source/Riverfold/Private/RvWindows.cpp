@@ -25,6 +25,7 @@ namespace
 void ARvPlayer::OpenSheet(int32 New, uint32 About)
 {
 	if (New == 1001) { ShowMap(!bChart); return; }
+	if (New == 1002 || New == 1003) { DoDeed(New == 1002 ? rvui::Deed::Help : rvui::Deed::Settings); return; }
 	if (New == 1000) { if (bUi) CloseUi(); else { rvui::Ask Fleet; Fleet.window = rvui::Window::Fleet; OpenUi(Fleet); } return; }
 	if (bUi && New != RvNoSheet) CloseUi();
 	if (New && Tool == RvTrain) ChooseTool(RvLook);
@@ -188,7 +189,7 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 	{
 		float Px = Canvas->ClipX / 2 + 300 * S;
 		Ledge(Px, 14 * S, 161 * S, S, 0.62f);
-		const TTuple<art::Icon, const TCHAR*, int32> Paces[] = {{art::Icon::Pause, TEXT("Pause (P)"), 0}, {art::Icon::Play, TEXT("Normal speed"), 1}, {art::Icon::Fast, TEXT("Fast (+)"), 2}, {art::Icon::Fastest, TEXT("Fastest (+)"), 4}};
+		const TTuple<art::Icon, FString, int32> Paces[] = {{art::Icon::Pause, RvWithKey(TEXT("Pause"), rvui::Deed::Pause), 0}, {art::Icon::Play, FString(TEXT("Normal speed")), 1}, {art::Icon::Fast, RvWithKey(TEXT("Fast"), rvui::Deed::Faster), 2}, {art::Icon::Fastest, RvWithKey(TEXT("Fastest"), rvui::Deed::Faster), 4}};
 		for (const auto& [Sign, Tip, Pace] : Paces) TopButton(P, int32(art::Scene::Time), int32(Sign), Tip, Px, 14 * S, S, ERvAct::Pace, Pace, FMath::RoundToInt(P.World->Pace) == Pace, true);
 	}
 	if (P.bMenu)
@@ -210,15 +211,15 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 	const TCHAR* Names[] = {TEXT("Money"), TEXT("Towns"), TEXT("Industries"), TEXT("Stations"), TEXT("News"), TEXT("Companies"), TEXT("Game")};
 	float X = Canvas->ClipX / 2 - 573 * S;
 	Ledge(X, 14 * S, 366 * S, S, 0.62f);
-	TopButton(P, int32(art::Scene::Land), int32(art::Icon::Map), TEXT("Map (M)"), X, 14 * S, S, ERvAct::Sheet, 1001, P.bChart, true);
-	TopButton(P, int32(art::Scene::Rails), int32(art::Icon::Train), TEXT("All vehicles (F10)"), X, 14 * S, S, ERvAct::Sheet, 1000, P.bUi, true);
+	TopButton(P, int32(art::Scene::Land), int32(art::Icon::Map), RvWithKey(TEXT("Map"), rvui::Deed::Map), X, 14 * S, S, ERvAct::Sheet, 1001, P.bChart, true);
+	TopButton(P, int32(art::Scene::Rails), int32(art::Icon::Train), RvWithKey(TEXT("All vehicles"), rvui::Deed::Vehicles), X, 14 * S, S, ERvAct::Sheet, 1000, P.bUi, true);
 	static const art::Scene Lands[] = {art::Scene::Desk, art::Scene::Town, art::Scene::Town, art::Scene::Town, art::Scene::Desk, art::Scene::Town, art::Scene::Desk};
 	static const art::Icon Pictures[] = {art::Icon::Money, art::Icon::Towns, art::Icon::Industries, art::Icon::Station, art::Icon::News, art::Icon::Companies, art::Icon::Game};
-	static const TCHAR* Keys[] = {TEXT(" (F2)"), TEXT(" (F3)"), TEXT(" (F4)"), TEXT(" (F6)"), TEXT(" (F7)"), TEXT(""), TEXT("")};
+	static const rvui::Deed Deeds[] = {rvui::Deed::Money, rvui::Deed::Towns, rvui::Deed::Industries, rvui::Deed::Stations, rvui::Deed::News};
 	for (int32 i = 0; i < 7; i++)
 	{
 		const int32 Which = i == 6 ? int32(RvGame) : i == 5 ? int32(RvFirms) : RvMoney + i;
-		TopButton(P, int32(Lands[i]), int32(Pictures[i]), FString(Names[i]) + Keys[i], X, 14 * S, S, ERvAct::Sheet, Which, P.Sheet == Which, true);
+		TopButton(P, int32(Lands[i]), int32(Pictures[i]), i < 5 ? RvWithKey(Names[i], Deeds[i]) : FString(Names[i]), X, 14 * S, S, ERvAct::Sheet, Which, P.Sheet == Which, true);
 	}
 }
 
@@ -479,7 +480,7 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 		{
 			const TArray<FRvSaved>& Saved = SavedGames();
 			const int32 Num = FMath::Min(10, Saved.Num());
-			Open(TEXT("Game"), 360 + FMath::Max(1, Num) * 28);
+			Open(TEXT("Game"), 400 + FMath::Max(1, Num) * 28);
 			Say(TEXT("Sound and music"), Gold, 0, 1.05f);
 			Say(TEXT("Works at once and is remembered."), Dim, 170, 0.9f);
 			Y += 26 * S;
@@ -510,13 +511,20 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 				Y += 30 * S;
 			}
 			Y += 10 * S;
+			Say(TEXT("As you like it"), Gold, 0, 1.05f);
+			{
+				float Bx = X + 170 * S;
+				Button(P, RvWithKey(TEXT("Keys"), rvui::Deed::Help), Bx, Y - 3 * S, S, ERvAct::Sheet, 1002, false, true);
+				Button(P, RvWithKey(TEXT("Mouse, money, units and rules"), rvui::Deed::Settings), Bx, Y - 3 * S, S, ERvAct::Sheet, 1003, false, true);
+			}
+			Y += 40 * S;
 			Say(TEXT("Saved games"), Gold, 0, 1.05f);
 			float Sx = X + 170 * S;
 			Button(P, TEXT("Save now"), Sx, Y - 3 * S, S, ERvAct::SaveNew, 0, false, true);
 			Button(P, TEXT("New game"), Sx, Y - 3 * S, S, ERvAct::Sheet, RvNew, false, true);
 			Button(P, TEXT("Main menu"), Sx, Y - 3 * S, S, ERvAct::Menu, 9, false, true);
 			Y += 30 * S;
-			if (!Num) Say(TEXT("None yet. F5 saves quickly and F9 brings that one back."), Dim);
+			if (!Num) Say(FString::Printf(TEXT("None yet. %s saves quickly and %s brings that one back."), *RvKeyText(rvui::Deed::Save), *RvKeyText(rvui::Deed::Load)), Dim);
 			for (int32 i = 0; i < Num; i++)
 			{
 				float Bx = X;

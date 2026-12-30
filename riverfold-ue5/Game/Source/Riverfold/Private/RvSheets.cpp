@@ -46,7 +46,7 @@ int32 ARvPlayer::FrontPane(int32 Index)
 /** Opens a window, or changes the one that the click came from. A window that is open already comes to the front. */
 void ARvPlayer::OpenUi(const rvui::Ask& Ask, int32 From, bool bInPlace)
 {
-	if (From == -1) { ChooseTool(RvLook); Sheet = RvNoSheet; bChart = false; World->WantChart(false); }
+	if (From == -1) { ChooseTool(RvLook); Sheet = RvNoSheet; } // The map stays open beside it.
 	if (rvui::IsTool(Ask.window))
 	{
 		/* A tool in the hand: its window holds the options. Other options keep what was begun. */
@@ -158,6 +158,7 @@ void ARvPlayer::DoUi(const rvui::Act& Act, int32 Slot, bool bInPlace)
 		/* What the player likes, at once, and kept in the settings file. The songs in the folder are not a choice. */
 		const auto Mine = GRvTaste.mine;
 		GRvTaste = *Act.taste; GRvTaste.mine = Mine;
+		for (int32 i = 0; i < 5; i++) GRvLoud[i + 1] = GRvTaste.loud[i];
 		RvKeepLoud(true);
 	}
 	rvui::Carry(RvJukebox(), Act);
@@ -301,7 +302,7 @@ bool ARvPlayer::TypeUi(APlayerController* PC)
 /** All open windows, the oldest first, and the question that waits for a click on the map. */
 void ARvHud::DrawUi(ARvPlayer& P, float S)
 {
-	P.UiActs.clear(); P.UiNeeds.clear();
+	P.UiActs.clear(); P.UiNeeds.clear(); P.UiSpots.Reset();
 	P.UiOver = -1;
 	if (!P.bUi && !P.bUiAsked) return;
 	float Mx = -1, My = -1;
@@ -365,6 +366,9 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	const bool bFree = !P.bUiAsked || P.OnMap();
 	Pane.Box = FBox2D(FVector2D(Left, Top), FVector2D(Left + W, Top + High));
 	P.Buttons.Add({Pane.Box, ERvAct::Ui, -1000000 - Slot});
+	/* For dragging: what lies where. The window itself lies below all that is in it. */
+	auto Lies = [&](const FBox2D& Box, uint64 Row, uint64 Cell, int32 Id = 0, bool bButton = false) { rvui::Spot Is; Is.row = Row; Is.cell = Cell; Is.button = Id; P.UiSpots.Add({Box, Slot, Is, bButton}); };
+	Lies(Pane.Box, rvui::NO_ROW, 0);
 	P.Buttons.Add({FBox2D(FVector2D(Left, Top), FVector2D(Left + W - 110 * S, Top + 34 * S)), ERvAct::Ui, -2000000 - Slot});
 	DrawRect(UiBack.CopyWithNewOpacity(0.94f), Left, Top, W, High);
 	DrawRect(Index == P.Panes.Num() - 1 ? UiGold.CopyWithNewOpacity(0.5f) : UiDim.CopyWithNewOpacity(0.2f), Left, Top + High - 1 * S, W, 1 * S);
@@ -386,7 +390,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	};
 	auto Wide = [&](const FString& Text, float Size = 1) { float Tw = 0, Th = 0; GetTextSize(Text, Tw, Th, Font, Size * S); return Tw; };
 	/* One button, of any shape. */
-	auto Press = [&](const rvui::Button& B, float& Bx, float By) {
+	auto Press = [&](const rvui::Button& B, float& Bx, float By, bool bInRow = false) {
 		int32 Value = 0;
 		if (B.input.need != rvui::Need::Nothing) { P.UiNeeds.push_back({B, Slot}); Value = -int32(P.UiNeeds.size()); }
 		else Value = Keep(B.act);
@@ -405,6 +409,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 			Button(P, Label, Bx, By, S, ERvAct::Ui, Value, B.pressed, B.enabled);
 			if (FBox2D(FVector2D(From, By), FVector2D(Bx, By + 25 * S)).IsInside(Seen) && !Tip.IsEmpty()) TipFor(Tip);
 		}
+		Lies(FBox2D(FVector2D(From, By), FVector2D(Bx, By + 25 * S)), rvui::NO_ROW, 0, bInRow ? 0 : B.id, true);
 		if (!bFree) P.Buttons.SetNum(Before);
 	};
 	auto Head = [&](const rvui::Part& Part) {
@@ -511,6 +516,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 					const bool bOver = bFree && Box.IsInside(Seen);
 					DrawRect(R.picked ? UiPicked : bOver ? UiOver : Shown % 2 ? UiRow : FLinearColor(0, 0, 0, 0), X - 4 * S, Y, Right - X + 4 * S, Line - 1 * S);
 					if (bFree && R.act) P.Buttons.Add({Box, ERvAct::Ui, Keep(*R.act)});
+					Lies(Box, R.key, 0);
 					Cx = X + R.depth * 16 * S;
 					for (int32 c = 0; c < int32(R.cells.size()) && c < Widths.Num(); c++)
 					{
@@ -521,7 +527,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 						Cx += Room;
 					}
 					float Bx = Right - Tools;
-					if (bOver || R.picked) for (const rvui::Button& B : R.buttons) Press(B, Bx, Y - 1 * S);
+					if (bOver || R.picked) for (const rvui::Button& B : R.buttons) Press(B, Bx, Y - 1 * S, true);
 					Y += Line;
 				}
 				if (Part.total > int32(Part.rows.size()) || Part.from > 0)
@@ -536,14 +542,23 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 				for (const rvui::Row& R : Part.rows)
 				{
 					float Cx = X;
+					Lies(FBox2D(FVector2D(X, Y), FVector2D(Right, Y + Line)), R.key, 0);
 					for (int32 c = 0; c < int32(R.cells.size()) && Cx < Right - 40 * S; c++)
 					{
 						const rvui::Cell& C = R.cells[c];
-						if (C.gap) { Cx += 5 * S; continue; }
+						if (C.gap)
+						{
+							/* Wider while something is dragged, so that the mouse finds it. */
+							const float Gap = (P.Dragging() ? 16 : 5) * S;
+							Lies(FBox2D(FVector2D(Cx, Y), FVector2D(Cx + Gap, Y + Line)), R.key, C.key);
+							Cx += Gap;
+							continue;
+						}
 						const float Room = c == 0 ? 150 * S : FMath::Max(34 * S, Wide(Words(C.text)) + (IconNumber(C.icon) >= 0 ? 34 : 14) * S);
 						if (c > 0) DrawRect(C.picked ? UiPicked : UiRow, Cx, Y, Room - 3 * S, Line - 2 * S);
 						Put(C, Cx + 2 * S, Y, Room, false, c == 0 ? 1 : 0.9f);
 						if (bFree && C.act) P.Buttons.Add({FBox2D(FVector2D(Cx, Y), FVector2D(Cx + Room - 3 * S, Y + Line - 2 * S)), ERvAct::Ui, Keep(*C.act)});
+						if (C.key) Lies(FBox2D(FVector2D(Cx, Y), FVector2D(Cx + Room, Y + Line)), R.key, C.key);
 						Cx += Room;
 					}
 					Y += Line + 2 * S;
@@ -629,6 +644,10 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 			Button(P, TEXT("Cancel"), Bx, By, S, ERvAct::UiGive, -1, false, true);
 			break;
 		}
+		case rvui::Need::Key:
+			DrawText(TEXT("Press the key, alone or with Ctrl, Shift or Alt"), UiDim, Ax + 14 * S, Ay + 46 * S, Font, S);
+			Button(P, TEXT("Cancel (Esc)"), Bx, By, S, ERvAct::UiGive, -1, false, true);
+			break;
 		case rvui::Need::Sure:
 			Button(P, TEXT("Yes"), Bx, By, S, ERvAct::UiGive, -2, false, true);
 			Button(P, TEXT("No"), Bx, By, S, ERvAct::UiGive, -1, false, true);

@@ -16,7 +16,7 @@ Needs Unreal Engine 5.9 and Visual Studio 2026 with the C++ tools 14.50.
 
 ## Controls
 
-W A S D move (Shift: faster), wheel zooms to the mouse, right mouse or Q / E turn, T follows the chosen train, H returns to the town, L switches Lumen, F1 hides the help.
+W A S D move (Shift: faster), wheel zooms to the mouse, right mouse or Q / E turn, the middle mouse button pulls the land along, T follows the chosen train, H returns to the town, L switches Lumen, Tab looks straight down. F1 opens the window with all keys, where each can be changed; the mouse, the edge of the screen and its speeds are in the settings (Ctrl + comma, or the window Game).
 
 | Key | Tool |
 |---|---|

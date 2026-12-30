@@ -6,6 +6,8 @@
 #include "GameFramework/Pawn.h"
 #include "RvSim.h"
 #include "rvui/tools.h"
+#include "rvui/drag.h"
+#include "rvui/keys.h"
 #include "rvui/sheet.h"
 #include "rvui/vehicles.h"
 #include "RvPlayer.generated.h"
@@ -13,6 +15,7 @@
 class ARvWorld;
 class UCameraComponent;
 struct FRvMap;
+struct FRvKeys;
 
 /** The numbers of the tools on the bar. The brushes come first, in the order of rv::Brush. */
 enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDrawTrack, RvStation, RvDepot, RvSignal, RvTrain, RvRemove, RvUndo, RvTools };
@@ -24,6 +27,9 @@ enum ERvSheet { RvNoSheet, RvMoney, RvTowns, RvWorksList, RvStations, RvNews, Rv
 extern rvui::Taste GRvTaste; rv::Jukebox& RvJukebox(); extern FString GRvSong; namespace rvui { class OwnMusic; } std::shared_ptr<rvui::OwnMusic> RvOwnMusic(); ///< Music: volume from 0 to 10, the switch, a wish for the next song, and the song that has just begun.
 extern int32 GRvLoud[6]; ///< Volume from 0 to 10: all sounds, then vehicles, places, weather, events and building.
 void RvKeepLoud(bool bWrite);
+void RvKeepLikes(bool bWrite);                  ///< Keys, mouse, texts, orders and windows: a part of RvKeepLoud.
+FString RvKeyText(rvui::Deed Deed);             ///< "K", or the key that the player chose. Empty: none.
+FString RvWithKey(const FString& Text, rvui::Deed Deed); ///< "Map (M)"
 struct FRvButton { FBox2D Box; ERvAct Act; int32 Value; };
 
 struct FRvFrame { float Time, Ms, Game, Render, Gpu, Brush, Stream; int32 Part; };
@@ -99,6 +105,8 @@ public:
 	std::vector<rvui::Vec2> UiArea;          ///< Corners clicked so far, for a question about an area.
 	std::vector<FUiAct> UiActs;              ///< What each thing that was drawn does: the value of its button is the place here.
 	std::vector<std::pair<rvui::Button, int32>> UiNeeds; ///< Buttons that ask something first, with their window: value -1 is the first one.
+	struct FUiSpot { FBox2D Box; int32 Slot = -1; rvui::Spot Spot; bool bButton = false; };
+	TArray<FUiSpot> UiSpots;                 ///< Rows, cells and buttons of the windows as they were drawn, for dragging. The last one lies on top.
 	int32 UiDrag = -1, UiOver = -1;          ///< The window that is pulled by its head, and the one under the mouse.
 	FVector2D UiGrip = FVector2D::ZeroVector;
 	rvui::Hand Hand;                         ///< A tool of the library Ui, such as "Add stops" of the orders.
@@ -140,6 +148,21 @@ public:
 	bool MapReady() const;
 	int32 MapTab() const;
 	bool MapFind(int32 What, FVector2D& At) const;
+	/* Keys, the mouse and dragging. See RvKeys.cpp. */
+	TSharedPtr<FRvKeys> Keys;
+	FRvKeys& Hands();
+	bool bHidden = false;              ///< Only the land: no windows and no bars.
+	bool Held(rvui::Deed Deed) const;  ///< A key for this is down.
+	void DoDeed(rvui::Deed Deed);
+	void TakeKeys(APlayerController* PC, bool bTyping);
+	bool ToolKey(const APlayerController* PC, const FKey& Key) const; ///< One of the letters of the tools for stations, depots and signals was pressed.
+	void MoveByKeys(APlayerController* PC, float Delta);
+	bool HoldMouse(APlayerController* PC, bool bMouse, const FVector2D& Now);
+	void ZoomBy(int32 Wheel);
+	bool LiftAt(const FVector2D& At, const FRvButton& Pressed);
+	void HoldLoad(APlayerController* PC, const FVector2D& At, bool bCovered, float Delta);
+	bool DropLoad();
+	bool Dragging() const;             ///< Something from a window hangs on the mouse.
 	bool bNames = true;                ///< Of towns and stations, in the world.
 	std::optional<rv::Page> Paper;     ///< The page that lies open.
 	double PaperUntil = 0;
@@ -247,6 +270,8 @@ private:
 	UPROPERTY() TObjectPtr<class UTexture2D> MapTexture[2]; ///< The land, and what the view shows over it.
 	uint32 MapShown[2] = {0, 0};                  ///< The numbers of the pictures in them.
 	void DrawMenu(ARvPlayer& P, float S);
+	void DrawLoad(ARvPlayer& P, float S);         ///< What is dragged from a window.
+	void DrawHelp(const ARvPlayer& P, float S);   ///< The short list of keys.
 	void DrawUi(ARvPlayer& P, float S);
 	bool DrawPane(ARvPlayer& P, float S, int32 Index); ///< False: the list of windows changed, draw the rest in the next frame.
 	void DrawMusic(ARvPlayer& P, float S);
