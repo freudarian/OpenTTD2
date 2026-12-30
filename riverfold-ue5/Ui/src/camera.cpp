@@ -2,6 +2,7 @@
 #include "firm.h"
 #include "rvui/camera.h"
 #include "rvui/vehicles.h"
+#include "rvui/wash.h"
 #include "rv/safe.h"
 #include <algorithm>
 #include <cmath>
@@ -486,7 +487,7 @@ Sheet MakePhoto(const World &w, const Ask &ask)
 	return s;
 }
 
-Sheet MakeSeeThrough(const World &, const Ask &ask)
+Sheet MakeSeeThrough(const World &w, const Ask &ask)
 {
 	Sheet s;
 	if (!ask.taste) { s.gone = true; return s; }
@@ -511,6 +512,19 @@ Sheet MakeSeeThrough(const World &, const Ask &ask)
 	}
 	list.total = int32_t(list.rows.size());
 	s.parts.push_back(std::move(list));
+	Part land;
+	land.kind = Part::Kind::Buttons; land.title = "Colours on the land";
+	for (size_t i = 0; i < size_t(Wash::COUNT); i++) {
+		const WashSpec &spec = SpecOf(Wash(i));
+		Taste n = now;
+		n.wash = Wash(i);
+		Button b = Press(40 + int32_t(i), spec.icon, i ? spec.name : "", spec.tip, like(n));
+		b.pressed = i && now.wash == Wash(i);
+		if (!i) b = Grey(b, now.wash == Wash::None ? "It is so already." : "");
+		land.buttons.push_back(b);
+	}
+	s.parts.push_back(std::move(land));
+	if (now.wash != Wash::None) s.parts.push_back(LegendOf(w, now.wash));
 	Part more;
 	more.kind = Part::Kind::Buttons;
 	Taste t = now;
@@ -519,7 +533,7 @@ Sheet MakeSeeThrough(const World &, const Ask &ask)
 	mouse.pressed = now.near_mouse;
 	more.buttons.push_back(mouse);
 	Taste plain = now;
-	plain.see = {};
+	plain.see = {}; plain.wash = Wash::None;
 	more.buttons.push_back(Grey(Press(21, "Undo", "", "Everything as it is", like(plain)), plain == now ? "It is so already." : ""));
 	s.parts.push_back(std::move(more));
 	Part tags;

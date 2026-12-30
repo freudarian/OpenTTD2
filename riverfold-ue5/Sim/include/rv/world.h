@@ -149,6 +149,7 @@ public:
 		std::vector<District> plots;                     ///< The areas of the building plots, to draw them.
 	};
 	Preview Try(const Build &build, uint8_t company = 1) const; ///< On the thread of the game.
+	std::optional<Building> Try(const PutBuilding &put, std::string &why, std::vector<BuildingPtr> *goes = nullptr) const; ///< The building that would stand there, only in Creative. Nothing: why not.
 	/** The ships that would lose a goal below a low bridge, by name, when this network (Plan::after) is built. For a warning: Do refuses it only for
 	 * ships of others. Not for every picture: on a large map it takes some tens of milliseconds, so ask when the pointer rests. On the thread of the game. */
 	std::vector<std::string> ShipsCutOff(const Network &after) const;

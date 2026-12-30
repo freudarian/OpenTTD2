@@ -32,7 +32,7 @@ void ARvPlayer::OpenSheet(int32 New)
 {
 	if (New == 1001) { ShowMap(!bChart); return; }
 	if (New >= RvCamera && New < RvCameraEnd) { CameraButton(New); return; }
-	if (New != RvNoSheet && bUi) CloseUi();
+	if (New != RvNoSheet && bUi) CloseUi(false);
 	Sheet = New;
 }
 

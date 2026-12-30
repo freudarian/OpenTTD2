@@ -27,13 +27,17 @@ void ARvPlayer::UpdateTips(float Delta)
 
 	/* Beside the mouse. */
 	const bool bLine = (Tool == RvDrawRoad || Tool == RvDrawTrack) && bChain, bBrush = Tool >= RvRaise && Tool <= RvFlatten, bTake = Tool == RvRemove;
+	/* Who would drive over it: another one after each purchase. */
+	RideWait += Delta;
+	if (!bLine) RideOf = -1;
+	else if ((RideOf != int32(Tool) || RideWait > 5) && World->Glance([this](const rv::World& W) { Ride = rvui::RidingOn(W, RvMe(), Tool == RvDrawTrack ? rv::Kind::Track : rv::Kind::Road); }, RideWait > 1)) { RideOf = int32(Tool); RideWait = 0; }
 	if (HasHand() || !bHasPoint || !(bLine || bBrush || bTake)) { Tip = {}; TipWait = 1; }
 	else if (TipWait >= 0.1)
 	{
 		if (bLine)
 		{
 			const rv::Plan* Plan = World->Plan();
-			Tip = Plan && Plan->line.size() > 1 ? rvui::TipOf(*Plan, &GRvTaste) : rvui::Preview{};
+			Tip = Plan && Plan->line.size() > 1 ? rvui::TipOf(*Plan, &GRvTaste, &Ride) : rvui::Preview{};
 			TipWait = 0;
 		}
 		else if (bBrush)

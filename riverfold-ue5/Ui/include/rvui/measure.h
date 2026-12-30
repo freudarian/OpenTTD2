@@ -1,5 +1,6 @@
 // Riverfold: length, height difference and area beside the mouse, written in the same way for every tool: those of tools.h, and those that the game has itself. See Docs/tools.md, "Measurements".
 #pragma once
+#include "rv/forecast.h"
 #include "rvui/tools.h"
 #include <optional>
 
@@ -22,7 +23,15 @@ std::string AreaText(double square_metres); ///< "2,400 m²", "3.5 hectares"
 
 /* For the tools of the game: a road, track, canal or station that is being planned gets the same words as all others. Show Panel() beside the mouse.
  * @param taste The style of texts. May be null. */
-Preview TipOf(const rv::Plan &plan, const Taste *taste = nullptr);
+struct Riding {
+	rv::Rider rider;
+	std::string name;                      ///< "Blue Arrow". Empty: nothing on sale can use it.
+};
+/** The train or road vehicle that this company bought last, or an ordinary one of this year. Ask it when somebody begins to draw, not for each place of the mouse. */
+Riding RidingOn(const rv::World &world, uint8_t company, rv::Kind kind);
+/** How long it takes over these pieces, one after the other, and what holds it up: two facts and a mark. */
+void AddRide(Preview &preview, const std::vector<const rv::Plan *> &plans, const Riding &riding);
+Preview TipOf(const rv::Plan &plan, const Taste *taste = nullptr, const Riding *riding = nullptr);
 Preview TipOf(const rv::StationPlan &plan, const Taste *taste = nullptr);
 /** For depots, signals and all else with an answer of its own. @param cost Cents. */
 Preview TipOf(std::string what, bool ok, std::string problem, Vec3 where, int64_t cost, const Taste *taste = nullptr);

@@ -84,6 +84,11 @@ struct Preview {
 	Style style;                           ///< Of the player, for Panel().
 	Part Panel() const;                    ///< The words beside the mouse: what, the price, the facts, and the problem in red.
 };
+/** The tools whose settings can be kept as an own favourite: stations, stops, depots, docks, airports, houses and lines. */
+bool CanKeep(Window window);
+std::string FavouriteName(const std::string &text); ///< Of a favourite: one line, at most 40 letters.
+/** For the key "Only show the price": what a click would do and cost, in one line. */
+std::string PriceWords(const Preview &preview);
 struct Thought {
 	uint64_t key = 0;                      ///< Changes when the answer may be another one. 0: nothing to show.
 	rv::SafeFunction<Preview(const rv::Terrain &)> work; ///< Safe on any thread, as MakePlan() is. Holds all that it needs, except the land.

@@ -145,6 +145,7 @@ const std::vector<Console::Command> &Console::Commands()
 		{"inspect", "inspect \"a name\", or inspect 1200 -350", "Opens the inspector for a thing with that name, or for what lies at a place"},
 		{"picture", "picture screen, picture clean, picture map or picture heights", "Takes a picture: with windows, without them, the whole land from above, or its heights"},
 		{"notes", "notes", "What the stories and rivals that players wrote have noted"},
+		{"speed", "speed", "Opens a window that tells how long each part of the game takes"},
 		{"log", "log on or log off", "Writes everything here to a file too"},
 		{"clear", "clear", "Wipes this panel"},
 		{"close", "close", "Closes this panel"},
@@ -262,6 +263,9 @@ Act Console::Run(const World &w, const Ask &ask, const std::string &line)
 	} else if (word == "day") {
 		say(Date(e->clock.calendar) + " on the calendar. The books are at " + Date(e->clock.day) + ".");
 		this->Say("The game has gone on for " + Clock(int64_t(w.tick)) + " minutes at normal speed, that is " + Count(int64_t(w.tick)) + " steps.");
+	} else if (word == "speed") {
+		act = Go(Open(ask, Window::Speeds));
+		this->Say("The window is open.");
 	} else if (word == "map") {
 		static const char *const CLIMATES[] = {"mild", "north", "south", "toys"};
 		const MapChoices &m = w.Map()->Choices();
