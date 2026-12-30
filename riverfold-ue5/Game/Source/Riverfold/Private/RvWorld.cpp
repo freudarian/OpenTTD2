@@ -1570,7 +1570,7 @@ void ARvWorld::WantPlan(const Draft* Draft, const std::vector<rv::Draft>* More)
 
 void ARvWorld::WantMark(uint32 Edge)
 {
-	const rv::Edge* E = ShownNet->GetEdge(Edge);
+	const rv::Edge* E = ShownNet ? ShownNet->GetEdge(Edge) : nullptr; // Empty until the first step has shown a network: the camera behind the menu can come first.
 	if (!E) Edge = 0;
 	if (Marked == Edge) return;
 	Marked = Edge;
