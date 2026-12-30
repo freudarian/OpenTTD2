@@ -7,6 +7,7 @@
 #include <atomic>
 #include <memory>
 #include <vector>
+#include <version>
 
 namespace rv {
 
@@ -63,6 +64,17 @@ struct LandWork {
 };
 
 struct LandRect { int x0, y0, x1, y1; }; ///< Metres. The end is included.
+/** A place in the map that one thread changes while others read it. */
+#ifdef __cpp_lib_atomic_shared_ptr
+using TileSlot = std::atomic<TilePtr>;
+#else
+struct TileSlot { ///< The standard library of a Mac has only the older way.
+	TilePtr load(std::memory_order o) const { return std::atomic_load_explicit(&this->tile, o); }
+	TilePtr exchange(TilePtr now, std::memory_order o) { return std::atomic_exchange_explicit(&this->tile, std::move(now), o); }
+private:
+	TilePtr tile;
+};
+#endif
 /** Every so many tiles in few bytes: only what differs from the map. */
 void SaveLand(Saver &s, const MapPlan &map, const std::vector<std::pair<int, TilePtr>> &tiles, size_t first, size_t step);
 /** What all parts of the land in one file may ask for together, so that a file made on purpose can't take all memory. No tile comes twice, or lies far outside the map. */
@@ -195,7 +207,7 @@ private:
 	Vec2 half{REGION_HALF, REGION_HALF};
 	Vec2 town{1e9, 1e9};
 	double town_radius = 1;
-	std::vector<std::atomic<TilePtr>> tiles;
+	std::vector<TileSlot> tiles;
 	std::atomic<size_t> edited = 0;
 	std::vector<uint32_t> stamps;          ///< Of each tile: when it changed for the last time. Not saved.
 	uint32_t stamp = 0;
