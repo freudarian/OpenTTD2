@@ -632,7 +632,7 @@ FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>
 			}
 			const RoadSpec& Spec = SpecOf(E.road);
 			const int32 Lanes = !Spec.cars ? 0 : E.road == RoadKind::Highway ? Spec.lanes : Spec.lanes * 2;
-			const FColor Kind(uint8(FMath::Clamp(FMath::RoundToInt(Spec.half * 10), 0, 127) + (E.one_way ? 0 : 128)), uint8(Lanes * 20 + (E.tram || !Spec.cars ? 128 : 0)), uint8(FMath::Clamp(Spec.lane * 50, 0.0, 255.0)), 255);
+			const FColor Kind(uint8(FMath::Clamp(FMath::RoundToInt(Spec.half * 10), 0, 127) + (E.one_way ? 0 : 128)), uint8(Lanes * 20 + (E.tram || !Spec.cars ? 128 : 0)), uint8(FMath::Clamp(Spec.lane * 50, 0.0, 255.0)), uint8(E.id * 97 % 251)); // The last one tells streets apart.
 			while (Paint.Num() < int32(Roads.asphalt.vertices.size())) Paint.Add(Kind);
 			Roads.deck.vertices.resize(Points);
 			Roads.deck.indices.resize(Corners);

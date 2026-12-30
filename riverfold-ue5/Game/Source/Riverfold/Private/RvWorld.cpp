@@ -828,6 +828,8 @@ void ARvWorld::UpdateSky(float Delta)
 {
 	static const bool bFixed = (FParse::Param(FCommandLine::Get(), TEXT("RvShots")) || FCString::Strifind(FCommandLine::Get(), TEXT("RvTest=")) != nullptr) && !FParse::Param(FCommandLine::Get(), TEXT("RvSky")) && !FCString::Strifind(FCommandLine::Get(), TEXT("RvHour="));
 	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("AllLand"), bAllLand ? 1.f : 0.f); // Also in a test, where the sky stands still.
+	static const bool bWear = RvHas(TEXT("StreetWear"));
+	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("PlainStreets"), bWear && !bPlainStreets ? 0.f : 1.f);
 	if (bFixed || !Moment || !SunLight || !Grade) return;
 	static const SkyChoices Usual = [] {
 		SkyChoices C;

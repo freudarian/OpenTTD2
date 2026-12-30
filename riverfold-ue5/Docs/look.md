@@ -127,9 +127,12 @@ New pieces at the end of the list, so **all assets must be made again**. All of 
 | --- | --- | --- | --- |
 | Windows of large buildings differ: blinds, slats, coloured curtains, nets, plants, a lamp, a window that stands open | 330 m | `-RvNoWindowDress` | `windows` |
 | Banks beside tracks and roads outside towns: patches of flowers, brambles, bushes and stones, a low wall at the foot of steep cuttings, steps with a rail for workers beside tracks | 300 m | `-RvNoSlopes` | `slopes` |
+| Streets and avenues in towns: repaired patches, filled trenches, cracks with tar, iron covers, drains at the kerb. Drawn by `M_Road`, no new pieces | 55 to 110 m | `-RvNoStreetWear` | `streets` |
 
-To measure: `Scripts/dev.sh cheap close -RvOnly=windows+slopes`, on the usual flight. The row leaves the new things out, so what it wins is what they cost.
+To measure: `Scripts/dev.sh cheap close -RvOnly=windows+slopes+streets`, on the usual flight. The row leaves the new things out, so what it wins is what they cost.
 
 What to look for: curtains must lie behind the bars and in front of the glass, without flicker from 100 m; by night a lit window shines through its curtain. Open windows show a dark room.
 
 On the banks: a wall must stand against its bank without a gap behind it, and steps must follow the land. The land in the checker is drawn in coarse triangles, so look at this first. Only the line that is nearest plants a bank between two lines. In open land of a map of 16 km about 250 to 400 pieces stand within 80 m of a deep cutting.
+
+In the streets: `M_Road` has a new input, the fourth number of each corner, which tells streets apart (`RvLines.cpp`), and `MPC_Sky` a new value `PlainStreets`. Look for a grey road (the material did not compile), shimmering drains at 50 m, and drains in the wrong place where a street widens. Snow melts on the covers.
