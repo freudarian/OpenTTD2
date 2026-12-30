@@ -165,7 +165,7 @@ bool RvFarTowns()
 	return bOn;
 }
 
-bool RvVaried() { static const bool bOn = RvHas(TEXT("Varied")); return bOn; }
+bool RvVaried() { static const bool bOn = RvHas(TEXT("Varied")) && RvHas(TEXT("Worlds")); return bOn; }
 art::Clime RvClimeOf(const MapPlan* Map) { return Map ? art::Clime(FMath::Clamp(int32(Map->Choices().climate), 0, 3)) : art::Clime::Mild; }
 bool RvDryAt(const Terrain& Land, Vec2 P) { const Cover C = Land.CoverAt(P.x, P.y, Land.Height(P.x, P.y)); return C.jungle <= C.desert; }
 
@@ -510,9 +510,10 @@ void FBuilder::AddWorks(const WorksSite& Site, bool bAwake)
 	}
 	else
 	{
-		if (RvVaried())
+		/* Not yet in the jungle: roofs of leaves there show their laths from a little way off, as if they were broken. */
+		if (const bool bDry = RvDryAt(Land, Site.Middle()); RvVaried() && (Clime != art::Clime::Hot || bDry))
 		{
-			Works.varied = true; Works.clime = Clime; Works.dry = RvDryAt(Land, Site.Middle());
+			Works.varied = true; Works.clime = Clime; Works.dry = bDry;
 			Works.ground = [this](double X, double Y) { return Land.Height(X, Y); };
 		}
 		Look = art::BuildWorks(Works);

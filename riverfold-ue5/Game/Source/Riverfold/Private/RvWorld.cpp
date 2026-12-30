@@ -1282,6 +1282,11 @@ void ARvWorld::WantMark(uint32 Edge)
 	Mark = E ? MakeMark(*E) : nullptr;
 }
 
+void ARvWorld::WantFresh(const rvui::Preview* Seen)
+{
+	Fresh = Seen && Seen->shown && Seen->after && !Seen->edges.empty() ? MakeFresh(*Seen->after, Seen->edges, Shared->World->land, Seen->ok) : nullptr;
+}
+
 /** Plans on a worker thread. When the mouse moves faster than that, only the newest place counts. */
 void ARvWorld::UpdatePreview()
 {
@@ -1303,7 +1308,7 @@ void ARvWorld::UpdatePreview()
 			if (May) Thought->Enqueue(FPlanned{MakePreview(Shared->World->land, *Now->Net, *Now->Houses, Draft, Now->Around.get(), More)});
 		}, UE::Tasks::ETaskPriority::High);
 	}
-	const TSharedPtr<FRvPreview> Now = Drawing ? Preview : Wished ? (Answered ? Answered->Look : nullptr) : Mark;
+	const TSharedPtr<FRvPreview> Now = Drawing ? Preview : HasFresh() ? Fresh : Wished ? (Answered ? Answered->Look : nullptr) : Mark;
 	if (Now && Now->Mesh && !Now->bUploaded) { Now->Mesh->Upload(); Now->bUploaded = true; }
 	const TSharedPtr<FRvGpuMesh> Mesh = Now ? Now->Mesh : nullptr;
 	if (PreviewPart->Mesh != Mesh) PreviewPart->Show(Mesh, Now ? Now->Origin : FVector::ZeroVector);

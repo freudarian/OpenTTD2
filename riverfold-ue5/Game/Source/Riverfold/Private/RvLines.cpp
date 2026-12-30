@@ -668,6 +668,27 @@ TSharedPtr<FRvPreview> MakeSite(const std::vector<std::vector<Vec3>>& Lines, dou
 	return Out;
 }
 
+TSharedPtr<FRvPreview> MakeFresh(const Network& After, const std::vector<uint32_t>& Edges, const Terrain& Land, bool bOk)
+{
+	auto Out = MakeShared<FRvPreview>();
+	FStrip Strip;
+	bool bAny = false;
+	for (const uint32_t Id : Edges)
+	{
+		const Edge* E = After.GetEdge(Id);
+		if (!E || E->line.size() < 2) continue;
+		std::vector<Vec3> Line;
+		std::vector<double> Ground;
+		for (size_t i = 0; i < E->line.size(); i++) { Line.push_back({E->line[i].x, E->line[i].y, E->z[i]}); Ground.push_back(Land.Height(E->line[i].x, E->line[i].y)); }
+		if (!bAny) Strip.Origin = Out->Origin = Cm(Line[0]);
+		bAny = true;
+		auto On = [&](int32 i) { return i < int32(E->bridge.size()) ? Bed(E->bridge[i]) : Bed::Ground; };
+		AddRibbon(Strip, Line, [&](int32 i) { return !bOk ? WRONG : On(i) == Bed::Bridge ? HIGH : On(i) == Bed::Tunnel ? DEEP : GOOD; }, &Ground, E->kind == Kind::Canal ? CANAL_HALF : RulesOf(*E).side);
+	}
+	if (bAny) Out->Mesh = Strip.Make();
+	return Out;
+}
+
 TSharedPtr<FRvPreview> MakeMark(const Edge& E)
 {
 	auto Out = MakeShared<FRvPreview>();

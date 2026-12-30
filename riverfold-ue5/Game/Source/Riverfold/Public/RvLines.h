@@ -83,5 +83,7 @@ struct FRvPreview
 TSharedPtr<FRvPreview> MakePreview(const rv::Terrain& Land, const rv::Network& Net, const std::vector<rv::House>& Houses, const rv::Draft& Draft, const rv::Surroundings* Around, const std::vector<rv::Draft>& More = std::vector<rv::Draft>());
 /** Ribbons for a station or a depot that is not there yet. */
 TSharedPtr<FRvPreview> MakeSite(const std::vector<std::vector<rv::Vec3>>& Lines, double Half, bool bOk);
+/** The new roads, tracks and canals of a tool of the bars, each piece as wide as it will be: rvui::Preview::after and edges. */
+TSharedPtr<FRvPreview> MakeFresh(const rv::Network& After, const std::vector<uint32_t>& Edges, const rv::Terrain& Land, bool bOk);
 /** A ribbon over an existing road or track. */
 TSharedPtr<FRvPreview> MakeMark(const rv::Edge& Edge);

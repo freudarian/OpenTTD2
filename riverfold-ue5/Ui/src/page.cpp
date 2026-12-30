@@ -276,6 +276,11 @@ private:
 			const double ph = 68, pw = std::min(wide - 12, ph * 4 / 3);
 			if (Is(b.picture)) { Element &p = this->pen.Add(K::Picture, a + (wide - pw) / 2, t + 6, pw, pw * .75); p.name = b.picture; p.text = b.icon; p.alpha = b.enabled ? 1.f : .4f; }
 			else this->pen.Icon(b.icon, a + wide / 2 - 28, t + 10, 56, "", b.enabled ? 1 : .35);
+			/* What comes later has its year on the picture. */
+			if (static const std::string LATER = "Not before "; !b.enabled && b.why.size() == LATER.size() + 5 && !b.why.compare(0, LATER.size(), LATER)) {
+				this->pen.Skin(Skin::Tip, a + wide - 46, t + 4, 42, 20, -1);
+				this->pen.Text(b.why.substr(LATER.size(), 4), a + wide - 25, t + 14, 13, Ink::OnTip, true, 'm');
+			}
 			if (Is(b.badge)) this->pen.Icon(strcmp(b.badge, "Lock") ? b.badge : "Locked", a + 4, t + 4, 20);
 			const std::vector<std::string> lines = this->pen.Wrap(this->Say(b.text), wide - 10, 13, true);
 			for (size_t k = 0; k < std::min<size_t>(2, lines.size()); k++) this->pen.Text(lines[k], a + wide / 2, t + (lines.size() == 1 ? 90 : 83 + 15 * double(k)), 13, InkOf(skin), true, 'm');

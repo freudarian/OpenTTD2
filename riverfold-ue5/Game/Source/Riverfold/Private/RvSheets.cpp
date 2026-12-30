@@ -74,7 +74,7 @@ void ARvPlayer::SyncBench()
 		SendUi(Index);
 	}
 	else if (Index >= 0 && !bHand) ClosePane(Index);
-	if (!HasHand()) { Seen = rvui::Preview(); SeenKey = 0; }
+	if (!HasHand()) { Seen = rvui::Preview(); SeenKey = 0; World->WantFresh(nullptr); }
 	bUi = Panes.Num() > 0;
 }
 
@@ -155,7 +155,7 @@ void ARvPlayer::CloseUi()
 {
 	while (Bench.Cancel()) {}
 	while (Panes.Num()) ClosePane(Panes.Num() - 1);
-	Seen = rvui::Preview(); SeenKey = 0;
+	Seen = rvui::Preview(); SeenKey = 0; World->WantFresh(nullptr);
 	bUi = false; bUiAsked = false; bHand = false;
 }
 
@@ -203,6 +203,7 @@ void ARvPlayer::UseHand(float Delta, bool bOver, const FVector& At, bool bHit, b
 			if (T.key == SeenKey) return;
 			SeenKey = T.key;
 			Seen = T ? T.work(W.land) : rvui::Preview();
+			World->WantFresh(&Seen);
 		});
 	};
 	/* A short click can go down and up within one frame: the tool sees both. */
@@ -429,7 +430,7 @@ static FLinearColor SeenColour(rvui::Tone Tone, uint8 Company)
 }
 
 /** One mark over the land, drawn on the screen. */
-void ARvHud::DrawMark(const ARvPlayer& P, const rvui::Mark& M, float S)
+void ARvHud::DrawMark(const ARvPlayer& P, const rvui::Mark& M, float S, bool bLies)
 {
 	UFont* Font = GEngine->GetMediumFont();
 	auto Place = [&](const rv::Vec3& At, bool bHangs) { return Project(FVector(At.x, At.y, (bHangs ? At.z : P.World->Surface(At.x, At.y)) + 0.5) * 100); };
@@ -462,7 +463,7 @@ void ARvHud::DrawMark(const ARvPlayer& P, const rvui::Mark& M, float S)
 		for (int32 i = 1; i < N + (bArea ? 1 : 0); i++)
 		{
 			const FVector Q = Place(M.points[i % N], M.hangs);
-			if (Q.Z > 0 && Before.Z > 0) AHUD::DrawLine(Before.X, Before.Y, Q.X, Q.Y, Thick > 4 * S ? Is.CopyWithNewOpacity(0.45f) : Is, Thick);
+			if (!bLies && Q.Z > 0 && Before.Z > 0) AHUD::DrawLine(Before.X, Before.Y, Q.X, Q.Y, Thick > 4 * S ? Is.CopyWithNewOpacity(0.45f) : Is, Thick);
 			Before = Q;
 		}
 		if (M.arrows && N > 1) for (int32 i = 1; i < N; i += FMath::Max(1, N / 6))
@@ -490,7 +491,9 @@ void ARvHud::DrawSeen(const ARvPlayer& P, float S)
 {
 	const rvui::Preview& Seen = P.Seen;
 	if (!Seen.shown) return;
-	for (const rvui::Mark& M : Seen.marks) DrawMark(P, M, S);
+	const bool bFresh = P.World->HasFresh();
+	/* The new road or track itself lies on the land already, with its bridges. */
+	for (const rvui::Mark& M : Seen.marks) DrawMark(P, M, S, bFresh && M.shape == rvui::Mark::Shape::Line && M.hangs && M.tone == rvui::Tone::Good);
 	if (Seen.where) if (const FVector Q = Project(FVector(Seen.where->x, Seen.where->y, Seen.where->z + 0.5) * 100); Q.Z > 0) { AHUD::DrawLine(Q.X - 9 * S, Q.Y - 9 * S, Q.X + 9 * S, Q.Y + 9 * S, UiBad, 3 * S); AHUD::DrawLine(Q.X - 9 * S, Q.Y + 9 * S, Q.X + 9 * S, Q.Y - 9 * S, UiBad, 3 * S); }
 	DrawTip(P, Seen, S);
 }

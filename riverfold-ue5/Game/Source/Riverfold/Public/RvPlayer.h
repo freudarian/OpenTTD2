@@ -328,7 +328,7 @@ class ARvHud : public AHUD
 public:
 	virtual void DrawHUD() override;
 private:
-	void DrawMark(const ARvPlayer& P, const rvui::Mark& M, float S);
+	void DrawMark(const ARvPlayer& P, const rvui::Mark& M, float S, bool bLies = false);
 	void DrawFloats(const ARvPlayer& P, float S);
 	void DrawTip(const ARvPlayer& P, const rvui::Preview& Seen, float S);
 	void DrawLine(const ARvPlayer& P, float S);   ///< The panel, the side view and the marks for a road or track.
