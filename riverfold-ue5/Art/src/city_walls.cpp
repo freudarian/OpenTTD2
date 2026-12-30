@@ -204,6 +204,71 @@ void Upper(Shape &s, int finish, int kind)
 	for (double k : {-1.0, 1.0}) Potted(s, {OUT - .24, k * (WIDE - .25), .06}, k < 0 ? 0xE2574C : 0xF2C6D8, r);
 }
 
+/** What is seen behind a window, 1 m wide around y = 0 and 1 m high. The glass lies at x = -.17, the bars before it reach -.09. */
+void Dress(Shape &s, int piece)
+{
+	Random r(11400 + piece);
+	constexpr double X = -.153;
+	const Paint cloth = Made(Surface::Glass, 0xFFFFFF, .6, true); // Lit from behind in the evening, as the glass is.
+	auto flat = [&](double x, double y0, double y1, double z0, double z1, const Paint &p) { s.Quad({x, y0, z0}, {x, y1, z0}, {x, y1, z1}, {x, y0, z1}, p); };
+	switch (piece) {
+		case piece::DRESS_BLIND: // The bar at its lower end, and a cord.
+			flat(X, -.5, .5, 0, 1, cloth);
+			flat(X + .006, -.5, .5, 0, .035, cloth.Times(.72));
+			for (double z : {.36, .68}) flat(X + .002, -.5, .5, z, z + .012, cloth.Times(.86));
+			break;
+		case piece::DRESS_SLATS:
+			for (int i = 0; i < 17; i++) { const double z = .10 + i * .053; s.Quad({X - .004, -.5, z}, {X - .004, .5, z}, {X + .010, .5, z + .036}, {X + .010, -.5, z + .036}, cloth.Times(i % 2 == 0 ? .95 : .88)); }
+			for (double y : {-.33, .33}) flat(X + .012, y - .012, y + .012, .10, 1, cloth.Times(.7));
+			break;
+		case piece::DRESS_DRAPES: // Heavy folds, one side drawn further than the other.
+			for (double k : {-1.0, 1.0}) {
+				const double all = k < 0 ? .34 : .22;
+				constexpr int FOLDS = 6;
+				for (int i = 0; i < FOLDS; i++) {
+					const double a = .5 - all * i / FOLDS, b = .5 - all * (i + 1) / FOLDS, deep = i % 2 == 0 ? .014 : 0, back = i % 2 == 0 ? 0 : .014;
+					const Paint p = cloth.Times(i % 2 == 0 ? .96 : .66);
+					if (k > 0) s.Quad({X + back, b, 0}, {X + deep, a, 0}, {X + deep, a, 1}, {X + back, b, 1}, p); else s.Quad({X + deep, -a, 0}, {X + back, -b, 0}, {X + back, -b, 1}, {X + deep, -a, 1}, p);
+				}
+			}
+			flat(X + .018, -.5, .5, .93, 1, cloth.Times(.8));
+			break;
+		case piece::DRESS_NET: // Thin cloth before the lower half, on a rod, with a wavy edge.
+			for (int i = 0; i < 20; i++) { const double a = -.5 + i / 20.0, b = a + .05, deep = i % 2 == 0 ? .008 : 0; s.Quad({X + deep, a, 0}, {X + .008 - deep, b, 0}, {X + .008 - deep, b, .47}, {X + deep, a, .47}, cloth.Times(i % 2 == 0 ? .97 : .82)); }
+			flat(X + .012, -.5, .5, .465, .485, Made(Surface::Metal, 0xB08A4A, .4));
+			for (int i = 0; i < 5; i++) { const double y = -.4 + i * .2; const V3 fan[] = {{X + .001, y - .1, 1}, {X + .001, y - .07, .90}, {X + .001, y, .86}, {X + .001, y + .07, .90}, {X + .001, y + .1, 1}}; for (int k = 1; k < 4; k++) s.Tri(fan[0], fan[k], fan[k + 1], cloth.Times(.93)); }
+			break;
+		case piece::DRESS_PLANTS: // Pots on the sill, pressed flat.
+			for (int i = 0; i < 3; i++) {
+				const double y = -.32 + i * .31, h = .11 + .03 * (i % 2);
+				const Paint pot = Made(Surface::Tile, i == 1 ? 0xE8E0CC : i == 0 ? 0xC86B48 : 0x4F7E93, .7);
+				s.Quad({X + .02, y - .055, 0}, {X + .02, y + .055, 0}, {X + .02, y + .075, h}, {X + .02, y - .075, h}, pot);
+				for (int k = 0; k < 16; k++) { const double t = r.In(.15, Pi - .15); const V3 way = Norm({.12, std::cos(t), std::sin(t)}); Leaf(s, V3{X + .022 + r.In(0, .018), y, h} + V3{0, way.y, way.z} * r.In(.02, i == 1 ? .30 : .16), way, {1, 0, 0}, .13, .055, Vary(i == 2 ? DeepGreen : Green, r, .2)); }
+				if (i != 1) for (int k = 0; k < 5; k++) Bloom(s, {X + .045, y + r.Around(.11), h + r.In(.08, .24)}, {1, 0, .2}, .05, Made(Surface::Leaf, i == 0 ? 0xE9566A : 0xF6D36B, .7));
+			}
+			break;
+		case piece::DRESS_LAMP: // A lamp above a table: z = 0 is the upper edge of the window.
+			flat(X, .115, .13, -.38, 0, Made(Surface::Plain, 0x2A2420, .8));
+			s.Quad({X + .004, -.04, -.56}, {X + .004, .285, -.56}, {X + .004, .195, -.37}, {X + .004, .05, -.37}, cloth);
+			flat(X + .006, -.03, .275, -.585, -.56, Made(Surface::Lamp, 0xFFE2A8, .4));
+			break;
+		default: { // Both leaves stand open: the dark room, and a curtain that moves out of the way.
+			flat(-.088, -.47, .47, .02, .98, Made(Surface::Plain, 0x2B2622, .95));
+			for (int i = 0; i < 4; i++) flat(-.086 + .003 * (i % 2), -.46 + i * .05, -.41 + i * .05, .03, .97, Made(Surface::Cloth, 0xF1E9D8, .9).Times(i % 2 == 0 ? 1 : .84));
+			for (double k : {-1.0, 1.0}) {
+				Frame f;
+				const double t = k < 0 ? 1.75 : 1.35; // From closed. Each leaf turns around its outer edge.
+				f.o = {-.06, k * .48, 0}; f.y = {std::sin(t), -k * std::cos(t), 0};
+				const Placed placed(s, Frame{s.at.At(f.o), s.at.Way(Cross(f.y, f.z)), s.at.Way(f.y), s.at.Way(f.z)});
+				for (double y : {.02, .45}) s.Box({-.014, y - .02, .02}, {.014, y + .02, .98}, White, .004);
+				for (double z : {.035, .66, .965}) s.Box({-.013, .03, z - .012}, {.013, .44, z + .012}, White, .004);
+				for (double x : {.003, -.003}) { const V3 a{x, .04, .04}, b{x, .43, .04}, c{x, .43, .96}, d{x, .04, .96}; if (x > 0) s.Quad(a, b, c, d, Glass); else s.Quad(b, a, d, c, Glass); }
+			}
+			break;
+		}
+	}
+}
+
 /** Half round arch over an opening, with wedge stones. */
 void Vault(Shape &s, double half, double spring, double wide, const Paint &p, Random &r, double out = .10)
 {
@@ -565,6 +630,7 @@ void PaintWall(Shape &s, int which)
 
 void MakeCityWall(Shape &s, int i)
 {
+	if (i >= piece::DRESS_BLIND && i <= piece::DRESS_OPEN) { Dress(s, i); return; }
 	if (i >= piece::MURAL_TRAIN && i <= piece::MURAL_FLOWERS) { PaintWall(s, i - piece::MURAL_TRAIN); return; }
 	if (i >= piece::CITY_WALL && i < piece::CITY_WALL + 12) { Upper(s, (i - piece::CITY_WALL) / 4, (i - piece::CITY_WALL) % 4); return; }
 	if (i >= piece::BASE_BLANK && i < piece::BASE_BLANK + 5) { Base(s, i - piece::BASE_BLANK); return; }

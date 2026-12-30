@@ -10,7 +10,7 @@
 #include "rvart/shore.h"
 
 /** Kinds of things. Each can be switched off, to measure it: -RvNoSites, -RvNoWorks and so on, see RvNearName. */
-enum class ERvNear : uint8 { Site, Works, Head, Statue, Point, Bank, Goods, Feast, Wall, Toll, Ring, RoadSign, WordSign, Land, Shut, Fence, Rock, Verge, Ditch, Foot, COUNT };
+enum class ERvNear : uint8 { Site, Works, Head, Statue, Point, Bank, Goods, Feast, Wall, Toll, Ring, RoadSign, WordSign, Land, Shut, Fence, Rock, Verge, Ditch, Foot, Slope, COUNT };
 const TCHAR* RvNearName(ERvNear What);
 /** False when the command line has -RvNo and this name. */
 bool RvHas(const TCHAR* Name);
@@ -76,6 +76,7 @@ struct FRvNearAsk
 	TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Now;
 	FVector Eye = FVector::ZeroVector;                 ///< Metres.
 	bool bPeople = true;                               ///< Anglers: by day and in good weather.
+	bool bNoSlopes = false;                            ///< Only to measure what they cost: see ELeave::Slopes.
 	double Reach = 1;                                  ///< Makes all distances longer, for tests.
 	TMap<uint64, TPair<uint32, uint8>> Have;           ///< The state and level of what is there.
 	TSharedPtr<FRvNearMemory, ESPMode::ThreadSafe> Memory; ///< May be left out.

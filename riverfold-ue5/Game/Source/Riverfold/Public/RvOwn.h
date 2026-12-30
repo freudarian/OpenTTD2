@@ -9,6 +9,9 @@
 
 /** The number of the piece that shows this thing, for ARvWorld::PieceMeshes. 0: it has no model of its own, or not yet. Works on any thread. */
 int32 RvOwnPiece(rv::Good What, int32 Number);
+/** Its size in metres, for pieces that are laid along a line. Works on any thread. */
+struct FRvOwnSize { double Along = 0, Across = 0, Low = 0, High = 0; };
+FRvOwnSize RvOwnSize(int32 Piece);
 /** Such a piece at its place. x forwards. */
 rv::art::Placement RvOwnAt(int32 Piece, const rv::art::Frame& Frame, const rv::art::V3& Company);
 

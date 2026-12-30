@@ -16,7 +16,7 @@ def add(name, text, before=''): out.append('static float3 %s(%s) { %s\n%s\n}' % 
 add('Land', raw('K(TEXT("M_Land"))'))
 add('River', raw('M_River'), 'static const float FarSea = std::getenv("FARSEA") ? std::atof(std::getenv("FARSEA")) : 1;')
 add('Shore', raw('K(TEXT("M_Shore"))'), 'float2 UV = UV0;')
-for n in ('Road', 'Shoulder', 'Pavement', 'Ballast'): add(n, raw('Ground(TEXT("M_%s")' % n), 'float2 UV = UV0;')
+for n in ('Road', 'Shoulder', 'Pavement', 'Ballast'): add(n, raw('Ground(TEXT("M_%s")' % n), 'float2 UV = UV0; const float Id = VC.w;')
 i = S.index('Ground(TEXT("M_Rail")'); a = S.index('TEXT("float', i) + 6; add('Rail', S[a:S.index('"));', a)], 'float2 UV = UV0;')
 add('Field', raw('K(TEXT("M_Field"))'), 'float2 UV = UV0; float3 RGB = VC.xyz;')
 add('Verge', raw('K(TEXT("M_Verge"))').replace('Mask', 'Op'), 'float2 UV = UV0; float3 RGB = VC.xyz;')

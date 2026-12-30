@@ -10458,13 +10458,31 @@ en Its sound must have one or two channels, from 8,000 to 96,000 points in a sec
 # to
 en Its sound is written in a way that the game cannot read.
 # to
-en A house or an object may have at most 8,000 triangles, because there can be hundreds of them.
+en There is no such thing in this game.
+# to
+en A beam or a guideway cannot have a model of its own, only a track with rails.
+# to
+en A piece of track must be 0.5 to 6 metres long. The game repeats it.
+# to
+en The side of a bridge must be 2 to 50 metres long. The game repeats it.
+# to
+en Its middle along the line must stand at 0, or the pieces do not meet.
+# to
+en It may have at most 150 triangles for each metre of its length, because the game repeats it.
+# to
+en A track may reach 2.5 metres to each side, 1 metre down and 0.6 metres up.
+# to
+en It stands in the way of the trains: less than 1.7 metres from the middle it may be at most 0.1 metres high.
+# to
+en The side of a bridge may stand out 1 metre more than its number `beside`, reach 7 metres inwards, 8 metres down and 60 metres up.
+# to
+en It stands in the way of the traffic: up to 6.8 metres above the bridge it may reach at most 0.3 metres inwards.
+# to
+en A house, a station or an object may have at most 8,000 triangles, because there can be hundreds of them.
 # to
 en A train or road vehicle may have at most 12,000 triangles, because many of them drive at once.
 # to
-en The game shows only vehicles, houses, industries and objects with a model of their own.
-# to
-en There is no such thing in this game.
+en The game shows no model of its own for this.
 # to
 en It is larger than its numbers say, or not in the middle. It would stick into what stands beside it.
 # to

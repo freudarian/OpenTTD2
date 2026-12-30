@@ -118,3 +118,21 @@ What keeps it cheap:
 To measure: **`Scripts/dev.sh cheap wind -RvOnly=still -RvLow`**, about two and a half minutes. `-RvLow` walks through a meadow 3 m above the grass instead of the usual flight, which is too high to see any of it; "flight" in the table is then that walk. The row "grass stands still" is what the wind costs, four times. The aim is below 0.5 ms; if it is more, make 46 and 52 smaller first.
 
 What to look for: no gap or jump where the grass stands still; the first time after new assets grass may appear a moment late; no grey smear behind blades while the camera stands still. **Needs assets**: `M_GrassWind`, the `SM_Grass` meshes (their second coordinate is now a height) and `MPC_Sky` (four new numbers).
+
+## Seen from close by (version 37)
+
+New pieces at the end of the list, so **all assets must be made again**. All of it was written without Unreal; what the checker shows is in the pictures `riverfold-art/unreal-close/` of the project files.
+
+| What | From | Switch for the old way | Row in `dev.sh cheap` |
+| --- | --- | --- | --- |
+| Windows of large buildings differ: blinds, slats, coloured curtains, nets, plants, a lamp, a window that stands open | 330 m | `-RvNoWindowDress` | `windows` |
+| Banks beside tracks and roads outside towns: patches of flowers, brambles, bushes and stones, a low wall at the foot of steep cuttings, steps with a rail for workers beside tracks | 300 m | `-RvNoSlopes` | `slopes` |
+| Streets and avenues in towns: repaired patches, filled trenches, cracks with tar, iron covers, drains at the kerb. Drawn by `M_Road`, no new pieces | 55 to 110 m | `-RvNoStreetWear` | `streets` |
+
+To measure: `Scripts/dev.sh cheap close -RvOnly=windows+slopes+streets`, on the usual flight. The row leaves the new things out, so what it wins is what they cost.
+
+What to look for: curtains must lie behind the bars and in front of the glass, without flicker from 100 m; by night a lit window shines through its curtain. Open windows show a dark room.
+
+On the banks: a wall must stand against its bank without a gap behind it, and steps must follow the land. The land in the checker is drawn in coarse triangles, so look at this first. Only the line that is nearest plants a bank between two lines. In open land of a map of 16 km about 250 to 400 pieces stand within 80 m of a deep cutting.
+
+In the streets: `M_Road` has a new input, the fourth number of each corner, which tells streets apart (`RvLines.cpp`), and `MPC_Sky` a new value `PlainStreets`. Look for a grey road (the material did not compile), shimmering drains at 50 m, and drains in the wrong place where a street widens. Snow melts on the covers.

@@ -38,7 +38,10 @@ std::vector<Placement> BuildTrackFence(const std::vector<V3> &line, uint64_t see
 		const double long_ = Len(d);
 		if (long_ < .3) continue;
 		Frame g; g.o = (a + b) * .5; g.y = d * (1 / long_); g.x = Norm(V3{g.y.y, -g.y.x, 0}); g.z = Cross(g.x, g.y);
-		Add(out, rails ? piece::FIELD_RAILS : piece::FIELD_WIRES, g, toy ? paint : rails ? Grey(r, .85, 1.1) : PLAIN, {1, long_ / PART, 1});
+		/* On a slope they stay between their posts, which stand upright. */
+		const double flat = std::max(.3, std::hypot(g.y.x, g.y.y));
+		g.o = g.o + g.y * (.72 * g.y.z);
+		Add(out, rails ? piece::FIELD_RAILS : piece::FIELD_WIRES, g, toy ? paint : rails ? Grey(r, .85, 1.1) : PLAIN, {1, long_ / PART, flat});
 	}
 	return out;
 }
@@ -285,6 +288,139 @@ Ditch BuildDitch(const DitchArt &art)
 			}
 		}
 		a = b;
+	}
+	return out;
+}
+
+std::vector<Placement> BuildSlope(const SlopeArt &art)
+{
+	std::vector<Placement> out;
+	constexpr double STEP = 2, REACH = 13, FINE = .75, LEAST = .28, RISE = .17; ///< Rise: of one step for workers.
+	if (!art.along || !art.ground || art.length < 4 * STEP) return out;
+	const bool toy = art.clime == Clime::Toy, cold = art.clime == Clime::Cold, sand = art.clime == Clime::Hot && art.dry, wet = art.clime == Clime::Hot && !art.dry;
+	Random r(art.seed * 59 + 41);
+	/* Where the bank begins and ends, seen from the line. */
+	struct Cut { Frame f; double in = 0, out = 0, rise = 0, first = 0; bool free = false; };
+	std::vector<Cut> cuts(static_cast<size_t>(art.length / STEP) + 1);
+	const auto high = [&](const Frame &f, double d) { const V3 q = f.At({d, 0, 0}); return art.ground(q.x, q.y); };
+	const auto taken = [&](const V3 &q, double room) { return art.taken && art.taken(q.x, q.y, room); };
+	for (size_t i = 0; i < cuts.size(); i++) {
+		Cut &c = cuts[i];
+		c.f = art.along(i * STEP);
+		double before = high(c.f, 0), low = 0;
+		bool on = false;
+		for (double d = FINE; d < REACH; d += FINE) {
+			const double now = high(c.f, d), lean = (now - before) / FINE;
+			if (on ? lean * c.rise < 0 || std::abs(lean) < LEAST : false) break;
+			if (!on && std::abs(lean) >= LEAST) { on = true; c.in = d - FINE; low = before; }
+			if (on) { c.out = d; c.rise = now - low; }
+			before = now;
+		}
+		c.free = c.out - c.in >= 1.5 && std::abs(c.rise) > .6;
+		if (c.free) c.first = (high(c.f, c.in + 1.2) - high(c.f, c.in)) / 1.2;
+	}
+	const auto at = [&](double s) -> const Cut & { return cuts[std::min(cuts.size() - 1, static_cast<size_t>(std::max(0.0, s / STEP + .5)))]; };
+	/* On the ground, and never where something else is. */
+	const auto put = [&](int what, double s, double d, double scale, double room) {
+		Frame f = art.along(std::clamp(s, 0.0, art.length)).Moved({d, 0, 0});
+		if (taken(f.o, room)) return false;
+		f.o.z = art.ground(f.o.x, f.o.y) - .05 * scale;
+		Add(out, what, f.Turned(r.In(0, 2 * Pi)), PLAIN, PLAIN, scale);
+		return true;
+	};
+	std::vector<uint8_t> walled(cuts.size(), 0), stepped(cuts.size(), 0);
+	/* Steps for workers, with a rail at one side. */
+	if (art.track && !toy) for (double s = r.In(12, 90); s < art.length - 6; s += r.In(110, 240)) {
+		const Cut &c = at(s);
+		if (!c.free || std::abs(c.rise) < 1.3 || taken(c.f.At({c.in, 0, 0}), .7) || taken(c.f.At({(c.in + c.out) / 2, 0, 0}), .9) || taken(c.f.At({c.out, 0, 0}), .7)) continue;
+		const bool up = c.rise > 0;
+		const double from = up ? c.in : c.out, to = up ? c.out : c.in, level = high(c.f, from);
+		int n = 0;
+		for (double k = 0; k <= 1; k += .01) {
+			const double d = from + (to - from) * k, z = high(c.f, d);
+			if (z < level + n * RISE) continue;
+			Frame f = c.f.Moved({d, 0, 0});
+			f.o.z = z; f.z = {0, 0, 1};
+			if (!up) { f.x = -f.x; f.y = -f.y; }
+			Add(out, piece::BANK_STEP, f);
+			n++;
+		}
+		std::vector<V3> rail;
+		const int posts = std::max(1, static_cast<int>(std::lround((c.out - c.in) / 2.2)));
+		for (int k = 0; k <= posts; k++) { V3 q = c.f.At({from + (to - from) * k / posts, .62, 0}); q.z = art.ground(q.x, q.y); rail.push_back(q); }
+		for (const Placement &p : BuildTrackFence(rail, art.seed * 7 + out.size(), Clime::Cold)) out.push_back(p);
+		for (int k = -1; k <= 1; k++) stepped[std::min(cuts.size() - 1, static_cast<size_t>(std::max(0.0, s / STEP + .5 + k)))] = 1;
+	}
+	/* A low wall where the foot of a cutting is steep. */
+	if (!sand) for (size_t a = 0; a + 2 < cuts.size(); a++) {
+		const auto steep = [&](size_t i) { const Cut &c = cuts[i]; return c.free && c.rise > 1.4 && c.first > .42 && stepped[i] == 0 && std::abs(c.in - cuts[a].in) < 1.6 && !taken(c.f.At({c.in + .5, 0, 0}), .8); };
+		if (!steep(a)) continue;
+		size_t b = a;
+		while (b + 1 < cuts.size() && steep(b + 1) && b - a < 40) b++;
+		const size_t parts = (b - a) / 2;
+		if (parts < 3 || r.Chance(.45)) { a = b; continue; }
+		const V3 tint = toy ? Rgb(CANDIES[r.Below(6)]) * 1.5 : Grey(r, .82, 1.06);
+		/* The same distance from the line all the way: the least one, so that it never stands within the bank. */
+		double in = REACH;
+		for (size_t i = a; i <= a + parts * 2; i++) in = std::min(in, cuts[i].in);
+		in += .25;
+		for (size_t i = a; i < a + parts * 2; i += 2) {
+			V3 p = cuts[i].f.At({in, 0, 0}), q = cuts[i + 2].f.At({in, 0, 0});
+			p.z = art.ground(p.x, p.y); q.z = art.ground(q.x, q.y);
+			const V3 way = q - p, side = cuts[i + 1].f.x;
+			Frame f; f.o = (p + q) * .5; f.y = Norm(way); f.x = Norm(V3{f.y.y, -f.y.x, 0});
+			if (Dot(f.x, side) < 0) { f.x = -f.x; f.y = -f.y; }
+			f.z = Cross(f.x, f.y);
+			Add(out, piece::TOE_WALL, f, tint, {1, Len(way) / 4 * 1.004, 1});
+			walled[i] = walled[i + 1] = walled[i + 2] = 1;
+		}
+		a = b;
+	}
+	/* Patches, as wild plants grow: each has mostly one kind, and between them only grass. */
+	enum class Patch { Bare, Flowers, Brambles, Bushes, Stones };
+	for (double s = 0; s < art.length;) {
+		const double end = std::min(art.length, s + r.In(6, 20)), dice = r.Unit();
+		const Patch patch = dice < .20 ? Patch::Bare : dice < .50 ? (sand ? Patch::Stones : Patch::Flowers) : dice < .66 ? (sand || toy ? Patch::Bushes : Patch::Brambles) : dice < .84 ? Patch::Bushes : Patch::Stones;
+		if (patch == Patch::Flowers && !toy) {
+			/* Strips of 4 m that lie on the bank, one above the other. */
+			for (double q = s + 2; q + 2 <= end; q += 4) {
+				const Cut &c = at(q);
+				if (!c.free || stepped[&c - cuts.data()]) continue;
+				for (double d = c.in + (walled[&c - cuts.data()] ? 1.9 : .5); d < c.out; d += r.In(.6, 1.1)) {
+					/* None lies quite along the line, and tufts between them: no rows. */
+					if (r.Chance(.45)) { put(piece::MEADOW, q + r.Around(2), d, r.In(.8, 1.7), .6); continue; }
+					const double mid = std::clamp(q + r.Around(1.6), 1.5, art.length - 1.5), askew = r.Around(.7);
+					V3 a = art.along(mid - 1.5).At({d - askew, 0, 0}), b = art.along(mid + 1.5).At({d + askew, 0, 0});
+					if (taken((a + b) * .5, 1)) continue;
+					a.z = art.ground(a.x, a.y); b.z = art.ground(b.x, b.y);
+					Frame f; f.o = (a + b) * .5; f.o.z = std::min(f.o.z, art.ground(f.o.x, f.o.y)) - .02; f.y = Norm(b - a);
+					const V3 over = f.o + c.f.x * .4;
+					f.x = Norm(V3{c.f.x.x * .4, c.f.x.y * .4, (art.ground(over.x, over.y) - f.o.z) * .6}); // They grow up, more than away from the bank.
+					f.z = Norm(Cross(f.x, f.y)); if (f.z.z < 0) { f.z = -f.z; f.y = -f.y; } f.x = Cross(f.y, f.z);
+					Add(out, piece::WILD_VERGE, f, PLAIN, {r.In(.9, 1.5), r.In(.5, .9), r.In(.7, 1.1)});
+				}
+			}
+		} else if (patch != Patch::Bare) {
+			const double apart = patch == Patch::Bushes ? 2.2 : 1;
+			for (double q = s; q < end; q += apart * r.In(.6, 1.4) / std::max(1.0, (at(q).out - at(q).in) / 3)) { // Higher banks have more.
+				const Cut &c = at(q);
+				const size_t i = &c - cuts.data();
+				if (!c.free || stepped[i]) continue;
+				const double from = c.in + (walled[i] ? 1.9 : patch == Patch::Bushes ? 1.2 : .4), d = r.In(from, c.out + .3);
+				if (from > c.out) continue;
+				if (patch == Patch::Brambles) put(r.Chance(.7) ? piece::BRAMBLE : piece::FERN, q, d, r.In(.8, 1.35), .8);
+				else if (patch == Patch::Bushes) {
+					const int what = toy ? (r.Chance(.5) ? piece::BUSH : piece::FLOWERS) : sand ? piece::GORSE : wet ? (r.Chance(.4) ? piece::HAZEL : piece::FERN) : cold ? (r.Chance(.6) ? piece::HAZEL : piece::FERN) : r.Chance(.45) ? piece::HAZEL : piece::GORSE;
+					put(what, q, d, what == piece::HAZEL ? r.In(.45, .8) : r.In(.7, 1.15), 1.2);
+				}
+				else if (toy) put(r.Chance(.5) ? piece::FLOWERS : piece::MEADOW, q, d, r.In(.8, 1.4), .6);
+				else {
+					const int what = r.Chance(.45) ? piece::ROCKS : sand ? piece::DUNE_GRASS : cold ? (r.Chance(.5) ? piece::SEDGE : piece::FERN) : r.Chance(.5) ? piece::FERN : piece::GRASS;
+					put(what, q, d, what == piece::ROCKS ? r.In(.3, .7) : r.In(.7, 1.3), .6);
+				}
+			}
+		}
+		s = end;
 	}
 	return out;
 }

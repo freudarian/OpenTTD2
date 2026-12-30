@@ -162,6 +162,8 @@ namespace piece {
 		DEPOT_WOOD, DEPOT_LOG, DEPOT_CLAY, DEPOT_STEEL, DEPOT_TOY, SHED_WALL, SHED_DOOR, SHED_CORNER, SHED_ROOF, SHED_BACK, SHED_LEAF, ///< Depots of other times and worlds. See DepotLook.
 		ROAD_HALL_WOOD, ROAD_HALL_LOG, ROAD_HALL_CLAY, ROAD_HALL_STEEL, ROAD_HALL_TOY, ROAD_ROOF_SHINGLE, ROAD_ROOF_THATCH, ROAD_ROOF_ARCH, ROAD_FRONT_WOOD, ROAD_FRONT_LOG, ROAD_FRONT_CLAY, ROAD_FRONT_STEEL, ROAD_FRONT_TOY,
 		MURAL_TRAIN, MURAL_HERON, MURAL_BALLOONS, MURAL_FLOWERS, ///< Paintings of 6 x 8 m on bare side walls. See TownArt::left_high.
+		DRESS_BLIND, DRESS_SLATS, DRESS_DRAPES, DRESS_NET, DRESS_PLANTS, DRESS_LAMP, DRESS_OPEN, ///< What hangs or stands behind the windows of large buildings: 1 m wide and high, for any window. See TownArt::dressed.
+		BRAMBLE, TOE_WALL, BANK_STEP, ///< On the banks beside tracks and roads. See SlopeArt in fence.h.
 		COUNT
 	};
 }

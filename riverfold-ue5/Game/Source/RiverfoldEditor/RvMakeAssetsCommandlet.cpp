@@ -114,7 +114,7 @@ static UMaterialParameterCollection* SkyValues()
 	Made = NewObject<UMaterialParameterCollection>(Package, TEXT("MPC_Sky"), RF_Public | RF_Standalone);
 	uint32 Number = 1;
 	/* Always the same ids, so that a material made earlier still finds them. */
-	for (const TCHAR* Name : {TEXT("Wet"), TEXT("White"), TEXT("Lamps"), TEXT("LampGlow"), TEXT("Windows"), TEXT("WindowGlow"), TEXT("World"), TEXT("Autumn"), TEXT("Bloom"), TEXT("Bare"), TEXT("Grass"), TEXT("FarSea"), TEXT("WindX"), TEXT("WindY"), TEXT("DriftX"), TEXT("DriftY"), TEXT("AllLand")})
+	for (const TCHAR* Name : {TEXT("Wet"), TEXT("White"), TEXT("Lamps"), TEXT("LampGlow"), TEXT("Windows"), TEXT("WindowGlow"), TEXT("World"), TEXT("Autumn"), TEXT("Bloom"), TEXT("Bare"), TEXT("Grass"), TEXT("FarSea"), TEXT("WindX"), TEXT("WindY"), TEXT("DriftX"), TEXT("DriftY"), TEXT("AllLand"), TEXT("PlainStreets")})
 	{
 		FCollectionScalarParameter P;
 		P.ParameterName = Name;
@@ -562,7 +562,9 @@ return Base.rgb * Tint * (29 * w * lean * smoothstep(0.5, 0.12, p.z) / (d2 + 0.0
 	}
 	auto Ground = [](const TCHAR* Name, const TCHAR* Text) {
 		FMaterialMaker K(Name);
-		auto* C = K.Code(Text, CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", K.Add<UMaterialExpressionVertexColor>()}, {"Wet", K.Weather(true)}, {"White", K.Weather(false)}, {"World", K.Sky(TEXT("World"))}, {"Grass", K.Sky(TEXT("Grass"))}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}});
+		auto* V = K.Add<UMaterialExpressionVertexColor>();
+		auto* C = K.Code(Text, CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", K.Add<UMaterialExpressionVertexColor>()}, {"Wet", K.Weather(true)}, {"White", K.Weather(false)}, {"World", K.Sky(TEXT("World"))}, {"Grass", K.Sky(TEXT("Grass"))}, {"Plain", K.Sky(TEXT("PlainStreets"))}, {"Id", V}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}});
+		Connect(C->Inputs.Last().Input, V, 4); // The fourth number of the corner.
 		auto* E = K.M->GetEditorOnlyData();
 		Connect(E->BaseColor, C, 0);
 		Connect(E->Roughness, C, 1);
@@ -584,16 +586,55 @@ float rim = n * lane * 0.5 - 0.05 < wide - 0.1 ? n * lane * 0.5 - 0.05 : wide - 
 float paint = road * step(0.5, n) * (inner * lerp(RvLine(off, 0.07) * dash, RvLine(abs(off) - 0.13, 0.055), solid) + RvLine(abs(UV.x) - rim, 0.06));
 /* Only trams: two tracks in the grass. */
 col = lerp(col, RvMeadow(P, length(RvD(Cam) - RvD(WP)) * 0.01, 1, World, Grass) * 0.94, tram * step(n, 0.5));
+/* Streets and avenues of towns, up to 110 m away: repaired patches, a trench that was filled, cracks with tar, covers of iron and drains at the kerb. The fourth number of the corner is another one for each street. */
+float px = max(fwidth(UV.x) + fwidth(UV.y), 0.001), iron = 0, worn = 0, warm = 0, seen = (1 - Plain) * road * two * saturate(step(3.7, lane) * step(0.5, n) + step(3.5, n)) * saturate(2 - length(RvD(Cam) - RvD(WP)) * 0.01 / 55);
+[branch] if (seen > 0)
+{
+	float id = round(Id * 255), ax = abs(UV.x);
+	float2 key = float2(floor(UV.y / 13) * 2 + step(0, UV.x), id);
+	float h = RvHash(key + float2(0, 311)), g = RvHash(key + float2(0, 622));
+	float2 size = float2(0.45 + 0.8 * h, 0.6 + 2.2 * g);
+	float2 mid = float2(lerp(size.x + 0.2, wide - size.x - 0.55, RvHash(key + float2(0, 933))), (floor(UV.y / 13) + 0.5) * 13 + (h - 0.5) * (12.6 - 2 * size.y));
+	float rough = (RvNoise(P * 5) - 0.5) * 0.03;
+	float edge = max(abs(ax - mid.x) - size.x, abs(UV.y - mid.y) - size.y) + rough;
+	float there = step(RvHash(key), 0.5) * seen;
+	col *= lerp(1, lerp(0.58, 1.42, g), saturate(0.5 - edge / px) * there);
+	col *= 1 - 0.5 * saturate((0.025 - abs(edge)) / px + 0.5) * saturate(0.05 / px) * there;
+	key = float2(floor(UV.y / 80), id + 2000);
+	h = RvHash(key + float2(0, 311));
+	edge = max(abs(UV.x - (h - 0.5) * 2 * (wide - 1.1)) - 0.30, abs(UV.y - (key.x + 0.5) * 80) - (12 + 26 * h)) + rough;
+	there = step(RvHash(key), 0.5) * seen;
+	col *= lerp(1, 0.70, saturate(0.5 - edge / px) * there);
+	col *= 1 - 0.4 * saturate((0.02 - abs(edge)) / px + 0.5) * saturate(0.04 / px) * there;
+	float crack = saturate((0.011 - abs(RvFbm(P / 4 + id) + (RvNoise(P * 3.1) - 0.5) * 0.05 - 0.5) * 2.5) / px + 0.5) * saturate(0.022 / px) * smoothstep(0.52, 0.60, RvNoise(P / 9 + 40));
+	col = lerp(col, float3(0.022, 0.022, 0.024), crack * 0.75 * seen);
+	/* Covers: round, with a pattern so that nobody slips. */
+	key = float2(floor(UV.y / 23), id + 4000);
+	h = RvHash(key);
+	float2 at = float2(UV.x - (step(0.5, frac(h * 7)) * 2 - 1) * lane * lerp(0.35, 0.62, h), UV.y - (key.x + 0.15 + 0.7 * RvHash(key + float2(0, 311))) * 23);
+	float r = length(at), bump = step(0.42, frac(at.x * 11)) * step(0.42, frac(at.y * 11));
+	float cover = (1 - tram) * seen;
+	col *= 1 - 0.45 * saturate((0.47 - max(abs(at.x), abs(at.y))) / px + 0.5) * cover;
+	iron = saturate((0.34 - r) / px + 0.5) * cover;
+	warm = iron;
+	worn = lerp(0.35, bump, saturate(0.03 / px)) * step(r, 0.28) + step(0.31, r) * 0.8;
+	/* Drains: bars across, and dark between them. */
+	at = float2(ax - (wide - 0.26), (frac(UV.y / 21) - 0.5) * 21);
+	float drain = saturate(0.5 - max(abs(at.x) - 0.19, abs(at.y) - 0.27) / px) * seen;
+	worn = lerp(worn, lerp(0.35, step(0.45, frac(at.y / 0.075)) * 1.3 - 0.3, saturate(0.035 / px) * step(max(abs(at.x) / 0.15, abs(at.y) / 0.23), 1)), drain);
+	iron = max(iron, drain);
+}
 col = lerp(col, float3(0.62, 0.60, 0.54), saturate(paint) * 0.85);
+col = lerp(col, float3(0.030, 0.029, 0.028) + float3(0.105, 0.098, 0.090) * worn, iron);
 float rail = RvLine(abs(abs(UV.x) - lane * 0.5) - 0.75, 0.05) * tram;
 col = lerp(col, float3(0.21, 0.20, 0.195), rail);
-Rough = lerp(0.78, 0.35, rail); Metal = rail * 0.8;
+Rough = lerp(lerp(0.78, 0.55, iron), 0.35, rail); Metal = max(rail * 0.8, iron * 0.5);
 /* Rain: dark and shining, with pools where the surface is low. Snow: wheels keep two tracks open in each lane. */
 float pool = smoothstep(0.45, 0.62, RvFbm(P / 3.5 + 77));
 col *= 1 - Wet * lerp(0.35, 0.55, pool);
 Rough = lerp(Rough, lerp(0.30, 0.07, pool), Wet);
 float kept = road * step(0.5, n) * saturate(1.3 - abs(abs(off) - 0.85) * 1.6);
-float snowed = smoothstep(0.25, 0.75, White * 1.15 - kept * 0.75 + (RvNoise(P * 1.7) - 0.5) * 0.3);
+float snowed = smoothstep(0.25, 0.75, White * 1.15 - max(kept, warm) * 0.75 + (RvNoise(P * 1.7) - 0.5) * 0.3); // Covers are warm from below.
 col = lerp(col, float3(0.66, 0.70, 0.76) * (0.9 + 0.1 * RvNoise(P * 6)), snowed);
 Rough = lerp(Rough, 0.6, snowed);
 return col;

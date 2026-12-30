@@ -34,6 +34,7 @@ struct TownArt {
 	bool yard = false, varied = false; ///< As in Site.
 	Clime clime = Clime::Mild;        ///< Hot: homes and shops with flat roofs, see adobe.h.
 	bool dry = true;                  ///< Only for Hot. Without it these are wooden houses of the rainforest.
+	bool dressed = false;             ///< Blinds, curtains, plants and lamps in the windows of large buildings, different in each. False: all alike, as until version 36.
 	bool halls = false;               ///< Only for Hot: public buildings of the south, see adobe.h.
 };
 

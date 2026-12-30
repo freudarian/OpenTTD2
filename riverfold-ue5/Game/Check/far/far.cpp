@@ -22,6 +22,7 @@ using namespace rv;
 /* Without a player and without add-ons. */
 std::atomic<uint8> GRvCompany{0}, GRvSeat{0};
 int32 RvOwnPiece(rv::Good, int32) { return 0; }
+FRvOwnSize RvOwnSize(int32) { return {}; }
 rv::art::Placement RvOwnAt(int32, const rv::art::Frame&, const rv::art::V3&) { return {}; }
 static void Threads(int count, const std::function<void(int)>& work) { std::atomic<int> next{0}; std::vector<std::thread> all; for (int t = 0; t < 4; t++) all.emplace_back([&] { for (int i; (i = next++) < count;) work(i); }); for (auto& t : all) t.join(); }
 static std::map<const FRvGpuMesh*, FRvMesh> Meshes; static std::mutex KeptLock;
@@ -99,7 +100,7 @@ int main(int argc, char** argv)
 {
 	FCommandLine::line = "-RvFarTowns -RvFarWorks";
 	const int climate = argc > 1 ? atoi(argv[1]) : 0, km = argc > 2 ? atoi(argv[2]) : 8, seed = argc > 3 ? atoi(argv[3]) : 7, day = argc > 4 ? atoi(argv[4]) : 170; const Parallel par = Threads;
-	double t = Now(); MapChoices c; c.climate = Climate(climate); WhichWorld = float(climate); c.width = c.depth = km; c.seed = seed; if (std::getenv("RELIEF")) c.relief = Relief(atoi(std::getenv("RELIEF")));
+	double t = Now(); MapChoices c; c.climate = Climate(climate); WhichWorld = float(climate); PlainStreets = float(Env("PLAIN", 0)); c.width = c.depth = km; c.seed = seed; if (std::getenv("RELIEF")) c.relief = Relief(atoi(std::getenv("RELIEF")));
 	std::shared_ptr<const MapPlan> plan = MapPlan::Make(c, par); NewGame game; game.map = plan; std::unique_ptr<World> own; if (const char* save = std::getenv("SAVE")) { std::ifstream in(save, std::ios::binary); std::string why; own = Unpack(std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), {}), Threads, why); if (!own) { puts(why.c_str()); return 1; } plan = own->Map(); WhichWorld = float(plan->Choices().climate); } else own = std::make_unique<World>(game, par); World& world = *own; const Terrain& L = world.land; fprintf(stderr, "world %.1f s, highest %.0f m\n", Now() - t, plan->Highest()); t = Now();
 	const auto net = world.Net(); const auto woods = world.Trees(); const Season time = SeasonOf(day, c.climate);
 	/* The picture of the weather, as in UpdateSky. */

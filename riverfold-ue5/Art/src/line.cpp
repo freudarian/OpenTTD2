@@ -439,8 +439,25 @@ void PoseCrossing(const CrossingArt &c, double closed, double time, std::vector<
 
 /* ---- Bridges. ---- */
 
+static int OwnFields(const BridgeArt &b) { return std::max(1, static_cast<int>(std::lround((b.to - b.from) / b.own.length))); }
+
+/** Whether the straight sides of an add-on can follow the line, and what hangs deep below has room there. */
+static bool OwnFits(const BridgeArt &b)
+{
+	if (b.own.piece <= 0 || b.own.length < .5) return false;
+	const int count = OwnFields(b);
+	const double step = (b.to - b.from) / count, part = step / b.own.length;
+	if (part < .6 || part > 1.6) return false;
+	for (int i = 0; i < count; i++) {
+		const double s = b.from + i * step;
+		if (Len(b.along(s + step / 2).o - (b.along(s).o + b.along(s + step).o) * .5) > .35) return false;
+	}
+	if (b.own.low < -2 && b.free) for (double s = b.from; s < b.to; s += 1) if (!b.free(s)) return false;
+	return true;
+}
+
 /** Bridges of timber, steel lattice, concrete, steel arches, hanging, with cables, and in a tube. */
-static BridgeLook BuildSpans(const BridgeArt &b, bool first, bool last)
+static BridgeLook BuildSpans(const BridgeArt &b, bool first, bool last, bool own)
 {
 	using Style = BridgeArt::Style;
 	BridgeLook out;
@@ -507,6 +524,21 @@ static BridgeLook BuildSpans(const BridgeArt &b, bool first, bool last)
 	/** Straight thing between two places, from a piece of 1 m. */
 	auto bar = [&](int piece, V3 a, V3 c, double thick, V3 tint) { Frame f = Side(a, c); if (std::abs(f.y.z) > .999) return; Add(out.still, piece, f, tint, {thick, Len(c - a), thick}); };
 
+	if (own) {
+		middle(piece::BRIDGE_FLOOR, FLOOR_LONG, (half - .06) / 2.2, 0, PLAIN);
+		edges(b.own.piece, b.own.length, half, 0, b.own.tint);
+		/* Pillars only where two fields meet. When one cannot stand there, the next place is tried. */
+		const int count = OwnFields(b), each = std::max(1, static_cast<int>(std::lround(b.apart * count / length)));
+		for (int i = each, before = 0; i < count; i += each) for (int d = 0; std::abs(d) <= each / 2; d = d > 0 ? -d : 1 - d) {
+			const double s = b.from + (i + d) * length / count;
+			if (i + d <= before || i + d >= count || !free(s)) continue;
+			pillar(s, GIRDER_DEEP + .02, PLAIN);
+			before = i + d;
+			break;
+		}
+		ends(GIRDER_DEEP + .02);
+		return out;
+	}
 	switch (b.style) {
 		case Style::Timber: {
 			middle(piece::TIMBER_DECK, 4, half / 2.2, 0, PLAIN);
@@ -657,6 +689,23 @@ static BridgeLook BuildSpans(const BridgeArt &b, bool first, bool last)
 	return out;
 }
 
+std::vector<Placement> BuildTies(const SafeFunction<Frame(double)> &along, double from, double to, int piece, double length, V3 tint, const SafeFunction<bool(double)> &free)
+{
+	std::vector<Placement> out;
+	if (piece <= 0 || length < .1 || to - from < .1) return out;
+	const int count = std::max(1, static_cast<int>(std::lround((to - from) / length)));
+	const double step = (to - from) / count;
+	for (int i = 0; i < count; i++) {
+		const double s = from + i * step;
+		if (free && !free(s + step / 2)) continue;
+		const V3 a = along(s).o, b = along(s + step).o;
+		Frame f = Upright(along(s + step / 2));
+		f.o = (a + b) * .5; f.x = Norm(b - a); f.z = Cross(f.x, f.y);
+		Add(out, piece, f, tint, {Len(b - a) / length, 1, 1});
+	}
+	return out;
+}
+
 /* ---- Tunnels. ---- */
 
 WorksLook BuildTunnel(const TunnelArt &t)
@@ -738,7 +787,8 @@ static BridgeLook BuildPart(const BridgeArt &b, bool first, bool last)
 	auto on = [&](double s, double k) { const Frame f = Upright(b.along(s)); return f.At({0, k * half, sink}); };
 	auto side = [&](double s0, double s1, double k) { return k > 0 ? Side(on(s1, k), on(s0, k)) : Side(on(s0, k), on(s1, k)); };
 
-	if (b.style > BridgeArt::Style::Iron || b.style == BridgeArt::Style::Timber) return BuildSpans(b, first, last);
+	const bool own = OwnFits(b);
+	if (own || b.style > BridgeArt::Style::Iron || b.style == BridgeArt::Style::Timber) return BuildSpans(b, first, last, own);
 	/* Arches only where the line bends and climbs gently, and where nothing is in the way of their pillars. */
 	const int spans = std::max(1, static_cast<int>(std::lround(length / ARCH_SPAN)));
 	const double span = length / spans;

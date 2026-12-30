@@ -1433,7 +1433,59 @@ double TopOf(Town kind, int floors)
 	}
 }
 
-TownLook BuildTown(const TownArt &art) { if (art.clime == Clime::Hot && HasAdobe(art.kind)) return art.dry ? BuildAdobe(art) : BuildHut(art); if (art.clime == Clime::Hot && art.halls && HasSouthHall(art.kind)) return BuildSouthHall(art); return Builder(art).Run(); }
+/** Something else behind each window. It lies on the glass, between the bars, because nobody can look into a room. */
+static void DressWindows(const TownArt &art, std::vector<Placement> &still)
+{
+	struct Window { double half, z0, z1; bool open; };
+	/* The holes of Upper() in city_walls.cpp and city_modern.cpp, inside their frames. */
+	constexpr Window MODERN[] = {{.93, .83, 2.62, false}, {1.35, .35, 2.72, false}, {1.33, .13, 2.72, false}};
+	const auto of = [&](int piece, Window &w) {
+		if (piece > piece::MODERN_WALL && piece < piece::MODERN_WALL + 4) { w = MODERN[piece - piece::MODERN_WALL - 1]; return true; }
+		const int at = piece - piece::CITY_WALL, kind = at % 4;
+		if (at < 0 || at >= 12 || kind == 0) return false;
+		const double half = at / 4 == 2 ? .78 : .60;
+		w = kind == 1 ? Window{half - .06, .90, 2.70, true} : kind == 2 ? Window{half, .60, 2.75, true} : Window{.64, .15, 2.65, false};
+		return true;
+	};
+	const bool homes = art.kind == Town::TownFlats || art.kind == Town::ModernFlats || art.kind == Town::TerracedFlats, cold = art.clime == Clime::Cold;
+	Random r(art.seed * 31 + 4099);
+	const size_t count = still.size();
+	for (size_t i = 0; i < count; i++) {
+		const Placement p = still[i];
+		Window w;
+		if (!of(p.piece, w)) continue;
+		const bool modern = p.piece >= piece::MODERN_WALL && p.piece < piece::MODERN_WALL + 4;
+		const double pick = r.Unit(), wide = 2 * w.half, high = w.z1 - w.z0;
+		const uint32_t cloths[] = {0xF3E8CF, 0xD98E73, 0x7E9C8A, 0xC24B3F, 0x5E82A6, 0xE3B45A, 0xE9D6D0, 0x8C6A8E};
+		const V3 cloth = Rgb(cloths[r.Below(8)]), pale = Rgb(r.Chance(.5) ? 0xE9E0CC : 0xD8CDB4);
+		auto put = [&](int piece, double z, V3 tint, V3 size) { still.push_back({piece, p.frame.Moved({modern ? .022 : 0, 0, z * p.stretch.z}), p.scale, tint, {1, size.y * p.stretch.y, size.z * p.stretch.z}}); };
+		const V3 whole{1, wide, high}, part{1, wide, wide};
+		if (homes) {
+			if (pick < .20) { const double down = r.In(.25, .8); put(piece::DRESS_BLIND, w.z1 - high * down, r.Chance(.65) ? cloth : pale, {1, wide, high * down}); }
+			else if (pick < .30) put(piece::DRESS_SLATS, w.z0, pale, whole);
+			else if (pick < .52) put(piece::DRESS_DRAPES, w.z0, cloth, whole);
+			else if (pick < .63) put(piece::DRESS_NET, w.z0, Rgb(0xFBF7EE), whole);
+			else if (pick < .75) put(piece::DRESS_PLANTS, w.z0, V3{1, 1, 1}, part);
+			else if (pick < .82) put(piece::DRESS_LAMP, w.z1, cloth, part);
+			else if (pick < (cold ? .84 : .90) && w.open) put(piece::DRESS_OPEN, w.z0, V3{1, 1, 1}, whole);
+		} else {
+			if (pick < .28) { const double down = r.In(.2, .7); put(piece::DRESS_BLIND, w.z1 - high * down, pale, {1, wide, high * down}); }
+			else if (pick < .42) put(piece::DRESS_SLATS, w.z0, pale, whole);
+			else if (pick < .50) put(piece::DRESS_PLANTS, w.z0, V3{1, 1, 1}, part);
+			else if (pick < .56) put(piece::DRESS_LAMP, w.z1, pale, part);
+			else if (pick < .60 && w.open && !cold) put(piece::DRESS_OPEN, w.z0, V3{1, 1, 1}, whole);
+		}
+	}
+}
+
+static TownLook MakeTown(const TownArt &art) { if (art.clime == Clime::Hot && HasAdobe(art.kind)) return art.dry ? BuildAdobe(art) : BuildHut(art); if (art.clime == Clime::Hot && art.halls && HasSouthHall(art.kind)) return BuildSouthHall(art); return Builder(art).Run(); }
+
+TownLook BuildTown(const TownArt &art)
+{
+	TownLook out = MakeTown(art);
+	if (art.dressed) DressWindows(art, out.still);
+	return out;
+}
 
 TownLook BuildHead(const HeadArt &a)
 {
@@ -1528,7 +1580,7 @@ std::vector<Placement> SampleTown(int which)
 		art.kind = l.kind;
 		art.seed = 40 + which * 100 + static_cast<int>(l.y);
 		art.frame.o = {-l.depth / 2, l.y, 0};
-		art.front = 3; art.width = l.width; art.depth = l.depth; art.floors = l.floors; art.left = l.left; art.right = l.right;
+		art.front = 3; art.dressed = true; art.width = l.width; art.depth = l.depth; art.floors = l.floors; art.left = l.left; art.right = l.right;
 		const TownLook look = BuildTown(art);
 		out.insert(out.end(), look.still.begin(), look.still.end());
 		for (const Mover &m : look.moving) { Placement p = m.part; p.frame = MovedAt(m, 3.1); out.push_back(p); }

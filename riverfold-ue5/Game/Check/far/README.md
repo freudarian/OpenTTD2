@@ -10,6 +10,7 @@ The words are the climate (0 mild, 1 north, 2 south, 3 toys), kilometres, the nu
 - `SAVE=file` draws a saved game. `WHITE=1` lays snow everywhere. `PLANTS=0` leaves out the trees, `SQUARES=1` lets them end as before.
 - `SHIMMER=1` says how much a point changes when the camera moves by less than a pixel. Without the smoothing of Unreal, so only good to compare.
 - `AUTUMN=1`, `BARE=1` and `GRASS=0.8`: the year, as the numbers in `MPC_Sky`. Without `GRASS` it follows from the other two.
+- `PLAIN=1`: streets without patches, covers and drains, as with `-RvNoStreetWear`.
 - `MEASURE=1` gives the mean colour of woods, with trees and (`PLANTS=0`) without. They must be about the same.
 
 Light, mist and tones are set by eye to look like pictures of the game from Aurora. It doesn't draw clouds, sleepers, single pieces of houses or reflections, and it says nothing about speed. A tree has at most 160 triangles here.
