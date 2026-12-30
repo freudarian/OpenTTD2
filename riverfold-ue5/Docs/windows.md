@@ -150,6 +150,17 @@ An `Act` can have `with_new`: when all commands went well, call it with the id o
 - **In the main menu** there is no world: keep a `Shelf` and use `Make(shelf, ask)` for `Settings`, `AddOns` and `Languages`, and `Do(shelf, command)` in the place of `World::Do`. A new game begins with `shelf.settings`, `shelf.towns` and `ChosenOf(shelf, ask)` for `UseAddOns`. Keep `PresetOf(shelf, ask, "")` as the choice of the last time.
 - `Languages` needs the shelf in a game too. The game keeps the choice, `ask.about`, with the taste.
 
+## Choosing in the world
+
+With nothing in the hand, the mouse chooses in the world itself. `Ui/include/rvui/select.h` answers what lies under a place, what it is called and which window it opens; `RvSelect.cpp` finds vehicles on the screen, because the picture runs a little behind the rules.
+
+- What a click would open gets a soft line around it: warm for your own, cool for those of others. When the mouse rests, its name and one or two facts stand beside it. "Outline below the mouse" in Your choices turns this off.
+- A click opens its window. It works when the button comes up, so that pulling can mean a box.
+- Two clicks quickly after each other: the camera follows a vehicle, or flies to the station, the industry or the house.
+- Pull a box: the vehicles in it stand chosen in the list of vehicles, ready for all that several can do at once. Only your own, and none that wait in a depot. With one in the box, its own window opens.
+- Ctrl and a click add one vehicle to that list or take it out. Ctrl and a box add all in it.
+- What is glass now cannot be chosen.
+
 ## Pictures without the game
 
 `RV_JSON=folder` lets the tests write each window. `python Art/tools/windows.py path/to/rvart_panels folder/company.json picture.png 660` draws it in the style of the game, and `evening` as a last word in the dark one. It knows all kinds of parts. `RV_YEARS=9` gives the companies a longer past.

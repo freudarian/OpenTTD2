@@ -245,6 +245,7 @@ void ARvPlayer::Play(float Delta)
 	}
 	UseTool(Delta, Start / 100, Sight);
 	UpdateTips(Delta);
+	SeePointed(Delta, bMouse);
 	FVector P, F;
 	Aloft = 0;
 	if (bFollow && World->TrainAt(Chosen, P, F)) { WantedFocus = Focus = FVector(P.X, P.Y, 0); if (RvFleetOf(Chosen) == 3) Aloft = FMath::Max(0.0, P.Z - World->Surface(P.X, P.Y)); }
@@ -499,9 +500,9 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 	}
 	if (Tool == RvLook && World->Now().Map)
 	{
-		if (OnMap()) { if (bHasPoint && bPressed) AnswerOnMap(Aim(Start, Direction)); return; } // A window waits for a click on the map.
-		if (HasHand()) return;                                                                 // A tool of the windows has the mouse.
-		if (bHasPoint && bPressed) Select(Aim(Start, Direction));
+		if (OnMap()) { bPointerDown = bBoxing = false; if (bHasPoint && bPressed) AnswerOnMap(Aim(Start, Direction)); return; } // A window waits for a click on the map.
+		if (HasHand()) { bPointerDown = bBoxing = false; return; }                             // A tool of the windows has the mouse.
+		UsePointer(bPressed, bDown, PC->IsInputKeyDown(EKeys::LeftControl) || PC->IsInputKeyDown(EKeys::RightControl), bHasPoint ? Aim(Start, Direction) : FVector2D(Point));
 		return;
 	}
 	if (Tool == RvTrain || Tool == RvRemove)
@@ -1764,6 +1765,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	if (P->bHidden || bAlone) { P->UiActs.clear(); P->UiNeeds.clear(); P->UiNeedsOn.clear(); P->UiSpots.Reset(); P->UiOver = -1; return; } // Only the land.
 	DrawNames(*P, S);
 	DrawFloats(*P, S);
+	DrawPointed(*P, S);
 	if (P->Tool >= RvRaise && P->Tool <= RvFlatten && P->bHasPoint) Ring(*P, P->Point, P->Radius, Warm, 2 * S, true);
 	if (P->Tool == RvDrawRoad || P->Tool == RvDrawTrack) DrawLine(*P, S);
 	if (P->Tool == RvStation || P->Tool == RvDepot || P->Tool == RvSignal) DrawRails(*P, S);

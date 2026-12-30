@@ -141,6 +141,7 @@ struct Taste {
 	static constexpr int32_t TIP_WAITS[] = {0, 350, 700, 1500};
 	bool first_line = true;                ///< One sentence above the build bars says what comes next, until the first line earns money: see first.h.
 	bool news_runs = true;                 ///< Small news runs by at the lower edge. Otherwise each line stands there for a moment: see ticker.h.
+	bool outline = true;                   ///< What lies under the mouse gets a soft outline: see select.h.
 	bool makers = false;                   ///< Tools for makers: the console and the inspector. See makers.h.
 	bool operator==(const Taste &) const = default;
 };

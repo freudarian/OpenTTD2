@@ -5455,6 +5455,10 @@ en Some Song
 en Some Band
 # to
 
+# Ui select
+en Marlcote North
+# to
+
 # Ui sheet
 en Mar 3, 1925
 # to
@@ -9444,6 +9448,10 @@ en Running news
 # to
 en Small news runs by at the lower edge. Without this, each line stands there for a moment
 # to
+en Outline below the mouse
+# to
+en What a click would open gets a soft line around it, and its name when the mouse rests
+# to
 en Tools for makers
 # to
 en A console and an inspector, for who makes add-ons and stories or looks for a fault. They only look
@@ -11455,6 +11463,10 @@ en What players read
 en Make it a scenario
 # to
 
+# Ui select
+en Hangar of {1}
+# to
+
 # Ui settings
 en The final result is shown after this year. You can go on after it.
 # to
@@ -13330,6 +13342,58 @@ en {1} MB in use
 # to
 en the key of the map
 # to
+en the other program gives turn {1}
+# to
+en the host has a world of its own
+# to
+en the password of the game
+# to
+en the button opens the game for others
+# to
+en hello host
+# to
+en the field of the chat
+# to
+en hello guest
+# to
+en a place on the land
+# to
+en the tab Players
+# to
+en the tab Play together
+# to
+en the guest begins in a world of its own
+# to
+en the address
+# to
+en the window asks for the password of the host {1}
+# to
+en a wrong password does not open the door, and the own world is still there
+# to
+en not right
+# to
+en the address again
+# to
+en it asks for the password again {1}
+# to
+en the right password brings the world of the host: {1}
+# to
+en the guest is in the world of the host {1}
+# to
+en Get them
+# to
+en the button starts a company for the guest
+# to
+en the place that the host showed
+# to
+en Land on the bar
+# to
+en after that long picture the guest is still in the game {1}
+# to
+en the host closed, and the window with the ways on opens by itself {1}
+# to
+en the guest goes on alone
+# to
 en the checks are done
 # to
 
@@ -13615,6 +13679,10 @@ en Computer: {1}, {2}, driver {3}
 en Memory: {1} GB. System: {2}
 # to
 en There is no folder for reports
+# to
+
+# Game RvSelect
+en None of your vehicles is in the box
 # to
 
 # Game RvSheets

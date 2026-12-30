@@ -10,6 +10,7 @@
 #include "rvui/tools.h"
 #include "rvui/drag.h"
 #include "rvui/later.h"
+#include "rvui/select.h"
 #include "rvui/console.h"
 #include "rvui/keys.h"
 #include "rvui/bars.h"
@@ -214,6 +215,24 @@ public:
 	void AnswerOnMap(const FVector2D& At);
 	uint32 StationNear(const FVector2D& At) const;
 	uint32 VehicleNear(const FVector2D& At, int32 Sort) const;
+	/* Choosing in the world: RvSelect.cpp. */
+	friend class ARvHud;
+	struct FRvPointed { uint32 Vehicle = 0; rvui::Pointed Thing; };
+	FRvPointed Pointing;
+	rvui::Preview PointWords;
+	double PointWait = 0, PointRest = 0, LastClick = 0;
+	FVector2D PointWas = FVector2D::ZeroVector, BoxFrom = FVector2D::ZeroVector, BoxAt = FVector2D::ZeroVector;
+	bool bPointerDown = false, bBoxing = false, bBoxLand = false;
+	uint32 LastVehicle = 0;
+	std::string LastName;
+	uint32 VehicleOnScreen(const FVector2D& At) const;
+	void FindPointed(const rv::World& W, const FVector2D& At, const FVector2D& On, FRvPointed& Out) const;
+	void SeePointed(float Delta, bool bMouse);
+	void UsePointer(bool bPressed, bool bDown, bool bAdds, const FVector2D& At);
+	void OpenChosen(const std::vector<uint64_t>& Keys, bool bAdds);
+	void TakeBox(bool bAdds);
+	void SelectAt(const FVector2D& At, const FVector2D& On, bool bAdds);
+	void Greet(uint32 Id);                   ///< The whistle or horn of the one that is chosen already.
 	bool DoUi(const rvui::Act& Act, int32 Slot = -1, bool bInPlace = false); ///< True: all its commands were done.
 	/** A click of a window that is being carried out. As a guest it waits for the host after each command, because the next one may need what the last one made. */
 	struct FUiWork { rvui::Act Act; int32 Slot = -1; bool bInPlace = false, bOk = true, bMore = false, bShelf = false, bBench = false, bFirst = false; double Since = 0; std::vector<rvui::Mark> Marks; /* On the land as long as the host has not answered. */ std::vector<rv::Command> List; size_t Next = 0; FString Told; uint32 Made = 0; };
@@ -349,7 +368,6 @@ private:
 	void UseTool(float Delta, const FVector& Start, const FVector& Direction);
 	void ChooseTool(int32 NewTool);
 	void UseRails(const FVector2D& At);
-	void Select(const FVector2D& At);
 	void Press(const FRvButton& Button);
 	void PressSheet(const FRvButton& Button);
 	void GoTo(const FVector2D& Place, double Far);
@@ -473,6 +491,7 @@ private:
 	void DrawView(ARvPlayer& P, int32 Slot, const rvui::Part& Part, const FBox2D& Box, const FBox2D& Uv, bool bCovered); ///< The land through a camera of its own, inside a window. Uv: which part of the picture is seen when the window is scrolled.
 	void DrawPaper(ARvPlayer& P, float S);
 	void DrawConsole(ARvPlayer& P, float S);
+	void DrawPointed(const ARvPlayer& P, float S);
 	/* Every text of the game itself: in the language of the player, in the letters of the windows, and measured in both. Not named DrawText, because Windows has a macro of that name. */
 	void WriteText(const FString& Text, const FLinearColor& Colour, float X, float Y, UFont* Font = nullptr, float Scale = 1);
 	void GetTextSize(const FString& Text, float& Wide, float& High, UFont* Font = nullptr, float Scale = 1) const;

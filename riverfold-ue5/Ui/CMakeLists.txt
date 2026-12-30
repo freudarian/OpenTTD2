@@ -137,6 +137,11 @@ add_executable(ticker tests/ticker.cpp)
 target_link_libraries(ticker PRIVATE rvui Threads::Threads)
 target_compile_definitions(ticker PRIVATE ICONS="${RVUI_ICONS}")
 add_test(NAME ui_ticker COMMAND ticker)
+# What lies under the mouse, and vehicles in a box.
+add_executable(select tests/select.cpp)
+target_link_libraries(select PRIVATE rvui Threads::Threads)
+target_compile_definitions(select PRIVATE ICONS="${RVUI_ICONS}")
+add_test(NAME ui_select COMMAND select)
 # Clicks of a guest that wait for the host.
 add_executable(later tests/later.cpp)
 target_link_libraries(later PRIVATE rvui Threads::Threads)
